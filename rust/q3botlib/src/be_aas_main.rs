@@ -336,18 +336,18 @@ pub(crate) fn aas_loaded(aasworld: &mut AasWorld) -> c_int {
     aasworld.loaded
 }
 
-/// `aas_loaded` with the state from the Global: an entry to the subsystem
+/// `aas_loaded` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_Loaded() -> c_int {
-    aas_loaded(unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_loaded(crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) fn aas_initialized(aasworld: &mut AasWorld) -> c_int {
     aasworld.initialized
 }
 
-/// `aas_initialized` with the state from the Global: an entry to the subsystem
+/// `aas_initialized` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_Initialized() -> c_int {
-    aas_initialized(unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_initialized(crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn AAS_SetInitialized(aasworld: &mut AasWorld) {
@@ -426,18 +426,18 @@ pub(crate) unsafe fn aas_start_frame(time: f32, aasworld: &mut AasWorld) -> c_in
     BLERR_NOERROR
 }
 
-/// `aas_start_frame` with the state from the Global: an entry to the subsystem
+/// `aas_start_frame` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_StartFrame(time: f32) -> c_int {
-    aas_start_frame(time, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_start_frame(time, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) fn aas_time(aasworld: &mut AasWorld) -> f32 {
     aasworld.time
 }
 
-/// `aas_time` with the state from the Global: an entry to the subsystem
+/// `aas_time` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_Time() -> f32 {
-    aas_time(unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_time(crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn AAS_ProjectPointOntoVector(point: *mut f32, vStart: *mut f32, vEnd: *mut f32, vProj: *mut f32) {
@@ -506,9 +506,9 @@ pub(crate) unsafe fn aas_load_map(mapname: *const c_char, aasworld: &mut AasWorl
     0
 }
 
-/// `aas_load_map` with the state from the Global: an entry to the subsystem
+/// `aas_load_map` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_LoadMap(mapname: *const c_char) -> c_int {
-    aas_load_map(mapname, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_load_map(mapname, crate::be_aas_main::AASWORLD.get())
 }
 
 /// called when the library is first loaded
@@ -525,9 +525,9 @@ pub(crate) unsafe fn aas_setup(aasworld: &mut AasWorld) -> c_int {
     BLERR_NOERROR
 }
 
-/// `aas_setup` with the state from the Global: an entry to the subsystem
+/// `aas_setup` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_Setup() -> c_int {
-    aas_setup(unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_setup(crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn aas_shutdown(aasworld: &mut AasWorld) {
@@ -553,7 +553,7 @@ pub(crate) unsafe fn aas_shutdown(aasworld: &mut AasWorld) {
     bprint!(PRT_MESSAGE, "AAS shutdown.\n");
 }
 
-/// `aas_shutdown` with the state from the Global: an entry to the subsystem
+/// `aas_shutdown` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_Shutdown() {
-    aas_shutdown(unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_shutdown(crate::be_aas_main::AASWORLD.get())
 }

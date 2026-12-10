@@ -159,9 +159,9 @@ pub(crate) unsafe fn aas_point_area_num(point: *mut f32, aasworld: &mut AasWorld
     nodenum.wrapping_neg()
 }
 
-/// `aas_point_area_num` with the state from the Global: an entry to the subsystem
+/// `aas_point_area_num` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_PointAreaNum(point: *mut f32) -> c_int {
-    aas_point_area_num(point, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_point_area_num(point, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn aas_point_reachability_area_index(origin: *mut f32, aasworld: &mut AasWorld) -> c_int {
@@ -199,9 +199,9 @@ pub(crate) unsafe fn aas_point_reachability_area_index(origin: *mut f32, aasworl
     index
 }
 
-/// `aas_point_reachability_area_index` with the state from the Global: an entry to the subsystem
+/// `aas_point_reachability_area_index` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_PointReachabilityAreaIndex(origin: *mut f32) -> c_int {
-    aas_point_reachability_area_index(origin, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_point_reachability_area_index(origin, crate::be_aas_main::AASWORLD.get())
 }
 
 /// returns the presence types of the given area
@@ -216,9 +216,9 @@ pub(crate) unsafe fn aas_area_presence_type(areanum: c_int, aasworld: &mut AasWo
     (*aasworld.areasettings.as_mut_ptr().add(areanum as usize)).presencetype
 }
 
-/// `aas_area_presence_type` with the state from the Global: an entry to the subsystem
+/// `aas_area_presence_type` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_AreaPresenceType(areanum: c_int) -> c_int {
-    aas_area_presence_type(areanum, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_area_presence_type(areanum, crate::be_aas_main::AASWORLD.get())
 }
 
 /// returns the presence type at the given point
@@ -497,9 +497,9 @@ pub(crate) unsafe fn aas_trace_client_b_box(start: *mut f32, end: *mut f32, pres
     }
 }
 
-/// `aas_trace_client_b_box` with the state from the Global: an entry to the subsystem
+/// `aas_trace_client_b_box` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_TraceClientBBox(start: *mut f32, end: *mut f32, presencetype: c_int, passent: c_int) -> aas_trace_t {
-    aas_trace_client_b_box(start, end, presencetype, passent, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_trace_client_b_box(start, end, presencetype, passent, crate::be_aas_main::AASWORLD.get())
 }
 
 /// recursive subdivision of the line by the BSP tree.
@@ -645,7 +645,7 @@ pub(crate) unsafe fn aas_trace_areas(
     }
 }
 
-/// `aas_trace_areas` with the state from the Global: an entry to the subsystem
+/// `aas_trace_areas` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_TraceAreas(start: *mut f32,
     end: *mut f32,
     areas: *mut c_int,
@@ -867,9 +867,9 @@ pub(crate) unsafe fn aas_b_box_areas(absmins: *mut f32, absmaxs: *mut f32, areas
     num
 }
 
-/// `aas_b_box_areas` with the state from the Global: an entry to the subsystem
+/// `aas_b_box_areas` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_BBoxAreas(absmins: *mut f32, absmaxs: *mut f32, areas: *mut c_int, maxareas: c_int) -> c_int {
-    aas_b_box_areas(absmins, absmaxs, areas, maxareas, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_b_box_areas(absmins, absmaxs, areas, maxareas, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn aas_area_info(areanum: c_int, info: *mut aas_areainfo_t, aasworld: &mut AasWorld) -> c_int {
@@ -892,9 +892,9 @@ pub(crate) unsafe fn aas_area_info(areanum: c_int, info: *mut aas_areainfo_t, aa
     size_of::<aas_areainfo_t>() as c_int
 }
 
-/// `aas_area_info` with the state from the Global: an entry to the subsystem
+/// `aas_area_info` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_AreaInfo(areanum: c_int, info: *mut aas_areainfo_t) -> c_int {
-    aas_area_info(areanum, info, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_area_info(areanum, info, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn AAS_PlaneFromNum(planenum: c_int, aasworld: &mut AasWorld) -> *mut aas_plane_t {

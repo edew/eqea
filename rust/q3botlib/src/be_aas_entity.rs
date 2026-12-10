@@ -123,9 +123,9 @@ pub(crate) unsafe fn aas_update_entity(entnum: c_int, state: *mut bot_entitystat
     BLERR_NOERROR
 }
 
-/// `aas_update_entity` with the state from the Global: an entry to the subsystem
+/// `aas_update_entity` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_UpdateEntity(entnum: c_int, state: *mut bot_entitystate_t) -> c_int {
-    aas_update_entity(entnum, state, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_update_entity(entnum, state, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn aas_entity_info(entnum: c_int, info: *mut aas_entityinfo_t, aasworld: &mut AasWorld) {
@@ -144,9 +144,9 @@ pub(crate) unsafe fn aas_entity_info(entnum: c_int, info: *mut aas_entityinfo_t,
     *info = (*aasworld.entities.as_mut_ptr().add(entnum as usize)).i;
 }
 
-/// `aas_entity_info` with the state from the Global: an entry to the subsystem
+/// `aas_entity_info` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_EntityInfo(entnum: c_int, info: *mut aas_entityinfo_t) {
-    aas_entity_info(entnum, info, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_entity_info(entnum, info, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn aas_entity_modelindex(entnum: c_int, aasworld: &mut AasWorld) -> c_int {
@@ -157,9 +157,9 @@ pub(crate) unsafe fn aas_entity_modelindex(entnum: c_int, aasworld: &mut AasWorl
     (*aasworld.entities.as_mut_ptr().add(entnum as usize)).i.modelindex
 }
 
-/// `aas_entity_modelindex` with the state from the Global: an entry to the subsystem
+/// `aas_entity_modelindex` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_EntityModelindex(entnum: c_int) -> c_int {
-    aas_entity_modelindex(entnum, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_entity_modelindex(entnum, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn aas_entity_type(entnum: c_int, aasworld: &mut AasWorld) -> c_int {
@@ -174,9 +174,9 @@ pub(crate) unsafe fn aas_entity_type(entnum: c_int, aasworld: &mut AasWorld) -> 
     (*aasworld.entities.as_mut_ptr().add(entnum as usize)).i.type_
 }
 
-/// `aas_entity_type` with the state from the Global: an entry to the subsystem
+/// `aas_entity_type` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_EntityType(entnum: c_int) -> c_int {
-    aas_entity_type(entnum, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_entity_type(entnum, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn aas_entity_model_num(entnum: c_int, aasworld: &mut AasWorld) -> c_int {
@@ -191,9 +191,9 @@ pub(crate) unsafe fn aas_entity_model_num(entnum: c_int, aasworld: &mut AasWorld
     (*aasworld.entities.as_mut_ptr().add(entnum as usize)).i.modelindex
 }
 
-/// `aas_entity_model_num` with the state from the Global: an entry to the subsystem
+/// `aas_entity_model_num` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_EntityModelNum(entnum: c_int) -> c_int {
-    aas_entity_model_num(entnum, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_entity_model_num(entnum, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn aas_origin_of_mover_with_model_num(modelnum: c_int, origin: *mut f32, aasworld: &mut AasWorld) -> c_int {
@@ -207,9 +207,9 @@ pub(crate) unsafe fn aas_origin_of_mover_with_model_num(modelnum: c_int, origin:
     qfalse
 }
 
-/// `aas_origin_of_mover_with_model_num` with the state from the Global: an entry to the subsystem
+/// `aas_origin_of_mover_with_model_num` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_OriginOfMoverWithModelNum(modelnum: c_int, origin: *mut f32) -> c_int {
-    aas_origin_of_mover_with_model_num(modelnum, origin, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_origin_of_mover_with_model_num(modelnum, origin, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn AAS_ResetEntityLinks(aasworld: &mut AasWorld) {
@@ -259,7 +259,7 @@ pub(crate) unsafe fn aas_next_entity(mut entnum: c_int, aasworld: &mut AasWorld)
     0
 }
 
-/// `aas_next_entity` with the state from the Global: an entry to the subsystem
+/// `aas_next_entity` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_NextEntity(entnum: c_int) -> c_int {
-    aas_next_entity(entnum, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_next_entity(entnum, crate::be_aas_main::AASWORLD.get())
 }

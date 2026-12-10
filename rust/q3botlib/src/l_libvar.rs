@@ -88,9 +88,9 @@ pub(crate) unsafe fn lib_var_de_alloc_all(libvars: &mut LibVars) {
     libvars.libvarlist = null_mut();
 }
 
-/// `lib_var_de_alloc_all` with the state from the Global: an entry to the subsystem
+/// `lib_var_de_alloc_all` with the state from its Global: an entry point to the subsystem
 pub unsafe fn LibVarDeAllocAll() {
-    lib_var_de_alloc_all(unsafe { crate::l_libvar::LIBVARS.get() })
+    lib_var_de_alloc_all(crate::l_libvar::LIBVARS.get())
 }
 
 pub(crate) unsafe fn lib_var_get(var_name: *mut c_char, libvars: &mut LibVars) -> *mut libvar_t {
@@ -104,9 +104,9 @@ pub(crate) unsafe fn lib_var_get(var_name: *mut c_char, libvars: &mut LibVars) -
     null_mut()
 }
 
-/// `lib_var_get` with the state from the Global: an entry to the subsystem
+/// `lib_var_get` with the state from its Global: an entry point to the subsystem
 pub unsafe fn LibVarGet(var_name: *mut c_char) -> *mut libvar_t {
-    lib_var_get(var_name, unsafe { crate::l_libvar::LIBVARS.get() })
+    lib_var_get(var_name, crate::l_libvar::LIBVARS.get())
 }
 
 pub(crate) unsafe fn lib_var_get_string(var_name: *mut c_char, libvars: &mut LibVars) -> *mut c_char {
@@ -118,9 +118,9 @@ pub(crate) unsafe fn lib_var_get_string(var_name: *mut c_char, libvars: &mut Lib
     }
 }
 
-/// `lib_var_get_string` with the state from the Global: an entry to the subsystem
+/// `lib_var_get_string` with the state from its Global: an entry point to the subsystem
 pub unsafe fn LibVarGetString(var_name: *mut c_char) -> *mut c_char {
-    lib_var_get_string(var_name, unsafe { crate::l_libvar::LIBVARS.get() })
+    lib_var_get_string(var_name, crate::l_libvar::LIBVARS.get())
 }
 
 pub(crate) unsafe fn lib_var_get_value(var_name: *mut c_char, libvars: &mut LibVars) -> f32 {
@@ -132,9 +132,9 @@ pub(crate) unsafe fn lib_var_get_value(var_name: *mut c_char, libvars: &mut LibV
     }
 }
 
-/// `lib_var_get_value` with the state from the Global: an entry to the subsystem
+/// `lib_var_get_value` with the state from its Global: an entry point to the subsystem
 pub unsafe fn LibVarGetValue(var_name: *mut c_char) -> f32 {
-    lib_var_get_value(var_name, unsafe { crate::l_libvar::LIBVARS.get() })
+    lib_var_get_value(var_name, crate::l_libvar::LIBVARS.get())
 }
 
 pub(crate) unsafe fn lib_var(var_name: *mut c_char, value: *mut c_char, libvars: &mut LibVars) -> *mut libvar_t {
@@ -154,9 +154,9 @@ pub(crate) unsafe fn lib_var(var_name: *mut c_char, value: *mut c_char, libvars:
     v
 }
 
-/// `lib_var` with the state from the Global: an entry to the subsystem
+/// `lib_var` with the state from its Global: an entry point to the subsystem
 pub unsafe fn LibVar(var_name: *mut c_char, value: *mut c_char) -> *mut libvar_t {
-    lib_var(var_name, value, unsafe { crate::l_libvar::LIBVARS.get() })
+    lib_var(var_name, value, crate::l_libvar::LIBVARS.get())
 }
 
 pub(crate) unsafe fn lib_var_string(var_name: *mut c_char, value: *mut c_char, libvars: &mut LibVars) -> *mut c_char {
@@ -164,9 +164,9 @@ pub(crate) unsafe fn lib_var_string(var_name: *mut c_char, value: *mut c_char, l
     (*v).string
 }
 
-/// `lib_var_string` with the state from the Global: an entry to the subsystem
+/// `lib_var_string` with the state from its Global: an entry point to the subsystem
 pub unsafe fn LibVarString(var_name: *mut c_char, value: *mut c_char) -> *mut c_char {
-    lib_var_string(var_name, value, unsafe { crate::l_libvar::LIBVARS.get() })
+    lib_var_string(var_name, value, crate::l_libvar::LIBVARS.get())
 }
 
 pub(crate) unsafe fn lib_var_value(var_name: *mut c_char, value: *mut c_char, libvars: &mut LibVars) -> f32 {
@@ -174,9 +174,9 @@ pub(crate) unsafe fn lib_var_value(var_name: *mut c_char, value: *mut c_char, li
     (*v).value
 }
 
-/// `lib_var_value` with the state from the Global: an entry to the subsystem
+/// `lib_var_value` with the state from its Global: an entry point to the subsystem
 pub unsafe fn LibVarValue(var_name: *mut c_char, value: *mut c_char) -> f32 {
-    lib_var_value(var_name, value, unsafe { crate::l_libvar::LIBVARS.get() })
+    lib_var_value(var_name, value, crate::l_libvar::LIBVARS.get())
 }
 
 pub(crate) unsafe fn lib_var_set(var_name: *mut c_char, value: *mut c_char, libvars: &mut LibVars) {
@@ -195,7 +195,7 @@ pub(crate) unsafe fn lib_var_set(var_name: *mut c_char, value: *mut c_char, libv
     (*v).modified = qtrue as qboolean;
 }
 
-/// `lib_var_set` with the state from the Global: an entry to the subsystem
+/// `lib_var_set` with the state from its Global: an entry point to the subsystem
 pub unsafe fn LibVarSet(var_name: *mut c_char, value: *mut c_char) {
-    lib_var_set(var_name, value, unsafe { crate::l_libvar::LIBVARS.get() })
+    lib_var_set(var_name, value, crate::l_libvar::LIBVARS.get())
 }

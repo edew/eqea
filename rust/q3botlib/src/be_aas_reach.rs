@@ -369,9 +369,9 @@ pub(crate) unsafe fn aas_best_reachable_from_jump_pad_area(origin: *mut f32, min
     0
 }
 
-/// `aas_best_reachable_from_jump_pad_area` with the state from the Global: an entry to the subsystem
+/// `aas_best_reachable_from_jump_pad_area` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_BestReachableFromJumpPadArea(origin: *mut f32, mins: *mut f32, maxs: *mut f32) -> c_int {
-    aas_best_reachable_from_jump_pad_area(origin, mins, maxs, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_best_reachable_from_jump_pad_area(origin, mins, maxs, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn aas_best_reachable_area(origin: *mut f32, mins: *mut f32, maxs: *mut f32, goalorigin: *mut f32, aasworld: &mut AasWorld) -> c_int {
@@ -451,9 +451,9 @@ pub(crate) unsafe fn aas_best_reachable_area(origin: *mut f32, mins: *mut f32, m
     areanum
 }
 
-/// `aas_best_reachable_area` with the state from the Global: an entry to the subsystem
+/// `aas_best_reachable_area` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_BestReachableArea(origin: *mut f32, mins: *mut f32, maxs: *mut f32, goalorigin: *mut f32) -> c_int {
-    aas_best_reachable_area(origin, mins, maxs, goalorigin, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_best_reachable_area(origin, mins, maxs, goalorigin, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn AAS_SetupReachabilityHeap(aasworld: &mut AasWorld) {
@@ -506,9 +506,9 @@ pub(crate) unsafe fn aas_area_reachability(areanum: c_int, aasworld: &mut AasWor
     (*settings_at(areanum, aasworld)).numreachableareas
 }
 
-/// `aas_area_reachability` with the state from the Global: an entry to the subsystem
+/// `aas_area_reachability` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_AreaReachability(areanum: c_int) -> c_int {
-    aas_area_reachability(areanum, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_area_reachability(areanum, crate::be_aas_main::AASWORLD.get())
 }
 
 // returns the center of a face
@@ -592,9 +592,9 @@ pub(crate) unsafe fn aas_area_jump_pad(areanum: c_int, aasworld: &mut AasWorld) 
     (*settings_at(areanum, aasworld)).contents & AREACONTENTS_JUMPPAD
 }
 
-/// `aas_area_jump_pad` with the state from the Global: an entry to the subsystem
+/// `aas_area_jump_pad` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_AreaJumpPad(areanum: c_int) -> c_int {
-    aas_area_jump_pad(areanum, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_area_jump_pad(areanum, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn AAS_AreaTeleporter(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
@@ -609,9 +609,9 @@ pub(crate) unsafe fn aas_area_do_not_enter(areanum: c_int, aasworld: &mut AasWor
     (*settings_at(areanum, aasworld)).contents & AREACONTENTS_DONOTENTER
 }
 
-/// `aas_area_do_not_enter` with the state from the Global: an entry to the subsystem
+/// `aas_area_do_not_enter` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_AreaDoNotEnter(areanum: c_int) -> c_int {
-    aas_area_do_not_enter(areanum, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_area_do_not_enter(areanum, crate::be_aas_main::AASWORLD.get())
 }
 
 // returns true if there already exists a reachability from area1 to area2

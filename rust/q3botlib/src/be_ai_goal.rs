@@ -180,9 +180,9 @@ pub(crate) unsafe fn bot_interbreed_goal_fuzzy_logic(parent1: c_int, parent2: c_
     InterbreedWeightConfigs((*p1).itemweightconfig, (*p2).itemweightconfig, (*c).itemweightconfig);
 }
 
-/// `bot_interbreed_goal_fuzzy_logic` with the state from the Global: an entry to the subsystem
+/// `bot_interbreed_goal_fuzzy_logic` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotInterbreedGoalFuzzyLogic(parent1: c_int, parent2: c_int, child: c_int) {
-    bot_interbreed_goal_fuzzy_logic(parent1, parent2, child, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_interbreed_goal_fuzzy_logic(parent1, parent2, child, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_save_goal_fuzzy_logic(goalstate: c_int, _filename: *mut c_char, goalai: &mut GoalState) {
@@ -191,9 +191,9 @@ pub(crate) unsafe fn bot_save_goal_fuzzy_logic(goalstate: c_int, _filename: *mut
     //WriteWeightConfig(filename, gs->itemweightconfig);
 }
 
-/// `bot_save_goal_fuzzy_logic` with the state from the Global: an entry to the subsystem
+/// `bot_save_goal_fuzzy_logic` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotSaveGoalFuzzyLogic(goalstate: c_int, _filename: *mut c_char) {
-    bot_save_goal_fuzzy_logic(goalstate, _filename, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_save_goal_fuzzy_logic(goalstate, _filename, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_mutate_goal_fuzzy_logic(goalstate: c_int, _range: f32, goalai: &mut GoalState) {
@@ -206,9 +206,9 @@ pub(crate) unsafe fn bot_mutate_goal_fuzzy_logic(goalstate: c_int, _range: f32, 
     EvolveWeightConfig((*gs).itemweightconfig);
 }
 
-/// `bot_mutate_goal_fuzzy_logic` with the state from the Global: an entry to the subsystem
+/// `bot_mutate_goal_fuzzy_logic` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotMutateGoalFuzzyLogic(goalstate: c_int, _range: f32) {
-    bot_mutate_goal_fuzzy_logic(goalstate, _range, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_mutate_goal_fuzzy_logic(goalstate, _range, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn LoadItemConfig(filename: *mut c_char) -> *mut itemconfig_t {
@@ -597,9 +597,9 @@ pub(crate) unsafe fn bot_init_level_items(goalai: &mut GoalState) {
     bprint!(PRT_MESSAGE, "found %d level items\n", goalai.numlevelitems);
 }
 
-/// `bot_init_level_items` with the state from the Global: an entry to the subsystem
+/// `bot_init_level_items` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotInitLevelItems() {
-    bot_init_level_items(unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_init_level_items(crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_goal_name(number: c_int, name: *mut c_char, size: c_int, goalai: &mut GoalState) {
@@ -622,9 +622,9 @@ pub(crate) unsafe fn bot_goal_name(number: c_int, name: *mut c_char, size: c_int
     *name = 0;
 }
 
-/// `bot_goal_name` with the state from the Global: an entry to the subsystem
+/// `bot_goal_name` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotGoalName(number: c_int, name: *mut c_char, size: c_int) {
-    bot_goal_name(number, name, size, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_goal_name(number, name, size, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_reset_avoid_goals(goalstate: c_int, goalai: &mut GoalState) {
@@ -636,9 +636,9 @@ pub(crate) unsafe fn bot_reset_avoid_goals(goalstate: c_int, goalai: &mut GoalSt
     (*gs).avoidgoaltimes = [0.0; MAX_AVOIDGOALS as usize];
 }
 
-/// `bot_reset_avoid_goals` with the state from the Global: an entry to the subsystem
+/// `bot_reset_avoid_goals` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotResetAvoidGoals(goalstate: c_int) {
-    bot_reset_avoid_goals(goalstate, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_reset_avoid_goals(goalstate, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_dump_avoid_goals(goalstate: c_int, goalai: &mut GoalState) {
@@ -661,9 +661,9 @@ pub(crate) unsafe fn bot_dump_avoid_goals(goalstate: c_int, goalai: &mut GoalSta
     }
 }
 
-/// `bot_dump_avoid_goals` with the state from the Global: an entry to the subsystem
+/// `bot_dump_avoid_goals` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotDumpAvoidGoals(goalstate: c_int) {
-    bot_dump_avoid_goals(goalstate, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_dump_avoid_goals(goalstate, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn BotAddToAvoidGoals(gs: *mut bot_goalstate_t, number: c_int, avoidtime: f32) {
@@ -700,9 +700,9 @@ pub(crate) unsafe fn bot_remove_from_avoid_goals(goalstate: c_int, number: c_int
     }
 }
 
-/// `bot_remove_from_avoid_goals` with the state from the Global: an entry to the subsystem
+/// `bot_remove_from_avoid_goals` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotRemoveFromAvoidGoals(goalstate: c_int, number: c_int) {
-    bot_remove_from_avoid_goals(goalstate, number, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_remove_from_avoid_goals(goalstate, number, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_avoid_goal_time(goalstate: c_int, number: c_int, goalai: &mut GoalState) -> f32 {
@@ -719,9 +719,9 @@ pub(crate) unsafe fn bot_avoid_goal_time(goalstate: c_int, number: c_int, goalai
     0.0
 }
 
-/// `bot_avoid_goal_time` with the state from the Global: an entry to the subsystem
+/// `bot_avoid_goal_time` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotAvoidGoalTime(goalstate: c_int, number: c_int) -> f32 {
-    bot_avoid_goal_time(goalstate, number, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_avoid_goal_time(goalstate, number, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_set_avoid_goal_time(goalstate: c_int, number: c_int, mut avoidtime: f32, goalai: &mut GoalState) {
@@ -754,9 +754,9 @@ pub(crate) unsafe fn bot_set_avoid_goal_time(goalstate: c_int, number: c_int, mu
     }
 }
 
-/// `bot_set_avoid_goal_time` with the state from the Global: an entry to the subsystem
+/// `bot_set_avoid_goal_time` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotSetAvoidGoalTime(goalstate: c_int, number: c_int, avoidtime: f32) {
-    bot_set_avoid_goal_time(goalstate, number, avoidtime, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_set_avoid_goal_time(goalstate, number, avoidtime, crate::be_ai_goal::GOALAI.get())
 }
 
 /// The game type's item flag filter, as each goal search writes it.
@@ -815,9 +815,9 @@ pub(crate) unsafe fn bot_get_level_item_goal(index: c_int, name: *mut c_char, go
     -1
 }
 
-/// `bot_get_level_item_goal` with the state from the Global: an entry to the subsystem
+/// `bot_get_level_item_goal` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotGetLevelItemGoal(index: c_int, name: *mut c_char, goal: *mut bot_goal_t) -> c_int {
-    bot_get_level_item_goal(index, name, goal, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_get_level_item_goal(index, name, goal, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_get_map_location_goal(name: *mut c_char, goal: *mut bot_goal_t, goalai: &mut GoalState) -> c_int {
@@ -839,9 +839,9 @@ pub(crate) unsafe fn bot_get_map_location_goal(name: *mut c_char, goal: *mut bot
     qfalse
 }
 
-/// `bot_get_map_location_goal` with the state from the Global: an entry to the subsystem
+/// `bot_get_map_location_goal` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotGetMapLocationGoal(name: *mut c_char, goal: *mut bot_goal_t) -> c_int {
-    bot_get_map_location_goal(name, goal, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_get_map_location_goal(name, goal, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_get_next_camp_spot_goal(mut num: c_int, goal: *mut bot_goal_t, goalai: &mut GoalState) -> c_int {
@@ -868,9 +868,9 @@ pub(crate) unsafe fn bot_get_next_camp_spot_goal(mut num: c_int, goal: *mut bot_
     0
 }
 
-/// `bot_get_next_camp_spot_goal` with the state from the Global: an entry to the subsystem
+/// `bot_get_next_camp_spot_goal` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotGetNextCampSpotGoal(num: c_int, goal: *mut bot_goal_t) -> c_int {
-    bot_get_next_camp_spot_goal(num, goal, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_get_next_camp_spot_goal(num, goal, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_update_entity_items(goalai: &mut GoalState) {
@@ -1042,9 +1042,9 @@ pub(crate) unsafe fn bot_update_entity_items(goalai: &mut GoalState) {
     }
 }
 
-/// `bot_update_entity_items` with the state from the Global: an entry to the subsystem
+/// `bot_update_entity_items` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotUpdateEntityItems() {
-    bot_update_entity_items(unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_update_entity_items(crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_dump_goal_stack(goalstate: c_int, goalai: &mut GoalState) {
@@ -1062,9 +1062,9 @@ pub(crate) unsafe fn bot_dump_goal_stack(goalstate: c_int, goalai: &mut GoalStat
     }
 }
 
-/// `bot_dump_goal_stack` with the state from the Global: an entry to the subsystem
+/// `bot_dump_goal_stack` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotDumpGoalStack(goalstate: c_int) {
-    bot_dump_goal_stack(goalstate, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_dump_goal_stack(goalstate, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_push_goal(goalstate: c_int, goal: *mut bot_goal_t, goalai: &mut GoalState) {
@@ -1081,9 +1081,9 @@ pub(crate) unsafe fn bot_push_goal(goalstate: c_int, goal: *mut bot_goal_t, goal
     std::ptr::copy(goal, &mut (*gs).goalstack[(*gs).goalstacktop as usize], 1);
 }
 
-/// `bot_push_goal` with the state from the Global: an entry to the subsystem
+/// `bot_push_goal` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotPushGoal(goalstate: c_int, goal: *mut bot_goal_t) {
-    bot_push_goal(goalstate, goal, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_push_goal(goalstate, goal, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_pop_goal(goalstate: c_int, goalai: &mut GoalState) {
@@ -1096,9 +1096,9 @@ pub(crate) unsafe fn bot_pop_goal(goalstate: c_int, goalai: &mut GoalState) {
     }
 }
 
-/// `bot_pop_goal` with the state from the Global: an entry to the subsystem
+/// `bot_pop_goal` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotPopGoal(goalstate: c_int) {
-    bot_pop_goal(goalstate, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_pop_goal(goalstate, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_empty_goal_stack(goalstate: c_int, goalai: &mut GoalState) {
@@ -1109,9 +1109,9 @@ pub(crate) unsafe fn bot_empty_goal_stack(goalstate: c_int, goalai: &mut GoalSta
     (*gs).goalstacktop = 0;
 }
 
-/// `bot_empty_goal_stack` with the state from the Global: an entry to the subsystem
+/// `bot_empty_goal_stack` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotEmptyGoalStack(goalstate: c_int) {
-    bot_empty_goal_stack(goalstate, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_empty_goal_stack(goalstate, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_get_top_goal(goalstate: c_int, goal: *mut bot_goal_t, goalai: &mut GoalState) -> c_int {
@@ -1126,9 +1126,9 @@ pub(crate) unsafe fn bot_get_top_goal(goalstate: c_int, goal: *mut bot_goal_t, g
     qtrue
 }
 
-/// `bot_get_top_goal` with the state from the Global: an entry to the subsystem
+/// `bot_get_top_goal` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotGetTopGoal(goalstate: c_int, goal: *mut bot_goal_t) -> c_int {
-    bot_get_top_goal(goalstate, goal, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_get_top_goal(goalstate, goal, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_get_second_goal(goalstate: c_int, goal: *mut bot_goal_t, goalai: &mut GoalState) -> c_int {
@@ -1143,9 +1143,9 @@ pub(crate) unsafe fn bot_get_second_goal(goalstate: c_int, goal: *mut bot_goal_t
     qtrue
 }
 
-/// `bot_get_second_goal` with the state from the Global: an entry to the subsystem
+/// `bot_get_second_goal` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotGetSecondGoal(goalstate: c_int, goal: *mut bot_goal_t) -> c_int {
-    bot_get_second_goal(goalstate, goal, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_get_second_goal(goalstate, goal, crate::be_ai_goal::GOALAI.get())
 }
 
 /// The goal for the chosen level item, put on the goal stack and avoided
@@ -1300,9 +1300,9 @@ pub(crate) unsafe fn bot_choose_ltg_item(goalstate: c_int, origin: *mut f32, inv
     qtrue
 }
 
-/// `bot_choose_ltg_item` with the state from the Global: an entry to the subsystem
+/// `bot_choose_ltg_item` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotChooseLTGItem(goalstate: c_int, origin: *mut f32, inventory: *mut c_int, travelflags: c_int) -> c_int {
-    bot_choose_ltg_item(goalstate, origin, inventory, travelflags, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_choose_ltg_item(goalstate, origin, inventory, travelflags, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_choose_nbg_item(
@@ -1390,7 +1390,7 @@ pub(crate) unsafe fn bot_choose_nbg_item(
     qtrue
 }
 
-/// `bot_choose_nbg_item` with the state from the Global: an entry to the subsystem
+/// `bot_choose_nbg_item` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotChooseNBGItem(goalstate: c_int,
     origin: *mut f32,
     inventory: *mut c_int,
@@ -1473,9 +1473,9 @@ pub(crate) unsafe fn bot_reset_goal_state(goalstate: c_int, goalai: &mut GoalSta
     bot_reset_avoid_goals(goalstate, goalai);
 }
 
-/// `bot_reset_goal_state` with the state from the Global: an entry to the subsystem
+/// `bot_reset_goal_state` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotResetGoalState(goalstate: c_int) {
-    bot_reset_goal_state(goalstate, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_reset_goal_state(goalstate, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_load_item_weights(goalstate: c_int, filename: *mut c_char, goalai: &mut GoalState) -> c_int {
@@ -1499,9 +1499,9 @@ pub(crate) unsafe fn bot_load_item_weights(goalstate: c_int, filename: *mut c_ch
     BLERR_NOERROR
 }
 
-/// `bot_load_item_weights` with the state from the Global: an entry to the subsystem
+/// `bot_load_item_weights` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotLoadItemWeights(goalstate: c_int, filename: *mut c_char) -> c_int {
-    bot_load_item_weights(goalstate, filename, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_load_item_weights(goalstate, filename, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_free_item_weights(goalstate: c_int, goalai: &mut GoalState) {
@@ -1517,9 +1517,9 @@ pub(crate) unsafe fn bot_free_item_weights(goalstate: c_int, goalai: &mut GoalSt
     }
 }
 
-/// `bot_free_item_weights` with the state from the Global: an entry to the subsystem
+/// `bot_free_item_weights` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotFreeItemWeights(goalstate: c_int) {
-    bot_free_item_weights(goalstate, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_free_item_weights(goalstate, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_alloc_goal_state(client: c_int, goalai: &mut GoalState) -> c_int {
@@ -1533,9 +1533,9 @@ pub(crate) unsafe fn bot_alloc_goal_state(client: c_int, goalai: &mut GoalState)
     0
 }
 
-/// `bot_alloc_goal_state` with the state from the Global: an entry to the subsystem
+/// `bot_alloc_goal_state` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotAllocGoalState(client: c_int) -> c_int {
-    bot_alloc_goal_state(client, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_alloc_goal_state(client, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_free_goal_state(handle: c_int, goalai: &mut GoalState) {
@@ -1552,9 +1552,9 @@ pub(crate) unsafe fn bot_free_goal_state(handle: c_int, goalai: &mut GoalState) 
     goalai.botgoalstates[handle as usize] = null_mut();
 }
 
-/// `bot_free_goal_state` with the state from the Global: an entry to the subsystem
+/// `bot_free_goal_state` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotFreeGoalState(handle: c_int) {
-    bot_free_goal_state(handle, unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_free_goal_state(handle, crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_setup_goal_ai(goalai: &mut GoalState) -> c_int {
@@ -1574,9 +1574,9 @@ pub(crate) unsafe fn bot_setup_goal_ai(goalai: &mut GoalState) -> c_int {
     BLERR_NOERROR
 }
 
-/// `bot_setup_goal_ai` with the state from the Global: an entry to the subsystem
+/// `bot_setup_goal_ai` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotSetupGoalAI() -> c_int {
-    bot_setup_goal_ai(unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_setup_goal_ai(crate::be_ai_goal::GOALAI.get())
 }
 
 pub(crate) unsafe fn bot_shutdown_goal_ai(goalai: &mut GoalState) {
@@ -1601,7 +1601,7 @@ pub(crate) unsafe fn bot_shutdown_goal_ai(goalai: &mut GoalState) {
     }
 }
 
-/// `bot_shutdown_goal_ai` with the state from the Global: an entry to the subsystem
+/// `bot_shutdown_goal_ai` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotShutdownGoalAI() {
-    bot_shutdown_goal_ai(unsafe { crate::be_ai_goal::GOALAI.get() })
+    bot_shutdown_goal_ai(crate::be_ai_goal::GOALAI.get())
 }

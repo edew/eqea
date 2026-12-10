@@ -154,9 +154,9 @@ pub(crate) fn aas_travel_flag_for_type(traveltype: c_int, aasworld: &mut AasWorl
     AAS_TravelFlagForType_inline(traveltype, aasworld)
 }
 
-/// `aas_travel_flag_for_type` with the state from the Global: an entry to the subsystem
+/// `aas_travel_flag_for_type` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_TravelFlagForType(traveltype: c_int) -> c_int {
-    aas_travel_flag_for_type(traveltype, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_travel_flag_for_type(traveltype, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn AAS_UnlinkCache(cache: *mut aas_routingcache_t, aasworld: &mut AasWorld) {
@@ -256,9 +256,9 @@ pub(crate) unsafe fn aas_enable_routing_area(areanum: c_int, enable: c_int, aasw
     (flags == 0) as c_int
 }
 
-/// `aas_enable_routing_area` with the state from the Global: an entry to the subsystem
+/// `aas_enable_routing_area` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_EnableRoutingArea(areanum: c_int, enable: c_int) -> c_int {
-    aas_enable_routing_area(areanum, enable, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_enable_routing_area(areanum, enable, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) fn AAS_RoutingTime(aasworld: &mut AasWorld) -> f32 {
@@ -300,9 +300,9 @@ pub(crate) unsafe fn aas_area_contents_travel_flags(areanum: c_int, aasworld: &m
     *aasworld.areacontentstravelflags.as_mut_ptr().offset(areanum as isize)
 }
 
-/// `aas_area_contents_travel_flags` with the state from the Global: an entry to the subsystem
+/// `aas_area_contents_travel_flags` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_AreaContentsTravelFlags(areanum: c_int) -> c_int {
-    aas_area_contents_travel_flags(areanum, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_area_contents_travel_flags(areanum, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn AAS_InitAreaContentsTravelFlags(aasworld: &mut AasWorld) {
@@ -1275,9 +1275,9 @@ pub(crate) unsafe fn aas_area_travel_time_to_goal_area(areanum: c_int, origin: *
     0
 }
 
-/// `aas_area_travel_time_to_goal_area` with the state from the Global: an entry to the subsystem
+/// `aas_area_travel_time_to_goal_area` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_AreaTravelTimeToGoalArea(areanum: c_int, origin: *mut f32, goalareanum: c_int, travelflags: c_int) -> c_int {
-    aas_area_travel_time_to_goal_area(areanum, origin, goalareanum, travelflags, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_area_travel_time_to_goal_area(areanum, origin, goalareanum, travelflags, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn AAS_AreaReachabilityToGoalArea(areanum: c_int, origin: *mut f32, goalareanum: c_int, travelflags: c_int, aasworld: &mut AasWorld) -> c_int {
@@ -1394,7 +1394,7 @@ pub(crate) unsafe fn aas_predict_route(
     qtrue
 }
 
-/// `aas_predict_route` with the state from the Global: an entry to the subsystem
+/// `aas_predict_route` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_PredictRoute(route: *mut aas_predictroute_s,
     areanum: c_int,
     origin: *mut f32,
@@ -1421,9 +1421,9 @@ pub(crate) unsafe fn aas_reachability_from_num(num: c_int, reach: *mut aas_reach
     std::ptr::copy(reach_at(num, aasworld), reach, 1);
 }
 
-/// `aas_reachability_from_num` with the state from the Global: an entry to the subsystem
+/// `aas_reachability_from_num` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_ReachabilityFromNum(num: c_int, reach: *mut aas_reachability_s) {
-    aas_reachability_from_num(num, reach, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_reachability_from_num(num, reach, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn aas_next_area_reachability(areanum: c_int, mut reachnum: c_int, aasworld: &mut AasWorld) -> c_int {
@@ -1451,9 +1451,9 @@ pub(crate) unsafe fn aas_next_area_reachability(areanum: c_int, mut reachnum: c_
     reachnum
 }
 
-/// `aas_next_area_reachability` with the state from the Global: an entry to the subsystem
+/// `aas_next_area_reachability` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_NextAreaReachability(areanum: c_int, reachnum: c_int) -> c_int {
-    aas_next_area_reachability(areanum, reachnum, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_next_area_reachability(areanum, reachnum, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn aas_next_model_reachability(mut num: c_int, modelnum: c_int, aasworld: &mut AasWorld) -> c_int {
@@ -1478,7 +1478,7 @@ pub(crate) unsafe fn aas_next_model_reachability(mut num: c_int, modelnum: c_int
     0
 }
 
-/// `aas_next_model_reachability` with the state from the Global: an entry to the subsystem
+/// `aas_next_model_reachability` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_NextModelReachability(num: c_int, modelnum: c_int) -> c_int {
-    aas_next_model_reachability(num, modelnum, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_next_model_reachability(num, modelnum, crate::be_aas_main::AASWORLD.get())
 }

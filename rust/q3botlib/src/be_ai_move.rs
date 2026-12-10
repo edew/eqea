@@ -153,9 +153,9 @@ pub(crate) unsafe fn bot_alloc_move_state(moveai: &mut MoveState) -> c_int {
     0
 }
 
-/// `bot_alloc_move_state` with the state from the Global: an entry to the subsystem
+/// `bot_alloc_move_state` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotAllocMoveState() -> c_int {
-    bot_alloc_move_state(unsafe { crate::be_ai_move::MOVEAI.get() })
+    bot_alloc_move_state(crate::be_ai_move::MOVEAI.get())
 }
 
 pub(crate) unsafe fn bot_free_move_state(handle: c_int, moveai: &mut MoveState) {
@@ -171,9 +171,9 @@ pub(crate) unsafe fn bot_free_move_state(handle: c_int, moveai: &mut MoveState) 
     moveai.botmovestates[handle as usize] = null_mut();
 }
 
-/// `bot_free_move_state` with the state from the Global: an entry to the subsystem
+/// `bot_free_move_state` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotFreeMoveState(handle: c_int) {
-    bot_free_move_state(handle, unsafe { crate::be_ai_move::MOVEAI.get() })
+    bot_free_move_state(handle, crate::be_ai_move::MOVEAI.get())
 }
 
 pub(crate) unsafe fn BotMoveStateFromHandle(handle: c_int, moveai: &mut MoveState) -> *mut bot_movestate_t {
@@ -224,9 +224,9 @@ pub(crate) unsafe fn bot_init_move_state(handle: c_int, initmove: *mut bot_initm
     }
 }
 
-/// `bot_init_move_state` with the state from the Global: an entry to the subsystem
+/// `bot_init_move_state` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotInitMoveState(handle: c_int, initmove: *mut bot_initmove_t) {
-    bot_init_move_state(handle, initmove, unsafe { crate::be_ai_move::MOVEAI.get() })
+    bot_init_move_state(handle, initmove, crate::be_ai_move::MOVEAI.get())
 }
 
 pub(crate) fn AngleDiff(ang1: f32, ang2: f32) -> f32 {
@@ -364,9 +364,9 @@ pub(crate) unsafe fn bot_reachability_area(origin: *mut f32, client: c_int, move
     BotFuzzyPointReachabilityArea(origin)
 }
 
-/// `bot_reachability_area` with the state from the Global: an entry to the subsystem
+/// `bot_reachability_area` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotReachabilityArea(origin: *mut f32, client: c_int) -> c_int {
-    bot_reachability_area(origin, client, unsafe { crate::be_ai_move::MOVEAI.get() })
+    bot_reachability_area(origin, client, crate::be_ai_move::MOVEAI.get())
 }
 
 pub(crate) unsafe fn BotOnMover(origin: *mut f32, entnum: c_int, reach: *mut aas_reachability_t) -> c_int {
@@ -481,9 +481,9 @@ pub(crate) unsafe fn bot_set_brush_model_types(moveai: &mut MoveState) {
     }
 }
 
-/// `bot_set_brush_model_types` with the state from the Global: an entry to the subsystem
+/// `bot_set_brush_model_types` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotSetBrushModelTypes() {
-    bot_set_brush_model_types(unsafe { crate::be_ai_move::MOVEAI.get() })
+    bot_set_brush_model_types(crate::be_ai_move::MOVEAI.get())
 }
 
 pub(crate) unsafe fn BotOnTopOfEntity(ms: *mut bot_movestate_t) -> c_int {
@@ -651,9 +651,9 @@ pub(crate) unsafe fn bot_add_avoid_spot(movestate: c_int, origin: *mut f32, radi
     (*ms).numavoidspots += 1;
 }
 
-/// `bot_add_avoid_spot` with the state from the Global: an entry to the subsystem
+/// `bot_add_avoid_spot` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotAddAvoidSpot(movestate: c_int, origin: *mut f32, radius: f32, type_: c_int) {
-    bot_add_avoid_spot(movestate, origin, radius, type_, unsafe { crate::be_ai_move::MOVEAI.get() })
+    bot_add_avoid_spot(movestate, origin, radius, type_, crate::be_ai_move::MOVEAI.get())
 }
 
 pub(crate) unsafe fn BotGetReachabilityToGoal(
@@ -830,7 +830,7 @@ pub(crate) unsafe fn bot_movement_view_target(
     qfalse
 }
 
-/// `bot_movement_view_target` with the state from the Global: an entry to the subsystem
+/// `bot_movement_view_target` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotMovementViewTarget(movestate: c_int,
     goal: *mut bot_goal_t,
     travelflags: c_int,
@@ -1190,9 +1190,9 @@ pub(crate) unsafe fn bot_move_in_direction(movestate: c_int, dir: *mut f32, spee
     }
 }
 
-/// `bot_move_in_direction` with the state from the Global: an entry to the subsystem
+/// `bot_move_in_direction` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotMoveInDirection(movestate: c_int, dir: *mut f32, speed: f32, type_: c_int) -> c_int {
-    bot_move_in_direction(movestate, dir, speed, type_, unsafe { crate::be_ai_move::MOVEAI.get() })
+    bot_move_in_direction(movestate, dir, speed, type_, crate::be_ai_move::MOVEAI.get())
 }
 
 pub(crate) unsafe fn BotCheckBlocked(ms: *mut bot_movestate_t, dir: *mut f32, checkbottom: c_int, result: *mut bot_moveresult_t, moveai: &mut MoveState) {
@@ -2838,9 +2838,9 @@ pub(crate) unsafe fn bot_move_to_goal(result: *mut bot_moveresult_t, movestate: 
     VectorCopy((*ms).origin.as_ptr(), (*ms).lastorigin.as_mut_ptr());
 }
 
-/// `bot_move_to_goal` with the state from the Global: an entry to the subsystem
+/// `bot_move_to_goal` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotMoveToGoal(result: *mut bot_moveresult_t, movestate: c_int, goal: *mut bot_goal_t, travelflags: c_int) {
-    bot_move_to_goal(result, movestate, goal, travelflags, unsafe { crate::be_ai_move::MOVEAI.get() })
+    bot_move_to_goal(result, movestate, goal, travelflags, crate::be_ai_move::MOVEAI.get())
 }
 
 pub(crate) unsafe fn bot_reset_avoid_reach(movestate: c_int, moveai: &mut MoveState) {
@@ -2853,9 +2853,9 @@ pub(crate) unsafe fn bot_reset_avoid_reach(movestate: c_int, moveai: &mut MoveSt
     (*ms).avoidreachtries = [0; MAX_AVOIDREACH_U];
 }
 
-/// `bot_reset_avoid_reach` with the state from the Global: an entry to the subsystem
+/// `bot_reset_avoid_reach` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotResetAvoidReach(movestate: c_int) {
-    bot_reset_avoid_reach(movestate, unsafe { crate::be_ai_move::MOVEAI.get() })
+    bot_reset_avoid_reach(movestate, crate::be_ai_move::MOVEAI.get())
 }
 
 pub(crate) unsafe fn bot_reset_last_avoid_reach(movestate: c_int, moveai: &mut MoveState) {
@@ -2879,9 +2879,9 @@ pub(crate) unsafe fn bot_reset_last_avoid_reach(movestate: c_int, moveai: &mut M
     }
 }
 
-/// `bot_reset_last_avoid_reach` with the state from the Global: an entry to the subsystem
+/// `bot_reset_last_avoid_reach` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotResetLastAvoidReach(movestate: c_int) {
-    bot_reset_last_avoid_reach(movestate, unsafe { crate::be_ai_move::MOVEAI.get() })
+    bot_reset_last_avoid_reach(movestate, crate::be_ai_move::MOVEAI.get())
 }
 
 pub(crate) unsafe fn bot_reset_move_state(movestate: c_int, moveai: &mut MoveState) {
@@ -2892,9 +2892,9 @@ pub(crate) unsafe fn bot_reset_move_state(movestate: c_int, moveai: &mut MoveSta
     memzero(ms);
 }
 
-/// `bot_reset_move_state` with the state from the Global: an entry to the subsystem
+/// `bot_reset_move_state` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotResetMoveState(movestate: c_int) {
-    bot_reset_move_state(movestate, unsafe { crate::be_ai_move::MOVEAI.get() })
+    bot_reset_move_state(movestate, crate::be_ai_move::MOVEAI.get())
 }
 
 pub(crate) unsafe fn bot_setup_move_ai(moveai: &mut MoveState) -> c_int {
@@ -2912,9 +2912,9 @@ pub(crate) unsafe fn bot_setup_move_ai(moveai: &mut MoveState) -> c_int {
     BLERR_NOERROR
 }
 
-/// `bot_setup_move_ai` with the state from the Global: an entry to the subsystem
+/// `bot_setup_move_ai` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotSetupMoveAI() -> c_int {
-    bot_setup_move_ai(unsafe { crate::be_ai_move::MOVEAI.get() })
+    bot_setup_move_ai(crate::be_ai_move::MOVEAI.get())
 }
 
 pub(crate) unsafe fn bot_shutdown_move_ai(moveai: &mut MoveState) {
@@ -2926,7 +2926,7 @@ pub(crate) unsafe fn bot_shutdown_move_ai(moveai: &mut MoveState) {
     }
 }
 
-/// `bot_shutdown_move_ai` with the state from the Global: an entry to the subsystem
+/// `bot_shutdown_move_ai` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotShutdownMoveAI() {
-    bot_shutdown_move_ai(unsafe { crate::be_ai_move::MOVEAI.get() })
+    bot_shutdown_move_ai(crate::be_ai_move::MOVEAI.get())
 }

@@ -331,9 +331,9 @@ pub(crate) unsafe fn bot_load_weapon_weights(weaponstate: c_int, filename: *mut 
     BLERR_NOERROR
 }
 
-/// `bot_load_weapon_weights` with the state from the Global: an entry to the subsystem
+/// `bot_load_weapon_weights` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotLoadWeaponWeights(weaponstate: c_int, filename: *mut c_char) -> c_int {
-    bot_load_weapon_weights(weaponstate, filename, unsafe { crate::be_ai_weap::WEAPAI.get() })
+    bot_load_weapon_weights(weaponstate, filename, crate::be_ai_weap::WEAPAI.get())
 }
 
 pub(crate) unsafe fn bot_get_weapon_info(weaponstate: c_int, weapon: c_int, weaponinfo: *mut weaponinfo_t, weapai: &mut WeapState) {
@@ -350,9 +350,9 @@ pub(crate) unsafe fn bot_get_weapon_info(weaponstate: c_int, weapon: c_int, weap
     std::ptr::copy((*weapai.weaponconfig).weaponinfo.offset(weapon as isize), weaponinfo, 1);
 }
 
-/// `bot_get_weapon_info` with the state from the Global: an entry to the subsystem
+/// `bot_get_weapon_info` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotGetWeaponInfo(weaponstate: c_int, weapon: c_int, weaponinfo: *mut weaponinfo_t) {
-    bot_get_weapon_info(weaponstate, weapon, weaponinfo, unsafe { crate::be_ai_weap::WEAPAI.get() })
+    bot_get_weapon_info(weaponstate, weapon, weaponinfo, crate::be_ai_weap::WEAPAI.get())
 }
 
 pub(crate) unsafe fn bot_choose_best_fight_weapon(weaponstate: c_int, inventory: *mut c_int, weapai: &mut WeapState) -> c_int {
@@ -389,9 +389,9 @@ pub(crate) unsafe fn bot_choose_best_fight_weapon(weaponstate: c_int, inventory:
     bestweapon
 }
 
-/// `bot_choose_best_fight_weapon` with the state from the Global: an entry to the subsystem
+/// `bot_choose_best_fight_weapon` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotChooseBestFightWeapon(weaponstate: c_int, inventory: *mut c_int) -> c_int {
-    bot_choose_best_fight_weapon(weaponstate, inventory, unsafe { crate::be_ai_weap::WEAPAI.get() })
+    bot_choose_best_fight_weapon(weaponstate, inventory, crate::be_ai_weap::WEAPAI.get())
 }
 
 pub(crate) unsafe fn bot_reset_weapon_state(weaponstate: c_int, weapai: &mut WeapState) {
@@ -407,9 +407,9 @@ pub(crate) unsafe fn bot_reset_weapon_state(weaponstate: c_int, weapai: &mut Wea
     (*ws).weaponweightindex = weaponweightindex;
 }
 
-/// `bot_reset_weapon_state` with the state from the Global: an entry to the subsystem
+/// `bot_reset_weapon_state` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotResetWeaponState(weaponstate: c_int) {
-    bot_reset_weapon_state(weaponstate, unsafe { crate::be_ai_weap::WEAPAI.get() })
+    bot_reset_weapon_state(weaponstate, crate::be_ai_weap::WEAPAI.get())
 }
 
 pub(crate) unsafe fn bot_alloc_weapon_state(weapai: &mut WeapState) -> c_int {
@@ -422,9 +422,9 @@ pub(crate) unsafe fn bot_alloc_weapon_state(weapai: &mut WeapState) -> c_int {
     0
 }
 
-/// `bot_alloc_weapon_state` with the state from the Global: an entry to the subsystem
+/// `bot_alloc_weapon_state` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotAllocWeaponState() -> c_int {
-    bot_alloc_weapon_state(unsafe { crate::be_ai_weap::WEAPAI.get() })
+    bot_alloc_weapon_state(crate::be_ai_weap::WEAPAI.get())
 }
 
 pub(crate) unsafe fn bot_free_weapon_state(handle: c_int, weapai: &mut WeapState) {
@@ -441,9 +441,9 @@ pub(crate) unsafe fn bot_free_weapon_state(handle: c_int, weapai: &mut WeapState
     weapai.botweaponstates[handle as usize] = null_mut();
 }
 
-/// `bot_free_weapon_state` with the state from the Global: an entry to the subsystem
+/// `bot_free_weapon_state` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotFreeWeaponState(handle: c_int) {
-    bot_free_weapon_state(handle, unsafe { crate::be_ai_weap::WEAPAI.get() })
+    bot_free_weapon_state(handle, crate::be_ai_weap::WEAPAI.get())
 }
 
 pub(crate) unsafe fn bot_setup_weapon_ai(weapai: &mut WeapState) -> c_int {
@@ -457,9 +457,9 @@ pub(crate) unsafe fn bot_setup_weapon_ai(weapai: &mut WeapState) -> c_int {
     BLERR_NOERROR
 }
 
-/// `bot_setup_weapon_ai` with the state from the Global: an entry to the subsystem
+/// `bot_setup_weapon_ai` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotSetupWeaponAI() -> c_int {
-    bot_setup_weapon_ai(unsafe { crate::be_ai_weap::WEAPAI.get() })
+    bot_setup_weapon_ai(crate::be_ai_weap::WEAPAI.get())
 }
 
 pub(crate) unsafe fn bot_shutdown_weapon_ai(weapai: &mut WeapState) {
@@ -475,7 +475,7 @@ pub(crate) unsafe fn bot_shutdown_weapon_ai(weapai: &mut WeapState) {
     }
 }
 
-/// `bot_shutdown_weapon_ai` with the state from the Global: an entry to the subsystem
+/// `bot_shutdown_weapon_ai` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotShutdownWeaponAI() {
-    bot_shutdown_weapon_ai(unsafe { crate::be_ai_weap::WEAPAI.get() })
+    bot_shutdown_weapon_ai(crate::be_ai_weap::WEAPAI.get())
 }

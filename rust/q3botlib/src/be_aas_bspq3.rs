@@ -91,9 +91,9 @@ pub(crate) fn aas_next_bsp_entity(mut ent: c_int, aasworld: &mut AasWorld) -> c_
     0
 }
 
-/// `aas_next_bsp_entity` with the state from the Global: an entry to the subsystem
+/// `aas_next_bsp_entity` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_NextBSPEntity(ent: c_int) -> c_int {
-    aas_next_bsp_entity(ent, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_next_bsp_entity(ent, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn AAS_BSPEntityInRange(ent: c_int, aasworld: &mut AasWorld) -> c_int {
@@ -123,9 +123,9 @@ pub(crate) unsafe fn aas_value_for_bsp_epair_key(ent: c_int, key: *mut c_char, v
     qfalse
 }
 
-/// `aas_value_for_bsp_epair_key` with the state from the Global: an entry to the subsystem
+/// `aas_value_for_bsp_epair_key` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_ValueForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_char, size: c_int) -> c_int {
-    aas_value_for_bsp_epair_key(ent, key, value, size, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_value_for_bsp_epair_key(ent, key, value, size, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn aas_vector_for_bsp_epair_key(ent: c_int, key: *mut c_char, v: *mut f32, aasworld: &mut AasWorld) -> c_int {
@@ -144,9 +144,9 @@ pub(crate) unsafe fn aas_vector_for_bsp_epair_key(ent: c_int, key: *mut c_char, 
     qtrue
 }
 
-/// `aas_vector_for_bsp_epair_key` with the state from the Global: an entry to the subsystem
+/// `aas_vector_for_bsp_epair_key` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_VectorForBSPEpairKey(ent: c_int, key: *mut c_char, v: *mut f32) -> c_int {
-    aas_vector_for_bsp_epair_key(ent, key, v, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_vector_for_bsp_epair_key(ent, key, v, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn aas_float_for_bsp_epair_key(ent: c_int, key: *mut c_char, value: *mut f32, aasworld: &mut AasWorld) -> c_int {
@@ -160,9 +160,9 @@ pub(crate) unsafe fn aas_float_for_bsp_epair_key(ent: c_int, key: *mut c_char, v
     qtrue
 }
 
-/// `aas_float_for_bsp_epair_key` with the state from the Global: an entry to the subsystem
+/// `aas_float_for_bsp_epair_key` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_FloatForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut f32) -> c_int {
-    aas_float_for_bsp_epair_key(ent, key, value, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_float_for_bsp_epair_key(ent, key, value, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn aas_int_for_bsp_epair_key(ent: c_int, key: *mut c_char, value: *mut c_int, aasworld: &mut AasWorld) -> c_int {
@@ -176,9 +176,9 @@ pub(crate) unsafe fn aas_int_for_bsp_epair_key(ent: c_int, key: *mut c_char, val
     qtrue
 }
 
-/// `aas_int_for_bsp_epair_key` with the state from the Global: an entry to the subsystem
+/// `aas_int_for_bsp_epair_key` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_IntForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_int) -> c_int {
-    aas_int_for_bsp_epair_key(ent, key, value, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_int_for_bsp_epair_key(ent, key, value, crate::be_aas_main::AASWORLD.get())
 }
 
 pub(crate) unsafe fn AAS_FreeBSPEntities(aasworld: &mut AasWorld) {

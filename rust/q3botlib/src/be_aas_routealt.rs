@@ -163,7 +163,7 @@ pub(crate) unsafe fn aas_alternative_route_goals(
     numaltroutegoals
 }
 
-/// `aas_alternative_route_goals` with the state from the Global: an entry to the subsystem
+/// `aas_alternative_route_goals` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_AlternativeRouteGoals(start: *mut f32,
     startareanum: c_int,
     _goal: *mut f32,

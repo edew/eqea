@@ -377,9 +377,9 @@ pub(crate) unsafe fn read_weight_config(filename: *mut c_char, weightai: &mut We
     config
 }
 
-/// `read_weight_config` with the state from the Global: an entry to the subsystem
+/// `read_weight_config` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn ReadWeightConfig(filename: *mut c_char) -> *mut weightconfig_t {
-    read_weight_config(filename, unsafe { crate::be_ai_weight::WEIGHTAI.get() })
+    read_weight_config(filename, crate::be_ai_weight::WEIGHTAI.get())
 }
 
 pub(crate) unsafe fn FindFuzzyWeight(wc: *mut weightconfig_t, name: *mut c_char) -> c_int {
@@ -564,7 +564,7 @@ pub(crate) unsafe fn bot_shutdown_weights(weightai: &mut WeightState) {
     }
 }
 
-/// `bot_shutdown_weights` with the state from the Global: an entry to the subsystem
+/// `bot_shutdown_weights` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn BotShutdownWeights() {
-    bot_shutdown_weights(unsafe { crate::be_ai_weight::WEIGHTAI.get() })
+    bot_shutdown_weights(crate::be_ai_weight::WEIGHTAI.get())
 }

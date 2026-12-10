@@ -153,9 +153,9 @@ pub(crate) unsafe fn aas_against_ladder(origin: *mut f32, aasworld: &mut AasWorl
     qfalse
 }
 
-/// `aas_against_ladder` with the state from the Global: an entry to the subsystem
+/// `aas_against_ladder` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_AgainstLadder(origin: *mut f32) -> c_int {
-    aas_against_ladder(origin, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_against_ladder(origin, crate::be_aas_main::AASWORLD.get())
 }
 
 /// returns qtrue if the bot is on the ground
@@ -189,9 +189,9 @@ pub(crate) unsafe fn aas_on_ground(origin: *mut f32, presencetype: c_int, passen
     qtrue
 }
 
-/// `aas_on_ground` with the state from the Global: an entry to the subsystem
+/// `aas_on_ground` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_OnGround(origin: *mut f32, presencetype: c_int, passent: c_int) -> c_int {
-    aas_on_ground(origin, presencetype, passent, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_on_ground(origin, presencetype, passent, crate::be_aas_main::AASWORLD.get())
 }
 
 /// returns qtrue if a bot at the given position is swimming
@@ -245,9 +245,9 @@ pub(crate) unsafe fn aas_jump_reach_run_start(reach: *mut aas_reachability_t, ru
     }
 }
 
-/// `aas_jump_reach_run_start` with the state from the Global: an entry to the subsystem
+/// `aas_jump_reach_run_start` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_JumpReachRunStart(reach: *mut aas_reachability_t, runstart: *mut f32) {
-    aas_jump_reach_run_start(reach, runstart, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_jump_reach_run_start(reach, runstart, crate::be_aas_main::AASWORLD.get())
 }
 
 /// returns the Z velocity when rocket jumping at the origin
@@ -860,7 +860,7 @@ pub(crate) unsafe fn aas_predict_client_movement(
     )
 }
 
-/// `aas_predict_client_movement` with the state from the Global: an entry to the subsystem
+/// `aas_predict_client_movement` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_PredictClientMovement(move_: *mut aas_clientmove_t,
     entnum: c_int,
     origin: *mut f32,
@@ -949,7 +949,7 @@ pub(crate) unsafe fn aas_horizontal_velocity_for_jump(zvel: f32, start: *mut f32
     1
 }
 
-/// `aas_horizontal_velocity_for_jump` with the state from the Global: an entry to the subsystem
+/// `aas_horizontal_velocity_for_jump` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_HorizontalVelocityForJump(zvel: f32, start: *mut f32, end: *mut f32, velocity: *mut f32) -> c_int {
-    aas_horizontal_velocity_for_jump(zvel, start, end, velocity, unsafe { crate::be_aas_main::AASWORLD.get() })
+    aas_horizontal_velocity_for_jump(zvel, start, end, velocity, crate::be_aas_main::AASWORLD.get())
 }

@@ -59,9 +59,9 @@ pub(crate) unsafe fn log_open(filename: *mut c_char, log: &mut LogState) {
     bprint!(PRT_MESSAGE, "Opened log %s\n", log.logfile.filename.as_ptr());
 }
 
-/// `log_open` with the state from the Global: an entry to the subsystem
+/// `log_open` with the state from its Global: an entry point to the subsystem
 pub unsafe fn Log_Open(filename: *mut c_char) {
-    log_open(filename, unsafe { crate::l_log::LOG.get() })
+    log_open(filename, crate::l_log::LOG.get())
 }
 
 pub(crate) unsafe fn log_close(log: &mut LogState) {
@@ -76,9 +76,9 @@ pub(crate) unsafe fn log_close(log: &mut LogState) {
     bprint!(PRT_MESSAGE, "Closed log %s\n", log.logfile.filename.as_ptr());
 }
 
-/// `log_close` with the state from the Global: an entry to the subsystem
+/// `log_close` with the state from its Global: an entry point to the subsystem
 pub unsafe fn Log_Close() {
-    log_close(unsafe { crate::l_log::LOG.get() })
+    log_close(crate::l_log::LOG.get())
 }
 
 pub(crate) unsafe fn log_shutdown(log: &mut LogState) {
@@ -87,9 +87,9 @@ pub(crate) unsafe fn log_shutdown(log: &mut LogState) {
     }
 }
 
-/// `log_shutdown` with the state from the Global: an entry to the subsystem
+/// `log_shutdown` with the state from its Global: an entry point to the subsystem
 pub unsafe fn Log_Shutdown() {
-    log_shutdown(unsafe { crate::l_log::LOG.get() })
+    log_shutdown(crate::l_log::LOG.get())
 }
 
 /// The open log file or null, for `Log_Write!`.
@@ -98,7 +98,7 @@ pub(crate) fn log_fp_in(log: &mut LogState) -> *mut FILE {
     log.logfile.fp
 }
 
-/// `log_fp_in` with the state from the Global: an entry to the subsystem
+/// `log_fp_in` with the state from its Global: an entry point to the subsystem
 pub unsafe fn log_fp() -> *mut FILE {
-    log_fp_in(unsafe { crate::l_log::LOG.get() })
+    log_fp_in(crate::l_log::LOG.get())
 }

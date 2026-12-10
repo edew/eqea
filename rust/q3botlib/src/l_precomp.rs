@@ -912,9 +912,9 @@ pub(crate) unsafe fn pc_add_global_define(string: *mut c_char, precomp: &mut Pre
     qtrue
 }
 
-/// `pc_add_global_define` with the state from the Global: an entry to the subsystem
+/// `pc_add_global_define` with the state from its Global: an entry point to the subsystem
 pub unsafe fn PC_AddGlobalDefine(string: *mut c_char) -> c_int {
-    pc_add_global_define(string, unsafe { crate::l_precomp::PRECOMP.get() })
+    pc_add_global_define(string, crate::l_precomp::PRECOMP.get())
 }
 
 /// remove all globals defines
@@ -927,9 +927,9 @@ pub(crate) unsafe fn pc_remove_all_global_defines(precomp: &mut Precomp) {
     }
 }
 
-/// `pc_remove_all_global_defines` with the state from the Global: an entry to the subsystem
+/// `pc_remove_all_global_defines` with the state from its Global: an entry point to the subsystem
 pub unsafe fn PC_RemoveAllGlobalDefines() {
-    pc_remove_all_global_defines(unsafe { crate::l_precomp::PRECOMP.get() })
+    pc_remove_all_global_defines(crate::l_precomp::PRECOMP.get())
 }
 
 pub(crate) unsafe fn PC_CopyDefine(_source: *mut source_t, define: *mut define_t) -> *mut define_t {
@@ -2075,9 +2075,9 @@ pub(crate) unsafe fn load_source_file(filename: *const c_char, precomp: &mut Pre
     new_source(script, filename, precomp)
 }
 
-/// `load_source_file` with the state from the Global: an entry to the subsystem
+/// `load_source_file` with the state from its Global: an entry point to the subsystem
 pub unsafe fn LoadSourceFile(filename: *const c_char) -> *mut source_t {
-    load_source_file(filename, unsafe { crate::l_precomp::PRECOMP.get() })
+    load_source_file(filename, crate::l_precomp::PRECOMP.get())
 }
 
 pub unsafe fn FreeSource(source: *mut source_t) {
@@ -2136,9 +2136,9 @@ pub(crate) unsafe fn pc_load_source_handle(filename: *const c_char, precomp: &mu
     i as c_int
 }
 
-/// `pc_load_source_handle` with the state from the Global: an entry to the subsystem
+/// `pc_load_source_handle` with the state from its Global: an entry point to the subsystem
 pub unsafe fn PC_LoadSourceHandle(filename: *const c_char) -> c_int {
-    pc_load_source_handle(filename, unsafe { crate::l_precomp::PRECOMP.get() })
+    pc_load_source_handle(filename, crate::l_precomp::PRECOMP.get())
 }
 
 pub(crate) unsafe fn pc_free_source_handle(handle: c_int, precomp: &mut Precomp) -> c_int {
@@ -2153,9 +2153,9 @@ pub(crate) unsafe fn pc_free_source_handle(handle: c_int, precomp: &mut Precomp)
     qtrue
 }
 
-/// `pc_free_source_handle` with the state from the Global: an entry to the subsystem
+/// `pc_free_source_handle` with the state from its Global: an entry point to the subsystem
 pub unsafe fn PC_FreeSourceHandle(handle: c_int) -> c_int {
-    pc_free_source_handle(handle, unsafe { crate::l_precomp::PRECOMP.get() })
+    pc_free_source_handle(handle, crate::l_precomp::PRECOMP.get())
 }
 
 pub(crate) unsafe fn pc_read_token_handle(handle: c_int, pc_token: *mut pc_token_t, precomp: &mut Precomp) -> c_int {
@@ -2179,9 +2179,9 @@ pub(crate) unsafe fn pc_read_token_handle(handle: c_int, pc_token: *mut pc_token
     ret
 }
 
-/// `pc_read_token_handle` with the state from the Global: an entry to the subsystem
+/// `pc_read_token_handle` with the state from its Global: an entry point to the subsystem
 pub unsafe fn PC_ReadTokenHandle(handle: c_int, pc_token: *mut pc_token_t) -> c_int {
-    pc_read_token_handle(handle, pc_token, unsafe { crate::l_precomp::PRECOMP.get() })
+    pc_read_token_handle(handle, pc_token, crate::l_precomp::PRECOMP.get())
 }
 
 pub(crate) unsafe fn pc_source_file_and_line(handle: c_int, filename: *mut c_char, line: *mut c_int, precomp: &mut Precomp) -> c_int {
@@ -2201,9 +2201,9 @@ pub(crate) unsafe fn pc_source_file_and_line(handle: c_int, filename: *mut c_cha
     qtrue
 }
 
-/// `pc_source_file_and_line` with the state from the Global: an entry to the subsystem
+/// `pc_source_file_and_line` with the state from its Global: an entry point to the subsystem
 pub unsafe fn PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: *mut c_int) -> c_int {
-    pc_source_file_and_line(handle, filename, line, unsafe { crate::l_precomp::PRECOMP.get() })
+    pc_source_file_and_line(handle, filename, line, crate::l_precomp::PRECOMP.get())
 }
 
 pub unsafe fn PC_SetBaseFolder(path: *mut c_char) {
@@ -2218,7 +2218,7 @@ pub(crate) unsafe fn pc_check_open_source_handles(precomp: &mut Precomp) {
     }
 }
 
-/// `pc_check_open_source_handles` with the state from the Global: an entry to the subsystem
+/// `pc_check_open_source_handles` with the state from its Global: an entry point to the subsystem
 pub unsafe fn PC_CheckOpenSourceHandles() {
-    pc_check_open_source_handles(unsafe { crate::l_precomp::PRECOMP.get() })
+    pc_check_open_source_handles(crate::l_precomp::PRECOMP.get())
 }

@@ -876,9 +876,9 @@ pub(crate) unsafe fn load_script_file(filename: *const c_char, scripts: &mut Scr
     script
 }
 
-/// `load_script_file` with the state from the Global: an entry to the subsystem
+/// `load_script_file` with the state from its Global: an entry point to the subsystem
 pub unsafe fn LoadScriptFile(filename: *const c_char) -> *mut script_t {
-    load_script_file(filename, unsafe { crate::l_script::SCRIPTS.get() })
+    load_script_file(filename, crate::l_script::SCRIPTS.get())
 }
 
 pub(crate) unsafe fn load_script_memory(ptr: *mut c_char, length: c_int, name: *mut c_char, scripts: &mut ScriptState) -> *mut script_t {
@@ -887,9 +887,9 @@ pub(crate) unsafe fn load_script_memory(ptr: *mut c_char, length: c_int, name: *
     script
 }
 
-/// `load_script_memory` with the state from the Global: an entry to the subsystem
+/// `load_script_memory` with the state from its Global: an entry point to the subsystem
 pub unsafe fn LoadScriptMemory(ptr: *mut c_char, length: c_int, name: *mut c_char) -> *mut script_t {
-    load_script_memory(ptr, length, name, unsafe { crate::l_script::SCRIPTS.get() })
+    load_script_memory(ptr, length, name, crate::l_script::SCRIPTS.get())
 }
 
 pub unsafe fn FreeScript(script: *mut script_t) {
@@ -903,7 +903,7 @@ pub(crate) unsafe fn ps_set_base_folder(path: *mut c_char, scripts: &mut ScriptS
     com_sprintf!(scripts.basefolder.as_mut_ptr(), MAX_QPATH as c_int, c"%s".as_ptr(), path);
 }
 
-/// `ps_set_base_folder` with the state from the Global: an entry to the subsystem
+/// `ps_set_base_folder` with the state from its Global: an entry point to the subsystem
 pub unsafe fn PS_SetBaseFolder(path: *mut c_char) {
-    ps_set_base_folder(path, unsafe { crate::l_script::SCRIPTS.get() })
+    ps_set_base_folder(path, crate::l_script::SCRIPTS.get())
 }
