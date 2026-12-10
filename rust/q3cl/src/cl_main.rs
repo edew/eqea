@@ -60,14 +60,14 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::com_err;
 use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::error::{ComResult, OrRaise};
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::mem::{size_of, zeroed};
 
 use crate::cl_cgame::{CL_InitCGame, CL_SetCGameTime, CL_ShutdownCGame};
-use crate::cl_cin::{
-    CIN_PlayCinematic, CIN_RunCinematic, CIN_UploadCinematic, CL_PlayCinematic_f, SCR_RunCinematic, SCR_StopCinematic,
-};
+use crate::cl_cin::{CIN_RunCinematic, CIN_UploadCinematic, CL_PlayCinematic_f, SCR_RunCinematic, SCR_StopCinematic};
 use crate::cl_console::{Con_Close, Con_Init, Con_RunConsole, CON};
 use crate::cl_input::{cl_anglespeedkey, cl_pitchspeed, cl_run, cl_yawspeed, CL_InitInput, CL_SendCmd, CL_WritePacket};
 use crate::cl_keys::KEYS;
@@ -489,7 +489,7 @@ CLIENT SIDE DEMO PLAYBACK
 CL_DemoCompleted
 =================
 */
-pub unsafe fn CL_DemoCompleted() {
+pub unsafe fn CL_DemoCompleted() -> ComResult<()> {
     if cl_timedemo.try_get().is_some_and(|c| c.integer() != 0) {
         let time = Sys_Milliseconds().wrapping_sub(client!().clc.timeDemoStart);
         if time > 0 {
@@ -502,8 +502,9 @@ pub unsafe fn CL_DemoCompleted() {
         }
     }
 
-    CL_Disconnect(QTRUE);
-    CL_NextDemo();
+    CL_Disconnect(QTRUE)?;
+    CL_NextDemo()?;
+    Ok(())
 }
 
 /*
@@ -511,21 +512,21 @@ pub unsafe fn CL_DemoCompleted() {
 CL_ReadDemoMessage
 =================
 */
-pub unsafe fn CL_ReadDemoMessage() {
+pub unsafe fn CL_ReadDemoMessage() -> ComResult<()> {
     let mut buf: msg_t = zeroed();
     let mut bufData = [0u8; MAX_MSGLEN as usize];
     let mut s: c_int = 0;
 
     if client!().clc.demofile == 0 {
-        CL_DemoCompleted();
-        return;
+        CL_DemoCompleted()?;
+        return Ok(());
     }
 
     // get the sequence number
     let mut r = FS_Read(addr_of_mut!(s) as *mut c_void, 4, client!().clc.demofile);
     if r != 4 {
-        CL_DemoCompleted();
-        return;
+        CL_DemoCompleted()?;
+        return Ok(());
     }
     client!().clc.serverMessageSequence = LittleLong(s);
 
@@ -535,33 +536,34 @@ pub unsafe fn CL_ReadDemoMessage() {
     // get the length
     r = FS_Read(addr_of_mut!(buf.cursize) as *mut c_void, 4, client!().clc.demofile);
     if r != 4 {
-        CL_DemoCompleted();
-        return;
+        CL_DemoCompleted()?;
+        return Ok(());
     }
     buf.cursize = LittleLong(buf.cursize);
     if buf.cursize == -1 {
-        CL_DemoCompleted();
-        return;
+        CL_DemoCompleted()?;
+        return Ok(());
     }
     if buf.cursize > buf.maxsize {
-        com_error!(ERR_DROP as c_int, c!("CL_ReadDemoMessage: demoMsglen > MAX_MSGLEN"));
+        return com_err!(ERR_DROP as c_int, c!("CL_ReadDemoMessage: demoMsglen > MAX_MSGLEN"));
     }
     // a negative length: see the module doc
     if buf.cursize < 0 {
         com_printf!(c!("Demo file was truncated.\n"));
-        CL_DemoCompleted();
-        return;
+        CL_DemoCompleted()?;
+        return Ok(());
     }
     r = FS_Read(buf.data as *mut c_void, buf.cursize, client!().clc.demofile);
     if r != buf.cursize {
         com_printf!(c!("Demo file was truncated.\n"));
-        CL_DemoCompleted();
-        return;
+        CL_DemoCompleted()?;
+        return Ok(());
     }
 
     client!().clc.lastPacketTime = client!().cls.realtime;
     buf.readcount = 0;
-    CL_ParseServerMessage(&mut buf);
+    CL_ParseServerMessage(&mut buf)?;
+    Ok(())
 }
 
 /// demo_protocols[i] (qcommon's zero-terminated list)
@@ -611,7 +613,7 @@ pub unsafe extern "C-unwind" fn CL_PlayDemo_f() {
     // make sure a local server is killed
     Cvar_Set(c!("sv_killserver"), c!("1"));
 
-    CL_Disconnect(QTRUE);
+    CL_Disconnect(QTRUE).or_raise();
 
     // open the demo file
     let arg = Cmd_Argv(1);
@@ -659,7 +661,7 @@ pub unsafe extern "C-unwind" fn CL_PlayDemo_f() {
 
     // read demo messages until connected
     while client!().cls.state >= CA_CONNECTED && client!().cls.state < CA_PRIMED {
-        CL_ReadDemoMessage();
+        CL_ReadDemoMessage().or_raise();
     }
     // don't get the first snapshot this frame, to prevent the long
     // time from the gamestate load from messing causing a time skip
@@ -687,7 +689,7 @@ Called when a demo or cinematic finishes
 If the "nextdemo" cvar is set, that command will be issued
 ==================
 */
-pub unsafe fn CL_NextDemo() {
+pub unsafe fn CL_NextDemo() -> ComResult<()> {
     let mut v = [0 as c_char; MAX_STRING_CHARS as usize];
 
     Q_strncpyz(
@@ -698,13 +700,14 @@ pub unsafe fn CL_NextDemo() {
     v[MAX_STRING_CHARS as usize - 1] = 0;
     com_dprintf!(c!("CL_NextDemo: %s\n"), v.as_ptr());
     if v[0] == 0 {
-        return;
+        return Ok(());
     }
 
     Cvar_Set(c!("nextdemo"), c!(""));
     Cbuf_AddText(v.as_ptr());
     Cbuf_AddText(c!("\n"));
-    Cbuf_Execute();
+    Cbuf_Execute()?;
+    Ok(())
 }
 
 //======================================================================
@@ -714,13 +717,13 @@ pub unsafe fn CL_NextDemo() {
 CL_ShutdownAll
 =====================
 */
-pub unsafe extern "C-unwind" fn CL_ShutdownAll() {
+pub unsafe fn CL_ShutdownAll() -> ComResult<()> {
     // clear sounds
     S_DisableSounds();
     // shutdown CGame
-    CL_ShutdownCGame();
+    CL_ShutdownCGame()?;
     // shutdown UI
-    CL_ShutdownUI();
+    CL_ShutdownUI()?;
 
     // shutdown the renderer
     if let Some(shutdown) = client!().re.Shutdown {
@@ -731,6 +734,7 @@ pub unsafe extern "C-unwind" fn CL_ShutdownAll() {
     client!().cls.cgameStarted = qfalse;
     client!().cls.rendererStarted = qfalse;
     client!().cls.soundRegistered = qfalse;
+    Ok(())
 }
 
 /*
@@ -742,14 +746,14 @@ ways a client gets into a game
 Also called by Com_Error
 =================
 */
-pub unsafe extern "C-unwind" fn CL_FlushMemory() {
+pub unsafe fn CL_FlushMemory() -> ComResult<()> {
     // shutdown all the client stuff
-    CL_ShutdownAll();
+    CL_ShutdownAll()?;
 
     // if not running a server clear the whole hunk
     if com_sv_running.get().integer() == 0 {
         // clear the whole hunk
-        Hunk_Clear();
+        Hunk_Clear()?;
         // clear collision map data
         CM_ClearMap();
     } else {
@@ -757,7 +761,8 @@ pub unsafe extern "C-unwind" fn CL_FlushMemory() {
         Hunk_ClearToMark();
     }
 
-    CL_StartHunkUsers();
+    CL_StartHunkUsers()?;
+    Ok(())
 }
 
 /*
@@ -769,9 +774,9 @@ screen to let the user know about it, then dump all client
 memory on the hunk from cgame, ui, and renderer
 =====================
 */
-pub unsafe extern "C-unwind" fn CL_MapLoading() {
+pub unsafe fn CL_MapLoading() -> ComResult<()> {
     if com_cl_running.get().integer() == 0 {
-        return;
+        return Ok(());
     }
 
     Con_Close();
@@ -792,11 +797,11 @@ pub unsafe extern "C-unwind" fn CL_MapLoading() {
         );
         Com_Memset(addr_of_mut!(client!().cl.gameState) as *mut c_void, 0, size_of::<gameState_t>());
         client!().clc.lastPacketSentTime = -9999;
-        SCR_UpdateScreen();
+        SCR_UpdateScreen()?;
     } else {
         // clear nextmap so the cinematic shutdown doesn't execute it
         Cvar_Set(c!("nextmap"), c!(""));
-        CL_Disconnect(QTRUE);
+        CL_Disconnect(QTRUE)?;
         Q_strncpyz(
             client!().cls.servername.as_mut_ptr(),
             c!("localhost"),
@@ -804,13 +809,14 @@ pub unsafe extern "C-unwind" fn CL_MapLoading() {
         );
         client!().cls.state = CA_CHALLENGING; // so the connect screen is drawn
         client!().cls.keyCatchers = 0;
-        SCR_UpdateScreen();
+        SCR_UpdateScreen()?;
         client!().clc.connectTime = -RETRANSMIT_TIMEOUT;
         NET_StringToAdr(client!().cls.servername.as_ptr(), &mut client!().clc.serverAddress);
         // we don't need a challenge on the localhost
 
         CL_CheckForResend();
     }
+    Ok(())
 }
 
 /*
@@ -840,9 +846,9 @@ Sends a disconnect message to the server
 This is also called on Com_Error and Com_Quit, so it shouldn't cause any errors
 =====================
 */
-pub unsafe extern "C-unwind" fn CL_Disconnect(showMainMenu: c_int) {
+pub unsafe fn CL_Disconnect(showMainMenu: c_int) -> ComResult<()> {
     if com_cl_running.try_get().is_none() || com_cl_running.get().integer() == 0 {
-        return;
+        return Ok(());
     }
 
     // shutting down the client so enter full screen ui mode
@@ -866,7 +872,7 @@ pub unsafe extern "C-unwind" fn CL_Disconnect(showMainMenu: c_int) {
     }
 
     if !client!().uivm.is_null() && showMainMenu != 0 {
-        vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_NONE as c_int]);
+        vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_NONE as c_int])?;
     }
 
     SCR_StopCinematic();
@@ -893,6 +899,7 @@ pub unsafe extern "C-unwind" fn CL_Disconnect(showMainMenu: c_int) {
 
     // not connected to a pure server anymore
     client!().cl_connectedToPureServer = 0;
+    Ok(())
 }
 
 /*
@@ -904,17 +911,17 @@ things like godmode, noclip, etc, are commands directed to the server,
 so when they are typed in at the console, they will need to be forwarded.
 ===================
 */
-pub unsafe extern "C-unwind" fn CL_ForwardCommandToServer(string: *const c_char) {
+pub unsafe fn CL_ForwardCommandToServer(string: *const c_char) -> ComResult<()> {
     let cmd = Cmd_Argv(0);
 
     // ignore key up commands
     if *cmd == b'-' as c_char {
-        return;
+        return Ok(());
     }
 
     if client!().clc.demoplaying != 0 || client!().cls.state < CA_CONNECTED || *cmd == b'+' as c_char {
         com_printf!(c!("Unknown command \"%s\"\n"), cmd);
-        return;
+        return Ok(());
     }
 
     if Cmd_Argc() > 1 {
@@ -922,6 +929,7 @@ pub unsafe extern "C-unwind" fn CL_ForwardCommandToServer(string: *const c_char)
     } else {
         CL_AddReliableCommand(cmd);
     }
+    Ok(())
 }
 
 /*
@@ -1183,14 +1191,14 @@ pub unsafe extern "C-unwind" fn CL_Connect_f() {
 
     if com_sv_running.get().integer() != 0 && strcmp(server, c!("localhost")) == 0 {
         // if running a local server, kill it
-        SV_Shutdown(crate::cs!("Server quit\n"));
+        SV_Shutdown(crate::cs!("Server quit\n")).or_raise();
     }
 
     // make sure a local server is killed
     Cvar_Set(c!("sv_killserver"), c!("1"));
-    SV_Frame(0);
+    SV_Frame(0).or_raise();
 
-    CL_Disconnect(QTRUE);
+    CL_Disconnect(QTRUE).or_raise();
     Con_Close();
 
     /* MrE: 2000-09-13: now called in CL_DownloadsComplete
@@ -1328,9 +1336,9 @@ pub unsafe extern "C-unwind" fn CL_Vid_Restart_f() {
     // don't let them loop during the restart
     S_StopAllSounds();
     // shutdown the UI
-    CL_ShutdownUI();
+    CL_ShutdownUI().or_raise();
     // shutdown the CGame
-    CL_ShutdownCGame();
+    CL_ShutdownCGame().or_raise();
     // shutdown the renderer and clear the renderer interface
     CL_ShutdownRef();
     // client is no longer pure untill new checksums are sent
@@ -1351,7 +1359,7 @@ pub unsafe extern "C-unwind" fn CL_Vid_Restart_f() {
     // if not running a server clear the whole hunk
     if com_sv_running.get().integer() == 0 {
         // clear the whole hunk
-        Hunk_Clear();
+        Hunk_Clear().or_raise();
     } else {
         // clear all the client data on the hunk
         Hunk_ClearToMark();
@@ -1361,12 +1369,12 @@ pub unsafe extern "C-unwind" fn CL_Vid_Restart_f() {
     CL_InitRef();
 
     // startup all the client stuff
-    CL_StartHunkUsers();
+    CL_StartHunkUsers().or_raise();
 
     // start the cgame if connected
     if client!().cls.state > CA_CONNECTED && client!().cls.state != CA_CINEMATIC {
         client!().cls.cgameStarted = qtrue;
-        CL_InitCGame();
+        CL_InitCGame().or_raise();
         // send pure checksums
         CL_SendPureChecksums();
     }
@@ -1449,7 +1457,7 @@ CL_DownloadsComplete
 Called when all downloading has been completed
 =================
 */
-pub unsafe fn CL_DownloadsComplete() {
+pub unsafe fn CL_DownloadsComplete() -> ComResult<()> {
     // if we downloaded files we need to restart the file system
     if client!().clc.downloadRestart != 0 {
         client!().clc.downloadRestart = qfalse;
@@ -1461,19 +1469,19 @@ pub unsafe fn CL_DownloadsComplete() {
 
         // by sending the donedl command we request a new gamestate
         // so we don't want to load stuff yet
-        return;
+        return Ok(());
     }
 
     // let the client game init and load data
     client!().cls.state = CA_LOADING;
 
     // Pump the loop, this may change gamestate!
-    Com_EventLoop();
+    Com_EventLoop()?;
 
     // if the gamestate was changed by calling Com_EventLoop
     // then we loaded everything already and we don't want to do it again.
     if client!().cls.state != CA_LOADING {
-        return;
+        return Ok(());
     }
 
     // starting to load a map so we get out of full screen ui mode
@@ -1483,11 +1491,11 @@ pub unsafe fn CL_DownloadsComplete() {
     // this will also (re)load the UI
     // if this is a local client then only the client part of the hunk
     // will be cleared, note that this is done after the hunk mark has been set
-    CL_FlushMemory();
+    CL_FlushMemory()?;
 
     // initialize the CGame
     client!().cls.cgameStarted = qtrue;
-    CL_InitCGame();
+    CL_InitCGame()?;
 
     // set pure checksums
     CL_SendPureChecksums();
@@ -1495,6 +1503,7 @@ pub unsafe fn CL_DownloadsComplete() {
     CL_WritePacket();
     CL_WritePacket();
     CL_WritePacket();
+    Ok(())
 }
 
 /*
@@ -1539,7 +1548,7 @@ CL_NextDownload
 A download completed or failed
 =================
 */
-pub unsafe fn CL_NextDownload() {
+pub unsafe fn CL_NextDownload() -> ComResult<()> {
     // We are looking to start a download here
     if client!().clc.downloadList[0] != 0 {
         let mut s = client!().clc.downloadList.as_mut_ptr();
@@ -1554,8 +1563,8 @@ pub unsafe fn CL_NextDownload() {
 
         s = strchr(s, b'@' as c_int);
         if s.is_null() {
-            CL_DownloadsComplete();
-            return;
+            CL_DownloadsComplete()?;
+            return Ok(());
         }
 
         *s = 0;
@@ -1576,10 +1585,11 @@ pub unsafe fn CL_NextDownload() {
         // move over the rest
         memmove(client!().clc.downloadList.as_mut_ptr() as *mut c_void, s as *const c_void, strlen(s) + 1);
 
-        return;
+        return Ok(());
     }
 
-    CL_DownloadsComplete();
+    CL_DownloadsComplete()?;
+    Ok(())
 }
 
 /*
@@ -1590,7 +1600,7 @@ After receiving a valid game state, we valid the cgame and local zip files here
 and determine if we need to download them
 =================
 */
-pub unsafe fn CL_InitDownloads() {
+pub unsafe fn CL_InitDownloads() -> ComResult<()> {
     let mut missingfiles = [0 as c_char; 1024];
 
     if cl_allowDownload.get().integer() == 0 {
@@ -1615,12 +1625,13 @@ pub unsafe fn CL_InitDownloads() {
         if client!().clc.downloadList[0] != 0 {
             // if autodownloading is not enabled on the server
             client!().cls.state = CA_CONNECTED;
-            CL_NextDownload();
-            return;
+            CL_NextDownload()?;
+            return Ok(());
         }
     }
 
-    CL_DownloadsComplete();
+    CL_DownloadsComplete()?;
+    Ok(())
 }
 
 /*
@@ -1712,26 +1723,27 @@ to the server, the server will send out of band disconnect packets
 to the client so it doesn't have to wait for the full timeout period.
 ===================
 */
-pub unsafe fn CL_DisconnectPacket(from: netadr_t) {
+pub unsafe fn CL_DisconnectPacket(from: netadr_t) -> ComResult<()> {
     if client!().cls.state < CA_AUTHORIZING {
-        return;
+        return Ok(());
     }
 
     // if not from our server, ignore it
     if NET_CompareAdr(from, client!().clc.netchan.remoteAddress) == 0 {
-        return;
+        return Ok(());
     }
 
     // if we have received packets within three seconds, ignore it
     // (it might be a malicious spoof)
     if client!().cls.realtime.wrapping_sub(client!().clc.lastPacketTime) < 3000 {
-        return;
+        return Ok(());
     }
 
     // drop the connection
     com_printf!(c!("Server disconnected for unknown reason\n"));
     Cvar_Set(c!("com_errorMessage"), c!("Server disconnected for unknown reason\n"));
-    CL_Disconnect(QTRUE);
+    CL_Disconnect(QTRUE)?;
+    Ok(())
 }
 
 /*
@@ -1954,7 +1966,7 @@ CL_ConnectionlessPacket
 Responses to broadcasts, etc
 =================
 */
-pub unsafe fn CL_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) {
+pub unsafe fn CL_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) -> ComResult<()> {
     MSG_BeginReadingOOB(msg);
     MSG_ReadLong(msg); // skip the -1
 
@@ -1982,18 +1994,18 @@ pub unsafe fn CL_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) {
             client!().clc.serverAddress = from;
             com_dprintf!(c!("challengeResponse: %d\n"), client!().clc.challenge);
         }
-        return;
+        return Ok(());
     }
 
     // server connection
     if Q_stricmp(c, c!("connectResponse")) == 0 {
         if client!().cls.state >= CA_CONNECTED {
             com_printf!(c!("Dup connect received.  Ignored.\n"));
-            return;
+            return Ok(());
         }
         if client!().cls.state != CA_CHALLENGING {
             com_printf!(c!("connectResponse packet while not connecting.  Ignored.\n"));
-            return;
+            return Ok(());
         }
         if NET_CompareBaseAdr(from, client!().clc.serverAddress) == 0 {
             com_printf!(c!("connectResponse from a different address.  Ignored.\n"));
@@ -2002,49 +2014,49 @@ pub unsafe fn CL_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) {
             let should = NET_AdrToString(client!().clc.serverAddress);
             let got = NET_AdrToString(from);
             com_printf!(c!("%s should have been %s\n"), got, should);
-            return;
+            return Ok(());
         }
         Netchan_Setup(NS_CLIENT, &mut client!().clc.netchan, from, c_ftoi(Cvar_VariableValue(c!("net_qport"))));
         client!().cls.state = CA_CONNECTED;
         client!().clc.lastPacketSentTime = -9999; // send first packet immediately
-        return;
+        return Ok(());
     }
 
     // server responding to an info broadcast
     if Q_stricmp(c, c!("infoResponse")) == 0 {
         CL_ServerInfoPacket(from, msg);
-        return;
+        return Ok(());
     }
 
     // server responding to a get playerlist
     if Q_stricmp(c, c!("statusResponse")) == 0 {
         CL_ServerStatusResponse(from, msg);
-        return;
+        return Ok(());
     }
 
     // a disconnect message from the server, which will happen if the server
     // dropped the connection but it is still getting packets from us
     if Q_stricmp(c, c!("disconnect")) == 0 {
-        CL_DisconnectPacket(from);
-        return;
+        CL_DisconnectPacket(from)?;
+        return Ok(());
     }
 
     // echo request from server
     if Q_stricmp(c, c!("echo")) == 0 {
         net_out_of_band_print!(NS_CLIENT, from, c!("%s"), Cmd_Argv(1));
-        return;
+        return Ok(());
     }
 
     // cd check
     if Q_stricmp(c, c!("keyAuthorize")) == 0 {
         // we don't use these now, so dump them on the floor
-        return;
+        return Ok(());
     }
 
     // global MOTD from id
     if Q_stricmp(c, c!("motd")) == 0 {
         CL_MotdPacket(from);
-        return;
+        return Ok(());
     }
 
     // echo request from server
@@ -2056,16 +2068,17 @@ pub unsafe fn CL_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) {
             size_of::<[c_char; MAX_STRING_TOKENS as usize]>() as c_int,
         );
         com_printf!(c!("%s"), s);
-        return;
+        return Ok(());
     }
 
     // echo request from server
     if Q_strncmp(c, c!("getserversResponse"), 18) == 0 {
         CL_ServersResponsePacket(from, msg);
-        return;
+        return Ok(());
     }
 
     com_dprintf!(c!("Unknown connectionless packet command.\n"));
+    Ok(())
 }
 
 /*
@@ -2075,22 +2088,22 @@ CL_PacketEvent
 A packet has arrived from the main event loop
 =================
 */
-pub unsafe extern "C-unwind" fn CL_PacketEvent(from: netadr_t, msg: *mut msg_t) {
+pub unsafe fn CL_PacketEvent(from: netadr_t, msg: *mut msg_t) -> ComResult<()> {
     let msg = &mut *msg;
     client!().clc.lastPacketTime = client!().cls.realtime;
 
     if (*msg).cursize >= 4 && ((*msg).data as *const c_int).read_unaligned() == -1 {
-        CL_ConnectionlessPacket(from, msg);
-        return;
+        CL_ConnectionlessPacket(from, msg)?;
+        return Ok(());
     }
 
     if client!().cls.state < CA_CONNECTED {
-        return; // can't be a valid sequenced packet
+        return Ok(()); // can't be a valid sequenced packet
     }
 
     if (*msg).cursize < 4 {
         com_printf!(c!("%s: Runt packet\n"), NET_AdrToString(from));
-        return;
+        return Ok(());
     }
 
     //
@@ -2099,11 +2112,11 @@ pub unsafe extern "C-unwind" fn CL_PacketEvent(from: netadr_t, msg: *mut msg_t) 
     if NET_CompareAdr(from, client!().clc.netchan.remoteAddress) == 0 {
         com_dprintf!(c!("%s:sequenced packet without connection\n"), NET_AdrToString(from));
         // FIXME: send a client disconnect?
-        return;
+        return Ok(());
     }
 
     if CL_Netchan_Process(&mut client!().clc.netchan, msg) == 0 {
-        return; // out of order, duplicated, etc
+        return Ok(()); // out of order, duplicated, etc
     }
 
     // the header is different lengths for reliable and unreliable messages
@@ -2115,7 +2128,7 @@ pub unsafe extern "C-unwind" fn CL_PacketEvent(from: netadr_t, msg: *mut msg_t) 
     client!().clc.serverMessageSequence = LittleLong(((*msg).data as *const c_int).read_unaligned());
 
     client!().clc.lastPacketTime = client!().cls.realtime;
-    CL_ParseServerMessage(msg);
+    CL_ParseServerMessage(msg)?;
 
     //
     // we don't know if it is ok to save a demo message until
@@ -2124,6 +2137,7 @@ pub unsafe extern "C-unwind" fn CL_PacketEvent(from: netadr_t, msg: *mut msg_t) 
     if client!().clc.demorecording != 0 && client!().clc.demowaiting == 0 {
         CL_WriteDemoMessage(msg, headerBytes);
     }
+    Ok(())
 }
 
 /*
@@ -2132,7 +2146,7 @@ CL_CheckTimeout
 
 ==================
 */
-pub unsafe fn CL_CheckTimeout() {
+pub unsafe fn CL_CheckTimeout() -> ComResult<()> {
     //
     // check timeout
     //
@@ -2145,11 +2159,12 @@ pub unsafe fn CL_CheckTimeout() {
         if client!().cl.timeoutcount > 5 {
             // timeoutcount saves debugger
             com_printf!(c!("\nServer connection timed out.\n"));
-            CL_Disconnect(QTRUE);
+            CL_Disconnect(QTRUE)?;
         }
     } else {
         client!().cl.timeoutcount = 0;
     }
+    Ok(())
 }
 
 //============================================================================
@@ -2182,9 +2197,9 @@ CL_Frame
 
 ==================
 */
-pub unsafe extern "C-unwind" fn CL_Frame(mut msec: c_int) {
+pub unsafe fn CL_Frame(mut msec: c_int) -> ComResult<()> {
     if com_cl_running.get().integer() == 0 {
-        return;
+        return Ok(());
     }
 
     if client!().cls.state == CA_DISCONNECTED
@@ -2193,7 +2208,7 @@ pub unsafe extern "C-unwind" fn CL_Frame(mut msec: c_int) {
     {
         // if disconnected, bring up the menu
         S_StopAllSounds();
-        vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int]);
+        vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int])?;
     }
 
     // if recording an avi, lock to a fixed fps
@@ -2226,7 +2241,7 @@ pub unsafe extern "C-unwind" fn CL_Frame(mut msec: c_int) {
 
     // if we haven't gotten a packet in a long time,
     // drop the connection
-    CL_CheckTimeout();
+    CL_CheckTimeout()?;
 
     // send intentions now
     CL_SendCmd();
@@ -2235,10 +2250,10 @@ pub unsafe extern "C-unwind" fn CL_Frame(mut msec: c_int) {
     CL_CheckForResend();
 
     // decide on the serverTime to render
-    CL_SetCGameTime();
+    CL_SetCGameTime()?;
 
     // update the screen
-    SCR_UpdateScreen();
+    SCR_UpdateScreen()?;
 
     // update audio
     S_Update();
@@ -2249,6 +2264,7 @@ pub unsafe extern "C-unwind" fn CL_Frame(mut msec: c_int) {
     Con_RunConsole();
 
     client!().cls.framecount = client!().cls.framecount.wrapping_add(1);
+    Ok(())
 }
 
 //============================================================================
@@ -2320,13 +2336,13 @@ After the server has cleared the hunk, these will need to be restarted
 This is the only place that any of these functions are called from
 ============================
 */
-pub unsafe extern "C-unwind" fn CL_StartHunkUsers() {
+pub unsafe fn CL_StartHunkUsers() -> ComResult<()> {
     if com_cl_running.try_get().is_none() {
-        return;
+        return Ok(());
     }
 
     if com_cl_running.get().integer() == 0 {
-        return;
+        return Ok(());
     }
 
     if client!().cls.rendererStarted == 0 {
@@ -2346,8 +2362,9 @@ pub unsafe extern "C-unwind" fn CL_StartHunkUsers() {
 
     if client!().cls.uiStarted == 0 {
         client!().cls.uiStarted = qtrue;
-        CL_InitUI();
+        CL_InitUI()?;
     }
+    Ok(())
 }
 
 /*
@@ -2406,7 +2423,7 @@ pub unsafe fn CL_InitRef() {
     // cinematic stuff
 
     ri.CIN_UploadCinematic = Some(CIN_UploadCinematic);
-    ri.CIN_PlayCinematic = Some(CIN_PlayCinematic);
+    ri.CIN_PlayCinematic = Some(crate::cl_cin::CIN_PlayCinematic_ri);
     ri.CIN_RunCinematic = Some(CIN_RunCinematic);
 
     let ret = GetRefAPI(REF_API_VERSION, &mut ri);
@@ -2443,7 +2460,7 @@ pub unsafe extern "C-unwind" fn CL_SetModel_f() {
 CL_Init
 ====================
 */
-pub unsafe extern "C-unwind" fn CL_Init() {
+pub unsafe fn CL_Init() -> ComResult<()> {
     com_printf!(c!("----- Client Initialization -----\n"));
 
     Con_Init();
@@ -2567,11 +2584,12 @@ pub unsafe extern "C-unwind" fn CL_Init() {
 
     SCR_Init();
 
-    Cbuf_Execute();
+    Cbuf_Execute()?;
 
     Cvar_Set(c!("cl_running"), c!("1"));
 
     com_printf!(c!("----- Client Initialization Complete -----\n"));
+    Ok(())
 }
 
 /*
@@ -2580,21 +2598,21 @@ CL_Shutdown
 
 ===============
 */
-pub unsafe extern "C-unwind" fn CL_Shutdown() {
+pub unsafe fn CL_Shutdown() -> ComResult<()> {
     com_printf!(c!("----- CL_Shutdown -----\n"));
 
     if client!().shutdownRecursive != 0 {
         printf(c!("shutdownRecursive shutdown\n"));
-        return;
+        return Ok(());
     }
     client!().shutdownRecursive = qtrue;
 
-    CL_Disconnect(QTRUE);
+    CL_Disconnect(QTRUE)?;
 
     S_Shutdown();
     CL_ShutdownRef();
 
-    CL_ShutdownUI();
+    CL_ShutdownUI()?;
 
     Cmd_RemoveCommand(c!("cmd"));
     Cmd_RemoveCommand(c!("configstrings"));
@@ -2623,6 +2641,7 @@ pub unsafe extern "C-unwind" fn CL_Shutdown() {
     Com_Memset(addr_of_mut!(client!().cls) as *mut c_void, 0, size_of::<clientStatic_t>());
 
     com_printf!(c!("-----------------------\n"));
+    Ok(())
 }
 
 pub unsafe fn CL_SetServerInfo(server: *mut serverInfo_t, info: *const c_char, ping: c_int) {

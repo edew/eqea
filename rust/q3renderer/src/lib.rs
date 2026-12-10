@@ -18,6 +18,7 @@
 //! Part of the GPL Quake III Arena source port: GNU General Public License,
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id
 //! Software, Inc.
+#![deny(unused_must_use)]
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, static_mut_refs)]
 #![allow(clippy::missing_safety_doc, clippy::too_many_arguments)]
 // The port keeps the C's shape line by line (index loops, late

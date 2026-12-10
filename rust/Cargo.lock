@@ -150,6 +150,7 @@ dependencies = [
 name = "q3host"
 version = "0.1.0"
 dependencies = [
+ "q3shared",
  "q3types",
 ]
 

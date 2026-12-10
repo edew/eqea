@@ -6,6 +6,7 @@
 //! Software, Inc.
 
 // the C's names, kept
+#![deny(unused_must_use)]
 #![allow(non_snake_case, non_upper_case_globals)]
 
 // q3shared's va!, com_printf!, com_error! ...

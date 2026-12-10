@@ -17,7 +17,9 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use crate::cl_main::{client, Client, CLIENT};
+use q3shared::com_err;
 use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int};
 
 use q3shared::q_math::g_color_table;
@@ -504,7 +506,7 @@ SCR_DrawScreenField
 This will be called twice if rendering in stereo mode
 ==================
 */
-pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) {
+pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) -> ComResult<()> {
     (client!().re.BeginFrame.unwrap())(stereoFrame);
 
     // wide aspect ratio screens need to have the sides cleared
@@ -529,12 +531,12 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) {
 
     if client!().uivm.is_null() {
         com_dprintf!(c!("draw screen without UI loaded\n"));
-        return;
+        return Ok(());
     }
 
     // if the menu is going to cover the entire screen, we
     // don't need to render anything under it
-    if vm_call(client!().uivm, UI_IS_FULLSCREEN as c_int, &[]) == 0 {
+    if vm_call(client!().uivm, UI_IS_FULLSCREEN as c_int, &[])? == 0 {
         match client!().cls.state {
             CA_CINEMATIC => {
                 SCR_DrawCinematic();
@@ -542,37 +544,37 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) {
             CA_DISCONNECTED => {
                 // force menu up
                 S_StopAllSounds();
-                vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int]);
+                vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int])?;
             }
             CA_CONNECTING | CA_CHALLENGING | CA_CONNECTED => {
                 // connecting clients will only show the connection dialog
                 // refresh to update the time
-                vm_call(client!().uivm, UI_REFRESH as c_int, &[client!().cls.realtime]);
-                vm_call(client!().uivm, UI_DRAW_CONNECT_SCREEN as c_int, &[QFALSE]);
+                vm_call(client!().uivm, UI_REFRESH as c_int, &[client!().cls.realtime])?;
+                vm_call(client!().uivm, UI_DRAW_CONNECT_SCREEN as c_int, &[QFALSE])?;
             }
             CA_LOADING | CA_PRIMED => {
                 // draw the game information screen and loading progress
-                CL_CGameRendering(stereoFrame);
+                CL_CGameRendering(stereoFrame)?;
 
                 // also draw the connection information, so it doesn't
                 // flash away too briefly on local or lan games
                 // refresh to update the time
-                vm_call(client!().uivm, UI_REFRESH as c_int, &[client!().cls.realtime]);
-                vm_call(client!().uivm, UI_DRAW_CONNECT_SCREEN as c_int, &[QTRUE]);
+                vm_call(client!().uivm, UI_REFRESH as c_int, &[client!().cls.realtime])?;
+                vm_call(client!().uivm, UI_DRAW_CONNECT_SCREEN as c_int, &[QTRUE])?;
             }
             CA_ACTIVE => {
-                CL_CGameRendering(stereoFrame);
+                CL_CGameRendering(stereoFrame)?;
                 SCR_DrawDemoRecording();
             }
             _ => {
-                com_error!(ERR_FATAL as c_int, c!("SCR_DrawScreenField: bad cls.state"));
+                return com_err!(ERR_FATAL as c_int, c!("SCR_DrawScreenField: bad cls.state"));
             }
         }
     }
 
     // the menu draws next
     if (client!().cls.keyCatchers & KEYCATCH_UI) != 0 && !client!().uivm.is_null() {
-        vm_call(client!().uivm, UI_REFRESH as c_int, &[client!().cls.realtime]);
+        vm_call(client!().uivm, UI_REFRESH as c_int, &[client!().cls.realtime])?;
     }
 
     // console draws next
@@ -582,6 +584,7 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) {
     if cl_debuggraph.get().integer() != 0 || cl_timegraph.get().integer() != 0 || cl_debugMove.get().integer() != 0 {
         SCR_DrawDebugGraph();
     }
+    Ok(())
 }
 
 /*
@@ -592,23 +595,23 @@ This is called every frame, and can also be called explicitly to flush
 text to the screen.
 ==================
 */
-pub unsafe fn SCR_UpdateScreen() {
+pub unsafe fn SCR_UpdateScreen() -> ComResult<()> {
     if client!().scr_initialized == 0 {
-        return; // not initialized yet
+        return Ok(()); // not initialized yet
     }
 
     client!().scrRecursive = client!().scrRecursive.wrapping_add(1);
     if client!().scrRecursive > 2 {
-        com_error!(ERR_FATAL as c_int, c!("SCR_UpdateScreen: recursively called"));
+        return com_err!(ERR_FATAL as c_int, c!("SCR_UpdateScreen: recursively called"));
     }
     client!().scrRecursive = 1;
 
     // if running in stereo, we need to draw the frame twice
     if client!().cls.glconfig.stereoEnabled != 0 {
-        SCR_DrawScreenField(STEREO_LEFT);
-        SCR_DrawScreenField(STEREO_RIGHT);
+        SCR_DrawScreenField(STEREO_LEFT)?;
+        SCR_DrawScreenField(STEREO_RIGHT)?;
     } else {
-        SCR_DrawScreenField(STEREO_CENTER);
+        SCR_DrawScreenField(STEREO_CENTER)?;
     }
 
     if com_speeds.get().integer() != 0 {
@@ -618,4 +621,5 @@ pub unsafe fn SCR_UpdateScreen() {
     }
 
     client!().scrRecursive = 0;
+    Ok(())
 }

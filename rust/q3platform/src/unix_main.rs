@@ -27,6 +27,7 @@
 //!   `snprintf` truncates at 1023 characters.
 
 use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::error::OrRaise;
 use q3shared::global::Global;
 use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_void, CStr};
@@ -267,7 +268,7 @@ pub unsafe fn Sys_Exit(ex: c_int) -> ! {
 }
 
 pub unsafe extern "C-unwind" fn Sys_Quit() -> ! {
-    q3host::client().shutdown();
+    q3host::client().shutdown().or_raise();
     libc::fcntl(0, libc::F_SETFL, libc::fcntl(0, libc::F_GETFL, 0) & !FNDELAY);
     Sys_Exit(0);
 }
@@ -297,7 +298,7 @@ pub unsafe fn sys_error_fmt(f: q3shared::Fmt) -> ! {
         tty_Hide();
     }
 
-    q3host::client().shutdown();
+    q3host::client().shutdown().or_raise();
 
     f(string.as_mut_ptr(), string.len());
     libc::fprintf(stderr, c"Sys_Error: %s\n".as_ptr(), string.as_ptr());

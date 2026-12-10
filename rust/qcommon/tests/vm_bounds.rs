@@ -4,12 +4,13 @@
 //! output count that would cross its end is stopped there (ERR_DROP, or the
 //! count cut); a native module's pointers and NULL pass unchecked.
 //!
-//! The ERR_DROP is caught through VM_BoundsHook.
+//! The ERR_DROP comes back as the Err of a ComResult.
 
 #![allow(static_mut_refs)]
 
 extern crate q3platform;
 
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::null_mut;
 
@@ -21,8 +22,8 @@ const CALL: isize = 100;
 
 static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-unsafe fn no_calls(_: &Vm, _: &SyscallArgs) -> isize {
-    0
+unsafe fn no_calls(_: &Vm, _: &SyscallArgs) -> ComResult<isize> {
+    Ok(0)
 }
 
 /// A syscall's argument array.
@@ -45,7 +46,7 @@ impl Seg {
         let mut mem = vec![0u8; SEG + CANARY];
         mem[SEG..].fill(0xcc);
         let image = std::ptr::slice_from_raw_parts_mut(mem.as_mut_ptr(), SEG);
-        let vm = Box::new(unsafe { Vm::interpreted(c"qagame", no_calls, image, &[]) });
+        let vm = Box::new(unsafe { Vm::interpreted(c"qagame", no_calls, image, &[]).unwrap() });
         let mut s = Seg { mem, vm };
         unsafe { currentVM = &mut *s.vm };
         s
@@ -64,10 +65,10 @@ impl Drop for Seg {
     }
 }
 
-/// Runs f; the (syscall, argument) of the out-of-bounds error it ended in
+/// Runs f; the (syscall, argument) of the out-of-bounds error it returned
 /// ((-1, 0) for explicit_arg_string's).
-fn caught(f: impl FnOnce()) -> Option<(isize, usize)> {
-    let e = q3shared::error::catch(f).err()?;
+fn caught(f: impl FnOnce() -> ComResult<()>) -> Option<(isize, usize)> {
+    let e = f().err()?;
     let m = e.message.to_str().unwrap();
     if m.ends_with("a string the module returned is out of bounds") {
         return Some((-1, 0));
@@ -91,20 +92,50 @@ fn block() {
     // the last 16 bytes; a pointer with bits above the mask is masked first
     for p in [SEG - 16, 3 * SEG + SEG - 16] {
         let args = mk(&[CALL, p as isize]);
-        assert_eq!(caught(|| r = unsafe { s.vm.arg_block(&args, 1, 16) }), None);
+        assert_eq!(
+            caught(|| {
+                r = s.vm.arg_block(&args, 1, 16)?;
+                Ok(())
+            }),
+            None
+        );
         assert_eq!(r, s.at(SEG - 16));
     }
     // one byte more: stopped
     let args = mk(&[CALL, 0, (SEG - 16) as isize]);
-    assert_eq!(caught(|| unsafe { (s.vm.arg_block(&args, 2, 17) as *mut u8).write_bytes(1, 17) }), Some((CALL, 2)));
+    assert_eq!(
+        caught(|| unsafe {
+            (s.vm.arg_block(&args, 2, 17)? as *mut u8).write_bytes(1, 17);
+            Ok(())
+        }),
+        Some((CALL, 2))
+    );
     // a negative pointer (the VM's 32-bit int, sign-extended) masks to the end
     let args = mk(&[CALL, -8]);
-    assert_eq!(caught(|| r = unsafe { s.vm.arg_block(&args, 1, 8) }), None);
+    assert_eq!(
+        caught(|| {
+            r = s.vm.arg_block(&args, 1, 8)?;
+            Ok(())
+        }),
+        None
+    );
     assert_eq!(r, s.at(SEG - 8));
-    assert_eq!(caught(|| unsafe { (s.vm.arg_block(&args, 1, 9) as *mut u8).write_bytes(1, 9) }), Some((CALL, 1)));
+    assert_eq!(
+        caught(|| unsafe {
+            (s.vm.arg_block(&args, 1, 9)? as *mut u8).write_bytes(1, 9);
+            Ok(())
+        }),
+        Some((CALL, 1))
+    );
     // NULL passes (VM_ArgPtr's NULL), whatever the length
     let args = mk(&[CALL, 0]);
-    assert_eq!(caught(|| r = unsafe { s.vm.arg_block(&args, 1, 1 << 40) }), None);
+    assert_eq!(
+        caught(|| {
+            r = s.vm.arg_block(&args, 1, 1 << 40)?;
+            Ok(())
+        }),
+        None
+    );
     assert!(r.is_null());
     assert!(s.canary_intact());
 }
@@ -133,7 +164,13 @@ fn native_unchecked() {
     *s.vm = Vm::native(c"qagame", no_calls, entry);
     let args = mk(&[CALL, 0x1234_5678]);
     let mut r = null_mut();
-    assert_eq!(caught(|| r = unsafe { s.vm.arg_block(&args, 1, 1 << 40) }), None);
+    assert_eq!(
+        caught(|| {
+            r = s.vm.arg_block(&args, 1, 1 << 40)?;
+            Ok(())
+        }),
+        None
+    );
     assert_eq!(r as usize, 0x1234_5678);
     assert_eq!(s.vm.arg_count(&args, 1, 1 << 30, 4), 1 << 30);
 }
@@ -162,13 +199,37 @@ fn string() {
     s.mem[SEG - 4..SEG].copy_from_slice(b"abc\0");
     let mut r: *mut c_char = null_mut();
     let args = mk(&[CALL, (SEG - 4) as isize]);
-    assert_eq!(caught(|| r = unsafe { s.vm.arg_string(&args, 1, usize::MAX) }), None);
+    assert_eq!(
+        caught(|| {
+            r = unsafe { s.vm.arg_string(&args, 1, usize::MAX) }?;
+            Ok(())
+        }),
+        None
+    );
     assert_eq!(r as *mut c_void, s.at(SEG - 4));
     // no NUL before the end: stopped, unless at most what is left is read
     s.mem[SEG - 1] = b'd';
-    assert_eq!(caught(|| r = unsafe { s.vm.arg_string(&args, 1, usize::MAX) }), Some((CALL, 1)));
-    assert_eq!(caught(|| r = unsafe { s.vm.arg_string(&args, 1, 5) }), Some((CALL, 1)));
-    assert_eq!(caught(|| r = unsafe { s.vm.arg_string(&args, 1, 4) }), None);
+    assert_eq!(
+        caught(|| {
+            r = unsafe { s.vm.arg_string(&args, 1, usize::MAX) }?;
+            Ok(())
+        }),
+        Some((CALL, 1))
+    );
+    assert_eq!(
+        caught(|| {
+            r = unsafe { s.vm.arg_string(&args, 1, 5) }?;
+            Ok(())
+        }),
+        Some((CALL, 1))
+    );
+    assert_eq!(
+        caught(|| {
+            r = unsafe { s.vm.arg_string(&args, 1, 4) }?;
+            Ok(())
+        }),
+        None
+    );
 }
 
 #[test]
@@ -178,14 +239,38 @@ fn explicit_string() {
     let vm: *const Vm = &*s.vm;
     s.mem[SEG - 4..SEG].copy_from_slice(b"abc\0");
     let mut r: *mut c_char = null_mut();
-    assert_eq!(caught(|| r = unsafe { (*vm).explicit_arg_string((SEG - 4) as isize) }), None);
+    assert_eq!(
+        caught(|| {
+            r = unsafe { (*vm).explicit_arg_string((SEG - 4) as isize) }?;
+            Ok(())
+        }),
+        None
+    );
     assert_eq!(r as *mut c_void, s.at(SEG - 4));
     // a negative return (vmMain's int, sign-extended) masks the same way
-    assert_eq!(caught(|| r = unsafe { (*vm).explicit_arg_string(-4) }), None);
+    assert_eq!(
+        caught(|| {
+            r = unsafe { (*vm).explicit_arg_string(-4) }?;
+            Ok(())
+        }),
+        None
+    );
     assert_eq!(r as *mut c_void, s.at(SEG - 4));
     s.mem[SEG - 1] = b'd';
-    assert_eq!(caught(|| r = unsafe { (*vm).explicit_arg_string((SEG - 4) as isize) }), Some((-1, 0)));
+    assert_eq!(
+        caught(|| {
+            r = unsafe { (*vm).explicit_arg_string((SEG - 4) as isize) }?;
+            Ok(())
+        }),
+        Some((-1, 0))
+    );
     // NULL: allowed (the client is let in)
-    assert_eq!(caught(|| r = unsafe { (*vm).explicit_arg_string(0) }), None);
+    assert_eq!(
+        caught(|| {
+            r = unsafe { (*vm).explicit_arg_string(0) }?;
+            Ok(())
+        }),
+        None
+    );
     assert!(r.is_null());
 }

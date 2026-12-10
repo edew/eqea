@@ -32,6 +32,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::error::{ComResult, OrRaise};
 use std::ffi::{c_char, c_int, c_long, c_void, CStr};
 use std::ptr::null_mut;
 
@@ -385,23 +386,25 @@ pub(crate) unsafe fn BotImport_DebugLineShow(line: c_int, start: *mut f32, end: 
     BotImport_DebugPolygonShow(line, color, 4, points.as_mut_ptr());
 }
 
-pub(crate) unsafe fn BotClientCommand(client: c_int, command: *mut c_char) {
+pub(crate) unsafe fn BotClientCommand(client: c_int, command: *mut c_char) -> ComResult<()> {
     if client < 0 || client >= sv_maxclients.get().integer() {
-        return; // see the module doc
+        return Ok(()); // see the module doc
     }
-    SV_ExecuteClientCommand(client as usize, command, 1);
+    SV_ExecuteClientCommand(client as usize, command, 1)?;
+    Ok(())
 }
 
-pub(crate) unsafe fn SV_BotFrame(time: c_int) {
+pub(crate) unsafe fn SV_BotFrame(time: c_int) -> ComResult<()> {
     if BOT.get().bot_enable == 0 {
-        return;
+        return Ok(());
     }
     //NOTE: maybe the game is already shutdown
     let gvm = state().gvm;
     if gvm.is_null() {
-        return;
+        return Ok(());
     }
-    vm_call(gvm, BOTAI_START_FRAME as c_int, &[time]);
+    vm_call(gvm, BOTAI_START_FRAME as c_int, &[time])?;
+    Ok(())
 }
 
 pub(crate) unsafe fn SV_BotLibSetup() -> c_int {
@@ -534,7 +537,8 @@ impl BotImport for SvBotImport {
         BotImport_BSPModelMinsMaxsOrigin(modelnum, angles, mins, maxs, origin)
     }
     unsafe fn BotClientCommand(&self, client: c_int, command: *mut c_char) {
-        BotClientCommand(client, command)
+        // botlib cannot take the error: raised
+        BotClientCommand(client, command).or_raise()
     }
 
     //memory management

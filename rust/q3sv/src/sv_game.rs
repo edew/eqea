@@ -40,6 +40,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_void};
 use std::mem::size_of;
 use std::ptr::null_mut;
@@ -55,7 +56,7 @@ use qcommon::cm::load::{cm, CM_EntityString, CM_InlineModel, CM_ModelBounds};
 use qcommon::cm::load::{CM_LeafArea, CM_LeafCluster};
 use qcommon::cm::test::{CM_AdjustAreaPortalState, CM_AreasConnected, CM_ClusterPVS, CM_PointLeafnum};
 use qcommon::cm::trace::CM_TransformedBoxTrace;
-use qcommon::cmd::{Cbuf_ExecuteText, Cmd_Argc, Cmd_ArgvBuffer};
+use qcommon::cmd::{Cmd_Argc, Cmd_ArgvBuffer};
 use qcommon::common::{Com_Milliseconds, Com_RealTime};
 use qcommon::cvar::{
     Cvar_Get, Cvar_InfoString, Cvar_Register, Cvar_Set, Cvar_Update, Cvar_VariableIntegerValue,
@@ -110,23 +111,25 @@ pub(crate) unsafe fn sv_entity_num(gEnt: *mut sharedEntity_t) -> usize {
 }
 
 /// Sends a command string to a client
-pub(crate) unsafe fn SV_GameSendServerCommand(clientNum: c_int, text: *const c_char) {
+pub(crate) unsafe fn SV_GameSendServerCommand(clientNum: c_int, text: *const c_char) -> ComResult<()> {
     if clientNum == -1 {
-        SV_SendServerCommand!(None, c!("%s"), text);
+        SV_SendServerCommand!(None, c!("%s"), text)?;
     } else {
         if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
-            return;
+            return Ok(());
         }
-        SV_SendServerCommand!(Some(clientNum as usize), c!("%s"), text);
+        SV_SendServerCommand!(Some(clientNum as usize), c!("%s"), text)?;
     }
+    Ok(())
 }
 
 /// Disconnects the client with a message
-pub(crate) unsafe fn SV_GameDropClient(clientNum: c_int, reason: *const c_char) {
+pub(crate) unsafe fn SV_GameDropClient(clientNum: c_int, reason: *const c_char) -> ComResult<()> {
     if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
-        return;
+        return Ok(());
     }
-    SV_DropClient(clientNum as usize, reason);
+    SV_DropClient(clientNum as usize, reason)?;
+    Ok(())
 }
 
 /// sets mins and maxs for inline bmodels
@@ -311,29 +314,31 @@ mod botlib_sizes {
 /// buffer of the botlib's size (its source filename[1024]), and only what
 /// it wrote (up to the NUL) is checked against the segment and copied in.
 /// A native module gets the call as it was.
-unsafe fn pc_source_file_and_line(vm: &Vm, args: &SyscallArgs) -> isize {
+unsafe fn pc_source_file_and_line(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
     let b = botlib();
     if vm.arg_room(args, 2).is_none() {
-        return b.PC_SourceFileAndLine(args[1] as c_int, vm.arg_raw(args[2]) as _, vm.arg_raw(args[3]) as _) as isize;
+        return Ok(
+            b.PC_SourceFileAndLine(args[1] as c_int, vm.arg_raw(args[2]) as _, vm.arg_raw(args[3]) as _) as isize
+        );
     }
     let mut name = [0 as c_char; 1024];
     let mut line: c_int = 0;
     let r = b.PC_SourceFileAndLine(args[1] as c_int, name.as_mut_ptr(), &mut line);
     if r != 0 {
         let n = strlen(name.as_ptr()) + 1;
-        memcpy(vm.arg_block(args, 2, n), name.as_ptr() as *const c_void, n);
-        *(vm.arg_block(args, 3, size_of::<c_int>()) as *mut c_int) = line;
+        memcpy(vm.arg_block(args, 2, n)?, name.as_ptr() as *const c_void, n);
+        *(vm.arg_block(args, 3, size_of::<c_int>())? as *mut c_int) = line;
     }
-    r as isize
+    Ok(r as isize)
 }
 
 /// BotReplaceSynonyms lengthens the string in place, up to MAX_MESSAGE_SIZE
 /// bytes with its terminator. For a bytecode module with less than that
 /// left before its segment's end, it works in a buffer of that size, and
 /// what fits is copied back, cut and terminated at the end.
-unsafe fn replace_synonyms(vm: &Vm, args: &SyscallArgs) {
+unsafe fn replace_synonyms(vm: &Vm, args: &SyscallArgs) -> ComResult<()> {
     let b = botlib();
-    let s = vm.arg_string(args, 1, usize::MAX);
+    let s = vm.arg_string(args, 1, usize::MAX)?;
     match vm.arg_room(args, 1) {
         Some(room) if room < botlib_sizes::MESSAGE => {
             let mut buf = [0 as c_char; botlib_sizes::MESSAGE];
@@ -345,6 +350,7 @@ unsafe fn replace_synonyms(vm: &Vm, args: &SyscallArgs) {
         }
         _ => b.BotReplaceSynonyms(s, args[2] as _),
     }
+    Ok(())
 }
 
 /// The module is making a system call.
@@ -355,15 +361,15 @@ unsafe fn replace_synonyms(vm: &Vm, args: &SyscallArgs) {
 /// explicit length): past the end of a bytecode module's data segment
 /// these are ERR_DROP. `cnt(i, k, size)` is the count args[k] of `size`
 /// byte elements of the output buffer args[i] (`vbuf`), cut to what fits.
-pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
+pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
     use botlib_sizes::*;
     let a = |i: usize| args[i];
     // a fixed-size input the engine reads (bounds-checked; NULL passes):
     // a vec3, or a `T` (vm.arg_ptr::<T>)
-    let v3 = |i: usize| vm.arg_ptr::<vec3_t>(args, i) as *mut f32;
+    let v3 = |i: usize| vm.arg_ptr::<vec3_t>(args, i).map(|p| p as *mut f32);
     let goal = |i: usize| vm.arg_ptr::<bot_goal_t>(args, i);
     // the bot's inventory: ai_main.h's int inventory[MAX_ITEMS] (256)
-    let inventory = |i: usize| vm.arg_ptr::<[c_int; 256]>(args, i) as *mut c_int;
+    let inventory = |i: usize| vm.arg_ptr::<[c_int; 256]>(args, i).map(|p| p as *mut c_int);
     // an output buffer whose element count `cnt` cuts to what fits
     let vbuf = |i: usize| vm.arg_raw(args[i]);
     let vms = |i: usize| vm.arg_string(args, i, usize::MAX);
@@ -379,30 +385,32 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
     // 32-bit range matches no case
     let n = a(0);
     let callnum = if n as u32 as isize == n { n as u32 } else { u32::MAX };
-    match callnum {
+    Ok(match callnum {
         G_PRINT => {
-            com_printf!(c!("%s"), vms(1));
+            let s = vms(1)?;
+            com_printf!(c!("%s"), s);
             0
         }
         G_ERROR => {
-            com_error!(ERR_DROP as c_int, c!("%s"), vms(1));
+            let s = vms(1)?;
+            return com_err!(ERR_DROP as c_int, c!("%s"), s);
         }
         G_MILLISECONDS => Sys_Milliseconds() as isize,
         G_CVAR_REGISTER => {
-            Cvar_Register(out(1, size_of::<vmCvar_t>()) as _, vms(2), vms(3), a(4) as c_int);
+            Cvar_Register(out(1, size_of::<vmCvar_t>())? as _, vms(2)?, vms(3)?, a(4) as c_int);
             0
         }
         G_CVAR_UPDATE => {
-            Cvar_Update(out(1, size_of::<vmCvar_t>()) as _);
+            Cvar_Update(out(1, size_of::<vmCvar_t>())? as _);
             0
         }
         G_CVAR_SET => {
-            Cvar_Set(vms(1), vms(2));
+            Cvar_Set(vms(1)?, vms(2)?);
             0
         }
-        G_CVAR_VARIABLE_INTEGER_VALUE => Cvar_VariableIntegerValue(vms(1)) as isize,
+        G_CVAR_VARIABLE_INTEGER_VALUE => Cvar_VariableIntegerValue(vms(1)?) as isize,
         G_CVAR_VARIABLE_STRING_BUFFER => {
-            Cvar_VariableStringBuffer(vms(1), vbuf(2) as _, cnt(2, 3, 1));
+            Cvar_VariableStringBuffer(vms(1)?, vbuf(2) as _, cnt(2, 3, 1));
             0
         }
         G_ARGC => Cmd_Argc() as isize,
@@ -411,24 +419,24 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         G_SEND_CONSOLE_COMMAND => {
-            Cbuf_ExecuteText(a(1) as c_int, vms(2));
+            qcommon::cmd::cbuf_execute_text(a(1) as c_int, vms(2)?)?;
             0
         }
 
-        G_FS_FOPEN_FILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as fsMode_t) as isize,
+        G_FS_FOPEN_FILE => FS_FOpenFileByMode(vms(1)?, out(2, INT)? as _, a(3) as fsMode_t) as isize,
         G_FS_READ => {
-            FS_Read2(out(1, len(2)), a(2) as c_int, a(3) as _);
+            FS_Read2(out(1, len(2))?, a(2) as c_int, a(3) as _);
             0
         }
         G_FS_WRITE => {
-            FS_Write(out(1, len(2)), a(2) as c_int, a(3) as _);
+            FS_Write(out(1, len(2))?, a(2) as c_int, a(3) as _);
             0
         }
         G_FS_FCLOSE_FILE => {
             FS_FCloseFile(a(1) as _);
             0
         }
-        G_FS_GETFILELIST => FS_GetFileList(vms(1), vms(2), vbuf(3) as _, cnt(3, 4, 1)) as isize,
+        G_FS_GETFILELIST => FS_GetFileList(vms(1)?, vms(2)?, vbuf(3) as _, cnt(3, 4, 1)) as isize,
         G_FS_SEEK => FS_Seek(a(1) as _, a(2) as _, a(3) as c_int) as isize,
 
         G_LOCATE_GAME_DATA => {
@@ -443,42 +451,44 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
                 _ if (stride as usize) < elem || stride < 0 => usize::MAX,
                 _ => (num as usize - 1) * stride as usize + elem,
             };
-            let gents = out(1, array((a(2) as c_int).max(MAX_GENTITIES), a(3) as c_int, size_of::<sharedEntity_t>()));
-            let clients = out(4, array(maxclients, a(5) as c_int, size_of::<playerState_t>()));
+            let gents = out(1, array((a(2) as c_int).max(MAX_GENTITIES), a(3) as c_int, size_of::<sharedEntity_t>()))?;
+            let clients = out(4, array(maxclients, a(5) as c_int, size_of::<playerState_t>()))?;
             SV_LocateGameData(gents as _, a(2) as c_int, a(3) as c_int, clients as _, a(5) as c_int);
             0
         }
         G_DROP_CLIENT => {
-            SV_GameDropClient(a(1) as c_int, vms(2));
+            SV_GameDropClient(a(1) as c_int, vms(2)?)?;
             0
         }
         G_SEND_SERVER_COMMAND => {
-            SV_GameSendServerCommand(a(1) as c_int, vms(2));
+            SV_GameSendServerCommand(a(1) as c_int, vms(2)?)?;
             0
         }
         G_LINKENTITY => {
-            SV_LinkEntity(out(1, size_of::<sharedEntity_t>()) as _);
+            SV_LinkEntity(out(1, size_of::<sharedEntity_t>())? as _);
             0
         }
         G_UNLINKENTITY => {
-            SV_UnlinkEntity(out(1, size_of::<sharedEntity_t>()) as _);
+            SV_UnlinkEntity(out(1, size_of::<sharedEntity_t>())? as _);
             0
         }
-        G_ENTITIES_IN_BOX => SV_AreaEntities(v3(1) as _, v3(2) as _, vbuf(3) as _, cnt(3, 4, INT)) as isize,
+        G_ENTITIES_IN_BOX => SV_AreaEntities(v3(1)? as _, v3(2)? as _, vbuf(3) as _, cnt(3, 4, INT)) as isize,
         G_ENTITY_CONTACT => {
-            SV_EntityContact(v3(1) as _, v3(2) as _, vm.arg_ptr::<sharedEntity_t>(args, 3), /*int capsule*/ 0) as isize
+            SV_EntityContact(v3(1)? as _, v3(2)? as _, vm.arg_ptr::<sharedEntity_t>(args, 3)?, /*int capsule*/ 0)
+                as isize
         }
         G_ENTITY_CONTACTCAPSULE => {
-            SV_EntityContact(v3(1) as _, v3(2) as _, vm.arg_ptr::<sharedEntity_t>(args, 3), /*int capsule*/ 1) as isize
+            SV_EntityContact(v3(1)? as _, v3(2)? as _, vm.arg_ptr::<sharedEntity_t>(args, 3)?, /*int capsule*/ 1)
+                as isize
         }
         G_TRACE => {
-            let results = out(1, size_of::<trace_t>());
+            let results = out(1, size_of::<trace_t>())?;
             SV_Trace(
                 results as _,
-                v3(2) as _,
-                v3(3) as _,
-                v3(4) as _,
-                v3(5) as _,
+                v3(2)? as _,
+                v3(3)? as _,
+                v3(4)? as _,
+                v3(5)? as _,
                 a(6) as c_int,
                 a(7) as c_int,
                 /*int capsule*/ 0,
@@ -486,29 +496,29 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         G_TRACECAPSULE => {
-            let results = out(1, size_of::<trace_t>());
+            let results = out(1, size_of::<trace_t>())?;
             SV_Trace(
                 results as _,
-                v3(2) as _,
-                v3(3) as _,
-                v3(4) as _,
-                v3(5) as _,
+                v3(2)? as _,
+                v3(3)? as _,
+                v3(4)? as _,
+                v3(5)? as _,
                 a(6) as c_int,
                 a(7) as c_int,
                 /*int capsule*/ 1,
             );
             0
         }
-        G_POINT_CONTENTS => SV_PointContents(v3(1) as _, a(2) as c_int) as isize,
+        G_POINT_CONTENTS => SV_PointContents(v3(1)? as _, a(2) as c_int) as isize,
         G_SET_BRUSH_MODEL => {
-            SV_SetBrushModel(out(1, size_of::<sharedEntity_t>()) as _, vms(2));
+            SV_SetBrushModel(out(1, size_of::<sharedEntity_t>())? as _, vms(2)?);
             0
         }
-        G_IN_PVS => SV_inPVS(v3(1) as _, v3(2) as _) as isize,
-        G_IN_PVS_IGNORE_PORTALS => SV_inPVSIgnorePortals(v3(1) as _, v3(2) as _) as isize,
+        G_IN_PVS => SV_inPVS(v3(1)? as _, v3(2)? as _) as isize,
+        G_IN_PVS_IGNORE_PORTALS => SV_inPVSIgnorePortals(v3(1)? as _, v3(2)? as _) as isize,
 
         G_SET_CONFIGSTRING => {
-            SV_SetConfigstring(a(1) as c_int, vms(2));
+            SV_SetConfigstring(a(1) as c_int, vms(2)?)?;
             0
         }
         G_GET_CONFIGSTRING => {
@@ -516,7 +526,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         G_SET_USERINFO => {
-            SV_SetUserinfo(a(1) as c_int, vms(2));
+            SV_SetUserinfo(a(1) as c_int, vms(2)?);
             0
         }
         G_GET_USERINFO => {
@@ -528,7 +538,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         G_ADJUST_AREA_PORTAL_STATE => {
-            SV_AdjustAreaPortalState(vm.arg_ptr::<sharedEntity_t>(args, 1), a(2) as c_int);
+            SV_AdjustAreaPortalState(vm.arg_ptr::<sharedEntity_t>(args, 1)?, a(2) as c_int);
             0
         }
         G_AREAS_CONNECTED => CM_AreasConnected(a(1) as c_int, a(2) as c_int) as isize,
@@ -540,7 +550,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         G_GET_USERCMD => {
-            SV_GetUsercmd(a(1) as c_int, out(2, size_of::<usercmd_t>()) as _);
+            SV_GetUsercmd(a(1) as c_int, out(2, size_of::<usercmd_t>())? as _);
             0
         }
         G_GET_ENTITY_TOKEN => {
@@ -555,89 +565,91 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         G_DEBUG_POLYGON_CREATE => {
-            BotImport_DebugPolygonCreate(a(1) as c_int, a(2) as c_int, out(3, len(2) * VEC3) as _) as isize
+            BotImport_DebugPolygonCreate(a(1) as c_int, a(2) as c_int, out(3, len(2) * VEC3)? as _) as isize
         }
         G_DEBUG_POLYGON_DELETE => {
             BotImport_DebugPolygonDelete(a(1) as c_int);
             0
         }
-        G_REAL_TIME => Com_RealTime(out(1, size_of::<qtime_t>()) as _) as isize,
+        G_REAL_TIME => Com_RealTime(out(1, size_of::<qtime_t>())? as _) as isize,
         G_SNAPVECTOR => {
-            Sys_SnapVector(out(1, VEC3) as _);
+            Sys_SnapVector(out(1, VEC3)? as _);
             0
         }
 
         //====================================
         BOTLIB_SETUP => SV_BotLibSetup() as isize,
         BOTLIB_SHUTDOWN => SV_BotLibShutdown() as isize,
-        BOTLIB_LIBVAR_SET => bl!(BotLibVarSet, vms(1), vms(2)) as isize,
-        BOTLIB_LIBVAR_GET => bl!(BotLibVarGet, vms(1), vbuf(2), cnt(2, 3, 1)) as isize,
+        BOTLIB_LIBVAR_SET => bl!(BotLibVarSet, vms(1)?, vms(2)?) as isize,
+        BOTLIB_LIBVAR_GET => bl!(BotLibVarGet, vms(1)?, vbuf(2), cnt(2, 3, 1)) as isize,
 
-        BOTLIB_PC_ADD_GLOBAL_DEFINE => bl!(PC_AddGlobalDefine, vms(1)) as isize,
-        BOTLIB_PC_LOAD_SOURCE => bl!(PC_LoadSourceHandle, vms(1)) as isize,
+        BOTLIB_PC_ADD_GLOBAL_DEFINE => bl!(PC_AddGlobalDefine, vms(1)?) as isize,
+        BOTLIB_PC_LOAD_SOURCE => bl!(PC_LoadSourceHandle, vms(1)?) as isize,
         BOTLIB_PC_FREE_SOURCE => bl!(PC_FreeSourceHandle, a(1)) as isize,
-        BOTLIB_PC_READ_TOKEN => bl!(PC_ReadTokenHandle, a(1), out(2, size_of::<pc_token_t>())) as isize,
-        BOTLIB_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args),
+        BOTLIB_PC_READ_TOKEN => bl!(PC_ReadTokenHandle, a(1), out(2, size_of::<pc_token_t>())?) as isize,
+        BOTLIB_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args)?,
 
         BOTLIB_START_FRAME => bl!(BotLibStartFrame, vmf_(1)) as isize,
-        BOTLIB_LOAD_MAP => bl!(BotLibLoadMap, vms(1)) as isize,
-        BOTLIB_UPDATENTITY => bl!(BotLibUpdateEntity, a(1), vm.arg_ptr::<bot_entitystate_t>(args, 2)) as isize,
-        BOTLIB_TEST => bl!(Test, a(1), vms(2), v3(3), v3(4)) as isize,
+        BOTLIB_LOAD_MAP => bl!(BotLibLoadMap, vms(1)?) as isize,
+        BOTLIB_UPDATENTITY => bl!(BotLibUpdateEntity, a(1), vm.arg_ptr::<bot_entitystate_t>(args, 2)?) as isize,
+        BOTLIB_TEST => bl!(Test, a(1), vms(2)?, v3(3)?, v3(4)?) as isize,
 
         BOTLIB_GET_SNAPSHOT_ENTITY => SV_BotGetSnapshotEntity(a(1) as c_int, a(2) as c_int) as isize,
         BOTLIB_GET_CONSOLE_MESSAGE => SV_BotGetConsoleMessage(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1)) as isize,
         BOTLIB_USER_COMMAND => {
             let clientNum = a(1) as c_int;
             if clientNum >= 0 && clientNum < sv_maxclients.get().integer() {
-                SV_ClientThink(clientNum as usize, vm.arg_ptr::<usercmd_t>(args, 2));
+                SV_ClientThink(clientNum as usize, vm.arg_ptr::<usercmd_t>(args, 2)?)?;
             }
             0
         }
 
-        BOTLIB_AAS_BBOX_AREAS => bl!(AAS_BBoxAreas, v3(1), v3(2), vbuf(3), cnt(3, 4, INT)) as isize,
-        BOTLIB_AAS_AREA_INFO => bl!(AAS_AreaInfo, a(1), out(2, AAS_AREAINFO)) as isize,
+        BOTLIB_AAS_BBOX_AREAS => bl!(AAS_BBoxAreas, v3(1)?, v3(2)?, vbuf(3), cnt(3, 4, INT)) as isize,
+        BOTLIB_AAS_AREA_INFO => bl!(AAS_AreaInfo, a(1), out(2, AAS_AREAINFO)?) as isize,
         BOTLIB_AAS_ALTERNATIVE_ROUTE_GOAL => {
-            bl!(AAS_AlternativeRouteGoals, v3(1), a(2), v3(3), a(4), a(5), vbuf(6), cnt(6, 7, AAS_ALTROUTEGOAL), a(8))
+            bl!(AAS_AlternativeRouteGoals, v3(1)?, a(2), v3(3)?, a(4), a(5), vbuf(6), cnt(6, 7, AAS_ALTROUTEGOAL), a(8))
                 as isize
         }
         BOTLIB_AAS_ENTITY_INFO => {
-            bl!(AAS_EntityInfo, a(1), out(2, AAS_ENTITYINFO));
+            bl!(AAS_EntityInfo, a(1), out(2, AAS_ENTITYINFO)?);
             0
         }
 
         BOTLIB_AAS_INITIALIZED => bl!(AAS_Initialized) as isize,
         BOTLIB_AAS_PRESENCE_TYPE_BOUNDING_BOX => {
-            bl!(AAS_PresenceTypeBoundingBox, a(1), out(2, VEC3), out(3, VEC3));
+            bl!(AAS_PresenceTypeBoundingBox, a(1), out(2, VEC3)?, out(3, VEC3)?);
             0
         }
         BOTLIB_AAS_TIME => FloatAsInt(bl!(AAS_Time)) as isize,
 
-        BOTLIB_AAS_POINT_AREA_NUM => bl!(AAS_PointAreaNum, v3(1)) as isize,
-        BOTLIB_AAS_POINT_REACHABILITY_AREA_INDEX => bl!(AAS_PointReachabilityAreaIndex, v3(1)) as isize,
+        BOTLIB_AAS_POINT_AREA_NUM => bl!(AAS_PointAreaNum, v3(1)?) as isize,
+        BOTLIB_AAS_POINT_REACHABILITY_AREA_INDEX => bl!(AAS_PointReachabilityAreaIndex, v3(1)?) as isize,
         BOTLIB_AAS_TRACE_AREAS => {
             // areas, and points (if not NULL), for up to maxareas each
             let maxareas = cnt(3, 5, INT).min(cnt(4, 5, VEC3));
-            bl!(AAS_TraceAreas, v3(1), v3(2), vbuf(3), vbuf(4), maxareas) as isize
+            bl!(AAS_TraceAreas, v3(1)?, v3(2)?, vbuf(3), vbuf(4), maxareas) as isize
         }
 
-        BOTLIB_AAS_POINT_CONTENTS => bl!(AAS_PointContents, v3(1)) as isize,
+        BOTLIB_AAS_POINT_CONTENTS => bl!(AAS_PointContents, v3(1)?) as isize,
         BOTLIB_AAS_NEXT_BSP_ENTITY => bl!(AAS_NextBSPEntity, a(1)) as isize,
         BOTLIB_AAS_VALUE_FOR_BSP_EPAIR_KEY => {
-            bl!(AAS_ValueForBSPEpairKey, a(1), vms(2), vbuf(3), cnt(3, 4, 1)) as isize
+            bl!(AAS_ValueForBSPEpairKey, a(1), vms(2)?, vbuf(3), cnt(3, 4, 1)) as isize
         }
-        BOTLIB_AAS_VECTOR_FOR_BSP_EPAIR_KEY => bl!(AAS_VectorForBSPEpairKey, a(1), vms(2), out(3, VEC3)) as isize,
-        BOTLIB_AAS_FLOAT_FOR_BSP_EPAIR_KEY => bl!(AAS_FloatForBSPEpairKey, a(1), vms(2), out(3, INT)) as isize,
-        BOTLIB_AAS_INT_FOR_BSP_EPAIR_KEY => bl!(AAS_IntForBSPEpairKey, a(1), vms(2), out(3, INT)) as isize,
+        BOTLIB_AAS_VECTOR_FOR_BSP_EPAIR_KEY => bl!(AAS_VectorForBSPEpairKey, a(1), vms(2)?, out(3, VEC3)?) as isize,
+        BOTLIB_AAS_FLOAT_FOR_BSP_EPAIR_KEY => bl!(AAS_FloatForBSPEpairKey, a(1), vms(2)?, out(3, INT)?) as isize,
+        BOTLIB_AAS_INT_FOR_BSP_EPAIR_KEY => bl!(AAS_IntForBSPEpairKey, a(1), vms(2)?, out(3, INT)?) as isize,
 
         BOTLIB_AAS_AREA_REACHABILITY => bl!(AAS_AreaReachability, a(1)) as isize,
 
-        BOTLIB_AAS_AREA_TRAVEL_TIME_TO_GOAL_AREA => bl!(AAS_AreaTravelTimeToGoalArea, a(1), v3(2), a(3), a(4)) as isize,
+        BOTLIB_AAS_AREA_TRAVEL_TIME_TO_GOAL_AREA => {
+            bl!(AAS_AreaTravelTimeToGoalArea, a(1), v3(2)?, a(3), a(4)) as isize
+        }
         BOTLIB_AAS_ENABLE_ROUTING_AREA => bl!(AAS_EnableRoutingArea, a(1), a(2)) as isize,
         BOTLIB_AAS_PREDICT_ROUTE => bl!(
             AAS_PredictRoute,
-            out(1, AAS_PREDICTROUTE),
+            out(1, AAS_PREDICTROUTE)?,
             a(2),
-            v3(3),
+            v3(3)?,
             a(4),
             a(5),
             a(6),
@@ -648,16 +660,16 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             a(11)
         ) as isize,
 
-        BOTLIB_AAS_SWIMMING => bl!(AAS_Swimming, v3(1)) as isize,
+        BOTLIB_AAS_SWIMMING => bl!(AAS_Swimming, v3(1)?) as isize,
         BOTLIB_AAS_PREDICT_CLIENT_MOVEMENT => bl!(
             AAS_PredictClientMovement,
-            out(1, AAS_CLIENTMOVE),
+            out(1, AAS_CLIENTMOVE)?,
             a(2),
-            v3(3),
+            v3(3)?,
             a(4),
             a(5),
-            v3(6),
-            v3(7),
+            v3(6)?,
+            v3(7)?,
             a(8),
             a(9),
             vmf_(10),
@@ -667,15 +679,15 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         ) as isize,
 
         BOTLIB_EA_SAY => {
-            bl!(EA_Say, a(1), vms(2));
+            bl!(EA_Say, a(1), vms(2)?);
             0
         }
         BOTLIB_EA_SAY_TEAM => {
-            bl!(EA_SayTeam, a(1), vms(2));
+            bl!(EA_SayTeam, a(1), vms(2)?);
             0
         }
         BOTLIB_EA_COMMAND => {
-            bl!(EA_Command, a(1), vms(2));
+            bl!(EA_Command, a(1), vms(2)?);
             0
         }
 
@@ -745,11 +757,11 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         BOTLIB_EA_MOVE => {
-            bl!(EA_Move, a(1), v3(2), vmf_(3));
+            bl!(EA_Move, a(1), v3(2)?, vmf_(3));
             0
         }
         BOTLIB_EA_VIEW => {
-            bl!(EA_View, a(1), v3(2));
+            bl!(EA_View, a(1), v3(2)?);
             0
         }
 
@@ -758,7 +770,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         BOTLIB_EA_GET_INPUT => {
-            bl!(EA_GetInput, a(1), vmf_(2), out(3, size_of::<bot_input_t>()));
+            bl!(EA_GetInput, a(1), vmf_(2), out(3, size_of::<bot_input_t>())?);
             0
         }
         BOTLIB_EA_RESET_INPUT => {
@@ -766,7 +778,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
 
-        BOTLIB_AI_LOAD_CHARACTER => bl!(BotLoadCharacter, vms(1), vmf_(2)) as isize,
+        BOTLIB_AI_LOAD_CHARACTER => bl!(BotLoadCharacter, vms(1)?, vmf_(2)) as isize,
         BOTLIB_AI_FREE_CHARACTER => {
             bl!(BotFreeCharacter, a(1));
             0
@@ -788,34 +800,47 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         BOTLIB_AI_QUEUE_CONSOLE_MESSAGE => {
-            bl!(BotQueueConsoleMessage, a(1), a(2), vms(3));
+            bl!(BotQueueConsoleMessage, a(1), a(2), vms(3)?);
             0
         }
         BOTLIB_AI_REMOVE_CONSOLE_MESSAGE => {
             bl!(BotRemoveConsoleMessage, a(1), a(2));
             0
         }
-        BOTLIB_AI_NEXT_CONSOLE_MESSAGE => bl!(BotNextConsoleMessage, a(1), out(2, BOT_CONSOLEMESSAGE)) as isize,
+        BOTLIB_AI_NEXT_CONSOLE_MESSAGE => bl!(BotNextConsoleMessage, a(1), out(2, BOT_CONSOLEMESSAGE)?) as isize,
         BOTLIB_AI_NUM_CONSOLE_MESSAGE => bl!(BotNumConsoleMessages, a(1)) as isize,
         BOTLIB_AI_INITIAL_CHAT => {
-            bl!(BotInitialChat, a(1), vms(2), a(3), vms(4), vms(5), vms(6), vms(7), vms(8), vms(9), vms(10), vms(11));
+            bl!(
+                BotInitialChat,
+                a(1),
+                vms(2)?,
+                a(3),
+                vms(4)?,
+                vms(5)?,
+                vms(6)?,
+                vms(7)?,
+                vms(8)?,
+                vms(9)?,
+                vms(10)?,
+                vms(11)?
+            );
             0
         }
-        BOTLIB_AI_NUM_INITIAL_CHATS => bl!(BotNumInitialChats, a(1), vms(2)) as isize,
+        BOTLIB_AI_NUM_INITIAL_CHATS => bl!(BotNumInitialChats, a(1), vms(2)?) as isize,
         BOTLIB_AI_REPLY_CHAT => bl!(
             BotReplyChat,
             a(1),
-            vms(2),
+            vms(2)?,
             a(3),
             a(4),
-            vms(5),
-            vms(6),
-            vms(7),
-            vms(8),
-            vms(9),
-            vms(10),
-            vms(11),
-            vms(12)
+            vms(5)?,
+            vms(6)?,
+            vms(7)?,
+            vms(8)?,
+            vms(9)?,
+            vms(10)?,
+            vms(11)?,
+            vms(12)?
         ) as isize,
         BOTLIB_AI_CHAT_LENGTH => bl!(BotChatLength, a(1)) as isize,
         BOTLIB_AI_ENTER_CHAT => {
@@ -826,27 +851,27 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             bl!(BotGetChatMessage, a(1), vbuf(2), cnt(2, 3, 1));
             0
         }
-        BOTLIB_AI_STRING_CONTAINS => bl!(StringContains, vms(1), vms(2), a(3)) as isize,
-        BOTLIB_AI_FIND_MATCH => bl!(BotFindMatch, vms(1), out(2, BOT_MATCH), a(3)) as isize,
+        BOTLIB_AI_STRING_CONTAINS => bl!(StringContains, vms(1)?, vms(2)?, a(3)) as isize,
+        BOTLIB_AI_FIND_MATCH => bl!(BotFindMatch, vms(1)?, out(2, BOT_MATCH)?, a(3)) as isize,
         BOTLIB_AI_MATCH_VARIABLE => {
-            bl!(BotMatchVariable, vm.arg_ptr::<bot_match_t>(args, 1), a(2), vbuf(3), cnt(3, 4, 1));
+            bl!(BotMatchVariable, vm.arg_ptr::<bot_match_t>(args, 1)?, a(2), vbuf(3), cnt(3, 4, 1));
             0
         }
         BOTLIB_AI_UNIFY_WHITE_SPACES => {
-            bl!(UnifyWhiteSpaces, vms(1));
+            bl!(UnifyWhiteSpaces, vms(1)?);
             0
         }
         BOTLIB_AI_REPLACE_SYNONYMS => {
-            replace_synonyms(vm, args);
+            replace_synonyms(vm, args)?;
             0
         }
-        BOTLIB_AI_LOAD_CHAT_FILE => bl!(BotLoadChatFile, a(1), vms(2), vms(3)) as isize,
+        BOTLIB_AI_LOAD_CHAT_FILE => bl!(BotLoadChatFile, a(1), vms(2)?, vms(3)?) as isize,
         BOTLIB_AI_SET_CHAT_GENDER => {
             bl!(BotSetChatGender, a(1), a(2));
             0
         }
         BOTLIB_AI_SET_CHAT_NAME => {
-            bl!(BotSetChatName, a(1), vms(2), a(3));
+            bl!(BotSetChatName, a(1), vms(2)?, a(3));
             0
         }
 
@@ -863,7 +888,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         BOTLIB_AI_PUSH_GOAL => {
-            bl!(BotPushGoal, a(1), goal(2));
+            bl!(BotPushGoal, a(1), goal(2)?);
             0
         }
         BOTLIB_AI_POP_GOAL => {
@@ -886,17 +911,19 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             bl!(BotGoalName, a(1), vbuf(2), cnt(2, 3, 1));
             0
         }
-        BOTLIB_AI_GET_TOP_GOAL => bl!(BotGetTopGoal, a(1), out(2, BOT_GOAL)) as isize,
-        BOTLIB_AI_GET_SECOND_GOAL => bl!(BotGetSecondGoal, a(1), out(2, BOT_GOAL)) as isize,
-        BOTLIB_AI_CHOOSE_LTG_ITEM => bl!(BotChooseLTGItem, a(1), v3(2), inventory(3), a(4)) as isize,
-        BOTLIB_AI_CHOOSE_NBG_ITEM => bl!(BotChooseNBGItem, a(1), v3(2), inventory(3), a(4), goal(5), vmf_(6)) as isize,
-        BOTLIB_AI_TOUCHING_GOAL => bl!(BotTouchingGoal, v3(1), goal(2)) as isize,
-        BOTLIB_AI_ITEM_GOAL_IN_VIS_BUT_NOT_VISIBLE => {
-            bl!(BotItemGoalInVisButNotVisible, a(1), v3(2), v3(3), goal(4)) as isize
+        BOTLIB_AI_GET_TOP_GOAL => bl!(BotGetTopGoal, a(1), out(2, BOT_GOAL)?) as isize,
+        BOTLIB_AI_GET_SECOND_GOAL => bl!(BotGetSecondGoal, a(1), out(2, BOT_GOAL)?) as isize,
+        BOTLIB_AI_CHOOSE_LTG_ITEM => bl!(BotChooseLTGItem, a(1), v3(2)?, inventory(3)?, a(4)) as isize,
+        BOTLIB_AI_CHOOSE_NBG_ITEM => {
+            bl!(BotChooseNBGItem, a(1), v3(2)?, inventory(3)?, a(4), goal(5)?, vmf_(6)) as isize
         }
-        BOTLIB_AI_GET_LEVEL_ITEM_GOAL => bl!(BotGetLevelItemGoal, a(1), vms(2), out(3, BOT_GOAL)) as isize,
-        BOTLIB_AI_GET_NEXT_CAMP_SPOT_GOAL => bl!(BotGetNextCampSpotGoal, a(1), out(2, BOT_GOAL)) as isize,
-        BOTLIB_AI_GET_MAP_LOCATION_GOAL => bl!(BotGetMapLocationGoal, vms(1), out(2, BOT_GOAL)) as isize,
+        BOTLIB_AI_TOUCHING_GOAL => bl!(BotTouchingGoal, v3(1)?, goal(2)?) as isize,
+        BOTLIB_AI_ITEM_GOAL_IN_VIS_BUT_NOT_VISIBLE => {
+            bl!(BotItemGoalInVisButNotVisible, a(1), v3(2)?, v3(3)?, goal(4)?) as isize
+        }
+        BOTLIB_AI_GET_LEVEL_ITEM_GOAL => bl!(BotGetLevelItemGoal, a(1), vms(2)?, out(3, BOT_GOAL)?) as isize,
+        BOTLIB_AI_GET_NEXT_CAMP_SPOT_GOAL => bl!(BotGetNextCampSpotGoal, a(1), out(2, BOT_GOAL)?) as isize,
+        BOTLIB_AI_GET_MAP_LOCATION_GOAL => bl!(BotGetMapLocationGoal, vms(1)?, out(2, BOT_GOAL)?) as isize,
         BOTLIB_AI_AVOID_GOAL_TIME => FloatAsInt(bl!(BotAvoidGoalTime, a(1), a(2))) as isize,
         BOTLIB_AI_SET_AVOID_GOAL_TIME => {
             bl!(BotSetAvoidGoalTime, a(1), a(2), vmf_(3));
@@ -910,7 +937,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             bl!(BotUpdateEntityItems);
             0
         }
-        BOTLIB_AI_LOAD_ITEM_WEIGHTS => bl!(BotLoadItemWeights, a(1), vms(2)) as isize,
+        BOTLIB_AI_LOAD_ITEM_WEIGHTS => bl!(BotLoadItemWeights, a(1), vms(2)?) as isize,
         BOTLIB_AI_FREE_ITEM_WEIGHTS => {
             bl!(BotFreeItemWeights, a(1));
             0
@@ -920,7 +947,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         BOTLIB_AI_SAVE_GOAL_FUZZY_LOGIC => {
-            bl!(BotSaveGoalFuzzyLogic, a(1), vms(2));
+            bl!(BotSaveGoalFuzzyLogic, a(1), vms(2)?);
             0
         }
         BOTLIB_AI_MUTATE_GOAL_FUZZY_LOGIC => {
@@ -938,14 +965,14 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         BOTLIB_AI_ADD_AVOID_SPOT => {
-            bl!(BotAddAvoidSpot, a(1), v3(2), vmf_(3), a(4));
+            bl!(BotAddAvoidSpot, a(1), v3(2)?, vmf_(3), a(4));
             0
         }
         BOTLIB_AI_MOVE_TO_GOAL => {
-            bl!(BotMoveToGoal, out(1, BOT_MOVERESULT), a(2), goal(3), a(4));
+            bl!(BotMoveToGoal, out(1, BOT_MOVERESULT)?, a(2), goal(3)?, a(4));
             0
         }
-        BOTLIB_AI_MOVE_IN_DIRECTION => bl!(BotMoveInDirection, a(1), v3(2), vmf_(3), a(4)) as isize,
+        BOTLIB_AI_MOVE_IN_DIRECTION => bl!(BotMoveInDirection, a(1), v3(2)?, vmf_(3), a(4)) as isize,
         BOTLIB_AI_RESET_AVOID_REACH => {
             bl!(BotResetAvoidReach, a(1));
             0
@@ -954,12 +981,12 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             bl!(BotResetLastAvoidReach, a(1));
             0
         }
-        BOTLIB_AI_REACHABILITY_AREA => bl!(BotReachabilityArea, v3(1), a(2)) as isize,
+        BOTLIB_AI_REACHABILITY_AREA => bl!(BotReachabilityArea, v3(1)?, a(2)) as isize,
         BOTLIB_AI_MOVEMENT_VIEW_TARGET => {
-            bl!(BotMovementViewTarget, a(1), goal(2), a(3), vmf_(4), out(5, VEC3)) as isize
+            bl!(BotMovementViewTarget, a(1), goal(2)?, a(3), vmf_(4), out(5, VEC3)?) as isize
         }
         BOTLIB_AI_PREDICT_VISIBLE_POSITION => {
-            bl!(BotPredictVisiblePosition, v3(1), a(2), goal(3), a(4), out(5, VEC3)) as isize
+            bl!(BotPredictVisiblePosition, v3(1)?, a(2), goal(3)?, a(4), out(5, VEC3)?) as isize
         }
         BOTLIB_AI_ALLOC_MOVE_STATE => bl!(BotAllocMoveState) as isize,
         BOTLIB_AI_FREE_MOVE_STATE => {
@@ -967,16 +994,16 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         BOTLIB_AI_INIT_MOVE_STATE => {
-            bl!(BotInitMoveState, a(1), vm.arg_ptr::<bot_initmove_t>(args, 2));
+            bl!(BotInitMoveState, a(1), vm.arg_ptr::<bot_initmove_t>(args, 2)?);
             0
         }
 
-        BOTLIB_AI_CHOOSE_BEST_FIGHT_WEAPON => bl!(BotChooseBestFightWeapon, a(1), inventory(2)) as isize,
+        BOTLIB_AI_CHOOSE_BEST_FIGHT_WEAPON => bl!(BotChooseBestFightWeapon, a(1), inventory(2)?) as isize,
         BOTLIB_AI_GET_WEAPON_INFO => {
-            bl!(BotGetWeaponInfo, a(1), a(2), out(3, WEAPONINFO));
+            bl!(BotGetWeaponInfo, a(1), a(2), out(3, WEAPONINFO)?);
             0
         }
-        BOTLIB_AI_LOAD_WEAPON_WEIGHTS => bl!(BotLoadWeaponWeights, a(1), vms(2)) as isize,
+        BOTLIB_AI_LOAD_WEAPON_WEIGHTS => bl!(BotLoadWeaponWeights, a(1), vms(2)?) as isize,
         BOTLIB_AI_ALLOC_WEAPON_STATE => bl!(BotAllocWeaponState) as isize,
         BOTLIB_AI_FREE_WEAPON_STATE => {
             bl!(BotFreeWeaponState, a(1));
@@ -989,27 +1016,27 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
 
         BOTLIB_AI_GENETIC_PARENTS_AND_CHILD_SELECTION => {
             // the ranks are read only for up to 256 bots
-            let ranks = out(2, len(1).min(256) * INT);
-            bl!(GeneticParentsAndChildSelection, a(1), ranks, out(3, INT), out(4, INT), out(5, INT)) as isize
+            let ranks = out(2, len(1).min(256) * INT)?;
+            bl!(GeneticParentsAndChildSelection, a(1), ranks, out(3, INT)?, out(4, INT)?, out(5, INT)?) as isize
         }
 
         TRAP_MEMSET => {
             if a(3) >= 0 {
-                memset(out(1, len(3)), a(2) as c_int, len(3));
+                memset(out(1, len(3))?, a(2) as c_int, len(3));
             }
             0
         }
 
         TRAP_MEMCPY => {
             if a(3) >= 0 {
-                memcpy(out(1, len(3)), out(2, len(3)), len(3));
+                memcpy(out(1, len(3))?, out(2, len(3))?, len(3));
             }
             0
         }
 
         TRAP_STRNCPY => {
             if a(3) >= 0 {
-                strncpy(out(1, len(3)) as *mut c_char, vm.arg_string(args, 2, len(3)), len(3));
+                strncpy(out(1, len(3))? as *mut c_char, vm.arg_string(args, 2, len(3))?, len(3));
             }
             a(1)
         }
@@ -1024,20 +1051,20 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
 
         TRAP_MATRIXMULTIPLY => {
             MatrixMultiply(
-                vm.arg_ptr::<[vec3_t; 3]>(args, 1) as _,
-                vm.arg_ptr::<[vec3_t; 3]>(args, 2) as _,
-                out(3, 3 * VEC3) as _,
+                vm.arg_ptr::<[vec3_t; 3]>(args, 1)? as _,
+                vm.arg_ptr::<[vec3_t; 3]>(args, 2)? as _,
+                out(3, 3 * VEC3)? as _,
             );
             0
         }
 
         TRAP_ANGLEVECTORS => {
-            AngleVectors(v3(1) as _, out(2, VEC3) as _, out(3, VEC3) as _, out(4, VEC3) as _);
+            AngleVectors(v3(1)? as _, out(2, VEC3)? as _, out(3, VEC3)? as _, out(4, VEC3)? as _);
             0
         }
 
         TRAP_PERPENDICULARVECTOR => {
-            PerpendicularVector(out(1, VEC3) as _, v3(2) as _);
+            PerpendicularVector(out(1, VEC3)? as _, v3(2)? as _);
             0
         }
 
@@ -1047,24 +1074,25 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
 
         _ => {
             // %i reads an int: the C passes the intptr_t, so the low 32 bits
-            com_error!(ERR_DROP as c_int, c!("Bad game system trap: %i"), a(0) as c_int);
+            return com_err!(ERR_DROP as c_int, c!("Bad game system trap: %i"), a(0) as c_int);
         }
-    }
+    })
 }
 
 /// Called every time a map changes
-pub unsafe extern "C-unwind" fn SV_ShutdownGameProgs() {
+pub unsafe fn SV_ShutdownGameProgs() -> ComResult<()> {
     let gvm = state().gvm;
     if gvm.is_null() {
-        return;
+        return Ok(());
     }
-    vm_call(gvm, GAME_SHUTDOWN as c_int, &[0 as c_int]);
+    vm_call(gvm, GAME_SHUTDOWN as c_int, &[0 as c_int])?;
     vm_free(gvm);
     state().gvm = null_mut();
+    Ok(())
 }
 
 /// Called for both a full init and a restart
-pub(crate) unsafe fn SV_InitGameVM(restart: c_int) {
+pub(crate) unsafe fn SV_InitGameVM(restart: c_int) -> ComResult<()> {
     let st = state();
     // start the entity parsing at the beginning
     st.sv.entityParsePoint = CM_EntityString();
@@ -1080,51 +1108,54 @@ pub(crate) unsafe fn SV_InitGameVM(restart: c_int) {
     // use the current msec count for a random seed
     // init for this gamestate
     let (gvm, time) = (st.gvm, st.svs.time);
-    vm_call(gvm, GAME_INIT as c_int, &[time, Com_Milliseconds(), restart]);
+    vm_call(gvm, GAME_INIT as c_int, &[time, Com_Milliseconds(), restart])?;
+    Ok(())
 }
 
 /// Called on a map_restart, but not on a normal map change
-pub(crate) unsafe fn SV_RestartGameProgs() {
+pub(crate) unsafe fn SV_RestartGameProgs() -> ComResult<()> {
     let gvm = state().gvm;
     if gvm.is_null() {
-        return;
+        return Ok(());
     }
-    vm_call(gvm, GAME_SHUTDOWN as c_int, &[1 as c_int]);
+    vm_call(gvm, GAME_SHUTDOWN as c_int, &[1 as c_int])?;
 
     // do a restart instead of a free
-    let gvm = vm_restart(state().gvm);
+    let gvm = vm_restart(state().gvm)?;
     state().gvm = gvm;
     if gvm.is_null() {
         // bk001212 - as done below
-        com_error!(ERR_FATAL as c_int, c!("VM_Restart on game failed"));
+        return com_err!(ERR_FATAL as c_int, c!("VM_Restart on game failed"));
     }
 
-    SV_InitGameVM(1);
+    SV_InitGameVM(1)?;
+    Ok(())
 }
 
 /// Called on a normal map change, not on a map_restart
-pub(crate) unsafe fn SV_InitGameProgs() {
+pub(crate) unsafe fn SV_InitGameProgs() -> ComResult<()> {
     //FIXME these are temp while I make bots run in vm
     let var = Cvar_Get(c!("bot_enable"), c!("1"), CVAR_LATCH);
     BOT.get().bot_enable = if !var.is_null() { (*var).integer } else { 0 };
 
     // load the dll or bytecode
-    let gvm = vm_create(c!("qagame"), SV_GameSystemCalls, c_ftoi(Cvar_VariableValue(c!("vm_game"))) as vmInterpret_t);
+    let gvm = vm_create(c!("qagame"), SV_GameSystemCalls, c_ftoi(Cvar_VariableValue(c!("vm_game"))) as vmInterpret_t)?;
     state().gvm = gvm;
     if gvm.is_null() {
-        com_error!(ERR_FATAL as c_int, c!("VM_Create on game failed"));
+        return com_err!(ERR_FATAL as c_int, c!("VM_Create on game failed"));
     }
 
-    SV_InitGameVM(0);
+    SV_InitGameVM(0)?;
+    Ok(())
 }
 
 /// See if the current console command is claimed by the game
-pub unsafe extern "C-unwind" fn SV_GameCommand() -> qboolean {
+pub unsafe fn SV_GameCommand() -> ComResult<qboolean> {
     let st = state();
     if st.sv.state != SvState::Game {
-        return qfalse;
+        return Ok(qfalse);
     }
 
     let gvm = st.gvm;
-    vm_call(gvm, GAME_CONSOLE_COMMAND as c_int, &[]) as qboolean
+    Ok(vm_call(gvm, GAME_CONSOLE_COMMAND as c_int, &[])? as qboolean)
 }

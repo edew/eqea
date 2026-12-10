@@ -4,6 +4,8 @@
 //! makes this the dedicated server (`DEDICATED` in the C); and the game
 //! modules it links (q3game, q3game-mp).
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
+#![deny(unused_must_use)]
+
 use std::ffi::{c_char, c_int};
 
 pub mod null;

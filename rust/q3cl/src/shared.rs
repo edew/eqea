@@ -9,6 +9,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(clippy::missing_safety_doc)]
 
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_void};
 
 pub use crate::types::*;
@@ -121,10 +122,10 @@ pub unsafe fn SNDDMA_Submit() {
 }
 
 // ---- the server ----
-pub unsafe fn SV_Frame(msec: c_int) {
+pub unsafe fn SV_Frame(msec: c_int) -> ComResult<()> {
     server().frame(msec)
 }
-pub unsafe fn SV_Shutdown(finalmsg: *mut c_char) {
+pub unsafe fn SV_Shutdown(finalmsg: *mut c_char) -> ComResult<()> {
     server().shutdown(finalmsg)
 }
 

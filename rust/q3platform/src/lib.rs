@@ -24,6 +24,7 @@
 //! builds neither.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
+#![deny(unused_must_use)]
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, clippy::missing_safety_doc)]
 
 #[macro_use]

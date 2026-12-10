@@ -26,7 +26,9 @@
 // a Vm is opaque behind the `extern "C"` entries' pointers (id's vm_t *)
 #![allow(non_snake_case, non_upper_case_globals, improper_ctypes_definitions, clippy::missing_safety_doc)]
 
+use q3shared::error::{catch, ComResult, OrRaise};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
+
 use std::ptr::null_mut;
 use std::sync::Arc;
 
@@ -61,7 +63,7 @@ pub type SyscallArgs = [isize; MAX_VMSYSCALL_ARGS];
 
 /// A module's syscall handler (vm.c's `systemCalls`): the calling VM, for
 /// its pointer arguments, and the arguments.
-pub type SystemCalls = unsafe fn(&Vm, &SyscallArgs) -> isize;
+pub type SystemCalls = unsafe fn(&Vm, &SyscallArgs) -> ComResult<isize>;
 
 /// A symbol of a module's .map: a code offset and its name.
 struct Symbol {
@@ -162,15 +164,15 @@ impl Vm {
     /// data image `image` (the caller's, a power of two in size, alive as
     /// long as the VM; nothing is copied into it). The program stack starts
     /// at its top. A malformed `file` is ERR_FATAL, as VM_Create.
-    pub unsafe fn interpreted(name: &CStr, syscalls: SystemCalls, image: *mut [u8], file: &[u8]) -> Vm {
+    pub unsafe fn interpreted(name: &CStr, syscalls: SystemCalls, image: *mut [u8], file: &[u8]) -> ComResult<Vm> {
         assert!(image.len().is_power_of_two() && image.len() <= 1 << 30, "the image must be a power of two");
-        let prepared = Arc::new(Prepared::new(file));
+        let prepared = Arc::new(Prepared::new(file)?);
         let code_length = header(file).codeLength;
         let mut vm =
             Vm { kind: VmKind::Interpreted(Interp { image, prepared, code_length }), ..Vm::named(name, syscalls) };
         vm.program_stack = image.len() as c_int;
         vm.stack_bottom = vm.program_stack - STACK_SIZE;
-        vm
+        Ok(vm)
     }
 
     /// The module's name (C string).
@@ -212,10 +214,10 @@ impl Vm {
         }
     }
 
-    pub(crate) unsafe fn syscall(&self, args: &mut SyscallArgs) -> isize {
+    pub(crate) unsafe fn syscall(&self, args: &mut SyscallArgs) -> ComResult<isize> {
         match self.syscalls {
             Some(s) => s(self, args),
-            None => com_error!(ERR_DROP, c!("%s"), c!("VM has no systemCall")),
+            None => com_err!(ERR_DROP, c!("%s"), c!("VM has no systemCall")),
         }
     }
 
@@ -261,50 +263,50 @@ impl Vm {
     }
 
     /// ERR_DROP for argument i of the syscall in args.
-    unsafe fn out_of_bounds(&self, args: &SyscallArgs, i: usize) -> ! {
-        com_error!(
+    fn out_of_bounds<T>(&self, args: &SyscallArgs, i: usize) -> ComResult<T> {
+        com_err!(
             ERR_DROP,
             c!("%s system call %i: argument %i out of bounds"),
             self.name(),
             args[0] as c_int,
             i as c_int
-        );
+        )
     }
 
     /// Argument i as `len` bytes the engine reads or writes: past the end of
     /// a bytecode module's image is ERR_DROP.
-    pub unsafe fn arg_block(&self, args: &SyscallArgs, i: usize, len: usize) -> *mut c_void {
+    pub fn arg_block(&self, args: &SyscallArgs, i: usize, len: usize) -> ComResult<*mut c_void> {
         if let Some(room) = self.room(args[i]) {
             if len > room {
-                self.out_of_bounds(args, i);
+                return self.out_of_bounds(args, i);
             }
         }
-        self.arg_raw(args[i])
+        Ok(self.arg_raw(args[i]))
     }
 
     /// Argument i as a `T` the engine reads or writes (bounds-checked as
     /// arg_block); NULL for 0.
-    pub unsafe fn arg_ptr<T>(&self, args: &SyscallArgs, i: usize) -> *mut T {
-        self.arg_block(args, i, size_of::<T>()) as *mut T
+    pub fn arg_ptr<T>(&self, args: &SyscallArgs, i: usize) -> ComResult<*mut T> {
+        Ok(self.arg_block(args, i, size_of::<T>())? as *mut T)
     }
 
     /// Argument i as `n` `T`s the engine reads or writes (bounds-checked as
     /// arg_block); NULL for 0.
-    pub unsafe fn arg_slice<T>(&self, args: &SyscallArgs, i: usize, n: usize) -> *mut T {
-        self.arg_block(args, i, size_of::<T>().saturating_mul(n)) as *mut T
+    pub fn arg_slice<T>(&self, args: &SyscallArgs, i: usize, n: usize) -> ComResult<*mut T> {
+        Ok(self.arg_block(args, i, size_of::<T>().saturating_mul(n))? as *mut T)
     }
 
     /// Argument i as a C string the engine reads up to its NUL, but at most
     /// `max` bytes (strncpy's source): a read that would run past the end
     /// of a bytecode module's image is ERR_DROP.
-    pub unsafe fn arg_string(&self, args: &SyscallArgs, i: usize, max: usize) -> *mut c_char {
+    pub unsafe fn arg_string(&self, args: &SyscallArgs, i: usize, max: usize) -> ComResult<*mut c_char> {
         let s = self.arg_raw(args[i]) as *mut c_char;
         if let Some(room) = self.room(args[i]) {
             if max > room && !std::slice::from_raw_parts(s as *const u8, room).contains(&0) {
-                self.out_of_bounds(args, i);
+                return self.out_of_bounds(args, i);
             }
         }
-        s
+        Ok(s)
     }
 
     /// `count` elements of `size` bytes at argument i, cut to those that fit
@@ -322,17 +324,17 @@ impl Vm {
     /// reads: in a bytecode module its NUL must come before the image's
     /// end, or ERR_DROP. NULL
     /// for 0, and while no VM has been called (the C's VM_ExplicitArgPtr).
-    pub unsafe fn explicit_arg_string(&self, v: isize) -> *mut c_char {
+    pub unsafe fn explicit_arg_string(&self, v: isize) -> ComResult<*mut c_char> {
         if currentVM.is_null() {
-            return null_mut();
+            return Ok(null_mut());
         }
         let s = self.arg_raw(v) as *mut c_char;
         if let Some(room) = self.room(v) {
             if !std::slice::from_raw_parts(s as *const u8, room).contains(&0) {
-                com_error!(ERR_DROP, c!("%s: a string the module returned is out of bounds"), self.name());
+                return com_err!(ERR_DROP, c!("%s: a string the module returned is out of bounds"), self.name());
             }
         }
-        s
+        Ok(s)
     }
 }
 
@@ -435,20 +437,21 @@ unsafe fn VM_LoadSymbols(vm: &mut Vm) {
 /// VM_DllSyscall: the system call function native modules get from
 /// dllEntry (q3host's SyscallFn), where id's was a C variadic collecting
 /// MAX_VMSYSCALL_ARGS arguments with stdarg. The calling VM is the one
-/// vm_call entered (currentVM).
+/// vm_call entered (currentVM). A native module cannot return the
+/// syscall's error: it is raised, and vm_call catches it.
 unsafe fn vm_dll_syscall(args: &SyscallArgs) -> isize {
     let mut args = *args;
-    (*currentVM).syscall(&mut args)
+    (*currentVM).syscall(&mut args).or_raise()
 }
 
 /// VM_Call: vmMain(callnum, args...), the arguments past `args` 0. A raw
 /// pointer, because a call can enter the same VM again through its handle
 /// (gvm, cgvm, uivm) from a syscall; NULL is the C's ERR_FATAL.
-pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> isize {
+pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> ComResult<isize> {
     let mut a = [0 as c_int; MAX_VMMAIN_ARGS]; // callnum, then its arguments
 
     if vm.is_null() {
-        com_error!(ERR_FATAL, c!("VM_Call with NULL vm"));
+        return com_err!(ERR_FATAL, c!("VM_Call with NULL vm"));
     }
 
     let old_vm = currentVM;
@@ -463,11 +466,14 @@ pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> isize {
     let n = args.len().min(MAX_VMMAIN_ARGS - 1);
     a[1..=n].copy_from_slice(&args[..n]);
 
-    // if we have a dll loaded, call it directly
+    // if we have a dll loaded, call it directly; what a native module
+    // raises (its own errors, its syscalls') comes back here
     let r = match (*vm).kind {
-        VmKind::Native(entry) => entry(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12]),
-        VmKind::Interpreted(_) => VM_CallInterpreted(vm, &a) as isize,
-        VmKind::Free => com_error!(ERR_FATAL, c!("VM_Call on a free vm")),
+        VmKind::Native(entry) => {
+            catch(|| entry(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12]))
+        }
+        VmKind::Interpreted(_) => VM_CallInterpreted(vm, &a).map(|r| r as isize),
+        VmKind::Free => com_err!(ERR_FATAL, c!("VM_Call on a free vm")),
     };
 
     if !old_vm.is_null() {
@@ -532,7 +538,7 @@ unsafe fn read_qvm(filename: *const c_char) -> Option<(*mut c_void, &'static [u8
 
 /// Reload the data, but leave everything else in place. This allows a
 /// server to do a map_restart without changing memory allocation.
-pub unsafe fn vm_restart(mut vm: *mut Vm) -> *mut Vm {
+pub unsafe fn vm_restart(mut vm: *mut Vm) -> ComResult<*mut Vm> {
     let mut filename = [0 as c_char; MAX_QPATH];
 
     // DLL's can't be restarted in place
@@ -543,8 +549,8 @@ pub unsafe fn vm_restart(mut vm: *mut Vm) -> *mut Vm {
 
         VM_Free(vm);
 
-        vm = vm_create(name.as_ptr(), syscalls, VMI_NATIVE);
-        return vm;
+        vm = vm_create(name.as_ptr(), syscalls, VMI_NATIVE)?;
+        return Ok(vm);
     }
 
     // load the image
@@ -552,7 +558,7 @@ pub unsafe fn vm_restart(mut vm: *mut Vm) -> *mut Vm {
     com_sprintf!(filename.as_mut_ptr(), MAX_QPATH as c_int, c!("vm/%s.qvm"), (*vm).name.as_ptr());
     com_printf!(c!("Loading vm file %s.\n"), filename.as_ptr());
     let Some((buf, file)) = read_qvm(filename.as_ptr()) else {
-        com_error!(ERR_DROP, c!("VM_Restart failed.\n"));
+        return com_err!(ERR_DROP, c!("VM_Restart failed.\n"));
     };
 
     // validate
@@ -560,7 +566,8 @@ pub unsafe fn vm_restart(mut vm: *mut Vm) -> *mut Vm {
         (Some(image), Some(n)) if n as usize <= image.len() => &mut (&mut *image)[..n as usize],
         _ => {
             VM_Free(vm);
-            com_error!(ERR_FATAL, c!("%s has bad header"), filename.as_ptr());
+            FS_FreeFile(buf);
+            return com_err!(ERR_FATAL, c!("%s has bad header"), filename.as_ptr());
         }
     };
 
@@ -574,18 +581,22 @@ pub unsafe fn vm_restart(mut vm: *mut Vm) -> *mut Vm {
     // free the original file
     FS_FreeFile(buf);
 
-    vm
+    Ok(vm)
 }
 
 const STACK_SIZE: c_int = 0x20000;
 
 /// If image ends in .qvm it will be interpreted, otherwise it will attempt
 /// to load as a system dll
-pub unsafe fn vm_create(module: *const c_char, syscalls: SystemCalls, mut interpret: vmInterpret_t) -> *mut Vm {
+pub unsafe fn vm_create(
+    module: *const c_char,
+    syscalls: SystemCalls,
+    mut interpret: vmInterpret_t,
+) -> ComResult<*mut Vm> {
     let mut filename = [0 as c_char; MAX_QPATH];
 
     if module.is_null() || *module == 0 {
-        com_error!(ERR_FATAL, c!("VM_Create: bad parms"));
+        return com_err!(ERR_FATAL, c!("VM_Create: bad parms"));
     }
 
     let remaining = Hunk_MemoryRemaining();
@@ -593,13 +604,13 @@ pub unsafe fn vm_create(module: *const c_char, syscalls: SystemCalls, mut interp
     // see if we already have the VM
     for i in 0..MAX_VM {
         if Q_stricmp((*table(i)).name.as_ptr(), module) == 0 {
-            return table(i);
+            return Ok(table(i));
         }
     }
 
     // find a free vm
     let Some(i) = (0..MAX_VM).find(|&i| (*table(i)).name[0] == 0) else {
-        com_error!(ERR_FATAL, c!("VM_Create: no free vm_t"));
+        return com_err!(ERR_FATAL, c!("VM_Create: no free vm_t"));
     };
 
     let vm = table(i);
@@ -614,7 +625,7 @@ pub unsafe fn vm_create(module: *const c_char, syscalls: SystemCalls, mut interp
         // try to load as a system dll
         com_printf!(c!("Loading dll file %s.\n"), (*vm).name.as_ptr());
         if load_native(&mut *vm, module) {
-            return vm;
+            return Ok(vm);
         }
 
         com_printf!(c!("Failed to load dll, looking for qvm.\n"));
@@ -626,13 +637,14 @@ pub unsafe fn vm_create(module: *const c_char, syscalls: SystemCalls, mut interp
     let Some((buf, file)) = read_qvm(filename.as_ptr()) else {
         com_printf!(c!("Failed.\n"));
         VM_Free(vm);
-        return null_mut();
+        return Ok(null_mut());
     };
 
     // validate
     let Some(data_length) = check_header(file) else {
         VM_Free(vm);
-        com_error!(ERR_FATAL, c!("%s has bad header"), filename.as_ptr());
+        FS_FreeFile(buf);
+        return com_err!(ERR_FATAL, c!("%s has bad header"), filename.as_ptr());
     };
     let h = header(file);
 
@@ -651,11 +663,13 @@ pub unsafe fn vm_create(module: *const c_char, syscalls: SystemCalls, mut interp
     Hunk_Alloc(h.codeLength.wrapping_mul(4), h_high);
 
     // no bytecode compiler on x64: always interpreted
-    let prepared = Arc::new(Prepared::new(file));
-    (*vm).kind = VmKind::Interpreted(Interp { image, prepared, code_length: h.codeLength });
+    let prepared = Prepared::new(file);
 
     // free the original file
     FS_FreeFile(buf);
+
+    let prepared = Arc::new(prepared?);
+    (*vm).kind = VmKind::Interpreted(Interp { image, prepared, code_length: h.codeLength });
 
     // load the map file
     VM_LoadSymbols(&mut *vm);
@@ -666,7 +680,7 @@ pub unsafe fn vm_create(module: *const c_char, syscalls: SystemCalls, mut interp
 
     com_printf!(c!("%s loaded in %d bytes on the hunk\n"), module, remaining - Hunk_MemoryRemaining());
 
-    vm
+    Ok(vm)
 }
 
 /// vm_create's native module: the one the executable links for `module`

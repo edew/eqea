@@ -2,6 +2,7 @@
 //! q3ded) and the platform layer, through the host the executable
 //! installed (q3host's traits, `qcommon::host`), under the C's names.
 
+use q3shared::error::ComResult;
 use std::ffi::c_int;
 
 use q3types::netadr_t;
@@ -9,13 +10,13 @@ use q3types::netadr_t;
 use qcommon::host::{client, platform};
 
 // the client: cl_main.c in quake3, null_client.c in q3ded
-pub(crate) unsafe fn CL_MapLoading() {
+pub(crate) unsafe fn CL_MapLoading() -> ComResult<()> {
     client().map_loading()
 }
-pub(crate) unsafe fn CL_ShutdownAll() {
+pub(crate) unsafe fn CL_ShutdownAll() -> ComResult<()> {
     client().shutdown_all()
 }
-pub(crate) unsafe fn CL_Disconnect(showMainMenu: c_int) {
+pub(crate) unsafe fn CL_Disconnect(showMainMenu: c_int) -> ComResult<()> {
     client().disconnect(showMainMenu != 0)
 }
 

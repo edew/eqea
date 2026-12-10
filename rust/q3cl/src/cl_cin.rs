@@ -31,6 +31,7 @@
 //! Copyright (C) 1999-2005 Id Software, Inc.
 
 use crate::cl_main::client;
+use q3shared::error::{ComResult, OrRaise};
 use std::ffi::{c_char, c_int, c_long, c_uint, c_void};
 
 use crate::cl_console::Con_Close;
@@ -520,8 +521,9 @@ unsafe fn run_cinematic(s: &mut Cinematics, handle: c_int) -> e_status {
     (*cur(s)).status
 }
 
-/// CL_PlayCinematic
-pub unsafe extern "C-unwind" fn CIN_PlayCinematic(
+/// CIN_PlayCinematic for the renderer's refimport, which cannot take its
+/// error: raised.
+pub unsafe extern "C-unwind" fn CIN_PlayCinematic_ri(
     arg: *const c_char,
     x: c_int,
     y: c_int,
@@ -529,6 +531,18 @@ pub unsafe extern "C-unwind" fn CIN_PlayCinematic(
     h: c_int,
     systemBits: c_int,
 ) -> c_int {
+    CIN_PlayCinematic(arg, x, y, w, h, systemBits).or_raise()
+}
+
+/// CL_PlayCinematic
+pub unsafe fn CIN_PlayCinematic(
+    arg: *const c_char,
+    x: c_int,
+    y: c_int,
+    w: c_int,
+    h: c_int,
+    systemBits: c_int,
+) -> ComResult<c_int> {
     let mut s = CIN.get();
     let RoQID: u16;
     let mut name = [0 as c_char; MAX_OSPATH as usize];
@@ -542,7 +556,7 @@ pub unsafe extern "C-unwind" fn CIN_PlayCinematic(
     if systemBits & CIN_system == 0 {
         for i in 0..MAX_VIDEO_HANDLES {
             if strcmp(s.cinTable[i as usize].fileName.as_ptr(), name.as_ptr()) == 0 {
-                return i;
+                return Ok(i);
             }
         }
     }
@@ -564,7 +578,7 @@ pub unsafe extern "C-unwind" fn CIN_PlayCinematic(
     if (*c).ROQSize <= 0 {
         com_dprintf!(c!("play(%s), ROQSize<=0\n"), arg);
         (*c).fileName[0] = 0;
-        return -1;
+        return Ok(-1);
     }
 
     set_extents(s, s.currentHandle, x, y, w, h);
@@ -581,7 +595,7 @@ pub unsafe extern "C-unwind" fn CIN_PlayCinematic(
     if (*c).alterGameState != 0 {
         // close the menu: the UI can call back into the cinematics
         if !client!().uivm.is_null() {
-            vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_NONE as c_int]);
+            vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_NONE as c_int])?;
         }
         s = CIN.get();
         c = cur(s);
@@ -606,12 +620,12 @@ pub unsafe extern "C-unwind" fn CIN_PlayCinematic(
 
         S_RawSamplesStartNow();
 
-        return s.currentHandle;
+        return Ok(s.currentHandle);
     }
     com_dprintf!(c!("trFMV::play(), invalid RoQ ID\n"));
 
     RoQShutdown(s);
-    -1
+    Ok(-1)
 }
 
 pub unsafe fn CIN_SetExtents(handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) {
@@ -703,7 +717,7 @@ pub unsafe extern "C-unwind" fn CL_PlayCinematic_f() {
 
     let handle = CIN_PlayCinematic(arg, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, bits);
     let s = CIN.get();
-    s.CL_handle = handle;
+    s.CL_handle = handle.or_raise();
     if s.CL_handle >= 0 {
         loop {
             scr_run_cinematic(s);

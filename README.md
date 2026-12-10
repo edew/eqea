@@ -54,7 +54,7 @@ See `harness/README.md`.
 
 The code is a close translation of the C. Each crate's globals sit in one
 state struct. Most functions are still `unsafe fn` over raw pointers into
-that state. Errors are `ComError` values (q3shared/src/error.rs) that end
-at Com_Init or Com_Frame. Make it
-idiomatic where you are working, and let the gate tell you whether the game
-changed.
+that state. Errors are `ComResult`s in the engine and end at Com_Init or
+Com_Frame; module, renderer and command code raises them instead
+(q3shared/src/error.rs). Make it idiomatic where you are working, and let
+the gate tell you whether the game changed.

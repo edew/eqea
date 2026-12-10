@@ -23,6 +23,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(non_camel_case_types, clippy::missing_safety_doc)]
 
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_uint, c_void};
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicPtr, Ordering};
@@ -101,53 +102,53 @@ pub trait Client: Sync {
     /// `DEDICATED` in the C: true for the null client q3ded installs
     fn is_dedicated(&self) -> bool;
     /// CL_Init
-    unsafe fn init(&self);
+    unsafe fn init(&self) -> ComResult<()>;
     /// CL_Shutdown
-    unsafe fn shutdown(&self);
+    unsafe fn shutdown(&self) -> ComResult<()>;
     /// CL_Frame
-    unsafe fn frame(&self, msec: c_int);
+    unsafe fn frame(&self, msec: c_int) -> ComResult<()>;
     /// CL_ConsolePrint
     unsafe fn console_print(&self, text: *mut c_char);
     /// CL_Disconnect
-    unsafe fn disconnect(&self, show_main_menu: bool);
+    unsafe fn disconnect(&self, show_main_menu: bool) -> ComResult<()>;
     /// CL_FlushMemory
-    unsafe fn flush_memory(&self);
+    unsafe fn flush_memory(&self) -> ComResult<()>;
     /// CL_MapLoading
-    unsafe fn map_loading(&self);
+    unsafe fn map_loading(&self) -> ComResult<()>;
     /// CL_ShutdownAll
-    unsafe fn shutdown_all(&self);
+    unsafe fn shutdown_all(&self) -> ComResult<()>;
     /// CL_KeyEvent
-    unsafe fn key_event(&self, key: c_int, down: bool, time: c_uint);
+    unsafe fn key_event(&self, key: c_int, down: bool, time: c_uint) -> ComResult<()>;
     /// CL_CharEvent
-    unsafe fn char_event(&self, key: c_int);
+    unsafe fn char_event(&self, key: c_int) -> ComResult<()>;
     /// CL_MouseEvent
-    unsafe fn mouse_event(&self, dx: c_int, dy: c_int, time: c_int);
+    unsafe fn mouse_event(&self, dx: c_int, dy: c_int, time: c_int) -> ComResult<()>;
     /// CL_JoystickEvent
     unsafe fn joystick_event(&self, axis: c_int, value: c_int, time: c_int);
     /// CL_PacketEvent
-    unsafe fn packet_event(&self, from: netadr_t, msg: *mut msg_t);
+    unsafe fn packet_event(&self, from: netadr_t, msg: *mut msg_t) -> ComResult<()>;
     /// CL_InitKeyCommands
     unsafe fn init_key_commands(&self);
     /// CL_StartHunkUsers
-    unsafe fn start_hunk_users(&self);
+    unsafe fn start_hunk_users(&self) -> ComResult<()>;
     /// CL_CDKeyValidate
     unsafe fn cd_key_validate(&self, key: *const c_char, checksum: *const c_char) -> bool;
     /// CL_ShutdownCGame
-    unsafe fn shutdown_cgame(&self);
+    unsafe fn shutdown_cgame(&self) -> ComResult<()>;
     /// CL_ShutdownUI
-    unsafe fn shutdown_ui(&self);
+    unsafe fn shutdown_ui(&self) -> ComResult<()>;
     /// CIN_CloseAllVideos
     unsafe fn cin_close_all_videos(&self);
     /// UI_usesUniqueCDKey
-    unsafe fn ui_uses_unique_cd_key(&self) -> bool;
+    unsafe fn ui_uses_unique_cd_key(&self) -> ComResult<bool>;
     /// Key_WriteBindings
     unsafe fn key_write_bindings(&self, f: fileHandle_t);
     /// CL_GameCommand
-    unsafe fn game_command(&self) -> bool;
+    unsafe fn game_command(&self) -> ComResult<bool>;
     /// UI_GameCommand
-    unsafe fn ui_game_command(&self) -> bool;
+    unsafe fn ui_game_command(&self) -> ComResult<bool>;
     /// CL_ForwardCommandToServer
-    unsafe fn forward_command_to_server(&self, string: *const c_char);
+    unsafe fn forward_command_to_server(&self, string: *const c_char) -> ComResult<()>;
     /// S_ClearSoundBuffer
     unsafe fn clear_sound_buffer(&self);
     /// cl_shownet's integer (0 before CL_Init), which msg.c reads
@@ -157,17 +158,17 @@ pub trait Client: Sync {
 /// The server (sv_*.c): q3sv, in both executables.
 pub trait Server: Sync {
     /// SV_Init
-    unsafe fn init(&self);
+    unsafe fn init(&self) -> ComResult<()>;
     /// SV_Shutdown
-    unsafe fn shutdown(&self, finalmsg: *const c_char);
+    unsafe fn shutdown(&self, finalmsg: *const c_char) -> ComResult<()>;
     /// SV_Frame
-    unsafe fn frame(&self, msec: c_int);
+    unsafe fn frame(&self, msec: c_int) -> ComResult<()>;
     /// SV_PacketEvent
-    unsafe fn packet_event(&self, from: netadr_t, msg: *mut msg_t);
+    unsafe fn packet_event(&self, from: netadr_t, msg: *mut msg_t) -> ComResult<()>;
     /// SV_ShutdownGameProgs
-    unsafe fn shutdown_game_progs(&self);
+    unsafe fn shutdown_game_progs(&self) -> ComResult<()>;
     /// SV_GameCommand
-    unsafe fn game_command(&self) -> bool;
+    unsafe fn game_command(&self) -> ComResult<bool>;
     /// BotDrawDebugPolygons (sv_bot.c), for CM_DrawDebugSurface
     unsafe fn bot_draw_debug_polygons(&self, draw_poly: DrawPoly, value: c_int);
 

@@ -6,9 +6,15 @@
 //! common.c's Com_Error did, but only after every frame below has returned
 //! and released what it borrowed.
 //!
-//! Code that cannot return a `Result` (a game module's, a callback the
-//! engine's tables call) raises the error instead: [`raise`] unwinds to the
-//! nearest [`catch`], running destructors on the way. The C longjmp'd there
+//! The engine (qcommon, the server, the client, q3host's Server and Client)
+//! returns `ComResult` from the leaves (the VM's argument checks and
+//! interpreter, CM_LoadMap, VM_Create) up through the frame, the events and
+//! command execution. Code that cannot return one raises the error instead
+//! ([`raise`], or [`OrRaise::or_raise`] on a `ComResult`): `com_error!`
+//! itself, the game modules, botlib and the renderer, console command
+//! handlers, and the C-ABI entries other crates call by name. A raise
+//! unwinds to the nearest [`catch`] (vm_call around a native module,
+//! Com_Init, Com_Frame), running destructors on the way; the C longjmp'd
 //! and skipped them. So a `&mut` to a subsystem's state, a guard or an
 //! owned local can live across any call that may fail.
 //!

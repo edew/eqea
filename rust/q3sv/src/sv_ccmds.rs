@@ -11,6 +11,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::error::OrRaise;
 use std::ffi::{c_char, c_int};
 use std::ptr::null_mut;
 
@@ -167,7 +168,7 @@ pub unsafe extern "C-unwind" fn SV_Map_f() {
     Q_strncpyz(mapname.as_mut_ptr(), map, mapname.len() as c_int);
 
     // start up the map
-    SV_SpawnServer(mapname.as_mut_ptr(), killBots);
+    SV_SpawnServer(mapname.as_mut_ptr(), killBots).or_raise();
 
     // set the cheat value
     // if the level was started with "map <levelname>", then
@@ -202,7 +203,7 @@ pub unsafe extern "C-unwind" fn SV_MapRestart_f() {
     let delay = if Cmd_Argc() > 1 { atoi(Cmd_Argv(1)) } else { 5 };
     if delay != 0 && Cvar_VariableValue(c!("g_doWarmup")) == 0.0 {
         st.sv.restartTime = st.svs.time.wrapping_add(delay.wrapping_mul(1000));
-        SV_SetConfigstring(CS_WARMUP, va!(c!("%i"), st.sv.restartTime));
+        SV_SetConfigstring(CS_WARMUP, va!(c!("%i"), st.sv.restartTime)).or_raise();
         return;
     }
 
@@ -215,7 +216,7 @@ pub unsafe extern "C-unwind" fn SV_MapRestart_f() {
         // restart the map the slow way
         Q_strncpyz(mapname.as_mut_ptr(), Cvar_VariableString(c!("mapname")), mapname.len() as c_int);
 
-        SV_SpawnServer(mapname.as_mut_ptr(), 0);
+        SV_SpawnServer(mapname.as_mut_ptr(), 0).or_raise();
         return;
     }
 
@@ -234,12 +235,12 @@ pub unsafe extern "C-unwind" fn SV_MapRestart_f() {
     st.sv.state = SvState::Loading;
     st.sv.restarting = true;
 
-    SV_RestartGameProgs();
+    SV_RestartGameProgs().or_raise();
 
     // run a few frames to allow everything to settle
     for _i in 0..3 {
         let st = state();
-        vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time]);
+        vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time]).or_raise();
         let st = state();
         st.svs.time = st.svs.time.wrapping_add(100);
     }
@@ -260,18 +261,18 @@ pub unsafe extern "C-unwind" fn SV_MapRestart_f() {
         let isBot: c_int = (client.netchan.remoteAddress.type_ == NA_BOT) as c_int;
 
         // add the map_restart command
-        SV_AddServerCommand(i, c!("map_restart\n"));
+        SV_AddServerCommand(i, c!("map_restart\n")).or_raise();
 
         // connect the client again, without the firstTime flag
         let gvm = state().gvm;
         let denied = {
-            let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i as c_int, 0 as c_int, isBot]);
-            (*gvm).explicit_arg_string(r)
+            let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i as c_int, 0 as c_int, isBot]).or_raise();
+            (*gvm).explicit_arg_string(r).or_raise()
         };
         if !denied.is_null() {
             // this generally shouldn't happen, because the client
             // was connected before the level change
-            SV_DropClient(i, denied);
+            SV_DropClient(i, denied).or_raise();
             com_printf!(c!("SV_MapRestart_f(%d): dropped client %i - denied!\n"), delay, i as c_int); // bk010125
             continue;
         }
@@ -280,12 +281,12 @@ pub unsafe extern "C-unwind" fn SV_MapRestart_f() {
         client.state = CS_ACTIVE;
 
         let cmd = client.lastUsercmd;
-        SV_ClientEnterWorld(i, &cmd);
+        SV_ClientEnterWorld(i, &cmd).or_raise();
     }
 
     // run another frame to allow things to look at all the players
     let st = state();
-    vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time]);
+    vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time]).or_raise();
     let st = state();
     st.svs.time = st.svs.time.wrapping_add(100);
 }
@@ -315,7 +316,7 @@ pub unsafe extern "C-unwind" fn SV_Kick_f() {
                 if cl.netchan.remoteAddress.type_ == NA_LOOPBACK {
                     continue;
                 }
-                SV_DropClient(i, c!("was kicked"));
+                SV_DropClient(i, c!("was kicked")).or_raise();
                 kicked(i); // in case there is a funny zombie
             }
         } else if Q_stricmp(Cmd_Argv(1), c!("allbots")) == 0 {
@@ -327,18 +328,18 @@ pub unsafe extern "C-unwind" fn SV_Kick_f() {
                 if cl.netchan.remoteAddress.type_ != NA_BOT {
                     continue;
                 }
-                SV_DropClient(i, c!("was kicked"));
+                SV_DropClient(i, c!("was kicked")).or_raise();
                 kicked(i); // in case there is a funny zombie
             }
         }
         return;
     };
     if state().svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n"));
+        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n")).or_raise();
         return;
     }
 
-    SV_DropClient(cl, c!("was kicked"));
+    SV_DropClient(cl, c!("was kicked")).or_raise();
     kicked(cl); // in case there is a funny zombie
 }
 
@@ -407,7 +408,7 @@ pub unsafe extern "C-unwind" fn SV_Ban_f() {
     };
 
     if state().svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n"));
+        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n")).or_raise();
         return;
     }
 
@@ -432,7 +433,7 @@ pub unsafe extern "C-unwind" fn SV_BanNum_f() {
         return;
     };
     if state().svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n"));
+        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n")).or_raise();
         return;
     }
 
@@ -456,11 +457,11 @@ pub unsafe extern "C-unwind" fn SV_KickNum_f() {
         return;
     };
     if state().svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n"));
+        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n")).or_raise();
         return;
     }
 
-    SV_DropClient(cl, c!("was kicked"));
+    SV_DropClient(cl, c!("was kicked")).or_raise();
     kicked(cl); // in case there is a funny zombie
 }
 
@@ -544,7 +545,7 @@ pub unsafe extern "C-unwind" fn SV_ConSay_f() {
 
     Q_strcat(text.as_mut_ptr(), text.len() as c_int, p);
 
-    SV_SendServerCommand!(None, c!("chat \"%s\n\""), text.as_ptr());
+    SV_SendServerCommand!(None, c!("chat \"%s\n\""), text.as_ptr()).or_raise();
 }
 
 /// Also called by SV_DropClient, SV_DirectConnect, and SV_SpawnServer
@@ -588,7 +589,7 @@ pub unsafe extern "C-unwind" fn SV_DumpUser_f() {
 }
 
 pub unsafe extern "C-unwind" fn SV_KillServer_f() {
-    SV_Shutdown(c!("killserver") as *mut c_char);
+    SV_Shutdown(c!("killserver") as *mut c_char).or_raise();
 }
 
 //===========================================================

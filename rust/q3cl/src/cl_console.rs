@@ -21,6 +21,7 @@
 
 use crate::cl_main::client;
 use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::error::OrRaise;
 use std::ffi::{c_char, c_int, c_short};
 
 use q3shared::q_math::g_color_table;
@@ -124,7 +125,7 @@ Con_MessageMode3_f
 ================
 */
 pub unsafe extern "C-unwind" fn Con_MessageMode3_f() {
-    let player = vm_call(client!().cgvm, CG_CROSSHAIR_PLAYER as c_int, &[]) as c_int;
+    let player = vm_call(client!().cgvm, CG_CROSSHAIR_PLAYER as c_int, &[]).or_raise() as c_int;
     let k = KEYS.get();
     k.chat_playerNum = player;
     if k.chat_playerNum < 0 || k.chat_playerNum >= MAX_CLIENTS {
@@ -143,7 +144,7 @@ Con_MessageMode4_f
 ================
 */
 pub unsafe extern "C-unwind" fn Con_MessageMode4_f() {
-    let player = vm_call(client!().cgvm, CG_LAST_ATTACKER as c_int, &[]) as c_int;
+    let player = vm_call(client!().cgvm, CG_LAST_ATTACKER as c_int, &[]).or_raise() as c_int;
     let k = KEYS.get();
     k.chat_playerNum = player;
     if k.chat_playerNum < 0 || k.chat_playerNum >= MAX_CLIENTS {

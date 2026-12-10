@@ -2,6 +2,8 @@
 //! q3cl's client, q3sv's server, SDL's devices and q3renderer; and the game
 //! modules it links (q3game, q3cgame, q3ui and their missionpack crates).
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
+#![deny(unused_must_use)]
+
 use std::ffi::{c_char, c_int};
 
 use qcommon::host::{Host, Renderer};

@@ -10,7 +10,9 @@
 
 #![allow(clippy::missing_safety_doc)] // the C callers' pointers, as in cmd.c
 
+use q3shared::com_err;
 use q3shared::cvar::CvarCell;
+use q3shared::error::{ComResult, OrRaise};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::ptr::null_mut;
 
@@ -151,23 +153,30 @@ pub unsafe extern "C-unwind" fn Cbuf_InsertText(text: *const c_char) {
     c.text.splice(0..0, text.iter().copied().chain([b'\n']));
 }
 
+/// Cbuf_ExecuteText for the renderer's refimport and SDL, which call it by
+/// name and cannot take its error: raised.
 #[no_mangle]
 pub unsafe extern "C-unwind" fn Cbuf_ExecuteText(exec_when: c_int, text: *const c_char) {
+    cbuf_execute_text(exec_when, text).or_raise()
+}
+
+pub unsafe fn cbuf_execute_text(exec_when: c_int, text: *const c_char) -> ComResult<()> {
     match exec_when {
         EXEC_NOW => {
             if !text.is_null() && *text != 0 {
-                Cmd_ExecuteString(text);
+                Cmd_ExecuteString(text)?;
             } else {
-                Cbuf_Execute();
+                Cbuf_Execute()?;
             }
         }
         EXEC_INSERT => Cbuf_InsertText(text),
         EXEC_APPEND => Cbuf_AddText(text),
-        _ => com_error!(ERR_FATAL, c!("Cbuf_ExecuteText: bad exec_when")),
+        _ => return com_err!(ERR_FATAL, c!("Cbuf_ExecuteText: bad exec_when")),
     }
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn Cbuf_Execute() {
+pub unsafe fn Cbuf_Execute() -> ComResult<()> {
     let mut line = [0 as c_char; MAX_CMD_LINE];
     loop {
         let c = st();
@@ -213,8 +222,9 @@ pub unsafe extern "C-unwind" fn Cbuf_Execute() {
             c.text.drain(..=i);
         }
 
-        Cmd_ExecuteString(line.as_ptr());
+        Cmd_ExecuteString(line.as_ptr())?;
     }
+    Ok(())
 }
 
 pub unsafe extern "C-unwind" fn Cmd_Exec_f() {
@@ -447,11 +457,11 @@ pub unsafe extern "C-unwind" fn Cmd_CommandCompletion(callback: Option<unsafe ex
 
 /// Runs one complete command line: a registered command, a cvar, a cgame,
 /// game or ui command, or else it goes to the server.
-pub unsafe extern "C-unwind" fn Cmd_ExecuteString(text: *const c_char) {
+pub unsafe fn Cmd_ExecuteString(text: *const c_char) -> ComResult<()> {
     Cmd_TokenizeString(text);
     let c = st();
     if c.argc == 0 {
-        return; // no tokens
+        return Ok(()); // no tokens
     }
 
     // check registered command functions
@@ -466,27 +476,27 @@ pub unsafe extern "C-unwind" fn Cmd_ExecuteString(text: *const c_char) {
             None => {}
             Some(f) => {
                 f();
-                return;
+                return Ok(());
             }
         }
     }
 
     if Cvar_Command() != 0 {
-        return;
+        return Ok(());
     }
     let running = |c: &CvarCell| c.try_get().is_some_and(|c| c.integer() != 0);
-    if running(&com_cl_running) && crate::host::client().game_command() {
-        return;
+    if running(&com_cl_running) && crate::host::client().game_command()? {
+        return Ok(());
     }
-    if running(&com_sv_running) && crate::host::server().game_command() {
-        return;
+    if running(&com_sv_running) && crate::host::server().game_command()? {
+        return Ok(());
     }
-    if running(&com_cl_running) && crate::host::client().ui_game_command() {
-        return;
+    if running(&com_cl_running) && crate::host::client().ui_game_command()? {
+        return Ok(());
     }
     // send it as a server command if we are connected; usually a chat
     // message
-    crate::host::client().forward_command_to_server(text);
+    crate::host::client().forward_command_to_server(text)
 }
 
 pub unsafe extern "C-unwind" fn Cmd_List_f() {

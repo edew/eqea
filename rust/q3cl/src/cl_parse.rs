@@ -35,6 +35,8 @@
 //! Copyright (C) 1999-2005 Id Software, Inc.
 
 use crate::cl_main::{client, Client, CLIENT};
+use q3shared::com_err;
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_void};
 
 use crate::cl_console::Con_Close;
@@ -440,7 +442,7 @@ pub unsafe fn CL_SystemInfoChanged() {
 CL_ParseGamestate
 ==================
 */
-pub unsafe fn CL_ParseGamestate(msg: &mut msg_t) {
+pub unsafe fn CL_ParseGamestate(msg: &mut msg_t) -> ComResult<()> {
     let mut i: c_int;
     let mut es: *mut entityState_t;
     let mut newnum: c_int;
@@ -472,13 +474,13 @@ pub unsafe fn CL_ParseGamestate(msg: &mut msg_t) {
 
             i = MSG_ReadShort(msg);
             if i < 0 || i >= MAX_CONFIGSTRINGS {
-                com_error!(ERR_DROP as c_int, c!("configstring > MAX_CONFIGSTRINGS"));
+                return com_err!(ERR_DROP as c_int, c!("configstring > MAX_CONFIGSTRINGS"));
             }
             s = MSG_ReadBigString(msg);
             len = strlen(s) as c_int;
 
             if len + 1 + client!().cl.gameState.dataCount > MAX_GAMESTATE_CHARS {
-                com_error!(ERR_DROP as c_int, c!("MAX_GAMESTATE_CHARS exceeded"));
+                return com_err!(ERR_DROP as c_int, c!("MAX_GAMESTATE_CHARS exceeded"));
             }
 
             // append it to the gameState string buffer
@@ -493,13 +495,13 @@ pub unsafe fn CL_ParseGamestate(msg: &mut msg_t) {
         } else if cmd == svc_baseline as c_int {
             newnum = MSG_ReadBits(msg, GENTITYNUM_BITS);
             if newnum < 0 || newnum >= MAX_GENTITIES {
-                com_error!(ERR_DROP as c_int, c!("Baseline number out of range: %i"), newnum);
+                return com_err!(ERR_DROP as c_int, c!("Baseline number out of range: %i"), newnum);
             }
             Com_Memset(addr_of_mut!(nullstate) as *mut c_void, 0, std::mem::size_of::<entityState_t>());
             es = addr_of_mut!(client!().cl.entityBaselines[newnum as usize]);
             MSG_ReadDeltaEntity(msg, &nullstate, &mut *es, newnum);
         } else {
-            com_error!(ERR_DROP as c_int, c!("CL_ParseGamestate: bad command byte"));
+            return com_err!(ERR_DROP as c_int, c!("CL_ParseGamestate: bad command byte"));
         }
     }
 
@@ -515,10 +517,11 @@ pub unsafe fn CL_ParseGamestate(msg: &mut msg_t) {
 
     // This used to call CL_StartHunkUsers, but now we enter the download state before loading the
     // cgame
-    CL_InitDownloads();
+    CL_InitDownloads()?;
 
     // make sure the game starts
     Cvar_Set(c!("cl_paused"), c!("0"));
+    Ok(())
 }
 
 //=====================================================================
@@ -530,7 +533,7 @@ CL_ParseDownload
 A download message has been received from the server
 =====================
 */
-pub unsafe fn CL_ParseDownload(msg: &mut msg_t) {
+pub unsafe fn CL_ParseDownload(msg: &mut msg_t) -> ComResult<()> {
     let size: c_int;
     let mut data = [0u8; MAX_MSGLEN as usize];
     let block: c_int;
@@ -545,7 +548,7 @@ pub unsafe fn CL_ParseDownload(msg: &mut msg_t) {
         Cvar_SetValue(c!("cl_downloadSize"), client!().clc.downloadSize as f32);
 
         if client!().clc.downloadSize < 0 {
-            com_error!(ERR_DROP as c_int, c!("%s"), MSG_ReadString(msg));
+            return com_err!(ERR_DROP as c_int, c!("%s"), MSG_ReadString(msg));
         }
     }
 
@@ -564,7 +567,7 @@ pub unsafe fn CL_ParseDownload(msg: &mut msg_t) {
 
     if client!().clc.downloadBlock != block {
         com_dprintf!(c!("CL_ParseDownload: Expected block %d, got %d\n"), client!().clc.downloadBlock, block);
-        return;
+        return Ok(());
     }
 
     // open the file if not opened yet
@@ -572,7 +575,7 @@ pub unsafe fn CL_ParseDownload(msg: &mut msg_t) {
         if client!().clc.downloadTempName[0] == 0 {
             com_printf!(c!("Server sending download, but no download was requested\n"));
             CL_AddReliableCommand(c!("stopdl"));
-            return;
+            return Ok(());
         }
 
         client!().clc.download = FS_SV_FOpenFileWrite(client!().clc.downloadTempName.as_ptr());
@@ -580,8 +583,8 @@ pub unsafe fn CL_ParseDownload(msg: &mut msg_t) {
         if client!().clc.download == 0 {
             com_printf!(c!("Could not create %s\n"), client!().clc.downloadTempName.as_ptr());
             CL_AddReliableCommand(c!("stopdl"));
-            CL_NextDownload();
-            return;
+            CL_NextDownload()?;
+            return Ok(());
         }
     }
 
@@ -619,8 +622,9 @@ pub unsafe fn CL_ParseDownload(msg: &mut msg_t) {
         CL_WritePacket();
 
         // get another file if needed
-        CL_NextDownload();
+        CL_NextDownload()?;
     }
+    Ok(())
 }
 
 /*
@@ -662,7 +666,7 @@ pub unsafe fn parse_command_string(ctx: &mut Client, msg: &mut msg_t) {
 CL_ParseServerMessage
 =====================
 */
-pub unsafe fn CL_ParseServerMessage(msg: &mut msg_t) {
+pub unsafe fn CL_ParseServerMessage(msg: &mut msg_t) -> ComResult<()> {
     let mut cmd: c_int;
 
     if cl_shownet.get().integer() == 1 {
@@ -685,7 +689,7 @@ pub unsafe fn CL_ParseServerMessage(msg: &mut msg_t) {
     //
     loop {
         if (*msg).readcount > (*msg).cursize {
-            com_error!(ERR_DROP as c_int, c!("CL_ParseServerMessage: read past end of server message"));
+            return com_err!(ERR_DROP as c_int, c!("CL_ParseServerMessage: read past end of server message"));
         }
 
         cmd = MSG_ReadByte(msg);
@@ -708,10 +712,11 @@ pub unsafe fn CL_ParseServerMessage(msg: &mut msg_t) {
         match cmd as u32 {
             svc_nop => {}
             svc_serverCommand => CL_ParseCommandString(msg),
-            svc_gamestate => CL_ParseGamestate(msg),
+            svc_gamestate => CL_ParseGamestate(msg)?,
             svc_snapshot => CL_ParseSnapshot(msg),
-            svc_download => CL_ParseDownload(msg),
-            _ => com_error!(ERR_DROP as c_int, c!("CL_ParseServerMessage: Illegible server message\n")),
+            svc_download => CL_ParseDownload(msg)?,
+            _ => return com_err!(ERR_DROP as c_int, c!("CL_ParseServerMessage: Illegible server message\n")),
         }
     }
+    Ok(())
 }

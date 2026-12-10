@@ -60,11 +60,12 @@
 
 #![allow(clippy::missing_safety_doc)]
 
+use q3shared::error::{com_error_value, ComResult};
 use std::ffi::c_int;
 
 use crate::common::{ERR_DROP, ERR_FATAL};
 use crate::vm::{header, VM_Debug, Vm, VmKind, MAX_VMSYSCALL_ARGS};
-use q3shared::c;
+use q3shared::{c, cfmt, com_err};
 
 const OP_BREAK: c_int = 2;
 const OP_ENTER: c_int = 3;
@@ -202,36 +203,38 @@ fn shape(op: c_int) -> (bool, usize, isize, bool) {
 impl Prepared {
     /// VM_PrepareInterpreter: the code of the .qvm `file` translated, and
     /// its segments worked out.
-    pub(crate) fn new(file: &[u8]) -> Prepared {
+    pub(crate) fn new(file: &[u8]) -> ComResult<Prepared> {
         let h = header(file);
         let count = h.instructionCount.max(0) as usize;
         let n = h.codeLength.max(0) as usize;
 
-        let out_of_range = || -> ! {
-            // SAFETY: the engine's error exit
-            unsafe { com_error!(ERR_FATAL, c!("%s"), c!("VM_PrepareInterpreter: pc > header->codeLength")) }
-        };
+        let out_of_range =
+            || com_error_value(ERR_FATAL, cfmt!(c!("%s"), c!("VM_PrepareInterpreter: pc > header->codeLength")));
         // the code bytes, which must lie inside the file
         let bytes = usize::try_from(h.codeOffset)
             .ok()
             .and_then(|o| file.get(o..))
             .and_then(|c| c.get(..n))
-            .unwrap_or_else(|| out_of_range());
-        let byte = |pc: usize| -> c_int { *bytes.get(pc).unwrap_or_else(|| out_of_range()) as c_int };
+            .ok_or_else(out_of_range)?;
+        let byte = |pc: usize| -> ComResult<c_int> { Ok(*bytes.get(pc).ok_or_else(out_of_range)? as c_int) };
 
         let mut code = vec![0 as c_int; n.max(1).next_power_of_two()].into_boxed_slice();
         let mut targets = vec![0 as c_int; count].into_boxed_slice();
         let mut pc = 0;
         for t in targets.iter_mut() {
             *t = pc as c_int;
-            let op = byte(pc);
+            let op = byte(pc)?;
             code[pc] = op;
             pc += 1;
             if has_word_operand(op) {
-                code[pc] = c_int::from_le_bytes([0, 1, 2, 3].map(|i| byte(pc + i) as u8));
+                let mut word = [0u8; 4];
+                for (i, w) in word.iter_mut().enumerate() {
+                    *w = byte(pc + i)? as u8;
+                }
+                code[pc] = c_int::from_le_bytes(word);
                 pc += 4;
             } else if op == OP_ARG {
-                code[pc] = byte(pc);
+                code[pc] = byte(pc)?;
                 pc += 1;
             }
         }
@@ -244,10 +247,7 @@ impl Prepared {
             if has_word_operand(op) {
                 if (OP_EQ..=OP_GEF).contains(&op) {
                     let Some(&t) = usize::try_from(code[pc]).ok().and_then(|i| targets.get(i)) else {
-                        // SAFETY: the engine's error exit
-                        unsafe {
-                            com_error!(ERR_FATAL, c!("%s"), c!("VM_PrepareInterpreter: branch target out of range"))
-                        }
+                        return com_err!(ERR_FATAL, c!("%s"), c!("VM_PrepareInterpreter: branch target out of range"));
                     };
                     code[pc] = t;
                 }
@@ -279,7 +279,7 @@ impl Prepared {
                 room[p] = [fall as u8, rise as u8];
             }
         }
-        Prepared { code, code_len: n as c_int, targets, room }
+        Ok(Prepared { code, code_len: n as c_int, targets, room })
     }
 
     /// The translated code (codeLength ints).
@@ -327,19 +327,19 @@ struct Machine {
 impl Machine {
     /// The int at pc in the translated code.
     #[inline(always)]
-    unsafe fn code(&self, pc: c_int) -> c_int {
+    unsafe fn code(&self, pc: c_int) -> ComResult<c_int> {
         if pc < 0 || pc >= self.code_len {
-            com_error!(ERR_DROP, c!("%s"), c!("VM pc out of range"));
+            return com_err!(ERR_DROP, c!("%s"), c!("VM pc out of range"));
         }
-        *self.code.add((pc as u32 as usize) & self.code_mask)
+        Ok(*self.code.add((pc as u32 as usize) & self.code_mask))
     }
 
     /// The int at pc, for a segment proven to stay inside the code. The
     /// index is masked into the copy all the same.
     #[inline(always)]
-    unsafe fn code_unchecked(&self, pc: c_int) -> c_int {
+    unsafe fn code_unchecked(&self, pc: c_int) -> ComResult<c_int> {
         debug_assert!(pc >= 0 && pc < self.code_len);
-        *self.code.add((pc as u32 as usize) & self.code_mask)
+        Ok(*self.code.add((pc as u32 as usize) & self.code_mask))
     }
 
     /// Whether the segment at pc can run without per-instruction checks
@@ -356,30 +356,31 @@ impl Machine {
 
     /// The code offset of an instruction, for a jump or call.
     #[inline(always)]
-    unsafe fn target(&self, instruction: c_int) -> c_int {
+    unsafe fn target(&self, instruction: c_int) -> ComResult<c_int> {
         if instruction < 0 || instruction >= self.n_pointers {
-            com_error!(ERR_DROP, c!("%s"), c!("VM pc out of range"));
+            return com_err!(ERR_DROP, c!("%s"), c!("VM pc out of range"));
         }
-        *self.pointers.add(instruction as usize)
+        Ok(*self.pointers.add(instruction as usize))
     }
 
     /// An unmasked program-stack word, which must be inside the image.
     #[inline(always)]
-    unsafe fn stack_word(&self, addr: c_int) -> *mut c_int {
+    unsafe fn stack_word(&self, addr: c_int) -> ComResult<*mut c_int> {
         if addr < 0 || addr as i64 + 4 > self.image_len {
-            com_error!(ERR_DROP, c!("%s"), c!("VM program stack out of range"));
+            return com_err!(ERR_DROP, c!("%s"), c!("VM program stack out of range"));
         }
-        self.image.add(addr as usize) as *mut c_int
+        Ok(self.image.add(addr as usize) as *mut c_int)
     }
 
     #[inline(always)]
-    unsafe fn get(&self, addr: c_int) -> c_int {
-        self.stack_word(addr).read_unaligned()
+    unsafe fn get(&self, addr: c_int) -> ComResult<c_int> {
+        Ok(self.stack_word(addr)?.read_unaligned())
     }
 
     #[inline(always)]
-    unsafe fn set(&self, addr: c_int, v: c_int) {
-        self.stack_word(addr).write_unaligned(v)
+    unsafe fn set(&self, addr: c_int, v: c_int) -> ComResult<()> {
+        self.stack_word(addr)?.write_unaligned(v);
+        Ok(())
     }
 
     /// n bytes at a masked address, little-endian; bytes past the end of
@@ -408,7 +409,7 @@ impl Machine {
 
 /// vmMain(args[0..10]) of an interpreted VM. A raw pointer: a syscall can
 /// enter the VM again, or free it.
-pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
+pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> ComResult<c_int> {
     // stack[s] is the C's stack[s - 1]: the C keeps one spare int below its
     // operand stack, and s = 0 is that spare. Slack above the top takes
     // the one write past it that the overflow check then catches. Every
@@ -418,7 +419,7 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
 
     let (image, held) = match &(*vm).kind {
         VmKind::Interpreted(i) => (i.image, i.prepared.clone()),
-        _ => com_error!(ERR_FATAL, c!("%s"), c!("VM_CallInterpreted on a native vm")),
+        _ => return com_err!(ERR_FATAL, c!("%s"), c!("VM_CallInterpreted on a native vm")),
     };
 
     (*vm).currently_interpreting = true;
@@ -444,10 +445,10 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
 
     program_stack = program_stack.wrapping_sub(48);
     for i in (0..10).rev() {
-        m.set(program_stack.wrapping_add(8 + 4 * i as c_int), args[i]);
+        m.set(program_stack.wrapping_add(8 + 4 * i as c_int), args[i])?;
     }
-    m.set(program_stack.wrapping_add(4), 0); // return stack
-    m.set(program_stack, -1); // will terminate the loop on return
+    m.set(program_stack.wrapping_add(4), 0)?; // return stack
+    m.set(program_stack, -1)?; // will terminate the loop on return
 
     (*vm).call_level = 0;
     VM_Debug(0);
@@ -486,7 +487,7 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
             let take = $cond;
             sp -= 2;
             if take {
-                pc = m.$fetch(pc);
+                pc = m.$fetch(pc)?;
             } else {
                 pc += 4;
             }
@@ -511,12 +512,12 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
                 }
                 OP_CONST => {
                     sp += 1;
-                    at!(sp) = m.$fetch(pc);
+                    at!(sp) = m.$fetch(pc)?;
                     pc += 4;
                 }
                 OP_LOCAL => {
                     sp += 1;
-                    at!(sp) = m.$fetch(pc).wrapping_add(program_stack);
+                    at!(sp) = m.$fetch(pc)?.wrapping_add(program_stack);
                     pc += 4;
                 }
 
@@ -541,13 +542,13 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
 
                 OP_ARG => {
                     // single byte offset from programStack
-                    m.set(m.$fetch(pc).wrapping_add(program_stack), r0!());
+                    m.set(m.$fetch(pc)?.wrapping_add(program_stack), r0!())?;
                     sp -= 1;
                     pc += 1;
                 }
 
                 OP_BLOCK_COPY => {
-                    let mut count = m.$fetch(pc);
+                    let mut count = m.$fetch(pc)?;
                     // MrE: copy range check
                     let srci = r0!() & m.mask;
                     let desti = r1!() & m.mask;
@@ -556,7 +557,7 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
                     let src = m.image.add(srci as usize) as *const c_int;
                     let dest = m.image.add(desti as usize) as *mut c_int;
                     if ((src as usize | dest as usize) as c_int | count) & 3 != 0 {
-                        com_error!(ERR_DROP, c!("%s"), c!("OP_BLOCK_COPY not dword aligned"));
+                        return com_err!(ERR_DROP, c!("%s"), c!("OP_BLOCK_COPY not dword aligned"));
                     }
                     count >>= 2;
                     // the destination stays inside the image, the source can run
@@ -573,7 +574,7 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
 
                 OP_CALL => {
                     // save current program counter
-                    m.set(program_stack, pc);
+                    m.set(program_stack, pc)?;
                     // jump to the location on the stack
                     pc = r0!();
                     sp -= 1;
@@ -581,7 +582,7 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
                         // system call: save the stack to allow recursive VM entry
                         let temp = (*vm).call_level;
                         (*vm).program_stack = program_stack.wrapping_sub(4);
-                        m.set(program_stack.wrapping_add(4), -1 - pc);
+                        m.set(program_stack.wrapping_add(4), -1 - pc)?;
                         // the arguments on the VM stack are 32-bit; the syscall
                         // handlers take intptr_t, sign-extended
                         let mut syscall_args = [0isize; MAX_VMSYSCALL_ARGS];
@@ -598,14 +599,14 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
                                 *a = m.load(addr, 4) as c_int as isize;
                             }
                         }
-                        let r = (*vm).syscall(&mut syscall_args);
+                        let r = (*vm).syscall(&mut syscall_args)?;
                         // save return value
                         sp += 1;
                         at!(sp) = r as c_int;
-                        pc = m.get(program_stack);
+                        pc = m.get(program_stack)?;
                         (*vm).call_level = temp;
                     } else {
-                        pc = m.target(pc);
+                        pc = m.target(pc)?;
                     }
                     break $seg;
                 }
@@ -617,16 +618,16 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
 
                 OP_ENTER => {
                     // get size of stack frame
-                    let v1 = m.$fetch(pc);
+                    let v1 = m.$fetch(pc)?;
                     pc += 4;
                     program_stack = program_stack.wrapping_sub(v1);
                 }
                 OP_LEAVE => {
                     // remove our stack frame
-                    let v1 = m.$fetch(pc);
+                    let v1 = m.$fetch(pc)?;
                     program_stack = program_stack.wrapping_add(v1);
                     // grab the saved program counter
-                    pc = m.get(program_stack);
+                    pc = m.get(program_stack)?;
                     // check for leaving the VM
                     if pc == -1 {
                         break $run;
@@ -635,7 +636,7 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
                 }
 
                 OP_JUMP => {
-                    pc = m.target(r0!());
+                    pc = m.target(r0!())?;
                     sp -= 1;
                     break $seg;
                 }
@@ -663,28 +664,28 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
                 OP_DIVI => {
                     let (a, b) = (r1!(), r0!());
                     if b == 0 || (a == c_int::MIN && b == -1) {
-                        com_error!(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
+                        return com_err!(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
                     }
                     binop!(a / b)
                 }
                 OP_DIVU => {
                     let (a, b) = (r1!() as u32, r0!() as u32);
                     if b == 0 {
-                        com_error!(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
+                        return com_err!(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
                     }
                     binop!((a / b) as c_int)
                 }
                 OP_MODI => {
                     let (a, b) = (r1!(), r0!());
                     if b == 0 || (a == c_int::MIN && b == -1) {
-                        com_error!(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
+                        return com_err!(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
                     }
                     binop!(a % b)
                 }
                 OP_MODU => {
                     let (a, b) = (r1!() as u32, r0!() as u32);
                     if b == 0 {
-                        com_error!(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
+                        return com_err!(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
                     }
                     binop!((a % b) as c_int)
                 }
@@ -739,7 +740,7 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
         // from both ends, none of the checks below can fail in it.
         if m.fast_entry(pc, sp) {
             'fast: loop {
-                let opcode = m.code_unchecked(pc);
+                let opcode = m.code_unchecked(pc)?;
                 pc += 1;
                 op!(opcode, code_unchecked, 'fast, 'run);
             }
@@ -748,12 +749,12 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
                 // the C reads opStack[0] and opStack[-1] here: both must be
                 // inside its stack, spare included
                 if sp < 1 {
-                    com_error!(ERR_DROP, c!("%s"), c!("VM opStack underflow"));
+                    return com_err!(ERR_DROP, c!("%s"), c!("VM opStack underflow"));
                 }
                 if sp > MAX_STACK as isize {
-                    com_error!(ERR_DROP, c!("%s"), c!("VM opStack overflow"));
+                    return com_err!(ERR_DROP, c!("%s"), c!("VM opStack overflow"));
                 }
-                let opcode = m.code(pc);
+                let opcode = m.code(pc)?;
                 pc += 1;
                 op!(opcode, code, 'slow, 'run);
             }
@@ -763,11 +764,11 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
     (*vm).currently_interpreting = false;
 
     if sp != 2 {
-        com_error!(ERR_DROP, c!("Interpreter error: opStack = %i"), sp as c_int - 1);
+        return com_err!(ERR_DROP, c!("Interpreter error: opStack = %i"), sp as c_int - 1);
     }
 
     (*vm).program_stack = stack_on_entry;
 
     // return the result
-    at!(sp)
+    Ok(at!(sp))
 }

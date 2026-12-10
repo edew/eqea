@@ -38,6 +38,8 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use crate::cl_main::{client, Client, CLIENT};
+use q3shared::com_err;
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_long, c_void};
 use std::mem::{size_of, size_of_val};
 
@@ -720,15 +722,16 @@ unsafe fn copy_cdkey(buf: *mut c_char, buflen: c_int, key: *const c_char) {
 CLUI_GetCDKey
 ====================
 */
-pub unsafe fn CLUI_GetCDKey(buf: *mut c_char, buflen: c_int) {
+pub unsafe fn CLUI_GetCDKey(buf: *mut c_char, buflen: c_int) -> ComResult<()> {
     let fs: *mut cvar_t;
     fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO);
     let key = addr_of_mut!(cl_cdkey) as *mut c_char;
-    if UI_usesUniqueCDKey() != 0 && !fs.is_null() && *(*fs).string != 0 {
+    if UI_usesUniqueCDKey()? != 0 && !fs.is_null() && *(*fs).string != 0 {
         copy_cdkey(buf, buflen, key.add(16));
     } else {
         copy_cdkey(buf, buflen, key);
     }
+    Ok(())
 }
 
 /*
@@ -736,11 +739,11 @@ pub unsafe fn CLUI_GetCDKey(buf: *mut c_char, buflen: c_int) {
 CLUI_SetCDKey
 ====================
 */
-pub unsafe fn CLUI_SetCDKey(buf: *const c_char) {
+pub unsafe fn CLUI_SetCDKey(buf: *const c_char) -> ComResult<()> {
     let fs: *mut cvar_t;
     fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO);
     let key = addr_of_mut!(cl_cdkey) as *mut c_char;
-    if UI_usesUniqueCDKey() != 0 && !fs.is_null() && *(*fs).string != 0 {
+    if UI_usesUniqueCDKey()? != 0 && !fs.is_null() && *(*fs).string != 0 {
         Com_Memcpy(key.add(16) as *mut c_void, buf as *const c_void, 16);
         *key.add(32) = 0;
         // set the flag so the fle will be written at the next opportunity
@@ -750,6 +753,7 @@ pub unsafe fn CLUI_SetCDKey(buf: *const c_char) {
         // set the flag so the fle will be written at the next opportunity
         cvar_modifiedFlags |= CVAR_ARCHIVE;
     }
+    Ok(())
 }
 
 /*
@@ -788,12 +792,12 @@ CL_UISystemCalls
 The ui module is making a system call
 ====================
 */
-pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
+pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
     // args[x]; VMF(x) = the float in args[x]'s low 32 bits
     let a = |x: usize| args[x];
     // a fixed-size input the engine reads (bounds-checked; NULL passes):
     // a vec3, or a `T` (vm.arg_ptr::<T>)
-    let v3 = |x: usize| vm.arg_ptr::<vec3_t>(args, x) as *mut f32;
+    let v3 = |x: usize| vm.arg_ptr::<vec3_t>(args, x).map(|p| p as *mut f32);
     // an output buffer whose element count `cnt` cuts to what fits
     let vbuf = |x: usize| vm.arg_raw(args[x]);
     // checked pointers (see the module doc): a C string, a block of len
@@ -810,52 +814,54 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
     let num = args[0];
     let n: uiImport_t = if (0..=c_int::MAX as isize).contains(&num) { num as uiImport_t } else { u32::MAX };
 
-    match n {
+    Ok(match n {
         UI_ERROR => {
-            com_error!(ERR_DROP as c_int, c!("%s"), vms(1));
+            let s = vms(1)?;
+            return com_err!(ERR_DROP as c_int, c!("%s"), s);
         }
 
         UI_PRINT => {
-            com_printf!(c!("%s"), vms(1));
+            let s = vms(1)?;
+            com_printf!(c!("%s"), s);
             0
         }
 
         UI_MILLISECONDS => Sys_Milliseconds() as isize,
 
         UI_CVAR_REGISTER => {
-            Cvar_Register(out(1, size_of::<vmCvar_t>()) as _, vms(2), vms(3), a(4) as c_int);
+            Cvar_Register(out(1, size_of::<vmCvar_t>())? as _, vms(2)?, vms(3)?, a(4) as c_int);
             0
         }
 
         UI_CVAR_UPDATE => {
-            Cvar_Update(out(1, size_of::<vmCvar_t>()) as _);
+            Cvar_Update(out(1, size_of::<vmCvar_t>())? as _);
             0
         }
 
         UI_CVAR_SET => {
-            Cvar_Set(vms(1), vms(2));
+            Cvar_Set(vms(1)?, vms(2)?);
             0
         }
 
-        UI_CVAR_VARIABLEVALUE => FloatAsInt(Cvar_VariableValue(vms(1))) as isize,
+        UI_CVAR_VARIABLEVALUE => FloatAsInt(Cvar_VariableValue(vms(1)?)) as isize,
 
         UI_CVAR_VARIABLESTRINGBUFFER => {
-            Cvar_VariableStringBuffer(vms(1), vbuf(2) as _, cnt(2, 3, 1));
+            Cvar_VariableStringBuffer(vms(1)?, vbuf(2) as _, cnt(2, 3, 1));
             0
         }
 
         UI_CVAR_SETVALUE => {
-            Cvar_SetValue(vms(1), vmf(2));
+            Cvar_SetValue(vms(1)?, vmf(2));
             0
         }
 
         UI_CVAR_RESET => {
-            Cvar_Reset(vms(1));
+            Cvar_Reset(vms(1)?);
             0
         }
 
         UI_CVAR_CREATE => {
-            Cvar_Get(vms(1), vms(2), a(3) as c_int);
+            Cvar_Get(vms(1)?, vms(2)?, a(3) as c_int);
             0
         }
 
@@ -872,19 +878,19 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_CMD_EXECUTETEXT => {
-            Cbuf_ExecuteText(a(1) as c_int, vms(2));
+            qcommon::cmd::cbuf_execute_text(a(1) as c_int, vms(2)?)?;
             0
         }
 
-        UI_FS_FOPENFILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as fsMode_t) as isize,
+        UI_FS_FOPENFILE => FS_FOpenFileByMode(vms(1)?, out(2, INT)? as _, a(3) as fsMode_t) as isize,
 
         UI_FS_READ => {
-            FS_Read2(out(1, len(2)), a(2) as c_int, a(3) as fileHandle_t);
+            FS_Read2(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t);
             0
         }
 
         UI_FS_WRITE => {
-            FS_Write(out(1, len(2)), a(2) as c_int, a(3) as fileHandle_t);
+            FS_Write(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t);
             0
         }
 
@@ -893,15 +899,15 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
 
-        UI_FS_GETFILELIST => FS_GetFileList(vms(1), vms(2), vbuf(3) as _, cnt(3, 4, 1)) as isize,
+        UI_FS_GETFILELIST => FS_GetFileList(vms(1)?, vms(2)?, vbuf(3) as _, cnt(3, 4, 1)) as isize,
 
         UI_FS_SEEK => FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int) as isize,
 
-        UI_R_REGISTERMODEL => client!().re.RegisterModel.unwrap()(vms(1)) as isize,
+        UI_R_REGISTERMODEL => client!().re.RegisterModel.unwrap()(vms(1)?) as isize,
 
-        UI_R_REGISTERSKIN => client!().re.RegisterSkin.unwrap()(vms(1)) as isize,
+        UI_R_REGISTERSKIN => client!().re.RegisterSkin.unwrap()(vms(1)?) as isize,
 
-        UI_R_REGISTERSHADERNOMIP => client!().re.RegisterShaderNoMip.unwrap()(vms(1)) as isize,
+        UI_R_REGISTERSHADERNOMIP => client!().re.RegisterShaderNoMip.unwrap()(vms(1)?) as isize,
 
         UI_R_CLEARSCENE => {
             client!().re.ClearScene.unwrap()();
@@ -909,7 +915,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_R_ADDREFENTITYTOSCENE => {
-            client!().re.AddRefEntityToScene.unwrap()(vm.arg_ptr::<refEntity_t>(args, 1));
+            client!().re.AddRefEntityToScene.unwrap()(vm.arg_ptr::<refEntity_t>(args, 1)?);
             0
         }
 
@@ -917,24 +923,24 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             client!().re.AddPolyToScene.unwrap()(
                 a(1) as qhandle_t,
                 a(2) as c_int,
-                out(3, len(2) * size_of::<polyVert_t>()) as _,
+                out(3, len(2) * size_of::<polyVert_t>())? as _,
                 1,
             );
             0
         }
 
         UI_R_ADDLIGHTTOSCENE => {
-            client!().re.AddLightToScene.unwrap()(v3(1) as _, vmf(2), vmf(3), vmf(4), vmf(5));
+            client!().re.AddLightToScene.unwrap()(v3(1)? as _, vmf(2), vmf(3), vmf(4), vmf(5));
             0
         }
 
         UI_R_RENDERSCENE => {
-            client!().re.RenderScene.unwrap()(vm.arg_ptr::<refdef_t>(args, 1));
+            client!().re.RenderScene.unwrap()(vm.arg_ptr::<refdef_t>(args, 1)?);
             0
         }
 
         UI_R_SETCOLOR => {
-            client!().re.SetColor.unwrap()(vm.arg_ptr::<[f32; 4]>(args, 1) as _);
+            client!().re.SetColor.unwrap()(vm.arg_ptr::<[f32; 4]>(args, 1)? as _);
             0
         }
 
@@ -954,28 +960,28 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_R_MODELBOUNDS => {
-            client!().re.ModelBounds.unwrap()(a(1) as qhandle_t, out(2, VEC3) as _, out(3, VEC3) as _);
+            client!().re.ModelBounds.unwrap()(a(1) as qhandle_t, out(2, VEC3)? as _, out(3, VEC3)? as _);
             0
         }
 
         UI_UPDATESCREEN => {
-            SCR_UpdateScreen();
+            SCR_UpdateScreen()?;
             0
         }
 
         UI_CM_LERPTAG => {
             client!().re.LerpTag.unwrap()(
-                out(1, size_of::<orientation_t>()) as _,
+                out(1, size_of::<orientation_t>())? as _,
                 a(2) as qhandle_t,
                 a(3) as c_int,
                 a(4) as c_int,
                 vmf(5),
-                vms(6),
+                vms(6)?,
             );
             0
         }
 
-        UI_S_REGISTERSOUND => S_RegisterSound(vms(1), a(2) as _) as isize,
+        UI_S_REGISTERSOUND => S_RegisterSound(vms(1)?, a(2) as _) as isize,
 
         UI_S_STARTLOCALSOUND => {
             S_StartLocalSound(a(1) as _, a(2) as _);
@@ -993,7 +999,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_KEY_SETBINDING => {
-            Key_SetBinding(a(1) as _, vms(2));
+            Key_SetBinding(a(1) as _, vms(2)?);
             0
         }
 
@@ -1007,7 +1013,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_KEY_CLEARSTATES => {
-            Key_ClearStates();
+            Key_ClearStates()?;
             0
         }
 
@@ -1024,12 +1030,12 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_GETCLIENTSTATE => {
-            GetClientState(out(1, size_of::<uiClientState_t>()) as _);
+            GetClientState(out(1, size_of::<uiClientState_t>())? as _);
             0
         }
 
         UI_GETGLCONFIG => {
-            CL_GetGlconfig(out(1, size_of::<glconfig_t>()) as _);
+            CL_GetGlconfig(out(1, size_of::<glconfig_t>())? as _);
             0
         }
 
@@ -1045,10 +1051,10 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
 
-        UI_LAN_ADDSERVER => LAN_AddServer(a(1) as c_int, vms(2), vms(3)) as isize,
+        UI_LAN_ADDSERVER => LAN_AddServer(a(1) as c_int, vms(2)?, vms(3)?) as isize,
 
         UI_LAN_REMOVESERVER => {
-            LAN_RemoveServer(a(1) as c_int, vms(2));
+            LAN_RemoveServer(a(1) as c_int, vms(2)?);
             0
         }
 
@@ -1060,7 +1066,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_LAN_GETPING => {
-            LAN_GetPing(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1), out(4, INT) as _);
+            LAN_GetPing(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1), out(4, INT)? as _);
             0
         }
 
@@ -1097,7 +1103,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
 
-        UI_LAN_SERVERSTATUS => LAN_GetServerStatus(vms(1), vbuf(2) as _, cnt(2, 3, 1)) as isize,
+        UI_LAN_SERVERSTATUS => LAN_GetServerStatus(vms(1)?, vbuf(2) as _, cnt(2, 3, 1)) as isize,
 
         UI_LAN_COMPARESERVERS => {
             LAN_CompareServers(a(1) as c_int, a(2) as c_int, a(3) as c_int, a(4) as c_int, a(5) as c_int) as isize
@@ -1106,34 +1112,34 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         UI_MEMORY_REMAINING => Hunk_MemoryRemaining() as isize,
 
         UI_GET_CDKEY => {
-            CLUI_GetCDKey(vbuf(1) as _, cnt(1, 2, 1));
+            CLUI_GetCDKey(vbuf(1) as _, cnt(1, 2, 1))?;
             0
         }
 
         UI_SET_CDKEY => {
-            CLUI_SetCDKey(out(1, 16) as _);
+            CLUI_SetCDKey(out(1, 16)? as _)?;
             0
         }
 
         UI_SET_PBCLSTATUS => 0,
 
         UI_R_REGISTERFONT => {
-            client!().re.RegisterFont.unwrap()(vms(1), a(2) as c_int, out(3, size_of::<fontInfo_t>()) as _);
+            client!().re.RegisterFont.unwrap()(vms(1)?, a(2) as c_int, out(3, size_of::<fontInfo_t>())? as _);
             0
         }
 
         UI_MEMSET => {
-            Com_Memset(out(1, a(3) as usize), a(2) as c_int, a(3) as usize);
+            Com_Memset(out(1, a(3) as usize)?, a(2) as c_int, a(3) as usize);
             0
         }
 
         UI_MEMCPY => {
-            Com_Memcpy(out(1, a(3) as usize), out(2, a(3) as usize), a(3) as usize);
+            Com_Memcpy(out(1, a(3) as usize)?, out(2, a(3) as usize)?, a(3) as usize);
             0
         }
 
         UI_STRNCPY => {
-            strncpy(out(1, a(3) as usize) as _, vm.arg_string(args, 2, a(3) as usize), a(3) as usize);
+            strncpy(out(1, a(3) as usize)? as _, vm.arg_string(args, 2, a(3) as usize)?, a(3) as usize);
             a(1)
         }
 
@@ -1149,28 +1155,28 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
 
         UI_CEIL => FloatAsInt(ceil_as_gcc(vmf(1))) as isize,
 
-        UI_PC_ADD_GLOBAL_DEFINE => qcommon::host::server().pc_add_global_define(vms(1)) as isize,
-        UI_PC_LOAD_SOURCE => qcommon::host::server().pc_load_source_handle(vms(1)) as isize,
+        UI_PC_ADD_GLOBAL_DEFINE => qcommon::host::server().pc_add_global_define(vms(1)?) as isize,
+        UI_PC_LOAD_SOURCE => qcommon::host::server().pc_load_source_handle(vms(1)?) as isize,
         UI_PC_FREE_SOURCE => qcommon::host::server().pc_free_source_handle(a(1) as c_int) as isize,
         UI_PC_READ_TOKEN => {
-            qcommon::host::server().pc_read_token_handle(a(1) as c_int, out(2, size_of::<pc_token_t>()) as _) as isize
+            qcommon::host::server().pc_read_token_handle(a(1) as c_int, out(2, size_of::<pc_token_t>())? as _) as isize
         }
-        UI_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args),
+        UI_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args)?,
 
         UI_S_STOPBACKGROUNDTRACK => {
             S_StopBackgroundTrack();
             0
         }
         UI_S_STARTBACKGROUNDTRACK => {
-            S_StartBackgroundTrack(vms(1), vms(2));
+            S_StartBackgroundTrack(vms(1)?, vms(2)?);
             0
         }
 
-        UI_REAL_TIME => Com_RealTime(out(1, size_of::<qtime_t>()) as _) as isize,
+        UI_REAL_TIME => Com_RealTime(out(1, size_of::<qtime_t>())? as _) as isize,
 
         UI_CIN_PLAYCINEMATIC => {
             com_dprintf!(c!("UI_CIN_PlayCinematic\n"));
-            CIN_PlayCinematic(vms(1), a(2) as _, a(3) as _, a(4) as _, a(5) as _, a(6) as _) as isize
+            CIN_PlayCinematic(vms(1)?, a(2) as _, a(3) as _, a(4) as _, a(5) as _, a(6) as _)? as isize
         }
 
         UI_CIN_STOPCINEMATIC => CIN_StopCinematic(a(1) as _) as isize,
@@ -1188,16 +1194,16 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_R_REMAP_SHADER => {
-            client!().re.RemapShader.unwrap()(vms(1), vms(2), vms(3));
+            client!().re.RemapShader.unwrap()(vms(1)?, vms(2)?, vms(3)?);
             0
         }
 
-        UI_VERIFY_CDKEY => CL_CDKeyValidate(vms(1), vms(2)) as isize,
+        UI_VERIFY_CDKEY => CL_CDKeyValidate(vms(1)?, vms(2)?) as isize,
 
         _ => {
-            com_error!(ERR_DROP as c_int, c!("Bad UI system trap: %i"), num as c_int);
+            return com_err!(ERR_DROP as c_int, c!("Bad UI system trap: %i"), num as c_int);
         }
-    }
+    })
 }
 
 /*
@@ -1205,15 +1211,16 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
 CL_ShutdownUI
 ====================
 */
-pub unsafe extern "C-unwind" fn CL_ShutdownUI() {
+pub unsafe fn CL_ShutdownUI() -> ComResult<()> {
     client!().cls.keyCatchers &= !KEYCATCH_UI;
     client!().cls.uiStarted = qfalse;
     if client!().uivm.is_null() {
-        return;
+        return Ok(());
     }
-    vm_call(client!().uivm, UI_SHUTDOWN as c_int, &[]);
+    vm_call(client!().uivm, UI_SHUTDOWN as c_int, &[])?;
     vm_free(client!().uivm);
     client!().uivm = null_mut();
+    Ok(())
 }
 
 /*
@@ -1223,7 +1230,7 @@ CL_InitUI
 */
 const UI_OLD_API_VERSION: c_int = 4;
 
-pub unsafe fn CL_InitUI() {
+pub unsafe fn CL_InitUI() -> ComResult<()> {
     let v: c_int;
     let interpret: vmInterpret_t;
 
@@ -1234,13 +1241,13 @@ pub unsafe fn CL_InitUI() {
     } else {
         interpret = c_ftou(Cvar_VariableValue(c!("vm_ui")));
     }
-    client!().uivm = vm_create(c!("ui"), CL_UISystemCalls, interpret);
+    client!().uivm = vm_create(c!("ui"), CL_UISystemCalls, interpret)?;
     if client!().uivm.is_null() {
-        com_error!(ERR_FATAL as c_int, c!("VM_Create on UI failed"));
+        return com_err!(ERR_FATAL as c_int, c!("VM_Create on UI failed"));
     }
 
     // sanity check
-    v = vm_call(client!().uivm, UI_GETAPIVERSION as c_int, &[]) as c_int;
+    v = vm_call(client!().uivm, UI_GETAPIVERSION as c_int, &[])? as c_int;
     if v == UI_OLD_API_VERSION {
         //		Com_Printf(S_COLOR_YELLOW "WARNING: loading old Quake III Arena User Interface version %d\n", v );
         // init for this gamestate
@@ -1248,9 +1255,9 @@ pub unsafe fn CL_InitUI() {
             client!().uivm,
             UI_INIT as c_int,
             &[(client!().cls.state >= CA_AUTHORIZING && client!().cls.state < CA_ACTIVE) as c_int],
-        );
+        )?;
     } else if v != UI_API_VERSION {
-        com_error!(ERR_DROP as c_int, c!("User Interface is version %d, expected %d"), v, UI_API_VERSION);
+        return com_err!(ERR_DROP as c_int, c!("User Interface is version %d, expected %d"), v, UI_API_VERSION);
         // cls.uiStarted = qfalse; (after the Com_Error: never reached)
     } else {
         // init for this gamestate
@@ -1258,15 +1265,16 @@ pub unsafe fn CL_InitUI() {
             client!().uivm,
             UI_INIT as c_int,
             &[(client!().cls.state >= CA_AUTHORIZING && client!().cls.state < CA_ACTIVE) as c_int],
-        );
+        )?;
     }
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn UI_usesUniqueCDKey() -> c_int {
+pub unsafe fn UI_usesUniqueCDKey() -> ComResult<c_int> {
     if !client!().uivm.is_null() {
-        (vm_call(client!().uivm, UI_HASUNIQUECDKEY as c_int, &[]) == qtrue as isize) as c_int
+        Ok((vm_call(client!().uivm, UI_HASUNIQUECDKEY as c_int, &[])? == qtrue as isize) as c_int)
     } else {
-        QFALSE
+        Ok(QFALSE)
     }
 }
 
@@ -1277,10 +1285,10 @@ UI_GameCommand
 See if the current console command is claimed by the ui
 ====================
 */
-pub unsafe extern "C-unwind" fn UI_GameCommand() -> c_int {
+pub unsafe fn UI_GameCommand() -> ComResult<c_int> {
     if client!().uivm.is_null() {
-        return QFALSE;
+        return Ok(QFALSE);
     }
 
-    vm_call(client!().uivm, UI_CONSOLE_COMMAND as c_int, &[client!().cls.realtime]) as c_int
+    Ok(vm_call(client!().uivm, UI_CONSOLE_COMMAND as c_int, &[client!().cls.realtime])? as c_int)
 }

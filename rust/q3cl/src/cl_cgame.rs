@@ -67,6 +67,8 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use crate::cl_main::{client, Client, CLIENT};
+use q3shared::com_err;
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_long, c_void};
 use std::mem::size_of;
 
@@ -435,10 +437,10 @@ CL_CM_LoadMap
 Just adds default parameters that cgame doesn't need to know about
 ====================
 */
-pub unsafe fn CL_CM_LoadMap(mapname: *const c_char) {
+pub unsafe fn CL_CM_LoadMap(mapname: *const c_char) -> ComResult<()> {
     let mut checksum: c_int = 0;
 
-    CM_LoadMap(mapname, QTRUE, &mut checksum);
+    CM_LoadMap(mapname, QTRUE, &mut checksum)
 }
 
 /*
@@ -447,15 +449,16 @@ CL_ShutdonwCGame
 
 ====================
 */
-pub unsafe extern "C-unwind" fn CL_ShutdownCGame() {
+pub unsafe fn CL_ShutdownCGame() -> ComResult<()> {
     client!().cls.keyCatchers &= !KEYCATCH_CGAME;
     client!().cls.cgameStarted = qfalse;
     if client!().cgvm.is_null() {
-        return;
+        return Ok(());
     }
-    vm_call(client!().cgvm, CG_SHUTDOWN as c_int, &[]);
+    vm_call(client!().cgvm, CG_SHUTDOWN as c_int, &[])?;
     vm_free(client!().cgvm);
     client!().cgvm = null_mut();
+    Ok(())
 }
 
 /// `(float)floor((double)f)` as gcc -O2 compiles it for SSE2 (narrowed to
@@ -485,20 +488,20 @@ pub fn ceil_as_gcc(x: f32) -> f32 {
 /// filename[1024]), and only what it wrote (up to the NUL) is checked
 /// against the segment and copied in; a native module gets the call as it
 /// was.
-pub(crate) unsafe fn pc_source_file_and_line(vm: &Vm, args: &SyscallArgs) -> isize {
+pub(crate) unsafe fn pc_source_file_and_line(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
     let f = |h, n, l| qcommon::host::server().pc_source_file_and_line(h, n, l);
     if vm.arg_room(args, 2).is_none() {
-        return f(args[1] as c_int, vm.arg_raw(args[2]) as _, vm.arg_raw(args[3]) as _) as isize;
+        return Ok(f(args[1] as c_int, vm.arg_raw(args[2]) as _, vm.arg_raw(args[3]) as _) as isize);
     }
     let mut name = [0 as c_char; 1024];
     let mut line: c_int = 0;
     let r = f(args[1] as c_int, name.as_mut_ptr(), &mut line);
     if r != 0 {
         let n = strlen(name.as_ptr()) + 1;
-        Com_Memcpy(vm.arg_block(args, 2, n), name.as_ptr() as *const c_void, n);
-        *(vm.arg_block(args, 3, size_of::<c_int>()) as *mut c_int) = line;
+        Com_Memcpy(vm.arg_block(args, 2, n)?, name.as_ptr() as *const c_void, n);
+        *(vm.arg_block(args, 3, size_of::<c_int>())? as *mut c_int) = line;
     }
-    r as isize
+    Ok(r as isize)
 }
 
 /*
@@ -508,12 +511,12 @@ CL_CgameSystemCalls
 The cgame module is making a system call
 ====================
 */
-pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
+pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
     // args[x]; VMF(x) = the float in args[x]'s low 32 bits
     let a = |x: usize| args[x];
     // a fixed-size input the engine reads (bounds-checked; NULL passes):
     // a vec3, or a `T` (vm.arg_ptr::<T>)
-    let v3 = |x: usize| vm.arg_ptr::<vec3_t>(args, x) as *mut f32;
+    let v3 = |x: usize| vm.arg_ptr::<vec3_t>(args, x).map(|p| p as *mut f32);
     // an output buffer whose element count `cnt` cuts to what fits
     let vbuf = |x: usize| vm.arg_raw(args[x]);
     // checked pointers (see the module doc): a C string, a block of len
@@ -530,29 +533,31 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
     let num = args[0];
     let n: cgameImport_t = if (0..=c_int::MAX as isize).contains(&num) { num as cgameImport_t } else { u32::MAX };
 
-    match n {
+    Ok(match n {
         CG_PRINT => {
-            com_printf!(c!("%s"), vms(1));
+            let s = vms(1)?;
+            com_printf!(c!("%s"), s);
             0
         }
         CG_ERROR => {
-            com_error!(ERR_DROP as c_int, c!("%s"), vms(1));
+            let s = vms(1)?;
+            return com_err!(ERR_DROP as c_int, c!("%s"), s);
         }
         CG_MILLISECONDS => Sys_Milliseconds() as isize,
         CG_CVAR_REGISTER => {
-            Cvar_Register(out(1, size_of::<vmCvar_t>()) as _, vms(2), vms(3), a(4) as c_int);
+            Cvar_Register(out(1, size_of::<vmCvar_t>())? as _, vms(2)?, vms(3)?, a(4) as c_int);
             0
         }
         CG_CVAR_UPDATE => {
-            Cvar_Update(out(1, size_of::<vmCvar_t>()) as _);
+            Cvar_Update(out(1, size_of::<vmCvar_t>())? as _);
             0
         }
         CG_CVAR_SET => {
-            Cvar_Set(vms(1), vms(2));
+            Cvar_Set(vms(1)?, vms(2)?);
             0
         }
         CG_CVAR_VARIABLESTRINGBUFFER => {
-            Cvar_VariableStringBuffer(vms(1), vbuf(2) as _, cnt(2, 3, 1));
+            Cvar_VariableStringBuffer(vms(1)?, vbuf(2) as _, cnt(2, 3, 1));
             0
         }
         CG_ARGC => Cmd_Argc() as isize,
@@ -564,13 +569,13 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             Cmd_ArgsBuffer(vbuf(1) as _, cnt(1, 2, 1));
             0
         }
-        CG_FS_FOPENFILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as fsMode_t) as isize,
+        CG_FS_FOPENFILE => FS_FOpenFileByMode(vms(1)?, out(2, INT)? as _, a(3) as fsMode_t) as isize,
         CG_FS_READ => {
-            FS_Read2(out(1, len(2)), a(2) as c_int, a(3) as fileHandle_t);
+            FS_Read2(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t);
             0
         }
         CG_FS_WRITE => {
-            FS_Write(out(1, len(2)), a(2) as c_int, a(3) as fileHandle_t);
+            FS_Write(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t);
             0
         }
         CG_FS_FCLOSEFILE => {
@@ -579,19 +584,19 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
         CG_FS_SEEK => FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int) as isize,
         CG_SENDCONSOLECOMMAND => {
-            Cbuf_AddText(vms(1));
+            Cbuf_AddText(vms(1)?);
             0
         }
         CG_ADDCOMMAND => {
-            CL_AddCgameCommand(vms(1));
+            CL_AddCgameCommand(vms(1)?);
             0
         }
         CG_REMOVECOMMAND => {
-            Cmd_RemoveCommand(vms(1));
+            Cmd_RemoveCommand(vms(1)?);
             0
         }
         CG_SENDCLIENTCOMMAND => {
-            CL_AddReliableCommand(vms(1));
+            CL_AddReliableCommand(vms(1)?);
             0
         }
         CG_UPDATESCREEN => {
@@ -600,28 +605,28 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             // We can't call Com_EventLoop here, a restart will crash and this _does_ happen
             // if there is a map change while we are downloading at pk3.
             // ZOID
-            SCR_UpdateScreen();
+            SCR_UpdateScreen()?;
             0
         }
         CG_CM_LOADMAP => {
-            CL_CM_LoadMap(vms(1));
+            CL_CM_LoadMap(vms(1)?)?;
             0
         }
         CG_CM_NUMINLINEMODELS => CM_NumInlineModels() as isize,
         CG_CM_INLINEMODEL => CM_InlineModel(a(1) as c_int) as isize,
-        CG_CM_TEMPBOXMODEL => CM_TempBoxModel(v3(1) as _, v3(2) as _, /*int capsule*/ QFALSE) as isize,
-        CG_CM_TEMPCAPSULEMODEL => CM_TempBoxModel(v3(1) as _, v3(2) as _, /*int capsule*/ QTRUE) as isize,
-        CG_CM_POINTCONTENTS => CM_PointContents(v3(1) as _, a(2) as clipHandle_t) as isize,
+        CG_CM_TEMPBOXMODEL => CM_TempBoxModel(v3(1)? as _, v3(2)? as _, /*int capsule*/ QFALSE) as isize,
+        CG_CM_TEMPCAPSULEMODEL => CM_TempBoxModel(v3(1)? as _, v3(2)? as _, /*int capsule*/ QTRUE) as isize,
+        CG_CM_POINTCONTENTS => CM_PointContents(v3(1)? as _, a(2) as clipHandle_t) as isize,
         CG_CM_TRANSFORMEDPOINTCONTENTS => {
-            CM_TransformedPointContents(v3(1) as _, a(2) as clipHandle_t, v3(3) as _, v3(4) as _) as isize
+            CM_TransformedPointContents(v3(1)? as _, a(2) as clipHandle_t, v3(3)? as _, v3(4)? as _) as isize
         }
         CG_CM_BOXTRACE => {
             CM_BoxTrace(
-                out(1, size_of::<trace_t>()) as _,
-                v3(2) as _,
-                v3(3) as _,
-                v3(4) as _,
-                v3(5) as _,
+                out(1, size_of::<trace_t>())? as _,
+                v3(2)? as _,
+                v3(3)? as _,
+                v3(4)? as _,
+                v3(5)? as _,
                 a(6) as clipHandle_t,
                 a(7) as c_int,
                 /*int capsule*/ QFALSE,
@@ -630,11 +635,11 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
         CG_CM_CAPSULETRACE => {
             CM_BoxTrace(
-                out(1, size_of::<trace_t>()) as _,
-                v3(2) as _,
-                v3(3) as _,
-                v3(4) as _,
-                v3(5) as _,
+                out(1, size_of::<trace_t>())? as _,
+                v3(2)? as _,
+                v3(3)? as _,
+                v3(4)? as _,
+                v3(5)? as _,
                 a(6) as clipHandle_t,
                 a(7) as c_int,
                 /*int capsule*/ QTRUE,
@@ -643,45 +648,45 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
         CG_CM_TRANSFORMEDBOXTRACE => {
             CM_TransformedBoxTrace(
-                out(1, size_of::<trace_t>()) as _,
-                v3(2) as _,
-                v3(3) as _,
-                v3(4) as _,
-                v3(5) as _,
+                out(1, size_of::<trace_t>())? as _,
+                v3(2)? as _,
+                v3(3)? as _,
+                v3(4)? as _,
+                v3(5)? as _,
                 a(6) as clipHandle_t,
                 a(7) as c_int,
-                v3(8) as _,
-                v3(9) as _,
+                v3(8)? as _,
+                v3(9)? as _,
                 /*int capsule*/ QFALSE,
             );
             0
         }
         CG_CM_TRANSFORMEDCAPSULETRACE => {
             CM_TransformedBoxTrace(
-                out(1, size_of::<trace_t>()) as _,
-                v3(2) as _,
-                v3(3) as _,
-                v3(4) as _,
-                v3(5) as _,
+                out(1, size_of::<trace_t>())? as _,
+                v3(2)? as _,
+                v3(3)? as _,
+                v3(4)? as _,
+                v3(5)? as _,
                 a(6) as clipHandle_t,
                 a(7) as c_int,
-                v3(8) as _,
-                v3(9) as _,
+                v3(8)? as _,
+                v3(9)? as _,
                 /*int capsule*/ QTRUE,
             );
             0
         }
         CG_CM_MARKFRAGMENTS => client!().re.MarkFragments.unwrap()(
             a(1) as c_int,
-            out(2, len(1) * VEC3) as _,
-            v3(3) as _,
+            out(2, len(1) * VEC3)? as _,
+            v3(3)? as _,
             cnt(5, 4, VEC3),
             vbuf(5) as _,
             cnt(7, 6, size_of::<markFragment_t>()),
             vbuf(7) as _,
         ) as isize,
         CG_S_STARTSOUND => {
-            S_StartSound(v3(1) as _, a(2) as _, a(3) as _, a(4) as _);
+            S_StartSound(v3(1)? as _, a(2) as _, a(3) as _, a(4) as _);
             0
         }
         CG_S_STARTLOCALSOUND => {
@@ -693,11 +698,11 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         CG_S_ADDLOOPINGSOUND => {
-            S_AddLoopingSound(a(1) as _, v3(2) as _, v3(3) as _, a(4) as _);
+            S_AddLoopingSound(a(1) as _, v3(2)? as _, v3(3)? as _, a(4) as _);
             0
         }
         CG_S_ADDREALLOOPINGSOUND => {
-            S_AddRealLoopingSound(a(1) as _, v3(2) as _, v3(3) as _, a(4) as _);
+            S_AddRealLoopingSound(a(1) as _, v3(2)? as _, v3(3)? as _, a(4) as _);
             0
         }
         CG_S_STOPLOOPINGSOUND => {
@@ -705,43 +710,43 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         CG_S_UPDATEENTITYPOSITION => {
-            S_UpdateEntityPosition(a(1) as _, v3(2) as _);
+            S_UpdateEntityPosition(a(1) as _, v3(2)? as _);
             0
         }
         CG_S_RESPATIALIZE => {
-            S_Respatialize(a(1) as _, v3(2) as _, vm.arg_ptr::<[vec3_t; 3]>(args, 3) as _, a(4) as _);
+            S_Respatialize(a(1) as _, v3(2)? as _, vm.arg_ptr::<[vec3_t; 3]>(args, 3)? as _, a(4) as _);
             0
         }
-        CG_S_REGISTERSOUND => S_RegisterSound(vms(1), a(2) as _) as isize,
+        CG_S_REGISTERSOUND => S_RegisterSound(vms(1)?, a(2) as _) as isize,
         CG_S_STARTBACKGROUNDTRACK => {
-            S_StartBackgroundTrack(vms(1), vms(2));
+            S_StartBackgroundTrack(vms(1)?, vms(2)?);
             0
         }
         CG_R_LOADWORLDMAP => {
-            client!().re.LoadWorld.unwrap()(vms(1));
+            client!().re.LoadWorld.unwrap()(vms(1)?);
             0
         }
-        CG_R_REGISTERMODEL => client!().re.RegisterModel.unwrap()(vms(1)) as isize,
-        CG_R_REGISTERSKIN => client!().re.RegisterSkin.unwrap()(vms(1)) as isize,
-        CG_R_REGISTERSHADER => client!().re.RegisterShader.unwrap()(vms(1)) as isize,
-        CG_R_REGISTERSHADERNOMIP => client!().re.RegisterShaderNoMip.unwrap()(vms(1)) as isize,
+        CG_R_REGISTERMODEL => client!().re.RegisterModel.unwrap()(vms(1)?) as isize,
+        CG_R_REGISTERSKIN => client!().re.RegisterSkin.unwrap()(vms(1)?) as isize,
+        CG_R_REGISTERSHADER => client!().re.RegisterShader.unwrap()(vms(1)?) as isize,
+        CG_R_REGISTERSHADERNOMIP => client!().re.RegisterShaderNoMip.unwrap()(vms(1)?) as isize,
         CG_R_REGISTERFONT | CG_R_CLEARSCENE => {
             if n == CG_R_REGISTERFONT {
-                client!().re.RegisterFont.unwrap()(vms(1), a(2) as c_int, out(3, size_of::<fontInfo_t>()) as _);
+                client!().re.RegisterFont.unwrap()(vms(1)?, a(2) as c_int, out(3, size_of::<fontInfo_t>())? as _);
                 // no return: falls through to CG_R_CLEARSCENE
             }
             client!().re.ClearScene.unwrap()();
             0
         }
         CG_R_ADDREFENTITYTOSCENE => {
-            client!().re.AddRefEntityToScene.unwrap()(vm.arg_ptr::<refEntity_t>(args, 1));
+            client!().re.AddRefEntityToScene.unwrap()(vm.arg_ptr::<refEntity_t>(args, 1)?);
             0
         }
         CG_R_ADDPOLYTOSCENE => {
             client!().re.AddPolyToScene.unwrap()(
                 a(1) as qhandle_t,
                 a(2) as c_int,
-                out(3, len(2) * size_of::<polyVert_t>()) as _,
+                out(3, len(2) * size_of::<polyVert_t>())? as _,
                 1,
             );
             0
@@ -750,29 +755,29 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             client!().re.AddPolyToScene.unwrap()(
                 a(1) as qhandle_t,
                 a(2) as c_int,
-                out(3, len(2) * len(4) * size_of::<polyVert_t>()) as _,
+                out(3, len(2) * len(4) * size_of::<polyVert_t>())? as _,
                 a(4) as c_int,
             );
             0
         }
         CG_R_LIGHTFORPOINT => {
-            client!().re.LightForPoint.unwrap()(v3(1) as _, out(2, VEC3) as _, out(3, VEC3) as _, out(4, VEC3) as _)
+            client!().re.LightForPoint.unwrap()(v3(1)? as _, out(2, VEC3)? as _, out(3, VEC3)? as _, out(4, VEC3)? as _)
                 as isize
         }
         CG_R_ADDLIGHTTOSCENE => {
-            client!().re.AddLightToScene.unwrap()(v3(1) as _, vmf(2), vmf(3), vmf(4), vmf(5));
+            client!().re.AddLightToScene.unwrap()(v3(1)? as _, vmf(2), vmf(3), vmf(4), vmf(5));
             0
         }
         CG_R_ADDADDITIVELIGHTTOSCENE => {
-            client!().re.AddAdditiveLightToScene.unwrap()(v3(1) as _, vmf(2), vmf(3), vmf(4), vmf(5));
+            client!().re.AddAdditiveLightToScene.unwrap()(v3(1)? as _, vmf(2), vmf(3), vmf(4), vmf(5));
             0
         }
         CG_R_RENDERSCENE => {
-            client!().re.RenderScene.unwrap()(vm.arg_ptr::<refdef_t>(args, 1));
+            client!().re.RenderScene.unwrap()(vm.arg_ptr::<refdef_t>(args, 1)?);
             0
         }
         CG_R_SETCOLOR => {
-            client!().re.SetColor.unwrap()(vm.arg_ptr::<[f32; 4]>(args, 1) as _);
+            client!().re.SetColor.unwrap()(vm.arg_ptr::<[f32; 4]>(args, 1)? as _);
             0
         }
         CG_R_DRAWSTRETCHPIC => {
@@ -790,33 +795,33 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         CG_R_MODELBOUNDS => {
-            client!().re.ModelBounds.unwrap()(a(1) as qhandle_t, out(2, VEC3) as _, out(3, VEC3) as _);
+            client!().re.ModelBounds.unwrap()(a(1) as qhandle_t, out(2, VEC3)? as _, out(3, VEC3)? as _);
             0
         }
         CG_R_LERPTAG => client!().re.LerpTag.unwrap()(
-            out(1, size_of::<orientation_t>()) as _,
+            out(1, size_of::<orientation_t>())? as _,
             a(2) as qhandle_t,
             a(3) as c_int,
             a(4) as c_int,
             vmf(5),
-            vms(6),
+            vms(6)?,
         ) as isize,
         CG_GETGLCONFIG => {
-            CL_GetGlconfig(out(1, size_of::<glconfig_t>()) as _);
+            CL_GetGlconfig(out(1, size_of::<glconfig_t>())? as _);
             0
         }
         CG_GETGAMESTATE => {
-            CL_GetGameState(out(1, size_of::<gameState_t>()) as _);
+            CL_GetGameState(out(1, size_of::<gameState_t>())? as _);
             0
         }
         CG_GETCURRENTSNAPSHOTNUMBER => {
-            CL_GetCurrentSnapshotNumber(out(1, INT) as _, out(2, INT) as _);
+            CL_GetCurrentSnapshotNumber(out(1, INT)? as _, out(2, INT)? as _);
             0
         }
-        CG_GETSNAPSHOT => CL_GetSnapshot(a(1) as c_int, out(2, size_of::<snapshot_t>()) as _) as isize,
+        CG_GETSNAPSHOT => CL_GetSnapshot(a(1) as c_int, out(2, size_of::<snapshot_t>())? as _) as isize,
         CG_GETSERVERCOMMAND => CL_GetServerCommand(a(1) as c_int) as isize,
         CG_GETCURRENTCMDNUMBER => CL_GetCurrentCmdNumber() as isize,
-        CG_GETUSERCMD => CL_GetUserCmd(a(1) as c_int, out(2, size_of::<usercmd_t>()) as _) as isize,
+        CG_GETUSERCMD => CL_GetUserCmd(a(1) as c_int, out(2, size_of::<usercmd_t>())? as _) as isize,
         CG_SETUSERCMDVALUE => {
             CL_SetUserCmdValue(a(1) as c_int, vmf(2));
             0
@@ -828,18 +833,18 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             Key_SetCatcher(a(1) as c_int);
             0
         }
-        CG_KEY_GETKEY => Key_GetKey(vms(1)) as isize,
+        CG_KEY_GETKEY => Key_GetKey(vms(1)?) as isize,
 
         CG_MEMSET => {
-            Com_Memset(out(1, a(3) as usize), a(2) as c_int, a(3) as usize);
+            Com_Memset(out(1, a(3) as usize)?, a(2) as c_int, a(3) as usize);
             0
         }
         CG_MEMCPY => {
-            Com_Memcpy(out(1, a(3) as usize), out(2, a(3) as usize), a(3) as usize);
+            Com_Memcpy(out(1, a(3) as usize)?, out(2, a(3) as usize)?, a(3) as usize);
             0
         }
         CG_STRNCPY => {
-            strncpy(out(1, a(3) as usize) as _, vm.arg_string(args, 2, a(3) as usize), a(3) as usize);
+            strncpy(out(1, a(3) as usize)? as _, vm.arg_string(args, 2, a(3) as usize)?, a(3) as usize);
             a(1)
         }
         CG_SIN => FloatAsInt((vmf(1) as f64).sin() as f32) as isize,
@@ -850,27 +855,27 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         CG_CEIL => FloatAsInt(ceil_as_gcc(vmf(1))) as isize,
         CG_ACOS => FloatAsInt(Q_acos(vmf(1))) as isize,
 
-        CG_PC_ADD_GLOBAL_DEFINE => qcommon::host::server().pc_add_global_define(vms(1)) as isize,
-        CG_PC_LOAD_SOURCE => qcommon::host::server().pc_load_source_handle(vms(1)) as isize,
+        CG_PC_ADD_GLOBAL_DEFINE => qcommon::host::server().pc_add_global_define(vms(1)?) as isize,
+        CG_PC_LOAD_SOURCE => qcommon::host::server().pc_load_source_handle(vms(1)?) as isize,
         CG_PC_FREE_SOURCE => qcommon::host::server().pc_free_source_handle(a(1) as c_int) as isize,
         CG_PC_READ_TOKEN => {
-            qcommon::host::server().pc_read_token_handle(a(1) as c_int, out(2, size_of::<pc_token_t>()) as _) as isize
+            qcommon::host::server().pc_read_token_handle(a(1) as c_int, out(2, size_of::<pc_token_t>())? as _) as isize
         }
-        CG_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args),
+        CG_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args)?,
 
         CG_S_STOPBACKGROUNDTRACK => {
             S_StopBackgroundTrack();
             0
         }
 
-        CG_REAL_TIME => Com_RealTime(out(1, size_of::<qtime_t>()) as _) as isize,
+        CG_REAL_TIME => Com_RealTime(out(1, size_of::<qtime_t>())? as _) as isize,
         CG_SNAPVECTOR => {
-            Sys_SnapVector(out(1, VEC3) as _);
+            Sys_SnapVector(out(1, VEC3)? as _);
             0
         }
 
         CG_CIN_PLAYCINEMATIC => {
-            CIN_PlayCinematic(vms(1), a(2) as _, a(3) as _, a(4) as _, a(5) as _, a(6) as _) as isize
+            CIN_PlayCinematic(vms(1)?, a(2) as _, a(3) as _, a(4) as _, a(5) as _, a(6) as _)? as isize
         }
 
         CG_CIN_STOPCINEMATIC => CIN_StopCinematic(a(1) as _) as isize,
@@ -888,29 +893,29 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         CG_R_REMAP_SHADER => {
-            client!().re.RemapShader.unwrap()(vms(1), vms(2), vms(3));
+            client!().re.RemapShader.unwrap()(vms(1)?, vms(2)?, vms(3)?);
             0
         }
 
         /*
         case CG_LOADCAMERA:
-            return loadCamera(VMA(1));
+            return Ok(loadCamera(VMA(1)));
 
         case CG_STARTCAMERA:
             startCamera(args[1]);
-            return 0;
+            return Ok(0);
 
         case CG_GETCAMERAINFO:
-            return getCameraInfo(args[1], VMA(2), VMA(3));
+            return Ok(getCameraInfo(args[1], VMA(2), VMA(3)));
         */
         CG_GET_ENTITY_TOKEN => client!().re.GetEntityToken.unwrap()(vbuf(1) as _, cnt(1, 2, 1)) as isize,
-        CG_R_INPVS => client!().re.inPVS.unwrap()(v3(1) as _, v3(2) as _) as isize,
+        CG_R_INPVS => client!().re.inPVS.unwrap()(v3(1)? as _, v3(2)? as _) as isize,
 
         _ => {
             // assert(0); // bk010102
-            com_error!(ERR_DROP as c_int, c!("Bad cgame system trap: %i"), num as c_int);
+            return com_err!(ERR_DROP as c_int, c!("Bad cgame system trap: %i"), num as c_int);
         }
-    }
+    })
 }
 
 /*
@@ -920,7 +925,7 @@ CL_InitCGame
 Should only be called by CL_StartHunkUsers
 ====================
 */
-pub unsafe fn CL_InitCGame() {
+pub unsafe fn CL_InitCGame() -> ComResult<()> {
     let info: *const c_char;
     let mapname: *const c_char;
     let t1: c_int;
@@ -949,9 +954,9 @@ pub unsafe fn CL_InitCGame() {
     } else {
         interpret = c_ftou(Cvar_VariableValue(c!("vm_cgame")));
     }
-    client!().cgvm = vm_create(c!("cgame"), CL_CgameSystemCalls, interpret);
+    client!().cgvm = vm_create(c!("cgame"), CL_CgameSystemCalls, interpret)?;
     if client!().cgvm.is_null() {
-        com_error!(ERR_DROP as c_int, c!("VM_Create on cgame failed"));
+        return com_err!(ERR_DROP as c_int, c!("VM_Create on cgame failed"));
     }
     client!().cls.state = CA_LOADING;
 
@@ -962,7 +967,7 @@ pub unsafe fn CL_InitCGame() {
         client!().cgvm,
         CG_INIT as c_int,
         &[client!().clc.serverMessageSequence, client!().clc.lastExecutedServerCommand, client!().clc.clientNum],
-    );
+    )?;
 
     // we will send a usercmd this frame, which
     // will cause the server to send us the first snapshot
@@ -978,6 +983,7 @@ pub unsafe fn CL_InitCGame() {
 
     // clear anything that got printed
     Con_ClearNotify(&mut CON.get().con);
+    Ok(())
 }
 
 /*
@@ -987,12 +993,12 @@ CL_GameCommand
 See if the current console command is claimed by the cgame
 ====================
 */
-pub unsafe extern "C-unwind" fn CL_GameCommand() -> c_int {
+pub unsafe fn CL_GameCommand() -> ComResult<c_int> {
     if client!().cgvm.is_null() {
-        return QFALSE;
+        return Ok(QFALSE);
     }
 
-    vm_call(client!().cgvm, CG_CONSOLE_COMMAND as c_int, &[]) as c_int
+    Ok(vm_call(client!().cgvm, CG_CONSOLE_COMMAND as c_int, &[])? as c_int)
 }
 
 /*
@@ -1000,13 +1006,14 @@ pub unsafe extern "C-unwind" fn CL_GameCommand() -> c_int {
 CL_CGameRendering
 =====================
 */
-pub unsafe fn CL_CGameRendering(stereo: stereoFrame_t) {
+pub unsafe fn CL_CGameRendering(stereo: stereoFrame_t) -> ComResult<()> {
     vm_call(
         client!().cgvm,
         CG_DRAW_ACTIVE_FRAME as c_int,
         &[client!().cl.serverTime, stereo as c_int, client!().clc.demoplaying as c_int],
-    );
+    )?;
     VM_Debug(0);
+    Ok(())
 }
 
 /*
@@ -1123,43 +1130,43 @@ pub unsafe fn CL_FirstSnapshot() {
 CL_SetCGameTime
 ==================
 */
-pub unsafe fn CL_SetCGameTime() {
+pub unsafe fn CL_SetCGameTime() -> ComResult<()> {
     // getting a valid frame message ends the connection process
     if client!().cls.state != CA_ACTIVE {
         if client!().cls.state != CA_PRIMED {
-            return;
+            return Ok(());
         }
         if client!().clc.demoplaying != 0 {
             // we shouldn't get the first snapshot on the same frame
             // as the gamestate, because it causes a bad time skip
             if client!().clc.firstDemoFrameSkipped == 0 {
                 client!().clc.firstDemoFrameSkipped = qtrue;
-                return;
+                return Ok(());
             }
-            CL_ReadDemoMessage();
+            CL_ReadDemoMessage()?;
         }
         if client!().cl.newSnapshots != 0 {
             client!().cl.newSnapshots = qfalse;
             CL_FirstSnapshot();
         }
         if client!().cls.state != CA_ACTIVE {
-            return;
+            return Ok(());
         }
     }
 
     // if we have gotten to this point, cl.snap is guaranteed to be valid
     if client!().cl.snap.valid == 0 {
-        com_error!(ERR_DROP as c_int, c!("CL_SetCGameTime: !cl.snap.valid"));
+        return com_err!(ERR_DROP as c_int, c!("CL_SetCGameTime: !cl.snap.valid"));
     }
 
     // allow pause in single player
     if sv_paused.get().integer() != 0 && cl_paused.get().integer() != 0 && com_sv_running.get().integer() != 0 {
         // paused
-        return;
+        return Ok(());
     }
 
     if client!().cl.snap.serverTime < client!().cl.oldFrameServerTime {
-        com_error!(ERR_DROP as c_int, c!("cl.snap.serverTime < cl.oldFrameServerTime"));
+        return com_err!(ERR_DROP as c_int, c!("cl.snap.serverTime < cl.oldFrameServerTime"));
     }
     client!().cl.oldFrameServerTime = client!().cl.snap.serverTime;
 
@@ -1206,7 +1213,7 @@ pub unsafe fn CL_SetCGameTime() {
     }
 
     if client!().clc.demoplaying == 0 {
-        return;
+        return Ok(());
     }
 
     // if we are playing a demo back, we can just keep reading
@@ -1229,9 +1236,10 @@ pub unsafe fn CL_SetCGameTime() {
     while client!().cl.serverTime >= client!().cl.snap.serverTime {
         // feed another messag, which should change
         // the contents of cl.snap
-        CL_ReadDemoMessage();
+        CL_ReadDemoMessage()?;
         if client!().cls.state != CA_ACTIVE {
-            return; // end of demo
+            return Ok(()); // end of demo
         }
     }
+    Ok(())
 }

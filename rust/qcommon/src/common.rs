@@ -25,7 +25,9 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::com_err;
 use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::error::{catch, catch_result, ComError, ComResult, OrRaise};
 use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_long, c_void};
 use std::ptr::{addr_of, addr_of_mut, null, null_mut};
@@ -45,7 +47,6 @@ use crate::msg::MSG_ReportChangeVectors_f;
 use crate::net_chan::{NET_GetLoopPacket, Netchan_Init, NS_CLIENT, NS_SERVER};
 use crate::sys::{field_t, h_dontcare, h_high, h_low, ha_pref, msg_t, netadr_t, qtime_t, sysEvent_t};
 use crate::vm::{VM_Clear, VM_Init};
-use q3shared::error::{catch, catch_result, ComError, ComResult};
 
 type FileHandle = c_int;
 
@@ -411,16 +412,16 @@ unsafe fn com_handle_error(e: ComError) {
         }
 
         if code == ERR_SERVERDISCONNECT {
-            client().disconnect(true);
-            client().flush_memory();
+            client().disconnect(true).or_raise();
+            client().flush_memory().or_raise();
         } else if code == ERR_DROP || code == ERR_DISCONNECT {
             com_printf!(c!("********************\nERROR: %s\n********************\n"), message);
-            server().shutdown(va!(c!("Server crashed: %s\n"), message));
-            client().disconnect(true);
-            client().flush_memory();
+            server().shutdown(va!(c!("Server crashed: %s\n"), message)).or_raise();
+            client().disconnect(true).or_raise();
+            client().flush_memory().or_raise();
         } else {
-            client().shutdown();
-            server().shutdown(va!(c!("Server fatal crashed: %s\n"), message));
+            client().shutdown().or_raise();
+            server().shutdown(va!(c!("Server fatal crashed: %s\n"), message)).or_raise();
             Com_Shutdown();
             platform().error(message);
         }
@@ -436,8 +437,8 @@ unsafe fn com_handle_error(e: ComError) {
 pub unsafe extern "C-unwind" fn Com_Quit_f() {
     // don't try to shutdown if we are in a recursive error
     if com_errorEntered == 0 {
-        server().shutdown(c!("Server quit\n"));
-        client().shutdown();
+        server().shutdown(c!("Server quit\n")).or_raise();
+        client().shutdown().or_raise();
         Com_Shutdown();
         FS_Shutdown(1);
     }
@@ -1254,13 +1255,13 @@ unsafe fn hunk_log(title: *const c_char) {
     FS_Write(buf.as_ptr() as *const c_void, strlen(buf.as_ptr()) as c_int, logfile);
 }
 
-pub unsafe fn Com_InitHunkMemory() {
+pub unsafe fn Com_InitHunkMemory() -> ComResult<()> {
     // make sure the file system has allocated and "not" freed any temp
     // blocks; this allows the config and product id files to be loaded by
     // the file system without redunant routines in the file system
     // utilizing different memory systems
     if FS_LoadStack() != 0 {
-        com_error!(ERR_FATAL, c!("Hunk initialization failed. File system load stack not zero"));
+        return com_err!(ERR_FATAL, c!("Hunk initialization failed. File system load stack not zero"));
     }
 
     // allocate the stack based hunk allocator
@@ -1282,13 +1283,14 @@ pub unsafe fn Com_InitHunkMemory() {
 
     s_hunkData = calloc((s_hunkTotal + 31) as usize, 1) as *mut u8;
     if s_hunkData.is_null() {
-        com_error!(ERR_FATAL, c!("Hunk data failed to allocate %i megs"), s_hunkTotal / (1024 * 1024));
+        return com_err!(ERR_FATAL, c!("Hunk data failed to allocate %i megs"), s_hunkTotal / (1024 * 1024));
     }
     // cacheline align
     s_hunkData = ((s_hunkData as usize + 31) & !31) as *mut u8;
-    Hunk_Clear();
+    Hunk_Clear()?;
 
     Cmd_AddCommand(c!("meminfo"), Some(Com_Meminfo_f));
+    Ok(())
 }
 
 pub unsafe extern "C-unwind" fn Hunk_MemoryRemaining() -> c_int {
@@ -1316,12 +1318,12 @@ pub unsafe extern "C-unwind" fn Hunk_CheckMark() -> c_int {
 }
 
 /// The server calls this before shutting down or loading a new map
-pub unsafe extern "C-unwind" fn Hunk_Clear() {
+pub unsafe fn Hunk_Clear() -> ComResult<()> {
     if !dedicated_build() {
-        client().shutdown_cgame();
-        client().shutdown_ui();
+        client().shutdown_cgame()?;
+        client().shutdown_ui()?;
     }
-    server().shutdown_game_progs();
+    server().shutdown_game_progs()?;
     if !dedicated_build() {
         client().cin_close_all_videos();
     }
@@ -1333,6 +1335,7 @@ pub unsafe extern "C-unwind" fn Hunk_Clear() {
 
     com_printf!(c!("Hunk_Clear: reset the hunk ok\n"));
     VM_Clear();
+    Ok(())
 }
 
 unsafe fn hunk_swap_banks() {
@@ -1513,14 +1516,14 @@ pub unsafe fn Com_GetEvent() -> sysEvent_t {
     Com_GetRealEvent()
 }
 
-pub unsafe fn Com_RunAndTimeServerPacket(ev_from: *mut netadr_t, buf: *mut msg_t) {
+pub unsafe fn Com_RunAndTimeServerPacket(ev_from: *mut netadr_t, buf: *mut msg_t) -> ComResult<()> {
     let mut t1 = 0;
 
     if com_speeds.get().integer() != 0 {
         t1 = platform().milliseconds();
     }
 
-    server().packet_event(*ev_from, buf);
+    server().packet_event(*ev_from, buf)?;
 
     if com_speeds.get().integer() != 0 {
         let t2 = platform().milliseconds();
@@ -1529,10 +1532,11 @@ pub unsafe fn Com_RunAndTimeServerPacket(ev_from: *mut netadr_t, buf: *mut msg_t
             com_printf!(c!("SV_PacketEvent time: %i\n"), msec);
         }
     }
+    Ok(())
 }
 
 /// Returns last event time
-pub unsafe extern "C-unwind" fn Com_EventLoop() -> c_int {
+pub unsafe fn Com_EventLoop() -> ComResult<c_int> {
     let mut ev_from: netadr_t = std::mem::zeroed();
     let mut buf_data = [0u8; MAX_MSGLEN];
     let mut buf: msg_t = std::mem::zeroed();
@@ -1546,24 +1550,24 @@ pub unsafe extern "C-unwind" fn Com_EventLoop() -> c_int {
         if ev.evType as c_int == SE_NONE {
             // manually send packet events for the loopback channel
             while NET_GetLoopPacket(NS_CLIENT, &mut ev_from, &mut buf) != 0 {
-                client().packet_event(ev_from, &mut buf);
+                client().packet_event(ev_from, &mut buf)?;
             }
 
             while NET_GetLoopPacket(NS_SERVER, &mut ev_from, &mut buf) != 0 {
                 // if the server just shut down, flush the events
                 if com_sv_running.get().integer() != 0 {
-                    Com_RunAndTimeServerPacket(&mut ev_from, &mut buf);
+                    Com_RunAndTimeServerPacket(&mut ev_from, &mut buf)?;
                 }
             }
 
-            return ev.evTime;
+            return Ok(ev.evTime);
         }
 
         match ev.evType as c_int {
             SE_NONE => {}
-            SE_KEY => client().key_event(ev.evValue, ev.evValue2 != 0, ev.evTime as u32),
-            SE_CHAR => client().char_event(ev.evValue),
-            SE_MOUSE => client().mouse_event(ev.evValue, ev.evValue2, ev.evTime),
+            SE_KEY => client().key_event(ev.evValue, ev.evValue2 != 0, ev.evTime as u32)?,
+            SE_CHAR => client().char_event(ev.evValue)?,
+            SE_MOUSE => client().mouse_event(ev.evValue, ev.evValue2, ev.evTime)?,
             SE_JOYSTICK_AXIS => client().joystick_event(ev.evValue, ev.evValue2, ev.evTime),
             SE_CONSOLE => {
                 Cbuf_AddText(ev.evPtr as *const c_char);
@@ -1594,13 +1598,13 @@ pub unsafe extern "C-unwind" fn Com_EventLoop() -> c_int {
                         buf.cursize as usize,
                     );
                     if com_sv_running.get().integer() != 0 {
-                        Com_RunAndTimeServerPacket(&mut ev_from, &mut buf);
+                        Com_RunAndTimeServerPacket(&mut ev_from, &mut buf)?;
                     } else {
-                        client().packet_event(ev_from, &mut buf);
+                        client().packet_event(ev_from, &mut buf)?;
                     }
                 }
             }
-            t => com_error!(ERR_FATAL, c!("Com_EventLoop: bad event type %i"), t),
+            t => return com_err!(ERR_FATAL, c!("Com_EventLoop: bad event type %i"), t),
         }
 
         // free any block data
@@ -1744,7 +1748,7 @@ unsafe fn com_write_cdkey(filename: *const c_char, ikey: *const c_char) {
 static mut COMMAND_LINE: *mut c_char = null_mut();
 
 unsafe fn com_init_frame() -> ComResult<()> {
-    com_init_body(COMMAND_LINE);
+    com_init_body(COMMAND_LINE)?;
     Ok(())
 }
 
@@ -1761,7 +1765,7 @@ pub unsafe extern "C-unwind" fn Com_Init(command_line: *mut c_char) {
     }
 }
 
-unsafe fn com_init_body(command_line: *mut c_char) {
+unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
     // do this before anything else decides to push events
     Com_InitPushEvent();
 
@@ -1797,7 +1801,7 @@ unsafe fn com_init_body(command_line: *mut c_char) {
 
     Cbuf_AddText(c!("exec autoexec.cfg\n"));
 
-    Cbuf_Execute();
+    Cbuf_Execute()?;
 
     // override anything from the config files with command line args
     Com_StartupVariable(null());
@@ -1809,7 +1813,7 @@ unsafe fn com_init_body(command_line: *mut c_char) {
         com_dedicated.set(CvarRef::from_ptr(Cvar_Get(c!("dedicated"), c!("0"), CVAR_LATCH)));
     }
     // allocate the stack based hunk allocator
-    Com_InitHunkMemory();
+    Com_InitHunkMemory()?;
 
     // if any archived cvars are modified after this, we will trigger a
     // writing of the config file
@@ -1860,11 +1864,11 @@ unsafe fn com_init_body(command_line: *mut c_char) {
     platform().init();
     Netchan_Init(Com_Milliseconds() & 0xffff); // pick a port value that should be nice and random
     VM_Init();
-    server().init();
+    server().init()?;
 
     com_dedicated.get().set_modified(false);
     if com_dedicated.get().integer() == 0 {
-        client().init();
+        client().init()?;
         platform().show_console(com_viewlog.get().integer(), false);
     }
 
@@ -1888,13 +1892,14 @@ unsafe fn com_init_body(command_line: *mut c_char) {
     // start in full screen ui mode
     Cvar_Set(c!("r_uiFullScreen"), c!("1"));
 
-    client().start_hunk_users();
+    client().start_hunk_users()?;
 
     // make sure single player is off by default
     Cvar_Set(c!("ui_singlePlayerActive"), c!("0"));
 
     com_fullyInitialized = 1;
     com_printf!(c!("--- Common Initialization Complete ---\n"));
+    Ok(())
 }
 
 //==================================================================
@@ -1913,15 +1918,15 @@ pub unsafe fn Com_WriteConfigToFile(filename: *const c_char) {
 }
 
 /// Writes key bindings and archived cvars to config file if modified
-pub unsafe fn Com_WriteConfiguration() {
+pub unsafe fn Com_WriteConfiguration() -> ComResult<()> {
     // if we are quiting without fully initializing, make sure we don't
     // write out anything
     if com_fullyInitialized == 0 {
-        return;
+        return Ok(());
     }
 
     if cvar_modifiedFlags & CVAR_ARCHIVE == 0 {
-        return;
+        return Ok(());
     }
     cvar_modifiedFlags &= !CVAR_ARCHIVE;
 
@@ -1930,12 +1935,14 @@ pub unsafe fn Com_WriteConfiguration() {
     if !dedicated_build() {
         let fs = CvarRef::from_ptr(Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO));
         let key = addr_of!(cl_cdkey) as *const c_char;
-        if let Some(fs) = fs.filter(|fs| client().ui_uses_unique_cd_key() && *fs.string_ptr() != 0) {
+        let unique = client().ui_uses_unique_cd_key()?;
+        if let Some(fs) = fs.filter(|fs| unique && *fs.string_ptr() != 0) {
             com_write_cdkey(fs.string_ptr(), key.add(16));
         } else {
             com_write_cdkey(c!("baseq3"), key);
         }
     }
+    Ok(())
 }
 
 /// Write the config file to a specific name
@@ -1991,7 +1998,7 @@ pub unsafe fn Com_ModifyMsec(mut msec: c_int) -> c_int {
 }
 
 unsafe fn com_frame_frame() -> ComResult<()> {
-    com_frame_body();
+    com_frame_body()?;
     Ok(())
 }
 
@@ -2001,7 +2008,7 @@ pub unsafe extern "C-unwind" fn Com_Frame() {
     com_run_frame(com_frame_frame);
 }
 
-unsafe fn com_frame_body() {
+unsafe fn com_frame_body() -> ComResult<()> {
     let mut time_before_first_events = 0;
     let mut time_before_server = 0;
     let mut time_before_events = 0;
@@ -2009,7 +2016,7 @@ unsafe fn com_frame_body() {
     let mut time_after = 0;
 
     // write config file if anything changed
-    Com_WriteConfiguration();
+    Com_WriteConfiguration()?;
 
     // if "viewlog" has been modified, show or hide the log console
     if com_viewlog.get().modified() {
@@ -2035,7 +2042,7 @@ unsafe fn com_frame_body() {
         };
     let mut msec;
     loop {
-        com_frameTime = Com_EventLoop();
+        com_frameTime = Com_EventLoop()?;
         let c = st();
         if c.frame_last_time > com_frameTime {
             c.frame_last_time = com_frameTime; // possible on first frame
@@ -2045,7 +2052,7 @@ unsafe fn com_frame_body() {
             break;
         }
     }
-    Cbuf_Execute();
+    Cbuf_Execute()?;
 
     st().frame_last_time = com_frameTime;
 
@@ -2060,7 +2067,7 @@ unsafe fn com_frame_body() {
         time_before_server = platform().milliseconds();
     }
 
-    server().frame(msec);
+    server().frame(msec)?;
 
     // if "dedicated" has been modified, start up or shut down the client
     // system. Do this after the server may have started, but before the
@@ -2070,10 +2077,10 @@ unsafe fn com_frame_body() {
         Cvar_Get(c!("dedicated"), c!("0"), 0);
         com_dedicated.get().set_modified(false);
         if com_dedicated.get().integer() == 0 {
-            client().init();
+            client().init()?;
             platform().show_console(com_viewlog.get().integer(), false);
         } else {
-            client().shutdown();
+            client().shutdown()?;
             platform().show_console(1, true);
         }
     }
@@ -2087,15 +2094,15 @@ unsafe fn com_frame_body() {
         if com_speeds.get().integer() != 0 {
             time_before_events = platform().milliseconds();
         }
-        Com_EventLoop();
-        Cbuf_Execute();
+        Com_EventLoop()?;
+        Cbuf_Execute()?;
 
         // client side
         if com_speeds.get().integer() != 0 {
             time_before_client = platform().milliseconds();
         }
 
-        client().frame(msec);
+        client().frame(msec)?;
 
         if com_speeds.get().integer() != 0 {
             time_after = platform().milliseconds();
@@ -2141,6 +2148,7 @@ unsafe fn com_frame_body() {
     }
 
     st().frame_number += 1;
+    Ok(())
 }
 
 pub unsafe extern "C-unwind" fn Com_Shutdown() {

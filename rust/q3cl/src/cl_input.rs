@@ -23,6 +23,7 @@
 
 use crate::cl_main::{client, Client, CLIENT};
 use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, CStr};
 
 use crate::cl_main::{
@@ -384,16 +385,17 @@ pub unsafe fn CL_KeyMove(inp: &mut Input, cmd: &mut usercmd_t) {
 CL_MouseEvent
 =================
 */
-pub unsafe extern "C-unwind" fn CL_MouseEvent(dx: c_int, dy: c_int, _time: c_int) {
+pub unsafe fn CL_MouseEvent(dx: c_int, dy: c_int, _time: c_int) -> ComResult<()> {
     if client!().cls.keyCatchers & KEYCATCH_UI != 0 {
-        vm_call(client!().uivm, UI_MOUSE_EVENT as c_int, &[dx, dy]);
+        vm_call(client!().uivm, UI_MOUSE_EVENT as c_int, &[dx, dy])?;
     } else if client!().cls.keyCatchers & KEYCATCH_CGAME != 0 {
-        vm_call(client!().cgvm, CG_MOUSE_EVENT as c_int, &[dx, dy]);
+        vm_call(client!().cgvm, CG_MOUSE_EVENT as c_int, &[dx, dy])?;
     } else {
         let mi = client!().cl.mouseIndex as usize;
         client!().cl.mouseDx[mi] = client!().cl.mouseDx[mi].wrapping_add(dx);
         client!().cl.mouseDy[mi] = client!().cl.mouseDy[mi].wrapping_add(dy);
     }
+    Ok(())
 }
 
 /*

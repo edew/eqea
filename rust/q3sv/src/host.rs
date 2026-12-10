@@ -4,6 +4,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int};
 
 use q3types::{msg_t, netadr_t, pc_token_t};
@@ -16,23 +17,23 @@ pub struct Sv;
 pub static SERVER: Sv = Sv;
 
 impl qcommon::host::Server for Sv {
-    unsafe fn init(&self) {
+    unsafe fn init(&self) -> ComResult<()> {
         sv_init::SV_Init()
     }
-    unsafe fn shutdown(&self, finalmsg: *const c_char) {
+    unsafe fn shutdown(&self, finalmsg: *const c_char) -> ComResult<()> {
         sv_init::SV_Shutdown(finalmsg as *mut c_char)
     }
-    unsafe fn frame(&self, msec: c_int) {
+    unsafe fn frame(&self, msec: c_int) -> ComResult<()> {
         sv_main::SV_Frame(msec)
     }
-    unsafe fn packet_event(&self, from: netadr_t, msg: *mut msg_t) {
+    unsafe fn packet_event(&self, from: netadr_t, msg: *mut msg_t) -> ComResult<()> {
         sv_main::SV_PacketEvent(from, msg)
     }
-    unsafe fn shutdown_game_progs(&self) {
+    unsafe fn shutdown_game_progs(&self) -> ComResult<()> {
         sv_game::SV_ShutdownGameProgs()
     }
-    unsafe fn game_command(&self) -> bool {
-        sv_game::SV_GameCommand() != 0
+    unsafe fn game_command(&self) -> ComResult<bool> {
+        Ok(sv_game::SV_GameCommand()? != 0)
     }
     unsafe fn bot_draw_debug_polygons(&self, draw_poly: qcommon::host::DrawPoly, value: c_int) {
         sv_bot::BotDrawDebugPolygons(draw_poly, value)

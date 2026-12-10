@@ -40,6 +40,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use crate::cl_main::client;
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
 
 use crate::cl_console::{Con_Bottom, Con_PageDown, Con_PageUp, Con_ToggleConsole_f, Con_Top, CON};
@@ -566,12 +567,12 @@ Console_Key
 Handles history and console scrollback
 ====================
 */
-pub unsafe fn Console_Key(key: c_int) {
+pub unsafe fn Console_Key(key: c_int) -> ComResult<()> {
     let k = KEYS.get();
     // ctrl-L clears screen
     if key == b'l' as c_int && key_down(&k.keys, K_CTRL) {
         Cbuf_AddText(c!("clear\n"));
-        return;
+        return Ok(());
     }
 
     // enter finishes the line
@@ -597,7 +598,7 @@ pub unsafe fn Console_Key(key: c_int) {
         } else {
             // other text will be chat messages
             if k.g_consoleField.buffer[0] == 0 {
-                return; // empty lines just scroll the console without adding to history
+                return Ok(()); // empty lines just scroll the console without adding to history
             } else {
                 Cbuf_AddText(c!("cmd say "));
                 Cbuf_AddText(k.g_consoleField.buffer.as_ptr());
@@ -615,16 +616,16 @@ pub unsafe fn Console_Key(key: c_int) {
         k.g_consoleField.widthInChars = CON.get().g_console_field_width;
 
         if client!().cls.state == CA_DISCONNECTED {
-            SCR_UpdateScreen(); // force an update, because the command
+            SCR_UpdateScreen()?; // force an update, because the command
         } // may take some time
-        return;
+        return Ok(());
     }
 
     // command completion
 
     if key == K_TAB as c_int {
         Field_CompleteCommand(&mut k.g_consoleField);
-        return;
+        return Ok(());
     }
 
     // command history (ctrl-p ctrl-n for unix style)
@@ -638,7 +639,7 @@ pub unsafe fn Console_Key(key: c_int) {
             k.historyLine -= 1;
         }
         k.g_consoleField = k.historyEditLines[(k.historyLine % COMMAND_HISTORY) as usize];
-        return;
+        return Ok(());
     }
 
     if (key == K_MWHEELDOWN as c_int && key_down(&k.keys, K_SHIFT))
@@ -647,22 +648,22 @@ pub unsafe fn Console_Key(key: c_int) {
         || ((tolower(key) == b'n' as c_int) && key_down(&k.keys, K_CTRL))
     {
         if k.historyLine == k.nextHistoryLine {
-            return;
+            return Ok(());
         }
         k.historyLine = k.historyLine.wrapping_add(1);
         k.g_consoleField = k.historyEditLines[(k.historyLine % COMMAND_HISTORY) as usize];
-        return;
+        return Ok(());
     }
 
     // console scrolling
     if key == K_PGUP as c_int {
         Con_PageUp(&mut CON.get().con);
-        return;
+        return Ok(());
     }
 
     if key == K_PGDN as c_int {
         Con_PageDown(&mut CON.get().con);
-        return;
+        return Ok(());
     }
 
     if key == K_MWHEELUP as c_int {
@@ -673,7 +674,7 @@ pub unsafe fn Console_Key(key: c_int) {
             Con_PageUp(&mut CON.get().con);
             Con_PageUp(&mut CON.get().con);
         }
-        return;
+        return Ok(());
     }
 
     if key == K_MWHEELDOWN as c_int {
@@ -684,23 +685,24 @@ pub unsafe fn Console_Key(key: c_int) {
             Con_PageDown(&mut CON.get().con);
             Con_PageDown(&mut CON.get().con);
         }
-        return;
+        return Ok(());
     }
 
     // ctrl-home = top of console
     if key == K_HOME as c_int && key_down(&k.keys, K_CTRL) {
         Con_Top(&mut CON.get().con);
-        return;
+        return Ok(());
     }
 
     // ctrl-end = bottom of console
     if key == K_END as c_int && key_down(&k.keys, K_CTRL) {
         Con_Bottom(&mut CON.get().con);
-        return;
+        return Ok(());
     }
 
     // pass to the normal editline routine
     Field_KeyDownEvent(&mut k.g_consoleField, &k.keys, &mut k.key_overstrikeMode, key);
+    Ok(())
 }
 
 //============================================================================
@@ -1162,14 +1164,14 @@ CL_KeyEvent
 Called by the system for both key up and key down events
 ===================
 */
-pub unsafe extern "C-unwind" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) {
+pub unsafe fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) -> ComResult<()> {
     let k = KEYS.get();
     let kb: *mut c_char;
     let mut cmd: [c_char; 1024] = [0; 1024];
 
     // outside k.keys[]: see the module doc
     if key_at(&mut k.keys, key).is_none() {
-        return;
+        return Ok(());
     }
 
     // update auto-repeat status and BUTTON_ANY status
@@ -1195,7 +1197,7 @@ pub unsafe extern "C-unwind" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c
         if key == K_ENTER as c_int {
             if down != 0 {
                 if key_down(&k.keys, K_ALT) {
-                    Key_ClearStates();
+                    Key_ClearStates()?;
                     if Cvar_VariableValue(c!("r_fullscreen")) == 0.0 {
                         com_printf!(c!("Switching to fullscreen rendering\n"));
                         Cvar_Set(c!("r_fullscreen"), c!("1"));
@@ -1204,7 +1206,7 @@ pub unsafe extern "C-unwind" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c
                         Cvar_Set(c!("r_fullscreen"), c!("0"));
                     }
                     Cbuf_ExecuteText(EXEC_APPEND as c_int, c!("vid_restart\n"));
-                    return;
+                    return Ok(());
                 }
             }
         }
@@ -1213,10 +1215,10 @@ pub unsafe extern "C-unwind" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c
     // console key is hardcoded, so the user can never unbind it
     if key == b'`' as c_int || key == b'~' as c_int {
         if down == 0 {
-            return;
+            return Ok(());
         }
         Con_ToggleConsole_f();
-        return;
+        return Ok(());
     }
 
     // k.keys can still be used for bound actions
@@ -1236,29 +1238,29 @@ pub unsafe extern "C-unwind" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c
         if (client!().cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
             // clear message mode
             Message_Key(key);
-            return;
+            return Ok(());
         }
 
         // escape always gets out of CGAME stuff
         if (client!().cls.keyCatchers & KEYCATCH_CGAME) != 0 {
             client!().cls.keyCatchers &= !KEYCATCH_CGAME;
-            vm_call(client!().cgvm, CG_EVENT_HANDLING as c_int, &[CGAME_EVENT_NONE as c_int]);
-            return;
+            vm_call(client!().cgvm, CG_EVENT_HANDLING as c_int, &[CGAME_EVENT_NONE as c_int])?;
+            return Ok(());
         }
 
         if (client!().cls.keyCatchers & KEYCATCH_UI) == 0 {
             if client!().cls.state == CA_ACTIVE && client!().clc.demoplaying == 0 {
-                vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_INGAME as c_int]);
+                vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_INGAME as c_int])?;
             } else {
                 CL_Disconnect_f();
                 S_StopAllSounds();
-                vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int]);
+                vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int])?;
             }
-            return;
+            return Ok(());
         }
 
-        vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key, down]);
-        return;
+        vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key, down])?;
+        return Ok(());
     }
 
     //
@@ -1273,29 +1275,29 @@ pub unsafe extern "C-unwind" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c
         CL_AddKeyUpCommands(key, kb, time);
 
         if (client!().cls.keyCatchers & KEYCATCH_UI) != 0 && !client!().uivm.is_null() {
-            vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key, down]);
+            vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key, down])?;
         } else if (client!().cls.keyCatchers & KEYCATCH_CGAME) != 0 && !client!().cgvm.is_null() {
-            vm_call(client!().cgvm, CG_KEY_EVENT as c_int, &[key, down]);
+            vm_call(client!().cgvm, CG_KEY_EVENT as c_int, &[key, down])?;
         }
 
-        return;
+        return Ok(());
     }
 
     // distribute the key down event to the apropriate handler
     if (client!().cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
-        Console_Key(key);
+        Console_Key(key)?;
     } else if (client!().cls.keyCatchers & KEYCATCH_UI) != 0 {
         if !client!().uivm.is_null() {
-            vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key, down]);
+            vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key, down])?;
         }
     } else if (client!().cls.keyCatchers & KEYCATCH_CGAME) != 0 {
         if !client!().cgvm.is_null() {
-            vm_call(client!().cgvm, CG_KEY_EVENT as c_int, &[key, down]);
+            vm_call(client!().cgvm, CG_KEY_EVENT as c_int, &[key, down])?;
         }
     } else if (client!().cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
         Message_Key(key);
     } else if client!().cls.state == CA_DISCONNECTED {
-        Console_Key(key);
+        Console_Key(key)?;
     } else {
         // send the bound action
         kb = k.keys[key as usize].binding;
@@ -1350,6 +1352,7 @@ pub unsafe extern "C-unwind" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c
             Cbuf_AddText(c!("\n"));
         }
     }
+    Ok(())
 }
 
 /*
@@ -1359,23 +1362,24 @@ CL_CharEvent
 Normal keyboard characters, already shifted / capslocked / etc
 ===================
 */
-pub unsafe extern "C-unwind" fn CL_CharEvent(key: c_int) {
+pub unsafe fn CL_CharEvent(key: c_int) -> ComResult<()> {
     let k = KEYS.get();
     // the console key should never be used as a char
     if key == b'`' as c_int || key == b'~' as c_int {
-        return;
+        return Ok(());
     }
 
     // distribute the key down event to the apropriate handler
     if (client!().cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
         Field_CharEvent(&mut k.g_consoleField, k.key_overstrikeMode, key);
     } else if (client!().cls.keyCatchers & KEYCATCH_UI) != 0 {
-        vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key | K_CHAR_FLAG, QTRUE]);
+        vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key | K_CHAR_FLAG, QTRUE])?;
     } else if (client!().cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
         Field_CharEvent(&mut k.chatField, k.key_overstrikeMode, key);
     } else if client!().cls.state == CA_DISCONNECTED {
         Field_CharEvent(&mut k.g_consoleField, k.key_overstrikeMode, key);
     }
+    Ok(())
 }
 
 /*
@@ -1383,7 +1387,7 @@ pub unsafe extern "C-unwind" fn CL_CharEvent(key: c_int) {
 Key_ClearStates
 ===================
 */
-pub unsafe fn Key_ClearStates() {
+pub unsafe fn Key_ClearStates() -> ComResult<()> {
     let mut i: c_int;
 
     KEYS.get().anykeydown = QFALSE as qboolean;
@@ -1392,11 +1396,12 @@ pub unsafe fn Key_ClearStates() {
     while i < MAX_KEYS {
         // CL_KeyEvent borrows KEYS itself (and can reach the VMs)
         if KEYS.get().keys[i as usize].down != 0 {
-            CL_KeyEvent(i, QFALSE, 0);
+            CL_KeyEvent(i, QFALSE, 0)?;
         }
         let k = KEYS.get();
         k.keys[i as usize].down = 0;
         k.keys[i as usize].repeats = 0;
         i += 1;
     }
+    Ok(())
 }

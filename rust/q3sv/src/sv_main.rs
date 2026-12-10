@@ -17,6 +17,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int};
 
 use q3shared::c;
@@ -116,12 +117,12 @@ pub unsafe fn SV_ExpandNewlines(mut in_: *const c_char) -> [c_char; 1024] {
 
 /// The given command will be transmitted to the client, and is guaranteed to
 /// not have future snapshot_t executed before it is executed
-pub(crate) unsafe fn SV_AddServerCommand(cl: usize, cmd: *const c_char) {
+pub(crate) unsafe fn SV_AddServerCommand(cl: usize, cmd: *const c_char) -> ComResult<()> {
     let client = &mut state().svs.clients[cl];
     // this is very ugly but it's also a waste to for instance send multiple config string updates
     // for the same config string index in one snapshot
     //	if ( SV_ReplacePendingServerCommands( client, cmd ) ) {
-    //		return;
+    //		return Ok(());
     //	}
 
     client.reliableSequence = client.reliableSequence.wrapping_add(1);
@@ -141,11 +142,12 @@ pub(crate) unsafe fn SV_AddServerCommand(cl: usize, cmd: *const c_char) {
             i = i.wrapping_add(1);
         }
         com_printf!(c!("cmd %5d: %s\n"), i, cmd);
-        SV_DropClient(cl, c!("Server command overflow"));
-        return;
+        SV_DropClient(cl, c!("Server command overflow"))?;
+        return Ok(());
     }
     let index = (client.reliableSequence & (MAX_RELIABLE_COMMANDS - 1)) as usize;
     Q_strncpyz(client.reliableCommands[index].as_mut_ptr(), cmd, MAX_STRING_CHARS);
+    Ok(())
 }
 
 /// Sends a reliable command string to be interpreted by
@@ -154,10 +156,10 @@ pub(crate) unsafe fn SV_AddServerCommand(cl: usize, cmd: *const c_char) {
 ///
 /// This is the C's function after its `vsnprintf`: `SV_SendServerCommand!`
 /// (lib.rs) formats the command and calls it.
-pub(crate) unsafe fn sv_send_server_command(cl: Option<usize>, message: *mut c_char) {
+pub(crate) unsafe fn sv_send_server_command(cl: Option<usize>, message: *mut c_char) -> ComResult<()> {
     if let Some(cl) = cl {
-        SV_AddServerCommand(cl, message);
-        return;
+        SV_AddServerCommand(cl, message)?;
+        return Ok(());
     }
 
     // hack to echo broadcast prints to console
@@ -168,9 +170,10 @@ pub(crate) unsafe fn sv_send_server_command(cl: Option<usize>, message: *mut c_c
     // send the data to all relevent clients
     for j in 0..maxclients() {
         if state().svs.clients[j].state >= CS_PRIMED {
-            SV_AddServerCommand(j, message);
+            SV_AddServerCommand(j, message)?;
         }
     }
+    Ok(())
 }
 
 /*
@@ -406,7 +409,7 @@ pub(crate) static REDIRECT: Global<Redirect> =
 /// An rcon packet arrived from the network.
 /// Shift down the remaining args
 /// Redirect all printfs
-pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: &mut msg_t) {
+pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: &mut msg_t) -> ComResult<()> {
     let valid: bool;
     let mut remaining = [0 as c_char; 1024];
 
@@ -414,7 +417,7 @@ pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: &mut msg_t) {
     let time = Com_Milliseconds() as u32;
     let st = state();
     if time < st.rcon_lasttime.wrapping_add(500) {
-        return;
+        return Ok(());
     }
     st.rcon_lasttime = time;
 
@@ -458,17 +461,18 @@ pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: &mut msg_t) {
 
         Q_strcat(remaining.as_mut_ptr(), remaining.len() as c_int, cmd_aux);
 
-        Cmd_ExecuteString(remaining.as_ptr());
+        Cmd_ExecuteString(remaining.as_ptr())?;
     }
 
     Com_EndRedirect();
+    Ok(())
 }
 
 /// A connectionless packet has four leading 0xff
 /// characters to distinguish it from a game channel.
 /// Clients that are in the game can still send
 /// connectionless packets.
-pub(crate) unsafe fn SV_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) {
+pub(crate) unsafe fn SV_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) -> ComResult<()> {
     MSG_BeginReadingOOB(msg);
     MSG_ReadLong(msg); // skip the -1 marker
 
@@ -489,11 +493,11 @@ pub(crate) unsafe fn SV_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) {
     } else if Q_stricmp(c, c!("getchallenge")) == 0 {
         SV_GetChallenge(state(), from);
     } else if Q_stricmp(c, c!("connect")) == 0 {
-        SV_DirectConnect(from);
+        SV_DirectConnect(from)?;
     } else if Q_stricmp(c, c!("ipAuthorize")) == 0 {
         SV_AuthorizeIpPacket(state(), from);
     } else if Q_stricmp(c, c!("rcon")) == 0 {
-        SVC_RemoteCommand(from, msg);
+        SVC_RemoteCommand(from, msg)?;
     } else if Q_stricmp(c, c!("disconnect")) == 0 {
         // if a client starts up a local server, we may see some spurious
         // server disconnect messages when their new server sees our final
@@ -501,16 +505,17 @@ pub(crate) unsafe fn SV_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) {
     } else {
         com_dprintf!(c!("bad connectionless packet from %s:\n%s\n"), NET_AdrToString(from), s);
     }
+    Ok(())
 }
 
 //============================================================================
 
-pub unsafe extern "C-unwind" fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) {
+pub unsafe fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) -> ComResult<()> {
     let msg = &mut *msg;
     // check for connectionless packet (0xffffffff) first
     if (*msg).cursize >= 4 && ((*msg).data as *const c_int).read_unaligned() == -1 {
-        SV_ConnectionlessPacket(from, msg);
-        return;
+        SV_ConnectionlessPacket(from, msg)?;
+        return Ok(());
     }
 
     // read the qport out of the message so we can fix up
@@ -551,15 +556,16 @@ pub unsafe extern "C-unwind" fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) 
             // reliable message, but they don't do any other processing
             if c.state != CS_ZOMBIE {
                 c.lastPacketTime = time; // don't timeout
-                SV_ExecuteClientMessage(i, msg);
+                SV_ExecuteClientMessage(i, msg)?;
             }
         }
-        return;
+        return Ok(());
     }
 
     // if we received a sequenced packet from an address we don't recognize,
     // send an out of band disconnect packet to it
     net_out_of_band_print!(NS_SERVER, from, c!("disconnect"));
+    Ok(())
 }
 
 /// Updates the cl->ping variables
@@ -611,7 +617,7 @@ pub(crate) unsafe fn SV_CalcPings(st: &mut ServerState) {
 /// When a client is normally dropped, the client_t goes into a zombie state
 /// for a few seconds to make sure any final reliable message gets resent
 /// if necessary
-pub(crate) unsafe fn SV_CheckTimeouts() {
+pub(crate) unsafe fn SV_CheckTimeouts() -> ComResult<()> {
     let time = state().svs.time;
     let droppoint = time.wrapping_sub(1000i32.wrapping_mul(sv_timeout.get().integer()));
     let zombiepoint = time.wrapping_sub(1000i32.wrapping_mul(sv_zombietime.get().integer()));
@@ -636,13 +642,14 @@ pub(crate) unsafe fn SV_CheckTimeouts() {
             // cause a timeout
             c.timeoutCount = c.timeoutCount.wrapping_add(1);
             if c.timeoutCount > 5 {
-                SV_DropClient(i, c!("timed out"));
+                SV_DropClient(i, c!("timed out"))?;
                 state().svs.clients[i].state = CS_FREE; // don't bother with zombie state
             }
         } else {
             c.timeoutCount = 0;
         }
     }
+    Ok(())
 }
 
 pub(crate) unsafe fn SV_CheckPaused(st: &ServerState) -> c_int {
@@ -674,21 +681,21 @@ pub(crate) unsafe fn SV_CheckPaused(st: &ServerState) -> c_int {
 
 /// Player movement occurs as a result of packet events, which
 /// happen before SV_Frame is called
-pub unsafe extern "C-unwind" fn SV_Frame(msec: c_int) {
+pub unsafe fn SV_Frame(msec: c_int) -> ComResult<()> {
     // the menu kills the server with this cvar
     if sv_killserver.get().integer() != 0 {
-        SV_Shutdown(c!("Server was killed.\n") as *mut c_char);
+        SV_Shutdown(c!("Server was killed.\n") as *mut c_char)?;
         Cvar_Set(c!("sv_killserver"), c!("0"));
-        return;
+        return Ok(());
     }
 
     if com_sv_running.get().integer() == 0 {
-        return;
+        return Ok(());
     }
 
     // allow pause if only the local client is connected
     if SV_CheckPaused(state()) != 0 {
-        return;
+        return Ok(());
     }
 
     // if it isn't time for the next frame, do nothing
@@ -701,7 +708,7 @@ pub unsafe extern "C-unwind" fn SV_Frame(msec: c_int) {
     st.sv.timeResidual = st.sv.timeResidual.wrapping_add(msec);
 
     if com_dedicated.get().integer() == 0 {
-        SV_BotFrame(st.svs.time.wrapping_add(st.sv.timeResidual));
+        SV_BotFrame(st.svs.time.wrapping_add(st.sv.timeResidual))?;
     }
 
     let st = state();
@@ -711,7 +718,7 @@ pub unsafe extern "C-unwind" fn SV_Frame(msec: c_int) {
         // NET_Sleep will give the OS time slices until either get a packet
         // or time enough for a server frame has gone by
         NET_Sleep(frameMsec - sv.timeResidual);
-        return;
+        return Ok(());
     }
 
     // if time is about to hit the 32nd bit, kick all clients
@@ -719,30 +726,30 @@ pub unsafe extern "C-unwind" fn SV_Frame(msec: c_int) {
     // than checking for negative time wraparound everywhere.
     // 2giga-milliseconds = 23 days, so it won't be too often
     if svs.time > 0x70000000 {
-        SV_Shutdown(c!("Restarting server due to time wrapping") as *mut c_char);
+        SV_Shutdown(c!("Restarting server due to time wrapping") as *mut c_char)?;
         Cbuf_AddText(c!("vstr nextmap\n"));
-        return;
+        return Ok(());
     }
     // this can happen considerably earlier when lots of clients play and the map doesn't change
     if svs.nextSnapshotEntities >= 0x7FFFFFFE_i32.wrapping_sub(svs.numSnapshotEntities()) {
-        SV_Shutdown(c!("Restarting server due to numSnapshotEntities wrapping") as *mut c_char);
+        SV_Shutdown(c!("Restarting server due to numSnapshotEntities wrapping") as *mut c_char)?;
         Cbuf_AddText(c!("vstr nextmap\n"));
-        return;
+        return Ok(());
     }
 
     if sv.restartTime != 0 && svs.time >= sv.restartTime {
         sv.restartTime = 0;
         Cbuf_AddText(c!("map_restart 0\n"));
-        return;
+        return Ok(());
     }
 
     // update infostrings if anything has been changed
     if cvar_modifiedFlags & CVAR_SERVERINFO != 0 {
-        SV_SetConfigstring(CS_SERVERINFO, Cvar_InfoString(CVAR_SERVERINFO));
+        SV_SetConfigstring(CS_SERVERINFO, Cvar_InfoString(CVAR_SERVERINFO))?;
         cvar_modifiedFlags &= !CVAR_SERVERINFO;
     }
     if cvar_modifiedFlags & CVAR_SYSTEMINFO != 0 {
-        SV_SetConfigstring(CS_SYSTEMINFO, Cvar_InfoString_Big(CVAR_SYSTEMINFO));
+        SV_SetConfigstring(CS_SYSTEMINFO, Cvar_InfoString_Big(CVAR_SYSTEMINFO))?;
         cvar_modifiedFlags &= !CVAR_SYSTEMINFO;
     }
 
@@ -756,7 +763,7 @@ pub unsafe extern "C-unwind" fn SV_Frame(msec: c_int) {
     SV_CalcPings(state());
 
     if com_dedicated.get().integer() != 0 {
-        SV_BotFrame(state().svs.time);
+        SV_BotFrame(state().svs.time)?;
     }
 
     // run the game simulation in chunks
@@ -769,7 +776,7 @@ pub unsafe extern "C-unwind" fn SV_Frame(msec: c_int) {
         st.svs.time = st.svs.time.wrapping_add(frameMsec);
 
         // let everything in the world think and move
-        vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time]);
+        vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time])?;
     }
 
     if com_speeds.get().integer() != 0 {
@@ -777,11 +784,12 @@ pub unsafe extern "C-unwind" fn SV_Frame(msec: c_int) {
     }
 
     // check timeouts
-    SV_CheckTimeouts();
+    SV_CheckTimeouts()?;
 
     // send messages back to the clients
     SV_SendClientMessages(state());
 
     // send a heartbeat to the master if needed
     SV_MasterHeartbeat(state());
+    Ok(())
 }
