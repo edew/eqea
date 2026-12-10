@@ -49,25 +49,29 @@ const SB_NAME_X: c_int = SB_SCORELINE_X + 22 * BIGCHAR_WIDTH; // width 15
 //
 //  wins/losses are drawn on bot icon now
 
-/// true if local client has been displayed
-static mut localClient: qboolean = qfalse;
-
-unsafe fn clientinfo(n: c_int) -> *mut clientInfo_t {
+unsafe fn clientinfo(mut cx: Cx, n: c_int) -> *mut clientInfo_t {
     // wrapping: CG_BreathPuffs forms &cgs.clientinfo[65] for a corpse and
     // never reads it (the C's pointer; .offset() past the array is UB in Rust)
-    (addr_of_mut!(cgs.clientinfo) as *mut clientInfo_t).wrapping_offset(n as isize)
+    (addr_of_mut!(cx.cgs.clientinfo) as *mut clientInfo_t).wrapping_offset(n as isize)
 }
 
-unsafe fn CG_DrawClientScore(y: c_int, score: *mut score_t, color: *mut f32, fade: f32, largeFormat: qboolean) {
+unsafe fn CG_DrawClientScore(
+    mut cx: Cx,
+    y: c_int,
+    score: *mut score_t,
+    color: *mut f32,
+    fade: f32,
+    largeFormat: qboolean,
+) {
     let mut string = [0 as c_char; 1024];
     let mut headAngles: vec3_t = [0.0; 3];
 
-    if (*score).client < 0 || (*score).client >= cgs.maxclients {
+    if (*score).client < 0 || (*score).client >= cx.cgs.maxclients {
         com_printf!(c!("Bad score->client: %i\n"), (*score).client);
         return;
     }
 
-    let ci = clientinfo((*score).client);
+    let ci = clientinfo(cx, (*score).client);
 
     let iconx = SB_BOTICON_X + (SB_RATING_WIDTH / 2);
     let headx = SB_HEAD_X + (SB_RATING_WIDTH / 2);
@@ -75,9 +79,9 @@ unsafe fn CG_DrawClientScore(y: c_int, score: *mut score_t, color: *mut f32, fad
     // draw the handicap or bot skill marker (unless player has flag)
     let flag = |team: c_int| {
         if largeFormat != 0 {
-            CG_DrawFlagModel(iconx as f32, (y - (32 - BIGCHAR_HEIGHT) / 2) as f32, 32.0, 32.0, team, qfalse);
+            CG_DrawFlagModel(cx, iconx as f32, (y - (32 - BIGCHAR_HEIGHT) / 2) as f32, 32.0, 32.0, team, qfalse);
         } else {
-            CG_DrawFlagModel(iconx as f32, y as f32, 16.0, 16.0, team, qfalse);
+            CG_DrawFlagModel(cx, iconx as f32, y as f32, 16.0, 16.0, team, qfalse);
         }
     };
     if (*ci).powerups & (1 << PW_NEUTRALFLAG) != 0 {
@@ -88,30 +92,30 @@ unsafe fn CG_DrawClientScore(y: c_int, score: *mut score_t, color: *mut f32, fad
         flag(TEAM_BLUE);
     } else {
         if (*ci).botSkill > 0 && (*ci).botSkill <= 5 {
-            if cg_drawIcons.integer != 0 {
-                let shader = cgs.media.botSkillShaders[((*ci).botSkill - 1) as usize];
+            if cx.cv.cg_drawIcons.integer != 0 {
+                let shader = cx.cgs.media.botSkillShaders[((*ci).botSkill - 1) as usize];
                 if largeFormat != 0 {
-                    CG_DrawPic(iconx as f32, (y - (32 - BIGCHAR_HEIGHT) / 2) as f32, 32.0, 32.0, shader);
+                    CG_DrawPic(cx, iconx as f32, (y - (32 - BIGCHAR_HEIGHT) / 2) as f32, 32.0, 32.0, shader);
                 } else {
-                    CG_DrawPic(iconx as f32, y as f32, 16.0, 16.0, shader);
+                    CG_DrawPic(cx, iconx as f32, y as f32, 16.0, 16.0, shader);
                 }
             }
         } else if (*ci).handicap < 100 {
             com_sprintf!(string.as_mut_ptr(), size_of_val(&string) as c_int, c!("%i"), (*ci).handicap);
-            if cgs.gametype == GT_TOURNAMENT {
-                CG_DrawSmallStringColor(iconx, y - SMALLCHAR_HEIGHT / 2, string.as_ptr(), color);
+            if cx.cgs.gametype == GT_TOURNAMENT {
+                CG_DrawSmallStringColor(cx, iconx, y - SMALLCHAR_HEIGHT / 2, string.as_ptr(), color);
             } else {
-                CG_DrawSmallStringColor(iconx, y, string.as_ptr(), color);
+                CG_DrawSmallStringColor(cx, iconx, y, string.as_ptr(), color);
             }
         }
 
         // draw the wins / losses
-        if cgs.gametype == GT_TOURNAMENT {
+        if cx.cgs.gametype == GT_TOURNAMENT {
             com_sprintf!(string.as_mut_ptr(), size_of_val(&string) as c_int, c!("%i/%i"), (*ci).wins, (*ci).losses);
             if (*ci).handicap < 100 && (*ci).botSkill == 0 {
-                CG_DrawSmallStringColor(iconx, y + SMALLCHAR_HEIGHT / 2, string.as_ptr(), color);
+                CG_DrawSmallStringColor(cx, iconx, y + SMALLCHAR_HEIGHT / 2, string.as_ptr(), color);
             } else {
-                CG_DrawSmallStringColor(iconx, y, string.as_ptr(), color);
+                CG_DrawSmallStringColor(cx, iconx, y, string.as_ptr(), color);
             }
         }
     }
@@ -121,6 +125,7 @@ unsafe fn CG_DrawClientScore(y: c_int, score: *mut score_t, color: *mut f32, fad
     headAngles[YAW] = 180.0;
     if largeFormat != 0 {
         CG_DrawHead(
+            cx,
             headx as f32,
             (y - (ICON_SIZE - BIGCHAR_HEIGHT) / 2) as f32,
             ICON_SIZE as f32,
@@ -129,7 +134,7 @@ unsafe fn CG_DrawClientScore(y: c_int, score: *mut score_t, color: *mut f32, fad
             headAngles.as_mut_ptr(),
         );
     } else {
-        CG_DrawHead(headx as f32, y as f32, 16.0, 16.0, (*score).client, headAngles.as_mut_ptr());
+        CG_DrawHead(cx, headx as f32, y as f32, 16.0, 16.0, (*score).client, headAngles.as_mut_ptr());
     }
 
     #[cfg(missionpack)]
@@ -137,9 +142,9 @@ unsafe fn CG_DrawClientScore(y: c_int, score: *mut score_t, color: *mut f32, fad
         // draw the team task
         if (*ci).teamTask != TEAMTASK_NONE as c_int {
             if (*ci).teamTask == TEAMTASK_OFFENSE as c_int {
-                CG_DrawPic((headx + 48) as f32, y as f32, 16.0, 16.0, cgs.media.assaultShader);
+                CG_DrawPic(cx, (headx + 48) as f32, y as f32, 16.0, 16.0, cx.cgs.media.assaultShader);
             } else if (*ci).teamTask == TEAMTASK_DEFENSE as c_int {
-                CG_DrawPic((headx + 48) as f32, y as f32, 16.0, 16.0, cgs.media.defendShader);
+                CG_DrawPic(cx, (headx + 48) as f32, y as f32, 16.0, 16.0, cx.cgs.media.defendShader);
             }
         }
     }
@@ -168,15 +173,15 @@ unsafe fn CG_DrawClientScore(y: c_int, score: *mut score_t, color: *mut f32, fad
     }
 
     // highlight your position
-    if (*score).client == (*cg.snap).ps.clientNum {
+    if (*score).client == (*cx.cg.snap).ps.clientNum {
         let mut hcolor = [0f32; 4];
 
-        localClient = qtrue;
+        cx.localClient = qtrue;
 
-        let rank = if (*cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_SPECTATOR || cgs.gametype >= GT_TEAM {
+        let rank = if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_SPECTATOR || cx.cgs.gametype >= GT_TEAM {
             -1
         } else {
-            (*cg.snap).ps.persistant[PERS_RANK as usize] & !RANK_TIED_FLAG
+            (*cx.cg.snap).ps.persistant[PERS_RANK as usize] & !RANK_TIED_FLAG
         };
         if rank == 0 {
             hcolor[0] = 0.0;
@@ -198,6 +203,7 @@ unsafe fn CG_DrawClientScore(y: c_int, score: *mut score_t, color: *mut f32, fad
 
         hcolor[3] = (fade as f64 * 0.7) as f32;
         CG_FillRect(
+            cx,
             (SB_SCORELINE_X + BIGCHAR_WIDTH + (SB_RATING_WIDTH / 2)) as f32,
             y as f32,
             (640 - SB_SCORELINE_X - BIGCHAR_WIDTH) as f32,
@@ -206,22 +212,29 @@ unsafe fn CG_DrawClientScore(y: c_int, score: *mut score_t, color: *mut f32, fad
         );
     }
 
-    CG_DrawBigString(SB_SCORELINE_X + (SB_RATING_WIDTH / 2), y, string.as_ptr(), fade);
+    CG_DrawBigString(cx, SB_SCORELINE_X + (SB_RATING_WIDTH / 2), y, string.as_ptr(), fade);
 
     // add the "ready" marker for intermission exiting
-    if (*cg.snap).ps.stats[STAT_CLIENTS_READY as usize] & 1i32.wrapping_shl((*score).client as u32) != 0 {
-        CG_DrawBigStringColor(iconx, y, c!("READY"), color);
+    if (*cx.cg.snap).ps.stats[STAT_CLIENTS_READY as usize] & 1i32.wrapping_shl((*score).client as u32) != 0 {
+        CG_DrawBigStringColor(cx, iconx, y, c!("READY"), color);
     }
 }
 
-unsafe fn CG_TeamScoreboard(y: c_int, team: team_t, fade: f32, maxClients: c_int, lineHeight: c_int) -> c_int {
+unsafe fn CG_TeamScoreboard(
+    mut cx: Cx,
+    y: c_int,
+    team: team_t,
+    fade: f32,
+    maxClients: c_int,
+    lineHeight: c_int,
+) -> c_int {
     let mut color: [f32; 4] = [1.0, 1.0, 1.0, fade];
 
     let mut count: c_int = 0;
     let mut i: c_int = 0;
-    while i < cg.numScores && count < maxClients {
-        let score = (addr_of_mut!(cg.scores) as *mut score_t).offset(i as isize);
-        let ci = clientinfo((*score).client);
+    while i < cx.cg.numScores && count < maxClients {
+        let score = (addr_of_mut!(cx.cg.scores) as *mut score_t).offset(i as isize);
+        let ci = clientinfo(cx, (*score).client);
         i += 1;
 
         if team != (*ci).team {
@@ -229,6 +242,7 @@ unsafe fn CG_TeamScoreboard(y: c_int, team: team_t, fade: f32, maxClients: c_int
         }
 
         CG_DrawClientScore(
+            cx,
             y + lineHeight * count,
             score,
             color.as_mut_ptr(),
@@ -243,7 +257,7 @@ unsafe fn CG_TeamScoreboard(y: c_int, team: team_t, fade: f32, maxClients: c_int
 }
 
 /// CG_DrawOldScoreboard: draw the normal in-game scoreboard
-pub unsafe extern "C" fn CG_DrawOldScoreboard() -> qboolean {
+pub unsafe extern "C" fn CG_DrawOldScoreboard(mut cx: Cx) -> qboolean {
     let fade: f32;
     let fadeColor: *mut f32;
     let mut s: *const c_char;
@@ -258,88 +272,88 @@ pub unsafe extern "C" fn CG_DrawOldScoreboard() -> qboolean {
     let bottomBorderSize: c_int;
 
     // don't draw amuthing if the menu or console is up
-    if cg_paused.integer != 0 {
-        cg.deferredPlayerLoading = 0;
+    if cx.cv.cg_paused.integer != 0 {
+        cx.cg.deferredPlayerLoading = 0;
         return qfalse;
     }
 
-    if cgs.gametype == GT_SINGLE_PLAYER && cg.predictedPlayerState.pm_type == PM_INTERMISSION as c_int {
-        cg.deferredPlayerLoading = 0;
+    if cx.cgs.gametype == GT_SINGLE_PLAYER && cx.cg.predictedPlayerState.pm_type == PM_INTERMISSION as c_int {
+        cx.cg.deferredPlayerLoading = 0;
         return qfalse;
     }
 
     // don't draw scoreboard during death while warmup up
-    if cg.warmup != 0 && cg.showScores == 0 {
+    if cx.cg.warmup != 0 && cx.cg.showScores == 0 {
         return qfalse;
     }
 
-    if cg.showScores != 0
-        || cg.predictedPlayerState.pm_type == PM_DEAD as c_int
-        || cg.predictedPlayerState.pm_type == PM_INTERMISSION as c_int
+    if cx.cg.showScores != 0
+        || cx.cg.predictedPlayerState.pm_type == PM_DEAD as c_int
+        || cx.cg.predictedPlayerState.pm_type == PM_INTERMISSION as c_int
     {
         fade = 1.0;
         fadeColor = addr_of_mut!(colorWhite) as *mut f32;
     } else {
-        fadeColor = CG_FadeColor(cg.scoreFadeTime, FADE_TIME);
+        fadeColor = CG_FadeColor(cx, cx.cg.scoreFadeTime, FADE_TIME);
 
         if fadeColor.is_null() {
             // next time scoreboard comes up, don't print killer
-            cg.deferredPlayerLoading = 0;
-            cg.killerName[0] = 0;
+            cx.cg.deferredPlayerLoading = 0;
+            cx.cg.killerName[0] = 0;
             return qfalse;
         }
         fade = *fadeColor;
     }
 
     // fragged by ... line
-    if cg.killerName[0] != 0 {
-        s = va!(c!("Fragged by %s"), cg.killerName.as_ptr());
+    if cx.cg.killerName[0] != 0 {
+        s = va!(c!("Fragged by %s"), cx.cg.killerName.as_ptr());
         w = CG_DrawStrlen(s) * BIGCHAR_WIDTH;
         x = (SCREEN_WIDTH - w) / 2;
         y = 40;
-        CG_DrawBigString(x, y, s, fade);
+        CG_DrawBigString(cx, x, y, s, fade);
     }
 
     // current rank
-    if cgs.gametype < GT_TEAM {
-        if (*cg.snap).ps.persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
+    if cx.cgs.gametype < GT_TEAM {
+        if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
             s = va!(
                 c!("%s place with %i"),
-                CG_PlaceString((*cg.snap).ps.persistant[PERS_RANK as usize] + 1),
-                (*cg.snap).ps.persistant[PERS_SCORE as usize],
+                CG_PlaceString(cx, (*cx.cg.snap).ps.persistant[PERS_RANK as usize] + 1),
+                (*cx.cg.snap).ps.persistant[PERS_SCORE as usize],
             );
             w = CG_DrawStrlen(s) * BIGCHAR_WIDTH;
             x = (SCREEN_WIDTH - w) / 2;
             y = 60;
-            CG_DrawBigString(x, y, s, fade);
+            CG_DrawBigString(cx, x, y, s, fade);
         }
     } else {
-        if cg.teamScores[0] == cg.teamScores[1] {
-            s = va!(c!("Teams are tied at %i"), cg.teamScores[0]);
-        } else if cg.teamScores[0] >= cg.teamScores[1] {
-            s = va!(c!("Red leads %i to %i"), cg.teamScores[0], cg.teamScores[1]);
+        if cx.cg.teamScores[0] == cx.cg.teamScores[1] {
+            s = va!(c!("Teams are tied at %i"), cx.cg.teamScores[0]);
+        } else if cx.cg.teamScores[0] >= cx.cg.teamScores[1] {
+            s = va!(c!("Red leads %i to %i"), cx.cg.teamScores[0], cx.cg.teamScores[1]);
         } else {
-            s = va!(c!("Blue leads %i to %i"), cg.teamScores[1], cg.teamScores[0]);
+            s = va!(c!("Blue leads %i to %i"), cx.cg.teamScores[1], cx.cg.teamScores[0]);
         }
 
         w = CG_DrawStrlen(s) * BIGCHAR_WIDTH;
         x = (SCREEN_WIDTH - w) / 2;
         y = 60;
-        CG_DrawBigString(x, y, s, fade);
+        CG_DrawBigString(cx, x, y, s, fade);
     }
 
     // scoreboard
     y = SB_HEADER;
 
-    CG_DrawPic((SB_SCORE_X + (SB_RATING_WIDTH / 2)) as f32, y as f32, 64.0, 32.0, cgs.media.scoreboardScore);
-    CG_DrawPic((SB_PING_X - (SB_RATING_WIDTH / 2)) as f32, y as f32, 64.0, 32.0, cgs.media.scoreboardPing);
-    CG_DrawPic((SB_TIME_X - (SB_RATING_WIDTH / 2)) as f32, y as f32, 64.0, 32.0, cgs.media.scoreboardTime);
-    CG_DrawPic((SB_NAME_X - (SB_RATING_WIDTH / 2)) as f32, y as f32, 64.0, 32.0, cgs.media.scoreboardName);
+    CG_DrawPic(cx, (SB_SCORE_X + (SB_RATING_WIDTH / 2)) as f32, y as f32, 64.0, 32.0, cx.cgs.media.scoreboardScore);
+    CG_DrawPic(cx, (SB_PING_X - (SB_RATING_WIDTH / 2)) as f32, y as f32, 64.0, 32.0, cx.cgs.media.scoreboardPing);
+    CG_DrawPic(cx, (SB_TIME_X - (SB_RATING_WIDTH / 2)) as f32, y as f32, 64.0, 32.0, cx.cgs.media.scoreboardTime);
+    CG_DrawPic(cx, (SB_NAME_X - (SB_RATING_WIDTH / 2)) as f32, y as f32, 64.0, 32.0, cx.cgs.media.scoreboardName);
 
     y = SB_TOP;
 
     // If there are more than SB_MAXCLIENTS_NORMAL, use the interleaved scores
-    if cg.numScores > SB_MAXCLIENTS_NORMAL {
+    if cx.cg.numScores > SB_MAXCLIENTS_NORMAL {
         maxClients = SB_MAXCLIENTS_INTER;
         lineHeight = SB_INTER_HEIGHT;
         topBorderSize = 8;
@@ -351,42 +365,43 @@ pub unsafe extern "C" fn CG_DrawOldScoreboard() -> qboolean {
         bottomBorderSize = 16;
     }
 
-    localClient = qfalse;
+    cx.localClient = qfalse;
 
-    if cgs.gametype >= GT_TEAM {
+    if cx.cgs.gametype >= GT_TEAM {
         //
         // teamplay scoreboard
         //
         y += lineHeight / 2;
 
-        let (first, second) = if cg.teamScores[0] >= cg.teamScores[1] { (TEAM_RED, TEAM_BLUE) } else { (TEAM_BLUE, TEAM_RED) };
-        n1 = CG_TeamScoreboard(y, first, fade, maxClients, lineHeight);
-        CG_DrawTeamBackground(0, y - topBorderSize, 640, n1 * lineHeight + bottomBorderSize, 0.33, first);
+        let (first, second) =
+            if cx.cg.teamScores[0] >= cx.cg.teamScores[1] { (TEAM_RED, TEAM_BLUE) } else { (TEAM_BLUE, TEAM_RED) };
+        n1 = CG_TeamScoreboard(cx, y, first, fade, maxClients, lineHeight);
+        CG_DrawTeamBackground(cx, 0, y - topBorderSize, 640, n1 * lineHeight + bottomBorderSize, 0.33, first);
         y += (n1 * lineHeight) + BIGCHAR_HEIGHT;
         maxClients -= n1;
-        n2 = CG_TeamScoreboard(y, second, fade, maxClients, lineHeight);
-        CG_DrawTeamBackground(0, y - topBorderSize, 640, n2 * lineHeight + bottomBorderSize, 0.33, second);
+        n2 = CG_TeamScoreboard(cx, y, second, fade, maxClients, lineHeight);
+        CG_DrawTeamBackground(cx, 0, y - topBorderSize, 640, n2 * lineHeight + bottomBorderSize, 0.33, second);
         y += (n2 * lineHeight) + BIGCHAR_HEIGHT;
         maxClients -= n2;
-        n1 = CG_TeamScoreboard(y, TEAM_SPECTATOR, fade, maxClients, lineHeight);
+        n1 = CG_TeamScoreboard(cx, y, TEAM_SPECTATOR, fade, maxClients, lineHeight);
         y += (n1 * lineHeight) + BIGCHAR_HEIGHT;
     } else {
         //
         // free for all scoreboard
         //
-        n1 = CG_TeamScoreboard(y, TEAM_FREE, fade, maxClients, lineHeight);
+        n1 = CG_TeamScoreboard(cx, y, TEAM_FREE, fade, maxClients, lineHeight);
         y += (n1 * lineHeight) + BIGCHAR_HEIGHT;
-        n2 = CG_TeamScoreboard(y, TEAM_SPECTATOR, fade, maxClients - n1, lineHeight);
+        n2 = CG_TeamScoreboard(cx, y, TEAM_SPECTATOR, fade, maxClients - n1, lineHeight);
         y += (n2 * lineHeight) + BIGCHAR_HEIGHT;
     }
 
-    if localClient == 0 {
+    if cx.localClient == 0 {
         // draw local client at the bottom
         let mut i: c_int = 0;
-        while i < cg.numScores {
-            let score = (addr_of_mut!(cg.scores) as *mut score_t).offset(i as isize);
-            if (*score).client == (*cg.snap).ps.clientNum {
-                CG_DrawClientScore(y, score, fadeColor, fade, (lineHeight == SB_NORMAL_HEIGHT) as qboolean);
+        while i < cx.cg.numScores {
+            let score = (addr_of_mut!(cx.cg.scores) as *mut score_t).offset(i as isize);
+            if (*score).client == (*cx.cg.snap).ps.clientNum {
+                CG_DrawClientScore(cx, y, score, fadeColor, fade, (lineHeight == SB_NORMAL_HEIGHT) as qboolean);
                 break;
             }
             i += 1;
@@ -394,9 +409,9 @@ pub unsafe extern "C" fn CG_DrawOldScoreboard() -> qboolean {
     }
 
     // load any models that have been deferred
-    cg.deferredPlayerLoading += 1;
-    if cg.deferredPlayerLoading > 10 {
-        CG_LoadDeferredPlayers();
+    cx.cg.deferredPlayerLoading += 1;
+    if cx.cg.deferredPlayerLoading > 10 {
+        CG_LoadDeferredPlayers(cx);
     }
 
     qtrue
@@ -404,12 +419,12 @@ pub unsafe extern "C" fn CG_DrawOldScoreboard() -> qboolean {
 
 //================================================================================
 
-unsafe fn CG_CenterGiantLine(y: f32, string: *const c_char) {
+unsafe fn CG_CenterGiantLine(cx: Cx, y: f32, string: *const c_char) {
     let color: vec4_t = [1.0, 1.0, 1.0, 1.0];
 
     let x = (0.5 * (640 - GIANT_WIDTH * CG_DrawStrlen(string)) as f64) as f32;
 
-    CG_DrawStringExt(c_ftoi(x), c_ftoi(y), string, color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
+    CG_DrawStringExt(cx, c_ftoi(x), c_ftoi(y), string, color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
 }
 
 /// 632 - GIANT_WIDTH * strlen(s): size_t arithmetic, passed as an int
@@ -419,61 +434,61 @@ unsafe fn right_x(s: *const c_char) -> c_int {
 
 /// CG_DrawOldTourneyScoreboard: draw the oversize scoreboard for
 /// tournements
-pub unsafe extern "C" fn CG_DrawOldTourneyScoreboard() {
+pub unsafe extern "C" fn CG_DrawOldTourneyScoreboard(mut cx: Cx) {
     let mut s: *const c_char;
     let color: vec4_t;
 
     // request more scores regularly
-    if cg.scoresRequestTime.wrapping_add(2000) < cg.time {
-        cg.scoresRequestTime = cg.time;
+    if cx.cg.scoresRequestTime.wrapping_add(2000) < cx.cg.time {
+        cx.cg.scoresRequestTime = cx.cg.time;
         trap_SendClientCommand(c"score");
     }
 
     // draw the dialog background
     color = [0.0, 0.0, 0.0, 1.0];
-    CG_FillRect(0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, color.as_ptr());
+    CG_FillRect(cx, 0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, color.as_ptr());
 
     // print the mesage of the day
-    s = CG_ConfigString(CS_MOTD as c_int);
+    s = CG_ConfigString(cx, CS_MOTD as c_int);
     if *s == 0 {
         s = c!("Scoreboard");
     }
 
     // print optional title
-    CG_CenterGiantLine(8.0, s);
+    CG_CenterGiantLine(cx, 8.0, s);
 
     // print server time
-    let mut ones = cg.time / 1000;
+    let mut ones = cx.cg.time / 1000;
     let min = ones / 60;
     ones %= 60;
     let tens = ones / 10;
     ones %= 10;
     s = va!(c!("%i:%i%i"), min, tens, ones);
 
-    CG_CenterGiantLine(64.0, s);
+    CG_CenterGiantLine(cx, 64.0, s);
 
     // print the two scores
 
     let mut y: c_int = 160;
-    if cgs.gametype >= GT_TEAM {
+    if cx.cgs.gametype >= GT_TEAM {
         //
         // teamplay scoreboard
         //
-        CG_DrawStringExt(8, y, c!("Red Team"), color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
-        s = va!(c!("%i"), cg.teamScores[0]);
-        CG_DrawStringExt(right_x(s), y, s, color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
+        CG_DrawStringExt(cx, 8, y, c!("Red Team"), color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
+        s = va!(c!("%i"), cx.cg.teamScores[0]);
+        CG_DrawStringExt(cx, right_x(s), y, s, color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
 
         y += 64;
 
-        CG_DrawStringExt(8, y, c!("Blue Team"), color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
-        s = va!(c!("%i"), cg.teamScores[1]);
-        CG_DrawStringExt(right_x(s), y, s, color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
+        CG_DrawStringExt(cx, 8, y, c!("Blue Team"), color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
+        s = va!(c!("%i"), cx.cg.teamScores[1]);
+        CG_DrawStringExt(cx, right_x(s), y, s, color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
     } else {
         //
         // free for all scoreboard
         //
         for i in 0..MAX_CLIENTS as c_int {
-            let ci = clientinfo(i);
+            let ci = clientinfo(cx, i);
             if (*ci).infoValid == 0 {
                 continue;
             }
@@ -481,9 +496,9 @@ pub unsafe extern "C" fn CG_DrawOldTourneyScoreboard() {
                 continue;
             }
 
-            CG_DrawStringExt(8, y, (*ci).name.as_ptr(), color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
+            CG_DrawStringExt(cx, 8, y, (*ci).name.as_ptr(), color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
             s = va!(c!("%i"), (*ci).score);
-            CG_DrawStringExt(right_x(s), y, s, color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
+            CG_DrawStringExt(cx, right_x(s), y, s, color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
             y += 64;
         }
     }

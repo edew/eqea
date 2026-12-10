@@ -11,60 +11,104 @@
 use super::*;
 
 /// CG_AdjustFrom640: adjusted for resolution and screen aspect ratio
-pub unsafe extern "C" fn CG_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
+pub unsafe extern "C" fn CG_AdjustFrom640(cx: Cx, x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
     // scale for screen sizes
-    *x *= cgs.screenXScale;
-    *y *= cgs.screenYScale;
-    *w *= cgs.screenXScale;
-    *h *= cgs.screenYScale;
+    *x *= cx.cgs.screenXScale;
+    *y *= cx.cgs.screenYScale;
+    *w *= cx.cgs.screenXScale;
+    *h *= cx.cgs.screenYScale;
 }
 
 /// CG_FillRect: coordinates are 640*480 virtual values
-pub unsafe extern "C" fn CG_FillRect(mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
+pub unsafe extern "C" fn CG_FillRect(
+    cx: Cx,
+    mut x: f32,
+    mut y: f32,
+    mut width: f32,
+    mut height: f32,
+    color: *const f32,
+) {
     trap_R_SetColor(vec4_opt(color));
 
-    CG_AdjustFrom640(&mut x, &mut y, &mut width, &mut height);
-    trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 0.0, 0.0, cgs.media.whiteShader);
+    CG_AdjustFrom640(cx, &mut x, &mut y, &mut width, &mut height);
+    trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 0.0, 0.0, cx.cgs.media.whiteShader);
 
     trap_R_SetColor(None);
+}
+
+/// CG_FillRect as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+#[cfg(missionpack)]
+pub unsafe extern "C" fn CG_FillRect_cb(x: f32, y: f32, width: f32, height: f32, color: *const f32) {
+    CG_FillRect(Cx::entry(), x, y, width, height, color)
 }
 
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 /// CG_DrawSides: coords are virtual 640x480
-pub unsafe extern "C" fn CG_DrawSides(mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
-    CG_AdjustFrom640(&mut x, &mut y, &mut w, &mut h);
-    size *= cgs.screenXScale;
-    trap_R_DrawStretchPic(x, y, size, h, 0.0, 0.0, 0.0, 0.0, cgs.media.whiteShader);
-    trap_R_DrawStretchPic(x + w - size, y, size, h, 0.0, 0.0, 0.0, 0.0, cgs.media.whiteShader);
+pub unsafe extern "C" fn CG_DrawSides(cx: Cx, mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
+    CG_AdjustFrom640(cx, &mut x, &mut y, &mut w, &mut h);
+    size *= cx.cgs.screenXScale;
+    trap_R_DrawStretchPic(x, y, size, h, 0.0, 0.0, 0.0, 0.0, cx.cgs.media.whiteShader);
+    trap_R_DrawStretchPic(x + w - size, y, size, h, 0.0, 0.0, 0.0, 0.0, cx.cgs.media.whiteShader);
+}
+
+/// CG_DrawSides as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+#[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
+pub unsafe extern "C" fn CG_DrawSides_cb(x: f32, y: f32, w: f32, h: f32, size: f32) {
+    CG_DrawSides(Cx::entry(), x, y, w, h, size)
 }
 
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
-pub unsafe extern "C" fn CG_DrawTopBottom(mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
-    CG_AdjustFrom640(&mut x, &mut y, &mut w, &mut h);
-    size *= cgs.screenYScale;
-    trap_R_DrawStretchPic(x, y, w, size, 0.0, 0.0, 0.0, 0.0, cgs.media.whiteShader);
-    trap_R_DrawStretchPic(x, y + h - size, w, size, 0.0, 0.0, 0.0, 0.0, cgs.media.whiteShader);
+pub unsafe extern "C" fn CG_DrawTopBottom(cx: Cx, mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
+    CG_AdjustFrom640(cx, &mut x, &mut y, &mut w, &mut h);
+    size *= cx.cgs.screenYScale;
+    trap_R_DrawStretchPic(x, y, w, size, 0.0, 0.0, 0.0, 0.0, cx.cgs.media.whiteShader);
+    trap_R_DrawStretchPic(x, y + h - size, w, size, 0.0, 0.0, 0.0, 0.0, cx.cgs.media.whiteShader);
+}
+
+/// CG_DrawTopBottom as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+#[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
+pub unsafe extern "C" fn CG_DrawTopBottom_cb(x: f32, y: f32, w: f32, h: f32, size: f32) {
+    CG_DrawTopBottom(Cx::entry(), x, y, w, h, size)
 }
 
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 /// CG_DrawRect: coordinates are 640*480 virtual values
-pub unsafe extern "C" fn CG_DrawRect(x: f32, y: f32, width: f32, height: f32, size: f32, color: *const f32) {
+pub unsafe extern "C" fn CG_DrawRect(cx: Cx, x: f32, y: f32, width: f32, height: f32, size: f32, color: *const f32) {
     trap_R_SetColor(vec4_opt(color));
 
-    CG_DrawTopBottom(x, y, width, height, size);
-    CG_DrawSides(x, y, width, height, size);
+    CG_DrawTopBottom(cx, x, y, width, height, size);
+    CG_DrawSides(cx, x, y, width, height, size);
 
     trap_R_SetColor(None);
 }
 
+/// CG_DrawRect as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+#[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
+pub unsafe extern "C" fn CG_DrawRect_cb(x: f32, y: f32, width: f32, height: f32, size: f32, color: *const f32) {
+    CG_DrawRect(Cx::entry(), x, y, width, height, size, color)
+}
+
 /// CG_DrawPic: coordinates are 640*480 virtual values
-pub unsafe extern "C" fn CG_DrawPic(mut x: f32, mut y: f32, mut width: f32, mut height: f32, hShader: qhandle_t) {
-    CG_AdjustFrom640(&mut x, &mut y, &mut width, &mut height);
+pub unsafe extern "C" fn CG_DrawPic(
+    cx: Cx,
+    mut x: f32,
+    mut y: f32,
+    mut width: f32,
+    mut height: f32,
+    hShader: qhandle_t,
+) {
+    CG_AdjustFrom640(cx, &mut x, &mut y, &mut width, &mut height);
     trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 1.0, 1.0, hShader);
 }
 
+/// CG_DrawPic as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+#[cfg(missionpack)]
+pub unsafe extern "C" fn CG_DrawPic_cb(x: f32, y: f32, width: f32, height: f32, hShader: qhandle_t) {
+    CG_DrawPic(Cx::entry(), x, y, width, height, hShader)
+}
+
 /// CG_DrawChar: coordinates and size in 640*480 virtual screen size
-pub unsafe extern "C" fn CG_DrawChar(x: c_int, y: c_int, width: c_int, height: c_int, mut ch: c_int) {
+pub unsafe extern "C" fn CG_DrawChar(cx: Cx, x: c_int, y: c_int, width: c_int, height: c_int, mut ch: c_int) {
     ch &= 255;
 
     if ch == b' ' as c_int {
@@ -75,7 +119,7 @@ pub unsafe extern "C" fn CG_DrawChar(x: c_int, y: c_int, width: c_int, height: c
     let mut ay = y as f32;
     let mut aw = width as f32;
     let mut ah = height as f32;
-    CG_AdjustFrom640(&mut ax, &mut ay, &mut aw, &mut ah);
+    CG_AdjustFrom640(cx, &mut ax, &mut ay, &mut aw, &mut ah);
 
     let row = ch >> 4;
     let col = ch & 15;
@@ -84,13 +128,14 @@ pub unsafe extern "C" fn CG_DrawChar(x: c_int, y: c_int, width: c_int, height: c
     let fcol = (col as f64 * 0.0625) as f32;
     let size: f32 = 0.0625;
 
-    trap_R_DrawStretchPic(ax, ay, aw, ah, fcol, frow, fcol + size, frow + size, cgs.media.charsetShader);
+    trap_R_DrawStretchPic(ax, ay, aw, ah, fcol, frow, fcol + size, frow + size, cx.cgs.media.charsetShader);
 }
 
 /// CG_DrawStringExt: draws a multi-colored string with a drop shadow,
 /// optionally forcing to a fixed color. Coordinates are at 640 by 480
 /// virtual resolution.
 pub unsafe extern "C" fn CG_DrawStringExt(
+    cx: Cx,
     x: c_int,
     y: c_int,
     string: *const c_char,
@@ -125,7 +170,7 @@ pub unsafe extern "C" fn CG_DrawStringExt(
                 s = s.add(2);
                 continue;
             }
-            CG_DrawChar(xx + 2, y + 2, charWidth, charHeight, *s as c_int);
+            CG_DrawChar(cx, xx + 2, y + 2, charWidth, charHeight, *s as c_int);
             cnt += 1;
             xx += charWidth;
             s = s.add(1);
@@ -148,7 +193,7 @@ pub unsafe extern "C" fn CG_DrawStringExt(
             s = s.add(2);
             continue;
         }
-        CG_DrawChar(xx, y, charWidth, charHeight, *s as c_int);
+        CG_DrawChar(cx, xx, y, charWidth, charHeight, *s as c_int);
         xx += charWidth;
         cnt += 1;
         s = s.add(1);
@@ -156,23 +201,23 @@ pub unsafe extern "C" fn CG_DrawStringExt(
     trap_R_SetColor(None);
 }
 
-pub unsafe extern "C" fn CG_DrawBigString(x: c_int, y: c_int, s: *const c_char, alpha: f32) {
+pub unsafe extern "C" fn CG_DrawBigString(cx: Cx, x: c_int, y: c_int, s: *const c_char, alpha: f32) {
     let color: [f32; 4] = [1.0, 1.0, 1.0, alpha];
-    CG_DrawStringExt(x, y, s, color.as_ptr(), qfalse, qtrue, BIGCHAR_WIDTH, BIGCHAR_HEIGHT, 0);
+    CG_DrawStringExt(cx, x, y, s, color.as_ptr(), qfalse, qtrue, BIGCHAR_WIDTH, BIGCHAR_HEIGHT, 0);
 }
 
-pub unsafe extern "C" fn CG_DrawBigStringColor(x: c_int, y: c_int, s: *const c_char, color: *mut vec_t) {
-    CG_DrawStringExt(x, y, s, color, qtrue, qtrue, BIGCHAR_WIDTH, BIGCHAR_HEIGHT, 0);
+pub unsafe extern "C" fn CG_DrawBigStringColor(cx: Cx, x: c_int, y: c_int, s: *const c_char, color: *mut vec_t) {
+    CG_DrawStringExt(cx, x, y, s, color, qtrue, qtrue, BIGCHAR_WIDTH, BIGCHAR_HEIGHT, 0);
 }
 
-pub unsafe extern "C" fn CG_DrawSmallString(x: c_int, y: c_int, s: *const c_char, alpha: f32) {
+pub unsafe extern "C" fn CG_DrawSmallString(cx: Cx, x: c_int, y: c_int, s: *const c_char, alpha: f32) {
     let color: [f32; 4] = [1.0, 1.0, 1.0, alpha];
-    CG_DrawStringExt(x, y, s, color.as_ptr(), qfalse, qfalse, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0);
+    CG_DrawStringExt(cx, x, y, s, color.as_ptr(), qfalse, qfalse, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0);
 }
 
 #[cfg_attr(missionpack, allow(dead_code))] // !MISSIONPACK code uses it
-pub unsafe extern "C" fn CG_DrawSmallStringColor(x: c_int, y: c_int, s: *const c_char, color: *mut vec_t) {
-    CG_DrawStringExt(x, y, s, color, qtrue, qfalse, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0);
+pub unsafe extern "C" fn CG_DrawSmallStringColor(cx: Cx, x: c_int, y: c_int, s: *const c_char, color: *mut vec_t) {
+    CG_DrawStringExt(cx, x, y, s, color, qtrue, qfalse, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0);
 }
 
 /// CG_DrawStrlen: returns character count, skiping color escape codes
@@ -203,42 +248,40 @@ unsafe fn CG_TileClearBox(x: c_int, y: c_int, w: c_int, h: c_int, hShader: qhand
 }
 
 /// CG_TileClear: clear around a sized down screen
-pub unsafe extern "C" fn CG_TileClear() {
-    let w = cgs.glconfig.vidWidth;
-    let h = cgs.glconfig.vidHeight;
+pub unsafe extern "C" fn CG_TileClear(cx: Cx) {
+    let w = cx.cgs.glconfig.vidWidth;
+    let h = cx.cgs.glconfig.vidHeight;
 
-    if cg.refdef.x == 0 && cg.refdef.y == 0 && cg.refdef.width == w && cg.refdef.height == h {
+    if cx.cg.refdef.x == 0 && cx.cg.refdef.y == 0 && cx.cg.refdef.width == w && cx.cg.refdef.height == h {
         return; // full screen rendering
     }
 
-    let top = cg.refdef.y;
-    let bottom = top + cg.refdef.height - 1;
-    let left = cg.refdef.x;
-    let right = left + cg.refdef.width - 1;
+    let top = cx.cg.refdef.y;
+    let bottom = top + cx.cg.refdef.height - 1;
+    let left = cx.cg.refdef.x;
+    let right = left + cx.cg.refdef.width - 1;
 
     // clear above view screen
-    CG_TileClearBox(0, 0, w, top, cgs.media.backTileShader);
+    CG_TileClearBox(0, 0, w, top, cx.cgs.media.backTileShader);
 
     // clear below view screen
-    CG_TileClearBox(0, bottom, w, h - bottom, cgs.media.backTileShader);
+    CG_TileClearBox(0, bottom, w, h - bottom, cx.cgs.media.backTileShader);
 
     // clear left of view screen
-    CG_TileClearBox(0, top, left, bottom - top + 1, cgs.media.backTileShader);
+    CG_TileClearBox(0, top, left, bottom - top + 1, cx.cgs.media.backTileShader);
 
     // clear right of view screen
-    CG_TileClearBox(right, top, w - right, bottom - top + 1, cgs.media.backTileShader);
+    CG_TileClearBox(right, top, w - right, bottom - top + 1, cx.cgs.media.backTileShader);
 }
 
-static mut CG_FadeColor_color: vec4_t = [0.0; 4];
-
-pub unsafe extern "C" fn CG_FadeColor(startMsec: c_int, totalMsec: c_int) -> *mut f32 {
-    let color = &mut *addr_of_mut!(CG_FadeColor_color);
+pub unsafe extern "C" fn CG_FadeColor(mut cx: Cx, startMsec: c_int, totalMsec: c_int) -> *mut f32 {
+    let color = &mut *addr_of_mut!(cx.CG_FadeColor_color);
 
     if startMsec == 0 {
         return null_mut();
     }
 
-    let t = cg.time - startMsec;
+    let t = cx.cg.time - startMsec;
 
     if t >= totalMsec {
         return null_mut();
@@ -292,8 +335,12 @@ pub unsafe extern "C" fn CG_GetColorForHealth(mut health: c_int, armor: c_int, h
     }
 }
 
-pub unsafe extern "C" fn CG_ColorForHealth(hcolor: *mut vec_t) {
-    CG_GetColorForHealth((*cg.snap).ps.stats[STAT_HEALTH as usize], (*cg.snap).ps.stats[STAT_ARMOR as usize], hcolor);
+pub unsafe extern "C" fn CG_ColorForHealth(cx: Cx, hcolor: *mut vec_t) {
+    CG_GetColorForHealth(
+        (*cx.cg.snap).ps.stats[STAT_HEALTH as usize],
+        (*cx.cg.snap).ps.stats[STAT_ARMOR as usize],
+        hcolor,
+    );
 }
 
 // bk001205 - code below duplicated in q3_ui/ui-atoms.c
@@ -419,32 +466,40 @@ pub unsafe extern "C" fn UI_ProportionalStringWidth(str_: *const c_char) -> c_in
     width
 }
 
-unsafe fn UI_DrawProportionalString2(x: c_int, y: c_int, str_: *const c_char, color: *mut vec_t, sizeScale: f32, charset: qhandle_t) {
+unsafe fn UI_DrawProportionalString2(
+    cx: Cx,
+    x: c_int,
+    y: c_int,
+    str_: *const c_char,
+    color: *mut vec_t,
+    sizeScale: f32,
+    charset: qhandle_t,
+) {
     // draw the colored text
     trap_R_SetColor(vec4_opt(color));
 
-    let mut ax = x as f32 * cgs.screenXScale + cgs.screenXBias;
-    let ay = y as f32 * cgs.screenXScale;
+    let mut ax = x as f32 * cx.cgs.screenXScale + cx.cgs.screenXBias;
+    let ay = y as f32 * cx.cgs.screenXScale;
 
     let mut s = str_;
     while *s != 0 {
         let ch = (*s as c_int & 127) as usize;
         let aw: f32;
         if ch == b' ' as usize {
-            aw = PROP_SPACE_WIDTH as f32 * cgs.screenXScale * sizeScale;
+            aw = PROP_SPACE_WIDTH as f32 * cx.cgs.screenXScale * sizeScale;
         } else if propMap[ch][2] != -1 {
             let fcol = propMap[ch][0] as f32 / 256.0f32;
             let frow = propMap[ch][1] as f32 / 256.0f32;
             let fwidth = propMap[ch][2] as f32 / 256.0f32;
             let fheight = PROP_HEIGHT as f32 / 256.0f32;
-            aw = propMap[ch][2] as f32 * cgs.screenXScale * sizeScale;
-            let ah = PROP_HEIGHT as f32 * cgs.screenXScale * sizeScale;
+            aw = propMap[ch][2] as f32 * cx.cgs.screenXScale * sizeScale;
+            let ah = PROP_HEIGHT as f32 * cx.cgs.screenXScale * sizeScale;
             trap_R_DrawStretchPic(ax, ay, aw, ah, fcol, frow, fcol + fwidth, frow + fheight, charset);
         } else {
             aw = 0.0;
         }
 
-        ax += aw + PROP_GAP_WIDTH as f32 * cgs.screenXScale * sizeScale;
+        ax += aw + PROP_GAP_WIDTH as f32 * cx.cgs.screenXScale * sizeScale;
         s = s.add(1);
     }
 
@@ -459,7 +514,14 @@ pub unsafe extern "C" fn UI_ProportionalSizeScale(style: c_int) -> f32 {
     1.00
 }
 
-pub unsafe extern "C" fn UI_DrawProportionalString(mut x: c_int, y: c_int, str_: *const c_char, style: c_int, color: *mut vec_t) {
+pub unsafe extern "C" fn UI_DrawProportionalString(
+    cx: Cx,
+    mut x: c_int,
+    y: c_int,
+    str_: *const c_char,
+    style: c_int,
+    color: *mut vec_t,
+) {
     let mut drawcolor: vec4_t = [0.0; 4];
     let width: c_int;
 
@@ -484,7 +546,7 @@ pub unsafe extern "C" fn UI_DrawProportionalString(mut x: c_int, y: c_int, str_:
         drawcolor[1] = 0.0;
         drawcolor[2] = 0.0;
         drawcolor[3] = c(3);
-        UI_DrawProportionalString2(x + 2, y + 2, str_, drawcolor.as_mut_ptr(), sizeScale, cgs.media.charsetProp);
+        UI_DrawProportionalString2(cx, x + 2, y + 2, str_, drawcolor.as_mut_ptr(), sizeScale, cx.cgs.media.charsetProp);
     }
 
     if style & UI_INVERSE != 0 {
@@ -492,7 +554,7 @@ pub unsafe extern "C" fn UI_DrawProportionalString(mut x: c_int, y: c_int, str_:
         drawcolor[1] = (c(1) as f64 * 0.8) as f32;
         drawcolor[2] = (c(2) as f64 * 0.8) as f32;
         drawcolor[3] = c(3);
-        UI_DrawProportionalString2(x, y, str_, drawcolor.as_mut_ptr(), sizeScale, cgs.media.charsetProp);
+        UI_DrawProportionalString2(cx, x, y, str_, drawcolor.as_mut_ptr(), sizeScale, cx.cgs.media.charsetProp);
         return;
     }
 
@@ -501,15 +563,15 @@ pub unsafe extern "C" fn UI_DrawProportionalString(mut x: c_int, y: c_int, str_:
         drawcolor[1] = (c(1) as f64 * 0.8) as f32;
         drawcolor[2] = (c(2) as f64 * 0.8) as f32;
         drawcolor[3] = c(3);
-        UI_DrawProportionalString2(x, y, str_, color, sizeScale, cgs.media.charsetProp);
+        UI_DrawProportionalString2(cx, x, y, str_, color, sizeScale, cx.cgs.media.charsetProp);
 
         drawcolor[0] = c(0);
         drawcolor[1] = c(1);
         drawcolor[2] = c(2);
-        drawcolor[3] = (0.5 + 0.5 * ((cg.time / PULSE_DIVISOR) as f64).sin()) as f32;
-        UI_DrawProportionalString2(x, y, str_, drawcolor.as_mut_ptr(), sizeScale, cgs.media.charsetPropGlow);
+        drawcolor[3] = (0.5 + 0.5 * ((cx.cg.time / PULSE_DIVISOR) as f64).sin()) as f32;
+        UI_DrawProportionalString2(cx, x, y, str_, drawcolor.as_mut_ptr(), sizeScale, cx.cgs.media.charsetPropGlow);
         return;
     }
 
-    UI_DrawProportionalString2(x, y, str_, color, sizeScale, cgs.media.charsetProp);
+    UI_DrawProportionalString2(cx, x, y, str_, color, sizeScale, cx.cgs.media.charsetProp);
 }

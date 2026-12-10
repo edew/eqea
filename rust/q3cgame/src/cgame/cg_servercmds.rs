@@ -67,76 +67,76 @@ unsafe fn CG_ValidOrder(p: *const c_char) -> c_int {
     -1
 }
 
-unsafe fn argi(n: c_int) -> c_int {
-    atoi(CG_Argv(n))
+unsafe fn argi(cx: Cx, n: c_int) -> c_int {
+    atoi(CG_Argv(cx, n))
 }
 
 /// CG_ParseScores
-unsafe fn CG_ParseScores() {
-    cg.numScores = argi(1);
-    if cg.numScores > MAX_CLIENTS as c_int {
-        cg.numScores = MAX_CLIENTS as c_int;
+unsafe fn CG_ParseScores(mut cx: Cx) {
+    cx.cg.numScores = argi(cx, 1);
+    if cx.cg.numScores > MAX_CLIENTS as c_int {
+        cx.cg.numScores = MAX_CLIENTS as c_int;
     }
 
-    cg.teamScores[0] = argi(2);
-    cg.teamScores[1] = argi(3);
+    cx.cg.teamScores[0] = argi(cx, 2);
+    cx.cg.teamScores[1] = argi(cx, 3);
 
-    cg.scores = std::mem::zeroed();
+    cx.cg.scores = std::mem::zeroed();
     let mut i: c_int = 0;
-    while i < cg.numScores {
-        let s = addr_of_mut!(cg.scores[i as usize]);
+    while i < cx.cg.numScores {
+        let s = addr_of_mut!(cx.cg.scores[i as usize]);
         let b = i * 14;
-        (*s).client = argi(b + 4);
-        (*s).score = argi(b + 5);
-        (*s).ping = argi(b + 6);
-        (*s).time = argi(b + 7);
-        (*s).scoreFlags = argi(b + 8);
-        let powerups = argi(b + 9);
-        (*s).accuracy = argi(b + 10);
-        (*s).impressiveCount = argi(b + 11);
-        (*s).excellentCount = argi(b + 12);
-        (*s).guantletCount = argi(b + 13);
-        (*s).defendCount = argi(b + 14);
-        (*s).assistCount = argi(b + 15);
-        (*s).perfect = argi(b + 16) as qboolean;
-        (*s).captures = argi(b + 17);
+        (*s).client = argi(cx, b + 4);
+        (*s).score = argi(cx, b + 5);
+        (*s).ping = argi(cx, b + 6);
+        (*s).time = argi(cx, b + 7);
+        (*s).scoreFlags = argi(cx, b + 8);
+        let powerups = argi(cx, b + 9);
+        (*s).accuracy = argi(cx, b + 10);
+        (*s).impressiveCount = argi(cx, b + 11);
+        (*s).excellentCount = argi(cx, b + 12);
+        (*s).guantletCount = argi(cx, b + 13);
+        (*s).defendCount = argi(cx, b + 14);
+        (*s).assistCount = argi(cx, b + 15);
+        (*s).perfect = argi(cx, b + 16) as qboolean;
+        (*s).captures = argi(cx, b + 17);
 
         if (*s).client < 0 || (*s).client >= MAX_CLIENTS as c_int {
             (*s).client = 0;
         }
-        cgs.clientinfo[(*s).client as usize].score = (*s).score;
-        cgs.clientinfo[(*s).client as usize].powerups = powerups;
+        cx.cgs.clientinfo[(*s).client as usize].score = (*s).score;
+        cx.cgs.clientinfo[(*s).client as usize].powerups = powerups;
 
-        (*s).team = cgs.clientinfo[(*s).client as usize].team;
+        (*s).team = cx.cgs.clientinfo[(*s).client as usize].team;
         i += 1;
     }
     #[cfg(missionpack)]
-    CG_SetScoreSelection(null_mut());
+    CG_SetScoreSelection(cx, null_mut());
 }
 
 /// CG_ParseTeamInfo
-unsafe fn CG_ParseTeamInfo() {
-    numSortedTeamPlayers = argi(1);
+unsafe fn CG_ParseTeamInfo(mut cx: Cx) {
+    cx.numSortedTeamPlayers = argi(cx, 1);
     // unchecked in the C (see the module comment)
-    if numSortedTeamPlayers > TEAM_MAXOVERLAY as c_int {
-        numSortedTeamPlayers = TEAM_MAXOVERLAY as c_int;
+    if cx.numSortedTeamPlayers > TEAM_MAXOVERLAY as c_int {
+        cx.numSortedTeamPlayers = TEAM_MAXOVERLAY as c_int;
     }
 
     let mut i: c_int = 0;
-    while i < numSortedTeamPlayers {
-        let mut client = argi(i * 6 + 2);
+    while i < cx.numSortedTeamPlayers {
+        let mut client = argi(cx, i * 6 + 2);
         if client < 0 || client >= MAX_CLIENTS as c_int {
             client = 0;
         }
 
-        sortedTeamPlayers[i as usize] = client;
+        cx.sortedTeamPlayers[i as usize] = client;
 
-        let ci = addr_of_mut!(cgs.clientinfo[client as usize]);
-        (*ci).location = argi(i * 6 + 3);
-        (*ci).health = argi(i * 6 + 4);
-        (*ci).armor = argi(i * 6 + 5);
-        (*ci).curWeapon = argi(i * 6 + 6);
-        (*ci).powerups = argi(i * 6 + 7);
+        let ci = addr_of_mut!(cx.cgs.clientinfo[client as usize]);
+        (*ci).location = argi(cx, i * 6 + 3);
+        (*ci).health = argi(cx, i * 6 + 4);
+        (*ci).armor = argi(cx, i * 6 + 5);
+        (*ci).curWeapon = argi(cx, i * 6 + 6);
+        (*ci).powerups = argi(cx, i * 6 + 7);
         i += 1;
     }
 }
@@ -144,64 +144,64 @@ unsafe fn CG_ParseTeamInfo() {
 /// CG_ParseServerinfo: this is called explicitly when the gamestate is
 /// first received, and whenever the server updates any serverinfo flagged
 /// cvars
-pub unsafe extern "C" fn CG_ParseServerinfo() {
-    let info = CG_ConfigString(CS_SERVERINFO as c_int);
-    cgs.gametype = atoi(Info_ValueForKey(info, c!("g_gametype"))) as gametype_t;
-    trap_Cvar_Set(c"g_gametype", cstr(va!(c!("%i"), cgs.gametype as c_int)));
-    cgs.dmflags = atoi(Info_ValueForKey(info, c!("dmflags")));
-    cgs.teamflags = atoi(Info_ValueForKey(info, c!("teamflags")));
-    cgs.fraglimit = atoi(Info_ValueForKey(info, c!("fraglimit")));
-    cgs.capturelimit = atoi(Info_ValueForKey(info, c!("capturelimit")));
-    cgs.timelimit = atoi(Info_ValueForKey(info, c!("timelimit")));
-    cgs.maxclients = atoi(Info_ValueForKey(info, c!("sv_maxclients")));
+pub unsafe extern "C" fn CG_ParseServerinfo(mut cx: Cx) {
+    let info = CG_ConfigString(cx, CS_SERVERINFO as c_int);
+    cx.cgs.gametype = atoi(Info_ValueForKey(info, c!("g_gametype"))) as gametype_t;
+    trap_Cvar_Set(c"g_gametype", cstr(va!(c!("%i"), cx.cgs.gametype as c_int)));
+    cx.cgs.dmflags = atoi(Info_ValueForKey(info, c!("dmflags")));
+    cx.cgs.teamflags = atoi(Info_ValueForKey(info, c!("teamflags")));
+    cx.cgs.fraglimit = atoi(Info_ValueForKey(info, c!("fraglimit")));
+    cx.cgs.capturelimit = atoi(Info_ValueForKey(info, c!("capturelimit")));
+    cx.cgs.timelimit = atoi(Info_ValueForKey(info, c!("timelimit")));
+    cx.cgs.maxclients = atoi(Info_ValueForKey(info, c!("sv_maxclients")));
     let mapname = Info_ValueForKey(info, c!("mapname"));
-    com_sprintf!(cgs.mapname.as_mut_ptr(), cgs.mapname.len() as c_int, c!("maps/%s.bsp"), mapname);
-    Q_strncpyz(cgs.redTeam.as_mut_ptr(), Info_ValueForKey(info, c!("g_redTeam")), cgs.redTeam.len() as c_int);
-    trap_Cvar_Set(c"g_redTeam", cstr(cgs.redTeam.as_ptr()));
-    Q_strncpyz(cgs.blueTeam.as_mut_ptr(), Info_ValueForKey(info, c!("g_blueTeam")), cgs.blueTeam.len() as c_int);
-    trap_Cvar_Set(c"g_blueTeam", cstr(cgs.blueTeam.as_ptr()));
+    com_sprintf!(cx.cgs.mapname.as_mut_ptr(), cx.cgs.mapname.len() as c_int, c!("maps/%s.bsp"), mapname);
+    Q_strncpyz(cx.cgs.redTeam.as_mut_ptr(), Info_ValueForKey(info, c!("g_redTeam")), cx.cgs.redTeam.len() as c_int);
+    trap_Cvar_Set(c"g_redTeam", cstr(cx.cgs.redTeam.as_ptr()));
+    Q_strncpyz(cx.cgs.blueTeam.as_mut_ptr(), Info_ValueForKey(info, c!("g_blueTeam")), cx.cgs.blueTeam.len() as c_int);
+    trap_Cvar_Set(c"g_blueTeam", cstr(cx.cgs.blueTeam.as_ptr()));
 }
 
 /// CG_ParseWarmup
-unsafe fn CG_ParseWarmup() {
-    let info = CG_ConfigString(CS_WARMUP as c_int);
+unsafe fn CG_ParseWarmup(mut cx: Cx) {
+    let info = CG_ConfigString(cx, CS_WARMUP as c_int);
 
     let warmup = atoi(info);
-    cg.warmupCount = -1;
+    cx.cg.warmupCount = -1;
 
-    if warmup == 0 && cg.warmup != 0 {
-    } else if warmup > 0 && cg.warmup <= 0 {
+    if warmup == 0 && cx.cg.warmup != 0 {
+    } else if warmup > 0 && cx.cg.warmup <= 0 {
         #[cfg(missionpack)]
-        if cgs.gametype >= GT_CTF && cgs.gametype <= GT_HARVESTER {
-            trap_S_StartLocalSound(cgs.media.countPrepareTeamSound, CHAN_ANNOUNCER as c_int);
+        if cx.cgs.gametype >= GT_CTF && cx.cgs.gametype <= GT_HARVESTER {
+            trap_S_StartLocalSound(cx.cgs.media.countPrepareTeamSound, CHAN_ANNOUNCER as c_int);
         } else {
-            trap_S_StartLocalSound(cgs.media.countPrepareSound, CHAN_ANNOUNCER as c_int);
+            trap_S_StartLocalSound(cx.cgs.media.countPrepareSound, CHAN_ANNOUNCER as c_int);
         }
         #[cfg(not(missionpack))]
-        trap_S_StartLocalSound(cgs.media.countPrepareSound, CHAN_ANNOUNCER as c_int);
+        trap_S_StartLocalSound(cx.cgs.media.countPrepareSound, CHAN_ANNOUNCER as c_int);
     }
 
-    cg.warmup = warmup;
+    cx.cg.warmup = warmup;
 }
 
 /// CG_SetConfigValues: called on load to set the initial values from
 /// configure strings
-pub unsafe extern "C" fn CG_SetConfigValues() {
-    cgs.scores1 = atoi(CG_ConfigString(CS_SCORES1 as c_int));
-    cgs.scores2 = atoi(CG_ConfigString(CS_SCORES2 as c_int));
-    cgs.levelStartTime = atoi(CG_ConfigString(CS_LEVEL_START_TIME as c_int));
-    if cgs.gametype == GT_CTF {
-        let s = CG_ConfigString(CS_FLAGSTATUS as c_int);
-        cgs.redflag = *s as c_int - '0' as c_int;
-        cgs.blueflag = *s.add(1) as c_int - '0' as c_int;
+pub unsafe extern "C" fn CG_SetConfigValues(mut cx: Cx) {
+    cx.cgs.scores1 = atoi(CG_ConfigString(cx, CS_SCORES1 as c_int));
+    cx.cgs.scores2 = atoi(CG_ConfigString(cx, CS_SCORES2 as c_int));
+    cx.cgs.levelStartTime = atoi(CG_ConfigString(cx, CS_LEVEL_START_TIME as c_int));
+    if cx.cgs.gametype == GT_CTF {
+        let s = CG_ConfigString(cx, CS_FLAGSTATUS as c_int);
+        cx.cgs.redflag = *s as c_int - '0' as c_int;
+        cx.cgs.blueflag = *s.add(1) as c_int - '0' as c_int;
     } else {
         #[cfg(missionpack)]
-        if cgs.gametype == GT_1FCTF {
-            let s = CG_ConfigString(CS_FLAGSTATUS as c_int);
-            cgs.flagStatus = *s as c_int - '0' as c_int;
+        if cx.cgs.gametype == GT_1FCTF {
+            let s = CG_ConfigString(cx, CS_FLAGSTATUS as c_int);
+            cx.cgs.flagStatus = *s as c_int - '0' as c_int;
         }
     }
-    cg.warmup = atoi(CG_ConfigString(CS_WARMUP as c_int));
+    cx.cg.warmup = atoi(CG_ConfigString(cx, CS_WARMUP as c_int));
 }
 
 /// strncpy(dest, src, len); dest[len] = 0, with len cut to the buffer
@@ -213,12 +213,12 @@ unsafe fn copy_part(dest: *mut c_char, size: usize, src: *const c_char, len: isi
 }
 
 /// CG_ShaderStateChanged
-pub unsafe extern "C" fn CG_ShaderStateChanged() {
+pub unsafe extern "C" fn CG_ShaderStateChanged(cx: Cx) {
     let mut originalShader = [0 as c_char; MAX_QPATH as usize];
     let mut newShader = [0 as c_char; MAX_QPATH as usize];
     let mut timeOffset = [0 as c_char; 16];
 
-    let mut o = CG_ConfigString(CS_SHADERSTATE as c_int);
+    let mut o = CG_ConfigString(cx, CS_SHADERSTATE as c_int);
     while !o.is_null() && *o != 0 {
         let mut n = strstr(o, c!("="));
         if !n.is_null() && *n != 0 {
@@ -244,115 +244,111 @@ pub unsafe extern "C" fn CG_ShaderStateChanged() {
 }
 
 /// CG_ConfigStringModified
-unsafe fn CG_ConfigStringModified() {
-    let num = argi(1);
+unsafe fn CG_ConfigStringModified(mut cx: Cx) {
+    let num = argi(cx, 1);
 
     // get the gamestate from the client system, which will have the
     // new configstring already integrated
-    trap_GetGameState(&mut cgs.gameState);
+    trap_GetGameState(&mut cx.cgs.gameState);
 
     // look up the individual string that was modified
-    let str_ = CG_ConfigString(num);
+    let str_ = CG_ConfigString(cx, num);
 
     // do something with it if necessary
     if num == CS_MUSIC as c_int {
-        CG_StartMusic();
+        CG_StartMusic(cx);
     } else if num == CS_SERVERINFO as c_int {
-        CG_ParseServerinfo();
+        CG_ParseServerinfo(cx);
     } else if num == CS_WARMUP as c_int {
-        CG_ParseWarmup();
+        CG_ParseWarmup(cx);
     } else if num == CS_SCORES1 as c_int {
-        cgs.scores1 = atoi(str_);
+        cx.cgs.scores1 = atoi(str_);
     } else if num == CS_SCORES2 as c_int {
-        cgs.scores2 = atoi(str_);
+        cx.cgs.scores2 = atoi(str_);
     } else if num == CS_LEVEL_START_TIME as c_int {
-        cgs.levelStartTime = atoi(str_);
+        cx.cgs.levelStartTime = atoi(str_);
     } else if num == CS_VOTE_TIME as c_int {
-        cgs.voteTime = atoi(str_);
-        cgs.voteModified = qtrue;
+        cx.cgs.voteTime = atoi(str_);
+        cx.cgs.voteModified = qtrue;
     } else if num == CS_VOTE_YES as c_int {
-        cgs.voteYes = atoi(str_);
-        cgs.voteModified = qtrue;
+        cx.cgs.voteYes = atoi(str_);
+        cx.cgs.voteModified = qtrue;
     } else if num == CS_VOTE_NO as c_int {
-        cgs.voteNo = atoi(str_);
-        cgs.voteModified = qtrue;
+        cx.cgs.voteNo = atoi(str_);
+        cx.cgs.voteModified = qtrue;
     } else if num == CS_VOTE_STRING as c_int {
-        Q_strncpyz(cgs.voteString.as_mut_ptr(), str_, cgs.voteString.len() as c_int);
+        Q_strncpyz(cx.cgs.voteString.as_mut_ptr(), str_, cx.cgs.voteString.len() as c_int);
         #[cfg(missionpack)]
-        trap_S_StartLocalSound(cgs.media.voteNow, CHAN_ANNOUNCER as c_int);
+        trap_S_StartLocalSound(cx.cgs.media.voteNow, CHAN_ANNOUNCER as c_int);
     } else if num >= CS_TEAMVOTE_TIME as c_int && num <= CS_TEAMVOTE_TIME as c_int + 1 {
         let k = (num - CS_TEAMVOTE_TIME as c_int) as usize;
-        cgs.teamVoteTime[k] = atoi(str_);
-        cgs.teamVoteModified[k] = qtrue;
+        cx.cgs.teamVoteTime[k] = atoi(str_);
+        cx.cgs.teamVoteModified[k] = qtrue;
     } else if num >= CS_TEAMVOTE_YES as c_int && num <= CS_TEAMVOTE_YES as c_int + 1 {
         let k = (num - CS_TEAMVOTE_YES as c_int) as usize;
-        cgs.teamVoteYes[k] = atoi(str_);
-        cgs.teamVoteModified[k] = qtrue;
+        cx.cgs.teamVoteYes[k] = atoi(str_);
+        cx.cgs.teamVoteModified[k] = qtrue;
     } else if num >= CS_TEAMVOTE_NO as c_int && num <= CS_TEAMVOTE_NO as c_int + 1 {
         let k = (num - CS_TEAMVOTE_NO as c_int) as usize;
-        cgs.teamVoteNo[k] = atoi(str_);
-        cgs.teamVoteModified[k] = qtrue;
+        cx.cgs.teamVoteNo[k] = atoi(str_);
+        cx.cgs.teamVoteModified[k] = qtrue;
     } else if num >= CS_TEAMVOTE_STRING as c_int && num <= CS_TEAMVOTE_STRING as c_int + 1 {
         let k = (num - CS_TEAMVOTE_STRING as c_int) as usize;
         // the C gives the size of both strings (see the module comment)
-        let each = std::mem::size_of_val(&cgs.teamVoteString[0]);
-        let all = std::mem::size_of_val(&cgs.teamVoteString);
-        Q_strncpyz(
-            (addr_of_mut!(cgs.teamVoteString) as *mut c_char).add(k * each),
-            str_,
-            (all - k * each) as c_int,
-        );
+        let each = std::mem::size_of_val(&cx.cgs.teamVoteString[0]);
+        let all = std::mem::size_of_val(&cx.cgs.teamVoteString);
+        Q_strncpyz((addr_of_mut!(cx.cgs.teamVoteString) as *mut c_char).add(k * each), str_, (all - k * each) as c_int);
         #[cfg(missionpack)]
-        trap_S_StartLocalSound(cgs.media.voteNow, CHAN_ANNOUNCER as c_int);
+        trap_S_StartLocalSound(cx.cgs.media.voteNow, CHAN_ANNOUNCER as c_int);
     } else if num == CS_INTERMISSION as c_int {
-        cg.intermissionStarted = atoi(str_) as qboolean;
+        cx.cg.intermissionStarted = atoi(str_) as qboolean;
     } else if num >= CS_MODELS as c_int && num < CS_MODELS as c_int + MAX_MODELS as c_int {
-        cgs.gameModels[(num - CS_MODELS as c_int) as usize] = trap_R_RegisterModel(cstr(str_));
+        cx.cgs.gameModels[(num - CS_MODELS as c_int) as usize] = trap_R_RegisterModel(cstr(str_));
     } else if num >= CS_SOUNDS as c_int && num < CS_SOUNDS as c_int + MAX_MODELS as c_int {
         if *str_ != b'*' as c_char {
             // player specific sounds don't register here
-            cgs.gameSounds[(num - CS_SOUNDS as c_int) as usize] = trap_S_RegisterSound(cstr(str_), false);
+            cx.cgs.gameSounds[(num - CS_SOUNDS as c_int) as usize] = trap_S_RegisterSound(cstr(str_), false);
         }
     } else if num >= CS_PLAYERS as c_int && num < CS_PLAYERS as c_int + MAX_CLIENTS as c_int {
-        CG_NewClientInfo(num - CS_PLAYERS as c_int);
-        CG_BuildSpectatorString();
+        CG_NewClientInfo(cx, num - CS_PLAYERS as c_int);
+        CG_BuildSpectatorString(cx);
     } else if num == CS_FLAGSTATUS as c_int {
-        if cgs.gametype == GT_CTF {
+        if cx.cgs.gametype == GT_CTF {
             // format is rb where its red/blue, 0 is at base, 1 is taken, 2 is dropped
-            cgs.redflag = *str_ as c_int - '0' as c_int;
-            cgs.blueflag = *str_.add(1) as c_int - '0' as c_int;
+            cx.cgs.redflag = *str_ as c_int - '0' as c_int;
+            cx.cgs.blueflag = *str_.add(1) as c_int - '0' as c_int;
         } else {
             #[cfg(missionpack)]
-            if cgs.gametype == GT_1FCTF {
-                cgs.flagStatus = *str_ as c_int - '0' as c_int;
+            if cx.cgs.gametype == GT_1FCTF {
+                cx.cgs.flagStatus = *str_ as c_int - '0' as c_int;
             }
         }
     } else if num == CS_SHADERSTATE as c_int {
-        CG_ShaderStateChanged();
+        CG_ShaderStateChanged(cx);
     }
 }
 
 /// CG_AddToTeamChat
-unsafe fn CG_AddToTeamChat(mut str_: *const c_char) {
-    let chatHeight = if cg_teamChatHeight.integer < TEAMCHAT_HEIGHT as c_int {
-        cg_teamChatHeight.integer
+unsafe fn CG_AddToTeamChat(mut cx: Cx, mut str_: *const c_char) {
+    let chatHeight = if cx.cv.cg_teamChatHeight.integer < TEAMCHAT_HEIGHT as c_int {
+        cx.cv.cg_teamChatHeight.integer
     } else {
         TEAMCHAT_HEIGHT as c_int
     };
 
-    if chatHeight <= 0 || cg_teamChatTime.integer <= 0 {
+    if chatHeight <= 0 || cx.cv.cg_teamChatTime.integer <= 0 {
         // team chat disabled, dump into normal chat
-        cgs.teamLastChatPos = 0;
-        cgs.teamChatPos = 0;
+        cx.cgs.teamLastChatPos = 0;
+        cx.cgs.teamChatPos = 0;
         return;
     }
 
-    let msgs = addr_of_mut!(cgs.teamChatMsgs) as *mut [c_char; (TEAMCHAT_WIDTH * 3 + 1) as usize];
+    let msgs = addr_of_mut!(cx.cgs.teamChatMsgs) as *mut [c_char; (TEAMCHAT_WIDTH * 3 + 1) as usize];
     let line = |pos: c_int| -> *mut c_char { (*msgs.offset((pos % chatHeight) as isize)).as_mut_ptr() };
 
     let mut len: c_int = 0;
 
-    let mut p = line(cgs.teamChatPos);
+    let mut p = line(cx.cgs.teamChatPos);
     *p = 0;
 
     let mut lastcolor: c_char = b'7' as c_char;
@@ -367,10 +363,11 @@ unsafe fn CG_AddToTeamChat(mut str_: *const c_char) {
             }
             *p = 0;
 
-            cgs.teamChatMsgTimes[(cgs.teamChatPos % chatHeight) as usize] = cg.time;
+            let slot = (cx.cgs.teamChatPos % chatHeight) as usize;
+            cx.cgs.teamChatMsgTimes[slot] = cx.cg.time;
 
-            cgs.teamChatPos = cgs.teamChatPos.wrapping_add(1);
-            p = line(cgs.teamChatPos);
+            cx.cgs.teamChatPos = cx.cgs.teamChatPos.wrapping_add(1);
+            p = line(cx.cgs.teamChatPos);
             *p = 0;
             *p = Q_COLOR_ESCAPE as c_char;
             p = p.add(1);
@@ -400,11 +397,12 @@ unsafe fn CG_AddToTeamChat(mut str_: *const c_char) {
     }
     *p = 0;
 
-    cgs.teamChatMsgTimes[(cgs.teamChatPos % chatHeight) as usize] = cg.time;
-    cgs.teamChatPos = cgs.teamChatPos.wrapping_add(1);
+    let slot = (cx.cgs.teamChatPos % chatHeight) as usize;
+    cx.cgs.teamChatMsgTimes[slot] = cx.cg.time;
+    cx.cgs.teamChatPos = cx.cgs.teamChatPos.wrapping_add(1);
 
-    if cgs.teamChatPos.wrapping_sub(cgs.teamLastChatPos) > chatHeight {
-        cgs.teamLastChatPos = cgs.teamChatPos.wrapping_sub(chatHeight);
+    if cx.cgs.teamChatPos.wrapping_sub(cx.cgs.teamLastChatPos) > chatHeight {
+        cx.cgs.teamLastChatPos = cx.cgs.teamChatPos.wrapping_sub(chatHeight);
     }
 }
 
@@ -413,47 +411,47 @@ unsafe fn CG_AddToTeamChat(mut str_: *const c_char) {
 ///
 /// A tournement restart will clear everything, but doesn't require a
 /// reload of all the media
-unsafe fn CG_MapRestart() {
-    if cg_showmiss.integer != 0 {
+unsafe fn CG_MapRestart(mut cx: Cx) {
+    if cx.cv.cg_showmiss.integer != 0 {
         cg_printf!(c!("CG_MapRestart\n"));
     }
 
-    CG_InitLocalEntities();
-    CG_InitMarkPolys();
-    CG_ClearParticles();
+    CG_InitLocalEntities(cx);
+    CG_InitMarkPolys(cx);
+    CG_ClearParticles(cx);
 
     // make sure the "3 frags left" warnings play again
-    cg.fraglimitWarnings = 0;
+    cx.cg.fraglimitWarnings = 0;
 
-    cg.timelimitWarnings = 0;
+    cx.cg.timelimitWarnings = 0;
 
-    cg.intermissionStarted = qfalse;
+    cx.cg.intermissionStarted = qfalse;
 
-    cgs.voteTime = 0;
+    cx.cgs.voteTime = 0;
 
-    cg.mapRestart = qtrue;
+    cx.cg.mapRestart = qtrue;
 
-    CG_StartMusic();
+    CG_StartMusic(cx);
 
     trap_S_ClearLoopingSounds(true);
 
     // we really should clear more parts of cg here and stop sounds
 
     // play the "fight" sound if this is a restart without warmup
-    if cg.warmup == 0
+    if cx.cg.warmup == 0
     /* && cgs.gametype == GT_TOURNAMENT */
     {
-        trap_S_StartLocalSound(cgs.media.countFightSound, CHAN_ANNOUNCER as c_int);
-        CG_CenterPrint(c!("FIGHT!"), 120, GIANTCHAR_WIDTH as c_int * 2);
+        trap_S_StartLocalSound(cx.cgs.media.countFightSound, CHAN_ANNOUNCER as c_int);
+        CG_CenterPrint(cx, c!("FIGHT!"), 120, GIANTCHAR_WIDTH as c_int * 2);
     }
     #[cfg(missionpack)]
     {
-        if cg_singlePlayerActive.integer != 0 {
-            trap_Cvar_Set(c"ui_matchStartTime", cstr(va!(c!("%i"), cg.time)));
-            if cg_recordSPDemo.integer != 0 && *cg_recordSPDemoName.string.as_ptr() != 0 {
+        if cx.cv.cg_singlePlayerActive.integer != 0 {
+            trap_Cvar_Set(c"ui_matchStartTime", cstr(va!(c!("%i"), cx.cg.time)));
+            if cx.cv.cg_recordSPDemo.integer != 0 && *cx.cv.cg_recordSPDemoName.string.as_ptr() != 0 {
                 trap_SendConsoleCommand(cstr(va!(
                     c!("set g_synchronousclients 1 ; record %s \n"),
-                    cg_recordSPDemoName.string.as_ptr(),
+                    cx.cv.cg_recordSPDemoName.string.as_ptr(),
                 )));
             }
         }
@@ -502,14 +500,11 @@ pub struct headModelVoiceChat_t {
     pub voiceChatNum: c_int,
 }
 
-#[cfg(missionpack)]
-pub static mut voiceChatLists: [voiceChatList_t; MAX_VOICEFILES] = unsafe { std::mem::zeroed() };
-#[cfg(missionpack)]
-pub static mut headModelVoiceChat: [headModelVoiceChat_t; MAX_HEADMODELS] = unsafe { std::mem::zeroed() };
 
 #[cfg(missionpack)]
 /// CG_ParseVoiceChats
 pub unsafe extern "C" fn CG_ParseVoiceChats(
+    cx: Cx,
     filename: *const c_char,
     voiceChatList: *mut voiceChatList_t,
     maxVoiceChats: c_int,
@@ -518,7 +513,7 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
     let mut buf = [0 as c_char; MAX_VOICEFILESIZE];
 
     let mut compress = qtrue;
-    if cg_buildScript.integer != 0 {
+    if cx.cv.cg_buildScript.integer != 0 {
         compress = qfalse;
     }
 
@@ -612,9 +607,9 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
 
 #[cfg(missionpack)]
 /// CG_LoadVoiceChats
-pub unsafe extern "C" fn CG_LoadVoiceChats() {
+pub unsafe extern "C" fn CG_LoadVoiceChats(mut cx: Cx) {
     let size = trap_MemoryRemaining();
-    let lists = addr_of_mut!(voiceChatLists) as *mut voiceChatList_t;
+    let lists = addr_of_mut!(cx.voiceChatLists) as *mut voiceChatList_t;
     let files = [
         c!("scripts/female1.voice"),
         c!("scripts/female2.voice"),
@@ -626,14 +621,14 @@ pub unsafe extern "C" fn CG_LoadVoiceChats() {
         c!("scripts/male5.voice"),
     ];
     for (k, f) in files.iter().enumerate() {
-        CG_ParseVoiceChats(*f, lists.add(k), MAX_VOICECHATS as c_int);
+        CG_ParseVoiceChats(cx, *f, lists.add(k), MAX_VOICECHATS as c_int);
     }
     cg_printf!(c!("voice chat memory size = %d\n"), size.wrapping_sub(trap_MemoryRemaining()));
 }
 
 #[cfg(missionpack)]
 /// CG_HeadModelVoiceChats
-pub unsafe extern "C" fn CG_HeadModelVoiceChats(filename: *mut c_char) -> c_int {
+pub unsafe extern "C" fn CG_HeadModelVoiceChats(cx: Cx, filename: *mut c_char) -> c_int {
     let mut f: fileHandle_t = 0;
     let mut buf = [0 as c_char; MAX_VOICEFILESIZE];
 
@@ -665,7 +660,7 @@ pub unsafe extern "C" fn CG_HeadModelVoiceChats(filename: *mut c_char) -> c_int 
     }
 
     for i in 0..MAX_VOICEFILES {
-        if Q_stricmp(token, voiceChatLists[i].name.as_ptr()) == 0 {
+        if Q_stricmp(token, cx.voiceChatLists[i].name.as_ptr()) == 0 {
             return i as c_int;
         }
     }
@@ -703,16 +698,16 @@ pub unsafe extern "C" fn CG_GetVoiceChat(
 
 #[cfg(missionpack)]
 /// CG_VoiceChatListForClient
-pub unsafe extern "C" fn CG_VoiceChatListForClient(mut clientNum: c_int) -> *mut voiceChatList_t {
+pub unsafe extern "C" fn CG_VoiceChatListForClient(mut cx: Cx, mut clientNum: c_int) -> *mut voiceChatList_t {
     let mut filename = [0 as c_char; MAX_QPATH as usize];
     let mut headModelName = [0 as c_char; MAX_QPATH as usize];
-    let lists = addr_of_mut!(voiceChatLists) as *mut voiceChatList_t;
-    let heads = addr_of_mut!(headModelVoiceChat) as *mut headModelVoiceChat_t;
+    let lists = addr_of_mut!(cx.voiceChatLists) as *mut voiceChatList_t;
+    let heads = addr_of_mut!(cx.headModelVoiceChat) as *mut headModelVoiceChat_t;
 
     if clientNum < 0 || clientNum >= MAX_CLIENTS as c_int {
         clientNum = 0;
     }
-    let ci = addr_of_mut!(cgs.clientinfo[clientNum as usize]);
+    let ci = addr_of_mut!(cx.cgs.clientinfo[clientNum as usize]);
 
     for k in 0..2 {
         let hm = (*ci).headModelName.as_ptr();
@@ -750,7 +745,7 @@ pub unsafe extern "C" fn CG_VoiceChatListForClient(mut clientNum: c_int) -> *mut
                     c!("scripts/%s.vc"),
                     headModelName.as_ptr(),
                 );
-                let voiceChatNum = CG_HeadModelVoiceChats(filename.as_mut_ptr());
+                let voiceChatNum = CG_HeadModelVoiceChats(cx, filename.as_mut_ptr());
                 if voiceChatNum == -1 {
                     break;
                 }
@@ -829,53 +824,57 @@ pub struct bufferedVoiceChat_t {
 }
 
 #[cfg(missionpack)]
-pub static mut voiceChatBuffer: [bufferedVoiceChat_t; MAX_VOICECHATBUFFER as usize] = unsafe { std::mem::zeroed() };
-
-#[cfg(missionpack)]
 /// CG_PlayVoiceChat
-pub unsafe extern "C" fn CG_PlayVoiceChat(vchat: *mut bufferedVoiceChat_t) {
+pub unsafe extern "C" fn CG_PlayVoiceChat(mut cx: Cx, vchat: *mut bufferedVoiceChat_t) {
     #[cfg(missionpack)]
     {
         // if we are going into the intermission, don't start any voices
-        if cg.intermissionStarted != 0 {
+        if cx.cg.intermissionStarted != 0 {
             return;
         }
 
-        if cg_noVoiceChats.integer == 0 {
+        if cx.cv.cg_noVoiceChats.integer == 0 {
             trap_S_StartLocalSound((*vchat).snd, CHAN_VOICE as c_int);
-            if (*vchat).clientNum != (*cg.snap).ps.clientNum {
+            if (*vchat).clientNum != (*cx.cg.snap).ps.clientNum {
                 let orderTask = CG_ValidOrder((*vchat).cmd.as_ptr());
                 if orderTask > 0 {
-                    cgs.acceptOrderTime = cg.time.wrapping_add(5000);
-                    Q_strncpyz(cgs.acceptVoice.as_mut_ptr(), (*vchat).cmd.as_ptr(), cgs.acceptVoice.len() as c_int);
-                    cgs.acceptTask = orderTask;
-                    cgs.acceptLeader = (*vchat).clientNum;
+                    cx.cgs.acceptOrderTime = cx.cg.time.wrapping_add(5000);
+                    Q_strncpyz(
+                        cx.cgs.acceptVoice.as_mut_ptr(),
+                        (*vchat).cmd.as_ptr(),
+                        cx.cgs.acceptVoice.len() as c_int,
+                    );
+                    cx.cgs.acceptTask = orderTask;
+                    cx.cgs.acceptLeader = (*vchat).clientNum;
                 }
                 // see if this was an order
-                CG_ShowResponseHead();
+                CG_ShowResponseHead(cx);
             }
         }
-        if (*vchat).voiceOnly == 0 && cg_noVoiceText.integer == 0 {
-            CG_AddToTeamChat((*vchat).message.as_ptr());
+        if (*vchat).voiceOnly == 0 && cx.cv.cg_noVoiceText.integer == 0 {
+            CG_AddToTeamChat(cx, (*vchat).message.as_ptr());
             cg_printf!(c!("%s\n"), (*vchat).message.as_ptr());
         }
-        voiceChatBuffer[cg.voiceChatBufferOut as usize].snd = 0;
+        let slot = cx.cg.voiceChatBufferOut as usize;
+        cx.voiceChatBuffer[slot].snd = 0;
     }
 }
 
 /// CG_PlayBufferedVoiceChats
-pub unsafe extern "C" fn CG_PlayBufferedVoiceChats() {
+#[cfg_attr(not(missionpack), allow(unused_mut, unused_variables))]
+pub unsafe extern "C" fn CG_PlayBufferedVoiceChats(mut cx: Cx) {
     #[cfg(missionpack)]
     {
-        if cg.voiceChatTime < cg.time {
-            if cg.voiceChatBufferOut != cg.voiceChatBufferIn
-                && voiceChatBuffer[cg.voiceChatBufferOut as usize].snd != 0
+        if cx.cg.voiceChatTime < cx.cg.time {
+            if cx.cg.voiceChatBufferOut != cx.cg.voiceChatBufferIn
+                && cx.voiceChatBuffer[cx.cg.voiceChatBufferOut as usize].snd != 0
             {
                 //
-                CG_PlayVoiceChat(addr_of_mut!(voiceChatBuffer[cg.voiceChatBufferOut as usize]));
+                let slot = cx.cg.voiceChatBufferOut as usize;
+                CG_PlayVoiceChat(cx, addr_of_mut!(cx.voiceChatBuffer[slot]));
                 //
-                cg.voiceChatBufferOut = (cg.voiceChatBufferOut + 1) % MAX_VOICECHATBUFFER;
-                cg.voiceChatTime = cg.time.wrapping_add(1000);
+                cx.cg.voiceChatBufferOut = (cx.cg.voiceChatBufferOut + 1) % MAX_VOICECHATBUFFER;
+                cx.cg.voiceChatTime = cx.cg.time.wrapping_add(1000);
             }
         }
     }
@@ -883,20 +882,22 @@ pub unsafe extern "C" fn CG_PlayBufferedVoiceChats() {
 
 #[cfg(missionpack)]
 /// CG_AddBufferedVoiceChat
-pub unsafe extern "C" fn CG_AddBufferedVoiceChat(vchat: *mut bufferedVoiceChat_t) {
+pub unsafe extern "C" fn CG_AddBufferedVoiceChat(mut cx: Cx, vchat: *mut bufferedVoiceChat_t) {
     #[cfg(missionpack)]
     {
         // if we are going into the intermission, don't start any voices
-        if cg.intermissionStarted != 0 {
+        if cx.cg.intermissionStarted != 0 {
             return;
         }
 
-        voiceChatBuffer[cg.voiceChatBufferIn as usize] = *vchat;
-        cg.voiceChatBufferIn = (cg.voiceChatBufferIn + 1) % MAX_VOICECHATBUFFER;
-        if cg.voiceChatBufferIn == cg.voiceChatBufferOut {
-            CG_PlayVoiceChat(addr_of_mut!(voiceChatBuffer[cg.voiceChatBufferOut as usize]));
+        let slot = cx.cg.voiceChatBufferIn as usize;
+        cx.voiceChatBuffer[slot] = *vchat;
+        cx.cg.voiceChatBufferIn = (cx.cg.voiceChatBufferIn + 1) % MAX_VOICECHATBUFFER;
+        if cx.cg.voiceChatBufferIn == cx.cg.voiceChatBufferOut {
+            let slot = cx.cg.voiceChatBufferOut as usize;
+            CG_PlayVoiceChat(cx, addr_of_mut!(cx.voiceChatBuffer[slot]));
             // past the ring in the C (see the module comment)
-            cg.voiceChatBufferOut = (cg.voiceChatBufferOut + 1) % MAX_VOICECHATBUFFER;
+            cx.cg.voiceChatBufferOut = (cx.cg.voiceChatBufferOut + 1) % MAX_VOICECHATBUFFER;
         }
     }
 }
@@ -904,6 +905,7 @@ pub unsafe extern "C" fn CG_AddBufferedVoiceChat(vchat: *mut bufferedVoiceChat_t
 #[cfg(missionpack)]
 /// CG_VoiceChatLocal
 pub unsafe extern "C" fn CG_VoiceChatLocal(
+    mut cx: Cx,
     mode: c_int,
     voiceOnly: qboolean,
     clientNum: c_int,
@@ -918,22 +920,22 @@ pub unsafe extern "C" fn CG_VoiceChatLocal(
         let mut vchat: bufferedVoiceChat_t = std::mem::zeroed();
 
         // if we are going into the intermission, don't start any voices
-        if cg.intermissionStarted != 0 {
+        if cx.cg.intermissionStarted != 0 {
             return;
         }
 
         if clientNum < 0 || clientNum >= MAX_CLIENTS as c_int {
             clientNum = 0;
         }
-        let ci = addr_of_mut!(cgs.clientinfo[clientNum as usize]);
+        let ci = addr_of_mut!(cx.cgs.clientinfo[clientNum as usize]);
 
-        cgs.currentVoiceClient = clientNum;
+        cx.cgs.currentVoiceClient = clientNum;
 
-        let voiceChatList = CG_VoiceChatListForClient(clientNum);
+        let voiceChatList = CG_VoiceChatListForClient(cx, clientNum);
 
         if CG_GetVoiceChat(voiceChatList, cmd, &mut snd, &mut chat) != 0 {
             //
-            if mode == SAY_TEAM as c_int || cg_teamChatsOnly.integer == 0 {
+            if mode == SAY_TEAM as c_int || cx.cv.cg_teamChatsOnly.integer == 0 {
                 vchat.clientNum = clientNum;
                 vchat.snd = snd;
                 vchat.voiceOnly = voiceOnly as c_int;
@@ -954,22 +956,23 @@ pub unsafe extern "C" fn CG_VoiceChatLocal(
                     color,
                     chat,
                 );
-                CG_AddBufferedVoiceChat(&mut vchat);
+                CG_AddBufferedVoiceChat(cx, &mut vchat);
             }
         }
     }
 }
 
 /// CG_VoiceChat
-pub unsafe extern "C" fn CG_VoiceChat(mode: c_int) {
+#[cfg_attr(not(missionpack), allow(unused_variables))]
+pub unsafe extern "C" fn CG_VoiceChat(cx: Cx, mode: c_int) {
     #[cfg(missionpack)]
     {
-        let voiceOnly = argi(1);
-        let clientNum = argi(2);
-        let color = argi(3);
-        let cmd = CG_Argv(4);
+        let voiceOnly = argi(cx, 1);
+        let clientNum = argi(cx, 2);
+        let color = argi(cx, 3);
+        let cmd = CG_Argv(cx, 4);
 
-        if cg_noTaunt.integer != 0 {
+        if cx.cv.cg_noTaunt.integer != 0 {
             if strcmp(cmd, VOICECHAT_KILLINSULT.as_ptr() as *const c_char) == 0
                 || strcmp(cmd, VOICECHAT_TAUNT.as_ptr() as *const c_char) == 0
                 || strcmp(cmd, VOICECHAT_DEATHINSULT.as_ptr() as *const c_char) == 0
@@ -980,7 +983,7 @@ pub unsafe extern "C" fn CG_VoiceChat(mode: c_int) {
             }
         }
 
-        CG_VoiceChatLocal(mode, voiceOnly as qboolean, clientNum, color, cmd);
+        CG_VoiceChatLocal(cx, mode, voiceOnly as qboolean, clientNum, color, cmd);
     }
     #[cfg(not(missionpack))]
     let _ = mode;
@@ -1002,12 +1005,12 @@ unsafe fn CG_RemoveChatEscapeChar(text: *mut c_char) {
 
 /// CG_ServerCommand: the string has been tokenized and can be retrieved
 /// with Cmd_Argc() / Cmd_Argv()
-unsafe fn CG_ServerCommand() {
+unsafe fn CG_ServerCommand(mut cx: Cx) {
     let mut text = [0 as c_char; MAX_SAY_TEXT as usize];
     let is = |cmd: *const c_char, s: *const c_char| strcmp(cmd, s) == 0;
 
     // CG_Argv's one buffer: every CG_Argv call below changes what cmd holds
-    let cmd = CG_Argv(0);
+    let cmd = CG_Argv(cx, 0);
 
     if *cmd == 0 {
         // server claimed the command
@@ -1015,36 +1018,36 @@ unsafe fn CG_ServerCommand() {
     }
 
     if is(cmd, c!("cp")) {
-        CG_CenterPrint(CG_Argv(1), CENTERPRINT_Y, BIGCHAR_WIDTH as c_int);
+        CG_CenterPrint(cx, CG_Argv(cx, 1), CENTERPRINT_Y, BIGCHAR_WIDTH as c_int);
         return;
     }
 
     if is(cmd, c!("cs")) {
-        CG_ConfigStringModified();
+        CG_ConfigStringModified(cx);
         return;
     }
 
     if is(cmd, c!("print")) {
-        cg_printf!(c!("%s"), CG_Argv(1));
+        cg_printf!(c!("%s"), CG_Argv(cx, 1));
         #[cfg(missionpack)]
         {
-            let cmd = CG_Argv(1); // yes, this is obviously a hack, but so is the way we hear about
+            let cmd = CG_Argv(cx, 1); // yes, this is obviously a hack, but so is the way we hear about
                                   // votes passing or failing
             if Q_stricmpn(cmd, c!("vote failed"), 11) == 0 || Q_stricmpn(cmd, c!("team vote failed"), 16) == 0 {
-                trap_S_StartLocalSound(cgs.media.voteFailed, CHAN_ANNOUNCER as c_int);
+                trap_S_StartLocalSound(cx.cgs.media.voteFailed, CHAN_ANNOUNCER as c_int);
             } else if Q_stricmpn(cmd, c!("vote passed"), 11) == 0
                 || Q_stricmpn(cmd, c!("team vote passed"), 16) == 0
             {
-                trap_S_StartLocalSound(cgs.media.votePassed, CHAN_ANNOUNCER as c_int);
+                trap_S_StartLocalSound(cx.cgs.media.votePassed, CHAN_ANNOUNCER as c_int);
             }
         }
         return;
     }
 
     if is(cmd, c!("chat")) {
-        if cg_teamChatsOnly.integer == 0 {
-            trap_S_StartLocalSound(cgs.media.talkSound, CHAN_LOCAL_SOUND as c_int);
-            Q_strncpyz(text.as_mut_ptr(), CG_Argv(1), MAX_SAY_TEXT as c_int);
+        if cx.cv.cg_teamChatsOnly.integer == 0 {
+            trap_S_StartLocalSound(cx.cgs.media.talkSound, CHAN_LOCAL_SOUND as c_int);
+            Q_strncpyz(text.as_mut_ptr(), CG_Argv(cx, 1), MAX_SAY_TEXT as c_int);
             CG_RemoveChatEscapeChar(text.as_mut_ptr());
             cg_printf!(c!("%s\n"), text.as_ptr());
         }
@@ -1052,49 +1055,49 @@ unsafe fn CG_ServerCommand() {
     }
 
     if is(cmd, c!("tchat")) {
-        trap_S_StartLocalSound(cgs.media.talkSound, CHAN_LOCAL_SOUND as c_int);
-        Q_strncpyz(text.as_mut_ptr(), CG_Argv(1), MAX_SAY_TEXT as c_int);
+        trap_S_StartLocalSound(cx.cgs.media.talkSound, CHAN_LOCAL_SOUND as c_int);
+        Q_strncpyz(text.as_mut_ptr(), CG_Argv(cx, 1), MAX_SAY_TEXT as c_int);
         CG_RemoveChatEscapeChar(text.as_mut_ptr());
-        CG_AddToTeamChat(text.as_ptr());
+        CG_AddToTeamChat(cx, text.as_ptr());
         cg_printf!(c!("%s\n"), text.as_ptr());
         return;
     }
     if is(cmd, c!("vchat")) {
-        CG_VoiceChat(SAY_ALL as c_int);
+        CG_VoiceChat(cx, SAY_ALL as c_int);
         return;
     }
 
     if is(cmd, c!("vtchat")) {
-        CG_VoiceChat(SAY_TEAM as c_int);
+        CG_VoiceChat(cx, SAY_TEAM as c_int);
         return;
     }
 
     if is(cmd, c!("vtell")) {
-        CG_VoiceChat(SAY_TELL as c_int);
+        CG_VoiceChat(cx, SAY_TELL as c_int);
         return;
     }
 
     if is(cmd, c!("scores")) {
-        CG_ParseScores();
+        CG_ParseScores(cx);
         return;
     }
 
     if is(cmd, c!("tinfo")) {
-        CG_ParseTeamInfo();
+        CG_ParseTeamInfo(cx);
         return;
     }
 
     if is(cmd, c!("map_restart")) {
-        CG_MapRestart();
+        CG_MapRestart(cx);
         return;
     }
 
     if Q_stricmp(cmd, c!("remapShader")) == 0 {
         if trap_Argc() == 4 {
             // left to right (see the module comment)
-            let a1 = CG_Argv(1);
-            let a2 = CG_Argv(2);
-            let a3 = CG_Argv(3);
+            let a1 = CG_Argv(cx, 1);
+            let a2 = CG_Argv(cx, 2);
+            let a3 = CG_Argv(cx, 3);
             trap_R_RemapShader(cstr(a1), cstr(a2), cstr(a3));
         }
     }
@@ -1102,14 +1105,14 @@ unsafe fn CG_ServerCommand() {
     // loaddeferred can be both a servercmd and a consolecmd
     if is(cmd, c!("loaddefered")) {
         // FIXME: spelled wrong, but not changing for demo
-        CG_LoadDeferredPlayers();
+        CG_LoadDeferredPlayers(cx);
         return;
     }
 
     // clientLevelShot is sent before taking a special screenshot for
     // the menu system during development
     if is(cmd, c!("clientLevelShot")) {
-        cg.levelShot = qtrue;
+        cx.cg.levelShot = qtrue;
         return;
     }
 
@@ -1118,11 +1121,11 @@ unsafe fn CG_ServerCommand() {
 
 /// CG_ExecuteNewServerCommands: execute all of the server commands that
 /// were received along with this this snapshot.
-pub unsafe extern "C" fn CG_ExecuteNewServerCommands(latestSequence: c_int) {
-    while cgs.serverCommandSequence < latestSequence {
-        cgs.serverCommandSequence = cgs.serverCommandSequence.wrapping_add(1);
-        if trap_GetServerCommand(cgs.serverCommandSequence) {
-            CG_ServerCommand();
+pub unsafe extern "C" fn CG_ExecuteNewServerCommands(mut cx: Cx, latestSequence: c_int) {
+    while cx.cgs.serverCommandSequence < latestSequence {
+        cx.cgs.serverCommandSequence = cx.cgs.serverCommandSequence.wrapping_add(1);
+        if trap_GetServerCommand(cx.cgs.serverCommandSequence) {
+            CG_ServerCommand(cx);
         }
     }
 }

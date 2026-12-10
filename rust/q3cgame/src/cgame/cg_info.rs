@@ -7,61 +7,58 @@
 
 use super::*;
 
-const MAX_LOADING_PLAYER_ICONS: usize = 16;
-const MAX_LOADING_ITEM_ICONS: usize = 26;
+pub const MAX_LOADING_PLAYER_ICONS: usize = 16;
+pub const MAX_LOADING_ITEM_ICONS: usize = 26;
 
-static mut loadingPlayerIconCount: c_int = 0;
-static mut loadingItemIconCount: c_int = 0;
-static mut loadingPlayerIcons: [qhandle_t; MAX_LOADING_PLAYER_ICONS] = [0; MAX_LOADING_PLAYER_ICONS];
-static mut loadingItemIcons: [qhandle_t; MAX_LOADING_ITEM_ICONS] = [0; MAX_LOADING_ITEM_ICONS];
 
-unsafe fn CG_DrawLoadingIcons() {
+unsafe fn CG_DrawLoadingIcons(cx: Cx) {
     let mut n: c_int = 0;
-    while n < loadingPlayerIconCount {
+    while n < cx.loadingPlayerIconCount {
         let x = 16 + n * 78;
         let y = 324 - 40;
-        CG_DrawPic(x as f32, y as f32, 64.0, 64.0, loadingPlayerIcons[n as usize]);
+        CG_DrawPic(cx, x as f32, y as f32, 64.0, 64.0, cx.loadingPlayerIcons[n as usize]);
         n += 1;
     }
 
     n = 0;
-    while n < loadingItemIconCount {
+    while n < cx.loadingItemIconCount {
         let mut y = 400 - 40;
         if n >= 13 {
             y += 40;
         }
         let x = 16 + n % 13 * 48;
-        CG_DrawPic(x as f32, y as f32, 32.0, 32.0, loadingItemIcons[n as usize]);
+        CG_DrawPic(cx, x as f32, y as f32, 32.0, 32.0, cx.loadingItemIcons[n as usize]);
         n += 1;
     }
 }
 
-pub unsafe extern "C" fn CG_LoadingString(s: *const c_char) {
-    Q_strncpyz(cg.infoScreenText.as_mut_ptr(), s, size_of_val(&cg.infoScreenText) as c_int);
+pub unsafe extern "C" fn CG_LoadingString(mut cx: Cx, s: *const c_char) {
+    Q_strncpyz(cx.cg.infoScreenText.as_mut_ptr(), s, size_of_val(&cx.cg.infoScreenText) as c_int);
 
     trap_UpdateScreen();
 }
 
-pub unsafe extern "C" fn CG_LoadingItem(itemNum: c_int) {
+pub unsafe extern "C" fn CG_LoadingItem(mut cx: Cx, itemNum: c_int) {
     let item = (addr_of_mut!(bg_itemlist) as *mut gitem_t).offset(itemNum as isize);
 
-    if !(*item).icon.is_null() && loadingItemIconCount < MAX_LOADING_ITEM_ICONS as c_int {
-        loadingItemIcons[loadingItemIconCount as usize] = trap_R_RegisterShaderNoMip(cstr((*item).icon));
-        loadingItemIconCount += 1;
+    if !(*item).icon.is_null() && cx.loadingItemIconCount < MAX_LOADING_ITEM_ICONS as c_int {
+        let slot = cx.loadingItemIconCount as usize;
+        cx.loadingItemIcons[slot] = trap_R_RegisterShaderNoMip(cstr((*item).icon));
+        cx.loadingItemIconCount += 1;
     }
 
-    CG_LoadingString((*item).pickup_name);
+    CG_LoadingString(cx, (*item).pickup_name);
 }
 
-pub unsafe extern "C" fn CG_LoadingClient(clientNum: c_int) {
+pub unsafe extern "C" fn CG_LoadingClient(mut cx: Cx, clientNum: c_int) {
     let mut personality = [0 as c_char; MAX_QPATH as usize];
     let mut model = [0 as c_char; MAX_QPATH as usize];
     let mut iconName = [0 as c_char; MAX_QPATH as usize];
 
-    let info = CG_ConfigString(CS_PLAYERS as c_int + clientNum);
+    let info = CG_ConfigString(cx, CS_PLAYERS as c_int + clientNum);
 
-    if loadingPlayerIconCount < MAX_LOADING_PLAYER_ICONS as c_int {
-        let k = loadingPlayerIconCount as usize;
+    if cx.loadingPlayerIconCount < MAX_LOADING_PLAYER_ICONS as c_int {
+        let k = cx.loadingPlayerIconCount as usize;
         Q_strncpyz(model.as_mut_ptr(), Info_ValueForKey(info, c!("model")), size_of_val(&model) as c_int);
         let mut skin = Q_strrchr(model.as_ptr(), b'/' as c_int) as *const c_char;
         if !skin.is_null() {
@@ -73,8 +70,8 @@ pub unsafe extern "C" fn CG_LoadingClient(clientNum: c_int) {
 
         com_sprintf!(iconName.as_mut_ptr(), MAX_QPATH as c_int, c!("models/players/%s/icon_%s.tga"), model.as_ptr(), skin);
 
-        loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(iconName.as_ptr()));
-        if loadingPlayerIcons[k] == 0 {
+        cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(iconName.as_ptr()));
+        if cx.loadingPlayerIcons[k] == 0 {
             com_sprintf!(
                 iconName.as_mut_ptr(),
                 MAX_QPATH as c_int,
@@ -82,9 +79,9 @@ pub unsafe extern "C" fn CG_LoadingClient(clientNum: c_int) {
                 model.as_ptr(),
                 skin,
             );
-            loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(iconName.as_ptr()));
+            cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(iconName.as_ptr()));
         }
-        if loadingPlayerIcons[k] == 0 {
+        if cx.loadingPlayerIcons[k] == 0 {
             com_sprintf!(
                 iconName.as_mut_ptr(),
                 MAX_QPATH as c_int,
@@ -92,21 +89,21 @@ pub unsafe extern "C" fn CG_LoadingClient(clientNum: c_int) {
                 DEFAULT_MODEL.as_ptr() as *const c_char,
                 c!("default"),
             );
-            loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(iconName.as_ptr()));
+            cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(iconName.as_ptr()));
         }
-        if loadingPlayerIcons[k] != 0 {
-            loadingPlayerIconCount += 1;
+        if cx.loadingPlayerIcons[k] != 0 {
+            cx.loadingPlayerIconCount += 1;
         }
     }
 
     Q_strncpyz(personality.as_mut_ptr(), Info_ValueForKey(info, c!("n")), size_of_val(&personality) as c_int);
     Q_CleanStr(personality.as_mut_ptr());
 
-    if cgs.gametype == GT_SINGLE_PLAYER {
+    if cx.cgs.gametype == GT_SINGLE_PLAYER {
         trap_S_RegisterSound(cstr(va!(c!("sound/player/announce/%s.wav"), personality.as_ptr())), true);
     }
 
-    CG_LoadingString(personality.as_ptr());
+    CG_LoadingString(cx, personality.as_ptr());
 }
 
 /// The style of every line of CG_DrawInformation
@@ -114,12 +111,12 @@ const INFO_STYLE: c_int = UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW;
 
 /// CG_DrawInformation: draw all the status / pacifier stuff during level
 /// loading
-pub unsafe extern "C" fn CG_DrawInformation() {
+pub unsafe extern "C" fn CG_DrawInformation(cx: Cx) {
     let mut buf = [0 as c_char; 1024];
     let white = addr_of_mut!(colorWhite) as *mut vec_t;
 
-    let info = CG_ConfigString(CS_SERVERINFO as c_int);
-    let sysInfo = CG_ConfigString(CS_SYSTEMINFO as c_int);
+    let info = CG_ConfigString(cx, CS_SERVERINFO as c_int);
+    let sysInfo = CG_ConfigString(cx, CS_SYSTEMINFO as c_int);
 
     let mut s: *const c_char = Info_ValueForKey(info, c!("mapname"));
     let mut levelshot = trap_R_RegisterShaderNoMip(cstr(va!(c!("levelshots/%s.tga"), s)));
@@ -127,21 +124,38 @@ pub unsafe extern "C" fn CG_DrawInformation() {
         levelshot = trap_R_RegisterShaderNoMip(c"menu/art/unknownmap");
     }
     trap_R_SetColor(None);
-    CG_DrawPic(0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, levelshot);
+    CG_DrawPic(cx, 0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, levelshot);
 
     // blend a detail texture over it
     let detail = trap_R_RegisterShader(c"levelShotDetail");
-    trap_R_DrawStretchPic(0.0, 0.0, cgs.glconfig.vidWidth as f32, cgs.glconfig.vidHeight as f32, 0.0, 0.0, 2.5, 2.0, detail);
+    trap_R_DrawStretchPic(
+        0.0,
+        0.0,
+        cx.cgs.glconfig.vidWidth as f32,
+        cx.cgs.glconfig.vidHeight as f32,
+        0.0,
+        0.0,
+        2.5,
+        2.0,
+        detail,
+    );
 
     // draw the icons of things as they are loaded
-    CG_DrawLoadingIcons();
+    CG_DrawLoadingIcons(cx);
 
     // the first 150 rows are reserved for the client connection
     // screen to write into
-    if cg.infoScreenText[0] != 0 {
-        UI_DrawProportionalString(320, 128 - 32, va!(c!("Loading... %s"), cg.infoScreenText.as_ptr()), INFO_STYLE, white);
+    if cx.cg.infoScreenText[0] != 0 {
+        UI_DrawProportionalString(
+            cx,
+            320,
+            128 - 32,
+            va!(c!("Loading... %s"), cx.cg.infoScreenText.as_ptr()),
+            INFO_STYLE,
+            white,
+        );
     } else {
-        UI_DrawProportionalString(320, 128 - 32, c!("Awaiting snapshot..."), INFO_STYLE, white);
+        UI_DrawProportionalString(cx, 320, 128 - 32, c!("Awaiting snapshot..."), INFO_STYLE, white);
     }
 
     // draw info string information
@@ -154,20 +168,20 @@ pub unsafe extern "C" fn CG_DrawInformation() {
         // server hostname
         Q_strncpyz(buf.as_mut_ptr(), Info_ValueForKey(info, c!("sv_hostname")), 1024);
         Q_CleanStr(buf.as_mut_ptr());
-        UI_DrawProportionalString(320, y, buf.as_ptr(), INFO_STYLE, white);
+        UI_DrawProportionalString(cx, 320, y, buf.as_ptr(), INFO_STYLE, white);
         y += PROP_HEIGHT;
 
         // pure server
         s = Info_ValueForKey(sysInfo, c!("sv_pure"));
         if *s == b'1' as c_char {
-            UI_DrawProportionalString(320, y, c!("Pure Server"), INFO_STYLE, white);
+            UI_DrawProportionalString(cx, 320, y, c!("Pure Server"), INFO_STYLE, white);
             y += PROP_HEIGHT;
         }
 
         // server-specific message of the day
-        s = CG_ConfigString(CS_MOTD as c_int);
+        s = CG_ConfigString(cx, CS_MOTD as c_int);
         if *s != 0 {
-            UI_DrawProportionalString(320, y, s, INFO_STYLE, white);
+            UI_DrawProportionalString(cx, 320, y, s, INFO_STYLE, white);
             y += PROP_HEIGHT;
         }
 
@@ -176,21 +190,21 @@ pub unsafe extern "C" fn CG_DrawInformation() {
     }
 
     // map-specific message (long map name)
-    s = CG_ConfigString(CS_MESSAGE as c_int);
+    s = CG_ConfigString(cx, CS_MESSAGE as c_int);
     if *s != 0 {
-        UI_DrawProportionalString(320, y, s, INFO_STYLE, white);
+        UI_DrawProportionalString(cx, 320, y, s, INFO_STYLE, white);
         y += PROP_HEIGHT;
     }
 
     // cheats warning
     s = Info_ValueForKey(sysInfo, c!("sv_cheats"));
     if *s == b'1' as c_char {
-        UI_DrawProportionalString(320, y, c!("CHEATS ARE ENABLED"), INFO_STYLE, white);
+        UI_DrawProportionalString(cx, 320, y, c!("CHEATS ARE ENABLED"), INFO_STYLE, white);
         y += PROP_HEIGHT;
     }
 
     // game type
-    s = match cgs.gametype {
+    s = match cx.cgs.gametype {
         GT_FFA => c!("Free For All"),
         GT_SINGLE_PLAYER => c!("Single Player"),
         GT_TOURNAMENT => c!("Tournament"),
@@ -204,27 +218,27 @@ pub unsafe extern "C" fn CG_DrawInformation() {
         GT_HARVESTER => c!("Harvester"),
         _ => c!("Unknown Gametype"),
     };
-    UI_DrawProportionalString(320, y, s, INFO_STYLE, white);
+    UI_DrawProportionalString(cx, 320, y, s, INFO_STYLE, white);
     y += PROP_HEIGHT;
 
     let mut value = atoi(Info_ValueForKey(info, c!("timelimit")));
     if value != 0 {
-        UI_DrawProportionalString(320, y, va!(c!("timelimit %i"), value), INFO_STYLE, white);
+        UI_DrawProportionalString(cx, 320, y, va!(c!("timelimit %i"), value), INFO_STYLE, white);
         y += PROP_HEIGHT;
     }
 
-    if cgs.gametype < GT_CTF {
+    if cx.cgs.gametype < GT_CTF {
         value = atoi(Info_ValueForKey(info, c!("fraglimit")));
         if value != 0 {
-            UI_DrawProportionalString(320, y, va!(c!("fraglimit %i"), value), INFO_STYLE, white);
+            UI_DrawProportionalString(cx, 320, y, va!(c!("fraglimit %i"), value), INFO_STYLE, white);
             y += PROP_HEIGHT;
         }
     }
 
-    if cgs.gametype >= GT_CTF {
+    if cx.cgs.gametype >= GT_CTF {
         value = atoi(Info_ValueForKey(info, c!("capturelimit")));
         if value != 0 {
-            UI_DrawProportionalString(320, y, va!(c!("capturelimit %i"), value), INFO_STYLE, white);
+            UI_DrawProportionalString(cx, 320, y, va!(c!("capturelimit %i"), value), INFO_STYLE, white);
             #[allow(unused_assignments)]
             {
                 y += PROP_HEIGHT;

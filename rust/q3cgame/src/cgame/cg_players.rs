@@ -25,7 +25,7 @@
 
 use super::*;
 
-pub static mut cg_customSoundNames: [*mut c_char; MAX_CUSTOM_SOUNDS as usize] = {
+pub const cg_customSoundNames: [*mut c_char; MAX_CUSTOM_SOUNDS as usize] = {
     let mut a: [*mut c_char; MAX_CUSTOM_SOUNDS as usize] = [null_mut(); MAX_CUSTOM_SOUNDS as usize];
     a[0] = c!("*death1.wav") as *mut c_char;
     a[1] = c!("*death2.wav") as *mut c_char;
@@ -45,16 +45,16 @@ pub static mut cg_customSoundNames: [*mut c_char; MAX_CUSTOM_SOUNDS as usize] = 
 
 /// `&cgs.clientinfo[n]`, unchecked as in C
 #[inline(always)]
-unsafe fn clientinfo(n: c_int) -> *mut clientInfo_t {
+unsafe fn clientinfo(mut cx: Cx, n: c_int) -> *mut clientInfo_t {
     // wrapping: CG_BreathPuffs forms &cgs.clientinfo[65] for a corpse and
     // never reads it (the C's pointer; .offset() past the array is UB in Rust)
-    (addr_of_mut!(cgs.clientinfo) as *mut clientInfo_t).wrapping_offset(n as isize)
+    (addr_of_mut!(cx.cgs.clientinfo) as *mut clientInfo_t).wrapping_offset(n as isize)
 }
 
 /// `&cg_entities[n]`
 #[inline(always)]
-unsafe fn entity(n: c_int) -> *mut centity_t {
-    (addr_of_mut!(cg_entities) as *mut centity_t).offset(n as isize)
+unsafe fn entity(mut cx: Cx, n: c_int) -> *mut centity_t {
+    (addr_of_mut!(cx.cg_entities) as *mut centity_t).offset(n as isize)
 }
 
 /// the head of a vec3_t inside a struct, as the C's array decays
@@ -64,7 +64,7 @@ macro_rules! v {
     };
 }
 
-pub unsafe extern "C" fn CG_CustomSound(mut clientNum: c_int, soundName: *const c_char) -> sfxHandle_t {
+pub unsafe extern "C" fn CG_CustomSound(cx: Cx, mut clientNum: c_int, soundName: *const c_char) -> sfxHandle_t {
     let ci: *mut clientInfo_t;
     let mut i: c_int;
 
@@ -75,7 +75,7 @@ pub unsafe extern "C" fn CG_CustomSound(mut clientNum: c_int, soundName: *const 
     if clientNum < 0 || clientNum >= MAX_CLIENTS {
         clientNum = 0;
     }
-    ci = clientinfo(clientNum);
+    ci = clientinfo(cx, clientNum);
 
     i = 0;
     while i < MAX_CUSTOM_SOUNDS && !cg_customSoundNames[i as usize].is_null() {
@@ -318,6 +318,7 @@ unsafe fn CG_FileExists(filename: *const c_char) -> qboolean {
 }
 
 unsafe fn CG_FindClientModelFile(
+    cx: Cx,
     filename: *mut c_char, length: c_int, ci: *mut clientInfo_t, teamName: *const c_char, modelName: *const c_char,
     skinName: *const c_char, base: *const c_char, ext: *const c_char,
 ) -> qboolean {
@@ -325,7 +326,7 @@ unsafe fn CG_FindClientModelFile(
     let mut charactersFolder: *const c_char;
     let mut i: c_int;
 
-    if cgs.gametype >= GT_TEAM {
+    if cx.cgs.gametype >= GT_TEAM {
         match (*ci).team {
             TEAM_BLUE => {
                 team = c!("blue");
@@ -373,7 +374,7 @@ unsafe fn CG_FindClientModelFile(
             if CG_FileExists(filename) != 0 {
                 return qtrue;
             }
-            if cgs.gametype >= GT_TEAM {
+            if cx.cgs.gametype >= GT_TEAM {
                 if i == 0 && hasTeam() {
                     //								"models/players/characters/james/stroggs/lower_red.skin"
                     com_sprintf!(
@@ -445,14 +446,21 @@ unsafe fn CG_FindClientModelFile(
 }
 
 unsafe fn CG_FindClientHeadFile(
-    filename: *mut c_char, length: c_int, ci: *mut clientInfo_t, teamName: *const c_char,
-    mut headModelName: *const c_char, headSkinName: *const c_char, base: *const c_char, ext: *const c_char,
+    cx: Cx,
+    filename: *mut c_char,
+    length: c_int,
+    ci: *mut clientInfo_t,
+    teamName: *const c_char,
+    mut headModelName: *const c_char,
+    headSkinName: *const c_char,
+    base: *const c_char,
+    ext: *const c_char,
 ) -> qboolean {
     let team: *const c_char;
     let mut headsFolder: *const c_char;
     let mut i: c_int;
 
-    if cgs.gametype >= GT_TEAM {
+    if cx.cgs.gametype >= GT_TEAM {
         match (*ci).team {
             TEAM_BLUE => {
                 team = c!("blue");
@@ -504,7 +512,7 @@ unsafe fn CG_FindClientHeadFile(
             if CG_FileExists(filename) != 0 {
                 return qtrue;
             }
-            if cgs.gametype >= GT_TEAM {
+            if cx.cgs.gametype >= GT_TEAM {
                 if i == 0 && hasTeam() {
                     com_sprintf!(
                         filename,
@@ -572,20 +580,47 @@ unsafe fn CG_FindClientHeadFile(
 }
 
 unsafe fn CG_RegisterClientSkin(
-    ci: *mut clientInfo_t, teamName: *const c_char, modelName: *const c_char, skinName: *const c_char,
-    headModelName: *const c_char, headSkinName: *const c_char,
+    cx: Cx,
+    ci: *mut clientInfo_t,
+    teamName: *const c_char,
+    modelName: *const c_char,
+    skinName: *const c_char,
+    headModelName: *const c_char,
+    headSkinName: *const c_char,
 ) -> qboolean {
     let mut filename = [0 as c_char; MAX_QPATH as usize];
     let size = size_of_val(&filename) as c_int;
 
-    if CG_FindClientModelFile(filename.as_mut_ptr(), size, ci, teamName, modelName, skinName, c!("lower"), c!("skin")) != 0 {
+    if CG_FindClientModelFile(
+        cx,
+        filename.as_mut_ptr(),
+        size,
+        ci,
+        teamName,
+        modelName,
+        skinName,
+        c!("lower"),
+        c!("skin"),
+    ) != 0
+    {
         (*ci).legsSkin = trap_R_RegisterSkin(cstr(filename.as_ptr()));
     }
     if (*ci).legsSkin == 0 {
         com_printf!(c!("Leg skin load failure: %s\n"), filename.as_ptr());
     }
 
-    if CG_FindClientModelFile(filename.as_mut_ptr(), size, ci, teamName, modelName, skinName, c!("upper"), c!("skin")) != 0 {
+    if CG_FindClientModelFile(
+        cx,
+        filename.as_mut_ptr(),
+        size,
+        ci,
+        teamName,
+        modelName,
+        skinName,
+        c!("upper"),
+        c!("skin"),
+    ) != 0
+    {
         (*ci).torsoSkin = trap_R_RegisterSkin(cstr(filename.as_ptr()));
     }
     if (*ci).torsoSkin == 0 {
@@ -593,6 +628,7 @@ unsafe fn CG_RegisterClientSkin(
     }
 
     if CG_FindClientHeadFile(
+        cx,
         filename.as_mut_ptr(),
         size,
         ci,
@@ -617,8 +653,13 @@ unsafe fn CG_RegisterClientSkin(
 }
 
 unsafe fn CG_RegisterClientModelname(
-    ci: *mut clientInfo_t, modelName: *const c_char, skinName: *const c_char, headModelName: *const c_char,
-    headSkinName: *const c_char, teamName: *const c_char,
+    cx: Cx,
+    ci: *mut clientInfo_t,
+    modelName: *const c_char,
+    skinName: *const c_char,
+    headModelName: *const c_char,
+    headSkinName: *const c_char,
+    teamName: *const c_char,
 ) -> qboolean {
     let mut filename = [0 as c_char; MAX_QPATH as usize * 2];
     let headName: *const c_char;
@@ -670,7 +711,7 @@ unsafe fn CG_RegisterClientModelname(
     }
 
     // if any skins failed to load, return failure
-    if CG_RegisterClientSkin(ci, teamName, modelName, skinName, headName, headSkinName) == 0 {
+    if CG_RegisterClientSkin(cx, ci, teamName, modelName, skinName, headName, headSkinName) == 0 {
         if !teamName.is_null() && *teamName != 0 {
             com_printf!(
                 c!("Failed to load skin file: %s : %s : %s, %s : %s\n"),
@@ -695,7 +736,7 @@ unsafe fn CG_RegisterClientModelname(
                     DEFAULT_REDTEAM_NAME.as_ptr() as *const c_char,
                 );
             }
-            if CG_RegisterClientSkin(ci, newTeamName.as_ptr(), modelName, skinName, headName, headSkinName) == 0 {
+            if CG_RegisterClientSkin(cx, ci, newTeamName.as_ptr(), modelName, skinName, headName, headSkinName) == 0 {
                 com_printf!(
                     c!("Failed to load skin file: %s : %s : %s, %s : %s\n"),
                     newTeamName.as_ptr(),
@@ -722,9 +763,9 @@ unsafe fn CG_RegisterClientModelname(
         }
     }
 
-    if CG_FindClientHeadFile(fp, size, ci, teamName, headName, headSkinName, c!("icon"), c!("skin")) != 0 {
+    if CG_FindClientHeadFile(cx, fp, size, ci, teamName, headName, headSkinName, c!("icon"), c!("skin")) != 0 {
         (*ci).modelIcon = trap_R_RegisterShaderNoMip(cstr(fp));
-    } else if CG_FindClientHeadFile(fp, size, ci, teamName, headName, headSkinName, c!("icon"), c!("tga")) != 0 {
+    } else if CG_FindClientHeadFile(cx, fp, size, ci, teamName, headName, headSkinName, c!("icon"), c!("tga")) != 0 {
         (*ci).modelIcon = trap_R_RegisterShaderNoMip(cstr(fp));
     }
 
@@ -760,7 +801,7 @@ unsafe fn CG_ColorFromString(v: *const c_char, color: *mut vec_t) {
 
 /// Load it now, taking the disk hits.
 /// This will usually be deferred to a safe time
-unsafe fn CG_LoadClientInfo(ci: *mut clientInfo_t) {
+unsafe fn CG_LoadClientInfo(cx: Cx, ci: *mut clientInfo_t) {
     let dir: *const c_char;
     let fallback: *const c_char;
     let mut i: c_int;
@@ -772,11 +813,19 @@ unsafe fn CG_LoadClientInfo(ci: *mut clientInfo_t) {
     teamname[0] = 0;
     #[cfg(missionpack)]
     {
-        if cgs.gametype >= GT_TEAM {
+        if cx.cgs.gametype >= GT_TEAM {
             if (*ci).team == TEAM_BLUE {
-                Q_strncpyz(teamname.as_mut_ptr(), cg_blueTeamName.string.as_ptr(), size_of_val(&teamname) as c_int);
+                Q_strncpyz(
+                    teamname.as_mut_ptr(),
+                    cx.cv.cg_blueTeamName.string.as_ptr(),
+                    size_of_val(&teamname) as c_int,
+                );
             } else {
-                Q_strncpyz(teamname.as_mut_ptr(), cg_redTeamName.string.as_ptr(), size_of_val(&teamname) as c_int);
+                Q_strncpyz(
+                    teamname.as_mut_ptr(),
+                    cx.cv.cg_redTeamName.string.as_ptr(),
+                    size_of_val(&teamname) as c_int,
+                );
             }
         }
         if teamname[0] != 0 {
@@ -785,6 +834,7 @@ unsafe fn CG_LoadClientInfo(ci: *mut clientInfo_t) {
     }
     modelloaded = qtrue as c_int;
     if CG_RegisterClientModelname(
+        cx,
         ci,
         (*ci).modelName.as_ptr(),
         (*ci).skinName.as_ptr(),
@@ -793,7 +843,7 @@ unsafe fn CG_LoadClientInfo(ci: *mut clientInfo_t) {
         teamname.as_ptr(),
     ) == 0
     {
-        if cg_buildScript.integer != 0 {
+        if cx.cv.cg_buildScript.integer != 0 {
             cg_error!(
                 c!("CG_RegisterClientModelname( %s, %s, %s, %s %s ) failed"),
                 (*ci).modelName.as_ptr(),
@@ -805,7 +855,7 @@ unsafe fn CG_LoadClientInfo(ci: *mut clientInfo_t) {
         }
 
         // fall back to default team name
-        if cgs.gametype >= GT_TEAM {
+        if cx.cgs.gametype >= GT_TEAM {
             // keep skin name
             if (*ci).team == TEAM_BLUE {
                 Q_strncpyz(
@@ -821,6 +871,7 @@ unsafe fn CG_LoadClientInfo(ci: *mut clientInfo_t) {
                 );
             }
             if CG_RegisterClientModelname(
+                cx,
                 ci,
                 DEFAULT_TEAM_MODEL.as_ptr() as *const c_char,
                 (*ci).skinName.as_ptr(),
@@ -836,6 +887,7 @@ unsafe fn CG_LoadClientInfo(ci: *mut clientInfo_t) {
                 );
             }
         } else if CG_RegisterClientModelname(
+            cx,
             ci,
             DEFAULT_MODEL.as_ptr() as *const c_char,
             c!("default"),
@@ -860,7 +912,7 @@ unsafe fn CG_LoadClientInfo(ci: *mut clientInfo_t) {
 
     // sounds
     dir = (*ci).modelName.as_ptr();
-    fallback = if cgs.gametype >= GT_TEAM {
+    fallback = if cx.cgs.gametype >= GT_TEAM {
         DEFAULT_TEAM_MODEL.as_ptr() as *const c_char
     } else {
         DEFAULT_MODEL.as_ptr() as *const c_char
@@ -889,15 +941,16 @@ unsafe fn CG_LoadClientInfo(ci: *mut clientInfo_t) {
     // frames for this new model
     // (ub-patch 10: ci may be CG_NewClientInfo's newInfo, outside
     // cgs.clientinfo, which no entity is reset for)
-    if (ci as usize).wrapping_sub(addr_of!(cgs.clientinfo) as usize) >= size_of::<[clientInfo_t; MAX_CLIENTS as usize]>()
+    if (ci as usize).wrapping_sub(addr_of!(cx.cgs.clientinfo) as usize)
+        >= size_of::<[clientInfo_t; MAX_CLIENTS as usize]>()
     {
         return;
     }
-    clientNum = ci.offset_from(clientinfo(0)) as c_int;
+    clientNum = ci.offset_from(clientinfo(cx, 0)) as c_int;
     i = 0;
     while i < MAX_GENTITIES {
-        if (*entity(i)).currentState.clientNum == clientNum && (*entity(i)).currentState.eType == ET_PLAYER {
-            CG_ResetPlayerEntity(entity(i));
+        if (*entity(cx, i)).currentState.clientNum == clientNum && (*entity(cx, i)).currentState.eType == ET_PLAYER {
+            CG_ResetPlayerEntity(cx, entity(cx, i));
         }
         i += 1;
     }
@@ -922,13 +975,13 @@ unsafe fn CG_CopyClientInfoModel(from: *mut clientInfo_t, to: *mut clientInfo_t)
     (*to).sounds = (*from).sounds;
 }
 
-unsafe fn CG_ScanForExistingClientInfo(ci: *mut clientInfo_t) -> qboolean {
+unsafe fn CG_ScanForExistingClientInfo(cx: Cx, ci: *mut clientInfo_t) -> qboolean {
     let mut i: c_int;
     let mut match_: *mut clientInfo_t;
 
     i = 0;
-    while i < cgs.maxclients {
-        match_ = clientinfo(i);
+    while i < cx.cgs.maxclients {
+        match_ = clientinfo(cx, i);
         i += 1;
         if (*match_).infoValid == 0 {
             continue;
@@ -942,7 +995,7 @@ unsafe fn CG_ScanForExistingClientInfo(ci: *mut clientInfo_t) -> qboolean {
             && Q_stricmp((*ci).headSkinName.as_ptr(), (*match_).headSkinName.as_ptr()) == 0
             && Q_stricmp((*ci).blueTeam.as_ptr(), (*match_).blueTeam.as_ptr()) == 0
             && Q_stricmp((*ci).redTeam.as_ptr(), (*match_).redTeam.as_ptr()) == 0
-            && (cgs.gametype < GT_TEAM || (*ci).team == (*match_).team)
+            && (cx.cgs.gametype < GT_TEAM || (*ci).team == (*match_).team)
         {
             // this clientinfo is identical, so use it's handles
 
@@ -960,15 +1013,15 @@ unsafe fn CG_ScanForExistingClientInfo(ci: *mut clientInfo_t) -> qboolean {
 
 /// We aren't going to load it now, so grab some other
 /// client's info to use until we have some spare time.
-unsafe fn CG_SetDeferredClientInfo(ci: *mut clientInfo_t) {
+unsafe fn CG_SetDeferredClientInfo(cx: Cx, ci: *mut clientInfo_t) {
     let mut i: c_int;
     let mut match_: *mut clientInfo_t;
 
     // if someone else is already the same models and skins we
     // can just load the client info
     i = 0;
-    while i < cgs.maxclients {
-        match_ = clientinfo(i);
+    while i < cx.cgs.maxclients {
+        match_ = clientinfo(cx, i);
         i += 1;
         if (*match_).infoValid == 0 || (*match_).deferred != 0 {
             continue;
@@ -977,26 +1030,26 @@ unsafe fn CG_SetDeferredClientInfo(ci: *mut clientInfo_t) {
             || Q_stricmp((*ci).modelName.as_ptr(), (*match_).modelName.as_ptr()) != 0
             //			 Q_stricmp( ci->headModelName, match->headModelName ) ||
             //			 Q_stricmp( ci->headSkinName, match->headSkinName ) ||
-            || (cgs.gametype >= GT_TEAM && (*ci).team != (*match_).team)
+            || (cx.cgs.gametype >= GT_TEAM && (*ci).team != (*match_).team)
         {
             continue;
         }
         // just load the real info cause it uses the same models and skins
-        CG_LoadClientInfo(ci);
+        CG_LoadClientInfo(cx, ci);
         return;
     }
 
     // if we are in teamplay, only grab a model if the skin is correct
-    if cgs.gametype >= GT_TEAM {
+    if cx.cgs.gametype >= GT_TEAM {
         i = 0;
-        while i < cgs.maxclients {
-            match_ = clientinfo(i);
+        while i < cx.cgs.maxclients {
+            match_ = clientinfo(cx, i);
             i += 1;
             if (*match_).infoValid == 0 || (*match_).deferred != 0 {
                 continue;
             }
             if Q_stricmp((*ci).skinName.as_ptr(), (*match_).skinName.as_ptr()) != 0
-                || (cgs.gametype >= GT_TEAM && (*ci).team != (*match_).team)
+                || (cx.cgs.gametype >= GT_TEAM && (*ci).team != (*match_).team)
             {
                 continue;
             }
@@ -1008,14 +1061,14 @@ unsafe fn CG_SetDeferredClientInfo(ci: *mut clientInfo_t) {
         // an improper team skin.  This will cause a hitch for the first
         // player, when the second enters.  Combat shouldn't be going on
         // yet, so it shouldn't matter
-        CG_LoadClientInfo(ci);
+        CG_LoadClientInfo(cx, ci);
         return;
     }
 
     // find the first valid clientinfo and grab its stuff
     i = 0;
-    while i < cgs.maxclients {
-        match_ = clientinfo(i);
+    while i < cx.cgs.maxclients {
+        match_ = clientinfo(cx, i);
         i += 1;
         if (*match_).infoValid == 0 {
             continue;
@@ -1029,19 +1082,19 @@ unsafe fn CG_SetDeferredClientInfo(ci: *mut clientInfo_t) {
     // we should never get here...
     cg_printf!(c!("CG_SetDeferredClientInfo: no valid clients!\n"));
 
-    CG_LoadClientInfo(ci);
+    CG_LoadClientInfo(cx, ci);
 }
 
-pub unsafe extern "C" fn CG_NewClientInfo(clientNum: c_int) {
+pub unsafe extern "C" fn CG_NewClientInfo(cx: Cx, clientNum: c_int) {
     let ci: *mut clientInfo_t;
     let mut newInfo: clientInfo_t;
     let configstring: *const c_char;
     let mut v: *const c_char;
     let mut slash: *mut c_char;
 
-    ci = clientinfo(clientNum);
+    ci = clientinfo(cx, clientNum);
 
-    configstring = CG_ConfigString(clientNum.wrapping_add(CS_PLAYERS));
+    configstring = CG_ConfigString(cx, clientNum.wrapping_add(CS_PLAYERS));
     if *configstring == 0 {
         memset(ci as *mut c_void, 0, size_of::<clientInfo_t>());
         return; // player just left
@@ -1098,13 +1151,13 @@ pub unsafe extern "C" fn CG_NewClientInfo(clientNum: c_int) {
 
     // model
     v = Info_ValueForKey(configstring, c!("model"));
-    if cg_forceModel.integer != 0 {
+    if cx.cv.cg_forceModel.integer != 0 {
         // forcemodel makes everyone use a single model
         // to prevent load hitches
         let mut modelStr = [0 as c_char; MAX_QPATH as usize];
         let mut skin: *mut c_char;
 
-        if cgs.gametype >= GT_TEAM {
+        if cx.cgs.gametype >= GT_TEAM {
             Q_strncpyz(
                 newInfo.modelName.as_mut_ptr(),
                 DEFAULT_TEAM_MODEL.as_ptr() as *const c_char,
@@ -1125,7 +1178,7 @@ pub unsafe extern "C" fn CG_NewClientInfo(clientNum: c_int) {
             Q_strncpyz(newInfo.modelName.as_mut_ptr(), modelStr.as_ptr(), size_of_val(&newInfo.modelName) as c_int);
         }
 
-        if cgs.gametype >= GT_TEAM {
+        if cx.cgs.gametype >= GT_TEAM {
             // keep skin name
             slash = strchr(v, b'/' as c_int);
             if !slash.is_null() {
@@ -1148,13 +1201,13 @@ pub unsafe extern "C" fn CG_NewClientInfo(clientNum: c_int) {
 
     // head model
     v = Info_ValueForKey(configstring, c!("hmodel"));
-    if cg_forceModel.integer != 0 {
+    if cx.cv.cg_forceModel.integer != 0 {
         // forcemodel makes everyone use a single model
         // to prevent load hitches
         let mut modelStr = [0 as c_char; MAX_QPATH as usize];
         let mut skin: *mut c_char;
 
-        if cgs.gametype >= GT_TEAM {
+        if cx.cgs.gametype >= GT_TEAM {
             Q_strncpyz(
                 newInfo.headModelName.as_mut_ptr(),
                 DEFAULT_TEAM_MODEL.as_ptr() as *const c_char,
@@ -1179,7 +1232,7 @@ pub unsafe extern "C" fn CG_NewClientInfo(clientNum: c_int) {
             );
         }
 
-        if cgs.gametype >= GT_TEAM {
+        if cx.cgs.gametype >= GT_TEAM {
             // keep skin name
             slash = strchr(v, b'/' as c_int);
             if !slash.is_null() {
@@ -1202,22 +1255,24 @@ pub unsafe extern "C" fn CG_NewClientInfo(clientNum: c_int) {
 
     // scan for an existing clientinfo that matches this modelname
     // so we can avoid loading checks if possible
-    if CG_ScanForExistingClientInfo(&mut newInfo) == 0 {
+    if CG_ScanForExistingClientInfo(cx, &mut newInfo) == 0 {
         let forceDefer: qboolean;
 
         forceDefer = (trap_MemoryRemaining() < 4000000) as qboolean;
 
         // if we are defering loads, just have it pick the first valid
-        if forceDefer != 0 || (cg_deferPlayers.integer != 0 && cg_buildScript.integer == 0 && cg.loading == 0) {
+        if forceDefer != 0
+            || (cx.cv.cg_deferPlayers.integer != 0 && cx.cv.cg_buildScript.integer == 0 && cx.cg.loading == 0)
+        {
             // keep whatever they had if it won't violate team skins
-            CG_SetDeferredClientInfo(&mut newInfo);
+            CG_SetDeferredClientInfo(cx, &mut newInfo);
             // if we are low on memory, leave them with this model
             if forceDefer != 0 {
                 cg_printf!(c!("Memory is low.  Using deferred model.\n"));
                 newInfo.deferred = qfalse;
             }
         } else {
-            CG_LoadClientInfo(&mut newInfo);
+            CG_LoadClientInfo(cx, &mut newInfo);
         }
     }
 
@@ -1229,14 +1284,14 @@ pub unsafe extern "C" fn CG_NewClientInfo(clientNum: c_int) {
 /// Called each frame when a player is dead
 /// and the scoreboard is up
 /// so deferred players can be loaded
-pub unsafe extern "C" fn CG_LoadDeferredPlayers() {
+pub unsafe extern "C" fn CG_LoadDeferredPlayers(cx: Cx) {
     let mut i: c_int;
     let mut ci: *mut clientInfo_t;
 
     // scan for a deferred player to load
     i = 0;
-    ci = clientinfo(0);
-    while i < cgs.maxclients {
+    ci = clientinfo(cx, 0);
+    while i < cx.cgs.maxclients {
         if (*ci).infoValid != 0 && (*ci).deferred != 0 {
             // if we are low on memory, leave it deferred
             if trap_MemoryRemaining() < 4000000 {
@@ -1246,7 +1301,7 @@ pub unsafe extern "C" fn CG_LoadDeferredPlayers() {
                 ci = ci.add(1);
                 continue;
             }
-            CG_LoadClientInfo(ci);
+            CG_LoadClientInfo(cx, ci);
             //			break;
         }
         i += 1;
@@ -1263,7 +1318,7 @@ PLAYER ANIMATION
 */
 
 /// may include ANIM_TOGGLEBIT
-unsafe fn CG_SetLerpFrameAnimation(ci: *mut clientInfo_t, lf: *mut lerpFrame_t, mut newAnimation: c_int) {
+unsafe fn CG_SetLerpFrameAnimation(cx: Cx, ci: *mut clientInfo_t, lf: *mut lerpFrame_t, mut newAnimation: c_int) {
     let anim: *mut animation_t;
 
     (*lf).animationNumber = newAnimation;
@@ -1278,20 +1333,20 @@ unsafe fn CG_SetLerpFrameAnimation(ci: *mut clientInfo_t, lf: *mut lerpFrame_t, 
     (*lf).animation = anim;
     (*lf).animationTime = (*lf).frameTime.wrapping_add((*anim).initialLerp);
 
-    if cg_debugAnim.integer != 0 {
+    if cx.cv.cg_debugAnim.integer != 0 {
         cg_printf!(c!("Anim: %i\n"), newAnimation);
     }
 }
 
 /// Sets cg.snap, cg.oldFrame, and cg.backlerp
 /// cg.time should be between oldFrameTime and frameTime after exit
-unsafe fn CG_RunLerpFrame(ci: *mut clientInfo_t, lf: *mut lerpFrame_t, newAnimation: c_int, speedScale: f32) {
+unsafe fn CG_RunLerpFrame(cx: Cx, ci: *mut clientInfo_t, lf: *mut lerpFrame_t, newAnimation: c_int, speedScale: f32) {
     let mut f: c_int;
     let mut numFrames: c_int;
     let anim: *mut animation_t;
 
     // debugging tool to get no animations
-    if cg_animSpeed.integer == 0 {
+    if cx.cv.cg_animSpeed.integer == 0 {
         (*lf).backlerp = 0.0;
         (*lf).frame = 0;
         (*lf).oldFrame = 0;
@@ -1300,12 +1355,12 @@ unsafe fn CG_RunLerpFrame(ci: *mut clientInfo_t, lf: *mut lerpFrame_t, newAnimat
 
     // see if the animation sequence is switching
     if newAnimation != (*lf).animationNumber || (*lf).animation.is_null() {
-        CG_SetLerpFrameAnimation(ci, lf, newAnimation);
+        CG_SetLerpFrameAnimation(cx, ci, lf, newAnimation);
     }
 
     // if we have passed the current frame, move it to
     // oldFrame and calculate a new frame
-    if cg.time >= (*lf).frameTime {
+    if cx.cg.time >= (*lf).frameTime {
         (*lf).oldFrame = (*lf).frame;
         (*lf).oldFrameTime = (*lf).frameTime;
 
@@ -1314,7 +1369,7 @@ unsafe fn CG_RunLerpFrame(ci: *mut clientInfo_t, lf: *mut lerpFrame_t, newAnimat
         if (*anim).frameLerp == 0 {
             return; // shouldn't happen
         }
-        if cg.time < (*lf).animationTime {
+        if cx.cg.time < (*lf).animationTime {
             (*lf).frameTime = (*lf).animationTime; // initial lerp
         } else {
             (*lf).frameTime = (*lf).oldFrameTime.wrapping_add((*anim).frameLerp);
@@ -1335,7 +1390,7 @@ unsafe fn CG_RunLerpFrame(ci: *mut clientInfo_t, lf: *mut lerpFrame_t, newAnimat
                 f = numFrames.wrapping_sub(1);
                 // the animation is stuck at the end, so it
                 // can immediately transition to another sequence
-                (*lf).frameTime = cg.time;
+                (*lf).frameTime = cx.cg.time;
             }
         }
         if (*anim).reversed != 0 {
@@ -1349,42 +1404,48 @@ unsafe fn CG_RunLerpFrame(ci: *mut clientInfo_t, lf: *mut lerpFrame_t, newAnimat
         } else {
             (*lf).frame = (*anim).firstFrame.wrapping_add(f);
         }
-        if cg.time > (*lf).frameTime {
-            (*lf).frameTime = cg.time;
-            if cg_debugAnim.integer != 0 {
+        if cx.cg.time > (*lf).frameTime {
+            (*lf).frameTime = cx.cg.time;
+            if cx.cv.cg_debugAnim.integer != 0 {
                 cg_printf!(c!("Clamp lf->frameTime\n"));
             }
         }
     }
 
-    if (*lf).frameTime > cg.time.wrapping_add(200) {
-        (*lf).frameTime = cg.time;
+    if (*lf).frameTime > cx.cg.time.wrapping_add(200) {
+        (*lf).frameTime = cx.cg.time;
     }
 
-    if (*lf).oldFrameTime > cg.time {
-        (*lf).oldFrameTime = cg.time;
+    if (*lf).oldFrameTime > cx.cg.time {
+        (*lf).oldFrameTime = cx.cg.time;
     }
     // calculate current lerp value
     if (*lf).frameTime == (*lf).oldFrameTime {
         (*lf).backlerp = 0.0;
     } else {
         (*lf).backlerp = (1.0
-            - (cg.time.wrapping_sub((*lf).oldFrameTime) as f32
+            - (cx.cg.time.wrapping_sub((*lf).oldFrameTime) as f32
                 / (*lf).frameTime.wrapping_sub((*lf).oldFrameTime) as f32) as f64) as f32;
     }
 }
 
-unsafe fn CG_ClearLerpFrame(ci: *mut clientInfo_t, lf: *mut lerpFrame_t, animationNumber: c_int) {
-    (*lf).oldFrameTime = cg.time;
+unsafe fn CG_ClearLerpFrame(cx: Cx, ci: *mut clientInfo_t, lf: *mut lerpFrame_t, animationNumber: c_int) {
+    (*lf).oldFrameTime = cx.cg.time;
     (*lf).frameTime = (*lf).oldFrameTime;
-    CG_SetLerpFrameAnimation(ci, lf, animationNumber);
+    CG_SetLerpFrameAnimation(cx, ci, lf, animationNumber);
     (*lf).frame = (*(*lf).animation).firstFrame;
     (*lf).oldFrame = (*lf).frame;
 }
 
 unsafe fn CG_PlayerAnimation(
-    cent: *mut centity_t, legsOld: *mut c_int, legs: *mut c_int, legsBackLerp: *mut f32, torsoOld: *mut c_int,
-    torso: *mut c_int, torsoBackLerp: *mut f32,
+    cx: Cx,
+    cent: *mut centity_t,
+    legsOld: *mut c_int,
+    legs: *mut c_int,
+    legsBackLerp: *mut f32,
+    torsoOld: *mut c_int,
+    torso: *mut c_int,
+    torsoBackLerp: *mut f32,
 ) {
     let ci: *mut clientInfo_t;
     let clientNum: c_int;
@@ -1392,7 +1453,7 @@ unsafe fn CG_PlayerAnimation(
 
     clientNum = (*cent).currentState.clientNum;
 
-    if cg_noPlayerAnims.integer != 0 {
+    if cx.cv.cg_noPlayerAnims.integer != 0 {
         *torso = 0;
         *torsoOld = 0;
         *legs = 0;
@@ -1406,20 +1467,20 @@ unsafe fn CG_PlayerAnimation(
         speedScale = 1.0;
     }
 
-    ci = clientinfo(clientNum);
+    ci = clientinfo(cx, clientNum);
 
     // do the shuffle turn frames locally
     if (*cent).pe.legs.yawing != 0 && ((*cent).currentState.legsAnim & !ANIM_TOGGLEBIT) == LEGS_IDLE {
-        CG_RunLerpFrame(ci, addr_of_mut!((*cent).pe.legs), LEGS_TURN, speedScale);
+        CG_RunLerpFrame(cx, ci, addr_of_mut!((*cent).pe.legs), LEGS_TURN, speedScale);
     } else {
-        CG_RunLerpFrame(ci, addr_of_mut!((*cent).pe.legs), (*cent).currentState.legsAnim, speedScale);
+        CG_RunLerpFrame(cx, ci, addr_of_mut!((*cent).pe.legs), (*cent).currentState.legsAnim, speedScale);
     }
 
     *legsOld = (*cent).pe.legs.oldFrame;
     *legs = (*cent).pe.legs.frame;
     *legsBackLerp = (*cent).pe.legs.backlerp;
 
-    CG_RunLerpFrame(ci, addr_of_mut!((*cent).pe.torso), (*cent).currentState.torsoAnim, speedScale);
+    CG_RunLerpFrame(cx, ci, addr_of_mut!((*cent).pe.torso), (*cent).currentState.torsoAnim, speedScale);
 
     *torsoOld = (*cent).pe.torso.oldFrame;
     *torso = (*cent).pe.torso.frame;
@@ -1435,6 +1496,7 @@ PLAYER ANGLES
 */
 
 unsafe fn CG_SwingAngles(
+    cx: Cx,
     destination: f32, swingTolerance: f32, clampTolerance: f32, speed: f32, angle: *mut f32, swinging: *mut qboolean,
 ) {
     let mut swing: f32;
@@ -1467,14 +1529,14 @@ unsafe fn CG_SwingAngles(
 
     // swing towards the destination angle
     if swing >= 0.0 {
-        move_ = cg.frametime as f32 * scale * speed;
+        move_ = cx.cg.frametime as f32 * scale * speed;
         if move_ >= swing {
             move_ = swing;
             *swinging = qfalse;
         }
         *angle = AngleMod(*angle + move_);
     } else if swing < 0.0 {
-        move_ = cg.frametime as f32 * scale * -speed;
+        move_ = cx.cg.frametime as f32 * scale * -speed;
         if move_ <= swing {
             move_ = swing;
             *swinging = qfalse;
@@ -1491,11 +1553,11 @@ unsafe fn CG_SwingAngles(
     }
 }
 
-unsafe fn CG_AddPainTwitch(cent: *mut centity_t, torsoAngles: *mut vec_t) {
+unsafe fn CG_AddPainTwitch(cx: Cx, cent: *mut centity_t, torsoAngles: *mut vec_t) {
     let t: c_int;
     let f: f32;
 
-    t = cg.time.wrapping_sub((*cent).pe.painTime);
+    t = cx.cg.time.wrapping_sub((*cent).pe.painTime);
     if t >= PAIN_TWITCH_TIME {
         return;
     }
@@ -1519,7 +1581,7 @@ static movementOffsets: [c_int; 8] = [0, 22, 45, -22, 0, 22, -45, -22];
 ///
 ///   if motion < 20 degrees, show in head only
 ///   if < 45 degrees, also show in torso
-unsafe fn CG_PlayerAngles(cent: *mut centity_t, legs: *mut vec3_t, torso: *mut vec3_t, head: *mut vec3_t) {
+unsafe fn CG_PlayerAngles(cx: Cx, cent: *mut centity_t, legs: *mut vec3_t, torso: *mut vec3_t, head: *mut vec3_t) {
     let mut legsAngles: vec3_t = [0.0; 3];
     let mut torsoAngles: vec3_t = [0.0; 3];
     let mut headAngles: vec3_t = [0.0; 3];
@@ -1563,18 +1625,20 @@ unsafe fn CG_PlayerAngles(cent: *mut centity_t, legs: *mut vec3_t, torso: *mut v
 
     // torso
     CG_SwingAngles(
+        cx,
         torsoAngles[YAW],
         25.0,
         90.0,
-        cg_swingSpeed.value,
+        cx.cv.cg_swingSpeed.value,
         addr_of_mut!((*cent).pe.torso.yawAngle),
         addr_of_mut!((*cent).pe.torso.yawing),
     );
     CG_SwingAngles(
+        cx,
         legsAngles[YAW],
         40.0,
         90.0,
-        cg_swingSpeed.value,
+        cx.cv.cg_swingSpeed.value,
         addr_of_mut!((*cent).pe.legs.yawAngle),
         addr_of_mut!((*cent).pe.legs.yawing),
     );
@@ -1591,6 +1655,7 @@ unsafe fn CG_PlayerAngles(cent: *mut centity_t, legs: *mut vec3_t, torso: *mut v
         dest = headAngles[PITCH] * 0.75f32;
     }
     CG_SwingAngles(
+        cx,
         dest,
         15.0,
         30.0,
@@ -1603,7 +1668,7 @@ unsafe fn CG_PlayerAngles(cent: *mut centity_t, legs: *mut vec3_t, torso: *mut v
     //
     clientNum = (*cent).currentState.clientNum;
     if clientNum >= 0 && clientNum < MAX_CLIENTS {
-        ci = clientinfo(clientNum);
+        ci = clientinfo(cx, clientNum);
         if (*ci).fixedtorso != 0 {
             torsoAngles[PITCH] = 0.0;
         }
@@ -1631,7 +1696,7 @@ unsafe fn CG_PlayerAngles(cent: *mut centity_t, legs: *mut vec3_t, torso: *mut v
     //
     clientNum = (*cent).currentState.clientNum;
     if clientNum >= 0 && clientNum < MAX_CLIENTS {
-        ci = clientinfo(clientNum);
+        ci = clientinfo(cx, clientNum);
         if (*ci).fixedlegs != 0 {
             legsAngles[YAW] = torsoAngles[YAW];
             legsAngles[PITCH] = 0.0;
@@ -1640,7 +1705,7 @@ unsafe fn CG_PlayerAngles(cent: *mut centity_t, legs: *mut vec3_t, torso: *mut v
     }
 
     // pain twitch
-    CG_AddPainTwitch(cent, torsoAngles.as_mut_ptr());
+    CG_AddPainTwitch(cx, cent, torsoAngles.as_mut_ptr());
 
     // pull the angles back out of the hierarchial chain
     AnglesSubtract(headAngles.as_ptr(), torsoAngles.as_ptr(), headAngles.as_mut_ptr());
@@ -1652,12 +1717,12 @@ unsafe fn CG_PlayerAngles(cent: *mut centity_t, legs: *mut vec3_t, torso: *mut v
 
 //==========================================================================
 
-unsafe fn CG_HasteTrail(cent: *mut centity_t) {
+unsafe fn CG_HasteTrail(cx: Cx, cent: *mut centity_t) {
     let smoke: *mut localEntity_t;
     let mut origin: vec3_t = [0.0; 3];
     let anim: c_int;
 
-    if (*cent).trailTime > cg.time {
+    if (*cent).trailTime > cx.cg.time {
         return;
     }
     anim = (*cent).pe.legs.animationNumber & !ANIM_TOGGLEBIT;
@@ -1666,14 +1731,15 @@ unsafe fn CG_HasteTrail(cent: *mut centity_t) {
     }
 
     (*cent).trailTime = (*cent).trailTime.wrapping_add(100);
-    if (*cent).trailTime < cg.time {
-        (*cent).trailTime = cg.time;
+    if (*cent).trailTime < cx.cg.time {
+        (*cent).trailTime = cx.cg.time;
     }
 
     VectorCopy(v!((*cent).lerpOrigin), origin.as_mut_ptr());
     origin[2] -= 16.0;
 
     smoke = CG_SmokePuff(
+        cx,
         origin.as_ptr(),
         addr_of!(vec3_origin) as *const vec_t,
         8.0,
@@ -1682,10 +1748,10 @@ unsafe fn CG_HasteTrail(cent: *mut centity_t) {
         1.0,
         1.0,
         500.0,
-        cg.time,
+        cx.cg.time,
         0,
         0,
-        cgs.media.hastePuffShader,
+        cx.cgs.media.hastePuffShader,
     );
 
     // use the optimized local entity add
@@ -1693,18 +1759,18 @@ unsafe fn CG_HasteTrail(cent: *mut centity_t) {
 }
 
 #[cfg(missionpack)]
-unsafe fn CG_BreathPuffs(cent: *mut centity_t, head: *mut refEntity_t) {
+unsafe fn CG_BreathPuffs(cx: Cx, cent: *mut centity_t, head: *mut refEntity_t) {
     let ci: *mut clientInfo_t;
     let mut up: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
     let contents: c_int;
 
-    ci = clientinfo((*cent).currentState.number);
+    ci = clientinfo(cx, (*cent).currentState.number);
 
-    if cg_enableBreath.integer == 0 {
+    if cx.cv.cg_enableBreath.integer == 0 {
         return;
     }
-    if (*cent).currentState.number == (*cg.snap).ps.clientNum && cg.renderingThirdPerson == 0 {
+    if (*cent).currentState.number == (*cx.cg.snap).ps.clientNum && cx.cg.renderingThirdPerson == 0 {
         return;
     }
     if (*cent).currentState.eFlags & EF_DEAD != 0 {
@@ -1714,7 +1780,7 @@ unsafe fn CG_BreathPuffs(cent: *mut centity_t, head: *mut refEntity_t) {
     if contents & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
         return;
     }
-    if (*ci).breathPuffTime > cg.time {
+    if (*ci).breathPuffTime > cx.cg.time {
         return;
     }
 
@@ -1722,6 +1788,7 @@ unsafe fn CG_BreathPuffs(cent: *mut centity_t, head: *mut refEntity_t) {
     VectorMA(v!((*head).origin), 8.0, v!((*head).axis[0]), origin.as_mut_ptr());
     VectorMA(origin.as_ptr(), -4.0, v!((*head).axis[2]), origin.as_mut_ptr());
     CG_SmokePuff(
+        cx,
         origin.as_ptr(),
         up.as_ptr(),
         16.0,
@@ -1730,26 +1797,26 @@ unsafe fn CG_BreathPuffs(cent: *mut centity_t, head: *mut refEntity_t) {
         1.0,
         0.66f32,
         1500.0,
-        cg.time,
-        cg.time.wrapping_add(400),
+        cx.cg.time,
+        cx.cg.time.wrapping_add(400),
         LEF_PUFF_DONT_SCALE,
-        cgs.media.shotgunSmokePuffShader,
+        cx.cgs.media.shotgunSmokePuffShader,
     );
-    (*ci).breathPuffTime = cg.time.wrapping_add(2000);
+    (*ci).breathPuffTime = cx.cg.time.wrapping_add(2000);
 }
 
 #[cfg(missionpack)]
-unsafe fn CG_DustTrail(cent: *mut centity_t) {
+unsafe fn CG_DustTrail(cx: Cx, cent: *mut centity_t) {
     let anim: c_int;
     let mut end: vec3_t = [0.0; 3];
     let mut vel: vec3_t = [0.0; 3];
     let mut tr: trace_t = core::mem::zeroed();
 
-    if cg_enableDust.integer == 0 {
+    if cx.cv.cg_enableDust.integer == 0 {
         return;
     }
 
-    if (*cent).dustTrailTime > cg.time {
+    if (*cent).dustTrailTime > cx.cg.time {
         return;
     }
 
@@ -1759,13 +1826,14 @@ unsafe fn CG_DustTrail(cent: *mut centity_t) {
     }
 
     (*cent).dustTrailTime = (*cent).dustTrailTime.wrapping_add(40);
-    if (*cent).dustTrailTime < cg.time {
-        (*cent).dustTrailTime = cg.time;
+    if (*cent).dustTrailTime < cx.cg.time {
+        (*cent).dustTrailTime = cx.cg.time;
     }
 
     VectorCopy(v!((*cent).currentState.pos.trBase), end.as_mut_ptr());
     end[2] -= 64.0;
     CG_Trace(
+        cx,
         &mut tr,
         v!((*cent).currentState.pos.trBase),
         null(),
@@ -1784,6 +1852,7 @@ unsafe fn CG_DustTrail(cent: *mut centity_t) {
 
     VectorSet(vel.as_mut_ptr(), 0.0, 0.0, -30.0);
     let _dust = CG_SmokePuff(
+        cx,
         end.as_ptr(),
         vel.as_ptr(),
         24.0,
@@ -1792,10 +1861,10 @@ unsafe fn CG_DustTrail(cent: *mut centity_t) {
         0.7f32,
         0.33f32,
         500.0,
-        cg.time,
+        cx.cg.time,
         0,
         0,
-        cgs.media.dustPuffShader,
+        cx.cgs.media.dustPuffShader,
     );
 }
 
@@ -1819,7 +1888,7 @@ unsafe fn CG_TrailItem(cent: *mut centity_t, hModel: qhandle_t) {
     trap_R_AddRefEntityToScene(&ent);
 }
 
-unsafe fn CG_PlayerFlag(cent: *mut centity_t, hSkin: qhandle_t, torso: *mut refEntity_t) {
+unsafe fn CG_PlayerFlag(cx: Cx, cent: *mut centity_t, hSkin: qhandle_t, torso: *mut refEntity_t) {
     let ci: *mut clientInfo_t;
     let mut pole: refEntity_t;
     let mut flag: refEntity_t;
@@ -1833,7 +1902,7 @@ unsafe fn CG_PlayerFlag(cent: *mut centity_t, hSkin: qhandle_t, torso: *mut refE
 
     // show the flag pole model
     pole = core::mem::zeroed();
-    pole.hModel = cgs.media.flagPoleModel;
+    pole.hModel = cx.cgs.media.flagPoleModel;
     VectorCopy(v!((*torso).lightingOrigin), pole.lightingOrigin.as_mut_ptr());
     pole.shadowPlane = (*torso).shadowPlane;
     pole.renderfx = (*torso).renderfx;
@@ -1842,7 +1911,7 @@ unsafe fn CG_PlayerFlag(cent: *mut centity_t, hSkin: qhandle_t, torso: *mut refE
 
     // show the flag model
     flag = core::mem::zeroed();
-    flag.hModel = cgs.media.flagFlapModel;
+    flag.hModel = cx.cgs.media.flagFlapModel;
     flag.customSkin = hSkin;
     VectorCopy(v!((*torso).lightingOrigin), flag.lightingOrigin.as_mut_ptr());
     flag.shadowPlane = (*torso).shadowPlane;
@@ -1896,6 +1965,7 @@ unsafe fn CG_PlayerFlag(cent: *mut centity_t, hSkin: qhandle_t, torso: *mut refE
             //angles[YAW] = tmpangles[YAW] + 45 - cent->pe.torso.yawAngle;
             // change the yaw angle
             CG_SwingAngles(
+                cx,
                 angles[YAW],
                 25.0,
                 90.0,
@@ -1909,8 +1979,8 @@ unsafe fn CG_PlayerFlag(cent: *mut centity_t, hSkin: qhandle_t, torso: *mut refE
     // set the yaw angle
     angles[YAW] = (*cent).pe.flag.yawAngle;
     // lerp the flag animation frames
-    ci = clientinfo((*cent).currentState.clientNum);
-    CG_RunLerpFrame(ci, addr_of_mut!((*cent).pe.flag), flagAnim, 1.0);
+    ci = clientinfo(cx, (*cent).currentState.clientNum);
+    CG_RunLerpFrame(cx, ci, addr_of_mut!((*cent).pe.flag), flagAnim, 1.0);
     flag.oldframe = (*cent).pe.flag.oldFrame;
     flag.frame = (*cent).pe.flag.frame;
     flag.backlerp = (*cent).pe.flag.backlerp;
@@ -1922,7 +1992,7 @@ unsafe fn CG_PlayerFlag(cent: *mut centity_t, hSkin: qhandle_t, torso: *mut refE
 }
 
 #[cfg(missionpack)]
-unsafe fn CG_PlayerTokens(cent: *mut centity_t, renderfx: c_int) {
+unsafe fn CG_PlayerTokens(mut cx: Cx, cent: *mut centity_t, renderfx: c_int) {
     let mut tokens: c_int;
     let mut i: c_int;
     let mut j: c_int;
@@ -1931,7 +2001,7 @@ unsafe fn CG_PlayerTokens(cent: *mut centity_t, renderfx: c_int) {
     let mut dir: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
     let trail: *mut skulltrail_t;
-    trail = (addr_of_mut!(cg.skulltrails) as *mut skulltrail_t).offset((*cent).currentState.number as isize);
+    trail = (addr_of_mut!(cx.cg.skulltrails) as *mut skulltrail_t).offset((*cent).currentState.number as isize);
     let positions = addr_of_mut!((*trail).positions) as *mut vec3_t;
     let pos = |n: c_int| positions.offset(n as isize) as *mut vec_t;
     tokens = (*cent).currentState.generic1;
@@ -1970,10 +2040,10 @@ unsafe fn CG_PlayerTokens(cent: *mut centity_t, renderfx: c_int) {
     }
 
     ent = core::mem::zeroed();
-    if (*clientinfo((*cent).currentState.clientNum)).team == TEAM_BLUE {
-        ent.hModel = cgs.media.redCubeModel;
+    if (*clientinfo(cx, (*cent).currentState.clientNum)).team == TEAM_BLUE {
+        ent.hModel = cx.cgs.media.redCubeModel;
     } else {
-        ent.hModel = cgs.media.blueCubeModel;
+        ent.hModel = cx.cgs.media.blueCubeModel;
     }
     ent.renderfx = renderfx;
 
@@ -1987,7 +2057,7 @@ unsafe fn CG_PlayerTokens(cent: *mut centity_t, renderfx: c_int) {
         CrossProduct(ent.axis[0].as_ptr(), ent.axis[2].as_ptr(), ent.axis[1].as_mut_ptr());
 
         VectorCopy(pos(i), ent.origin.as_mut_ptr());
-        angle = ((cg.time.wrapping_add(500 * MAX_SKULLTRAIL).wrapping_sub(500i32.wrapping_mul(i)) / 16 & 255) as f64
+        angle = ((cx.cg.time.wrapping_add(500 * MAX_SKULLTRAIL).wrapping_sub(500i32.wrapping_mul(i)) / 16 & 255) as f64
             * (M_PI * 2.0)
             / 255.0) as f32;
         ent.origin[2] = (ent.origin[2] as f64 + (angle as f64).sin() * 10.0) as f32;
@@ -1997,7 +2067,7 @@ unsafe fn CG_PlayerTokens(cent: *mut centity_t, renderfx: c_int) {
     }
 }
 
-unsafe fn CG_PlayerPowerups(cent: *mut centity_t, torso: *mut refEntity_t) {
+unsafe fn CG_PlayerPowerups(cx: Cx, cent: *mut centity_t, torso: *mut refEntity_t) {
     let powerups: c_int;
     let ci: *mut clientInfo_t;
 
@@ -2017,17 +2087,17 @@ unsafe fn CG_PlayerPowerups(cent: *mut centity_t, torso: *mut refEntity_t) {
             (*cent).currentState.number,
             &(*cent).lerpOrigin,
             &vec3_origin,
-            cgs.media.flightSound,
+            cx.cgs.media.flightSound,
         );
     }
 
-    ci = clientinfo((*cent).currentState.clientNum);
+    ci = clientinfo(cx, (*cent).currentState.clientNum);
     // redflag
     if powerups & (1 << PW_REDFLAG) != 0 {
         if (*ci).newAnims != 0 {
-            CG_PlayerFlag(cent, cgs.media.redFlagFlapSkin, torso);
+            CG_PlayerFlag(cx, cent, cx.cgs.media.redFlagFlapSkin, torso);
         } else {
-            CG_TrailItem(cent, cgs.media.redFlagModel);
+            CG_TrailItem(cent, cx.cgs.media.redFlagModel);
         }
         trap_R_AddLightToScene(&(*cent).lerpOrigin, (200 + (rand() & 31)) as f32, 1.0, 0.2f32, 0.2f32);
     }
@@ -2035,9 +2105,9 @@ unsafe fn CG_PlayerPowerups(cent: *mut centity_t, torso: *mut refEntity_t) {
     // blueflag
     if powerups & (1 << PW_BLUEFLAG) != 0 {
         if (*ci).newAnims != 0 {
-            CG_PlayerFlag(cent, cgs.media.blueFlagFlapSkin, torso);
+            CG_PlayerFlag(cx, cent, cx.cgs.media.blueFlagFlapSkin, torso);
         } else {
-            CG_TrailItem(cent, cgs.media.blueFlagModel);
+            CG_TrailItem(cent, cx.cgs.media.blueFlagModel);
         }
         trap_R_AddLightToScene(&(*cent).lerpOrigin, (200 + (rand() & 31)) as f32, 0.2f32, 0.2f32, 1.0);
     }
@@ -2045,25 +2115,25 @@ unsafe fn CG_PlayerPowerups(cent: *mut centity_t, torso: *mut refEntity_t) {
     // neutralflag
     if powerups & (1 << PW_NEUTRALFLAG) != 0 {
         if (*ci).newAnims != 0 {
-            CG_PlayerFlag(cent, cgs.media.neutralFlagFlapSkin, torso);
+            CG_PlayerFlag(cx, cent, cx.cgs.media.neutralFlagFlapSkin, torso);
         } else {
-            CG_TrailItem(cent, cgs.media.neutralFlagModel);
+            CG_TrailItem(cent, cx.cgs.media.neutralFlagModel);
         }
         trap_R_AddLightToScene(&(*cent).lerpOrigin, (200 + (rand() & 31)) as f32, 1.0, 1.0, 1.0);
     }
 
     // haste leaves smoke trails
     if powerups & (1 << PW_HASTE) != 0 {
-        CG_HasteTrail(cent);
+        CG_HasteTrail(cx, cent);
     }
 }
 
 /// Float a sprite over the player's head
-unsafe fn CG_PlayerFloatSprite(cent: *mut centity_t, shader: qhandle_t) {
+unsafe fn CG_PlayerFloatSprite(cx: Cx, cent: *mut centity_t, shader: qhandle_t) {
     let rf: c_int;
     let mut ent: refEntity_t;
 
-    if (*cent).currentState.number == (*cg.snap).ps.clientNum && cg.renderingThirdPerson == 0 {
+    if (*cent).currentState.number == (*cx.cg.snap).ps.clientNum && cx.cg.renderingThirdPerson == 0 {
         rf = RF_THIRD_PERSON; // only show in mirrors
     } else {
         rf = 0;
@@ -2084,56 +2154,56 @@ unsafe fn CG_PlayerFloatSprite(cent: *mut centity_t, shader: qhandle_t) {
 }
 
 /// Float sprites over the player's head
-unsafe fn CG_PlayerSprites(cent: *mut centity_t) {
+unsafe fn CG_PlayerSprites(cx: Cx, cent: *mut centity_t) {
     let team: c_int;
 
     if (*cent).currentState.eFlags & EF_CONNECTION != 0 {
-        CG_PlayerFloatSprite(cent, cgs.media.connectionShader);
+        CG_PlayerFloatSprite(cx, cent, cx.cgs.media.connectionShader);
         return;
     }
 
     if (*cent).currentState.eFlags & EF_TALK != 0 {
-        CG_PlayerFloatSprite(cent, cgs.media.balloonShader);
+        CG_PlayerFloatSprite(cx, cent, cx.cgs.media.balloonShader);
         return;
     }
 
     if (*cent).currentState.eFlags & EF_AWARD_IMPRESSIVE != 0 {
-        CG_PlayerFloatSprite(cent, cgs.media.medalImpressive);
+        CG_PlayerFloatSprite(cx, cent, cx.cgs.media.medalImpressive);
         return;
     }
 
     if (*cent).currentState.eFlags & EF_AWARD_EXCELLENT != 0 {
-        CG_PlayerFloatSprite(cent, cgs.media.medalExcellent);
+        CG_PlayerFloatSprite(cx, cent, cx.cgs.media.medalExcellent);
         return;
     }
 
     if (*cent).currentState.eFlags & EF_AWARD_GAUNTLET != 0 {
-        CG_PlayerFloatSprite(cent, cgs.media.medalGauntlet);
+        CG_PlayerFloatSprite(cx, cent, cx.cgs.media.medalGauntlet);
         return;
     }
 
     if (*cent).currentState.eFlags & EF_AWARD_DEFEND != 0 {
-        CG_PlayerFloatSprite(cent, cgs.media.medalDefend);
+        CG_PlayerFloatSprite(cx, cent, cx.cgs.media.medalDefend);
         return;
     }
 
     if (*cent).currentState.eFlags & EF_AWARD_ASSIST != 0 {
-        CG_PlayerFloatSprite(cent, cgs.media.medalAssist);
+        CG_PlayerFloatSprite(cx, cent, cx.cgs.media.medalAssist);
         return;
     }
 
     if (*cent).currentState.eFlags & EF_AWARD_CAP != 0 {
-        CG_PlayerFloatSprite(cent, cgs.media.medalCapture);
+        CG_PlayerFloatSprite(cx, cent, cx.cgs.media.medalCapture);
         return;
     }
 
-    team = (*clientinfo((*cent).currentState.clientNum)).team;
+    team = (*clientinfo(cx, (*cent).currentState.clientNum)).team;
     if (*cent).currentState.eFlags & EF_DEAD == 0
-        && (*cg.snap).ps.persistant[PERS_TEAM as usize] == team
-        && cgs.gametype >= GT_TEAM
+        && (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == team
+        && cx.cgs.gametype >= GT_TEAM
     {
-        if cg_drawFriend.integer != 0 {
-            CG_PlayerFloatSprite(cent, cgs.media.friendShader);
+        if cx.cv.cg_drawFriend.integer != 0 {
+            CG_PlayerFloatSprite(cx, cent, cx.cgs.media.friendShader);
         }
         return;
     }
@@ -2144,7 +2214,7 @@ const SHADOW_DISTANCE: f32 = 128.0;
 /// Returns the Z component of the surface being shadowed
 ///
 ///   should it return a full plane instead of a Z?
-unsafe fn CG_PlayerShadow(cent: *mut centity_t, shadowPlane: *mut f32) -> qboolean {
+unsafe fn CG_PlayerShadow(cx: Cx, cent: *mut centity_t, shadowPlane: *mut f32) -> qboolean {
     let mut end: vec3_t = [0.0; 3];
     let mins: vec3_t = [-15.0, -15.0, 0.0];
     let maxs: vec3_t = [15.0, 15.0, 2.0];
@@ -2153,7 +2223,7 @@ unsafe fn CG_PlayerShadow(cent: *mut centity_t, shadowPlane: *mut f32) -> qboole
 
     *shadowPlane = 0.0;
 
-    if cg_shadows.integer == 0 {
+    if cx.cv.cg_shadows.integer == 0 {
         return qfalse;
     }
 
@@ -2175,7 +2245,7 @@ unsafe fn CG_PlayerShadow(cent: *mut centity_t, shadowPlane: *mut f32) -> qboole
 
     *shadowPlane = trace.endpos[2] + 1.0;
 
-    if cg_shadows.integer != 1 {
+    if cx.cv.cg_shadows.integer != 1 {
         // no mark for stencil or projection shadows
         return qtrue;
     }
@@ -2189,7 +2259,8 @@ unsafe fn CG_PlayerShadow(cent: *mut centity_t, shadowPlane: *mut f32) -> qboole
     // add the mark as a temporary, so it goes directly to the renderer
     // without taking a spot in the cg_marks array
     CG_ImpactMark(
-        cgs.media.shadowMarkShader,
+        cx,
+        cx.cgs.media.shadowMarkShader,
         trace.endpos.as_ptr(),
         trace.plane.normal.as_ptr(),
         (*cent).pe.legs.yawAngle,
@@ -2206,14 +2277,14 @@ unsafe fn CG_PlayerShadow(cent: *mut centity_t, shadowPlane: *mut f32) -> qboole
 }
 
 /// Draw a mark at the water surface
-unsafe fn CG_PlayerSplash(cent: *mut centity_t) {
+unsafe fn CG_PlayerSplash(cx: Cx, cent: *mut centity_t) {
     let mut start: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
     let mut trace: trace_t = core::mem::zeroed();
     let mut contents: c_int;
     let mut verts: [polyVert_t; 4] = core::mem::zeroed();
 
-    if cg_shadows.integer == 0 {
+    if cx.cv.cg_shadows.integer == 0 {
         return;
     }
 
@@ -2292,14 +2363,19 @@ unsafe fn CG_PlayerSplash(cent: *mut centity_t) {
     verts[3].modulate[2] = 255;
     verts[3].modulate[3] = 255;
 
-    trap_R_AddPolyToScene(cgs.media.wakeMarkShader, &verts);
+    trap_R_AddPolyToScene(cx.cgs.media.wakeMarkShader, &verts);
 }
 
 /// Adds a piece with modifications or duplications for powerups
 /// Also called by CG_Missile for quad rockets, but nobody can tell...
-pub unsafe extern "C" fn CG_AddRefEntityWithPowerups(ent: *mut refEntity_t, state: *mut entityState_t, team: c_int) {
+pub unsafe extern "C" fn CG_AddRefEntityWithPowerups(
+    cx: Cx,
+    ent: *mut refEntity_t,
+    state: *mut entityState_t,
+    team: c_int,
+) {
     if (*state).powerups & (1 << PW_INVIS) != 0 {
-        (*ent).customShader = cgs.media.invisShader;
+        (*ent).customShader = cx.cgs.media.invisShader;
         trap_R_AddRefEntityToScene(&*ent);
     } else {
         /*
@@ -2316,26 +2392,26 @@ pub unsafe extern "C" fn CG_AddRefEntityWithPowerups(ent: *mut refEntity_t, stat
 
         if (*state).powerups & (1 << PW_QUAD) != 0 {
             if team == TEAM_RED {
-                (*ent).customShader = cgs.media.redQuadShader;
+                (*ent).customShader = cx.cgs.media.redQuadShader;
             } else {
-                (*ent).customShader = cgs.media.quadShader;
+                (*ent).customShader = cx.cgs.media.quadShader;
             }
             trap_R_AddRefEntityToScene(&*ent);
         }
         if (*state).powerups & (1 << PW_REGEN) != 0 {
-            if (cg.time / 100) % 10 == 1 {
-                (*ent).customShader = cgs.media.regenShader;
+            if (cx.cg.time / 100) % 10 == 1 {
+                (*ent).customShader = cx.cgs.media.regenShader;
                 trap_R_AddRefEntityToScene(&*ent);
             }
         }
         if (*state).powerups & (1 << PW_BATTLESUIT) != 0 {
-            (*ent).customShader = cgs.media.battleSuitShader;
+            (*ent).customShader = cx.cgs.media.battleSuitShader;
             trap_R_AddRefEntityToScene(&*ent);
         }
     }
 }
 
-pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
+pub unsafe extern "C" fn CG_Player(cx: Cx, cent: *mut centity_t) {
     let ci: *mut clientInfo_t;
     let mut legs: refEntity_t;
     let mut torso: refEntity_t;
@@ -2366,7 +2442,7 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
     if clientNum < 0 || clientNum >= MAX_CLIENTS {
         cg_error!(c!("Bad clientNum on player entity"));
     }
-    ci = clientinfo(clientNum);
+    ci = clientinfo(cx, clientNum);
 
     // it is possible to see corpses from disconnected players that may
     // not have valid clientinfo
@@ -2376,10 +2452,10 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
 
     // get the player model information
     renderfx = 0;
-    if (*cent).currentState.number == (*cg.snap).ps.clientNum {
-        if cg.renderingThirdPerson == 0 {
+    if (*cent).currentState.number == (*cx.cg.snap).ps.clientNum {
+        if cx.cg.renderingThirdPerson == 0 {
             renderfx = RF_THIRD_PERSON; // only draw in mirrors
-        } else if cg_cameraMode.integer != 0 {
+        } else if cx.cv.cg_cameraMode.integer != 0 {
             return;
         }
     }
@@ -2389,10 +2465,11 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
     head = core::mem::zeroed();
 
     // get the rotation information
-    CG_PlayerAngles(cent, legs.axis.as_mut_ptr(), torso.axis.as_mut_ptr(), head.axis.as_mut_ptr());
+    CG_PlayerAngles(cx, cent, legs.axis.as_mut_ptr(), torso.axis.as_mut_ptr(), head.axis.as_mut_ptr());
 
     // get the animation state (after rotation, to allow feet shuffle)
     CG_PlayerAnimation(
+        cx,
         cent,
         &mut legs.oldframe,
         &mut legs.frame,
@@ -2403,22 +2480,22 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
     );
 
     // add the talk baloon or disconnect icon
-    CG_PlayerSprites(cent);
+    CG_PlayerSprites(cx, cent);
 
     // add the shadow
-    shadow = CG_PlayerShadow(cent, &mut shadowPlane);
+    shadow = CG_PlayerShadow(cx, cent, &mut shadowPlane);
 
     // add a water splash if partially in and out of water
-    CG_PlayerSplash(cent);
+    CG_PlayerSplash(cx, cent);
 
-    if cg_shadows.integer == 3 && shadow != 0 {
+    if cx.cv.cg_shadows.integer == 3 && shadow != 0 {
         renderfx |= RF_SHADOW_PLANE;
     }
     renderfx |= RF_LIGHTING_ORIGIN; // use the same origin for all
     #[cfg(missionpack)]
     {
-        if cgs.gametype == GT_HARVESTER {
-            CG_PlayerTokens(cent, renderfx);
+        if cx.cgs.gametype == GT_HARVESTER {
+            CG_PlayerTokens(cx, cent, renderfx);
         }
     }
     //
@@ -2434,7 +2511,7 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
     legs.renderfx = renderfx;
     VectorCopy(legs.origin.as_ptr(), legs.oldorigin.as_mut_ptr()); // don't positionally lerp at all
 
-    CG_AddRefEntityWithPowerups(&mut legs, addr_of_mut!((*cent).currentState), (*ci).team);
+    CG_AddRefEntityWithPowerups(cx, &mut legs, addr_of_mut!((*cent).currentState), (*ci).team);
 
     // if the model failed, allow the default nullmodel to be displayed
     if legs.hModel == 0 {
@@ -2458,7 +2535,7 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
     torso.shadowPlane = shadowPlane;
     torso.renderfx = renderfx;
 
-    CG_AddRefEntityWithPowerups(&mut torso, addr_of_mut!((*cent).currentState), (*ci).team);
+    CG_AddRefEntityWithPowerups(cx, &mut torso, addr_of_mut!((*cent).currentState), (*ci).team);
 
     #[cfg(missionpack)]
     {
@@ -2471,13 +2548,13 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
 
             if (*cent).currentState.eFlags & EF_DEAD != 0 {
                 // one skull bobbing above the dead body
-                angle = (((cg.time / 7) & 255) as f64 * (M_PI * 2.0) / 255.0) as f32;
+                angle = (((cx.cg.time / 7) & 255) as f64 * (M_PI * 2.0) / 255.0) as f32;
                 if angle as f64 > M_PI * 2.0 {
                     angle -= M_PI as f32 * 2.0;
                 }
                 dir[0] = ((angle as f64).sin() * 20.0) as f32;
                 dir[1] = ((angle as f64).cos() * 20.0) as f32;
-                angle = (((cg.time / 4) & 255) as f64 * (M_PI * 2.0) / 255.0) as f32;
+                angle = (((cx.cg.time / 4) & 255) as f64 * (M_PI * 2.0) / 255.0) as f32;
                 dir[2] = (15.0 + (angle as f64).sin() * 8.0) as f32;
                 VectorAdd(torso.origin.as_ptr(), dir.as_ptr(), skull.origin.as_mut_ptr());
 
@@ -2487,13 +2564,13 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
                 VectorSet(skull.axis[2].as_mut_ptr(), 0.0, 0.0, 1.0);
                 CrossProduct(skull.axis[1].as_ptr(), skull.axis[2].as_ptr(), skull.axis[0].as_mut_ptr());
 
-                skull.hModel = cgs.media.kamikazeHeadModel;
+                skull.hModel = cx.cgs.media.kamikazeHeadModel;
                 trap_R_AddRefEntityToScene(&skull);
-                skull.hModel = cgs.media.kamikazeHeadTrail;
+                skull.hModel = cx.cgs.media.kamikazeHeadTrail;
                 trap_R_AddRefEntityToScene(&skull);
             } else {
                 // three skulls spinning around the player
-                angle = (((cg.time / 4) & 255) as f64 * (M_PI * 2.0) / 255.0) as f32;
+                angle = (((cx.cg.time / 4) & 255) as f64 * (M_PI * 2.0) / 255.0) as f32;
                 dir[0] = ((angle as f64).cos() * 20.0) as f32;
                 dir[1] = ((angle as f64).sin() * 20.0) as f32;
                 dir[2] = ((angle as f64).cos() * 20.0) as f32;
@@ -2516,14 +2593,14 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
                 CrossProduct(skull.axis[1], skull.axis[2], skull.axis[0]);
                 */
 
-                skull.hModel = cgs.media.kamikazeHeadModel;
+                skull.hModel = cx.cgs.media.kamikazeHeadModel;
                 trap_R_AddRefEntityToScene(&skull);
                 // flip the trail because this skull is spinning in the other direction
                 VectorInverse(skull.axis[1].as_mut_ptr());
-                skull.hModel = cgs.media.kamikazeHeadTrail;
+                skull.hModel = cx.cgs.media.kamikazeHeadTrail;
                 trap_R_AddRefEntityToScene(&skull);
 
-                angle = (((cg.time / 4) & 255) as f64 * (M_PI * 2.0) / 255.0 + M_PI) as f32;
+                angle = (((cx.cg.time / 4) & 255) as f64 * (M_PI * 2.0) / 255.0 + M_PI) as f32;
                 if angle as f64 > M_PI * 2.0 {
                     angle -= M_PI as f32 * 2.0;
                 }
@@ -2548,12 +2625,12 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
                 CrossProduct(skull.axis[1], skull.axis[2], skull.axis[0]);
                 */
 
-                skull.hModel = cgs.media.kamikazeHeadModel;
+                skull.hModel = cx.cgs.media.kamikazeHeadModel;
                 trap_R_AddRefEntityToScene(&skull);
-                skull.hModel = cgs.media.kamikazeHeadTrail;
+                skull.hModel = cx.cgs.media.kamikazeHeadTrail;
                 trap_R_AddRefEntityToScene(&skull);
 
-                angle = (((cg.time / 3) & 255) as f64 * (M_PI * 2.0) / 255.0 + 0.5 * M_PI) as f32;
+                angle = (((cx.cg.time / 3) & 255) as f64 * (M_PI * 2.0) / 255.0 + 0.5 * M_PI) as f32;
                 if angle as f64 > M_PI * 2.0 {
                     angle -= M_PI as f32 * 2.0;
                 }
@@ -2567,16 +2644,16 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
                 VectorSet(skull.axis[2].as_mut_ptr(), 0.0, 0.0, 1.0);
                 CrossProduct(skull.axis[1].as_ptr(), skull.axis[2].as_ptr(), skull.axis[0].as_mut_ptr());
 
-                skull.hModel = cgs.media.kamikazeHeadModel;
+                skull.hModel = cx.cgs.media.kamikazeHeadModel;
                 trap_R_AddRefEntityToScene(&skull);
-                skull.hModel = cgs.media.kamikazeHeadTrail;
+                skull.hModel = cx.cgs.media.kamikazeHeadTrail;
                 trap_R_AddRefEntityToScene(&skull);
             }
         }
 
         if (*cent).currentState.powerups & (1 << PW_GUARD) != 0 {
             powerup = torso;
-            powerup.hModel = cgs.media.guardPowerupModel;
+            powerup.hModel = cx.cgs.media.guardPowerupModel;
             powerup.frame = 0;
             powerup.oldframe = 0;
             powerup.customSkin = 0;
@@ -2584,7 +2661,7 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
         }
         if (*cent).currentState.powerups & (1 << PW_SCOUT) != 0 {
             powerup = torso;
-            powerup.hModel = cgs.media.scoutPowerupModel;
+            powerup.hModel = cx.cgs.media.scoutPowerupModel;
             powerup.frame = 0;
             powerup.oldframe = 0;
             powerup.customSkin = 0;
@@ -2592,7 +2669,7 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
         }
         if (*cent).currentState.powerups & (1 << PW_DOUBLER) != 0 {
             powerup = torso;
-            powerup.hModel = cgs.media.doublerPowerupModel;
+            powerup.hModel = cx.cgs.media.doublerPowerupModel;
             powerup.frame = 0;
             powerup.oldframe = 0;
             powerup.customSkin = 0;
@@ -2600,7 +2677,7 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
         }
         if (*cent).currentState.powerups & (1 << PW_AMMOREGEN) != 0 {
             powerup = torso;
-            powerup.hModel = cgs.media.ammoRegenPowerupModel;
+            powerup.hModel = cx.cgs.media.ammoRegenPowerupModel;
             powerup.frame = 0;
             powerup.oldframe = 0;
             powerup.customSkin = 0;
@@ -2608,26 +2685,26 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
         }
         if (*cent).currentState.powerups & (1 << PW_INVULNERABILITY) != 0 {
             if (*ci).invulnerabilityStartTime == 0 {
-                (*ci).invulnerabilityStartTime = cg.time;
+                (*ci).invulnerabilityStartTime = cx.cg.time;
             }
-            (*ci).invulnerabilityStopTime = cg.time;
+            (*ci).invulnerabilityStopTime = cx.cg.time;
         } else {
             (*ci).invulnerabilityStartTime = 0;
         }
         if ((*cent).currentState.powerups & (1 << PW_INVULNERABILITY)) != 0
-            || cg.time.wrapping_sub((*ci).invulnerabilityStopTime) < 250
+            || cx.cg.time.wrapping_sub((*ci).invulnerabilityStopTime) < 250
         {
             powerup = torso;
-            powerup.hModel = cgs.media.invulnerabilityPowerupModel;
+            powerup.hModel = cx.cgs.media.invulnerabilityPowerupModel;
             powerup.customSkin = 0;
             // always draw
             powerup.renderfx &= !RF_THIRD_PERSON;
             VectorCopy(v!((*cent).lerpOrigin), powerup.origin.as_mut_ptr());
 
-            if cg.time.wrapping_sub((*ci).invulnerabilityStartTime) < 250 {
-                c = cg.time.wrapping_sub((*ci).invulnerabilityStartTime) as f32 / 250.0;
-            } else if cg.time.wrapping_sub((*ci).invulnerabilityStopTime) < 250 {
-                c = 250i32.wrapping_sub(cg.time.wrapping_sub((*ci).invulnerabilityStopTime)) as f32 / 250.0;
+            if cx.cg.time.wrapping_sub((*ci).invulnerabilityStartTime) < 250 {
+                c = cx.cg.time.wrapping_sub((*ci).invulnerabilityStartTime) as f32 / 250.0;
+            } else if cx.cg.time.wrapping_sub((*ci).invulnerabilityStopTime) < 250 {
+                c = 250i32.wrapping_sub(cx.cg.time.wrapping_sub((*ci).invulnerabilityStopTime)) as f32 / 250.0;
             } else {
                 c = 1.0;
             }
@@ -2637,10 +2714,10 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
             trap_R_AddRefEntityToScene(&powerup);
         }
 
-        t = cg.time.wrapping_sub((*ci).medkitUsageTime);
+        t = cx.cg.time.wrapping_sub((*ci).medkitUsageTime);
         if (*ci).medkitUsageTime != 0 && t < 500 {
             powerup = torso;
-            powerup.hModel = cgs.media.medkitUsageModel;
+            powerup.hModel = cx.cgs.media.medkitUsageModel;
             powerup.customSkin = 0;
             // always draw
             powerup.renderfx &= !RF_THIRD_PERSON;
@@ -2681,44 +2758,46 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
     head.shadowPlane = shadowPlane;
     head.renderfx = renderfx;
 
-    CG_AddRefEntityWithPowerups(&mut head, addr_of_mut!((*cent).currentState), (*ci).team);
+    CG_AddRefEntityWithPowerups(cx, &mut head, addr_of_mut!((*cent).currentState), (*ci).team);
 
     #[cfg(missionpack)]
     {
-        CG_BreathPuffs(cent, &mut head);
+        CG_BreathPuffs(cx, cent, &mut head);
 
-        CG_DustTrail(cent);
+        CG_DustTrail(cx, cent);
     }
 
     //
     // add the gun / barrel / flash
     //
-    CG_AddPlayerWeapon(&mut torso, null_mut(), cent, (*ci).team);
+    CG_AddPlayerWeapon(cx, &mut torso, null_mut(), cent, (*ci).team);
 
     // add powerups floating behind the player
-    CG_PlayerPowerups(cent, &mut torso);
+    CG_PlayerPowerups(cx, cent, &mut torso);
 }
 
 //=====================================================================
 
 /// A player just came into view or teleported, so reset all animation info
-pub unsafe extern "C" fn CG_ResetPlayerEntity(cent: *mut centity_t) {
+pub unsafe extern "C" fn CG_ResetPlayerEntity(cx: Cx, cent: *mut centity_t) {
     (*cent).errorTime = -99999; // guarantee no error decay added
     (*cent).extrapolated = qfalse;
 
     CG_ClearLerpFrame(
-        clientinfo((*cent).currentState.clientNum),
+        cx,
+        clientinfo(cx, (*cent).currentState.clientNum),
         addr_of_mut!((*cent).pe.legs),
         (*cent).currentState.legsAnim,
     );
     CG_ClearLerpFrame(
-        clientinfo((*cent).currentState.clientNum),
+        cx,
+        clientinfo(cx, (*cent).currentState.clientNum),
         addr_of_mut!((*cent).pe.torso),
         (*cent).currentState.torsoAnim,
     );
 
-    BG_EvaluateTrajectory(addr_of!((*cent).currentState.pos), cg.time, v!((*cent).lerpOrigin));
-    BG_EvaluateTrajectory(addr_of!((*cent).currentState.apos), cg.time, v!((*cent).lerpAngles));
+    BG_EvaluateTrajectory(addr_of!((*cent).currentState.pos), cx.cg.time, v!((*cent).lerpOrigin));
+    BG_EvaluateTrajectory(addr_of!((*cent).currentState.apos), cx.cg.time, v!((*cent).lerpAngles));
 
     VectorCopy(v!((*cent).lerpOrigin), v!((*cent).rawOrigin));
     VectorCopy(v!((*cent).lerpAngles), v!((*cent).rawAngles));
@@ -2735,7 +2814,7 @@ pub unsafe extern "C" fn CG_ResetPlayerEntity(cent: *mut centity_t) {
     (*cent).pe.torso.pitchAngle = (*cent).rawAngles[PITCH];
     (*cent).pe.torso.pitching = qfalse;
 
-    if cg_debugPosition.integer != 0 {
+    if cx.cv.cg_debugPosition.integer != 0 {
         // ub-patch 02: the yaw cast to int (see the module's doc)
         cg_printf!(
             c!("%i ResetPlayerEntity yaw=%i\n"),

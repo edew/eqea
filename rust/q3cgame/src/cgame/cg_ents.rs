@@ -110,12 +110,12 @@ CG_SetEntitySoundPosition
 Also called by event processing code
 ======================
 */
-pub unsafe extern "C" fn CG_SetEntitySoundPosition(cent: *mut centity_t) {
+pub unsafe extern "C" fn CG_SetEntitySoundPosition(mut cx: Cx, cent: *mut centity_t) {
     if (*cent).currentState.solid == SOLID_BMODEL {
         let mut origin: vec3_t = [0.0; 3];
         let v: *mut f32;
 
-        v = cgs.inlineModelMidpoints[(*cent).currentState.modelindex as usize].as_mut_ptr();
+        v = cx.cgs.inlineModelMidpoints[(*cent).currentState.modelindex as usize].as_mut_ptr();
         VectorAdd((*cent).lerpOrigin.as_ptr(), v, origin.as_mut_ptr());
         trap_S_UpdateEntityPosition((*cent).currentState.number, &origin);
     } else {
@@ -130,9 +130,9 @@ CG_EntityEffects
 Add continuous entity effects, like local entity emission and lighting
 ==================
 */
-unsafe fn CG_EntityEffects(cent: *mut centity_t) {
+unsafe fn CG_EntityEffects(cx: Cx, cent: *mut centity_t) {
     // update sound origins
-    CG_SetEntitySoundPosition(cent);
+    CG_SetEntitySoundPosition(cx, cent);
 
     // add loop sound
     if (*cent).currentState.loopSound != 0 {
@@ -141,14 +141,14 @@ unsafe fn CG_EntityEffects(cent: *mut centity_t) {
                 (*cent).currentState.number,
                 &(*cent).lerpOrigin,
                 &vec3_origin,
-                cgs.gameSounds[(*cent).currentState.loopSound as usize],
+                cx.cgs.gameSounds[(*cent).currentState.loopSound as usize],
             );
         } else {
             trap_S_AddRealLoopingSound(
                 (*cent).currentState.number,
                 &(*cent).lerpOrigin,
                 &vec3_origin,
-                cgs.gameSounds[(*cent).currentState.loopSound as usize],
+                cx.cgs.gameSounds[(*cent).currentState.loopSound as usize],
             );
         }
     }
@@ -175,7 +175,7 @@ unsafe fn CG_EntityEffects(cent: *mut centity_t) {
 CG_General
 ==================
 */
-unsafe fn CG_General(cent: *mut centity_t) {
+unsafe fn CG_General(cx: Cx, cent: *mut centity_t) {
     let mut ent: refEntity_t;
     let s1: *mut entityState_t;
 
@@ -197,10 +197,10 @@ unsafe fn CG_General(cent: *mut centity_t) {
     VectorCopy((*cent).lerpOrigin.as_ptr(), ent.origin.as_mut_ptr());
     VectorCopy((*cent).lerpOrigin.as_ptr(), ent.oldorigin.as_mut_ptr());
 
-    ent.hModel = cgs.gameModels[(*s1).modelindex as usize];
+    ent.hModel = cx.cgs.gameModels[(*s1).modelindex as usize];
 
     // player model
-    if (*s1).number == (*cg.snap).ps.clientNum {
+    if (*s1).number == (*cx.cg.snap).ps.clientNum {
         ent.renderfx |= RF_THIRD_PERSON; // only draw from mirrors
     }
 
@@ -218,13 +218,13 @@ CG_Speaker
 Speaker entities can automatically play sounds
 ==================
 */
-unsafe fn CG_Speaker(cent: *mut centity_t) {
+unsafe fn CG_Speaker(cx: Cx, cent: *mut centity_t) {
     if (*cent).currentState.clientNum == 0 {
         // FIXME: use something other than clientNum...
         return; // not auto triggering
     }
 
-    if cg.time < (*cent).miscTime {
+    if cx.cg.time < (*cent).miscTime {
         return;
     }
 
@@ -232,13 +232,13 @@ unsafe fn CG_Speaker(cent: *mut centity_t) {
         None,
         (*cent).currentState.number,
         CHAN_ITEM as c_int,
-        cgs.gameSounds[(*cent).currentState.eventParm as usize],
+        cx.cgs.gameSounds[(*cent).currentState.eventParm as usize],
     );
 
     //	ent->s.frame = ent->wait * 10;
     //	ent->s.clientNum = ent->random * 10;
     (*cent).miscTime = c_dtoi(
-        cg.time.wrapping_add((*cent).currentState.frame.wrapping_mul(100)) as f64
+        cx.cg.time.wrapping_add((*cent).currentState.frame.wrapping_mul(100)) as f64
             + (*cent).currentState.clientNum.wrapping_mul(100) as f64 * crandom(),
     );
 }
@@ -248,7 +248,7 @@ unsafe fn CG_Speaker(cent: *mut centity_t) {
 CG_Item
 ==================
 */
-unsafe fn CG_Item(cent: *mut centity_t) {
+unsafe fn CG_Item(mut cx: Cx, cent: *mut centity_t) {
     let mut ent: refEntity_t;
     let es: *mut entityState_t;
     let item: *mut gitem_t;
@@ -268,12 +268,12 @@ unsafe fn CG_Item(cent: *mut centity_t) {
     }
 
     item = addr_of_mut!(bg_itemlist[(*es).modelindex as usize]);
-    if cg_simpleItems.integer != 0 && (*item).giType != IT_TEAM {
+    if cx.cv.cg_simpleItems.integer != 0 && (*item).giType != IT_TEAM {
         ent = std::mem::zeroed();
         ent.reType = RT_SPRITE;
         VectorCopy((*cent).lerpOrigin.as_ptr(), ent.origin.as_mut_ptr());
         ent.radius = 14.0;
-        ent.customShader = cg_items[(*es).modelindex as usize].icon;
+        ent.customShader = cx.cg_items[(*es).modelindex as usize].icon;
         ent.shaderRGBA[0] = 255;
         ent.shaderRGBA[1] = 255;
         ent.shaderRGBA[2] = 255;
@@ -285,17 +285,18 @@ unsafe fn CG_Item(cent: *mut centity_t) {
     // items bob up and down continuously
     scale = (0.005 + (*cent).currentState.number as f64 * 0.00001) as f32;
     (*cent).lerpOrigin[2] = ((*cent).lerpOrigin[2] as f64
-        + (4.0 + ((cg.time.wrapping_add(1000) as f32 * scale) as f64).cos() * 4.0)) as f32;
+        + (4.0 + ((cx.cg.time.wrapping_add(1000) as f32 * scale) as f64).cos() * 4.0))
+        as f32;
 
     ent = std::mem::zeroed();
 
     // autorotate at one of two speeds
     if (*item).giType == IT_HEALTH {
-        VectorCopy(cg.autoAnglesFast.as_ptr(), (*cent).lerpAngles.as_mut_ptr());
-        AxisCopy(cg.autoAxisFast.as_ptr(), ent.axis.as_mut_ptr());
+        VectorCopy(cx.cg.autoAnglesFast.as_ptr(), (*cent).lerpAngles.as_mut_ptr());
+        AxisCopy(cx.cg.autoAxisFast.as_ptr(), ent.axis.as_mut_ptr());
     } else {
-        VectorCopy(cg.autoAngles.as_ptr(), (*cent).lerpAngles.as_mut_ptr());
-        AxisCopy(cg.autoAxis.as_ptr(), ent.axis.as_mut_ptr());
+        VectorCopy(cx.cg.autoAngles.as_ptr(), (*cent).lerpAngles.as_mut_ptr());
+        AxisCopy(cx.cg.autoAxis.as_ptr(), ent.axis.as_mut_ptr());
     }
 
     wi = null_mut();
@@ -303,7 +304,7 @@ unsafe fn CG_Item(cent: *mut centity_t) {
     // models, so we need to offset them or they will rotate
     // eccentricly
     if (*item).giType == IT_WEAPON {
-        wi = addr_of_mut!(cg_weapons[(*item).giTag as usize]);
+        wi = addr_of_mut!(cx.cg_weapons[(*item).giTag as usize]);
         let m = &(*wi).weaponMidpoint;
         (*cent).lerpOrigin[0] -= m[0] * ent.axis[0][0] + m[1] * ent.axis[1][0] + m[2] * ent.axis[2][0];
         (*cent).lerpOrigin[1] -= m[0] * ent.axis[0][1] + m[1] * ent.axis[1][1] + m[2] * ent.axis[2][1];
@@ -312,7 +313,7 @@ unsafe fn CG_Item(cent: *mut centity_t) {
         (*cent).lerpOrigin[2] += 8.0; // an extra height boost
     }
 
-    ent.hModel = cg_items[(*es).modelindex as usize].models[0];
+    ent.hModel = cx.cg_items[(*es).modelindex as usize].models[0];
 
     VectorCopy((*cent).lerpOrigin.as_ptr(), ent.origin.as_mut_ptr());
     VectorCopy((*cent).lerpOrigin.as_ptr(), ent.oldorigin.as_mut_ptr());
@@ -320,7 +321,7 @@ unsafe fn CG_Item(cent: *mut centity_t) {
     ent.nonNormalizedAxes = qfalse;
 
     // if just respawned, slowly scale up
-    msec = cg.time.wrapping_sub((*cent).miscTime);
+    msec = cx.cg.time.wrapping_sub((*cent).miscTime);
     if msec >= 0 && msec < ITEM_SCALEUP_TIME {
         frac = msec as f32 / ITEM_SCALEUP_TIME as f32;
         VectorScale(ent.axis[0].as_ptr(), frac, ent.axis[0].as_mut_ptr());
@@ -348,7 +349,7 @@ unsafe fn CG_Item(cent: *mut centity_t) {
             (*cent).currentState.number,
             &(*cent).lerpOrigin,
             &vec3_origin,
-            cgs.media.weaponHoverSound,
+            cx.cgs.media.weaponHoverSound,
         );
     }
 
@@ -385,17 +386,17 @@ unsafe fn CG_Item(cent: *mut centity_t) {
     let _ = wi;
 
     // accompanying rings / spheres for powerups
-    if cg_simpleItems.integer == 0 {
+    if cx.cv.cg_simpleItems.integer == 0 {
         let mut spinAngles: vec3_t = [0.0; 3];
 
         VectorClear(spinAngles.as_mut_ptr());
 
         if (*item).giType == IT_HEALTH || (*item).giType == IT_POWERUP {
-            ent.hModel = cg_items[(*es).modelindex as usize].models[1];
+            ent.hModel = cx.cg_items[(*es).modelindex as usize].models[1];
             if ent.hModel != 0 {
                 if (*item).giType == IT_POWERUP {
                     ent.origin[2] += 12.0;
-                    spinAngles[1] = ((cg.time & 1023) * 360) as f32 / -1024.0f32;
+                    spinAngles[1] = ((cx.cg.time & 1023) * 360) as f32 / -1024.0f32;
                 }
                 AnglesToAxis(spinAngles.as_ptr(), ent.axis.as_mut_ptr());
 
@@ -419,7 +420,7 @@ unsafe fn CG_Item(cent: *mut centity_t) {
 CG_Missile
 ===============
 */
-unsafe fn CG_Missile(cent: *mut centity_t) {
+unsafe fn CG_Missile(cx: Cx, cent: *mut centity_t) {
     let mut ent: refEntity_t;
     let s1: *mut entityState_t;
     let weapon: *const weaponInfo_t;
@@ -429,14 +430,14 @@ unsafe fn CG_Missile(cent: *mut centity_t) {
     if (*s1).weapon > WP_NUM_WEAPONS {
         (*s1).weapon = 0;
     }
-    weapon = addr_of!(cg_weapons[(*s1).weapon as usize]);
+    weapon = addr_of!(cx.cg_weapons[(*s1).weapon as usize]);
 
     // calculate the axis
     VectorCopy((*s1).angles.as_ptr(), (*cent).lerpAngles.as_mut_ptr());
 
     // add trails
     if let Some(f) = (*weapon).missileTrailFunc {
-        f(cent, weapon);
+        f(cx, cent, weapon);
     }
     /*
         (the per-team dlight colours, commented out in the C)
@@ -456,7 +457,7 @@ unsafe fn CG_Missile(cent: *mut centity_t) {
     if (*weapon).missileSound != 0 {
         let mut velocity: vec3_t = [0.0; 3];
 
-        BG_EvaluateTrajectoryDelta(&(*cent).currentState.pos, cg.time, velocity.as_mut_ptr());
+        BG_EvaluateTrajectoryDelta(&(*cent).currentState.pos, cx.cg.time, velocity.as_mut_ptr());
 
         trap_S_AddLoopingSound(
             (*cent).currentState.number,
@@ -475,20 +476,20 @@ unsafe fn CG_Missile(cent: *mut centity_t) {
         ent.reType = RT_SPRITE;
         ent.radius = 16.0;
         ent.rotation = 0.0;
-        ent.customShader = cgs.media.plasmaBallShader;
+        ent.customShader = cx.cgs.media.plasmaBallShader;
         trap_R_AddRefEntityToScene(&ent);
         return;
     }
 
     // flicker between two skins
-    ent.skinNum = cg.clientFrame & 1;
+    ent.skinNum = cx.cg.clientFrame & 1;
     ent.hModel = (*weapon).missileModel;
     ent.renderfx = (*weapon).missileRenderfx | RF_NOSHADOW;
 
     #[cfg(missionpack)]
     if (*cent).currentState.weapon == WP_PROX_LAUNCHER {
         if (*s1).generic1 == TEAM_BLUE {
-            ent.hModel = cgs.media.blueProxMine;
+            ent.hModel = cx.cgs.media.blueProxMine;
         }
     }
 
@@ -499,7 +500,7 @@ unsafe fn CG_Missile(cent: *mut centity_t) {
 
     // spin as it moves
     if (*s1).pos.trType != TR_STATIONARY {
-        RotateAroundDirection(ent.axis.as_mut_ptr(), (cg.time / 4) as f32);
+        RotateAroundDirection(ent.axis.as_mut_ptr(), (cx.cg.time / 4) as f32);
     } else {
         #[cfg(missionpack)]
         let prox = (*s1).weapon == WP_PROX_LAUNCHER;
@@ -513,7 +514,7 @@ unsafe fn CG_Missile(cent: *mut centity_t) {
     }
 
     // add to refresh list, possibly with quad glow
-    CG_AddRefEntityWithPowerups(&mut ent, s1, TEAM_FREE);
+    CG_AddRefEntityWithPowerups(cx, &mut ent, s1, TEAM_FREE);
 }
 
 /*
@@ -523,7 +524,7 @@ CG_Grapple
 This is called when the grapple is sitting up against the wall
 ===============
 */
-unsafe fn CG_Grapple(cent: *mut centity_t) {
+unsafe fn CG_Grapple(cx: Cx, cent: *mut centity_t) {
     let mut ent: refEntity_t;
     let s1: *mut entityState_t;
     let weapon: *const weaponInfo_t;
@@ -532,7 +533,7 @@ unsafe fn CG_Grapple(cent: *mut centity_t) {
     if (*s1).weapon > WP_NUM_WEAPONS {
         (*s1).weapon = 0;
     }
-    weapon = addr_of!(cg_weapons[(*s1).weapon as usize]);
+    weapon = addr_of!(cx.cg_weapons[(*s1).weapon as usize]);
 
     // calculate the axis
     VectorCopy((*s1).angles.as_ptr(), (*cent).lerpAngles.as_mut_ptr());
@@ -540,7 +541,7 @@ unsafe fn CG_Grapple(cent: *mut centity_t) {
     // (#if 0 in the C: the grapple pull sound)
 
     // Will draw cable if needed
-    CG_GrappleTrail(cent, weapon);
+    CG_GrappleTrail(cx, cent, weapon);
 
     // create the render entity
     ent = std::mem::zeroed();
@@ -548,7 +549,7 @@ unsafe fn CG_Grapple(cent: *mut centity_t) {
     VectorCopy((*cent).lerpOrigin.as_ptr(), ent.oldorigin.as_mut_ptr());
 
     // flicker between two skins
-    ent.skinNum = cg.clientFrame & 1;
+    ent.skinNum = cx.cg.clientFrame & 1;
     ent.hModel = (*weapon).missileModel;
     ent.renderfx = (*weapon).missileRenderfx | RF_NOSHADOW;
 
@@ -565,7 +566,7 @@ unsafe fn CG_Grapple(cent: *mut centity_t) {
 CG_Mover
 ===============
 */
-unsafe fn CG_Mover(cent: *mut centity_t) {
+unsafe fn CG_Mover(cx: Cx, cent: *mut centity_t) {
     let mut ent: refEntity_t;
     let s1: *mut entityState_t;
 
@@ -580,13 +581,13 @@ unsafe fn CG_Mover(cent: *mut centity_t) {
     ent.renderfx = RF_NOSHADOW;
 
     // flicker between two skins (FIXME?)
-    ent.skinNum = (cg.time >> 6) & 1;
+    ent.skinNum = (cx.cg.time >> 6) & 1;
 
     // get the model, either as a bmodel or a modelindex
     if (*s1).solid == SOLID_BMODEL {
-        ent.hModel = cgs.inlineDrawModel[(*s1).modelindex as usize];
+        ent.hModel = cx.cgs.inlineDrawModel[(*s1).modelindex as usize];
     } else {
-        ent.hModel = cgs.gameModels[(*s1).modelindex as usize];
+        ent.hModel = cx.cgs.gameModels[(*s1).modelindex as usize];
     }
 
     // add to refresh list
@@ -595,7 +596,7 @@ unsafe fn CG_Mover(cent: *mut centity_t) {
     // add the secondary model
     if (*s1).modelindex2 != 0 {
         ent.skinNum = 0;
-        ent.hModel = cgs.gameModels[(*s1).modelindex2 as usize];
+        ent.hModel = cx.cgs.gameModels[(*s1).modelindex2 as usize];
         trap_R_AddRefEntityToScene(&ent);
     }
 }
@@ -666,7 +667,12 @@ Also called by client movement prediction code
 =========================
 */
 pub unsafe extern "C" fn CG_AdjustPositionForMover(
-    in_: *const vec_t, moverNum: c_int, fromTime: c_int, toTime: c_int, out: *mut vec_t,
+    mut cx: Cx,
+    in_: *const vec_t,
+    moverNum: c_int,
+    fromTime: c_int,
+    toTime: c_int,
+    out: *mut vec_t,
 ) {
     let cent: *mut centity_t;
     let mut oldOrigin: vec3_t = [0.0; 3];
@@ -681,7 +687,7 @@ pub unsafe extern "C" fn CG_AdjustPositionForMover(
         return;
     }
 
-    cent = addr_of_mut!(cg_entities[moverNum as usize]);
+    cent = addr_of_mut!(cx.cg_entities[moverNum as usize]);
     if (*cent).currentState.eType != ET_MOVER {
         VectorCopy(in_, out);
         return;
@@ -706,30 +712,30 @@ pub unsafe extern "C" fn CG_AdjustPositionForMover(
 CG_InterpolateEntityPosition
 =============================
 */
-unsafe fn CG_InterpolateEntityPosition(cent: *mut centity_t) {
+unsafe fn CG_InterpolateEntityPosition(cx: Cx, cent: *mut centity_t) {
     let mut current: vec3_t = [0.0; 3];
     let mut next: vec3_t = [0.0; 3];
     let f: f32;
 
     // it would be an internal error to find an entity that interpolates without
     // a snapshot ahead of the current one
-    if cg.nextSnap.is_null() {
+    if cx.cg.nextSnap.is_null() {
         cg_error!(c!("CG_InterpoateEntityPosition: cg.nextSnap == NULL"));
     }
 
-    f = cg.frameInterpolation;
+    f = cx.cg.frameInterpolation;
 
     // this will linearize a sine or parabolic curve, but it is important
     // to not extrapolate player positions if more recent data is available
-    BG_EvaluateTrajectory(&(*cent).currentState.pos, (*cg.snap).serverTime, current.as_mut_ptr());
-    BG_EvaluateTrajectory(&(*cent).nextState.pos, (*cg.nextSnap).serverTime, next.as_mut_ptr());
+    BG_EvaluateTrajectory(&(*cent).currentState.pos, (*cx.cg.snap).serverTime, current.as_mut_ptr());
+    BG_EvaluateTrajectory(&(*cent).nextState.pos, (*cx.cg.nextSnap).serverTime, next.as_mut_ptr());
 
     (*cent).lerpOrigin[0] = current[0] + f * (next[0] - current[0]);
     (*cent).lerpOrigin[1] = current[1] + f * (next[1] - current[1]);
     (*cent).lerpOrigin[2] = current[2] + f * (next[2] - current[2]);
 
-    BG_EvaluateTrajectory(&(*cent).currentState.apos, (*cg.snap).serverTime, current.as_mut_ptr());
-    BG_EvaluateTrajectory(&(*cent).nextState.apos, (*cg.nextSnap).serverTime, next.as_mut_ptr());
+    BG_EvaluateTrajectory(&(*cent).currentState.apos, (*cx.cg.snap).serverTime, current.as_mut_ptr());
+    BG_EvaluateTrajectory(&(*cent).nextState.apos, (*cx.cg.nextSnap).serverTime, next.as_mut_ptr());
 
     (*cent).lerpAngles[0] = LerpAngle(current[0], next[0], f);
     (*cent).lerpAngles[1] = LerpAngle(current[1], next[1], f);
@@ -742,9 +748,9 @@ CG_CalcEntityLerpPositions
 
 ===============
 */
-unsafe fn CG_CalcEntityLerpPositions(cent: *mut centity_t) {
+unsafe fn CG_CalcEntityLerpPositions(mut cx: Cx, cent: *mut centity_t) {
     // if this player does not want to see extrapolated players
-    if cg_smoothClients.integer == 0 {
+    if cx.cv.cg_smoothClients.integer == 0 {
         // make sure the clients use TR_INTERPOLATE
         if (*cent).currentState.number < MAX_CLIENTS {
             (*cent).currentState.pos.trType = TR_INTERPOLATE;
@@ -753,7 +759,7 @@ unsafe fn CG_CalcEntityLerpPositions(cent: *mut centity_t) {
     }
 
     if (*cent).interpolate != 0 && (*cent).currentState.pos.trType == TR_INTERPOLATE {
-        CG_InterpolateEntityPosition(cent);
+        CG_InterpolateEntityPosition(cx, cent);
         return;
     }
 
@@ -763,22 +769,23 @@ unsafe fn CG_CalcEntityLerpPositions(cent: *mut centity_t) {
         && (*cent).currentState.pos.trType == TR_LINEAR_STOP
         && (*cent).currentState.number < MAX_CLIENTS
     {
-        CG_InterpolateEntityPosition(cent);
+        CG_InterpolateEntityPosition(cx, cent);
         return;
     }
 
     // just use the current frame and evaluate as best we can
-    BG_EvaluateTrajectory(&(*cent).currentState.pos, cg.time, (*cent).lerpOrigin.as_mut_ptr());
-    BG_EvaluateTrajectory(&(*cent).currentState.apos, cg.time, (*cent).lerpAngles.as_mut_ptr());
+    BG_EvaluateTrajectory(&(*cent).currentState.pos, cx.cg.time, (*cent).lerpOrigin.as_mut_ptr());
+    BG_EvaluateTrajectory(&(*cent).currentState.apos, cx.cg.time, (*cent).lerpAngles.as_mut_ptr());
 
     // adjust for riding a mover if it wasn't rolled into the predicted
     // player state
-    if cent != addr_of_mut!(cg.predictedPlayerEntity) {
+    if cent != addr_of_mut!(cx.cg.predictedPlayerEntity) {
         CG_AdjustPositionForMover(
+            cx,
             (*cent).lerpOrigin.as_ptr(),
             (*cent).currentState.groundEntityNum,
-            (*cg.snap).serverTime,
-            cg.time,
+            (*cx.cg.snap).serverTime,
+            cx.cg.time,
             (*cent).lerpOrigin.as_mut_ptr(),
         );
     }
@@ -789,13 +796,13 @@ unsafe fn CG_CalcEntityLerpPositions(cent: *mut centity_t) {
 CG_TeamBase
 ===============
 */
-unsafe fn CG_TeamBase(cent: *mut centity_t) {
+unsafe fn CG_TeamBase(cx: Cx, cent: *mut centity_t) {
     let mut model: refEntity_t;
 
     #[cfg(missionpack)]
-    let ctf = cgs.gametype == GT_CTF || cgs.gametype == GT_1FCTF;
+    let ctf = cx.cgs.gametype == GT_CTF || cx.cgs.gametype == GT_1FCTF;
     #[cfg(not(missionpack))]
-    let ctf = cgs.gametype == GT_CTF;
+    let ctf = cx.cgs.gametype == GT_CTF;
 
     if ctf {
         // show the flag base
@@ -805,29 +812,29 @@ unsafe fn CG_TeamBase(cent: *mut centity_t) {
         VectorCopy((*cent).lerpOrigin.as_ptr(), model.origin.as_mut_ptr());
         AnglesToAxis((*cent).currentState.angles.as_ptr(), model.axis.as_mut_ptr());
         if (*cent).currentState.modelindex == TEAM_RED {
-            model.hModel = cgs.media.redFlagBaseModel;
+            model.hModel = cx.cgs.media.redFlagBaseModel;
         } else if (*cent).currentState.modelindex == TEAM_BLUE {
-            model.hModel = cgs.media.blueFlagBaseModel;
+            model.hModel = cx.cgs.media.blueFlagBaseModel;
         } else {
-            model.hModel = cgs.media.neutralFlagBaseModel;
+            model.hModel = cx.cgs.media.neutralFlagBaseModel;
         }
         trap_R_AddRefEntityToScene(&model);
         return;
     }
     #[cfg(missionpack)]
-    CG_TeamBase_mp(cent);
+    CG_TeamBase_mp(cx, cent);
 }
 
 /// The missionpack part of CG_TeamBase: obelisks and harvesters.
 #[cfg(missionpack)]
-unsafe fn CG_TeamBase_mp(cent: *mut centity_t) {
+unsafe fn CG_TeamBase_mp(cx: Cx, cent: *mut centity_t) {
     let mut model: refEntity_t;
     let mut angles: vec3_t = [0.0; 3];
     let t: c_int;
     let h: c_int;
     let mut c: f32;
 
-    if cgs.gametype == GT_OBELISK {
+    if cx.cgs.gametype == GT_OBELISK {
         // show the obelisk
         model = std::mem::zeroed();
         model.reType = RT_MODEL;
@@ -835,7 +842,7 @@ unsafe fn CG_TeamBase_mp(cent: *mut centity_t) {
         VectorCopy((*cent).lerpOrigin.as_ptr(), model.origin.as_mut_ptr());
         AnglesToAxis((*cent).currentState.angles.as_ptr(), model.axis.as_mut_ptr());
 
-        model.hModel = cgs.media.overloadBaseModel;
+        model.hModel = cx.cgs.media.overloadBaseModel;
         trap_R_AddRefEntityToScene(&model);
         // if hit
         if (*cent).currentState.frame == 1 {
@@ -847,16 +854,16 @@ unsafe fn CG_TeamBase_mp(cent: *mut centity_t) {
             model.shaderRGBA[2] = c_ftoi(c) as byte;
             model.shaderRGBA[3] = 0xff;
             //
-            model.hModel = cgs.media.overloadEnergyModel;
+            model.hModel = cx.cgs.media.overloadEnergyModel;
             trap_R_AddRefEntityToScene(&model);
         }
         // if respawning
         if (*cent).currentState.frame == 2 {
             if (*cent).miscTime == 0 {
-                (*cent).miscTime = cg.time;
+                (*cent).miscTime = cx.cg.time;
             }
-            t = cg.time.wrapping_sub((*cent).miscTime);
-            h = cg_obeliskRespawnDelay.integer.wrapping_sub(5).wrapping_mul(1000);
+            t = cx.cg.time.wrapping_sub((*cent).miscTime);
+            h = cx.cv.cg_obeliskRespawnDelay.integer.wrapping_sub(5).wrapping_mul(1000);
             //
             if t > h {
                 c = t.wrapping_sub(h) as f32 / h as f32;
@@ -872,7 +879,7 @@ unsafe fn CG_TeamBase_mp(cent: *mut centity_t) {
             let v = c_ftoi(c * 255.0) as byte;
             model.shaderRGBA = [v; 4];
 
-            model.hModel = cgs.media.overloadLightsModel;
+            model.hModel = cx.cgs.media.overloadLightsModel;
             trap_R_AddRefEntityToScene(&model);
             // show the target
             if t > h {
@@ -881,7 +888,7 @@ unsafe fn CG_TeamBase_mp(cent: *mut centity_t) {
                         Some(&(*cent).lerpOrigin),
                         ENTITYNUM_NONE,
                         CHAN_BODY as c_int,
-                        cgs.media.obeliskRespawnSound,
+                        cx.cgs.media.obeliskRespawnSound,
                     );
                     (*cent).muzzleFlashTime = 1;
                 }
@@ -897,7 +904,7 @@ unsafe fn CG_TeamBase_mp(cent: *mut centity_t) {
                 model.shaderRGBA = [0xff; 4];
                 //
                 model.origin[2] += 56.0;
-                model.hModel = cgs.media.overloadTargetModel;
+                model.hModel = cx.cgs.media.overloadTargetModel;
                 trap_R_AddRefEntityToScene(&model);
             } else {
                 //FIXME: show animated smoke
@@ -912,14 +919,14 @@ unsafe fn CG_TeamBase_mp(cent: *mut centity_t) {
             model.shaderRGBA[2] = c_ftoi(c) as byte;
             model.shaderRGBA[3] = 0xff;
             // show the lights
-            model.hModel = cgs.media.overloadLightsModel;
+            model.hModel = cx.cgs.media.overloadLightsModel;
             trap_R_AddRefEntityToScene(&model);
             // show the target
             model.origin[2] += 56.0;
-            model.hModel = cgs.media.overloadTargetModel;
+            model.hModel = cx.cgs.media.overloadTargetModel;
             trap_R_AddRefEntityToScene(&model);
         }
-    } else if cgs.gametype == GT_HARVESTER {
+    } else if cx.cgs.gametype == GT_HARVESTER {
         // show harvester model
         model = std::mem::zeroed();
         model.reType = RT_MODEL;
@@ -928,13 +935,13 @@ unsafe fn CG_TeamBase_mp(cent: *mut centity_t) {
         AnglesToAxis((*cent).currentState.angles.as_ptr(), model.axis.as_mut_ptr());
 
         if (*cent).currentState.modelindex == TEAM_RED {
-            model.hModel = cgs.media.harvesterModel;
-            model.customSkin = cgs.media.harvesterRedSkin;
+            model.hModel = cx.cgs.media.harvesterModel;
+            model.customSkin = cx.cgs.media.harvesterRedSkin;
         } else if (*cent).currentState.modelindex == TEAM_BLUE {
-            model.hModel = cgs.media.harvesterModel;
-            model.customSkin = cgs.media.harvesterBlueSkin;
+            model.hModel = cx.cgs.media.harvesterModel;
+            model.customSkin = cx.cgs.media.harvesterBlueSkin;
         } else {
-            model.hModel = cgs.media.harvesterNeutralModel;
+            model.hModel = cx.cgs.media.harvesterNeutralModel;
             model.customSkin = 0;
         }
         trap_R_AddRefEntityToScene(&model);
@@ -947,30 +954,30 @@ CG_AddCEntity
 
 ===============
 */
-unsafe fn CG_AddCEntity(cent: *mut centity_t) {
+unsafe fn CG_AddCEntity(cx: Cx, cent: *mut centity_t) {
     // event-only entities will have been dealt with already
     if (*cent).currentState.eType >= ET_EVENTS {
         return;
     }
 
     // calculate the current origin
-    CG_CalcEntityLerpPositions(cent);
+    CG_CalcEntityLerpPositions(cx, cent);
 
     // add automatic effects
-    CG_EntityEffects(cent);
+    CG_EntityEffects(cx, cent);
 
     match (*cent).currentState.eType {
         ET_INVISIBLE | ET_PUSH_TRIGGER | ET_TELEPORT_TRIGGER => {}
-        ET_GENERAL => CG_General(cent),
-        ET_PLAYER => CG_Player(cent),
-        ET_ITEM => CG_Item(cent),
-        ET_MISSILE => CG_Missile(cent),
-        ET_MOVER => CG_Mover(cent),
+        ET_GENERAL => CG_General(cx, cent),
+        ET_PLAYER => CG_Player(cx, cent),
+        ET_ITEM => CG_Item(cx, cent),
+        ET_MISSILE => CG_Missile(cx, cent),
+        ET_MOVER => CG_Mover(cx, cent),
         ET_BEAM => CG_Beam(cent),
         ET_PORTAL => CG_Portal(cent),
-        ET_SPEAKER => CG_Speaker(cent),
-        ET_GRAPPLE => CG_Grapple(cent),
-        ET_TEAM => CG_TeamBase(cent),
+        ET_SPEAKER => CG_Speaker(cx, cent),
+        ET_GRAPPLE => CG_Grapple(cx, cent),
+        ET_TEAM => CG_TeamBase(cx, cent),
         _ => cg_error!(c!("Bad entity type: %i\n"), (*cent).currentState.eType),
     }
 }
@@ -981,48 +988,50 @@ CG_AddPacketEntities
 
 ===============
 */
-pub unsafe extern "C" fn CG_AddPacketEntities() {
+pub unsafe extern "C" fn CG_AddPacketEntities(mut cx: Cx) {
     let mut cent: *mut centity_t;
     let ps: *mut playerState_t;
 
     // set cg.frameInterpolation
-    if !cg.nextSnap.is_null() {
+    if !cx.cg.nextSnap.is_null() {
         let delta: c_int;
 
-        delta = (*cg.nextSnap).serverTime.wrapping_sub((*cg.snap).serverTime);
+        delta = (*cx.cg.nextSnap).serverTime.wrapping_sub((*cx.cg.snap).serverTime);
         if delta == 0 {
-            cg.frameInterpolation = 0.0;
+            cx.cg.frameInterpolation = 0.0;
         } else {
-            cg.frameInterpolation = cg.time.wrapping_sub((*cg.snap).serverTime) as f32 / delta as f32;
+            cx.cg.frameInterpolation = cx.cg.time.wrapping_sub((*cx.cg.snap).serverTime) as f32 / delta as f32;
         }
     } else {
-        cg.frameInterpolation = 0.0; // actually, it should never be used, because
+        cx.cg.frameInterpolation = 0.0; // actually, it should never be used, because
                                      // no entities should be marked as interpolating
     }
 
     // the auto-rotating items will all have the same axis
-    cg.autoAngles[0] = 0.0;
-    cg.autoAngles[1] = (((cg.time & 2047) * 360) as f64 / 2048.0) as f32;
-    cg.autoAngles[2] = 0.0;
+    cx.cg.autoAngles[0] = 0.0;
+    cx.cg.autoAngles[1] = (((cx.cg.time & 2047) * 360) as f64 / 2048.0) as f32;
+    cx.cg.autoAngles[2] = 0.0;
 
-    cg.autoAnglesFast[0] = 0.0;
-    cg.autoAnglesFast[1] = ((cg.time & 1023) * 360) as f32 / 1024.0f32;
-    cg.autoAnglesFast[2] = 0.0;
+    cx.cg.autoAnglesFast[0] = 0.0;
+    cx.cg.autoAnglesFast[1] = ((cx.cg.time & 1023) * 360) as f32 / 1024.0f32;
+    cx.cg.autoAnglesFast[2] = 0.0;
 
-    AnglesToAxis(cg.autoAngles.as_ptr(), cg.autoAxis.as_mut_ptr());
-    AnglesToAxis(cg.autoAnglesFast.as_ptr(), cg.autoAxisFast.as_mut_ptr());
+    AnglesToAxis(cx.cg.autoAngles.as_ptr(), cx.cg.autoAxis.as_mut_ptr());
+    AnglesToAxis(cx.cg.autoAnglesFast.as_ptr(), cx.cg.autoAxisFast.as_mut_ptr());
 
     // generate and add the entity from the playerstate
-    ps = addr_of_mut!(cg.predictedPlayerState);
-    BG_PlayerStateToEntityState(ps, addr_of_mut!(cg.predictedPlayerEntity.currentState), qfalse);
-    CG_AddCEntity(addr_of_mut!(cg.predictedPlayerEntity));
+    ps = addr_of_mut!(cx.cg.predictedPlayerState);
+    BG_PlayerStateToEntityState(ps, addr_of_mut!(cx.cg.predictedPlayerEntity.currentState), qfalse);
+    CG_AddCEntity(cx, addr_of_mut!(cx.cg.predictedPlayerEntity));
 
     // lerp the non-predicted value for lightning gun origins
-    CG_CalcEntityLerpPositions(addr_of_mut!(cg_entities[(*cg.snap).ps.clientNum as usize]));
+    let slot = (*cx.cg.snap).ps.clientNum as usize;
+    CG_CalcEntityLerpPositions(cx, addr_of_mut!(cx.cg_entities[slot]));
 
     // add each entity sent over by the server
-    for num in 0..(*cg.snap).numEntities as usize {
-        cent = addr_of_mut!(cg_entities[(*cg.snap).entities[num].number as usize]);
-        CG_AddCEntity(cent);
+    for num in 0..(*cx.cg.snap).numEntities as usize {
+        let slot = (*cx.cg.snap).entities[num].number as usize;
+        cent = addr_of_mut!(cx.cg_entities[slot]);
+        CG_AddCEntity(cx, cent);
     }
 }

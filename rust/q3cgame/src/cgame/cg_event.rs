@@ -23,8 +23,8 @@ CG_PlaceString
 Also called by scoreboard drawing
 ===================
 */
-pub unsafe extern "C" fn CG_PlaceString(mut rank: c_int) -> *const c_char {
-    static mut str: [c_char; 64] = [0; 64];
+
+pub unsafe extern "C" fn CG_PlaceString(mut cx: Cx, mut rank: c_int) -> *const c_char {
     let s: *const c_char;
     let t: *const c_char;
 
@@ -57,8 +57,8 @@ pub unsafe extern "C" fn CG_PlaceString(mut rank: c_int) -> *const c_char {
         s = va!(c!("%ith"), rank);
     }
 
-    com_sprintf!(addr_of_mut!(str) as *mut c_char, 64, c!("%s%s"), t, s);
-    addr_of!(str) as *const c_char
+    com_sprintf!(addr_of_mut!(cx.CG_PlaceString_str) as *mut c_char, 64, c!("%s%s"), t, s);
+    addr_of!(cx.CG_PlaceString_str) as *const c_char
 }
 
 /*
@@ -66,7 +66,7 @@ pub unsafe extern "C" fn CG_PlaceString(mut rank: c_int) -> *const c_char {
 CG_Obituary
 =============
 */
-unsafe fn CG_Obituary(ent: *mut entityState_t) {
+unsafe fn CG_Obituary(mut cx: Cx, ent: *mut entityState_t) {
     let mod_: c_int;
     let target: c_int;
     let mut attacker: c_int;
@@ -86,16 +86,16 @@ unsafe fn CG_Obituary(ent: *mut entityState_t) {
     if target < 0 || target >= MAX_CLIENTS {
         cg_error!(c!("CG_Obituary: target out of range"));
     }
-    ci = addr_of_mut!(cgs.clientinfo[target as usize]);
+    ci = addr_of_mut!(cx.cgs.clientinfo[target as usize]);
 
     if attacker < 0 || attacker >= MAX_CLIENTS {
         attacker = ENTITYNUM_WORLD;
         attackerInfo = null();
     } else {
-        attackerInfo = CG_ConfigString(CS_PLAYERS + attacker);
+        attackerInfo = CG_ConfigString(cx, CS_PLAYERS + attacker);
     }
 
-    targetInfo = CG_ConfigString(CS_PLAYERS + target);
+    targetInfo = CG_ConfigString(cx, CS_PLAYERS + target);
     if targetInfo.is_null() {
         return;
     }
@@ -179,25 +179,25 @@ unsafe fn CG_Obituary(ent: *mut entityState_t) {
     }
 
     // check for kill messages from the current clientNum
-    if attacker == (*cg.snap).ps.clientNum {
+    if attacker == (*cx.cg.snap).ps.clientNum {
         let s: *mut c_char;
 
-        if cgs.gametype < GT_TEAM {
+        if cx.cgs.gametype < GT_TEAM {
             s = va!(
                 c!("You fragged %s\n%s place with %i"),
                 targetName.as_ptr(),
-                CG_PlaceString((*cg.snap).ps.persistant[PERS_RANK as usize].wrapping_add(1)),
-                (*cg.snap).ps.persistant[PERS_SCORE as usize],
+                CG_PlaceString(cx, (*cx.cg.snap).ps.persistant[PERS_RANK as usize].wrapping_add(1)),
+                (*cx.cg.snap).ps.persistant[PERS_SCORE as usize],
             );
         } else {
             s = va!(c!("You fragged %s"), targetName.as_ptr());
         }
         #[cfg(missionpack)]
-        if !(cg_singlePlayerActive.integer != 0 && cg_cameraOrbit.integer != 0) {
-            CG_CenterPrint(s, CENTERPRINT_Y, BIGCHAR_WIDTH);
+        if !(cx.cv.cg_singlePlayerActive.integer != 0 && cx.cv.cg_cameraOrbit.integer != 0) {
+            CG_CenterPrint(cx, s, CENTERPRINT_Y, BIGCHAR_WIDTH);
         }
         #[cfg(not(missionpack))]
-        CG_CenterPrint(s, CENTERPRINT_Y, BIGCHAR_WIDTH);
+        CG_CenterPrint(cx, s, CENTERPRINT_Y, BIGCHAR_WIDTH);
 
         // print the text message as well
     }
@@ -210,8 +210,8 @@ unsafe fn CG_Obituary(ent: *mut entityState_t) {
         Q_strncpyz(attackerName.as_mut_ptr(), Info_ValueForKey(attackerInfo, c!("n")), 32 - 2);
         strcat(attackerName.as_mut_ptr(), c!("^7"));
         // check for kill messages about the current clientNum
-        if target == (*cg.snap).ps.clientNum {
-            Q_strncpyz(cg.killerName.as_mut_ptr(), attackerName.as_ptr(), size_of_val(&cg.killerName) as c_int);
+        if target == (*cx.cg.snap).ps.clientNum {
+            Q_strncpyz(cx.cg.killerName.as_mut_ptr(), attackerName.as_ptr(), size_of_val(&cx.cg.killerName) as c_int);
         }
     }
 
@@ -294,7 +294,7 @@ unsafe fn CG_Obituary(ent: *mut entityState_t) {
 CG_UseItem
 ===============
 */
-unsafe fn CG_UseItem(cent: *mut centity_t) {
+unsafe fn CG_UseItem(mut cx: Cx, cent: *mut centity_t) {
     let ci: *mut clientInfo_t;
     let mut itemNum: c_int;
     let clientNum: c_int;
@@ -309,16 +309,12 @@ unsafe fn CG_UseItem(cent: *mut centity_t) {
     }
 
     // print a message if the local player
-    if (*es).number == (*cg.snap).ps.clientNum {
+    if (*es).number == (*cx.cg.snap).ps.clientNum {
         if itemNum == 0 {
-            CG_CenterPrint(c!("No item to use"), CENTERPRINT_Y, BIGCHAR_WIDTH);
+            CG_CenterPrint(cx, c!("No item to use"), CENTERPRINT_Y, BIGCHAR_WIDTH);
         } else {
             item = BG_FindItemForHoldable(itemNum);
-            CG_CenterPrint(
-                va!(c!("Use %s"), (*item).pickup_name),
-                CENTERPRINT_Y,
-                BIGCHAR_WIDTH,
-            );
+            CG_CenterPrint(cx, va!(c!("Use %s"), (*item).pickup_name), CENTERPRINT_Y, BIGCHAR_WIDTH);
         }
     }
 
@@ -328,10 +324,10 @@ unsafe fn CG_UseItem(cent: *mut centity_t) {
         HI_MEDKIT => {
             clientNum = (*cent).currentState.clientNum;
             if clientNum >= 0 && clientNum < MAX_CLIENTS {
-                ci = addr_of_mut!(cgs.clientinfo[clientNum as usize]);
-                (*ci).medkitUsageTime = cg.time;
+                ci = addr_of_mut!(cx.cgs.clientinfo[clientNum as usize]);
+                (*ci).medkitUsageTime = cx.cg.time;
             }
-            trap_S_StartSound(None, (*es).number, CHAN_BODY as c_int, cgs.media.medkitSound);
+            trap_S_StartSound(None, (*es).number, CHAN_BODY as c_int, cx.cgs.media.medkitSound);
         }
 
         #[cfg(missionpack)]
@@ -341,12 +337,12 @@ unsafe fn CG_UseItem(cent: *mut centity_t) {
         HI_PORTAL => {}
         #[cfg(missionpack)]
         HI_INVULNERABILITY => {
-            trap_S_StartSound(None, (*es).number, CHAN_BODY as c_int, cgs.media.useInvulnerabilitySound);
+            trap_S_StartSound(None, (*es).number, CHAN_BODY as c_int, cx.cgs.media.useInvulnerabilitySound);
         }
 
         // default: and HI_NONE
         _ => {
-            trap_S_StartSound(None, (*es).number, CHAN_BODY as c_int, cgs.media.useNothingSound);
+            trap_S_StartSound(None, (*es).number, CHAN_BODY as c_int, cx.cgs.media.useNothingSound);
         }
     }
 }
@@ -358,16 +354,16 @@ CG_ItemPickup
 A new item was picked up this frame
 ================
 */
-unsafe fn CG_ItemPickup(itemNum: c_int) {
-    cg.itemPickup = itemNum;
-    cg.itemPickupTime = cg.time;
-    cg.itemPickupBlendTime = cg.time;
+unsafe fn CG_ItemPickup(mut cx: Cx, itemNum: c_int) {
+    cx.cg.itemPickup = itemNum;
+    cx.cg.itemPickupTime = cx.cg.time;
+    cx.cg.itemPickupBlendTime = cx.cg.time;
     // see if it should be the grabbed weapon
     if bg_itemlist[itemNum as usize].giType == IT_WEAPON {
         // select it immediately
-        if cg_autoswitch.integer != 0 && bg_itemlist[itemNum as usize].giTag != WP_MACHINEGUN {
-            cg.weaponSelectTime = cg.time;
-            cg.weaponSelect = bg_itemlist[itemNum as usize].giTag;
+        if cx.cv.cg_autoswitch.integer != 0 && bg_itemlist[itemNum as usize].giTag != WP_MACHINEGUN {
+            cx.cg.weaponSelectTime = cx.cg.time;
+            cx.cg.weaponSelect = bg_itemlist[itemNum as usize].giTag;
         }
     }
 }
@@ -379,11 +375,11 @@ CG_PainEvent
 Also called by playerstate transition
 ================
 */
-pub unsafe extern "C" fn CG_PainEvent(cent: *mut centity_t, health: c_int) {
+pub unsafe extern "C" fn CG_PainEvent(cx: Cx, cent: *mut centity_t, health: c_int) {
     let snd: *const c_char;
 
     // don't do more than two pain sounds a second
-    if cg.time.wrapping_sub((*cent).pe.painTime) < 500 {
+    if cx.cg.time.wrapping_sub((*cent).pe.painTime) < 500 {
         return;
     }
 
@@ -400,11 +396,11 @@ pub unsafe extern "C" fn CG_PainEvent(cent: *mut centity_t, health: c_int) {
         None,
         (*cent).currentState.number,
         CHAN_VOICE as c_int,
-        CG_CustomSound((*cent).currentState.number, snd),
+        CG_CustomSound(cx, (*cent).currentState.number, snd),
     );
 
     // save pain time for programitic twitch animation
-    (*cent).pe.painTime = cg.time;
+    (*cent).pe.painTime = cx.cg.time;
     (*cent).pe.painDirection ^= 1;
 }
 
@@ -417,8 +413,8 @@ also called by CG_CheckPlayerstateEvents
 ==============
 */
 macro_rules! DEBUGNAME {
-    ($x:literal) => {
-        if cg_debugEvents.integer != 0 {
+    ($cx:ident, $x:literal) => {
+        if $cx.cv.cg_debugEvents.integer != 0 {
             cg_printf!(concat!($x, "\n\0").as_ptr() as *const c_char);
         }
     };
@@ -426,11 +422,11 @@ macro_rules! DEBUGNAME {
 
 /// The voice chat of a missionpack taunt event.
 #[cfg(missionpack)]
-unsafe fn taunt(es: *mut entityState_t, cmd: &[u8]) {
-    CG_VoiceChatLocal(SAY_TEAM, qfalse, (*es).number, COLOR_CYAN as c_int, cmd.as_ptr() as *const c_char);
+unsafe fn taunt(cx: Cx, es: *mut entityState_t, cmd: &[u8]) {
+    CG_VoiceChatLocal(cx, SAY_TEAM, qfalse, (*es).number, COLOR_CYAN as c_int, cmd.as_ptr() as *const c_char);
 }
 
-pub unsafe extern "C" fn CG_EntityEvent(cent: *mut centity_t, position: *mut vec_t) {
+pub unsafe extern "C" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t, position: *mut vec_t) {
     let es: *mut entityState_t;
     let event: c_int;
     let mut dir: vec3_t = [0.0; 3];
@@ -441,12 +437,12 @@ pub unsafe extern "C" fn CG_EntityEvent(cent: *mut centity_t, position: *mut vec
     es = &mut (*cent).currentState;
     event = (*es).event & !EV_EVENT_BITS;
 
-    if cg_debugEvents.integer != 0 {
+    if cx.cv.cg_debugEvents.integer != 0 {
         cg_printf!(c!("ent:%3i  event:%3i "), (*es).number, event);
     }
 
     if event == 0 {
-        DEBUGNAME!("ZEROEVENT");
+        DEBUGNAME!(cx, "ZEROEVENT");
         return;
     }
 
@@ -454,147 +450,153 @@ pub unsafe extern "C" fn CG_EntityEvent(cent: *mut centity_t, position: *mut vec
     if clientNum < 0 || clientNum >= MAX_CLIENTS {
         clientNum = 0;
     }
-    ci = addr_of_mut!(cgs.clientinfo[clientNum as usize]);
+    ci = addr_of_mut!(cx.cgs.clientinfo[clientNum as usize]);
 
     match event {
         //
         // movement generated events
         //
         EV_FOOTSTEP => {
-            DEBUGNAME!("EV_FOOTSTEP");
-            if cg_footsteps.integer != 0 {
+            DEBUGNAME!(cx, "EV_FOOTSTEP");
+            if cx.cv.cg_footsteps.integer != 0 {
                 trap_S_StartSound(
                     None,
                     (*es).number,
                     CHAN_BODY as c_int,
-                    cgs.media.footsteps[(*ci).footsteps as usize][(rand() & 3) as usize],
+                    cx.cgs.media.footsteps[(*ci).footsteps as usize][(rand() & 3) as usize],
                 );
             }
         }
         EV_FOOTSTEP_METAL => {
-            DEBUGNAME!("EV_FOOTSTEP_METAL");
-            if cg_footsteps.integer != 0 {
+            DEBUGNAME!(cx, "EV_FOOTSTEP_METAL");
+            if cx.cv.cg_footsteps.integer != 0 {
                 trap_S_StartSound(
                     None,
                     (*es).number,
                     CHAN_BODY as c_int,
-                    cgs.media.footsteps[FOOTSTEP_METAL as usize][(rand() & 3) as usize],
+                    cx.cgs.media.footsteps[FOOTSTEP_METAL as usize][(rand() & 3) as usize],
                 );
             }
         }
         EV_FOOTSPLASH => {
-            DEBUGNAME!("EV_FOOTSPLASH");
-            if cg_footsteps.integer != 0 {
+            DEBUGNAME!(cx, "EV_FOOTSPLASH");
+            if cx.cv.cg_footsteps.integer != 0 {
                 trap_S_StartSound(
                     None,
                     (*es).number,
                     CHAN_BODY as c_int,
-                    cgs.media.footsteps[FOOTSTEP_SPLASH as usize][(rand() & 3) as usize],
+                    cx.cgs.media.footsteps[FOOTSTEP_SPLASH as usize][(rand() & 3) as usize],
                 );
             }
         }
         EV_FOOTWADE => {
-            DEBUGNAME!("EV_FOOTWADE");
-            if cg_footsteps.integer != 0 {
+            DEBUGNAME!(cx, "EV_FOOTWADE");
+            if cx.cv.cg_footsteps.integer != 0 {
                 trap_S_StartSound(
                     None,
                     (*es).number,
                     CHAN_BODY as c_int,
-                    cgs.media.footsteps[FOOTSTEP_SPLASH as usize][(rand() & 3) as usize],
+                    cx.cgs.media.footsteps[FOOTSTEP_SPLASH as usize][(rand() & 3) as usize],
                 );
             }
         }
         EV_SWIM => {
-            DEBUGNAME!("EV_SWIM");
-            if cg_footsteps.integer != 0 {
+            DEBUGNAME!(cx, "EV_SWIM");
+            if cx.cv.cg_footsteps.integer != 0 {
                 trap_S_StartSound(
                     None,
                     (*es).number,
                     CHAN_BODY as c_int,
-                    cgs.media.footsteps[FOOTSTEP_SPLASH as usize][(rand() & 3) as usize],
+                    cx.cgs.media.footsteps[FOOTSTEP_SPLASH as usize][(rand() & 3) as usize],
                 );
             }
         }
 
         EV_FALL_SHORT => {
-            DEBUGNAME!("EV_FALL_SHORT");
-            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.landSound);
-            if clientNum == cg.predictedPlayerState.clientNum {
+            DEBUGNAME!(cx, "EV_FALL_SHORT");
+            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.landSound);
+            if clientNum == cx.cg.predictedPlayerState.clientNum {
                 // smooth landing z changes
-                cg.landChange = -8.0;
-                cg.landTime = cg.time;
+                cx.cg.landChange = -8.0;
+                cx.cg.landTime = cx.cg.time;
             }
         }
         EV_FALL_MEDIUM => {
-            DEBUGNAME!("EV_FALL_MEDIUM");
+            DEBUGNAME!(cx, "EV_FALL_MEDIUM");
             // use normal pain sound
             trap_S_StartSound(
                 None,
                 (*es).number,
                 CHAN_VOICE as c_int,
-                CG_CustomSound((*es).number, c!("*pain100_1.wav")),
+                CG_CustomSound(cx, (*es).number, c!("*pain100_1.wav")),
             );
-            if clientNum == cg.predictedPlayerState.clientNum {
+            if clientNum == cx.cg.predictedPlayerState.clientNum {
                 // smooth landing z changes
-                cg.landChange = -16.0;
-                cg.landTime = cg.time;
+                cx.cg.landChange = -16.0;
+                cx.cg.landTime = cx.cg.time;
             }
         }
         EV_FALL_FAR => {
-            DEBUGNAME!("EV_FALL_FAR");
-            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, CG_CustomSound((*es).number, c!("*fall1.wav")));
-            (*cent).pe.painTime = cg.time; // don't play a pain sound right after this
-            if clientNum == cg.predictedPlayerState.clientNum {
+            DEBUGNAME!(cx, "EV_FALL_FAR");
+            trap_S_StartSound(
+                None,
+                (*es).number,
+                CHAN_AUTO as c_int,
+                CG_CustomSound(cx, (*es).number, c!("*fall1.wav")),
+            );
+            (*cent).pe.painTime = cx.cg.time; // don't play a pain sound right after this
+            if clientNum == cx.cg.predictedPlayerState.clientNum {
                 // smooth landing z changes
-                cg.landChange = -24.0;
-                cg.landTime = cg.time;
+                cx.cg.landChange = -24.0;
+                cx.cg.landTime = cx.cg.time;
             }
         }
 
         // smooth out step up transitions
         EV_STEP_4 | EV_STEP_8 | EV_STEP_12 | EV_STEP_16 => {
-            DEBUGNAME!("EV_STEP");
+            DEBUGNAME!(cx, "EV_STEP");
             'step: {
                 let oldStep: f32;
                 let delta: c_int;
                 let step: c_int;
 
-                if clientNum != cg.predictedPlayerState.clientNum {
+                if clientNum != cx.cg.predictedPlayerState.clientNum {
                     break 'step;
                 }
                 // if we are interpolating, we don't need to smooth steps
-                if cg.demoPlayback != 0
-                    || ((*cg.snap).ps.pm_flags & PMF_FOLLOW) != 0
-                    || cg_nopredict.integer != 0
-                    || cg_synchronousClients.integer != 0
+                if cx.cg.demoPlayback != 0
+                    || ((*cx.cg.snap).ps.pm_flags & PMF_FOLLOW) != 0
+                    || cx.cv.cg_nopredict.integer != 0
+                    || cx.cv.cg_synchronousClients.integer != 0
                 {
                     break 'step;
                 }
                 // check for stepping up before a previous step is completed
-                delta = cg.time.wrapping_sub(cg.stepTime);
+                delta = cx.cg.time.wrapping_sub(cx.cg.stepTime);
                 if delta < STEP_TIME {
-                    oldStep = cg.stepChange * (STEP_TIME - delta) as f32 / STEP_TIME as f32;
+                    oldStep = cx.cg.stepChange * (STEP_TIME - delta) as f32 / STEP_TIME as f32;
                 } else {
                     oldStep = 0.0;
                 }
 
                 // add this amount
                 step = 4 * (event - EV_STEP_4 + 1);
-                cg.stepChange = oldStep + step as f32;
-                if cg.stepChange > MAX_STEP_CHANGE as f32 {
-                    cg.stepChange = MAX_STEP_CHANGE as f32;
+                cx.cg.stepChange = oldStep + step as f32;
+                if cx.cg.stepChange > MAX_STEP_CHANGE as f32 {
+                    cx.cg.stepChange = MAX_STEP_CHANGE as f32;
                 }
-                cg.stepTime = cg.time;
+                cx.cg.stepTime = cx.cg.time;
             }
         }
 
         EV_JUMP_PAD => {
-            DEBUGNAME!("EV_JUMP_PAD");
+            DEBUGNAME!(cx, "EV_JUMP_PAD");
             //		CG_Printf( "EV_JUMP_PAD w/effect #%i\n", es->eventParm );
             {
                 let up: vec3_t = [0.0, 0.0, 1.0];
 
                 CG_SmokePuff(
+                    cx,
                     (*cent).lerpOrigin.as_ptr(),
                     up.as_ptr(),
                     32.0,
@@ -603,75 +605,95 @@ pub unsafe extern "C" fn CG_EntityEvent(cent: *mut centity_t, position: *mut vec
                     1.0,
                     0.33f32,
                     1000.0,
-                    cg.time,
+                    cx.cg.time,
                     0,
                     LEF_PUFF_DONT_SCALE,
-                    cgs.media.smokePuffShader,
+                    cx.cgs.media.smokePuffShader,
                 );
             }
 
             // boing sound at origin, jump sound on player
-            trap_S_StartSound(Some(&(*cent).lerpOrigin), -1, CHAN_VOICE as c_int, cgs.media.jumpPadSound);
-            trap_S_StartSound(None, (*es).number, CHAN_VOICE as c_int, CG_CustomSound((*es).number, c!("*jump1.wav")));
+            trap_S_StartSound(Some(&(*cent).lerpOrigin), -1, CHAN_VOICE as c_int, cx.cgs.media.jumpPadSound);
+            trap_S_StartSound(
+                None,
+                (*es).number,
+                CHAN_VOICE as c_int,
+                CG_CustomSound(cx, (*es).number, c!("*jump1.wav")),
+            );
         }
 
         EV_JUMP => {
-            DEBUGNAME!("EV_JUMP");
-            trap_S_StartSound(None, (*es).number, CHAN_VOICE as c_int, CG_CustomSound((*es).number, c!("*jump1.wav")));
+            DEBUGNAME!(cx, "EV_JUMP");
+            trap_S_StartSound(
+                None,
+                (*es).number,
+                CHAN_VOICE as c_int,
+                CG_CustomSound(cx, (*es).number, c!("*jump1.wav")),
+            );
         }
         EV_TAUNT => {
-            DEBUGNAME!("EV_TAUNT");
-            trap_S_StartSound(None, (*es).number, CHAN_VOICE as c_int, CG_CustomSound((*es).number, c!("*taunt.wav")));
+            DEBUGNAME!(cx, "EV_TAUNT");
+            trap_S_StartSound(
+                None,
+                (*es).number,
+                CHAN_VOICE as c_int,
+                CG_CustomSound(cx, (*es).number, c!("*taunt.wav")),
+            );
         }
         #[cfg(missionpack)]
         EV_TAUNT_YES => {
-            DEBUGNAME!("EV_TAUNT_YES");
-            taunt(es, VOICECHAT_YES);
+            DEBUGNAME!(cx, "EV_TAUNT_YES");
+            taunt(cx, es, VOICECHAT_YES);
         }
         #[cfg(missionpack)]
         EV_TAUNT_NO => {
-            DEBUGNAME!("EV_TAUNT_NO");
-            taunt(es, VOICECHAT_NO);
+            DEBUGNAME!(cx, "EV_TAUNT_NO");
+            taunt(cx, es, VOICECHAT_NO);
         }
         #[cfg(missionpack)]
         EV_TAUNT_FOLLOWME => {
-            DEBUGNAME!("EV_TAUNT_FOLLOWME");
-            taunt(es, VOICECHAT_FOLLOWME);
+            DEBUGNAME!(cx, "EV_TAUNT_FOLLOWME");
+            taunt(cx, es, VOICECHAT_FOLLOWME);
         }
         #[cfg(missionpack)]
         EV_TAUNT_GETFLAG => {
-            DEBUGNAME!("EV_TAUNT_GETFLAG");
-            taunt(es, VOICECHAT_ONGETFLAG);
+            DEBUGNAME!(cx, "EV_TAUNT_GETFLAG");
+            taunt(cx, es, VOICECHAT_ONGETFLAG);
         }
         #[cfg(missionpack)]
         EV_TAUNT_GUARDBASE => {
-            DEBUGNAME!("EV_TAUNT_GUARDBASE");
-            taunt(es, VOICECHAT_ONDEFENSE);
+            DEBUGNAME!(cx, "EV_TAUNT_GUARDBASE");
+            taunt(cx, es, VOICECHAT_ONDEFENSE);
         }
         #[cfg(missionpack)]
         EV_TAUNT_PATROL => {
-            DEBUGNAME!("EV_TAUNT_PATROL");
-            taunt(es, VOICECHAT_ONPATROL);
+            DEBUGNAME!(cx, "EV_TAUNT_PATROL");
+            taunt(cx, es, VOICECHAT_ONPATROL);
         }
         EV_WATER_TOUCH => {
-            DEBUGNAME!("EV_WATER_TOUCH");
-            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.watrInSound);
+            DEBUGNAME!(cx, "EV_WATER_TOUCH");
+            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.watrInSound);
         }
         EV_WATER_LEAVE => {
-            DEBUGNAME!("EV_WATER_LEAVE");
-            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.watrOutSound);
+            DEBUGNAME!(cx, "EV_WATER_LEAVE");
+            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.watrOutSound);
         }
         EV_WATER_UNDER => {
-            DEBUGNAME!("EV_WATER_UNDER");
-            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.watrUnSound);
+            DEBUGNAME!(cx, "EV_WATER_UNDER");
+            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.watrUnSound);
         }
         EV_WATER_CLEAR => {
-            DEBUGNAME!("EV_WATER_CLEAR");
-            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, CG_CustomSound((*es).number, c!("*gasp.wav")));
+            DEBUGNAME!(cx, "EV_WATER_CLEAR");
+            trap_S_StartSound(
+                None,
+                (*es).number,
+                CHAN_AUTO as c_int,
+                CG_CustomSound(cx, (*es).number, c!("*gasp.wav")),
+            );
         }
 
         EV_ITEM_PICKUP => {
-            DEBUGNAME!("EV_ITEM_PICKUP");
+            DEBUGNAME!(cx, "EV_ITEM_PICKUP");
             'pickup: {
                 let item: *mut gitem_t;
                 let index: c_int;
@@ -686,15 +708,17 @@ pub unsafe extern "C" fn CG_EntityEvent(cent: *mut centity_t, position: *mut vec
                 // powerups and team items will have a separate global sound, this one
                 // will be played at prediction time
                 if (*item).giType == IT_POWERUP || (*item).giType == IT_TEAM {
-                    trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.n_healthSound);
+                    trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.n_healthSound);
                 } else if (*item).giType == IT_PERSISTANT_POWERUP {
                     #[cfg(missionpack)]
                     match (*item).giTag {
-                        PW_SCOUT => trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.scoutSound),
-                        PW_GUARD => trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.guardSound),
-                        PW_DOUBLER => trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.doublerSound),
+                        PW_SCOUT => trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.scoutSound),
+                        PW_GUARD => trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.guardSound),
+                        PW_DOUBLER => {
+                            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.doublerSound)
+                        }
                         PW_AMMOREGEN => {
-                            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.ammoregenSound)
+                            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.ammoregenSound)
                         }
                         _ => {}
                     }
@@ -708,14 +732,14 @@ pub unsafe extern "C" fn CG_EntityEvent(cent: *mut centity_t, position: *mut vec
                 }
 
                 // show icon and name on status bar
-                if (*es).number == (*cg.snap).ps.clientNum {
-                    CG_ItemPickup(index);
+                if (*es).number == (*cx.cg.snap).ps.clientNum {
+                    CG_ItemPickup(cx, index);
                 }
             }
         }
 
         EV_GLOBAL_ITEM_PICKUP => {
-            DEBUGNAME!("EV_GLOBAL_ITEM_PICKUP");
+            DEBUGNAME!(cx, "EV_GLOBAL_ITEM_PICKUP");
             'pickup: {
                 let item: *mut gitem_t;
                 let index: c_int;
@@ -730,15 +754,15 @@ pub unsafe extern "C" fn CG_EntityEvent(cent: *mut centity_t, position: *mut vec
                 if !(*item).pickup_sound.is_null() {
                     trap_S_StartSound(
                         None,
-                        (*cg.snap).ps.clientNum,
+                        (*cx.cg.snap).ps.clientNum,
                         CHAN_AUTO as c_int,
                         trap_S_RegisterSound(cstr((*item).pickup_sound), false),
                     );
                 }
 
                 // show icon and name on status bar
-                if (*es).number == (*cg.snap).ps.clientNum {
-                    CG_ItemPickup(index);
+                if (*es).number == (*cx.cg.snap).ps.clientNum {
+                    CG_ItemPickup(cx, index);
                 }
             }
         }
@@ -747,80 +771,80 @@ pub unsafe extern "C" fn CG_EntityEvent(cent: *mut centity_t, position: *mut vec
         // weapon events
         //
         EV_NOAMMO => {
-            DEBUGNAME!("EV_NOAMMO");
+            DEBUGNAME!(cx, "EV_NOAMMO");
             //		trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.noAmmoSound );
-            if (*es).number == (*cg.snap).ps.clientNum {
-                CG_OutOfAmmoChange();
+            if (*es).number == (*cx.cg.snap).ps.clientNum {
+                CG_OutOfAmmoChange(cx);
             }
         }
         EV_CHANGE_WEAPON => {
-            DEBUGNAME!("EV_CHANGE_WEAPON");
-            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.selectSound);
+            DEBUGNAME!(cx, "EV_CHANGE_WEAPON");
+            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.selectSound);
         }
         EV_FIRE_WEAPON => {
-            DEBUGNAME!("EV_FIRE_WEAPON");
-            CG_FireWeapon(cent);
+            DEBUGNAME!(cx, "EV_FIRE_WEAPON");
+            CG_FireWeapon(cx, cent);
         }
 
         EV_USE_ITEM0 => {
-            DEBUGNAME!("EV_USE_ITEM0");
-            CG_UseItem(cent);
+            DEBUGNAME!(cx, "EV_USE_ITEM0");
+            CG_UseItem(cx, cent);
         }
         EV_USE_ITEM1 => {
-            DEBUGNAME!("EV_USE_ITEM1");
-            CG_UseItem(cent);
+            DEBUGNAME!(cx, "EV_USE_ITEM1");
+            CG_UseItem(cx, cent);
         }
         EV_USE_ITEM2 => {
-            DEBUGNAME!("EV_USE_ITEM2");
-            CG_UseItem(cent);
+            DEBUGNAME!(cx, "EV_USE_ITEM2");
+            CG_UseItem(cx, cent);
         }
         EV_USE_ITEM3 => {
-            DEBUGNAME!("EV_USE_ITEM3");
-            CG_UseItem(cent);
+            DEBUGNAME!(cx, "EV_USE_ITEM3");
+            CG_UseItem(cx, cent);
         }
         EV_USE_ITEM4 => {
-            DEBUGNAME!("EV_USE_ITEM4");
-            CG_UseItem(cent);
+            DEBUGNAME!(cx, "EV_USE_ITEM4");
+            CG_UseItem(cx, cent);
         }
         EV_USE_ITEM5 => {
-            DEBUGNAME!("EV_USE_ITEM5");
-            CG_UseItem(cent);
+            DEBUGNAME!(cx, "EV_USE_ITEM5");
+            CG_UseItem(cx, cent);
         }
         EV_USE_ITEM6 => {
-            DEBUGNAME!("EV_USE_ITEM6");
-            CG_UseItem(cent);
+            DEBUGNAME!(cx, "EV_USE_ITEM6");
+            CG_UseItem(cx, cent);
         }
         EV_USE_ITEM7 => {
-            DEBUGNAME!("EV_USE_ITEM7");
-            CG_UseItem(cent);
+            DEBUGNAME!(cx, "EV_USE_ITEM7");
+            CG_UseItem(cx, cent);
         }
         EV_USE_ITEM8 => {
-            DEBUGNAME!("EV_USE_ITEM8");
-            CG_UseItem(cent);
+            DEBUGNAME!(cx, "EV_USE_ITEM8");
+            CG_UseItem(cx, cent);
         }
         EV_USE_ITEM9 => {
-            DEBUGNAME!("EV_USE_ITEM9");
-            CG_UseItem(cent);
+            DEBUGNAME!(cx, "EV_USE_ITEM9");
+            CG_UseItem(cx, cent);
         }
         EV_USE_ITEM10 => {
-            DEBUGNAME!("EV_USE_ITEM10");
-            CG_UseItem(cent);
+            DEBUGNAME!(cx, "EV_USE_ITEM10");
+            CG_UseItem(cx, cent);
         }
         EV_USE_ITEM11 => {
-            DEBUGNAME!("EV_USE_ITEM11");
-            CG_UseItem(cent);
+            DEBUGNAME!(cx, "EV_USE_ITEM11");
+            CG_UseItem(cx, cent);
         }
         EV_USE_ITEM12 => {
-            DEBUGNAME!("EV_USE_ITEM12");
-            CG_UseItem(cent);
+            DEBUGNAME!(cx, "EV_USE_ITEM12");
+            CG_UseItem(cx, cent);
         }
         EV_USE_ITEM13 => {
-            DEBUGNAME!("EV_USE_ITEM13");
-            CG_UseItem(cent);
+            DEBUGNAME!(cx, "EV_USE_ITEM13");
+            CG_UseItem(cx, cent);
         }
         EV_USE_ITEM14 => {
-            DEBUGNAME!("EV_USE_ITEM14");
-            CG_UseItem(cent);
+            DEBUGNAME!(cx, "EV_USE_ITEM14");
+            CG_UseItem(cx, cent);
         }
 
         //=================================================================
@@ -829,86 +853,87 @@ pub unsafe extern "C" fn CG_EntityEvent(cent: *mut centity_t, position: *mut vec
         // other events
         //
         EV_PLAYER_TELEPORT_IN => {
-            DEBUGNAME!("EV_PLAYER_TELEPORT_IN");
-            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.teleInSound);
-            CG_SpawnEffect(position);
+            DEBUGNAME!(cx, "EV_PLAYER_TELEPORT_IN");
+            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.teleInSound);
+            CG_SpawnEffect(cx, position);
         }
 
         EV_PLAYER_TELEPORT_OUT => {
-            DEBUGNAME!("EV_PLAYER_TELEPORT_OUT");
-            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.teleOutSound);
-            CG_SpawnEffect(position);
+            DEBUGNAME!(cx, "EV_PLAYER_TELEPORT_OUT");
+            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.teleOutSound);
+            CG_SpawnEffect(cx, position);
         }
 
         EV_ITEM_POP => {
-            DEBUGNAME!("EV_ITEM_POP");
-            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.respawnSound);
+            DEBUGNAME!(cx, "EV_ITEM_POP");
+            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.respawnSound);
         }
         EV_ITEM_RESPAWN => {
-            DEBUGNAME!("EV_ITEM_RESPAWN");
-            (*cent).miscTime = cg.time; // scale up from this
-            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.respawnSound);
+            DEBUGNAME!(cx, "EV_ITEM_RESPAWN");
+            (*cent).miscTime = cx.cg.time; // scale up from this
+            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.respawnSound);
         }
 
         EV_GRENADE_BOUNCE => {
-            DEBUGNAME!("EV_GRENADE_BOUNCE");
+            DEBUGNAME!(cx, "EV_GRENADE_BOUNCE");
             if rand() & 1 != 0 {
-                trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.hgrenb1aSound);
+                trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.hgrenb1aSound);
             } else {
-                trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.hgrenb2aSound);
+                trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.hgrenb2aSound);
             }
         }
 
         #[cfg(missionpack)]
         EV_PROXIMITY_MINE_STICK => {
-            DEBUGNAME!("EV_PROXIMITY_MINE_STICK");
+            DEBUGNAME!(cx, "EV_PROXIMITY_MINE_STICK");
             if (*es).eventParm & SURF_FLESH != 0 {
-                trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.wstbimplSound);
+                trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.wstbimplSound);
             } else if (*es).eventParm & SURF_METALSTEPS != 0 {
-                trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.wstbimpmSound);
+                trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.wstbimpmSound);
             } else {
-                trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.wstbimpdSound);
+                trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.wstbimpdSound);
             }
         }
 
         #[cfg(missionpack)]
         EV_PROXIMITY_MINE_TRIGGER => {
-            DEBUGNAME!("EV_PROXIMITY_MINE_TRIGGER");
-            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cgs.media.wstbactvSound);
+            DEBUGNAME!(cx, "EV_PROXIMITY_MINE_TRIGGER");
+            trap_S_StartSound(None, (*es).number, CHAN_AUTO as c_int, cx.cgs.media.wstbactvSound);
         }
         #[cfg(missionpack)]
         EV_KAMIKAZE => {
-            DEBUGNAME!("EV_KAMIKAZE");
-            CG_KamikazeEffect((*cent).lerpOrigin.as_mut_ptr());
+            DEBUGNAME!(cx, "EV_KAMIKAZE");
+            CG_KamikazeEffect(cx, (*cent).lerpOrigin.as_mut_ptr());
         }
         #[cfg(missionpack)]
         EV_OBELISKEXPLODE => {
-            DEBUGNAME!("EV_OBELISKEXPLODE");
-            CG_ObeliskExplode((*cent).lerpOrigin.as_mut_ptr(), (*es).eventParm);
+            DEBUGNAME!(cx, "EV_OBELISKEXPLODE");
+            CG_ObeliskExplode(cx, (*cent).lerpOrigin.as_mut_ptr(), (*es).eventParm);
         }
         #[cfg(missionpack)]
         EV_OBELISKPAIN => {
-            DEBUGNAME!("EV_OBELISKPAIN");
-            CG_ObeliskPain((*cent).lerpOrigin.as_mut_ptr());
+            DEBUGNAME!(cx, "EV_OBELISKPAIN");
+            CG_ObeliskPain(cx, (*cent).lerpOrigin.as_mut_ptr());
         }
         #[cfg(missionpack)]
         EV_INVUL_IMPACT => {
-            DEBUGNAME!("EV_INVUL_IMPACT");
-            CG_InvulnerabilityImpact((*cent).lerpOrigin.as_mut_ptr(), (*cent).currentState.angles.as_mut_ptr());
+            DEBUGNAME!(cx, "EV_INVUL_IMPACT");
+            CG_InvulnerabilityImpact(cx, (*cent).lerpOrigin.as_mut_ptr(), (*cent).currentState.angles.as_mut_ptr());
         }
         #[cfg(missionpack)]
         EV_JUICED => {
-            DEBUGNAME!("EV_JUICED");
-            CG_InvulnerabilityJuiced((*cent).lerpOrigin.as_mut_ptr());
+            DEBUGNAME!(cx, "EV_JUICED");
+            CG_InvulnerabilityJuiced(cx, (*cent).lerpOrigin.as_mut_ptr());
         }
         #[cfg(missionpack)]
         EV_LIGHTNINGBOLT => {
-            DEBUGNAME!("EV_LIGHTNINGBOLT");
-            CG_LightningBoltBeam((*es).origin2.as_mut_ptr(), (*es).pos.trBase.as_mut_ptr());
+            DEBUGNAME!(cx, "EV_LIGHTNINGBOLT");
+            CG_LightningBoltBeam(cx, (*es).origin2.as_mut_ptr(), (*es).pos.trBase.as_mut_ptr());
         }
         EV_SCOREPLUM => {
-            DEBUGNAME!("EV_SCOREPLUM");
+            DEBUGNAME!(cx, "EV_SCOREPLUM");
             CG_ScorePlum(
+                cx,
                 (*cent).currentState.otherEntityNum,
                 (*cent).lerpOrigin.as_mut_ptr(),
                 (*cent).currentState.time,
@@ -919,159 +944,178 @@ pub unsafe extern "C" fn CG_EntityEvent(cent: *mut centity_t, position: *mut vec
         // missile impacts
         //
         EV_MISSILE_HIT => {
-            DEBUGNAME!("EV_MISSILE_HIT");
+            DEBUGNAME!(cx, "EV_MISSILE_HIT");
             ByteToDir((*es).eventParm, dir.as_mut_ptr());
-            CG_MissileHitPlayer((*es).weapon, position, dir.as_mut_ptr(), (*es).otherEntityNum);
+            CG_MissileHitPlayer(cx, (*es).weapon, position, dir.as_mut_ptr(), (*es).otherEntityNum);
         }
 
         EV_MISSILE_MISS => {
-            DEBUGNAME!("EV_MISSILE_MISS");
+            DEBUGNAME!(cx, "EV_MISSILE_MISS");
             ByteToDir((*es).eventParm, dir.as_mut_ptr());
-            CG_MissileHitWall((*es).weapon, 0, position, dir.as_mut_ptr(), IMPACTSOUND_DEFAULT);
+            CG_MissileHitWall(cx, (*es).weapon, 0, position, dir.as_mut_ptr(), IMPACTSOUND_DEFAULT);
         }
 
         EV_MISSILE_MISS_METAL => {
-            DEBUGNAME!("EV_MISSILE_MISS_METAL");
+            DEBUGNAME!(cx, "EV_MISSILE_MISS_METAL");
             ByteToDir((*es).eventParm, dir.as_mut_ptr());
-            CG_MissileHitWall((*es).weapon, 0, position, dir.as_mut_ptr(), IMPACTSOUND_METAL);
+            CG_MissileHitWall(cx, (*es).weapon, 0, position, dir.as_mut_ptr(), IMPACTSOUND_METAL);
         }
 
         EV_RAILTRAIL => {
-            DEBUGNAME!("EV_RAILTRAIL");
+            DEBUGNAME!(cx, "EV_RAILTRAIL");
             (*cent).currentState.weapon = WP_RAILGUN;
             // if the end was on a nomark surface, don't make an explosion
-            CG_RailTrail(ci, (*es).origin2.as_mut_ptr(), (*es).pos.trBase.as_mut_ptr());
+            CG_RailTrail(cx, ci, (*es).origin2.as_mut_ptr(), (*es).pos.trBase.as_mut_ptr());
             if (*es).eventParm != 255 {
                 ByteToDir((*es).eventParm, dir.as_mut_ptr());
-                CG_MissileHitWall((*es).weapon, (*es).clientNum, position, dir.as_mut_ptr(), IMPACTSOUND_DEFAULT);
+                CG_MissileHitWall(cx, (*es).weapon, (*es).clientNum, position, dir.as_mut_ptr(), IMPACTSOUND_DEFAULT);
             }
         }
 
         EV_BULLET_HIT_WALL => {
-            DEBUGNAME!("EV_BULLET_HIT_WALL");
+            DEBUGNAME!(cx, "EV_BULLET_HIT_WALL");
             ByteToDir((*es).eventParm, dir.as_mut_ptr());
-            CG_Bullet((*es).pos.trBase.as_mut_ptr(), (*es).otherEntityNum, dir.as_mut_ptr(), qfalse, ENTITYNUM_WORLD);
+            CG_Bullet(
+                cx,
+                (*es).pos.trBase.as_mut_ptr(),
+                (*es).otherEntityNum,
+                dir.as_mut_ptr(),
+                qfalse,
+                ENTITYNUM_WORLD,
+            );
         }
 
         EV_BULLET_HIT_FLESH => {
-            DEBUGNAME!("EV_BULLET_HIT_FLESH");
+            DEBUGNAME!(cx, "EV_BULLET_HIT_FLESH");
             // dir is uninitialised in the C (see the module doc)
-            CG_Bullet((*es).pos.trBase.as_mut_ptr(), (*es).otherEntityNum, dir.as_mut_ptr(), qtrue, (*es).eventParm);
+            CG_Bullet(
+                cx,
+                (*es).pos.trBase.as_mut_ptr(),
+                (*es).otherEntityNum,
+                dir.as_mut_ptr(),
+                qtrue,
+                (*es).eventParm,
+            );
         }
 
         EV_SHOTGUN => {
-            DEBUGNAME!("EV_SHOTGUN");
-            CG_ShotgunFire(es);
+            DEBUGNAME!(cx, "EV_SHOTGUN");
+            CG_ShotgunFire(cx, es);
         }
 
         EV_GENERAL_SOUND => {
-            DEBUGNAME!("EV_GENERAL_SOUND");
-            if cgs.gameSounds[(*es).eventParm as usize] != 0 {
-                trap_S_StartSound(None, (*es).number, CHAN_VOICE as c_int, cgs.gameSounds[(*es).eventParm as usize]);
+            DEBUGNAME!(cx, "EV_GENERAL_SOUND");
+            if cx.cgs.gameSounds[(*es).eventParm as usize] != 0 {
+                trap_S_StartSound(None, (*es).number, CHAN_VOICE as c_int, cx.cgs.gameSounds[(*es).eventParm as usize]);
             } else {
-                s = CG_ConfigString(CS_SOUNDS + (*es).eventParm);
-                trap_S_StartSound(None, (*es).number, CHAN_VOICE as c_int, CG_CustomSound((*es).number, s));
+                s = CG_ConfigString(cx, CS_SOUNDS + (*es).eventParm);
+                trap_S_StartSound(None, (*es).number, CHAN_VOICE as c_int, CG_CustomSound(cx, (*es).number, s));
             }
         }
 
         // play from the player's head so it never diminishes
         EV_GLOBAL_SOUND => {
-            DEBUGNAME!("EV_GLOBAL_SOUND");
-            if cgs.gameSounds[(*es).eventParm as usize] != 0 {
+            DEBUGNAME!(cx, "EV_GLOBAL_SOUND");
+            if cx.cgs.gameSounds[(*es).eventParm as usize] != 0 {
                 trap_S_StartSound(
                     None,
-                    (*cg.snap).ps.clientNum,
+                    (*cx.cg.snap).ps.clientNum,
                     CHAN_AUTO as c_int,
-                    cgs.gameSounds[(*es).eventParm as usize],
+                    cx.cgs.gameSounds[(*es).eventParm as usize],
                 );
             } else {
-                s = CG_ConfigString(CS_SOUNDS + (*es).eventParm);
-                trap_S_StartSound(None, (*cg.snap).ps.clientNum, CHAN_AUTO as c_int, CG_CustomSound((*es).number, s));
+                s = CG_ConfigString(cx, CS_SOUNDS + (*es).eventParm);
+                trap_S_StartSound(
+                    None,
+                    (*cx.cg.snap).ps.clientNum,
+                    CHAN_AUTO as c_int,
+                    CG_CustomSound(cx, (*es).number, s),
+                );
             }
         }
 
         // play from the player's head so it never diminishes
         EV_GLOBAL_TEAM_SOUND => {
-            DEBUGNAME!("EV_GLOBAL_TEAM_SOUND");
-            CG_GlobalTeamSound((*es).eventParm);
+            DEBUGNAME!(cx, "EV_GLOBAL_TEAM_SOUND");
+            CG_GlobalTeamSound(cx, (*es).eventParm);
         }
 
         EV_PAIN => {
             // local player sounds are triggered in CG_CheckLocalSounds,
             // so ignore events on the player
-            DEBUGNAME!("EV_PAIN");
-            if (*cent).currentState.number != (*cg.snap).ps.clientNum {
-                CG_PainEvent(cent, (*es).eventParm);
+            DEBUGNAME!(cx, "EV_PAIN");
+            if (*cent).currentState.number != (*cx.cg.snap).ps.clientNum {
+                CG_PainEvent(cx, cent, (*es).eventParm);
             }
         }
 
         EV_DEATH1 | EV_DEATH2 | EV_DEATH3 => {
-            DEBUGNAME!("EV_DEATHx");
+            DEBUGNAME!(cx, "EV_DEATHx");
             trap_S_StartSound(
                 None,
                 (*es).number,
                 CHAN_VOICE as c_int,
-                CG_CustomSound((*es).number, va!(c!("*death%i.wav"), event - EV_DEATH1 + 1)),
+                CG_CustomSound(cx, (*es).number, va!(c!("*death%i.wav"), event - EV_DEATH1 + 1)),
             );
         }
 
         EV_OBITUARY => {
-            DEBUGNAME!("EV_OBITUARY");
-            CG_Obituary(es);
+            DEBUGNAME!(cx, "EV_OBITUARY");
+            CG_Obituary(cx, es);
         }
 
         //
         // powerup events
         //
         EV_POWERUP_QUAD => {
-            DEBUGNAME!("EV_POWERUP_QUAD");
-            if (*es).number == (*cg.snap).ps.clientNum {
-                cg.powerupActive = PW_QUAD;
-                cg.powerupTime = cg.time;
+            DEBUGNAME!(cx, "EV_POWERUP_QUAD");
+            if (*es).number == (*cx.cg.snap).ps.clientNum {
+                cx.cg.powerupActive = PW_QUAD;
+                cx.cg.powerupTime = cx.cg.time;
             }
-            trap_S_StartSound(None, (*es).number, CHAN_ITEM as c_int, cgs.media.quadSound);
+            trap_S_StartSound(None, (*es).number, CHAN_ITEM as c_int, cx.cgs.media.quadSound);
         }
         EV_POWERUP_BATTLESUIT => {
-            DEBUGNAME!("EV_POWERUP_BATTLESUIT");
-            if (*es).number == (*cg.snap).ps.clientNum {
-                cg.powerupActive = PW_BATTLESUIT;
-                cg.powerupTime = cg.time;
+            DEBUGNAME!(cx, "EV_POWERUP_BATTLESUIT");
+            if (*es).number == (*cx.cg.snap).ps.clientNum {
+                cx.cg.powerupActive = PW_BATTLESUIT;
+                cx.cg.powerupTime = cx.cg.time;
             }
-            trap_S_StartSound(None, (*es).number, CHAN_ITEM as c_int, cgs.media.protectSound);
+            trap_S_StartSound(None, (*es).number, CHAN_ITEM as c_int, cx.cgs.media.protectSound);
         }
         EV_POWERUP_REGEN => {
-            DEBUGNAME!("EV_POWERUP_REGEN");
-            if (*es).number == (*cg.snap).ps.clientNum {
-                cg.powerupActive = PW_REGEN;
-                cg.powerupTime = cg.time;
+            DEBUGNAME!(cx, "EV_POWERUP_REGEN");
+            if (*es).number == (*cx.cg.snap).ps.clientNum {
+                cx.cg.powerupActive = PW_REGEN;
+                cx.cg.powerupTime = cx.cg.time;
             }
-            trap_S_StartSound(None, (*es).number, CHAN_ITEM as c_int, cgs.media.regenSound);
+            trap_S_StartSound(None, (*es).number, CHAN_ITEM as c_int, cx.cgs.media.regenSound);
         }
 
         EV_GIB_PLAYER => {
-            DEBUGNAME!("EV_GIB_PLAYER");
+            DEBUGNAME!(cx, "EV_GIB_PLAYER");
             // don't play gib sound when using the kamikaze because it interferes
             // with the kamikaze sound, downside is that the gib sound will also
             // not be played when someone is gibbed while just carrying the kamikaze
             if (*es).eFlags & EF_KAMIKAZE == 0 {
-                trap_S_StartSound(None, (*es).number, CHAN_BODY as c_int, cgs.media.gibSound);
+                trap_S_StartSound(None, (*es).number, CHAN_BODY as c_int, cx.cgs.media.gibSound);
             }
-            CG_GibPlayer((*cent).lerpOrigin.as_mut_ptr());
+            CG_GibPlayer(cx, (*cent).lerpOrigin.as_mut_ptr());
         }
 
         EV_STOPLOOPINGSOUND => {
-            DEBUGNAME!("EV_STOPLOOPINGSOUND");
+            DEBUGNAME!(cx, "EV_STOPLOOPINGSOUND");
             trap_S_StopLoopingSound((*es).number);
             (*es).loopSound = 0;
         }
 
         EV_DEBUG_LINE => {
-            DEBUGNAME!("EV_DEBUG_LINE");
+            DEBUGNAME!(cx, "EV_DEBUG_LINE");
             CG_Beam(cent);
         }
 
         _ => {
-            DEBUGNAME!("UNKNOWN");
+            DEBUGNAME!(cx, "UNKNOWN");
             cg_error!(c!("Unknown event: %i"), event);
         }
     }
@@ -1079,107 +1123,110 @@ pub unsafe extern "C" fn CG_EntityEvent(cent: *mut centity_t, position: *mut vec
 
 /// EV_GLOBAL_TEAM_SOUND of CG_EntityEvent: the team announcements, by
 /// the event's parameter.
-unsafe fn CG_GlobalTeamSound(parm: c_int) {
-    let team = cgs.clientinfo[cg.clientNum as usize].team;
+unsafe fn CG_GlobalTeamSound(cx: Cx, parm: c_int) {
+    let team = cx.cgs.clientinfo[cx.cg.clientNum as usize].team;
     #[cfg(missionpack)]
-    let onefctf = cgs.gametype == GT_1FCTF;
+    let onefctf = cx.cgs.gametype == GT_1FCTF;
     #[cfg(not(missionpack))]
     let onefctf = false;
     match parm {
         // CTF: red team captured the blue flag, 1FCTF: red team captured the neutral flag
         GTS_RED_CAPTURE => {
             if team == TEAM_RED {
-                CG_AddBufferedSound(cgs.media.captureYourTeamSound);
+                CG_AddBufferedSound(cx, cx.cgs.media.captureYourTeamSound);
             } else {
-                CG_AddBufferedSound(cgs.media.captureOpponentSound);
+                CG_AddBufferedSound(cx, cx.cgs.media.captureOpponentSound);
             }
         }
         // CTF: blue team captured the red flag, 1FCTF: blue team captured the neutral flag
         GTS_BLUE_CAPTURE => {
             if team == TEAM_BLUE {
-                CG_AddBufferedSound(cgs.media.captureYourTeamSound);
+                CG_AddBufferedSound(cx, cx.cgs.media.captureYourTeamSound);
             } else {
-                CG_AddBufferedSound(cgs.media.captureOpponentSound);
+                CG_AddBufferedSound(cx, cx.cgs.media.captureOpponentSound);
             }
         }
         // CTF: blue flag returned, 1FCTF: never used
         GTS_RED_RETURN => {
             if team == TEAM_RED {
-                CG_AddBufferedSound(cgs.media.returnYourTeamSound);
+                CG_AddBufferedSound(cx, cx.cgs.media.returnYourTeamSound);
             } else {
-                CG_AddBufferedSound(cgs.media.returnOpponentSound);
+                CG_AddBufferedSound(cx, cx.cgs.media.returnOpponentSound);
             }
             //
-            CG_AddBufferedSound(cgs.media.blueFlagReturnedSound);
+            CG_AddBufferedSound(cx, cx.cgs.media.blueFlagReturnedSound);
         }
         // CTF red flag returned, 1FCTF: neutral flag returned
         GTS_BLUE_RETURN => {
             if team == TEAM_BLUE {
-                CG_AddBufferedSound(cgs.media.returnYourTeamSound);
+                CG_AddBufferedSound(cx, cx.cgs.media.returnYourTeamSound);
             } else {
-                CG_AddBufferedSound(cgs.media.returnOpponentSound);
+                CG_AddBufferedSound(cx, cx.cgs.media.returnOpponentSound);
             }
             //
-            CG_AddBufferedSound(cgs.media.redFlagReturnedSound);
+            CG_AddBufferedSound(cx, cx.cgs.media.redFlagReturnedSound);
         }
 
         // CTF: red team took blue flag, 1FCTF: blue team took the neutral flag
         GTS_RED_TAKEN => {
             // if this player picked up the flag then a sound is played in CG_CheckLocalSounds
-            if (*cg.snap).ps.powerups[PW_BLUEFLAG as usize] != 0 || (*cg.snap).ps.powerups[PW_NEUTRALFLAG as usize] != 0
+            if (*cx.cg.snap).ps.powerups[PW_BLUEFLAG as usize] != 0
+                || (*cx.cg.snap).ps.powerups[PW_NEUTRALFLAG as usize] != 0
             {
             } else if team == TEAM_BLUE {
                 if onefctf {
-                    CG_AddBufferedSound(cgs.media.yourTeamTookTheFlagSound);
+                    CG_AddBufferedSound(cx, cx.cgs.media.yourTeamTookTheFlagSound);
                 } else {
-                    CG_AddBufferedSound(cgs.media.enemyTookYourFlagSound);
+                    CG_AddBufferedSound(cx, cx.cgs.media.enemyTookYourFlagSound);
                 }
             } else if team == TEAM_RED {
                 if onefctf {
-                    CG_AddBufferedSound(cgs.media.enemyTookTheFlagSound);
+                    CG_AddBufferedSound(cx, cx.cgs.media.enemyTookTheFlagSound);
                 } else {
-                    CG_AddBufferedSound(cgs.media.yourTeamTookEnemyFlagSound);
+                    CG_AddBufferedSound(cx, cx.cgs.media.yourTeamTookEnemyFlagSound);
                 }
             }
         }
         // CTF: blue team took the red flag, 1FCTF red team took the neutral flag
         GTS_BLUE_TAKEN => {
             // if this player picked up the flag then a sound is played in CG_CheckLocalSounds
-            if (*cg.snap).ps.powerups[PW_REDFLAG as usize] != 0 || (*cg.snap).ps.powerups[PW_NEUTRALFLAG as usize] != 0 {
+            if (*cx.cg.snap).ps.powerups[PW_REDFLAG as usize] != 0
+                || (*cx.cg.snap).ps.powerups[PW_NEUTRALFLAG as usize] != 0
+            {
             } else if team == TEAM_RED {
                 if onefctf {
-                    CG_AddBufferedSound(cgs.media.yourTeamTookTheFlagSound);
+                    CG_AddBufferedSound(cx, cx.cgs.media.yourTeamTookTheFlagSound);
                 } else {
-                    CG_AddBufferedSound(cgs.media.enemyTookYourFlagSound);
+                    CG_AddBufferedSound(cx, cx.cgs.media.enemyTookYourFlagSound);
                 }
             } else if team == TEAM_BLUE {
                 if onefctf {
-                    CG_AddBufferedSound(cgs.media.enemyTookTheFlagSound);
+                    CG_AddBufferedSound(cx, cx.cgs.media.enemyTookTheFlagSound);
                 } else {
-                    CG_AddBufferedSound(cgs.media.yourTeamTookEnemyFlagSound);
+                    CG_AddBufferedSound(cx, cx.cgs.media.yourTeamTookEnemyFlagSound);
                 }
             }
         }
         // Overload: red obelisk is being attacked
         GTS_REDOBELISK_ATTACKED => {
             if team == TEAM_RED {
-                CG_AddBufferedSound(cgs.media.yourBaseIsUnderAttackSound);
+                CG_AddBufferedSound(cx, cx.cgs.media.yourBaseIsUnderAttackSound);
             }
         }
         // Overload: blue obelisk is being attacked
         GTS_BLUEOBELISK_ATTACKED => {
             if team == TEAM_BLUE {
-                CG_AddBufferedSound(cgs.media.yourBaseIsUnderAttackSound);
+                CG_AddBufferedSound(cx, cx.cgs.media.yourBaseIsUnderAttackSound);
             }
         }
 
-        GTS_REDTEAM_SCORED => CG_AddBufferedSound(cgs.media.redScoredSound),
-        GTS_BLUETEAM_SCORED => CG_AddBufferedSound(cgs.media.blueScoredSound),
-        GTS_REDTEAM_TOOK_LEAD => CG_AddBufferedSound(cgs.media.redLeadsSound),
-        GTS_BLUETEAM_TOOK_LEAD => CG_AddBufferedSound(cgs.media.blueLeadsSound),
-        GTS_TEAMS_ARE_TIED => CG_AddBufferedSound(cgs.media.teamsTiedSound),
+        GTS_REDTEAM_SCORED => CG_AddBufferedSound(cx, cx.cgs.media.redScoredSound),
+        GTS_BLUETEAM_SCORED => CG_AddBufferedSound(cx, cx.cgs.media.blueScoredSound),
+        GTS_REDTEAM_TOOK_LEAD => CG_AddBufferedSound(cx, cx.cgs.media.redLeadsSound),
+        GTS_BLUETEAM_TOOK_LEAD => CG_AddBufferedSound(cx, cx.cgs.media.blueLeadsSound),
+        GTS_TEAMS_ARE_TIED => CG_AddBufferedSound(cx, cx.cgs.media.teamsTiedSound),
         #[cfg(missionpack)]
-        GTS_KAMIKAZE => trap_S_StartLocalSound(cgs.media.kamikazeFarSound, CHAN_ANNOUNCER as c_int),
+        GTS_KAMIKAZE => trap_S_StartLocalSound(cx.cgs.media.kamikazeFarSound, CHAN_ANNOUNCER as c_int),
         _ => {}
     }
 }
@@ -1190,7 +1237,7 @@ CG_CheckEvents
 
 ==============
 */
-pub unsafe extern "C" fn CG_CheckEvents(cent: *mut centity_t) {
+pub unsafe extern "C" fn CG_CheckEvents(cx: Cx, cent: *mut centity_t) {
     // check for event-only entities
     if (*cent).currentState.eType > ET_EVENTS {
         if (*cent).previousEvent != 0 {
@@ -1216,8 +1263,8 @@ pub unsafe extern "C" fn CG_CheckEvents(cent: *mut centity_t) {
     }
 
     // calculate the position at exactly the frame time
-    BG_EvaluateTrajectory(&(*cent).currentState.pos, (*cg.snap).serverTime, (*cent).lerpOrigin.as_mut_ptr());
-    CG_SetEntitySoundPosition(cent);
+    BG_EvaluateTrajectory(&(*cent).currentState.pos, (*cx.cg.snap).serverTime, (*cent).lerpOrigin.as_mut_ptr());
+    CG_SetEntitySoundPosition(cx, cent);
 
-    CG_EntityEvent(cent, (*cent).lerpOrigin.as_mut_ptr());
+    CG_EntityEvent(cx, cent, (*cent).lerpOrigin.as_mut_ptr());
 }

@@ -15,15 +15,15 @@ const PREDICTED_EVENT_MASK: c_int = MAX_PREDICTED_EVENTS - 1;
 
 /// CG_CheckAmmo: if the ammo has gone low enough to generate the warning,
 /// play a sound
-pub unsafe extern "C" fn CG_CheckAmmo() {
+pub unsafe extern "C" fn CG_CheckAmmo(mut cx: Cx) {
     // see about how many seconds of ammo we have remaining
-    let weapons = (*cg.snap).ps.stats[STAT_WEAPONS as usize];
+    let weapons = (*cx.cg.snap).ps.stats[STAT_WEAPONS as usize];
     let mut total: c_int = 0;
     for i in WP_MACHINEGUN..WP_NUM_WEAPONS {
         if weapons & (1 << i) == 0 {
             continue;
         }
-        let ammo = (*cg.snap).ps.ammo[i as usize];
+        let ammo = (*cx.cg.snap).ps.ammo[i as usize];
         match i {
             WP_ROCKET_LAUNCHER | WP_GRENADE_LAUNCHER | WP_RAILGUN | WP_SHOTGUN => {
                 total = total.wrapping_add(ammo.wrapping_mul(1000));
@@ -37,34 +37,34 @@ pub unsafe extern "C" fn CG_CheckAmmo() {
             }
         }
         if total >= 5000 {
-            cg.lowAmmoWarning = 0;
+            cx.cg.lowAmmoWarning = 0;
             return;
         }
     }
 
-    let previous = cg.lowAmmoWarning;
+    let previous = cx.cg.lowAmmoWarning;
 
     if total == 0 {
-        cg.lowAmmoWarning = 2;
+        cx.cg.lowAmmoWarning = 2;
     } else {
-        cg.lowAmmoWarning = 1;
+        cx.cg.lowAmmoWarning = 1;
     }
 
     // play a sound on transitions
-    if cg.lowAmmoWarning != previous {
-        trap_S_StartLocalSound(cgs.media.noAmmoSound, CHAN_LOCAL_SOUND as c_int);
+    if cx.cg.lowAmmoWarning != previous {
+        trap_S_StartLocalSound(cx.cgs.media.noAmmoSound, CHAN_LOCAL_SOUND as c_int);
     }
 }
 
-pub unsafe extern "C" fn CG_DamageFeedback(yawByte: c_int, pitchByte: c_int, damage: c_int) {
+pub unsafe extern "C" fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pitchByte: c_int, damage: c_int) {
     let mut dir: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
 
     // show the attacking player's head and name in corner
-    cg.attackerTime = cg.time;
+    cx.cg.attackerTime = cx.cg.time;
 
     // the lower on health you are, the greater the view kick will be
-    let health = (*cg.snap).ps.stats[STAT_HEALTH as usize];
+    let health = (*cx.cg.snap).ps.stats[STAT_HEALTH as usize];
     let scale: f32 = if health < 40 { 1.0 } else { (40.0 / health as f64) as f32 };
     let mut kick: f32 = damage as f32 * scale;
 
@@ -77,10 +77,10 @@ pub unsafe extern "C" fn CG_DamageFeedback(yawByte: c_int, pitchByte: c_int, dam
 
     // if yaw and pitch are both 255, make the damage always centered (falling, etc)
     if yawByte == 255 && pitchByte == 255 {
-        cg.damageX = 0.0;
-        cg.damageY = 0.0;
-        cg.v_dmg_roll = 0.0;
-        cg.v_dmg_pitch = -kick;
+        cx.cg.damageX = 0.0;
+        cx.cg.damageY = 0.0;
+        cx.cg.v_dmg_roll = 0.0;
+        cx.cg.v_dmg_pitch = -kick;
     } else {
         // positional
         let pitch = (pitchByte as f64 / 255.0 * 360.0) as f32;
@@ -93,9 +93,9 @@ pub unsafe extern "C" fn CG_DamageFeedback(yawByte: c_int, pitchByte: c_int, dam
         AngleVectors(angles.as_ptr(), dir.as_mut_ptr(), null_mut(), null_mut());
         VectorSubtract(addr_of!(vec3_origin) as *const f32, dir.as_ptr(), dir.as_mut_ptr());
 
-        let mut front = DotProduct(dir.as_ptr(), cg.refdef.viewaxis[0].as_ptr());
-        let left = DotProduct(dir.as_ptr(), cg.refdef.viewaxis[1].as_ptr());
-        let up = DotProduct(dir.as_ptr(), cg.refdef.viewaxis[2].as_ptr());
+        let mut front = DotProduct(dir.as_ptr(), cx.cg.refdef.viewaxis[0].as_ptr());
+        let left = DotProduct(dir.as_ptr(), cx.cg.refdef.viewaxis[1].as_ptr());
+        let up = DotProduct(dir.as_ptr(), cx.cg.refdef.viewaxis[2].as_ptr());
 
         dir[0] = front;
         dir[1] = left;
@@ -105,65 +105,65 @@ pub unsafe extern "C" fn CG_DamageFeedback(yawByte: c_int, pitchByte: c_int, dam
             dist = 0.1f32;
         }
 
-        cg.v_dmg_roll = kick * left;
+        cx.cg.v_dmg_roll = kick * left;
 
-        cg.v_dmg_pitch = -kick * front;
+        cx.cg.v_dmg_pitch = -kick * front;
 
         if front as f64 <= 0.1 {
             front = 0.1f32;
         }
-        cg.damageX = -left / front;
-        cg.damageY = up / dist;
+        cx.cg.damageX = -left / front;
+        cx.cg.damageY = up / dist;
     }
 
     // clamp the position
-    if cg.damageX > 1.0 {
-        cg.damageX = 1.0;
+    if cx.cg.damageX > 1.0 {
+        cx.cg.damageX = 1.0;
     }
-    if cg.damageX < -1.0 {
-        cg.damageX = -1.0;
+    if cx.cg.damageX < -1.0 {
+        cx.cg.damageX = -1.0;
     }
 
-    if cg.damageY > 1.0 {
-        cg.damageY = 1.0;
+    if cx.cg.damageY > 1.0 {
+        cx.cg.damageY = 1.0;
     }
-    if cg.damageY < -1.0 {
-        cg.damageY = -1.0;
+    if cx.cg.damageY < -1.0 {
+        cx.cg.damageY = -1.0;
     }
 
     // don't let the screen flashes vary as much
     if kick > 10.0 {
         kick = 10.0;
     }
-    cg.damageValue = kick;
-    cg.v_dmg_time = cg.time.wrapping_add(DAMAGE_TIME) as f32;
-    cg.damageTime = (*cg.snap).serverTime as f32;
+    cx.cg.damageValue = kick;
+    cx.cg.v_dmg_time = cx.cg.time.wrapping_add(DAMAGE_TIME) as f32;
+    cx.cg.damageTime = (*cx.cg.snap).serverTime as f32;
 }
 
 /// CG_Respawn: a respawn happened this snapshot
-pub unsafe extern "C" fn CG_Respawn() {
+pub unsafe extern "C" fn CG_Respawn(mut cx: Cx) {
     // no error decay on player movement
-    cg.thisFrameTeleport = qtrue;
+    cx.cg.thisFrameTeleport = qtrue;
 
     // display weapons available
-    cg.weaponSelectTime = cg.time;
+    cx.cg.weaponSelectTime = cx.cg.time;
 
     // select the weapon the server says we are using
-    cg.weaponSelect = (*cg.snap).ps.weapon;
+    cx.cg.weaponSelect = (*cx.cg.snap).ps.weapon;
 }
 
-pub unsafe extern "C" fn CG_CheckPlayerstateEvents(ps: *mut playerState_t, ops: *mut playerState_t) {
+pub unsafe extern "C" fn CG_CheckPlayerstateEvents(mut cx: Cx, ps: *mut playerState_t, ops: *mut playerState_t) {
     let ps = &*ps;
     let ops = &*ops;
 
     if ps.externalEvent != 0 && ps.externalEvent != ops.externalEvent {
-        let cent = (addr_of_mut!(cg_entities) as *mut centity_t).offset(ps.clientNum as isize);
+        let cent = (addr_of_mut!(cx.cg_entities) as *mut centity_t).offset(ps.clientNum as isize);
         (*cent).currentState.event = ps.externalEvent;
         (*cent).currentState.eventParm = ps.externalEventParm;
-        CG_EntityEvent(cent, (*cent).lerpOrigin.as_mut_ptr());
+        CG_EntityEvent(cx, cent, (*cent).lerpOrigin.as_mut_ptr());
     }
 
-    let cent = addr_of_mut!(cg.predictedPlayerEntity); // cg_entities[ ps->clientNum ];
+    let cent = addr_of_mut!(cx.cg.predictedPlayerEntity); // cg_entities[ ps->clientNum ];
     // go through the predictable events buffer
     let mut i = ps.eventSequence.wrapping_sub(MAX_PS_EVENTS);
     while i < ps.eventSequence {
@@ -177,26 +177,29 @@ pub unsafe extern "C" fn CG_CheckPlayerstateEvents(ps: *mut playerState_t, ops: 
             let event = ps.events[k];
             (*cent).currentState.event = event;
             (*cent).currentState.eventParm = ps.eventParms[k];
-            CG_EntityEvent(cent, (*cent).lerpOrigin.as_mut_ptr());
+            CG_EntityEvent(cx, cent, (*cent).lerpOrigin.as_mut_ptr());
 
-            cg.predictableEvents[(i & PREDICTED_EVENT_MASK) as usize] = event;
+            cx.cg.predictableEvents[(i & PREDICTED_EVENT_MASK) as usize] = event;
 
-            cg.eventSequence = cg.eventSequence.wrapping_add(1);
+            cx.cg.eventSequence = cx.cg.eventSequence.wrapping_add(1);
         }
         i += 1;
     }
 }
 
-unsafe fn pushReward(sfx: sfxHandle_t, shader: qhandle_t, rewardCount: c_int) {
-    if cg.rewardStack < (MAX_REWARDSTACK - 1) {
-        cg.rewardStack += 1;
-        cg.rewardSound[cg.rewardStack as usize] = sfx;
-        cg.rewardShader[cg.rewardStack as usize] = shader;
-        cg.rewardCount[cg.rewardStack as usize] = rewardCount;
+unsafe fn pushReward(mut cx: Cx, sfx: sfxHandle_t, shader: qhandle_t, rewardCount: c_int) {
+    if cx.cg.rewardStack < (MAX_REWARDSTACK - 1) {
+        cx.cg.rewardStack += 1;
+        let slot = cx.cg.rewardStack as usize;
+        cx.cg.rewardSound[slot] = sfx;
+        let slot = cx.cg.rewardStack as usize;
+        cx.cg.rewardShader[slot] = shader;
+        let slot = cx.cg.rewardStack as usize;
+        cx.cg.rewardCount[slot] = rewardCount;
     }
 }
 
-pub unsafe extern "C" fn CG_CheckLocalSounds(ps: *mut playerState_t, ops: *mut playerState_t) {
+pub unsafe extern "C" fn CG_CheckLocalSounds(mut cx: Cx, ps: *mut playerState_t, ops: *mut playerState_t) {
     let ps = &*ps;
     let ops = &*ops;
     let pers = |p: &playerState_t, k: persEnum_t| p.persistant[k as usize];
@@ -215,31 +218,31 @@ pub unsafe extern "C" fn CG_CheckLocalSounds(ps: *mut playerState_t, ops: *mut p
         #[cfg(missionpack)]
         {
             if armor > 50 {
-                local(cgs.media.hitSoundHighArmor);
+                local(cx.cgs.media.hitSoundHighArmor);
             } else if armor != 0 || health > 100 {
-                local(cgs.media.hitSoundLowArmor);
+                local(cx.cgs.media.hitSoundLowArmor);
             } else {
-                local(cgs.media.hitSound);
+                local(cx.cgs.media.hitSound);
             }
         }
         #[cfg(not(missionpack))]
         {
             let _ = (armor, health);
-            local(cgs.media.hitSound);
+            local(cx.cgs.media.hitSound);
         }
     } else if pers(ps, PERS_HITS) < pers(ops, PERS_HITS) {
-        local(cgs.media.hitTeamSound);
+        local(cx.cgs.media.hitTeamSound);
     }
 
     // health changes of more than -1 should make pain sounds
     if ps.stats[STAT_HEALTH as usize] < ops.stats[STAT_HEALTH as usize].wrapping_sub(1) {
         if ps.stats[STAT_HEALTH as usize] > 0 {
-            CG_PainEvent(addr_of_mut!(cg.predictedPlayerEntity), ps.stats[STAT_HEALTH as usize]);
+            CG_PainEvent(cx, addr_of_mut!(cx.cg.predictedPlayerEntity), ps.stats[STAT_HEALTH as usize]);
         }
     }
 
     // if we are going into the intermission, don't start any voices
-    if cg.intermissionStarted != 0 {
+    if cx.cg.intermissionStarted != 0 {
         return;
     }
 
@@ -247,47 +250,47 @@ pub unsafe extern "C" fn CG_CheckLocalSounds(ps: *mut playerState_t, ops: *mut p
     let mut reward = false;
     let mut sfx: sfxHandle_t;
     if pers(ps, PERS_CAPTURES) != pers(ops, PERS_CAPTURES) {
-        pushReward(cgs.media.captureAwardSound, cgs.media.medalCapture, pers(ps, PERS_CAPTURES));
+        pushReward(cx, cx.cgs.media.captureAwardSound, cx.cgs.media.medalCapture, pers(ps, PERS_CAPTURES));
         reward = true;
         //Com_Printf("capture\n");
     }
     if pers(ps, PERS_IMPRESSIVE_COUNT) != pers(ops, PERS_IMPRESSIVE_COUNT) {
-        sfx = cgs.media.impressiveSound;
+        sfx = cx.cgs.media.impressiveSound;
         #[cfg(missionpack)]
         if pers(ps, PERS_IMPRESSIVE_COUNT) == 1 {
-            sfx = cgs.media.firstImpressiveSound;
+            sfx = cx.cgs.media.firstImpressiveSound;
         }
-        pushReward(sfx, cgs.media.medalImpressive, pers(ps, PERS_IMPRESSIVE_COUNT));
+        pushReward(cx, sfx, cx.cgs.media.medalImpressive, pers(ps, PERS_IMPRESSIVE_COUNT));
         reward = true;
         //Com_Printf("impressive\n");
     }
     if pers(ps, PERS_EXCELLENT_COUNT) != pers(ops, PERS_EXCELLENT_COUNT) {
-        sfx = cgs.media.excellentSound;
+        sfx = cx.cgs.media.excellentSound;
         #[cfg(missionpack)]
         if pers(ps, PERS_EXCELLENT_COUNT) == 1 {
-            sfx = cgs.media.firstExcellentSound;
+            sfx = cx.cgs.media.firstExcellentSound;
         }
-        pushReward(sfx, cgs.media.medalExcellent, pers(ps, PERS_EXCELLENT_COUNT));
+        pushReward(cx, sfx, cx.cgs.media.medalExcellent, pers(ps, PERS_EXCELLENT_COUNT));
         reward = true;
         //Com_Printf("excellent\n");
     }
     if pers(ps, PERS_GAUNTLET_FRAG_COUNT) != pers(ops, PERS_GAUNTLET_FRAG_COUNT) {
-        sfx = cgs.media.humiliationSound;
+        sfx = cx.cgs.media.humiliationSound;
         #[cfg(missionpack)]
         if pers(ops, PERS_GAUNTLET_FRAG_COUNT) == 1 {
-            sfx = cgs.media.firstHumiliationSound;
+            sfx = cx.cgs.media.firstHumiliationSound;
         }
-        pushReward(sfx, cgs.media.medalGauntlet, pers(ps, PERS_GAUNTLET_FRAG_COUNT));
+        pushReward(cx, sfx, cx.cgs.media.medalGauntlet, pers(ps, PERS_GAUNTLET_FRAG_COUNT));
         reward = true;
         //Com_Printf("guantlet frag\n");
     }
     if pers(ps, PERS_DEFEND_COUNT) != pers(ops, PERS_DEFEND_COUNT) {
-        pushReward(cgs.media.defendSound, cgs.media.medalDefend, pers(ps, PERS_DEFEND_COUNT));
+        pushReward(cx, cx.cgs.media.defendSound, cx.cgs.media.medalDefend, pers(ps, PERS_DEFEND_COUNT));
         reward = true;
         //Com_Printf("defend\n");
     }
     if pers(ps, PERS_ASSIST_COUNT) != pers(ops, PERS_ASSIST_COUNT) {
-        pushReward(cgs.media.assistSound, cgs.media.medalAssist, pers(ps, PERS_ASSIST_COUNT));
+        pushReward(cx, cx.cgs.media.assistSound, cx.cgs.media.medalAssist, pers(ps, PERS_ASSIST_COUNT));
         reward = true;
         //Com_Printf("assist\n");
     }
@@ -295,36 +298,36 @@ pub unsafe extern "C" fn CG_CheckLocalSounds(ps: *mut playerState_t, ops: *mut p
     let (pe, ope) = (pers(ps, PERS_PLAYEREVENTS), pers(ops, PERS_PLAYEREVENTS));
     if pe != ope {
         if (pe & PLAYEREVENT_DENIEDREWARD) != (ope & PLAYEREVENT_DENIEDREWARD) {
-            announce(cgs.media.deniedSound);
+            announce(cx.cgs.media.deniedSound);
         } else if (pe & PLAYEREVENT_GAUNTLETREWARD) != (ope & PLAYEREVENT_GAUNTLETREWARD) {
-            announce(cgs.media.humiliationSound);
+            announce(cx.cgs.media.humiliationSound);
         } else if (pe & PLAYEREVENT_HOLYSHIT) != (ope & PLAYEREVENT_HOLYSHIT) {
-            announce(cgs.media.holyShitSound);
+            announce(cx.cgs.media.holyShitSound);
         }
         reward = true;
     }
 
     // check for flag pickup
-    if cgs.gametype >= GT_TEAM {
+    if cx.cgs.gametype >= GT_TEAM {
         let got = |pw: powerup_t| ps.powerups[pw as usize] != ops.powerups[pw as usize] && ps.powerups[pw as usize] != 0;
         if got(PW_REDFLAG) || got(PW_BLUEFLAG) || got(PW_NEUTRALFLAG) {
-            announce(cgs.media.youHaveFlagSound);
+            announce(cx.cgs.media.youHaveFlagSound);
         }
     }
 
     // lead changes
     if !reward {
         //
-        if cg.warmup == 0 {
+        if cx.cg.warmup == 0 {
             // never play lead changes during warmup
             if pers(ps, PERS_RANK) != pers(ops, PERS_RANK) {
-                if cgs.gametype < GT_TEAM {
+                if cx.cgs.gametype < GT_TEAM {
                     if pers(ps, PERS_RANK) == 0 {
-                        CG_AddBufferedSound(cgs.media.takenLeadSound);
+                        CG_AddBufferedSound(cx, cx.cgs.media.takenLeadSound);
                     } else if pers(ps, PERS_RANK) == RANK_TIED_FLAG {
-                        CG_AddBufferedSound(cgs.media.tiedLeadSound);
+                        CG_AddBufferedSound(cx, cx.cgs.media.tiedLeadSound);
                     } else if (pers(ops, PERS_RANK) & !RANK_TIED_FLAG) == 0 {
-                        CG_AddBufferedSound(cgs.media.lostLeadSound);
+                        CG_AddBufferedSound(cx, cx.cgs.media.lostLeadSound);
                     }
                 }
             }
@@ -332,73 +335,73 @@ pub unsafe extern "C" fn CG_CheckLocalSounds(ps: *mut playerState_t, ops: *mut p
     }
 
     // timelimit warnings
-    if cgs.timelimit > 0 {
-        let msec = cg.time.wrapping_sub(cgs.levelStartTime);
-        let tl = cgs.timelimit;
-        if cg.timelimitWarnings & 4 == 0 && msec > tl.wrapping_mul(60).wrapping_add(2).wrapping_mul(1000) {
-            cg.timelimitWarnings |= 1 | 2 | 4;
-            announce(cgs.media.suddenDeathSound);
-        } else if cg.timelimitWarnings & 2 == 0 && msec > (tl - 1).wrapping_mul(60).wrapping_mul(1000) {
-            cg.timelimitWarnings |= 1 | 2;
-            announce(cgs.media.oneMinuteSound);
-        } else if tl > 5 && cg.timelimitWarnings & 1 == 0 && msec > (tl - 5).wrapping_mul(60).wrapping_mul(1000) {
-            cg.timelimitWarnings |= 1;
-            announce(cgs.media.fiveMinuteSound);
+    if cx.cgs.timelimit > 0 {
+        let msec = cx.cg.time.wrapping_sub(cx.cgs.levelStartTime);
+        let tl = cx.cgs.timelimit;
+        if cx.cg.timelimitWarnings & 4 == 0 && msec > tl.wrapping_mul(60).wrapping_add(2).wrapping_mul(1000) {
+            cx.cg.timelimitWarnings |= 1 | 2 | 4;
+            announce(cx.cgs.media.suddenDeathSound);
+        } else if cx.cg.timelimitWarnings & 2 == 0 && msec > (tl - 1).wrapping_mul(60).wrapping_mul(1000) {
+            cx.cg.timelimitWarnings |= 1 | 2;
+            announce(cx.cgs.media.oneMinuteSound);
+        } else if tl > 5 && cx.cg.timelimitWarnings & 1 == 0 && msec > (tl - 5).wrapping_mul(60).wrapping_mul(1000) {
+            cx.cg.timelimitWarnings |= 1;
+            announce(cx.cgs.media.fiveMinuteSound);
         }
     }
 
     // fraglimit warnings
-    if cgs.fraglimit > 0 && cgs.gametype < GT_CTF {
-        let highScore = cgs.scores1;
-        if cg.fraglimitWarnings & 4 == 0 && highScore == (cgs.fraglimit - 1) {
-            cg.fraglimitWarnings |= 1 | 2 | 4;
-            CG_AddBufferedSound(cgs.media.oneFragSound);
-        } else if cgs.fraglimit > 2 && cg.fraglimitWarnings & 2 == 0 && highScore == (cgs.fraglimit - 2) {
-            cg.fraglimitWarnings |= 1 | 2;
-            CG_AddBufferedSound(cgs.media.twoFragSound);
-        } else if cgs.fraglimit > 3 && cg.fraglimitWarnings & 1 == 0 && highScore == (cgs.fraglimit - 3) {
-            cg.fraglimitWarnings |= 1;
-            CG_AddBufferedSound(cgs.media.threeFragSound);
+    if cx.cgs.fraglimit > 0 && cx.cgs.gametype < GT_CTF {
+        let highScore = cx.cgs.scores1;
+        if cx.cg.fraglimitWarnings & 4 == 0 && highScore == (cx.cgs.fraglimit - 1) {
+            cx.cg.fraglimitWarnings |= 1 | 2 | 4;
+            CG_AddBufferedSound(cx, cx.cgs.media.oneFragSound);
+        } else if cx.cgs.fraglimit > 2 && cx.cg.fraglimitWarnings & 2 == 0 && highScore == (cx.cgs.fraglimit - 2) {
+            cx.cg.fraglimitWarnings |= 1 | 2;
+            CG_AddBufferedSound(cx, cx.cgs.media.twoFragSound);
+        } else if cx.cgs.fraglimit > 3 && cx.cg.fraglimitWarnings & 1 == 0 && highScore == (cx.cgs.fraglimit - 3) {
+            cx.cg.fraglimitWarnings |= 1;
+            CG_AddBufferedSound(cx, cx.cgs.media.threeFragSound);
         }
     }
 }
 
-pub unsafe extern "C" fn CG_TransitionPlayerState(ps: *mut playerState_t, ops: *mut playerState_t) {
+pub unsafe extern "C" fn CG_TransitionPlayerState(mut cx: Cx, ps: *mut playerState_t, ops: *mut playerState_t) {
     // check for changing follow mode
     if (*ps).clientNum != (*ops).clientNum {
-        cg.thisFrameTeleport = qtrue;
+        cx.cg.thisFrameTeleport = qtrue;
         // make sure we don't get any unwanted transition effects
         *ops = *ps;
     }
 
     // damage events (player is getting wounded)
     if (*ps).damageEvent != (*ops).damageEvent && (*ps).damageCount != 0 {
-        CG_DamageFeedback((*ps).damageYaw, (*ps).damagePitch, (*ps).damageCount);
+        CG_DamageFeedback(cx, (*ps).damageYaw, (*ps).damagePitch, (*ps).damageCount);
     }
 
     // respawning
     if (*ps).persistant[PERS_SPAWN_COUNT as usize] != (*ops).persistant[PERS_SPAWN_COUNT as usize] {
-        CG_Respawn();
+        CG_Respawn(cx);
     }
 
-    if cg.mapRestart != 0 {
-        CG_Respawn();
-        cg.mapRestart = qfalse;
+    if cx.cg.mapRestart != 0 {
+        CG_Respawn(cx);
+        cx.cg.mapRestart = qfalse;
     }
 
-    if (*cg.snap).ps.pm_type != PM_INTERMISSION as c_int && (*ps).persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
-        CG_CheckLocalSounds(ps, ops);
+    if (*cx.cg.snap).ps.pm_type != PM_INTERMISSION as c_int && (*ps).persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
+        CG_CheckLocalSounds(cx, ps, ops);
     }
 
     // check for going low on ammo
-    CG_CheckAmmo();
+    CG_CheckAmmo(cx);
 
     // run events
-    CG_CheckPlayerstateEvents(ps, ops);
+    CG_CheckPlayerstateEvents(cx, ps, ops);
 
     // smooth the ducking viewheight change
     if (*ps).viewheight != (*ops).viewheight {
-        cg.duckChange = (*ps).viewheight.wrapping_sub((*ops).viewheight) as f32;
-        cg.duckTime = cg.time;
+        cx.cg.duckChange = (*ps).viewheight.wrapping_sub((*ops).viewheight) as f32;
+        cx.cg.duckTime = cx.cg.time;
     }
 }

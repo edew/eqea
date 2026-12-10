@@ -26,20 +26,20 @@ use super::*;
 
 /// `&cg_weapons[n]`, unchecked as in C
 #[inline(always)]
-unsafe fn weapon_info(n: c_int) -> *mut weaponInfo_t {
-    (addr_of_mut!(cg_weapons) as *mut weaponInfo_t).offset(n as isize)
+unsafe fn weapon_info(mut cx: Cx, n: c_int) -> *mut weaponInfo_t {
+    (addr_of_mut!(cx.cg_weapons) as *mut weaponInfo_t).offset(n as isize)
 }
 
 /// `&cg_entities[n]`
 #[inline(always)]
-unsafe fn entity(n: c_int) -> *mut centity_t {
-    (addr_of_mut!(cg_entities) as *mut centity_t).offset(n as isize)
+unsafe fn entity(mut cx: Cx, n: c_int) -> *mut centity_t {
+    (addr_of_mut!(cx.cg_entities) as *mut centity_t).offset(n as isize)
 }
 
 /// `&cgs.clientinfo[n]`
 #[inline(always)]
-unsafe fn clientinfo(n: c_int) -> *mut clientInfo_t {
-    (addr_of_mut!(cgs.clientinfo) as *mut clientInfo_t).offset(n as isize)
+unsafe fn clientinfo(mut cx: Cx, n: c_int) -> *mut clientInfo_t {
+    (addr_of_mut!(cx.cgs.clientinfo) as *mut clientInfo_t).offset(n as isize)
 }
 
 /// `bg_itemlist + n`
@@ -72,7 +72,7 @@ fn rotate(o: &vec3_t, v: &[vec3_t; 3], x: &mut vec3_t) {
     x[2] = o[0] * v[0][2] + o[1] * v[1][2] + o[2] * v[2][2];
 }
 
-unsafe extern "C" fn CG_MachineGunEjectBrass(cent: *mut centity_t) {
+unsafe extern "C" fn CG_MachineGunEjectBrass(cx: Cx, cent: *mut centity_t) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
     let mut velocity: vec3_t = [0.0; 3];
@@ -82,11 +82,11 @@ unsafe extern "C" fn CG_MachineGunEjectBrass(cent: *mut centity_t) {
     let mut waterScale: f32 = 1.0;
     let mut v: [vec3_t; 3] = [[0.0; 3]; 3];
 
-    if cg_brassTime.integer <= 0 {
+    if cx.cv.cg_brassTime.integer <= 0 {
         return;
     }
 
-    le = CG_AllocLocalEntity();
+    le = CG_AllocLocalEntity(cx);
     re = addr_of_mut!((*le).refEntity);
 
     velocity[0] = 0.0;
@@ -94,13 +94,14 @@ unsafe extern "C" fn CG_MachineGunEjectBrass(cent: *mut centity_t) {
     velocity[2] = (100.0 + 50.0 * crandom()) as f32;
 
     (*le).leType = LE_FRAGMENT;
-    (*le).startTime = cg.time;
+    (*le).startTime = cx.cg.time;
     (*le).endTime = c_ftoi(
-        (*le).startTime.wrapping_add(cg_brassTime.integer) as f32 + (cg_brassTime.integer / 4) as f32 * random(),
+        (*le).startTime.wrapping_add(cx.cv.cg_brassTime.integer) as f32
+            + (cx.cv.cg_brassTime.integer / 4) as f32 * random(),
     );
 
     (*le).pos.trType = TR_GRAVITY;
-    (*le).pos.trTime = cg.time.wrapping_sub(rand() & 15);
+    (*le).pos.trTime = cx.cg.time.wrapping_sub(rand() & 15);
 
     AnglesToAxis(v!((*cent).lerpAngles), v.as_mut_ptr());
 
@@ -113,7 +114,7 @@ unsafe extern "C" fn CG_MachineGunEjectBrass(cent: *mut centity_t) {
 
     VectorCopy(v!((*re).origin), v!((*le).pos.trBase));
 
-    if CG_PointContents(v!((*re).origin), -1) & CONTENTS_WATER != 0 {
+    if CG_PointContents(cx, v!((*re).origin), -1) & CONTENTS_WATER != 0 {
         waterScale = 0.10;
     }
 
@@ -121,12 +122,12 @@ unsafe extern "C" fn CG_MachineGunEjectBrass(cent: *mut centity_t) {
     VectorScale(xvelocity.as_ptr(), waterScale, v!((*le).pos.trDelta));
 
     AxisCopy(addr_of!(axisDefault) as *const vec3_t, addr_of_mut!((*re).axis) as *mut vec3_t);
-    (*re).hModel = cgs.media.machinegunBrassModel;
+    (*re).hModel = cx.cgs.media.machinegunBrassModel;
 
     (*le).bounceFactor = (0.4 * waterScale as f64) as f32;
 
     (*le).angles.trType = TR_LINEAR;
-    (*le).angles.trTime = cg.time;
+    (*le).angles.trTime = cx.cg.time;
     (*le).angles.trBase[0] = (rand() & 31) as f32;
     (*le).angles.trBase[1] = (rand() & 31) as f32;
     (*le).angles.trBase[2] = (rand() & 31) as f32;
@@ -139,7 +140,7 @@ unsafe extern "C" fn CG_MachineGunEjectBrass(cent: *mut centity_t) {
     (*le).leMarkType = LEMT_NONE;
 }
 
-unsafe extern "C" fn CG_ShotgunEjectBrass(cent: *mut centity_t) {
+unsafe extern "C" fn CG_ShotgunEjectBrass(cx: Cx, cent: *mut centity_t) {
     let mut le: *mut localEntity_t;
     let mut re: *mut refEntity_t;
     let mut velocity: vec3_t = [0.0; 3];
@@ -149,7 +150,7 @@ unsafe extern "C" fn CG_ShotgunEjectBrass(cent: *mut centity_t) {
     let mut v: [vec3_t; 3] = [[0.0; 3]; 3];
     let mut i: c_int;
 
-    if cg_brassTime.integer <= 0 {
+    if cx.cv.cg_brassTime.integer <= 0 {
         return;
     }
 
@@ -157,7 +158,7 @@ unsafe extern "C" fn CG_ShotgunEjectBrass(cent: *mut centity_t) {
     while i < 2 {
         let mut waterScale: f32 = 1.0;
 
-        le = CG_AllocLocalEntity();
+        le = CG_AllocLocalEntity(cx);
         re = addr_of_mut!((*le).refEntity);
 
         velocity[0] = (60.0 + 60.0 * crandom()) as f32;
@@ -169,14 +170,14 @@ unsafe extern "C" fn CG_ShotgunEjectBrass(cent: *mut centity_t) {
         velocity[2] = (100.0 + 50.0 * crandom()) as f32;
 
         (*le).leType = LE_FRAGMENT;
-        (*le).startTime = cg.time;
+        (*le).startTime = cx.cg.time;
         (*le).endTime = c_ftoi(
-            (*le).startTime.wrapping_add(cg_brassTime.integer.wrapping_mul(3)) as f32
-                + cg_brassTime.integer as f32 * random(),
+            (*le).startTime.wrapping_add(cx.cv.cg_brassTime.integer.wrapping_mul(3)) as f32
+                + cx.cv.cg_brassTime.integer as f32 * random(),
         );
 
         (*le).pos.trType = TR_GRAVITY;
-        (*le).pos.trTime = cg.time;
+        (*le).pos.trTime = cx.cg.time;
 
         AnglesToAxis(v!((*cent).lerpAngles), v.as_mut_ptr());
 
@@ -187,7 +188,7 @@ unsafe extern "C" fn CG_ShotgunEjectBrass(cent: *mut centity_t) {
         rotate(&offset, &v, &mut xoffset);
         VectorAdd(v!((*cent).lerpOrigin), xoffset.as_ptr(), v!((*re).origin));
         VectorCopy(v!((*re).origin), v!((*le).pos.trBase));
-        if CG_PointContents(v!((*re).origin), -1) & CONTENTS_WATER != 0 {
+        if CG_PointContents(cx, v!((*re).origin), -1) & CONTENTS_WATER != 0 {
             waterScale = 0.10;
         }
 
@@ -195,11 +196,11 @@ unsafe extern "C" fn CG_ShotgunEjectBrass(cent: *mut centity_t) {
         VectorScale(xvelocity.as_ptr(), waterScale, v!((*le).pos.trDelta));
 
         AxisCopy(addr_of!(axisDefault) as *const vec3_t, addr_of_mut!((*re).axis) as *mut vec3_t);
-        (*re).hModel = cgs.media.shotgunBrassModel;
+        (*re).hModel = cx.cgs.media.shotgunBrassModel;
         (*le).bounceFactor = 0.3;
 
         (*le).angles.trType = TR_LINEAR;
-        (*le).angles.trTime = cg.time;
+        (*le).angles.trTime = cx.cg.time;
         (*le).angles.trBase[0] = (rand() & 31) as f32;
         (*le).angles.trBase[1] = (rand() & 31) as f32;
         (*le).angles.trBase[2] = (rand() & 31) as f32;
@@ -215,7 +216,7 @@ unsafe extern "C" fn CG_ShotgunEjectBrass(cent: *mut centity_t) {
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_NailgunEjectBrass(cent: *mut centity_t) {
+unsafe extern "C" fn CG_NailgunEjectBrass(cx: Cx, cent: *mut centity_t) {
     let smoke: *mut localEntity_t;
     let mut origin: vec3_t = [0.0; 3];
     let mut v: [vec3_t; 3] = [[0.0; 3]; 3];
@@ -235,6 +236,7 @@ unsafe extern "C" fn CG_NailgunEjectBrass(cent: *mut centity_t) {
     VectorSet(up.as_mut_ptr(), 0.0, 0.0, 64.0);
 
     smoke = CG_SmokePuff(
+        cx,
         origin.as_ptr(),
         up.as_ptr(),
         32.0,
@@ -243,10 +245,10 @@ unsafe extern "C" fn CG_NailgunEjectBrass(cent: *mut centity_t) {
         1.0,
         0.33,
         700.0,
-        cg.time,
+        cx.cg.time,
         0,
         0,
-        cgs.media.smokePuffShader,
+        cx.cgs.media.smokePuffShader,
     );
     // use the optimized local entity add
     (*smoke).leType = LE_SCALE_FADE;
@@ -256,7 +258,7 @@ const RADIUS: f32 = 4.0;
 const ROTATION: c_int = 1;
 const SPACING: c_int = 5;
 
-pub unsafe extern "C" fn CG_RailTrail(ci: *mut clientInfo_t, start: *mut vec_t, end: *mut vec_t) {
+pub unsafe extern "C" fn CG_RailTrail(cx: Cx, ci: *mut clientInfo_t, start: *mut vec_t, end: *mut vec_t) {
     let mut axis: [vec3_t; 36] = [[0.0; 3]; 36];
     let mut move_: vec3_t = [0.0; 3];
     let mut move2: vec3_t = [0.0; 3];
@@ -282,17 +284,17 @@ pub unsafe extern "C" fn CG_RailTrail(ci: *mut clientInfo_t, start: *mut vec_t, 
         i += 1;
     }
 
-    le = CG_AllocLocalEntity();
+    le = CG_AllocLocalEntity(cx);
     re = addr_of_mut!((*le).refEntity);
 
     (*le).leType = LE_FADE_RGB;
-    (*le).startTime = cg.time;
-    (*le).endTime = c_ftoi(cg.time as f32 + cg_railTrailTime.value);
+    (*le).startTime = cx.cg.time;
+    (*le).endTime = c_ftoi(cx.cg.time as f32 + cx.cv.cg_railTrailTime.value);
     (*le).lifeRate = (1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f64) as f32;
 
-    (*re).shaderTime = cg.time as f32 / 1000.0;
+    (*re).shaderTime = cx.cg.time as f32 / 1000.0;
     (*re).reType = RT_RAIL_CORE;
-    (*re).customShader = cgs.media.railCoreShader;
+    (*re).customShader = cx.cgs.media.railCoreShader;
 
     VectorCopy(start, v!((*re).origin));
     VectorCopy(end, v!((*re).oldorigin));
@@ -313,7 +315,7 @@ pub unsafe extern "C" fn CG_RailTrail(ci: *mut clientInfo_t, start: *mut vec_t, 
     VectorCopy(move_.as_ptr(), next_move.as_mut_ptr());
     VectorScale(vec.as_ptr(), SPACING as f32, vec.as_mut_ptr());
 
-    if cg_oldRail.integer != 0 {
+    if cx.cv.cg_oldRail.integer != 0 {
         // nudge down a bit so it isn't exactly in center
         (*re).origin[2] -= 8.0;
         (*re).oldorigin[2] -= 8.0;
@@ -326,18 +328,18 @@ pub unsafe extern "C" fn CG_RailTrail(ci: *mut clientInfo_t, start: *mut vec_t, 
     while (i as f32) < len {
         if i != skip {
             skip = i + SPACING;
-            le = CG_AllocLocalEntity();
+            le = CG_AllocLocalEntity(cx);
             re = addr_of_mut!((*le).refEntity);
             (*le).leFlags = LEF_PUFF_DONT_SCALE;
             (*le).leType = LE_MOVE_SCALE_FADE;
-            (*le).startTime = cg.time;
-            (*le).endTime = cg.time.wrapping_add(i >> 1).wrapping_add(600);
+            (*le).startTime = cx.cg.time;
+            (*le).endTime = cx.cg.time.wrapping_add(i >> 1).wrapping_add(600);
             (*le).lifeRate = (1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f64) as f32;
 
-            (*re).shaderTime = cg.time as f32 / 1000.0;
+            (*re).shaderTime = cx.cg.time as f32 / 1000.0;
             (*re).reType = RT_SPRITE;
             (*re).radius = 1.1;
-            (*re).customShader = cgs.media.railRingsShader;
+            (*re).customShader = cx.cgs.media.railRingsShader;
 
             (*re).shaderRGBA[0] = c_ftoi((*ci).color2[0] * 255.0) as byte;
             (*re).shaderRGBA[1] = c_ftoi((*ci).color2[1] * 255.0) as byte;
@@ -350,7 +352,7 @@ pub unsafe extern "C" fn CG_RailTrail(ci: *mut clientInfo_t, start: *mut vec_t, 
             (*le).color[3] = 1.0;
 
             (*le).pos.trType = TR_LINEAR;
-            (*le).pos.trTime = cg.time;
+            (*le).pos.trTime = cx.cg.time;
 
             VectorCopy(move_.as_ptr(), move2.as_mut_ptr());
             VectorMA(move2.as_ptr(), RADIUS, axis[j as usize].as_ptr(), move2.as_mut_ptr());
@@ -368,7 +370,7 @@ pub unsafe extern "C" fn CG_RailTrail(ci: *mut clientInfo_t, start: *mut vec_t, 
     }
 }
 
-unsafe extern "C" fn CG_RocketTrail(ent: *mut centity_t, wi: *const weaponInfo_t) {
+unsafe extern "C" fn CG_RocketTrail(cx: Cx, ent: *mut centity_t, wi: *const weaponInfo_t) {
     let step: c_int;
     let mut origin: vec3_t = [0.0; 3];
     let mut lastPos: vec3_t = [0.0; 3];
@@ -380,7 +382,7 @@ unsafe extern "C" fn CG_RocketTrail(ent: *mut centity_t, wi: *const weaponInfo_t
     let mut up: vec3_t = [0.0; 3];
     let mut smoke: *mut localEntity_t;
 
-    if cg_noProjectileTrail.integer != 0 {
+    if cx.cv.cg_noProjectileTrail.integer != 0 {
         return;
     }
 
@@ -394,23 +396,23 @@ unsafe extern "C" fn CG_RocketTrail(ent: *mut centity_t, wi: *const weaponInfo_t
     startTime = (*ent).trailTime;
     t = step.wrapping_mul(startTime.wrapping_add(step) / step);
 
-    BG_EvaluateTrajectory(addr_of!((*es).pos), cg.time, origin.as_mut_ptr());
-    contents = CG_PointContents(origin.as_ptr(), -1);
+    BG_EvaluateTrajectory(addr_of!((*es).pos), cx.cg.time, origin.as_mut_ptr());
+    contents = CG_PointContents(cx, origin.as_ptr(), -1);
 
     // if object (e.g. grenade) is stationary, don't toss up smoke
     if (*es).pos.trType == TR_STATIONARY {
-        (*ent).trailTime = cg.time;
+        (*ent).trailTime = cx.cg.time;
         return;
     }
 
     BG_EvaluateTrajectory(addr_of!((*es).pos), (*ent).trailTime, lastPos.as_mut_ptr());
-    lastContents = CG_PointContents(lastPos.as_ptr(), -1);
+    lastContents = CG_PointContents(cx, lastPos.as_ptr(), -1);
 
-    (*ent).trailTime = cg.time;
+    (*ent).trailTime = cx.cg.time;
 
     if contents & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
         if contents & lastContents & CONTENTS_WATER != 0 {
-            CG_BubbleTrail(lastPos.as_mut_ptr(), origin.as_mut_ptr(), 8.0);
+            CG_BubbleTrail(cx, lastPos.as_mut_ptr(), origin.as_mut_ptr(), 8.0);
         }
         return;
     }
@@ -419,6 +421,7 @@ unsafe extern "C" fn CG_RocketTrail(ent: *mut centity_t, wi: *const weaponInfo_t
         BG_EvaluateTrajectory(addr_of!((*es).pos), t, lastPos.as_mut_ptr());
 
         smoke = CG_SmokePuff(
+            cx,
             lastPos.as_ptr(),
             up.as_ptr(),
             (*wi).trailRadius,
@@ -430,7 +433,7 @@ unsafe extern "C" fn CG_RocketTrail(ent: *mut centity_t, wi: *const weaponInfo_t
             t,
             0,
             0,
-            cgs.media.smokePuffShader,
+            cx.cgs.media.smokePuffShader,
         );
         // use the optimized local entity add
         (*smoke).leType = LE_SCALE_FADE;
@@ -439,7 +442,7 @@ unsafe extern "C" fn CG_RocketTrail(ent: *mut centity_t, wi: *const weaponInfo_t
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_NailTrail(ent: *mut centity_t, wi: *const weaponInfo_t) {
+unsafe extern "C" fn CG_NailTrail(cx: Cx, ent: *mut centity_t, wi: *const weaponInfo_t) {
     let step: c_int;
     let mut origin: vec3_t = [0.0; 3];
     let mut lastPos: vec3_t = [0.0; 3];
@@ -451,7 +454,7 @@ unsafe extern "C" fn CG_NailTrail(ent: *mut centity_t, wi: *const weaponInfo_t) 
     let mut up: vec3_t = [0.0; 3];
     let mut smoke: *mut localEntity_t;
 
-    if cg_noProjectileTrail.integer != 0 {
+    if cx.cv.cg_noProjectileTrail.integer != 0 {
         return;
     }
 
@@ -465,23 +468,23 @@ unsafe extern "C" fn CG_NailTrail(ent: *mut centity_t, wi: *const weaponInfo_t) 
     startTime = (*ent).trailTime;
     t = step.wrapping_mul(startTime.wrapping_add(step) / step);
 
-    BG_EvaluateTrajectory(addr_of!((*es).pos), cg.time, origin.as_mut_ptr());
-    contents = CG_PointContents(origin.as_ptr(), -1);
+    BG_EvaluateTrajectory(addr_of!((*es).pos), cx.cg.time, origin.as_mut_ptr());
+    contents = CG_PointContents(cx, origin.as_ptr(), -1);
 
     // if object (e.g. grenade) is stationary, don't toss up smoke
     if (*es).pos.trType == TR_STATIONARY {
-        (*ent).trailTime = cg.time;
+        (*ent).trailTime = cx.cg.time;
         return;
     }
 
     BG_EvaluateTrajectory(addr_of!((*es).pos), (*ent).trailTime, lastPos.as_mut_ptr());
-    lastContents = CG_PointContents(lastPos.as_ptr(), -1);
+    lastContents = CG_PointContents(cx, lastPos.as_ptr(), -1);
 
-    (*ent).trailTime = cg.time;
+    (*ent).trailTime = cx.cg.time;
 
     if contents & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
         if contents & lastContents & CONTENTS_WATER != 0 {
-            CG_BubbleTrail(lastPos.as_mut_ptr(), origin.as_mut_ptr(), 8.0);
+            CG_BubbleTrail(cx, lastPos.as_mut_ptr(), origin.as_mut_ptr(), 8.0);
         }
         return;
     }
@@ -490,6 +493,7 @@ unsafe extern "C" fn CG_NailTrail(ent: *mut centity_t, wi: *const weaponInfo_t) 
         BG_EvaluateTrajectory(addr_of!((*es).pos), t, lastPos.as_mut_ptr());
 
         smoke = CG_SmokePuff(
+            cx,
             lastPos.as_ptr(),
             up.as_ptr(),
             (*wi).trailRadius,
@@ -501,7 +505,7 @@ unsafe extern "C" fn CG_NailTrail(ent: *mut centity_t, wi: *const weaponInfo_t) 
             t,
             0,
             0,
-            cgs.media.nailPuffShader,
+            cx.cgs.media.nailPuffShader,
         );
         // use the optimized local entity add
         (*smoke).leType = LE_SCALE_FADE;
@@ -509,7 +513,7 @@ unsafe extern "C" fn CG_NailTrail(ent: *mut centity_t, wi: *const weaponInfo_t) 
     }
 }
 
-unsafe extern "C" fn CG_PlasmaTrail(cent: *mut centity_t, wi: *const weaponInfo_t) {
+unsafe extern "C" fn CG_PlasmaTrail(cx: Cx, cent: *mut centity_t, wi: *const weaponInfo_t) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
     let es: *mut entityState_t;
@@ -525,7 +529,7 @@ unsafe extern "C" fn CG_PlasmaTrail(cent: *mut centity_t, wi: *const weaponInfo_
 
     let mut waterScale: f32 = 1.0;
 
-    if cg_noProjectileTrail.integer != 0 || cg_oldPlasma.integer != 0 {
+    if cx.cv.cg_noProjectileTrail.integer != 0 || cx.cv.cg_oldPlasma.integer != 0 {
         return;
     }
 
@@ -535,9 +539,9 @@ unsafe extern "C" fn CG_PlasmaTrail(cent: *mut centity_t, wi: *const weaponInfo_
     startTime = (*cent).trailTime;
     _t = step.wrapping_mul(startTime.wrapping_add(step) / step);
 
-    BG_EvaluateTrajectory(addr_of!((*es).pos), cg.time, origin.as_mut_ptr());
+    BG_EvaluateTrajectory(addr_of!((*es).pos), cx.cg.time, origin.as_mut_ptr());
 
-    le = CG_AllocLocalEntity();
+    le = CG_AllocLocalEntity(cx);
     re = addr_of_mut!((*le).refEntity);
 
     velocity[0] = (60.0 - 120.0 * crandom()) as f32;
@@ -549,11 +553,11 @@ unsafe extern "C" fn CG_PlasmaTrail(cent: *mut centity_t, wi: *const weaponInfo_
     (*le).leBounceSoundType = LEBS_NONE;
     (*le).leMarkType = LEMT_NONE;
 
-    (*le).startTime = cg.time;
+    (*le).startTime = cx.cg.time;
     (*le).endTime = (*le).startTime.wrapping_add(600);
 
     (*le).pos.trType = TR_GRAVITY;
-    (*le).pos.trTime = cg.time;
+    (*le).pos.trTime = cx.cg.time;
 
     AnglesToAxis(v!((*cent).lerpAngles), v.as_mut_ptr());
 
@@ -566,7 +570,7 @@ unsafe extern "C" fn CG_PlasmaTrail(cent: *mut centity_t, wi: *const weaponInfo_
     VectorAdd(origin.as_ptr(), xoffset.as_ptr(), v!((*re).origin));
     VectorCopy(v!((*re).origin), v!((*le).pos.trBase));
 
-    if CG_PointContents(v!((*re).origin), -1) & CONTENTS_WATER != 0 {
+    if CG_PointContents(cx, v!((*re).origin), -1) & CONTENTS_WATER != 0 {
         waterScale = 0.10;
     }
 
@@ -574,10 +578,10 @@ unsafe extern "C" fn CG_PlasmaTrail(cent: *mut centity_t, wi: *const weaponInfo_
     VectorScale(xvelocity.as_ptr(), waterScale, v!((*le).pos.trDelta));
 
     AxisCopy(addr_of!(axisDefault) as *const vec3_t, addr_of_mut!((*re).axis) as *mut vec3_t);
-    (*re).shaderTime = cg.time as f32 / 1000.0;
+    (*re).shaderTime = cx.cg.time as f32 / 1000.0;
     (*re).reType = RT_SPRITE;
     (*re).radius = 0.25;
-    (*re).customShader = cgs.media.railRingsShader;
+    (*re).customShader = cx.cgs.media.railRingsShader;
     (*le).bounceFactor = 0.3;
 
     (*re).shaderRGBA[0] = c_ftoi((*wi).flashDlightColor[0] * 63.0) as byte;
@@ -591,7 +595,7 @@ unsafe extern "C" fn CG_PlasmaTrail(cent: *mut centity_t, wi: *const weaponInfo_
     (*le).color[3] = 0.25;
 
     (*le).angles.trType = TR_LINEAR;
-    (*le).angles.trTime = cg.time;
+    (*le).angles.trTime = cx.cg.time;
     (*le).angles.trBase[0] = (rand() & 31) as f32;
     (*le).angles.trBase[1] = (rand() & 31) as f32;
     (*le).angles.trBase[2] = (rand() & 31) as f32;
@@ -600,7 +604,7 @@ unsafe extern "C" fn CG_PlasmaTrail(cent: *mut centity_t, wi: *const weaponInfo_
     (*le).angles.trDelta[2] = 0.0;
 }
 
-pub unsafe extern "C" fn CG_GrappleTrail(ent: *mut centity_t, _wi: *const weaponInfo_t) {
+pub unsafe extern "C" fn CG_GrappleTrail(cx: Cx, ent: *mut centity_t, _wi: *const weaponInfo_t) {
     let mut origin: vec3_t = [0.0; 3];
     let es: *mut entityState_t;
     let mut forward: vec3_t = [0.0; 3];
@@ -609,15 +613,15 @@ pub unsafe extern "C" fn CG_GrappleTrail(ent: *mut centity_t, _wi: *const weapon
 
     es = addr_of_mut!((*ent).currentState);
 
-    BG_EvaluateTrajectory(addr_of!((*es).pos), cg.time, origin.as_mut_ptr());
-    (*ent).trailTime = cg.time;
+    BG_EvaluateTrajectory(addr_of!((*es).pos), cx.cg.time, origin.as_mut_ptr());
+    (*ent).trailTime = cx.cg.time;
 
     beam = core::mem::zeroed();
     //FIXME adjust for muzzle position
-    VectorCopy(v!((*entity((*ent).currentState.otherEntityNum)).lerpOrigin), beam.origin.as_mut_ptr());
+    VectorCopy(v!((*entity(cx, (*ent).currentState.otherEntityNum)).lerpOrigin), beam.origin.as_mut_ptr());
     beam.origin[2] += 26.0;
     AngleVectors(
-        v!((*entity((*ent).currentState.otherEntityNum)).lerpAngles),
+        v!((*entity(cx, (*ent).currentState.otherEntityNum)).lerpAngles),
         forward.as_mut_ptr(),
         null_mut(),
         up.as_mut_ptr(),
@@ -630,7 +634,7 @@ pub unsafe extern "C" fn CG_GrappleTrail(ent: *mut centity_t, _wi: *const weapon
     }
 
     beam.reType = RT_LIGHTNING;
-    beam.customShader = cgs.media.lightningShader;
+    beam.customShader = cx.cgs.media.lightningShader;
 
     AxisClear(beam.axis.as_mut_ptr());
     beam.shaderRGBA[0] = 0xff;
@@ -640,12 +644,12 @@ pub unsafe extern "C" fn CG_GrappleTrail(ent: *mut centity_t, _wi: *const weapon
     trap_R_AddRefEntityToScene(&beam);
 }
 
-unsafe extern "C" fn CG_GrenadeTrail(ent: *mut centity_t, wi: *const weaponInfo_t) {
-    CG_RocketTrail(ent, wi);
+unsafe extern "C" fn CG_GrenadeTrail(cx: Cx, ent: *mut centity_t, wi: *const weaponInfo_t) {
+    CG_RocketTrail(cx, ent, wi);
 }
 
 /// The server says this item is used on this level
-pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
+pub unsafe extern "C" fn CG_RegisterWeapon(mut cx: Cx, weaponNum: c_int) {
     let weaponInfo: *mut weaponInfo_t;
     let mut item: *mut gitem_t;
     let mut ammo: *mut gitem_t;
@@ -654,7 +658,7 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
     let mut maxs: vec3_t = [0.0; 3];
     let mut i: c_int;
 
-    weaponInfo = weapon_info(weaponNum);
+    weaponInfo = weapon_info(cx, weaponNum);
 
     if weaponNum == 0 {
         return;
@@ -678,7 +682,7 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
     if (*item).classname.is_null() {
         cg_error!(c!("Couldn't find weapon %i"), weaponNum);
     }
-    CG_RegisterItemVisuals(item.offset_from(item_at(0)) as c_int);
+    CG_RegisterItemVisuals(cx, item.offset_from(item_at(0)) as c_int);
 
     // load cmodel before model so filecache works
     (*weaponInfo).weaponModel = trap_R_RegisterModel(cstr((*item).world_model[0]));
@@ -742,11 +746,11 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
             (*wi).firingSound = trap_S_RegisterSound(c"sound/weapons/lightning/lg_hum.wav", false);
 
             (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/lightning/lg_fire.wav", false);
-            cgs.media.lightningShader = trap_R_RegisterShader(c"lightningBoltNew");
-            cgs.media.lightningExplosionModel = trap_R_RegisterModel(c"models/weaphits/crackle.md3");
-            cgs.media.sfx_lghit1 = trap_S_RegisterSound(c"sound/weapons/lightning/lg_hit.wav", false);
-            cgs.media.sfx_lghit2 = trap_S_RegisterSound(c"sound/weapons/lightning/lg_hit2.wav", false);
-            cgs.media.sfx_lghit3 = trap_S_RegisterSound(c"sound/weapons/lightning/lg_hit3.wav", false);
+            cx.cgs.media.lightningShader = trap_R_RegisterShader(c"lightningBoltNew");
+            cx.cgs.media.lightningExplosionModel = trap_R_RegisterModel(c"models/weaphits/crackle.md3");
+            cx.cgs.media.sfx_lghit1 = trap_S_RegisterSound(c"sound/weapons/lightning/lg_hit.wav", false);
+            cx.cgs.media.sfx_lghit2 = trap_S_RegisterSound(c"sound/weapons/lightning/lg_hit2.wav", false);
+            cx.cgs.media.sfx_lghit3 = trap_S_RegisterSound(c"sound/weapons/lightning/lg_hit3.wav", false);
         }
 
         WP_GRAPPLING_HOOK => {
@@ -771,7 +775,7 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
             (*wi).flashSound[2] = trap_S_RegisterSound(c"sound/weapons/vulcan/vulcanf3b.wav", false);
             (*wi).flashSound[3] = trap_S_RegisterSound(c"sound/weapons/vulcan/vulcanf4b.wav", false);
             (*wi).ejectBrassFunc = Some(CG_MachineGunEjectBrass);
-            cgs.media.bulletExplosionShader = trap_R_RegisterShader(c"bulletExplosion");
+            cx.cgs.media.bulletExplosionShader = trap_R_RegisterShader(c"bulletExplosion");
         }
 
         WP_MACHINEGUN => {
@@ -781,7 +785,7 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
             (*wi).flashSound[2] = trap_S_RegisterSound(c"sound/weapons/machinegun/machgf3b.wav", false);
             (*wi).flashSound[3] = trap_S_RegisterSound(c"sound/weapons/machinegun/machgf4b.wav", false);
             (*wi).ejectBrassFunc = Some(CG_MachineGunEjectBrass);
-            cgs.media.bulletExplosionShader = trap_R_RegisterShader(c"bulletExplosion");
+            cx.cgs.media.bulletExplosionShader = trap_R_RegisterShader(c"bulletExplosion");
         }
 
         WP_SHOTGUN => {
@@ -802,7 +806,7 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
             MAKERGB(flashColor, 1.0, 0.75, 0.0);
 
             (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/rocket/rocklf1a.wav", false);
-            cgs.media.rocketExplosionShader = trap_R_RegisterShader(c"rocketExplosion");
+            cx.cgs.media.rocketExplosionShader = trap_R_RegisterShader(c"rocketExplosion");
         }
 
         #[cfg(missionpack)]
@@ -813,7 +817,7 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
             (*wi).trailRadius = 32.0;
             MAKERGB(flashColor, 1.0, 0.70, 0.0);
             (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/proxmine/wstbfire.wav", false);
-            cgs.media.grenadeExplosionShader = trap_R_RegisterShader(c"grenadeExplosion");
+            cx.cgs.media.grenadeExplosionShader = trap_R_RegisterShader(c"grenadeExplosion");
         }
 
         WP_GRENADE_LAUNCHER => {
@@ -823,7 +827,7 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
             (*wi).trailRadius = 32.0;
             MAKERGB(flashColor, 1.0, 0.70, 0.0);
             (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/grenade/grenlf1a.wav", false);
-            cgs.media.grenadeExplosionShader = trap_R_RegisterShader(c"grenadeExplosion");
+            cx.cgs.media.grenadeExplosionShader = trap_R_RegisterShader(c"grenadeExplosion");
         }
 
         #[cfg(missionpack)]
@@ -844,24 +848,24 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
             (*wi).missileSound = trap_S_RegisterSound(c"sound/weapons/plasma/lasfly.wav", false);
             MAKERGB(flashColor, 0.6, 0.6, 1.0);
             (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/plasma/hyprbf1a.wav", false);
-            cgs.media.plasmaExplosionShader = trap_R_RegisterShader(c"plasmaExplosion");
-            cgs.media.railRingsShader = trap_R_RegisterShader(c"railDisc");
+            cx.cgs.media.plasmaExplosionShader = trap_R_RegisterShader(c"plasmaExplosion");
+            cx.cgs.media.railRingsShader = trap_R_RegisterShader(c"railDisc");
         }
 
         WP_RAILGUN => {
             (*wi).readySound = trap_S_RegisterSound(c"sound/weapons/railgun/rg_hum.wav", false);
             MAKERGB(flashColor, 1.0, 0.5, 0.0);
             (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/railgun/railgf1a.wav", false);
-            cgs.media.railExplosionShader = trap_R_RegisterShader(c"railExplosion");
-            cgs.media.railRingsShader = trap_R_RegisterShader(c"railDisc");
-            cgs.media.railCoreShader = trap_R_RegisterShader(c"railCore");
+            cx.cgs.media.railExplosionShader = trap_R_RegisterShader(c"railExplosion");
+            cx.cgs.media.railRingsShader = trap_R_RegisterShader(c"railDisc");
+            cx.cgs.media.railCoreShader = trap_R_RegisterShader(c"railCore");
         }
 
         WP_BFG => {
             (*wi).readySound = trap_S_RegisterSound(c"sound/weapons/bfg/bfg_hum.wav", false);
             MAKERGB(flashColor, 1.0, 0.7, 1.0);
             (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/bfg/bfg_fire.wav", false);
-            cgs.media.bfgExplosionShader = trap_R_RegisterShader(c"bfgExplosion");
+            cx.cgs.media.bfgExplosionShader = trap_R_RegisterShader(c"bfgExplosion");
             (*wi).missileModel = trap_R_RegisterModel(c"models/weaphits/bfg.md3");
             (*wi).missileSound = trap_S_RegisterSound(c"sound/weapons/rocket/rockfly.wav", false);
         }
@@ -874,7 +878,7 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
 }
 
 /// The server says this item is used on this level
-pub unsafe extern "C" fn CG_RegisterItemVisuals(itemNum: c_int) {
+pub unsafe extern "C" fn CG_RegisterItemVisuals(mut cx: Cx, itemNum: c_int) {
     let itemInfo: *mut itemInfo_t;
     let item: *mut gitem_t;
 
@@ -886,7 +890,7 @@ pub unsafe extern "C" fn CG_RegisterItemVisuals(itemNum: c_int) {
         );
     }
 
-    itemInfo = (addr_of_mut!(cg_items) as *mut itemInfo_t).offset(itemNum as isize);
+    itemInfo = (addr_of_mut!(cx.cg_items) as *mut itemInfo_t).offset(itemNum as isize);
     if (*itemInfo).registered != 0 {
         return;
     }
@@ -902,7 +906,7 @@ pub unsafe extern "C" fn CG_RegisterItemVisuals(itemNum: c_int) {
     (*itemInfo).icon = trap_R_RegisterShader(cstr((*item).icon));
 
     if (*item).giType == IT_WEAPON {
-        CG_RegisterWeapon((*item).giTag);
+        CG_RegisterWeapon(cx, (*item).giTag);
     }
 
     //
@@ -948,40 +952,40 @@ unsafe fn CG_MapTorsoToWeaponFrame(ci: *mut clientInfo_t, frame: c_int) -> c_int
     0
 }
 
-unsafe fn CG_CalculateWeaponPosition(origin: *mut vec_t, angles: *mut vec_t) {
+unsafe fn CG_CalculateWeaponPosition(mut cx: Cx, origin: *mut vec_t, angles: *mut vec_t) {
     let mut scale: f32;
     let delta: c_int;
     let fracsin: f32;
 
-    VectorCopy(v!(cg.refdef.vieworg), origin);
-    VectorCopy(v!(cg.refdefViewAngles), angles);
+    VectorCopy(v!(cx.cg.refdef.vieworg), origin);
+    VectorCopy(v!(cx.cg.refdefViewAngles), angles);
 
     // on odd legs, invert some angles
-    if cg.bobcycle & 1 != 0 {
-        scale = -cg.xyspeed;
+    if cx.cg.bobcycle & 1 != 0 {
+        scale = -cx.cg.xyspeed;
     } else {
-        scale = cg.xyspeed;
+        scale = cx.cg.xyspeed;
     }
 
     // gun angles from bobbing
-    *angles.add(ROLL) = (*angles.add(ROLL) as f64 + (scale * cg.bobfracsin) as f64 * 0.005) as f32;
-    *angles.add(YAW) = (*angles.add(YAW) as f64 + (scale * cg.bobfracsin) as f64 * 0.01) as f32;
-    *angles.add(PITCH) = (*angles.add(PITCH) as f64 + (cg.xyspeed * cg.bobfracsin) as f64 * 0.005) as f32;
+    *angles.add(ROLL) = (*angles.add(ROLL) as f64 + (scale * cx.cg.bobfracsin) as f64 * 0.005) as f32;
+    *angles.add(YAW) = (*angles.add(YAW) as f64 + (scale * cx.cg.bobfracsin) as f64 * 0.01) as f32;
+    *angles.add(PITCH) = (*angles.add(PITCH) as f64 + (cx.cg.xyspeed * cx.cg.bobfracsin) as f64 * 0.005) as f32;
 
     // drop the weapon when landing
-    delta = cg.time.wrapping_sub(cg.landTime);
+    delta = cx.cg.time.wrapping_sub(cx.cg.landTime);
     if delta < LAND_DEFLECT_TIME {
-        *origin.add(2) = (*origin.add(2) as f64
-            + cg.landChange as f64 * 0.25 * delta as f64 / LAND_DEFLECT_TIME as f64) as f32;
+        *origin.add(2) =
+            (*origin.add(2) as f64 + cx.cg.landChange as f64 * 0.25 * delta as f64 / LAND_DEFLECT_TIME as f64) as f32;
     } else if delta < LAND_DEFLECT_TIME + LAND_RETURN_TIME {
         *origin.add(2) = (*origin.add(2) as f64
-            + cg.landChange as f64 * 0.25 * (LAND_DEFLECT_TIME + LAND_RETURN_TIME - delta) as f64
+            + cx.cg.landChange as f64 * 0.25 * (LAND_DEFLECT_TIME + LAND_RETURN_TIME - delta) as f64
                 / LAND_RETURN_TIME as f64) as f32;
     }
 
     // idle drift
-    scale = cg.xyspeed + 40.0;
-    fracsin = (cg.time as f64 * 0.001).sin() as f32;
+    scale = cx.cg.xyspeed + 40.0;
+    fracsin = (cx.cg.time as f64 * 0.001).sin() as f32;
     *angles.add(ROLL) = (*angles.add(ROLL) as f64 + (scale * fracsin) as f64 * 0.01) as f32;
     *angles.add(YAW) = (*angles.add(YAW) as f64 + (scale * fracsin) as f64 * 0.01) as f32;
     *angles.add(PITCH) = (*angles.add(PITCH) as f64 + (scale * fracsin) as f64 * 0.01) as f32;
@@ -992,7 +996,7 @@ unsafe fn CG_CalculateWeaponPosition(origin: *mut vec_t, angles: *mut vec_t) {
 /// The cent should be the non-predicted cent if it is from the player,
 /// so the endpoint will reflect the simulated strike (lagging the predicted
 /// angle)
-unsafe fn CG_LightningBolt(cent: *mut centity_t, origin: *mut vec_t) {
+unsafe fn CG_LightningBolt(cx: Cx, cent: *mut centity_t, origin: *mut vec_t) {
     let mut trace: trace_t = core::mem::zeroed();
     let mut beam: refEntity_t;
     let mut forward: vec3_t = [0.0; 3];
@@ -1006,13 +1010,13 @@ unsafe fn CG_LightningBolt(cent: *mut centity_t, origin: *mut vec_t) {
     beam = core::mem::zeroed();
 
     // CPMA  "true" lightning
-    if (*cent).currentState.number == cg.predictedPlayerState.clientNum && cg_trueLightning.value != 0.0 {
+    if (*cent).currentState.number == cx.cg.predictedPlayerState.clientNum && cx.cv.cg_trueLightning.value != 0.0 {
         let mut angle: vec3_t = [0.0; 3];
         let mut i: usize;
 
         i = 0;
         while i < 3 {
-            let mut a: f32 = (*cent).lerpAngles[i] - cg.refdefViewAngles[i];
+            let mut a: f32 = (*cent).lerpAngles[i] - cx.cg.refdefViewAngles[i];
             if a > 180.0 {
                 a -= 360.0;
             }
@@ -1020,7 +1024,8 @@ unsafe fn CG_LightningBolt(cent: *mut centity_t, origin: *mut vec_t) {
                 a += 360.0;
             }
 
-            angle[i] = (cg.refdefViewAngles[i] as f64 + a as f64 * (1.0 - cg_trueLightning.value as f64)) as f32;
+            angle[i] =
+                (cx.cg.refdefViewAngles[i] as f64 + a as f64 * (1.0 - cx.cv.cg_trueLightning.value as f64)) as f32;
             if angle[i] < 0.0 {
                 angle[i] += 360.0;
             }
@@ -1049,6 +1054,7 @@ unsafe fn CG_LightningBolt(cent: *mut centity_t, origin: *mut vec_t) {
 
     // see if it hit a wall
     CG_Trace(
+        cx,
         &mut trace,
         muzzlePoint.as_ptr(),
         addr_of!(vec3_origin) as *const vec_t,
@@ -1066,7 +1072,7 @@ unsafe fn CG_LightningBolt(cent: *mut centity_t, origin: *mut vec_t) {
     VectorCopy(origin, beam.origin.as_mut_ptr());
 
     beam.reType = RT_LIGHTNING;
-    beam.customShader = cgs.media.lightningShader;
+    beam.customShader = cx.cgs.media.lightningShader;
     trap_R_AddRefEntityToScene(&beam);
 
     // add the impact flare if it hit something
@@ -1078,7 +1084,7 @@ unsafe fn CG_LightningBolt(cent: *mut centity_t, origin: *mut vec_t) {
         VectorNormalize(dir.as_mut_ptr());
 
         beam = core::mem::zeroed();
-        beam.hModel = cgs.media.lightningExplosionModel;
+        beam.hModel = cx.cgs.media.lightningExplosionModel;
 
         VectorMA(trace.endpos.as_ptr(), -16.0, dir.as_ptr(), beam.origin.as_mut_ptr());
 
@@ -1093,7 +1099,7 @@ unsafe fn CG_LightningBolt(cent: *mut centity_t, origin: *mut vec_t) {
 
 /// Origin will be the exact tag point, which is slightly
 /// different than the muzzle point used for determining hits.
-unsafe fn CG_SpawnRailTrail(cent: *mut centity_t, origin: *mut vec_t) {
+unsafe fn CG_SpawnRailTrail(cx: Cx, cent: *mut centity_t, origin: *mut vec_t) {
     let ci: *mut clientInfo_t;
 
     if (*cent).currentState.weapon != WP_RAILGUN {
@@ -1103,19 +1109,19 @@ unsafe fn CG_SpawnRailTrail(cent: *mut centity_t, origin: *mut vec_t) {
         return;
     }
     (*cent).pe.railgunFlash = qtrue;
-    ci = clientinfo((*cent).currentState.clientNum);
-    CG_RailTrail(ci, origin, v!((*cent).pe.railgunImpact));
+    ci = clientinfo(cx, (*cent).currentState.clientNum);
+    CG_RailTrail(cx, ci, origin, v!((*cent).pe.railgunImpact));
 }
 
 const SPIN_SPEED: f64 = 0.9;
 const COAST_TIME: c_int = 1000;
 
-unsafe fn CG_MachinegunSpinAngle(cent: *mut centity_t) -> f32 {
+unsafe fn CG_MachinegunSpinAngle(cx: Cx, cent: *mut centity_t) -> f32 {
     let mut delta: c_int;
     let angle: f32;
     let speed: f32;
 
-    delta = cg.time.wrapping_sub((*cent).pe.barrelTime);
+    delta = cx.cg.time.wrapping_sub((*cent).pe.barrelTime);
     if (*cent).pe.barrelSpinning != 0 {
         angle = ((*cent).pe.barrelAngle as f64 + delta as f64 * SPIN_SPEED) as f32;
     } else {
@@ -1128,7 +1134,7 @@ unsafe fn CG_MachinegunSpinAngle(cent: *mut centity_t) -> f32 {
     }
 
     if (*cent).pe.barrelSpinning == ((*cent).currentState.eFlags & EF_FIRING == 0) as qboolean {
-        (*cent).pe.barrelTime = cg.time;
+        (*cent).pe.barrelTime = cx.cg.time;
         (*cent).pe.barrelAngle = AngleMod(angle);
         (*cent).pe.barrelSpinning = ((*cent).currentState.eFlags & EF_FIRING != 0) as qboolean;
         #[cfg(missionpack)]
@@ -1147,20 +1153,20 @@ unsafe fn CG_MachinegunSpinAngle(cent: *mut centity_t) -> f32 {
     angle
 }
 
-unsafe fn CG_AddWeaponWithPowerups(gun: *mut refEntity_t, powerups: c_int) {
+unsafe fn CG_AddWeaponWithPowerups(cx: Cx, gun: *mut refEntity_t, powerups: c_int) {
     // add powerup effects
     if powerups & (1 << PW_INVIS) != 0 {
-        (*gun).customShader = cgs.media.invisShader;
+        (*gun).customShader = cx.cgs.media.invisShader;
         trap_R_AddRefEntityToScene(&*gun);
     } else {
         trap_R_AddRefEntityToScene(&*gun);
 
         if powerups & (1 << PW_BATTLESUIT) != 0 {
-            (*gun).customShader = cgs.media.battleWeaponShader;
+            (*gun).customShader = cx.cgs.media.battleWeaponShader;
             trap_R_AddRefEntityToScene(&*gun);
         }
         if powerups & (1 << PW_QUAD) != 0 {
-            (*gun).customShader = cgs.media.quadWeaponShader;
+            (*gun).customShader = cx.cgs.media.quadWeaponShader;
             trap_R_AddRefEntityToScene(&*gun);
         }
     }
@@ -1170,7 +1176,11 @@ unsafe fn CG_AddWeaponWithPowerups(gun: *mut refEntity_t, powerups: c_int) {
 /// The main player will have this called for BOTH cases, so effects like light and
 /// sound should only be done on the world model case.
 pub unsafe extern "C" fn CG_AddPlayerWeapon(
-    parent: *mut refEntity_t, ps: *mut playerState_t, cent: *mut centity_t, _team: c_int,
+    cx: Cx,
+    parent: *mut refEntity_t,
+    ps: *mut playerState_t,
+    cent: *mut centity_t,
+    _team: c_int,
 ) {
     let mut gun: refEntity_t;
     let mut barrel: refEntity_t;
@@ -1183,8 +1193,8 @@ pub unsafe extern "C" fn CG_AddPlayerWeapon(
 
     weaponNum = (*cent).currentState.weapon;
 
-    CG_RegisterWeapon(weaponNum);
-    weapon = weapon_info(weaponNum);
+    CG_RegisterWeapon(cx, weaponNum);
+    weapon = weapon_info(cx, weaponNum);
 
     // add the weapon
     gun = core::mem::zeroed();
@@ -1194,10 +1204,10 @@ pub unsafe extern "C" fn CG_AddPlayerWeapon(
 
     // set custom shading for railgun refire rate
     if !ps.is_null() {
-        if cg.predictedPlayerState.weapon == WP_RAILGUN && cg.predictedPlayerState.weaponstate == WEAPON_FIRING {
+        if cx.cg.predictedPlayerState.weapon == WP_RAILGUN && cx.cg.predictedPlayerState.weaponstate == WEAPON_FIRING {
             let f: f32;
 
-            f = cg.predictedPlayerState.weaponTime as f32 / 1500.0;
+            f = cx.cg.predictedPlayerState.weaponTime as f32 / 1500.0;
             gun.shaderRGBA[1] = 0;
             // out of range for a negative weaponTime (see the module's doc)
             gun.shaderRGBA[2] = c_dtoi(255.0 * (1.0 - f as f64)) as byte;
@@ -1239,7 +1249,7 @@ pub unsafe extern "C" fn CG_AddPlayerWeapon(
 
     CG_PositionEntityOnTag(&mut gun, parent, (*parent).hModel, c!("tag_weapon") as *mut c_char);
 
-    CG_AddWeaponWithPowerups(&mut gun, (*cent).currentState.powerups);
+    CG_AddWeaponWithPowerups(cx, &mut gun, (*cent).currentState.powerups);
 
     // add the spinning barrel
     if (*weapon).barrelModel != 0 {
@@ -1251,21 +1261,21 @@ pub unsafe extern "C" fn CG_AddPlayerWeapon(
         barrel.hModel = (*weapon).barrelModel;
         angles[YAW] = 0.0;
         angles[PITCH] = 0.0;
-        angles[ROLL] = CG_MachinegunSpinAngle(cent);
+        angles[ROLL] = CG_MachinegunSpinAngle(cx, cent);
         AnglesToAxis(angles.as_ptr(), barrel.axis.as_mut_ptr());
 
         CG_PositionRotatedEntityOnTag(&mut barrel, &gun, (*weapon).weaponModel, c!("tag_barrel") as *mut c_char);
 
-        CG_AddWeaponWithPowerups(&mut barrel, (*cent).currentState.powerups);
+        CG_AddWeaponWithPowerups(cx, &mut barrel, (*cent).currentState.powerups);
     }
 
     // make sure we aren't looking at cg.predictedPlayerEntity for LG
-    nonPredictedCent = entity((*cent).currentState.clientNum);
+    nonPredictedCent = entity(cx, (*cent).currentState.clientNum);
 
     // if the index of the nonPredictedCent is not the same as the clientNum
     // then this is a fake player (like on teh single player podiums), so
     // go ahead and use the cent
-    if nonPredictedCent.offset_from(entity(0)) != (*cent).currentState.clientNum as isize {
+    if nonPredictedCent.offset_from(entity(cx, 0)) != (*cent).currentState.clientNum as isize {
         nonPredictedCent = cent;
     }
 
@@ -1276,7 +1286,7 @@ pub unsafe extern "C" fn CG_AddPlayerWeapon(
         // continuous flash
     } else {
         // impulse flash
-        if cg.time.wrapping_sub((*cent).muzzleFlashTime) > MUZZLE_FLASH_TIME && (*cent).pe.railgunFlash == 0 {
+        if cx.cg.time.wrapping_sub((*cent).muzzleFlashTime) > MUZZLE_FLASH_TIME && (*cent).pe.railgunFlash == 0 {
             return;
         }
     }
@@ -1299,7 +1309,7 @@ pub unsafe extern "C" fn CG_AddPlayerWeapon(
     if weaponNum == WP_RAILGUN {
         let ci: *mut clientInfo_t;
 
-        ci = clientinfo((*cent).currentState.clientNum);
+        ci = clientinfo(cx, (*cent).currentState.clientNum);
         flash.shaderRGBA[0] = c_ftoi(255.0 * (*ci).color1[0]) as byte;
         flash.shaderRGBA[1] = c_ftoi(255.0 * (*ci).color1[1]) as byte;
         flash.shaderRGBA[2] = c_ftoi(255.0 * (*ci).color1[2]) as byte;
@@ -1309,14 +1319,14 @@ pub unsafe extern "C" fn CG_AddPlayerWeapon(
     trap_R_AddRefEntityToScene(&flash);
 
     if !ps.is_null()
-        || cg.renderingThirdPerson != 0
-        || (*cent).currentState.number != cg.predictedPlayerState.clientNum
+        || cx.cg.renderingThirdPerson != 0
+        || (*cent).currentState.number != cx.cg.predictedPlayerState.clientNum
     {
         // add lightning bolt
-        CG_LightningBolt(nonPredictedCent, flash.origin.as_mut_ptr());
+        CG_LightningBolt(cx, nonPredictedCent, flash.origin.as_mut_ptr());
 
         // add rail trail
-        CG_SpawnRailTrail(cent, flash.origin.as_mut_ptr());
+        CG_SpawnRailTrail(cx, cent, flash.origin.as_mut_ptr());
 
         if (*weapon).flashDlightColor[0] != 0.0
             || (*weapon).flashDlightColor[1] != 0.0
@@ -1334,7 +1344,7 @@ pub unsafe extern "C" fn CG_AddPlayerWeapon(
 }
 
 /// Add the weapon, and flash for the player's view
-pub unsafe extern "C" fn CG_AddViewWeapon(ps: *mut playerState_t) {
+pub unsafe extern "C" fn CG_AddViewWeapon(mut cx: Cx, ps: *mut playerState_t) {
     let mut hand: refEntity_t;
     let cent: *mut centity_t;
     let ci: *mut clientInfo_t;
@@ -1352,59 +1362,64 @@ pub unsafe extern "C" fn CG_AddViewWeapon(ps: *mut playerState_t) {
 
     // no gun if in third person view or a camera is active
     //if ( cg.renderingThirdPerson || cg.cameraMode) {
-    if cg.renderingThirdPerson != 0 {
+    if cx.cg.renderingThirdPerson != 0 {
         return;
     }
 
     // allow the gun to be completely removed
-    if cg_drawGun.integer == 0 {
+    if cx.cv.cg_drawGun.integer == 0 {
         let mut origin: vec3_t = [0.0; 3];
 
-        if cg.predictedPlayerState.eFlags & EF_FIRING != 0 {
+        if cx.cg.predictedPlayerState.eFlags & EF_FIRING != 0 {
             // special hack for lightning gun...
-            VectorCopy(v!(cg.refdef.vieworg), origin.as_mut_ptr());
-            VectorMA(origin.as_ptr(), -8.0, v!(cg.refdef.viewaxis[2]), origin.as_mut_ptr());
-            CG_LightningBolt(entity((*ps).clientNum), origin.as_mut_ptr());
+            VectorCopy(v!(cx.cg.refdef.vieworg), origin.as_mut_ptr());
+            VectorMA(origin.as_ptr(), -8.0, v!(cx.cg.refdef.viewaxis[2]), origin.as_mut_ptr());
+            CG_LightningBolt(cx, entity(cx, (*ps).clientNum), origin.as_mut_ptr());
         }
         return;
     }
 
     // don't draw if testing a gun model
-    if cg.testGun != 0 {
+    if cx.cg.testGun != 0 {
         return;
     }
 
     // drop gun lower at higher fov
-    if cg_fov.integer > 90 {
-        fovOffset = (-0.2 * cg_fov.integer.wrapping_sub(90) as f64) as f32;
+    if cx.cv.cg_fov.integer > 90 {
+        fovOffset = (-0.2 * cx.cv.cg_fov.integer.wrapping_sub(90) as f64) as f32;
     } else {
         fovOffset = 0.0;
     }
 
-    cent = addr_of_mut!(cg.predictedPlayerEntity); // &cg_entities[cg.snap->ps.clientNum];
-    CG_RegisterWeapon((*ps).weapon);
-    weapon = weapon_info((*ps).weapon);
+    cent = addr_of_mut!(cx.cg.predictedPlayerEntity); // &cg_entities[cg.snap->ps.clientNum];
+    CG_RegisterWeapon(cx, (*ps).weapon);
+    weapon = weapon_info(cx, (*ps).weapon);
 
     hand = core::mem::zeroed();
 
     // set up gun position
-    CG_CalculateWeaponPosition(hand.origin.as_mut_ptr(), angles.as_mut_ptr());
+    CG_CalculateWeaponPosition(cx, hand.origin.as_mut_ptr(), angles.as_mut_ptr());
 
-    VectorMA(hand.origin.as_ptr(), cg_gun_x.value, v!(cg.refdef.viewaxis[0]), hand.origin.as_mut_ptr());
-    VectorMA(hand.origin.as_ptr(), cg_gun_y.value, v!(cg.refdef.viewaxis[1]), hand.origin.as_mut_ptr());
-    VectorMA(hand.origin.as_ptr(), cg_gun_z.value + fovOffset, v!(cg.refdef.viewaxis[2]), hand.origin.as_mut_ptr());
+    VectorMA(hand.origin.as_ptr(), cx.cv.cg_gun_x.value, v!(cx.cg.refdef.viewaxis[0]), hand.origin.as_mut_ptr());
+    VectorMA(hand.origin.as_ptr(), cx.cv.cg_gun_y.value, v!(cx.cg.refdef.viewaxis[1]), hand.origin.as_mut_ptr());
+    VectorMA(
+        hand.origin.as_ptr(),
+        cx.cv.cg_gun_z.value + fovOffset,
+        v!(cx.cg.refdef.viewaxis[2]),
+        hand.origin.as_mut_ptr(),
+    );
 
     AnglesToAxis(angles.as_ptr(), hand.axis.as_mut_ptr());
 
     // map torso animations to weapon animations
-    if cg_gun_frame.integer != 0 {
+    if cx.cv.cg_gun_frame.integer != 0 {
         // development tool
-        hand.oldframe = cg_gun_frame.integer;
+        hand.oldframe = cx.cv.cg_gun_frame.integer;
         hand.frame = hand.oldframe;
         hand.backlerp = 0.0;
     } else {
         // get clientinfo for animation map
-        ci = clientinfo((*cent).currentState.clientNum);
+        ci = clientinfo(cx, (*cent).currentState.clientNum);
         hand.frame = CG_MapTorsoToWeaponFrame(ci, (*cent).pe.torso.frame);
         hand.oldframe = CG_MapTorsoToWeaponFrame(ci, (*cent).pe.torso.oldFrame);
         hand.backlerp = (*cent).pe.torso.backlerp;
@@ -1414,7 +1429,13 @@ pub unsafe extern "C" fn CG_AddViewWeapon(ps: *mut playerState_t) {
     hand.renderfx = RF_DEPTHHACK | RF_FIRST_PERSON | RF_MINLIGHT;
 
     // add everything onto the hand
-    CG_AddPlayerWeapon(&mut hand, ps, addr_of_mut!(cg.predictedPlayerEntity), (*ps).persistant[PERS_TEAM as usize]);
+    CG_AddPlayerWeapon(
+        cx,
+        &mut hand,
+        ps,
+        addr_of_mut!(cx.cg.predictedPlayerEntity),
+        (*ps).persistant[PERS_TEAM as usize],
+    );
 }
 
 /*
@@ -1425,7 +1446,7 @@ WEAPON SELECTION
 ==============================================================================
 */
 
-pub unsafe extern "C" fn CG_DrawWeaponSelect() {
+pub unsafe extern "C" fn CG_DrawWeaponSelect(mut cx: Cx) {
     let mut i: c_int;
     let bits: c_int;
     let mut count: c_int;
@@ -1436,21 +1457,21 @@ pub unsafe extern "C" fn CG_DrawWeaponSelect() {
     let color: *mut f32;
 
     // don't display if dead
-    if cg.predictedPlayerState.stats[STAT_HEALTH as usize] <= 0 {
+    if cx.cg.predictedPlayerState.stats[STAT_HEALTH as usize] <= 0 {
         return;
     }
 
-    color = CG_FadeColor(cg.weaponSelectTime, WEAPON_SELECT_TIME);
+    color = CG_FadeColor(cx, cx.cg.weaponSelectTime, WEAPON_SELECT_TIME);
     if color.is_null() {
         return;
     }
     trap_R_SetColor(vec4_opt(color));
 
     // showing weapon select clears pickup item display, but not the blend blob
-    cg.itemPickupTime = 0;
+    cx.cg.itemPickupTime = 0;
 
     // count the number of weapons owned
-    bits = (*cg.snap).ps.stats[STAT_WEAPONS as usize];
+    bits = (*cx.cg.snap).ps.stats[STAT_WEAPONS as usize];
     count = 0;
     i = 1;
     while i < 16 {
@@ -1470,19 +1491,19 @@ pub unsafe extern "C" fn CG_DrawWeaponSelect() {
             continue;
         }
 
-        CG_RegisterWeapon(i);
+        CG_RegisterWeapon(cx, i);
 
         // draw weapon icon
-        CG_DrawPic(x as f32, y as f32, 32.0, 32.0, (*weapon_info(i)).weaponIcon);
+        CG_DrawPic(cx, x as f32, y as f32, 32.0, 32.0, (*weapon_info(cx, i)).weaponIcon);
 
         // draw selection marker
-        if i == cg.weaponSelect {
-            CG_DrawPic((x - 4) as f32, (y - 4) as f32, 40.0, 40.0, cgs.media.selectShader);
+        if i == cx.cg.weaponSelect {
+            CG_DrawPic(cx, (x - 4) as f32, (y - 4) as f32, 40.0, 40.0, cx.cgs.media.selectShader);
         }
 
         // no ammo cross on top
-        if (*cg.snap).ps.ammo[i as usize] == 0 {
-            CG_DrawPic(x as f32, y as f32, 32.0, 32.0, cgs.media.noammoShader);
+        if (*cx.cg.snap).ps.ammo[i as usize] == 0 {
+            CG_DrawPic(cx, x as f32, y as f32, 32.0, 32.0, cx.cgs.media.noammoShader);
         }
 
         x += 40;
@@ -1490,132 +1511,132 @@ pub unsafe extern "C" fn CG_DrawWeaponSelect() {
     }
 
     // draw the selected name
-    if !(*weapon_info(cg.weaponSelect)).item.is_null() {
-        name = (*(*weapon_info(cg.weaponSelect)).item).pickup_name;
+    if !(*weapon_info(cx, cx.cg.weaponSelect)).item.is_null() {
+        name = (*(*weapon_info(cx, cx.cg.weaponSelect)).item).pickup_name;
         if !name.is_null() {
             w = CG_DrawStrlen(name).wrapping_mul(BIGCHAR_WIDTH);
             x = (SCREEN_WIDTH - w) / 2;
-            CG_DrawBigStringColor(x, y - 22, name, color);
+            CG_DrawBigStringColor(cx, x, y - 22, name, color);
         }
     }
 
     trap_R_SetColor(None);
 }
 
-unsafe fn CG_WeaponSelectable(i: c_int) -> qboolean {
-    if (*cg.snap).ps.ammo[i as usize] == 0 {
+unsafe fn CG_WeaponSelectable(cx: Cx, i: c_int) -> qboolean {
+    if (*cx.cg.snap).ps.ammo[i as usize] == 0 {
         return qfalse;
     }
-    if (*cg.snap).ps.stats[STAT_WEAPONS as usize] & (1 << i) == 0 {
+    if (*cx.cg.snap).ps.stats[STAT_WEAPONS as usize] & (1 << i) == 0 {
         return qfalse;
     }
 
     qtrue
 }
 
-pub unsafe extern "C" fn CG_NextWeapon_f() {
+pub unsafe extern "C" fn CG_NextWeapon_f(mut cx: Cx) {
     let mut i: c_int;
     let original: c_int;
 
-    if cg.snap.is_null() {
+    if cx.cg.snap.is_null() {
         return;
     }
-    if (*cg.snap).ps.pm_flags & PMF_FOLLOW != 0 {
+    if (*cx.cg.snap).ps.pm_flags & PMF_FOLLOW != 0 {
         return;
     }
 
-    cg.weaponSelectTime = cg.time;
-    original = cg.weaponSelect;
+    cx.cg.weaponSelectTime = cx.cg.time;
+    original = cx.cg.weaponSelect;
 
     i = 0;
     while i < 16 {
-        cg.weaponSelect += 1;
-        if cg.weaponSelect == 16 {
-            cg.weaponSelect = 0;
+        cx.cg.weaponSelect += 1;
+        if cx.cg.weaponSelect == 16 {
+            cx.cg.weaponSelect = 0;
         }
-        if cg.weaponSelect == WP_GAUNTLET {
+        if cx.cg.weaponSelect == WP_GAUNTLET {
             i += 1;
             continue; // never cycle to gauntlet
         }
-        if CG_WeaponSelectable(cg.weaponSelect) != 0 {
+        if CG_WeaponSelectable(cx, cx.cg.weaponSelect) != 0 {
             break;
         }
         i += 1;
     }
     if i == 16 {
-        cg.weaponSelect = original;
+        cx.cg.weaponSelect = original;
     }
 }
 
-pub unsafe extern "C" fn CG_PrevWeapon_f() {
+pub unsafe extern "C" fn CG_PrevWeapon_f(mut cx: Cx) {
     let mut i: c_int;
     let original: c_int;
 
-    if cg.snap.is_null() {
+    if cx.cg.snap.is_null() {
         return;
     }
-    if (*cg.snap).ps.pm_flags & PMF_FOLLOW != 0 {
+    if (*cx.cg.snap).ps.pm_flags & PMF_FOLLOW != 0 {
         return;
     }
 
-    cg.weaponSelectTime = cg.time;
-    original = cg.weaponSelect;
+    cx.cg.weaponSelectTime = cx.cg.time;
+    original = cx.cg.weaponSelect;
 
     i = 0;
     while i < 16 {
-        cg.weaponSelect -= 1;
-        if cg.weaponSelect == -1 {
-            cg.weaponSelect = 15;
+        cx.cg.weaponSelect -= 1;
+        if cx.cg.weaponSelect == -1 {
+            cx.cg.weaponSelect = 15;
         }
-        if cg.weaponSelect == WP_GAUNTLET {
+        if cx.cg.weaponSelect == WP_GAUNTLET {
             i += 1;
             continue; // never cycle to gauntlet
         }
-        if CG_WeaponSelectable(cg.weaponSelect) != 0 {
+        if CG_WeaponSelectable(cx, cx.cg.weaponSelect) != 0 {
             break;
         }
         i += 1;
     }
     if i == 16 {
-        cg.weaponSelect = original;
+        cx.cg.weaponSelect = original;
     }
 }
 
-pub unsafe extern "C" fn CG_Weapon_f() {
+pub unsafe extern "C" fn CG_Weapon_f(mut cx: Cx) {
     let num: c_int;
 
-    if cg.snap.is_null() {
+    if cx.cg.snap.is_null() {
         return;
     }
-    if (*cg.snap).ps.pm_flags & PMF_FOLLOW != 0 {
+    if (*cx.cg.snap).ps.pm_flags & PMF_FOLLOW != 0 {
         return;
     }
 
-    num = atoi(CG_Argv(1));
+    num = atoi(CG_Argv(cx, 1));
 
     if num < 1 || num > 15 {
         return;
     }
 
-    cg.weaponSelectTime = cg.time;
+    cx.cg.weaponSelectTime = cx.cg.time;
 
-    if (*cg.snap).ps.stats[STAT_WEAPONS as usize] & (1 << num) == 0 {
+    if (*cx.cg.snap).ps.stats[STAT_WEAPONS as usize] & (1 << num) == 0 {
         return; // don't have the weapon
     }
 
-    cg.weaponSelect = num;
+    cx.cg.weaponSelect = num;
 }
 
 /// The current weapon has just run out of ammo
-pub unsafe extern "C" fn CG_OutOfAmmoChange() {
+pub unsafe extern "C" fn CG_OutOfAmmoChange(mut cx: Cx) {
     let mut i: c_int;
 
-    cg.weaponSelectTime = cg.time;
+    cx.cg.weaponSelectTime = cx.cg.time;
 
     i = 15;
     while i > 0 {
-        if CG_WeaponSelectable(i) != 0 {
-            cg.weaponSelect = i;
+        if CG_WeaponSelectable(cx, i) != 0 {
+            cx.cg.weaponSelect = i;
             break;
         }
         i -= 1;
@@ -1631,7 +1652,7 @@ WEAPON EVENTS
 */
 
 /// Caused by an EV_FIRE_WEAPON event
-pub unsafe extern "C" fn CG_FireWeapon(cent: *mut centity_t) {
+pub unsafe extern "C" fn CG_FireWeapon(cx: Cx, cent: *mut centity_t) {
     let ent: *mut entityState_t;
     let mut c: c_int;
     let weap: *mut weaponInfo_t;
@@ -1644,11 +1665,11 @@ pub unsafe extern "C" fn CG_FireWeapon(cent: *mut centity_t) {
         cg_error!(c!("CG_FireWeapon: ent->weapon >= WP_NUM_WEAPONS"));
         return;
     }
-    weap = weapon_info((*ent).weapon);
+    weap = weapon_info(cx, (*ent).weapon);
 
     // mark the entity as muzzle flashing, so when it is added it will
     // append the flash to the weapon model
-    (*cent).muzzleFlashTime = cg.time;
+    (*cent).muzzleFlashTime = cx.cg.time;
 
     // lightning gun only does this this on initial press
     if (*ent).weapon == WP_LIGHTNING {
@@ -1659,7 +1680,7 @@ pub unsafe extern "C" fn CG_FireWeapon(cent: *mut centity_t) {
 
     // play quad sound if needed
     if (*cent).currentState.powerups & (1 << PW_QUAD) != 0 {
-        trap_S_StartSound(None, (*cent).currentState.number, CHAN_ITEM as c_int, cgs.media.quadSound);
+        trap_S_StartSound(None, (*cent).currentState.number, CHAN_ITEM as c_int, cx.cgs.media.quadSound);
     }
 
     // play a sound
@@ -1679,32 +1700,37 @@ pub unsafe extern "C" fn CG_FireWeapon(cent: *mut centity_t) {
 
     // do brass ejection
     if let Some(eject) = (*weap).ejectBrassFunc {
-        if cg_brassTime.integer > 0 {
-            eject(cent);
+        if cx.cv.cg_brassTime.integer > 0 {
+            eject(cx, cent);
         }
     }
 }
 
 /// The lightning gun's impact (and baseq3's default): sfx, mark, radius
-unsafe fn lightning_hit() -> (sfxHandle_t, qhandle_t, f32) {
+unsafe fn lightning_hit(cx: Cx) -> (sfxHandle_t, qhandle_t, f32) {
     let sfx: sfxHandle_t;
     // no explosion at LG impact, it is added with the beam
     let r = rand() & 3;
     if r < 2 {
-        sfx = cgs.media.sfx_lghit2;
+        sfx = cx.cgs.media.sfx_lghit2;
     } else if r == 2 {
-        sfx = cgs.media.sfx_lghit1;
+        sfx = cx.cgs.media.sfx_lghit1;
     } else {
-        sfx = cgs.media.sfx_lghit3;
+        sfx = cx.cgs.media.sfx_lghit3;
     }
-    (sfx, cgs.media.holeMarkShader, 12.0)
+    (sfx, cx.cgs.media.holeMarkShader, 12.0)
 }
 
 /// Caused by an EV_MISSILE_MISS event, or directly by local bullet tracing
 #[allow(unused_assignments)]
 #[cfg_attr(not(missionpack), allow(unused_variables))]
 pub unsafe extern "C" fn CG_MissileHitWall(
-    weapon: c_int, clientNum: c_int, origin: *mut vec_t, dir: *mut vec_t, soundType: impactSound_t,
+    cx: Cx,
+    weapon: c_int,
+    clientNum: c_int,
+    origin: *mut vec_t,
+    dir: *mut vec_t,
+    soundType: impactSound_t,
 ) {
     let mut mod_: qhandle_t;
     let mut mark: qhandle_t;
@@ -1738,32 +1764,32 @@ pub unsafe extern "C" fn CG_MissileHitWall(
     match weapon {
         #[cfg(missionpack)]
         WP_LIGHTNING => {
-            (sfx, mark, radius) = lightning_hit();
+            (sfx, mark, radius) = lightning_hit(cx);
         }
         #[cfg(missionpack)]
         WP_PROX_LAUNCHER => {
-            mod_ = cgs.media.dishFlashModel;
-            shader = cgs.media.grenadeExplosionShader;
-            sfx = cgs.media.sfx_proxexp;
-            mark = cgs.media.burnMarkShader;
+            mod_ = cx.cgs.media.dishFlashModel;
+            shader = cx.cgs.media.grenadeExplosionShader;
+            sfx = cx.cgs.media.sfx_proxexp;
+            mark = cx.cgs.media.burnMarkShader;
             radius = 64.0;
             light = 300.0;
             isSprite = qtrue;
         }
         WP_GRENADE_LAUNCHER => {
-            mod_ = cgs.media.dishFlashModel;
-            shader = cgs.media.grenadeExplosionShader;
-            sfx = cgs.media.sfx_rockexp;
-            mark = cgs.media.burnMarkShader;
+            mod_ = cx.cgs.media.dishFlashModel;
+            shader = cx.cgs.media.grenadeExplosionShader;
+            sfx = cx.cgs.media.sfx_rockexp;
+            mark = cx.cgs.media.burnMarkShader;
             radius = 64.0;
             light = 300.0;
             isSprite = qtrue;
         }
         WP_ROCKET_LAUNCHER => {
-            mod_ = cgs.media.dishFlashModel;
-            shader = cgs.media.rocketExplosionShader;
-            sfx = cgs.media.sfx_rockexp;
-            mark = cgs.media.burnMarkShader;
+            mod_ = cx.cgs.media.dishFlashModel;
+            shader = cx.cgs.media.rocketExplosionShader;
+            sfx = cx.cgs.media.sfx_rockexp;
+            mark = cx.cgs.media.burnMarkShader;
             radius = 64.0;
             light = 300.0;
             isSprite = qtrue;
@@ -1771,80 +1797,88 @@ pub unsafe extern "C" fn CG_MissileHitWall(
             lightColor[0] = 1.0;
             lightColor[1] = 0.75;
             lightColor[2] = 0.0;
-            if cg_oldRocket.integer == 0 {
+            if cx.cv.cg_oldRocket.integer == 0 {
                 // explosion sprite animation
                 VectorMA(origin, 24.0, dir, sprOrg.as_mut_ptr());
                 VectorScale(dir, 64.0, sprVel.as_mut_ptr());
 
-                CG_ParticleExplosion(c!("explode1") as *mut c_char, sprOrg.as_mut_ptr(), sprVel.as_mut_ptr(), 1400, 20, 30);
+                CG_ParticleExplosion(
+                    cx,
+                    c!("explode1") as *mut c_char,
+                    sprOrg.as_mut_ptr(),
+                    sprVel.as_mut_ptr(),
+                    1400,
+                    20,
+                    30,
+                );
             }
         }
         WP_RAILGUN => {
-            mod_ = cgs.media.ringFlashModel;
-            shader = cgs.media.railExplosionShader;
-            sfx = cgs.media.sfx_plasmaexp;
-            mark = cgs.media.energyMarkShader;
+            mod_ = cx.cgs.media.ringFlashModel;
+            shader = cx.cgs.media.railExplosionShader;
+            sfx = cx.cgs.media.sfx_plasmaexp;
+            mark = cx.cgs.media.energyMarkShader;
             radius = 24.0;
         }
         WP_PLASMAGUN => {
-            mod_ = cgs.media.ringFlashModel;
-            shader = cgs.media.plasmaExplosionShader;
-            sfx = cgs.media.sfx_plasmaexp;
-            mark = cgs.media.energyMarkShader;
+            mod_ = cx.cgs.media.ringFlashModel;
+            shader = cx.cgs.media.plasmaExplosionShader;
+            sfx = cx.cgs.media.sfx_plasmaexp;
+            mark = cx.cgs.media.energyMarkShader;
             radius = 16.0;
         }
         WP_BFG => {
-            mod_ = cgs.media.dishFlashModel;
-            shader = cgs.media.bfgExplosionShader;
-            sfx = cgs.media.sfx_rockexp;
-            mark = cgs.media.burnMarkShader;
+            mod_ = cx.cgs.media.dishFlashModel;
+            shader = cx.cgs.media.bfgExplosionShader;
+            sfx = cx.cgs.media.sfx_rockexp;
+            mark = cx.cgs.media.burnMarkShader;
             radius = 32.0;
             isSprite = qtrue;
         }
         WP_SHOTGUN => {
-            mod_ = cgs.media.bulletFlashModel;
-            shader = cgs.media.bulletExplosionShader;
-            mark = cgs.media.bulletMarkShader;
+            mod_ = cx.cgs.media.bulletFlashModel;
+            shader = cx.cgs.media.bulletExplosionShader;
+            mark = cx.cgs.media.bulletMarkShader;
             sfx = 0;
             radius = 4.0;
         }
 
         #[cfg(missionpack)]
         WP_CHAINGUN => {
-            mod_ = cgs.media.bulletFlashModel;
+            mod_ = cx.cgs.media.bulletFlashModel;
             if soundType == IMPACTSOUND_FLESH {
-                sfx = cgs.media.sfx_chghitflesh;
+                sfx = cx.cgs.media.sfx_chghitflesh;
             } else if soundType == IMPACTSOUND_METAL {
-                sfx = cgs.media.sfx_chghitmetal;
+                sfx = cx.cgs.media.sfx_chghitmetal;
             } else {
-                sfx = cgs.media.sfx_chghit;
+                sfx = cx.cgs.media.sfx_chghit;
             }
-            mark = cgs.media.bulletMarkShader;
+            mark = cx.cgs.media.bulletMarkShader;
 
             r = rand() & 3;
             if r < 2 {
-                sfx = cgs.media.sfx_ric1;
+                sfx = cx.cgs.media.sfx_ric1;
             } else if r == 2 {
-                sfx = cgs.media.sfx_ric2;
+                sfx = cx.cgs.media.sfx_ric2;
             } else {
-                sfx = cgs.media.sfx_ric3;
+                sfx = cx.cgs.media.sfx_ric3;
             }
 
             radius = 8.0;
         }
 
         WP_MACHINEGUN => {
-            mod_ = cgs.media.bulletFlashModel;
-            shader = cgs.media.bulletExplosionShader;
-            mark = cgs.media.bulletMarkShader;
+            mod_ = cx.cgs.media.bulletFlashModel;
+            shader = cx.cgs.media.bulletExplosionShader;
+            mark = cx.cgs.media.bulletMarkShader;
 
             r = rand() & 3;
             if r == 0 {
-                sfx = cgs.media.sfx_ric1;
+                sfx = cx.cgs.media.sfx_ric1;
             } else if r == 1 {
-                sfx = cgs.media.sfx_ric2;
+                sfx = cx.cgs.media.sfx_ric2;
             } else {
-                sfx = cgs.media.sfx_ric3;
+                sfx = cx.cgs.media.sfx_ric3;
             }
 
             radius = 8.0;
@@ -1855,19 +1889,19 @@ pub unsafe extern "C" fn CG_MissileHitWall(
         _ => {
             // WP_NAILGUN
             if soundType == IMPACTSOUND_FLESH {
-                sfx = cgs.media.sfx_nghitflesh;
+                sfx = cx.cgs.media.sfx_nghitflesh;
             } else if soundType == IMPACTSOUND_METAL {
-                sfx = cgs.media.sfx_nghitmetal;
+                sfx = cx.cgs.media.sfx_nghitmetal;
             } else {
-                sfx = cgs.media.sfx_nghit;
+                sfx = cx.cgs.media.sfx_nghit;
             }
-            mark = cgs.media.holeMarkShader;
+            mark = cx.cgs.media.holeMarkShader;
             radius = 12.0;
         }
         #[cfg(not(missionpack))]
         _ => {
             // WP_LIGHTNING
-            (sfx, mark, radius) = lightning_hit();
+            (sfx, mark, radius) = lightning_hit(cx);
         }
     }
 
@@ -1879,25 +1913,26 @@ pub unsafe extern "C" fn CG_MissileHitWall(
     // create the explosion
     //
     if mod_ != 0 {
-        le = CG_MakeExplosion(origin, dir, mod_, shader, duration, isSprite);
+        le = CG_MakeExplosion(cx, origin, dir, mod_, shader, duration, isSprite);
         (*le).light = light;
         VectorCopy(lightColor.as_ptr(), v!((*le).lightColor));
         if weapon == WP_RAILGUN {
             // colorize with client color
-            VectorCopy(v!((*clientinfo(clientNum)).color1), addr_of_mut!((*le).color) as *mut vec_t);
+            VectorCopy(v!((*clientinfo(cx, clientNum)).color1), addr_of_mut!((*le).color) as *mut vec_t);
         }
     }
 
     //
     // impact mark
     //
-    alphaFade = (mark == cgs.media.energyMarkShader) as qboolean; // plasma fades alpha, all others fade color
+    alphaFade = (mark == cx.cgs.media.energyMarkShader) as qboolean; // plasma fades alpha, all others fade color
     if weapon == WP_RAILGUN {
         let color: *mut f32;
 
         // colorize with client color
-        color = v!((*clientinfo(clientNum)).color2);
+        color = v!((*clientinfo(cx, clientNum)).color2);
         CG_ImpactMark(
+            cx,
             mark,
             origin,
             dir,
@@ -1911,22 +1946,28 @@ pub unsafe extern "C" fn CG_MissileHitWall(
             qfalse,
         );
     } else {
-        CG_ImpactMark(mark, origin, dir, random() * 360.0, 1.0, 1.0, 1.0, 1.0, alphaFade, radius, qfalse);
+        CG_ImpactMark(cx, mark, origin, dir, random() * 360.0, 1.0, 1.0, 1.0, 1.0, alphaFade, radius, qfalse);
     }
 }
 
-pub unsafe extern "C" fn CG_MissileHitPlayer(weapon: c_int, origin: *mut vec_t, dir: *mut vec_t, entityNum: c_int) {
-    CG_Bleed(origin, entityNum);
+pub unsafe extern "C" fn CG_MissileHitPlayer(
+    cx: Cx,
+    weapon: c_int,
+    origin: *mut vec_t,
+    dir: *mut vec_t,
+    entityNum: c_int,
+) {
+    CG_Bleed(cx, origin, entityNum);
 
     // some weapons will make an explosion with the blood, while
     // others will just make the blood
     match weapon {
         WP_GRENADE_LAUNCHER | WP_ROCKET_LAUNCHER => {
-            CG_MissileHitWall(weapon, 0, origin, dir, IMPACTSOUND_FLESH);
+            CG_MissileHitWall(cx, weapon, 0, origin, dir, IMPACTSOUND_FLESH);
         }
         #[cfg(missionpack)]
         WP_NAILGUN | WP_CHAINGUN | WP_PROX_LAUNCHER => {
-            CG_MissileHitWall(weapon, 0, origin, dir, IMPACTSOUND_FLESH);
+            CG_MissileHitWall(cx, weapon, 0, origin, dir, IMPACTSOUND_FLESH);
         }
         _ => {}
     }
@@ -1940,12 +1981,12 @@ SHOTGUN TRACING
 ============================================================================
 */
 
-unsafe fn CG_ShotgunPellet(start: *mut vec_t, end: *mut vec_t, skipNum: c_int) {
+unsafe fn CG_ShotgunPellet(cx: Cx, start: *mut vec_t, end: *mut vec_t, skipNum: c_int) {
     let mut tr: trace_t = core::mem::zeroed();
     let sourceContentType: c_int;
     let destContentType: c_int;
 
-    CG_Trace(&mut tr, start, null(), null(), end, skipNum, MASK_SHOT);
+    CG_Trace(cx, &mut tr, start, null(), null(), end, skipNum, MASK_SHOT);
 
     sourceContentType = trap_CM_PointContents(vec3(start), 0);
     destContentType = trap_CM_PointContents(&tr.endpos, 0);
@@ -1953,42 +1994,56 @@ unsafe fn CG_ShotgunPellet(start: *mut vec_t, end: *mut vec_t, skipNum: c_int) {
     // FIXME: should probably move this cruft into CG_BubbleTrail
     if sourceContentType == destContentType {
         if sourceContentType & CONTENTS_WATER != 0 {
-            CG_BubbleTrail(start, tr.endpos.as_mut_ptr(), 32.0);
+            CG_BubbleTrail(cx, start, tr.endpos.as_mut_ptr(), 32.0);
         }
     } else if sourceContentType & CONTENTS_WATER != 0 {
         let mut trace: trace_t = core::mem::zeroed();
 
         trap_CM_BoxTrace(&mut trace, vec3(end), vec3(start), None, None, 0, CONTENTS_WATER);
-        CG_BubbleTrail(start, trace.endpos.as_mut_ptr(), 32.0);
+        CG_BubbleTrail(cx, start, trace.endpos.as_mut_ptr(), 32.0);
     } else if destContentType & CONTENTS_WATER != 0 {
         let mut trace: trace_t = core::mem::zeroed();
 
         trap_CM_BoxTrace(&mut trace, vec3(start), vec3(end), None, None, 0, CONTENTS_WATER);
-        CG_BubbleTrail(tr.endpos.as_mut_ptr(), trace.endpos.as_mut_ptr(), 32.0);
+        CG_BubbleTrail(cx, tr.endpos.as_mut_ptr(), trace.endpos.as_mut_ptr(), 32.0);
     }
 
     if tr.surfaceFlags & SURF_NOIMPACT != 0 {
         return;
     }
 
-    if (*entity(tr.entityNum)).currentState.eType == ET_PLAYER {
-        CG_MissileHitPlayer(WP_SHOTGUN, tr.endpos.as_mut_ptr(), tr.plane.normal.as_mut_ptr(), tr.entityNum);
+    if (*entity(cx, tr.entityNum)).currentState.eType == ET_PLAYER {
+        CG_MissileHitPlayer(cx, WP_SHOTGUN, tr.endpos.as_mut_ptr(), tr.plane.normal.as_mut_ptr(), tr.entityNum);
     } else {
         if tr.surfaceFlags & SURF_NOIMPACT != 0 {
             // SURF_NOIMPACT will not make a flame puff or a mark
             return;
         }
         if tr.surfaceFlags & SURF_METALSTEPS != 0 {
-            CG_MissileHitWall(WP_SHOTGUN, 0, tr.endpos.as_mut_ptr(), tr.plane.normal.as_mut_ptr(), IMPACTSOUND_METAL);
+            CG_MissileHitWall(
+                cx,
+                WP_SHOTGUN,
+                0,
+                tr.endpos.as_mut_ptr(),
+                tr.plane.normal.as_mut_ptr(),
+                IMPACTSOUND_METAL,
+            );
         } else {
-            CG_MissileHitWall(WP_SHOTGUN, 0, tr.endpos.as_mut_ptr(), tr.plane.normal.as_mut_ptr(), IMPACTSOUND_DEFAULT);
+            CG_MissileHitWall(
+                cx,
+                WP_SHOTGUN,
+                0,
+                tr.endpos.as_mut_ptr(),
+                tr.plane.normal.as_mut_ptr(),
+                IMPACTSOUND_DEFAULT,
+            );
         }
     }
 }
 
 /// Perform the same traces the server did to locate the
 /// hit splashes
-unsafe fn CG_ShotgunPattern(origin: *mut vec_t, origin2: *mut vec_t, mut seed: c_int, otherEntNum: c_int) {
+unsafe fn CG_ShotgunPattern(cx: Cx, origin: *mut vec_t, origin2: *mut vec_t, mut seed: c_int, otherEntNum: c_int) {
     let mut i: c_int;
     let mut r: f32;
     let mut u: f32;
@@ -2012,12 +2067,12 @@ unsafe fn CG_ShotgunPattern(origin: *mut vec_t, origin2: *mut vec_t, mut seed: c
         VectorMA(end.as_ptr(), r, right.as_ptr(), end.as_mut_ptr());
         VectorMA(end.as_ptr(), u, up.as_ptr(), end.as_mut_ptr());
 
-        CG_ShotgunPellet(origin, end.as_mut_ptr(), otherEntNum);
+        CG_ShotgunPellet(cx, origin, end.as_mut_ptr(), otherEntNum);
         i += 1;
     }
 }
 
-pub unsafe extern "C" fn CG_ShotgunFire(es: *mut entityState_t) {
+pub unsafe extern "C" fn CG_ShotgunFire(cx: Cx, es: *mut entityState_t) {
     let mut v: vec3_t = [0.0; 3];
     let contents: c_int;
 
@@ -2025,7 +2080,7 @@ pub unsafe extern "C" fn CG_ShotgunFire(es: *mut entityState_t) {
     VectorNormalize(v.as_mut_ptr());
     VectorScale(v.as_ptr(), 32.0, v.as_mut_ptr());
     VectorAdd(v!((*es).pos.trBase), v.as_ptr(), v.as_mut_ptr());
-    if cgs.glconfig.hardwareType != GLHW_RAGEPRO {
+    if cx.cgs.glconfig.hardwareType != GLHW_RAGEPRO {
         // ragepro can't alpha fade, so don't even bother with smoke
         let mut up: vec3_t = [0.0; 3];
 
@@ -2033,6 +2088,7 @@ pub unsafe extern "C" fn CG_ShotgunFire(es: *mut entityState_t) {
         if contents & CONTENTS_WATER == 0 {
             VectorSet(up.as_mut_ptr(), 0.0, 0.0, 8.0);
             CG_SmokePuff(
+                cx,
                 v.as_ptr(),
                 up.as_ptr(),
                 32.0,
@@ -2041,14 +2097,14 @@ pub unsafe extern "C" fn CG_ShotgunFire(es: *mut entityState_t) {
                 1.0,
                 0.33,
                 900.0,
-                cg.time,
+                cx.cg.time,
                 0,
                 LEF_PUFF_DONT_SCALE,
-                cgs.media.shotgunSmokePuffShader,
+                cx.cgs.media.shotgunSmokePuffShader,
             );
         }
     }
-    CG_ShotgunPattern(v!((*es).pos.trBase), v!((*es).origin2), (*es).eventParm, (*es).otherEntityNum);
+    CG_ShotgunPattern(cx, v!((*es).pos.trBase), v!((*es).origin2), (*es).eventParm, (*es).otherEntityNum);
 }
 
 /*
@@ -2059,7 +2115,7 @@ BULLETS
 ============================================================================
 */
 
-pub unsafe extern "C" fn CG_Tracer(source: *mut vec_t, dest: *mut vec_t) {
+pub unsafe extern "C" fn CG_Tracer(mut cx: Cx, source: *mut vec_t, dest: *mut vec_t) {
     let mut forward: vec3_t = [0.0; 3];
     let mut right: vec3_t = [0.0; 3];
     let mut verts: [polyVert_t; 4] = core::mem::zeroed();
@@ -2080,21 +2136,21 @@ pub unsafe extern "C" fn CG_Tracer(source: *mut vec_t, dest: *mut vec_t) {
         return;
     }
     begin = 50.0 + random() * (len - 60.0);
-    end = begin + cg_tracerLength.value;
+    end = begin + cx.cv.cg_tracerLength.value;
     if end > len {
         end = len;
     }
     VectorMA(source, begin, forward.as_ptr(), start.as_mut_ptr());
     VectorMA(source, end, forward.as_ptr(), finish.as_mut_ptr());
 
-    line[0] = DotProduct(forward.as_ptr(), v!(cg.refdef.viewaxis[1]));
-    line[1] = DotProduct(forward.as_ptr(), v!(cg.refdef.viewaxis[2]));
+    line[0] = DotProduct(forward.as_ptr(), v!(cx.cg.refdef.viewaxis[1]));
+    line[1] = DotProduct(forward.as_ptr(), v!(cx.cg.refdef.viewaxis[2]));
 
-    VectorScale(v!(cg.refdef.viewaxis[1]), line[1], right.as_mut_ptr());
-    VectorMA(right.as_ptr(), -line[0], v!(cg.refdef.viewaxis[2]), right.as_mut_ptr());
+    VectorScale(v!(cx.cg.refdef.viewaxis[1]), line[1], right.as_mut_ptr());
+    VectorMA(right.as_ptr(), -line[0], v!(cx.cg.refdef.viewaxis[2]), right.as_mut_ptr());
     VectorNormalize(right.as_mut_ptr());
 
-    VectorMA(finish.as_ptr(), cg_tracerWidth.value, right.as_ptr(), verts[0].xyz.as_mut_ptr());
+    VectorMA(finish.as_ptr(), cx.cv.cg_tracerWidth.value, right.as_ptr(), verts[0].xyz.as_mut_ptr());
     verts[0].st[0] = 0.0;
     verts[0].st[1] = 1.0;
     verts[0].modulate[0] = 255;
@@ -2102,7 +2158,7 @@ pub unsafe extern "C" fn CG_Tracer(source: *mut vec_t, dest: *mut vec_t) {
     verts[0].modulate[2] = 255;
     verts[0].modulate[3] = 255;
 
-    VectorMA(finish.as_ptr(), -cg_tracerWidth.value, right.as_ptr(), verts[1].xyz.as_mut_ptr());
+    VectorMA(finish.as_ptr(), -cx.cv.cg_tracerWidth.value, right.as_ptr(), verts[1].xyz.as_mut_ptr());
     verts[1].st[0] = 1.0;
     verts[1].st[1] = 0.0;
     verts[1].modulate[0] = 255;
@@ -2110,7 +2166,7 @@ pub unsafe extern "C" fn CG_Tracer(source: *mut vec_t, dest: *mut vec_t) {
     verts[1].modulate[2] = 255;
     verts[1].modulate[3] = 255;
 
-    VectorMA(start.as_ptr(), -cg_tracerWidth.value, right.as_ptr(), verts[2].xyz.as_mut_ptr());
+    VectorMA(start.as_ptr(), -cx.cv.cg_tracerWidth.value, right.as_ptr(), verts[2].xyz.as_mut_ptr());
     verts[2].st[0] = 1.0;
     verts[2].st[1] = 1.0;
     verts[2].modulate[0] = 255;
@@ -2118,7 +2174,7 @@ pub unsafe extern "C" fn CG_Tracer(source: *mut vec_t, dest: *mut vec_t) {
     verts[2].modulate[2] = 255;
     verts[2].modulate[3] = 255;
 
-    VectorMA(start.as_ptr(), cg_tracerWidth.value, right.as_ptr(), verts[3].xyz.as_mut_ptr());
+    VectorMA(start.as_ptr(), cx.cv.cg_tracerWidth.value, right.as_ptr(), verts[3].xyz.as_mut_ptr());
     verts[3].st[0] = 0.0;
     verts[3].st[1] = 0.0;
     verts[3].modulate[0] = 255;
@@ -2126,30 +2182,30 @@ pub unsafe extern "C" fn CG_Tracer(source: *mut vec_t, dest: *mut vec_t) {
     verts[3].modulate[2] = 255;
     verts[3].modulate[3] = 255;
 
-    trap_R_AddPolyToScene(cgs.media.tracerShader, &verts);
+    trap_R_AddPolyToScene(cx.cgs.media.tracerShader, &verts);
 
     midpoint[0] = ((start[0] + finish[0]) as f64 * 0.5) as f32;
     midpoint[1] = ((start[1] + finish[1]) as f64 * 0.5) as f32;
     midpoint[2] = ((start[2] + finish[2]) as f64 * 0.5) as f32;
 
     // add the tracer sound
-    trap_S_StartSound(Some(&midpoint), ENTITYNUM_WORLD, CHAN_AUTO as c_int, cgs.media.tracerSound);
+    trap_S_StartSound(Some(&midpoint), ENTITYNUM_WORLD, CHAN_AUTO as c_int, cx.cgs.media.tracerSound);
 }
 
-unsafe fn CG_CalcMuzzlePoint(entityNum: c_int, muzzle: *mut vec_t) -> qboolean {
+unsafe fn CG_CalcMuzzlePoint(mut cx: Cx, entityNum: c_int, muzzle: *mut vec_t) -> qboolean {
     let mut forward: vec3_t = [0.0; 3];
     let cent: *mut centity_t;
     let anim: c_int;
 
-    if entityNum == (*cg.snap).ps.clientNum {
-        VectorCopy(v!((*cg.snap).ps.origin), muzzle);
-        *muzzle.add(2) += (*cg.snap).ps.viewheight as f32;
-        AngleVectors(v!((*cg.snap).ps.viewangles), forward.as_mut_ptr(), null_mut(), null_mut());
+    if entityNum == (*cx.cg.snap).ps.clientNum {
+        VectorCopy(v!((*cx.cg.snap).ps.origin), muzzle);
+        *muzzle.add(2) += (*cx.cg.snap).ps.viewheight as f32;
+        AngleVectors(v!((*cx.cg.snap).ps.viewangles), forward.as_mut_ptr(), null_mut(), null_mut());
         VectorMA(muzzle, 14.0, forward.as_ptr(), muzzle);
         return qtrue;
     }
 
-    cent = entity(entityNum);
+    cent = entity(cx, entityNum);
     if (*cent).currentValid == 0 {
         return qfalse;
     }
@@ -2171,7 +2227,12 @@ unsafe fn CG_CalcMuzzlePoint(entityNum: c_int, muzzle: *mut vec_t) -> qboolean {
 
 /// Renders bullet effects.
 pub unsafe extern "C" fn CG_Bullet(
-    end: *mut vec_t, sourceEntityNum: c_int, normal: *mut vec_t, flesh: qboolean, fleshEntityNum: c_int,
+    cx: Cx,
+    end: *mut vec_t,
+    sourceEntityNum: c_int,
+    normal: *mut vec_t,
+    flesh: qboolean,
+    fleshEntityNum: c_int,
 ) {
     let mut trace: trace_t = core::mem::zeroed();
     let sourceContentType: c_int;
@@ -2180,37 +2241,37 @@ pub unsafe extern "C" fn CG_Bullet(
 
     // if the shooter is currently valid, calc a source point and possibly
     // do trail effects
-    if sourceEntityNum >= 0 && cg_tracerChance.value > 0.0 {
-        if CG_CalcMuzzlePoint(sourceEntityNum, start.as_mut_ptr()) != 0 {
+    if sourceEntityNum >= 0 && cx.cv.cg_tracerChance.value > 0.0 {
+        if CG_CalcMuzzlePoint(cx, sourceEntityNum, start.as_mut_ptr()) != 0 {
             sourceContentType = trap_CM_PointContents(&start, 0);
             destContentType = trap_CM_PointContents(vec3(end), 0);
 
             // do a complete bubble trail if necessary
             if (sourceContentType == destContentType) && (sourceContentType & CONTENTS_WATER) != 0 {
-                CG_BubbleTrail(start.as_mut_ptr(), end, 32.0);
+                CG_BubbleTrail(cx, start.as_mut_ptr(), end, 32.0);
             }
             // bubble trail from water into air
             else if (sourceContentType & CONTENTS_WATER) != 0 {
                 trap_CM_BoxTrace(&mut trace, vec3(end), &start, None, None, 0, CONTENTS_WATER);
-                CG_BubbleTrail(start.as_mut_ptr(), trace.endpos.as_mut_ptr(), 32.0);
+                CG_BubbleTrail(cx, start.as_mut_ptr(), trace.endpos.as_mut_ptr(), 32.0);
             }
             // bubble trail from air into water
             else if (destContentType & CONTENTS_WATER) != 0 {
                 trap_CM_BoxTrace(&mut trace, &start, vec3(end), None, None, 0, CONTENTS_WATER);
-                CG_BubbleTrail(trace.endpos.as_mut_ptr(), end, 32.0);
+                CG_BubbleTrail(cx, trace.endpos.as_mut_ptr(), end, 32.0);
             }
 
             // draw a tracer
-            if random() < cg_tracerChance.value {
-                CG_Tracer(start.as_mut_ptr(), end);
+            if random() < cx.cv.cg_tracerChance.value {
+                CG_Tracer(cx, start.as_mut_ptr(), end);
             }
         }
     }
 
     // impact splash and mark
     if flesh != 0 {
-        CG_Bleed(end, fleshEntityNum);
+        CG_Bleed(cx, end, fleshEntityNum);
     } else {
-        CG_MissileHitWall(WP_MACHINEGUN, 0, end, normal, IMPACTSOUND_DEFAULT);
+        CG_MissileHitWall(cx, WP_MACHINEGUN, 0, end, normal, IMPACTSOUND_DEFAULT);
     }
 }

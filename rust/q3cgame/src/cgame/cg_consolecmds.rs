@@ -13,10 +13,10 @@
 
 use super::*;
 
-pub unsafe extern "C" fn CG_TargetCommand_f() {
+pub unsafe extern "C" fn CG_TargetCommand_f(cx: Cx) {
     let mut test = [0 as c_char; 4];
 
-    let targetNum = CG_CrosshairPlayer();
+    let targetNum = CG_CrosshairPlayer(cx);
     if targetNum == 0 {
         return;
     }
@@ -26,57 +26,57 @@ pub unsafe extern "C" fn CG_TargetCommand_f() {
 }
 
 /// CG_SizeUp_f: keybinding command
-unsafe extern "C" fn CG_SizeUp_f() {
-    trap_Cvar_Set(c"cg_viewsize", cstr(va!(c!("%i"), cg_viewsize.integer.wrapping_add(10))));
+unsafe extern "C" fn CG_SizeUp_f(cx: Cx) {
+    trap_Cvar_Set(c"cg_viewsize", cstr(va!(c!("%i"), cx.cv.cg_viewsize.integer.wrapping_add(10))));
 }
 
 /// CG_SizeDown_f: keybinding command
-unsafe extern "C" fn CG_SizeDown_f() {
-    trap_Cvar_Set(c"cg_viewsize", cstr(va!(c!("%i"), cg_viewsize.integer.wrapping_sub(10))));
+unsafe extern "C" fn CG_SizeDown_f(cx: Cx) {
+    trap_Cvar_Set(c"cg_viewsize", cstr(va!(c!("%i"), cx.cv.cg_viewsize.integer.wrapping_sub(10))));
 }
 
 /// CG_Viewpos_f: debugging command to print the current position
-unsafe extern "C" fn CG_Viewpos_f() {
+unsafe extern "C" fn CG_Viewpos_f(cx: Cx) {
     cg_printf!(
         c!("(%i %i %i) : %i\n"),
-        c_ftoi(cg.refdef.vieworg[0]),
-        c_ftoi(cg.refdef.vieworg[1]),
-        c_ftoi(cg.refdef.vieworg[2]),
-        c_ftoi(cg.refdefViewAngles[YAW]),
+        c_ftoi(cx.cg.refdef.vieworg[0]),
+        c_ftoi(cx.cg.refdef.vieworg[1]),
+        c_ftoi(cx.cg.refdef.vieworg[2]),
+        c_ftoi(cx.cg.refdefViewAngles[YAW]),
     );
 }
 
-unsafe extern "C" fn CG_ScoresDown_f() {
+unsafe extern "C" fn CG_ScoresDown_f(mut cx: Cx) {
     #[cfg(missionpack)]
-    CG_BuildSpectatorString();
-    if cg.scoresRequestTime.wrapping_add(2000) < cg.time {
+    CG_BuildSpectatorString(cx);
+    if cx.cg.scoresRequestTime.wrapping_add(2000) < cx.cg.time {
         // the scores are more than two seconds out of data,
         // so request new ones
-        cg.scoresRequestTime = cg.time;
+        cx.cg.scoresRequestTime = cx.cg.time;
         trap_SendClientCommand(c"score");
 
         // leave the current scores up if they were already
         // displayed, but if this is the first hit, clear them out
-        if cg.showScores == 0 {
-            cg.showScores = qtrue;
-            cg.numScores = 0;
+        if cx.cg.showScores == 0 {
+            cx.cg.showScores = qtrue;
+            cx.cg.numScores = 0;
         }
     } else {
         // show the cached contents even if they just pressed if it
         // is within two seconds
-        cg.showScores = qtrue;
+        cx.cg.showScores = qtrue;
     }
 }
 
-unsafe extern "C" fn CG_ScoresUp_f() {
-    if cg.showScores != 0 {
-        cg.showScores = qfalse;
-        cg.scoreFadeTime = cg.time;
+unsafe extern "C" fn CG_ScoresUp_f(mut cx: Cx) {
+    if cx.cg.showScores != 0 {
+        cx.cg.showScores = qfalse;
+        cx.cg.scoreFadeTime = cx.cg.time;
     }
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_LoadHud_f() {
+unsafe extern "C" fn CG_LoadHud_f(mut cx: Cx) {
     let mut buff = [0 as c_char; 1024];
 
     String_Init();
@@ -88,50 +88,50 @@ unsafe extern "C" fn CG_LoadHud_f() {
         hudSet = c!("ui/hud.txt");
     }
 
-    CG_LoadMenus(hudSet);
-    menuScoreboard = null_mut();
+    CG_LoadMenus(cx, hudSet);
+    cx.menuScoreboard = null_mut();
 }
 
 #[cfg(missionpack)]
-unsafe fn scroll_scores(down: qboolean) {
-    if !menuScoreboard.is_null() && cg.scoreBoardShowing != 0 {
-        Menu_ScrollFeeder(menuScoreboard, FEEDER_SCOREBOARD, down);
-        Menu_ScrollFeeder(menuScoreboard, FEEDER_REDTEAM_LIST, down);
-        Menu_ScrollFeeder(menuScoreboard, FEEDER_BLUETEAM_LIST, down);
+unsafe fn scroll_scores(cx: Cx, down: qboolean) {
+    if !cx.menuScoreboard.is_null() && cx.cg.scoreBoardShowing != 0 {
+        Menu_ScrollFeeder(cx.menuScoreboard, FEEDER_SCOREBOARD, down);
+        Menu_ScrollFeeder(cx.menuScoreboard, FEEDER_REDTEAM_LIST, down);
+        Menu_ScrollFeeder(cx.menuScoreboard, FEEDER_BLUETEAM_LIST, down);
     }
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_scrollScoresDown_f() {
-    scroll_scores(qtrue);
+unsafe extern "C" fn CG_scrollScoresDown_f(cx: Cx) {
+    scroll_scores(cx, qtrue);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_scrollScoresUp_f() {
-    scroll_scores(qfalse);
+unsafe extern "C" fn CG_scrollScoresUp_f(cx: Cx) {
+    scroll_scores(cx, qfalse);
 }
 
 /// spWin and spLose: the single player camera orbit, a sound, a message
 #[cfg(missionpack)]
-unsafe fn sp_end(sound: sfxHandle_t, text: *const c_char) {
+unsafe fn sp_end(cx: Cx, sound: sfxHandle_t, text: *const c_char) {
     trap_Cvar_Set(c"cg_cameraOrbit", c"2");
     trap_Cvar_Set(c"cg_cameraOrbitDelay", c"35");
     trap_Cvar_Set(c"cg_thirdPerson", c"1");
     trap_Cvar_Set(c"cg_thirdPersonAngle", c"0");
     trap_Cvar_Set(c"cg_thirdPersonRange", c"100");
-    CG_AddBufferedSound(sound);
+    CG_AddBufferedSound(cx, sound);
     //trap_S_StartLocalSound(cgs.media.winnerSound, CHAN_ANNOUNCER);
-    CG_CenterPrint(text, CENTERPRINT_Y, 0);
+    CG_CenterPrint(cx, text, CENTERPRINT_Y, 0);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_spWin_f() {
-    sp_end(cgs.media.winnerSound, c!("YOU WIN!"));
+unsafe extern "C" fn CG_spWin_f(cx: Cx) {
+    sp_end(cx, cx.cgs.media.winnerSound, c!("YOU WIN!"));
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_spLose_f() {
-    sp_end(cgs.media.loserSound, c!("YOU LOSE..."));
+unsafe extern "C" fn CG_spLose_f(cx: Cx) {
+    sp_end(cx, cx.cgs.media.loserSound, c!("YOU LOSE..."));
 }
 
 /// tell_target and the others: "<verb> <client> <args>" to the server
@@ -148,38 +148,38 @@ unsafe fn tell(clientNum: c_int, verb: *const c_char) {
     trap_SendClientCommand(cstr(command.as_ptr()));
 }
 
-unsafe extern "C" fn CG_TellTarget_f() {
-    tell(CG_CrosshairPlayer(), c!("tell"));
+unsafe extern "C" fn CG_TellTarget_f(cx: Cx) {
+    tell(CG_CrosshairPlayer(cx), c!("tell"));
 }
 
-unsafe extern "C" fn CG_TellAttacker_f() {
-    tell(CG_LastAttacker(), c!("tell"));
+unsafe extern "C" fn CG_TellAttacker_f(cx: Cx) {
+    tell(CG_LastAttacker(cx), c!("tell"));
 }
 
-unsafe extern "C" fn CG_VoiceTellTarget_f() {
-    tell(CG_CrosshairPlayer(), c!("vtell"));
+unsafe extern "C" fn CG_VoiceTellTarget_f(cx: Cx) {
+    tell(CG_CrosshairPlayer(cx), c!("vtell"));
 }
 
-unsafe extern "C" fn CG_VoiceTellAttacker_f() {
-    tell(CG_LastAttacker(), c!("vtell"));
-}
-
-#[cfg(missionpack)]
-unsafe extern "C" fn CG_NextTeamMember_f() {
-    CG_SelectNextPlayer();
+unsafe extern "C" fn CG_VoiceTellAttacker_f(cx: Cx) {
+    tell(CG_LastAttacker(cx), c!("vtell"));
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_PrevTeamMember_f() {
-    CG_SelectPrevPlayer();
+unsafe extern "C" fn CG_NextTeamMember_f(cx: Cx) {
+    CG_SelectNextPlayer(cx);
+}
+
+#[cfg(missionpack)]
+unsafe extern "C" fn CG_PrevTeamMember_f(cx: Cx) {
+    CG_SelectPrevPlayer(cx);
 }
 
 /// sortedTeamPlayers[i], or -1 (no player) out of range (see the module
 /// doc)
 #[cfg(missionpack)]
-unsafe fn sorted_team_player(i: c_int) -> c_int {
+unsafe fn sorted_team_player(cx: Cx, i: c_int) -> c_int {
     if (i as c_uint) < TEAM_MAXOVERLAY as c_uint {
-        (*addr_of!(sortedTeamPlayers))[i as usize]
+        (*addr_of!(cx.sortedTeamPlayers))[i as usize]
     } else {
         -1
     }
@@ -188,50 +188,52 @@ unsafe fn sorted_team_player(i: c_int) -> c_int {
 // ASS U ME's enumeration order as far as task specific orders, OFFENSE is zero, CAMP is last
 //
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_NextOrder_f() {
-    let ci = (addr_of_mut!(cgs.clientinfo) as *mut clientInfo_t).offset((*cg.snap).ps.clientNum as isize);
+unsafe extern "C" fn CG_NextOrder_f(mut cx: Cx) {
+    let ci = (addr_of_mut!(cx.cgs.clientinfo) as *mut clientInfo_t).offset((*cx.cg.snap).ps.clientNum as isize);
     if !ci.is_null() {
-        if (*ci).teamLeader == 0 && sorted_team_player(cg_currentSelectedPlayer.integer) != (*cg.snap).ps.clientNum {
+        if (*ci).teamLeader == 0
+            && sorted_team_player(cx, cx.cv.cg_currentSelectedPlayer.integer) != (*cx.cg.snap).ps.clientNum
+        {
             return;
         }
     }
-    if cgs.currentOrder < TEAMTASK_CAMP as c_int {
-        cgs.currentOrder += 1;
+    if cx.cgs.currentOrder < TEAMTASK_CAMP as c_int {
+        cx.cgs.currentOrder += 1;
 
-        if cgs.currentOrder == TEAMTASK_RETRIEVE as c_int {
-            if CG_OtherTeamHasFlag() == 0 {
-                cgs.currentOrder += 1;
+        if cx.cgs.currentOrder == TEAMTASK_RETRIEVE as c_int {
+            if CG_OtherTeamHasFlag(cx) == 0 {
+                cx.cgs.currentOrder += 1;
             }
         }
 
-        if cgs.currentOrder == TEAMTASK_ESCORT as c_int {
-            if CG_YourTeamHasFlag() == 0 {
-                cgs.currentOrder += 1;
+        if cx.cgs.currentOrder == TEAMTASK_ESCORT as c_int {
+            if CG_YourTeamHasFlag(cx) == 0 {
+                cx.cgs.currentOrder += 1;
             }
         }
     } else {
-        cgs.currentOrder = TEAMTASK_OFFENSE as c_int;
+        cx.cgs.currentOrder = TEAMTASK_OFFENSE as c_int;
     }
-    cgs.orderPending = qtrue;
-    cgs.orderTime = cg.time.wrapping_add(3000);
+    cx.cgs.orderPending = qtrue;
+    cx.cgs.orderTime = cx.cg.time.wrapping_add(3000);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_ConfirmOrder_f() {
-    trap_SendConsoleCommand(cstr(va!(c!("cmd vtell %d %s\n"), cgs.acceptLeader, VOICECHAT_YES.as_ptr())));
+unsafe extern "C" fn CG_ConfirmOrder_f(mut cx: Cx) {
+    trap_SendConsoleCommand(cstr(va!(c!("cmd vtell %d %s\n"), cx.cgs.acceptLeader, VOICECHAT_YES.as_ptr())));
     trap_SendConsoleCommand(c"+button5; wait; -button5");
-    if cg.time < cgs.acceptOrderTime {
-        trap_SendClientCommand(cstr(va!(c!("teamtask %d\n"), cgs.acceptTask)));
-        cgs.acceptOrderTime = 0;
+    if cx.cg.time < cx.cgs.acceptOrderTime {
+        trap_SendClientCommand(cstr(va!(c!("teamtask %d\n"), cx.cgs.acceptTask)));
+        cx.cgs.acceptOrderTime = 0;
     }
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_DenyOrder_f() {
-    trap_SendConsoleCommand(cstr(va!(c!("cmd vtell %d %s\n"), cgs.acceptLeader, VOICECHAT_NO.as_ptr())));
+unsafe extern "C" fn CG_DenyOrder_f(mut cx: Cx) {
+    trap_SendConsoleCommand(cstr(va!(c!("cmd vtell %d %s\n"), cx.cgs.acceptLeader, VOICECHAT_NO.as_ptr())));
     trap_SendConsoleCommand(c"+button6; wait; -button6");
-    if cg.time < cgs.acceptOrderTime {
-        cgs.acceptOrderTime = 0;
+    if cx.cg.time < cx.cgs.acceptOrderTime {
+        cx.cgs.acceptOrderTime = 0;
     }
 }
 
@@ -245,8 +247,8 @@ unsafe fn task(chat: &[u8], task: c_int) {
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_TaskOffense_f() {
-    if cgs.gametype == GT_CTF || cgs.gametype == GT_1FCTF {
+unsafe extern "C" fn CG_TaskOffense_f(cx: Cx) {
+    if cx.cgs.gametype == GT_CTF || cx.cgs.gametype == GT_1FCTF {
         task(VOICECHAT_ONGETFLAG, TEAMTASK_OFFENSE as c_int);
     } else {
         task(VOICECHAT_ONOFFENSE, TEAMTASK_OFFENSE as c_int);
@@ -254,70 +256,70 @@ unsafe extern "C" fn CG_TaskOffense_f() {
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_TaskDefense_f() {
+unsafe extern "C" fn CG_TaskDefense_f(_cx: Cx) {
     task(VOICECHAT_ONDEFENSE, TEAMTASK_DEFENSE as c_int);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_TaskPatrol_f() {
+unsafe extern "C" fn CG_TaskPatrol_f(_cx: Cx) {
     task(VOICECHAT_ONPATROL, TEAMTASK_PATROL as c_int);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_TaskCamp_f() {
+unsafe extern "C" fn CG_TaskCamp_f(_cx: Cx) {
     task(VOICECHAT_ONCAMPING, TEAMTASK_CAMP as c_int);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_TaskFollow_f() {
+unsafe extern "C" fn CG_TaskFollow_f(_cx: Cx) {
     task(VOICECHAT_ONFOLLOW, TEAMTASK_FOLLOW as c_int);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_TaskRetrieve_f() {
+unsafe extern "C" fn CG_TaskRetrieve_f(_cx: Cx) {
     task(VOICECHAT_ONRETURNFLAG, TEAMTASK_RETRIEVE as c_int);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_TaskEscort_f() {
+unsafe extern "C" fn CG_TaskEscort_f(_cx: Cx) {
     task(VOICECHAT_ONFOLLOWCARRIER, TEAMTASK_ESCORT as c_int);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_TaskOwnFlag_f() {
+unsafe extern "C" fn CG_TaskOwnFlag_f(_cx: Cx) {
     task(VOICECHAT_IHAVEFLAG, -1);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_TauntKillInsult_f() {
+unsafe extern "C" fn CG_TauntKillInsult_f(_cx: Cx) {
     trap_SendConsoleCommand(c"cmd vsay kill_insult\n");
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_TauntPraise_f() {
+unsafe extern "C" fn CG_TauntPraise_f(_cx: Cx) {
     trap_SendConsoleCommand(c"cmd vsay praise\n");
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_TauntTaunt_f() {
+unsafe extern "C" fn CG_TauntTaunt_f(_cx: Cx) {
     trap_SendConsoleCommand(c"cmd vtaunt\n");
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_TauntDeathInsult_f() {
+unsafe extern "C" fn CG_TauntDeathInsult_f(_cx: Cx) {
     trap_SendConsoleCommand(c"cmd vsay death_insult\n");
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_TauntGauntlet_f() {
+unsafe extern "C" fn CG_TauntGauntlet_f(_cx: Cx) {
     trap_SendConsoleCommand(c"cmd vsay kill_guantlet\n");
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn CG_TaskSuicide_f() {
+unsafe extern "C" fn CG_TaskSuicide_f(cx: Cx) {
     let mut command = [0 as c_char; 128];
 
-    let clientNum = CG_CrosshairPlayer();
+    let clientNum = CG_CrosshairPlayer(cx);
     if clientNum == -1 {
         return;
     }
@@ -326,14 +328,14 @@ unsafe extern "C" fn CG_TaskSuicide_f() {
     trap_SendClientCommand(cstr(command.as_ptr()));
 }
 
-unsafe extern "C" fn CG_StartOrbit_f() {
+unsafe extern "C" fn CG_StartOrbit_f(cx: Cx) {
     let mut var = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     trap_Cvar_VariableStringBuffer(c"developer", &mut var);
     if atoi(var.as_ptr()) == 0 {
         return;
     }
-    if cg_cameraOrbit.value != 0.0 {
+    if cx.cv.cg_cameraOrbit.value != 0.0 {
         trap_Cvar_Set(c"cg_cameraOrbit", c"0");
         trap_Cvar_Set(c"cg_thirdPerson", c"0");
     } else {
@@ -347,10 +349,10 @@ unsafe extern "C" fn CG_StartOrbit_f() {
 #[derive(Clone, Copy)]
 struct consoleCommand_t {
     cmd: &'static [u8],
-    function: unsafe extern "C" fn(),
+    function: unsafe extern "C" fn(Cx),
 }
 
-const fn cmd(cmd: &'static [u8], function: unsafe extern "C" fn()) -> consoleCommand_t {
+const fn cmd(cmd: &'static [u8], function: unsafe extern "C" fn(Cx)) -> consoleCommand_t {
     consoleCommand_t { cmd, function }
 }
 
@@ -422,12 +424,12 @@ fn commands() -> impl Iterator<Item = &'static consoleCommand_t> {
 
 /// CG_ConsoleCommand: the string has been tokenized and can be retrieved
 /// with Cmd_Argc() / Cmd_Argv()
-pub unsafe extern "C" fn CG_ConsoleCommand() -> qboolean {
-    let cmd = CG_Argv(0);
+pub unsafe extern "C" fn CG_ConsoleCommand(cx: Cx) -> qboolean {
+    let cmd = CG_Argv(cx, 0);
 
     for c in commands() {
         if Q_stricmp(cmd, c.cmd.as_ptr() as *const c_char) == 0 {
-            (c.function)();
+            (c.function)(cx);
             return qtrue;
         }
     }

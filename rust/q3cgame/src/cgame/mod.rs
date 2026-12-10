@@ -12,7 +12,9 @@
 //!   global names resolve as they do in C.
 //! - A C function with external linkage is `pub unsafe extern "C" fn` with
 //!   the C's name and signature; a `static` C function is a private
-//!   `unsafe fn`. Globals with external linkage are `pub static mut`.
+//!   `unsafe fn`. The C's globals and function statics are fields of one
+//!   `CgState` (cg_state.rs), which functions reach through a `Cx`, their
+//!   first parameter (`cg.time` is `cx.cg.time`, a cvar `cx.cv.cg_fov`).
 //!   Nothing is `#[no_mangle]`: the engine (qcommon's VM_Create) and the
 //!   comparison tests (rust/q3ref-cgame) link the module and take what they
 //!   call by path (dllEntry and vmMain from the crate root), so rustc's
@@ -184,6 +186,8 @@ pub mod cg_servercmds;
 pub use cg_servercmds::*;
 pub mod cg_snapshot;
 pub use cg_snapshot::*;
+pub mod cg_state;
+pub use cg_state::*;
 // The engine's whole call table, as the C has it; what this build doesn't
 // call stays (the native modules become pure Rust in a later step).
 #[allow(dead_code)]

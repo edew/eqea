@@ -10,18 +10,21 @@
 
 use super::*;
 
-static mut randSeed: c_int = 0;
+/// the LCG's seed: a Global of its own, as q3bg's code calls rand() too,
+/// without a Cx
+static randSeed: q3shared::global::Global<c_int> = q3shared::global::Global::new(0);
 
 /// `srand`: bg_lib.c's, not libc's
 pub unsafe fn srand(seed: c_uint) {
-    randSeed = seed as c_int;
+    *randSeed.get() = seed as c_int;
 }
 
 /// `rand`: bg_lib.c's LCG (69069 * seed + 1, int arithmetic, wrapping as
 /// the QVM's 32-bit multiply does), low 15 bits
 pub unsafe fn rand() -> c_int {
-    randSeed = 69069_i32.wrapping_mul(randSeed).wrapping_add(1);
-    randSeed & 0x7fff
+    let r = randSeed.get();
+    *r = 69069_i32.wrapping_mul(*r).wrapping_add(1);
+    *r & 0x7fff
 }
 
 /// `crandom()` as the QVM computes it: in float, lcc's double being a float

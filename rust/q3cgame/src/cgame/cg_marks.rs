@@ -27,12 +27,6 @@ MARK POLYS
 ===================================================================
 */
 
-/// double linked list
-pub static mut cg_activeMarkPolys: markPoly_t = unsafe { std::mem::zeroed() };
-/// single linked list
-pub static mut cg_freeMarkPolys: *mut markPoly_t = null_mut();
-pub static mut cg_markPolys: [markPoly_t; MAX_MARK_POLYS as usize] = unsafe { std::mem::zeroed() };
-static mut markTotal: c_int = 0;
 
 /*
 ===================
@@ -41,14 +35,14 @@ CG_InitMarkPolys
 This is called at startup and for tournement restarts
 ===================
 */
-pub unsafe extern "C" fn CG_InitMarkPolys() {
-    memset(addr_of_mut!(cg_markPolys) as *mut c_void, 0, size_of::<[markPoly_t; MAX_MARK_POLYS as usize]>());
+pub unsafe extern "C" fn CG_InitMarkPolys(mut cx: Cx) {
+    memset(addr_of_mut!(cx.cg_markPolys) as *mut c_void, 0, size_of::<[markPoly_t; MAX_MARK_POLYS as usize]>());
 
-    cg_activeMarkPolys.nextMark = addr_of_mut!(cg_activeMarkPolys);
-    cg_activeMarkPolys.prevMark = addr_of_mut!(cg_activeMarkPolys);
-    cg_freeMarkPolys = addr_of_mut!(cg_markPolys) as *mut markPoly_t;
+    cx.cg_activeMarkPolys.nextMark = addr_of_mut!(cx.cg_activeMarkPolys);
+    cx.cg_activeMarkPolys.prevMark = addr_of_mut!(cx.cg_activeMarkPolys);
+    cx.cg_freeMarkPolys = addr_of_mut!(cx.cg_markPolys) as *mut markPoly_t;
     for i in 0..(MAX_MARK_POLYS - 1) as usize {
-        cg_markPolys[i].nextMark = addr_of_mut!(cg_markPolys[i + 1]);
+        cx.cg_markPolys[i].nextMark = addr_of_mut!(cx.cg_markPolys[i + 1]);
     }
 }
 
@@ -57,7 +51,7 @@ pub unsafe extern "C" fn CG_InitMarkPolys() {
 CG_FreeMarkPoly
 ==================
 */
-pub unsafe extern "C" fn CG_FreeMarkPoly(le: *mut markPoly_t) {
+pub unsafe extern "C" fn CG_FreeMarkPoly(mut cx: Cx, le: *mut markPoly_t) {
     if (*le).prevMark.is_null() {
         cg_error!(c!("CG_FreeLocalEntity: not active"));
     }
@@ -67,8 +61,8 @@ pub unsafe extern "C" fn CG_FreeMarkPoly(le: *mut markPoly_t) {
     (*(*le).nextMark).prevMark = (*le).prevMark;
 
     // the free list is only singly linked
-    (*le).nextMark = cg_freeMarkPolys;
-    cg_freeMarkPolys = le;
+    (*le).nextMark = cx.cg_freeMarkPolys;
+    cx.cg_freeMarkPolys = le;
 }
 
 /*
@@ -78,29 +72,29 @@ CG_AllocMark
 Will allways succeed, even if it requires freeing an old active mark
 ===================
 */
-pub unsafe extern "C" fn CG_AllocMark() -> *mut markPoly_t {
+pub unsafe extern "C" fn CG_AllocMark(mut cx: Cx) -> *mut markPoly_t {
     let le: *mut markPoly_t;
     let time: c_int;
 
-    if cg_freeMarkPolys.is_null() {
+    if cx.cg_freeMarkPolys.is_null() {
         // no free entities, so free the one at the end of the chain
         // remove the oldest active entity
-        time = (*cg_activeMarkPolys.prevMark).time;
-        while !cg_activeMarkPolys.prevMark.is_null() && time == (*cg_activeMarkPolys.prevMark).time {
-            CG_FreeMarkPoly(cg_activeMarkPolys.prevMark);
+        time = (*cx.cg_activeMarkPolys.prevMark).time;
+        while !cx.cg_activeMarkPolys.prevMark.is_null() && time == (*cx.cg_activeMarkPolys.prevMark).time {
+            CG_FreeMarkPoly(cx, cx.cg_activeMarkPolys.prevMark);
         }
     }
 
-    le = cg_freeMarkPolys;
-    cg_freeMarkPolys = (*cg_freeMarkPolys).nextMark;
+    le = cx.cg_freeMarkPolys;
+    cx.cg_freeMarkPolys = (*cx.cg_freeMarkPolys).nextMark;
 
     memset(le as *mut c_void, 0, size_of::<markPoly_t>());
 
     // link into the active list
-    (*le).nextMark = cg_activeMarkPolys.nextMark;
-    (*le).prevMark = addr_of_mut!(cg_activeMarkPolys);
-    (*cg_activeMarkPolys.nextMark).prevMark = le;
-    cg_activeMarkPolys.nextMark = le;
+    (*le).nextMark = cx.cg_activeMarkPolys.nextMark;
+    (*le).prevMark = addr_of_mut!(cx.cg_activeMarkPolys);
+    (*cx.cg_activeMarkPolys.nextMark).prevMark = le;
+    cx.cg_activeMarkPolys.nextMark = le;
     le
 }
 
@@ -119,8 +113,18 @@ const MAX_MARK_FRAGMENTS: usize = 128;
 const MAX_MARK_POINTS: usize = 384;
 
 pub unsafe extern "C" fn CG_ImpactMark(
-    markShader: qhandle_t, origin: *const vec_t, dir: *const vec_t, orientation: f32, red: f32, green: f32,
-    blue: f32, alpha: f32, alphaFade: qboolean, radius: f32, temporary: qboolean,
+    mut cx: Cx,
+    markShader: qhandle_t,
+    origin: *const vec_t,
+    dir: *const vec_t,
+    orientation: f32,
+    red: f32,
+    green: f32,
+    blue: f32,
+    alpha: f32,
+    alphaFade: qboolean,
+    radius: f32,
+    temporary: qboolean,
 ) {
     let mut axis: [vec3_t; 3] = [[0.0; 3]; 3];
     let texCoordScale: f32;
@@ -132,7 +136,7 @@ pub unsafe extern "C" fn CG_ImpactMark(
     let mut markPoints: [vec3_t; MAX_MARK_POINTS] = [[0.0; 3]; MAX_MARK_POINTS];
     let mut projection: vec3_t = [0.0; 3];
 
-    if cg_addMarks.integer == 0 {
+    if cx.cv.cg_addMarks.integer == 0 {
         return;
     }
 
@@ -207,8 +211,8 @@ pub unsafe extern "C" fn CG_ImpactMark(
         }
 
         // otherwise save it persistantly
-        mark = CG_AllocMark();
-        (*mark).time = cg.time;
+        mark = CG_AllocMark(cx);
+        (*mark).time = cx.cg.time;
         (*mark).alphaFade = alphaFade;
         (*mark).markShader = markShader;
         (*mark).poly.numVerts = (*mf).numPoints;
@@ -221,7 +225,7 @@ pub unsafe extern "C" fn CG_ImpactMark(
             verts.as_ptr() as *const c_void,
             (*mf).numPoints as usize * size_of::<polyVert_t>(),
         );
-        markTotal = markTotal.wrapping_add(1);
+        cx.markTotal = cx.markTotal.wrapping_add(1);
         i += 1;
         mf = mf.add(1);
     }
@@ -235,32 +239,32 @@ CG_AddMarks
 const MARK_TOTAL_TIME: c_int = 10000;
 const MARK_FADE_TIME: c_int = 1000;
 
-pub unsafe extern "C" fn CG_AddMarks() {
+pub unsafe extern "C" fn CG_AddMarks(mut cx: Cx) {
     let mut mp: *mut markPoly_t;
     let mut next: *mut markPoly_t;
     let mut t: c_int;
     let mut fade: c_int;
 
-    if cg_addMarks.integer == 0 {
+    if cx.cv.cg_addMarks.integer == 0 {
         return;
     }
 
-    mp = cg_activeMarkPolys.nextMark;
-    while mp != addr_of_mut!(cg_activeMarkPolys) {
+    mp = cx.cg_activeMarkPolys.nextMark;
+    while mp != addr_of_mut!(cx.cg_activeMarkPolys) {
         // grab next now, so if the local entity is freed we
         // still have it
         next = (*mp).nextMark;
 
         // see if it is time to completely remove it
-        if cg.time > (*mp).time.wrapping_add(MARK_TOTAL_TIME) {
-            CG_FreeMarkPoly(mp);
+        if cx.cg.time > (*mp).time.wrapping_add(MARK_TOTAL_TIME) {
+            CG_FreeMarkPoly(cx, mp);
             mp = next;
             continue;
         }
 
         // fade out the energy bursts
-        if (*mp).markShader == cgs.media.energyMarkShader {
-            fade = c_dtoi(450.0 - 450.0 * (cg.time.wrapping_sub((*mp).time) as f64 / 3000.0));
+        if (*mp).markShader == cx.cgs.media.energyMarkShader {
+            fade = c_dtoi(450.0 - 450.0 * (cx.cg.time.wrapping_sub((*mp).time) as f64 / 3000.0));
             if fade < 255 {
                 if fade < 0 {
                     fade = 0;
@@ -276,7 +280,7 @@ pub unsafe extern "C" fn CG_AddMarks() {
         }
 
         // fade all marks out with time
-        t = (*mp).time.wrapping_add(MARK_TOTAL_TIME).wrapping_sub(cg.time);
+        t = (*mp).time.wrapping_add(MARK_TOTAL_TIME).wrapping_sub(cx.cg.time);
         if t < MARK_FADE_TIME {
             fade = 255i32.wrapping_mul(t) / MARK_FADE_TIME;
             if (*mp).alphaFade != 0 {
@@ -345,43 +349,31 @@ pub type particle_type_t = c_int;
 // that Quake III calls
 pub const P_ANIM: particle_type_t = 6; // Ridah
 
-const MAX_SHADER_ANIMS: usize = 32;
-const MAX_SHADER_ANIM_FRAMES: usize = 64;
+pub const MAX_SHADER_ANIMS: usize = 32;
+pub const MAX_SHADER_ANIM_FRAMES: usize = 64;
 
-static mut shaderAnimNames: [*const c_char; MAX_SHADER_ANIMS] = {
+const shaderAnimNames: [*const c_char; MAX_SHADER_ANIMS] = {
     let mut a: [*const c_char; MAX_SHADER_ANIMS] = [null(); MAX_SHADER_ANIMS];
     a[0] = c!("explode1");
     a
 };
-static mut shaderAnims: [[qhandle_t; MAX_SHADER_ANIM_FRAMES]; MAX_SHADER_ANIMS] =
-    [[0; MAX_SHADER_ANIM_FRAMES]; MAX_SHADER_ANIMS];
-static mut shaderAnimCounts: [c_int; MAX_SHADER_ANIMS] = {
+const shaderAnimCounts: [c_int; MAX_SHADER_ANIMS] = {
     let mut a = [0; MAX_SHADER_ANIMS];
     a[0] = 23;
     a
 };
-static mut shaderAnimSTRatio: [f32; MAX_SHADER_ANIMS] = {
+const shaderAnimSTRatio: [f32; MAX_SHADER_ANIMS] = {
     let mut a = [0.0; MAX_SHADER_ANIMS];
     a[0] = 1.0f32;
     a
 };
-static mut numShaderAnims: c_int = 0;
 // done.
 
-const MAX_PARTICLES: usize = 1024;
-
-pub static mut active_particles: *mut cparticle_t = null_mut();
-pub static mut free_particles: *mut cparticle_t = null_mut();
-pub static mut particles: [cparticle_t; MAX_PARTICLES] = unsafe { std::mem::zeroed() };
-pub static mut cl_numparticles: c_int = MAX_PARTICLES as c_int;
-
-pub static mut initparticles: qboolean = qfalse;
-pub static mut pvright: vec3_t = [0.0; 3];
-pub static mut pvup: vec3_t = [0.0; 3];
+pub const MAX_PARTICLES: usize = 1024;
 
 /// The pointer of a global vector.
 macro_rules! gv {
-    ($v:ident) => {
+    ($v:expr) => {
         addr_of_mut!($v) as *mut vec_t
     };
 }
@@ -391,36 +383,36 @@ macro_rules! gv {
 CL_ClearParticles
 ===============
 */
-pub unsafe extern "C" fn CG_ClearParticles() {
+pub unsafe extern "C" fn CG_ClearParticles(mut cx: Cx) {
     let mut i: c_int;
 
-    memset(addr_of_mut!(particles) as *mut c_void, 0, size_of::<[cparticle_t; MAX_PARTICLES]>());
+    memset(addr_of_mut!(cx.particles) as *mut c_void, 0, size_of::<[cparticle_t; MAX_PARTICLES]>());
 
-    free_particles = addr_of_mut!(particles[0]);
-    active_particles = null_mut();
+    cx.free_particles = addr_of_mut!(cx.particles[0]);
+    cx.active_particles = null_mut();
 
-    let base = addr_of_mut!(particles) as *mut cparticle_t;
+    let base = addr_of_mut!(cx.particles) as *mut cparticle_t;
     i = 0;
-    while i < cl_numparticles {
+    while i < cx.cl_numparticles {
         (*base.offset(i as isize)).next = base.offset(i as isize + 1);
         (*base.offset(i as isize)).type_ = 0;
         i += 1;
     }
-    (*base.offset(cl_numparticles as isize - 1)).next = null_mut();
+    (*base.offset(cx.cl_numparticles as isize - 1)).next = null_mut();
 
     // Ridah, init the shaderAnims
     i = 0;
     while !shaderAnimNames[i as usize].is_null() {
         for j in 0..shaderAnimCounts[i as usize] {
-            shaderAnims[i as usize][j as usize] =
+            cx.shaderAnims[i as usize][j as usize] =
                 trap_R_RegisterShader(cstr(va!(c!("%s%i"), shaderAnimNames[i as usize], j + 1)));
         }
         i += 1;
     }
-    numShaderAnims = i;
+    cx.numShaderAnims = i;
     // done.
 
-    initparticles = qtrue;
+    cx.initparticles = qtrue;
 }
 
 /// One vertex of a particle's polygon.
@@ -437,7 +429,7 @@ unsafe fn pvert(v: &mut polyVert_t, point: &vec3_t, s: f32, t: f32, m: [byte; 4]
 CG_AddParticleToScene
 =====================
 */
-pub unsafe extern "C" fn CG_AddParticleToScene(p: *mut cparticle_t, org: *mut vec_t, _alpha: f32) {
+pub unsafe extern "C" fn CG_AddParticleToScene(cx: Cx, p: *mut cparticle_t, org: *mut vec_t, _alpha: f32) {
     let mut verts: [polyVert_t; 4] = std::mem::zeroed();
     let width: f32;
     let height: f32;
@@ -452,7 +444,7 @@ pub unsafe extern "C" fn CG_AddParticleToScene(p: *mut cparticle_t, org: *mut ve
     let i: c_int;
     let mut j: c_int;
 
-    time = cg.time as f32 - (*p).time;
+    time = cx.cg.time as f32 - (*p).time;
     time2 = (*p).endtime - (*p).time;
     ratio = time / time2;
     if ratio >= 1.0f32 {
@@ -463,7 +455,7 @@ pub unsafe extern "C" fn CG_AddParticleToScene(p: *mut cparticle_t, org: *mut ve
     height = (*p).height + ratio * ((*p).endheight - (*p).height);
 
     // if we are "inside" this sprite, don't draw
-    if (Distance((*cg.snap).ps.origin.as_ptr(), org) as f64) < width as f64 / 1.5 {
+    if (Distance((*cx.cg.snap).ps.origin.as_ptr(), org) as f64) < width as f64 / 1.5 {
         return;
     }
 
@@ -473,15 +465,15 @@ pub unsafe extern "C" fn CG_AddParticleToScene(p: *mut cparticle_t, org: *mut ve
     if j < 0 {
         j = 0;
     }
-    (*p).pshader = shaderAnims[i as usize][j as usize];
+    (*p).pshader = cx.shaderAnims[i as usize][j as usize];
 
     if (*p).roll != 0 {
-        vectoangles(cg.refdef.viewaxis[0].as_ptr(), rotate_ang.as_mut_ptr());
+        vectoangles(cx.cg.refdef.viewaxis[0].as_ptr(), rotate_ang.as_mut_ptr());
         rotate_ang[ROLL] += (*p).roll as f32;
         AngleVectors(rotate_ang.as_ptr(), null_mut(), rr.as_mut_ptr(), ru.as_mut_ptr());
     }
 
-    sprite_quad(&mut verts, p, org, width, height, &rr, &ru);
+    sprite_quad(cx, &mut verts, p, org, width, height, &rr, &ru);
 
     if (*p).pshader == 0 {
         return;
@@ -493,6 +485,7 @@ pub unsafe extern "C" fn CG_AddParticleToScene(p: *mut cparticle_t, org: *mut ve
 /// The quad of a P_ANIM particle: around org, along rr / ru when the
 /// particle rolls, else along the view's right and up.
 unsafe fn sprite_quad(
+    mut cx: Cx,
     verts: &mut [polyVert_t; 4], p: *const cparticle_t, org: *const vec_t, width: f32, height: f32, rr: &vec3_t,
     ru: &vec3_t,
 ) {
@@ -505,29 +498,29 @@ unsafe fn sprite_quad(
         VectorMA(org, -height, ru.as_ptr(), pp);
         VectorMA(pp, -width, rr.as_ptr(), pp);
     } else {
-        VectorMA(org, -height, gv!(pvup), pp);
-        VectorMA(pp, -width, gv!(pvright), pp);
+        VectorMA(org, -height, gv!(cx.pvup), pp);
+        VectorMA(pp, -width, gv!(cx.pvright), pp);
     }
     pvert(&mut verts[0], &point, 0.0, 0.0, m);
 
     if rolls {
         VectorMA(pp, 2.0 * height, ru.as_ptr(), pp);
     } else {
-        VectorMA(pp, 2.0 * height, gv!(pvup), pp);
+        VectorMA(pp, 2.0 * height, gv!(cx.pvup), pp);
     }
     pvert(&mut verts[1], &point, 0.0, 1.0, m);
 
     if rolls {
         VectorMA(pp, 2.0 * width, rr.as_ptr(), pp);
     } else {
-        VectorMA(pp, 2.0 * width, gv!(pvright), pp);
+        VectorMA(pp, 2.0 * width, gv!(cx.pvright), pp);
     }
     pvert(&mut verts[2], &point, 1.0, 1.0, m);
 
     if rolls {
         VectorMA(pp, -2.0 * height, ru.as_ptr(), pp);
     } else {
-        VectorMA(pp, -2.0 * height, gv!(pvup), pp);
+        VectorMA(pp, -2.0 * height, gv!(cx.pvup), pp);
     }
     pvert(&mut verts[3], &point, 1.0, 0.0, m);
 }
@@ -535,9 +528,9 @@ unsafe fn sprite_quad(
 
 /// Puts a particle back on the free list.
 #[inline(always)]
-unsafe fn free_particle(p: *mut cparticle_t) {
-    (*p).next = free_particles;
-    free_particles = p;
+unsafe fn free_particle(mut cx: Cx, p: *mut cparticle_t) {
+    (*p).next = cx.free_particles;
+    cx.free_particles = p;
     (*p).type_ = 0;
     (*p).color = 0;
     (*p).alpha = 0.0;
@@ -548,7 +541,7 @@ unsafe fn free_particle(p: *mut cparticle_t) {
 CG_AddParticles
 ===============
 */
-pub unsafe extern "C" fn CG_AddParticles() {
+pub unsafe extern "C" fn CG_AddParticles(mut cx: Cx) {
     let mut p: *mut cparticle_t;
     let mut next: *mut cparticle_t;
     let mut alpha: f32;
@@ -558,33 +551,33 @@ pub unsafe extern "C" fn CG_AddParticles() {
     let mut active: *mut cparticle_t;
     let mut tail: *mut cparticle_t;
 
-    if initparticles == 0 {
-        CG_ClearParticles();
+    if cx.initparticles == 0 {
+        CG_ClearParticles(cx);
     }
 
-    VectorCopy(cg.refdef.viewaxis[1].as_ptr(), gv!(pvright));
-    VectorCopy(cg.refdef.viewaxis[2].as_ptr(), gv!(pvup));
+    VectorCopy(cx.cg.refdef.viewaxis[1].as_ptr(), gv!(cx.pvright));
+    VectorCopy(cx.cg.refdef.viewaxis[2].as_ptr(), gv!(cx.pvup));
 
     active = null_mut();
     tail = null_mut();
 
-    p = active_particles;
+    p = cx.active_particles;
     while !p.is_null() {
         next = (*p).next;
 
-        time = ((cg.time as f32 - (*p).time) as f64 * 0.001) as f32;
+        time = ((cx.cg.time as f32 - (*p).time) as f64 * 0.001) as f32;
 
         alpha = (*p).alpha + time * (*p).alphavel;
         if alpha <= 0.0 {
             // faded out
-            free_particle(p);
+            free_particle(cx, p);
             p = next;
             continue;
         }
 
         // every particle is a P_ANIM one
-        if cg.time as f32 > (*p).endtime {
-            free_particle(p);
+        if cx.cg.time as f32 > (*p).endtime {
+            free_particle(cx, p);
             p = next;
             continue;
         }
@@ -608,11 +601,11 @@ pub unsafe extern "C" fn CG_AddParticles() {
         org[1] = (*p).org[1] + (*p).vel[1] * time + (*p).accel[1] * time2;
         org[2] = (*p).org[2] + (*p).vel[2] * time + (*p).accel[2] * time2;
 
-        CG_AddParticleToScene(p, org.as_mut_ptr(), alpha);
+        CG_AddParticleToScene(cx, p, org.as_mut_ptr(), alpha);
         p = next;
     }
 
-    active_particles = active;
+    cx.active_particles = active;
 }
 
 /// Takes a particle off the free list onto the active one: the start of
@@ -620,14 +613,14 @@ pub unsafe extern "C" fn CG_AddParticles() {
 /// p->next = active_particles; active_particles = p;`). None when there is
 /// no free one.
 #[inline(always)]
-unsafe fn take_particle() -> Option<*mut cparticle_t> {
-    if free_particles.is_null() {
+unsafe fn take_particle(mut cx: Cx) -> Option<*mut cparticle_t> {
+    if cx.free_particles.is_null() {
         return None;
     }
-    let p = free_particles;
-    free_particles = (*p).next;
-    (*p).next = active_particles;
-    active_particles = p;
+    let p = cx.free_particles;
+    cx.free_particles = (*p).next;
+    (*p).next = cx.active_particles;
+    cx.active_particles = p;
     Some(p)
 }
 
@@ -637,7 +630,12 @@ CG_ParticleExplosion
 ======================
 */
 pub unsafe extern "C" fn CG_ParticleExplosion(
-    animStr: *mut c_char, origin: *mut vec_t, vel: *mut vec_t, mut duration: c_int, sizeStart: c_int,
+    cx: Cx,
+    animStr: *mut c_char,
+    origin: *mut vec_t,
+    vel: *mut vec_t,
+    mut duration: c_int,
+    sizeStart: c_int,
     sizeEnd: c_int,
 ) {
     let mut anim: usize;
@@ -659,8 +657,8 @@ pub unsafe extern "C" fn CG_ParticleExplosion(
         return;
     }
 
-    let Some(p) = take_particle() else { return };
-    (*p).time = cg.time as f32;
+    let Some(p) = take_particle(cx) else { return };
+    (*p).time = cx.cg.time as f32;
     (*p).alpha = 0.5;
     (*p).alphavel = 0.0;
 
@@ -679,7 +677,7 @@ pub unsafe extern "C" fn CG_ParticleExplosion(
     (*p).endheight = sizeEnd as f32;
     (*p).endwidth = sizeEnd as f32 * shaderAnimSTRatio[anim];
 
-    (*p).endtime = cg.time.wrapping_add(duration) as f32;
+    (*p).endtime = cx.cg.time.wrapping_add(duration) as f32;
 
     (*p).type_ = P_ANIM;
 

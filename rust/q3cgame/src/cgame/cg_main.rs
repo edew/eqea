@@ -44,48 +44,45 @@ macro_rules! mp_else {
     };
 }
 
-#[cfg(missionpack)]
-pub static mut cgDC: displayContextDef_t = unsafe { std::mem::zeroed() };
-
-pub static mut forceModelModificationCount: c_int = -1;
-
 /// vmMain: this is the only way control passes into the module.
 // the engine reaches it through the crate root (VM_Create's static modules)
 pub unsafe extern "C" fn vmMain(
     command: c_int, arg0: c_int, arg1: c_int, arg2: c_int, _arg3: c_int, _arg4: c_int, _arg5: c_int,
     _arg6: c_int, _arg7: c_int, _arg8: c_int, _arg9: c_int, _arg10: c_int, _arg11: c_int,
 ) -> isize {
+    #[cfg_attr(not(missionpack), allow(unused_mut))]
+    let mut cx = Cx::entry();
     match command as cgameExport_t {
         CG_INIT => {
-            CG_Init(arg0, arg1, arg2);
+            CG_Init(cx, arg0, arg1, arg2);
             return 0;
         }
         CG_SHUTDOWN => {
             CG_Shutdown();
             return 0;
         }
-        CG_CONSOLE_COMMAND => return CG_ConsoleCommand() as isize,
+        CG_CONSOLE_COMMAND => return CG_ConsoleCommand(cx) as isize,
         CG_DRAW_ACTIVE_FRAME => {
-            CG_DrawActiveFrame(arg0, arg1 as stereoFrame_t, arg2 as qboolean);
+            CG_DrawActiveFrame(cx, arg0, arg1 as stereoFrame_t, arg2 as qboolean);
             return 0;
         }
-        CG_CROSSHAIR_PLAYER => return CG_CrosshairPlayer() as isize,
-        CG_LAST_ATTACKER => return CG_LastAttacker() as isize,
+        CG_CROSSHAIR_PLAYER => return CG_CrosshairPlayer(cx) as isize,
+        CG_LAST_ATTACKER => return CG_LastAttacker(cx) as isize,
         CG_KEY_EVENT => {
-            CG_KeyEvent(arg0, arg1 as qboolean);
+            CG_KeyEvent(cx, arg0, arg1 as qboolean);
             return 0;
         }
         CG_MOUSE_EVENT => {
             #[cfg(missionpack)]
             {
-                cgDC.cursorx = cgs.cursorX;
-                cgDC.cursory = cgs.cursorY;
+                cx.cgDC.cursorx = cx.cgs.cursorX;
+                cx.cgDC.cursory = cx.cgs.cursorY;
             }
-            CG_MouseEvent(arg0, arg1);
+            CG_MouseEvent(cx, arg0, arg1);
             return 0;
         }
         CG_EVENT_HANDLING => {
-            CG_EventHandling(arg0);
+            CG_EventHandling(cx, arg0);
             return 0;
         }
         _ => {
@@ -95,25 +92,23 @@ pub unsafe extern "C" fn vmMain(
     -1
 }
 
-pub static mut cg: cg_t = unsafe { std::mem::zeroed() };
-pub static mut cgs: cgs_t = unsafe { std::mem::zeroed() };
-pub static mut cg_entities: [centity_t; MAX_GENTITIES as usize] = unsafe { std::mem::zeroed() };
-pub static mut cg_weapons: [weaponInfo_t; MAX_WEAPONS as usize] = unsafe { std::mem::zeroed() };
-pub static mut cg_items: [itemInfo_t; MAX_ITEMS as usize] = unsafe { std::mem::zeroed() };
-
 macro_rules! vm_cvars {
     ($($(#[$m:meta])* $name:ident),* $(,)?) => {
-        $(
-            $(#[$m])*
-            pub static mut $name: vmCvar_t = unsafe { std::mem::zeroed() };
-        )*
+        /// The module's vmCvar_ts, in CgState (cx.cv)
+        pub struct CgCvars {
+            $(
+                $(#[$m])*
+                pub $name: vmCvar_t,
+            )*
+        }
     };
 }
 
 #[repr(C)]
 #[derive(Copy, Clone)]
 struct cvarTable_t {
-    vmCvar: *mut vmCvar_t,
+    /// the vmCvar_t's offset in CgCvars
+    vmCvar: usize,
     cvarName: *const c_char,
     defaultString: *const c_char,
     cvarFlags: c_int,
@@ -121,7 +116,12 @@ struct cvarTable_t {
 
 macro_rules! cv {
     ($v:ident, $name:literal, $def:expr, $flags:expr) => {
-        cvarTable_t { vmCvar: unsafe { addr_of_mut!($v) }, cvarName: c!($name), defaultString: $def, cvarFlags: $flags }
+        cvarTable_t {
+            vmCvar: std::mem::offset_of!(CgCvars, $v),
+            cvarName: c!($name),
+            defaultString: $def,
+            cvarFlags: $flags,
+        }
     };
 }
 
@@ -238,7 +238,7 @@ const CVAR_TABLE_SIZE: usize = 101;
 #[cfg(not(missionpack))]
 const CVAR_TABLE_SIZE: usize = 89;
 
-static mut cvarTable: [cvarTable_t; CVAR_TABLE_SIZE] = [
+const cvarTable: [cvarTable_t; CVAR_TABLE_SIZE] = [
     cv!(cg_ignore, "cg_ignore", c!("0"), 0), // used for debugging
     cv!(cg_autoswitch, "cg_autoswitch", c!("1"), CVAR_ARCHIVE as c_int),
     cv!(cg_drawGun, "cg_drawGun", c!("1"), CVAR_ARCHIVE as c_int),
@@ -348,19 +348,24 @@ static mut cvarTable: [cvarTable_t; CVAR_TABLE_SIZE] = [
 
 ];
 
+/// The vmCvar_t of a cvarTable entry
+unsafe fn cvar_of(mut cx: Cx, cv: &cvarTable_t) -> *mut vmCvar_t {
+    (addr_of_mut!(cx.cv) as *mut u8).add(cv.vmCvar) as *mut vmCvar_t
+}
+
 /// CG_RegisterCvars
-pub unsafe extern "C" fn CG_RegisterCvars() {
+pub unsafe extern "C" fn CG_RegisterCvars(mut cx: Cx) {
     let mut var = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     for cv in cvarTable.iter() {
-        trap_Cvar_Register(cv.vmCvar.as_mut(), cstr(cv.cvarName), cstr(cv.defaultString), cv.cvarFlags);
+        trap_Cvar_Register(Some(&mut *cvar_of(cx, cv)), cstr(cv.cvarName), cstr(cv.defaultString), cv.cvarFlags);
     }
 
     // see if we are also running the server on this machine
     trap_Cvar_VariableStringBuffer(c"sv_running", &mut var);
-    cgs.localServer = atoi(var.as_ptr()) as qboolean;
+    cx.cgs.localServer = atoi(var.as_ptr()) as qboolean;
 
-    forceModelModificationCount = cg_forceModel.modificationCount;
+    cx.forceModelModificationCount = cx.cv.cg_forceModel.modificationCount;
 
     let flags = CVAR_USERINFO as c_int | CVAR_ARCHIVE as c_int;
     trap_Cvar_Register(None, c"model", cstr(DEFAULT_MODEL.as_ptr() as *const c_char), flags);
@@ -370,30 +375,30 @@ pub unsafe extern "C" fn CG_RegisterCvars() {
 }
 
 /// CG_ForceModelChange
-unsafe fn CG_ForceModelChange() {
+unsafe fn CG_ForceModelChange(cx: Cx) {
     for i in 0..MAX_CLIENTS as c_int {
-        let clientInfo = CG_ConfigString(CS_PLAYERS as c_int + i);
+        let clientInfo = CG_ConfigString(cx, CS_PLAYERS as c_int + i);
         if *clientInfo == 0 {
             continue;
         }
-        CG_NewClientInfo(i);
+        CG_NewClientInfo(cx, i);
     }
 }
 
 /// CG_UpdateCvars
-pub unsafe extern "C" fn CG_UpdateCvars() {
+pub unsafe extern "C" fn CG_UpdateCvars(mut cx: Cx) {
     for cv in cvarTable.iter() {
-        trap_Cvar_Update(&mut *cv.vmCvar);
+        trap_Cvar_Update(&mut *cvar_of(cx, cv));
     }
 
     // check for modications here
 
     // If team overlay is on, ask for updates from the server.  If its off,
     // let the server know so we don't receive it
-    if drawTeamOverlayModificationCount != cg_drawTeamOverlay.modificationCount {
-        drawTeamOverlayModificationCount = cg_drawTeamOverlay.modificationCount;
+    if cx.drawTeamOverlayModificationCount != cx.cv.cg_drawTeamOverlay.modificationCount {
+        cx.drawTeamOverlayModificationCount = cx.cv.cg_drawTeamOverlay.modificationCount;
 
-        if cg_drawTeamOverlay.integer > 0 {
+        if cx.cv.cg_drawTeamOverlay.integer > 0 {
             trap_Cvar_Set(c"teamoverlay", c"1");
         } else {
             trap_Cvar_Set(c"teamoverlay", c"0");
@@ -403,24 +408,24 @@ pub unsafe extern "C" fn CG_UpdateCvars() {
     }
 
     // if force model changed
-    if forceModelModificationCount != cg_forceModel.modificationCount {
-        forceModelModificationCount = cg_forceModel.modificationCount;
-        CG_ForceModelChange();
+    if cx.forceModelModificationCount != cx.cv.cg_forceModel.modificationCount {
+        cx.forceModelModificationCount = cx.cv.cg_forceModel.modificationCount;
+        CG_ForceModelChange(cx);
     }
 }
 
-pub unsafe extern "C" fn CG_CrosshairPlayer() -> c_int {
-    if cg.time > cg.crosshairClientTime.wrapping_add(1000) {
+pub unsafe extern "C" fn CG_CrosshairPlayer(cx: Cx) -> c_int {
+    if cx.cg.time > cx.cg.crosshairClientTime.wrapping_add(1000) {
         return -1;
     }
-    cg.crosshairClientNum
+    cx.cg.crosshairClientNum
 }
 
-pub unsafe extern "C" fn CG_LastAttacker() -> c_int {
-    if cg.attackerTime == 0 {
+pub unsafe extern "C" fn CG_LastAttacker(cx: Cx) -> c_int {
+    if cx.cg.attackerTime == 0 {
         return -1;
     }
-    (*cg.snap).ps.persistant[PERS_ATTACKER as usize]
+    (*cx.cg.snap).ps.persistant[PERS_ATTACKER as usize]
 }
 
 /// CG_Printf (cg_printf!)
@@ -464,8 +469,7 @@ pub unsafe fn Com_Printf_fmt(f: Fmt) {
     cg_printf!(c!("%s"), text.as_ptr());
 }
 
-/// cgDC.Error and cgDC.Print, the C's Com_Error and Com_Printf (named so
-/// for the lockstep test): with the
+/// cgDC.Error and cgDC.Print, the C's Com_Error and Com_Printf, with the
 /// message formatted (ui_shared_h.rs)
 #[cfg(missionpack)]
 unsafe extern "C" fn Com_Error(level: c_int, msg: *const c_char) {
@@ -477,10 +481,8 @@ unsafe extern "C" fn Com_Printf(msg: *const c_char) {
 }
 
 /// CG_Argv
-pub unsafe extern "C" fn CG_Argv(arg: c_int) -> *const c_char {
-    // named as the C's static, which the lockstep sees passed to trap_Argv
-    static mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
-    let b = addr_of_mut!(buffer) as *mut c_char;
+pub unsafe extern "C" fn CG_Argv(mut cx: Cx, arg: c_int) -> *const c_char {
+    let b = addr_of_mut!(cx.CG_Argv_buffer) as *mut c_char;
 
     trap_Argv(arg, buf_mut(b as *mut c_char, MAX_STRING_CHARS as c_int));
 
@@ -529,157 +531,161 @@ unsafe fn CG_RegisterItemSounds(itemNum: c_int) {
 }
 
 /// CG_RegisterSounds: called during a precache command
-unsafe fn CG_RegisterSounds() {
+unsafe fn CG_RegisterSounds(mut cx: Cx) {
     let mut items = [0 as c_char; MAX_ITEMS as usize + 1];
     let mut name = [0 as c_char; MAX_QPATH as usize];
 
     // voice commands
     #[cfg(missionpack)]
-    CG_LoadVoiceChats();
+    CG_LoadVoiceChats(cx);
 
-    cgs.media.oneMinuteSound = trap_S_RegisterSound(c"sound/feedback/1_minute.wav", true);
-    cgs.media.fiveMinuteSound = trap_S_RegisterSound(c"sound/feedback/5_minute.wav", true);
-    cgs.media.suddenDeathSound = trap_S_RegisterSound(c"sound/feedback/sudden_death.wav", true);
-    cgs.media.oneFragSound = trap_S_RegisterSound(c"sound/feedback/1_frag.wav", true);
-    cgs.media.twoFragSound = trap_S_RegisterSound(c"sound/feedback/2_frags.wav", true);
-    cgs.media.threeFragSound = trap_S_RegisterSound(c"sound/feedback/3_frags.wav", true);
-    cgs.media.count3Sound = trap_S_RegisterSound(c"sound/feedback/three.wav", true);
-    cgs.media.count2Sound = trap_S_RegisterSound(c"sound/feedback/two.wav", true);
-    cgs.media.count1Sound = trap_S_RegisterSound(c"sound/feedback/one.wav", true);
-    cgs.media.countFightSound = trap_S_RegisterSound(c"sound/feedback/fight.wav", true);
-    cgs.media.countPrepareSound = trap_S_RegisterSound(c"sound/feedback/prepare.wav", true);
+    cx.cgs.media.oneMinuteSound = trap_S_RegisterSound(c"sound/feedback/1_minute.wav", true);
+    cx.cgs.media.fiveMinuteSound = trap_S_RegisterSound(c"sound/feedback/5_minute.wav", true);
+    cx.cgs.media.suddenDeathSound = trap_S_RegisterSound(c"sound/feedback/sudden_death.wav", true);
+    cx.cgs.media.oneFragSound = trap_S_RegisterSound(c"sound/feedback/1_frag.wav", true);
+    cx.cgs.media.twoFragSound = trap_S_RegisterSound(c"sound/feedback/2_frags.wav", true);
+    cx.cgs.media.threeFragSound = trap_S_RegisterSound(c"sound/feedback/3_frags.wav", true);
+    cx.cgs.media.count3Sound = trap_S_RegisterSound(c"sound/feedback/three.wav", true);
+    cx.cgs.media.count2Sound = trap_S_RegisterSound(c"sound/feedback/two.wav", true);
+    cx.cgs.media.count1Sound = trap_S_RegisterSound(c"sound/feedback/one.wav", true);
+    cx.cgs.media.countFightSound = trap_S_RegisterSound(c"sound/feedback/fight.wav", true);
+    cx.cgs.media.countPrepareSound = trap_S_RegisterSound(c"sound/feedback/prepare.wav", true);
     #[cfg(missionpack)]
     {
-        cgs.media.countPrepareTeamSound = trap_S_RegisterSound(c"sound/feedback/prepare_team.wav", true);
+        cx.cgs.media.countPrepareTeamSound = trap_S_RegisterSound(c"sound/feedback/prepare_team.wav", true);
     }
 
-    if cgs.gametype >= GT_TEAM || cg_buildScript.integer != 0 {
+    if cx.cgs.gametype >= GT_TEAM || cx.cv.cg_buildScript.integer != 0 {
 
-        cgs.media.captureAwardSound = trap_S_RegisterSound(c"sound/teamplay/flagcapture_yourteam.wav", true);
-        cgs.media.redLeadsSound = trap_S_RegisterSound(c"sound/feedback/redleads.wav", true);
-        cgs.media.blueLeadsSound = trap_S_RegisterSound(c"sound/feedback/blueleads.wav", true);
-        cgs.media.teamsTiedSound = trap_S_RegisterSound(c"sound/feedback/teamstied.wav", true);
-        cgs.media.hitTeamSound = trap_S_RegisterSound(c"sound/feedback/hit_teammate.wav", true);
+        cx.cgs.media.captureAwardSound = trap_S_RegisterSound(c"sound/teamplay/flagcapture_yourteam.wav", true);
+        cx.cgs.media.redLeadsSound = trap_S_RegisterSound(c"sound/feedback/redleads.wav", true);
+        cx.cgs.media.blueLeadsSound = trap_S_RegisterSound(c"sound/feedback/blueleads.wav", true);
+        cx.cgs.media.teamsTiedSound = trap_S_RegisterSound(c"sound/feedback/teamstied.wav", true);
+        cx.cgs.media.hitTeamSound = trap_S_RegisterSound(c"sound/feedback/hit_teammate.wav", true);
 
-        cgs.media.redScoredSound = trap_S_RegisterSound(c"sound/teamplay/voc_red_scores.wav", true);
-        cgs.media.blueScoredSound = trap_S_RegisterSound(c"sound/teamplay/voc_blue_scores.wav", true);
+        cx.cgs.media.redScoredSound = trap_S_RegisterSound(c"sound/teamplay/voc_red_scores.wav", true);
+        cx.cgs.media.blueScoredSound = trap_S_RegisterSound(c"sound/teamplay/voc_blue_scores.wav", true);
 
-        cgs.media.captureYourTeamSound = trap_S_RegisterSound(c"sound/teamplay/flagcapture_yourteam.wav", true);
-        cgs.media.captureOpponentSound = trap_S_RegisterSound(c"sound/teamplay/flagcapture_opponent.wav", true);
+        cx.cgs.media.captureYourTeamSound = trap_S_RegisterSound(c"sound/teamplay/flagcapture_yourteam.wav", true);
+        cx.cgs.media.captureOpponentSound = trap_S_RegisterSound(c"sound/teamplay/flagcapture_opponent.wav", true);
 
-        cgs.media.returnYourTeamSound = trap_S_RegisterSound(c"sound/teamplay/flagreturn_yourteam.wav", true);
-        cgs.media.returnOpponentSound = trap_S_RegisterSound(c"sound/teamplay/flagreturn_opponent.wav", true);
+        cx.cgs.media.returnYourTeamSound = trap_S_RegisterSound(c"sound/teamplay/flagreturn_yourteam.wav", true);
+        cx.cgs.media.returnOpponentSound = trap_S_RegisterSound(c"sound/teamplay/flagreturn_opponent.wav", true);
 
-        cgs.media.takenYourTeamSound = trap_S_RegisterSound(c"sound/teamplay/flagtaken_yourteam.wav", true);
-        cgs.media.takenOpponentSound = trap_S_RegisterSound(c"sound/teamplay/flagtaken_opponent.wav", true);
+        cx.cgs.media.takenYourTeamSound = trap_S_RegisterSound(c"sound/teamplay/flagtaken_yourteam.wav", true);
+        cx.cgs.media.takenOpponentSound = trap_S_RegisterSound(c"sound/teamplay/flagtaken_opponent.wav", true);
 
-        if cgs.gametype == GT_CTF || cg_buildScript.integer != 0 {
-            cgs.media.redFlagReturnedSound = trap_S_RegisterSound(c"sound/teamplay/voc_red_returned.wav", true);
-            cgs.media.blueFlagReturnedSound = trap_S_RegisterSound(c"sound/teamplay/voc_blue_returned.wav", true);
-            cgs.media.enemyTookYourFlagSound = trap_S_RegisterSound(c"sound/teamplay/voc_enemy_flag.wav", true);
-            cgs.media.yourTeamTookEnemyFlagSound = trap_S_RegisterSound(c"sound/teamplay/voc_team_flag.wav", true);
+        if cx.cgs.gametype == GT_CTF || cx.cv.cg_buildScript.integer != 0 {
+            cx.cgs.media.redFlagReturnedSound = trap_S_RegisterSound(c"sound/teamplay/voc_red_returned.wav", true);
+            cx.cgs.media.blueFlagReturnedSound = trap_S_RegisterSound(c"sound/teamplay/voc_blue_returned.wav", true);
+            cx.cgs.media.enemyTookYourFlagSound = trap_S_RegisterSound(c"sound/teamplay/voc_enemy_flag.wav", true);
+            cx.cgs.media.yourTeamTookEnemyFlagSound = trap_S_RegisterSound(c"sound/teamplay/voc_team_flag.wav", true);
         }
 
         #[cfg(missionpack)]
         {
-            if cgs.gametype == GT_1FCTF || cg_buildScript.integer != 0 {
+            if cx.cgs.gametype == GT_1FCTF || cx.cv.cg_buildScript.integer != 0 {
                 // FIXME: get a replacement for this sound ?
-                cgs.media.neutralFlagReturnedSound = trap_S_RegisterSound(c"sound/teamplay/flagreturn_opponent.wav", true);
-                cgs.media.yourTeamTookTheFlagSound = trap_S_RegisterSound(c"sound/teamplay/voc_team_1flag.wav", true);
-                cgs.media.enemyTookTheFlagSound = trap_S_RegisterSound(c"sound/teamplay/voc_enemy_1flag.wav", true);
+                cx.cgs.media.neutralFlagReturnedSound =
+                    trap_S_RegisterSound(c"sound/teamplay/flagreturn_opponent.wav", true);
+                cx.cgs.media.yourTeamTookTheFlagSound =
+                    trap_S_RegisterSound(c"sound/teamplay/voc_team_1flag.wav", true);
+                cx.cgs.media.enemyTookTheFlagSound = trap_S_RegisterSound(c"sound/teamplay/voc_enemy_1flag.wav", true);
             }
 
-            if cgs.gametype == GT_1FCTF || cgs.gametype == GT_CTF || cg_buildScript.integer != 0 {
-                cgs.media.youHaveFlagSound = trap_S_RegisterSound(c"sound/teamplay/voc_you_flag.wav", true);
-                cgs.media.holyShitSound = trap_S_RegisterSound(c"sound/feedback/voc_holyshit.wav", true);
+            if cx.cgs.gametype == GT_1FCTF || cx.cgs.gametype == GT_CTF || cx.cv.cg_buildScript.integer != 0 {
+                cx.cgs.media.youHaveFlagSound = trap_S_RegisterSound(c"sound/teamplay/voc_you_flag.wav", true);
+                cx.cgs.media.holyShitSound = trap_S_RegisterSound(c"sound/feedback/voc_holyshit.wav", true);
             }
 
-            if cgs.gametype == GT_OBELISK || cg_buildScript.integer != 0 {
-                cgs.media.yourBaseIsUnderAttackSound = trap_S_RegisterSound(c"sound/teamplay/voc_base_attack.wav", true);
+            if cx.cgs.gametype == GT_OBELISK || cx.cv.cg_buildScript.integer != 0 {
+                cx.cgs.media.yourBaseIsUnderAttackSound =
+                    trap_S_RegisterSound(c"sound/teamplay/voc_base_attack.wav", true);
             }
         }
         #[cfg(not(missionpack))]
         {
-            cgs.media.youHaveFlagSound = trap_S_RegisterSound(c"sound/teamplay/voc_you_flag.wav", true);
-            cgs.media.holyShitSound = trap_S_RegisterSound(c"sound/feedback/voc_holyshit.wav", true);
-            cgs.media.neutralFlagReturnedSound = trap_S_RegisterSound(c"sound/teamplay/flagreturn_opponent.wav", true);
-            cgs.media.yourTeamTookTheFlagSound = trap_S_RegisterSound(c"sound/teamplay/voc_team_1flag.wav", true);
-            cgs.media.enemyTookTheFlagSound = trap_S_RegisterSound(c"sound/teamplay/voc_enemy_1flag.wav", true);
+            cx.cgs.media.youHaveFlagSound = trap_S_RegisterSound(c"sound/teamplay/voc_you_flag.wav", true);
+            cx.cgs.media.holyShitSound = trap_S_RegisterSound(c"sound/feedback/voc_holyshit.wav", true);
+            cx.cgs.media.neutralFlagReturnedSound =
+                trap_S_RegisterSound(c"sound/teamplay/flagreturn_opponent.wav", true);
+            cx.cgs.media.yourTeamTookTheFlagSound = trap_S_RegisterSound(c"sound/teamplay/voc_team_1flag.wav", true);
+            cx.cgs.media.enemyTookTheFlagSound = trap_S_RegisterSound(c"sound/teamplay/voc_enemy_1flag.wav", true);
         }
     }
 
-    cgs.media.tracerSound = trap_S_RegisterSound(c"sound/weapons/machinegun/buletby1.wav", false);
-    cgs.media.selectSound = trap_S_RegisterSound(c"sound/weapons/change.wav", false);
-    cgs.media.wearOffSound = trap_S_RegisterSound(c"sound/items/wearoff.wav", false);
-    cgs.media.useNothingSound = trap_S_RegisterSound(c"sound/items/use_nothing.wav", false);
-    cgs.media.gibSound = trap_S_RegisterSound(c"sound/player/gibsplt1.wav", false);
-    cgs.media.gibBounce1Sound = trap_S_RegisterSound(c"sound/player/gibimp1.wav", false);
-    cgs.media.gibBounce2Sound = trap_S_RegisterSound(c"sound/player/gibimp2.wav", false);
-    cgs.media.gibBounce3Sound = trap_S_RegisterSound(c"sound/player/gibimp3.wav", false);
+    cx.cgs.media.tracerSound = trap_S_RegisterSound(c"sound/weapons/machinegun/buletby1.wav", false);
+    cx.cgs.media.selectSound = trap_S_RegisterSound(c"sound/weapons/change.wav", false);
+    cx.cgs.media.wearOffSound = trap_S_RegisterSound(c"sound/items/wearoff.wav", false);
+    cx.cgs.media.useNothingSound = trap_S_RegisterSound(c"sound/items/use_nothing.wav", false);
+    cx.cgs.media.gibSound = trap_S_RegisterSound(c"sound/player/gibsplt1.wav", false);
+    cx.cgs.media.gibBounce1Sound = trap_S_RegisterSound(c"sound/player/gibimp1.wav", false);
+    cx.cgs.media.gibBounce2Sound = trap_S_RegisterSound(c"sound/player/gibimp2.wav", false);
+    cx.cgs.media.gibBounce3Sound = trap_S_RegisterSound(c"sound/player/gibimp3.wav", false);
 
     #[cfg(missionpack)]
     {
-        cgs.media.useInvulnerabilitySound = trap_S_RegisterSound(c"sound/items/invul_activate.wav", false);
-        cgs.media.invulnerabilityImpactSound1 = trap_S_RegisterSound(c"sound/items/invul_impact_01.wav", false);
-        cgs.media.invulnerabilityImpactSound2 = trap_S_RegisterSound(c"sound/items/invul_impact_02.wav", false);
-        cgs.media.invulnerabilityImpactSound3 = trap_S_RegisterSound(c"sound/items/invul_impact_03.wav", false);
-        cgs.media.invulnerabilityJuicedSound = trap_S_RegisterSound(c"sound/items/invul_juiced.wav", false);
-        cgs.media.obeliskHitSound1 = trap_S_RegisterSound(c"sound/items/obelisk_hit_01.wav", false);
-        cgs.media.obeliskHitSound2 = trap_S_RegisterSound(c"sound/items/obelisk_hit_02.wav", false);
-        cgs.media.obeliskHitSound3 = trap_S_RegisterSound(c"sound/items/obelisk_hit_03.wav", false);
-        cgs.media.obeliskRespawnSound = trap_S_RegisterSound(c"sound/items/obelisk_respawn.wav", false);
+        cx.cgs.media.useInvulnerabilitySound = trap_S_RegisterSound(c"sound/items/invul_activate.wav", false);
+        cx.cgs.media.invulnerabilityImpactSound1 = trap_S_RegisterSound(c"sound/items/invul_impact_01.wav", false);
+        cx.cgs.media.invulnerabilityImpactSound2 = trap_S_RegisterSound(c"sound/items/invul_impact_02.wav", false);
+        cx.cgs.media.invulnerabilityImpactSound3 = trap_S_RegisterSound(c"sound/items/invul_impact_03.wav", false);
+        cx.cgs.media.invulnerabilityJuicedSound = trap_S_RegisterSound(c"sound/items/invul_juiced.wav", false);
+        cx.cgs.media.obeliskHitSound1 = trap_S_RegisterSound(c"sound/items/obelisk_hit_01.wav", false);
+        cx.cgs.media.obeliskHitSound2 = trap_S_RegisterSound(c"sound/items/obelisk_hit_02.wav", false);
+        cx.cgs.media.obeliskHitSound3 = trap_S_RegisterSound(c"sound/items/obelisk_hit_03.wav", false);
+        cx.cgs.media.obeliskRespawnSound = trap_S_RegisterSound(c"sound/items/obelisk_respawn.wav", false);
 
-        cgs.media.ammoregenSound = trap_S_RegisterSound(c"sound/items/cl_ammoregen.wav", false);
-        cgs.media.doublerSound = trap_S_RegisterSound(c"sound/items/cl_doubler.wav", false);
-        cgs.media.guardSound = trap_S_RegisterSound(c"sound/items/cl_guard.wav", false);
-        cgs.media.scoutSound = trap_S_RegisterSound(c"sound/items/cl_scout.wav", false);
+        cx.cgs.media.ammoregenSound = trap_S_RegisterSound(c"sound/items/cl_ammoregen.wav", false);
+        cx.cgs.media.doublerSound = trap_S_RegisterSound(c"sound/items/cl_doubler.wav", false);
+        cx.cgs.media.guardSound = trap_S_RegisterSound(c"sound/items/cl_guard.wav", false);
+        cx.cgs.media.scoutSound = trap_S_RegisterSound(c"sound/items/cl_scout.wav", false);
     }
 
-    cgs.media.teleInSound = trap_S_RegisterSound(c"sound/world/telein.wav", false);
-    cgs.media.teleOutSound = trap_S_RegisterSound(c"sound/world/teleout.wav", false);
-    cgs.media.respawnSound = trap_S_RegisterSound(c"sound/items/respawn1.wav", false);
+    cx.cgs.media.teleInSound = trap_S_RegisterSound(c"sound/world/telein.wav", false);
+    cx.cgs.media.teleOutSound = trap_S_RegisterSound(c"sound/world/teleout.wav", false);
+    cx.cgs.media.respawnSound = trap_S_RegisterSound(c"sound/items/respawn1.wav", false);
 
-    cgs.media.noAmmoSound = trap_S_RegisterSound(c"sound/weapons/noammo.wav", false);
+    cx.cgs.media.noAmmoSound = trap_S_RegisterSound(c"sound/weapons/noammo.wav", false);
 
-    cgs.media.talkSound = trap_S_RegisterSound(c"sound/player/talk.wav", false);
-    cgs.media.landSound = trap_S_RegisterSound(c"sound/player/land1.wav", false);
+    cx.cgs.media.talkSound = trap_S_RegisterSound(c"sound/player/talk.wav", false);
+    cx.cgs.media.landSound = trap_S_RegisterSound(c"sound/player/land1.wav", false);
 
-    cgs.media.hitSound = trap_S_RegisterSound(c"sound/feedback/hit.wav", false);
+    cx.cgs.media.hitSound = trap_S_RegisterSound(c"sound/feedback/hit.wav", false);
     #[cfg(missionpack)]
     {
-        cgs.media.hitSoundHighArmor = trap_S_RegisterSound(c"sound/feedback/hithi.wav", false);
-        cgs.media.hitSoundLowArmor = trap_S_RegisterSound(c"sound/feedback/hitlo.wav", false);
+        cx.cgs.media.hitSoundHighArmor = trap_S_RegisterSound(c"sound/feedback/hithi.wav", false);
+        cx.cgs.media.hitSoundLowArmor = trap_S_RegisterSound(c"sound/feedback/hitlo.wav", false);
     }
 
-    cgs.media.impressiveSound = trap_S_RegisterSound(c"sound/feedback/impressive.wav", true);
-    cgs.media.excellentSound = trap_S_RegisterSound(c"sound/feedback/excellent.wav", true);
-    cgs.media.deniedSound = trap_S_RegisterSound(c"sound/feedback/denied.wav", true);
-    cgs.media.humiliationSound = trap_S_RegisterSound(c"sound/feedback/humiliation.wav", true);
-    cgs.media.assistSound = trap_S_RegisterSound(c"sound/feedback/assist.wav", true);
-    cgs.media.defendSound = trap_S_RegisterSound(c"sound/feedback/defense.wav", true);
+    cx.cgs.media.impressiveSound = trap_S_RegisterSound(c"sound/feedback/impressive.wav", true);
+    cx.cgs.media.excellentSound = trap_S_RegisterSound(c"sound/feedback/excellent.wav", true);
+    cx.cgs.media.deniedSound = trap_S_RegisterSound(c"sound/feedback/denied.wav", true);
+    cx.cgs.media.humiliationSound = trap_S_RegisterSound(c"sound/feedback/humiliation.wav", true);
+    cx.cgs.media.assistSound = trap_S_RegisterSound(c"sound/feedback/assist.wav", true);
+    cx.cgs.media.defendSound = trap_S_RegisterSound(c"sound/feedback/defense.wav", true);
     #[cfg(missionpack)]
     {
-        cgs.media.firstImpressiveSound = trap_S_RegisterSound(c"sound/feedback/first_impressive.wav", true);
-        cgs.media.firstExcellentSound = trap_S_RegisterSound(c"sound/feedback/first_excellent.wav", true);
-        cgs.media.firstHumiliationSound = trap_S_RegisterSound(c"sound/feedback/first_gauntlet.wav", true);
+        cx.cgs.media.firstImpressiveSound = trap_S_RegisterSound(c"sound/feedback/first_impressive.wav", true);
+        cx.cgs.media.firstExcellentSound = trap_S_RegisterSound(c"sound/feedback/first_excellent.wav", true);
+        cx.cgs.media.firstHumiliationSound = trap_S_RegisterSound(c"sound/feedback/first_gauntlet.wav", true);
     }
 
-    cgs.media.takenLeadSound = trap_S_RegisterSound(c"sound/feedback/takenlead.wav", true);
-    cgs.media.tiedLeadSound = trap_S_RegisterSound(c"sound/feedback/tiedlead.wav", true);
-    cgs.media.lostLeadSound = trap_S_RegisterSound(c"sound/feedback/lostlead.wav", true);
+    cx.cgs.media.takenLeadSound = trap_S_RegisterSound(c"sound/feedback/takenlead.wav", true);
+    cx.cgs.media.tiedLeadSound = trap_S_RegisterSound(c"sound/feedback/tiedlead.wav", true);
+    cx.cgs.media.lostLeadSound = trap_S_RegisterSound(c"sound/feedback/lostlead.wav", true);
 
     #[cfg(missionpack)]
     {
-        cgs.media.voteNow = trap_S_RegisterSound(c"sound/feedback/vote_now.wav", true);
-        cgs.media.votePassed = trap_S_RegisterSound(c"sound/feedback/vote_passed.wav", true);
-        cgs.media.voteFailed = trap_S_RegisterSound(c"sound/feedback/vote_failed.wav", true);
+        cx.cgs.media.voteNow = trap_S_RegisterSound(c"sound/feedback/vote_now.wav", true);
+        cx.cgs.media.votePassed = trap_S_RegisterSound(c"sound/feedback/vote_passed.wav", true);
+        cx.cgs.media.voteFailed = trap_S_RegisterSound(c"sound/feedback/vote_failed.wav", true);
     }
 
-    cgs.media.watrInSound = trap_S_RegisterSound(c"sound/player/watr_in.wav", false);
-    cgs.media.watrOutSound = trap_S_RegisterSound(c"sound/player/watr_out.wav", false);
-    cgs.media.watrUnSound = trap_S_RegisterSound(c"sound/player/watr_un.wav", false);
+    cx.cgs.media.watrInSound = trap_S_RegisterSound(c"sound/player/watr_in.wav", false);
+    cx.cgs.media.watrOutSound = trap_S_RegisterSound(c"sound/player/watr_out.wav", false);
+    cx.cgs.media.watrUnSound = trap_S_RegisterSound(c"sound/player/watr_un.wav", false);
 
-    cgs.media.jumpPadSound = trap_S_RegisterSound(c"sound/world/jumppad.wav", false);
+    cx.cgs.media.jumpPadSound = trap_S_RegisterSound(c"sound/world/jumppad.wav", false);
 
     for i in 0..4 {
         let steps: [(footstep_t, *const c_char); 7] = [
@@ -693,13 +699,13 @@ unsafe fn CG_RegisterSounds() {
         ];
         for (kind, fmt) in steps {
             com_sprintf!(name.as_mut_ptr(), name.len() as c_int, fmt, i + 1);
-            cgs.media.footsteps[kind as usize][i as usize] = trap_S_RegisterSound(cstr(name.as_ptr()), false);
+            cx.cgs.media.footsteps[kind as usize][i as usize] = trap_S_RegisterSound(cstr(name.as_ptr()), false);
         }
     }
 
     // only register the items that the server says we need
     // (a strcpy in the C: see the module comment)
-    Q_strncpyz(items.as_mut_ptr(), CG_ConfigString(CS_ITEMS as c_int), items.len() as c_int);
+    Q_strncpyz(items.as_mut_ptr(), CG_ConfigString(cx, CS_ITEMS as c_int), items.len() as c_int);
 
     let mut i: c_int = 1;
     while i < bg_numItems {
@@ -710,54 +716,54 @@ unsafe fn CG_RegisterSounds() {
     }
 
     for i in 1..MAX_SOUNDS as c_int {
-        let soundName = CG_ConfigString(CS_SOUNDS as c_int + i);
+        let soundName = CG_ConfigString(cx, CS_SOUNDS as c_int + i);
         if *soundName == 0 {
             break;
         }
         if *soundName == b'*' as c_char {
             continue; // custom sound
         }
-        cgs.gameSounds[i as usize] = trap_S_RegisterSound(cstr(soundName), false);
+        cx.cgs.gameSounds[i as usize] = trap_S_RegisterSound(cstr(soundName), false);
     }
 
     // FIXME: only needed with item
-    cgs.media.flightSound = trap_S_RegisterSound(c"sound/items/flight.wav", false);
-    cgs.media.medkitSound = trap_S_RegisterSound(c"sound/items/use_medkit.wav", false);
-    cgs.media.quadSound = trap_S_RegisterSound(c"sound/items/damage3.wav", false);
-    cgs.media.sfx_ric1 = trap_S_RegisterSound(c"sound/weapons/machinegun/ric1.wav", false);
-    cgs.media.sfx_ric2 = trap_S_RegisterSound(c"sound/weapons/machinegun/ric2.wav", false);
-    cgs.media.sfx_ric3 = trap_S_RegisterSound(c"sound/weapons/machinegun/ric3.wav", false);
-    cgs.media.sfx_railg = trap_S_RegisterSound(c"sound/weapons/railgun/railgf1a.wav", false);
-    cgs.media.sfx_rockexp = trap_S_RegisterSound(c"sound/weapons/rocket/rocklx1a.wav", false);
-    cgs.media.sfx_plasmaexp = trap_S_RegisterSound(c"sound/weapons/plasma/plasmx1a.wav", false);
+    cx.cgs.media.flightSound = trap_S_RegisterSound(c"sound/items/flight.wav", false);
+    cx.cgs.media.medkitSound = trap_S_RegisterSound(c"sound/items/use_medkit.wav", false);
+    cx.cgs.media.quadSound = trap_S_RegisterSound(c"sound/items/damage3.wav", false);
+    cx.cgs.media.sfx_ric1 = trap_S_RegisterSound(c"sound/weapons/machinegun/ric1.wav", false);
+    cx.cgs.media.sfx_ric2 = trap_S_RegisterSound(c"sound/weapons/machinegun/ric2.wav", false);
+    cx.cgs.media.sfx_ric3 = trap_S_RegisterSound(c"sound/weapons/machinegun/ric3.wav", false);
+    cx.cgs.media.sfx_railg = trap_S_RegisterSound(c"sound/weapons/railgun/railgf1a.wav", false);
+    cx.cgs.media.sfx_rockexp = trap_S_RegisterSound(c"sound/weapons/rocket/rocklx1a.wav", false);
+    cx.cgs.media.sfx_plasmaexp = trap_S_RegisterSound(c"sound/weapons/plasma/plasmx1a.wav", false);
     #[cfg(missionpack)]
     {
-        cgs.media.sfx_proxexp = trap_S_RegisterSound(c"sound/weapons/proxmine/wstbexpl.wav", false);
-        cgs.media.sfx_nghit = trap_S_RegisterSound(c"sound/weapons/nailgun/wnalimpd.wav", false);
-        cgs.media.sfx_nghitflesh = trap_S_RegisterSound(c"sound/weapons/nailgun/wnalimpl.wav", false);
-        cgs.media.sfx_nghitmetal = trap_S_RegisterSound(c"sound/weapons/nailgun/wnalimpm.wav", false);
-        cgs.media.sfx_chghit = trap_S_RegisterSound(c"sound/weapons/vulcan/wvulimpd.wav", false);
-        cgs.media.sfx_chghitflesh = trap_S_RegisterSound(c"sound/weapons/vulcan/wvulimpl.wav", false);
-        cgs.media.sfx_chghitmetal = trap_S_RegisterSound(c"sound/weapons/vulcan/wvulimpm.wav", false);
-        cgs.media.weaponHoverSound = trap_S_RegisterSound(c"sound/weapons/weapon_hover.wav", false);
-        cgs.media.kamikazeExplodeSound = trap_S_RegisterSound(c"sound/items/kam_explode.wav", false);
-        cgs.media.kamikazeImplodeSound = trap_S_RegisterSound(c"sound/items/kam_implode.wav", false);
-        cgs.media.kamikazeFarSound = trap_S_RegisterSound(c"sound/items/kam_explode_far.wav", false);
-        cgs.media.winnerSound = trap_S_RegisterSound(c"sound/feedback/voc_youwin.wav", false);
-        cgs.media.loserSound = trap_S_RegisterSound(c"sound/feedback/voc_youlose.wav", false);
-        cgs.media.youSuckSound = trap_S_RegisterSound(c"sound/misc/yousuck.wav", false);
+        cx.cgs.media.sfx_proxexp = trap_S_RegisterSound(c"sound/weapons/proxmine/wstbexpl.wav", false);
+        cx.cgs.media.sfx_nghit = trap_S_RegisterSound(c"sound/weapons/nailgun/wnalimpd.wav", false);
+        cx.cgs.media.sfx_nghitflesh = trap_S_RegisterSound(c"sound/weapons/nailgun/wnalimpl.wav", false);
+        cx.cgs.media.sfx_nghitmetal = trap_S_RegisterSound(c"sound/weapons/nailgun/wnalimpm.wav", false);
+        cx.cgs.media.sfx_chghit = trap_S_RegisterSound(c"sound/weapons/vulcan/wvulimpd.wav", false);
+        cx.cgs.media.sfx_chghitflesh = trap_S_RegisterSound(c"sound/weapons/vulcan/wvulimpl.wav", false);
+        cx.cgs.media.sfx_chghitmetal = trap_S_RegisterSound(c"sound/weapons/vulcan/wvulimpm.wav", false);
+        cx.cgs.media.weaponHoverSound = trap_S_RegisterSound(c"sound/weapons/weapon_hover.wav", false);
+        cx.cgs.media.kamikazeExplodeSound = trap_S_RegisterSound(c"sound/items/kam_explode.wav", false);
+        cx.cgs.media.kamikazeImplodeSound = trap_S_RegisterSound(c"sound/items/kam_implode.wav", false);
+        cx.cgs.media.kamikazeFarSound = trap_S_RegisterSound(c"sound/items/kam_explode_far.wav", false);
+        cx.cgs.media.winnerSound = trap_S_RegisterSound(c"sound/feedback/voc_youwin.wav", false);
+        cx.cgs.media.loserSound = trap_S_RegisterSound(c"sound/feedback/voc_youlose.wav", false);
+        cx.cgs.media.youSuckSound = trap_S_RegisterSound(c"sound/misc/yousuck.wav", false);
 
-        cgs.media.wstbimplSound = trap_S_RegisterSound(c"sound/weapons/proxmine/wstbimpl.wav", false);
-        cgs.media.wstbimpmSound = trap_S_RegisterSound(c"sound/weapons/proxmine/wstbimpm.wav", false);
-        cgs.media.wstbimpdSound = trap_S_RegisterSound(c"sound/weapons/proxmine/wstbimpd.wav", false);
-        cgs.media.wstbactvSound = trap_S_RegisterSound(c"sound/weapons/proxmine/wstbactv.wav", false);
+        cx.cgs.media.wstbimplSound = trap_S_RegisterSound(c"sound/weapons/proxmine/wstbimpl.wav", false);
+        cx.cgs.media.wstbimpmSound = trap_S_RegisterSound(c"sound/weapons/proxmine/wstbimpm.wav", false);
+        cx.cgs.media.wstbimpdSound = trap_S_RegisterSound(c"sound/weapons/proxmine/wstbimpd.wav", false);
+        cx.cgs.media.wstbactvSound = trap_S_RegisterSound(c"sound/weapons/proxmine/wstbactv.wav", false);
     }
 
-    cgs.media.regenSound = trap_S_RegisterSound(c"sound/items/regen.wav", false);
-    cgs.media.protectSound = trap_S_RegisterSound(c"sound/items/protect3.wav", false);
-    cgs.media.n_healthSound = trap_S_RegisterSound(c"sound/items/n_health.wav", false);
-    cgs.media.hgrenb1aSound = trap_S_RegisterSound(c"sound/weapons/grenade/hgrenb1a.wav", false);
-    cgs.media.hgrenb2aSound = trap_S_RegisterSound(c"sound/weapons/grenade/hgrenb2a.wav", false);
+    cx.cgs.media.regenSound = trap_S_RegisterSound(c"sound/items/regen.wav", false);
+    cx.cgs.media.protectSound = trap_S_RegisterSound(c"sound/items/protect3.wav", false);
+    cx.cgs.media.n_healthSound = trap_S_RegisterSound(c"sound/items/n_health.wav", false);
+    cx.cgs.media.hgrenb1aSound = trap_S_RegisterSound(c"sound/weapons/grenade/hgrenb1a.wav", false);
+    cx.cgs.media.hgrenb2aSound = trap_S_RegisterSound(c"sound/weapons/grenade/hgrenb2a.wav", false);
 
     #[cfg(missionpack)]
     {
@@ -807,271 +813,283 @@ const sb_nums: [&[u8]; 11] = [
 
 /// CG_RegisterGraphics: this function may execute for a couple of minutes
 /// with a slow disk.
-unsafe fn CG_RegisterGraphics() {
+unsafe fn CG_RegisterGraphics(mut cx: Cx) {
     let mut items = [0 as c_char; MAX_ITEMS as usize + 1];
 
     // clear any references to old media
-    std::ptr::write_bytes(addr_of_mut!(cg.refdef), 0, 1);
+    std::ptr::write_bytes(addr_of_mut!(cx.cg.refdef), 0, 1);
     trap_R_ClearScene();
 
-    CG_LoadingString(cgs.mapname.as_ptr());
+    CG_LoadingString(cx, cx.cgs.mapname.as_ptr());
 
-    trap_R_LoadWorldMap(cstr(cgs.mapname.as_ptr()));
+    trap_R_LoadWorldMap(cstr(cx.cgs.mapname.as_ptr()));
 
     // precache status bar pics
-    CG_LoadingString(c!("game media"));
+    CG_LoadingString(cx, c!("game media"));
 
     for i in 0..11 {
-        cgs.media.numberShaders[i] = trap_R_RegisterShader(cstr(sb_nums[i].as_ptr() as *const c_char));
+        cx.cgs.media.numberShaders[i] = trap_R_RegisterShader(cstr(sb_nums[i].as_ptr() as *const c_char));
     }
 
-    cgs.media.botSkillShaders[0] = trap_R_RegisterShader(c"menu/art/skill1.tga");
-    cgs.media.botSkillShaders[1] = trap_R_RegisterShader(c"menu/art/skill2.tga");
-    cgs.media.botSkillShaders[2] = trap_R_RegisterShader(c"menu/art/skill3.tga");
-    cgs.media.botSkillShaders[3] = trap_R_RegisterShader(c"menu/art/skill4.tga");
-    cgs.media.botSkillShaders[4] = trap_R_RegisterShader(c"menu/art/skill5.tga");
+    cx.cgs.media.botSkillShaders[0] = trap_R_RegisterShader(c"menu/art/skill1.tga");
+    cx.cgs.media.botSkillShaders[1] = trap_R_RegisterShader(c"menu/art/skill2.tga");
+    cx.cgs.media.botSkillShaders[2] = trap_R_RegisterShader(c"menu/art/skill3.tga");
+    cx.cgs.media.botSkillShaders[3] = trap_R_RegisterShader(c"menu/art/skill4.tga");
+    cx.cgs.media.botSkillShaders[4] = trap_R_RegisterShader(c"menu/art/skill5.tga");
 
-    cgs.media.viewBloodShader = trap_R_RegisterShader(c"viewBloodBlend");
+    cx.cgs.media.viewBloodShader = trap_R_RegisterShader(c"viewBloodBlend");
 
-    cgs.media.deferShader = trap_R_RegisterShaderNoMip(c"gfx/2d/defer.tga");
+    cx.cgs.media.deferShader = trap_R_RegisterShaderNoMip(c"gfx/2d/defer.tga");
 
-    cgs.media.scoreboardName = trap_R_RegisterShaderNoMip(c"menu/tab/name.tga");
-    cgs.media.scoreboardPing = trap_R_RegisterShaderNoMip(c"menu/tab/ping.tga");
-    cgs.media.scoreboardScore = trap_R_RegisterShaderNoMip(c"menu/tab/score.tga");
-    cgs.media.scoreboardTime = trap_R_RegisterShaderNoMip(c"menu/tab/time.tga");
+    cx.cgs.media.scoreboardName = trap_R_RegisterShaderNoMip(c"menu/tab/name.tga");
+    cx.cgs.media.scoreboardPing = trap_R_RegisterShaderNoMip(c"menu/tab/ping.tga");
+    cx.cgs.media.scoreboardScore = trap_R_RegisterShaderNoMip(c"menu/tab/score.tga");
+    cx.cgs.media.scoreboardTime = trap_R_RegisterShaderNoMip(c"menu/tab/time.tga");
 
-    cgs.media.smokePuffShader = trap_R_RegisterShader(c"smokePuff");
-    cgs.media.smokePuffRageProShader = trap_R_RegisterShader(c"smokePuffRagePro");
-    cgs.media.shotgunSmokePuffShader = trap_R_RegisterShader(c"shotgunSmokePuff");
+    cx.cgs.media.smokePuffShader = trap_R_RegisterShader(c"smokePuff");
+    cx.cgs.media.smokePuffRageProShader = trap_R_RegisterShader(c"smokePuffRagePro");
+    cx.cgs.media.shotgunSmokePuffShader = trap_R_RegisterShader(c"shotgunSmokePuff");
     #[cfg(missionpack)]
     {
-        cgs.media.nailPuffShader = trap_R_RegisterShader(c"nailtrail");
-        cgs.media.blueProxMine = trap_R_RegisterModel(c"models/weaphits/proxmineb.md3");
+        cx.cgs.media.nailPuffShader = trap_R_RegisterShader(c"nailtrail");
+        cx.cgs.media.blueProxMine = trap_R_RegisterModel(c"models/weaphits/proxmineb.md3");
     }
-    cgs.media.plasmaBallShader = trap_R_RegisterShader(c"sprites/plasma1");
-    cgs.media.bloodTrailShader = trap_R_RegisterShader(c"bloodTrail");
-    cgs.media.lagometerShader = trap_R_RegisterShader(c"lagometer");
-    cgs.media.connectionShader = trap_R_RegisterShader(c"disconnected");
+    cx.cgs.media.plasmaBallShader = trap_R_RegisterShader(c"sprites/plasma1");
+    cx.cgs.media.bloodTrailShader = trap_R_RegisterShader(c"bloodTrail");
+    cx.cgs.media.lagometerShader = trap_R_RegisterShader(c"lagometer");
+    cx.cgs.media.connectionShader = trap_R_RegisterShader(c"disconnected");
 
-    cgs.media.waterBubbleShader = trap_R_RegisterShader(c"waterBubble");
+    cx.cgs.media.waterBubbleShader = trap_R_RegisterShader(c"waterBubble");
 
-    cgs.media.tracerShader = trap_R_RegisterShader(c"gfx/misc/tracer");
-    cgs.media.selectShader = trap_R_RegisterShader(c"gfx/2d/select");
+    cx.cgs.media.tracerShader = trap_R_RegisterShader(c"gfx/misc/tracer");
+    cx.cgs.media.selectShader = trap_R_RegisterShader(c"gfx/2d/select");
 
     for i in 0..NUM_CROSSHAIRS as c_int {
-        cgs.media.crosshairShader[i as usize] = trap_R_RegisterShader(cstr(va!(c!("gfx/2d/crosshair%c"), b'a' as c_int + i)));
+        cx.cgs.media.crosshairShader[i as usize] =
+            trap_R_RegisterShader(cstr(va!(c!("gfx/2d/crosshair%c"), b'a' as c_int + i)));
     }
 
-    cgs.media.backTileShader = trap_R_RegisterShader(c"gfx/2d/backtile");
-    cgs.media.noammoShader = trap_R_RegisterShader(c"icons/noammo");
+    cx.cgs.media.backTileShader = trap_R_RegisterShader(c"gfx/2d/backtile");
+    cx.cgs.media.noammoShader = trap_R_RegisterShader(c"icons/noammo");
 
     // powerup shaders
-    cgs.media.quadShader = trap_R_RegisterShader(c"powerups/quad");
-    cgs.media.quadWeaponShader = trap_R_RegisterShader(c"powerups/quadWeapon");
-    cgs.media.battleSuitShader = trap_R_RegisterShader(c"powerups/battleSuit");
-    cgs.media.battleWeaponShader = trap_R_RegisterShader(c"powerups/battleWeapon");
-    cgs.media.invisShader = trap_R_RegisterShader(c"powerups/invisibility");
-    cgs.media.regenShader = trap_R_RegisterShader(c"powerups/regen");
-    cgs.media.hastePuffShader = trap_R_RegisterShader(c"hasteSmokePuff");
+    cx.cgs.media.quadShader = trap_R_RegisterShader(c"powerups/quad");
+    cx.cgs.media.quadWeaponShader = trap_R_RegisterShader(c"powerups/quadWeapon");
+    cx.cgs.media.battleSuitShader = trap_R_RegisterShader(c"powerups/battleSuit");
+    cx.cgs.media.battleWeaponShader = trap_R_RegisterShader(c"powerups/battleWeapon");
+    cx.cgs.media.invisShader = trap_R_RegisterShader(c"powerups/invisibility");
+    cx.cgs.media.regenShader = trap_R_RegisterShader(c"powerups/regen");
+    cx.cgs.media.hastePuffShader = trap_R_RegisterShader(c"hasteSmokePuff");
 
-    if mp_else!(cgs.gametype == GT_CTF || cgs.gametype == GT_1FCTF || cgs.gametype == GT_HARVESTER || cg_buildScript.integer != 0, cgs.gametype == GT_CTF || cg_buildScript.integer != 0) {
-        cgs.media.redCubeModel = trap_R_RegisterModel(c"models/powerups/orb/r_orb.md3");
-        cgs.media.blueCubeModel = trap_R_RegisterModel(c"models/powerups/orb/b_orb.md3");
-        cgs.media.redCubeIcon = trap_R_RegisterShader(c"icons/skull_red");
-        cgs.media.blueCubeIcon = trap_R_RegisterShader(c"icons/skull_blue");
+    if mp_else!(
+        cx.cgs.gametype == GT_CTF
+            || cx.cgs.gametype == GT_1FCTF
+            || cx.cgs.gametype == GT_HARVESTER
+            || cx.cv.cg_buildScript.integer != 0,
+        cx.cgs.gametype == GT_CTF || cx.cv.cg_buildScript.integer != 0
+    ) {
+        cx.cgs.media.redCubeModel = trap_R_RegisterModel(c"models/powerups/orb/r_orb.md3");
+        cx.cgs.media.blueCubeModel = trap_R_RegisterModel(c"models/powerups/orb/b_orb.md3");
+        cx.cgs.media.redCubeIcon = trap_R_RegisterShader(c"icons/skull_red");
+        cx.cgs.media.blueCubeIcon = trap_R_RegisterShader(c"icons/skull_blue");
     }
 
-    if mp_else!(cgs.gametype == GT_CTF || cgs.gametype == GT_1FCTF || cgs.gametype == GT_HARVESTER || cg_buildScript.integer != 0, cgs.gametype == GT_CTF || cg_buildScript.integer != 0) {
-        cgs.media.redFlagModel = trap_R_RegisterModel(c"models/flags/r_flag.md3");
-        cgs.media.blueFlagModel = trap_R_RegisterModel(c"models/flags/b_flag.md3");
-        cgs.media.redFlagShader[0] = trap_R_RegisterShaderNoMip(c"icons/iconf_red1");
-        cgs.media.redFlagShader[1] = trap_R_RegisterShaderNoMip(c"icons/iconf_red2");
-        cgs.media.redFlagShader[2] = trap_R_RegisterShaderNoMip(c"icons/iconf_red3");
-        cgs.media.blueFlagShader[0] = trap_R_RegisterShaderNoMip(c"icons/iconf_blu1");
-        cgs.media.blueFlagShader[1] = trap_R_RegisterShaderNoMip(c"icons/iconf_blu2");
-        cgs.media.blueFlagShader[2] = trap_R_RegisterShaderNoMip(c"icons/iconf_blu3");
+    if mp_else!(
+        cx.cgs.gametype == GT_CTF
+            || cx.cgs.gametype == GT_1FCTF
+            || cx.cgs.gametype == GT_HARVESTER
+            || cx.cv.cg_buildScript.integer != 0,
+        cx.cgs.gametype == GT_CTF || cx.cv.cg_buildScript.integer != 0
+    ) {
+        cx.cgs.media.redFlagModel = trap_R_RegisterModel(c"models/flags/r_flag.md3");
+        cx.cgs.media.blueFlagModel = trap_R_RegisterModel(c"models/flags/b_flag.md3");
+        cx.cgs.media.redFlagShader[0] = trap_R_RegisterShaderNoMip(c"icons/iconf_red1");
+        cx.cgs.media.redFlagShader[1] = trap_R_RegisterShaderNoMip(c"icons/iconf_red2");
+        cx.cgs.media.redFlagShader[2] = trap_R_RegisterShaderNoMip(c"icons/iconf_red3");
+        cx.cgs.media.blueFlagShader[0] = trap_R_RegisterShaderNoMip(c"icons/iconf_blu1");
+        cx.cgs.media.blueFlagShader[1] = trap_R_RegisterShaderNoMip(c"icons/iconf_blu2");
+        cx.cgs.media.blueFlagShader[2] = trap_R_RegisterShaderNoMip(c"icons/iconf_blu3");
         #[cfg(missionpack)]
         {
-            cgs.media.flagPoleModel = trap_R_RegisterModel(c"models/flag2/flagpole.md3");
-            cgs.media.flagFlapModel = trap_R_RegisterModel(c"models/flag2/flagflap3.md3");
+            cx.cgs.media.flagPoleModel = trap_R_RegisterModel(c"models/flag2/flagpole.md3");
+            cx.cgs.media.flagFlapModel = trap_R_RegisterModel(c"models/flag2/flagflap3.md3");
 
-            cgs.media.redFlagFlapSkin = trap_R_RegisterSkin(c"models/flag2/red.skin");
-            cgs.media.blueFlagFlapSkin = trap_R_RegisterSkin(c"models/flag2/blue.skin");
-            cgs.media.neutralFlagFlapSkin = trap_R_RegisterSkin(c"models/flag2/white.skin");
+            cx.cgs.media.redFlagFlapSkin = trap_R_RegisterSkin(c"models/flag2/red.skin");
+            cx.cgs.media.blueFlagFlapSkin = trap_R_RegisterSkin(c"models/flag2/blue.skin");
+            cx.cgs.media.neutralFlagFlapSkin = trap_R_RegisterSkin(c"models/flag2/white.skin");
 
-            cgs.media.redFlagBaseModel = trap_R_RegisterModel(c"models/mapobjects/flagbase/red_base.md3");
-            cgs.media.blueFlagBaseModel = trap_R_RegisterModel(c"models/mapobjects/flagbase/blue_base.md3");
-            cgs.media.neutralFlagBaseModel = trap_R_RegisterModel(c"models/mapobjects/flagbase/ntrl_base.md3");
+            cx.cgs.media.redFlagBaseModel = trap_R_RegisterModel(c"models/mapobjects/flagbase/red_base.md3");
+            cx.cgs.media.blueFlagBaseModel = trap_R_RegisterModel(c"models/mapobjects/flagbase/blue_base.md3");
+            cx.cgs.media.neutralFlagBaseModel = trap_R_RegisterModel(c"models/mapobjects/flagbase/ntrl_base.md3");
         }
     }
 
     #[cfg(missionpack)]
     {
-        if cgs.gametype == GT_1FCTF || cg_buildScript.integer != 0 {
-            cgs.media.neutralFlagModel = trap_R_RegisterModel(c"models/flags/n_flag.md3");
-            cgs.media.flagShader[0] = trap_R_RegisterShaderNoMip(c"icons/iconf_neutral1");
-            cgs.media.flagShader[1] = trap_R_RegisterShaderNoMip(c"icons/iconf_red2");
-            cgs.media.flagShader[2] = trap_R_RegisterShaderNoMip(c"icons/iconf_blu2");
-            cgs.media.flagShader[3] = trap_R_RegisterShaderNoMip(c"icons/iconf_neutral3");
+        if cx.cgs.gametype == GT_1FCTF || cx.cv.cg_buildScript.integer != 0 {
+            cx.cgs.media.neutralFlagModel = trap_R_RegisterModel(c"models/flags/n_flag.md3");
+            cx.cgs.media.flagShader[0] = trap_R_RegisterShaderNoMip(c"icons/iconf_neutral1");
+            cx.cgs.media.flagShader[1] = trap_R_RegisterShaderNoMip(c"icons/iconf_red2");
+            cx.cgs.media.flagShader[2] = trap_R_RegisterShaderNoMip(c"icons/iconf_blu2");
+            cx.cgs.media.flagShader[3] = trap_R_RegisterShaderNoMip(c"icons/iconf_neutral3");
         }
 
-        if cgs.gametype == GT_OBELISK || cg_buildScript.integer != 0 {
-            cgs.media.overloadBaseModel = trap_R_RegisterModel(c"models/powerups/overload_base.md3");
-            cgs.media.overloadTargetModel = trap_R_RegisterModel(c"models/powerups/overload_target.md3");
-            cgs.media.overloadLightsModel = trap_R_RegisterModel(c"models/powerups/overload_lights.md3");
-            cgs.media.overloadEnergyModel = trap_R_RegisterModel(c"models/powerups/overload_energy.md3");
+        if cx.cgs.gametype == GT_OBELISK || cx.cv.cg_buildScript.integer != 0 {
+            cx.cgs.media.overloadBaseModel = trap_R_RegisterModel(c"models/powerups/overload_base.md3");
+            cx.cgs.media.overloadTargetModel = trap_R_RegisterModel(c"models/powerups/overload_target.md3");
+            cx.cgs.media.overloadLightsModel = trap_R_RegisterModel(c"models/powerups/overload_lights.md3");
+            cx.cgs.media.overloadEnergyModel = trap_R_RegisterModel(c"models/powerups/overload_energy.md3");
         }
 
-        if cgs.gametype == GT_HARVESTER || cg_buildScript.integer != 0 {
-            cgs.media.harvesterModel = trap_R_RegisterModel(c"models/powerups/harvester/harvester.md3");
-            cgs.media.harvesterRedSkin = trap_R_RegisterSkin(c"models/powerups/harvester/red.skin");
-            cgs.media.harvesterBlueSkin = trap_R_RegisterSkin(c"models/powerups/harvester/blue.skin");
-            cgs.media.harvesterNeutralModel = trap_R_RegisterModel(c"models/powerups/obelisk/obelisk.md3");
+        if cx.cgs.gametype == GT_HARVESTER || cx.cv.cg_buildScript.integer != 0 {
+            cx.cgs.media.harvesterModel = trap_R_RegisterModel(c"models/powerups/harvester/harvester.md3");
+            cx.cgs.media.harvesterRedSkin = trap_R_RegisterSkin(c"models/powerups/harvester/red.skin");
+            cx.cgs.media.harvesterBlueSkin = trap_R_RegisterSkin(c"models/powerups/harvester/blue.skin");
+            cx.cgs.media.harvesterNeutralModel = trap_R_RegisterModel(c"models/powerups/obelisk/obelisk.md3");
         }
 
-        cgs.media.redKamikazeShader = trap_R_RegisterShader(c"models/weaphits/kamikred");
-        cgs.media.dustPuffShader = trap_R_RegisterShader(c"hasteSmokePuff");
+        cx.cgs.media.redKamikazeShader = trap_R_RegisterShader(c"models/weaphits/kamikred");
+        cx.cgs.media.dustPuffShader = trap_R_RegisterShader(c"hasteSmokePuff");
     }
 
-    if cgs.gametype >= GT_TEAM || cg_buildScript.integer != 0 {
-        cgs.media.friendShader = trap_R_RegisterShader(c"sprites/foe");
-        cgs.media.redQuadShader = trap_R_RegisterShader(c"powerups/blueflag");
-        cgs.media.teamStatusBar = trap_R_RegisterShader(c"gfx/2d/colorbar.tga");
+    if cx.cgs.gametype >= GT_TEAM || cx.cv.cg_buildScript.integer != 0 {
+        cx.cgs.media.friendShader = trap_R_RegisterShader(c"sprites/foe");
+        cx.cgs.media.redQuadShader = trap_R_RegisterShader(c"powerups/blueflag");
+        cx.cgs.media.teamStatusBar = trap_R_RegisterShader(c"gfx/2d/colorbar.tga");
         #[cfg(missionpack)]
         {
-            cgs.media.blueKamikazeShader = trap_R_RegisterShader(c"models/weaphits/kamikblu");
+            cx.cgs.media.blueKamikazeShader = trap_R_RegisterShader(c"models/weaphits/kamikblu");
         }
     }
 
-    cgs.media.armorModel = trap_R_RegisterModel(c"models/powerups/armor/armor_yel.md3");
-    cgs.media.armorIcon = trap_R_RegisterShaderNoMip(c"icons/iconr_yellow");
+    cx.cgs.media.armorModel = trap_R_RegisterModel(c"models/powerups/armor/armor_yel.md3");
+    cx.cgs.media.armorIcon = trap_R_RegisterShaderNoMip(c"icons/iconr_yellow");
 
-    cgs.media.machinegunBrassModel = trap_R_RegisterModel(c"models/weapons2/shells/m_shell.md3");
-    cgs.media.shotgunBrassModel = trap_R_RegisterModel(c"models/weapons2/shells/s_shell.md3");
+    cx.cgs.media.machinegunBrassModel = trap_R_RegisterModel(c"models/weapons2/shells/m_shell.md3");
+    cx.cgs.media.shotgunBrassModel = trap_R_RegisterModel(c"models/weapons2/shells/s_shell.md3");
 
-    cgs.media.gibAbdomen = trap_R_RegisterModel(c"models/gibs/abdomen.md3");
-    cgs.media.gibArm = trap_R_RegisterModel(c"models/gibs/arm.md3");
-    cgs.media.gibChest = trap_R_RegisterModel(c"models/gibs/chest.md3");
-    cgs.media.gibFist = trap_R_RegisterModel(c"models/gibs/fist.md3");
-    cgs.media.gibFoot = trap_R_RegisterModel(c"models/gibs/foot.md3");
-    cgs.media.gibForearm = trap_R_RegisterModel(c"models/gibs/forearm.md3");
-    cgs.media.gibIntestine = trap_R_RegisterModel(c"models/gibs/intestine.md3");
-    cgs.media.gibLeg = trap_R_RegisterModel(c"models/gibs/leg.md3");
-    cgs.media.gibSkull = trap_R_RegisterModel(c"models/gibs/skull.md3");
-    cgs.media.gibBrain = trap_R_RegisterModel(c"models/gibs/brain.md3");
+    cx.cgs.media.gibAbdomen = trap_R_RegisterModel(c"models/gibs/abdomen.md3");
+    cx.cgs.media.gibArm = trap_R_RegisterModel(c"models/gibs/arm.md3");
+    cx.cgs.media.gibChest = trap_R_RegisterModel(c"models/gibs/chest.md3");
+    cx.cgs.media.gibFist = trap_R_RegisterModel(c"models/gibs/fist.md3");
+    cx.cgs.media.gibFoot = trap_R_RegisterModel(c"models/gibs/foot.md3");
+    cx.cgs.media.gibForearm = trap_R_RegisterModel(c"models/gibs/forearm.md3");
+    cx.cgs.media.gibIntestine = trap_R_RegisterModel(c"models/gibs/intestine.md3");
+    cx.cgs.media.gibLeg = trap_R_RegisterModel(c"models/gibs/leg.md3");
+    cx.cgs.media.gibSkull = trap_R_RegisterModel(c"models/gibs/skull.md3");
+    cx.cgs.media.gibBrain = trap_R_RegisterModel(c"models/gibs/brain.md3");
 
-    cgs.media.smoke2 = trap_R_RegisterModel(c"models/weapons2/shells/s_shell.md3");
+    cx.cgs.media.smoke2 = trap_R_RegisterModel(c"models/weapons2/shells/s_shell.md3");
 
-    cgs.media.balloonShader = trap_R_RegisterShader(c"sprites/balloon3");
+    cx.cgs.media.balloonShader = trap_R_RegisterShader(c"sprites/balloon3");
 
-    cgs.media.bloodExplosionShader = trap_R_RegisterShader(c"bloodExplosion");
+    cx.cgs.media.bloodExplosionShader = trap_R_RegisterShader(c"bloodExplosion");
 
-    cgs.media.bulletFlashModel = trap_R_RegisterModel(c"models/weaphits/bullet.md3");
-    cgs.media.ringFlashModel = trap_R_RegisterModel(c"models/weaphits/ring02.md3");
-    cgs.media.dishFlashModel = trap_R_RegisterModel(c"models/weaphits/boom01.md3");
+    cx.cgs.media.bulletFlashModel = trap_R_RegisterModel(c"models/weaphits/bullet.md3");
+    cx.cgs.media.ringFlashModel = trap_R_RegisterModel(c"models/weaphits/ring02.md3");
+    cx.cgs.media.dishFlashModel = trap_R_RegisterModel(c"models/weaphits/boom01.md3");
     #[cfg(missionpack)]
     {
-        cgs.media.teleportEffectModel = trap_R_RegisterModel(c"models/powerups/pop.md3");
+        cx.cgs.media.teleportEffectModel = trap_R_RegisterModel(c"models/powerups/pop.md3");
     }
     #[cfg(not(missionpack))]
     {
-        cgs.media.teleportEffectModel = trap_R_RegisterModel(c"models/misc/telep.md3");
-        cgs.media.teleportEffectShader = trap_R_RegisterShader(c"teleportEffect");
+        cx.cgs.media.teleportEffectModel = trap_R_RegisterModel(c"models/misc/telep.md3");
+        cx.cgs.media.teleportEffectShader = trap_R_RegisterShader(c"teleportEffect");
     }
     #[cfg(missionpack)]
     {
-        cgs.media.kamikazeEffectModel = trap_R_RegisterModel(c"models/weaphits/kamboom2.md3");
-        cgs.media.kamikazeShockWave = trap_R_RegisterModel(c"models/weaphits/kamwave.md3");
-        cgs.media.kamikazeHeadModel = trap_R_RegisterModel(c"models/powerups/kamikazi.md3");
-        cgs.media.kamikazeHeadTrail = trap_R_RegisterModel(c"models/powerups/trailtest.md3");
-        cgs.media.guardPowerupModel = trap_R_RegisterModel(c"models/powerups/guard_player.md3");
-        cgs.media.scoutPowerupModel = trap_R_RegisterModel(c"models/powerups/scout_player.md3");
-        cgs.media.doublerPowerupModel = trap_R_RegisterModel(c"models/powerups/doubler_player.md3");
-        cgs.media.ammoRegenPowerupModel = trap_R_RegisterModel(c"models/powerups/ammo_player.md3");
-        cgs.media.invulnerabilityImpactModel = trap_R_RegisterModel(c"models/powerups/shield/impact.md3");
-        cgs.media.invulnerabilityJuicedModel = trap_R_RegisterModel(c"models/powerups/shield/juicer.md3");
-        cgs.media.medkitUsageModel = trap_R_RegisterModel(c"models/powerups/regen.md3");
-        cgs.media.heartShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/selectedhealth.tga");
+        cx.cgs.media.kamikazeEffectModel = trap_R_RegisterModel(c"models/weaphits/kamboom2.md3");
+        cx.cgs.media.kamikazeShockWave = trap_R_RegisterModel(c"models/weaphits/kamwave.md3");
+        cx.cgs.media.kamikazeHeadModel = trap_R_RegisterModel(c"models/powerups/kamikazi.md3");
+        cx.cgs.media.kamikazeHeadTrail = trap_R_RegisterModel(c"models/powerups/trailtest.md3");
+        cx.cgs.media.guardPowerupModel = trap_R_RegisterModel(c"models/powerups/guard_player.md3");
+        cx.cgs.media.scoutPowerupModel = trap_R_RegisterModel(c"models/powerups/scout_player.md3");
+        cx.cgs.media.doublerPowerupModel = trap_R_RegisterModel(c"models/powerups/doubler_player.md3");
+        cx.cgs.media.ammoRegenPowerupModel = trap_R_RegisterModel(c"models/powerups/ammo_player.md3");
+        cx.cgs.media.invulnerabilityImpactModel = trap_R_RegisterModel(c"models/powerups/shield/impact.md3");
+        cx.cgs.media.invulnerabilityJuicedModel = trap_R_RegisterModel(c"models/powerups/shield/juicer.md3");
+        cx.cgs.media.medkitUsageModel = trap_R_RegisterModel(c"models/powerups/regen.md3");
+        cx.cgs.media.heartShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/selectedhealth.tga");
 
     }
 
-    cgs.media.invulnerabilityPowerupModel = trap_R_RegisterModel(c"models/powerups/shield/shield.md3");
-    cgs.media.medalImpressive = trap_R_RegisterShaderNoMip(c"medal_impressive");
-    cgs.media.medalExcellent = trap_R_RegisterShaderNoMip(c"medal_excellent");
-    cgs.media.medalGauntlet = trap_R_RegisterShaderNoMip(c"medal_gauntlet");
-    cgs.media.medalDefend = trap_R_RegisterShaderNoMip(c"medal_defend");
-    cgs.media.medalAssist = trap_R_RegisterShaderNoMip(c"medal_assist");
-    cgs.media.medalCapture = trap_R_RegisterShaderNoMip(c"medal_capture");
+    cx.cgs.media.invulnerabilityPowerupModel = trap_R_RegisterModel(c"models/powerups/shield/shield.md3");
+    cx.cgs.media.medalImpressive = trap_R_RegisterShaderNoMip(c"medal_impressive");
+    cx.cgs.media.medalExcellent = trap_R_RegisterShaderNoMip(c"medal_excellent");
+    cx.cgs.media.medalGauntlet = trap_R_RegisterShaderNoMip(c"medal_gauntlet");
+    cx.cgs.media.medalDefend = trap_R_RegisterShaderNoMip(c"medal_defend");
+    cx.cgs.media.medalAssist = trap_R_RegisterShaderNoMip(c"medal_assist");
+    cx.cgs.media.medalCapture = trap_R_RegisterShaderNoMip(c"medal_capture");
 
-    std::ptr::write_bytes(addr_of_mut!(cg_items), 0, 1);
-    std::ptr::write_bytes(addr_of_mut!(cg_weapons), 0, 1);
+    std::ptr::write_bytes(addr_of_mut!(cx.cg_items), 0, 1);
+    std::ptr::write_bytes(addr_of_mut!(cx.cg_weapons), 0, 1);
 
     // only register the items that the server says we need
     // (a strcpy in the C: see the module comment)
-    Q_strncpyz(items.as_mut_ptr(), CG_ConfigString(CS_ITEMS as c_int), items.len() as c_int);
+    Q_strncpyz(items.as_mut_ptr(), CG_ConfigString(cx, CS_ITEMS as c_int), items.len() as c_int);
 
     let mut i: c_int = 1;
     while i < bg_numItems {
-        if items[i as usize] == b'1' as c_char || cg_buildScript.integer != 0 {
-            CG_LoadingItem(i);
-            CG_RegisterItemVisuals(i);
+        if items[i as usize] == b'1' as c_char || cx.cv.cg_buildScript.integer != 0 {
+            CG_LoadingItem(cx, i);
+            CG_RegisterItemVisuals(cx, i);
         }
         i += 1;
     }
 
     // wall marks
-    cgs.media.bulletMarkShader = trap_R_RegisterShader(c"gfx/damage/bullet_mrk");
-    cgs.media.burnMarkShader = trap_R_RegisterShader(c"gfx/damage/burn_med_mrk");
-    cgs.media.holeMarkShader = trap_R_RegisterShader(c"gfx/damage/hole_lg_mrk");
-    cgs.media.energyMarkShader = trap_R_RegisterShader(c"gfx/damage/plasma_mrk");
-    cgs.media.shadowMarkShader = trap_R_RegisterShader(c"markShadow");
-    cgs.media.wakeMarkShader = trap_R_RegisterShader(c"wake");
-    cgs.media.bloodMarkShader = trap_R_RegisterShader(c"bloodMark");
+    cx.cgs.media.bulletMarkShader = trap_R_RegisterShader(c"gfx/damage/bullet_mrk");
+    cx.cgs.media.burnMarkShader = trap_R_RegisterShader(c"gfx/damage/burn_med_mrk");
+    cx.cgs.media.holeMarkShader = trap_R_RegisterShader(c"gfx/damage/hole_lg_mrk");
+    cx.cgs.media.energyMarkShader = trap_R_RegisterShader(c"gfx/damage/plasma_mrk");
+    cx.cgs.media.shadowMarkShader = trap_R_RegisterShader(c"markShadow");
+    cx.cgs.media.wakeMarkShader = trap_R_RegisterShader(c"wake");
+    cx.cgs.media.bloodMarkShader = trap_R_RegisterShader(c"bloodMark");
 
     // register the inline models
-    cgs.numInlineModels = trap_CM_NumInlineModels();
+    cx.cgs.numInlineModels = trap_CM_NumInlineModels();
     let mut i: c_int = 1;
-    while i < cgs.numInlineModels {
+    while i < cx.cgs.numInlineModels {
         let mut name = [0 as c_char; 10];
         let mut mins: vec3_t = [0.0; 3];
         let mut maxs: vec3_t = [0.0; 3];
 
         com_sprintf!(name.as_mut_ptr(), name.len() as c_int, c!("*%i"), i);
-        cgs.inlineDrawModel[i as usize] = trap_R_RegisterModel(cstr(name.as_ptr()));
-        trap_R_ModelBounds(cgs.inlineDrawModel[i as usize], &mut mins, &mut maxs);
+        cx.cgs.inlineDrawModel[i as usize] = trap_R_RegisterModel(cstr(name.as_ptr()));
+        trap_R_ModelBounds(cx.cgs.inlineDrawModel[i as usize], &mut mins, &mut maxs);
         for j in 0..3 {
-            cgs.inlineModelMidpoints[i as usize][j] =
-                (mins[j] as f64 + 0.5 * (maxs[j] - mins[j]) as f64) as f32;
+            cx.cgs.inlineModelMidpoints[i as usize][j] = (mins[j] as f64 + 0.5 * (maxs[j] - mins[j]) as f64) as f32;
         }
         i += 1;
     }
 
     // register all the server specified models
     for i in 1..MAX_MODELS as c_int {
-        let modelName = CG_ConfigString(CS_MODELS as c_int + i);
+        let modelName = CG_ConfigString(cx, CS_MODELS as c_int + i);
         if *modelName == 0 {
             break;
         }
-        cgs.gameModels[i as usize] = trap_R_RegisterModel(cstr(modelName));
+        cx.cgs.gameModels[i as usize] = trap_R_RegisterModel(cstr(modelName));
     }
 
     #[cfg(missionpack)]
     {
         // new stuff
-        cgs.media.patrolShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/patrol.tga");
-        cgs.media.assaultShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/assault.tga");
-        cgs.media.campShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/camp.tga");
-        cgs.media.followShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/follow.tga");
-        cgs.media.defendShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/defend.tga");
-        cgs.media.teamLeaderShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/team_leader.tga");
-        cgs.media.retrieveShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/retrieve.tga");
-        cgs.media.escortShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/escort.tga");
-        cgs.media.cursor = trap_R_RegisterShaderNoMip(c"menu/art/3_cursor2");
-        cgs.media.sizeCursor = trap_R_RegisterShaderNoMip(c"ui/assets/sizecursor.tga");
-        cgs.media.selectCursor = trap_R_RegisterShaderNoMip(c"ui/assets/selectcursor.tga");
-        cgs.media.flagShaders[0] = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/flag_in_base.tga");
-        cgs.media.flagShaders[1] = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/flag_capture.tga");
-        cgs.media.flagShaders[2] = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/flag_missing.tga");
+        cx.cgs.media.patrolShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/patrol.tga");
+        cx.cgs.media.assaultShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/assault.tga");
+        cx.cgs.media.campShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/camp.tga");
+        cx.cgs.media.followShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/follow.tga");
+        cx.cgs.media.defendShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/defend.tga");
+        cx.cgs.media.teamLeaderShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/team_leader.tga");
+        cx.cgs.media.retrieveShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/retrieve.tga");
+        cx.cgs.media.escortShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/escort.tga");
+        cx.cgs.media.cursor = trap_R_RegisterShaderNoMip(c"menu/art/3_cursor2");
+        cx.cgs.media.sizeCursor = trap_R_RegisterShaderNoMip(c"ui/assets/sizecursor.tga");
+        cx.cgs.media.selectCursor = trap_R_RegisterShaderNoMip(c"ui/assets/selectcursor.tga");
+        cx.cgs.media.flagShaders[0] = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/flag_in_base.tga");
+        cx.cgs.media.flagShaders[1] = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/flag_capture.tga");
+        cx.cgs.media.flagShaders[2] = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/flag_missing.tga");
 
         trap_R_RegisterModel(c"models/players/james/lower.md3");
         trap_R_RegisterModel(c"models/players/james/upper.md3");
@@ -1082,7 +1100,7 @@ unsafe fn CG_RegisterGraphics() {
         trap_R_RegisterModel(c"models/players/heads/janet/janet.md3");
 
     }
-    CG_ClearParticles();
+    CG_ClearParticles(cx);
     /*
     for (i=1; i<MAX_PARTICLES_AREAS; i++)
     {
@@ -1098,64 +1116,64 @@ unsafe fn CG_RegisterGraphics() {
 }
 
 /// CG_BuildSpectatorString
-pub unsafe extern "C" fn CG_BuildSpectatorString() {
-    cg.spectatorList[0] = 0;
+pub unsafe extern "C" fn CG_BuildSpectatorString(mut cx: Cx) {
+    cx.cg.spectatorList[0] = 0;
     for i in 0..MAX_CLIENTS as usize {
-        if cgs.clientinfo[i].infoValid != 0 && cgs.clientinfo[i].team == TEAM_SPECTATOR {
+        if cx.cgs.clientinfo[i].infoValid != 0 && cx.cgs.clientinfo[i].team == TEAM_SPECTATOR {
             Q_strcat(
-                cg.spectatorList.as_mut_ptr(),
-                cg.spectatorList.len() as c_int,
-                va!(c!("%s     "), cgs.clientinfo[i].name.as_ptr()),
+                cx.cg.spectatorList.as_mut_ptr(),
+                cx.cg.spectatorList.len() as c_int,
+                va!(c!("%s     "), cx.cgs.clientinfo[i].name.as_ptr()),
             );
         }
     }
-    let i = strlen(cg.spectatorList.as_ptr()) as c_int;
-    if i != cg.spectatorLen {
-        cg.spectatorLen = i;
-        cg.spectatorWidth = -1.0;
+    let i = strlen(cx.cg.spectatorList.as_ptr()) as c_int;
+    if i != cx.cg.spectatorLen {
+        cx.cg.spectatorLen = i;
+        cx.cg.spectatorWidth = -1.0;
     }
 }
 
 /// CG_RegisterClients
-unsafe fn CG_RegisterClients() {
-    CG_LoadingClient(cg.clientNum);
-    CG_NewClientInfo(cg.clientNum);
+unsafe fn CG_RegisterClients(cx: Cx) {
+    CG_LoadingClient(cx, cx.cg.clientNum);
+    CG_NewClientInfo(cx, cx.cg.clientNum);
 
     for i in 0..MAX_CLIENTS as c_int {
-        if cg.clientNum == i {
+        if cx.cg.clientNum == i {
             continue;
         }
 
-        let clientInfo = CG_ConfigString(CS_PLAYERS as c_int + i);
+        let clientInfo = CG_ConfigString(cx, CS_PLAYERS as c_int + i);
         if *clientInfo == 0 {
             continue;
         }
-        CG_LoadingClient(i);
-        CG_NewClientInfo(i);
+        CG_LoadingClient(cx, i);
+        CG_NewClientInfo(cx, i);
     }
-    CG_BuildSpectatorString();
+    CG_BuildSpectatorString(cx);
 }
 
 //===========================================================================
 
 /// CG_ConfigString
-pub unsafe extern "C" fn CG_ConfigString(index: c_int) -> *const c_char {
+pub unsafe extern "C" fn CG_ConfigString(cx: Cx, index: c_int) -> *const c_char {
     if index < 0 || index >= MAX_CONFIGSTRINGS as c_int {
         cg_error!(c!("CG_ConfigString: bad index: %i"), index);
     }
-    (addr_of!(cgs.gameState.stringData) as *const c_char)
-        .offset(*(addr_of!(cgs.gameState.stringOffsets) as *const c_int).offset(index as isize) as isize)
+    (addr_of!(cx.cgs.gameState.stringData) as *const c_char)
+        .offset(*(addr_of!(cx.cgs.gameState.stringOffsets) as *const c_int).offset(index as isize) as isize)
 }
 
 //==================================================================
 
 /// CG_StartMusic
-pub unsafe extern "C" fn CG_StartMusic() {
+pub unsafe extern "C" fn CG_StartMusic(cx: Cx) {
     let mut parm1 = [0 as c_char; MAX_QPATH as usize];
     let mut parm2 = [0 as c_char; MAX_QPATH as usize];
 
     // start the background music
-    let mut s = CG_ConfigString(CS_MUSIC as c_int) as *mut c_char;
+    let mut s = CG_ConfigString(cx, CS_MUSIC as c_int) as *mut c_char;
     Q_strncpyz(parm1.as_mut_ptr(), COM_Parse(&mut s), parm1.len() as c_int);
     Q_strncpyz(parm2.as_mut_ptr(), COM_Parse(&mut s), parm2.len() as c_int);
 
@@ -1174,7 +1192,7 @@ mod mp {
     // new hud stuff ( mission pack )
     // ==============================
     //
-    pub unsafe extern "C" fn CG_Asset_Parse(handle: c_int) -> qboolean {
+    pub unsafe extern "C" fn CG_Asset_Parse(mut cx: Cx, handle: c_int) -> qboolean {
         let mut token: pc_token_t = std::mem::zeroed();
         let mut tempStr: *const c_char = null();
         let is = |t: &pc_token_t, s: *const c_char| Q_stricmp(t.string.as_ptr(), s) == 0;
@@ -1201,7 +1219,7 @@ mod mp {
                 if PC_String_Parse(handle, &mut tempStr) == 0 || PC_Int_Parse(handle, &mut pointSize) == 0 {
                     return qfalse;
                 }
-                (cgDC.registerFont.unwrap())(tempStr, pointSize, &mut cgDC.Assets.textFont);
+                (cx.cgDC.registerFont.unwrap())(tempStr, pointSize, &mut cx.cgDC.Assets.textFont);
                 continue;
             }
 
@@ -1211,7 +1229,7 @@ mod mp {
                 if PC_String_Parse(handle, &mut tempStr) == 0 || PC_Int_Parse(handle, &mut pointSize) == 0 {
                     return qfalse;
                 }
-                (cgDC.registerFont.unwrap())(tempStr, pointSize, &mut cgDC.Assets.smallFont);
+                (cx.cgDC.registerFont.unwrap())(tempStr, pointSize, &mut cx.cgDC.Assets.smallFont);
                 continue;
             }
 
@@ -1221,7 +1239,7 @@ mod mp {
                 if PC_String_Parse(handle, &mut tempStr) == 0 || PC_Int_Parse(handle, &mut pointSize) == 0 {
                     return qfalse;
                 }
-                (cgDC.registerFont.unwrap())(tempStr, pointSize, &mut cgDC.Assets.bigFont);
+                (cx.cgDC.registerFont.unwrap())(tempStr, pointSize, &mut cx.cgDC.Assets.bigFont);
                 continue;
             }
 
@@ -1230,7 +1248,7 @@ mod mp {
                 if PC_String_Parse(handle, &mut tempStr) == 0 {
                     return qfalse;
                 }
-                cgDC.Assets.gradientBar = trap_R_RegisterShaderNoMip(cstr(tempStr));
+                cx.cgDC.Assets.gradientBar = trap_R_RegisterShaderNoMip(cstr(tempStr));
                 continue;
             }
 
@@ -1239,7 +1257,7 @@ mod mp {
                 if PC_String_Parse(handle, &mut tempStr) == 0 {
                     return qfalse;
                 }
-                cgDC.Assets.menuEnterSound = trap_S_RegisterSound(cstr(tempStr), false);
+                cx.cgDC.Assets.menuEnterSound = trap_S_RegisterSound(cstr(tempStr), false);
                 continue;
             }
 
@@ -1248,7 +1266,7 @@ mod mp {
                 if PC_String_Parse(handle, &mut tempStr) == 0 {
                     return qfalse;
                 }
-                cgDC.Assets.menuExitSound = trap_S_RegisterSound(cstr(tempStr), false);
+                cx.cgDC.Assets.menuExitSound = trap_S_RegisterSound(cstr(tempStr), false);
                 continue;
             }
 
@@ -1257,7 +1275,7 @@ mod mp {
                 if PC_String_Parse(handle, &mut tempStr) == 0 {
                     return qfalse;
                 }
-                cgDC.Assets.itemFocusSound = trap_S_RegisterSound(cstr(tempStr), false);
+                cx.cgDC.Assets.itemFocusSound = trap_S_RegisterSound(cstr(tempStr), false);
                 continue;
             }
 
@@ -1266,64 +1284,64 @@ mod mp {
                 if PC_String_Parse(handle, &mut tempStr) == 0 {
                     return qfalse;
                 }
-                cgDC.Assets.menuBuzzSound = trap_S_RegisterSound(cstr(tempStr), false);
+                cx.cgDC.Assets.menuBuzzSound = trap_S_RegisterSound(cstr(tempStr), false);
                 continue;
             }
 
             if is(&token, c!("cursor")) {
-                if PC_String_Parse(handle, &mut cgDC.Assets.cursorStr) == 0 {
+                if PC_String_Parse(handle, &mut cx.cgDC.Assets.cursorStr) == 0 {
                     return qfalse;
                 }
-                cgDC.Assets.cursor = trap_R_RegisterShaderNoMip(cstr(cgDC.Assets.cursorStr));
+                cx.cgDC.Assets.cursor = trap_R_RegisterShaderNoMip(cstr(cx.cgDC.Assets.cursorStr));
                 continue;
             }
 
             if is(&token, c!("fadeClamp")) {
-                if PC_Float_Parse(handle, &mut cgDC.Assets.fadeClamp) == 0 {
+                if PC_Float_Parse(handle, &mut cx.cgDC.Assets.fadeClamp) == 0 {
                     return qfalse;
                 }
                 continue;
             }
 
             if is(&token, c!("fadeCycle")) {
-                if PC_Int_Parse(handle, &mut cgDC.Assets.fadeCycle) == 0 {
+                if PC_Int_Parse(handle, &mut cx.cgDC.Assets.fadeCycle) == 0 {
                     return qfalse;
                 }
                 continue;
             }
 
             if is(&token, c!("fadeAmount")) {
-                if PC_Float_Parse(handle, &mut cgDC.Assets.fadeAmount) == 0 {
+                if PC_Float_Parse(handle, &mut cx.cgDC.Assets.fadeAmount) == 0 {
                     return qfalse;
                 }
                 continue;
             }
 
             if is(&token, c!("shadowX")) {
-                if PC_Float_Parse(handle, &mut cgDC.Assets.shadowX) == 0 {
+                if PC_Float_Parse(handle, &mut cx.cgDC.Assets.shadowX) == 0 {
                     return qfalse;
                 }
                 continue;
             }
 
             if is(&token, c!("shadowY")) {
-                if PC_Float_Parse(handle, &mut cgDC.Assets.shadowY) == 0 {
+                if PC_Float_Parse(handle, &mut cx.cgDC.Assets.shadowY) == 0 {
                     return qfalse;
                 }
                 continue;
             }
 
             if is(&token, c!("shadowColor")) {
-                if PC_Color_Parse(handle, &mut cgDC.Assets.shadowColor) == 0 {
+                if PC_Color_Parse(handle, &mut cx.cgDC.Assets.shadowColor) == 0 {
                     return qfalse;
                 }
-                cgDC.Assets.shadowFadeClamp = cgDC.Assets.shadowColor[3];
+                cx.cgDC.Assets.shadowFadeClamp = cx.cgDC.Assets.shadowColor[3];
                 continue;
             }
         }
     }
 
-    pub unsafe extern "C" fn CG_ParseMenu(menuFile: *const c_char) {
+    pub unsafe extern "C" fn CG_ParseMenu(cx: Cx, menuFile: *const c_char) {
         let mut token: pc_token_t = std::mem::zeroed();
 
         let mut handle = trap_PC_LoadSource(cstr(menuFile));
@@ -1354,7 +1372,7 @@ mod mp {
             }
 
             if Q_stricmp(token.string.as_ptr(), c!("assetGlobalDef")) == 0 {
-                if CG_Asset_Parse(handle) != 0 {
+                if CG_Asset_Parse(cx, handle) != 0 {
                     continue;
                 } else {
                     break;
@@ -1369,7 +1387,7 @@ mod mp {
         trap_PC_FreeSource(handle);
     }
 
-    pub unsafe extern "C" fn CG_Load_Menu(p: *mut *mut c_char) -> qboolean {
+    pub unsafe extern "C" fn CG_Load_Menu(cx: Cx, p: *mut *mut c_char) -> qboolean {
         let mut token = COM_ParseExt(p, qtrue);
 
         if *token != b'{' as c_char {
@@ -1387,15 +1405,13 @@ mod mp {
                 return qfalse;
             }
 
-            CG_ParseMenu(token);
+            CG_ParseMenu(cx, token);
         }
     }
 
-    static mut CG_LoadMenus_buf: [c_char; MAX_MENUDEFFILE as usize] = [0; MAX_MENUDEFFILE as usize];
-
-    pub unsafe extern "C" fn CG_LoadMenus(menuFile: *const c_char) {
+    pub unsafe extern "C" fn CG_LoadMenus(mut cx: Cx, menuFile: *const c_char) {
         let mut f: fileHandle_t = 0;
-        let buf = addr_of_mut!(CG_LoadMenus_buf) as *mut c_char;
+        let buf = addr_of_mut!(cx.CG_LoadMenus_buf) as *mut c_char;
 
         let start = trap_Milliseconds();
 
@@ -1453,7 +1469,7 @@ mod mp {
             }
 
             if Q_stricmp(token, c!("loadmenu")) == 0 {
-                if CG_Load_Menu(&mut p) != 0 {
+                if CG_Load_Menu(cx, &mut p) != 0 {
                     continue;
                 } else {
                     break;
@@ -1473,39 +1489,44 @@ mod mp {
         qfalse
     }
 
-    unsafe extern "C" fn CG_FeederCount(feederID: f32) -> c_int {
+    unsafe extern "C" fn CG_FeederCount(cx: Cx, feederID: f32) -> c_int {
         let mut count = 0;
         if feederID == FEEDER_REDTEAM_LIST as f32 {
-            for i in 0..cg.numScores.max(0) as usize {
-                if cg.scores[i].team == TEAM_RED {
+            for i in 0..cx.cg.numScores.max(0) as usize {
+                if cx.cg.scores[i].team == TEAM_RED {
                     count += 1;
                 }
             }
         } else if feederID == FEEDER_BLUETEAM_LIST as f32 {
-            for i in 0..cg.numScores.max(0) as usize {
-                if cg.scores[i].team == TEAM_BLUE {
+            for i in 0..cx.cg.numScores.max(0) as usize {
+                if cx.cg.scores[i].team == TEAM_BLUE {
                     count += 1;
                 }
             }
         } else if feederID == FEEDER_SCOREBOARD as f32 {
-            return cg.numScores;
+            return cx.cg.numScores;
         }
         count
     }
 
-    pub unsafe extern "C" fn CG_SetScoreSelection(p: *mut c_void) {
+    /// CG_FeederCount as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+    unsafe extern "C" fn CG_FeederCount_cb(feederID: f32) -> c_int {
+        CG_FeederCount(Cx::entry(), feederID)
+    }
+
+    pub unsafe extern "C" fn CG_SetScoreSelection(mut cx: Cx, p: *mut c_void) {
         let menu = p as *mut menuDef_t;
-        let ps = addr_of_mut!((*cg.snap).ps);
+        let ps = addr_of_mut!((*cx.cg.snap).ps);
         let mut red = 0;
         let mut blue = 0;
-        for i in 0..cg.numScores.max(0) {
-            if cg.scores[i as usize].team == TEAM_RED {
+        for i in 0..cx.cg.numScores.max(0) {
+            if cx.cg.scores[i as usize].team == TEAM_RED {
                 red += 1;
-            } else if cg.scores[i as usize].team == TEAM_BLUE {
+            } else if cx.cg.scores[i as usize].team == TEAM_BLUE {
                 blue += 1;
             }
-            if (*ps).clientNum == cg.scores[i as usize].client {
-                cg.selectedScore = i;
+            if (*ps).clientNum == cx.cg.scores[i as usize].client {
+                cx.cg.selectedScore = i;
             }
         }
 
@@ -1514,38 +1535,46 @@ mod mp {
             return;
         }
 
-        if cgs.gametype >= GT_TEAM {
+        if cx.cgs.gametype >= GT_TEAM {
             let mut feeder = FEEDER_REDTEAM_LIST as c_int;
             let mut i = red;
-            if cg.scores[cg.selectedScore as usize].team == TEAM_BLUE {
+            if cx.cg.scores[cx.cg.selectedScore as usize].team == TEAM_BLUE {
                 feeder = FEEDER_BLUETEAM_LIST as c_int;
                 i = blue;
             }
             Menu_SetFeederSelection(menu, feeder, i, null_mut());
         } else {
-            Menu_SetFeederSelection(menu, FEEDER_SCOREBOARD as c_int, cg.selectedScore, null_mut());
+            Menu_SetFeederSelection(menu, FEEDER_SCOREBOARD as c_int, cx.cg.selectedScore, null_mut());
         }
     }
 
     // FIXME: might need to cache this info
-    unsafe fn CG_InfoFromScoreIndex(index: c_int, team: c_int, scoreIndex: *mut c_int) -> *mut clientInfo_t {
-        if cgs.gametype >= GT_TEAM {
+    unsafe fn CG_InfoFromScoreIndex(
+        mut cx: Cx,
+        index: c_int,
+        team: c_int,
+        scoreIndex: *mut c_int,
+    ) -> *mut clientInfo_t {
+        if cx.cgs.gametype >= GT_TEAM {
             let mut count = 0;
-            for i in 0..cg.numScores.max(0) {
-                if cg.scores[i as usize].team as c_int == team {
+            for i in 0..cx.cg.numScores.max(0) {
+                if cx.cg.scores[i as usize].team as c_int == team {
                     if count == index {
                         *scoreIndex = i;
-                        return addr_of_mut!(cgs.clientinfo[cg.scores[i as usize].client as usize]);
+                        let slot = cx.cg.scores[i as usize].client as usize;
+                        return addr_of_mut!(cx.cgs.clientinfo[slot]);
                     }
                     count += 1;
                 }
             }
         }
         *scoreIndex = index;
-        addr_of_mut!(cgs.clientinfo[cg.scores[index as usize].client as usize])
+        let slot = cx.cg.scores[index as usize].client as usize;
+        addr_of_mut!(cx.cgs.clientinfo[slot])
     }
 
     unsafe extern "C" fn CG_FeederItemText(
+        mut cx: Cx,
         feederID: f32,
         index: c_int,
         column: c_int,
@@ -1562,8 +1591,8 @@ mod mp {
             team = TEAM_BLUE as c_int;
         }
 
-        let info = CG_InfoFromScoreIndex(index, team, &mut scoreIndex);
-        let sp = addr_of_mut!(cg.scores[scoreIndex as usize]);
+        let info = CG_InfoFromScoreIndex(cx, index, team, &mut scoreIndex);
+        let sp = addr_of_mut!(cx.cg.scores[scoreIndex as usize]);
 
         if !info.is_null() && (*info).infoValid != 0 {
             match column {
@@ -1571,7 +1600,7 @@ mod mp {
                     let flag = |pw: powerup_t| (*info).powerups & (1 << pw) != 0;
                     let icon = |pw: powerup_t| {
                         let item = BG_FindItemForPowerup(pw);
-                        cg_items[item.offset_from(addr_of_mut!(bg_itemlist) as *mut gitem_t) as usize].icon
+                        cx.cg_items[item.offset_from(addr_of_mut!(bg_itemlist) as *mut gitem_t) as usize].icon
                     };
                     if flag(PW_NEUTRALFLAG) {
                         *handle = icon(PW_NEUTRALFLAG);
@@ -1581,7 +1610,7 @@ mod mp {
                         *handle = icon(PW_BLUEFLAG);
                     } else {
                         if (*info).botSkill > 0 && (*info).botSkill <= 5 {
-                            *handle = cgs.media.botSkillShaders[((*info).botSkill - 1) as usize];
+                            *handle = cx.cgs.media.botSkillShaders[((*info).botSkill - 1) as usize];
                         } else if (*info).handicap < 100 {
                             return va!(c!("%i"), (*info).handicap);
                         }
@@ -1591,16 +1620,17 @@ mod mp {
                     if team == -1 {
                         return c!("");
                     } else {
-                        *handle = CG_StatusHandle((*info).teamTask);
+                        *handle = CG_StatusHandle(cx, (*info).teamTask);
                     }
                 }
                 2 => {
                     // the shift wraps as x86's (see the module comment)
-                    if (*cg.snap).ps.stats[STAT_CLIENTS_READY as usize] & 1i32.wrapping_shl((*sp).client as u32) != 0 {
+                    if (*cx.cg.snap).ps.stats[STAT_CLIENTS_READY as usize] & 1i32.wrapping_shl((*sp).client as u32) != 0
+                    {
                         return c!("Ready");
                     }
                     if team == -1 {
-                        if cgs.gametype == GT_TOURNAMENT {
+                        if cx.cgs.gametype == GT_TOURNAMENT {
                             return va!(c!("%i/%i"), (*info).wins, (*info).losses);
                         } else if (*info).infoValid != 0 && (*info).team == TEAM_SPECTATOR {
                             return c!("Spectator");
@@ -1629,25 +1659,40 @@ mod mp {
         c!("")
     }
 
+    /// CG_FeederItemText as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+    unsafe extern "C" fn CG_FeederItemText_cb(
+        feederID: f32,
+        index: c_int,
+        column: c_int,
+        handle: *mut qhandle_t,
+    ) -> *const c_char {
+        CG_FeederItemText(Cx::entry(), feederID, index, column, handle)
+    }
+
     unsafe extern "C" fn CG_FeederItemImage(_feederID: f32, _index: c_int) -> qhandle_t {
         0
     }
 
-    unsafe extern "C" fn CG_FeederSelection(feederID: f32, index: c_int) {
-        if cgs.gametype >= GT_TEAM {
+    unsafe extern "C" fn CG_FeederSelection(mut cx: Cx, feederID: f32, index: c_int) {
+        if cx.cgs.gametype >= GT_TEAM {
             let team = if feederID == FEEDER_REDTEAM_LIST as f32 { TEAM_RED } else { TEAM_BLUE };
             let mut count = 0;
-            for i in 0..cg.numScores.max(0) {
-                if cg.scores[i as usize].team == team {
+            for i in 0..cx.cg.numScores.max(0) {
+                if cx.cg.scores[i as usize].team == team {
                     if index == count {
-                        cg.selectedScore = i;
+                        cx.cg.selectedScore = i;
                     }
                     count += 1;
                 }
             }
         } else {
-            cg.selectedScore = index;
+            cx.cg.selectedScore = index;
         }
+    }
+
+    /// CG_FeederSelection as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+    unsafe extern "C" fn CG_FeederSelection_cb(feederID: f32, index: c_int) {
+        CG_FeederSelection(Cx::entry(), feederID, index)
     }
 
     unsafe extern "C" fn CG_Cvar_Get(cvar: *const c_char) -> f32 {
@@ -1657,6 +1702,7 @@ mod mp {
     }
 
     pub unsafe extern "C" fn CG_Text_PaintWithCursor(
+        cx: Cx,
         x: f32,
         y: f32,
         scale: f32,
@@ -1667,18 +1713,38 @@ mod mp {
         limit: c_int,
         style: c_int,
     ) {
-        CG_Text_Paint(x, y, scale, color, text, 0.0, limit, style);
+        CG_Text_Paint(cx, x, y, scale, color, text, 0.0, limit, style);
     }
 
-    unsafe extern "C" fn CG_OwnerDrawWidth(ownerDraw: c_int, scale: f32) -> c_int {
+    /// CG_Text_PaintWithCursor as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+    pub unsafe extern "C" fn CG_Text_PaintWithCursor_cb(
+        x: f32,
+        y: f32,
+        scale: f32,
+        color: *mut vec_t,
+        text: *const c_char,
+        cursorPos: c_int,
+        cursor: c_char,
+        limit: c_int,
+        style: c_int,
+    ) {
+        CG_Text_PaintWithCursor(Cx::entry(), x, y, scale, color, text, cursorPos, cursor, limit, style)
+    }
+
+    unsafe extern "C" fn CG_OwnerDrawWidth(cx: Cx, ownerDraw: c_int, scale: f32) -> c_int {
         match ownerDraw {
-            CG_GAME_TYPE => CG_Text_Width(CG_GameTypeString(), scale, 0),
-            CG_GAME_STATUS => CG_Text_Width(CG_GetGameStatusText(), scale, 0),
-            CG_KILLER => CG_Text_Width(CG_GetKillerText(), scale, 0),
-            CG_RED_NAME => CG_Text_Width(cg_redTeamName.string.as_ptr(), scale, 0),
-            CG_BLUE_NAME => CG_Text_Width(cg_blueTeamName.string.as_ptr(), scale, 0),
+            CG_GAME_TYPE => CG_Text_Width(cx, CG_GameTypeString(cx), scale, 0),
+            CG_GAME_STATUS => CG_Text_Width(cx, CG_GetGameStatusText(cx), scale, 0),
+            CG_KILLER => CG_Text_Width(cx, CG_GetKillerText(cx), scale, 0),
+            CG_RED_NAME => CG_Text_Width(cx, cx.cv.cg_redTeamName.string.as_ptr(), scale, 0),
+            CG_BLUE_NAME => CG_Text_Width(cx, cx.cv.cg_blueTeamName.string.as_ptr(), scale, 0),
             _ => 0,
         }
+    }
+
+    /// CG_OwnerDrawWidth as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+    unsafe extern "C" fn CG_OwnerDrawWidth_cb(ownerDraw: c_int, scale: f32) -> c_int {
+        CG_OwnerDrawWidth(Cx::entry(), ownerDraw, scale)
     }
 
     unsafe extern "C" fn CG_PlayCinematic(name: *const c_char, x: f32, y: f32, w: f32, h: f32) -> c_int {
@@ -1699,60 +1765,60 @@ mod mp {
     }
 
     /// CG_LoadHudMenu
-    pub unsafe extern "C" fn CG_LoadHudMenu() {
+    pub unsafe extern "C" fn CG_LoadHudMenu(mut cx: Cx) {
         let mut buff = [0 as c_char; 1024];
 
-        cgDC.registerShaderNoMip = Some(dc::trap_R_RegisterShaderNoMip);
-        cgDC.setColor = Some(dc::trap_R_SetColor);
-        cgDC.drawHandlePic = Some(CG_DrawPic);
-        cgDC.drawStretchPic = Some(dc::trap_R_DrawStretchPic);
-        cgDC.drawText = Some(CG_Text_Paint);
-        cgDC.textWidth = Some(CG_Text_Width);
-        cgDC.textHeight = Some(CG_Text_Height);
-        cgDC.registerModel = Some(dc::trap_R_RegisterModel);
-        cgDC.modelBounds = Some(dc::trap_R_ModelBounds);
-        cgDC.fillRect = Some(CG_FillRect);
-        cgDC.drawRect = Some(CG_DrawRect);
-        cgDC.drawSides = Some(CG_DrawSides);
-        cgDC.drawTopBottom = Some(CG_DrawTopBottom);
-        cgDC.clearScene = Some(dc::trap_R_ClearScene);
-        cgDC.addRefEntityToScene = Some(dc::trap_R_AddRefEntityToScene);
-        cgDC.renderScene = Some(dc::trap_R_RenderScene);
-        cgDC.registerFont = Some(dc::trap_R_RegisterFont);
-        cgDC.ownerDrawItem = Some(CG_OwnerDraw);
-        cgDC.getValue = Some(CG_GetValue);
-        cgDC.ownerDrawVisible = Some(CG_OwnerDrawVisible);
-        cgDC.runScript = Some(CG_RunMenuScript);
-        cgDC.getTeamColor = Some(CG_GetTeamColor);
-        cgDC.setCVar = Some(dc::trap_Cvar_Set);
-        cgDC.getCVarString = Some(dc::trap_Cvar_VariableStringBuffer);
-        cgDC.getCVarValue = Some(CG_Cvar_Get);
-        cgDC.drawTextWithCursor = Some(CG_Text_PaintWithCursor);
+        cx.cgDC.registerShaderNoMip = Some(dc::trap_R_RegisterShaderNoMip);
+        cx.cgDC.setColor = Some(dc::trap_R_SetColor);
+        cx.cgDC.drawHandlePic = Some(CG_DrawPic_cb);
+        cx.cgDC.drawStretchPic = Some(dc::trap_R_DrawStretchPic);
+        cx.cgDC.drawText = Some(CG_Text_Paint_cb);
+        cx.cgDC.textWidth = Some(CG_Text_Width_cb);
+        cx.cgDC.textHeight = Some(CG_Text_Height_cb);
+        cx.cgDC.registerModel = Some(dc::trap_R_RegisterModel);
+        cx.cgDC.modelBounds = Some(dc::trap_R_ModelBounds);
+        cx.cgDC.fillRect = Some(CG_FillRect_cb);
+        cx.cgDC.drawRect = Some(CG_DrawRect_cb);
+        cx.cgDC.drawSides = Some(CG_DrawSides_cb);
+        cx.cgDC.drawTopBottom = Some(CG_DrawTopBottom_cb);
+        cx.cgDC.clearScene = Some(dc::trap_R_ClearScene);
+        cx.cgDC.addRefEntityToScene = Some(dc::trap_R_AddRefEntityToScene);
+        cx.cgDC.renderScene = Some(dc::trap_R_RenderScene);
+        cx.cgDC.registerFont = Some(dc::trap_R_RegisterFont);
+        cx.cgDC.ownerDrawItem = Some(CG_OwnerDraw_cb);
+        cx.cgDC.getValue = Some(CG_GetValue_cb);
+        cx.cgDC.ownerDrawVisible = Some(CG_OwnerDrawVisible_cb);
+        cx.cgDC.runScript = Some(CG_RunMenuScript);
+        cx.cgDC.getTeamColor = Some(CG_GetTeamColor_cb);
+        cx.cgDC.setCVar = Some(dc::trap_Cvar_Set);
+        cx.cgDC.getCVarString = Some(dc::trap_Cvar_VariableStringBuffer);
+        cx.cgDC.getCVarValue = Some(CG_Cvar_Get);
+        cx.cgDC.drawTextWithCursor = Some(CG_Text_PaintWithCursor_cb);
         //cgDC.setOverstrikeMode = &trap_Key_SetOverstrikeMode;
         //cgDC.getOverstrikeMode = &trap_Key_GetOverstrikeMode;
-        cgDC.startLocalSound = Some(dc::trap_S_StartLocalSound);
-        cgDC.ownerDrawHandleKey = Some(CG_OwnerDrawHandleKey);
-        cgDC.feederCount = Some(CG_FeederCount);
-        cgDC.feederItemImage = Some(CG_FeederItemImage);
-        cgDC.feederItemText = Some(CG_FeederItemText);
-        cgDC.feederSelection = Some(CG_FeederSelection);
+        cx.cgDC.startLocalSound = Some(dc::trap_S_StartLocalSound);
+        cx.cgDC.ownerDrawHandleKey = Some(CG_OwnerDrawHandleKey);
+        cx.cgDC.feederCount = Some(CG_FeederCount_cb);
+        cx.cgDC.feederItemImage = Some(CG_FeederItemImage);
+        cx.cgDC.feederItemText = Some(CG_FeederItemText_cb);
+        cx.cgDC.feederSelection = Some(CG_FeederSelection_cb);
         //cgDC.setBinding = &trap_Key_SetBinding;
         //cgDC.getBindingBuf = &trap_Key_GetBindingBuf;
         //cgDC.keynumToStringBuf = &trap_Key_KeynumToStringBuf;
         //cgDC.executeText = &trap_Cmd_ExecuteText;
-        cgDC.Error = Some(Com_Error);
-        cgDC.Print = Some(Com_Printf);
-        cgDC.ownerDrawWidth = Some(CG_OwnerDrawWidth);
+        cx.cgDC.Error = Some(Com_Error);
+        cx.cgDC.Print = Some(Com_Printf);
+        cx.cgDC.ownerDrawWidth = Some(CG_OwnerDrawWidth_cb);
         //cgDC.Pause = &CG_Pause;
-        cgDC.registerSound = Some(dc::trap_S_RegisterSound);
-        cgDC.startBackgroundTrack = Some(dc::trap_S_StartBackgroundTrack);
-        cgDC.stopBackgroundTrack = Some(dc::trap_S_StopBackgroundTrack);
-        cgDC.playCinematic = Some(CG_PlayCinematic);
-        cgDC.stopCinematic = Some(CG_StopCinematic);
-        cgDC.drawCinematic = Some(CG_DrawCinematic);
-        cgDC.runCinematicFrame = Some(CG_RunCinematicFrame);
+        cx.cgDC.registerSound = Some(dc::trap_S_RegisterSound);
+        cx.cgDC.startBackgroundTrack = Some(dc::trap_S_StartBackgroundTrack);
+        cx.cgDC.stopBackgroundTrack = Some(dc::trap_S_StopBackgroundTrack);
+        cx.cgDC.playCinematic = Some(CG_PlayCinematic);
+        cx.cgDC.stopCinematic = Some(CG_StopCinematic);
+        cx.cgDC.drawCinematic = Some(CG_DrawCinematic);
+        cx.cgDC.runCinematicFrame = Some(CG_RunCinematicFrame);
 
-        Init_Display(addr_of_mut!(cgDC));
+        Init_Display(addr_of_mut!(cx.cgDC));
 
         Menu_Reset();
 
@@ -1762,141 +1828,145 @@ mod mp {
             hudSet = c!("ui/hud.txt");
         }
 
-        CG_LoadMenus(hudSet);
+        CG_LoadMenus(cx, hudSet);
     }
 
     /// CG_AssetCache
-    pub unsafe extern "C" fn CG_AssetCache() {
+    pub unsafe extern "C" fn CG_AssetCache(mut cx: Cx) {
         //if (Assets.textFont == NULL) {
         //  trap_R_RegisterFont("fonts/arial.ttf", 72, &Assets.textFont);
         //}
         //Assets.background = trap_R_RegisterShaderNoMip( ASSET_BACKGROUND );
         //Com_Printf("Menu Size: %i bytes\n", sizeof(Menus));
-        cgDC.Assets.gradientBar = trap_R_RegisterShaderNoMip(cstr(ASSET_GRADIENTBAR.as_ptr() as *const c_char));
-        cgDC.Assets.fxBasePic = trap_R_RegisterShaderNoMip(cstr(ART_FX_BASE.as_ptr() as *const c_char));
-        cgDC.Assets.fxPic[0] = trap_R_RegisterShaderNoMip(cstr(ART_FX_RED.as_ptr() as *const c_char));
-        cgDC.Assets.fxPic[1] = trap_R_RegisterShaderNoMip(cstr(ART_FX_YELLOW.as_ptr() as *const c_char));
-        cgDC.Assets.fxPic[2] = trap_R_RegisterShaderNoMip(cstr(ART_FX_GREEN.as_ptr() as *const c_char));
-        cgDC.Assets.fxPic[3] = trap_R_RegisterShaderNoMip(cstr(ART_FX_TEAL.as_ptr() as *const c_char));
-        cgDC.Assets.fxPic[4] = trap_R_RegisterShaderNoMip(cstr(ART_FX_BLUE.as_ptr() as *const c_char));
-        cgDC.Assets.fxPic[5] = trap_R_RegisterShaderNoMip(cstr(ART_FX_CYAN.as_ptr() as *const c_char));
-        cgDC.Assets.fxPic[6] = trap_R_RegisterShaderNoMip(cstr(ART_FX_WHITE.as_ptr() as *const c_char));
-        cgDC.Assets.scrollBar = trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLLBAR.as_ptr() as *const c_char));
-        cgDC.Assets.scrollBarArrowDown = trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLLBAR_ARROWDOWN.as_ptr() as *const c_char));
-        cgDC.Assets.scrollBarArrowUp = trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLLBAR_ARROWUP.as_ptr() as *const c_char));
-        cgDC.Assets.scrollBarArrowLeft = trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLLBAR_ARROWLEFT.as_ptr() as *const c_char));
-        cgDC.Assets.scrollBarArrowRight = trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLLBAR_ARROWRIGHT.as_ptr() as *const c_char));
-        cgDC.Assets.scrollBarThumb = trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLL_THUMB.as_ptr() as *const c_char));
-        cgDC.Assets.sliderBar = trap_R_RegisterShaderNoMip(cstr(ASSET_SLIDER_BAR.as_ptr() as *const c_char));
-        cgDC.Assets.sliderThumb = trap_R_RegisterShaderNoMip(cstr(ASSET_SLIDER_THUMB.as_ptr() as *const c_char));
+        cx.cgDC.Assets.gradientBar = trap_R_RegisterShaderNoMip(cstr(ASSET_GRADIENTBAR.as_ptr() as *const c_char));
+        cx.cgDC.Assets.fxBasePic = trap_R_RegisterShaderNoMip(cstr(ART_FX_BASE.as_ptr() as *const c_char));
+        cx.cgDC.Assets.fxPic[0] = trap_R_RegisterShaderNoMip(cstr(ART_FX_RED.as_ptr() as *const c_char));
+        cx.cgDC.Assets.fxPic[1] = trap_R_RegisterShaderNoMip(cstr(ART_FX_YELLOW.as_ptr() as *const c_char));
+        cx.cgDC.Assets.fxPic[2] = trap_R_RegisterShaderNoMip(cstr(ART_FX_GREEN.as_ptr() as *const c_char));
+        cx.cgDC.Assets.fxPic[3] = trap_R_RegisterShaderNoMip(cstr(ART_FX_TEAL.as_ptr() as *const c_char));
+        cx.cgDC.Assets.fxPic[4] = trap_R_RegisterShaderNoMip(cstr(ART_FX_BLUE.as_ptr() as *const c_char));
+        cx.cgDC.Assets.fxPic[5] = trap_R_RegisterShaderNoMip(cstr(ART_FX_CYAN.as_ptr() as *const c_char));
+        cx.cgDC.Assets.fxPic[6] = trap_R_RegisterShaderNoMip(cstr(ART_FX_WHITE.as_ptr() as *const c_char));
+        cx.cgDC.Assets.scrollBar = trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLLBAR.as_ptr() as *const c_char));
+        cx.cgDC.Assets.scrollBarArrowDown =
+            trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLLBAR_ARROWDOWN.as_ptr() as *const c_char));
+        cx.cgDC.Assets.scrollBarArrowUp =
+            trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLLBAR_ARROWUP.as_ptr() as *const c_char));
+        cx.cgDC.Assets.scrollBarArrowLeft =
+            trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLLBAR_ARROWLEFT.as_ptr() as *const c_char));
+        cx.cgDC.Assets.scrollBarArrowRight =
+            trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLLBAR_ARROWRIGHT.as_ptr() as *const c_char));
+        cx.cgDC.Assets.scrollBarThumb = trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLL_THUMB.as_ptr() as *const c_char));
+        cx.cgDC.Assets.sliderBar = trap_R_RegisterShaderNoMip(cstr(ASSET_SLIDER_BAR.as_ptr() as *const c_char));
+        cx.cgDC.Assets.sliderThumb = trap_R_RegisterShaderNoMip(cstr(ASSET_SLIDER_THUMB.as_ptr() as *const c_char));
     }
 }
 
 /// CG_Init: called after every level change or subsystem restart. Will
 /// perform callbacks to make the loading info screen update.
-pub unsafe extern "C" fn CG_Init(serverMessageNum: c_int, serverCommandSequence: c_int, clientNum: c_int) {
+pub unsafe extern "C" fn CG_Init(mut cx: Cx, serverMessageNum: c_int, serverCommandSequence: c_int, clientNum: c_int) {
     // not in id's C: the QVM's rand() seed is 0 whenever the engine loads
     // it; a native module may stay loaded, so start the sequence again
     // (bg_lib.rs)
     srand(0);
 
     // clear everything
-    std::ptr::write_bytes(addr_of_mut!(cgs), 0, 1);
-    std::ptr::write_bytes(addr_of_mut!(cg), 0, 1);
-    std::ptr::write_bytes(addr_of_mut!(cg_entities), 0, 1);
-    std::ptr::write_bytes(addr_of_mut!(cg_weapons), 0, 1);
-    std::ptr::write_bytes(addr_of_mut!(cg_items), 0, 1);
+    std::ptr::write_bytes(addr_of_mut!(cx.cgs), 0, 1);
+    std::ptr::write_bytes(addr_of_mut!(cx.cg), 0, 1);
+    std::ptr::write_bytes(addr_of_mut!(cx.cg_entities), 0, 1);
+    std::ptr::write_bytes(addr_of_mut!(cx.cg_weapons), 0, 1);
+    std::ptr::write_bytes(addr_of_mut!(cx.cg_items), 0, 1);
 
-    cg.clientNum = clientNum;
+    cx.cg.clientNum = clientNum;
 
-    cgs.processedSnapshotNum = serverMessageNum;
-    cgs.serverCommandSequence = serverCommandSequence;
+    cx.cgs.processedSnapshotNum = serverMessageNum;
+    cx.cgs.serverCommandSequence = serverCommandSequence;
 
     // load a few needed things before we do any screen updates
-    cgs.media.charsetShader = trap_R_RegisterShader(c"gfx/2d/bigchars");
-    cgs.media.whiteShader = trap_R_RegisterShader(c"white");
-    cgs.media.charsetProp = trap_R_RegisterShaderNoMip(c"menu/art/font1_prop.tga");
-    cgs.media.charsetPropGlow = trap_R_RegisterShaderNoMip(c"menu/art/font1_prop_glo.tga");
-    cgs.media.charsetPropB = trap_R_RegisterShaderNoMip(c"menu/art/font2_prop.tga");
+    cx.cgs.media.charsetShader = trap_R_RegisterShader(c"gfx/2d/bigchars");
+    cx.cgs.media.whiteShader = trap_R_RegisterShader(c"white");
+    cx.cgs.media.charsetProp = trap_R_RegisterShaderNoMip(c"menu/art/font1_prop.tga");
+    cx.cgs.media.charsetPropGlow = trap_R_RegisterShaderNoMip(c"menu/art/font1_prop_glo.tga");
+    cx.cgs.media.charsetPropB = trap_R_RegisterShaderNoMip(c"menu/art/font2_prop.tga");
 
-    CG_RegisterCvars();
+    CG_RegisterCvars(cx);
 
     CG_InitConsoleCommands();
 
-    cg.weaponSelect = WP_MACHINEGUN as c_int;
+    cx.cg.weaponSelect = WP_MACHINEGUN as c_int;
 
-    cgs.blueflag = -1;
-    cgs.redflag = -1; // For compatibily, default to unset for
-    cgs.flagStatus = -1;
+    cx.cgs.blueflag = -1;
+    cx.cgs.redflag = -1; // For compatibily, default to unset for
+    cx.cgs.flagStatus = -1;
     // old servers
 
     // get the rendering configuration from the client system
-    trap_GetGlconfig(&mut cgs.glconfig);
-    cgs.screenXScale = (cgs.glconfig.vidWidth as f64 / 640.0) as f32;
-    cgs.screenYScale = (cgs.glconfig.vidHeight as f64 / 480.0) as f32;
+    trap_GetGlconfig(&mut cx.cgs.glconfig);
+    cx.cgs.screenXScale = (cx.cgs.glconfig.vidWidth as f64 / 640.0) as f32;
+    cx.cgs.screenYScale = (cx.cgs.glconfig.vidHeight as f64 / 480.0) as f32;
 
     // get the gamestate from the client system
-    trap_GetGameState(&mut cgs.gameState);
+    trap_GetGameState(&mut cx.cgs.gameState);
 
     // check version
-    let s = CG_ConfigString(CS_GAME_VERSION as c_int);
+    let s = CG_ConfigString(cx, CS_GAME_VERSION as c_int);
     if strcmp(s, GAME_VERSION.as_ptr() as *const c_char) != 0 {
         cg_error!(c!("Client/Server game mismatch: %s/%s"), GAME_VERSION.as_ptr() as *const c_char, s);
     }
 
-    let s = CG_ConfigString(CS_LEVEL_START_TIME as c_int);
-    cgs.levelStartTime = atoi(s);
+    let s = CG_ConfigString(cx, CS_LEVEL_START_TIME as c_int);
+    cx.cgs.levelStartTime = atoi(s);
 
-    CG_ParseServerinfo();
+    CG_ParseServerinfo(cx);
 
     // load the new map
-    CG_LoadingString(c!("collision map"));
+    CG_LoadingString(cx, c!("collision map"));
 
-    trap_CM_LoadMap(cstr(cgs.mapname.as_ptr()));
+    trap_CM_LoadMap(cstr(cx.cgs.mapname.as_ptr()));
 
     #[cfg(missionpack)]
     String_Init();
 
-    cg.loading = qtrue; // force players to load instead of defer
+    cx.cg.loading = qtrue; // force players to load instead of defer
 
-    CG_LoadingString(c!("sounds"));
+    CG_LoadingString(cx, c!("sounds"));
 
-    CG_RegisterSounds();
+    CG_RegisterSounds(cx);
 
-    CG_LoadingString(c!("graphics"));
+    CG_LoadingString(cx, c!("graphics"));
 
-    CG_RegisterGraphics();
+    CG_RegisterGraphics(cx);
 
-    CG_LoadingString(c!("clients"));
+    CG_LoadingString(cx, c!("clients"));
 
-    CG_RegisterClients(); // if low on memory, some clients will be deferred
+    CG_RegisterClients(cx); // if low on memory, some clients will be deferred
 
     #[cfg(missionpack)]
     {
-        CG_AssetCache();
-        CG_LoadHudMenu(); // load new hud stuff
+        CG_AssetCache(cx);
+        CG_LoadHudMenu(cx); // load new hud stuff
     }
 
-    cg.loading = qfalse; // future players will be deferred
+    cx.cg.loading = qfalse; // future players will be deferred
 
-    CG_InitLocalEntities();
+    CG_InitLocalEntities(cx);
 
-    CG_InitMarkPolys();
+    CG_InitMarkPolys(cx);
 
     // remove the last loading update
-    cg.infoScreenText[0] = 0;
+    cx.cg.infoScreenText[0] = 0;
 
     // Make sure we have update values (scores)
-    CG_SetConfigValues();
+    CG_SetConfigValues(cx);
 
-    CG_StartMusic();
+    CG_StartMusic(cx);
 
-    CG_LoadingString(c!(""));
+    CG_LoadingString(cx, c!(""));
 
     #[cfg(missionpack)]
-    CG_InitTeamChat();
+    CG_InitTeamChat(cx);
 
-    CG_ShaderStateChanged();
+    CG_ShaderStateChanged(cx);
 
     trap_S_ClearLoopingSounds(true);
 }
@@ -1912,10 +1982,10 @@ pub unsafe extern "C" fn CG_Shutdown() {
 //       1 - team menu
 //       2 - hud editor
 #[cfg(not(missionpack))]
-pub unsafe extern "C" fn CG_EventHandling(_type_: c_int) {}
+pub unsafe extern "C" fn CG_EventHandling(_cx: Cx, _type_: c_int) {}
 
 #[cfg(not(missionpack))]
-pub unsafe extern "C" fn CG_KeyEvent(_key: c_int, _down: qboolean) {}
+pub unsafe extern "C" fn CG_KeyEvent(_cx: Cx, _key: c_int, _down: qboolean) {}
 
 #[cfg(not(missionpack))]
-pub unsafe extern "C" fn CG_MouseEvent(_x: c_int, _y: c_int) {}
+pub unsafe extern "C" fn CG_MouseEvent(_cx: Cx, _x: c_int, _y: c_int) {}

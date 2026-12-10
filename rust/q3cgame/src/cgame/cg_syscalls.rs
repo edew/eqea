@@ -528,8 +528,8 @@ pub fn trap_R_inPVS(p1: &vec3_t, p2: &vec3_t) -> bool {
 }
 
 /// The display context's callbacks (ui_shared's displayContextDef_t) that
-/// are traps: C-ABI adapters with the traps' names (the lockstep compares
-/// the DC's function pointers by name) and the C's raw signatures.
+/// are traps: C-ABI adapters with the traps' names and the C's raw
+/// signatures.
 #[cfg(missionpack)]
 pub mod dc {
     use super::*;
