@@ -3,11 +3,10 @@
 //! `fonts/fontImage_<size>.dat` files (Team Arena ships them), whose glyph
 //! images are registered as 2D shaders.
 //!
-//! Kept as in the C: the .dat file read by RE_RegisterFont is never
-//! freed (no FS_FreeFile on that path); glyph 255 (GLYPH_END) gets no
-//! shader; a glyph's 32-byte shaderName is passed to RE_RegisterShaderNoMip
-//! whether or not the file terminated it (it then runs on into the next
-//! glyph's fields, inside the font struct, as in the C).
+//! Kept as in the C: glyph 255 (GLYPH_END) gets no shader and keeps the
+//! file's handle. Where this differs: the .dat file is freed (the C leaks
+//! it), and a glyph's shaderName that fills all 32 bytes is registered as
+//! those 32 bytes (the C runs on into the next glyph's fields).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
@@ -28,35 +27,36 @@ impl Fonts {
     }
 }
 
-/// The font file being read (the C's fdFile and fdOffset).
-struct FontData {
-    file: *const byte,
-    offset: isize,
-}
-
 const MAX_FONTS: usize = 6;
 
-unsafe fn readInt(fd: &mut FontData) -> c_int {
-    let o = fd.offset;
-    let i = (*fd.file.offset(o) as c_int)
-        .wrapping_add((*fd.file.offset(o + 1) as c_int) << 8)
-        .wrapping_add((*fd.file.offset(o + 2) as c_int) << 16)
-        .wrapping_add((*fd.file.offset(o + 3) as c_int) << 24);
-    fd.offset += 4;
-    i
-}
-
-unsafe fn readFloat(fd: &mut FontData) -> f32 {
-    let o = fd.offset;
-    // the union `poor`: the four bytes, in memory order, as a float
-    let me = f32::from_ne_bytes([
-        *fd.file.offset(o),
-        *fd.file.offset(o + 1),
-        *fd.file.offset(o + 2),
-        *fd.file.offset(o + 3),
-    ]);
-    fd.offset += 4;
-    me
+/// A fontImage .dat file: fontInfo_t as little-endian fields with no
+/// padding, `data` exactly size_of::<fontInfo_t>() long. The name is not
+/// read: RE_RegisterFont sets it.
+fn parse_font(data: &[u8]) -> fontInfo_t {
+    let mut font = fontInfo_t::default();
+    let mut words = data.chunks_exact(4);
+    let mut int = || i32::from_le_bytes(words.next().unwrap().try_into().unwrap());
+    for g in font.glyphs.iter_mut() {
+        g.height = int();
+        g.top = int();
+        g.bottom = int();
+        g.pitch = int();
+        g.xSkip = int();
+        g.imageWidth = int();
+        g.imageHeight = int();
+        g.s = f32::from_bits(int() as u32);
+        g.t = f32::from_bits(int() as u32);
+        g.s2 = f32::from_bits(int() as u32);
+        g.t2 = f32::from_bits(int() as u32);
+        g.glyph = int();
+        for d in g.shaderName.chunks_exact_mut(4) {
+            for (d, &s) in d.iter_mut().zip(&int().to_le_bytes()) {
+                *d = s as c_char;
+            }
+        }
+    }
+    font.glyphScale = f32::from_bits(int() as u32);
+    font
 }
 
 pub(crate) unsafe fn RE_RegisterFont(
@@ -65,17 +65,11 @@ pub(crate) unsafe fn RE_RegisterFont(
     mut pointSize: c_int,
     font: *mut fontInfo_t,
 ) {
-    let mut faceData: *mut c_void = null_mut();
     let mut name = [0 as c_char; 1024];
-    let dpi: f32 = 72.0;
-    let mut glyphScale: f32 = 72.0f32 / dpi; // change the scale to be relative to 1 based on 72 dpi ( so dpi of 144 means a scale of .5 )
 
     if pointSize <= 0 {
         pointSize = 12;
     }
-    // we also need to adjust the scale based on point size relative to 48 points as the ui scaling is based on a 48 point font
-    glyphScale *= 48.0f32 / pointSize as f32;
-    let _ = glyphScale; // (used by the FreeType path only)
 
     // make sure the render thread is stopped
     R_SyncRenderThread(r);
@@ -93,44 +87,28 @@ pub(crate) unsafe fn RE_RegisterFont(
         }
     }
 
-    let len = ri!(FS_ReadFile(name.as_ptr(), null_mut()));
-    if len == size_of::<fontInfo_t>() as c_int {
-        ri!(FS_ReadFile(name.as_ptr(), &mut faceData));
-        let fd = &mut FontData { file: faceData as *const byte, offset: 0 };
-        for i in 0..GLYPHS_PER_FONT as usize {
-            let g = addr_of_mut!((*font).glyphs[i]);
-            (*g).height = readInt(fd);
-            (*g).top = readInt(fd);
-            (*g).bottom = readInt(fd);
-            (*g).pitch = readInt(fd);
-            (*g).xSkip = readInt(fd);
-            (*g).imageWidth = readInt(fd);
-            (*g).imageHeight = readInt(fd);
-            (*g).s = readFloat(fd);
-            (*g).t = readFloat(fd);
-            (*g).s2 = readFloat(fd);
-            (*g).t2 = readFloat(fd);
-            (*g).glyph = readInt(fd);
-            Com_Memcpy((*g).shaderName.as_mut_ptr() as *mut c_void, fd.file.offset(fd.offset) as *const c_void, 32);
-            fd.offset += 32;
-        }
-        (*font).glyphScale = readFloat(fd);
-        Com_Memcpy(
-            (*font).name.as_mut_ptr() as *mut c_void,
-            fd.file.offset(fd.offset) as *const c_void,
-            MAX_QPATH as usize,
-        );
-
-        //		Com_Memcpy(font, faceData, sizeof(fontInfo_t));
-        Q_strncpyz((*font).name.as_mut_ptr(), name.as_ptr(), (*font).name.len() as c_int);
-        for i in GLYPH_START as usize..GLYPH_END as usize {
-            (*font).glyphs[i].glyph = RE_RegisterShaderNoMip(r, (*font).glyphs[i].shaderName.as_ptr());
-        }
-        r.fonts.registered.push(*font);
+    let mut buffer: *mut c_void = null_mut();
+    let len = ri!(FS_ReadFile(name.as_ptr(), &mut buffer));
+    if buffer.is_null() {
+        ri_printf!(PRINT_ALL, "RE_RegisterFont: FreeType code not available\n");
         return;
     }
+    let data = std::slice::from_raw_parts(buffer as *const u8, len.max(0) as usize);
+    let parsed = (data.len() == size_of::<fontInfo_t>()).then(|| parse_font(data));
+    ri!(FS_FreeFile(buffer));
+    let Some(mut f) = parsed else {
+        ri_printf!(PRINT_ALL, "RE_RegisterFont: FreeType code not available\n");
+        return;
+    };
 
-    ri_printf!(PRINT_ALL, "RE_RegisterFont: FreeType code not available\n");
+    Q_strncpyz(f.name.as_mut_ptr(), name.as_ptr(), f.name.len() as c_int);
+    for g in &mut f.glyphs[GLYPH_START as usize..GLYPH_END as usize] {
+        let mut shader = [0 as c_char; 33];
+        shader[..32].copy_from_slice(&g.shaderName);
+        g.glyph = RE_RegisterShaderNoMip(r, shader.as_ptr());
+    }
+    *font = f;
+    r.fonts.registered.push(f);
 }
 
 pub(crate) fn R_InitFreeType(r: &mut Renderer) {
