@@ -57,7 +57,7 @@ use qcommon::common::{Com_Error, Com_Milliseconds, Com_Printf, Com_RealTime};
 use qcommon::cvar::{Cvar_Get, Cvar_InfoString, Cvar_Register, Cvar_Set, Cvar_Update, Cvar_VariableIntegerValue, Cvar_VariableStringBuffer, Cvar_VariableValue};
 use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_GetFileList, FS_Read2, FS_Seek, FS_Write};
 use qcommon::vm::{
-    VM_ArgBlock, VM_ArgCount, VM_ArgPtr, VM_ArgRoom, VM_ArgString, VM_Call, VM_Create, VM_Free, VM_Restart,
+    VM_ArgBlock, VM_ArgCount, VM_ArgPtr, VM_ArgRoom, VM_ArgString, vm_call, VM_Create, VM_Free, VM_Restart,
 };
 
 use crate::engine::{Sys_Milliseconds, Sys_SnapVector};
@@ -1028,7 +1028,7 @@ pub unsafe extern "C" fn SV_ShutdownGameProgs() {
     if gvm.is_null() {
         return;
     }
-    VM_Call(gvm, GAME_SHUTDOWN as c_int, 0 as c_int);
+    vm_call(gvm, GAME_SHUTDOWN as c_int, &[0 as c_int]);
     VM_Free(gvm);
     gvm = null_mut();
 }
@@ -1048,7 +1048,7 @@ pub(crate) unsafe fn SV_InitGameVM(restart: c_int) {
 
     // use the current msec count for a random seed
     // init for this gamestate
-    VM_Call(gvm, GAME_INIT as c_int, svs.time, Com_Milliseconds(), restart);
+    vm_call(gvm, GAME_INIT as c_int, &[svs.time, Com_Milliseconds(), restart]);
 }
 
 /// Called on a map_restart, but not on a normal map change
@@ -1056,7 +1056,7 @@ pub(crate) unsafe fn SV_RestartGameProgs() {
     if gvm.is_null() {
         return;
     }
-    VM_Call(gvm, GAME_SHUTDOWN as c_int, 1 as c_int);
+    vm_call(gvm, GAME_SHUTDOWN as c_int, &[1 as c_int]);
 
     // do a restart instead of a free
     gvm = VM_Restart(gvm);
@@ -1093,6 +1093,6 @@ pub unsafe extern "C" fn SV_GameCommand() -> qboolean {
         return qfalse;
     }
 
-    VM_Call(gvm, GAME_CONSOLE_COMMAND as c_int) as qboolean
+    vm_call(gvm, GAME_CONSOLE_COMMAND as c_int, &[]) as qboolean
 }
 

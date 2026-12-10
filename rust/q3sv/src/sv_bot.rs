@@ -39,7 +39,7 @@ use qcommon::common::{Com_Error, Com_Printf, Hunk_Alloc, Hunk_CheckMark, Z_Avail
 use qcommon::cvar::{Cvar_Get, Cvar_VariableIntegerValue};
 use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_Read2, FS_Seek, FS_Write};
 use qcommon::net_chan::NA_BOT;
-use qcommon::vm::VM_Call;
+use qcommon::vm::vm_call;
 
 use crate::sv_client::SV_ExecuteClientCommand;
 use crate::sv_game::{botlib, botlib_export, SV_GentityNum, SV_inPVS};
@@ -390,7 +390,7 @@ pub(crate) unsafe fn SV_BotFrame(time: c_int) {
     if gvm.is_null() {
         return;
     }
-    VM_Call(gvm, BOTAI_START_FRAME as c_int, time);
+    vm_call(gvm, BOTAI_START_FRAME as c_int, &[time]);
 }
 
 pub(crate) unsafe fn SV_BotLibSetup() -> c_int {

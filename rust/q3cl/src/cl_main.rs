@@ -839,7 +839,7 @@ pub unsafe extern "C" fn CL_Disconnect(showMainMenu: c_int) {
     }
 
     if !uivm.is_null() && showMainMenu != 0 {
-        VM_Call(uivm, UI_SET_ACTIVE_MENU as c_int, UIMENU_NONE as c_int);
+        vm_call(uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_NONE as c_int]);
     }
 
     SCR_StopCinematic();
@@ -2157,7 +2157,7 @@ pub unsafe extern "C" fn CL_Frame(mut msec: c_int) {
     {
         // if disconnected, bring up the menu
         S_StopAllSounds();
-        VM_Call(uivm, UI_SET_ACTIVE_MENU as c_int, UIMENU_MAIN as c_int);
+        vm_call(uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int]);
     }
 
     // if recording an avi, lock to a fixed fps

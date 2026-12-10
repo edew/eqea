@@ -55,7 +55,7 @@ use qcommon::net_chan::{
     NET_AdrToString, NET_CompareAdr, NET_CompareBaseAdr, NET_IsLocalAddress, NET_OutOfBandPrint, NET_StringToAdr,
     Netchan_Setup, NA_BAD, NA_BOT, NS_SERVER,
 };
-use qcommon::vm::{VM_Call, VM_ExplicitArgString};
+use qcommon::vm::{vm_call, VM_ExplicitArgString};
 
 use crate::engine::Sys_IsLANAddress;
 use crate::sv_bot::SV_BotFreeClient;
@@ -478,7 +478,7 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
     Q_strncpyz((*newcl).userinfo.as_mut_ptr(), ui, MAX_INFO_STRING);
 
     // get the game a chance to reject this connection or modify the userinfo
-    let denied = VM_ExplicitArgString(gvm, VM_Call(gvm, GAME_CLIENT_CONNECT as c_int, clientNum, 1 as c_int, 0 as c_int)); // firstTime = qtrue
+    let denied = VM_ExplicitArgString(gvm, vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[clientNum, 1 as c_int, 0 as c_int])); // firstTime = qtrue
     if !denied.is_null() {
         // we can't just use VM_ArgPtr, because that is only valid inside a VM_Call
         NET_OutOfBandPrint(NS_SERVER, from, c!("print\n%s\n"), denied);
@@ -551,7 +551,7 @@ pub(crate) unsafe fn SV_DropClient(drop: *mut client_t, reason: *const c_char) {
 
     // call the prog function for removing a client
     // this will remove the body, among other things
-    VM_Call(gvm, GAME_CLIENT_DISCONNECT as c_int, client_num(drop));
+    vm_call(gvm, GAME_CLIENT_DISCONNECT as c_int, &[client_num(drop)]);
 
     // add the disconnect command
     SV_SendServerCommand!(drop, c!("disconnect \"%s\""), reason);
@@ -667,7 +667,7 @@ pub(crate) unsafe fn SV_ClientEnterWorld(client: *mut client_t, cmd: *mut usercm
     (*client).lastUsercmd = *cmd;
 
     // call the game begin function
-    VM_Call(gvm, GAME_CLIENT_BEGIN as c_int, client_num(client));
+    vm_call(gvm, GAME_CLIENT_BEGIN as c_int, &[client_num(client)]);
 }
 
 /*
@@ -1260,7 +1260,7 @@ pub(crate) unsafe fn SV_UpdateUserinfo_f(cl: *mut client_t) {
 
     SV_UserinfoChanged(cl);
     // call prog code to allow overrides
-    VM_Call(gvm, GAME_CLIENT_USERINFO_CHANGED as c_int, client_num(cl));
+    vm_call(gvm, GAME_CLIENT_USERINFO_CHANGED as c_int, &[client_num(cl)]);
 }
 
 pub struct ucmd_t {
@@ -1314,7 +1314,7 @@ pub(crate) unsafe fn SV_ExecuteClientCommand(cl: *mut client_t, s: *const c_char
     if clientOK != 0 {
         // pass unknown strings to the game
         if !found && sv.state == SS_GAME {
-            VM_Call(gvm, GAME_CLIENT_COMMAND as c_int, client_num(cl));
+            vm_call(gvm, GAME_CLIENT_COMMAND as c_int, &[client_num(cl)]);
         }
     } else if !bProcessed {
         Com_DPrintf(c!("client text ignored for %s: %s\n"), (*cl).name.as_ptr(), Cmd_Argv(0));
@@ -1383,7 +1383,7 @@ pub(crate) unsafe fn SV_ClientThink(cl: *mut client_t, cmd: *mut usercmd_t) {
         return; // may have been kicked during the last usercmd
     }
 
-    VM_Call(gvm, GAME_CLIENT_THINK as c_int, client_num(cl));
+    vm_call(gvm, GAME_CLIENT_THINK as c_int, &[client_num(cl)]);
 }
 
 /// The message usually contains all the movement commands

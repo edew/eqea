@@ -1197,22 +1197,22 @@ pub unsafe extern "C" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) 
         // escape always gets out of CGAME stuff
         if (cls.keyCatchers & KEYCATCH_CGAME) != 0 {
             cls.keyCatchers &= !KEYCATCH_CGAME;
-            VM_Call(cgvm, CG_EVENT_HANDLING as c_int, CGAME_EVENT_NONE as c_int);
+            vm_call(cgvm, CG_EVENT_HANDLING as c_int, &[CGAME_EVENT_NONE as c_int]);
             return;
         }
 
         if (cls.keyCatchers & KEYCATCH_UI) == 0 {
             if cls.state == CA_ACTIVE && clc.demoplaying == 0 {
-                VM_Call(uivm, UI_SET_ACTIVE_MENU as c_int, UIMENU_INGAME as c_int);
+                vm_call(uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_INGAME as c_int]);
             } else {
                 CL_Disconnect_f();
                 S_StopAllSounds();
-                VM_Call(uivm, UI_SET_ACTIVE_MENU as c_int, UIMENU_MAIN as c_int);
+                vm_call(uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int]);
             }
             return;
         }
 
-        VM_Call(uivm, UI_KEY_EVENT as c_int, key, down);
+        vm_call(uivm, UI_KEY_EVENT as c_int, &[key, down]);
         return;
     }
 
@@ -1228,9 +1228,9 @@ pub unsafe extern "C" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) 
         CL_AddKeyUpCommands(key, kb, time);
 
         if (cls.keyCatchers & KEYCATCH_UI) != 0 && !uivm.is_null() {
-            VM_Call(uivm, UI_KEY_EVENT as c_int, key, down);
+            vm_call(uivm, UI_KEY_EVENT as c_int, &[key, down]);
         } else if (cls.keyCatchers & KEYCATCH_CGAME) != 0 && !cgvm.is_null() {
-            VM_Call(cgvm, CG_KEY_EVENT as c_int, key, down);
+            vm_call(cgvm, CG_KEY_EVENT as c_int, &[key, down]);
         }
 
         return;
@@ -1241,11 +1241,11 @@ pub unsafe extern "C" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) 
         Console_Key(key);
     } else if (cls.keyCatchers & KEYCATCH_UI) != 0 {
         if !uivm.is_null() {
-            VM_Call(uivm, UI_KEY_EVENT as c_int, key, down);
+            vm_call(uivm, UI_KEY_EVENT as c_int, &[key, down]);
         }
     } else if (cls.keyCatchers & KEYCATCH_CGAME) != 0 {
         if !cgvm.is_null() {
-            VM_Call(cgvm, CG_KEY_EVENT as c_int, key, down);
+            vm_call(cgvm, CG_KEY_EVENT as c_int, &[key, down]);
         }
     } else if (cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
         Message_Key(key);
@@ -1324,7 +1324,7 @@ pub unsafe extern "C" fn CL_CharEvent(key: c_int) {
     if (cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
         Field_CharEvent(addr_of_mut!(g_consoleField), key);
     } else if (cls.keyCatchers & KEYCATCH_UI) != 0 {
-        VM_Call(uivm, UI_KEY_EVENT as c_int, key | K_CHAR_FLAG, QTRUE);
+        vm_call(uivm, UI_KEY_EVENT as c_int, &[key | K_CHAR_FLAG, QTRUE]);
     } else if (cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
         Field_CharEvent(addr_of_mut!(chatField), key);
     } else if cls.state == CA_DISCONNECTED {

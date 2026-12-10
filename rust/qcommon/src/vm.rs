@@ -14,7 +14,8 @@
 //! - in VM_Restart, the new image must fit the data the VM was created
 //!   with (the C clears and copies past the hunk block).
 //!
-//! VM_DllSyscall and VM_Call are C variadics: see q3shared::variadic!.
+//! VM_DllSyscall (id's dllEntry ABI) and VM_Call (for the C oracles, which
+//! call it by name) are C variadics: see q3shared::variadic!.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, clippy::missing_safety_doc)]
@@ -225,9 +226,11 @@ unsafe extern "C" fn vm_dll_syscall_v(arg: isize, ap: VaList) -> isize {
     ((*currentVM).systemCall.unwrap_unchecked())(args.as_mut_ptr())
 }
 
-/// VM_Call: every vmMain argument is an int, collected with stdarg.
-unsafe extern "C" fn vm_call_v(vm: *mut vm_t, callnum: c_int, ap: VaList) -> isize {
-    let mut args = [0 as c_int; MAX_VMMAIN_ARGS]; // callnum, then its arguments
+/// VM_Call: vmMain(callnum, args...), the arguments past `args` 0. A raw
+/// pointer, because a call can enter the same VM again through its handle
+/// (gvm, cgvm, uivm) from a syscall; NULL is the C's ERR_FATAL.
+pub unsafe fn vm_call(vm: *mut vm_t, callnum: c_int, args: &[c_int]) -> isize {
+    let mut a = [0 as c_int; MAX_VMMAIN_ARGS]; // callnum, then its arguments
 
     if vm.is_null() {
         Com_Error(ERR_FATAL, c!("VM_Call with NULL vm"));
@@ -241,20 +244,15 @@ unsafe extern "C" fn vm_call_v(vm: *mut vm_t, callnum: c_int, ap: VaList) -> isi
         Com_Printf(c!("VM_Call( %i )\n"), callnum);
     }
 
-    args[0] = callnum;
-    let ap = &mut *ap;
-    for a in args.iter_mut().skip(1) {
-        *a = ap.arg_i64() as c_int;
-    }
+    a[0] = callnum;
+    let n = args.len().min(MAX_VMMAIN_ARGS - 1);
+    a[1..=n].copy_from_slice(&args[..n]);
 
     // if we have a dll loaded, call it directly
     let r = if let Some(entry) = (*vm).entryPoint {
-        entry(
-            args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10],
-            args[11], args[12],
-        )
+        entry(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12])
     } else {
-        VM_CallInterpreted(vm, args.as_mut_ptr()) as isize
+        VM_CallInterpreted(vm, a.as_mut_ptr()) as isize
     };
 
     if !old_vm.is_null() {
@@ -264,13 +262,25 @@ unsafe extern "C" fn vm_call_v(vm: *mut vm_t, callnum: c_int, ap: VaList) -> isi
     r
 }
 
+/// VM_Call for the C oracles (q3ref-server, q3ref-client), which call vm.c
+/// by name: every vmMain argument is an int, collected with stdarg.
+unsafe extern "C" fn vm_call_v(vm: *mut vm_t, callnum: c_int, ap: VaList) -> isize {
+    let ap = &mut *ap;
+    let mut args = [0 as c_int; MAX_VMMAIN_ARGS - 1];
+    for a in args.iter_mut() {
+        *a = ap.arg_i64() as c_int;
+    }
+    vm_call(vm, callnum, &args)
+}
+
 mod entry {
-    q3shared::variadic!(VM_DllSyscall / 1 => super::vm_dll_syscall_v);
     q3shared::variadic!(VM_Call / 2 => super::vm_call_v);
+    q3shared::variadic!(VM_DllSyscall / 1 => super::vm_dll_syscall_v);
 }
 
 extern "C" {
     pub fn VM_DllSyscall(arg: isize, ...) -> isize;
+    /// for the C oracles: Rust calls vm_call
     pub fn VM_Call(vm: *mut vm_t, callnum: c_int, ...) -> isize;
 }
 

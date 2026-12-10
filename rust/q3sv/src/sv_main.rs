@@ -30,7 +30,7 @@ use qcommon::cvar::{cvar_modifiedFlags, Cvar_InfoString, Cvar_InfoString_Big, Cv
 use qcommon::huffman::Huff_Decompress;
 use qcommon::msg::{MSG_BeginReadingOOB, MSG_ReadLong, MSG_ReadShort, MSG_ReadStringLine};
 use qcommon::net_chan::{NET_AdrToString, NET_CompareBaseAdr, NET_OutOfBandPrint, NET_StringToAdr, NA_BOT, NS_SERVER};
-use qcommon::vm::VM_Call;
+use qcommon::vm::vm_call;
 
 use crate::engine::{Sys_Milliseconds, NET_Sleep};
 use crate::sv_bot::SV_BotFrame;
@@ -745,7 +745,7 @@ pub unsafe extern "C" fn SV_Frame(msec: c_int) {
         svs.time = svs.time.wrapping_add(frameMsec);
 
         // let everything in the world think and move
-        VM_Call(gvm, GAME_RUN_FRAME as c_int, svs.time);
+        vm_call(gvm, GAME_RUN_FRAME as c_int, &[svs.time]);
     }
 
     if (*com_speeds).integer != 0 {

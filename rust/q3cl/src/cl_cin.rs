@@ -1159,7 +1159,7 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
     if (*c).alterGameState != 0 {
         // close the menu
         if !uivm.is_null() {
-            VM_Call(uivm, UI_SET_ACTIVE_MENU as c_int, UIMENU_NONE as c_int);
+            vm_call(uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_NONE as c_int]);
         }
     } else {
         (*c).playonwalls = (*cl_inGameVideo).integer;

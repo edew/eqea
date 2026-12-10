@@ -356,9 +356,9 @@ CL_MouseEvent
 */
 pub unsafe extern "C" fn CL_MouseEvent(dx: c_int, dy: c_int, _time: c_int) {
     if cls.keyCatchers & KEYCATCH_UI != 0 {
-        VM_Call(uivm, UI_MOUSE_EVENT as c_int, dx, dy);
+        vm_call(uivm, UI_MOUSE_EVENT as c_int, &[dx, dy]);
     } else if cls.keyCatchers & KEYCATCH_CGAME != 0 {
-        VM_Call(cgvm, CG_MOUSE_EVENT as c_int, dx, dy);
+        vm_call(cgvm, CG_MOUSE_EVENT as c_int, &[dx, dy]);
     } else {
         let mi = cl.mouseIndex as usize;
         cl.mouseDx[mi] = cl.mouseDx[mi].wrapping_add(dx);

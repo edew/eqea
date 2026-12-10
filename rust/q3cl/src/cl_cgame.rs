@@ -463,7 +463,7 @@ pub unsafe extern "C" fn CL_ShutdownCGame() {
     if cgvm.is_null() {
         return;
     }
-    VM_Call(cgvm, CG_SHUTDOWN as c_int);
+    vm_call(cgvm, CG_SHUTDOWN as c_int, &[]);
     VM_Free(cgvm);
     cgvm = null_mut();
 }
@@ -951,7 +951,7 @@ pub unsafe fn CL_InitCGame() {
     // init for this gamestate
     // use the lastExecutedServerCommand instead of the serverCommandSequence
     // otherwise server commands sent just before a gamestate are dropped
-    VM_Call(cgvm, CG_INIT as c_int, clc.serverMessageSequence, clc.lastExecutedServerCommand, clc.clientNum);
+    vm_call(cgvm, CG_INIT as c_int, &[clc.serverMessageSequence, clc.lastExecutedServerCommand, clc.clientNum]);
 
     // we will send a usercmd this frame, which
     // will cause the server to send us the first snapshot
@@ -981,7 +981,7 @@ pub unsafe extern "C" fn CL_GameCommand() -> c_int {
         return QFALSE;
     }
 
-    VM_Call(cgvm, CG_CONSOLE_COMMAND as c_int) as c_int
+    vm_call(cgvm, CG_CONSOLE_COMMAND as c_int, &[]) as c_int
 }
 
 /*
@@ -990,7 +990,7 @@ CL_CGameRendering
 =====================
 */
 pub unsafe fn CL_CGameRendering(stereo: stereoFrame_t) {
-    VM_Call(cgvm, CG_DRAW_ACTIVE_FRAME as c_int, cl.serverTime, stereo as c_int, clc.demoplaying as c_int);
+    vm_call(cgvm, CG_DRAW_ACTIVE_FRAME as c_int, &[cl.serverTime, stereo as c_int, clc.demoplaying as c_int]);
     VM_Debug(0);
 }
 

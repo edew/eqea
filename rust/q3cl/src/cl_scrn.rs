@@ -528,7 +528,7 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) {
 
     // if the menu is going to cover the entire screen, we
     // don't need to render anything under it
-    if VM_Call(uivm, UI_IS_FULLSCREEN as c_int) == 0 {
+    if vm_call(uivm, UI_IS_FULLSCREEN as c_int, &[]) == 0 {
         match cls.state {
             CA_CINEMATIC => {
                 SCR_DrawCinematic();
@@ -536,13 +536,13 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) {
             CA_DISCONNECTED => {
                 // force menu up
                 S_StopAllSounds();
-                VM_Call(uivm, UI_SET_ACTIVE_MENU as c_int, UIMENU_MAIN as c_int);
+                vm_call(uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int]);
             }
             CA_CONNECTING | CA_CHALLENGING | CA_CONNECTED => {
                 // connecting clients will only show the connection dialog
                 // refresh to update the time
-                VM_Call(uivm, UI_REFRESH as c_int, cls.realtime);
-                VM_Call(uivm, UI_DRAW_CONNECT_SCREEN as c_int, QFALSE);
+                vm_call(uivm, UI_REFRESH as c_int, &[cls.realtime]);
+                vm_call(uivm, UI_DRAW_CONNECT_SCREEN as c_int, &[QFALSE]);
             }
             CA_LOADING | CA_PRIMED => {
                 // draw the game information screen and loading progress
@@ -551,8 +551,8 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) {
                 // also draw the connection information, so it doesn't
                 // flash away too briefly on local or lan games
                 // refresh to update the time
-                VM_Call(uivm, UI_REFRESH as c_int, cls.realtime);
-                VM_Call(uivm, UI_DRAW_CONNECT_SCREEN as c_int, QTRUE);
+                vm_call(uivm, UI_REFRESH as c_int, &[cls.realtime]);
+                vm_call(uivm, UI_DRAW_CONNECT_SCREEN as c_int, &[QTRUE]);
             }
             CA_ACTIVE => {
                 CL_CGameRendering(stereoFrame);
@@ -566,7 +566,7 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) {
 
     // the menu draws next
     if (cls.keyCatchers & KEYCATCH_UI) != 0 && !uivm.is_null() {
-        VM_Call(uivm, UI_REFRESH as c_int, cls.realtime);
+        vm_call(uivm, UI_REFRESH as c_int, &[cls.realtime]);
     }
 
     // console draws next

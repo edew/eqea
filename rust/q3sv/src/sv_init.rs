@@ -37,7 +37,7 @@ use qcommon::files::{
     FS_ReferencedPakChecksums, FS_ReferencedPakNames, FS_Restart,
 };
 use qcommon::net_chan::{NA_BOT, NA_LOOPBACK};
-use qcommon::vm::{VM_Call, VM_ExplicitArgString};
+use qcommon::vm::{vm_call, VM_ExplicitArgString};
 
 use crate::engine::{CL_Disconnect, CL_MapLoading, CL_ShutdownAll};
 use crate::sv_bot::{SV_BotFrame, SV_BotInitBotLib, SV_BotInitCvars};
@@ -393,7 +393,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
 
     // run a few frames to allow everything to settle
     for _i in 0..3 {
-        VM_Call(gvm, GAME_RUN_FRAME as c_int, svs.time);
+        vm_call(gvm, GAME_RUN_FRAME as c_int, &[svs.time]);
         SV_BotFrame(svs.time);
         svs.time = svs.time.wrapping_add(100);
     }
@@ -416,7 +416,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
             }
 
             // connect the client again
-            let denied = VM_ExplicitArgString(gvm, VM_Call(gvm, GAME_CLIENT_CONNECT as c_int, i, 0 as c_int, isBot)); // firstTime = qfalse
+            let denied = VM_ExplicitArgString(gvm, vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i, 0 as c_int, isBot])); // firstTime = qfalse
             if !denied.is_null() {
                 // this generally shouldn't happen, because the client
                 // was connected before the level change
@@ -435,13 +435,13 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
                 client.deltaMessage = -1;
                 client.nextSnapshotTime = svs.time; // generate a snapshot immediately
 
-                VM_Call(gvm, GAME_CLIENT_BEGIN as c_int, i);
+                vm_call(gvm, GAME_CLIENT_BEGIN as c_int, &[i]);
             }
         }
     }
 
     // run another frame to allow things to look at all the players
-    VM_Call(gvm, GAME_RUN_FRAME as c_int, svs.time);
+    vm_call(gvm, GAME_RUN_FRAME as c_int, &[svs.time]);
     SV_BotFrame(svs.time);
     svs.time = svs.time.wrapping_add(100);
 

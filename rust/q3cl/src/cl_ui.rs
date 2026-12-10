@@ -1099,7 +1099,7 @@ pub unsafe extern "C" fn CL_ShutdownUI() {
     if uivm.is_null() {
         return;
     }
-    VM_Call(uivm, UI_SHUTDOWN as c_int);
+    vm_call(uivm, UI_SHUTDOWN as c_int, &[]);
     VM_Free(uivm);
     uivm = null_mut();
 }
@@ -1128,23 +1128,23 @@ pub unsafe fn CL_InitUI() {
     }
 
     // sanity check
-    v = VM_Call(uivm, UI_GETAPIVERSION as c_int) as c_int;
+    v = vm_call(uivm, UI_GETAPIVERSION as c_int, &[]) as c_int;
     if v == UI_OLD_API_VERSION {
         //		Com_Printf(S_COLOR_YELLOW "WARNING: loading old Quake III Arena User Interface version %d\n", v );
         // init for this gamestate
-        VM_Call(uivm, UI_INIT as c_int, (cls.state >= CA_AUTHORIZING && cls.state < CA_ACTIVE) as c_int);
+        vm_call(uivm, UI_INIT as c_int, &[(cls.state >= CA_AUTHORIZING && cls.state < CA_ACTIVE) as c_int]);
     } else if v != UI_API_VERSION {
         Com_Error(ERR_DROP as c_int, c!("User Interface is version %d, expected %d"), v, UI_API_VERSION);
         // cls.uiStarted = qfalse; (after the Com_Error: never reached)
     } else {
         // init for this gamestate
-        VM_Call(uivm, UI_INIT as c_int, (cls.state >= CA_AUTHORIZING && cls.state < CA_ACTIVE) as c_int);
+        vm_call(uivm, UI_INIT as c_int, &[(cls.state >= CA_AUTHORIZING && cls.state < CA_ACTIVE) as c_int]);
     }
 }
 
 pub unsafe extern "C" fn UI_usesUniqueCDKey() -> c_int {
     if !uivm.is_null() {
-        (VM_Call(uivm, UI_HASUNIQUECDKEY as c_int) == qtrue as isize) as c_int
+        (vm_call(uivm, UI_HASUNIQUECDKEY as c_int, &[]) == qtrue as isize) as c_int
     } else {
         QFALSE
     }
@@ -1162,5 +1162,5 @@ pub unsafe extern "C" fn UI_GameCommand() -> c_int {
         return QFALSE;
     }
 
-    VM_Call(uivm, UI_CONSOLE_COMMAND as c_int, cls.realtime) as c_int
+    vm_call(uivm, UI_CONSOLE_COMMAND as c_int, &[cls.realtime]) as c_int
 }

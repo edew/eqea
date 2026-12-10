@@ -1468,7 +1468,7 @@ proptest! {
                         let rc = cref_VM_Call(c as *mut c_void, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12]);
                         let lc = std::mem::take(&mut SYSCALLS);
                         let oc = take_output();
-                        let rr = vm::VM_Call(r, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12]);
+                        let rr = vm::vm_call(r, a[0], &a[1..]);
                         let lr = std::mem::take(&mut SYSCALLS);
                         let or = take_output();
                         same!(format!("{what} output"), lossy(&oc), lossy(&or));

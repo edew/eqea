@@ -112,7 +112,7 @@ Con_MessageMode3_f
 ================
 */
 pub unsafe extern "C" fn Con_MessageMode3_f() {
-    chat_playerNum = VM_Call(cgvm, CG_CROSSHAIR_PLAYER as c_int) as c_int;
+    chat_playerNum = vm_call(cgvm, CG_CROSSHAIR_PLAYER as c_int, &[]) as c_int;
     if chat_playerNum < 0 || chat_playerNum >= MAX_CLIENTS {
         chat_playerNum = -1;
         return;
@@ -129,7 +129,7 @@ Con_MessageMode4_f
 ================
 */
 pub unsafe extern "C" fn Con_MessageMode4_f() {
-    chat_playerNum = VM_Call(cgvm, CG_LAST_ATTACKER as c_int) as c_int;
+    chat_playerNum = vm_call(cgvm, CG_LAST_ATTACKER as c_int, &[]) as c_int;
     if chat_playerNum < 0 || chat_playerNum >= MAX_CLIENTS {
         chat_playerNum = -1;
         return;
