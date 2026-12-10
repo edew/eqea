@@ -1,8 +1,8 @@
 //! The port (q3sv) against the C server (q3ref-server), on the same input,
 //! one side after the other (tests/common): what they print and send (the
-//! output buffer: prints, packets, the fake game's and botlib's logs), the
-//! game's entities and clients, and their own state with the pointers made
-//! comparable.
+//! output buffer: prints, packets, the fake game's and botlib's logs) and
+//! the game's entities and clients; with `Q3H_STATE=1` (q3testkit::state)
+//! also their own state with the pointers made comparable.
 //!
 //! - layout: the shared structs.
 //! - world: sv_world on generated maps (proptest) and the shipped ones.
@@ -348,7 +348,7 @@ unsafe fn world_run(c: bool, rec: &mut Rec, n: usize, ops: &[WorldOp], b: &([f32
         sup_client_size
     ));
     rec.step("clear world", || unsafe { side!(c, ref_SV_ClearWorld, q3sv::sv_world::SV_ClearWorld, ()) });
-    rec.push("sectors", dump_sectors(c));
+    rec.state("sectors", || dump_sectors(c));
     for (k, op) in ops.iter().enumerate() {
         let label = format!("op {k} {op:?}");
         match op {
@@ -416,10 +416,19 @@ unsafe fn world_run(c: bool, rec: &mut Rec, n: usize, ops: &[WorldOp], b: &([f32
             break;
         }
     }
-    rec.push("sectors", dump_sectors(c));
+    rec.state("sectors", || dump_sectors(c));
     for i in 0..n {
-        rec.push(format!("svEntity {i}"), dump_sventity(c, i));
+        rec.state(format!("svEntity {i}"), || dump_sventity(c, i));
     }
+    // what is linked where, as the game sees it: every entity in the
+    // world's box (with the game entities' r.linked/absmin/absmax compared
+    // after the case)
+    let mut list = [-7 as c_int; 1024];
+    let mut got = 0;
+    rec.step("all entities", || unsafe {
+        got = side!(c, ref_SV_AreaEntities, q3sv::sv_world::SV_AreaEntities, (b.0.as_ptr(), b.1.as_ptr(), list.as_mut_ptr(), 1024))
+    });
+    rec.push("all entities result", format!("{got} {:?}", &list[..got.clamp(0, 1024) as usize]));
     rec.step("sectorlist", || unsafe { side!(c, ref_SV_SectorList_f, q3sv::sv_world::SV_SectorList_f, ()) });
     // the pointers into this side's sectors and entities must not outlive it
     std::ptr::write_bytes(std::ptr::addr_of_mut!((*sv).svEntities) as *mut u8, 0, size_of::<[svEntity_t; 1024]>());
@@ -609,7 +618,17 @@ unsafe fn netchan_run(c: bool, rec: &mut Rec, nc: &NetClient, ops: &[NetOp]) {
                 rec.push(format!("{label} decoded"), format!("{} {} {}", m.readcount, m.bit, hex(&buf[..d.len()])));
             }
         }
-        rec.push(format!("{label} client"), dump_client(clp));
+        rec.state(format!("{label} client"), || dump_client(clp));
+    }
+    // what is still queued, sent: the queue's contents are seen only when
+    // they go out
+    for k in 0..64 {
+        if cl.netchan.unsentFragments == 0 && cl.netchan_start_queue.is_null() {
+            break;
+        }
+        rec.step(&format!("drain {k}"), || unsafe {
+            side!(c, ref_SV_Netchan_TransmitNextFragment, q3sv::sv_net_chan::SV_Netchan_TransmitNextFragment, (clp))
+        });
     }
     // free what is still queued
     let mut q = cl.netchan_start_queue;
@@ -955,11 +974,11 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
     for p in mem {
         imp.FreeMemory(p);
     }
-    rec.push("svs", dump_svs(c));
+    rec.state("svs", || dump_svs(c));
     // the C's debug polygons, the port's (both bot_maxdebugpolys of them)
     let polys = if c { ref_w_debugpolygons() as *const u8 } else { q3sv::sv_bot::debugpolygons as *const u8 };
     let n = q3sv::sv_bot::bot_maxdebugpolys.max(0) as usize * size_of::<q3sv::sv_bot::bot_debugpoly_t>();
-    rec.push("debug polygons", hex(std::slice::from_raw_parts(polys, n)));
+    rec.state("debug polygons", || hex(std::slice::from_raw_parts(polys, n)));
 }
 
 /// The C's BotImport_DebugPolygonShow (it is in the import table only
@@ -1557,6 +1576,40 @@ unsafe fn close_handles() {
     }
 }
 
+/// What the server shows of its state, by default in place of the svs/sv
+/// dumps: the status command (each client's state, score, ping, name,
+/// address, rate), and through the game's system calls every configstring
+/// and each client's userinfo. Empty while no server and game are up.
+unsafe fn server_view(c: bool) -> String {
+    take_output();
+    let svs = &*svs_of(c);
+    if (*qcommon::common::com_sv_running).integer == 0 || svs.clients.is_null() || (*gvm_of(c)).is_null() {
+        return String::new();
+    }
+    let mut v = String::new();
+    guarded(|| unsafe { ccmd(c, "status")() });
+    v += &norm_output(&take_output());
+    let mut buf = [0 as c_char; 1024];
+    let mut sys = |v: &mut String, what: &str, call: c_int, i: usize| {
+        buf[0] = 0;
+        let mut args = [call as isize, i as isize, buf.as_mut_ptr() as isize, buf.len() as isize, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        guarded(|| unsafe {
+            side!(c, ref_SV_GameSystemCalls, q3sv::sv_game::SV_GameSystemCalls, (args.as_mut_ptr()));
+        });
+        if buf[0] != 0 {
+            *v += &format!("{what} {i}: {}\n", cbuf(&buf));
+        }
+    };
+    for i in 0..MAX_CONFIGSTRINGS as usize {
+        sys(&mut v, "cs", G_GET_CONFIGSTRING as c_int, i);
+    }
+    for i in 0..sv_maxclients_of() {
+        sys(&mut v, "userinfo", G_GET_USERINFO as c_int, i);
+    }
+    v += &norm_output(&take_output());
+    v
+}
+
 unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut Scratch, b: ([f32; 3], [f32; 3])) {
     sc.reset();
     // the arguments G_ARGC/G_ARGV read are the last command tokenized,
@@ -1592,8 +1645,9 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
     if failed {
         errored = true;
     } else {
-        rec.push("svs after spawn", dump_svs(c));
-        rec.push("sv after spawn", dump_sv(c));
+        rec.state("svs after spawn", || dump_svs(c));
+        rec.state("sv after spawn", || dump_sv(c));
+        rec.push("view after spawn", server_view(c));
     }
     let mut peers = [Peer::default(); MAX_CLIENTS as usize];
     // a file the game's reads and seeks use
@@ -1813,8 +1867,9 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
         if !c {
             cover_state(c);
         }
-        rec.push(format!("{label} svs"), dump_svs(c));
-        rec.push(format!("{label} sv"), dump_sv(c));
+        rec.state(format!("{label} svs"), || dump_svs(c));
+        rec.state(format!("{label} sv"), || dump_sv(c));
+        rec.push(format!("{label} view"), server_view(c));
     }
     rec.push("scratch", hex(&sc.buf));
     if !c {
@@ -1822,7 +1877,7 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
         // Q3SV_DUMP=1: the port's record, for looking at what a case did
         if std::env::var_os("Q3SV_DUMP").is_some() {
             for (l, t) in &rec.items {
-                if !l.ends_with(" svs") && !l.ends_with(" sv") && !l.ends_with(" result") && l != "scratch" {
+                if !l.ends_with(" svs") && !l.ends_with(" sv") && !l.ends_with(" view") && !l.ends_with(" result") && l != "scratch" {
                     eprintln!("## {l}\n{t}");
                 }
             }
@@ -1892,7 +1947,7 @@ const COVER_NAMES: [&str; 7] = ["cases", "steps", "steps sending packets", "clie
 unsafe fn cover(rec: &Rec) {
     COVER[0] += 1;
     for (l, t) in &rec.items {
-        if l.starts_with("step ") && !l.ends_with(" svs") && !l.ends_with(" sv") && !l.ends_with(" result") {
+        if l.starts_with("step ") && !l.ends_with(" svs") && !l.ends_with(" sv") && !l.ends_with(" view") && !l.ends_with(" result") {
             COVER[1] += 1;
             if t.contains("[packet ") {
                 COVER[2] += 1;

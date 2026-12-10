@@ -2,7 +2,7 @@
 //! lock that serialises the tests (both servers, qcommon and the oracle's
 //! support code are global state), running one piece of work on the C
 //! server and then on the port with the shared state put back in between,
-//! catching Com_Error, and dumps of the server state with its pointers
+//! catching Com_Error, and (in state mode, Rec::state) dumps of the server state with its pointers
 //! made comparable.
 //!
 //! The C server's names are `ref_*` (q3ref-server/src/rename.h) and its
@@ -622,6 +622,13 @@ pub struct Rec {
 impl Rec {
     pub fn push(&mut self, label: impl Into<String>, text: impl Into<String>) {
         self.items.push((label.into(), text.into()));
+    }
+    /// Internal state (a dump of svs, sv, a client_t, the sectors ...):
+    /// recorded only in state mode (`Q3H_STATE=1`, q3testkit::state).
+    pub fn state(&mut self, label: impl Into<String>, text: impl FnOnce() -> String) {
+        if q3testkit::state::enabled() {
+            self.push(label, text());
+        }
     }
     /// The output since the last take, under label.
     pub fn out(&mut self, label: impl Into<String>) {
