@@ -337,13 +337,13 @@ pub unsafe extern "C" fn Svcmd_RemoveIP_f() {
 Svcmd_EntityList_f
 ===================
 */
-pub unsafe extern "C" fn Svcmd_EntityList_f() {
+pub unsafe fn Svcmd_EntityList_f(g: &mut Game) {
     let mut e: c_int;
     let mut check: *mut gentity_t;
 
     check = (addr_of_mut!(g_entities) as *mut gentity_t).add(1);
     e = 1;
-    while e < level.num_entities {
+    while e < g.level.num_entities {
         if (*check).inuse == 0 {
             e += 1;
             check = check.add(1);
@@ -375,7 +375,7 @@ pub unsafe extern "C" fn Svcmd_EntityList_f() {
     }
 }
 
-pub unsafe extern "C" fn ClientForString(s: *const c_char) -> *mut gclient_t {
+pub unsafe fn ClientForString(s: *const c_char, g: &mut Game) -> *mut gclient_t {
     let mut cl: *mut gclient_t;
     let mut i: c_int;
     let idnum: c_int;
@@ -383,12 +383,12 @@ pub unsafe extern "C" fn ClientForString(s: *const c_char) -> *mut gclient_t {
     // numeric values are just slot numbers
     if is_digit(*s) {
         idnum = atoi(s);
-        if idnum < 0 || idnum >= level.maxclients {
+        if idnum < 0 || idnum >= g.level.maxclients {
             com_printf!(c!("Bad client slot: %i\n"), idnum);
             return null_mut();
         }
 
-        cl = level.clients.offset(idnum as isize);
+        cl = g.level.clients.offset(idnum as isize);
         if (*cl).pers.connected == CON_DISCONNECTED {
             g_printf!(c!("Client %i is not connected\n"), idnum);
             return null_mut();
@@ -398,8 +398,8 @@ pub unsafe extern "C" fn ClientForString(s: *const c_char) -> *mut gclient_t {
 
     // check for a name match
     i = 0;
-    while i < level.maxclients {
-        cl = level.clients.offset(i as isize);
+    while i < g.level.maxclients {
+        cl = g.level.clients.offset(i as isize);
         if (*cl).pers.connected == CON_DISCONNECTED {
             i += 1;
             continue;
@@ -422,13 +422,13 @@ Svcmd_ForceTeam_f
 forceteam <player> <team>
 ===================
 */
-pub unsafe extern "C" fn Svcmd_ForceTeam_f() {
+pub unsafe fn Svcmd_ForceTeam_f(g: &mut Game) {
     let cl: *mut gclient_t;
     let mut str = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     // find the player
     trap_Argv(1, &mut str);
-    cl = ClientForString(str.as_ptr());
+    cl = ClientForString(str.as_ptr(), g);
     if cl.is_null() {
         return;
     }
@@ -436,8 +436,8 @@ pub unsafe extern "C" fn Svcmd_ForceTeam_f() {
     // set the team
     trap_Argv(2, &mut str);
     SetTeam(
-        (addr_of_mut!(g_entities) as *mut gentity_t).offset(cl.offset_from(level.clients)),
-        str.as_mut_ptr(),
+        (addr_of_mut!(g_entities) as *mut gentity_t).offset(cl.offset_from(g.level.clients)),
+        str.as_mut_ptr(), g
     );
 }
 
@@ -447,18 +447,18 @@ ConsoleCommand
 
 =================
 */
-pub unsafe extern "C" fn ConsoleCommand() -> qboolean {
+pub unsafe fn ConsoleCommand(g: &mut Game) -> qboolean {
     let mut cmd = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     trap_Argv(0, &mut cmd);
 
     if Q_stricmp(cmd.as_ptr(), c!("entitylist")) == 0 {
-        Svcmd_EntityList_f();
+        Svcmd_EntityList_f(g);
         return qtrue;
     }
 
     if Q_stricmp(cmd.as_ptr(), c!("forceteam")) == 0 {
-        Svcmd_ForceTeam_f();
+        Svcmd_ForceTeam_f(g);
         return qtrue;
     }
 
@@ -468,7 +468,7 @@ pub unsafe extern "C" fn ConsoleCommand() -> qboolean {
     }
 
     if Q_stricmp(cmd.as_ptr(), c!("addbot")) == 0 {
-        Svcmd_AddBot_f();
+        Svcmd_AddBot_f(g);
         return qtrue;
     }
 
@@ -478,7 +478,7 @@ pub unsafe extern "C" fn ConsoleCommand() -> qboolean {
     }
 
     if Q_stricmp(cmd.as_ptr(), c!("abort_podium")) == 0 {
-        Svcmd_AbortPodium_f();
+        Svcmd_AbortPodium_f(g);
         return qtrue;
     }
 

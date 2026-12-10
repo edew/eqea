@@ -274,8 +274,8 @@ otherwise riders would continue to slide.
 If qfalse is returned, *obstacle will be the blocking entity
 ============
 */
-pub unsafe extern "C" fn G_MoverPush(
-    pusher: *mut gentity_t, move_: *mut vec_t, amove: *mut vec_t, obstacle: *mut *mut gentity_t,
+pub unsafe fn G_MoverPush(
+    pusher: *mut gentity_t, move_: *mut vec_t, amove: *mut vec_t, obstacle: *mut *mut gentity_t, g: &mut Game
 ) -> qboolean {
     let mut check: *mut gentity_t;
     let mut mins: vec3_t = [0.0; 3];
@@ -350,10 +350,10 @@ pub unsafe extern "C" fn G_MoverPush(
                         if G_TryPushingProxMine(check, pusher, move_, amove) == 0 {
                             //explode
                             (*check).s.loopSound = 0;
-                            G_AddEvent(check, EV_PROXIMITY_MINE_TRIGGER, 0);
-                            G_ExplodeMissile(check);
+                            G_AddEvent(check, EV_PROXIMITY_MINE_TRIGGER, 0, g);
+                            G_ExplodeMissile(check, g);
                             if !(*check).activator.is_null() {
-                                G_FreeEntity((*check).activator);
+                                G_FreeEntity((*check).activator, g);
                                 (*check).activator = null_mut();
                             }
                             //G_Printf("prox mine explodes\n");
@@ -363,10 +363,10 @@ pub unsafe extern "C" fn G_MoverPush(
                         if G_CheckProxMinePosition(check) == 0 {
                             //explode
                             (*check).s.loopSound = 0;
-                            G_AddEvent(check, EV_PROXIMITY_MINE_TRIGGER, 0);
-                            G_ExplodeMissile(check);
+                            G_AddEvent(check, EV_PROXIMITY_MINE_TRIGGER, 0, g);
+                            G_ExplodeMissile(check, g);
                             if !(*check).activator.is_null() {
-                                G_FreeEntity((*check).activator);
+                                G_FreeEntity((*check).activator, g);
                                 (*check).activator = null_mut();
                             }
                             //G_Printf("prox mine explodes\n");
@@ -409,7 +409,7 @@ pub unsafe extern "C" fn G_MoverPush(
 
         // bobbing entities are instant-kill and never get blocked
         if (*pusher).s.pos.trType == TR_SINE || (*pusher).s.apos.trType == TR_SINE {
-            G_Damage(check, pusher, pusher, null_mut(), null_mut(), 99999, 0, MOD_CRUSH);
+            G_Damage(check, pusher, pusher, null_mut(), null_mut(), 99999, 0, MOD_CRUSH, g);
             continue;
         }
 
@@ -441,7 +441,7 @@ pub unsafe extern "C" fn G_MoverPush(
 G_MoverTeam
 =================
 */
-pub unsafe extern "C" fn G_MoverTeam(ent: *mut gentity_t) {
+pub unsafe fn G_MoverTeam(ent: *mut gentity_t, g: &mut Game) {
     let mut move_: vec3_t = [0.0; 3];
     let mut amove: vec3_t = [0.0; 3];
     let mut part: *mut gentity_t;
@@ -458,11 +458,11 @@ pub unsafe extern "C" fn G_MoverTeam(ent: *mut gentity_t) {
     part = ent;
     while !part.is_null() {
         // get current position
-        BG_EvaluateTrajectory(&(*part).s.pos, level.time, origin.as_mut_ptr());
-        BG_EvaluateTrajectory(&(*part).s.apos, level.time, angles.as_mut_ptr());
+        BG_EvaluateTrajectory(&(*part).s.pos, g.level.time, origin.as_mut_ptr());
+        BG_EvaluateTrajectory(&(*part).s.apos, g.level.time, angles.as_mut_ptr());
         VectorSubtract(origin.as_ptr(), (*part).r.currentOrigin.as_ptr(), move_.as_mut_ptr());
         VectorSubtract(angles.as_ptr(), (*part).r.currentAngles.as_ptr(), amove.as_mut_ptr());
-        if G_MoverPush(part, move_.as_mut_ptr(), amove.as_mut_ptr(), &mut obstacle) == 0 {
+        if G_MoverPush(part, move_.as_mut_ptr(), amove.as_mut_ptr(), &mut obstacle, g) == 0 {
             break; // move was blocked
         }
         part = (*part).teamchain;
@@ -472,18 +472,18 @@ pub unsafe extern "C" fn G_MoverTeam(ent: *mut gentity_t) {
         // go back to the previous position
         part = ent;
         while !part.is_null() {
-            let dt = level.time.wrapping_sub(level.previousTime);
+            let dt = g.level.time.wrapping_sub(g.level.previousTime);
             (*part).s.pos.trTime = (*part).s.pos.trTime.wrapping_add(dt);
             (*part).s.apos.trTime = (*part).s.apos.trTime.wrapping_add(dt);
-            BG_EvaluateTrajectory(&(*part).s.pos, level.time, (*part).r.currentOrigin.as_mut_ptr());
-            BG_EvaluateTrajectory(&(*part).s.apos, level.time, (*part).r.currentAngles.as_mut_ptr());
+            BG_EvaluateTrajectory(&(*part).s.pos, g.level.time, (*part).r.currentOrigin.as_mut_ptr());
+            BG_EvaluateTrajectory(&(*part).s.apos, g.level.time, (*part).r.currentAngles.as_mut_ptr());
             trap_LinkEntity(&mut *part);
             part = (*part).teamchain;
         }
 
         // if the pusher has a "blocked" function, call it
         if let Some(blocked) = (*ent).blocked {
-            blocked(ent, obstacle);
+            blocked(ent, obstacle, g);
         }
         return;
     }
@@ -493,9 +493,9 @@ pub unsafe extern "C" fn G_MoverTeam(ent: *mut gentity_t) {
     while !part.is_null() {
         // call the reached function if time is at or past end point
         if (*part).s.pos.trType == TR_LINEAR_STOP {
-            if level.time >= (*part).s.pos.trTime.wrapping_add((*part).s.pos.trDuration) {
+            if g.level.time >= (*part).s.pos.trTime.wrapping_add((*part).s.pos.trDuration) {
                 if let Some(reached) = (*part).reached {
-                    reached(part);
+                    reached(part, g);
                 }
             }
         }
@@ -509,7 +509,7 @@ G_RunMover
 
 ================
 */
-pub unsafe extern "C" fn G_RunMover(ent: *mut gentity_t) {
+pub unsafe fn G_RunMover(ent: *mut gentity_t, g: &mut Game) {
     // if not a team captain, don't do anything, because
     // the captain will handle everything
     if ((*ent).flags & FL_TEAMSLAVE) != 0 {
@@ -518,11 +518,11 @@ pub unsafe extern "C" fn G_RunMover(ent: *mut gentity_t) {
 
     // if stationary at one of the positions, don't move anything
     if (*ent).s.pos.trType != TR_STATIONARY || (*ent).s.apos.trType != TR_STATIONARY {
-        G_MoverTeam(ent);
+        G_MoverTeam(ent, g);
     }
 
     // check think function
-    G_RunThink(ent);
+    G_RunThink(ent, g);
 }
 
 /*
@@ -540,7 +540,7 @@ Pos1 is "at rest", pos2 is "activated"
 SetMoverState
 ===============
 */
-pub unsafe extern "C" fn SetMoverState(ent: *mut gentity_t, moverState: moverState_t, time: c_int) {
+pub unsafe fn SetMoverState(ent: *mut gentity_t, moverState: moverState_t, time: c_int, g: &mut Game) {
     let mut delta: vec3_t = [0.0; 3];
     let f: f32;
 
@@ -572,7 +572,7 @@ pub unsafe extern "C" fn SetMoverState(ent: *mut gentity_t, moverState: moverSta
         }
         _ => {}
     }
-    BG_EvaluateTrajectory(&(*ent).s.pos, level.time, (*ent).r.currentOrigin.as_mut_ptr());
+    BG_EvaluateTrajectory(&(*ent).s.pos, g.level.time, (*ent).r.currentOrigin.as_mut_ptr());
     trap_LinkEntity(&mut *ent);
 }
 
@@ -584,12 +584,12 @@ All entities in a mover team will move from pos1 to pos2
 in the same amount of time
 ================
 */
-pub unsafe extern "C" fn MatchTeam(teamLeader: *mut gentity_t, moverState: c_int, time: c_int) {
+pub unsafe fn MatchTeam(teamLeader: *mut gentity_t, moverState: c_int, time: c_int, g: &mut Game) {
     let mut slave: *mut gentity_t;
 
     slave = teamLeader;
     while !slave.is_null() {
-        SetMoverState(slave, moverState, time);
+        SetMoverState(slave, moverState, time, g);
         slave = (*slave).teamchain;
     }
 }
@@ -599,15 +599,15 @@ pub unsafe extern "C" fn MatchTeam(teamLeader: *mut gentity_t, moverState: c_int
 ReturnToPos1
 ================
 */
-pub unsafe extern "C" fn ReturnToPos1(ent: *mut gentity_t) {
-    MatchTeam(ent, MOVER_2TO1, level.time);
+pub unsafe fn ReturnToPos1(ent: *mut gentity_t, g: &mut Game) {
+    MatchTeam(ent, MOVER_2TO1, g.level.time, g);
 
     // looping sound
     (*ent).s.loopSound = (*ent).soundLoop;
 
     // starting sound
     if (*ent).sound2to1 != 0 {
-        G_AddEvent(ent, EV_GENERAL_SOUND, (*ent).sound2to1);
+        G_AddEvent(ent, EV_GENERAL_SOUND, (*ent).sound2to1, g);
     }
 }
 
@@ -616,35 +616,35 @@ pub unsafe extern "C" fn ReturnToPos1(ent: *mut gentity_t) {
 Reached_BinaryMover
 ================
 */
-pub unsafe extern "C" fn Reached_BinaryMover(ent: *mut gentity_t) {
+pub unsafe fn Reached_BinaryMover(ent: *mut gentity_t, g: &mut Game) {
     // stop the looping sound
     (*ent).s.loopSound = (*ent).soundLoop;
 
     if (*ent).moverState == MOVER_1TO2 {
         // reached pos2
-        SetMoverState(ent, MOVER_POS2, level.time);
+        SetMoverState(ent, MOVER_POS2, g.level.time, g);
 
         // play sound
         if (*ent).soundPos2 != 0 {
-            G_AddEvent(ent, EV_GENERAL_SOUND, (*ent).soundPos2);
+            G_AddEvent(ent, EV_GENERAL_SOUND, (*ent).soundPos2, g);
         }
 
         // return to pos1 after a delay
         (*ent).think = Some(ReturnToPos1);
-        (*ent).nextthink = c_ftoi(level.time as f32 + (*ent).wait);
+        (*ent).nextthink = c_ftoi(g.level.time as f32 + (*ent).wait);
 
         // fire targets
         if (*ent).activator.is_null() {
             (*ent).activator = ent;
         }
-        G_UseTargets(ent, (*ent).activator);
+        G_UseTargets(ent, (*ent).activator, g);
     } else if (*ent).moverState == MOVER_2TO1 {
         // reached pos1
-        SetMoverState(ent, MOVER_POS1, level.time);
+        SetMoverState(ent, MOVER_POS1, g.level.time, g);
 
         // play sound
         if (*ent).soundPos1 != 0 {
-            G_AddEvent(ent, EV_GENERAL_SOUND, (*ent).soundPos1);
+            G_AddEvent(ent, EV_GENERAL_SOUND, (*ent).soundPos1, g);
         }
 
         // close areaportals
@@ -661,13 +661,13 @@ pub unsafe extern "C" fn Reached_BinaryMover(ent: *mut gentity_t) {
 Use_BinaryMover
 ================
 */
-pub unsafe extern "C" fn Use_BinaryMover(ent: *mut gentity_t, other: *mut gentity_t, activator: *mut gentity_t) {
+pub unsafe fn Use_BinaryMover(ent: *mut gentity_t, other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
     let total: c_int;
     let mut partial: c_int;
 
     // only the master should be used
     if ((*ent).flags & FL_TEAMSLAVE) != 0 {
-        Use_BinaryMover((*ent).teammaster, other, activator);
+        Use_BinaryMover((*ent).teammaster, other, activator, g);
         return;
     }
 
@@ -676,11 +676,11 @@ pub unsafe extern "C" fn Use_BinaryMover(ent: *mut gentity_t, other: *mut gentit
     if (*ent).moverState == MOVER_POS1 {
         // start moving 50 msec later, becase if this was player
         // triggered, level.time hasn't been advanced yet
-        MatchTeam(ent, MOVER_1TO2, level.time.wrapping_add(50));
+        MatchTeam(ent, MOVER_1TO2, g.level.time.wrapping_add(50), g);
 
         // starting sound
         if (*ent).sound1to2 != 0 {
-            G_AddEvent(ent, EV_GENERAL_SOUND, (*ent).sound1to2);
+            G_AddEvent(ent, EV_GENERAL_SOUND, (*ent).sound1to2, g);
         }
 
         // looping sound
@@ -695,22 +695,22 @@ pub unsafe extern "C" fn Use_BinaryMover(ent: *mut gentity_t, other: *mut gentit
 
     // if all the way up, just delay before coming down
     if (*ent).moverState == MOVER_POS2 {
-        (*ent).nextthink = c_ftoi(level.time as f32 + (*ent).wait);
+        (*ent).nextthink = c_ftoi(g.level.time as f32 + (*ent).wait);
         return;
     }
 
     // only partway down before reversing
     if (*ent).moverState == MOVER_2TO1 {
         total = (*ent).s.pos.trDuration;
-        partial = level.time.wrapping_sub((*ent).s.pos.trTime);
+        partial = g.level.time.wrapping_sub((*ent).s.pos.trTime);
         if partial > total {
             partial = total;
         }
 
-        MatchTeam(ent, MOVER_1TO2, level.time.wrapping_sub(total.wrapping_sub(partial)));
+        MatchTeam(ent, MOVER_1TO2, g.level.time.wrapping_sub(total.wrapping_sub(partial)), g);
 
         if (*ent).sound1to2 != 0 {
-            G_AddEvent(ent, EV_GENERAL_SOUND, (*ent).sound1to2);
+            G_AddEvent(ent, EV_GENERAL_SOUND, (*ent).sound1to2, g);
         }
         return;
     }
@@ -718,15 +718,15 @@ pub unsafe extern "C" fn Use_BinaryMover(ent: *mut gentity_t, other: *mut gentit
     // only partway up before reversing
     if (*ent).moverState == MOVER_1TO2 {
         total = (*ent).s.pos.trDuration;
-        partial = level.time.wrapping_sub((*ent).s.pos.trTime);
+        partial = g.level.time.wrapping_sub((*ent).s.pos.trTime);
         if partial > total {
             partial = total;
         }
 
-        MatchTeam(ent, MOVER_2TO1, level.time.wrapping_sub(total.wrapping_sub(partial)));
+        MatchTeam(ent, MOVER_2TO1, g.level.time.wrapping_sub(total.wrapping_sub(partial)), g);
 
         if (*ent).sound2to1 != 0 {
-            G_AddEvent(ent, EV_GENERAL_SOUND, (*ent).sound2to1);
+            G_AddEvent(ent, EV_GENERAL_SOUND, (*ent).sound2to1, g);
         }
         return;
     }
@@ -740,7 +740,7 @@ InitMover
 so the movement delta can be calculated
 ================
 */
-pub unsafe extern "C" fn InitMover(ent: *mut gentity_t) {
+pub unsafe fn InitMover(ent: *mut gentity_t, g: &mut Game) {
     let mut move_: vec3_t = [0.0; 3];
     let distance: f32;
     let mut light: f32 = 0.0;
@@ -756,16 +756,16 @@ pub unsafe extern "C" fn InitMover(ent: *mut gentity_t) {
     }
 
     // if the "loopsound" key is set, use a constant looping sound when moving
-    if G_SpawnString(c!("noise"), c!("100"), &mut sound) != 0 {
+    if G_SpawnString(c!("noise"), c!("100"), &mut sound, g) != 0 {
         (*ent).s.loopSound = G_SoundIndex(sound);
     }
 
     // if the "color" or "light" keys are set, setup constantLight
-    lightSet = G_SpawnFloat(c!("light"), c!("100"), &mut light);
-    colorSet = G_SpawnVector(c!("color"), c!("1 1 1"), color.as_mut_ptr());
+    lightSet = G_SpawnFloat(c!("light"), c!("100"), &mut light, g);
+    colorSet = G_SpawnVector(c!("color"), c!("1 1 1"), color.as_mut_ptr(), g);
     if lightSet != 0 || colorSet != 0 {
         let mut r: c_int;
-        let mut g: c_int;
+        let mut green: c_int;
         let mut b: c_int;
         let mut i: c_int;
 
@@ -773,9 +773,9 @@ pub unsafe extern "C" fn InitMover(ent: *mut gentity_t) {
         if r > 255 {
             r = 255;
         }
-        g = c_ftoi(color[1] * 255.0);
-        if g > 255 {
-            g = 255;
+        green = c_ftoi(color[1] * 255.0);
+        if green > 255 {
+            green = 255;
         }
         b = c_ftoi(color[2] * 255.0);
         if b > 255 {
@@ -785,7 +785,7 @@ pub unsafe extern "C" fn InitMover(ent: *mut gentity_t) {
         if i > 255 {
             i = 255;
         }
-        (*ent).s.constantLight = r | (g << 8) | (b << 16) | (i << 24);
+        (*ent).s.constantLight = r | (green << 8) | (b << 16) | (i << 24);
     }
 
     (*ent).use_ = Some(Use_BinaryMover);
@@ -829,28 +829,28 @@ targeted by another entity.
 Blocked_Door
 ================
 */
-pub unsafe extern "C" fn Blocked_Door(ent: *mut gentity_t, other: *mut gentity_t) {
+pub unsafe fn Blocked_Door(ent: *mut gentity_t, other: *mut gentity_t, g: &mut Game) {
     // remove anything other than a client
     if (*other).client.is_null() {
         // except CTF flags!!!!
         if (*other).s.eType == ET_ITEM && (*(*other).item).giType == IT_TEAM {
-            Team_DroppedFlagThink(other);
+            Team_DroppedFlagThink(other, g);
             return;
         }
-        G_TempEntity((*other).s.origin.as_mut_ptr(), EV_ITEM_POP);
-        G_FreeEntity(other);
+        G_TempEntity((*other).s.origin.as_mut_ptr(), EV_ITEM_POP, g);
+        G_FreeEntity(other, g);
         return;
     }
 
     if (*ent).damage != 0 {
-        G_Damage(other, ent, ent, null_mut(), null_mut(), (*ent).damage, 0, MOD_CRUSH);
+        G_Damage(other, ent, ent, null_mut(), null_mut(), (*ent).damage, 0, MOD_CRUSH, g);
     }
     if ((*ent).spawnflags & 4) != 0 {
         return; // crushers don't reverse
     }
 
     // reverse direction
-    Use_BinaryMover(ent, ent, other);
+    Use_BinaryMover(ent, ent, other, g);
 }
 
 /*
@@ -858,7 +858,7 @@ pub unsafe extern "C" fn Blocked_Door(ent: *mut gentity_t, other: *mut gentity_t
 Touch_DoorTriggerSpectator
 ================
 */
-unsafe fn Touch_DoorTriggerSpectator(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
+unsafe fn Touch_DoorTriggerSpectator(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t, g: &mut Game) {
     let axis: usize;
     let mut origin: vec3_t = [0.0; 3];
     let mut dir: vec3_t = [0.0; 3];
@@ -880,7 +880,7 @@ unsafe fn Touch_DoorTriggerSpectator(ent: *mut gentity_t, other: *mut gentity_t,
         origin[i] = (((*ent).r.absmin[i] + (*ent).r.absmax[i]) as f64 * 0.5) as f32;
     }
     vectoangles(dir.as_ptr(), angles.as_mut_ptr());
-    TeleportPlayer(other, origin.as_mut_ptr(), angles.as_mut_ptr());
+    TeleportPlayer(other, origin.as_mut_ptr(), angles.as_mut_ptr(), g);
 }
 
 /*
@@ -888,14 +888,14 @@ unsafe fn Touch_DoorTriggerSpectator(ent: *mut gentity_t, other: *mut gentity_t,
 Touch_DoorTrigger
 ================
 */
-pub unsafe extern "C" fn Touch_DoorTrigger(ent: *mut gentity_t, other: *mut gentity_t, trace: *mut trace_t) {
+pub unsafe fn Touch_DoorTrigger(ent: *mut gentity_t, other: *mut gentity_t, trace: *mut trace_t, g: &mut Game) {
     if !(*other).client.is_null() && (*(*other).client).sess.sessionTeam == TEAM_SPECTATOR {
         // if the door is not open and not opening
         if (*(*ent).parent).moverState != MOVER_1TO2 && (*(*ent).parent).moverState != MOVER_POS2 {
-            Touch_DoorTriggerSpectator(ent, other, trace);
+            Touch_DoorTriggerSpectator(ent, other, trace, g);
         }
     } else if (*(*ent).parent).moverState != MOVER_1TO2 {
-        Use_BinaryMover((*ent).parent, ent, other);
+        Use_BinaryMover((*ent).parent, ent, other, g);
     }
 }
 
@@ -907,7 +907,7 @@ All of the parts of a door have been spawned, so create
 a trigger that encloses all of them
 ======================
 */
-pub unsafe extern "C" fn Think_SpawnNewDoorTrigger(ent: *mut gentity_t) {
+pub unsafe fn Think_SpawnNewDoorTrigger(ent: *mut gentity_t, g: &mut Game) {
     let mut other: *mut gentity_t;
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
@@ -942,7 +942,7 @@ pub unsafe extern "C" fn Think_SpawnNewDoorTrigger(ent: *mut gentity_t) {
     mins[best] -= 120.0;
 
     // create a trigger with this size
-    other = G_Spawn();
+    other = G_Spawn(g);
     (*other).classname = c!("door_trigger") as *mut c_char;
     VectorCopy(mins.as_ptr(), (*other).r.mins.as_mut_ptr());
     VectorCopy(maxs.as_ptr(), (*other).r.maxs.as_mut_ptr());
@@ -953,11 +953,11 @@ pub unsafe extern "C" fn Think_SpawnNewDoorTrigger(ent: *mut gentity_t) {
     (*other).count = best as c_int;
     trap_LinkEntity(&mut *other);
 
-    MatchTeam(ent, (*ent).moverState, level.time);
+    MatchTeam(ent, (*ent).moverState, g.level.time, g);
 }
 
-pub unsafe extern "C" fn Think_MatchTeam(ent: *mut gentity_t) {
-    MatchTeam(ent, (*ent).moverState, level.time);
+pub unsafe fn Think_MatchTeam(ent: *mut gentity_t, g: &mut Game) {
+    MatchTeam(ent, (*ent).moverState, g.level.time, g);
 }
 
 /*QUAKED func_door (0 .5 .8) ? START_OPEN x CRUSHER
@@ -976,7 +976,7 @@ NOMONSTER	monsters will not trigger this door
 "light"		constantLight radius
 "health"	if set, the door must be shot open
 */
-pub unsafe extern "C" fn SP_func_door(ent: *mut gentity_t) {
+pub unsafe fn SP_func_door(ent: *mut gentity_t, g: &mut Game) {
     let mut abs_movedir: vec3_t = [0.0; 3];
     let distance: f32;
     let mut size: vec3_t = [0.0; 3];
@@ -1001,10 +1001,10 @@ pub unsafe extern "C" fn SP_func_door(ent: *mut gentity_t) {
     (*ent).wait *= 1000.0;
 
     // default lip of 8 units
-    G_SpawnFloat(c!("lip"), c!("8"), &mut lip);
+    G_SpawnFloat(c!("lip"), c!("8"), &mut lip, g);
 
     // default damage of 2 points
-    G_SpawnInt(c!("dmg"), c!("2"), &mut (*ent).damage);
+    G_SpawnInt(c!("dmg"), c!("2"), &mut (*ent).damage, g);
 
     // first position at start
     VectorCopy((*ent).s.origin.as_ptr(), (*ent).pos1.as_mut_ptr());
@@ -1028,14 +1028,14 @@ pub unsafe extern "C" fn SP_func_door(ent: *mut gentity_t) {
         VectorCopy(temp.as_ptr(), (*ent).pos1.as_mut_ptr());
     }
 
-    InitMover(ent);
+    InitMover(ent, g);
 
-    (*ent).nextthink = level.time.wrapping_add(FRAMETIME);
+    (*ent).nextthink = g.level.time.wrapping_add(FRAMETIME);
 
     if ((*ent).flags & FL_TEAMSLAVE) == 0 {
         let mut health: c_int = 0;
 
-        G_SpawnInt(c!("health"), c!("0"), &mut health);
+        G_SpawnInt(c!("health"), c!("0"), &mut health, g);
         if health != 0 {
             (*ent).takedamage = qtrue;
         }
@@ -1063,14 +1063,14 @@ Touch_Plat
 Don't allow decent if a living player is on it
 ===============
 */
-pub unsafe extern "C" fn Touch_Plat(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
+pub unsafe fn Touch_Plat(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t, g: &mut Game) {
     if (*other).client.is_null() || (*(*other).client).ps.stats[STAT_HEALTH as usize] <= 0 {
         return;
     }
 
     // delay return-to-pos1 by one second
     if (*ent).moverState == MOVER_POS2 {
-        (*ent).nextthink = level.time.wrapping_add(1000);
+        (*ent).nextthink = g.level.time.wrapping_add(1000);
     }
 }
 
@@ -1081,13 +1081,13 @@ Touch_PlatCenterTrigger
 If the plat is at the bottom position, start it going up
 ===============
 */
-pub unsafe extern "C" fn Touch_PlatCenterTrigger(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
+pub unsafe fn Touch_PlatCenterTrigger(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t, g: &mut Game) {
     if (*other).client.is_null() {
         return;
     }
 
     if (*(*ent).parent).moverState == MOVER_POS1 {
-        Use_BinaryMover((*ent).parent, ent, other);
+        Use_BinaryMover((*ent).parent, ent, other, g);
     }
 }
 
@@ -1100,14 +1100,14 @@ Elevator cars require that the trigger extend through the entire low position,
 not just sit on top of it.
 ================
 */
-pub unsafe extern "C" fn SpawnPlatTrigger(ent: *mut gentity_t) {
+pub unsafe fn SpawnPlatTrigger(ent: *mut gentity_t, g: &mut Game) {
     let trigger: *mut gentity_t;
     let mut tmin: vec3_t = [0.0; 3];
     let mut tmax: vec3_t = [0.0; 3];
 
     // the middle trigger will be a thin trigger just
     // above the starting position
-    trigger = G_Spawn();
+    trigger = G_Spawn(g);
     (*trigger).classname = c!("plat_trigger") as *mut c_char;
     (*trigger).touch = Some(Touch_PlatCenterTrigger);
     (*trigger).r.contents = CONTENTS_TRIGGER;
@@ -1147,7 +1147,7 @@ Plats are always drawn in the extended position so they will light correctly.
 "color"		constantLight color
 "light"		constantLight radius
 */
-pub unsafe extern "C" fn SP_func_plat(ent: *mut gentity_t) {
+pub unsafe fn SP_func_plat(ent: *mut gentity_t, g: &mut Game) {
     let mut lip: f32 = 0.0;
     let mut height: f32 = 0.0;
 
@@ -1158,17 +1158,17 @@ pub unsafe extern "C" fn SP_func_plat(ent: *mut gentity_t) {
 
     VectorClear((*ent).s.angles.as_mut_ptr());
 
-    G_SpawnFloat(c!("speed"), c!("200"), &mut (*ent).speed);
-    G_SpawnInt(c!("dmg"), c!("2"), &mut (*ent).damage);
-    G_SpawnFloat(c!("wait"), c!("1"), &mut (*ent).wait);
-    G_SpawnFloat(c!("lip"), c!("8"), &mut lip);
+    G_SpawnFloat(c!("speed"), c!("200"), &mut (*ent).speed, g);
+    G_SpawnInt(c!("dmg"), c!("2"), &mut (*ent).damage, g);
+    G_SpawnFloat(c!("wait"), c!("1"), &mut (*ent).wait, g);
+    G_SpawnFloat(c!("lip"), c!("8"), &mut lip, g);
 
     (*ent).wait = 1000.0;
 
     // create second position
     trap_SetBrushModel(&mut *ent, ocs((*ent).model));
 
-    if G_SpawnFloat(c!("height"), c!("0"), &mut height) == 0 {
+    if G_SpawnFloat(c!("height"), c!("0"), &mut height, g) == 0 {
         height = ((*ent).r.maxs[2] - (*ent).r.mins[2]) - lip;
     }
 
@@ -1177,7 +1177,7 @@ pub unsafe extern "C" fn SP_func_plat(ent: *mut gentity_t) {
     VectorCopy((*ent).pos2.as_ptr(), (*ent).pos1.as_mut_ptr());
     (*ent).pos1[2] -= height;
 
-    InitMover(ent);
+    InitMover(ent, g);
 
     // touch function keeps the plat from returning while
     // a live player is standing on it
@@ -1189,7 +1189,7 @@ pub unsafe extern "C" fn SP_func_plat(ent: *mut gentity_t) {
 
     // spawn the trigger if one hasn't been custom made
     if (*ent).targetname.is_null() {
-        SpawnPlatTrigger(ent);
+        SpawnPlatTrigger(ent, g);
     }
 }
 
@@ -1207,13 +1207,13 @@ Touch_Button
 
 ===============
 */
-pub unsafe extern "C" fn Touch_Button(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
+pub unsafe fn Touch_Button(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t, g: &mut Game) {
     if (*other).client.is_null() {
         return;
     }
 
     if (*ent).moverState == MOVER_POS1 {
-        Use_BinaryMover(ent, other, other);
+        Use_BinaryMover(ent, other, other, g);
     }
 }
 
@@ -1230,7 +1230,7 @@ When a button is touched, it moves some distance in the direction of it's angle,
 "color"		constantLight color
 "light"		constantLight radius
 */
-pub unsafe extern "C" fn SP_func_button(ent: *mut gentity_t) {
+pub unsafe fn SP_func_button(ent: *mut gentity_t, g: &mut Game) {
     let mut abs_movedir: vec3_t = [0.0; 3];
     let distance: f32;
     let mut size: vec3_t = [0.0; 3];
@@ -1253,7 +1253,7 @@ pub unsafe extern "C" fn SP_func_button(ent: *mut gentity_t) {
     // calculate second position
     trap_SetBrushModel(&mut *ent, ocs((*ent).model));
 
-    G_SpawnFloat(c!("lip"), c!("4"), &mut lip);
+    G_SpawnFloat(c!("lip"), c!("4"), &mut lip, g);
 
     G_SetMovedir((*ent).s.angles.as_mut_ptr(), (*ent).movedir.as_mut_ptr());
     abs_movedir[0] = (*ent).movedir[0].abs();
@@ -1271,7 +1271,7 @@ pub unsafe extern "C" fn SP_func_button(ent: *mut gentity_t) {
         (*ent).touch = Some(Touch_Button);
     }
 
-    InitMover(ent);
+    InitMover(ent, g);
 }
 
 /*
@@ -1291,8 +1291,8 @@ Think_BeginMoving
 The wait time at a corner has completed, so start moving again
 ===============
 */
-pub unsafe extern "C" fn Think_BeginMoving(ent: *mut gentity_t) {
-    (*ent).s.pos.trTime = level.time;
+pub unsafe fn Think_BeginMoving(ent: *mut gentity_t, g: &mut Game) {
+    (*ent).s.pos.trTime = g.level.time;
     (*ent).s.pos.trType = TR_LINEAR_STOP;
 }
 
@@ -1301,7 +1301,7 @@ pub unsafe extern "C" fn Think_BeginMoving(ent: *mut gentity_t) {
 Reached_Train
 ===============
 */
-pub unsafe extern "C" fn Reached_Train(ent: *mut gentity_t) {
+pub unsafe fn Reached_Train(ent: *mut gentity_t, g: &mut Game) {
     let next: *mut gentity_t;
     let mut speed: f32;
     let mut move_: vec3_t = [0.0; 3];
@@ -1314,7 +1314,7 @@ pub unsafe extern "C" fn Reached_Train(ent: *mut gentity_t) {
     }
 
     // fire all other targets
-    G_UseTargets(next, null_mut());
+    G_UseTargets(next, null_mut(), g);
 
     // set the new trajectory
     (*ent).nextTrain = (*next).nextTrain;
@@ -1342,11 +1342,11 @@ pub unsafe extern "C" fn Reached_Train(ent: *mut gentity_t) {
     (*ent).s.loopSound = (*next).soundLoop;
 
     // start it going
-    SetMoverState(ent, MOVER_1TO2, level.time);
+    SetMoverState(ent, MOVER_1TO2, g.level.time, g);
 
     // if there is a "wait" value on the target, don't start moving yet
     if (*next).wait != 0.0 {
-        (*ent).nextthink = c_ftoi(level.time as f32 + (*next).wait * 1000.0);
+        (*ent).nextthink = c_ftoi(g.level.time as f32 + (*next).wait * 1000.0);
         (*ent).think = Some(Think_BeginMoving);
         (*ent).s.pos.trType = TR_STATIONARY;
     }
@@ -1359,12 +1359,12 @@ Think_SetupTrainTargets
 Link all the corners together
 ===============
 */
-pub unsafe extern "C" fn Think_SetupTrainTargets(ent: *mut gentity_t) {
+pub unsafe fn Think_SetupTrainTargets(ent: *mut gentity_t, g: &mut Game) {
     let mut path: *mut gentity_t;
     let mut next: *mut gentity_t;
     let mut start: *mut gentity_t;
 
-    (*ent).nextTrain = G_Find(null_mut(), core::mem::offset_of!(gentity_t, targetname) as c_int, (*ent).target);
+    (*ent).nextTrain = G_Find(null_mut(), core::mem::offset_of!(gentity_t, targetname) as c_int, (*ent).target, g);
     if (*ent).nextTrain.is_null() {
         g_printf!(c!("func_train at %s with an unfound target\n"), vtos((*ent).r.absmin.as_ptr()));
         return;
@@ -1387,7 +1387,7 @@ pub unsafe extern "C" fn Think_SetupTrainTargets(ent: *mut gentity_t) {
         // is reached
         next = null_mut();
         loop {
-            next = G_Find(next, core::mem::offset_of!(gentity_t, targetname) as c_int, (*path).target);
+            next = G_Find(next, core::mem::offset_of!(gentity_t, targetname) as c_int, (*path).target, g);
             if next.is_null() {
                 g_printf!(c!("Train corner at %s without a target path_corner\n"), vtos((*path).s.origin.as_ptr()));
                 return;
@@ -1402,7 +1402,7 @@ pub unsafe extern "C" fn Think_SetupTrainTargets(ent: *mut gentity_t) {
     }
 
     // start the train moving from the first corner
-    Reached_Train(ent);
+    Reached_Train(ent, g);
 }
 
 /*QUAKED path_corner (.5 .3 0) (-8 -8 -8) (8 8 8)
@@ -1411,10 +1411,10 @@ Target: next path corner and other targets to fire
 "speed" speed to move to the next corner
 "wait" seconds to wait before behining move to next corner
 */
-pub unsafe extern "C" fn SP_path_corner(self_: *mut gentity_t) {
+pub unsafe fn SP_path_corner(self_: *mut gentity_t, g: &mut Game) {
     if (*self_).targetname.is_null() {
         g_printf!(c!("path_corner with no targetname at %s\n"), vtos((*self_).s.origin.as_ptr()));
-        G_FreeEntity(self_);
+        G_FreeEntity(self_, g);
         return;
     }
     // path corners don't need to be linked in
@@ -1432,7 +1432,7 @@ The train spawns at the first target it is pointing at.
 "color"		constantLight color
 "light"		constantLight radius
 */
-pub unsafe extern "C" fn SP_func_train(self_: *mut gentity_t) {
+pub unsafe fn SP_func_train(self_: *mut gentity_t, g: &mut Game) {
     VectorClear((*self_).s.angles.as_mut_ptr());
 
     if ((*self_).spawnflags & TRAIN_BLOCK_STOPS) != 0 {
@@ -1447,18 +1447,18 @@ pub unsafe extern "C" fn SP_func_train(self_: *mut gentity_t) {
 
     if (*self_).target.is_null() {
         g_printf!(c!("func_train without a target at %s\n"), vtos((*self_).r.absmin.as_ptr()));
-        G_FreeEntity(self_);
+        G_FreeEntity(self_, g);
         return;
     }
 
     trap_SetBrushModel(&mut *self_, ocs((*self_).model));
-    InitMover(self_);
+    InitMover(self_, g);
 
     (*self_).reached = Some(Reached_Train);
 
     // start trains on the second frame, to make sure their targets have had
     // a chance to spawn
-    (*self_).nextthink = level.time.wrapping_add(FRAMETIME);
+    (*self_).nextthink = g.level.time.wrapping_add(FRAMETIME);
     (*self_).think = Some(Think_SetupTrainTargets);
 }
 
@@ -1476,9 +1476,9 @@ A bmodel that just sits there, doing nothing.  Can be used for conditional walls
 "color"		constantLight color
 "light"		constantLight radius
 */
-pub unsafe extern "C" fn SP_func_static(ent: *mut gentity_t) {
+pub unsafe fn SP_func_static(ent: *mut gentity_t, g: &mut Game) {
     trap_SetBrushModel(&mut *ent, ocs((*ent).model));
-    InitMover(ent);
+    InitMover(ent, g);
     VectorCopy((*ent).s.origin.as_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
     VectorCopy((*ent).s.origin.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
 }
@@ -1502,7 +1502,7 @@ check either the X_AXIS or Y_AXIS box to change that.
 "color"		constantLight color
 "light"		constantLight radius
 */
-pub unsafe extern "C" fn SP_func_rotating(ent: *mut gentity_t) {
+pub unsafe fn SP_func_rotating(ent: *mut gentity_t, g: &mut Game) {
     if (*ent).speed == 0.0 {
         (*ent).speed = 100.0;
     }
@@ -1522,7 +1522,7 @@ pub unsafe extern "C" fn SP_func_rotating(ent: *mut gentity_t) {
     }
 
     trap_SetBrushModel(&mut *ent, ocs((*ent).model));
-    InitMover(ent);
+    InitMover(ent, g);
 
     VectorCopy((*ent).s.origin.as_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
     VectorCopy((*ent).s.pos.trBase.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
@@ -1549,17 +1549,17 @@ Normally bobs on the Z axis
 "color"		constantLight color
 "light"		constantLight radius
 */
-pub unsafe extern "C" fn SP_func_bobbing(ent: *mut gentity_t) {
+pub unsafe fn SP_func_bobbing(ent: *mut gentity_t, g: &mut Game) {
     let mut height: f32 = 0.0;
     let mut phase: f32 = 0.0;
 
-    G_SpawnFloat(c!("speed"), c!("4"), &mut (*ent).speed);
-    G_SpawnFloat(c!("height"), c!("32"), &mut height);
-    G_SpawnInt(c!("dmg"), c!("2"), &mut (*ent).damage);
-    G_SpawnFloat(c!("phase"), c!("0"), &mut phase);
+    G_SpawnFloat(c!("speed"), c!("4"), &mut (*ent).speed, g);
+    G_SpawnFloat(c!("height"), c!("32"), &mut height, g);
+    G_SpawnInt(c!("dmg"), c!("2"), &mut (*ent).damage, g);
+    G_SpawnFloat(c!("phase"), c!("0"), &mut phase, g);
 
     trap_SetBrushModel(&mut *ent, ocs((*ent).model));
-    InitMover(ent);
+    InitMover(ent, g);
 
     VectorCopy((*ent).s.origin.as_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
     VectorCopy((*ent).s.origin.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
@@ -1597,15 +1597,15 @@ Pendulum frequency is a physical constant based on the length of the beam and gr
 "color"		constantLight color
 "light"		constantLight radius
 */
-pub unsafe extern "C" fn SP_func_pendulum(ent: *mut gentity_t) {
+pub unsafe fn SP_func_pendulum(ent: *mut gentity_t, g: &mut Game) {
     let freq: f32;
     let mut length: f32;
     let mut phase: f32 = 0.0;
     let mut speed: f32 = 0.0;
 
-    G_SpawnFloat(c!("speed"), c!("30"), &mut speed);
-    G_SpawnInt(c!("dmg"), c!("2"), &mut (*ent).damage);
-    G_SpawnFloat(c!("phase"), c!("0"), &mut phase);
+    G_SpawnFloat(c!("speed"), c!("30"), &mut speed, g);
+    G_SpawnInt(c!("dmg"), c!("2"), &mut (*ent).damage, g);
+    G_SpawnFloat(c!("phase"), c!("0"), &mut phase, g);
 
     trap_SetBrushModel(&mut *ent, ocs((*ent).model));
 
@@ -1620,7 +1620,7 @@ pub unsafe extern "C" fn SP_func_pendulum(ent: *mut gentity_t) {
 
     (*ent).s.pos.trDuration = c_ftoi(1000.0 / freq);
 
-    InitMover(ent);
+    InitMover(ent, g);
 
     VectorCopy((*ent).s.origin.as_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
     VectorCopy((*ent).s.origin.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());

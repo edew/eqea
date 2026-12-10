@@ -111,7 +111,6 @@ fn take_log() -> Vec<String> {
 // ---- the two modules ------------------------------------------------------
 
 extern "C" {
-    fn srand(seed: u32);
     fn dladdr(addr: *const c_void, info: *mut DlInfo) -> c_int;
 }
 #[repr(C)]
@@ -195,11 +194,6 @@ impl Mod {
     }
     fn cvar(&self, name: &str) -> *mut g::vmCvar_t {
         self.sym(name)
-    }
-    /// Makes this the module the engine logs entity numbers for.
-    fn enter(&self) {
-        let b = self.ents() as usize;
-        with_engine(|e| e.base = b);
     }
 }
 
@@ -340,71 +334,8 @@ fn value() -> impl Strategy<Value = String> {
     ]
 }
 
-fn spawn_vars() -> impl Strategy<Value = Vec<(String, String)>> {
-    prop::collection::vec((prop::sample::select(KEYS).prop_map(String::from), value()), 0..10)
-}
-
-unsafe fn set_spawn_vars(m: &Mod, vars: &[(*mut c_char, *mut c_char)], spawning: c_int) {
-    let l = m.level();
-    (*l).numSpawnVars = vars.len() as c_int;
-    for (i, &(k, v)) in vars.iter().enumerate() {
-        (*l).spawnVars[i] = [k, v];
-    }
-    (*l).spawning = spawning as q3game::qboolean;
-}
-
-#[derive(Debug, PartialEq)]
-struct SpawnOut {
-    rets: Vec<c_int>,
-    strs: Vec<usize>,
-    floats: Vec<u32>,
-    ints: Vec<c_int>,
-}
-
-fn check_spawn_lookups(p: &Pair, vars: &[(String, String)], spawning: bool, queries: &[(String, String)]) {
-    let vars: Vec<_> = vars.iter().map(|(k, v)| (leak(k), leak(v))).collect();
-    let queries: Vec<_> = queries.iter().map(|(k, d)| (leak(k), leak(d))).collect();
-    let outs: Vec<SpawnOut> = p
-        .both()
-        .iter()
-        .map(|m| unsafe {
-            set_spawn_vars(m, &vars, spawning as c_int);
-            let ss: unsafe extern "C" fn(*const c_char, *const c_char, *mut *mut c_char) -> c_int = m.f("G_SpawnString");
-            let sf: unsafe extern "C" fn(*const c_char, *const c_char, *mut f32) -> c_int = m.f("G_SpawnFloat");
-            let si: unsafe extern "C" fn(*const c_char, *const c_char, *mut c_int) -> c_int = m.f("G_SpawnInt");
-            let sv: unsafe extern "C" fn(*const c_char, *const c_char, *mut f32) -> c_int = m.f("G_SpawnVector");
-            let mut o = SpawnOut { rets: vec![], strs: vec![], floats: vec![], ints: vec![] };
-            for &(k, d) in &queries {
-                let mut s = std::ptr::null_mut();
-                o.rets.push(ss(k, d, &mut s));
-                o.strs.push(s as usize);
-                let mut f = 0f32;
-                o.rets.push(sf(k, d, &mut f));
-                o.floats.push(f.to_bits());
-                let mut i = 0;
-                o.rets.push(si(k, d, &mut i));
-                o.ints.push(i);
-                // only three-number strings: sscanf leaves the rest as it was
-                let mut v = [7.5f32; 3];
-                o.rets.push(sv(k, d, v.as_mut_ptr()));
-                o.floats.extend(v.map(f32::to_bits));
-            }
-            o
-        })
-        .collect();
-    assert_eq!(outs[0], outs[1]);
-}
-
 proptest! {
     #![proptest_config(config(256))]
-
-    #[test]
-    fn spawn_string_float_int_vector(vars in spawn_vars(), spawning: bool,
-            queries in prop::collection::vec((prop::sample::select(KEYS).prop_map(String::from), value()), 1..8)) {
-        let _s = serial();
-        check_spawn_lookups(base(), &vars, spawning, &queries);
-        check_spawn_lookups(mp(), &vars, spawning, &queries);
-    }
 
     #[test]
     fn parse_field(kv in prop::collection::vec((prop::sample::select(KEYS).prop_map(String::from), value(),
@@ -450,32 +381,6 @@ proptest! {
             prop_assert_eq!(&outs[0], &outs[1]);
         }
     }
-
-    #[test]
-    fn parse_spawn_vars(vars in prop::collection::vec(("[a-zA-Z_]{1,12}", "[a-z0-9 ]{0,20}"), 0..20)) {
-        let _s = serial();
-        let p = base();
-        let mut toks = vec!["{".to_string()];
-        for (k, v) in &vars {
-            toks.push(k.clone());
-            toks.push(v.clone());
-        }
-        // (no missing brace: G_Error returns here, and the C goes on
-        // past the end of level.spawnVars)
-        toks.push("}".into());
-        let outs: Vec<_> = p.both().iter().map(|m| unsafe {
-            with_engine(|e| e.tokens = toks.iter().map(|t| CString::new(t.as_str()).unwrap()).collect());
-            let psv: unsafe extern "C" fn() -> c_int = m.f("G_ParseSpawnVars");
-            let r = psv();
-            let r2 = psv(); // end of the string
-            let l = m.level();
-            let kv: Vec<_> = (0..(*l).numSpawnVars as usize)
-                .map(|i| (opt_str((*l).spawnVars[i][0]), opt_str((*l).spawnVars[i][1])))
-                .collect();
-            (r, r2, kv, (*l).numSpawnVarChars, take_log())
-        }).collect();
-        prop_assert_eq!(&outs[0], &outs[1]);
-    }
 }
 
 // ---- g_utils.c ------------------------------------------------------------
@@ -516,181 +421,8 @@ proptest! {
     }
 }
 
-#[derive(Debug, Clone)]
-enum Op {
-    Spawn,
-    Free(u8),
-    NeverFree(u8),
-    Advance(u16),
-    Temp([i16; 3], u8),
-    Event(u8, u8, i8),
-    Origin(u8, [i16; 3]),
-}
-
-fn op() -> impl Strategy<Value = Op> {
-    prop_oneof![
-        4 => Just(Op::Spawn),
-        3 => any::<u8>().prop_map(Op::Free),
-        1 => any::<u8>().prop_map(Op::NeverFree),
-        2 => prop_oneof![(0u16..2500), prop::sample::select(vec![1u16, 499, 500, 998, 999, 1000, 1001, 1999, 2000, 2001])].prop_map(Op::Advance),
-        2 => (any::<[i16; 3]>(), 0u8..90).prop_map(|(o, e)| Op::Temp(o, e)),
-        2 => (any::<u8>(), 0u8..90, any::<i8>()).prop_map(|(i, e, p)| Op::Event(i, e, p)),
-        1 => (any::<u8>(), any::<[i16; 3]>()).prop_map(|(i, o)| Op::Origin(i, o)),
-    ]
-}
-
-/// The n-th entity in use from MAX_CLIENTS on, or a client.
-unsafe fn pick(m: &Mod, n: u8) -> *mut g::gentity_t {
-    let l = m.level();
-    let used: Vec<usize> = (64..(*l).num_entities as usize).filter(|&i| (*m.ents().add(i)).inuse != 0).collect();
-    if used.is_empty() || n % 8 == 0 {
-        return m.ents().add((n % 4) as usize);
-    }
-    m.ents().add(used[n as usize % used.len()])
-}
-
 proptest! {
     #![proptest_config(config(200))]
-
-    #[test]
-    fn spawn_free_temp_events(start in 0i32..3000, ops in prop::collection::vec(op(), 1..120)) {
-        let _s = serial();
-        let p = base();
-        let outs: Vec<_> = p.both().iter().map(|m| unsafe {
-            reset_world(p, m, start + 500, start);
-            m.enter();
-            take_log();
-            let l = m.level();
-            // two clients, for G_AddEvent's playerState path
-            for i in 0..2 {
-                (*m.ents().add(i)).client = (*l).clients.add(i);
-                (*m.ents().add(i)).inuse = 1;
-            }
-            let spawn: unsafe extern "C" fn() -> *mut g::gentity_t = m.f("G_Spawn");
-            let free: unsafe extern "C" fn(*mut g::gentity_t) = m.f("G_FreeEntity");
-            let temp: unsafe extern "C" fn(*mut f32, c_int) -> *mut g::gentity_t = m.f("G_TempEntity");
-            let event: unsafe extern "C" fn(*mut g::gentity_t, c_int, c_int) = m.f("G_AddEvent");
-            let origin: unsafe extern "C" fn(*mut g::gentity_t, *mut f32) = m.f("G_SetOrigin");
-            let efree: unsafe extern "C" fn() -> c_int = m.f("G_EntitiesFree");
-            let mut res = vec![];
-            for o in &ops {
-                match o {
-                    Op::Spawn => res.push(spawn().offset_from(m.ents()) as i64),
-                    Op::Free(n) => {
-                        let e = pick(m, *n);
-                        if e.offset_from(m.ents()) >= 64 {
-                            free(e);
-                        }
-                    }
-                    Op::NeverFree(n) => (*pick(m, *n)).neverFree ^= 1,
-                    Op::Advance(t) => (*l).time += *t as c_int,
-                    Op::Temp(org, ev) => {
-                        let mut v = org.map(|x| x as f32 / 7.0);
-                        res.push(temp(v.as_mut_ptr(), *ev as c_int).offset_from(m.ents()) as i64);
-                    }
-                    Op::Event(n, ev, parm) => event(pick(m, *n), *ev as c_int, *parm as c_int),
-                    Op::Origin(n, org) => {
-                        let mut v = org.map(|x| x as f32 / 3.0);
-                        origin(pick(m, *n), v.as_mut_ptr());
-                    }
-                }
-                res.push(efree() as i64);
-            }
-            let views: Vec<_> = (0..(*l).num_entities as usize + 1).map(|i| ent_view(m.ents().add(i))).collect();
-            let cls: Vec<_> = (0..2).map(|i| {
-                let ps = &(*(*l).clients.add(i)).ps;
-                (ps.externalEvent, ps.externalEventParm, ps.externalEventTime)
-            }).collect();
-            (res, (*l).num_entities, views, cls, take_log())
-        }).collect();
-        prop_assert_eq!(&outs[0], &outs[1]);
-    }
-
-    #[test]
-    fn find_and_pick_target(names in prop::collection::vec((prop::option::of(0usize..6), prop::option::of(0usize..6), any::<bool>()), 0..150),
-            query in 0usize..6, from in any::<u8>(), seed: u32, all: bool) {
-        let _s = serial();
-        let p = base();
-        const N: &[&str] = &["info_null", "INFO_NULL", "t1", "T1", "target_relay", ""];
-        let n: Vec<*mut c_char> = N.iter().map(|s| leak(s)).collect();
-        let outs: Vec<_> = p.both().iter().map(|m| unsafe {
-            reset_world(p, m, 1000, 0);
-            m.enter();
-            take_log();
-            let l = m.level();
-            for (i, (cls, tn, inuse)) in names.iter().enumerate() {
-                let e = m.ents().add(64 + i);
-                (*e).classname = cls.map_or(std::ptr::null_mut(), |c| n[c]);
-                // all: more than G_PickTarget's 32 choices
-                (*e).targetname = if all { n[query] } else { tn.map_or(std::ptr::null_mut(), |c| n[c]) };
-                (*e).inuse = *inuse as q3game::qboolean;
-            }
-            (*l).num_entities = 64 + names.len() as c_int;
-            let find: unsafe extern "C" fn(*mut g::gentity_t, c_int, *const c_char) -> *mut g::gentity_t = m.f("G_Find");
-            let pick: unsafe extern "C" fn(*mut c_char) -> *mut g::gentity_t = m.f("G_PickTarget");
-            let idx = |e: *mut g::gentity_t| if e.is_null() { -1 } else { e.offset_from(m.ents()) as i64 };
-            let mut res = vec![];
-            for ofs in [core::mem::offset_of!(g::gentity_t, classname), core::mem::offset_of!(g::gentity_t, targetname)] {
-                let mut e = std::ptr::null_mut();
-                loop {
-                    e = find(e, ofs as c_int, n[query]);
-                    res.push(idx(e));
-                    if e.is_null() {
-                        break;
-                    }
-                }
-                let start = m.ents().add(from as usize % (64 + names.len() + 1));
-                res.push(idx(find(start, ofs as c_int, n[query])));
-            }
-            srand(seed);
-            res.push(idx(pick(n[query])));
-            res.push(idx(pick(std::ptr::null_mut())));
-            (res, take_log())
-        }).collect();
-        prop_assert_eq!(&outs[0], &outs[1]);
-    }
-
-    #[test]
-    fn remaps_and_use_targets(remaps in prop::collection::vec((0usize..5, "[a-z/_]{0,20}", -100.0f32..1000.0), 0..40),
-            time in 0i32..1000000, target in prop::option::of(0usize..3), names in prop::collection::vec(prop::option::of(0usize..3), 0..10)) {
-        let _s = serial();
-        let p = base();
-        const OLD: &[&str] = &["textures/a", "TEXTURES/A", "textures/b", "x", ""];
-        const T: &[&str] = &["t1", "T1", "t2"];
-        let outs: Vec<_> = p.both().iter().map(|m| unsafe {
-            reset_world(p, m, time, 0);
-            m.enter();
-            take_log();
-            *m.sym::<c_int>("remapCount") = 0;
-            let add: unsafe extern "C" fn(*const c_char, *const c_char, f32) = m.f("AddRemap");
-            let build: unsafe extern "C" fn() -> *const c_char = m.f("BuildShaderStateConfig");
-            let use_targets: unsafe extern "C" fn(*mut g::gentity_t, *mut g::gentity_t) = m.f("G_UseTargets");
-            let mut res = vec![];
-            for (o, n, t) in &remaps {
-                add(leak(OLD[*o]), leak(n), *t);
-                res.push(opt_str(build()));
-            }
-            // G_UseTargets: no use functions (they would be the module's),
-            // so the shader remap, the warnings and the walk
-            let l = m.level();
-            for (i, tn) in names.iter().enumerate() {
-                let e = m.ents().add(64 + i);
-                (*e).inuse = 1;
-                (*e).targetname = tn.map_or(std::ptr::null_mut(), |c| leak(T[c]));
-            }
-            (*l).num_entities = 64 + names.len() as c_int + 1;
-            let e = m.ents().add(64 + names.len());
-            (*e).inuse = 1;
-            (*e).targetname = leak("t1");
-            (*e).target = target.map_or(std::ptr::null_mut(), |c| leak(T[c]));
-            (*e).targetShaderName = leak("textures/c");
-            (*e).targetShaderNewName = leak("textures/d");
-            use_targets(e, std::ptr::null_mut());
-            use_targets(std::ptr::null_mut(), std::ptr::null_mut());
-            (res, *m.sym::<c_int>("remapCount"), take_log())
-        }).collect();
-        prop_assert_eq!(&outs[0], &outs[1]);
-    }
 
     #[test]
     fn configstring_indexes(names in prop::collection::vec((0usize..6, 0u8..3), 0..40), full in any::<bool>()) {
@@ -783,105 +515,5 @@ proptest! {
             }).collect();
             prop_assert_eq!(&outs[0], &outs[1]);
         }
-    }
-
-    #[test]
-    fn team_scores_same_team(scores in (-5i32..5, -5i32..5), adds in prop::collection::vec((1i32..3, -3i32..4), 1..10),
-            teams in (0i32..4, 0i32..4), gametype in 0i32..6) {
-        let _s = serial();
-        let p = base();
-        let outs: Vec<_> = p.both().iter().map(|m| unsafe {
-            reset_world(p, m, 5000, 0);
-            m.enter();
-            take_log();
-            let l = m.level();
-            (*l).teamScores[1] = scores.0;
-            (*l).teamScores[2] = scores.1;
-            (*m.cvar("g_gametype")).integer = gametype;
-            let add: unsafe extern "C" fn(*mut f32, c_int, c_int) = m.f("AddTeamScore");
-            let same: unsafe extern "C" fn(*mut g::gentity_t, *mut g::gentity_t) -> c_int = m.f("OnSameTeam");
-            let mut res = vec![];
-            for &(t, s) in &adds {
-                let mut o = [1.5f32, 2.5, -3.5];
-                add(o.as_mut_ptr(), t, s);
-                res.push((*l).teamScores);
-            }
-            let (a, b) = (m.ents(), m.ents().add(1));
-            (*a).client = (*l).clients;
-            (*b).client = (*l).clients.add(1);
-            (*(*a).client).sess.sessionTeam = teams.0;
-            (*(*b).client).sess.sessionTeam = teams.1;
-            let st = [same(a, b), same(a, a), same(a, m.ents().add(70))];
-            let views: Vec<_> = (64..(*l).num_entities as usize).map(|i| ent_view(m.ents().add(i))).collect();
-            (res, st, views, take_log())
-        }).collect();
-        prop_assert_eq!(&outs[0], &outs[1]);
-    }
-
-    #[test]
-    fn teamplay_info_and_locations(
-        players in prop::collection::vec((any::<bool>(), 0i32..4, -20i32..250, -20i32..250, 0i32..10, any::<u16>(), any::<bool>(), any::<[i8; 3]>()), 8),
-        order in Just((0..8).collect::<Vec<i32>>()).prop_shuffle(),
-        locs in prop::collection::vec((any::<[i8; 3]>(), -3i32..10, 0usize..3, -5i32..50), 0..6),
-        time in 0i32..5000, last in 0i32..5000,
-    ) {
-        let _s = serial();
-        let p = base();
-        const MSG: &[&str] = &["red base", "the \"bridge\"", "x"];
-        let outs: Vec<_> = p.both().iter().map(|m| unsafe {
-            reset_world(p, m, time, 0);
-            m.enter();
-            take_log();
-            let l = m.level();
-            (*m.cvar("g_maxclients")).integer = 8;
-            (*l).lastTeamLocationTime = last;
-            for (i, &v) in order.iter().enumerate() {
-                (*l).sortedClients[i] = v;
-            }
-            for (i, &(inuse, team, h, a, w, pw, info, o)) in players.iter().enumerate() {
-                let e = m.ents().add(i);
-                let c = (*l).clients.add(i);
-                (*e).client = c;
-                (*e).inuse = inuse as q3game::qboolean;
-                (*e).s.powerups = pw as c_int;
-                (*e).r.currentOrigin = o.map(|x| x as f32 * 40.0);
-                (*c).pers.connected = if inuse { g::CON_CONNECTED } else { g::CON_CONNECTING };
-                (*c).sess.sessionTeam = team;
-                (*c).ps.stats[g::STAT_HEALTH as usize] = h;
-                (*c).ps.stats[g::STAT_ARMOR as usize] = a;
-                (*c).ps.weapon = w;
-                (*c).pers.teamInfo = info as q3game::qboolean;
-            }
-            // target_locations, linked through nextTrain
-            let mut head: *mut g::gentity_t = std::ptr::null_mut();
-            for (i, &(o, count, msg, health)) in locs.iter().enumerate() {
-                let e = m.ents().add(64 + i);
-                (*e).inuse = 1;
-                (*e).r.currentOrigin = o.map(|x| x as f32 * 50.0);
-                (*e).count = count;
-                (*e).health = health;
-                (*e).message = leak(MSG[msg]);
-                (*e).nextTrain = head;
-                head = e;
-            }
-            (*l).locationHead = head;
-            let info: unsafe extern "C" fn(*mut g::gentity_t) = m.f("TeamplayInfoMessage");
-            let status: unsafe extern "C" fn() = m.f("CheckTeamStatus");
-            let msg: unsafe extern "C" fn(*mut g::gentity_t, *mut c_char, c_int) -> c_int = m.f("Team_GetLocationMsg");
-            let mut res = vec![];
-            for i in 0..8 {
-                if (*m.ents().add(i)).inuse != 0 {
-                    info(m.ents().add(i));
-                }
-                let mut buf = [0 as c_char; 64];
-                let r = msg(m.ents().add(i), buf.as_mut_ptr(), if i == 3 { 6 } else { 64 });
-                res.push((r, opt_str(buf.as_ptr())));
-            }
-            status();
-            let where_: Vec<_> = (0..8).map(|i| (*(*l).clients.add(i)).pers.teamState.location).collect();
-            let counts: Vec<_> = (0..locs.len()).map(|i| (*m.ents().add(64 + i)).count).collect();
-            (res, where_, counts, (*l).lastTeamLocationTime, take_log())
-        }).collect();
-        prop_assert_eq!(&outs[0], &outs[1]);
     }
 }

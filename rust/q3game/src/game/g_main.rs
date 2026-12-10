@@ -35,7 +35,22 @@ extern "C" {
     );
 }
 
-pub static mut level: level_locals_t = unsafe { core::mem::zeroed() };
+/// The game module's state: g_main.c's `level` (and, as they move in, the
+/// module's other globals), in [`GAME`]. vmMain borrows it and passes it
+/// down as `g`; see q3shared::global for the rules. g_entities and
+/// g_clients stay statics: trap_LocateGameData gives their addresses to the
+/// engine, which reads and writes them.
+pub struct Game {
+    pub level: level_locals_t,
+}
+
+impl Game {
+    const fn new() -> Self {
+        Game { level: unsafe { core::mem::zeroed() } }
+    }
+}
+
+pub static GAME: Global<Game> = Global::new(Game::new());
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -226,7 +241,8 @@ const gameCvarTableSize: c_int = GAME_CVAR_TABLE_SIZE as c_int;
 /// `&level.clients[i]`
 #[inline(always)]
 unsafe fn client_at(i: c_int) -> *mut gclient_t {
-    level.clients.offset(i as isize)
+    // level.clients is g_clients
+    (addr_of_mut!(g_clients) as *mut gclient_t).offset(i as isize)
 }
 
 /*
@@ -254,48 +270,52 @@ pub unsafe extern "C" fn vmMain(
     arg10: c_int,
     arg11: c_int,
 ) -> isize {
+    // the entry point: the one borrow of the state, passed down. A nested
+    // vmMain (trap_DropClient, trap_BotUserCommand) borrows it again while
+    // the outer call has lent its `g` to that trap.
+    let g = GAME.get();
     // command is C's int: as the enum's unsigned view, the same bits
     match command as gameExport_t {
         GAME_INIT => {
-            G_InitGame(arg0, arg1, arg2);
+            G_InitGame(arg0, arg1, arg2, g);
             return 0;
         }
         GAME_SHUTDOWN => {
-            G_ShutdownGame(arg0);
+            G_ShutdownGame(arg0, g);
             return 0;
         }
         GAME_CLIENT_CONNECT => {
-            return ClientConnect(arg0, arg1 as qboolean, arg2 as qboolean) as isize;
+            return ClientConnect(arg0, arg1 as qboolean, arg2 as qboolean, g) as isize;
         }
         GAME_CLIENT_THINK => {
-            ClientThink(arg0);
+            ClientThink(arg0, g);
             return 0;
         }
         GAME_CLIENT_USERINFO_CHANGED => {
-            ClientUserinfoChanged(arg0);
+            ClientUserinfoChanged(arg0, g);
             return 0;
         }
         GAME_CLIENT_DISCONNECT => {
-            ClientDisconnect(arg0);
+            ClientDisconnect(arg0, g);
             return 0;
         }
         GAME_CLIENT_BEGIN => {
-            ClientBegin(arg0);
+            ClientBegin(arg0, g);
             return 0;
         }
         GAME_CLIENT_COMMAND => {
-            ClientCommand(arg0);
+            ClientCommand(arg0, g);
             return 0;
         }
         GAME_RUN_FRAME => {
-            G_RunFrame(arg0);
+            G_RunFrame(arg0, g);
             return 0;
         }
         GAME_CONSOLE_COMMAND => {
-            return ConsoleCommand() as isize;
+            return ConsoleCommand(g) as isize;
         }
         BOTAI_START_FRAME => {
-            return BotAIStartFrame(arg0) as isize;
+            return BotAIStartFrame(arg0, g) as isize;
         }
         _ => {}
     }
@@ -358,13 +378,15 @@ Print to the logfile with a time stamp if it is open
 =================
 */
 /// G_LogPrintf (g_logprintf!)
-pub unsafe fn G_LogPrintf_fmt(f: Fmt) {
+pub unsafe fn G_LogPrintf_fmt(f: Fmt, g: &mut Game) {
+    // (g_logprintf! formats into a buffer of its own first, so that its
+    // arguments may read g)
     let mut string = [0 as c_char; 1024];
     let min: c_int;
     let tens: c_int;
     let mut sec: c_int;
 
-    sec = level.time / 1000;
+    sec = g.level.time / 1000;
 
     min = sec / 60;
     sec -= min * 60;
@@ -379,11 +401,11 @@ pub unsafe fn G_LogPrintf_fmt(f: Fmt) {
         g_printf!(c!("%s"), string.as_ptr().add(7));
     }
 
-    if level.logFile == 0 {
+    if g.level.logFile == 0 {
         return;
     }
 
-    trap_FS_Write(&string[..strlen(string.as_ptr())], level.logFile);
+    trap_FS_Write(&string[..strlen(string.as_ptr())], g.level.logFile);
 }
 
 /*
@@ -397,7 +419,7 @@ All but the first will have the FL_TEAMSLAVE flag set and teammaster field set
 All but the last will have the teamchain field set to the next one
 ================
 */
-pub unsafe extern "C" fn G_FindTeams() {
+pub unsafe fn G_FindTeams(g: &mut Game) {
     let mut e: *mut gentity_t;
     let mut e2: *mut gentity_t;
     let mut i: c_int;
@@ -409,7 +431,7 @@ pub unsafe extern "C" fn G_FindTeams() {
     c2 = 0;
     i = 1;
     e = g_ent(i);
-    while i < level.num_entities {
+    while i < g.level.num_entities {
         'next: {
             if (*e).inuse == 0 {
                 break 'next;
@@ -425,7 +447,7 @@ pub unsafe extern "C" fn G_FindTeams() {
             c2 += 1;
             j = i + 1;
             e2 = e.add(1);
-            while j < level.num_entities {
+            while j < g.level.num_entities {
                 'next2: {
                     if (*e2).inuse == 0 {
                         break 'next2;
@@ -461,11 +483,12 @@ pub unsafe extern "C" fn G_FindTeams() {
     g_printf!(c!("%i teams with %i entities\n"), c, c2);
 }
 
-pub unsafe extern "C" fn G_RemapTeamShaders() {
+#[cfg_attr(not(missionpack), allow(unused_variables))]
+pub unsafe fn G_RemapTeamShaders(g: &mut Game) {
     #[cfg(missionpack)]
     {
         let mut string = [0 as c_char; 1024];
-        let f: f32 = (level.time as f64 * 0.001) as f32;
+        let f: f32 = (g.level.time as f64 * 0.001) as f32;
         com_sprintf!(string.as_mut_ptr(), string.len() as c_int, c!("team_icon/%s_red"), g_redteam.string.as_ptr());
         AddRemap(c!("textures/ctf2/redteam01"), string.as_ptr(), f);
         AddRemap(c!("textures/ctf2/redteam02"), string.as_ptr(), f);
@@ -481,7 +504,7 @@ pub unsafe extern "C" fn G_RemapTeamShaders() {
 G_RegisterCvars
 =================
 */
-pub unsafe extern "C" fn G_RegisterCvars() {
+pub unsafe fn G_RegisterCvars(g: &mut Game) {
     let mut i: c_int;
     let mut cv: *mut cvarTable_t;
     let mut remapped: qboolean = qfalse;
@@ -502,7 +525,7 @@ pub unsafe extern "C" fn G_RegisterCvars() {
     }
 
     if remapped != 0 {
-        G_RemapTeamShaders();
+        G_RemapTeamShaders(g);
     }
 
     // check some things
@@ -511,7 +534,7 @@ pub unsafe extern "C" fn G_RegisterCvars() {
         trap_Cvar_Set(c"g_gametype", c"0");
     }
 
-    level.warmupModificationCount = g_warmup.modificationCount;
+    g.level.warmupModificationCount = g_warmup.modificationCount;
 }
 
 /*
@@ -519,7 +542,7 @@ pub unsafe extern "C" fn G_RegisterCvars() {
 G_UpdateCvars
 =================
 */
-pub unsafe extern "C" fn G_UpdateCvars() {
+pub unsafe fn G_UpdateCvars(g: &mut Game) {
     let mut i: c_int;
     let mut cv: *mut cvarTable_t;
     let mut remapped: qboolean = qfalse;
@@ -547,7 +570,7 @@ pub unsafe extern "C" fn G_UpdateCvars() {
     }
 
     if remapped != 0 {
-        G_RemapTeamShaders();
+        G_RemapTeamShaders(g);
     }
 }
 
@@ -557,7 +580,7 @@ G_InitGame
 
 ============
 */
-pub unsafe extern "C" fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int) {
+pub unsafe fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int, g: &mut Game) {
     let mut i: c_int;
 
     g_printf!(c!("------- Game Initialization -------\n"));
@@ -566,40 +589,40 @@ pub unsafe extern "C" fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart
 
     srand(randomSeed as u32);
 
-    G_RegisterCvars();
+    G_RegisterCvars(g);
 
     G_ProcessIPBans();
 
     G_InitMemory();
 
     // set some level globals
-    memset(addr_of_mut!(level) as *mut c_void, 0, size_of::<level_locals_t>());
-    level.time = levelTime;
-    level.startTime = levelTime;
+    memset(addr_of_mut!(g.level) as *mut c_void, 0, size_of::<level_locals_t>());
+    g.level.time = levelTime;
+    g.level.startTime = levelTime;
 
-    level.snd_fry = G_SoundIndex(c!("sound/player/fry.wav") as *mut c_char); // FIXME standing in lava / slime
+    g.level.snd_fry = G_SoundIndex(c!("sound/player/fry.wav") as *mut c_char); // FIXME standing in lava / slime
 
     if g_gametype.integer != GT_SINGLE_PLAYER && g_log.string[0] != 0 {
         if g_logSync.integer != 0 {
-            trap_FS_FOpenFile(cs(g_log.string.as_ptr()), &mut level.logFile, FS_APPEND_SYNC);
+            trap_FS_FOpenFile(cs(g_log.string.as_ptr()), &mut g.level.logFile, FS_APPEND_SYNC);
         } else {
-            trap_FS_FOpenFile(cs(g_log.string.as_ptr()), &mut level.logFile, FS_APPEND);
+            trap_FS_FOpenFile(cs(g_log.string.as_ptr()), &mut g.level.logFile, FS_APPEND);
         }
-        if level.logFile == 0 {
+        if g.level.logFile == 0 {
             g_printf!(c!("WARNING: Couldn't open logfile: %s\n"), g_log.string.as_ptr());
         } else {
             let mut serverinfo = [0 as c_char; MAX_INFO_STRING as usize];
 
             trap_GetServerinfo(&mut serverinfo);
 
-            g_logprintf!(c!("------------------------------------------------------------\n"));
-            g_logprintf!(c!("InitGame: %s\n"), serverinfo.as_ptr());
+            g_logprintf!(g, c!("------------------------------------------------------------\n"));
+            g_logprintf!(g, c!("InitGame: %s\n"), serverinfo.as_ptr());
         }
     } else {
         g_printf!(c!("Not logging to disk.\n"));
     }
 
-    G_InitWorldSession();
+    G_InitWorldSession(g);
 
     // initialize all entities for this game
     memset(
@@ -607,48 +630,48 @@ pub unsafe extern "C" fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart
         0,
         MAX_GENTITIES as usize * size_of::<gentity_t>(),
     );
-    level.gentities = addr_of_mut!(g_entities) as *mut gentity_t;
+    g.level.gentities = addr_of_mut!(g_entities) as *mut gentity_t;
 
     // initialize all clients for this game
-    level.maxclients = g_maxclients.integer;
+    g.level.maxclients = g_maxclients.integer;
     memset(addr_of_mut!(g_clients) as *mut c_void, 0, MAX_CLIENTS as usize * size_of::<gclient_t>());
-    level.clients = addr_of_mut!(g_clients) as *mut gclient_t;
+    g.level.clients = addr_of_mut!(g_clients) as *mut gclient_t;
 
     // set client fields on player ents
     i = 0;
-    while i < level.maxclients {
-        g_entities[i as usize].client = level.clients.offset(i as isize);
+    while i < g.level.maxclients {
+        g_entities[i as usize].client = g.level.clients.offset(i as isize);
         i += 1;
     }
 
     // always leave room for the max number of clients,
     // even if they aren't all used, so numbers inside that
     // range are NEVER anything but clients
-    level.num_entities = MAX_CLIENTS;
+    g.level.num_entities = MAX_CLIENTS;
 
     // let the server system know where the entites are
     trap_LocateGameData(
-        level.gentities,
-        level.num_entities,
+        g.level.gentities,
+        g.level.num_entities,
         size_of::<gentity_t>() as c_int,
-        addr_of_mut!((*level.clients).ps),
+        addr_of_mut!((*g.level.clients).ps),
         size_of::<gclient_t>() as c_int,
     );
 
     // reserve some spots for dead player bodies
-    InitBodyQue();
+    InitBodyQue(g);
 
     ClearRegisteredItems();
 
     // parse the key/value pairs and spawn gentities
-    G_SpawnEntitiesFromString();
+    G_SpawnEntitiesFromString(g);
 
     // general initialization
-    G_FindTeams();
+    G_FindTeams(g);
 
     // make sure we have flags for CTF, etc
     if g_gametype.integer >= GT_TEAM {
-        G_CheckTeamItems();
+        G_CheckTeamItems(g);
     }
 
     SaveRegisteredItems();
@@ -663,11 +686,11 @@ pub unsafe extern "C" fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart
 
     if trap_Cvar_VariableIntegerValue(c"bot_enable") != 0 {
         BotAISetup(restart);
-        BotAILoadMap(restart);
+        BotAILoadMap(restart, g);
         G_InitBots(restart as qboolean);
     }
 
-    G_RemapTeamShaders();
+    G_RemapTeamShaders(g);
 }
 
 /*
@@ -675,17 +698,17 @@ pub unsafe extern "C" fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart
 G_ShutdownGame
 =================
 */
-pub unsafe extern "C" fn G_ShutdownGame(restart: c_int) {
+pub unsafe fn G_ShutdownGame(restart: c_int, g: &mut Game) {
     g_printf!(c!("==== ShutdownGame ====\n"));
 
-    if level.logFile != 0 {
-        g_logprintf!(c!("ShutdownGame:\n"));
-        g_logprintf!(c!("------------------------------------------------------------\n"));
-        trap_FS_FCloseFile(level.logFile);
+    if g.level.logFile != 0 {
+        g_logprintf!(g, c!("ShutdownGame:\n"));
+        g_logprintf!(g, c!("------------------------------------------------------------\n"));
+        trap_FS_FCloseFile(g.level.logFile);
     }
 
     // write all the client session data so we can get it back
-    G_WriteSessionData();
+    G_WriteSessionData(g);
 
     if trap_Cvar_VariableIntegerValue(c"bot_enable") != 0 {
         BotAIShutdown(restart);
@@ -708,24 +731,24 @@ If there are less than two tournament players, put a
 spectator in the game and restart
 =============
 */
-pub unsafe extern "C" fn AddTournamentPlayer() {
+pub unsafe fn AddTournamentPlayer(g: &mut Game) {
     let mut i: c_int;
     let mut client: *mut gclient_t;
     let mut nextInLine: *mut gclient_t;
 
-    if level.numPlayingClients >= 2 {
+    if g.level.numPlayingClients >= 2 {
         return;
     }
 
     // never change during intermission
-    if level.intermissiontime != 0 {
+    if g.level.intermissiontime != 0 {
         return;
     }
 
     nextInLine = null_mut();
 
     i = 0;
-    while i < level.maxclients {
+    while i < g.level.maxclients {
         client = client_at(i);
         i += 1;
         if (*client).pers.connected != CON_CONNECTED {
@@ -748,10 +771,10 @@ pub unsafe extern "C" fn AddTournamentPlayer() {
         return;
     }
 
-    level.warmupTime = -1;
+    g.level.warmupTime = -1;
 
     // set them to free-for-all team
-    SetTeam(g_ent(nextInLine.offset_from(level.clients) as c_int), c!("f") as *mut c_char);
+    SetTeam(g_ent(nextInLine.offset_from(g.level.clients) as c_int), c!("f") as *mut c_char, g);
 }
 
 /*
@@ -761,21 +784,21 @@ RemoveTournamentLoser
 Make the loser a spectator at the back of the line
 =======================
 */
-pub unsafe extern "C" fn RemoveTournamentLoser() {
+pub unsafe fn RemoveTournamentLoser(g: &mut Game) {
     let clientNum: c_int;
 
-    if level.numPlayingClients != 2 {
+    if g.level.numPlayingClients != 2 {
         return;
     }
 
-    clientNum = level.sortedClients[1];
+    clientNum = g.level.sortedClients[1];
 
     if (*client_at(clientNum)).pers.connected != CON_CONNECTED {
         return;
     }
 
     // make them a spectator
-    SetTeam(g_ent(clientNum), c!("s") as *mut c_char);
+    SetTeam(g_ent(clientNum), c!("s") as *mut c_char, g);
 }
 
 /*
@@ -783,19 +806,19 @@ pub unsafe extern "C" fn RemoveTournamentLoser() {
 AdjustTournamentScores
 =======================
 */
-pub unsafe extern "C" fn AdjustTournamentScores() {
+pub unsafe fn AdjustTournamentScores(g: &mut Game) {
     let mut clientNum: c_int;
 
-    clientNum = level.sortedClients[0];
+    clientNum = g.level.sortedClients[0];
     if (*client_at(clientNum)).pers.connected == CON_CONNECTED {
         (*client_at(clientNum)).sess.wins = (*client_at(clientNum)).sess.wins.wrapping_add(1);
-        ClientUserinfoChanged(clientNum);
+        ClientUserinfoChanged(clientNum, g);
     }
 
-    clientNum = level.sortedClients[1];
+    clientNum = g.level.sortedClients[1];
     if (*client_at(clientNum)).pers.connected == CON_CONNECTED {
         (*client_at(clientNum)).sess.losses = (*client_at(clientNum)).sess.losses.wrapping_add(1);
-        ClientUserinfoChanged(clientNum);
+        ClientUserinfoChanged(clientNum, g);
     }
 }
 
@@ -864,50 +887,50 @@ This will be called on every client connect, begin, disconnect, death,
 and team change.
 ============
 */
-pub unsafe extern "C" fn CalculateRanks() {
+pub unsafe fn CalculateRanks(g: &mut Game) {
     let mut i: c_int;
     let mut rank: c_int;
     let mut score: c_int;
     let mut newScore: c_int;
     let mut cl: *mut gclient_t;
 
-    level.follow1 = -1;
-    level.follow2 = -1;
-    level.numConnectedClients = 0;
-    level.numNonSpectatorClients = 0;
-    level.numPlayingClients = 0;
-    level.numVotingClients = 0; // don't count bots
+    g.level.follow1 = -1;
+    g.level.follow2 = -1;
+    g.level.numConnectedClients = 0;
+    g.level.numNonSpectatorClients = 0;
+    g.level.numPlayingClients = 0;
+    g.level.numVotingClients = 0; // don't count bots
     // for ( i = 0; i < TEAM_NUM_TEAMS; i++ ) level.numteamVotingClients[i] = 0;
     // numteamVotingClients has 2 entries, so the C also zeroes the two
     // fields after it (see the module doc)
-    level.numteamVotingClients[0] = 0;
-    level.numteamVotingClients[1] = 0;
-    level.spawning = qfalse;
-    level.numSpawnVars = 0;
+    g.level.numteamVotingClients[0] = 0;
+    g.level.numteamVotingClients[1] = 0;
+    g.level.spawning = qfalse;
+    g.level.numSpawnVars = 0;
     i = 0;
-    while i < level.maxclients {
+    while i < g.level.maxclients {
         if (*client_at(i)).pers.connected != CON_DISCONNECTED {
-            level.sortedClients[level.numConnectedClients as usize] = i;
-            level.numConnectedClients += 1;
+            g.level.sortedClients[g.level.numConnectedClients as usize] = i;
+            g.level.numConnectedClients += 1;
 
             if (*client_at(i)).sess.sessionTeam != TEAM_SPECTATOR {
-                level.numNonSpectatorClients += 1;
+                g.level.numNonSpectatorClients += 1;
 
                 // decide if this should be auto-followed
                 if (*client_at(i)).pers.connected == CON_CONNECTED {
-                    level.numPlayingClients += 1;
+                    g.level.numPlayingClients += 1;
                     if g_entities[i as usize].r.svFlags & SVF_BOT == 0 {
-                        level.numVotingClients += 1;
+                        g.level.numVotingClients += 1;
                         if (*client_at(i)).sess.sessionTeam == TEAM_RED {
-                            level.numteamVotingClients[0] += 1;
+                            g.level.numteamVotingClients[0] += 1;
                         } else if (*client_at(i)).sess.sessionTeam == TEAM_BLUE {
-                            level.numteamVotingClients[1] += 1;
+                            g.level.numteamVotingClients[1] += 1;
                         }
                     }
-                    if level.follow1 == -1 {
-                        level.follow1 = i;
-                    } else if level.follow2 == -1 {
-                        level.follow2 = i;
+                    if g.level.follow1 == -1 {
+                        g.level.follow1 = i;
+                    } else if g.level.follow2 == -1 {
+                        g.level.follow2 = i;
                     }
                 }
             }
@@ -916,8 +939,8 @@ pub unsafe extern "C" fn CalculateRanks() {
     }
 
     qsort(
-        level.sortedClients.as_mut_ptr() as *mut c_void,
-        level.numConnectedClients as usize,
+        g.level.sortedClients.as_mut_ptr() as *mut c_void,
+        g.level.numConnectedClients as usize,
         size_of::<c_int>(),
         Some(SortRanks),
     );
@@ -926,11 +949,11 @@ pub unsafe extern "C" fn CalculateRanks() {
     if g_gametype.integer >= GT_TEAM {
         // in team games, rank is just the order of the teams, 0=red, 1=blue, 2=tied
         i = 0;
-        while i < level.numConnectedClients {
-            cl = client_at(level.sortedClients[i as usize]);
-            if level.teamScores[TEAM_RED as usize] == level.teamScores[TEAM_BLUE as usize] {
+        while i < g.level.numConnectedClients {
+            cl = client_at(g.level.sortedClients[i as usize]);
+            if g.level.teamScores[TEAM_RED as usize] == g.level.teamScores[TEAM_BLUE as usize] {
                 (*cl).ps.persistant[PERS_RANK as usize] = 2;
-            } else if level.teamScores[TEAM_RED as usize] > level.teamScores[TEAM_BLUE as usize] {
+            } else if g.level.teamScores[TEAM_RED as usize] > g.level.teamScores[TEAM_BLUE as usize] {
                 (*cl).ps.persistant[PERS_RANK as usize] = 0;
             } else {
                 (*cl).ps.persistant[PERS_RANK as usize] = 1;
@@ -941,22 +964,22 @@ pub unsafe extern "C" fn CalculateRanks() {
         rank = -1;
         score = 0;
         i = 0;
-        while i < level.numPlayingClients {
-            cl = client_at(level.sortedClients[i as usize]);
+        while i < g.level.numPlayingClients {
+            cl = client_at(g.level.sortedClients[i as usize]);
             newScore = (*cl).ps.persistant[PERS_SCORE as usize];
             if i == 0 || newScore != score {
                 rank = i;
                 // assume we aren't tied until the next client is checked
-                (*client_at(level.sortedClients[i as usize])).ps.persistant[PERS_RANK as usize] = rank;
+                (*client_at(g.level.sortedClients[i as usize])).ps.persistant[PERS_RANK as usize] = rank;
             } else {
                 // we are tied with the previous client
-                (*client_at(level.sortedClients[(i - 1) as usize])).ps.persistant[PERS_RANK as usize] =
+                (*client_at(g.level.sortedClients[(i - 1) as usize])).ps.persistant[PERS_RANK as usize] =
                     rank | RANK_TIED_FLAG;
-                (*client_at(level.sortedClients[i as usize])).ps.persistant[PERS_RANK as usize] = rank | RANK_TIED_FLAG;
+                (*client_at(g.level.sortedClients[i as usize])).ps.persistant[PERS_RANK as usize] = rank | RANK_TIED_FLAG;
             }
             score = newScore;
-            if g_gametype.integer == GT_SINGLE_PLAYER && level.numPlayingClients == 1 {
-                (*client_at(level.sortedClients[i as usize])).ps.persistant[PERS_RANK as usize] = rank | RANK_TIED_FLAG;
+            if g_gametype.integer == GT_SINGLE_PLAYER && g.level.numPlayingClients == 1 {
+                (*client_at(g.level.sortedClients[i as usize])).ps.persistant[PERS_RANK as usize] = rank | RANK_TIED_FLAG;
             }
             i += 1;
         }
@@ -964,25 +987,25 @@ pub unsafe extern "C" fn CalculateRanks() {
 
     // set the CS_SCORES1/2 configstrings, which will be visible to everyone
     if g_gametype.integer >= GT_TEAM {
-        trap_SetConfigstring(CS_SCORES1, cs(va!(c!("%i"), level.teamScores[TEAM_RED as usize])));
-        trap_SetConfigstring(CS_SCORES2, cs(va!(c!("%i"), level.teamScores[TEAM_BLUE as usize])));
-    } else if level.numConnectedClients == 0 {
+        trap_SetConfigstring(CS_SCORES1, cs(va!(c!("%i"), g.level.teamScores[TEAM_RED as usize])));
+        trap_SetConfigstring(CS_SCORES2, cs(va!(c!("%i"), g.level.teamScores[TEAM_BLUE as usize])));
+    } else if g.level.numConnectedClients == 0 {
         trap_SetConfigstring(CS_SCORES1, cs(va!(c!("%i"), SCORE_NOT_PRESENT)));
         trap_SetConfigstring(CS_SCORES2, cs(va!(c!("%i"), SCORE_NOT_PRESENT)));
-    } else if level.numConnectedClients == 1 {
-        trap_SetConfigstring(CS_SCORES1, cs(va!(c!("%i"), (*client_at(level.sortedClients[0])).ps.persistant[PERS_SCORE as usize])));
+    } else if g.level.numConnectedClients == 1 {
+        trap_SetConfigstring(CS_SCORES1, cs(va!(c!("%i"), (*client_at(g.level.sortedClients[0])).ps.persistant[PERS_SCORE as usize])));
         trap_SetConfigstring(CS_SCORES2, cs(va!(c!("%i"), SCORE_NOT_PRESENT)));
     } else {
-        trap_SetConfigstring(CS_SCORES1, cs(va!(c!("%i"), (*client_at(level.sortedClients[0])).ps.persistant[PERS_SCORE as usize])));
-        trap_SetConfigstring(CS_SCORES2, cs(va!(c!("%i"), (*client_at(level.sortedClients[1])).ps.persistant[PERS_SCORE as usize])));
+        trap_SetConfigstring(CS_SCORES1, cs(va!(c!("%i"), (*client_at(g.level.sortedClients[0])).ps.persistant[PERS_SCORE as usize])));
+        trap_SetConfigstring(CS_SCORES2, cs(va!(c!("%i"), (*client_at(g.level.sortedClients[1])).ps.persistant[PERS_SCORE as usize])));
     }
 
     // see if it is time to end the level
-    CheckExitRules();
+    CheckExitRules(g);
 
     // if we are at the intermission, send the new info to everyone
-    if level.intermissiontime != 0 {
-        SendScoreboardMessageToAllClients();
+    if g.level.intermissiontime != 0 {
+        SendScoreboardMessageToAllClients(g);
     }
 }
 
@@ -1002,13 +1025,13 @@ Do this at BeginIntermission time and whenever ranks are recalculated
 due to enters/exits/forced team changes
 ========================
 */
-pub unsafe extern "C" fn SendScoreboardMessageToAllClients() {
+pub unsafe fn SendScoreboardMessageToAllClients(g: &mut Game) {
     let mut i: c_int;
 
     i = 0;
-    while i < level.maxclients {
+    while i < g.level.maxclients {
         if (*client_at(i)).pers.connected == CON_CONNECTED {
-            DeathmatchScoreboardMessage(g_ent(i));
+            DeathmatchScoreboardMessage(g_ent(i), g);
         }
         i += 1;
     }
@@ -1022,7 +1045,7 @@ When the intermission starts, this will be called for all players.
 If a new client connects, this will be called after the spawn function.
 ========================
 */
-pub unsafe extern "C" fn MoveClientToIntermission(ent: *mut gentity_t) {
+pub unsafe fn MoveClientToIntermission(ent: *mut gentity_t, g: &mut Game) {
     let client = (*ent).client;
     // take out of follow mode if needed
     if (*client).sess.spectatorState == SPECTATOR_FOLLOW {
@@ -1030,9 +1053,9 @@ pub unsafe extern "C" fn MoveClientToIntermission(ent: *mut gentity_t) {
     }
 
     // move to the spot
-    VectorCopy(level.intermission_origin.as_ptr(), (*ent).s.origin.as_mut_ptr());
-    VectorCopy(level.intermission_origin.as_ptr(), (*client).ps.origin.as_mut_ptr());
-    VectorCopy(level.intermission_angle.as_ptr(), (*client).ps.viewangles.as_mut_ptr());
+    VectorCopy(g.level.intermission_origin.as_ptr(), (*ent).s.origin.as_mut_ptr());
+    VectorCopy(g.level.intermission_origin.as_ptr(), (*client).ps.origin.as_mut_ptr());
+    VectorCopy(g.level.intermission_angle.as_ptr(), (*client).ps.viewangles.as_mut_ptr());
     (*client).ps.pm_type = PM_INTERMISSION;
 
     // clean up powerup info
@@ -1058,29 +1081,29 @@ FindIntermissionPoint
 This is also used for spectator spawns
 ==================
 */
-pub unsafe extern "C" fn FindIntermissionPoint() {
+pub unsafe fn FindIntermissionPoint(g: &mut Game) {
     let ent: *mut gentity_t;
     let target: *mut gentity_t;
     let mut dir: vec3_t = [0.0; 3];
 
     // find the intermission spot
-    ent = G_Find(null_mut(), FOFS_classname(), c!("info_player_intermission"));
+    ent = G_Find(null_mut(), FOFS_classname(), c!("info_player_intermission"), g);
     if ent.is_null() {
         // the map creator forgot to put in an intermission point...
         SelectSpawnPoint(
             addr_of_mut!(vec3_origin) as *mut vec_t,
-            level.intermission_origin.as_mut_ptr(),
-            level.intermission_angle.as_mut_ptr(),
+            g.level.intermission_origin.as_mut_ptr(),
+            g.level.intermission_angle.as_mut_ptr(), g
         );
     } else {
-        VectorCopy((*ent).s.origin.as_ptr(), level.intermission_origin.as_mut_ptr());
-        VectorCopy((*ent).s.angles.as_ptr(), level.intermission_angle.as_mut_ptr());
+        VectorCopy((*ent).s.origin.as_ptr(), g.level.intermission_origin.as_mut_ptr());
+        VectorCopy((*ent).s.angles.as_ptr(), g.level.intermission_angle.as_mut_ptr());
         // if it has a target, look towards it
         if !(*ent).target.is_null() {
-            target = G_PickTarget((*ent).target);
+            target = G_PickTarget((*ent).target, g);
             if !target.is_null() {
-                VectorSubtract((*target).s.origin.as_ptr(), level.intermission_origin.as_ptr(), dir.as_mut_ptr());
-                vectoangles(dir.as_ptr(), level.intermission_angle.as_mut_ptr());
+                VectorSubtract((*target).s.origin.as_ptr(), g.level.intermission_origin.as_ptr(), dir.as_mut_ptr());
+                vectoangles(dir.as_ptr(), g.level.intermission_angle.as_mut_ptr());
             }
         }
     }
@@ -1097,41 +1120,41 @@ fn FOFS_classname() -> c_int {
 BeginIntermission
 ==================
 */
-pub unsafe extern "C" fn BeginIntermission() {
+pub unsafe fn BeginIntermission(g: &mut Game) {
     let mut i: c_int;
     let mut client: *mut gentity_t;
 
-    if level.intermissiontime != 0 {
+    if g.level.intermissiontime != 0 {
         return; // already active
     }
 
     // if in tournement mode, change the wins / losses
     if g_gametype.integer == GT_TOURNAMENT {
-        AdjustTournamentScores();
+        AdjustTournamentScores(g);
     }
 
-    level.intermissiontime = level.time;
-    FindIntermissionPoint();
+    g.level.intermissiontime = g.level.time;
+    FindIntermissionPoint(g);
 
     #[cfg(missionpack)]
     {
         if g_singlePlayer.integer != 0 {
             trap_Cvar_Set(c"ui_singlePlayerActive", c"0");
-            UpdateTournamentInfo();
+            UpdateTournamentInfo(g);
         }
     }
     #[cfg(not(missionpack))]
     {
         // if single player game
         if g_gametype.integer == GT_SINGLE_PLAYER {
-            UpdateTournamentInfo();
-            SpawnModelsOnVictoryPads();
+            UpdateTournamentInfo(g);
+            SpawnModelsOnVictoryPads(g);
         }
     }
 
     // move all clients to the intermission point
     i = 0;
-    while i < level.maxclients {
+    while i < g.level.maxclients {
         client = g_ent(i);
         i += 1;
         if (*client).inuse == 0 {
@@ -1139,13 +1162,13 @@ pub unsafe extern "C" fn BeginIntermission() {
         }
         // respawn if dead
         if (*client).health <= 0 {
-            respawn(client);
+            respawn(client, g);
         }
-        MoveClientToIntermission(client);
+        MoveClientToIntermission(client, g);
     }
 
     // send the current scoring to all clients
-    SendScoreboardMessageToAllClients();
+    SendScoreboardMessageToAllClients(g);
 }
 
 /*
@@ -1157,7 +1180,7 @@ or moved to a new level based on the "nextmap" cvar
 
 =============
 */
-pub unsafe extern "C" fn ExitLevel() {
+pub unsafe fn ExitLevel(g: &mut Game) {
     let mut i: c_int;
     let mut cl: *mut gclient_t;
 
@@ -1167,23 +1190,23 @@ pub unsafe extern "C" fn ExitLevel() {
     // if we are running a tournement map, kick the loser to spectator status,
     // which will automatically grab the next spectator and restart
     if g_gametype.integer == GT_TOURNAMENT {
-        if level.restarted == 0 {
-            RemoveTournamentLoser();
+        if g.level.restarted == 0 {
+            RemoveTournamentLoser(g);
             trap_SendConsoleCommand(EXEC_APPEND as c_int, c"map_restart 0\n");
-            level.restarted = qtrue;
-            level.changemap = null_mut();
-            level.intermissiontime = 0;
+            g.level.restarted = qtrue;
+            g.level.changemap = null_mut();
+            g.level.intermissiontime = 0;
         }
         return;
     }
 
     trap_SendConsoleCommand(EXEC_APPEND as c_int, c"vstr nextmap\n");
-    level.changemap = null_mut();
-    level.intermissiontime = 0;
+    g.level.changemap = null_mut();
+    g.level.intermissiontime = 0;
 
     // reset all the scores so we don't enter the intermission again
-    level.teamScores[TEAM_RED as usize] = 0;
-    level.teamScores[TEAM_BLUE as usize] = 0;
+    g.level.teamScores[TEAM_RED as usize] = 0;
+    g.level.teamScores[TEAM_BLUE as usize] = 0;
     i = 0;
     while i < g_maxclients.integer {
         cl = client_at(i);
@@ -1195,7 +1218,7 @@ pub unsafe extern "C" fn ExitLevel() {
     }
 
     // we need to do this here before chaning to CON_CONNECTING
-    G_WriteSessionData();
+    G_WriteSessionData(g);
 
     // change all client states to connecting, so the early players into the
     // next level will know the others aren't done reconnecting
@@ -1215,31 +1238,31 @@ LogExit
 Append information about this game to the log file
 ================
 */
-pub unsafe extern "C" fn LogExit(string: *const c_char) {
+pub unsafe fn LogExit(string: *const c_char, g: &mut Game) {
     let mut i: c_int;
     let mut numSorted: c_int;
     let mut cl: *mut gclient_t;
     #[cfg(missionpack)] // bk001205
     let mut won: qboolean = qtrue;
-    g_logprintf!(c!("Exit: %s\n"), string);
+    g_logprintf!(g, c!("Exit: %s\n"), string);
 
-    level.intermissionQueued = level.time;
+    g.level.intermissionQueued = g.level.time;
 
     // this will keep the clients from playing any voice sounds
     // that will get cut off when the queued intermission starts
     trap_SetConfigstring(CS_INTERMISSION, c"1");
 
     // don't send more than 32 scores (FIXME?)
-    numSorted = level.numConnectedClients;
+    numSorted = g.level.numConnectedClients;
     if numSorted > 32 {
         numSorted = 32;
     }
 
     if g_gametype.integer >= GT_TEAM {
-        g_logprintf!(
+        g_logprintf!(g, 
             c!("red:%i  blue:%i\n"),
-            level.teamScores[TEAM_RED as usize],
-            level.teamScores[TEAM_BLUE as usize],
+            g.level.teamScores[TEAM_RED as usize],
+            g.level.teamScores[TEAM_BLUE as usize],
         );
     }
 
@@ -1247,7 +1270,7 @@ pub unsafe extern "C" fn LogExit(string: *const c_char) {
     while i < numSorted {
         let ping: c_int;
 
-        cl = client_at(level.sortedClients[i as usize]);
+        cl = client_at(g.level.sortedClients[i as usize]);
         i += 1;
 
         if (*cl).sess.sessionTeam == TEAM_SPECTATOR {
@@ -1259,17 +1282,17 @@ pub unsafe extern "C" fn LogExit(string: *const c_char) {
 
         ping = if (*cl).ps.ping < 999 { (*cl).ps.ping } else { 999 };
 
-        g_logprintf!(
+        g_logprintf!(g, 
             c!("score: %i  ping: %i  client: %i %s\n"),
             (*cl).ps.persistant[PERS_SCORE as usize],
             ping,
-            level.sortedClients[(i - 1) as usize],
+            g.level.sortedClients[(i - 1) as usize],
             (*cl).pers.netname.as_ptr(),
         );
         #[cfg(missionpack)]
         {
             if g_singlePlayer.integer != 0 && g_gametype.integer == GT_TOURNAMENT {
-                if g_entities[cl.offset_from(level.clients) as usize].r.svFlags & SVF_BOT != 0
+                if g_entities[cl.offset_from(g.level.clients) as usize].r.svFlags & SVF_BOT != 0
                     && (*cl).ps.persistant[PERS_RANK as usize] == 0
                 {
                     won = qfalse;
@@ -1282,7 +1305,7 @@ pub unsafe extern "C" fn LogExit(string: *const c_char) {
     {
         if g_singlePlayer.integer != 0 {
             if g_gametype.integer >= GT_CTF {
-                won = (level.teamScores[TEAM_RED as usize] > level.teamScores[TEAM_BLUE as usize]) as qboolean;
+                won = (g.level.teamScores[TEAM_RED as usize] > g.level.teamScores[TEAM_BLUE as usize]) as qboolean;
             }
             trap_SendConsoleCommand(EXEC_APPEND as c_int, cs(if won != 0 { c!("spWin\n") } else { c!("spLose\n") }));
         }
@@ -1299,7 +1322,7 @@ If one or more players have not acknowledged the continue, the game will
 wait 10 seconds before going on.
 =================
 */
-pub unsafe extern "C" fn CheckIntermissionExit() {
+pub unsafe fn CheckIntermissionExit(g: &mut Game) {
     let mut ready: c_int;
     let mut notReady: c_int;
     let mut i: c_int;
@@ -1350,35 +1373,35 @@ pub unsafe extern "C" fn CheckIntermissionExit() {
     }
 
     // never exit in less than five seconds
-    if level.time < level.intermissiontime.wrapping_add(5000) {
+    if g.level.time < g.level.intermissiontime.wrapping_add(5000) {
         return;
     }
 
     // if nobody wants to go, clear timer
     if ready == 0 {
-        level.readyToExit = qfalse;
+        g.level.readyToExit = qfalse;
         return;
     }
 
     // if everyone wants to go, go now
     if notReady == 0 {
-        ExitLevel();
+        ExitLevel(g);
         return;
     }
 
     // the first person to ready starts the ten second timeout
-    if level.readyToExit == 0 {
-        level.readyToExit = qtrue;
-        level.exitTime = level.time;
+    if g.level.readyToExit == 0 {
+        g.level.readyToExit = qtrue;
+        g.level.exitTime = g.level.time;
     }
 
     // if we have waited ten seconds since at least one player
     // wanted to exit, go ahead
-    if level.time < level.exitTime.wrapping_add(10000) {
+    if g.level.time < g.level.exitTime.wrapping_add(10000) {
         return;
     }
 
-    ExitLevel();
+    ExitLevel(g);
 }
 
 /*
@@ -1386,20 +1409,20 @@ pub unsafe extern "C" fn CheckIntermissionExit() {
 ScoreIsTied
 =============
 */
-pub unsafe extern "C" fn ScoreIsTied() -> qboolean {
+pub unsafe fn ScoreIsTied(g: &mut Game) -> qboolean {
     let a: c_int;
     let b: c_int;
 
-    if level.numPlayingClients < 2 {
+    if g.level.numPlayingClients < 2 {
         return qfalse;
     }
 
     if g_gametype.integer >= GT_TEAM {
-        return (level.teamScores[TEAM_RED as usize] == level.teamScores[TEAM_BLUE as usize]) as qboolean;
+        return (g.level.teamScores[TEAM_RED as usize] == g.level.teamScores[TEAM_BLUE as usize]) as qboolean;
     }
 
-    a = (*client_at(level.sortedClients[0])).ps.persistant[PERS_SCORE as usize];
-    b = (*client_at(level.sortedClients[1])).ps.persistant[PERS_SCORE as usize];
+    a = (*client_at(g.level.sortedClients[0])).ps.persistant[PERS_SCORE as usize];
+    b = (*client_at(g.level.sortedClients[1])).ps.persistant[PERS_SCORE as usize];
 
     (a == b) as qboolean
 }
@@ -1413,64 +1436,64 @@ and the time everyone is moved to the intermission spot, so you
 can see the last frag.
 =================
 */
-pub unsafe extern "C" fn CheckExitRules() {
+pub unsafe fn CheckExitRules(g: &mut Game) {
     let mut i: c_int;
     let mut cl: *mut gclient_t;
     // if at the intermission, wait for all non-bots to
     // signal ready, then go to next level
-    if level.intermissiontime != 0 {
-        CheckIntermissionExit();
+    if g.level.intermissiontime != 0 {
+        CheckIntermissionExit(g);
         return;
     }
 
-    if level.intermissionQueued != 0 {
+    if g.level.intermissionQueued != 0 {
         #[cfg(missionpack)]
         {
             let time: c_int =
                 if g_singlePlayer.integer != 0 { SP_INTERMISSION_DELAY_TIME } else { INTERMISSION_DELAY_TIME };
-            if level.time.wrapping_sub(level.intermissionQueued) >= time {
-                level.intermissionQueued = 0;
-                BeginIntermission();
+            if g.level.time.wrapping_sub(g.level.intermissionQueued) >= time {
+                g.level.intermissionQueued = 0;
+                BeginIntermission(g);
             }
         }
         #[cfg(not(missionpack))]
         {
-            if level.time.wrapping_sub(level.intermissionQueued) >= INTERMISSION_DELAY_TIME {
-                level.intermissionQueued = 0;
-                BeginIntermission();
+            if g.level.time.wrapping_sub(g.level.intermissionQueued) >= INTERMISSION_DELAY_TIME {
+                g.level.intermissionQueued = 0;
+                BeginIntermission(g);
             }
         }
         return;
     }
 
     // check for sudden death
-    if ScoreIsTied() != 0 {
+    if ScoreIsTied(g) != 0 {
         // always wait for sudden death
         return;
     }
 
-    if g_timelimit.integer != 0 && level.warmupTime == 0 {
-        if level.time.wrapping_sub(level.startTime) >= g_timelimit.integer.wrapping_mul(60000) {
+    if g_timelimit.integer != 0 && g.level.warmupTime == 0 {
+        if g.level.time.wrapping_sub(g.level.startTime) >= g_timelimit.integer.wrapping_mul(60000) {
             trap_SendServerCommand(-1, c"print \"Timelimit hit.\n\"");
-            LogExit(c!("Timelimit hit."));
+            LogExit(c!("Timelimit hit."), g);
             return;
         }
     }
 
-    if level.numPlayingClients < 2 {
+    if g.level.numPlayingClients < 2 {
         return;
     }
 
     if g_gametype.integer < GT_CTF && g_fraglimit.integer != 0 {
-        if level.teamScores[TEAM_RED as usize] >= g_fraglimit.integer {
+        if g.level.teamScores[TEAM_RED as usize] >= g_fraglimit.integer {
             trap_SendServerCommand(-1, c"print \"Red hit the fraglimit.\n\"");
-            LogExit(c!("Fraglimit hit."));
+            LogExit(c!("Fraglimit hit."), g);
             return;
         }
 
-        if level.teamScores[TEAM_BLUE as usize] >= g_fraglimit.integer {
+        if g.level.teamScores[TEAM_BLUE as usize] >= g_fraglimit.integer {
             trap_SendServerCommand(-1, c"print \"Blue hit the fraglimit.\n\"");
-            LogExit(c!("Fraglimit hit."));
+            LogExit(c!("Fraglimit hit."), g);
             return;
         }
 
@@ -1486,7 +1509,7 @@ pub unsafe extern "C" fn CheckExitRules() {
             }
 
             if (*cl).ps.persistant[PERS_SCORE as usize] >= g_fraglimit.integer {
-                LogExit(c!("Fraglimit hit."));
+                LogExit(c!("Fraglimit hit."), g);
                 trap_SendServerCommand(-1, cs(va!(c!("print \"%s^7 hit the fraglimit.\n\""), (*cl).pers.netname.as_ptr())));
                 return;
             }
@@ -1494,15 +1517,15 @@ pub unsafe extern "C" fn CheckExitRules() {
     }
 
     if g_gametype.integer >= GT_CTF && g_capturelimit.integer != 0 {
-        if level.teamScores[TEAM_RED as usize] >= g_capturelimit.integer {
+        if g.level.teamScores[TEAM_RED as usize] >= g_capturelimit.integer {
             trap_SendServerCommand(-1, c"print \"Red hit the capturelimit.\n\"");
-            LogExit(c!("Capturelimit hit."));
+            LogExit(c!("Capturelimit hit."), g);
             return;
         }
 
-        if level.teamScores[TEAM_BLUE as usize] >= g_capturelimit.integer {
+        if g.level.teamScores[TEAM_BLUE as usize] >= g_capturelimit.integer {
             trap_SendServerCommand(-1, c"print \"Blue hit the capturelimit.\n\"");
-            LogExit(c!("Capturelimit hit."));
+            LogExit(c!("Capturelimit hit."), g);
             return;
         }
     }
@@ -1523,105 +1546,105 @@ CheckTournament
 Once a frame, check for changes in tournement player state
 =============
 */
-pub unsafe extern "C" fn CheckTournament() {
+pub unsafe fn CheckTournament(g: &mut Game) {
     // check because we run 3 game frames before calling Connect and/or ClientBegin
     // for clients on a map_restart
-    if level.numPlayingClients == 0 {
+    if g.level.numPlayingClients == 0 {
         return;
     }
 
     if g_gametype.integer == GT_TOURNAMENT {
         // pull in a spectator if needed
-        if level.numPlayingClients < 2 {
-            AddTournamentPlayer();
+        if g.level.numPlayingClients < 2 {
+            AddTournamentPlayer(g);
         }
 
         // if we don't have two players, go back to "waiting for players"
-        if level.numPlayingClients != 2 {
-            if level.warmupTime != -1 {
-                level.warmupTime = -1;
-                trap_SetConfigstring(CS_WARMUP, cs(va!(c!("%i"), level.warmupTime)));
-                g_logprintf!(c!("Warmup:\n"));
+        if g.level.numPlayingClients != 2 {
+            if g.level.warmupTime != -1 {
+                g.level.warmupTime = -1;
+                trap_SetConfigstring(CS_WARMUP, cs(va!(c!("%i"), g.level.warmupTime)));
+                g_logprintf!(g, c!("Warmup:\n"));
             }
             return;
         }
 
-        if level.warmupTime == 0 {
+        if g.level.warmupTime == 0 {
             return;
         }
 
         // if the warmup is changed at the console, restart it
-        if g_warmup.modificationCount != level.warmupModificationCount {
-            level.warmupModificationCount = g_warmup.modificationCount;
-            level.warmupTime = -1;
+        if g_warmup.modificationCount != g.level.warmupModificationCount {
+            g.level.warmupModificationCount = g_warmup.modificationCount;
+            g.level.warmupTime = -1;
         }
 
         // if all players have arrived, start the countdown
-        if level.warmupTime < 0 {
-            if level.numPlayingClients == 2 {
+        if g.level.warmupTime < 0 {
+            if g.level.numPlayingClients == 2 {
                 // fudge by -1 to account for extra delays
-                level.warmupTime = level.time.wrapping_add(g_warmup.integer.wrapping_sub(1).wrapping_mul(1000));
-                trap_SetConfigstring(CS_WARMUP, cs(va!(c!("%i"), level.warmupTime)));
+                g.level.warmupTime = g.level.time.wrapping_add(g_warmup.integer.wrapping_sub(1).wrapping_mul(1000));
+                trap_SetConfigstring(CS_WARMUP, cs(va!(c!("%i"), g.level.warmupTime)));
             }
             return;
         }
 
         // if the warmup time has counted down, restart
-        if level.time > level.warmupTime {
-            level.warmupTime = level.warmupTime.wrapping_add(10000);
+        if g.level.time > g.level.warmupTime {
+            g.level.warmupTime = g.level.warmupTime.wrapping_add(10000);
             trap_Cvar_Set(c"g_restarted", c"1");
             trap_SendConsoleCommand(EXEC_APPEND as c_int, c"map_restart 0\n");
-            level.restarted = qtrue;
+            g.level.restarted = qtrue;
             return;
         }
-    } else if g_gametype.integer != GT_SINGLE_PLAYER && level.warmupTime != 0 {
+    } else if g_gametype.integer != GT_SINGLE_PLAYER && g.level.warmupTime != 0 {
         let mut counts = [0 as c_int; TEAM_NUM_TEAMS as usize];
         let mut notEnough: qboolean = qfalse;
 
         if g_gametype.integer > GT_TEAM {
-            counts[TEAM_BLUE as usize] = TeamCount(-1, TEAM_BLUE) as c_int;
-            counts[TEAM_RED as usize] = TeamCount(-1, TEAM_RED) as c_int;
+            counts[TEAM_BLUE as usize] = TeamCount(-1, TEAM_BLUE, g) as c_int;
+            counts[TEAM_RED as usize] = TeamCount(-1, TEAM_RED, g) as c_int;
 
             if counts[TEAM_RED as usize] < 1 || counts[TEAM_BLUE as usize] < 1 {
                 notEnough = qtrue;
             }
-        } else if level.numPlayingClients < 2 {
+        } else if g.level.numPlayingClients < 2 {
             notEnough = qtrue;
         }
 
         if notEnough != 0 {
-            if level.warmupTime != -1 {
-                level.warmupTime = -1;
-                trap_SetConfigstring(CS_WARMUP, cs(va!(c!("%i"), level.warmupTime)));
-                g_logprintf!(c!("Warmup:\n"));
+            if g.level.warmupTime != -1 {
+                g.level.warmupTime = -1;
+                trap_SetConfigstring(CS_WARMUP, cs(va!(c!("%i"), g.level.warmupTime)));
+                g_logprintf!(g, c!("Warmup:\n"));
             }
             return; // still waiting for team members
         }
 
-        if level.warmupTime == 0 {
+        if g.level.warmupTime == 0 {
             return;
         }
 
         // if the warmup is changed at the console, restart it
-        if g_warmup.modificationCount != level.warmupModificationCount {
-            level.warmupModificationCount = g_warmup.modificationCount;
-            level.warmupTime = -1;
+        if g_warmup.modificationCount != g.level.warmupModificationCount {
+            g.level.warmupModificationCount = g_warmup.modificationCount;
+            g.level.warmupTime = -1;
         }
 
         // if all players have arrived, start the countdown
-        if level.warmupTime < 0 {
+        if g.level.warmupTime < 0 {
             // fudge by -1 to account for extra delays
-            level.warmupTime = level.time.wrapping_add(g_warmup.integer.wrapping_sub(1).wrapping_mul(1000));
-            trap_SetConfigstring(CS_WARMUP, cs(va!(c!("%i"), level.warmupTime)));
+            g.level.warmupTime = g.level.time.wrapping_add(g_warmup.integer.wrapping_sub(1).wrapping_mul(1000));
+            trap_SetConfigstring(CS_WARMUP, cs(va!(c!("%i"), g.level.warmupTime)));
             return;
         }
 
         // if the warmup time has counted down, restart
-        if level.time > level.warmupTime {
-            level.warmupTime = level.warmupTime.wrapping_add(10000);
+        if g.level.time > g.level.warmupTime {
+            g.level.warmupTime = g.level.warmupTime.wrapping_add(10000);
             trap_Cvar_Set(c"g_restarted", c"1");
             trap_SendConsoleCommand(EXEC_APPEND as c_int, c"map_restart 0\n");
-            level.restarted = qtrue;
+            g.level.restarted = qtrue;
             return;
         }
     }
@@ -1632,23 +1655,23 @@ pub unsafe extern "C" fn CheckTournament() {
 CheckVote
 ==================
 */
-pub unsafe extern "C" fn CheckVote() {
-    if level.voteExecuteTime != 0 && level.voteExecuteTime < level.time {
-        level.voteExecuteTime = 0;
-        trap_SendConsoleCommand(EXEC_APPEND as c_int, cs(va!(c!("%s\n"), level.voteString.as_ptr())));
+pub unsafe fn CheckVote(g: &mut Game) {
+    if g.level.voteExecuteTime != 0 && g.level.voteExecuteTime < g.level.time {
+        g.level.voteExecuteTime = 0;
+        trap_SendConsoleCommand(EXEC_APPEND as c_int, cs(va!(c!("%s\n"), g.level.voteString.as_ptr())));
     }
-    if level.voteTime == 0 {
+    if g.level.voteTime == 0 {
         return;
     }
-    if level.time.wrapping_sub(level.voteTime) >= VOTE_TIME {
+    if g.level.time.wrapping_sub(g.level.voteTime) >= VOTE_TIME {
         trap_SendServerCommand(-1, c"print \"Vote failed.\n\"");
     } else {
         // ATVI Q3 1.32 Patch #9, WNF
-        if level.voteYes > level.numVotingClients / 2 {
+        if g.level.voteYes > g.level.numVotingClients / 2 {
             // execute the command, then remove the vote
             trap_SendServerCommand(-1, c"print \"Vote passed.\n\"");
-            level.voteExecuteTime = level.time.wrapping_add(3000);
-        } else if level.voteNo >= level.numVotingClients / 2 {
+            g.level.voteExecuteTime = g.level.time.wrapping_add(3000);
+        } else if g.level.voteNo >= g.level.numVotingClients / 2 {
             // same behavior as a timeout
             trap_SendServerCommand(-1, c"print \"Vote failed.\n\"");
         } else {
@@ -1656,7 +1679,7 @@ pub unsafe extern "C" fn CheckVote() {
             return;
         }
     }
-    level.voteTime = 0;
+    g.level.voteTime = 0;
     trap_SetConfigstring(CS_VOTE_TIME, c"");
 }
 
@@ -1665,11 +1688,11 @@ pub unsafe extern "C" fn CheckVote() {
 PrintTeam
 ==================
 */
-pub unsafe extern "C" fn PrintTeam(team: c_int, message: *mut c_char) {
+pub unsafe fn PrintTeam(team: c_int, message: *mut c_char, g: &mut Game) {
     let mut i: c_int;
 
     i = 0;
-    while i < level.maxclients {
+    while i < g.level.maxclients {
         if (*client_at(i)).sess.sessionTeam != team {
             i += 1;
             continue;
@@ -1684,35 +1707,35 @@ pub unsafe extern "C" fn PrintTeam(team: c_int, message: *mut c_char) {
 SetLeader
 ==================
 */
-pub unsafe extern "C" fn SetLeader(team: c_int, client: c_int) {
+pub unsafe fn SetLeader(team: c_int, client: c_int, g: &mut Game) {
     let mut i: c_int;
 
     if (*client_at(client)).pers.connected == CON_DISCONNECTED {
-        PrintTeam(team, va!(c!("print \"%s is not connected\n\""), (*client_at(client)).pers.netname.as_ptr()));
+        PrintTeam(team, va!(c!("print \"%s is not connected\n\""), (*client_at(client)).pers.netname.as_ptr()), g);
         return;
     }
     if (*client_at(client)).sess.sessionTeam != team {
         PrintTeam(
             team,
-            va!(c!("print \"%s is not on the team anymore\n\""), (*client_at(client)).pers.netname.as_ptr()),
+            va!(c!("print \"%s is not on the team anymore\n\""), (*client_at(client)).pers.netname.as_ptr()), g
         );
         return;
     }
     i = 0;
-    while i < level.maxclients {
+    while i < g.level.maxclients {
         if (*client_at(i)).sess.sessionTeam != team {
             i += 1;
             continue;
         }
         if (*client_at(i)).sess.teamLeader != 0 {
             (*client_at(i)).sess.teamLeader = qfalse;
-            ClientUserinfoChanged(i);
+            ClientUserinfoChanged(i, g);
         }
         i += 1;
     }
     (*client_at(client)).sess.teamLeader = qtrue;
-    ClientUserinfoChanged(client);
-    PrintTeam(team, va!(c!("print \"%s is the new team leader\n\""), (*client_at(client)).pers.netname.as_ptr()));
+    ClientUserinfoChanged(client, g);
+    PrintTeam(team, va!(c!("print \"%s is the new team leader\n\""), (*client_at(client)).pers.netname.as_ptr()), g);
 }
 
 /*
@@ -1720,11 +1743,11 @@ pub unsafe extern "C" fn SetLeader(team: c_int, client: c_int) {
 CheckTeamLeader
 ==================
 */
-pub unsafe extern "C" fn CheckTeamLeader(team: c_int) {
+pub unsafe fn CheckTeamLeader(team: c_int, g: &mut Game) {
     let mut i: c_int;
 
     i = 0;
-    while i < level.maxclients {
+    while i < g.level.maxclients {
         if (*client_at(i)).sess.sessionTeam != team {
             i += 1;
             continue;
@@ -1734,9 +1757,9 @@ pub unsafe extern "C" fn CheckTeamLeader(team: c_int) {
         }
         i += 1;
     }
-    if i >= level.maxclients {
+    if i >= g.level.maxclients {
         i = 0;
-        while i < level.maxclients {
+        while i < g.level.maxclients {
             if (*client_at(i)).sess.sessionTeam != team {
                 i += 1;
                 continue;
@@ -1748,7 +1771,7 @@ pub unsafe extern "C" fn CheckTeamLeader(team: c_int) {
             i += 1;
         }
         i = 0;
-        while i < level.maxclients {
+        while i < g.level.maxclients {
             if (*client_at(i)).sess.sessionTeam != team {
                 i += 1;
                 continue;
@@ -1764,7 +1787,7 @@ pub unsafe extern "C" fn CheckTeamLeader(team: c_int) {
 CheckTeamVote
 ==================
 */
-pub unsafe extern "C" fn CheckTeamVote(team: c_int) {
+pub unsafe fn CheckTeamVote(team: c_int, g: &mut Game) {
     let cs_offset: usize;
 
     if team == TEAM_RED {
@@ -1775,23 +1798,23 @@ pub unsafe extern "C" fn CheckTeamVote(team: c_int) {
         return;
     }
 
-    if level.teamVoteTime[cs_offset] == 0 {
+    if g.level.teamVoteTime[cs_offset] == 0 {
         return;
     }
-    if level.time.wrapping_sub(level.teamVoteTime[cs_offset]) >= VOTE_TIME {
+    if g.level.time.wrapping_sub(g.level.teamVoteTime[cs_offset]) >= VOTE_TIME {
         trap_SendServerCommand(-1, c"print \"Team vote failed.\n\"");
     } else {
-        if level.teamVoteYes[cs_offset] > level.numteamVotingClients[cs_offset] / 2 {
+        if g.level.teamVoteYes[cs_offset] > g.level.numteamVotingClients[cs_offset] / 2 {
             // execute the command, then remove the vote
             trap_SendServerCommand(-1, c"print \"Team vote passed.\n\"");
             //
-            if Q_strncmp(c!("leader"), level.teamVoteString[cs_offset].as_ptr(), 6) == 0 {
+            if Q_strncmp(c!("leader"), g.level.teamVoteString[cs_offset].as_ptr(), 6) == 0 {
                 //set the team leader
-                SetLeader(team, atoi(level.teamVoteString[cs_offset].as_ptr().add(7)));
+                SetLeader(team, atoi(g.level.teamVoteString[cs_offset].as_ptr().add(7)), g);
             } else {
-                trap_SendConsoleCommand(EXEC_APPEND as c_int, cs(va!(c!("%s\n"), level.teamVoteString[cs_offset].as_ptr())));
+                trap_SendConsoleCommand(EXEC_APPEND as c_int, cs(va!(c!("%s\n"), g.level.teamVoteString[cs_offset].as_ptr())));
             }
-        } else if level.teamVoteNo[cs_offset] >= level.numteamVotingClients[cs_offset] / 2 {
+        } else if g.level.teamVoteNo[cs_offset] >= g.level.numteamVotingClients[cs_offset] / 2 {
             // same behavior as a timeout
             trap_SendServerCommand(-1, c"print \"Team vote failed.\n\"");
         } else {
@@ -1799,7 +1822,7 @@ pub unsafe extern "C" fn CheckTeamVote(team: c_int) {
             return;
         }
     }
-    level.teamVoteTime[cs_offset] = 0;
+    g.level.teamVoteTime[cs_offset] = 0;
     trap_SetConfigstring(CS_TEAMVOTE_TIME + cs_offset as c_int, c"");
 }
 
@@ -1828,14 +1851,14 @@ G_RunThink
 Runs thinking code for this frame if necessary
 =============
 */
-pub unsafe extern "C" fn G_RunThink(ent: *mut gentity_t) {
+pub unsafe fn G_RunThink(ent: *mut gentity_t, g: &mut Game) {
     let thinktime: f32;
 
     thinktime = (*ent).nextthink as f32;
     if thinktime <= 0.0 {
         return;
     }
-    if thinktime > level.time as f32 {
+    if thinktime > g.level.time as f32 {
         return;
     }
 
@@ -1844,7 +1867,7 @@ pub unsafe extern "C" fn G_RunThink(ent: *mut gentity_t) {
         g_error!(c!("NULL ent->think"));
     }
     if let Some(think) = (*ent).think {
-        think(ent);
+        think(ent, g);
     }
 }
 
@@ -1855,7 +1878,7 @@ G_RunFrame
 Advances the non-player objects in the world
 ================
 */
-pub unsafe extern "C" fn G_RunFrame(levelTime: c_int) {
+pub unsafe fn G_RunFrame(levelTime: c_int, g: &mut Game) {
     let mut i: c_int;
     let mut ent: *mut gentity_t;
     let _msec: c_int;
@@ -1863,17 +1886,17 @@ pub unsafe extern "C" fn G_RunFrame(levelTime: c_int) {
     let mut _end: c_int;
 
     // if we are waiting for the level to restart, do nothing
-    if level.restarted != 0 {
+    if g.level.restarted != 0 {
         return;
     }
 
-    level.framenum = level.framenum.wrapping_add(1);
-    level.previousTime = level.time;
-    level.time = levelTime;
-    _msec = level.time.wrapping_sub(level.previousTime);
+    g.level.framenum = g.level.framenum.wrapping_add(1);
+    g.level.previousTime = g.level.time;
+    g.level.time = levelTime;
+    _msec = g.level.time.wrapping_sub(g.level.previousTime);
 
     // get any cvar changes
-    G_UpdateCvars();
+    G_UpdateCvars(g);
 
     //
     // go through all allocated objects
@@ -1881,14 +1904,14 @@ pub unsafe extern "C" fn G_RunFrame(levelTime: c_int) {
     _start = trap_Milliseconds();
     ent = g_ent(0);
     i = 0;
-    while i < level.num_entities {
+    while i < g.level.num_entities {
         'next: {
             if (*ent).inuse == 0 {
                 break 'next;
             }
 
             // clear events that are too old
-            if level.time.wrapping_sub((*ent).eventTime) > EVENT_VALID_MSEC {
+            if g.level.time.wrapping_sub((*ent).eventTime) > EVENT_VALID_MSEC {
                 if (*ent).s.event != 0 {
                     (*ent).s.event = 0; // &= EV_EVENT_BITS;
                     if !(*ent).client.is_null() {
@@ -1900,7 +1923,7 @@ pub unsafe extern "C" fn G_RunFrame(levelTime: c_int) {
                 }
                 if (*ent).freeAfterEvent != 0 {
                     // tempEntities or dropped items completely go away after their event
-                    G_FreeEntity(ent);
+                    G_FreeEntity(ent, g);
                     break 'next;
                 } else if (*ent).unlinkAfterEvent != 0 {
                     // items that will respawn will hide themselves after their pickup event
@@ -1919,26 +1942,26 @@ pub unsafe extern "C" fn G_RunFrame(levelTime: c_int) {
             }
 
             if (*ent).s.eType == ET_MISSILE {
-                G_RunMissile(ent);
+                G_RunMissile(ent, g);
                 break 'next;
             }
 
             if (*ent).s.eType == ET_ITEM || (*ent).physicsObject != 0 {
-                G_RunItem(ent);
+                G_RunItem(ent, g);
                 break 'next;
             }
 
             if (*ent).s.eType == ET_MOVER {
-                G_RunMover(ent);
+                G_RunMover(ent, g);
                 break 'next;
             }
 
             if i < MAX_CLIENTS {
-                G_RunClient(ent);
+                G_RunClient(ent, g);
                 break 'next;
             }
 
-            G_RunThink(ent);
+            G_RunThink(ent, g);
         }
         i += 1;
         ent = ent.add(1);
@@ -1949,9 +1972,9 @@ pub unsafe extern "C" fn G_RunFrame(levelTime: c_int) {
     // perform final fixups on the players
     ent = g_ent(0);
     i = 0;
-    while i < level.maxclients {
+    while i < g.level.maxclients {
         if (*ent).inuse != 0 {
-            ClientEndFrame(ent);
+            ClientEndFrame(ent, g);
         }
         i += 1;
         ent = ent.add(1);
@@ -1959,20 +1982,20 @@ pub unsafe extern "C" fn G_RunFrame(levelTime: c_int) {
     _end = trap_Milliseconds();
 
     // see if it is time to do a tournement restart
-    CheckTournament();
+    CheckTournament(g);
 
     // see if it is time to end the level
-    CheckExitRules();
+    CheckExitRules(g);
 
     // update to team status?
-    CheckTeamStatus();
+    CheckTeamStatus(g);
 
     // cancel vote if timed out
-    CheckVote();
+    CheckVote(g);
 
     // check team votes
-    CheckTeamVote(TEAM_RED);
-    CheckTeamVote(TEAM_BLUE);
+    CheckTeamVote(TEAM_RED, g);
+    CheckTeamVote(TEAM_BLUE, g);
 
     // for tracking changes
     CheckCvars();

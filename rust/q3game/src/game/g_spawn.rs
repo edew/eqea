@@ -20,16 +20,16 @@
 
 use super::*;
 
-pub unsafe extern "C" fn G_SpawnString(key: *const c_char, defaultString: *const c_char, out: *mut *mut c_char) -> qboolean {
-    if level.spawning == 0 {
+pub unsafe fn G_SpawnString(key: *const c_char, defaultString: *const c_char, out: *mut *mut c_char, g: &mut Game) -> qboolean {
+    if g.level.spawning == 0 {
         *out = defaultString as *mut c_char;
         //		G_Error( "G_SpawnString() called while not spawning" );
     }
 
     let mut i: c_int = 0;
-    while i < level.numSpawnVars {
-        if Q_stricmp(key, level.spawnVars[i as usize][0]) == 0 {
-            *out = level.spawnVars[i as usize][1];
+    while i < g.level.numSpawnVars {
+        if Q_stricmp(key, g.level.spawnVars[i as usize][0]) == 0 {
+            *out = g.level.spawnVars[i as usize][1];
             return qtrue;
         }
         i += 1;
@@ -39,26 +39,26 @@ pub unsafe extern "C" fn G_SpawnString(key: *const c_char, defaultString: *const
     qfalse
 }
 
-pub unsafe extern "C" fn G_SpawnFloat(key: *const c_char, defaultString: *const c_char, out: *mut f32) -> qboolean {
+pub unsafe fn G_SpawnFloat(key: *const c_char, defaultString: *const c_char, out: *mut f32, g: &mut Game) -> qboolean {
     let mut s: *mut c_char = null_mut();
 
-    let present = G_SpawnString(key, defaultString, &mut s);
+    let present = G_SpawnString(key, defaultString, &mut s, g);
     *out = atof(s) as f32;
     present
 }
 
-pub unsafe extern "C" fn G_SpawnInt(key: *const c_char, defaultString: *const c_char, out: *mut c_int) -> qboolean {
+pub unsafe fn G_SpawnInt(key: *const c_char, defaultString: *const c_char, out: *mut c_int, g: &mut Game) -> qboolean {
     let mut s: *mut c_char = null_mut();
 
-    let present = G_SpawnString(key, defaultString, &mut s);
+    let present = G_SpawnString(key, defaultString, &mut s, g);
     *out = atoi(s);
     present
 }
 
-pub unsafe extern "C" fn G_SpawnVector(key: *const c_char, defaultString: *const c_char, out: *mut f32) -> qboolean {
+pub unsafe fn G_SpawnVector(key: *const c_char, defaultString: *const c_char, out: *mut f32, g: &mut Game) -> qboolean {
     let mut s: *mut c_char = null_mut();
 
-    let present = G_SpawnString(key, defaultString, &mut s);
+    let present = G_SpawnString(key, defaultString, &mut s, g);
     sscanf(s, c!("%f %f %f"), out, out.add(1), out.add(2));
     present
 }
@@ -125,10 +125,10 @@ pub static mut fields: [field_t; 21] = [
 #[derive(Copy, Clone)]
 pub struct spawn_t {
     pub name: *mut c_char,
-    pub spawn: Option<unsafe extern "C" fn(ent: *mut gentity_t)>,
+    pub spawn: Option<unsafe fn(ent: *mut gentity_t, g: &mut Game)>,
 }
 
-pub unsafe extern "C" fn SP_item_botroam(_ent: *mut gentity_t) {}
+pub unsafe fn SP_item_botroam(_ent: *mut gentity_t, _g: &mut Game) {}
 
 macro_rules! spawn {
     ($name:literal, $f:expr) => {
@@ -216,7 +216,7 @@ Finds the spawn function for the entity and calls it,
 returning qfalse if not found
 ===============
 */
-pub unsafe extern "C" fn G_CallSpawn(ent: *mut gentity_t) -> qboolean {
+pub unsafe fn G_CallSpawn(ent: *mut gentity_t, g: &mut Game) -> qboolean {
     if (*ent).classname.is_null() {
         g_printf!(c!("G_CallSpawn: NULL classname\n"));
         return qfalse;
@@ -226,7 +226,7 @@ pub unsafe extern "C" fn G_CallSpawn(ent: *mut gentity_t) -> qboolean {
     let mut item = (addr_of_mut!(bg_itemlist) as *mut gitem_t).add(1);
     while !(*item).classname.is_null() {
         if strcmp((*item).classname, (*ent).classname) == 0 {
-            G_SpawnItem(ent, item);
+            G_SpawnItem(ent, item, g);
             return qtrue;
         }
         item = item.add(1);
@@ -238,7 +238,7 @@ pub unsafe extern "C" fn G_CallSpawn(ent: *mut gentity_t) -> qboolean {
         if strcmp((*s).name, (*ent).classname) == 0 {
             // found it
             if let Some(spawn) = (*s).spawn {
-                spawn(ent);
+                spawn(ent, g);
             }
             return qtrue;
         }
@@ -352,66 +352,66 @@ Spawn an entity and fill in all of the level fields from
 level.spawnVars[], then call the class specfic spawn function
 ===================
 */
-pub unsafe extern "C" fn G_SpawnGEntityFromSpawnVars() {
+pub unsafe fn G_SpawnGEntityFromSpawnVars(g: &mut Game) {
     let mut i: c_int;
     let mut value: *mut c_char = null_mut();
 
     // get the next free entity
-    let ent = G_Spawn();
+    let ent = G_Spawn(g);
 
     i = 0;
-    while i < level.numSpawnVars {
-        G_ParseField(level.spawnVars[i as usize][0], level.spawnVars[i as usize][1], ent);
+    while i < g.level.numSpawnVars {
+        G_ParseField(g.level.spawnVars[i as usize][0], g.level.spawnVars[i as usize][1], ent);
         i += 1;
     }
 
     // check for "notsingle" flag
     if g_gametype.integer == GT_SINGLE_PLAYER as c_int {
-        G_SpawnInt(c!("notsingle"), c!("0"), &mut i);
+        G_SpawnInt(c!("notsingle"), c!("0"), &mut i, g);
         if i != 0 {
-            G_FreeEntity(ent);
+            G_FreeEntity(ent, g);
             return;
         }
     }
     // check for "notteam" flag (GT_FFA, GT_TOURNAMENT, GT_SINGLE_PLAYER)
     if g_gametype.integer >= GT_TEAM as c_int {
-        G_SpawnInt(c!("notteam"), c!("0"), &mut i);
+        G_SpawnInt(c!("notteam"), c!("0"), &mut i, g);
         if i != 0 {
-            G_FreeEntity(ent);
+            G_FreeEntity(ent, g);
             return;
         }
     } else {
-        G_SpawnInt(c!("notfree"), c!("0"), &mut i);
+        G_SpawnInt(c!("notfree"), c!("0"), &mut i, g);
         if i != 0 {
-            G_FreeEntity(ent);
+            G_FreeEntity(ent, g);
             return;
         }
     }
 
     #[cfg(missionpack)]
     {
-        G_SpawnInt(c!("notta"), c!("0"), &mut i);
+        G_SpawnInt(c!("notta"), c!("0"), &mut i, g);
         if i != 0 {
-            G_FreeEntity(ent);
+            G_FreeEntity(ent, g);
             return;
         }
     }
     #[cfg(not(missionpack))]
     {
-        G_SpawnInt(c!("notq3a"), c!("0"), &mut i);
+        G_SpawnInt(c!("notq3a"), c!("0"), &mut i, g);
         if i != 0 {
-            G_FreeEntity(ent);
+            G_FreeEntity(ent, g);
             return;
         }
     }
 
-    if G_SpawnString(c!("gametype"), null(), &mut value) != 0 {
+    if G_SpawnString(c!("gametype"), null(), &mut value, g) != 0 {
         if g_gametype.integer >= GT_FFA as c_int && g_gametype.integer < GT_MAX_GAME_TYPE as c_int {
             let gametypeName = gametypeNames[g_gametype.integer as usize].as_ptr() as *const c_char;
 
             let s = strstr(value, gametypeName);
             if s.is_null() {
-                G_FreeEntity(ent);
+                G_FreeEntity(ent, g);
                 return;
             }
         }
@@ -422,8 +422,8 @@ pub unsafe extern "C" fn G_SpawnGEntityFromSpawnVars() {
     VectorCopy((*ent).s.origin.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
 
     // if we didn't get a classname, don't bother spawning anything
-    if G_CallSpawn(ent) == 0 {
-        G_FreeEntity(ent);
+    if G_CallSpawn(ent, g) == 0 {
+        G_FreeEntity(ent, g);
     }
 }
 
@@ -432,16 +432,16 @@ pub unsafe extern "C" fn G_SpawnGEntityFromSpawnVars() {
 G_AddSpawnVarToken
 ====================
 */
-pub unsafe extern "C" fn G_AddSpawnVarToken(string: *const c_char) -> *mut c_char {
+pub unsafe fn G_AddSpawnVarToken(string: *const c_char, g: &mut Game) -> *mut c_char {
     let l: c_int = strlen(string) as c_int;
-    if level.numSpawnVarChars + l + 1 > MAX_SPAWN_VARS_CHARS {
+    if g.level.numSpawnVarChars + l + 1 > MAX_SPAWN_VARS_CHARS {
         g_error!(c!("G_AddSpawnVarToken: MAX_SPAWN_CHARS"));
     }
 
-    let dest = (addr_of_mut!(level.spawnVarChars) as *mut c_char).add(level.numSpawnVarChars as usize);
+    let dest = (addr_of_mut!(g.level.spawnVarChars) as *mut c_char).add(g.level.numSpawnVarChars as usize);
     memcpy(dest as *mut c_void, string as *const c_void, (l + 1) as usize);
 
-    level.numSpawnVarChars += l + 1;
+    g.level.numSpawnVarChars += l + 1;
 
     dest
 }
@@ -456,12 +456,12 @@ level's entity strings into level.spawnVars[]
 This does not actually spawn an entity.
 ====================
 */
-pub unsafe extern "C" fn G_ParseSpawnVars() -> qboolean {
+pub unsafe fn G_ParseSpawnVars(g: &mut Game) -> qboolean {
     let mut keyname = [0 as c_char; MAX_TOKEN_CHARS as usize];
     let mut com_token = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
-    level.numSpawnVars = 0;
-    level.numSpawnVarChars = 0;
+    g.level.numSpawnVars = 0;
+    g.level.numSpawnVarChars = 0;
 
     // parse the opening brace
     if !trap_GetEntityToken(&mut com_token) {
@@ -491,13 +491,13 @@ pub unsafe extern "C" fn G_ParseSpawnVars() -> qboolean {
         if com_token[0] == b'}' as c_char {
             g_error!(c!("G_ParseSpawnVars: closing brace without data"));
         }
-        if level.numSpawnVars == MAX_SPAWN_VARS {
+        if g.level.numSpawnVars == MAX_SPAWN_VARS {
             g_error!(c!("G_ParseSpawnVars: MAX_SPAWN_VARS"));
         }
-        let n = level.numSpawnVars as usize;
-        level.spawnVars[n][0] = G_AddSpawnVarToken(keyname.as_ptr());
-        level.spawnVars[n][1] = G_AddSpawnVarToken(com_token.as_ptr());
-        level.numSpawnVars += 1;
+        let n = g.level.numSpawnVars as usize;
+        g.level.spawnVars[n][0] = G_AddSpawnVarToken(keyname.as_ptr(), g);
+        g.level.spawnVars[n][1] = G_AddSpawnVarToken(com_token.as_ptr(), g);
+        g.level.numSpawnVars += 1;
     }
 
     qtrue
@@ -510,10 +510,10 @@ Every map should have exactly one worldspawn.
 "gravity"	800 is default gravity
 "message"	Text to print during connection process
 */
-pub unsafe extern "C" fn SP_worldspawn() {
+pub unsafe fn SP_worldspawn(g: &mut Game) {
     let mut s: *mut c_char = null_mut();
 
-    G_SpawnString(c!("classname"), c!(""), &mut s);
+    G_SpawnString(c!("classname"), c!(""), &mut s, g);
     if Q_stricmp(s, c!("worldspawn")) != 0 {
         g_error!(c!("SP_worldspawn: The first entity isn't 'worldspawn'"));
     }
@@ -521,23 +521,23 @@ pub unsafe extern "C" fn SP_worldspawn() {
     // make some data visible to connecting client
     trap_SetConfigstring(CS_GAME_VERSION as c_int, cs(GAME_VERSION.as_ptr() as *const c_char));
 
-    trap_SetConfigstring(CS_LEVEL_START_TIME as c_int, cs(va!(c!("%i"), level.startTime)));
+    trap_SetConfigstring(CS_LEVEL_START_TIME as c_int, cs(va!(c!("%i"), g.level.startTime)));
 
-    G_SpawnString(c!("music"), c!(""), &mut s);
+    G_SpawnString(c!("music"), c!(""), &mut s, g);
     trap_SetConfigstring(CS_MUSIC as c_int, cs(s));
 
-    G_SpawnString(c!("message"), c!(""), &mut s);
+    G_SpawnString(c!("message"), c!(""), &mut s, g);
     trap_SetConfigstring(CS_MESSAGE as c_int, cs(s)); // map specific message
 
     trap_SetConfigstring(CS_MOTD as c_int, cs(g_motd.string.as_ptr())); // message of the day
 
-    G_SpawnString(c!("gravity"), c!("800"), &mut s);
+    G_SpawnString(c!("gravity"), c!("800"), &mut s, g);
     trap_Cvar_Set(c"g_gravity", cs(s));
 
-    G_SpawnString(c!("enableDust"), c!("0"), &mut s);
+    G_SpawnString(c!("enableDust"), c!("0"), &mut s, g);
     trap_Cvar_Set(c"g_enableDust", cs(s));
 
-    G_SpawnString(c!("enableBreath"), c!("0"), &mut s);
+    G_SpawnString(c!("enableBreath"), c!("0"), &mut s, g);
     trap_Cvar_Set(c"g_enableBreath", cs(s));
 
     let world = (addr_of_mut!(g_entities) as *mut gentity_t).add(ENTITYNUM_WORLD as usize);
@@ -548,12 +548,12 @@ pub unsafe extern "C" fn SP_worldspawn() {
     trap_SetConfigstring(CS_WARMUP as c_int, c"");
     if g_restarted.integer != 0 {
         trap_Cvar_Set(c"g_restarted", c"0");
-        level.warmupTime = 0;
+        g.level.warmupTime = 0;
     } else if g_doWarmup.integer != 0 {
         // Turn it on
-        level.warmupTime = -1;
-        trap_SetConfigstring(CS_WARMUP as c_int, cs(va!(c!("%i"), level.warmupTime)));
-        g_logprintf!(c!("Warmup:\n"));
+        g.level.warmupTime = -1;
+        trap_SetConfigstring(CS_WARMUP as c_int, cs(va!(c!("%i"), g.level.warmupTime)));
+        g_logprintf!(g, c!("Warmup:\n"));
     }
 }
 
@@ -564,23 +564,23 @@ G_SpawnEntitiesFromString
 Parses textual entity definitions out of an entstring and spawns gentities.
 ==============
 */
-pub unsafe extern "C" fn G_SpawnEntitiesFromString() {
+pub unsafe fn G_SpawnEntitiesFromString(g: &mut Game) {
     // allow calls to G_Spawn*()
-    level.spawning = qtrue;
-    level.numSpawnVars = 0;
+    g.level.spawning = qtrue;
+    g.level.numSpawnVars = 0;
 
     // the worldspawn is not an actual entity, but it still
     // has a "spawn" function to perform any global setup
     // needed by a level (setting configstrings or cvars, etc)
-    if G_ParseSpawnVars() == 0 {
+    if G_ParseSpawnVars(g) == 0 {
         g_error!(c!("SpawnEntities: no entities"));
     }
-    SP_worldspawn();
+    SP_worldspawn(g);
 
     // parse ents
-    while G_ParseSpawnVars() != 0 {
-        G_SpawnGEntityFromSpawnVars();
+    while G_ParseSpawnVars(g) != 0 {
+        G_SpawnGEntityFromSpawnVars(g);
     }
 
-    level.spawning = qfalse; // any future calls to G_Spawn*() will be errors
+    g.level.spawning = qfalse; // any future calls to G_Spawn*() will be errors
 }

@@ -29,14 +29,14 @@ Targets will be fired when someone spawns in on them.
 "nobots" will prevent bots from using this spot.
 "nohumans" will prevent non-bots from using this spot.
 */
-pub unsafe extern "C" fn SP_info_player_deathmatch(ent: *mut gentity_t) {
+pub unsafe fn SP_info_player_deathmatch(ent: *mut gentity_t, g: &mut Game) {
     let mut i: c_int = 0;
 
-    G_SpawnInt(c!("nobots"), c!("0"), &mut i);
+    G_SpawnInt(c!("nobots"), c!("0"), &mut i, g);
     if i != 0 {
         (*ent).flags |= FL_NO_BOTS;
     }
-    G_SpawnInt(c!("nohumans"), c!("0"), &mut i);
+    G_SpawnInt(c!("nohumans"), c!("0"), &mut i, g);
     if i != 0 {
         (*ent).flags |= FL_NO_HUMANS;
     }
@@ -45,15 +45,15 @@ pub unsafe extern "C" fn SP_info_player_deathmatch(ent: *mut gentity_t) {
 /*QUAKED info_player_start (1 0 0) (-16 -16 -24) (16 16 32)
 equivelant to info_player_deathmatch
 */
-pub unsafe extern "C" fn SP_info_player_start(ent: *mut gentity_t) {
+pub unsafe fn SP_info_player_start(ent: *mut gentity_t, g: &mut Game) {
     (*ent).classname = c!("info_player_deathmatch") as *mut c_char;
-    SP_info_player_deathmatch(ent);
+    SP_info_player_deathmatch(ent, g);
 }
 
 /*QUAKED info_player_intermission (1 0 1) (-16 -16 -24) (16 16 32)
 The intermission will be viewed from this point.  Target an info_notnull for the view direction.
 */
-pub unsafe extern "C" fn SP_info_player_intermission(_ent: *mut gentity_t) {}
+pub unsafe fn SP_info_player_intermission(_ent: *mut gentity_t, _g: &mut Game) {}
 
 /*
 =======================================================================
@@ -109,10 +109,10 @@ SelectRandomFurthestSpawnPoint
 Chooses a player start, deathmatch start, etc
 ============
 */
-pub unsafe extern "C" fn SelectRandomFurthestSpawnPoint(
+pub unsafe fn SelectRandomFurthestSpawnPoint(
     avoidPoint: *mut vec_t,
     origin: *mut vec_t,
-    angles: *mut vec_t,
+    angles: *mut vec_t, g: &mut Game
 ) -> *mut gentity_t {
     let mut spot: *mut gentity_t;
     let mut delta: vec3_t = [0.0; 3];
@@ -128,7 +128,7 @@ pub unsafe extern "C" fn SelectRandomFurthestSpawnPoint(
     spot = null_mut();
 
     loop {
-        spot = G_Find(spot, FOFS_classname, c!("info_player_deathmatch"));
+        spot = G_Find(spot, FOFS_classname, c!("info_player_deathmatch"), g);
         if spot.is_null() {
             break;
         }
@@ -166,7 +166,7 @@ pub unsafe extern "C" fn SelectRandomFurthestSpawnPoint(
         }
     }
     if numSpots == 0 {
-        spot = G_Find(null_mut(), FOFS_classname, c!("info_player_deathmatch"));
+        spot = G_Find(null_mut(), FOFS_classname, c!("info_player_deathmatch"), g);
         if spot.is_null() {
             g_error!(c!("Couldn't find a spawn point"));
         }
@@ -193,8 +193,8 @@ SelectSpawnPoint
 Chooses a player start, deathmatch start, etc
 ============
 */
-pub unsafe extern "C" fn SelectSpawnPoint(avoidPoint: *mut vec_t, origin: *mut vec_t, angles: *mut vec_t) -> *mut gentity_t {
-    SelectRandomFurthestSpawnPoint(avoidPoint, origin, angles)
+pub unsafe fn SelectSpawnPoint(avoidPoint: *mut vec_t, origin: *mut vec_t, angles: *mut vec_t, g: &mut Game) -> *mut gentity_t {
+    SelectRandomFurthestSpawnPoint(avoidPoint, origin, angles, g)
 
     /*
     gentity_t	*spot;
@@ -233,12 +233,12 @@ Try to find a spawn point marked 'initial', otherwise
 use normal spawn selection.
 ============
 */
-pub unsafe extern "C" fn SelectInitialSpawnPoint(origin: *mut vec_t, angles: *mut vec_t) -> *mut gentity_t {
+pub unsafe fn SelectInitialSpawnPoint(origin: *mut vec_t, angles: *mut vec_t, g: &mut Game) -> *mut gentity_t {
     let mut spot: *mut gentity_t;
 
     spot = null_mut();
     loop {
-        spot = G_Find(spot, FOFS_classname, c!("info_player_deathmatch"));
+        spot = G_Find(spot, FOFS_classname, c!("info_player_deathmatch"), g);
         if spot.is_null() {
             break;
         }
@@ -248,7 +248,7 @@ pub unsafe extern "C" fn SelectInitialSpawnPoint(origin: *mut vec_t, angles: *mu
     }
 
     if spot.is_null() || SpotWouldTelefrag(spot) != 0 {
-        return SelectSpawnPoint(addr_of_mut!(vec3_origin) as *mut vec_t, origin, angles);
+        return SelectSpawnPoint(addr_of_mut!(vec3_origin) as *mut vec_t, origin, angles, g);
     }
 
     VectorCopy((*spot).s.origin.as_ptr(), origin);
@@ -264,11 +264,11 @@ SelectSpectatorSpawnPoint
 
 ============
 */
-pub unsafe extern "C" fn SelectSpectatorSpawnPoint(origin: *mut vec_t, angles: *mut vec_t) -> *mut gentity_t {
-    FindIntermissionPoint();
+pub unsafe fn SelectSpectatorSpawnPoint(origin: *mut vec_t, angles: *mut vec_t, g: &mut Game) -> *mut gentity_t {
+    FindIntermissionPoint(g);
 
-    VectorCopy(level.intermission_origin.as_ptr(), origin);
-    VectorCopy(level.intermission_angle.as_ptr(), angles);
+    VectorCopy(g.level.intermission_origin.as_ptr(), origin);
+    VectorCopy(g.level.intermission_angle.as_ptr(), angles);
 
     null_mut()
 }
@@ -286,17 +286,17 @@ BODYQUE
 InitBodyQue
 ===============
 */
-pub unsafe extern "C" fn InitBodyQue() {
+pub unsafe fn InitBodyQue(g: &mut Game) {
     let mut i: c_int;
     let mut ent: *mut gentity_t;
 
-    level.bodyQueIndex = 0;
+    g.level.bodyQueIndex = 0;
     i = 0;
     while i < BODY_QUEUE_SIZE {
-        ent = G_Spawn();
+        ent = G_Spawn(g);
         (*ent).classname = c!("bodyque") as *mut c_char;
         (*ent).neverFree = qtrue;
-        level.bodyQue[i as usize] = ent;
+        g.level.bodyQue[i as usize] = ent;
         i += 1;
     }
 }
@@ -308,14 +308,14 @@ BodySink
 After sitting around for five seconds, fall into the ground and dissapear
 =============
 */
-pub unsafe extern "C" fn BodySink(ent: *mut gentity_t) {
-    if level.time.wrapping_sub((*ent).timestamp) > 6500 {
+pub unsafe fn BodySink(ent: *mut gentity_t, g: &mut Game) {
+    if g.level.time.wrapping_sub((*ent).timestamp) > 6500 {
         // the body ques are never actually freed, they are just unlinked
         trap_UnlinkEntity(&mut *ent);
         (*ent).physicsObject = qfalse;
         return;
     }
-    (*ent).nextthink = level.time.wrapping_add(100);
+    (*ent).nextthink = g.level.time.wrapping_add(100);
     (*ent).s.pos.trBase[2] -= 1.0;
 }
 
@@ -327,7 +327,7 @@ A player is respawning, so make an entity that looks
 just like the existing corpse to leave behind.
 =============
 */
-pub unsafe extern "C" fn CopyToBodyQue(ent: *mut gentity_t) {
+pub unsafe fn CopyToBodyQue(ent: *mut gentity_t, g: &mut Game) {
     #[cfg(missionpack)]
     let mut e: *mut gentity_t;
     #[cfg(missionpack)]
@@ -344,8 +344,8 @@ pub unsafe extern "C" fn CopyToBodyQue(ent: *mut gentity_t) {
     }
 
     // grab a body que and cycle to the next one
-    body = level.bodyQue[level.bodyQueIndex as usize];
-    level.bodyQueIndex = (level.bodyQueIndex + 1) % BODY_QUEUE_SIZE;
+    body = g.level.bodyQue[g.level.bodyQueIndex as usize];
+    g.level.bodyQueIndex = (g.level.bodyQueIndex + 1) % BODY_QUEUE_SIZE;
 
     trap_UnlinkEntity(&mut *body);
 
@@ -378,12 +378,12 @@ pub unsafe extern "C" fn CopyToBodyQue(ent: *mut gentity_t) {
     (*body).s.powerups = 0; // clear powerups
     (*body).s.loopSound = 0; // clear lava burning
     (*body).s.number = ent_num(body);
-    (*body).timestamp = level.time;
+    (*body).timestamp = g.level.time;
     (*body).physicsObject = qtrue;
     (*body).physicsBounce = 0.0; // don't bounce
     if (*body).s.groundEntityNum == ENTITYNUM_NONE {
         (*body).s.pos.trType = TR_GRAVITY;
-        (*body).s.pos.trTime = level.time;
+        (*body).s.pos.trTime = g.level.time;
         VectorCopy((*(*ent).client).ps.velocity.as_ptr(), (*body).s.pos.trDelta.as_mut_ptr());
     } else {
         (*body).s.pos.trType = TR_STATIONARY;
@@ -418,7 +418,7 @@ pub unsafe extern "C" fn CopyToBodyQue(ent: *mut gentity_t) {
     (*body).r.contents = CONTENTS_CORPSE;
     (*body).r.ownerNum = (*ent).s.number;
 
-    (*body).nextthink = level.time.wrapping_add(5000);
+    (*body).nextthink = g.level.time.wrapping_add(5000);
     (*body).think = Some(BodySink);
 
     (*body).die = Some(body_die);
@@ -464,14 +464,14 @@ pub unsafe extern "C" fn SetClientViewAngle(ent: *mut gentity_t, angle: *mut vec
 respawn
 ================
 */
-pub unsafe extern "C" fn respawn(ent: *mut gentity_t) {
+pub unsafe fn respawn(ent: *mut gentity_t, g: &mut Game) {
     let tent: *mut gentity_t;
 
-    CopyToBodyQue(ent);
-    ClientSpawn(ent);
+    CopyToBodyQue(ent, g);
+    ClientSpawn(ent, g);
 
     // add a teleportation effect
-    tent = G_TempEntity((*(*ent).client).ps.origin.as_mut_ptr(), EV_PLAYER_TELEPORT_IN);
+    tent = G_TempEntity((*(*ent).client).ps.origin.as_mut_ptr(), EV_PLAYER_TELEPORT_IN, g);
     (*tent).s.clientNum = (*ent).s.clientNum;
 }
 
@@ -482,17 +482,17 @@ TeamCount
 Returns number of players on a team
 ================
 */
-pub unsafe extern "C" fn TeamCount(ignoreClientNum: c_int, team: c_int) -> team_t {
+pub unsafe fn TeamCount(ignoreClientNum: c_int, team: c_int, g: &mut Game) -> team_t {
     let mut count: c_int = 0;
 
-    for i in 0..level.maxclients {
+    for i in 0..g.level.maxclients {
         if i == ignoreClientNum {
             continue;
         }
-        if (*level.clients.offset(i as isize)).pers.connected == CON_DISCONNECTED {
+        if (*g.level.clients.offset(i as isize)).pers.connected == CON_DISCONNECTED {
             continue;
         }
-        if (*level.clients.offset(i as isize)).sess.sessionTeam == team {
+        if (*g.level.clients.offset(i as isize)).sess.sessionTeam == team {
             count += 1;
         }
     }
@@ -507,13 +507,13 @@ TeamLeader
 Returns the client number of the team leader
 ================
 */
-pub unsafe extern "C" fn TeamLeader(team: c_int) -> c_int {
-    for i in 0..level.maxclients {
-        if (*level.clients.offset(i as isize)).pers.connected == CON_DISCONNECTED {
+pub unsafe fn TeamLeader(team: c_int, g: &mut Game) -> c_int {
+    for i in 0..g.level.maxclients {
+        if (*g.level.clients.offset(i as isize)).pers.connected == CON_DISCONNECTED {
             continue;
         }
-        if (*level.clients.offset(i as isize)).sess.sessionTeam == team {
-            if (*level.clients.offset(i as isize)).sess.teamLeader != 0 {
+        if (*g.level.clients.offset(i as isize)).sess.sessionTeam == team {
+            if (*g.level.clients.offset(i as isize)).sess.teamLeader != 0 {
                 return i;
             }
         }
@@ -528,11 +528,11 @@ PickTeam
 
 ================
 */
-pub unsafe extern "C" fn PickTeam(ignoreClientNum: c_int) -> team_t {
+pub unsafe fn PickTeam(ignoreClientNum: c_int, g: &mut Game) -> team_t {
     let mut counts: [c_int; TEAM_NUM_TEAMS as usize] = [0; TEAM_NUM_TEAMS as usize];
 
-    counts[TEAM_BLUE as usize] = TeamCount(ignoreClientNum, TEAM_BLUE);
-    counts[TEAM_RED as usize] = TeamCount(ignoreClientNum, TEAM_RED);
+    counts[TEAM_BLUE as usize] = TeamCount(ignoreClientNum, TEAM_BLUE, g);
+    counts[TEAM_RED as usize] = TeamCount(ignoreClientNum, TEAM_RED, g);
 
     if counts[TEAM_BLUE as usize] > counts[TEAM_RED as usize] {
         return TEAM_RED;
@@ -541,7 +541,7 @@ pub unsafe extern "C" fn PickTeam(ignoreClientNum: c_int) -> team_t {
         return TEAM_BLUE;
     }
     // equal team count, so join the team with the lowest score
-    if level.teamScores[TEAM_BLUE as usize] > level.teamScores[TEAM_RED as usize] {
+    if g.level.teamScores[TEAM_BLUE as usize] > g.level.teamScores[TEAM_RED as usize] {
         return TEAM_RED;
     }
     TEAM_BLUE
@@ -665,7 +665,7 @@ The game can override any of the settings and call trap_SetUserinfo
 if desired.
 ============
 */
-pub unsafe extern "C" fn ClientUserinfoChanged(clientNum: c_int) {
+pub unsafe fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
     let ent: *mut gentity_t;
     let teamTask: c_int;
     let teamLeader: c_int;
@@ -777,7 +777,7 @@ pub unsafe extern "C" fn ClientUserinfoChanged(clientNum: c_int) {
             team = TEAM_BLUE;
         } else {
             // pick the team with the least number of players
-            team = PickTeam(clientNum);
+            team = PickTeam(clientNum, g);
         }
     } else {
         team = (*client).sess.sessionTeam;
@@ -889,7 +889,7 @@ pub unsafe extern "C" fn ClientUserinfoChanged(clientNum: c_int) {
     trap_SetConfigstring(CS_PLAYERS + clientNum, cs(s));
 
     // this is not the userinfo, more like the configstring actually
-    g_logprintf!(c!("ClientUserinfoChanged: %i %s\n"), clientNum, s);
+    g_logprintf!(g, c!("ClientUserinfoChanged: %i %s\n"), clientNum, s);
 }
 
 /*
@@ -912,7 +912,7 @@ to the server machine, but qfalse on map changes and tournement
 restarts.
 ============
 */
-pub unsafe extern "C" fn ClientConnect(clientNum: c_int, firstTime: qboolean, isBot: qboolean) -> *mut c_char {
+pub unsafe fn ClientConnect(clientNum: c_int, firstTime: qboolean, isBot: qboolean, g: &mut Game) -> *mut c_char {
     let mut value: *mut c_char;
     //	char		*areabits;
     let client: *mut gclient_t;
@@ -947,7 +947,7 @@ pub unsafe extern "C" fn ClientConnect(clientNum: c_int, firstTime: qboolean, is
     }
 
     // they can connect
-    (*ent).client = level.clients.offset(clientNum as isize);
+    (*ent).client = g.level.clients.offset(clientNum as isize);
     client = (*ent).client;
 
     //	areabits = client->areabits;
@@ -957,22 +957,22 @@ pub unsafe extern "C" fn ClientConnect(clientNum: c_int, firstTime: qboolean, is
     (*client).pers.connected = CON_CONNECTING;
 
     // read or initialize the session data
-    if firstTime != 0 || level.newSession != 0 {
-        G_InitSessionData(client, userinfo.as_mut_ptr());
+    if firstTime != 0 || g.level.newSession != 0 {
+        G_InitSessionData(client, userinfo.as_mut_ptr(), g);
     }
-    G_ReadSessionData(client);
+    G_ReadSessionData(client, g);
 
     if isBot != 0 {
         (*ent).r.svFlags |= SVF_BOT;
         (*ent).inuse = qtrue;
-        if G_BotConnect(clientNum, (firstTime == 0) as qboolean) == 0 {
+        if G_BotConnect(clientNum, (firstTime == 0) as qboolean, g) == 0 {
             return c!("BotConnectfailed") as *mut c_char;
         }
     }
 
     // get and distribute relevent paramters
-    g_logprintf!(c!("ClientConnect: %i\n"), clientNum);
-    ClientUserinfoChanged(clientNum);
+    g_logprintf!(g, c!("ClientConnect: %i\n"), clientNum);
+    ClientUserinfoChanged(clientNum, g);
 
     // don't do the "xxx connected" messages if they were caried over from previous level
     if firstTime != 0 {
@@ -984,7 +984,7 @@ pub unsafe extern "C" fn ClientConnect(clientNum: c_int, firstTime: qboolean, is
     }
 
     // count current clients and rank for scoreboard
-    CalculateRanks();
+    CalculateRanks(g);
 
     // for statistics
     //	client->areabits = areabits;
@@ -1003,7 +1003,7 @@ to be placed into the level.  This will happen every level load,
 and on transition between teams, but doesn't happen on respawns
 ============
 */
-pub unsafe extern "C" fn ClientBegin(clientNum: c_int) {
+pub unsafe fn ClientBegin(clientNum: c_int, g: &mut Game) {
     let ent: *mut gentity_t;
     let client: *mut gclient_t;
     let tent: *mut gentity_t;
@@ -1011,7 +1011,7 @@ pub unsafe extern "C" fn ClientBegin(clientNum: c_int) {
 
     ent = g_ent(clientNum);
 
-    client = level.clients.offset(clientNum as isize);
+    client = g.level.clients.offset(clientNum as isize);
 
     if (*ent).r.linked != 0 {
         trap_UnlinkEntity(&mut *ent);
@@ -1022,7 +1022,7 @@ pub unsafe extern "C" fn ClientBegin(clientNum: c_int) {
     (*ent).client = client;
 
     (*client).pers.connected = CON_CONNECTED;
-    (*client).pers.enterTime = level.time;
+    (*client).pers.enterTime = g.level.time;
     (*client).pers.teamState.state = TEAM_BEGIN;
 
     // save eflags around this, because changing teams will
@@ -1035,21 +1035,21 @@ pub unsafe extern "C" fn ClientBegin(clientNum: c_int) {
     (*client).ps.eFlags = flags;
 
     // locate ent at a spawn point
-    ClientSpawn(ent);
+    ClientSpawn(ent, g);
 
     if (*client).sess.sessionTeam != TEAM_SPECTATOR {
         // send event
-        tent = G_TempEntity((*(*ent).client).ps.origin.as_mut_ptr(), EV_PLAYER_TELEPORT_IN);
+        tent = G_TempEntity((*(*ent).client).ps.origin.as_mut_ptr(), EV_PLAYER_TELEPORT_IN, g);
         (*tent).s.clientNum = (*ent).s.clientNum;
 
         if g_gametype.integer != GT_TOURNAMENT {
             trap_SendServerCommand(-1, cs(va!(c!("print \"%s^7 entered the game\n\""), (*client).pers.netname.as_ptr())));
         }
     }
-    g_logprintf!(c!("ClientBegin: %i\n"), clientNum);
+    g_logprintf!(g, c!("ClientBegin: %i\n"), clientNum);
 
     // count current clients and rank for scoreboard
-    CalculateRanks();
+    CalculateRanks(g);
 }
 
 /*
@@ -1061,7 +1061,7 @@ after the first ClientBegin, and after each respawn
 Initializes all non-persistant parts of playerState
 ============
 */
-pub unsafe extern "C" fn ClientSpawn(ent: *mut gentity_t) {
+pub unsafe fn ClientSpawn(ent: *mut gentity_t, g: &mut Game) {
     let index: c_int;
     let mut spawn_origin: vec3_t = [0.0; 3];
     let mut spawn_angles: vec3_t = [0.0; 3];
@@ -1086,27 +1086,27 @@ pub unsafe extern "C" fn ClientSpawn(ent: *mut gentity_t) {
     // do it before setting health back up, so farthest
     // ranging doesn't count this client
     if (*client).sess.sessionTeam == TEAM_SPECTATOR {
-        spawnPoint = SelectSpectatorSpawnPoint(spawn_origin.as_mut_ptr(), spawn_angles.as_mut_ptr());
+        spawnPoint = SelectSpectatorSpawnPoint(spawn_origin.as_mut_ptr(), spawn_angles.as_mut_ptr(), g);
     } else if g_gametype.integer >= GT_CTF {
         // all base oriented team games use the CTF spawn points
         spawnPoint = SelectCTFSpawnPoint(
             (*client).sess.sessionTeam,
             (*client).pers.teamState.state,
             spawn_origin.as_mut_ptr(),
-            spawn_angles.as_mut_ptr(),
+            spawn_angles.as_mut_ptr(), g
         );
     } else {
         loop {
             // the first spawn should be at a good looking spot
             if (*client).pers.initialSpawn == 0 && (*client).pers.localClient != 0 {
                 (*client).pers.initialSpawn = qtrue;
-                spawnPoint = SelectInitialSpawnPoint(spawn_origin.as_mut_ptr(), spawn_angles.as_mut_ptr());
+                spawnPoint = SelectInitialSpawnPoint(spawn_origin.as_mut_ptr(), spawn_angles.as_mut_ptr(), g);
             } else {
                 // don't spawn near existing origin if possible
                 spawnPoint = SelectSpawnPoint(
                     (*client).ps.origin.as_mut_ptr(),
                     spawn_origin.as_mut_ptr(),
-                    spawn_angles.as_mut_ptr(),
+                    spawn_angles.as_mut_ptr(), g
                 );
             }
 
@@ -1168,7 +1168,7 @@ pub unsafe extern "C" fn ClientSpawn(ent: *mut gentity_t) {
     (*client).ps.persistant[PERS_SPAWN_COUNT as usize] = (*client).ps.persistant[PERS_SPAWN_COUNT as usize].wrapping_add(1);
     (*client).ps.persistant[PERS_TEAM as usize] = (*client).sess.sessionTeam;
 
-    (*client).airOutTime = level.time.wrapping_add(12000);
+    (*client).airOutTime = g.level.time.wrapping_add(12000);
 
     trap_GetUserinfo(index, &mut userinfo);
     // set max health
@@ -1181,7 +1181,7 @@ pub unsafe extern "C" fn ClientSpawn(ent: *mut gentity_t) {
     (*client).ps.eFlags = flags;
 
     (*ent).s.groundEntityNum = ENTITYNUM_NONE;
-    (*ent).client = level.clients.offset(index as isize);
+    (*ent).client = g.level.clients.offset(index as isize);
     (*ent).takedamage = qtrue;
     (*ent).inuse = qtrue;
     (*ent).classname = c!("player") as *mut c_char;
@@ -1218,12 +1218,12 @@ pub unsafe extern "C" fn ClientSpawn(ent: *mut gentity_t) {
     // the respawned flag will be cleared after the attack and jump keys come up
     (*client).ps.pm_flags |= PMF_RESPAWNED;
 
-    (*(*ent).client).pers.cmd = trap_GetUsercmd(client.offset_from(level.clients) as c_int);
+    (*(*ent).client).pers.cmd = trap_GetUsercmd(client.offset_from(g.level.clients) as c_int);
     SetClientViewAngle(ent, spawn_angles.as_mut_ptr());
 
     if (*(*ent).client).sess.sessionTeam == TEAM_SPECTATOR {
     } else {
-        G_KillBox(ent);
+        G_KillBox(ent, g);
         trap_LinkEntity(&mut *ent);
 
         // force the base weapon up
@@ -1235,19 +1235,19 @@ pub unsafe extern "C" fn ClientSpawn(ent: *mut gentity_t) {
     (*client).ps.pm_flags |= PMF_TIME_KNOCKBACK;
     (*client).ps.pm_time = 100;
 
-    (*client).respawnTime = level.time;
-    (*client).inactivityTime = level.time.wrapping_add(g_inactivity.integer.wrapping_mul(1000));
+    (*client).respawnTime = g.level.time;
+    (*client).inactivityTime = g.level.time.wrapping_add(g_inactivity.integer.wrapping_mul(1000));
     (*client).latched_buttons = 0;
 
     // set default animations
     (*client).ps.torsoAnim = TORSO_STAND;
     (*client).ps.legsAnim = LEGS_IDLE;
 
-    if level.intermissiontime != 0 {
-        MoveClientToIntermission(ent);
+    if g.level.intermissiontime != 0 {
+        MoveClientToIntermission(ent, g);
     } else {
         // fire the targets of the spawn point
-        G_UseTargets(spawnPoint, ent);
+        G_UseTargets(spawnPoint, ent, g);
 
         // select the highest weapon number available, after any
         // spawn given items have fired
@@ -1264,9 +1264,9 @@ pub unsafe extern "C" fn ClientSpawn(ent: *mut gentity_t) {
 
     // run a client frame to drop exactly to the floor,
     // initialize animations and other things
-    (*client).ps.commandTime = level.time.wrapping_sub(100);
-    (*(*ent).client).pers.cmd.serverTime = level.time;
-    ClientThink(ent_num(ent));
+    (*client).ps.commandTime = g.level.time.wrapping_sub(100);
+    (*(*ent).client).pers.cmd.serverTime = g.level.time;
+    ClientThink(ent_num(ent), g);
 
     // positively link the client, even if the command times are weird
     if (*(*ent).client).sess.sessionTeam != TEAM_SPECTATOR {
@@ -1276,7 +1276,7 @@ pub unsafe extern "C" fn ClientSpawn(ent: *mut gentity_t) {
     }
 
     // run the presend to set anything else
-    ClientEndFrame(ent);
+    ClientEndFrame(ent, g);
 
     // clear entity state values
     BG_PlayerStateToEntityState(&mut (*client).ps, &mut (*ent).s, qtrue);
@@ -1294,7 +1294,7 @@ call trap_DropClient(), which will call this and do
 server system housekeeping.
 ============
 */
-pub unsafe extern "C" fn ClientDisconnect(clientNum: c_int) {
+pub unsafe fn ClientDisconnect(clientNum: c_int, g: &mut Game) {
     let ent: *mut gentity_t;
     let tent: *mut gentity_t;
     let mut i: c_int;
@@ -1310,8 +1310,8 @@ pub unsafe extern "C" fn ClientDisconnect(clientNum: c_int) {
 
     // stop any following clients
     i = 0;
-    while i < level.maxclients {
-        let cl = level.clients.offset(i as isize);
+    while i < g.level.maxclients {
+        let cl = g.level.clients.offset(i as isize);
         if (*cl).sess.sessionTeam == TEAM_SPECTATOR
             && (*cl).sess.spectatorState == SPECTATOR_FOLLOW
             && (*cl).sess.spectatorClient == clientNum
@@ -1323,32 +1323,32 @@ pub unsafe extern "C" fn ClientDisconnect(clientNum: c_int) {
 
     // send effect if they were completely connected
     if (*(*ent).client).pers.connected == CON_CONNECTED && (*(*ent).client).sess.sessionTeam != TEAM_SPECTATOR {
-        tent = G_TempEntity((*(*ent).client).ps.origin.as_mut_ptr(), EV_PLAYER_TELEPORT_OUT);
+        tent = G_TempEntity((*(*ent).client).ps.origin.as_mut_ptr(), EV_PLAYER_TELEPORT_OUT, g);
         (*tent).s.clientNum = (*ent).s.clientNum;
 
         // They don't get to take powerups with them!
         // Especially important for stuff like CTF flags
-        TossClientItems(ent);
+        TossClientItems(ent, g);
         #[cfg(missionpack)]
         {
             TossClientPersistantPowerups(ent);
             if g_gametype.integer == GT_HARVESTER {
-                TossClientCubes(ent);
+                TossClientCubes(ent, g);
             }
         }
     }
 
-    g_logprintf!(c!("ClientDisconnect: %i\n"), clientNum);
+    g_logprintf!(g, c!("ClientDisconnect: %i\n"), clientNum);
 
     // if we are playing in tourney mode and losing, give a win to the other player
     if (g_gametype.integer == GT_TOURNAMENT)
-        && level.intermissiontime == 0
-        && level.warmupTime == 0
-        && level.sortedClients[1] == clientNum
+        && g.level.intermissiontime == 0
+        && g.level.warmupTime == 0
+        && g.level.sortedClients[1] == clientNum
     {
-        let cl = level.clients.offset(level.sortedClients[0] as isize);
+        let cl = g.level.clients.offset(g.level.sortedClients[0] as isize);
         (*cl).sess.wins = (*cl).sess.wins.wrapping_add(1);
-        ClientUserinfoChanged(level.sortedClients[0]);
+        ClientUserinfoChanged(g.level.sortedClients[0], g);
     }
 
     trap_UnlinkEntity(&mut *ent);
@@ -1361,7 +1361,7 @@ pub unsafe extern "C" fn ClientDisconnect(clientNum: c_int) {
 
     trap_SetConfigstring(CS_PLAYERS + clientNum, c"");
 
-    CalculateRanks();
+    CalculateRanks(g);
 
     if (*ent).r.svFlags & SVF_BOT != 0 {
         BotAIShutdownClient(clientNum, qfalse);

@@ -263,7 +263,12 @@ pub unsafe fn trap_LocateGameData(gEnts: *mut gentity_t, numGEntities: c_int, si
     call!(G_LOCATE_GAME_DATA, gEnts, numGEntities, sizeofGEntity_t, clients, sizeofGClient);
 }
 
-pub fn trap_DropClient(clientNum: c_int, reason: &CStr) {
+/// Re-enters the module: the engine calls vmMain(GAME_CLIENT_DISCONNECT)
+/// from inside it, which borrows the game state again. The caller lends its
+/// `g` for the call (q3shared::global): the pointer escapes here, so
+/// nothing of the state is assumed unchanged across it.
+pub fn trap_DropClient(clientNum: c_int, reason: &CStr, g: &mut Game) {
+    core::hint::black_box(g as *mut Game);
     call!(G_DROP_CLIENT, clientNum, s(reason));
 }
 
@@ -399,7 +404,10 @@ pub fn trap_BotGetServerCommand(clientNum: c_int, message: &mut [c_char]) -> c_i
     call!(BOTLIB_GET_CONSOLE_MESSAGE, clientNum, slm(message), n(message)) as c_int
 }
 
-pub fn trap_BotUserCommand(clientNum: c_int, ucmd: &usercmd_t) {
+/// Re-enters the module (SV_ClientThink calls vmMain(GAME_CLIENT_THINK)):
+/// the caller lends its `g`, as for trap_DropClient.
+pub fn trap_BotUserCommand(clientNum: c_int, ucmd: &usercmd_t, g: &mut Game) {
+    core::hint::black_box(g as *mut Game);
     call!(BOTLIB_USER_COMMAND, clientNum, r(ucmd));
 }
 

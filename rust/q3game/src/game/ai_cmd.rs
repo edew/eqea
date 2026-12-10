@@ -407,7 +407,7 @@ pub unsafe extern "C" fn BotAddressedToBot(bs: *mut bot_state_t, match_: *mut bo
 BotMatch_HelpAccompany
 ==================
 */
-pub unsafe extern "C" fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *mut bot_match_t) {
+pub unsafe fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
     let mut client: c_int;
     let other: c_int;
     let areanum: c_int;
@@ -534,7 +534,7 @@ pub unsafe extern "C" fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *m
         (*bs).formation_dist = (3.5 * 32.0) as f32; //3.5 meter
         (*bs).arrive_time = 0.0;
         //
-        BotSetTeamStatus(bs);
+        BotSetTeamStatus(bs, g);
         // remember last ordered task
         BotRememberLastOrderedTask(bs);
     }
@@ -545,7 +545,7 @@ pub unsafe extern "C" fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *m
 BotMatch_DefendKeyArea
 ==================
 */
-pub unsafe extern "C" fn BotMatch_DefendKeyArea(bs: *mut bot_state_t, match_: *mut bot_match_t) {
+pub unsafe fn BotMatch_DefendKeyArea(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
     let mut itemname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
@@ -587,7 +587,7 @@ pub unsafe extern "C" fn BotMatch_DefendKeyArea(bs: *mut bot_state_t, match_: *m
     //away from defending
     (*bs).defendaway_time = 0.0;
     //
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
     // remember last ordered task
     BotRememberLastOrderedTask(bs);
 }
@@ -597,7 +597,7 @@ pub unsafe extern "C" fn BotMatch_DefendKeyArea(bs: *mut bot_state_t, match_: *m
 BotMatch_GetItem
 ==================
 */
-pub unsafe extern "C" fn BotMatch_GetItem(bs: *mut bot_state_t, match_: *mut bot_match_t) {
+pub unsafe fn BotMatch_GetItem(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
     let mut itemname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
@@ -631,7 +631,7 @@ pub unsafe extern "C" fn BotMatch_GetItem(bs: *mut bot_state_t, match_: *mut bot
     //set the team goal time
     (*bs).teamgoal_time = FloatTime() + TEAM_GETITEM_TIME as f32;
     //
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
 }
 
 /*
@@ -639,7 +639,7 @@ pub unsafe extern "C" fn BotMatch_GetItem(bs: *mut bot_state_t, match_: *mut bot
 BotMatch_Camp
 ==================
 */
-pub unsafe extern "C" fn BotMatch_Camp(bs: *mut bot_state_t, match_: *mut bot_match_t) {
+pub unsafe fn BotMatch_Camp(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
     let mut client: c_int;
     let areanum: c_int;
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -727,7 +727,7 @@ pub unsafe extern "C" fn BotMatch_Camp(bs: *mut bot_state_t, match_: *mut bot_ma
     //not arrived yet
     (*bs).arrive_time = 0.0;
     //
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
     // remember last ordered task
     BotRememberLastOrderedTask(bs);
 }
@@ -737,7 +737,7 @@ pub unsafe extern "C" fn BotMatch_Camp(bs: *mut bot_state_t, match_: *mut bot_ma
 BotMatch_Patrol
 ==================
 */
-pub unsafe extern "C" fn BotMatch_Patrol(bs: *mut bot_state_t, match_: *mut bot_match_t) {
+pub unsafe fn BotMatch_Patrol(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
 
@@ -771,7 +771,7 @@ pub unsafe extern "C" fn BotMatch_Patrol(bs: *mut bot_state_t, match_: *mut bot_
         (*bs).teamgoal_time = FloatTime() + TEAM_PATROL_TIME as f32;
     }
     //
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
     // remember last ordered task
     BotRememberLastOrderedTask(bs);
 }
@@ -781,7 +781,7 @@ pub unsafe extern "C" fn BotMatch_Patrol(bs: *mut bot_state_t, match_: *mut bot_
 BotMatch_GetFlag
 ==================
 */
-pub unsafe extern "C" fn BotMatch_GetFlag(bs: *mut bot_state_t, match_: *mut bot_match_t) {
+pub unsafe fn BotMatch_GetFlag(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
 
@@ -825,7 +825,7 @@ pub unsafe extern "C" fn BotMatch_GetFlag(bs: *mut bot_state_t, match_: *mut bot
         BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs));
     }
     //
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
     // remember last ordered task
     BotRememberLastOrderedTask(bs);
 }
@@ -836,12 +836,12 @@ BotMatch_AttackEnemyBase
 ==================
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
-pub unsafe extern "C" fn BotMatch_AttackEnemyBase(bs: *mut bot_state_t, match_: *mut bot_match_t) {
+pub unsafe fn BotMatch_AttackEnemyBase(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
 
     if gametype == GT_CTF {
-        BotMatch_GetFlag(bs, match_);
+        BotMatch_GetFlag(bs, match_, g);
     } else {
         #[cfg(missionpack)]
         if gametype == GT_1FCTF || gametype == GT_OBELISK || gametype == GT_HARVESTER {
@@ -874,7 +874,7 @@ pub unsafe extern "C" fn BotMatch_AttackEnemyBase(bs: *mut bot_state_t, match_: 
     (*bs).teamgoal_time = FloatTime() + TEAM_ATTACKENEMYBASE_TIME as f32;
     (*bs).attackaway_time = 0.0;
     //
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
     // remember last ordered task
     BotRememberLastOrderedTask(bs);
 }
@@ -885,7 +885,7 @@ BotMatch_Harvest
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn BotMatch_Harvest(bs: *mut bot_state_t, match_: *mut bot_match_t) {
+pub unsafe fn BotMatch_Harvest(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
 
@@ -916,7 +916,7 @@ pub unsafe extern "C" fn BotMatch_Harvest(bs: *mut bot_state_t, match_: *mut bot
     (*bs).teamgoal_time = FloatTime() + TEAM_HARVEST_TIME as f32;
     (*bs).harvestaway_time = 0.0;
     //
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
     // remember last ordered task
     BotRememberLastOrderedTask(bs);
 }
@@ -926,7 +926,7 @@ pub unsafe extern "C" fn BotMatch_Harvest(bs: *mut bot_state_t, match_: *mut bot
 BotMatch_RushBase
 ==================
 */
-pub unsafe extern "C" fn BotMatch_RushBase(bs: *mut bot_state_t, match_: *mut bot_match_t) {
+pub unsafe fn BotMatch_RushBase(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
 
@@ -966,7 +966,7 @@ pub unsafe extern "C" fn BotMatch_RushBase(bs: *mut bot_state_t, match_: *mut bo
     (*bs).teamgoal_time = FloatTime() + CTF_RUSHBASE_TIME as f32;
     (*bs).rushbaseaway_time = 0.0;
     //
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
 }
 
 /*
@@ -1020,7 +1020,7 @@ pub unsafe extern "C" fn BotMatch_TaskPreference(bs: *mut bot_state_t, match_: *
 BotMatch_ReturnFlag
 ==================
 */
-pub unsafe extern "C" fn BotMatch_ReturnFlag(bs: *mut bot_state_t, match_: *mut bot_match_t) {
+pub unsafe fn BotMatch_ReturnFlag(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
 
@@ -1048,7 +1048,7 @@ pub unsafe extern "C" fn BotMatch_ReturnFlag(bs: *mut bot_state_t, match_: *mut 
     (*bs).teamgoal_time = FloatTime() + CTF_RETURNFLAG_TIME as f32;
     (*bs).rushbaseaway_time = 0.0;
     //
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
 }
 
 /*
@@ -1721,7 +1721,7 @@ pub unsafe extern "C" fn BotMatch_LeadTheWay(bs: *mut bot_state_t, match_: *mut 
 BotMatch_Kill
 ==================
 */
-pub unsafe extern "C" fn BotMatch_Kill(bs: *mut bot_state_t, match_: *mut bot_match_t) {
+pub unsafe fn BotMatch_Kill(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
     let mut enemy = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut client: c_int;
@@ -1752,7 +1752,7 @@ pub unsafe extern "C" fn BotMatch_Kill(bs: *mut bot_state_t, match_: *mut bot_ma
     //set the team goal time
     (*bs).teamgoal_time = FloatTime() + TEAM_KILL_SOMEONE as f32;
     //
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
 }
 
 /*
@@ -1836,7 +1836,7 @@ BotMatchMessage
 ==================
 */
 #[allow(unused_assignments)]
-pub unsafe extern "C" fn BotMatchMessage(bs: *mut bot_state_t, message: *mut c_char) -> c_int {
+pub unsafe fn BotMatchMessage(bs: *mut bot_state_t, message: *mut c_char, g: &mut Game) -> c_int {
     let mut match_: bot_match_t = core::mem::zeroed();
     let m = &mut match_ as *mut bot_match_t;
 
@@ -1850,43 +1850,43 @@ pub unsafe extern "C" fn BotMatchMessage(bs: *mut bot_state_t, message: *mut c_c
     match (*m).type_ {
         MSG_HELP | MSG_ACCOMPANY => {
             //someone calling for help, someone calling for company
-            BotMatch_HelpAccompany(bs, m);
+            BotMatch_HelpAccompany(bs, m, g);
         }
         MSG_DEFENDKEYAREA => {
             //teamplay defend a key area
-            BotMatch_DefendKeyArea(bs, m);
+            BotMatch_DefendKeyArea(bs, m, g);
         }
         MSG_CAMP => {
             //camp somewhere
-            BotMatch_Camp(bs, m);
+            BotMatch_Camp(bs, m, g);
         }
         MSG_PATROL => {
             //patrol between several key areas
-            BotMatch_Patrol(bs, m);
+            BotMatch_Patrol(bs, m, g);
         }
         //CTF & 1FCTF
         MSG_GETFLAG => {
             //ctf get the enemy flag
-            BotMatch_GetFlag(bs, m);
+            BotMatch_GetFlag(bs, m, g);
         }
         //CTF & 1FCTF & Obelisk & Harvester
         #[cfg(missionpack)]
         MSG_ATTACKENEMYBASE => {
-            BotMatch_AttackEnemyBase(bs, m);
+            BotMatch_AttackEnemyBase(bs, m, g);
         }
         //Harvester
         #[cfg(missionpack)]
         MSG_HARVEST => {
-            BotMatch_Harvest(bs, m);
+            BotMatch_Harvest(bs, m, g);
         }
         //CTF & 1FCTF & Harvester
         MSG_RUSHBASE => {
             //ctf rush to the base
-            BotMatch_RushBase(bs, m);
+            BotMatch_RushBase(bs, m, g);
         }
         //CTF & 1FCTF
         MSG_RETURNFLAG => {
-            BotMatch_ReturnFlag(bs, m);
+            BotMatch_ReturnFlag(bs, m, g);
         }
         //CTF & 1FCTF & Obelisk & Harvester
         MSG_TASKPREFERENCE => {
@@ -1897,7 +1897,7 @@ pub unsafe extern "C" fn BotMatchMessage(bs: *mut bot_state_t, message: *mut c_c
             BotMatch_CTF(bs, m);
         }
         MSG_GETITEM => {
-            BotMatch_GetItem(bs, m);
+            BotMatch_GetItem(bs, m, g);
         }
         MSG_JOINSUBTEAM => {
             //join a sub team
@@ -1958,7 +1958,7 @@ pub unsafe extern "C" fn BotMatchMessage(bs: *mut bot_state_t, message: *mut c_c
             BotMatch_LeadTheWay(bs, m);
         }
         MSG_KILL => {
-            BotMatch_Kill(bs, m);
+            BotMatch_Kill(bs, m, g);
         }
         MSG_ENTERGAME => {
             //someone entered the game

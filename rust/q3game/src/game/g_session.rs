@@ -30,7 +30,7 @@ G_WriteClientSessionData
 Called on game shutdown
 ================
 */
-pub unsafe extern "C" fn G_WriteClientSessionData(client: *mut gclient_t) {
+pub unsafe fn G_WriteClientSessionData(client: *mut gclient_t, g: &mut Game) {
     let s: *const c_char;
     let var: *const c_char;
 
@@ -45,7 +45,7 @@ pub unsafe extern "C" fn G_WriteClientSessionData(client: *mut gclient_t) {
         (*client).sess.teamLeader,
     );
 
-    var = va!(c!("session%i"), client.offset_from(level.clients) as c_int);
+    var = va!(c!("session%i"), client.offset_from(g.level.clients) as c_int);
 
     trap_Cvar_Set(cs(var), cs(s));
 }
@@ -57,7 +57,7 @@ G_ReadSessionData
 Called on a reconnect
 ================
 */
-pub unsafe extern "C" fn G_ReadSessionData(client: *mut gclient_t) {
+pub unsafe fn G_ReadSessionData(client: *mut gclient_t, g: &mut Game) {
     let mut s = [0 as c_char; MAX_STRING_CHARS as usize];
     let var: *const c_char;
 
@@ -66,7 +66,7 @@ pub unsafe extern "C" fn G_ReadSessionData(client: *mut gclient_t) {
     let mut spectatorState: c_int = 0;
     let mut sessionTeam: c_int = 0;
 
-    var = va!(c!("session%i"), client.offset_from(level.clients) as c_int);
+    var = va!(c!("session%i"), client.offset_from(g.level.clients) as c_int);
     trap_Cvar_VariableStringBuffer(cs(var), &mut s);
 
     sscanf(
@@ -94,7 +94,7 @@ G_InitSessionData
 Called on a first-time connect
 ================
 */
-pub unsafe extern "C" fn G_InitSessionData(client: *mut gclient_t, userinfo: *mut c_char) {
+pub unsafe fn G_InitSessionData(client: *mut gclient_t, userinfo: *mut c_char, g: &mut Game) {
     let sess: *mut clientSession_t;
     let value: *const c_char;
 
@@ -103,7 +103,7 @@ pub unsafe extern "C" fn G_InitSessionData(client: *mut gclient_t, userinfo: *mu
     // initial team determination
     if g_gametype.integer >= GT_TEAM {
         if g_teamAutoJoin.integer != 0 {
-            (*sess).sessionTeam = PickTeam(-1);
+            (*sess).sessionTeam = PickTeam(-1, g);
             BroadcastTeamChange(client, -1);
         } else {
             // always spawn as spectator in team games
@@ -118,7 +118,7 @@ pub unsafe extern "C" fn G_InitSessionData(client: *mut gclient_t, userinfo: *mu
             match g_gametype.integer {
                 GT_TOURNAMENT => {
                     // if the game is full, go into a waiting mode
-                    if level.numNonSpectatorClients >= 2 {
+                    if g.level.numNonSpectatorClients >= 2 {
                         (*sess).sessionTeam = TEAM_SPECTATOR;
                     } else {
                         (*sess).sessionTeam = TEAM_FREE;
@@ -126,7 +126,7 @@ pub unsafe extern "C" fn G_InitSessionData(client: *mut gclient_t, userinfo: *mu
                 }
                 // default, GT_FFA, GT_SINGLE_PLAYER
                 _ => {
-                    if g_maxGameClients.integer > 0 && level.numNonSpectatorClients >= g_maxGameClients.integer {
+                    if g_maxGameClients.integer > 0 && g.level.numNonSpectatorClients >= g_maxGameClients.integer {
                         (*sess).sessionTeam = TEAM_SPECTATOR;
                     } else {
                         (*sess).sessionTeam = TEAM_FREE;
@@ -137,9 +137,9 @@ pub unsafe extern "C" fn G_InitSessionData(client: *mut gclient_t, userinfo: *mu
     }
 
     (*sess).spectatorState = SPECTATOR_FREE;
-    (*sess).spectatorTime = level.time;
+    (*sess).spectatorTime = g.level.time;
 
-    G_WriteClientSessionData(client);
+    G_WriteClientSessionData(client, g);
 }
 
 /*
@@ -148,7 +148,7 @@ G_InitWorldSession
 
 ==================
 */
-pub unsafe extern "C" fn G_InitWorldSession() {
+pub unsafe fn G_InitWorldSession(g: &mut Game) {
     let mut s = [0 as c_char; MAX_STRING_CHARS as usize];
     let gt: c_int;
 
@@ -158,7 +158,7 @@ pub unsafe extern "C" fn G_InitWorldSession() {
     // if the gametype changed since the last session, don't use any
     // client sessions
     if g_gametype.integer != gt {
-        level.newSession = qtrue;
+        g.level.newSession = qtrue;
         g_printf!(c!("Gametype changed, clearing session data.\n"));
     }
 }
@@ -169,15 +169,15 @@ G_WriteSessionData
 
 ==================
 */
-pub unsafe extern "C" fn G_WriteSessionData() {
+pub unsafe fn G_WriteSessionData(g: &mut Game) {
     let mut i: c_int;
 
     trap_Cvar_Set(c"session", cs(va!(c!("%i"), g_gametype.integer)));
 
     i = 0;
-    while i < level.maxclients {
-        if (*level.clients.offset(i as isize)).pers.connected == CON_CONNECTED {
-            G_WriteClientSessionData(level.clients.offset(i as isize));
+    while i < g.level.maxclients {
+        if (*g.level.clients.offset(i as isize)).pers.connected == CON_CONNECTED {
+            G_WriteClientSessionData(g.level.clients.offset(i as isize), g);
         }
         i += 1;
     }

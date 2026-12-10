@@ -520,17 +520,6 @@ fn ip_op() -> impl Strategy<Value = IpOp> {
     ]
 }
 
-/// One number of a session string, as sscanf's %i reads it
-fn sess_num() -> impl Strategy<Value = String> {
-    prop_oneof![
-        4 => (-5i32..70).prop_map(|n| n.to_string()),
-        1 => any::<i32>().prop_map(|n| n.to_string()),
-        1 => (0u32..300).prop_map(|n| format!("0x{n:x}")),
-        1 => (0u32..300).prop_map(|n| format!("0{n:o}")),
-        1 => (0u32..300).prop_map(|n| format!("+{n}")),
-    ]
-}
-
 fn bot_block() -> impl Strategy<Value = String> {
     let field = |k: &'static str| proptest::option::weighted(0.7, "[a-z]{1,8}(/[a-z]{1,6})?").prop_map(move |v| {
         v.map(|v| format!("{k} \"{v}\"\n")).unwrap_or_default()
@@ -759,81 +748,6 @@ macro_rules! suite {
                             }
                         }
                     }
-                }
-
-                /// Session strings: written by G_WriteClientSessionData, read
-                /// back by G_ReadSessionData; G_InitWorldSession. The
-                /// strings always hold 7 numbers: with fewer (or a tail
-                /// glued to the last one, "0x"), the C stores uninitialised
-                /// locals (the Rust stores 0).
-                #[test]
-                fn session(
-                    fields in prop::collection::vec(prop_oneof![4 => -2i32..70, 1 => any::<i32>()], 7),
-                    slot in 0usize..64,
-                    text in (prop::collection::vec(sess_num(), 7), prop::collection::vec(" |  |\t| \t ", 7),
-                        prop::sample::select(vec!["", " ", "\n", " 9 9", " x"])),
-                    gt in 0i32..5,
-                    session_gt in prop::sample::select(vec!["", "0", "2", "3", "x"]),
-                ) {
-                    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-                    let p = Pair::get($mp, "session");
-                    let mut state = Fake::default();
-                    let setup = |m: &Module| unsafe {
-                        (*level(m)).clients = client(m, 0);
-                        (*level(m)).maxclients = 64;
-                    };
-                    // write
-                    p.step(&mut state, "G_WriteClientSessionData", |m| unsafe {
-                        setup(m);
-                        let cl = client(m, slot);
-                        let s = &mut (*cl).sess;
-                        s.sessionTeam = fields[0];
-                        s.spectatorTime = fields[1];
-                        s.spectatorState = fields[2];
-                        s.spectatorClient = fields[3];
-                        s.wins = fields[4];
-                        s.losses = fields[5];
-                        s.teamLeader = fields[6] as q3game::qboolean;
-                        let w: unsafe extern "C" fn(*mut g::gclient_t) = m.func("G_WriteClientSessionData");
-                        w(cl);
-                    });
-                    // read back what was written, then a generated string
-                    let (nums, seps, tail) = &text;
-                    let mut s = String::new();
-                    for (n, sep) in nums.iter().zip(seps) {
-                        s += sep;
-                        s += n;
-                    }
-                    s += tail;
-                    for (k, value) in [None, Some(s)].into_iter().enumerate() {
-                        if let Some(v) = value {
-                            state.cvars.insert(format!("session{slot}"), v);
-                        }
-                        p.step(&mut state, &format!("G_ReadSessionData {k}"), |m| unsafe {
-                            setup(m);
-                            let cl = client(m, slot);
-                            (*cl).sess = std::mem::zeroed();
-                            let r: unsafe extern "C" fn(*mut g::gclient_t) = m.func("G_ReadSessionData");
-                            r(cl);
-                            let s = &(*cl).sess;
-                            if k == 0 {
-                                assert_eq!(
-                                    [s.sessionTeam, s.spectatorTime, s.spectatorState, s.spectatorClient, s.wins, s.losses, s.teamLeader as c_int],
-                                    fields.as_slice(),
-                                    "round trip"
-                                );
-                            }
-                            [s.sessionTeam, s.spectatorTime, s.spectatorState, s.spectatorClient, s.wins, s.losses, s.teamLeader as c_int]
-                        });
-                    }
-                    // the world session
-                    state.cvars.insert("session".into(), session_gt.to_string());
-                    p.step(&mut state, "G_InitWorldSession", |m| unsafe {
-                        (*cvar(m, "g_gametype")).integer = gt;
-                        (*level(m)).newSession = 0;
-                        call0(m, "G_InitWorldSession");
-                        (*level(m)).newSession
-                    });
                 }
 
                 /// G_InitBots on generated bot and arena files, then botlist

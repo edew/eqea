@@ -35,7 +35,7 @@ DeathmatchScoreboardMessage
 
 ==================
 */
-pub unsafe extern "C" fn DeathmatchScoreboardMessage(ent: *mut gentity_t) {
+pub unsafe fn DeathmatchScoreboardMessage(ent: *mut gentity_t, g: &mut Game) {
     let mut entry: [c_char; 1024] = [0; 1024];
     let mut string: [c_char; 1400] = [0; 1400];
     let mut stringlength: c_int;
@@ -52,13 +52,13 @@ pub unsafe extern "C" fn DeathmatchScoreboardMessage(ent: *mut gentity_t) {
     stringlength = 0;
     scoreFlags = 0;
 
-    numSorted = level.numConnectedClients;
+    numSorted = g.level.numConnectedClients;
 
     i = 0;
     while i < numSorted {
         let ping: c_int;
 
-        cl = level.clients.offset(level.sortedClients[i as usize] as isize);
+        cl = g.level.clients.offset(g.level.sortedClients[i as usize] as isize);
 
         if (*cl).pers.connected == CON_CONNECTING {
             ping = -1;
@@ -81,12 +81,12 @@ pub unsafe extern "C" fn DeathmatchScoreboardMessage(ent: *mut gentity_t) {
             entry.as_mut_ptr(),
             size_of_val(&entry) as c_int,
             c!(" %i %i %i %i %i %i %i %i %i %i %i %i %i %i"),
-            level.sortedClients[i as usize],
+            g.level.sortedClients[i as usize],
             (*cl).ps.persistant[PERS_SCORE as usize],
             ping,
-            level.time.wrapping_sub((*cl).pers.enterTime) / 60000,
+            g.level.time.wrapping_sub((*cl).pers.enterTime) / 60000,
             scoreFlags,
-            (*g_ent(level.sortedClients[i as usize])).s.powerups,
+            (*g_ent(g.level.sortedClients[i as usize])).s.powerups,
             accuracy,
             (*cl).ps.persistant[PERS_IMPRESSIVE_COUNT as usize],
             (*cl).ps.persistant[PERS_EXCELLENT_COUNT as usize],
@@ -108,8 +108,8 @@ pub unsafe extern "C" fn DeathmatchScoreboardMessage(ent: *mut gentity_t) {
     trap_SendServerCommand(ent_num(ent), cs(va!(
             c!("scores %i %i %i%s"),
             i,
-            level.teamScores[TEAM_RED as usize],
-            level.teamScores[TEAM_BLUE as usize],
+            g.level.teamScores[TEAM_RED as usize],
+            g.level.teamScores[TEAM_BLUE as usize],
             string.as_ptr(),
         )));
 }
@@ -121,8 +121,8 @@ Cmd_Score_f
 Request current scoreboard information
 ==================
 */
-pub unsafe extern "C" fn Cmd_Score_f(ent: *mut gentity_t) {
-    DeathmatchScoreboardMessage(ent);
+pub unsafe fn Cmd_Score_f(ent: *mut gentity_t, g: &mut Game) {
+    DeathmatchScoreboardMessage(ent, g);
 }
 
 /*
@@ -217,7 +217,7 @@ Returns a player number for either a number or name string
 Returns -1 if invalid
 ==================
 */
-pub unsafe extern "C" fn ClientNumberFromString(to: *mut gentity_t, s: *mut c_char) -> c_int {
+pub unsafe fn ClientNumberFromString(to: *mut gentity_t, s: *mut c_char, g: &mut Game) -> c_int {
     let mut cl: *mut gclient_t;
     let mut idnum: c_int;
     let mut s2: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
@@ -226,12 +226,12 @@ pub unsafe extern "C" fn ClientNumberFromString(to: *mut gentity_t, s: *mut c_ch
     // numeric values are just slot numbers
     if *s >= b'0' as c_char && *s <= b'9' as c_char {
         idnum = atoi(s);
-        if idnum < 0 || idnum >= level.maxclients {
+        if idnum < 0 || idnum >= g.level.maxclients {
             trap_SendServerCommand(ent_num(to), cs(va!(c!("print \"Bad client slot: %i\n\""), idnum)));
             return -1;
         }
 
-        cl = level.clients.offset(idnum as isize);
+        cl = g.level.clients.offset(idnum as isize);
         if (*cl).pers.connected != CON_CONNECTED {
             trap_SendServerCommand(ent_num(to), cs(va!(c!("print \"Client %i is not active\n\""), idnum)));
             return -1;
@@ -242,8 +242,8 @@ pub unsafe extern "C" fn ClientNumberFromString(to: *mut gentity_t, s: *mut c_ch
     // check for a name match
     SanitizeString(s, s2.as_mut_ptr());
     idnum = 0;
-    cl = level.clients;
-    while idnum < level.maxclients {
+    cl = g.level.clients;
+    while idnum < g.level.maxclients {
         if (*cl).pers.connected == CON_CONNECTED {
             SanitizeString((*cl).pers.netname.as_mut_ptr(), n2.as_mut_ptr());
             if strcmp(n2.as_ptr(), s2.as_ptr()) == 0 {
@@ -265,7 +265,7 @@ Cmd_Give_f
 Give items to a client
 ==================
 */
-pub unsafe extern "C" fn Cmd_Give_f(ent: *mut gentity_t) {
+pub unsafe fn Cmd_Give_f(ent: *mut gentity_t, g: &mut Game) {
     let name: *mut c_char;
     let it: *mut gitem_t;
     let mut i: c_int;
@@ -348,15 +348,15 @@ pub unsafe extern "C" fn Cmd_Give_f(ent: *mut gentity_t) {
             return;
         }
 
-        it_ent = G_Spawn();
+        it_ent = G_Spawn(g);
         VectorCopy((*ent).r.currentOrigin.as_ptr(), (*it_ent).s.origin.as_mut_ptr());
         (*it_ent).classname = (*it).classname;
-        G_SpawnItem(it_ent, it);
-        FinishSpawningItem(it_ent);
+        G_SpawnItem(it_ent, it, g);
+        FinishSpawningItem(it_ent, g);
         memset(addr_of_mut!(trace) as *mut c_void, 0, size_of::<trace_t>());
-        Touch_Item(it_ent, ent, &mut trace);
+        Touch_Item(it_ent, ent, &mut trace, g);
         if (*it_ent).inuse != 0 {
-            G_FreeEntity(it_ent);
+            G_FreeEntity(it_ent, g);
         }
     }
 }
@@ -447,7 +447,7 @@ and sends over a command to the client to resize the view,
 hide the scoreboard, and take a special screenshot
 ==================
 */
-pub unsafe extern "C" fn Cmd_LevelShot_f(ent: *mut gentity_t) {
+pub unsafe fn Cmd_LevelShot_f(ent: *mut gentity_t, g: &mut Game) {
     if CheatsOk(ent) == 0 {
         return;
     }
@@ -458,7 +458,7 @@ pub unsafe extern "C" fn Cmd_LevelShot_f(ent: *mut gentity_t) {
         return;
     }
 
-    BeginIntermission();
+    BeginIntermission(g);
     trap_SendServerCommand(ent_num(ent), c"clientLevelShot");
 }
 
@@ -472,11 +472,11 @@ and sends over a command to the client to resize the view,
 hide the scoreboard, and take a special screenshot
 ==================
 */
-pub unsafe extern "C" fn Cmd_TeamTask_f(ent: *mut gentity_t) {
+pub unsafe fn Cmd_TeamTask_f(ent: *mut gentity_t, g: &mut Game) {
     let mut userinfo: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
     let mut arg: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
     let task: c_int;
-    let client: c_int = (*ent).client.offset_from(level.clients) as c_int;
+    let client: c_int = (*ent).client.offset_from(g.level.clients) as c_int;
 
     if trap_Argc() != 2 {
         return;
@@ -487,7 +487,7 @@ pub unsafe extern "C" fn Cmd_TeamTask_f(ent: *mut gentity_t) {
     trap_GetUserinfo(client, &mut userinfo);
     Info_SetValueForKey(userinfo.as_mut_ptr(), c!("teamtask"), va!(c!("%d"), task));
     trap_SetUserinfo(client, cs(userinfo.as_ptr()));
-    ClientUserinfoChanged(client);
+    ClientUserinfoChanged(client, g);
 }
 
 /*
@@ -495,7 +495,7 @@ pub unsafe extern "C" fn Cmd_TeamTask_f(ent: *mut gentity_t) {
 Cmd_Kill_f
 =================
 */
-pub unsafe extern "C" fn Cmd_Kill_f(ent: *mut gentity_t) {
+pub unsafe fn Cmd_Kill_f(ent: *mut gentity_t, g: &mut Game) {
     if (*(*ent).client).sess.sessionTeam == TEAM_SPECTATOR {
         return;
     }
@@ -505,7 +505,7 @@ pub unsafe extern "C" fn Cmd_Kill_f(ent: *mut gentity_t) {
     (*ent).flags &= !FL_GODMODE;
     (*ent).health = -999;
     (*(*ent).client).ps.stats[STAT_HEALTH as usize] = (*ent).health;
-    player_die(ent, ent, ent, 100000, MOD_SUICIDE);
+    player_die(ent, ent, ent, 100000, MOD_SUICIDE, g);
 }
 
 /*
@@ -532,7 +532,7 @@ pub unsafe extern "C" fn BroadcastTeamChange(client: *mut gclient_t, oldTeam: c_
 SetTeam
 =================
 */
-pub unsafe extern "C" fn SetTeam(ent: *mut gentity_t, s: *mut c_char) {
+pub unsafe fn SetTeam(ent: *mut gentity_t, s: *mut c_char, g: &mut Game) {
     let mut team: c_int;
     let oldTeam: c_int;
     let client: *mut gclient_t;
@@ -546,7 +546,7 @@ pub unsafe extern "C" fn SetTeam(ent: *mut gentity_t, s: *mut c_char) {
     //
     client = (*ent).client;
 
-    clientNum = client.offset_from(level.clients) as c_int;
+    clientNum = client.offset_from(g.level.clients) as c_int;
     specClient = 0;
     specState = SPECTATOR_NOT;
     if Q_stricmp(s, c!("scoreboard")) == 0 || Q_stricmp(s, c!("score")) == 0 {
@@ -572,14 +572,14 @@ pub unsafe extern "C" fn SetTeam(ent: *mut gentity_t, s: *mut c_char) {
             team = TEAM_BLUE;
         } else {
             // pick the team with the least number of players
-            team = PickTeam(clientNum);
+            team = PickTeam(clientNum, g);
         }
 
         if g_teamForceBalance.integer != 0 {
             let mut counts: [c_int; TEAM_NUM_TEAMS as usize] = [0; TEAM_NUM_TEAMS as usize];
 
-            counts[TEAM_BLUE as usize] = TeamCount((*(*ent).client).ps.clientNum, TEAM_BLUE);
-            counts[TEAM_RED as usize] = TeamCount((*(*ent).client).ps.clientNum, TEAM_RED);
+            counts[TEAM_BLUE as usize] = TeamCount((*(*ent).client).ps.clientNum, TEAM_BLUE, g);
+            counts[TEAM_RED as usize] = TeamCount((*(*ent).client).ps.clientNum, TEAM_RED, g);
 
             // We allow a spread of two
             if team == TEAM_RED && counts[TEAM_RED as usize] - counts[TEAM_BLUE as usize] > 1 {
@@ -599,9 +599,9 @@ pub unsafe extern "C" fn SetTeam(ent: *mut gentity_t, s: *mut c_char) {
     }
 
     // override decision if limiting the players
-    if (g_gametype.integer == GT_TOURNAMENT) && level.numNonSpectatorClients >= 2 {
+    if (g_gametype.integer == GT_TOURNAMENT) && g.level.numNonSpectatorClients >= 2 {
         team = TEAM_SPECTATOR;
-    } else if g_maxGameClients.integer > 0 && level.numNonSpectatorClients >= g_maxGameClients.integer {
+    } else if g_maxGameClients.integer > 0 && g.level.numNonSpectatorClients >= g_maxGameClients.integer {
         team = TEAM_SPECTATOR;
     }
 
@@ -619,7 +619,7 @@ pub unsafe extern "C" fn SetTeam(ent: *mut gentity_t, s: *mut c_char) {
 
     // if the player was dead leave the body
     if (*client).ps.stats[STAT_HEALTH as usize] <= 0 {
-        CopyToBodyQue(ent);
+        CopyToBodyQue(ent, g);
     }
 
     // he starts at 'base'
@@ -629,11 +629,11 @@ pub unsafe extern "C" fn SetTeam(ent: *mut gentity_t, s: *mut c_char) {
         (*ent).flags &= !FL_GODMODE;
         (*ent).health = 0;
         (*(*ent).client).ps.stats[STAT_HEALTH as usize] = (*ent).health;
-        player_die(ent, ent, ent, 100000, MOD_SUICIDE);
+        player_die(ent, ent, ent, 100000, MOD_SUICIDE, g);
     }
     // they go to the end of the line for tournements
     if team == TEAM_SPECTATOR {
-        (*client).sess.spectatorTime = level.time;
+        (*client).sess.spectatorTime = g.level.time;
     }
 
     (*client).sess.sessionTeam = team;
@@ -642,25 +642,25 @@ pub unsafe extern "C" fn SetTeam(ent: *mut gentity_t, s: *mut c_char) {
 
     (*client).sess.teamLeader = qfalse;
     if team == TEAM_RED || team == TEAM_BLUE {
-        teamLeader = TeamLeader(team);
+        teamLeader = TeamLeader(team, g);
         // if there is no team leader or the team leader is a bot and this client is not a bot
         if teamLeader == -1
             || (((*g_ent(clientNum)).r.svFlags & SVF_BOT) == 0 && ((*g_ent(teamLeader)).r.svFlags & SVF_BOT) != 0)
         {
-            SetLeader(team, clientNum);
+            SetLeader(team, clientNum, g);
         }
     }
     // make sure there is a team leader on the team the player came from
     if oldTeam == TEAM_RED || oldTeam == TEAM_BLUE {
-        CheckTeamLeader(oldTeam);
+        CheckTeamLeader(oldTeam, g);
     }
 
     BroadcastTeamChange(client, oldTeam);
 
     // get and distribute relevent paramters
-    ClientUserinfoChanged(clientNum);
+    ClientUserinfoChanged(clientNum, g);
 
-    ClientBegin(clientNum);
+    ClientBegin(clientNum, g);
 }
 
 /*
@@ -685,7 +685,7 @@ pub unsafe extern "C" fn StopFollowing(ent: *mut gentity_t) {
 Cmd_Team_f
 =================
 */
-pub unsafe extern "C" fn Cmd_Team_f(ent: *mut gentity_t) {
+pub unsafe fn Cmd_Team_f(ent: *mut gentity_t, g: &mut Game) {
     let oldTeam: c_int;
     let mut s: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
 
@@ -701,7 +701,7 @@ pub unsafe extern "C" fn Cmd_Team_f(ent: *mut gentity_t) {
         return;
     }
 
-    if (*(*ent).client).switchTeamTime > level.time {
+    if (*(*ent).client).switchTeamTime > g.level.time {
         trap_SendServerCommand(ent_num(ent), c"print \"May not switch teams more than once per 5 seconds.\n\"");
         return;
     }
@@ -713,9 +713,9 @@ pub unsafe extern "C" fn Cmd_Team_f(ent: *mut gentity_t) {
 
     trap_Argv(1, &mut s);
 
-    SetTeam(ent, s.as_mut_ptr());
+    SetTeam(ent, s.as_mut_ptr(), g);
 
-    (*(*ent).client).switchTeamTime = level.time.wrapping_add(5000);
+    (*(*ent).client).switchTeamTime = g.level.time.wrapping_add(5000);
 }
 
 /*
@@ -723,7 +723,7 @@ pub unsafe extern "C" fn Cmd_Team_f(ent: *mut gentity_t) {
 Cmd_Follow_f
 =================
 */
-pub unsafe extern "C" fn Cmd_Follow_f(ent: *mut gentity_t) {
+pub unsafe fn Cmd_Follow_f(ent: *mut gentity_t, g: &mut Game) {
     let i: c_int;
     let mut arg: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
 
@@ -735,18 +735,18 @@ pub unsafe extern "C" fn Cmd_Follow_f(ent: *mut gentity_t) {
     }
 
     trap_Argv(1, &mut arg);
-    i = ClientNumberFromString(ent, arg.as_mut_ptr());
+    i = ClientNumberFromString(ent, arg.as_mut_ptr(), g);
     if i == -1 {
         return;
     }
 
     // can't follow self
-    if level.clients.offset(i as isize) == (*ent).client {
+    if g.level.clients.offset(i as isize) == (*ent).client {
         return;
     }
 
     // can't follow another spectator
-    if (*level.clients.offset(i as isize)).sess.sessionTeam == TEAM_SPECTATOR {
+    if (*g.level.clients.offset(i as isize)).sess.sessionTeam == TEAM_SPECTATOR {
         return;
     }
 
@@ -757,7 +757,7 @@ pub unsafe extern "C" fn Cmd_Follow_f(ent: *mut gentity_t) {
 
     // first set them to spectator
     if (*(*ent).client).sess.sessionTeam != TEAM_SPECTATOR {
-        SetTeam(ent, c!("spectator") as *mut c_char);
+        SetTeam(ent, c!("spectator") as *mut c_char, g);
     }
 
     (*(*ent).client).sess.spectatorState = SPECTATOR_FOLLOW;
@@ -769,7 +769,7 @@ pub unsafe extern "C" fn Cmd_Follow_f(ent: *mut gentity_t) {
 Cmd_FollowCycle_f
 =================
 */
-pub unsafe extern "C" fn Cmd_FollowCycle_f(ent: *mut gentity_t, dir: c_int) {
+pub unsafe fn Cmd_FollowCycle_f(ent: *mut gentity_t, dir: c_int, g: &mut Game) {
     let mut clientnum: c_int;
     let original: c_int;
 
@@ -779,7 +779,7 @@ pub unsafe extern "C" fn Cmd_FollowCycle_f(ent: *mut gentity_t, dir: c_int) {
     }
     // first set them to spectator
     if (*(*ent).client).sess.spectatorState == SPECTATOR_NOT {
-        SetTeam(ent, c!("spectator") as *mut c_char);
+        SetTeam(ent, c!("spectator") as *mut c_char, g);
     }
 
     if dir != 1 && dir != -1 {
@@ -790,17 +790,17 @@ pub unsafe extern "C" fn Cmd_FollowCycle_f(ent: *mut gentity_t, dir: c_int) {
     original = clientnum;
     loop {
         clientnum = clientnum.wrapping_add(dir);
-        if clientnum >= level.maxclients {
+        if clientnum >= g.level.maxclients {
             clientnum = 0;
         }
         if clientnum < 0 {
-            clientnum = level.maxclients - 1;
+            clientnum = g.level.maxclients - 1;
         }
 
         // can only follow connected clients
         // can't follow another spectator
-        if (*level.clients.offset(clientnum as isize)).pers.connected == CON_CONNECTED
-            && (*level.clients.offset(clientnum as isize)).sess.sessionTeam != TEAM_SPECTATOR
+        if (*g.level.clients.offset(clientnum as isize)).pers.connected == CON_CONNECTED
+            && (*g.level.clients.offset(clientnum as isize)).sess.sessionTeam != TEAM_SPECTATOR
         {
             // this is good, we can use it
             (*(*ent).client).sess.spectatorClient = clientnum;
@@ -864,7 +864,7 @@ unsafe fn G_SayTo(
 
 // #define EC		"\x19"
 
-pub unsafe extern "C" fn G_Say(ent: *mut gentity_t, target: *mut gentity_t, mut mode: c_int, chatText: *const c_char) {
+pub unsafe fn G_Say(ent: *mut gentity_t, target: *mut gentity_t, mut mode: c_int, chatText: *const c_char, g: &mut Game) {
     let mut j: c_int;
     let mut other: *mut gentity_t;
     let color: c_int;
@@ -880,8 +880,8 @@ pub unsafe extern "C" fn G_Say(ent: *mut gentity_t, target: *mut gentity_t, mut 
 
     match mode {
         SAY_TEAM => {
-            g_logprintf!(c!("sayteam: %s: %s\n"), netname, chatText);
-            if Team_GetLocationMsg(ent, location.as_mut_ptr(), size_of_val(&location) as c_int) != 0 {
+            g_logprintf!(g, c!("sayteam: %s: %s\n"), netname, chatText);
+            if Team_GetLocationMsg(ent, location.as_mut_ptr(), size_of_val(&location) as c_int, g) != 0 {
                 com_sprintf!(
                     name.as_mut_ptr(),
                     size_of_val(&name) as c_int,
@@ -909,7 +909,7 @@ pub unsafe extern "C" fn G_Say(ent: *mut gentity_t, target: *mut gentity_t, mut 
                 && g_gametype.integer >= GT_TEAM
                 && !(*target).client.is_null()
                 && (*(*target).client).sess.sessionTeam == (*(*ent).client).sess.sessionTeam
-                && Team_GetLocationMsg(ent, location.as_mut_ptr(), size_of_val(&location) as c_int) != 0
+                && Team_GetLocationMsg(ent, location.as_mut_ptr(), size_of_val(&location) as c_int, g) != 0
             {
                 com_sprintf!(
                     name.as_mut_ptr(),
@@ -934,7 +934,7 @@ pub unsafe extern "C" fn G_Say(ent: *mut gentity_t, target: *mut gentity_t, mut 
         }
         _ => {
             // default: SAY_ALL
-            g_logprintf!(c!("say: %s: %s\n"), netname, chatText);
+            g_logprintf!(g, c!("say: %s: %s\n"), netname, chatText);
             com_sprintf!(
                 name.as_mut_ptr(),
                 size_of_val(&name) as c_int,
@@ -961,7 +961,7 @@ pub unsafe extern "C" fn G_Say(ent: *mut gentity_t, target: *mut gentity_t, mut 
 
     // send it to all the apropriate clients
     j = 0;
-    while j < level.maxclients {
+    while j < g.level.maxclients {
         other = g_ent(j);
         G_SayTo(ent, other, mode, color, name.as_ptr(), text.as_ptr());
         j += 1;
@@ -973,7 +973,7 @@ pub unsafe extern "C" fn G_Say(ent: *mut gentity_t, target: *mut gentity_t, mut 
 Cmd_Say_f
 ==================
 */
-unsafe fn Cmd_Say_f(ent: *mut gentity_t, mode: c_int, arg0: qboolean) {
+unsafe fn Cmd_Say_f(ent: *mut gentity_t, mode: c_int, arg0: qboolean, g: &mut Game) {
     let p: *mut c_char;
 
     if trap_Argc() < 2 && arg0 == 0 {
@@ -986,7 +986,7 @@ unsafe fn Cmd_Say_f(ent: *mut gentity_t, mode: c_int, arg0: qboolean) {
         p = ConcatArgs(1);
     }
 
-    G_Say(ent, null_mut(), mode, p);
+    G_Say(ent, null_mut(), mode, p, g);
 }
 
 /*
@@ -994,7 +994,7 @@ unsafe fn Cmd_Say_f(ent: *mut gentity_t, mode: c_int, arg0: qboolean) {
 Cmd_Tell_f
 ==================
 */
-unsafe fn Cmd_Tell_f(ent: *mut gentity_t) {
+unsafe fn Cmd_Tell_f(ent: *mut gentity_t, g: &mut Game) {
     let targetNum: c_int;
     let target: *mut gentity_t;
     let p: *mut c_char;
@@ -1006,7 +1006,7 @@ unsafe fn Cmd_Tell_f(ent: *mut gentity_t) {
 
     trap_Argv(1, &mut arg);
     targetNum = atoi(arg.as_ptr());
-    if targetNum < 0 || targetNum >= level.maxclients {
+    if targetNum < 0 || targetNum >= g.level.maxclients {
         return;
     }
 
@@ -1017,17 +1017,17 @@ unsafe fn Cmd_Tell_f(ent: *mut gentity_t) {
 
     p = ConcatArgs(2);
 
-    g_logprintf!(
+    g_logprintf!(g, 
         c!("tell: %s to %s: %s\n"),
         (*(*ent).client).pers.netname.as_ptr(),
         (*(*target).client).pers.netname.as_ptr(),
         p,
     );
-    G_Say(ent, target, SAY_TELL, p);
+    G_Say(ent, target, SAY_TELL, p, g);
     // don't tell to the player self if it was already directed to this player
     // also don't send the chat back to a bot
     if ent != target && ((*ent).r.svFlags & SVF_BOT) == 0 {
-        G_Say(ent, ent, SAY_TELL, p);
+        G_Say(ent, ent, SAY_TELL, p, g);
     }
 }
 
@@ -1066,12 +1066,12 @@ unsafe fn G_VoiceTo(ent: *mut gentity_t, other: *mut gentity_t, mode: c_int, id:
     trap_SendServerCommand(ent_num(other), cs(va!(c!("%s %d %d %d %s"), cmd, voiceonly, (*ent).s.number, color, id)));
 }
 
-pub unsafe extern "C" fn G_Voice(
+pub unsafe fn G_Voice(
     ent: *mut gentity_t,
     target: *mut gentity_t,
     mut mode: c_int,
     id: *const c_char,
-    voiceonly: qboolean,
+    voiceonly: qboolean, g: &mut Game
 ) {
     let mut j: c_int;
     let mut other: *mut gentity_t;
@@ -1092,7 +1092,7 @@ pub unsafe extern "C" fn G_Voice(
 
     // send it to all the apropriate clients
     j = 0;
-    while j < level.maxclients {
+    while j < g.level.maxclients {
         other = g_ent(j);
         G_VoiceTo(ent, other, mode, id, voiceonly);
         j += 1;
@@ -1104,7 +1104,7 @@ pub unsafe extern "C" fn G_Voice(
 Cmd_Voice_f
 ==================
 */
-unsafe fn Cmd_Voice_f(ent: *mut gentity_t, mode: c_int, arg0: qboolean, voiceonly: qboolean) {
+unsafe fn Cmd_Voice_f(ent: *mut gentity_t, mode: c_int, arg0: qboolean, voiceonly: qboolean, g: &mut Game) {
     let p: *mut c_char;
 
     if trap_Argc() < 2 && arg0 == 0 {
@@ -1117,7 +1117,7 @@ unsafe fn Cmd_Voice_f(ent: *mut gentity_t, mode: c_int, arg0: qboolean, voiceonl
         p = ConcatArgs(1);
     }
 
-    G_Voice(ent, null_mut(), mode, p, voiceonly);
+    G_Voice(ent, null_mut(), mode, p, voiceonly, g);
 }
 
 /*
@@ -1125,7 +1125,7 @@ unsafe fn Cmd_Voice_f(ent: *mut gentity_t, mode: c_int, arg0: qboolean, voiceonl
 Cmd_VoiceTell_f
 ==================
 */
-unsafe fn Cmd_VoiceTell_f(ent: *mut gentity_t, voiceonly: qboolean) {
+unsafe fn Cmd_VoiceTell_f(ent: *mut gentity_t, voiceonly: qboolean, g: &mut Game) {
     let targetNum: c_int;
     let target: *mut gentity_t;
     let id: *mut c_char;
@@ -1137,7 +1137,7 @@ unsafe fn Cmd_VoiceTell_f(ent: *mut gentity_t, voiceonly: qboolean) {
 
     trap_Argv(1, &mut arg);
     targetNum = atoi(arg.as_ptr());
-    if targetNum < 0 || targetNum >= level.maxclients {
+    if targetNum < 0 || targetNum >= g.level.maxclients {
         return;
     }
 
@@ -1148,17 +1148,17 @@ unsafe fn Cmd_VoiceTell_f(ent: *mut gentity_t, voiceonly: qboolean) {
 
     id = ConcatArgs(2);
 
-    g_logprintf!(
+    g_logprintf!(g, 
         c!("vtell: %s to %s: %s\n"),
         (*(*ent).client).pers.netname.as_ptr(),
         (*(*target).client).pers.netname.as_ptr(),
         id,
     );
-    G_Voice(ent, target, SAY_TELL, id, voiceonly);
+    G_Voice(ent, target, SAY_TELL, id, voiceonly, g);
     // don't tell to the player self if it was already directed to this player
     // also don't send the chat back to a bot
     if ent != target && ((*ent).r.svFlags & SVF_BOT) == 0 {
-        G_Voice(ent, ent, SAY_TELL, id, voiceonly);
+        G_Voice(ent, ent, SAY_TELL, id, voiceonly, g);
     }
 }
 
@@ -1167,7 +1167,7 @@ unsafe fn Cmd_VoiceTell_f(ent: *mut gentity_t, voiceonly: qboolean) {
 Cmd_VoiceTaunt_f
 ==================
 */
-unsafe fn Cmd_VoiceTaunt_f(ent: *mut gentity_t) {
+unsafe fn Cmd_VoiceTaunt_f(ent: *mut gentity_t, g: &mut Game) {
     let mut who: *mut gentity_t;
 
     if (*ent).client.is_null() {
@@ -1181,10 +1181,10 @@ unsafe fn Cmd_VoiceTaunt_f(ent: *mut gentity_t) {
     {
         // i am a dead corpse
         if ((*(*ent).enemy).r.svFlags & SVF_BOT) == 0 {
-            G_Voice(ent, (*ent).enemy, SAY_TELL, VOICECHAT_DEATHINSULT, qfalse);
+            G_Voice(ent, (*ent).enemy, SAY_TELL, VOICECHAT_DEATHINSULT, qfalse, g);
         }
         if ((*ent).r.svFlags & SVF_BOT) == 0 {
-            G_Voice(ent, ent, SAY_TELL, VOICECHAT_DEATHINSULT, qfalse);
+            G_Voice(ent, ent, SAY_TELL, VOICECHAT_DEATHINSULT, qfalse, g);
         }
         (*ent).enemy = null_mut();
         return;
@@ -1196,17 +1196,17 @@ unsafe fn Cmd_VoiceTaunt_f(ent: *mut gentity_t) {
             // who is the person I just killed
             if (*(*who).client).lasthurt_mod == MOD_GAUNTLET {
                 if ((*who).r.svFlags & SVF_BOT) == 0 {
-                    G_Voice(ent, who, SAY_TELL, VOICECHAT_KILLGAUNTLET, qfalse); // and I killed them with a gauntlet
+                    G_Voice(ent, who, SAY_TELL, VOICECHAT_KILLGAUNTLET, qfalse, g); // and I killed them with a gauntlet
                 }
                 if ((*ent).r.svFlags & SVF_BOT) == 0 {
-                    G_Voice(ent, ent, SAY_TELL, VOICECHAT_KILLGAUNTLET, qfalse);
+                    G_Voice(ent, ent, SAY_TELL, VOICECHAT_KILLGAUNTLET, qfalse, g);
                 }
             } else {
                 if ((*who).r.svFlags & SVF_BOT) == 0 {
-                    G_Voice(ent, who, SAY_TELL, VOICECHAT_KILLINSULT, qfalse); // and I killed them with something else
+                    G_Voice(ent, who, SAY_TELL, VOICECHAT_KILLINSULT, qfalse, g); // and I killed them with something else
                 }
                 if ((*ent).r.svFlags & SVF_BOT) == 0 {
-                    G_Voice(ent, ent, SAY_TELL, VOICECHAT_KILLINSULT, qfalse);
+                    G_Voice(ent, ent, SAY_TELL, VOICECHAT_KILLINSULT, qfalse, g);
                 }
             }
             (*(*ent).client).lastkilled_client = -1;
@@ -1222,12 +1222,12 @@ unsafe fn Cmd_VoiceTaunt_f(ent: *mut gentity_t) {
                 && who != ent
                 && (*(*who).client).sess.sessionTeam == (*(*ent).client).sess.sessionTeam
             {
-                if (*(*who).client).rewardTime > level.time {
+                if (*(*who).client).rewardTime > g.level.time {
                     if ((*who).r.svFlags & SVF_BOT) == 0 {
-                        G_Voice(ent, who, SAY_TELL, VOICECHAT_PRAISE, qfalse);
+                        G_Voice(ent, who, SAY_TELL, VOICECHAT_PRAISE, qfalse, g);
                     }
                     if ((*ent).r.svFlags & SVF_BOT) == 0 {
-                        G_Voice(ent, ent, SAY_TELL, VOICECHAT_PRAISE, qfalse);
+                        G_Voice(ent, ent, SAY_TELL, VOICECHAT_PRAISE, qfalse, g);
                     }
                     return;
                 }
@@ -1236,7 +1236,7 @@ unsafe fn Cmd_VoiceTaunt_f(ent: *mut gentity_t) {
     }
 
     // just say something
-    G_Voice(ent, null_mut(), SAY_ALL, VOICECHAT_TAUNT, qfalse);
+    G_Voice(ent, null_mut(), SAY_ALL, VOICECHAT_TAUNT, qfalse, g);
 }
 
 const gc_orders: [*const c_char; 7] = [
@@ -1249,7 +1249,7 @@ const gc_orders: [*const c_char; 7] = [
     c!("report"),
 ];
 
-pub unsafe extern "C" fn Cmd_GameCommand_f(ent: *mut gentity_t) {
+pub unsafe fn Cmd_GameCommand_f(ent: *mut gentity_t, g: &mut Game) {
     let player: c_int;
     let order: c_int;
     let mut str: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
@@ -1266,8 +1266,8 @@ pub unsafe extern "C" fn Cmd_GameCommand_f(ent: *mut gentity_t) {
     if order < 0 || order as usize >= gc_orders.len() {
         return;
     }
-    G_Say(ent, g_ent(player), SAY_TELL, gc_orders[order as usize]);
-    G_Say(ent, ent, SAY_TELL, gc_orders[order as usize]);
+    G_Say(ent, g_ent(player), SAY_TELL, gc_orders[order as usize], g);
+    G_Say(ent, ent, SAY_TELL, gc_orders[order as usize], g);
 }
 
 /*
@@ -1295,23 +1295,23 @@ const gameNames: [*const c_char; 8] = [
 Cmd_CallVote_f
 ==================
 */
-pub unsafe extern "C" fn Cmd_CallVote_f(ent: *mut gentity_t) {
+pub unsafe fn Cmd_CallVote_f(ent: *mut gentity_t, g: &mut Game) {
     let mut i: c_int;
     let mut arg1: [c_char; MAX_STRING_TOKENS as usize] = [0; MAX_STRING_TOKENS as usize];
     let mut arg2: [c_char; MAX_STRING_TOKENS as usize] = [0; MAX_STRING_TOKENS as usize];
     let arg1_p = arg1.as_mut_ptr();
     let arg2_p = arg2.as_mut_ptr();
-    let voteString = addr_of_mut!(level.voteString) as *mut c_char;
-    let voteDisplayString = addr_of_mut!(level.voteDisplayString) as *mut c_char;
-    let voteString_size = size_of_val(&level.voteString) as c_int;
-    let voteDisplayString_size = size_of_val(&level.voteDisplayString) as c_int;
+    let voteString = addr_of_mut!(g.level.voteString) as *mut c_char;
+    let voteDisplayString = addr_of_mut!(g.level.voteDisplayString) as *mut c_char;
+    let voteString_size = size_of_val(&g.level.voteString) as c_int;
+    let voteDisplayString_size = size_of_val(&g.level.voteDisplayString) as c_int;
 
     if g_allowVote.integer == 0 {
         trap_SendServerCommand(ent_num(ent), c"print \"Voting not allowed here.\n\"");
         return;
     }
 
-    if level.voteTime != 0 {
+    if g.level.voteTime != 0 {
         trap_SendServerCommand(ent_num(ent), c"print \"A vote is already in progress.\n\"");
         return;
     }
@@ -1349,8 +1349,8 @@ pub unsafe extern "C" fn Cmd_CallVote_f(ent: *mut gentity_t) {
     }
 
     // if there is still a vote to be executed
-    if level.voteExecuteTime != 0 {
-        level.voteExecuteTime = 0;
+    if g.level.voteExecuteTime != 0 {
+        g.level.voteExecuteTime = 0;
         trap_SendConsoleCommand(EXEC_APPEND as c_int, cs(va!(c!("%s\n"), voteString)));
     }
 
@@ -1394,21 +1394,21 @@ pub unsafe extern "C" fn Cmd_CallVote_f(ent: *mut gentity_t) {
     trap_SendServerCommand(-1, cs(va!(c!("print \"%s called a vote.\n\""), (*(*ent).client).pers.netname.as_ptr())));
 
     // start the voting, the caller autoamtically votes yes
-    level.voteTime = level.time;
-    level.voteYes = 1;
-    level.voteNo = 0;
+    g.level.voteTime = g.level.time;
+    g.level.voteYes = 1;
+    g.level.voteNo = 0;
 
     i = 0;
-    while i < level.maxclients {
-        (*level.clients.offset(i as isize)).ps.eFlags &= !EF_VOTED;
+    while i < g.level.maxclients {
+        (*g.level.clients.offset(i as isize)).ps.eFlags &= !EF_VOTED;
         i += 1;
     }
     (*(*ent).client).ps.eFlags |= EF_VOTED;
 
-    trap_SetConfigstring(CS_VOTE_TIME, cs(va!(c!("%i"), level.voteTime)));
+    trap_SetConfigstring(CS_VOTE_TIME, cs(va!(c!("%i"), g.level.voteTime)));
     trap_SetConfigstring(CS_VOTE_STRING, cs(voteDisplayString));
-    trap_SetConfigstring(CS_VOTE_YES, cs(va!(c!("%i"), level.voteYes)));
-    trap_SetConfigstring(CS_VOTE_NO, cs(va!(c!("%i"), level.voteNo)));
+    trap_SetConfigstring(CS_VOTE_YES, cs(va!(c!("%i"), g.level.voteYes)));
+    trap_SetConfigstring(CS_VOTE_NO, cs(va!(c!("%i"), g.level.voteNo)));
 }
 
 /*
@@ -1416,10 +1416,10 @@ pub unsafe extern "C" fn Cmd_CallVote_f(ent: *mut gentity_t) {
 Cmd_Vote_f
 ==================
 */
-pub unsafe extern "C" fn Cmd_Vote_f(ent: *mut gentity_t) {
+pub unsafe fn Cmd_Vote_f(ent: *mut gentity_t, g: &mut Game) {
     let mut msg: [c_char; 64] = [0; 64];
 
-    if level.voteTime == 0 {
+    if g.level.voteTime == 0 {
         trap_SendServerCommand(ent_num(ent), c"print \"No vote in progress.\n\"");
         return;
     }
@@ -1439,11 +1439,11 @@ pub unsafe extern "C" fn Cmd_Vote_f(ent: *mut gentity_t) {
     trap_Argv(1, &mut msg);
 
     if msg[0] == b'y' as c_char || msg[1] == b'Y' as c_char || msg[1] == b'1' as c_char {
-        level.voteYes = level.voteYes.wrapping_add(1);
-        trap_SetConfigstring(CS_VOTE_YES, cs(va!(c!("%i"), level.voteYes)));
+        g.level.voteYes = g.level.voteYes.wrapping_add(1);
+        trap_SetConfigstring(CS_VOTE_YES, cs(va!(c!("%i"), g.level.voteYes)));
     } else {
-        level.voteNo = level.voteNo.wrapping_add(1);
-        trap_SetConfigstring(CS_VOTE_NO, cs(va!(c!("%i"), level.voteNo)));
+        g.level.voteNo = g.level.voteNo.wrapping_add(1);
+        trap_SetConfigstring(CS_VOTE_NO, cs(va!(c!("%i"), g.level.voteNo)));
     }
 
     // a majority will be determined in CheckVote, which will also account
@@ -1455,7 +1455,7 @@ pub unsafe extern "C" fn Cmd_Vote_f(ent: *mut gentity_t) {
 Cmd_CallTeamVote_f
 ==================
 */
-pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
+pub unsafe fn Cmd_CallTeamVote_f(ent: *mut gentity_t, g: &mut Game) {
     let mut i: c_int;
     let team: c_int;
     let cs_offset: c_int;
@@ -1480,7 +1480,7 @@ pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
         return;
     }
 
-    if level.teamVoteTime[co] != 0 {
+    if g.level.teamVoteTime[co] != 0 {
         trap_SendServerCommand(ent_num(ent), c"print \"A team vote is already in progress.\n\"");
         return;
     }
@@ -1531,7 +1531,7 @@ pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
             }
             if i >= 3 || arg2[i as usize] == 0 {
                 i = atoi(arg2_p);
-                if i < 0 || i >= level.maxclients {
+                if i < 0 || i >= g.level.maxclients {
                     trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"Bad client slot: %i\n\""), i)));
                     return;
                 }
@@ -1544,8 +1544,8 @@ pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
                 Q_strncpyz(leader.as_mut_ptr(), arg2_p, size_of_val(&leader) as c_int);
                 Q_CleanStr(leader.as_mut_ptr());
                 i = 0;
-                while i < level.maxclients {
-                    let cl = level.clients.offset(i as isize);
+                while i < g.level.maxclients {
+                    let cl = g.level.clients.offset(i as isize);
                     if (*cl).pers.connected == CON_DISCONNECTED {
                         i += 1;
                         continue;
@@ -1561,7 +1561,7 @@ pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
                     }
                     i += 1;
                 }
-                if i >= level.maxclients {
+                if i >= g.level.maxclients {
                     trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"%s is not a valid player on your team.\n\""), arg2_p)));
                     return;
                 }
@@ -1575,16 +1575,16 @@ pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
     }
 
     com_sprintf!(
-        addr_of_mut!(level.teamVoteString[co]) as *mut c_char,
-        size_of_val(&level.teamVoteString[co]) as c_int,
+        addr_of_mut!(g.level.teamVoteString[co]) as *mut c_char,
+        size_of_val(&g.level.teamVoteString[co]) as c_int,
         c!("%s %s"),
         arg1_p,
         arg2_p,
     );
 
     i = 0;
-    while i < level.maxclients {
-        let cl = level.clients.offset(i as isize);
+    while i < g.level.maxclients {
+        let cl = g.level.clients.offset(i as isize);
         if (*cl).pers.connected != CON_DISCONNECTED && (*cl).sess.sessionTeam == team {
             trap_SendServerCommand(i, cs(va!(c!("print \"%s called a team vote.\n\""), (*(*ent).client).pers.netname.as_ptr())));
         }
@@ -1592,23 +1592,23 @@ pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
     }
 
     // start the voting, the caller autoamtically votes yes
-    level.teamVoteTime[co] = level.time;
-    level.teamVoteYes[co] = 1;
-    level.teamVoteNo[co] = 0;
+    g.level.teamVoteTime[co] = g.level.time;
+    g.level.teamVoteYes[co] = 1;
+    g.level.teamVoteNo[co] = 0;
 
     i = 0;
-    while i < level.maxclients {
-        if (*level.clients.offset(i as isize)).sess.sessionTeam == team {
-            (*level.clients.offset(i as isize)).ps.eFlags &= !EF_TEAMVOTED;
+    while i < g.level.maxclients {
+        if (*g.level.clients.offset(i as isize)).sess.sessionTeam == team {
+            (*g.level.clients.offset(i as isize)).ps.eFlags &= !EF_TEAMVOTED;
         }
         i += 1;
     }
     (*(*ent).client).ps.eFlags |= EF_TEAMVOTED;
 
-    trap_SetConfigstring(CS_TEAMVOTE_TIME + cs_offset, cs(va!(c!("%i"), level.teamVoteTime[co])));
-    trap_SetConfigstring(CS_TEAMVOTE_STRING + cs_offset, cs(level.teamVoteString[co].as_ptr()));
-    trap_SetConfigstring(CS_TEAMVOTE_YES + cs_offset, cs(va!(c!("%i"), level.teamVoteYes[co])));
-    trap_SetConfigstring(CS_TEAMVOTE_NO + cs_offset, cs(va!(c!("%i"), level.teamVoteNo[co])));
+    trap_SetConfigstring(CS_TEAMVOTE_TIME + cs_offset, cs(va!(c!("%i"), g.level.teamVoteTime[co])));
+    trap_SetConfigstring(CS_TEAMVOTE_STRING + cs_offset, cs(g.level.teamVoteString[co].as_ptr()));
+    trap_SetConfigstring(CS_TEAMVOTE_YES + cs_offset, cs(va!(c!("%i"), g.level.teamVoteYes[co])));
+    trap_SetConfigstring(CS_TEAMVOTE_NO + cs_offset, cs(va!(c!("%i"), g.level.teamVoteNo[co])));
 }
 
 /*
@@ -1616,7 +1616,7 @@ pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
 Cmd_TeamVote_f
 ==================
 */
-pub unsafe extern "C" fn Cmd_TeamVote_f(ent: *mut gentity_t) {
+pub unsafe fn Cmd_TeamVote_f(ent: *mut gentity_t, g: &mut Game) {
     let team: c_int;
     let cs_offset: c_int;
     let mut msg: [c_char; 64] = [0; 64];
@@ -1631,7 +1631,7 @@ pub unsafe extern "C" fn Cmd_TeamVote_f(ent: *mut gentity_t) {
     }
     let co = cs_offset as usize;
 
-    if level.teamVoteTime[co] == 0 {
+    if g.level.teamVoteTime[co] == 0 {
         trap_SendServerCommand(ent_num(ent), c"print \"No team vote in progress.\n\"");
         return;
     }
@@ -1651,11 +1651,11 @@ pub unsafe extern "C" fn Cmd_TeamVote_f(ent: *mut gentity_t) {
     trap_Argv(1, &mut msg);
 
     if msg[0] == b'y' as c_char || msg[1] == b'Y' as c_char || msg[1] == b'1' as c_char {
-        level.teamVoteYes[co] = level.teamVoteYes[co].wrapping_add(1);
-        trap_SetConfigstring(CS_TEAMVOTE_YES + cs_offset, cs(va!(c!("%i"), level.teamVoteYes[co])));
+        g.level.teamVoteYes[co] = g.level.teamVoteYes[co].wrapping_add(1);
+        trap_SetConfigstring(CS_TEAMVOTE_YES + cs_offset, cs(va!(c!("%i"), g.level.teamVoteYes[co])));
     } else {
-        level.teamVoteNo[co] = level.teamVoteNo[co].wrapping_add(1);
-        trap_SetConfigstring(CS_TEAMVOTE_NO + cs_offset, cs(va!(c!("%i"), level.teamVoteNo[co])));
+        g.level.teamVoteNo[co] = g.level.teamVoteNo[co].wrapping_add(1);
+        trap_SetConfigstring(CS_TEAMVOTE_NO + cs_offset, cs(va!(c!("%i"), g.level.teamVoteNo[co])));
     }
 
     // a majority will be determined in TeamCheckVote, which will also account
@@ -1667,7 +1667,7 @@ pub unsafe extern "C" fn Cmd_TeamVote_f(ent: *mut gentity_t) {
 Cmd_SetViewpos_f
 =================
 */
-pub unsafe extern "C" fn Cmd_SetViewpos_f(ent: *mut gentity_t) {
+pub unsafe fn Cmd_SetViewpos_f(ent: *mut gentity_t, g: &mut Game) {
     let mut origin: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
     let mut buffer: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
@@ -1690,7 +1690,7 @@ pub unsafe extern "C" fn Cmd_SetViewpos_f(ent: *mut gentity_t) {
     trap_Argv(4, &mut buffer);
     angles[YAW] = atof(buffer.as_ptr()) as f32;
 
-    TeleportPlayer(ent, origin.as_mut_ptr(), angles.as_mut_ptr());
+    TeleportPlayer(ent, origin.as_mut_ptr(), angles.as_mut_ptr(), g);
 }
 
 /*
@@ -1720,7 +1720,7 @@ pub unsafe extern "C" fn Cmd_Stats_f(_ent: *mut gentity_t) {
 ClientCommand
 =================
 */
-pub unsafe extern "C" fn ClientCommand(clientNum: c_int) {
+pub unsafe fn ClientCommand(clientNum: c_int, g: &mut Game) {
     let ent: *mut gentity_t;
     let mut cmd_: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
     let cmd = cmd_.as_mut_ptr();
@@ -1733,58 +1733,58 @@ pub unsafe extern "C" fn ClientCommand(clientNum: c_int) {
     trap_Argv(0, buf_mut(cmd, size_of_val(&cmd_) as c_int));
 
     if Q_stricmp(cmd, c!("say")) == 0 {
-        Cmd_Say_f(ent, SAY_ALL, qfalse);
+        Cmd_Say_f(ent, SAY_ALL, qfalse, g);
         return;
     }
     if Q_stricmp(cmd, c!("say_team")) == 0 {
-        Cmd_Say_f(ent, SAY_TEAM, qfalse);
+        Cmd_Say_f(ent, SAY_TEAM, qfalse, g);
         return;
     }
     if Q_stricmp(cmd, c!("tell")) == 0 {
-        Cmd_Tell_f(ent);
+        Cmd_Tell_f(ent, g);
         return;
     }
     if Q_stricmp(cmd, c!("vsay")) == 0 {
-        Cmd_Voice_f(ent, SAY_ALL, qfalse, qfalse);
+        Cmd_Voice_f(ent, SAY_ALL, qfalse, qfalse, g);
         return;
     }
     if Q_stricmp(cmd, c!("vsay_team")) == 0 {
-        Cmd_Voice_f(ent, SAY_TEAM, qfalse, qfalse);
+        Cmd_Voice_f(ent, SAY_TEAM, qfalse, qfalse, g);
         return;
     }
     if Q_stricmp(cmd, c!("vtell")) == 0 {
-        Cmd_VoiceTell_f(ent, qfalse);
+        Cmd_VoiceTell_f(ent, qfalse, g);
         return;
     }
     if Q_stricmp(cmd, c!("vosay")) == 0 {
-        Cmd_Voice_f(ent, SAY_ALL, qfalse, qtrue);
+        Cmd_Voice_f(ent, SAY_ALL, qfalse, qtrue, g);
         return;
     }
     if Q_stricmp(cmd, c!("vosay_team")) == 0 {
-        Cmd_Voice_f(ent, SAY_TEAM, qfalse, qtrue);
+        Cmd_Voice_f(ent, SAY_TEAM, qfalse, qtrue, g);
         return;
     }
     if Q_stricmp(cmd, c!("votell")) == 0 {
-        Cmd_VoiceTell_f(ent, qtrue);
+        Cmd_VoiceTell_f(ent, qtrue, g);
         return;
     }
     if Q_stricmp(cmd, c!("vtaunt")) == 0 {
-        Cmd_VoiceTaunt_f(ent);
+        Cmd_VoiceTaunt_f(ent, g);
         return;
     }
     if Q_stricmp(cmd, c!("score")) == 0 {
-        Cmd_Score_f(ent);
+        Cmd_Score_f(ent, g);
         return;
     }
 
     // ignore all other commands when at intermission
-    if level.intermissiontime != 0 {
-        Cmd_Say_f(ent, qfalse as c_int, qtrue);
+    if g.level.intermissiontime != 0 {
+        Cmd_Say_f(ent, qfalse as c_int, qtrue, g);
         return;
     }
 
     if Q_stricmp(cmd, c!("give")) == 0 {
-        Cmd_Give_f(ent);
+        Cmd_Give_f(ent, g);
     } else if Q_stricmp(cmd, c!("god")) == 0 {
         Cmd_God_f(ent);
     } else if Q_stricmp(cmd, c!("notarget")) == 0 {
@@ -1792,33 +1792,33 @@ pub unsafe extern "C" fn ClientCommand(clientNum: c_int) {
     } else if Q_stricmp(cmd, c!("noclip")) == 0 {
         Cmd_Noclip_f(ent);
     } else if Q_stricmp(cmd, c!("kill")) == 0 {
-        Cmd_Kill_f(ent);
+        Cmd_Kill_f(ent, g);
     } else if Q_stricmp(cmd, c!("teamtask")) == 0 {
-        Cmd_TeamTask_f(ent);
+        Cmd_TeamTask_f(ent, g);
     } else if Q_stricmp(cmd, c!("levelshot")) == 0 {
-        Cmd_LevelShot_f(ent);
+        Cmd_LevelShot_f(ent, g);
     } else if Q_stricmp(cmd, c!("follow")) == 0 {
-        Cmd_Follow_f(ent);
+        Cmd_Follow_f(ent, g);
     } else if Q_stricmp(cmd, c!("follownext")) == 0 {
-        Cmd_FollowCycle_f(ent, 1);
+        Cmd_FollowCycle_f(ent, 1, g);
     } else if Q_stricmp(cmd, c!("followprev")) == 0 {
-        Cmd_FollowCycle_f(ent, -1);
+        Cmd_FollowCycle_f(ent, -1, g);
     } else if Q_stricmp(cmd, c!("team")) == 0 {
-        Cmd_Team_f(ent);
+        Cmd_Team_f(ent, g);
     } else if Q_stricmp(cmd, c!("where")) == 0 {
         Cmd_Where_f(ent);
     } else if Q_stricmp(cmd, c!("callvote")) == 0 {
-        Cmd_CallVote_f(ent);
+        Cmd_CallVote_f(ent, g);
     } else if Q_stricmp(cmd, c!("vote")) == 0 {
-        Cmd_Vote_f(ent);
+        Cmd_Vote_f(ent, g);
     } else if Q_stricmp(cmd, c!("callteamvote")) == 0 {
-        Cmd_CallTeamVote_f(ent);
+        Cmd_CallTeamVote_f(ent, g);
     } else if Q_stricmp(cmd, c!("teamvote")) == 0 {
-        Cmd_TeamVote_f(ent);
+        Cmd_TeamVote_f(ent, g);
     } else if Q_stricmp(cmd, c!("gc")) == 0 {
-        Cmd_GameCommand_f(ent);
+        Cmd_GameCommand_f(ent, g);
     } else if Q_stricmp(cmd, c!("setviewpos")) == 0 {
-        Cmd_SetViewpos_f(ent);
+        Cmd_SetViewpos_f(ent, g);
     } else if Q_stricmp(cmd, c!("stats")) == 0 {
         Cmd_Stats_f(ent);
     } else {

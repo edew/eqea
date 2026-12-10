@@ -16,7 +16,7 @@ use super::*;
 /*QUAKED target_give (1 0 0) (-8 -8 -8) (8 8 8)
 Gives the activator all the items pointed to.
 */
-pub unsafe extern "C" fn Use_Target_Give(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
+pub unsafe fn Use_Target_Give(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
     let mut t: *mut gentity_t;
     let mut trace: trace_t;
 
@@ -31,14 +31,14 @@ pub unsafe extern "C" fn Use_Target_Give(ent: *mut gentity_t, _other: *mut genti
     trace = core::mem::zeroed();
     t = null_mut();
     loop {
-        t = G_Find(t, core::mem::offset_of!(gentity_t, targetname) as c_int, (*ent).target);
+        t = G_Find(t, core::mem::offset_of!(gentity_t, targetname) as c_int, (*ent).target, g);
         if t.is_null() {
             break;
         }
         if (*t).item.is_null() {
             continue;
         }
-        Touch_Item(t, activator, &mut trace);
+        Touch_Item(t, activator, &mut trace, g);
 
         // make sure it isn't going to respawn or show any events
         (*t).nextthink = 0;
@@ -46,7 +46,7 @@ pub unsafe extern "C" fn Use_Target_Give(ent: *mut gentity_t, _other: *mut genti
     }
 }
 
-pub unsafe extern "C" fn SP_target_give(ent: *mut gentity_t) {
+pub unsafe fn SP_target_give(ent: *mut gentity_t, _g: &mut Game) {
     (*ent).use_ = Some(Use_Target_Give);
 }
 
@@ -56,25 +56,25 @@ pub unsafe extern "C" fn SP_target_give(ent: *mut gentity_t) {
 takes away all the activators powerups.
 Used to drop flight powerups into death puts.
 */
-pub unsafe extern "C" fn Use_target_remove_powerups(
-    _ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t,
+pub unsafe fn Use_target_remove_powerups(
+    _ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game
 ) {
     if (*activator).client.is_null() {
         return;
     }
 
     if (*(*activator).client).ps.powerups[PW_REDFLAG as usize] != 0 {
-        Team_ReturnFlag(TEAM_RED);
+        Team_ReturnFlag(TEAM_RED, g);
     } else if (*(*activator).client).ps.powerups[PW_BLUEFLAG as usize] != 0 {
-        Team_ReturnFlag(TEAM_BLUE);
+        Team_ReturnFlag(TEAM_BLUE, g);
     } else if (*(*activator).client).ps.powerups[PW_NEUTRALFLAG as usize] != 0 {
-        Team_ReturnFlag(TEAM_FREE);
+        Team_ReturnFlag(TEAM_FREE, g);
     }
 
     (*(*activator).client).ps.powerups = core::mem::zeroed();
 }
 
-pub unsafe extern "C" fn SP_target_remove_powerups(ent: *mut gentity_t) {
+pub unsafe fn SP_target_remove_powerups(ent: *mut gentity_t, _g: &mut Game) {
     (*ent).use_ = Some(Use_target_remove_powerups);
 }
 
@@ -84,21 +84,21 @@ pub unsafe extern "C" fn SP_target_remove_powerups(ent: *mut gentity_t) {
 "wait" seconds to pause before firing targets.
 "random" delay variance, total delay = delay +/- random seconds
 */
-pub unsafe extern "C" fn Think_Target_Delay(ent: *mut gentity_t) {
-    G_UseTargets(ent, (*ent).activator);
+pub unsafe fn Think_Target_Delay(ent: *mut gentity_t, g: &mut Game) {
+    G_UseTargets(ent, (*ent).activator, g);
 }
 
-pub unsafe extern "C" fn Use_Target_Delay(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
+pub unsafe fn Use_Target_Delay(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
     // level.time + ( ent->wait + ent->random * crandom() ) * 1000, in double
-    (*ent).nextthink = c_dtoi(level.time as f64 + ((*ent).wait as f64 + (*ent).random as f64 * crandom()) * 1000.0);
+    (*ent).nextthink = c_dtoi(g.level.time as f64 + ((*ent).wait as f64 + (*ent).random as f64 * crandom()) * 1000.0);
     (*ent).think = Some(Think_Target_Delay);
     (*ent).activator = activator;
 }
 
-pub unsafe extern "C" fn SP_target_delay(ent: *mut gentity_t) {
+pub unsafe fn SP_target_delay(ent: *mut gentity_t, g: &mut Game) {
     // check delay for backwards compatability
-    if G_SpawnFloat(c!("delay"), c!("0"), &mut (*ent).wait) == 0 {
-        G_SpawnFloat(c!("wait"), c!("1"), &mut (*ent).wait);
+    if G_SpawnFloat(c!("delay"), c!("0"), &mut (*ent).wait, g) == 0 {
+        G_SpawnFloat(c!("wait"), c!("1"), &mut (*ent).wait, g);
     }
 
     if (*ent).wait == 0.0 {
@@ -114,11 +114,11 @@ pub unsafe extern "C" fn SP_target_delay(ent: *mut gentity_t) {
 
 The activator is given this many points.
 */
-pub unsafe extern "C" fn Use_Target_Score(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
-    AddScore(activator, (*ent).r.currentOrigin.as_mut_ptr(), (*ent).count);
+pub unsafe fn Use_Target_Score(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
+    AddScore(activator, (*ent).r.currentOrigin.as_mut_ptr(), (*ent).count, g);
 }
 
-pub unsafe extern "C" fn SP_target_score(ent: *mut gentity_t) {
+pub unsafe fn SP_target_score(ent: *mut gentity_t, _g: &mut Game) {
     if (*ent).count == 0 {
         (*ent).count = 1;
     }
@@ -131,7 +131,7 @@ pub unsafe extern "C" fn SP_target_score(ent: *mut gentity_t) {
 "message"	text to print
 If "private", only the activator gets the message.  If no checks, all clients get the message.
 */
-pub unsafe extern "C" fn Use_Target_Print(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
+pub unsafe fn Use_Target_Print(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
     if !(*activator).client.is_null() && ((*ent).spawnflags & 4) != 0 {
         trap_SendServerCommand(activator.offset_from(g_ent(0)) as c_int, cs(va!(c!("cp \"%s\""), (*ent).message)));
         return;
@@ -139,10 +139,10 @@ pub unsafe extern "C" fn Use_Target_Print(ent: *mut gentity_t, _other: *mut gent
 
     if ((*ent).spawnflags & 3) != 0 {
         if ((*ent).spawnflags & 1) != 0 {
-            G_TeamCommand(TEAM_RED, va!(c!("cp \"%s\""), (*ent).message));
+            G_TeamCommand(TEAM_RED, va!(c!("cp \"%s\""), (*ent).message), g);
         }
         if ((*ent).spawnflags & 2) != 0 {
-            G_TeamCommand(TEAM_BLUE, va!(c!("cp \"%s\""), (*ent).message));
+            G_TeamCommand(TEAM_BLUE, va!(c!("cp \"%s\""), (*ent).message), g);
         }
         return;
     }
@@ -150,7 +150,7 @@ pub unsafe extern "C" fn Use_Target_Print(ent: *mut gentity_t, _other: *mut gent
     trap_SendServerCommand(-1, cs(va!(c!("cp \"%s\""), (*ent).message)));
 }
 
-pub unsafe extern "C" fn SP_target_print(ent: *mut gentity_t) {
+pub unsafe fn SP_target_print(ent: *mut gentity_t, _g: &mut Game) {
     (*ent).use_ = Some(Use_Target_Print);
 }
 
@@ -168,7 +168,7 @@ Multiple identical looping sounds will just increase volume without any speed co
 "wait" : Seconds between auto triggerings, 0 = don't auto trigger
 "random"	wait variance, default is 0
 */
-pub unsafe extern "C" fn Use_Target_Speaker(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
+pub unsafe fn Use_Target_Speaker(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
     if ((*ent).spawnflags & 3) != 0 {
         // looping sound toggles
         if (*ent).s.loopSound != 0 {
@@ -179,23 +179,23 @@ pub unsafe extern "C" fn Use_Target_Speaker(ent: *mut gentity_t, _other: *mut ge
     } else {
         // normal sound
         if ((*ent).spawnflags & 8) != 0 {
-            G_AddEvent(activator, EV_GENERAL_SOUND, (*ent).noise_index);
+            G_AddEvent(activator, EV_GENERAL_SOUND, (*ent).noise_index, g);
         } else if ((*ent).spawnflags & 4) != 0 {
-            G_AddEvent(ent, EV_GLOBAL_SOUND, (*ent).noise_index);
+            G_AddEvent(ent, EV_GLOBAL_SOUND, (*ent).noise_index, g);
         } else {
-            G_AddEvent(ent, EV_GENERAL_SOUND, (*ent).noise_index);
+            G_AddEvent(ent, EV_GENERAL_SOUND, (*ent).noise_index, g);
         }
     }
 }
 
-pub unsafe extern "C" fn SP_target_speaker(ent: *mut gentity_t) {
+pub unsafe fn SP_target_speaker(ent: *mut gentity_t, g: &mut Game) {
     let mut buffer: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
     let mut s: *mut c_char = null_mut();
 
-    G_SpawnFloat(c!("wait"), c!("0"), &mut (*ent).wait);
-    G_SpawnFloat(c!("random"), c!("0"), &mut (*ent).random);
+    G_SpawnFloat(c!("wait"), c!("0"), &mut (*ent).wait, g);
+    G_SpawnFloat(c!("random"), c!("0"), &mut (*ent).random, g);
 
-    if G_SpawnString(c!("noise"), c!("NOSOUND"), &mut s) == 0 {
+    if G_SpawnString(c!("noise"), c!("NOSOUND"), &mut s, g) == 0 {
         g_error!(c!("target_speaker without a noise key at %s"), vtos((*ent).s.origin.as_ptr()));
     }
 
@@ -241,7 +241,7 @@ pub unsafe extern "C" fn SP_target_speaker(ent: *mut gentity_t) {
 /*QUAKED target_laser (0 .5 .8) (-8 -8 -8) (8 8 8) START_ON
 When triggered, fires a laser.  You can either set a target or a direction.
 */
-pub unsafe extern "C" fn target_laser_think(self_: *mut gentity_t) {
+pub unsafe fn target_laser_think(self_: *mut gentity_t, g: &mut Game) {
     let mut end: vec3_t = [0.0; 3];
     let mut tr: trace_t;
     let mut point: vec3_t = [0.0; 3];
@@ -275,21 +275,21 @@ pub unsafe extern "C" fn target_laser_think(self_: *mut gentity_t) {
             tr.endpos.as_mut_ptr(),
             (*self_).damage,
             DAMAGE_NO_KNOCKBACK,
-            MOD_TARGET_LASER,
+            MOD_TARGET_LASER, g
         );
     }
 
     VectorCopy(tr.endpos.as_ptr(), (*self_).s.origin2.as_mut_ptr());
 
     trap_LinkEntity(&mut *self_);
-    (*self_).nextthink = level.time.wrapping_add(FRAMETIME);
+    (*self_).nextthink = g.level.time.wrapping_add(FRAMETIME);
 }
 
-pub unsafe extern "C" fn target_laser_on(self_: *mut gentity_t) {
+pub unsafe fn target_laser_on(self_: *mut gentity_t, g: &mut Game) {
     if (*self_).activator.is_null() {
         (*self_).activator = self_;
     }
-    target_laser_think(self_);
+    target_laser_think(self_, g);
 }
 
 pub unsafe extern "C" fn target_laser_off(self_: *mut gentity_t) {
@@ -297,22 +297,22 @@ pub unsafe extern "C" fn target_laser_off(self_: *mut gentity_t) {
     (*self_).nextthink = 0;
 }
 
-pub unsafe extern "C" fn target_laser_use(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
+pub unsafe fn target_laser_use(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
     (*self_).activator = activator;
     if (*self_).nextthink > 0 {
         target_laser_off(self_);
     } else {
-        target_laser_on(self_);
+        target_laser_on(self_, g);
     }
 }
 
-pub unsafe extern "C" fn target_laser_start(self_: *mut gentity_t) {
+pub unsafe fn target_laser_start(self_: *mut gentity_t, g: &mut Game) {
     let ent: *mut gentity_t;
 
     (*self_).s.eType = ET_BEAM;
 
     if !(*self_).target.is_null() {
-        ent = G_Find(null_mut(), core::mem::offset_of!(gentity_t, targetname) as c_int, (*self_).target);
+        ent = G_Find(null_mut(), core::mem::offset_of!(gentity_t, targetname) as c_int, (*self_).target, g);
         if ent.is_null() {
             g_printf!(
                 c!("%s at %s: %s is a bad target\n"),
@@ -334,41 +334,41 @@ pub unsafe extern "C" fn target_laser_start(self_: *mut gentity_t) {
     }
 
     if ((*self_).spawnflags & 1) != 0 {
-        target_laser_on(self_);
+        target_laser_on(self_, g);
     } else {
         target_laser_off(self_);
     }
 }
 
-pub unsafe extern "C" fn SP_target_laser(self_: *mut gentity_t) {
+pub unsafe fn SP_target_laser(self_: *mut gentity_t, g: &mut Game) {
     // let everything else get spawned before we start firing
     (*self_).think = Some(target_laser_start);
-    (*self_).nextthink = level.time.wrapping_add(FRAMETIME);
+    (*self_).nextthink = g.level.time.wrapping_add(FRAMETIME);
 }
 
 //==========================================================
 
-pub unsafe extern "C" fn target_teleporter_use(
-    self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t,
+pub unsafe fn target_teleporter_use(
+    self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game
 ) {
     let dest: *mut gentity_t;
 
     if (*activator).client.is_null() {
         return;
     }
-    dest = G_PickTarget((*self_).target);
+    dest = G_PickTarget((*self_).target, g);
     if dest.is_null() {
         g_printf!(c!("Couldn't find teleporter destination\n"));
         return;
     }
 
-    TeleportPlayer(activator, (*dest).s.origin.as_mut_ptr(), (*dest).s.angles.as_mut_ptr());
+    TeleportPlayer(activator, (*dest).s.origin.as_mut_ptr(), (*dest).s.angles.as_mut_ptr(), g);
 }
 
 /*QUAKED target_teleporter (1 0 0) (-8 -8 -8) (8 8 8)
 The activator will be teleported away.
 */
-pub unsafe extern "C" fn SP_target_teleporter(self_: *mut gentity_t) {
+pub unsafe fn SP_target_teleporter(self_: *mut gentity_t, _g: &mut Game) {
     if (*self_).targetname.is_null() {
         g_printf!(c!("untargeted %s at %s\n"), (*self_).classname, vtos((*self_).s.origin.as_ptr()));
     }
@@ -383,7 +383,7 @@ This doesn't perform any actions except fire its targets.
 The activator can be forced to be from a certain team.
 if RANDOM is checked, only one of the targets will be fired, not all of them
 */
-pub unsafe extern "C" fn target_relay_use(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
+pub unsafe fn target_relay_use(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
     if ((*self_).spawnflags & 1) != 0
         && !(*activator).client.is_null()
         && (*(*activator).client).sess.sessionTeam != TEAM_RED
@@ -399,18 +399,18 @@ pub unsafe extern "C" fn target_relay_use(self_: *mut gentity_t, _other: *mut ge
     if ((*self_).spawnflags & 4) != 0 {
         let ent: *mut gentity_t;
 
-        ent = G_PickTarget((*self_).target);
+        ent = G_PickTarget((*self_).target, g);
         if !ent.is_null() {
             if let Some(use_) = (*ent).use_ {
-                use_(ent, self_, activator);
+                use_(ent, self_, activator, g);
             }
         }
         return;
     }
-    G_UseTargets(self_, activator);
+    G_UseTargets(self_, activator, g);
 }
 
-pub unsafe extern "C" fn SP_target_relay(self_: *mut gentity_t) {
+pub unsafe fn SP_target_relay(self_: *mut gentity_t, _g: &mut Game) {
     (*self_).use_ = Some(target_relay_use);
 }
 
@@ -419,48 +419,48 @@ pub unsafe extern "C" fn SP_target_relay(self_: *mut gentity_t) {
 /*QUAKED target_kill (.5 .5 .5) (-8 -8 -8) (8 8 8)
 Kills the activator.
 */
-pub unsafe extern "C" fn target_kill_use(_self: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
-    G_Damage(activator, null_mut(), null_mut(), null_mut(), null_mut(), 100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG);
+pub unsafe fn target_kill_use(_self: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
+    G_Damage(activator, null_mut(), null_mut(), null_mut(), null_mut(), 100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG, g);
 }
 
-pub unsafe extern "C" fn SP_target_kill(self_: *mut gentity_t) {
+pub unsafe fn SP_target_kill(self_: *mut gentity_t, _g: &mut Game) {
     (*self_).use_ = Some(target_kill_use);
 }
 
 /*QUAKED target_position (0 0.5 0) (-4 -4 -4) (4 4 4)
 Used as a positional target for in-game calculation, like jumppad targets.
 */
-pub unsafe extern "C" fn SP_target_position(self_: *mut gentity_t) {
+pub unsafe fn SP_target_position(self_: *mut gentity_t, _g: &mut Game) {
     G_SetOrigin(self_, (*self_).s.origin.as_mut_ptr());
 }
 
 // the C reuses its parameter as the loop variable
 #[allow(unused_assignments)]
-unsafe extern "C" fn target_location_linkup(mut ent: *mut gentity_t) {
+unsafe fn target_location_linkup(mut ent: *mut gentity_t, g: &mut Game) {
     let mut i: c_int;
     let mut n: c_int;
 
-    if level.locationLinked != 0 {
+    if g.level.locationLinked != 0 {
         return;
     }
 
-    level.locationLinked = qtrue;
+    g.level.locationLinked = qtrue;
 
-    level.locationHead = null_mut();
+    g.level.locationHead = null_mut();
 
     trap_SetConfigstring(CS_LOCATIONS, c"unknown");
 
     i = 0;
     ent = g_ent(0);
     n = 1;
-    while i < level.num_entities {
+    while i < g.level.num_entities {
         if !(*ent).classname.is_null() && Q_stricmp((*ent).classname, c!("target_location")) == 0 {
             // lets overload some variables!
             (*ent).health = n; // use for location marking
             trap_SetConfigstring(CS_LOCATIONS + n, ocs((*ent).message));
             n += 1;
-            (*ent).nextTrain = level.locationHead;
-            level.locationHead = ent;
+            (*ent).nextTrain = g.level.locationHead;
+            g.level.locationHead = ent;
         }
         i += 1;
         ent = ent.add(1);
@@ -477,9 +477,9 @@ Set "count" to 0-7 for color.
 Closest target_location in sight used for the location, if none
 in site, closest in distance
 */
-pub unsafe extern "C" fn SP_target_location(self_: *mut gentity_t) {
+pub unsafe fn SP_target_location(self_: *mut gentity_t, g: &mut Game) {
     (*self_).think = Some(target_location_linkup);
-    (*self_).nextthink = level.time.wrapping_add(200); // Let them all spawn first
+    (*self_).nextthink = g.level.time.wrapping_add(200); // Let them all spawn first
 
     G_SetOrigin(self_, (*self_).s.origin.as_mut_ptr());
 }

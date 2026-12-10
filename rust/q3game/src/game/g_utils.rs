@@ -161,10 +161,10 @@ G_TeamCommand
 Broadcasts a command to only a specific team
 ================
 */
-pub unsafe extern "C" fn G_TeamCommand(team: team_t, cmd: *mut c_char) {
+pub unsafe fn G_TeamCommand(team: team_t, cmd: *mut c_char, g: &mut Game) {
     let mut i: c_int = 0;
-    while i < level.maxclients {
-        let cl = level.clients.add(i as usize);
+    while i < g.level.maxclients {
+        let cl = g.level.clients.add(i as usize);
         if (*cl).pers.connected == CON_CONNECTED {
             if (*cl).sess.sessionTeam == team {
                 trap_SendServerCommand(i, cs(va!(c!("%s"), cmd)));
@@ -186,7 +186,7 @@ NULL will be returned if the end of the list is reached.
 
 =============
 */
-pub unsafe extern "C" fn G_Find(mut from: *mut gentity_t, fieldofs: c_int, match_: *const c_char) -> *mut gentity_t {
+pub unsafe fn G_Find(mut from: *mut gentity_t, fieldofs: c_int, match_: *const c_char, g: &mut Game) -> *mut gentity_t {
     let ents = addr_of_mut!(g_entities) as *mut gentity_t;
 
     if from.is_null() {
@@ -195,7 +195,7 @@ pub unsafe extern "C" fn G_Find(mut from: *mut gentity_t, fieldofs: c_int, match
         from = from.wrapping_add(1);
     }
 
-    let end = ents.wrapping_offset(level.num_entities as isize);
+    let end = ents.wrapping_offset(g.level.num_entities as isize);
     while from < end {
         if (*from).inuse == 0 {
             from = from.add(1);
@@ -224,7 +224,7 @@ Selects a random entity from among the targets
 */
 const MAXCHOICES: usize = 32;
 
-pub unsafe extern "C" fn G_PickTarget(targetname: *mut c_char) -> *mut gentity_t {
+pub unsafe fn G_PickTarget(targetname: *mut c_char, g: &mut Game) -> *mut gentity_t {
     let mut ent: *mut gentity_t = null_mut();
     let mut num_choices: c_int = 0;
     let mut choice: [*mut gentity_t; MAXCHOICES] = [null_mut(); MAXCHOICES];
@@ -235,7 +235,7 @@ pub unsafe extern "C" fn G_PickTarget(targetname: *mut c_char) -> *mut gentity_t
     }
 
     loop {
-        ent = G_Find(ent, core::mem::offset_of!(gentity_t, targetname) as c_int, targetname);
+        ent = G_Find(ent, core::mem::offset_of!(gentity_t, targetname) as c_int, targetname, g);
         if ent.is_null() {
             break;
         }
@@ -265,13 +265,13 @@ match (string)self.target and call their .use function
 
 ==============================
 */
-pub unsafe extern "C" fn G_UseTargets(ent: *mut gentity_t, activator: *mut gentity_t) {
+pub unsafe fn G_UseTargets(ent: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
     if ent.is_null() {
         return;
     }
 
     if !(*ent).targetShaderName.is_null() && !(*ent).targetShaderNewName.is_null() {
-        let f: f32 = (level.time as f64 * 0.001) as f32;
+        let f: f32 = (g.level.time as f64 * 0.001) as f32;
         AddRemap((*ent).targetShaderName, (*ent).targetShaderNewName, f);
         trap_SetConfigstring(CS_SHADERSTATE as c_int, cs(BuildShaderStateConfig()));
     }
@@ -282,14 +282,14 @@ pub unsafe extern "C" fn G_UseTargets(ent: *mut gentity_t, activator: *mut genti
 
     let mut t: *mut gentity_t = null_mut();
     loop {
-        t = G_Find(t, core::mem::offset_of!(gentity_t, targetname) as c_int, (*ent).target);
+        t = G_Find(t, core::mem::offset_of!(gentity_t, targetname) as c_int, (*ent).target, g);
         if t.is_null() {
             break;
         }
         if t == ent {
             g_printf!(c!("WARNING: Entity used itself.\n"));
         } else if let Some(use_) = (*t).use_ {
-            use_(t, ent, activator);
+            use_(t, ent, activator, g);
         }
         if (*ent).inuse == 0 {
             g_printf!(c!("entity was removed while using targets\n"));
@@ -388,7 +388,7 @@ instead of being removed and recreated, which can cause interpolated
 angles and bad trails.
 =================
 */
-pub unsafe extern "C" fn G_Spawn() -> *mut gentity_t {
+pub unsafe fn G_Spawn(g: &mut Game) -> *mut gentity_t {
     let ents = addr_of_mut!(g_entities) as *mut gentity_t;
     let mut i: c_int;
     let mut e: *mut gentity_t;
@@ -401,7 +401,7 @@ pub unsafe extern "C" fn G_Spawn() -> *mut gentity_t {
         // override the normal minimum times before use
         e = ents.add(MAX_CLIENTS as usize);
         i = MAX_CLIENTS as c_int;
-        while i < level.num_entities {
+        while i < g.level.num_entities {
             if (*e).inuse != 0 {
                 i += 1;
                 e = e.wrapping_add(1);
@@ -411,8 +411,8 @@ pub unsafe extern "C" fn G_Spawn() -> *mut gentity_t {
             // the first couple seconds of server time can involve a lot of
             // freeing and allocating, so relax the replacement policy
             if force == 0
-                && (*e).freetime > level.startTime.wrapping_add(2000)
-                && level.time.wrapping_sub((*e).freetime) < 1000
+                && (*e).freetime > g.level.startTime.wrapping_add(2000)
+                && g.level.time.wrapping_sub((*e).freetime) < 1000
             {
                 i += 1;
                 e = e.wrapping_add(1);
@@ -440,14 +440,14 @@ pub unsafe extern "C" fn G_Spawn() -> *mut gentity_t {
     }
 
     // open up a new slot
-    level.num_entities += 1;
+    g.level.num_entities += 1;
 
     // let the server system know that there are more entities
     trap_LocateGameData(
-        level.gentities,
-        level.num_entities,
+        g.level.gentities,
+        g.level.num_entities,
         size_of::<gentity_t>() as c_int,
-        addr_of_mut!((*level.clients).ps),
+        addr_of_mut!((*g.level.clients).ps),
         size_of::<gclient_t>() as c_int,
     );
 
@@ -461,11 +461,11 @@ G_EntitiesFree
 =================
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
-pub unsafe extern "C" fn G_EntitiesFree() -> qboolean {
+pub unsafe fn G_EntitiesFree(g: &mut Game) -> qboolean {
     let ents = addr_of_mut!(g_entities) as *mut gentity_t;
     let mut e = ents.add(MAX_CLIENTS as usize);
     let mut i: c_int = MAX_CLIENTS as c_int;
-    while i < level.num_entities {
+    while i < g.level.num_entities {
         if (*e).inuse != 0 {
             i += 1;
             e = e.add(1);
@@ -484,7 +484,7 @@ G_FreeEntity
 Marks the entity as free
 =================
 */
-pub unsafe extern "C" fn G_FreeEntity(ed: *mut gentity_t) {
+pub unsafe fn G_FreeEntity(ed: *mut gentity_t, g: &mut Game) {
     trap_UnlinkEntity(&mut *ed); // unlink from world
 
     if (*ed).neverFree != 0 {
@@ -493,7 +493,7 @@ pub unsafe extern "C" fn G_FreeEntity(ed: *mut gentity_t) {
 
     memset(ed as *mut c_void, 0, size_of::<gentity_t>());
     (*ed).classname = c!("freed") as *mut c_char;
-    (*ed).freetime = level.time;
+    (*ed).freetime = g.level.time;
     (*ed).inuse = qfalse;
 }
 
@@ -506,14 +506,14 @@ The origin will be snapped to save net bandwidth, so care
 must be taken if the origin is right on a surface (snap towards start vector first)
 =================
 */
-pub unsafe extern "C" fn G_TempEntity(origin: *mut vec_t, event: c_int) -> *mut gentity_t {
+pub unsafe fn G_TempEntity(origin: *mut vec_t, event: c_int, g: &mut Game) -> *mut gentity_t {
     let mut snapped: vec3_t = [0.0; 3];
 
-    let e = G_Spawn();
+    let e = G_Spawn(g);
     (*e).s.eType = (ET_EVENTS as c_int).wrapping_add(event);
 
     (*e).classname = c!("tempEntity") as *mut c_char;
-    (*e).eventTime = level.time;
+    (*e).eventTime = g.level.time;
     (*e).freeAfterEvent = qtrue;
 
     VectorCopy(origin, snapped.as_mut_ptr());
@@ -542,7 +542,7 @@ Kills all entities that would touch the proposed new positioning
 of ent.  Ent should be unlinked before calling this!
 =================
 */
-pub unsafe extern "C" fn G_KillBox(ent: *mut gentity_t) {
+pub unsafe fn G_KillBox(ent: *mut gentity_t, g: &mut Game) {
     let mut touch = [0 as c_int; MAX_GENTITIES as usize];
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
@@ -561,7 +561,7 @@ pub unsafe extern "C" fn G_KillBox(ent: *mut gentity_t) {
         }
 
         // nail it
-        G_Damage(hit, ent, ent, null_mut(), null_mut(), 100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG as c_int);
+        G_Damage(hit, ent, ent, null_mut(), null_mut(), 100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG as c_int, g);
     }
 }
 
@@ -590,7 +590,7 @@ G_AddEvent
 Adds an event+parm and twiddles the event counter
 ===============
 */
-pub unsafe extern "C" fn G_AddEvent(ent: *mut gentity_t, event: c_int, eventParm: c_int) {
+pub unsafe fn G_AddEvent(ent: *mut gentity_t, event: c_int, eventParm: c_int, g: &mut Game) {
     let mut bits: c_int;
 
     if event == 0 {
@@ -605,14 +605,14 @@ pub unsafe extern "C" fn G_AddEvent(ent: *mut gentity_t, event: c_int, eventParm
         bits = (bits + EV_EVENT_BIT1) & EV_EVENT_BITS;
         (*cl).ps.externalEvent = event | bits;
         (*cl).ps.externalEventParm = eventParm;
-        (*cl).ps.externalEventTime = level.time;
+        (*cl).ps.externalEventTime = g.level.time;
     } else {
         bits = (*ent).s.event & EV_EVENT_BITS;
         bits = (bits + EV_EVENT_BIT1) & EV_EVENT_BITS;
         (*ent).s.event = event | bits;
         (*ent).s.eventParm = eventParm;
     }
-    (*ent).eventTime = level.time;
+    (*ent).eventTime = g.level.time;
 }
 
 /*
@@ -620,8 +620,8 @@ pub unsafe extern "C" fn G_AddEvent(ent: *mut gentity_t, event: c_int, eventParm
 G_Sound
 =============
 */
-pub unsafe extern "C" fn G_Sound(ent: *mut gentity_t, _channel: c_int, soundIndex: c_int) {
-    let te = G_TempEntity((*ent).r.currentOrigin.as_mut_ptr(), EV_GENERAL_SOUND as c_int);
+pub unsafe fn G_Sound(ent: *mut gentity_t, _channel: c_int, soundIndex: c_int, g: &mut Game) {
+    let te = G_TempEntity((*ent).r.currentOrigin.as_mut_ptr(), EV_GENERAL_SOUND as c_int, g);
     (*te).s.eventParm = soundIndex;
 }
 

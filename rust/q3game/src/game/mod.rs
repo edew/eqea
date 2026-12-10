@@ -8,9 +8,12 @@
 //!   one module named after it with `_h` (g_local.h is `g_local_h`). Each
 //!   module starts with `use super::*;`: this file re-exports every module,
 //!   so the C's global names resolve as they do in C.
-//! - A C function with external linkage is `pub unsafe extern "C" fn` with
-//!   the C's name and signature; a `static` C function is a private
-//!   `unsafe fn`. Globals with external linkage are `pub static mut`.
+//! - A C function with external linkage is `pub unsafe fn` with the C's
+//!   name and signature; a `static` C function is a private `unsafe fn`.
+//! - The module's state is g_main's [`g_main::Game`], in one static
+//!   (`GAME`) that vmMain borrows; every function that touches it takes it
+//!   as its last parameter, `g: &mut Game` (the callbacks in gentity_t
+//!   too). The globals not moved into it yet are `pub static mut`.
 //!   Nothing is `#[no_mangle]`: the engine (qcommon's VM_Create) and the
 //!   comparison tests (rust/q3ref-game) link the module and take what they
 //!   use by path (dllEntry and vmMain from the crate root), so rustc's
@@ -32,6 +35,7 @@ pub use q3shared::libc::*;
 pub use q3shared::q_math::*;
 pub use q3shared::q_shared::*;
 pub use q3shared::{c, c_dtoi, c_ftoi, Fmt};
+pub use q3shared::global::Global;
 
 // The module's C variadics (g_main.c's G_Printf, G_Error, G_LogPrintf, Com_Printf
 // and Com_Error, g_team.c's PrintMsg, ai_main.c's BotAI_Print and
@@ -50,9 +54,18 @@ macro_rules! g_error {
     };
 }
 macro_rules! g_logprintf {
-    ($($t:tt)*) => {
-        $crate::game::g_main::G_LogPrintf_fmt(q3shared::cfmt!($($t)*))
-    };
+    ($g:expr, $($t:tt)*) => {{
+        // G_LogPrintf's vsnprintf into string + 7, sizeof(string) - 7
+        let mut __text = [0 as ::std::ffi::c_char; 1024 - 7];
+        (q3shared::cfmt!($($t)*))(__text.as_mut_ptr(), __text.len());
+        $crate::game::g_main::G_LogPrintf_fmt(
+            &mut |b: *mut ::std::ffi::c_char, n: usize| {
+                ::std::ptr::copy_nonoverlapping(__text.as_ptr(), b, n.min(__text.len()));
+                $crate::game::strlen(__text.as_ptr()) as ::std::ffi::c_int
+            },
+            $g,
+        )
+    }};
 }
 macro_rules! com_printf {
     ($($t:tt)*) => {

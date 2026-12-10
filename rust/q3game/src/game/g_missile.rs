@@ -25,14 +25,14 @@ G_BounceMissile
 
 ================
 */
-pub unsafe extern "C" fn G_BounceMissile(ent: *mut gentity_t, trace: *mut trace_t) {
+pub unsafe fn G_BounceMissile(ent: *mut gentity_t, trace: *mut trace_t, g: &mut Game) {
     let mut velocity: vec3_t = [0.0; 3];
     let dot: f32;
     let hitTime: c_int;
 
     // reflect the velocity on the trace plane
     hitTime = c_ftoi(
-        level.previousTime as f32 + level.time.wrapping_sub(level.previousTime) as f32 * (*trace).fraction,
+        g.level.previousTime as f32 + g.level.time.wrapping_sub(g.level.previousTime) as f32 * (*trace).fraction,
     );
     BG_EvaluateTrajectoryDelta(&(*ent).s.pos, hitTime, velocity.as_mut_ptr());
     dot = DotProduct(velocity.as_ptr(), (*trace).plane.normal.as_ptr());
@@ -49,7 +49,7 @@ pub unsafe extern "C" fn G_BounceMissile(ent: *mut gentity_t, trace: *mut trace_
 
     VectorAdd((*ent).r.currentOrigin.as_ptr(), (*trace).plane.normal.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
     VectorCopy((*ent).r.currentOrigin.as_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
-    (*ent).s.pos.trTime = level.time;
+    (*ent).s.pos.trTime = g.level.time;
 }
 
 /*
@@ -59,11 +59,11 @@ G_ExplodeMissile
 Explode a missile without an impact
 ================
 */
-pub unsafe extern "C" fn G_ExplodeMissile(ent: *mut gentity_t) {
+pub unsafe fn G_ExplodeMissile(ent: *mut gentity_t, g: &mut Game) {
     let mut dir: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
 
-    BG_EvaluateTrajectory(&(*ent).s.pos, level.time, origin.as_mut_ptr());
+    BG_EvaluateTrajectory(&(*ent).s.pos, g.level.time, origin.as_mut_ptr());
     SnapVector(origin.as_mut_ptr());
     G_SetOrigin(ent, origin.as_mut_ptr());
 
@@ -73,7 +73,7 @@ pub unsafe extern "C" fn G_ExplodeMissile(ent: *mut gentity_t) {
     dir[2] = 1.0;
 
     (*ent).s.eType = ET_GENERAL;
-    G_AddEvent(ent, EV_MISSILE_MISS, DirToByte(dir.as_mut_ptr()));
+    G_AddEvent(ent, EV_MISSILE_MISS, DirToByte(dir.as_mut_ptr()), g);
 
     (*ent).freeAfterEvent = qtrue;
 
@@ -85,7 +85,7 @@ pub unsafe extern "C" fn G_ExplodeMissile(ent: *mut gentity_t) {
             (*ent).splashDamage as f32,
             (*ent).splashRadius as f32,
             ent,
-            (*ent).splashMethodOfDeath,
+            (*ent).splashMethodOfDeath, g
         ) != 0
         {
             let c = g_entities[(*ent).r.ownerNum as usize].client;
@@ -102,11 +102,11 @@ ProximityMine_Explode
 ================
 */
 #[cfg(missionpack)]
-unsafe extern "C" fn ProximityMine_Explode(mine: *mut gentity_t) {
-    G_ExplodeMissile(mine);
+unsafe fn ProximityMine_Explode(mine: *mut gentity_t, g: &mut Game) {
+    G_ExplodeMissile(mine, g);
     // if the prox mine has a trigger free it
     if !(*mine).activator.is_null() {
-        G_FreeEntity((*mine).activator);
+        G_FreeEntity((*mine).activator, g);
         (*mine).activator = null_mut();
     }
 }
@@ -117,11 +117,11 @@ ProximityMine_Die
 ================
 */
 #[cfg(missionpack)]
-unsafe extern "C" fn ProximityMine_Die(
-    ent: *mut gentity_t, _inflictor: *mut gentity_t, _attacker: *mut gentity_t, _damage: c_int, _mod: c_int,
+unsafe fn ProximityMine_Die(
+    ent: *mut gentity_t, _inflictor: *mut gentity_t, _attacker: *mut gentity_t, _damage: c_int, _mod: c_int, g: &mut Game
 ) {
     (*ent).think = Some(ProximityMine_Explode);
-    (*ent).nextthink = level.time.wrapping_add(1);
+    (*ent).nextthink = g.level.time.wrapping_add(1);
 }
 
 /*
@@ -130,7 +130,7 @@ ProximityMine_Trigger
 ================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn ProximityMine_Trigger(trigger: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
+pub unsafe fn ProximityMine_Trigger(trigger: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t, g: &mut Game) {
     let mut v: vec3_t = [0.0; 3];
     let mine: *mut gentity_t;
 
@@ -159,10 +159,10 @@ pub unsafe extern "C" fn ProximityMine_Trigger(trigger: *mut gentity_t, other: *
     // trigger the mine!
     mine = (*trigger).parent;
     (*mine).s.loopSound = 0;
-    G_AddEvent(mine, EV_PROXIMITY_MINE_TRIGGER, 0);
-    (*mine).nextthink = level.time.wrapping_add(500);
+    G_AddEvent(mine, EV_PROXIMITY_MINE_TRIGGER, 0, g);
+    (*mine).nextthink = g.level.time.wrapping_add(500);
 
-    G_FreeEntity(trigger);
+    G_FreeEntity(trigger, g);
 }
 
 /*
@@ -171,12 +171,12 @@ ProximityMine_Activate
 ================
 */
 #[cfg(missionpack)]
-unsafe extern "C" fn ProximityMine_Activate(ent: *mut gentity_t) {
+unsafe fn ProximityMine_Activate(ent: *mut gentity_t, g: &mut Game) {
     let trigger: *mut gentity_t;
     let r: f32;
 
     (*ent).think = Some(ProximityMine_Explode);
-    (*ent).nextthink = level.time.wrapping_add(g_proxMineTimeout.integer);
+    (*ent).nextthink = g.level.time.wrapping_add(g_proxMineTimeout.integer);
 
     (*ent).takedamage = qtrue;
     (*ent).health = 1;
@@ -185,7 +185,7 @@ unsafe extern "C" fn ProximityMine_Activate(ent: *mut gentity_t) {
     (*ent).s.loopSound = G_SoundIndex(c!("sound/weapons/proxmine/wstbtick.wav") as *mut c_char);
 
     // build the proximity trigger
-    trigger = G_Spawn();
+    trigger = G_Spawn(g);
 
     (*trigger).classname = c!("proxmine_trigger") as *mut c_char;
 
@@ -211,13 +211,13 @@ ProximityMine_ExplodeOnPlayer
 ================
 */
 #[cfg(missionpack)]
-unsafe extern "C" fn ProximityMine_ExplodeOnPlayer(mine: *mut gentity_t) {
+unsafe fn ProximityMine_ExplodeOnPlayer(mine: *mut gentity_t, g: &mut Game) {
     let player: *mut gentity_t;
 
     player = (*mine).enemy;
     (*(*player).client).ps.eFlags &= !EF_TICKING;
 
-    if (*(*player).client).invulnerabilityTime > level.time {
+    if (*(*player).client).invulnerabilityTime > g.level.time {
         G_Damage(
             player,
             (*mine).parent,
@@ -226,16 +226,16 @@ unsafe extern "C" fn ProximityMine_ExplodeOnPlayer(mine: *mut gentity_t) {
             (*mine).s.origin.as_mut_ptr(),
             1000,
             DAMAGE_NO_KNOCKBACK,
-            MOD_JUICED,
+            MOD_JUICED, g
         );
         (*(*player).client).invulnerabilityTime = 0;
-        G_TempEntity((*(*player).client).ps.origin.as_mut_ptr(), EV_JUICED);
+        G_TempEntity((*(*player).client).ps.origin.as_mut_ptr(), EV_JUICED, g);
     } else {
         G_SetOrigin(mine, (*player).s.pos.trBase.as_mut_ptr());
         // make sure the explosion gets to the client
         (*mine).r.svFlags &= !SVF_NOCLIENT;
         (*mine).splashMethodOfDeath = MOD_PROXIMITY_MINE;
-        G_ExplodeMissile(mine);
+        G_ExplodeMissile(mine, g);
     }
 }
 
@@ -245,19 +245,19 @@ ProximityMine_Player
 ================
 */
 #[cfg(missionpack)]
-unsafe fn ProximityMine_Player(mine: *mut gentity_t, player: *mut gentity_t) {
+unsafe fn ProximityMine_Player(mine: *mut gentity_t, player: *mut gentity_t, g: &mut Game) {
     if (*mine).s.eFlags & EF_NODRAW != 0 {
         return;
     }
 
-    G_AddEvent(mine, EV_PROXIMITY_MINE_STICK, 0);
+    G_AddEvent(mine, EV_PROXIMITY_MINE_STICK, 0, g);
 
     if (*player).s.eFlags & EF_TICKING != 0 {
         let act = (*player).activator;
         (*act).splashDamage = (*act).splashDamage.wrapping_add((*mine).splashDamage);
         (*act).splashRadius = c_dtoi((*act).splashRadius as f64 * 1.50);
         (*mine).think = Some(G_FreeEntity);
-        (*mine).nextthink = level.time;
+        (*mine).nextthink = g.level.time;
         return;
     }
 
@@ -271,10 +271,10 @@ unsafe fn ProximityMine_Player(mine: *mut gentity_t, player: *mut gentity_t) {
 
     (*mine).enemy = player;
     (*mine).think = Some(ProximityMine_ExplodeOnPlayer);
-    if (*(*player).client).invulnerabilityTime > level.time {
-        (*mine).nextthink = level.time.wrapping_add(2 * 1000);
+    if (*(*player).client).invulnerabilityTime > g.level.time {
+        (*mine).nextthink = g.level.time.wrapping_add(2 * 1000);
     } else {
-        (*mine).nextthink = level.time.wrapping_add(10 * 1000);
+        (*mine).nextthink = g.level.time.wrapping_add(10 * 1000);
     }
 }
 
@@ -283,7 +283,7 @@ unsafe fn ProximityMine_Player(mine: *mut gentity_t, player: *mut gentity_t) {
 G_MissileImpact
 ================
 */
-pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t) {
+pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut Game) {
     let other: *mut gentity_t;
     let mut hitClient: qboolean = qfalse;
     #[cfg(missionpack)]
@@ -298,8 +298,8 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
 
     // check for bounce
     if (*other).takedamage == 0 && ((*ent).s.eFlags & (EF_BOUNCE | EF_BOUNCE_HALF)) != 0 {
-        G_BounceMissile(ent, trace);
-        G_AddEvent(ent, EV_GRENADE_BOUNCE, 0);
+        G_BounceMissile(ent, trace, g);
+        G_AddEvent(ent, EV_GRENADE_BOUNCE, 0, g);
         return;
     }
 
@@ -307,7 +307,7 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
     {
         if (*other).takedamage != 0 {
             if (*ent).s.weapon != WP_PROX_LAUNCHER {
-                if !(*other).client.is_null() && (*(*other).client).invulnerabilityTime > level.time {
+                if !(*other).client.is_null() && (*(*other).client).invulnerabilityTime > g.level.time {
                     //
                     VectorCopy((*ent).s.pos.trDelta.as_ptr(), forward.as_mut_ptr());
                     VectorNormalize(forward.as_mut_ptr());
@@ -316,13 +316,13 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
                         forward.as_mut_ptr(),
                         (*ent).s.pos.trBase.as_mut_ptr(),
                         impactpoint.as_mut_ptr(),
-                        bouncedir.as_mut_ptr(),
+                        bouncedir.as_mut_ptr(), g
                     ) != 0
                     {
                         VectorCopy(bouncedir.as_ptr(), (*trace).plane.normal.as_mut_ptr());
                         eFlags = (*ent).s.eFlags & EF_BOUNCE_HALF;
                         (*ent).s.eFlags &= !EF_BOUNCE_HALF;
-                        G_BounceMissile(ent, trace);
+                        G_BounceMissile(ent, trace, g);
                         (*ent).s.eFlags |= eFlags;
                     }
                     (*ent).target_ent = other;
@@ -342,7 +342,7 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
                 (*(*owner).client).accuracy_hits = (*(*owner).client).accuracy_hits.wrapping_add(1);
                 hitClient = qtrue;
             }
-            BG_EvaluateTrajectoryDelta(&(*ent).s.pos, level.time, velocity.as_mut_ptr());
+            BG_EvaluateTrajectoryDelta(&(*ent).s.pos, g.level.time, velocity.as_mut_ptr());
             if VectorLength(velocity.as_ptr()) == 0.0 {
                 velocity[2] = 1.0; // stepped on a grenade
             }
@@ -354,7 +354,7 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
                 (*ent).s.origin.as_mut_ptr(),
                 (*ent).damage,
                 0,
-                (*ent).methodOfDeath,
+                (*ent).methodOfDeath, g
             );
         }
     }
@@ -368,7 +368,7 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
 
             // if it's a player, stick it on to them (flag them and remove this entity)
             if (*other).s.eType == ET_PLAYER && (*other).health > 0 {
-                ProximityMine_Player(ent, other);
+                ProximityMine_Player(ent, other, g);
                 return;
             }
 
@@ -377,10 +377,10 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
             (*ent).s.pos.trType = TR_STATIONARY;
             VectorClear((*ent).s.pos.trDelta.as_mut_ptr());
 
-            G_AddEvent(ent, EV_PROXIMITY_MINE_STICK, (*trace).surfaceFlags);
+            G_AddEvent(ent, EV_PROXIMITY_MINE_STICK, (*trace).surfaceFlags, g);
 
             (*ent).think = Some(ProximityMine_Activate);
-            (*ent).nextthink = level.time.wrapping_add(2000);
+            (*ent).nextthink = g.level.time.wrapping_add(2000);
 
             vectoangles((*trace).plane.normal.as_ptr(), (*ent).s.angles.as_mut_ptr());
             (*ent).s.angles[0] += 90.0;
@@ -401,9 +401,9 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
         let nent: *mut gentity_t;
         let mut v: vec3_t = [0.0; 3];
 
-        nent = G_Spawn();
+        nent = G_Spawn(g);
         if (*other).takedamage != 0 && !(*other).client.is_null() {
-            G_AddEvent(nent, EV_MISSILE_HIT, DirToByte((*trace).plane.normal.as_mut_ptr()));
+            G_AddEvent(nent, EV_MISSILE_HIT, DirToByte((*trace).plane.normal.as_mut_ptr()), g);
             (*nent).s.otherEntityNum = (*other).s.number;
 
             (*ent).enemy = other;
@@ -416,7 +416,7 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
             SnapVectorTowards(v.as_mut_ptr(), (*ent).s.pos.trBase.as_mut_ptr()); // save net bandwidth
         } else {
             VectorCopy((*trace).endpos.as_ptr(), v.as_mut_ptr());
-            G_AddEvent(nent, EV_MISSILE_MISS, DirToByte((*trace).plane.normal.as_mut_ptr()));
+            G_AddEvent(nent, EV_MISSILE_MISS, DirToByte((*trace).plane.normal.as_mut_ptr()), g);
             (*ent).enemy = null_mut();
         }
 
@@ -431,7 +431,7 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
         G_SetOrigin(nent, v.as_mut_ptr());
 
         (*ent).think = Some(Weapon_HookThink);
-        (*ent).nextthink = level.time.wrapping_add(FRAMETIME);
+        (*ent).nextthink = g.level.time.wrapping_add(FRAMETIME);
 
         (*(*(*ent).parent).client).ps.pm_flags |= PMF_GRAPPLE_PULL;
         VectorCopy((*ent).r.currentOrigin.as_ptr(), (*(*(*ent).parent).client).ps.grapplePoint.as_mut_ptr());
@@ -446,12 +446,12 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
     // one, rather than changing the missile into the explosion?
 
     if (*other).takedamage != 0 && !(*other).client.is_null() {
-        G_AddEvent(ent, EV_MISSILE_HIT, DirToByte((*trace).plane.normal.as_mut_ptr()));
+        G_AddEvent(ent, EV_MISSILE_HIT, DirToByte((*trace).plane.normal.as_mut_ptr()), g);
         (*ent).s.otherEntityNum = (*other).s.number;
     } else if (*trace).surfaceFlags & SURF_METALSTEPS != 0 {
-        G_AddEvent(ent, EV_MISSILE_MISS_METAL, DirToByte((*trace).plane.normal.as_mut_ptr()));
+        G_AddEvent(ent, EV_MISSILE_MISS_METAL, DirToByte((*trace).plane.normal.as_mut_ptr()), g);
     } else {
-        G_AddEvent(ent, EV_MISSILE_MISS, DirToByte((*trace).plane.normal.as_mut_ptr()));
+        G_AddEvent(ent, EV_MISSILE_MISS, DirToByte((*trace).plane.normal.as_mut_ptr()), g);
     }
 
     (*ent).freeAfterEvent = qtrue;
@@ -471,7 +471,7 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
             (*ent).splashDamage as f32,
             (*ent).splashRadius as f32,
             other,
-            (*ent).splashMethodOfDeath,
+            (*ent).splashMethodOfDeath, g
         ) != 0
         {
             if hitClient == 0 {
@@ -489,13 +489,13 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
 G_RunMissile
 ================
 */
-pub unsafe extern "C" fn G_RunMissile(ent: *mut gentity_t) {
+pub unsafe fn G_RunMissile(ent: *mut gentity_t, g: &mut Game) {
     let mut origin: vec3_t = [0.0; 3];
     let mut tr: trace_t;
     let passent: c_int;
 
     // get current position
-    BG_EvaluateTrajectory(&(*ent).s.pos, level.time, origin.as_mut_ptr());
+    BG_EvaluateTrajectory(&(*ent).s.pos, g.level.time, origin.as_mut_ptr());
 
     // if this missile bounced off an invulnerability sphere
     #[cfg(missionpack)]
@@ -535,10 +535,10 @@ pub unsafe extern "C" fn G_RunMissile(ent: *mut gentity_t) {
             {
                 (*(*(*ent).parent).client).hook = null_mut();
             }
-            G_FreeEntity(ent);
+            G_FreeEntity(ent, g);
             return;
         }
-        G_MissileImpact(ent, &mut tr);
+        G_MissileImpact(ent, &mut tr, g);
         if (*ent).s.eType != ET_MISSILE {
             return; // exploded
         }
@@ -555,7 +555,7 @@ pub unsafe extern "C" fn G_RunMissile(ent: *mut gentity_t) {
         }
     }
     // check think function after bouncing
-    G_RunThink(ent);
+    G_RunThink(ent, g);
 }
 
 //=============================================================================
@@ -566,14 +566,14 @@ fire_plasma
 
 =================
 */
-pub unsafe extern "C" fn fire_plasma(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t) -> *mut gentity_t {
+pub unsafe fn fire_plasma(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t, g: &mut Game) -> *mut gentity_t {
     let bolt: *mut gentity_t;
 
     VectorNormalize(dir);
 
-    bolt = G_Spawn();
+    bolt = G_Spawn(g);
     (*bolt).classname = c!("plasma") as *mut c_char;
-    (*bolt).nextthink = level.time.wrapping_add(10000);
+    (*bolt).nextthink = g.level.time.wrapping_add(10000);
     (*bolt).think = Some(G_ExplodeMissile);
     (*bolt).s.eType = ET_MISSILE;
     (*bolt).r.svFlags = SVF_USE_CURRENT_ORIGIN;
@@ -589,7 +589,7 @@ pub unsafe extern "C" fn fire_plasma(self_: *mut gentity_t, start: *mut vec_t, d
     (*bolt).target_ent = null_mut();
 
     (*bolt).s.pos.trType = TR_LINEAR;
-    (*bolt).s.pos.trTime = level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
+    (*bolt).s.pos.trTime = g.level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
     VectorCopy(start, (*bolt).s.pos.trBase.as_mut_ptr());
     VectorScale(dir, 2000.0, (*bolt).s.pos.trDelta.as_mut_ptr());
     SnapVector((*bolt).s.pos.trDelta.as_mut_ptr()); // save net bandwidth
@@ -606,14 +606,14 @@ pub unsafe extern "C" fn fire_plasma(self_: *mut gentity_t, start: *mut vec_t, d
 fire_grenade
 =================
 */
-pub unsafe extern "C" fn fire_grenade(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t) -> *mut gentity_t {
+pub unsafe fn fire_grenade(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t, g: &mut Game) -> *mut gentity_t {
     let bolt: *mut gentity_t;
 
     VectorNormalize(dir);
 
-    bolt = G_Spawn();
+    bolt = G_Spawn(g);
     (*bolt).classname = c!("grenade") as *mut c_char;
-    (*bolt).nextthink = level.time.wrapping_add(2500);
+    (*bolt).nextthink = g.level.time.wrapping_add(2500);
     (*bolt).think = Some(G_ExplodeMissile);
     (*bolt).s.eType = ET_MISSILE;
     (*bolt).r.svFlags = SVF_USE_CURRENT_ORIGIN;
@@ -630,7 +630,7 @@ pub unsafe extern "C" fn fire_grenade(self_: *mut gentity_t, start: *mut vec_t, 
     (*bolt).target_ent = null_mut();
 
     (*bolt).s.pos.trType = TR_GRAVITY;
-    (*bolt).s.pos.trTime = level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
+    (*bolt).s.pos.trTime = g.level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
     VectorCopy(start, (*bolt).s.pos.trBase.as_mut_ptr());
     VectorScale(dir, 700.0, (*bolt).s.pos.trDelta.as_mut_ptr());
     SnapVector((*bolt).s.pos.trDelta.as_mut_ptr()); // save net bandwidth
@@ -647,14 +647,14 @@ pub unsafe extern "C" fn fire_grenade(self_: *mut gentity_t, start: *mut vec_t, 
 fire_bfg
 =================
 */
-pub unsafe extern "C" fn fire_bfg(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t) -> *mut gentity_t {
+pub unsafe fn fire_bfg(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t, g: &mut Game) -> *mut gentity_t {
     let bolt: *mut gentity_t;
 
     VectorNormalize(dir);
 
-    bolt = G_Spawn();
+    bolt = G_Spawn(g);
     (*bolt).classname = c!("bfg") as *mut c_char;
-    (*bolt).nextthink = level.time.wrapping_add(10000);
+    (*bolt).nextthink = g.level.time.wrapping_add(10000);
     (*bolt).think = Some(G_ExplodeMissile);
     (*bolt).s.eType = ET_MISSILE;
     (*bolt).r.svFlags = SVF_USE_CURRENT_ORIGIN;
@@ -670,7 +670,7 @@ pub unsafe extern "C" fn fire_bfg(self_: *mut gentity_t, start: *mut vec_t, dir:
     (*bolt).target_ent = null_mut();
 
     (*bolt).s.pos.trType = TR_LINEAR;
-    (*bolt).s.pos.trTime = level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
+    (*bolt).s.pos.trTime = g.level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
     VectorCopy(start, (*bolt).s.pos.trBase.as_mut_ptr());
     VectorScale(dir, 2000.0, (*bolt).s.pos.trDelta.as_mut_ptr());
     SnapVector((*bolt).s.pos.trDelta.as_mut_ptr()); // save net bandwidth
@@ -686,14 +686,14 @@ pub unsafe extern "C" fn fire_bfg(self_: *mut gentity_t, start: *mut vec_t, dir:
 fire_rocket
 =================
 */
-pub unsafe extern "C" fn fire_rocket(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t) -> *mut gentity_t {
+pub unsafe fn fire_rocket(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t, g: &mut Game) -> *mut gentity_t {
     let bolt: *mut gentity_t;
 
     VectorNormalize(dir);
 
-    bolt = G_Spawn();
+    bolt = G_Spawn(g);
     (*bolt).classname = c!("rocket") as *mut c_char;
-    (*bolt).nextthink = level.time.wrapping_add(15000);
+    (*bolt).nextthink = g.level.time.wrapping_add(15000);
     (*bolt).think = Some(G_ExplodeMissile);
     (*bolt).s.eType = ET_MISSILE;
     (*bolt).r.svFlags = SVF_USE_CURRENT_ORIGIN;
@@ -709,7 +709,7 @@ pub unsafe extern "C" fn fire_rocket(self_: *mut gentity_t, start: *mut vec_t, d
     (*bolt).target_ent = null_mut();
 
     (*bolt).s.pos.trType = TR_LINEAR;
-    (*bolt).s.pos.trTime = level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
+    (*bolt).s.pos.trTime = g.level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
     VectorCopy(start, (*bolt).s.pos.trBase.as_mut_ptr());
     VectorScale(dir, 900.0, (*bolt).s.pos.trDelta.as_mut_ptr());
     SnapVector((*bolt).s.pos.trDelta.as_mut_ptr()); // save net bandwidth
@@ -723,14 +723,14 @@ pub unsafe extern "C" fn fire_rocket(self_: *mut gentity_t, start: *mut vec_t, d
 fire_grapple
 =================
 */
-pub unsafe extern "C" fn fire_grapple(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t) -> *mut gentity_t {
+pub unsafe fn fire_grapple(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t, g: &mut Game) -> *mut gentity_t {
     let hook: *mut gentity_t;
 
     VectorNormalize(dir);
 
-    hook = G_Spawn();
+    hook = G_Spawn(g);
     (*hook).classname = c!("hook") as *mut c_char;
-    (*hook).nextthink = level.time.wrapping_add(10000);
+    (*hook).nextthink = g.level.time.wrapping_add(10000);
     (*hook).think = Some(Weapon_HookFree);
     (*hook).s.eType = ET_MISSILE;
     (*hook).r.svFlags = SVF_USE_CURRENT_ORIGIN;
@@ -742,7 +742,7 @@ pub unsafe extern "C" fn fire_grapple(self_: *mut gentity_t, start: *mut vec_t, 
     (*hook).target_ent = null_mut();
 
     (*hook).s.pos.trType = TR_LINEAR;
-    (*hook).s.pos.trTime = level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
+    (*hook).s.pos.trTime = g.level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
     (*hook).s.otherEntityNum = (*self_).s.number; // use to match beam in client
     VectorCopy(start, (*hook).s.pos.trBase.as_mut_ptr());
     VectorScale(dir, 800.0, (*hook).s.pos.trDelta.as_mut_ptr());
@@ -763,8 +763,8 @@ fire_nail
 const NAILGUN_SPREAD: c_int = 500;
 
 #[cfg(missionpack)]
-pub unsafe extern "C" fn fire_nail(
-    self_: *mut gentity_t, start: *mut vec_t, forward: *mut vec_t, right: *mut vec_t, up: *mut vec_t,
+pub unsafe fn fire_nail(
+    self_: *mut gentity_t, start: *mut vec_t, forward: *mut vec_t, right: *mut vec_t, up: *mut vec_t, g: &mut Game
 ) -> *mut gentity_t {
     let bolt: *mut gentity_t;
     let mut dir: vec3_t = [0.0; 3];
@@ -773,9 +773,9 @@ pub unsafe extern "C" fn fire_nail(
     let u: f32;
     let scale: f32;
 
-    bolt = G_Spawn();
+    bolt = G_Spawn(g);
     (*bolt).classname = c!("nail") as *mut c_char;
-    (*bolt).nextthink = level.time.wrapping_add(10000);
+    (*bolt).nextthink = g.level.time.wrapping_add(10000);
     (*bolt).think = Some(G_ExplodeMissile);
     (*bolt).s.eType = ET_MISSILE;
     (*bolt).r.svFlags = SVF_USE_CURRENT_ORIGIN;
@@ -788,7 +788,7 @@ pub unsafe extern "C" fn fire_nail(
     (*bolt).target_ent = null_mut();
 
     (*bolt).s.pos.trType = TR_LINEAR;
-    (*bolt).s.pos.trTime = level.time;
+    (*bolt).s.pos.trTime = g.level.time;
     VectorCopy(start, (*bolt).s.pos.trBase.as_mut_ptr());
 
     r = (random() as f64 * M_PI * 2.0f32 as f64) as f32;
@@ -815,14 +815,14 @@ fire_prox
 =================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn fire_prox(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t) -> *mut gentity_t {
+pub unsafe fn fire_prox(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t, g: &mut Game) -> *mut gentity_t {
     let bolt: *mut gentity_t;
 
     VectorNormalize(dir);
 
-    bolt = G_Spawn();
+    bolt = G_Spawn(g);
     (*bolt).classname = c!("prox mine") as *mut c_char;
-    (*bolt).nextthink = level.time.wrapping_add(3000);
+    (*bolt).nextthink = g.level.time.wrapping_add(3000);
     (*bolt).think = Some(G_ExplodeMissile);
     (*bolt).s.eType = ET_MISSILE;
     (*bolt).r.svFlags = SVF_USE_CURRENT_ORIGIN;
@@ -845,7 +845,7 @@ pub unsafe extern "C" fn fire_prox(self_: *mut gentity_t, start: *mut vec_t, dir
     (*bolt).s.generic1 = (*(*self_).client).sess.sessionTeam;
 
     (*bolt).s.pos.trType = TR_GRAVITY;
-    (*bolt).s.pos.trTime = level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
+    (*bolt).s.pos.trTime = g.level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
     VectorCopy(start, (*bolt).s.pos.trBase.as_mut_ptr());
     VectorScale(dir, 700.0, (*bolt).s.pos.trDelta.as_mut_ptr());
     SnapVector((*bolt).s.pos.trDelta.as_mut_ptr()); // save net bandwidth

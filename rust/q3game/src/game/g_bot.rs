@@ -231,7 +231,7 @@ unsafe fn PlayerIntroSound(modelAndSkin: *const c_char) {
 G_AddRandomBot
 ===============
 */
-pub unsafe extern "C" fn G_AddRandomBot(team: c_int) {
+pub unsafe fn G_AddRandomBot(team: c_int, g: &mut Game) {
     let mut i: c_int;
     let mut n: c_int;
     let mut num: c_int;
@@ -248,7 +248,7 @@ pub unsafe extern "C" fn G_AddRandomBot(team: c_int) {
         //
         i = 0;
         while i < g_maxclients.integer {
-            cl = level.clients.offset(i as isize);
+            cl = g.level.clients.offset(i as isize);
             if (*cl).pers.connected != CON_CONNECTED {
                 i += 1;
                 continue;
@@ -278,7 +278,7 @@ pub unsafe extern "C" fn G_AddRandomBot(team: c_int) {
         //
         i = 0;
         while i < g_maxclients.integer {
-            cl = level.clients.offset(i as isize);
+            cl = g.level.clients.offset(i as isize);
             if (*cl).pers.connected != CON_CONNECTED {
                 i += 1;
                 continue;
@@ -323,14 +323,14 @@ pub unsafe extern "C" fn G_AddRandomBot(team: c_int) {
 G_RemoveRandomBot
 ===============
 */
-pub unsafe extern "C" fn G_RemoveRandomBot(team: c_int) -> c_int {
+pub unsafe fn G_RemoveRandomBot(team: c_int, g: &mut Game) -> c_int {
     let mut i: c_int;
     let mut netname = [0 as c_char; 36];
     let mut cl: *mut gclient_t;
 
     i = 0;
     while i < g_maxclients.integer {
-        cl = level.clients.offset(i as isize);
+        cl = g.level.clients.offset(i as isize);
         if (*cl).pers.connected != CON_CONNECTED {
             i += 1;
             continue;
@@ -356,7 +356,7 @@ pub unsafe extern "C" fn G_RemoveRandomBot(team: c_int) -> c_int {
 G_CountHumanPlayers
 ===============
 */
-pub unsafe extern "C" fn G_CountHumanPlayers(team: c_int) -> c_int {
+pub unsafe fn G_CountHumanPlayers(team: c_int, g: &mut Game) -> c_int {
     let mut i: c_int;
     let mut num: c_int;
     let mut cl: *mut gclient_t;
@@ -364,7 +364,7 @@ pub unsafe extern "C" fn G_CountHumanPlayers(team: c_int) -> c_int {
     num = 0;
     i = 0;
     while i < g_maxclients.integer {
-        cl = level.clients.offset(i as isize);
+        cl = g.level.clients.offset(i as isize);
         i += 1;
         if (*cl).pers.connected != CON_CONNECTED {
             continue;
@@ -385,7 +385,7 @@ pub unsafe extern "C" fn G_CountHumanPlayers(team: c_int) -> c_int {
 G_CountBotPlayers
 ===============
 */
-pub unsafe extern "C" fn G_CountBotPlayers(team: c_int) -> c_int {
+pub unsafe fn G_CountBotPlayers(team: c_int, g: &mut Game) -> c_int {
     let mut i: c_int;
     let mut n: usize;
     let mut num: c_int;
@@ -394,7 +394,7 @@ pub unsafe extern "C" fn G_CountBotPlayers(team: c_int) -> c_int {
     num = 0;
     i = 0;
     while i < g_maxclients.integer {
-        cl = level.clients.offset(i as isize);
+        cl = g.level.clients.offset(i as isize);
         i += 1;
         if (*cl).pers.connected != CON_CONNECTED {
             continue;
@@ -414,7 +414,7 @@ pub unsafe extern "C" fn G_CountBotPlayers(team: c_int) -> c_int {
         if q.spawnTime == 0 {
             continue;
         }
-        if q.spawnTime > level.time {
+        if q.spawnTime > g.level.time {
             continue;
         }
         num += 1;
@@ -429,19 +429,19 @@ G_CheckMinimumPlayers
 */
 static mut checkminimumplayers_time: c_int = 0;
 
-pub unsafe extern "C" fn G_CheckMinimumPlayers() {
+pub unsafe fn G_CheckMinimumPlayers(g: &mut Game) {
     let mut minplayers: c_int;
     let mut humanplayers: c_int;
     let mut botplayers: c_int;
 
-    if level.intermissiontime != 0 {
+    if g.level.intermissiontime != 0 {
         return;
     }
     //only check once each 10 seconds
-    if checkminimumplayers_time > level.time.wrapping_sub(10000) {
+    if checkminimumplayers_time > g.level.time.wrapping_sub(10000) {
         return;
     }
-    checkminimumplayers_time = level.time;
+    checkminimumplayers_time = g.level.time;
     trap_Cvar_Update(&mut bot_minplayers);
     minplayers = bot_minplayers.integer;
     if minplayers <= 0 {
@@ -453,50 +453,50 @@ pub unsafe extern "C" fn G_CheckMinimumPlayers() {
             minplayers = (g_maxclients.integer / 2) - 1;
         }
 
-        humanplayers = G_CountHumanPlayers(TEAM_RED);
-        botplayers = G_CountBotPlayers(TEAM_RED);
+        humanplayers = G_CountHumanPlayers(TEAM_RED, g);
+        botplayers = G_CountBotPlayers(TEAM_RED, g);
         //
         if humanplayers + botplayers < minplayers {
-            G_AddRandomBot(TEAM_RED);
+            G_AddRandomBot(TEAM_RED, g);
         } else if humanplayers + botplayers > minplayers && botplayers != 0 {
-            G_RemoveRandomBot(TEAM_RED);
+            G_RemoveRandomBot(TEAM_RED, g);
         }
         //
-        humanplayers = G_CountHumanPlayers(TEAM_BLUE);
-        botplayers = G_CountBotPlayers(TEAM_BLUE);
+        humanplayers = G_CountHumanPlayers(TEAM_BLUE, g);
+        botplayers = G_CountBotPlayers(TEAM_BLUE, g);
         //
         if humanplayers + botplayers < minplayers {
-            G_AddRandomBot(TEAM_BLUE);
+            G_AddRandomBot(TEAM_BLUE, g);
         } else if humanplayers + botplayers > minplayers && botplayers != 0 {
-            G_RemoveRandomBot(TEAM_BLUE);
+            G_RemoveRandomBot(TEAM_BLUE, g);
         }
     } else if g_gametype.integer == GT_TOURNAMENT {
         if minplayers >= g_maxclients.integer {
             minplayers = g_maxclients.integer - 1;
         }
-        humanplayers = G_CountHumanPlayers(-1);
-        botplayers = G_CountBotPlayers(-1);
+        humanplayers = G_CountHumanPlayers(-1, g);
+        botplayers = G_CountBotPlayers(-1, g);
         //
         if humanplayers + botplayers < minplayers {
-            G_AddRandomBot(TEAM_FREE);
+            G_AddRandomBot(TEAM_FREE, g);
         } else if humanplayers + botplayers > minplayers && botplayers != 0 {
             // try to remove spectators first
-            if G_RemoveRandomBot(TEAM_SPECTATOR) == 0 {
+            if G_RemoveRandomBot(TEAM_SPECTATOR, g) == 0 {
                 // just remove the bot that is playing
-                G_RemoveRandomBot(-1);
+                G_RemoveRandomBot(-1, g);
             }
         }
     } else if g_gametype.integer == GT_FFA {
         if minplayers >= g_maxclients.integer {
             minplayers = g_maxclients.integer - 1;
         }
-        humanplayers = G_CountHumanPlayers(TEAM_FREE);
-        botplayers = G_CountBotPlayers(TEAM_FREE);
+        humanplayers = G_CountHumanPlayers(TEAM_FREE, g);
+        botplayers = G_CountBotPlayers(TEAM_FREE, g);
         //
         if humanplayers + botplayers < minplayers {
-            G_AddRandomBot(TEAM_FREE);
+            G_AddRandomBot(TEAM_FREE, g);
         } else if humanplayers + botplayers > minplayers && botplayers != 0 {
-            G_RemoveRandomBot(TEAM_FREE);
+            G_RemoveRandomBot(TEAM_FREE, g);
         }
     }
 }
@@ -506,11 +506,11 @@ pub unsafe extern "C" fn G_CheckMinimumPlayers() {
 G_CheckBotSpawn
 ===============
 */
-pub unsafe extern "C" fn G_CheckBotSpawn() {
+pub unsafe fn G_CheckBotSpawn(g: &mut Game) {
     let mut n: usize;
     let mut userinfo = [0 as c_char; MAX_INFO_VALUE as usize];
 
-    G_CheckMinimumPlayers();
+    G_CheckMinimumPlayers(g);
 
     n = 0;
     while n < BOT_SPAWN_QUEUE_DEPTH {
@@ -518,11 +518,11 @@ pub unsafe extern "C" fn G_CheckBotSpawn() {
             n += 1;
             continue;
         }
-        if botSpawnQueue[n].spawnTime > level.time {
+        if botSpawnQueue[n].spawnTime > g.level.time {
             n += 1;
             continue;
         }
-        ClientBegin(botSpawnQueue[n].clientNum);
+        ClientBegin(botSpawnQueue[n].clientNum, g);
         botSpawnQueue[n].spawnTime = 0;
 
         if g_gametype.integer == GT_SINGLE_PLAYER {
@@ -538,13 +538,13 @@ pub unsafe extern "C" fn G_CheckBotSpawn() {
 AddBotToSpawnQueue
 ===============
 */
-unsafe fn AddBotToSpawnQueue(clientNum: c_int, delay: c_int) {
+unsafe fn AddBotToSpawnQueue(clientNum: c_int, delay: c_int, g: &mut Game) {
     let mut n: usize;
 
     n = 0;
     while n < BOT_SPAWN_QUEUE_DEPTH {
         if botSpawnQueue[n].spawnTime == 0 {
-            botSpawnQueue[n].spawnTime = level.time.wrapping_add(delay);
+            botSpawnQueue[n].spawnTime = g.level.time.wrapping_add(delay);
             botSpawnQueue[n].clientNum = clientNum;
             return;
         }
@@ -552,7 +552,7 @@ unsafe fn AddBotToSpawnQueue(clientNum: c_int, delay: c_int) {
     }
 
     g_printf!(c!("^3Unable to delay spawn\n"));
-    ClientBegin(clientNum);
+    ClientBegin(clientNum, g);
 }
 
 /*
@@ -581,7 +581,7 @@ pub unsafe extern "C" fn G_RemoveQueuedBotBegin(clientNum: c_int) {
 G_BotConnect
 ===============
 */
-pub unsafe extern "C" fn G_BotConnect(clientNum: c_int, restart: qboolean) -> qboolean {
+pub unsafe fn G_BotConnect(clientNum: c_int, restart: qboolean, g: &mut Game) -> qboolean {
     let mut settings: bot_settings_t = core::mem::zeroed();
     let mut userinfo = [0 as c_char; MAX_INFO_STRING as usize];
 
@@ -600,7 +600,7 @@ pub unsafe extern "C" fn G_BotConnect(clientNum: c_int, restart: qboolean) -> qb
     );
 
     if BotAISetupClient(clientNum, &mut settings, restart) == 0 {
-        trap_DropClient(clientNum, c"BotAISetupClient failed");
+        trap_DropClient(clientNum, c"BotAISetupClient failed", g);
         return qfalse;
     }
 
@@ -613,7 +613,7 @@ G_AddBot
 ===============
 */
 #[allow(unused_assignments)]
-unsafe fn G_AddBot(name: *const c_char, skill: f32, mut team: *const c_char, delay: c_int, altname: *mut c_char) {
+unsafe fn G_AddBot(name: *const c_char, skill: f32, mut team: *const c_char, delay: c_int, altname: *mut c_char, g: &mut Game) {
     let clientNum: c_int;
     let botinfo: *mut c_char;
     let bot: *mut gentity_t;
@@ -712,7 +712,7 @@ unsafe fn G_AddBot(name: *const c_char, skill: f32, mut team: *const c_char, del
     // initialize the bot settings
     if team.is_null() || *team == 0 {
         if g_gametype.integer >= GT_TEAM {
-            if PickTeam(clientNum) == TEAM_RED {
+            if PickTeam(clientNum, g) == TEAM_RED {
                 team = c!("red");
             } else {
                 team = c!("blue");
@@ -733,16 +733,16 @@ unsafe fn G_AddBot(name: *const c_char, skill: f32, mut team: *const c_char, del
     trap_SetUserinfo(clientNum, cs(ui));
 
     // have it connect to the game as a normal client
-    if !ClientConnect(clientNum, qtrue, qtrue).is_null() {
+    if !ClientConnect(clientNum, qtrue, qtrue, g).is_null() {
         return;
     }
 
     if delay == 0 {
-        ClientBegin(clientNum);
+        ClientBegin(clientNum, g);
         return;
     }
 
-    AddBotToSpawnQueue(clientNum, delay);
+    AddBotToSpawnQueue(clientNum, delay, g);
 }
 
 /*
@@ -750,7 +750,7 @@ unsafe fn G_AddBot(name: *const c_char, skill: f32, mut team: *const c_char, del
 Svcmd_AddBot_f
 ===============
 */
-pub unsafe extern "C" fn Svcmd_AddBot_f() {
+pub unsafe fn Svcmd_AddBot_f(g: &mut Game) {
     let skill: f32;
     let delay: c_int;
     let mut name = [0 as c_char; MAX_TOKEN_CHARS as usize];
@@ -792,11 +792,11 @@ pub unsafe extern "C" fn Svcmd_AddBot_f() {
     // alternative name
     trap_Argv(5, &mut altname);
 
-    G_AddBot(name.as_ptr(), skill, team.as_ptr(), delay, altname.as_mut_ptr());
+    G_AddBot(name.as_ptr(), skill, team.as_ptr(), delay, altname.as_mut_ptr(), g);
 
     // if this was issued during gameplay and we are playing locally,
     // go ahead and load the bot's media immediately
-    if level.time.wrapping_sub(level.startTime) > 1000 && trap_Cvar_VariableIntegerValue(c"cl_running") != 0 {
+    if g.level.time.wrapping_sub(g.level.startTime) > 1000 && trap_Cvar_VariableIntegerValue(c"cl_running") != 0 {
         trap_SendServerCommand(-1, c"loaddefered\n"); // FIXME: spelled wrong, but not changing for demo
     }
 }

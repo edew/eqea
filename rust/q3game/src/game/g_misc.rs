@@ -18,22 +18,22 @@ Used to group brushes together just for editor convenience.  They are turned int
 /*QUAKED info_camp (0 0.5 0) (-4 -4 -4) (4 4 4)
 Used as a positional target for calculations in the utilities (spotlights, etc), but removed during gameplay.
 */
-pub unsafe extern "C" fn SP_info_camp(self_: *mut gentity_t) {
+pub unsafe fn SP_info_camp(self_: *mut gentity_t, _g: &mut Game) {
     G_SetOrigin(self_, (*self_).s.origin.as_mut_ptr());
 }
 
 /*QUAKED info_null (0 0.5 0) (-4 -4 -4) (4 4 4)
 Used as a positional target for calculations in the utilities (spotlights, etc), but removed during gameplay.
 */
-pub unsafe extern "C" fn SP_info_null(self_: *mut gentity_t) {
-    G_FreeEntity(self_);
+pub unsafe fn SP_info_null(self_: *mut gentity_t, g: &mut Game) {
+    G_FreeEntity(self_, g);
 }
 
 /*QUAKED info_notnull (0 0.5 0) (-4 -4 -4) (4 4 4)
 Used as a positional target for in-game calculation, like jumppad targets.
 target_position does the same thing
 */
-pub unsafe extern "C" fn SP_info_notnull(self_: *mut gentity_t) {
+pub unsafe fn SP_info_notnull(self_: *mut gentity_t, _g: &mut Game) {
     G_SetOrigin(self_, (*self_).s.origin.as_mut_ptr());
 }
 
@@ -44,8 +44,8 @@ Linear checbox gives linear falloff instead of inverse square
 Lights pointed at a target will be spotlights.
 "radius" overrides the default 64 unit radius of a spotlight at the target point.
 */
-pub unsafe extern "C" fn SP_light(self_: *mut gentity_t) {
-    G_FreeEntity(self_);
+pub unsafe fn SP_light(self_: *mut gentity_t, g: &mut Game) {
+    G_FreeEntity(self_, g);
 }
 
 /*
@@ -56,17 +56,17 @@ TELEPORTERS
 =================================================================================
 */
 
-pub unsafe extern "C" fn TeleportPlayer(player: *mut gentity_t, origin: *mut vec_t, angles: *mut vec_t) {
+pub unsafe fn TeleportPlayer(player: *mut gentity_t, origin: *mut vec_t, angles: *mut vec_t, g: &mut Game) {
     let mut tent: *mut gentity_t;
     let client = (*player).client;
 
     // use temp events at source and destination to prevent the effect
     // from getting dropped by a second player event
     if (*client).sess.sessionTeam != TEAM_SPECTATOR {
-        tent = G_TempEntity((*client).ps.origin.as_mut_ptr(), EV_PLAYER_TELEPORT_OUT);
+        tent = G_TempEntity((*client).ps.origin.as_mut_ptr(), EV_PLAYER_TELEPORT_OUT, g);
         (*tent).s.clientNum = (*player).s.clientNum;
 
-        tent = G_TempEntity(origin, EV_PLAYER_TELEPORT_IN);
+        tent = G_TempEntity(origin, EV_PLAYER_TELEPORT_IN, g);
         (*tent).s.clientNum = (*player).s.clientNum;
     }
 
@@ -91,7 +91,7 @@ pub unsafe extern "C" fn TeleportPlayer(player: *mut gentity_t, origin: *mut vec
 
     // kill anything at the destination
     if (*client).sess.sessionTeam != TEAM_SPECTATOR {
-        G_KillBox(player);
+        G_KillBox(player, g);
     }
 
     // save results of pmove
@@ -110,29 +110,29 @@ Point teleporters at these.
 Now that we don't have teleport destination pads, this is just
 an info_notnull
 */
-pub unsafe extern "C" fn SP_misc_teleporter_dest(_ent: *mut gentity_t) {}
+pub unsafe fn SP_misc_teleporter_dest(_ent: *mut gentity_t, _g: &mut Game) {}
 
 //===========================================================
 
 /*QUAKED misc_model (1 0 0) (-16 -16 -16) (16 16 16)
 "model"		arbitrary .md3 file to display
 */
-pub unsafe extern "C" fn SP_misc_model(ent: *mut gentity_t) {
+pub unsafe fn SP_misc_model(ent: *mut gentity_t, g: &mut Game) {
     // (the C keeps a disabled version under #if 0 that links the model)
-    G_FreeEntity(ent);
+    G_FreeEntity(ent, g);
 }
 
 //===========================================================
 
-pub unsafe extern "C" fn locateCamera(ent: *mut gentity_t) {
+pub unsafe fn locateCamera(ent: *mut gentity_t, g: &mut Game) {
     let mut dir: vec3_t = [0.0; 3];
     let target: *mut gentity_t;
     let owner: *mut gentity_t;
 
-    owner = G_PickTarget((*ent).target);
+    owner = G_PickTarget((*ent).target, g);
     if owner.is_null() {
         g_printf!(c!("Couldn't find target for misc_partal_surface\n"));
-        G_FreeEntity(ent);
+        G_FreeEntity(ent, g);
         return;
     }
     (*ent).r.ownerNum = (*owner).s.number;
@@ -158,7 +158,7 @@ pub unsafe extern "C" fn locateCamera(ent: *mut gentity_t) {
     VectorCopy((*owner).s.origin.as_ptr(), (*ent).s.origin2.as_mut_ptr());
 
     // see if the portal_camera has a target
-    target = G_PickTarget((*owner).target);
+    target = G_PickTarget((*owner).target, g);
     if !target.is_null() {
         VectorSubtract((*target).s.origin.as_ptr(), (*owner).s.origin.as_ptr(), dir.as_mut_ptr());
         VectorNormalize(dir.as_mut_ptr());
@@ -173,7 +173,7 @@ pub unsafe extern "C" fn locateCamera(ent: *mut gentity_t) {
 The portal surface nearest this entity will show a view from the targeted misc_portal_camera, or a mirror view if untargeted.
 This must be within 64 world units of the surface!
 */
-pub unsafe extern "C" fn SP_misc_portal_surface(ent: *mut gentity_t) {
+pub unsafe fn SP_misc_portal_surface(ent: *mut gentity_t, g: &mut Game) {
     VectorClear((*ent).r.mins.as_mut_ptr());
     VectorClear((*ent).r.maxs.as_mut_ptr());
     trap_LinkEntity(&mut *ent);
@@ -185,7 +185,7 @@ pub unsafe extern "C" fn SP_misc_portal_surface(ent: *mut gentity_t) {
         VectorCopy((*ent).s.origin.as_ptr(), (*ent).s.origin2.as_mut_ptr());
     } else {
         (*ent).think = Some(locateCamera);
-        (*ent).nextthink = level.time.wrapping_add(100);
+        (*ent).nextthink = g.level.time.wrapping_add(100);
     }
 }
 
@@ -193,14 +193,14 @@ pub unsafe extern "C" fn SP_misc_portal_surface(ent: *mut gentity_t) {
 The target for a misc_portal_director.  You can set either angles or target another entity to determine the direction of view.
 "roll" an angle modifier to orient the camera around the target vector;
 */
-pub unsafe extern "C" fn SP_misc_portal_camera(ent: *mut gentity_t) {
+pub unsafe fn SP_misc_portal_camera(ent: *mut gentity_t, g: &mut Game) {
     let mut roll: f32 = 0.0;
 
     VectorClear((*ent).r.mins.as_mut_ptr());
     VectorClear((*ent).r.maxs.as_mut_ptr());
     trap_LinkEntity(&mut *ent);
 
-    G_SpawnFloat(c!("roll"), c!("0"), &mut roll);
+    G_SpawnFloat(c!("roll"), c!("0"), &mut roll, g);
 
     (*ent).s.clientNum = c_dtoi(roll as f64 / 360.0 * 256.0);
 }
@@ -213,7 +213,7 @@ pub unsafe extern "C" fn SP_misc_portal_camera(ent: *mut gentity_t) {
 ======================================================================
 */
 
-pub unsafe extern "C" fn Use_Shooter(ent: *mut gentity_t, _other: *mut gentity_t, _activator: *mut gentity_t) {
+pub unsafe fn Use_Shooter(ent: *mut gentity_t, _other: *mut gentity_t, _activator: *mut gentity_t, g: &mut Game) {
     let mut dir: vec3_t = [0.0; 3];
     let mut deg: f32;
     let mut up: vec3_t = [0.0; 3];
@@ -241,27 +241,27 @@ pub unsafe extern "C" fn Use_Shooter(ent: *mut gentity_t, _other: *mut gentity_t
 
     match (*ent).s.weapon {
         WP_GRENADE_LAUNCHER => {
-            fire_grenade(ent, (*ent).s.origin.as_mut_ptr(), dir.as_mut_ptr());
+            fire_grenade(ent, (*ent).s.origin.as_mut_ptr(), dir.as_mut_ptr(), g);
         }
         WP_ROCKET_LAUNCHER => {
-            fire_rocket(ent, (*ent).s.origin.as_mut_ptr(), dir.as_mut_ptr());
+            fire_rocket(ent, (*ent).s.origin.as_mut_ptr(), dir.as_mut_ptr(), g);
         }
         WP_PLASMAGUN => {
-            fire_plasma(ent, (*ent).s.origin.as_mut_ptr(), dir.as_mut_ptr());
+            fire_plasma(ent, (*ent).s.origin.as_mut_ptr(), dir.as_mut_ptr(), g);
         }
         _ => {}
     }
 
-    G_AddEvent(ent, EV_FIRE_WEAPON, 0);
+    G_AddEvent(ent, EV_FIRE_WEAPON, 0, g);
 }
 
-unsafe extern "C" fn InitShooter_Finish(ent: *mut gentity_t) {
-    (*ent).enemy = G_PickTarget((*ent).target);
+unsafe fn InitShooter_Finish(ent: *mut gentity_t, g: &mut Game) {
+    (*ent).enemy = G_PickTarget((*ent).target, g);
     (*ent).think = None;
     (*ent).nextthink = 0;
 }
 
-pub unsafe extern "C" fn InitShooter(ent: *mut gentity_t, weapon: c_int) {
+pub unsafe fn InitShooter(ent: *mut gentity_t, weapon: c_int, g: &mut Game) {
     (*ent).use_ = Some(Use_Shooter);
     (*ent).s.weapon = weapon;
 
@@ -276,7 +276,7 @@ pub unsafe extern "C" fn InitShooter(ent: *mut gentity_t, weapon: c_int) {
     // target might be a moving object, so we can't set movedir for it
     if !(*ent).target.is_null() {
         (*ent).think = Some(InitShooter_Finish);
-        (*ent).nextthink = level.time.wrapping_add(500);
+        (*ent).nextthink = g.level.time.wrapping_add(500);
     }
     trap_LinkEntity(&mut *ent);
 }
@@ -285,41 +285,41 @@ pub unsafe extern "C" fn InitShooter(ent: *mut gentity_t, weapon: c_int) {
 Fires at either the target or the current direction.
 "random" the number of degrees of deviance from the taget. (1.0 default)
 */
-pub unsafe extern "C" fn SP_shooter_rocket(ent: *mut gentity_t) {
-    InitShooter(ent, WP_ROCKET_LAUNCHER);
+pub unsafe fn SP_shooter_rocket(ent: *mut gentity_t, g: &mut Game) {
+    InitShooter(ent, WP_ROCKET_LAUNCHER, g);
 }
 
 /*QUAKED shooter_plasma (1 0 0) (-16 -16 -16) (16 16 16)
 Fires at either the target or the current direction.
 "random" is the number of degrees of deviance from the taget. (1.0 default)
 */
-pub unsafe extern "C" fn SP_shooter_plasma(ent: *mut gentity_t) {
-    InitShooter(ent, WP_PLASMAGUN);
+pub unsafe fn SP_shooter_plasma(ent: *mut gentity_t, g: &mut Game) {
+    InitShooter(ent, WP_PLASMAGUN, g);
 }
 
 /*QUAKED shooter_grenade (1 0 0) (-16 -16 -16) (16 16 16)
 Fires at either the target or the current direction.
 "random" is the number of degrees of deviance from the taget. (1.0 default)
 */
-pub unsafe extern "C" fn SP_shooter_grenade(ent: *mut gentity_t) {
-    InitShooter(ent, WP_GRENADE_LAUNCHER);
+pub unsafe fn SP_shooter_grenade(ent: *mut gentity_t, g: &mut Game) {
+    InitShooter(ent, WP_GRENADE_LAUNCHER, g);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn PortalDie(
-    self_: *mut gentity_t, _inflictor: *mut gentity_t, _attacker: *mut gentity_t, _damage: c_int, _mod_: c_int,
+unsafe fn PortalDie(
+    self_: *mut gentity_t, _inflictor: *mut gentity_t, _attacker: *mut gentity_t, _damage: c_int, _mod_: c_int, g: &mut Game
 ) {
-    G_FreeEntity(self_);
+    G_FreeEntity(self_, g);
     //FIXME do something more interesting
 }
 
 #[cfg(missionpack)]
-pub unsafe extern "C" fn DropPortalDestination(player: *mut gentity_t) {
+pub unsafe fn DropPortalDestination(player: *mut gentity_t, g: &mut Game) {
     let ent: *mut gentity_t;
     let mut snapped: vec3_t = [0.0; 3];
 
     // create the portal destination
-    ent = G_Spawn();
+    ent = G_Spawn(g);
     (*ent).s.modelindex = G_ModelIndex(c!("models/powerups/teleporter/tele_exit.md3") as *mut c_char);
 
     VectorCopy((*player).s.pos.trBase.as_ptr(), snapped.as_mut_ptr());
@@ -339,12 +339,12 @@ pub unsafe extern "C" fn DropPortalDestination(player: *mut gentity_t) {
     VectorCopy((*player).s.apos.trBase.as_ptr(), (*ent).s.angles.as_mut_ptr());
 
     (*ent).think = Some(G_FreeEntity);
-    (*ent).nextthink = level.time.wrapping_add(2 * 60 * 1000);
+    (*ent).nextthink = g.level.time.wrapping_add(2 * 60 * 1000);
 
     trap_LinkEntity(&mut *ent);
 
-    level.portalSequence = level.portalSequence.wrapping_add(1);
-    (*(*player).client).portalID = level.portalSequence;
+    g.level.portalSequence = g.level.portalSequence.wrapping_add(1);
+    (*(*player).client).portalID = g.level.portalSequence;
     (*ent).count = (*(*player).client).portalID;
 
     // give the item back so they can drop the source now
@@ -353,7 +353,7 @@ pub unsafe extern "C" fn DropPortalDestination(player: *mut gentity_t) {
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn PortalTouch(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
+unsafe fn PortalTouch(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t, g: &mut Game) {
     let mut destination: *mut gentity_t;
 
     // see if we will even let other try to use it
@@ -369,22 +369,22 @@ unsafe extern "C" fn PortalTouch(self_: *mut gentity_t, other: *mut gentity_t, _
 
     if (*(*other).client).ps.powerups[PW_NEUTRALFLAG as usize] != 0 {
         // only happens in One Flag CTF
-        Drop_Item(other, BG_FindItemForPowerup(PW_NEUTRALFLAG), 0.0);
+        Drop_Item(other, BG_FindItemForPowerup(PW_NEUTRALFLAG), 0.0, g);
         (*(*other).client).ps.powerups[PW_NEUTRALFLAG as usize] = 0;
     } else if (*(*other).client).ps.powerups[PW_REDFLAG as usize] != 0 {
         // only happens in standard CTF
-        Drop_Item(other, BG_FindItemForPowerup(PW_REDFLAG), 0.0);
+        Drop_Item(other, BG_FindItemForPowerup(PW_REDFLAG), 0.0, g);
         (*(*other).client).ps.powerups[PW_REDFLAG as usize] = 0;
     } else if (*(*other).client).ps.powerups[PW_BLUEFLAG as usize] != 0 {
         // only happens in standard CTF
-        Drop_Item(other, BG_FindItemForPowerup(PW_BLUEFLAG), 0.0);
+        Drop_Item(other, BG_FindItemForPowerup(PW_BLUEFLAG), 0.0, g);
         (*(*other).client).ps.powerups[PW_BLUEFLAG as usize] = 0;
     }
 
     // find the destination
     destination = null_mut();
     loop {
-        destination = G_Find(destination, core::mem::offset_of!(gentity_t, classname) as c_int, c!("hi_portal destination"));
+        destination = G_Find(destination, core::mem::offset_of!(gentity_t, classname) as c_int, c!("hi_portal destination"), g);
         if destination.is_null() {
             break;
         }
@@ -396,30 +396,30 @@ unsafe extern "C" fn PortalTouch(self_: *mut gentity_t, other: *mut gentity_t, _
     // if there is not one, die!
     if destination.is_null() {
         if (*self_).pos1[0] != 0.0 || (*self_).pos1[1] != 0.0 || (*self_).pos1[2] != 0.0 {
-            TeleportPlayer(other, (*self_).pos1.as_mut_ptr(), (*self_).s.angles.as_mut_ptr());
+            TeleportPlayer(other, (*self_).pos1.as_mut_ptr(), (*self_).s.angles.as_mut_ptr(), g);
         }
-        G_Damage(other, other, other, null_mut(), null_mut(), 100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG);
+        G_Damage(other, other, other, null_mut(), null_mut(), 100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG, g);
         return;
     }
 
-    TeleportPlayer(other, (*destination).s.pos.trBase.as_mut_ptr(), (*destination).s.angles.as_mut_ptr());
+    TeleportPlayer(other, (*destination).s.pos.trBase.as_mut_ptr(), (*destination).s.angles.as_mut_ptr(), g);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C" fn PortalEnable(self_: *mut gentity_t) {
+unsafe fn PortalEnable(self_: *mut gentity_t, g: &mut Game) {
     (*self_).touch = Some(PortalTouch);
     (*self_).think = Some(G_FreeEntity);
-    (*self_).nextthink = level.time.wrapping_add(2 * 60 * 1000);
+    (*self_).nextthink = g.level.time.wrapping_add(2 * 60 * 1000);
 }
 
 #[cfg(missionpack)]
-pub unsafe extern "C" fn DropPortalSource(player: *mut gentity_t) {
+pub unsafe fn DropPortalSource(player: *mut gentity_t, g: &mut Game) {
     let ent: *mut gentity_t;
     let mut destination: *mut gentity_t;
     let mut snapped: vec3_t = [0.0; 3];
 
     // create the portal source
-    ent = G_Spawn();
+    ent = G_Spawn(g);
     (*ent).s.modelindex = G_ModelIndex(c!("models/powerups/teleporter/tele_enter.md3") as *mut c_char);
 
     VectorCopy((*player).s.pos.trBase.as_ptr(), snapped.as_mut_ptr());
@@ -443,13 +443,13 @@ pub unsafe extern "C" fn DropPortalSource(player: *mut gentity_t) {
 
     //	ent->spawnflags = player->client->ps.persistant[PERS_TEAM];
 
-    (*ent).nextthink = level.time.wrapping_add(1000);
+    (*ent).nextthink = g.level.time.wrapping_add(1000);
     (*ent).think = Some(PortalEnable);
 
     // find the destination
     destination = null_mut();
     loop {
-        destination = G_Find(destination, core::mem::offset_of!(gentity_t, classname) as c_int, c!("hi_portal destination"));
+        destination = G_Find(destination, core::mem::offset_of!(gentity_t, classname) as c_int, c!("hi_portal destination"), g);
         if destination.is_null() {
             break;
         }

@@ -20,14 +20,14 @@ pub unsafe extern "C" fn InitTrigger(self_: *mut gentity_t) {
 }
 
 // the wait time has passed, so set back up for another activation
-pub unsafe extern "C" fn multi_wait(ent: *mut gentity_t) {
+pub unsafe fn multi_wait(ent: *mut gentity_t, _g: &mut Game) {
     (*ent).nextthink = 0;
 }
 
 // the trigger was just activated
 // ent->activator should be set to the activator so it can be held through a delay
 // so wait for the delay time before firing
-pub unsafe extern "C" fn multi_trigger(ent: *mut gentity_t, activator: *mut gentity_t) {
+pub unsafe fn multi_trigger(ent: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
     (*ent).activator = activator;
     if (*ent).nextthink != 0 {
         return; // can't retrigger until the wait is over
@@ -42,31 +42,31 @@ pub unsafe extern "C" fn multi_trigger(ent: *mut gentity_t, activator: *mut gent
         }
     }
 
-    G_UseTargets(ent, (*ent).activator);
+    G_UseTargets(ent, (*ent).activator, g);
 
     if (*ent).wait > 0.0 {
         (*ent).think = Some(multi_wait);
         // level.time + ( ent->wait + ent->random * crandom() ) * 1000, in double
         (*ent).nextthink =
-            c_dtoi(level.time as f64 + ((*ent).wait as f64 + (*ent).random as f64 * crandom()) * 1000.0);
+            c_dtoi(g.level.time as f64 + ((*ent).wait as f64 + (*ent).random as f64 * crandom()) * 1000.0);
     } else {
         // we can't just remove (self) here, because this is a touch function
         // called while looping through area links...
         (*ent).touch = None;
-        (*ent).nextthink = level.time.wrapping_add(FRAMETIME);
+        (*ent).nextthink = g.level.time.wrapping_add(FRAMETIME);
         (*ent).think = Some(G_FreeEntity);
     }
 }
 
-pub unsafe extern "C" fn Use_Multi(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
-    multi_trigger(ent, activator);
+pub unsafe fn Use_Multi(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
+    multi_trigger(ent, activator, g);
 }
 
-pub unsafe extern "C" fn Touch_Multi(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
+pub unsafe fn Touch_Multi(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t, g: &mut Game) {
     if (*other).client.is_null() {
         return;
     }
-    multi_trigger(self_, other);
+    multi_trigger(self_, other, g);
 }
 
 /*QUAKED trigger_multiple (.5 .5 .5) ?
@@ -76,9 +76,9 @@ Variable sized repeatable trigger.  Must be targeted at one or more entities.
 so, the basic time between firing is a random time between
 (wait - random) and (wait + random)
 */
-pub unsafe extern "C" fn SP_trigger_multiple(ent: *mut gentity_t) {
-    G_SpawnFloat(c!("wait"), c!("0.5"), &mut (*ent).wait);
-    G_SpawnFloat(c!("random"), c!("0"), &mut (*ent).random);
+pub unsafe fn SP_trigger_multiple(ent: *mut gentity_t, g: &mut Game) {
+    G_SpawnFloat(c!("wait"), c!("0.5"), &mut (*ent).wait, g);
+    G_SpawnFloat(c!("random"), c!("0"), &mut (*ent).random, g);
 
     if (*ent).random >= (*ent).wait && (*ent).wait >= 0.0 {
         (*ent).random = (*ent).wait - FRAMETIME as f32;
@@ -100,17 +100,17 @@ trigger_always
 ==============================================================================
 */
 
-pub unsafe extern "C" fn trigger_always_think(ent: *mut gentity_t) {
-    G_UseTargets(ent, ent);
-    G_FreeEntity(ent);
+pub unsafe fn trigger_always_think(ent: *mut gentity_t, g: &mut Game) {
+    G_UseTargets(ent, ent, g);
+    G_FreeEntity(ent, g);
 }
 
 /*QUAKED trigger_always (.5 .5 .5) (-8 -8 -8) (8 8 8)
 This trigger will always fire.  It is activated by the world.
 */
-pub unsafe extern "C" fn SP_trigger_always(ent: *mut gentity_t) {
+pub unsafe fn SP_trigger_always(ent: *mut gentity_t, g: &mut Game) {
     // we must have some delay to make sure our use targets are present
-    (*ent).nextthink = level.time.wrapping_add(300);
+    (*ent).nextthink = g.level.time.wrapping_add(300);
     (*ent).think = Some(trigger_always_think);
 }
 
@@ -122,7 +122,7 @@ trigger_push
 ==============================================================================
 */
 
-pub unsafe extern "C" fn trigger_push_touch(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
+pub unsafe fn trigger_push_touch(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t, _g: &mut Game) {
     if (*other).client.is_null() {
         return;
     }
@@ -137,7 +137,7 @@ AimAtTarget
 Calculate origin2 so the target apogee will be hit
 =================
 */
-pub unsafe extern "C" fn AimAtTarget(self_: *mut gentity_t) {
+pub unsafe fn AimAtTarget(self_: *mut gentity_t, g: &mut Game) {
     let ent: *mut gentity_t;
     let mut origin: vec3_t = [0.0; 3];
     let height: f32;
@@ -152,9 +152,9 @@ pub unsafe extern "C" fn AimAtTarget(self_: *mut gentity_t) {
         origin[i] = (origin[i] as f64 * 0.5) as f32;
     }
 
-    ent = G_PickTarget((*self_).target);
+    ent = G_PickTarget((*self_).target, g);
     if ent.is_null() {
-        G_FreeEntity(self_);
+        G_FreeEntity(self_, g);
         return;
     }
 
@@ -162,7 +162,7 @@ pub unsafe extern "C" fn AimAtTarget(self_: *mut gentity_t) {
     gravity = g_gravity.value;
     time = (height as f64 / (0.5 * gravity as f64)).sqrt() as f32;
     if time == 0.0 {
-        G_FreeEntity(self_);
+        G_FreeEntity(self_, g);
         return;
     }
 
@@ -182,7 +182,7 @@ pub unsafe extern "C" fn AimAtTarget(self_: *mut gentity_t) {
 Must point at a target_position, which will be the apex of the leap.
 This will be client side predicted, unlike target_push
 */
-pub unsafe extern "C" fn SP_trigger_push(self_: *mut gentity_t) {
+pub unsafe fn SP_trigger_push(self_: *mut gentity_t, g: &mut Game) {
     InitTrigger(self_);
 
     // unlike other triggers, we need to send this one to the client
@@ -194,11 +194,11 @@ pub unsafe extern "C" fn SP_trigger_push(self_: *mut gentity_t) {
     (*self_).s.eType = ET_PUSH_TRIGGER;
     (*self_).touch = Some(trigger_push_touch);
     (*self_).think = Some(AimAtTarget);
-    (*self_).nextthink = level.time.wrapping_add(FRAMETIME);
+    (*self_).nextthink = g.level.time.wrapping_add(FRAMETIME);
     trap_LinkEntity(&mut *self_);
 }
 
-pub unsafe extern "C" fn Use_target_push(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
+pub unsafe fn Use_target_push(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
     if (*activator).client.is_null() {
         return;
     }
@@ -213,9 +213,9 @@ pub unsafe extern "C" fn Use_target_push(self_: *mut gentity_t, _other: *mut gen
     VectorCopy((*self_).s.origin2.as_ptr(), (*(*activator).client).ps.velocity.as_mut_ptr());
 
     // play fly sound every 1.5 seconds
-    if (*activator).fly_sound_debounce_time < level.time {
-        (*activator).fly_sound_debounce_time = level.time.wrapping_add(1500);
-        G_Sound(activator, CHAN_AUTO as c_int, (*self_).noise_index);
+    if (*activator).fly_sound_debounce_time < g.level.time {
+        (*activator).fly_sound_debounce_time = g.level.time.wrapping_add(1500);
+        G_Sound(activator, CHAN_AUTO as c_int, (*self_).noise_index, g);
     }
 }
 
@@ -224,7 +224,7 @@ Pushes the activator in the direction.of angle, or towards a target apex.
 "speed"		defaults to 1000
 if "bouncepad", play bounce noise instead of windfly
 */
-pub unsafe extern "C" fn SP_target_push(self_: *mut gentity_t) {
+pub unsafe fn SP_target_push(self_: *mut gentity_t, g: &mut Game) {
     if (*self_).speed == 0.0 {
         (*self_).speed = 1000.0;
     }
@@ -241,7 +241,7 @@ pub unsafe extern "C" fn SP_target_push(self_: *mut gentity_t) {
         VectorCopy((*self_).s.origin.as_ptr(), (*self_).r.absmin.as_mut_ptr());
         VectorCopy((*self_).s.origin.as_ptr(), (*self_).r.absmax.as_mut_ptr());
         (*self_).think = Some(AimAtTarget);
-        (*self_).nextthink = level.time.wrapping_add(FRAMETIME);
+        (*self_).nextthink = g.level.time.wrapping_add(FRAMETIME);
     }
     (*self_).use_ = Some(Use_target_push);
 }
@@ -254,7 +254,7 @@ trigger_teleport
 ==============================================================================
 */
 
-pub unsafe extern "C" fn trigger_teleporter_touch(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
+pub unsafe fn trigger_teleporter_touch(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t, g: &mut Game) {
     let dest: *mut gentity_t;
 
     if (*other).client.is_null() {
@@ -268,13 +268,13 @@ pub unsafe extern "C" fn trigger_teleporter_touch(self_: *mut gentity_t, other: 
         return;
     }
 
-    dest = G_PickTarget((*self_).target);
+    dest = G_PickTarget((*self_).target, g);
     if dest.is_null() {
         g_printf!(c!("Couldn't find teleporter destination\n"));
         return;
     }
 
-    TeleportPlayer(other, (*dest).s.origin.as_mut_ptr(), (*dest).s.angles.as_mut_ptr());
+    TeleportPlayer(other, (*dest).s.origin.as_mut_ptr(), (*dest).s.angles.as_mut_ptr(), g);
 }
 
 /*QUAKED trigger_teleport (.5 .5 .5) ? SPECTATOR
@@ -285,7 +285,7 @@ If spectator is set, only spectators can use this teleport
 Spectator teleporters are not normally placed in the editor, but are created
 automatically near doors to allow spectators to move through them
 */
-pub unsafe extern "C" fn SP_trigger_teleport(self_: *mut gentity_t) {
+pub unsafe fn SP_trigger_teleport(self_: *mut gentity_t, _g: &mut Game) {
     InitTrigger(self_);
 
     // unlike other triggers, we need to send this one to the client
@@ -325,7 +325,7 @@ NO_PROTECTION	*nothing* stops the damage
 "dmg"			default 5 (whole numbers only)
 
 */
-pub unsafe extern "C" fn hurt_use(self_: *mut gentity_t, _other: *mut gentity_t, _activator: *mut gentity_t) {
+pub unsafe fn hurt_use(self_: *mut gentity_t, _other: *mut gentity_t, _activator: *mut gentity_t, _g: &mut Game) {
     if (*self_).r.linked != 0 {
         trap_UnlinkEntity(&mut *self_);
     } else {
@@ -333,26 +333,26 @@ pub unsafe extern "C" fn hurt_use(self_: *mut gentity_t, _other: *mut gentity_t,
     }
 }
 
-pub unsafe extern "C" fn hurt_touch(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
+pub unsafe fn hurt_touch(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t, g: &mut Game) {
     let dflags: c_int;
 
     if (*other).takedamage == 0 {
         return;
     }
 
-    if (*self_).timestamp > level.time {
+    if (*self_).timestamp > g.level.time {
         return;
     }
 
     if ((*self_).spawnflags & 16) != 0 {
-        (*self_).timestamp = level.time.wrapping_add(1000);
+        (*self_).timestamp = g.level.time.wrapping_add(1000);
     } else {
-        (*self_).timestamp = level.time.wrapping_add(FRAMETIME);
+        (*self_).timestamp = g.level.time.wrapping_add(FRAMETIME);
     }
 
     // play sound
     if ((*self_).spawnflags & 4) == 0 {
-        G_Sound(other, CHAN_AUTO as c_int, (*self_).noise_index);
+        G_Sound(other, CHAN_AUTO as c_int, (*self_).noise_index, g);
     }
 
     if ((*self_).spawnflags & 8) != 0 {
@@ -360,10 +360,10 @@ pub unsafe extern "C" fn hurt_touch(self_: *mut gentity_t, other: *mut gentity_t
     } else {
         dflags = 0;
     }
-    G_Damage(other, self_, self_, null_mut(), null_mut(), (*self_).damage, dflags, MOD_TRIGGER_HURT);
+    G_Damage(other, self_, self_, null_mut(), null_mut(), (*self_).damage, dflags, MOD_TRIGGER_HURT, g);
 }
 
-pub unsafe extern "C" fn SP_trigger_hurt(self_: *mut gentity_t) {
+pub unsafe fn SP_trigger_hurt(self_: *mut gentity_t, _g: &mut Game) {
     InitTrigger(self_);
 
     (*self_).noise_index = G_SoundIndex(c!("sound/world/electro.wav") as *mut c_char);
@@ -404,14 +404,14 @@ so, the basic time between firing is a random time between
 (wait - random) and (wait + random)
 
 */
-pub unsafe extern "C" fn func_timer_think(self_: *mut gentity_t) {
-    G_UseTargets(self_, (*self_).activator);
+pub unsafe fn func_timer_think(self_: *mut gentity_t, g: &mut Game) {
+    G_UseTargets(self_, (*self_).activator, g);
     // set time before next firing
     // level.time + 1000 * ( self->wait + crandom() * self->random ), in double
-    (*self_).nextthink = c_dtoi(level.time as f64 + 1000.0 * ((*self_).wait as f64 + crandom() * (*self_).random as f64));
+    (*self_).nextthink = c_dtoi(g.level.time as f64 + 1000.0 * ((*self_).wait as f64 + crandom() * (*self_).random as f64));
 }
 
-pub unsafe extern "C" fn func_timer_use(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
+pub unsafe fn func_timer_use(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
     (*self_).activator = activator;
 
     // if on, turn it off
@@ -421,12 +421,12 @@ pub unsafe extern "C" fn func_timer_use(self_: *mut gentity_t, _other: *mut gent
     }
 
     // turn it on
-    func_timer_think(self_);
+    func_timer_think(self_, g);
 }
 
-pub unsafe extern "C" fn SP_func_timer(self_: *mut gentity_t) {
-    G_SpawnFloat(c!("random"), c!("1"), &mut (*self_).random);
-    G_SpawnFloat(c!("wait"), c!("1"), &mut (*self_).wait);
+pub unsafe fn SP_func_timer(self_: *mut gentity_t, g: &mut Game) {
+    G_SpawnFloat(c!("random"), c!("1"), &mut (*self_).random, g);
+    G_SpawnFloat(c!("wait"), c!("1"), &mut (*self_).wait, g);
 
     (*self_).use_ = Some(func_timer_use);
     (*self_).think = Some(func_timer_think);
@@ -437,7 +437,7 @@ pub unsafe extern "C" fn SP_func_timer(self_: *mut gentity_t) {
     }
 
     if ((*self_).spawnflags & 1) != 0 {
-        (*self_).nextthink = level.time.wrapping_add(FRAMETIME);
+        (*self_).nextthink = g.level.time.wrapping_add(FRAMETIME);
         (*self_).activator = self_;
     }
 

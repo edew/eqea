@@ -71,7 +71,7 @@ unsafe fn FloatTime() -> f32 {
 
 /// `bs->ainode == node`
 #[inline(always)]
-unsafe fn ainode_is(bs: *mut bot_state_t, node: unsafe extern "C" fn(*mut bot_state_t) -> c_int) -> bool {
+unsafe fn ainode_is(bs: *mut bot_state_t, node: unsafe fn(*mut bot_state_t, g: &mut Game) -> c_int) -> bool {
     match (*bs).ainode {
         Some(f) => f as usize == node as usize,
         None => false,
@@ -142,13 +142,13 @@ pub static mut blue_numaltroutegoals: c_int = 0;
 BotSetUserInfo
 ==================
 */
-pub unsafe extern "C" fn BotSetUserInfo(bs: *mut bot_state_t, key: *mut c_char, value: *mut c_char) {
+pub unsafe fn BotSetUserInfo(bs: *mut bot_state_t, key: *mut c_char, value: *mut c_char, g: &mut Game) {
     let mut userinfo: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
 
     trap_GetUserinfo((*bs).client, &mut userinfo);
     Info_SetValueForKey(userinfo.as_mut_ptr(), key, value);
     trap_SetUserinfo((*bs).client, cs(userinfo.as_ptr()));
-    ClientUserinfoChanged((*bs).client);
+    ClientUserinfoChanged((*bs).client, g);
 }
 
 /*
@@ -386,7 +386,7 @@ pub unsafe extern "C" fn BotRememberLastOrderedTask(bs: *mut bot_state_t) {
 BotSetTeamStatus
 ==================
 */
-pub unsafe extern "C" fn BotSetTeamStatus(bs: *mut bot_state_t) {
+pub unsafe fn BotSetTeamStatus(bs: *mut bot_state_t, g: &mut Game) {
     #[cfg(missionpack)]
     {
         let mut teamtask: c_int;
@@ -440,7 +440,7 @@ pub unsafe extern "C" fn BotSetTeamStatus(bs: *mut bot_state_t) {
                 teamtask = TEAMTASK_PATROL;
             }
         }
-        BotSetUserInfo(bs, c!("teamtask") as *mut c_char, va!(c!("%d"), teamtask));
+        BotSetUserInfo(bs, c!("teamtask") as *mut c_char, va!(c!("%d"), teamtask), g);
     }
 }
 
@@ -449,7 +449,7 @@ pub unsafe extern "C" fn BotSetTeamStatus(bs: *mut bot_state_t) {
 BotSetLastOrderedTask
 ==================
 */
-pub unsafe extern "C" fn BotSetLastOrderedTask(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotSetLastOrderedTask(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     if gametype == GT_CTF {
         // don't go back to returning the flag if it's at the base
         if (*bs).lastgoal_ltgtype == LTG_RETURNFLAG {
@@ -470,7 +470,7 @@ pub unsafe extern "C" fn BotSetLastOrderedTask(bs: *mut bot_state_t) -> c_int {
         (*bs).teamgoal = (*bs).lastgoal_teamgoal;
         (*bs).teammate = (*bs).lastgoal_teammate;
         (*bs).teamgoal_time = FloatTime() + 300.0;
-        BotSetTeamStatus(bs);
+        BotSetTeamStatus(bs, g);
         //
         if gametype == GT_CTF {
             if (*bs).ltgtype == LTG_GETFLAG {
@@ -523,7 +523,7 @@ unsafe fn set_owndecision(bs: *mut bot_state_t) {
 BotCTFSeekGoals
 ==================
 */
-pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
+pub unsafe fn BotCTFSeekGoals(bs: *mut bot_state_t, g: &mut Game) {
     let rnd: f32;
     let l1: f32;
     let l2: f32;
@@ -556,7 +556,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
                 // don't use any alt route goal, just get the hell out of the base
                 (*bs).altroutegoal.areanum = 0;
             }
-            BotSetUserInfo(bs, c!("teamtask") as *mut c_char, va!(c!("%d"), TEAMTASK_OFFENSE));
+            BotSetUserInfo(bs, c!("teamtask") as *mut c_char, va!(c!("%d"), TEAMTASK_OFFENSE), g);
             BotVoiceChat(bs, -1, VOICECHAT_IHAVEFLAG as *mut c_char);
         } else if (*bs).rushbaseaway_time > FloatTime() {
             let flagstatus = if BotTeam(bs) == TEAM_RED { (*bs).redflagstatus } else { (*bs).blueflagstatus };
@@ -614,7 +614,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
                     (*bs).teamgoal_time = FloatTime() + TEAM_ACCOMPANY_TIME as f32;
                     (*bs).ltgtype = LTG_TEAMACCOMPANY;
                     (*bs).formation_dist = (3.5 * 32.0) as f32; //3.5 meter
-                    BotSetTeamStatus(bs);
+                    BotSetTeamStatus(bs, g);
                     set_owndecision(bs);
                 }
             }
@@ -656,7 +656,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
                 //get an alternative route goal towards the enemy base
                 BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs));
                 //
-                BotSetTeamStatus(bs);
+                BotSetTeamStatus(bs, g);
                 set_owndecision(bs);
             }
         }
@@ -691,7 +691,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
                     (*bs).ltgtype = LTG_TEAMACCOMPANY;
                     (*bs).formation_dist = (3.5 * 32.0) as f32; //3.5 meter
                     //
-                    BotSetTeamStatus(bs);
+                    BotSetTeamStatus(bs, g);
                     set_owndecision(bs);
                 } else {
                     BotRefuseOrder(bs);
@@ -706,7 +706,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
                     //get an alternative route goal towards the enemy base
                     BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs));
                     //
-                    BotSetTeamStatus(bs);
+                    BotSetTeamStatus(bs, g);
                     set_owndecision(bs);
                 }
             }
@@ -741,7 +741,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
         return;
     }
     //
-    if BotSetLastOrderedTask(bs) != 0 {
+    if BotSetLastOrderedTask(bs, g) != 0 {
         return;
     }
     //
@@ -780,7 +780,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
         (*bs).teamgoal_time = FloatTime() + CTF_GETFLAG_TIME as f32;
         //get an alternative route goal towards the enemy base
         BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs));
-        BotSetTeamStatus(bs);
+        BotSetTeamStatus(bs, g);
     } else if rnd < l2 && ctf_redflag.areanum != 0 && ctf_blueflag.areanum != 0 {
         (*bs).decisionmaker = (*bs).client;
         (*bs).ordered = qfalse as c_int;
@@ -795,12 +795,12 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
         //set the time the bot stops defending the base
         (*bs).teamgoal_time = FloatTime() + TEAM_DEFENDKEYAREA_TIME as f32;
         (*bs).defendaway_time = 0.0;
-        BotSetTeamStatus(bs);
+        BotSetTeamStatus(bs, g);
     } else {
         (*bs).ltgtype = 0;
         //set the time the bot will stop roaming
         (*bs).ctfroam_time = FloatTime() + CTF_ROAM_TIME as f32;
-        BotSetTeamStatus(bs);
+        BotSetTeamStatus(bs, g);
     }
     set_owndecision(bs);
 }
@@ -810,7 +810,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
 BotCTFRetreatGoals
 ==================
 */
-pub unsafe extern "C" fn BotCTFRetreatGoals(bs: *mut bot_state_t) {
+pub unsafe fn BotCTFRetreatGoals(bs: *mut bot_state_t, g: &mut Game) {
     //when carrying a flag in ctf the bot should rush to the base
     if BotCTFCarryingFlag(bs) != 0 {
         //if not already rushing to the base
@@ -821,7 +821,7 @@ pub unsafe extern "C" fn BotCTFRetreatGoals(bs: *mut bot_state_t) {
             (*bs).rushbaseaway_time = 0.0;
             (*bs).decisionmaker = (*bs).client;
             (*bs).ordered = qfalse as c_int;
-            BotSetTeamStatus(bs);
+            BotSetTeamStatus(bs, g);
         }
     }
 }
@@ -832,7 +832,7 @@ Bot1FCTFSeekGoals
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn Bot1FCTFSeekGoals(bs: *mut bot_state_t) {
+pub unsafe fn Bot1FCTFSeekGoals(bs: *mut bot_state_t, g: &mut Game) {
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
     let rnd: f32;
     let l1: f32;
@@ -852,7 +852,7 @@ pub unsafe extern "C" fn Bot1FCTFSeekGoals(bs: *mut bot_state_t) {
             //get an alternative route goal towards the enemy base
             BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs));
             //
-            BotSetTeamStatus(bs);
+            BotSetTeamStatus(bs, g);
             BotVoiceChat(bs, -1, VOICECHAT_IHAVEFLAG as *mut c_char);
         }
         return;
@@ -891,7 +891,7 @@ pub unsafe extern "C" fn Bot1FCTFSeekGoals(bs: *mut bot_state_t) {
                     (*bs).teamgoal_time = FloatTime() + TEAM_ACCOMPANY_TIME as f32;
                     (*bs).ltgtype = LTG_TEAMACCOMPANY;
                     (*bs).formation_dist = (3.5 * 32.0) as f32; //3.5 meter
-                    BotSetTeamStatus(bs);
+                    BotSetTeamStatus(bs, g);
                     set_owndecision(bs);
                     return;
                 }
@@ -926,7 +926,7 @@ pub unsafe extern "C" fn Bot1FCTFSeekGoals(bs: *mut bot_state_t) {
                 (*bs).ltgtype = LTG_ATTACKENEMYBASE;
                 //set the time the bot will stop getting the flag
                 (*bs).teamgoal_time = FloatTime() + TEAM_ATTACKENEMYBASE_TIME as f32;
-                BotSetTeamStatus(bs);
+                BotSetTeamStatus(bs, g);
                 set_owndecision(bs);
             }
         }
@@ -964,7 +964,7 @@ pub unsafe extern "C" fn Bot1FCTFSeekGoals(bs: *mut bot_state_t) {
                 //set the time the bot stops defending the base
                 (*bs).teamgoal_time = FloatTime() + TEAM_DEFENDKEYAREA_TIME as f32;
                 (*bs).defendaway_time = 0.0;
-                BotSetTeamStatus(bs);
+                BotSetTeamStatus(bs, g);
                 set_owndecision(bs);
             }
         }
@@ -999,7 +999,7 @@ pub unsafe extern "C" fn Bot1FCTFSeekGoals(bs: *mut bot_state_t) {
         return;
     }
     //
-    if BotSetLastOrderedTask(bs) != 0 {
+    if BotSetLastOrderedTask(bs, g) != 0 {
         return;
     }
     //
@@ -1036,7 +1036,7 @@ pub unsafe extern "C" fn Bot1FCTFSeekGoals(bs: *mut bot_state_t) {
         (*bs).ltgtype = LTG_GETFLAG;
         //set the time the bot will stop getting the flag
         (*bs).teamgoal_time = FloatTime() + CTF_GETFLAG_TIME as f32;
-        BotSetTeamStatus(bs);
+        BotSetTeamStatus(bs, g);
     } else if rnd < l2 && ctf_redflag.areanum != 0 && ctf_blueflag.areanum != 0 {
         (*bs).decisionmaker = (*bs).client;
         (*bs).ordered = qfalse as c_int;
@@ -1051,12 +1051,12 @@ pub unsafe extern "C" fn Bot1FCTFSeekGoals(bs: *mut bot_state_t) {
         //set the time the bot stops defending the base
         (*bs).teamgoal_time = FloatTime() + TEAM_DEFENDKEYAREA_TIME as f32;
         (*bs).defendaway_time = 0.0;
-        BotSetTeamStatus(bs);
+        BotSetTeamStatus(bs, g);
     } else {
         (*bs).ltgtype = 0;
         //set the time the bot will stop roaming
         (*bs).ctfroam_time = FloatTime() + CTF_ROAM_TIME as f32;
-        BotSetTeamStatus(bs);
+        BotSetTeamStatus(bs, g);
     }
     set_owndecision(bs);
 }
@@ -1067,7 +1067,7 @@ Bot1FCTFRetreatGoals
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn Bot1FCTFRetreatGoals(bs: *mut bot_state_t) {
+pub unsafe fn Bot1FCTFRetreatGoals(bs: *mut bot_state_t, g: &mut Game) {
     //when carrying a flag in ctf the bot should rush to the enemy base
     if Bot1FCTFCarryingFlag(bs) != 0 {
         //if not already rushing to the base
@@ -1080,7 +1080,7 @@ pub unsafe extern "C" fn Bot1FCTFRetreatGoals(bs: *mut bot_state_t) {
             (*bs).ordered = qfalse as c_int;
             //get an alternative route goal towards the enemy base
             BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs));
-            BotSetTeamStatus(bs);
+            BotSetTeamStatus(bs, g);
         }
     }
 }
@@ -1091,7 +1091,7 @@ BotObeliskSeekGoals
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn BotObeliskSeekGoals(bs: *mut bot_state_t) {
+pub unsafe fn BotObeliskSeekGoals(bs: *mut bot_state_t, g: &mut Game) {
     let rnd: f32;
     let l1: f32;
     let l2: f32;
@@ -1121,7 +1121,7 @@ pub unsafe extern "C" fn BotObeliskSeekGoals(bs: *mut bot_state_t) {
         return;
     }
     //
-    if BotSetLastOrderedTask(bs) != 0 {
+    if BotSetLastOrderedTask(bs, g) != 0 {
         return;
     }
     //if the bot is roaming
@@ -1163,7 +1163,7 @@ pub unsafe extern "C" fn BotObeliskSeekGoals(bs: *mut bot_state_t) {
         (*bs).teamgoal_time = FloatTime() + TEAM_ATTACKENEMYBASE_TIME as f32;
         //get an alternate route goal towards the enemy base
         BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs));
-        BotSetTeamStatus(bs);
+        BotSetTeamStatus(bs, g);
     } else if rnd < l2 && redobelisk.areanum != 0 && blueobelisk.areanum != 0 {
         (*bs).decisionmaker = (*bs).client;
         (*bs).ordered = qfalse as c_int;
@@ -1178,12 +1178,12 @@ pub unsafe extern "C" fn BotObeliskSeekGoals(bs: *mut bot_state_t) {
         //set the time the bot stops defending the base
         (*bs).teamgoal_time = FloatTime() + TEAM_DEFENDKEYAREA_TIME as f32;
         (*bs).defendaway_time = 0.0;
-        BotSetTeamStatus(bs);
+        BotSetTeamStatus(bs, g);
     } else {
         (*bs).ltgtype = 0;
         //set the time the bot will stop roaming
         (*bs).ctfroam_time = FloatTime() + CTF_ROAM_TIME as f32;
-        BotSetTeamStatus(bs);
+        BotSetTeamStatus(bs, g);
     }
 }
 
@@ -1193,7 +1193,7 @@ BotGoHarvest
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn BotGoHarvest(bs: *mut bot_state_t) {
+pub unsafe fn BotGoHarvest(bs: *mut bot_state_t, g: &mut Game) {
     //
     if BotTeam(bs) == TEAM_RED {
         (*bs).teamgoal = blueobelisk;
@@ -1205,7 +1205,7 @@ pub unsafe extern "C" fn BotGoHarvest(bs: *mut bot_state_t) {
     //set the time the bot will stop harvesting
     (*bs).teamgoal_time = FloatTime() + TEAM_HARVEST_TIME as f32;
     (*bs).harvestaway_time = 0.0;
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
 }
 
 /*
@@ -1224,7 +1224,7 @@ BotHarvesterSeekGoals
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn BotHarvesterSeekGoals(bs: *mut bot_state_t) {
+pub unsafe fn BotHarvesterSeekGoals(bs: *mut bot_state_t, g: &mut Game) {
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
     let rnd: f32;
     let l1: f32;
@@ -1244,7 +1244,7 @@ pub unsafe extern "C" fn BotHarvesterSeekGoals(bs: *mut bot_state_t) {
             //get an alternative route goal towards the enemy base
             BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs));
             //
-            BotSetTeamStatus(bs);
+            BotSetTeamStatus(bs, g);
         }
         return;
     }
@@ -1280,7 +1280,7 @@ pub unsafe extern "C" fn BotHarvesterSeekGoals(bs: *mut bot_state_t) {
         return;
     }
     //
-    if BotSetLastOrderedTask(bs) != 0 {
+    if BotSetLastOrderedTask(bs, g) != 0 {
         return;
     }
     //if the bot is roaming
@@ -1319,7 +1319,7 @@ pub unsafe extern "C" fn BotHarvesterSeekGoals(bs: *mut bot_state_t) {
             (*bs).teamgoal_time = FloatTime() + TEAM_ACCOMPANY_TIME as f32;
             (*bs).ltgtype = LTG_TEAMACCOMPANY;
             (*bs).formation_dist = (3.5 * 32.0) as f32; //3.5 meter
-            BotSetTeamStatus(bs);
+            BotSetTeamStatus(bs, g);
             return;
         }
     }
@@ -1340,7 +1340,7 @@ pub unsafe extern "C" fn BotHarvesterSeekGoals(bs: *mut bot_state_t) {
     if rnd < l1 && redobelisk.areanum != 0 && blueobelisk.areanum != 0 {
         (*bs).decisionmaker = (*bs).client;
         (*bs).ordered = qfalse as c_int;
-        BotGoHarvest(bs);
+        BotGoHarvest(bs, g);
     } else if rnd < l2 && redobelisk.areanum != 0 && blueobelisk.areanum != 0 {
         (*bs).decisionmaker = (*bs).client;
         (*bs).ordered = qfalse as c_int;
@@ -1355,12 +1355,12 @@ pub unsafe extern "C" fn BotHarvesterSeekGoals(bs: *mut bot_state_t) {
         //set the time the bot stops defending the base
         (*bs).teamgoal_time = FloatTime() + TEAM_DEFENDKEYAREA_TIME as f32;
         (*bs).defendaway_time = 0.0;
-        BotSetTeamStatus(bs);
+        BotSetTeamStatus(bs, g);
     } else {
         (*bs).ltgtype = 0;
         //set the time the bot will stop roaming
         (*bs).ctfroam_time = FloatTime() + CTF_ROAM_TIME as f32;
-        BotSetTeamStatus(bs);
+        BotSetTeamStatus(bs, g);
     }
 }
 
@@ -1370,7 +1370,7 @@ BotHarvesterRetreatGoals
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn BotHarvesterRetreatGoals(bs: *mut bot_state_t) {
+pub unsafe fn BotHarvesterRetreatGoals(bs: *mut bot_state_t, g: &mut Game) {
     //when carrying cubes in harvester the bot should rush to the base
     if BotHarvesterCarryingCubes(bs) != 0 {
         //if not already rushing to the base
@@ -1381,7 +1381,7 @@ pub unsafe extern "C" fn BotHarvesterRetreatGoals(bs: *mut bot_state_t) {
             (*bs).rushbaseaway_time = 0.0;
             (*bs).decisionmaker = (*bs).client;
             (*bs).ordered = qfalse as c_int;
-            BotSetTeamStatus(bs);
+            BotSetTeamStatus(bs, g);
         }
         return;
     }
@@ -1392,31 +1392,31 @@ pub unsafe extern "C" fn BotHarvesterRetreatGoals(bs: *mut bot_state_t) {
 BotTeamGoals
 ==================
 */
-pub unsafe extern "C" fn BotTeamGoals(bs: *mut bot_state_t, retreat: c_int) {
+pub unsafe fn BotTeamGoals(bs: *mut bot_state_t, retreat: c_int, g: &mut Game) {
     if retreat != 0 {
         if gametype == GT_CTF {
-            BotCTFRetreatGoals(bs);
+            BotCTFRetreatGoals(bs, g);
         } else {
             #[cfg(missionpack)]
             if gametype == GT_1FCTF {
-                Bot1FCTFRetreatGoals(bs);
+                Bot1FCTFRetreatGoals(bs, g);
             } else if gametype == GT_OBELISK {
                 BotObeliskRetreatGoals(bs);
             } else if gametype == GT_HARVESTER {
-                BotHarvesterRetreatGoals(bs);
+                BotHarvesterRetreatGoals(bs, g);
             }
         }
     } else if gametype == GT_CTF {
         //decide what to do in CTF mode
-        BotCTFSeekGoals(bs);
+        BotCTFSeekGoals(bs, g);
     } else {
         #[cfg(missionpack)]
         if gametype == GT_1FCTF {
-            Bot1FCTFSeekGoals(bs);
+            Bot1FCTFSeekGoals(bs, g);
         } else if gametype == GT_OBELISK {
-            BotObeliskSeekGoals(bs);
+            BotObeliskSeekGoals(bs, g);
         } else if gametype == GT_HARVESTER {
-            BotHarvesterSeekGoals(bs);
+            BotHarvesterSeekGoals(bs, g);
         }
     }
     // reset the order time which is used to see if
@@ -2214,9 +2214,9 @@ pub unsafe extern "C" fn BotIsObserver(bs: *mut bot_state_t) -> qboolean {
 BotIntermission
 ==================
 */
-pub unsafe extern "C" fn BotIntermission(bs: *mut bot_state_t) -> qboolean {
+pub unsafe fn BotIntermission(bs: *mut bot_state_t, g: &mut Game) -> qboolean {
     //NOTE: we shouldn't be looking at the game code...
-    if level.intermissiontime != 0 {
+    if g.level.intermissiontime != 0 {
         return qtrue;
     }
     ((*bs).cur_ps.pm_type == PM_FREEZE || (*bs).cur_ps.pm_type == PM_INTERMISSION) as qboolean
@@ -4187,13 +4187,13 @@ BotModelMinsMaxs
 this is ugly
 ==================
 */
-pub unsafe extern "C" fn BotModelMinsMaxs(modelindex: c_int, eType: c_int, contents: c_int, mins: *mut vec_t, maxs: *mut vec_t) -> c_int {
+pub unsafe fn BotModelMinsMaxs(modelindex: c_int, eType: c_int, contents: c_int, mins: *mut vec_t, maxs: *mut vec_t, g: &mut Game) -> c_int {
     let mut ent: *mut gentity_t;
     let mut i: c_int;
 
     ent = addr_of_mut!(g_entities[0]);
     i = 0;
-    while i < level.num_entities {
+    while i < g.level.num_entities {
         if (*ent).inuse == 0 {
             i += 1;
             ent = ent.add(1);
@@ -4237,7 +4237,7 @@ BotFuncButtonGoal
 */
 // (the C sets lip and never reads it)
 #[allow(unused_assignments)]
-pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent: c_int, activategoal: *mut bot_activategoal_t) -> c_int {
+pub unsafe fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent: c_int, activategoal: *mut bot_activategoal_t, g: &mut Game) -> c_int {
     let mut i: c_int;
     let mut areas: [c_int; 10] = [0; 10];
     let numareas: c_int;
@@ -4277,7 +4277,7 @@ pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent:
         return qfalse as c_int;
     }
     VectorClear(angles.as_mut_ptr());
-    entitynum = BotModelMinsMaxs(modelindex, ET_MOVER, 0, mins.as_mut_ptr(), maxs.as_mut_ptr());
+    entitynum = BotModelMinsMaxs(modelindex, ET_MOVER, 0, mins.as_mut_ptr(), maxs.as_mut_ptr(), g);
     //get the lip of the button
     trap_AAS_FloatForBSPEpairKey(bspent, c"lip", &mut lip);
     if lip == 0.0 {
@@ -4440,7 +4440,7 @@ pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent:
 BotFuncDoorGoal
 ==================
 */
-pub unsafe extern "C" fn BotFuncDoorActivateGoal(bs: *mut bot_state_t, bspent: c_int, activategoal: *mut bot_activategoal_t) -> c_int {
+pub unsafe fn BotFuncDoorActivateGoal(bs: *mut bot_state_t, bspent: c_int, activategoal: *mut bot_activategoal_t, g: &mut Game) -> c_int {
     let modelindex: c_int;
     let entitynum: c_int;
     let mut model: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
@@ -4459,7 +4459,7 @@ pub unsafe extern "C" fn BotFuncDoorActivateGoal(bs: *mut bot_state_t, bspent: c
         return qfalse as c_int;
     }
     VectorClear(angles.as_mut_ptr());
-    entitynum = BotModelMinsMaxs(modelindex, ET_MOVER, 0, mins.as_mut_ptr(), maxs.as_mut_ptr());
+    entitynum = BotModelMinsMaxs(modelindex, ET_MOVER, 0, mins.as_mut_ptr(), maxs.as_mut_ptr(), g);
     //door origin
     VectorAdd(mins.as_ptr(), maxs.as_ptr(), origin.as_mut_ptr());
     VectorScale(origin.as_ptr(), 0.5, origin.as_mut_ptr());
@@ -4483,7 +4483,7 @@ BotTriggerMultipleGoal
 */
 // (the C does not use bs)
 #[allow(unused_variables)]
-pub unsafe extern "C" fn BotTriggerMultipleActivateGoal(bs: *mut bot_state_t, bspent: c_int, activategoal: *mut bot_activategoal_t) -> c_int {
+pub unsafe fn BotTriggerMultipleActivateGoal(bs: *mut bot_state_t, bspent: c_int, activategoal: *mut bot_activategoal_t, g: &mut Game) -> c_int {
     let mut i: c_int;
     let mut areas: [c_int; 10] = [0; 10];
     let numareas: c_int;
@@ -4510,7 +4510,7 @@ pub unsafe extern "C" fn BotTriggerMultipleActivateGoal(bs: *mut bot_state_t, bs
         return qfalse as c_int;
     }
     VectorClear(angles.as_mut_ptr());
-    entitynum = BotModelMinsMaxs(modelindex, 0, CONTENTS_TRIGGER, mins.as_mut_ptr(), maxs.as_mut_ptr());
+    entitynum = BotModelMinsMaxs(modelindex, 0, CONTENTS_TRIGGER, mins.as_mut_ptr(), maxs.as_mut_ptr(), g);
     //trigger origin
     VectorAdd(mins.as_ptr(), maxs.as_ptr(), origin.as_mut_ptr());
     VectorScale(origin.as_ptr(), 0.5, origin.as_mut_ptr());
@@ -4671,7 +4671,7 @@ BotGetActivateGoal
 */
 //#define OBSTACLEDEBUG
 
-pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_int, activategoal: *mut bot_activategoal_t) -> c_int {
+pub unsafe fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_int, activategoal: *mut bot_activategoal_t, g: &mut Game) -> c_int {
     let mut i: c_int;
     let mut ent: c_int;
     let mut cur_entities: [c_int; 10] = [0; 10];
@@ -4718,7 +4718,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
         if trap_AAS_FloatForBSPEpairKey(ent, c"health", &mut health) != 0 {
             //if the door has health then the door must be shot to open
             if health != 0.0 {
-                BotFuncDoorActivateGoal(bs, ent, activategoal);
+                BotFuncDoorActivateGoal(bs, ent, activategoal, g);
                 return ent;
             }
         }
@@ -4742,7 +4742,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
             modelindex = atoi(model.as_ptr().add(1));
             if modelindex != 0 {
                 VectorClear(angles.as_mut_ptr());
-                BotModelMinsMaxs(modelindex, ET_MOVER, 0, absmins.as_mut_ptr(), absmaxs.as_mut_ptr());
+                BotModelMinsMaxs(modelindex, ET_MOVER, 0, absmins.as_mut_ptr(), absmaxs.as_mut_ptr(), g);
                 //
                 numareas = trap_AAS_BBoxAreas(&absmins, &absmaxs, &mut areas);
                 // store the areas with reachabilities first
@@ -4830,7 +4830,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
         // BSP button model
         if strcmp(classname.as_ptr(), c!("func_button")) == 0 {
             //
-            if BotFuncButtonActivateGoal(bs, ent, activategoal) == 0 {
+            if BotFuncButtonActivateGoal(bs, ent, activategoal, g) == 0 {
                 continue;
             }
             // if the bot tries to activate this button already
@@ -4859,7 +4859,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
         // invisible trigger multiple box
         else if strcmp(classname.as_ptr(), c!("trigger_multiple")) == 0 {
             //
-            if BotTriggerMultipleActivateGoal(bs, ent, activategoal) == 0 {
+            if BotTriggerMultipleActivateGoal(bs, ent, activategoal, g) == 0 {
                 continue;
             }
             // if the bot tries to activate this trigger already
@@ -4975,7 +4975,7 @@ Before the bot ends in this part of the AI it should predict which doors to
 open, which buttons to activate etc.
 ==================
 */
-pub unsafe extern "C" fn BotAIBlocked(bs: *mut bot_state_t, moveresult: *mut bot_moveresult_t, activate: c_int) {
+pub unsafe fn BotAIBlocked(bs: *mut bot_state_t, moveresult: *mut bot_moveresult_t, activate: c_int, g: &mut Game) {
     let movetype: c_int;
     let bspent: c_int;
     let mut hordir: vec3_t = [0.0; 3];
@@ -5010,7 +5010,7 @@ pub unsafe extern "C" fn BotAIBlocked(bs: *mut bot_state_t, moveresult: *mut bot
     // if blocked by a bsp model and the bot wants to activate it
     if activate != 0 && entinfo.modelindex > 0 && entinfo.modelindex <= max_bspmodelindex {
         // find the bsp entity which should be activated in order to get the blocking entity out of the way
-        bspent = BotGetActivateGoal(bs, entinfo.number, &mut activategoal);
+        bspent = BotGetActivateGoal(bs, entinfo.number, &mut activategoal, g);
         if bspent != 0 {
             //
             if !(*bs).activatestack.is_null() && (*(*bs).activatestack).inuse == 0 {
@@ -5096,7 +5096,7 @@ on it's path the bot should figure out if they can be removed
 by activating certain entities.
 ==================
 */
-pub unsafe extern "C" fn BotAIPredictObstacles(bs: *mut bot_state_t, goal: *mut bot_goal_t) -> c_int {
+pub unsafe fn BotAIPredictObstacles(bs: *mut bot_state_t, goal: *mut bot_goal_t, g: &mut Game) -> c_int {
     let modelnum: c_int;
     let entitynum: c_int;
     let bspent: c_int;
@@ -5124,10 +5124,10 @@ pub unsafe extern "C" fn BotAIPredictObstacles(bs: *mut bot_state_t, goal: *mut 
             modelnum = (route.endcontents & AREACONTENTS_MODELNUM) >> AREACONTENTS_MODELNUMSHIFT;
             if modelnum != 0 {
                 //
-                entitynum = BotModelMinsMaxs(modelnum, ET_MOVER, 0, null_mut(), null_mut());
+                entitynum = BotModelMinsMaxs(modelnum, ET_MOVER, 0, null_mut(), null_mut(), g);
                 if entitynum != 0 {
                     //NOTE: BotGetActivateGoal already checks if the door is open or not
-                    bspent = BotGetActivateGoal(bs, entitynum, &mut activategoal);
+                    bspent = BotGetActivateGoal(bs, entitynum, &mut activategoal, g);
                     if bspent != 0 {
                         //
                         if !(*bs).activatestack.is_null() && (*(*bs).activatestack).inuse == 0 {
@@ -5161,7 +5161,7 @@ pub unsafe extern "C" fn BotAIPredictObstacles(bs: *mut bot_state_t, goal: *mut 
 BotCheckConsoleMessages
 ==================
 */
-pub unsafe extern "C" fn BotCheckConsoleMessages(bs: *mut bot_state_t) {
+pub unsafe fn BotCheckConsoleMessages(bs: *mut bot_state_t, g: &mut Game) {
     let mut botname: [c_char; MAX_NETNAME as usize] = [0; MAX_NETNAME as usize];
     let mut message: [c_char; MAX_MESSAGE_SIZE as usize] = [0; MAX_MESSAGE_SIZE as usize];
     let mut netname: [c_char; MAX_NETNAME as usize] = [0; MAX_NETNAME as usize];
@@ -5206,7 +5206,7 @@ pub unsafe extern "C" fn BotCheckConsoleMessages(bs: *mut bot_state_t) {
         context = BotSynonymContext(bs);
         trap_BotReplaceSynonyms(ptr, context as c_ulong);
         //if there's no match
-        if BotMatchMessage(bs, m.message.as_mut_ptr()) == 0 {
+        if BotMatchMessage(bs, m.message.as_mut_ptr(), g) == 0 {
             //if it is a chat message
             if m.type_ == CMS_CHAT && bot_nochat.integer == 0 {
                 //
@@ -5736,7 +5736,7 @@ pub unsafe extern "C" fn BotSetupAlternativeRouteGoals() {
 BotDeathmatchAI
 ==================
 */
-pub unsafe extern "C" fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32) {
+pub unsafe fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32, g: &mut Game) {
     let mut gender: [c_char; 144] = [0; 144];
     let mut name: [c_char; 144] = [0; 144];
     let mut buf: [c_char; 144] = [0; 144];
@@ -5782,7 +5782,7 @@ pub unsafe extern "C" fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32) 
     //no ideal view set
     (*bs).flags &= !BFL_IDEALVIEWSET;
     //
-    if BotIntermission(bs) == 0 {
+    if BotIntermission(bs, g) == 0 {
         //set the teleport time
         BotSetTeleportTime(bs);
         //update some inventory values
@@ -5793,11 +5793,11 @@ pub unsafe extern "C" fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32) 
         BotCheckAir(bs);
     }
     //check the console messages
-    BotCheckConsoleMessages(bs);
+    BotCheckConsoleMessages(bs, g);
     //if not in the intermission and not in observer mode
-    if BotIntermission(bs) == 0 && BotIsObserver(bs) == 0 {
+    if BotIntermission(bs, g) == 0 && BotIsObserver(bs) == 0 {
         //do team AI
-        BotTeamAI(bs);
+        BotTeamAI(bs, g);
     }
     //if the bot has no ai node
     if (*bs).ainode.is_none() {
@@ -5824,7 +5824,7 @@ pub unsafe extern "C" fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32) 
                 return;
             }
         };
-        if node(bs) != 0 {
+        if node(bs, g) != 0 {
             break;
         }
         i += 1;
@@ -5858,14 +5858,14 @@ BotSetEntityNumForGoal
 ==================
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
-pub unsafe extern "C" fn BotSetEntityNumForGoal(goal: *mut bot_goal_t, classname: *mut c_char) {
+pub unsafe fn BotSetEntityNumForGoal(goal: *mut bot_goal_t, classname: *mut c_char, g: &mut Game) {
     let mut ent: *mut gentity_t;
     let mut i: c_int;
     let mut dir: vec3_t = [0.0; 3];
 
     ent = addr_of_mut!(g_entities[0]);
     i = 0;
-    while i < level.num_entities {
+    while i < g.level.num_entities {
         // (the C skips the entities whose classname matches)
         if (*ent).inuse != 0 && Q_stricmp((*ent).classname, classname) != 0 {
             VectorSubtract((*goal).origin.as_ptr(), (*ent).s.origin.as_ptr(), dir.as_mut_ptr());
@@ -5884,7 +5884,7 @@ pub unsafe extern "C" fn BotSetEntityNumForGoal(goal: *mut bot_goal_t, classname
 BotSetupDeathmatchAI
 ==================
 */
-pub unsafe extern "C" fn BotSetupDeathmatchAI() {
+pub unsafe fn BotSetupDeathmatchAI(g: &mut Game) {
     let mut ent: c_int;
     let mut modelnum: c_int;
     let mut model: [c_char; 128] = [0; 128];
@@ -5924,24 +5924,24 @@ pub unsafe extern "C" fn BotSetupDeathmatchAI() {
             if trap_BotGetLevelItemGoal(-1, c"Red Obelisk", &mut redobelisk) < 0 {
                 botai_print!(PRT_WARNING, c!("Obelisk without red obelisk\n") as *mut c_char);
             }
-            BotSetEntityNumForGoal(addr_of_mut!(redobelisk), c!("team_redobelisk") as *mut c_char);
+            BotSetEntityNumForGoal(addr_of_mut!(redobelisk), c!("team_redobelisk") as *mut c_char, g);
             if trap_BotGetLevelItemGoal(-1, c"Blue Obelisk", &mut blueobelisk) < 0 {
                 botai_print!(PRT_WARNING, c!("Obelisk without blue obelisk\n") as *mut c_char);
             }
-            BotSetEntityNumForGoal(addr_of_mut!(blueobelisk), c!("team_blueobelisk") as *mut c_char);
+            BotSetEntityNumForGoal(addr_of_mut!(blueobelisk), c!("team_blueobelisk") as *mut c_char, g);
         } else if gametype == GT_HARVESTER {
             if trap_BotGetLevelItemGoal(-1, c"Red Obelisk", &mut redobelisk) < 0 {
                 botai_print!(PRT_WARNING, c!("Harvester without red obelisk\n") as *mut c_char);
             }
-            BotSetEntityNumForGoal(addr_of_mut!(redobelisk), c!("team_redobelisk") as *mut c_char);
+            BotSetEntityNumForGoal(addr_of_mut!(redobelisk), c!("team_redobelisk") as *mut c_char, g);
             if trap_BotGetLevelItemGoal(-1, c"Blue Obelisk", &mut blueobelisk) < 0 {
                 botai_print!(PRT_WARNING, c!("Harvester without blue obelisk\n") as *mut c_char);
             }
-            BotSetEntityNumForGoal(addr_of_mut!(blueobelisk), c!("team_blueobelisk") as *mut c_char);
+            BotSetEntityNumForGoal(addr_of_mut!(blueobelisk), c!("team_blueobelisk") as *mut c_char, g);
             if trap_BotGetLevelItemGoal(-1, c"Neutral Obelisk", &mut neutralobelisk) < 0 {
                 botai_print!(PRT_WARNING, c!("Harvester without neutral obelisk\n") as *mut c_char);
             }
-            BotSetEntityNumForGoal(addr_of_mut!(neutralobelisk), c!("team_neutralobelisk") as *mut c_char);
+            BotSetEntityNumForGoal(addr_of_mut!(neutralobelisk), c!("team_neutralobelisk") as *mut c_char, g);
         }
     }
 

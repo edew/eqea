@@ -469,7 +469,7 @@ pub unsafe extern "C" fn BotInterbreedEndMatch() {
 BotInterbreeding
 ==============
 */
-pub unsafe extern "C" fn BotInterbreeding() {
+pub unsafe fn BotInterbreeding(g: &mut Game) {
     trap_Cvar_Update(&mut bot_interbreedchar);
     if strlen(bot_interbreedchar.string.as_ptr()) == 0 {
         return;
@@ -477,7 +477,7 @@ pub unsafe extern "C" fn BotInterbreeding() {
     //make sure we are in tournament mode
     if gametype != GT_TOURNAMENT {
         trap_Cvar_Set(c"g_gametype", cs(va!(c!("%d"), GT_TOURNAMENT)));
-        ExitLevel();
+        ExitLevel(g);
         return;
     }
     //shutdown all the bots
@@ -875,7 +875,7 @@ unsafe fn strip_quotes(args: *mut c_char) {
 BotAI
 ==============
 */
-pub unsafe extern "C" fn BotAI(client: c_int, thinktime: f32) -> c_int {
+pub unsafe fn BotAI(client: c_int, thinktime: f32, g: &mut Game) -> c_int {
     let bs: *mut bot_state_t;
     let mut buf = [0 as c_char; 1024];
     let mut args: *mut c_char;
@@ -922,13 +922,13 @@ pub unsafe extern "C" fn BotAI(client: c_int, thinktime: f32) -> c_int {
             trap_BotQueueConsoleMessage((*bs).cs, CMS_CHAT, cs(args));
         } else if cfg!(missionpack) && Q_stricmp(buf.as_ptr(), c!("vchat")) == 0 {
             #[cfg(missionpack)]
-            BotVoiceChatCommand(bs, SAY_ALL, args);
+            BotVoiceChatCommand(bs, SAY_ALL, args, g);
         } else if cfg!(missionpack) && Q_stricmp(buf.as_ptr(), c!("vtchat")) == 0 {
             #[cfg(missionpack)]
-            BotVoiceChatCommand(bs, SAY_TEAM, args);
+            BotVoiceChatCommand(bs, SAY_TEAM, args, g);
         } else if cfg!(missionpack) && Q_stricmp(buf.as_ptr(), c!("vtell")) == 0 {
             #[cfg(missionpack)]
-            BotVoiceChatCommand(bs, SAY_TELL, args);
+            BotVoiceChatCommand(bs, SAY_TELL, args, g);
         } else if Q_stricmp(buf.as_ptr(), c!("scores")) == 0 {
             /*FIXME: parse scores?*/
         } else if Q_stricmp(buf.as_ptr(), c!("clientLevelShot")) == 0 {
@@ -952,7 +952,7 @@ pub unsafe extern "C" fn BotAI(client: c_int, thinktime: f32) -> c_int {
     //get the area the bot is in
     (*bs).areanum = BotPointAreaNum((*bs).origin.as_mut_ptr());
     //the real AI
-    BotDeathmatchAI(bs, thinktime);
+    BotDeathmatchAI(bs, thinktime, g);
     //set the weapon selection every AI frame
     trap_EA_SelectWeapon((*bs).client, (*bs).weaponnum);
     //subtract the delta angles
@@ -1282,7 +1282,7 @@ pub unsafe extern "C" fn BotResetState(bs: *mut bot_state_t) {
 BotAILoadMap
 ==============
 */
-pub unsafe extern "C" fn BotAILoadMap(restart: c_int) -> c_int {
+pub unsafe fn BotAILoadMap(restart: c_int, g: &mut Game) -> c_int {
     let mut mapname: vmCvar_t = core::mem::zeroed();
 
     if restart == 0 {
@@ -1297,7 +1297,7 @@ pub unsafe extern "C" fn BotAILoadMap(restart: c_int) -> c_int {
         }
     }
 
-    BotSetupDeathmatchAI();
+    BotSetupDeathmatchAI(g);
 
     qtrue as c_int
 }
@@ -1307,7 +1307,7 @@ pub unsafe extern "C" fn BotAILoadMap(restart: c_int) -> c_int {
 BotAIStartFrame
 ==================
 */
-pub unsafe extern "C" fn BotAIStartFrame(time: c_int) -> c_int {
+pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
     let mut ent: *mut gentity_t;
     let mut state: bot_entitystate_t = core::mem::zeroed();
     let elapsed_time: c_int;
@@ -1316,7 +1316,7 @@ pub unsafe extern "C" fn BotAIStartFrame(time: c_int) -> c_int {
     static mut botlib_residual: c_int = 0;
     static mut lastbotthink_time: c_int = 0;
 
-    G_CheckBotSpawn();
+    G_CheckBotSpawn(g);
 
     trap_Cvar_Update(&mut bot_rocketjump);
     trap_Cvar_Update(&mut bot_grapple);
@@ -1349,7 +1349,7 @@ pub unsafe extern "C" fn BotAIStartFrame(time: c_int) -> c_int {
             (*botstates[i]).lastucmd.upmove = 0;
             (*botstates[i]).lastucmd.buttons = 0;
             (*botstates[i]).lastucmd.serverTime = time;
-            trap_BotUserCommand((*botstates[i]).client, &(*botstates[i]).lastucmd);
+            trap_BotUserCommand((*botstates[i]).client, &(*botstates[i]).lastucmd, g);
         }
         return qtrue as c_int;
     }
@@ -1363,7 +1363,7 @@ pub unsafe extern "C" fn BotAIStartFrame(time: c_int) -> c_int {
         trap_Cvar_Set(c"bot_saveroutingcache", c"0");
     }
     //check if bot interbreeding is activated
-    BotInterbreeding();
+    BotInterbreeding(g);
     //cap the bot think time
     if bot_thinktime.integer > 200 {
         trap_Cvar_Set(c"bot_thinktime", c"200");
@@ -1484,7 +1484,7 @@ pub unsafe extern "C" fn BotAIStartFrame(time: c_int) -> c_int {
             }
 
             if (*g_entities[i].client).pers.connected == CON_CONNECTED {
-                BotAI(i as c_int, thinktime as f32 / 1000.0);
+                BotAI(i as c_int, thinktime as f32 / 1000.0, g);
             }
         }
     }
@@ -1499,7 +1499,7 @@ pub unsafe extern "C" fn BotAIStartFrame(time: c_int) -> c_int {
         }
 
         BotUpdateInput(botstates[i], time, elapsed_time);
-        trap_BotUserCommand((*botstates[i]).client, &(*botstates[i]).lastucmd);
+        trap_BotUserCommand((*botstates[i]).client, &(*botstates[i]).lastucmd, g);
     }
 
     qtrue as c_int

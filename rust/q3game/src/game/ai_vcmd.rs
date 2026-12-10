@@ -37,7 +37,7 @@ const VOICECHAT_WANTONOFFENSE: *const c_char = c!("wantonoffense"); // I want to
 #[derive(Copy, Clone)]
 pub struct voiceCommand_s {
     pub cmd: *mut c_char,
-    pub func: unsafe extern "C" fn(bs: *mut bot_state_t, client: c_int, mode: c_int),
+    pub func: unsafe fn(bs: *mut bot_state_t, client: c_int, mode: c_int, g: &mut Game),
 }
 pub type voiceCommand_t = voiceCommand_s;
 
@@ -46,7 +46,7 @@ pub type voiceCommand_t = voiceCommand_s;
 BotVoiceChat_GetFlag
 ==================
 */
-pub unsafe extern "C" fn BotVoiceChat_GetFlag(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
+pub unsafe fn BotVoiceChat_GetFlag(bs: *mut bot_state_t, client: c_int, _mode: c_int, g: &mut Game) {
     //
     if gametype == GT_CTF {
         if ctf_redflag.areanum == 0 || ctf_blueflag.areanum == 0 {
@@ -80,7 +80,7 @@ pub unsafe extern "C" fn BotVoiceChat_GetFlag(bs: *mut bot_state_t, client: c_in
         BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs));
     }
     //
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
     // remember last ordered task
     BotRememberLastOrderedTask(bs);
 }
@@ -90,9 +90,9 @@ pub unsafe extern "C" fn BotVoiceChat_GetFlag(bs: *mut bot_state_t, client: c_in
 BotVoiceChat_Offense
 ==================
 */
-pub unsafe extern "C" fn BotVoiceChat_Offense(bs: *mut bot_state_t, client: c_int, mode: c_int) {
+pub unsafe fn BotVoiceChat_Offense(bs: *mut bot_state_t, client: c_int, mode: c_int, g: &mut Game) {
     if gametype == GT_CTF || (cfg!(missionpack) && gametype == GT_1FCTF) {
-        BotVoiceChat_GetFlag(bs, client, mode);
+        BotVoiceChat_GetFlag(bs, client, mode, g);
         return;
     }
     if cfg!(missionpack) && gametype == GT_HARVESTER {
@@ -108,7 +108,7 @@ pub unsafe extern "C" fn BotVoiceChat_Offense(bs: *mut bot_state_t, client: c_in
         (*bs).teamgoal_time = FloatTime() + TEAM_HARVEST_TIME as f32;
         (*bs).harvestaway_time = 0.0;
         //
-        BotSetTeamStatus(bs);
+        BotSetTeamStatus(bs, g);
         // remember last ordered task
         BotRememberLastOrderedTask(bs);
     } else {
@@ -124,7 +124,7 @@ pub unsafe extern "C" fn BotVoiceChat_Offense(bs: *mut bot_state_t, client: c_in
         (*bs).teamgoal_time = FloatTime() + TEAM_ATTACKENEMYBASE_TIME as f32;
         (*bs).attackaway_time = 0.0;
         //
-        BotSetTeamStatus(bs);
+        BotSetTeamStatus(bs, g);
         // remember last ordered task
         BotRememberLastOrderedTask(bs);
     }
@@ -135,7 +135,7 @@ pub unsafe extern "C" fn BotVoiceChat_Offense(bs: *mut bot_state_t, client: c_in
 BotVoiceChat_Defend
 ==================
 */
-pub unsafe extern "C" fn BotVoiceChat_Defend(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
+pub unsafe fn BotVoiceChat_Defend(bs: *mut bot_state_t, client: c_int, _mode: c_int, g: &mut Game) {
     #[allow(unused_mut)]
     let mut obelisk = false;
     #[cfg(missionpack)]
@@ -172,7 +172,7 @@ pub unsafe extern "C" fn BotVoiceChat_Defend(bs: *mut bot_state_t, client: c_int
     //away from defending
     (*bs).defendaway_time = 0.0;
     //
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
     // remember last ordered task
     BotRememberLastOrderedTask(bs);
 }
@@ -182,8 +182,8 @@ pub unsafe extern "C" fn BotVoiceChat_Defend(bs: *mut bot_state_t, client: c_int
 BotVoiceChat_DefendFlag
 ==================
 */
-pub unsafe extern "C" fn BotVoiceChat_DefendFlag(bs: *mut bot_state_t, client: c_int, mode: c_int) {
-    BotVoiceChat_Defend(bs, client, mode);
+pub unsafe fn BotVoiceChat_DefendFlag(bs: *mut bot_state_t, client: c_int, mode: c_int, g: &mut Game) {
+    BotVoiceChat_Defend(bs, client, mode, g);
 }
 
 /*
@@ -191,7 +191,7 @@ pub unsafe extern "C" fn BotVoiceChat_DefendFlag(bs: *mut bot_state_t, client: c
 BotVoiceChat_Patrol
 ==================
 */
-pub unsafe extern "C" fn BotVoiceChat_Patrol(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
+pub unsafe fn BotVoiceChat_Patrol(bs: *mut bot_state_t, client: c_int, _mode: c_int, g: &mut Game) {
     //
     (*bs).decisionmaker = client;
     //
@@ -203,7 +203,7 @@ pub unsafe extern "C" fn BotVoiceChat_Patrol(bs: *mut bot_state_t, client: c_int
     trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
     BotVoiceChatOnly(bs, -1, VOICECHAT_ONPATROL as *mut c_char);
     //
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
 }
 
 /*
@@ -211,7 +211,7 @@ pub unsafe extern "C" fn BotVoiceChat_Patrol(bs: *mut bot_state_t, client: c_int
 BotVoiceChat_Camp
 ==================
 */
-pub unsafe extern "C" fn BotVoiceChat_Camp(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
+pub unsafe fn BotVoiceChat_Camp(bs: *mut bot_state_t, client: c_int, _mode: c_int, g: &mut Game) {
     let areanum: c_int;
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
@@ -260,7 +260,7 @@ pub unsafe extern "C" fn BotVoiceChat_Camp(bs: *mut bot_state_t, client: c_int, 
     //not arrived yet
     (*bs).arrive_time = 0.0;
     //
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
     // remember last ordered task
     BotRememberLastOrderedTask(bs);
 }
@@ -270,7 +270,7 @@ pub unsafe extern "C" fn BotVoiceChat_Camp(bs: *mut bot_state_t, client: c_int, 
 BotVoiceChat_FollowMe
 ==================
 */
-pub unsafe extern "C" fn BotVoiceChat_FollowMe(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
+pub unsafe fn BotVoiceChat_FollowMe(bs: *mut bot_state_t, client: c_int, _mode: c_int, g: &mut Game) {
     let areanum: c_int;
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
@@ -317,7 +317,7 @@ pub unsafe extern "C" fn BotVoiceChat_FollowMe(bs: *mut bot_state_t, client: c_i
     (*bs).formation_dist = (3.5 * 32.0) as f32; //3.5 meter
     (*bs).arrive_time = 0.0;
     //
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
     // remember last ordered task
     BotRememberLastOrderedTask(bs);
 }
@@ -327,12 +327,12 @@ pub unsafe extern "C" fn BotVoiceChat_FollowMe(bs: *mut bot_state_t, client: c_i
 BotVoiceChat_FollowFlagCarrier
 ==================
 */
-pub unsafe extern "C" fn BotVoiceChat_FollowFlagCarrier(bs: *mut bot_state_t, _client: c_int, mode: c_int) {
+pub unsafe fn BotVoiceChat_FollowFlagCarrier(bs: *mut bot_state_t, _client: c_int, mode: c_int, g: &mut Game) {
     let carrier: c_int;
 
     carrier = BotTeamFlagCarrier(bs);
     if carrier >= 0 {
-        BotVoiceChat_FollowMe(bs, carrier, mode);
+        BotVoiceChat_FollowMe(bs, carrier, mode, g);
     }
 }
 
@@ -341,7 +341,7 @@ pub unsafe extern "C" fn BotVoiceChat_FollowFlagCarrier(bs: *mut bot_state_t, _c
 BotVoiceChat_ReturnFlag
 ==================
 */
-pub unsafe extern "C" fn BotVoiceChat_ReturnFlag(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
+pub unsafe fn BotVoiceChat_ReturnFlag(bs: *mut bot_state_t, client: c_int, _mode: c_int, g: &mut Game) {
     //if not in CTF mode
     if gametype != GT_CTF && !(cfg!(missionpack) && gametype == GT_1FCTF) {
         return;
@@ -357,7 +357,7 @@ pub unsafe extern "C" fn BotVoiceChat_ReturnFlag(bs: *mut bot_state_t, client: c
     //set the team goal time
     (*bs).teamgoal_time = FloatTime() + CTF_RETURNFLAG_TIME as f32;
     (*bs).rushbaseaway_time = 0.0;
-    BotSetTeamStatus(bs);
+    BotSetTeamStatus(bs, g);
 }
 
 /*
@@ -365,7 +365,7 @@ pub unsafe extern "C" fn BotVoiceChat_ReturnFlag(bs: *mut bot_state_t, client: c
 BotVoiceChat_StartLeader
 ==================
 */
-pub unsafe extern "C" fn BotVoiceChat_StartLeader(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
+pub unsafe fn BotVoiceChat_StartLeader(bs: *mut bot_state_t, client: c_int, _mode: c_int, _g: &mut Game) {
     ClientName(client, (*bs).teamleader.as_mut_ptr(), (*bs).teamleader.len() as c_int);
 }
 
@@ -374,7 +374,7 @@ pub unsafe extern "C" fn BotVoiceChat_StartLeader(bs: *mut bot_state_t, client: 
 BotVoiceChat_StopLeader
 ==================
 */
-pub unsafe extern "C" fn BotVoiceChat_StopLeader(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
+pub unsafe fn BotVoiceChat_StopLeader(bs: *mut bot_state_t, client: c_int, _mode: c_int, _g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
 
     if Q_stricmp(
@@ -392,7 +392,7 @@ pub unsafe extern "C" fn BotVoiceChat_StopLeader(bs: *mut bot_state_t, client: c
 BotVoiceChat_WhoIsLeader
 ==================
 */
-pub unsafe extern "C" fn BotVoiceChat_WhoIsLeader(bs: *mut bot_state_t, _client: c_int, _mode: c_int) {
+pub unsafe fn BotVoiceChat_WhoIsLeader(bs: *mut bot_state_t, _client: c_int, _mode: c_int, _g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
 
     if TeamPlayIsOn() == 0 {
@@ -413,7 +413,7 @@ pub unsafe extern "C" fn BotVoiceChat_WhoIsLeader(bs: *mut bot_state_t, _client:
 BotVoiceChat_WantOnDefense
 ==================
 */
-pub unsafe extern "C" fn BotVoiceChat_WantOnDefense(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
+pub unsafe fn BotVoiceChat_WantOnDefense(bs: *mut bot_state_t, client: c_int, _mode: c_int, _g: &mut Game) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
     let mut preference: c_int;
 
@@ -434,7 +434,7 @@ pub unsafe extern "C" fn BotVoiceChat_WantOnDefense(bs: *mut bot_state_t, client
 BotVoiceChat_WantOnOffense
 ==================
 */
-pub unsafe extern "C" fn BotVoiceChat_WantOnOffense(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
+pub unsafe fn BotVoiceChat_WantOnOffense(bs: *mut bot_state_t, client: c_int, _mode: c_int, _g: &mut Game) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
     let mut preference: c_int;
 
@@ -450,7 +450,7 @@ pub unsafe extern "C" fn BotVoiceChat_WantOnOffense(bs: *mut bot_state_t, client
     trap_EA_Action((*bs).client, ACTION_AFFIRMATIVE);
 }
 
-pub unsafe extern "C" fn BotVoiceChat_Dummy(_bs: *mut bot_state_t, _client: c_int, _mode: c_int) {}
+pub unsafe fn BotVoiceChat_Dummy(_bs: *mut bot_state_t, _client: c_int, _mode: c_int, _g: &mut Game) {}
 
 pub static mut voiceCommands: [voiceCommand_t; 15] = [
     voiceCommand_t { cmd: VOICECHAT_GETFLAG as *mut c_char, func: BotVoiceChat_GetFlag },
@@ -470,7 +470,7 @@ pub static mut voiceCommands: [voiceCommand_t; 15] = [
     voiceCommand_t { cmd: null_mut(), func: BotVoiceChat_Dummy },
 ];
 
-pub unsafe extern "C" fn BotVoiceChatCommand(bs: *mut bot_state_t, mode: c_int, voiceChat: *mut c_char) -> c_int {
+pub unsafe fn BotVoiceChatCommand(bs: *mut bot_state_t, mode: c_int, voiceChat: *mut c_char, g: &mut Game) -> c_int {
     let _voiceOnly: c_int;
     let clientNum: c_int;
     let _color: c_int;
@@ -523,7 +523,7 @@ pub unsafe extern "C" fn BotVoiceChatCommand(bs: *mut bot_state_t, mode: c_int, 
     let mut i = 0usize;
     while !voiceCommands[i].cmd.is_null() {
         if Q_stricmp(cmd, voiceCommands[i].cmd) == 0 {
-            (voiceCommands[i].func)(bs, clientNum, mode);
+            (voiceCommands[i].func)(bs, clientNum, mode, g);
             return qtrue as c_int;
         }
         i += 1;

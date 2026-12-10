@@ -20,7 +20,7 @@ pub static mut podium3: *mut gentity_t = null_mut();
 UpdateTournamentInfo
 ==================
 */
-pub unsafe extern "C" fn UpdateTournamentInfo() {
+pub unsafe fn UpdateTournamentInfo(g: &mut Game) {
     let mut i: c_int;
     let mut player: *mut gentity_t;
     let playerClientNum: c_int;
@@ -41,7 +41,7 @@ pub unsafe extern "C" fn UpdateTournamentInfo() {
     // find the real player
     player = null_mut();
     i = 0;
-    while i < level.maxclients {
+    while i < g.level.maxclients {
         player = addr_of_mut!(g_entities[i as usize]);
         if (*player).inuse == 0 {
             i += 1;
@@ -53,21 +53,21 @@ pub unsafe extern "C" fn UpdateTournamentInfo() {
         i += 1;
     }
     // this should never happen!
-    if player.is_null() || i == level.maxclients {
+    if player.is_null() || i == g.level.maxclients {
         return;
     }
     playerClientNum = i;
 
-    CalculateRanks();
+    CalculateRanks(g);
 
-    let pcl = level.clients.offset(playerClientNum as isize);
+    let pcl = g.level.clients.offset(playerClientNum as isize);
     if (*pcl).sess.sessionTeam == TEAM_SPECTATOR {
         #[cfg(missionpack)]
         com_sprintf!(
             msg.as_mut_ptr(),
             msg.len() as c_int,
             c!("postgame %i %i 0 0 0 0 0 0 0 0 0 0 0"),
-            level.numNonSpectatorClients,
+            g.level.numNonSpectatorClients,
             playerClientNum,
         );
         #[cfg(not(missionpack))]
@@ -75,7 +75,7 @@ pub unsafe extern "C" fn UpdateTournamentInfo() {
             msg.as_mut_ptr(),
             msg.len() as c_int,
             c!("postgame %i %i 0 0 0 0 0 0"),
-            level.numNonSpectatorClients,
+            g.level.numNonSpectatorClients,
             playerClientNum,
         );
     } else {
@@ -87,15 +87,15 @@ pub unsafe extern "C" fn UpdateTournamentInfo() {
         }
         #[cfg(missionpack)]
         {
-            let sorted = |k: usize| level.clients.offset(level.sortedClients[k] as isize);
+            let sorted = |k: usize| g.level.clients.offset(g.level.sortedClients[k] as isize);
             won = qfalse;
             if g_gametype.integer >= GT_CTF {
-                score1 = level.teamScores[TEAM_RED as usize];
-                score2 = level.teamScores[TEAM_BLUE as usize];
+                score1 = g.level.teamScores[TEAM_RED as usize];
+                score2 = g.level.teamScores[TEAM_BLUE as usize];
                 if (*pcl).sess.sessionTeam == TEAM_RED {
-                    won = (level.teamScores[TEAM_RED as usize] > level.teamScores[TEAM_BLUE as usize]) as qboolean;
+                    won = (g.level.teamScores[TEAM_RED as usize] > g.level.teamScores[TEAM_BLUE as usize]) as qboolean;
                 } else {
-                    won = (level.teamScores[TEAM_BLUE as usize] > level.teamScores[TEAM_RED as usize]) as qboolean;
+                    won = (g.level.teamScores[TEAM_BLUE as usize] > g.level.teamScores[TEAM_RED as usize]) as qboolean;
                 }
             } else {
                 if pcl == sorted(0) {
@@ -117,7 +117,7 @@ pub unsafe extern "C" fn UpdateTournamentInfo() {
                 msg.as_mut_ptr(),
                 msg.len() as c_int,
                 c!("postgame %i %i %i %i %i %i %i %i %i %i %i %i %i %i"),
-                level.numNonSpectatorClients,
+                g.level.numNonSpectatorClients,
                 playerClientNum,
                 accuracy,
                 pers[PERS_IMPRESSIVE_COUNT as usize],
@@ -129,7 +129,7 @@ pub unsafe extern "C" fn UpdateTournamentInfo() {
                 perfect,
                 score1,
                 score2,
-                level.time,
+                g.level.time,
                 pers[PERS_CAPTURES as usize],
             );
         }
@@ -147,7 +147,7 @@ pub unsafe extern "C" fn UpdateTournamentInfo() {
                 msg.as_mut_ptr(),
                 msg.len() as c_int,
                 c!("postgame %i %i %i %i %i %i %i %i"),
-                level.numNonSpectatorClients,
+                g.level.numNonSpectatorClients,
                 playerClientNum,
                 accuracy,
                 pers[PERS_IMPRESSIVE_COUNT as usize],
@@ -161,9 +161,9 @@ pub unsafe extern "C" fn UpdateTournamentInfo() {
 
     msglen = strlen(msg.as_ptr()) as c_int;
     i = 0;
-    while i < level.numNonSpectatorClients {
-        n = level.sortedClients[i as usize];
-        let cn = level.clients.offset(n as isize);
+    while i < g.level.numNonSpectatorClients {
+        n = g.level.sortedClients[i as usize];
+        let cn = g.level.clients.offset(n as isize);
         com_sprintf!(
             buf.as_mut_ptr(),
             buf.len() as c_int,
@@ -189,7 +189,7 @@ unsafe fn SpawnModelOnVictoryPad(
     pad: *mut gentity_t,
     offset: *mut vec_t,
     ent: *mut gentity_t,
-    place: c_int,
+    place: c_int, g: &mut Game
 ) -> *mut gentity_t {
     let body: *mut gentity_t;
     let mut vec: vec3_t = [0.0; 3];
@@ -197,7 +197,7 @@ unsafe fn SpawnModelOnVictoryPad(
     let mut r: vec3_t = [0.0; 3];
     let mut u: vec3_t = [0.0; 3];
 
-    body = G_Spawn();
+    body = G_Spawn(g);
     if body.is_null() {
         g_printf!(c!("^1ERROR: out of gentities\n"));
         return null_mut();
@@ -211,7 +211,7 @@ unsafe fn SpawnModelOnVictoryPad(
     (*body).s.powerups = 0; // clear powerups
     (*body).s.loopSound = 0; // clear lava burning
     (*body).s.number = body.offset_from(addr_of_mut!(g_entities) as *mut gentity_t) as c_int;
-    (*body).timestamp = level.time;
+    (*body).timestamp = g.level.time;
     (*body).physicsObject = qtrue;
     (*body).physicsBounce = 0.0; // don't bounce
     (*body).s.event = 0;
@@ -236,7 +236,7 @@ unsafe fn SpawnModelOnVictoryPad(
     (*body).r.ownerNum = (*ent).r.ownerNum;
     (*body).takedamage = qfalse;
 
-    VectorSubtract(level.intermission_origin.as_ptr(), (*pad).r.currentOrigin.as_ptr(), vec.as_mut_ptr());
+    VectorSubtract(g.level.intermission_origin.as_ptr(), (*pad).r.currentOrigin.as_ptr(), vec.as_mut_ptr());
     vectoangles(vec.as_ptr(), (*body).s.apos.trBase.as_mut_ptr());
     (*body).s.apos.trBase[PITCH] = 0.0;
     (*body).s.apos.trBase[ROLL] = 0.0;
@@ -255,7 +255,7 @@ unsafe fn SpawnModelOnVictoryPad(
     body
 }
 
-unsafe extern "C" fn CelebrateStop(player: *mut gentity_t) {
+unsafe fn CelebrateStop(player: *mut gentity_t, _g: &mut Game) {
     let anim: c_int;
 
     if (*player).s.weapon == WP_GAUNTLET {
@@ -269,9 +269,9 @@ unsafe extern "C" fn CelebrateStop(player: *mut gentity_t) {
 #[cfg_attr(missionpack, allow(dead_code))]
 const TIMER_GESTURE: c_int = 34 * 66 + 50;
 #[cfg_attr(missionpack, allow(dead_code))]
-unsafe extern "C" fn CelebrateStart(player: *mut gentity_t) {
+unsafe fn CelebrateStart(player: *mut gentity_t, g: &mut Game) {
     (*player).s.torsoAnim = (((*player).s.torsoAnim & ANIM_TOGGLEBIT) ^ ANIM_TOGGLEBIT) | TORSO_GESTURE;
-    (*player).nextthink = level.time.wrapping_add(TIMER_GESTURE);
+    (*player).nextthink = g.level.time.wrapping_add(TIMER_GESTURE);
     (*player).think = Some(CelebrateStop);
 
     /*
@@ -279,7 +279,7 @@ unsafe extern "C" fn CelebrateStart(player: *mut gentity_t) {
     player->client->ps.eventParms[player->client->ps.eventSequence & (MAX_PS_EVENTS-1)] = 0;
     player->client->ps.eventSequence++;
     */
-    G_AddEvent(player, EV_TAUNT, 0);
+    G_AddEvent(player, EV_TAUNT, 0, g);
 }
 
 #[cfg_attr(missionpack, allow(dead_code))]
@@ -293,8 +293,8 @@ static mut offsetThird: vec3_t = [-19.0, -60.0, 45.0];
 /// The C's `VectorMA( level.intermission_origin,
 /// trap_Cvar_VariableIntegerValue( "g_podiumDist" ), vec, origin )`, the
 /// scale evaluated (the syscall made) once per component as the macro does.
-unsafe fn podium_origin(vec: *const vec_t, origin: *mut vec_t) {
-    let io = addr_of!(level.intermission_origin) as *const vec_t;
+unsafe fn podium_origin(vec: *const vec_t, origin: *mut vec_t, g: &mut Game) {
+    let io = addr_of!(g.level.intermission_origin) as *const vec_t;
     let mut k = 0;
     while k < 3 {
         *origin.add(k) = *io.add(k) + *vec.add(k) * trap_Cvar_VariableIntegerValue(c"g_podiumDist") as f32;
@@ -304,13 +304,13 @@ unsafe fn podium_origin(vec: *const vec_t, origin: *mut vec_t) {
 
 #[cfg_attr(missionpack, allow(dead_code))]
 /// Places one of the podium bodies (podium1..3) on the podium at offset.
-unsafe fn place_on_podium(podium: *mut gentity_t, body: *mut gentity_t, offset: *const vec_t) {
+unsafe fn place_on_podium(podium: *mut gentity_t, body: *mut gentity_t, offset: *const vec_t, g: &mut Game) {
     let mut vec: vec3_t = [0.0; 3];
     let mut f: vec3_t = [0.0; 3];
     let mut r: vec3_t = [0.0; 3];
     let mut u: vec3_t = [0.0; 3];
 
-    VectorSubtract(level.intermission_origin.as_ptr(), (*podium).r.currentOrigin.as_ptr(), vec.as_mut_ptr());
+    VectorSubtract(g.level.intermission_origin.as_ptr(), (*podium).r.currentOrigin.as_ptr(), vec.as_mut_ptr());
     vectoangles(vec.as_ptr(), (*body).s.apos.trBase.as_mut_ptr());
     (*body).s.apos.trBase[PITCH] = 0.0;
     (*body).s.apos.trBase[ROLL] = 0.0;
@@ -324,38 +324,38 @@ unsafe fn place_on_podium(podium: *mut gentity_t, body: *mut gentity_t, offset: 
 }
 
 #[cfg_attr(missionpack, allow(dead_code))]
-unsafe extern "C" fn PodiumPlacementThink(podium: *mut gentity_t) {
+unsafe fn PodiumPlacementThink(podium: *mut gentity_t, g: &mut Game) {
     let mut vec: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
 
-    (*podium).nextthink = level.time.wrapping_add(100);
+    (*podium).nextthink = g.level.time.wrapping_add(100);
 
-    AngleVectors(level.intermission_angle.as_ptr(), vec.as_mut_ptr(), null_mut(), null_mut());
-    podium_origin(vec.as_ptr(), origin.as_mut_ptr());
+    AngleVectors(g.level.intermission_angle.as_ptr(), vec.as_mut_ptr(), null_mut(), null_mut());
+    podium_origin(vec.as_ptr(), origin.as_mut_ptr(), g);
     origin[2] -= trap_Cvar_VariableIntegerValue(c"g_podiumDrop") as f32;
     G_SetOrigin(podium, origin.as_mut_ptr());
 
     // the C repeats this block for each of the three
     if !podium1.is_null() {
-        place_on_podium(podium, podium1, addr_of!(offsetFirst) as *const vec_t);
+        place_on_podium(podium, podium1, addr_of!(offsetFirst) as *const vec_t, g);
     }
 
     if !podium2.is_null() {
-        place_on_podium(podium, podium2, addr_of!(offsetSecond) as *const vec_t);
+        place_on_podium(podium, podium2, addr_of!(offsetSecond) as *const vec_t, g);
     }
 
     if !podium3.is_null() {
-        place_on_podium(podium, podium3, addr_of!(offsetThird) as *const vec_t);
+        place_on_podium(podium, podium3, addr_of!(offsetThird) as *const vec_t, g);
     }
 }
 
 #[cfg_attr(missionpack, allow(dead_code))]
-unsafe fn SpawnPodium() -> *mut gentity_t {
+unsafe fn SpawnPodium(g: &mut Game) -> *mut gentity_t {
     let podium: *mut gentity_t;
     let mut vec: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
 
-    podium = G_Spawn();
+    podium = G_Spawn(g);
     if podium.is_null() {
         return null_mut();
     }
@@ -367,17 +367,17 @@ unsafe fn SpawnPodium() -> *mut gentity_t {
     (*podium).r.contents = CONTENTS_SOLID;
     (*podium).s.modelindex = G_ModelIndex(SP_PODIUM_MODEL.as_ptr() as *mut c_char);
 
-    AngleVectors(level.intermission_angle.as_ptr(), vec.as_mut_ptr(), null_mut(), null_mut());
-    podium_origin(vec.as_ptr(), origin.as_mut_ptr());
+    AngleVectors(g.level.intermission_angle.as_ptr(), vec.as_mut_ptr(), null_mut(), null_mut());
+    podium_origin(vec.as_ptr(), origin.as_mut_ptr(), g);
     origin[2] -= trap_Cvar_VariableIntegerValue(c"g_podiumDrop") as f32;
     G_SetOrigin(podium, origin.as_mut_ptr());
 
-    VectorSubtract(level.intermission_origin.as_ptr(), (*podium).r.currentOrigin.as_ptr(), vec.as_mut_ptr());
+    VectorSubtract(g.level.intermission_origin.as_ptr(), (*podium).r.currentOrigin.as_ptr(), vec.as_mut_ptr());
     (*podium).s.apos.trBase[YAW] = vectoyaw(vec.as_ptr());
     trap_LinkEntity(&mut *podium);
 
     (*podium).think = Some(PodiumPlacementThink);
-    (*podium).nextthink = level.time.wrapping_add(100);
+    (*podium).nextthink = g.level.time.wrapping_add(100);
     podium
 }
 
@@ -387,28 +387,28 @@ SpawnModelsOnVictoryPads
 ==================
 */
 #[cfg_attr(missionpack, allow(dead_code))]
-pub unsafe extern "C" fn SpawnModelsOnVictoryPads() {
+pub unsafe fn SpawnModelsOnVictoryPads(g: &mut Game) {
     let mut player: *mut gentity_t;
     let podium: *mut gentity_t;
     let ents = addr_of_mut!(g_entities) as *mut gentity_t;
-    let rank = |k: usize| {
-        (*level.clients.offset(level.sortedClients[k] as isize)).ps.persistant[PERS_RANK as usize] & !RANK_TIED_FLAG
+    let rank = |g: &Game, k: usize| {
+        (*g.level.clients.offset(g.level.sortedClients[k] as isize)).ps.persistant[PERS_RANK as usize] & !RANK_TIED_FLAG
     };
 
     podium1 = null_mut();
     podium2 = null_mut();
     podium3 = null_mut();
 
-    podium = SpawnPodium();
+    podium = SpawnPodium(g);
 
     player = SpawnModelOnVictoryPad(
         podium,
         addr_of_mut!(offsetFirst) as *mut vec_t,
-        ents.offset(level.sortedClients[0] as isize),
-        rank(0),
+        ents.offset(g.level.sortedClients[0] as isize),
+        rank(g, 0), g
     );
     if !player.is_null() {
-        (*player).nextthink = level.time.wrapping_add(2000);
+        (*player).nextthink = g.level.time.wrapping_add(2000);
         (*player).think = Some(CelebrateStart);
         podium1 = player;
     }
@@ -416,19 +416,19 @@ pub unsafe extern "C" fn SpawnModelsOnVictoryPads() {
     player = SpawnModelOnVictoryPad(
         podium,
         addr_of_mut!(offsetSecond) as *mut vec_t,
-        ents.offset(level.sortedClients[1] as isize),
-        rank(1),
+        ents.offset(g.level.sortedClients[1] as isize),
+        rank(g, 1), g
     );
     if !player.is_null() {
         podium2 = player;
     }
 
-    if level.numNonSpectatorClients > 2 {
+    if g.level.numNonSpectatorClients > 2 {
         player = SpawnModelOnVictoryPad(
             podium,
             addr_of_mut!(offsetThird) as *mut vec_t,
-            ents.offset(level.sortedClients[2] as isize),
-            rank(2),
+            ents.offset(g.level.sortedClients[2] as isize),
+            rank(g, 2), g
         );
         if !player.is_null() {
             podium3 = player;
@@ -441,13 +441,13 @@ pub unsafe extern "C" fn SpawnModelsOnVictoryPads() {
 Svcmd_AbortPodium_f
 ===============
 */
-pub unsafe extern "C" fn Svcmd_AbortPodium_f() {
+pub unsafe fn Svcmd_AbortPodium_f(g: &mut Game) {
     if g_gametype.integer != GT_SINGLE_PLAYER {
         return;
     }
 
     if !podium1.is_null() {
-        (*podium1).nextthink = level.time;
+        (*podium1).nextthink = g.level.time;
         (*podium1).think = Some(CelebrateStop);
     }
 }

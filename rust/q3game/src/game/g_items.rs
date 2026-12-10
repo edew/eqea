@@ -50,7 +50,7 @@ pub(crate) unsafe fn bg_item(i: c_int) -> *mut gitem_t {
 
 //======================================================================
 
-pub unsafe extern "C" fn Pickup_Powerup(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
+pub unsafe fn Pickup_Powerup(ent: *mut gentity_t, other: *mut gentity_t, g: &mut Game) -> c_int {
     let quantity: c_int;
     let mut i: c_int;
     let mut client: *mut gclient_t;
@@ -60,7 +60,7 @@ pub unsafe extern "C" fn Pickup_Powerup(ent: *mut gentity_t, other: *mut gentity
     if (*oc).ps.powerups[tag] == 0 {
         // round timing to seconds to make multiple powerup timers
         // count in sync
-        (*oc).ps.powerups[tag] = level.time.wrapping_sub(level.time % 1000);
+        (*oc).ps.powerups[tag] = g.level.time.wrapping_sub(g.level.time % 1000);
     }
 
     if (*ent).count != 0 {
@@ -73,13 +73,13 @@ pub unsafe extern "C" fn Pickup_Powerup(ent: *mut gentity_t, other: *mut gentity
 
     // give any nearby players a "denied" anti-reward
     i = 0;
-    while i < level.maxclients {
+    while i < g.level.maxclients {
         let mut delta: vec3_t = [0.0; 3];
         let len: f32;
         let mut forward: vec3_t = [0.0; 3];
         let tr: trace_t;
 
-        client = level.clients.add(i as usize);
+        client = g.level.clients.add(i as usize);
         i += 1;
         if client == (*other).client {
             continue;
@@ -348,7 +348,7 @@ pub unsafe extern "C" fn Pickup_Armor(ent: *mut gentity_t, other: *mut gentity_t
 RespawnItem
 ===============
 */
-pub unsafe extern "C" fn RespawnItem(mut ent: *mut gentity_t) {
+pub unsafe fn RespawnItem(mut ent: *mut gentity_t, g: &mut Game) {
     // randomly select from teamed entities
     if !(*ent).team.is_null() {
         let master: *mut gentity_t;
@@ -388,9 +388,9 @@ pub unsafe extern "C" fn RespawnItem(mut ent: *mut gentity_t) {
 
         // if the powerup respawn sound should Not be global
         if (*ent).speed != 0.0 {
-            te = G_TempEntity((*ent).s.pos.trBase.as_mut_ptr(), EV_GENERAL_SOUND);
+            te = G_TempEntity((*ent).s.pos.trBase.as_mut_ptr(), EV_GENERAL_SOUND, g);
         } else {
-            te = G_TempEntity((*ent).s.pos.trBase.as_mut_ptr(), EV_GLOBAL_SOUND);
+            te = G_TempEntity((*ent).s.pos.trBase.as_mut_ptr(), EV_GLOBAL_SOUND, g);
         }
         (*te).s.eventParm = G_SoundIndex(c!("sound/items/poweruprespawn.wav") as *mut c_char);
         (*te).r.svFlags |= SVF_BROADCAST;
@@ -402,16 +402,16 @@ pub unsafe extern "C" fn RespawnItem(mut ent: *mut gentity_t) {
 
         // if the powerup respawn sound should Not be global
         if (*ent).speed != 0.0 {
-            te = G_TempEntity((*ent).s.pos.trBase.as_mut_ptr(), EV_GENERAL_SOUND);
+            te = G_TempEntity((*ent).s.pos.trBase.as_mut_ptr(), EV_GENERAL_SOUND, g);
         } else {
-            te = G_TempEntity((*ent).s.pos.trBase.as_mut_ptr(), EV_GLOBAL_SOUND);
+            te = G_TempEntity((*ent).s.pos.trBase.as_mut_ptr(), EV_GLOBAL_SOUND, g);
         }
         (*te).s.eventParm = G_SoundIndex(c!("sound/items/kamikazerespawn.wav") as *mut c_char);
         (*te).r.svFlags |= SVF_BROADCAST;
     }
 
     // play the normal respawn sound only to nearby clients
-    G_AddEvent(ent, EV_ITEM_RESPAWN, 0);
+    G_AddEvent(ent, EV_ITEM_RESPAWN, 0, g);
 
     (*ent).nextthink = 0;
 }
@@ -421,7 +421,7 @@ pub unsafe extern "C" fn RespawnItem(mut ent: *mut gentity_t) {
 Touch_Item
 ===============
 */
-pub unsafe extern "C" fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
+pub unsafe fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t, g: &mut Game) {
     let mut respawn: c_int;
     let mut predict: qboolean;
 
@@ -437,7 +437,7 @@ pub unsafe extern "C" fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, 
         return;
     }
 
-    g_logprintf!(c!("Item: %i %s\n"), (*other).s.number, (*(*ent).item).classname as *const c_char);
+    g_logprintf!(g, c!("Item: %i %s\n"), (*other).s.number, (*(*ent).item).classname as *const c_char);
 
     predict = (*(*other).client).pers.predictItemPickup;
 
@@ -458,7 +458,7 @@ pub unsafe extern "C" fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, 
             respawn = Pickup_Health(ent, other);
         }
         IT_POWERUP => {
-            respawn = Pickup_Powerup(ent, other);
+            respawn = Pickup_Powerup(ent, other, g);
             predict = qfalse;
         }
         #[cfg(missionpack)]
@@ -466,7 +466,7 @@ pub unsafe extern "C" fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, 
             respawn = Pickup_PersistantPowerup(ent, other);
         }
         IT_TEAM => {
-            respawn = Pickup_Team(ent, other);
+            respawn = Pickup_Team(ent, other, g);
         }
         IT_HOLDABLE => {
             respawn = Pickup_Holdable(ent, other);
@@ -484,7 +484,7 @@ pub unsafe extern "C" fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, 
     if predict != 0 {
         G_AddPredictableEvent(other, EV_ITEM_PICKUP, (*ent).s.modelindex);
     } else {
-        G_AddEvent(other, EV_ITEM_PICKUP, (*ent).s.modelindex);
+        G_AddEvent(other, EV_ITEM_PICKUP, (*ent).s.modelindex, g);
     }
 
     // powerup pickups are global broadcasts
@@ -493,13 +493,13 @@ pub unsafe extern "C" fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, 
         if (*ent).speed == 0.0 {
             let te: *mut gentity_t;
 
-            te = G_TempEntity((*ent).s.pos.trBase.as_mut_ptr(), EV_GLOBAL_ITEM_PICKUP);
+            te = G_TempEntity((*ent).s.pos.trBase.as_mut_ptr(), EV_GLOBAL_ITEM_PICKUP, g);
             (*te).s.eventParm = (*ent).s.modelindex;
             (*te).r.svFlags |= SVF_BROADCAST;
         } else {
             let te: *mut gentity_t;
 
-            te = G_TempEntity((*ent).s.pos.trBase.as_mut_ptr(), EV_GLOBAL_ITEM_PICKUP);
+            te = G_TempEntity((*ent).s.pos.trBase.as_mut_ptr(), EV_GLOBAL_ITEM_PICKUP, g);
             (*te).s.eventParm = (*ent).s.modelindex;
             // only send this temp entity to a single client
             (*te).r.svFlags |= SVF_SINGLECLIENT;
@@ -508,7 +508,7 @@ pub unsafe extern "C" fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, 
     }
 
     // fire item targets
-    G_UseTargets(ent, other);
+    G_UseTargets(ent, other, g);
 
     // wait of -1 will not respawn
     if (*ent).wait == -1.0 {
@@ -552,7 +552,7 @@ pub unsafe extern "C" fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, 
         (*ent).nextthink = 0;
         (*ent).think = None;
     } else {
-        (*ent).nextthink = level.time.wrapping_add(respawn.wrapping_mul(1000));
+        (*ent).nextthink = g.level.time.wrapping_add(respawn.wrapping_mul(1000));
         (*ent).think = Some(RespawnItem);
     }
     trap_LinkEntity(&mut *ent);
@@ -567,10 +567,10 @@ LaunchItem
 Spawns an item and tosses it forward
 ================
 */
-pub unsafe extern "C" fn LaunchItem(item: *mut gitem_t, origin: *mut vec_t, velocity: *mut vec_t) -> *mut gentity_t {
+pub unsafe fn LaunchItem(item: *mut gitem_t, origin: *mut vec_t, velocity: *mut vec_t, g: &mut Game) -> *mut gentity_t {
     let dropped: *mut gentity_t;
 
-    dropped = G_Spawn();
+    dropped = G_Spawn(g);
 
     (*dropped).s.eType = ET_ITEM;
     (*dropped).s.modelindex = item_index(item); // store item number in modelindex
@@ -587,7 +587,7 @@ pub unsafe extern "C" fn LaunchItem(item: *mut gitem_t, origin: *mut vec_t, velo
 
     G_SetOrigin(dropped, origin);
     (*dropped).s.pos.trType = TR_GRAVITY;
-    (*dropped).s.pos.trTime = level.time;
+    (*dropped).s.pos.trTime = g.level.time;
     VectorCopy(velocity, (*dropped).s.pos.trDelta.as_mut_ptr());
 
     (*dropped).s.eFlags |= EF_BOUNCE_HALF;
@@ -598,12 +598,12 @@ pub unsafe extern "C" fn LaunchItem(item: *mut gitem_t, origin: *mut vec_t, velo
     if flag {
         // Special case for CTF flags
         (*dropped).think = Some(Team_DroppedFlagThink);
-        (*dropped).nextthink = level.time.wrapping_add(30000);
+        (*dropped).nextthink = g.level.time.wrapping_add(30000);
         Team_CheckDroppedItem(dropped);
     } else {
         // auto-remove after 30 seconds
         (*dropped).think = Some(G_FreeEntity);
-        (*dropped).nextthink = level.time.wrapping_add(30000);
+        (*dropped).nextthink = g.level.time.wrapping_add(30000);
     }
 
     (*dropped).flags = FL_DROPPED_ITEM;
@@ -620,7 +620,7 @@ Drop_Item
 Spawns an item and tosses it forward
 ================
 */
-pub unsafe extern "C" fn Drop_Item(ent: *mut gentity_t, item: *mut gitem_t, angle: f32) -> *mut gentity_t {
+pub unsafe fn Drop_Item(ent: *mut gentity_t, item: *mut gitem_t, angle: f32, g: &mut Game) -> *mut gentity_t {
     let mut velocity: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
 
@@ -632,7 +632,7 @@ pub unsafe extern "C" fn Drop_Item(ent: *mut gentity_t, item: *mut gitem_t, angl
     VectorScale(velocity.as_ptr(), 150.0, velocity.as_mut_ptr());
     velocity[2] = (velocity[2] as f64 + (200.0 + crandom() * 50.0)) as f32;
 
-    LaunchItem(item, (*ent).s.pos.trBase.as_mut_ptr(), velocity.as_mut_ptr())
+    LaunchItem(item, (*ent).s.pos.trBase.as_mut_ptr(), velocity.as_mut_ptr(), g)
 }
 
 /*
@@ -642,8 +642,8 @@ Use_Item
 Respawn the item
 ================
 */
-pub unsafe extern "C" fn Use_Item(ent: *mut gentity_t, _other: *mut gentity_t, _activator: *mut gentity_t) {
-    RespawnItem(ent);
+pub unsafe fn Use_Item(ent: *mut gentity_t, _other: *mut gentity_t, _activator: *mut gentity_t, g: &mut Game) {
+    RespawnItem(ent, g);
 }
 
 //======================================================================
@@ -656,7 +656,7 @@ Traces down to find where an item should rest, instead of letting them
 free fall from their spawn points
 ================
 */
-pub unsafe extern "C" fn FinishSpawningItem(ent: *mut gentity_t) {
+pub unsafe fn FinishSpawningItem(ent: *mut gentity_t, g: &mut Game) {
     let mut tr: trace_t;
     let mut dest: vec3_t = [0.0; 3];
 
@@ -686,7 +686,7 @@ pub unsafe extern "C" fn FinishSpawningItem(ent: *mut gentity_t) {
                 (*ent).classname as *const c_char,
                 vtos((*ent).s.origin.as_ptr()) as *const c_char,
             );
-            G_FreeEntity(ent);
+            G_FreeEntity(ent, g);
             return;
         }
 
@@ -710,7 +710,7 @@ pub unsafe extern "C" fn FinishSpawningItem(ent: *mut gentity_t) {
         respawn = (45.0 + crandom() * 15.0) as f32;
         (*ent).s.eFlags |= EF_NODRAW;
         (*ent).r.contents = 0;
-        (*ent).nextthink = c_ftoi(level.time as f32 + respawn * 1000.0);
+        (*ent).nextthink = c_ftoi(g.level.time as f32 + respawn * 1000.0);
         (*ent).think = Some(RespawnItem);
         return;
     }
@@ -725,7 +725,7 @@ pub static mut itemRegistered: [qboolean; MAX_ITEMS as usize] = [0; MAX_ITEMS as
 G_CheckTeamItems
 ==================
 */
-pub unsafe extern "C" fn G_CheckTeamItems() {
+pub unsafe fn G_CheckTeamItems(g: &mut Game) {
     // Set up team stuff
     Team_InitGame();
 
@@ -768,13 +768,13 @@ pub unsafe extern "C" fn G_CheckTeamItems() {
 
             // check for the two obelisks
             ent = null_mut();
-            ent = G_Find(ent, fofs, c!("team_redobelisk"));
+            ent = G_Find(ent, fofs, c!("team_redobelisk"), g);
             if ent.is_null() {
                 g_printf!(c!("^3WARNING: No team_redobelisk in map"));
             }
 
             ent = null_mut();
-            ent = G_Find(ent, fofs, c!("team_blueobelisk"));
+            ent = G_Find(ent, fofs, c!("team_blueobelisk"), g);
             if ent.is_null() {
                 g_printf!(c!("^3WARNING: No team_blueobelisk in map"));
             }
@@ -785,19 +785,19 @@ pub unsafe extern "C" fn G_CheckTeamItems() {
 
             // check for all three obelisks
             ent = null_mut();
-            ent = G_Find(ent, fofs, c!("team_redobelisk"));
+            ent = G_Find(ent, fofs, c!("team_redobelisk"), g);
             if ent.is_null() {
                 g_printf!(c!("^3WARNING: No team_redobelisk in map"));
             }
 
             ent = null_mut();
-            ent = G_Find(ent, fofs, c!("team_blueobelisk"));
+            ent = G_Find(ent, fofs, c!("team_blueobelisk"), g);
             if ent.is_null() {
                 g_printf!(c!("^3WARNING: No team_blueobelisk in map"));
             }
 
             ent = null_mut();
-            ent = G_Find(ent, fofs, c!("team_neutralobelisk"));
+            ent = G_Find(ent, fofs, c!("team_neutralobelisk"), g);
             if ent.is_null() {
                 g_printf!(c!("^3WARNING: No team_neutralobelisk in map"));
             }
@@ -891,9 +891,9 @@ Items can't be immediately dropped to floor, because they might
 be on an entity that hasn't spawned yet.
 ============
 */
-pub unsafe extern "C" fn G_SpawnItem(ent: *mut gentity_t, item: *mut gitem_t) {
-    G_SpawnFloat(c!("random"), c!("0"), &mut (*ent).random);
-    G_SpawnFloat(c!("wait"), c!("0"), &mut (*ent).wait);
+pub unsafe fn G_SpawnItem(ent: *mut gentity_t, item: *mut gitem_t, g: &mut Game) {
+    G_SpawnFloat(c!("random"), c!("0"), &mut (*ent).random, g);
+    G_SpawnFloat(c!("wait"), c!("0"), &mut (*ent).wait, g);
 
     RegisterItem(item);
     if G_ItemDisabled(item) != 0 {
@@ -903,14 +903,14 @@ pub unsafe extern "C" fn G_SpawnItem(ent: *mut gentity_t, item: *mut gitem_t) {
     (*ent).item = item;
     // some movers spawn on the second frame, so delay item
     // spawns until the third frame so they can ride trains
-    (*ent).nextthink = level.time.wrapping_add(FRAMETIME * 2);
+    (*ent).nextthink = g.level.time.wrapping_add(FRAMETIME * 2);
     (*ent).think = Some(FinishSpawningItem);
 
     (*ent).physicsBounce = 0.50; // items are bouncy
 
     if (*item).giType == IT_POWERUP {
         G_SoundIndex(c!("sound/items/poweruprespawn.wav") as *mut c_char);
-        G_SpawnFloat(c!("noglobalsound"), c!("0"), &mut (*ent).speed);
+        G_SpawnFloat(c!("noglobalsound"), c!("0"), &mut (*ent).speed, g);
     }
 
     #[cfg(missionpack)]
@@ -927,14 +927,14 @@ G_BounceItem
 
 ================
 */
-pub unsafe extern "C" fn G_BounceItem(ent: *mut gentity_t, trace: *mut trace_t) {
+pub unsafe fn G_BounceItem(ent: *mut gentity_t, trace: *mut trace_t, g: &mut Game) {
     let mut velocity: vec3_t = [0.0; 3];
     let dot: f32;
     let hitTime: c_int;
 
     // reflect the velocity on the trace plane
     hitTime = c_ftoi(
-        level.previousTime as f32 + level.time.wrapping_sub(level.previousTime) as f32 * (*trace).fraction,
+        g.level.previousTime as f32 + g.level.time.wrapping_sub(g.level.previousTime) as f32 * (*trace).fraction,
     );
     BG_EvaluateTrajectoryDelta(&(*ent).s.pos, hitTime, velocity.as_mut_ptr());
     dot = DotProduct(velocity.as_ptr(), (*trace).plane.normal.as_ptr());
@@ -954,7 +954,7 @@ pub unsafe extern "C" fn G_BounceItem(ent: *mut gentity_t, trace: *mut trace_t) 
 
     VectorAdd((*ent).r.currentOrigin.as_ptr(), (*trace).plane.normal.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
     VectorCopy((*ent).r.currentOrigin.as_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
-    (*ent).s.pos.trTime = level.time;
+    (*ent).s.pos.trTime = g.level.time;
 }
 
 /*
@@ -963,7 +963,7 @@ G_RunItem
 
 ================
 */
-pub unsafe extern "C" fn G_RunItem(ent: *mut gentity_t) {
+pub unsafe fn G_RunItem(ent: *mut gentity_t, g: &mut Game) {
     let mut origin: vec3_t = [0.0; 3];
     let mut tr: trace_t;
     let contents: c_int;
@@ -973,18 +973,18 @@ pub unsafe extern "C" fn G_RunItem(ent: *mut gentity_t) {
     if (*ent).s.groundEntityNum == -1 {
         if (*ent).s.pos.trType != TR_GRAVITY {
             (*ent).s.pos.trType = TR_GRAVITY;
-            (*ent).s.pos.trTime = level.time;
+            (*ent).s.pos.trTime = g.level.time;
         }
     }
 
     if (*ent).s.pos.trType == TR_STATIONARY {
         // check think function
-        G_RunThink(ent);
+        G_RunThink(ent, g);
         return;
     }
 
     // get current position
-    BG_EvaluateTrajectory(&(*ent).s.pos, level.time, origin.as_mut_ptr());
+    BG_EvaluateTrajectory(&(*ent).s.pos, g.level.time, origin.as_mut_ptr());
 
     // trace a line from the previous position to the current position
     if (*ent).clipmask != 0 {
@@ -1003,7 +1003,7 @@ pub unsafe extern "C" fn G_RunItem(ent: *mut gentity_t) {
     trap_LinkEntity(&mut *ent); // FIXME: avoid this for stationary?
 
     // check think function
-    G_RunThink(ent);
+    G_RunThink(ent, g);
 
     if tr.fraction == 1.0 {
         return;
@@ -1013,12 +1013,12 @@ pub unsafe extern "C" fn G_RunItem(ent: *mut gentity_t) {
     contents = trap_PointContents(&(*ent).r.currentOrigin, -1);
     if contents & CONTENTS_NODROP as c_int != 0 {
         if !(*ent).item.is_null() && (*(*ent).item).giType == IT_TEAM {
-            Team_FreeEntity(ent);
+            Team_FreeEntity(ent, g);
         } else {
-            G_FreeEntity(ent);
+            G_FreeEntity(ent, g);
         }
         return;
     }
 
-    G_BounceItem(ent, &mut tr);
+    G_BounceItem(ent, &mut tr, g);
 }

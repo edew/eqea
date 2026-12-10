@@ -28,7 +28,7 @@ damage values to that client for pain blends and kicks, and
 global pain sound events for all clients.
 ===============
 */
-pub unsafe extern "C" fn P_DamageFeedback(player: *mut gentity_t) {
+pub unsafe fn P_DamageFeedback(player: *mut gentity_t, g: &mut Game) {
     let client: *mut gclient_t;
     let mut count: f32;
     let mut angles: vec3_t = [0.0; 3];
@@ -64,9 +64,9 @@ pub unsafe extern "C" fn P_DamageFeedback(player: *mut gentity_t) {
     }
 
     // play an apropriate pain sound
-    if (level.time > (*player).pain_debounce_time) && ((*player).flags & FL_GODMODE) == 0 {
-        (*player).pain_debounce_time = level.time.wrapping_add(700);
-        G_AddEvent(player, EV_PAIN, (*player).health);
+    if (g.level.time > (*player).pain_debounce_time) && ((*player).flags & FL_GODMODE) == 0 {
+        (*player).pain_debounce_time = g.level.time.wrapping_add(700);
+        G_AddEvent(player, EV_PAIN, (*player).health, g);
         (*client).ps.damageEvent = (*client).ps.damageEvent.wrapping_add(1);
     }
 
@@ -87,19 +87,19 @@ P_WorldEffects
 Check for lava / slime contents and drowning
 =============
 */
-pub unsafe extern "C" fn P_WorldEffects(ent: *mut gentity_t) {
+pub unsafe fn P_WorldEffects(ent: *mut gentity_t, g: &mut Game) {
     let envirosuit: qboolean;
     let waterlevel: c_int;
     let client = (*ent).client;
 
     if (*client).noclip != 0 {
-        (*client).airOutTime = level.time.wrapping_add(12000); // don't need air
+        (*client).airOutTime = g.level.time.wrapping_add(12000); // don't need air
         return;
     }
 
     waterlevel = (*ent).waterlevel;
 
-    envirosuit = ((*client).ps.powerups[PW_BATTLESUIT as usize] > level.time) as qboolean;
+    envirosuit = ((*client).ps.powerups[PW_BATTLESUIT as usize] > g.level.time) as qboolean;
 
     //
     // check for drowning
@@ -107,11 +107,11 @@ pub unsafe extern "C" fn P_WorldEffects(ent: *mut gentity_t) {
     if waterlevel == 3 {
         // envirosuit give air
         if envirosuit != 0 {
-            (*client).airOutTime = level.time.wrapping_add(10000);
+            (*client).airOutTime = g.level.time.wrapping_add(10000);
         }
 
         // if out of air, start drowning
-        if (*client).airOutTime < level.time {
+        if (*client).airOutTime < g.level.time {
             // drown!
             (*client).airOutTime = (*client).airOutTime.wrapping_add(1000);
             if (*ent).health > 0 {
@@ -123,21 +123,21 @@ pub unsafe extern "C" fn P_WorldEffects(ent: *mut gentity_t) {
 
                 // play a gurp sound instead of a normal pain sound
                 if (*ent).health <= (*ent).damage {
-                    G_Sound(ent, CHAN_VOICE as c_int, G_SoundIndex(c!("*drown.wav") as *mut c_char));
+                    G_Sound(ent, CHAN_VOICE as c_int, G_SoundIndex(c!("*drown.wav") as *mut c_char), g);
                 } else if rand() & 1 != 0 {
-                    G_Sound(ent, CHAN_VOICE as c_int, G_SoundIndex(c!("sound/player/gurp1.wav") as *mut c_char));
+                    G_Sound(ent, CHAN_VOICE as c_int, G_SoundIndex(c!("sound/player/gurp1.wav") as *mut c_char), g);
                 } else {
-                    G_Sound(ent, CHAN_VOICE as c_int, G_SoundIndex(c!("sound/player/gurp2.wav") as *mut c_char));
+                    G_Sound(ent, CHAN_VOICE as c_int, G_SoundIndex(c!("sound/player/gurp2.wav") as *mut c_char), g);
                 }
 
                 // don't play a normal pain sound
-                (*ent).pain_debounce_time = level.time.wrapping_add(200);
+                (*ent).pain_debounce_time = g.level.time.wrapping_add(200);
 
-                G_Damage(ent, null_mut(), null_mut(), null_mut(), null_mut(), (*ent).damage, DAMAGE_NO_ARMOR, MOD_WATER);
+                G_Damage(ent, null_mut(), null_mut(), null_mut(), null_mut(), (*ent).damage, DAMAGE_NO_ARMOR, MOD_WATER, g);
             }
         }
     } else {
-        (*client).airOutTime = level.time.wrapping_add(12000);
+        (*client).airOutTime = g.level.time.wrapping_add(12000);
         (*ent).damage = 2;
     }
 
@@ -145,16 +145,16 @@ pub unsafe extern "C" fn P_WorldEffects(ent: *mut gentity_t) {
     // check for sizzle damage (move to pmove?)
     //
     if waterlevel != 0 && ((*ent).watertype & (CONTENTS_LAVA | CONTENTS_SLIME)) != 0 {
-        if (*ent).health > 0 && (*ent).pain_debounce_time <= level.time {
+        if (*ent).health > 0 && (*ent).pain_debounce_time <= g.level.time {
             if envirosuit != 0 {
-                G_AddEvent(ent, EV_POWERUP_BATTLESUIT, 0);
+                G_AddEvent(ent, EV_POWERUP_BATTLESUIT, 0, g);
             } else {
                 if (*ent).watertype & CONTENTS_LAVA != 0 {
-                    G_Damage(ent, null_mut(), null_mut(), null_mut(), null_mut(), 30i32.wrapping_mul(waterlevel), 0, MOD_LAVA);
+                    G_Damage(ent, null_mut(), null_mut(), null_mut(), null_mut(), 30i32.wrapping_mul(waterlevel), 0, MOD_LAVA, g);
                 }
 
                 if (*ent).watertype & CONTENTS_SLIME != 0 {
-                    G_Damage(ent, null_mut(), null_mut(), null_mut(), null_mut(), 10i32.wrapping_mul(waterlevel), 0, MOD_SLIME);
+                    G_Damage(ent, null_mut(), null_mut(), null_mut(), null_mut(), 10i32.wrapping_mul(waterlevel), 0, MOD_SLIME, g);
                 }
             }
         }
@@ -166,7 +166,7 @@ pub unsafe extern "C" fn P_WorldEffects(ent: *mut gentity_t) {
 G_SetClientSound
 ===============
 */
-pub unsafe extern "C" fn G_SetClientSound(ent: *mut gentity_t) {
+pub unsafe fn G_SetClientSound(ent: *mut gentity_t, g: &mut Game) {
     #[cfg(missionpack)]
     {
         if (*ent).s.eFlags & EF_TICKING != 0 {
@@ -175,7 +175,7 @@ pub unsafe extern "C" fn G_SetClientSound(ent: *mut gentity_t) {
         }
     }
     if (*ent).waterlevel != 0 && ((*ent).watertype & (CONTENTS_LAVA | CONTENTS_SLIME)) != 0 {
-        (*(*ent).client).ps.loopSound = level.snd_fry;
+        (*(*ent).client).ps.loopSound = g.level.snd_fry;
     } else {
         (*(*ent).client).ps.loopSound = 0;
     }
@@ -188,7 +188,7 @@ pub unsafe extern "C" fn G_SetClientSound(ent: *mut gentity_t) {
 ClientImpacts
 ==============
 */
-pub unsafe extern "C" fn ClientImpacts(ent: *mut gentity_t, pm_: *mut pmove_t) {
+pub unsafe fn ClientImpacts(ent: *mut gentity_t, pm_: *mut pmove_t, g: &mut Game) {
     let mut i: c_int;
     let mut j: c_int;
     let mut trace: trace_t = core::mem::zeroed();
@@ -211,7 +211,7 @@ pub unsafe extern "C" fn ClientImpacts(ent: *mut gentity_t, pm_: *mut pmove_t) {
         other = g_ent((*pm_).touchents[i as usize]);
 
         if ((*ent).r.svFlags & SVF_BOT) != 0 && (*ent).touch.is_some() {
-            ((*ent).touch.unwrap())(ent, other, &mut trace);
+            ((*ent).touch.unwrap())(ent, other, &mut trace, g);
         }
 
         if (*other).touch.is_none() {
@@ -219,7 +219,7 @@ pub unsafe extern "C" fn ClientImpacts(ent: *mut gentity_t, pm_: *mut pmove_t) {
             continue;
         }
 
-        ((*other).touch.unwrap())(other, ent, &mut trace);
+        ((*other).touch.unwrap())(other, ent, &mut trace, g);
         i += 1;
     }
 }
@@ -234,7 +234,7 @@ Spectators will only interact with teleporters.
 */
 static range: vec3_t = [40.0, 40.0, 52.0];
 
-pub unsafe extern "C" fn G_TouchTriggers(ent: *mut gentity_t) {
+pub unsafe fn G_TouchTriggers(ent: *mut gentity_t, g: &mut Game) {
     let mut i: c_int;
     let num: c_int;
     let mut touch: [c_int; MAX_GENTITIES as usize] = [0; MAX_GENTITIES as usize];
@@ -288,7 +288,7 @@ pub unsafe extern "C" fn G_TouchTriggers(ent: *mut gentity_t) {
         // use seperate code for determining if an item is picked up
         // so you don't have to actually contact its bounding box
         if (*hit).s.eType == ET_ITEM {
-            if BG_PlayerTouchesItem(&mut (*client).ps, &mut (*hit).s, level.time) == 0 {
+            if BG_PlayerTouchesItem(&mut (*client).ps, &mut (*hit).s, g.level.time) == 0 {
                 continue;
             }
         } else if !trap_EntityContact(&mins, &maxs, &*hit) {
@@ -298,11 +298,11 @@ pub unsafe extern "C" fn G_TouchTriggers(ent: *mut gentity_t) {
         memset(addr_of_mut!(trace) as *mut c_void, 0, size_of::<trace_t>());
 
         if let Some(f) = (*hit).touch {
-            f(hit, ent, &mut trace);
+            f(hit, ent, &mut trace, g);
         }
 
         if ((*ent).r.svFlags & SVF_BOT) != 0 && (*ent).touch.is_some() {
-            ((*ent).touch.unwrap())(ent, hit, &mut trace);
+            ((*ent).touch.unwrap())(ent, hit, &mut trace, g);
         }
     }
 
@@ -318,7 +318,7 @@ pub unsafe extern "C" fn G_TouchTriggers(ent: *mut gentity_t) {
 SpectatorThink
 =================
 */
-pub unsafe extern "C" fn SpectatorThink(ent: *mut gentity_t, ucmd: *mut usercmd_t) {
+pub unsafe fn SpectatorThink(ent: *mut gentity_t, ucmd: *mut usercmd_t, g: &mut Game) {
     let mut pm_: pmove_t;
     let client: *mut gclient_t;
 
@@ -342,7 +342,7 @@ pub unsafe extern "C" fn SpectatorThink(ent: *mut gentity_t, ucmd: *mut usercmd_
         // save results of pmove
         VectorCopy((*client).ps.origin.as_ptr(), (*ent).s.origin.as_mut_ptr());
 
-        G_TouchTriggers(ent);
+        G_TouchTriggers(ent, g);
         trap_UnlinkEntity(&mut *ent);
     }
 
@@ -351,7 +351,7 @@ pub unsafe extern "C" fn SpectatorThink(ent: *mut gentity_t, ucmd: *mut usercmd_
 
     // attack button cycles through spectators
     if ((*client).buttons & BUTTON_ATTACK) != 0 && ((*client).oldbuttons & BUTTON_ATTACK) == 0 {
-        Cmd_FollowCycle_f(ent, 1);
+        Cmd_FollowCycle_f(ent, 1, g);
     }
 }
 
@@ -362,27 +362,27 @@ ClientInactivityTimer
 Returns qfalse if the client is dropped
 =================
 */
-pub unsafe extern "C" fn ClientInactivityTimer(client: *mut gclient_t) -> qboolean {
+pub unsafe fn ClientInactivityTimer(client: *mut gclient_t, g: &mut Game) -> qboolean {
     if g_inactivity.integer == 0 {
         // give everyone some time, so if the operator sets g_inactivity during
         // gameplay, everyone isn't kicked
-        (*client).inactivityTime = level.time.wrapping_add(60 * 1000);
+        (*client).inactivityTime = g.level.time.wrapping_add(60 * 1000);
         (*client).inactivityWarning = qfalse;
     } else if (*client).pers.cmd.forwardmove != 0
         || (*client).pers.cmd.rightmove != 0
         || (*client).pers.cmd.upmove != 0
         || ((*client).pers.cmd.buttons & BUTTON_ATTACK) != 0
     {
-        (*client).inactivityTime = level.time.wrapping_add(g_inactivity.integer.wrapping_mul(1000));
+        (*client).inactivityTime = g.level.time.wrapping_add(g_inactivity.integer.wrapping_mul(1000));
         (*client).inactivityWarning = qfalse;
     } else if (*client).pers.localClient == 0 {
-        if level.time > (*client).inactivityTime {
-            trap_DropClient(client.offset_from(level.clients) as c_int, c"Dropped due to inactivity");
+        if g.level.time > (*client).inactivityTime {
+            trap_DropClient(client.offset_from(g.level.clients) as c_int, c"Dropped due to inactivity", g);
             return qfalse;
         }
-        if level.time > (*client).inactivityTime.wrapping_sub(10000) && (*client).inactivityWarning == 0 {
+        if g.level.time > (*client).inactivityTime.wrapping_sub(10000) && (*client).inactivityWarning == 0 {
             (*client).inactivityWarning = qtrue;
-            trap_SendServerCommand(client.offset_from(level.clients) as c_int, c"cp \"Ten seconds until inactivity drop!\n\"");
+            trap_SendServerCommand(client.offset_from(g.level.clients) as c_int, c"cp \"Ten seconds until inactivity drop!\n\"");
         }
     }
     qtrue
@@ -395,7 +395,7 @@ ClientTimerActions
 Actions that happen once a second
 ==================
 */
-pub unsafe extern "C" fn ClientTimerActions(ent: *mut gentity_t, msec: c_int) {
+pub unsafe fn ClientTimerActions(ent: *mut gentity_t, msec: c_int, g: &mut Game) {
     let client: *mut gclient_t;
     #[cfg(missionpack)]
     let mut maxHealth: c_int;
@@ -422,13 +422,13 @@ pub unsafe extern "C" fn ClientTimerActions(ent: *mut gentity_t, msec: c_int) {
                     if (*ent).health as f64 > maxHealth as f64 * 1.1 {
                         (*ent).health = c_dtoi(maxHealth as f64 * 1.1);
                     }
-                    G_AddEvent(ent, EV_POWERUP_REGEN, 0);
+                    G_AddEvent(ent, EV_POWERUP_REGEN, 0, g);
                 } else if (*ent).health < maxHealth.wrapping_mul(2) {
                     (*ent).health = (*ent).health.wrapping_add(5);
                     if (*ent).health > maxHealth.wrapping_mul(2) {
                         (*ent).health = maxHealth.wrapping_mul(2);
                     }
-                    G_AddEvent(ent, EV_POWERUP_REGEN, 0);
+                    G_AddEvent(ent, EV_POWERUP_REGEN, 0, g);
                 }
                 true
             } else {
@@ -444,13 +444,13 @@ pub unsafe extern "C" fn ClientTimerActions(ent: *mut gentity_t, msec: c_int) {
                     if (*ent).health as f64 > max as f64 * 1.1 {
                         (*ent).health = c_dtoi(max as f64 * 1.1);
                     }
-                    G_AddEvent(ent, EV_POWERUP_REGEN, 0);
+                    G_AddEvent(ent, EV_POWERUP_REGEN, 0, g);
                 } else if (*ent).health < max.wrapping_mul(2) {
                     (*ent).health = (*ent).health.wrapping_add(5);
                     if (*ent).health > max.wrapping_mul(2) {
                         (*ent).health = max.wrapping_mul(2);
                     }
-                    G_AddEvent(ent, EV_POWERUP_REGEN, 0);
+                    G_AddEvent(ent, EV_POWERUP_REGEN, 0, g);
                 }
                 true
             } else {
@@ -546,7 +546,7 @@ Events will be passed on to the clients for presentation,
 but any server game effects are handled here
 ================
 */
-pub unsafe extern "C" fn ClientEvents(ent: *mut gentity_t, mut oldEventSequence: c_int) {
+pub unsafe fn ClientEvents(ent: *mut gentity_t, mut oldEventSequence: c_int, g: &mut Game) {
     let mut i: c_int;
     let mut j: c_int;
     let mut event: c_int;
@@ -582,12 +582,12 @@ pub unsafe extern "C" fn ClientEvents(ent: *mut gentity_t, mut oldEventSequence:
                     damage = 5;
                 }
                 VectorSet(dir.as_mut_ptr(), 0.0, 0.0, 1.0);
-                (*ent).pain_debounce_time = level.time.wrapping_add(200); // no normal pain sound
-                G_Damage(ent, null_mut(), null_mut(), null_mut(), null_mut(), damage, 0, MOD_FALLING);
+                (*ent).pain_debounce_time = g.level.time.wrapping_add(200); // no normal pain sound
+                G_Damage(ent, null_mut(), null_mut(), null_mut(), null_mut(), damage, 0, MOD_FALLING, g);
             }
 
             EV_FIRE_WEAPON => {
-                FireWeapon(ent);
+                FireWeapon(ent, g);
             }
 
             EV_USE_ITEM1 => {
@@ -608,9 +608,9 @@ pub unsafe extern "C" fn ClientEvents(ent: *mut gentity_t, mut oldEventSequence:
                 }
 
                 if !item.is_null() {
-                    drop = Drop_Item(ent, item, 0.0);
+                    drop = Drop_Item(ent, item, 0.0, g);
                     // decide how many seconds it has left
-                    (*drop).count = (*(*ent).client).ps.powerups[j as usize].wrapping_sub(level.time) / 1000;
+                    (*drop).count = (*(*ent).client).ps.powerups[j as usize].wrapping_sub(g.level.time) / 1000;
                     if (*drop).count < 1 {
                         (*drop).count = 1;
                     }
@@ -630,7 +630,7 @@ pub unsafe extern "C" fn ClientEvents(ent: *mut gentity_t, mut oldEventSequence:
                             if !item.is_null() {
                                 j = 0;
                                 while j < (*(*ent).client).ps.generic1 {
-                                    drop = Drop_Item(ent, item, 0.0);
+                                    drop = Drop_Item(ent, item, 0.0, g);
                                     if (*(*ent).client).sess.sessionTeam == TEAM_RED {
                                         (*drop).spawnflags = TEAM_BLUE;
                                     } else {
@@ -643,8 +643,8 @@ pub unsafe extern "C" fn ClientEvents(ent: *mut gentity_t, mut oldEventSequence:
                         }
                     }
                 }
-                SelectSpawnPoint((*(*ent).client).ps.origin.as_mut_ptr(), origin.as_mut_ptr(), angles.as_mut_ptr());
-                TeleportPlayer(ent, origin.as_mut_ptr(), angles.as_mut_ptr());
+                SelectSpawnPoint((*(*ent).client).ps.origin.as_mut_ptr(), origin.as_mut_ptr(), angles.as_mut_ptr(), g);
+                TeleportPlayer(ent, origin.as_mut_ptr(), angles.as_mut_ptr(), g);
             }
 
             EV_USE_ITEM2 => {
@@ -658,22 +658,22 @@ pub unsafe extern "C" fn ClientEvents(ent: *mut gentity_t, mut oldEventSequence:
                 // make sure the invulnerability is off
                 (*(*ent).client).invulnerabilityTime = 0;
                 // start the kamikze
-                G_StartKamikaze(ent);
+                G_StartKamikaze(ent, g);
             }
 
             #[cfg(missionpack)]
             EV_USE_ITEM4 => {
                 // portal
                 if (*(*ent).client).portalID != 0 {
-                    DropPortalSource(ent);
+                    DropPortalSource(ent, g);
                 } else {
-                    DropPortalDestination(ent);
+                    DropPortalDestination(ent, g);
                 }
             }
             #[cfg(missionpack)]
             EV_USE_ITEM5 => {
                 // invulnerability
-                (*(*ent).client).invulnerabilityTime = level.time.wrapping_add(10000);
+                (*(*ent).client).invulnerabilityTime = g.level.time.wrapping_add(10000);
             }
 
             _ => {}
@@ -740,7 +740,7 @@ unsafe fn StuckInOtherClient(ent: *mut gentity_t) -> c_int {
 SendPendingPredictableEvents
 ==============
 */
-pub unsafe extern "C" fn SendPendingPredictableEvents(ps: *mut playerState_t) {
+pub unsafe fn SendPendingPredictableEvents(ps: *mut playerState_t, g: &mut Game) {
     let t: *mut gentity_t;
     let event: c_int;
     let seq: c_int;
@@ -757,7 +757,7 @@ pub unsafe extern "C" fn SendPendingPredictableEvents(ps: *mut playerState_t) {
         extEvent = (*ps).externalEvent;
         (*ps).externalEvent = 0;
         // create temporary entity for event
-        t = G_TempEntity((*ps).origin.as_mut_ptr(), event);
+        t = G_TempEntity((*ps).origin.as_mut_ptr(), event, g);
         number = (*t).s.number;
         BG_PlayerStateToEntityState(ps, &mut (*t).s, qtrue);
         (*t).s.number = number;
@@ -783,7 +783,7 @@ If "g_synchronousClients 1" is set, this will be called exactly
 once for each server frame, which makes for smooth demo recording.
 ==============
 */
-pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
+pub unsafe fn ClientThink_real(ent: *mut gentity_t, g: &mut Game) {
     let client: *mut gclient_t;
     let mut pm_: pmove_t;
     let oldEventSequence: c_int;
@@ -800,12 +800,12 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
     ucmd = &mut (*(*ent).client).pers.cmd;
 
     // sanity check the command time to prevent speedup cheating
-    if (*ucmd).serverTime > level.time.wrapping_add(200) {
-        (*ucmd).serverTime = level.time.wrapping_add(200);
+    if (*ucmd).serverTime > g.level.time.wrapping_add(200) {
+        (*ucmd).serverTime = g.level.time.wrapping_add(200);
         //		G_Printf("serverTime <<<<<\n" );
     }
-    if (*ucmd).serverTime < level.time.wrapping_sub(1000) {
-        (*ucmd).serverTime = level.time.wrapping_sub(1000);
+    if (*ucmd).serverTime < g.level.time.wrapping_sub(1000) {
+        (*ucmd).serverTime = g.level.time.wrapping_sub(1000);
         //		G_Printf("serverTime >>>>>\n" );
     }
 
@@ -841,7 +841,7 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
     //
     // check for exiting intermission
     //
-    if level.intermissiontime != 0 {
+    if g.level.intermissiontime != 0 {
         ClientIntermissionThink(client);
         return;
     }
@@ -851,17 +851,17 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
         if (*client).sess.spectatorState == SPECTATOR_SCOREBOARD {
             return;
         }
-        SpectatorThink(ent, ucmd);
+        SpectatorThink(ent, ucmd, g);
         return;
     }
 
     // check for inactivity timer, but never drop the local client of a non-dedicated server
-    if ClientInactivityTimer(client) == 0 {
+    if ClientInactivityTimer(client, g) == 0 {
         return;
     }
 
     // clear the rewards if time
-    if level.time > (*client).rewardTime {
+    if g.level.time > (*client).rewardTime {
         (*client).ps.eFlags &= !(EF_AWARD_IMPRESSIVE
             | EF_AWARD_EXCELLENT
             | EF_AWARD_GAUNTLET
@@ -895,7 +895,7 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
 
     // Let go of the hook if we aren't firing
     if (*client).ps.weapon == WP_GRAPPLING_HOOK && !(*client).hook.is_null() && ((*ucmd).buttons & BUTTON_ATTACK) == 0 {
-        Weapon_HookFree((*client).hook);
+        Weapon_HookFree((*client).hook, g);
     }
 
     // set up for pmove
@@ -911,7 +911,7 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
         && ((*ucmd).buttons & BUTTON_ATTACK) != 0
         && (*client).ps.weaponTime <= 0
     {
-        pm_.gauntletHit = CheckGauntletAttack(ent);
+        pm_.gauntletHit = CheckGauntletAttack(ent, g);
     }
 
     if (*ent).flags & FL_FORCE_GESTURE != 0 {
@@ -969,14 +969,14 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
 
     #[cfg(missionpack)]
     {
-        if level.intermissionQueued != 0 && g_singlePlayer.integer != 0 {
-            if level.time.wrapping_sub(level.intermissionQueued) >= 1000 {
+        if g.level.intermissionQueued != 0 && g_singlePlayer.integer != 0 {
+            if g.level.time.wrapping_sub(g.level.intermissionQueued) >= 1000 {
                 pm_.cmd.buttons = 0;
                 pm_.cmd.forwardmove = 0;
                 pm_.cmd.rightmove = 0;
                 pm_.cmd.upmove = 0;
-                if level.time.wrapping_sub(level.intermissionQueued) >= 2000
-                    && level.time.wrapping_sub(level.intermissionQueued) <= 2500
+                if g.level.time.wrapping_sub(g.level.intermissionQueued) >= 2000
+                    && g.level.time.wrapping_sub(g.level.intermissionQueued) <= 2500
                 {
                     trap_SendConsoleCommand(EXEC_APPEND as c_int, c"centerview\n");
                 }
@@ -992,14 +992,14 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
 
     // save results of pmove
     if (*(*ent).client).ps.eventSequence != oldEventSequence {
-        (*ent).eventTime = level.time;
+        (*ent).eventTime = g.level.time;
     }
     if g_smoothClients.integer != 0 {
         BG_PlayerStateToEntityStateExtraPolate(&mut (*(*ent).client).ps, &mut (*ent).s, (*(*ent).client).ps.commandTime, qtrue);
     } else {
         BG_PlayerStateToEntityState(&mut (*(*ent).client).ps, &mut (*ent).s, qtrue);
     }
-    SendPendingPredictableEvents(&mut (*(*ent).client).ps);
+    SendPendingPredictableEvents(&mut (*(*ent).client).ps, g);
 
     if ((*(*ent).client).ps.eFlags & EF_FIRING) == 0 {
         (*client).fireHeld = qfalse; // for grapple
@@ -1015,12 +1015,12 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
     (*ent).watertype = pm_.watertype;
 
     // execute client events
-    ClientEvents(ent, oldEventSequence);
+    ClientEvents(ent, oldEventSequence, g);
 
     // link entity now, after any personal teleporters have been used
     trap_LinkEntity(&mut *ent);
     if (*(*ent).client).noclip == 0 {
-        G_TouchTriggers(ent);
+        G_TouchTriggers(ent, g);
     }
 
     // NOTE: now copy the exact origin over otherwise clients can be snapped into solid
@@ -1030,11 +1030,11 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
     BotTestAAS((*ent).r.currentOrigin.as_mut_ptr());
 
     // touch other objects
-    ClientImpacts(ent, &mut pm_);
+    ClientImpacts(ent, &mut pm_, g);
 
     // save results of triggers and client events
     if (*(*ent).client).ps.eventSequence != oldEventSequence {
-        (*ent).eventTime = level.time;
+        (*ent).eventTime = g.level.time;
     }
 
     // swap and latch button actions
@@ -1045,25 +1045,25 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
     // check for respawning
     if (*client).ps.stats[STAT_HEALTH as usize] <= 0 {
         // wait for the attack button to be pressed
-        if level.time > (*client).respawnTime {
+        if g.level.time > (*client).respawnTime {
             // forcerespawn is to prevent users from waiting out powerups
             if g_forcerespawn.integer > 0
-                && level.time.wrapping_sub((*client).respawnTime) > g_forcerespawn.integer.wrapping_mul(1000)
+                && g.level.time.wrapping_sub((*client).respawnTime) > g_forcerespawn.integer.wrapping_mul(1000)
             {
-                respawn(ent);
+                respawn(ent, g);
                 return;
             }
 
             // pressing attack or use is the normal respawn method
             if (*ucmd).buttons & (BUTTON_ATTACK | BUTTON_USE_HOLDABLE) != 0 {
-                respawn(ent);
+                respawn(ent, g);
             }
         }
         return;
     }
 
     // perform once-a-second actions
-    ClientTimerActions(ent, msec);
+    ClientTimerActions(ent, msec, g);
 }
 
 /*
@@ -1073,7 +1073,7 @@ ClientThink
 A new command has arrived from the client
 ==================
 */
-pub unsafe extern "C" fn ClientThink(clientNum: c_int) {
+pub unsafe fn ClientThink(clientNum: c_int, g: &mut Game) {
     let ent: *mut gentity_t;
 
     ent = g_ent(clientNum);
@@ -1081,19 +1081,19 @@ pub unsafe extern "C" fn ClientThink(clientNum: c_int) {
 
     // mark the time we got info, so we can display the
     // phone jack if they don't get any for a while
-    (*(*ent).client).lastCmdTime = level.time;
+    (*(*ent).client).lastCmdTime = g.level.time;
 
     if ((*ent).r.svFlags & SVF_BOT) == 0 && g_synchronousClients.integer == 0 {
-        ClientThink_real(ent);
+        ClientThink_real(ent, g);
     }
 }
 
-pub unsafe extern "C" fn G_RunClient(ent: *mut gentity_t) {
+pub unsafe fn G_RunClient(ent: *mut gentity_t, g: &mut Game) {
     if ((*ent).r.svFlags & SVF_BOT) == 0 && g_synchronousClients.integer == 0 {
         return;
     }
-    (*(*ent).client).pers.cmd.serverTime = level.time;
-    ClientThink_real(ent);
+    (*(*ent).client).pers.cmd.serverTime = g.level.time;
+    ClientThink_real(ent, g);
 }
 
 /*
@@ -1102,7 +1102,7 @@ SpectatorClientEndFrame
 
 ==================
 */
-pub unsafe extern "C" fn SpectatorClientEndFrame(ent: *mut gentity_t) {
+pub unsafe fn SpectatorClientEndFrame(ent: *mut gentity_t, g: &mut Game) {
     let cl: *mut gclient_t;
 
     // if we are doing a chase cam or a remote view, grab the latest info
@@ -1114,12 +1114,12 @@ pub unsafe extern "C" fn SpectatorClientEndFrame(ent: *mut gentity_t) {
 
         // team follow1 and team follow2 go to whatever clients are playing
         if clientNum == -1 {
-            clientNum = level.follow1;
+            clientNum = g.level.follow1;
         } else if clientNum == -2 {
-            clientNum = level.follow2;
+            clientNum = g.level.follow2;
         }
         if clientNum >= 0 {
-            cl = level.clients.offset(clientNum as isize);
+            cl = g.level.clients.offset(clientNum as isize);
             if (*cl).pers.connected == CON_CONNECTED && (*cl).sess.sessionTeam != TEAM_SPECTATOR {
                 flags = ((*cl).ps.eFlags & !(EF_VOTED | EF_TEAMVOTED))
                     | ((*(*ent).client).ps.eFlags & (EF_VOTED | EF_TEAMVOTED));
@@ -1131,7 +1131,7 @@ pub unsafe extern "C" fn SpectatorClientEndFrame(ent: *mut gentity_t) {
                 // drop them to free spectators unless they are dedicated camera followers
                 if (*(*ent).client).sess.spectatorClient >= 0 {
                     (*(*ent).client).sess.spectatorState = SPECTATOR_FREE;
-                    ClientBegin((*ent).client.offset_from(level.clients) as c_int);
+                    ClientBegin((*ent).client.offset_from(g.level.clients) as c_int, g);
                 }
             }
         }
@@ -1153,12 +1153,12 @@ A fast client will have multiple ClientThink for each ClientEdFrame,
 while a slow client may have multiple ClientEndFrame between ClientThink.
 ==============
 */
-pub unsafe extern "C" fn ClientEndFrame(ent: *mut gentity_t) {
+pub unsafe fn ClientEndFrame(ent: *mut gentity_t, g: &mut Game) {
     let mut i: c_int;
     let _pers: *mut clientPersistant_t;
 
     if (*(*ent).client).sess.sessionTeam == TEAM_SPECTATOR {
-        SpectatorClientEndFrame(ent);
+        SpectatorClientEndFrame(ent, g);
         return;
     }
 
@@ -1167,7 +1167,7 @@ pub unsafe extern "C" fn ClientEndFrame(ent: *mut gentity_t) {
     // turn off any expired powerups
     i = 0;
     while i < MAX_POWERUPS {
-        if (*(*ent).client).ps.powerups[i as usize] < level.time {
+        if (*(*ent).client).ps.powerups[i as usize] < g.level.time {
             (*(*ent).client).ps.powerups[i as usize] = 0;
         }
         i += 1;
@@ -1178,19 +1178,19 @@ pub unsafe extern "C" fn ClientEndFrame(ent: *mut gentity_t) {
         let client = (*ent).client;
         // set powerup for player animation
         if (*bg_item((*client).ps.stats[STAT_PERSISTANT_POWERUP as usize])).giTag == PW_GUARD {
-            (*client).ps.powerups[PW_GUARD as usize] = level.time;
+            (*client).ps.powerups[PW_GUARD as usize] = g.level.time;
         }
         if (*bg_item((*client).ps.stats[STAT_PERSISTANT_POWERUP as usize])).giTag == PW_SCOUT {
-            (*client).ps.powerups[PW_SCOUT as usize] = level.time;
+            (*client).ps.powerups[PW_SCOUT as usize] = g.level.time;
         }
         if (*bg_item((*client).ps.stats[STAT_PERSISTANT_POWERUP as usize])).giTag == PW_DOUBLER {
-            (*client).ps.powerups[PW_DOUBLER as usize] = level.time;
+            (*client).ps.powerups[PW_DOUBLER as usize] = g.level.time;
         }
         if (*bg_item((*client).ps.stats[STAT_PERSISTANT_POWERUP as usize])).giTag == PW_AMMOREGEN {
-            (*client).ps.powerups[PW_AMMOREGEN as usize] = level.time;
+            (*client).ps.powerups[PW_AMMOREGEN as usize] = g.level.time;
         }
-        if (*client).invulnerabilityTime > level.time {
-            (*client).ps.powerups[PW_INVULNERABILITY as usize] = level.time;
+        if (*client).invulnerabilityTime > g.level.time {
+            (*client).ps.powerups[PW_INVULNERABILITY as usize] = g.level.time;
         }
     }
 
@@ -1206,18 +1206,18 @@ pub unsafe extern "C" fn ClientEndFrame(ent: *mut gentity_t) {
     // If the end of unit layout is displayed, don't give
     // the player any normal movement attributes
     //
-    if level.intermissiontime != 0 {
+    if g.level.intermissiontime != 0 {
         return;
     }
 
     // burn from lava, etc
-    P_WorldEffects(ent);
+    P_WorldEffects(ent, g);
 
     // apply all the damage taken this frame
-    P_DamageFeedback(ent);
+    P_DamageFeedback(ent, g);
 
     // add the EF_CONNECTION flag if we haven't gotten commands recently
-    if level.time.wrapping_sub((*(*ent).client).lastCmdTime) > 1000 {
+    if g.level.time.wrapping_sub((*(*ent).client).lastCmdTime) > 1000 {
         (*ent).s.eFlags |= EF_CONNECTION;
     } else {
         (*ent).s.eFlags &= !EF_CONNECTION;
@@ -1225,7 +1225,7 @@ pub unsafe extern "C" fn ClientEndFrame(ent: *mut gentity_t) {
 
     (*(*ent).client).ps.stats[STAT_HEALTH as usize] = (*ent).health; // FIXME: get rid of ent->health...
 
-    G_SetClientSound(ent);
+    G_SetClientSound(ent, g);
 
     // set the latest infor
     if g_smoothClients.integer != 0 {
@@ -1233,7 +1233,7 @@ pub unsafe extern "C" fn ClientEndFrame(ent: *mut gentity_t) {
     } else {
         BG_PlayerStateToEntityState(&mut (*(*ent).client).ps, &mut (*ent).s, qtrue);
     }
-    SendPendingPredictableEvents(&mut (*(*ent).client).ps);
+    SendPendingPredictableEvents(&mut (*(*ent).client).ps, g);
 
     // set the bit for the reachability area the client is currently in
     //	i = trap_AAS_PointReachabilityAreaIndex( ent->client->ps.origin );

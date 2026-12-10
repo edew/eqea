@@ -1743,7 +1743,7 @@ pub unsafe extern "C" fn BotHarvesterOrders(bs: *mut bot_state_t) {
 FindHumanTeamLeader
 ==================
 */
-pub unsafe extern "C" fn FindHumanTeamLeader(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn FindHumanTeamLeader(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     for i in 0..MAX_CLIENTS {
         if g_entities[i as usize].inuse != 0 {
             // if this player is not a bot
@@ -1754,9 +1754,9 @@ pub unsafe extern "C" fn FindHumanTeamLeader(bs: *mut bot_state_t) -> c_int {
                     if BotSameTeam(bs, i) != 0 {
                         ClientName(i, (*bs).teamleader.as_mut_ptr(), size_of_val(&(*bs).teamleader) as c_int);
                         // if not yet ordered to do anything
-                        if BotSetLastOrderedTask(bs) == 0 {
+                        if BotSetLastOrderedTask(bs, g) == 0 {
                             // go on defense by default
-                            BotVoiceChat_Defend(bs, i, SAY_TELL);
+                            BotVoiceChat_Defend(bs, i, SAY_TELL, g);
                         }
                         return qtrue as c_int;
                     }
@@ -1772,7 +1772,7 @@ pub unsafe extern "C" fn FindHumanTeamLeader(bs: *mut bot_state_t) -> c_int {
 BotTeamAI
 ==================
 */
-pub unsafe extern "C" fn BotTeamAI(bs: *mut bot_state_t) {
+pub unsafe fn BotTeamAI(bs: *mut bot_state_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 
     //
@@ -1782,7 +1782,7 @@ pub unsafe extern "C" fn BotTeamAI(bs: *mut bot_state_t) {
     // make sure we've got a valid team leader
     if BotValidTeamLeader(bs) == 0 {
         //
-        if FindHumanTeamLeader(bs) == 0 {
+        if FindHumanTeamLeader(bs, g) == 0 {
             //
             if (*bs).askteamleader_time == 0.0 && (*bs).becometeamleader_time == 0.0 {
                 if (*bs).entergame_time + 10.0 > FloatTime() {

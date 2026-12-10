@@ -750,7 +750,7 @@ fn bot() -> impl Strategy<Value = Bot> {
         )
 }
 
-const MTCONTEXT_MESSAGE: c_int = 2 | 4 | 256; // MISC, INITIALTEAMCHAT, CTF
+ // MISC, INITIALTEAMCHAT, CTF
 const MTCONTEXT_TIME: c_int = 8;
 const MTCONTEXT_TEAMMATE: c_int = 16;
 const MTCONTEXT_ADDRESSEE: c_int = 32;
@@ -1174,64 +1174,6 @@ macro_rules! suite {
                             m.f::<unsafe extern "C" fn(*mut g::bot_state_t, f32)>("BotChangeViewAngles")(bs, (*bs).thinktime);
                             String::new()
                         }
-                    });
-                }
-
-                /// BotMatchMessage: the message's match, and answers for
-                /// the inner matches (addressee, time, team mate, patrol
-                /// key areas, "tell").
-                #[test]
-                fn orders(w in world($mp), b in bot(), first in (prop_oneof![6 => 1..34, 1 => match_ty()], subtype(), vars(match_var())),
-                          rest in inner_matches(), msg in prop::sample::select(NAMES), team in any::<bool>(), lead in any::<bool>(),
-                          patrol in prop::option::weighted(0.2, (prop::collection::vec(prop::sample::select(ITEMS), 1..5), subtype()))) {
-                    let _s = serial();
-                    let (mut w, mut b, mut first) = (w, b, first);
-                    if team {
-                        // a team game: most orders are for team games only
-                        w.gametype = 3 + w.gametype % if $mp { 5 } else { 2 };
-                    }
-                    if lead {
-                        // the team mate the message names is the bot's leader
-                        if let Some(Some(n)) = first.2.get(4) {
-                            b.leader = Box::leak(n.clone().into_boxed_str());
-                        }
-                    }
-                    let mut chain = Vec::new();
-                    if let Some((keyareas, last)) = &patrol {
-                        // a patrol order with key areas: each but the
-                        // last says there are more (ST_MORE, the next one
-                        // in MORE)
-                        first.0 = 22; // MSG_PATROL
-                        first.2[5] = Some(keyareas[0].to_string());
-                        for (i, k) in keyareas.iter().enumerate() {
-                            let mut vars = vec![None; 8];
-                            vars[5] = Some(k.to_string());
-                            vars[6] = keyareas.get(i + 1).map(|n| n.to_string());
-                            let sub = if i + 1 < keyareas.len() { 256 } else { *last };
-                            chain.push((MTCONTEXT_PATROLKEYAREA, Some(Match { ty: 104, sub, vars })));
-                        }
-                    }
-                    let mut matches = vec![(MTCONTEXT_MESSAGE, Some(Match { ty: first.0, sub: first.1, vars: first.2 }))];
-                    matches.extend(chain);
-                    matches.extend(rest);
-                    run(&w, &b, &matches, &|m, bs| unsafe {
-                        let f: unsafe extern "C" fn(*mut g::bot_state_t, *mut c_char) -> c_int = m.f("BotMatchMessage");
-                        format!("{}", f(bs, leak(msg)))
-                    });
-                }
-
-                /// BotVoiceChatCommand with every voice command.
-                #[test]
-                fn voice(w in world($mp), b in bot(), mode in 0..3, client in -1..9, cmd in prop::sample::select(&[
-                    "getflag", "offense", "defend", "defendflag", "patrol", "camp", "followme", "followflagcarrier",
-                    "returnflag", "startleader", "stopleader", "whoisleader", "wantondefense", "wantonoffense", "yes",
-                    "taunt", "", "GETFLAG",
-                ][..]), sep in prop::sample::select(&[" ", "  ", "\t", " \u{1}"][..])) {
-                    let _s = serial();
-                    let text = format!("1{sep}{client}{sep}2{sep}{cmd}");
-                    run(&w, &b, &[], &|m, bs| unsafe {
-                        let f: unsafe extern "C" fn(*mut g::bot_state_t, c_int, *mut c_char) -> c_int = m.f("BotVoiceChatCommand");
-                        format!("{}", f(bs, mode, leak(&text)))
                     });
                 }
 

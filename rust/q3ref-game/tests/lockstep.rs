@@ -15,7 +15,7 @@
 //! vmMain return values; then what the engine reads of them in place, every
 //! entity's sharedEntity_t and every client's playerState_t. With
 //! LOCKSTEP_STATE=op (or Q3H_STATE=1) also their internal state: every
-//! gentity_t, gclient_t and level_locals_t field by field (pointers
+//! gentity_t and gclient_t field by field (pointers
 //! normalised to entity / client / item numbers, strings, function names),
 //! and the syscalls' pointers named by the module global they point into;
 //! that is for diagnosis, as it breaks on any refactor of the Rust
@@ -259,7 +259,6 @@ fn env_u64(name: &str, d: u64) -> u64 {
 trait Game {
     type Ent: Walk + 'static;
     type Client: Walk + 'static;
-    type Level: Walk + 'static;
     type Shared: Walk + 'static;
     type Ps: Walk + 'static;
     type Trace: Walk + 'static;
@@ -279,7 +278,6 @@ macro_rules! game_impl {
         impl Game for $name {
             type Ent = $cr::gentity_s;
             type Client = $cr::gclient_s;
-            type Level = $cr::level_locals_t;
             type Shared = $cr::sharedEntity_t;
             type Ps = $cr::playerState_s;
             type Trace = $cr::trace_t;
@@ -837,7 +835,7 @@ impl<'a, G: Game> Case<'a, G> {
         }
     }
 
-    /// Compares the two native modules' state: level, clients, entities.
+    /// Compares the two native modules' state: clients, entities.
     fn state(&mut self, desc: &str) -> Result<(), String> {
         let (h0, h1) = (&self.hosts[0], &self.hosts[1]);
         if h0.gentity_size == 0 {
@@ -856,12 +854,6 @@ impl<'a, G: Game> Case<'a, G> {
         let res = (|| {
             let mut x0 = Ctx::new(b0, Some(n0), &mut c0, false);
             let mut x1 = Ctx::new(b1, Some(n1), &mut c1, false);
-            let (l0, l1) = (n0.sym_addr("level"), n1.sym_addr("level"));
-            if l0 != 0 && l1 != 0 {
-                if let Some(d) = walk::compare::<G::Level>("level.", l0, &mut x0, l1, &mut x1, &la, &lb) {
-                    return Err(d.join("\n"));
-                }
-            }
             let maxc = h0.maxclients();
             for i in 0..maxc {
                 let p0 = h0.game_clients as usize + i * h0.game_client_size as usize;

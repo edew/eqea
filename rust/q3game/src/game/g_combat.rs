@@ -33,10 +33,10 @@ use super::*;
 ScorePlum
 ============
 */
-pub unsafe extern "C" fn ScorePlum(ent: *mut gentity_t, origin: *mut vec_t, score: c_int) {
+pub unsafe fn ScorePlum(ent: *mut gentity_t, origin: *mut vec_t, score: c_int, g: &mut Game) {
     let plum: *mut gentity_t;
 
-    plum = G_TempEntity(origin, EV_SCOREPLUM);
+    plum = G_TempEntity(origin, EV_SCOREPLUM, g);
     // only send this temp entity to a single client
     (*plum).r.svFlags |= SVF_SINGLECLIENT;
     (*plum).r.singleClient = (*ent).s.number;
@@ -52,24 +52,24 @@ AddScore
 Adds score to both the client and his team
 ============
 */
-pub unsafe extern "C" fn AddScore(ent: *mut gentity_t, origin: *mut vec_t, score: c_int) {
+pub unsafe fn AddScore(ent: *mut gentity_t, origin: *mut vec_t, score: c_int, g: &mut Game) {
     if (*ent).client.is_null() {
         return;
     }
     // no scoring during pre-match warmup
-    if level.warmupTime != 0 {
+    if g.level.warmupTime != 0 {
         return;
     }
     // show score plum
-    ScorePlum(ent, origin, score);
+    ScorePlum(ent, origin, score, g);
     //
     let client = (*ent).client;
     (*client).ps.persistant[PERS_SCORE as usize] = (*client).ps.persistant[PERS_SCORE as usize].wrapping_add(score);
     if g_gametype.integer == GT_TEAM {
         let team = (*client).ps.persistant[PERS_TEAM as usize] as usize;
-        level.teamScores[team] = level.teamScores[team].wrapping_add(score);
+        g.level.teamScores[team] = g.level.teamScores[team].wrapping_add(score);
     }
-    CalculateRanks();
+    CalculateRanks(g);
 }
 
 /*
@@ -79,7 +79,7 @@ TossClientItems
 Toss the weapon and powerups for the killed player
 =================
 */
-pub unsafe extern "C" fn TossClientItems(self_: *mut gentity_t) {
+pub unsafe fn TossClientItems(self_: *mut gentity_t, g: &mut Game) {
     let mut item: *mut gitem_t;
     let mut weapon: c_int;
     let mut angle: f32;
@@ -111,7 +111,7 @@ pub unsafe extern "C" fn TossClientItems(self_: *mut gentity_t) {
         item = BG_FindItemForWeapon(weapon);
 
         // spawn the item
-        Drop_Item(self_, item, 0.0);
+        Drop_Item(self_, item, 0.0, g);
     }
 
     // drop all the powerups if not in teamplay
@@ -119,15 +119,15 @@ pub unsafe extern "C" fn TossClientItems(self_: *mut gentity_t) {
         angle = 45.0;
         i = 1;
         while i < PW_NUM_POWERUPS {
-            if (*client).ps.powerups[i as usize] > level.time {
+            if (*client).ps.powerups[i as usize] > g.level.time {
                 item = BG_FindItemForPowerup(i);
                 if item.is_null() {
                     i += 1;
                     continue;
                 }
-                drop = Drop_Item(self_, item, angle);
+                drop = Drop_Item(self_, item, angle, g);
                 // decide how many seconds it has left
-                (*drop).count = (*client).ps.powerups[i as usize].wrapping_sub(level.time) / 1000;
+                (*drop).count = (*client).ps.powerups[i as usize].wrapping_sub(g.level.time) / 1000;
                 if (*drop).count < 1 {
                     (*drop).count = 1;
                 }
@@ -144,7 +144,7 @@ TossClientCubes
 =================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn TossClientCubes(self_: *mut gentity_t) {
+pub unsafe fn TossClientCubes(self_: *mut gentity_t, g: &mut Game) {
     let item: *mut gitem_t;
     let drop: *mut gentity_t;
     let mut velocity: vec3_t = [0.0; 3];
@@ -155,7 +155,7 @@ pub unsafe extern "C" fn TossClientCubes(self_: *mut gentity_t) {
 
     // this should never happen but we should never
     // get the server to crash due to skull being spawned in
-    if G_EntitiesFree() == 0 {
+    if G_EntitiesFree(g) == 0 {
         return;
     }
 
@@ -165,7 +165,7 @@ pub unsafe extern "C" fn TossClientCubes(self_: *mut gentity_t) {
         item = BG_FindItem(c!("Blue Cube"));
     }
 
-    angles[YAW] = (level.time % 360) as f32;
+    angles[YAW] = (g.level.time % 360) as f32;
     angles[PITCH] = 0.0; // always forward
     angles[ROLL] = 0.0;
 
@@ -180,9 +180,9 @@ pub unsafe extern "C" fn TossClientCubes(self_: *mut gentity_t) {
         VectorClear(origin.as_mut_ptr());
     }
 
-    drop = LaunchItem(item, origin.as_mut_ptr(), velocity.as_mut_ptr());
+    drop = LaunchItem(item, origin.as_mut_ptr(), velocity.as_mut_ptr(), g);
 
-    (*drop).nextthink = level.time.wrapping_add(g_cubeTimeout.integer.wrapping_mul(1000));
+    (*drop).nextthink = g.level.time.wrapping_add(g_cubeTimeout.integer.wrapping_mul(1000));
     (*drop).think = Some(G_FreeEntity);
     (*drop).spawnflags = (*(*self_).client).sess.sessionTeam;
 }
@@ -246,7 +246,7 @@ pub unsafe extern "C" fn LookAtKiller(self_: *mut gentity_t, inflictor: *mut gen
 GibEntity
 ==================
 */
-pub unsafe extern "C" fn GibEntity(self_: *mut gentity_t, killer: c_int) {
+pub unsafe fn GibEntity(self_: *mut gentity_t, killer: c_int, g: &mut Game) {
     let mut ent: *mut gentity_t;
     let mut i: c_int;
 
@@ -266,11 +266,11 @@ pub unsafe extern "C" fn GibEntity(self_: *mut gentity_t, killer: c_int) {
             if strcmp((*ent).classname, c!("kamikaze timer")) != 0 {
                 continue;
             }
-            G_FreeEntity(ent);
+            G_FreeEntity(ent, g);
             break;
         }
     }
-    G_AddEvent(self_, EV_GIB_PLAYER, killer);
+    G_AddEvent(self_, EV_GIB_PLAYER, killer, g);
     (*self_).takedamage = qfalse;
     (*self_).s.eType = ET_INVISIBLE;
     (*self_).r.contents = 0;
@@ -281,8 +281,8 @@ pub unsafe extern "C" fn GibEntity(self_: *mut gentity_t, killer: c_int) {
 body_die
 ==================
 */
-pub unsafe extern "C" fn body_die(
-    self_: *mut gentity_t, _inflictor: *mut gentity_t, _attacker: *mut gentity_t, _damage: c_int, _meansOfDeath: c_int,
+pub unsafe fn body_die(
+    self_: *mut gentity_t, _inflictor: *mut gentity_t, _attacker: *mut gentity_t, _damage: c_int, _meansOfDeath: c_int, g: &mut Game
 ) {
     if (*self_).health > GIB_HEALTH {
         return;
@@ -292,7 +292,7 @@ pub unsafe extern "C" fn body_die(
         return;
     }
 
-    GibEntity(self_, 0);
+    GibEntity(self_, 0, g);
 }
 
 /// `modNames` is a C array of string pointers; this wrapper lets the static
@@ -350,9 +350,9 @@ Kamikaze_DeathActivate
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn Kamikaze_DeathActivate(ent: *mut gentity_t) {
-    G_StartKamikaze(ent);
-    G_FreeEntity(ent);
+pub unsafe fn Kamikaze_DeathActivate(ent: *mut gentity_t, g: &mut Game) {
+    G_StartKamikaze(ent, g);
+    G_FreeEntity(ent, g);
 }
 
 /*
@@ -361,15 +361,15 @@ Kamikaze_DeathTimer
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn Kamikaze_DeathTimer(self_: *mut gentity_t) {
+pub unsafe fn Kamikaze_DeathTimer(self_: *mut gentity_t, g: &mut Game) {
     let ent: *mut gentity_t;
 
-    ent = G_Spawn();
+    ent = G_Spawn(g);
     (*ent).classname = c!("kamikaze timer") as *mut c_char;
     VectorCopy((*self_).s.pos.trBase.as_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
     (*ent).r.svFlags |= SVF_NOCLIENT;
     (*ent).think = Some(Kamikaze_DeathActivate);
-    (*ent).nextthink = level.time.wrapping_add(5 * 1000);
+    (*ent).nextthink = g.level.time.wrapping_add(5 * 1000);
 
     (*ent).activator = self_;
 }
@@ -379,7 +379,7 @@ pub unsafe extern "C" fn Kamikaze_DeathTimer(self_: *mut gentity_t) {
 CheckAlmostCapture
 ==================
 */
-pub unsafe extern "C" fn CheckAlmostCapture(self_: *mut gentity_t, attacker: *mut gentity_t) {
+pub unsafe fn CheckAlmostCapture(self_: *mut gentity_t, attacker: *mut gentity_t, g: &mut Game) {
     let mut ent: *mut gentity_t;
     let mut dir: vec3_t = [0.0; 3];
     let classname: *const c_char;
@@ -406,7 +406,7 @@ pub unsafe extern "C" fn CheckAlmostCapture(self_: *mut gentity_t, attacker: *mu
         }
         ent = null_mut();
         loop {
-            ent = G_Find(ent, core::mem::offset_of!(gentity_t, classname) as c_int, classname);
+            ent = G_Find(ent, core::mem::offset_of!(gentity_t, classname) as c_int, classname, g);
             if !(!ent.is_null() && (*ent).flags & FL_DROPPED_ITEM != 0) {
                 break;
             }
@@ -430,7 +430,7 @@ pub unsafe extern "C" fn CheckAlmostCapture(self_: *mut gentity_t, attacker: *mu
 CheckAlmostScored
 ==================
 */
-pub unsafe extern "C" fn CheckAlmostScored(self_: *mut gentity_t, attacker: *mut gentity_t) {
+pub unsafe fn CheckAlmostScored(self_: *mut gentity_t, attacker: *mut gentity_t, g: &mut Game) {
     let ent: *mut gentity_t;
     let mut dir: vec3_t = [0.0; 3];
     let classname: *const c_char;
@@ -443,7 +443,7 @@ pub unsafe extern "C" fn CheckAlmostScored(self_: *mut gentity_t, attacker: *mut
         } else {
             classname = c!("team_blueobelisk");
         }
-        ent = G_Find(null_mut(), core::mem::offset_of!(gentity_t, classname) as c_int, classname);
+        ent = G_Find(null_mut(), core::mem::offset_of!(gentity_t, classname) as c_int, classname, g);
         // if we found the destination obelisk
         if !ent.is_null() {
             // if the player was *very* close
@@ -463,8 +463,8 @@ pub unsafe extern "C" fn CheckAlmostScored(self_: *mut gentity_t, attacker: *mut
 player_die
 ==================
 */
-pub unsafe extern "C" fn player_die(
-    self_: *mut gentity_t, inflictor: *mut gentity_t, attacker: *mut gentity_t, _damage: c_int, meansOfDeath: c_int,
+pub unsafe fn player_die(
+    self_: *mut gentity_t, inflictor: *mut gentity_t, attacker: *mut gentity_t, _damage: c_int, meansOfDeath: c_int, g: &mut Game
 ) {
     let ent: *mut gentity_t;
     let anim: c_int;
@@ -477,24 +477,24 @@ pub unsafe extern "C" fn player_die(
         return;
     }
 
-    if level.intermissiontime != 0 {
+    if g.level.intermissiontime != 0 {
         return;
     }
 
     // check for an almost capture
-    CheckAlmostCapture(self_, attacker);
+    CheckAlmostCapture(self_, attacker, g);
     // check for a player that almost brought in cubes
-    CheckAlmostScored(self_, attacker);
+    CheckAlmostScored(self_, attacker, g);
 
     if !(*self_).client.is_null() && !(*(*self_).client).hook.is_null() {
-        Weapon_HookFree((*(*self_).client).hook);
+        Weapon_HookFree((*(*self_).client).hook, g);
     }
     #[cfg(missionpack)]
     {
         if ((*(*self_).client).ps.eFlags & EF_TICKING) != 0 && !(*self_).activator.is_null() {
             (*(*self_).client).ps.eFlags &= !EF_TICKING;
             (*(*self_).activator).think = Some(G_FreeEntity);
-            (*(*self_).activator).nextthink = level.time;
+            (*(*self_).activator).nextthink = g.level.time;
         }
     }
     let client = (*self_).client;
@@ -523,7 +523,7 @@ pub unsafe extern "C" fn player_die(
         obit = modNames.0[meansOfDeath as usize];
     }
 
-    g_logprintf!(
+    g_logprintf!(g, 
         c!("Kill: %i %i %i: %s killed %s by %s\n"),
         killer,
         (*self_).s.number,
@@ -534,7 +534,7 @@ pub unsafe extern "C" fn player_die(
     );
 
     // broadcast the death event to everyone
-    ent = G_TempEntity((*self_).r.currentOrigin.as_mut_ptr(), EV_OBITUARY);
+    ent = G_TempEntity((*self_).r.currentOrigin.as_mut_ptr(), EV_OBITUARY, g);
     (*ent).s.eventParm = meansOfDeath;
     (*ent).s.otherEntityNum = (*self_).s.number;
     (*ent).s.otherEntityNum2 = killer;
@@ -549,9 +549,9 @@ pub unsafe extern "C" fn player_die(
         (*aclient).lastkilled_client = (*self_).s.number;
 
         if attacker == self_ || OnSameTeam(self_, attacker) != 0 {
-            AddScore(attacker, (*self_).r.currentOrigin.as_mut_ptr(), -1);
+            AddScore(attacker, (*self_).r.currentOrigin.as_mut_ptr(), -1, g);
         } else {
-            AddScore(attacker, (*self_).r.currentOrigin.as_mut_ptr(), 1);
+            AddScore(attacker, (*self_).r.currentOrigin.as_mut_ptr(), 1, g);
 
             if meansOfDeath == MOD_GAUNTLET {
                 // play humiliation on player
@@ -566,7 +566,7 @@ pub unsafe extern "C" fn player_die(
                     | EF_AWARD_DEFEND
                     | EF_AWARD_CAP);
                 (*aclient).ps.eFlags |= EF_AWARD_GAUNTLET;
-                (*aclient).rewardTime = level.time.wrapping_add(REWARD_SPRITE_TIME);
+                (*aclient).rewardTime = g.level.time.wrapping_add(REWARD_SPRITE_TIME);
 
                 // also play humiliation on target
                 (*client).ps.persistant[PERS_PLAYEREVENTS as usize] ^= PLAYEREVENT_GAUNTLETREWARD;
@@ -574,7 +574,7 @@ pub unsafe extern "C" fn player_die(
 
             // check for two kills in a short amount of time
             // if this is close enough to the last kill, give a reward sound
-            if level.time.wrapping_sub((*aclient).lastKillTime) < CARNAGE_REWARD_TIME {
+            if g.level.time.wrapping_sub((*aclient).lastKillTime) < CARNAGE_REWARD_TIME {
                 // play excellent on player
                 (*aclient).ps.persistant[PERS_EXCELLENT_COUNT as usize] =
                     (*aclient).ps.persistant[PERS_EXCELLENT_COUNT as usize].wrapping_add(1);
@@ -587,30 +587,30 @@ pub unsafe extern "C" fn player_die(
                     | EF_AWARD_DEFEND
                     | EF_AWARD_CAP);
                 (*aclient).ps.eFlags |= EF_AWARD_EXCELLENT;
-                (*aclient).rewardTime = level.time.wrapping_add(REWARD_SPRITE_TIME);
+                (*aclient).rewardTime = g.level.time.wrapping_add(REWARD_SPRITE_TIME);
             }
-            (*aclient).lastKillTime = level.time;
+            (*aclient).lastKillTime = g.level.time;
         }
     } else {
-        AddScore(self_, (*self_).r.currentOrigin.as_mut_ptr(), -1);
+        AddScore(self_, (*self_).r.currentOrigin.as_mut_ptr(), -1, g);
     }
 
     // Add team bonuses
-    Team_FragBonuses(self_, inflictor, attacker);
+    Team_FragBonuses(self_, inflictor, attacker, g);
 
     // if I committed suicide, the flag does not fall, it returns.
     if meansOfDeath == MOD_SUICIDE {
         if (*client).ps.powerups[PW_NEUTRALFLAG as usize] != 0 {
             // only happens in One Flag CTF
-            Team_ReturnFlag(TEAM_FREE);
+            Team_ReturnFlag(TEAM_FREE, g);
             (*client).ps.powerups[PW_NEUTRALFLAG as usize] = 0;
         } else if (*client).ps.powerups[PW_REDFLAG as usize] != 0 {
             // only happens in standard CTF
-            Team_ReturnFlag(TEAM_RED);
+            Team_ReturnFlag(TEAM_RED, g);
             (*client).ps.powerups[PW_REDFLAG as usize] = 0;
         } else if (*client).ps.powerups[PW_BLUEFLAG as usize] != 0 {
             // only happens in standard CTF
-            Team_ReturnFlag(TEAM_BLUE);
+            Team_ReturnFlag(TEAM_BLUE, g);
             (*client).ps.powerups[PW_BLUEFLAG as usize] = 0;
         }
     }
@@ -618,35 +618,35 @@ pub unsafe extern "C" fn player_die(
     // if client is in a nodrop area, don't drop anything (but return CTF flags!)
     contents = trap_PointContents(&(*self_).r.currentOrigin, -1);
     if contents & CONTENTS_NODROP as c_int == 0 {
-        TossClientItems(self_);
+        TossClientItems(self_, g);
     } else {
         if (*client).ps.powerups[PW_NEUTRALFLAG as usize] != 0 {
             // only happens in One Flag CTF
-            Team_ReturnFlag(TEAM_FREE);
+            Team_ReturnFlag(TEAM_FREE, g);
         } else if (*client).ps.powerups[PW_REDFLAG as usize] != 0 {
             // only happens in standard CTF
-            Team_ReturnFlag(TEAM_RED);
+            Team_ReturnFlag(TEAM_RED, g);
         } else if (*client).ps.powerups[PW_BLUEFLAG as usize] != 0 {
             // only happens in standard CTF
-            Team_ReturnFlag(TEAM_BLUE);
+            Team_ReturnFlag(TEAM_BLUE, g);
         }
     }
     #[cfg(missionpack)]
     {
         TossClientPersistantPowerups(self_);
         if g_gametype.integer == GT_HARVESTER {
-            TossClientCubes(self_);
+            TossClientCubes(self_, g);
         }
     }
 
-    Cmd_Score_f(self_); // show scores
+    Cmd_Score_f(self_, g); // show scores
     // send updated scores to any clients that are following this one,
     // or they would get stale scoreboards
     let mut i: c_int = 0;
-    while i < level.maxclients {
+    while i < g.level.maxclients {
         let client: *mut gclient_t;
 
-        client = level.clients.add(i as usize);
+        client = g.level.clients.add(i as usize);
         if (*client).pers.connected != CON_CONNECTED {
             i += 1;
             continue;
@@ -656,7 +656,7 @@ pub unsafe extern "C" fn player_die(
             continue;
         }
         if (*client).sess.spectatorClient == (*self_).s.number {
-            Cmd_Score_f(addr_of_mut!(g_entities[i as usize]));
+            Cmd_Score_f(addr_of_mut!(g_entities[i as usize]), g);
         }
         i += 1;
     }
@@ -679,7 +679,7 @@ pub unsafe extern "C" fn player_die(
 
     // don't allow respawn until the death anim is done
     // g_forcerespawn may force spawning at some later time
-    (*client).respawnTime = level.time.wrapping_add(1700);
+    (*client).respawnTime = g.level.time.wrapping_add(1700);
 
     // remove powerups
     (*client).ps.powerups = [0; 16];
@@ -689,7 +689,7 @@ pub unsafe extern "C" fn player_die(
         || meansOfDeath == MOD_SUICIDE
     {
         // gib death
-        GibEntity(self_, killer);
+        GibEntity(self_, killer, g);
     } else {
         // normal death
         static mut i: c_int = 0;
@@ -715,7 +715,7 @@ pub unsafe extern "C" fn player_die(
         (*client).ps.legsAnim = (((*client).ps.legsAnim & ANIM_TOGGLEBIT) ^ ANIM_TOGGLEBIT) | anim;
         (*client).ps.torsoAnim = (((*client).ps.torsoAnim & ANIM_TOGGLEBIT) ^ ANIM_TOGGLEBIT) | anim;
 
-        G_AddEvent(self_, EV_DEATH1 + i, killer);
+        G_AddEvent(self_, EV_DEATH1 + i, killer, g);
 
         // the body can still be gibbed
         (*self_).die = Some(body_die);
@@ -726,7 +726,7 @@ pub unsafe extern "C" fn player_die(
         #[cfg(missionpack)]
         {
             if (*self_).s.eFlags & EF_KAMIKAZE != 0 {
-                Kamikaze_DeathTimer(self_);
+                Kamikaze_DeathTimer(self_, g);
             }
         }
     }
@@ -823,8 +823,8 @@ G_InvulnerabilityEffect
 ================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn G_InvulnerabilityEffect(
-    targ: *mut gentity_t, dir: *mut vec_t, point: *mut vec_t, impactpoint: *mut vec_t, bouncedir: *mut vec_t,
+pub unsafe fn G_InvulnerabilityEffect(
+    targ: *mut gentity_t, dir: *mut vec_t, point: *mut vec_t, impactpoint: *mut vec_t, bouncedir: *mut vec_t, g: &mut Game
 ) -> c_int {
     let impact: *mut gentity_t;
     let mut intersections: [vec3_t; 2] = [[0.0; 3]; 2];
@@ -845,7 +845,7 @@ pub unsafe extern "C" fn G_InvulnerabilityEffect(
         intersections.as_mut_ptr(),
     );
     if n > 0 {
-        impact = G_TempEntity((*(*targ).client).ps.origin.as_mut_ptr(), EV_INVUL_IMPACT);
+        impact = G_TempEntity((*(*targ).client).ps.origin.as_mut_ptr(), EV_INVUL_IMPACT, g);
         VectorSubtract(intersections[0].as_ptr(), (*(*targ).client).ps.origin.as_ptr(), vec.as_mut_ptr());
         vectoangles(vec.as_ptr(), (*impact).s.angles.as_mut_ptr());
         (*impact).s.angles[0] += 90.0;
@@ -888,9 +888,9 @@ dflags		these flags are used to control how T_Damage works
 	DAMAGE_NO_PROTECTION	kills godmode, armor, everything
 ============
 */
-pub unsafe extern "C" fn G_Damage(
+pub unsafe fn G_Damage(
     targ: *mut gentity_t, mut inflictor: *mut gentity_t, mut attacker: *mut gentity_t, dir: *mut vec_t,
-    point: *mut vec_t, mut damage: c_int, mut dflags: c_int, mod_: c_int,
+    point: *mut vec_t, mut damage: c_int, mut dflags: c_int, mod_: c_int, g: &mut Game
 ) {
     let client: *mut gclient_t;
     let mut take: c_int;
@@ -909,15 +909,15 @@ pub unsafe extern "C" fn G_Damage(
 
     // the intermission has allready been qualified for, so don't
     // allow any extra scoring
-    if level.intermissionQueued != 0 {
+    if g.level.intermissionQueued != 0 {
         return;
     }
     #[cfg(missionpack)]
     {
         if !(*targ).client.is_null() && mod_ != MOD_JUICED {
-            if (*(*targ).client).invulnerabilityTime > level.time {
+            if (*(*targ).client).invulnerabilityTime > g.level.time {
                 if !dir.is_null() && !point.is_null() {
-                    G_InvulnerabilityEffect(targ, dir, point, impactpoint.as_mut_ptr(), bouncedir.as_mut_ptr());
+                    G_InvulnerabilityEffect(targ, dir, point, impactpoint.as_mut_ptr(), bouncedir.as_mut_ptr(), g);
                 }
                 return;
             }
@@ -934,14 +934,14 @@ pub unsafe extern "C" fn G_Damage(
     if (*targ).s.eType == ET_MOVER {
         if let Some(use_) = (*targ).use_ {
             if (*targ).moverState == MOVER_POS1 {
-                use_(targ, inflictor, attacker);
+                use_(targ, inflictor, attacker, g);
             }
         }
         return;
     }
     #[cfg(missionpack)]
     {
-        if g_gametype.integer == GT_OBELISK && CheckObeliskAttack(targ, attacker) != 0 {
+        if g_gametype.integer == GT_OBELISK && CheckObeliskAttack(targ, attacker, g) != 0 {
             return;
         }
     }
@@ -1050,7 +1050,7 @@ pub unsafe extern "C" fn G_Damage(
     // battlesuit protects from all radius damage (but takes knockback)
     // and protects 50% against all damage
     if !client.is_null() && (*client).ps.powerups[PW_BATTLESUIT as usize] != 0 {
-        G_AddEvent(targ, EV_POWERUP_BATTLESUIT, 0);
+        G_AddEvent(targ, EV_POWERUP_BATTLESUIT, 0, g);
         if (dflags & DAMAGE_RADIUS) != 0 || (mod_ == MOD_FALLING) {
             return;
         }
@@ -1094,7 +1094,7 @@ pub unsafe extern "C" fn G_Damage(
     if g_debugDamage.integer != 0 {
         g_printf!(
             c!("%i: client:%i health:%i damage:%i armor:%i\n"),
-            level.time,
+            g.level.time,
             (*targ).s.number,
             (*targ).health,
             take,
@@ -1129,7 +1129,7 @@ pub unsafe extern "C" fn G_Damage(
     #[cfg(not(missionpack))]
     let ctf = g_gametype.integer == GT_CTF;
     if ctf {
-        Team_CheckHurtCarrier(targ, attacker);
+        Team_CheckHurtCarrier(targ, attacker, g);
     }
 
     if !(*targ).client.is_null() {
@@ -1156,13 +1156,13 @@ pub unsafe extern "C" fn G_Damage(
 
             (*targ).enemy = attacker;
             match (*targ).die {
-                Some(die) => die(targ, inflictor, attacker, take, mod_),
+                Some(die) => die(targ, inflictor, attacker, take, mod_, g),
                 // found in the C: a NULL die is called
                 None => g_error!(c!("G_Damage: %s has no die function"), (*targ).classname as *const c_char),
             }
             return;
         } else if let Some(pain) = (*targ).pain {
-            pain(targ, attacker, take);
+            pain(targ, attacker, take, g);
         }
     }
 }
@@ -1243,8 +1243,8 @@ pub unsafe extern "C" fn CanDamage(targ: *mut gentity_t, origin: *mut vec_t) -> 
 G_RadiusDamage
 ============
 */
-pub unsafe extern "C" fn G_RadiusDamage(
-    origin: *mut vec_t, attacker: *mut gentity_t, damage: f32, mut radius: f32, ignore: *mut gentity_t, mod_: c_int,
+pub unsafe fn G_RadiusDamage(
+    origin: *mut vec_t, attacker: *mut gentity_t, damage: f32, mut radius: f32, ignore: *mut gentity_t, mod_: c_int, g: &mut Game
 ) -> qboolean {
     let mut points: f32;
     let mut dist: f32;
@@ -1307,7 +1307,7 @@ pub unsafe extern "C" fn G_RadiusDamage(
             // push the center of mass higher than the origin so players
             // get knocked into the air more
             dir[2] += 24.0;
-            G_Damage(ent, null_mut(), attacker, dir.as_mut_ptr(), origin, c_ftoi(points), DAMAGE_RADIUS, mod_);
+            G_Damage(ent, null_mut(), attacker, dir.as_mut_ptr(), origin, c_ftoi(points), DAMAGE_RADIUS, mod_, g);
         }
     }
 
