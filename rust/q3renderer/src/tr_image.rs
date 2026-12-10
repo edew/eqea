@@ -1,25 +1,11 @@
 //! tr_image.c: image loading (TGA, JPG, BMP, PCX), resampling, mipmaps and
 //! the upload to GL, the built-in images, the gamma and intensity tables,
-//! skins, and the JPEG writer used for screenshots. JPEGs are decoded and
-//! encoded by q3jpeg.
+//! skins, and the JPEG writer used for screenshots. TGA, BMP and PCX are
+//! decoded by imagefile.rs, JPEGs decoded and encoded by q3jpeg.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 //!
 //! Found in the C (undefined behaviour; the port stops at the bound):
-//! - The image loaders (LoadBMP, LoadPCX, LoadTGA) read the file buffer
-//!   without checking its length: a truncated file is read past its end.
-//!   The port reads 0 past the end of the file (the engine's FS_ReadFile
-//!   puts one 0 there, so valid reads are unchanged).
-//! - LoadBMP's 16-bit case reads the pixel from the output buffer (not the
-//!   file), never advances the file pointer, and writes 6 bytes per pixel
-//!   into rows of 4: it writes past the end of the image. The port keeps
-//!   the reads and writes inside the image (the rest are dropped, reads
-//!   outside give 0).
-//! - LoadBMP checks the signature with `id[0] != 'B' && id[1] != 'M'`:
-//!   a file with one of the two letters right passes (defined; kept).
-//! - LoadPCX: a run can write past the end of the last row, and the
-//!   palette copy reads before the buffer for files under 768 bytes. The
-//!   port drops writes past the image and reads 0 outside the file.
 //! - R_LoadImage and R_FindImageFile strcpy the name into a MAX_QPATH
 //!   buffer without a length check; the port cuts it at MAX_QPATH - 1.
 //!   R_FindImageFile also writes altname[len-3..len-1] for names shorter
@@ -74,7 +60,9 @@ use crate::tr_init::{
     r_picmip, r_roundImagesDown, r_simpleMipMaps, r_texturebits,
 };
 
+use crate::imagefile::{self, PcxError, Picture};
 use crate::tr_shader::R_FindShader;
+use std::ffi::CStr;
 use q3shared::q_shared::{Q_stricmp, Q_strlwr, Q_strncpyz};
 
 /// tr_image.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
@@ -104,39 +92,6 @@ const FILE_HASH_SIZE: c_int = 1024;
 
 // qgl.h
 const GL_RGB4_S3TC: u32 = 0x83A1;
-
-/// A file buffer read as the C walks it with `*buf_p++`: past its end
-/// (which the C reads for a truncated file) every byte is 0.
-struct FileBuf {
-    base: *const u8,
-    len: usize,
-    pos: usize,
-}
-
-impl FileBuf {
-    unsafe fn new(base: *const u8, len: c_int) -> FileBuf {
-        FileBuf { base, len: if len < 0 { 0 } else { len as usize }, pos: 0 }
-    }
-    /// the byte `k` bytes after the read position
-    unsafe fn at(&self, k: usize) -> u8 {
-        let i = self.pos.wrapping_add(k);
-        if i < self.len {
-            *self.base.add(i)
-        } else {
-            0
-        }
-    }
-    /// `*buf_p++`
-    unsafe fn next(&mut self) -> u8 {
-        let v = self.at(0);
-        self.pos = self.pos.wrapping_add(1);
-        v
-    }
-    /// `buf_p += n`
-    fn skip(&mut self, n: usize) {
-        self.pos = self.pos.wrapping_add(n);
-    }
-}
 
 /*
 ** R_GammaCorrect
@@ -941,586 +896,81 @@ pub unsafe fn R_CreateImage(
 /*
 =========================================================
 
-BMP LOADING
+TGA, BMP AND PCX LOADING (imagefile.rs)
 
 =========================================================
 */
 
-// Little-endian fields at any alignment in an image file header.
-unsafe fn ReadLittleShort(b: &mut FileBuf) -> c_short {
-    let v = (b.at(0) as c_int | ((b.at(1) as c_int) << 8)) as c_short;
-    b.skip(2);
-    v
-}
-
-unsafe fn ReadLittleLong(b: &mut FileBuf) -> c_int {
-    let v = (b.at(0) as c_uint | ((b.at(1) as c_uint) << 8) | ((b.at(2) as c_uint) << 16) | ((b.at(3) as c_uint) << 24))
-        as c_int;
-    b.skip(4);
-    v
-}
-
-/// `*pixbuf++ = v` inside [start, end); writes outside are dropped
-#[inline]
-unsafe fn put(pixbuf: &mut *mut byte, start: *mut byte, end: *mut byte, v: u8) {
-    if *pixbuf >= start && *pixbuf < end {
-        **pixbuf = v;
+/// The file `name` as the loaders read it, or None if it is not there.
+unsafe fn read_image_file(name: *const c_char) -> Option<Vec<u8>> {
+    let mut buffer: *mut byte = null_mut();
+    let len = ri!(FS_ReadFile(name, addr_of_mut!(buffer) as *mut *mut c_void));
+    if buffer.is_null() {
+        return None;
     }
-    *pixbuf = pixbuf.wrapping_add(1);
+    let data = std::slice::from_raw_parts(buffer as *const u8, len.max(0) as usize).to_vec();
+    ri!(FS_FreeFile(buffer as *mut c_void));
+    Some(data)
+}
+
+/// A decoded picture into an ri.Malloc'd buffer, as R_LoadImage gives it
+unsafe fn give_picture(p: Picture, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
+    let out = ri!(Malloc(p.rgba.len() as c_int)) as *mut byte;
+    std::ptr::copy_nonoverlapping(p.rgba.as_ptr(), out, p.rgba.len());
+    *pic = out;
+    *width = p.width;
+    *height = p.height;
+}
+
+/// `ri.Printf(level, "%s", msg)`
+unsafe fn print_owned(level: c_int, msg: String) {
+    let mut msg = msg.into_bytes();
+    msg.push(0);
+    ri_printf!(level, "%s", msg.as_ptr() as *const c_char);
+}
+
+/// ri.Error(ERR_DROP) with a loader's message, with nothing left owned
+/// (ri.Error does not return)
+unsafe fn image_error(msg: String) -> ! {
+    let mut buf = [0u8; 1024];
+    let n = msg.len().min(buf.len() - 1);
+    buf[..n].copy_from_slice(&msg.as_bytes()[..n]);
+    drop(msg);
+    ri_error!(ERR_DROP, "%s", buf.as_ptr() as *const c_char);
+}
+
+unsafe fn LoadTGA(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
+    let Some(data) = read_image_file(name) else { return };
+    let result = imagefile::load_tga(&data, &CStr::from_ptr(name).to_string_lossy());
+    drop(data);
+    match result {
+        Ok((p, top_down)) => {
+            give_picture(p, pic, width, height);
+            if top_down {
+                ri_printf!(PRINT_WARNING, "WARNING: '%s' TGA file header declares top-down image, ignoring\n", name);
+            }
+        }
+        Err(e) => image_error(e),
+    }
 }
 
 unsafe fn LoadBMP(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
-    let mut buffer: *mut byte = null_mut();
-    let mut bmpHeader: BMPHeader_t = zeroed();
-
-    *pic = null_mut();
-
-    //
-    // load the file
-    //
-    let length = ri!(FS_ReadFile(name, addr_of_mut!(buffer) as *mut *mut c_void));
-    if buffer.is_null() {
-        return;
+    let Some(data) = read_image_file(name) else { return };
+    let result = imagefile::load_bmp(&data, &CStr::from_ptr(name).to_string_lossy());
+    drop(data);
+    match result {
+        Ok(p) => give_picture(p, pic, width, height),
+        Err(e) => image_error(e),
     }
-
-    let mut buf_p = FileBuf::new(buffer, length);
-
-    bmpHeader.id[0] = buf_p.next() as c_char;
-    bmpHeader.id[1] = buf_p.next() as c_char;
-    bmpHeader.fileSize = ReadLittleLong(&mut buf_p) as c_uint;
-    bmpHeader.reserved0 = ReadLittleLong(&mut buf_p) as c_uint;
-    bmpHeader.bitmapDataOffset = ReadLittleLong(&mut buf_p) as c_uint;
-    bmpHeader.bitmapHeaderSize = ReadLittleLong(&mut buf_p) as c_uint;
-    bmpHeader.width = ReadLittleLong(&mut buf_p) as c_uint;
-    bmpHeader.height = ReadLittleLong(&mut buf_p) as c_uint;
-    bmpHeader.planes = ReadLittleShort(&mut buf_p) as c_ushort;
-    bmpHeader.bitsPerPixel = ReadLittleShort(&mut buf_p) as c_ushort;
-    bmpHeader.compression = ReadLittleLong(&mut buf_p) as c_uint;
-    bmpHeader.bitmapDataSize = ReadLittleLong(&mut buf_p) as c_uint;
-    bmpHeader.hRes = ReadLittleLong(&mut buf_p) as c_uint;
-    bmpHeader.vRes = ReadLittleLong(&mut buf_p) as c_uint;
-    bmpHeader.colors = ReadLittleLong(&mut buf_p) as c_uint;
-    bmpHeader.importantColors = ReadLittleLong(&mut buf_p) as c_uint;
-
-    // Com_Memcpy( bmpHeader.palette, buf_p, sizeof( bmpHeader.palette ) );
-    for k in 0..1024usize {
-        bmpHeader.palette[k / 4][k % 4] = buf_p.at(k);
-    }
-
-    if bmpHeader.bitsPerPixel == 8 {
-        buf_p.skip(1024);
-    }
-
-    if bmpHeader.id[0] != b'B' as c_char && bmpHeader.id[1] != b'M' as c_char {
-        ri_error!(ERR_DROP, "LoadBMP: only Windows-style BMP files supported (%s)\n", name);
-    }
-    if bmpHeader.fileSize != length as c_uint {
-        ri_error!(
-            ERR_DROP,
-            "LoadBMP: header size does not match file size (%d vs. %d) (%s)\n",
-            bmpHeader.fileSize as c_int,
-            length,
-            name
-        );
-    }
-    if bmpHeader.compression != 0 {
-        ri_error!(ERR_DROP, "LoadBMP: only uncompressed BMP files supported (%s)\n", name);
-    }
-    if bmpHeader.bitsPerPixel < 8 {
-        ri_error!(ERR_DROP, "LoadBMP: monochrome and 4-bit BMP files not supported (%s)\n", name);
-    }
-
-    let columns = bmpHeader.width as c_int;
-    let mut rows = bmpHeader.height as c_int;
-    if rows < 0 {
-        rows = rows.wrapping_neg();
-    }
-    let numPixels = columns.wrapping_mul(rows);
-
-    if !width.is_null() {
-        *width = columns;
-    }
-    if !height.is_null() {
-        *height = rows;
-    }
-
-    let bmpRGBA = ri!(Malloc(numPixels.wrapping_mul(4))) as *mut byte;
-    *pic = bmpRGBA;
-    let end = bmpRGBA.wrapping_offset(numPixels.wrapping_mul(4) as isize);
-
-    let mut row = rows - 1;
-    while row >= 0 {
-        let mut pixbuf = bmpRGBA.wrapping_offset(row.wrapping_mul(columns).wrapping_mul(4) as isize);
-
-        let mut column: c_int = 0;
-        while column < columns {
-            match bmpHeader.bitsPerPixel {
-                8 => {
-                    let palIndex = buf_p.next() as usize;
-                    put(&mut pixbuf, bmpRGBA, end, bmpHeader.palette[palIndex][2]);
-                    put(&mut pixbuf, bmpRGBA, end, bmpHeader.palette[palIndex][1]);
-                    put(&mut pixbuf, bmpRGBA, end, bmpHeader.palette[palIndex][0]);
-                    put(&mut pixbuf, bmpRGBA, end, 0xff);
-                }
-                16 => {
-                    // reads the output buffer, as the C does
-                    let rd = |p: *mut byte| -> c_int {
-                        if p >= bmpRGBA && p < end {
-                            *p as c_int
-                        } else {
-                            0
-                        }
-                    };
-                    let shortPixel: c_ushort = (rd(pixbuf) | (rd(pixbuf.wrapping_add(1)) << 8)) as c_ushort;
-                    pixbuf = pixbuf.wrapping_add(2);
-                    put(&mut pixbuf, bmpRGBA, end, (((shortPixel as c_int) & (31 << 10)) >> 7) as u8);
-                    put(&mut pixbuf, bmpRGBA, end, (((shortPixel as c_int) & (31 << 5)) >> 2) as u8);
-                    put(&mut pixbuf, bmpRGBA, end, (((shortPixel as c_int) & 31) << 3) as u8);
-                    put(&mut pixbuf, bmpRGBA, end, 0xff);
-                }
-                24 => {
-                    let blue = buf_p.next();
-                    let green = buf_p.next();
-                    let red = buf_p.next();
-                    put(&mut pixbuf, bmpRGBA, end, red);
-                    put(&mut pixbuf, bmpRGBA, end, green);
-                    put(&mut pixbuf, bmpRGBA, end, blue);
-                    put(&mut pixbuf, bmpRGBA, end, 255);
-                }
-                32 => {
-                    let blue = buf_p.next();
-                    let green = buf_p.next();
-                    let red = buf_p.next();
-                    let alpha = buf_p.next();
-                    put(&mut pixbuf, bmpRGBA, end, red);
-                    put(&mut pixbuf, bmpRGBA, end, green);
-                    put(&mut pixbuf, bmpRGBA, end, blue);
-                    put(&mut pixbuf, bmpRGBA, end, alpha);
-                }
-                _ => {
-                    ri_error!(
-                        ERR_DROP,
-                        "LoadBMP: illegal pixel_size '%d' in file '%s'\n",
-                        bmpHeader.bitsPerPixel as c_int,
-                        name
-                    );
-                }
-            }
-            column += 1;
-        }
-        row -= 1;
-    }
-
-    ri!(FS_FreeFile(buffer as *mut c_void));
 }
 
-/*
-=================================================================
-
-PCX LOADING
-
-=================================================================
-*/
-
-/*
-==============
-LoadPCX
-==============
-*/
-unsafe fn LoadPCX(
-    filename: *const c_char,
-    pic: *mut *mut byte,
-    palette: *mut *mut byte,
-    width: *mut c_int,
-    height: *mut c_int,
-) {
-    let mut raw: *mut byte = null_mut();
-
-    *pic = null_mut();
-    *palette = null_mut();
-
-    //
-    // load the file
-    //
-    let len = ri!(FS_ReadFile(filename, addr_of_mut!(raw) as *mut *mut c_void));
-    if raw.is_null() {
-        return;
+unsafe fn LoadPCX(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
+    let Some(data) = read_image_file(name) else { return };
+    match imagefile::load_pcx(&data, &CStr::from_ptr(name).to_string_lossy()) {
+        Ok(p) => give_picture(p, pic, width, height),
+        Err(PcxError::Bad(msg)) => print_owned(PRINT_ALL as c_int, msg),
+        Err(PcxError::Malformed(msg)) => print_owned(PRINT_DEVELOPER as c_int, msg),
     }
-
-    //
-    // parse the PCX file
-    //
-    let pcx = raw;
-    let mut b = FileBuf::new(pcx, len);
-    // the pcx_t header fields
-    let manufacturer = b.at(0) as c_char;
-    let version = b.at(1) as c_char;
-    let encoding = b.at(2) as c_char;
-    let bits_per_pixel = b.at(3) as c_char;
-    let pxmax = (b.at(8) as c_ushort) | ((b.at(9) as c_ushort) << 8);
-    let pymax = (b.at(10) as c_ushort) | ((b.at(11) as c_ushort) << 8);
-    // raw = &pcx->data;
-    b.skip(std::mem::offset_of!(pcx_t, data));
-
-    let xmax = pxmax as c_int;
-    let ymax = pymax as c_int;
-
-    if manufacturer != 0x0a || version != 5 || encoding != 1 || bits_per_pixel != 8 || xmax >= 1024 || ymax >= 1024 {
-        ri_printf!(
-            PRINT_ALL,
-            "Bad pcx file %s (%i x %i) (%i x %i)\n",
-            filename,
-            xmax + 1,
-            ymax + 1,
-            pxmax as c_int,
-            pymax as c_int
-        );
-        return;
-    }
-
-    let out = ri!(Malloc((ymax + 1) * (xmax + 1))) as *mut byte;
-    let out_end = out.add(((ymax + 1) * (xmax + 1)) as usize);
-
-    *pic = out;
-
-    let mut pix = out;
-
-    if !palette.is_null() {
-        *palette = ri!(Malloc(768)) as *mut byte;
-        // Com_Memcpy (*palette, (byte *)pcx + len - 768, 768);
-        for k in 0..768isize {
-            let i = len as isize - 768 + k;
-            *(*palette).offset(k) = if i >= 0 && i < len as isize { *pcx.offset(i) } else { 0 };
-        }
-    }
-
-    if !width.is_null() {
-        *width = xmax + 1;
-    }
-    if !height.is_null() {
-        *height = ymax + 1;
-    }
-    // FIXME: use bytes_per_line here?
-
-    let mut y: c_int = 0;
-    while y <= ymax {
-        let mut x: c_int = 0;
-        while x <= xmax {
-            let mut dataByte = b.next() as c_int;
-            let mut runLength: c_int;
-
-            if (dataByte & 0xC0) == 0xC0 {
-                runLength = dataByte & 0x3F;
-                dataByte = b.next() as c_int;
-            } else {
-                runLength = 1;
-            }
-
-            while runLength > 0 {
-                runLength -= 1;
-                let p = pix.wrapping_add(x as usize);
-                if p < out_end {
-                    *p = dataByte as u8;
-                }
-                x += 1;
-            }
-            // `runLength-- > 0` leaves it at -1
-        }
-        y += 1;
-        pix = pix.wrapping_add((xmax + 1) as usize);
-    }
-
-    if b.pos as isize > len as isize {
-        ri_printf!(PRINT_DEVELOPER, "PCX file %s was malformed", filename);
-        ri!(Free(*pic as *mut c_void));
-        *pic = null_mut();
-    }
-
-    ri!(FS_FreeFile(pcx as *mut c_void));
-}
-
-/*
-==============
-LoadPCX32
-==============
-*/
-unsafe fn LoadPCX32(filename: *const c_char, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
-    let mut palette: *mut byte = null_mut();
-    let mut pic8: *mut byte = null_mut();
-
-    LoadPCX(filename, &mut pic8, &mut palette, width, height);
-    if pic8.is_null() {
-        *pic = null_mut();
-        return;
-    }
-
-    let c = (*width).wrapping_mul(*height);
-    let mut pic32 = ri!(Malloc(4 * c)) as *mut byte;
-    *pic = pic32;
-    let mut i: c_int = 0;
-    while i < c {
-        let p = *pic8.add(i as usize) as usize;
-        *pic32 = *palette.add(p * 3);
-        *pic32.add(1) = *palette.add(p * 3 + 1);
-        *pic32.add(2) = *palette.add(p * 3 + 2);
-        *pic32.add(3) = 255;
-        pic32 = pic32.add(4);
-        i += 1;
-    }
-
-    ri!(Free(pic8 as *mut c_void));
-    ri!(Free(palette as *mut c_void));
-}
-
-/*
-=========================================================
-
-TARGA LOADING
-
-=========================================================
-*/
-
-/*
-=============
-LoadTGA
-=============
-*/
-unsafe fn LoadTGA(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
-    let mut buffer: *mut byte = null_mut();
-    let mut targa_header: TargaHeader = zeroed();
-
-    *pic = null_mut();
-
-    //
-    // load the file
-    //
-    let length = ri!(FS_ReadFile(name, addr_of_mut!(buffer) as *mut *mut c_void));
-    if buffer.is_null() {
-        return;
-    }
-
-    let mut buf_p = FileBuf::new(buffer, length);
-
-    targa_header.id_length = buf_p.next();
-    targa_header.colormap_type = buf_p.next();
-    targa_header.image_type = buf_p.next();
-
-    targa_header.colormap_index = ReadLittleShort(&mut buf_p) as c_ushort;
-    targa_header.colormap_length = ReadLittleShort(&mut buf_p) as c_ushort;
-    targa_header.colormap_size = buf_p.next();
-    targa_header.x_origin = ReadLittleShort(&mut buf_p) as c_ushort;
-    targa_header.y_origin = ReadLittleShort(&mut buf_p) as c_ushort;
-    targa_header.width = ReadLittleShort(&mut buf_p) as c_ushort;
-    targa_header.height = ReadLittleShort(&mut buf_p) as c_ushort;
-    targa_header.pixel_size = buf_p.next();
-    targa_header.attributes = buf_p.next();
-
-    if targa_header.image_type != 2 && targa_header.image_type != 10 && targa_header.image_type != 3 {
-        ri_error!(ERR_DROP, "LoadTGA: Only type 2 (RGB), 3 (gray), and 10 (RGB) TGA images supported\n");
-    }
-
-    if targa_header.colormap_type != 0 {
-        ri_error!(ERR_DROP, "LoadTGA: colormaps not supported\n");
-    }
-
-    if (targa_header.pixel_size != 32 && targa_header.pixel_size != 24) && targa_header.image_type != 3 {
-        ri_error!(ERR_DROP, "LoadTGA: Only 32 or 24 bit images supported (no colormaps)\n");
-    }
-
-    let columns = targa_header.width as c_int;
-    let rows = targa_header.height as c_int;
-    let numPixels = columns.wrapping_mul(rows);
-
-    if !width.is_null() {
-        *width = columns;
-    }
-    if !height.is_null() {
-        *height = rows;
-    }
-
-    let targa_rgba = ri!(Malloc(numPixels.wrapping_mul(4))) as *mut byte;
-    *pic = targa_rgba;
-
-    if targa_header.id_length != 0 {
-        buf_p.skip(targa_header.id_length as usize); // skip TARGA image comment
-    }
-
-    if targa_header.image_type == 2 || targa_header.image_type == 3 {
-        // Uncompressed RGB or gray scale image
-        let mut row = rows - 1;
-        while row >= 0 {
-            let mut pixbuf = targa_rgba.offset((row * columns * 4) as isize);
-            let mut column: c_int = 0;
-            while column < columns {
-                let red: u8;
-                let green: u8;
-                let blue: u8;
-                let alphabyte: u8;
-                match targa_header.pixel_size {
-                    8 => {
-                        blue = buf_p.next();
-                        green = blue;
-                        red = blue;
-                        *pixbuf = red;
-                        *pixbuf.add(1) = green;
-                        *pixbuf.add(2) = blue;
-                        *pixbuf.add(3) = 255;
-                        pixbuf = pixbuf.add(4);
-                    }
-                    24 => {
-                        blue = buf_p.next();
-                        green = buf_p.next();
-                        red = buf_p.next();
-                        *pixbuf = red;
-                        *pixbuf.add(1) = green;
-                        *pixbuf.add(2) = blue;
-                        *pixbuf.add(3) = 255;
-                        pixbuf = pixbuf.add(4);
-                    }
-                    32 => {
-                        blue = buf_p.next();
-                        green = buf_p.next();
-                        red = buf_p.next();
-                        alphabyte = buf_p.next();
-                        *pixbuf = red;
-                        *pixbuf.add(1) = green;
-                        *pixbuf.add(2) = blue;
-                        *pixbuf.add(3) = alphabyte;
-                        pixbuf = pixbuf.add(4);
-                    }
-                    _ => {
-                        ri_error!(
-                            ERR_DROP,
-                            "LoadTGA: illegal pixel_size '%d' in file '%s'\n",
-                            targa_header.pixel_size as c_int,
-                            name
-                        );
-                    }
-                }
-                column += 1;
-            }
-            row -= 1;
-        }
-    } else if targa_header.image_type == 10 {
-        // Runlength encoded RGB images
-        let mut red: u8;
-        let mut green: u8;
-        let mut blue: u8;
-        let mut alphabyte: u8;
-
-        let mut row = rows - 1;
-        while row >= 0 {
-            let mut pixbuf = targa_rgba.offset((row * columns * 4) as isize);
-            let mut column: c_int = 0;
-            'breakOut: while column < columns {
-                let packetHeader = buf_p.next();
-                let packetSize: u8 = 1u8.wrapping_add(packetHeader & 0x7f);
-                if packetHeader & 0x80 != 0 {
-                    // run-length packet
-                    match targa_header.pixel_size {
-                        24 => {
-                            blue = buf_p.next();
-                            green = buf_p.next();
-                            red = buf_p.next();
-                            alphabyte = 255;
-                        }
-                        32 => {
-                            blue = buf_p.next();
-                            green = buf_p.next();
-                            red = buf_p.next();
-                            alphabyte = buf_p.next();
-                        }
-                        _ => {
-                            ri_error!(
-                                ERR_DROP,
-                                "LoadTGA: illegal pixel_size '%d' in file '%s'\n",
-                                targa_header.pixel_size as c_int,
-                                name
-                            );
-                        }
-                    }
-
-                    let mut j: u8 = 0;
-                    while j < packetSize {
-                        *pixbuf = red;
-                        *pixbuf.add(1) = green;
-                        *pixbuf.add(2) = blue;
-                        *pixbuf.add(3) = alphabyte;
-                        pixbuf = pixbuf.add(4);
-                        column += 1;
-                        if column == columns {
-                            // run spans across rows
-                            column = 0;
-                            if row > 0 {
-                                row -= 1;
-                            } else {
-                                break 'breakOut;
-                            }
-                            pixbuf = targa_rgba.offset((row * columns * 4) as isize);
-                        }
-                        j = j.wrapping_add(1);
-                    }
-                } else {
-                    // non run-length packet
-                    let mut j: u8 = 0;
-                    while j < packetSize {
-                        match targa_header.pixel_size {
-                            24 => {
-                                blue = buf_p.next();
-                                green = buf_p.next();
-                                red = buf_p.next();
-                                *pixbuf = red;
-                                *pixbuf.add(1) = green;
-                                *pixbuf.add(2) = blue;
-                                *pixbuf.add(3) = 255;
-                                pixbuf = pixbuf.add(4);
-                            }
-                            32 => {
-                                blue = buf_p.next();
-                                green = buf_p.next();
-                                red = buf_p.next();
-                                alphabyte = buf_p.next();
-                                *pixbuf = red;
-                                *pixbuf.add(1) = green;
-                                *pixbuf.add(2) = blue;
-                                *pixbuf.add(3) = alphabyte;
-                                pixbuf = pixbuf.add(4);
-                            }
-                            _ => {
-                                ri_error!(
-                                    ERR_DROP,
-                                    "LoadTGA: illegal pixel_size '%d' in file '%s'\n",
-                                    targa_header.pixel_size as c_int,
-                                    name
-                                );
-                            }
-                        }
-                        column += 1;
-                        if column == columns {
-                            // pixel packet run spans across rows
-                            column = 0;
-                            if row > 0 {
-                                row -= 1;
-                            } else {
-                                break 'breakOut;
-                            }
-                            pixbuf = targa_rgba.offset((row * columns * 4) as isize);
-                        }
-                        j = j.wrapping_add(1);
-                    }
-                }
-            }
-            // breakOut:;
-            row -= 1;
-        }
-    }
-
-    // instead we just print a warning
-    if targa_header.attributes & 0x20 != 0 {
-        ri_printf!(PRINT_WARNING, "WARNING: '%s' TGA file header declares top-down image, ignoring\n", name);
-    }
-
-    ri!(FS_FreeFile(buffer as *mut c_void));
 }
 
 /// LoadJPG: the file decoded by q3jpeg (jpeg-6's decoding, pixel for
@@ -1618,7 +1068,7 @@ pub unsafe extern "C" fn R_LoadImage(name: *const c_char, pic: *mut *mut byte, w
             LoadJPG(altname.as_ptr(), pic, width, height);
         }
     } else if Q_stricmp(ext, cs!(".pcx")) == 0 {
-        LoadPCX32(name, pic, width, height);
+        LoadPCX(name, pic, width, height);
     } else if Q_stricmp(ext, cs!(".bmp")) == 0 {
         LoadBMP(name, pic, width, height);
     } else if Q_stricmp(ext, cs!(".jpg")) == 0 {
@@ -2307,3 +1757,4 @@ pub(crate) unsafe fn R_SkinList_f(r: &mut Renderer) {
     }
     ri_printf!(PRINT_ALL, "------------------\n");
 }
+

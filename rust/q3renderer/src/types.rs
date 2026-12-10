@@ -37,14 +37,14 @@ pub use q3types::{
     STEREO_RIGHT, SURF_ALPHASHADOW, SURF_DUST, SURF_FLESH, SURF_HINT, SURF_LADDER,
     SURF_LIGHTFILTER, SURF_METALSTEPS, SURF_NODAMAGE, SURF_NODLIGHT, SURF_NODRAW,
     SURF_NOIMPACT, SURF_NOLIGHTMAP, SURF_NOMARKS, SURF_NONSOLID, SURF_NOSTEPS, SURF_POINTLIGHT,
-    SURF_SKY, SURF_SLICK, TC_NONE, TC_S3TC, TargaHeader, _TargaHeader, byte, cplane_s,
+    SURF_SKY, SURF_SLICK, TC_NONE, TC_S3TC, byte, cplane_s,
     cplane_t, cvar_s, cvar_t, dbrush_t, dbrushside_t, dfog_t, dheader_t, dleaf_t, dmodel_t,
     dnode_t, dplane_t, drawVert_t, dshader_t, dsurface_t, e_status, errorParm_t, fileHandle_t,
     fontInfo_t, glDriverType_t, glHardwareType_t, glconfig_t, glstate_t, glyphInfo_t, h_low,
     ha_pref, lump_t, mapSurfaceType_t, markFragment_t, md3Frame_s, md3Frame_t, md3Header_t,
     md3Shader_t, md3St_t, md3Surface_t, md3Tag_s, md3Tag_t, md3Triangle_t, md3XyzNormal_t,
     md4Bone_t, md4Frame_t, md4Header_t, md4LOD_t, md4Surface_t, md4Triangle_t, md4Vertex_t,
-    md4Weight_t, orientation_t, pcx_t, polyVert_t, printParm_t, qboolean, qfalse, qhandle_t,
+    md4Weight_t, orientation_t, polyVert_t, printParm_t, qboolean, qfalse, qhandle_t,
     qtrue, refEntityType_t, refEntity_t, refdef_t, refexport_t, refimport_t, stereoFrame_t,
     textureCompression_t, vec2_t, vec3_t, vec4_t, vec_t, xcommand_t,
 };
@@ -2309,65 +2309,6 @@ const _: () = {
         [::std::mem::offset_of!(textureMode_t, maximize) - 12usize];
 };
 impl Default for textureMode_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct BMPHeader_t {
-    pub id: [::std::ffi::c_char; 2usize],
-    pub fileSize: ::std::ffi::c_uint,
-    pub reserved0: ::std::ffi::c_uint,
-    pub bitmapDataOffset: ::std::ffi::c_uint,
-    pub bitmapHeaderSize: ::std::ffi::c_uint,
-    pub width: ::std::ffi::c_uint,
-    pub height: ::std::ffi::c_uint,
-    pub planes: ::std::ffi::c_ushort,
-    pub bitsPerPixel: ::std::ffi::c_ushort,
-    pub compression: ::std::ffi::c_uint,
-    pub bitmapDataSize: ::std::ffi::c_uint,
-    pub hRes: ::std::ffi::c_uint,
-    pub vRes: ::std::ffi::c_uint,
-    pub colors: ::std::ffi::c_uint,
-    pub importantColors: ::std::ffi::c_uint,
-    pub palette: [[::std::ffi::c_uchar; 4usize]; 256usize],
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of BMPHeader_t"][::std::mem::size_of::<BMPHeader_t>() - 1080usize];
-    ["Alignment of BMPHeader_t"][::std::mem::align_of::<BMPHeader_t>() - 4usize];
-    ["Offset of field: BMPHeader_t::id"][::std::mem::offset_of!(BMPHeader_t, id) - 0usize];
-    ["Offset of field: BMPHeader_t::fileSize"]
-        [::std::mem::offset_of!(BMPHeader_t, fileSize) - 4usize];
-    ["Offset of field: BMPHeader_t::reserved0"]
-        [::std::mem::offset_of!(BMPHeader_t, reserved0) - 8usize];
-    ["Offset of field: BMPHeader_t::bitmapDataOffset"]
-        [::std::mem::offset_of!(BMPHeader_t, bitmapDataOffset) - 12usize];
-    ["Offset of field: BMPHeader_t::bitmapHeaderSize"]
-        [::std::mem::offset_of!(BMPHeader_t, bitmapHeaderSize) - 16usize];
-    ["Offset of field: BMPHeader_t::width"][::std::mem::offset_of!(BMPHeader_t, width) - 20usize];
-    ["Offset of field: BMPHeader_t::height"][::std::mem::offset_of!(BMPHeader_t, height) - 24usize];
-    ["Offset of field: BMPHeader_t::planes"][::std::mem::offset_of!(BMPHeader_t, planes) - 28usize];
-    ["Offset of field: BMPHeader_t::bitsPerPixel"]
-        [::std::mem::offset_of!(BMPHeader_t, bitsPerPixel) - 30usize];
-    ["Offset of field: BMPHeader_t::compression"]
-        [::std::mem::offset_of!(BMPHeader_t, compression) - 32usize];
-    ["Offset of field: BMPHeader_t::bitmapDataSize"]
-        [::std::mem::offset_of!(BMPHeader_t, bitmapDataSize) - 36usize];
-    ["Offset of field: BMPHeader_t::hRes"][::std::mem::offset_of!(BMPHeader_t, hRes) - 40usize];
-    ["Offset of field: BMPHeader_t::vRes"][::std::mem::offset_of!(BMPHeader_t, vRes) - 44usize];
-    ["Offset of field: BMPHeader_t::colors"][::std::mem::offset_of!(BMPHeader_t, colors) - 48usize];
-    ["Offset of field: BMPHeader_t::importantColors"]
-        [::std::mem::offset_of!(BMPHeader_t, importantColors) - 52usize];
-    ["Offset of field: BMPHeader_t::palette"]
-        [::std::mem::offset_of!(BMPHeader_t, palette) - 56usize];
-};
-impl Default for BMPHeader_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
         unsafe {

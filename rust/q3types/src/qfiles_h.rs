@@ -78,53 +78,6 @@ pub struct vmHeader_t {
     pub bssLength: ::core::ffi::c_int,
 }
 #[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct pcx_t {
-    pub manufacturer: ::core::ffi::c_char,
-    pub version: ::core::ffi::c_char,
-    pub encoding: ::core::ffi::c_char,
-    pub bits_per_pixel: ::core::ffi::c_char,
-    pub xmin: ::core::ffi::c_ushort,
-    pub ymin: ::core::ffi::c_ushort,
-    pub xmax: ::core::ffi::c_ushort,
-    pub ymax: ::core::ffi::c_ushort,
-    pub hres: ::core::ffi::c_ushort,
-    pub vres: ::core::ffi::c_ushort,
-    pub palette: [::core::ffi::c_uchar; 48usize],
-    pub reserved: ::core::ffi::c_char,
-    pub color_planes: ::core::ffi::c_char,
-    pub bytes_per_line: ::core::ffi::c_ushort,
-    pub palette_type: ::core::ffi::c_ushort,
-    pub filler: [::core::ffi::c_char; 58usize],
-    pub data: ::core::ffi::c_uchar,
-}
-impl Default for pcx_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Debug, Default, Copy, Clone)]
-pub struct _TargaHeader {
-    pub id_length: ::core::ffi::c_uchar,
-    pub colormap_type: ::core::ffi::c_uchar,
-    pub image_type: ::core::ffi::c_uchar,
-    pub colormap_index: ::core::ffi::c_ushort,
-    pub colormap_length: ::core::ffi::c_ushort,
-    pub colormap_size: ::core::ffi::c_uchar,
-    pub x_origin: ::core::ffi::c_ushort,
-    pub y_origin: ::core::ffi::c_ushort,
-    pub width: ::core::ffi::c_ushort,
-    pub height: ::core::ffi::c_ushort,
-    pub pixel_size: ::core::ffi::c_uchar,
-    pub attributes: ::core::ffi::c_uchar,
-}
-pub type TargaHeader = _TargaHeader;
-#[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct md3Frame_s {
     pub bounds: [vec3_t; 2usize],

@@ -53,6 +53,7 @@ pub mod tr_cmds;
 pub mod tr_curve;
 pub mod tr_flares;
 pub mod tr_font;
+pub mod imagefile;
 pub mod tr_image;
 pub mod tr_init;
 pub mod tr_light;
