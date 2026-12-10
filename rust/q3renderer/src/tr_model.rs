@@ -5,17 +5,15 @@
 //! made them. An .md4 now gets the "unknown fileid" warning like any other
 //! non-MD3 file, and that file's buffer is now freed (the C leaked it).
 //!
-//! Found in the C (kept, defined behaviour):
-//! - RE_RegisterModel: when a lower LOD fails to load after a higher one
-//!   loaded, the duplication loop starts one below the failed LOD and
-//!   copies the failed slot's pointer (which R_LoadMD3 may have set before
-//!   failing) downwards.
-//!
-//! Found in the C (undefined behaviour, stopped here): the loaders trust
-//! the file's counts and offsets; a file whose offsets point past its end
-//! reads and writes past the hunk block in the C. The port does the same
-//! raw pointer arithmetic (it is the C's data layout), so such a file is
-//! just as unsafe; the shipped models are well formed.
+//! Where this differs from the C:
+//! - The C trusts the file's counts and offsets, so a bad file reads and
+//!   writes past its hunk block. check_md3 now refuses it with a warning,
+//!   as for a wrong version. The shipped models all pass.
+//! - The C swaps every field with LittleLong/LittleFloat; on x86-64 those
+//!   did nothing, and they are gone.
+//! - When a lower LOD fails after a higher one loaded, the C copied the
+//!   failed LOD's slot (null, or its half-loaded block) to the LODs below;
+//!   now the failed slot and those below get the last good LOD.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
@@ -28,15 +26,11 @@ use crate::tr_scene::RE_ClearScene;
 use crate::tr_shader::R_FindShader;
 use q3shared::q_math::{AxisClear, VectorNormalize};
 use q3shared::q_shared::{Q_strlwr, Q_strncpyz};
+use std::ffi::CString;
+use std::mem::offset_of;
+use std::ops::Range;
 
 const MD3_IDENT: c_int = ((b'3' as c_int) << 24) + ((b'P' as c_int) << 16) + ((b'D' as c_int) << 8) + b'I' as c_int;
-
-/// LL(x): x = LittleLong(x)
-macro_rules! LL {
-    ($x:expr) => {
-        $x = LittleLong($x)
-    };
-}
 
 /*
 ** R_GetModelByHandle
@@ -82,7 +76,7 @@ asked for again.
 */
 pub(crate) unsafe fn RE_RegisterModel(r: &mut Renderer, name: *const c_char) -> qhandle_t {
     let mod_: *mut model_t;
-    let mut buf: *mut c_uint = null_mut();
+    let mut buf: *mut c_void = null_mut();
     let mut lod: c_int;
     let mut loaded: qboolean;
 
@@ -149,28 +143,31 @@ pub(crate) unsafe fn RE_RegisterModel(r: &mut Renderer, name: *const c_char) -> 
                 strcat(filename.as_mut_ptr(), namebuf.as_ptr());
             }
 
-            ri!(FS_ReadFile(filename.as_ptr(), addr_of_mut!(buf) as *mut *mut c_void));
+            let len = ri!(FS_ReadFile(filename.as_ptr(), &mut buf));
             if buf.is_null() {
                 lod -= 1;
                 continue;
             }
+            let file = std::slice::from_raw_parts(buf as *const u8, len.max(0) as usize);
 
             r.loadmodel = mod_;
 
-            if LittleLong(*buf as c_int) != MD3_IDENT {
+            if md3_int(file, 0) != Some(MD3_IDENT) {
                 ri_printf!(PRINT_WARNING, "RE_RegisterModel: unknown fileid for %s\n", name);
-                ri!(FS_FreeFile(buf as *mut c_void));
+                ri!(FS_FreeFile(buf));
                 break 'fail;
             }
 
-            loaded = R_LoadMD3(r, mod_, lod, buf as *mut c_void, name);
+            loaded = R_LoadMD3(r, mod_, lod, file, name);
 
-            ri!(FS_FreeFile(buf as *mut c_void));
+            ri!(FS_FreeFile(buf));
 
             if loaded == 0 {
                 if lod == 0 {
                     break 'fail;
                 } else {
+                    // the duplication below fills this slot too
+                    lod += 1;
                     break;
                 }
             } else {
@@ -207,21 +204,89 @@ pub(crate) unsafe fn RE_RegisterModel(r: &mut Renderer, name: *const c_char) -> 
     0
 }
 
+/// Reads the little-endian int at `ofs`, or None past the end.
+fn md3_int(d: &[u8], ofs: usize) -> Option<i32> {
+    Some(i32::from_le_bytes(d.get(ofs..ofs.checked_add(4)?)?.try_into().ok()?))
+}
+
+/// The byte range of `count` elements of `size` bytes at `ofs`, if it lies
+/// in `d` and `ofs` is 4-aligned (the renderer reads the structs in place).
+fn md3_array(d: &[u8], ofs: i32, count: i32, size: usize) -> Option<Range<usize>> {
+    let ofs = usize::try_from(ofs).ok().filter(|o| o % 4 == 0)?;
+    let end = ofs.checked_add(usize::try_from(count).ok()?.checked_mul(size)?)?;
+    (end <= d.len()).then_some(ofs..end)
+}
+
+/// Checks that an MD3 file is one the renderer can read in place: every
+/// count and offset in the header and the surfaces stays inside `ofsEnd`,
+/// which stays inside the file; each surface has a vertex frame for each of
+/// the model's frames; triangles index the surface's vertexes; and the
+/// names used as C strings end in a NUL. Returns the size to copy (ofsEnd),
+/// or what is wrong with the file.
+fn check_md3(file: &[u8]) -> Result<usize, &'static str> {
+    const BAD: &str = "is truncated or has a bad offset";
+    let end = md3_int(file, offset_of!(md3Header_t, ofsEnd)).and_then(|e| usize::try_from(e).ok());
+    let d = &file[..end.filter(|&e| e >= size_of::<md3Header_t>() && e <= file.len()).ok_or(BAD)?];
+    let int = |ofs| md3_int(d, ofs).ok_or(BAD);
+    let num_frames = int(offset_of!(md3Header_t, numFrames))?;
+    md3_array(d, int(offset_of!(md3Header_t, ofsFrames))?, num_frames, size_of::<md3Frame_t>()).ok_or(BAD)?;
+    let num_tags = int(offset_of!(md3Header_t, numTags))?.checked_mul(num_frames).ok_or(BAD)?;
+    md3_array(d, int(offset_of!(md3Header_t, ofsTags))?, num_tags, size_of::<md3Tag_t>()).ok_or(BAD)?;
+
+    let mut ofs = int(offset_of!(md3Header_t, ofsSurfaces))?;
+    for _ in 0..int(offset_of!(md3Header_t, numSurfaces))? {
+        let s = md3_array(d, ofs, 1, size_of::<md3Surface_t>()).ok_or(BAD)?.start;
+        let int = |field| md3_int(d, s + field).ok_or(BAD);
+        let size = int(offset_of!(md3Surface_t, ofsEnd))?;
+        if size < size_of::<md3Surface_t>() as i32 {
+            return Err(BAD);
+        }
+        let surf = &d[md3_array(d, ofs, 1, size as usize).ok_or(BAD)?];
+        let array = |ofs_field, count, size| md3_array(surf, int(ofs_field)?, count, size).ok_or(BAD);
+
+        let num_verts = int(offset_of!(md3Surface_t, numVerts))?;
+        let surf_frames = int(offset_of!(md3Surface_t, numFrames))?;
+        if surf_frames < num_frames {
+            return Err("has a surface with fewer frames than the model");
+        }
+        let num_shaders = int(offset_of!(md3Surface_t, numShaders))?;
+        let shaders = array(offset_of!(md3Surface_t, ofsShaders), num_shaders, size_of::<md3Shader_t>())?;
+        let num_tris = int(offset_of!(md3Surface_t, numTriangles))?;
+        let tris = array(offset_of!(md3Surface_t, ofsTriangles), num_tris, size_of::<md3Triangle_t>())?;
+        array(offset_of!(md3Surface_t, ofsSt), num_verts, size_of::<md3St_t>())?;
+        let num_xyz = num_verts.checked_mul(surf_frames).ok_or(BAD)?;
+        array(offset_of!(md3Surface_t, ofsXyzNormals), num_xyz, size_of::<md3XyzNormal_t>())?;
+
+        let name = offset_of!(md3Surface_t, name);
+        let shader_names = surf[shaders].chunks_exact(size_of::<md3Shader_t>()).map(|sh| &sh[..MAX_QPATH as usize]);
+        if !surf[name..name + MAX_QPATH as usize].contains(&0) || !shader_names.into_iter().all(|n| n.contains(&0)) {
+            return Err("has an unterminated name");
+        }
+        let mut indexes = surf[tris].chunks_exact(4).map(|i| i32::from_le_bytes(i.try_into().unwrap()));
+        if !indexes.all(|i| (0..num_verts).contains(&i)) {
+            return Err("has a triangle index out of range");
+        }
+        ofs = ofs.checked_add(size).ok_or(BAD)?;
+    }
+    Ok(d.len())
+}
+
 /*
 =================
 R_LoadMD3
+
+The file is checked with check_md3, then copied to the hunk and used in
+place (x86-64 is little-endian, so the C's byte swaps are gone).
 =================
 */
 unsafe fn R_LoadMD3(
     r: &mut Renderer,
     mod_: *mut model_t,
     lod: c_int,
-    buffer: *mut c_void,
+    file: &[u8],
     mod_name: *const c_char,
 ) -> qboolean {
-    let pinmodel = buffer as *mut md3Header_t;
-
-    let version = LittleLong((*pinmodel).version);
+    let version = md3_int(file, offset_of!(md3Header_t, version)).unwrap_or(0);
     if version != MD3_VERSION {
         ri_printf!(
             PRINT_WARNING,
@@ -232,74 +297,27 @@ unsafe fn R_LoadMD3(
         );
         return qfalse;
     }
+    let size = match check_md3(file) {
+        Ok(size) => size,
+        Err(why) => {
+            ri_printf!(PRINT_WARNING, "R_LoadMD3: %s %s\n", mod_name, CString::new(why).unwrap().as_ptr());
+            return qfalse;
+        }
+    };
 
     (*mod_).type_ = MOD_MESH;
-    let size = LittleLong((*pinmodel).ofsEnd);
-    (*mod_).dataSize = (*mod_).dataSize.wrapping_add(size);
-    (*mod_).md3[lod as usize] = ri!(Hunk_Alloc(size, h_low)) as *mut md3Header_t;
+    (*mod_).dataSize = (*mod_).dataSize.wrapping_add(size as c_int);
+    (*mod_).md3[lod as usize] = ri!(Hunk_Alloc(size as c_int, h_low)) as *mut md3Header_t;
     let m = (*mod_).md3[lod as usize];
-
-    Com_Memcpy(m as *mut c_void, buffer, LittleLong((*pinmodel).ofsEnd) as usize);
-
-    LL!((*m).ident);
-    LL!((*m).version);
-    LL!((*m).numFrames);
-    LL!((*m).numTags);
-    LL!((*m).numSurfaces);
-    LL!((*m).ofsFrames);
-    LL!((*m).ofsTags);
-    LL!((*m).ofsSurfaces);
-    LL!((*m).ofsEnd);
+    std::ptr::copy_nonoverlapping(file.as_ptr(), m as *mut u8, size);
 
     if (*m).numFrames < 1 {
         ri_printf!(PRINT_WARNING, "R_LoadMD3: %s has no frames\n", mod_name);
         return qfalse;
     }
 
-    // swap all the frames
-    let mut frame = (m as *mut byte).offset((*m).ofsFrames as isize) as *mut md3Frame_t;
-    let mut i = 0;
-    while i < (*m).numFrames {
-        (*frame).radius = LittleFloat((*frame).radius);
-        for j in 0..3 {
-            (*frame).bounds[0][j] = LittleFloat((*frame).bounds[0][j]);
-            (*frame).bounds[1][j] = LittleFloat((*frame).bounds[1][j]);
-            (*frame).localOrigin[j] = LittleFloat((*frame).localOrigin[j]);
-        }
-        i += 1;
-        frame = frame.add(1);
-    }
-
-    // swap all the tags
-    let mut tag = (m as *mut byte).offset((*m).ofsTags as isize) as *mut md3Tag_t;
-    i = 0;
-    while i < (*m).numTags.wrapping_mul((*m).numFrames) {
-        for j in 0..3 {
-            (*tag).origin[j] = LittleFloat((*tag).origin[j]);
-            (*tag).axis[0][j] = LittleFloat((*tag).axis[0][j]);
-            (*tag).axis[1][j] = LittleFloat((*tag).axis[1][j]);
-            (*tag).axis[2][j] = LittleFloat((*tag).axis[2][j]);
-        }
-        i += 1;
-        tag = tag.add(1);
-    }
-
-    // swap all the surfaces
     let mut surf = (m as *mut byte).offset((*m).ofsSurfaces as isize) as *mut md3Surface_t;
-    i = 0;
-    while i < (*m).numSurfaces {
-        LL!((*surf).ident);
-        LL!((*surf).flags);
-        LL!((*surf).numFrames);
-        LL!((*surf).numShaders);
-        LL!((*surf).numTriangles);
-        LL!((*surf).ofsTriangles);
-        LL!((*surf).numVerts);
-        LL!((*surf).ofsShaders);
-        LL!((*surf).ofsSt);
-        LL!((*surf).ofsXyzNormals);
-        LL!((*surf).ofsEnd);
-
+    for _ in 0..(*m).numSurfaces {
         if (*surf).numVerts > SHADER_MAX_VERTEXES {
             ri_error!(
                 ERR_DROP,
@@ -309,7 +327,7 @@ unsafe fn R_LoadMD3(
                 (*surf).numVerts
             );
         }
-        if (*surf).numTriangles.wrapping_mul(3) > SHADER_MAX_INDEXES {
+        if (*surf).numTriangles * 3 > SHADER_MAX_INDEXES {
             ri_error!(
                 ERR_DROP,
                 "R_LoadMD3: %s has more than %i triangles on a surface (%i)",
@@ -327,62 +345,20 @@ unsafe fn R_LoadMD3(
 
         // strip off a trailing _1 or _2
         // this is a crutch for q3data being a mess
-        let mut j = strlen((*surf).name.as_ptr()) as c_int;
-        if j > 2 && (*surf).name[(j - 2) as usize] == b'_' as c_char {
-            (*surf).name[(j - 2) as usize] = 0;
+        let j = strlen((*surf).name.as_ptr());
+        if j > 2 && (*surf).name[j - 2] == b'_' as c_char {
+            (*surf).name[j - 2] = 0;
         }
 
         // register the shaders
-        let mut shader = (surf as *mut byte).offset((*surf).ofsShaders as isize) as *mut md3Shader_t;
-        j = 0;
-        while j < (*surf).numShaders {
-            let sh = R_FindShader(r, (*shader).name.as_ptr(), LIGHTMAP_NONE, qtrue);
-            if (*sh).defaultShader != 0 {
-                (*shader).shaderIndex = 0;
-            } else {
-                (*shader).shaderIndex = (*sh).index;
-            }
-            j += 1;
-            shader = shader.add(1);
-        }
-
-        // swap all the triangles
-        let mut tri = (surf as *mut byte).offset((*surf).ofsTriangles as isize) as *mut md3Triangle_t;
-        j = 0;
-        while j < (*surf).numTriangles {
-            LL!((*tri).indexes[0]);
-            LL!((*tri).indexes[1]);
-            LL!((*tri).indexes[2]);
-            j += 1;
-            tri = tri.add(1);
-        }
-
-        // swap all the ST
-        let mut st = (surf as *mut byte).offset((*surf).ofsSt as isize) as *mut md3St_t;
-        j = 0;
-        while j < (*surf).numVerts {
-            (*st).st[0] = LittleFloat((*st).st[0]);
-            (*st).st[1] = LittleFloat((*st).st[1]);
-            j += 1;
-            st = st.add(1);
-        }
-
-        // swap all the XyzNormals
-        let mut xyz = (surf as *mut byte).offset((*surf).ofsXyzNormals as isize) as *mut md3XyzNormal_t;
-        j = 0;
-        while j < (*surf).numVerts.wrapping_mul((*surf).numFrames) {
-            (*xyz).xyz[0] = LittleShort((*xyz).xyz[0]);
-            (*xyz).xyz[1] = LittleShort((*xyz).xyz[1]);
-            (*xyz).xyz[2] = LittleShort((*xyz).xyz[2]);
-
-            (*xyz).normal = LittleShort((*xyz).normal);
-            j += 1;
-            xyz = xyz.add(1);
+        let shaders = (surf as *mut byte).offset((*surf).ofsShaders as isize) as *mut md3Shader_t;
+        for shader in std::slice::from_raw_parts_mut(shaders, (*surf).numShaders as usize) {
+            let sh = R_FindShader(r, shader.name.as_ptr(), LIGHTMAP_NONE, qtrue);
+            shader.shaderIndex = if (*sh).defaultShader != 0 { 0 } else { (*sh).index };
         }
 
         // find the next surface
         surf = (surf as *mut byte).offset((*surf).ofsEnd as isize) as *mut md3Surface_t;
-        i += 1;
     }
 
     qtrue
@@ -553,4 +529,73 @@ pub(crate) unsafe fn R_ModelBounds(r: &mut Renderer, handle: qhandle_t, mins: *m
 
     VectorCopy(&(*frame).bounds[0], mins);
     VectorCopy(&(*frame).bounds[1], maxs);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A one-frame, one-surface, one-triangle MD3, and the offsets of its
+    /// surface and triangle.
+    fn md3() -> (Vec<u8>, usize, usize) {
+        let put = |d: &mut Vec<u8>, at: usize, v: i32| d[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        let (hdr, frame, surf) = (size_of::<md3Header_t>(), size_of::<md3Frame_t>(), size_of::<md3Surface_t>());
+        let s = hdr + frame;
+        let (shader, tri, st, xyz) = (surf, surf + 68, surf + 80, surf + 104);
+        let end = s + xyz + 24;
+        let mut d = vec![0u8; end];
+        for (field, v) in [
+            (offset_of!(md3Header_t, ident), MD3_IDENT),
+            (offset_of!(md3Header_t, version), MD3_VERSION),
+            (offset_of!(md3Header_t, numFrames), 1),
+            (offset_of!(md3Header_t, numSurfaces), 1),
+            (offset_of!(md3Header_t, ofsFrames), hdr as i32),
+            (offset_of!(md3Header_t, ofsTags), s as i32),
+            (offset_of!(md3Header_t, ofsSurfaces), s as i32),
+            (offset_of!(md3Header_t, ofsEnd), end as i32),
+        ] {
+            put(&mut d, field, v);
+        }
+        for (field, v) in [
+            (offset_of!(md3Surface_t, numFrames), 1),
+            (offset_of!(md3Surface_t, numShaders), 1),
+            (offset_of!(md3Surface_t, numVerts), 3),
+            (offset_of!(md3Surface_t, numTriangles), 1),
+            (offset_of!(md3Surface_t, ofsShaders), shader as i32),
+            (offset_of!(md3Surface_t, ofsTriangles), tri as i32),
+            (offset_of!(md3Surface_t, ofsSt), st as i32),
+            (offset_of!(md3Surface_t, ofsXyzNormals), xyz as i32),
+            (offset_of!(md3Surface_t, ofsEnd), (end - s) as i32),
+        ] {
+            put(&mut d, s + field, v);
+        }
+        for (i, v) in [0, 1, 2].into_iter().enumerate() {
+            put(&mut d, s + tri + 4 * i, v);
+        }
+        (d, s, s + tri)
+    }
+
+    #[test]
+    fn check_md3_bounds() {
+        let (good, surf, tri) = md3();
+        assert_eq!(check_md3(&good), Ok(good.len()));
+        assert!(check_md3(&good[..good.len() - 1]).is_err());
+
+        let bad = |at: usize, v: i32| {
+            let mut d = good.clone();
+            d[at..at + 4].copy_from_slice(&v.to_le_bytes());
+            check_md3(&d)
+        };
+        assert!(bad(tri + 8, 3).is_err());
+        assert!(bad(tri, -1).is_err());
+        assert!(bad(offset_of!(md3Header_t, numSurfaces), 2).is_err());
+        assert!(bad(offset_of!(md3Header_t, ofsFrames), 2).is_err());
+        assert!(bad(offset_of!(md3Header_t, numTags), i32::MAX).is_err());
+        assert!(bad(surf + offset_of!(md3Surface_t, numVerts), 1 << 30).is_err());
+        assert!(bad(surf + offset_of!(md3Surface_t, numFrames), 0).is_err());
+        assert!(bad(surf + offset_of!(md3Surface_t, ofsEnd), 4).is_err());
+        let mut d = good.clone();
+        d[surf + offset_of!(md3Surface_t, name)..][..MAX_QPATH as usize].fill(b'a');
+        assert!(check_md3(&d).is_err());
+    }
 }
