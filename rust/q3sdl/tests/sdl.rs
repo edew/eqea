@@ -22,6 +22,7 @@ use q3sdl::{linux_qgl as qgl, sdl_glimp as gl, sdl_input as inp, sdl_snd as snd}
 use sdl3_sys::everything::*;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
+use q3vk::Gl;
 use std::sync::{Mutex, MutexGuard};
 
 /// unix_main.c's Sys_Quit and Sys_Error call it (cl_main.c in the game)
@@ -71,11 +72,6 @@ unsafe fn video_hint() {
     let driver = if xvfb() { c"x11" } else { c"offscreen" };
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, driver.as_ptr());
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, c"dummy".as_ptr());
-}
-
-/// q3vk's entry point for a GL function name
-fn vk_proc(name: &str) -> usize {
-    unsafe { q3vk::qvk_get_proc_address(cs(name).as_ptr()) as usize }
 }
 
 unsafe fn cvar(name: &CStr, value: &str) -> *mut cvar_t {
@@ -507,25 +503,10 @@ fn sdl_event_pump() {
 // ---------------------------------------------------------------------------
 // sdl_glimp.rs
 
-const EXT_FNS: &[&str] = &["glMultiTexCoord2fARB", "glActiveTextureARB", "glClientActiveTextureARB", "glLockArraysEXT", "glUnlockArraysEXT"];
-
-/// the extension pointers GLW_InitExtensions sets
-unsafe fn ext_ptrs() -> [usize; 5] {
-    [
-        std::mem::transmute::<_, usize>(qgl::qglMultiTexCoord2fARB),
-        std::mem::transmute::<_, usize>(qgl::qglActiveTextureARB),
-        std::mem::transmute::<_, usize>(qgl::qglClientActiveTextureARB),
-        std::mem::transmute::<_, usize>(qgl::qglLockArraysEXT),
-        std::mem::transmute::<_, usize>(qgl::qglUnlockArraysEXT),
-    ]
-}
-
-unsafe fn clear_ext_ptrs() {
-    qgl::qglMultiTexCoord2fARB = None;
-    qgl::qglActiveTextureARB = None;
-    qgl::qglClientActiveTextureARB = None;
-    qgl::qglLockArraysEXT = None;
-    qgl::qglUnlockArraysEXT = None;
+/// the extensions GLW_InitExtensions lets the renderer use (multitexture,
+/// compiled vertex arrays)
+fn ext_flags() -> (bool, bool) {
+    (q3vk::VULKAN.multitexture(), q3vk::VULKAN.compiled_vertex_arrays())
 }
 
 /// GLW_InitExtensions: what it prints, sets in glConfig and binds, for an
@@ -535,15 +516,11 @@ unsafe fn clear_ext_ptrs() {
 fn init_extensions() {
     let _g = lock();
     const ALL: &str = "GL_S3_s3tc GL_EXT_texture_env_add GL_ARB_multitexture GL_EXT_compiled_vertex_array";
-    let vk: Vec<usize> = EXT_FNS.iter().map(|n| vk_proc(n)).collect();
-    assert!(vk.iter().all(|&p| p != 0));
-    let (multi, cva) = ([vk[0], vk[1], vk[2], 0, 0], [0, 0, 0, vk[3], vk[4]]);
-    let both: [usize; 5] = std::array::from_fn(|i| multi[i] | cva[i]);
-    let none = [0usize; 5];
+    let (multi, cva, both, none) = ((true, false), (false, true), (true, true), (false, false));
     // (extensions, units, r_allowExtensions, compressed, env_add, multi, cva) ->
-    // (printed, textureCompression, textureEnvAddAvailable, pointers)
+    // (printed, textureCompression, textureEnvAddAvailable, extensions)
     let using = "Initializing OpenGL extensions\n";
-    let cases: &[(&str, c_int, [&str; 5], String, u32, u32, [usize; 5])] = &[
+    let cases: &[(&str, c_int, [&str; 5], String, u32, u32, (bool, bool))] = &[
         (ALL, 2, ["1", "1", "1", "1", "1"],
          format!("{using}...using GL_S3_s3tc\n...using GL_EXT_texture_env_add\n...using GL_ARB_multitexture\n...using GL_EXT_compiled_vertex_array\n"),
          TC_S3TC, 1, both),
@@ -580,16 +557,16 @@ fn init_extensions() {
             std::ptr::write_bytes(addr_of_mut!(glConfig), 0, 1);
             libc::strcpy(addr_of_mut!(glConfig.extensions_string) as *mut c_char, cs(ext).as_ptr());
             glConfig.maxActiveTextures = *units;
-            clear_ext_ptrs();
+            q3vk::set_extensions(false, false);
             gl::GLW_InitExtensions();
             let what = format!("{ext:?} {units} {cv:?}");
             assert_eq!(&out(), printed, "{what}");
             assert_eq!(glConfig.textureCompression, *tc, "{what}");
             assert_eq!(glConfig.textureEnvAddAvailable as u32, *envadd, "{what}");
             assert_eq!(glConfig.maxActiveTextures, *units, "{what}");
-            assert_eq!(&ext_ptrs(), ptrs, "{what}");
+            assert_eq!(&ext_flags(), ptrs, "{what}");
         }
-        clear_ext_ptrs();
+        q3vk::set_extensions(false, false);
         qgl::QGL_Shutdown();
         std::ptr::write_bytes(addr_of_mut!(glConfig), 0, 1);
         out();
@@ -645,37 +622,33 @@ fn end_frame_logging() {
 // ---------------------------------------------------------------------------
 // linux_qgl.rs
 
-/// The qgl pointers by name
-unsafe fn rust_qgl() -> Vec<(String, usize, usize)> {
-    qgl::qgl_table().iter().map(|&(n, q, d)| (n.to_string(), q as usize, d as usize)).collect()
+/// Whether the renderer's GL is `g`
+fn gl_is(g: &dyn q3vk::Gl) -> bool {
+    std::ptr::addr_eq(q3vk::gl(), g)
 }
 
-/// QGL_Init binds each core pointer to q3vk's function of that name (all
-/// 64 exist), QGL_Shutdown clears them; logging points them at wrappers
-/// that write each call to gl.log, counting r_logFile down a frame per
-/// QGL_EnableLogging
+/// QGL_Init makes q3vk the renderer's GL and clears the extensions;
+/// logging makes it the logger, which writes each call to gl.log, counting
+/// r_logFile down a frame per QGL_EnableLogging
 #[test]
 fn qgl_init_and_logging() {
     let _g = lock();
     unsafe {
+        let vk: &dyn q3vk::Gl = &q3vk::VULKAN;
+        let logged: &dyn q3vk::Gl = &qgl::LOGGED;
         qgl::QGL_Shutdown();
-        assert!(rust_qgl().iter().all(|e| e.1 == 0));
+        assert!(gl_is(vk));
 
         // an OpenGL library name: refused
+        q3vk::set_extensions(true, true);
         assert_eq!(qgl::QGL_Init(c"libGL.so.1".as_ptr()), qfalse);
         assert_eq!(out(), "QGL_Init: no OpenGL in this build, only vulkan\n");
-        assert!(rust_qgl().iter().all(|e| e.1 == 0));
+        assert_eq!(ext_flags(), (true, true));
 
         assert_eq!(qgl::QGL_Init(c"vulkan".as_ptr()), qtrue);
         assert_eq!(out(), "");
-        let t = rust_qgl();
-        assert_eq!(t.len(), qgl::QGL_COUNT);
-        for (n, q, d) in &t {
-            let vk = vk_proc(&n[1..]);
-            assert!(vk != 0, "{n}: q3vk has none");
-            assert_eq!((*q, *d), (vk, vk), "{n}");
-        }
-        assert_eq!(ext_ptrs(), [0; 5], "QGL_Init clears the extensions");
+        assert!(gl_is(vk));
+        assert_eq!(ext_flags(), (false, false), "QGL_Init clears the extensions");
 
         // logging: to fs_basepath/gl.log
         let dir = std::env::current_exe().unwrap().parent().unwrap().join(format!("q3sdl-gllog-{}", std::process::id()));
@@ -685,28 +658,26 @@ fn qgl_init_and_logging() {
         qgl::QGL_EnableLogging(1);
         let o = out().replace(dir.to_str().unwrap(), "DIR");
         assert_eq!(o, "[Cvar_Get fs_basepath  0]QGL_EnableLogging(3): writing DIR/gl.log\n");
-        let logging = rust_qgl();
-        for (n, q, d) in &logging {
-            assert!(*q != 0 && q != d, "{n}: not the wrapper");
-        }
+        assert!(gl_is(logged));
         call_some_gl();
         gl::GLimp_LogComment(c"a comment\n".as_ptr() as *mut c_char);
         // counts r_logFile down to 0, then turns it off
         qgl::QGL_EnableLogging(1);
         qgl::QGL_EnableLogging(1);
-        assert_eq!(rust_qgl(), logging);
+        assert!(gl_is(logged));
         qgl::QGL_EnableLogging(1);
-        assert_eq!(rust_qgl(), t);
+        assert!(gl_is(vk));
         qgl::QGL_EnableLogging(0);
-        assert_eq!(rust_qgl(), t);
+        assert!(gl_is(vk));
         call_some_gl(); // not logged
         cvar(c"r_logFile", "1");
         qgl::QGL_EnableLogging(1);
-        assert_eq!(rust_qgl(), logging);
-        let geterr: unsafe extern "C" fn() -> u32 = std::mem::transmute(qgl::qglGetError.unwrap());
-        let _ = geterr();
+        assert!(gl_is(logged));
+        let _ = q3vk::gl().GetError();
+        // the extensions are not logged
+        q3vk::gl().ActiveTextureARB(0x84C0);
         qgl::QGL_EnableLogging(0);
-        assert_eq!(rust_qgl(), t);
+        assert!(gl_is(vk));
         libc::fflush(gl::glw_state.log_fp);
         let log = std::fs::read_to_string(dir.join("gl.log")).unwrap();
         // the first line is the time it was opened (asctime's, which ends
@@ -716,7 +687,7 @@ fn qgl_init_and_logging() {
 glEnable( 3042 )
 glBlendFunc( 770, 771 )
 glViewport( 0, 0, 640, 480 )
-glTexParameteri( 3553, 10241, 9729 )
+glTexParameterf( 3553, 10241, 9729 )
 glBegin( 4 )
 glColor4f( 1, 0.5, 0.25, 1 )
 glVertex3f( -1.5, 2, 10000000000 )
@@ -734,34 +705,36 @@ glGetError()
         let log: String = log.lines().map(|l| format!("{}\n", ptr(l))).collect();
         assert_eq!(log, want);
 
-        // shutdown: all NULL; the extensions are QGL_Init's to clear
-        qgl::qglActiveTextureARB = Some(ext_stub);
+        // shutdown: unlogged q3vk; the extensions are QGL_Init's to clear
+        qgl::QGL_EnableLogging(1);
+        assert!(gl_is(logged));
+        q3vk::set_extensions(true, false);
         qgl::QGL_Shutdown();
-        assert!(rust_qgl().iter().all(|e| e.1 == 0));
-        assert!(qgl::qglActiveTextureARB.is_some());
-        qgl::qglActiveTextureARB = None;
+        assert!(gl_is(vk));
+        assert_eq!(ext_flags(), (true, false));
+        q3vk::set_extensions(false, false);
+        qgl::QGL_EnableLogging(0);
         // the count-down's Cvar_Sets
         assert_eq!(out(), "[Cvar_Set r_logFile 2][Cvar_Set r_logFile 1][Cvar_Set r_logFile 0]");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
 
-unsafe extern "C" fn ext_stub(_: u32) {}
-
-/// a few calls through the qgl pointers (q3vk's functions do nothing
+/// a few calls through the renderer's GL (q3vk's functions do nothing
 /// without a device)
 unsafe fn call_some_gl() {
-    qgl::qglEnable.unwrap()(0x0BE2);
-    qgl::qglBlendFunc.unwrap()(0x0302, 0x0303);
-    qgl::qglViewport.unwrap()(0, 0, 640, 480);
-    qgl::qglTexParameteri.unwrap()(0x0DE1, 0x2801, 0x2601);
-    qgl::qglBegin.unwrap()(0x0004);
-    qgl::qglColor4f.unwrap()(1.0, 0.5, 0.25, 1.0);
-    qgl::qglVertex3f.unwrap()(-1.5, 2.0, 1e10);
-    qgl::qglVertex3f.unwrap()(0.0, -0.0, 3.25);
-    qgl::qglEnd.unwrap()();
-    qgl::qglColor4ubv.unwrap()([1u8, 2, 3, 4].as_ptr());
-    let _ = qgl::qglGetError.unwrap()();
+    let g = q3vk::gl();
+    g.Enable(0x0BE2);
+    g.BlendFunc(0x0302, 0x0303);
+    g.Viewport(0, 0, 640, 480);
+    g.TexParameterf(0x0DE1, 0x2801, 9729.0);
+    g.Begin(0x0004);
+    g.Color4f(1.0, 0.5, 0.25, 1.0);
+    g.Vertex3f(-1.5, 2.0, 1e10);
+    g.Vertex3f(0.0, -0.0, 3.25);
+    g.End();
+    g.Color4ubv([1u8, 2, 3, 4].as_ptr());
+    let _ = g.GetError();
 }
 
 // ---------------------------------------------------------------------------

@@ -251,7 +251,7 @@ pub(crate) unsafe fn RB_TestFlare(f: *mut flare_t) {
     glState.finishCalled = qfalse;
 
     // read back the z buffer contents
-    qgl!(qglReadPixels(
+    qgl().ReadPixels(
         (*f).windowX,
         (*f).windowY,
         1,
@@ -259,7 +259,7 @@ pub(crate) unsafe fn RB_TestFlare(f: *mut flare_t) {
         GL_DEPTH_COMPONENT,
         GL_FLOAT,
         addr_of_mut!(depth) as *mut c_void
-    ));
+    );
 
     screenZ = backEnd.viewParms.projectionMatrix[14]
         / ((2.0f32 * depth - 1.0f32) * backEnd.viewParms.projectionMatrix[11] - backEnd.viewParms.projectionMatrix[10]);
@@ -406,22 +406,22 @@ pub unsafe extern "C" fn RB_RenderFlares() {
     }
 
     if backEnd.viewParms.isPortal != 0 {
-        qgl!(qglDisable(GL_CLIP_PLANE0));
+        qgl().Disable(GL_CLIP_PLANE0);
     }
 
-    qgl!(qglPushMatrix());
-    qgl!(qglLoadIdentity());
-    qgl!(qglMatrixMode(GL_PROJECTION));
-    qgl!(qglPushMatrix());
-    qgl!(qglLoadIdentity());
-    qgl!(qglOrtho(
+    qgl().PushMatrix();
+    qgl().LoadIdentity();
+    qgl().MatrixMode(GL_PROJECTION);
+    qgl().PushMatrix();
+    qgl().LoadIdentity();
+    qgl().Ortho(
         backEnd.viewParms.viewportX as f64,
         backEnd.viewParms.viewportX.wrapping_add(backEnd.viewParms.viewportWidth) as f64,
         backEnd.viewParms.viewportY as f64,
         backEnd.viewParms.viewportY.wrapping_add(backEnd.viewParms.viewportHeight) as f64,
         -99999.0,
         99999.0
-    ));
+    );
 
     f = r_activeFlares;
     while !f.is_null() {
@@ -434,7 +434,7 @@ pub unsafe extern "C" fn RB_RenderFlares() {
         f = (*f).next;
     }
 
-    qgl!(qglPopMatrix());
-    qgl!(qglMatrixMode(GL_MODELVIEW));
-    qgl!(qglPopMatrix());
+    qgl().PopMatrix();
+    qgl().MatrixMode(GL_MODELVIEW);
+    qgl().PopMatrix();
 }

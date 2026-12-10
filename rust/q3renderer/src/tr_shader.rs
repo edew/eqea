@@ -1475,7 +1475,7 @@ unsafe fn CollapseMultitexture() -> qboolean {
     let mut bbits: c_int;
     let mut i: usize;
 
-    if qglActiveTextureARB.is_none() {
+    if !qgl().multitexture() {
         return qfalse;
     }
 

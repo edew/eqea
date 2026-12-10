@@ -1136,7 +1136,7 @@ unsafe fn to_rgba(w: usize, h: usize, format: u32, pixels: *const c_void) -> Opt
     Some(out)
 }
 
-// ---- the C entry points ------------------------------------------------------
+// ---- the GL entry points, as q3vk::Gl ----------------------------------------
 
 macro_rules! with_gl {
     ($g:ident => $body:expr) => {
@@ -1148,144 +1148,325 @@ macro_rules! with_gl {
     };
 }
 
-extern "C" fn gl_alpha_func(func: u32, r: f32) {
-    with_gl!(g => { g.alpha_func = func; g.alpha_ref = r.clamp(0.0, 1.0); });
-}
-extern "C" fn gl_array_element(i: i32) {
-    with_gl!(g => if g.begun.is_some() && i >= 0 {
-        let v = g.fetch(i as usize);
-        g.immediate.push(v);
-    });
-}
-extern "C" fn gl_begin(mode: u32) {
-    with_gl!(g => {
-        if g.begun.is_some() {
-            g.set_error(GL_INVALID_OPERATION);
-        } else {
-            g.begun = Some(mode);
-            g.immediate.clear();
-        }
-    });
-}
-extern "C" fn gl_bind_texture(_target: u32, name: u32) {
-    with_gl!(g => {
-        g.textures.entry(name).or_insert_with(Texture::new);
-        let u = g.active_unit;
-        g.units[u].bound = name;
-    });
-}
-extern "C" fn gl_blend_func(src: u32, dst: u32) {
-    with_gl!(g => { g.blend_src = src; g.blend_dst = dst; });
-}
-extern "C" fn gl_call_list(_list: u32) {}
-extern "C" fn gl_clear(mask: u32) {
-    with_gl!(g => g.clear(mask));
-}
-extern "C" fn gl_clear_color(r: f32, gr: f32, b: f32, a: f32) {
-    with_gl!(g => g.clear_color = [r, gr, b, a]);
-}
-extern "C" fn gl_clear_depth(d: f64) {
-    with_gl!(g => g.clear_depth = d as f32);
-}
-extern "C" fn gl_clear_stencil(s: i32) {
-    with_gl!(g => g.clear_stencil = s);
-}
-extern "C" fn gl_clip_plane(plane: u32, eq: *const f64) {
-    with_gl!(g => if plane == GL_CLIP_PLANE0 && !eq.is_null() {
-        let p: [f32; 4] = std::array::from_fn(|i| *eq.add(i) as f32);
-        // GL keeps the plane in eye space
-        let inv = invert(g.modelview.last().unwrap());
-        g.clip_plane = plane_times(&p, &inv);
-    });
-}
-extern "C" fn gl_color3f(r: f32, gr: f32, b: f32) {
-    with_gl!(g => g.current_color = [r, gr, b, 1.0].map(|c| c.clamp(0.0, 1.0)));
-}
-extern "C" fn gl_color4f(r: f32, gr: f32, b: f32, a: f32) {
-    with_gl!(g => g.current_color = [r, gr, b, a].map(|c| c.clamp(0.0, 1.0)));
-}
-extern "C" fn gl_color4ubv(v: *const u8) {
-    with_gl!(g => if !v.is_null() {
-        g.current_color = std::array::from_fn(|i| *v.add(i) as f32 / 255.0);
-    });
-}
-extern "C" fn gl_color_mask(r: u8, gr: u8, b: u8, a: u8) {
-    with_gl!(g => g.color_mask = (r != 0) as u8 | ((gr != 0) as u8) << 1 | ((b != 0) as u8) << 2 | ((a != 0) as u8) << 3);
-}
-extern "C" fn gl_color_pointer(size: i32, ty: u32, stride: i32, ptr: *const c_void) {
-    with_gl!(g => g.colors = Array { enabled: g.colors.enabled, size, ty, stride, ptr: ptr as *const u8 });
-}
-extern "C" fn gl_cull_face(mode: u32) {
-    with_gl!(g => g.cull_face = mode);
-}
-extern "C" fn gl_delete_textures(n: i32, names: *const u32) {
-    with_gl!(g => if !names.is_null() {
-        for i in 0..n.max(0) as usize {
-            let name = *names.add(i);
-            if let Some(t) = g.textures.remove(&name) {
-                g.vk.delete_texture(t);
+#[allow(unused_unsafe)]
+impl crate::Gl for crate::Vulkan {
+    fn AlphaFunc(&self, func: u32, r: f32) {
+        with_gl!(g => { g.alpha_func = func; g.alpha_ref = r.clamp(0.0, 1.0); });
+    }
+    fn ArrayElement(&self, i: i32) {
+        with_gl!(g => if g.begun.is_some() && i >= 0 {
+            let v = g.fetch(i as usize);
+            g.immediate.push(v);
+        });
+    }
+    fn Begin(&self, mode: u32) {
+        with_gl!(g => {
+            if g.begun.is_some() {
+                g.set_error(GL_INVALID_OPERATION);
+            } else {
+                g.begun = Some(mode);
+                g.immediate.clear();
             }
-            for u in g.units.iter_mut() {
-                if u.bound == name {
-                    u.bound = 0;
+        });
+    }
+    fn BindTexture(&self, _target: u32, name: u32) {
+        with_gl!(g => {
+            g.textures.entry(name).or_insert_with(Texture::new);
+            let u = g.active_unit;
+            g.units[u].bound = name;
+        });
+    }
+    fn BlendFunc(&self, src: u32, dst: u32) {
+        with_gl!(g => { g.blend_src = src; g.blend_dst = dst; });
+    }
+    fn Clear(&self, mask: u32) {
+        with_gl!(g => g.clear(mask));
+    }
+    fn ClearColor(&self, r: f32, gr: f32, b: f32, a: f32) {
+        with_gl!(g => g.clear_color = [r, gr, b, a]);
+    }
+    fn ClearDepth(&self, d: f64) {
+        with_gl!(g => g.clear_depth = d as f32);
+    }
+    fn ClearStencil(&self, s: i32) {
+        with_gl!(g => g.clear_stencil = s);
+    }
+    unsafe fn ClipPlane(&self, plane: u32, eq: *const f64) {
+        with_gl!(g => if plane == GL_CLIP_PLANE0 && !eq.is_null() {
+            let p: [f32; 4] = std::array::from_fn(|i| *eq.add(i) as f32);
+            // GL keeps the plane in eye space
+            let inv = invert(g.modelview.last().unwrap());
+            g.clip_plane = plane_times(&p, &inv);
+        });
+    }
+    fn Color3f(&self, r: f32, gr: f32, b: f32) {
+        with_gl!(g => g.current_color = [r, gr, b, 1.0].map(|c| c.clamp(0.0, 1.0)));
+    }
+    fn Color4f(&self, r: f32, gr: f32, b: f32, a: f32) {
+        with_gl!(g => g.current_color = [r, gr, b, a].map(|c| c.clamp(0.0, 1.0)));
+    }
+    unsafe fn Color4ubv(&self, v: *const u8) {
+        with_gl!(g => if !v.is_null() {
+            g.current_color = std::array::from_fn(|i| *v.add(i) as f32 / 255.0);
+        });
+    }
+    fn ColorMask(&self, r: u8, gr: u8, b: u8, a: u8) {
+        with_gl!(g => g.color_mask = (r != 0) as u8 | ((gr != 0) as u8) << 1 | ((b != 0) as u8) << 2 | ((a != 0) as u8) << 3);
+    }
+    unsafe fn ColorPointer(&self, size: i32, ty: u32, stride: i32, ptr: *const c_void) {
+        with_gl!(g => g.colors = Array { enabled: g.colors.enabled, size, ty, stride, ptr: ptr as *const u8 });
+    }
+    fn CullFace(&self, mode: u32) {
+        with_gl!(g => g.cull_face = mode);
+    }
+    unsafe fn DeleteTextures(&self, n: i32, names: *const u32) {
+        with_gl!(g => if !names.is_null() {
+            for i in 0..n.max(0) as usize {
+                let name = *names.add(i);
+                if let Some(t) = g.textures.remove(&name) {
+                    g.vk.delete_texture(t);
+                }
+                for u in g.units.iter_mut() {
+                    if u.bound == name {
+                        u.bound = 0;
+                    }
                 }
             }
-        }
-    });
-}
-extern "C" fn gl_depth_func(func: u32) {
-    with_gl!(g => g.depth_func = func);
-}
-extern "C" fn gl_depth_mask(on: u8) {
-    with_gl!(g => g.depth_mask = on != 0);
-}
-extern "C" fn gl_depth_range(n: f64, f: f64) {
-    with_gl!(g => g.depth_range = (n.clamp(0.0, 1.0) as f32, f.clamp(0.0, 1.0) as f32));
-}
-extern "C" fn gl_disable(cap: u32) {
-    with_gl!(g => g.enable(cap, false));
-}
-extern "C" fn gl_disable_client_state(array: u32) {
-    with_gl!(g => g.client_state(array, false));
-}
-extern "C" fn gl_draw_buffer(_mode: u32) {}
-extern "C" fn gl_draw_elements(mode: u32, count: i32, ty: u32, indices: *const c_void) {
-    with_gl!(g => g.draw_elements(mode, count, ty, indices));
-}
-extern "C" fn gl_enable(cap: u32) {
-    with_gl!(g => g.enable(cap, true));
-}
-extern "C" fn gl_enable_client_state(array: u32) {
-    with_gl!(g => g.client_state(array, true));
-}
-extern "C" fn gl_end() {
-    with_gl!(g => g.end());
-}
-extern "C" fn gl_finish() {
-    with_gl!(g => g.vk.flush_and_wait());
-}
-extern "C" fn gl_flush() {}
-extern "C" fn gl_get_error() -> u32 {
-    unsafe {
-        match gl() {
-            Some(g) => std::mem::replace(&mut g.error, GL_NO_ERROR),
-            None => GL_NO_ERROR,
+        });
+    }
+    fn DepthFunc(&self, func: u32) {
+        with_gl!(g => g.depth_func = func);
+    }
+    fn DepthMask(&self, on: u8) {
+        with_gl!(g => g.depth_mask = on != 0);
+    }
+    fn DepthRange(&self, n: f64, f: f64) {
+        with_gl!(g => g.depth_range = (n.clamp(0.0, 1.0) as f32, f.clamp(0.0, 1.0) as f32));
+    }
+    fn Disable(&self, cap: u32) {
+        with_gl!(g => g.enable(cap, false));
+    }
+    fn DisableClientState(&self, array: u32) {
+        with_gl!(g => g.client_state(array, false));
+    }
+    fn DrawBuffer(&self, _mode: u32) {}
+    unsafe fn DrawElements(&self, mode: u32, count: i32, ty: u32, indices: *const c_void) {
+        with_gl!(g => g.draw_elements(mode, count, ty, indices));
+    }
+    fn Enable(&self, cap: u32) {
+        with_gl!(g => g.enable(cap, true));
+    }
+    fn EnableClientState(&self, array: u32) {
+        with_gl!(g => g.client_state(array, true));
+    }
+    fn End(&self) {
+        with_gl!(g => g.end());
+    }
+    fn Finish(&self) {
+        with_gl!(g => g.vk.flush_and_wait());
+    }
+    fn GetError(&self) -> u32 {
+        unsafe {
+            match gl() {
+                Some(g) => std::mem::replace(&mut g.error, GL_NO_ERROR),
+                None => GL_NO_ERROR,
+            }
         }
     }
-}
-extern "C" fn gl_get_integerv(pname: u32, out: *mut i32) {
-    with_gl!(g => if !out.is_null() {
-        *out = match pname {
-            GL_MAX_TEXTURE_SIZE => g.vk.max_texture_size().min(i32::MAX as u32) as i32,
-            GL_MAX_TEXTURE_UNITS_ARB => 2,
-            _ => {
-                g.set_error(GL_INVALID_ENUM);
-                0
+    unsafe fn GetIntegerv(&self, pname: u32, out: *mut i32) {
+        with_gl!(g => if !out.is_null() {
+            *out = match pname {
+                GL_MAX_TEXTURE_SIZE => g.vk.max_texture_size().min(i32::MAX as u32) as i32,
+                GL_MAX_TEXTURE_UNITS_ARB => 2,
+                _ => {
+                    g.set_error(GL_INVALID_ENUM);
+                    0
+                }
+            };
+        });
+    }
+    fn LineWidth(&self, w: f32) {
+        with_gl!(g => g.line_width = w.max(1.0));
+    }
+    fn LoadIdentity(&self) {
+        with_gl!(g => *g.top() = IDENTITY);
+    }
+    unsafe fn LoadMatrixf(&self, m: *const f32) {
+        with_gl!(g => if !m.is_null() {
+            *g.top() = std::array::from_fn(|i| *m.add(i));
+        });
+    }
+    fn MatrixMode(&self, mode: u32) {
+        with_gl!(g => g.matrix_mode = mode);
+    }
+    fn Ortho(&self, l: f64, r: f64, b: f64, t: f64, n: f64, f: f64) {
+        with_gl!(g => {
+            let o: Mat = [
+                (2.0 / (r - l)) as f32, 0.0, 0.0, 0.0,
+                0.0, (2.0 / (t - b)) as f32, 0.0, 0.0,
+                0.0, 0.0, (-2.0 / (f - n)) as f32, 0.0,
+                (-(r + l) / (r - l)) as f32, (-(t + b) / (t - b)) as f32, (-(f + n) / (f - n)) as f32, 1.0,
+            ];
+            let m = mul(g.top(), &o);
+            *g.top() = m;
+        });
+    }
+    fn PolygonMode(&self, _face: u32, mode: u32) {
+        with_gl!(g => g.polygon_line = mode == GL_LINE);
+    }
+    fn PolygonOffset(&self, factor: f32, units: f32) {
+        with_gl!(g => g.offset = (factor, units));
+    }
+    fn PopMatrix(&self) {
+        with_gl!(g => {
+            if g.matrix().len() > 1 {
+                g.matrix().pop();
+            } else {
+                g.set_error(GL_STACK_UNDERFLOW);
             }
-        };
-    });
+        });
+    }
+    fn PushMatrix(&self) {
+        with_gl!(g => {
+            let top = *g.top();
+            if g.matrix().len() < 32 {
+                g.matrix().push(top);
+            } else {
+                g.set_error(GL_STACK_OVERFLOW);
+            }
+        });
+    }
+    unsafe fn ReadPixels(&self,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        format: u32,
+        ty: u32,
+        out: *mut c_void,
+    ) {
+        with_gl!(g => g.read_pixels(x, y, w, h, format, ty, out));
+    }
+    fn Scissor(&self, x: i32, y: i32, w: i32, h: i32) {
+        with_gl!(g => g.scissor = [x, y, w, h]);
+    }
+    fn ShadeModel(&self, _mode: u32) {}
+    fn StencilFunc(&self, func: u32, r: i32, mask: u32) {
+        with_gl!(g => { g.stencil_func = func; g.stencil_ref = r; g.stencil_value_mask = mask; });
+    }
+    fn StencilMask(&self, mask: u32) {
+        with_gl!(g => g.stencil_write_mask = mask);
+    }
+    fn StencilOp(&self, fail: u32, zfail: u32, zpass: u32) {
+        with_gl!(g => g.stencil_ops = (fail, zfail, zpass));
+    }
+    fn TexCoord2f(&self, s: f32, t: f32) {
+        with_gl!(g => g.units[0].current_tc = [s, t]);
+    }
+    unsafe fn TexCoord2fv(&self, v: *const f32) {
+        with_gl!(g => if !v.is_null() { g.units[0].current_tc = [*v, *v.add(1)]; });
+    }
+    unsafe fn TexCoordPointer(&self, size: i32, ty: u32, stride: i32, ptr: *const c_void) {
+        with_gl!(g => {
+            let u = g.client_unit;
+            let enabled = g.units[u].coords.enabled;
+            g.units[u].coords = Array { enabled, size, ty, stride, ptr: ptr as *const u8 };
+        });
+    }
+    fn TexEnvf(&self, _target: u32, pname: u32, value: f32) {
+        with_gl!(g => if pname == GL_TEXTURE_ENV_MODE {
+            let u = g.active_unit;
+            g.units[u].env = value as u32;
+        });
+    }
+    unsafe fn TexImage2D(&self,
+        _target: u32,
+        level: i32,
+        internal: i32,
+        w: i32,
+        h: i32,
+        _border: i32,
+        format: u32,
+        ty: u32,
+        pixels: *const c_void,
+    ) {
+        with_gl!(g => g.tex_image(level, internal, w, h, format, ty, pixels));
+    }
+    fn TexParameterf(&self, _target: u32, pname: u32, value: f32) {
+        with_gl!(g => g.tex_parameter(pname, value as u32));
+    }
+    unsafe fn TexParameterfv(&self, _target: u32, pname: u32, v: *const f32) {
+        with_gl!(g => if !v.is_null() {
+            if pname == GL_TEXTURE_BORDER_COLOR {
+                let name = g.units[g.active_unit].bound;
+                let t = g.textures.entry(name).or_insert_with(Texture::new);
+                // Vulkan has fixed border colours: white or transparent black
+                t.sampler.border_white = (0..4).all(|i| *v.add(i) >= 0.5);
+            } else {
+                g.tex_parameter(pname, *v as u32);
+            }
+        });
+    }
+    unsafe fn TexSubImage2D(&self,
+        _target: u32,
+        level: i32,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        format: u32,
+        ty: u32,
+        pixels: *const c_void,
+    ) {
+        with_gl!(g => g.tex_sub_image(level, x, y, w, h, format, ty, pixels));
+    }
+    fn Translatef(&self, x: f32, y: f32, z: f32) {
+        with_gl!(g => {
+            let mut t = IDENTITY;
+            t[12] = x;
+            t[13] = y;
+            t[14] = z;
+            let m = mul(g.top(), &t);
+            *g.top() = m;
+        });
+    }
+    fn Vertex2f(&self, x: f32, y: f32) {
+        with_gl!(g => g.vertex([x, y, 0.0]));
+    }
+    fn Vertex3f(&self, x: f32, y: f32, z: f32) {
+        with_gl!(g => g.vertex([x, y, z]));
+    }
+    unsafe fn Vertex3fv(&self, v: *const f32) {
+        with_gl!(g => if !v.is_null() { g.vertex([*v, *v.add(1), *v.add(2)]); });
+    }
+    unsafe fn VertexPointer(&self, size: i32, ty: u32, stride: i32, ptr: *const c_void) {
+        with_gl!(g => g.vertices = Array { enabled: g.vertices.enabled, size, ty, stride, ptr: ptr as *const u8 });
+    }
+    fn Viewport(&self, x: i32, y: i32, w: i32, h: i32) {
+        with_gl!(g => g.viewport = [x, y, w, h]);
+    }
+    fn ActiveTextureARB(&self, texture: u32) {
+        with_gl!(g => if let Some(u) = g.unit_index(texture) { g.active_unit = u; });
+    }
+    fn ClientActiveTextureARB(&self, texture: u32) {
+        with_gl!(g => if let Some(u) = g.unit_index(texture) { g.client_unit = u; });
+    }
+    fn MultiTexCoord2fARB(&self, texture: u32, s: f32, t: f32) {
+        with_gl!(g => if let Some(u) = g.unit_index(texture) { g.units[u].current_tc = [s, t]; });
+    }
+    /// glLockArraysEXT: a hint; every draw reads the arrays anyway.
+    fn LockArraysEXT(&self, _first: i32, _count: i32) {}
+    fn UnlockArraysEXT(&self) {}
+    fn multitexture(&self) -> bool {
+        crate::MULTITEXTURE.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    fn compiled_vertex_arrays(&self) -> bool {
+        crate::COMPILED_VERTEX_ARRAYS.load(std::sync::atomic::Ordering::Relaxed)
+    }
 }
-extern "C" fn gl_get_string(name: u32) -> *const u8 {
+
+/// glGetString, for the platform layer's GL_RENDERER etc.
+pub fn get_string(name: u32) -> *const u8 {
     unsafe {
         let Some(g) = gl() else {
             return std::ptr::null();
@@ -1302,271 +1483,6 @@ extern "C" fn gl_get_string(name: u32) -> *const u8 {
         };
         s.as_ptr() as *const u8
     }
-}
-extern "C" fn gl_line_width(w: f32) {
-    with_gl!(g => g.line_width = w.max(1.0));
-}
-extern "C" fn gl_load_identity() {
-    with_gl!(g => *g.top() = IDENTITY);
-}
-extern "C" fn gl_load_matrixf(m: *const f32) {
-    with_gl!(g => if !m.is_null() {
-        *g.top() = std::array::from_fn(|i| *m.add(i));
-    });
-}
-extern "C" fn gl_matrix_mode(mode: u32) {
-    with_gl!(g => g.matrix_mode = mode);
-}
-extern "C" fn gl_ortho(l: f64, r: f64, b: f64, t: f64, n: f64, f: f64) {
-    with_gl!(g => {
-        let o: Mat = [
-            (2.0 / (r - l)) as f32, 0.0, 0.0, 0.0,
-            0.0, (2.0 / (t - b)) as f32, 0.0, 0.0,
-            0.0, 0.0, (-2.0 / (f - n)) as f32, 0.0,
-            (-(r + l) / (r - l)) as f32, (-(t + b) / (t - b)) as f32, (-(f + n) / (f - n)) as f32, 1.0,
-        ];
-        let m = mul(g.top(), &o);
-        *g.top() = m;
-    });
-}
-extern "C" fn gl_polygon_mode(_face: u32, mode: u32) {
-    with_gl!(g => g.polygon_line = mode == GL_LINE);
-}
-extern "C" fn gl_polygon_offset(factor: f32, units: f32) {
-    with_gl!(g => g.offset = (factor, units));
-}
-extern "C" fn gl_pop_matrix() {
-    with_gl!(g => {
-        if g.matrix().len() > 1 {
-            g.matrix().pop();
-        } else {
-            g.set_error(GL_STACK_UNDERFLOW);
-        }
-    });
-}
-extern "C" fn gl_push_matrix() {
-    with_gl!(g => {
-        let top = *g.top();
-        if g.matrix().len() < 32 {
-            g.matrix().push(top);
-        } else {
-            g.set_error(GL_STACK_OVERFLOW);
-        }
-    });
-}
-extern "C" fn gl_read_pixels(
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
-    format: u32,
-    ty: u32,
-    out: *mut c_void,
-) {
-    with_gl!(g => g.read_pixels(x, y, w, h, format, ty, out));
-}
-extern "C" fn gl_scissor(x: i32, y: i32, w: i32, h: i32) {
-    with_gl!(g => g.scissor = [x, y, w, h]);
-}
-extern "C" fn gl_shade_model(_mode: u32) {}
-extern "C" fn gl_stencil_func(func: u32, r: i32, mask: u32) {
-    with_gl!(g => { g.stencil_func = func; g.stencil_ref = r; g.stencil_value_mask = mask; });
-}
-extern "C" fn gl_stencil_mask(mask: u32) {
-    with_gl!(g => g.stencil_write_mask = mask);
-}
-extern "C" fn gl_stencil_op(fail: u32, zfail: u32, zpass: u32) {
-    with_gl!(g => g.stencil_ops = (fail, zfail, zpass));
-}
-extern "C" fn gl_tex_coord2f(s: f32, t: f32) {
-    with_gl!(g => g.units[0].current_tc = [s, t]);
-}
-extern "C" fn gl_tex_coord2fv(v: *const f32) {
-    with_gl!(g => if !v.is_null() { g.units[0].current_tc = [*v, *v.add(1)]; });
-}
-extern "C" fn gl_tex_coord_pointer(size: i32, ty: u32, stride: i32, ptr: *const c_void) {
-    with_gl!(g => {
-        let u = g.client_unit;
-        let enabled = g.units[u].coords.enabled;
-        g.units[u].coords = Array { enabled, size, ty, stride, ptr: ptr as *const u8 };
-    });
-}
-extern "C" fn gl_tex_envf(_target: u32, pname: u32, value: f32) {
-    with_gl!(g => if pname == GL_TEXTURE_ENV_MODE {
-        let u = g.active_unit;
-        g.units[u].env = value as u32;
-    });
-}
-extern "C" fn gl_tex_image_2d(
-    _target: u32,
-    level: i32,
-    internal: i32,
-    w: i32,
-    h: i32,
-    _border: i32,
-    format: u32,
-    ty: u32,
-    pixels: *const c_void,
-) {
-    with_gl!(g => g.tex_image(level, internal, w, h, format, ty, pixels));
-}
-extern "C" fn gl_tex_parameterf(_target: u32, pname: u32, value: f32) {
-    with_gl!(g => g.tex_parameter(pname, value as u32));
-}
-extern "C" fn gl_tex_parameteri(_target: u32, pname: u32, value: i32) {
-    with_gl!(g => g.tex_parameter(pname, value as u32));
-}
-extern "C" fn gl_tex_parameterfv(_target: u32, pname: u32, v: *const f32) {
-    with_gl!(g => if !v.is_null() {
-        if pname == GL_TEXTURE_BORDER_COLOR {
-            let name = g.units[g.active_unit].bound;
-            let t = g.textures.entry(name).or_insert_with(Texture::new);
-            // Vulkan has fixed border colours: white or transparent black
-            t.sampler.border_white = (0..4).all(|i| *v.add(i) >= 0.5);
-        } else {
-            g.tex_parameter(pname, *v as u32);
-        }
-    });
-}
-extern "C" fn gl_tex_sub_image_2d(
-    _target: u32,
-    level: i32,
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
-    format: u32,
-    ty: u32,
-    pixels: *const c_void,
-) {
-    with_gl!(g => g.tex_sub_image(level, x, y, w, h, format, ty, pixels));
-}
-extern "C" fn gl_translatef(x: f32, y: f32, z: f32) {
-    with_gl!(g => {
-        let mut t = IDENTITY;
-        t[12] = x;
-        t[13] = y;
-        t[14] = z;
-        let m = mul(g.top(), &t);
-        *g.top() = m;
-    });
-}
-extern "C" fn gl_vertex2f(x: f32, y: f32) {
-    with_gl!(g => g.vertex([x, y, 0.0]));
-}
-extern "C" fn gl_vertex3f(x: f32, y: f32, z: f32) {
-    with_gl!(g => g.vertex([x, y, z]));
-}
-extern "C" fn gl_vertex3fv(v: *const f32) {
-    with_gl!(g => if !v.is_null() { g.vertex([*v, *v.add(1), *v.add(2)]); });
-}
-extern "C" fn gl_vertex_pointer(size: i32, ty: u32, stride: i32, ptr: *const c_void) {
-    with_gl!(g => g.vertices = Array { enabled: g.vertices.enabled, size, ty, stride, ptr: ptr as *const u8 });
-}
-extern "C" fn gl_viewport(x: i32, y: i32, w: i32, h: i32) {
-    with_gl!(g => g.viewport = [x, y, w, h]);
-}
-extern "C" fn gl_active_texture_arb(texture: u32) {
-    with_gl!(g => if let Some(u) = g.unit_index(texture) { g.active_unit = u; });
-}
-extern "C" fn gl_client_active_texture_arb(texture: u32) {
-    with_gl!(g => if let Some(u) = g.unit_index(texture) { g.client_unit = u; });
-}
-extern "C" fn gl_multi_tex_coord2f_arb(texture: u32, s: f32, t: f32) {
-    with_gl!(g => if let Some(u) = g.unit_index(texture) { g.units[u].current_tc = [s, t]; });
-}
-/// glLockArraysEXT: a hint; every draw reads the arrays anyway.
-extern "C" fn gl_lock_arrays_ext(_first: i32, _count: i32) {}
-extern "C" fn gl_unlock_arrays_ext() {}
-/// Everything else in GL 1.1: does nothing and returns 0.
-extern "C" fn gl_unimplemented() -> usize {
-    0
-}
-
-pub fn proc_address(name: &[u8]) -> *const c_void {
-    let f: *const c_void = match name {
-        b"glAlphaFunc" => gl_alpha_func as *const c_void,
-        b"glArrayElement" => gl_array_element as *const c_void,
-        b"glBegin" => gl_begin as *const c_void,
-        b"glBindTexture" => gl_bind_texture as *const c_void,
-        b"glBlendFunc" => gl_blend_func as *const c_void,
-        b"glCallList" => gl_call_list as *const c_void,
-        b"glClear" => gl_clear as *const c_void,
-        b"glClearColor" => gl_clear_color as *const c_void,
-        b"glClearDepth" => gl_clear_depth as *const c_void,
-        b"glClearStencil" => gl_clear_stencil as *const c_void,
-        b"glClipPlane" => gl_clip_plane as *const c_void,
-        b"glColor3f" => gl_color3f as *const c_void,
-        b"glColor4f" => gl_color4f as *const c_void,
-        b"glColor4ubv" => gl_color4ubv as *const c_void,
-        b"glColorMask" => gl_color_mask as *const c_void,
-        b"glColorPointer" => gl_color_pointer as *const c_void,
-        b"glCullFace" => gl_cull_face as *const c_void,
-        b"glDeleteTextures" => gl_delete_textures as *const c_void,
-        b"glDepthFunc" => gl_depth_func as *const c_void,
-        b"glDepthMask" => gl_depth_mask as *const c_void,
-        b"glDepthRange" => gl_depth_range as *const c_void,
-        b"glDisable" => gl_disable as *const c_void,
-        b"glDisableClientState" => gl_disable_client_state as *const c_void,
-        b"glDrawBuffer" => gl_draw_buffer as *const c_void,
-        b"glDrawElements" => gl_draw_elements as *const c_void,
-        b"glEnable" => gl_enable as *const c_void,
-        b"glEnableClientState" => gl_enable_client_state as *const c_void,
-        b"glEnd" => gl_end as *const c_void,
-        b"glFinish" => gl_finish as *const c_void,
-        b"glFlush" => gl_flush as *const c_void,
-        b"glGetError" => gl_get_error as *const c_void,
-        b"glGetIntegerv" => gl_get_integerv as *const c_void,
-        b"glGetString" => gl_get_string as *const c_void,
-        b"glLineWidth" => gl_line_width as *const c_void,
-        b"glLoadIdentity" => gl_load_identity as *const c_void,
-        b"glLoadMatrixf" => gl_load_matrixf as *const c_void,
-        b"glMatrixMode" => gl_matrix_mode as *const c_void,
-        b"glOrtho" => gl_ortho as *const c_void,
-        b"glPolygonMode" => gl_polygon_mode as *const c_void,
-        b"glPolygonOffset" => gl_polygon_offset as *const c_void,
-        b"glPopMatrix" => gl_pop_matrix as *const c_void,
-        b"glPushMatrix" => gl_push_matrix as *const c_void,
-        b"glReadPixels" => gl_read_pixels as *const c_void,
-        b"glScissor" => gl_scissor as *const c_void,
-        b"glShadeModel" => gl_shade_model as *const c_void,
-        b"glStencilFunc" => gl_stencil_func as *const c_void,
-        b"glStencilMask" => gl_stencil_mask as *const c_void,
-        b"glStencilOp" => gl_stencil_op as *const c_void,
-        b"glTexCoord2f" => gl_tex_coord2f as *const c_void,
-        b"glTexCoord2fv" => gl_tex_coord2fv as *const c_void,
-        b"glTexCoordPointer" => gl_tex_coord_pointer as *const c_void,
-        b"glTexEnvf" => gl_tex_envf as *const c_void,
-        b"glTexImage2D" => gl_tex_image_2d as *const c_void,
-        b"glTexParameterf" => gl_tex_parameterf as *const c_void,
-        b"glTexParameteri" => gl_tex_parameteri as *const c_void,
-        b"glTexParameterfv" => gl_tex_parameterfv as *const c_void,
-        b"glTexSubImage2D" => gl_tex_sub_image_2d as *const c_void,
-        b"glTranslatef" => gl_translatef as *const c_void,
-        b"glVertex2f" => gl_vertex2f as *const c_void,
-        b"glVertex3f" => gl_vertex3f as *const c_void,
-        b"glVertex3fv" => gl_vertex3fv as *const c_void,
-        b"glVertexPointer" => gl_vertex_pointer as *const c_void,
-        b"glViewport" => gl_viewport as *const c_void,
-        b"glActiveTextureARB" => gl_active_texture_arb as *const c_void,
-        b"glClientActiveTextureARB" => gl_client_active_texture_arb as *const c_void,
-        b"glMultiTexCoord2fARB" => gl_multi_tex_coord2f_arb as *const c_void,
-        b"glLockArraysEXT" => gl_lock_arrays_ext as *const c_void,
-        b"glUnlockArraysEXT" => gl_unlock_arrays_ext as *const c_void,
-        _ => {
-            // core GL 1.1 the renderer never calls: harmless no-ops;
-            // extensions we don't have: absent, so they are not used
-            let ext = [&b"ARB"[..], b"EXT", b"SGIS", b"NV", b"ATI", b"KHR"]
-                .iter()
-                .any(|s| name.ends_with(s));
-            if name.starts_with(b"gl") && !name.starts_with(b"glX") && !ext {
-                gl_unimplemented as *const c_void
-            } else {
-                std::ptr::null()
-            }
-        }
-    };
-    f
 }
 
 #[cfg(test)]

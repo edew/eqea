@@ -288,18 +288,18 @@ pub(crate) unsafe extern "C" fn RE_BeginFrame(stereoFrame: stereoFrame_t) {
             (*r_measureOverdraw).modified = qfalse;
         } else {
             R_SyncRenderThread();
-            qgl!(qglEnable(GL_STENCIL_TEST));
-            qgl!(qglStencilMask(!0u32));
-            qgl!(qglClearStencil(0));
-            qgl!(qglStencilFunc(GL_ALWAYS, 0, !0u32));
-            qgl!(qglStencilOp(GL_KEEP, GL_INCR, GL_INCR));
+            qgl().Enable(GL_STENCIL_TEST);
+            qgl().StencilMask(!0u32);
+            qgl().ClearStencil(0);
+            qgl().StencilFunc(GL_ALWAYS, 0, !0u32);
+            qgl().StencilOp(GL_KEEP, GL_INCR, GL_INCR);
         }
         (*r_measureOverdraw).modified = qfalse;
     } else {
         // this is only reached if it was on and is now off
         if (*r_measureOverdraw).modified != 0 {
             R_SyncRenderThread();
-            qgl!(qglDisable(GL_STENCIL_TEST));
+            qgl().Disable(GL_STENCIL_TEST);
         }
         (*r_measureOverdraw).modified = qfalse;
     }
@@ -326,7 +326,7 @@ pub(crate) unsafe extern "C" fn RE_BeginFrame(stereoFrame: stereoFrame_t) {
     // check for errors
     if (*r_ignoreGLErrors).integer == 0 {
         R_SyncRenderThread();
-        let err = qgl!(qglGetError());
+        let err = qgl().GetError();
         if err != GL_NO_ERROR {
             ri_error!(ERR_FATAL, "RE_BeginFrame() - glGetError() failed (0x%x)!\n", err);
         }

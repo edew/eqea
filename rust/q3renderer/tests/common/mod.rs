@@ -45,8 +45,70 @@ static LOCK: Mutex<()> = Mutex::new(());
 
 /// Every test holds this: the renderers are global state.
 pub fn lock() -> MutexGuard<'static, ()> {
-    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    q3vk::set_gl(&RECORDER);
+    g
 }
+
+/// The port's GL in the tests: each call goes to support.c's recording qgl
+/// through the Rust side's qgl* pointers (the C oracle calls the same
+/// recorder through its ref_qgl* ones). The extension pointers are what
+/// GLimp_Init set for test_gl_cfg.
+struct Recorder;
+static RECORDER: Recorder = Recorder;
+
+macro_rules! recorder {
+    ($( [$($u:tt)?] $name:ident ( $($a:ident : $t:ty),* ) $(-> $r:ty)? ; )*) => {
+        mod qgl_ptrs {
+            #![allow(non_upper_case_globals, unused_imports)]
+            use std::ffi::c_void;
+            extern "C" {
+                $( #[link_name = concat!("qgl", stringify!($name))]
+                   pub static mut $name: Option<unsafe extern "C" fn($($t),*) $(-> $r)?>; )*
+                #[link_name = "qglActiveTextureARB"]
+                pub static mut ActiveTextureARB: Option<unsafe extern "C" fn(u32)>;
+                #[link_name = "qglClientActiveTextureARB"]
+                pub static mut ClientActiveTextureARB: Option<unsafe extern "C" fn(u32)>;
+                #[link_name = "qglMultiTexCoord2fARB"]
+                pub static mut MultiTexCoord2fARB: Option<unsafe extern "C" fn(u32, f32, f32)>;
+                #[link_name = "qglLockArraysEXT"]
+                pub static mut LockArraysEXT: Option<unsafe extern "C" fn(i32, i32)>;
+                #[link_name = "qglUnlockArraysEXT"]
+                pub static mut UnlockArraysEXT: Option<unsafe extern "C" fn()>;
+            }
+        }
+        impl q3vk::Gl for Recorder {
+            $(
+                $($u)? fn $name(&self, $($a: $t),*) $(-> $r)? {
+                    #[allow(unused_unsafe)]
+                    unsafe { qgl_ptrs::$name.unwrap()($($a),*) }
+                }
+            )*
+            fn ActiveTextureARB(&self, texture: u32) {
+                unsafe { qgl_ptrs::ActiveTextureARB.unwrap()(texture) }
+            }
+            fn ClientActiveTextureARB(&self, texture: u32) {
+                unsafe { qgl_ptrs::ClientActiveTextureARB.unwrap()(texture) }
+            }
+            fn MultiTexCoord2fARB(&self, texture: u32, s: f32, t: f32) {
+                unsafe { qgl_ptrs::MultiTexCoord2fARB.unwrap()(texture, s, t) }
+            }
+            fn LockArraysEXT(&self, first: i32, count: i32) {
+                unsafe { qgl_ptrs::LockArraysEXT.unwrap()(first, count) }
+            }
+            fn UnlockArraysEXT(&self) {
+                unsafe { qgl_ptrs::UnlockArraysEXT.unwrap()() }
+            }
+            fn multitexture(&self) -> bool {
+                unsafe { qgl_ptrs::ActiveTextureARB.is_some() }
+            }
+            fn compiled_vertex_arrays(&self) -> bool {
+                unsafe { qgl_ptrs::LockArraysEXT.is_some() }
+            }
+        }
+    };
+}
+q3vk::gl_functions!(recorder);
 
 /// test_init and the pak file system; false without the paks.
 pub fn setup() -> bool {

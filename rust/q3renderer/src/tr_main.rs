@@ -1280,23 +1280,23 @@ pub(crate) unsafe extern "C" fn R_DebugPolygon(color: c_int, numPoints: c_int, p
 
     // draw solid shade
 
-    qgl!(qglColor3f((color & 1) as f32, ((color >> 1) & 1) as f32, ((color >> 2) & 1) as f32));
-    qgl!(qglBegin(GL_POLYGON));
+    qgl().Color3f((color & 1) as f32, ((color >> 1) & 1) as f32, ((color >> 2) & 1) as f32);
+    qgl().Begin(GL_POLYGON);
     for i in 0..numPoints {
-        qgl!(qglVertex3fv(points.offset(i as isize * 3)));
+        qgl().Vertex3fv(points.offset(i as isize * 3));
     }
-    qgl!(qglEnd());
+    qgl().End();
 
     // draw wireframe outline
     GL_State((GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE) as c_ulong);
-    qgl!(qglDepthRange(0.0, 0.0));
-    qgl!(qglColor3f(1.0, 1.0, 1.0));
-    qgl!(qglBegin(GL_POLYGON));
+    qgl().DepthRange(0.0, 0.0);
+    qgl().Color3f(1.0, 1.0, 1.0);
+    qgl().Begin(GL_POLYGON);
     for i in 0..numPoints {
-        qgl!(qglVertex3fv(points.offset(i as isize * 3)));
+        qgl().Vertex3fv(points.offset(i as isize * 3));
     }
-    qgl!(qglEnd());
-    qgl!(qglDepthRange(0.0, 1.0));
+    qgl().End();
+    qgl().DepthRange(0.0, 1.0);
 }
 
 /// R_DebugGraphics: visualization aid for movement clipping debugging

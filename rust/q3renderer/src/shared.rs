@@ -1,7 +1,7 @@
 //! What every renderer module shares, as tr_local.h gives it to every C
 //! file: the types (`types`), the names reached by symbol (`platform`:
-//! qgl*, GLimp_*), the q_shared.h macros and inline functions, and
-//! shorthands for calling through `ri` and the qgl* pointers. What a module
+//! qgl(), GLimp_*), the q_shared.h macros and inline functions, and
+//! shorthands for calling through `ri`. What a module
 //! calls in another module, q3shared or q3jpeg it imports by path.
 //!
 //! Porting notes for every module (see rust/PORTING.md):
@@ -99,15 +99,6 @@ macro_rules! ri_error {
 macro_rules! ri {
     ($f:ident ( $($a:expr),* $(,)? )) => {
         ($crate::tr_main::ri.$f.unwrap())($($a),*)
-    };
-}
-
-/// `qglFunc(args)`: a call through one of the qgl* pointers (a NULL one
-/// is a NULL call in the C, a panic here)
-#[macro_export]
-macro_rules! qgl {
-    ($f:ident ( $($a:expr),* $(,)? )) => {
-        ($crate::platform::$f.unwrap())($($a),*)
     };
 }
 

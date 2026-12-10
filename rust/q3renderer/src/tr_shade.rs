@@ -42,24 +42,24 @@ R_ArrayElementDiscrete
 This is just for OpenGL conformance testing, it should never be the fastest
 ================
 */
-unsafe extern "C" fn R_ArrayElementDiscrete(index: GLint) {
+unsafe fn R_ArrayElementDiscrete(index: GLint) {
     let index = index as usize;
-    qgl!(qglColor4ubv(tess.svars.colors[index].as_ptr()));
+    qgl().Color4ubv(tess.svars.colors[index].as_ptr());
     if glState.currenttmu != 0 {
-        qgl!(qglMultiTexCoord2fARB(
+        qgl().MultiTexCoord2fARB(
             0,
             tess.svars.texcoords[0][index][0],
             tess.svars.texcoords[0][index][1]
-        ));
-        qgl!(qglMultiTexCoord2fARB(
+        );
+        qgl().MultiTexCoord2fARB(
             1,
             tess.svars.texcoords[1][index][0],
             tess.svars.texcoords[1][index][1]
-        ));
+        );
     } else {
-        qgl!(qglTexCoord2fv(tess.svars.texcoords[0][index].as_ptr()));
+        qgl().TexCoord2fv(tess.svars.texcoords[0][index].as_ptr());
     }
-    qgl!(qglVertex3fv(tess.xyz[index].as_ptr()));
+    qgl().Vertex3fv(tess.xyz[index].as_ptr());
 }
 
 /*
@@ -74,9 +74,9 @@ static mut c_begins: c_int = 0;
 unsafe fn R_DrawStripElements(
     numIndexes: c_int,
     indexes: *const glIndex_t,
-    element: Option<unsafe extern "C" fn(GLint)>,
+    element: unsafe fn(GLint),
 ) {
-    let element = |i: glIndex_t| (element.unwrap())(i as GLint);
+    let element = |i: glIndex_t| element(i as GLint);
     let mut last: [c_int; 3] = [-1, -1, -1];
     let mut even: qboolean;
 
@@ -86,7 +86,7 @@ unsafe fn R_DrawStripElements(
         return;
     }
 
-    qgl!(qglBegin(GL_TRIANGLE_STRIP));
+    qgl().Begin(GL_TRIANGLE_STRIP);
 
     // prime the strip
     element(*indexes);
@@ -114,9 +114,9 @@ unsafe fn R_DrawStripElements(
             // otherwise we're done with this strip so finish it and start
             // a new one
             else {
-                qgl!(qglEnd());
+                qgl().End();
 
-                qgl!(qglBegin(GL_TRIANGLE_STRIP));
+                qgl().Begin(GL_TRIANGLE_STRIP);
                 c_begins = c_begins.wrapping_add(1);
 
                 element(ix(0));
@@ -138,9 +138,9 @@ unsafe fn R_DrawStripElements(
             // otherwise we're done with this strip so finish it and start
             // a new one
             else {
-                qgl!(qglEnd());
+                qgl().End();
 
-                qgl!(qglBegin(GL_TRIANGLE_STRIP));
+                qgl().Begin(GL_TRIANGLE_STRIP);
                 c_begins = c_begins.wrapping_add(1);
 
                 element(ix(0));
@@ -159,7 +159,7 @@ unsafe fn R_DrawStripElements(
         i += 3;
     }
 
-    qgl!(qglEnd());
+    qgl().End();
 }
 
 /*
@@ -176,7 +176,7 @@ unsafe fn R_DrawElements(numIndexes: c_int, indexes: *const glIndex_t) {
 
     // default is to use triangles if compiled vertex arrays are present
     if primitives == 0 {
-        if qglLockArraysEXT.is_some() {
+        if qgl().compiled_vertex_arrays() {
             primitives = 2;
         } else {
             primitives = 1;
@@ -184,17 +184,17 @@ unsafe fn R_DrawElements(numIndexes: c_int, indexes: *const glIndex_t) {
     }
 
     if primitives == 2 {
-        qgl!(qglDrawElements(GL_TRIANGLES, numIndexes, GL_INDEX_TYPE, indexes as *const c_void));
+        qgl().DrawElements(GL_TRIANGLES, numIndexes, GL_INDEX_TYPE, indexes as *const c_void);
         return;
     }
 
     if primitives == 1 {
-        R_DrawStripElements(numIndexes, indexes, qglArrayElement);
+        R_DrawStripElements(numIndexes, indexes, |i| qgl().ArrayElement(i));
         return;
     }
 
     if primitives == 3 {
-        R_DrawStripElements(numIndexes, indexes, Some(R_ArrayElementDiscrete));
+        R_DrawStripElements(numIndexes, indexes, R_ArrayElementDiscrete);
         return;
     }
 
@@ -256,28 +256,28 @@ Draws triangle outlines for debugging
 */
 unsafe fn DrawTris(input: *mut shaderCommands_t) {
     GL_Bind(tr.whiteImage);
-    qgl!(qglColor3f(1.0, 1.0, 1.0));
+    qgl().Color3f(1.0, 1.0, 1.0);
 
     GL_State((GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE) as c_ulong);
-    qgl!(qglDepthRange(0.0, 0.0));
+    qgl().DepthRange(0.0, 0.0);
 
-    qgl!(qglDisableClientState(GL_COLOR_ARRAY));
-    qgl!(qglDisableClientState(GL_TEXTURE_COORD_ARRAY));
+    qgl().DisableClientState(GL_COLOR_ARRAY);
+    qgl().DisableClientState(GL_TEXTURE_COORD_ARRAY);
 
-    qgl!(qglVertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void)); // padded for SIMD
+    qgl().VertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void); // padded for SIMD
 
-    if qglLockArraysEXT.is_some() {
-        qgl!(qglLockArraysEXT(0, (*input).numVertexes));
+    if qgl().compiled_vertex_arrays() {
+        qgl().LockArraysEXT(0, (*input).numVertexes);
         GLimp_LogComment(cs!("glLockArraysEXT\n") as *mut c_char);
     }
 
     R_DrawElements((*input).numIndexes, (*input).indexes.as_ptr());
 
-    if qglUnlockArraysEXT.is_some() {
-        qgl!(qglUnlockArraysEXT());
+    if qgl().compiled_vertex_arrays() {
+        qgl().UnlockArraysEXT();
         GLimp_LogComment(cs!("glUnlockArraysEXT\n") as *mut c_char);
     }
-    qgl!(qglDepthRange(0.0, 1.0));
+    qgl().DepthRange(0.0, 1.0);
 }
 
 /*
@@ -291,19 +291,19 @@ unsafe fn DrawNormals(input: *mut shaderCommands_t) {
     let mut temp: vec3_t = [0.0; 3];
 
     GL_Bind(tr.whiteImage);
-    qgl!(qglColor3f(1.0, 1.0, 1.0));
-    qgl!(qglDepthRange(0.0, 0.0)); // never occluded
+    qgl().Color3f(1.0, 1.0, 1.0);
+    qgl().DepthRange(0.0, 0.0); // never occluded
     GL_State((GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE) as c_ulong);
 
-    qgl!(qglBegin(GL_LINES));
+    qgl().Begin(GL_LINES);
     for i in 0..(*input).numVertexes as usize {
-        qgl!(qglVertex3fv((*input).xyz[i].as_ptr()));
+        qgl().Vertex3fv((*input).xyz[i].as_ptr());
         VectorMA(&(*input).xyz[i], 2.0, &(*input).normal[i], &mut temp);
-        qgl!(qglVertex3fv(temp.as_ptr()));
+        qgl().Vertex3fv(temp.as_ptr());
     }
-    qgl!(qglEnd());
+    qgl().End();
 
-    qgl!(qglDepthRange(0.0, 1.0));
+    qgl().DepthRange(0.0, 1.0);
 }
 
 /*
@@ -351,22 +351,22 @@ unsafe fn DrawMultitextured(input: *mut shaderCommands_t, stage: c_int) {
     // this is an ugly hack to work around a GeForce driver
     // bug with multitexture and clip planes
     if backEnd.viewParms.isPortal != 0 {
-        qgl!(qglPolygonMode(GL_FRONT_AND_BACK, GL_FILL));
+        qgl().PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     }
 
     //
     // base
     //
     GL_SelectTexture(0);
-    qgl!(qglTexCoordPointer(2, GL_FLOAT, 0, (*input).svars.texcoords[0].as_ptr() as *const c_void));
+    qgl().TexCoordPointer(2, GL_FLOAT, 0, (*input).svars.texcoords[0].as_ptr() as *const c_void);
     R_BindAnimatedImage(addr_of_mut!((*pStage).bundle[0]));
 
     //
     // lightmap/secondary pass
     //
     GL_SelectTexture(1);
-    qgl!(qglEnable(GL_TEXTURE_2D));
-    qgl!(qglEnableClientState(GL_TEXTURE_COORD_ARRAY));
+    qgl().Enable(GL_TEXTURE_2D);
+    qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
 
     if (*r_lightmap).integer != 0 {
         GL_TexEnv(GL_REPLACE as c_int);
@@ -374,7 +374,7 @@ unsafe fn DrawMultitextured(input: *mut shaderCommands_t, stage: c_int) {
         GL_TexEnv((*tess.shader).multitextureEnv);
     }
 
-    qgl!(qglTexCoordPointer(2, GL_FLOAT, 0, (*input).svars.texcoords[1].as_ptr() as *const c_void));
+    qgl().TexCoordPointer(2, GL_FLOAT, 0, (*input).svars.texcoords[1].as_ptr() as *const c_void);
 
     R_BindAnimatedImage(addr_of_mut!((*pStage).bundle[1]));
 
@@ -384,7 +384,7 @@ unsafe fn DrawMultitextured(input: *mut shaderCommands_t, stage: c_int) {
     // disable texturing on TEXTURE1, then select TEXTURE0
     //
     //qglDisableClientState( GL_TEXTURE_COORD_ARRAY );
-    qgl!(qglDisable(GL_TEXTURE_2D));
+    qgl().Disable(GL_TEXTURE_2D);
 
     GL_SelectTexture(0);
 }
@@ -493,11 +493,11 @@ unsafe fn ProjectDlightTexture() {
             continue;
         }
 
-        qgl!(qglEnableClientState(GL_TEXTURE_COORD_ARRAY));
-        qgl!(qglTexCoordPointer(2, GL_FLOAT, 0, texCoordsArray.as_ptr() as *const c_void));
+        qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
+        qgl().TexCoordPointer(2, GL_FLOAT, 0, texCoordsArray.as_ptr() as *const c_void);
 
-        qgl!(qglEnableClientState(GL_COLOR_ARRAY));
-        qgl!(qglColorPointer(4, GL_UNSIGNED_BYTE, 0, colorArray.as_ptr() as *const c_void));
+        qgl().EnableClientState(GL_COLOR_ARRAY);
+        qgl().ColorPointer(4, GL_UNSIGNED_BYTE, 0, colorArray.as_ptr() as *const c_void);
 
         GL_Bind(tr.dlightImage);
         // include GLS_DEPTHFUNC_EQUAL so alpha tested surfaces don't add light
@@ -521,11 +521,11 @@ Blends a fog texture on top of everything else
 ===================
 */
 unsafe fn RB_FogPass() {
-    qgl!(qglEnableClientState(GL_COLOR_ARRAY));
-    qgl!(qglColorPointer(4, GL_UNSIGNED_BYTE, 0, tess.svars.colors.as_ptr() as *const c_void));
+    qgl().EnableClientState(GL_COLOR_ARRAY);
+    qgl().ColorPointer(4, GL_UNSIGNED_BYTE, 0, tess.svars.colors.as_ptr() as *const c_void);
 
-    qgl!(qglEnableClientState(GL_TEXTURE_COORD_ARRAY));
-    qgl!(qglTexCoordPointer(2, GL_FLOAT, 0, tess.svars.texcoords[0].as_ptr() as *const c_void));
+    qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
+    qgl().TexCoordPointer(2, GL_FLOAT, 0, tess.svars.texcoords[0].as_ptr() as *const c_void);
 
     let fog: *mut fog_t = (*tr.world).fogs.add(tess.fogNum as usize);
 
@@ -830,8 +830,8 @@ unsafe fn RB_IterateStagesGeneric(input: *mut shaderCommands_t) {
         ComputeTexCoords(pStage);
 
         if setArraysOnce == 0 {
-            qgl!(qglEnableClientState(GL_COLOR_ARRAY));
-            qgl!(qglColorPointer(4, GL_UNSIGNED_BYTE, 0, (*input).svars.colors.as_ptr() as *const c_void));
+            qgl().EnableClientState(GL_COLOR_ARRAY);
+            qgl().ColorPointer(4, GL_UNSIGNED_BYTE, 0, (*input).svars.colors.as_ptr() as *const c_void);
         }
 
         //
@@ -841,7 +841,7 @@ unsafe fn RB_IterateStagesGeneric(input: *mut shaderCommands_t) {
             DrawMultitextured(input, stage);
         } else {
             if setArraysOnce == 0 {
-                qgl!(qglTexCoordPointer(2, GL_FLOAT, 0, (*input).svars.texcoords[0].as_ptr() as *const c_void));
+                qgl().TexCoordPointer(2, GL_FLOAT, 0, (*input).svars.texcoords[0].as_ptr() as *const c_void);
             }
 
             //
@@ -902,8 +902,8 @@ pub unsafe extern "C" fn RB_StageIteratorGeneric() {
 
     // set polygon offset if necessary
     if (*(*input).shader).polygonOffset != 0 {
-        qgl!(qglEnable(GL_POLYGON_OFFSET_FILL));
-        qgl!(qglPolygonOffset((*r_offsetFactor).value, (*r_offsetUnits).value));
+        qgl().Enable(GL_POLYGON_OFFSET_FILL);
+        qgl().PolygonOffset((*r_offsetFactor).value, (*r_offsetUnits).value);
     }
 
     //
@@ -914,24 +914,24 @@ pub unsafe extern "C" fn RB_StageIteratorGeneric() {
     //
     if tess.numPasses > 1 || (*(*input).shader).multitextureEnv != 0 {
         setArraysOnce = qfalse;
-        qgl!(qglDisableClientState(GL_COLOR_ARRAY));
-        qgl!(qglDisableClientState(GL_TEXTURE_COORD_ARRAY));
+        qgl().DisableClientState(GL_COLOR_ARRAY);
+        qgl().DisableClientState(GL_TEXTURE_COORD_ARRAY);
     } else {
         setArraysOnce = qtrue;
 
-        qgl!(qglEnableClientState(GL_COLOR_ARRAY));
-        qgl!(qglColorPointer(4, GL_UNSIGNED_BYTE, 0, tess.svars.colors.as_ptr() as *const c_void));
+        qgl().EnableClientState(GL_COLOR_ARRAY);
+        qgl().ColorPointer(4, GL_UNSIGNED_BYTE, 0, tess.svars.colors.as_ptr() as *const c_void);
 
-        qgl!(qglEnableClientState(GL_TEXTURE_COORD_ARRAY));
-        qgl!(qglTexCoordPointer(2, GL_FLOAT, 0, tess.svars.texcoords[0].as_ptr() as *const c_void));
+        qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
+        qgl().TexCoordPointer(2, GL_FLOAT, 0, tess.svars.texcoords[0].as_ptr() as *const c_void);
     }
 
     //
     // lock XYZ
     //
-    qgl!(qglVertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void)); // padded for SIMD
-    if qglLockArraysEXT.is_some() {
-        qgl!(qglLockArraysEXT(0, (*input).numVertexes));
+    qgl().VertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void); // padded for SIMD
+    if qgl().compiled_vertex_arrays() {
+        qgl().LockArraysEXT(0, (*input).numVertexes);
         GLimp_LogComment(cs!("glLockArraysEXT\n") as *mut c_char);
     }
 
@@ -939,8 +939,8 @@ pub unsafe extern "C" fn RB_StageIteratorGeneric() {
     // enable color and texcoord arrays after the lock if necessary
     //
     if setArraysOnce == 0 {
-        qgl!(qglEnableClientState(GL_TEXTURE_COORD_ARRAY));
-        qgl!(qglEnableClientState(GL_COLOR_ARRAY));
+        qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
+        qgl().EnableClientState(GL_COLOR_ARRAY);
     }
 
     //
@@ -968,8 +968,8 @@ pub unsafe extern "C" fn RB_StageIteratorGeneric() {
     //
     // unlock arrays
     //
-    if qglUnlockArraysEXT.is_some() {
-        qgl!(qglUnlockArraysEXT());
+    if qgl().compiled_vertex_arrays() {
+        qgl().UnlockArraysEXT();
         GLimp_LogComment(cs!("glUnlockArraysEXT\n") as *mut c_char);
     }
 
@@ -977,7 +977,7 @@ pub unsafe extern "C" fn RB_StageIteratorGeneric() {
     // reset polygon offset
     //
     if (*(*input).shader).polygonOffset != 0 {
-        qgl!(qglDisable(GL_POLYGON_OFFSET_FILL));
+        qgl().Disable(GL_POLYGON_OFFSET_FILL);
     }
 }
 
@@ -1014,15 +1014,15 @@ pub unsafe extern "C" fn RB_StageIteratorVertexLitTexture() {
     //
     // set arrays and lock
     //
-    qgl!(qglEnableClientState(GL_COLOR_ARRAY));
-    qgl!(qglEnableClientState(GL_TEXTURE_COORD_ARRAY));
+    qgl().EnableClientState(GL_COLOR_ARRAY);
+    qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
 
-    qgl!(qglColorPointer(4, GL_UNSIGNED_BYTE, 0, tess.svars.colors.as_ptr() as *const c_void));
-    qgl!(qglTexCoordPointer(2, GL_FLOAT, 16, tess.texCoords[0][0].as_ptr() as *const c_void));
-    qgl!(qglVertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void));
+    qgl().ColorPointer(4, GL_UNSIGNED_BYTE, 0, tess.svars.colors.as_ptr() as *const c_void);
+    qgl().TexCoordPointer(2, GL_FLOAT, 16, tess.texCoords[0][0].as_ptr() as *const c_void);
+    qgl().VertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void);
 
-    if qglLockArraysEXT.is_some() {
-        qgl!(qglLockArraysEXT(0, (*input).numVertexes));
+    if qgl().compiled_vertex_arrays() {
+        qgl().LockArraysEXT(0, (*input).numVertexes);
         GLimp_LogComment(cs!("glLockArraysEXT\n") as *mut c_char);
     }
 
@@ -1050,8 +1050,8 @@ pub unsafe extern "C" fn RB_StageIteratorVertexLitTexture() {
     //
     // unlock arrays
     //
-    if qglUnlockArraysEXT.is_some() {
-        qgl!(qglUnlockArraysEXT());
+    if qgl().compiled_vertex_arrays() {
+        qgl().UnlockArraysEXT();
         GLimp_LogComment(cs!("glUnlockArraysEXT\n") as *mut c_char);
     }
     let _ = shader;
@@ -1083,39 +1083,39 @@ pub unsafe extern "C" fn RB_StageIteratorLightmappedMultitexture() {
     // set color, pointers, and lock
     //
     GL_State(GLS_DEFAULT as c_ulong);
-    qgl!(qglVertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void));
+    qgl().VertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void);
 
-    qgl!(qglEnableClientState(GL_COLOR_ARRAY));
-    qgl!(qglColorPointer(4, GL_UNSIGNED_BYTE, 0, tess.constantColor255.as_ptr() as *const c_void));
+    qgl().EnableClientState(GL_COLOR_ARRAY);
+    qgl().ColorPointer(4, GL_UNSIGNED_BYTE, 0, tess.constantColor255.as_ptr() as *const c_void);
 
     //
     // select base stage
     //
     GL_SelectTexture(0);
 
-    qgl!(qglEnableClientState(GL_TEXTURE_COORD_ARRAY));
+    qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
     R_BindAnimatedImage(addr_of_mut!((**tess.xstages).bundle[0]));
-    qgl!(qglTexCoordPointer(2, GL_FLOAT, 16, tess.texCoords[0][0].as_ptr() as *const c_void));
+    qgl().TexCoordPointer(2, GL_FLOAT, 16, tess.texCoords[0][0].as_ptr() as *const c_void);
 
     //
     // configure second stage
     //
     GL_SelectTexture(1);
-    qgl!(qglEnable(GL_TEXTURE_2D));
+    qgl().Enable(GL_TEXTURE_2D);
     if (*r_lightmap).integer != 0 {
         GL_TexEnv(GL_REPLACE as c_int);
     } else {
         GL_TexEnv(GL_MODULATE as c_int);
     }
     R_BindAnimatedImage(addr_of_mut!((**tess.xstages).bundle[1]));
-    qgl!(qglEnableClientState(GL_TEXTURE_COORD_ARRAY));
-    qgl!(qglTexCoordPointer(2, GL_FLOAT, 16, tess.texCoords[0][1].as_ptr() as *const c_void));
+    qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
+    qgl().TexCoordPointer(2, GL_FLOAT, 16, tess.texCoords[0][1].as_ptr() as *const c_void);
 
     //
     // lock arrays
     //
-    if qglLockArraysEXT.is_some() {
-        qgl!(qglLockArraysEXT(0, (*input).numVertexes));
+    if qgl().compiled_vertex_arrays() {
+        qgl().LockArraysEXT(0, (*input).numVertexes);
         GLimp_LogComment(cs!("glLockArraysEXT\n") as *mut c_char);
     }
 
@@ -1124,8 +1124,8 @@ pub unsafe extern "C" fn RB_StageIteratorLightmappedMultitexture() {
     //
     // disable texturing on TEXTURE1, then select TEXTURE0
     //
-    qgl!(qglDisable(GL_TEXTURE_2D));
-    qgl!(qglDisableClientState(GL_TEXTURE_COORD_ARRAY));
+    qgl().Disable(GL_TEXTURE_2D);
+    qgl().DisableClientState(GL_TEXTURE_COORD_ARRAY);
 
     GL_SelectTexture(0);
 
@@ -1146,8 +1146,8 @@ pub unsafe extern "C" fn RB_StageIteratorLightmappedMultitexture() {
     //
     // unlock arrays
     //
-    if qglUnlockArraysEXT.is_some() {
-        qgl!(qglUnlockArraysEXT());
+    if qgl().compiled_vertex_arrays() {
+        qgl().UnlockArraysEXT();
         GLimp_LogComment(cs!("glUnlockArraysEXT\n") as *mut c_char);
     }
 }

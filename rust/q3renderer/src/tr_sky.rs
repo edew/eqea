@@ -330,20 +330,20 @@ unsafe fn DrawSkySide(image: *mut image_t, mins: &[c_int; 2], maxs: &[c_int; 2])
 
     let mut t = mins[1] + HALF_SKY_SUBDIVISIONS;
     while t < maxs[1] + HALF_SKY_SUBDIVISIONS {
-        qgl!(qglBegin(GL_TRIANGLE_STRIP));
+        qgl().Begin(GL_TRIANGLE_STRIP);
 
         let mut s = mins[0] + HALF_SKY_SUBDIVISIONS;
         while s <= maxs[0] + HALF_SKY_SUBDIVISIONS {
             let (tu, su) = (t as usize, s as usize);
-            qgl!(qglTexCoord2fv(s_skyTexCoords[tu][su].as_ptr()));
-            qgl!(qglVertex3fv(s_skyPoints[tu][su].as_ptr()));
+            qgl().TexCoord2fv(s_skyTexCoords[tu][su].as_ptr());
+            qgl().Vertex3fv(s_skyPoints[tu][su].as_ptr());
 
-            qgl!(qglTexCoord2fv(s_skyTexCoords[tu + 1][su].as_ptr()));
-            qgl!(qglVertex3fv(s_skyPoints[tu + 1][su].as_ptr()));
+            qgl().TexCoord2fv(s_skyTexCoords[tu + 1][su].as_ptr());
+            qgl().Vertex3fv(s_skyPoints[tu + 1][su].as_ptr());
             s += 1;
         }
 
-        qgl!(qglEnd());
+        qgl().End();
         t += 1;
     }
 }
@@ -649,26 +649,26 @@ pub unsafe extern "C" fn RB_StageIteratorSky() {
     // front of everything to allow developers to see how
     // much sky is getting sucked in
     if (*r_showsky).integer != 0 {
-        qgl!(qglDepthRange(0.0, 0.0));
+        qgl().DepthRange(0.0, 0.0);
     } else {
-        qgl!(qglDepthRange(1.0, 1.0));
+        qgl().DepthRange(1.0, 1.0);
     }
 
     // draw the outer skybox
     if !(*tess.shader).sky.outerbox[0].is_null() && (*tess.shader).sky.outerbox[0] != tr.defaultImage {
-        qgl!(qglColor3f(tr.identityLight, tr.identityLight, tr.identityLight));
+        qgl().Color3f(tr.identityLight, tr.identityLight, tr.identityLight);
 
-        qgl!(qglPushMatrix());
+        qgl().PushMatrix();
         GL_State(0);
-        qgl!(qglTranslatef(
+        qgl().Translatef(
             backEnd.viewParms.or.origin[0],
             backEnd.viewParms.or.origin[1],
             backEnd.viewParms.or.origin[2]
-        ));
+        );
 
         DrawSkyBox(tess.shader);
 
-        qgl!(qglPopMatrix());
+        qgl().PopMatrix();
     }
 
     // generate the vertexes for all the clouds, which will be drawn
@@ -680,7 +680,7 @@ pub unsafe extern "C" fn RB_StageIteratorSky() {
     // draw the inner skybox
 
     // back to normal depth range
-    qgl!(qglDepthRange(0.0, 1.0));
+    qgl().DepthRange(0.0, 1.0);
 
     // note that sky was drawn so we will draw a sun later
     backEnd.skyRenderedThisView = qtrue;

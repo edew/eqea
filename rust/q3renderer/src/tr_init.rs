@@ -3,9 +3,8 @@
 //! cvar registration, R_Init, screenshots and levelshots, the default GL
 //! state, gfxinfo, RE_Shutdown and GetRefAPI.
 //!
-//! The extension pointers qglMultiTexCoord2fARB, qglActiveTextureARB,
-//! qglClientActiveTextureARB, qglLockArraysEXT and qglUnlockArraysEXT that
-//! tr_init.c defines are defined by q3sdl here; this module only reads them.
+//! The extension pointers tr_init.c defines (qglActiveTextureARB & co.) are
+//! `Gl::multitexture` and `Gl::compiled_vertex_arrays` here.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 //!
@@ -221,7 +220,7 @@ unsafe fn InitOpenGL() {
         Q_strlwr(renderer_buffer.as_mut_ptr());
 
         // OpenGL driver constants
-        qgl!(qglGetIntegerv(GL_MAX_TEXTURE_SIZE as GLenum, &mut temp));
+        qgl().GetIntegerv(GL_MAX_TEXTURE_SIZE as GLenum, &mut temp);
         glConfig.maxTextureSize = temp;
 
         // stubbed or broken drivers may have reported 0...
@@ -246,7 +245,7 @@ pub(crate) unsafe fn GL_CheckErrors() {
     let err: c_int;
     let mut s: [c_char; 64] = [0; 64];
 
-    err = qgl!(qglGetError()) as c_int;
+    err = qgl().GetError() as c_int;
     if err == GL_NO_ERROR as c_int {
         return;
     }
@@ -388,7 +387,7 @@ pub(crate) unsafe fn RB_TakeScreenshot(x: c_int, y: c_int, width: c_int, height:
     *buffer.add(15) = (height >> 8) as byte;
     *buffer.add(16) = 24; // pixel size
 
-    qgl!(qglReadPixels(
+    qgl().ReadPixels(
         x,
         y,
         width,
@@ -396,7 +395,7 @@ pub(crate) unsafe fn RB_TakeScreenshot(x: c_int, y: c_int, width: c_int, height:
         GL_RGB as GLenum,
         GL_UNSIGNED_BYTE as GLenum,
         buffer.add(18) as *mut c_void
-    ));
+    );
 
     // swap rgb to bgr
     c = 18 + width * height * 3;
@@ -429,7 +428,7 @@ pub(crate) unsafe fn RB_TakeScreenshotJPEG(x: c_int, y: c_int, width: c_int, hei
     buffer = ri!(Hunk_AllocateTempMemory(glConfig.vidWidth.wrapping_mul(glConfig.vidHeight).wrapping_mul(4)))
         as *mut byte;
 
-    qgl!(qglReadPixels(
+    qgl().ReadPixels(
         x,
         y,
         width,
@@ -437,7 +436,7 @@ pub(crate) unsafe fn RB_TakeScreenshotJPEG(x: c_int, y: c_int, width: c_int, hei
         GL_RGBA as GLenum,
         GL_UNSIGNED_BYTE as GLenum,
         buffer as *mut c_void
-    ));
+    );
 
     // gamma correct
     if tr.overbrightBits > 0 {
@@ -592,7 +591,7 @@ pub(crate) unsafe fn R_LevelShot() {
     *buffer.add(14) = 128;
     *buffer.add(16) = 24; // pixel size
 
-    qgl!(qglReadPixels(
+    qgl().ReadPixels(
         0,
         0,
         glConfig.vidWidth,
@@ -600,7 +599,7 @@ pub(crate) unsafe fn R_LevelShot() {
         GL_RGB as GLenum,
         GL_UNSIGNED_BYTE as GLenum,
         source as *mut c_void
-    ));
+    );
 
     // resample from source
     xScale = glConfig.vidWidth as f32 / 512.0f32;
@@ -777,44 +776,44 @@ pub(crate) unsafe extern "C" fn R_ScreenShotJPEG_f() {
 ** GL_SetDefaultState
 */
 pub(crate) unsafe fn GL_SetDefaultState() {
-    qgl!(qglClearDepth(1.0f32 as GLclampd));
+    qgl().ClearDepth(1.0f32 as GLclampd);
 
-    qgl!(qglCullFace(GL_FRONT as GLenum));
+    qgl().CullFace(GL_FRONT as GLenum);
 
-    qgl!(qglColor4f(1.0, 1.0, 1.0, 1.0));
+    qgl().Color4f(1.0, 1.0, 1.0, 1.0);
 
     // initialize downstream texture unit if we're running
     // in a multitexture environment
-    if qglActiveTextureARB.is_some() {
+    if qgl().multitexture() {
         GL_SelectTexture(1);
         GL_TextureMode((*r_textureMode).string);
         GL_TexEnv(GL_MODULATE as c_int);
-        qgl!(qglDisable(GL_TEXTURE_2D as GLenum));
+        qgl().Disable(GL_TEXTURE_2D as GLenum);
         GL_SelectTexture(0);
     }
 
-    qgl!(qglEnable(GL_TEXTURE_2D as GLenum));
+    qgl().Enable(GL_TEXTURE_2D as GLenum);
     GL_TextureMode((*r_textureMode).string);
     GL_TexEnv(GL_MODULATE as c_int);
 
-    qgl!(qglShadeModel(GL_SMOOTH as GLenum));
-    qgl!(qglDepthFunc(GL_LEQUAL as GLenum));
+    qgl().ShadeModel(GL_SMOOTH as GLenum);
+    qgl().DepthFunc(GL_LEQUAL as GLenum);
 
     // the vertex array is always enabled, but the color and texture
     // arrays are enabled and disabled around the compiled vertex array call
-    qgl!(qglEnableClientState(GL_VERTEX_ARRAY as GLenum));
+    qgl().EnableClientState(GL_VERTEX_ARRAY as GLenum);
 
     //
     // make sure our GL state vector is set correctly
     //
     glState.glStateBits = (GLS_DEPTHTEST_DISABLE | GLS_DEPTHMASK_TRUE) as c_ulong;
 
-    qgl!(qglPolygonMode(GL_FRONT_AND_BACK as GLenum, GL_FILL as GLenum));
-    qgl!(qglDepthMask(GL_TRUE as GLboolean));
-    qgl!(qglDisable(GL_DEPTH_TEST as GLenum));
-    qgl!(qglEnable(GL_SCISSOR_TEST as GLenum));
-    qgl!(qglDisable(GL_CULL_FACE as GLenum));
-    qgl!(qglDisable(GL_BLEND as GLenum));
+    qgl().PolygonMode(GL_FRONT_AND_BACK as GLenum, GL_FILL as GLenum);
+    qgl().DepthMask(GL_TRUE as GLboolean);
+    qgl().Disable(GL_DEPTH_TEST as GLenum);
+    qgl().Enable(GL_SCISSOR_TEST as GLenum);
+    qgl().Disable(GL_CULL_FACE as GLenum);
+    qgl().Disable(GL_BLEND as GLenum);
 }
 
 /*
@@ -864,7 +863,7 @@ unsafe extern "C" fn GfxInfo_f() {
         ri_printf!(PRINT_ALL, "rendering primitives: ");
         primitives = (*r_primitives).integer;
         if primitives == 0 {
-            if qglLockArraysEXT.is_some() {
+            if qgl().compiled_vertex_arrays() {
                 primitives = 2;
             } else {
                 primitives = 1;
@@ -884,8 +883,8 @@ unsafe extern "C" fn GfxInfo_f() {
     ri_printf!(PRINT_ALL, "texturemode: %s\n", (*r_textureMode).string);
     ri_printf!(PRINT_ALL, "picmip: %d\n", (*r_picmip).integer);
     ri_printf!(PRINT_ALL, "texture bits: %d\n", (*r_texturebits).integer);
-    ri_printf!(PRINT_ALL, "multitexture: %s\n", enablestrings[qglActiveTextureARB.is_some() as usize]);
-    ri_printf!(PRINT_ALL, "compiled vertex arrays: %s\n", enablestrings[qglLockArraysEXT.is_some() as usize]);
+    ri_printf!(PRINT_ALL, "multitexture: %s\n", enablestrings[qgl().multitexture() as usize]);
+    ri_printf!(PRINT_ALL, "compiled vertex arrays: %s\n", enablestrings[qgl().compiled_vertex_arrays() as usize]);
     ri_printf!(PRINT_ALL, "texenv add: %s\n", enablestrings[(glConfig.textureEnvAddAvailable != 0) as usize]);
     ri_printf!(PRINT_ALL, "compressed textures: %s\n", enablestrings[(glConfig.textureCompression != TC_NONE) as usize]);
     if (*r_vertexLight).integer != 0 {
@@ -1135,7 +1134,7 @@ pub(crate) unsafe fn R_Init() {
 
     R_InitFreeType();
 
-    err = qgl!(qglGetError()) as c_int;
+    err = qgl().GetError() as c_int;
     if err != GL_NO_ERROR as c_int {
         ri_printf!(PRINT_ALL, "glGetError() = 0x%x\n", err);
     }

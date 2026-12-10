@@ -68,12 +68,12 @@ pub(crate) unsafe fn R_RenderShadowEdges() {
             // if it doesn't share the edge with another front facing
             // triangle, it is a sil edge
             if hit[1] == 0 {
-                qgl!(qglBegin(GL_TRIANGLE_STRIP));
-                qgl!(qglVertex3fv(tess.xyz[i as usize].as_ptr()));
-                qgl!(qglVertex3fv(tess.xyz[(i + tess.numVertexes) as usize].as_ptr()));
-                qgl!(qglVertex3fv(tess.xyz[i2 as usize].as_ptr()));
-                qgl!(qglVertex3fv(tess.xyz[(i2 + tess.numVertexes) as usize].as_ptr()));
-                qgl!(qglEnd());
+                qgl().Begin(GL_TRIANGLE_STRIP);
+                qgl().Vertex3fv(tess.xyz[i as usize].as_ptr());
+                qgl().Vertex3fv(tess.xyz[(i + tess.numVertexes) as usize].as_ptr());
+                qgl().Vertex3fv(tess.xyz[i2 as usize].as_ptr());
+                qgl().Vertex3fv(tess.xyz[(i2 + tess.numVertexes) as usize].as_ptr());
+                qgl().End();
                 c_edges += 1;
             } else {
                 c_rejected += 1;
@@ -151,41 +151,41 @@ pub(crate) unsafe fn RB_ShadowTessEnd() {
     // draw the silhouette edges
 
     GL_Bind(tr.whiteImage);
-    qgl!(qglEnable(GL_CULL_FACE));
+    qgl().Enable(GL_CULL_FACE);
     GL_State((GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO) as c_ulong);
-    qgl!(qglColor3f(0.2f32, 0.2f32, 0.2f32));
+    qgl().Color3f(0.2f32, 0.2f32, 0.2f32);
 
     // don't write to the color buffer
-    qgl!(qglColorMask(GL_FALSE as GLboolean, GL_FALSE as GLboolean, GL_FALSE as GLboolean, GL_FALSE as GLboolean));
+    qgl().ColorMask(GL_FALSE as GLboolean, GL_FALSE as GLboolean, GL_FALSE as GLboolean, GL_FALSE as GLboolean);
 
-    qgl!(qglEnable(GL_STENCIL_TEST));
-    qgl!(qglStencilFunc(GL_ALWAYS, 1, 255));
+    qgl().Enable(GL_STENCIL_TEST);
+    qgl().StencilFunc(GL_ALWAYS, 1, 255);
 
     // mirrors have the culling order reversed
     if backEnd.viewParms.isMirror != 0 {
-        qgl!(qglCullFace(GL_FRONT));
-        qgl!(qglStencilOp(GL_KEEP, GL_KEEP, GL_INCR));
+        qgl().CullFace(GL_FRONT);
+        qgl().StencilOp(GL_KEEP, GL_KEEP, GL_INCR);
 
         R_RenderShadowEdges();
 
-        qgl!(qglCullFace(GL_BACK));
-        qgl!(qglStencilOp(GL_KEEP, GL_KEEP, GL_DECR));
+        qgl().CullFace(GL_BACK);
+        qgl().StencilOp(GL_KEEP, GL_KEEP, GL_DECR);
 
         R_RenderShadowEdges();
     } else {
-        qgl!(qglCullFace(GL_BACK));
-        qgl!(qglStencilOp(GL_KEEP, GL_KEEP, GL_INCR));
+        qgl().CullFace(GL_BACK);
+        qgl().StencilOp(GL_KEEP, GL_KEEP, GL_INCR);
 
         R_RenderShadowEdges();
 
-        qgl!(qglCullFace(GL_FRONT));
-        qgl!(qglStencilOp(GL_KEEP, GL_KEEP, GL_DECR));
+        qgl().CullFace(GL_FRONT);
+        qgl().StencilOp(GL_KEEP, GL_KEEP, GL_DECR);
 
         R_RenderShadowEdges();
     }
 
     // reenable writing to the color buffer
-    qgl!(qglColorMask(GL_TRUE as GLboolean, GL_TRUE as GLboolean, GL_TRUE as GLboolean, GL_TRUE as GLboolean));
+    qgl().ColorMask(GL_TRUE as GLboolean, GL_TRUE as GLboolean, GL_TRUE as GLboolean, GL_TRUE as GLboolean);
 }
 
 /// RB_ShadowFinish: darken everything that is is a shadow volume. We have
@@ -198,31 +198,31 @@ pub(crate) unsafe fn RB_ShadowFinish() {
     if glConfig.stencilBits < 4 {
         return;
     }
-    qgl!(qglEnable(GL_STENCIL_TEST));
-    qgl!(qglStencilFunc(GL_NOTEQUAL, 0, 255));
+    qgl().Enable(GL_STENCIL_TEST);
+    qgl().StencilFunc(GL_NOTEQUAL, 0, 255);
 
-    qgl!(qglDisable(GL_CLIP_PLANE0));
-    qgl!(qglDisable(GL_CULL_FACE));
+    qgl().Disable(GL_CLIP_PLANE0);
+    qgl().Disable(GL_CULL_FACE);
 
     GL_Bind(tr.whiteImage);
 
-    qgl!(qglLoadIdentity());
+    qgl().LoadIdentity();
 
-    qgl!(qglColor3f(0.6f32, 0.6f32, 0.6f32));
+    qgl().Color3f(0.6f32, 0.6f32, 0.6f32);
     GL_State((GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO) as c_ulong);
 
     //	qglColor3f( 1, 0, 0 );
     //	GL_State( GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO );
 
-    qgl!(qglBegin(GL_QUADS));
-    qgl!(qglVertex3f(-100.0, 100.0, -10.0));
-    qgl!(qglVertex3f(100.0, 100.0, -10.0));
-    qgl!(qglVertex3f(100.0, -100.0, -10.0));
-    qgl!(qglVertex3f(-100.0, -100.0, -10.0));
-    qgl!(qglEnd());
+    qgl().Begin(GL_QUADS);
+    qgl().Vertex3f(-100.0, 100.0, -10.0);
+    qgl().Vertex3f(100.0, 100.0, -10.0);
+    qgl().Vertex3f(100.0, -100.0, -10.0);
+    qgl().Vertex3f(-100.0, -100.0, -10.0);
+    qgl().End();
 
-    qgl!(qglColor4f(1.0, 1.0, 1.0, 1.0));
-    qgl!(qglDisable(GL_STENCIL_TEST));
+    qgl().Color4f(1.0, 1.0, 1.0, 1.0);
+    qgl().Disable(GL_STENCIL_TEST);
 }
 
 pub(crate) unsafe fn RB_ProjectionShadowDeform() {

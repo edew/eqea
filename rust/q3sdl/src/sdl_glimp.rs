@@ -19,8 +19,8 @@ use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 use sdl3_sys::everything::*;
 
 use crate::engine::*;
-use crate::linux_qgl::{qglGetIntegerv, qglGetString, QGL_EnableLogging, QGL_Init, QGL_Shutdown};
-use crate::linux_qgl::{qglActiveTextureARB, qglClientActiveTextureARB, qglLockArraysEXT, qglMultiTexCoord2fARB, qglUnlockArraysEXT};
+use crate::linux_qgl::{QGL_EnableLogging, QGL_Init, QGL_Shutdown};
+use q3vk::Gl;
 use crate::sdl_input::IN_Shutdown;
 
 /// `sizeof` of an array, without a reference to the static it is in
@@ -126,7 +126,7 @@ unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
     glConfig.depthBits = 24;
     glConfig.stencilBits = 8;
     glConfig.isFullscreen = fullscreen as _;
-    (ri.Printf.unwrap())(PRINT_ALL, c"GL_RENDERER: %s\n".as_ptr(), (qglGetString.unwrap())(GL_RENDERER) as *const c_char);
+    (ri.Printf.unwrap())(PRINT_ALL, c"GL_RENDERER: %s\n".as_ptr(), q3vk::get_string(GL_RENDERER) as *const c_char);
     RSERR_OK
 }
 
@@ -194,10 +194,6 @@ fn has_ext(ext: &[u8], name: &str) -> bool {
     ext.windows(name.len()).any(|w| w.eq_ignore_ascii_case(name.as_bytes()))
 }
 
-unsafe fn GLW_GetProcAddress(name: *const c_char) -> *const c_void {
-    qvk_get_proc_address(name)
-}
-
 /// GLW_InitExtensions: the extensions linux_glimp.c used, chosen the same way.
 pub unsafe fn GLW_InitExtensions() {
     let ext = std::ffi::CStr::from_ptr(addr_of!(glConfig.extensions_string) as *const c_char).to_bytes();
@@ -235,25 +231,17 @@ pub unsafe fn GLW_InitExtensions() {
         (ri.Printf.unwrap())(PRINT_ALL, c"...GL_EXT_texture_env_add not found\n".as_ptr());
     }
 
-    // GL_ARB_multitexture
-    qglMultiTexCoord2fARB = None;
-    qglActiveTextureARB = None;
-    qglClientActiveTextureARB = None;
+    // GL_ARB_multitexture (q3vk has the functions; the cvars and the
+    // texture units decide)
+    let mut multitexture = false;
     if has_ext(ext, "GL_ARB_multitexture") {
         if (*r_ext_multitexture).value != 0.0 {
-            qglMultiTexCoord2fARB = std::mem::transmute(GLW_GetProcAddress(c"glMultiTexCoord2fARB".as_ptr()));
-            qglActiveTextureARB = std::mem::transmute(GLW_GetProcAddress(c"glActiveTextureARB".as_ptr()));
-            qglClientActiveTextureARB = std::mem::transmute(GLW_GetProcAddress(c"glClientActiveTextureARB".as_ptr()));
-            if (*addr_of!(qglActiveTextureARB)).is_some() {
-                (qglGetIntegerv.unwrap())(GL_MAX_ACTIVE_TEXTURES_ARB, addr_of_mut!(glConfig.maxActiveTextures));
-                if glConfig.maxActiveTextures > 1 {
-                    (ri.Printf.unwrap())(PRINT_ALL, c"...using GL_ARB_multitexture\n".as_ptr());
-                } else {
-                    qglMultiTexCoord2fARB = None;
-                    qglActiveTextureARB = None;
-                    qglClientActiveTextureARB = None;
-                    (ri.Printf.unwrap())(PRINT_ALL, c"...not using GL_ARB_multitexture, < 2 texture units\n".as_ptr());
-                }
+            q3vk::VULKAN.GetIntegerv(GL_MAX_ACTIVE_TEXTURES_ARB, addr_of_mut!(glConfig.maxActiveTextures));
+            if glConfig.maxActiveTextures > 1 {
+                multitexture = true;
+                (ri.Printf.unwrap())(PRINT_ALL, c"...using GL_ARB_multitexture\n".as_ptr());
+            } else {
+                (ri.Printf.unwrap())(PRINT_ALL, c"...not using GL_ARB_multitexture, < 2 texture units\n".as_ptr());
             }
         } else {
             (ri.Printf.unwrap())(PRINT_ALL, c"...ignoring GL_ARB_multitexture\n".as_ptr());
@@ -263,20 +251,18 @@ pub unsafe fn GLW_InitExtensions() {
     }
 
     // GL_EXT_compiled_vertex_array
+    let mut compiled_vertex_arrays = false;
     if has_ext(ext, "GL_EXT_compiled_vertex_array") {
         if (*r_ext_compiled_vertex_array).value != 0.0 {
             (ri.Printf.unwrap())(PRINT_ALL, c"...using GL_EXT_compiled_vertex_array\n".as_ptr());
-            qglLockArraysEXT = std::mem::transmute(GLW_GetProcAddress(c"glLockArraysEXT".as_ptr()));
-            qglUnlockArraysEXT = std::mem::transmute(GLW_GetProcAddress(c"glUnlockArraysEXT".as_ptr()));
-            if (*addr_of!(qglLockArraysEXT)).is_none() || (*addr_of!(qglUnlockArraysEXT)).is_none() {
-                (ri.Error.unwrap())(ERR_FATAL, c"bad getprocaddress".as_ptr());
-            }
+            compiled_vertex_arrays = true;
         } else {
             (ri.Printf.unwrap())(PRINT_ALL, c"...ignoring GL_EXT_compiled_vertex_array\n".as_ptr());
         }
     } else {
         (ri.Printf.unwrap())(PRINT_ALL, c"...GL_EXT_compiled_vertex_array not found\n".as_ptr());
     }
+    q3vk::set_extensions(multitexture, compiled_vertex_arrays);
 }
 
 /// strlen(s), for a NUL-terminated string in a char array
@@ -334,15 +320,15 @@ pub unsafe extern "C" fn GLimp_Init() {
     let renderer = addr_of_mut!(glConfig.renderer_string) as *mut c_char;
     let version = addr_of_mut!(glConfig.version_string) as *mut c_char;
     let extensions = addr_of_mut!(glConfig.extensions_string) as *mut c_char;
-    Q_strncpyz(vendor, (qglGetString.unwrap())(GL_VENDOR) as *const c_char, arr_len(addr_of!(glConfig.vendor_string)) as c_int);
-    Q_strncpyz(renderer, (qglGetString.unwrap())(GL_RENDERER) as *const c_char, arr_len(addr_of!(glConfig.renderer_string)) as c_int);
+    Q_strncpyz(vendor, q3vk::get_string(GL_VENDOR) as *const c_char, arr_len(addr_of!(glConfig.vendor_string)) as c_int);
+    Q_strncpyz(renderer, q3vk::get_string(GL_RENDERER) as *const c_char, arr_len(addr_of!(glConfig.renderer_string)) as c_int);
     if *renderer != 0 && *renderer.add(cstrlen(renderer) - 1) == b'\n' as c_char {
         *renderer.add(cstrlen(renderer) - 1) = 0;
     }
-    Q_strncpyz(version, (qglGetString.unwrap())(GL_VERSION) as *const c_char, arr_len(addr_of!(glConfig.version_string)) as c_int);
+    Q_strncpyz(version, q3vk::get_string(GL_VERSION) as *const c_char, arr_len(addr_of!(glConfig.version_string)) as c_int);
     Q_strncpyz(
         extensions,
-        (qglGetString.unwrap())(GL_EXTENSIONS) as *const c_char,
+        q3vk::get_string(GL_EXTENSIONS) as *const c_char,
         arr_len(addr_of!(glConfig.extensions_string)) as c_int,
     );
 

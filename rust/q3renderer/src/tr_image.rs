@@ -231,8 +231,8 @@ pub unsafe extern "C" fn GL_TextureMode(string: *const c_char) {
         let glt = tr.images[i as usize];
         if (*glt).mipmap != 0 {
             GL_Bind(glt);
-            qgl!(qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min as f32));
-            qgl!(qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max as f32));
+            qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min as f32);
+            qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max as f32);
         }
         i += 1;
     }
@@ -732,7 +732,7 @@ unsafe fn Upload32(
         // copy or resample data as appropriate for first MIP level
         if scaled_width == width && scaled_height == height {
             if mipmap == 0 {
-                qgl!(qglTexImage2D(
+                qgl().TexImage2D(
                     GL_TEXTURE_2D,
                     0,
                     internalFormat as GLint,
@@ -742,7 +742,7 @@ unsafe fn Upload32(
                     GL_RGBA,
                     GL_UNSIGNED_BYTE,
                     data as *const c_void
-                ));
+                );
                 *pUploadWidth = scaled_width;
                 *pUploadHeight = scaled_height;
                 *format = internalFormat as c_int;
@@ -780,7 +780,7 @@ unsafe fn Upload32(
         *pUploadHeight = scaled_height;
         *format = internalFormat as c_int;
 
-        qgl!(qglTexImage2D(
+        qgl().TexImage2D(
             GL_TEXTURE_2D,
             0,
             internalFormat as GLint,
@@ -790,7 +790,7 @@ unsafe fn Upload32(
             GL_RGBA,
             GL_UNSIGNED_BYTE,
             scaledBuffer as *const c_void
-        ));
+        );
 
         if mipmap != 0 {
             let mut miplevel: c_int = 0;
@@ -815,7 +815,7 @@ unsafe fn Upload32(
                     );
                 }
 
-                qgl!(qglTexImage2D(
+                qgl().TexImage2D(
                     GL_TEXTURE_2D,
                     miplevel,
                     internalFormat as GLint,
@@ -825,18 +825,18 @@ unsafe fn Upload32(
                     GL_RGBA,
                     GL_UNSIGNED_BYTE,
                     scaledBuffer as *const c_void
-                ));
+                );
             }
         }
     }
     // done:
 
     if mipmap != 0 {
-        qgl!(qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min as f32));
-        qgl!(qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max as f32));
+        qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min as f32);
+        qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max as f32);
     } else {
-        qgl!(qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR as f32));
-        qgl!(qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR as f32));
+        qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR as f32);
+        qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR as f32);
     }
 
     GL_CheckErrors();
@@ -893,13 +893,13 @@ pub unsafe extern "C" fn R_CreateImage(
     (*image).wrapClampMode = glWrapClampMode;
 
     // lightmaps are always allocated on TMU 1
-    if qglActiveTextureARB.is_some() && isLightmap != 0 {
+    if qgl().multitexture() && isLightmap != 0 {
         (*image).TMU = 1;
     } else {
         (*image).TMU = 0;
     }
 
-    if qglActiveTextureARB.is_some() {
+    if qgl().multitexture() {
         GL_SelectTexture((*image).TMU);
     }
 
@@ -917,10 +917,10 @@ pub unsafe extern "C" fn R_CreateImage(
         addr_of_mut!((*image).uploadHeight),
     );
 
-    qgl!(qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, glWrapClampMode as f32));
-    qgl!(qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, glWrapClampMode as f32));
+    qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, glWrapClampMode as f32);
+    qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, glWrapClampMode as f32);
 
-    qgl!(qglBindTexture(GL_TEXTURE_2D, 0));
+    qgl().BindTexture(GL_TEXTURE_2D, 0);
 
     if (*image).TMU == 1 {
         GL_SelectTexture(0);
@@ -2013,7 +2013,7 @@ unsafe fn R_CreateFogImage() {
     borderColor[2] = 1.0;
     borderColor[3] = 1.0;
 
-    qgl!(qglTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, borderColor.as_ptr()));
+    qgl().TexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, borderColor.as_ptr());
 }
 
 /*
@@ -2186,7 +2186,7 @@ R_DeleteTextures
 pub(crate) unsafe fn R_DeleteTextures() {
     let mut i: c_int = 0;
     while i < tr.numImages {
-        qgl!(qglDeleteTextures(1, addr_of!((*tr.images[i as usize]).texnum)));
+        qgl().DeleteTextures(1, addr_of!((*tr.images[i as usize]).texnum));
         i += 1;
     }
     Com_Memset(addr_of_mut!(tr.images) as *mut c_void, 0, size_of::<[*mut image_t; MAX_DRAWIMAGES as usize]>());
@@ -2194,15 +2194,14 @@ pub(crate) unsafe fn R_DeleteTextures() {
     tr.numImages = 0;
 
     Com_Memset(addr_of_mut!(glState.currenttextures) as *mut c_void, 0, size_of::<[c_int; 2]>());
-    if qglBindTexture.is_some() {
-        if qglActiveTextureARB.is_some() {
-            GL_SelectTexture(1);
-            qgl!(qglBindTexture(GL_TEXTURE_2D, 0));
-            GL_SelectTexture(0);
-            qgl!(qglBindTexture(GL_TEXTURE_2D, 0));
-        } else {
-            qgl!(qglBindTexture(GL_TEXTURE_2D, 0));
-        }
+    // (the C checks qglBindTexture, which is always there when this runs)
+    if qgl().multitexture() {
+        GL_SelectTexture(1);
+        qgl().BindTexture(GL_TEXTURE_2D, 0);
+        GL_SelectTexture(0);
+        qgl().BindTexture(GL_TEXTURE_2D, 0);
+    } else {
+        qgl().BindTexture(GL_TEXTURE_2D, 0);
     }
 }
 

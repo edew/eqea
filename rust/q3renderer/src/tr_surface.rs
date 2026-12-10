@@ -293,14 +293,14 @@ pub(crate) unsafe fn RB_SurfaceBeam() {
 
     GL_State((GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE) as c_ulong);
 
-    qgl!(qglColor3f(1.0, 0.0, 0.0));
+    qgl().Color3f(1.0, 0.0, 0.0);
 
-    qgl!(qglBegin(GL_TRIANGLE_STRIP));
+    qgl().Begin(GL_TRIANGLE_STRIP);
     for i in 0..=NUM_BEAM_SEGS {
-        qgl!(qglVertex3fv(start_points[i % NUM_BEAM_SEGS].as_ptr()));
-        qgl!(qglVertex3fv(end_points[i % NUM_BEAM_SEGS].as_ptr()));
+        qgl().Vertex3fv(start_points[i % NUM_BEAM_SEGS].as_ptr());
+        qgl().Vertex3fv(end_points[i % NUM_BEAM_SEGS].as_ptr());
     }
-    qgl!(qglEnd());
+    qgl().End();
 }
 
 //================================================================================
@@ -873,19 +873,19 @@ NULL MODEL
 /// debugging
 pub(crate) unsafe fn RB_SurfaceAxis() {
     GL_Bind(tr.whiteImage);
-    qgl!(qglLineWidth(3.0));
-    qgl!(qglBegin(GL_LINES));
-    qgl!(qglColor3f(1.0, 0.0, 0.0));
-    qgl!(qglVertex3f(0.0, 0.0, 0.0));
-    qgl!(qglVertex3f(16.0, 0.0, 0.0));
-    qgl!(qglColor3f(0.0, 1.0, 0.0));
-    qgl!(qglVertex3f(0.0, 0.0, 0.0));
-    qgl!(qglVertex3f(0.0, 16.0, 0.0));
-    qgl!(qglColor3f(0.0, 0.0, 1.0));
-    qgl!(qglVertex3f(0.0, 0.0, 0.0));
-    qgl!(qglVertex3f(0.0, 0.0, 16.0));
-    qgl!(qglEnd());
-    qgl!(qglLineWidth(1.0));
+    qgl().LineWidth(3.0);
+    qgl().Begin(GL_LINES);
+    qgl().Color3f(1.0, 0.0, 0.0);
+    qgl().Vertex3f(0.0, 0.0, 0.0);
+    qgl().Vertex3f(16.0, 0.0, 0.0);
+    qgl().Color3f(0.0, 1.0, 0.0);
+    qgl().Vertex3f(0.0, 0.0, 0.0);
+    qgl().Vertex3f(0.0, 16.0, 0.0);
+    qgl().Color3f(0.0, 0.0, 1.0);
+    qgl().Vertex3f(0.0, 0.0, 0.0);
+    qgl().Vertex3f(0.0, 0.0, 16.0);
+    qgl().End();
+    qgl().LineWidth(1.0);
 }
 
 //===========================================================================

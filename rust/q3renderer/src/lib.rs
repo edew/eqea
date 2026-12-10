@@ -8,13 +8,9 @@
 //! glState, ri, the r_* cvars and R_GetModeInfo (q3sdl's GLimp), and what
 //! the tests read.
 //!
-//! The renderer draws through the qgl* function pointers (OpenGL 1.x),
-//! which rust/q3sdl's linux_qgl.rs defines and points at rust/q3vk (GL on
-//! Vulkan); this crate only declares them (`platform`). So are the five
-//! extension pointers (qglActiveTextureARB, qglClientActiveTextureARB,
-//! qglMultiTexCoord2fARB, qglLockArraysEXT, qglUnlockArraysEXT) that
-//! tr_init.c defines as tentative (common) definitions: q3sdl defines them
-//! too, and in Rust a symbol is defined once. JPEGs are decoded by
+//! The renderer draws through rust/q3vk's `Gl` trait (OpenGL 1.x on
+//! Vulkan; `platform::qgl()`), which the platform layer can swap for
+//! r_logFile's logger and the tests for their recorder. JPEGs are decoded by
 //! rust/q3jpeg-dec.
 //!
 //! Part of the GPL Quake III Arena source port: GNU General Public License,
