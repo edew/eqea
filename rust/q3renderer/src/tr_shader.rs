@@ -48,7 +48,6 @@ use crate::tr_shade::{
     RB_StageIteratorGeneric, RB_StageIteratorLightmappedMultitexture, RB_StageIteratorVertexLitTexture,
 };
 use crate::tr_sky::{RB_StageIteratorSky, R_InitSkyTexCoords};
-use q3shared::q_math::VectorNormalize;
 use q3shared::q_shared::{
     COM_Compress, COM_DefaultExtension, COM_ParseExt, COM_StripExtension, Q_stricmp, Q_stricmpn, Q_strncpyz,
     SkipBracedSection, SkipRestOfLine,
@@ -1243,23 +1242,15 @@ unsafe fn ParseShader(r: &mut Renderer, text: *mut *mut c_char) -> qboolean {
             SkipRestOfLine(text);
             continue;
         }
-        // sun parms
+        // sun parms: the colour and intensity are for q3map; the direction
+        // lights entities when the map has no light grid
         else if is!(token, "q3map_sun") {
             let mut a: f32;
             let mut b: f32;
 
-            token = COM_ParseExt(text, qfalse);
-            r.tr.sunLight[0] = atof(token) as f32;
-            token = COM_ParseExt(text, qfalse);
-            r.tr.sunLight[1] = atof(token) as f32;
-            token = COM_ParseExt(text, qfalse);
-            r.tr.sunLight[2] = atof(token) as f32;
-
-            VectorNormalize(r.tr.sunLight.as_mut_ptr());
-
-            token = COM_ParseExt(text, qfalse);
-            a = atof(token) as f32;
-            VectorScale(addr_of_mut!(r.tr.sunLight), a, addr_of_mut!(r.tr.sunLight));
+            for _ in 0..4 {
+                COM_ParseExt(text, qfalse);
+            }
 
             token = COM_ParseExt(text, qfalse);
             a = atof(token) as f32;
@@ -2600,7 +2591,6 @@ unsafe fn CreateInternalShaders(r: &mut Renderer) {
 
 unsafe fn CreateExternalShaders(r: &mut Renderer) {
     r.tr.projectionShadowShader = R_FindShader(r, cs!("projectionShadow"), LIGHTMAP_NONE, qtrue);
-    r.tr.sunShader = R_FindShader(r, cs!("sun"), LIGHTMAP_NONE, qtrue);
 }
 
 pub(crate) unsafe fn R_InitShaders(r: &mut Renderer) {

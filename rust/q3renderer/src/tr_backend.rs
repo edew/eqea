@@ -353,9 +353,6 @@ pub(crate) unsafe fn RB_BeginDrawingView(r: &mut Renderer) {
 
     glState.faceCulling = -1; // force face culling to set next time
 
-    // we will only draw a sun if there was sky rendered in this view
-    r.backEnd.skyRenderedThisView = qfalse;
-
     // clip to the plane of the portal
     if r.backEnd.viewParms.isPortal != 0 {
         let mut plane = [0f32; 4];

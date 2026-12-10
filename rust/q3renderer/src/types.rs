@@ -1428,7 +1428,6 @@ pub struct backEndState_t {
     pub pc: backEndCounters_t,
     pub isHyperspace: qboolean,
     pub currentEntity: *mut trRefEntity_t,
-    pub skyRenderedThisView: qboolean,
     pub projection2D: qboolean,
     pub color2D: [byte; 4usize],
     pub vertexes2D: qboolean,
@@ -1446,12 +1445,10 @@ const _: () = {
     ["Offset of field: backEndState_t::isHyperspace"][::std::mem::offset_of!(backEndState_t, isHyperspace) - 1100usize];
     ["Offset of field: backEndState_t::currentEntity"]
         [::std::mem::offset_of!(backEndState_t, currentEntity) - 1104usize];
-    ["Offset of field: backEndState_t::skyRenderedThisView"]
-        [::std::mem::offset_of!(backEndState_t, skyRenderedThisView) - 1112usize];
-    ["Offset of field: backEndState_t::projection2D"][::std::mem::offset_of!(backEndState_t, projection2D) - 1116usize];
-    ["Offset of field: backEndState_t::color2D"][::std::mem::offset_of!(backEndState_t, color2D) - 1120usize];
-    ["Offset of field: backEndState_t::vertexes2D"][::std::mem::offset_of!(backEndState_t, vertexes2D) - 1124usize];
-    ["Offset of field: backEndState_t::entity2D"][::std::mem::offset_of!(backEndState_t, entity2D) - 1128usize];
+    ["Offset of field: backEndState_t::projection2D"][::std::mem::offset_of!(backEndState_t, projection2D) - 1112usize];
+    ["Offset of field: backEndState_t::color2D"][::std::mem::offset_of!(backEndState_t, color2D) - 1116usize];
+    ["Offset of field: backEndState_t::vertexes2D"][::std::mem::offset_of!(backEndState_t, vertexes2D) - 1120usize];
+    ["Offset of field: backEndState_t::entity2D"][::std::mem::offset_of!(backEndState_t, entity2D) - 1124usize];
 };
 impl Default for backEndState_t {
     fn default() -> Self {
@@ -1484,7 +1481,6 @@ pub struct trGlobals_t {
     pub defaultShader: *mut shader_t,
     pub shadowShader: *mut shader_t,
     pub projectionShadowShader: *mut shader_t,
-    pub sunShader: *mut shader_t,
     pub numLightmaps: ::std::ffi::c_int,
     pub lightmaps: [*mut image_t; 256usize],
     pub currentEntity: *mut trRefEntity_t,
@@ -1499,7 +1495,6 @@ pub struct trGlobals_t {
     pub or: orientationr_t,
     pub refdef: trRefdef_t,
     pub viewCluster: ::std::ffi::c_int,
-    pub sunLight: vec3_t,
     pub sunDirection: vec3_t,
     pub pc: frontEndCounters_t,
     pub frontEndMsec: ::std::ffi::c_int,
@@ -1521,7 +1516,7 @@ pub struct trGlobals_t {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of trGlobals_t"][::std::mem::size_of::<trGlobals_t>() - 320256usize];
+    ["Size of trGlobals_t"][::std::mem::size_of::<trGlobals_t>() - 320232usize];
     ["Alignment of trGlobals_t"][::std::mem::align_of::<trGlobals_t>() - 8usize];
     ["Offset of field: trGlobals_t::registered"][::std::mem::offset_of!(trGlobals_t, registered) - 0usize];
     ["Offset of field: trGlobals_t::visCount"][::std::mem::offset_of!(trGlobals_t, visCount) - 4usize];
@@ -1544,44 +1539,42 @@ const _: () = {
     ["Offset of field: trGlobals_t::shadowShader"][::std::mem::offset_of!(trGlobals_t, shadowShader) - 352usize];
     ["Offset of field: trGlobals_t::projectionShadowShader"]
         [::std::mem::offset_of!(trGlobals_t, projectionShadowShader) - 360usize];
-    ["Offset of field: trGlobals_t::sunShader"][::std::mem::offset_of!(trGlobals_t, sunShader) - 368usize];
-    ["Offset of field: trGlobals_t::numLightmaps"][::std::mem::offset_of!(trGlobals_t, numLightmaps) - 376usize];
-    ["Offset of field: trGlobals_t::lightmaps"][::std::mem::offset_of!(trGlobals_t, lightmaps) - 384usize];
-    ["Offset of field: trGlobals_t::currentEntity"][::std::mem::offset_of!(trGlobals_t, currentEntity) - 2432usize];
-    ["Offset of field: trGlobals_t::worldEntity"][::std::mem::offset_of!(trGlobals_t, worldEntity) - 2440usize];
+    ["Offset of field: trGlobals_t::numLightmaps"][::std::mem::offset_of!(trGlobals_t, numLightmaps) - 368usize];
+    ["Offset of field: trGlobals_t::lightmaps"][::std::mem::offset_of!(trGlobals_t, lightmaps) - 376usize];
+    ["Offset of field: trGlobals_t::currentEntity"][::std::mem::offset_of!(trGlobals_t, currentEntity) - 2424usize];
+    ["Offset of field: trGlobals_t::worldEntity"][::std::mem::offset_of!(trGlobals_t, worldEntity) - 2432usize];
     ["Offset of field: trGlobals_t::currentEntityNum"]
-        [::std::mem::offset_of!(trGlobals_t, currentEntityNum) - 2632usize];
+        [::std::mem::offset_of!(trGlobals_t, currentEntityNum) - 2624usize];
     ["Offset of field: trGlobals_t::shiftedEntityNum"]
-        [::std::mem::offset_of!(trGlobals_t, shiftedEntityNum) - 2636usize];
-    ["Offset of field: trGlobals_t::currentModel"][::std::mem::offset_of!(trGlobals_t, currentModel) - 2640usize];
-    ["Offset of field: trGlobals_t::viewParms"][::std::mem::offset_of!(trGlobals_t, viewParms) - 2648usize];
-    ["Offset of field: trGlobals_t::identityLight"][::std::mem::offset_of!(trGlobals_t, identityLight) - 3140usize];
+        [::std::mem::offset_of!(trGlobals_t, shiftedEntityNum) - 2628usize];
+    ["Offset of field: trGlobals_t::currentModel"][::std::mem::offset_of!(trGlobals_t, currentModel) - 2632usize];
+    ["Offset of field: trGlobals_t::viewParms"][::std::mem::offset_of!(trGlobals_t, viewParms) - 2640usize];
+    ["Offset of field: trGlobals_t::identityLight"][::std::mem::offset_of!(trGlobals_t, identityLight) - 3132usize];
     ["Offset of field: trGlobals_t::identityLightByte"]
-        [::std::mem::offset_of!(trGlobals_t, identityLightByte) - 3144usize];
-    ["Offset of field: trGlobals_t::overbrightBits"][::std::mem::offset_of!(trGlobals_t, overbrightBits) - 3148usize];
-    ["Offset of field: trGlobals_t::or"][::std::mem::offset_of!(trGlobals_t, or) - 3152usize];
-    ["Offset of field: trGlobals_t::refdef"][::std::mem::offset_of!(trGlobals_t, refdef) - 3280usize];
-    ["Offset of field: trGlobals_t::viewCluster"][::std::mem::offset_of!(trGlobals_t, viewCluster) - 3720usize];
-    ["Offset of field: trGlobals_t::sunLight"][::std::mem::offset_of!(trGlobals_t, sunLight) - 3724usize];
-    ["Offset of field: trGlobals_t::sunDirection"][::std::mem::offset_of!(trGlobals_t, sunDirection) - 3736usize];
-    ["Offset of field: trGlobals_t::pc"][::std::mem::offset_of!(trGlobals_t, pc) - 3748usize];
-    ["Offset of field: trGlobals_t::frontEndMsec"][::std::mem::offset_of!(trGlobals_t, frontEndMsec) - 3808usize];
-    ["Offset of field: trGlobals_t::models"][::std::mem::offset_of!(trGlobals_t, models) - 3816usize];
-    ["Offset of field: trGlobals_t::numModels"][::std::mem::offset_of!(trGlobals_t, numModels) - 12008usize];
-    ["Offset of field: trGlobals_t::numImages"][::std::mem::offset_of!(trGlobals_t, numImages) - 12012usize];
-    ["Offset of field: trGlobals_t::images"][::std::mem::offset_of!(trGlobals_t, images) - 12016usize];
-    ["Offset of field: trGlobals_t::numShaders"][::std::mem::offset_of!(trGlobals_t, numShaders) - 28400usize];
-    ["Offset of field: trGlobals_t::shaders"][::std::mem::offset_of!(trGlobals_t, shaders) - 28408usize];
-    ["Offset of field: trGlobals_t::sortedShaders"][::std::mem::offset_of!(trGlobals_t, sortedShaders) - 159480usize];
-    ["Offset of field: trGlobals_t::numSkins"][::std::mem::offset_of!(trGlobals_t, numSkins) - 290552usize];
-    ["Offset of field: trGlobals_t::skins"][::std::mem::offset_of!(trGlobals_t, skins) - 290560usize];
-    ["Offset of field: trGlobals_t::sinTable"][::std::mem::offset_of!(trGlobals_t, sinTable) - 298752usize];
-    ["Offset of field: trGlobals_t::squareTable"][::std::mem::offset_of!(trGlobals_t, squareTable) - 302848usize];
-    ["Offset of field: trGlobals_t::triangleTable"][::std::mem::offset_of!(trGlobals_t, triangleTable) - 306944usize];
-    ["Offset of field: trGlobals_t::sawToothTable"][::std::mem::offset_of!(trGlobals_t, sawToothTable) - 311040usize];
+        [::std::mem::offset_of!(trGlobals_t, identityLightByte) - 3136usize];
+    ["Offset of field: trGlobals_t::overbrightBits"][::std::mem::offset_of!(trGlobals_t, overbrightBits) - 3140usize];
+    ["Offset of field: trGlobals_t::or"][::std::mem::offset_of!(trGlobals_t, or) - 3144usize];
+    ["Offset of field: trGlobals_t::refdef"][::std::mem::offset_of!(trGlobals_t, refdef) - 3272usize];
+    ["Offset of field: trGlobals_t::viewCluster"][::std::mem::offset_of!(trGlobals_t, viewCluster) - 3712usize];
+    ["Offset of field: trGlobals_t::sunDirection"][::std::mem::offset_of!(trGlobals_t, sunDirection) - 3716usize];
+    ["Offset of field: trGlobals_t::pc"][::std::mem::offset_of!(trGlobals_t, pc) - 3728usize];
+    ["Offset of field: trGlobals_t::frontEndMsec"][::std::mem::offset_of!(trGlobals_t, frontEndMsec) - 3788usize];
+    ["Offset of field: trGlobals_t::models"][::std::mem::offset_of!(trGlobals_t, models) - 3792usize];
+    ["Offset of field: trGlobals_t::numModels"][::std::mem::offset_of!(trGlobals_t, numModels) - 11984usize];
+    ["Offset of field: trGlobals_t::numImages"][::std::mem::offset_of!(trGlobals_t, numImages) - 11988usize];
+    ["Offset of field: trGlobals_t::images"][::std::mem::offset_of!(trGlobals_t, images) - 11992usize];
+    ["Offset of field: trGlobals_t::numShaders"][::std::mem::offset_of!(trGlobals_t, numShaders) - 28376usize];
+    ["Offset of field: trGlobals_t::shaders"][::std::mem::offset_of!(trGlobals_t, shaders) - 28384usize];
+    ["Offset of field: trGlobals_t::sortedShaders"][::std::mem::offset_of!(trGlobals_t, sortedShaders) - 159456usize];
+    ["Offset of field: trGlobals_t::numSkins"][::std::mem::offset_of!(trGlobals_t, numSkins) - 290528usize];
+    ["Offset of field: trGlobals_t::skins"][::std::mem::offset_of!(trGlobals_t, skins) - 290536usize];
+    ["Offset of field: trGlobals_t::sinTable"][::std::mem::offset_of!(trGlobals_t, sinTable) - 298728usize];
+    ["Offset of field: trGlobals_t::squareTable"][::std::mem::offset_of!(trGlobals_t, squareTable) - 302824usize];
+    ["Offset of field: trGlobals_t::triangleTable"][::std::mem::offset_of!(trGlobals_t, triangleTable) - 306920usize];
+    ["Offset of field: trGlobals_t::sawToothTable"][::std::mem::offset_of!(trGlobals_t, sawToothTable) - 311016usize];
     ["Offset of field: trGlobals_t::inverseSawToothTable"]
-        [::std::mem::offset_of!(trGlobals_t, inverseSawToothTable) - 315136usize];
-    ["Offset of field: trGlobals_t::fogTable"][::std::mem::offset_of!(trGlobals_t, fogTable) - 319232usize];
+        [::std::mem::offset_of!(trGlobals_t, inverseSawToothTable) - 315112usize];
+    ["Offset of field: trGlobals_t::fogTable"][::std::mem::offset_of!(trGlobals_t, fogTable) - 319208usize];
 };
 impl Default for trGlobals_t {
     fn default() -> Self {

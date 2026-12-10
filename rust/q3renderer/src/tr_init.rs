@@ -91,7 +91,6 @@ pub(crate) static r_ignorehwgamma: CvarCell = CvarCell::new();
 pub(crate) static r_measureOverdraw: CvarCell = CvarCell::new();
 pub(crate) static r_inGameVideo: CvarCell = CvarCell::new();
 pub(crate) static r_fastsky: CvarCell = CvarCell::new();
-pub(crate) static r_drawSun: CvarCell = CvarCell::new();
 pub(crate) static r_dynamiclight: CvarCell = CvarCell::new();
 pub(crate) static r_dlightBacks: CvarCell = CvarCell::new();
 pub(crate) static r_lodbias: CvarCell = CvarCell::new();
@@ -986,7 +985,6 @@ pub(crate) unsafe fn R_Register() {
     r_ignoreGLErrors.set(cvar_get(cs!("r_ignoreGLErrors"), cs!("1"), CVAR_ARCHIVE));
     r_fastsky.set(cvar_get(cs!("r_fastsky"), cs!("0"), CVAR_ARCHIVE));
     r_inGameVideo.set(cvar_get(cs!("r_inGameVideo"), cs!("1"), CVAR_ARCHIVE));
-    r_drawSun.set(cvar_get(cs!("r_drawSun"), cs!("0"), CVAR_ARCHIVE));
     r_dynamiclight.set(cvar_get(cs!("r_dynamiclight"), cs!("1"), CVAR_ARCHIVE));
     r_dlightBacks.set(cvar_get(cs!("r_dlightBacks"), cs!("1"), CVAR_ARCHIVE));
     r_finish.set(cvar_get(cs!("r_finish"), cs!("0"), CVAR_ARCHIVE));

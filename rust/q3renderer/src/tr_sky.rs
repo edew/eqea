@@ -1,7 +1,10 @@
 //! tr_sky.c: the sky: the sky triangles in `tess` are projected onto the
 //! six sides of a box around the viewer to find which blocks of each side
 //! to draw (the outer box, drawn directly), and the cloud layers are
-//! tesselated into `tess` for the generic stage iterator; plus the sun.
+//! tesselated into `tess` for the generic stage iterator.
+//!
+//! RB_DrawSun is not here: 1.32 never draws the sun (its call in
+//! RB_RenderDrawSurfList is #if 0'd out).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
@@ -666,9 +669,6 @@ pub unsafe fn RB_StageIteratorSky(r: &mut Renderer) {
 
     // back to normal depth range
     qgl().DepthRange(0.0, 1.0);
-
-    // note that sky was drawn so we will draw a sun later
-    r.backEnd.skyRenderedThisView = qtrue;
 }
 
 use std::mem::size_of_val;
