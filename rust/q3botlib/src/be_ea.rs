@@ -5,25 +5,29 @@
 
 use std::ffi::{c_char, c_int};
 
-use crate::l_memory::{FreeMemory, GetClearedHunkMemory};
 use crate::shared::*;
 
 const MAX_USERMOVE: f32 = 400.0;
+/// The C's value, which is also ACTION_CROUCH's: a bot that crouched last
+/// frame can't jump this one, as in 1.32.
 const ACTION_JUMPEDLASTFRAME: c_int = 128;
 
-/// be_ea.c's globals: the subsystem's state, taken from
-/// [`EASTATE`] by its entry points and passed down as the last parameter.
+/// be_ea.c's globals: one input per client, built by EA_Setup.
 pub struct EaState {
-    pub botinputs: *mut bot_input_t,
+    pub botinputs: Vec<bot_input_t>,
 }
 
-impl EaState {
-    pub const fn new() -> Self {
-        EaState { botinputs: null_mut() }
-    }
-}
+pub static EASTATE: q3shared::global::Global<EaState> =
+    q3shared::global::Global::new(EaState { botinputs: Vec::new() });
 
-pub static EASTATE: q3shared::global::Global<EaState> = q3shared::global::Global::new(EaState::new());
+/// `client`'s input. Every be_ea.c function is an entry point that takes
+/// this one short borrow and calls nothing that comes back in.
+#[inline(always)]
+fn input(client: c_int) -> &'static mut bot_input_t {
+    // SAFETY: see above; the engine's thread only
+    let eastate = unsafe { EASTATE.get() };
+    &mut eastate.botinputs[client as usize]
+}
 
 unsafe fn command(client: c_int, cmd: *mut c_char) {
     botimport().BotClientCommand(client, cmd);
@@ -37,255 +41,125 @@ pub(crate) unsafe fn EA_SayTeam(client: c_int, str_: *mut c_char) {
     command(client, va!(c"say_team %s".as_ptr(), str_));
 }
 
-#[inline]
-unsafe fn bi(client: c_int, eastate: &mut EaState) -> *mut bot_input_t {
-    eastate.botinputs.offset(client as isize)
-}
-
-pub(crate) unsafe fn ea_gesture(client: c_int, eastate: &mut EaState) {
-    (*bi(client, eastate)).actionflags |= ACTION_GESTURE;
-}
-
-/// `ea_gesture` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_Gesture(client: c_int) {
-    ea_gesture(client, crate::be_ea::EASTATE.get())
-}
-
 pub(crate) unsafe fn EA_Command(client: c_int, command_: *mut c_char) {
     command(client, command_);
 }
 
-pub(crate) unsafe fn ea_select_weapon(client: c_int, weapon: c_int, eastate: &mut EaState) {
-    (*bi(client, eastate)).weapon = weapon;
+pub(crate) fn EA_Action(client: c_int, action: c_int) {
+    input(client).actionflags |= action;
 }
 
-/// `ea_select_weapon` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_SelectWeapon(client: c_int, weapon: c_int) {
-    ea_select_weapon(client, weapon, crate::be_ea::EASTATE.get())
+pub(crate) fn EA_Gesture(client: c_int) {
+    EA_Action(client, ACTION_GESTURE);
 }
 
-pub(crate) unsafe fn ea_attack(client: c_int, eastate: &mut EaState) {
-    (*bi(client, eastate)).actionflags |= ACTION_ATTACK;
+pub(crate) fn EA_Attack(client: c_int) {
+    EA_Action(client, ACTION_ATTACK);
 }
 
-/// `ea_attack` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_Attack(client: c_int) {
-    ea_attack(client, crate::be_ea::EASTATE.get())
+pub(crate) fn EA_Talk(client: c_int) {
+    EA_Action(client, ACTION_TALK);
 }
 
-pub(crate) unsafe fn ea_talk(client: c_int, eastate: &mut EaState) {
-    (*bi(client, eastate)).actionflags |= ACTION_TALK;
+pub(crate) fn EA_Use(client: c_int) {
+    EA_Action(client, ACTION_USE);
 }
 
-/// `ea_talk` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_Talk(client: c_int) {
-    ea_talk(client, crate::be_ea::EASTATE.get())
+pub(crate) fn EA_Respawn(client: c_int) {
+    EA_Action(client, ACTION_RESPAWN);
 }
 
-pub(crate) unsafe fn ea_use(client: c_int, eastate: &mut EaState) {
-    (*bi(client, eastate)).actionflags |= ACTION_USE;
+pub(crate) fn EA_Crouch(client: c_int) {
+    EA_Action(client, ACTION_CROUCH);
 }
 
-/// `ea_use` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_Use(client: c_int) {
-    ea_use(client, crate::be_ea::EASTATE.get())
+pub(crate) fn EA_Walk(client: c_int) {
+    EA_Action(client, ACTION_WALK);
 }
 
-pub(crate) unsafe fn ea_respawn(client: c_int, eastate: &mut EaState) {
-    (*bi(client, eastate)).actionflags |= ACTION_RESPAWN;
+pub(crate) fn EA_MoveUp(client: c_int) {
+    EA_Action(client, ACTION_MOVEUP);
 }
 
-/// `ea_respawn` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_Respawn(client: c_int) {
-    ea_respawn(client, crate::be_ea::EASTATE.get())
+pub(crate) fn EA_MoveDown(client: c_int) {
+    EA_Action(client, ACTION_MOVEDOWN);
 }
 
-pub(crate) unsafe fn ea_jump(client: c_int, eastate: &mut EaState) {
-    let bi = bi(client, eastate);
-    if (*bi).actionflags & ACTION_JUMPEDLASTFRAME != 0 {
-        (*bi).actionflags &= !ACTION_JUMP;
+pub(crate) fn EA_MoveForward(client: c_int) {
+    EA_Action(client, ACTION_MOVEFORWARD);
+}
+
+pub(crate) fn EA_MoveBack(client: c_int) {
+    EA_Action(client, ACTION_MOVEBACK);
+}
+
+pub(crate) fn EA_MoveLeft(client: c_int) {
+    EA_Action(client, ACTION_MOVELEFT);
+}
+
+pub(crate) fn EA_MoveRight(client: c_int) {
+    EA_Action(client, ACTION_MOVERIGHT);
+}
+
+pub(crate) fn EA_SelectWeapon(client: c_int, weapon: c_int) {
+    input(client).weapon = weapon;
+}
+
+/// Set `flag`, unless the bot jumped last frame: then clear it.
+fn jump_flag(client: c_int, flag: c_int) {
+    let bi = input(client);
+    if bi.actionflags & ACTION_JUMPEDLASTFRAME != 0 {
+        bi.actionflags &= !flag;
     } else {
-        (*bi).actionflags |= ACTION_JUMP;
+        bi.actionflags |= flag;
     }
 }
 
-/// `ea_jump` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_Jump(client: c_int) {
-    ea_jump(client, crate::be_ea::EASTATE.get())
+pub(crate) fn EA_Jump(client: c_int) {
+    jump_flag(client, ACTION_JUMP);
 }
 
-pub(crate) unsafe fn ea_delayed_jump(client: c_int, eastate: &mut EaState) {
-    let bi = bi(client, eastate);
-    if (*bi).actionflags & ACTION_JUMPEDLASTFRAME != 0 {
-        (*bi).actionflags &= !ACTION_DELAYEDJUMP;
-    } else {
-        (*bi).actionflags |= ACTION_DELAYEDJUMP;
-    }
+pub(crate) fn EA_DelayedJump(client: c_int) {
+    jump_flag(client, ACTION_DELAYEDJUMP);
 }
 
-/// `ea_delayed_jump` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_DelayedJump(client: c_int) {
-    ea_delayed_jump(client, crate::be_ea::EASTATE.get())
-}
-
-pub(crate) unsafe fn ea_crouch(client: c_int, eastate: &mut EaState) {
-    (*bi(client, eastate)).actionflags |= ACTION_CROUCH;
-}
-
-/// `ea_crouch` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_Crouch(client: c_int) {
-    ea_crouch(client, crate::be_ea::EASTATE.get())
-}
-
-pub(crate) unsafe fn ea_walk(client: c_int, eastate: &mut EaState) {
-    (*bi(client, eastate)).actionflags |= ACTION_WALK;
-}
-
-/// `ea_walk` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_Walk(client: c_int) {
-    ea_walk(client, crate::be_ea::EASTATE.get())
-}
-
-pub(crate) unsafe fn ea_action(client: c_int, action: c_int, eastate: &mut EaState) {
-    (*bi(client, eastate)).actionflags |= action;
-}
-
-/// `ea_action` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_Action(client: c_int, action: c_int) {
-    ea_action(client, action, crate::be_ea::EASTATE.get())
-}
-
-pub(crate) unsafe fn ea_move_up(client: c_int, eastate: &mut EaState) {
-    (*bi(client, eastate)).actionflags |= ACTION_MOVEUP;
-}
-
-/// `ea_move_up` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_MoveUp(client: c_int) {
-    ea_move_up(client, crate::be_ea::EASTATE.get())
-}
-
-pub(crate) unsafe fn ea_move_down(client: c_int, eastate: &mut EaState) {
-    (*bi(client, eastate)).actionflags |= ACTION_MOVEDOWN;
-}
-
-/// `ea_move_down` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_MoveDown(client: c_int) {
-    ea_move_down(client, crate::be_ea::EASTATE.get())
-}
-
-pub(crate) unsafe fn ea_move_forward(client: c_int, eastate: &mut EaState) {
-    (*bi(client, eastate)).actionflags |= ACTION_MOVEFORWARD;
-}
-
-/// `ea_move_forward` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_MoveForward(client: c_int) {
-    ea_move_forward(client, crate::be_ea::EASTATE.get())
-}
-
-pub(crate) unsafe fn ea_move_back(client: c_int, eastate: &mut EaState) {
-    (*bi(client, eastate)).actionflags |= ACTION_MOVEBACK;
-}
-
-/// `ea_move_back` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_MoveBack(client: c_int) {
-    ea_move_back(client, crate::be_ea::EASTATE.get())
-}
-
-pub(crate) unsafe fn ea_move_left(client: c_int, eastate: &mut EaState) {
-    (*bi(client, eastate)).actionflags |= ACTION_MOVELEFT;
-}
-
-/// `ea_move_left` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_MoveLeft(client: c_int) {
-    ea_move_left(client, crate::be_ea::EASTATE.get())
-}
-
-pub(crate) unsafe fn ea_move_right(client: c_int, eastate: &mut EaState) {
-    (*bi(client, eastate)).actionflags |= ACTION_MOVERIGHT;
-}
-
-/// `ea_move_right` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_MoveRight(client: c_int) {
-    ea_move_right(client, crate::be_ea::EASTATE.get())
-}
-
-pub(crate) unsafe fn ea_move(client: c_int, dir: *mut f32, mut speed: f32, eastate: &mut EaState) {
-    let bi = bi(client, eastate);
-    VectorCopy(dir, (*bi).dir.as_mut_ptr());
-    //cap speed
-    if speed > MAX_USERMOVE {
-        speed = MAX_USERMOVE;
-    } else if speed < -MAX_USERMOVE {
-        speed = -MAX_USERMOVE;
-    }
-    (*bi).speed = speed;
-}
-
-/// `ea_move` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn EA_Move(client: c_int, dir: *mut f32, speed: f32) {
-    ea_move(client, dir, speed, crate::be_ea::EASTATE.get())
+    let bi = input(client);
+    bi.dir = *(dir as *const [f32; 3]);
+    bi.speed = speed.clamp(-MAX_USERMOVE, MAX_USERMOVE);
 }
 
-pub(crate) unsafe fn ea_view(client: c_int, viewangles: *mut f32, eastate: &mut EaState) {
-    VectorCopy(viewangles, (*bi(client, eastate)).viewangles.as_mut_ptr());
-}
-
-/// `ea_view` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn EA_View(client: c_int, viewangles: *mut f32) {
-    ea_view(client, viewangles, crate::be_ea::EASTATE.get())
+    input(client).viewangles = *(viewangles as *const [f32; 3]);
 }
 
 pub(crate) fn EA_EndRegular(_client: c_int, _thinktime: f32) {}
 
-pub(crate) unsafe fn ea_get_input(client: c_int, thinktime: f32, input: *mut bot_input_t, eastate: &mut EaState) {
-    let bi = bi(client, eastate);
-    (*bi).thinktime = thinktime;
-    std::ptr::copy(bi, input, 1);
+pub(crate) unsafe fn EA_GetInput(client: c_int, thinktime: f32, out: *mut bot_input_t) {
+    let bi = input(client);
+    bi.thinktime = thinktime;
+    *out = *bi;
 }
 
-/// `ea_get_input` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_GetInput(client: c_int, thinktime: f32, input: *mut bot_input_t) {
-    ea_get_input(client, thinktime, input, crate::be_ea::EASTATE.get())
+pub(crate) fn EA_ResetInput(client: c_int) {
+    let bi = input(client);
+    let jumped = bi.actionflags & ACTION_JUMP != 0;
+    *bi = bot_input_t {
+        actionflags: if jumped { ACTION_JUMPEDLASTFRAME } else { 0 },
+        viewangles: bi.viewangles,
+        weapon: bi.weapon,
+        ..Default::default()
+    };
 }
 
-pub(crate) unsafe fn ea_reset_input(client: c_int, eastate: &mut EaState) {
-    let bi = bi(client, eastate);
-    (*bi).actionflags &= !ACTION_JUMPEDLASTFRAME;
-
-    (*bi).thinktime = 0.0;
-    VectorClear((*bi).dir.as_mut_ptr());
-    (*bi).speed = 0.0;
-    let jumped = (*bi).actionflags & ACTION_JUMP;
-    (*bi).actionflags = 0;
-    if jumped != 0 {
-        (*bi).actionflags |= ACTION_JUMPEDLASTFRAME;
-    }
-}
-
-/// `ea_reset_input` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_ResetInput(client: c_int) {
-    ea_reset_input(client, crate::be_ea::EASTATE.get())
-}
-
-pub(crate) unsafe fn ea_setup(eastate: &mut EaState) -> c_int {
-    //initialize the bot inputs
-    eastate.botinputs = GetClearedHunkMemory(
-        (botlibglobals.maxclients() as usize).wrapping_mul(std::mem::size_of::<bot_input_t>()) as _,
-    ) as *mut bot_input_t;
+pub(crate) fn EA_Setup() -> c_int {
+    let maxclients = botlibglobals.maxclients() as usize;
+    // SAFETY: an entry point (BotLibSetup)
+    unsafe { EASTATE.get() }.botinputs = vec![bot_input_t::default(); maxclients];
     BLERR_NOERROR
 }
 
-/// `ea_setup` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_Setup() -> c_int {
-    ea_setup(crate::be_ea::EASTATE.get())
-}
-
-pub(crate) unsafe fn ea_shutdown(eastate: &mut EaState) {
-    FreeMemory(eastate.botinputs as _);
-    eastate.botinputs = null_mut();
-}
-
-/// `ea_shutdown` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn EA_Shutdown() {
-    ea_shutdown(crate::be_ea::EASTATE.get())
+pub(crate) fn EA_Shutdown() {
+    // SAFETY: an entry point (BotLibShutdown)
+    unsafe { EASTATE.get() }.botinputs = Vec::new();
 }
