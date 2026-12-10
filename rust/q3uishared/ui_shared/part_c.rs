@@ -40,7 +40,7 @@ pub unsafe extern "C" fn Item_Text_Wrapped_Paint(item: *mut itemDef_t) {
         if (*item).cvar.is_null() {
             return;
         } else {
-            (*DC).getCVarString.unwrap()((*item).cvar, text.as_mut_ptr(), core::mem::size_of::<[c_char; 1024]>() as c_int);
+            (*sh().DC).getCVarString.unwrap()((*item).cvar, text.as_mut_ptr(), core::mem::size_of::<[c_char; 1024]>() as c_int);
             textPtr = text.as_ptr();
         }
     } else {
@@ -63,12 +63,12 @@ pub unsafe extern "C" fn Item_Text_Wrapped_Paint(item: *mut itemDef_t) {
         // the 1024-byte buff; stop at the buffer.
         strncpy(buff.as_mut_ptr(), start, ((n + 1) as usize).min(1024));
         buff[(n as usize).min(1023)] = 0;
-        (*DC).drawText.unwrap()(x, y, (*item).textscale, color.as_mut_ptr(), buff.as_ptr(), 0.0, 0, (*item).textStyle);
+        (*sh().DC).drawText.unwrap()(x, y, (*item).textscale, color.as_mut_ptr(), buff.as_ptr(), 0.0, 0, (*item).textStyle);
         y += height.wrapping_add(5) as f32;
         start = start.offset(n + 1);
         p = strchr(p.add(1), b'\r' as c_int);
     }
-    (*DC).drawText.unwrap()(x, y, (*item).textscale, color.as_mut_ptr(), start, 0.0, 0, (*item).textStyle);
+    (*sh().DC).drawText.unwrap()(x, y, (*item).textscale, color.as_mut_ptr(), start, 0.0, 0, (*item).textStyle);
 }
 
 pub unsafe extern "C" fn Item_Text_Paint(item: *mut itemDef_t) {
@@ -91,7 +91,7 @@ pub unsafe extern "C" fn Item_Text_Paint(item: *mut itemDef_t) {
         if (*item).cvar.is_null() {
             return;
         } else {
-            (*DC).getCVarString.unwrap()((*item).cvar, text.as_mut_ptr(), core::mem::size_of::<[c_char; 1024]>() as c_int);
+            (*sh().DC).getCVarString.unwrap()((*item).cvar, text.as_mut_ptr(), core::mem::size_of::<[c_char; 1024]>() as c_int);
             textPtr = text.as_ptr();
         }
     } else {
@@ -110,7 +110,7 @@ pub unsafe extern "C" fn Item_Text_Paint(item: *mut itemDef_t) {
     //FIXME: this is a fucking mess
     // (the C has the shadowed/outlined text drawing here commented out)
 
-    (*DC).drawText.unwrap()(
+    (*sh().DC).drawText.unwrap()(
         (*item).textRect.x,
         (*item).textRect.y,
         (*item).textscale,
@@ -138,7 +138,7 @@ pub unsafe extern "C" fn Item_TextField_Paint(item: *mut itemDef_t) {
     buff[0] = 0;
 
     if !(*item).cvar.is_null() {
-        (*DC).getCVarString.unwrap()((*item).cvar, buff.as_mut_ptr(), core::mem::size_of::<[c_char; 1024]>() as c_int);
+        (*sh().DC).getCVarString.unwrap()((*item).cvar, buff.as_mut_ptr(), core::mem::size_of::<[c_char; 1024]>() as c_int);
     }
 
     parent = (*item).parent as *mut menuDef_t;
@@ -152,16 +152,16 @@ pub unsafe extern "C" fn Item_TextField_Paint(item: *mut itemDef_t) {
             (*parent).focusColor.as_mut_ptr(),
             lowLight.as_mut_ptr(),
             newColor.as_mut_ptr(),
-            (0.5 + 0.5 * (((*DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+            (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
         );
     } else {
         newColor = (*item).window.foreColor;
     }
 
     offset = if !(*item).text.is_null() && *(*item).text != 0 { 8 } else { 0 };
-    if (*item).window.flags & WINDOW_HASFOCUS != 0 && g_editingField != 0 {
-        let cursor: c_char = if (*DC).getOverstrikeMode.unwrap()() != 0 { b'_' as c_char } else { b'|' as c_char };
-        (*DC).drawTextWithCursor.unwrap()(
+    if (*item).window.flags & WINDOW_HASFOCUS != 0 && sh().g_editingField != 0 {
+        let cursor: c_char = if (*sh().DC).getOverstrikeMode.unwrap()() != 0 { b'_' as c_char } else { b'|' as c_char };
+        (*sh().DC).drawTextWithCursor.unwrap()(
             (*item).textRect.x + (*item).textRect.w + offset as f32,
             (*item).textRect.y,
             (*item).textscale,
@@ -173,7 +173,7 @@ pub unsafe extern "C" fn Item_TextField_Paint(item: *mut itemDef_t) {
             (*item).textStyle,
         );
     } else {
-        (*DC).drawText.unwrap()(
+        (*sh().DC).drawText.unwrap()(
             (*item).textRect.x + (*item).textRect.w + offset as f32,
             (*item).textRect.y,
             (*item).textscale,
@@ -192,7 +192,7 @@ pub unsafe extern "C" fn Item_YesNo_Paint(item: *mut itemDef_t) {
     let value: f32;
     let parent = (*item).parent as *mut menuDef_t;
 
-    value = if !(*item).cvar.is_null() { (*DC).getCVarValue.unwrap()((*item).cvar) } else { 0.0 };
+    value = if !(*item).cvar.is_null() { (*sh().DC).getCVarValue.unwrap()((*item).cvar) } else { 0.0 };
 
     if (*item).window.flags & WINDOW_HASFOCUS != 0 {
         lowLight[0] = (0.8 * (*parent).focusColor[0] as f64) as f32;
@@ -203,7 +203,7 @@ pub unsafe extern "C" fn Item_YesNo_Paint(item: *mut itemDef_t) {
             (*parent).focusColor.as_mut_ptr(),
             lowLight.as_mut_ptr(),
             newColor.as_mut_ptr(),
-            (0.5 + 0.5 * (((*DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+            (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
         );
     } else {
         newColor = (*item).window.foreColor;
@@ -212,7 +212,7 @@ pub unsafe extern "C" fn Item_YesNo_Paint(item: *mut itemDef_t) {
     let yesno = if value != 0.0 { c!("Yes") } else { c!("No") };
     if !(*item).text.is_null() {
         Item_Text_Paint(item);
-        (*DC).drawText.unwrap()(
+        (*sh().DC).drawText.unwrap()(
             (*item).textRect.x + (*item).textRect.w + 8.0,
             (*item).textRect.y,
             (*item).textscale,
@@ -223,7 +223,7 @@ pub unsafe extern "C" fn Item_YesNo_Paint(item: *mut itemDef_t) {
             (*item).textStyle,
         );
     } else {
-        (*DC).drawText.unwrap()((*item).textRect.x, (*item).textRect.y, (*item).textscale, newColor.as_mut_ptr(), yesno, 0.0, 0, (*item).textStyle);
+        (*sh().DC).drawText.unwrap()((*item).textRect.x, (*item).textRect.y, (*item).textscale, newColor.as_mut_ptr(), yesno, 0.0, 0, (*item).textStyle);
     }
 }
 
@@ -242,7 +242,7 @@ pub unsafe extern "C" fn Item_Multi_Paint(item: *mut itemDef_t) {
             (*parent).focusColor.as_mut_ptr(),
             lowLight.as_mut_ptr(),
             newColor.as_mut_ptr(),
-            (0.5 + 0.5 * (((*DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+            (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
         );
     } else {
         newColor = (*item).window.foreColor;
@@ -252,7 +252,7 @@ pub unsafe extern "C" fn Item_Multi_Paint(item: *mut itemDef_t) {
 
     if !(*item).text.is_null() {
         Item_Text_Paint(item);
-        (*DC).drawText.unwrap()(
+        (*sh().DC).drawText.unwrap()(
             (*item).textRect.x + (*item).textRect.w + 8.0,
             (*item).textRect.y,
             (*item).textscale,
@@ -263,7 +263,7 @@ pub unsafe extern "C" fn Item_Multi_Paint(item: *mut itemDef_t) {
             (*item).textStyle,
         );
     } else {
-        (*DC).drawText.unwrap()((*item).textRect.x, (*item).textRect.y, (*item).textscale, newColor.as_mut_ptr(), text, 0.0, 0, (*item).textStyle);
+        (*sh().DC).drawText.unwrap()((*item).textRect.x, (*item).textRect.y, (*item).textscale, newColor.as_mut_ptr(), text, 0.0, 0, (*item).textStyle);
     }
 }
 
@@ -281,7 +281,7 @@ struct bind_t {
 
 // (configcvar_t is used only by the `#ifndef MISSIONPACK` g_configcvars)
 
-static mut g_bindings: [bind_t; 60] = [
+const G_BINDINGS: [bind_t; 60] = [
     bind_t { command: c!("+scores") as *mut c_char, id: K_TAB as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("+button2") as *mut c_char, id: K_ENTER as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("+speed") as *mut c_char, id: K_SHIFT as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
@@ -348,10 +348,10 @@ static mut g_bindings: [bind_t; 60] = [
 #[used]
 static g_bindCount: c_int = (core::mem::size_of::<[bind_t; 60]>() / core::mem::size_of::<bind_t>()) as c_int;
 
-/// g_bindings[i] by raw pointer (no reference to the static mut).
+/// g_bindings[i] by raw pointer.
 #[inline]
 unsafe fn g_binding(i: c_int) -> *mut bind_t {
-    (addr_of_mut!(g_bindings) as *mut bind_t).offset(i as isize)
+    sh().g_bindings.as_mut_ptr().offset(i as isize)
 }
 
 /*
@@ -368,7 +368,7 @@ unsafe fn Controls_GetKeyAssignment(command: *mut c_char, twokeys: *mut c_int) {
     count = 0;
 
     for j in 0..256 {
-        (*DC).getBindingBuf.unwrap()(j, b.as_mut_ptr(), 256);
+        (*sh().DC).getBindingBuf.unwrap()(j, b.as_mut_ptr(), 256);
         if b[0] == 0 {
             continue;
         }
@@ -418,16 +418,16 @@ pub unsafe extern "C" fn Controls_SetConfig(_restart: qboolean) {
     for i in 0..g_bindCount {
         let b = g_binding(i);
         if (*b).bind1 != -1 {
-            (*DC).setBinding.unwrap()((*b).bind1, (*b).command);
+            (*sh().DC).setBinding.unwrap()((*b).bind1, (*b).command);
 
             if (*b).bind2 != -1 {
-                (*DC).setBinding.unwrap()((*b).bind2, (*b).command);
+                (*sh().DC).setBinding.unwrap()((*b).bind2, (*b).command);
             }
         }
     }
 
     // (the C sets the mouse/joystick cvars here, commented out)
-    (*DC).executeText.unwrap()(EXEC_APPEND as c_int, c!("in_restart\n"));
+    (*sh().DC).executeText.unwrap()(EXEC_APPEND as c_int, c!("in_restart\n"));
     //trap_Cmd_ExecuteText( EXEC_APPEND, "in_restart\n" );
 }
 
@@ -457,12 +457,10 @@ pub unsafe extern "C" fn BindingIDFromName(name: *const c_char) -> c_int {
     -1
 }
 
-pub static mut g_nameBind1: [c_char; 32] = [0; 32];
-pub static mut g_nameBind2: [c_char; 32] = [0; 32];
 
 pub unsafe extern "C" fn BindingFromName(cvar: *const c_char) {
-    let nameBind1 = addr_of_mut!(g_nameBind1) as *mut c_char;
-    let nameBind2 = addr_of_mut!(g_nameBind2) as *mut c_char;
+    let nameBind1 = addr_of_mut!(sh().g_nameBind1) as *mut c_char;
+    let nameBind2 = addr_of_mut!(sh().g_nameBind2) as *mut c_char;
 
     // Found in the C: strcat into the 32-byte g_nameBind1 with no bound;
     // the port appends what fits (31 bytes and the terminator), which is
@@ -486,12 +484,12 @@ pub unsafe extern "C" fn BindingFromName(cvar: *const c_char) {
             if b1 == -1 {
                 break;
             }
-            (*DC).keynumToStringBuf.unwrap()(b1, nameBind1, 32);
+            (*sh().DC).keynumToStringBuf.unwrap()(b1, nameBind1, 32);
             Q_strupr(nameBind1);
 
             let b2 = (*b).bind2;
             if b2 != -1 {
-                (*DC).keynumToStringBuf.unwrap()(b2, nameBind2, 32);
+                (*sh().DC).keynumToStringBuf.unwrap()(b2, nameBind2, 32);
                 Q_strupr(nameBind2);
                 append(c!(" or "));
                 append(nameBind2);
@@ -509,7 +507,7 @@ pub unsafe extern "C" fn Item_Slider_Paint(item: *mut itemDef_t) {
     let y: f32;
     let parent = (*item).parent as *mut menuDef_t;
 
-    let _value: f32 = if !(*item).cvar.is_null() { (*DC).getCVarValue.unwrap()((*item).cvar) } else { 0.0 };
+    let _value: f32 = if !(*item).cvar.is_null() { (*sh().DC).getCVarValue.unwrap()((*item).cvar) } else { 0.0 };
 
     if (*item).window.flags & WINDOW_HASFOCUS != 0 {
         lowLight[0] = (0.8 * (*parent).focusColor[0] as f64) as f32;
@@ -520,7 +518,7 @@ pub unsafe extern "C" fn Item_Slider_Paint(item: *mut itemDef_t) {
             (*parent).focusColor.as_mut_ptr(),
             lowLight.as_mut_ptr(),
             newColor.as_mut_ptr(),
-            (0.5 + 0.5 * (((*DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+            (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
         );
     } else {
         newColor = (*item).window.foreColor;
@@ -533,16 +531,16 @@ pub unsafe extern "C" fn Item_Slider_Paint(item: *mut itemDef_t) {
     } else {
         x = (*item).window.rect.x;
     }
-    (*DC).setColor.unwrap()(newColor.as_ptr());
-    (*DC).drawHandlePic.unwrap()(x, y, SLIDER_WIDTH as f32, SLIDER_HEIGHT as f32, (*DC).Assets.sliderBar);
+    (*sh().DC).setColor.unwrap()(newColor.as_ptr());
+    (*sh().DC).drawHandlePic.unwrap()(x, y, SLIDER_WIDTH as f32, SLIDER_HEIGHT as f32, (*sh().DC).Assets.sliderBar);
 
     x = Item_Slider_ThumbPosition(item);
-    (*DC).drawHandlePic.unwrap()(
+    (*sh().DC).drawHandlePic.unwrap()(
         (x as f64 - (SLIDER_THUMB_WIDTH / 2.0)) as f32,
         y - 2.0,
         SLIDER_THUMB_WIDTH as f32,
         SLIDER_THUMB_HEIGHT as f32,
-        (*DC).Assets.sliderThumb,
+        (*sh().DC).Assets.sliderThumb,
     );
 }
 
@@ -557,10 +555,10 @@ pub unsafe extern "C" fn Item_Bind_Paint(item: *mut itemDef_t) {
         maxChars = (*editPtr).maxPaintChars;
     }
 
-    value = if !(*item).cvar.is_null() { (*DC).getCVarValue.unwrap()((*item).cvar) } else { 0.0 };
+    value = if !(*item).cvar.is_null() { (*sh().DC).getCVarValue.unwrap()((*item).cvar) } else { 0.0 };
 
     if (*item).window.flags & WINDOW_HASFOCUS != 0 {
-        if g_bindItem == item {
+        if sh().g_bindItem == item {
             lowLight[0] = 0.8f32 * 1.0f32;
             lowLight[1] = 0.8f32 * 0.0f32;
             lowLight[2] = 0.8f32 * 0.0f32;
@@ -575,7 +573,7 @@ pub unsafe extern "C" fn Item_Bind_Paint(item: *mut itemDef_t) {
             (*parent).focusColor.as_mut_ptr(),
             lowLight.as_mut_ptr(),
             newColor.as_mut_ptr(),
-            (0.5 + 0.5 * (((*DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+            (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
         );
     } else {
         newColor = (*item).window.foreColor;
@@ -584,18 +582,18 @@ pub unsafe extern "C" fn Item_Bind_Paint(item: *mut itemDef_t) {
     if !(*item).text.is_null() {
         Item_Text_Paint(item);
         BindingFromName((*item).cvar);
-        (*DC).drawText.unwrap()(
+        (*sh().DC).drawText.unwrap()(
             (*item).textRect.x + (*item).textRect.w + 8.0,
             (*item).textRect.y,
             (*item).textscale,
             newColor.as_mut_ptr(),
-            addr_of!(g_nameBind1) as *const c_char,
+            addr_of!(sh().g_nameBind1) as *const c_char,
             0.0,
             maxChars,
             (*item).textStyle,
         );
     } else {
-        (*DC).drawText.unwrap()(
+        (*sh().DC).drawText.unwrap()(
             (*item).textRect.x,
             (*item).textRect.y,
             (*item).textscale,
@@ -610,22 +608,22 @@ pub unsafe extern "C" fn Item_Bind_Paint(item: *mut itemDef_t) {
 
 #[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
 pub unsafe extern "C" fn Display_KeyBindPending() -> qboolean {
-    g_waitingForKey
+    sh().g_waitingForKey
 }
 
 pub unsafe extern "C" fn Item_Bind_HandleKey(item: *mut itemDef_t, key: c_int, down: qboolean) -> qboolean {
     let id: c_int;
 
-    if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*DC).cursorx as f32, (*DC).cursory as f32) != 0
-        && g_waitingForKey == 0
+    if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0
+        && sh().g_waitingForKey == 0
     {
         if down != 0 && (key == K_MOUSE1 as c_int || key == K_ENTER as c_int) {
-            g_waitingForKey = qtrue;
-            g_bindItem = item;
+            sh().g_waitingForKey = qtrue;
+            sh().g_bindItem = item;
         }
         return qtrue;
     } else {
-        if g_waitingForKey == 0 || g_bindItem.is_null() {
+        if sh().g_waitingForKey == 0 || sh().g_bindItem.is_null() {
             return qtrue;
         }
 
@@ -635,7 +633,7 @@ pub unsafe extern "C" fn Item_Bind_HandleKey(item: *mut itemDef_t, key: c_int, d
 
         match key as keyNum_t {
             K_ESCAPE => {
-                g_waitingForKey = qfalse;
+                sh().g_waitingForKey = qfalse;
                 return qtrue;
             }
 
@@ -646,8 +644,8 @@ pub unsafe extern "C" fn Item_Bind_HandleKey(item: *mut itemDef_t, key: c_int, d
                     (*g_binding(id)).bind2 = -1;
                 }
                 Controls_SetConfig(qtrue);
-                g_waitingForKey = qfalse;
-                g_bindItem = null_mut();
+                sh().g_waitingForKey = qfalse;
+                sh().g_bindItem = null_mut();
                 return qtrue;
             }
 
@@ -679,11 +677,11 @@ pub unsafe extern "C" fn Item_Bind_HandleKey(item: *mut itemDef_t, key: c_int, d
         let b = g_binding(id);
         if key == -1 {
             if (*b).bind1 != -1 {
-                (*DC).setBinding.unwrap()((*b).bind1, c!(""));
+                (*sh().DC).setBinding.unwrap()((*b).bind1, c!(""));
                 (*b).bind1 = -1;
             }
             if (*b).bind2 != -1 {
-                (*DC).setBinding.unwrap()((*b).bind2, c!(""));
+                (*sh().DC).setBinding.unwrap()((*b).bind2, c!(""));
                 (*b).bind2 = -1;
             }
         } else if (*b).bind1 == -1 {
@@ -691,25 +689,25 @@ pub unsafe extern "C" fn Item_Bind_HandleKey(item: *mut itemDef_t, key: c_int, d
         } else if (*b).bind1 != key && (*b).bind2 == -1 {
             (*b).bind2 = key;
         } else {
-            (*DC).setBinding.unwrap()((*b).bind1, c!(""));
-            (*DC).setBinding.unwrap()((*b).bind2, c!(""));
+            (*sh().DC).setBinding.unwrap()((*b).bind1, c!(""));
+            (*sh().DC).setBinding.unwrap()((*b).bind2, c!(""));
             (*b).bind1 = key;
             (*b).bind2 = -1;
         }
     }
 
     Controls_SetConfig(qtrue);
-    g_waitingForKey = qfalse;
+    sh().g_waitingForKey = qfalse;
 
     qtrue
 }
 
 pub unsafe extern "C" fn AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
     //*x = *x * DC->scale + DC->bias;
-    *x *= (*DC).xscale;
-    *y *= (*DC).yscale;
-    *w *= (*DC).xscale;
-    *h *= (*DC).yscale;
+    *x *= (*sh().DC).xscale;
+    *y *= (*sh().DC).yscale;
+    *w *= (*sh().DC).xscale;
+    *h *= (*sh().DC).yscale;
 }
 
 pub unsafe extern "C" fn Item_Model_Paint(item: *mut itemDef_t) {
@@ -745,7 +743,7 @@ pub unsafe extern "C" fn Item_Model_Paint(item: *mut itemDef_t) {
     refdef.width = c_ftoi(w);
     refdef.height = c_ftoi(h);
 
-    (*DC).modelBounds.unwrap()((*item).asset, mins.as_mut_ptr(), maxs.as_mut_ptr());
+    (*sh().DC).modelBounds.unwrap()((*item).asset, mins.as_mut_ptr(), maxs.as_mut_ptr());
 
     origin[2] = (-0.5 * (mins[2] + maxs[2]) as f64) as f32;
     origin[1] = (0.5 * (mins[1] + maxs[1]) as f64) as f32;
@@ -764,9 +762,9 @@ pub unsafe extern "C" fn Item_Model_Paint(item: *mut itemDef_t) {
     //refdef.fov_y = atan2( refdef.height, xx );
     //refdef.fov_y *= ( 360 / M_PI );
 
-    (*DC).clearScene.unwrap()();
+    (*sh().DC).clearScene.unwrap()();
 
-    refdef.time = (*DC).realTime;
+    refdef.time = (*sh().DC).realTime;
 
     // add the model
 
@@ -778,8 +776,8 @@ pub unsafe extern "C" fn Item_Model_Paint(item: *mut itemDef_t) {
 
     // use item storage to track
     if (*modelPtr).rotationSpeed != 0 {
-        if (*DC).realTime > (*item).window.nextTime {
-            (*item).window.nextTime = (*DC).realTime.wrapping_add((*modelPtr).rotationSpeed);
+        if (*sh().DC).realTime > (*item).window.nextTime {
+            (*item).window.nextTime = (*sh().DC).realTime.wrapping_add((*modelPtr).rotationSpeed);
             (*modelPtr).angle = (*modelPtr).angle.wrapping_add(1) % 360;
         }
     }
@@ -792,8 +790,8 @@ pub unsafe extern "C" fn Item_Model_Paint(item: *mut itemDef_t) {
     ent.renderfx = RF_LIGHTING_ORIGIN | RF_NOSHADOW;
     VectorCopy(ent.origin.as_ptr(), ent.oldorigin.as_mut_ptr());
 
-    (*DC).addRefEntityToScene.unwrap()(&ent);
-    (*DC).renderScene.unwrap()(&refdef);
+    (*sh().DC).addRefEntityToScene.unwrap()(&ent);
+    (*sh().DC).renderScene.unwrap()(&refdef);
 }
 
 pub unsafe extern "C" fn Item_ListBox_Paint(item: *mut itemDef_t) {
@@ -813,25 +811,25 @@ pub unsafe extern "C" fn Item_ListBox_Paint(item: *mut itemDef_t) {
     // elements are enumerated from the DC and either text or image handles are acquired from the DC as well
     // textscale is used to size the text, textalignx and textaligny are used to size image elements
     // there is no clipping available so only the last completely visible item is painted
-    count = (*DC).feederCount.unwrap()((*item).special) as f32;
+    count = (*sh().DC).feederCount.unwrap()((*item).special) as f32;
     // default is vertical if horizontal flag is not here
     if (*item).window.flags & WINDOW_HORIZONTAL != 0 {
         // draw scrollbar in bottom of the window
         // bar
         x = (*item).window.rect.x + 1.0;
         y = (((*item).window.rect.y + (*item).window.rect.h) as f64 - SCROLLBAR_SIZE - 1.0) as f32;
-        (*DC).drawHandlePic.unwrap()(x, y, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*DC).Assets.scrollBarArrowLeft);
+        (*sh().DC).drawHandlePic.unwrap()(x, y, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*sh().DC).Assets.scrollBarArrowLeft);
         x = (x as f64 + (SCROLLBAR_SIZE - 1.0)) as f32;
         size = ((*item).window.rect.w as f64 - (SCROLLBAR_SIZE * 2.0)) as f32;
-        (*DC).drawHandlePic.unwrap()(x, y, size + 1.0, SCROLLBAR_SIZE as f32, (*DC).Assets.scrollBar);
+        (*sh().DC).drawHandlePic.unwrap()(x, y, size + 1.0, SCROLLBAR_SIZE as f32, (*sh().DC).Assets.scrollBar);
         x += size - 1.0;
-        (*DC).drawHandlePic.unwrap()(x, y, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*DC).Assets.scrollBarArrowRight);
+        (*sh().DC).drawHandlePic.unwrap()(x, y, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*sh().DC).Assets.scrollBarArrowRight);
         // thumb
         thumb = Item_ListBox_ThumbDrawPosition(item) as f32; //Item_ListBox_ThumbPosition(item);
         if thumb as f64 > x as f64 - SCROLLBAR_SIZE - 1.0 {
             thumb = (x as f64 - SCROLLBAR_SIZE - 1.0) as f32;
         }
-        (*DC).drawHandlePic.unwrap()(thumb, y, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*DC).Assets.scrollBarThumb);
+        (*sh().DC).drawHandlePic.unwrap()(thumb, y, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*sh().DC).Assets.scrollBarThumb);
         //
         (*listPtr).endPos = (*listPtr).startPos;
         size = (*item).window.rect.w - 2.0;
@@ -845,9 +843,9 @@ pub unsafe extern "C" fn Item_ListBox_Paint(item: *mut itemDef_t) {
             while i < count {
                 // always draw at least one
                 // which may overdraw the box if it is too small for the element
-                image = (*DC).feederItemImage.unwrap()((*item).special, c_ftoi(i));
+                image = (*sh().DC).feederItemImage.unwrap()((*item).special, c_ftoi(i));
                 if image != 0 {
-                    (*DC).drawHandlePic.unwrap()(
+                    (*sh().DC).drawHandlePic.unwrap()(
                         x + 1.0,
                         y + 1.0,
                         (*listPtr).elementWidth - 2.0,
@@ -857,7 +855,7 @@ pub unsafe extern "C" fn Item_ListBox_Paint(item: *mut itemDef_t) {
                 }
 
                 if i == (*item).cursorPos as f32 {
-                    (*DC).drawRect.unwrap()(
+                    (*sh().DC).drawRect.unwrap()(
                         x,
                         y,
                         (*listPtr).elementWidth - 1.0,
@@ -884,20 +882,20 @@ pub unsafe extern "C" fn Item_ListBox_Paint(item: *mut itemDef_t) {
         // draw scrollbar to right side of the window
         x = (((*item).window.rect.x + (*item).window.rect.w) as f64 - SCROLLBAR_SIZE - 1.0) as f32;
         y = (*item).window.rect.y + 1.0;
-        (*DC).drawHandlePic.unwrap()(x, y, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*DC).Assets.scrollBarArrowUp);
+        (*sh().DC).drawHandlePic.unwrap()(x, y, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*sh().DC).Assets.scrollBarArrowUp);
         y = (y as f64 + (SCROLLBAR_SIZE - 1.0)) as f32;
 
         (*listPtr).endPos = (*listPtr).startPos;
         size = ((*item).window.rect.h as f64 - (SCROLLBAR_SIZE * 2.0)) as f32;
-        (*DC).drawHandlePic.unwrap()(x, y, SCROLLBAR_SIZE as f32, size + 1.0, (*DC).Assets.scrollBar);
+        (*sh().DC).drawHandlePic.unwrap()(x, y, SCROLLBAR_SIZE as f32, size + 1.0, (*sh().DC).Assets.scrollBar);
         y += size - 1.0;
-        (*DC).drawHandlePic.unwrap()(x, y, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*DC).Assets.scrollBarArrowDown);
+        (*sh().DC).drawHandlePic.unwrap()(x, y, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*sh().DC).Assets.scrollBarArrowDown);
         // thumb
         thumb = Item_ListBox_ThumbDrawPosition(item) as f32; //Item_ListBox_ThumbPosition(item);
         if thumb as f64 > y as f64 - SCROLLBAR_SIZE - 1.0 {
             thumb = (y as f64 - SCROLLBAR_SIZE - 1.0) as f32;
         }
-        (*DC).drawHandlePic.unwrap()(x, thumb, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*DC).Assets.scrollBarThumb);
+        (*sh().DC).drawHandlePic.unwrap()(x, thumb, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*sh().DC).Assets.scrollBarThumb);
 
         // adjust size for item painting
         size = (*item).window.rect.h - 2.0;
@@ -909,9 +907,9 @@ pub unsafe extern "C" fn Item_ListBox_Paint(item: *mut itemDef_t) {
             while i < count {
                 // always draw at least one
                 // which may overdraw the box if it is too small for the element
-                image = (*DC).feederItemImage.unwrap()((*item).special, c_ftoi(i));
+                image = (*sh().DC).feederItemImage.unwrap()((*item).special, c_ftoi(i));
                 if image != 0 {
-                    (*DC).drawHandlePic.unwrap()(
+                    (*sh().DC).drawHandlePic.unwrap()(
                         x + 1.0,
                         y + 1.0,
                         (*listPtr).elementWidth - 2.0,
@@ -921,7 +919,7 @@ pub unsafe extern "C" fn Item_ListBox_Paint(item: *mut itemDef_t) {
                 }
 
                 if i == (*item).cursorPos as f32 {
-                    (*DC).drawRect.unwrap()(
+                    (*sh().DC).drawRect.unwrap()(
                         x,
                         y,
                         (*listPtr).elementWidth - 1.0,
@@ -954,9 +952,9 @@ pub unsafe extern "C" fn Item_ListBox_Paint(item: *mut itemDef_t) {
                     let mut j: c_int = 0;
                     while j < (*listPtr).numColumns {
                         let col = (*listPtr).columnInfo[j as usize];
-                        text = (*DC).feederItemText.unwrap()((*item).special, c_ftoi(i), j, &mut optionalImage);
+                        text = (*sh().DC).feederItemText.unwrap()((*item).special, c_ftoi(i), j, &mut optionalImage);
                         if optionalImage >= 0 {
-                            (*DC).drawHandlePic.unwrap()(
+                            (*sh().DC).drawHandlePic.unwrap()(
                                 x + 4.0 + col.pos as f32,
                                 y - 1.0 + (*listPtr).elementHeight / 2.0,
                                 col.width as f32,
@@ -964,7 +962,7 @@ pub unsafe extern "C" fn Item_ListBox_Paint(item: *mut itemDef_t) {
                                 optionalImage,
                             );
                         } else if !text.is_null() {
-                            (*DC).drawText.unwrap()(
+                            (*sh().DC).drawText.unwrap()(
                                 x + 4.0 + col.pos as f32,
                                 y + (*listPtr).elementHeight,
                                 (*item).textscale,
@@ -978,11 +976,11 @@ pub unsafe extern "C" fn Item_ListBox_Paint(item: *mut itemDef_t) {
                         j += 1;
                     }
                 } else {
-                    text = (*DC).feederItemText.unwrap()((*item).special, c_ftoi(i), 0, &mut optionalImage);
+                    text = (*sh().DC).feederItemText.unwrap()((*item).special, c_ftoi(i), 0, &mut optionalImage);
                     if optionalImage >= 0 {
                         //DC->drawHandlePic(x + 4 + listPtr->elementHeight, y, listPtr->columnInfo[j].width, listPtr->columnInfo[j].width, optionalImage);
                     } else if !text.is_null() {
-                        (*DC).drawText.unwrap()(
+                        (*sh().DC).drawText.unwrap()(
                             x + 4.0,
                             y + (*listPtr).elementHeight,
                             (*item).textscale,
@@ -996,7 +994,7 @@ pub unsafe extern "C" fn Item_ListBox_Paint(item: *mut itemDef_t) {
                 }
 
                 if i == (*item).cursorPos as f32 {
-                    (*DC).fillRect.unwrap()(
+                    (*sh().DC).fillRect.unwrap()(
                         x + 2.0,
                         y + 2.0,
                         ((*item).window.rect.w as f64 - SCROLLBAR_SIZE - 4.0) as f32,
@@ -1025,7 +1023,7 @@ pub unsafe extern "C" fn Item_OwnerDraw_Paint(item: *mut itemDef_t) {
     }
     let _parent = (*item).parent as *mut menuDef_t;
 
-    if let Some(ownerDrawItem) = (*DC).ownerDrawItem {
+    if let Some(ownerDrawItem) = (*sh().DC).ownerDrawItem {
         let mut color: vec4_t;
         let mut lowLight: vec4_t = [0.0; 4];
         let parent = (*item).parent as *mut menuDef_t;
@@ -1039,9 +1037,9 @@ pub unsafe extern "C" fn Item_OwnerDraw_Paint(item: *mut itemDef_t) {
             (*parent).fadeAmount,
         );
         color = (*item).window.foreColor;
-        if (*item).numColors > 0 && (*DC).getValue.is_some() {
+        if (*item).numColors > 0 && (*sh().DC).getValue.is_some() {
             // if the value is within one of the ranges then set color to that, otherwise leave at default
-            let f = (*DC).getValue.unwrap()((*item).window.ownerDraw);
+            let f = (*sh().DC).getValue.unwrap()((*item).window.ownerDraw);
             let mut i: c_int = 0;
             while i < (*item).numColors {
                 let range = (addr_of_mut!((*item).colorRanges) as *mut colorRangeDef_t).offset(i as isize);
@@ -1062,9 +1060,9 @@ pub unsafe extern "C" fn Item_OwnerDraw_Paint(item: *mut itemDef_t) {
                 (*parent).focusColor.as_mut_ptr(),
                 lowLight.as_mut_ptr(),
                 color.as_mut_ptr(),
-                (0.5 + 0.5 * (((*DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+                (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
             );
-        } else if (*item).textStyle == ITEM_TEXTSTYLE_BLINK && ((*DC).realTime / BLINK_DIVISOR) & 1 == 0 {
+        } else if (*item).textStyle == ITEM_TEXTSTYLE_BLINK && ((*sh().DC).realTime / BLINK_DIVISOR) & 1 == 0 {
             lowLight[0] = (0.8 * (*item).window.foreColor[0] as f64) as f32;
             lowLight[1] = (0.8 * (*item).window.foreColor[1] as f64) as f32;
             lowLight[2] = (0.8 * (*item).window.foreColor[2] as f64) as f32;
@@ -1073,7 +1071,7 @@ pub unsafe extern "C" fn Item_OwnerDraw_Paint(item: *mut itemDef_t) {
                 (*item).window.foreColor.as_mut_ptr(),
                 lowLight.as_mut_ptr(),
                 color.as_mut_ptr(),
-                (0.5 + 0.5 * (((*DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+                (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
             );
         }
 
@@ -1155,7 +1153,7 @@ pub unsafe extern "C" fn Item_Paint(item: *mut itemDef_t) {
     let _ = red;
 
     if (*item).window.flags & WINDOW_ORBITING != 0 {
-        if (*DC).realTime > (*item).window.nextTime {
+        if (*sh().DC).realTime > (*item).window.nextTime {
             let rx: f32;
             let ry: f32;
             let a: f32;
@@ -1164,7 +1162,7 @@ pub unsafe extern "C" fn Item_Paint(item: *mut itemDef_t) {
             let w: f32;
             let h: f32;
 
-            (*item).window.nextTime = (*DC).realTime.wrapping_add((*item).window.offsetTime);
+            (*item).window.nextTime = (*sh().DC).realTime.wrapping_add((*item).window.offsetTime);
             // translate
             w = (*item).window.rectClient.w / 2.0;
             h = (*item).window.rectClient.h / 2.0;
@@ -1180,10 +1178,10 @@ pub unsafe extern "C" fn Item_Paint(item: *mut itemDef_t) {
     }
 
     if (*item).window.flags & WINDOW_INTRANSITION != 0 {
-        if (*DC).realTime > (*item).window.nextTime {
+        if (*sh().DC).realTime > (*item).window.nextTime {
             let mut done: c_int = 0;
             let win = addr_of_mut!((*item).window);
-            (*win).nextTime = (*DC).realTime.wrapping_add((*win).offsetTime);
+            (*win).nextTime = (*sh().DC).realTime.wrapping_add((*win).offsetTime);
             // transition the x,y
             if (*win).rectClient.x == (*win).rectEffects.x {
                 done += 1;
@@ -1262,8 +1260,8 @@ pub unsafe extern "C" fn Item_Paint(item: *mut itemDef_t) {
         }
     }
 
-    if (*item).window.ownerDrawFlags != 0 && (*DC).ownerDrawVisible.is_some() {
-        if (*DC).ownerDrawVisible.unwrap()((*item).window.ownerDrawFlags) == 0 {
+    if (*item).window.ownerDrawFlags != 0 && (*sh().DC).ownerDrawVisible.is_some() {
+        if (*sh().DC).ownerDrawVisible.unwrap()((*item).window.ownerDrawFlags) == 0 {
             (*item).window.flags &= !WINDOW_VISIBLE;
         } else {
             (*item).window.flags |= WINDOW_VISIBLE;
@@ -1285,14 +1283,14 @@ pub unsafe extern "C" fn Item_Paint(item: *mut itemDef_t) {
     // paint the rect first..
     Window_Paint(addr_of_mut!((*item).window), (*parent).fadeAmount, (*parent).fadeClamp, (*parent).fadeCycle as f32);
 
-    if debugMode != 0 {
+    if sh().debugMode != 0 {
         let mut color: vec4_t = [0.0; 4];
         let r = Item_CorrectedTextRect(item);
         color[3] = 1.0;
         color[1] = color[3];
         color[2] = 0.0;
         color[0] = color[2];
-        (*DC).drawRect.unwrap()((*r).x, (*r).y, (*r).w, (*r).h, 1.0, color.as_ptr());
+        (*sh().DC).drawRect.unwrap()((*r).x, (*r).y, (*r).w, (*r).h, 1.0, color.as_ptr());
     }
 
     //DC->drawRect(item->window.rect.x, item->window.rect.y, item->window.rect.w, item->window.rect.h, 1, red);
@@ -1320,16 +1318,16 @@ pub unsafe extern "C" fn Item_Paint(item: *mut itemDef_t) {
 pub unsafe extern "C" fn Menu_Init(menu: *mut menuDef_t) {
     core::ptr::write_bytes(menu as *mut u8, 0, core::mem::size_of::<menuDef_t>());
     (*menu).cursorItem = -1;
-    (*menu).fadeAmount = (*DC).Assets.fadeAmount;
-    (*menu).fadeClamp = (*DC).Assets.fadeClamp;
-    (*menu).fadeCycle = (*DC).Assets.fadeCycle;
+    (*menu).fadeAmount = (*sh().DC).Assets.fadeAmount;
+    (*menu).fadeClamp = (*sh().DC).Assets.fadeClamp;
+    (*menu).fadeCycle = (*sh().DC).Assets.fadeCycle;
     Window_Init(addr_of_mut!((*menu).window));
 }
 
 pub unsafe extern "C" fn Menu_GetFocused() -> *mut menuDef_t {
-    let menus = addr_of_mut!(Menus) as *mut menuDef_t;
+    let menus = addr_of_mut!(sh().Menus) as *mut menuDef_t;
     let mut i: c_int = 0;
-    while i < menuCount {
+    while i < sh().menuCount {
         let m = menus.offset(i as isize);
         if (*m).window.flags & WINDOW_HASFOCUS != 0 && (*m).window.flags & WINDOW_VISIBLE != 0 {
             return m;
@@ -1373,7 +1371,7 @@ pub unsafe extern "C" fn Menu_SetFeederSelection(mut menu: *mut menuDef_t, feede
                     (*listPtr).startPos = 0;
                 }
                 (*it).cursorPos = index;
-                (*DC).feederSelection.unwrap()((*it).special, (*it).cursorPos);
+                (*sh().DC).feederSelection.unwrap()((*it).special, (*it).cursorPos);
                 return;
             }
             i += 1;
@@ -1383,9 +1381,9 @@ pub unsafe extern "C" fn Menu_SetFeederSelection(mut menu: *mut menuDef_t, feede
 
 #[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
 pub unsafe extern "C" fn Menus_AnyFullScreenVisible() -> qboolean {
-    let menus = addr_of_mut!(Menus) as *mut menuDef_t;
+    let menus = addr_of_mut!(sh().Menus) as *mut menuDef_t;
     let mut i: c_int = 0;
-    while i < menuCount {
+    while i < sh().menuCount {
         let m = menus.offset(i as isize);
         if (*m).window.flags & WINDOW_VISIBLE != 0 && (*m).fullScreen != 0 {
             return qtrue;
@@ -1396,18 +1394,18 @@ pub unsafe extern "C" fn Menus_AnyFullScreenVisible() -> qboolean {
 }
 
 pub unsafe extern "C" fn Menus_ActivateByName(p: *const c_char) -> *mut menuDef_t {
-    let menus = addr_of_mut!(Menus) as *mut menuDef_t;
+    let menus = addr_of_mut!(sh().Menus) as *mut menuDef_t;
     let mut m: *mut menuDef_t = null_mut();
     let focus = Menu_GetFocused();
     let mut i: c_int = 0;
-    while i < menuCount {
+    while i < sh().menuCount {
         let mi = menus.offset(i as isize);
         if Q_stricmp((*mi).window.name, p) == 0 {
             m = mi;
             Menus_Activate(m);
-            if openMenuCount < MAX_OPEN_MENUS && !focus.is_null() {
-                menuStack[openMenuCount as usize] = focus;
-                openMenuCount += 1;
+            if sh().openMenuCount < MAX_OPEN_MENUS && !focus.is_null() {
+                sh().menuStack[sh().openMenuCount as usize] = focus;
+                sh().openMenuCount += 1;
             }
         } else {
             (*mi).window.flags &= !WINDOW_HASFOCUS;
@@ -1436,12 +1434,12 @@ pub unsafe extern "C" fn Menu_HandleMouseMove(menu: *mut menuDef_t, x: f32, y: f
         return;
     }
 
-    if !itemCapture.is_null() {
+    if !sh().itemCapture.is_null() {
         //Item_MouseMove(itemCapture, x, y);
         return;
     }
 
-    if g_waitingForKey != 0 || g_editingField != 0 {
+    if sh().g_waitingForKey != 0 || sh().g_editingField != 0 {
         return;
     }
 
@@ -1506,8 +1504,8 @@ pub unsafe extern "C" fn Menu_Paint(menu: *mut menuDef_t, forcePaint: qboolean) 
     }
 
     if (*menu).window.ownerDrawFlags != 0
-        && (*DC).ownerDrawVisible.is_some()
-        && (*DC).ownerDrawVisible.unwrap()((*menu).window.ownerDrawFlags) == 0
+        && (*sh().DC).ownerDrawVisible.is_some()
+        && (*sh().DC).ownerDrawVisible.unwrap()((*menu).window.ownerDrawFlags) == 0
     {
         return;
     }
@@ -1520,7 +1518,7 @@ pub unsafe extern "C" fn Menu_Paint(menu: *mut menuDef_t, forcePaint: qboolean) 
     if (*menu).fullScreen != 0 {
         // implies a background shader
         // FIXME: make sure we have a default shader if fullscreen is set with no background
-        (*DC).drawHandlePic.unwrap()(0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, (*menu).window.background);
+        (*sh().DC).drawHandlePic.unwrap()(0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, (*menu).window.background);
     } else if (*menu).window.background != 0 {
         // this allows a background shader without being full screen
         //UI_DrawHandlePic(menu->window.rect.x, menu->window.rect.y, menu->window.rect.w, menu->window.rect.h, menu->backgroundShader);
@@ -1535,13 +1533,13 @@ pub unsafe extern "C" fn Menu_Paint(menu: *mut menuDef_t, forcePaint: qboolean) 
         i += 1;
     }
 
-    if debugMode != 0 {
+    if sh().debugMode != 0 {
         let mut color: vec4_t = [0.0; 4];
         color[3] = 1.0;
         color[2] = color[3];
         color[0] = color[2];
         color[1] = 0.0;
-        (*DC).drawRect.unwrap()(
+        (*sh().DC).drawRect.unwrap()(
             (*menu).window.rect.x,
             (*menu).window.rect.y,
             (*menu).window.rect.w,

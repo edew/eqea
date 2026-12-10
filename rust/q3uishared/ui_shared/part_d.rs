@@ -29,70 +29,24 @@ Keyword Hash
 ===============
 */
 
-const KEYWORDHASH_SIZE: c_int = 512;
+/// A keyword's parser: an ItemParse_* (or MenuParse_*, which takes the
+/// menuDef_t as its first argument) function.
+type KeywordFn = unsafe extern "C" fn(item: *mut itemDef_t, handle: c_int) -> qboolean;
 
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct keywordHash_s {
-    pub keyword: *mut c_char,
-    pub func: Option<unsafe extern "C" fn(item: *mut itemDef_t, handle: c_int) -> qboolean>,
-    pub next: *mut keywordHash_s,
-}
-pub type keywordHash_t = keywordHash_s;
-
-pub unsafe extern "C" fn KeywordHash_Key(keyword: *mut c_char) -> c_int {
-    let mut hash: c_int;
-    let mut i: c_int;
-
-    hash = 0;
-    i = 0;
-    while *keyword.offset(i as isize) != 0 {
-        let k = *keyword.offset(i as isize) as c_int;
-        if k >= b'A' as c_int && k <= b'Z' as c_int {
-            hash = hash.wrapping_add((k + (b'a' as c_int - b'A' as c_int)).wrapping_mul(119i32.wrapping_add(i)));
-        } else {
-            hash = hash.wrapping_add(k.wrapping_mul(119i32.wrapping_add(i)));
-        }
-        i = i.wrapping_add(1);
-    }
-    hash = (hash ^ (hash >> 10) ^ (hash >> 20)) & (KEYWORDHASH_SIZE - 1);
-    hash
-}
-
-pub unsafe extern "C" fn KeywordHash_Add(table: *mut *mut keywordHash_t, key: *mut keywordHash_t) {
-    let hash: c_int;
-
-    hash = KeywordHash_Key((*key).keyword);
-    /*
-    	if (table[hash]) {
-    		int collision = qtrue;
-    	}
-    */
-    (*key).next = *table.offset(hash as isize);
-    *table.offset(hash as isize) = key;
-}
-
-pub unsafe extern "C" fn KeywordHash_Find(table: *mut *mut keywordHash_t, keyword: *mut c_char) -> *mut keywordHash_t {
-    let mut key: *mut keywordHash_t;
-    let hash: c_int;
-
-    hash = KeywordHash_Key(keyword);
-    key = *table.offset(hash as isize);
-    while !key.is_null() {
-        if Q_stricmp((*key).keyword, keyword) == 0 {
-            return key;
-        }
-        key = (*key).next;
-    }
-    null_mut()
+/// The parser of a keyword, by Q_stricmp as the C's KeywordHash_Find
+/// compares (the C finds it through a hash of the lower-cased keyword;
+/// the tables have no two keywords equal but for case, so the first match
+/// is the only one).
+unsafe fn keyword_find(table: &[(&CStr, KeywordFn)], keyword: *const c_char) -> Option<KeywordFn> {
+    table.iter().find(|k| Q_stricmp(k.0.as_ptr(), keyword) == 0).map(|k| k.1)
 }
 
 // Not in the C: whether `size` bytes at `p` can be written as the C writes
 // them. A pointer into memoryPool must keep the write inside the pool (the
 // C runs past its end); any other pointer is taken as it is.
 unsafe fn typeData_write_ok(p: *const c_void, size: usize) -> bool {
-    let start = addr_of!(memoryPool) as usize;
-    let end = start + MEM_POOL_SIZE as usize;
+    let start = sh().memoryPool.as_ptr() as usize;
+    let end = start + sh().memoryPool.len() * 16;
     let p = p as usize;
     if p >= start && p < end {
         return p + size <= end;
@@ -120,7 +74,7 @@ pub unsafe extern "C" fn ItemParse_focusSound(item: *mut itemDef_t, handle: c_in
     if PC_String_Parse(handle, &mut temp) == 0 {
         return qfalse;
     }
-    (*item).focusSound = (*DC).registerSound.unwrap()(temp, qfalse);
+    (*item).focusSound = (*sh().DC).registerSound.unwrap()(temp, qfalse);
     qtrue
 }
 
@@ -154,7 +108,7 @@ pub unsafe extern "C" fn ItemParse_asset_model(item: *mut itemDef_t, handle: c_i
     if PC_String_Parse(handle, &mut temp) == 0 {
         return qfalse;
     }
-    (*item).asset = (*DC).registerModel.unwrap()(temp);
+    (*item).asset = (*sh().DC).registerModel.unwrap()(temp);
     (*modelPtr).angle = rand() % 360;
     qtrue
 }
@@ -166,7 +120,7 @@ pub unsafe extern "C" fn ItemParse_asset_shader(item: *mut itemDef_t, handle: c_
     if PC_String_Parse(handle, &mut temp) == 0 {
         return qfalse;
     }
-    (*item).asset = (*DC).registerShaderNoMip.unwrap()(temp);
+    (*item).asset = (*sh().DC).registerShaderNoMip.unwrap()(temp);
     qtrue
 }
 
@@ -562,7 +516,7 @@ pub unsafe extern "C" fn ItemParse_background(item: *mut itemDef_t, handle: c_in
     if PC_String_Parse(handle, &mut temp) == 0 {
         return qfalse;
     }
-    (*item).window.background = (*DC).registerShaderNoMip.unwrap()(temp);
+    (*item).window.background = (*sh().DC).registerShaderNoMip.unwrap()(temp);
     qtrue
 }
 
@@ -914,103 +868,72 @@ pub unsafe extern "C" fn ItemParse_hideCvar(item: *mut itemDef_t, handle: c_int)
     qfalse
 }
 
-// Not in the C: builds one `{"keyword", func, NULL}` table entry.
-const fn keywordHash_entry(
-    keyword: *const c_char,
-    func: unsafe extern "C" fn(item: *mut itemDef_t, handle: c_int) -> qboolean,
-) -> keywordHash_t {
-    keywordHash_t { keyword: keyword as *mut c_char, func: Some(func), next: null_mut() }
-}
 
-pub static mut itemParseKeywords: [keywordHash_t; 63] = [
-    keywordHash_entry(c!("name"), ItemParse_name),
-    keywordHash_entry(c!("text"), ItemParse_text),
-    keywordHash_entry(c!("group"), ItemParse_group),
-    keywordHash_entry(c!("asset_model"), ItemParse_asset_model),
-    keywordHash_entry(c!("asset_shader"), ItemParse_asset_shader),
-    keywordHash_entry(c!("model_origin"), ItemParse_model_origin),
-    keywordHash_entry(c!("model_fovx"), ItemParse_model_fovx),
-    keywordHash_entry(c!("model_fovy"), ItemParse_model_fovy),
-    keywordHash_entry(c!("model_rotation"), ItemParse_model_rotation),
-    keywordHash_entry(c!("model_angle"), ItemParse_model_angle),
-    keywordHash_entry(c!("rect"), ItemParse_rect),
-    keywordHash_entry(c!("style"), ItemParse_style),
-    keywordHash_entry(c!("decoration"), ItemParse_decoration),
-    keywordHash_entry(c!("notselectable"), ItemParse_notselectable),
-    keywordHash_entry(c!("wrapped"), ItemParse_wrapped),
-    keywordHash_entry(c!("autowrapped"), ItemParse_autowrapped),
-    keywordHash_entry(c!("horizontalscroll"), ItemParse_horizontalscroll),
-    keywordHash_entry(c!("type"), ItemParse_type),
-    keywordHash_entry(c!("elementwidth"), ItemParse_elementwidth),
-    keywordHash_entry(c!("elementheight"), ItemParse_elementheight),
-    keywordHash_entry(c!("feeder"), ItemParse_feeder),
-    keywordHash_entry(c!("elementtype"), ItemParse_elementtype),
-    keywordHash_entry(c!("columns"), ItemParse_columns),
-    keywordHash_entry(c!("border"), ItemParse_border),
-    keywordHash_entry(c!("bordersize"), ItemParse_bordersize),
-    keywordHash_entry(c!("visible"), ItemParse_visible),
-    keywordHash_entry(c!("ownerdraw"), ItemParse_ownerdraw),
-    keywordHash_entry(c!("align"), ItemParse_align),
-    keywordHash_entry(c!("textalign"), ItemParse_textalign),
-    keywordHash_entry(c!("textalignx"), ItemParse_textalignx),
-    keywordHash_entry(c!("textaligny"), ItemParse_textaligny),
-    keywordHash_entry(c!("textscale"), ItemParse_textscale),
-    keywordHash_entry(c!("textstyle"), ItemParse_textstyle),
-    keywordHash_entry(c!("backcolor"), ItemParse_backcolor),
-    keywordHash_entry(c!("forecolor"), ItemParse_forecolor),
-    keywordHash_entry(c!("bordercolor"), ItemParse_bordercolor),
-    keywordHash_entry(c!("outlinecolor"), ItemParse_outlinecolor),
-    keywordHash_entry(c!("background"), ItemParse_background),
-    keywordHash_entry(c!("onFocus"), ItemParse_onFocus),
-    keywordHash_entry(c!("leaveFocus"), ItemParse_leaveFocus),
-    keywordHash_entry(c!("mouseEnter"), ItemParse_mouseEnter),
-    keywordHash_entry(c!("mouseExit"), ItemParse_mouseExit),
-    keywordHash_entry(c!("mouseEnterText"), ItemParse_mouseEnterText),
-    keywordHash_entry(c!("mouseExitText"), ItemParse_mouseExitText),
-    keywordHash_entry(c!("action"), ItemParse_action),
-    keywordHash_entry(c!("special"), ItemParse_special),
-    keywordHash_entry(c!("cvar"), ItemParse_cvar),
-    keywordHash_entry(c!("maxChars"), ItemParse_maxChars),
-    keywordHash_entry(c!("maxPaintChars"), ItemParse_maxPaintChars),
-    keywordHash_entry(c!("focusSound"), ItemParse_focusSound),
-    keywordHash_entry(c!("cvarFloat"), ItemParse_cvarFloat),
-    keywordHash_entry(c!("cvarStrList"), ItemParse_cvarStrList),
-    keywordHash_entry(c!("cvarFloatList"), ItemParse_cvarFloatList),
-    keywordHash_entry(c!("addColorRange"), ItemParse_addColorRange),
-    keywordHash_entry(c!("ownerdrawFlag"), ItemParse_ownerdrawFlag),
-    keywordHash_entry(c!("enableCvar"), ItemParse_enableCvar),
-    keywordHash_entry(c!("cvarTest"), ItemParse_cvarTest),
-    keywordHash_entry(c!("disableCvar"), ItemParse_disableCvar),
-    keywordHash_entry(c!("showCvar"), ItemParse_showCvar),
-    keywordHash_entry(c!("hideCvar"), ItemParse_hideCvar),
-    keywordHash_entry(c!("cinematic"), ItemParse_cinematic),
-    keywordHash_entry(c!("doubleclick"), ItemParse_doubleClick),
-    keywordHash_t { keyword: null_mut(), func: None, next: null_mut() },
+/// the C's itemParseKeywords
+static ITEM_PARSE_KEYWORDS: [(&CStr, KeywordFn); 62] = [
+    (c"name", ItemParse_name),
+    (c"text", ItemParse_text),
+    (c"group", ItemParse_group),
+    (c"asset_model", ItemParse_asset_model),
+    (c"asset_shader", ItemParse_asset_shader),
+    (c"model_origin", ItemParse_model_origin),
+    (c"model_fovx", ItemParse_model_fovx),
+    (c"model_fovy", ItemParse_model_fovy),
+    (c"model_rotation", ItemParse_model_rotation),
+    (c"model_angle", ItemParse_model_angle),
+    (c"rect", ItemParse_rect),
+    (c"style", ItemParse_style),
+    (c"decoration", ItemParse_decoration),
+    (c"notselectable", ItemParse_notselectable),
+    (c"wrapped", ItemParse_wrapped),
+    (c"autowrapped", ItemParse_autowrapped),
+    (c"horizontalscroll", ItemParse_horizontalscroll),
+    (c"type", ItemParse_type),
+    (c"elementwidth", ItemParse_elementwidth),
+    (c"elementheight", ItemParse_elementheight),
+    (c"feeder", ItemParse_feeder),
+    (c"elementtype", ItemParse_elementtype),
+    (c"columns", ItemParse_columns),
+    (c"border", ItemParse_border),
+    (c"bordersize", ItemParse_bordersize),
+    (c"visible", ItemParse_visible),
+    (c"ownerdraw", ItemParse_ownerdraw),
+    (c"align", ItemParse_align),
+    (c"textalign", ItemParse_textalign),
+    (c"textalignx", ItemParse_textalignx),
+    (c"textaligny", ItemParse_textaligny),
+    (c"textscale", ItemParse_textscale),
+    (c"textstyle", ItemParse_textstyle),
+    (c"backcolor", ItemParse_backcolor),
+    (c"forecolor", ItemParse_forecolor),
+    (c"bordercolor", ItemParse_bordercolor),
+    (c"outlinecolor", ItemParse_outlinecolor),
+    (c"background", ItemParse_background),
+    (c"onFocus", ItemParse_onFocus),
+    (c"leaveFocus", ItemParse_leaveFocus),
+    (c"mouseEnter", ItemParse_mouseEnter),
+    (c"mouseExit", ItemParse_mouseExit),
+    (c"mouseEnterText", ItemParse_mouseEnterText),
+    (c"mouseExitText", ItemParse_mouseExitText),
+    (c"action", ItemParse_action),
+    (c"special", ItemParse_special),
+    (c"cvar", ItemParse_cvar),
+    (c"maxChars", ItemParse_maxChars),
+    (c"maxPaintChars", ItemParse_maxPaintChars),
+    (c"focusSound", ItemParse_focusSound),
+    (c"cvarFloat", ItemParse_cvarFloat),
+    (c"cvarStrList", ItemParse_cvarStrList),
+    (c"cvarFloatList", ItemParse_cvarFloatList),
+    (c"addColorRange", ItemParse_addColorRange),
+    (c"ownerdrawFlag", ItemParse_ownerdrawFlag),
+    (c"enableCvar", ItemParse_enableCvar),
+    (c"cvarTest", ItemParse_cvarTest),
+    (c"disableCvar", ItemParse_disableCvar),
+    (c"showCvar", ItemParse_showCvar),
+    (c"hideCvar", ItemParse_hideCvar),
+    (c"cinematic", ItemParse_cinematic),
+    (c"doubleclick", ItemParse_doubleClick),
 ];
-
-pub static mut itemParseKeywordHash: [*mut keywordHash_t; KEYWORDHASH_SIZE as usize] =
-    [null_mut(); KEYWORDHASH_SIZE as usize];
-
-/*
-===============
-Item_SetupKeywordHash
-===============
-*/
-pub unsafe extern "C" fn Item_SetupKeywordHash() {
-    let mut i: usize;
-    let keywords = addr_of_mut!(itemParseKeywords) as *mut keywordHash_t;
-
-    memset(
-        addr_of_mut!(itemParseKeywordHash) as *mut c_void,
-        0,
-        core::mem::size_of::<[*mut keywordHash_t; KEYWORDHASH_SIZE as usize]>(),
-    );
-    i = 0;
-    while !(*keywords.add(i)).keyword.is_null() {
-        KeywordHash_Add(addr_of_mut!(itemParseKeywordHash) as *mut *mut keywordHash_t, keywords.add(i));
-        i += 1;
-    }
-}
 
 /*
 ===============
@@ -1019,7 +942,6 @@ Item_Parse
 */
 pub unsafe extern "C" fn Item_Parse(handle: c_int, item: *mut itemDef_t) -> qboolean {
     let mut token: pc_token_t = core::mem::zeroed();
-    let mut key: *mut keywordHash_t;
 
     if trap_PC_ReadToken(handle, &mut token) == 0 {
         return qfalse;
@@ -1037,12 +959,11 @@ pub unsafe extern "C" fn Item_Parse(handle: c_int, item: *mut itemDef_t) -> qboo
             return qtrue;
         }
 
-        key = KeywordHash_Find(addr_of_mut!(itemParseKeywordHash) as *mut *mut keywordHash_t, token.string.as_mut_ptr());
-        if key.is_null() {
+        let Some(func) = keyword_find(&ITEM_PARSE_KEYWORDS, token.string.as_ptr()) else {
             pc_source_error!(handle, c!("unknown menu item keyword %s"), token.string.as_ptr());
             continue;
-        }
-        if (*key).func.unwrap()(item, handle) == 0 {
+        };
+        if func(item, handle) == 0 {
             pc_source_error!(handle, c!("couldn't parse menu item keyword %s"), token.string.as_ptr());
             return qfalse;
         }
@@ -1080,9 +1001,9 @@ pub unsafe extern "C" fn MenuParse_font(item: *mut itemDef_t, handle: c_int) -> 
     if PC_String_Parse(handle, addr_of_mut!((*menu).font)) == 0 {
         return qfalse;
     }
-    if (*DC).Assets.fontRegistered == 0 {
-        (*DC).registerFont.unwrap()((*menu).font, 48, addr_of_mut!((*DC).Assets.textFont));
-        (*DC).Assets.fontRegistered = qtrue;
+    if (*sh().DC).Assets.fontRegistered == 0 {
+        (*sh().DC).registerFont.unwrap()((*menu).font, 48, addr_of_mut!((*sh().DC).Assets.textFont));
+        (*sh().DC).Assets.fontRegistered = qtrue;
     }
     qtrue
 }
@@ -1272,7 +1193,7 @@ pub unsafe extern "C" fn MenuParse_background(item: *mut itemDef_t, handle: c_in
     if PC_String_Parse(handle, &mut buff) == 0 {
         return qfalse;
     }
-    (*menu).window.background = (*DC).registerShaderNoMip.unwrap()(buff);
+    (*menu).window.background = (*sh().DC).registerShaderNoMip.unwrap()(buff);
     qtrue
 }
 
@@ -1378,61 +1299,37 @@ pub unsafe extern "C" fn MenuParse_itemDef(item: *mut itemDef_t, handle: c_int) 
     qtrue
 }
 
-pub static mut menuParseKeywords: [keywordHash_t; 29] = [
-    keywordHash_entry(c!("font"), MenuParse_font),
-    keywordHash_entry(c!("name"), MenuParse_name),
-    keywordHash_entry(c!("fullscreen"), MenuParse_fullscreen),
-    keywordHash_entry(c!("rect"), MenuParse_rect),
-    keywordHash_entry(c!("style"), MenuParse_style),
-    keywordHash_entry(c!("visible"), MenuParse_visible),
-    keywordHash_entry(c!("onOpen"), MenuParse_onOpen),
-    keywordHash_entry(c!("onClose"), MenuParse_onClose),
-    keywordHash_entry(c!("onESC"), MenuParse_onESC),
-    keywordHash_entry(c!("border"), MenuParse_border),
-    keywordHash_entry(c!("borderSize"), MenuParse_borderSize),
-    keywordHash_entry(c!("backcolor"), MenuParse_backcolor),
-    keywordHash_entry(c!("forecolor"), MenuParse_forecolor),
-    keywordHash_entry(c!("bordercolor"), MenuParse_bordercolor),
-    keywordHash_entry(c!("focuscolor"), MenuParse_focuscolor),
-    keywordHash_entry(c!("disablecolor"), MenuParse_disablecolor),
-    keywordHash_entry(c!("outlinecolor"), MenuParse_outlinecolor),
-    keywordHash_entry(c!("background"), MenuParse_background),
-    keywordHash_entry(c!("ownerdraw"), MenuParse_ownerdraw),
-    keywordHash_entry(c!("ownerdrawFlag"), MenuParse_ownerdrawFlag),
-    keywordHash_entry(c!("outOfBoundsClick"), MenuParse_outOfBounds),
-    keywordHash_entry(c!("soundLoop"), MenuParse_soundLoop),
-    keywordHash_entry(c!("itemDef"), MenuParse_itemDef),
-    keywordHash_entry(c!("cinematic"), MenuParse_cinematic),
-    keywordHash_entry(c!("popup"), MenuParse_popup),
-    keywordHash_entry(c!("fadeClamp"), MenuParse_fadeClamp),
-    keywordHash_entry(c!("fadeCycle"), MenuParse_fadeCycle),
-    keywordHash_entry(c!("fadeAmount"), MenuParse_fadeAmount),
-    keywordHash_t { keyword: null_mut(), func: None, next: null_mut() },
+/// the C's menuParseKeywords
+static MENU_PARSE_KEYWORDS: [(&CStr, KeywordFn); 28] = [
+    (c"font", MenuParse_font),
+    (c"name", MenuParse_name),
+    (c"fullscreen", MenuParse_fullscreen),
+    (c"rect", MenuParse_rect),
+    (c"style", MenuParse_style),
+    (c"visible", MenuParse_visible),
+    (c"onOpen", MenuParse_onOpen),
+    (c"onClose", MenuParse_onClose),
+    (c"onESC", MenuParse_onESC),
+    (c"border", MenuParse_border),
+    (c"borderSize", MenuParse_borderSize),
+    (c"backcolor", MenuParse_backcolor),
+    (c"forecolor", MenuParse_forecolor),
+    (c"bordercolor", MenuParse_bordercolor),
+    (c"focuscolor", MenuParse_focuscolor),
+    (c"disablecolor", MenuParse_disablecolor),
+    (c"outlinecolor", MenuParse_outlinecolor),
+    (c"background", MenuParse_background),
+    (c"ownerdraw", MenuParse_ownerdraw),
+    (c"ownerdrawFlag", MenuParse_ownerdrawFlag),
+    (c"outOfBoundsClick", MenuParse_outOfBounds),
+    (c"soundLoop", MenuParse_soundLoop),
+    (c"itemDef", MenuParse_itemDef),
+    (c"cinematic", MenuParse_cinematic),
+    (c"popup", MenuParse_popup),
+    (c"fadeClamp", MenuParse_fadeClamp),
+    (c"fadeCycle", MenuParse_fadeCycle),
+    (c"fadeAmount", MenuParse_fadeAmount),
 ];
-
-pub static mut menuParseKeywordHash: [*mut keywordHash_t; KEYWORDHASH_SIZE as usize] =
-    [null_mut(); KEYWORDHASH_SIZE as usize];
-
-/*
-===============
-Menu_SetupKeywordHash
-===============
-*/
-pub unsafe extern "C" fn Menu_SetupKeywordHash() {
-    let mut i: usize;
-    let keywords = addr_of_mut!(menuParseKeywords) as *mut keywordHash_t;
-
-    memset(
-        addr_of_mut!(menuParseKeywordHash) as *mut c_void,
-        0,
-        core::mem::size_of::<[*mut keywordHash_t; KEYWORDHASH_SIZE as usize]>(),
-    );
-    i = 0;
-    while !(*keywords.add(i)).keyword.is_null() {
-        KeywordHash_Add(addr_of_mut!(menuParseKeywordHash) as *mut *mut keywordHash_t, keywords.add(i));
-        i += 1;
-    }
-}
 
 /*
 ===============
@@ -1441,7 +1338,6 @@ Menu_Parse
 */
 pub unsafe extern "C" fn Menu_Parse(handle: c_int, menu: *mut menuDef_t) -> qboolean {
     let mut token: pc_token_t = core::mem::zeroed();
-    let mut key: *mut keywordHash_t;
 
     if trap_PC_ReadToken(handle, &mut token) == 0 {
         return qfalse;
@@ -1461,12 +1357,11 @@ pub unsafe extern "C" fn Menu_Parse(handle: c_int, menu: *mut menuDef_t) -> qboo
             return qtrue;
         }
 
-        key = KeywordHash_Find(addr_of_mut!(menuParseKeywordHash) as *mut *mut keywordHash_t, token.string.as_mut_ptr());
-        if key.is_null() {
+        let Some(func) = keyword_find(&MENU_PARSE_KEYWORDS, token.string.as_ptr()) else {
             pc_source_error!(handle, c!("unknown menu keyword %s"), token.string.as_ptr());
             continue;
-        }
-        if (*key).func.unwrap()(menu as *mut itemDef_t, handle) == 0 {
+        };
+        if func(menu as *mut itemDef_t, handle) == 0 {
             pc_source_error!(handle, c!("couldn't parse menu keyword %s"), token.string.as_ptr());
             return qfalse;
         }
@@ -1482,41 +1377,41 @@ Menu_New
 */
 pub unsafe extern "C" fn Menu_New(handle: c_int) {
     // &Menus[menuCount]: only used when menuCount < MAX_MENUS
-    let menu = (addr_of_mut!(Menus) as *mut menuDef_t).wrapping_offset(menuCount as isize);
+    let menu = (addr_of_mut!(sh().Menus) as *mut menuDef_t).wrapping_offset(sh().menuCount as isize);
 
-    if menuCount < MAX_MENUS {
+    if sh().menuCount < MAX_MENUS {
         Menu_Init(menu);
         if Menu_Parse(handle, menu) != 0 {
             Menu_PostParse(menu);
-            menuCount += 1;
+            sh().menuCount += 1;
         }
     }
 }
 
 pub unsafe extern "C" fn Menu_Count() -> c_int {
-    menuCount
+    sh().menuCount
 }
 
 pub unsafe extern "C" fn Menu_PaintAll() {
     let mut i: c_int;
-    if let Some(f) = captureFunc {
-        f(captureData);
+    if let Some(f) = sh().captureFunc {
+        f(sh().captureData);
     }
 
     i = 0;
     while i < Menu_Count() {
-        Menu_Paint(addr_of_mut!(Menus[i as usize]), qfalse);
+        Menu_Paint(addr_of_mut!(sh().Menus[i as usize]), qfalse);
         i += 1;
     }
 
-    if debugMode != 0 {
+    if sh().debugMode != 0 {
         let mut v: vec4_t = [1.0, 1.0, 1.0, 1.0];
-        (*DC).drawText.unwrap()(5.0, 25.0, 0.5, v.as_mut_ptr(), va!(c!("fps: %f"), (*DC).FPS as f64), 0.0, 0, 0);
+        (*sh().DC).drawText.unwrap()(5.0, 25.0, 0.5, v.as_mut_ptr(), va!(c!("fps: %f"), (*sh().DC).FPS as f64), 0.0, 0, 0);
     }
 }
 
 pub unsafe extern "C" fn Menu_Reset() {
-    menuCount = 0;
+    sh().menuCount = 0;
 }
 
 #[allow(dead_code)] // the missionpack cgame's; the ui (q3ui-mp) does not call it
@@ -1524,11 +1419,11 @@ pub unsafe extern "C" fn Display_CaptureItem(x: c_int, y: c_int) -> *mut c_void 
     let mut i: c_int;
 
     i = 0;
-    while i < menuCount {
+    while i < sh().menuCount {
         // turn off focus each item
         // menu->items[i].window.flags &= ~WINDOW_HASFOCUS;
-        if Rect_ContainsPoint(addr_of_mut!(Menus[i as usize].window.rect), x as f32, y as f32) != 0 {
-            return addr_of_mut!(Menus[i as usize]) as *mut c_void;
+        if Rect_ContainsPoint(addr_of_mut!(sh().Menus[i as usize].window.rect), x as f32, y as f32) != 0 {
+            return addr_of_mut!(sh().Menus[i as usize]) as *mut c_void;
         }
         i += 1;
     }
@@ -1549,8 +1444,8 @@ pub unsafe extern "C" fn Display_MouseMove(p: *mut c_void, x: c_int, y: c_int) -
             }
         }
         i = 0;
-        while i < menuCount {
-            Menu_HandleMouseMove(addr_of_mut!(Menus[i as usize]), x as f32, y as f32);
+        while i < sh().menuCount {
+            Menu_HandleMouseMove(addr_of_mut!(sh().Menus[i as usize]), x as f32, y as f32);
             i += 1;
         }
     } else {
@@ -1565,10 +1460,10 @@ pub unsafe extern "C" fn Display_MouseMove(p: *mut c_void, x: c_int, y: c_int) -
 pub unsafe extern "C" fn Display_CursorType(x: c_int, y: c_int) -> c_int {
     let mut i: c_int;
     i = 0;
-    while i < menuCount {
+    while i < sh().menuCount {
         let mut r2: rectDef_t = core::mem::zeroed();
-        r2.x = Menus[i as usize].window.rect.x - 3.0;
-        r2.y = Menus[i as usize].window.rect.y - 3.0;
+        r2.x = sh().Menus[i as usize].window.rect.x - 3.0;
+        r2.y = sh().Menus[i as usize].window.rect.y - 3.0;
         r2.h = 7.0;
         r2.w = r2.h;
         if Rect_ContainsPoint(&mut r2, x as f32, y as f32) != 0 {
@@ -1594,8 +1489,8 @@ pub unsafe extern "C" fn Display_HandleKey(key: c_int, down: qboolean, x: c_int,
 unsafe fn Window_CacheContents(window: *mut windowDef_t) {
     if !window.is_null() {
         if !(*window).cinematicName.is_null() {
-            let cin = (*DC).playCinematic.unwrap()((*window).cinematicName, 0.0, 0.0, 0.0, 0.0);
-            (*DC).stopCinematic.unwrap()(cin);
+            let cin = (*sh().DC).playCinematic.unwrap()((*window).cinematicName, 0.0, 0.0, 0.0, 0.0);
+            (*sh().DC).stopCinematic.unwrap()(cin);
         }
     }
 }
@@ -1619,7 +1514,7 @@ unsafe fn Menu_CacheContents(menu: *mut menuDef_t) {
         }
 
         if !(*menu).soundName.is_null() && *(*menu).soundName != 0 {
-            (*DC).registerSound.unwrap()((*menu).soundName, qfalse);
+            (*sh().DC).registerSound.unwrap()((*menu).soundName, qfalse);
         }
     }
 }
@@ -1628,8 +1523,8 @@ unsafe fn Menu_CacheContents(menu: *mut menuDef_t) {
 pub unsafe extern "C" fn Display_CacheAll() {
     let mut i: c_int;
     i = 0;
-    while i < menuCount {
-        Menu_CacheContents(addr_of_mut!(Menus[i as usize]));
+    while i < sh().menuCount {
+        Menu_CacheContents(addr_of_mut!(sh().Menus[i as usize]));
         i += 1;
     }
 }

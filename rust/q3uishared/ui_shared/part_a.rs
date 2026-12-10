@@ -1,10 +1,10 @@
-// ui_shared.c lines 1-1298: the file-scope globals and #defines, the menu
+// ui_shared.c lines 1-1298: the file-scope globals (UiShared) and #defines, the menu
 // memory pool (UI_Alloc, UI_InitMemory, UI_OutOfMemory), the string pool
 // (hashForString, String_Alloc, String_Report, String_Init), the source
 // error printer (PC_SourceWarning has no caller), LerpColor, the parsers (Float_Parse ...
 // PC_Script_Parse), Init_Display, GradientBar_Paint, Window_Init, Fade,
 // Window_Paint, item/menu positions, the Menu/Item lookups, the Script_*
-// commands, commandList[] and scriptCommandCount, the Menus_* show/close
+// commands and their table COMMAND_LIST, the Menus_* show/close
 // functions, and Item_RunScript.
 //
 // Found in the C (the nearest defined behaviour is ported instead):
@@ -41,55 +41,131 @@ pub struct scrollInfo_s {
 }
 pub type scrollInfo_t = scrollInfo_s;
 
-static mut scrollInfo: scrollInfo_t = scrollInfo_s {
-    nextScrollTime: 0,
-    nextAdjustTime: 0,
-    adjustValue: 0,
-    scrollKey: 0,
-    xStart: 0.0,
-    yStart: 0.0,
-    item: null_mut(),
-    scrollDir: qfalse,
-};
-
-// The C's `static void (*captureFunc)(void *p)`: the functions stored here
-// (Scroll_ListBox_AutoFunc, ...) are static, so private Rust fns.
-static mut captureFunc: Option<unsafe fn(p: *mut c_void)> = None;
-static mut captureData: *mut c_void = null_mut();
-static mut itemCapture: *mut itemDef_t = null_mut(); // item that has the mouse captured ( if any )
-
-pub static mut DC: *mut displayContextDef_t = null_mut();
-
-#[used]
-
-static mut g_waitingForKey: qboolean = qfalse;
-#[used]
-static mut g_editingField: qboolean = qfalse;
-
-static mut g_bindItem: *mut itemDef_t = null_mut();
-static mut g_editItem: *mut itemDef_t = null_mut();
-
-pub static mut Menus: [menuDef_t; MAX_MENUS as usize] = unsafe { std::mem::zeroed() }; // defined menus
-pub static mut menuCount: c_int = 0; // how many
-
-pub static mut menuStack: [*mut menuDef_t; MAX_OPEN_MENUS as usize] = [null_mut(); MAX_OPEN_MENUS as usize];
-pub static mut openMenuCount: c_int = 0;
-
-static mut debugMode: qboolean = qfalse;
-
 pub const DOUBLE_CLICK_DELAY: c_int = 300;
-static mut lastListBoxClickTime: c_int = 0;
 
 // CGAME is not defined in either module's build
 pub const MEM_POOL_SIZE: c_int = 1024 * 1024;
 
+/// 16 bytes of the menu memory pool (UI_Alloc's allocations are 16-byte
+/// aligned, as the C's pool is).
+#[derive(Copy, Clone)]
 #[repr(C, align(16))]
-pub struct MemoryPool(pub [c_char; MEM_POOL_SIZE as usize]);
+struct PoolChunk([u8; 16]);
 
-static mut memoryPool: MemoryPool = MemoryPool([0; MEM_POOL_SIZE as usize]);
-static mut allocPoint: c_int = 0;
-#[used]
-static mut outOfMemory: c_int = 0;
+/// ui_shared.c's file-scope (and function) statics: the parsed menus, the
+/// memory and string pools they live in, the open-menu stack, the mouse
+/// capture, the key bindings. One per module that includes this file.
+struct UiShared {
+    scrollInfo: scrollInfo_t,
+    // The C's `static void (*captureFunc)(void *p)`: the functions stored
+    // here (Scroll_ListBox_AutoFunc, ...) are static, so private Rust fns.
+    captureFunc: Option<unsafe fn(p: *mut c_void)>,
+    captureData: *mut c_void,
+    itemCapture: *mut itemDef_t, // item that has the mouse captured ( if any )
+    /// Init_Display's: the includer's display context (the ui's
+    /// uiInfo.uiDC, the cgame's cgDC)
+    DC: *mut displayContextDef_t,
+    g_waitingForKey: qboolean,
+    g_editingField: qboolean,
+    g_bindItem: *mut itemDef_t,
+    g_editItem: *mut itemDef_t,
+    Menus: [menuDef_t; MAX_MENUS as usize], // defined menus
+    menuCount: c_int,                       // how many
+    menuStack: [*mut menuDef_t; MAX_OPEN_MENUS as usize],
+    openMenuCount: c_int,
+    debugMode: qboolean,
+    lastListBoxClickTime: c_int,
+    /// the menu memory pool (MEM_POOL_SIZE bytes once UI_Alloc first runs)
+    memoryPool: Vec<PoolChunk>,
+    allocPoint: c_int,
+    outOfMemory: c_int,
+    strPoolIndex: c_int,
+    /// the string pool (STRING_POOL_SIZE bytes once String_Alloc first
+    /// stores a string)
+    strPool: Vec<c_char>,
+    strHandleCount: c_int,
+    strHandle: [*mut stringDef_t; HASH_TABLE_SIZE as usize],
+    g_bindings: [bind_t; 60],
+    g_nameBind1: [c_char; 32],
+    g_nameBind2: [c_char; 32],
+    /// Item_CorrectedTextRect's static result
+    correctedTextRect: rectDef_t,
+    /// Menu_HandleKey's static inHandleKey
+    inHandleKey: qboolean,
+    /// PC_SourceError's static buffer
+    sourceError: [c_char; 4096],
+}
+
+impl UiShared {
+    const fn new() -> UiShared {
+        UiShared {
+            scrollInfo: scrollInfo_s {
+                nextScrollTime: 0,
+                nextAdjustTime: 0,
+                adjustValue: 0,
+                scrollKey: 0,
+                xStart: 0.0,
+                yStart: 0.0,
+                item: null_mut(),
+                scrollDir: qfalse,
+            },
+            captureFunc: None,
+            captureData: null_mut(),
+            itemCapture: null_mut(),
+            DC: null_mut(),
+            g_waitingForKey: qfalse,
+            g_editingField: qfalse,
+            g_bindItem: null_mut(),
+            g_editItem: null_mut(),
+            Menus: unsafe { std::mem::zeroed() },
+            menuCount: 0,
+            menuStack: [null_mut(); MAX_OPEN_MENUS as usize],
+            openMenuCount: 0,
+            debugMode: qfalse,
+            lastListBoxClickTime: 0,
+            memoryPool: Vec::new(),
+            allocPoint: 0,
+            outOfMemory: 0,
+            strPoolIndex: 0,
+            strPool: Vec::new(),
+            strHandleCount: 0,
+            strHandle: [null_mut(); HASH_TABLE_SIZE as usize],
+            g_bindings: G_BINDINGS,
+            g_nameBind1: [0; 32],
+            g_nameBind2: [0; 32],
+            correctedTextRect: rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 },
+            inHandleKey: qfalse,
+            sourceError: [0; 4096],
+        }
+    }
+
+    /// The memory pool's first byte (allocated on first use).
+    fn pool(&mut self) -> *mut c_char {
+        if self.memoryPool.is_empty() {
+            self.memoryPool = vec![PoolChunk([0; 16]); MEM_POOL_SIZE as usize / 16];
+        }
+        self.memoryPool.as_mut_ptr() as *mut c_char
+    }
+
+    /// The string pool's first byte (allocated on first use).
+    fn str_pool(&mut self) -> *mut c_char {
+        if self.strPool.is_empty() {
+            self.strPool = vec![0; STRING_POOL_SIZE as usize];
+        }
+        self.strPool.as_mut_ptr()
+    }
+}
+
+static UI_SHARED: Global<UiShared> = Global::new(UiShared::new());
+
+/// ui_shared.c's state. The C's code is re-entrant through the display
+/// context (DC->runScript, DC->ownerDrawItem ... call back into these
+/// functions), so the state is borrowed afresh at each use and no borrow is
+/// held across a call (see q3shared::global).
+#[inline(always)]
+unsafe fn sh() -> &'static mut UiShared {
+    UI_SHARED.get()
+}
 
 /*
 ===============
@@ -99,18 +175,18 @@ UI_Alloc
 pub unsafe extern "C" fn UI_Alloc(size: c_int) -> *mut c_void {
     let p: *mut c_char;
 
-    if allocPoint.wrapping_add(size) > MEM_POOL_SIZE {
-        outOfMemory = qtrue as c_int;
-        if (*DC).Print.is_some() {
-            (*DC).Print.unwrap()(c!("UI_Alloc: Failure. Out of memory!\n"));
+    if sh().allocPoint.wrapping_add(size) > MEM_POOL_SIZE {
+        sh().outOfMemory = qtrue as c_int;
+        if (*sh().DC).Print.is_some() {
+            (*sh().DC).Print.unwrap()(c!("UI_Alloc: Failure. Out of memory!\n"));
         }
         //DC->trap_Print(S_COLOR_YELLOW"WARNING: UI Out of Memory!\n");
         return null_mut();
     }
 
-    p = (addr_of_mut!(memoryPool) as *mut c_char).wrapping_offset(allocPoint as isize);
+    p = sh().pool().wrapping_offset(sh().allocPoint as isize);
 
-    allocPoint = allocPoint.wrapping_add(size.wrapping_add(15) & !15);
+    sh().allocPoint = sh().allocPoint.wrapping_add(size.wrapping_add(15) & !15);
 
     p as *mut c_void
 }
@@ -121,13 +197,13 @@ UI_InitMemory
 ===============
 */
 pub unsafe extern "C" fn UI_InitMemory() {
-    allocPoint = 0;
-    outOfMemory = qfalse as c_int;
+    sh().allocPoint = 0;
+    sh().outOfMemory = qfalse as c_int;
 }
 
 #[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
 pub unsafe extern "C" fn UI_OutOfMemory() -> qboolean {
-    outOfMemory as qboolean
+    sh().outOfMemory as qboolean
 }
 
 pub const HASH_TABLE_SIZE: c_int = 2048;
@@ -160,32 +236,24 @@ pub struct stringDef_s {
 }
 pub type stringDef_t = stringDef_s;
 
-static mut strPoolIndex: c_int = 0;
-static mut strPool: [c_char; STRING_POOL_SIZE as usize] = [0; STRING_POOL_SIZE as usize];
-
-#[used]
-static mut strHandleCount: c_int = 0;
-static mut strHandle: [*mut stringDef_t; HASH_TABLE_SIZE as usize] = [null_mut(); HASH_TABLE_SIZE as usize];
 
 pub unsafe extern "C" fn String_Alloc(p: *const c_char) -> *const c_char {
     let len: c_int;
     let hash: c_long;
     let mut str: *mut stringDef_t;
     let mut last: *mut stringDef_t;
-    #[used]
-    static mut staticNULL: *const c_char = c!("");
 
     if p.is_null() {
         return null();
     }
 
     if *p == 0 {
-        return staticNULL;
+        return c!("");
     }
 
     hash = hashForString(p);
 
-    str = strHandle[hash as usize];
+    str = sh().strHandle[hash as usize];
     while !str.is_null() {
         if strcmp(p, (*str).str) == 0 {
             return (*str).str;
@@ -194,15 +262,15 @@ pub unsafe extern "C" fn String_Alloc(p: *const c_char) -> *const c_char {
     }
 
     len = strlen(p) as c_int;
-    if len.wrapping_add(strPoolIndex).wrapping_add(1) < STRING_POOL_SIZE {
-        let ph = strPoolIndex;
-        let pool = addr_of_mut!(strPool) as *mut c_char;
-        strcpy(pool.offset(strPoolIndex as isize), p);
-        strPoolIndex = strPoolIndex.wrapping_add(len.wrapping_add(1));
+    if len.wrapping_add(sh().strPoolIndex).wrapping_add(1) < STRING_POOL_SIZE {
+        let ph = sh().strPoolIndex;
+        let pool = sh().str_pool();
+        strcpy(pool.offset(sh().strPoolIndex as isize), p);
+        sh().strPoolIndex = sh().strPoolIndex.wrapping_add(len.wrapping_add(1));
 
         // (as in the C: with two or more entries in the chain, `last` ends
         // at the next-to-last one, so the new entry replaces the last)
-        str = strHandle[hash as usize];
+        str = sh().strHandle[hash as usize];
         last = str;
         while !str.is_null() && !(*str).next.is_null() {
             last = str;
@@ -219,7 +287,7 @@ pub unsafe extern "C" fn String_Alloc(p: *const c_char) -> *const c_char {
         if !last.is_null() {
             (*last).next = str;
         } else {
-            strHandle[hash as usize] = str;
+            sh().strHandle[hash as usize] = str;
         }
         return pool.offset(ph as isize);
     }
@@ -231,22 +299,22 @@ pub unsafe extern "C" fn String_Report() {
     let mut f: f32;
     com_printf!(c!("Memory/String Pool Info\n"));
     com_printf!(c!("----------------\n"));
-    f = strPoolIndex as f32;
+    f = sh().strPoolIndex as f32;
     f /= STRING_POOL_SIZE as f32;
     f *= 100.0;
     com_printf!(
         c!("String Pool is %.1f%% full, %i bytes out of %i used.\n"),
         f as f64,
-        strPoolIndex,
+        sh().strPoolIndex,
         STRING_POOL_SIZE as c_int,
     );
-    f = allocPoint as f32;
+    f = sh().allocPoint as f32;
     f /= MEM_POOL_SIZE as f32;
     f *= 100.0;
     com_printf!(
         c!("Memory Pool is %.1f%% full, %i bytes out of %i used.\n"),
         f as f64,
-        allocPoint,
+        sh().allocPoint,
         MEM_POOL_SIZE,
     );
 }
@@ -259,17 +327,15 @@ String_Init
 pub unsafe extern "C" fn String_Init() {
     let mut i: c_int = 0;
     while i < HASH_TABLE_SIZE {
-        strHandle[i as usize] = null_mut();
+        sh().strHandle[i as usize] = null_mut();
         i += 1;
     }
-    strHandleCount = 0;
-    strPoolIndex = 0;
-    menuCount = 0;
-    openMenuCount = 0;
+    sh().strHandleCount = 0;
+    sh().strPoolIndex = 0;
+    sh().menuCount = 0;
+    sh().openMenuCount = 0;
     UI_InitMemory();
-    Item_SetupKeywordHash();
-    Menu_SetupKeywordHash();
-    if !DC.is_null() && (*DC).getBindingBuf.is_some() {
+    if !sh().DC.is_null() && (*sh().DC).getBindingBuf.is_some() {
         Controls_GetConfig();
     }
 }
@@ -283,10 +349,9 @@ PC_SourceError
 unsafe fn PC_SourceError_fmt(handle: c_int, f: Fmt) {
     let mut line: c_int;
     let mut filename = [0 as c_char; 128];
-    static mut string: [c_char; 4096] = [0; 4096];
 
     // Found in the C: vsprintf, unbounded
-    f(addr_of_mut!(string) as *mut c_char, 4096);
+    f(sh().sourceError.as_mut_ptr(), 4096);
 
     filename[0] = 0;
     line = 0;
@@ -296,7 +361,7 @@ unsafe fn PC_SourceError_fmt(handle: c_int, f: Fmt) {
         c!("^1ERROR: %s, line %d: %s\n"),
         filename.as_ptr(),
         line,
-        addr_of!(string) as *const c_char,
+        sh().sourceError.as_ptr(),
     );
 }
 
@@ -571,16 +636,16 @@ Initializes the display with a structure to all the drawing routines
  ==================
 */
 pub unsafe extern "C" fn Init_Display(dc: *mut displayContextDef_t) {
-    DC = dc;
+    sh().DC = dc;
 }
 
 // type and style painting
 
 pub unsafe extern "C" fn GradientBar_Paint(rect: *mut rectDef_t, color: *mut vec_t) {
     // gradient bar takes two paints
-    (*DC).setColor.unwrap()(color);
-    (*DC).drawHandlePic.unwrap()((*rect).x, (*rect).y, (*rect).w, (*rect).h, (*DC).Assets.gradientBar);
-    (*DC).setColor.unwrap()(null());
+    (*sh().DC).setColor.unwrap()(color);
+    (*sh().DC).drawHandlePic.unwrap()((*rect).x, (*rect).y, (*rect).w, (*rect).h, (*sh().DC).Assets.gradientBar);
+    (*sh().DC).setColor.unwrap()(null());
 }
 
 /*
@@ -611,8 +676,8 @@ pub unsafe extern "C" fn Fade(
     fadeAmount: f32,
 ) {
     if *flags & (WINDOW_FADINGOUT | WINDOW_FADINGIN) != 0 {
-        if (*DC).realTime > *nextTime {
-            *nextTime = (*DC).realTime.wrapping_add(offsetTime);
+        if (*sh().DC).realTime > *nextTime {
+            *nextTime = (*sh().DC).realTime.wrapping_add(offsetTime);
             if *flags & WINDOW_FADINGOUT != 0 {
                 *f -= fadeAmount;
                 if bFlags != 0 && *f <= 0.0 {
@@ -643,12 +708,12 @@ pub unsafe extern "C" fn Window_Paint(w: *mut Window, fadeAmount: f32, fadeClamp
     }
     let mut fillRect: rectDef_t = (*w).rect;
 
-    if debugMode != 0 {
+    if sh().debugMode != 0 {
         color[3] = 1.0;
         color[2] = 1.0;
         color[1] = 1.0;
         color[0] = 1.0;
-        (*DC).drawRect.unwrap()((*w).rect.x, (*w).rect.y, (*w).rect.w, (*w).rect.h, 1.0, color.as_ptr());
+        (*sh().DC).drawRect.unwrap()((*w).rect.x, (*w).rect.y, (*w).rect.w, (*w).rect.h, 1.0, color.as_ptr());
     }
 
     if w.is_null() || ((*w).style == 0 && (*w).border == 0) {
@@ -674,37 +739,37 @@ pub unsafe extern "C" fn Window_Paint(w: *mut Window, fadeAmount: f32, fadeClamp
                 qtrue,
                 fadeAmount,
             );
-            (*DC).setColor.unwrap()((*w).backColor.as_ptr());
-            (*DC).drawHandlePic.unwrap()(fillRect.x, fillRect.y, fillRect.w, fillRect.h, (*w).background);
-            (*DC).setColor.unwrap()(null());
+            (*sh().DC).setColor.unwrap()((*w).backColor.as_ptr());
+            (*sh().DC).drawHandlePic.unwrap()(fillRect.x, fillRect.y, fillRect.w, fillRect.h, (*w).background);
+            (*sh().DC).setColor.unwrap()(null());
         } else {
-            (*DC).fillRect.unwrap()(fillRect.x, fillRect.y, fillRect.w, fillRect.h, (*w).backColor.as_ptr());
+            (*sh().DC).fillRect.unwrap()(fillRect.x, fillRect.y, fillRect.w, fillRect.h, (*w).backColor.as_ptr());
         }
     } else if (*w).style == WINDOW_STYLE_GRADIENT {
         GradientBar_Paint(&mut fillRect, (*w).backColor.as_mut_ptr());
         // gradient bar
     } else if (*w).style == WINDOW_STYLE_SHADER {
         if (*w).flags & WINDOW_FORECOLORSET != 0 {
-            (*DC).setColor.unwrap()((*w).foreColor.as_ptr());
+            (*sh().DC).setColor.unwrap()((*w).foreColor.as_ptr());
         }
-        (*DC).drawHandlePic.unwrap()(fillRect.x, fillRect.y, fillRect.w, fillRect.h, (*w).background);
-        (*DC).setColor.unwrap()(null());
+        (*sh().DC).drawHandlePic.unwrap()(fillRect.x, fillRect.y, fillRect.w, fillRect.h, (*w).background);
+        (*sh().DC).setColor.unwrap()(null());
     } else if (*w).style == WINDOW_STYLE_TEAMCOLOR {
-        if (*DC).getTeamColor.is_some() {
-            (*DC).getTeamColor.unwrap()(&mut color);
-            (*DC).fillRect.unwrap()(fillRect.x, fillRect.y, fillRect.w, fillRect.h, color.as_ptr());
+        if (*sh().DC).getTeamColor.is_some() {
+            (*sh().DC).getTeamColor.unwrap()(&mut color);
+            (*sh().DC).fillRect.unwrap()(fillRect.x, fillRect.y, fillRect.w, fillRect.h, color.as_ptr());
         }
     } else if (*w).style == WINDOW_STYLE_CINEMATIC {
         if (*w).cinematic == -1 {
             (*w).cinematic =
-                (*DC).playCinematic.unwrap()((*w).cinematicName, fillRect.x, fillRect.y, fillRect.w, fillRect.h);
+                (*sh().DC).playCinematic.unwrap()((*w).cinematicName, fillRect.x, fillRect.y, fillRect.w, fillRect.h);
             if (*w).cinematic == -1 {
                 (*w).cinematic = -2;
             }
         }
         if (*w).cinematic >= 0 {
-            (*DC).runCinematicFrame.unwrap()((*w).cinematic);
-            (*DC).drawCinematic.unwrap()((*w).cinematic, fillRect.x, fillRect.y, fillRect.w, fillRect.h);
+            (*sh().DC).runCinematicFrame.unwrap()((*w).cinematic);
+            (*sh().DC).drawCinematic.unwrap()((*w).cinematic, fillRect.x, fillRect.y, fillRect.w, fillRect.h);
         }
     }
 
@@ -723,9 +788,9 @@ pub unsafe extern "C" fn Window_Paint(w: *mut Window, fadeAmount: f32, fadeClamp
                 color[0] = 0.5;
             }
             color[3] = 1.0;
-            (*DC).drawRect.unwrap()((*w).rect.x, (*w).rect.y, (*w).rect.w, (*w).rect.h, (*w).borderSize, color.as_ptr());
+            (*sh().DC).drawRect.unwrap()((*w).rect.x, (*w).rect.y, (*w).rect.w, (*w).rect.h, (*w).borderSize, color.as_ptr());
         } else {
-            (*DC).drawRect.unwrap()(
+            (*sh().DC).drawRect.unwrap()(
                 (*w).rect.x,
                 (*w).rect.y,
                 (*w).rect.w,
@@ -736,14 +801,14 @@ pub unsafe extern "C" fn Window_Paint(w: *mut Window, fadeAmount: f32, fadeClamp
         }
     } else if (*w).border == WINDOW_BORDER_HORZ {
         // top/bottom
-        (*DC).setColor.unwrap()((*w).borderColor.as_ptr());
-        (*DC).drawTopBottom.unwrap()((*w).rect.x, (*w).rect.y, (*w).rect.w, (*w).rect.h, (*w).borderSize);
-        (*DC).setColor.unwrap()(null());
+        (*sh().DC).setColor.unwrap()((*w).borderColor.as_ptr());
+        (*sh().DC).drawTopBottom.unwrap()((*w).rect.x, (*w).rect.y, (*w).rect.w, (*w).rect.h, (*w).borderSize);
+        (*sh().DC).setColor.unwrap()(null());
     } else if (*w).border == WINDOW_BORDER_VERT {
         // left right
-        (*DC).setColor.unwrap()((*w).borderColor.as_ptr());
-        (*DC).drawSides.unwrap()((*w).rect.x, (*w).rect.y, (*w).rect.w, (*w).rect.h, (*w).borderSize);
-        (*DC).setColor.unwrap()(null());
+        (*sh().DC).setColor.unwrap()((*w).borderColor.as_ptr());
+        (*sh().DC).drawSides.unwrap()((*w).rect.x, (*w).rect.y, (*w).rect.w, (*w).rect.h, (*w).borderSize);
+        (*sh().DC).setColor.unwrap()(null());
     } else if (*w).border == WINDOW_BORDER_KCGRADIENT {
         // this is just two gradient bars along each horz edge
         let mut r: rectDef_t = (*w).rect;
@@ -954,7 +1019,7 @@ pub unsafe extern "C" fn Script_SetBackground(item: *mut itemDef_t, args: *mut *
     let mut name: *const c_char = null();
     // expecting name to set asset to
     if String_Parse(args, &mut name) != 0 {
-        (*item).window.background = (*DC).registerShaderNoMip.unwrap()(name);
+        (*item).window.background = (*sh().DC).registerShaderNoMip.unwrap()(name);
     }
 }
 
@@ -976,10 +1041,10 @@ pub unsafe extern "C" fn Menu_FindItemByName(menu: *mut menuDef_t, p: *const c_c
 }
 
 pub unsafe extern "C" fn Script_SetTeamColor(item: *mut itemDef_t, _args: *mut *mut c_char) {
-    if (*DC).getTeamColor.is_some() {
+    if (*sh().DC).getTeamColor.is_some() {
         let mut i: usize;
         let mut color: vec4_t = [0.0; 4];
-        (*DC).getTeamColor.unwrap()(&mut color);
+        (*sh().DC).getTeamColor.unwrap()(&mut color);
         i = 0;
         while i < 4 {
             (*item).window.backColor[i] = color[i];
@@ -1045,7 +1110,7 @@ pub unsafe extern "C" fn Menu_ShowItemByName(menu: *mut menuDef_t, p: *const c_c
                 (*item).window.flags &= !WINDOW_VISIBLE;
                 // stop cinematics playing in the window
                 if (*item).window.cinematic >= 0 {
-                    (*DC).stopCinematic.unwrap()((*item).window.cinematic);
+                    (*sh().DC).stopCinematic.unwrap()((*item).window.cinematic);
                     (*item).window.cinematic = -1;
                 }
             }
@@ -1077,9 +1142,9 @@ pub unsafe extern "C" fn Menu_FadeItemByName(menu: *mut menuDef_t, p: *const c_c
 pub unsafe extern "C" fn Menus_FindByName(p: *const c_char) -> *mut menuDef_t {
     let mut i: c_int;
     i = 0;
-    while i < menuCount {
-        if Q_stricmp(Menus[i as usize].window.name, p) == 0 {
-            return addr_of_mut!(Menus[i as usize]);
+    while i < sh().menuCount {
+        if Q_stricmp(sh().Menus[i as usize].window.name, p) == 0 {
+            return addr_of_mut!(sh().Menus[i as usize]);
         }
         i += 1;
     }
@@ -1112,9 +1177,9 @@ pub unsafe extern "C" fn Menus_CloseByName(p: *const c_char) {
 pub unsafe extern "C" fn Menus_CloseAll() {
     let mut i: c_int;
     i = 0;
-    while i < menuCount {
-        Menu_RunCloseScript(addr_of_mut!(Menus[i as usize]));
-        Menus[i as usize].window.flags &= !(WINDOW_HASFOCUS | WINDOW_VISIBLE);
+    while i < sh().menuCount {
+        Menu_RunCloseScript(addr_of_mut!(sh().Menus[i as usize]));
+        sh().Menus[i as usize].window.flags &= !(WINDOW_HASFOCUS | WINDOW_VISIBLE);
         i += 1;
     }
 }
@@ -1164,7 +1229,7 @@ pub unsafe extern "C" fn Script_ConditionalOpen(_item: *mut itemDef_t, args: *mu
         && String_Parse(args, &mut name1) != 0
         && String_Parse(args, &mut name2) != 0
     {
-        val = (*DC).getCVarValue.unwrap()(cvar);
+        val = (*sh().DC).getCVarValue.unwrap()(cvar);
         if val == 0.0f32 {
             Menus_OpenByName(name2);
         } else {
@@ -1292,8 +1357,8 @@ pub unsafe extern "C" fn Script_SetFocus(item: *mut itemDef_t, args: *mut *mut c
             if !(*focusItem).onFocus.is_null() {
                 Item_RunScript(focusItem, (*focusItem).onFocus);
             }
-            if (*DC).Assets.itemFocusSound != 0 {
-                (*DC).startLocalSound.unwrap()((*DC).Assets.itemFocusSound, CHAN_LOCAL_SOUND as c_int);
+            if (*sh().DC).Assets.itemFocusSound != 0 {
+                (*sh().DC).startLocalSound.unwrap()((*sh().DC).Assets.itemFocusSound, CHAN_LOCAL_SOUND as c_int);
             }
         }
     }
@@ -1302,14 +1367,14 @@ pub unsafe extern "C" fn Script_SetFocus(item: *mut itemDef_t, args: *mut *mut c
 pub unsafe extern "C" fn Script_SetPlayerModel(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
-        (*DC).setCVar.unwrap()(c!("team_model"), name);
+        (*sh().DC).setCVar.unwrap()(c!("team_model"), name);
     }
 }
 
 pub unsafe extern "C" fn Script_SetPlayerHead(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
-        (*DC).setCVar.unwrap()(c!("team_headmodel"), name);
+        (*sh().DC).setCVar.unwrap()(c!("team_headmodel"), name);
     }
 }
 
@@ -1317,63 +1382,60 @@ pub unsafe extern "C" fn Script_SetCvar(_item: *mut itemDef_t, args: *mut *mut c
     let mut cvar: *const c_char = null();
     let mut val: *const c_char = null();
     if String_Parse(args, &mut cvar) != 0 && String_Parse(args, &mut val) != 0 {
-        (*DC).setCVar.unwrap()(cvar, val);
+        (*sh().DC).setCVar.unwrap()(cvar, val);
     }
 }
 
 pub unsafe extern "C" fn Script_Exec(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut val: *const c_char = null();
     if String_Parse(args, &mut val) != 0 {
-        (*DC).executeText.unwrap()(EXEC_APPEND as c_int, va!(c!("%s ; "), val));
+        (*sh().DC).executeText.unwrap()(EXEC_APPEND as c_int, va!(c!("%s ; "), val));
     }
 }
 
 pub unsafe extern "C" fn Script_Play(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut val: *const c_char = null();
     if String_Parse(args, &mut val) != 0 {
-        (*DC).startLocalSound.unwrap()((*DC).registerSound.unwrap()(val, qfalse), CHAN_LOCAL_SOUND as c_int);
+        (*sh().DC).startLocalSound.unwrap()((*sh().DC).registerSound.unwrap()(val, qfalse), CHAN_LOCAL_SOUND as c_int);
     }
 }
 
 pub unsafe extern "C" fn Script_playLooped(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut val: *const c_char = null();
     if String_Parse(args, &mut val) != 0 {
-        (*DC).stopBackgroundTrack.unwrap()();
-        (*DC).startBackgroundTrack.unwrap()(val, val);
+        (*sh().DC).stopBackgroundTrack.unwrap()();
+        (*sh().DC).startBackgroundTrack.unwrap()(val, val);
     }
 }
 
-pub static mut commandList: [commandDef_t; 21] = [
-    commandDef_t { name: c!("fadein"), handler: Some(Script_FadeIn) },                   // group/name
-    commandDef_t { name: c!("fadeout"), handler: Some(Script_FadeOut) },                 // group/name
-    commandDef_t { name: c!("show"), handler: Some(Script_Show) },                       // group/name
-    commandDef_t { name: c!("hide"), handler: Some(Script_Hide) },                       // group/name
-    commandDef_t { name: c!("setcolor"), handler: Some(Script_SetColor) },               // works on this
-    commandDef_t { name: c!("open"), handler: Some(Script_Open) },                       // menu
-    commandDef_t { name: c!("conditionalopen"), handler: Some(Script_ConditionalOpen) }, // menu
-    commandDef_t { name: c!("close"), handler: Some(Script_Close) },                     // menu
-    commandDef_t { name: c!("setasset"), handler: Some(Script_SetAsset) },               // works on this
-    commandDef_t { name: c!("setbackground"), handler: Some(Script_SetBackground) },     // works on this
-    commandDef_t { name: c!("setitemcolor"), handler: Some(Script_SetItemColor) },       // group/name
-    commandDef_t { name: c!("setteamcolor"), handler: Some(Script_SetTeamColor) }, // sets this background color to team color
-    commandDef_t { name: c!("setfocus"), handler: Some(Script_SetFocus) }, // sets this background color to team color
-    commandDef_t { name: c!("setplayermodel"), handler: Some(Script_SetPlayerModel) }, // sets this background color to team color
-    commandDef_t { name: c!("setplayerhead"), handler: Some(Script_SetPlayerHead) }, // sets this background color to team color
-    commandDef_t { name: c!("transition"), handler: Some(Script_Transition) },     // group/name
-    commandDef_t { name: c!("setcvar"), handler: Some(Script_SetCvar) },           // group/name
-    commandDef_t { name: c!("exec"), handler: Some(Script_Exec) },                 // group/name
-    commandDef_t { name: c!("play"), handler: Some(Script_Play) },                 // group/name
-    commandDef_t { name: c!("playlooped"), handler: Some(Script_playLooped) },     // group/name
-    commandDef_t { name: c!("orbit"), handler: Some(Script_Orbit) },               // group/name
+/// Item_RunScript's commands (the C's commandList)
+static COMMAND_LIST: [(&CStr, unsafe extern "C" fn(item: *mut itemDef_t, args: *mut *mut c_char)); 21] = [
+    (c"fadein", Script_FadeIn),                   // group/name
+    (c"fadeout", Script_FadeOut),                 // group/name
+    (c"show", Script_Show),                       // group/name
+    (c"hide", Script_Hide),                       // group/name
+    (c"setcolor", Script_SetColor),               // works on this
+    (c"open", Script_Open),                       // menu
+    (c"conditionalopen", Script_ConditionalOpen), // menu
+    (c"close", Script_Close),                     // menu
+    (c"setasset", Script_SetAsset),               // works on this
+    (c"setbackground", Script_SetBackground),     // works on this
+    (c"setitemcolor", Script_SetItemColor),       // group/name
+    (c"setteamcolor", Script_SetTeamColor), // sets this background color to team color
+    (c"setfocus", Script_SetFocus), // sets this background color to team color
+    (c"setplayermodel", Script_SetPlayerModel), // sets this background color to team color
+    (c"setplayerhead", Script_SetPlayerHead), // sets this background color to team color
+    (c"transition", Script_Transition),     // group/name
+    (c"setcvar", Script_SetCvar),           // group/name
+    (c"exec", Script_Exec),                 // group/name
+    (c"play", Script_Play),                 // group/name
+    (c"playlooped", Script_playLooped),     // group/name
+    (c"orbit", Script_Orbit),               // group/name
 ];
-
-pub static mut scriptCommandCount: c_int =
-    (std::mem::size_of::<[commandDef_t; 21]>() / std::mem::size_of::<commandDef_t>()) as c_int;
 
 pub unsafe extern "C" fn Item_RunScript(item: *mut itemDef_t, s: *const c_char) {
     let mut script = [0 as c_char; 1024];
     let mut p: *mut c_char;
-    let mut i: c_int;
     let mut bRan: qboolean;
     memset(script.as_mut_ptr() as *mut c_void, 0, std::mem::size_of_val(&script));
     if !item.is_null() && !s.is_null() && *s != 0 {
@@ -1393,20 +1455,16 @@ pub unsafe extern "C" fn Item_RunScript(item: *mut itemDef_t, s: *const c_char) 
             }
 
             bRan = qfalse;
-            i = 0;
-            while i < scriptCommandCount {
-                // (the count is commandList's length, so i stays in bounds)
-                let cmd = (addr_of!(commandList) as *const commandDef_t).offset(i as isize);
-                if Q_stricmp(command, (*cmd).name) == 0 {
-                    (*cmd).handler.unwrap()(item, &mut p);
+            for (name, handler) in &COMMAND_LIST {
+                if Q_stricmp(command, name.as_ptr()) == 0 {
+                    handler(item, &mut p);
                     bRan = qtrue;
                     break;
                 }
-                i += 1;
             }
             // not in our auto list, pass to handler
             if bRan == 0 {
-                (*DC).runScript.unwrap()(&mut p);
+                (*sh().DC).runScript.unwrap()(&mut p);
             }
         }
     }

@@ -29,7 +29,7 @@ unsafe fn part_b_menu_item(menu: *mut menuDef_t, i: c_int) -> *mut itemDef_t {
 
 unsafe fn part_b_menus(i: c_int) -> *mut menuDef_t {
     // &Menus[i]
-    (addr_of_mut!(Menus) as *mut menuDef_t).offset(i as isize)
+    (addr_of_mut!(sh().Menus) as *mut menuDef_t).offset(i as isize)
 }
 
 pub unsafe extern "C" fn Item_EnableShowViaCvar(item: *mut itemDef_t, flag: c_int) -> qboolean {
@@ -42,7 +42,7 @@ pub unsafe extern "C" fn Item_EnableShowViaCvar(item: *mut itemDef_t, flag: c_in
         && *(*item).cvarTest != 0
     {
         let mut buff: [c_char; 1024] = [0; 1024];
-        (*DC).getCVarString.unwrap()((*item).cvarTest, buff.as_mut_ptr(), 1024);
+        (*sh().DC).getCVarString.unwrap()((*item).cvarTest, buff.as_mut_ptr(), 1024);
 
         Q_strcat(script.as_mut_ptr(), 1024, (*item).enableCvar);
         p = script.as_mut_ptr();
@@ -77,7 +77,7 @@ pub unsafe extern "C" fn Item_EnableShowViaCvar(item: *mut itemDef_t, flag: c_in
 // will optionaly set focus to this item
 pub unsafe extern "C" fn Item_SetFocus(item: *mut itemDef_t, x: f32, y: f32) -> qboolean {
     let oldFocus: *mut itemDef_t;
-    let mut sfx: *mut sfxHandle_t = addr_of_mut!((*DC).Assets.itemFocusSound);
+    let mut sfx: *mut sfxHandle_t = addr_of_mut!((*sh().DC).Assets.itemFocusSound);
     let mut playSound: qboolean = qfalse;
     let parent: *mut menuDef_t; // bk001206: = (menuDef_t*)item->parent;
     // sanity check, non-null, not a decoration and does not already have the focus
@@ -130,7 +130,7 @@ pub unsafe extern "C" fn Item_SetFocus(item: *mut itemDef_t, x: f32, y: f32) -> 
     }
 
     if playSound != 0 && !sfx.is_null() {
-        (*DC).startLocalSound.unwrap()(*sfx, CHAN_LOCAL_SOUND as c_int);
+        (*sh().DC).startLocalSound.unwrap()(*sfx, CHAN_LOCAL_SOUND as c_int);
     }
 
     // Found in the C: a NULL parent is dereferenced here; skipped.
@@ -150,7 +150,7 @@ pub unsafe extern "C" fn Item_SetFocus(item: *mut itemDef_t, x: f32, y: f32) -> 
 
 pub unsafe extern "C" fn Item_ListBox_MaxScroll(item: *mut itemDef_t) -> c_int {
     let listPtr = (*item).typeData as *mut listBoxDef_t;
-    let count: c_int = (*DC).feederCount.unwrap()((*item).special);
+    let count: c_int = (*sh().DC).feederCount.unwrap()((*item).special);
     let max: c_int;
 
     if (*item).window.flags & WINDOW_HORIZONTAL != 0 {
@@ -196,24 +196,24 @@ pub unsafe extern "C" fn Item_ListBox_ThumbDrawPosition(item: *mut itemDef_t) ->
     let min: c_int;
     let max: c_int;
 
-    if itemCapture == item {
+    if sh().itemCapture == item {
         if (*item).window.flags & WINDOW_HORIZONTAL != 0 {
             min = c_dtoi((*item).window.rect.x as f64 + SCROLLBAR_SIZE + 1.0);
             max = c_dtoi(((*item).window.rect.x + (*item).window.rect.w) as f64 - 2.0 * SCROLLBAR_SIZE - 1.0);
-            if (*DC).cursorx as f64 >= min as f64 + SCROLLBAR_SIZE / 2.0
-                && (*DC).cursorx as f64 <= max as f64 + SCROLLBAR_SIZE / 2.0
+            if (*sh().DC).cursorx as f64 >= min as f64 + SCROLLBAR_SIZE / 2.0
+                && (*sh().DC).cursorx as f64 <= max as f64 + SCROLLBAR_SIZE / 2.0
             {
-                c_dtoi((*DC).cursorx as f64 - SCROLLBAR_SIZE / 2.0)
+                c_dtoi((*sh().DC).cursorx as f64 - SCROLLBAR_SIZE / 2.0)
             } else {
                 Item_ListBox_ThumbPosition(item)
             }
         } else {
             min = c_dtoi((*item).window.rect.y as f64 + SCROLLBAR_SIZE + 1.0);
             max = c_dtoi(((*item).window.rect.y + (*item).window.rect.h) as f64 - 2.0 * SCROLLBAR_SIZE - 1.0);
-            if (*DC).cursory as f64 >= min as f64 + SCROLLBAR_SIZE / 2.0
-                && (*DC).cursory as f64 <= max as f64 + SCROLLBAR_SIZE / 2.0
+            if (*sh().DC).cursory as f64 >= min as f64 + SCROLLBAR_SIZE / 2.0
+                && (*sh().DC).cursory as f64 <= max as f64 + SCROLLBAR_SIZE / 2.0
             {
-                c_dtoi((*DC).cursory as f64 - SCROLLBAR_SIZE / 2.0)
+                c_dtoi((*sh().DC).cursory as f64 - SCROLLBAR_SIZE / 2.0)
             } else {
                 Item_ListBox_ThumbPosition(item)
             }
@@ -244,7 +244,7 @@ pub unsafe extern "C" fn Item_Slider_ThumbPosition(item: *mut itemDef_t) -> f32 
         return x;
     }
 
-    value = (*DC).getCVarValue.unwrap()((*item).cvar);
+    value = (*sh().DC).getCVarValue.unwrap()((*item).cvar);
 
     if value < (*editDef).minVal {
         value = (*editDef).minVal;
@@ -281,7 +281,7 @@ pub unsafe extern "C" fn Item_ListBox_OverLB(item: *mut itemDef_t, x: f32, y: f3
     let mut r = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
     let thumbstart: c_int;
 
-    let _count: c_int = (*DC).feederCount.unwrap()((*item).special);
+    let _count: c_int = (*sh().DC).feederCount.unwrap()((*item).special);
     let _listPtr = (*item).typeData as *mut listBoxDef_t;
     if (*item).window.flags & WINDOW_HORIZONTAL != 0 {
         // check if on left arrow
@@ -458,7 +458,7 @@ pub unsafe extern "C" fn Item_SetMouseOver(item: *mut itemDef_t, focus: qboolean
 
 pub unsafe extern "C" fn Item_OwnerDraw_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean {
     if !item.is_null() {
-        if let Some(ownerDrawHandleKey) = (*DC).ownerDrawHandleKey {
+        if let Some(ownerDrawHandleKey) = (*sh().DC).ownerDrawHandleKey {
             return ownerDrawHandleKey(
                 (*item).window.ownerDraw,
                 (*item).window.ownerDrawFlags,
@@ -477,15 +477,15 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
     force: qboolean,
 ) -> qboolean {
     let listPtr = (*item).typeData as *mut listBoxDef_t;
-    let count: c_int = (*DC).feederCount.unwrap()((*item).special);
+    let count: c_int = (*sh().DC).feederCount.unwrap()((*item).special);
     let max: c_int;
     let viewmax: c_int;
 
     if force != 0
         || (Rect_ContainsPoint(
             addr_of_mut!((*item).window.rect),
-            (*DC).cursorx as f32,
-            (*DC).cursory as f32,
+            (*sh().DC).cursorx as f32,
+            (*sh().DC).cursory as f32,
         ) != 0
             && (*item).window.flags & WINDOW_HASFOCUS != 0)
     {
@@ -505,7 +505,7 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
                         (*listPtr).startPos = (*listPtr).cursorPos.wrapping_sub(viewmax).wrapping_add(1);
                     }
                     (*item).cursorPos = (*listPtr).cursorPos;
-                    (*DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
+                    (*sh().DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
                 } else {
                     (*listPtr).startPos = (*listPtr).startPos.wrapping_sub(1);
                     if (*listPtr).startPos < 0 {
@@ -527,7 +527,7 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
                         (*listPtr).startPos = (*listPtr).cursorPos.wrapping_sub(viewmax).wrapping_add(1);
                     }
                     (*item).cursorPos = (*listPtr).cursorPos;
-                    (*DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
+                    (*sh().DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
                 } else {
                     (*listPtr).startPos = (*listPtr).startPos.wrapping_add(1);
                     if (*listPtr).startPos >= count {
@@ -551,7 +551,7 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
                         (*listPtr).startPos = (*listPtr).cursorPos.wrapping_sub(viewmax).wrapping_add(1);
                     }
                     (*item).cursorPos = (*listPtr).cursorPos;
-                    (*DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
+                    (*sh().DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
                 } else {
                     (*listPtr).startPos = (*listPtr).startPos.wrapping_sub(1);
                     if (*listPtr).startPos < 0 {
@@ -573,7 +573,7 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
                         (*listPtr).startPos = (*listPtr).cursorPos.wrapping_sub(viewmax).wrapping_add(1);
                     }
                     (*item).cursorPos = (*listPtr).cursorPos;
-                    (*DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
+                    (*sh().DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
                 } else {
                     (*listPtr).startPos = (*listPtr).startPos.wrapping_add(1);
                     if (*listPtr).startPos > max {
@@ -612,13 +612,13 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
                 // Display_SetCaptureItem(item);
             } else {
                 // select an item
-                if (*DC).realTime < lastListBoxClickTime && !(*listPtr).doubleClick.is_null() {
+                if (*sh().DC).realTime < sh().lastListBoxClickTime && !(*listPtr).doubleClick.is_null() {
                     Item_RunScript(item, (*listPtr).doubleClick);
                 }
-                lastListBoxClickTime = (*DC).realTime.wrapping_add(DOUBLE_CLICK_DELAY);
+                sh().lastListBoxClickTime = (*sh().DC).realTime.wrapping_add(DOUBLE_CLICK_DELAY);
                 if (*item).cursorPos != (*listPtr).cursorPos {
                     (*item).cursorPos = (*listPtr).cursorPos;
-                    (*DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
+                    (*sh().DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
                 }
             }
             return qtrue;
@@ -647,7 +647,7 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
                     (*listPtr).startPos = (*listPtr).cursorPos.wrapping_sub(viewmax).wrapping_add(1);
                 }
                 (*item).cursorPos = (*listPtr).cursorPos;
-                (*DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
+                (*sh().DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
             } else {
                 (*listPtr).startPos = (*listPtr).startPos.wrapping_sub(viewmax);
                 if (*listPtr).startPos < 0 {
@@ -670,7 +670,7 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
                     (*listPtr).startPos = (*listPtr).cursorPos.wrapping_sub(viewmax).wrapping_add(1);
                 }
                 (*item).cursorPos = (*listPtr).cursorPos;
-                (*DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
+                (*sh().DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
             } else {
                 (*listPtr).startPos = (*listPtr).startPos.wrapping_add(viewmax);
                 if (*listPtr).startPos > max {
@@ -684,14 +684,14 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
 }
 
 pub unsafe extern "C" fn Item_YesNo_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean {
-    if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*DC).cursorx as f32, (*DC).cursory as f32) != 0
+    if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0
         && (*item).window.flags & WINDOW_HASFOCUS != 0
         && !(*item).cvar.is_null()
     {
         if key == K_MOUSE1 as c_int || key == K_ENTER as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int {
-            (*DC).setCVar.unwrap()(
+            (*sh().DC).setCVar.unwrap()(
                 (*item).cvar,
-                va!(c"%i".as_ptr(), ((*DC).getCVarValue.unwrap()((*item).cvar) == 0.0) as c_int),
+                va!(c"%i".as_ptr(), ((*sh().DC).getCVarValue.unwrap()((*item).cvar) == 0.0) as c_int),
             );
             return qtrue;
         }
@@ -714,9 +714,9 @@ pub unsafe extern "C" fn Item_Multi_FindCvarByValue(item: *mut itemDef_t) -> c_i
     let multiPtr = (*item).typeData as *mut multiDef_t;
     if !multiPtr.is_null() {
         if (*multiPtr).strDef != 0 {
-            (*DC).getCVarString.unwrap()((*item).cvar, buff.as_mut_ptr(), 1024);
+            (*sh().DC).getCVarString.unwrap()((*item).cvar, buff.as_mut_ptr(), 1024);
         } else {
-            value = (*DC).getCVarValue.unwrap()((*item).cvar);
+            value = (*sh().DC).getCVarValue.unwrap()((*item).cvar);
         }
         let mut i: c_int = 0;
         while i < (*multiPtr).count {
@@ -740,9 +740,9 @@ pub unsafe extern "C" fn Item_Multi_Setting(item: *mut itemDef_t) -> *const c_ch
     let multiPtr = (*item).typeData as *mut multiDef_t;
     if !multiPtr.is_null() {
         if (*multiPtr).strDef != 0 {
-            (*DC).getCVarString.unwrap()((*item).cvar, buff.as_mut_ptr(), 1024);
+            (*sh().DC).getCVarString.unwrap()((*item).cvar, buff.as_mut_ptr(), 1024);
         } else {
-            value = (*DC).getCVarValue.unwrap()((*item).cvar);
+            value = (*sh().DC).getCVarValue.unwrap()((*item).cvar);
         }
         let mut i: c_int = 0;
         while i < (*multiPtr).count {
@@ -763,7 +763,7 @@ pub unsafe extern "C" fn Item_Multi_Setting(item: *mut itemDef_t) -> *const c_ch
 pub unsafe extern "C" fn Item_Multi_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean {
     let multiPtr = (*item).typeData as *mut multiDef_t;
     if !multiPtr.is_null() {
-        if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*DC).cursorx as f32, (*DC).cursory as f32) != 0
+        if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0
             && (*item).window.flags & WINDOW_HASFOCUS != 0
             && !(*item).cvar.is_null()
         {
@@ -774,16 +774,16 @@ pub unsafe extern "C" fn Item_Multi_HandleKey(item: *mut itemDef_t, key: c_int) 
                     current = 0;
                 }
                 if (*multiPtr).strDef != 0 {
-                    (*DC).setCVar.unwrap()(
+                    (*sh().DC).setCVar.unwrap()(
                         (*item).cvar,
                         *(addr_of_mut!((*multiPtr).cvarStr) as *mut *const c_char).offset(current as isize),
                     );
                 } else {
                     let value: f32 = *(addr_of_mut!((*multiPtr).cvarValue) as *mut f32).offset(current as isize);
                     if c_ftoi(value) as f32 == value {
-                        (*DC).setCVar.unwrap()((*item).cvar, va!(c"%i".as_ptr(), c_ftoi(value)));
+                        (*sh().DC).setCVar.unwrap()((*item).cvar, va!(c"%i".as_ptr(), c_ftoi(value)));
                     } else {
-                        (*DC).setCVar.unwrap()((*item).cvar, va!(c"%f".as_ptr(), value as f64));
+                        (*sh().DC).setCVar.unwrap()((*item).cvar, va!(c"%f".as_ptr(), value as f64));
                     }
                 }
                 return qtrue;
@@ -802,7 +802,7 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
 
     if !(*item).cvar.is_null() {
         // (buff is zeroed above: the C's memset)
-        (*DC).getCVarString.unwrap()((*item).cvar, b, 1024);
+        (*sh().DC).getCVarString.unwrap()((*item).cvar, b, 1024);
         len = strlen(b) as c_int;
         if (*editPtr).maxChars != 0 && len > (*editPtr).maxChars {
             len = (*editPtr).maxChars;
@@ -828,7 +828,7 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
                         (*editPtr).paintOffset = (*editPtr).paintOffset.wrapping_sub(1);
                     }
                 }
-                (*DC).setCVar.unwrap()((*item).cvar, b);
+                (*sh().DC).setCVar.unwrap()((*item).cvar, b);
                 return qtrue;
             }
 
@@ -845,7 +845,7 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
                 }
             }
 
-            if (*DC).getOverstrikeMode.unwrap()() == 0 {
+            if (*sh().DC).getOverstrikeMode.unwrap()() == 0 {
                 if (len == MAX_EDITFIELD - 1) || ((*editPtr).maxChars != 0 && len >= (*editPtr).maxChars) {
                     return qtrue;
                 }
@@ -870,7 +870,7 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
                 buff[(*item).cursorPos as usize] = key as c_char;
             }
 
-            (*DC).setCVar.unwrap()((*item).cvar, buff.as_ptr());
+            (*sh().DC).setCVar.unwrap()((*item).cvar, buff.as_ptr());
 
             if (*item).cursorPos < len.wrapping_add(1) {
                 (*item).cursorPos += 1;
@@ -890,7 +890,7 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
                             (len - (*item).cursorPos) as usize,
                         );
                     }
-                    (*DC).setCVar.unwrap()((*item).cvar, b);
+                    (*sh().DC).setCVar.unwrap()((*item).cvar, b);
                 }
                 return qtrue;
             }
@@ -937,7 +937,7 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
             }
 
             if key == K_INS as c_int || key == K_KP_INS as c_int {
-                (*DC).setOverstrikeMode.unwrap()(((*DC).getOverstrikeMode.unwrap()() == 0) as qboolean);
+                (*sh().DC).setOverstrikeMode.unwrap()(((*sh().DC).getOverstrikeMode.unwrap()() == 0) as qboolean);
                 return qtrue;
             }
         }
@@ -947,7 +947,7 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
             if !newItem.is_null()
                 && ((*newItem).type_ == ITEM_TYPE_EDITFIELD || (*newItem).type_ == ITEM_TYPE_NUMERICFIELD)
             {
-                g_editItem = newItem;
+                sh().g_editItem = newItem;
             }
         }
 
@@ -956,7 +956,7 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
             if !newItem.is_null()
                 && ((*newItem).type_ == ITEM_TYPE_EDITFIELD || (*newItem).type_ == ITEM_TYPE_NUMERICFIELD)
             {
-                g_editItem = newItem;
+                sh().g_editItem = newItem;
             }
         }
 
@@ -971,16 +971,16 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
 
 unsafe fn Scroll_ListBox_AutoFunc(p: *mut c_void) {
     let si = p as *mut scrollInfo_t;
-    if (*DC).realTime > (*si).nextScrollTime {
+    if (*sh().DC).realTime > (*si).nextScrollTime {
         // need to scroll which is done by simulating a click to the item
         // this is done a bit sideways as the autoscroll "knows" that the item is a listbox
         // so it calls it directly
         Item_ListBox_HandleKey((*si).item, (*si).scrollKey, qtrue, qfalse);
-        (*si).nextScrollTime = (*DC).realTime.wrapping_add((*si).adjustValue);
+        (*si).nextScrollTime = (*sh().DC).realTime.wrapping_add((*si).adjustValue);
     }
 
-    if (*DC).realTime > (*si).nextAdjustTime {
-        (*si).nextAdjustTime = (*DC).realTime.wrapping_add(SCROLL_TIME_ADJUST);
+    if (*sh().DC).realTime > (*si).nextAdjustTime {
+        (*si).nextAdjustTime = (*sh().DC).realTime.wrapping_add(SCROLL_TIME_ADJUST);
         if (*si).adjustValue > SCROLL_TIME_FLOOR {
             (*si).adjustValue = (*si).adjustValue.wrapping_sub(SCROLL_TIME_ADJUSTOFFSET);
         }
@@ -996,7 +996,7 @@ unsafe fn Scroll_ListBox_ThumbFunc(p: *mut c_void) {
     let listPtr = (*(*si).item).typeData as *mut listBoxDef_t;
     let sitem = (*si).item;
     if (*sitem).window.flags & WINDOW_HORIZONTAL != 0 {
-        if (*DC).cursorx as f32 == (*si).xStart {
+        if (*sh().DC).cursorx as f32 == (*si).xStart {
             return;
         }
         r.x = ((*sitem).window.rect.x as f64 + SCROLLBAR_SIZE + 1.0) as f32;
@@ -1006,7 +1006,7 @@ unsafe fn Scroll_ListBox_ThumbFunc(p: *mut c_void) {
         max = Item_ListBox_MaxScroll(sitem);
         //
         pos = c_dtoi(
-            (((*DC).cursorx as f32 - r.x) as f64 - SCROLLBAR_SIZE / 2.0) * max as f64
+            (((*sh().DC).cursorx as f32 - r.x) as f64 - SCROLLBAR_SIZE / 2.0) * max as f64
                 / (r.w as f64 - SCROLLBAR_SIZE),
         );
         if pos < 0 {
@@ -1015,8 +1015,8 @@ unsafe fn Scroll_ListBox_ThumbFunc(p: *mut c_void) {
             pos = max;
         }
         (*listPtr).startPos = pos;
-        (*si).xStart = (*DC).cursorx as f32;
-    } else if (*DC).cursory as f32 != (*si).yStart {
+        (*si).xStart = (*sh().DC).cursorx as f32;
+    } else if (*sh().DC).cursory as f32 != (*si).yStart {
         r.x = (((*sitem).window.rect.x + (*sitem).window.rect.w) as f64 - SCROLLBAR_SIZE - 1.0) as f32;
         r.y = ((*sitem).window.rect.y as f64 + SCROLLBAR_SIZE + 1.0) as f32;
         r.h = ((*sitem).window.rect.h as f64 - (SCROLLBAR_SIZE * 2.0) - 2.0) as f32;
@@ -1024,7 +1024,7 @@ unsafe fn Scroll_ListBox_ThumbFunc(p: *mut c_void) {
         max = Item_ListBox_MaxScroll(sitem);
         //
         pos = c_dtoi(
-            (((*DC).cursory as f32 - r.y) as f64 - SCROLLBAR_SIZE / 2.0) * max as f64
+            (((*sh().DC).cursory as f32 - r.y) as f64 - SCROLLBAR_SIZE / 2.0) * max as f64
                 / (r.h as f64 - SCROLLBAR_SIZE),
         );
         if pos < 0 {
@@ -1033,19 +1033,19 @@ unsafe fn Scroll_ListBox_ThumbFunc(p: *mut c_void) {
             pos = max;
         }
         (*listPtr).startPos = pos;
-        (*si).yStart = (*DC).cursory as f32;
+        (*si).yStart = (*sh().DC).cursory as f32;
     }
 
-    if (*DC).realTime > (*si).nextScrollTime {
+    if (*sh().DC).realTime > (*si).nextScrollTime {
         // need to scroll which is done by simulating a click to the item
         // this is done a bit sideways as the autoscroll "knows" that the item is a listbox
         // so it calls it directly
         Item_ListBox_HandleKey((*si).item, (*si).scrollKey, qtrue, qfalse);
-        (*si).nextScrollTime = (*DC).realTime.wrapping_add((*si).adjustValue);
+        (*si).nextScrollTime = (*sh().DC).realTime.wrapping_add((*si).adjustValue);
     }
 
-    if (*DC).realTime > (*si).nextAdjustTime {
-        (*si).nextAdjustTime = (*DC).realTime.wrapping_add(SCROLL_TIME_ADJUST);
+    if (*sh().DC).realTime > (*si).nextAdjustTime {
+        (*si).nextAdjustTime = (*sh().DC).realTime.wrapping_add(SCROLL_TIME_ADJUST);
         if (*si).adjustValue > SCROLL_TIME_FLOOR {
             (*si).adjustValue = (*si).adjustValue.wrapping_sub(SCROLL_TIME_ADJUSTOFFSET);
         }
@@ -1065,7 +1065,7 @@ unsafe fn Scroll_Slider_ThumbFunc(p: *mut c_void) {
         x = (*(*si).item).window.rect.x;
     }
 
-    cursorx = (*DC).cursorx as f32;
+    cursorx = (*sh().DC).cursorx as f32;
 
     if cursorx < x {
         cursorx = x;
@@ -1076,7 +1076,7 @@ unsafe fn Scroll_Slider_ThumbFunc(p: *mut c_void) {
     value = (value as f64 / SLIDER_WIDTH) as f32;
     value *= (*editDef).maxVal - (*editDef).minVal;
     value += (*editDef).minVal;
-    (*DC).setCVar.unwrap()((*(*si).item).cvar, va!(c"%f".as_ptr(), value as f64));
+    (*sh().DC).setCVar.unwrap()((*(*si).item).cvar, va!(c"%f".as_ptr(), value as f64));
 }
 
 pub unsafe extern "C" fn Item_StartCapture(item: *mut itemDef_t, key: c_int) {
@@ -1084,37 +1084,37 @@ pub unsafe extern "C" fn Item_StartCapture(item: *mut itemDef_t, key: c_int) {
     match (*item).type_ {
         // (edit fields fall through to the list box case, as in the C)
         ITEM_TYPE_EDITFIELD | ITEM_TYPE_NUMERICFIELD | ITEM_TYPE_LISTBOX => {
-            flags = Item_ListBox_OverLB(item, (*DC).cursorx as f32, (*DC).cursory as f32);
+            flags = Item_ListBox_OverLB(item, (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32);
             if flags & (WINDOW_LB_LEFTARROW | WINDOW_LB_RIGHTARROW) != 0 {
-                scrollInfo.nextScrollTime = (*DC).realTime.wrapping_add(SCROLL_TIME_START);
-                scrollInfo.nextAdjustTime = (*DC).realTime.wrapping_add(SCROLL_TIME_ADJUST);
-                scrollInfo.adjustValue = SCROLL_TIME_START;
-                scrollInfo.scrollKey = key;
-                scrollInfo.scrollDir = if flags & WINDOW_LB_LEFTARROW != 0 { qtrue } else { qfalse };
-                scrollInfo.item = item;
-                captureData = addr_of_mut!(scrollInfo) as *mut c_void;
-                captureFunc = Some(Scroll_ListBox_AutoFunc);
-                itemCapture = item;
+                sh().scrollInfo.nextScrollTime = (*sh().DC).realTime.wrapping_add(SCROLL_TIME_START);
+                sh().scrollInfo.nextAdjustTime = (*sh().DC).realTime.wrapping_add(SCROLL_TIME_ADJUST);
+                sh().scrollInfo.adjustValue = SCROLL_TIME_START;
+                sh().scrollInfo.scrollKey = key;
+                sh().scrollInfo.scrollDir = if flags & WINDOW_LB_LEFTARROW != 0 { qtrue } else { qfalse };
+                sh().scrollInfo.item = item;
+                sh().captureData = addr_of_mut!(sh().scrollInfo) as *mut c_void;
+                sh().captureFunc = Some(Scroll_ListBox_AutoFunc);
+                sh().itemCapture = item;
             } else if flags & WINDOW_LB_THUMB != 0 {
-                scrollInfo.scrollKey = key;
-                scrollInfo.item = item;
-                scrollInfo.xStart = (*DC).cursorx as f32;
-                scrollInfo.yStart = (*DC).cursory as f32;
-                captureData = addr_of_mut!(scrollInfo) as *mut c_void;
-                captureFunc = Some(Scroll_ListBox_ThumbFunc);
-                itemCapture = item;
+                sh().scrollInfo.scrollKey = key;
+                sh().scrollInfo.item = item;
+                sh().scrollInfo.xStart = (*sh().DC).cursorx as f32;
+                sh().scrollInfo.yStart = (*sh().DC).cursory as f32;
+                sh().captureData = addr_of_mut!(sh().scrollInfo) as *mut c_void;
+                sh().captureFunc = Some(Scroll_ListBox_ThumbFunc);
+                sh().itemCapture = item;
             }
         }
         ITEM_TYPE_SLIDER => {
-            flags = Item_Slider_OverSlider(item, (*DC).cursorx as f32, (*DC).cursory as f32);
+            flags = Item_Slider_OverSlider(item, (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32);
             if flags & WINDOW_LB_THUMB != 0 {
-                scrollInfo.scrollKey = key;
-                scrollInfo.item = item;
-                scrollInfo.xStart = (*DC).cursorx as f32;
-                scrollInfo.yStart = (*DC).cursory as f32;
-                captureData = addr_of_mut!(scrollInfo) as *mut c_void;
-                captureFunc = Some(Scroll_Slider_ThumbFunc);
-                itemCapture = item;
+                sh().scrollInfo.scrollKey = key;
+                sh().scrollInfo.item = item;
+                sh().scrollInfo.xStart = (*sh().DC).cursorx as f32;
+                sh().scrollInfo.yStart = (*sh().DC).cursory as f32;
+                sh().captureData = addr_of_mut!(sh().scrollInfo) as *mut c_void;
+                sh().captureFunc = Some(Scroll_Slider_ThumbFunc);
+                sh().itemCapture = item;
             }
         }
         _ => {}
@@ -1132,7 +1132,7 @@ pub unsafe extern "C" fn Item_Slider_HandleKey(item: *mut itemDef_t, key: c_int,
     //DC->Print("slider handle key\n");
     if (*item).window.flags & WINDOW_HASFOCUS != 0
         && !(*item).cvar.is_null()
-        && Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*DC).cursorx as f32, (*DC).cursory as f32) != 0
+        && Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0
     {
         if key == K_MOUSE1 as c_int || key == K_ENTER as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int {
             let editDef = (*item).typeData as *mut editFieldDef_t;
@@ -1152,29 +1152,29 @@ pub unsafe extern "C" fn Item_Slider_HandleKey(item: *mut itemDef_t, key: c_int,
                 //DC->Print("slider x: %f\n", testRect.x);
                 testRect.w = (SLIDER_WIDTH + (SLIDER_THUMB_WIDTH as f32 / 2.0) as f64) as f32;
                 //DC->Print("slider w: %f\n", testRect.w);
-                if Rect_ContainsPoint(&mut testRect, (*DC).cursorx as f32, (*DC).cursory as f32) != 0 {
-                    work = (*DC).cursorx as f32 - x;
+                if Rect_ContainsPoint(&mut testRect, (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0 {
+                    work = (*sh().DC).cursorx as f32 - x;
                     value = work / width;
                     value *= (*editDef).maxVal - (*editDef).minVal;
                     // vm fuckage
                     // value = (((float)(DC->cursorx - x)/ SLIDER_WIDTH) * (editDef->maxVal - editDef->minVal));
                     value += (*editDef).minVal;
-                    (*DC).setCVar.unwrap()((*item).cvar, va!(c"%f".as_ptr(), value as f64));
+                    (*sh().DC).setCVar.unwrap()((*item).cvar, va!(c"%f".as_ptr(), value as f64));
                     return qtrue;
                 }
             }
         }
     }
-    (*DC).Print.unwrap()(c"slider handle key exit\n".as_ptr());
+    (*sh().DC).Print.unwrap()(c"slider handle key exit\n".as_ptr());
     qfalse
 }
 
 pub unsafe extern "C" fn Item_HandleKey(item: *mut itemDef_t, key: c_int, down: qboolean) -> qboolean {
-    if !itemCapture.is_null() {
-        Item_StopCapture(itemCapture);
-        itemCapture = null_mut();
-        captureFunc = None;
-        captureData = null_mut();
+    if !sh().itemCapture.is_null() {
+        Item_StopCapture(sh().itemCapture);
+        sh().itemCapture = null_mut();
+        sh().captureFunc = None;
+        sh().captureData = null_mut();
     } else {
         // bk001206 - parentheses
         if down != 0 && (key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int) {
@@ -1235,7 +1235,7 @@ pub unsafe extern "C" fn Menu_SetPrevCursorItem(menu: *mut menuDef_t) -> *mut it
         // Found in the C: once wrapped this reads menu->items[-1] (the
         // end of disableColor, NULL unless the menu set one); kept as
         // the C's raw read.
-        if Item_SetFocus(part_b_menu_item(menu, (*menu).cursorItem), (*DC).cursorx as f32, (*DC).cursory as f32)
+        if Item_SetFocus(part_b_menu_item(menu, (*menu).cursorItem), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32)
             != 0
         {
             let it = part_b_menu_item(menu, (*menu).cursorItem);
@@ -1265,7 +1265,7 @@ pub unsafe extern "C" fn Menu_SetNextCursorItem(menu: *mut menuDef_t) -> *mut it
         // Found in the C: once wrapped this reads menu->items[itemCount]
         // (past the array when itemCount is MAX_MENUITEMS); kept as the
         // C's raw read.
-        if Item_SetFocus(part_b_menu_item(menu, (*menu).cursorItem), (*DC).cursorx as f32, (*DC).cursory as f32)
+        if Item_SetFocus(part_b_menu_item(menu, (*menu).cursorItem), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32)
             != 0
         {
             let it = part_b_menu_item(menu, (*menu).cursorItem);
@@ -1280,7 +1280,7 @@ pub unsafe extern "C" fn Menu_SetNextCursorItem(menu: *mut menuDef_t) -> *mut it
 
 unsafe fn Window_CloseCinematic(window: *mut windowDef_t) {
     if (*window).style == WINDOW_STYLE_CINEMATIC && (*window).cinematic >= 0 {
-        (*DC).stopCinematic.unwrap()((*window).cinematic);
+        (*sh().DC).stopCinematic.unwrap()((*window).cinematic);
         (*window).cinematic = -1;
     }
 }
@@ -1294,7 +1294,7 @@ unsafe fn Menu_CloseCinematics(menu: *mut menuDef_t) {
             let it = part_b_menu_item(menu, i);
             Window_CloseCinematic(addr_of_mut!((*it).window));
             if (*it).type_ == ITEM_TYPE_OWNERDRAW {
-                (*DC).stopCinematic.unwrap()(0i32.wrapping_sub((*it).window.ownerDraw));
+                (*sh().DC).stopCinematic.unwrap()(0i32.wrapping_sub((*it).window.ownerDraw));
             }
             i += 1;
         }
@@ -1303,7 +1303,7 @@ unsafe fn Menu_CloseCinematics(menu: *mut menuDef_t) {
 
 unsafe fn Display_CloseCinematics() {
     let mut i: c_int = 0;
-    while i < menuCount {
+    while i < sh().menuCount {
         Menu_CloseCinematics(part_b_menus(i));
         i += 1;
     }
@@ -1321,7 +1321,7 @@ pub unsafe extern "C" fn Menus_Activate(menu: *mut menuDef_t) {
 
     if !(*menu).soundName.is_null() && *(*menu).soundName != 0 {
         //		DC->stopBackgroundTrack();					// you don't want to do this since it will reset s_rawend
-        (*DC).startBackgroundTrack.unwrap()((*menu).soundName, (*menu).soundName);
+        (*sh().DC).startBackgroundTrack.unwrap()((*menu).soundName, (*menu).soundName);
     }
 
     Display_CloseCinematics();
@@ -1330,7 +1330,7 @@ pub unsafe extern "C" fn Menus_Activate(menu: *mut menuDef_t) {
 pub unsafe extern "C" fn Display_VisibleMenuCount() -> c_int {
     let mut i: c_int = 0;
     let mut count: c_int = 0;
-    while i < menuCount {
+    while i < sh().menuCount {
         if (*part_b_menus(i)).window.flags & (WINDOW_FORCED | WINDOW_VISIBLE) != 0 {
             count += 1;
         }
@@ -1351,19 +1351,19 @@ pub unsafe extern "C" fn Menus_HandleOOBClick(menu: *mut menuDef_t, key: c_int, 
         }
 
         i = 0;
-        while i < menuCount {
-            if Menu_OverActiveItem(part_b_menus(i), (*DC).cursorx as f32, (*DC).cursory as f32) != 0 {
+        while i < sh().menuCount {
+            if Menu_OverActiveItem(part_b_menus(i), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0 {
                 Menu_RunCloseScript(menu);
                 (*menu).window.flags &= !(WINDOW_HASFOCUS | WINDOW_VISIBLE);
                 Menus_Activate(part_b_menus(i));
-                Menu_HandleMouseMove(part_b_menus(i), (*DC).cursorx as f32, (*DC).cursory as f32);
+                Menu_HandleMouseMove(part_b_menus(i), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32);
                 Menu_HandleKey(part_b_menus(i), key, down);
             }
             i += 1;
         }
 
         if Display_VisibleMenuCount() == 0 {
-            if let Some(Pause) = (*DC).Pause {
+            if let Some(Pause) = (*sh().DC).Pause {
                 Pause(qfalse);
             }
         }
@@ -1372,15 +1372,15 @@ pub unsafe extern "C" fn Menus_HandleOOBClick(menu: *mut menuDef_t, key: c_int, 
 }
 
 unsafe fn Item_CorrectedTextRect(item: *mut itemDef_t) -> *mut rectDef_t {
-    static mut rect: rectDef_t = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
-    rect = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
+    let rect = &mut sh().correctedTextRect;
+    *rect = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
     if !item.is_null() {
-        rect = (*item).textRect;
+        *rect = (*item).textRect;
         if rect.w != 0.0 {
             rect.y -= rect.h;
         }
     }
-    addr_of_mut!(rect)
+    rect
 }
 
 #[allow(unused_assignments)]
@@ -1394,22 +1394,22 @@ pub unsafe extern "C" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: 
     }
 
     inHandler = qtrue;
-    if g_waitingForKey != 0 && down != 0 {
-        Item_Bind_HandleKey(g_bindItem, key, down);
+    if sh().g_waitingForKey != 0 && down != 0 {
+        Item_Bind_HandleKey(sh().g_bindItem, key, down);
         inHandler = qfalse;
         return;
     }
 
-    if g_editingField != 0 && down != 0 {
-        if Item_TextField_HandleKey(g_editItem, key) == 0 {
-            g_editingField = qfalse;
-            g_editItem = null_mut();
+    if sh().g_editingField != 0 && down != 0 {
+        if Item_TextField_HandleKey(sh().g_editItem, key) == 0 {
+            sh().g_editingField = qfalse;
+            sh().g_editItem = null_mut();
             inHandler = qfalse;
             return;
         } else if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int {
-            g_editingField = qfalse;
-            g_editItem = null_mut();
-            Display_MouseMove(null_mut(), (*DC).cursorx, (*DC).cursory);
+            sh().g_editingField = qfalse;
+            sh().g_editItem = null_mut();
+            Display_MouseMove(null_mut(), (*sh().DC).cursorx, (*sh().DC).cursory);
         } else if key == K_TAB as c_int || key == K_UPARROW as c_int || key == K_DOWNARROW as c_int {
             return;
         }
@@ -1423,15 +1423,13 @@ pub unsafe extern "C" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: 
     // see if the mouse is within the window bounds and if so is this a mouse click
     if down != 0
         && (*menu).window.flags & WINDOW_POPUP == 0
-        && Rect_ContainsPoint(addr_of_mut!((*menu).window.rect), (*DC).cursorx as f32, (*DC).cursory as f32) == 0
+        && Rect_ContainsPoint(addr_of_mut!((*menu).window.rect), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) == 0
     {
-        #[used]
-        static mut inHandleKey: qboolean = qfalse;
         // bk001206 - parentheses
-        if inHandleKey == 0 && (key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int) {
-            inHandleKey = qtrue;
+        if sh().inHandleKey == 0 && (key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int) {
+            sh().inHandleKey = qtrue;
             Menus_HandleOOBClick(menu, key, down);
-            inHandleKey = qfalse;
+            sh().inHandleKey = qfalse;
             inHandler = qfalse;
             return;
         }
@@ -1462,14 +1460,14 @@ pub unsafe extern "C" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: 
     // default handling
     match key as keyNum_t {
         K_F11 => {
-            if (*DC).getCVarValue.unwrap()(c"developer".as_ptr()) != 0.0 {
-                debugMode ^= 1;
+            if (*sh().DC).getCVarValue.unwrap()(c"developer".as_ptr()) != 0.0 {
+                sh().debugMode ^= 1;
             }
         }
 
         K_F12 => {
-            if (*DC).getCVarValue.unwrap()(c"developer".as_ptr()) != 0.0 {
-                (*DC).executeText.unwrap()(EXEC_APPEND as c_int, c"screenshot\n".as_ptr());
+            if (*sh().DC).getCVarValue.unwrap()(c"developer".as_ptr()) != 0.0 {
+                (*sh().DC).executeText.unwrap()(EXEC_APPEND as c_int, c"screenshot\n".as_ptr());
             }
         }
         K_KP_UPARROW | K_UPARROW => {
@@ -1477,7 +1475,7 @@ pub unsafe extern "C" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: 
         }
 
         K_ESCAPE => {
-            if g_waitingForKey == 0 && !(*menu).onESC.is_null() {
+            if sh().g_waitingForKey == 0 && !(*menu).onESC.is_null() {
                 // Found in the C: only it.parent is set on this stack
                 // item; the rest is zeroed here.
                 let mut it: itemDef_t = std::mem::zeroed();
@@ -1492,22 +1490,22 @@ pub unsafe extern "C" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: 
         K_MOUSE1 | K_MOUSE2 => {
             if !item.is_null() {
                 if (*item).type_ == ITEM_TYPE_TEXT {
-                    if Rect_ContainsPoint(Item_CorrectedTextRect(item), (*DC).cursorx as f32, (*DC).cursory as f32) != 0 {
+                    if Rect_ContainsPoint(Item_CorrectedTextRect(item), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0 {
                         Item_Action(item);
                     }
                 } else if (*item).type_ == ITEM_TYPE_EDITFIELD || (*item).type_ == ITEM_TYPE_NUMERICFIELD {
-                    if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*DC).cursorx as f32, (*DC).cursory as f32)
+                    if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32)
                         != 0
                     {
                         (*item).cursorPos = 0;
-                        g_editingField = qtrue;
-                        g_editItem = item;
-                        (*DC).setOverstrikeMode.unwrap()(qtrue);
+                        sh().g_editingField = qtrue;
+                        sh().g_editItem = item;
+                        (*sh().DC).setOverstrikeMode.unwrap()(qtrue);
                     }
                 } else if Rect_ContainsPoint(
                     addr_of_mut!((*item).window.rect),
-                    (*DC).cursorx as f32,
-                    (*DC).cursory as f32,
+                    (*sh().DC).cursorx as f32,
+                    (*sh().DC).cursory as f32,
                 ) != 0
                 {
                     Item_Action(item);
@@ -1521,9 +1519,9 @@ pub unsafe extern "C" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: 
             if !item.is_null() {
                 if (*item).type_ == ITEM_TYPE_EDITFIELD || (*item).type_ == ITEM_TYPE_NUMERICFIELD {
                     (*item).cursorPos = 0;
-                    g_editingField = qtrue;
-                    g_editItem = item;
-                    (*DC).setOverstrikeMode.unwrap()(qtrue);
+                    sh().g_editingField = qtrue;
+                    sh().g_editItem = item;
+                    (*sh().DC).setOverstrikeMode.unwrap()(qtrue);
                 } else {
                     Item_Action(item);
                 }
@@ -1560,24 +1558,24 @@ pub unsafe extern "C" fn Item_SetTextExtents(
 
     // keeps us from computing the widths and heights more than once
     if *width == 0 || ((*item).type_ == ITEM_TYPE_OWNERDRAW && (*item).textalignment == ITEM_ALIGN_CENTER) {
-        let mut originalWidth: c_int = (*DC).textWidth.unwrap()((*item).text, (*item).textscale, 0);
+        let mut originalWidth: c_int = (*sh().DC).textWidth.unwrap()((*item).text, (*item).textscale, 0);
 
         if (*item).type_ == ITEM_TYPE_OWNERDRAW
             && ((*item).textalignment == ITEM_ALIGN_CENTER || (*item).textalignment == ITEM_ALIGN_RIGHT)
         {
             originalWidth =
-                originalWidth.wrapping_add((*DC).ownerDrawWidth.unwrap()((*item).window.ownerDraw, (*item).textscale));
+                originalWidth.wrapping_add((*sh().DC).ownerDrawWidth.unwrap()((*item).window.ownerDraw, (*item).textscale));
         } else if (*item).type_ == ITEM_TYPE_EDITFIELD
             && (*item).textalignment == ITEM_ALIGN_CENTER
             && !(*item).cvar.is_null()
         {
             let mut buff: [c_char; 256] = [0; 256];
-            (*DC).getCVarString.unwrap()((*item).cvar, buff.as_mut_ptr(), 256);
-            originalWidth = originalWidth.wrapping_add((*DC).textWidth.unwrap()(buff.as_ptr(), (*item).textscale, 0));
+            (*sh().DC).getCVarString.unwrap()((*item).cvar, buff.as_mut_ptr(), 256);
+            originalWidth = originalWidth.wrapping_add((*sh().DC).textWidth.unwrap()(buff.as_ptr(), (*item).textscale, 0));
         }
 
-        *width = (*DC).textWidth.unwrap()(textPtr, (*item).textscale, 0);
-        *height = (*DC).textHeight.unwrap()(textPtr, (*item).textscale, 0);
+        *width = (*sh().DC).textWidth.unwrap()(textPtr, (*item).textscale, 0);
+        *height = (*sh().DC).textHeight.unwrap()(textPtr, (*item).textscale, 0);
         (*item).textRect.w = *width as f32;
         (*item).textRect.h = *height as f32;
         (*item).textRect.x = (*item).textalignx;
@@ -1619,9 +1617,9 @@ pub unsafe extern "C" fn Item_TextColor(item: *mut itemDef_t, newColor: *mut vec
             addr_of_mut!((*parent).focusColor) as *mut vec_t,
             lowLight.as_mut_ptr(),
             newColor as *mut vec_t,
-            (0.5 + 0.5 * (((*DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+            (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
         );
-    } else if (*item).textStyle == ITEM_TEXTSTYLE_BLINK && ((*DC).realTime / BLINK_DIVISOR) & 1 == 0 {
+    } else if (*item).textStyle == ITEM_TEXTSTYLE_BLINK && ((*sh().DC).realTime / BLINK_DIVISOR) & 1 == 0 {
         lowLight[0] = (0.8 * (*item).window.foreColor[0] as f64) as f32;
         lowLight[1] = (0.8 * (*item).window.foreColor[1] as f64) as f32;
         lowLight[2] = (0.8 * (*item).window.foreColor[2] as f64) as f32;
@@ -1630,7 +1628,7 @@ pub unsafe extern "C" fn Item_TextColor(item: *mut itemDef_t, newColor: *mut vec
             addr_of_mut!((*item).window.foreColor) as *mut vec_t,
             lowLight.as_mut_ptr(),
             newColor as *mut vec_t,
-            (0.5 + 0.5 * (((*DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+            (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
         );
     } else {
         *newColor = (*item).window.foreColor;
@@ -1670,7 +1668,7 @@ pub unsafe extern "C" fn Item_Text_AutoWrapped_Paint(item: *mut itemDef_t) {
         if (*item).cvar.is_null() {
             return;
         } else {
-            (*DC).getCVarString.unwrap()((*item).cvar, text.as_mut_ptr(), 1024);
+            (*sh().DC).getCVarString.unwrap()((*item).cvar, text.as_mut_ptr(), 1024);
             textPtr = text.as_ptr();
         }
     } else {
@@ -1694,7 +1692,7 @@ pub unsafe extern "C" fn Item_Text_AutoWrapped_Paint(item: *mut itemDef_t) {
             newLinePtr = p.add(1);
             newLineWidth = textWidth;
         }
-        textWidth = (*DC).textWidth.unwrap()(buff.as_ptr(), (*item).textscale, 0);
+        textWidth = (*sh().DC).textWidth.unwrap()(buff.as_ptr(), (*item).textscale, 0);
         if (newLine != 0 && textWidth as f32 > (*item).window.rect.w) || *p == b'\n' as c_char || *p == 0 {
             if len != 0 {
                 if (*item).textalignment == ITEM_ALIGN_LEFT {
@@ -1712,7 +1710,7 @@ pub unsafe extern "C" fn Item_Text_AutoWrapped_Paint(item: *mut itemDef_t) {
                 );
                 //
                 buff[newLine as usize] = 0;
-                (*DC).drawText.unwrap()(
+                (*sh().DC).drawText.unwrap()(
                     (*item).textRect.x,
                     (*item).textRect.y,
                     (*item).textscale,

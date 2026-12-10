@@ -16,14 +16,16 @@
 //! the ui's 1 MB too. id's QVM build of the cgame defines CGAME.
 //!
 //! The port is written in the parts under ui_shared/ (the C file in four
-//! line ranges), included here so that every item is in this one module:
-//! the lockstep tests match statics by `ui_shared::<name>` and
-//! `ui_shared::<function>::<name>`.
+//! line ranges), included here so that every item is in this one module.
+//! The C's statics are one owned state, `UiShared` (part_a), one per
+//! includer.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
+use q3shared::global::Global;
+use std::ffi::CStr;
 
 /// `PC_SourceError(handle, fmt, ...)`, a C variadic: formatted at the call
 /// site into the C's buffer by PC_SourceError_fmt

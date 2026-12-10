@@ -60,8 +60,9 @@ pub const TARGETS: &[Target] = &[Target {
     krate: "q3ui_mp",
     src_dir: "ui",
     folded: &[],
-    // ui_shared.c's UI_Alloc pool: menus, items and their data
-    pools: &["ui_shared::memoryPool"],
+    // (ui_shared.c's UI_Alloc pool is in the Rust module's owned state:
+    // lockstep_mp compares no state)
+    pools: &[],
 }];
 
 static TARGET: std::sync::OnceLock<&'static Target> = std::sync::OnceLock::new();

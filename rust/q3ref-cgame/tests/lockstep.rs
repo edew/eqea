@@ -396,14 +396,12 @@ fn objects_for(mp: bool) -> Vec<Obj> {
             obj::<mp::displayContextDef_t>("cgDC"),
             obj::<Raw<4>>("drawTeamOverlayModificationCount"),
             obj::<Raw<4>>("firstTime"),
-            obj::<Ptrs<1>>("menuScoreboard"),
+            // (menuScoreboard points into ui_shared.c's menus, which the
+            // Rust module keeps in owned state: not compared)
             obj::<Raw<4352>>("headModelVoiceChat"),
             obj::<Raw<9984>>("voiceChatBuffer"),
-            // ui_shared.c (rust/q3uishared): the parsed menus
-            obj::<[mp::menuDef_t; 64]>("Menus"),
-            obj::<Raw<4>>("menuCount"),
-            obj::<Ptrs<16>>("menuStack"),
-            obj::<Raw<4>>("openMenuCount"),
+            // (ui_shared.c's menus, rust/q3uishared: owned state in the
+            // Rust module, not compared)
         ])
     } else {
         objects!(base, [])
