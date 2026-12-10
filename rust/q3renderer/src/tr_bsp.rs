@@ -3,12 +3,14 @@
 //! A single entry point: `RE_LoadWorldMap( const char *name )`.
 //!
 //! Found in the C (undefined behaviour, stopped here at the bound):
-//! - Lumps are trusted: a lump the renderer reads that reaches past the end
-//!   of the file is read past the file buffer by the C. The port checks
-//!   each lump as its loader starts to read it and drops the map
-//!   (`ri.Error(ERR_DROP, ...)`, a message the C does not have). The
-//!   indexes inside the lumps (firstVert, planeNum, children, ...) are
-//!   trusted, as in the C (and CM_LoadMap has loaded the same file).
+//! - The file is trusted: a lump past the end of the file, or an index in a
+//!   lump (firstVert, planeNum, children, a face's indexes, a patch's size,
+//!   ...) past what it indexes, is read and written past its buffer. The
+//!   port checks the whole file first (check_world) and drops the map
+//!   (`ri.Error(ERR_DROP, ...)`, a message the C does not have).
+//! - ParseFlare: id's maps give flares fog 0 when the map has no fogs, so
+//!   a drawn flare (r_flares 1) fogs with `fogs[1]`, past the one-entry
+//!   array. The port gives a flare whose fog is past the fogs no fog.
 //! - R_LoadLightmaps: a map with exactly one lightmap gets a second one
 //!   ("FIXME: HACK"), read from past the lump; that is usually the next
 //!   lump in the file, but past the end of the file it is unallocated
@@ -44,6 +46,7 @@ use crate::tr_curve::{R_FreeSurfaceGridMesh, R_GridInsertColumn, R_GridInsertRow
 use crate::tr_image::R_CreateImage;
 use crate::tr_init::{r_fullbright, r_lightmap, r_mapOverBrightBits, r_singleShader, r_vertexLight};
 use crate::tr_main::Renderer;
+use std::mem::offset_of;
 
 use crate::tr_model::R_AllocModel;
 use crate::tr_shader::{R_FindShader, R_RemapShader};
@@ -81,24 +84,186 @@ unsafe fn hunk_alloc(size: u64) -> *mut c_void {
     ri!(Hunk_Alloc(size as c_int, h_low))
 }
 
-/// `filelen % sizeof(T)` and `filelen / sizeof(T)` as the C computes them
-/// (filelen converted to size_t)
-#[inline]
-fn lump_rem<T>(filelen: c_int) -> u64 {
-    (filelen as i64 as u64) % size_of::<T>() as u64
-}
+/// `filelen / sizeof(T)`: the record count of a lump check_world has passed
 #[inline]
 fn lump_count<T>(filelen: c_int) -> c_int {
-    ((filelen as i64 as u64) / size_of::<T>() as u64) as c_int
+    (filelen as usize / size_of::<T>()) as c_int
 }
 
-/// Stops at the bound where the C reads a lump past the end of the file.
-unsafe fn check_lump(r: &mut Renderer, l: *const lump_t) {
-    let ofs = (*l).fileofs as i64;
-    let len = (*l).filelen as i64;
-    if len != 0 && (ofs < 0 || len < 0 || ofs + len > r.bsp.fileLen as i64) {
-        ri_error!(ERR_DROP, "LoadMap: lump past the end of %s", r.bsp.s_worldData.name.as_ptr());
+/// The little-endian int at `at` in `d`.
+fn int_at(d: &[u8], at: usize) -> i32 {
+    i32::from_le_bytes(d[at..at + 4].try_into().unwrap())
+}
+
+/// Checks that a BSP is one the renderer can load and draw: each lump it
+/// reads lies in the file and is a whole number of records, and every
+/// index the loaders and the drawing follow stays inside what it indexes:
+/// node planes and children (a child node after its parent, so
+/// R_SetParent ends), leaf surfaces, submodel surfaces, brush side planes,
+/// fog brushes and their sides, and each surface's fog, shader, vertexes
+/// and indexes (a face's indexes inside its points, a patch no bigger than
+/// the MAX_PATCH_SIZE square ParseMesh copies it into). Leaf clusters stay
+/// inside the visibility rows, leaf areas inside the areamask (or -1), and
+/// there is a world model. The C trusted all of this.
+fn check_world(file: &[u8]) -> Result<(), &'static str> {
+    const BAD: &str = "has a lump past the end of the file or of a funny size";
+    const RANGE: &str = "has an index out of range";
+    if file.len() < size_of::<dheader_t>() {
+        return Err(BAD);
     }
+    let bytes = |n: i32| {
+        let at = offset_of!(dheader_t, lumps) + n as usize * size_of::<lump_t>();
+        let (ofs, len) = (int_at(file, at), int_at(file, at + 4));
+        if len == 0 {
+            return Ok(&file[..0]);
+        }
+        let ofs = usize::try_from(ofs).ok();
+        let len = usize::try_from(len).ok();
+        let r = ofs.zip(len).and_then(|(o, l)| Some(o..o.checked_add(l)?)).filter(|r| r.end <= file.len());
+        r.map(|r| &file[r]).ok_or(BAD)
+    };
+    let lump = |n, size| bytes(n).and_then(|d| (d.len() % size == 0).then(|| d.chunks_exact(size)).ok_or(BAD));
+    // `first..first + num` inside `0..total`
+    let span = |first: i32, num: i32, total: usize| first >= 0 && num >= 0 && first as usize + num as usize <= total;
+    let index = |i: i32, total: usize| span(i, 1, total);
+
+    let shaders = lump(LUMP_SHADERS, size_of::<dshader_t>())?.len();
+    let planes = lump(LUMP_PLANES, size_of::<dplane_t>())?.len();
+    let fogs = lump(LUMP_FOGS, size_of::<dfog_t>())?;
+    let brushes = lump(LUMP_BRUSHES, size_of::<dbrush_t>())?;
+    let sides = lump(LUMP_BRUSHSIDES, size_of::<dbrushside_t>())?;
+    let surfaces = lump(LUMP_SURFACES, size_of::<dsurface_t>())?;
+    let verts = lump(LUMP_DRAWVERTS, size_of::<drawVert_t>())?.len();
+    let indexes = bytes(LUMP_DRAWINDEXES)?;
+    let marks = lump(LUMP_LEAFSURFACES, 4)?;
+    let n_marks = marks.len();
+    let nodes = lump(LUMP_NODES, size_of::<dnode_t>())?;
+    let leafs = lump(LUMP_LEAFS, size_of::<dleaf_t>())?;
+    let models = lump(LUMP_MODELS, size_of::<dmodel_t>())?;
+    let vis = bytes(LUMP_VISIBILITY)?;
+    for n in [LUMP_LIGHTMAPS, LUMP_ENTITIES, LUMP_LIGHTGRID] {
+        bytes(n)?;
+    }
+    if indexes.len() % 4 != 0 {
+        return Err(BAD);
+    }
+    let n_indexes = indexes.len() / 4;
+    let (n_nodes, n_leafs, n_sides, n_surfaces) = (nodes.len(), leafs.len(), sides.len(), surfaces.len());
+
+    for s in sides.clone() {
+        if !index(int_at(s, offset_of!(dbrushside_t, planeNum)), planes) {
+            return Err(RANGE);
+        }
+    }
+    for f in fogs.clone() {
+        let brush = int_at(f, offset_of!(dfog_t, brushNum));
+        if !index(brush, brushes.len()) {
+            return Err(RANGE);
+        }
+        let first = int_at(brushes.clone().nth(brush as usize).unwrap(), offset_of!(dbrush_t, firstSide));
+        let visible = int_at(f, offset_of!(dfog_t, visibleSide));
+        // the six axial sides, and the visible one
+        if !span(first, 6, n_sides) || visible != -1 && !index(first.saturating_add(visible), n_sides) {
+            return Err(RANGE);
+        }
+    }
+    for s in surfaces.clone() {
+        let field = |f| int_at(s, f);
+        let kind = field(offset_of!(dsurface_t, surfaceType)) as mapSurfaceType_t;
+        // (id's flares have fog 0 in maps without fogs: ParseFlare drops it)
+        let fog = field(offset_of!(dsurface_t, fogNum));
+        let fog_ok = kind == MST_FLARE || (-1..fogs.len() as i32).contains(&fog);
+        if !fog_ok || !index(field(offset_of!(dsurface_t, shaderNum)), shaders) {
+            return Err(RANGE);
+        }
+        let first_vert = field(offset_of!(dsurface_t, firstVert));
+        let (first_index, num_indexes) =
+            (field(offset_of!(dsurface_t, firstIndex)), field(offset_of!(dsurface_t, numIndexes)));
+        match kind {
+            MST_PLANAR => {
+                let points = field(offset_of!(dsurface_t, numVerts)).min(MAX_FACE_POINTS);
+                if !span(first_vert, points, verts) || !span(first_index, num_indexes, n_indexes) {
+                    return Err(RANGE);
+                }
+                let face = &indexes[first_index as usize * 4..][..num_indexes as usize * 4];
+                if face.chunks_exact(4).any(|i| !index(int_at(i, 0), points as usize)) {
+                    return Err(RANGE);
+                }
+            }
+            MST_TRIANGLE_SOUP => {
+                if !span(first_vert, field(offset_of!(dsurface_t, numVerts)), verts)
+                    || !span(first_index, num_indexes, n_indexes)
+                {
+                    return Err(RANGE);
+                }
+            }
+            MST_PATCH => {
+                let (w, h) = (field(offset_of!(dsurface_t, patchWidth)), field(offset_of!(dsurface_t, patchHeight)));
+                let size = 1..=MAX_PATCH_SIZE;
+                if !size.contains(&w) || !size.contains(&h) || !span(first_vert, w * h, verts) {
+                    return Err("has a patch of a bad size");
+                }
+            }
+            _ => {}
+        }
+    }
+    for m in marks {
+        if !index(int_at(m, 0), n_surfaces) {
+            return Err(RANGE);
+        }
+    }
+    for (i, n) in nodes.enumerate() {
+        let child = |c: i32| if c >= 0 { c as usize > i && (c as usize) < n_nodes } else { index(-1 - c, n_leafs) };
+        let children = offset_of!(dnode_t, children);
+        if !index(int_at(n, offset_of!(dnode_t, planeNum)), planes)
+            || !child(int_at(n, children))
+            || !child(int_at(n, children + 4))
+        {
+            return Err(RANGE);
+        }
+    }
+    if n_nodes + n_leafs == 0 || models.len() == 0 {
+        return Err("has no world");
+    }
+    for m in models {
+        let field = |f| int_at(m, f);
+        if !span(field(offset_of!(dmodel_t, firstSurface)), field(offset_of!(dmodel_t, numSurfaces)), n_surfaces) {
+            return Err(RANGE);
+        }
+    }
+
+    // the visibility: numClusters rows of clusterBytes after an 8-byte header
+    let vis_clusters = match vis.len() {
+        0 => None,
+        len => {
+            let header = vis.get(..8).ok_or(BAD)?;
+            let (clusters, row) = (int_at(header, 0), int_at(header, 4));
+            if clusters < 0 || row < 0 || (row as i64) * 8 < clusters as i64 {
+                return Err("has bad visibility");
+            }
+            if clusters as i64 * row as i64 > (len - 8) as i64 {
+                return Err(BAD);
+            }
+            Some(clusters)
+        }
+    };
+    for l in leafs {
+        let (cluster, area) = (int_at(l, offset_of!(dleaf_t, cluster)), int_at(l, offset_of!(dleaf_t, area)));
+        // (id's maps have leafs in clusters with area -1: R_MarkLeaves reads
+        // the byte before the areamask, inside `tr`, as the C does)
+        let area_ok = (-1..MAX_MAP_AREA_BYTES * 8).contains(&area);
+        if cluster < -1 || vis_clusters.is_some_and(|c| cluster >= c) || !area_ok {
+            return Err(RANGE);
+        }
+        if !span(
+            int_at(l, offset_of!(dleaf_t, firstLeafSurface)),
+            int_at(l, offset_of!(dleaf_t, numLeafSurfaces)),
+            n_marks,
+        ) {
+            return Err(RANGE);
+        }
+    }
+    Ok(())
 }
 
 /// tr_local.h's PlaneTypeForNormal
@@ -211,7 +376,6 @@ unsafe fn R_LoadLightmaps(r: &mut Renderer, l: *mut lump_t) {
     if len == 0 {
         return;
     }
-    check_lump(r, l);
     let buf = r.bsp.fileBase.offset((*l).fileofs as isize);
 
     // we are about to upload textures
@@ -331,10 +495,6 @@ unsafe fn R_LoadVisibility(r: &mut Renderer, l: *mut lump_t) {
     if len == 0 {
         return;
     }
-    check_lump(r, l);
-    if len < 8 {
-        ri_error!(ERR_DROP, "LoadMap: funny lump size in %s", r.bsp.s_worldData.name.as_ptr());
-    }
     let buf = r.bsp.fileBase.offset((*l).fileofs as isize);
 
     r.bsp.s_worldData.numClusters = LittleLong((buf as *const c_int).read_unaligned());
@@ -417,7 +577,7 @@ unsafe fn ParseFace(
 
     // create the srfSurfaceFace_t
     // offsetof( srfSurfaceFace_t, points[numPoints] )
-    let mut sfaceSize: c_int = (std::mem::offset_of!(srfSurfaceFace_t, points) as c_int)
+    let mut sfaceSize: c_int = (offset_of!(srfSurfaceFace_t, points) as c_int)
         .wrapping_add(numPoints.wrapping_mul(size_of::<[f32; VERTEXSIZE as usize]>() as c_int));
     let ofsIndexes = sfaceSize;
     sfaceSize = ((sfaceSize as i64 as u64)
@@ -609,8 +769,11 @@ unsafe fn ParseFlare(
     surf: *mut msurface_t,
     _indexes: *mut c_int,
 ) {
-    // get fog volume
+    // get fog volume (none for a fog past the map's fogs; see the module doc)
     (*surf).fogIndex = LittleLong((*ds).fogNum).wrapping_add(1);
+    if !(0..r.bsp.s_worldData.numfogs).contains(&(*surf).fogIndex) {
+        (*surf).fogIndex = 0;
+    }
 
     // get shader
     (*surf).shader = ShaderForShaderNum(r, (*ds).shaderNum, LIGHTMAP_BY_VERTEX);
@@ -1174,24 +1337,12 @@ unsafe fn R_LoadSurfaces(r: &mut Renderer, surfs: *mut lump_t, verts: *mut lump_
     let mut numTriSurfs = 0;
     let mut numFlares = 0;
 
-    check_lump(r, surfs);
     let mut in_ = r.bsp.fileBase.offset((*surfs).fileofs as isize) as *mut dsurface_t;
-    if lump_rem::<dsurface_t>((*surfs).filelen) != 0 {
-        ri_error!(ERR_DROP, "LoadMap: funny lump size in %s", r.bsp.s_worldData.name.as_ptr());
-    }
     let count = lump_count::<dsurface_t>((*surfs).filelen);
 
-    check_lump(r, verts);
     let dv = r.bsp.fileBase.offset((*verts).fileofs as isize) as *mut drawVert_t;
-    if lump_rem::<drawVert_t>((*verts).filelen) != 0 {
-        ri_error!(ERR_DROP, "LoadMap: funny lump size in %s", r.bsp.s_worldData.name.as_ptr());
-    }
 
-    check_lump(r, indexLump);
     let indexes = r.bsp.fileBase.offset((*indexLump).fileofs as isize) as *mut c_int;
-    if lump_rem::<c_int>((*indexLump).filelen) != 0 {
-        ri_error!(ERR_DROP, "LoadMap: funny lump size in %s", r.bsp.s_worldData.name.as_ptr());
-    }
 
     let mut out = hunk_alloc((count as i64 as u64).wrapping_mul(size_of::<msurface_t>() as u64)) as *mut msurface_t;
 
@@ -1250,11 +1401,7 @@ R_LoadSubmodels
 =================
 */
 unsafe fn R_LoadSubmodels(r: &mut Renderer, l: *mut lump_t) {
-    check_lump(r, l);
     let mut in_ = r.bsp.fileBase.offset((*l).fileofs as isize) as *mut dmodel_t;
-    if lump_rem::<dmodel_t>((*l).filelen) != 0 {
-        ri_error!(ERR_DROP, "LoadMap: funny lump size in %s", r.bsp.s_worldData.name.as_ptr());
-    }
     let count = lump_count::<dmodel_t>((*l).filelen);
 
     let mut out = hunk_alloc((count as i64 as u64).wrapping_mul(size_of::<bmodel_t>() as u64)) as *mut bmodel_t;
@@ -1308,11 +1455,7 @@ R_LoadNodesAndLeafs
 =================
 */
 unsafe fn R_LoadNodesAndLeafs(r: &mut Renderer, nodeLump: *mut lump_t, leafLump: *mut lump_t) {
-    check_lump(r, nodeLump);
     let mut in_ = r.bsp.fileBase.offset((*nodeLump).fileofs as isize) as *mut dnode_t;
-    if lump_rem::<dnode_t>((*nodeLump).filelen) != 0 || lump_rem::<dleaf_t>((*leafLump).filelen) != 0 {
-        ri_error!(ERR_DROP, "LoadMap: funny lump size in %s", r.bsp.s_worldData.name.as_ptr());
-    }
     let numNodes = lump_count::<dnode_t>((*nodeLump).filelen);
     let numLeafs = lump_count::<dleaf_t>((*leafLump).filelen);
 
@@ -1350,7 +1493,6 @@ unsafe fn R_LoadNodesAndLeafs(r: &mut Renderer, nodeLump: *mut lump_t, leafLump:
     }
 
     // load leafs
-    check_lump(r, leafLump);
     let mut inLeaf = r.bsp.fileBase.offset((*leafLump).fileofs as isize) as *mut dleaf_t;
     i = 0;
     while i < numLeafs {
@@ -1386,11 +1528,7 @@ R_LoadShaders
 =================
 */
 unsafe fn R_LoadShaders(r: &mut Renderer, l: *mut lump_t) {
-    check_lump(r, l);
     let in_ = r.bsp.fileBase.offset((*l).fileofs as isize) as *mut dshader_t;
-    if lump_rem::<dshader_t>((*l).filelen) != 0 {
-        ri_error!(ERR_DROP, "LoadMap: funny lump size in %s", r.bsp.s_worldData.name.as_ptr());
-    }
     let count = lump_count::<dshader_t>((*l).filelen);
     let bytes = (count as i64 as u64).wrapping_mul(size_of::<dshader_t>() as u64);
     let out = hunk_alloc(bytes) as *mut dshader_t;
@@ -1412,11 +1550,7 @@ R_LoadMarksurfaces
 =================
 */
 unsafe fn R_LoadMarksurfaces(r: &mut Renderer, l: *mut lump_t) {
-    check_lump(r, l);
     let in_ = r.bsp.fileBase.offset((*l).fileofs as isize) as *mut c_int;
-    if lump_rem::<c_int>((*l).filelen) != 0 {
-        ri_error!(ERR_DROP, "LoadMap: funny lump size in %s", r.bsp.s_worldData.name.as_ptr());
-    }
     let count = lump_count::<c_int>((*l).filelen);
     let out =
         hunk_alloc((count as i64 as u64).wrapping_mul(size_of::<*mut msurface_t>() as u64)) as *mut *mut msurface_t;
@@ -1436,11 +1570,7 @@ R_LoadPlanes
 =================
 */
 unsafe fn R_LoadPlanes(r: &mut Renderer, l: *mut lump_t) {
-    check_lump(r, l);
     let mut in_ = r.bsp.fileBase.offset((*l).fileofs as isize) as *mut dplane_t;
-    if lump_rem::<dplane_t>((*l).filelen) != 0 {
-        ri_error!(ERR_DROP, "LoadMap: funny lump size in %s", r.bsp.s_worldData.name.as_ptr());
-    }
     let count = lump_count::<dplane_t>((*l).filelen);
     let mut out =
         hunk_alloc((count as i64 as u64).wrapping_mul(2).wrapping_mul(size_of::<cplane_t>() as u64)) as *mut cplane_t;
@@ -1474,11 +1604,7 @@ R_LoadFogs
 =================
 */
 unsafe fn R_LoadFogs(r: &mut Renderer, l: *mut lump_t, brushesLump: *mut lump_t, sidesLump: *mut lump_t) {
-    check_lump(r, l);
     let mut fogs = r.bsp.fileBase.offset((*l).fileofs as isize) as *mut dfog_t;
-    if lump_rem::<dfog_t>((*l).filelen) != 0 {
-        ri_error!(ERR_DROP, "LoadMap: funny lump size in %s", r.bsp.s_worldData.name.as_ptr());
-    }
     let count = lump_count::<dfog_t>((*l).filelen);
 
     // create fog strucutres for them
@@ -1491,19 +1617,8 @@ unsafe fn R_LoadFogs(r: &mut Renderer, l: *mut lump_t, brushesLump: *mut lump_t,
         return;
     }
 
-    check_lump(r, brushesLump);
     let brushes = r.bsp.fileBase.offset((*brushesLump).fileofs as isize) as *mut dbrush_t;
-    if lump_rem::<dbrush_t>((*brushesLump).filelen) != 0 {
-        ri_error!(ERR_DROP, "LoadMap: funny lump size in %s", r.bsp.s_worldData.name.as_ptr());
-    }
-    let brushesCount = lump_count::<dbrush_t>((*brushesLump).filelen);
-
-    check_lump(r, sidesLump);
     let sides = r.bsp.fileBase.offset((*sidesLump).fileofs as isize) as *mut dbrushside_t;
-    if lump_rem::<dbrushside_t>((*sidesLump).filelen) != 0 {
-        ri_error!(ERR_DROP, "LoadMap: funny lump size in %s", r.bsp.s_worldData.name.as_ptr());
-    }
-    let sidesCount = lump_count::<dbrushside_t>((*sidesLump).filelen);
 
     let planes = r.bsp.s_worldData.planes;
     let plane_dist = |planeNum: c_int| -> f32 { (*planes.offset(planeNum as isize)).dist };
@@ -1512,17 +1627,9 @@ unsafe fn R_LoadFogs(r: &mut Renderer, l: *mut lump_t, brushesLump: *mut lump_t,
     let mut i = 0;
     while i < count {
         (*out).originalBrushNumber = LittleLong((*fogs).brushNum);
-
-        if ((*out).originalBrushNumber as c_uint) >= brushesCount as c_uint {
-            ri_error!(ERR_DROP, "fog brushNumber out of range");
-        }
         let brush = brushes.offset((*out).originalBrushNumber as isize);
 
         let firstSide = LittleLong((*brush).firstSide);
-
-        if (firstSide as c_uint) > (sidesCount.wrapping_sub(6)) as c_uint {
-            ri_error!(ERR_DROP, "fog brush sideNumber out of range");
-        }
 
         // brushes are always sorted with the axial sides first
         let mut sideNum = firstSide + 0;
@@ -1620,7 +1727,6 @@ pub(crate) unsafe fn R_LoadLightGrid(r: &mut Renderer, l: *mut lump_t) {
         return;
     }
 
-    check_lump(r, l);
     (*w).lightGridData = ri!(Hunk_Alloc((*l).filelen, h_low)) as *mut byte;
     Com_Memcpy(
         (*w).lightGridData as *mut c_void,
@@ -1650,7 +1756,6 @@ pub(crate) unsafe fn R_LoadEntities(r: &mut Renderer, l: *mut lump_t) {
     (*w).lightGridSize[1] = 64.0;
     (*w).lightGridSize[2] = 128.0;
 
-    check_lump(r, l);
     let mut p = r.bsp.fileBase.offset((*l).fileofs as isize) as *mut c_char;
 
     // store for reference by the cgame
@@ -1796,14 +1901,21 @@ pub(crate) unsafe fn RE_LoadWorldMap(r: &mut Renderer, name: *const c_char) {
     let header = buffer as *mut dheader_t;
     r.bsp.fileBase = header as *mut byte;
 
-    if (r.bsp.fileLen as usize) < size_of::<dheader_t>() {
-        // the header itself would be read past the file
-        ri_error!(ERR_DROP, "LoadMap: lump past the end of %s", r.bsp.s_worldData.name.as_ptr());
+    let file = std::slice::from_raw_parts(buffer as *const u8, len.max(0) as usize);
+    let version = file.get(..8).map_or(0, |h| int_at(h, offset_of!(dheader_t, version)));
+    if version != BSP_VERSION {
+        ri!(FS_FreeFile(buffer as *mut c_void));
+        ri_error!(
+            ERR_DROP,
+            "RE_LoadWorldMap: %s has wrong version number (%i should be %i)",
+            name,
+            version,
+            BSP_VERSION
+        );
     }
-
-    let i = LittleLong((*header).version);
-    if i != BSP_VERSION {
-        ri_error!(ERR_DROP, "RE_LoadWorldMap: %s has wrong version number (%i should be %i)", name, i, BSP_VERSION);
+    if let Err(why) = check_world(file) {
+        ri!(FS_FreeFile(buffer as *mut c_void));
+        ri_error!(ERR_DROP, "RE_LoadWorldMap: %s %s", name, std::ffi::CString::new(why).unwrap().as_ptr());
     }
 
     // swap all the lumps
@@ -1837,4 +1949,130 @@ pub(crate) unsafe fn RE_LoadWorldMap(r: &mut Renderer, name: *const c_char) {
     r.tr.world = addr_of_mut!(r.bsp.s_worldData);
 
     ri!(FS_FreeFile(buffer as *mut c_void));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put(d: &mut [u8], at: usize, v: i32) {
+        d[at..at + 4].copy_from_slice(&v.to_le_bytes());
+    }
+
+    /// A record of `size` bytes with `fields` set.
+    fn record(size: usize, fields: &[(usize, i32)]) -> Vec<u8> {
+        let mut r = vec![0u8; size];
+        fields.iter().for_each(|&(at, v)| put(&mut r, at, v));
+        r
+    }
+
+    /// A small BSP that check_world accepts: a node over two leafs, a fog
+    /// brush, a triangle face in the fog and a 3x3 patch, one cluster of
+    /// visibility. Returns it and each lump's offset.
+    fn bsp() -> (Vec<u8>, [usize; 17]) {
+        let int = |v: &[i32]| v.iter().flat_map(|i| i.to_le_bytes()).collect::<Vec<u8>>();
+        let surf = size_of::<dsurface_t>();
+        let face = record(
+            surf,
+            &[
+                (offset_of!(dsurface_t, surfaceType), MST_PLANAR as i32),
+                (offset_of!(dsurface_t, numVerts), 3),
+                (offset_of!(dsurface_t, numIndexes), 3),
+            ],
+        );
+        let patch = record(
+            surf,
+            &[
+                (offset_of!(dsurface_t, surfaceType), MST_PATCH as i32),
+                (offset_of!(dsurface_t, fogNum), -1),
+                (offset_of!(dsurface_t, patchWidth), 3),
+                (offset_of!(dsurface_t, patchHeight), 3),
+            ],
+        );
+        let leaf = |cluster, area| {
+            record(
+                size_of::<dleaf_t>(),
+                &[
+                    (offset_of!(dleaf_t, cluster), cluster),
+                    (offset_of!(dleaf_t, area), area),
+                    (offset_of!(dleaf_t, numLeafSurfaces), 1),
+                ],
+            )
+        };
+        let mut lumps: [Vec<u8>; 17] = Default::default();
+        lumps[LUMP_ENTITIES as usize] = b"{}\0".to_vec();
+        lumps[LUMP_SHADERS as usize] = vec![0; size_of::<dshader_t>()];
+        lumps[LUMP_PLANES as usize] = vec![0; size_of::<dplane_t>()];
+        lumps[LUMP_FOGS as usize] = record(size_of::<dfog_t>(), &[(offset_of!(dfog_t, visibleSide), -1)]);
+        lumps[LUMP_BRUSHES as usize] = int(&[0, 6, 0]);
+        lumps[LUMP_BRUSHSIDES as usize] = vec![0; 6 * size_of::<dbrushside_t>()];
+        lumps[LUMP_SURFACES as usize] = [face, patch].concat();
+        lumps[LUMP_DRAWVERTS as usize] = vec![0; 9 * size_of::<drawVert_t>()];
+        lumps[LUMP_DRAWINDEXES as usize] = int(&[0, 1, 2]);
+        lumps[LUMP_LEAFSURFACES as usize] = int(&[0]);
+        lumps[LUMP_NODES as usize] = record(
+            size_of::<dnode_t>(),
+            &[(offset_of!(dnode_t, children), -1), (offset_of!(dnode_t, children) + 4, -2)],
+        );
+        lumps[LUMP_LEAFS as usize] = [leaf(0, 0), leaf(-1, -1)].concat();
+        lumps[LUMP_MODELS as usize] = record(size_of::<dmodel_t>(), &[(offset_of!(dmodel_t, numSurfaces), 2)]);
+        lumps[LUMP_VISIBILITY as usize] = [int(&[1, 1]), vec![1]].concat();
+
+        let mut d = vec![0u8; size_of::<dheader_t>()];
+        put(&mut d, offset_of!(dheader_t, version), BSP_VERSION);
+        let mut ofs = [0; 17];
+        for (n, l) in lumps.iter().enumerate() {
+            ofs[n] = d.len();
+            let at = offset_of!(dheader_t, lumps) + n * size_of::<lump_t>();
+            let (o, len) = (d.len() as i32, l.len() as i32);
+            put(&mut d, at, o);
+            put(&mut d, at + 4, len);
+            d.extend_from_slice(l);
+        }
+        (d, ofs)
+    }
+
+    #[test]
+    fn check_world_bounds() {
+        let (good, ofs) = bsp();
+        assert_eq!(check_world(&good), Ok(()));
+        assert!(check_world(&good[..good.len() - 1]).is_err());
+        assert!(check_world(&good[..size_of::<dheader_t>() - 1]).is_err());
+
+        let bad = |at: usize, v: i32| {
+            let mut d = good.clone();
+            put(&mut d, at, v);
+            check_world(&d)
+        };
+        let lump = |n: i32| offset_of!(dheader_t, lumps) + n as usize * size_of::<lump_t>();
+        let surf = |n: usize, f: usize| ofs[LUMP_SURFACES as usize] + n * size_of::<dsurface_t>() + f;
+        let at = |n: i32, f: usize| ofs[n as usize] + f;
+        assert!(bad(lump(LUMP_PLANES) + 4, 5).is_err()); // funny size
+        assert!(bad(lump(LUMP_LIGHTGRID), -4).is_ok()); // empty lumps can point anywhere
+        assert!(bad(lump(LUMP_NODES), -4).is_err());
+        assert!(bad(at(LUMP_NODES, offset_of!(dnode_t, planeNum)), 1).is_err());
+        assert!(bad(at(LUMP_NODES, offset_of!(dnode_t, children)), 0).is_err()); // a node its own child
+        assert!(bad(at(LUMP_NODES, offset_of!(dnode_t, children)), -3).is_err());
+        assert!(bad(at(LUMP_LEAFS, offset_of!(dleaf_t, cluster)), 1).is_err()); // past the visibility
+        assert!(bad(at(LUMP_LEAFS, offset_of!(dleaf_t, area)), 256).is_err()); // past the areamask
+        assert!(bad(at(LUMP_LEAFS, offset_of!(dleaf_t, area)), -2).is_err());
+        assert!(bad(at(LUMP_LEAFS, offset_of!(dleaf_t, numLeafSurfaces)), 2).is_err());
+        assert!(bad(at(LUMP_LEAFSURFACES, 0), 2).is_err());
+        assert!(bad(at(LUMP_MODELS, offset_of!(dmodel_t, numSurfaces)), 3).is_err());
+        assert!(bad(lump(LUMP_MODELS) + 4, 0).is_err()); // no world model
+        assert!(bad(at(LUMP_BRUSHSIDES, offset_of!(dbrushside_t, planeNum)), 1).is_err());
+        assert!(bad(at(LUMP_FOGS, offset_of!(dfog_t, brushNum)), 1).is_err());
+        assert!(bad(at(LUMP_FOGS, offset_of!(dfog_t, visibleSide)), 6).is_err());
+        assert!(bad(at(LUMP_FOGS, offset_of!(dfog_t, visibleSide)), 5).is_ok());
+        assert!(bad(at(LUMP_BRUSHES, 0), 1).is_err()); // a fog brush's sides past the lump
+        assert!(bad(surf(0, offset_of!(dsurface_t, fogNum)), 1).is_err());
+        assert!(bad(surf(0, offset_of!(dsurface_t, shaderNum)), 1).is_err());
+        assert!(bad(surf(0, offset_of!(dsurface_t, firstVert)), 7).is_err());
+        assert!(bad(surf(0, offset_of!(dsurface_t, firstIndex)), 1).is_err());
+        assert!(bad(at(LUMP_DRAWINDEXES, 8), 3).is_err()); // past the face's points
+        assert!(bad(surf(1, offset_of!(dsurface_t, patchWidth)), MAX_PATCH_SIZE + 1).is_err());
+        assert!(bad(surf(1, offset_of!(dsurface_t, firstVert)), 1).is_err());
+        assert!(bad(at(LUMP_VISIBILITY, 0), 9).is_err()); // more clusters than bits
+        assert!(bad(at(LUMP_VISIBILITY, 4), 2).is_err()); // rows past the lump
+    }
 }
