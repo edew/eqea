@@ -1,6 +1,8 @@
 //! snd_mem.c: the sound chunk allocator and WAV loading.
 //!
-//! Ported line for line. Found in the C (bounds the port stops at):
+//! Ported line for line, but for the WAV parser, which reads the file as a
+//! slice instead of walking a pointer through it. Found in the C (bounds
+//! the port stops at):
 //! - GetWavinfo and its chunk walk read the file's bytes with no check
 //!   against the end of the file (a chunk header or "WAVE" tag cut short,
 //!   a data chunk longer than the file). The port reads 0 for any byte at
@@ -17,7 +19,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_char, c_int, c_void, CStr};
 use std::mem::size_of;
 
 use crate::shared::*;
@@ -94,173 +96,97 @@ WAV loading
 ===============================================================================
 */
 
-/// The C's parse statics (data_p, iff_end, last_chunk, iff_data,
-/// iff_chunk_len), for one file, with its start for the bound (see the
-/// module doc)
-pub struct Iff {
-    pub start: *mut u8,
-    pub end: *mut u8,
-    data_p: *mut u8,
-    last_chunk: *mut u8,
-    iff_data: *mut u8,
-    iff_chunk_len: c_int,
+/// A byte of the file, 0 past its end (the C reads on: see the module doc)
+fn byte(file: &[u8], at: usize) -> u8 {
+    file.get(at).copied().unwrap_or(0)
 }
 
-impl Iff {
-    pub fn new(wav: *mut u8, wavlength: c_int) -> Self {
-        Iff {
-            start: wav,
-            end: wav.wrapping_offset(wavlength as isize),
-            data_p: null_mut(),
-            last_chunk: null_mut(),
-            iff_data: wav,
-            iff_chunk_len: 0,
-        }
-    }
-
-    /// A byte of the WAV file, 0 outside it (the C reads on).
-    #[inline]
-    unsafe fn byte(&self, p: *const u8) -> u8 {
-        if p >= self.start as *const u8 && p < self.end as *const u8 {
-            *p
-        } else {
-            0
-        }
-    }
-
-    unsafe fn GetLittleShort(&mut self) -> i16 {
-        let mut val: i16;
-        val = self.byte(self.data_p) as i16;
-        val = (val as c_int + ((self.byte(self.data_p.wrapping_add(1)) as c_int) << 8)) as i16;
-        self.data_p = self.data_p.wrapping_add(2);
-        val
-    }
-
-    unsafe fn GetLittleLong(&mut self) -> c_int {
-        let mut val: c_int;
-        let d = self.data_p;
-        val = self.byte(d) as c_int;
-        val = val.wrapping_add((self.byte(d.wrapping_add(1)) as c_int) << 8);
-        val = val.wrapping_add((self.byte(d.wrapping_add(2)) as c_int) << 16);
-        val = val.wrapping_add((self.byte(d.wrapping_add(3)) as c_int) << 24);
-        self.data_p = d.wrapping_add(4);
-        val
-    }
-
-    /// strncmp(p, name, 4) on the file's bytes
-    unsafe fn tag_is(&self, p: *const u8, name: &[u8; 4]) -> bool {
-        for (k, &c) in name.iter().enumerate() {
-            let b = self.byte(p.wrapping_add(k));
-            if b != c {
-                return false;
-            }
-            if b == 0 {
-                return true;
-            }
-        }
-        true
-    }
-
-    unsafe fn FindNextChunk(&mut self, name: &[u8; 4]) {
-        loop {
-            self.data_p = self.last_chunk;
-
-            if self.data_p >= self.end {
-                // didn't find the chunk
-                self.data_p = null_mut();
-                return;
-            }
-
-            self.data_p = self.data_p.wrapping_add(4);
-            self.iff_chunk_len = self.GetLittleLong();
-            if self.iff_chunk_len < 0 {
-                self.data_p = null_mut();
-                return;
-            }
-            self.data_p = self.data_p.wrapping_sub(8);
-            self.last_chunk =
-                self.data_p.wrapping_add(8).wrapping_add(((self.iff_chunk_len.wrapping_add(1)) & !1) as usize);
-            if self.tag_is(self.data_p, name) {
-                return;
-            }
-        }
-    }
-
-    unsafe fn FindChunk(&mut self, name: &[u8; 4]) {
-        self.last_chunk = self.iff_data;
-        self.FindNextChunk(name);
-    }
+fn little_short(file: &[u8], at: usize) -> i16 {
+    i16::from_le_bytes([byte(file, at), byte(file, at.wrapping_add(1))])
 }
 
-pub unsafe fn GetWavinfo(_name: *mut c_char, wav: *mut u8, wavlength: c_int) -> wavinfo_t {
-    let mut info: wavinfo_t = std::mem::zeroed();
+fn little_long(file: &[u8], at: usize) -> c_int {
+    let b = |k| byte(file, at.wrapping_add(k));
+    c_int::from_le_bytes([b(0), b(1), b(2), b(3)])
+}
 
-    if wav.is_null() {
-        return info;
+/// The C's strncmp(p, name, 4) on the file's bytes (no name holds a 0)
+fn tag_is(file: &[u8], at: usize, name: &[u8; 4]) -> bool {
+    (0..4).all(|k| byte(file, at.wrapping_add(k)) == name[k])
+}
+
+/// The C's FindChunk: walks the chunks from `at` to the first named `name`
+/// and gives the offset of its header. A negative length ends the walk.
+fn find_chunk(file: &[u8], mut at: usize, name: &[u8; 4]) -> Option<usize> {
+    while at < file.len() {
+        let len = little_long(file, at.wrapping_add(4));
+        if len < 0 {
+            return None;
+        }
+        if tag_is(file, at, name) {
+            return Some(at);
+        }
+        at = at.saturating_add(8).saturating_add((len as usize + 1) & !1);
     }
+    None
+}
 
-    let mut f = Iff::new(wav, wavlength);
+/// The C's GetWavinfo: the format of a PCM WAV file and where its samples
+/// start. A file it cannot read gives what was read before the failure,
+/// and the C's message for it.
+pub fn GetWavinfo(file: &[u8]) -> (wavinfo_t, Option<&'static CStr>) {
+    let mut info = wavinfo_t::default();
 
     // find "RIFF" chunk
-    f.FindChunk(b"RIFF");
-    if !(!f.data_p.is_null() && f.tag_is(f.data_p.wrapping_add(8), b"WAVE")) {
-        com_printf!(c!("Missing RIFF/WAVE chunks\n"));
-        return info;
-    }
+    let riff = match find_chunk(file, 0, b"RIFF") {
+        Some(riff) if tag_is(file, riff + 8, b"WAVE") => riff,
+        _ => {
+            return (info, Some(c"Missing RIFF/WAVE chunks\n"));
+        }
+    };
+    let iff_data = riff + 12;
 
     // get "fmt " chunk
-    f.iff_data = f.data_p.wrapping_add(12);
-    // DumpChunks ();
-
-    f.FindChunk(b"fmt ");
-    if f.data_p.is_null() {
-        com_printf!(c!("Missing fmt chunk\n"));
-        return info;
-    }
-    f.data_p = f.data_p.wrapping_add(8);
-    info.format = f.GetLittleShort() as c_int;
-    info.channels = f.GetLittleShort() as c_int;
-    info.rate = f.GetLittleLong();
-    f.data_p = f.data_p.wrapping_add(4 + 2);
-    info.width = f.GetLittleShort() as c_int / 8;
+    let Some(fmt) = find_chunk(file, iff_data, b"fmt ") else {
+        return (info, Some(c"Missing fmt chunk\n"));
+    };
+    let fmt = fmt + 8;
+    info.format = little_short(file, fmt) as c_int;
+    info.channels = little_short(file, fmt + 2) as c_int;
+    info.rate = little_long(file, fmt + 4);
+    info.width = little_short(file, fmt + 14) as c_int / 8;
 
     if info.format != 1 {
-        com_printf!(c!("Microsoft PCM format only\n"));
-        return info;
+        return (info, Some(c"Microsoft PCM format only\n"));
     }
 
     // find data chunk
-    f.FindChunk(b"data");
-    if f.data_p.is_null() {
-        com_printf!(c!("Missing data chunk\n"));
-        return info;
-    }
-
-    f.data_p = f.data_p.wrapping_add(4);
-    let len = f.GetLittleLong();
+    let Some(data) = find_chunk(file, iff_data, b"data") else {
+        return (info, Some(c"Missing data chunk\n"));
+    };
+    let len = little_long(file, data + 4);
     // the C divides by zero (or overflows) here (see the module doc)
     info.samples = if info.width == 0 || (info.width == -1 && len == c_int::MIN) { 0 } else { len / info.width };
-    info.dataofs = (f.data_p as isize).wrapping_sub(wav as isize) as c_int;
+    info.dataofs = (data + 8) as c_int;
 
-    info
+    (info, None)
 }
 
 /// A source sample of ResampleSfx: 16-bit little-endian or 8-bit unsigned,
 /// 0 past the end of the file (the C reads on).
-#[inline]
-unsafe fn source_sample(file: &Iff, data: *mut u8, inwidth: c_int, srcsample: c_int) -> c_int {
+fn source_sample(data: &[u8], inwidth: c_int, srcsample: c_int) -> c_int {
+    // a negative srcsample (samplefrac wrapped) lands past the end too
+    let at = srcsample as usize;
     if inwidth == 2 {
-        let p = data.wrapping_offset(srcsample as isize * 2);
-        let lo = file.byte(p) as u16;
-        let hi = file.byte(p.wrapping_add(1)) as u16;
-        LittleShort((lo | (hi << 8)) as i16) as c_int
+        little_short(data, at.wrapping_mul(2)) as c_int
     } else {
-        ((file.byte(data.wrapping_offset(srcsample as isize)) as c_int) - 128) << 8
+        ((byte(data, at) as c_int) - 128) << 8
     }
 }
 
-/// resample / decimate to the current source rate; `data` is in `file`
-pub unsafe fn ResampleSfx(snd: &mut Sound, file: &Iff, sfx: *mut sfx_t, inrate: c_int, inwidth: c_int, data: *mut u8) {
+/// resample / decimate to the current source rate; `data` is the file from
+/// the first sample on
+pub unsafe fn ResampleSfx(snd: &mut Sound, sfx: *mut sfx_t, inrate: c_int, inwidth: c_int, data: &[u8]) {
     let stepscale: f32 = inrate as f32 / dma.speed as f32; // this is usually 0.5, 1, or 2
 
     let outcount: c_int = c_ftoi((*sfx).soundLength as f32 / stepscale);
@@ -273,7 +199,7 @@ pub unsafe fn ResampleSfx(snd: &mut Sound, file: &Iff, sfx: *mut sfx_t, inrate: 
     for i in 0..outcount.max(0) {
         let srcsample = samplefrac >> 8;
         samplefrac = samplefrac.wrapping_add(fracstep);
-        let sample = source_sample(file, data, inwidth, srcsample);
+        let sample = source_sample(data, inwidth, srcsample);
         let part = i & (SND_CHUNK_SIZE - 1);
         if part == 0 {
             let newchunk = SND_malloc(snd);
@@ -306,8 +232,13 @@ pub unsafe fn S_LoadSound(snd: &mut Sound, sfx: *mut sfx_t) -> c_int {
     if data.is_null() {
         return QFALSE;
     }
+    // SAFETY: FS_ReadFile gave `size` bytes at `data`, freed below
+    let file = std::slice::from_raw_parts(data, size.max(0) as usize);
 
-    let info = GetWavinfo((*sfx).soundName.as_mut_ptr(), data, size);
+    let (info, error) = GetWavinfo(file);
+    if let Some(error) = error {
+        com_printf!(c!("%s"), error.as_ptr());
+    }
     if info.channels != 1 {
         com_printf!(c!("%s is a stereo wav file\n"), (*sfx).soundName.as_ptr());
         FS_FreeFile(data as *mut c_void);
@@ -325,11 +256,11 @@ pub unsafe fn S_LoadSound(snd: &mut Sound, sfx: *mut sfx_t) -> c_int {
     (*sfx).lastTimeUsed = Com_Milliseconds().wrapping_add(1);
 
     // 16-bit always (S_RegisterSound clears `compressed`: see the module doc)
-    let src = data.wrapping_offset(info.dataofs as isize);
+    let src = file.get(info.dataofs as usize..).unwrap_or_default();
     (*sfx).soundCompressionMethod = 0;
     (*sfx).soundLength = info.samples;
     (*sfx).soundData = null_mut();
-    ResampleSfx(snd, &Iff::new(data, size), sfx, info.rate, info.width, src);
+    ResampleSfx(snd, sfx, info.rate, info.width, src);
 
     FS_FreeFile(data as *mut c_void);
 
@@ -338,4 +269,28 @@ pub unsafe fn S_LoadSound(snd: &mut Sound, sfx: *mut sfx_t) -> c_int {
 
 pub unsafe fn S_DisplayFreeMemory(m: &SndMem) {
     com_printf!(c!("%d bytes free sound buffer memory, %d total used\n"), m.inUse, m.totalInUse);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wavinfo_of_a_mono_16_bit_file() {
+        let mut wav = Vec::new();
+        wav.extend(b"RIFF\x2c\0\0\0WAVE");
+        // a chunk to skip, of odd length (padded to even)
+        wav.extend(b"LIST\x03\0\0\0abc\0");
+        wav.extend(b"fmt \x10\0\0\0\x01\0\x01\0\x22\x56\0\0\x44\xac\0\0\x02\0\x10\0");
+        wav.extend(b"data\x04\0\0\0\x01\x02\x03\x04");
+        let (info, error) = GetWavinfo(&wav);
+        assert!(error.is_none());
+        assert_eq!((info.format, info.channels, info.rate, info.width), (1, 1, 22050, 2));
+        assert_eq!((info.samples, info.dataofs), (2, wav.len() as c_int - 4));
+        assert_eq!(source_sample(&wav[info.dataofs as usize..], 2, 1), 0x0403);
+        assert_eq!(source_sample(&wav[info.dataofs as usize..], 2, 2), 0);
+
+        assert_eq!(GetWavinfo(&wav[..20]).1, Some(c"Missing fmt chunk\n"));
+        assert_eq!(GetWavinfo(b"RIFF").1, Some(c"Missing RIFF/WAVE chunks\n"));
+    }
 }
