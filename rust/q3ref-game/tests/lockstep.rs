@@ -104,6 +104,11 @@
 //! harness/heavy.sh sh -c 'cd rust && cargo test --release -j 6 -p q3ref-game --test lockstep lockstep_bot_paths -- --nocapture'
 //! ```
 //!
+//! The blocked mover (the test `lockstep_mover_blocked`,
+//! tests/lockstep/movers.rs): a scripted player in q3dm7's crusher gate,
+//! which rises, cannot push him through its lintel and moves back what it
+//! pushed (G_MoverPush's pushed[] rollback), then crushes him; about 0.1 s.
+//!
 //! Approximations of the engine (the same for both modules, so they cannot
 //! hide a difference between them, but a module could behave differently
 //! with a real server): no network, no snapshots for the scripted clients
@@ -197,6 +202,8 @@ mod qvm;
 mod walk;
 #[path = "lockstep/paths.rs"]
 mod paths;
+#[path = "lockstep/movers.rs"]
+mod movers;
 
 #[path = "rust_module/mod.rs"]
 mod rust_module;
@@ -1197,6 +1204,60 @@ fn angle2short(x: f32) -> i32 {
     ((x * 65536.0 / 360.0) as i32) & 65535
 }
 
+/// A case's hosts, each with its own botlib, on the modules of the game
+/// (the map loaded): the C's, the Rust's and, with want_qvm, the QVM's.
+fn new_case<'a, G: Game>(mp: bool, seed: u64, want_qvm: bool) -> Case<'a, G> {
+    let ms = unsafe { modules(mp) };
+    if want_qvm {
+        // again for each case: its code is in the hunk, which load_map
+        // cleared
+        ms.q = unsafe { qvm::Qvm::load("QVM") };
+        if ms.q.is_none() {
+            eprintln!("no vm/qagame.qvm in the paks: QVM not run");
+        }
+    }
+    let mut parts: Vec<*mut dyn Participant> = vec![&mut ms.c as *mut native::Native as *mut dyn Participant, &mut ms.r as *mut native::Native as *mut dyn Participant];
+    if want_qvm {
+        if let Some(q) = ms.q.as_mut() {
+            parts.push(q as *mut qvm::Qvm as *mut dyn Participant);
+        }
+    }
+    let mut hosts: Vec<Box<Host>> = parts.into_iter().map(|p| Host::new(Box::new(Borrowed(p)), mp)).collect();
+    for h in hosts.iter_mut() {
+        // SV_Init: SV_BotInitBotLib, a botlib of each host's own
+        unsafe {
+            let tag = h.label();
+            h.init_botlib(&tag);
+            h.map_checksum = MAP_CHECKSUM;
+        }
+    }
+    let nhosts = hosts.len();
+    Case {
+        seed,
+        hosts,
+        qvm_live: nhosts > 2,
+        qvm_report: None,
+        mp,
+        frame: 0,
+        ops: 0,
+        syscalls_compared: 0,
+        calls_compared: 0,
+        notable: Notable::default(),
+        bots: (0..64).map(|_| None).collect(),
+        last_seq: vec![0; 64],
+        mover_tr: HashMap::new(),
+        last_ext: vec![0; 64],
+        last_ev: vec![0; 1024],
+        bot_origin: vec![None; 64],
+        last_obit: vec![(-1, -1); 1024],
+        state_mode: state_mode(),
+        verbose: std::env::var("LOCKSTEP_VERBOSE").is_ok(),
+        cheats: false,
+        stopped_at: Vec::new(),
+        _g: std::marker::PhantomData,
+    }
+}
+
 fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm: bool, with_bots: bool, path: Option<&paths::PathCase>) -> Result<String, String> {
     // (the bot cases' seeds are apart from the others', the path cases'
     // from both)
@@ -1223,55 +1284,7 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
     if !unsafe { load_map(&map) } {
         return Ok(format!("map {map} not found: skipped"));
     }
-    let ms = unsafe { modules(mp) };
-    if want_qvm {
-        // again for each case: its code is in the hunk, which load_map
-        // cleared
-        ms.q = unsafe { qvm::Qvm::load("QVM") };
-        if ms.q.is_none() {
-            eprintln!("no vm/qagame.qvm in the paks: QVM not run");
-        }
-    }
-    let mut parts: Vec<*mut dyn Participant> = vec![&mut ms.c as *mut native::Native as *mut dyn Participant, &mut ms.r as *mut native::Native as *mut dyn Participant];
-    if want_qvm {
-        if let Some(q) = ms.q.as_mut() {
-            parts.push(q as *mut qvm::Qvm as *mut dyn Participant);
-        }
-    }
-    let mut hosts: Vec<Box<Host>> = parts.into_iter().map(|p| Host::new(Box::new(Borrowed(p)), mp)).collect();
-    for h in hosts.iter_mut() {
-        // SV_Init: SV_BotInitBotLib, a botlib of each host's own
-        unsafe {
-            let tag = h.label();
-            h.init_botlib(&tag);
-            h.map_checksum = MAP_CHECKSUM;
-        }
-    }
-    let nhosts = hosts.len();
-    let mut c: Case<G> = Case {
-        seed,
-        hosts,
-        qvm_live: nhosts > 2,
-        qvm_report: None,
-        mp,
-        frame: 0,
-        ops: 0,
-        syscalls_compared: 0,
-        calls_compared: 0,
-        notable: Notable::default(),
-        bots: (0..64).map(|_| None).collect(),
-        last_seq: vec![0; 64],
-        mover_tr: HashMap::new(),
-        last_ext: vec![0; 64],
-        last_ev: vec![0; 1024],
-        bot_origin: vec![None; 64],
-        last_obit: vec![(-1, -1); 1024],
-        state_mode: state_mode(),
-        verbose: std::env::var("LOCKSTEP_VERBOSE").is_ok(),
-        cheats: false,
-        stopped_at: Vec::new(),
-        _g: std::marker::PhantomData,
-    };
+    let mut c: Case<G> = new_case(mp, seed, want_qvm);
     let mut r = rng;
     unsafe { q3ref_game::q3rg_set_handler(handler) };
 
@@ -1665,7 +1678,7 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
         },
         c.notable
     );
-    if nhosts > 2 {
+    if c.hosts.len() > 2 {
         match &c.qvm_report {
             Some(q) => s.push_str(&format!("\n  QVM: first divergence from the C at {q}")),
             None => s.push_str("\n  QVM: no divergence from the C in this case"),
@@ -1878,6 +1891,31 @@ fn lockstep_bot_paths() {
     std::env::set_current_dir(cwd).unwrap();
     let _ = std::fs::remove_dir_all(tree());
     assert!(failures.is_empty(), "{} case(s) differ; the first:\n{}", failures.len(), failures[0]);
+}
+
+/// A mover blocked by a player it cannot push (tests/lockstep/movers.rs):
+/// q3dm7's crusher gate rising on a player in its gateway, the pushed[]
+/// rollback of G_MoverPush. LOCKSTEP_MOVER_FRAMES (default 400).
+#[test]
+fn lockstep_mover_blocked() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    if paks_dir().is_none() {
+        q3testkit::paks::missing("pak0.pk3 (lockstep)");
+        return;
+    }
+    walk::check_layout(false);
+    unsafe { q3rg_catch_crashes(crash_handler) };
+    let cwd = std::env::current_dir().unwrap();
+    std::env::set_current_dir(tree().join("home")).unwrap();
+    let t = Instant::now();
+    let r = movers::run_crusher(env_u64("LOCKSTEP_SEED", 1), env_u64("LOCKSTEP_MOVER_FRAMES", 400) as u32);
+    eprintln!("lockstep (mover blocked): {:.1} s", t.elapsed().as_secs_f64());
+    std::env::set_current_dir(cwd).unwrap();
+    let _ = std::fs::remove_dir_all(tree());
+    match r {
+        Ok(s) => eprintln!("{s}"),
+        Err(e) => panic!("{e}"),
+    }
 }
 
 fn run_all(with_bots: bool) {
