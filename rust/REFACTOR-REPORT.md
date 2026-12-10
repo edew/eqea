@@ -1,9 +1,8 @@
 # Refactor report (2026-12-10)
 
 The port (PORT-REPORT.md) was C written in Rust syntax. AUDIT.md planned
-six phases to make it idiomatic. Phases 0–4 are done, plus the cross-cutting start of 5 (cvars). The
-rest of 5 (ownership) and 6 (errors) is best done crate by crate where
-you want to iterate.
+six phases to make it idiomatic. Phases 0–5 are done. Phase 6 (errors) is
+left, plus the follow-ups below.
 
 ## State
 
@@ -11,10 +10,10 @@ you want to iterate.
 
 | Check | Result |
 | --- | --- |
-| `harness/fulltest.sh` (whole workspace, release) | 486 passed, 0 failed, ~450 s (was 705 s) |
-| gate, QVM modules and native Rust modules | PSNR min 51.437 dB, maps 36/36, net both ways, download |
+| `harness/fulltest.sh` (whole workspace, release) | 423 passed, 0 failed, 398 s (was 705 s; phase 5 deleted state-only and by-symbol tests) |
+| gate, QVM modules and native Rust modules | PSNR min 51.437 dB (QVM cgame; native cgame 50.961, the known float difference of decision 2), maps 36/36, net both ways, download |
 | ASan bot match (q3dm17) | PASS, no sanitizer reports |
-| native bot match, all three modules native | PASS |
+| native bot match, all three modules native, baseq3 and Team Arena | PASS, no sanitizer reports |
 | timedemo (Xvfb, QVM cgame), before/after each VM change | within noise (~350 fps) |
 
 ## What changed, by phase
@@ -26,17 +25,29 @@ you want to iterate.
 | 2 one crate graph | `q3types` (frozen ABI types); Rust paths between crates; a `Host` interface instead of link-time upward calls; botlib as a Rust trait; native game modules statically linked (no .so, no dlopen) |
 | 3 refactor-proof tests | internal-state comparisons off by default (`Q3H_STATE=1` for diagnosis), with output checks added wherever state was the only check; `q3testkit::golden!` for C-recorded goldens |
 | 4 boundaries | `Vm` struct with bounds-checked arg access; msg/huffman on slices; renderer calls q3vk through a `Gl` trait (the 347-pointer qgl table gone); printf-style variadics as call-site macros over snprintf; modules get a Rust syscall function (no `VM_DllSyscall`); typed safe `trap_*` layers in game, cgame and ui; each module has its own q_shared statics again |
-| 5 (started) | all 229 `static mut x: *mut cvar_t` globals are `q3shared::CvarCell`s read through the safe `CvarRef` |
+| 5 ownership | cvars as `CvarCell`s; every crate's globals moved into a few owned state structs, each in a `q3shared::global::Global` (no `static mut`): `ServerState` with a `Vec` of clients and `VecDeque` netchan queues, `Renderer`, `AasWorld` with a `Vec` per lump, `Game` with entity links as indices (`EntIdx`), `CgState`, the baseq3 UI's menus as an enum stack, Team Arena's `UiState`/`UiShared`, client/sound/console/keys/cinematic states, qcommon's cmd/cvar/fs/cm/vm/msg states |
 
 Shipped code, then (AUDIT.md, 8c4a2dd) and now:
 
 | | Then | Now |
 | --- | --- | --- |
-| `#[no_mangle]` | ~5,000 | 340 (mostly names id's C oracles call) |
-| `static mut` | ~2,700 | 1,046 |
-| lines containing `unsafe` | ~8,500 | 5,637 (most code is still inside `unsafe fn`s; that falls as phase 5 moves each crate's globals into owned state) |
+| `#[no_mangle]` | ~5,000 | 304 (mostly names id's C oracles call) |
+| `static mut` | ~2,700 | 109 (ABI-shared: `g_entities`, vmCvars, `bg_itemlist`; the SDL audio thread's; the allocator; names C oracles read) |
+| lines containing `unsafe` | ~8,500 | 5,637 (unchanged by phase 5: safe fns rose 1,210 → 1,422, but new entry wrappers offset it; see below) |
 | naked-asm entry points in quake3 | 53 | 0 (only qcommon's abortframe for Com_Error) |
-| net lines (all of rust/, tests included) | | −34.6k |
+| net lines (all of rust/, tests included) | | −39.3k |
+
+## Why most code is still `unsafe fn`
+
+The globals are gone, but most functions still dereference raw pointers
+*into* their own state, as the C did: `cg.snap`, centity/clientInfo
+pointers, menu and item pointers, routing caches, hunk-allocated cm arrays.
+A `&mut State` beside such a pointer would alias, so those crates take
+their state at each use (or through a raw token) and stay `unsafe fn`.
+The next lever, per crate, is those pointers becoming indices (as the
+game's entity links and the server's sectors already are), and phase 6
+(`Result` instead of longjmp), which then lets state be passed down as
+`&mut` everywhere.
 
 ## Deferred, with what each is for
 
@@ -45,22 +56,23 @@ Shipped code, then (AUDIT.md, 8c4a2dd) and now:
 - A QVM participant in the cgame lockstep (WIP: `wip/p3-a2-deferred`):
   needed before making native pmove/cgame floats match the QVM (your
   decision 2).
-- Game unit tests that call internals by ELF symbol: before refactoring the
-  game module's internals.
+- Renderer step 2, building q3vk's `DrawState` directly instead of the GL
+  emulation: needs the golden frames above first (every renderer
+  differential test compares the GL call stream), and q3vk's draw state
+  made public.
+- qcommon's cm arrays as `Vec`s (they live in the hunk and keep a submodel
+  pointer-difference quirk); uiInfo's arrays-with-counts in Team Arena.
 - Remaining by-name links (q3platform/q3sdl/q3null → qcommon, q3sdl ↔
   renderer globals) and the fork's SDL C oracle (compare_sdl).
 - build/refactor-followups.md has the full list.
 
+One behaviour change in phase 5: a `.aas` file with a negative lump length
+now fails with botlib's BLERR_CANNOTREADAASLUMP instead of an engine hunk
+error.
+
 ## Questions for you
 
-1. **Which part do you want to iterate on first?** Phases 5 (globals into
-   owned state) and 6 (`Result` errors instead of longjmp) are large; doing
-   them in that crate first (renderer, cgame, server, ...) gets most of the
-   benefit. The cross-cutting piece (cvars) is done.
-2. Report the proptest 1.12 float-range bug upstream (asymmetric ranges can
-   overshoot the low bound)? It needs your account; it is worked around here.
-3. OK to keep two documented behaviour changes: q3jpeg-dec rejects
-   CMYK/YCCK JPEGs (none in id's data), and a WAV larger than the temp hunk
-   now loads instead of ERR_DROP.
-4. A GPU timedemo on your desktop after phase 4 (the Xvfb numbers are
-   unchanged; the last GPU run was 944.5 fps).
+1. Phase 6 next (`Result<_, ComError>` from the leaves up, longjmp confined
+   or gone), or the pointers-to-indices follow-up in a crate you want to
+   work in first? Phase 6 is the larger one and unlocks plain `&mut`
+   state everywhere.
