@@ -68,9 +68,9 @@ use crate::cl_cgame::{CL_InitCGame, CL_SetCGameTime, CL_ShutdownCGame};
 use crate::cl_cin::{
     CIN_PlayCinematic, CIN_RunCinematic, CIN_UploadCinematic, CL_PlayCinematic_f, SCR_RunCinematic, SCR_StopCinematic,
 };
-use crate::cl_console::{g_console_field_width, Con_Close, Con_Init, Con_RunConsole};
+use crate::cl_console::{Con_Close, Con_Init, Con_RunConsole, CON};
 use crate::cl_input::{cl_anglespeedkey, cl_pitchspeed, cl_run, cl_yawspeed, CL_InitInput, CL_SendCmd, CL_WritePacket};
-use crate::cl_keys::g_consoleField;
+use crate::cl_keys::KEYS;
 use crate::cl_net_chan::CL_Netchan_Process;
 use crate::cl_parse::{cl_connectedToPureServer, CL_ParseServerMessage};
 use crate::cl_scrn::{cl_timegraph, SCR_DebugGraph, SCR_Init, SCR_UpdateScreen};
@@ -2265,8 +2265,9 @@ pub unsafe fn CL_InitRenderer() {
     cls.charSetShader = (re.RegisterShader.unwrap())(c!("gfx/2d/bigchars"));
     cls.whiteShader = (re.RegisterShader.unwrap())(c!("white"));
     cls.consoleShader = (re.RegisterShader.unwrap())(c!("console"));
-    g_console_field_width = cls.glconfig.vidWidth / SMALLCHAR_WIDTH - 2;
-    g_consoleField.widthInChars = g_console_field_width;
+    let width = cls.glconfig.vidWidth / SMALLCHAR_WIDTH - 2;
+    CON.get().g_console_field_width = width;
+    KEYS.get().g_consoleField.widthInChars = width;
 }
 
 /*

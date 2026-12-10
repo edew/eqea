@@ -25,21 +25,28 @@ use std::ffi::{c_char, c_int, c_short};
 use q3shared::q_math::g_color_table;
 use q3shared::q_shared::Q_IsColorString;
 
-use crate::cl_keys::{
-    chatField, chat_playerNum, chat_team, g_consoleField, historyEditLines, Field_BigDraw, Field_Draw,
-};
+use crate::cl_keys::{Field_BigDraw, Field_Draw, KEYS};
 use crate::cl_main::{cgvm, cl, cl_conXOffset, cl_noprint, cls, re, CL_StartDemoLoop};
 use crate::cl_scrn::{SCR_AdjustFrom640, SCR_DrawBigString, SCR_DrawPic, SCR_DrawSmallChar, SCR_FillRect};
 use crate::shared::*;
 
-pub static mut g_console_field_width: c_int = 78;
 
 pub const NUM_CON_TIMES: c_int = 4;
 
 pub const CON_TEXTSIZE: c_int = 32768;
 
-#[no_mangle]
-pub static mut con: console_t = unsafe { std::mem::zeroed() };
+/// cl_console.c's globals: the console, and the width its input line
+/// gets (the screen's, from CL_InitRenderer)
+pub struct Console {
+    pub con: console_t,
+    pub g_console_field_width: c_int,
+}
+
+pub static CON: Global<Console> = Global::new(Console {
+    // SAFETY: console_t is plain integers and floats
+    con: unsafe { std::mem::zeroed() },
+    g_console_field_width: 78,
+});
 
 pub static con_conspeed: CvarCell = CvarCell::new();
 pub static con_notifytime: CvarCell = CvarCell::new();
@@ -73,10 +80,12 @@ pub unsafe extern "C" fn Con_ToggleConsole_f() {
         return;
     }
 
-    Field_Clear(addr_of_mut!(g_consoleField));
-    g_consoleField.widthInChars = g_console_field_width;
+    let k = KEYS.get();
+    let c = CON.get();
+    Field_Clear(&mut k.g_consoleField);
+    k.g_consoleField.widthInChars = c.g_console_field_width;
 
-    Con_ClearNotify();
+    Con_ClearNotify(&mut c.con);
     cls.keyCatchers ^= KEYCATCH_CONSOLE;
 }
 
@@ -86,10 +95,11 @@ Con_MessageMode_f
 ================
 */
 pub unsafe extern "C" fn Con_MessageMode_f() {
-    chat_playerNum = -1;
-    chat_team = QFALSE as qboolean;
-    Field_Clear(addr_of_mut!(chatField));
-    chatField.widthInChars = 30;
+    let k = KEYS.get();
+    k.chat_playerNum = -1;
+    k.chat_team = QFALSE as qboolean;
+    Field_Clear(&mut k.chatField);
+    k.chatField.widthInChars = 30;
 
     cls.keyCatchers ^= KEYCATCH_MESSAGE;
 }
@@ -100,10 +110,11 @@ Con_MessageMode2_f
 ================
 */
 pub unsafe extern "C" fn Con_MessageMode2_f() {
-    chat_playerNum = -1;
-    chat_team = QTRUE as qboolean;
-    Field_Clear(addr_of_mut!(chatField));
-    chatField.widthInChars = 25;
+    let k = KEYS.get();
+    k.chat_playerNum = -1;
+    k.chat_team = QTRUE as qboolean;
+    Field_Clear(&mut k.chatField);
+    k.chatField.widthInChars = 25;
     cls.keyCatchers ^= KEYCATCH_MESSAGE;
 }
 
@@ -113,14 +124,16 @@ Con_MessageMode3_f
 ================
 */
 pub unsafe extern "C" fn Con_MessageMode3_f() {
-    chat_playerNum = vm_call(cgvm, CG_CROSSHAIR_PLAYER as c_int, &[]) as c_int;
-    if chat_playerNum < 0 || chat_playerNum >= MAX_CLIENTS {
-        chat_playerNum = -1;
+    let player = vm_call(cgvm, CG_CROSSHAIR_PLAYER as c_int, &[]) as c_int;
+    let k = KEYS.get();
+    k.chat_playerNum = player;
+    if k.chat_playerNum < 0 || k.chat_playerNum >= MAX_CLIENTS {
+        k.chat_playerNum = -1;
         return;
     }
-    chat_team = QFALSE as qboolean;
-    Field_Clear(addr_of_mut!(chatField));
-    chatField.widthInChars = 30;
+    k.chat_team = QFALSE as qboolean;
+    Field_Clear(&mut k.chatField);
+    k.chatField.widthInChars = 30;
     cls.keyCatchers ^= KEYCATCH_MESSAGE;
 }
 
@@ -130,14 +143,16 @@ Con_MessageMode4_f
 ================
 */
 pub unsafe extern "C" fn Con_MessageMode4_f() {
-    chat_playerNum = vm_call(cgvm, CG_LAST_ATTACKER as c_int, &[]) as c_int;
-    if chat_playerNum < 0 || chat_playerNum >= MAX_CLIENTS {
-        chat_playerNum = -1;
+    let player = vm_call(cgvm, CG_LAST_ATTACKER as c_int, &[]) as c_int;
+    let k = KEYS.get();
+    k.chat_playerNum = player;
+    if k.chat_playerNum < 0 || k.chat_playerNum >= MAX_CLIENTS {
+        k.chat_playerNum = -1;
         return;
     }
-    chat_team = QFALSE as qboolean;
-    Field_Clear(addr_of_mut!(chatField));
-    chatField.widthInChars = 30;
+    k.chat_team = QFALSE as qboolean;
+    Field_Clear(&mut k.chatField);
+    k.chatField.widthInChars = 30;
     cls.keyCatchers ^= KEYCATCH_MESSAGE;
 }
 
@@ -147,6 +162,7 @@ Con_Clear_f
 ================
 */
 pub unsafe extern "C" fn Con_Clear_f() {
+    let con = &mut CON.get().con;
     let mut i: c_int = 0;
 
     while i < CON_TEXTSIZE {
@@ -154,7 +170,7 @@ pub unsafe extern "C" fn Con_Clear_f() {
         i += 1;
     }
 
-    Con_Bottom(); // go to end
+    Con_Bottom(con); // go to end
 }
 
 /*
@@ -165,13 +181,6 @@ Save the console contents out to a file
 ================
 */
 pub unsafe extern "C" fn Con_Dump_f() {
-    let mut l: c_int;
-    let mut x: c_int;
-    let mut i: c_int;
-    let mut line: *const c_short;
-    let f: fileHandle_t;
-    let mut buffer: [c_char; 1024] = [0; 1024];
-
     if Cmd_Argc() != 2 {
         com_printf!(c!("usage: condump <filename>\n"));
         return;
@@ -179,59 +188,66 @@ pub unsafe extern "C" fn Con_Dump_f() {
 
     com_printf!(c!("Dumped console text to %s.\n"), Cmd_Argv(1));
 
-    f = FS_FOpenFileWrite(Cmd_Argv(1));
+    let f: fileHandle_t = FS_FOpenFileWrite(Cmd_Argv(1));
     if f == 0 {
         com_printf!(c!("ERROR: couldn't open.\n"));
         return;
     }
 
+    // the lines are taken first: FS_Write can print, into the console
+    let lines = dump_lines(&CON.get().con);
+    for line in &lines {
+        FS_Write(line.as_ptr() as *const _, line.len() as c_int, f);
+    }
+
+    FS_FCloseFile(f);
+}
+
+/// Con_Dump_f's lines: the console text from the first non-empty line,
+/// trailing blanks cut, each with its "\n"
+fn dump_lines(con: &console_t) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut l: c_int;
+    let mut x: c_int;
+
     // the C takes l % 0 here before the console is initialised
     if con.totallines == 0 {
-        FS_FCloseFile(f);
-        return;
+        return out;
     }
+    let line = |l: c_int| {
+        let at = ((l % con.totallines) * con.linewidth) as usize;
+        &con.text[at..at + con.linewidth as usize]
+    };
 
     // skip empty lines
     l = con.current.wrapping_sub(con.totallines).wrapping_add(1);
     while l <= con.current {
-        line = con.text.as_ptr().offset(((l % con.totallines) * con.linewidth) as isize);
-        x = 0;
-        while x < con.linewidth {
-            if (*line.offset(x as isize) as c_int & 0xff) != b' ' as c_int {
-                break;
-            }
-            x += 1;
-        }
-        if x != con.linewidth {
+        if line(l).iter().any(|&c| (c as c_int & 0xff) != b' ' as c_int) {
             break;
         }
         l += 1;
     }
 
     // write the remaining lines
-    buffer[con.linewidth as usize] = 0;
     while l <= con.current {
-        line = con.text.as_ptr().offset(((l % con.totallines) * con.linewidth) as isize);
-        i = 0;
-        while i < con.linewidth {
-            buffer[i as usize] = (*line.offset(i as isize) as c_int & 0xff) as c_char;
-            i += 1;
-        }
+        let mut buffer: Vec<u8> = line(l).iter().map(|&c| (c as c_int & 0xff) as u8).collect();
         x = con.linewidth - 1;
         while x >= 0 {
-            if buffer[x as usize] == b' ' as c_char {
+            if buffer[x as usize] == b' ' {
                 buffer[x as usize] = 0;
             } else {
                 break;
             }
             x -= 1;
         }
-        strcat(buffer.as_mut_ptr(), c!("\n"));
-        FS_Write(buffer.as_ptr() as *const _, strlen(buffer.as_ptr()) as c_int, f);
+        // the C's strlen: up to the first NUL
+        let n = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+        buffer.truncate(n);
+        buffer.push(b'\n');
+        out.push(buffer);
         l += 1;
     }
-
-    FS_FCloseFile(f);
+    out
 }
 
 /*
@@ -239,7 +255,7 @@ pub unsafe extern "C" fn Con_Dump_f() {
 Con_ClearNotify
 ================
 */
-pub unsafe fn Con_ClearNotify() {
+pub fn Con_ClearNotify(con: &mut console_t) {
     let mut i: c_int = 0;
 
     while i < NUM_CON_TIMES {
@@ -255,7 +271,7 @@ Con_CheckResize
 If the line width has changed, reformat the buffer.
 ================
 */
-pub unsafe fn Con_CheckResize() {
+pub fn Con_CheckResize(con: &mut console_t) {
     let mut i: c_int;
     let mut j: c_int;
     let mut width: c_int;
@@ -298,11 +314,7 @@ pub unsafe fn Con_CheckResize() {
             numchars = con.linewidth;
         }
 
-        Com_Memcpy(
-            tbuf.as_mut_ptr() as *mut _,
-            con.text.as_ptr() as *const _,
-            CON_TEXTSIZE as usize * std::mem::size_of::<c_short>(),
-        );
+        tbuf.copy_from_slice(&con.text);
         i = 0;
         while i < CON_TEXTSIZE {
             con.text[i as usize] = BLANK;
@@ -325,7 +337,7 @@ pub unsafe fn Con_CheckResize() {
             i += 1;
         }
 
-        Con_ClearNotify();
+        Con_ClearNotify(con);
     }
 
     con.current = con.totallines - 1;
@@ -343,12 +355,14 @@ pub unsafe fn Con_Init() {
     con_notifytime.set(CvarRef::from_ptr(Cvar_Get(c!("con_notifytime"), c!("3"), 0)));
     con_conspeed.set(CvarRef::from_ptr(Cvar_Get(c!("scr_conspeed"), c!("3"), 0)));
 
-    Field_Clear(addr_of_mut!(g_consoleField));
-    g_consoleField.widthInChars = g_console_field_width;
+    let k = KEYS.get();
+    let width = CON.get().g_console_field_width;
+    Field_Clear(&mut k.g_consoleField);
+    k.g_consoleField.widthInChars = width;
     i = 0;
     while i < COMMAND_HISTORY {
-        Field_Clear(addr_of_mut!(historyEditLines[i as usize]));
-        historyEditLines[i as usize].widthInChars = g_console_field_width;
+        Field_Clear(&mut k.historyEditLines[i as usize]);
+        k.historyEditLines[i as usize].widthInChars = width;
         i += 1;
     }
 
@@ -366,7 +380,7 @@ pub unsafe fn Con_Init() {
 Con_Linefeed
 ===============
 */
-pub unsafe fn Con_Linefeed(skipnotify: c_int) {
+pub fn Con_Linefeed(con: &mut console_t, skipnotify: c_int, realtime: c_int) {
     let mut i: c_int;
 
     // mark time for transparent overlay
@@ -374,7 +388,7 @@ pub unsafe fn Con_Linefeed(skipnotify: c_int) {
         if skipnotify != 0 {
             con.times[(con.current % NUM_CON_TIMES) as usize] = 0;
         } else {
-            con.times[(con.current % NUM_CON_TIMES) as usize] = cls.realtime;
+            con.times[(con.current % NUM_CON_TIMES) as usize] = realtime;
         }
     }
 
@@ -419,13 +433,16 @@ pub unsafe extern "C" fn CL_ConsolePrint(mut txt: *mut c_char) {
         return;
     }
 
+    let con = &mut CON.get().con;
+    // a read of cls, not a borrow: this runs inside any client code
+    let realtime = (*addr_of!(cls)).realtime;
     if con.initialized == 0 {
         con.color[3] = 1.0f32;
         con.color[2] = con.color[3];
         con.color[1] = con.color[2];
         con.color[0] = con.color[1];
         con.linewidth = -1;
-        Con_CheckResize();
+        Con_CheckResize(con);
         con.initialized = QTRUE as qboolean;
     }
 
@@ -453,14 +470,14 @@ pub unsafe extern "C" fn CL_ConsolePrint(mut txt: *mut c_char) {
 
         // word wrap
         if l != con.linewidth && (con.x.wrapping_add(l) >= con.linewidth) {
-            Con_Linefeed(skipnotify);
+            Con_Linefeed(con, skipnotify, realtime);
         }
 
         txt = txt.add(1);
 
         match c {
             0x0a /* '\n' */ => {
-                Con_Linefeed(skipnotify);
+                Con_Linefeed(con, skipnotify, realtime);
             }
             0x0d /* '\r' */ => {
                 con.x = 0;
@@ -471,7 +488,7 @@ pub unsafe extern "C" fn CL_ConsolePrint(mut txt: *mut c_char) {
                 con.text[(y * con.linewidth + con.x) as usize] = ((color << 8) | c) as c_short;
                 con.x += 1;
                 if con.x >= con.linewidth {
-                    Con_Linefeed(skipnotify);
+                    Con_Linefeed(con, skipnotify, realtime);
                     con.x = 0;
                 }
             }
@@ -489,7 +506,7 @@ pub unsafe extern "C" fn CL_ConsolePrint(mut txt: *mut c_char) {
             con.times[prev as usize] = 0;
         } else {
             // -NERVE - SMF
-            con.times[(con.current % NUM_CON_TIMES) as usize] = cls.realtime;
+            con.times[(con.current % NUM_CON_TIMES) as usize] = realtime;
         }
     }
 }
@@ -509,7 +526,7 @@ Con_DrawInput
 Draw the editline after a ] prompt
 ================
 */
-pub unsafe fn Con_DrawInput() {
+pub unsafe fn Con_DrawInput(con: &mut console_t) {
     let y: c_int;
 
     if cls.state != CA_DISCONNECTED && (cls.keyCatchers & KEYCATCH_CONSOLE) == 0 {
@@ -522,8 +539,10 @@ pub unsafe fn Con_DrawInput() {
 
     SCR_DrawSmallChar(c_ftoi(con.xadjust + (1 * SMALLCHAR_WIDTH) as f32), y, b']' as c_int);
 
+    let k = KEYS.get();
     Field_Draw(
-        addr_of_mut!(g_consoleField),
+        &mut k.g_consoleField,
+        k.key_overstrikeMode,
         c_ftoi(con.xadjust + (2 * SMALLCHAR_WIDTH) as f32),
         y,
         SCREEN_WIDTH - 3 * SMALLCHAR_WIDTH,
@@ -538,7 +557,7 @@ Con_DrawNotify
 Draws the last few lines of output transparently over the game top
 ================
 */
-pub unsafe fn Con_DrawNotify() {
+pub unsafe fn Con_DrawNotify(con: &mut console_t) {
     let mut x: c_int;
     let mut v: c_int;
     let mut text: *const c_short;
@@ -604,7 +623,8 @@ pub unsafe fn Con_DrawNotify() {
 
     // draw the chat line
     if (cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
-        if chat_team != 0 {
+        let k = KEYS.get();
+        if k.chat_team != 0 {
             SCR_DrawBigString(8, v, c!("say_team:"), 1.0f32);
             skip = 11;
         } else {
@@ -613,7 +633,8 @@ pub unsafe fn Con_DrawNotify() {
         }
 
         Field_BigDraw(
-            addr_of_mut!(chatField),
+            &mut k.chatField,
+            k.key_overstrikeMode,
             skip * BIGCHAR_WIDTH,
             v,
             SCREEN_WIDTH - (skip + 1) * BIGCHAR_WIDTH,
@@ -632,7 +653,7 @@ Con_DrawSolidConsole
 Draws the console with the solid background
 ================
 */
-pub unsafe fn Con_DrawSolidConsole(frac: f32) {
+pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) {
     let mut i: c_int;
     let mut x: c_int;
     let mut y: c_int;
@@ -746,7 +767,7 @@ pub unsafe fn Con_DrawSolidConsole(frac: f32) {
     }
 
     // draw the input prompt, user text, and cursor if desired
-    Con_DrawInput();
+    Con_DrawInput(con);
 
     (re.SetColor.unwrap())(null());
 }
@@ -757,23 +778,24 @@ Con_DrawConsole
 ==================
 */
 pub unsafe fn Con_DrawConsole() {
+    let con = &mut CON.get().con;
     // check for console width changes from a vid mode change
-    Con_CheckResize();
+    Con_CheckResize(con);
 
     // if disconnected, render console full screen
     if cls.state == CA_DISCONNECTED {
         if (cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME)) == 0 {
-            Con_DrawSolidConsole(1.0);
+            Con_DrawSolidConsole(con, 1.0);
             return;
         }
     }
 
     if con.displayFrac != 0.0 {
-        Con_DrawSolidConsole(con.displayFrac);
+        Con_DrawSolidConsole(con, con.displayFrac);
     } else {
         // draw notify lines
         if cls.state == CA_ACTIVE {
-            Con_DrawNotify();
+            Con_DrawNotify(con);
         }
     }
 }
@@ -788,6 +810,7 @@ Scroll it up or down
 ==================
 */
 pub unsafe fn Con_RunConsole() {
+    let con = &mut CON.get().con;
     // decide on the destination height of the console
     if (cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
         con.finalFrac = 0.5; // half screen
@@ -811,28 +834,28 @@ pub unsafe fn Con_RunConsole() {
     }
 }
 
-pub unsafe fn Con_PageUp() {
+pub fn Con_PageUp(con: &mut console_t) {
     con.display = con.display.wrapping_sub(2);
     if con.current.wrapping_sub(con.display) >= con.totallines {
         con.display = con.current.wrapping_sub(con.totallines).wrapping_add(1);
     }
 }
 
-pub unsafe fn Con_PageDown() {
+pub fn Con_PageDown(con: &mut console_t) {
     con.display = con.display.wrapping_add(2);
     if con.display > con.current {
         con.display = con.current;
     }
 }
 
-pub unsafe fn Con_Top() {
+pub fn Con_Top(con: &mut console_t) {
     con.display = con.totallines;
     if con.current.wrapping_sub(con.display) >= con.totallines {
         con.display = con.current.wrapping_sub(con.totallines).wrapping_add(1);
     }
 }
 
-pub unsafe fn Con_Bottom() {
+pub fn Con_Bottom(con: &mut console_t) {
     con.display = con.current;
 }
 
@@ -840,8 +863,9 @@ pub unsafe fn Con_Close() {
     if com_cl_running.get().integer() == 0 {
         return;
     }
-    Field_Clear(addr_of_mut!(g_consoleField));
-    Con_ClearNotify();
+    let con = &mut CON.get().con;
+    Field_Clear(&mut KEYS.get().g_consoleField);
+    Con_ClearNotify(con);
     cls.keyCatchers &= !KEYCATCH_CONSOLE;
     con.finalFrac = 0.0; // none visible
     con.displayFrac = 0.0;

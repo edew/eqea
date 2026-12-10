@@ -71,7 +71,7 @@ use std::ffi::{c_char, c_int, c_long, c_void};
 use std::mem::size_of;
 
 use crate::cl_cin::{CIN_DrawCinematic, CIN_PlayCinematic, CIN_RunCinematic, CIN_SetExtents, CIN_StopCinematic};
-use crate::cl_console::{Con_ClearNotify, Con_Close};
+use crate::cl_console::{Con_ClearNotify, Con_Close, CON};
 use crate::cl_keys::{Key_GetKey, Key_IsDown};
 use crate::cl_main::{
     cgvm, cl, cl_activeAction, cl_freezeDemo, cl_showTimeDelta, cl_timeNudge, cl_timedemo, clc, cls, re,
@@ -409,7 +409,7 @@ pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> c_int {
     if strcmp(cmd, c!("map_restart")) == 0 {
         // clear notify lines and outgoing commands before passing
         // the restart to the cgame
-        Con_ClearNotify();
+        Con_ClearNotify(&mut CON.get().con);
         Com_Memset(addr_of_mut!(cl.cmds) as *mut c_void, 0, size_of::<[usercmd_t; CMD_BACKUP as usize]>());
         return QTRUE;
     }
@@ -971,7 +971,7 @@ pub unsafe fn CL_InitCGame() {
     re.EndRegistration.unwrap()();
 
     // clear anything that got printed
-    Con_ClearNotify();
+    Con_ClearNotify(&mut CON.get().con);
 }
 
 /*

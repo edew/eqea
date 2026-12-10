@@ -30,19 +30,16 @@ use std::sync::{MutexGuard, Once};
 use common::*;
 use proptest::prelude::*;
 use q3cl::cl_console::{
-    con as p_con, con_conspeed as p_con_conspeed, con_notifytime as p_con_notifytime, CL_ConsolePrint, Con_Bottom,
+    con_conspeed as p_con_conspeed, con_notifytime as p_con_notifytime, CL_ConsolePrint, Con_Bottom,
     Con_CheckResize, Con_ClearNotify, Con_Clear_f, Con_DrawConsole, Con_Linefeed, Con_MessageMode2_f,
     Con_MessageMode_f, Con_PageDown, Con_PageUp, Con_RunConsole, Con_ToggleConsole_f, Con_Top,
 };
 use q3cl::cl_keys::{
-    anykeydown as p_anykeydown, chatField as p_chatField, chat_playerNum as p_chat_playerNum, chat_team as p_chat_team,
-    g_consoleField as p_g_consoleField, historyEditLines as p_historyEditLines, historyLine as p_historyLine,
-    key_overstrikeMode as p_key_overstrikeMode, keynames as p_keynames, keys as p_keys,
-    nextHistoryLine as p_nextHistoryLine, CL_CharEvent, CL_KeyEvent, Console_Key, Field_BigDraw, Field_CharEvent,
+    keynames as p_keynames, CL_CharEvent, CL_KeyEvent, Console_Key, Field_BigDraw, Field_CharEvent,
     Field_Draw, Field_KeyDownEvent, Key_Bind_f, Key_Bindlist_f, Key_ClearStates, Key_GetBinding, Key_GetKey,
     Key_IsDown, Key_KeynumToString, Key_SetBinding, Key_StringToKeynum, Key_Unbind_f, Key_Unbindall_f, Message_Key,
 };
-use q3cl::cl_main::{cl as p_cl, cl_conXOffset as p_cl_conXOffset, clc as p_clc, cls as p_cls};
+use q3cl::cl_main::cl_conXOffset as p_cl_conXOffset;
 use q3cl::cl_scrn::{
     cl_graphheight as p_cl_graphheight, current as p_graph_current, values as p_graph_values, SCR_AdjustFrom640,
     SCR_DebugGraph, SCR_DrawBigString, SCR_DrawDebugGraph, SCR_DrawNamedPic, SCR_DrawPic,
@@ -130,6 +127,23 @@ extern "C" {
     static mut com_speeds: *mut cvar_t;
 }
 
+
+/// The port's state, as places: the C global each stands for
+macro_rules! p_con { () => { (*q3cl::cl_console::CON.as_ptr()).con } }
+macro_rules! p_keys { () => { (*q3cl::cl_keys::KEYS.as_ptr()).keys } }
+macro_rules! p_anykeydown { () => { (*q3cl::cl_keys::KEYS.as_ptr()).anykeydown } }
+macro_rules! p_key_overstrikeMode { () => { (*q3cl::cl_keys::KEYS.as_ptr()).key_overstrikeMode } }
+macro_rules! p_g_consoleField { () => { (*q3cl::cl_keys::KEYS.as_ptr()).g_consoleField } }
+macro_rules! p_chatField { () => { (*q3cl::cl_keys::KEYS.as_ptr()).chatField } }
+macro_rules! p_chat_team { () => { (*q3cl::cl_keys::KEYS.as_ptr()).chat_team } }
+macro_rules! p_chat_playerNum { () => { (*q3cl::cl_keys::KEYS.as_ptr()).chat_playerNum } }
+macro_rules! p_historyEditLines { () => { (*q3cl::cl_keys::KEYS.as_ptr()).historyEditLines } }
+macro_rules! p_historyLine { () => { (*q3cl::cl_keys::KEYS.as_ptr()).historyLine } }
+macro_rules! p_nextHistoryLine { () => { (*q3cl::cl_keys::KEYS.as_ptr()).nextHistoryLine } }
+macro_rules! p_cls { () => { q3cl::cl_main::cls } }
+macro_rules! p_cl { () => { q3cl::cl_main::cl } }
+macro_rules! p_clc { () => { q3cl::cl_main::clc } }
+
 fn cfg(cases: u32) -> ProptestConfig {
     ProptestConfig { cases, failure_persistence: None, ..ProptestConfig::default() }
 }
@@ -139,12 +153,12 @@ macro_rules! both {
     ($p:ident, $r:ident [$i:expr] $(. $f:ident)* = $v:expr) => {{
         let v = $v;
         let i = $i;
-        $p[i] $(. $f)* = v;
+        $p!()[i] $(. $f)* = v;
         $r[i] $(. $f)* = v;
     }};
     ($p:ident, $r:ident $(. $f:ident)* = $v:expr) => {{
         let v = $v;
-        $p $(. $f)* = v;
+        $p!() $(. $f)* = v;
         $r $(. $f)* = v;
     }};
 }
@@ -217,14 +231,14 @@ fn cbytes(v: &[u8]) -> Vec<u8> {
 // the console buffer
 
 unsafe fn reset_console() {
-    std::ptr::write_bytes(addr_of_mut!(p_con), 0, 1);
+    std::ptr::write_bytes(addr_of_mut!(p_con!()), 0, 1);
     std::ptr::write_bytes(addr_of_mut!(ref_con), 0, 1);
 }
 
 /// What the console shows (con_view); con byte for byte in state mode.
 unsafe fn same_con(what: &str) {
     con_view(what);
-    assert_state(&format!("{what}: con"), &p_con, &ref_con);
+    assert_state(&format!("{what}: con"), &p_con!(), &ref_con);
 }
 
 /// What the console shows, both sides: drawn at 640x480 down to the
@@ -233,8 +247,8 @@ unsafe fn same_con(what: &str) {
 /// The state is put back after (the drawing resizes the console to the
 /// screen).
 unsafe fn con_view(what: &str) {
-    let saved = (std::ptr::read(addr_of!(p_con)), std::ptr::read(addr_of!(ref_con)));
-    let cls_saved = (std::ptr::read(addr_of!(p_cls)), std::ptr::read(addr_of!(ref_cls)));
+    let saved = (std::ptr::read(addr_of!(p_con!())), std::ptr::read(addr_of!(ref_con)));
+    let cls_saved = (std::ptr::read(addr_of!(p_cls!())), std::ptr::read(addr_of!(ref_cls)));
     both!(p_cls, ref_cls.glconfig.vidWidth = 640);
     both!(p_cls, ref_cls.glconfig.vidHeight = 480);
     both!(p_cls, ref_cls.charSetShader = 7);
@@ -248,9 +262,9 @@ unsafe fn con_view(what: &str) {
         let c = side(|| ref_Con_DrawConsole());
         same_out(&format!("{what}: console drawn at {frac}"), &p, &c);
     }
-    std::ptr::write(addr_of_mut!(p_con), saved.0);
+    std::ptr::write(addr_of_mut!(p_con!()), saved.0);
     std::ptr::write(addr_of_mut!(ref_con), saved.1);
-    std::ptr::write(addr_of_mut!(p_cls), cls_saved.0);
+    std::ptr::write(addr_of_mut!(p_cls!()), cls_saved.0);
     std::ptr::write(addr_of_mut!(ref_cls), cls_saved.1);
 }
 
@@ -258,15 +272,15 @@ unsafe fn con_view(what: &str) {
 /// fields byte for byte in state mode).
 unsafe fn field_view(what: &str) {
     let fields = [
-        ("g_consoleField", addr_of_mut!(p_g_consoleField), addr_of_mut!(ref_g_consoleField)),
-        ("chatField", addr_of_mut!(p_chatField), addr_of_mut!(ref_chatField)),
+        ("g_consoleField", addr_of_mut!(p_g_consoleField!()), addr_of_mut!(ref_g_consoleField)),
+        ("chatField", addr_of_mut!(p_chatField!()), addr_of_mut!(ref_chatField)),
     ];
     for (name, pf, rf) in fields {
         assert_state(&format!("{what}: {name}"), &*pf, &*rf);
         let (dp, dr) = (field_drawable(&*pf), field_drawable(&*rf));
         assert_eq!(dp, dr, "{what}: {name} drawable");
         if dp {
-            let p = side(|| Field_Draw(pf, 8, 400, 600, 1));
+            let p = side(|| Field_Draw(&mut *pf, p_key_overstrikeMode!(), 8, 400, 600, 1));
             let c = side(|| ref_Field_Draw(rf, 8, 400, 600, 1));
             same_out(&format!("{what}: {name} drawn"), &p, &c);
         }
@@ -348,19 +362,19 @@ unsafe fn run_con_op(i: usize, op: &ConOp) {
         }
         ConOp::Time(t) => both!(p_cls, ref_cls.realtime = *t),
         ConOp::PageUp => {
-            Con_PageUp();
+            Con_PageUp(&mut p_con!());
             ref_Con_PageUp();
         }
         ConOp::PageDown => {
-            Con_PageDown();
+            Con_PageDown(&mut p_con!());
             ref_Con_PageDown();
         }
         ConOp::Top => {
-            Con_Top();
+            Con_Top(&mut p_con!());
             ref_Con_Top();
         }
         ConOp::Bottom => {
-            Con_Bottom();
+            Con_Bottom(&mut p_con!());
             ref_Con_Bottom();
         }
         ConOp::Clear => {
@@ -368,11 +382,11 @@ unsafe fn run_con_op(i: usize, op: &ConOp) {
             ref_Con_Clear_f();
         }
         ConOp::ClearNotify => {
-            Con_ClearNotify();
+            Con_ClearNotify(&mut p_con!());
             ref_Con_ClearNotify();
         }
         ConOp::Linefeed(skip) => {
-            Con_Linefeed(*skip as c_int);
+            Con_Linefeed(&mut p_con!(), *skip as c_int, p_cls!().realtime);
             ref_Con_Linefeed(*skip as c_int);
         }
     }
@@ -417,7 +431,7 @@ proptest! {
             for i in 0..32768 {
                 r = r.wrapping_mul(1664525).wrapping_add(1013904223);
                 let v = (r >> 16) as i16;
-                p_con.text[i] = v;
+                p_con!().text[i] = v;
                 ref_con.text[i] = v;
             }
             both!(p_con, ref_con.initialized = 1);
@@ -427,7 +441,7 @@ proptest! {
             both!(p_con, ref_con.display = total - 1 + extra / 2);
             both!(p_con, ref_con.x = x);
             both!(p_con, ref_con.times = times);
-            Con_CheckResize();
+            Con_CheckResize(&mut p_con!());
             ref_Con_CheckResize();
             same_con("Con_CheckResize");
         }
@@ -555,15 +569,15 @@ unsafe fn apply_draw_state(d: &DrawState) {
     both!(p_cls, ref_cls.charSetShader = 7);
     both!(p_cls, ref_cls.whiteShader = 8);
     both!(p_cls, ref_cls.consoleShader = 9);
-    both!(p_cls, ref_cls.realtime = p_cls.realtime.wrapping_add(d.later));
+    both!(p_cls, ref_cls.realtime = p_cls!().realtime.wrapping_add(d.later));
     both!(p_cl, ref_cl.snap.ps.pm_type = d.pm_type);
     both!(p_con, ref_con.displayFrac = d.frac);
     for _ in 0..d.pages.max(0) {
-        Con_PageUp();
+        Con_PageUp(&mut p_con!());
         ref_Con_PageUp();
     }
     for _ in 0..(-d.pages).max(0) {
-        Con_PageDown();
+        Con_PageDown(&mut p_con!());
         ref_Con_PageDown();
     }
     set_cvar("cl_conXOffset", &d.xoffset.to_string());
@@ -597,7 +611,7 @@ proptest! {
             both!(p_cls, ref_cls.realtime = 1000);
             print_both("first print", b"init\n");
             for (i, t) in prints.iter().enumerate() {
-                both!(p_cls, ref_cls.realtime = p_cls.realtime.wrapping_add(times[i]));
+                both!(p_cls, ref_cls.realtime = p_cls!().realtime.wrapping_add(times[i]));
                 print_both(&format!("print {i}"), t);
             }
             if lines > 0 {
@@ -608,7 +622,7 @@ proptest! {
                 print_both("lines", &s);
             }
             apply_draw_state(&d);
-            prop_assume!(field_drawable(&p_g_consoleField) && field_drawable(&p_chatField));
+            prop_assume!(field_drawable(&p_g_consoleField!()) && field_drawable(&p_chatField!()));
             let p = side(|| Con_DrawConsole());
             let c = side(|| ref_Con_DrawConsole());
             same_out("Con_DrawConsole", &p, &c);
@@ -640,11 +654,11 @@ proptest! {
                 let what = format!("command {i} ({cmd})");
                 same_out(&what, &p, &c);
                 same_con(&what);
-                assert_eq!(p_cls.keyCatchers, ref_cls.keyCatchers, "{what}: keyCatchers");
-                assert_eq!(p_cls.state, ref_cls.state, "{what}: state");
+                assert_eq!(p_cls!().keyCatchers, ref_cls.keyCatchers, "{what}: keyCatchers");
+                assert_eq!(p_cls!().state, ref_cls.state, "{what}: state");
                 field_view(&what);
-                assert_eq!(p_chat_team, ref_chat_team, "{what}: chat_team");
-                assert_eq!(p_chat_playerNum, ref_chat_playerNum, "{what}: chat_playerNum");
+                assert_eq!(p_chat_team!(), ref_chat_team, "{what}: chat_team");
+                assert_eq!(p_chat_playerNum!(), ref_chat_playerNum, "{what}: chat_playerNum");
             }
         }
     }
@@ -723,8 +737,8 @@ proptest! {
             for (i, op) in ops.iter().enumerate() {
                 let what = format!("op {i} {op:?}");
                 let (p, r) = match *op {
-                    FieldOp::Key(k) => (side(|| Field_KeyDownEvent(&mut pf, k)), side(|| ref_Field_KeyDownEvent(&mut rf, k))),
-                    FieldOp::Char(ch) => (side(|| Field_CharEvent(&mut pf, ch)), side(|| ref_Field_CharEvent(&mut rf, ch))),
+                    FieldOp::Key(k) => (side(|| Field_KeyDownEvent(&mut pf, &p_keys!(), &mut p_key_overstrikeMode!(), k)), side(|| ref_Field_KeyDownEvent(&mut rf, k))),
+                    FieldOp::Char(ch) => (side(|| Field_CharEvent(&mut pf, p_key_overstrikeMode!(), ch)), side(|| ref_Field_CharEvent(&mut rf, ch))),
                     FieldOp::Mods { shift, ctrl } => {
                         set_mods(shift, ctrl);
                         continue;
@@ -741,17 +755,17 @@ proptest! {
                         both!(p_cls, ref_cls.glconfig.vidWidth = 1024);
                         both!(p_cls, ref_cls.glconfig.vidHeight = 768);
                         if big {
-                            (side(|| Field_BigDraw(&mut pf, x, y, 0, cursor as c_int)),
+                            (side(|| Field_BigDraw(&mut pf, p_key_overstrikeMode!(), x, y, 0, cursor as c_int)),
                              side(|| ref_Field_BigDraw(&mut rf, x, y, 0, cursor as c_int)))
                         } else {
-                            (side(|| Field_Draw(&mut pf, x, y, 0, cursor as c_int)),
+                            (side(|| Field_Draw(&mut pf, p_key_overstrikeMode!(), x, y, 0, cursor as c_int)),
                              side(|| ref_Field_Draw(&mut rf, x, y, 0, cursor as c_int)))
                         }
                     }
                 };
                 same_out(&what, &p, &r);
                 assert_same(&format!("{what}: field"), &pf, &rf);
-                assert_eq!(p_key_overstrikeMode, ref_key_overstrikeMode, "{what}: key_overstrikeMode");
+                assert_eq!(p_key_overstrikeMode!(), ref_key_overstrikeMode, "{what}: key_overstrikeMode");
             }
             q3ref_client::shim_clipboard[0] = 0;
             set_mods(false, false);
@@ -770,11 +784,12 @@ unsafe fn str_of(p: *const c_char) -> String {
 fn keynames_table() {
     let _g = init();
     unsafe {
-        for i in 0..108 {
-            assert_eq!(str_of(p_keynames[i].name), str_of(ref_keynames[i].name), "keynames[{i}].name");
-            assert_eq!(p_keynames[i].name.is_null(), ref_keynames[i].name.is_null(), "keynames[{i}] NULL");
-            assert_eq!(p_keynames[i].keynum, ref_keynames[i].keynum, "keynames[{i}].keynum");
+        for i in 0..107 {
+            assert_eq!(str_of(p_keynames[i].0.as_ptr()), str_of(ref_keynames[i].name), "keynames[{i}].name");
+            assert!(!ref_keynames[i].name.is_null(), "keynames[{i}] NULL");
+            assert_eq!(p_keynames[i].1, ref_keynames[i].keynum, "keynames[{i}].keynum");
         }
+        assert!(ref_keynames[107].name.is_null(), "keynames[107] not NULL");
     }
 }
 
@@ -828,7 +843,7 @@ proptest! {
 
 unsafe fn clear_bindings() {
     for k in 0..256 {
-        for b in [addr_of_mut!(p_keys[k].binding), addr_of_mut!(ref_keys[k].binding)] {
+        for b in [addr_of_mut!(p_keys!()[k].binding), addr_of_mut!(ref_keys[k].binding)] {
             if !(*b).is_null() {
                 Z_Free(*b as *mut c_void);
                 *b = null_mut();
@@ -981,23 +996,23 @@ unsafe fn same_key_state(what: &str) {
     }
     if state() {
         for k in 0..256 {
-            assert_eq!(p_keys[k].repeats, ref_keys[k].repeats, "{what}: keys[{k}].repeats");
+            assert_eq!(p_keys!()[k].repeats, ref_keys[k].repeats, "{what}: keys[{k}].repeats");
         }
-        assert_eq!(p_anykeydown, ref_anykeydown, "{what}: anykeydown");
-        assert_same(&format!("{what}: historyEditLines"), &p_historyEditLines, &ref_historyEditLines);
-        assert_eq!(p_nextHistoryLine, ref_nextHistoryLine, "{what}: nextHistoryLine");
-        assert_eq!(p_historyLine, ref_historyLine, "{what}: historyLine");
+        assert_eq!(p_anykeydown!(), ref_anykeydown, "{what}: anykeydown");
+        assert_same(&format!("{what}: historyEditLines"), &p_historyEditLines!(), &ref_historyEditLines);
+        assert_eq!(p_nextHistoryLine!(), ref_nextHistoryLine, "{what}: nextHistoryLine");
+        assert_eq!(p_historyLine!(), ref_historyLine, "{what}: historyLine");
     }
-    assert_eq!(p_cls.keyCatchers, ref_cls.keyCatchers, "{what}: keyCatchers");
-    assert_eq!(p_cls.state, ref_cls.state, "{what}: state");
+    assert_eq!(p_cls!().keyCatchers, ref_cls.keyCatchers, "{what}: keyCatchers");
+    assert_eq!(p_cls!().state, ref_cls.state, "{what}: state");
     field_view(what);
-    assert_eq!(p_key_overstrikeMode, ref_key_overstrikeMode, "{what}: key_overstrikeMode");
-    assert_eq!(p_chat_team, ref_chat_team, "{what}: chat_team");
-    assert_eq!(p_chat_playerNum, ref_chat_playerNum, "{what}: chat_playerNum");
-    assert_eq!(p_clc.reliableSequence, ref_clc.reliableSequence, "{what}: reliableSequence");
-    let i = (p_clc.reliableSequence & 63) as usize;
+    assert_eq!(p_key_overstrikeMode!(), ref_key_overstrikeMode, "{what}: key_overstrikeMode");
+    assert_eq!(p_chat_team!(), ref_chat_team, "{what}: chat_team");
+    assert_eq!(p_chat_playerNum!(), ref_chat_playerNum, "{what}: chat_playerNum");
+    assert_eq!(p_clc!().reliableSequence, ref_clc.reliableSequence, "{what}: reliableSequence");
+    let i = (p_clc!().reliableSequence & 63) as usize;
     assert_eq!(
-        str_of(p_clc.reliableCommands[i].as_ptr()),
+        str_of(p_clc!().reliableCommands[i].as_ptr()),
         str_of(ref_clc.reliableCommands[i].as_ptr()),
         "{what}: reliableCommands[{i}]"
     );
@@ -1062,7 +1077,7 @@ proptest! {
                 let what = format!("op {i} {op:?}");
                 let (p, r) = match *op {
                     ConsoleKeyOp::Type(ch) => (
-                        side(|| Field_CharEvent(addr_of_mut!(p_g_consoleField), ch)),
+                        side(|| Field_CharEvent(&mut p_g_consoleField!(), p_key_overstrikeMode!(), ch)),
                         side(|| ref_Field_CharEvent(addr_of_mut!(ref_g_consoleField), ch)),
                     ),
                     ConsoleKeyOp::Key(k) => (side(|| Console_Key(k)), side(|| ref_Console_Key(k))),
@@ -1141,7 +1156,7 @@ proptest! {
                 let (p, r) = match *op {
                     EventOp::Key(k, down, time) => {
                         // escape outside message mode goes to the UI/cgame VMs
-                        if k == K_ESCAPE as c_int && down && (p_cls.keyCatchers & KEYCATCH_MESSAGE) == 0 {
+                        if k == K_ESCAPE as c_int && down && (p_cls!().keyCatchers & KEYCATCH_MESSAGE) == 0 {
                             continue;
                         }
                         (side(|| CL_KeyEvent(k, down as c_int, time)), side(|| ref_CL_KeyEvent(k, down as c_int, time)))
@@ -1250,7 +1265,7 @@ proptest! {
                 let what = format!("op {i} {op:?}");
                 let (p, r) = match *op {
                     MessageOp::Type(ch) => (
-                        side(|| Field_CharEvent(addr_of_mut!(p_chatField), ch)),
+                        side(|| Field_CharEvent(&mut p_chatField!(), p_key_overstrikeMode!(), ch)),
                         side(|| ref_Field_CharEvent(addr_of_mut!(ref_chatField), ch)),
                     ),
                     MessageOp::Key(k) => (side(|| Message_Key(k)), side(|| ref_Message_Key(k))),

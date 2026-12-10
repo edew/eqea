@@ -23,6 +23,7 @@ pub use q3shared::q_shared::{
     Q_stricmp, Q_stricmpn, Q_strlwr, Q_strncmp, Q_strncpyz, Q_strrchr, ShortSwap,
 };
 pub use q3shared::{c, c_dtoi, c_ftoi, FloatAsInt};
+pub use q3shared::global::Global;
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
 /// The QVM system call handlers' type (VM_Create)

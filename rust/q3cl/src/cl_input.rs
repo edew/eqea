@@ -33,9 +33,6 @@ use crate::cl_scrn::SCR_DebugGraph;
 use crate::cl_ui::uivm;
 use crate::shared::*;
 
-pub static mut frame_msec: u32 = 0;
-pub static mut old_com_frameTime: c_int = 0;
-
 /*
 ===============================================================================
 
@@ -58,36 +55,59 @@ at the same time.
 
 const ZERO_KBUTTON: kbutton_t = kbutton_t { down: [0; 2], downtime: 0, msec: 0, active: 0, wasPressed: 0 };
 
-pub static mut in_left: kbutton_t = ZERO_KBUTTON;
-pub static mut in_right: kbutton_t = ZERO_KBUTTON;
-pub static mut in_forward: kbutton_t = ZERO_KBUTTON;
-pub static mut in_back: kbutton_t = ZERO_KBUTTON;
-pub static mut in_lookup: kbutton_t = ZERO_KBUTTON;
-pub static mut in_lookdown: kbutton_t = ZERO_KBUTTON;
-pub static mut in_moveleft: kbutton_t = ZERO_KBUTTON;
-pub static mut in_moveright: kbutton_t = ZERO_KBUTTON;
-pub static mut in_strafe: kbutton_t = ZERO_KBUTTON;
-pub static mut in_speed: kbutton_t = ZERO_KBUTTON;
-pub static mut in_up: kbutton_t = ZERO_KBUTTON;
-pub static mut in_down: kbutton_t = ZERO_KBUTTON;
+/// cl_input.c's globals: the frame time the button fractions are taken
+/// of, and the buttons
+pub struct Input {
+    pub frame_msec: u32,
+    pub old_com_frameTime: c_int,
+    pub in_left: kbutton_t,
+    pub in_right: kbutton_t,
+    pub in_forward: kbutton_t,
+    pub in_back: kbutton_t,
+    pub in_lookup: kbutton_t,
+    pub in_lookdown: kbutton_t,
+    pub in_moveleft: kbutton_t,
+    pub in_moveright: kbutton_t,
+    pub in_strafe: kbutton_t,
+    pub in_speed: kbutton_t,
+    pub in_up: kbutton_t,
+    pub in_down: kbutton_t,
+    pub in_buttons: [kbutton_t; 16],
+    pub in_mlooking: qboolean,
+}
 
-#[no_mangle]
-pub static mut in_buttons: [kbutton_t; 16] = [ZERO_KBUTTON; 16];
-
-pub static mut in_mlooking: qboolean = 0;
+pub static INPUT: Global<Input> = Global::new(Input {
+    frame_msec: 0,
+    old_com_frameTime: 0,
+    in_left: ZERO_KBUTTON,
+    in_right: ZERO_KBUTTON,
+    in_forward: ZERO_KBUTTON,
+    in_back: ZERO_KBUTTON,
+    in_lookup: ZERO_KBUTTON,
+    in_lookdown: ZERO_KBUTTON,
+    in_moveleft: ZERO_KBUTTON,
+    in_moveright: ZERO_KBUTTON,
+    in_strafe: ZERO_KBUTTON,
+    in_speed: ZERO_KBUTTON,
+    in_up: ZERO_KBUTTON,
+    in_down: ZERO_KBUTTON,
+    in_buttons: [ZERO_KBUTTON; 16],
+    in_mlooking: 0,
+});
 
 pub unsafe extern "C" fn IN_MLookDown() {
-    in_mlooking = 1;
+    INPUT.get().in_mlooking = 1;
 }
 
 pub unsafe extern "C" fn IN_MLookUp() {
-    in_mlooking = 0;
+    INPUT.get().in_mlooking = 0;
     if cl_freelook.get().integer() == 0 {
         IN_CenterView();
     }
 }
 
-pub unsafe fn IN_KeyDown(b: *mut kbutton_t) {
+
+pub unsafe fn IN_KeyDown(b: &mut kbutton_t) {
     let k: c_int;
     let mut c: *mut c_char;
 
@@ -98,32 +118,32 @@ pub unsafe fn IN_KeyDown(b: *mut kbutton_t) {
         k = -1; // typed manually at the console for continuous down
     }
 
-    if k == (*b).down[0] || k == (*b).down[1] {
+    if k == b.down[0] || k == b.down[1] {
         return; // repeating key
     }
 
-    if (*b).down[0] == 0 {
-        (*b).down[0] = k;
-    } else if (*b).down[1] == 0 {
-        (*b).down[1] = k;
+    if b.down[0] == 0 {
+        b.down[0] = k;
+    } else if b.down[1] == 0 {
+        b.down[1] = k;
     } else {
         com_printf!(c!("Three keys down for a button!\n"));
         return;
     }
 
-    if (*b).active != 0 {
+    if b.active != 0 {
         return; // still down
     }
 
     // save timestamp for partial frame summing
     c = Cmd_Argv(2);
-    (*b).downtime = atoi(c) as u32;
+    b.downtime = atoi(c) as u32;
 
-    (*b).active = 1;
-    (*b).wasPressed = 1;
+    b.active = 1;
+    b.wasPressed = 1;
 }
 
-pub unsafe fn IN_KeyUp(b: *mut kbutton_t) {
+pub unsafe fn IN_KeyUp(b: &mut kbutton_t, frame_msec: u32) {
     let k: c_int;
     let mut c: *mut c_char;
     let uptime: u32;
@@ -133,35 +153,35 @@ pub unsafe fn IN_KeyUp(b: *mut kbutton_t) {
         k = atoi(c);
     } else {
         // typed manually at the console, assume for unsticking, so clear all
-        (*b).down[1] = 0;
-        (*b).down[0] = 0;
-        (*b).active = 0;
+        b.down[1] = 0;
+        b.down[0] = 0;
+        b.active = 0;
         return;
     }
 
-    if (*b).down[0] == k {
-        (*b).down[0] = 0;
-    } else if (*b).down[1] == k {
-        (*b).down[1] = 0;
+    if b.down[0] == k {
+        b.down[0] = 0;
+    } else if b.down[1] == k {
+        b.down[1] = 0;
     } else {
         return; // key up without coresponding down (menu pass through)
     }
-    if (*b).down[0] != 0 || (*b).down[1] != 0 {
+    if b.down[0] != 0 || b.down[1] != 0 {
         return; // some other key is still holding it down
     }
 
-    (*b).active = 0;
+    b.active = 0;
 
     // save timestamp for partial frame summing
     c = Cmd_Argv(2);
     uptime = atoi(c) as u32;
     if uptime != 0 {
-        (*b).msec = (*b).msec.wrapping_add(uptime.wrapping_sub((*b).downtime));
+        b.msec = b.msec.wrapping_add(uptime.wrapping_sub(b.downtime));
     } else {
-        (*b).msec = (*b).msec.wrapping_add(frame_msec / 2);
+        b.msec = b.msec.wrapping_add(frame_msec / 2);
     }
 
-    (*b).active = 0;
+    b.active = 0;
 }
 
 /*
@@ -171,21 +191,21 @@ CL_KeyState
 Returns the fraction of the frame that the key was down
 ===============
 */
-pub unsafe fn CL_KeyState(key: *mut kbutton_t) -> f32 {
+pub unsafe fn CL_KeyState(key: &mut kbutton_t, frame_msec: u32) -> f32 {
     let mut val: f32;
     let mut msec: c_int;
 
-    msec = (*key).msec as c_int;
-    (*key).msec = 0;
+    msec = key.msec as c_int;
+    key.msec = 0;
 
-    if (*key).active != 0 {
+    if key.active != 0 {
         // still down
-        if (*key).downtime == 0 {
+        if key.downtime == 0 {
             msec = com_frameTime;
         } else {
-            msec = (msec as u32).wrapping_add((com_frameTime as u32).wrapping_sub((*key).downtime)) as c_int;
+            msec = (msec as u32).wrapping_add((com_frameTime as u32).wrapping_sub(key.downtime)) as c_int;
         }
-        (*key).downtime = com_frameTime as u32;
+        key.downtime = com_frameTime as u32;
     }
 
     val = msec as f32 / frame_msec as f32;
@@ -202,14 +222,13 @@ pub unsafe fn CL_KeyState(key: *mut kbutton_t) -> f32 {
 /// The C's one-line IN_<name>Down / IN_<name>Up command pairs, each
 /// calling IN_KeyDown / IN_KeyUp on its button.
 macro_rules! button_commands {
-    ($($down:ident $up:ident => $button:expr;)*) => {$(
-        #[no_mangle]
+    ($($down:ident $up:ident => $button:ident $([$i:literal])?;)*) => {$(
         pub unsafe extern "C" fn $down() {
-            IN_KeyDown(addr_of_mut!($button));
+            IN_KeyDown(&mut INPUT.get().$button $([$i])?);
         }
-        #[no_mangle]
         pub unsafe extern "C" fn $up() {
-            IN_KeyUp(addr_of_mut!($button));
+            let i = INPUT.get();
+            IN_KeyUp(&mut i.$button $([$i])?, i.frame_msec);
         }
     )*};
 }
@@ -269,25 +288,25 @@ CL_AdjustAngles
 Moves the local angle positions
 ================
 */
-pub unsafe fn CL_AdjustAngles() {
+pub unsafe fn CL_AdjustAngles(inp: &mut Input) {
     let speed: f32;
 
-    if in_speed.active != 0 {
+    if inp.in_speed.active != 0 {
         speed = (0.001 * cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32;
     } else {
         speed = (0.001 * cls.frametime as f64) as f32;
     }
 
-    if in_strafe.active == 0 {
-        let ks = CL_KeyState(addr_of_mut!(in_right));
+    if inp.in_strafe.active == 0 {
+        let ks = CL_KeyState(&mut inp.in_right, inp.frame_msec);
         cl.viewangles[YAW as usize] -= speed * cl_yawspeed.get().value() * ks;
-        let ks = CL_KeyState(addr_of_mut!(in_left));
+        let ks = CL_KeyState(&mut inp.in_left, inp.frame_msec);
         cl.viewangles[YAW as usize] += speed * cl_yawspeed.get().value() * ks;
     }
 
-    let ks = CL_KeyState(addr_of_mut!(in_lookup));
+    let ks = CL_KeyState(&mut inp.in_lookup, inp.frame_msec);
     cl.viewangles[PITCH as usize] -= speed * cl_pitchspeed.get().value() * ks;
-    let ks = CL_KeyState(addr_of_mut!(in_lookdown));
+    let ks = CL_KeyState(&mut inp.in_lookdown, inp.frame_msec);
     cl.viewangles[PITCH as usize] += speed * cl_pitchspeed.get().value() * ks;
 }
 
@@ -309,7 +328,7 @@ CL_KeyMove
 Sets the usercmd_t based on key states
 ================
 */
-pub unsafe fn CL_KeyMove(cmd: *mut usercmd_t) {
+pub unsafe fn CL_KeyMove(inp: &mut Input, cmd: &mut usercmd_t) {
     let movespeed: c_int;
     let mut forward: c_int;
     let mut side: c_int;
@@ -320,34 +339,34 @@ pub unsafe fn CL_KeyMove(cmd: *mut usercmd_t) {
     // the walking flag is to keep animations consistant
     // even during acceleration and develeration
     //
-    if (in_speed.active ^ cl_run.get().integer() as u32) != 0 {
+    if (inp.in_speed.active ^ cl_run.get().integer() as u32) != 0 {
         movespeed = 127;
-        (*cmd).buttons &= !BUTTON_WALKING;
+        cmd.buttons &= !BUTTON_WALKING;
     } else {
-        (*cmd).buttons |= BUTTON_WALKING;
+        cmd.buttons |= BUTTON_WALKING;
         movespeed = 64;
     }
 
     forward = 0;
     side = 0;
     up = 0;
-    if in_strafe.active != 0 {
-        side = add_key(side, movespeed, CL_KeyState(addr_of_mut!(in_right)));
-        side = sub_key(side, movespeed, CL_KeyState(addr_of_mut!(in_left)));
+    if inp.in_strafe.active != 0 {
+        side = add_key(side, movespeed, CL_KeyState(&mut inp.in_right, inp.frame_msec));
+        side = sub_key(side, movespeed, CL_KeyState(&mut inp.in_left, inp.frame_msec));
     }
 
-    side = add_key(side, movespeed, CL_KeyState(addr_of_mut!(in_moveright)));
-    side = sub_key(side, movespeed, CL_KeyState(addr_of_mut!(in_moveleft)));
+    side = add_key(side, movespeed, CL_KeyState(&mut inp.in_moveright, inp.frame_msec));
+    side = sub_key(side, movespeed, CL_KeyState(&mut inp.in_moveleft, inp.frame_msec));
 
-    up = add_key(up, movespeed, CL_KeyState(addr_of_mut!(in_up)));
-    up = sub_key(up, movespeed, CL_KeyState(addr_of_mut!(in_down)));
+    up = add_key(up, movespeed, CL_KeyState(&mut inp.in_up, inp.frame_msec));
+    up = sub_key(up, movespeed, CL_KeyState(&mut inp.in_down, inp.frame_msec));
 
-    forward = add_key(forward, movespeed, CL_KeyState(addr_of_mut!(in_forward)));
-    forward = sub_key(forward, movespeed, CL_KeyState(addr_of_mut!(in_back)));
+    forward = add_key(forward, movespeed, CL_KeyState(&mut inp.in_forward, inp.frame_msec));
+    forward = sub_key(forward, movespeed, CL_KeyState(&mut inp.in_back, inp.frame_msec));
 
-    (*cmd).forwardmove = ClampChar(forward);
-    (*cmd).rightmove = ClampChar(side);
-    (*cmd).upmove = ClampChar(up);
+    cmd.forwardmove = ClampChar(forward);
+    cmd.rightmove = ClampChar(side);
+    cmd.upmove = ClampChar(up);
 }
 
 /*
@@ -386,39 +405,39 @@ pub unsafe extern "C" fn CL_JoystickEvent(axis: c_int, value: c_int, _time: c_in
 CL_JoystickMove
 =================
 */
-pub unsafe fn CL_JoystickMove(cmd: *mut usercmd_t) {
+pub unsafe fn CL_JoystickMove(inp: &mut Input, cmd: &mut usercmd_t) {
     let _movespeed: c_int;
     let anglespeed: f32;
 
-    if (in_speed.active ^ cl_run.get().integer() as u32) != 0 {
+    if (inp.in_speed.active ^ cl_run.get().integer() as u32) != 0 {
         _movespeed = 2;
     } else {
         _movespeed = 1;
-        (*cmd).buttons |= BUTTON_WALKING;
+        cmd.buttons |= BUTTON_WALKING;
     }
 
-    if in_speed.active != 0 {
+    if inp.in_speed.active != 0 {
         anglespeed = (0.001 * cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32;
     } else {
         anglespeed = (0.001 * cls.frametime as f64) as f32;
     }
 
-    if in_strafe.active == 0 {
+    if inp.in_strafe.active == 0 {
         cl.viewangles[YAW as usize] +=
             anglespeed * cl_yawspeed.get().value() * cl.joystickAxis[AXIS_SIDE as usize] as f32;
     } else {
-        (*cmd).rightmove = ClampChar(((*cmd).rightmove as c_int).wrapping_add(cl.joystickAxis[AXIS_SIDE as usize]));
+        cmd.rightmove = ClampChar((cmd.rightmove as c_int).wrapping_add(cl.joystickAxis[AXIS_SIDE as usize]));
     }
 
-    if in_mlooking != 0 {
+    if inp.in_mlooking != 0 {
         cl.viewangles[PITCH as usize] +=
             anglespeed * cl_pitchspeed.get().value() * cl.joystickAxis[AXIS_FORWARD as usize] as f32;
     } else {
-        (*cmd).forwardmove =
-            ClampChar(((*cmd).forwardmove as c_int).wrapping_add(cl.joystickAxis[AXIS_FORWARD as usize]));
+        cmd.forwardmove =
+            ClampChar((cmd.forwardmove as c_int).wrapping_add(cl.joystickAxis[AXIS_FORWARD as usize]));
     }
 
-    (*cmd).upmove = ClampChar(((*cmd).upmove as c_int).wrapping_add(cl.joystickAxis[AXIS_UP as usize]));
+    cmd.upmove = ClampChar((cmd.upmove as c_int).wrapping_add(cl.joystickAxis[AXIS_UP as usize]));
 }
 
 /*
@@ -426,7 +445,7 @@ pub unsafe fn CL_JoystickMove(cmd: *mut usercmd_t) {
 CL_MouseMove
 =================
 */
-pub unsafe fn CL_MouseMove(cmd: *mut usercmd_t) {
+pub unsafe fn CL_MouseMove(inp: &mut Input, cmd: &mut usercmd_t) {
     let mut mx: f32;
     let mut my: f32;
     let mut accelSensitivity: f32;
@@ -444,7 +463,7 @@ pub unsafe fn CL_MouseMove(cmd: *mut usercmd_t) {
     cl.mouseDx[cl.mouseIndex as usize] = 0;
     cl.mouseDy[cl.mouseIndex as usize] = 0;
 
-    rate = (((mx * mx + my * my) as f64).sqrt() / frame_msec as f32 as f64) as f32;
+    rate = (((mx * mx + my * my) as f64).sqrt() / inp.frame_msec as f32 as f64) as f32;
     accelSensitivity = cl_sensitivity.get().value() + rate * cl_mouseAccel.get().value();
 
     // scale by FOV
@@ -462,16 +481,16 @@ pub unsafe fn CL_MouseMove(cmd: *mut usercmd_t) {
     }
 
     // add mouse X/Y movement to cmd
-    if in_strafe.active != 0 {
-        (*cmd).rightmove = ClampChar(c_ftoi((*cmd).rightmove as f32 + m_side.get().value() * mx));
+    if inp.in_strafe.active != 0 {
+        cmd.rightmove = ClampChar(c_ftoi(cmd.rightmove as f32 + m_side.get().value() * mx));
     } else {
         cl.viewangles[YAW as usize] -= m_yaw.get().value() * mx;
     }
 
-    if (in_mlooking != 0 || cl_freelook.get().integer() != 0) && in_strafe.active == 0 {
+    if (inp.in_mlooking != 0 || cl_freelook.get().integer() != 0) && inp.in_strafe.active == 0 {
         cl.viewangles[PITCH as usize] += m_pitch.get().value() * my;
     } else {
-        (*cmd).forwardmove = ClampChar(c_ftoi((*cmd).forwardmove as f32 - m_forward.get().value() * my));
+        cmd.forwardmove = ClampChar(c_ftoi(cmd.forwardmove as f32 - m_forward.get().value() * my));
     }
 }
 
@@ -480,27 +499,27 @@ pub unsafe fn CL_MouseMove(cmd: *mut usercmd_t) {
 CL_CmdButtons
 ==============
 */
-pub unsafe fn CL_CmdButtons(cmd: *mut usercmd_t) {
+pub unsafe fn CL_CmdButtons(inp: &mut Input, cmd: &mut usercmd_t) {
     //
     // figure button bits
     // send a button bit even if the key was pressed and released in
     // less than a frame
     //
     for i in 0..15 {
-        if in_buttons[i].active != 0 || in_buttons[i].wasPressed != 0 {
-            (*cmd).buttons |= 1 << i;
+        if inp.in_buttons[i].active != 0 || inp.in_buttons[i].wasPressed != 0 {
+            cmd.buttons |= 1 << i;
         }
-        in_buttons[i].wasPressed = 0;
+        inp.in_buttons[i].wasPressed = 0;
     }
 
     if cls.keyCatchers != 0 {
-        (*cmd).buttons |= BUTTON_TALK;
+        cmd.buttons |= BUTTON_TALK;
     }
 
     // allow the game to know if any key at all is
     // currently pressed, even if it isn't bound to anything
-    if crate::cl_keys::anykeydown != 0 && cls.keyCatchers == 0 {
-        (*cmd).buttons |= BUTTON_ANY;
+    if crate::cl_keys::KEYS.get().anykeydown != 0 && cls.keyCatchers == 0 {
+        cmd.buttons |= BUTTON_ANY;
     }
 }
 
@@ -509,17 +528,17 @@ pub unsafe fn CL_CmdButtons(cmd: *mut usercmd_t) {
 CL_FinishMove
 ==============
 */
-pub unsafe fn CL_FinishMove(cmd: *mut usercmd_t) {
+pub unsafe fn CL_FinishMove(cmd: &mut usercmd_t) {
     // copy the state that the cgame is currently sending
-    (*cmd).weapon = cl.cgameUserCmdValue as u8;
+    cmd.weapon = cl.cgameUserCmdValue as u8;
 
     // send the current server time so the amount of movement
     // can be determined without allowing cheating
-    (*cmd).serverTime = cl.serverTime;
+    cmd.serverTime = cl.serverTime;
 
     for i in 0..3 {
         // ANGLE2SHORT
-        (*cmd).angles[i] = c_ftoi(cl.viewangles[i] * 65536.0 / 360.0) & 65535;
+        cmd.angles[i] = c_ftoi(cl.viewangles[i] * 65536.0 / 360.0) & 65535;
     }
 }
 
@@ -528,27 +547,27 @@ pub unsafe fn CL_FinishMove(cmd: *mut usercmd_t) {
 CL_CreateCmd
 =================
 */
-pub unsafe fn CL_CreateCmd() -> usercmd_t {
+pub unsafe fn CL_CreateCmd(inp: &mut Input) -> usercmd_t {
     let mut cmd: usercmd_t = std::mem::zeroed();
     let mut oldAngles: vec3_t = [0.0; 3];
 
     VectorCopy(&cl.viewangles, &mut oldAngles);
 
     // keyboard angle adjustment
-    CL_AdjustAngles();
+    CL_AdjustAngles(inp);
 
     Com_Memset(addr_of_mut!(cmd) as *mut _, 0, std::mem::size_of::<usercmd_t>());
 
-    CL_CmdButtons(&mut cmd);
+    CL_CmdButtons(inp, &mut cmd);
 
     // get basic movement from keyboard
-    CL_KeyMove(&mut cmd);
+    CL_KeyMove(inp, &mut cmd);
 
     // get basic movement from mouse
-    CL_MouseMove(&mut cmd);
+    CL_MouseMove(inp, &mut cmd);
 
     // get basic movement from joystick
-    CL_JoystickMove(&mut cmd);
+    CL_JoystickMove(inp, &mut cmd);
 
     // check to make sure the angles haven't wrapped
     let p = PITCH as usize;
@@ -582,7 +601,7 @@ CL_CreateNewCommands
 Create a new usercmd_t structure for this frame
 =================
 */
-pub unsafe fn CL_CreateNewCommands() {
+pub unsafe fn CL_CreateNewCommands(inp: &mut Input) {
     let cmdNum: c_int;
 
     // no need to create usercmds until we have a gamestate
@@ -590,19 +609,19 @@ pub unsafe fn CL_CreateNewCommands() {
         return;
     }
 
-    frame_msec = com_frameTime.wrapping_sub(old_com_frameTime) as u32;
+    inp.frame_msec = com_frameTime.wrapping_sub(inp.old_com_frameTime) as u32;
 
     // if running less than 5fps, truncate the extra time to prevent
     // unexpected moves after a hitch
-    if frame_msec > 200 {
-        frame_msec = 200;
+    if inp.frame_msec > 200 {
+        inp.frame_msec = 200;
     }
-    old_com_frameTime = com_frameTime;
+    inp.old_com_frameTime = com_frameTime;
 
     // generate a command for this frame
     cl.cmdNumber = cl.cmdNumber.wrapping_add(1);
     cmdNum = cl.cmdNumber & CMD_MASK;
-    cl.cmds[cmdNum as usize] = CL_CreateCmd();
+    cl.cmds[cmdNum as usize] = CL_CreateCmd(inp);
 }
 
 /*
@@ -831,7 +850,7 @@ pub unsafe fn CL_SendCmd() {
     }
 
     // we create commands even if a demo is playing,
-    CL_CreateNewCommands();
+    CL_CreateNewCommands(INPUT.get());
 
     // don't send a packet if the last packet was sent too recently
     if CL_ReadyToSendPacket() == 0 {

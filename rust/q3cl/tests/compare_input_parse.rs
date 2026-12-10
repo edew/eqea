@@ -25,6 +25,13 @@ use common::*;
 use proptest::collection::vec;
 use proptest::prelude::*;
 use q3cl::cl_input as pin;
+
+/// The port's cl_input.c globals, as a place
+macro_rules! pi {
+    () => {
+        (*pin::INPUT.as_ptr())
+    };
+}
 use q3cl::cl_main as pmain;
 use q3cl::cl_net_chan as pnet;
 use q3cl::cl_parse as pparse;
@@ -231,21 +238,21 @@ unsafe fn same_clc(what: &str) {
 /// Every kbutton_t, port and C.
 unsafe fn buttons() -> Vec<(*mut kbutton_t, *mut kbutton_t)> {
     let mut v = vec![
-        (addr_of_mut!(pin::in_left), addr_of_mut!(ref_in_left)),
-        (addr_of_mut!(pin::in_right), addr_of_mut!(ref_in_right)),
-        (addr_of_mut!(pin::in_forward), addr_of_mut!(ref_in_forward)),
-        (addr_of_mut!(pin::in_back), addr_of_mut!(ref_in_back)),
-        (addr_of_mut!(pin::in_lookup), addr_of_mut!(ref_in_lookup)),
-        (addr_of_mut!(pin::in_lookdown), addr_of_mut!(ref_in_lookdown)),
-        (addr_of_mut!(pin::in_moveleft), addr_of_mut!(ref_in_moveleft)),
-        (addr_of_mut!(pin::in_moveright), addr_of_mut!(ref_in_moveright)),
-        (addr_of_mut!(pin::in_strafe), addr_of_mut!(ref_in_strafe)),
-        (addr_of_mut!(pin::in_speed), addr_of_mut!(ref_in_speed)),
-        (addr_of_mut!(pin::in_up), addr_of_mut!(ref_in_up)),
-        (addr_of_mut!(pin::in_down), addr_of_mut!(ref_in_down)),
+        (addr_of_mut!(pi!().in_left), addr_of_mut!(ref_in_left)),
+        (addr_of_mut!(pi!().in_right), addr_of_mut!(ref_in_right)),
+        (addr_of_mut!(pi!().in_forward), addr_of_mut!(ref_in_forward)),
+        (addr_of_mut!(pi!().in_back), addr_of_mut!(ref_in_back)),
+        (addr_of_mut!(pi!().in_lookup), addr_of_mut!(ref_in_lookup)),
+        (addr_of_mut!(pi!().in_lookdown), addr_of_mut!(ref_in_lookdown)),
+        (addr_of_mut!(pi!().in_moveleft), addr_of_mut!(ref_in_moveleft)),
+        (addr_of_mut!(pi!().in_moveright), addr_of_mut!(ref_in_moveright)),
+        (addr_of_mut!(pi!().in_strafe), addr_of_mut!(ref_in_strafe)),
+        (addr_of_mut!(pi!().in_speed), addr_of_mut!(ref_in_speed)),
+        (addr_of_mut!(pi!().in_up), addr_of_mut!(ref_in_up)),
+        (addr_of_mut!(pi!().in_down), addr_of_mut!(ref_in_down)),
     ];
     for i in 0..16 {
-        v.push((addr_of_mut!(pin::in_buttons[i]), addr_of_mut!(ref_in_buttons[i])));
+        v.push((addr_of_mut!(pi!().in_buttons[i]), addr_of_mut!(ref_in_buttons[i])));
     }
     v
 }
@@ -259,11 +266,11 @@ unsafe fn same_buttons(what: &str) {
     for (i, (p, r)) in buttons().into_iter().enumerate() {
         assert_same(&format!("{what}: button {i}"), &*p, &*r);
     }
-    let (pm, rm) = (pin::in_mlooking, ref_in_mlooking);
+    let (pm, rm) = (pi!().in_mlooking, ref_in_mlooking);
     assert_eq!(pm, rm, "{what}: in_mlooking");
-    let (pf, rf) = (pin::frame_msec, ref_frame_msec);
+    let (pf, rf) = (pi!().frame_msec, ref_frame_msec);
     assert_eq!(pf, rf, "{what}: frame_msec");
-    let (po, ro) = (pin::old_com_frameTime, ref_old_com_frameTime);
+    let (po, ro) = (pi!().old_com_frameTime, ref_old_com_frameTime);
     assert_eq!(po, ro, "{what}: old_com_frameTime");
 }
 
@@ -339,9 +346,9 @@ proptest! {
         unsafe {
             load_buttons(&start);
             load_cl(|cl| cl.snap.ps.delta_angles[PITCH as usize] = delta_pitch);
-            pin::in_mlooking = 0;
+            pi!().in_mlooking = 0;
             ref_in_mlooking = 0;
-            pin::frame_msec = frame;
+            pi!().frame_msec = frame;
             ref_frame_msec = frame;
             set_cvar("cl_freelook", &freelook.to_string());
             let table = command_table();
@@ -361,7 +368,7 @@ proptest! {
                     KeyOp::Direct(down, b, k, t) => {
                         tokenize(k, t);
                         take_log();
-                        if down { pin::IN_KeyDown(btn[b].0) } else { pin::IN_KeyUp(btn[b].0) }
+                        if down { pin::IN_KeyDown(&mut *{ btn[b].0 }) } else { pin::IN_KeyUp(&mut *{ btn[b].0 }, pi!().frame_msec) }
                         let p = take_log();
                         if down { ref_IN_KeyDown(btn[b].1) } else { ref_IN_KeyUp(btn[b].1) }
                         let r = take_log();
@@ -369,9 +376,9 @@ proptest! {
                     }
                     KeyOp::State(b, f, m) => {
                         com_frameTime = f;
-                        pin::frame_msec = m;
+                        pi!().frame_msec = m;
                         ref_frame_msec = m;
-                        let p = pin::CL_KeyState(btn[b].0);
+                        let p = pin::CL_KeyState(&mut *{ btn[b].0 }, pi!().frame_msec);
                         let r = ref_CL_KeyState(btn[b].1);
                         prop_assert_eq!(p.to_bits(), r.to_bits(), "{}: CL_KeyState ({} / {})", what, p, r);
                     }
@@ -531,13 +538,13 @@ unsafe fn load_input(c: &InputCase) {
     ref_cls.keyCatchers = c.catchers;
     pmain::cls.frametime = c.frametime;
     ref_cls.frametime = c.frametime;
-    pin::old_com_frameTime = c.frame_time - c.since;
+    pi!().old_com_frameTime = c.frame_time - c.since;
     ref_old_com_frameTime = c.frame_time - c.since;
-    pin::frame_msec = c.since as u32;
+    pi!().frame_msec = c.since as u32;
     ref_frame_msec = c.since as u32;
-    q3cl::cl_keys::anykeydown = c.anykey as _;
+    (*q3cl::cl_keys::KEYS.as_ptr()).anykeydown = c.anykey as _;
     ref_anykeydown = c.anykey;
-    pin::in_mlooking = c.mlooking;
+    pi!().in_mlooking = c.mlooking;
     ref_in_mlooking = c.mlooking;
 }
 
@@ -562,7 +569,7 @@ proptest! {
                             InEvent::CenterView => pin::IN_CenterView(),
                         }
                     }
-                    pin::CL_CreateNewCommands();
+                    pin::CL_CreateNewCommands(&mut pi!());
                 },
                 || {
                     let t = command_table();
@@ -586,7 +593,7 @@ proptest! {
             // and CL_CreateCmd once more on the state both now have
             let mut pc: usercmd_t = std::mem::zeroed();
             let mut rc: usercmd_t = std::mem::zeroed();
-            let (p, r) = both(&prep, || pc = pin::CL_CreateCmd(), || rc = ref_CL_CreateCmd());
+            let (p, r) = both(&prep, || pc = pin::CL_CreateCmd(&mut pi!()), || rc = ref_CL_CreateCmd());
             prop_assert_eq!(p, r, "log (CL_CreateCmd)");
             assert_same("CL_CreateCmd: usercmd", &pc, &rc);
             same_cl("CL_CreateCmd");
@@ -769,13 +776,13 @@ unsafe fn load_send(c: &SendCase) {
         (*s).frametime = c.frame.1;
         (*s).realtime = c.realtime;
     }
-    pin::old_com_frameTime = c.frame.0 - c.frame.1;
+    pi!().old_com_frameTime = c.frame.0 - c.frame.1;
     ref_old_com_frameTime = c.frame.0 - c.frame.1;
-    pin::frame_msec = 0;
+    pi!().frame_msec = 0;
     ref_frame_msec = 0;
-    q3cl::cl_keys::anykeydown = 0 as _;
+    (*q3cl::cl_keys::KEYS.as_ptr()).anykeydown = 0 as _;
     ref_anykeydown = 0;
-    pin::in_mlooking = 0;
+    pi!().in_mlooking = 0;
     ref_in_mlooking = 0;
 }
 
