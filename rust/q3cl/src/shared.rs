@@ -28,7 +28,6 @@ pub const QFALSE: c_int = 0;
 
 // ---- qcommon (common.c, cmd.c, cvar.c, files.c, msg.c, net_chan.c, vm.c, cm_*.c)
 pub use qcommon::cm::load::{CM_ClearMap, CM_InlineModel, CM_LoadMap, CM_NumInlineModels, CM_TempBoxModel};
-pub use qcommon::cm::patch::CM_DrawDebugSurface;
 pub use qcommon::cm::test::{CM_PointContents, CM_TransformedPointContents};
 pub use qcommon::cm::trace::{CM_BoxTrace, CM_TransformedBoxTrace};
 pub use qcommon::cmd::{
@@ -38,8 +37,8 @@ pub use qcommon::cmd::{
 pub use qcommon::common::{
     cl_paused, com_cl_running, com_frameTime, com_speeds, com_sv_running, com_timescale, com_version, demo_protocols,
     sv_paused, time_backend, time_frontend, Com_EventLoop, Com_HashKey, Com_Milliseconds, Com_RealTime, CopyString,
-    Field_Clear, Field_CompleteCommand, Hunk_Alloc, Hunk_AllocateTempMemory, Hunk_Clear, Hunk_ClearToMark,
-    Hunk_FreeTempMemory, Hunk_MemoryRemaining, Info_Print, Z_Free, Z_TagMalloc,
+    Field_Clear, Field_CompleteCommand, Hunk_Clear, Hunk_ClearToMark, Hunk_MemoryRemaining, Info_Print, Z_Free,
+    Z_TagMalloc,
 };
 pub use qcommon::cvar::{
     cvar_modifiedFlags, Cvar_Get, Cvar_InfoString, Cvar_InfoStringBuffer, Cvar_Register, Cvar_Reset, Cvar_Set,
@@ -48,10 +47,10 @@ pub use qcommon::cvar::{
 };
 pub use qcommon::files::{
     FS_ClearPakReferences, FS_ComparePaks, FS_ConditionalRestart, FS_FCloseFile, FS_FOpenFileByMode, FS_FOpenFileRead,
-    FS_FOpenFileWrite, FS_FTell, FS_FileExists, FS_FileIsInPAK, FS_FreeFile, FS_FreeFileList, FS_GetFileList,
-    FS_ListFiles, FS_LoadedPakNames, FS_PureServerSetLoadedPaks, FS_PureServerSetReferencedPaks, FS_Read, FS_Read2,
-    FS_ReadFile, FS_ReferencedPakNames, FS_ReferencedPakPureChecksums, FS_Restart, FS_SV_FOpenFileRead,
-    FS_SV_FOpenFileWrite, FS_SV_Rename, FS_Seek, FS_Write, FS_WriteFile,
+    FS_FOpenFileWrite, FS_FTell, FS_FileExists, FS_FreeFile, FS_GetFileList, FS_LoadedPakNames,
+    FS_PureServerSetLoadedPaks, FS_PureServerSetReferencedPaks, FS_Read, FS_Read2, FS_ReadFile, FS_ReferencedPakNames,
+    FS_ReferencedPakPureChecksums, FS_Restart, FS_SV_FOpenFileRead, FS_SV_FOpenFileWrite, FS_SV_Rename, FS_Seek,
+    FS_Write,
 };
 pub use qcommon::msg::{
     MSG_BeginReadingOOB, MSG_Bitstream, MSG_Init, MSG_ReadBigString, MSG_ReadBits, MSG_ReadByte, MSG_ReadData,

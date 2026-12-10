@@ -8,6 +8,7 @@
 //! be id's 1.32c: a signed read whose size is not a whole number of bytes
 //! sign-extends from the wrong bit, a 32-bit out-of-band write advances
 //! `bit` by 8, MSG_ReadDeltaKey's mask has one bit too many, and so on.
+use q3shared::com_err;
 use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, CStr};
 use std::sync::LazyLock;
@@ -108,9 +109,9 @@ pub fn MSG_BeginReadingOOB(msg: &mut msg_t) {
 ///
 /// # Safety
 /// As MSG_Init for `data` and `length`.
-pub unsafe fn MSG_Copy(buf: &mut msg_t, data: *mut u8, length: c_int, src: &msg_t) {
+pub unsafe fn MSG_Copy(buf: &mut msg_t, data: *mut u8, length: c_int, src: &msg_t) -> ComResult<()> {
     if length < src.cursize {
-        com_error!(ERR_DROP, c"MSG_Copy: can't copy into a smaller msg_t buffer".as_ptr());
+        return com_err!(ERR_DROP, c"MSG_Copy: can't copy into a smaller msg_t buffer".as_ptr());
     }
     *buf = *src;
     buf.data = data;
@@ -118,20 +119,21 @@ pub unsafe fn MSG_Copy(buf: &mut msg_t, data: *mut u8, length: c_int, src: &msg_
     buf.maxsize = src.maxsize.min(length);
     let n = src.cursize.max(0) as usize;
     msg_buffer(buf)[..n].copy_from_slice(&msg_buffer(src)[..n]);
+    Ok(())
 }
 
 // ---- bits -------------------------------------------------------------------
 
 /// Write `bits` bits of `value`; negative sizes are signed values.
-pub fn MSG_WriteBits(m: &mut msg_t, mut value: c_int, mut bits: c_int) {
+pub fn MSG_WriteBits(m: &mut msg_t, mut value: c_int, mut bits: c_int) -> ComResult<()> {
     // not an exact overflow check, but close enough
     if m.maxsize - m.cursize < 4 {
         m.overflowed = QTRUE;
-        return;
+        return Ok(());
     }
     if bits == 0 || bits < -31 || bits > 32 {
         // SAFETY: the format takes one int
-        unsafe { com_error!(ERR_DROP, c"MSG_WriteBits: bad bits %i".as_ptr(), bits) };
+        return com_err!(ERR_DROP, c"MSG_WriteBits: bad bits %i".as_ptr(), bits);
     }
     if bits < 0 {
         bits = -bits;
@@ -157,7 +159,7 @@ pub fn MSG_WriteBits(m: &mut msg_t, mut value: c_int, mut bits: c_int) {
                 m.bit += 8; // sic
             }
             // SAFETY: the format takes one int
-            _ => unsafe { com_error!(ERR_DROP, c"can't read %d bits\n".as_ptr(), bits) },
+            _ => return com_err!(ERR_DROP, c"can't read %d bits\n".as_ptr(), bits),
         }
     } else {
         value &= (0xffff_ffffu32 >> (32 - bits)) as c_int;
@@ -175,6 +177,7 @@ pub fn MSG_WriteBits(m: &mut msg_t, mut value: c_int, mut bits: c_int) {
         }
         m.cursize = (m.bit >> 3) + 1;
     }
+    Ok(())
 }
 
 /// `bytes` at `at`, as far as the buffer goes.
@@ -192,7 +195,7 @@ fn get_bytes<const N: usize>(data: &[u8], at: c_int) -> [u8; N] {
 }
 
 /// Read `bits` bits; negative sizes are signed values.
-pub fn MSG_ReadBits(m: &mut msg_t, mut bits: c_int) -> c_int {
+pub fn MSG_ReadBits(m: &mut msg_t, mut bits: c_int) -> ComResult<c_int> {
     let mut value: c_int = 0;
     let sgn = bits < 0;
     if sgn {
@@ -220,7 +223,7 @@ pub fn MSG_ReadBits(m: &mut msg_t, mut bits: c_int) -> c_int {
                 m.bit += 32;
             }
             // SAFETY: the format takes one int
-            _ => unsafe { com_error!(ERR_DROP, c"can't read %d bits\n".as_ptr(), bits) },
+            _ => return com_err!(ERR_DROP, c"can't read %d bits\n".as_ptr(), bits),
         }
     } else {
         let mut nbits = 0;
@@ -241,73 +244,76 @@ pub fn MSG_ReadBits(m: &mut msg_t, mut bits: c_int) -> c_int {
     if sgn && value & 1i32.wrapping_shl((bits - 1) as u32) != 0 {
         value |= -1 ^ 1i32.wrapping_shl(bits as u32).wrapping_sub(1);
     }
-    value
+    Ok(value)
 }
 
 // ---- writing ----------------------------------------------------------------
 
-pub fn MSG_WriteByte(sb: &mut msg_t, c: c_int) {
-    MSG_WriteBits(sb, c, 8);
+pub fn MSG_WriteByte(sb: &mut msg_t, c: c_int) -> ComResult<()> {
+    MSG_WriteBits(sb, c, 8)?;
+    Ok(())
 }
 
-pub fn MSG_WriteData(buf: &mut msg_t, data: &[u8]) {
+pub fn MSG_WriteData(buf: &mut msg_t, data: &[u8]) -> ComResult<()> {
     for &b in data {
-        MSG_WriteByte(buf, b as c_int);
+        MSG_WriteByte(buf, b as c_int)?;
     }
+    Ok(())
 }
 
-pub fn MSG_WriteShort(sb: &mut msg_t, c: c_int) {
-    MSG_WriteBits(sb, c, 16);
+pub fn MSG_WriteShort(sb: &mut msg_t, c: c_int) -> ComResult<()> {
+    MSG_WriteBits(sb, c, 16)?;
+    Ok(())
 }
 
-pub fn MSG_WriteLong(sb: &mut msg_t, c: c_int) {
-    MSG_WriteBits(sb, c, 32);
+pub fn MSG_WriteLong(sb: &mut msg_t, c: c_int) -> ComResult<()> {
+    MSG_WriteBits(sb, c, 32)?;
+    Ok(())
 }
 
 /// A string and its NUL, bytes above 127 as '.'; too long ones as "".
-fn write_string(sb: &mut msg_t, s: &CStr, max: usize, too_long: &CStr) {
+fn write_string(sb: &mut msg_t, s: &CStr, max: usize, too_long: &CStr) -> ComResult<()> {
     let s = s.to_bytes();
     if s.len() >= max {
         print(too_long);
-        MSG_WriteByte(sb, 0);
-        return;
+        MSG_WriteByte(sb, 0)?;
+        return Ok(());
     }
     for &b in s {
-        MSG_WriteByte(sb, if b > 127 { b'.' } else { b } as c_int);
+        MSG_WriteByte(sb, if b > 127 { b'.' } else { b } as c_int)?;
     }
-    MSG_WriteByte(sb, 0);
+    MSG_WriteByte(sb, 0)?;
+    Ok(())
 }
 
-pub fn MSG_WriteString(sb: &mut msg_t, s: &CStr) {
-    write_string(sb, s, MAX_STRING_CHARS, c"MSG_WriteString: MAX_STRING_CHARS");
+pub fn MSG_WriteString(sb: &mut msg_t, s: &CStr) -> ComResult<()> {
+    write_string(sb, s, MAX_STRING_CHARS, c"MSG_WriteString: MAX_STRING_CHARS")?;
+    Ok(())
 }
 
-pub fn MSG_WriteBigString(sb: &mut msg_t, s: &CStr) {
-    write_string(sb, s, BIG_INFO_STRING, c"MSG_WriteString: BIG_INFO_STRING");
+pub fn MSG_WriteBigString(sb: &mut msg_t, s: &CStr) -> ComResult<()> {
+    write_string(sb, s, BIG_INFO_STRING, c"MSG_WriteString: BIG_INFO_STRING")?;
+    Ok(())
 }
 
 // ---- reading ----------------------------------------------------------------
 
 /// A whole-byte read, or -1 past the end of the message.
-fn read_checked(msg: &mut msg_t, bits: c_int, cast: fn(c_int) -> c_int) -> c_int {
-    let c = cast(MSG_ReadBits(msg, bits));
-    if msg.readcount > msg.cursize {
-        -1
-    } else {
-        c
-    }
+fn read_checked(msg: &mut msg_t, bits: c_int, cast: fn(c_int) -> c_int) -> ComResult<c_int> {
+    let c = cast(MSG_ReadBits(msg, bits)?);
+    Ok(if msg.readcount > msg.cursize { -1 } else { c })
 }
 
-pub fn MSG_ReadByte(msg: &mut msg_t) -> c_int {
-    read_checked(msg, 8, |c| c as u8 as c_int)
+pub fn MSG_ReadByte(msg: &mut msg_t) -> ComResult<c_int> {
+    Ok(read_checked(msg, 8, |c| c as u8 as c_int)?)
 }
 
-pub fn MSG_ReadShort(msg: &mut msg_t) -> c_int {
-    read_checked(msg, 16, |c| c as i16 as c_int)
+pub fn MSG_ReadShort(msg: &mut msg_t) -> ComResult<c_int> {
+    Ok(read_checked(msg, 16, |c| c as i16 as c_int)?)
 }
 
-pub fn MSG_ReadLong(msg: &mut msg_t) -> c_int {
-    read_checked(msg, 32, |c| c)
+pub fn MSG_ReadLong(msg: &mut msg_t) -> ComResult<c_int> {
+    Ok(read_checked(msg, 32, |c| c)?)
 }
 
 /// The C returns its strings in static buffers, valid until the next call.
@@ -332,10 +338,10 @@ fn strings() -> &'static mut MsgStrings {
 
 /// Read up to a NUL (or newline) into `out`, with '%' and optionally bytes
 /// above 127 replaced by '.'.
-fn read_string(msg: &mut msg_t, out: &mut [u8], high_to_dot: bool, newline_ends: bool) -> *mut c_char {
+fn read_string(msg: &mut msg_t, out: &mut [u8], high_to_dot: bool, newline_ends: bool) -> ComResult<*mut c_char> {
     let mut l = 0;
     loop {
-        let mut c = MSG_ReadByte(msg); // ReadByte so -1 is out of bounds
+        let mut c = MSG_ReadByte(msg)?; // ReadByte so -1 is out of bounds
         if c == -1 || c == 0 || (newline_ends && c == b'\n' as c_int) {
             break;
         }
@@ -353,32 +359,33 @@ fn read_string(msg: &mut msg_t, out: &mut [u8], high_to_dot: bool, newline_ends:
         }
     }
     out[l] = 0;
-    out.as_mut_ptr() as *mut c_char
+    Ok(out.as_mut_ptr() as *mut c_char)
 }
 
 /// The string, in a buffer valid until the next MSG_ReadString.
-pub fn MSG_ReadString(msg: &mut msg_t) -> *mut c_char {
+pub fn MSG_ReadString(msg: &mut msg_t) -> ComResult<*mut c_char> {
     // SAFETY: the engine reads messages on one thread, and no reference to
     // the buffer outlives the call
-    read_string(msg, &mut strings().string, true, false)
+    Ok(read_string(msg, &mut strings().string, true, false)?)
 }
 
 /// As MSG_ReadString, up to BIG_INFO_STRING, keeping bytes above 127.
-pub fn MSG_ReadBigString(msg: &mut msg_t) -> *mut c_char {
+pub fn MSG_ReadBigString(msg: &mut msg_t) -> ComResult<*mut c_char> {
     // SAFETY: as MSG_ReadString
-    read_string(msg, &mut strings().big_string, false, false)
+    Ok(read_string(msg, &mut strings().big_string, false, false)?)
 }
 
 /// As MSG_ReadString, ending at a newline too, keeping bytes above 127.
-pub fn MSG_ReadStringLine(msg: &mut msg_t) -> *mut c_char {
+pub fn MSG_ReadStringLine(msg: &mut msg_t) -> ComResult<*mut c_char> {
     // SAFETY: as MSG_ReadString
-    read_string(msg, &mut strings().string_line, false, true)
+    Ok(read_string(msg, &mut strings().string_line, false, true)?)
 }
 
-pub fn MSG_ReadData(msg: &mut msg_t, data: &mut [u8]) {
+pub fn MSG_ReadData(msg: &mut msg_t, data: &mut [u8]) -> ComResult<()> {
     for b in data {
-        *b = MSG_ReadByte(msg) as u8;
+        *b = MSG_ReadByte(msg)? as u8;
     }
+    Ok(())
 }
 
 // ---- deltas -------------------------------------------------------------------
@@ -395,47 +402,50 @@ static KBITMASK: [u32; 32] = {
     t
 };
 
-pub fn MSG_WriteDeltaKey(msg: &mut msg_t, key: c_int, old: c_int, new: c_int, bits: c_int) {
+pub fn MSG_WriteDeltaKey(msg: &mut msg_t, key: c_int, old: c_int, new: c_int, bits: c_int) -> ComResult<()> {
     if old == new {
-        MSG_WriteBits(msg, 0, 1);
-        return;
+        MSG_WriteBits(msg, 0, 1)?;
+        return Ok(());
     }
-    MSG_WriteBits(msg, 1, 1);
-    MSG_WriteBits(msg, new ^ key, bits);
+    MSG_WriteBits(msg, 1, 1)?;
+    MSG_WriteBits(msg, new ^ key, bits)?;
+    Ok(())
 }
 
-pub fn MSG_ReadDeltaKey(msg: &mut msg_t, key: c_int, old: c_int, bits: c_int) -> c_int {
-    if MSG_ReadBits(msg, 1) != 0 {
+pub fn MSG_ReadDeltaKey(msg: &mut msg_t, key: c_int, old: c_int, bits: c_int) -> ComResult<c_int> {
+    if MSG_ReadBits(msg, 1)? != 0 {
         // the engine passes at most 16; past the table C reads whatever follows it
         let mask = KBITMASK.get(bits as usize).copied().unwrap_or(u32::MAX);
-        MSG_ReadBits(msg, bits) ^ (key & mask as c_int)
+        Ok(MSG_ReadBits(msg, bits)? ^ (key & mask as c_int))
     } else {
-        old
+        Ok(old)
     }
 }
 
 // ---- usercmd_t ------------------------------------------------------------------
 
-fn write_command_time(msg: &mut msg_t, from: &usercmd_t, to: &usercmd_t) {
+fn write_command_time(msg: &mut msg_t, from: &usercmd_t, to: &usercmd_t) -> ComResult<()> {
     if to.serverTime.wrapping_sub(from.serverTime) < 256 {
-        MSG_WriteBits(msg, 1, 1);
-        MSG_WriteBits(msg, to.serverTime.wrapping_sub(from.serverTime), 8);
+        MSG_WriteBits(msg, 1, 1)?;
+        MSG_WriteBits(msg, to.serverTime.wrapping_sub(from.serverTime), 8)?;
     } else {
-        MSG_WriteBits(msg, 0, 1);
-        MSG_WriteBits(msg, to.serverTime, 32);
+        MSG_WriteBits(msg, 0, 1)?;
+        MSG_WriteBits(msg, to.serverTime, 32)?;
     }
+    Ok(())
 }
 
-fn read_command_time(msg: &mut msg_t, from: &usercmd_t, to: &mut usercmd_t) {
-    to.serverTime = if MSG_ReadBits(msg, 1) != 0 {
-        from.serverTime.wrapping_add(MSG_ReadBits(msg, 8))
+fn read_command_time(msg: &mut msg_t, from: &usercmd_t, to: &mut usercmd_t) -> ComResult<()> {
+    to.serverTime = if MSG_ReadBits(msg, 1)? != 0 {
+        from.serverTime.wrapping_add(MSG_ReadBits(msg, 8)?)
     } else {
-        MSG_ReadBits(msg, 32)
+        MSG_ReadBits(msg, 32)?
     };
+    Ok(())
 }
 
-pub fn MSG_WriteDeltaUsercmdKey(msg: &mut msg_t, mut key: c_int, f: &usercmd_t, t: &usercmd_t) {
-    write_command_time(msg, f, t);
+pub fn MSG_WriteDeltaUsercmdKey(msg: &mut msg_t, mut key: c_int, f: &usercmd_t, t: &usercmd_t) -> ComResult<()> {
+    write_command_time(msg, f, t)?;
     if f.angles == t.angles
         && f.forwardmove == t.forwardmove
         && f.rightmove == t.rightmove
@@ -443,33 +453,34 @@ pub fn MSG_WriteDeltaUsercmdKey(msg: &mut msg_t, mut key: c_int, f: &usercmd_t, 
         && f.buttons == t.buttons
         && f.weapon == t.weapon
     {
-        MSG_WriteBits(msg, 0, 1); // no change
-        return;
+        MSG_WriteBits(msg, 0, 1)?; // no change
+        return Ok(());
     }
     key ^= t.serverTime;
-    MSG_WriteBits(msg, 1, 1);
-    MSG_WriteDeltaKey(msg, key, f.angles[0], t.angles[0], 16);
-    MSG_WriteDeltaKey(msg, key, f.angles[1], t.angles[1], 16);
-    MSG_WriteDeltaKey(msg, key, f.angles[2], t.angles[2], 16);
-    MSG_WriteDeltaKey(msg, key, f.forwardmove as c_int, t.forwardmove as c_int, 8);
-    MSG_WriteDeltaKey(msg, key, f.rightmove as c_int, t.rightmove as c_int, 8);
-    MSG_WriteDeltaKey(msg, key, f.upmove as c_int, t.upmove as c_int, 8);
-    MSG_WriteDeltaKey(msg, key, f.buttons, t.buttons, 16);
-    MSG_WriteDeltaKey(msg, key, f.weapon as c_int, t.weapon as c_int, 8);
+    MSG_WriteBits(msg, 1, 1)?;
+    MSG_WriteDeltaKey(msg, key, f.angles[0], t.angles[0], 16)?;
+    MSG_WriteDeltaKey(msg, key, f.angles[1], t.angles[1], 16)?;
+    MSG_WriteDeltaKey(msg, key, f.angles[2], t.angles[2], 16)?;
+    MSG_WriteDeltaKey(msg, key, f.forwardmove as c_int, t.forwardmove as c_int, 8)?;
+    MSG_WriteDeltaKey(msg, key, f.rightmove as c_int, t.rightmove as c_int, 8)?;
+    MSG_WriteDeltaKey(msg, key, f.upmove as c_int, t.upmove as c_int, 8)?;
+    MSG_WriteDeltaKey(msg, key, f.buttons, t.buttons, 16)?;
+    MSG_WriteDeltaKey(msg, key, f.weapon as c_int, t.weapon as c_int, 8)?;
+    Ok(())
 }
 
-pub fn MSG_ReadDeltaUsercmdKey(msg: &mut msg_t, mut key: c_int, f: &usercmd_t, t: &mut usercmd_t) {
-    read_command_time(msg, f, t);
-    if MSG_ReadBits(msg, 1) != 0 {
+pub fn MSG_ReadDeltaUsercmdKey(msg: &mut msg_t, mut key: c_int, f: &usercmd_t, t: &mut usercmd_t) -> ComResult<()> {
+    read_command_time(msg, f, t)?;
+    if MSG_ReadBits(msg, 1)? != 0 {
         key ^= t.serverTime;
-        t.angles[0] = MSG_ReadDeltaKey(msg, key, f.angles[0], 16);
-        t.angles[1] = MSG_ReadDeltaKey(msg, key, f.angles[1], 16);
-        t.angles[2] = MSG_ReadDeltaKey(msg, key, f.angles[2], 16);
-        t.forwardmove = MSG_ReadDeltaKey(msg, key, f.forwardmove as c_int, 8) as _;
-        t.rightmove = MSG_ReadDeltaKey(msg, key, f.rightmove as c_int, 8) as _;
-        t.upmove = MSG_ReadDeltaKey(msg, key, f.upmove as c_int, 8) as _;
-        t.buttons = MSG_ReadDeltaKey(msg, key, f.buttons, 16);
-        t.weapon = MSG_ReadDeltaKey(msg, key, f.weapon as c_int, 8) as _;
+        t.angles[0] = MSG_ReadDeltaKey(msg, key, f.angles[0], 16)?;
+        t.angles[1] = MSG_ReadDeltaKey(msg, key, f.angles[1], 16)?;
+        t.angles[2] = MSG_ReadDeltaKey(msg, key, f.angles[2], 16)?;
+        t.forwardmove = MSG_ReadDeltaKey(msg, key, f.forwardmove as c_int, 8)? as _;
+        t.rightmove = MSG_ReadDeltaKey(msg, key, f.rightmove as c_int, 8)? as _;
+        t.upmove = MSG_ReadDeltaKey(msg, key, f.upmove as c_int, 8)? as _;
+        t.buttons = MSG_ReadDeltaKey(msg, key, f.buttons, 16)?;
+        t.weapon = MSG_ReadDeltaKey(msg, key, f.weapon as c_int, 8)? as _;
     } else {
         t.angles = f.angles;
         t.forwardmove = f.forwardmove;
@@ -478,6 +489,7 @@ pub fn MSG_ReadDeltaUsercmdKey(msg: &mut msg_t, mut key: c_int, f: &usercmd_t, t
         t.buttons = f.buttons;
         t.weapon = f.weapon;
     }
+    Ok(())
 }
 
 // ---- entityState_t and playerState_t ----------------------------------------------
@@ -656,44 +668,45 @@ fn small_int(full: f32) -> Option<c_int> {
 }
 
 /// Write the changed fields up to `lc`; entities send zeros in one bit.
-fn write_fields(msg: &mut msg_t, fields: &[NetField], from: &[c_int], to: &[c_int], zero_bit: bool) {
+fn write_fields(msg: &mut msg_t, fields: &[NetField], from: &[c_int], to: &[c_int], zero_bit: bool) -> ComResult<()> {
     for f in fields {
         let to_v = f.get(to);
         if f.get(from) == to_v {
-            MSG_WriteBits(msg, 0, 1); // no change
+            MSG_WriteBits(msg, 0, 1)?; // no change
             continue;
         }
-        MSG_WriteBits(msg, 1, 1); // changed
+        MSG_WriteBits(msg, 1, 1)?; // changed
         if f.bits == 0 {
             let full = f32::from_bits(to_v as u32);
             if zero_bit {
                 if full == 0.0 {
-                    MSG_WriteBits(msg, 0, 1);
+                    MSG_WriteBits(msg, 0, 1)?;
                     continue;
                 }
-                MSG_WriteBits(msg, 1, 1);
+                MSG_WriteBits(msg, 1, 1)?;
             }
             match small_int(full) {
                 Some(biased) => {
-                    MSG_WriteBits(msg, 0, 1);
-                    MSG_WriteBits(msg, biased, FLOAT_INT_BITS);
+                    MSG_WriteBits(msg, 0, 1)?;
+                    MSG_WriteBits(msg, biased, FLOAT_INT_BITS)?;
                 }
                 None => {
-                    MSG_WriteBits(msg, 1, 1);
-                    MSG_WriteBits(msg, to_v, 32);
+                    MSG_WriteBits(msg, 1, 1)?;
+                    MSG_WriteBits(msg, to_v, 32)?;
                 }
             }
         } else {
             if zero_bit {
                 if to_v == 0 {
-                    MSG_WriteBits(msg, 0, 1);
+                    MSG_WriteBits(msg, 0, 1)?;
                     continue;
                 }
-                MSG_WriteBits(msg, 1, 1);
+                MSG_WriteBits(msg, 1, 1)?;
             }
-            MSG_WriteBits(msg, to_v, f.bits);
+            MSG_WriteBits(msg, to_v, f.bits)?;
         }
     }
+    Ok(())
 }
 
 /// Read the fields up to `lc` (from the wire) over `to`, copying the rest
@@ -706,7 +719,7 @@ fn read_fields(
     to: &mut [c_int],
     zero_bit: bool,
     show: bool,
-) {
+) -> ComResult<()> {
     let fmt = |f: &NetField, conv: &CStr, v: c_int, float: bool| {
         if show {
             // SAFETY: the format takes a string and an int or a double
@@ -723,22 +736,22 @@ fn read_fields(
     let lc = (lc.max(0) as usize).min(fields.len());
     for f in &fields[..lc] {
         let i = f.offset / 4;
-        if MSG_ReadBits(msg, 1) == 0 {
+        if MSG_ReadBits(msg, 1)? == 0 {
             to[i] = from[i];
-        } else if zero_bit && MSG_ReadBits(msg, 1) == 0 {
+        } else if zero_bit && MSG_ReadBits(msg, 1)? == 0 {
             to[i] = 0; // 0.0 has the same bits
         } else if f.bits == 0 {
-            if MSG_ReadBits(msg, 1) == 0 {
+            if MSG_ReadBits(msg, 1)? == 0 {
                 // integral float
-                let trunc = MSG_ReadBits(msg, FLOAT_INT_BITS) - FLOAT_INT_BIAS;
+                let trunc = MSG_ReadBits(msg, FLOAT_INT_BITS)? - FLOAT_INT_BIAS;
                 to[i] = (trunc as f32).to_bits() as c_int;
                 fmt(f, c"%s:%i ", trunc, false);
             } else {
-                to[i] = MSG_ReadBits(msg, 32);
+                to[i] = MSG_ReadBits(msg, 32)?;
                 fmt(f, c"", to[i], true);
             }
         } else {
-            to[i] = MSG_ReadBits(msg, f.bits);
+            to[i] = MSG_ReadBits(msg, f.bits)?;
             fmt(f, c"%s:%i ", to[i], false);
         }
     }
@@ -746,22 +759,28 @@ fn read_fields(
         let i = f.offset / 4;
         to[i] = from[i];
     }
+    Ok(())
 }
 
 /// Write an entity's changes from `from`; no `to` removes it. Without
 /// `force`, an unchanged entity writes nothing.
-pub fn MSG_WriteDeltaEntity(msg: &mut msg_t, from: Option<&entityState_t>, to: Option<&entityState_t>, force: bool) {
+pub fn MSG_WriteDeltaEntity(
+    msg: &mut msg_t,
+    from: Option<&entityState_t>,
+    to: Option<&entityState_t>,
+    force: bool,
+) -> ComResult<()> {
     let fields = &ENTITY_STATE_FIELDS;
     let Some(to) = to else {
         if let Some(from) = from {
-            MSG_WriteBits(msg, from.number, GENTITYNUM_BITS);
-            MSG_WriteBits(msg, 1, 1);
+            MSG_WriteBits(msg, from.number, GENTITYNUM_BITS)?;
+            MSG_WriteBits(msg, 1, 1)?;
         }
-        return;
+        return Ok(());
     };
     if to.number < 0 || to.number >= MAX_GENTITIES {
         // SAFETY: the format takes one int
-        unsafe { com_error!(ERR_FATAL, c"MSG_WriteDeltaEntity: Bad entity number: %i".as_ptr(), to.number) };
+        return com_err!(ERR_FATAL, c"MSG_WriteDeltaEntity: Bad entity number: %i".as_ptr(), to.number);
     }
     // a NULL from with a non-NULL to is a crash in the C
     let from = from.expect("MSG_WriteDeltaEntity: no from");
@@ -769,18 +788,19 @@ pub fn MSG_WriteDeltaEntity(msg: &mut msg_t, from: Option<&entityState_t>, to: O
     let lc = last_change(fields, fw, tw);
     if lc == 0 {
         if !force {
-            return; // nothing at all
+            return Ok(()); // nothing at all
         }
-        MSG_WriteBits(msg, to.number, GENTITYNUM_BITS);
-        MSG_WriteBits(msg, 0, 1); // not removed
-        MSG_WriteBits(msg, 0, 1); // no delta
-        return;
+        MSG_WriteBits(msg, to.number, GENTITYNUM_BITS)?;
+        MSG_WriteBits(msg, 0, 1)?; // not removed
+        MSG_WriteBits(msg, 0, 1)?; // no delta
+        return Ok(());
     }
-    MSG_WriteBits(msg, to.number, GENTITYNUM_BITS);
-    MSG_WriteBits(msg, 0, 1); // not removed
-    MSG_WriteBits(msg, 1, 1); // we have a delta
-    MSG_WriteByte(msg, lc as c_int);
-    write_fields(msg, &fields[..lc], fw, tw, true);
+    MSG_WriteBits(msg, to.number, GENTITYNUM_BITS)?;
+    MSG_WriteBits(msg, 0, 1)?; // not removed
+    MSG_WriteBits(msg, 1, 1)?; // we have a delta
+    MSG_WriteByte(msg, lc as c_int)?;
+    write_fields(msg, &fields[..lc], fw, tw, true)?;
+    Ok(())
 }
 
 /// The bit position for cl_shownet's sizes.
@@ -794,43 +814,49 @@ fn bit_position(m: &msg_t) -> c_int {
 
 /// Read entity `number`'s changes from `from`. A removed entity gets
 /// number MAX_GENTITIES - 1.
-pub fn MSG_ReadDeltaEntity(msg: &mut msg_t, from: &entityState_t, to: &mut entityState_t, number: c_int) {
+pub fn MSG_ReadDeltaEntity(
+    msg: &mut msg_t,
+    from: &entityState_t,
+    to: &mut entityState_t,
+    number: c_int,
+) -> ComResult<()> {
     if !(0..MAX_GENTITIES).contains(&number) {
         // SAFETY: the format takes one int
-        unsafe { com_error!(ERR_DROP, c"Bad delta entity number: %i".as_ptr(), number) };
+        return com_err!(ERR_DROP, c"Bad delta entity number: %i".as_ptr(), number);
     }
     let start_bit = bit_position(msg);
     let show = shownet() >= 2 || shownet() == -1;
 
     // a remove
-    if MSG_ReadBits(msg, 1) == 1 {
+    if MSG_ReadBits(msg, 1)? == 1 {
         *to = entityState_t::default();
         to.number = MAX_GENTITIES - 1;
         if show {
             // SAFETY: the format takes two ints
             unsafe { com_printf!(c"%3i: #%-3i remove\n".as_ptr(), msg.readcount, number) };
         }
-        return;
+        return Ok(());
     }
     // no delta
-    if MSG_ReadBits(msg, 1) == 0 {
+    if MSG_ReadBits(msg, 1)? == 0 {
         *to = *from;
         to.number = number;
-        return;
+        return Ok(());
     }
 
-    let lc = MSG_ReadByte(msg);
+    let lc = MSG_ReadByte(msg)?;
     if show {
         // the C prints the number `to` had before
         // SAFETY: the format takes two ints
         unsafe { com_printf!(c"%3i: #%-3i ".as_ptr(), msg.readcount, to.number) };
     }
     to.number = number;
-    read_fields(msg, &ENTITY_STATE_FIELDS, lc, from.words(), to.words_mut(), true, show);
+    read_fields(msg, &ENTITY_STATE_FIELDS, lc, from.words(), to.words_mut(), true, show)?;
     if show {
         // SAFETY: the format takes one int
         unsafe { com_printf!(c" (%i bits)\n".as_ptr(), bit_position(msg) - start_bit) };
     }
+    Ok(())
 }
 
 /// Which of 16 array entries differ, as a bit mask.
@@ -839,15 +865,15 @@ fn changed_bits(from: &[c_int], to: &[c_int]) -> c_int {
 }
 
 /// Write a player's changes from `from` (None: from all zeros).
-pub fn MSG_WriteDeltaPlayerstate(msg: &mut msg_t, from: Option<&playerState_t>, to: &playerState_t) {
+pub fn MSG_WriteDeltaPlayerstate(msg: &mut msg_t, from: Option<&playerState_t>, to: &playerState_t) -> ComResult<()> {
     let fields = &PLAYER_STATE_FIELDS;
     let dummy = playerState_t::default();
     let from = from.unwrap_or(&dummy);
     let (fw, tw) = (from.words(), to.words());
 
     let lc = last_change(fields, fw, tw);
-    MSG_WriteByte(msg, lc as c_int);
-    write_fields(msg, &fields[..lc], fw, tw, false);
+    MSG_WriteByte(msg, lc as c_int)?;
+    write_fields(msg, &fields[..lc], fw, tw, false)?;
 
     // the arrays
     let statsbits = changed_bits(&from.stats, &to.stats);
@@ -855,10 +881,10 @@ pub fn MSG_WriteDeltaPlayerstate(msg: &mut msg_t, from: Option<&playerState_t>, 
     let ammobits = changed_bits(&from.ammo, &to.ammo);
     let powerupbits = changed_bits(&from.powerups, &to.powerups);
     if statsbits == 0 && persistantbits == 0 && ammobits == 0 && powerupbits == 0 {
-        MSG_WriteBits(msg, 0, 1); // no change
-        return;
+        MSG_WriteBits(msg, 0, 1)?; // no change
+        return Ok(());
     }
-    MSG_WriteBits(msg, 1, 1); // changed
+    MSG_WriteBits(msg, 1, 1)?; // changed
     for (bits, values, long) in [
         (statsbits, &to.stats, false),
         (persistantbits, &to.persistant, false),
@@ -866,25 +892,30 @@ pub fn MSG_WriteDeltaPlayerstate(msg: &mut msg_t, from: Option<&playerState_t>, 
         (powerupbits, &to.powerups, true),
     ] {
         if bits == 0 {
-            MSG_WriteBits(msg, 0, 1); // no change
+            MSG_WriteBits(msg, 0, 1)?; // no change
             continue;
         }
-        MSG_WriteBits(msg, 1, 1); // changed
-        MSG_WriteShort(msg, bits);
+        MSG_WriteBits(msg, 1, 1)?; // changed
+        MSG_WriteShort(msg, bits)?;
         for (i, &v) in values.iter().enumerate().take(16) {
             if bits & (1 << i) != 0 {
                 if long {
-                    MSG_WriteLong(msg, v);
+                    MSG_WriteLong(msg, v)?;
                 } else {
-                    MSG_WriteShort(msg, v);
+                    MSG_WriteShort(msg, v)?;
                 }
             }
         }
     }
+    Ok(())
 }
 
 /// Read a player's changes from `from` (None: from all zeros).
-pub fn MSG_ReadDeltaPlayerstate(msg: &mut msg_t, from: Option<&playerState_t>, to: &mut playerState_t) {
+pub fn MSG_ReadDeltaPlayerstate(
+    msg: &mut msg_t,
+    from: Option<&playerState_t>,
+    to: &mut playerState_t,
+) -> ComResult<()> {
     let dummy = playerState_t::default();
     let from = from.unwrap_or(&dummy);
     *to = *from;
@@ -896,27 +927,27 @@ pub fn MSG_ReadDeltaPlayerstate(msg: &mut msg_t, from: Option<&playerState_t>, t
         unsafe { com_printf!(c"%3i: playerstate ".as_ptr(), msg.readcount) };
     }
 
-    let lc = MSG_ReadByte(msg);
-    read_fields(msg, &PLAYER_STATE_FIELDS, lc, from.words(), to.words_mut(), false, show);
+    let lc = MSG_ReadByte(msg)?;
+    read_fields(msg, &PLAYER_STATE_FIELDS, lc, from.words(), to.words_mut(), false, show)?;
 
     // the arrays
-    if MSG_ReadBits(msg, 1) != 0 {
+    if MSG_ReadBits(msg, 1)? != 0 {
         for (name, values, long) in [
             (c"PS_STATS ", &mut to.stats, false),
             (c"PS_PERSISTANT ", &mut to.persistant, false),
             (c"PS_AMMO ", &mut to.ammo, false),
             (c"PS_POWERUPS ", &mut to.powerups, true),
         ] {
-            if MSG_ReadBits(msg, 1) == 0 {
+            if MSG_ReadBits(msg, 1)? == 0 {
                 continue;
             }
             if shownet() == 4 {
                 print(name);
             }
-            let bits = MSG_ReadShort(msg);
+            let bits = MSG_ReadShort(msg)?;
             for (i, v) in values.iter_mut().enumerate().take(16) {
                 if bits & (1 << i) != 0 {
-                    *v = if long { MSG_ReadLong(msg) } else { MSG_ReadShort(msg) };
+                    *v = if long { MSG_ReadLong(msg)? } else { MSG_ReadShort(msg)? };
                 }
             }
         }
@@ -926,6 +957,7 @@ pub fn MSG_ReadDeltaPlayerstate(msg: &mut msg_t, from: Option<&playerState_t>, t
         // SAFETY: the format takes one int
         unsafe { com_printf!(c" (%i bits)\n".as_ptr(), bit_position(msg) - start_bit) };
     }
+    Ok(())
 }
 
 /// The changeVectors command: id's field-change counts, which 1.32 never

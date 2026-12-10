@@ -195,7 +195,7 @@ pub unsafe fn Con_Dump_f() -> ComResult<()> {
 
     com_printf!(c!("Dumped console text to %s.\n"), Cmd_Argv(1));
 
-    let f: fileHandle_t = FS_FOpenFileWrite(Cmd_Argv(1));
+    let f: fileHandle_t = FS_FOpenFileWrite(Cmd_Argv(1))?;
     if f == 0 {
         com_printf!(c!("ERROR: couldn't open.\n"));
         return Ok(());
@@ -204,10 +204,10 @@ pub unsafe fn Con_Dump_f() -> ComResult<()> {
     // the lines are taken first: FS_Write can print, into the console
     let lines = dump_lines(&CON.get().con);
     for line in &lines {
-        FS_Write(line.as_ptr() as *const _, line.len() as c_int, f);
+        FS_Write(line.as_ptr() as *const _, line.len() as c_int, f)?;
     }
 
-    FS_FCloseFile(f);
+    FS_FCloseFile(f)?;
     Ok(())
 }
 
@@ -357,11 +357,11 @@ pub fn Con_CheckResize(con: &mut console_t) {
 Con_Init
 ================
 */
-pub unsafe fn Con_Init() {
+pub unsafe fn Con_Init() -> ComResult<()> {
     let mut i: c_int;
 
-    con_notifytime.set(CvarRef::from_ptr(Cvar_Get(c!("con_notifytime"), c!("3"), 0)));
-    con_conspeed.set(CvarRef::from_ptr(Cvar_Get(c!("scr_conspeed"), c!("3"), 0)));
+    con_notifytime.set(CvarRef::from_ptr(Cvar_Get(c!("con_notifytime"), c!("3"), 0)?));
+    con_conspeed.set(CvarRef::from_ptr(Cvar_Get(c!("scr_conspeed"), c!("3"), 0)?));
 
     let k = KEYS.get();
     let width = CON.get().g_console_field_width;
@@ -381,6 +381,7 @@ pub unsafe fn Con_Init() {
     cmd_add_command(c!("messagemode4"), Some(Con_MessageMode4_f));
     cmd_add_command(c!("clear"), Some(Con_Clear_f));
     cmd_add_command(c!("condump"), Some(Con_Dump_f));
+    Ok(())
 }
 
 /*
@@ -534,11 +535,11 @@ Con_DrawInput
 Draw the editline after a ] prompt
 ================
 */
-pub unsafe fn Con_DrawInput(con: &mut console_t) {
+pub unsafe fn Con_DrawInput(con: &mut console_t) -> ComResult<()> {
     let y: c_int;
 
     if client!().cls.state != CA_DISCONNECTED && (client!().cls.keyCatchers & KEYCATCH_CONSOLE) == 0 {
-        return;
+        return Ok(());
     }
 
     y = con.vislines.wrapping_sub(SMALLCHAR_HEIGHT * 2);
@@ -555,7 +556,8 @@ pub unsafe fn Con_DrawInput(con: &mut console_t) {
         y,
         SCREEN_WIDTH - 3 * SMALLCHAR_WIDTH,
         QTRUE,
-    );
+    )?;
+    Ok(())
 }
 
 /*
@@ -565,7 +567,7 @@ Con_DrawNotify
 Draws the last few lines of output transparently over the game top
 ================
 */
-pub unsafe fn Con_DrawNotify(con: &mut console_t) {
+pub unsafe fn Con_DrawNotify(con: &mut console_t) -> ComResult<()> {
     let mut x: c_int;
     let mut v: c_int;
     let mut text: *const c_short;
@@ -627,7 +629,7 @@ pub unsafe fn Con_DrawNotify(con: &mut console_t) {
     (client!().re.SetColor.unwrap())(null());
 
     if (client!().cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME)) != 0 {
-        return;
+        return Ok(());
     }
 
     // draw the chat line
@@ -648,11 +650,12 @@ pub unsafe fn Con_DrawNotify(con: &mut console_t) {
             v,
             SCREEN_WIDTH - (skip + 1) * BIGCHAR_WIDTH,
             QTRUE,
-        );
+        )?;
 
         v = v.wrapping_add(BIGCHAR_HEIGHT);
     }
     let _ = v;
+    Ok(())
 }
 
 /*
@@ -662,7 +665,7 @@ Con_DrawSolidConsole
 Draws the console with the solid background
 ================
 */
-pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) {
+pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) -> ComResult<()> {
     let mut i: c_int;
     let mut x: c_int;
     let mut y: c_int;
@@ -676,7 +679,7 @@ pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) {
 
     lines = c_ftoi(client!().cls.glconfig.vidHeight as f32 * frac);
     if lines <= 0 {
-        return;
+        return Ok(());
     }
 
     if lines > client!().cls.glconfig.vidHeight {
@@ -776,9 +779,10 @@ pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) {
     }
 
     // draw the input prompt, user text, and cursor if desired
-    Con_DrawInput(con);
+    Con_DrawInput(con)?;
 
     (client!().re.SetColor.unwrap())(null());
+    Ok(())
 }
 
 /*
@@ -786,7 +790,7 @@ pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) {
 Con_DrawConsole
 ==================
 */
-pub unsafe fn Con_DrawConsole() {
+pub unsafe fn Con_DrawConsole() -> ComResult<()> {
     let con = &mut CON.get().con;
     // check for console width changes from a vid mode change
     Con_CheckResize(con);
@@ -794,19 +798,20 @@ pub unsafe fn Con_DrawConsole() {
     // if disconnected, render console full screen
     if client!().cls.state == CA_DISCONNECTED {
         if (client!().cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME)) == 0 {
-            Con_DrawSolidConsole(con, 1.0);
-            return;
+            Con_DrawSolidConsole(con, 1.0)?;
+            return Ok(());
         }
     }
 
     if con.displayFrac != 0.0 {
-        Con_DrawSolidConsole(con, con.displayFrac);
+        Con_DrawSolidConsole(con, con.displayFrac)?;
     } else {
         // draw notify lines
         if client!().cls.state == CA_ACTIVE {
-            Con_DrawNotify(con);
+            Con_DrawNotify(con)?;
         }
     }
+    Ok(())
 }
 
 //================================================================

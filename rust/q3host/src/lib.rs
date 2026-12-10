@@ -124,7 +124,7 @@ pub trait Client: Sync {
     /// CL_MouseEvent
     unsafe fn mouse_event(&self, dx: c_int, dy: c_int, time: c_int) -> ComResult<()>;
     /// CL_JoystickEvent
-    unsafe fn joystick_event(&self, axis: c_int, value: c_int, time: c_int);
+    unsafe fn joystick_event(&self, axis: c_int, value: c_int, time: c_int) -> ComResult<()>;
     /// CL_PacketEvent
     unsafe fn packet_event(&self, from: netadr_t, msg: *mut msg_t) -> ComResult<()>;
     /// CL_InitKeyCommands
@@ -138,11 +138,11 @@ pub trait Client: Sync {
     /// CL_ShutdownUI
     unsafe fn shutdown_ui(&self) -> ComResult<()>;
     /// CIN_CloseAllVideos
-    unsafe fn cin_close_all_videos(&self);
+    unsafe fn cin_close_all_videos(&self) -> ComResult<()>;
     /// UI_usesUniqueCDKey
     unsafe fn ui_uses_unique_cd_key(&self) -> ComResult<bool>;
     /// Key_WriteBindings
-    unsafe fn key_write_bindings(&self, f: fileHandle_t);
+    unsafe fn key_write_bindings(&self, f: fileHandle_t) -> ComResult<()>;
     /// CL_GameCommand
     unsafe fn game_command(&self) -> ComResult<bool>;
     /// UI_GameCommand
@@ -170,7 +170,7 @@ pub trait Server: Sync {
     /// SV_GameCommand
     unsafe fn game_command(&self) -> ComResult<bool>;
     /// BotDrawDebugPolygons (sv_bot.c), for CM_DrawDebugSurface
-    unsafe fn bot_draw_debug_polygons(&self, draw_poly: DrawPoly, value: c_int);
+    unsafe fn bot_draw_debug_polygons(&self, draw_poly: DrawPoly, value: c_int) -> ComResult<()>;
 
     // The server's botlib's script parser (botlib_export->PC_*), which the
     // client's cgame and ui system calls use

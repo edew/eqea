@@ -249,14 +249,14 @@ pub unsafe fn Cmd_Exec_f() -> ComResult<()> {
     Q_strncpyz(filename.as_mut_ptr(), Cmd_Argv(1), MAX_QPATH as c_int);
     COM_DefaultExtension(filename.as_mut_ptr(), MAX_QPATH as c_int, c!(".cfg"));
     let mut f: *mut c_void = null_mut();
-    FS_ReadFile(filename.as_ptr(), &mut f);
+    FS_ReadFile(filename.as_ptr(), &mut f)?;
     if f.is_null() {
         com_printf!(c!("couldn't exec %s\n"), Cmd_Argv(1));
         return Ok(());
     }
     com_printf!(c!("execing %s\n"), Cmd_Argv(1));
     Cbuf_InsertText(f as *const c_char);
-    FS_FreeFile(f);
+    FS_FreeFile(f)?;
     Ok(())
 }
 
@@ -508,7 +508,7 @@ pub unsafe fn Cmd_ExecuteString(text: *const c_char) -> ComResult<()> {
         }
     }
 
-    if Cvar_Command() != 0 {
+    if Cvar_Command()? != 0 {
         return Ok(());
     }
     let running = |c: &CvarCell| c.try_get().is_some_and(|c| c.integer() != 0);

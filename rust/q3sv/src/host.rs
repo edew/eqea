@@ -35,7 +35,7 @@ impl qcommon::host::Server for Sv {
     unsafe fn game_command(&self) -> ComResult<bool> {
         Ok(sv_game::SV_GameCommand()? != 0)
     }
-    unsafe fn bot_draw_debug_polygons(&self, draw_poly: qcommon::host::DrawPoly, value: c_int) {
+    unsafe fn bot_draw_debug_polygons(&self, draw_poly: qcommon::host::DrawPoly, value: c_int) -> ComResult<()> {
         sv_bot::BotDrawDebugPolygons(draw_poly, value)
     }
     unsafe fn pc_add_global_define(&self, string: *mut c_char) -> c_int {

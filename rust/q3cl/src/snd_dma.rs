@@ -34,6 +34,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::com_err;
 use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_uint, c_void};
@@ -206,29 +207,29 @@ unsafe fn sound_info_f(snd: &mut Sound) {
     com_printf!(c!("----------------------\n"));
 }
 
-pub unsafe fn S_Init() {
+pub unsafe fn S_Init() -> ComResult<()> {
     init(SOUND.get())
 }
 
-unsafe fn init(snd: &mut Sound) {
+unsafe fn init(snd: &mut Sound) -> ComResult<()> {
     com_printf!(c!("\n------- sound initialization -------\n"));
 
-    s_volume.set(CvarRef::from_ptr(Cvar_Get(c!("s_volume"), c!("0.8"), CVAR_ARCHIVE as c_int)));
-    s_musicVolume.set(CvarRef::from_ptr(Cvar_Get(c!("s_musicvolume"), c!("0.25"), CVAR_ARCHIVE as c_int)));
-    s_separation.set(CvarRef::from_ptr(Cvar_Get(c!("s_separation"), c!("0.5"), CVAR_ARCHIVE as c_int)));
-    s_doppler.set(CvarRef::from_ptr(Cvar_Get(c!("s_doppler"), c!("1"), CVAR_ARCHIVE as c_int)));
-    s_khz.set(CvarRef::from_ptr(Cvar_Get(c!("s_khz"), c!("22"), CVAR_ARCHIVE as c_int)));
-    s_mixahead.set(CvarRef::from_ptr(Cvar_Get(c!("s_mixahead"), c!("0.2"), CVAR_ARCHIVE as c_int)));
+    s_volume.set(CvarRef::from_ptr(Cvar_Get(c!("s_volume"), c!("0.8"), CVAR_ARCHIVE as c_int)?));
+    s_musicVolume.set(CvarRef::from_ptr(Cvar_Get(c!("s_musicvolume"), c!("0.25"), CVAR_ARCHIVE as c_int)?));
+    s_separation.set(CvarRef::from_ptr(Cvar_Get(c!("s_separation"), c!("0.5"), CVAR_ARCHIVE as c_int)?));
+    s_doppler.set(CvarRef::from_ptr(Cvar_Get(c!("s_doppler"), c!("1"), CVAR_ARCHIVE as c_int)?));
+    s_khz.set(CvarRef::from_ptr(Cvar_Get(c!("s_khz"), c!("22"), CVAR_ARCHIVE as c_int)?));
+    s_mixahead.set(CvarRef::from_ptr(Cvar_Get(c!("s_mixahead"), c!("0.2"), CVAR_ARCHIVE as c_int)?));
 
-    s_mixPreStep.set(CvarRef::from_ptr(Cvar_Get(c!("s_mixPreStep"), c!("0.05"), CVAR_ARCHIVE as c_int)));
-    s_show.set(CvarRef::from_ptr(Cvar_Get(c!("s_show"), c!("0"), CVAR_CHEAT as c_int)));
-    s_testsound.set(CvarRef::from_ptr(Cvar_Get(c!("s_testsound"), c!("0"), CVAR_CHEAT as c_int)));
+    s_mixPreStep.set(CvarRef::from_ptr(Cvar_Get(c!("s_mixPreStep"), c!("0.05"), CVAR_ARCHIVE as c_int)?));
+    s_show.set(CvarRef::from_ptr(Cvar_Get(c!("s_show"), c!("0"), CVAR_CHEAT as c_int)?));
+    s_testsound.set(CvarRef::from_ptr(Cvar_Get(c!("s_testsound"), c!("0"), CVAR_CHEAT as c_int)?));
 
-    let cv = Cvar_Get(c!("s_initsound"), c!("1"), 0);
+    let cv = Cvar_Get(c!("s_initsound"), c!("1"), 0)?;
     if (*cv).integer == 0 {
         com_printf!(c!("not initializing.\n"));
         com_printf!(c!("------------------------------------\n"));
-        return;
+        return Ok(());
     }
 
     cmd_add_command(c!("play"), Some(S_Play_f));
@@ -250,10 +251,11 @@ unsafe fn init(snd: &mut Sound) {
         snd.s_soundtime = 0;
         snd.s_paintedtime = 0;
 
-        stop_all_sounds(snd);
+        stop_all_sounds(snd)?;
 
         sound_info_f(snd);
     }
+    Ok(())
 }
 
 pub unsafe fn S_ChannelFree(snd: &mut Sound, v: *mut channel_t) {
@@ -262,14 +264,14 @@ pub unsafe fn S_ChannelFree(snd: &mut Sound, v: *mut channel_t) {
     snd.freelist = v;
 }
 
-pub unsafe fn S_ChannelMalloc(snd: &mut Sound) -> *mut channel_t {
+pub unsafe fn S_ChannelMalloc(snd: &mut Sound) -> ComResult<*mut channel_t> {
     if snd.freelist.is_null() {
-        return null_mut();
+        return Ok(null_mut());
     }
     let v = snd.freelist;
     snd.freelist = *(snd.freelist as *mut *mut channel_t);
-    (*v).allocTime = Com_Milliseconds();
-    v
+    (*v).allocTime = Com_Milliseconds()?;
+    Ok(v)
 }
 
 pub unsafe fn S_ChannelSetup(snd: &mut Sound) {
@@ -339,16 +341,16 @@ pub unsafe fn S_HashSFXName(name: *const c_char) -> c_int {
 }
 
 /// Will allocate a new sfx if it isn't found
-pub unsafe fn S_FindName(snd: &mut Sound, name: *const c_char) -> *mut sfx_t {
+pub unsafe fn S_FindName(snd: &mut Sound, name: *const c_char) -> ComResult<*mut sfx_t> {
     if name.is_null() {
-        com_error!(ERR_FATAL as c_int, c!("S_FindName: NULL\n"));
+        return com_err!(ERR_FATAL as c_int, c!("S_FindName: NULL\n"));
     }
     if *name == 0 {
-        com_error!(ERR_FATAL as c_int, c!("S_FindName: empty name\n"));
+        return com_err!(ERR_FATAL as c_int, c!("S_FindName: empty name\n"));
     }
 
     if strlen(name) >= MAX_QPATH as usize {
-        com_error!(ERR_FATAL as c_int, c!("Sound name too long: %s"), name);
+        return com_err!(ERR_FATAL as c_int, c!("Sound name too long: %s"), name);
     }
 
     let hash = S_HashSFXName(name);
@@ -357,7 +359,7 @@ pub unsafe fn S_FindName(snd: &mut Sound, name: *const c_char) -> *mut sfx_t {
     // see if already loaded
     while !sfx.is_null() {
         if Q_stricmp((*sfx).soundName.as_ptr(), name) == 0 {
-            return sfx;
+            return Ok(sfx);
         }
         sfx = (*sfx).next;
     }
@@ -373,7 +375,7 @@ pub unsafe fn S_FindName(snd: &mut Sound, name: *const c_char) -> *mut sfx_t {
 
     if i == snd.s_numSfx {
         if snd.s_numSfx == MAX_SFX as c_int {
-            com_error!(ERR_FATAL as c_int, c!("S_FindName: out of sfx_t"));
+            return com_err!(ERR_FATAL as c_int, c!("S_FindName: out of sfx_t"));
         }
         snd.s_numSfx += 1;
     }
@@ -385,83 +387,86 @@ pub unsafe fn S_FindName(snd: &mut Sound, name: *const c_char) -> *mut sfx_t {
     (*sfx).next = snd.sfxHash[hash as usize];
     snd.sfxHash[hash as usize] = sfx;
 
-    sfx
+    Ok(sfx)
 }
 
 /// Disables sounds until the next S_BeginRegistration. This is called when
 /// the hunk is cleared and the sounds are no longer valid.
-pub unsafe fn S_DisableSounds() {
+pub unsafe fn S_DisableSounds() -> ComResult<()> {
     disable_sounds(SOUND.get())
 }
 
-unsafe fn disable_sounds(snd: &mut Sound) {
-    stop_all_sounds(snd);
+unsafe fn disable_sounds(snd: &mut Sound) -> ComResult<()> {
+    stop_all_sounds(snd)?;
     snd.s_soundMuted = 1;
+    Ok(())
 }
 
-pub unsafe fn S_BeginRegistration() {
+pub unsafe fn S_BeginRegistration() -> ComResult<()> {
     begin_registration(SOUND.get())
 }
 
-unsafe fn begin_registration(snd: &mut Sound) {
+unsafe fn begin_registration(snd: &mut Sound) -> ComResult<()> {
     snd.s_soundMuted = 0; // we can play again
 
     if snd.s_numSfx == 0 {
-        SND_setup(&mut snd.mem);
+        SND_setup(&mut snd.mem)?;
 
         snd.s_numSfx = 0;
         Com_Memset(addr_of_mut!(snd.s_knownSfx) as *mut c_void, 0, size_of::<[sfx_t; MAX_SFX]>());
         Com_Memset(addr_of_mut!(snd.sfxHash) as *mut c_void, 0, size_of::<*mut sfx_t>() * LOOP_HASH);
 
-        register_sound(snd, c!("sound/feedback/hit.wav"), 0); // changed to a sound in baseq3
+        register_sound(snd, c!("sound/feedback/hit.wav"), 0)?; // changed to a sound in baseq3
     }
+    Ok(())
 }
 
 /// Creates a default buzz sound if the file can't be loaded
-pub unsafe fn S_RegisterSound(name: *const c_char, _compressed: c_int) -> sfxHandle_t {
-    register_sound(SOUND.get(), name, _compressed)
+pub unsafe fn S_RegisterSound(name: *const c_char, _compressed: c_int) -> ComResult<sfxHandle_t> {
+    Ok(register_sound(SOUND.get(), name, _compressed)?)
 }
 
-unsafe fn register_sound(snd: &mut Sound, name: *const c_char, _compressed: c_int) -> sfxHandle_t {
+unsafe fn register_sound(snd: &mut Sound, name: *const c_char, _compressed: c_int) -> ComResult<sfxHandle_t> {
     // the C sets `compressed = qfalse` here and never reads it again
     if snd.s_soundStarted == 0 {
-        return 0;
+        return Ok(0);
     }
 
     if strlen(name) >= MAX_QPATH as usize {
         com_printf!(c!("Sound name exceeds MAX_QPATH\n"));
-        return 0;
+        return Ok(0);
     }
 
-    let sfx = S_FindName(snd, name);
+    let sfx = S_FindName(snd, name)?;
     if !(*sfx).soundData.is_null() {
         if (*sfx).defaultSound != 0 {
             com_printf!(c!("^3WARNING: could not find %s - using default\n"), (*sfx).soundName.as_ptr());
-            return 0;
+            return Ok(0);
         }
-        return sfx.offset_from(addr_of!(snd.s_knownSfx) as *const sfx_t) as sfxHandle_t;
+        return Ok(sfx.offset_from(addr_of!(snd.s_knownSfx) as *const sfx_t) as sfxHandle_t);
     }
 
     (*sfx).inMemory = 0;
     (*sfx).soundCompressed = QFALSE as qboolean;
 
-    S_memoryLoad(snd, sfx);
+    S_memoryLoad(snd, sfx)?;
 
     if (*sfx).defaultSound != 0 {
         com_printf!(c!("^3WARNING: could not find %s - using default\n"), (*sfx).soundName.as_ptr());
-        return 0;
+        return Ok(0);
     }
 
-    sfx.offset_from(addr_of!(snd.s_knownSfx) as *const sfx_t) as sfxHandle_t
+    Ok(sfx.offset_from(addr_of!(snd.s_knownSfx) as *const sfx_t) as sfxHandle_t)
 }
 
-pub unsafe fn S_memoryLoad(snd: &mut Sound, sfx: *mut sfx_t) {
+pub unsafe fn S_memoryLoad(snd: &mut Sound, sfx: *mut sfx_t) -> ComResult<()> {
     // load the sound file
-    if S_LoadSound(snd, sfx) == 0 {
+    if S_LoadSound(snd, sfx)? == 0 {
         //		Com_Printf( S_COLOR_YELLOW "WARNING: couldn't load sound: %s\n", sfx->soundName );
         (*sfx).defaultSound = 1;
     }
     (*sfx).inMemory = 1;
+    Ok(())
 }
 
 //=============================================================================
@@ -538,39 +543,50 @@ pub unsafe fn S_SpatializeOrigin(
 /// Validates the parms and ques the sound up. if pos is NULL, the sound
 /// will be dynamically sourced from the entity. Entchannel 0 will never
 /// override a playing sound
-pub unsafe fn S_StartSound(origin: *mut f32, entityNum: c_int, entchannel: c_int, sfxHandle: sfxHandle_t) {
+pub unsafe fn S_StartSound(
+    origin: *mut f32,
+    entityNum: c_int,
+    entchannel: c_int,
+    sfxHandle: sfxHandle_t,
+) -> ComResult<()> {
     start_sound(SOUND.get(), origin, entityNum, entchannel, sfxHandle)
 }
 
-unsafe fn start_sound(snd: &mut Sound, origin: *mut f32, entityNum: c_int, entchannel: c_int, sfxHandle: sfxHandle_t) {
+unsafe fn start_sound(
+    snd: &mut Sound,
+    origin: *mut f32,
+    entityNum: c_int,
+    entchannel: c_int,
+    sfxHandle: sfxHandle_t,
+) -> ComResult<()> {
     let mut ch: *mut channel_t;
     let mut oldest: c_int;
     let mut chosen: c_int;
 
     if snd.s_soundStarted == 0 || snd.s_soundMuted != 0 {
-        return;
+        return Ok(());
     }
 
     if origin.is_null() && (entityNum < 0 || entityNum > MAX_GENTITIES) {
-        com_error!(ERR_DROP as c_int, c!("S_StartSound: bad entitynum %i"), entityNum);
+        return com_err!(ERR_DROP as c_int, c!("S_StartSound: bad entitynum %i"), entityNum);
     }
 
     if sfxHandle < 0 || sfxHandle >= snd.s_numSfx {
         com_printf!(c!("^3"), sfxHandle);
-        return;
+        return Ok(());
     }
 
     let sfx = addr_of_mut!(snd.s_knownSfx[sfxHandle as usize]);
 
     if (*sfx).inMemory == 0 {
-        S_memoryLoad(snd, sfx);
+        S_memoryLoad(snd, sfx)?;
     }
 
     if s_show.get().integer() == 1 {
         com_printf!(c!("%i : %s\n"), snd.s_paintedtime, (*sfx).soundName.as_ptr());
     }
 
-    let time = Com_Milliseconds();
+    let time = Com_Milliseconds()?;
 
     //	Com_Printf("playing %s\n", sfx->soundName);
     // pick a channel to play on
@@ -595,19 +611,19 @@ unsafe fn start_sound(snd: &mut Sound, origin: *mut f32, entityNum: c_int, entch
                 //				if (Cvar_VariableValue( "cg_showmiss" )) {
                 //					Com_Printf("double sound start\n");
                 //				}
-                return;
+                return Ok(());
             }
             inplay += 1;
         }
     }
 
     if inplay > allowed {
-        return;
+        return Ok(());
     }
 
     (*sfx).lastTimeUsed = time;
 
-    ch = S_ChannelMalloc(snd); // entityNum, entchannel);
+    ch = S_ChannelMalloc(snd)?; // entityNum, entchannel);
     if ch.is_null() {
         ch = base;
 
@@ -640,7 +656,7 @@ unsafe fn start_sound(snd: &mut Sound, origin: *mut f32, entityNum: c_int, entch
                 // the C reads the channel past the end of snd.s_channels here,
                 // and on from it (see the module doc)
                 com_printf!(c!("dropping sound\n"));
-                return;
+                return Ok(());
             }
         }
         ch = base.add(chosen as usize);
@@ -662,23 +678,25 @@ unsafe fn start_sound(snd: &mut Sound, origin: *mut f32, entityNum: c_int, entch
     (*ch).leftvol = (*ch).master_vol; // these will get calced at next spatialize
     (*ch).rightvol = (*ch).master_vol; // unless the game isn't running
     (*ch).doppler = qfalse;
+    Ok(())
 }
 
-pub unsafe fn S_StartLocalSound(sfxHandle: sfxHandle_t, channelNum: c_int) {
+pub unsafe fn S_StartLocalSound(sfxHandle: sfxHandle_t, channelNum: c_int) -> ComResult<()> {
     start_local_sound(SOUND.get(), sfxHandle, channelNum)
 }
 
-unsafe fn start_local_sound(snd: &mut Sound, sfxHandle: sfxHandle_t, channelNum: c_int) {
+unsafe fn start_local_sound(snd: &mut Sound, sfxHandle: sfxHandle_t, channelNum: c_int) -> ComResult<()> {
     if snd.s_soundStarted == 0 || snd.s_soundMuted != 0 {
-        return;
+        return Ok(());
     }
 
     if sfxHandle < 0 || sfxHandle >= snd.s_numSfx {
         com_printf!(c!("^3"), sfxHandle);
-        return;
+        return Ok(());
     }
 
-    start_sound(snd, null_mut(), snd.listener_number, channelNum, sfxHandle);
+    start_sound(snd, null_mut(), snd.listener_number, channelNum, sfxHandle)?;
+    Ok(())
 }
 
 /// If we are about to perform file access, clear the buffer so sound
@@ -715,19 +733,20 @@ unsafe fn clear_sound_buffer(snd: &mut Sound) {
 }
 
 pub unsafe fn S_StopAllSounds() -> ComResult<()> {
-    stop_all_sounds(SOUND.get());
+    stop_all_sounds(SOUND.get())?;
     Ok(())
 }
 
-unsafe fn stop_all_sounds(snd: &mut Sound) {
+unsafe fn stop_all_sounds(snd: &mut Sound) -> ComResult<()> {
     if snd.s_soundStarted == 0 {
-        return;
+        return Ok(());
     }
 
     // stop the background music
-    stop_background_track(snd);
+    stop_background_track(snd)?;
 
     clear_sound_buffer(snd);
+    Ok(())
 }
 
 /*
@@ -738,38 +757,45 @@ continuous looping sounds are added each frame
 ==============================================================
 */
 
-pub unsafe fn S_StopLoopingSound(entityNum: c_int) {
+pub unsafe fn S_StopLoopingSound(entityNum: c_int) -> ComResult<()> {
     stop_looping_sound(SOUND.get(), entityNum)
 }
 
-unsafe fn stop_looping_sound(snd: &mut Sound, entityNum: c_int) {
+unsafe fn stop_looping_sound(snd: &mut Sound, entityNum: c_int) -> ComResult<()> {
     // the C writes outside snd.loopSounds here (see the module doc)
-    let Some(l) = loop_sound(snd, entityNum) else { return };
+    let Some(l) = loop_sound(snd, entityNum) else { return Ok(()) };
     l.active = qfalse;
     //	snd.loopSounds[entityNum].sfx = 0;
     l.kill = qfalse;
+    Ok(())
 }
 
-pub unsafe fn S_ClearLoopingSounds(killall: c_int) {
+pub unsafe fn S_ClearLoopingSounds(killall: c_int) -> ComResult<()> {
     clear_looping_sounds(SOUND.get(), killall)
 }
 
-unsafe fn clear_looping_sounds(snd: &mut Sound, killall: c_int) {
+unsafe fn clear_looping_sounds(snd: &mut Sound, killall: c_int) -> ComResult<()> {
     for i in 0..MAX_GENTITIES as usize {
         if killall != 0
             || snd.loopSounds[i].kill == qtrue
             || (!snd.loopSounds[i].sfx.is_null() && (*snd.loopSounds[i].sfx).soundLength == 0)
         {
             snd.loopSounds[i].kill = qfalse;
-            stop_looping_sound(snd, i as c_int);
+            stop_looping_sound(snd, i as c_int)?;
         }
     }
     snd.numLoopChannels = 0;
+    Ok(())
 }
 
 /// Called during entity generation for a frame. Include velocity in case I
 /// get around to doing doppler...
-pub unsafe fn S_AddLoopingSound(entityNum: c_int, origin: *const f32, velocity: *const f32, sfxHandle: sfxHandle_t) {
+pub unsafe fn S_AddLoopingSound(
+    entityNum: c_int,
+    origin: *const f32,
+    velocity: *const f32,
+    sfxHandle: sfxHandle_t,
+) -> ComResult<()> {
     add_looping_sound(SOUND.get(), entityNum, origin, velocity, sfxHandle)
 }
 
@@ -779,28 +805,28 @@ unsafe fn add_looping_sound(
     origin: *const f32,
     velocity: *const f32,
     sfxHandle: sfxHandle_t,
-) {
+) -> ComResult<()> {
     if snd.s_soundStarted == 0 || snd.s_soundMuted != 0 {
-        return;
+        return Ok(());
     }
 
     if sfxHandle < 0 || sfxHandle >= snd.s_numSfx {
         com_printf!(c!("^3"), sfxHandle);
-        return;
+        return Ok(());
     }
 
     let sfx = addr_of_mut!(snd.s_knownSfx[sfxHandle as usize]);
 
     if (*sfx).inMemory == 0 {
-        S_memoryLoad(snd, sfx);
+        S_memoryLoad(snd, sfx)?;
     }
 
     if (*sfx).soundLength == 0 {
-        com_error!(ERR_DROP as c_int, c!("%s has length 0"), (*sfx).soundName.as_ptr());
+        return com_err!(ERR_DROP as c_int, c!("%s has length 0"), (*sfx).soundName.as_ptr());
     }
 
     // the C writes outside snd.loopSounds here (see the module doc)
-    let Some(l) = loop_sound(snd, entityNum) else { return };
+    let Some(l) = loop_sound(snd, entityNum) else { return Ok(()) };
     VectorCopy(&*(origin as *const vec3_t), &mut l.origin);
     VectorCopy(&*(velocity as *const vec3_t), &mut l.velocity);
     l.active = qtrue;
@@ -832,6 +858,7 @@ unsafe fn add_looping_sound(
     }
 
     l.framenum = (*crate::cl_main::CLIENT.as_ptr()).cls.framecount;
+    Ok(())
 }
 
 /// Called during entity generation for a frame. Include velocity in case I
@@ -841,7 +868,7 @@ pub unsafe fn S_AddRealLoopingSound(
     origin: *const f32,
     velocity: *const f32,
     sfxHandle: sfxHandle_t,
-) {
+) -> ComResult<()> {
     add_real_looping_sound(SOUND.get(), entityNum, origin, velocity, sfxHandle)
 }
 
@@ -851,38 +878,39 @@ unsafe fn add_real_looping_sound(
     origin: *const f32,
     velocity: *const f32,
     sfxHandle: sfxHandle_t,
-) {
+) -> ComResult<()> {
     if snd.s_soundStarted == 0 || snd.s_soundMuted != 0 {
-        return;
+        return Ok(());
     }
 
     if sfxHandle < 0 || sfxHandle >= snd.s_numSfx {
         com_printf!(c!("^3"), sfxHandle);
-        return;
+        return Ok(());
     }
 
     let sfx = addr_of_mut!(snd.s_knownSfx[sfxHandle as usize]);
 
     if (*sfx).inMemory == 0 {
-        S_memoryLoad(snd, sfx);
+        S_memoryLoad(snd, sfx)?;
     }
 
     if (*sfx).soundLength == 0 {
-        com_error!(ERR_DROP as c_int, c!("%s has length 0"), (*sfx).soundName.as_ptr());
+        return com_err!(ERR_DROP as c_int, c!("%s has length 0"), (*sfx).soundName.as_ptr());
     }
     // the C writes outside snd.loopSounds here (see the module doc)
-    let Some(l) = loop_sound(snd, entityNum) else { return };
+    let Some(l) = loop_sound(snd, entityNum) else { return Ok(()) };
     VectorCopy(&*(origin as *const vec3_t), &mut l.origin);
     VectorCopy(&*(velocity as *const vec3_t), &mut l.velocity);
     l.sfx = sfx;
     l.active = qtrue;
     l.kill = qfalse;
     l.doppler = qfalse;
+    Ok(())
 }
 
 /// Spatialize all of the looping sounds. All sounds are on the same cycle,
 /// so any duplicates can just sum up the channel multipliers.
-pub unsafe fn S_AddLoopSounds(snd: &mut Sound) {
+pub unsafe fn S_AddLoopSounds(snd: &mut Sound) -> ComResult<()> {
     let mut left_total: c_int = 0;
     let mut right_total: c_int = 0;
     let mut left: c_int = 0;
@@ -890,7 +918,7 @@ pub unsafe fn S_AddLoopSounds(snd: &mut Sound) {
 
     snd.numLoopChannels = 0;
 
-    let time = Com_Milliseconds();
+    let time = Com_Milliseconds()?;
 
     snd.loopFrame = snd.loopFrame.wrapping_add(1);
     for i in 0..MAX_GENTITIES as usize {
@@ -951,9 +979,10 @@ pub unsafe fn S_AddLoopSounds(snd: &mut Sound) {
         (*ch).oldDopplerScale = (*loop_).oldDopplerScale;
         snd.numLoopChannels += 1;
         if snd.numLoopChannels == MAX_CHANNELS {
-            return;
+            return Ok(());
         }
     }
+    Ok(())
 }
 
 //=============================================================================
@@ -1098,30 +1127,37 @@ unsafe fn raw_samples(
 //=============================================================================
 
 /// let the sound system know where an entity currently is
-pub unsafe fn S_UpdateEntityPosition(entityNum: c_int, origin: *const f32) {
+pub unsafe fn S_UpdateEntityPosition(entityNum: c_int, origin: *const f32) -> ComResult<()> {
     update_entity_position(SOUND.get(), entityNum, origin)
 }
 
-unsafe fn update_entity_position(snd: &mut Sound, entityNum: c_int, origin: *const f32) {
+unsafe fn update_entity_position(snd: &mut Sound, entityNum: c_int, origin: *const f32) -> ComResult<()> {
     if entityNum < 0 || entityNum > MAX_GENTITIES {
-        com_error!(ERR_DROP as c_int, c!("S_UpdateEntityPosition: bad entitynum %i"), entityNum);
+        return com_err!(ERR_DROP as c_int, c!("S_UpdateEntityPosition: bad entitynum %i"), entityNum);
     }
     // the C writes one past snd.loopSounds for MAX_GENTITIES (see the module doc)
-    let Some(l) = loop_sound(snd, entityNum) else { return };
+    let Some(l) = loop_sound(snd, entityNum) else { return Ok(()) };
     VectorCopy(&*(origin as *const vec3_t), &mut l.origin);
+    Ok(())
 }
 
 /// Change the volumes of all the playing sounds for changes in their
 /// positions
-pub unsafe fn S_Respatialize(entityNum: c_int, head: *const f32, axis: *mut vec3_t, _inwater: c_int) {
+pub unsafe fn S_Respatialize(entityNum: c_int, head: *const f32, axis: *mut vec3_t, _inwater: c_int) -> ComResult<()> {
     respatialize(SOUND.get(), entityNum, head, axis, _inwater)
 }
 
-unsafe fn respatialize(snd: &mut Sound, entityNum: c_int, head: *const f32, axis: *mut vec3_t, _inwater: c_int) {
+unsafe fn respatialize(
+    snd: &mut Sound,
+    entityNum: c_int,
+    head: *const f32,
+    axis: *mut vec3_t,
+    _inwater: c_int,
+) -> ComResult<()> {
     let mut origin: vec3_t = [0.0; 3];
 
     if snd.s_soundStarted == 0 || snd.s_soundMuted != 0 {
-        return;
+        return Ok(());
     }
 
     snd.listener_number = entityNum;
@@ -1155,7 +1191,8 @@ unsafe fn respatialize(snd: &mut Sound, entityNum: c_int, head: *const f32, axis
     }
 
     // add loopsounds
-    S_AddLoopSounds(snd);
+    S_AddLoopSounds(snd)?;
+    Ok(())
 }
 
 /// Returns qtrue if any new sounds were started since the last mix
@@ -1188,14 +1225,14 @@ pub unsafe fn S_ScanChannelStarts(snd: &mut Sound) -> c_int {
 }
 
 /// Called once each time through the main loop
-pub unsafe fn S_Update() {
+pub unsafe fn S_Update() -> ComResult<()> {
     update(SOUND.get())
 }
 
-unsafe fn update(snd: &mut Sound) {
+unsafe fn update(snd: &mut Sound) -> ComResult<()> {
     if snd.s_soundStarted == 0 || snd.s_soundMuted != 0 {
         com_dprintf!(c!("not started or muted\n"));
-        return;
+        return Ok(());
     }
 
     //
@@ -1216,13 +1253,14 @@ unsafe fn update(snd: &mut Sound) {
     }
 
     // add raw data from streamed samples
-    S_UpdateBackgroundTrack(snd);
+    S_UpdateBackgroundTrack(snd)?;
 
     // mix some sound
-    S_Update_(snd);
+    S_Update_(snd)?;
+    Ok(())
 }
 
-pub unsafe fn S_GetSoundtime(snd: &mut Sound) {
+pub unsafe fn S_GetSoundtime(snd: &mut Sound) -> ComResult<()> {
     let fullsamples: c_int = dma.samples / dma.channels;
 
     // it is possible to miscount snd.buffers if it has wrapped twice between
@@ -1235,7 +1273,7 @@ pub unsafe fn S_GetSoundtime(snd: &mut Sound) {
             // time to chop things off to avoid 32 bit limits
             snd.buffers = 0;
             snd.s_paintedtime = fullsamples;
-            stop_all_sounds(snd);
+            stop_all_sounds(snd)?;
         }
     }
     snd.oldsamplepos = samplepos;
@@ -1247,9 +1285,10 @@ pub unsafe fn S_GetSoundtime(snd: &mut Sound) {
     } else {
         snd.s_paintedtime = snd.s_soundtime.wrapping_add(dma.submission_chunk);
     }
+    Ok(())
 }
 
-pub unsafe fn S_Update_(snd: &mut Sound) {
+pub unsafe fn S_Update_(snd: &mut Sound) -> ComResult<()> {
     let mut endtime: c_uint;
     let mut ma: f32;
     let op: f32;
@@ -1257,16 +1296,16 @@ pub unsafe fn S_Update_(snd: &mut Sound) {
     let mut sane: f32;
 
     if snd.s_soundStarted == 0 || snd.s_soundMuted != 0 {
-        return;
+        return Ok(());
     }
 
-    thisTime = Com_Milliseconds() as f32;
+    thisTime = Com_Milliseconds()? as f32;
 
     // Updates snd.s_soundtime
-    S_GetSoundtime(snd);
+    S_GetSoundtime(snd)?;
 
     if snd.s_soundtime == snd.ot {
-        return;
+        return Ok(());
     }
     snd.ot = snd.s_soundtime;
 
@@ -1306,6 +1345,7 @@ pub unsafe fn S_Update_(snd: &mut Sound) {
     SNDDMA_Submit();
 
     snd.lastTime = thisTime;
+    Ok(())
 }
 
 /*
@@ -1317,11 +1357,11 @@ console functions
 */
 
 pub unsafe fn S_Play_f() -> ComResult<()> {
-    play_f(SOUND.get());
+    play_f(SOUND.get())?;
     Ok(())
 }
 
-unsafe fn play_f(snd: &mut Sound) {
+unsafe fn play_f(snd: &mut Sound) -> ComResult<()> {
     let mut name = [0 as c_char; 256];
 
     let mut i: c_int = 1;
@@ -1331,30 +1371,32 @@ unsafe fn play_f(snd: &mut Sound) {
         } else {
             Q_strncpyz(name.as_mut_ptr(), Cmd_Argv(i), name.len() as c_int);
         }
-        let h = register_sound(snd, name.as_ptr(), 0);
+        let h = register_sound(snd, name.as_ptr(), 0)?;
         if h != 0 {
-            start_local_sound(snd, h, CHAN_LOCAL_SOUND as c_int);
+            start_local_sound(snd, h, CHAN_LOCAL_SOUND as c_int)?;
         }
         i += 1;
     }
-}
-
-pub unsafe fn S_Music_f() -> ComResult<()> {
-    music_f(SOUND.get());
     Ok(())
 }
 
-unsafe fn music_f(snd: &mut Sound) {
+pub unsafe fn S_Music_f() -> ComResult<()> {
+    music_f(SOUND.get())?;
+    Ok(())
+}
+
+unsafe fn music_f(snd: &mut Sound) -> ComResult<()> {
     let c = Cmd_Argc();
 
     if c == 2 {
-        start_background_track(snd, Cmd_Argv(1), Cmd_Argv(1));
+        start_background_track(snd, Cmd_Argv(1), Cmd_Argv(1))?;
         snd.s_backgroundLoop[0] = 0;
     } else if c == 3 {
-        start_background_track(snd, Cmd_Argv(1), Cmd_Argv(2));
+        start_background_track(snd, Cmd_Argv(1), Cmd_Argv(2))?;
     } else {
         com_printf!(c!("music <musicfile> [loopfile]\n"));
     }
+    Ok(())
 }
 
 pub unsafe fn S_SoundList_f() -> ComResult<()> {
@@ -1391,59 +1433,60 @@ background music functions
 ===============================================================================
 */
 
-pub unsafe fn FGetLittleLong(f: fileHandle_t) -> c_int {
+pub unsafe fn FGetLittleLong(f: fileHandle_t) -> ComResult<c_int> {
     let mut v: c_int = 0;
-    FS_Read(addr_of_mut!(v) as *mut c_void, size_of::<c_int>() as c_int, f);
-    LittleLong(v)
+    FS_Read(addr_of_mut!(v) as *mut c_void, size_of::<c_int>() as c_int, f)?;
+    Ok(LittleLong(v))
 }
 
-pub unsafe fn FGetLittleShort(f: fileHandle_t) -> c_int {
+pub unsafe fn FGetLittleShort(f: fileHandle_t) -> ComResult<c_int> {
     let mut v: i16 = 0;
-    FS_Read(addr_of_mut!(v) as *mut c_void, size_of::<i16>() as c_int, f);
-    LittleShort(v) as c_int
+    FS_Read(addr_of_mut!(v) as *mut c_void, size_of::<i16>() as c_int, f)?;
+    Ok(LittleShort(v) as c_int)
 }
 
 /// returns the length of the data in the chunk, or 0 if not found
-pub unsafe fn S_FindWavChunk(f: fileHandle_t, chunk: *mut c_char) -> c_int {
+pub unsafe fn S_FindWavChunk(f: fileHandle_t, chunk: *mut c_char) -> ComResult<c_int> {
     let mut name = [0 as c_char; 5];
 
     name[4] = 0;
-    let r = FS_Read(name.as_mut_ptr() as *mut c_void, 4, f);
+    let r = FS_Read(name.as_mut_ptr() as *mut c_void, 4, f)?;
     if r != 4 {
-        return 0;
+        return Ok(0);
     }
-    let mut len = FGetLittleLong(f);
+    let mut len = FGetLittleLong(f)?;
     if !(0..=0xfffffff).contains(&len) {
-        return 0;
+        return Ok(0);
     }
     len = (len + 1) & !1; // pad to word boundary
                           //	s_nextWavChunk += len + 8;
 
     if strcmp(name.as_ptr(), chunk) != 0 {
-        return 0;
+        return Ok(0);
     }
 
-    len
+    Ok(len)
 }
 
-pub unsafe fn S_StopBackgroundTrack() {
+pub unsafe fn S_StopBackgroundTrack() -> ComResult<()> {
     stop_background_track(SOUND.get())
 }
 
-unsafe fn stop_background_track(snd: &mut Sound) {
+unsafe fn stop_background_track(snd: &mut Sound) -> ComResult<()> {
     if snd.s_backgroundFile == 0 {
-        return;
+        return Ok(());
     }
-    FS_FCloseFile(snd.s_backgroundFile);
+    FS_FCloseFile(snd.s_backgroundFile)?;
     snd.s_backgroundFile = 0;
     snd.s_rawend = 0;
+    Ok(())
 }
 
-pub unsafe fn S_StartBackgroundTrack(intro: *const c_char, loop_: *const c_char) {
+pub unsafe fn S_StartBackgroundTrack(intro: *const c_char, loop_: *const c_char) -> ComResult<()> {
     start_background_track(SOUND.get(), intro, loop_)
 }
 
-unsafe fn start_background_track(snd: &mut Sound, mut intro: *const c_char, mut loop_: *const c_char) {
+unsafe fn start_background_track(snd: &mut Sound, mut intro: *const c_char, mut loop_: *const c_char) -> ComResult<()> {
     let mut dump = [0 as c_char; 16];
     let mut name = [0 as c_char; MAX_QPATH as usize];
 
@@ -1459,7 +1502,7 @@ unsafe fn start_background_track(snd: &mut Sound, mut intro: *const c_char, mut 
     COM_DefaultExtension(name.as_mut_ptr(), name.len() as c_int, c!(".wav"));
 
     if *intro == 0 {
-        return;
+        return Ok(());
     }
 
     Q_strncpyz(addr_of_mut!(snd.s_backgroundLoop) as *mut c_char, loop_, MAX_QPATH);
@@ -1467,65 +1510,66 @@ unsafe fn start_background_track(snd: &mut Sound, mut intro: *const c_char, mut 
     // close the background track, but DON'T reset snd.s_rawend
     // if restarting the same back ground track
     if snd.s_backgroundFile != 0 {
-        FS_FCloseFile(snd.s_backgroundFile);
+        FS_FCloseFile(snd.s_backgroundFile)?;
         snd.s_backgroundFile = 0;
     }
 
     //
     // open up a wav file and get all the info
     //
-    FS_FOpenFileRead(name.as_ptr(), addr_of_mut!(snd.s_backgroundFile), 1);
+    FS_FOpenFileRead(name.as_ptr(), addr_of_mut!(snd.s_backgroundFile), 1)?;
     if snd.s_backgroundFile == 0 {
         com_printf!(c!("^3WARNING: couldn't open music file %s\n"), name.as_ptr());
-        return;
+        return Ok(());
     }
 
     // skip the riff wav header
 
-    FS_Read(dump.as_mut_ptr() as *mut c_void, 12, snd.s_backgroundFile);
+    FS_Read(dump.as_mut_ptr() as *mut c_void, 12, snd.s_backgroundFile)?;
 
-    if S_FindWavChunk(snd.s_backgroundFile, crate::cs!("fmt ")) == 0 {
+    if S_FindWavChunk(snd.s_backgroundFile, crate::cs!("fmt "))? == 0 {
         com_printf!(c!("No fmt chunk in %s\n"), name.as_ptr());
-        FS_FCloseFile(snd.s_backgroundFile);
+        FS_FCloseFile(snd.s_backgroundFile)?;
         snd.s_backgroundFile = 0;
-        return;
+        return Ok(());
     }
 
     // save name for soundinfo
-    snd.s_backgroundInfo.format = FGetLittleShort(snd.s_backgroundFile);
-    snd.s_backgroundInfo.channels = FGetLittleShort(snd.s_backgroundFile);
-    snd.s_backgroundInfo.rate = FGetLittleLong(snd.s_backgroundFile);
-    FGetLittleLong(snd.s_backgroundFile);
-    FGetLittleShort(snd.s_backgroundFile);
-    snd.s_backgroundInfo.width = FGetLittleShort(snd.s_backgroundFile) / 8;
+    snd.s_backgroundInfo.format = FGetLittleShort(snd.s_backgroundFile)?;
+    snd.s_backgroundInfo.channels = FGetLittleShort(snd.s_backgroundFile)?;
+    snd.s_backgroundInfo.rate = FGetLittleLong(snd.s_backgroundFile)?;
+    FGetLittleLong(snd.s_backgroundFile)?;
+    FGetLittleShort(snd.s_backgroundFile)?;
+    snd.s_backgroundInfo.width = FGetLittleShort(snd.s_backgroundFile)? / 8;
 
     if snd.s_backgroundInfo.format != WAV_FORMAT_PCM {
-        FS_FCloseFile(snd.s_backgroundFile);
+        FS_FCloseFile(snd.s_backgroundFile)?;
         snd.s_backgroundFile = 0;
         com_printf!(c!("Not a microsoft PCM format wav: %s\n"), name.as_ptr());
-        return;
+        return Ok(());
     }
 
     if snd.s_backgroundInfo.channels != 2 || snd.s_backgroundInfo.rate != 22050 {
         com_printf!(c!("^3WARNING: music file %s is not 22k stereo\n"), name.as_ptr());
     }
 
-    let len = S_FindWavChunk(snd.s_backgroundFile, crate::cs!("data"));
+    let len = S_FindWavChunk(snd.s_backgroundFile, crate::cs!("data"))?;
     // the C divides by zero for a frame of 0 bytes (see the module doc)
     let frame = snd.s_backgroundInfo.width.wrapping_mul(snd.s_backgroundInfo.channels);
     if len == 0 || frame == 0 {
-        FS_FCloseFile(snd.s_backgroundFile);
+        FS_FCloseFile(snd.s_backgroundFile)?;
         snd.s_backgroundFile = 0;
         com_printf!(c!("No data chunk in %s\n"), name.as_ptr());
-        return;
+        return Ok(());
     }
 
     snd.s_backgroundInfo.samples = len / frame;
 
     snd.s_backgroundSamples = snd.s_backgroundInfo.samples;
+    Ok(())
 }
 
-pub unsafe fn S_UpdateBackgroundTrack(snd: &mut Sound) {
+pub unsafe fn S_UpdateBackgroundTrack(snd: &mut Sound) -> ComResult<()> {
     let mut bufferSamples: c_int;
     let mut fileSamples: c_int;
     let mut raw = [0u8; 30000]; // just enough to fit in a mac stack frame
@@ -1533,7 +1577,7 @@ pub unsafe fn S_UpdateBackgroundTrack(snd: &mut Sound) {
     let mut r: c_int;
 
     if snd.s_backgroundFile == 0 {
-        return;
+        return Ok(());
     }
 
     // graeme see if this is OK
@@ -1541,7 +1585,7 @@ pub unsafe fn S_UpdateBackgroundTrack(snd: &mut Sound) {
 
     // don't bother playing anything if musicvolume is 0
     if snd.musicVolume <= 0.0 {
-        return;
+        return Ok(());
     }
 
     // see how many samples should be copied into the raw buffer
@@ -1569,11 +1613,11 @@ pub unsafe fn S_UpdateBackgroundTrack(snd: &mut Sound) {
         }
 
         // (id's Sys_StreamedRead, which on Unix is this FS_Read)
-        r = FS_Read(raw.as_mut_ptr() as *mut c_void, fileBytes, snd.s_backgroundFile);
+        r = FS_Read(raw.as_mut_ptr() as *mut c_void, fileBytes, snd.s_backgroundFile)?;
         if r != fileBytes {
             com_printf!(c!("StreamedRead failure on music track\n"));
-            stop_background_track(snd);
-            return;
+            stop_background_track(snd)?;
+            return Ok(());
         }
 
         // byte swap if needed
@@ -1594,26 +1638,27 @@ pub unsafe fn S_UpdateBackgroundTrack(snd: &mut Sound) {
         if snd.s_backgroundSamples == 0 {
             // loop
             if snd.s_backgroundLoop[0] != 0 {
-                FS_FCloseFile(snd.s_backgroundFile);
+                FS_FCloseFile(snd.s_backgroundFile)?;
                 snd.s_backgroundFile = 0;
                 start_background_track(
                     snd,
                     addr_of!(snd.s_backgroundLoop) as *const c_char,
                     addr_of!(snd.s_backgroundLoop) as *const c_char,
-                );
+                )?;
                 if snd.s_backgroundFile == 0 {
-                    return; // loop failed to restart
+                    return Ok(()); // loop failed to restart
                 }
             } else {
                 snd.s_backgroundFile = 0;
-                return;
+                return Ok(());
             }
         }
     }
+    Ok(())
 }
 
-pub unsafe fn S_FreeOldestSound(snd: &mut Sound) {
-    let mut oldest = Com_Milliseconds();
+pub unsafe fn S_FreeOldestSound(snd: &mut Sound) -> ComResult<()> {
+    let mut oldest = Com_Milliseconds()?;
     let mut used: usize = 0;
 
     for i in 1..snd.s_numSfx.max(0) as usize {
@@ -1636,4 +1681,5 @@ pub unsafe fn S_FreeOldestSound(snd: &mut Sound) {
     }
     (*sfx).inMemory = 0;
     (*sfx).soundData = null_mut();
+    Ok(())
 }

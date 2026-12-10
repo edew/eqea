@@ -359,22 +359,22 @@ pub unsafe fn scr_draw_small_string_ext(
 SCR_DrawDemoRecording
 =================
 */
-pub unsafe fn SCR_DrawDemoRecording() {
+pub unsafe fn SCR_DrawDemoRecording() -> ComResult<()> {
     scr_draw_demo_recording(CLIENT.get())
 }
 
-pub unsafe fn scr_draw_demo_recording(ctx: &mut Client) {
+pub unsafe fn scr_draw_demo_recording(ctx: &mut Client) -> ComResult<()> {
     let mut string: [c_char; 1024] = [0; 1024];
     let pos: c_int;
 
     if ctx.clc.demorecording == 0 {
-        return;
+        return Ok(());
     }
     if ctx.clc.spDemoRecording != 0 {
-        return;
+        return Ok(());
     }
 
-    pos = FS_FTell(ctx.clc.demofile);
+    pos = FS_FTell(ctx.clc.demofile)?;
     // demoName is MAX_QPATH: the text fits in string[1024]
     sprintf(string.as_mut_ptr(), c!("RECORDING %s: %ik"), ctx.clc.demoName.as_ptr(), pos / 1024);
 
@@ -388,6 +388,7 @@ pub unsafe fn scr_draw_demo_recording(ctx: &mut Client) {
         color_table(7),
         QTRUE,
     );
+    Ok(())
 }
 
 /*
@@ -487,14 +488,15 @@ pub unsafe fn scr_draw_debug_graph(ctx: &mut Client) {
 SCR_Init
 ==================
 */
-pub unsafe fn SCR_Init() {
-    cl_timegraph.set(CvarRef::from_ptr(Cvar_Get(c!("timegraph"), c!("0"), CVAR_CHEAT)));
-    cl_debuggraph.set(CvarRef::from_ptr(Cvar_Get(c!("debuggraph"), c!("0"), CVAR_CHEAT)));
-    cl_graphheight.set(CvarRef::from_ptr(Cvar_Get(c!("graphheight"), c!("32"), CVAR_CHEAT)));
-    cl_graphscale.set(CvarRef::from_ptr(Cvar_Get(c!("graphscale"), c!("1"), CVAR_CHEAT)));
-    cl_graphshift.set(CvarRef::from_ptr(Cvar_Get(c!("graphshift"), c!("0"), CVAR_CHEAT)));
+pub unsafe fn SCR_Init() -> ComResult<()> {
+    cl_timegraph.set(CvarRef::from_ptr(Cvar_Get(c!("timegraph"), c!("0"), CVAR_CHEAT)?));
+    cl_debuggraph.set(CvarRef::from_ptr(Cvar_Get(c!("debuggraph"), c!("0"), CVAR_CHEAT)?));
+    cl_graphheight.set(CvarRef::from_ptr(Cvar_Get(c!("graphheight"), c!("32"), CVAR_CHEAT)?));
+    cl_graphscale.set(CvarRef::from_ptr(Cvar_Get(c!("graphscale"), c!("1"), CVAR_CHEAT)?));
+    cl_graphshift.set(CvarRef::from_ptr(Cvar_Get(c!("graphshift"), c!("0"), CVAR_CHEAT)?));
 
     client!().scr_initialized = QTRUE as qboolean;
+    Ok(())
 }
 
 //=======================================================
@@ -564,7 +566,7 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) -> ComResult<()> {
             }
             CA_ACTIVE => {
                 CL_CGameRendering(stereoFrame)?;
-                SCR_DrawDemoRecording();
+                SCR_DrawDemoRecording()?;
             }
             _ => {
                 return com_err!(ERR_FATAL as c_int, c!("SCR_DrawScreenField: bad cls.state"));
@@ -578,7 +580,7 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) -> ComResult<()> {
     }
 
     // console draws next
-    Con_DrawConsole();
+    Con_DrawConsole()?;
 
     // debug graph can be drawn on top of anything
     if cl_debuggraph.get().integer() != 0 || cl_timegraph.get().integer() != 0 || cl_debugMove.get().integer() != 0 {

@@ -91,13 +91,13 @@ fn win(block: c_int) -> usize {
 ///
 /// When an authorizeip is returned, a challenge response will be
 /// sent to that ip.
-pub(crate) unsafe fn SV_GetChallenge(st: &mut ServerState, from: netadr_t) {
+pub(crate) unsafe fn SV_GetChallenge(st: &mut ServerState, from: netadr_t) -> ComResult<()> {
     let svs = &mut st.svs;
     // ignore if we are in single player
     if Cvar_VariableValue(c!("g_gametype")) == GT_SINGLE_PLAYER as f32
         || Cvar_VariableValue(c!("ui_singlePlayerActive")) != 0.0
     {
-        return;
+        return Ok(());
     }
 
     let mut oldest: c_int = 0;
@@ -136,7 +136,7 @@ pub(crate) unsafe fn SV_GetChallenge(st: &mut ServerState, from: netadr_t) {
     if Sys_IsLANAddress(from) != 0 {
         (*challenge).pingTime = svs.time;
         net_out_of_band_print!(NS_SERVER, from, c!("challengeResponse %i"), (*challenge).challenge);
-        return;
+        return Ok(());
     }
 
     // look up the authorize server's IP
@@ -144,7 +144,7 @@ pub(crate) unsafe fn SV_GetChallenge(st: &mut ServerState, from: netadr_t) {
         com_printf!(c!("Resolving %s\n"), AUTHORIZE_SERVER_NAME.as_ptr());
         if NET_StringToAdr(AUTHORIZE_SERVER_NAME.as_ptr() as *const c_char, &mut svs.authorizeAddress) == 0 {
             com_printf!(c!("Couldn't resolve address\n"));
-            return;
+            return Ok(());
         }
         svs.authorizeAddress.port = ShortSwap(PORT_AUTHORIZE as i16) as u16;
         com_printf!(
@@ -166,7 +166,7 @@ pub(crate) unsafe fn SV_GetChallenge(st: &mut ServerState, from: netadr_t) {
 
         (*challenge).pingTime = svs.time;
         net_out_of_band_print!(NS_SERVER, (*challenge).adr, c!("challengeResponse %i"), (*challenge).challenge);
-        return;
+        return Ok(());
     }
 
     // otherwise send their ip to the authorize server
@@ -176,7 +176,7 @@ pub(crate) unsafe fn SV_GetChallenge(st: &mut ServerState, from: netadr_t) {
         com_dprintf!(c!("sending getIpAuthorize for %s\n"), NET_AdrToString(from));
 
         Q_strncpyz(game.as_mut_ptr(), BASEGAME.as_ptr() as *const c_char, game.len() as c_int);
-        let fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO);
+        let fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO)?;
         if !fs.is_null() && *(*fs).string != 0 {
             Q_strncpyz(game.as_mut_ptr(), (*fs).string, game.len() as c_int);
         }
@@ -196,6 +196,7 @@ pub(crate) unsafe fn SV_GetChallenge(st: &mut ServerState, from: netadr_t) {
             sv_strictAuth.get().string_ptr(),
         );
     }
+    Ok(())
 }
 
 /// NET_OutOfBandPrint(NS_SERVER, adr, ret) with `ret` as the format and no
@@ -569,7 +570,7 @@ pub(crate) unsafe fn SV_DropClient(drop: usize, reason: *const c_char) -> ComRes
 
     // Kill any download
     let cl = &mut svs.clients[drop];
-    SV_CloseDownload(cl);
+    SV_CloseDownload(cl)?;
 
     // tell everyone why they got dropped
     SV_SendServerCommand!(None, c!("print \"%s^7 %s\n\""), cl.name.as_ptr(), reason)?;
@@ -580,7 +581,7 @@ pub(crate) unsafe fn SV_DropClient(drop: usize, reason: *const c_char) -> ComRes
     cl.state = CS_ZOMBIE; // become free in a few seconds
 
     if cl.download != 0 {
-        FS_FCloseFile(cl.download);
+        FS_FCloseFile(cl.download)?;
         cl.download = 0;
     }
 
@@ -592,11 +593,11 @@ pub(crate) unsafe fn SV_DropClient(drop: usize, reason: *const c_char) -> ComRes
     SV_SendServerCommand!(Some(drop), c!("disconnect \"%s\""), reason)?;
 
     if state().svs.clients[drop].netchan.remoteAddress.type_ == NA_BOT {
-        SV_BotFreeClient(drop as c_int);
+        SV_BotFreeClient(drop as c_int)?;
     }
 
     // nuke user info
-    SV_SetUserinfo(drop as c_int, c!(""));
+    SV_SetUserinfo(drop as c_int, c!(""))?;
 
     // if this was the last client on the server, send a heartbeat
     // to the master so it is known the server is empty
@@ -621,7 +622,7 @@ pub(crate) unsafe fn SV_DropClient(drop: usize, reason: *const c_char) -> ComRes
 ///
 /// It will be resent if the client acknowledges a later message but has
 /// the wrong gamestate.
-pub(crate) unsafe fn SV_SendClientGameState(st: &mut ServerState, cl: usize) {
+pub(crate) unsafe fn SV_SendClientGameState(st: &mut ServerState, cl: usize) -> ComResult<()> {
     let nullstate: entityState_t = std::mem::zeroed();
     let mut msg: msg_t = std::mem::zeroed();
     // zeroed for each gamestate: a message ending on a byte boundary sends
@@ -646,25 +647,25 @@ pub(crate) unsafe fn SV_SendClientGameState(st: &mut ServerState, cl: usize) {
 
     // NOTE, MRE: all server->client messages now acknowledge
     // let the client know which reliable clientCommands we have received
-    MSG_WriteLong(&mut msg, client.lastClientCommand);
+    MSG_WriteLong(&mut msg, client.lastClientCommand)?;
 
     // send any server commands waiting to be sent first.
     // we have to do this cause we send the client->reliableSequence
     // with a gamestate and it sets the clc.serverCommandSequence at
     // the client side
-    SV_UpdateServerCommandsToClient(client, &mut msg);
+    SV_UpdateServerCommandsToClient(client, &mut msg)?;
 
     // send the gamestate
-    MSG_WriteByte(&mut msg, svc_gamestate as c_int);
-    MSG_WriteLong(&mut msg, client.reliableSequence);
+    MSG_WriteByte(&mut msg, svc_gamestate as c_int)?;
+    MSG_WriteLong(&mut msg, client.reliableSequence)?;
 
     // write the configstrings
     for start in 0..MAX_CONFIGSTRINGS {
         let cs = sv.configstring(start as usize);
         if !cs.is_empty() {
-            MSG_WriteByte(&mut msg, svc_configstring as c_int);
-            MSG_WriteShort(&mut msg, start);
-            MSG_WriteBigString(&mut msg, cs);
+            MSG_WriteByte(&mut msg, svc_configstring as c_int)?;
+            MSG_WriteShort(&mut msg, start)?;
+            MSG_WriteBigString(&mut msg, cs)?;
         }
     }
 
@@ -674,19 +675,20 @@ pub(crate) unsafe fn SV_SendClientGameState(st: &mut ServerState, cl: usize) {
         if base.number == 0 {
             continue;
         }
-        MSG_WriteByte(&mut msg, svc_baseline as c_int);
-        MSG_WriteDeltaEntity(&mut msg, Some(&nullstate), Some(base), true);
+        MSG_WriteByte(&mut msg, svc_baseline as c_int)?;
+        MSG_WriteDeltaEntity(&mut msg, Some(&nullstate), Some(base), true)?;
     }
 
-    MSG_WriteByte(&mut msg, svc_EOF as c_int);
+    MSG_WriteByte(&mut msg, svc_EOF as c_int)?;
 
-    MSG_WriteLong(&mut msg, cl as c_int);
+    MSG_WriteLong(&mut msg, cl as c_int)?;
 
     // write the checksum feed
-    MSG_WriteLong(&mut msg, sv.checksumFeed);
+    MSG_WriteLong(&mut msg, sv.checksumFeed)?;
 
     // deliver this to the client
-    SV_SendMessageToClient(&mut msg, svs.time, client);
+    SV_SendMessageToClient(&mut msg, svs.time, client)?;
+    Ok(())
 }
 
 pub(crate) unsafe fn SV_ClientEnterWorld(cl: usize, cmd: &usercmd_t) -> ComResult<()> {
@@ -720,10 +722,10 @@ CLIENT COMMAND EXECUTION
 */
 
 /// clear/free any download vars
-pub(crate) unsafe fn SV_CloseDownload(cl: &mut client_t) {
+pub(crate) unsafe fn SV_CloseDownload(cl: &mut client_t) -> ComResult<()> {
     // EOF
     if cl.download != 0 {
-        FS_FCloseFile(cl.download);
+        FS_FCloseFile(cl.download)?;
     }
     cl.download = 0;
     cl.downloadName[0] = 0;
@@ -731,28 +733,31 @@ pub(crate) unsafe fn SV_CloseDownload(cl: &mut client_t) {
     // Free the temporary buffer space
     for b in cl.downloadBlocks.iter_mut() {
         if !b.is_null() {
-            Z_Free(*b as *mut c_void);
+            Z_Free(*b as *mut c_void)?;
             *b = null_mut();
         }
     }
+    Ok(())
 }
 
 /// Abort a download if in progress
-pub(crate) unsafe fn SV_StopDownload_f(cl: usize) {
+pub(crate) unsafe fn SV_StopDownload_f(cl: usize) -> ComResult<()> {
     let client = &mut state().svs.clients[cl];
     if client.downloadName[0] != 0 {
         com_dprintf!(c!("clientDownload: %d : file \"%s\" aborted\n"), cl as c_int, client.downloadName.as_ptr());
     }
 
-    SV_CloseDownload(client);
+    SV_CloseDownload(client)?;
+    Ok(())
 }
 
 /// Downloads are finished
-pub(crate) unsafe fn SV_DoneDownload_f(cl: usize) {
+pub(crate) unsafe fn SV_DoneDownload_f(cl: usize) -> ComResult<()> {
     let st = state();
     com_dprintf!(c!("clientDownload: %s Done\n"), st.svs.clients[cl].name.as_ptr());
     // resend the game state to update any clients that entered during the download
-    SV_SendClientGameState(st, cl);
+    SV_SendClientGameState(st, cl)?;
+    Ok(())
 }
 
 /// The argument will be the last acknowledged block from the client, it should be
@@ -769,7 +774,7 @@ pub(crate) unsafe fn SV_NextDownload_f(cl: usize) -> ComResult<()> {
         // Find out if we are done.  A zero-length block indicates EOF
         if client.downloadBlockSize[win(client.downloadClientBlock)] == 0 {
             com_printf!(c!("clientDownload: %d : file \"%s\" completed\n"), cl as c_int, client.downloadName.as_ptr());
-            SV_CloseDownload(client);
+            SV_CloseDownload(client)?;
             return Ok(());
         }
 
@@ -784,14 +789,15 @@ pub(crate) unsafe fn SV_NextDownload_f(cl: usize) -> ComResult<()> {
     Ok(())
 }
 
-pub(crate) unsafe fn SV_BeginDownload_f(cl: usize) {
+pub(crate) unsafe fn SV_BeginDownload_f(cl: usize) -> ComResult<()> {
     let client = &mut state().svs.clients[cl];
     // Kill any existing download
-    SV_CloseDownload(client);
+    SV_CloseDownload(client)?;
 
     // cl->downloadName is non-zero now, SV_WriteDownloadToClient will see this and open
     // the file itself
     Q_strncpyz(client.downloadName.as_mut_ptr(), Cmd_Argv(1), MAX_QPATH);
+    Ok(())
 }
 
 /// Whether name is a .pk3 the server references (FS_ReferencedPakNames, the
@@ -836,14 +842,19 @@ pub unsafe fn SV_IsDownloadablePak(name: *const c_char) -> c_int {
 
 /// Check to see if the client wants a file, open it if needed and start pumping the client
 /// Fill up msg with data
-pub(crate) unsafe fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl: &mut client_t, msg: &mut msg_t) {
+pub(crate) unsafe fn SV_WriteDownloadToClient(
+    time: c_int,
+    clientNum: c_int,
+    cl: &mut client_t,
+    msg: &mut msg_t,
+) -> ComResult<()> {
     let mut errorMessage = [0 as c_char; 1024];
     let mut pakName = [0 as c_char; MAX_QPATH as usize];
     let em = errorMessage.as_mut_ptr();
     let emsize = errorMessage.len() as c_int;
 
     if cl.downloadName[0] == 0 {
-        return; // Nothing being downloaded
+        return Ok(()); // Nothing being downloaded
     }
 
     if cl.download == 0 {
@@ -865,7 +876,7 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl:
             || idPack != 0
             || SV_IsDownloadablePak(cl.downloadName.as_ptr()) == 0
             || {
-                cl.downloadSize = FS_SV_FOpenFileRead(cl.downloadName.as_ptr(), &mut cl.download);
+                cl.downloadSize = FS_SV_FOpenFileRead(cl.downloadName.as_ptr(), &mut cl.download)?;
                 cl.downloadSize <= 0
             };
         if refuse {
@@ -930,13 +941,13 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl:
                     cl.downloadName.as_ptr(),
                 );
             }
-            MSG_WriteByte(msg, svc_download as c_int);
-            MSG_WriteShort(msg, 0); // client is expecting block zero
-            MSG_WriteLong(msg, -1); // illegal file size
-            MSG_WriteString(msg, CStr::from_ptr(em));
+            MSG_WriteByte(msg, svc_download as c_int)?;
+            MSG_WriteShort(msg, 0)?; // client is expecting block zero
+            MSG_WriteLong(msg, -1)?; // illegal file size
+            MSG_WriteString(msg, CStr::from_ptr(em))?;
 
             cl.downloadName[0] = 0;
-            return;
+            return Ok(());
         }
 
         // Init
@@ -954,11 +965,11 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl:
         let curindex = win(cl.downloadCurrentBlock);
 
         if cl.downloadBlocks[curindex].is_null() {
-            cl.downloadBlocks[curindex] = Z_Malloc(MAX_DOWNLOAD_BLKSIZE) as *mut u8;
+            cl.downloadBlocks[curindex] = Z_Malloc(MAX_DOWNLOAD_BLKSIZE)? as *mut u8;
         }
 
         cl.downloadBlockSize[curindex] =
-            FS_Read(cl.downloadBlocks[curindex] as *mut c_void, MAX_DOWNLOAD_BLKSIZE, cl.download);
+            FS_Read(cl.downloadBlocks[curindex] as *mut c_void, MAX_DOWNLOAD_BLKSIZE, cl.download)?;
 
         if cl.downloadBlockSize[curindex] < 0 {
             // EOF right now
@@ -991,7 +1002,7 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl:
     let mut rate = cl.rate;
     if sv_maxRate.get().integer() != 0 {
         if sv_maxRate.get().integer() < 1000 {
-            Cvar_Set(c!("sv_MaxRate"), c!("1000"));
+            Cvar_Set(c!("sv_MaxRate"), c!("1000"))?;
         }
         if sv_maxRate.get().integer() < rate {
             rate = sv_maxRate.get().integer();
@@ -1014,7 +1025,7 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl:
         // automatically start retransmitting
 
         if cl.downloadClientBlock == cl.downloadCurrentBlock {
-            return; // Nothing to transmit
+            return Ok(()); // Nothing to transmit
         }
 
         if cl.downloadXmitBlock == cl.downloadCurrentBlock {
@@ -1025,29 +1036,29 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl:
             if time.wrapping_sub(cl.downloadSendTime) > 1000 {
                 cl.downloadXmitBlock = cl.downloadClientBlock;
             } else {
-                return;
+                return Ok(());
             }
         }
 
         // Send current block
         let curindex = win(cl.downloadXmitBlock);
 
-        MSG_WriteByte(msg, svc_download as c_int);
-        MSG_WriteShort(msg, cl.downloadXmitBlock);
+        MSG_WriteByte(msg, svc_download as c_int)?;
+        MSG_WriteShort(msg, cl.downloadXmitBlock)?;
 
         // block zero is special, contains file size
         if cl.downloadXmitBlock == 0 {
-            MSG_WriteLong(msg, cl.downloadSize);
+            MSG_WriteLong(msg, cl.downloadSize)?;
         }
 
-        MSG_WriteShort(msg, cl.downloadBlockSize[curindex]);
+        MSG_WriteShort(msg, cl.downloadBlockSize[curindex])?;
 
         // Write the block
         if cl.downloadBlockSize[curindex] != 0 {
             MSG_WriteData(
                 msg,
                 std::slice::from_raw_parts(cl.downloadBlocks[curindex], cl.downloadBlockSize[curindex] as usize),
-            );
+            )?;
         }
 
         com_dprintf!(c!("clientDownload: %d : writing block %d\n"), clientNum, cl.downloadXmitBlock);
@@ -1058,6 +1069,7 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl:
 
         cl.downloadSendTime = time;
     }
+    Ok(())
 }
 
 /// The client is going to disconnect, so remove the connection immediately  FIXME: move to game?
@@ -1094,9 +1106,9 @@ pub(crate) unsafe fn SV_VerifyPaks_f(cl: usize) -> ComResult<()> {
         nChkSum1 = 0;
         nChkSum2 = 0;
         // we run the game, so determine which cgame and ui the client "should" be running
-        bGood = FS_FileIsInPAK(c!("vm/cgame.qvm"), &mut nChkSum1) == 1;
+        bGood = FS_FileIsInPAK(c!("vm/cgame.qvm"), &mut nChkSum1)? == 1;
         if bGood {
-            bGood = FS_FileIsInPAK(c!("vm/ui.qvm"), &mut nChkSum2) == 1;
+            bGood = FS_FileIsInPAK(c!("vm/ui.qvm"), &mut nChkSum2)? == 1;
         }
 
         nClientPaks = Cmd_Argc();
@@ -1229,7 +1241,7 @@ pub(crate) unsafe fn SV_VerifyPaks_f(cl: usize) -> ComResult<()> {
             client.pureAuthentic = 0;
             client.nextSnapshotTime = -1;
             client.state = CS_ACTIVE;
-            SV_SendClientSnapshot(st, cl);
+            SV_SendClientSnapshot(st, cl)?;
             SV_DropClient(cl, c!("Unpure client detected. Invalid .PK3 files referenced!"))?;
         }
     }
@@ -1340,7 +1352,7 @@ pub(crate) static ucmds: [ucmd_t; 8] = [
 ];
 
 unsafe fn sv_begin_download(cl: usize) -> ComResult<()> {
-    SV_BeginDownload_f(cl);
+    SV_BeginDownload_f(cl)?;
     Ok(())
 }
 unsafe fn sv_next_download(cl: usize) -> ComResult<()> {
@@ -1348,11 +1360,11 @@ unsafe fn sv_next_download(cl: usize) -> ComResult<()> {
     Ok(())
 }
 unsafe fn sv_stop_download(cl: usize) -> ComResult<()> {
-    SV_StopDownload_f(cl);
+    SV_StopDownload_f(cl)?;
     Ok(())
 }
 unsafe fn sv_done_download(cl: usize) -> ComResult<()> {
-    SV_DoneDownload_f(cl);
+    SV_DoneDownload_f(cl)?;
     Ok(())
 }
 
@@ -1390,8 +1402,8 @@ pub(crate) unsafe fn SV_ExecuteClientCommand(cl: usize, s: *const c_char, client
 pub(crate) unsafe fn SV_ClientCommand(cl: usize, msg: &mut msg_t) -> ComResult<c_int> {
     let mut clientOk = 1;
 
-    let seq = MSG_ReadLong(msg);
-    let s = MSG_ReadString(msg);
+    let seq = MSG_ReadLong(msg)?;
+    let s = MSG_ReadString(msg)?;
 
     let st = state();
     let time = st.svs.time;
@@ -1479,7 +1491,7 @@ pub(crate) unsafe fn SV_UserMove(cl: usize, msg: &mut msg_t, delta: c_int) -> Co
         client.deltaMessage = -1;
     }
 
-    let cmdCount = MSG_ReadByte(msg);
+    let cmdCount = MSG_ReadByte(msg)?;
 
     if cmdCount < 1 {
         com_printf!(c!("cmdCount < 1\n"));
@@ -1501,7 +1513,7 @@ pub(crate) unsafe fn SV_UserMove(cl: usize, msg: &mut msg_t, delta: c_int) -> Co
 
     let mut oldcmd = &nullcmd;
     for cmd in cmds.iter_mut().take(cmdCount as usize) {
-        MSG_ReadDeltaUsercmdKey(msg, key, oldcmd, cmd);
+        MSG_ReadDeltaUsercmdKey(msg, key, oldcmd, cmd)?;
         oldcmd = cmd;
     }
 
@@ -1521,7 +1533,7 @@ pub(crate) unsafe fn SV_UserMove(cl: usize, msg: &mut msg_t, delta: c_int) -> Co
                 client.name.as_ptr(),
                 client.state as c_int,
             );
-            SV_SendClientGameState(st, cl);
+            SV_SendClientGameState(st, cl)?;
         }
         return Ok(());
     }
@@ -1583,8 +1595,8 @@ pub(crate) unsafe fn SV_ExecuteClientMessage(cl: usize, msg: &mut msg_t) -> ComR
 
     let st = state();
     let client = &mut st.svs.clients[cl];
-    let serverId = MSG_ReadLong(msg);
-    client.messageAcknowledge = MSG_ReadLong(msg);
+    let serverId = MSG_ReadLong(msg)?;
+    client.messageAcknowledge = MSG_ReadLong(msg)?;
 
     if client.messageAcknowledge < 0 {
         // usually only hackers create messages like this
@@ -1594,7 +1606,7 @@ pub(crate) unsafe fn SV_ExecuteClientMessage(cl: usize, msg: &mut msg_t) -> ComR
         return Ok(());
     }
 
-    client.reliableAcknowledge = MSG_ReadLong(msg);
+    client.reliableAcknowledge = MSG_ReadLong(msg)?;
 
     // NOTE: when the client message is fux0red the acknowledgement numbers
     // can be out of range, this could cause the server to send thousands of server
@@ -1634,14 +1646,14 @@ pub(crate) unsafe fn SV_ExecuteClientMessage(cl: usize, msg: &mut msg_t) -> ComR
         // gamestate we sent them, resend it
         if client.messageAcknowledge > client.gamestateMessageNum {
             com_dprintf!(c!("%s : dropped gamestate, resending\n"), client.name.as_ptr());
-            SV_SendClientGameState(st, cl);
+            SV_SendClientGameState(st, cl)?;
         }
         return Ok(());
     }
 
     // read optional clientCommand strings
     loop {
-        c = MSG_ReadByte(msg);
+        c = MSG_ReadByte(msg)?;
         if c == clc_EOF as c_int {
             break;
         }

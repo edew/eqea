@@ -39,6 +39,7 @@ pub mod huffman;
 pub mod md4;
 pub mod msg;
 pub mod net_chan;
+pub mod raising;
 pub mod sys;
 pub mod vm;
 pub mod vm_interpreted;

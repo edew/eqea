@@ -93,22 +93,22 @@ pub unsafe fn get_client_state(ctx: &mut Client, state: *mut uiClientState_t) {
 LAN_LoadCachedServers
 ====================
 */
-pub unsafe fn LAN_LoadCachedServers() {
+pub unsafe fn LAN_LoadCachedServers() -> ComResult<()> {
     lan_load_cached_servers(CLIENT.get())
 }
 
-pub unsafe fn lan_load_cached_servers(ctx: &mut Client) {
+pub unsafe fn lan_load_cached_servers(ctx: &mut Client) -> ComResult<()> {
     let mut size: c_int = 0;
     let mut fileIn: fileHandle_t = 0;
     ctx.cls.numfavoriteservers = 0;
     ctx.cls.nummplayerservers = 0;
     ctx.cls.numglobalservers = 0;
     ctx.cls.numGlobalServerAddresses = 0;
-    if FS_SV_FOpenFileRead(c!("servercache.dat"), &mut fileIn) != 0 {
-        FS_Read(addr_of_mut!(ctx.cls.numglobalservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
-        FS_Read(addr_of_mut!(ctx.cls.nummplayerservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
-        FS_Read(addr_of_mut!(ctx.cls.numfavoriteservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
-        FS_Read(addr_of_mut!(size) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
+    if FS_SV_FOpenFileRead(c!("servercache.dat"), &mut fileIn)? != 0 {
+        FS_Read(addr_of_mut!(ctx.cls.numglobalservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn)?;
+        FS_Read(addr_of_mut!(ctx.cls.nummplayerservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn)?;
+        FS_Read(addr_of_mut!(ctx.cls.numfavoriteservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn)?;
+        FS_Read(addr_of_mut!(size) as *mut c_void, size_of::<c_int>() as c_int, fileIn)?;
         if size as usize
             == size_of_val(&ctx.cls.globalServers)
                 + size_of_val(&ctx.cls.favoriteServers)
@@ -118,25 +118,26 @@ pub unsafe fn lan_load_cached_servers(ctx: &mut Client) {
                 addr_of_mut!(ctx.cls.globalServers) as *mut c_void,
                 size_of_val(&ctx.cls.globalServers) as c_int,
                 fileIn,
-            );
+            )?;
             FS_Read(
                 addr_of_mut!(ctx.cls.mplayerServers) as *mut c_void,
                 size_of_val(&ctx.cls.mplayerServers) as c_int,
                 fileIn,
-            );
+            )?;
             FS_Read(
                 addr_of_mut!(ctx.cls.favoriteServers) as *mut c_void,
                 size_of_val(&ctx.cls.favoriteServers) as c_int,
                 fileIn,
-            );
+            )?;
         } else {
             ctx.cls.numfavoriteservers = 0;
             ctx.cls.nummplayerservers = 0;
             ctx.cls.numglobalservers = 0;
             ctx.cls.numGlobalServerAddresses = 0;
         }
-        FS_FCloseFile(fileIn);
+        FS_FCloseFile(fileIn)?;
     }
+    Ok(())
 }
 
 /*
@@ -144,28 +145,33 @@ pub unsafe fn lan_load_cached_servers(ctx: &mut Client) {
 LAN_SaveServersToCache
 ====================
 */
-pub unsafe fn LAN_SaveServersToCache() {
+pub unsafe fn LAN_SaveServersToCache() -> ComResult<()> {
     lan_save_servers_to_cache(CLIENT.get())
 }
 
-pub unsafe fn lan_save_servers_to_cache(ctx: &mut Client) {
+pub unsafe fn lan_save_servers_to_cache(ctx: &mut Client) -> ComResult<()> {
     let size: c_int;
-    let fileOut: fileHandle_t = FS_SV_FOpenFileWrite(c!("servercache.dat"));
-    FS_Write(addr_of!(ctx.cls.numglobalservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
-    FS_Write(addr_of!(ctx.cls.nummplayerservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
-    FS_Write(addr_of!(ctx.cls.numfavoriteservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
+    let fileOut: fileHandle_t = FS_SV_FOpenFileWrite(c!("servercache.dat"))?;
+    FS_Write(addr_of!(ctx.cls.numglobalservers) as *const c_void, size_of::<c_int>() as c_int, fileOut)?;
+    FS_Write(addr_of!(ctx.cls.nummplayerservers) as *const c_void, size_of::<c_int>() as c_int, fileOut)?;
+    FS_Write(addr_of!(ctx.cls.numfavoriteservers) as *const c_void, size_of::<c_int>() as c_int, fileOut)?;
     size = (size_of_val(&ctx.cls.globalServers)
         + size_of_val(&ctx.cls.favoriteServers)
         + size_of_val(&ctx.cls.mplayerServers)) as c_int;
-    FS_Write(addr_of!(size) as *const c_void, size_of::<c_int>() as c_int, fileOut);
-    FS_Write(addr_of!(ctx.cls.globalServers) as *const c_void, size_of_val(&ctx.cls.globalServers) as c_int, fileOut);
-    FS_Write(addr_of!(ctx.cls.mplayerServers) as *const c_void, size_of_val(&ctx.cls.mplayerServers) as c_int, fileOut);
+    FS_Write(addr_of!(size) as *const c_void, size_of::<c_int>() as c_int, fileOut)?;
+    FS_Write(addr_of!(ctx.cls.globalServers) as *const c_void, size_of_val(&ctx.cls.globalServers) as c_int, fileOut)?;
+    FS_Write(
+        addr_of!(ctx.cls.mplayerServers) as *const c_void,
+        size_of_val(&ctx.cls.mplayerServers) as c_int,
+        fileOut,
+    )?;
     FS_Write(
         addr_of!(ctx.cls.favoriteServers) as *const c_void,
         size_of_val(&ctx.cls.favoriteServers) as c_int,
         fileOut,
-    );
-    FS_FCloseFile(fileOut);
+    )?;
+    FS_FCloseFile(fileOut)?;
+    Ok(())
 }
 
 /*
@@ -621,8 +627,12 @@ pub unsafe fn LAN_UpdateVisiblePings(source: c_int) -> c_int {
 LAN_GetServerStatus
 ====================
 */
-pub unsafe fn LAN_GetServerStatus(serverAddress: *mut c_char, serverStatus: *mut c_char, maxLen: c_int) -> c_int {
-    lan_get_server_status(CLIENT.get(), serverAddress, serverStatus, maxLen)
+pub unsafe fn LAN_GetServerStatus(
+    serverAddress: *mut c_char,
+    serverStatus: *mut c_char,
+    maxLen: c_int,
+) -> ComResult<c_int> {
+    Ok(lan_get_server_status(CLIENT.get(), serverAddress, serverStatus, maxLen)?)
 }
 
 pub unsafe fn lan_get_server_status(
@@ -630,8 +640,8 @@ pub unsafe fn lan_get_server_status(
     serverAddress: *mut c_char,
     serverStatus: *mut c_char,
     maxLen: c_int,
-) -> c_int {
-    server_status(ctx, serverAddress as _, serverStatus as _, maxLen as _) as c_int
+) -> ComResult<c_int> {
+    Ok(server_status(ctx, serverAddress as _, serverStatus as _, maxLen as _)? as c_int)
 }
 
 /*
@@ -639,19 +649,20 @@ pub unsafe fn lan_get_server_status(
 GetClipboardData
 ====================
 */
-pub unsafe fn GetClipboardData(buf: *mut c_char, buflen: c_int) {
+pub unsafe fn GetClipboardData(buf: *mut c_char, buflen: c_int) -> ComResult<()> {
     let cbd: *mut c_char;
 
     cbd = Sys_GetClipboardData();
 
     if cbd.is_null() {
         *buf = 0;
-        return;
+        return Ok(());
     }
 
     Q_strncpyz(buf, cbd, buflen);
 
-    Z_Free(cbd as *mut c_void);
+    Z_Free(cbd as *mut c_void)?;
+    Ok(())
 }
 
 /*
@@ -724,7 +735,7 @@ CLUI_GetCDKey
 */
 pub unsafe fn CLUI_GetCDKey(buf: *mut c_char, buflen: c_int) -> ComResult<()> {
     let fs: *mut cvar_t;
-    fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO);
+    fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO)?;
     let key = addr_of_mut!(cl_cdkey) as *mut c_char;
     if UI_usesUniqueCDKey()? != 0 && !fs.is_null() && *(*fs).string != 0 {
         copy_cdkey(buf, buflen, key.add(16));
@@ -741,7 +752,7 @@ CLUI_SetCDKey
 */
 pub unsafe fn CLUI_SetCDKey(buf: *const c_char) -> ComResult<()> {
     let fs: *mut cvar_t;
-    fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO);
+    fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO)?;
     let key = addr_of_mut!(cl_cdkey) as *mut c_char;
     if UI_usesUniqueCDKey()? != 0 && !fs.is_null() && *(*fs).string != 0 {
         Com_Memcpy(key.add(16) as *mut c_void, buf as *const c_void, 16);
@@ -829,17 +840,17 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
         UI_MILLISECONDS => Sys_Milliseconds() as isize,
 
         UI_CVAR_REGISTER => {
-            Cvar_Register(out(1, size_of::<vmCvar_t>())? as _, vms(2)?, vms(3)?, a(4) as c_int);
+            Cvar_Register(out(1, size_of::<vmCvar_t>())? as _, vms(2)?, vms(3)?, a(4) as c_int)?;
             0
         }
 
         UI_CVAR_UPDATE => {
-            Cvar_Update(out(1, size_of::<vmCvar_t>())? as _);
+            Cvar_Update(out(1, size_of::<vmCvar_t>())? as _)?;
             0
         }
 
         UI_CVAR_SET => {
-            Cvar_Set(vms(1)?, vms(2)?);
+            Cvar_Set(vms(1)?, vms(2)?)?;
             0
         }
 
@@ -851,17 +862,17 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
         }
 
         UI_CVAR_SETVALUE => {
-            Cvar_SetValue(vms(1)?, vmf(2));
+            Cvar_SetValue(vms(1)?, vmf(2))?;
             0
         }
 
         UI_CVAR_RESET => {
-            Cvar_Reset(vms(1)?);
+            Cvar_Reset(vms(1)?)?;
             0
         }
 
         UI_CVAR_CREATE => {
-            Cvar_Get(vms(1)?, vms(2)?, a(3) as c_int);
+            Cvar_Get(vms(1)?, vms(2)?, a(3) as c_int)?;
             0
         }
 
@@ -882,26 +893,26 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
             0
         }
 
-        UI_FS_FOPENFILE => FS_FOpenFileByMode(vms(1)?, out(2, INT)? as _, a(3) as fsMode_t) as isize,
+        UI_FS_FOPENFILE => FS_FOpenFileByMode(vms(1)?, out(2, INT)? as _, a(3) as fsMode_t)? as isize,
 
         UI_FS_READ => {
-            FS_Read2(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t);
+            FS_Read2(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t)?;
             0
         }
 
         UI_FS_WRITE => {
-            FS_Write(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t);
+            FS_Write(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t)?;
             0
         }
 
         UI_FS_FCLOSEFILE => {
-            FS_FCloseFile(a(1) as fileHandle_t);
+            FS_FCloseFile(a(1) as fileHandle_t)?;
             0
         }
 
-        UI_FS_GETFILELIST => FS_GetFileList(vms(1)?, vms(2)?, vbuf(3) as _, cnt(3, 4, 1)) as isize,
+        UI_FS_GETFILELIST => FS_GetFileList(vms(1)?, vms(2)?, vbuf(3) as _, cnt(3, 4, 1))? as isize,
 
-        UI_FS_SEEK => FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int) as isize,
+        UI_FS_SEEK => FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int)? as isize,
 
         UI_R_REGISTERMODEL => client!().re.RegisterModel.unwrap()(vms(1)?) as isize,
 
@@ -981,10 +992,10 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
             0
         }
 
-        UI_S_REGISTERSOUND => S_RegisterSound(vms(1)?, a(2) as _) as isize,
+        UI_S_REGISTERSOUND => S_RegisterSound(vms(1)?, a(2) as _)? as isize,
 
         UI_S_STARTLOCALSOUND => {
-            S_StartLocalSound(a(1) as _, a(2) as _);
+            S_StartLocalSound(a(1) as _, a(2) as _)?;
             0
         }
 
@@ -999,7 +1010,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
         }
 
         UI_KEY_SETBINDING => {
-            Key_SetBinding(a(1) as _, vms(2)?);
+            Key_SetBinding(a(1) as _, vms(2)?)?;
             0
         }
 
@@ -1025,7 +1036,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
         }
 
         UI_GETCLIPBOARDDATA => {
-            GetClipboardData(vbuf(1) as _, cnt(1, 2, 1));
+            GetClipboardData(vbuf(1) as _, cnt(1, 2, 1))?;
             0
         }
 
@@ -1042,12 +1053,12 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
         UI_GETCONFIGSTRING => GetConfigString(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1)) as isize,
 
         UI_LAN_LOADCACHEDSERVERS => {
-            LAN_LoadCachedServers();
+            LAN_LoadCachedServers()?;
             0
         }
 
         UI_LAN_SAVECACHEDSERVERS => {
-            LAN_SaveServersToCache();
+            LAN_SaveServersToCache()?;
             0
         }
 
@@ -1103,7 +1114,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
             0
         }
 
-        UI_LAN_SERVERSTATUS => LAN_GetServerStatus(vms(1)?, vbuf(2) as _, cnt(2, 3, 1)) as isize,
+        UI_LAN_SERVERSTATUS => LAN_GetServerStatus(vms(1)?, vbuf(2) as _, cnt(2, 3, 1))? as isize,
 
         UI_LAN_COMPARESERVERS => {
             LAN_CompareServers(a(1) as c_int, a(2) as c_int, a(3) as c_int, a(4) as c_int, a(5) as c_int) as isize
@@ -1164,11 +1175,11 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
         UI_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args)?,
 
         UI_S_STOPBACKGROUNDTRACK => {
-            S_StopBackgroundTrack();
+            S_StopBackgroundTrack()?;
             0
         }
         UI_S_STARTBACKGROUNDTRACK => {
-            S_StartBackgroundTrack(vms(1)?, vms(2)?);
+            S_StartBackgroundTrack(vms(1)?, vms(2)?)?;
             0
         }
 
@@ -1179,9 +1190,9 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
             CIN_PlayCinematic(vms(1)?, a(2) as _, a(3) as _, a(4) as _, a(5) as _, a(6) as _)? as isize
         }
 
-        UI_CIN_STOPCINEMATIC => CIN_StopCinematic(a(1) as _) as isize,
+        UI_CIN_STOPCINEMATIC => CIN_StopCinematic(a(1) as _)? as isize,
 
-        UI_CIN_RUNCINEMATIC => CIN_RunCinematic(a(1) as _) as isize,
+        UI_CIN_RUNCINEMATIC => CIN_RunCinematic(a(1) as _)? as isize,
 
         UI_CIN_DRAWCINEMATIC => {
             CIN_DrawCinematic(a(1) as _);

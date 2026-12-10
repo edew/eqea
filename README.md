@@ -55,6 +55,7 @@ See `harness/README.md`.
 The code is a close translation of the C. Each crate's globals sit in one
 state struct. Most functions are still `unsafe fn` over raw pointers into
 that state. Errors are `ComResult`s in the engine and end at Com_Init or
-Com_Frame; module, renderer and command code raises them instead
-(q3shared/src/error.rs). Make it idiomatic where you are working, and let
+Com_Frame. The game modules, botlib and the renderer raise them instead,
+and so do the engine functions they call through a C ABI
+(qcommon/src/raising.rs, q3shared/src/error.rs). Make it idiomatic where you are working, and let
 the gate tell you whether the game changed.

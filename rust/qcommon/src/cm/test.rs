@@ -1,6 +1,8 @@
 //! cm_test.c: point and box queries against the BSP tree, the PVS and the
 //! area portals.
 
+use q3shared::com_err;
+use q3shared::error::ComResult;
 use std::ffi::{c_int, c_void};
 use std::ptr::write_bytes;
 
@@ -111,14 +113,14 @@ pub unsafe extern "C-unwind" fn CM_BoxLeafnums(
     ll.count
 }
 
-pub unsafe extern "C-unwind" fn CM_PointContents(p: *const f32, model: c_int) -> c_int {
+pub unsafe fn CM_PointContents(p: *const f32, model: c_int) -> ComResult<c_int> {
     if cm.numNodes == 0 {
         // map not loaded
-        return 0;
+        return Ok(0);
     }
 
     let leaf: *mut cLeaf_t = if model != 0 {
-        let clipm = CM_ClipHandleToModel(model);
+        let clipm = CM_ClipHandleToModel(model)?;
         &mut (*clipm).leaf
     } else {
         let leafnum = CM_PointLeafnum_r(p, 0);
@@ -149,17 +151,17 @@ pub unsafe extern "C-unwind" fn CM_PointContents(p: *const f32, model: c_int) ->
         }
     }
 
-    contents
+    Ok(contents)
 }
 
 /// Handles offseting and rotation of the end points for moving and
 /// rotating entities.
-pub unsafe extern "C-unwind" fn CM_TransformedPointContents(
+pub unsafe fn CM_TransformedPointContents(
     p: *const f32,
     model: c_int,
     origin: *const f32,
     angles: *const f32,
-) -> c_int {
+) -> ComResult<c_int> {
     // subtract origin offset
     let mut p_l = sub(v3(p), v3(origin));
 
@@ -177,7 +179,7 @@ pub unsafe extern "C-unwind" fn CM_TransformedPointContents(
         p_l[2] = dot(&temp, &up);
     }
 
-    CM_PointContents(p_l.as_ptr(), model)
+    Ok(CM_PointContents(p_l.as_ptr(), model)?)
 }
 
 // PVS
@@ -192,14 +194,14 @@ pub unsafe extern "C-unwind" fn CM_ClusterPVS(cluster: c_int) -> *mut byte {
 
 // AREAPORTALS
 
-pub unsafe fn CM_FloodArea_r(area_num: c_int, floodnum: c_int) {
+pub unsafe fn CM_FloodArea_r(area_num: c_int, floodnum: c_int) -> ComResult<()> {
     let area = cm.areas.add(area_num as usize);
 
     if (*area).floodvalid == cm.floodvalid {
         if (*area).floodnum == floodnum {
-            return;
+            return Ok(());
         }
-        com_error!(ERR_DROP, c!("FloodArea_r: reflooded"));
+        return com_err!(ERR_DROP, c!("FloodArea_r: reflooded"));
     }
 
     (*area).floodnum = floodnum;
@@ -207,12 +209,13 @@ pub unsafe fn CM_FloodArea_r(area_num: c_int, floodnum: c_int) {
     let con = cm.areaPortals.add(area_num.wrapping_mul(cm.numAreas) as usize);
     for i in 0..cm.numAreas {
         if *con.add(i as usize) > 0 {
-            CM_FloodArea_r(i, floodnum);
+            CM_FloodArea_r(i, floodnum)?;
         }
     }
+    Ok(())
 }
 
-pub unsafe fn CM_FloodAreaConnections() {
+pub unsafe fn CM_FloodAreaConnections() -> ComResult<()> {
     // all current floods are now invalid
     cm.floodvalid = cm.floodvalid.wrapping_add(1);
     let mut floodnum = 0;
@@ -223,17 +226,18 @@ pub unsafe fn CM_FloodAreaConnections() {
             continue; // already flooded into
         }
         floodnum += 1;
-        CM_FloodArea_r(i, floodnum);
+        CM_FloodArea_r(i, floodnum)?;
     }
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn CM_AdjustAreaPortalState(area1: c_int, area2: c_int, open: c_int) {
+pub unsafe fn CM_AdjustAreaPortalState(area1: c_int, area2: c_int, open: c_int) -> ComResult<()> {
     if area1 < 0 || area2 < 0 {
-        return;
+        return Ok(());
     }
 
     if area1 >= cm.numAreas || area2 >= cm.numAreas {
-        com_error!(ERR_DROP, c!("CM_ChangeAreaPortalState: bad area number"));
+        return com_err!(ERR_DROP, c!("CM_ChangeAreaPortalState: bad area number"));
     }
 
     let a12 = cm.areaPortals.add((area1 * cm.numAreas + area2) as usize);
@@ -245,27 +249,28 @@ pub unsafe extern "C-unwind" fn CM_AdjustAreaPortalState(area1: c_int, area2: c_
         *a12 = (*a12).wrapping_sub(1);
         *a21 = (*a21).wrapping_sub(1);
         if *a21 < 0 {
-            com_error!(ERR_DROP, c!("CM_AdjustAreaPortalState: negative reference count"),);
+            return com_err!(ERR_DROP, c!("CM_AdjustAreaPortalState: negative reference count"),);
         }
     }
 
-    CM_FloodAreaConnections();
+    CM_FloodAreaConnections()?;
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn CM_AreasConnected(area1: c_int, area2: c_int) -> c_int {
+pub unsafe fn CM_AreasConnected(area1: c_int, area2: c_int) -> ComResult<c_int> {
     if cm_noAreas.get().integer() != 0 {
-        return 1;
+        return Ok(1);
     }
 
     if area1 < 0 || area2 < 0 {
-        return 0;
+        return Ok(0);
     }
 
     if area1 >= cm.numAreas || area2 >= cm.numAreas {
-        com_error!(ERR_DROP, c!("area >= cm.numAreas"));
+        return com_err!(ERR_DROP, c!("area >= cm.numAreas"));
     }
 
-    ((*cm.areas.add(area1 as usize)).floodnum == (*cm.areas.add(area2 as usize)).floodnum) as c_int
+    Ok(((*cm.areas.add(area1 as usize)).floodnum == (*cm.areas.add(area2 as usize)).floodnum) as c_int)
 }
 
 /// Writes a bit vector of all the areas that are in the same flood as the

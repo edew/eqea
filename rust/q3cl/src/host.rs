@@ -51,7 +51,7 @@ impl qcommon::host::Client for Cl {
     unsafe fn mouse_event(&self, dx: c_int, dy: c_int, time: c_int) -> ComResult<()> {
         cl_input::CL_MouseEvent(dx, dy, time)
     }
-    unsafe fn joystick_event(&self, axis: c_int, value: c_int, time: c_int) {
+    unsafe fn joystick_event(&self, axis: c_int, value: c_int, time: c_int) -> ComResult<()> {
         cl_input::CL_JoystickEvent(axis, value, time)
     }
     unsafe fn packet_event(&self, from: netadr_t, msg: *mut msg_t) -> ComResult<()> {
@@ -72,13 +72,13 @@ impl qcommon::host::Client for Cl {
     unsafe fn shutdown_ui(&self) -> ComResult<()> {
         cl_ui::CL_ShutdownUI()
     }
-    unsafe fn cin_close_all_videos(&self) {
+    unsafe fn cin_close_all_videos(&self) -> ComResult<()> {
         cl_cin::CIN_CloseAllVideos()
     }
     unsafe fn ui_uses_unique_cd_key(&self) -> ComResult<bool> {
         Ok(cl_ui::UI_usesUniqueCDKey()? != 0)
     }
-    unsafe fn key_write_bindings(&self, f: fileHandle_t) {
+    unsafe fn key_write_bindings(&self, f: fileHandle_t) -> ComResult<()> {
         cl_keys::Key_WriteBindings(f)
     }
     unsafe fn game_command(&self) -> ComResult<bool> {

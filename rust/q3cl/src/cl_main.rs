@@ -62,12 +62,12 @@
 
 use q3shared::com_err;
 use q3shared::cvar::{CvarCell, CvarRef};
-use q3shared::error::ComResult;
+use q3shared::error::{ComResult, OrRaise};
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::mem::{size_of, zeroed};
 
 use crate::cl_cgame::{CL_InitCGame, CL_SetCGameTime, CL_ShutdownCGame};
-use crate::cl_cin::{CIN_RunCinematic, CIN_UploadCinematic, CL_PlayCinematic_f, SCR_RunCinematic, SCR_StopCinematic};
+use crate::cl_cin::{CIN_UploadCinematic, CL_PlayCinematic_f, SCR_RunCinematic, SCR_StopCinematic};
 use crate::cl_console::{Con_Close, Con_Init, Con_RunConsole, CON};
 use crate::cl_input::{cl_anglespeedkey, cl_pitchspeed, cl_run, cl_yawspeed, CL_InitInput, CL_SendCmd, CL_WritePacket};
 use crate::cl_keys::KEYS;
@@ -226,11 +226,11 @@ The given command will be transmitted to the server, and is gauranteed to
 not have future usercmd_t executed before it is executed
 ======================
 */
-pub unsafe fn CL_AddReliableCommand(cmd: *const c_char) {
+pub unsafe fn CL_AddReliableCommand(cmd: *const c_char) -> ComResult<()> {
     // if we would be losing an old command that hasn't been acknowledged,
     // we must drop the connection
     if client!().clc.reliableSequence.wrapping_sub(client!().clc.reliableAcknowledge) > MAX_RELIABLE_COMMANDS {
-        com_error!(ERR_DROP as c_int, c!("Client command overflow"));
+        return com_err!(ERR_DROP as c_int, c!("Client command overflow"));
     }
     client!().clc.reliableSequence = client!().clc.reliableSequence.wrapping_add(1);
     let index = (client!().clc.reliableSequence & (MAX_RELIABLE_COMMANDS - 1)) as usize;
@@ -239,6 +239,7 @@ pub unsafe fn CL_AddReliableCommand(cmd: *const c_char) {
         cmd,
         size_of::<[c_char; MAX_STRING_CHARS as usize]>() as c_int,
     );
+    Ok(())
 }
 
 /*
@@ -256,21 +257,22 @@ CL_WriteDemoMessage
 Dumps the current net message, prefixed by the length
 ====================
 */
-pub unsafe fn CL_WriteDemoMessage(msg: &mut msg_t, headerBytes: c_int) {
+pub unsafe fn CL_WriteDemoMessage(msg: &mut msg_t, headerBytes: c_int) -> ComResult<()> {
     write_demo_message(CLIENT.get(), msg, headerBytes)
 }
 
-pub unsafe fn write_demo_message(ctx: &mut Client, msg: &mut msg_t, headerBytes: c_int) {
+pub unsafe fn write_demo_message(ctx: &mut Client, msg: &mut msg_t, headerBytes: c_int) -> ComResult<()> {
     // write the packet sequence
     let mut len = ctx.clc.serverMessageSequence;
     let mut swlen = LittleLong(len);
-    FS_Write(addr_of!(swlen) as *const c_void, 4, ctx.clc.demofile);
+    FS_Write(addr_of!(swlen) as *const c_void, 4, ctx.clc.demofile)?;
 
     // skip the packet sequencing information
     len = (*msg).cursize.wrapping_sub(headerBytes);
     swlen = LittleLong(len);
-    FS_Write(addr_of!(swlen) as *const c_void, 4, ctx.clc.demofile);
-    FS_Write((*msg).data.offset(headerBytes as isize) as *const c_void, len, ctx.clc.demofile);
+    FS_Write(addr_of!(swlen) as *const c_void, 4, ctx.clc.demofile)?;
+    FS_Write((*msg).data.offset(headerBytes as isize) as *const c_void, len, ctx.clc.demofile)?;
+    Ok(())
 }
 
 /*
@@ -288,9 +290,9 @@ pub unsafe fn CL_StopRecord_f() -> ComResult<()> {
 
     // finish up
     let len: c_int = -1;
-    FS_Write(addr_of!(len) as *const c_void, 4, client!().clc.demofile);
-    FS_Write(addr_of!(len) as *const c_void, 4, client!().clc.demofile);
-    FS_FCloseFile(client!().clc.demofile);
+    FS_Write(addr_of!(len) as *const c_void, 4, client!().clc.demofile)?;
+    FS_Write(addr_of!(len) as *const c_void, 4, client!().clc.demofile)?;
+    FS_FCloseFile(client!().clc.demofile)?;
     client!().clc.demofile = 0;
     client!().clc.demorecording = qfalse;
     client!().clc.spDemoRecording = qfalse;
@@ -390,7 +392,7 @@ pub unsafe fn CL_Record_f() -> ComResult<()> {
                 PROTOCOL_VERSION,
             );
 
-            len = FS_ReadFile(name.as_ptr(), null_mut());
+            len = FS_ReadFile(name.as_ptr(), null_mut())?;
             if len <= 0 {
                 break; // file doesn't exist
             }
@@ -401,7 +403,7 @@ pub unsafe fn CL_Record_f() -> ComResult<()> {
     // open the demo file
 
     com_printf!(c!("recording to %s.\n"), name.as_ptr());
-    client!().clc.demofile = FS_FOpenFileWrite(name.as_ptr());
+    client!().clc.demofile = FS_FOpenFileWrite(name.as_ptr())?;
     if client!().clc.demofile == 0 {
         com_printf!(c!("ERROR: couldn't open.\n"));
         return Ok(());
@@ -427,10 +429,10 @@ pub unsafe fn CL_Record_f() -> ComResult<()> {
     MSG_Bitstream(&mut buf);
 
     // NOTE, MRE: all server->client messages now acknowledge
-    MSG_WriteLong(&mut buf, client!().clc.reliableSequence);
+    MSG_WriteLong(&mut buf, client!().clc.reliableSequence)?;
 
-    MSG_WriteByte(&mut buf, svc_gamestate as c_int);
-    MSG_WriteLong(&mut buf, client!().clc.serverCommandSequence);
+    MSG_WriteByte(&mut buf, svc_gamestate as c_int)?;
+    MSG_WriteLong(&mut buf, client!().clc.serverCommandSequence)?;
 
     // configstrings
     for i in 0..MAX_CONFIGSTRINGS as usize {
@@ -438,9 +440,9 @@ pub unsafe fn CL_Record_f() -> ComResult<()> {
             continue;
         }
         s = client!().cl.gameState.stringData.as_mut_ptr().offset(client!().cl.gameState.stringOffsets[i] as isize);
-        MSG_WriteByte(&mut buf, svc_configstring as c_int);
-        MSG_WriteShort(&mut buf, i as c_int);
-        MSG_WriteBigString(&mut buf, CStr::from_ptr(s));
+        MSG_WriteByte(&mut buf, svc_configstring as c_int)?;
+        MSG_WriteShort(&mut buf, i as c_int)?;
+        MSG_WriteBigString(&mut buf, CStr::from_ptr(s))?;
     }
 
     // baselines
@@ -450,29 +452,29 @@ pub unsafe fn CL_Record_f() -> ComResult<()> {
         if (*ent).number == 0 {
             continue;
         }
-        MSG_WriteByte(&mut buf, svc_baseline as c_int);
-        MSG_WriteDeltaEntity(&mut buf, Some(&nullstate), Some(&*ent), true);
+        MSG_WriteByte(&mut buf, svc_baseline as c_int)?;
+        MSG_WriteDeltaEntity(&mut buf, Some(&nullstate), Some(&*ent), true)?;
     }
 
-    MSG_WriteByte(&mut buf, svc_EOF as c_int);
+    MSG_WriteByte(&mut buf, svc_EOF as c_int)?;
 
     // finished writing the gamestate stuff
 
     // write the client num
-    MSG_WriteLong(&mut buf, client!().clc.clientNum);
+    MSG_WriteLong(&mut buf, client!().clc.clientNum)?;
     // write the checksum feed
-    MSG_WriteLong(&mut buf, client!().clc.checksumFeed);
+    MSG_WriteLong(&mut buf, client!().clc.checksumFeed)?;
 
     // finished writing the client packet
-    MSG_WriteByte(&mut buf, svc_EOF as c_int);
+    MSG_WriteByte(&mut buf, svc_EOF as c_int)?;
 
     // write it to the demo file
     len = LittleLong(client!().clc.serverMessageSequence.wrapping_sub(1));
-    FS_Write(addr_of!(len) as *const c_void, 4, client!().clc.demofile);
+    FS_Write(addr_of!(len) as *const c_void, 4, client!().clc.demofile)?;
 
     len = LittleLong(buf.cursize);
-    FS_Write(addr_of!(len) as *const c_void, 4, client!().clc.demofile);
-    FS_Write(buf.data as *const c_void, buf.cursize, client!().clc.demofile);
+    FS_Write(addr_of!(len) as *const c_void, 4, client!().clc.demofile)?;
+    FS_Write(buf.data as *const c_void, buf.cursize, client!().clc.demofile)?;
 
     // the rest of the demo file will be copied from net messages;
     Ok(())
@@ -525,7 +527,7 @@ pub unsafe fn CL_ReadDemoMessage() -> ComResult<()> {
     }
 
     // get the sequence number
-    let mut r = FS_Read(addr_of_mut!(s) as *mut c_void, 4, client!().clc.demofile);
+    let mut r = FS_Read(addr_of_mut!(s) as *mut c_void, 4, client!().clc.demofile)?;
     if r != 4 {
         CL_DemoCompleted()?;
         return Ok(());
@@ -536,7 +538,7 @@ pub unsafe fn CL_ReadDemoMessage() -> ComResult<()> {
     MSG_Init(&mut buf, bufData.as_mut_ptr(), size_of::<[u8; MAX_MSGLEN as usize]>() as c_int);
 
     // get the length
-    r = FS_Read(addr_of_mut!(buf.cursize) as *mut c_void, 4, client!().clc.demofile);
+    r = FS_Read(addr_of_mut!(buf.cursize) as *mut c_void, 4, client!().clc.demofile)?;
     if r != 4 {
         CL_DemoCompleted()?;
         return Ok(());
@@ -555,7 +557,7 @@ pub unsafe fn CL_ReadDemoMessage() -> ComResult<()> {
         CL_DemoCompleted()?;
         return Ok(());
     }
-    r = FS_Read(buf.data as *mut c_void, buf.cursize, client!().clc.demofile);
+    r = FS_Read(buf.data as *mut c_void, buf.cursize, client!().clc.demofile)?;
     if r != buf.cursize {
         com_printf!(c!("Demo file was truncated.\n"));
         CL_DemoCompleted()?;
@@ -579,12 +581,12 @@ unsafe fn demo_protocol(i: usize) -> c_int {
 CL_WalkDemoExt
 ====================
 */
-pub unsafe fn CL_WalkDemoExt(arg: *mut c_char, name: *mut c_char, demofile: *mut c_int) {
+pub unsafe fn CL_WalkDemoExt(arg: *mut c_char, name: *mut c_char, demofile: *mut c_int) -> ComResult<()> {
     let mut i = 0;
     *demofile = 0;
     while demo_protocol(i) != 0 {
         com_sprintf!(name, MAX_OSPATH, c!("demos/%s.dm_%d"), arg, demo_protocol(i));
-        FS_FOpenFileRead(name, demofile, QTRUE);
+        FS_FOpenFileRead(name, demofile, QTRUE)?;
         if *demofile != 0 {
             com_printf!(c!("Demo file: %s\n"), name);
             break;
@@ -593,6 +595,7 @@ pub unsafe fn CL_WalkDemoExt(arg: *mut c_char, name: *mut c_char, demofile: *mut
         }
         i += 1;
     }
+    Ok(())
 }
 
 /*
@@ -613,7 +616,7 @@ pub unsafe fn CL_PlayDemo_f() -> ComResult<()> {
     }
 
     // make sure a local server is killed
-    Cvar_Set(c!("sv_killserver"), c!("1"));
+    Cvar_Set(c!("sv_killserver"), c!("1"))?;
 
     CL_Disconnect(QTRUE)?;
 
@@ -638,16 +641,16 @@ pub unsafe fn CL_PlayDemo_f() -> ComResult<()> {
         }
         if demo_protocol(i) != 0 {
             com_sprintf!(name.as_mut_ptr(), size_of::<[c_char; MAX_OSPATH as usize]>() as c_int, c!("demos/%s"), arg,);
-            FS_FOpenFileRead(name.as_ptr(), &mut client!().clc.demofile, QTRUE);
+            FS_FOpenFileRead(name.as_ptr(), &mut client!().clc.demofile, QTRUE)?;
         } else {
             com_printf!(c!("Protocol %d not supported for demos\n"), protocol);
             Q_strncpyz(retry.as_mut_ptr(), arg, size_of::<[c_char; MAX_OSPATH as usize]>() as c_int);
             let l = strlen(retry.as_ptr());
             retry[l - 6] = 0;
-            CL_WalkDemoExt(retry.as_mut_ptr(), name.as_mut_ptr(), &mut client!().clc.demofile);
+            CL_WalkDemoExt(retry.as_mut_ptr(), name.as_mut_ptr(), &mut client!().clc.demofile)?;
         }
     } else {
-        CL_WalkDemoExt(arg, name.as_mut_ptr(), &mut client!().clc.demofile);
+        CL_WalkDemoExt(arg, name.as_mut_ptr(), &mut client!().clc.demofile)?;
     }
 
     if client!().clc.demofile == 0 {
@@ -706,7 +709,7 @@ pub unsafe fn CL_NextDemo() -> ComResult<()> {
         return Ok(());
     }
 
-    Cvar_Set(c!("nextdemo"), c!(""));
+    Cvar_Set(c!("nextdemo"), c!(""))?;
     Cbuf_AddText(v.as_ptr());
     Cbuf_AddText(c!("\n"));
     Cbuf_Execute()?;
@@ -722,7 +725,7 @@ CL_ShutdownAll
 */
 pub unsafe fn CL_ShutdownAll() -> ComResult<()> {
     // clear sounds
-    S_DisableSounds();
+    S_DisableSounds()?;
     // shutdown CGame
     CL_ShutdownCGame()?;
     // shutdown UI
@@ -803,7 +806,7 @@ pub unsafe fn CL_MapLoading() -> ComResult<()> {
         SCR_UpdateScreen()?;
     } else {
         // clear nextmap so the cinematic shutdown doesn't execute it
-        Cvar_Set(c!("nextmap"), c!(""));
+        Cvar_Set(c!("nextmap"), c!(""))?;
         CL_Disconnect(QTRUE)?;
         Q_strncpyz(
             client!().cls.servername.as_mut_ptr(),
@@ -817,7 +820,7 @@ pub unsafe fn CL_MapLoading() -> ComResult<()> {
         NET_StringToAdr(client!().cls.servername.as_ptr(), &mut client!().clc.serverAddress);
         // we don't need a challenge on the localhost
 
-        CL_CheckForResend();
+        CL_CheckForResend()?;
     }
     Ok(())
 }
@@ -855,22 +858,22 @@ pub unsafe fn CL_Disconnect(showMainMenu: c_int) -> ComResult<()> {
     }
 
     // shutting down the client so enter full screen ui mode
-    Cvar_Set(c!("r_uiFullScreen"), c!("1"));
+    Cvar_Set(c!("r_uiFullScreen"), c!("1"))?;
 
     if client!().clc.demorecording != 0 {
         CL_StopRecord_f()?;
     }
 
     if client!().clc.download != 0 {
-        FS_FCloseFile(client!().clc.download);
+        FS_FCloseFile(client!().clc.download)?;
         client!().clc.download = 0;
     }
     client!().clc.downloadName[0] = 0;
     client!().clc.downloadTempName[0] = 0;
-    Cvar_Set(c!("cl_downloadName"), c!(""));
+    Cvar_Set(c!("cl_downloadName"), c!(""))?;
 
     if client!().clc.demofile != 0 {
-        FS_FCloseFile(client!().clc.demofile);
+        FS_FCloseFile(client!().clc.demofile)?;
         client!().clc.demofile = 0;
     }
 
@@ -884,10 +887,10 @@ pub unsafe fn CL_Disconnect(showMainMenu: c_int) -> ComResult<()> {
     // send a disconnect message to the server
     // send it a few times in case one is dropped
     if client!().cls.state >= CA_CONNECTED {
-        CL_AddReliableCommand(c!("disconnect"));
-        CL_WritePacket();
-        CL_WritePacket();
-        CL_WritePacket();
+        CL_AddReliableCommand(c!("disconnect"))?;
+        CL_WritePacket()?;
+        CL_WritePacket()?;
+        CL_WritePacket()?;
     }
 
     CL_ClearState();
@@ -898,7 +901,7 @@ pub unsafe fn CL_Disconnect(showMainMenu: c_int) -> ComResult<()> {
     client!().cls.state = CA_DISCONNECTED;
 
     // allow cheats locally
-    Cvar_Set(c!("sv_cheats"), c!("1"));
+    Cvar_Set(c!("sv_cheats"), c!("1"))?;
 
     // not connected to a pure server anymore
     client!().cl_connectedToPureServer = 0;
@@ -928,9 +931,9 @@ pub unsafe fn CL_ForwardCommandToServer(string: *const c_char) -> ComResult<()> 
     }
 
     if Cmd_Argc() > 1 {
-        CL_AddReliableCommand(string);
+        CL_AddReliableCommand(string)?;
     } else {
-        CL_AddReliableCommand(cmd);
+        CL_AddReliableCommand(cmd)?;
     }
     Ok(())
 }
@@ -941,16 +944,16 @@ CL_RequestMotd
 
 ===================
 */
-pub unsafe fn CL_RequestMotd() {
+pub unsafe fn CL_RequestMotd() -> ComResult<()> {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
 
     if cl_motd.get().integer() == 0 {
-        return;
+        return Ok(());
     }
     com_printf!(c!("Resolving %s\n"), UPDATE_SERVER_NAME.as_ptr());
     if NET_StringToAdr(UPDATE_SERVER_NAME.as_ptr() as *const c_char, &mut client!().cls.updateServer) == 0 {
         com_printf!(c!("Couldn't resolve address\n"));
-        return;
+        return Ok(());
     }
     client!().cls.updateServer.port = BigShort(PORT_UPDATE as i16) as u16;
     com_printf!(
@@ -971,11 +974,12 @@ pub unsafe fn CL_RequestMotd() {
     //   but I decided it was enough randomization
     let r1 = rand();
     let r2 = rand();
+    let ms = Com_Milliseconds()?;
     com_sprintf!(
         client!().cls.updateChallenge.as_mut_ptr(),
         size_of::<[c_char; MAX_TOKEN_CHARS as usize]>() as c_int,
         c!("%i"),
-        (r1.wrapping_shl(16) ^ r2) ^ Com_Milliseconds(),
+        (r1.wrapping_shl(16) ^ r2) ^ ms,
     );
 
     Info_SetValueForKey(info.as_mut_ptr(), c!("challenge"), client!().cls.updateChallenge.as_ptr());
@@ -983,6 +987,7 @@ pub unsafe fn CL_RequestMotd() {
     Info_SetValueForKey(info.as_mut_ptr(), c!("version"), com_version.get().string_ptr());
 
     net_out_of_band_print!(NS_CLIENT, client!().cls.updateServer, c!("getmotd \"%s\"\n"), info.as_ptr());
+    Ok(())
 }
 
 /*
@@ -1023,14 +1028,14 @@ If no response is received from the authorize server after two tries, the client
 in anyway.
 ===================
 */
-pub unsafe fn CL_RequestAuthorization() {
+pub unsafe fn CL_RequestAuthorization() -> ComResult<()> {
     let mut nums = [0 as c_char; 64];
 
     if client!().cls.authorizeServer.port == 0 {
         com_printf!(c!("Resolving %s\n"), AUTHORIZE_SERVER_NAME.as_ptr());
         if NET_StringToAdr(AUTHORIZE_SERVER_NAME.as_ptr() as *const c_char, &mut client!().cls.authorizeServer) == 0 {
             com_printf!(c!("Couldn't resolve address\n"));
-            return;
+            return Ok(());
         }
 
         client!().cls.authorizeServer.port = BigShort(PORT_AUTHORIZE as i16) as u16;
@@ -1045,7 +1050,7 @@ pub unsafe fn CL_RequestAuthorization() {
         );
     }
     if client!().cls.authorizeServer.type_ == NA_BAD {
-        return;
+        return Ok(());
     }
 
     if Cvar_VariableValue(c!("fs_restrict")) != 0.0 {
@@ -1070,13 +1075,14 @@ pub unsafe fn CL_RequestAuthorization() {
         nums[j] = 0;
     }
 
-    let fs = Cvar_Get(c!("cl_anonymous"), c!("0"), CVAR_INIT | CVAR_SYSTEMINFO);
+    let fs = Cvar_Get(c!("cl_anonymous"), c!("0"), CVAR_INIT | CVAR_SYSTEMINFO)?;
 
     net_out_of_band_print!(
         NS_CLIENT,
         client!().cls.authorizeServer,
         va!(c!("getKeyAuthorize %i %s"), cv(fs).integer, nums.as_ptr()),
     );
+    Ok(())
 }
 
 /*
@@ -1100,7 +1106,7 @@ pub unsafe fn CL_ForwardToServer_f() -> ComResult<()> {
 
     // don't forward the first argument
     if Cmd_Argc() > 1 {
-        CL_AddReliableCommand(Cmd_Args());
+        CL_AddReliableCommand(Cmd_Args())?;
     }
     Ok(())
 }
@@ -1150,7 +1156,7 @@ CL_Disconnect_f
 */
 pub unsafe fn CL_Disconnect_f() -> ComResult<()> {
     SCR_StopCinematic()?;
-    Cvar_Set(c!("ui_singlePlayerActive"), c!("0"));
+    Cvar_Set(c!("ui_singlePlayerActive"), c!("0"))?;
     if client!().cls.state != CA_DISCONNECTED && client!().cls.state != CA_CINEMATIC {
         return com_err!(ERR_DISCONNECT as c_int, c!("Disconnected from server"));
     }
@@ -1169,7 +1175,7 @@ pub unsafe fn CL_Reconnect_f() -> ComResult<()> {
         com_printf!(c!("Can't reconnect to localhost.\n"));
         return Ok(());
     }
-    Cvar_Set(c!("ui_singlePlayerActive"), c!("0"));
+    Cvar_Set(c!("ui_singlePlayerActive"), c!("0"))?;
     Cbuf_AddText(va!(c!("connect %s\n"), client!().cls.servername.as_ptr()));
     Ok(())
 }
@@ -1186,10 +1192,10 @@ pub unsafe fn CL_Connect_f() -> ComResult<()> {
         return Ok(());
     }
 
-    Cvar_Set(c!("ui_singlePlayerActive"), c!("0"));
+    Cvar_Set(c!("ui_singlePlayerActive"), c!("0"))?;
 
     // fire a message off to the motd server
-    CL_RequestMotd();
+    CL_RequestMotd()?;
 
     // clear any previous "server full" type messages
     client!().clc.serverMessage[0] = 0;
@@ -1202,7 +1208,7 @@ pub unsafe fn CL_Connect_f() -> ComResult<()> {
     }
 
     // make sure a local server is killed
-    Cvar_Set(c!("sv_killserver"), c!("1"));
+    Cvar_Set(c!("sv_killserver"), c!("1"))?;
     SV_Frame(0)?;
 
     CL_Disconnect(QTRUE)?;
@@ -1245,7 +1251,7 @@ pub unsafe fn CL_Connect_f() -> ComResult<()> {
     client!().clc.connectPacketCount = 0;
 
     // server connection string
-    Cvar_Set(c!("cl_currentServerAddress"), server);
+    Cvar_Set(c!("cl_currentServerAddress"), server)?;
     Ok(())
 }
 
@@ -1304,7 +1310,7 @@ pub unsafe fn CL_Rcon_f() -> ComResult<()> {
 CL_SendPureChecksums
 =================
 */
-pub unsafe fn CL_SendPureChecksums() {
+pub unsafe fn CL_SendPureChecksums() -> ComResult<()> {
     let mut cMsg = [0 as c_char; MAX_INFO_VALUE as usize];
     let size = size_of::<[c_char; MAX_INFO_VALUE as usize]>() as c_int;
 
@@ -1319,7 +1325,8 @@ pub unsafe fn CL_SendPureChecksums() {
     for c in cMsg.iter_mut().take(2) {
         *c = c.wrapping_add(10);
     }
-    CL_AddReliableCommand(cMsg.as_ptr());
+    CL_AddReliableCommand(cMsg.as_ptr())?;
+    Ok(())
 }
 
 /*
@@ -1327,8 +1334,9 @@ pub unsafe fn CL_SendPureChecksums() {
 CL_ResetPureClientAtServer
 =================
 */
-pub unsafe fn CL_ResetPureClientAtServer() {
-    CL_AddReliableCommand(va!(c!("vdr")));
+pub unsafe fn CL_ResetPureClientAtServer() -> ComResult<()> {
+    CL_AddReliableCommand(va!(c!("vdr")))?;
+    Ok(())
 }
 
 /*
@@ -1351,7 +1359,7 @@ pub unsafe fn CL_Vid_Restart_f() -> ComResult<()> {
     // shutdown the renderer and clear the renderer interface
     CL_ShutdownRef();
     // client is no longer pure untill new checksums are sent
-    CL_ResetPureClientAtServer();
+    CL_ResetPureClientAtServer()?;
     // clear pak references
     FS_ClearPakReferences(FS_UI_REF | FS_CGAME_REF);
     // reinitialize the filesystem if the game directory or checksum has changed
@@ -1363,7 +1371,7 @@ pub unsafe fn CL_Vid_Restart_f() -> ComResult<()> {
     client!().cls.soundRegistered = qfalse;
 
     // unpause so the cgame definately gets a snapshot and renders a frame
-    Cvar_Set(c!("cl_paused"), c!("0"));
+    Cvar_Set(c!("cl_paused"), c!("0"))?;
 
     // if not running a server clear the whole hunk
     if com_sv_running.get().integer() == 0 {
@@ -1375,7 +1383,7 @@ pub unsafe fn CL_Vid_Restart_f() -> ComResult<()> {
     }
 
     // initialize the renderer interface
-    CL_InitRef();
+    CL_InitRef()?;
 
     // startup all the client stuff
     CL_StartHunkUsers()?;
@@ -1385,7 +1393,7 @@ pub unsafe fn CL_Vid_Restart_f() -> ComResult<()> {
         client!().cls.cgameStarted = qtrue;
         CL_InitCGame()?;
         // send pure checksums
-        CL_SendPureChecksums();
+        CL_SendPureChecksums()?;
     }
     Ok(())
 }
@@ -1401,7 +1409,7 @@ handles will be invalid
 */
 pub unsafe fn CL_Snd_Restart_f() -> ComResult<()> {
     S_Shutdown();
-    S_Init();
+    S_Init()?;
 
     CL_Vid_Restart_f()?;
     Ok(())
@@ -1480,7 +1488,7 @@ pub unsafe fn CL_DownloadsComplete() -> ComResult<()> {
         FS_Restart(client!().clc.checksumFeed)?; // We possibly downloaded a pak, restart the file system to load it
 
         // inform the server so we get new gamestate info
-        CL_AddReliableCommand(c!("donedl"));
+        CL_AddReliableCommand(c!("donedl"))?;
 
         // by sending the donedl command we request a new gamestate
         // so we don't want to load stuff yet
@@ -1500,7 +1508,7 @@ pub unsafe fn CL_DownloadsComplete() -> ComResult<()> {
     }
 
     // starting to load a map so we get out of full screen ui mode
-    Cvar_Set(c!("r_uiFullScreen"), c!("0"));
+    Cvar_Set(c!("r_uiFullScreen"), c!("0"))?;
 
     // flush client memory and start loading stuff
     // this will also (re)load the UI
@@ -1513,11 +1521,11 @@ pub unsafe fn CL_DownloadsComplete() -> ComResult<()> {
     CL_InitCGame()?;
 
     // set pure checksums
-    CL_SendPureChecksums();
+    CL_SendPureChecksums()?;
 
-    CL_WritePacket();
-    CL_WritePacket();
-    CL_WritePacket();
+    CL_WritePacket()?;
+    CL_WritePacket()?;
+    CL_WritePacket()?;
     Ok(())
 }
 
@@ -1529,7 +1537,7 @@ Requests a file to download from the server.  Stores it in the current
 game directory.
 =================
 */
-pub unsafe fn CL_BeginDownload(localName: *const c_char, remoteName: *const c_char) {
+pub unsafe fn CL_BeginDownload(localName: *const c_char, remoteName: *const c_char) -> ComResult<()> {
     com_dprintf!(
         c!("***** CL_BeginDownload *****\nLocalname: %s\nRemotename: %s\n****************************\n"),
         localName,
@@ -1545,15 +1553,16 @@ pub unsafe fn CL_BeginDownload(localName: *const c_char, remoteName: *const c_ch
     );
 
     // Set so UI gets access to it
-    Cvar_Set(c!("cl_downloadName"), remoteName);
-    Cvar_Set(c!("cl_downloadSize"), c!("0"));
-    Cvar_Set(c!("cl_downloadCount"), c!("0"));
-    Cvar_SetValue(c!("cl_downloadTime"), client!().cls.realtime as f32);
+    Cvar_Set(c!("cl_downloadName"), remoteName)?;
+    Cvar_Set(c!("cl_downloadSize"), c!("0"))?;
+    Cvar_Set(c!("cl_downloadCount"), c!("0"))?;
+    Cvar_SetValue(c!("cl_downloadTime"), client!().cls.realtime as f32)?;
 
     client!().clc.downloadBlock = 0; // Starting new file
     client!().clc.downloadCount = 0;
 
-    CL_AddReliableCommand(va!(c!("download %s"), remoteName));
+    CL_AddReliableCommand(va!(c!("download %s"), remoteName))?;
+    Ok(())
 }
 
 /*
@@ -1593,7 +1602,7 @@ pub unsafe fn CL_NextDownload() -> ComResult<()> {
             s = localName.add(strlen(localName)); // point at the nul byte
         }
 
-        CL_BeginDownload(localName, remoteName);
+        CL_BeginDownload(localName, remoteName)?;
 
         client!().clc.downloadRestart = qtrue;
 
@@ -1656,22 +1665,22 @@ CL_CheckForResend
 Resend a connect message if the last one has timed out
 =================
 */
-pub unsafe fn CL_CheckForResend() {
+pub unsafe fn CL_CheckForResend() -> ComResult<()> {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
     let mut data = [0 as c_char; MAX_INFO_STRING as usize];
 
     // don't send anything if playing back a demo
     if client!().clc.demoplaying != 0 {
-        return;
+        return Ok(());
     }
 
     // resend if we haven't gotten a reply yet
     if client!().cls.state != CA_CONNECTING && client!().cls.state != CA_CHALLENGING {
-        return;
+        return Ok(());
     }
 
     if client!().cls.realtime.wrapping_sub(client!().clc.connectTime) < RETRANSMIT_TIMEOUT {
-        return;
+        return Ok(());
     }
 
     client!().clc.connectTime = client!().cls.realtime; // for retransmit requests
@@ -1681,7 +1690,7 @@ pub unsafe fn CL_CheckForResend() {
         CA_CONNECTING => {
             // requesting a challenge
             if Sys_IsLANAddress(client!().clc.serverAddress) == 0 {
-                CL_RequestAuthorization();
+                CL_RequestAuthorization()?;
             }
             net_out_of_band_print!(NS_CLIENT, client!().clc.serverAddress, c!("getchallenge"));
         }
@@ -1724,8 +1733,9 @@ pub unsafe fn CL_CheckForResend() {
             cvar_modifiedFlags &= !CVAR_USERINFO;
         }
 
-        _ => com_error!(ERR_FATAL as c_int, c!("CL_CheckForResend: bad cls.state")),
+        _ => return com_err!(ERR_FATAL as c_int, c!("CL_CheckForResend: bad cls.state")),
     }
+    Ok(())
 }
 
 /*
@@ -1756,7 +1766,7 @@ pub unsafe fn CL_DisconnectPacket(from: netadr_t) -> ComResult<()> {
 
     // drop the connection
     com_printf!(c!("Server disconnected for unknown reason\n"));
-    Cvar_Set(c!("com_errorMessage"), c!("Server disconnected for unknown reason\n"));
+    Cvar_Set(c!("com_errorMessage"), c!("Server disconnected for unknown reason\n"))?;
     CL_Disconnect(QTRUE)?;
     Ok(())
 }
@@ -1767,10 +1777,10 @@ CL_MotdPacket
 
 ===================
 */
-pub unsafe fn CL_MotdPacket(from: netadr_t) {
+pub unsafe fn CL_MotdPacket(from: netadr_t) -> ComResult<()> {
     // if not from our server, ignore it
     if NET_CompareAdr(from, client!().cls.updateServer) == 0 {
-        return;
+        return Ok(());
     }
 
     let info = Cmd_Argv(1);
@@ -1778,7 +1788,7 @@ pub unsafe fn CL_MotdPacket(from: netadr_t) {
     // check challenge
     let mut challenge = Info_ValueForKey(info, c!("challenge"));
     if strcmp(challenge, client!().cls.updateChallenge.as_ptr()) != 0 {
-        return;
+        return Ok(());
     }
 
     challenge = Info_ValueForKey(info, c!("motd"));
@@ -1788,7 +1798,8 @@ pub unsafe fn CL_MotdPacket(from: netadr_t) {
         info,
         size_of::<[c_char; MAX_INFO_STRING as usize]>() as c_int,
     );
-    Cvar_Set(c!("cl_motdString"), challenge);
+    Cvar_Set(c!("cl_motdString"), challenge)?;
+    Ok(())
 }
 
 /*
@@ -1983,9 +1994,9 @@ Responses to broadcasts, etc
 */
 pub unsafe fn CL_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) -> ComResult<()> {
     MSG_BeginReadingOOB(msg);
-    MSG_ReadLong(msg); // skip the -1
+    MSG_ReadLong(msg)?; // skip the -1
 
-    let mut s = MSG_ReadStringLine(msg);
+    let mut s = MSG_ReadStringLine(msg)?;
 
     Cmd_TokenizeString(s);
 
@@ -2039,13 +2050,13 @@ pub unsafe fn CL_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) -> ComRes
 
     // server responding to an info broadcast
     if Q_stricmp(c, c!("infoResponse")) == 0 {
-        CL_ServerInfoPacket(from, msg);
+        CL_ServerInfoPacket(from, msg)?;
         return Ok(());
     }
 
     // server responding to a get playerlist
     if Q_stricmp(c, c!("statusResponse")) == 0 {
-        CL_ServerStatusResponse(from, msg);
+        CL_ServerStatusResponse(from, msg)?;
         return Ok(());
     }
 
@@ -2070,13 +2081,13 @@ pub unsafe fn CL_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) -> ComRes
 
     // global MOTD from id
     if Q_stricmp(c, c!("motd")) == 0 {
-        CL_MotdPacket(from);
+        CL_MotdPacket(from)?;
         return Ok(());
     }
 
     // echo request from server
     if Q_stricmp(c, c!("print")) == 0 {
-        s = MSG_ReadString(msg);
+        s = MSG_ReadString(msg)?;
         Q_strncpyz(
             client!().clc.serverMessage.as_mut_ptr(),
             s,
@@ -2130,7 +2141,7 @@ pub unsafe fn CL_PacketEvent(from: netadr_t, msg: *mut msg_t) -> ComResult<()> {
         return Ok(());
     }
 
-    if CL_Netchan_Process(&mut client!().clc.netchan, msg) == 0 {
+    if CL_Netchan_Process(&mut client!().clc.netchan, msg)? == 0 {
         return Ok(()); // out of order, duplicated, etc
     }
 
@@ -2150,7 +2161,7 @@ pub unsafe fn CL_PacketEvent(from: netadr_t, msg: *mut msg_t) -> ComResult<()> {
     // after we have parsed the frame
     //
     if client!().clc.demorecording != 0 && client!().clc.demowaiting == 0 {
-        CL_WriteDemoMessage(msg, headerBytes);
+        CL_WriteDemoMessage(msg, headerBytes)?;
     }
     Ok(())
 }
@@ -2190,20 +2201,21 @@ CL_CheckUserinfo
 
 ==================
 */
-pub unsafe fn CL_CheckUserinfo() {
+pub unsafe fn CL_CheckUserinfo() -> ComResult<()> {
     // don't add reliable commands when not yet connected
     if client!().cls.state < CA_CHALLENGING {
-        return;
+        return Ok(());
     }
     // don't overflow the reliable command buffer when paused
     if cl_paused.get().integer() != 0 {
-        return;
+        return Ok(());
     }
     // send a reliable userinfo update if needed
     if cvar_modifiedFlags & CVAR_USERINFO != 0 {
         cvar_modifiedFlags &= !CVAR_USERINFO;
-        CL_AddReliableCommand(va!(c!("userinfo \"%s\""), Cvar_InfoString(CVAR_USERINFO)));
+        CL_AddReliableCommand(va!(c!("userinfo \"%s\""), Cvar_InfoString(CVAR_USERINFO)))?;
     }
+    Ok(())
 }
 
 /*
@@ -2252,17 +2264,17 @@ pub unsafe fn CL_Frame(mut msec: c_int) -> ComResult<()> {
     }
 
     // see if we need to update any userinfo
-    CL_CheckUserinfo();
+    CL_CheckUserinfo()?;
 
     // if we haven't gotten a packet in a long time,
     // drop the connection
     CL_CheckTimeout()?;
 
     // send intentions now
-    CL_SendCmd();
+    CL_SendCmd()?;
 
     // resend a connection request if necessary
-    CL_CheckForResend();
+    CL_CheckForResend()?;
 
     // decide on the serverTime to render
     CL_SetCGameTime()?;
@@ -2271,10 +2283,10 @@ pub unsafe fn CL_Frame(mut msec: c_int) -> ComResult<()> {
     SCR_UpdateScreen()?;
 
     // update audio
-    S_Update();
+    S_Update()?;
 
     // advance local effects for next frame
-    SCR_RunCinematic();
+    SCR_RunCinematic()?;
 
     Con_RunConsole();
 
@@ -2367,12 +2379,12 @@ pub unsafe fn CL_StartHunkUsers() -> ComResult<()> {
 
     if client!().cls.soundStarted == 0 {
         client!().cls.soundStarted = qtrue;
-        S_Init();
+        S_Init()?;
     }
 
     if client!().cls.soundRegistered == 0 {
         client!().cls.soundRegistered = qtrue;
-        S_BeginRegistration();
+        S_BeginRegistration()?;
     }
 
     if client!().cls.uiStarted == 0 {
@@ -2388,7 +2400,7 @@ CL_RefMalloc
 ============
 */
 pub unsafe extern "C-unwind" fn CL_RefMalloc(size: c_int) -> *mut c_void {
-    Z_TagMalloc(size, TAG_RENDERER as c_int)
+    Z_TagMalloc(size, TAG_RENDERER as c_int).or_raise()
 }
 
 pub unsafe extern "C-unwind" fn CL_ScaledMilliseconds() -> c_int {
@@ -2406,7 +2418,7 @@ unsafe extern "C-unwind" fn CL_RefError(level: c_int, msg: *const c_char) {
 CL_InitRef
 ============
 */
-pub unsafe fn CL_InitRef() {
+pub unsafe fn CL_InitRef() -> ComResult<()> {
     let mut ri: refimport_t = zeroed();
 
     com_printf!(c!("----- Initializing Renderer ----\n"));
@@ -2420,39 +2432,40 @@ pub unsafe fn CL_InitRef() {
     ri.Error = Some(CL_RefError);
     ri.Milliseconds = Some(CL_ScaledMilliseconds);
     ri.Malloc = Some(CL_RefMalloc);
-    ri.Free = Some(Z_Free);
-    ri.Hunk_Alloc = Some(Hunk_Alloc);
-    ri.Hunk_AllocateTempMemory = Some(Hunk_AllocateTempMemory);
-    ri.Hunk_FreeTempMemory = Some(Hunk_FreeTempMemory);
-    ri.CM_DrawDebugSurface = Some(CM_DrawDebugSurface);
-    ri.FS_ReadFile = Some(FS_ReadFile);
-    ri.FS_FreeFile = Some(FS_FreeFile);
-    ri.FS_WriteFile = Some(FS_WriteFile);
-    ri.FS_FreeFileList = Some(FS_FreeFileList);
-    ri.FS_ListFiles = Some(FS_ListFiles);
-    ri.FS_FileIsInPAK = Some(FS_FileIsInPAK);
+    ri.Free = Some(qcommon::raising::z_free);
+    ri.Hunk_Alloc = Some(qcommon::raising::hunk_alloc);
+    ri.Hunk_AllocateTempMemory = Some(qcommon::raising::hunk_allocate_temp_memory);
+    ri.Hunk_FreeTempMemory = Some(qcommon::raising::hunk_free_temp_memory);
+    ri.CM_DrawDebugSurface = Some(qcommon::raising::cm_draw_debug_surface);
+    ri.FS_ReadFile = Some(qcommon::raising::fs_read_file);
+    ri.FS_FreeFile = Some(qcommon::raising::fs_free_file);
+    ri.FS_WriteFile = Some(qcommon::raising::fs_write_file);
+    ri.FS_FreeFileList = Some(qcommon::raising::fs_free_file_list);
+    ri.FS_ListFiles = Some(qcommon::raising::fs_list_files);
+    ri.FS_FileIsInPAK = Some(qcommon::raising::fs_file_is_in_pak);
     ri.FS_FileExists = Some(FS_FileExists);
-    ri.Cvar_Get = Some(Cvar_Get);
-    ri.Cvar_Set = Some(Cvar_Set);
+    ri.Cvar_Get = Some(qcommon::raising::cvar_get);
+    ri.Cvar_Set = Some(qcommon::raising::cvar_set);
 
     // cinematic stuff
 
     ri.CIN_UploadCinematic = Some(CIN_UploadCinematic);
     ri.CIN_PlayCinematic = Some(crate::cl_cin::CIN_PlayCinematic_ri);
-    ri.CIN_RunCinematic = Some(CIN_RunCinematic);
+    ri.CIN_RunCinematic = Some(crate::cl_cin::CIN_RunCinematic_ri);
 
     let ret = GetRefAPI(REF_API_VERSION, &mut ri);
 
     com_printf!(c!("-------------------------------\n"));
 
     if ret.is_null() {
-        com_error!(ERR_FATAL as c_int, c!("Couldn't initialize refresh"));
+        return com_err!(ERR_FATAL as c_int, c!("Couldn't initialize refresh"));
     }
 
     client!().re = *ret;
 
     // unpause so the cgame definately gets a snapshot and renders a frame
-    Cvar_Set(c!("cl_paused"), c!("0"));
+    Cvar_Set(c!("cl_paused"), c!("0"))?;
+    Ok(())
 }
 
 //===========================================================================================
@@ -2462,8 +2475,8 @@ pub unsafe fn CL_SetModel_f() -> ComResult<()> {
 
     let arg = Cmd_Argv(1);
     if *arg != 0 {
-        Cvar_Set(c!("model"), arg);
-        Cvar_Set(c!("headmodel"), arg);
+        Cvar_Set(c!("model"), arg)?;
+        Cvar_Set(c!("headmodel"), arg)?;
     } else {
         Cvar_VariableStringBuffer(c!("model"), name.as_mut_ptr(), size_of::<[c_char; 256]>() as c_int);
         com_printf!(c!("model is set to %s\n"), name.as_ptr());
@@ -2479,7 +2492,7 @@ CL_Init
 pub unsafe fn CL_Init() -> ComResult<()> {
     com_printf!(c!("----- Client Initialization -----\n"));
 
-    Con_Init();
+    Con_Init()?;
 
     CL_ClearState();
 
@@ -2487,89 +2500,89 @@ pub unsafe fn CL_Init() -> ComResult<()> {
 
     client!().cls.realtime = 0;
 
-    CL_InitInput();
+    CL_InitInput()?;
 
     //
     // register our variables
     //
-    cl_noprint.set(CvarRef::from_ptr(Cvar_Get(c!("cl_noprint"), c!("0"), 0)));
-    cl_motd.set(CvarRef::from_ptr(Cvar_Get(c!("cl_motd"), c!("1"), 0)));
+    cl_noprint.set(CvarRef::from_ptr(Cvar_Get(c!("cl_noprint"), c!("0"), 0)?));
+    cl_motd.set(CvarRef::from_ptr(Cvar_Get(c!("cl_motd"), c!("1"), 0)?));
 
-    cl_timeout.set(CvarRef::from_ptr(Cvar_Get(c!("cl_timeout"), c!("200"), 0)));
+    cl_timeout.set(CvarRef::from_ptr(Cvar_Get(c!("cl_timeout"), c!("200"), 0)?));
 
-    cl_timeNudge.set(CvarRef::from_ptr(Cvar_Get(c!("cl_timeNudge"), c!("0"), CVAR_TEMP)));
-    cl_shownet.set(CvarRef::from_ptr(Cvar_Get(c!("cl_shownet"), c!("0"), CVAR_TEMP)));
-    cl_showSend.set(CvarRef::from_ptr(Cvar_Get(c!("cl_showSend"), c!("0"), CVAR_TEMP)));
-    cl_showTimeDelta.set(CvarRef::from_ptr(Cvar_Get(c!("cl_showTimeDelta"), c!("0"), CVAR_TEMP)));
-    cl_freezeDemo.set(CvarRef::from_ptr(Cvar_Get(c!("cl_freezeDemo"), c!("0"), CVAR_TEMP)));
-    rcon_client_password.set(CvarRef::from_ptr(Cvar_Get(c!("rconPassword"), c!(""), CVAR_TEMP)));
-    cl_activeAction.set(CvarRef::from_ptr(Cvar_Get(c!("activeAction"), c!(""), CVAR_TEMP)));
+    cl_timeNudge.set(CvarRef::from_ptr(Cvar_Get(c!("cl_timeNudge"), c!("0"), CVAR_TEMP)?));
+    cl_shownet.set(CvarRef::from_ptr(Cvar_Get(c!("cl_shownet"), c!("0"), CVAR_TEMP)?));
+    cl_showSend.set(CvarRef::from_ptr(Cvar_Get(c!("cl_showSend"), c!("0"), CVAR_TEMP)?));
+    cl_showTimeDelta.set(CvarRef::from_ptr(Cvar_Get(c!("cl_showTimeDelta"), c!("0"), CVAR_TEMP)?));
+    cl_freezeDemo.set(CvarRef::from_ptr(Cvar_Get(c!("cl_freezeDemo"), c!("0"), CVAR_TEMP)?));
+    rcon_client_password.set(CvarRef::from_ptr(Cvar_Get(c!("rconPassword"), c!(""), CVAR_TEMP)?));
+    cl_activeAction.set(CvarRef::from_ptr(Cvar_Get(c!("activeAction"), c!(""), CVAR_TEMP)?));
 
-    cl_timedemo.set(CvarRef::from_ptr(Cvar_Get(c!("timedemo"), c!("0"), 0)));
-    cl_avidemo.set(CvarRef::from_ptr(Cvar_Get(c!("cl_avidemo"), c!("0"), 0)));
-    cl_forceavidemo.set(CvarRef::from_ptr(Cvar_Get(c!("cl_forceavidemo"), c!("0"), 0)));
+    cl_timedemo.set(CvarRef::from_ptr(Cvar_Get(c!("timedemo"), c!("0"), 0)?));
+    cl_avidemo.set(CvarRef::from_ptr(Cvar_Get(c!("cl_avidemo"), c!("0"), 0)?));
+    cl_forceavidemo.set(CvarRef::from_ptr(Cvar_Get(c!("cl_forceavidemo"), c!("0"), 0)?));
 
-    rconAddress.set(CvarRef::from_ptr(Cvar_Get(c!("rconAddress"), c!(""), 0)));
+    rconAddress.set(CvarRef::from_ptr(Cvar_Get(c!("rconAddress"), c!(""), 0)?));
 
-    cl_yawspeed.set(CvarRef::from_ptr(Cvar_Get(c!("cl_yawspeed"), c!("140"), CVAR_ARCHIVE)));
-    cl_pitchspeed.set(CvarRef::from_ptr(Cvar_Get(c!("cl_pitchspeed"), c!("140"), CVAR_ARCHIVE)));
-    cl_anglespeedkey.set(CvarRef::from_ptr(Cvar_Get(c!("cl_anglespeedkey"), c!("1.5"), 0)));
+    cl_yawspeed.set(CvarRef::from_ptr(Cvar_Get(c!("cl_yawspeed"), c!("140"), CVAR_ARCHIVE)?));
+    cl_pitchspeed.set(CvarRef::from_ptr(Cvar_Get(c!("cl_pitchspeed"), c!("140"), CVAR_ARCHIVE)?));
+    cl_anglespeedkey.set(CvarRef::from_ptr(Cvar_Get(c!("cl_anglespeedkey"), c!("1.5"), 0)?));
 
-    cl_maxpackets.set(CvarRef::from_ptr(Cvar_Get(c!("cl_maxpackets"), c!("30"), CVAR_ARCHIVE)));
-    cl_packetdup.set(CvarRef::from_ptr(Cvar_Get(c!("cl_packetdup"), c!("1"), CVAR_ARCHIVE)));
+    cl_maxpackets.set(CvarRef::from_ptr(Cvar_Get(c!("cl_maxpackets"), c!("30"), CVAR_ARCHIVE)?));
+    cl_packetdup.set(CvarRef::from_ptr(Cvar_Get(c!("cl_packetdup"), c!("1"), CVAR_ARCHIVE)?));
 
-    cl_run.set(CvarRef::from_ptr(Cvar_Get(c!("cl_run"), c!("1"), CVAR_ARCHIVE)));
-    cl_sensitivity.set(CvarRef::from_ptr(Cvar_Get(c!("sensitivity"), c!("5"), CVAR_ARCHIVE)));
-    cl_mouseAccel.set(CvarRef::from_ptr(Cvar_Get(c!("cl_mouseAccel"), c!("0"), CVAR_ARCHIVE)));
-    cl_freelook.set(CvarRef::from_ptr(Cvar_Get(c!("cl_freelook"), c!("1"), CVAR_ARCHIVE)));
+    cl_run.set(CvarRef::from_ptr(Cvar_Get(c!("cl_run"), c!("1"), CVAR_ARCHIVE)?));
+    cl_sensitivity.set(CvarRef::from_ptr(Cvar_Get(c!("sensitivity"), c!("5"), CVAR_ARCHIVE)?));
+    cl_mouseAccel.set(CvarRef::from_ptr(Cvar_Get(c!("cl_mouseAccel"), c!("0"), CVAR_ARCHIVE)?));
+    cl_freelook.set(CvarRef::from_ptr(Cvar_Get(c!("cl_freelook"), c!("1"), CVAR_ARCHIVE)?));
 
-    cl_showMouseRate.set(CvarRef::from_ptr(Cvar_Get(c!("cl_showmouserate"), c!("0"), 0)));
+    cl_showMouseRate.set(CvarRef::from_ptr(Cvar_Get(c!("cl_showmouserate"), c!("0"), 0)?));
 
-    cl_allowDownload.set(CvarRef::from_ptr(Cvar_Get(c!("cl_allowDownload"), c!("0"), CVAR_ARCHIVE)));
+    cl_allowDownload.set(CvarRef::from_ptr(Cvar_Get(c!("cl_allowDownload"), c!("0"), CVAR_ARCHIVE)?));
 
-    cl_conXOffset.set(CvarRef::from_ptr(Cvar_Get(c!("cl_conXOffset"), c!("0"), 0)));
+    cl_conXOffset.set(CvarRef::from_ptr(Cvar_Get(c!("cl_conXOffset"), c!("0"), 0)?));
     // (MACOS_X: r_inGameVideo "0")
-    cl_inGameVideo.set(CvarRef::from_ptr(Cvar_Get(c!("r_inGameVideo"), c!("1"), CVAR_ARCHIVE)));
+    cl_inGameVideo.set(CvarRef::from_ptr(Cvar_Get(c!("r_inGameVideo"), c!("1"), CVAR_ARCHIVE)?));
 
-    cl_serverStatusResendTime.set(CvarRef::from_ptr(Cvar_Get(c!("cl_serverStatusResendTime"), c!("750"), 0)));
+    cl_serverStatusResendTime.set(CvarRef::from_ptr(Cvar_Get(c!("cl_serverStatusResendTime"), c!("750"), 0)?));
 
     // init autoswitch so the ui will have it correctly even
     // if the cgame hasn't been started
-    Cvar_Get(c!("cg_autoswitch"), c!("1"), CVAR_ARCHIVE);
+    Cvar_Get(c!("cg_autoswitch"), c!("1"), CVAR_ARCHIVE)?;
 
-    m_pitch.set(CvarRef::from_ptr(Cvar_Get(c!("m_pitch"), c!("0.022"), CVAR_ARCHIVE)));
-    m_yaw.set(CvarRef::from_ptr(Cvar_Get(c!("m_yaw"), c!("0.022"), CVAR_ARCHIVE)));
-    m_forward.set(CvarRef::from_ptr(Cvar_Get(c!("m_forward"), c!("0.25"), CVAR_ARCHIVE)));
-    m_side.set(CvarRef::from_ptr(Cvar_Get(c!("m_side"), c!("0.25"), CVAR_ARCHIVE)));
+    m_pitch.set(CvarRef::from_ptr(Cvar_Get(c!("m_pitch"), c!("0.022"), CVAR_ARCHIVE)?));
+    m_yaw.set(CvarRef::from_ptr(Cvar_Get(c!("m_yaw"), c!("0.022"), CVAR_ARCHIVE)?));
+    m_forward.set(CvarRef::from_ptr(Cvar_Get(c!("m_forward"), c!("0.25"), CVAR_ARCHIVE)?));
+    m_side.set(CvarRef::from_ptr(Cvar_Get(c!("m_side"), c!("0.25"), CVAR_ARCHIVE)?));
     // (MACOS_X: m_filter "1")
-    m_filter.set(CvarRef::from_ptr(Cvar_Get(c!("m_filter"), c!("0"), CVAR_ARCHIVE)));
+    m_filter.set(CvarRef::from_ptr(Cvar_Get(c!("m_filter"), c!("0"), CVAR_ARCHIVE)?));
 
-    cl_motdString.set(CvarRef::from_ptr(Cvar_Get(c!("cl_motdString"), c!(""), CVAR_ROM)));
+    cl_motdString.set(CvarRef::from_ptr(Cvar_Get(c!("cl_motdString"), c!(""), CVAR_ROM)?));
 
-    Cvar_Get(c!("cl_maxPing"), c!("800"), CVAR_ARCHIVE);
+    Cvar_Get(c!("cl_maxPing"), c!("800"), CVAR_ARCHIVE)?;
 
     // userinfo
-    Cvar_Get(c!("name"), c!("UnnamedPlayer"), CVAR_USERINFO | CVAR_ARCHIVE);
-    Cvar_Get(c!("rate"), c!("3000"), CVAR_USERINFO | CVAR_ARCHIVE);
-    Cvar_Get(c!("snaps"), c!("20"), CVAR_USERINFO | CVAR_ARCHIVE);
-    Cvar_Get(c!("model"), c!("sarge"), CVAR_USERINFO | CVAR_ARCHIVE);
-    Cvar_Get(c!("headmodel"), c!("sarge"), CVAR_USERINFO | CVAR_ARCHIVE);
-    Cvar_Get(c!("team_model"), c!("james"), CVAR_USERINFO | CVAR_ARCHIVE);
-    Cvar_Get(c!("team_headmodel"), c!("*james"), CVAR_USERINFO | CVAR_ARCHIVE);
-    Cvar_Get(c!("g_redTeam"), c!("Stroggs"), CVAR_SERVERINFO | CVAR_ARCHIVE);
-    Cvar_Get(c!("g_blueTeam"), c!("Pagans"), CVAR_SERVERINFO | CVAR_ARCHIVE);
-    Cvar_Get(c!("color1"), c!("4"), CVAR_USERINFO | CVAR_ARCHIVE);
-    Cvar_Get(c!("color2"), c!("5"), CVAR_USERINFO | CVAR_ARCHIVE);
-    Cvar_Get(c!("handicap"), c!("100"), CVAR_USERINFO | CVAR_ARCHIVE);
-    Cvar_Get(c!("teamtask"), c!("0"), CVAR_USERINFO);
-    Cvar_Get(c!("sex"), c!("male"), CVAR_USERINFO | CVAR_ARCHIVE);
-    Cvar_Get(c!("cl_anonymous"), c!("0"), CVAR_USERINFO | CVAR_ARCHIVE);
+    Cvar_Get(c!("name"), c!("UnnamedPlayer"), CVAR_USERINFO | CVAR_ARCHIVE)?;
+    Cvar_Get(c!("rate"), c!("3000"), CVAR_USERINFO | CVAR_ARCHIVE)?;
+    Cvar_Get(c!("snaps"), c!("20"), CVAR_USERINFO | CVAR_ARCHIVE)?;
+    Cvar_Get(c!("model"), c!("sarge"), CVAR_USERINFO | CVAR_ARCHIVE)?;
+    Cvar_Get(c!("headmodel"), c!("sarge"), CVAR_USERINFO | CVAR_ARCHIVE)?;
+    Cvar_Get(c!("team_model"), c!("james"), CVAR_USERINFO | CVAR_ARCHIVE)?;
+    Cvar_Get(c!("team_headmodel"), c!("*james"), CVAR_USERINFO | CVAR_ARCHIVE)?;
+    Cvar_Get(c!("g_redTeam"), c!("Stroggs"), CVAR_SERVERINFO | CVAR_ARCHIVE)?;
+    Cvar_Get(c!("g_blueTeam"), c!("Pagans"), CVAR_SERVERINFO | CVAR_ARCHIVE)?;
+    Cvar_Get(c!("color1"), c!("4"), CVAR_USERINFO | CVAR_ARCHIVE)?;
+    Cvar_Get(c!("color2"), c!("5"), CVAR_USERINFO | CVAR_ARCHIVE)?;
+    Cvar_Get(c!("handicap"), c!("100"), CVAR_USERINFO | CVAR_ARCHIVE)?;
+    Cvar_Get(c!("teamtask"), c!("0"), CVAR_USERINFO)?;
+    Cvar_Get(c!("sex"), c!("male"), CVAR_USERINFO | CVAR_ARCHIVE)?;
+    Cvar_Get(c!("cl_anonymous"), c!("0"), CVAR_USERINFO | CVAR_ARCHIVE)?;
 
-    Cvar_Get(c!("password"), c!(""), CVAR_USERINFO);
-    Cvar_Get(c!("cg_predictItems"), c!("1"), CVAR_USERINFO | CVAR_ARCHIVE);
+    Cvar_Get(c!("password"), c!(""), CVAR_USERINFO)?;
+    Cvar_Get(c!("cg_predictItems"), c!("1"), CVAR_USERINFO | CVAR_ARCHIVE)?;
 
     // cgame might not be initialized before menu is used
-    Cvar_Get(c!("cg_viewsize"), c!("100"), CVAR_ARCHIVE);
+    Cvar_Get(c!("cg_viewsize"), c!("100"), CVAR_ARCHIVE)?;
 
     //
     // register our commands
@@ -2596,13 +2609,13 @@ pub unsafe fn CL_Init() -> ComResult<()> {
     cmd_add_command(c!("fs_openedList"), Some(CL_OpenedPK3List_f));
     cmd_add_command(c!("fs_referencedList"), Some(CL_ReferencedPK3List_f));
     cmd_add_command(c!("model"), Some(CL_SetModel_f));
-    CL_InitRef();
+    CL_InitRef()?;
 
-    SCR_Init();
+    SCR_Init()?;
 
     Cbuf_Execute()?;
 
-    Cvar_Set(c!("cl_running"), c!("1"));
+    Cvar_Set(c!("cl_running"), c!("1"))?;
 
     com_printf!(c!("----- Client Initialization Complete -----\n"));
     Ok(())
@@ -2650,7 +2663,7 @@ pub unsafe fn CL_Shutdown() -> ComResult<()> {
     Cmd_RemoveCommand(c!("showip"));
     Cmd_RemoveCommand(c!("model"));
 
-    Cvar_Set(c!("cl_running"), c!("0"));
+    Cvar_Set(c!("cl_running"), c!("0"))?;
 
     client!().shutdownRecursive = qfalse;
 
@@ -2713,17 +2726,17 @@ pub unsafe fn set_server_info_by_address(ctx: &mut Client, from: netadr_t, info:
 CL_ServerInfoPacket
 ===================
 */
-pub unsafe fn CL_ServerInfoPacket(from: netadr_t, msg: &mut msg_t) {
+pub unsafe fn CL_ServerInfoPacket(from: netadr_t, msg: &mut msg_t) -> ComResult<()> {
     // one byte more than the C's, for its strncat (see the module doc)
     let mut info = [0 as c_char; MAX_INFO_STRING as usize + 1];
 
-    let infoString = MSG_ReadString(msg);
+    let infoString = MSG_ReadString(msg)?;
 
     // if this isn't the correct protocol version, ignore it
     let prot = atoi(Info_ValueForKey(infoString, c!("protocol")));
     if prot != PROTOCOL_VERSION {
         com_dprintf!(c!("Different protocol info packet: %s\n"), infoString);
-        return;
+        return Ok(());
     }
 
     // iterate servers waiting for ping response
@@ -2760,13 +2773,13 @@ pub unsafe fn CL_ServerInfoPacket(from: netadr_t, msg: &mut msg_t) {
             Info_SetValueForKey(client!().cl_pinglist[i].info.as_mut_ptr(), c!("nettype"), va!(c!("%d"), type_));
             CL_SetServerInfoByAddress(from, infoString, client!().cl_pinglist[i].time);
 
-            return;
+            return Ok(());
         }
     }
 
     // if not just sent a local broadcast or pinging local servers
     if client!().cls.pingUpdateSource != AS_LOCAL {
-        return;
+        return Ok(());
     }
 
     let mut i = 0usize;
@@ -2778,14 +2791,14 @@ pub unsafe fn CL_ServerInfoPacket(from: netadr_t, msg: &mut msg_t) {
 
         // avoid duplicate
         if NET_CompareAdr(from, client!().cls.localServers[i].adr) != 0 {
-            return;
+            return Ok(());
         }
         i += 1;
     }
 
     if i == MAX_OTHER_SERVERS as usize {
         com_dprintf!(c!("MAX_OTHER_SERVERS hit, dropping infoResponse\n"));
-        return;
+        return Ok(());
     }
 
     // add this to the list
@@ -2803,7 +2816,7 @@ pub unsafe fn CL_ServerInfoPacket(from: netadr_t, msg: &mut msg_t) {
     client!().cls.localServers[i].netType = from.type_ as c_int;
     client!().cls.localServers[i].punkbuster = 0;
 
-    Q_strncpyz(info.as_mut_ptr(), MSG_ReadString(msg), MAX_INFO_STRING);
+    Q_strncpyz(info.as_mut_ptr(), MSG_ReadString(msg)?, MAX_INFO_STRING);
     let l = strlen(info.as_ptr());
     if l != 0 {
         if info[l - 1] != b'\n' as c_char {
@@ -2813,6 +2826,7 @@ pub unsafe fn CL_ServerInfoPacket(from: netadr_t, msg: &mut msg_t) {
         }
         com_printf!(c!("%s: %s"), NET_AdrToString(from), info.as_ptr());
     }
+    Ok(())
 }
 
 /*
@@ -2855,7 +2869,7 @@ pub unsafe fn server_status(
     serverAddress: *mut c_char,
     serverStatusString: *mut c_char,
     maxLen: c_int,
-) -> c_int {
+) -> ComResult<c_int> {
     let mut to: netadr_t = zeroed();
 
     // if no server address then reset all server status requests
@@ -2864,17 +2878,17 @@ pub unsafe fn server_status(
             ctx.cl_serverStatusList[i].address.port = 0;
             ctx.cl_serverStatusList[i].retrieved = qtrue;
         }
-        return QFALSE;
+        return Ok(QFALSE);
     }
     // get the address
     if NET_StringToAdr(serverAddress, &mut to) == 0 {
-        return QFALSE;
+        return Ok(QFALSE);
     }
     let serverStatus = get_server_status(ctx, to);
     // if no server status string then reset the server status request for this address
     if serverStatusString.is_null() {
         (*serverStatus).retrieved = qtrue;
-        return QFALSE;
+        return Ok(QFALSE);
     }
 
     // if this server status request has the same address
@@ -2884,18 +2898,19 @@ pub unsafe fn server_status(
             Q_strncpyz(serverStatusString, (*serverStatus).string.as_ptr(), maxLen);
             (*serverStatus).retrieved = qtrue;
             (*serverStatus).startTime = 0;
-            return QTRUE;
+            return Ok(QTRUE);
         }
         // resend the request regularly
-        else if (*serverStatus).startTime < Com_Milliseconds().wrapping_sub(cl_serverStatusResendTime.get().integer())
+        else if (*serverStatus).startTime
+            < Com_Milliseconds()?.wrapping_sub(cl_serverStatusResendTime.get().integer())
         {
             (*serverStatus).print = qfalse;
             (*serverStatus).pending = qtrue;
             (*serverStatus).retrieved = qfalse;
             (*serverStatus).time = 0;
-            (*serverStatus).startTime = Com_Milliseconds();
+            (*serverStatus).startTime = Com_Milliseconds()?;
             net_out_of_band_print!(NS_CLIENT, to, c!("getstatus"));
-            return QFALSE;
+            return Ok(QFALSE);
         }
     }
     // if retrieved
@@ -2904,12 +2919,12 @@ pub unsafe fn server_status(
         (*serverStatus).print = qfalse;
         (*serverStatus).pending = qtrue;
         (*serverStatus).retrieved = qfalse;
-        (*serverStatus).startTime = Com_Milliseconds();
+        (*serverStatus).startTime = Com_Milliseconds()?;
         (*serverStatus).time = 0;
         net_out_of_band_print!(NS_CLIENT, to, c!("getstatus"));
-        return QFALSE;
+        return Ok(QFALSE);
     }
-    QFALSE
+    Ok(QFALSE)
 }
 
 /*
@@ -2917,7 +2932,7 @@ pub unsafe fn server_status(
 CL_ServerStatusResponse
 ===================
 */
-pub unsafe fn CL_ServerStatusResponse(from: netadr_t, msg: &mut msg_t) {
+pub unsafe fn CL_ServerStatusResponse(from: netadr_t, msg: &mut msg_t) -> ComResult<()> {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
     let mut score: c_int;
     let mut ping: c_int;
@@ -2933,11 +2948,11 @@ pub unsafe fn CL_ServerStatusResponse(from: netadr_t, msg: &mut msg_t) {
     }
     // if we didn't request this server status
     if serverStatus.is_null() {
-        return;
+        return Ok(());
     }
     let string = (*serverStatus).string.as_mut_ptr();
 
-    let mut s = MSG_ReadStringLine(msg);
+    let mut s = MSG_ReadStringLine(msg)?;
 
     len = 0;
     com_sprintf!(string.add(len), (SIZE - len) as c_int, c!("%s"), s);
@@ -2982,7 +2997,7 @@ pub unsafe fn CL_ServerStatusResponse(from: netadr_t, msg: &mut msg_t) {
         com_printf!(c!("num: score: ping: name:\n"));
     }
     let mut i: c_int = 0;
-    s = MSG_ReadStringLine(msg);
+    s = MSG_ReadStringLine(msg)?;
     while *s != 0 {
         len = strlen(string);
         com_sprintf!(string.add(len), (SIZE - len) as c_int, c!("\\%s"), s);
@@ -3002,18 +3017,19 @@ pub unsafe fn CL_ServerStatusResponse(from: netadr_t, msg: &mut msg_t) {
             }
             com_printf!(c!("%-2d   %-3d    %-3d   %s\n"), i, score, ping, s);
         }
-        s = MSG_ReadStringLine(msg);
+        s = MSG_ReadStringLine(msg)?;
         i += 1;
     }
     len = strlen(string);
     com_sprintf!(string.add(len), (SIZE - len) as c_int, c!("\\"));
 
-    (*serverStatus).time = Com_Milliseconds();
+    (*serverStatus).time = Com_Milliseconds()?;
     (*serverStatus).address = from;
     (*serverStatus).pending = qfalse;
     if (*serverStatus).print != 0 {
         (*serverStatus).retrieved = qtrue;
     }
+    Ok(())
 }
 
 /*

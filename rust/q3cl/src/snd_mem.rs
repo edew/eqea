@@ -19,6 +19,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::mem::size_of;
 
@@ -58,9 +59,9 @@ pub fn SND_free(m: &mut SndMem, v: *mut sndBuffer) {
     m.inUse = m.inUse.wrapping_add(size_of::<sndBuffer>() as c_int);
 }
 
-pub unsafe fn SND_malloc(snd: &mut Sound) -> *mut sndBuffer {
+pub unsafe fn SND_malloc(snd: &mut Sound) -> ComResult<*mut sndBuffer> {
     while snd.mem.free.is_empty() {
-        S_FreeOldestSound(snd);
+        S_FreeOldestSound(snd)?;
     }
     let m = &mut snd.mem;
 
@@ -70,11 +71,11 @@ pub unsafe fn SND_malloc(snd: &mut Sound) -> *mut sndBuffer {
     let i = m.free.pop().unwrap_or_default() as usize;
     let v = &mut m.buffer[i];
     v.next = null_mut();
-    v
+    Ok(v)
 }
 
-pub unsafe fn SND_setup(m: &mut SndMem) {
-    let cv = Cvar_Get(c!("com_soundMegs"), DEF_COMSOUNDMEGS, (CVAR_LATCH | CVAR_ARCHIVE) as c_int);
+pub unsafe fn SND_setup(m: &mut SndMem) -> ComResult<()> {
+    let cv = Cvar_Get(c!("com_soundMegs"), DEF_COMSOUNDMEGS, (CVAR_LATCH | CVAR_ARCHIVE) as c_int)?;
 
     let scs: c_int = (*cv).integer.wrapping_mul(1536);
     let n = scs.max(0) as usize;
@@ -86,6 +87,7 @@ pub unsafe fn SND_setup(m: &mut SndMem) {
     m.free = (0..n as u32).collect();
 
     com_printf!(c!("Sound memory manager started\n"));
+    Ok(())
 }
 
 /*
@@ -186,7 +188,13 @@ fn source_sample(data: &[u8], inwidth: c_int, srcsample: c_int) -> c_int {
 
 /// resample / decimate to the current source rate; `data` is the file from
 /// the first sample on
-pub unsafe fn ResampleSfx(snd: &mut Sound, sfx: *mut sfx_t, inrate: c_int, inwidth: c_int, data: &[u8]) {
+pub unsafe fn ResampleSfx(
+    snd: &mut Sound,
+    sfx: *mut sfx_t,
+    inrate: c_int,
+    inwidth: c_int,
+    data: &[u8],
+) -> ComResult<()> {
     let stepscale: f32 = inrate as f32 / dma.speed as f32; // this is usually 0.5, 1, or 2
 
     let outcount: c_int = c_ftoi((*sfx).soundLength as f32 / stepscale);
@@ -202,7 +210,7 @@ pub unsafe fn ResampleSfx(snd: &mut Sound, sfx: *mut sfx_t, inrate: c_int, inwid
         let sample = source_sample(data, inwidth, srcsample);
         let part = i & (SND_CHUNK_SIZE - 1);
         if part == 0 {
-            let newchunk = SND_malloc(snd);
+            let newchunk = SND_malloc(snd)?;
             if chunk.is_null() {
                 (*sfx).soundData = newchunk;
             } else {
@@ -213,24 +221,25 @@ pub unsafe fn ResampleSfx(snd: &mut Sound, sfx: *mut sfx_t, inrate: c_int, inwid
 
         (*chunk).sndChunk[part as usize] = sample as i16;
     }
+    Ok(())
 }
 
 //=============================================================================
 
 /// The filename may be different than sfx->name in the case of a forced
 /// fallback of a player specific sound
-pub unsafe fn S_LoadSound(snd: &mut Sound, sfx: *mut sfx_t) -> c_int {
+pub unsafe fn S_LoadSound(snd: &mut Sound, sfx: *mut sfx_t) -> ComResult<c_int> {
     let mut data: *mut u8 = null_mut();
 
     // player specific sounds are never directly loaded
     if (*sfx).soundName[0] == b'*' as c_char {
-        return QFALSE;
+        return Ok(QFALSE);
     }
 
     // load it in
-    let size = FS_ReadFile((*sfx).soundName.as_ptr(), addr_of_mut!(data) as *mut *mut c_void);
+    let size = FS_ReadFile((*sfx).soundName.as_ptr(), addr_of_mut!(data) as *mut *mut c_void)?;
     if data.is_null() {
-        return QFALSE;
+        return Ok(QFALSE);
     }
     // SAFETY: FS_ReadFile gave `size` bytes at `data`, freed below
     let file = std::slice::from_raw_parts(data, size.max(0) as usize);
@@ -241,8 +250,8 @@ pub unsafe fn S_LoadSound(snd: &mut Sound, sfx: *mut sfx_t) -> c_int {
     }
     if info.channels != 1 {
         com_printf!(c!("%s is a stereo wav file\n"), (*sfx).soundName.as_ptr());
-        FS_FreeFile(data as *mut c_void);
-        return QFALSE;
+        FS_FreeFile(data as *mut c_void)?;
+        return Ok(QFALSE);
     }
 
     if info.width == 1 {
@@ -253,18 +262,18 @@ pub unsafe fn S_LoadSound(snd: &mut Sound, sfx: *mut sfx_t) -> c_int {
         com_dprintf!(c!("^3WARNING: %s is not a 22kHz wav file\n"), (*sfx).soundName.as_ptr());
     }
 
-    (*sfx).lastTimeUsed = Com_Milliseconds().wrapping_add(1);
+    (*sfx).lastTimeUsed = Com_Milliseconds()?.wrapping_add(1);
 
     // 16-bit always (S_RegisterSound clears `compressed`: see the module doc)
     let src = file.get(info.dataofs as usize..).unwrap_or_default();
     (*sfx).soundCompressionMethod = 0;
     (*sfx).soundLength = info.samples;
     (*sfx).soundData = null_mut();
-    ResampleSfx(snd, sfx, info.rate, info.width, src);
+    ResampleSfx(snd, sfx, info.rate, info.width, src)?;
 
-    FS_FreeFile(data as *mut c_void);
+    FS_FreeFile(data as *mut c_void)?;
 
-    QTRUE
+    Ok(QTRUE)
 }
 
 pub unsafe fn S_DisplayFreeMemory(m: &SndMem) {

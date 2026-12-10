@@ -1,6 +1,7 @@
 //! cm_trace.c: sweeping boxes, capsules and points through the BSP tree,
 //! brushes, patches and the temporary box and capsule models.
 
+use q3shared::error::ComResult;
 use std::ffi::c_int;
 use std::ptr::null_mut;
 
@@ -228,11 +229,11 @@ fn symmetric(mins: &[f32; 3], maxs: &[f32; 3]) -> ([f32; 3], [[f32; 3]; 2]) {
 }
 
 /// capsule inside capsule check
-pub unsafe fn CM_TestCapsuleInCapsule(tw: *mut traceWork_t, model: c_int) {
+pub unsafe fn CM_TestCapsuleInCapsule(tw: *mut traceWork_t, model: c_int) -> ComResult<()> {
     let tw = &mut *tw;
     let mut mins = [0f32; 3];
     let mut maxs = [0f32; 3];
-    CM_ModelBounds(model, mins.as_mut_ptr(), maxs.as_mut_ptr());
+    CM_ModelBounds(model, mins.as_mut_ptr(), maxs.as_mut_ptr())?;
 
     let mut top = add(&tw.start, &tw.sphere.offset);
     let bottom = sub(&tw.start, &tw.sphere.offset);
@@ -280,14 +281,15 @@ pub unsafe fn CM_TestCapsuleInCapsule(tw: *mut traceWork_t, model: c_int) {
             tw.trace.fraction = 0.0;
         }
     }
+    Ok(())
 }
 
 /// Makes tw a capsule about the model's bounds and the model a box of
 /// tw's size, for the bounding box vs. capsule cases.
-unsafe fn swap_box_and_capsule(tw: &mut traceWork_t, model: c_int) -> *mut cLeaf_t {
+unsafe fn swap_box_and_capsule(tw: &mut traceWork_t, model: c_int) -> ComResult<*mut cLeaf_t> {
     let mut mins = [0f32; 3];
     let mut maxs = [0f32; 3];
-    CM_ModelBounds(model, mins.as_mut_ptr(), maxs.as_mut_ptr());
+    CM_ModelBounds(model, mins.as_mut_ptr(), maxs.as_mut_ptr())?;
 
     // offset for capsule center
     let (offset, size) = symmetric(&mins, &maxs);
@@ -305,14 +307,15 @@ unsafe fn swap_box_and_capsule(tw: &mut traceWork_t, model: c_int) -> *mut cLeaf
     // replace the capsule with the bounding box
     let h = CM_TempBoxModel(tw.size[0].as_ptr(), tw.size[1].as_ptr(), 0);
     // calculate collision
-    let cmod = CM_ClipHandleToModel(h);
-    &mut (*cmod).leaf
+    let cmod = CM_ClipHandleToModel(h)?;
+    Ok(&mut (*cmod).leaf)
 }
 
 /// bounding box inside capsule check
-pub unsafe fn CM_TestBoundingBoxInCapsule(tw: *mut traceWork_t, model: c_int) {
-    let leaf = swap_box_and_capsule(&mut *tw, model);
+pub unsafe fn CM_TestBoundingBoxInCapsule(tw: *mut traceWork_t, model: c_int) -> ComResult<()> {
+    let leaf = swap_box_and_capsule(&mut *tw, model)?;
     CM_TestInLeaf(tw, leaf);
+    Ok(())
 }
 
 pub unsafe fn CM_PositionTest(tw: *mut traceWork_t) {
@@ -352,17 +355,18 @@ pub unsafe fn CM_PositionTest(tw: *mut traceWork_t) {
 
 // TRACING
 
-pub unsafe fn CM_TraceThroughPatch(tw: *mut traceWork_t, patch: *mut cPatch_t) {
+pub unsafe fn CM_TraceThroughPatch(tw: *mut traceWork_t, patch: *mut cPatch_t) -> ComResult<()> {
     cms().c_patch_traces = cms().c_patch_traces.wrapping_add(1);
 
     let old_frac = (*tw).trace.fraction;
 
-    CM_TraceThroughPatchCollide(tw, (*patch).pc);
+    CM_TraceThroughPatchCollide(tw, (*patch).pc)?;
 
     if (*tw).trace.fraction < old_frac {
         (*tw).trace.surfaceFlags = (*patch).surfaceFlags;
         (*tw).trace.contents = (*patch).contents;
     }
+    Ok(())
 }
 
 pub unsafe fn CM_TraceThroughBrush(tw: *mut traceWork_t, brush: *mut cbrush_t) {
@@ -477,7 +481,7 @@ pub unsafe fn CM_TraceThroughBrush(tw: *mut traceWork_t, brush: *mut cbrush_t) {
     }
 }
 
-pub unsafe fn CM_TraceThroughLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) {
+pub unsafe fn CM_TraceThroughLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) -> ComResult<()> {
     // trace line against all brushes in the leaf
     for k in 0..(*leaf).numLeafBrushes {
         let b = leaf_brush(leaf, k);
@@ -492,7 +496,7 @@ pub unsafe fn CM_TraceThroughLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) {
 
         CM_TraceThroughBrush(tw, b);
         if (*tw).trace.fraction == 0.0 {
-            return;
+            return Ok(());
         }
     }
 
@@ -512,12 +516,13 @@ pub unsafe fn CM_TraceThroughLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) {
                 continue;
             }
 
-            CM_TraceThroughPatch(tw, patch);
+            CM_TraceThroughPatch(tw, patch)?;
             if (*tw).trace.fraction == 0.0 {
-                return;
+                return Ok(());
             }
         }
     }
+    Ok(())
 }
 
 /// get the first intersection of the ray with the sphere
@@ -676,11 +681,11 @@ pub unsafe fn CM_TraceThroughVerticalCylinder(
 }
 
 /// capsule vs. capsule collision (not rotated)
-pub unsafe fn CM_TraceCapsuleThroughCapsule(tw: *mut traceWork_t, model: c_int) {
+pub unsafe fn CM_TraceCapsuleThroughCapsule(tw: *mut traceWork_t, model: c_int) -> ComResult<()> {
     let twr = &mut *tw;
     let mut mins = [0f32; 3];
     let mut maxs = [0f32; 3];
-    CM_ModelBounds(model, mins.as_mut_ptr(), maxs.as_mut_ptr());
+    CM_ModelBounds(model, mins.as_mut_ptr(), maxs.as_mut_ptr())?;
 
     // test trace bounds vs. capsule bounds
     if twr.bounds[0][0] > maxs[0] + RADIUS_EPSILON
@@ -690,7 +695,7 @@ pub unsafe fn CM_TraceCapsuleThroughCapsule(tw: *mut traceWork_t, model: c_int) 
         || twr.bounds[1][1] < mins[1] - RADIUS_EPSILON
         || twr.bounds[1][2] < mins[2] - RADIUS_EPSILON
     {
-        return;
+        return Ok(());
     }
     // top origin and bottom origin of each sphere at start and end of trace
     let mut starttop = add(&twr.start, &twr.sphere.offset);
@@ -725,23 +730,32 @@ pub unsafe fn CM_TraceCapsuleThroughCapsule(tw: *mut traceWork_t, model: c_int) 
     // test for collision between the spheres
     CM_TraceThroughSphere(tw, top.as_mut_ptr(), radius, startbottom.as_mut_ptr(), endbottom.as_mut_ptr());
     CM_TraceThroughSphere(tw, bottom.as_mut_ptr(), radius, starttop.as_mut_ptr(), endtop.as_mut_ptr());
+    Ok(())
 }
 
 /// bounding box vs. capsule collision
-pub unsafe fn CM_TraceBoundingBoxThroughCapsule(tw: *mut traceWork_t, model: c_int) {
-    let leaf = swap_box_and_capsule(&mut *tw, model);
-    CM_TraceThroughLeaf(tw, leaf);
+pub unsafe fn CM_TraceBoundingBoxThroughCapsule(tw: *mut traceWork_t, model: c_int) -> ComResult<()> {
+    let leaf = swap_box_and_capsule(&mut *tw, model)?;
+    CM_TraceThroughLeaf(tw, leaf)?;
+    Ok(())
 }
 
-unsafe fn trace_through_tree(tw: *mut traceWork_t, num: c_int, p1f: f32, p2f: f32, p1: [f32; 3], p2: [f32; 3]) {
+unsafe fn trace_through_tree(
+    tw: *mut traceWork_t,
+    num: c_int,
+    p1f: f32,
+    p2f: f32,
+    p1: [f32; 3],
+    p2: [f32; 3],
+) -> ComResult<()> {
     if (*tw).trace.fraction <= p1f {
-        return; // already hit something nearer
+        return Ok(()); // already hit something nearer
     }
 
     // if < 0, we are in a leaf node
     if num < 0 {
-        CM_TraceThroughLeaf(tw, cm.leafs.offset((-1 - num) as isize));
-        return;
+        CM_TraceThroughLeaf(tw, cm.leafs.offset((-1 - num) as isize))?;
+        return Ok(());
     }
 
     // find the point distances to the seperating plane
@@ -763,12 +777,12 @@ unsafe fn trace_through_tree(tw: *mut traceWork_t, num: c_int, p1f: f32, p2f: f3
 
     // see which sides we need to consider
     if t1 >= offset + 1.0 && t2 >= offset + 1.0 {
-        trace_through_tree(tw, (*node).children[0], p1f, p2f, p1, p2);
-        return;
+        trace_through_tree(tw, (*node).children[0], p1f, p2f, p1, p2)?;
+        return Ok(());
     }
     if t1 < -offset - 1.0 && t2 < -offset - 1.0 {
-        trace_through_tree(tw, (*node).children[1], p1f, p2f, p1, p2);
-        return;
+        trace_through_tree(tw, (*node).children[1], p1f, p2f, p1, p2)?;
+        return Ok(());
     }
 
     // put the crosspoint SURFACE_CLIP_EPSILON pixels on the near side
@@ -802,7 +816,7 @@ unsafe fn trace_through_tree(tw: *mut traceWork_t, num: c_int, p1f: f32, p2f: f3
     let midf = p1f + (p2f - p1f) * frac;
     let mid = [p1[0] + frac * (p2[0] - p1[0]), p1[1] + frac * (p2[1] - p1[1]), p1[2] + frac * (p2[2] - p1[2])];
 
-    trace_through_tree(tw, (*node).children[side], p1f, midf, p1, mid);
+    trace_through_tree(tw, (*node).children[side], p1f, midf, p1, mid)?;
 
     // go past the node
     if frac2 < 0.0 {
@@ -815,10 +829,11 @@ unsafe fn trace_through_tree(tw: *mut traceWork_t, num: c_int, p1f: f32, p2f: f3
     let midf = p1f + (p2f - p1f) * frac2;
     let mid = [p1[0] + frac2 * (p2[0] - p1[0]), p1[1] + frac2 * (p2[1] - p1[1]), p1[2] + frac2 * (p2[2] - p1[2])];
 
-    trace_through_tree(tw, (*node).children[side ^ 1], midf, p2f, mid, p2);
+    trace_through_tree(tw, (*node).children[side ^ 1], midf, p2f, mid, p2)?;
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn CM_Trace(
+pub unsafe fn CM_Trace(
     results: *mut trace_t,
     start: *const f32,
     end: *const f32,
@@ -829,8 +844,8 @@ pub unsafe extern "C-unwind" fn CM_Trace(
     brushmask: c_int,
     capsule: c_int,
     sphere: *mut sphere_t,
-) {
-    let cmod = CM_ClipHandleToModel(model);
+) -> ComResult<()> {
+    let cmod = CM_ClipHandleToModel(model)?;
 
     cm.checkcount = cm.checkcount.wrapping_add(1); // for multi-check avoidance
 
@@ -843,7 +858,7 @@ pub unsafe extern "C-unwind" fn CM_Trace(
 
     if cm.numNodes == 0 {
         *results = tw.trace;
-        return; // map not loaded, shouldn't happen
+        return Ok(()); // map not loaded, shouldn't happen
     }
 
     // allow NULL to be passed in for 0,0,0
@@ -916,9 +931,9 @@ pub unsafe extern "C-unwind" fn CM_Trace(
         if model != 0 {
             if model == CAPSULE_MODEL_HANDLE {
                 if tw.sphere.use_ != 0 {
-                    CM_TestCapsuleInCapsule(&mut tw, model);
+                    CM_TestCapsuleInCapsule(&mut tw, model)?;
                 } else {
-                    CM_TestBoundingBoxInCapsule(&mut tw, model);
+                    CM_TestBoundingBoxInCapsule(&mut tw, model)?;
                 }
             } else {
                 CM_TestInLeaf(&mut tw, &mut (*cmod).leaf);
@@ -944,16 +959,16 @@ pub unsafe extern "C-unwind" fn CM_Trace(
         if model != 0 {
             if model == CAPSULE_MODEL_HANDLE {
                 if tw.sphere.use_ != 0 {
-                    CM_TraceCapsuleThroughCapsule(&mut tw, model);
+                    CM_TraceCapsuleThroughCapsule(&mut tw, model)?;
                 } else {
-                    CM_TraceBoundingBoxThroughCapsule(&mut tw, model);
+                    CM_TraceBoundingBoxThroughCapsule(&mut tw, model)?;
                 }
             } else {
-                CM_TraceThroughLeaf(&mut tw, &mut (*cmod).leaf);
+                CM_TraceThroughLeaf(&mut tw, &mut (*cmod).leaf)?;
             }
         } else {
             let (s, e) = (tw.start, tw.end);
-            trace_through_tree(&mut tw, 0, 0.0, 1.0, s, e);
+            trace_through_tree(&mut tw, 0, 0.0, 1.0, s, e)?;
         }
     }
 
@@ -967,9 +982,10 @@ pub unsafe extern "C-unwind" fn CM_Trace(
     }
 
     *results = tw.trace;
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn CM_BoxTrace(
+pub unsafe fn CM_BoxTrace(
     results: *mut trace_t,
     start: *const f32,
     end: *const f32,
@@ -978,14 +994,15 @@ pub unsafe extern "C-unwind" fn CM_BoxTrace(
     model: c_int,
     brushmask: c_int,
     capsule: c_int,
-) {
+) -> ComResult<()> {
     let origin = [0f32; 3];
-    CM_Trace(results, start, end, mins, maxs, model, origin.as_ptr(), brushmask, capsule, null_mut());
+    CM_Trace(results, start, end, mins, maxs, model, origin.as_ptr(), brushmask, capsule, null_mut())?;
+    Ok(())
 }
 
 /// Handles offseting and rotation of the end points for moving and
 /// rotating entities.
-pub unsafe extern "C-unwind" fn CM_TransformedBoxTrace(
+pub unsafe fn CM_TransformedBoxTrace(
     results: *mut trace_t,
     start: *const f32,
     end: *const f32,
@@ -996,7 +1013,7 @@ pub unsafe extern "C-unwind" fn CM_TransformedBoxTrace(
     origin: *const f32,
     angles: *const f32,
     capsule: c_int,
-) {
+) -> ComResult<()> {
     // allow NULL to be passed in for 0,0,0
     let origin3 = [0f32; 3];
     let mins = if mins.is_null() { origin3 } else { *v3(mins) };
@@ -1063,7 +1080,7 @@ pub unsafe extern "C-unwind" fn CM_TransformedBoxTrace(
         brushmask,
         capsule,
         &mut sphere,
-    );
+    )?;
 
     // if the bmodel was rotated and there was a collision
     if rotated && trace.fraction != 1.0 {
@@ -1080,4 +1097,5 @@ pub unsafe extern "C-unwind" fn CM_TransformedBoxTrace(
     trace.endpos[2] = start[2] + trace.fraction * (end[2] - start[2]);
 
     *results = trace;
+    Ok(())
 }

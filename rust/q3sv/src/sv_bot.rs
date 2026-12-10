@@ -32,6 +32,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::com_err;
 use q3shared::error::{ComResult, OrRaise};
 use std::ffi::{c_char, c_int, c_long, c_void, CStr};
 use std::ptr::null_mut;
@@ -104,9 +105,9 @@ pub unsafe fn SV_BotAllocateClient() -> c_int {
     i
 }
 
-pub unsafe fn SV_BotFreeClient(clientNum: c_int) {
+pub unsafe fn SV_BotFreeClient(clientNum: c_int) -> ComResult<()> {
     if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
-        com_error!(ERR_DROP as c_int, c!("SV_BotFreeClient: bad clientNum: %i"), clientNum);
+        return com_err!(ERR_DROP as c_int, c!("SV_BotFreeClient: bad clientNum: %i"), clientNum);
     }
     let cl = &mut state().svs.clients[clientNum as usize];
     cl.state = CS_FREE;
@@ -114,37 +115,38 @@ pub unsafe fn SV_BotFreeClient(clientNum: c_int) {
     if !cl.gentity.is_null() {
         (*cl.gentity).r.svFlags &= !SVF_BOT;
     }
+    Ok(())
 }
 
 /// BotDrawDebugPolygons' static cvars.
 pub(crate) static BotDrawDebugPolygons_cvars: [CvarCell; 4] = [const { CvarCell::new() }; 4];
 
-pub unsafe extern "C-unwind" fn BotDrawDebugPolygons(
+pub unsafe fn BotDrawDebugPolygons(
     drawPoly: Option<unsafe extern "C-unwind" fn(color: c_int, numPoints: c_int, points: *mut f32)>,
     _value: c_int,
-) {
+) -> ComResult<()> {
     let [bot_debug, bot_groundonly, bot_reachability, bot_highlightarea] = &BotDrawDebugPolygons_cvars;
 
     if BOT.get().debugpolygons.is_none() {
-        return;
+        return Ok(());
     }
     //bot debugging
     if bot_debug.try_get().is_none() {
-        bot_debug.set(CvarRef::from_ptr(Cvar_Get(c!("bot_debug"), c!("0"), 0)));
+        bot_debug.set(CvarRef::from_ptr(Cvar_Get(c!("bot_debug"), c!("0"), 0)?));
     }
     //
     if BOT.get().bot_enable != 0 && bot_debug.get().integer() != 0 {
         //show reachabilities
         if bot_reachability.try_get().is_none() {
-            bot_reachability.set(CvarRef::from_ptr(Cvar_Get(c!("bot_reachability"), c!("0"), 0)));
+            bot_reachability.set(CvarRef::from_ptr(Cvar_Get(c!("bot_reachability"), c!("0"), 0)?));
         }
         //show ground faces only
         if bot_groundonly.try_get().is_none() {
-            bot_groundonly.set(CvarRef::from_ptr(Cvar_Get(c!("bot_groundonly"), c!("1"), 0)));
+            bot_groundonly.set(CvarRef::from_ptr(Cvar_Get(c!("bot_groundonly"), c!("1"), 0)?));
         }
         //get the hightlight area
         if bot_highlightarea.try_get().is_none() {
-            bot_highlightarea.set(CvarRef::from_ptr(Cvar_Get(c!("bot_highlightarea"), c!("0"), 0)));
+            bot_highlightarea.set(CvarRef::from_ptr(Cvar_Get(c!("bot_highlightarea"), c!("0"), 0)?));
         }
         //
         let client0 = &state().svs.clients[0];
@@ -178,6 +180,7 @@ pub unsafe extern "C-unwind" fn BotDrawDebugPolygons(
         (drawPoly.unwrap())(poly.color, poly.numPoints, poly.points.as_mut_ptr() as *mut f32);
         //Com_Printf("poly %i, numpoints = %d\n", i, poly->numPoints);
     }
+    Ok(())
 }
 
 /// Copies a trace_t into the botlib's bsp_trace_t, as both BotImport
@@ -208,11 +211,12 @@ pub(crate) unsafe fn BotImport_Trace(
     end: *mut f32,
     passent: c_int,
     contentmask: c_int,
-) {
+) -> ComResult<()> {
     let mut tr: trace_t = std::mem::zeroed();
 
-    trace(state(), &mut tr, start, mins, maxs, end, passent, contentmask, 0);
+    trace(state(), &mut tr, start, mins, maxs, end, passent, contentmask, 0)?;
     copy_trace(bsptrace, &tr);
+    Ok(())
 }
 
 pub(crate) unsafe fn BotImport_EntityTrace(
@@ -223,19 +227,20 @@ pub(crate) unsafe fn BotImport_EntityTrace(
     end: *mut f32,
     entnum: c_int,
     contentmask: c_int,
-) {
+) -> ComResult<()> {
     let mut trace: trace_t = std::mem::zeroed();
 
-    SV_ClipToEntity(state(), &mut trace, start, mins, maxs, end, entnum, contentmask, 0);
+    SV_ClipToEntity(state(), &mut trace, start, mins, maxs, end, entnum, contentmask, 0)?;
     copy_trace(bsptrace, &trace);
+    Ok(())
 }
 
-pub(crate) unsafe fn BotImport_PointContents(point: *mut f32) -> c_int {
-    point_contents(state(), point, -1)
+pub(crate) unsafe fn BotImport_PointContents(point: *mut f32) -> ComResult<c_int> {
+    Ok(point_contents(state(), point, -1)?)
 }
 
-pub(crate) unsafe fn BotImport_inPVS(p1: *mut f32, p2: *mut f32) -> c_int {
-    SV_inPVS(p1, p2)
+pub(crate) unsafe fn BotImport_inPVS(p1: *mut f32, p2: *mut f32) -> ComResult<c_int> {
+    Ok(SV_inPVS(p1, p2)?)
 }
 
 pub(crate) unsafe fn BotImport_BSPEntityData() -> *mut c_char {
@@ -248,12 +253,12 @@ pub(crate) unsafe fn BotImport_BSPModelMinsMaxsOrigin(
     outmins: *mut f32,
     outmaxs: *mut f32,
     origin: *mut f32,
-) {
+) -> ComResult<()> {
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
 
-    let h = CM_InlineModel(modelnum);
-    CM_ModelBounds(h, mins.as_mut_ptr(), maxs.as_mut_ptr());
+    let h = CM_InlineModel(modelnum)?;
+    CM_ModelBounds(h, mins.as_mut_ptr(), maxs.as_mut_ptr())?;
     //if the model is rotated
     if *angles != 0.0 || *angles.add(1) != 0.0 || *angles.add(2) != 0.0 {
         // expand for rotation
@@ -273,21 +278,23 @@ pub(crate) unsafe fn BotImport_BSPModelMinsMaxsOrigin(
     if !origin.is_null() {
         *(origin as *mut vec3_t) = [0.0; 3];
     }
+    Ok(())
 }
 
-pub(crate) unsafe fn BotImport_GetMemory(size: c_int) -> *mut c_void {
-    Z_TagMalloc(size, TAG_BOTLIB as c_int)
+pub(crate) unsafe fn BotImport_GetMemory(size: c_int) -> ComResult<*mut c_void> {
+    Ok(Z_TagMalloc(size, TAG_BOTLIB as c_int)?)
 }
 
-pub(crate) unsafe fn BotImport_FreeMemory(ptr: *mut c_void) {
-    Z_Free(ptr);
+pub(crate) unsafe fn BotImport_FreeMemory(ptr: *mut c_void) -> ComResult<()> {
+    Z_Free(ptr)?;
+    Ok(())
 }
 
-pub(crate) unsafe fn BotImport_HunkAlloc(size: c_int) -> *mut c_void {
+pub(crate) unsafe fn BotImport_HunkAlloc(size: c_int) -> ComResult<*mut c_void> {
     if Hunk_CheckMark() != 0 {
-        com_error!(ERR_DROP as c_int, c!("SV_Bot_HunkAlloc: Alloc with marks already set\n"));
+        return com_err!(ERR_DROP as c_int, c!("SV_Bot_HunkAlloc: Alloc with marks already set\n"));
     }
-    Hunk_Alloc(size, h_high)
+    Ok(Hunk_Alloc(size, h_high)?)
 }
 
 pub(crate) unsafe fn BotImport_DebugPolygonCreate(color: c_int, numPoints: c_int, points: *mut vec3_t) -> c_int {
@@ -430,33 +437,34 @@ pub(crate) unsafe fn SV_BotLibShutdown() -> c_int {
     botlib().BotLibShutdown()
 }
 
-pub(crate) unsafe fn SV_BotInitCvars() {
-    Cvar_Get(c!("bot_enable"), c!("1"), 0); //enable the bot
-    Cvar_Get(c!("bot_developer"), c!("0"), CVAR_CHEAT); //bot developer mode
-    Cvar_Get(c!("bot_debug"), c!("0"), CVAR_CHEAT); //enable bot debugging
-    Cvar_Get(c!("bot_maxdebugpolys"), c!("2"), 0); //maximum number of debug polys
-    Cvar_Get(c!("bot_groundonly"), c!("1"), 0); //only show ground faces of areas
-    Cvar_Get(c!("bot_reachability"), c!("0"), 0); //show all reachabilities to other areas
-    Cvar_Get(c!("bot_visualizejumppads"), c!("0"), CVAR_CHEAT); //show jumppads
-    Cvar_Get(c!("bot_saveroutingcache"), c!("0"), 0); //save routing cache
-    Cvar_Get(c!("bot_thinktime"), c!("100"), CVAR_CHEAT); //msec the bots thinks
-    Cvar_Get(c!("bot_reloadcharacters"), c!("0"), 0); //reload the bot characters each time
-    Cvar_Get(c!("bot_testichat"), c!("0"), 0); //test ichats
-    Cvar_Get(c!("bot_testrchat"), c!("0"), 0); //test rchats
-    Cvar_Get(c!("bot_testsolid"), c!("0"), CVAR_CHEAT); //test for solid areas
-    Cvar_Get(c!("bot_testclusters"), c!("0"), CVAR_CHEAT); //test the AAS clusters
-    Cvar_Get(c!("bot_fastchat"), c!("0"), 0); //fast chatting bots
-    Cvar_Get(c!("bot_nochat"), c!("0"), 0); //disable chats
-    Cvar_Get(c!("bot_pause"), c!("0"), CVAR_CHEAT); //pause the bots thinking
-    Cvar_Get(c!("bot_report"), c!("0"), CVAR_CHEAT); //get a full report in ctf
-    Cvar_Get(c!("bot_grapple"), c!("0"), 0); //enable grapple
-    Cvar_Get(c!("bot_rocketjump"), c!("1"), 0); //enable rocket jumping
-    Cvar_Get(c!("bot_challenge"), c!("0"), 0); //challenging bot
-    Cvar_Get(c!("bot_minplayers"), c!("0"), 0); //minimum players in a team or the game
-    Cvar_Get(c!("bot_interbreedchar"), c!(""), CVAR_CHEAT); //bot character used for interbreeding
-    Cvar_Get(c!("bot_interbreedbots"), c!("10"), CVAR_CHEAT); //number of bots used for interbreeding
-    Cvar_Get(c!("bot_interbreedcycle"), c!("20"), CVAR_CHEAT); //bot interbreeding cycle
-    Cvar_Get(c!("bot_interbreedwrite"), c!(""), CVAR_CHEAT); //write interbreeded bots to this file
+pub(crate) unsafe fn SV_BotInitCvars() -> ComResult<()> {
+    Cvar_Get(c!("bot_enable"), c!("1"), 0)?; //enable the bot
+    Cvar_Get(c!("bot_developer"), c!("0"), CVAR_CHEAT)?; //bot developer mode
+    Cvar_Get(c!("bot_debug"), c!("0"), CVAR_CHEAT)?; //enable bot debugging
+    Cvar_Get(c!("bot_maxdebugpolys"), c!("2"), 0)?; //maximum number of debug polys
+    Cvar_Get(c!("bot_groundonly"), c!("1"), 0)?; //only show ground faces of areas
+    Cvar_Get(c!("bot_reachability"), c!("0"), 0)?; //show all reachabilities to other areas
+    Cvar_Get(c!("bot_visualizejumppads"), c!("0"), CVAR_CHEAT)?; //show jumppads
+    Cvar_Get(c!("bot_saveroutingcache"), c!("0"), 0)?; //save routing cache
+    Cvar_Get(c!("bot_thinktime"), c!("100"), CVAR_CHEAT)?; //msec the bots thinks
+    Cvar_Get(c!("bot_reloadcharacters"), c!("0"), 0)?; //reload the bot characters each time
+    Cvar_Get(c!("bot_testichat"), c!("0"), 0)?; //test ichats
+    Cvar_Get(c!("bot_testrchat"), c!("0"), 0)?; //test rchats
+    Cvar_Get(c!("bot_testsolid"), c!("0"), CVAR_CHEAT)?; //test for solid areas
+    Cvar_Get(c!("bot_testclusters"), c!("0"), CVAR_CHEAT)?; //test the AAS clusters
+    Cvar_Get(c!("bot_fastchat"), c!("0"), 0)?; //fast chatting bots
+    Cvar_Get(c!("bot_nochat"), c!("0"), 0)?; //disable chats
+    Cvar_Get(c!("bot_pause"), c!("0"), CVAR_CHEAT)?; //pause the bots thinking
+    Cvar_Get(c!("bot_report"), c!("0"), CVAR_CHEAT)?; //get a full report in ctf
+    Cvar_Get(c!("bot_grapple"), c!("0"), 0)?; //enable grapple
+    Cvar_Get(c!("bot_rocketjump"), c!("1"), 0)?; //enable rocket jumping
+    Cvar_Get(c!("bot_challenge"), c!("0"), 0)?; //challenging bot
+    Cvar_Get(c!("bot_minplayers"), c!("0"), 0)?; //minimum players in a team or the game
+    Cvar_Get(c!("bot_interbreedchar"), c!(""), CVAR_CHEAT)?; //bot character used for interbreeding
+    Cvar_Get(c!("bot_interbreedbots"), c!("10"), CVAR_CHEAT)?; //number of bots used for interbreeding
+    Cvar_Get(c!("bot_interbreedcycle"), c!("20"), CVAR_CHEAT)?; //bot interbreeding cycle
+    Cvar_Get(c!("bot_interbreedwrite"), c!(""), CVAR_CHEAT)?; //write interbreeded bots to this file
+    Ok(())
 }
 
 /// The botlib's imports: SV_BotInitBotLib's `botlib_import` table.
@@ -503,7 +511,7 @@ impl BotImport for SvBotImport {
         passent: c_int,
         contentmask: c_int,
     ) {
-        BotImport_Trace(trace, start, mins, maxs, end, passent, contentmask)
+        BotImport_Trace(trace, start, mins, maxs, end, passent, contentmask).or_raise()
     }
     unsafe fn EntityTrace(
         &self,
@@ -515,13 +523,13 @@ impl BotImport for SvBotImport {
         entnum: c_int,
         contentmask: c_int,
     ) {
-        BotImport_EntityTrace(trace, start, mins, maxs, end, entnum, contentmask)
+        BotImport_EntityTrace(trace, start, mins, maxs, end, entnum, contentmask).or_raise()
     }
     unsafe fn PointContents(&self, point: *mut vec_t) -> c_int {
-        BotImport_PointContents(point)
+        BotImport_PointContents(point).or_raise()
     }
     unsafe fn inPVS(&self, p1: *mut vec_t, p2: *mut vec_t) -> c_int {
-        BotImport_inPVS(p1, p2)
+        BotImport_inPVS(p1, p2).or_raise()
     }
     unsafe fn BSPEntityData(&self) -> *mut c_char {
         BotImport_BSPEntityData()
@@ -534,7 +542,7 @@ impl BotImport for SvBotImport {
         maxs: *mut vec_t,
         origin: *mut vec_t,
     ) {
-        BotImport_BSPModelMinsMaxsOrigin(modelnum, angles, mins, maxs, origin)
+        BotImport_BSPModelMinsMaxsOrigin(modelnum, angles, mins, maxs, origin).or_raise()
     }
     unsafe fn BotClientCommand(&self, client: c_int, command: *mut c_char) {
         // botlib cannot take the error: raised
@@ -543,33 +551,33 @@ impl BotImport for SvBotImport {
 
     //memory management
     unsafe fn GetMemory(&self, size: c_int) -> *mut c_void {
-        BotImport_GetMemory(size)
+        BotImport_GetMemory(size).or_raise()
     }
     unsafe fn FreeMemory(&self, ptr: *mut c_void) {
-        BotImport_FreeMemory(ptr)
+        BotImport_FreeMemory(ptr).or_raise()
     }
     unsafe fn AvailableMemory(&self) -> c_int {
         Z_AvailableMemory()
     }
     unsafe fn HunkAlloc(&self, size: c_int) -> *mut c_void {
-        BotImport_HunkAlloc(size)
+        BotImport_HunkAlloc(size).or_raise()
     }
 
     // file system access
     unsafe fn FS_FOpenFile(&self, qpath: *const c_char, file: *mut fileHandle_t, mode: fsMode_t) -> c_int {
-        FS_FOpenFileByMode(qpath, file, mode)
+        FS_FOpenFileByMode(qpath, file, mode).or_raise()
     }
     unsafe fn FS_Read(&self, buffer: *mut c_void, len: c_int, f: fileHandle_t) -> c_int {
-        FS_Read2(buffer, len, f)
+        FS_Read2(buffer, len, f).or_raise()
     }
     unsafe fn FS_Write(&self, buffer: *const c_void, len: c_int, f: fileHandle_t) -> c_int {
-        FS_Write(buffer, len, f)
+        FS_Write(buffer, len, f).or_raise()
     }
     unsafe fn FS_FCloseFile(&self, f: fileHandle_t) {
-        FS_FCloseFile(f)
+        FS_FCloseFile(f).or_raise()
     }
     unsafe fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> c_int {
-        FS_Seek(f, offset, origin)
+        FS_Seek(f, offset, origin).or_raise()
     }
 
     //debug lines

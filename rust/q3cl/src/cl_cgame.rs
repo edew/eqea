@@ -121,23 +121,23 @@ pub unsafe fn get_glconfig(ctx: &mut Client, glconfig: *mut glconfig_t) {
 CL_GetUserCmd
 ====================
 */
-pub unsafe fn CL_GetUserCmd(cmdNumber: c_int, ucmd: *mut usercmd_t) -> c_int {
+pub unsafe fn CL_GetUserCmd(cmdNumber: c_int, ucmd: *mut usercmd_t) -> ComResult<c_int> {
     // cmds[cmdNumber] is the last properly generated command
 
     // can't return anything that we haven't created yet
     if cmdNumber > client!().cl.cmdNumber {
-        com_error!(ERR_DROP as c_int, c!("CL_GetUserCmd: %i >= %i"), cmdNumber, client!().cl.cmdNumber);
+        return com_err!(ERR_DROP as c_int, c!("CL_GetUserCmd: %i >= %i"), cmdNumber, client!().cl.cmdNumber);
     }
 
     // the usercmd has been overwritten in the wrapping
     // buffer because it is too far out of date
     if cmdNumber <= client!().cl.cmdNumber.wrapping_sub(CMD_BACKUP) {
-        return QFALSE;
+        return Ok(QFALSE);
     }
 
     *ucmd = client!().cl.cmds[(cmdNumber & CMD_MASK) as usize];
 
-    QTRUE
+    Ok(QTRUE)
 }
 
 pub unsafe fn CL_GetCurrentCmdNumber() -> c_int {
@@ -167,29 +167,29 @@ pub unsafe fn get_current_snapshot_number(ctx: &mut Client, snapshotNumber: *mut
 CL_GetSnapshot
 ====================
 */
-pub unsafe fn CL_GetSnapshot(snapshotNumber: c_int, snapshot: *mut snapshot_t) -> c_int {
+pub unsafe fn CL_GetSnapshot(snapshotNumber: c_int, snapshot: *mut snapshot_t) -> ComResult<c_int> {
     let clSnap: *mut clSnapshot_t;
     let mut count: c_int;
 
     if snapshotNumber > client!().cl.snap.messageNum {
-        com_error!(ERR_DROP as c_int, c!("CL_GetSnapshot: snapshotNumber > cl.snapshot.messageNum"));
+        return com_err!(ERR_DROP as c_int, c!("CL_GetSnapshot: snapshotNumber > cl.snapshot.messageNum"));
     }
 
     // if the frame has fallen out of the circular buffer, we can't return it
     if client!().cl.snap.messageNum.wrapping_sub(snapshotNumber) >= PACKET_BACKUP {
-        return QFALSE;
+        return Ok(QFALSE);
     }
 
     // if the frame is not valid, we can't return it
     clSnap = addr_of_mut!(client!().cl.snapshots[(snapshotNumber & PACKET_MASK) as usize]);
     if (*clSnap).valid == 0 {
-        return QFALSE;
+        return Ok(QFALSE);
     }
 
     // if the entities in the frame have fallen out of their
     // circular buffer, we can't return it
     if client!().cl.parseEntitiesNum.wrapping_sub((*clSnap).parseEntitiesNum) >= MAX_PARSE_ENTITIES {
-        return QFALSE;
+        return Ok(QFALSE);
     }
 
     // write the snapshot
@@ -216,7 +216,7 @@ pub unsafe fn CL_GetSnapshot(snapshotNumber: c_int, snapshot: *mut snapshot_t) -
 
     // FIXME: configstring changes and server commands!!!
 
-    QTRUE
+    Ok(QTRUE)
 }
 
 /*
@@ -550,15 +550,15 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
         }
         CG_MILLISECONDS => Sys_Milliseconds() as isize,
         CG_CVAR_REGISTER => {
-            Cvar_Register(out(1, size_of::<vmCvar_t>())? as _, vms(2)?, vms(3)?, a(4) as c_int);
+            Cvar_Register(out(1, size_of::<vmCvar_t>())? as _, vms(2)?, vms(3)?, a(4) as c_int)?;
             0
         }
         CG_CVAR_UPDATE => {
-            Cvar_Update(out(1, size_of::<vmCvar_t>())? as _);
+            Cvar_Update(out(1, size_of::<vmCvar_t>())? as _)?;
             0
         }
         CG_CVAR_SET => {
-            Cvar_Set(vms(1)?, vms(2)?);
+            Cvar_Set(vms(1)?, vms(2)?)?;
             0
         }
         CG_CVAR_VARIABLESTRINGBUFFER => {
@@ -574,20 +574,20 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
             Cmd_ArgsBuffer(vbuf(1) as _, cnt(1, 2, 1));
             0
         }
-        CG_FS_FOPENFILE => FS_FOpenFileByMode(vms(1)?, out(2, INT)? as _, a(3) as fsMode_t) as isize,
+        CG_FS_FOPENFILE => FS_FOpenFileByMode(vms(1)?, out(2, INT)? as _, a(3) as fsMode_t)? as isize,
         CG_FS_READ => {
-            FS_Read2(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t);
+            FS_Read2(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t)?;
             0
         }
         CG_FS_WRITE => {
-            FS_Write(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t);
+            FS_Write(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t)?;
             0
         }
         CG_FS_FCLOSEFILE => {
-            FS_FCloseFile(a(1) as fileHandle_t);
+            FS_FCloseFile(a(1) as fileHandle_t)?;
             0
         }
-        CG_FS_SEEK => FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int) as isize,
+        CG_FS_SEEK => FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int)? as isize,
         CG_SENDCONSOLECOMMAND => {
             Cbuf_AddText(vms(1)?);
             0
@@ -601,7 +601,7 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
             0
         }
         CG_SENDCLIENTCOMMAND => {
-            CL_AddReliableCommand(vms(1)?);
+            CL_AddReliableCommand(vms(1)?)?;
             0
         }
         CG_UPDATESCREEN => {
@@ -618,12 +618,12 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
             0
         }
         CG_CM_NUMINLINEMODELS => CM_NumInlineModels() as isize,
-        CG_CM_INLINEMODEL => CM_InlineModel(a(1) as c_int) as isize,
+        CG_CM_INLINEMODEL => CM_InlineModel(a(1) as c_int)? as isize,
         CG_CM_TEMPBOXMODEL => CM_TempBoxModel(v3(1)? as _, v3(2)? as _, /*int capsule*/ QFALSE) as isize,
         CG_CM_TEMPCAPSULEMODEL => CM_TempBoxModel(v3(1)? as _, v3(2)? as _, /*int capsule*/ QTRUE) as isize,
-        CG_CM_POINTCONTENTS => CM_PointContents(v3(1)? as _, a(2) as clipHandle_t) as isize,
+        CG_CM_POINTCONTENTS => CM_PointContents(v3(1)? as _, a(2) as clipHandle_t)? as isize,
         CG_CM_TRANSFORMEDPOINTCONTENTS => {
-            CM_TransformedPointContents(v3(1)? as _, a(2) as clipHandle_t, v3(3)? as _, v3(4)? as _) as isize
+            CM_TransformedPointContents(v3(1)? as _, a(2) as clipHandle_t, v3(3)? as _, v3(4)? as _)? as isize
         }
         CG_CM_BOXTRACE => {
             CM_BoxTrace(
@@ -635,7 +635,7 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
                 a(6) as clipHandle_t,
                 a(7) as c_int,
                 /*int capsule*/ QFALSE,
-            );
+            )?;
             0
         }
         CG_CM_CAPSULETRACE => {
@@ -648,7 +648,7 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
                 a(6) as clipHandle_t,
                 a(7) as c_int,
                 /*int capsule*/ QTRUE,
-            );
+            )?;
             0
         }
         CG_CM_TRANSFORMEDBOXTRACE => {
@@ -663,7 +663,7 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
                 v3(8)? as _,
                 v3(9)? as _,
                 /*int capsule*/ QFALSE,
-            );
+            )?;
             0
         }
         CG_CM_TRANSFORMEDCAPSULETRACE => {
@@ -678,7 +678,7 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
                 v3(8)? as _,
                 v3(9)? as _,
                 /*int capsule*/ QTRUE,
-            );
+            )?;
             0
         }
         CG_CM_MARKFRAGMENTS => client!().re.MarkFragments.unwrap()(
@@ -691,40 +691,40 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
             vbuf(7) as _,
         ) as isize,
         CG_S_STARTSOUND => {
-            S_StartSound(v3(1)? as _, a(2) as _, a(3) as _, a(4) as _);
+            S_StartSound(v3(1)? as _, a(2) as _, a(3) as _, a(4) as _)?;
             0
         }
         CG_S_STARTLOCALSOUND => {
-            S_StartLocalSound(a(1) as _, a(2) as _);
+            S_StartLocalSound(a(1) as _, a(2) as _)?;
             0
         }
         CG_S_CLEARLOOPINGSOUNDS => {
-            S_ClearLoopingSounds(a(1) as _);
+            S_ClearLoopingSounds(a(1) as _)?;
             0
         }
         CG_S_ADDLOOPINGSOUND => {
-            S_AddLoopingSound(a(1) as _, v3(2)? as _, v3(3)? as _, a(4) as _);
+            S_AddLoopingSound(a(1) as _, v3(2)? as _, v3(3)? as _, a(4) as _)?;
             0
         }
         CG_S_ADDREALLOOPINGSOUND => {
-            S_AddRealLoopingSound(a(1) as _, v3(2)? as _, v3(3)? as _, a(4) as _);
+            S_AddRealLoopingSound(a(1) as _, v3(2)? as _, v3(3)? as _, a(4) as _)?;
             0
         }
         CG_S_STOPLOOPINGSOUND => {
-            S_StopLoopingSound(a(1) as _);
+            S_StopLoopingSound(a(1) as _)?;
             0
         }
         CG_S_UPDATEENTITYPOSITION => {
-            S_UpdateEntityPosition(a(1) as _, v3(2)? as _);
+            S_UpdateEntityPosition(a(1) as _, v3(2)? as _)?;
             0
         }
         CG_S_RESPATIALIZE => {
-            S_Respatialize(a(1) as _, v3(2)? as _, vm.arg_ptr::<[vec3_t; 3]>(args, 3)? as _, a(4) as _);
+            S_Respatialize(a(1) as _, v3(2)? as _, vm.arg_ptr::<[vec3_t; 3]>(args, 3)? as _, a(4) as _)?;
             0
         }
-        CG_S_REGISTERSOUND => S_RegisterSound(vms(1)?, a(2) as _) as isize,
+        CG_S_REGISTERSOUND => S_RegisterSound(vms(1)?, a(2) as _)? as isize,
         CG_S_STARTBACKGROUNDTRACK => {
-            S_StartBackgroundTrack(vms(1)?, vms(2)?);
+            S_StartBackgroundTrack(vms(1)?, vms(2)?)?;
             0
         }
         CG_R_LOADWORLDMAP => {
@@ -823,10 +823,10 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
             CL_GetCurrentSnapshotNumber(out(1, INT)? as _, out(2, INT)? as _);
             0
         }
-        CG_GETSNAPSHOT => CL_GetSnapshot(a(1) as c_int, out(2, size_of::<snapshot_t>())? as _) as isize,
+        CG_GETSNAPSHOT => CL_GetSnapshot(a(1) as c_int, out(2, size_of::<snapshot_t>())? as _)? as isize,
         CG_GETSERVERCOMMAND => CL_GetServerCommand(a(1) as c_int)? as isize,
         CG_GETCURRENTCMDNUMBER => CL_GetCurrentCmdNumber() as isize,
-        CG_GETUSERCMD => CL_GetUserCmd(a(1) as c_int, out(2, size_of::<usercmd_t>())? as _) as isize,
+        CG_GETUSERCMD => CL_GetUserCmd(a(1) as c_int, out(2, size_of::<usercmd_t>())? as _)? as isize,
         CG_SETUSERCMDVALUE => {
             CL_SetUserCmdValue(a(1) as c_int, vmf(2));
             0
@@ -869,7 +869,7 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
         CG_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args)?,
 
         CG_S_STOPBACKGROUNDTRACK => {
-            S_StopBackgroundTrack();
+            S_StopBackgroundTrack()?;
             0
         }
 
@@ -883,9 +883,9 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
             CIN_PlayCinematic(vms(1)?, a(2) as _, a(3) as _, a(4) as _, a(5) as _, a(6) as _)? as isize
         }
 
-        CG_CIN_STOPCINEMATIC => CIN_StopCinematic(a(1) as _) as isize,
+        CG_CIN_STOPCINEMATIC => CIN_StopCinematic(a(1) as _)? as isize,
 
-        CG_CIN_RUNCINEMATIC => CIN_RunCinematic(a(1) as _) as isize,
+        CG_CIN_RUNCINEMATIC => CIN_RunCinematic(a(1) as _)? as isize,
 
         CG_CIN_DRAWCINEMATIC => {
             CIN_DrawCinematic(a(1) as _);
@@ -1105,10 +1105,10 @@ pub unsafe fn CL_AdjustTimeDelta() {
 CL_FirstSnapshot
 ==================
 */
-pub unsafe fn CL_FirstSnapshot() {
+pub unsafe fn CL_FirstSnapshot() -> ComResult<()> {
     // ignore snapshots that don't have entities
     if client!().cl.snap.snapFlags & SNAPFLAG_NOT_ACTIVE != 0 {
-        return;
+        return Ok(());
     }
     client!().cls.state = CA_ACTIVE;
 
@@ -1124,10 +1124,11 @@ pub unsafe fn CL_FirstSnapshot() {
     // after loading
     if !cl_activeAction.get().string_eq(c"") {
         Cbuf_AddText(cl_activeAction.get().string_ptr());
-        Cvar_Set(c!("activeAction"), c!(""));
+        Cvar_Set(c!("activeAction"), c!(""))?;
     }
 
     Sys_BeginProfiling();
+    Ok(())
 }
 
 /*
@@ -1152,7 +1153,7 @@ pub unsafe fn CL_SetCGameTime() -> ComResult<()> {
         }
         if client!().cl.newSnapshots != 0 {
             client!().cl.newSnapshots = qfalse;
-            CL_FirstSnapshot();
+            CL_FirstSnapshot()?;
         }
         if client!().cls.state != CA_ACTIVE {
             return Ok(());

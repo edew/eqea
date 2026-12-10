@@ -22,6 +22,7 @@
 //! Copyright (C) 1999-2005 Id Software, Inc.
 
 use crate::cl_main::{client, Client, CLIENT};
+use q3shared::com_err;
 use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, CStr};
@@ -410,11 +411,12 @@ CL_JoystickEvent
 Joystick values stay set until changed
 =================
 */
-pub unsafe extern "C-unwind" fn CL_JoystickEvent(axis: c_int, value: c_int, _time: c_int) {
+pub unsafe fn CL_JoystickEvent(axis: c_int, value: c_int, _time: c_int) -> ComResult<()> {
     if axis < 0 || axis >= MAX_JOYSTICK_AXIS as c_int {
-        com_error!(ERR_DROP as c_int, c!("CL_JoystickEvent: bad axis %i"), axis);
+        return com_err!(ERR_DROP as c_int, c!("CL_JoystickEvent: bad axis %i"), axis);
     }
     client!().cl.joystickAxis[axis as usize] = value;
+    Ok(())
 }
 
 /*
@@ -664,20 +666,20 @@ delivered in the next packet, but saving a header and
 getting more delta compression will reduce total bandwidth.
 =================
 */
-pub unsafe fn CL_ReadyToSendPacket() -> c_int {
+pub unsafe fn CL_ReadyToSendPacket() -> ComResult<c_int> {
     let oldPacketNum: c_int;
     let delta: c_int;
 
     // don't send anything if playing back a demo
     if client!().clc.demoplaying != 0 || client!().cls.state == CA_CINEMATIC {
-        return QFALSE;
+        return Ok(QFALSE);
     }
 
     // If we are downloading, we send no less than 50ms between packets
     if client!().clc.downloadTempName[0] != 0
         && client!().cls.realtime.wrapping_sub(client!().clc.lastPacketSentTime) < 50
     {
-        return QFALSE;
+        return Ok(QFALSE);
     }
 
     // if we don't have a valid gamestate yet, only send
@@ -687,33 +689,33 @@ pub unsafe fn CL_ReadyToSendPacket() -> c_int {
         && client!().clc.downloadTempName[0] == 0
         && client!().cls.realtime.wrapping_sub(client!().clc.lastPacketSentTime) < 1000
     {
-        return QFALSE;
+        return Ok(QFALSE);
     }
 
     // send every frame for loopbacks
     if client!().clc.netchan.remoteAddress.type_ == NA_LOOPBACK {
-        return QTRUE;
+        return Ok(QTRUE);
     }
 
     // send every frame for LAN
     if Sys_IsLANAddress(client!().clc.netchan.remoteAddress) != 0 {
-        return QTRUE;
+        return Ok(QTRUE);
     }
 
     // check for exceeding cl_maxpackets
     if cl_maxpackets.get().integer() < 15 {
-        Cvar_Set(c!("cl_maxpackets"), c!("15"));
+        Cvar_Set(c!("cl_maxpackets"), c!("15"))?;
     } else if cl_maxpackets.get().integer() > 125 {
-        Cvar_Set(c!("cl_maxpackets"), c!("125"));
+        Cvar_Set(c!("cl_maxpackets"), c!("125"))?;
     }
     oldPacketNum = client!().clc.netchan.outgoingSequence.wrapping_sub(1) & PACKET_MASK;
     delta = client!().cls.realtime.wrapping_sub(client!().cl.outPackets[oldPacketNum as usize].p_realtime);
     if delta < 1000 / cl_maxpackets.get().integer() {
         // the accumulated commands will go out in the next packet
-        return QFALSE;
+        return Ok(QFALSE);
     }
 
-    QTRUE
+    Ok(QTRUE)
 }
 
 /*
@@ -737,7 +739,7 @@ During normal gameplay, a client packet will contain something like:
 
 ===================
 */
-pub unsafe fn CL_WritePacket() {
+pub unsafe fn CL_WritePacket() -> ComResult<()> {
     let mut buf: msg_t = std::mem::zeroed();
     let mut data = [0u8; MAX_MSGLEN as usize];
     let mut i: c_int;
@@ -752,7 +754,7 @@ pub unsafe fn CL_WritePacket() {
 
     // don't send anything if playing back a demo
     if client!().clc.demoplaying != 0 || client!().cls.state == CA_CINEMATIC {
-        return;
+        return Ok(());
     }
 
     Com_Memset(addr_of_mut!(nullcmd) as *mut _, 0, std::mem::size_of::<usercmd_t>());
@@ -763,25 +765,25 @@ pub unsafe fn CL_WritePacket() {
     MSG_Bitstream(&mut buf);
     // write the current serverId so the server
     // can tell if this is from the current gameState
-    MSG_WriteLong(&mut buf, client!().cl.serverId);
+    MSG_WriteLong(&mut buf, client!().cl.serverId)?;
 
     // write the last message we received, which can
     // be used for delta compression, and is also used
     // to tell if we dropped a gamestate
-    MSG_WriteLong(&mut buf, client!().clc.serverMessageSequence);
+    MSG_WriteLong(&mut buf, client!().clc.serverMessageSequence)?;
 
     // write the last reliable message we received
-    MSG_WriteLong(&mut buf, client!().clc.serverCommandSequence);
+    MSG_WriteLong(&mut buf, client!().clc.serverCommandSequence)?;
 
     // write any unacknowledged clientCommands
     i = client!().clc.reliableAcknowledge.wrapping_add(1);
     while i <= client!().clc.reliableSequence {
-        MSG_WriteByte(&mut buf, clc_clientCommand as c_int);
-        MSG_WriteLong(&mut buf, i);
+        MSG_WriteByte(&mut buf, clc_clientCommand as c_int)?;
+        MSG_WriteLong(&mut buf, i)?;
         MSG_WriteString(
             &mut buf,
             CStr::from_ptr(client!().clc.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr()),
-        );
+        )?;
         i += 1;
     }
 
@@ -789,9 +791,9 @@ pub unsafe fn CL_WritePacket() {
     // few packet, so even if a couple packets are dropped in a row,
     // all the cmds will make it to the server
     if cl_packetdup.get().integer() < 0 {
-        Cvar_Set(c!("cl_packetdup"), c!("0"));
+        Cvar_Set(c!("cl_packetdup"), c!("0"))?;
     } else if cl_packetdup.get().integer() > 5 {
-        Cvar_Set(c!("cl_packetdup"), c!("5"));
+        Cvar_Set(c!("cl_packetdup"), c!("5"))?;
     }
     oldPacketNum =
         client!().clc.netchan.outgoingSequence.wrapping_sub(1).wrapping_sub(cl_packetdup.get().integer()) & PACKET_MASK;
@@ -811,13 +813,13 @@ pub unsafe fn CL_WritePacket() {
             || client!().clc.demowaiting != 0
             || client!().clc.serverMessageSequence != client!().cl.snap.messageNum
         {
-            MSG_WriteByte(&mut buf, clc_moveNoDelta as c_int);
+            MSG_WriteByte(&mut buf, clc_moveNoDelta as c_int)?;
         } else {
-            MSG_WriteByte(&mut buf, clc_move as c_int);
+            MSG_WriteByte(&mut buf, clc_move as c_int)?;
         }
 
         // write the command count
-        MSG_WriteByte(&mut buf, count);
+        MSG_WriteByte(&mut buf, count)?;
 
         // use the checksum feed in the key
         key = client!().clc.checksumFeed;
@@ -835,7 +837,7 @@ pub unsafe fn CL_WritePacket() {
         while i < count {
             j = client!().cl.cmdNumber.wrapping_sub(count).wrapping_add(i).wrapping_add(1) & CMD_MASK;
             cmd = addr_of_mut!(client!().cl.cmds[j as usize]);
-            MSG_WriteDeltaUsercmdKey(&mut buf, key, &*oldcmd, &*cmd);
+            MSG_WriteDeltaUsercmdKey(&mut buf, key, &*oldcmd, &*cmd)?;
             oldcmd = cmd;
             i += 1;
         }
@@ -854,7 +856,7 @@ pub unsafe fn CL_WritePacket() {
         com_printf!(c!("%i "), buf.cursize);
     }
 
-    CL_Netchan_Transmit(addr_of_mut!(client!().clc.netchan), &mut buf);
+    CL_Netchan_Transmit(addr_of_mut!(client!().clc.netchan), &mut buf)?;
 
     // clients never really should have messages large enough
     // to fragment, but in case they do, fire them all off
@@ -863,8 +865,9 @@ pub unsafe fn CL_WritePacket() {
     // added a WARNING message, we'll see if there are legit situations where this happens
     while client!().clc.netchan.unsentFragments != 0 {
         com_dprintf!(c!("WARNING: #462 unsent fragments (not supposed to happen!)\n"));
-        CL_Netchan_TransmitNextFragment(addr_of_mut!(client!().clc.netchan));
+        CL_Netchan_TransmitNextFragment(addr_of_mut!(client!().clc.netchan))?;
     }
+    Ok(())
 }
 
 /*
@@ -874,29 +877,30 @@ CL_SendCmd
 Called every frame to builds and sends a command packet to the server.
 =================
 */
-pub unsafe fn CL_SendCmd() {
+pub unsafe fn CL_SendCmd() -> ComResult<()> {
     // don't send any message if not connected
     if client!().cls.state < CA_CONNECTED {
-        return;
+        return Ok(());
     }
 
     // don't send commands if paused
     if com_sv_running.get().integer() != 0 && sv_paused.get().integer() != 0 && cl_paused.get().integer() != 0 {
-        return;
+        return Ok(());
     }
 
     // we create commands even if a demo is playing,
     CL_CreateNewCommands(INPUT.get());
 
     // don't send a packet if the last packet was sent too recently
-    if CL_ReadyToSendPacket() == 0 {
+    if CL_ReadyToSendPacket()? == 0 {
         if cl_showSend.get().integer() != 0 {
             com_printf!(c!(". "));
         }
-        return;
+        return Ok(());
     }
 
-    CL_WritePacket();
+    CL_WritePacket()?;
+    Ok(())
 }
 
 /*
@@ -904,7 +908,7 @@ pub unsafe fn CL_SendCmd() {
 CL_InitInput
 ============
 */
-pub unsafe fn CL_InitInput() {
+pub unsafe fn CL_InitInput() -> ComResult<()> {
     cmd_add_command(c!("centerview"), Some(IN_CenterView));
 
     cmd_add_command(c!("+moveup"), Some(IN_UpDown));
@@ -966,6 +970,7 @@ pub unsafe fn CL_InitInput() {
     cmd_add_command(c!("+mlook"), Some(IN_MLookDown));
     cmd_add_command(c!("-mlook"), Some(IN_MLookUp));
 
-    cl_nodelta.set(CvarRef::from_ptr(Cvar_Get(c!("cl_nodelta"), c!("0"), 0)));
-    cl_debugMove.set(CvarRef::from_ptr(Cvar_Get(c!("cl_debugMove"), c!("0"), 0)));
+    cl_nodelta.set(CvarRef::from_ptr(Cvar_Get(c!("cl_nodelta"), c!("0"), 0)?));
+    cl_debugMove.set(CvarRef::from_ptr(Cvar_Get(c!("cl_debugMove"), c!("0"), 0)?));
+    Ok(())
 }

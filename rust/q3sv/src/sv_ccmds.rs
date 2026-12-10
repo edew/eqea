@@ -133,20 +133,20 @@ pub unsafe fn SV_Map_f() -> ComResult<()> {
     // make sure the level exists before trying to change, so that
     // a typo at the server console won't end the game
     com_sprintf!(expanded.as_mut_ptr(), expanded.len() as c_int, c!("maps/%s.bsp"), map);
-    if FS_ReadFile(expanded.as_ptr(), null_mut()) == -1 {
+    if FS_ReadFile(expanded.as_ptr(), null_mut())? == -1 {
         com_printf!(c!("Can't find map %s\n"), expanded.as_ptr());
         return Ok(());
     }
 
     // force latched values to get set
-    Cvar_Get(c!("g_gametype"), c!("0"), CVAR_SERVERINFO | CVAR_USERINFO | CVAR_LATCH);
+    Cvar_Get(c!("g_gametype"), c!("0"), CVAR_SERVERINFO | CVAR_USERINFO | CVAR_LATCH)?;
 
     let cmd = Cmd_Argv(0);
     if Q_stricmpn(cmd, c!("sp"), 2) == 0 {
-        Cvar_SetValue(c!("g_gametype"), GT_SINGLE_PLAYER as f32);
-        Cvar_SetValue(c!("g_doWarmup"), 0.0);
+        Cvar_SetValue(c!("g_gametype"), GT_SINGLE_PLAYER as f32)?;
+        Cvar_SetValue(c!("g_doWarmup"), 0.0)?;
         // may not set sv_maxclients directly, always set latched
-        Cvar_SetLatched(c!("sv_maxclients"), c!("8"));
+        Cvar_SetLatched(c!("sv_maxclients"), c!("8"))?;
         // cmd += 2;
         cheat = false;
         killBots = 1;
@@ -159,7 +159,7 @@ pub unsafe fn SV_Map_f() -> ComResult<()> {
             killBots = 0;
         }
         if sv_gametype.get().integer() == GT_SINGLE_PLAYER as c_int {
-            Cvar_SetValue(c!("g_gametype"), GT_FFA as f32);
+            Cvar_SetValue(c!("g_gametype"), GT_FFA as f32)?;
         }
     }
 
@@ -175,9 +175,9 @@ pub unsafe fn SV_Map_f() -> ComResult<()> {
     // cheats will not be allowed.  If started with "devmap <levelname>"
     // then cheats will be allowed
     if cheat {
-        Cvar_Set(c!("sv_cheats"), c!("1"));
+        Cvar_Set(c!("sv_cheats"), c!("1"))?;
     } else {
-        Cvar_Set(c!("sv_cheats"), c!("0"));
+        Cvar_Set(c!("sv_cheats"), c!("0"))?;
     }
     Ok(())
 }
@@ -228,7 +228,7 @@ pub unsafe fn SV_MapRestart_f() -> ComResult<()> {
     // generate a new serverid
     // TTimo - don't update restartedserverId there, otherwise we won't deal correctly with multiple map_restart
     st.sv.serverId = com_frameTime;
-    Cvar_Set(c!("sv_serverid"), va!(c!("%i"), st.sv.serverId));
+    Cvar_Set(c!("sv_serverid"), va!(c!("%i"), st.sv.serverId))?;
 
     // reset all the vm data in place without changing memory allocation
     // note that we do NOT set sv.state = SS_LOADING, so configstrings that

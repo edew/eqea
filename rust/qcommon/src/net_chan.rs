@@ -24,7 +24,9 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(non_snake_case, non_upper_case_globals, clippy::missing_safety_doc)]
 
+use q3shared::com_err;
 use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::error::ComResult;
 use q3shared::global::Global;
 use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_void};
@@ -97,11 +99,12 @@ fn big_short(s: i16) -> i16 {
     ShortSwap(s)
 }
 
-pub unsafe extern "C-unwind" fn Netchan_Init(mut port: c_int) {
+pub unsafe fn Netchan_Init(mut port: c_int) -> ComResult<()> {
     port &= 0xffff;
-    showpackets.set(CvarRef::from_ptr(Cvar_Get(c!("showpackets"), c!("0"), CVAR_TEMP)));
-    showdrop.set(CvarRef::from_ptr(Cvar_Get(c!("showdrop"), c!("0"), CVAR_TEMP)));
-    qport.set(CvarRef::from_ptr(Cvar_Get(c!("net_qport"), va!(c!("%i"), port), CVAR_INIT)));
+    showpackets.set(CvarRef::from_ptr(Cvar_Get(c!("showpackets"), c!("0"), CVAR_TEMP)?));
+    showdrop.set(CvarRef::from_ptr(Cvar_Get(c!("showdrop"), c!("0"), CVAR_TEMP)?));
+    qport.set(CvarRef::from_ptr(Cvar_Get(c!("net_qport"), va!(c!("%i"), port), CVAR_INIT)?));
+    Ok(())
 }
 
 /// called to open a channel to a remote system
@@ -117,7 +120,7 @@ pub unsafe extern "C-unwind" fn Netchan_Setup(sock: u32, chan: *mut netchan_t, a
 }
 
 /// Send one fragment of the current message
-pub unsafe extern "C-unwind" fn Netchan_TransmitNextFragment(chan: *mut netchan_t) {
+pub unsafe fn Netchan_TransmitNextFragment(chan: *mut netchan_t) -> ComResult<()> {
     let mut send: msg_t = std::mem::zeroed();
     let mut send_buf = [0u8; MAX_PACKETLEN];
     let chan = &mut *chan;
@@ -125,11 +128,11 @@ pub unsafe extern "C-unwind" fn Netchan_TransmitNextFragment(chan: *mut netchan_
     // write the packet header
     MSG_InitOOB(&mut send, send_buf.as_mut_ptr(), MAX_PACKETLEN as c_int); // <-- only do the oob here
 
-    MSG_WriteLong(&mut send, chan.outgoingSequence | FRAGMENT_BIT);
+    MSG_WriteLong(&mut send, chan.outgoingSequence | FRAGMENT_BIT)?;
 
     // send the qport if we are a client
     if chan.sock == NS_CLIENT {
-        MSG_WriteShort(&mut send, qport.get().integer());
+        MSG_WriteShort(&mut send, qport.get().integer())?;
     }
 
     // copy the reliable message to the packet first
@@ -138,10 +141,10 @@ pub unsafe extern "C-unwind" fn Netchan_TransmitNextFragment(chan: *mut netchan_
         fragment_length = chan.unsentLength - chan.unsentFragmentStart;
     }
 
-    MSG_WriteShort(&mut send, chan.unsentFragmentStart);
-    MSG_WriteShort(&mut send, fragment_length);
+    MSG_WriteShort(&mut send, chan.unsentFragmentStart)?;
+    MSG_WriteShort(&mut send, fragment_length)?;
     let start = chan.unsentFragmentStart as usize;
-    MSG_WriteData(&mut send, &chan.unsentBuffer[start..start + fragment_length.max(0) as usize]);
+    MSG_WriteData(&mut send, &chan.unsentBuffer[start..start + fragment_length.max(0) as usize])?;
 
     // send the datagram
     NET_SendPacket(chan.sock, send.cursize, send.data as *const c_void, chan.remoteAddress);
@@ -167,16 +170,17 @@ pub unsafe extern "C-unwind" fn Netchan_TransmitNextFragment(chan: *mut netchan_
         chan.outgoingSequence += 1;
         chan.unsentFragments = 0;
     }
+    Ok(())
 }
 
 /// Sends a message to a connection, fragmenting if necessary. A 0 length
 /// will still generate a packet.
-pub unsafe extern "C-unwind" fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, data: *const u8) {
+pub unsafe fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, data: *const u8) -> ComResult<()> {
     let mut send: msg_t = std::mem::zeroed();
     let mut send_buf = [0u8; MAX_PACKETLEN];
 
     if length > MAX_MSGLEN as c_int {
-        com_error!(ERR_DROP, c!("Netchan_Transmit: length = %i"), length);
+        return com_err!(ERR_DROP, c!("Netchan_Transmit: length = %i"), length);
     }
     (*chan).unsentFragmentStart = 0;
 
@@ -187,9 +191,9 @@ pub unsafe extern "C-unwind" fn Netchan_Transmit(chan: *mut netchan_t, length: c
         memcpy((*chan).unsentBuffer.as_mut_ptr() as *mut c_void, data as *const c_void, length as usize);
 
         // only send the first fragment now
-        Netchan_TransmitNextFragment(chan);
+        Netchan_TransmitNextFragment(chan)?;
 
-        return;
+        return Ok(());
     }
 
     let chan = &mut *chan;
@@ -197,15 +201,15 @@ pub unsafe extern "C-unwind" fn Netchan_Transmit(chan: *mut netchan_t, length: c
     // write the packet header
     MSG_InitOOB(&mut send, send_buf.as_mut_ptr(), MAX_PACKETLEN as c_int);
 
-    MSG_WriteLong(&mut send, chan.outgoingSequence);
+    MSG_WriteLong(&mut send, chan.outgoingSequence)?;
     chan.outgoingSequence += 1;
 
     // send the qport if we are a client
     if chan.sock == NS_CLIENT {
-        MSG_WriteShort(&mut send, qport.get().integer());
+        MSG_WriteShort(&mut send, qport.get().integer())?;
     }
 
-    MSG_WriteData(&mut send, std::slice::from_raw_parts(data, length.max(0) as usize));
+    MSG_WriteData(&mut send, std::slice::from_raw_parts(data, length.max(0) as usize))?;
 
     // send the datagram
     NET_SendPacket(chan.sock, send.cursize, send.data as *const c_void, chan.remoteAddress);
@@ -219,6 +223,7 @@ pub unsafe extern "C-unwind" fn Netchan_Transmit(chan: *mut netchan_t, length: c
             chan.incomingSequence,
         );
     }
+    Ok(())
 }
 
 /// Returns qfalse if the message should not be processed due to being out
@@ -227,13 +232,13 @@ pub unsafe extern "C-unwind" fn Netchan_Transmit(chan: *mut netchan_t, length: c
 /// Msg must be large enough to hold MAX_MSGLEN, because if this is the
 /// final fragment of a multi-part message, the entire thing will be copied
 /// out.
-pub unsafe extern "C-unwind" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> c_int {
+pub unsafe fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> ComResult<c_int> {
     let chan = &mut *chan;
     let msg = &mut *msg;
 
     // get sequence numbers
     MSG_BeginReadingOOB(msg);
-    let mut sequence = MSG_ReadLong(msg);
+    let mut sequence = MSG_ReadLong(msg)?;
 
     // check for fragment information
     let fragmented = if sequence & FRAGMENT_BIT != 0 {
@@ -245,13 +250,13 @@ pub unsafe extern "C-unwind" fn Netchan_Process(chan: *mut netchan_t, msg: *mut 
 
     // read the qport if we are a server
     if chan.sock == NS_SERVER {
-        MSG_ReadShort(msg);
+        MSG_ReadShort(msg)?;
     }
 
     // read the fragment information
     let (fragment_start, fragment_length) = if fragmented {
-        let start = MSG_ReadShort(msg);
-        (start, MSG_ReadShort(msg))
+        let start = MSG_ReadShort(msg)?;
+        (start, MSG_ReadShort(msg)?)
     } else {
         (0, 0)
     };
@@ -283,7 +288,7 @@ pub unsafe extern "C-unwind" fn Netchan_Process(chan: *mut netchan_t, msg: *mut 
                 chan.incomingSequence,
             );
         }
-        return 0;
+        return Ok(0);
     }
 
     //
@@ -315,7 +320,7 @@ pub unsafe extern "C-unwind" fn Netchan_Process(chan: *mut netchan_t, msg: *mut 
             }
             // we can still keep the part that we have so far, so we don't
             // need to clear chan->fragmentLength
-            return 0;
+            return Ok(0);
         }
 
         // copy the fragment to the fragment buffer
@@ -326,7 +331,7 @@ pub unsafe extern "C-unwind" fn Netchan_Process(chan: *mut netchan_t, msg: *mut 
             if showdrop.get().integer() != 0 || showpackets.get().integer() != 0 {
                 com_printf!(c!("%s:illegal fragment length\n"), NET_AdrToString(chan.remoteAddress));
             }
-            return 0;
+            return Ok(0);
         }
 
         memcpy(
@@ -339,7 +344,7 @@ pub unsafe extern "C-unwind" fn Netchan_Process(chan: *mut netchan_t, msg: *mut 
 
         // if this wasn't the last fragment, don't process anything
         if fragment_length == FRAGMENT_SIZE {
-            return 0;
+            return Ok(0);
         }
 
         if chan.fragmentLength > (*msg).maxsize {
@@ -348,7 +353,7 @@ pub unsafe extern "C-unwind" fn Netchan_Process(chan: *mut netchan_t, msg: *mut 
                 NET_AdrToString(chan.remoteAddress),
                 chan.fragmentLength,
             );
-            return 0;
+            return Ok(0);
         }
 
         // copy the full message over the partial fragment
@@ -369,7 +374,7 @@ pub unsafe extern "C-unwind" fn Netchan_Process(chan: *mut netchan_t, msg: *mut 
         // clients were not acking fragmented messages
         chan.incomingSequence = sequence;
 
-        return 1;
+        return Ok(1);
     }
 
     //
@@ -377,7 +382,7 @@ pub unsafe extern "C-unwind" fn Netchan_Process(chan: *mut netchan_t, msg: *mut 
     //
     chan.incomingSequence = sequence;
 
-    1
+    Ok(1)
 }
 
 //==============================================================================

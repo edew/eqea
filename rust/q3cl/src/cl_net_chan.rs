@@ -22,6 +22,7 @@
 //! Copyright (C) 1999-2005 Id Software, Inc.
 
 use crate::cl_main::{Client, CLIENT};
+use q3shared::error::ComResult;
 use std::ffi::c_int;
 
 use crate::shared::*;
@@ -44,7 +45,7 @@ CL_Netchan_Encode
 
 ==============
 */
-pub unsafe fn CL_Netchan_Encode(ctx: &mut Client, msg: &mut msg_t) {
+pub unsafe fn CL_Netchan_Encode(ctx: &mut Client, msg: &mut msg_t) -> ComResult<()> {
     let serverId: c_int;
     let messageAcknowledge: c_int;
     let reliableAcknowledge: c_int;
@@ -56,7 +57,7 @@ pub unsafe fn CL_Netchan_Encode(ctx: &mut Client, msg: &mut msg_t) {
     let string: *const u8;
 
     if (*msg).cursize <= CL_ENCODE_START {
-        return;
+        return Ok(());
     }
 
     srdc = (*msg).readcount;
@@ -67,9 +68,9 @@ pub unsafe fn CL_Netchan_Encode(ctx: &mut Client, msg: &mut msg_t) {
     (*msg).readcount = 0;
     (*msg).oob = 0;
 
-    serverId = MSG_ReadLong(msg);
-    messageAcknowledge = MSG_ReadLong(msg);
-    reliableAcknowledge = MSG_ReadLong(msg);
+    serverId = MSG_ReadLong(msg)?;
+    messageAcknowledge = MSG_ReadLong(msg)?;
+    reliableAcknowledge = MSG_ReadLong(msg)?;
 
     (*msg).oob = soob;
     (*msg).bit = sbit;
@@ -99,6 +100,7 @@ pub unsafe fn CL_Netchan_Encode(ctx: &mut Client, msg: &mut msg_t) {
         *(*msg).data.add(i as usize) ^= key;
         i += 1;
     }
+    Ok(())
 }
 
 /*
@@ -110,7 +112,7 @@ CL_Netchan_Decode
 
 ==============
 */
-pub unsafe fn CL_Netchan_Decode(ctx: &mut Client, msg: &mut msg_t) {
+pub unsafe fn CL_Netchan_Decode(ctx: &mut Client, msg: &mut msg_t) -> ComResult<()> {
     let reliableAcknowledge: i64;
     let mut index: usize;
     let mut key: u8;
@@ -125,7 +127,7 @@ pub unsafe fn CL_Netchan_Decode(ctx: &mut Client, msg: &mut msg_t) {
 
     (*msg).oob = 0;
 
-    reliableAcknowledge = MSG_ReadLong(msg) as i64;
+    reliableAcknowledge = MSG_ReadLong(msg)? as i64;
 
     (*msg).oob = soob;
     (*msg).bit = sbit;
@@ -155,6 +157,7 @@ pub unsafe fn CL_Netchan_Decode(ctx: &mut Client, msg: &mut msg_t) {
         *(*msg).data.add(i as usize) ^= key;
         i += 1;
     }
+    Ok(())
 }
 
 /*
@@ -162,8 +165,9 @@ pub unsafe fn CL_Netchan_Decode(ctx: &mut Client, msg: &mut msg_t) {
 CL_Netchan_TransmitNextFragment
 =================
 */
-pub unsafe fn CL_Netchan_TransmitNextFragment(chan: *mut netchan_t) {
-    Netchan_TransmitNextFragment(chan);
+pub unsafe fn CL_Netchan_TransmitNextFragment(chan: *mut netchan_t) -> ComResult<()> {
+    Netchan_TransmitNextFragment(chan)?;
+    Ok(())
 }
 
 /*
@@ -171,15 +175,16 @@ pub unsafe fn CL_Netchan_TransmitNextFragment(chan: *mut netchan_t) {
 CL_Netchan_Transmit
 ================
 */
-pub unsafe fn CL_Netchan_Transmit(chan: *mut netchan_t, msg: &mut msg_t) {
+pub unsafe fn CL_Netchan_Transmit(chan: *mut netchan_t, msg: &mut msg_t) -> ComResult<()> {
     netchan_transmit(CLIENT.get(), chan, msg)
 }
 
-pub unsafe fn netchan_transmit(ctx: &mut Client, chan: *mut netchan_t, msg: &mut msg_t) {
-    MSG_WriteByte(msg, clc_EOF as c_int);
+pub unsafe fn netchan_transmit(ctx: &mut Client, chan: *mut netchan_t, msg: &mut msg_t) -> ComResult<()> {
+    MSG_WriteByte(msg, clc_EOF as c_int)?;
 
-    CL_Netchan_Encode(ctx, msg);
-    Netchan_Transmit(chan, (*msg).cursize, (*msg).data);
+    CL_Netchan_Encode(ctx, msg)?;
+    Netchan_Transmit(chan, (*msg).cursize, (*msg).data)?;
+    Ok(())
 }
 
 /*
@@ -187,18 +192,18 @@ pub unsafe fn netchan_transmit(ctx: &mut Client, chan: *mut netchan_t, msg: &mut
 CL_Netchan_Process
 =================
 */
-pub unsafe fn CL_Netchan_Process(chan: *mut netchan_t, msg: &mut msg_t) -> c_int {
-    netchan_process(CLIENT.get(), chan, msg)
+pub unsafe fn CL_Netchan_Process(chan: *mut netchan_t, msg: &mut msg_t) -> ComResult<c_int> {
+    Ok(netchan_process(CLIENT.get(), chan, msg)?)
 }
 
-pub unsafe fn netchan_process(ctx: &mut Client, chan: *mut netchan_t, msg: &mut msg_t) -> c_int {
+pub unsafe fn netchan_process(ctx: &mut Client, chan: *mut netchan_t, msg: &mut msg_t) -> ComResult<c_int> {
     let ret: c_int;
 
-    ret = Netchan_Process(chan, msg);
+    ret = Netchan_Process(chan, msg)?;
     if ret == 0 {
-        return QFALSE;
+        return Ok(QFALSE);
     }
-    CL_Netchan_Decode(ctx, msg);
+    CL_Netchan_Decode(ctx, msg)?;
     ctx.newsize = ctx.newsize.wrapping_add((*msg).cursize);
-    QTRUE
+    Ok(QTRUE)
 }

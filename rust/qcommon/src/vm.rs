@@ -342,10 +342,10 @@ pub unsafe extern "C-unwind" fn VM_Debug(level: c_int) {
     st().debug_level = level;
 }
 
-pub unsafe fn VM_Init() {
-    Cvar_Get(c!("vm_cgame"), c!("2"), CVAR_ARCHIVE); // !@# SHIP WITH SET TO 2
-    Cvar_Get(c!("vm_game"), c!("2"), CVAR_ARCHIVE); // !@# SHIP WITH SET TO 2
-    Cvar_Get(c!("vm_ui"), c!("2"), CVAR_ARCHIVE); // !@# SHIP WITH SET TO 2
+pub unsafe fn VM_Init() -> ComResult<()> {
+    Cvar_Get(c!("vm_cgame"), c!("2"), CVAR_ARCHIVE)?; // !@# SHIP WITH SET TO 2
+    Cvar_Get(c!("vm_game"), c!("2"), CVAR_ARCHIVE)?; // !@# SHIP WITH SET TO 2
+    Cvar_Get(c!("vm_ui"), c!("2"), CVAR_ARCHIVE)?; // !@# SHIP WITH SET TO 2
 
     cmd_add_command(c!("vmprofile"), Some(VM_VmProfile_f));
     cmd_add_command(c!("vminfo"), Some(VM_VmInfo_f));
@@ -353,6 +353,7 @@ pub unsafe fn VM_Init() {
     for i in 0..MAX_VM {
         *table(i) = Vm::EMPTY;
     }
+    Ok(())
 }
 
 pub unsafe fn ParseHex(mut text: *const c_char) -> c_int {
@@ -379,22 +380,22 @@ pub unsafe fn ParseHex(mut text: *const c_char) -> c_int {
     value
 }
 
-unsafe fn VM_LoadSymbols(vm: &mut Vm) {
+unsafe fn VM_LoadSymbols(vm: &mut Vm) -> ComResult<()> {
     let mut name = [0 as c_char; MAX_QPATH];
     let mut symbols = [0 as c_char; MAX_QPATH];
     let mut mapfile: *mut c_char = null_mut();
 
     // don't load symbols if not developer
     if com_developer.get().integer() == 0 {
-        return;
+        return Ok(());
     }
 
     COM_StripExtension(vm.name.as_ptr(), name.as_mut_ptr());
     com_sprintf!(symbols.as_mut_ptr(), MAX_QPATH as c_int, c!("vm/%s.map"), name.as_ptr());
-    let _len = FS_ReadFile(symbols.as_ptr(), &mut mapfile as *mut *mut c_char as *mut *mut c_void);
+    let _len = FS_ReadFile(symbols.as_ptr(), &mut mapfile as *mut *mut c_char as *mut *mut c_void)?;
     if mapfile.is_null() {
         com_printf!(c!("Couldn't load symbol file: %s\n"), symbols.as_ptr());
-        return;
+        return Ok(());
     }
 
     // parse the symbols
@@ -425,13 +426,14 @@ unsafe fn VM_LoadSymbols(vm: &mut Vm) {
         }
         // the C's vmSymbol_t on the hunk: allocated for the same hunk use
         let chars = strlen(token) as c_int;
-        Hunk_Alloc(size_of::<vmSymbol_s>() as c_int + chars, h_high);
+        Hunk_Alloc(size_of::<vmSymbol_s>() as c_int + chars, h_high)?;
 
         vm.symbols.push(Symbol { profile_count: 0, name: CStr::from_ptr(token).to_owned() });
     }
 
     com_printf!(c!("%i symbols parsed from %s\n"), vm.symbols.len() as c_int, symbols.as_ptr());
-    FS_FreeFile(mapfile as *mut c_void);
+    FS_FreeFile(mapfile as *mut c_void)?;
+    Ok(())
 }
 
 /// VM_DllSyscall: the system call function native modules get from
@@ -527,13 +529,13 @@ fn init_data(file: &[u8]) -> &[u8] {
 }
 
 /// A .qvm read through the file system; None if there is none.
-unsafe fn read_qvm(filename: *const c_char) -> Option<(*mut c_void, &'static [u8])> {
+unsafe fn read_qvm(filename: *const c_char) -> ComResult<Option<(*mut c_void, &'static [u8])>> {
     let mut buf: *mut c_void = null_mut();
-    let length = FS_ReadFile(filename, &mut buf);
+    let length = FS_ReadFile(filename, &mut buf)?;
     if buf.is_null() {
-        return None;
+        return Ok(None);
     }
-    Some((buf, std::slice::from_raw_parts(buf as *const u8, length.max(0) as usize)))
+    Ok(Some((buf, std::slice::from_raw_parts(buf as *const u8, length.max(0) as usize))))
 }
 
 /// Reload the data, but leave everything else in place. This allows a
@@ -557,7 +559,7 @@ pub unsafe fn vm_restart(mut vm: *mut Vm) -> ComResult<*mut Vm> {
     com_printf!(c!("VM_Restart()\n"), filename.as_ptr());
     com_sprintf!(filename.as_mut_ptr(), MAX_QPATH as c_int, c!("vm/%s.qvm"), (*vm).name.as_ptr());
     com_printf!(c!("Loading vm file %s.\n"), filename.as_ptr());
-    let Some((buf, file)) = read_qvm(filename.as_ptr()) else {
+    let Some((buf, file)) = read_qvm(filename.as_ptr())? else {
         return com_err!(ERR_DROP, c!("VM_Restart failed.\n"));
     };
 
@@ -566,7 +568,7 @@ pub unsafe fn vm_restart(mut vm: *mut Vm) -> ComResult<*mut Vm> {
         (Some(image), Some(n)) if n as usize <= image.len() => &mut (&mut *image)[..n as usize],
         _ => {
             VM_Free(vm);
-            FS_FreeFile(buf);
+            FS_FreeFile(buf)?;
             return com_err!(ERR_FATAL, c!("%s has bad header"), filename.as_ptr());
         }
     };
@@ -579,7 +581,7 @@ pub unsafe fn vm_restart(mut vm: *mut Vm) -> ComResult<*mut Vm> {
     // byte swap the longs (LittleLong is the identity)
 
     // free the original file
-    FS_FreeFile(buf);
+    FS_FreeFile(buf)?;
 
     Ok(vm)
 }
@@ -634,7 +636,7 @@ pub unsafe fn vm_create(
     // load the image
     com_sprintf!(filename.as_mut_ptr(), MAX_QPATH as c_int, c!("vm/%s.qvm"), (*vm).name.as_ptr());
     com_printf!(c!("Loading vm file %s.\n"), filename.as_ptr());
-    let Some((buf, file)) = read_qvm(filename.as_ptr()) else {
+    let Some((buf, file)) = read_qvm(filename.as_ptr())? else {
         com_printf!(c!("Failed.\n"));
         VM_Free(vm);
         return Ok(null_mut());
@@ -643,13 +645,13 @@ pub unsafe fn vm_create(
     // validate
     let Some(data_length) = check_header(file) else {
         VM_Free(vm);
-        FS_FreeFile(buf);
+        FS_FreeFile(buf)?;
         return com_err!(ERR_FATAL, c!("%s has bad header"), filename.as_ptr());
     };
     let h = header(file);
 
     // allocate zero filled space for initialized and uninitialized data
-    let image = std::slice::from_raw_parts_mut(Hunk_Alloc(data_length, h_high) as *mut u8, data_length as usize);
+    let image = std::slice::from_raw_parts_mut(Hunk_Alloc(data_length, h_high)? as *mut u8, data_length as usize);
 
     // copy the intialized data
     let init = init_data(file);
@@ -659,20 +661,20 @@ pub unsafe fn vm_create(
 
     // the C's jump table and translated code on the hunk: the prepared code
     // holds them, but they are allocated for the same hunk use
-    Hunk_Alloc(h.instructionCount.wrapping_mul(4), h_high);
-    Hunk_Alloc(h.codeLength.wrapping_mul(4), h_high);
+    Hunk_Alloc(h.instructionCount.wrapping_mul(4), h_high)?;
+    Hunk_Alloc(h.codeLength.wrapping_mul(4), h_high)?;
 
     // no bytecode compiler on x64: always interpreted
     let prepared = Prepared::new(file);
 
     // free the original file
-    FS_FreeFile(buf);
+    FS_FreeFile(buf)?;
 
     let prepared = Arc::new(prepared?);
     (*vm).kind = VmKind::Interpreted(Interp { image, prepared, code_length: h.codeLength });
 
     // load the map file
-    VM_LoadSymbols(&mut *vm);
+    VM_LoadSymbols(&mut *vm)?;
 
     // the stack is implicitly at the end of the image
     (*vm).program_stack = data_length;

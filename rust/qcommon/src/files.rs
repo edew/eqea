@@ -318,18 +318,19 @@ static fs_scrambledProductId: [u8; 152] = [
 
 const NOT_INIT: *const c_char = c!("Filesystem call made without initialization\n");
 
-unsafe fn check_init() {
+unsafe fn check_init() -> ComResult<()> {
     if st().searchpaths.is_empty() {
-        com_error!(ERR_FATAL, NOT_INIT);
+        return com_err!(ERR_FATAL, NOT_INIT);
     }
+    Ok(())
 }
 
 /// fsh[f], or an ERR_DROP for a handle the C would index past the array.
-unsafe fn fh(f: FileHandle) -> *mut FileHandleData {
+unsafe fn fh(f: FileHandle) -> ComResult<*mut FileHandleData> {
     if f < 0 || f as usize > MAX_FILE_HANDLES {
-        com_error!(ERR_DROP, c!("FS: bad file handle %d\n"), f);
+        return com_err!(ERR_DROP, c!("FS: bad file handle %d\n"), f);
     }
-    &mut st().fsh[f as usize]
+    Ok(&mut st().fsh[f as usize])
 }
 
 /// Q_stricmp( s + l - strlen(ext), ext ) != 0, where a name shorter than
@@ -379,13 +380,13 @@ unsafe fn FS_HashFileName(fname: *const c_char, hash_size: c_int) -> c_long {
     hash & (hash_size as c_long - 1)
 }
 
-unsafe fn FS_HandleForFile() -> FileHandle {
+unsafe fn FS_HandleForFile() -> ComResult<FileHandle> {
     for i in 1..MAX_FILE_HANDLES {
         if st().fsh[i].file.is_null() {
-            return i as FileHandle;
+            return Ok(i as FileHandle);
         }
     }
-    com_error!(ERR_DROP, c!("FS_HandleForFile: none free"));
+    return com_err!(ERR_DROP, c!("FS_HandleForFile: none free"));
 }
 
 /// A zip file handle's reader.
@@ -393,32 +394,33 @@ unsafe fn zip_reader<'a>(h: *mut FileHandleData) -> &'a mut Reader {
     &mut *((*h).file as *mut Reader)
 }
 
-unsafe fn FS_FileForHandle(f: FileHandle) -> *mut File {
+unsafe fn FS_FileForHandle(f: FileHandle) -> ComResult<*mut File> {
     if f < 0 || f > MAX_FILE_HANDLES as c_int {
-        com_error!(ERR_DROP, c!("FS_FileForHandle: out of reange"));
+        return com_err!(ERR_DROP, c!("FS_FileForHandle: out of reange"));
     }
-    let h = fh(f);
+    let h = fh(f)?;
     if (*h).zip_file == 1 {
-        com_error!(ERR_DROP, c!("FS_FileForHandle: can't get FILE on zip file"));
+        return com_err!(ERR_DROP, c!("FS_FileForHandle: can't get FILE on zip file"));
     }
     if (*h).file.is_null() {
-        com_error!(ERR_DROP, c!("FS_FileForHandle: NULL"));
+        return com_err!(ERR_DROP, c!("FS_FileForHandle: NULL"));
     }
-    (*h).file
+    Ok((*h).file)
 }
 
-pub unsafe extern "C-unwind" fn FS_ForceFlush(f: FileHandle) {
-    let file = FS_FileForHandle(f);
+pub unsafe fn FS_ForceFlush(f: FileHandle) -> ComResult<()> {
+    let file = FS_FileForHandle(f)?;
     setvbuf(file, null_mut(), _IONBF, 0);
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn FS_filelength(f: FileHandle) -> c_int {
-    let h = FS_FileForHandle(f);
+pub unsafe fn FS_filelength(f: FileHandle) -> ComResult<c_int> {
+    let h = FS_FileForHandle(f)?;
     let pos = ftell(h) as c_int;
     fseek(h, 0, SEEK_END);
     let end = ftell(h) as c_int;
     fseek(h, pos as c_long, SEEK_SET);
-    end
+    Ok(end)
 }
 
 unsafe fn FS_ReplaceSeparators(path: *mut c_char) {
@@ -467,32 +469,33 @@ unsafe fn FS_CreatePath(os_path: *mut c_char) -> c_int {
     0
 }
 
-unsafe fn FS_CopyFile(from: *mut c_char, to: *mut c_char) {
+unsafe fn FS_CopyFile(from: *mut c_char, to: *mut c_char) -> ComResult<()> {
     com_printf!(c!("copy %s to %s\n"), from as *const c_char, to as *const c_char);
     let mut f = fopen(from, c!("rb"));
     if f.is_null() {
-        return;
+        return Ok(());
     }
     fseek(f, 0, SEEK_END);
     let len = ftell(f) as c_int;
     fseek(f, 0, SEEK_SET);
     let buf = malloc(len as usize);
     if fread(buf, 1, len as usize, f) != len as usize {
-        com_error!(ERR_FATAL, c!("Short read in FS_Copyfiles()\n"));
+        return com_err!(ERR_FATAL, c!("Short read in FS_Copyfiles()\n"));
     }
     fclose(f);
     if FS_CreatePath(to) != 0 {
-        return;
+        return Ok(());
     }
     f = fopen(to, c!("wb"));
     if f.is_null() {
-        return;
+        return Ok(());
     }
     if fwrite(buf, 1, len as usize, f) != len as usize {
-        com_error!(ERR_FATAL, c!("Short write in FS_Copyfiles()\n"));
+        return com_err!(ERR_FATAL, c!("Short write in FS_Copyfiles()\n"));
     }
     fclose(f);
     free(buf);
+    Ok(())
 }
 
 unsafe fn FS_Remove(path: *const c_char) {
@@ -526,16 +529,16 @@ pub unsafe fn FS_SV_FileExists(file: *const c_char) -> c_int {
     0
 }
 
-pub unsafe extern "C-unwind" fn FS_SV_FOpenFileWrite(filename: *const c_char) -> FileHandle {
-    check_init();
+pub unsafe fn FS_SV_FOpenFileWrite(filename: *const c_char) -> ComResult<FileHandle> {
+    check_init()?;
     let os = sv_path(fs_homepath.get().string_ptr(), filename);
-    let mut f = FS_HandleForFile();
+    let mut f = FS_HandleForFile()?;
     st().fsh[f as usize].zip_file = 0;
     if fs_debug.get().integer() != 0 {
         com_printf!(c!("FS_SV_FOpenFileWrite: %s\n"), os as *const c_char);
     }
     if FS_CreatePath(os) != 0 {
-        return 0;
+        return Ok(0);
     }
     com_dprintf!(c!("writing to: %s\n"), os as *const c_char);
     st().fsh[f as usize].file = fopen(os, c!("wb"));
@@ -544,12 +547,12 @@ pub unsafe extern "C-unwind" fn FS_SV_FOpenFileWrite(filename: *const c_char) ->
     if st().fsh[f as usize].file.is_null() {
         f = 0;
     }
-    f
+    Ok(f)
 }
 
-pub unsafe extern "C-unwind" fn FS_SV_FOpenFileRead(filename: *const c_char, fp: *mut FileHandle) -> c_int {
-    check_init();
-    let mut f = FS_HandleForFile();
+pub unsafe fn FS_SV_FOpenFileRead(filename: *const c_char, fp: *mut FileHandle) -> ComResult<c_int> {
+    check_init()?;
+    let mut f = FS_HandleForFile()?;
     st().fsh[f as usize].zip_file = 0;
     Q_strncpyz(st().fsh[f as usize].name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
     crate::host::client().clear_sound_buffer();
@@ -575,13 +578,13 @@ pub unsafe extern "C-unwind" fn FS_SV_FOpenFileRead(filename: *const c_char, fp:
     }
     *fp = f;
     if f != 0 {
-        return FS_filelength(f);
+        return Ok(FS_filelength(f)?);
     }
-    0
+    Ok(0)
 }
 
-pub unsafe extern "C-unwind" fn FS_SV_Rename(from: *const c_char, to: *const c_char) {
-    check_init();
+pub unsafe fn FS_SV_Rename(from: *const c_char, to: *const c_char) -> ComResult<()> {
+    check_init()?;
     crate::host::client().clear_sound_buffer();
     let from_os = FS_BuildOSPath(fs_homepath.get().string_ptr(), from, c!(""));
     let to_os = FS_BuildOSPath(fs_homepath.get().string_ptr(), to, c!(""));
@@ -591,13 +594,14 @@ pub unsafe extern "C-unwind" fn FS_SV_Rename(from: *const c_char, to: *const c_c
         com_printf!(c!("FS_SV_Rename: %s --> %s\n"), from_os as *const c_char, to_os as *const c_char);
     }
     if rename(from_os, to_os) != 0 {
-        FS_CopyFile(from_os, to_os);
+        FS_CopyFile(from_os, to_os)?;
         FS_Remove(from_os);
     }
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn FS_Rename(from: *const c_char, to: *const c_char) {
-    check_init();
+pub unsafe fn FS_Rename(from: *const c_char, to: *const c_char) -> ComResult<()> {
+    check_init()?;
     crate::host::client().clear_sound_buffer();
     let from_os = FS_BuildOSPath(fs_homepath.get().string_ptr(), st().gamedir.as_ptr(), from);
     let to_os = FS_BuildOSPath(fs_homepath.get().string_ptr(), st().gamedir.as_ptr(), to);
@@ -605,35 +609,37 @@ pub unsafe extern "C-unwind" fn FS_Rename(from: *const c_char, to: *const c_char
         com_printf!(c!("FS_Rename: %s --> %s\n"), from_os as *const c_char, to_os as *const c_char);
     }
     if rename(from_os, to_os) != 0 {
-        FS_CopyFile(from_os, to_os);
+        FS_CopyFile(from_os, to_os)?;
         FS_Remove(from_os);
     }
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn FS_FCloseFile(f: FileHandle) {
-    check_init();
-    let h = fh(f);
+pub unsafe fn FS_FCloseFile(f: FileHandle) -> ComResult<()> {
+    check_init()?;
+    let h = fh(f)?;
     if (*h).zip_file == 1 {
         drop(Box::from_raw((*h).file as *mut Reader));
         *h = EMPTY_HANDLE;
-        return;
+        return Ok(());
     }
     if !(*h).file.is_null() {
         fclose((*h).file);
     }
     *h = EMPTY_HANDLE;
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn FS_FOpenFileWrite(filename: *const c_char) -> FileHandle {
-    check_init();
-    let mut f = FS_HandleForFile();
+pub unsafe fn FS_FOpenFileWrite(filename: *const c_char) -> ComResult<FileHandle> {
+    check_init()?;
+    let mut f = FS_HandleForFile()?;
     st().fsh[f as usize].zip_file = 0;
     let os = FS_BuildOSPath(fs_homepath.get().string_ptr(), st().gamedir.as_ptr(), filename);
     if fs_debug.get().integer() != 0 {
         com_printf!(c!("FS_FOpenFileWrite: %s\n"), os as *const c_char);
     }
     if FS_CreatePath(os) != 0 {
-        return 0;
+        return Ok(0);
     }
     st().fsh[f as usize].file = fopen(os, c!("wb"));
     Q_strncpyz(st().fsh[f as usize].name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
@@ -641,12 +647,12 @@ pub unsafe extern "C-unwind" fn FS_FOpenFileWrite(filename: *const c_char) -> Fi
     if st().fsh[f as usize].file.is_null() {
         f = 0;
     }
-    f
+    Ok(f)
 }
 
-pub unsafe fn FS_FOpenFileAppend(filename: *const c_char) -> FileHandle {
-    check_init();
-    let mut f = FS_HandleForFile();
+pub unsafe fn FS_FOpenFileAppend(filename: *const c_char) -> ComResult<FileHandle> {
+    check_init()?;
+    let mut f = FS_HandleForFile()?;
     st().fsh[f as usize].zip_file = 0;
     Q_strncpyz(st().fsh[f as usize].name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
     crate::host::client().clear_sound_buffer();
@@ -655,14 +661,14 @@ pub unsafe fn FS_FOpenFileAppend(filename: *const c_char) -> FileHandle {
         com_printf!(c!("FS_FOpenFileAppend: %s\n"), os as *const c_char);
     }
     if FS_CreatePath(os) != 0 {
-        return 0;
+        return Ok(0);
     }
     st().fsh[f as usize].file = fopen(os, c!("ab"));
     st().fsh[f as usize].handle_sync = 0;
     if st().fsh[f as usize].file.is_null() {
         f = 0;
     }
-    f
+    Ok(f)
 }
 
 /// Folds case and \ and : to /, as both name comparisons do.
@@ -721,13 +727,13 @@ unsafe fn not_dir_allowed(filename: *const c_char, l: usize, demo_ext: *const c_
         && ext_differs(filename, l, c!(".dat"))
 }
 
-pub unsafe extern "C-unwind" fn FS_FOpenFileRead(
+pub unsafe fn FS_FOpenFileRead(
     mut filename: *const c_char,
     file: *mut FileHandle,
     unique_file: c_int,
-) -> c_int {
+) -> ComResult<c_int> {
     let mut hash: c_long = 0;
-    check_init();
+    check_init()?;
 
     if file.is_null() {
         // just wants to see if file is there
@@ -738,7 +744,7 @@ pub unsafe extern "C-unwind" fn FS_FOpenFileRead(
             }
             if !s.pack.is_null() && !(*s.pack).bucket_empty(hash) {
                 if (*s.pack).find(hash, filename).is_some() {
-                    return 1;
+                    return Ok(1);
                 }
             } else if !s.dir.is_null() {
                 let netpath = FS_BuildOSPath((*s.dir).path.as_ptr(), (*s.dir).gamedir.as_ptr(), filename);
@@ -747,14 +753,14 @@ pub unsafe extern "C-unwind" fn FS_FOpenFileRead(
                     continue;
                 }
                 fclose(temp);
-                return 1;
+                return Ok(1);
             }
         }
-        return 0;
+        return Ok(0);
     }
 
     if filename.is_null() {
-        com_error!(ERR_FATAL, c!("FS_FOpenFileRead: NULL 'filename' parameter passed\n"));
+        return com_err!(ERR_FATAL, c!("FS_FOpenFileRead: NULL 'filename' parameter passed\n"));
     }
 
     let mut demo_ext = [0 as c_char; 16];
@@ -764,15 +770,15 @@ pub unsafe extern "C-unwind" fn FS_FOpenFileRead(
     }
     if !strstr(filename, c!("..")).is_null() || !strstr(filename, c!("::")).is_null() {
         *file = 0;
-        return -1;
+        return Ok(-1);
     }
     if com_fullyInitialized != 0 && !strstr(filename, c!("q3key")).is_null() {
         *file = 0;
-        return -1;
+        return Ok(-1);
     }
 
-    *file = FS_HandleForFile();
-    let h = fh(*file);
+    *file = FS_HandleForFile()?;
+    let h = fh(*file)?;
     // every pk3 read is unique now
     let _ = unique_file;
 
@@ -816,7 +822,7 @@ pub unsafe extern "C-unwind" fn FS_FOpenFileRead(
                             (*pak).pak_filename.as_ptr()
                         );
                     }
-                    return (&(*pak).zip.entries)[index].uncompressed_size as c_int;
+                    return Ok((&(*pak).zip.entries)[index].uncompressed_size as c_int);
                 }
             }
         } else if !s.dir.is_null() {
@@ -846,35 +852,35 @@ pub unsafe extern "C-unwind" fn FS_FOpenFileRead(
                     (*dir).gamedir.as_ptr(),
                 );
             }
-            return FS_filelength(*file);
+            return Ok(FS_filelength(*file)?);
         }
     }
 
     com_dprintf!(c!("Can't find %s\n"), filename);
     *file = 0;
-    -1
+    Ok(-1)
 }
 
-pub unsafe extern "C-unwind" fn FS_Read2(buffer: *mut c_void, len: c_int, f: FileHandle) -> c_int {
-    check_init();
+pub unsafe fn FS_Read2(buffer: *mut c_void, len: c_int, f: FileHandle) -> ComResult<c_int> {
+    check_init()?;
     if f == 0 {
-        return 0;
+        return Ok(0);
     }
     // a streamed handle's read (Unix's Sys_StreamedRead) was FS_Read too
-    FS_Read(buffer, len, f)
+    Ok(FS_Read(buffer, len, f)?)
 }
 
-pub unsafe extern "C-unwind" fn FS_Read(buffer: *mut c_void, len: c_int, f: FileHandle) -> c_int {
-    check_init();
+pub unsafe fn FS_Read(buffer: *mut c_void, len: c_int, f: FileHandle) -> ComResult<c_int> {
+    check_init()?;
     if f == 0 {
-        return 0;
+        return Ok(0);
     }
-    let h = fh(f);
+    let h = fh(f)?;
     let mut buf = buffer as *mut u8;
     st().read_count = st().read_count.wrapping_add(len);
 
     if len < 0 {
-        return 0;
+        return Ok(0);
     }
     if (*h).zip_file == 0 {
         let mut remaining = len;
@@ -885,27 +891,27 @@ pub unsafe extern "C-unwind" fn FS_Read(buffer: *mut c_void, len: c_int, f: File
                 if tries == 0 {
                     tries = 1;
                 } else {
-                    return len - remaining;
+                    return Ok(len - remaining);
                 }
             }
             remaining -= read;
             buf = buf.add(read as usize);
         }
-        len
+        Ok(len)
     } else {
         let out: &mut [u8] = if len == 0 { &mut [] } else { std::slice::from_raw_parts_mut(buf, len as usize) };
-        zip_reader(h).read(out)
+        Ok(zip_reader(h).read(out))
     }
 }
 
-pub unsafe extern "C-unwind" fn FS_Write(buffer: *const c_void, len: c_int, hnd: FileHandle) -> c_int {
-    check_init();
+pub unsafe fn FS_Write(buffer: *const c_void, len: c_int, hnd: FileHandle) -> ComResult<c_int> {
+    check_init()?;
     if hnd == 0 {
-        return 0;
+        return Ok(0);
     }
-    let f = FS_FileForHandle(hnd);
+    let f = FS_FileForHandle(hnd)?;
     if len < 0 {
-        return 0;
+        return Ok(0);
     }
     let mut buf = buffer as *const u8;
     let mut remaining = len;
@@ -917,7 +923,7 @@ pub unsafe extern "C-unwind" fn FS_Write(buffer: *const c_void, len: c_int, hnd:
                 tries = 1;
             } else {
                 com_printf!(c!("FS_Write: 0 bytes written\n"));
-                return 0;
+                return Ok(0);
             }
         }
         remaining -= written;
@@ -926,22 +932,22 @@ pub unsafe extern "C-unwind" fn FS_Write(buffer: *const c_void, len: c_int, hnd:
     if st().fsh[hnd as usize].handle_sync != 0 {
         fflush(f);
     }
-    len
+    Ok(len)
 }
 
-pub unsafe extern "C-unwind" fn FS_Seek(f: FileHandle, offset: c_long, origin: c_int) -> c_int {
-    check_init();
-    let h = fh(f);
+pub unsafe fn FS_Seek(f: FileHandle, offset: c_long, origin: c_int) -> ComResult<c_int> {
+    check_init()?;
+    let h = fh(f)?;
     if (*h).streamed != 0 {
         // Unix's stream seek was FS_Seek itself (with an int offset), so the
         // seek below is a second one
         (*h).streamed = 0;
-        FS_Seek(f, offset as c_int as c_long, origin);
+        FS_Seek(f, offset as c_int as c_long, origin)?;
         (*h).streamed = 1;
     }
     if (*h).zip_file == 1 {
         if offset == 0 && origin == FS_SEEK_SET {
-            zip_reader(h).rewind()
+            Ok(zip_reader(h).rewind())
         } else if offset < 65536 {
             let mut foo = [0u8; 65536];
             zip_reader(h).rewind();
@@ -951,34 +957,34 @@ pub unsafe extern "C-unwind" fn FS_Seek(f: FileHandle, offset: c_long, origin: c
             } else {
                 // a huge length to the C's FS_Read, past foo: read what fits
                 st().read_count = st().read_count.wrapping_add(len);
-                zip_reader(h).read(&mut foo)
+                Ok(zip_reader(h).read(&mut foo))
             }
         } else {
-            com_error!(ERR_FATAL, c!("ZIP FILE FSEEK NOT YET IMPLEMENTED\n"));
+            return com_err!(ERR_FATAL, c!("ZIP FILE FSEEK NOT YET IMPLEMENTED\n"));
         }
     } else {
-        let file = FS_FileForHandle(f);
+        let file = FS_FileForHandle(f)?;
         let o = match origin {
             FS_SEEK_CUR => SEEK_CUR,
             FS_SEEK_END => SEEK_END,
             FS_SEEK_SET => SEEK_SET,
-            _ => com_error!(ERR_FATAL, c!("Bad origin in FS_Seek\n")),
+            _ => return com_err!(ERR_FATAL, c!("Bad origin in FS_Seek\n")),
         };
-        fseek(file, offset, o)
+        Ok(fseek(file, offset, o))
     }
 }
 
-pub unsafe extern "C-unwind" fn FS_FileIsInPAK(mut filename: *const c_char, p_checksum: *mut c_int) -> c_int {
+pub unsafe fn FS_FileIsInPAK(mut filename: *const c_char, p_checksum: *mut c_int) -> ComResult<c_int> {
     let mut hash: c_long = 0;
-    check_init();
+    check_init()?;
     if filename.is_null() {
-        com_error!(ERR_FATAL, c!("FS_FOpenFileRead: NULL 'filename' parameter passed\n"));
+        return com_err!(ERR_FATAL, c!("FS_FOpenFileRead: NULL 'filename' parameter passed\n"));
     }
     if *filename == b'/' as c_char || *filename == b'\\' as c_char {
         filename = filename.add(1);
     }
     if !strstr(filename, c!("..")).is_null() || !strstr(filename, c!("::")).is_null() {
-        return -1;
+        return Ok(-1);
     }
     for si in 0..st().searchpaths.len() {
         let s = st().search_path(si);
@@ -994,66 +1000,68 @@ pub unsafe extern "C-unwind" fn FS_FileIsInPAK(mut filename: *const c_char, p_ch
                 if !p_checksum.is_null() {
                     *p_checksum = (*pak).pure_checksum;
                 }
-                return 1;
+                return Ok(1);
             }
         }
     }
-    -1
+    Ok(-1)
 }
 
-pub unsafe extern "C-unwind" fn FS_ReadFile(qpath: *const c_char, buffer: *mut *mut c_void) -> c_int {
-    check_init();
+pub unsafe fn FS_ReadFile(qpath: *const c_char, buffer: *mut *mut c_void) -> ComResult<c_int> {
+    check_init()?;
     if qpath.is_null() || *qpath == 0 {
-        com_error!(ERR_FATAL, c!("FS_ReadFile with empty name\n"));
+        return com_err!(ERR_FATAL, c!("FS_ReadFile with empty name\n"));
     }
     let mut h: FileHandle = 0;
-    let len = FS_FOpenFileRead(qpath, &mut h, 0);
+    let len = FS_FOpenFileRead(qpath, &mut h, 0)?;
     if h == 0 {
         if !buffer.is_null() {
             *buffer = null_mut();
         }
-        return -1;
+        return Ok(-1);
     }
 
     if buffer.is_null() {
-        FS_FCloseFile(h);
-        return len;
+        FS_FCloseFile(h)?;
+        return Ok(len);
     }
 
     st().load_count += 1;
     st().load_stack += 1;
-    let buf = Hunk_AllocateTempMemory(len + 1) as *mut u8;
+    let buf = Hunk_AllocateTempMemory(len + 1)? as *mut u8;
     *buffer = buf as *mut c_void;
-    FS_Read(buf as *mut c_void, len, h);
+    FS_Read(buf as *mut c_void, len, h)?;
     *buf.add(len as usize) = 0;
-    FS_FCloseFile(h);
-    len
+    FS_FCloseFile(h)?;
+    Ok(len)
 }
 
-pub unsafe extern "C-unwind" fn FS_FreeFile(buffer: *mut c_void) {
-    check_init();
+pub unsafe fn FS_FreeFile(buffer: *mut c_void) -> ComResult<()> {
+    check_init()?;
     if buffer.is_null() {
-        com_error!(ERR_FATAL, c!("FS_FreeFile( NULL )"));
+        return com_err!(ERR_FATAL, c!("FS_FreeFile( NULL )"));
     }
     st().load_stack -= 1;
-    Hunk_FreeTempMemory(buffer);
+    Hunk_FreeTempMemory(buffer)?;
     if st().load_stack == 0 {
         Hunk_ClearTempMemory();
     }
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn FS_WriteFile(qpath: *const c_char, buffer: *const c_void, size: c_int) {
-    check_init();
+pub unsafe fn FS_WriteFile(qpath: *const c_char, buffer: *const c_void, size: c_int) -> ComResult<()> {
+    check_init()?;
     if qpath.is_null() || buffer.is_null() {
-        com_error!(ERR_FATAL, c!("FS_WriteFile: NULL parameter"));
+        return com_err!(ERR_FATAL, c!("FS_WriteFile: NULL parameter"));
     }
-    let f = FS_FOpenFileWrite(qpath);
+    let f = FS_FOpenFileWrite(qpath)?;
     if f == 0 {
         com_printf!(c!("Failed to open %s\n"), qpath);
-        return;
+        return Ok(());
     }
-    FS_Write(buffer, size, f);
-    FS_FCloseFile(f);
+    FS_Write(buffer, size, f)?;
+    FS_FCloseFile(f)?;
+    Ok(())
 }
 
 unsafe fn FS_LoadZipFile(zipfile: *const c_char, basename: *const c_char) -> Option<Box<Pack>> {
@@ -1127,17 +1135,21 @@ unsafe fn FS_ReturnPath(zname: *const c_char, zpath: *mut c_char, depth: &mut c_
     len as c_int
 }
 
-unsafe fn FS_AddFileToList(name: *const c_char, list: &mut [*mut c_char; MAX_FOUND_FILES], nfiles: usize) -> usize {
+unsafe fn FS_AddFileToList(
+    name: *const c_char,
+    list: &mut [*mut c_char; MAX_FOUND_FILES],
+    nfiles: usize,
+) -> ComResult<usize> {
     if nfiles == MAX_FOUND_FILES - 1 {
-        return nfiles;
+        return Ok(nfiles);
     }
     for &l in &list[..nfiles] {
         if Q_stricmp(name, l) == 0 {
-            return nfiles;
+            return Ok(nfiles);
         }
     }
-    list[nfiles] = CopyString(name);
-    nfiles + 1
+    list[nfiles] = CopyString(name)?;
+    Ok(nfiles + 1)
 }
 
 pub unsafe fn FS_ListFilteredFiles(
@@ -1145,15 +1157,15 @@ pub unsafe fn FS_ListFilteredFiles(
     mut extension: *const c_char,
     filter: *mut c_char,
     numfiles: *mut c_int,
-) -> *mut *mut c_char {
+) -> ComResult<*mut *mut c_char> {
     let mut list = [null_mut::<c_char>(); MAX_FOUND_FILES];
     // a cut pk3 name has MAX_ZPATH characters and its terminator
     let mut zpath = [0 as c_char; MAX_ZPATH + 1];
-    check_init();
+    check_init()?;
 
     if path.is_null() {
         *numfiles = 0;
-        return null_mut();
+        return Ok(null_mut());
     }
     if extension.is_null() {
         extension = c!("");
@@ -1192,7 +1204,7 @@ pub unsafe fn FS_ListFilteredFiles(
                     if Com_FilterPath(filter, name, 0) == 0 {
                         continue;
                     }
-                    nfiles = FS_AddFileToList(name, &mut list, nfiles);
+                    nfiles = FS_AddFileToList(name, &mut list, nfiles)?;
                 } else {
                     let mut depth = 0;
                     let zpath_len = FS_ReturnPath(name, zpath.as_mut_ptr(), &mut depth);
@@ -1210,7 +1222,7 @@ pub unsafe fn FS_ListFilteredFiles(
                     if path_length != 0 {
                         temp += 1;
                     }
-                    nfiles = FS_AddFileToList(name.add(temp as usize), &mut list, nfiles);
+                    nfiles = FS_AddFileToList(name.add(temp as usize), &mut list, nfiles)?;
                 }
             }
         } else if !s.dir.is_null() {
@@ -1221,7 +1233,7 @@ pub unsafe fn FS_ListFilteredFiles(
             let mut num_sys_files = 0;
             let sys_files = crate::host::platform().list_files(netpath, extension, filter, &mut num_sys_files, false);
             for i in 0..num_sys_files.max(0) as usize {
-                nfiles = FS_AddFileToList(*sys_files.add(i), &mut list, nfiles);
+                nfiles = FS_AddFileToList(*sys_files.add(i), &mut list, nfiles)?;
             }
             crate::host::platform().free_file_list(sys_files);
         }
@@ -1229,50 +1241,51 @@ pub unsafe fn FS_ListFilteredFiles(
 
     *numfiles = nfiles as c_int;
     if nfiles == 0 {
-        return null_mut();
+        return Ok(null_mut());
     }
-    let list_copy = Z_Malloc(((nfiles + 1) * std::mem::size_of::<*mut c_char>()) as c_int) as *mut *mut c_char;
+    let list_copy = Z_Malloc(((nfiles + 1) * std::mem::size_of::<*mut c_char>()) as c_int)? as *mut *mut c_char;
     for (i, &l) in list[..nfiles].iter().enumerate() {
         *list_copy.add(i) = l;
     }
     *list_copy.add(nfiles) = null_mut();
-    list_copy
+    Ok(list_copy)
 }
 
-pub unsafe extern "C-unwind" fn FS_ListFiles(
+pub unsafe fn FS_ListFiles(
     path: *const c_char,
     extension: *const c_char,
     numfiles: *mut c_int,
-) -> *mut *mut c_char {
+) -> ComResult<*mut *mut c_char> {
     FS_ListFilteredFiles(path, extension, null_mut(), numfiles)
 }
 
-pub unsafe extern "C-unwind" fn FS_FreeFileList(list: *mut *mut c_char) {
-    check_init();
+pub unsafe fn FS_FreeFileList(list: *mut *mut c_char) -> ComResult<()> {
+    check_init()?;
     if list.is_null() {
-        return;
+        return Ok(());
     }
     let mut i = 0;
     while !(*list.add(i)).is_null() {
-        Z_Free(*list.add(i) as *mut c_void);
+        Z_Free(*list.add(i) as *mut c_void)?;
         i += 1;
     }
-    Z_Free(list as *mut c_void);
+    Z_Free(list as *mut c_void)?;
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn FS_GetFileList(
+pub unsafe fn FS_GetFileList(
     path: *const c_char,
     extension: *const c_char,
     mut listbuf: *mut c_char,
     bufsize: c_int,
-) -> c_int {
+) -> ComResult<c_int> {
     *listbuf = 0;
     let mut n_files: c_int = 0;
     let mut n_total: c_int = 0;
     if Q_stricmp(path, c!("$modlist")) == 0 {
-        return FS_GetModList(listbuf, bufsize);
+        return Ok(FS_GetModList(listbuf, bufsize)?);
     }
-    let p_files = FS_ListFiles(path, extension, &mut n_files);
+    let p_files = FS_ListFiles(path, extension, &mut n_files)?;
     for i in 0..n_files {
         let name = *p_files.add(i as usize);
         let n_len = strlen(name) as c_int + 1;
@@ -1285,8 +1298,8 @@ pub unsafe extern "C-unwind" fn FS_GetFileList(
             break;
         }
     }
-    FS_FreeFileList(p_files);
-    n_files
+    FS_FreeFileList(p_files)?;
+    Ok(n_files)
 }
 
 unsafe fn Sys_CountFileList(mut list: *mut *mut c_char) -> usize {
@@ -1300,9 +1313,9 @@ unsafe fn Sys_CountFileList(mut list: *mut *mut c_char) -> usize {
     i
 }
 
-unsafe fn Sys_ConcatenateFileLists(lists: [*mut *mut c_char; 2]) -> *mut *mut c_char {
+unsafe fn Sys_ConcatenateFileLists(lists: [*mut *mut c_char; 2]) -> ComResult<*mut *mut c_char> {
     let total: usize = lists.iter().map(|&l| Sys_CountFileList(l)).sum();
-    let cat = Z_Malloc(((total + 1) * std::mem::size_of::<*mut c_char>()) as c_int) as *mut *mut c_char;
+    let cat = Z_Malloc(((total + 1) * std::mem::size_of::<*mut c_char>()) as c_int)? as *mut *mut c_char;
     let mut dst = cat;
     for &l in &lists {
         if !l.is_null() {
@@ -1317,10 +1330,10 @@ unsafe fn Sys_ConcatenateFileLists(lists: [*mut *mut c_char; 2]) -> *mut *mut c_
     *dst = null_mut();
     for &l in &lists {
         if !l.is_null() {
-            Z_Free(l as *mut c_void);
+            Z_Free(l as *mut c_void)?;
         }
     }
-    cat
+    Ok(cat)
 }
 
 /// Whether a directory under the base or home path holds a .pk3.
@@ -1332,7 +1345,7 @@ unsafe fn has_paks(base: *const c_char, name: *const c_char) -> bool {
     n_paks > 0
 }
 
-pub unsafe extern "C-unwind" fn FS_GetModList(mut listbuf: *mut c_char, bufsize: c_int) -> c_int {
+pub unsafe fn FS_GetModList(mut listbuf: *mut c_char, bufsize: c_int) -> ComResult<c_int> {
     let mut desc_path = [0 as c_char; MAX_OSPATH];
     let mut n_mods = 0;
     let mut n_total: c_int = 0;
@@ -1344,7 +1357,7 @@ pub unsafe extern "C-unwind" fn FS_GetModList(mut listbuf: *mut c_char, bufsize:
         crate::host::platform().list_files(fs_homepath.get().string_ptr(), null_mut(), null_mut(), &mut dummy, true);
     let p_files1 =
         crate::host::platform().list_files(fs_basepath.get().string_ptr(), null_mut(), null_mut(), &mut dummy, true);
-    let p_files = Sys_ConcatenateFileLists([p_files0, p_files1]);
+    let p_files = Sys_ConcatenateFileLists([p_files0, p_files1])?;
     let n_potential = Sys_CountFileList(p_files);
 
     for i in 0..n_potential {
@@ -1371,13 +1384,13 @@ pub unsafe extern "C-unwind" fn FS_GetModList(mut listbuf: *mut c_char, bufsize:
                 strcpy(desc_path.as_mut_ptr(), name);
                 strcat(desc_path.as_mut_ptr(), c!("/description.txt"));
                 let mut desc_handle: FileHandle = 0;
-                let n_desc_len = FS_SV_FOpenFileRead(desc_path.as_ptr(), &mut desc_handle);
+                let n_desc_len = FS_SV_FOpenFileRead(desc_path.as_ptr(), &mut desc_handle)?;
                 if n_desc_len > 0 && desc_handle != 0 {
-                    let file = FS_FileForHandle(desc_handle);
+                    let file = FS_FileForHandle(desc_handle)?;
                     desc_path = [0; MAX_OSPATH];
                     let n = fread(desc_path.as_mut_ptr() as *mut c_void, 1, 48, file);
                     desc_path[n] = 0;
-                    FS_FCloseFile(desc_handle);
+                    FS_FCloseFile(desc_handle)?;
                 } else {
                     strcpy(desc_path.as_mut_ptr(), name);
                 }
@@ -1396,7 +1409,7 @@ pub unsafe extern "C-unwind" fn FS_GetModList(mut listbuf: *mut c_char, bufsize:
         }
     }
     crate::host::platform().free_file_list(p_files);
-    n_mods
+    Ok(n_mods)
 }
 
 unsafe fn FS_Dir_f() -> ComResult<()> {
@@ -1410,11 +1423,11 @@ unsafe fn FS_Dir_f() -> ComResult<()> {
     com_printf!(c!("Directory of %s %s\n"), path as *const c_char, extension as *const c_char);
     com_printf!(c!("---------------\n"));
     let mut ndirs = 0;
-    let dirnames = FS_ListFiles(path, extension, &mut ndirs);
+    let dirnames = FS_ListFiles(path, extension, &mut ndirs)?;
     for i in 0..ndirs as usize {
         com_printf!(c!("%s\n"), *dirnames.add(i) as *const c_char);
     }
-    FS_FreeFileList(dirnames);
+    FS_FreeFileList(dirnames)?;
     Ok(())
 }
 
@@ -1445,9 +1458,9 @@ pub unsafe fn FS_PathCmp(mut s1: *const c_char, mut s2: *const c_char) -> c_int 
     }
 }
 
-pub unsafe fn FS_SortFileList(filelist: *mut *mut c_char, numfiles: c_int) {
+pub unsafe fn FS_SortFileList(filelist: *mut *mut c_char, numfiles: c_int) -> ComResult<()> {
     let n = numfiles.max(0) as usize;
-    let sorted = Z_Malloc(((n + 1) * std::mem::size_of::<*mut c_char>()) as c_int) as *mut *mut c_char;
+    let sorted = Z_Malloc(((n + 1) * std::mem::size_of::<*mut c_char>()) as c_int)? as *mut *mut c_char;
     *sorted = null_mut();
     let mut numsorted = 0usize;
     for i in 0..n {
@@ -1467,7 +1480,8 @@ pub unsafe fn FS_SortFileList(filelist: *mut *mut c_char, numfiles: c_int) {
         numsorted += 1;
     }
     std::ptr::copy_nonoverlapping(sorted, filelist, n);
-    Z_Free(sorted as *mut c_void);
+    Z_Free(sorted as *mut c_void)?;
+    Ok(())
 }
 
 unsafe fn FS_NewDir_f() -> ComResult<()> {
@@ -1479,14 +1493,14 @@ unsafe fn FS_NewDir_f() -> ComResult<()> {
     let filter = Cmd_Argv(1);
     com_printf!(c!("---------------\n"));
     let mut ndirs = 0;
-    let dirnames = FS_ListFilteredFiles(c!(""), c!(""), filter, &mut ndirs);
-    FS_SortFileList(dirnames, ndirs);
+    let dirnames = FS_ListFilteredFiles(c!(""), c!(""), filter, &mut ndirs)?;
+    FS_SortFileList(dirnames, ndirs)?;
     for i in 0..ndirs as usize {
         FS_ConvertPath(*dirnames.add(i));
         com_printf!(c!("%s\n"), *dirnames.add(i) as *const c_char);
     }
     com_printf!(c!("%d files listed\n"), ndirs);
-    FS_FreeFileList(dirnames);
+    FS_FreeFileList(dirnames)?;
     Ok(())
 }
 
@@ -1524,9 +1538,9 @@ unsafe fn FS_TouchFile_f() -> ComResult<()> {
         return Ok(());
     }
     let mut f: FileHandle = 0;
-    FS_FOpenFileRead(Cmd_Argv(1), &mut f, 0);
+    FS_FOpenFileRead(Cmd_Argv(1), &mut f, 0)?;
     if f != 0 {
-        FS_FCloseFile(f);
+        FS_FCloseFile(f)?;
     }
     Ok(())
 }
@@ -1628,10 +1642,10 @@ pub unsafe extern "C-unwind" fn FS_ComparePaks(neededpaks: *mut c_char, len: c_i
     (*neededpaks != 0) as c_int
 }
 
-pub unsafe extern "C-unwind" fn FS_Shutdown(_closemfp: c_int) {
+pub unsafe fn FS_Shutdown(_closemfp: c_int) -> ComResult<()> {
     for i in 0..MAX_FILE_HANDLES {
         if st().fsh[i].file_size != 0 {
-            FS_FCloseFile(i as FileHandle);
+            FS_FCloseFile(i as FileHandle)?;
         }
     }
     // dropping a pack closes its file
@@ -1640,6 +1654,7 @@ pub unsafe extern "C-unwind" fn FS_Shutdown(_closemfp: c_int) {
     Cmd_RemoveCommand(c!("dir"));
     Cmd_RemoveCommand(c!("fdir"));
     Cmd_RemoveCommand(c!("touchFile"));
+    Ok(())
 }
 
 unsafe fn FS_ReorderPurePaks() {
@@ -1675,20 +1690,20 @@ unsafe fn add_three(game: *const c_char) {
 unsafe fn FS_Startup(game_name: *const c_char) -> ComResult<()> {
     com_printf!(c!("----- FS_Startup -----\n"));
 
-    fs_debug.set(CvarRef::from_ptr(Cvar_Get(c!("fs_debug"), c!("0"), 0)));
+    fs_debug.set(CvarRef::from_ptr(Cvar_Get(c!("fs_debug"), c!("0"), 0)?));
     fs_basepath.set(CvarRef::from_ptr(Cvar_Get(
         c!("fs_basepath"),
         crate::host::platform().default_install_path(),
         CVAR_INIT,
-    )));
-    fs_basegame.set(CvarRef::from_ptr(Cvar_Get(c!("fs_basegame"), c!(""), CVAR_INIT)));
+    )?));
+    fs_basegame.set(CvarRef::from_ptr(Cvar_Get(c!("fs_basegame"), c!(""), CVAR_INIT)?));
     let mut home_path: *const c_char = crate::host::platform().default_home_path();
     if home_path.is_null() || *home_path == 0 {
         home_path = fs_basepath.get().string_ptr();
     }
-    fs_homepath.set(CvarRef::from_ptr(Cvar_Get(c!("fs_homepath"), home_path, CVAR_INIT)));
-    fs_gamedirvar.set(CvarRef::from_ptr(Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO)));
-    fs_restrict.set(CvarRef::from_ptr(Cvar_Get(c!("fs_restrict"), c!(""), CVAR_INIT)));
+    fs_homepath.set(CvarRef::from_ptr(Cvar_Get(c!("fs_homepath"), home_path, CVAR_INIT)?));
+    fs_gamedirvar.set(CvarRef::from_ptr(Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO)?));
+    fs_restrict.set(CvarRef::from_ptr(Cvar_Get(c!("fs_restrict"), c!(""), CVAR_INIT)?));
 
     // the base path as add_three adds it, then home only if it differs from
     // a non-empty base path
@@ -1714,10 +1729,10 @@ unsafe fn FS_Startup(game_name: *const c_char) -> ComResult<()> {
         add_three(fs_gamedirvar.get().string_ptr());
     }
 
-    Com_ReadCDKey(c!("baseq3"));
-    let fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO);
+    Com_ReadCDKey(c!("baseq3"))?;
+    let fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO)?;
     if !fs.is_null() && *(*fs).string != 0 {
-        Com_AppendCDKey((*fs).string);
+        Com_AppendCDKey((*fs).string)?;
     }
 
     cmd_add_command(c!("path"), Some(FS_Path_f));
@@ -1736,7 +1751,7 @@ unsafe fn FS_Startup(game_name: *const c_char) -> ComResult<()> {
 unsafe fn FS_SetRestrictions() -> ComResult<()> {
     if fs_restrict.get().integer() == 0 {
         let mut product_id: *mut c_char = null_mut();
-        FS_ReadFile(c!("productid.txt"), &mut product_id as *mut *mut c_char as *mut *mut c_void);
+        FS_ReadFile(c!("productid.txt"), &mut product_id as *mut *mut c_char as *mut *mut c_void)?;
         if !product_id.is_null() {
             let mut seed: c_int = 5000;
             let mut i = 0;
@@ -1749,16 +1764,16 @@ unsafe fn FS_SetRestrictions() -> ComResult<()> {
                 seed = seed.wrapping_mul(69069).wrapping_add(1);
                 i += 1;
             }
-            FS_FreeFile(product_id as *mut c_void);
+            FS_FreeFile(product_id as *mut c_void)?;
             if i == fs_scrambledProductId.len() {
                 return Ok(());
             }
             return com_err!(ERR_FATAL, c!("Invalid product identification"));
         }
     }
-    Cvar_Set(c!("fs_restrict"), c!("1"));
+    Cvar_Set(c!("fs_restrict"), c!("1"))?;
     com_printf!(c!("\nRunning in restricted demo mode.\n\n"));
-    FS_Shutdown(0);
+    FS_Shutdown(0)?;
     FS_Startup(DEMOGAME)?;
     for si in 0..st().searchpaths.len() {
         let path = st().search_path(si);
@@ -1913,14 +1928,14 @@ pub unsafe extern "C-unwind" fn FS_PureServerSetReferencedPaks(pak_sums: *const 
 }
 
 pub unsafe fn FS_InitFilesystem() -> ComResult<()> {
-    Com_StartupVariable(c!("fs_basepath"));
-    Com_StartupVariable(c!("fs_homepath"));
-    Com_StartupVariable(c!("fs_game"));
-    Com_StartupVariable(c!("fs_restrict"));
+    Com_StartupVariable(c!("fs_basepath"))?;
+    Com_StartupVariable(c!("fs_homepath"))?;
+    Com_StartupVariable(c!("fs_game"))?;
+    Com_StartupVariable(c!("fs_restrict"))?;
 
     FS_Startup(BASEGAME)?;
     FS_SetRestrictions()?;
-    if FS_ReadFile(c!("default.cfg"), null_mut()) <= 0 {
+    if FS_ReadFile(c!("default.cfg"), null_mut())? <= 0 {
         return com_err!(ERR_FATAL, c!("Couldn't load default.cfg"));
     }
     Q_strncpyz(st().last_valid_base.as_mut_ptr(), fs_basepath.get().string_ptr(), MAX_OSPATH as c_int);
@@ -1929,20 +1944,20 @@ pub unsafe fn FS_InitFilesystem() -> ComResult<()> {
 }
 
 pub unsafe fn FS_Restart(checksum_feed: c_int) -> ComResult<()> {
-    FS_Shutdown(0);
+    FS_Shutdown(0)?;
     st().checksum_feed = checksum_feed;
     FS_ClearPakReferences(0);
     FS_Startup(BASEGAME)?;
     FS_SetRestrictions()?;
 
-    if FS_ReadFile(c!("default.cfg"), null_mut()) <= 0 {
+    if FS_ReadFile(c!("default.cfg"), null_mut())? <= 0 {
         if st().last_valid_base[0] != 0 {
             FS_PureServerSetLoadedPaks(c!(""), c!(""))?;
-            Cvar_Set(c!("fs_basepath"), st().last_valid_base.as_ptr());
-            Cvar_Set(c!("fs_gamedirvar"), st().last_valid_game.as_ptr());
+            Cvar_Set(c!("fs_basepath"), st().last_valid_base.as_ptr())?;
+            Cvar_Set(c!("fs_gamedirvar"), st().last_valid_game.as_ptr())?;
             st().last_valid_base[0] = 0;
             st().last_valid_game[0] = 0;
-            Cvar_Set(c!("fs_restrict"), c!("0"));
+            Cvar_Set(c!("fs_restrict"), c!("0"))?;
             FS_Restart(checksum_feed)?;
             return com_err!(ERR_DROP, c!("Invalid game folder\n"));
         }
@@ -1965,12 +1980,12 @@ pub unsafe fn FS_ConditionalRestart(checksum_feed: c_int) -> ComResult<c_int> {
     Ok(0)
 }
 
-pub unsafe extern "C-unwind" fn FS_FOpenFileByMode(qpath: *const c_char, f: *mut FileHandle, mode: fsMode_t) -> c_int {
+pub unsafe fn FS_FOpenFileByMode(qpath: *const c_char, f: *mut FileHandle, mode: fsMode_t) -> ComResult<c_int> {
     let mut sync = 0;
     let r = match mode {
-        FS_READ => FS_FOpenFileRead(qpath, f, 1),
+        FS_READ => FS_FOpenFileRead(qpath, f, 1)?,
         FS_WRITE => {
-            *f = FS_FOpenFileWrite(qpath);
+            *f = FS_FOpenFileWrite(qpath)?;
             if *f == 0 {
                 -1
             } else {
@@ -1981,20 +1996,20 @@ pub unsafe extern "C-unwind" fn FS_FOpenFileByMode(qpath: *const c_char, f: *mut
             if mode == FS_APPEND_SYNC {
                 sync = 1;
             }
-            *f = FS_FOpenFileAppend(qpath);
+            *f = FS_FOpenFileAppend(qpath)?;
             if *f == 0 {
                 -1
             } else {
                 0
             }
         }
-        _ => com_error!(ERR_FATAL, c!("FSH_FOpenFile: bad mode")),
+        _ => return com_err!(ERR_FATAL, c!("FSH_FOpenFile: bad mode")),
     };
     if f.is_null() {
-        return r;
+        return Ok(r);
     }
     if *f != 0 {
-        let h = fh(*f);
+        let h = fh(*f)?;
         (*h).base_offset = if (*h).zip_file == 1 { zip_reader(h).tell() } else { ftell((*h).file) as c_int };
         (*h).file_size = r;
         (*h).streamed = 0;
@@ -2002,24 +2017,24 @@ pub unsafe extern "C-unwind" fn FS_FOpenFileByMode(qpath: *const c_char, f: *mut
             (*h).streamed = 1;
         }
     }
-    (*fh(*f)).handle_sync = sync;
-    r
+    (*fh(*f)?).handle_sync = sync;
+    Ok(r)
 }
 
-pub unsafe extern "C-unwind" fn FS_FTell(f: FileHandle) -> c_int {
-    let h = fh(f);
+pub unsafe fn FS_FTell(f: FileHandle) -> ComResult<c_int> {
+    let h = fh(f)?;
     if (*h).zip_file == 1 {
-        zip_reader(h).tell()
+        Ok(zip_reader(h).tell())
     } else {
-        ftell((*h).file) as c_int
+        Ok(ftell((*h).file) as c_int)
     }
 }
 
 /// Back to nothing loaded and no handles, for the differential tests.
 #[cfg(test)]
-pub unsafe fn reset_for_tests() {
+pub unsafe fn reset_for_tests() -> ComResult<()> {
     if !st().searchpaths.is_empty() {
-        FS_Shutdown(0);
+        FS_Shutdown(0)?;
     }
     let fs = st();
     for h in fs.fsh.iter() {
@@ -2051,12 +2066,14 @@ pub unsafe fn reset_for_tests() {
     st().checksum_feed = 0;
     st().last_valid_base[0] = 0;
     st().last_valid_game[0] = 0;
+    Ok(())
 }
 
 /// FS_Printf (fs_printf!; was fs_printf.c, a C variadic): formats into a
 /// MAXPRINTMSG buffer and writes the string to the file.
-pub unsafe fn fs_printf_fmt(h: FileHandle, f: q3shared::Fmt) {
+pub unsafe fn fs_printf_fmt(h: FileHandle, f: q3shared::Fmt) -> ComResult<()> {
     let mut msg = [0 as c_char; 4096];
     f(msg.as_mut_ptr(), msg.len());
-    FS_Write(msg.as_ptr() as *const c_void, q3shared::libc::strlen(msg.as_ptr()) as c_int, h);
+    FS_Write(msg.as_ptr() as *const c_void, q3shared::libc::strlen(msg.as_ptr()) as c_int, h)?;
+    Ok(())
 }

@@ -35,19 +35,19 @@ use q3types::*;
 /// Returns a headnode that can be used for testing or clipping to a given
 /// entity. If the entity is a bsp model, the headnode will be returned,
 /// otherwise a custom box tree will be constructed.
-pub(crate) unsafe fn SV_ClipHandleForEntity(ent: *const sharedEntity_t) -> clipHandle_t {
+pub(crate) unsafe fn SV_ClipHandleForEntity(ent: *const sharedEntity_t) -> ComResult<clipHandle_t> {
     let ent = &*ent;
     if ent.r.bmodel != 0 {
         // explicit hulls in the BSP model
-        return CM_InlineModel(ent.s.modelindex);
+        return Ok(CM_InlineModel(ent.s.modelindex)?);
     }
     if ent.r.svFlags & SVF_CAPSULE != 0 {
         // create a temp capsule from bounding box sizes
-        return CM_TempBoxModel(ent.r.mins.as_ptr(), ent.r.maxs.as_ptr(), 1);
+        return Ok(CM_TempBoxModel(ent.r.mins.as_ptr(), ent.r.maxs.as_ptr(), 1));
     }
 
     // create a temp tree from bounding box sizes
-    CM_TempBoxModel(ent.r.mins.as_ptr(), ent.r.maxs.as_ptr(), 0)
+    Ok(CM_TempBoxModel(ent.r.mins.as_ptr(), ent.r.maxs.as_ptr(), 0))
 }
 
 /*
@@ -117,69 +117,71 @@ pub(crate) fn SV_CreateworldSector(
     anode
 }
 
-pub unsafe fn SV_ClearWorld() {
+pub unsafe fn SV_ClearWorld() -> ComResult<()> {
     clear_world(state())
 }
 
-pub(crate) unsafe fn clear_world(st: &mut ServerState) {
+pub(crate) unsafe fn clear_world(st: &mut ServerState) -> ComResult<()> {
     let mut mins = [0f32; 3];
     let mut maxs = [0f32; 3];
 
     st.world.clear();
 
     // get world map bounds
-    let h = CM_InlineModel(0);
-    CM_ModelBounds(h, mins.as_mut_ptr(), maxs.as_mut_ptr());
+    let h = CM_InlineModel(0)?;
+    CM_ModelBounds(h, mins.as_mut_ptr(), maxs.as_mut_ptr())?;
     SV_CreateworldSector(&mut st.world, 0, &mins, &maxs);
+    Ok(())
 }
 
-pub unsafe fn SV_UnlinkEntity(gEnt: *mut sharedEntity_t) {
+pub unsafe fn SV_UnlinkEntity(gEnt: *mut sharedEntity_t) -> ComResult<()> {
     unlink_entity(state(), gEnt)
 }
 
-pub(crate) unsafe fn unlink_entity(st: &mut ServerState, gEnt: *mut sharedEntity_t) {
-    let ent = sv_entity_num(gEnt);
+pub(crate) unsafe fn unlink_entity(st: &mut ServerState, gEnt: *mut sharedEntity_t) -> ComResult<()> {
+    let ent = sv_entity_num(gEnt)?;
     let ServerState { sv, world, .. } = st;
     let ents = &mut sv.svEntities;
 
     (*gEnt).r.linked = 0;
 
     let Some(ws) = ents[ent].worldSector else {
-        return; // not linked in anywhere
+        return Ok(()); // not linked in anywhere
     };
     ents[ent].worldSector = None;
 
     if world[ws].entities == Some(ent) {
         world[ws].entities = ents[ent].nextEntityInWorldSector;
-        return;
+        return Ok(());
     }
 
     let mut scan = world[ws].entities;
     while let Some(s) = scan {
         if ents[s].nextEntityInWorldSector == Some(ent) {
             ents[s].nextEntityInWorldSector = ents[ent].nextEntityInWorldSector;
-            return;
+            return Ok(());
         }
         scan = ents[s].nextEntityInWorldSector;
     }
 
     com_printf!(c!("WARNING: SV_UnlinkEntity: not found in worldSector\n"));
+    Ok(())
 }
 
 const MAX_TOTAL_ENT_LEAFS: usize = 128;
 
-pub unsafe fn SV_LinkEntity(gEnt: *mut sharedEntity_t) {
+pub unsafe fn SV_LinkEntity(gEnt: *mut sharedEntity_t) -> ComResult<()> {
     link_entity(state(), gEnt)
 }
 
-pub(crate) unsafe fn link_entity(st: &mut ServerState, gEnt: *mut sharedEntity_t) {
+pub(crate) unsafe fn link_entity(st: &mut ServerState, gEnt: *mut sharedEntity_t) -> ComResult<()> {
     let mut leafs = [0 as c_int; MAX_TOTAL_ENT_LEAFS];
     let mut lastLeaf: c_int = 0;
 
-    let num = sv_entity_num(gEnt);
+    let num = sv_entity_num(gEnt)?;
 
     if st.sv.svEntities[num].worldSector.is_some() {
-        unlink_entity(st, gEnt); // unlink from old position
+        unlink_entity(st, gEnt)?; // unlink from old position
     }
 
     let loading = st.sv.state == SvState::Loading;
@@ -252,12 +254,12 @@ pub(crate) unsafe fn link_entity(st: &mut ServerState, gEnt: *mut sharedEntity_t
     // if none of the leafs were inside the map, the
     // entity is outside the world and can be considered unlinked
     if num_leafs == 0 {
-        return;
+        return Ok(());
     }
 
     // set areas, even from clusters that don't fit in the entity array
     for &leaf in &leafs[..num_leafs as usize] {
-        let area = CM_LeafArea(leaf);
+        let area = CM_LeafArea(leaf)?;
         if area != -1 {
             // doors may legally straggle two areas,
             // but nothing should evern need more than that
@@ -282,7 +284,7 @@ pub(crate) unsafe fn link_entity(st: &mut ServerState, gEnt: *mut sharedEntity_t
     ent.numClusters = 0;
     let mut i = 0;
     while i < num_leafs {
-        let cluster = CM_LeafCluster(leafs[i as usize]);
+        let cluster = CM_LeafCluster(leafs[i as usize])?;
         if cluster != -1 {
             ent.clusternums[ent.numClusters as usize] = cluster;
             ent.numClusters += 1;
@@ -295,7 +297,7 @@ pub(crate) unsafe fn link_entity(st: &mut ServerState, gEnt: *mut sharedEntity_t
 
     // store off a last cluster if we need to
     if i != num_leafs {
-        ent.lastCluster = CM_LeafCluster(lastLeaf);
+        ent.lastCluster = CM_LeafCluster(lastLeaf)?;
     }
 
     g.r.linkcount = g.r.linkcount.wrapping_add(1);
@@ -323,6 +325,7 @@ pub(crate) unsafe fn link_entity(st: &mut ServerState, gEnt: *mut sharedEntity_t
     world[node].entities = Some(num);
 
     g.r.linked = 1;
+    Ok(())
 }
 
 /*
@@ -441,7 +444,7 @@ pub(crate) unsafe fn SV_ClipToEntity(
     entityNum: c_int,
     contentmask: c_int,
     capsule: c_int,
-) {
+) -> ComResult<()> {
     let touch = SV_GentityNum(&st.sv, entityNum);
 
     write_bytes(trace, 0, 1);
@@ -450,11 +453,11 @@ pub(crate) unsafe fn SV_ClipToEntity(
     // are looking for, ignore it
     if contentmask & (*touch).r.contents == 0 {
         (*trace).fraction = 1.0;
-        return;
+        return Ok(());
     }
 
     // might intersect, so do an exact clip
-    let clipHandle = SV_ClipHandleForEntity(touch);
+    let clipHandle = SV_ClipHandleForEntity(touch)?;
 
     let origin = (*touch).r.currentOrigin.as_ptr();
     let mut angles = (*touch).r.currentAngles.as_ptr();
@@ -474,14 +477,15 @@ pub(crate) unsafe fn SV_ClipToEntity(
         origin,
         angles,
         capsule,
-    );
+    )?;
 
     if (*trace).fraction < 1.0 {
         (*trace).entityNum = (*touch).s.number;
     }
+    Ok(())
 }
 
-pub(crate) unsafe fn SV_ClipMoveToEntities(st: &ServerState, clip: &mut moveclip_t) {
+pub(crate) unsafe fn SV_ClipMoveToEntities(st: &ServerState, clip: &mut moveclip_t) -> ComResult<()> {
     let mut touchlist = [0 as c_int; MAX_GENTITIES as usize];
     let mut trace: trace_t = std::mem::zeroed();
 
@@ -507,7 +511,7 @@ pub(crate) unsafe fn SV_ClipMoveToEntities(st: &ServerState, clip: &mut moveclip
 
     for &t in &touchlist[..num as usize] {
         if clip.trace.allsolid != 0 {
-            return;
+            return Ok(());
         }
         let touch = SV_GentityNum(&st.sv, t);
 
@@ -531,7 +535,7 @@ pub(crate) unsafe fn SV_ClipMoveToEntities(st: &ServerState, clip: &mut moveclip
         }
 
         // might intersect, so do an exact clip
-        let clipHandle = SV_ClipHandleForEntity(touch);
+        let clipHandle = SV_ClipHandleForEntity(touch)?;
 
         let origin = (*touch).r.currentOrigin.as_ptr();
         let mut angles = (*touch).r.currentAngles.as_ptr();
@@ -551,7 +555,7 @@ pub(crate) unsafe fn SV_ClipMoveToEntities(st: &ServerState, clip: &mut moveclip
             origin,
             angles,
             clip.capsule,
-        );
+        )?;
 
         if trace.allsolid != 0 {
             clip.trace.allsolid = 1;
@@ -570,6 +574,7 @@ pub(crate) unsafe fn SV_ClipMoveToEntities(st: &ServerState, clip: &mut moveclip
             clip.trace.startsolid |= oldStart;
         }
     }
+    Ok(())
 }
 
 /// Moves the given mins/maxs volume through the world from start to end.
@@ -584,7 +589,7 @@ pub unsafe fn SV_Trace(
     passEntityNum: c_int,
     contentmask: c_int,
     capsule: c_int,
-) {
+) -> ComResult<()> {
     trace(state(), results, start, mins, maxs, end, passEntityNum, contentmask, capsule)
 }
 
@@ -598,7 +603,7 @@ pub(crate) unsafe fn trace(
     passEntityNum: c_int,
     contentmask: c_int,
     capsule: c_int,
-) {
+) -> ComResult<()> {
     if mins.is_null() {
         mins = addr_of_mut!(vec3_origin) as *mut f32;
     }
@@ -609,11 +614,11 @@ pub(crate) unsafe fn trace(
     let mut clip: moveclip_t = std::mem::zeroed();
 
     // clip to world
-    CM_BoxTrace(&mut clip.trace, start, end, mins, maxs, 0, contentmask, capsule);
+    CM_BoxTrace(&mut clip.trace, start, end, mins, maxs, 0, contentmask, capsule)?;
     clip.trace.entityNum = if clip.trace.fraction != 1.0 { ENTITYNUM_WORLD } else { ENTITYNUM_NONE };
     if clip.trace.fraction == 0.0 {
         *results = clip.trace;
-        return; // blocked immediately by the world
+        return Ok(()); // blocked immediately by the world
     }
 
     clip.contentmask = contentmask;
@@ -644,20 +649,21 @@ pub(crate) unsafe fn trace(
     }
 
     // clip to other solid entities
-    SV_ClipMoveToEntities(st, &mut clip);
+    SV_ClipMoveToEntities(st, &mut clip)?;
 
     *results = clip.trace;
+    Ok(())
 }
 
-pub unsafe fn SV_PointContents(p: *const f32, passEntityNum: c_int) -> c_int {
-    point_contents(state(), p, passEntityNum)
+pub unsafe fn SV_PointContents(p: *const f32, passEntityNum: c_int) -> ComResult<c_int> {
+    Ok(point_contents(state(), p, passEntityNum)?)
 }
 
-pub(crate) unsafe fn point_contents(st: &ServerState, p: *const f32, passEntityNum: c_int) -> c_int {
+pub(crate) unsafe fn point_contents(st: &ServerState, p: *const f32, passEntityNum: c_int) -> ComResult<c_int> {
     let mut touch = [0 as c_int; MAX_GENTITIES as usize];
 
     // get base contents from world
-    let mut contents = CM_PointContents(p, 0);
+    let mut contents = CM_PointContents(p, 0)?;
 
     // or in contents from all the other entities
     let num = area_entities(st, p, p, touch.as_mut_ptr(), MAX_GENTITIES);
@@ -668,14 +674,14 @@ pub(crate) unsafe fn point_contents(st: &ServerState, p: *const f32, passEntityN
         }
         let hit = SV_GentityNum(&st.sv, t);
         // might intersect, so do an exact clip
-        let clipHandle = SV_ClipHandleForEntity(hit);
+        let clipHandle = SV_ClipHandleForEntity(hit)?;
         // (the C picks angles here, vec3_origin for boxes, then passes
         // hit->s.angles regardless)
 
-        let c2 = CM_TransformedPointContents(p, clipHandle, (*hit).s.origin.as_ptr(), (*hit).s.angles.as_ptr());
+        let c2 = CM_TransformedPointContents(p, clipHandle, (*hit).s.origin.as_ptr(), (*hit).s.angles.as_ptr())?;
 
         contents |= c2;
     }
 
-    contents
+    Ok(contents)
 }

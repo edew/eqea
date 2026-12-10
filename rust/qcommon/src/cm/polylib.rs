@@ -4,6 +4,8 @@
 //! freed (or leaked, where the C forgets to free) and no heap value is held
 //! across a Com_Error.
 
+use q3shared::com_err;
+use q3shared::error::ComResult;
 use std::ffi::c_int;
 
 use super::*;
@@ -36,15 +38,16 @@ impl Winding {
     /// Appends p to a winding the C allocated for maxpts points; past that,
     /// or past MAX_POINTS_ON_WINDING, it is the error the C reports once it
     /// has finished clipping.
-    fn push(&mut self, maxpts: usize, p: [f32; 3]) {
+    fn push(&mut self, maxpts: usize, p: [f32; 3]) -> ComResult<()> {
         if self.n >= maxpts {
-            unsafe { com_error!(ERR_DROP, c!("ClipWinding: points exceeded estimate")) };
+            return com_err!(ERR_DROP, c!("ClipWinding: points exceeded estimate"));
         }
         if self.n >= MAX_POINTS_ON_WINDING {
-            unsafe { com_error!(ERR_DROP, c!("ClipWinding: MAX_POINTS_ON_WINDING")) };
+            return com_err!(ERR_DROP, c!("ClipWinding: MAX_POINTS_ON_WINDING"));
         }
         self.p[self.n] = p;
         self.n += 1;
+        Ok(())
     }
 }
 
@@ -72,7 +75,7 @@ pub fn winding_bounds(w: &Winding) -> ([f32; 3], [f32; 3]) {
 }
 
 /// A really big axis aligned box projected onto the plane.
-pub fn base_winding_for_plane(normal: &[f32], dist: f32) -> Winding {
+pub fn base_winding_for_plane(normal: &[f32], dist: f32) -> ComResult<Winding> {
     // find the major axis
     let mut max = -MAX_MAP_BOUNDS;
     let mut x = -1;
@@ -84,7 +87,7 @@ pub fn base_winding_for_plane(normal: &[f32], dist: f32) -> Winding {
         }
     }
     if x == -1 {
-        unsafe { com_error!(ERR_DROP, c!("BaseWindingForPlane: no axis found")) };
+        return com_err!(ERR_DROP, c!("BaseWindingForPlane: no axis found"));
     }
     let mut vup = [0f32; 3];
     match x {
@@ -104,12 +107,12 @@ pub fn base_winding_for_plane(normal: &[f32], dist: f32) -> Winding {
     w.p[1] = add(&add(&org, &vright), &vup);
     w.p[2] = sub(&add(&org, &vright), &vup);
     w.p[3] = sub(&sub(&org, &vright), &vup);
-    w
+    Ok(w)
 }
 
 /// ChopWindingInPlace: the part of w in front of the plane, or None if
 /// nothing is.
-pub fn chop_winding(w: &Winding, normal: &[f32], dist: f32, epsilon: f32) -> Option<Winding> {
+pub fn chop_winding(w: &Winding, normal: &[f32], dist: f32, epsilon: f32) -> ComResult<Option<Winding>> {
     let n = w.n;
     let mut dists = [0f32; MAX_POINTS_ON_WINDING + 1];
     let mut sides = [0 as c_int; MAX_POINTS_ON_WINDING + 1];
@@ -131,10 +134,10 @@ pub fn chop_winding(w: &Winding, normal: &[f32], dist: f32, epsilon: f32) -> Opt
     dists[n] = dists[0];
 
     if counts[0] == 0 {
-        return None;
+        return Ok(None);
     }
     if counts[1] == 0 {
-        return Some(*w);
+        return Ok(Some(*w));
     }
 
     let maxpts = n + 4; // cant use counts[0]+2 because of fp grouping errors
@@ -142,11 +145,11 @@ pub fn chop_winding(w: &Winding, normal: &[f32], dist: f32, epsilon: f32) -> Opt
     for i in 0..n {
         let p1 = w.p[i];
         if sides[i] == SIDE_ON {
-            f.push(maxpts, p1);
+            f.push(maxpts, p1)?;
             continue;
         }
         if sides[i] == SIDE_FRONT {
-            f.push(maxpts, p1);
+            f.push(maxpts, p1)?;
         }
         if sides[i + 1] == SIDE_ON || sides[i + 1] == sides[i] {
             continue;
@@ -164,7 +167,7 @@ pub fn chop_winding(w: &Winding, normal: &[f32], dist: f32, epsilon: f32) -> Opt
                 p1[j] + d * (p2[j] - p1[j])
             };
         }
-        f.push(maxpts, mid);
+        f.push(maxpts, mid)?;
     }
-    Some(f)
+    Ok(Some(f))
 }

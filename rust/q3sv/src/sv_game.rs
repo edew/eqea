@@ -103,11 +103,11 @@ pub(crate) fn SV_GameClientNum(sv: &Server, num: c_int) -> *mut playerState_t {
 }
 
 /// SV_SvEntityForGentity, as the svEntities index.
-pub(crate) unsafe fn sv_entity_num(gEnt: *mut sharedEntity_t) -> usize {
+pub(crate) unsafe fn sv_entity_num(gEnt: *mut sharedEntity_t) -> ComResult<usize> {
     if gEnt.is_null() || (*gEnt).s.number < 0 || (*gEnt).s.number >= MAX_GENTITIES {
-        com_error!(ERR_DROP as c_int, c!("SV_SvEntityForGentity: bad gEnt"));
+        return com_err!(ERR_DROP as c_int, c!("SV_SvEntityForGentity: bad gEnt"));
     }
-    (*gEnt).s.number as usize
+    Ok((*gEnt).s.number as usize)
 }
 
 /// Sends a command string to a client
@@ -133,29 +133,30 @@ pub(crate) unsafe fn SV_GameDropClient(clientNum: c_int, reason: *const c_char) 
 }
 
 /// sets mins and maxs for inline bmodels
-pub(crate) unsafe fn SV_SetBrushModel(ent: *mut sharedEntity_t, name: *const c_char) {
+pub(crate) unsafe fn SV_SetBrushModel(ent: *mut sharedEntity_t, name: *const c_char) -> ComResult<()> {
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
 
     if name.is_null() {
-        com_error!(ERR_DROP as c_int, c!("SV_SetBrushModel: NULL"));
+        return com_err!(ERR_DROP as c_int, c!("SV_SetBrushModel: NULL"));
     }
 
     if *name != b'*' as c_char {
-        com_error!(ERR_DROP as c_int, c!("SV_SetBrushModel: %s isn't a brush model"), name);
+        return com_err!(ERR_DROP as c_int, c!("SV_SetBrushModel: %s isn't a brush model"), name);
     }
 
     (*ent).s.modelindex = atoi(name.add(1));
 
-    let h = CM_InlineModel((*ent).s.modelindex);
-    CM_ModelBounds(h, mins.as_mut_ptr(), maxs.as_mut_ptr());
+    let h = CM_InlineModel((*ent).s.modelindex)?;
+    CM_ModelBounds(h, mins.as_mut_ptr(), maxs.as_mut_ptr())?;
     (*ent).r.mins = mins;
     (*ent).r.maxs = maxs;
     (*ent).r.bmodel = 1;
 
     (*ent).r.contents = -1; // we don't know exactly what is in the brushes
 
-    link_entity(state(), ent); // FIXME: remove
+    link_entity(state(), ent)?; // FIXME: remove;
+    Ok(())
 }
 
 /// `mask[cluster >> 3] & (1 << (cluster & 7))`, with `mask[-1]` read only
@@ -169,48 +170,49 @@ unsafe fn pvs_bit(mask: *const byte, cluster: c_int) -> bool {
 }
 
 /// Also checks portalareas so that doors block sight
-pub(crate) unsafe fn SV_inPVS(p1: *const f32, p2: *const f32) -> c_int {
+pub(crate) unsafe fn SV_inPVS(p1: *const f32, p2: *const f32) -> ComResult<c_int> {
     let mut leafnum = CM_PointLeafnum(p1);
-    let mut cluster = CM_LeafCluster(leafnum);
-    let area1 = CM_LeafArea(leafnum);
+    let mut cluster = CM_LeafCluster(leafnum)?;
+    let area1 = CM_LeafArea(leafnum)?;
     let mask = CM_ClusterPVS(cluster);
 
     leafnum = CM_PointLeafnum(p2);
-    cluster = CM_LeafCluster(leafnum);
-    let area2 = CM_LeafArea(leafnum);
+    cluster = CM_LeafCluster(leafnum)?;
+    let area2 = CM_LeafArea(leafnum)?;
     if !mask.is_null() && !pvs_bit(mask, cluster) {
-        return 0;
+        return Ok(0);
     }
-    if CM_AreasConnected(area1, area2) == 0 {
-        return 0; // a door blocks sight
+    if CM_AreasConnected(area1, area2)? == 0 {
+        return Ok(0); // a door blocks sight
     }
-    1
+    Ok(1)
 }
 
 /// Does NOT check portalareas
-pub(crate) unsafe fn SV_inPVSIgnorePortals(p1: *const f32, p2: *const f32) -> c_int {
+pub(crate) unsafe fn SV_inPVSIgnorePortals(p1: *const f32, p2: *const f32) -> ComResult<c_int> {
     let mut leafnum = CM_PointLeafnum(p1);
-    let mut cluster = CM_LeafCluster(leafnum);
-    let _area1 = CM_LeafArea(leafnum);
+    let mut cluster = CM_LeafCluster(leafnum)?;
+    let _area1 = CM_LeafArea(leafnum)?;
     let mask = CM_ClusterPVS(cluster);
 
     leafnum = CM_PointLeafnum(p2);
-    cluster = CM_LeafCluster(leafnum);
-    let _area2 = CM_LeafArea(leafnum);
+    cluster = CM_LeafCluster(leafnum)?;
+    let _area2 = CM_LeafArea(leafnum)?;
 
     if !mask.is_null() && !pvs_bit(mask, cluster) {
-        return 0;
+        return Ok(0);
     }
 
-    1
+    Ok(1)
 }
 
-pub(crate) unsafe fn SV_AdjustAreaPortalState(ent: *mut sharedEntity_t, open: c_int) {
-    let svEnt = &state().sv.svEntities[sv_entity_num(ent)];
+pub(crate) unsafe fn SV_AdjustAreaPortalState(ent: *mut sharedEntity_t, open: c_int) -> ComResult<()> {
+    let svEnt = &state().sv.svEntities[sv_entity_num(ent)?];
     if svEnt.areanum2 == -1 {
-        return;
+        return Ok(());
     }
-    CM_AdjustAreaPortalState(svEnt.areanum, svEnt.areanum2, open);
+    CM_AdjustAreaPortalState(svEnt.areanum, svEnt.areanum2, open)?;
+    Ok(())
 }
 
 pub(crate) unsafe fn SV_EntityContact(
@@ -218,14 +220,14 @@ pub(crate) unsafe fn SV_EntityContact(
     maxs: *mut f32,
     gEnt: *const sharedEntity_t,
     capsule: c_int,
-) -> c_int {
+) -> ComResult<c_int> {
     let mut trace: trace_t = std::mem::zeroed();
 
     // check for exact collision
     let origin = (*gEnt).r.currentOrigin.as_ptr();
     let angles = (*gEnt).r.currentAngles.as_ptr();
 
-    let ch = SV_ClipHandleForEntity(gEnt);
+    let ch = SV_ClipHandleForEntity(gEnt)?;
     CM_TransformedBoxTrace(
         &mut trace,
         vec3_origin.as_ptr(),
@@ -237,16 +239,17 @@ pub(crate) unsafe fn SV_EntityContact(
         origin,
         angles,
         capsule,
-    );
+    )?;
 
-    trace.startsolid as c_int
+    Ok(trace.startsolid as c_int)
 }
 
-pub(crate) unsafe fn SV_GetServerinfo(buffer: *mut c_char, bufferSize: c_int) {
+pub(crate) unsafe fn SV_GetServerinfo(buffer: *mut c_char, bufferSize: c_int) -> ComResult<()> {
     if bufferSize < 1 {
-        com_error!(ERR_DROP as c_int, c!("SV_GetServerinfo: bufferSize == %i"), bufferSize);
+        return com_err!(ERR_DROP as c_int, c!("SV_GetServerinfo: bufferSize == %i"), bufferSize);
     }
     Q_strncpyz(buffer, Cvar_InfoString(CVAR_SERVERINFO), bufferSize);
+    Ok(())
 }
 
 pub unsafe fn SV_LocateGameData(
@@ -265,11 +268,12 @@ pub unsafe fn SV_LocateGameData(
     sv.gameClientSize = sizeofGameClient;
 }
 
-pub(crate) unsafe fn SV_GetUsercmd(clientNum: c_int, cmd: *mut usercmd_t) {
+pub(crate) unsafe fn SV_GetUsercmd(clientNum: c_int, cmd: *mut usercmd_t) -> ComResult<()> {
     if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
-        com_error!(ERR_DROP as c_int, c!("SV_GetUsercmd: bad clientNum:%i"), clientNum);
+        return com_err!(ERR_DROP as c_int, c!("SV_GetUsercmd: bad clientNum:%i"), clientNum);
     }
     *cmd = state().svs.clients[clientNum as usize].lastUsercmd;
+    Ok(())
 }
 
 //==============================================
@@ -397,15 +401,15 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
         }
         G_MILLISECONDS => Sys_Milliseconds() as isize,
         G_CVAR_REGISTER => {
-            Cvar_Register(out(1, size_of::<vmCvar_t>())? as _, vms(2)?, vms(3)?, a(4) as c_int);
+            Cvar_Register(out(1, size_of::<vmCvar_t>())? as _, vms(2)?, vms(3)?, a(4) as c_int)?;
             0
         }
         G_CVAR_UPDATE => {
-            Cvar_Update(out(1, size_of::<vmCvar_t>())? as _);
+            Cvar_Update(out(1, size_of::<vmCvar_t>())? as _)?;
             0
         }
         G_CVAR_SET => {
-            Cvar_Set(vms(1)?, vms(2)?);
+            Cvar_Set(vms(1)?, vms(2)?)?;
             0
         }
         G_CVAR_VARIABLE_INTEGER_VALUE => Cvar_VariableIntegerValue(vms(1)?) as isize,
@@ -423,21 +427,21 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
             0
         }
 
-        G_FS_FOPEN_FILE => FS_FOpenFileByMode(vms(1)?, out(2, INT)? as _, a(3) as fsMode_t) as isize,
+        G_FS_FOPEN_FILE => FS_FOpenFileByMode(vms(1)?, out(2, INT)? as _, a(3) as fsMode_t)? as isize,
         G_FS_READ => {
-            FS_Read2(out(1, len(2))?, a(2) as c_int, a(3) as _);
+            FS_Read2(out(1, len(2))?, a(2) as c_int, a(3) as _)?;
             0
         }
         G_FS_WRITE => {
-            FS_Write(out(1, len(2))?, a(2) as c_int, a(3) as _);
+            FS_Write(out(1, len(2))?, a(2) as c_int, a(3) as _)?;
             0
         }
         G_FS_FCLOSE_FILE => {
-            FS_FCloseFile(a(1) as _);
+            FS_FCloseFile(a(1) as _)?;
             0
         }
-        G_FS_GETFILELIST => FS_GetFileList(vms(1)?, vms(2)?, vbuf(3) as _, cnt(3, 4, 1)) as isize,
-        G_FS_SEEK => FS_Seek(a(1) as _, a(2) as _, a(3) as c_int) as isize,
+        G_FS_GETFILELIST => FS_GetFileList(vms(1)?, vms(2)?, vbuf(3) as _, cnt(3, 4, 1))? as isize,
+        G_FS_SEEK => FS_Seek(a(1) as _, a(2) as _, a(3) as c_int)? as isize,
 
         G_LOCATE_GAME_DATA => {
             // the server reaches entities up to numGEntities, and any
@@ -465,20 +469,20 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
             0
         }
         G_LINKENTITY => {
-            SV_LinkEntity(out(1, size_of::<sharedEntity_t>())? as _);
+            SV_LinkEntity(out(1, size_of::<sharedEntity_t>())? as _)?;
             0
         }
         G_UNLINKENTITY => {
-            SV_UnlinkEntity(out(1, size_of::<sharedEntity_t>())? as _);
+            SV_UnlinkEntity(out(1, size_of::<sharedEntity_t>())? as _)?;
             0
         }
         G_ENTITIES_IN_BOX => SV_AreaEntities(v3(1)? as _, v3(2)? as _, vbuf(3) as _, cnt(3, 4, INT)) as isize,
         G_ENTITY_CONTACT => {
-            SV_EntityContact(v3(1)? as _, v3(2)? as _, vm.arg_ptr::<sharedEntity_t>(args, 3)?, /*int capsule*/ 0)
+            SV_EntityContact(v3(1)? as _, v3(2)? as _, vm.arg_ptr::<sharedEntity_t>(args, 3)?, /*int capsule*/ 0)?
                 as isize
         }
         G_ENTITY_CONTACTCAPSULE => {
-            SV_EntityContact(v3(1)? as _, v3(2)? as _, vm.arg_ptr::<sharedEntity_t>(args, 3)?, /*int capsule*/ 1)
+            SV_EntityContact(v3(1)? as _, v3(2)? as _, vm.arg_ptr::<sharedEntity_t>(args, 3)?, /*int capsule*/ 1)?
                 as isize
         }
         G_TRACE => {
@@ -492,7 +496,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
                 a(6) as c_int,
                 a(7) as c_int,
                 /*int capsule*/ 0,
-            );
+            )?;
             0
         }
         G_TRACECAPSULE => {
@@ -506,51 +510,51 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
                 a(6) as c_int,
                 a(7) as c_int,
                 /*int capsule*/ 1,
-            );
+            )?;
             0
         }
-        G_POINT_CONTENTS => SV_PointContents(v3(1)? as _, a(2) as c_int) as isize,
+        G_POINT_CONTENTS => SV_PointContents(v3(1)? as _, a(2) as c_int)? as isize,
         G_SET_BRUSH_MODEL => {
-            SV_SetBrushModel(out(1, size_of::<sharedEntity_t>())? as _, vms(2)?);
+            SV_SetBrushModel(out(1, size_of::<sharedEntity_t>())? as _, vms(2)?)?;
             0
         }
-        G_IN_PVS => SV_inPVS(v3(1)? as _, v3(2)? as _) as isize,
-        G_IN_PVS_IGNORE_PORTALS => SV_inPVSIgnorePortals(v3(1)? as _, v3(2)? as _) as isize,
+        G_IN_PVS => SV_inPVS(v3(1)? as _, v3(2)? as _)? as isize,
+        G_IN_PVS_IGNORE_PORTALS => SV_inPVSIgnorePortals(v3(1)? as _, v3(2)? as _)? as isize,
 
         G_SET_CONFIGSTRING => {
             SV_SetConfigstring(a(1) as c_int, vms(2)?)?;
             0
         }
         G_GET_CONFIGSTRING => {
-            SV_GetConfigstring(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1));
+            SV_GetConfigstring(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1))?;
             0
         }
         G_SET_USERINFO => {
-            SV_SetUserinfo(a(1) as c_int, vms(2)?);
+            SV_SetUserinfo(a(1) as c_int, vms(2)?)?;
             0
         }
         G_GET_USERINFO => {
-            SV_GetUserinfo(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1));
+            SV_GetUserinfo(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1))?;
             0
         }
         G_GET_SERVERINFO => {
-            SV_GetServerinfo(vbuf(1) as _, cnt(1, 2, 1));
+            SV_GetServerinfo(vbuf(1) as _, cnt(1, 2, 1))?;
             0
         }
         G_ADJUST_AREA_PORTAL_STATE => {
-            SV_AdjustAreaPortalState(vm.arg_ptr::<sharedEntity_t>(args, 1)?, a(2) as c_int);
+            SV_AdjustAreaPortalState(vm.arg_ptr::<sharedEntity_t>(args, 1)?, a(2) as c_int)?;
             0
         }
-        G_AREAS_CONNECTED => CM_AreasConnected(a(1) as c_int, a(2) as c_int) as isize,
+        G_AREAS_CONNECTED => CM_AreasConnected(a(1) as c_int, a(2) as c_int)? as isize,
 
         G_BOT_ALLOCATE_CLIENT => SV_BotAllocateClient() as isize,
         G_BOT_FREE_CLIENT => {
-            SV_BotFreeClient(a(1) as c_int);
+            SV_BotFreeClient(a(1) as c_int)?;
             0
         }
 
         G_GET_USERCMD => {
-            SV_GetUsercmd(a(1) as c_int, out(2, size_of::<usercmd_t>())? as _);
+            SV_GetUsercmd(a(1) as c_int, out(2, size_of::<usercmd_t>())? as _)?;
             0
         }
         G_GET_ENTITY_TOKEN => {
@@ -1108,7 +1112,7 @@ pub(crate) unsafe fn SV_InitGameVM(restart: c_int) -> ComResult<()> {
     // use the current msec count for a random seed
     // init for this gamestate
     let (gvm, time) = (st.gvm, st.svs.time);
-    vm_call(gvm, GAME_INIT as c_int, &[time, Com_Milliseconds(), restart])?;
+    vm_call(gvm, GAME_INIT as c_int, &[time, Com_Milliseconds()?, restart])?;
     Ok(())
 }
 
@@ -1135,7 +1139,7 @@ pub(crate) unsafe fn SV_RestartGameProgs() -> ComResult<()> {
 /// Called on a normal map change, not on a map_restart
 pub(crate) unsafe fn SV_InitGameProgs() -> ComResult<()> {
     //FIXME these are temp while I make bots run in vm
-    let var = Cvar_Get(c!("bot_enable"), c!("1"), CVAR_LATCH);
+    let var = Cvar_Get(c!("bot_enable"), c!("1"), CVAR_LATCH)?;
     BOT.get().bot_enable = if !var.is_null() { (*var).integer } else { 0 };
 
     // load the dll or bytecode

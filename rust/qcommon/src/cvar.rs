@@ -99,11 +99,11 @@ impl CvarState {
 /// Forget every cvar, for tests that need a fresh table. The strings go
 /// back to the small zone: thousands of resets would exhaust it otherwise.
 #[cfg(test)]
-pub unsafe fn reset_for_tests() {
+pub unsafe fn reset_for_tests() -> ComResult<()> {
     for v in st().vars() {
         for s in [(*v).name, (*v).string, (*v).resetString, (*v).latchedString] {
             if !s.is_null() {
-                Z_Free(s as *mut c_void);
+                Z_Free(s as *mut c_void)?;
             }
         }
     }
@@ -114,6 +114,7 @@ pub unsafe fn reset_for_tests() {
     c.num = 0;
     c.indexes = std::mem::zeroed();
     c.hash.iter_mut().for_each(Vec::clear);
+    Ok(())
 }
 
 unsafe fn generate_hash_value(fname: *const c_char) -> c_int {
@@ -148,10 +149,11 @@ unsafe fn find_var(var_name: *const c_char) -> *mut cvar_t {
 }
 
 /// The string, value and integer of a cvar after its string changes.
-unsafe fn set_string(var: *mut cvar_t, value: *const c_char) {
-    (*var).string = CopyString(value);
+unsafe fn set_string(var: *mut cvar_t, value: *const c_char) -> ComResult<()> {
+    (*var).string = CopyString(value)?;
     (*var).value = atof((*var).string) as f32;
     (*var).integer = atoi((*var).string);
+    Ok(())
 }
 
 #[no_mangle]
@@ -204,14 +206,9 @@ pub unsafe extern "C-unwind" fn Cvar_CommandCompletion(callback: Option<unsafe e
 
 /// If the variable already exists, the value is not set; the flags are
 /// or'ed in.
-#[no_mangle]
-pub unsafe extern "C-unwind" fn Cvar_Get(
-    mut var_name: *const c_char,
-    var_value: *const c_char,
-    flags: c_int,
-) -> *mut cvar_t {
+pub unsafe fn Cvar_Get(mut var_name: *const c_char, var_value: *const c_char, flags: c_int) -> ComResult<*mut cvar_t> {
     if var_name.is_null() || var_value.is_null() {
-        com_error!(ERR_FATAL, c!("Cvar_Get: NULL parameter"));
+        return com_err!(ERR_FATAL, c!("Cvar_Get: NULL parameter"));
     }
     if !validate_string(var_name) {
         com_printf!(c!("invalid cvar name string: %s\n"), var_name);
@@ -224,16 +221,16 @@ pub unsafe extern "C-unwind" fn Cvar_Get(
         // set a value for, take the new value as the reset value
         if (*var).flags & CVAR_USER_CREATED != 0 && flags & CVAR_USER_CREATED == 0 && *var_value != 0 {
             (*var).flags &= !CVAR_USER_CREATED;
-            Z_Free((*var).resetString as *mut c_void);
-            (*var).resetString = CopyString(var_value);
+            Z_Free((*var).resetString as *mut c_void)?;
+            (*var).resetString = CopyString(var_value)?;
             // so that cvars the game sets as SERVERINFO get sent to clients
             cvar_modifiedFlags |= flags;
         }
         (*var).flags |= flags;
         // only allow one non-empty reset string without a warning
         if *(*var).resetString == 0 {
-            Z_Free((*var).resetString as *mut c_void);
-            (*var).resetString = CopyString(var_value);
+            Z_Free((*var).resetString as *mut c_void)?;
+            (*var).resetString = CopyString(var_value)?;
         } else if *var_value != 0 && strcmp((*var).resetString, var_value) != 0 {
             com_dprintf!(
                 c!("Warning: cvar \"%s\" given initial values: \"%s\" and \"%s\"\n"),
@@ -246,25 +243,25 @@ pub unsafe extern "C-unwind" fn Cvar_Get(
         if !(*var).latchedString.is_null() {
             let s = (*var).latchedString;
             (*var).latchedString = null_mut(); // otherwise Cvar_Set2 would free it
-            Cvar_Set2(var_name, s, QTRUE);
-            Z_Free(s as *mut c_void);
+            Cvar_Set2(var_name, s, QTRUE)?;
+            Z_Free(s as *mut c_void)?;
         }
-        return var;
+        return Ok(var);
     }
 
     // allocate a new cvar
     let c = st();
     if c.num >= MAX_CVARS {
-        com_error!(ERR_FATAL, c!("MAX_CVARS"));
+        return com_err!(ERR_FATAL, c!("MAX_CVARS"));
     }
     let index = c.num;
     let var = c.var(index);
     c.num += 1;
-    (*var).name = CopyString(var_name);
-    set_string(var, var_value);
+    (*var).name = CopyString(var_name)?;
+    set_string(var, var_value)?;
     (*var).modified = QTRUE;
     (*var).modificationCount = 1;
-    (*var).resetString = CopyString(var_value);
+    (*var).resetString = CopyString(var_value)?;
 
     let c = st();
     c.list.push(index);
@@ -273,10 +270,10 @@ pub unsafe extern "C-unwind" fn Cvar_Get(
 
     c.hash[generate_hash_value(var_name) as usize].push(index);
 
-    var
+    Ok(var)
 }
 
-pub unsafe fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, force: u32) -> *mut cvar_t {
+pub unsafe fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, force: u32) -> ComResult<*mut cvar_t> {
     com_dprintf!(c!("Cvar_Set2: %s %s\n"), var_name, value);
 
     if !validate_string(var_name) {
@@ -287,16 +284,20 @@ pub unsafe fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, f
     let var = find_var(var_name);
     if var.is_null() {
         if value.is_null() {
-            return null_mut();
+            return Ok(null_mut());
         }
-        return if force == 0 { Cvar_Get(var_name, value, CVAR_USER_CREATED) } else { Cvar_Get(var_name, value, 0) };
+        return Ok(if force == 0 {
+            Cvar_Get(var_name, value, CVAR_USER_CREATED)?
+        } else {
+            Cvar_Get(var_name, value, 0)?
+        });
     }
 
     if value.is_null() {
         value = (*var).resetString;
     }
     if strcmp(value, (*var).string) == 0 {
-        return var;
+        return Ok(var);
     }
     // note what types of cvars have been modified (userinfo, archive,
     // serverinfo, systeminfo)
@@ -305,58 +306,58 @@ pub unsafe fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, f
     if force == 0 {
         if (*var).flags & CVAR_ROM != 0 {
             com_printf!(c!("%s is read only.\n"), var_name);
-            return var;
+            return Ok(var);
         }
         if (*var).flags & CVAR_INIT != 0 {
             com_printf!(c!("%s is write protected.\n"), var_name);
-            return var;
+            return Ok(var);
         }
         if (*var).flags & CVAR_LATCH != 0 {
             if !(*var).latchedString.is_null() {
                 if strcmp(value, (*var).latchedString) == 0 {
-                    return var;
+                    return Ok(var);
                 }
-                Z_Free((*var).latchedString as *mut c_void);
+                Z_Free((*var).latchedString as *mut c_void)?;
             } else if strcmp(value, (*var).string) == 0 {
-                return var;
+                return Ok(var);
             }
             com_printf!(c!("%s will be changed upon restarting.\n"), var_name);
-            (*var).latchedString = CopyString(value);
+            (*var).latchedString = CopyString(value)?;
             (*var).modified = QTRUE;
             (*var).modificationCount = (*var).modificationCount.wrapping_add(1);
-            return var;
+            return Ok(var);
         }
         if (*var).flags & CVAR_CHEAT != 0 && cvar_cheats.get().integer() == 0 {
             com_printf!(c!("%s is cheat protected.\n"), var_name);
-            return var;
+            return Ok(var);
         }
     } else if !(*var).latchedString.is_null() {
-        Z_Free((*var).latchedString as *mut c_void);
+        Z_Free((*var).latchedString as *mut c_void)?;
         (*var).latchedString = null_mut();
     }
 
     if strcmp(value, (*var).string) == 0 {
-        return var; // not changed
+        return Ok(var); // not changed
     }
 
     (*var).modified = QTRUE;
     (*var).modificationCount = (*var).modificationCount.wrapping_add(1);
-    Z_Free((*var).string as *mut c_void);
-    set_string(var, value);
-    var
+    Z_Free((*var).string as *mut c_void)?;
+    set_string(var, value)?;
+    Ok(var)
 }
 
-#[no_mangle]
-pub unsafe extern "C-unwind" fn Cvar_Set(var_name: *const c_char, value: *const c_char) {
-    Cvar_Set2(var_name, value, QTRUE);
+pub unsafe fn Cvar_Set(var_name: *const c_char, value: *const c_char) -> ComResult<()> {
+    Cvar_Set2(var_name, value, QTRUE)?;
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn Cvar_SetLatched(var_name: *const c_char, value: *const c_char) {
-    Cvar_Set2(var_name, value, 0);
+pub unsafe fn Cvar_SetLatched(var_name: *const c_char, value: *const c_char) -> ComResult<()> {
+    Cvar_Set2(var_name, value, 0)?;
+    Ok(())
 }
 
-#[no_mangle]
-pub unsafe extern "C-unwind" fn Cvar_SetValue(var_name: *const c_char, value: f32) {
+pub unsafe fn Cvar_SetValue(var_name: *const c_char, value: f32) -> ComResult<()> {
     let mut val = [0 as c_char; 32];
     let i = c_ftoi(value);
     if value == i as f32 {
@@ -364,46 +365,49 @@ pub unsafe extern "C-unwind" fn Cvar_SetValue(var_name: *const c_char, value: f3
     } else {
         com_sprintf!(val.as_mut_ptr(), 32, c!("%f"), value as f64);
     }
-    Cvar_Set(var_name, val.as_ptr());
+    Cvar_Set(var_name, val.as_ptr())?;
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn Cvar_Reset(var_name: *const c_char) {
-    Cvar_Set2(var_name, std::ptr::null(), 0);
+pub unsafe fn Cvar_Reset(var_name: *const c_char) -> ComResult<()> {
+    Cvar_Set2(var_name, std::ptr::null(), 0)?;
+    Ok(())
 }
 
 /// Any testing variables are reset to the safe values.
-pub unsafe extern "C-unwind" fn Cvar_SetCheatState() {
+pub unsafe fn Cvar_SetCheatState() -> ComResult<()> {
     for var in st().vars() {
         if (*var).flags & CVAR_CHEAT != 0 {
             // the CVAR_LATCHED|CVAR_CHEAT vars might escape the reset here
             // because of a different latchedString
             if !(*var).latchedString.is_null() {
-                Z_Free((*var).latchedString as *mut c_void);
+                Z_Free((*var).latchedString as *mut c_void)?;
                 (*var).latchedString = null_mut();
             }
             if strcmp((*var).resetString, (*var).string) != 0 {
-                Cvar_Set((*var).name, (*var).resetString);
+                Cvar_Set((*var).name, (*var).resetString)?;
             }
         }
     }
+    Ok(())
 }
 
 /// Variable inspection and changing from the console.
-pub unsafe extern "C-unwind" fn Cvar_Command() -> u32 {
+pub unsafe fn Cvar_Command() -> ComResult<u32> {
     let v = find_var(Cmd_Argv(0));
     if v.is_null() {
-        return 0;
+        return Ok(0);
     }
     if Cmd_Argc() == 1 {
         com_printf!(c!("\"%s\" is:\"%s^7\" default:\"%s^7\"\n"), (*v).name, (*v).string, (*v).resetString);
         if !(*v).latchedString.is_null() {
             com_printf!(c!("latched: \"%s\"\n"), (*v).latchedString);
         }
-        return QTRUE;
+        return Ok(QTRUE);
     }
     // set the value if forcing isn't required
-    Cvar_Set2((*v).name, Cmd_Argv(1), 0);
-    QTRUE
+    Cvar_Set2((*v).name, Cmd_Argv(1), 0)?;
+    Ok(QTRUE)
 }
 
 pub unsafe fn Cvar_Toggle_f() -> ComResult<()> {
@@ -413,7 +417,7 @@ pub unsafe fn Cvar_Toggle_f() -> ComResult<()> {
     }
     let v = c_ftoi(Cvar_VariableValue(Cmd_Argv(1)));
     let v = (v == 0) as c_int;
-    Cvar_Set2(Cmd_Argv(1), va!(c!("%i") as *mut c_char, v), 0);
+    Cvar_Set2(Cmd_Argv(1), va!(c!("%i") as *mut c_char, v), 0)?;
     Ok(())
 }
 
@@ -442,7 +446,7 @@ pub unsafe fn Cvar_Set_f() -> ComResult<()> {
         }
         l += len;
     }
-    Cvar_Set2(Cmd_Argv(1), combined.as_ptr(), 0);
+    Cvar_Set2(Cmd_Argv(1), combined.as_ptr(), 0)?;
     Ok(())
 }
 
@@ -480,21 +484,22 @@ pub unsafe fn Cvar_Reset_f() -> ComResult<()> {
         com_printf!(c!("usage: reset <variable>\n"));
         return Ok(());
     }
-    Cvar_Reset(Cmd_Argv(1));
+    Cvar_Reset(Cmd_Argv(1))?;
     Ok(())
 }
 
 /// Appends "seta variable value" lines for every archived variable.
-pub unsafe extern "C-unwind" fn Cvar_WriteVariables(f: c_int) {
+pub unsafe fn Cvar_WriteVariables(f: c_int) -> ComResult<()> {
     let mut buffer = [0 as c_char; 1024];
     for var in st().vars() {
         if Q_stricmp((*var).name, c!("cl_cdkey")) != 0 && (*var).flags & CVAR_ARCHIVE != 0 {
             // write the latched value, even if it hasn't taken effect yet
             let s = if !(*var).latchedString.is_null() { (*var).latchedString } else { (*var).string };
             com_sprintf!(buffer.as_mut_ptr(), 1024, c!("seta %s \"%s\"\n"), (*var).name, s);
-            fs_printf!(f, c!("%s"), buffer.as_ptr());
+            fs_printf!(f, c!("%s"), buffer.as_ptr())?;
         }
     }
+    Ok(())
 }
 
 pub unsafe fn Cvar_List_f() -> ComResult<()> {
@@ -541,7 +546,7 @@ pub unsafe fn Cvar_Restart_f() -> ComResult<()> {
             st().list.remove(k);
             for s in [(*var).name, (*var).string, (*var).latchedString, (*var).resetString] {
                 if !s.is_null() {
-                    Z_Free(s as *mut c_void);
+                    Z_Free(s as *mut c_void)?;
                 }
             }
             // the C clears sizeof(var) bytes: the pointer's size, so only
@@ -549,7 +554,7 @@ pub unsafe fn Cvar_Restart_f() -> ComResult<()> {
             (*var).name = null_mut();
             continue;
         }
-        Cvar_Set((*var).name, (*var).resetString);
+        Cvar_Set((*var).name, (*var).resetString)?;
     }
     Ok(())
 }
@@ -584,37 +589,38 @@ pub unsafe extern "C-unwind" fn Cvar_InfoStringBuffer(bit: c_int, buff: *mut c_c
 }
 
 /// Cvar_Get for the VMs, which hold an index and a copy of the value.
-pub unsafe extern "C-unwind" fn Cvar_Register(
+pub unsafe fn Cvar_Register(
     vm_cvar: *mut vmCvar_t,
     var_name: *const c_char,
     default_value: *const c_char,
     flags: c_int,
-) {
-    let cv = Cvar_Get(var_name, default_value, flags);
+) -> ComResult<()> {
+    let cv = Cvar_Get(var_name, default_value, flags)?;
     if vm_cvar.is_null() {
-        return;
+        return Ok(());
     }
     (*vm_cvar).handle = cv.offset_from(st().indexes.as_ptr()) as c_int;
     (*vm_cvar).modificationCount = -1;
-    Cvar_Update(vm_cvar);
+    Cvar_Update(vm_cvar)?;
+    Ok(())
 }
 
 /// Updates a VM's copy of a cvar.
-pub unsafe extern "C-unwind" fn Cvar_Update(vm_cvar: *mut vmCvar_t) {
+pub unsafe fn Cvar_Update(vm_cvar: *mut vmCvar_t) -> ComResult<()> {
     if (*vm_cvar).handle as u32 >= st().num as u32 {
-        com_error!(ERR_DROP, c!("Cvar_Update: handle out of range"));
+        return com_err!(ERR_DROP, c!("Cvar_Update: handle out of range"));
     }
     let cv = st().var((*vm_cvar).handle as usize);
     if (*cv).modificationCount == (*vm_cvar).modificationCount {
-        return;
+        return Ok(());
     }
     if (*cv).string.is_null() {
-        return; // variable might have been cleared by a cvar_restart
+        return Ok(()); // variable might have been cleared by a cvar_restart
     }
     (*vm_cvar).modificationCount = (*cv).modificationCount;
     let len = strlen((*cv).string);
     if len + 1 > MAX_CVAR_VALUE_STRING {
-        com_error!(
+        return com_err!(
             ERR_DROP,
             c!("Cvar_Update: src %s length %d exceeds MAX_CVAR_VALUE_STRING"),
             (*cv).string,
@@ -625,10 +631,11 @@ pub unsafe extern "C-unwind" fn Cvar_Update(vm_cvar: *mut vmCvar_t) {
     Q_strncpyz((*vm_cvar).string.as_mut_ptr(), (*cv).string, MAX_CVAR_VALUE_STRING as c_int);
     (*vm_cvar).value = (*cv).value;
     (*vm_cvar).integer = (*cv).integer;
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn Cvar_Init() {
-    cvar_cheats.set(CvarRef::from_ptr(Cvar_Get(c!("sv_cheats"), c!("1"), CVAR_ROM | CVAR_SYSTEMINFO)));
+pub unsafe fn Cvar_Init() -> ComResult<()> {
+    cvar_cheats.set(CvarRef::from_ptr(Cvar_Get(c!("sv_cheats"), c!("1"), CVAR_ROM | CVAR_SYSTEMINFO)?));
     cmd_add_command(c!("toggle"), Some(Cvar_Toggle_f));
     cmd_add_command(c!("set"), Some(Cvar_Set_f));
     cmd_add_command(c!("sets"), Some(Cvar_SetS_f));
@@ -637,4 +644,5 @@ pub unsafe extern "C-unwind" fn Cvar_Init() {
     cmd_add_command(c!("reset"), Some(Cvar_Reset_f));
     cmd_add_command(c!("cvarlist"), Some(Cvar_List_f));
     cmd_add_command(c!("cvar_restart"), Some(Cvar_Restart_f));
+    Ok(())
 }

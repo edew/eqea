@@ -130,20 +130,21 @@ pub(crate) unsafe fn SV_SetConfigstring(index: c_int, mut val: *const c_char) ->
     Ok(())
 }
 
-pub(crate) unsafe fn SV_GetConfigstring(index: c_int, buffer: *mut c_char, bufferSize: c_int) {
+pub(crate) unsafe fn SV_GetConfigstring(index: c_int, buffer: *mut c_char, bufferSize: c_int) -> ComResult<()> {
     if bufferSize < 1 {
-        com_error!(ERR_DROP as c_int, c!("SV_GetConfigstring: bufferSize == %i"), bufferSize);
+        return com_err!(ERR_DROP as c_int, c!("SV_GetConfigstring: bufferSize == %i"), bufferSize);
     }
     if index < 0 || index >= MAX_CONFIGSTRINGS {
-        com_error!(ERR_DROP as c_int, c!("SV_GetConfigstring: bad index %i\n"), index);
+        return com_err!(ERR_DROP as c_int, c!("SV_GetConfigstring: bad index %i\n"), index);
     }
     // (a NULL configstring copies as "")
     Q_strncpyz(buffer, state().sv.configstring(index as usize).as_ptr(), bufferSize);
+    Ok(())
 }
 
-pub(crate) unsafe fn SV_SetUserinfo(index: c_int, mut val: *const c_char) {
+pub(crate) unsafe fn SV_SetUserinfo(index: c_int, mut val: *const c_char) -> ComResult<()> {
     if index < 0 || index >= sv_maxclients.get().integer() {
-        com_error!(ERR_DROP as c_int, c!("SV_SetUserinfo: bad index %i\n"), index);
+        return com_err!(ERR_DROP as c_int, c!("SV_SetUserinfo: bad index %i\n"), index);
     }
 
     if val.is_null() {
@@ -153,16 +154,18 @@ pub(crate) unsafe fn SV_SetUserinfo(index: c_int, mut val: *const c_char) {
     let cl = &mut state().svs.clients[index as usize];
     Q_strncpyz(cl.userinfo.as_mut_ptr(), val, MAX_INFO_STRING);
     Q_strncpyz(cl.name.as_mut_ptr(), Info_ValueForKey(val, c!("name")), MAX_NAME_LENGTH);
+    Ok(())
 }
 
-pub(crate) unsafe fn SV_GetUserinfo(index: c_int, buffer: *mut c_char, bufferSize: c_int) {
+pub(crate) unsafe fn SV_GetUserinfo(index: c_int, buffer: *mut c_char, bufferSize: c_int) -> ComResult<()> {
     if bufferSize < 1 {
-        com_error!(ERR_DROP as c_int, c!("SV_GetUserinfo: bufferSize == %i"), bufferSize);
+        return com_err!(ERR_DROP as c_int, c!("SV_GetUserinfo: bufferSize == %i"), bufferSize);
     }
     if index < 0 || index >= sv_maxclients.get().integer() {
-        com_error!(ERR_DROP as c_int, c!("SV_GetUserinfo: bad index %i\n"), index);
+        return com_err!(ERR_DROP as c_int, c!("SV_GetUserinfo: bad index %i\n"), index);
     }
     Q_strncpyz(buffer, state().svs.clients[index as usize].userinfo.as_ptr(), bufferSize);
+    Ok(())
 }
 
 /// Entity baselines are used to compress non-delta messages
@@ -184,17 +187,18 @@ pub(crate) unsafe fn SV_CreateBaseline(sv: &mut Server) {
     }
 }
 
-pub(crate) unsafe fn SV_BoundMaxClients(minimum: c_int) {
+pub(crate) unsafe fn SV_BoundMaxClients(minimum: c_int) -> ComResult<()> {
     // get the current maxclients value
-    Cvar_Get(c!("sv_maxclients"), c!("8"), 0);
+    Cvar_Get(c!("sv_maxclients"), c!("8"), 0)?;
 
     sv_maxclients.get().set_modified(false);
 
     if sv_maxclients.get().integer() < minimum {
-        Cvar_Set(c!("sv_maxclients"), va!(c!("%i"), minimum));
+        Cvar_Set(c!("sv_maxclients"), va!(c!("%i"), minimum))?;
     } else if sv_maxclients.get().integer() > MAX_CLIENTS {
-        Cvar_Set(c!("sv_maxclients"), va!(c!("%i"), MAX_CLIENTS));
+        Cvar_Set(c!("sv_maxclients"), va!(c!("%i"), MAX_CLIENTS))?;
     }
+    Ok(())
 }
 
 /// The number of snapshot entities for sv_maxclients clients.
@@ -211,20 +215,21 @@ unsafe fn num_snapshot_entities() -> c_int {
 /// one before.  Successive map or map_restart commands will
 /// NOT cause this to be called, unless the game is exited to
 /// the menu system first.
-pub(crate) unsafe fn SV_Startup(svs: &mut ServerStatic) {
+pub(crate) unsafe fn SV_Startup(svs: &mut ServerStatic) -> ComResult<()> {
     if svs.initialized {
-        com_error!(ERR_FATAL as c_int, c!("SV_Startup: svs.initialized"));
+        return com_err!(ERR_FATAL as c_int, c!("SV_Startup: svs.initialized"));
     }
-    SV_BoundMaxClients(1);
+    SV_BoundMaxClients(1)?;
 
     svs.clients = (0..maxclients()).map(|_| Client::default()).collect();
     svs.snapshotEntities = vec![std::mem::zeroed(); num_snapshot_entities() as usize];
     svs.initialized = true;
 
-    Cvar_Set(c!("sv_running"), c!("1"));
+    Cvar_Set(c!("sv_running"), c!("1"))?;
+    Ok(())
 }
 
-pub(crate) unsafe fn SV_ChangeMaxClients(svs: &mut ServerStatic) {
+pub(crate) unsafe fn SV_ChangeMaxClients(svs: &mut ServerStatic) -> ComResult<()> {
     // get the highest client number in use
     let mut count: c_int = 0;
     for i in 0..sv_maxclients.get().integer() {
@@ -236,10 +241,10 @@ pub(crate) unsafe fn SV_ChangeMaxClients(svs: &mut ServerStatic) {
 
     let oldMaxClients = sv_maxclients.get().integer();
     // never go below the highest client number in use
-    SV_BoundMaxClients(count);
+    SV_BoundMaxClients(count)?;
     // if still the same
     if sv_maxclients.get().integer() == oldMaxClients {
-        return;
+        return Ok(());
     }
 
     // move the connected clients to the new slots
@@ -253,6 +258,7 @@ pub(crate) unsafe fn SV_ChangeMaxClients(svs: &mut ServerStatic) {
 
     // allocate new snapshot entities
     svs.snapshotEntities = vec![std::mem::zeroed(); num_snapshot_entities() as usize];
+    Ok(())
 }
 
 /// Wipe the level (the C frees the configstrings and zeroes sv).
@@ -261,15 +267,16 @@ pub(crate) fn SV_ClearServer(sv: &mut Server) {
 }
 
 /// touch the cgame.vm so that a pure client can load it if it's in a seperate pk3
-pub(crate) unsafe fn SV_TouchCGame() {
+pub(crate) unsafe fn SV_TouchCGame() -> ComResult<()> {
     let mut f: fileHandle_t = 0;
     let mut filename = [0 as c_char; MAX_QPATH as usize];
 
     com_sprintf!(filename.as_mut_ptr(), filename.len() as c_int, c!("vm/%s.qvm"), c!("cgame"));
-    FS_FOpenFileRead(filename.as_ptr(), &mut f, 0);
+    FS_FOpenFileRead(filename.as_ptr(), &mut f, 0)?;
     if f != 0 {
-        FS_FCloseFile(f);
+        FS_FCloseFile(f)?;
     }
+    Ok(())
 }
 
 /// Change the server to a new map, taking all connected
@@ -301,11 +308,11 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) -> ComResult<
     // init client structures and svs.numSnapshotEntities
     let st = state();
     if Cvar_VariableValue(c!("sv_running")) == 0.0 {
-        SV_Startup(&mut st.svs);
+        SV_Startup(&mut st.svs)?;
     } else {
         // check for maxclients change
         if sv_maxclients.get().modified() {
-            SV_ChangeMaxClients(&mut st.svs);
+            SV_ChangeMaxClients(&mut st.svs)?;
         }
     }
 
@@ -322,7 +329,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) -> ComResult<
 
     // set nextmap to the same map, but it may be overriden
     // by the game startup or another console command
-    Cvar_Set(c!("nextmap"), c!("map_restart 0"));
+    Cvar_Set(c!("nextmap"), c!("map_restart 0"))?;
     //	Cvar_Set( "nextmap", va("map %s", server) );
 
     // wipe the entire per-level structure
@@ -330,31 +337,31 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) -> ComResult<
     st.sv.configstrings = vec![CString::default(); MAX_CONFIGSTRINGS as usize];
 
     // make sure we are not paused
-    Cvar_Set(c!("cl_paused"), c!("0"));
+    Cvar_Set(c!("cl_paused"), c!("0"))?;
 
     // get a new checksum feed and restart the file system
-    srand(Com_Milliseconds() as u32);
+    srand(Com_Milliseconds()? as u32);
     let r1 = rand();
     let r2 = rand();
-    st.sv.checksumFeed = ((r1 << 16) ^ r2) ^ Com_Milliseconds();
+    st.sv.checksumFeed = ((r1 << 16) ^ r2) ^ Com_Milliseconds()?;
     FS_Restart(st.sv.checksumFeed)?;
 
     CM_LoadMap(va!(c!("maps/%s.bsp"), server), 0, &mut checksum)?;
 
     // set serverinfo visible name
-    Cvar_Set(c!("mapname"), server);
+    Cvar_Set(c!("mapname"), server)?;
 
-    Cvar_Set(c!("sv_mapChecksum"), va!(c!("%i"), checksum));
+    Cvar_Set(c!("sv_mapChecksum"), va!(c!("%i"), checksum))?;
 
     // serverid should be different each time
     let sv = &mut st.sv;
     sv.serverId = com_frameTime;
     sv.restartedServerId = sv.serverId; // I suppose the init here is just to be safe
     sv.checksumFeedServerId = sv.serverId;
-    Cvar_Set(c!("sv_serverid"), va!(c!("%i"), sv.serverId));
+    Cvar_Set(c!("sv_serverid"), va!(c!("%i"), sv.serverId))?;
 
     // clear physics interaction links
-    SV_ClearWorld();
+    SV_ClearWorld()?;
 
     // media configstring setting should be done during
     // the loading stage, so connected clients don't have
@@ -428,28 +435,28 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) -> ComResult<
         // the server sends these to the clients so they will only
         // load pk3s also loaded at the server
         let mut p = FS_LoadedPakChecksums();
-        Cvar_Set(c!("sv_paks"), p);
+        Cvar_Set(c!("sv_paks"), p)?;
         if strlen(p) == 0 {
             com_printf!(c!("WARNING: sv_pure set but no PK3 files loaded\n"));
         }
         p = FS_LoadedPakNames();
-        Cvar_Set(c!("sv_pakNames"), p);
+        Cvar_Set(c!("sv_pakNames"), p)?;
 
         // if a dedicated pure server we need to touch the cgame because it could be in a
         // seperate pk3 file and the client will need to load the latest cgame.qvm
         if com_dedicated.get().integer() != 0 {
-            SV_TouchCGame();
+            SV_TouchCGame()?;
         }
     } else {
-        Cvar_Set(c!("sv_paks"), c!(""));
-        Cvar_Set(c!("sv_pakNames"), c!(""));
+        Cvar_Set(c!("sv_paks"), c!(""))?;
+        Cvar_Set(c!("sv_pakNames"), c!(""))?;
     }
     // the server sends these to the clients so they can figure
     // out which pk3s should be auto-downloaded
     let mut p = FS_ReferencedPakChecksums();
-    Cvar_Set(c!("sv_referencedPaks"), p);
+    Cvar_Set(c!("sv_referencedPaks"), p)?;
     p = FS_ReferencedPakNames();
-    Cvar_Set(c!("sv_referencedPakNames"), p);
+    Cvar_Set(c!("sv_referencedPakNames"), p)?;
 
     // save systeminfo and serverinfo strings
     let mut systemInfo = vec![0 as c_char; 16384];
@@ -494,56 +501,56 @@ pub unsafe fn SV_Init() -> ComResult<()> {
     SV_AddOperatorCommands();
 
     // serverinfo vars
-    Cvar_Get(c!("dmflags"), c!("0"), CVAR_SERVERINFO);
-    Cvar_Get(c!("fraglimit"), c!("20"), CVAR_SERVERINFO);
-    Cvar_Get(c!("timelimit"), c!("0"), CVAR_SERVERINFO);
-    sv_gametype.set(CvarRef::from_ptr(Cvar_Get(c!("g_gametype"), c!("0"), CVAR_SERVERINFO | CVAR_LATCH)));
-    Cvar_Get(c!("sv_keywords"), c!(""), CVAR_SERVERINFO);
-    Cvar_Get(c!("protocol"), va!(c!("%i"), PROTOCOL_VERSION), CVAR_SERVERINFO | CVAR_ROM);
-    sv_mapname.set(CvarRef::from_ptr(Cvar_Get(c!("mapname"), c!("nomap"), CVAR_SERVERINFO | CVAR_ROM)));
-    sv_privateClients.set(CvarRef::from_ptr(Cvar_Get(c!("sv_privateClients"), c!("0"), CVAR_SERVERINFO)));
-    sv_hostname.set(CvarRef::from_ptr(Cvar_Get(c!("sv_hostname"), c!("noname"), CVAR_SERVERINFO | CVAR_ARCHIVE)));
-    sv_maxclients.set(CvarRef::from_ptr(Cvar_Get(c!("sv_maxclients"), c!("8"), CVAR_SERVERINFO | CVAR_LATCH)));
+    Cvar_Get(c!("dmflags"), c!("0"), CVAR_SERVERINFO)?;
+    Cvar_Get(c!("fraglimit"), c!("20"), CVAR_SERVERINFO)?;
+    Cvar_Get(c!("timelimit"), c!("0"), CVAR_SERVERINFO)?;
+    sv_gametype.set(CvarRef::from_ptr(Cvar_Get(c!("g_gametype"), c!("0"), CVAR_SERVERINFO | CVAR_LATCH)?));
+    Cvar_Get(c!("sv_keywords"), c!(""), CVAR_SERVERINFO)?;
+    Cvar_Get(c!("protocol"), va!(c!("%i"), PROTOCOL_VERSION), CVAR_SERVERINFO | CVAR_ROM)?;
+    sv_mapname.set(CvarRef::from_ptr(Cvar_Get(c!("mapname"), c!("nomap"), CVAR_SERVERINFO | CVAR_ROM)?));
+    sv_privateClients.set(CvarRef::from_ptr(Cvar_Get(c!("sv_privateClients"), c!("0"), CVAR_SERVERINFO)?));
+    sv_hostname.set(CvarRef::from_ptr(Cvar_Get(c!("sv_hostname"), c!("noname"), CVAR_SERVERINFO | CVAR_ARCHIVE)?));
+    sv_maxclients.set(CvarRef::from_ptr(Cvar_Get(c!("sv_maxclients"), c!("8"), CVAR_SERVERINFO | CVAR_LATCH)?));
 
-    sv_maxRate.set(CvarRef::from_ptr(Cvar_Get(c!("sv_maxRate"), c!("0"), CVAR_ARCHIVE | CVAR_SERVERINFO)));
-    sv_minPing.set(CvarRef::from_ptr(Cvar_Get(c!("sv_minPing"), c!("0"), CVAR_ARCHIVE | CVAR_SERVERINFO)));
-    sv_maxPing.set(CvarRef::from_ptr(Cvar_Get(c!("sv_maxPing"), c!("0"), CVAR_ARCHIVE | CVAR_SERVERINFO)));
-    sv_floodProtect.set(CvarRef::from_ptr(Cvar_Get(c!("sv_floodProtect"), c!("1"), CVAR_ARCHIVE | CVAR_SERVERINFO)));
+    sv_maxRate.set(CvarRef::from_ptr(Cvar_Get(c!("sv_maxRate"), c!("0"), CVAR_ARCHIVE | CVAR_SERVERINFO)?));
+    sv_minPing.set(CvarRef::from_ptr(Cvar_Get(c!("sv_minPing"), c!("0"), CVAR_ARCHIVE | CVAR_SERVERINFO)?));
+    sv_maxPing.set(CvarRef::from_ptr(Cvar_Get(c!("sv_maxPing"), c!("0"), CVAR_ARCHIVE | CVAR_SERVERINFO)?));
+    sv_floodProtect.set(CvarRef::from_ptr(Cvar_Get(c!("sv_floodProtect"), c!("1"), CVAR_ARCHIVE | CVAR_SERVERINFO)?));
 
     // systeminfo
-    Cvar_Get(c!("sv_cheats"), c!("1"), CVAR_SYSTEMINFO | CVAR_ROM);
-    sv_serverid.set(CvarRef::from_ptr(Cvar_Get(c!("sv_serverid"), c!("0"), CVAR_SYSTEMINFO | CVAR_ROM)));
+    Cvar_Get(c!("sv_cheats"), c!("1"), CVAR_SYSTEMINFO | CVAR_ROM)?;
+    sv_serverid.set(CvarRef::from_ptr(Cvar_Get(c!("sv_serverid"), c!("0"), CVAR_SYSTEMINFO | CVAR_ROM)?));
     // #ifndef DLL_ONLY: the build never defines it
-    sv_pure.set(CvarRef::from_ptr(Cvar_Get(c!("sv_pure"), c!("1"), CVAR_SYSTEMINFO)));
-    Cvar_Get(c!("sv_paks"), c!(""), CVAR_SYSTEMINFO | CVAR_ROM);
-    Cvar_Get(c!("sv_pakNames"), c!(""), CVAR_SYSTEMINFO | CVAR_ROM);
-    Cvar_Get(c!("sv_referencedPaks"), c!(""), CVAR_SYSTEMINFO | CVAR_ROM);
-    Cvar_Get(c!("sv_referencedPakNames"), c!(""), CVAR_SYSTEMINFO | CVAR_ROM);
+    sv_pure.set(CvarRef::from_ptr(Cvar_Get(c!("sv_pure"), c!("1"), CVAR_SYSTEMINFO)?));
+    Cvar_Get(c!("sv_paks"), c!(""), CVAR_SYSTEMINFO | CVAR_ROM)?;
+    Cvar_Get(c!("sv_pakNames"), c!(""), CVAR_SYSTEMINFO | CVAR_ROM)?;
+    Cvar_Get(c!("sv_referencedPaks"), c!(""), CVAR_SYSTEMINFO | CVAR_ROM)?;
+    Cvar_Get(c!("sv_referencedPakNames"), c!(""), CVAR_SYSTEMINFO | CVAR_ROM)?;
 
     // server vars
-    sv_rconPassword.set(CvarRef::from_ptr(Cvar_Get(c!("rconPassword"), c!(""), CVAR_TEMP)));
-    sv_privatePassword.set(CvarRef::from_ptr(Cvar_Get(c!("sv_privatePassword"), c!(""), CVAR_TEMP)));
-    sv_fps.set(CvarRef::from_ptr(Cvar_Get(c!("sv_fps"), c!("20"), CVAR_TEMP)));
-    sv_timeout.set(CvarRef::from_ptr(Cvar_Get(c!("sv_timeout"), c!("200"), CVAR_TEMP)));
-    sv_zombietime.set(CvarRef::from_ptr(Cvar_Get(c!("sv_zombietime"), c!("2"), CVAR_TEMP)));
-    Cvar_Get(c!("nextmap"), c!(""), CVAR_TEMP);
+    sv_rconPassword.set(CvarRef::from_ptr(Cvar_Get(c!("rconPassword"), c!(""), CVAR_TEMP)?));
+    sv_privatePassword.set(CvarRef::from_ptr(Cvar_Get(c!("sv_privatePassword"), c!(""), CVAR_TEMP)?));
+    sv_fps.set(CvarRef::from_ptr(Cvar_Get(c!("sv_fps"), c!("20"), CVAR_TEMP)?));
+    sv_timeout.set(CvarRef::from_ptr(Cvar_Get(c!("sv_timeout"), c!("200"), CVAR_TEMP)?));
+    sv_zombietime.set(CvarRef::from_ptr(Cvar_Get(c!("sv_zombietime"), c!("2"), CVAR_TEMP)?));
+    Cvar_Get(c!("nextmap"), c!(""), CVAR_TEMP)?;
 
-    sv_allowDownload.set(CvarRef::from_ptr(Cvar_Get(c!("sv_allowDownload"), c!("0"), CVAR_SERVERINFO)));
-    sv_master[0].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master1"), MASTER_SERVER_NAME.as_ptr() as *const c_char, 0)));
-    sv_master[1].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master2"), c!(""), CVAR_ARCHIVE)));
-    sv_master[2].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master3"), c!(""), CVAR_ARCHIVE)));
-    sv_master[3].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master4"), c!(""), CVAR_ARCHIVE)));
-    sv_master[4].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master5"), c!(""), CVAR_ARCHIVE)));
-    sv_reconnectlimit.set(CvarRef::from_ptr(Cvar_Get(c!("sv_reconnectlimit"), c!("3"), 0)));
-    sv_showloss.set(CvarRef::from_ptr(Cvar_Get(c!("sv_showloss"), c!("0"), 0)));
-    sv_padPackets.set(CvarRef::from_ptr(Cvar_Get(c!("sv_padPackets"), c!("0"), 0)));
-    sv_killserver.set(CvarRef::from_ptr(Cvar_Get(c!("sv_killserver"), c!("0"), 0)));
-    sv_mapChecksum.set(CvarRef::from_ptr(Cvar_Get(c!("sv_mapChecksum"), c!(""), CVAR_ROM)));
-    sv_lanForceRate.set(CvarRef::from_ptr(Cvar_Get(c!("sv_lanForceRate"), c!("1"), CVAR_ARCHIVE)));
-    sv_strictAuth.set(CvarRef::from_ptr(Cvar_Get(c!("sv_strictAuth"), c!("1"), CVAR_ARCHIVE)));
+    sv_allowDownload.set(CvarRef::from_ptr(Cvar_Get(c!("sv_allowDownload"), c!("0"), CVAR_SERVERINFO)?));
+    sv_master[0].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master1"), MASTER_SERVER_NAME.as_ptr() as *const c_char, 0)?));
+    sv_master[1].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master2"), c!(""), CVAR_ARCHIVE)?));
+    sv_master[2].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master3"), c!(""), CVAR_ARCHIVE)?));
+    sv_master[3].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master4"), c!(""), CVAR_ARCHIVE)?));
+    sv_master[4].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master5"), c!(""), CVAR_ARCHIVE)?));
+    sv_reconnectlimit.set(CvarRef::from_ptr(Cvar_Get(c!("sv_reconnectlimit"), c!("3"), 0)?));
+    sv_showloss.set(CvarRef::from_ptr(Cvar_Get(c!("sv_showloss"), c!("0"), 0)?));
+    sv_padPackets.set(CvarRef::from_ptr(Cvar_Get(c!("sv_padPackets"), c!("0"), 0)?));
+    sv_killserver.set(CvarRef::from_ptr(Cvar_Get(c!("sv_killserver"), c!("0"), 0)?));
+    sv_mapChecksum.set(CvarRef::from_ptr(Cvar_Get(c!("sv_mapChecksum"), c!(""), CVAR_ROM)?));
+    sv_lanForceRate.set(CvarRef::from_ptr(Cvar_Get(c!("sv_lanForceRate"), c!("1"), CVAR_ARCHIVE)?));
+    sv_strictAuth.set(CvarRef::from_ptr(Cvar_Get(c!("sv_strictAuth"), c!("1"), CVAR_ARCHIVE)?));
 
     // initialize bot cvars so they are listed and can be set before loading the botlib
-    SV_BotInitCvars();
+    SV_BotInitCvars()?;
 
     // init the botlib here because we need the pre-compiler in the UI
     SV_BotInitBotLib();
@@ -568,7 +575,7 @@ pub(crate) unsafe fn SV_FinalMessage(message: *mut c_char) -> ComResult<()> {
                 // force a snapshot to be sent
                 let st = state();
                 st.svs.clients[i].nextSnapshotTime = -1;
-                SV_SendClientSnapshot(st, i);
+                SV_SendClientSnapshot(st, i)?;
             }
         }
     }
@@ -589,7 +596,7 @@ pub unsafe fn SV_Shutdown(finalmsg: *mut c_char) -> ComResult<()> {
     }
 
     SV_RemoveOperatorCommands();
-    SV_MasterShutdown(state());
+    SV_MasterShutdown(state())?;
     SV_ShutdownGameProgs()?;
 
     // free current level
@@ -599,8 +606,8 @@ pub unsafe fn SV_Shutdown(finalmsg: *mut c_char) -> ComResult<()> {
     // free server static data
     st.svs = ServerStatic::new();
 
-    Cvar_Set(c!("sv_running"), c!("0"));
-    Cvar_Set(c!("ui_singlePlayerActive"), c!("0"));
+    Cvar_Set(c!("sv_running"), c!("0"))?;
+    Cvar_Set(c!("ui_singlePlayerActive"), c!("0"))?;
 
     com_printf!(c!("---------------------------\n"));
 

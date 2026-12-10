@@ -31,6 +31,7 @@
 //! Copyright (C) 1999-2005 Id Software, Inc.
 
 use crate::cl_main::client;
+use q3shared::com_err;
 use q3shared::error::{ComResult, OrRaise};
 use std::ffi::{c_char, c_int, c_long, c_uint, c_void};
 
@@ -173,22 +174,23 @@ unsafe fn scaled_time() -> f32 {
     CL_ScaledMilliseconds() as f32 * com_timescale.get().value()
 }
 
-pub unsafe extern "C-unwind" fn CIN_CloseAllVideos() {
+pub unsafe fn CIN_CloseAllVideos() -> ComResult<()> {
     let s = CIN.get();
     for i in 0..MAX_VIDEO_HANDLES {
         if s.cinTable[i as usize].fileName[0] != 0 {
-            stop_cinematic(s, i);
+            stop_cinematic(s, i)?;
         }
     }
+    Ok(())
 }
 
-pub unsafe fn CIN_HandleForVideo(s: &mut Cinematics) -> c_int {
+pub unsafe fn CIN_HandleForVideo(s: &mut Cinematics) -> ComResult<c_int> {
     for i in 0..MAX_VIDEO_HANDLES {
         if s.cinTable[i as usize].fileName[0] == 0 {
-            return i;
+            return Ok(i);
         }
     }
-    com_error!(ERR_DROP as c_int, c!("CIN_HandleForVideo: none free"));
+    return com_err!(ERR_DROP as c_int, c!("CIN_HandleForVideo: none free"));
 }
 
 /// readQuadInfo: the picture's size
@@ -205,49 +207,50 @@ unsafe fn readQuadInfo(s: &mut Cinematics, fo: usize) {
     c.CIN_HEIGHT = s.roq.ysize as c_int;
 }
 
-pub unsafe fn RoQReset(s: &mut Cinematics) {
+pub unsafe fn RoQReset(s: &mut Cinematics) -> ComResult<()> {
     if s.currentHandle < 0 {
-        return;
+        return Ok(());
     }
     let c = cur(s);
 
-    FS_FCloseFile((*c).iFile);
-    FS_FOpenFileRead((*c).fileName.as_ptr(), addr_of_mut!((*c).iFile), QTRUE);
+    FS_FCloseFile((*c).iFile)?;
+    FS_FOpenFileRead((*c).fileName.as_ptr(), addr_of_mut!((*c).iFile), QTRUE)?;
     // (id's Sys_StreamedRead, which on Unix is this FS_Read)
-    FS_Read(s.file.as_mut_ptr() as *mut c_void, 16, (*c).iFile);
+    FS_Read(s.file.as_mut_ptr() as *mut c_void, 16, (*c).iFile)?;
     RoQ_init(s);
     (*c).status = FMV_LOOPED;
+    Ok(())
 }
 
 /// The end-of-file check RoQInterrupt makes twice: true when the video
 /// has been read to its end (and has been reset, ended or held).
-unsafe fn RoQ_atEnd(s: &mut Cinematics, c: *mut cin_cache) -> bool {
+unsafe fn RoQ_atEnd(s: &mut Cinematics, c: *mut cin_cache) -> ComResult<bool> {
     if (*c).RoQPlayed >= (*c).ROQSize {
         if (*c).holdAtEnd == QFALSE as qboolean {
             if (*c).looping != 0 {
-                RoQReset(s);
+                RoQReset(s)?;
             } else {
                 (*c).status = FMV_EOF;
             }
         } else {
             (*c).status = FMV_IDLE;
         }
-        return true;
+        return Ok(true);
     }
-    false
+    Ok(false)
 }
 
-pub unsafe fn RoQInterrupt(s: &mut Cinematics) {
+pub unsafe fn RoQInterrupt(s: &mut Cinematics) -> ComResult<()> {
     if s.currentHandle < 0 {
-        return;
+        return Ok(());
     }
     let c = cur(s);
 
     // the frame and the next chunk's header, at most sizeof(s.cin.file)
     let want = ((*c).RoQFrameSize as usize + 8).min(FILE_SIZE);
-    FS_Read(s.file.as_mut_ptr() as *mut c_void, want as c_int, (*c).iFile);
-    if RoQ_atEnd(s, c) {
-        return;
+    FS_Read(s.file.as_mut_ptr() as *mut c_void, want as c_int, (*c).iFile)?;
+    if RoQ_atEnd(s, c)? {
+        return Ok(());
     }
 
     // the chunk's data: s.file[fo..]
@@ -285,7 +288,7 @@ pub unsafe fn RoQInterrupt(s: &mut Cinematics) {
             ZA_SOUND_STEREO => {
                 if (*c).silent == 0 {
                     if (*c).numQuads == -1 {
-                        S_Update();
+                        S_Update()?;
                         S_RawSamplesStartNow();
                     }
                     let n = ((*c).RoQFrameSize as usize).min(data.len()).min(32768);
@@ -321,15 +324,15 @@ pub unsafe fn RoQInterrupt(s: &mut Cinematics) {
         //
         // read in next frame data
         //
-        if RoQ_atEnd(s, c) {
-            return;
+        if RoQ_atEnd(s, c)? {
+            return Ok(());
         }
 
         fo = fo.wrapping_add((*c).RoQFrameSize as usize);
         if fo > FILE_SIZE || FILE_SIZE - fo < 8 {
             // the header is past s.cin.file's end
             (*c).status = FMV_EOF;
-            return;
+            return Ok(());
         }
         let f = |i: usize| s.file[fo + i] as c_int;
         (*c).roq_id = (f(0) + f(1) * 256) as c_uint;
@@ -342,9 +345,9 @@ pub unsafe fn RoQInterrupt(s: &mut Cinematics) {
             com_dprintf!(c!("roq_size>65536||roq_id==0x1084\n"));
             (*c).status = FMV_EOF;
             if (*c).looping != 0 {
-                RoQReset(s);
+                RoQReset(s)?;
             }
-            return;
+            return Ok(());
         }
         if (*c).inMemory != 0 && (*c).status != FMV_EOF {
             (*c).inMemory -= 1;
@@ -357,6 +360,7 @@ pub unsafe fn RoQInterrupt(s: &mut Cinematics) {
     // one more frame hits the dust
     //
     (*c).RoQPlayed = (*c).RoQPlayed.wrapping_add((*c).RoQFrameSize.wrapping_add(8) as c_long);
+    Ok(())
 }
 
 pub unsafe fn RoQ_init(s: &mut Cinematics) {
@@ -384,21 +388,21 @@ pub unsafe fn RoQ_init(s: &mut Cinematics) {
     // end of the function anyway
 }
 
-pub unsafe fn RoQShutdown(s: &mut Cinematics) {
+pub unsafe fn RoQShutdown(s: &mut Cinematics) -> ComResult<()> {
     let c = cur(s);
 
     if (*c).buf.is_none() {
-        return;
+        return Ok(());
     }
 
     if (*c).status == FMV_IDLE {
-        return;
+        return Ok(());
     }
     com_dprintf!(c!("finished cinematic\n"));
     (*c).status = FMV_IDLE;
 
     if (*c).iFile != 0 {
-        FS_FCloseFile((*c).iFile);
+        FS_FCloseFile((*c).iFile)?;
         (*c).iFile = 0;
     }
 
@@ -411,22 +415,23 @@ pub unsafe fn RoQShutdown(s: &mut Cinematics) {
         let nextmap = Cvar_VariableString(c!("nextmap"));
         if *nextmap != 0 {
             Cbuf_ExecuteText(EXEC_APPEND as c_int, va!(c!("%s\n"), nextmap));
-            Cvar_Set(c!("nextmap"), c!(""));
+            Cvar_Set(c!("nextmap"), c!(""))?;
         }
         s.CL_handle = -1;
     }
     (*c).fileName[0] = 0;
     s.currentHandle = -1;
+    Ok(())
 }
 
 /// SCR_StopCinematic
-pub unsafe fn CIN_StopCinematic(handle: c_int) -> e_status {
-    stop_cinematic(CIN.get(), handle)
+pub unsafe fn CIN_StopCinematic(handle: c_int) -> ComResult<e_status> {
+    Ok(stop_cinematic(CIN.get(), handle)?)
 }
 
-unsafe fn stop_cinematic(s: &mut Cinematics, handle: c_int) -> e_status {
+unsafe fn stop_cinematic(s: &mut Cinematics, handle: c_int) -> ComResult<e_status> {
     if handle < 0 || handle >= MAX_VIDEO_HANDLES || s.cinTable[handle as usize].status == FMV_EOF {
-        return FMV_EOF;
+        return Ok(FMV_EOF);
     }
     s.currentHandle = handle;
     let c = cur(s);
@@ -434,52 +439,52 @@ unsafe fn stop_cinematic(s: &mut Cinematics, handle: c_int) -> e_status {
     com_dprintf!(c!("trFMV::stop(), closing %s\n"), (*c).fileName.as_ptr());
 
     if (*c).buf.is_none() {
-        return FMV_EOF;
+        return Ok(FMV_EOF);
     }
 
     if (*c).alterGameState != 0 && client!().cls.state != CA_CINEMATIC {
-        return (*c).status;
+        return Ok((*c).status);
     }
     (*c).status = FMV_EOF;
-    RoQShutdown(s);
+    RoQShutdown(s)?;
 
-    FMV_EOF
+    Ok(FMV_EOF)
 }
 
 /// SCR_RunCinematic: fetch and decompress the pending frame
-pub unsafe extern "C-unwind" fn CIN_RunCinematic(handle: c_int) -> e_status {
-    run_cinematic(CIN.get(), handle)
+pub unsafe fn CIN_RunCinematic(handle: c_int) -> ComResult<e_status> {
+    Ok(run_cinematic(CIN.get(), handle)?)
 }
 
-unsafe fn run_cinematic(s: &mut Cinematics, handle: c_int) -> e_status {
+unsafe fn run_cinematic(s: &mut Cinematics, handle: c_int) -> ComResult<e_status> {
     // bk001204 - init
     let mut start: c_int;
     let thisTime: c_int;
 
     if handle < 0 || handle >= MAX_VIDEO_HANDLES || s.cinTable[handle as usize].status == FMV_EOF {
-        return FMV_EOF;
+        return Ok(FMV_EOF);
     }
 
     if s.decoding != handle {
         s.currentHandle = handle;
         s.decoding = s.currentHandle;
         s.cinTable[s.currentHandle as usize].status = FMV_EOF;
-        RoQReset(s);
+        RoQReset(s)?;
     }
 
     if s.cinTable[handle as usize].playonwalls < -1 {
-        return s.cinTable[handle as usize].status;
+        return Ok(s.cinTable[handle as usize].status);
     }
 
     s.currentHandle = handle;
     let c = cur(s);
 
     if (*c).alterGameState != 0 && client!().cls.state != CA_CINEMATIC {
-        return (*c).status;
+        return Ok((*c).status);
     }
 
     if (*c).status == FMV_IDLE {
-        return (*c).status;
+        return Ok((*c).status);
     }
 
     // we need to use CL_ScaledMilliseconds because of the smp mode calls from the renderer
@@ -492,7 +497,7 @@ unsafe fn run_cinematic(s: &mut Cinematics, handle: c_int) -> e_status {
 
     start = (*c).startTime as c_int;
     while (*c).tfps != (*c).numQuads && (*c).status == FMV_PLAY {
-        RoQInterrupt(s);
+        RoQInterrupt(s)?;
         if start as c_uint != (*c).startTime {
             // we need to use CL_ScaledMilliseconds because of the smp mode calls from the renderer
             (*c).tfps = c_ftol(((scaled_time() - (*c).startTime as f32) * 3.0f32) / 100.0f32);
@@ -508,21 +513,26 @@ unsafe fn run_cinematic(s: &mut Cinematics, handle: c_int) -> e_status {
 
     if (*c).status == FMV_EOF {
         if (*c).looping != 0 {
-            RoQReset(s);
+            RoQReset(s)?;
         } else {
-            RoQShutdown(s);
+            RoQShutdown(s)?;
         }
     }
 
     if s.currentHandle < 0 {
         // RoQShutdown ended it: the C reads s.cinTable[-1] (module doc)
-        return s.cinTable[handle as usize].status;
+        return Ok(s.cinTable[handle as usize].status);
     }
-    (*cur(s)).status
+    Ok((*cur(s)).status)
 }
 
 /// CIN_PlayCinematic for the renderer's refimport, which cannot take its
 /// error: raised.
+/// CIN_RunCinematic for refimport_t: its error is raised
+pub unsafe extern "C-unwind" fn CIN_RunCinematic_ri(handle: c_int) -> e_status {
+    CIN_RunCinematic(handle).or_raise()
+}
+
 pub unsafe extern "C-unwind" fn CIN_PlayCinematic_ri(
     arg: *const c_char,
     x: c_int,
@@ -565,7 +575,7 @@ pub unsafe fn CIN_PlayCinematic(
 
     s.roq.reset();
     s.file = [0; FILE_SIZE];
-    s.currentHandle = CIN_HandleForVideo(s);
+    s.currentHandle = CIN_HandleForVideo(s)?;
     let mut c = cur(s);
 
     s.decoding = s.currentHandle;
@@ -573,7 +583,7 @@ pub unsafe fn CIN_PlayCinematic(
     strcpy_bounded((*c).fileName.as_mut_ptr(), name.as_ptr(), MAX_OSPATH as usize);
 
     (*c).ROQSize = 0;
-    (*c).ROQSize = FS_FOpenFileRead((*c).fileName.as_ptr(), addr_of_mut!((*c).iFile), QTRUE) as c_long;
+    (*c).ROQSize = FS_FOpenFileRead((*c).fileName.as_ptr(), addr_of_mut!((*c).iFile), QTRUE)? as c_long;
 
     if (*c).ROQSize <= 0 {
         com_dprintf!(c!("play(%s), ROQSize<=0\n"), arg);
@@ -603,7 +613,7 @@ pub unsafe fn CIN_PlayCinematic(
         (*c).playonwalls = cl_inGameVideo.get().integer();
     }
 
-    FS_Read(s.file.as_mut_ptr() as *mut c_void, 16, (*c).iFile);
+    FS_Read(s.file.as_mut_ptr() as *mut c_void, 16, (*c).iFile)?;
 
     RoQID = (s.file[0] as c_int + s.file[1] as c_int * 256) as u16;
     if RoQID == 0x1084 {
@@ -624,7 +634,7 @@ pub unsafe fn CIN_PlayCinematic(
     }
     com_dprintf!(c!("trFMV::play(), invalid RoQ ID\n"));
 
-    RoQShutdown(s);
+    RoQShutdown(s)?;
     Ok(-1)
 }
 
@@ -715,12 +725,12 @@ pub unsafe fn CL_PlayCinematic_f() -> ComResult<()> {
 
     S_StopAllSounds()?;
 
-    let handle = CIN_PlayCinematic(arg, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, bits);
+    let handle = CIN_PlayCinematic(arg, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, bits)?;
     let s = CIN.get();
-    s.CL_handle = handle?;
+    s.CL_handle = handle;
     if s.CL_handle >= 0 {
         loop {
-            scr_run_cinematic(s);
+            scr_run_cinematic(s)?;
             // wait for first frame (load codebook and sound); the C reads
             // s.cinTable[-1] once the video has ended (module doc)
             if !(0..MAX_VIDEO_HANDLES).contains(&s.currentHandle) {
@@ -742,20 +752,21 @@ pub unsafe fn SCR_DrawCinematic() {
     }
 }
 
-pub unsafe fn SCR_RunCinematic() {
+pub unsafe fn SCR_RunCinematic() -> ComResult<()> {
     scr_run_cinematic(CIN.get())
 }
 
-unsafe fn scr_run_cinematic(s: &mut Cinematics) {
+unsafe fn scr_run_cinematic(s: &mut Cinematics) -> ComResult<()> {
     if s.CL_handle >= 0 && s.CL_handle < MAX_VIDEO_HANDLES {
-        run_cinematic(s, s.CL_handle);
+        run_cinematic(s, s.CL_handle)?;
     }
+    Ok(())
 }
 
 pub unsafe fn SCR_StopCinematic() -> ComResult<()> {
     let s = CIN.get();
     if s.CL_handle >= 0 && s.CL_handle < MAX_VIDEO_HANDLES {
-        stop_cinematic(s, s.CL_handle);
+        stop_cinematic(s, s.CL_handle)?;
         S_StopAllSounds()?;
         s.CL_handle = -1;
     }

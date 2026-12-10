@@ -2,7 +2,7 @@
 //! null_input.c, null_snddma.c): no client, no input, no sound, no window.
 //! The null client is what makes this the dedicated server (`DEDICATED`).
 
-use q3shared::error::ComResult;
+use q3shared::error::{ComResult, OrRaise};
 use std::ffi::{c_char, c_int, c_uint};
 
 use q3shared::cvar::{CvarCell, CvarRef};
@@ -20,7 +20,9 @@ impl q3host::Client for NullClient {
         true
     }
     unsafe fn init(&self) -> ComResult<()> {
-        CL_SHOWNET.set(CvarRef::from_ptr(qcommon::cvar::Cvar_Get(c"cl_shownet".as_ptr(), c"0".as_ptr(), CVAR_TEMP)));
+        CL_SHOWNET.set(CvarRef::from_ptr(
+            qcommon::cvar::Cvar_Get(c"cl_shownet".as_ptr(), c"0".as_ptr(), CVAR_TEMP).or_raise(),
+        ));
         Ok(())
     }
     unsafe fn shutdown(&self) -> ComResult<()> {
@@ -51,7 +53,9 @@ impl q3host::Client for NullClient {
     unsafe fn mouse_event(&self, _dx: c_int, _dy: c_int, _time: c_int) -> ComResult<()> {
         Ok(())
     }
-    unsafe fn joystick_event(&self, _axis: c_int, _value: c_int, _time: c_int) {}
+    unsafe fn joystick_event(&self, _axis: c_int, _value: c_int, _time: c_int) -> ComResult<()> {
+        Ok(())
+    }
     unsafe fn packet_event(&self, _from: netadr_t, _msg: *mut msg_t) -> ComResult<()> {
         Ok(())
     }
@@ -68,11 +72,15 @@ impl q3host::Client for NullClient {
     unsafe fn shutdown_ui(&self) -> ComResult<()> {
         Ok(())
     }
-    unsafe fn cin_close_all_videos(&self) {}
+    unsafe fn cin_close_all_videos(&self) -> ComResult<()> {
+        Ok(())
+    }
     unsafe fn ui_uses_unique_cd_key(&self) -> ComResult<bool> {
         Ok(false)
     }
-    unsafe fn key_write_bindings(&self, _f: fileHandle_t) {}
+    unsafe fn key_write_bindings(&self, _f: fileHandle_t) -> ComResult<()> {
+        Ok(())
+    }
     unsafe fn game_command(&self) -> ComResult<bool> {
         Ok(false)
     }

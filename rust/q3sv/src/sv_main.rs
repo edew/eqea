@@ -192,18 +192,18 @@ pub(crate) const HEARTBEAT_GAME: *const c_char = c!("QuakeArena-1");
 /// We will also have a heartbeat sent when a server
 /// changes from empty to non-empty, and full to non-full,
 /// but not on every player enter or exit.
-pub(crate) unsafe fn SV_MasterHeartbeat(st: &mut ServerState) {
+pub(crate) unsafe fn SV_MasterHeartbeat(st: &mut ServerState) -> ComResult<()> {
     let adr = st.master_adr.as_mut_ptr();
     let svs = &mut st.svs;
 
     // "dedicated 1" is for lan play, "dedicated 2" is for inet public play
     if com_dedicated.try_get().is_none() || com_dedicated.get().integer() != 2 {
-        return; // only dedicated servers send heartbeats
+        return Ok(()); // only dedicated servers send heartbeats
     }
 
     // if not time yet, don't send anything
     if svs.time < svs.nextHeartbeatTime {
-        return;
+        return Ok(());
     }
     svs.nextHeartbeatTime = svs.time.wrapping_add(HEARTBEAT_MSEC);
 
@@ -225,7 +225,7 @@ pub(crate) unsafe fn SV_MasterHeartbeat(st: &mut ServerState) {
                 // if the address failed to resolve, clear it
                 // so we don't take repeated dns hits
                 com_printf!(c!("Couldn't resolve address: %s\n"), m.string_ptr());
-                Cvar_Set(m.name().as_ptr(), c!(""));
+                Cvar_Set(m.name().as_ptr(), c!(""))?;
                 m.set_modified(false);
                 continue;
             }
@@ -249,20 +249,22 @@ pub(crate) unsafe fn SV_MasterHeartbeat(st: &mut ServerState) {
         // ever incompatably changes
         net_out_of_band_print!(NS_SERVER, *adr.add(i), c!("heartbeat %s\n"), HEARTBEAT_GAME);
     }
+    Ok(())
 }
 
 /// Informs all masters that this server is going down
-pub(crate) unsafe fn SV_MasterShutdown(st: &mut ServerState) {
+pub(crate) unsafe fn SV_MasterShutdown(st: &mut ServerState) -> ComResult<()> {
     // send a hearbeat right now
     st.svs.nextHeartbeatTime = -9999;
-    SV_MasterHeartbeat(st);
+    SV_MasterHeartbeat(st)?;
 
     // send it again to minimize chance of drops
     st.svs.nextHeartbeatTime = -9999;
-    SV_MasterHeartbeat(st);
+    SV_MasterHeartbeat(st)?;
 
     // when the master tries to poll the server, it won't respond, so
     // it will be removed from the list
+    Ok(())
 }
 
 /*
@@ -414,7 +416,7 @@ pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: &mut msg_t) -> ComR
     let mut remaining = [0 as c_char; 1024];
 
     // TTimo - https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=534
-    let time = Com_Milliseconds() as u32;
+    let time = Com_Milliseconds()? as u32;
     let st = state();
     if time < st.rcon_lasttime.wrapping_add(500) {
         return Ok(());
@@ -474,13 +476,13 @@ pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: &mut msg_t) -> ComR
 /// connectionless packets.
 pub(crate) unsafe fn SV_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) -> ComResult<()> {
     MSG_BeginReadingOOB(msg);
-    MSG_ReadLong(msg); // skip the -1 marker
+    MSG_ReadLong(msg)?; // skip the -1 marker
 
     if Q_strncmp(c!("connect"), (*msg).data.add(4) as *const c_char, 7) == 0 {
         Huff_Decompress(msg, 12);
     }
 
-    let s = MSG_ReadStringLine(msg);
+    let s = MSG_ReadStringLine(msg)?;
     Cmd_TokenizeString(s);
 
     let c = Cmd_Argv(0);
@@ -491,7 +493,7 @@ pub(crate) unsafe fn SV_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) ->
     } else if Q_stricmp(c, c!("getinfo")) == 0 {
         SVC_Info(state(), from);
     } else if Q_stricmp(c, c!("getchallenge")) == 0 {
-        SV_GetChallenge(state(), from);
+        SV_GetChallenge(state(), from)?;
     } else if Q_stricmp(c, c!("connect")) == 0 {
         SV_DirectConnect(from)?;
     } else if Q_stricmp(c, c!("ipAuthorize")) == 0 {
@@ -521,8 +523,8 @@ pub unsafe fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) -> ComResult<()> {
     // read the qport out of the message so we can fix up
     // stupid address translating routers
     MSG_BeginReadingOOB(msg);
-    MSG_ReadLong(msg); // sequence number
-    let qport = MSG_ReadShort(msg) & 0xffff;
+    MSG_ReadLong(msg)?; // sequence number
+    let qport = MSG_ReadShort(msg)? & 0xffff;
 
     // find which client the message is from
     for i in 0..maxclients() {
@@ -550,7 +552,7 @@ pub unsafe fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) -> ComResult<()> {
         }
 
         // make sure it is a valid, in sequence packet
-        if SV_Netchan_Process(c, msg) != 0 {
+        if SV_Netchan_Process(c, msg)? != 0 {
             // zombie clients still need to do the Netchan_Process
             // to make sure they don't need to retransmit the final
             // reliable message, but they don't do any other processing
@@ -652,9 +654,9 @@ pub(crate) unsafe fn SV_CheckTimeouts() -> ComResult<()> {
     Ok(())
 }
 
-pub(crate) unsafe fn SV_CheckPaused(st: &ServerState) -> c_int {
+pub(crate) unsafe fn SV_CheckPaused(st: &ServerState) -> ComResult<c_int> {
     if cl_paused.get().integer() == 0 {
-        return 0;
+        return Ok(0);
     }
 
     // only pause if there is just a single client connected
@@ -668,15 +670,15 @@ pub(crate) unsafe fn SV_CheckPaused(st: &ServerState) -> c_int {
     if count > 1 {
         // don't pause
         if sv_paused.get().integer() != 0 {
-            Cvar_Set(c!("sv_paused"), c!("0"));
+            Cvar_Set(c!("sv_paused"), c!("0"))?;
         }
-        return 0;
+        return Ok(0);
     }
 
     if sv_paused.get().integer() == 0 {
-        Cvar_Set(c!("sv_paused"), c!("1"));
+        Cvar_Set(c!("sv_paused"), c!("1"))?;
     }
-    1
+    Ok(1)
 }
 
 /// Player movement occurs as a result of packet events, which
@@ -685,7 +687,7 @@ pub unsafe fn SV_Frame(msec: c_int) -> ComResult<()> {
     // the menu kills the server with this cvar
     if sv_killserver.get().integer() != 0 {
         SV_Shutdown(c!("Server was killed.\n") as *mut c_char)?;
-        Cvar_Set(c!("sv_killserver"), c!("0"));
+        Cvar_Set(c!("sv_killserver"), c!("0"))?;
         return Ok(());
     }
 
@@ -694,13 +696,13 @@ pub unsafe fn SV_Frame(msec: c_int) -> ComResult<()> {
     }
 
     // allow pause if only the local client is connected
-    if SV_CheckPaused(state()) != 0 {
+    if SV_CheckPaused(state())? != 0 {
         return Ok(());
     }
 
     // if it isn't time for the next frame, do nothing
     if sv_fps.get().integer() < 1 {
-        Cvar_Set(c!("sv_fps"), c!("10"));
+        Cvar_Set(c!("sv_fps"), c!("10"))?;
     }
     let frameMsec = 1000 / sv_fps.get().integer();
 
@@ -787,9 +789,9 @@ pub unsafe fn SV_Frame(msec: c_int) -> ComResult<()> {
     SV_CheckTimeouts()?;
 
     // send messages back to the clients
-    SV_SendClientMessages(state());
+    SV_SendClientMessages(state())?;
 
     // send a heartbeat to the master if needed
-    SV_MasterHeartbeat(state());
+    SV_MasterHeartbeat(state())?;
     Ok(())
 }

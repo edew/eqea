@@ -88,7 +88,7 @@ pub unsafe fn CL_DeltaEntity(
     newnum: c_int,
     old: *mut entityState_t,
     unchanged: qboolean,
-) {
+) -> ComResult<()> {
     delta_entity(CLIENT.get(), msg, frame, newnum, old, unchanged)
 }
 
@@ -99,7 +99,7 @@ pub unsafe fn delta_entity(
     newnum: c_int,
     old: *mut entityState_t,
     unchanged: qboolean,
-) {
+) -> ComResult<()> {
     let state: *mut entityState_t;
 
     // save the parsed entity state into the big circular buffer so
@@ -111,14 +111,15 @@ pub unsafe fn delta_entity(
     } else {
         // a copy: `old` may be the slot being written
         let from = *old;
-        MSG_ReadDeltaEntity(msg, &from, &mut *state, newnum);
+        MSG_ReadDeltaEntity(msg, &from, &mut *state, newnum)?;
     }
 
     if (*state).number == (MAX_GENTITIES - 1) {
-        return; // entity was delta removed
+        return Ok(()); // entity was delta removed
     }
     ctx.cl.parseEntitiesNum = ctx.cl.parseEntitiesNum.wrapping_add(1);
     (*frame).numEntities += 1;
+    Ok(())
 }
 
 /// The C's "next entity of the old frame" step, repeated four times in
@@ -151,7 +152,11 @@ CL_ParsePacketEntities
 
 ==================
 */
-pub unsafe fn CL_ParsePacketEntities(msg: &mut msg_t, oldframe: *mut clSnapshot_t, newframe: *mut clSnapshot_t) {
+pub unsafe fn CL_ParsePacketEntities(
+    msg: &mut msg_t,
+    oldframe: *mut clSnapshot_t,
+    newframe: *mut clSnapshot_t,
+) -> ComResult<()> {
     let mut newnum: c_int;
     let mut oldstate: *mut entityState_t;
     let mut oldindex: c_int;
@@ -171,14 +176,14 @@ pub unsafe fn CL_ParsePacketEntities(msg: &mut msg_t, oldframe: *mut clSnapshot_
 
     loop {
         // read the entity index number
-        newnum = MSG_ReadBits(msg, GENTITYNUM_BITS);
+        newnum = MSG_ReadBits(msg, GENTITYNUM_BITS)?;
 
         if newnum == (MAX_GENTITIES - 1) {
             break;
         }
 
         if (*msg).readcount > (*msg).cursize {
-            com_error!(ERR_DROP as c_int, c!("CL_ParsePacketEntities: end of message"));
+            return com_err!(ERR_DROP as c_int, c!("CL_ParsePacketEntities: end of message"));
         }
 
         while oldnum < newnum {
@@ -186,7 +191,7 @@ pub unsafe fn CL_ParsePacketEntities(msg: &mut msg_t, oldframe: *mut clSnapshot_
             if cl_shownet.get().integer() == 3 {
                 com_printf!(c!("%3i:  unchanged: %i\n"), (*msg).readcount, oldnum);
             }
-            CL_DeltaEntity(msg, newframe, oldnum, oldstate, 1);
+            CL_DeltaEntity(msg, newframe, oldnum, oldstate, 1)?;
 
             oldindex += 1;
 
@@ -197,7 +202,7 @@ pub unsafe fn CL_ParsePacketEntities(msg: &mut msg_t, oldframe: *mut clSnapshot_
             if cl_shownet.get().integer() == 3 {
                 com_printf!(c!("%3i:  delta: %i\n"), (*msg).readcount, newnum);
             }
-            CL_DeltaEntity(msg, newframe, newnum, oldstate, 0);
+            CL_DeltaEntity(msg, newframe, newnum, oldstate, 0)?;
 
             oldindex += 1;
 
@@ -210,7 +215,7 @@ pub unsafe fn CL_ParsePacketEntities(msg: &mut msg_t, oldframe: *mut clSnapshot_
             if cl_shownet.get().integer() == 3 {
                 com_printf!(c!("%3i:  baseline: %i\n"), (*msg).readcount, newnum);
             }
-            CL_DeltaEntity(msg, newframe, newnum, addr_of_mut!(client!().cl.entityBaselines[newnum as usize]), 0);
+            CL_DeltaEntity(msg, newframe, newnum, addr_of_mut!(client!().cl.entityBaselines[newnum as usize]), 0)?;
             continue;
         }
     }
@@ -221,12 +226,13 @@ pub unsafe fn CL_ParsePacketEntities(msg: &mut msg_t, oldframe: *mut clSnapshot_
         if cl_shownet.get().integer() == 3 {
             com_printf!(c!("%3i:  unchanged: %i\n"), (*msg).readcount, oldnum);
         }
-        CL_DeltaEntity(msg, newframe, oldnum, oldstate, 1);
+        CL_DeltaEntity(msg, newframe, oldnum, oldstate, 1)?;
 
         oldindex += 1;
 
         oldnum = next_old(oldframe, oldindex, &mut oldstate);
     }
+    Ok(())
 }
 
 /*
@@ -238,7 +244,7 @@ cl.snap and saved in cl.snapshots[].  If the snapshot is invalid
 for any reason, no changes to the state will be made at all.
 ================
 */
-pub unsafe fn CL_ParseSnapshot(msg: &mut msg_t) {
+pub unsafe fn CL_ParseSnapshot(msg: &mut msg_t) -> ComResult<()> {
     let len: c_int;
     let old: *mut clSnapshot_t;
     let mut newSnap: clSnapshot_t = std::mem::zeroed();
@@ -248,7 +254,7 @@ pub unsafe fn CL_ParseSnapshot(msg: &mut msg_t) {
 
     // get the reliable sequence acknowledge number
     // NOTE: now sent with all server to client messages
-    //clc.reliableAcknowledge = MSG_ReadLong( msg );
+    //clc.reliableAcknowledge = MSG_ReadLong( msg )?;
 
     // read in the new snapshot to a temporary buffer
     // we will only copy to cl.snap if it is valid
@@ -258,17 +264,17 @@ pub unsafe fn CL_ParseSnapshot(msg: &mut msg_t) {
     // message before we got to svc_snapshot
     newSnap.serverCommandNum = client!().clc.serverCommandSequence;
 
-    newSnap.serverTime = MSG_ReadLong(msg);
+    newSnap.serverTime = MSG_ReadLong(msg)?;
 
     newSnap.messageNum = client!().clc.serverMessageSequence;
 
-    deltaNum = MSG_ReadByte(msg);
+    deltaNum = MSG_ReadByte(msg)?;
     if deltaNum == 0 {
         newSnap.deltaNum = -1;
     } else {
         newSnap.deltaNum = newSnap.messageNum.wrapping_sub(deltaNum);
     }
-    newSnap.snapFlags = MSG_ReadByte(msg);
+    newSnap.snapFlags = MSG_ReadByte(msg)?;
 
     // If the frame is delta compressed from data that we
     // no longer have available, we must suck up the rest of
@@ -295,33 +301,33 @@ pub unsafe fn CL_ParseSnapshot(msg: &mut msg_t) {
     }
 
     // read areamask
-    len = MSG_ReadByte(msg);
+    len = MSG_ReadByte(msg)?;
     if len <= MAX_MAP_AREA_BYTES {
-        MSG_ReadData(msg, &mut newSnap.areamask[..len.max(0) as usize]);
+        MSG_ReadData(msg, &mut newSnap.areamask[..len.max(0) as usize])?;
     } else {
         // the C writes past areamask here (see the module notes)
-        MSG_ReadData(msg, &mut newSnap.areamask);
+        MSG_ReadData(msg, &mut newSnap.areamask)?;
         for _ in MAX_MAP_AREA_BYTES..len {
-            MSG_ReadByte(msg);
+            MSG_ReadByte(msg)?;
         }
     }
 
     // read playerinfo
     SHOWNET(msg, crate::cs!("playerstate"));
     if !old.is_null() {
-        MSG_ReadDeltaPlayerstate(msg, Some(&(*old).ps), &mut newSnap.ps);
+        MSG_ReadDeltaPlayerstate(msg, Some(&(*old).ps), &mut newSnap.ps)?;
     } else {
-        MSG_ReadDeltaPlayerstate(msg, None, &mut newSnap.ps);
+        MSG_ReadDeltaPlayerstate(msg, None, &mut newSnap.ps)?;
     }
 
     // read packet entities
     SHOWNET(msg, crate::cs!("packet entities"));
-    CL_ParsePacketEntities(msg, old, &mut newSnap);
+    CL_ParsePacketEntities(msg, old, &mut newSnap)?;
 
     // if not valid, dump the entire thing now that it has
     // been properly read
     if newSnap.valid == 0 {
-        return;
+        return Ok(());
     }
 
     // clear the valid flags of any snapshots between the last
@@ -363,6 +369,7 @@ pub unsafe fn CL_ParseSnapshot(msg: &mut msg_t) {
     }
 
     client!().cl.newSnapshots = 1;
+    Ok(())
 }
 
 //=====================================================================
@@ -403,7 +410,7 @@ pub unsafe fn CL_SystemInfoChanged() -> ComResult<()> {
 
     s = Info_ValueForKey(systemInfo, c!("sv_cheats"));
     if atoi(s) == 0 {
-        Cvar_SetCheatState();
+        Cvar_SetCheatState()?;
     }
 
     // check pure server string
@@ -428,11 +435,11 @@ pub unsafe fn CL_SystemInfoChanged() -> ComResult<()> {
             gameSet = 1;
         }
 
-        Cvar_Set(key.as_ptr(), value.as_ptr());
+        Cvar_Set(key.as_ptr(), value.as_ptr())?;
     }
     // if game folder should not be set and it is set at the client side
     if gameSet == 0 && *Cvar_VariableString(c!("fs_game")) != 0 {
-        Cvar_Set(c!("fs_game"), c!(""));
+        Cvar_Set(c!("fs_game"), c!(""))?;
     }
     client!().cl_connectedToPureServer = c_ftoi(Cvar_VariableValue(c!("sv_pure")));
     Ok(())
@@ -459,12 +466,12 @@ pub unsafe fn CL_ParseGamestate(msg: &mut msg_t) -> ComResult<()> {
     CL_ClearState();
 
     // a gamestate always marks a server command sequence
-    client!().clc.serverCommandSequence = MSG_ReadLong(msg);
+    client!().clc.serverCommandSequence = MSG_ReadLong(msg)?;
 
     // parse all the configstrings and baselines
     client!().cl.gameState.dataCount = 1; // leave a 0 at the beginning for uninitialized configstrings
     loop {
-        cmd = MSG_ReadByte(msg);
+        cmd = MSG_ReadByte(msg)?;
 
         if cmd == svc_EOF as c_int {
             break;
@@ -473,11 +480,11 @@ pub unsafe fn CL_ParseGamestate(msg: &mut msg_t) -> ComResult<()> {
         if cmd == svc_configstring as c_int {
             let len: c_int;
 
-            i = MSG_ReadShort(msg);
+            i = MSG_ReadShort(msg)?;
             if i < 0 || i >= MAX_CONFIGSTRINGS {
                 return com_err!(ERR_DROP as c_int, c!("configstring > MAX_CONFIGSTRINGS"));
             }
-            s = MSG_ReadBigString(msg);
+            s = MSG_ReadBigString(msg)?;
             len = strlen(s) as c_int;
 
             if len + 1 + client!().cl.gameState.dataCount > MAX_GAMESTATE_CHARS {
@@ -494,21 +501,21 @@ pub unsafe fn CL_ParseGamestate(msg: &mut msg_t) -> ComResult<()> {
             );
             client!().cl.gameState.dataCount += len + 1;
         } else if cmd == svc_baseline as c_int {
-            newnum = MSG_ReadBits(msg, GENTITYNUM_BITS);
+            newnum = MSG_ReadBits(msg, GENTITYNUM_BITS)?;
             if newnum < 0 || newnum >= MAX_GENTITIES {
                 return com_err!(ERR_DROP as c_int, c!("Baseline number out of range: %i"), newnum);
             }
             Com_Memset(addr_of_mut!(nullstate) as *mut c_void, 0, std::mem::size_of::<entityState_t>());
             es = addr_of_mut!(client!().cl.entityBaselines[newnum as usize]);
-            MSG_ReadDeltaEntity(msg, &nullstate, &mut *es, newnum);
+            MSG_ReadDeltaEntity(msg, &nullstate, &mut *es, newnum)?;
         } else {
             return com_err!(ERR_DROP as c_int, c!("CL_ParseGamestate: bad command byte"));
         }
     }
 
-    client!().clc.clientNum = MSG_ReadLong(msg);
+    client!().clc.clientNum = MSG_ReadLong(msg)?;
     // read the checksum feed
-    client!().clc.checksumFeed = MSG_ReadLong(msg);
+    client!().clc.checksumFeed = MSG_ReadLong(msg)?;
 
     // parse serverId and other cvars
     CL_SystemInfoChanged()?;
@@ -521,7 +528,7 @@ pub unsafe fn CL_ParseGamestate(msg: &mut msg_t) -> ComResult<()> {
     CL_InitDownloads()?;
 
     // make sure the game starts
-    Cvar_Set(c!("cl_paused"), c!("0"));
+    Cvar_Set(c!("cl_paused"), c!("0"))?;
     Ok(())
 }
 
@@ -540,28 +547,29 @@ pub unsafe fn CL_ParseDownload(msg: &mut msg_t) -> ComResult<()> {
     let block: c_int;
 
     // read the data
-    block = MSG_ReadShort(msg);
+    block = MSG_ReadShort(msg)?;
 
     if block == 0 {
         // block zero is special, contains file size
-        client!().clc.downloadSize = MSG_ReadLong(msg);
+        client!().clc.downloadSize = MSG_ReadLong(msg)?;
 
-        Cvar_SetValue(c!("cl_downloadSize"), client!().clc.downloadSize as f32);
+        Cvar_SetValue(c!("cl_downloadSize"), client!().clc.downloadSize as f32)?;
 
         if client!().clc.downloadSize < 0 {
-            return com_err!(ERR_DROP as c_int, c!("%s"), MSG_ReadString(msg));
+            let reason = MSG_ReadString(msg)?;
+            return com_err!(ERR_DROP as c_int, c!("%s"), reason);
         }
     }
 
-    size = MSG_ReadShort(msg);
+    size = MSG_ReadShort(msg)?;
     if size > 0 {
         if size <= MAX_MSGLEN {
-            MSG_ReadData(msg, &mut data[..size as usize]);
+            MSG_ReadData(msg, &mut data[..size as usize])?;
         } else {
             // the C writes past data here (see the module notes)
-            MSG_ReadData(msg, &mut data[..MAX_MSGLEN as usize]);
+            MSG_ReadData(msg, &mut data[..MAX_MSGLEN as usize])?;
             for _ in MAX_MSGLEN..size {
-                MSG_ReadByte(msg);
+                MSG_ReadByte(msg)?;
             }
         }
     }
@@ -575,52 +583,52 @@ pub unsafe fn CL_ParseDownload(msg: &mut msg_t) -> ComResult<()> {
     if client!().clc.download == 0 {
         if client!().clc.downloadTempName[0] == 0 {
             com_printf!(c!("Server sending download, but no download was requested\n"));
-            CL_AddReliableCommand(c!("stopdl"));
+            CL_AddReliableCommand(c!("stopdl"))?;
             return Ok(());
         }
 
-        client!().clc.download = FS_SV_FOpenFileWrite(client!().clc.downloadTempName.as_ptr());
+        client!().clc.download = FS_SV_FOpenFileWrite(client!().clc.downloadTempName.as_ptr())?;
 
         if client!().clc.download == 0 {
             com_printf!(c!("Could not create %s\n"), client!().clc.downloadTempName.as_ptr());
-            CL_AddReliableCommand(c!("stopdl"));
+            CL_AddReliableCommand(c!("stopdl"))?;
             CL_NextDownload()?;
             return Ok(());
         }
     }
 
     if size != 0 {
-        FS_Write(data.as_ptr() as *const c_void, size.min(MAX_MSGLEN), client!().clc.download);
+        FS_Write(data.as_ptr() as *const c_void, size.min(MAX_MSGLEN), client!().clc.download)?;
     }
 
-    CL_AddReliableCommand(va!(c!("nextdl %d"), client!().clc.downloadBlock));
+    CL_AddReliableCommand(va!(c!("nextdl %d"), client!().clc.downloadBlock))?;
     client!().clc.downloadBlock += 1;
 
     client!().clc.downloadCount = client!().clc.downloadCount.wrapping_add(size);
 
     // So UI gets access to it
-    Cvar_SetValue(c!("cl_downloadCount"), client!().clc.downloadCount as f32);
+    Cvar_SetValue(c!("cl_downloadCount"), client!().clc.downloadCount as f32)?;
 
     if size == 0 {
         // A zero length block means EOF
         if client!().clc.download != 0 {
-            FS_FCloseFile(client!().clc.download);
+            FS_FCloseFile(client!().clc.download)?;
             client!().clc.download = 0;
 
             // rename the file
-            FS_SV_Rename(client!().clc.downloadTempName.as_ptr(), client!().clc.downloadName.as_ptr());
+            FS_SV_Rename(client!().clc.downloadTempName.as_ptr(), client!().clc.downloadName.as_ptr())?;
         }
         client!().clc.downloadName[0] = 0;
         client!().clc.downloadTempName[0] = 0;
-        Cvar_Set(c!("cl_downloadName"), c!(""));
+        Cvar_Set(c!("cl_downloadName"), c!(""))?;
 
         // send intentions now
         // We need this because without it, we would hold the last nextdl and then start
         // loading right away.  If we take a while to load, the server is happily trying
         // to send us that last block over and over.
         // Write it twice to help make sure we acknowledge the download
-        CL_WritePacket();
-        CL_WritePacket();
+        CL_WritePacket()?;
+        CL_WritePacket()?;
 
         // get another file if needed
         CL_NextDownload()?;
@@ -636,21 +644,21 @@ Command strings are just saved off until cgame asks for them
 when it transitions a snapshot
 =====================
 */
-pub unsafe fn CL_ParseCommandString(msg: &mut msg_t) {
+pub unsafe fn CL_ParseCommandString(msg: &mut msg_t) -> ComResult<()> {
     parse_command_string(CLIENT.get(), msg)
 }
 
-pub unsafe fn parse_command_string(ctx: &mut Client, msg: &mut msg_t) {
+pub unsafe fn parse_command_string(ctx: &mut Client, msg: &mut msg_t) -> ComResult<()> {
     let s: *mut c_char;
     let seq: c_int;
     let index: c_int;
 
-    seq = MSG_ReadLong(msg);
-    s = MSG_ReadString(msg);
+    seq = MSG_ReadLong(msg)?;
+    s = MSG_ReadString(msg)?;
 
     // see if we have already executed stored it off
     if ctx.clc.serverCommandSequence >= seq {
-        return;
+        return Ok(());
     }
     ctx.clc.serverCommandSequence = seq;
 
@@ -660,6 +668,7 @@ pub unsafe fn parse_command_string(ctx: &mut Client, msg: &mut msg_t) {
         s,
         std::mem::size_of_val(&ctx.clc.serverCommands[index as usize]) as c_int,
     );
+    Ok(())
 }
 
 /*
@@ -679,7 +688,7 @@ pub unsafe fn CL_ParseServerMessage(msg: &mut msg_t) -> ComResult<()> {
     MSG_Bitstream(msg);
 
     // get the reliable sequence acknowledge number
-    client!().clc.reliableAcknowledge = MSG_ReadLong(msg);
+    client!().clc.reliableAcknowledge = MSG_ReadLong(msg)?;
     //
     if client!().clc.reliableAcknowledge < client!().clc.reliableSequence.wrapping_sub(MAX_RELIABLE_COMMANDS) {
         client!().clc.reliableAcknowledge = client!().clc.reliableSequence;
@@ -693,7 +702,7 @@ pub unsafe fn CL_ParseServerMessage(msg: &mut msg_t) -> ComResult<()> {
             return com_err!(ERR_DROP as c_int, c!("CL_ParseServerMessage: read past end of server message"));
         }
 
-        cmd = MSG_ReadByte(msg);
+        cmd = MSG_ReadByte(msg)?;
 
         if cmd == svc_EOF as c_int {
             SHOWNET(msg, crate::cs!("END OF MESSAGE"));
@@ -712,9 +721,9 @@ pub unsafe fn CL_ParseServerMessage(msg: &mut msg_t) -> ComResult<()> {
         // other commands
         match cmd as u32 {
             svc_nop => {}
-            svc_serverCommand => CL_ParseCommandString(msg),
+            svc_serverCommand => CL_ParseCommandString(msg)?,
             svc_gamestate => CL_ParseGamestate(msg)?,
-            svc_snapshot => CL_ParseSnapshot(msg),
+            svc_snapshot => CL_ParseSnapshot(msg)?,
             svc_download => CL_ParseDownload(msg)?,
             _ => return com_err!(ERR_DROP as c_int, c!("CL_ParseServerMessage: Illegible server message\n")),
         }
