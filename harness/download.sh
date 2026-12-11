@@ -40,12 +40,15 @@ done
 
 q3h_client "$CB"
 q3h_display
+# Each client gets its own net_qport: 1.32 seeds it from Com_Milliseconds(),
+# so clients started together can share one, and the server then takes the
+# second for a reconnect of the first and drops the first.
 client() { # N HOME EXTRA ARGS...
 	local n=$1 h=$2
 	shift 2
 	( cd "$Q3H_BASE" && timeout -k 5 90 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
 		+set fs_homepath "$h" "${Q3H_CLIENT_CVARS[@]}" +set cl_allowDownload 1 \
-		+set name "harness$n" +set net_port "$((PORT + 10 + n))" \
+		+set name "harness$n" +set net_port "$((PORT + 10 + n))" +set net_qport "$((PORT + 10 + n))" \
 		+connect "localhost:$PORT" "$@" ) >"$O/client/stdout-$n.log" 2>&1 || true
 }
 ok=1
