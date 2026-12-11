@@ -38,14 +38,6 @@ impl ComError {
         ComError { code, message: message.to_owned() }
     }
 
-    /// From a NUL-terminated C string.
-    ///
-    /// # Safety
-    /// `message` points at a NUL-terminated string.
-    pub unsafe fn from_ptr(code: c_int, message: *const c_char) -> ComError {
-        ComError::new(code, CStr::from_ptr(message))
-    }
-
     pub fn message_ptr(&self) -> *const c_char {
         self.message.as_ptr()
     }
@@ -105,8 +97,7 @@ macro_rules! com_err {
 pub fn com_error_value(level: c_int, f: crate::Fmt) -> ComError {
     let mut msg = [0 as c_char; crate::q_shared::MAXPRINTMSG];
     f(msg.as_mut_ptr(), msg.len());
-    // SAFETY: snprintf NUL-terminates within the buffer
-    unsafe { ComError::from_ptr(level, msg.as_ptr()) }
+    ComError::new(level, q3core::cstr_raw::cstr(&msg))
 }
 
 #[cfg(test)]

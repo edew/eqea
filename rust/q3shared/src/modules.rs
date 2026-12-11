@@ -45,7 +45,7 @@ pub trait GameImports: Sync {
     fn Cvar_Set(&self, var_name: &CStr, value: &CStr) -> ComResult<()>;
     fn Cvar_VariableIntegerValue(&self, var_name: &CStr) -> ComResult<c_int>;
     fn Cvar_VariableStringBuffer(&self, var_name: &CStr, buffer: &mut [c_char]) -> ComResult<()>;
-    unsafe fn LocateGameData(
+    fn LocateGameData(
         &self,
         gEnts: *mut sharedEntity_t,
         numGEntities: c_int,
@@ -205,8 +205,8 @@ pub trait GameImports: Sync {
     fn BotGetChatMessage(&self, chatstate: c_int, buf: &mut [c_char]) -> ComResult<()>;
     fn BotFindMatch(&self, str_: &CStr, match_: &mut bot_match_t, context: c_ulong) -> ComResult<c_int>;
     fn BotMatchVariable(&self, match_: &mut bot_match_t, variable: c_int, buf: &mut [c_char]) -> ComResult<()>;
-    unsafe fn UnifyWhiteSpaces(&self, string: *mut c_char) -> ComResult<()>;
-    unsafe fn BotReplaceSynonyms(&self, string: *mut c_char, context: c_ulong) -> ComResult<()>;
+    fn UnifyWhiteSpaces(&self, string: *mut c_char) -> ComResult<()>;
+    fn BotReplaceSynonyms(&self, string: *mut c_char, context: c_ulong) -> ComResult<()>;
     fn BotLoadChatFile(&self, chatstate: c_int, chatfile: &CStr, chatname: &CStr) -> ComResult<c_int>;
     fn BotSetChatGender(&self, chatstate: c_int, gender: c_int) -> ComResult<()>;
     fn BotSetChatName(&self, chatstate: c_int, name: &CStr, client: c_int) -> ComResult<()>;
@@ -502,7 +502,7 @@ pub trait CgameImports: Sync {
     fn PC_LoadSource(&self, filename: &CStr) -> ComResult<c_int>;
     fn PC_FreeSource(&self, handle: c_int) -> ComResult<c_int>;
     fn PC_ReadToken(&self, handle: c_int, pc_token: &mut pc_token_t) -> ComResult<c_int>;
-    unsafe fn PC_SourceFileAndLine(&self, handle: c_int, filename: *mut c_char, line: &mut c_int) -> ComResult<c_int>;
+    fn PC_SourceFileAndLine(&self, handle: c_int, filename: &mut [c_char], line: &mut c_int) -> ComResult<c_int>;
     fn S_StopBackgroundTrack(&self) -> ComResult<()>;
     fn RealTime(&self, qtime: &mut qtime_t) -> ComResult<c_int>;
     fn SnapVector(&self, v: &mut vec3_t) -> ComResult<()>;
@@ -648,7 +648,7 @@ pub trait UiImports: Sync {
     fn PC_LoadSource(&self, filename: &CStr) -> ComResult<c_int>;
     fn PC_FreeSource(&self, handle: c_int) -> ComResult<c_int>;
     fn PC_ReadToken(&self, handle: c_int, pc_token: &mut pc_token_t) -> ComResult<c_int>;
-    unsafe fn PC_SourceFileAndLine(&self, handle: c_int, filename: *mut c_char, line: &mut c_int) -> ComResult<c_int>;
+    fn PC_SourceFileAndLine(&self, handle: c_int, filename: &mut [c_char], line: &mut c_int) -> ComResult<c_int>;
     fn S_StopBackgroundTrack(&self) -> ComResult<()>;
     fn S_StartBackgroundTrack(&self, intro: &CStr, loop_: &CStr) -> ComResult<()>;
     fn RealTime(&self, qtime: &mut qtime_t) -> ComResult<c_int>;

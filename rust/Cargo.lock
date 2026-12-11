@@ -105,7 +105,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 name = "q3botlib"
 version = "0.1.0"
 dependencies = [
- "q3shared",
+ "q3raw",
  "q3types",
 ]
 
@@ -113,23 +113,27 @@ dependencies = [
 name = "q3cgame"
 version = "0.1.0"
 dependencies = [
+ "q3core",
  "q3shared",
  "q3types",
+ "q3zero",
 ]
 
 [[package]]
 name = "q3cgame-mp"
 version = "0.1.0"
 dependencies = [
+ "q3core",
  "q3shared",
  "q3types",
+ "q3zero",
 ]
 
 [[package]]
 name = "q3cl"
 version = "0.1.0"
 dependencies = [
- "q3shared",
+ "q3raw",
  "q3types",
  "qcommon",
 ]
@@ -163,7 +167,7 @@ dependencies = [
 name = "q3game"
 version = "0.1.0"
 dependencies = [
- "q3shared",
+ "q3raw",
  "q3types",
 ]
 
@@ -171,7 +175,7 @@ dependencies = [
 name = "q3game-mp"
 version = "0.1.0"
 dependencies = [
- "q3shared",
+ "q3raw",
  "q3types",
 ]
 
@@ -179,7 +183,7 @@ dependencies = [
 name = "q3host"
 version = "0.1.0"
 dependencies = [
- "q3shared",
+ "q3raw",
  "q3types",
 ]
 
@@ -192,7 +196,7 @@ name = "q3platform"
 version = "0.1.0"
 dependencies = [
  "q3host",
- "q3shared",
+ "q3raw",
  "q3types",
  "rustix",
 ]
@@ -211,7 +215,7 @@ name = "q3renderer"
 version = "0.1.0"
 dependencies = [
  "q3jpeg",
- "q3shared",
+ "q3raw",
  "q3types",
  "q3vk",
 ]
@@ -237,7 +241,7 @@ dependencies = [
  "q3game-mp",
  "q3host",
  "q3platform",
- "q3shared",
+ "q3raw",
  "q3sv",
  "q3types",
  "qcommon",
@@ -256,7 +260,7 @@ name = "q3sv"
 version = "0.1.0"
 dependencies = [
  "q3botlib",
- "q3shared",
+ "q3raw",
  "q3types",
  "qcommon",
 ]
@@ -272,7 +276,7 @@ dependencies = [
 name = "q3ui"
 version = "0.1.0"
 dependencies = [
- "q3shared",
+ "q3raw",
  "q3types",
 ]
 
@@ -280,7 +284,7 @@ dependencies = [
 name = "q3ui-mp"
 version = "0.1.0"
 dependencies = [
- "q3shared",
+ "q3raw",
  "q3types",
 ]
 
@@ -301,7 +305,7 @@ version = "0.1.0"
 dependencies = [
  "miniz_oxide",
  "q3host",
- "q3shared",
+ "q3raw",
  "q3types",
 ]
 

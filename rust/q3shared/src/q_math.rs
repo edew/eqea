@@ -10,9 +10,8 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use crate::{c_dtoi, c_ftoi};
-use q3types::{cplane_t, qboolean, qfalse, qtrue, vec3_t, vec4_t};
+use q3types::{cplane_t, vec3_t, vec4_t};
 use std::ffi::c_int;
-use std::ptr::addr_of;
 
 pub const M_PI: f64 = std::f64::consts::PI;
 // q_shared.h's values (q3types), typed for indexing
@@ -148,27 +147,18 @@ pub fn fsqrt(f: f32) -> f32 {
     (f as f64).sqrt() as f32
 }
 
-#[inline]
-unsafe fn v3<'a>(p: *const f32) -> &'a vec3_t {
-    &*(p as *const vec3_t)
-}
-#[inline]
-unsafe fn v3m<'a>(p: *mut f32) -> &'a mut vec3_t {
-    &mut *(p as *mut vec3_t)
-}
-
 // ---- q_math.c --------------------------------------------------------------
 
-pub unsafe fn Q_rand(seed: *mut c_int) -> c_int {
+pub fn Q_rand(seed: &mut c_int) -> c_int {
     *seed = 69069i32.wrapping_mul(*seed).wrapping_add(1);
     *seed
 }
 
-pub unsafe fn Q_random(seed: *mut c_int) -> f32 {
+pub fn Q_random(seed: &mut c_int) -> f32 {
     (Q_rand(seed) & 0xffff) as f32 / 0x10000 as f32
 }
 
-pub unsafe fn Q_crandom(seed: *mut c_int) -> f32 {
+pub fn Q_crandom(seed: &mut c_int) -> f32 {
     (2.0 * (Q_random(seed) as f64 - 0.5)) as f32
 }
 
@@ -183,15 +173,10 @@ pub fn ClampChar(i: c_int) -> i8 {
 }
 
 /// this isn't a real cheap function to call!
-pub unsafe fn DirToByte(dir: *mut f32) -> c_int {
-    if dir.is_null() {
-        return 0;
-    }
-    let dir = v3(dir);
-    let dirs = &*addr_of!(bytedirs);
+pub fn DirToByte(dir: &vec3_t) -> c_int {
     let mut bestd = 0.0f32;
     let mut best = 0;
-    for (i, b) in dirs.iter().enumerate() {
+    for (i, b) in bytedirs.iter().enumerate() {
         let d = dot(dir, b);
         if d > bestd {
             bestd = d;
@@ -201,12 +186,12 @@ pub unsafe fn DirToByte(dir: *mut f32) -> c_int {
     best
 }
 
-pub unsafe fn ByteToDir(b: c_int, dir: *mut f32) {
+pub fn ByteToDir(b: c_int, dir: &mut vec3_t) {
     if b < 0 || b >= NUMVERTEXNORMALS as c_int {
-        *v3m(dir) = *addr_of!(vec3_origin);
+        *dir = vec3_origin;
         return;
     }
-    *v3m(dir) = (*addr_of!(bytedirs))[b as usize];
+    *dir = bytedirs[b as usize];
 }
 
 /// float to unsigned char as x86-64 GCC converts: through a 32-bit int
@@ -221,35 +206,38 @@ pub fn ColorBytes4(r: f32, g: f32, b: f32, a: f32) -> u32 {
 
 /// Returns false if the triangle is degenerate. The normal will point out
 /// of the clock for clockwise ordered points
-pub unsafe fn PlaneFromPoints(plane: *mut f32, a: *const f32, b: *const f32, c: *const f32) -> qboolean {
-    let (a, b, c) = (*v3(a), *v3(b), *v3(c));
-    let d1 = sub(&b, &a);
-    let d2 = sub(&c, &a);
-    *v3m(plane) = cross(&d2, &d1);
-    if VectorNormalize(plane) == 0.0 {
-        return qfalse;
+pub fn PlaneFromPoints(plane: &mut vec4_t, a: &vec3_t, b: &vec3_t, c: &vec3_t) -> bool {
+    let d1 = sub(b, a);
+    let d2 = sub(c, a);
+    let mut n = cross(&d2, &d1);
+    let length = VectorNormalize(&mut n);
+    plane[0] = n[0];
+    plane[1] = n[1];
+    plane[2] = n[2];
+    if length == 0.0 {
+        return false;
     }
-    *plane.add(3) = dot(&a, v3(plane));
-    qtrue
+    plane[3] = dot(a, &n);
+    true
 }
 
 /// This is not implemented very well...
-pub unsafe fn RotatePointAroundVector(dst: *mut f32, dir: *const f32, point: *const f32, degrees: f32) {
+pub fn RotatePointAroundVector(dst: &mut vec3_t, dir: &vec3_t, point: &vec3_t, degrees: f32) {
     // DEG2RAD: ( (a) * M_PI ) / 180.0F, in double
     let rad = ((degrees as f64 * M_PI) / 180.0f32 as f64) as f32;
     rotate_point(dst, dir, point, (rad as f64).sin() as f32, (rad as f64).cos() as f32);
 }
 
 /// RotatePointAroundVector after its sin and cos of the angle
-unsafe fn rotate_point(dst: *mut f32, dir: *const f32, point: *const f32, sin: f32, cos: f32) {
+fn rotate_point(dst: &mut vec3_t, dir: &vec3_t, point: &vec3_t, sin: f32, cos: f32) {
     let mut m = [[0.0f32; 3]; 3];
     let mut zrot = [[0.0f32; 3]; 3];
     let mut tmpmat = [[0.0f32; 3]; 3];
     let mut rot = [[0.0f32; 3]; 3];
     let mut vr = [0.0f32; 3];
 
-    let vf = *v3(dir);
-    PerpendicularVector(vr.as_mut_ptr(), dir);
+    let vf = *dir;
+    PerpendicularVector(&mut vr, dir);
     let vup = cross(&vr, &vf);
 
     m[0][0] = vr[0];
@@ -264,13 +252,7 @@ unsafe fn rotate_point(dst: *mut f32, dir: *const f32, point: *const f32, sin: f
     m[1][2] = vf[1];
     m[2][2] = vf[2];
 
-    let mut im = m;
-    im[0][1] = m[1][0];
-    im[0][2] = m[2][0];
-    im[1][0] = m[0][1];
-    im[1][2] = m[2][1];
-    im[2][0] = m[0][2];
-    im[2][1] = m[1][2];
+    let im = [[m[0][0], m[1][0], m[2][0]], [m[0][1], m[1][1], m[2][1]], [m[0][2], m[1][2], m[2][2]]];
 
     zrot[0][0] = 1.0;
     zrot[1][1] = 1.0;
@@ -281,31 +263,32 @@ unsafe fn rotate_point(dst: *mut f32, dir: *const f32, point: *const f32, sin: f
     zrot[1][0] = -sin;
     zrot[1][1] = cos;
 
-    MatrixMultiply(m.as_mut_ptr(), zrot.as_mut_ptr(), tmpmat.as_mut_ptr());
-    MatrixMultiply(tmpmat.as_mut_ptr(), im.as_mut_ptr(), rot.as_mut_ptr());
+    MatrixMultiply(&m, &zrot, &mut tmpmat);
+    MatrixMultiply(&tmpmat, &im, &mut rot);
 
-    // through the pointers, as the C, should dst alias point
+    let point = *point;
     for i in 0..3 {
-        *dst.add(i) = rot[i][0] * *point + rot[i][1] * *point.add(1) + rot[i][2] * *point.add(2);
+        dst[i] = rot[i][0] * point[0] + rot[i][1] * point[1] + rot[i][2] * point[2];
     }
 }
 
-pub unsafe fn RotateAroundDirection(axis: *mut vec3_t, yaw: f32) {
+pub fn RotateAroundDirection(axis: &mut [vec3_t; 3], yaw: f32) {
     // create an arbitrary axis[1]
-    PerpendicularVector((*axis.add(1)).as_mut_ptr(), (*axis).as_ptr());
+    let a0 = axis[0];
+    PerpendicularVector(&mut axis[1], &a0);
 
     // rotate it around axis[0] by yaw
     if yaw != 0.0 {
-        let temp = *axis.add(1);
-        RotatePointAroundVector((*axis.add(1)).as_mut_ptr(), (*axis).as_ptr(), temp.as_ptr(), yaw);
+        let temp = axis[1];
+        RotatePointAroundVector(&mut axis[1], &a0, &temp, yaw);
     }
 
     // cross to get axis[2]
-    *axis.add(2) = cross(&*axis, &*axis.add(1));
+    axis[2] = cross(&axis[0], &axis[1]);
 }
 
-pub unsafe fn vectoangles(value1: *const f32, angles: *mut f32) {
-    let v = *v3(value1);
+pub fn vectoangles(value1: &vec3_t, angles: &mut vec3_t) {
+    let v = *value1;
     let yaw: f32;
     let pitch: f32;
 
@@ -333,33 +316,29 @@ pub unsafe fn vectoangles(value1: *const f32, angles: *mut f32) {
         pitch = p;
     }
 
-    let a = v3m(angles);
-    a[PITCH] = -pitch;
-    a[YAW] = yaw;
-    a[ROLL] = 0.0;
+    angles[PITCH] = -pitch;
+    angles[YAW] = yaw;
+    angles[ROLL] = 0.0;
 }
 
-pub unsafe fn AnglesToAxis(angles: *const f32, axis: *mut vec3_t) {
+pub fn AnglesToAxis(angles: &vec3_t, axis: &mut [vec3_t; 3]) {
     let mut right = [0.0f32; 3];
+    let [forward, _, up] = axis;
     // angle vectors returns "right" instead of "y axis"
-    AngleVectors(angles, (*axis).as_mut_ptr(), right.as_mut_ptr(), (*axis.add(2)).as_mut_ptr());
-    *axis.add(1) = sub(&*addr_of!(vec3_origin), &right);
+    AngleVectors(angles, Some(forward), Some(&mut right), Some(up));
+    axis[1] = sub(&vec3_origin, &right);
 }
 
-pub unsafe fn AxisClear(axis: *mut vec3_t) {
-    *axis = [1.0, 0.0, 0.0];
-    *axis.add(1) = [0.0, 1.0, 0.0];
-    *axis.add(2) = [0.0, 0.0, 1.0];
+pub fn AxisClear(axis: &mut [vec3_t; 3]) {
+    *axis = axisDefault;
 }
 
-pub unsafe fn AxisCopy(in_: *const vec3_t, out: *mut vec3_t) {
+pub fn AxisCopy(in_: &[vec3_t; 3], out: &mut [vec3_t; 3]) {
     *out = *in_;
-    *out.add(1) = *in_.add(1);
-    *out.add(2) = *in_.add(2);
 }
 
-pub unsafe fn ProjectPointOnPlane(dst: *mut f32, p: *const f32, normal: *const f32) {
-    let (p, normal) = (*v3(p), *v3(normal));
+pub fn ProjectPointOnPlane(dst: &mut vec3_t, p: &vec3_t, normal: &vec3_t) {
+    let (p, normal) = (*p, *normal);
     let mut inv_denom = dot(&normal, &normal);
     // the C asserts inv_denom != 0 (compiled out with NDEBUG)
     inv_denom = 1.0f32 / inv_denom;
@@ -368,7 +347,6 @@ pub unsafe fn ProjectPointOnPlane(dst: *mut f32, p: *const f32, normal: *const f
 
     let n = [normal[0] * inv_denom, normal[1] * inv_denom, normal[2] * inv_denom];
 
-    let dst = v3m(dst);
     dst[0] = p[0] - d * n[0];
     dst[1] = p[1] - d * n[1];
     dst[2] = p[2] - d * n[2];
@@ -376,30 +354,26 @@ pub unsafe fn ProjectPointOnPlane(dst: *mut f32, p: *const f32, normal: *const f
 
 /// Given a normalized forward vector, create two other perpendicular
 /// vectors
-pub unsafe fn MakeNormalVectors(forward: *const f32, right: *mut f32, up: *mut f32) {
-    let f = *v3(forward);
-    {
-        // this rotate and negate guarantees a vector not colinear with the
-        // original
-        let r = v3m(right);
-        r[1] = -f[0];
-        r[2] = f[1];
-        r[0] = f[2];
+pub fn MakeNormalVectors(forward: &vec3_t, right: &mut vec3_t, up: &mut vec3_t) {
+    let f = *forward;
+    // this rotate and negate guarantees a vector not colinear with the
+    // original
+    right[1] = -f[0];
+    right[2] = f[1];
+    right[0] = f[2];
 
-        let d = dot(r, &f);
-        // VectorMA (right, -d, forward, right)
-        r[0] += -d * f[0];
-        r[1] += -d * f[1];
-        r[2] += -d * f[2];
-    }
+    let d = dot(right, &f);
+    // VectorMA (right, -d, forward, right)
+    right[0] += -d * f[0];
+    right[1] += -d * f[1];
+    right[2] += -d * f[2];
     VectorNormalize(right);
-    *v3m(up) = cross(v3(right), &f);
+    *up = cross(right, &f);
 }
 
-pub unsafe fn VectorRotate(in_: *const f32, matrix: *const vec3_t, out: *mut f32) {
-    // through the pointers, as the C, should out alias in
+pub fn VectorRotate(in_: &vec3_t, matrix: &[vec3_t; 3], out: &mut vec3_t) {
     for k in 0..3 {
-        *out.add(k) = dot(v3(in_), &*matrix.add(k));
+        out[k] = dot(in_, &matrix[k]);
     }
 }
 
@@ -438,9 +412,8 @@ pub fn AngleSubtract(a1: f32, a2: f32) -> f32 {
     a
 }
 
-pub unsafe fn AnglesSubtract(v1: *const f32, v2: *const f32, v3_: *mut f32) {
-    let (a, b) = (*v3(v1), *v3(v2));
-    *v3m(v3_) = [AngleSubtract(a[0], b[0]), AngleSubtract(a[1], b[1]), AngleSubtract(a[2], b[2])];
+pub fn AnglesSubtract(v1: &vec3_t, v2: &vec3_t, v3: &mut vec3_t) {
+    *v3 = [AngleSubtract(v1[0], v2[0]), AngleSubtract(v1[1], v2[1]), AngleSubtract(v1[2], v2[2])];
 }
 
 pub fn AngleMod(a: f32) -> f32 {
@@ -466,22 +439,19 @@ pub fn AngleDelta(angle1: f32, angle2: f32) -> f32 {
     AngleNormalize180(angle1 - angle2)
 }
 
-pub unsafe fn SetPlaneSignbits(out: *mut cplane_t) {
+pub fn SetPlaneSignbits(out: &mut cplane_t) {
     // for fast box on planeside test
     let mut bits = 0u8;
     for j in 0..3 {
-        if (*out).normal[j] < 0.0 {
+        if out.normal[j] < 0.0 {
             bits |= 1 << j;
         }
     }
-    (*out).signbits = bits;
+    out.signbits = bits;
 }
 
 /// Returns 1, 2, or 1 + 2
-pub unsafe fn BoxOnPlaneSide(emins: *const f32, emaxs: *const f32, p: *const cplane_t) -> c_int {
-    let p = &*p;
-    let (emins, emaxs) = (v3(emins), v3(emaxs));
-
+pub fn BoxOnPlaneSide(emins: &vec3_t, emaxs: &vec3_t, p: &cplane_t) -> c_int {
     // fast axial cases
     if p.type_ < 3 {
         if p.dist <= emins[p.type_ as usize] {
@@ -517,8 +487,7 @@ pub unsafe fn BoxOnPlaneSide(emins: *const f32, emaxs: *const f32, p: *const cpl
     sides
 }
 
-pub unsafe fn RadiusFromBounds(mins: *const f32, maxs: *const f32) -> f32 {
-    let (mins, maxs) = (v3(mins), v3(maxs));
+pub fn RadiusFromBounds(mins: &vec3_t, maxs: &vec3_t) -> f32 {
     let mut corner = [0.0f32; 3];
     for i in 0..3 {
         // fabs() of a float is a double, exact either way
@@ -530,14 +499,12 @@ pub unsafe fn RadiusFromBounds(mins: *const f32, maxs: *const f32) -> f32 {
     fsqrt(dot(&corner, &corner))
 }
 
-pub unsafe fn ClearBounds(mins: *mut f32, maxs: *mut f32) {
-    *v3m(mins) = [99999.0; 3];
-    *v3m(maxs) = [-99999.0; 3];
+pub fn ClearBounds(mins: &mut vec3_t, maxs: &mut vec3_t) {
+    *mins = [99999.0; 3];
+    *maxs = [-99999.0; 3];
 }
 
-pub unsafe fn AddPointToBounds(v: *const f32, mins: *mut f32, maxs: *mut f32) {
-    let v = *v3(v);
-    let (mins, maxs) = (v3m(mins), v3m(maxs));
+pub fn AddPointToBounds(v: &vec3_t, mins: &mut vec3_t, maxs: &mut vec3_t) {
     for i in 0..3 {
         if v[i] < mins[i] {
             mins[i] = v[i];
@@ -548,8 +515,7 @@ pub unsafe fn AddPointToBounds(v: *const f32, mins: *mut f32, maxs: *mut f32) {
     }
 }
 
-pub unsafe fn VectorNormalize(v: *mut f32) -> f32 {
-    let v = v3m(v);
+pub fn VectorNormalize(v: &mut vec3_t) -> f32 {
     let mut length = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
     length = fsqrt(length);
     if length != 0.0 {
@@ -561,11 +527,9 @@ pub unsafe fn VectorNormalize(v: *mut f32) -> f32 {
     length
 }
 
-pub unsafe fn VectorNormalize2(v: *const f32, out: *mut f32) -> f32 {
-    let v = *v3(v);
+pub fn VectorNormalize2(v: &vec3_t, out: &mut vec3_t) -> f32 {
     let mut length = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
     length = fsqrt(length);
-    let out = v3m(out);
     if length != 0.0 {
         let ilength = 1.0 / length;
         out[0] = v[0] * ilength;
@@ -577,20 +541,17 @@ pub unsafe fn VectorNormalize2(v: *const f32, out: *mut f32) -> f32 {
     length
 }
 
-pub unsafe fn MatrixMultiply(in1: *const [f32; 3], in2: *const [f32; 3], out: *mut [f32; 3]) {
-    // element by element through the pointers, as the C, should out alias
-    // an input
+pub fn MatrixMultiply(in1: &[vec3_t; 3], in2: &[vec3_t; 3], out: &mut [vec3_t; 3]) {
     for i in 0..3 {
         for j in 0..3 {
-            (*out.add(i))[j] = (*in1.add(i))[0] * (*in2)[j]
-                + (*in1.add(i))[1] * (*in2.add(1))[j]
-                + (*in1.add(i))[2] * (*in2.add(2))[j];
+            out[i][j] = in1[i][0] * in2[0][j] + in1[i][1] * in2[1][j] + in1[i][2] * in2[2][j];
         }
     }
 }
 
-pub unsafe fn AngleVectors(angles: *const f32, forward: *mut f32, right: *mut f32, up: *mut f32) {
-    let a = *v3(angles);
+/// `forward`, `right` and `up`: the ones wanted
+pub fn AngleVectors(angles: &vec3_t, forward: Option<&mut vec3_t>, right: Option<&mut vec3_t>, up: Option<&mut vec3_t>) {
+    let a = *angles;
     let k = M_PI * 2.0 / 360.0;
 
     let mut angle = (a[YAW] as f64 * k) as f32;
@@ -606,21 +567,26 @@ pub unsafe fn AngleVectors(angles: *const f32, forward: *mut f32, right: *mut f3
 }
 
 /// AngleVectors after its sines and cosines of yaw, pitch and roll
-unsafe fn angle_vectors([sy, cy, sp, cp, sr, cr]: [f32; 6], forward: *mut f32, right: *mut f32, up: *mut f32) {
-    if !forward.is_null() {
-        *v3m(forward) = [cp * cy, cp * sy, -sp];
+fn angle_vectors(
+    [sy, cy, sp, cp, sr, cr]: [f32; 6],
+    forward: Option<&mut vec3_t>,
+    right: Option<&mut vec3_t>,
+    up: Option<&mut vec3_t>,
+) {
+    if let Some(forward) = forward {
+        *forward = [cp * cy, cp * sy, -sp];
     }
-    if !right.is_null() {
-        *v3m(right) = [-1.0 * sr * sp * cy + -1.0 * cr * -sy, -1.0 * sr * sp * sy + -1.0 * cr * cy, -1.0 * sr * cp];
+    if let Some(right) = right {
+        *right = [-1.0 * sr * sp * cy + -1.0 * cr * -sy, -1.0 * sr * sp * sy + -1.0 * cr * cy, -1.0 * sr * cp];
     }
-    if !up.is_null() {
-        *v3m(up) = [cr * sp * cy + -sr * -sy, cr * sp * sy + -sr * cy, cr * cp];
+    if let Some(up) = up {
+        *up = [cr * sp * cy + -sr * -sy, cr * sp * sy + -sr * cy, cr * cp];
     }
 }
 
 /// assumes "src" is normalized
-pub unsafe fn PerpendicularVector(dst: *mut f32, src: *const f32) {
-    let s = *v3(src);
+pub fn PerpendicularVector(dst: &mut vec3_t, src: &vec3_t) {
+    let s = *src;
     let mut pos = 0;
     let mut minelem = 1.0f32;
 
@@ -635,7 +601,7 @@ pub unsafe fn PerpendicularVector(dst: *mut f32, src: *const f32) {
     tempvec[pos] = 1.0;
 
     // project the point onto the plane defined by src
-    ProjectPointOnPlane(dst, tempvec.as_ptr(), src);
+    ProjectPointOnPlane(dst, &tempvec, src);
 
     // normalize the result
     VectorNormalize(dst);
@@ -681,26 +647,27 @@ pub mod qvm {
         (y as f64).atan2(x as f64) as f32
     }
 
-    pub unsafe fn Q_crandom(seed: *mut c_int) -> f32 {
+    pub fn Q_crandom(seed: &mut c_int) -> f32 {
         2.0 * (Q_random(seed) - 0.5)
     }
 
-    pub unsafe fn RotatePointAroundVector(dst: *mut f32, dir: *const f32, point: *const f32, degrees: f32) {
+    pub fn RotatePointAroundVector(dst: &mut vec3_t, dir: &vec3_t, point: &vec3_t, degrees: f32) {
         let rad = degrees * M_PI as f32 / 180.0;
         rotate_point(dst, dir, point, sin(rad), cos(rad));
     }
 
-    pub unsafe fn RotateAroundDirection(axis: *mut vec3_t, yaw: f32) {
-        PerpendicularVector((*axis.add(1)).as_mut_ptr(), (*axis).as_ptr());
+    pub fn RotateAroundDirection(axis: &mut [vec3_t; 3], yaw: f32) {
+        let a0 = axis[0];
+        PerpendicularVector(&mut axis[1], &a0);
         if yaw != 0.0 {
-            let temp = *axis.add(1);
-            RotatePointAroundVector((*axis.add(1)).as_mut_ptr(), (*axis).as_ptr(), temp.as_ptr(), yaw);
+            let temp = axis[1];
+            RotatePointAroundVector(&mut axis[1], &a0, &temp, yaw);
         }
-        *axis.add(2) = cross(&*axis, &*axis.add(1));
+        axis[2] = cross(&axis[0], &axis[1]);
     }
 
-    pub unsafe fn vectoangles(value1: *const f32, angles: *mut f32) {
-        let v = *v3(value1);
+    pub fn vectoangles(value1: &vec3_t, angles: &mut vec3_t) {
+        let v = *value1;
         let (yaw, pitch);
         if v[1] == 0.0 && v[0] == 0.0 {
             yaw = 0.0;
@@ -724,13 +691,14 @@ pub mod qvm {
             }
             pitch = p;
         }
-        *v3m(angles) = [-pitch, yaw, 0.0];
+        *angles = [-pitch, yaw, 0.0];
     }
 
-    pub unsafe fn AnglesToAxis(angles: *const f32, axis: *mut vec3_t) {
+    pub fn AnglesToAxis(angles: &vec3_t, axis: &mut [vec3_t; 3]) {
         let mut right = [0.0f32; 3];
-        AngleVectors(angles, (*axis).as_mut_ptr(), right.as_mut_ptr(), (*axis.add(2)).as_mut_ptr());
-        *axis.add(1) = sub(&*addr_of!(vec3_origin), &right);
+        let [forward, _, up] = axis;
+        AngleVectors(angles, Some(forward), Some(&mut right), Some(up));
+        axis[1] = sub(&vec3_origin, &right);
     }
 
     pub fn AngleMod(a: f32) -> f32 {
@@ -754,10 +722,40 @@ pub mod qvm {
         AngleNormalize180(angle1 - angle2)
     }
 
-    pub unsafe fn AngleVectors(angles: *const f32, forward: *mut f32, right: *mut f32, up: *mut f32) {
-        let a = *v3(angles);
+    pub fn AngleVectors(
+        angles: &vec3_t,
+        forward: Option<&mut vec3_t>,
+        right: Option<&mut vec3_t>,
+        up: Option<&mut vec3_t>,
+    ) {
+        let a = *angles;
         let k = (M_PI * 2.0 / 360.0) as f32;
         let (y, p, r) = (a[YAW] * k, a[PITCH] * k, a[ROLL] * k);
         angle_vectors([sin(y), cos(y), sin(p), cos(p), sin(r), cos(r)], forward, right, up);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn axis_and_rotation() {
+        let mut axis = [[0.0f32; 3]; 3];
+        AnglesToAxis(&[0.0, 90.0, 0.0], &mut axis);
+        assert!((axis[0][1] - 1.0).abs() < 1e-6 && (axis[1][0] + 1.0).abs() < 1e-6 && axis[2][2] == 1.0);
+        let mut out = [0.0f32; 3];
+        RotatePointAroundVector(&mut out, &[0.0, 0.0, 1.0], &[1.0, 0.0, 0.0], 90.0);
+        assert!((out[1] - 1.0).abs() < 1e-6 && out[0].abs() < 1e-6);
+        let mut v = [3.0f32, 0.0, 4.0];
+        assert_eq!(VectorNormalize(&mut v), 5.0);
+        let mut seed = 1;
+        assert_eq!(Q_rand(&mut seed), 69070);
+        let mut d = [0.0f32; 3];
+        ByteToDir(DirToByte(&[0.0, 0.0, 1.0]), &mut d);
+        assert_eq!(d, [0.0, 0.0, 1.0]);
+        let mut plane = [0.0f32; 4];
+        assert!(PlaneFromPoints(&mut plane, &[0.0, 0.0, 5.0], &[1.0, 0.0, 5.0], &[0.0, 1.0, 5.0]));
+        assert_eq!(plane, [0.0, 0.0, -1.0, -5.0]);
     }
 }

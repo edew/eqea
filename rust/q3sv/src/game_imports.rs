@@ -129,7 +129,7 @@ impl GameImports for ServerImports {
         unsafe { Cvar_VariableStringBuffer(s(var_name), slm(buffer), n(buffer)) };
         Ok(())
     }
-    unsafe fn LocateGameData(
+    fn LocateGameData(
         &self,
         gEnts: *mut sharedEntity_t,
         numGEntities: c_int,
@@ -137,7 +137,8 @@ impl GameImports for ServerImports {
         clients: *mut playerState_t,
         sizeofGClient: c_int,
     ) -> ComResult<()> {
-        SV_LocateGameData(gEnts, numGEntities, sizeofGEntity_t, clients, sizeofGClient);
+        // SAFETY: the game module's pointers, as the C passed them
+        unsafe { SV_LocateGameData(gEnts, numGEntities, sizeofGEntity_t, clients, sizeofGClient) };
         Ok(())
     }
     fn DropClient(&self, clientNum: c_int, reason: &CStr) -> ComResult<()> {
@@ -265,8 +266,9 @@ impl GameImports for ServerImports {
     fn Characteristic_BFloat(&self, character: c_int, index: c_int, min: f32, max: f32) -> ComResult<f32> {
         Ok(unsafe { bl!(Characteristic_BFloat, character, index, min, max) })
     }
-    unsafe fn BotReplaceSynonyms(&self, string: *mut c_char, context: c_ulong) -> ComResult<()> {
-        bl!(BotReplaceSynonyms, string, context);
+    fn BotReplaceSynonyms(&self, string: *mut c_char, context: c_ulong) -> ComResult<()> {
+        // SAFETY: the game module's string, as the C passed it
+        unsafe { bl!(BotReplaceSynonyms, string, context) };
         Ok(())
     }
     fn GeneticParentsAndChildSelection(
@@ -685,8 +687,9 @@ impl GameImports for ServerImports {
         }
     }
 
-    unsafe fn UnifyWhiteSpaces(&self, string: *mut c_char) -> ComResult<()> {
-        bl!(UnifyWhiteSpaces, string);
+    fn UnifyWhiteSpaces(&self, string: *mut c_char) -> ComResult<()> {
+        // SAFETY: the game module's string, as the C passed it
+        unsafe { bl!(UnifyWhiteSpaces, string) };
         Ok(())
     }
 

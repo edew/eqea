@@ -23,7 +23,7 @@ test = false
 qcommon = { path = "../qcommon" }
 q3platform = { path = "../q3platform" }
 q3host = { path = "../q3host" }
-q3shared = { path = "../q3shared" }
+q3shared = { package = "q3raw", path = "../q3raw" }
 q3types = { path = "../q3types" }
 q3sv = { path = "../q3sv" }
 # the game modules, linked in (VM_Create's native modules)

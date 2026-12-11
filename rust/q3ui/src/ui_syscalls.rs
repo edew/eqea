@@ -398,7 +398,7 @@ pub fn trap_PC_ReadToken(handle: c_int, pc_token: &mut pc_token_t) -> c_int {
 /// # Safety
 /// filename has room for the engine's file name (MAX_QPATH chars).
 pub unsafe fn trap_PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: &mut c_int) -> c_int {
-    imports().PC_SourceFileAndLine(handle, filename, line).or_raise()
+    imports().PC_SourceFileAndLine(handle, std::slice::from_raw_parts_mut(filename, MAX_QPATH as usize), line).or_raise()
 }
 
 // also the display context's stopBackgroundTrack

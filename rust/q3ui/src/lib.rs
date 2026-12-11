@@ -92,9 +92,9 @@ macro_rules! va {
     };
 }
 
-#[path = "../../q3bg/bg_public_h.rs"]
+#[path = "../../q3game/src/game/bg/bg_public_h.rs"]
 pub mod bg_public_h;
-#[path = "../../q3bg/q_shared_h.rs"]
+#[path = "../../q3game/src/game/bg/q_shared_h.rs"]
 pub mod q_shared_h;
 // the engine's ABI headers (q_shared.h's types, surfaceflags.h, keycodes.h,
 // tr_types.h, ui_public.h): q3types'
@@ -126,7 +126,7 @@ pub use ui_local_h::UI_API_VERSION;
 // names shadow libc's and q3shared's (the engine's) from the glob imports
 // above ----
 #[allow(dead_code)]
-#[path = "../../q3bg/bg_lib.rs"]
+#[path = "../../q3game/src/game/bg/bg_lib.rs"]
 pub mod bg_lib;
 pub use bg_lib::{atof, atoi, rand, srand, tan};
 pub use q3shared::q_math::qvm::{
@@ -137,7 +137,7 @@ pub use q3shared::q_math::qvm::{
 // ---- the C files ----
 // q3bg's, shared with q3game: what this module leaves unused is q3bg's to judge
 #[allow(dead_code)]
-#[path = "../../q3bg/bg_misc.rs"]
+#[path = "../../q3game/src/game/bg/bg_misc.rs"]
 mod bg_misc;
 use bg_misc::*;
 mod ui_main;

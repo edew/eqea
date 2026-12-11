@@ -13,4 +13,5 @@
 
 pub mod global;
 pub mod libc;
+pub mod cstr_raw;
 pub mod cvar;

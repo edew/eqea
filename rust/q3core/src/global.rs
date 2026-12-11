@@ -71,6 +71,15 @@ impl<T> Global<T> {
         Entered(self)
     }
 
+    /// [`Global::enter`], or `None` if the state is already entered
+    pub fn try_enter(&self) -> Option<Entered<'_, T>> {
+        if self.1.swap(true, Ordering::Acquire) {
+            None
+        } else {
+            Some(Entered(self))
+        }
+    }
+
     /// Runs `f` with the state; the borrow ends when `f` returns.
     ///
     /// # Safety

@@ -1865,8 +1865,9 @@ impl CgameImports for CgameSyscalls {
         }
     }
 
-    unsafe fn PC_SourceFileAndLine(&self, handle: c_int, filename: *mut c_char, line: &mut c_int) -> ComResult<c_int> {
-        Ok(qcommon::host::server().pc_source_file_and_line(handle, filename, line))
+    fn PC_SourceFileAndLine(&self, handle: c_int, filename: &mut [c_char], line: &mut c_int) -> ComResult<c_int> {
+        // SAFETY: the module's buffer, the botlib's filename size (cgame's is 1024)
+        Ok(unsafe { qcommon::host::server().pc_source_file_and_line(handle, filename.as_mut_ptr(), line) })
     }
 
     fn S_StopBackgroundTrack(&self) -> ComResult<()> {
