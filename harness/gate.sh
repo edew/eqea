@@ -14,8 +14,7 @@ step() { echo "== $*"; "$@" || rc=1; }
 case " ${Q3H_NATIVE:-} " in
 *" cgame "*)
 	# The engine with the QVM cgame, then the Rust cgame, which computes
-	# as the QVM does: its frames must be the QVM cgame's, bit for bit
-	# (harness/cgtrace.sh finds where they part).
+	# as the QVM does: its frames must be the QVM cgame's, bit for bit.
 	Q3H_NATIVE=$(echo " $Q3H_NATIVE " | sed 's/ cgame / /') step "$H/avidemo.sh" "$B" "$B-avidemo-qvmcgame"
 	step "$H/compare.sh" ref-a "$B-avidemo-qvmcgame"
 	step "$H/avidemo.sh" "$B" "$B-avidemo"
