@@ -72,13 +72,15 @@ pub unsafe fn G_ReadSessionData(client: *mut gclient_t, g: &mut Game) {
     sscanf(
         s.as_ptr(),
         c!("%i %i %i %i %i %i %i"),
-        &mut sessionTeam as *mut c_int, // bk010221 - format
-        addr_of_mut!((*client).sess.spectatorTime),
-        &mut spectatorState as *mut c_int, // bk010221 - format
-        addr_of_mut!((*client).sess.spectatorClient),
-        addr_of_mut!((*client).sess.wins),
-        addr_of_mut!((*client).sess.losses),
-        &mut teamLeader as *mut c_int, // bk010221 - format
+        &[
+            &mut sessionTeam as *mut _ as *mut c_void,
+            addr_of_mut!((*client).sess.spectatorTime) as *mut c_void,
+            &mut spectatorState as *mut _ as *mut c_void,
+            addr_of_mut!((*client).sess.spectatorClient) as *mut c_void,
+            addr_of_mut!((*client).sess.wins) as *mut c_void,
+            addr_of_mut!((*client).sess.losses) as *mut c_void,
+            &mut teamLeader as *mut _ as *mut c_void,
+        ],
     );
 
     // bk001205 - format issues

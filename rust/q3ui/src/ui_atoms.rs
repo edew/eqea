@@ -685,25 +685,25 @@ pub unsafe fn UI_DrawProportionalString(
     }
 
     if style & UI_INVERSE != 0 {
-        drawcolor[0] = (*color.add(0) as f64 * 0.7) as f32;
-        drawcolor[1] = (*color.add(1) as f64 * 0.7) as f32;
-        drawcolor[2] = (*color.add(2) as f64 * 0.7) as f32;
+        drawcolor[0] = *color.add(0) * 0.7;
+        drawcolor[1] = *color.add(1) * 0.7;
+        drawcolor[2] = *color.add(2) * 0.7;
         drawcolor[3] = *color.add(3);
         UI_DrawProportionalString2(ui, x, y, str_, drawcolor.as_mut_ptr(), sizeScale, ui.uis.charsetProp);
         return;
     }
 
     if style & UI_PULSE != 0 {
-        drawcolor[0] = (*color.add(0) as f64 * 0.7) as f32;
-        drawcolor[1] = (*color.add(1) as f64 * 0.7) as f32;
-        drawcolor[2] = (*color.add(2) as f64 * 0.7) as f32;
+        drawcolor[0] = *color.add(0) * 0.7;
+        drawcolor[1] = *color.add(1) * 0.7;
+        drawcolor[2] = *color.add(2) * 0.7;
         drawcolor[3] = *color.add(3);
         UI_DrawProportionalString2(ui, x, y, str_, color, sizeScale, ui.uis.charsetProp);
 
         drawcolor[0] = *color.add(0);
         drawcolor[1] = *color.add(1);
         drawcolor[2] = *color.add(2);
-        drawcolor[3] = (0.5 + 0.5 * ((ui.uis.realtime / PULSE_DIVISOR) as f64).sin()) as f32;
+        drawcolor[3] = 0.5 + 0.5 * sin((ui.uis.realtime / PULSE_DIVISOR) as f32);
         UI_DrawProportionalString2(ui, x, y, str_, drawcolor.as_mut_ptr(), sizeScale, ui.uis.charsetPropGlow);
         return;
     }
@@ -842,19 +842,9 @@ unsafe fn UI_DrawString2(
 
         ch = (*s as c_int & 255) as c_char;
         if ch != b' ' as c_char {
-            frow = ((ch as c_int >> 4) as f64 * 0.0625) as f32;
-            fcol = ((ch as c_int & 15) as f64 * 0.0625) as f32;
-            trap_R_DrawStretchPic(
-                ax,
-                ay,
-                aw,
-                ah,
-                fcol,
-                frow,
-                (fcol as f64 + 0.0625) as f32,
-                (frow as f64 + 0.0625) as f32,
-                ui.uis.charset,
-            );
+            frow = (ch as c_int >> 4) as f32 * 0.0625;
+            fcol = (ch as c_int & 15) as f32 * 0.0625;
+            trap_R_DrawStretchPic(ax, ay, aw, ah, fcol, frow, fcol + 0.0625, frow + 0.0625, ui.uis.charset);
         }
 
         ax += aw;
@@ -898,15 +888,15 @@ pub unsafe fn UI_DrawString(ui: &mut Ui, mut x: c_int, y: c_int, str_: *const c_
     }
 
     if style & UI_PULSE != 0 {
-        lowlight[0] = (0.8 * *color.add(0) as f64) as f32;
-        lowlight[1] = (0.8 * *color.add(1) as f64) as f32;
-        lowlight[2] = (0.8 * *color.add(2) as f64) as f32;
-        lowlight[3] = (0.8 * *color.add(3) as f64) as f32;
+        lowlight[0] = 0.8 * *color.add(0);
+        lowlight[1] = 0.8 * *color.add(1);
+        lowlight[2] = 0.8 * *color.add(2);
+        lowlight[3] = 0.8 * *color.add(3);
         UI_LerpColor(
             color,
             lowlight.as_mut_ptr(),
             newcolor.as_mut_ptr(),
-            (0.5 + 0.5 * ((ui.uis.realtime / PULSE_DIVISOR) as f64).sin()) as f32,
+            0.5 + 0.5 * sin((ui.uis.realtime / PULSE_DIVISOR) as f32),
         );
         drawcolor = newcolor.as_mut_ptr();
     } else {
@@ -1281,11 +1271,12 @@ pub unsafe fn UI_Init(ui: &mut Ui) {
     trap_GetGlconfig(&mut ui.uis.glconfig);
 
     // for 640x480 virtualized screen
-    ui.uis.scale = (ui.uis.glconfig.vidHeight as f64 * (1.0 / 480.0)) as f32;
+    // 1.0 / 480.0 and 640.0 / 480.0 folded
+    ui.uis.scale = ui.uis.glconfig.vidHeight as f32 * (1.0f64 / 480.0) as f32;
     if ui.uis.glconfig.vidWidth * 480 > ui.uis.glconfig.vidHeight * 640 {
         // wide screen
         ui.uis.bias =
-            (0.5 * (ui.uis.glconfig.vidWidth as f64 - (ui.uis.glconfig.vidHeight as f64 * (640.0 / 480.0)))) as f32;
+            0.5 * (ui.uis.glconfig.vidWidth as f32 - ui.uis.glconfig.vidHeight as f32 * (640.0f64 / 480.0) as f32);
     } else {
         // no wide screen
         ui.uis.bias = 0.0;

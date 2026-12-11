@@ -262,7 +262,7 @@ pub unsafe fn G_UseTargets(ent: *mut gentity_t, activator: *mut gentity_t, g: &m
     }
 
     if !(*ent).targetShaderName.is_null() && !(*ent).targetShaderNewName.is_null() {
-        let f: f32 = (g.level.time as f64 * 0.001) as f32;
+        let f: f32 = g.level.time as f32 * 0.001;
         AddRemap((*ent).targetShaderName, (*ent).targetShaderNewName, f, g);
         trap_SetConfigstring(CS_SHADERSTATE as c_int, cs(BuildShaderStateConfig(g)));
     }
@@ -341,7 +341,7 @@ pub unsafe extern "C-unwind" fn vectoyaw(vec: *const vec_t) -> f32 {
         yaw = 0.0;
     } else {
         if *vec.add(PITCH) != 0.0 {
-            yaw = ((*vec.add(YAW) as f64).atan2(*vec.add(PITCH) as f64) * 180.0 / M_PI) as f32;
+            yaw = atan2(*vec.add(YAW), *vec.add(PITCH)) * 180.0 / M_PI as f32;
         } else if *vec.add(YAW) > 0.0 {
             yaw = 90.0;
         } else {

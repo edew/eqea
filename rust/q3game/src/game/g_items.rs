@@ -106,7 +106,7 @@ pub unsafe fn Pickup_Powerup(ent: *mut gentity_t, other: *mut gentity_t, g: &mut
 
         // if not facing, no sound
         AngleVectors((*client).ps.viewangles.as_ptr(), forward.as_mut_ptr(), null_mut(), null_mut());
-        if (DotProduct(delta.as_ptr(), forward.as_ptr()) as f64) < 0.4 {
+        if DotProduct(delta.as_ptr(), forward.as_ptr()) < 0.4 {
             continue;
         }
 
@@ -133,7 +133,7 @@ unsafe fn persistant_handicap(other: *mut gentity_t) -> f32 {
 
     clientNum = (*(*other).client).ps.clientNum;
     trap_GetUserinfo(clientNum, &mut userinfo);
-    handicap = atof(Info_ValueForKey(userinfo.as_ptr(), c!("handicap"))) as f32;
+    handicap = atof(Info_ValueForKey(userinfo.as_ptr(), c!("handicap")));
     if handicap <= 0.0f32 || handicap > 100.0f32 {
         handicap = 100.0f32;
     }
@@ -524,7 +524,7 @@ pub unsafe fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mu
 
     // random can be used to vary the respawn time
     if (*ent).random != 0.0 {
-        respawn = c_dtoi(respawn as f64 + crandom() * (*ent).random as f64);
+        respawn = c_ftoi(respawn as f32 + crandom() * (*ent).random);
         if respawn < 1 {
             respawn = 1;
         }
@@ -633,7 +633,7 @@ pub unsafe fn Drop_Item(ent: *mut gentity_t, item: *const gitem_t, angle: f32, g
 
     AngleVectors(angles.as_ptr(), velocity.as_mut_ptr(), null_mut(), null_mut());
     VectorScale(velocity.as_ptr(), 150.0, velocity.as_mut_ptr());
-    velocity[2] = (velocity[2] as f64 + (200.0 + crandom() * 50.0)) as f32;
+    velocity[2] += 200.0 + crandom() * 50.0;
 
     LaunchItem(item, (*ent).s.pos.trBase.as_mut_ptr(), velocity.as_mut_ptr(), g)
 }
@@ -717,7 +717,7 @@ pub unsafe fn FinishSpawningItem(ent: *mut gentity_t, g: &mut Game) {
     if (*(*ent).item).giType == IT_POWERUP {
         let respawn: f32;
 
-        respawn = (45.0 + crandom() * 15.0) as f32;
+        respawn = 45.0 + crandom() * 15.0;
         (*ent).s.eFlags |= EF_NODRAW;
         (*ent).r.contents = 0;
         (*ent).nextthink = c_ftoi(g.level.time as f32 + respawn * 1000.0);
@@ -953,7 +953,7 @@ pub unsafe fn G_BounceItem(ent: *mut gentity_t, trace: *mut trace_t, g: &mut Gam
 
     // check for stop
     if (*trace).plane.normal[2] > 0.0 && (*ent).s.pos.trDelta[2] < 40.0 {
-        (*trace).endpos[2] = ((*trace).endpos[2] as f64 + 1.0) as f32; // make sure it is off ground
+        (*trace).endpos[2] += 1.0; // make sure it is off ground
         SnapVector((*trace).endpos.as_mut_ptr());
         G_SetOrigin(ent, (*trace).endpos.as_mut_ptr());
         (*ent).s.groundEntityNum = (*trace).entityNum;

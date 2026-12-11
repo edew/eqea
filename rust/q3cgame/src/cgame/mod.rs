@@ -28,7 +28,7 @@
 //!   shared with q3game.
 //! - Where a native build of the C draws differently from 1.32's
 //!   cgame.qvm, the module does what the QVM does: bg_lib.c's rand()
-//!   (bg_lib.rs), and float arithmetic throughout. q3lcc's double is a
+//!   (q3bg's bg_lib.rs), and float arithmetic throughout. q3lcc's double is a
 //!   float, so the QVM rounds every operation to float where the C's
 //!   double literals and math functions would widen it natively: the port
 //!   computes in f32; a constant expression the compiler folds (in long
@@ -131,16 +131,21 @@ pub use q_shared_h::{
     MAX_QPATH, MAX_TOKEN_CHARS, NUMVERTEXNORMALS,
 };
 
-// ---- the QVM's arithmetic: bg_lib.c's rand()/srand(), atof(), tan() and acos(),
+// ---- the QVM's arithmetic: bg_lib.c's rand()/srand(), atof() and tan(), acos(),
 // q_shared.h's macros and q_math.c as 1.32's cgame.qvm computes them, in
 // float. These names shadow libc's, q_shared_h's and q3shared's (the
 // engine's) from the glob imports above ----
+#[allow(dead_code)]
+#[path = "../../../q3bg/bg_lib.rs"]
 pub mod bg_lib;
-pub use bg_lib::{acos, atof, crandom, rand, srand, tan};
+pub use bg_lib::{atof, rand, srand, tan};
 pub use q3shared::q_math::qvm::{
     atan2, cos, sin, vectoangles, AngleDelta, AngleMod, AngleNormalize180, AngleNormalize360, AngleVectors,
     AnglesToAxis, Q_crandom, RotateAroundDirection, RotatePointAroundVector,
 };
+/// `acos()`: cg_syscalls.asm maps it to the engine's CG_ACOS trap
+/// (bg_lib.c's own is compiled out)
+pub use q3shared::q_math::Q_acos as acos;
 
 // ---- bg_*.c: the ports in rust/q3bg ----
 // q3bg's, shared with q3game: what this module leaves unused is q3bg's to judge

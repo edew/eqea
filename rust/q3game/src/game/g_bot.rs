@@ -32,7 +32,7 @@ pub unsafe extern "C-unwind" fn trap_Cvar_VariableValue(var_name: *const c_char)
     let mut buf = [0 as c_char; 128];
 
     trap_Cvar_VariableStringBuffer(cs(var_name), &mut buf);
-    atof(buf.as_ptr()) as f32
+    atof(buf.as_ptr())
 }
 
 /*
@@ -579,7 +579,7 @@ pub unsafe fn G_BotConnect(clientNum: c_int, restart: qboolean, g: &mut Game) ->
         Info_ValueForKey(userinfo.as_ptr(), c!("characterfile")),
         settings.characterfile.len() as c_int,
     );
-    settings.skill = atof(Info_ValueForKey(userinfo.as_ptr(), c!("skill"))) as f32;
+    settings.skill = atof(Info_ValueForKey(userinfo.as_ptr(), c!("skill")));
     Q_strncpyz(
         settings.team.as_mut_ptr(),
         Info_ValueForKey(userinfo.as_ptr(), c!("team")),
@@ -769,7 +769,7 @@ pub unsafe fn Svcmd_AddBot_f(g: &mut Game) {
     if string[0] == 0 {
         skill = 4.0;
     } else {
-        skill = atof(string.as_ptr()) as f32;
+        skill = atof(string.as_ptr());
     }
 
     // team

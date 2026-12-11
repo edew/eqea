@@ -39,9 +39,9 @@ pub unsafe fn G_BounceMissile(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
     VectorMA(velocity.as_ptr(), -2.0 * dot, (*trace).plane.normal.as_ptr(), (*ent).s.pos.trDelta.as_mut_ptr());
 
     if (*ent).s.eFlags & EF_BOUNCE_HALF != 0 {
-        VectorScale_d((*ent).s.pos.trDelta.as_ptr(), 0.65, (*ent).s.pos.trDelta.as_mut_ptr());
+        VectorScale((*ent).s.pos.trDelta.as_ptr(), 0.65, (*ent).s.pos.trDelta.as_mut_ptr());
         // check for stop
-        if (*trace).plane.normal[2] as f64 > 0.2 && VectorLength((*ent).s.pos.trDelta.as_ptr()) < 40.0 {
+        if (*trace).plane.normal[2] > 0.2 && VectorLength((*ent).s.pos.trDelta.as_ptr()) < 40.0 {
             G_SetOrigin(ent, (*trace).endpos.as_mut_ptr());
             return;
         }
@@ -267,7 +267,7 @@ unsafe fn ProximityMine_Player(mine: *mut gentity_t, player: *mut gentity_t, g: 
     if (*player).s.eFlags & EF_TICKING != 0 {
         let act = (*player).activator.ptr();
         (*act).splashDamage = (*act).splashDamage.wrapping_add((*mine).splashDamage);
-        (*act).splashRadius = c_dtoi((*act).splashRadius as f64 * 1.50);
+        (*act).splashRadius = c_ftoi((*act).splashRadius as f32 * 1.50);
         (*mine).think = Some(G_FreeEntity);
         (*mine).nextthink = g.level.time;
         return;
@@ -423,8 +423,7 @@ pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
             (*ent).enemy = EntIdx::of(other);
 
             for k in 0..3 {
-                v[k] = ((*other).r.currentOrigin[k] as f64 + ((*other).r.mins[k] + (*other).r.maxs[k]) as f64 * 0.5)
-                    as f32;
+                v[k] = (*other).r.currentOrigin[k] + ((*other).r.mins[k] + (*other).r.maxs[k]) * 0.5;
             }
 
             SnapVectorTowards(v.as_mut_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
@@ -833,9 +832,9 @@ pub unsafe fn fire_nail(
     (*bolt).s.pos.trTime = g.level.time;
     VectorCopy(start, (*bolt).s.pos.trBase.as_mut_ptr());
 
-    r = (random() as f64 * M_PI * 2.0f32 as f64) as f32;
-    u = ((r as f64).sin() * crandom() * NAILGUN_SPREAD as f64 * 16.0) as f32;
-    r = ((r as f64).cos() * crandom() * NAILGUN_SPREAD as f64 * 16.0) as f32;
+    r = random() * M_PI as f32 * 2.0;
+    u = sin(r) * crandom() * NAILGUN_SPREAD as f32 * 16.0;
+    r = cos(r) * crandom() * NAILGUN_SPREAD as f32 * 16.0;
     VectorMA(start, (8192 * 16) as f32, forward, end.as_mut_ptr());
     VectorMA(end.as_ptr(), r, right, end.as_mut_ptr());
     VectorMA(end.as_ptr(), u, up, end.as_mut_ptr());

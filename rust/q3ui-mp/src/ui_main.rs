@@ -2365,15 +2365,15 @@ unsafe fn UI_DrawServerRefreshDate(rect: *mut rectDef_t, scale: f32, color: *mut
     if ui().uiInfo.serverStatus.refreshActive != 0 {
         let mut lowLight: vec4_t = [0.0; 4];
         let mut newColor: vec4_t = [0.0; 4];
-        lowLight[0] = (0.8 * *color.add(0) as f64) as f32;
-        lowLight[1] = (0.8 * *color.add(1) as f64) as f32;
-        lowLight[2] = (0.8 * *color.add(2) as f64) as f32;
-        lowLight[3] = (0.8 * *color.add(3) as f64) as f32;
+        lowLight[0] = 0.8 * *color.add(0);
+        lowLight[1] = 0.8 * *color.add(1);
+        lowLight[2] = 0.8 * *color.add(2);
+        lowLight[3] = 0.8 * *color.add(3);
         LerpColor(
             color,
             lowLight.as_mut_ptr(),
             newColor.as_mut_ptr(),
-            (0.5 + 0.5 * ((ui().uiInfo.uiDC.realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+            0.5 + 0.5 * sin((ui().uiInfo.uiDC.realTime / PULSE_DIVISOR) as f32),
         );
         Text_Paint(
             (*rect).x,
@@ -6225,13 +6225,14 @@ pub unsafe extern "C-unwind" fn _UI_Init(inGameLoad: qboolean) {
     trap_GetGlconfig(&mut ui().uiInfo.uiDC.glconfig);
 
     // for 640x480 virtualized screen
-    ui().uiInfo.uiDC.yscale = (ui().uiInfo.uiDC.glconfig.vidHeight as f64 * (1.0 / 480.0)) as f32;
-    ui().uiInfo.uiDC.xscale = (ui().uiInfo.uiDC.glconfig.vidWidth as f64 * (1.0 / 640.0)) as f32;
+    // 1.0 / 480.0, 1.0 / 640.0 and 640.0 / 480.0 folded
+    ui().uiInfo.uiDC.yscale = ui().uiInfo.uiDC.glconfig.vidHeight as f32 * (1.0f64 / 480.0) as f32;
+    ui().uiInfo.uiDC.xscale = ui().uiInfo.uiDC.glconfig.vidWidth as f32 * (1.0f64 / 640.0) as f32;
     if ui().uiInfo.uiDC.glconfig.vidWidth.wrapping_mul(480) > ui().uiInfo.uiDC.glconfig.vidHeight.wrapping_mul(640) {
         // wide screen
-        ui().uiInfo.uiDC.bias =
-            (0.5 * (ui().uiInfo.uiDC.glconfig.vidWidth as f64
-                - (ui().uiInfo.uiDC.glconfig.vidHeight as f64 * (640.0 / 480.0)))) as f32;
+        ui().uiInfo.uiDC.bias = 0.5
+            * (ui().uiInfo.uiDC.glconfig.vidWidth as f32
+                - ui().uiInfo.uiDC.glconfig.vidHeight as f32 * (640.0f64 / 480.0) as f32);
     } else {
         // no wide screen
         ui().uiInfo.uiDC.bias = 0.0;

@@ -416,10 +416,10 @@ unsafe fn client_name(client: c_int, name: &mut [c_char; MAX_NETNAME as usize]) 
     ClientName(client, name.as_mut_ptr(), MAX_NETNAME);
 }
 
-/// `(int) (float) n * f + 0.5`: the cast binds to n, the rest is double
+/// `(int) (float) n * f + 0.5`: the cast binds to n, the rest is float
 #[inline(always)]
-fn share(n: c_int, f: f64) -> c_int {
-    c_dtoi(n as f32 as f64 * f + 0.5)
+fn share(n: c_int, f: f32) -> c_int {
+    c_ftoi(n as f32 * f + 0.5)
 }
 
 /*
@@ -1855,7 +1855,7 @@ pub unsafe fn BotTeamAI(bs: *mut bot_state_t, g: &mut Game) {
             if (*bs).lastflagcapture_time < FloatTime(g) - 240.0 {
                 (*bs).lastflagcapture_time = FloatTime(g);
                 //randomly change the CTF strategy
-                if (random() as f64) < 0.4 {
+                if random() < 0.4 {
                     (*bs).ctfstrategy ^= CTFS_AGRESSIVE;
                     (*bs).teamgiveorders_time = FloatTime(g);
                 }
@@ -1879,7 +1879,7 @@ pub unsafe fn BotTeamAI(bs: *mut bot_state_t, g: &mut Game) {
             if (*bs).lastflagcapture_time < FloatTime(g) - 240.0 {
                 (*bs).lastflagcapture_time = FloatTime(g);
                 //randomly change the CTF strategy
-                if (random() as f64) < 0.4 {
+                if random() < 0.4 {
                     (*bs).ctfstrategy ^= CTFS_AGRESSIVE;
                     (*bs).teamgiveorders_time = FloatTime(g);
                 }

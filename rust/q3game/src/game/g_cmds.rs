@@ -1717,11 +1717,11 @@ pub unsafe fn Cmd_SetViewpos_f(ent: *mut gentity_t, g: &mut Game) {
     VectorClear(angles.as_mut_ptr());
     for i in 0..3 {
         trap_Argv(i + 1, &mut buffer);
-        origin[i as usize] = atof(buffer.as_ptr()) as f32;
+        origin[i as usize] = atof(buffer.as_ptr());
     }
 
     trap_Argv(4, &mut buffer);
-    angles[YAW] = atof(buffer.as_ptr()) as f32;
+    angles[YAW] = atof(buffer.as_ptr());
 
     TeleportPlayer(ent, origin.as_mut_ptr(), angles.as_mut_ptr(), g);
 }

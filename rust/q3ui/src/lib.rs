@@ -21,6 +21,12 @@
 //!   buffer of a plain function (Com_Printf_fmt ...).
 //! - The headers shared with qagame and cgame (q_shared.h, bg_public.h) and
 //!   bg_misc.c are rust/q3bg's, included by `#[path]`.
+//! - The module computes as 1.32's ui.qvm does, in float (q3lcc's double is
+//!   a float): f32 arithmetic where the C's double literals would widen
+//!   natively, a constant expression the compiler folds (`1.0/480.0`,
+//!   `360 / M_PI`) computed in f64 and narrowed once, sin, cos and atan2
+//!   as the engine's traps (q3shared's q_math::qvm), and bg_lib.c's tan()
+//!   and atof() (q3bg's bg_lib.rs).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
@@ -106,6 +112,19 @@ pub use q_shared_h::{
 };
 // ui_local.h's #undef / #define of ui_public.h's
 pub use ui_local_h::UI_API_VERSION;
+
+// ---- the QVM's arithmetic: bg_lib.c's atof() and tan(), q_shared.h's
+// macros and q_math.c as 1.32's ui.qvm computes them, in float (q3lcc's
+// double is a float). These names shadow libc's and q3shared's (the
+// engine's) from the glob imports above ----
+#[allow(dead_code)]
+#[path = "../../q3bg/bg_lib.rs"]
+pub mod bg_lib;
+pub use bg_lib::{atof, tan};
+pub use q3shared::q_math::qvm::{
+    atan2, cos, sin, vectoangles, AngleDelta, AngleMod, AngleNormalize180, AngleNormalize360, AngleVectors,
+    AnglesToAxis, Q_crandom, RotateAroundDirection, RotatePointAroundVector,
+};
 
 // ---- the C files ----
 // q3bg's, shared with q3game: what this module leaves unused is q3bg's to judge

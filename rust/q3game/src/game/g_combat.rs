@@ -171,7 +171,7 @@ pub unsafe fn TossClientCubes(self_: *mut gentity_t, g: &mut Game) {
 
     AngleVectors(angles.as_ptr(), velocity.as_mut_ptr(), null_mut(), null_mut());
     VectorScale(velocity.as_ptr(), 150.0, velocity.as_mut_ptr());
-    velocity[2] = (velocity[2] as f64 + (200.0 + crandom() * 50.0)) as f32;
+    velocity[2] += 200.0 + crandom() * 50.0;
 
     if !g.neutralObelisk.ptr().is_null() {
         VectorCopy((*g.neutralObelisk.ptr()).s.pos.trBase.as_ptr(), origin.as_mut_ptr());
@@ -774,7 +774,7 @@ pub unsafe extern "C-unwind" fn CheckArmor(ent: *mut gentity_t, damage: c_int, d
 
     // armor
     count = (*client).ps.stats[STAT_ARMOR as usize];
-    save = c_dtoi((damage as f64 * ARMOR_PROTECTION).ceil());
+    save = c_ftoi((damage as f32 * ARMOR_PROTECTION as f32).ceil());
     if save >= count {
         save = count;
     }
@@ -822,9 +822,9 @@ pub unsafe extern "C-unwind" fn RaySphereIntersections(
 
     d = b * b - 4.0 * c;
     if d > 0.0 {
-        t = (((-b) as f64 + (d as f64).sqrt()) / 2.0) as f32;
+        t = (-b + d.sqrt()) / 2.0;
         VectorMA(point, t, dir, (*intersections.add(0)).as_mut_ptr());
-        t = (((-b) as f64 - (d as f64).sqrt()) / 2.0) as f32;
+        t = (-b - d.sqrt()) / 2.0;
         VectorMA(point, t, dir, (*intersections.add(1)).as_mut_ptr());
         return 2;
     } else if d == 0.0 {
@@ -1086,7 +1086,7 @@ pub unsafe fn G_Damage(
         if (dflags & DAMAGE_RADIUS) != 0 || (mod_ == MOD_FALLING) {
             return;
         }
-        damage = c_dtoi(damage as f64 * 0.5);
+        damage = c_ftoi(damage as f32 * 0.5);
     }
 
     // add to the attacker's hit counter (if the target isn't a general entity like a prox mine)
@@ -1110,7 +1110,7 @@ pub unsafe fn G_Damage(
     // always give half damage if hurting self
     // calculated after knockback, so rocket jumping works
     if targ == attacker {
-        damage = c_dtoi(damage as f64 * 0.5);
+        damage = c_ftoi(damage as f32 * 0.5);
     }
 
     if damage < 1 {
@@ -1199,15 +1199,6 @@ pub unsafe fn G_Damage(
     }
 }
 
-/// `VectorScale(v, s, o)` with a double factor (the C's 0.5 literal): each
-/// product in double, stored to float.
-#[inline(always)]
-pub(crate) unsafe fn VectorScale_d(v: *const vec_t, s: f64, o: *mut vec_t) {
-    *o = (*v as f64 * s) as f32;
-    *o.add(1) = (*v.add(1) as f64 * s) as f32;
-    *o.add(2) = (*v.add(2) as f64 * s) as f32;
-}
-
 /*
 ============
 CanDamage
@@ -1225,7 +1216,7 @@ pub unsafe extern "C-unwind" fn CanDamage(targ: *mut gentity_t, origin: *mut vec
     // use the midpoint of the bounds instead of the origin, because
     // bmodels may have their origin is 0,0,0
     VectorAdd((*targ).r.absmin.as_ptr(), (*targ).r.absmax.as_ptr(), midpoint.as_mut_ptr());
-    VectorScale_d(midpoint.as_ptr(), 0.5, midpoint.as_mut_ptr());
+    VectorScale(midpoint.as_ptr(), 0.5, midpoint.as_mut_ptr());
 
     VectorCopy(midpoint.as_ptr(), dest.as_mut_ptr());
     tr = trap_Trace(v3(origin), ov3(vo), ov3(vo), &dest, ENTITYNUM_NONE, MASK_SOLID);
@@ -1236,32 +1227,32 @@ pub unsafe extern "C-unwind" fn CanDamage(targ: *mut gentity_t, origin: *mut vec
     // this should probably check in the plane of projection,
     // rather than in world coordinate, and also include Z
     VectorCopy(midpoint.as_ptr(), dest.as_mut_ptr());
-    dest[0] = (dest[0] as f64 + 15.0) as f32;
-    dest[1] = (dest[1] as f64 + 15.0) as f32;
+    dest[0] += 15.0;
+    dest[1] += 15.0;
     tr = trap_Trace(v3(origin), ov3(vo), ov3(vo), &dest, ENTITYNUM_NONE, MASK_SOLID);
     if tr.fraction == 1.0 {
         return qtrue;
     }
 
     VectorCopy(midpoint.as_ptr(), dest.as_mut_ptr());
-    dest[0] = (dest[0] as f64 + 15.0) as f32;
-    dest[1] = (dest[1] as f64 - 15.0) as f32;
+    dest[0] += 15.0;
+    dest[1] -= 15.0;
     tr = trap_Trace(v3(origin), ov3(vo), ov3(vo), &dest, ENTITYNUM_NONE, MASK_SOLID);
     if tr.fraction == 1.0 {
         return qtrue;
     }
 
     VectorCopy(midpoint.as_ptr(), dest.as_mut_ptr());
-    dest[0] = (dest[0] as f64 - 15.0) as f32;
-    dest[1] = (dest[1] as f64 + 15.0) as f32;
+    dest[0] -= 15.0;
+    dest[1] += 15.0;
     tr = trap_Trace(v3(origin), ov3(vo), ov3(vo), &dest, ENTITYNUM_NONE, MASK_SOLID);
     if tr.fraction == 1.0 {
         return qtrue;
     }
 
     VectorCopy(midpoint.as_ptr(), dest.as_mut_ptr());
-    dest[0] = (dest[0] as f64 - 15.0) as f32;
-    dest[1] = (dest[1] as f64 - 15.0) as f32;
+    dest[0] -= 15.0;
+    dest[1] -= 15.0;
     tr = trap_Trace(v3(origin), ov3(vo), ov3(vo), &dest, ENTITYNUM_NONE, MASK_SOLID);
     if tr.fraction == 1.0 {
         return qtrue;
@@ -1334,7 +1325,7 @@ pub unsafe fn G_RadiusDamage(
             continue;
         }
 
-        points = (damage as f64 * (1.0 - (dist / radius) as f64)) as f32;
+        points = damage * (1.0 - dist / radius);
 
         if CanDamage(ent, origin) != 0 {
             if LogAccuracyHit(ent, attacker, g) != 0 {

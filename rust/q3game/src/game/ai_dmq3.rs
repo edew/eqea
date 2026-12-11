@@ -615,7 +615,7 @@ pub unsafe fn BotCTFSeekGoals(bs: *mut bot_state_t, g: &mut Game) {
                 (*bs).decisionmaker = (*bs).client;
                 (*bs).ordered = qfalse as c_int;
                 //
-                if (random() as f64) < 0.5 {
+                if random() < 0.5 {
                     //go for the enemy flag
                     (*bs).ltgtype = LTG_GETFLAG;
                 } else {
@@ -1681,7 +1681,7 @@ pub unsafe extern "C-unwind" fn BotSetupForMovement(bs: *mut bot_state_t) {
         initmove.presencetype = PRESENCE_NORMAL;
     }
     //
-    if (*bs).walker as f64 > 0.5 {
+    if (*bs).walker > 0.5 {
         initmove.or_moveflags |= MFL_WALK;
     }
     //
@@ -1923,7 +1923,7 @@ pub unsafe fn BotUseKamikaze(bs: *mut bot_state_t, g: &mut Game) {
     if (*bs).kamikaze_time > FloatTime(g) {
         return;
     }
-    (*bs).kamikaze_time = (FloatTime(g) as f64 + 0.2) as f32;
+    (*bs).kamikaze_time = FloatTime(g) + 0.2;
     if g.ai.gametype == GT_CTF {
         //never use kamikaze if the team flag carrier is visible
         if BotCTFCarryingFlag(bs, g) != 0 {
@@ -1977,9 +1977,9 @@ pub unsafe fn BotUseKamikaze(bs: *mut bot_state_t, g: &mut Game) {
         VectorCopy((*goal).origin.as_ptr(), target.as_mut_ptr());
         target[2] += 1.0;
         VectorSubtract((*bs).origin.as_ptr(), target.as_ptr(), dir.as_mut_ptr());
-        // Square(KAMIKAZE_DIST * 0.9), a double
+        // Square(KAMIKAZE_DIST * 0.9), folded
         let d = KAMIKAZE_DIST as f64 * 0.9;
-        if (VectorLengthSquared(dir.as_ptr()) as f64) < d * d {
+        if VectorLengthSquared(dir.as_ptr()) < (d * d) as f32 {
             BotAI_Trace(
                 &mut trace,
                 (*bs).eye.as_mut_ptr(),
@@ -2073,7 +2073,7 @@ pub unsafe fn BotUseInvulnerability(bs: *mut bot_state_t, g: &mut Game) {
     if (*bs).invulnerability_time > FloatTime(g) {
         return;
     }
-    (*bs).invulnerability_time = (FloatTime(g) as f64 + 0.2) as f32;
+    (*bs).invulnerability_time = FloatTime(g) + 0.2;
     if g.ai.gametype == GT_CTF {
         //never use kamikaze if the team flag carrier is visible
         if BotCTFCarryingFlag(bs, g) != 0 {
@@ -2549,7 +2549,7 @@ pub unsafe extern "C-unwind" fn BotCanAndWantsToRocketJump(bs: *mut bot_state_t,
         }
     }
     rocketjumper = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_WEAPONJUMPING, 0.0, 1.0);
-    if (rocketjumper as f64) < 0.5 {
+    if rocketjumper < 0.5 {
         return qfalse as c_int;
     }
     qtrue as c_int
@@ -2636,7 +2636,7 @@ pub unsafe fn BotGoCamp(bs: *mut bot_state_t, goal: *mut bot_goal_t, g: &mut Gam
     (*bs).teamgoal = *goal;
     //get the team goal time
     camper = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CAMPER, 0.0, 1.0);
-    if camper as f64 > 0.99 {
+    if camper > 0.99 {
         (*bs).teamgoal_time = FloatTime(g) + 99999.0;
     } else {
         (*bs).teamgoal_time = FloatTime(g) + 120.0 + 180.0 * camper + random() * 15.0;
@@ -2663,7 +2663,7 @@ pub unsafe fn BotWantsToCamp(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut bestgoal: bot_goal_t = core::mem::zeroed();
 
     camper = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CAMPER, 0.0, 1.0);
-    if (camper as f64) < 0.1 {
+    if camper < 0.1 {
         return qfalse as c_int;
     }
     //if the bot has a team goal
@@ -2775,24 +2775,24 @@ pub unsafe extern "C-unwind" fn BotRoamGoal(bs: *mut bot_state_t, goal: *mut vec
         //start at the bot origin
         VectorCopy((*bs).origin.as_ptr(), bestorg.as_mut_ptr());
         rnd = random();
-        if rnd as f64 > 0.25 {
+        if rnd > 0.25 {
             //add a random value to the x-coordinate
-            if (random() as f64) < 0.5 {
+            if random() < 0.5 {
                 bestorg[0] -= 800.0 * random() + 100.0;
             } else {
                 bestorg[0] += 800.0 * random() + 100.0;
             }
         }
-        if (rnd as f64) < 0.75 {
+        if rnd < 0.75 {
             //add a random value to the y-coordinate
-            if (random() as f64) < 0.5 {
+            if random() < 0.5 {
                 bestorg[1] -= 800.0 * random() + 100.0;
             } else {
                 bestorg[1] += 800.0 * random() + 100.0;
             }
         }
         //add a random value to the z-coordinate (NOTE: 48 = maxjump?)
-        bestorg[2] = (bestorg[2] as f64 + (2 * 48) as f64 * crandom()) as f32;
+        bestorg[2] += (2 * 48) as f32 * crandom();
         //trace a line from the origin to the roam target
         BotAI_Trace(
             &mut trace,
@@ -2888,7 +2888,7 @@ pub unsafe fn BotAttackMove(bs: *mut bot_state_t, tfl: c_int, g: &mut Game) -> b
     jumper = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_JUMPER, 0.0, 1.0);
     croucher = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CROUCHER, 0.0, 1.0);
     //if the bot is really stupid
-    if (attack_skill as f64) < 0.2 {
+    if attack_skill < 0.2 {
         return moveresult;
     }
     //initialize the movement state
@@ -2932,7 +2932,7 @@ pub unsafe fn BotAttackMove(bs: *mut bot_state_t, tfl: c_int, g: &mut Game) -> b
         attack_range = 40.0;
     }
     //if the bot is stupid
-    if attack_skill as f64 <= 0.4 {
+    if attack_skill <= 0.4 {
         //just walk to or away from the enemy
         if dist > attack_dist + attack_range {
             if trap_BotMoveInDirection((*bs).ms, &forward, 400.0, movetype) != 0 {
@@ -2949,14 +2949,14 @@ pub unsafe fn BotAttackMove(bs: *mut bot_state_t, tfl: c_int, g: &mut Game) -> b
     //increase the strafe time
     (*bs).attackstrafe_time += (*bs).thinktime;
     //get the strafe change time
-    strafechange_time = (0.4 + (1.0 - attack_skill) as f64 * 0.2) as f32;
-    if attack_skill as f64 > 0.7 {
-        strafechange_time = (strafechange_time as f64 + crandom() * 0.2) as f32;
+    strafechange_time = 0.4 + (1.0 - attack_skill) * 0.2;
+    if attack_skill > 0.7 {
+        strafechange_time += crandom() * 0.2;
     }
     //if the strafe direction should be changed
     if (*bs).attackstrafe_time > strafechange_time {
         //some magic number :)
-        if random() as f64 > 0.935 {
+        if random() > 0.935 {
             //flip the strafe direction
             (*bs).flags ^= BFL_STRAFERIGHT;
             (*bs).attackstrafe_time = 0.0;
@@ -2976,7 +2976,7 @@ pub unsafe fn BotAttackMove(bs: *mut bot_state_t, tfl: c_int, g: &mut Game) -> b
             VectorNegate(sideward.as_ptr(), sideward.as_mut_ptr());
         }
         //randomly go back a little
-        if random() as f64 > 0.9 {
+        if random() > 0.9 {
             VectorAdd(sideward.as_ptr(), backward.as_ptr(), sideward.as_mut_ptr());
         } else {
             //walk forward or backward to get at the ideal attack distance
@@ -3044,17 +3044,17 @@ pub unsafe extern "C-unwind" fn InFieldOfVision(viewangles: *mut vec_t, fov: f32
         *angles.offset(i) = AngleMod(*angles.offset(i));
         diff = *angles.offset(i) - angle;
         if *angles.offset(i) > angle {
-            if diff as f64 > 180.0 {
-                diff = (diff as f64 - 360.0) as f32;
+            if diff > 180.0 {
+                diff -= 360.0;
             }
-        } else if (diff as f64) < -180.0 {
-            diff = (diff as f64 + 360.0) as f32;
+        } else if diff < -180.0 {
+            diff += 360.0;
         }
         if diff > 0.0 {
-            if diff as f64 > fov as f64 * 0.5 {
+            if diff > fov * 0.5 {
                 return qfalse;
             }
-        } else if (diff as f64) < -fov as f64 * 0.5 {
+        } else if diff < -fov * 0.5 {
             return qfalse;
         }
         i += 1;
@@ -3183,8 +3183,8 @@ pub unsafe extern "C-unwind" fn BotEntityVisible(
                 squaredfogdist = 0.0;
             }
             //decrease visibility with the view distance through fog
-            let f = squaredfogdist as f64 * 0.001;
-            vis = (1.0 / if f < 1.0 { 1.0 } else { f }) as f32;
+            let f = squaredfogdist * 0.001;
+            vis = 1.0 / if f < 1.0 { 1.0 } else { f };
             //if entering water visibility is reduced
             vis *= waterfactor;
             //
@@ -3192,7 +3192,7 @@ pub unsafe extern "C-unwind" fn BotEntityVisible(
                 bestvis = vis;
             }
             //if pretty much no fog
-            if bestvis as f64 >= 0.95 {
+            if bestvis >= 0.95 {
                 return bestvis;
             }
         }
@@ -3308,7 +3308,7 @@ pub unsafe fn BotFindEnemy(bs: *mut bot_state_t, curenemy: c_int, g: &mut Game) 
             continue;
         }
         //if not an easy fragger don't shoot at chatting players
-        if (easyfragger as f64) < 0.5 && EntityIsChatting(&mut entinfo) != 0 {
+        if easyfragger < 0.5 && EntityIsChatting(&mut entinfo) != 0 {
             continue;
         }
         //
@@ -3329,8 +3329,8 @@ pub unsafe fn BotFindEnemy(bs: *mut bot_state_t, curenemy: c_int, g: &mut Game) 
             }
         } //end if
           //if the bot has no
-        let maxdist = 900.0 + alertness as f64 * 4000.0;
-        if squaredist as f64 > maxdist * maxdist {
+        let maxdist = 900.0 + alertness * 4000.0;
+        if squaredist > maxdist * maxdist {
             continue;
         }
         //if on the same team
@@ -3714,10 +3714,9 @@ pub unsafe fn BotAimAtEnemy(bs: *mut bot_state_t, g: &mut Game) {
     aim_skill = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_AIM_SKILL, 0.0, 1.0);
     aim_accuracy = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_AIM_ACCURACY, 0.0, 1.0);
     //
-    if aim_skill as f64 > 0.95 {
+    if aim_skill > 0.95 {
         //don't aim too early
-        reactiontime =
-            (0.5 * trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_REACTIONTIME, 0.0, 1.0) as f64) as f32;
+        reactiontime = 0.5 * trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_REACTIONTIME, 0.0, 1.0);
         if (*bs).enemysight_time > FloatTime(g) - reactiontime {
             return;
         }
@@ -3760,7 +3759,7 @@ pub unsafe fn BotAimAtEnemy(bs: *mut bot_state_t, g: &mut Game) {
     BotEntityInfo((*bs).enemy, &mut entinfo);
     //if the enemy is invisible then shoot crappy most of the time
     if EntityIsInvisible(&mut entinfo) != 0 {
-        if random() as f64 > 0.1 {
+        if random() > 0.1 {
             aim_accuracy *= 0.4f32;
         }
     }
@@ -3770,12 +3769,12 @@ pub unsafe fn BotAimAtEnemy(bs: *mut bot_state_t, g: &mut Game) {
     //enemy origin and velocity is remembered every 0.5 seconds
     if (*bs).enemyposition_time < FloatTime(g) {
         //
-        (*bs).enemyposition_time = (FloatTime(g) as f64 + 0.5) as f32;
+        (*bs).enemyposition_time = FloatTime(g) + 0.5;
         VectorCopy(enemyvelocity.as_ptr(), (*bs).enemyvelocity.as_mut_ptr());
         VectorCopy(entinfo.origin.as_ptr(), (*bs).enemyorigin.as_mut_ptr());
     }
     //if not extremely skilled
-    if (aim_skill as f64) < 0.9 {
+    if aim_skill < 0.9 {
         VectorSubtract(entinfo.origin.as_ptr(), (*bs).enemyorigin.as_ptr(), dir.as_mut_ptr());
         //if the enemy moved a bit
         if VectorLengthSquared(dir.as_ptr()) > (48 * 48) as f32 {
@@ -3827,7 +3826,7 @@ pub unsafe fn BotAimAtEnemy(bs: *mut bot_state_t, g: &mut Game) {
             //if the enemy is NOT pretty far away and strafing just small steps left and right
             if !(dist > 100.0 && VectorLengthSquared(dir.as_ptr()) < (32 * 32) as f32) {
                 //if skilled anough do exact prediction
-                if aim_skill as f64 > 0.8 &&
+                if aim_skill > 0.8 &&
                     //if the weapon is ready to fire
                     (*bs).cur_ps.weaponstate == WEAPON_READY
                 {
@@ -3866,7 +3865,7 @@ pub unsafe fn BotAimAtEnemy(bs: *mut bot_state_t, g: &mut Game) {
                     //BotAI_Print(PRT_MESSAGE, "%1.1f predicted speed = %f, frames = %f\n", FloatTime(), VectorLength(dir), dist * 10 / wi.speed);
                 }
                 //if not that skilled do linear prediction
-                else if aim_skill as f64 > 0.4 {
+                else if aim_skill > 0.4 {
                     VectorSubtract(entinfo.origin.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
                     //distance towards the enemy
                     dist = VectorLength(dir.as_ptr());
@@ -3882,7 +3881,7 @@ pub unsafe fn BotAimAtEnemy(bs: *mut bot_state_t, g: &mut Game) {
             }
         }
         //if the projectile does radial damage
-        if aim_skill as f64 > 0.6 && wi.proj.damagetype & DAMAGETYPE_RADIAL != 0 {
+        if aim_skill > 0.6 && wi.proj.damagetype & DAMAGETYPE_RADIAL != 0 {
             //if the enemy isn't standing significantly higher than the bot
             if entinfo.origin[2] < (*bs).origin[2] + 16.0 {
                 //try to aim at the ground in front of the enemy
@@ -3915,7 +3914,7 @@ pub unsafe fn BotAimAtEnemy(bs: *mut bot_state_t, g: &mut Game) {
                     MASK_SHOT,
                 );
                 //if hitpoint is not vertically too far from the ground target
-                if ((trace.endpos[2] - groundtarget[2]) as f64).abs() < 50.0 {
+                if (trace.endpos[2] - groundtarget[2]).abs() < 50.0 {
                     VectorSubtract(trace.endpos.as_ptr(), groundtarget.as_ptr(), dir.as_mut_ptr());
                     //if the hitpoint is near anough the ground target
                     if VectorLengthSquared(dir.as_ptr()) < (60 * 60) as f32 {
@@ -3943,15 +3942,15 @@ pub unsafe fn BotAimAtEnemy(bs: *mut bot_state_t, g: &mut Game) {
                 }
             }
         }
-        bestorigin[0] = (bestorigin[0] as f64 + 20.0 * crandom() * (1.0 - aim_accuracy) as f64) as f32;
-        bestorigin[1] = (bestorigin[1] as f64 + 20.0 * crandom() * (1.0 - aim_accuracy) as f64) as f32;
-        bestorigin[2] = (bestorigin[2] as f64 + 10.0 * crandom() * (1.0 - aim_accuracy) as f64) as f32;
+        bestorigin[0] += 20.0 * crandom() * (1.0 - aim_accuracy);
+        bestorigin[1] += 20.0 * crandom() * (1.0 - aim_accuracy);
+        bestorigin[2] += 10.0 * crandom() * (1.0 - aim_accuracy);
     } else {
         //
         VectorCopy((*bs).lastenemyorigin.as_ptr(), bestorigin.as_mut_ptr());
         bestorigin[2] += 8.0;
         //if the bot is skilled anough
-        if aim_skill as f64 > 0.5 {
+        if aim_skill > 0.5 {
             //do prediction shots around corners
             if wi.number == WP_BFG || wi.number == WP_ROCKET_LAUNCHER || wi.number == WP_GRENADE_LAUNCHER {
                 //create the chase goal
@@ -4003,32 +4002,29 @@ pub unsafe fn BotAimAtEnemy(bs: *mut bot_state_t, g: &mut Game) {
         if dist > 150.0 {
             dist = 150.0;
         }
-        f = (0.6 + (dist / 150.0) as f64 * 0.4) as f32;
+        f = 0.6 + dist / 150.0 * 0.4;
         aim_accuracy *= f;
     }
     //add some random stuff to the aim direction depending on the aim accuracy
-    if (aim_accuracy as f64) < 0.8 {
+    if aim_accuracy < 0.8 {
         VectorNormalize(dir.as_mut_ptr());
         i = 0;
         while i < 3 {
-            dir[i] = (dir[i] as f64 + 0.3 * crandom() * (1.0 - aim_accuracy) as f64) as f32;
+            dir[i] += 0.3 * crandom() * (1.0 - aim_accuracy);
             i += 1;
         }
     }
     //set the ideal view angles
     vectoangles(dir.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
     //take the weapon spread into account for lower skilled bots
-    (*bs).ideal_viewangles[PITCH] = ((*bs).ideal_viewangles[PITCH] as f64
-        + (6.0 * wi.vspread) as f64 * crandom() * (1.0 - aim_accuracy) as f64)
-        as f32;
+    (*bs).ideal_viewangles[PITCH] += 6.0 * wi.vspread * crandom() * (1.0 - aim_accuracy);
     (*bs).ideal_viewangles[PITCH] = AngleMod((*bs).ideal_viewangles[PITCH]);
-    (*bs).ideal_viewangles[YAW] = ((*bs).ideal_viewangles[YAW] as f64
-        + (6.0 * wi.hspread) as f64 * crandom() * (1.0 - aim_accuracy) as f64) as f32;
+    (*bs).ideal_viewangles[YAW] += 6.0 * wi.hspread * crandom() * (1.0 - aim_accuracy);
     (*bs).ideal_viewangles[YAW] = AngleMod((*bs).ideal_viewangles[YAW]);
     //if the bots should be really challenging
     if g.cv.bot_challenge.integer != 0 {
         //if the bot is really accurate and has the enemy in view for some time
-        if aim_accuracy as f64 > 0.9 && (*bs).enemysight_time < FloatTime(g) - 1.0 {
+        if aim_accuracy > 0.9 && (*bs).enemysight_time < FloatTime(g) - 1.0 {
             //set the view angles directly
             if (*bs).ideal_viewangles[PITCH] > 180.0 {
                 (*bs).ideal_viewangles[PITCH] -= 360.0;
@@ -4090,7 +4086,7 @@ pub unsafe fn BotCheckAttack(bs: *mut bot_state_t, g: &mut Game) {
         return;
     }
     //if changing weapons
-    if (*bs).weaponchange_time as f64 > FloatTime(g) as f64 - 0.1 {
+    if (*bs).weaponchange_time > FloatTime(g) - 0.1 {
         return;
     }
     //check fire throttle characteristic
@@ -4175,7 +4171,7 @@ pub unsafe fn BotCheckAttack(bs: *mut bot_state_t, g: &mut Game) {
         //if the projectile does radial damage
         if wi.proj.damagetype & DAMAGETYPE_RADIAL != 0 {
             if trace.fraction * 1000.0 < wi.proj.radius {
-                points = ((wi.proj.damage as f64 - 0.5 * trace.fraction as f64 * 1000.0) * 0.5) as f32;
+                points = (wi.proj.damage as f32 - 0.5 * trace.fraction * 1000.0) * 0.5;
                 if points > 0.0 {
                     return;
                 }
@@ -4268,11 +4264,9 @@ pub unsafe fn BotMapScripts(bs: *mut bot_state_t, g: &mut Game) {
             VectorSubtract(buttonorg.as_ptr(), (*bs).eye.as_ptr(), dir.as_mut_ptr());
             vectoangles(dir.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
             aim_accuracy = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_AIM_ACCURACY, 0.0, 1.0);
-            (*bs).ideal_viewangles[PITCH] =
-                ((*bs).ideal_viewangles[PITCH] as f64 + 8.0 * crandom() * (1.0 - aim_accuracy) as f64) as f32;
+            (*bs).ideal_viewangles[PITCH] = (*bs).ideal_viewangles[PITCH] + 8.0 * crandom() * (1.0 - aim_accuracy);
             (*bs).ideal_viewangles[PITCH] = AngleMod((*bs).ideal_viewangles[PITCH]);
-            (*bs).ideal_viewangles[YAW] =
-                ((*bs).ideal_viewangles[YAW] as f64 + 8.0 * crandom() * (1.0 - aim_accuracy) as f64) as f32;
+            (*bs).ideal_viewangles[YAW] = (*bs).ideal_viewangles[YAW] + 8.0 * crandom() * (1.0 - aim_accuracy);
             (*bs).ideal_viewangles[YAW] = AngleMod((*bs).ideal_viewangles[YAW]);
             //
             if InFieldOfVision((*bs).viewangles.as_mut_ptr(), 20.0, (*bs).ideal_viewangles.as_mut_ptr()) != 0 {
@@ -4401,7 +4395,7 @@ pub unsafe fn BotFuncButtonActivateGoal(
     let extramins: vec3_t = [1.0, 1.0, 1.0];
     let extramaxs: vec3_t = [-1.0, -1.0, -1.0];
     let mut bsptrace: bsp_trace_t = core::mem::zeroed();
-    let fabs = |x: f32| (x as f64).abs();
+    let fabs = |x: f32| x.abs();
 
     (*activategoal).shoot = qfalse as c_int;
     VectorClear((*activategoal).target.as_mut_ptr());
@@ -4429,12 +4423,10 @@ pub unsafe fn BotFuncButtonActivateGoal(
     VectorSubtract(maxs.as_ptr(), mins.as_ptr(), size.as_mut_ptr());
     //button origin
     VectorAdd(mins.as_ptr(), maxs.as_ptr(), origin.as_mut_ptr());
-    // (a double 0.5 in the C: the product is exact either way)
     VectorScale(origin.as_ptr(), 0.5, origin.as_mut_ptr());
     //touch distance of the button
-    dist = (fabs(movedir[0]) * size[0] as f64 + fabs(movedir[1]) * size[1] as f64 + fabs(movedir[2]) * size[2] as f64)
-        as f32;
-    dist = (dist as f64 * 0.5) as f32;
+    dist = fabs(movedir[0]) * size[0] + fabs(movedir[1]) * size[1] + fabs(movedir[2]) * size[2];
+    dist *= 0.5;
     //
     trap_AAS_FloatForBSPEpairKey(bspent, c"health", &mut health);
     //if the button is shootable
@@ -4455,7 +4447,7 @@ pub unsafe fn BotFuncButtonActivateGoal(
             MASK_SHOT,
         );
         // if the button is visible from the current position
-        if bsptrace.fraction as f64 >= 1.0 || bsptrace.ent == entitynum {
+        if bsptrace.fraction >= 1.0 || bsptrace.ent == entitynum {
             //
             (*activategoal).goal.entitynum = entitynum; //NOTE: this is the entity number of the shootable button
             (*activategoal).goal.number = 0;
@@ -4474,9 +4466,9 @@ pub unsafe fn BotFuncButtonActivateGoal(
             while i < 3 {
                 let k = i as usize;
                 if movedir[k] < 0.0 {
-                    dist = (dist as f64 + fabs(movedir[k]) * fabs(bboxmaxs[k])) as f32;
+                    dist += fabs(movedir[k]) * fabs(bboxmaxs[k]);
                 } else {
-                    dist = (dist as f64 + fabs(movedir[k]) * fabs(bboxmins[k])) as f32;
+                    dist += fabs(movedir[k]) * fabs(bboxmins[k]);
                 }
                 i += 1;
             }
@@ -4511,10 +4503,10 @@ pub unsafe fn BotFuncButtonActivateGoal(
                     let k = i as usize;
                     if movedir[k] < 0.0 {
                         (*activategoal).goal.maxs[k] =
-                            ((*activategoal).goal.maxs[k] as f64 + fabs(movedir[k]) * fabs(extramaxs[k])) as f32;
+                            (*activategoal).goal.maxs[k] + fabs(movedir[k]) * fabs(extramaxs[k]);
                     } else {
                         (*activategoal).goal.mins[k] =
-                            ((*activategoal).goal.mins[k] as f64 + fabs(movedir[k]) * fabs(extramins[k])) as f32;
+                            (*activategoal).goal.mins[k] + fabs(movedir[k]) * fabs(extramins[k]);
                     }
                     i += 1;
                 } //end for
@@ -4533,9 +4525,9 @@ pub unsafe fn BotFuncButtonActivateGoal(
         while i < 3 {
             let k = i as usize;
             if movedir[k] < 0.0 {
-                dist = (dist as f64 + fabs(movedir[k]) * fabs(bboxmaxs[k])) as f32;
+                dist += fabs(movedir[k]) * fabs(bboxmaxs[k]);
             } else {
-                dist = (dist as f64 + fabs(movedir[k]) * fabs(bboxmins[k])) as f32;
+                dist += fabs(movedir[k]) * fabs(bboxmins[k]);
             }
             i += 1;
         }
@@ -4566,11 +4558,9 @@ pub unsafe fn BotFuncButtonActivateGoal(
             while i < 3 {
                 let k = i as usize;
                 if movedir[k] < 0.0 {
-                    (*activategoal).goal.maxs[k] =
-                        ((*activategoal).goal.maxs[k] as f64 + fabs(movedir[k]) * fabs(extramaxs[k])) as f32;
+                    (*activategoal).goal.maxs[k] = (*activategoal).goal.maxs[k] + fabs(movedir[k]) * fabs(extramaxs[k]);
                 } else {
-                    (*activategoal).goal.mins[k] =
-                        ((*activategoal).goal.mins[k] as f64 + fabs(movedir[k]) * fabs(extramins[k])) as f32;
+                    (*activategoal).goal.mins[k] = (*activategoal).goal.mins[k] + fabs(movedir[k]) * fabs(extramins[k]);
                 }
                 i += 1;
             } //end for
@@ -5050,7 +5040,7 @@ pub unsafe fn BotGetActivateGoal(
                 if t == 0 {
                     continue;
                 }
-                (*activategoal).time = (FloatTime(g) as f64 + t as f64 * 0.01 + 5.0) as f32;
+                (*activategoal).time = FloatTime(g) + t as f32 * 0.01 + 5.0;
             }
             return ent;
         }
@@ -5084,7 +5074,7 @@ pub unsafe fn BotGetActivateGoal(
                 if t == 0 {
                     continue;
                 }
-                (*activategoal).time = (FloatTime(g) as f64 + t as f64 * 0.01 + 5.0) as f32;
+                (*activategoal).time = FloatTime(g) + t as f32 * 0.01 + 5.0;
             }
             return ent;
         } else if strcmp(classname.as_ptr(), c!("func_timer")) == 0 {
@@ -5240,7 +5230,7 @@ pub unsafe fn BotAIBlocked(bs: *mut bot_state_t, moveresult: *mut bot_moveresult
     hordir[1] = (*moveresult).movedir[1];
     hordir[2] = 0.0;
     // if no direction just take a random direction
-    if (VectorNormalize(hordir.as_mut_ptr()) as f64) < 0.1 {
+    if VectorNormalize(hordir.as_mut_ptr()) < 0.1 {
         VectorSet(angles.as_mut_ptr(), 0.0, 360.0 * random(), 0.0);
         AngleVectors(angles.as_ptr(), hordir.as_mut_ptr(), null_mut(), null_mut());
     }
@@ -5278,7 +5268,7 @@ pub unsafe fn BotAIBlocked(bs: *mut bot_state_t, moveresult: *mut bot_moveresult
         }
     }
     //
-    if ((*bs).notblocked_time as f64) < FloatTime(g) as f64 - 0.4 {
+    if (*bs).notblocked_time < FloatTime(g) - 0.4 {
         // just reset goals and hope the bot will go into another direction?
         // is this still needed??
         if ainode_is(bs, AINode_Seek_NBG) {
@@ -5466,7 +5456,7 @@ pub unsafe fn BotCheckConsoleMessages(bs: *mut bot_state_t, g: &mut Game) {
                 //if at a valid chat position and not chatting already and not in teamplay
                 else if !ainode_is(bs, AINode_Stand) && BotValidChatPosition(bs) != 0 && TeamPlayIsOn(g) == 0 {
                     chat_reply = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_REPLY, 0.0, 1.0);
-                    if (random() as f64) < 1.5 / (NumBots(g).wrapping_add(1)) as f64 && random() < chat_reply {
+                    if random() < 1.5 / (NumBots(g).wrapping_add(1)) as f32 && random() < chat_reply {
                         //if bot replies with a chat message
                         if trap_BotReplyChat(
                             (*bs).cs,

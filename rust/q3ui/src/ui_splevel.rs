@@ -626,7 +626,7 @@ unsafe fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui) {
 
     // show levelshots for levels of current tier
     color = color_white; // Vector4Copy
-    color[3] = (0.5 + 0.5 * ((ui.uis.realtime / PULSE_DIVISOR) as f64).sin()) as f32;
+    color[3] = 0.5 + 0.5 * sin((ui.uis.realtime / PULSE_DIVISOR) as f32);
     for n in 0..l.numMaps {
         let nu = n as usize;
         let x = l.item_maps[nu].generic.x;

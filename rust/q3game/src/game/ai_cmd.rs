@@ -129,9 +129,9 @@ pub unsafe fn BotGetTime(match_: *mut bot_match_t, g: &mut Game) -> f32 {
             } else {
                 trap_BotMatchVariable(&mut timematch, TIME, &mut timestring);
                 if timematch.type_ == MSG_MINUTES {
-                    t = (atof(timestring.as_ptr()) * 60.0) as f32;
+                    t = atof(timestring.as_ptr()) * 60.0;
                 } else if timematch.type_ == MSG_SECONDS {
-                    t = atof(timestring.as_ptr()) as f32;
+                    t = atof(timestring.as_ptr());
                 } else {
                     t = 0.0;
                 }
@@ -1150,11 +1150,13 @@ pub unsafe fn BotMatch_CheckPoint(bs: *mut bot_state_t, match_: *mut bot_match_t
     sscanf(
         buf.as_ptr(),
         c!("%f %f %f"),
-        &mut position[0] as *mut f32,
-        &mut position[1] as *mut f32,
-        &mut position[2] as *mut f32,
+        &[
+            &mut position[0] as *mut _ as *mut c_void,
+            &mut position[1] as *mut _ as *mut c_void,
+            &mut position[2] as *mut _ as *mut c_void,
+        ],
     );
-    position[2] = (position[2] as f64 + 0.5) as f32;
+    position[2] += 0.5;
     areanum = BotPointAreaNum(position.as_mut_ptr());
     if areanum == 0 {
         if BotAddressedToBot(bs, match_, g) != 0 {
@@ -1235,11 +1237,12 @@ pub unsafe fn BotMatch_FormationSpace(bs: *mut bot_state_t, match_: *mut bot_mat
     trap_BotMatchVariable(&mut *match_, NUMBER, &mut buf);
     //if it's the distance in feet
     if (*match_).subtype & ST_FEET != 0 {
-        space = (0.3048 * 32.0 * atof(buf.as_ptr())) as f32;
+        // 0.3048 * 32 folded
+        space = (0.3048f64 * 32.0) as f32 * atof(buf.as_ptr());
     }
     //else it's in meters
     else {
-        space = (32.0 * atof(buf.as_ptr())) as f32;
+        space = 32.0 * atof(buf.as_ptr());
     }
     //check if the formation intervening space is valid
     if space < 48.0 || space > 500.0 {
@@ -1507,7 +1510,7 @@ pub unsafe extern "C-unwind" fn BotNearestVisibleItem(
                     (*bs).client,
                     CONTENTS_SOLID | CONTENTS_PLAYERCLIP,
                 );
-                if trace.fraction as f64 >= 1.0 {
+                if trace.fraction >= 1.0 {
                     bestdist = dist;
                     *goal = tmpgoal;
                 }
@@ -1606,9 +1609,9 @@ pub unsafe fn BotMatch_WhereAreYou(bs: *mut bot_state_t, match_: *mut bot_match_
         if let Some((redarea, bluearea)) = bases {
             redtt = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, redarea, TFL_DEFAULT);
             bluett = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, bluearea, TFL_DEFAULT);
-            if (redtt as f64) < redtt.wrapping_add(bluett) as f64 * 0.4 {
+            if (redtt as f32) < redtt.wrapping_add(bluett) as f32 * 0.4 {
                 botai_initial_chat!(g, bs, s!("teamlocation"), item, s!("red"), null_mut::<c_char>());
-            } else if (bluett as f64) < redtt.wrapping_add(bluett) as f64 * 0.4 {
+            } else if (bluett as f32) < redtt.wrapping_add(bluett) as f32 * 0.4 {
                 botai_initial_chat!(g, bs, s!("teamlocation"), item, s!("blue"), null_mut::<c_char>());
             } else {
                 botai_initial_chat!(g, bs, s!("location"), item, null_mut::<c_char>());

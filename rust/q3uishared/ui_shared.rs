@@ -15,6 +15,11 @@
 //! CGAME not, so the cgame's memory pool is
 //! the ui's 1 MB too. id's QVM build of the cgame defines CGAME.
 //!
+//! It computes in float, as both modules' QVMs do (q3lcc's double is a
+//! float): ui_shared.h's SCROLLBAR_SIZE and SLIDER_* are float constants,
+//! and sin and cos are the includer's, the engine's traps as the QVMs call
+//! them (q3shared's q_math::qvm).
+//!
 //! The port is written in the parts under ui_shared/ (the C file in four
 //! line ranges), included here so that every item is in this one module.
 //! The C's statics are one owned state, `UiShared` (part_a), one per

@@ -144,15 +144,15 @@ pub unsafe extern "C-unwind" fn Item_TextField_Paint(item: *mut itemDef_t) {
     parent = parent_menu(item);
 
     if (*item).window.flags & WINDOW_HASFOCUS != 0 {
-        lowLight[0] = (0.8 * (*parent).focusColor[0] as f64) as f32;
-        lowLight[1] = (0.8 * (*parent).focusColor[1] as f64) as f32;
-        lowLight[2] = (0.8 * (*parent).focusColor[2] as f64) as f32;
-        lowLight[3] = (0.8 * (*parent).focusColor[3] as f64) as f32;
+        lowLight[0] = 0.8 * (*parent).focusColor[0];
+        lowLight[1] = 0.8 * (*parent).focusColor[1];
+        lowLight[2] = 0.8 * (*parent).focusColor[2];
+        lowLight[3] = 0.8 * (*parent).focusColor[3];
         LerpColor(
             (*parent).focusColor.as_mut_ptr(),
             lowLight.as_mut_ptr(),
             newColor.as_mut_ptr(),
-            (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+            0.5 + 0.5 * sin(((*sh().DC).realTime / PULSE_DIVISOR) as f32),
         );
     } else {
         newColor = (*item).window.foreColor;
@@ -195,15 +195,15 @@ pub unsafe extern "C-unwind" fn Item_YesNo_Paint(item: *mut itemDef_t) {
     value = if !(*item).cvar.is_null() { (*sh().DC).getCVarValue.unwrap()((*item).cvar) } else { 0.0 };
 
     if (*item).window.flags & WINDOW_HASFOCUS != 0 {
-        lowLight[0] = (0.8 * (*parent).focusColor[0] as f64) as f32;
-        lowLight[1] = (0.8 * (*parent).focusColor[1] as f64) as f32;
-        lowLight[2] = (0.8 * (*parent).focusColor[2] as f64) as f32;
-        lowLight[3] = (0.8 * (*parent).focusColor[3] as f64) as f32;
+        lowLight[0] = 0.8 * (*parent).focusColor[0];
+        lowLight[1] = 0.8 * (*parent).focusColor[1];
+        lowLight[2] = 0.8 * (*parent).focusColor[2];
+        lowLight[3] = 0.8 * (*parent).focusColor[3];
         LerpColor(
             (*parent).focusColor.as_mut_ptr(),
             lowLight.as_mut_ptr(),
             newColor.as_mut_ptr(),
-            (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+            0.5 + 0.5 * sin(((*sh().DC).realTime / PULSE_DIVISOR) as f32),
         );
     } else {
         newColor = (*item).window.foreColor;
@@ -234,15 +234,15 @@ pub unsafe extern "C-unwind" fn Item_Multi_Paint(item: *mut itemDef_t) {
     let parent = parent_menu(item);
 
     if (*item).window.flags & WINDOW_HASFOCUS != 0 {
-        lowLight[0] = (0.8 * (*parent).focusColor[0] as f64) as f32;
-        lowLight[1] = (0.8 * (*parent).focusColor[1] as f64) as f32;
-        lowLight[2] = (0.8 * (*parent).focusColor[2] as f64) as f32;
-        lowLight[3] = (0.8 * (*parent).focusColor[3] as f64) as f32;
+        lowLight[0] = 0.8 * (*parent).focusColor[0];
+        lowLight[1] = 0.8 * (*parent).focusColor[1];
+        lowLight[2] = 0.8 * (*parent).focusColor[2];
+        lowLight[3] = 0.8 * (*parent).focusColor[3];
         LerpColor(
             (*parent).focusColor.as_mut_ptr(),
             lowLight.as_mut_ptr(),
             newColor.as_mut_ptr(),
-            (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+            0.5 + 0.5 * sin(((*sh().DC).realTime / PULSE_DIVISOR) as f32),
         );
     } else {
         newColor = (*item).window.foreColor;
@@ -510,15 +510,15 @@ pub unsafe extern "C-unwind" fn Item_Slider_Paint(item: *mut itemDef_t) {
     let _value: f32 = if !(*item).cvar.is_null() { (*sh().DC).getCVarValue.unwrap()((*item).cvar) } else { 0.0 };
 
     if (*item).window.flags & WINDOW_HASFOCUS != 0 {
-        lowLight[0] = (0.8 * (*parent).focusColor[0] as f64) as f32;
-        lowLight[1] = (0.8 * (*parent).focusColor[1] as f64) as f32;
-        lowLight[2] = (0.8 * (*parent).focusColor[2] as f64) as f32;
-        lowLight[3] = (0.8 * (*parent).focusColor[3] as f64) as f32;
+        lowLight[0] = 0.8 * (*parent).focusColor[0];
+        lowLight[1] = 0.8 * (*parent).focusColor[1];
+        lowLight[2] = 0.8 * (*parent).focusColor[2];
+        lowLight[3] = 0.8 * (*parent).focusColor[3];
         LerpColor(
             (*parent).focusColor.as_mut_ptr(),
             lowLight.as_mut_ptr(),
             newColor.as_mut_ptr(),
-            (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+            0.5 + 0.5 * sin(((*sh().DC).realTime / PULSE_DIVISOR) as f32),
         );
     } else {
         newColor = (*item).window.foreColor;
@@ -536,7 +536,7 @@ pub unsafe extern "C-unwind" fn Item_Slider_Paint(item: *mut itemDef_t) {
 
     x = Item_Slider_ThumbPosition(item);
     (*sh().DC).drawHandlePic.unwrap()(
-        (x as f64 - (SLIDER_THUMB_WIDTH / 2.0)) as f32,
+        x - (SLIDER_THUMB_WIDTH / 2.0),
         y - 2.0,
         SLIDER_THUMB_WIDTH as f32,
         SLIDER_THUMB_HEIGHT as f32,
@@ -573,7 +573,7 @@ pub unsafe extern "C-unwind" fn Item_Bind_Paint(item: *mut itemDef_t) {
             (*parent).focusColor.as_mut_ptr(),
             lowLight.as_mut_ptr(),
             newColor.as_mut_ptr(),
-            (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+            0.5 + 0.5 * sin(((*sh().DC).realTime / PULSE_DIVISOR) as f32),
         );
     } else {
         newColor = (*item).window.foreColor;
@@ -745,13 +745,13 @@ pub unsafe extern "C-unwind" fn Item_Model_Paint(item: *mut itemDef_t) {
 
     (*sh().DC).modelBounds.unwrap()((*item).asset, mins.as_mut_ptr(), maxs.as_mut_ptr());
 
-    origin[2] = (-0.5 * (mins[2] + maxs[2]) as f64) as f32;
-    origin[1] = (0.5 * (mins[1] + maxs[1]) as f64) as f32;
+    origin[2] = -0.5 * (mins[2] + maxs[2]);
+    origin[1] = 0.5 * (mins[1] + maxs[1]);
 
     // calculate distance so the model nearly fills the box
     {
-        let len: f32 = (0.5 * (maxs[2] - mins[2]) as f64) as f32;
-        origin[0] = (len as f64 / 0.268) as f32; // len / tan( fov/2 )
+        let len: f32 = 0.5 * (maxs[2] - mins[2]);
+        origin[0] = len / 0.268; // len / tan( fov/2 )
         //origin[0] = len / tan(w/2);
     }
     refdef.fov_x = if (*modelPtr).fov_x != 0.0 { (*modelPtr).fov_x } else { w };
@@ -817,17 +817,17 @@ pub unsafe extern "C-unwind" fn Item_ListBox_Paint(item: *mut itemDef_t) {
         // draw scrollbar in bottom of the window
         // bar
         x = (*item).window.rect.x + 1.0;
-        y = (((*item).window.rect.y + (*item).window.rect.h) as f64 - SCROLLBAR_SIZE - 1.0) as f32;
+        y = ((*item).window.rect.y + (*item).window.rect.h) - SCROLLBAR_SIZE - 1.0;
         (*sh().DC).drawHandlePic.unwrap()(x, y, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*sh().DC).Assets.scrollBarArrowLeft);
-        x = (x as f64 + (SCROLLBAR_SIZE - 1.0)) as f32;
-        size = ((*item).window.rect.w as f64 - (SCROLLBAR_SIZE * 2.0)) as f32;
+        x = x + (SCROLLBAR_SIZE - 1.0);
+        size = (*item).window.rect.w - (SCROLLBAR_SIZE * 2.0);
         (*sh().DC).drawHandlePic.unwrap()(x, y, size + 1.0, SCROLLBAR_SIZE as f32, (*sh().DC).Assets.scrollBar);
         x += size - 1.0;
         (*sh().DC).drawHandlePic.unwrap()(x, y, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*sh().DC).Assets.scrollBarArrowRight);
         // thumb
         thumb = Item_ListBox_ThumbDrawPosition(item) as f32; //Item_ListBox_ThumbPosition(item);
-        if thumb as f64 > x as f64 - SCROLLBAR_SIZE - 1.0 {
-            thumb = (x as f64 - SCROLLBAR_SIZE - 1.0) as f32;
+        if thumb > x - SCROLLBAR_SIZE - 1.0 {
+            thumb = x - SCROLLBAR_SIZE - 1.0;
         }
         (*sh().DC).drawHandlePic.unwrap()(thumb, y, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*sh().DC).Assets.scrollBarThumb);
         //
@@ -880,20 +880,20 @@ pub unsafe extern "C-unwind" fn Item_ListBox_Paint(item: *mut itemDef_t) {
         }
     } else {
         // draw scrollbar to right side of the window
-        x = (((*item).window.rect.x + (*item).window.rect.w) as f64 - SCROLLBAR_SIZE - 1.0) as f32;
+        x = ((*item).window.rect.x + (*item).window.rect.w) - SCROLLBAR_SIZE - 1.0;
         y = (*item).window.rect.y + 1.0;
         (*sh().DC).drawHandlePic.unwrap()(x, y, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*sh().DC).Assets.scrollBarArrowUp);
-        y = (y as f64 + (SCROLLBAR_SIZE - 1.0)) as f32;
+        y = y + (SCROLLBAR_SIZE - 1.0);
 
         (*listPtr).endPos = (*listPtr).startPos;
-        size = ((*item).window.rect.h as f64 - (SCROLLBAR_SIZE * 2.0)) as f32;
+        size = (*item).window.rect.h - (SCROLLBAR_SIZE * 2.0);
         (*sh().DC).drawHandlePic.unwrap()(x, y, SCROLLBAR_SIZE as f32, size + 1.0, (*sh().DC).Assets.scrollBar);
         y += size - 1.0;
         (*sh().DC).drawHandlePic.unwrap()(x, y, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*sh().DC).Assets.scrollBarArrowDown);
         // thumb
         thumb = Item_ListBox_ThumbDrawPosition(item) as f32; //Item_ListBox_ThumbPosition(item);
-        if thumb as f64 > y as f64 - SCROLLBAR_SIZE - 1.0 {
-            thumb = (y as f64 - SCROLLBAR_SIZE - 1.0) as f32;
+        if thumb > y - SCROLLBAR_SIZE - 1.0 {
+            thumb = y - SCROLLBAR_SIZE - 1.0;
         }
         (*sh().DC).drawHandlePic.unwrap()(x, thumb, SCROLLBAR_SIZE as f32, SCROLLBAR_SIZE as f32, (*sh().DC).Assets.scrollBarThumb);
 
@@ -997,7 +997,7 @@ pub unsafe extern "C-unwind" fn Item_ListBox_Paint(item: *mut itemDef_t) {
                     (*sh().DC).fillRect.unwrap()(
                         x + 2.0,
                         y + 2.0,
-                        ((*item).window.rect.w as f64 - SCROLLBAR_SIZE - 4.0) as f32,
+                        (*item).window.rect.w - SCROLLBAR_SIZE - 4.0,
                         (*listPtr).elementHeight,
                         (*item).window.outlineColor.as_ptr(),
                     );
@@ -1052,26 +1052,26 @@ pub unsafe extern "C-unwind" fn Item_OwnerDraw_Paint(item: *mut itemDef_t) {
         }
 
         if (*item).window.flags & WINDOW_HASFOCUS != 0 {
-            lowLight[0] = (0.8 * (*parent).focusColor[0] as f64) as f32;
-            lowLight[1] = (0.8 * (*parent).focusColor[1] as f64) as f32;
-            lowLight[2] = (0.8 * (*parent).focusColor[2] as f64) as f32;
-            lowLight[3] = (0.8 * (*parent).focusColor[3] as f64) as f32;
+            lowLight[0] = 0.8 * (*parent).focusColor[0];
+            lowLight[1] = 0.8 * (*parent).focusColor[1];
+            lowLight[2] = 0.8 * (*parent).focusColor[2];
+            lowLight[3] = 0.8 * (*parent).focusColor[3];
             LerpColor(
                 (*parent).focusColor.as_mut_ptr(),
                 lowLight.as_mut_ptr(),
                 color.as_mut_ptr(),
-                (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+                0.5 + 0.5 * sin(((*sh().DC).realTime / PULSE_DIVISOR) as f32),
             );
         } else if (*item).textStyle == ITEM_TEXTSTYLE_BLINK && ((*sh().DC).realTime / BLINK_DIVISOR) & 1 == 0 {
-            lowLight[0] = (0.8 * (*item).window.foreColor[0] as f64) as f32;
-            lowLight[1] = (0.8 * (*item).window.foreColor[1] as f64) as f32;
-            lowLight[2] = (0.8 * (*item).window.foreColor[2] as f64) as f32;
-            lowLight[3] = (0.8 * (*item).window.foreColor[3] as f64) as f32;
+            lowLight[0] = 0.8 * (*item).window.foreColor[0];
+            lowLight[1] = 0.8 * (*item).window.foreColor[1];
+            lowLight[2] = 0.8 * (*item).window.foreColor[2];
+            lowLight[3] = 0.8 * (*item).window.foreColor[3];
             LerpColor(
                 (*item).window.foreColor.as_mut_ptr(),
                 lowLight.as_mut_ptr(),
                 color.as_mut_ptr(),
-                (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+                0.5 + 0.5 * sin(((*sh().DC).realTime / PULSE_DIVISOR) as f32),
             );
         }
 
@@ -1168,9 +1168,9 @@ pub unsafe extern "C-unwind" fn Item_Paint(item: *mut itemDef_t) {
             h = (*item).window.rectClient.h / 2.0;
             rx = (*item).window.rectClient.x + w - (*item).window.rectEffects.x;
             ry = (*item).window.rectClient.y + h - (*item).window.rectEffects.y;
-            a = (3.0 * M_PI / 180.0) as f32;
-            c = (a as f64).cos() as f32;
-            s = (a as f64).sin() as f32;
+            a = (3.0 * M_PI / 180.0) as f32; // folded
+            c = cos(a);
+            s = sin(a);
             (*item).window.rectClient.x = (rx * c - ry * s) + (*item).window.rectEffects.x - w;
             (*item).window.rectClient.y = (rx * s + ry * c) + (*item).window.rectEffects.y - h;
             Item_UpdatePosition(item);

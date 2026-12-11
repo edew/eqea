@@ -32,8 +32,8 @@ UI_CreditMenu_Draw
 */
 unsafe fn UI_CreditMenu_Draw(ui: &mut Ui) {
     let mut y: c_int;
-    // y += k * PROP_HEIGHT * PROP_SMALL_SIZE_SCALE, in double
-    let adv = |y: c_int, k: f64| c_dtoi(y as f64 + k * PROP_HEIGHT as f64 * PROP_SMALL_SIZE_SCALE);
+    // y += k * PROP_HEIGHT * PROP_SMALL_SIZE_SCALE, the product folded
+    let adv = |y: c_int, k: f64| c_ftoi(y as f32 + (k * PROP_HEIGHT as f64 * PROP_SMALL_SIZE_SCALE) as f32);
     let mut line = |y: c_int, s: *const c_char| {
         UI_DrawProportionalString(ui, 320, y, s, UI_CENTER | UI_SMALLFONT, color_white.as_ptr().cast_mut())
     };

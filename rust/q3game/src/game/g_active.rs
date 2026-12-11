@@ -59,8 +59,8 @@ pub unsafe fn P_DamageFeedback(player: *mut gentity_t, g: &mut Game) {
         (*client).damage_fromWorld = qfalse;
     } else {
         vectoangles((*client).damage_from.as_ptr(), angles.as_mut_ptr());
-        (*client).ps.damagePitch = c_dtoi(angles[PITCH] as f64 / 360.0 * 256.0);
-        (*client).ps.damageYaw = c_dtoi(angles[YAW] as f64 / 360.0 * 256.0);
+        (*client).ps.damagePitch = c_ftoi(angles[PITCH] / 360.0 * 256.0);
+        (*client).ps.damageYaw = c_ftoi(angles[YAW] / 360.0 * 256.0);
     }
 
     // play an apropriate pain sound
@@ -452,8 +452,8 @@ pub unsafe fn ClientTimerActions(ent: *mut gentity_t, msec: c_int, g: &mut Game)
             if maxHealth != 0 {
                 if (*ent).health < maxHealth {
                     (*ent).health = (*ent).health.wrapping_add(15);
-                    if (*ent).health as f64 > maxHealth as f64 * 1.1 {
-                        (*ent).health = c_dtoi(maxHealth as f64 * 1.1);
+                    if (*ent).health as f32 > maxHealth as f32 * 1.1 {
+                        (*ent).health = c_ftoi(maxHealth as f32 * 1.1);
                     }
                     G_AddEvent(ent, EV_POWERUP_REGEN, 0, g);
                 } else if (*ent).health < maxHealth.wrapping_mul(2) {
@@ -474,8 +474,8 @@ pub unsafe fn ClientTimerActions(ent: *mut gentity_t, msec: c_int, g: &mut Game)
                 let max = (*client).ps.stats[STAT_MAX_HEALTH as usize];
                 if (*ent).health < max {
                     (*ent).health = (*ent).health.wrapping_add(15);
-                    if (*ent).health as f64 > max as f64 * 1.1 {
-                        (*ent).health = c_dtoi(max as f64 * 1.1);
+                    if (*ent).health as f32 > max as f32 * 1.1 {
+                        (*ent).health = c_ftoi(max as f32 * 1.1);
                     }
                     G_AddEvent(ent, EV_POWERUP_REGEN, 0, g);
                 } else if (*ent).health < max.wrapping_mul(2) {
@@ -978,9 +978,9 @@ pub unsafe fn ClientThink_real(ent: *mut gentity_t, g: &mut Game) {
     #[cfg(not(missionpack))]
     let scout = false;
     if scout {
-        (*client).ps.speed = c_dtoi((*client).ps.speed as f64 * 1.5);
+        (*client).ps.speed = c_ftoi((*client).ps.speed as f32 * 1.5);
     } else if (*client).ps.powerups[PW_HASTE as usize] != 0 {
-        (*client).ps.speed = c_dtoi((*client).ps.speed as f64 * 1.3);
+        (*client).ps.speed = c_ftoi((*client).ps.speed as f32 * 1.3);
     }
 
     // Let go of the hook if we aren't firing

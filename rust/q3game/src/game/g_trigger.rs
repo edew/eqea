@@ -46,9 +46,7 @@ pub unsafe fn multi_trigger(ent: *mut gentity_t, activator: *mut gentity_t, g: &
 
     if (*ent).wait > 0.0 {
         (*ent).think = Some(multi_wait);
-        // level.time + ( ent->wait + ent->random * crandom() ) * 1000, in double
-        (*ent).nextthink =
-            c_dtoi(g.level.time as f64 + ((*ent).wait as f64 + (*ent).random as f64 * crandom()) * 1000.0);
+        (*ent).nextthink = c_ftoi(g.level.time as f32 + ((*ent).wait + (*ent).random * crandom()) * 1000.0);
     } else {
         // we can't just remove (self) here, because this is a touch function
         // called while looping through area links...
@@ -149,7 +147,7 @@ pub unsafe fn AimAtTarget(self_: *mut gentity_t, g: &mut Game) {
     VectorAdd((*self_).r.absmin.as_ptr(), (*self_).r.absmax.as_ptr(), origin.as_mut_ptr());
     // VectorScale with a double 0.5
     for i in 0..3 {
-        origin[i] = (origin[i] as f64 * 0.5) as f32;
+        origin[i] *= 0.5;
     }
 
     ent = G_PickTarget((*self_).target, g);
@@ -160,7 +158,7 @@ pub unsafe fn AimAtTarget(self_: *mut gentity_t, g: &mut Game) {
 
     height = (*ent).s.origin[2] - origin[2];
     gravity = g.cv.g_gravity.value;
-    time = (height as f64 / (0.5 * gravity as f64)).sqrt() as f32;
+    time = (height / (0.5 * gravity)).sqrt();
     if time == 0.0 {
         G_FreeEntity(self_, g);
         return;
@@ -412,9 +410,7 @@ so, the basic time between firing is a random time between
 pub unsafe fn func_timer_think(self_: *mut gentity_t, g: &mut Game) {
     G_UseTargets(self_, (*self_).activator.ptr(), g);
     // set time before next firing
-    // level.time + 1000 * ( self->wait + crandom() * self->random ), in double
-    (*self_).nextthink =
-        c_dtoi(g.level.time as f64 + 1000.0 * ((*self_).wait as f64 + crandom() * (*self_).random as f64));
+    (*self_).nextthink = c_ftoi(g.level.time as f32 + 1000.0 * ((*self_).wait + crandom() * (*self_).random));
 }
 
 pub unsafe fn func_timer_use(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {

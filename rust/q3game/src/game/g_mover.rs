@@ -3,10 +3,6 @@
 //! buttons) and their triggers, trains and path corners, and the static,
 //! rotating, bobbing and pendulum brush models.
 //!
-//! Every float step is the C's: f32 where the C computes in float, f64
-//! where a double enters (`1000.0 / trDuration`, the `0.5` of the plat
-//! trigger, the pendulum's `M_PI` and `sqrt`), narrowed where the C stores.
-//!
 //! Found in the C:
 //! - G_TryPushingEntity checks `pushed_p > &pushed[MAX_GENTITIES]`, which
 //!   lets a push write one entry past the end of pushed[]. Here the check
@@ -233,7 +229,7 @@ pub unsafe extern "C-unwind" fn G_CheckProxMinePosition(check: *mut gentity_t) -
 
     // VectorMA with a double 0.125
     for i in 0..3 {
-        start[i] = ((*check).s.pos.trBase[i] as f64 + (*check).movedir[i] as f64 * 0.125) as f32;
+        start[i] = (*check).s.pos.trBase[i] + (*check).movedir[i] * 0.125;
     }
     VectorMA((*check).s.pos.trBase.as_ptr(), 2.0, (*check).movedir.as_ptr(), end.as_mut_ptr());
     tr = trap_Trace(&start, None, None, &end, (*check).s.number, MASK_SOLID);
@@ -585,14 +581,14 @@ pub unsafe fn SetMoverState(ent: *mut gentity_t, moverState: moverState_t, time:
         MOVER_1TO2 => {
             VectorCopy((*ent).pos1.as_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
             VectorSubtract((*ent).pos2.as_ptr(), (*ent).pos1.as_ptr(), delta.as_mut_ptr());
-            f = (1000.0 / (*ent).s.pos.trDuration as f64) as f32;
+            f = 1000.0 / (*ent).s.pos.trDuration as f32;
             VectorScale(delta.as_ptr(), f, (*ent).s.pos.trDelta.as_mut_ptr());
             (*ent).s.pos.trType = TR_LINEAR_STOP;
         }
         MOVER_2TO1 => {
             VectorCopy((*ent).pos2.as_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
             VectorSubtract((*ent).pos1.as_ptr(), (*ent).pos2.as_ptr(), delta.as_mut_ptr());
-            f = (1000.0 / (*ent).s.pos.trDuration as f64) as f32;
+            f = 1000.0 / (*ent).s.pos.trDuration as f32;
             VectorScale(delta.as_ptr(), f, (*ent).s.pos.trDelta.as_mut_ptr());
             (*ent).s.pos.trType = TR_LINEAR_STOP;
         }
@@ -904,7 +900,7 @@ unsafe fn Touch_DoorTriggerSpectator(ent: *mut gentity_t, other: *mut gentity_t,
         if i == axis {
             continue;
         }
-        origin[i] = (((*ent).r.absmin[i] + (*ent).r.absmax[i]) as f64 * 0.5) as f32;
+        origin[i] = ((*ent).r.absmin[i] + (*ent).r.absmax[i]) * 0.5;
     }
     vectoangles(dir.as_ptr(), angles.as_mut_ptr());
     TeleportPlayer(other, origin.as_mut_ptr(), angles.as_mut_ptr(), g);
@@ -1149,11 +1145,11 @@ pub unsafe fn SpawnPlatTrigger(ent: *mut gentity_t, g: &mut Game) {
     tmax[2] = (*ent).pos1[2] + (*ent).r.maxs[2] + 8.0;
 
     if tmax[0] <= tmin[0] {
-        tmin[0] = ((*ent).pos1[0] as f64 + ((*ent).r.mins[0] + (*ent).r.maxs[0]) as f64 * 0.5) as f32;
+        tmin[0] = (*ent).pos1[0] + ((*ent).r.mins[0] + (*ent).r.maxs[0]) * 0.5;
         tmax[0] = tmin[0] + 1.0;
     }
     if tmax[1] <= tmin[1] {
-        tmin[1] = ((*ent).pos1[1] as f64 + ((*ent).r.mins[1] + (*ent).r.maxs[1]) as f64 * 0.5) as f32;
+        tmin[1] = (*ent).pos1[1] + ((*ent).r.mins[1] + (*ent).r.maxs[1]) * 0.5;
         tmax[1] = tmin[1] + 1.0;
     }
 
@@ -1644,7 +1640,8 @@ pub unsafe fn SP_func_pendulum(ent: *mut gentity_t, g: &mut Game) {
     }
 
     // 1 / ( M_PI * 2 ) * sqrt( g_gravity.value / ( 3 * length ) ), in double
-    freq = (1.0 / (M_PI * 2.0) * ((g.cv.g_gravity.value / (3.0 * length)) as f64).sqrt()) as f32;
+    // 1 / ( M_PI * 2 ) folded
+    freq = (1.0 / (M_PI * 2.0)) as f32 * (g.cv.g_gravity.value / (3.0 * length)).sqrt();
 
     (*ent).s.pos.trDuration = c_ftoi(1000.0 / freq);
 

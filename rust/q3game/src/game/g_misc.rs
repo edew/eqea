@@ -202,7 +202,7 @@ pub unsafe fn SP_misc_portal_camera(ent: *mut gentity_t, g: &mut Game) {
 
     G_SpawnFloat(c!("roll"), c!("0"), &mut roll, g);
 
-    (*ent).s.clientNum = c_dtoi(roll as f64 / 360.0 * 256.0);
+    (*ent).s.clientNum = c_ftoi(roll / 360.0 * 256.0);
 }
 
 /*
@@ -231,10 +231,10 @@ pub unsafe fn Use_Shooter(ent: *mut gentity_t, _other: *mut gentity_t, _activato
     PerpendicularVector(up.as_mut_ptr(), dir.as_ptr());
     CrossProduct(up.as_ptr(), dir.as_ptr(), right.as_mut_ptr());
 
-    deg = (crandom() * (*ent).random as f64) as f32;
+    deg = crandom() * (*ent).random;
     VectorMA(dir.as_ptr(), deg, up.as_ptr(), dir.as_mut_ptr());
 
-    deg = (crandom() * (*ent).random as f64) as f32;
+    deg = crandom() * (*ent).random;
     VectorMA(dir.as_ptr(), deg, right.as_ptr(), dir.as_mut_ptr());
 
     VectorNormalize(dir.as_mut_ptr());
@@ -272,7 +272,7 @@ pub unsafe fn InitShooter(ent: *mut gentity_t, weapon: c_int, g: &mut Game) {
     if (*ent).random == 0.0 {
         (*ent).random = 1.0;
     }
-    (*ent).random = (M_PI * (*ent).random as f64 / 180.0).sin() as f32;
+    (*ent).random = sin(M_PI as f32 * (*ent).random / 180.0);
     // target might be a moving object, so we can't set movedir for it
     if !(*ent).target.is_null() {
         (*ent).think = Some(InitShooter_Finish);

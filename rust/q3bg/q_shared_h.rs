@@ -26,16 +26,17 @@ pub use q3types::q_shared_h::{PITCH, Q_COLOR_ESCAPE, ROLL, YAW};
 
 /// `random()`: rand() & 0x7fff over 0x7fff, in float. `rand` is the
 /// including module's: libc's, or bg_lib.c's where the module emulates
-/// the QVM (q3cgame)
+/// the QVM's
 #[inline]
 pub unsafe fn random() -> f32 {
     (super::rand() & 0x7fff) as f32 / (0x7fff as f32)
 }
 
-/// `crandom()`: `2.0 * (random() - 0.5)`, in double
+/// `crandom()`: `2.0 * (random() - 0.5)`, in float as the QVMs compute
+/// it (q3lcc's double is a float; the native C's is a double)
 #[inline]
-pub unsafe fn crandom() -> f64 {
-    2.0 * (random() as f64 - 0.5)
+pub unsafe fn crandom() -> f32 {
+    2.0 * (random() - 0.5)
 }
 
 #[inline(always)]
@@ -61,7 +62,7 @@ pub unsafe fn VectorCopy(a: *const vec_t, b: *mut vec_t) {
     *b.add(2) = *a.add(2);
 }
 /// `VectorScale(v, s, o)`: s is whatever type the caller passes; a float
-/// here. Callers that pass a double must widen themselves.
+/// here, as everything is in the QVMs.
 #[inline(always)]
 pub unsafe fn VectorScale(v: *const vec_t, s: vec_t, o: *mut vec_t) {
     *o = *v * s;
@@ -107,10 +108,10 @@ pub unsafe fn VectorCompare(v1: *const vec_t, v2: *const vec_t) -> c_int {
     1
 }
 /// `(vec_t)sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2])`: the sum in float, the
-/// root in double
+/// root the sqrt trap's (a double root narrowed: the float root)
 #[inline(always)]
 pub unsafe fn VectorLength(v: *const vec_t) -> vec_t {
-    ((*v * *v + *v.add(1) * *v.add(1) + *v.add(2) * *v.add(2)) as f64).sqrt() as vec_t
+    (*v * *v + *v.add(1) * *v.add(1) + *v.add(2) * *v.add(2)).sqrt()
 }
 #[inline(always)]
 pub unsafe fn VectorLengthSquared(v: *const vec_t) -> vec_t {
@@ -139,20 +140,21 @@ pub unsafe fn CrossProduct(v1: *const vec_t, v2: *const vec_t, cross: *mut vec_t
 pub fn ANGLE2SHORT(x: f32) -> c_int {
     q3shared::c_ftoi(x * 65536.0 / 360.0) & 65535
 }
-/// `SHORT2ANGLE(x)`: `((x)*(360.0/65536))`, in double
+/// `SHORT2ANGLE(x)`: `((x)*(360.0/65536))`, in float as the QVMs compute
+/// it (the constant is exact)
 #[inline(always)]
-pub fn SHORT2ANGLE(x: c_int) -> f64 {
-    x as f64 * (360.0 / 65536.0)
+pub fn SHORT2ANGLE(x: c_int) -> f32 {
+    x as f32 * (360.0 / 65536.0)
 }
-/// `DEG2RAD(a)`: `(((a) * M_PI) / 180.0F)`, in double
+/// `DEG2RAD(a)`: `(((a) * M_PI) / 180.0F)`, in float as the QVMs compute it
 #[inline(always)]
-pub fn DEG2RAD(a: f64) -> f64 {
-    (a * q3shared::q_math::M_PI) / 180.0
+pub fn DEG2RAD(a: f32) -> f32 {
+    (a * q3shared::q_math::M_PI as f32) / 180.0
 }
-/// `RAD2DEG(a)`: `(((a) * 180.0f) / M_PI)`, in double
+/// `RAD2DEG(a)`: `(((a) * 180.0f) / M_PI)`, in float as the QVMs compute it
 #[inline(always)]
-pub fn RAD2DEG(a: f64) -> f64 {
-    (a * 180.0) / q3shared::q_math::M_PI
+pub fn RAD2DEG(a: f32) -> f32 {
+    (a * 180.0) / q3shared::q_math::M_PI as f32
 }
 /// `ColorIndex(c)`: `(((c) - '0') & 7)`
 #[inline(always)]

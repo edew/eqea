@@ -150,7 +150,7 @@ unsafe fn Main_MenuDraw(ui: &mut Ui) {
 
     adjust = 0.0; // JDC: Kenneth asked me to stop this 1.0 * sin( (float)uis.realtime / 1000 );
     refdef.fov_x = 60.0 + adjust;
-    refdef.fov_y = (19.6875 + adjust as f64) as f32;
+    refdef.fov_y = 19.6875 + adjust;
 
     refdef.time = ui.uis.realtime;
 
@@ -164,7 +164,7 @@ unsafe fn Main_MenuDraw(ui: &mut Ui) {
 
     ent = std::mem::zeroed();
 
-    adjust = (5.0 * ((ui.uis.realtime as f32 / 5000.0) as f64).sin()) as f32;
+    adjust = 5.0 * sin(ui.uis.realtime as f32 / 5000.0);
     VectorSet(angles.as_mut_ptr(), 0.0, 180.0 + adjust, 0.0);
     AnglesToAxis(angles.as_ptr(), ent.axis.as_mut_ptr());
     ent.hModel = (*s_main).bannerModel;

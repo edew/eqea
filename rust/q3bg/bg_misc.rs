@@ -5,8 +5,8 @@
 //! Shared with cgame: it uses only the q_shared.h and bg_public.h modules,
 //! q3shared, and Com_Error / Com_Printf, which whichever module includes
 //! this file provides. It computes in float, as the QVMs do (bg_pmove.rs);
-//! sin and cos are the engine's traps, double functions of a float narrowed
-//! to float.
+//! sin and cos are the including module's, the engine's traps as the QVMs
+//! call them (q3shared's q_math::qvm).
 //!
 //! Found in the C:
 //! - BG_EvaluateTrajectory and BG_EvaluateTrajectoryDelta print trTime, not
@@ -1116,7 +1116,7 @@ pub unsafe extern "C-unwind" fn BG_EvaluateTrajectory(tr: *const trajectory_t, m
         }
         TR_SINE => {
             deltaTime = atTime.wrapping_sub((*tr).trTime) as f32 / (*tr).trDuration as f32;
-            phase = ((deltaTime * M_PI as f32 * 2.0) as f64).sin() as f32;
+            phase = sin(deltaTime * M_PI as f32 * 2.0);
             VectorMA((*tr).trBase.as_ptr(), phase, (*tr).trDelta.as_ptr(), result);
         }
         TR_LINEAR_STOP => {
@@ -1161,7 +1161,7 @@ pub unsafe extern "C-unwind" fn BG_EvaluateTrajectoryDelta(tr: *const trajectory
         }
         TR_SINE => {
             deltaTime = atTime.wrapping_sub((*tr).trTime) as f32 / (*tr).trDuration as f32;
-            phase = ((deltaTime * M_PI as f32 * 2.0) as f64).cos() as f32; // derivative of sin = cos
+            phase = cos(deltaTime * M_PI as f32 * 2.0); // derivative of sin = cos
             phase *= 0.5;
             VectorScale((*tr).trDelta.as_ptr(), phase, result);
         }

@@ -296,7 +296,7 @@ pub unsafe fn Bitmap_Draw(ui: &mut Ui, b: *mut menubitmap_s) {
                 tempcolor = pulse_color;
                 color = tempcolor.as_mut_ptr();
             }
-            *color.add(3) = (0.5 + 0.5 * ((ui.uis.realtime / PULSE_DIVISOR) as f64).sin()) as f32;
+            *color.add(3) = 0.5 + 0.5 * sin((ui.uis.realtime / PULSE_DIVISOR) as f32);
 
             trap_R_SetColor(v4(color));
             UI_DrawHandlePic(ui, x, y, w, h, (*b).focusshader);

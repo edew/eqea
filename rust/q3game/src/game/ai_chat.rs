@@ -337,11 +337,11 @@ pub unsafe extern "C-unwind" fn BotRandomWeaponName() -> *mut c_char {
 
     #[cfg(missionpack)]
     {
-        rnd = c_dtoi(random() as f64 * 11.9);
+        rnd = c_ftoi(random() * 11.9);
     }
     #[cfg(not(missionpack))]
     {
-        rnd = c_dtoi(random() as f64 * 8.9);
+        rnd = c_ftoi(random() * 8.9);
     }
     match rnd {
         0 => s!("Gauntlet"),
@@ -798,7 +798,7 @@ pub unsafe fn BotChat_Death(bs: *mut bot_state_t, g: &mut Game) -> c_int {
             || (*bs).botdeathtype == MOD_RAILGUN
             || (*bs).botdeathtype == MOD_BFG
             || (*bs).botdeathtype == MOD_BFG_SPLASH)
-            && (random() as f64) < 0.5
+            && random() < 0.5
         {
             if (*bs).botdeathtype == MOD_GAUNTLET {
                 botai_initial_chat!(
@@ -1025,7 +1025,7 @@ pub unsafe fn BotChat_HitTalking(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     }
     //if fast chat is off
     if g.cv.bot_fastchat.integer == 0 {
-        if random() as f64 > rnd as f64 * 0.5 {
+        if random() > rnd * 0.5 {
             return qfalse as c_int;
         }
     }
@@ -1086,7 +1086,7 @@ pub unsafe fn BotChat_HitNoDeath(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     }
     //if fast chat is off
     if g.cv.bot_fastchat.integer == 0 {
-        if random() as f64 > rnd as f64 * 0.5 {
+        if random() > rnd * 0.5 {
             return qfalse as c_int;
         }
     }
@@ -1143,7 +1143,7 @@ pub unsafe fn BotChat_HitNoKill(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     }
     //if fast chat is off
     if g.cv.bot_fastchat.integer == 0 {
-        if random() as f64 > rnd as f64 * 0.5 {
+        if random() > rnd * 0.5 {
             return qfalse as c_int;
         }
     }
@@ -1197,14 +1197,14 @@ pub unsafe fn BotChat_Random(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     }
     //
     rnd = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_RANDOM, 0.0, 1.0);
-    if random() as f64 > (*bs).thinktime as f64 * 0.1 {
+    if random() > (*bs).thinktime * 0.1 {
         return qfalse as c_int;
     }
     if g.cv.bot_fastchat.integer == 0 {
         if random() > rnd {
             return qfalse as c_int;
         }
-        if random() as f64 > 0.25 {
+        if random() > 0.25 {
             return qfalse as c_int;
         }
     }

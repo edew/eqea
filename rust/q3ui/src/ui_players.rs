@@ -229,9 +229,8 @@ unsafe fn UI_LegsSequencing(ui: &mut Ui, pi: *mut playerInfo_t) {
 
     if (*pi).legsAnimationTimer > 0 {
         if currentAnim == LEGS_JUMP {
-            ui.players.jumpHeight = (JUMP_HEIGHT as f64
-                * (M_PI * UI_TIMER_JUMP.wrapping_sub((*pi).legsAnimationTimer) as f64 / UI_TIMER_JUMP as f64).sin())
-                as f32;
+            ui.players.jumpHeight = JUMP_HEIGHT as f32
+                * sin(M_PI as f32 * UI_TIMER_JUMP.wrapping_sub((*pi).legsAnimationTimer) as f32 / UI_TIMER_JUMP as f32);
         }
         return;
     }
@@ -268,7 +267,7 @@ unsafe fn UI_PositionEntityOnTag(
         parentModel,
         (*parent).oldframe,
         (*parent).frame,
-        (1.0 - (*parent).backlerp as f64) as f32,
+        1.0 - (*parent).backlerp,
         cstr_ptr(tagName),
     );
 
@@ -308,7 +307,7 @@ unsafe fn UI_PositionRotatedEntityOnTag(
         parentModel,
         (*parent).oldframe,
         (*parent).frame,
-        (1.0 - (*parent).backlerp as f64) as f32,
+        1.0 - (*parent).backlerp,
         cstr_ptr(tagName),
     );
 
@@ -403,9 +402,9 @@ unsafe fn UI_RunLerpFrame(ui: &mut Ui, ci: *mut playerInfo_t, lf: *mut lerpFrame
     if lf.frameTime == lf.oldFrameTime {
         lf.backlerp = 0.0;
     } else {
-        lf.backlerp = (1.0
-            - (ui.players.dp_realtime.wrapping_sub(lf.oldFrameTime) as f32
-                / lf.frameTime.wrapping_sub(lf.oldFrameTime) as f32) as f64) as f32;
+        lf.backlerp = 1.0
+            - ui.players.dp_realtime.wrapping_sub(lf.oldFrameTime) as f32
+                / lf.frameTime.wrapping_sub(lf.oldFrameTime) as f32;
     }
 }
 
@@ -488,8 +487,8 @@ unsafe fn UI_SwingAngles(
     // modify the speed depending on the delta
     // so it doesn't seem so linear
     swing = AngleSubtract(destination, *angle);
-    let s = (swing as f64).abs() as f32;
-    if (s as f64) < swingTolerance as f64 * 0.5 {
+    let s = swing.abs();
+    if s < swingTolerance * 0.5 {
         scale = 0.5;
     } else if s < swingTolerance {
         scale = 1.0;
@@ -534,10 +533,10 @@ unsafe fn UI_MovedirAdjustment(pi: *mut playerInfo_t) -> f32 {
 
     VectorSubtract((*pi).viewAngles.as_ptr(), (*pi).moveAngles.as_ptr(), relativeAngles.as_mut_ptr());
     AngleVectors(relativeAngles.as_ptr(), moveVector.as_mut_ptr(), null_mut(), null_mut());
-    if (Q_fabs(moveVector[0]) as f64) < 0.01 {
+    if Q_fabs(moveVector[0]) < 0.01 {
         moveVector[0] = 0.0;
     }
-    if (Q_fabs(moveVector[1]) as f64) < 0.01 {
+    if Q_fabs(moveVector[1]) < 0.01 {
         moveVector[1] = 0.0;
     }
 
@@ -601,7 +600,7 @@ unsafe fn UI_PlayerAngles(
     // adjust legs for movement dir
     let adjust = UI_MovedirAdjustment(pi);
     legsAngles[YAW] = headAngles[YAW] + adjust;
-    torsoAngles[YAW] = (headAngles[YAW] as f64 + 0.25 * adjust as f64) as f32;
+    torsoAngles[YAW] = headAngles[YAW] + 0.25 * adjust;
 
     // torso
     UI_SwingAngles(ui, torsoAngles[YAW], 25.0, 90.0, SWINGSPEED, &mut pi.torso.yawAngle, &mut pi.torso.yawing);
@@ -613,11 +612,8 @@ unsafe fn UI_PlayerAngles(
     // --------- pitch -------------
 
     // only show a fraction of the pitch angle in the torso
-    let dest: f32 = if headAngles[PITCH] > 180.0 {
-        ((-360.0 + headAngles[PITCH]) as f64 * 0.75) as f32
-    } else {
-        (headAngles[PITCH] as f64 * 0.75) as f32
-    };
+    let dest: f32 =
+        if headAngles[PITCH] > 180.0 { (-360.0 + headAngles[PITCH]) * 0.75 } else { headAngles[PITCH] * 0.75 };
     UI_SwingAngles(ui, dest, 15.0, 30.0, 0.1, &mut pi.torso.pitchAngle, &mut pi.torso.pitching);
     torsoAngles[PITCH] = pi.torso.pitchAngle;
 
@@ -663,7 +659,7 @@ pub unsafe fn UI_MachinegunSpinAngle(ui: &mut Ui, pi: *mut playerInfo_t) -> f32 
             delta = COAST_TIME;
         }
 
-        let speed = (0.5 * (SPIN_SPEED + (COAST_TIME.wrapping_sub(delta)) as f32 / COAST_TIME as f32) as f64) as f32;
+        let speed = 0.5 * (SPIN_SPEED + (COAST_TIME.wrapping_sub(delta)) as f32 / COAST_TIME as f32);
         angle = pi.barrelAngle + delta as f32 * speed;
     }
 
@@ -737,15 +733,16 @@ pub unsafe fn UI_DrawPlayer(
     refdef.height = c_ftoi(h);
 
     refdef.fov_x = c_ftoi(refdef.width as f32 / 640.0f32 * 90.0f32) as f32;
-    let xx = (refdef.width as f64 / ((refdef.fov_x / 360.0) as f64 * M_PI).tan()) as f32;
-    refdef.fov_y = (refdef.height as f64).atan2(xx as f64) as f32;
-    refdef.fov_y = (refdef.fov_y as f64 * (360.0 / M_PI)) as f32;
+    let xx = refdef.width as f32 / tan(refdef.fov_x / 360.0 * M_PI as f32);
+    refdef.fov_y = atan2(refdef.height as f32, xx);
+    // 360 / M_PI folded
+    refdef.fov_y *= (360.0 / M_PI) as f32;
 
     // calculate distance so the player nearly fills the box
-    let len = (0.7 * (maxs[2] - mins[2]) as f64) as f32;
-    origin[0] = (len as f64 / (DEG2RAD(refdef.fov_x as f64) * 0.5).tan()) as f32;
-    origin[1] = (0.5 * (mins[1] + maxs[1]) as f64) as f32;
-    origin[2] = (-0.5 * (mins[2] + maxs[2]) as f64) as f32;
+    let len = 0.7 * (maxs[2] - mins[2]);
+    origin[0] = len / tan(DEG2RAD(refdef.fov_x) * 0.5);
+    origin[1] = 0.5 * (mins[1] + maxs[1]);
+    origin[2] = -0.5 * (mins[2] + maxs[2]);
 
     refdef.time = ui.players.dp_realtime;
 
@@ -1039,7 +1036,7 @@ unsafe fn UI_ParseAnimationFile(filename: *const c_char, animations: *mut animat
         if token.is_null() {
             break;
         }
-        fps = atof(token) as f32;
+        fps = atof(token);
         if fps == 0.0 {
             fps = 1.0;
         }

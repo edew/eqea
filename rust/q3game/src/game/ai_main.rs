@@ -681,11 +681,11 @@ pub unsafe extern "C-unwind" fn AngleDifference(ang1: f32, ang2: f32) -> f32 {
 
     diff = ang1 - ang2;
     if ang1 > ang2 {
-        if diff as f64 > 180.0 {
-            diff = (diff as f64 - 360.0) as f32;
+        if diff > 180.0 {
+            diff -= 360.0;
         }
-    } else if (diff as f64) < -180.0 {
-        diff = (diff as f64 + 360.0) as f32;
+    } else if diff < -180.0 {
+        diff += 360.0;
     }
     diff
 }
@@ -705,11 +705,11 @@ pub unsafe extern "C-unwind" fn BotChangeViewAngle(mut angle: f32, mut ideal_ang
     }
     move_ = ideal_angle - angle;
     if ideal_angle > angle {
-        if move_ as f64 > 180.0 {
-            move_ = (move_ as f64 - 360.0) as f32;
+        if move_ > 180.0 {
+            move_ -= 360.0;
         }
-    } else if (move_ as f64) < -180.0 {
-        move_ = (move_ as f64 + 360.0) as f32;
+    } else if move_ < -180.0 {
+        move_ += 360.0;
     }
     if move_ > 0.0 {
         if move_ > speed {
@@ -781,7 +781,7 @@ pub unsafe extern "C-unwind" fn BotChangeViewAngles(bs: *mut bot_state_t, thinkt
             (*bs).viewangles[i] += anglespeed;
             (*bs).viewangles[i] = AngleMod((*bs).viewangles[i]);
             //demping
-            (*bs).viewanglespeed[i] = ((*bs).viewanglespeed[i] as f64 * (0.45 * (1.0 - factor) as f64)) as f32;
+            (*bs).viewanglespeed[i] *= 0.45 * (1.0 - factor);
         }
         //BotAI_Print(PRT_MESSAGE, "ideal_angles %f %f\n", bs->ideal_viewangles[0], bs->ideal_viewangles[1], bs->ideal_viewangles[2]);`
         //bs->viewangles[i] = bs->ideal_viewangles[i];
@@ -931,7 +931,7 @@ pub unsafe extern "C-unwind" fn BotUpdateInput(bs: *mut bot_state_t, time: c_int
 
     //add the delta angles to the bot's current view angles
     for j in 0..3usize {
-        (*bs).viewangles[j] = AngleMod(((*bs).viewangles[j] as f64 + SHORT2ANGLE((*bs).cur_ps.delta_angles[j])) as f32);
+        (*bs).viewangles[j] = AngleMod((*bs).viewangles[j] + SHORT2ANGLE((*bs).cur_ps.delta_angles[j]));
     }
     //change the bot view angles
     BotChangeViewAngles(bs, elapsed_time as f32 / 1000.0, g);
@@ -947,7 +947,7 @@ pub unsafe extern "C-unwind" fn BotUpdateInput(bs: *mut bot_state_t, time: c_int
     BotInputToUserCommand(&mut bi, &mut (*bs).lastucmd, (*bs).cur_ps.delta_angles.as_mut_ptr(), time);
     //subtract the delta angles
     for j in 0..3usize {
-        (*bs).viewangles[j] = AngleMod(((*bs).viewangles[j] as f64 - SHORT2ANGLE((*bs).cur_ps.delta_angles[j])) as f32);
+        (*bs).viewangles[j] = AngleMod((*bs).viewangles[j] - SHORT2ANGLE((*bs).cur_ps.delta_angles[j]));
     }
 }
 
@@ -959,7 +959,7 @@ BotAIRegularUpdate
 pub unsafe fn BotAIRegularUpdate(g: &mut Game) {
     if g.ai.regularupdate_time < FloatTime(g) {
         trap_BotUpdateEntityItems();
-        g.ai.regularupdate_time = (FloatTime(g) as f64 + 0.3) as f32;
+        g.ai.regularupdate_time = FloatTime(g) + 0.3;
     }
 }
 
@@ -1065,7 +1065,7 @@ pub unsafe fn BotAI(client: c_int, thinktime: f32, g: &mut Game) -> c_int {
     }
     //add the delta angles to the bot's current view angles
     for j in 0..3usize {
-        (*bs).viewangles[j] = AngleMod(((*bs).viewangles[j] as f64 + SHORT2ANGLE((*bs).cur_ps.delta_angles[j])) as f32);
+        (*bs).viewangles[j] = AngleMod((*bs).viewangles[j] + SHORT2ANGLE((*bs).cur_ps.delta_angles[j]));
     }
     //increase the local time of the bot
     (*bs).ltime += thinktime;
@@ -1084,7 +1084,7 @@ pub unsafe fn BotAI(client: c_int, thinktime: f32, g: &mut Game) -> c_int {
     trap_EA_SelectWeapon((*bs).client, (*bs).weaponnum);
     //subtract the delta angles
     for j in 0..3usize {
-        (*bs).viewangles[j] = AngleMod(((*bs).viewangles[j] as f64 - SHORT2ANGLE((*bs).cur_ps.delta_angles[j])) as f32);
+        (*bs).viewangles[j] = AngleMod((*bs).viewangles[j] - SHORT2ANGLE((*bs).cur_ps.delta_angles[j]));
     }
     //everything was ok
     qtrue as c_int
@@ -1160,23 +1160,25 @@ pub unsafe extern "C-unwind" fn BotReadSessionData(bs: *mut bot_state_t) {
     sscanf(
         s.as_ptr(),
         c!("%i %i %i %i %i %i %i %i %f %f %f %f %f %f %f %f %f"),
-        &mut (*bs).lastgoal_decisionmaker as *mut c_int,
-        &mut (*bs).lastgoal_ltgtype as *mut c_int,
-        &mut (*bs).lastgoal_teammate as *mut c_int,
-        &mut (*bs).lastgoal_teamgoal.areanum as *mut c_int,
-        &mut (*bs).lastgoal_teamgoal.entitynum as *mut c_int,
-        &mut (*bs).lastgoal_teamgoal.flags as *mut c_int,
-        &mut (*bs).lastgoal_teamgoal.iteminfo as *mut c_int,
-        &mut (*bs).lastgoal_teamgoal.number as *mut c_int,
-        &mut (*bs).lastgoal_teamgoal.origin[0] as *mut f32,
-        &mut (*bs).lastgoal_teamgoal.origin[1] as *mut f32,
-        &mut (*bs).lastgoal_teamgoal.origin[2] as *mut f32,
-        &mut (*bs).lastgoal_teamgoal.mins[0] as *mut f32,
-        &mut (*bs).lastgoal_teamgoal.mins[1] as *mut f32,
-        &mut (*bs).lastgoal_teamgoal.mins[2] as *mut f32,
-        &mut (*bs).lastgoal_teamgoal.maxs[0] as *mut f32,
-        &mut (*bs).lastgoal_teamgoal.maxs[1] as *mut f32,
-        &mut (*bs).lastgoal_teamgoal.maxs[2] as *mut f32,
+        &[
+            &mut (*bs).lastgoal_decisionmaker as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_ltgtype as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_teammate as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_teamgoal.areanum as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_teamgoal.entitynum as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_teamgoal.flags as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_teamgoal.iteminfo as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_teamgoal.number as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_teamgoal.origin[0] as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_teamgoal.origin[1] as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_teamgoal.origin[2] as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_teamgoal.mins[0] as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_teamgoal.mins[1] as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_teamgoal.mins[2] as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_teamgoal.maxs[0] as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_teamgoal.maxs[1] as *mut _ as *mut c_void,
+            &mut (*bs).lastgoal_teamgoal.maxs[2] as *mut _ as *mut c_void,
+        ],
     );
 }
 

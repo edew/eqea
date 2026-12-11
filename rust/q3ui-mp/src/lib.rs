@@ -22,6 +22,8 @@
 //!   built with) from rust/q3ui; tr_types.h and keycodes.h (with q3_ui and
 //!   both cgames), ui_shared.h, menudef.h and ui_shared.c (with the
 //!   missionpack cgame) from rust/q3uishared.
+//! - The module computes as 1.32's ui.qvm does, in float, as rust/q3ui's
+//!   does (and so does ui_shared.c, in both missionpack modules).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
@@ -96,6 +98,19 @@ pub use q3shared::q_shared::Q_COLOR_ESCAPE;
 pub use q_shared_h::{
     BIG_INFO_KEY, BIG_INFO_STRING, BIG_INFO_VALUE, ERR_DROP, ERR_FATAL, MAX_INFO_KEY, MAX_INFO_STRING, MAX_INFO_VALUE,
     MAX_QPATH, MAX_TOKEN_CHARS, NUMVERTEXNORMALS,
+};
+
+// ---- the QVM's arithmetic: bg_lib.c's atof() and tan(), q_shared.h's
+// macros and q_math.c as 1.32's ui.qvm computes them, in float (q3lcc's
+// double is a float). These names shadow libc's and q3shared's (the
+// engine's) from the glob imports above ----
+#[allow(dead_code)]
+#[path = "../../q3bg/bg_lib.rs"]
+pub mod bg_lib;
+pub use bg_lib::{atof, tan};
+pub use q3shared::q_math::qvm::{
+    atan2, cos, sin, vectoangles, AngleDelta, AngleMod, AngleNormalize180, AngleNormalize360, AngleVectors,
+    AnglesToAxis, Q_crandom, RotateAroundDirection, RotatePointAroundVector,
 };
 
 // ---- the C files ----

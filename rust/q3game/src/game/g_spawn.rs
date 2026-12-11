@@ -48,7 +48,7 @@ pub unsafe fn G_SpawnFloat(key: *const c_char, defaultString: *const c_char, out
     let mut s: *mut c_char = null_mut();
 
     let present = G_SpawnString(key, defaultString, &mut s, g);
-    *out = atof(s) as f32;
+    *out = atof(s);
     present
 }
 
@@ -64,7 +64,7 @@ pub unsafe fn G_SpawnVector(key: *const c_char, defaultString: *const c_char, ou
     let mut s: *mut c_char = null_mut();
 
     let present = G_SpawnString(key, defaultString, &mut s, g);
-    sscanf(s, c!("%f %f %f"), out, out.add(1), out.add(2));
+    sscanf(s, c!("%f %f %f"), &[out as *mut c_void, out.add(1) as *mut c_void, out.add(2) as *mut c_void]);
     present
 }
 
@@ -320,9 +320,11 @@ pub unsafe fn G_ParseField(key: *const c_char, value: *const c_char, ent: *mut g
                     sscanf(
                         value,
                         c!("%f %f %f"),
-                        &mut vec[0] as *mut f32,
-                        &mut vec[1] as *mut f32,
-                        &mut vec[2] as *mut f32,
+                        &[
+                            &mut vec[0] as *mut _ as *mut c_void,
+                            &mut vec[1] as *mut _ as *mut c_void,
+                            &mut vec[2] as *mut _ as *mut c_void,
+                        ],
                     );
                     *(b as *mut f32) = vec[0];
                     *(b as *mut f32).add(1) = vec[1];
@@ -332,10 +334,10 @@ pub unsafe fn G_ParseField(key: *const c_char, value: *const c_char, ent: *mut g
                     *(b as *mut c_int) = atoi(value);
                 }
                 F_FLOAT => {
-                    *(b as *mut f32) = atof(value) as f32;
+                    *(b as *mut f32) = atof(value);
                 }
                 F_ANGLEHACK => {
-                    let v: f32 = atof(value) as f32;
+                    let v: f32 = atof(value);
                     *(b as *mut f32) = 0.0;
                     *(b as *mut f32).add(1) = v;
                     *(b as *mut f32).add(2) = 0.0;

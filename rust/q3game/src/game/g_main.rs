@@ -679,7 +679,7 @@ pub unsafe fn G_RemapTeamShaders(g: &mut Game) {
     #[cfg(missionpack)]
     {
         let mut string = [0 as c_char; 1024];
-        let f: f32 = (g.level.time as f64 * 0.001) as f32;
+        let f: f32 = g.level.time as f32 * 0.001;
         com_sprintf!(
             string.as_mut_ptr(),
             string.len() as c_int,

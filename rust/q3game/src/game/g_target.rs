@@ -92,8 +92,7 @@ pub unsafe fn Think_Target_Delay(ent: *mut gentity_t, g: &mut Game) {
 }
 
 pub unsafe fn Use_Target_Delay(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
-    // level.time + ( ent->wait + ent->random * crandom() ) * 1000, in double
-    (*ent).nextthink = c_dtoi(g.level.time as f64 + ((*ent).wait as f64 + (*ent).random as f64 * crandom()) * 1000.0);
+    (*ent).nextthink = c_ftoi(g.level.time as f32 + ((*ent).wait + (*ent).random * crandom()) * 1000.0);
     (*ent).think = Some(Think_Target_Delay);
     (*ent).activator = EntIdx::of(activator);
 }
@@ -254,10 +253,10 @@ pub unsafe fn target_laser_think(self_: *mut gentity_t, g: &mut Game) {
         let enemy = (*self_).enemy.ptr();
         // VectorMA with a double 0.5, twice
         for i in 0..3 {
-            point[i] = ((*enemy).s.origin[i] as f64 + (*enemy).r.mins[i] as f64 * 0.5) as f32;
+            point[i] = (*enemy).s.origin[i] + (*enemy).r.mins[i] * 0.5;
         }
         for i in 0..3 {
-            point[i] = (point[i] as f64 + (*enemy).r.maxs[i] as f64 * 0.5) as f32;
+            point[i] += (*enemy).r.maxs[i] * 0.5;
         }
         VectorSubtract(point.as_ptr(), (*self_).s.origin.as_ptr(), (*self_).movedir.as_mut_ptr());
         VectorNormalize((*self_).movedir.as_mut_ptr());

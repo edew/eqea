@@ -537,7 +537,7 @@ pub unsafe fn BotGetLongTermGoal(
                                 //VectorSubtract(entinfo.origin, entinfo.lastvisorigin, dir);
                                 VectorSubtract((*bs).origin.as_ptr(), entinfo.origin.as_ptr(), dir2.as_mut_ptr());
                                 VectorNormalize(dir2.as_mut_ptr());
-                                if DotProduct(dir.as_ptr(), dir2.as_ptr()) as f64 > 0.7 {
+                                if DotProduct(dir.as_ptr(), dir2.as_ptr()) > 0.7 {
                                     // back up
                                     BotSetupForMovement(bs);
                                     trap_BotMoveInDirection((*bs).ms, &dir2, 400.0, MOVE_WALK);
@@ -578,7 +578,7 @@ pub unsafe fn BotGetLongTermGoal(
                         trap_EA_Crouch((*bs).client);
                     }
                     //else do some model taunts
-                    else if (random() as f64) < (*bs).thinktime as f64 * 0.05 {
+                    else if random() < (*bs).thinktime * 0.05 {
                         //do a gesture :)
                         trap_EA_Gesture((*bs).client);
                     }
@@ -590,7 +590,7 @@ pub unsafe fn BotGetLongTermGoal(
                     (*bs).ideal_viewangles[2] *= 0.5;
                 }
                 //else look strategically around for enemies
-                else if (random() as f64) < (*bs).thinktime as f64 * 0.8 {
+                else if random() < (*bs).thinktime * 0.8 {
                     BotRoamGoal(bs, target.as_mut_ptr());
                     VectorSubtract(target.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
                     vectoangles(dir.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
@@ -775,7 +775,7 @@ pub unsafe fn BotGetLongTermGoal(
                 (*bs).arrive_time = FloatTime(g);
             }
             //look strategically around for enemies
-            if (random() as f64) < (*bs).thinktime as f64 * 0.8 {
+            if random() < (*bs).thinktime * 0.8 {
                 BotRoamGoal(bs, target.as_mut_ptr());
                 VectorSubtract(target.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
                 vectoangles(dir.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
@@ -1379,8 +1379,8 @@ pub unsafe fn AINode_Stand(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     //if the bot's health decreased
     if (*bs).lastframe_health > (*bs).inventory[INVENTORY_HEALTH as usize] {
         if BotChat_HitTalking(bs, g) != 0 {
-            (*bs).standfindenemy_time = ((FloatTime(g) + BotChatTime(bs)) as f64 + 0.1) as f32;
-            (*bs).stand_time = ((FloatTime(g) + BotChatTime(bs)) as f64 + 0.1) as f32;
+            (*bs).standfindenemy_time = FloatTime(g) + BotChatTime(bs) + 0.1;
+            (*bs).stand_time = FloatTime(g) + BotChatTime(bs) + 0.1;
         }
     }
     if (*bs).standfindenemy_time < FloatTime(g) {
@@ -1451,7 +1451,7 @@ pub unsafe fn AINode_Respawn(bs: *mut bot_state_t, g: &mut Game) -> c_int {
             (*bs).enemy = -1;
         }
     }
-    if (*bs).respawnchat_time != 0.0 && ((*bs).respawnchat_time as f64) < FloatTime(g) as f64 - 0.5 {
+    if (*bs).respawnchat_time != 0.0 && (*bs).respawnchat_time < FloatTime(g) - 0.5 {
         trap_EA_Talk((*bs).client);
     }
     //
@@ -1816,7 +1816,7 @@ pub unsafe fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t, g: &mut Game) -> 
     }
     // if waiting for something
     else if moveresult.flags & MOVERESULT_WAITING != 0 {
-        if (random() as f64) < (*bs).thinktime as f64 * 0.8 {
+        if random() < (*bs).thinktime * 0.8 {
             BotRoamGoal(bs, target.as_mut_ptr());
             VectorSubtract(target.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
             vectoangles(dir.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
@@ -1920,7 +1920,7 @@ pub unsafe fn AINode_Seek_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         trap_BotPopGoal((*bs).gs);
         //check for new nearby items right away
         //NOTE: we canNOT reset the check_time to zero because it would create an endless loop of node switches
-        (*bs).check_time = (FloatTime(g) as f64 + 0.05) as f32;
+        (*bs).check_time = FloatTime(g) + 0.05;
         //go back to seek ltg
         AIEnter_Seek_LTG(bs, s!("seek nbg: time out"), g);
         return qfalse as c_int;
@@ -1949,7 +1949,7 @@ pub unsafe fn AINode_Seek_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     }
     //if waiting for something
     else if moveresult.flags & MOVERESULT_WAITING != 0 {
-        if (random() as f64) < (*bs).thinktime as f64 * 0.8 {
+        if random() < (*bs).thinktime * 0.8 {
             BotRoamGoal(bs, target.as_mut_ptr());
             VectorSubtract(target.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
             vectoangles(dir.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
@@ -2080,7 +2080,7 @@ pub unsafe fn AINode_Seek_LTG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     }
     //check for nearby goals periodicly
     if (*bs).check_time < FloatTime(g) {
-        (*bs).check_time = (FloatTime(g) as f64 + 0.5) as f32;
+        (*bs).check_time = FloatTime(g) + 0.5;
         //check if the bot wants to camp
         BotWantsToCamp(bs, g);
         //
@@ -2118,7 +2118,7 @@ pub unsafe fn AINode_Seek_LTG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
             //trap_BotGoalName(tmpgoal.number, buf, 144);
             //BotAI_Print(PRT_MESSAGE, "new nearby goal %s\n", buf);
             //time the bot gets to pick up the nearby goal item
-            (*bs).nbg_time = ((FloatTime(g) + 4.0) as f64 + range as f64 * 0.01) as f32;
+            (*bs).nbg_time = FloatTime(g) + 4.0 + range as f32 * 0.01;
             AIEnter_Seek_NBG(bs, s!("ltg seek: nbg"), g);
             return qfalse as c_int;
         }
@@ -2148,7 +2148,7 @@ pub unsafe fn AINode_Seek_LTG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     }
     //if waiting for something
     else if moveresult.flags & MOVERESULT_WAITING != 0 {
-        if (random() as f64) < (*bs).thinktime as f64 * 0.8 {
+        if random() < (*bs).thinktime * 0.8 {
             BotRoamGoal(bs, target.as_mut_ptr());
             VectorSubtract(target.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
             vectoangles(dir.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
@@ -2162,7 +2162,7 @@ pub unsafe fn AINode_Seek_LTG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         //FIXME: look at cluster portals?
         else if VectorLengthSquared(moveresult.movedir.as_ptr()) != 0.0 {
             vectoangles(moveresult.movedir.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
-        } else if (random() as f64) < (*bs).thinktime as f64 * 0.8 {
+        } else if random() < (*bs).thinktime * 0.8 {
             BotRoamGoal(bs, target.as_mut_ptr());
             VectorSubtract(target.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
             vectoangles(dir.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
@@ -2254,7 +2254,7 @@ pub unsafe fn AINode_Battle_Fight(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     BotEntityInfo((*bs).enemy, &mut entinfo);
     //if the enemy is dead
     if (*bs).enemydeath_time != 0.0 {
-        if ((*bs).enemydeath_time as f64) < FloatTime(g) as f64 - 1.0 {
+        if (*bs).enemydeath_time < FloatTime(g) - 1.0 {
             (*bs).enemydeath_time = 0.0;
             if (*bs).enemysuicide != 0 {
                 BotChat_EnemySuicide(bs, g);
@@ -2275,7 +2275,7 @@ pub unsafe fn AINode_Battle_Fight(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     }
     //if the enemy is invisible and not shooting the bot looses track easily
     if EntityIsInvisible(&mut entinfo) != 0 && EntityIsShooting(&mut entinfo) == 0 {
-        if (random() as f64) < 0.2 {
+        if random() < 0.2 {
             AIEnter_Seek_LTG(bs, s!("battle fight: invisible"), g);
             return qfalse as c_int;
         }
@@ -2444,7 +2444,7 @@ pub unsafe fn AINode_Battle_Chase(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         //
         if BotNearbyGoal(bs, (*bs).tfl, &mut goal, range, g) != 0 {
             //the bot gets 5 seconds to pick up the nearby goal item
-            (*bs).nbg_time = (FloatTime(g) as f64 + 0.1 * range as f64 + 1.0) as f32;
+            (*bs).nbg_time = FloatTime(g) + 0.1 * range + 1.0;
             trap_BotResetLastAvoidReach((*bs).ms);
             AIEnter_Battle_NBG(bs, s!("battle chase: nbg"), g);
             return qfalse as c_int;
@@ -2653,7 +2653,7 @@ pub unsafe fn AINode_Battle_Retreat(bs: *mut bot_state_t, g: &mut Game) -> c_int
     } else if moveresult.flags & MOVERESULT_MOVEMENTVIEWSET == 0 && (*bs).flags & BFL_IDEALVIEWSET == 0 {
         attack_skill = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_ATTACK_SKILL, 0.0, 1.0);
         //if the bot is skilled anough
-        if attack_skill as f64 > 0.3 {
+        if attack_skill > 0.3 {
             BotAimAtEnemy(bs, g);
         } else {
             if trap_BotMovementViewTarget((*bs).ms, &goal, (*bs).tfl, 300.0, &mut target) != 0 {
@@ -2788,7 +2788,7 @@ pub unsafe fn AINode_Battle_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     } else if moveresult.flags & MOVERESULT_MOVEMENTVIEWSET == 0 && (*bs).flags & BFL_IDEALVIEWSET == 0 {
         attack_skill = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_ATTACK_SKILL, 0.0, 1.0);
         //if the bot is skilled anough and the enemy is visible
-        if attack_skill as f64 > 0.3 {
+        if attack_skill > 0.3 {
             //&& BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, 360, bs->enemy)
             BotAimAtEnemy(bs, g);
         } else {

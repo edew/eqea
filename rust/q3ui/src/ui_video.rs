@@ -565,7 +565,7 @@ unsafe fn GraphicsOptions_TQEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) 
     if event != QM_ACTIVATED {
         return;
     }
-    (*s_graphicsoptions).tq.curvalue = c_dtoi((*s_graphicsoptions).tq.curvalue as f64 + 0.5) as f32;
+    (*s_graphicsoptions).tq.curvalue = c_ftoi((*s_graphicsoptions).tq.curvalue + 0.5) as f32;
 }
 
 /*

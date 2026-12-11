@@ -892,9 +892,9 @@ unsafe fn Controls_SetConfig(s_controls: *mut controls_t) {
     }
 
     if s.invertmouse.curvalue != 0 {
-        trap_Cvar_SetValue(c"m_pitch", -((trap_Cvar_VariableValue(c"m_pitch") as f64).abs()) as f32);
+        trap_Cvar_SetValue(c"m_pitch", -trap_Cvar_VariableValue(c"m_pitch").abs());
     } else {
-        trap_Cvar_SetValue(c"m_pitch", (trap_Cvar_VariableValue(c"m_pitch") as f64).abs() as f32);
+        trap_Cvar_SetValue(c"m_pitch", trap_Cvar_VariableValue(c"m_pitch").abs());
     }
 
     trap_Cvar_SetValue(c"m_filter", s.smoothmouse.curvalue as f32);

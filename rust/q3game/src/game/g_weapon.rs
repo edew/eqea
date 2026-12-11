@@ -173,9 +173,9 @@ pub unsafe fn Bullet_Fire(ent: *mut gentity_t, spread: f32, mut damage: c_int, g
 
     damage = c_ftoi(damage as f32 * g.s_quadFactor);
 
-    r = (random() as f64 * M_PI * 2.0f32 as f64) as f32;
-    u = ((r as f64).sin() * crandom() * spread as f64 * 16.0) as f32;
-    r = ((r as f64).cos() * crandom() * spread as f64 * 16.0) as f32;
+    r = random() * M_PI as f32 * 2.0;
+    u = sin(r) * crandom() * spread * 16.0;
+    r = cos(r) * crandom() * spread * 16.0;
     VectorMA(g.wp_muzzle.as_ptr(), (8192 * 16) as f32, g.wp_forward.as_ptr(), end.as_mut_ptr());
     VectorMA(end.as_ptr(), r, g.wp_right.as_ptr(), end.as_mut_ptr());
     VectorMA(end.as_ptr(), u, g.wp_up.as_ptr(), end.as_mut_ptr());
@@ -710,7 +710,7 @@ pub unsafe fn Weapon_HookThink(ent: *mut gentity_t, g: &mut Game) {
 
         VectorCopy((*ent).r.currentOrigin.as_ptr(), oldorigin.as_mut_ptr());
         for k in 0..3 {
-            v[k] = ((*enemy).r.currentOrigin[k] as f64 + ((*enemy).r.mins[k] + (*enemy).r.maxs[k]) as f64 * 0.5) as f32;
+            v[k] = (*enemy).r.currentOrigin[k] + ((*enemy).r.mins[k] + (*enemy).r.maxs[k]) * 0.5;
         }
         SnapVectorTowards(v.as_mut_ptr(), oldorigin.as_mut_ptr()); // save net bandwidth
 
@@ -1299,8 +1299,8 @@ unsafe fn KamikazeDamage(self_: *mut gentity_t, g: &mut Game) {
     (*self_).nextthink = g.level.time.wrapping_add(100);
 
     // add earth quake effect
-    newangles[0] = (crandom() * 2.0) as f32;
-    newangles[1] = (crandom() * 2.0) as f32;
+    newangles[0] = crandom() * 2.0;
+    newangles[1] = crandom() * 2.0;
     newangles[2] = 0.0;
     for i in 0..MAX_CLIENTS {
         ent = g_entity(i as usize);
@@ -1313,8 +1313,8 @@ unsafe fn KamikazeDamage(self_: *mut gentity_t, g: &mut Game) {
         let c = (*ent).client;
 
         if (*c).ps.groundEntityNum != ENTITYNUM_NONE {
-            (*c).ps.velocity[0] = ((*c).ps.velocity[0] as f64 + crandom() * 120.0) as f32;
-            (*c).ps.velocity[1] = ((*c).ps.velocity[1] as f64 + crandom() * 120.0) as f32;
+            (*c).ps.velocity[0] += crandom() * 120.0;
+            (*c).ps.velocity[1] += crandom() * 120.0;
             (*c).ps.velocity[2] = 30.0 + random() * 25.0;
         }
 

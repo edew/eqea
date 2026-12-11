@@ -172,23 +172,23 @@ pub unsafe extern "C-unwind" fn Item_ListBox_ThumbPosition(item: *mut itemDef_t)
 
     max = Item_ListBox_MaxScroll(item) as f32;
     if (*item).window.flags & WINDOW_HORIZONTAL != 0 {
-        size = ((*item).window.rect.w as f64 - (SCROLLBAR_SIZE * 2.0) - 2.0) as f32;
+        size = (*item).window.rect.w - (SCROLLBAR_SIZE * 2.0) - 2.0;
         if max > 0.0 {
-            pos = ((size as f64 - SCROLLBAR_SIZE) / max as f64) as f32;
+            pos = (size - SCROLLBAR_SIZE) / max;
         } else {
             pos = 0.0;
         }
         pos *= (*listPtr).startPos as f32;
-        c_dtoi(((*item).window.rect.x + 1.0) as f64 + SCROLLBAR_SIZE + pos as f64)
+        c_ftoi(((*item).window.rect.x + 1.0) + SCROLLBAR_SIZE + pos)
     } else {
-        size = ((*item).window.rect.h as f64 - (SCROLLBAR_SIZE * 2.0) - 2.0) as f32;
+        size = (*item).window.rect.h - (SCROLLBAR_SIZE * 2.0) - 2.0;
         if max > 0.0 {
-            pos = ((size as f64 - SCROLLBAR_SIZE) / max as f64) as f32;
+            pos = (size - SCROLLBAR_SIZE) / max;
         } else {
             pos = 0.0;
         }
         pos *= (*listPtr).startPos as f32;
-        c_dtoi(((*item).window.rect.y + 1.0) as f64 + SCROLLBAR_SIZE + pos as f64)
+        c_ftoi(((*item).window.rect.y + 1.0) + SCROLLBAR_SIZE + pos)
     }
 }
 
@@ -198,22 +198,22 @@ pub unsafe extern "C-unwind" fn Item_ListBox_ThumbDrawPosition(item: *mut itemDe
 
     if sh().itemCapture.is_some() && item_at(sh().itemCapture) == item {
         if (*item).window.flags & WINDOW_HORIZONTAL != 0 {
-            min = c_dtoi((*item).window.rect.x as f64 + SCROLLBAR_SIZE + 1.0);
-            max = c_dtoi(((*item).window.rect.x + (*item).window.rect.w) as f64 - 2.0 * SCROLLBAR_SIZE - 1.0);
-            if (*sh().DC).cursorx as f64 >= min as f64 + SCROLLBAR_SIZE / 2.0
-                && (*sh().DC).cursorx as f64 <= max as f64 + SCROLLBAR_SIZE / 2.0
+            min = c_ftoi((*item).window.rect.x + SCROLLBAR_SIZE + 1.0);
+            max = c_ftoi(((*item).window.rect.x + (*item).window.rect.w) - 2.0 * SCROLLBAR_SIZE - 1.0);
+            if (*sh().DC).cursorx as f32 >= min as f32 + SCROLLBAR_SIZE / 2.0
+                && (*sh().DC).cursorx as f32 <= max as f32 + SCROLLBAR_SIZE / 2.0
             {
-                c_dtoi((*sh().DC).cursorx as f64 - SCROLLBAR_SIZE / 2.0)
+                c_ftoi((*sh().DC).cursorx as f32 - SCROLLBAR_SIZE / 2.0)
             } else {
                 Item_ListBox_ThumbPosition(item)
             }
         } else {
-            min = c_dtoi((*item).window.rect.y as f64 + SCROLLBAR_SIZE + 1.0);
-            max = c_dtoi(((*item).window.rect.y + (*item).window.rect.h) as f64 - 2.0 * SCROLLBAR_SIZE - 1.0);
-            if (*sh().DC).cursory as f64 >= min as f64 + SCROLLBAR_SIZE / 2.0
-                && (*sh().DC).cursory as f64 <= max as f64 + SCROLLBAR_SIZE / 2.0
+            min = c_ftoi((*item).window.rect.y + SCROLLBAR_SIZE + 1.0);
+            max = c_ftoi(((*item).window.rect.y + (*item).window.rect.h) - 2.0 * SCROLLBAR_SIZE - 1.0);
+            if (*sh().DC).cursory as f32 >= min as f32 + SCROLLBAR_SIZE / 2.0
+                && (*sh().DC).cursory as f32 <= max as f32 + SCROLLBAR_SIZE / 2.0
             {
-                c_dtoi((*sh().DC).cursory as f64 - SCROLLBAR_SIZE / 2.0)
+                c_ftoi((*sh().DC).cursory as f32 - SCROLLBAR_SIZE / 2.0)
             } else {
                 Item_ListBox_ThumbPosition(item)
             }
@@ -256,7 +256,7 @@ pub unsafe extern "C-unwind" fn Item_Slider_ThumbPosition(item: *mut itemDef_t) 
     value -= (*editDef).minVal;
     value /= range;
     //value /= (editDef->maxVal - editDef->minVal);
-    value = (value as f64 * SLIDER_WIDTH) as f32;
+    value = value * SLIDER_WIDTH;
     x += value;
     // vm fuckage
     //x = x + (((float)value / editDef->maxVal) * SLIDER_WIDTH);
@@ -266,7 +266,7 @@ pub unsafe extern "C-unwind" fn Item_Slider_ThumbPosition(item: *mut itemDef_t) 
 pub unsafe extern "C-unwind" fn Item_Slider_OverSlider(item: *mut itemDef_t, x: f32, y: f32) -> c_int {
     let mut r = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
 
-    r.x = (Item_Slider_ThumbPosition(item) as f64 - (SLIDER_THUMB_WIDTH / 2.0)) as f32;
+    r.x = Item_Slider_ThumbPosition(item) - (SLIDER_THUMB_WIDTH / 2.0);
     r.y = (*item).window.rect.y - 2.0;
     r.w = SLIDER_THUMB_WIDTH as f32;
     r.h = SLIDER_THUMB_HEIGHT as f32;
@@ -286,14 +286,14 @@ pub unsafe extern "C-unwind" fn Item_ListBox_OverLB(item: *mut itemDef_t, x: f32
     if (*item).window.flags & WINDOW_HORIZONTAL != 0 {
         // check if on left arrow
         r.x = (*item).window.rect.x;
-        r.y = (((*item).window.rect.y + (*item).window.rect.h) as f64 - SCROLLBAR_SIZE) as f32;
+        r.y = ((*item).window.rect.y + (*item).window.rect.h) - SCROLLBAR_SIZE;
         r.w = SCROLLBAR_SIZE as f32;
         r.h = r.w;
         if Rect_ContainsPoint(&mut r, x, y) != 0 {
             return WINDOW_LB_LEFTARROW;
         }
         // check if on right arrow
-        r.x = (((*item).window.rect.x + (*item).window.rect.w) as f64 - SCROLLBAR_SIZE) as f32;
+        r.x = ((*item).window.rect.x + (*item).window.rect.w) - SCROLLBAR_SIZE;
         if Rect_ContainsPoint(&mut r, x, y) != 0 {
             return WINDOW_LB_RIGHTARROW;
         }
@@ -303,25 +303,25 @@ pub unsafe extern "C-unwind" fn Item_ListBox_OverLB(item: *mut itemDef_t, x: f32
         if Rect_ContainsPoint(&mut r, x, y) != 0 {
             return WINDOW_LB_THUMB;
         }
-        r.x = ((*item).window.rect.x as f64 + SCROLLBAR_SIZE) as f32;
+        r.x = (*item).window.rect.x + SCROLLBAR_SIZE;
         r.w = thumbstart as f32 - r.x;
         if Rect_ContainsPoint(&mut r, x, y) != 0 {
             return WINDOW_LB_PGUP;
         }
-        r.x = (thumbstart as f64 + SCROLLBAR_SIZE) as f32;
-        r.w = (((*item).window.rect.x + (*item).window.rect.w) as f64 - SCROLLBAR_SIZE) as f32;
+        r.x = thumbstart as f32 + SCROLLBAR_SIZE;
+        r.w = ((*item).window.rect.x + (*item).window.rect.w) - SCROLLBAR_SIZE;
         if Rect_ContainsPoint(&mut r, x, y) != 0 {
             return WINDOW_LB_PGDN;
         }
     } else {
-        r.x = (((*item).window.rect.x + (*item).window.rect.w) as f64 - SCROLLBAR_SIZE) as f32;
+        r.x = ((*item).window.rect.x + (*item).window.rect.w) - SCROLLBAR_SIZE;
         r.y = (*item).window.rect.y;
         r.w = SCROLLBAR_SIZE as f32;
         r.h = r.w;
         if Rect_ContainsPoint(&mut r, x, y) != 0 {
             return WINDOW_LB_LEFTARROW;
         }
-        r.y = (((*item).window.rect.y + (*item).window.rect.h) as f64 - SCROLLBAR_SIZE) as f32;
+        r.y = ((*item).window.rect.y + (*item).window.rect.h) - SCROLLBAR_SIZE;
         if Rect_ContainsPoint(&mut r, x, y) != 0 {
             return WINDOW_LB_RIGHTARROW;
         }
@@ -330,13 +330,13 @@ pub unsafe extern "C-unwind" fn Item_ListBox_OverLB(item: *mut itemDef_t, x: f32
         if Rect_ContainsPoint(&mut r, x, y) != 0 {
             return WINDOW_LB_THUMB;
         }
-        r.y = ((*item).window.rect.y as f64 + SCROLLBAR_SIZE) as f32;
+        r.y = (*item).window.rect.y + SCROLLBAR_SIZE;
         r.h = thumbstart as f32 - r.y;
         if Rect_ContainsPoint(&mut r, x, y) != 0 {
             return WINDOW_LB_PGUP;
         }
-        r.y = (thumbstart as f64 + SCROLLBAR_SIZE) as f32;
-        r.h = (((*item).window.rect.y + (*item).window.rect.h) as f64 - SCROLLBAR_SIZE) as f32;
+        r.y = thumbstart as f32 + SCROLLBAR_SIZE;
+        r.h = ((*item).window.rect.y + (*item).window.rect.h) - SCROLLBAR_SIZE;
         if Rect_ContainsPoint(&mut r, x, y) != 0 {
             return WINDOW_LB_PGDN;
         }
@@ -361,7 +361,7 @@ pub unsafe extern "C-unwind" fn Item_ListBox_MouseEnter(item: *mut itemDef_t, x:
             if (*listPtr).elementStyle == LISTBOX_IMAGE {
                 r.x = (*item).window.rect.x;
                 r.y = (*item).window.rect.y;
-                r.h = ((*item).window.rect.h as f64 - SCROLLBAR_SIZE) as f32;
+                r.h = (*item).window.rect.h - SCROLLBAR_SIZE;
                 r.w = (*item).window.rect.w - (*listPtr).drawPadding as f32;
                 if Rect_ContainsPoint(&mut r, x, y) != 0 {
                     (*listPtr).cursorPos =
@@ -380,7 +380,7 @@ pub unsafe extern "C-unwind" fn Item_ListBox_MouseEnter(item: *mut itemDef_t, x:
     {
         r.x = (*item).window.rect.x;
         r.y = (*item).window.rect.y;
-        r.w = ((*item).window.rect.w as f64 - SCROLLBAR_SIZE) as f32;
+        r.w = (*item).window.rect.w - SCROLLBAR_SIZE;
         r.h = (*item).window.rect.h - (*listPtr).drawPadding as f32;
         if Rect_ContainsPoint(&mut r, x, y) != 0 {
             (*listPtr).cursorPos =
@@ -999,15 +999,15 @@ unsafe fn Scroll_ListBox_ThumbFunc() {
         if (*sh().DC).cursorx as f32 == (*si).xStart {
             return;
         }
-        r.x = ((*sitem).window.rect.x as f64 + SCROLLBAR_SIZE + 1.0) as f32;
-        r.y = (((*sitem).window.rect.y + (*sitem).window.rect.h) as f64 - SCROLLBAR_SIZE - 1.0) as f32;
+        r.x = (*sitem).window.rect.x + SCROLLBAR_SIZE + 1.0;
+        r.y = ((*sitem).window.rect.y + (*sitem).window.rect.h) - SCROLLBAR_SIZE - 1.0;
         r.h = SCROLLBAR_SIZE as f32;
-        r.w = ((*sitem).window.rect.w as f64 - (SCROLLBAR_SIZE * 2.0) - 2.0) as f32;
+        r.w = (*sitem).window.rect.w - (SCROLLBAR_SIZE * 2.0) - 2.0;
         max = Item_ListBox_MaxScroll(sitem);
         //
-        pos = c_dtoi(
-            (((*sh().DC).cursorx as f32 - r.x) as f64 - SCROLLBAR_SIZE / 2.0) * max as f64
-                / (r.w as f64 - SCROLLBAR_SIZE),
+        pos = c_ftoi(
+            (((*sh().DC).cursorx as f32 - r.x) - SCROLLBAR_SIZE / 2.0) * max as f32
+                / (r.w - SCROLLBAR_SIZE),
         );
         if pos < 0 {
             pos = 0;
@@ -1017,15 +1017,15 @@ unsafe fn Scroll_ListBox_ThumbFunc() {
         (*listPtr).startPos = pos;
         (*si).xStart = (*sh().DC).cursorx as f32;
     } else if (*sh().DC).cursory as f32 != (*si).yStart {
-        r.x = (((*sitem).window.rect.x + (*sitem).window.rect.w) as f64 - SCROLLBAR_SIZE - 1.0) as f32;
-        r.y = ((*sitem).window.rect.y as f64 + SCROLLBAR_SIZE + 1.0) as f32;
-        r.h = ((*sitem).window.rect.h as f64 - (SCROLLBAR_SIZE * 2.0) - 2.0) as f32;
+        r.x = ((*sitem).window.rect.x + (*sitem).window.rect.w) - SCROLLBAR_SIZE - 1.0;
+        r.y = (*sitem).window.rect.y + SCROLLBAR_SIZE + 1.0;
+        r.h = (*sitem).window.rect.h - (SCROLLBAR_SIZE * 2.0) - 2.0;
         r.w = SCROLLBAR_SIZE as f32;
         max = Item_ListBox_MaxScroll(sitem);
         //
-        pos = c_dtoi(
-            (((*sh().DC).cursory as f32 - r.y) as f64 - SCROLLBAR_SIZE / 2.0) * max as f64
-                / (r.h as f64 - SCROLLBAR_SIZE),
+        pos = c_ftoi(
+            (((*sh().DC).cursory as f32 - r.y) - SCROLLBAR_SIZE / 2.0) * max as f32
+                / (r.h - SCROLLBAR_SIZE),
         );
         if pos < 0 {
             pos = 0;
@@ -1069,11 +1069,11 @@ unsafe fn Scroll_Slider_ThumbFunc() {
 
     if cursorx < x {
         cursorx = x;
-    } else if cursorx as f64 > x as f64 + SLIDER_WIDTH {
-        cursorx = (x as f64 + SLIDER_WIDTH) as f32;
+    } else if cursorx > x + SLIDER_WIDTH {
+        cursorx = x + SLIDER_WIDTH;
     }
     value = cursorx - x;
-    value = (value as f64 / SLIDER_WIDTH) as f32;
+    value = value / SLIDER_WIDTH;
     value *= (*editDef).maxVal - (*editDef).minVal;
     value += (*editDef).minVal;
     (*sh().DC).setCVar.unwrap()((*item_at((*si).item)).cvar, va!(c"%f".as_ptr(), value as f64));
@@ -1147,7 +1147,7 @@ pub unsafe extern "C-unwind" fn Item_Slider_HandleKey(item: *mut itemDef_t, key:
                 value = SLIDER_THUMB_WIDTH as f32 / 2.0;
                 testRect.x -= value;
                 //DC->Print("slider x: %f\n", testRect.x);
-                testRect.w = (SLIDER_WIDTH + (SLIDER_THUMB_WIDTH as f32 / 2.0) as f64) as f32;
+                testRect.w = SLIDER_WIDTH + (SLIDER_THUMB_WIDTH / 2.0);
                 //DC->Print("slider w: %f\n", testRect.w);
                 if Rect_ContainsPoint(&mut testRect, (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0 {
                     work = (*sh().DC).cursorx as f32 - x;
@@ -1605,26 +1605,26 @@ pub unsafe extern "C-unwind" fn Item_TextColor(item: *mut itemDef_t, newColor: *
     );
 
     if (*item).window.flags & WINDOW_HASFOCUS != 0 {
-        lowLight[0] = (0.8 * (*parent).focusColor[0] as f64) as f32;
-        lowLight[1] = (0.8 * (*parent).focusColor[1] as f64) as f32;
-        lowLight[2] = (0.8 * (*parent).focusColor[2] as f64) as f32;
-        lowLight[3] = (0.8 * (*parent).focusColor[3] as f64) as f32;
+        lowLight[0] = 0.8 * (*parent).focusColor[0];
+        lowLight[1] = 0.8 * (*parent).focusColor[1];
+        lowLight[2] = 0.8 * (*parent).focusColor[2];
+        lowLight[3] = 0.8 * (*parent).focusColor[3];
         LerpColor(
             addr_of_mut!((*parent).focusColor) as *mut vec_t,
             lowLight.as_mut_ptr(),
             newColor as *mut vec_t,
-            (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+            0.5 + 0.5 * sin(((*sh().DC).realTime / PULSE_DIVISOR) as f32),
         );
     } else if (*item).textStyle == ITEM_TEXTSTYLE_BLINK && ((*sh().DC).realTime / BLINK_DIVISOR) & 1 == 0 {
-        lowLight[0] = (0.8 * (*item).window.foreColor[0] as f64) as f32;
-        lowLight[1] = (0.8 * (*item).window.foreColor[1] as f64) as f32;
-        lowLight[2] = (0.8 * (*item).window.foreColor[2] as f64) as f32;
-        lowLight[3] = (0.8 * (*item).window.foreColor[3] as f64) as f32;
+        lowLight[0] = 0.8 * (*item).window.foreColor[0];
+        lowLight[1] = 0.8 * (*item).window.foreColor[1];
+        lowLight[2] = 0.8 * (*item).window.foreColor[2];
+        lowLight[3] = 0.8 * (*item).window.foreColor[3];
         LerpColor(
             addr_of_mut!((*item).window.foreColor) as *mut vec_t,
             lowLight.as_mut_ptr(),
             newColor as *mut vec_t,
-            (0.5 + 0.5 * (((*sh().DC).realTime / PULSE_DIVISOR) as f64).sin()) as f32,
+            0.5 + 0.5 * sin(((*sh().DC).realTime / PULSE_DIVISOR) as f32),
         );
     } else {
         *newColor = (*item).window.foreColor;

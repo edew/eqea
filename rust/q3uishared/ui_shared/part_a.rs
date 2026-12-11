@@ -440,7 +440,7 @@ pub unsafe extern "C-unwind" fn Float_Parse(p: *mut *mut c_char, f: *mut f32) ->
     let token: *mut c_char;
     token = COM_ParseExt(p, qfalse);
     if !token.is_null() && *token != 0 {
-        *f = atof(token) as f32;
+        *f = atof(token);
         qtrue
     } else {
         qfalse
