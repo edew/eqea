@@ -138,14 +138,14 @@ pub use q_shared_h::{
     MAX_QPATH, MAX_TOKEN_CHARS, NUMVERTEXNORMALS,
 };
 
-// ---- the QVM's arithmetic: bg_lib.c's rand()/srand(), atof() and tan(), acos(),
+// ---- the QVM's arithmetic: bg_lib.c's rand()/srand(), atof(), atoi() and tan(), acos(),
 // q_shared.h's macros and q_math.c as 1.32's cgame.qvm computes them, in
 // float. These names shadow libc's, q_shared_h's and q3shared's (the
 // engine's) from the glob imports above ----
 #[allow(dead_code)]
 #[path = "../../../q3bg/bg_lib.rs"]
 pub mod bg_lib;
-pub use bg_lib::{atof, rand, srand, tan};
+pub use bg_lib::{atof, atoi, rand, srand, tan};
 pub use q3shared::q_math::qvm::{
     atan2, cos, sin, vectoangles, AngleDelta, AngleMod, AngleNormalize180, AngleNormalize360, AngleVectors,
     AnglesToAxis, Q_crandom, RotateAroundDirection, RotatePointAroundVector,

@@ -1,7 +1,7 @@
 //! bg_lib.c as 1.32's QVMs link it (code/game/bg_lib.c: the QVMs have no
 //! libc), the parts the modules compute with: rand() and srand(), tan(),
-//! atof() and sscanf(). The modules that include this file emulate their
-//! QVMs and take these names over libc's.
+//! atof(), atoi() and sscanf(). The modules that include this file emulate
+//! their QVMs and take these names over libc's.
 //!
 //! rand() is bg_lib.c's LCG, its seed private to the module, starting at 0
 //! as the QVM's data does when the engine loads it (CG_Init and UI_Init
@@ -184,6 +184,15 @@ unsafe fn _atoi(s: &mut *const c_char) -> c_int {
         value = value.wrapping_mul(10).wrapping_add(c - b'0' as c_int);
     }
     value.wrapping_mul(sign)
+}
+
+/// bg_lib.c's `atoi()`, the one the QVMs link: _atoi() without the string
+/// left behind. It skips every byte up to ' ' (and, char being signed,
+/// every byte above 127) where libc's skips isspace(), and its digits wrap
+/// in int arithmetic where libc's strtol saturates. Shadows libc's for the
+/// module.
+pub unsafe fn atoi(mut s: *const c_char) -> c_int {
+    _atoi(&mut s)
 }
 
 /// bg_lib.c's `sscanf()`, which the game QVM links: each `%i`, `%d` or

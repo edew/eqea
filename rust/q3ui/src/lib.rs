@@ -121,14 +121,14 @@ pub use q_shared_h::{
 pub use ui_local_h::UI_API_VERSION;
 
 // ---- the QVM's libc and arithmetic: bg_lib.c's rand()/srand(),
-// atof() and tan(), q_shared.h's macros and q_math.c as 1.32's
+// atof(), atoi() and tan(), q_shared.h's macros and q_math.c as 1.32's
 // ui.qvm computes them, in float (q3lcc's double is a float). These
 // names shadow libc's and q3shared's (the engine's) from the glob imports
 // above ----
 #[allow(dead_code)]
 #[path = "../../q3bg/bg_lib.rs"]
 pub mod bg_lib;
-pub use bg_lib::{atof, rand, srand, tan};
+pub use bg_lib::{atof, atoi, rand, srand, tan};
 pub use q3shared::q_math::qvm::{
     atan2, cos, sin, vectoangles, AngleDelta, AngleMod, AngleNormalize180, AngleNormalize360, AngleVectors,
     AnglesToAxis, Q_crandom, RotateAroundDirection, RotatePointAroundVector,
