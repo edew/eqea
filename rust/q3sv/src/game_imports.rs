@@ -43,7 +43,7 @@ struct ServerImports;
 /// the prototype would.
 macro_rules! bl {
     ($f:ident $(, $a:expr)* $(,)?) => {
-        botlib().$f($($a as _),*)
+        botlib().$f($($a),*)
     };
 }
 
@@ -56,9 +56,6 @@ fn os(x: Option<&CStr>) -> *mut c_char {
 }
 fn r<T>(x: &T) -> *mut T {
     x as *const T as *mut T
-}
-fn m<T>(x: &mut T) -> *mut T {
-    x
 }
 fn or<T>(x: Option<&T>) -> *mut T {
     x.map_or(null_mut(), r)
@@ -251,7 +248,7 @@ impl GameImports for ServerImports {
         Ok(())
     }
     fn AAS_Time(&self) -> ComResult<f32> {
-        Ok(unsafe { bl!(AAS_Time) })
+        Ok(bl!(AAS_Time))
     }
     fn AAS_TraceAreas(
         &self,
@@ -260,15 +257,18 @@ impl GameImports for ServerImports {
         areas: &mut [c_int],
         points: Option<&mut [vec3_t]>,
     ) -> ComResult<c_int> {
-        let points = points.map_or(null_mut(), |p| p.as_mut_ptr());
-        Ok(unsafe { bl!(AAS_TraceAreas, r(start), r(end), slm(areas), points, n(areas)) })
+        Ok(bl!(AAS_TraceAreas, start, end, areas, points))
     }
     fn Characteristic_BFloat(&self, character: c_int, index: c_int, min: f32, max: f32) -> ComResult<f32> {
-        Ok(unsafe { bl!(Characteristic_BFloat, character, index, min, max) })
+        Ok(bl!(Characteristic_BFloat, character, index, min, max))
     }
     fn BotReplaceSynonyms(&self, string: *mut c_char, context: c_ulong) -> ComResult<()> {
         // SAFETY: the game module's string, as the C passed it
-        unsafe { bl!(BotReplaceSynonyms, string, context) };
+        {
+            let len = unsafe { CStr::from_ptr(string) }.to_bytes().len() + 1;
+            let buf = unsafe { std::slice::from_raw_parts_mut(string, len.max(MAX_MESSAGE_SIZE as usize)) };
+            bl!(BotReplaceSynonyms, buf, context)
+        };
         Ok(())
     }
     fn GeneticParentsAndChildSelection(
@@ -278,85 +278,85 @@ impl GameImports for ServerImports {
         parent2: &mut c_int,
         child: &mut c_int,
     ) -> ComResult<c_int> {
-        Ok(unsafe { bl!(GeneticParentsAndChildSelection, n(ranks), slm(ranks), m(parent1), m(parent2), m(child)) })
+        Ok(bl!(GeneticParentsAndChildSelection, ranks, parent1, parent2, child))
     }
 
     fn BotLibVarSet(&self, var_name: &CStr, value: &CStr) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotLibVarSet, s(var_name), s(value))) }
+        Ok(bl!(BotLibVarSet, var_name, value))
     }
 
     fn BotLibDefine(&self, string: &CStr) -> ComResult<c_int> {
-        unsafe { Ok(bl!(PC_AddGlobalDefine, s(string))) }
+        Ok(bl!(PC_AddGlobalDefine, string))
     }
 
     fn BotLibStartFrame(&self, time: f32) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotLibStartFrame, time)) }
+        Ok(bl!(BotLibStartFrame, time))
     }
 
     fn BotLibLoadMap(&self, mapname: &CStr) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotLibLoadMap, s(mapname))) }
+        Ok(bl!(BotLibLoadMap, mapname))
     }
 
     fn BotLibUpdateEntity(&self, ent: c_int, bue: Option<&bot_entitystate_t>) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotLibUpdateEntity, ent, or(bue))) }
+        Ok(bl!(BotLibUpdateEntity, ent, bue))
     }
 
     fn AAS_EntityInfo(&self, entnum: c_int, info: &mut aas_entityinfo_t) -> ComResult<()> {
-        unsafe {
-            bl!(AAS_EntityInfo, entnum, m(info));
+        {
+            bl!(AAS_EntityInfo, entnum, info);
             Ok(())
         }
     }
 
     fn AAS_Initialized(&self) -> ComResult<c_int> {
-        unsafe { Ok(bl!(AAS_Initialized)) }
+        Ok(bl!(AAS_Initialized))
     }
 
     fn AAS_PresenceTypeBoundingBox(&self, presencetype: c_int, mins: &mut vec3_t, maxs: &mut vec3_t) -> ComResult<()> {
-        unsafe {
-            bl!(AAS_PresenceTypeBoundingBox, presencetype, m(mins), m(maxs));
+        {
+            bl!(AAS_PresenceTypeBoundingBox, presencetype, mins, maxs);
             Ok(())
         }
     }
 
     fn AAS_PointAreaNum(&self, point: &vec3_t) -> ComResult<c_int> {
-        unsafe { Ok(bl!(AAS_PointAreaNum, r(point))) }
+        Ok(bl!(AAS_PointAreaNum, point))
     }
 
     fn AAS_BBoxAreas(&self, absmins: &vec3_t, absmaxs: &vec3_t, areas: &mut [c_int]) -> ComResult<c_int> {
-        unsafe { Ok(bl!(AAS_BBoxAreas, r(absmins), r(absmaxs), slm(areas), n(areas))) }
+        Ok(bl!(AAS_BBoxAreas, absmins, absmaxs, areas))
     }
 
     fn AAS_AreaInfo(&self, areanum: c_int, info: &mut aas_areainfo_t) -> ComResult<c_int> {
-        unsafe { Ok(bl!(AAS_AreaInfo, areanum, m(info))) }
+        Ok(bl!(AAS_AreaInfo, areanum, info))
     }
 
     fn AAS_PointContents(&self, point: &vec3_t) -> ComResult<c_int> {
-        unsafe { Ok(bl!(AAS_PointContents, r(point))) }
+        Ok(bl!(AAS_PointContents, point))
     }
 
     fn AAS_NextBSPEntity(&self, ent: c_int) -> ComResult<c_int> {
-        unsafe { Ok(bl!(AAS_NextBSPEntity, ent)) }
+        Ok(bl!(AAS_NextBSPEntity, ent))
     }
 
     fn AAS_ValueForBSPEpairKey(&self, ent: c_int, key: &CStr, value: &mut [c_char]) -> ComResult<c_int> {
-        unsafe { Ok(bl!(AAS_ValueForBSPEpairKey, ent, s(key), slm(value), n(value))) }
+        Ok(bl!(AAS_ValueForBSPEpairKey, ent, key, value))
     }
 
     fn AAS_VectorForBSPEpairKey(&self, ent: c_int, key: &CStr, v: &mut vec3_t) -> ComResult<c_int> {
-        unsafe { Ok(bl!(AAS_VectorForBSPEpairKey, ent, s(key), m(v))) }
+        Ok(bl!(AAS_VectorForBSPEpairKey, ent, key, v))
     }
 
     fn AAS_FloatForBSPEpairKey(&self, ent: c_int, key: &CStr, value: &mut f32) -> ComResult<c_int> {
-        unsafe { Ok(bl!(AAS_FloatForBSPEpairKey, ent, s(key), m(value))) }
+        Ok(bl!(AAS_FloatForBSPEpairKey, ent, key, value))
     }
 
     fn AAS_IntForBSPEpairKey(&self, ent: c_int, key: &CStr, value: &mut c_int) -> ComResult<c_int> {
-        unsafe { Ok(bl!(AAS_IntForBSPEpairKey, ent, s(key), m(value))) }
+        Ok(bl!(AAS_IntForBSPEpairKey, ent, key, value))
     }
 
     fn AAS_AreaReachability(&self, areanum: c_int) -> ComResult<c_int> {
-        unsafe { Ok(bl!(AAS_AreaReachability, areanum)) }
+        Ok(bl!(AAS_AreaReachability, areanum))
     }
 
     fn AAS_AreaTravelTimeToGoalArea(
@@ -366,11 +366,11 @@ impl GameImports for ServerImports {
         goalareanum: c_int,
         travelflags: c_int,
     ) -> ComResult<c_int> {
-        unsafe { Ok(bl!(AAS_AreaTravelTimeToGoalArea, areanum, r(origin), goalareanum, travelflags)) }
+        Ok(bl!(AAS_AreaTravelTimeToGoalArea, areanum, origin, goalareanum, travelflags))
     }
 
     fn AAS_EnableRoutingArea(&self, areanum: c_int, enable: c_int) -> ComResult<c_int> {
-        unsafe { Ok(bl!(AAS_EnableRoutingArea, areanum, enable)) }
+        Ok(bl!(AAS_EnableRoutingArea, areanum, enable))
     }
 
     fn AAS_PredictRoute(
@@ -387,12 +387,12 @@ impl GameImports for ServerImports {
         stoptfl: c_int,
         stopareanum: c_int,
     ) -> ComResult<c_int> {
-        unsafe {
+        {
             Ok(bl!(
                 AAS_PredictRoute,
-                m(route),
+                route,
                 areanum,
-                r(origin),
+                origin,
                 goalareanum,
                 travelflags,
                 maxareas,
@@ -415,23 +415,22 @@ impl GameImports for ServerImports {
         altroutegoals: &mut [aas_altroutegoal_t],
         type_: c_int,
     ) -> ComResult<c_int> {
-        unsafe {
+        {
             Ok(bl!(
                 AAS_AlternativeRouteGoals,
-                r(start),
+                start,
                 startareanum,
-                r(goal),
+                goal,
                 goalareanum,
                 travelflags,
-                slm(altroutegoals),
-                n(altroutegoals),
+                altroutegoals,
                 type_
             ))
         }
     }
 
     fn AAS_Swimming(&self, origin: &vec3_t) -> ComResult<c_int> {
-        unsafe { Ok(bl!(AAS_Swimming, r(origin))) }
+        Ok(bl!(AAS_Swimming, origin))
     }
 
     fn AAS_PredictClientMovement(
@@ -450,16 +449,16 @@ impl GameImports for ServerImports {
         stopareanum: c_int,
         visualize: c_int,
     ) -> ComResult<c_int> {
-        unsafe {
+        {
             Ok(bl!(
                 AAS_PredictClientMovement,
-                m(move_),
+                move_,
                 entnum,
-                r(origin),
+                origin,
                 presencetype,
                 onground,
-                r(velocity),
-                r(cmdmove),
+                velocity,
+                cmdmove,
                 cmdframes,
                 maxframes,
                 frametime,
@@ -471,149 +470,149 @@ impl GameImports for ServerImports {
     }
 
     fn EA_SayTeam(&self, client: c_int, str_: &CStr) -> ComResult<()> {
-        unsafe {
-            bl!(EA_SayTeam, client, s(str_));
+        {
+            bl!(EA_SayTeam, client, str_);
             Ok(())
         }
     }
 
     fn EA_Command(&self, client: c_int, command: &CStr) -> ComResult<()> {
-        unsafe {
-            bl!(EA_Command, client, s(command));
+        {
+            bl!(EA_Command, client, command);
             Ok(())
         }
     }
 
     fn EA_Action(&self, client: c_int, action: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(EA_Action, client, action);
             Ok(())
         }
     }
 
     fn EA_Gesture(&self, client: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(EA_Gesture, client);
             Ok(())
         }
     }
 
     fn EA_Talk(&self, client: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(EA_Talk, client);
             Ok(())
         }
     }
 
     fn EA_Attack(&self, client: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(EA_Attack, client);
             Ok(())
         }
     }
 
     fn EA_Use(&self, client: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(EA_Use, client);
             Ok(())
         }
     }
 
     fn EA_Respawn(&self, client: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(EA_Respawn, client);
             Ok(())
         }
     }
 
     fn EA_Crouch(&self, client: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(EA_Crouch, client);
             Ok(())
         }
     }
 
     fn EA_SelectWeapon(&self, client: c_int, weapon: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(EA_SelectWeapon, client, weapon);
             Ok(())
         }
     }
 
     fn EA_View(&self, client: c_int, viewangles: &vec3_t) -> ComResult<()> {
-        unsafe {
-            bl!(EA_View, client, r(viewangles));
+        {
+            bl!(EA_View, client, viewangles);
             Ok(())
         }
     }
 
     fn EA_GetInput(&self, client: c_int, thinktime: f32, input: &mut bot_input_t) -> ComResult<()> {
-        unsafe {
-            bl!(EA_GetInput, client, thinktime, m(input));
+        {
+            bl!(EA_GetInput, client, thinktime, input);
             Ok(())
         }
     }
 
     fn EA_ResetInput(&self, client: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(EA_ResetInput, client);
             Ok(())
         }
     }
 
     fn BotLoadCharacter(&self, charfile: &CStr, skill: f32) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotLoadCharacter, s(charfile), skill)) }
+        Ok(bl!(BotLoadCharacter, charfile, skill))
     }
 
     fn BotFreeCharacter(&self, character: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotFreeCharacter, character);
             Ok(())
         }
     }
 
     fn Characteristic_BInteger(&self, character: c_int, index: c_int, min: c_int, max: c_int) -> ComResult<c_int> {
-        unsafe { Ok(bl!(Characteristic_BInteger, character, index, min, max)) }
+        Ok(bl!(Characteristic_BInteger, character, index, min, max))
     }
 
     fn Characteristic_String(&self, character: c_int, index: c_int, buf: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            bl!(Characteristic_String, character, index, slm(buf), n(buf));
+        {
+            bl!(Characteristic_String, character, index, buf);
             Ok(())
         }
     }
 
     fn BotAllocChatState(&self) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotAllocChatState)) }
+        Ok(bl!(BotAllocChatState))
     }
 
     fn BotFreeChatState(&self, handle: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotFreeChatState, handle);
             Ok(())
         }
     }
 
     fn BotQueueConsoleMessage(&self, chatstate: c_int, type_: c_int, message: &CStr) -> ComResult<()> {
-        unsafe {
-            bl!(BotQueueConsoleMessage, chatstate, type_, s(message));
+        {
+            bl!(BotQueueConsoleMessage, chatstate, type_, message);
             Ok(())
         }
     }
 
     fn BotRemoveConsoleMessage(&self, chatstate: c_int, handle: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotRemoveConsoleMessage, chatstate, handle);
             Ok(())
         }
     }
 
     fn BotNextConsoleMessage(&self, chatstate: c_int, cm: &mut bot_consolemessage_t) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotNextConsoleMessage, chatstate, m(cm))) }
+        Ok(bl!(BotNextConsoleMessage, chatstate, cm))
     }
 
     fn BotNumConsoleMessages(&self, chatstate: c_int) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotNumConsoleMessages, chatstate)) }
+        Ok(bl!(BotNumConsoleMessages, chatstate))
     }
 
     fn BotInitialChat(
@@ -623,13 +622,13 @@ impl GameImports for ServerImports {
         mcontext: c_int,
         vars: [Option<&CStr>; 8],
     ) -> ComResult<()> {
-        let v = vars.map(os);
-        unsafe { bl!(BotInitialChat, chatstate, s(type_), mcontext, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]) };
+        let v = vars;
+        bl!(BotInitialChat, chatstate, type_, mcontext, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
         Ok(())
     }
 
     fn BotNumInitialChats(&self, chatstate: c_int, type_: &CStr) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotNumInitialChats, chatstate, s(type_))) }
+        Ok(bl!(BotNumInitialChats, chatstate, type_))
     }
 
     fn BotReplyChat(
@@ -641,12 +640,12 @@ impl GameImports for ServerImports {
         vars: [Option<&CStr>; 8],
     ) -> ComResult<c_int> {
         {
-            let v = vars.map(os);
-            Ok(unsafe {
+            let v = vars;
+            Ok({
                 bl!(
                     BotReplyChat,
                     chatstate,
-                    s(message),
+                    message,
                     mcontext,
                     vcontext,
                     v[0],
@@ -663,123 +662,126 @@ impl GameImports for ServerImports {
     }
 
     fn BotEnterChat(&self, chatstate: c_int, client: c_int, sendto: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotEnterChat, chatstate, client, sendto);
             Ok(())
         }
     }
 
     fn BotGetChatMessage(&self, chatstate: c_int, buf: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            bl!(BotGetChatMessage, chatstate, slm(buf), n(buf));
+        {
+            bl!(BotGetChatMessage, chatstate, buf);
             Ok(())
         }
     }
 
     fn BotFindMatch(&self, str_: &CStr, match_: &mut bot_match_t, context: c_ulong) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotFindMatch, s(str_), m(match_), context)) }
+        Ok(bl!(BotFindMatch, str_, match_, context))
     }
 
     fn BotMatchVariable(&self, match_: &mut bot_match_t, variable: c_int, buf: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            bl!(BotMatchVariable, m(match_), variable, slm(buf), n(buf));
+        {
+            bl!(BotMatchVariable, match_, variable, buf);
             Ok(())
         }
     }
 
     fn UnifyWhiteSpaces(&self, string: *mut c_char) -> ComResult<()> {
         // SAFETY: the game module's string, as the C passed it
-        unsafe { bl!(UnifyWhiteSpaces, string) };
+        {
+            let len = unsafe { CStr::from_ptr(string) }.to_bytes().len() + 1;
+            bl!(UnifyWhiteSpaces, unsafe { std::slice::from_raw_parts_mut(string, len) })
+        };
         Ok(())
     }
 
     fn BotLoadChatFile(&self, chatstate: c_int, chatfile: &CStr, chatname: &CStr) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotLoadChatFile, chatstate, s(chatfile), s(chatname))) }
+        Ok(bl!(BotLoadChatFile, chatstate, chatfile, chatname))
     }
 
     fn BotSetChatGender(&self, chatstate: c_int, gender: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotSetChatGender, chatstate, gender);
             Ok(())
         }
     }
 
     fn BotSetChatName(&self, chatstate: c_int, name: &CStr, client: c_int) -> ComResult<()> {
-        unsafe {
-            bl!(BotSetChatName, chatstate, s(name), client);
+        {
+            bl!(BotSetChatName, chatstate, name, client);
             Ok(())
         }
     }
 
     fn BotResetGoalState(&self, goalstate: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotResetGoalState, goalstate);
             Ok(())
         }
     }
 
     fn BotResetAvoidGoals(&self, goalstate: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotResetAvoidGoals, goalstate);
             Ok(())
         }
     }
 
     fn BotRemoveFromAvoidGoals(&self, goalstate: c_int, number: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotRemoveFromAvoidGoals, goalstate, number);
             Ok(())
         }
     }
 
     fn BotPushGoal(&self, goalstate: c_int, goal: &bot_goal_t) -> ComResult<()> {
-        unsafe {
-            bl!(BotPushGoal, goalstate, r(goal));
+        {
+            bl!(BotPushGoal, goalstate, goal);
             Ok(())
         }
     }
 
     fn BotPopGoal(&self, goalstate: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotPopGoal, goalstate);
             Ok(())
         }
     }
 
     fn BotEmptyGoalStack(&self, goalstate: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotEmptyGoalStack, goalstate);
             Ok(())
         }
     }
 
     fn BotDumpAvoidGoals(&self, goalstate: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotDumpAvoidGoals, goalstate);
             Ok(())
         }
     }
 
     fn BotDumpGoalStack(&self, goalstate: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotDumpGoalStack, goalstate);
             Ok(())
         }
     }
 
     fn BotGoalName(&self, number: c_int, name: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            bl!(BotGoalName, number, slm(name), n(name));
+        {
+            bl!(BotGoalName, number, name);
             Ok(())
         }
     }
 
     fn BotGetTopGoal(&self, goalstate: c_int, goal: &mut bot_goal_t) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotGetTopGoal, goalstate, m(goal))) }
+        Ok(bl!(BotGetTopGoal, goalstate, goal))
     }
 
     fn BotGetSecondGoal(&self, goalstate: c_int, goal: &mut bot_goal_t) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotGetSecondGoal, goalstate, m(goal))) }
+        Ok(bl!(BotGetSecondGoal, goalstate, goal))
     }
 
     fn BotChooseLTGItem(
@@ -789,7 +791,7 @@ impl GameImports for ServerImports {
         inventory: &[c_int],
         travelflags: c_int,
     ) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotChooseLTGItem, goalstate, r(origin), sl(inventory), travelflags)) }
+        Ok(bl!(BotChooseLTGItem, goalstate, origin, inventory, travelflags))
     }
 
     fn BotChooseNBGItem(
@@ -801,11 +803,11 @@ impl GameImports for ServerImports {
         ltg: Option<&bot_goal_t>,
         maxtime: f32,
     ) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotChooseNBGItem, goalstate, r(origin), sl(inventory), travelflags, or(ltg), maxtime)) }
+        Ok(bl!(BotChooseNBGItem, goalstate, origin, inventory, travelflags, ltg, maxtime))
     }
 
     fn BotTouchingGoal(&self, origin: &vec3_t, goal: &bot_goal_t) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotTouchingGoal, r(origin), r(goal))) }
+        Ok(bl!(BotTouchingGoal, origin, goal))
     }
 
     fn BotItemGoalInVisButNotVisible(
@@ -815,77 +817,77 @@ impl GameImports for ServerImports {
         viewangles: &vec3_t,
         goal: &bot_goal_t,
     ) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotItemGoalInVisButNotVisible, viewer, r(eye), r(viewangles), r(goal))) }
+        Ok(bl!(BotItemGoalInVisButNotVisible, viewer, eye, viewangles, goal))
     }
 
     fn BotGetLevelItemGoal(&self, index: c_int, classname: &CStr, goal: &mut bot_goal_t) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotGetLevelItemGoal, index, s(classname), m(goal))) }
+        Ok(bl!(BotGetLevelItemGoal, index, classname, goal))
     }
 
     fn BotGetNextCampSpotGoal(&self, num: c_int, goal: &mut bot_goal_t) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotGetNextCampSpotGoal, num, m(goal))) }
+        Ok(bl!(BotGetNextCampSpotGoal, num, goal))
     }
 
     fn BotSetAvoidGoalTime(&self, goalstate: c_int, number: c_int, avoidtime: f32) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotSetAvoidGoalTime, goalstate, number, avoidtime);
             Ok(())
         }
     }
 
     fn BotUpdateEntityItems(&self) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotUpdateEntityItems);
             Ok(())
         }
     }
 
     fn BotLoadItemWeights(&self, goalstate: c_int, filename: &CStr) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotLoadItemWeights, goalstate, s(filename))) }
+        Ok(bl!(BotLoadItemWeights, goalstate, filename))
     }
 
     fn BotInterbreedGoalFuzzyLogic(&self, parent1: c_int, parent2: c_int, child: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotInterbreedGoalFuzzyLogic, parent1, parent2, child);
             Ok(())
         }
     }
 
     fn BotSaveGoalFuzzyLogic(&self, goalstate: c_int, filename: &CStr) -> ComResult<()> {
-        unsafe {
-            bl!(BotSaveGoalFuzzyLogic, goalstate, s(filename));
+        {
+            bl!(BotSaveGoalFuzzyLogic, goalstate, filename);
             Ok(())
         }
     }
 
     fn BotMutateGoalFuzzyLogic(&self, goalstate: c_int, range: f32) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotMutateGoalFuzzyLogic, goalstate, range);
             Ok(())
         }
     }
 
     fn BotAllocGoalState(&self, state: c_int) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotAllocGoalState, state)) }
+        Ok(bl!(BotAllocGoalState, state))
     }
 
     fn BotFreeGoalState(&self, handle: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotFreeGoalState, handle);
             Ok(())
         }
     }
 
     fn BotResetMoveState(&self, movestate: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotResetMoveState, movestate);
             Ok(())
         }
     }
 
     fn BotAddAvoidSpot(&self, movestate: c_int, origin: &vec3_t, radius: f32, type_: c_int) -> ComResult<()> {
-        unsafe {
-            bl!(BotAddAvoidSpot, movestate, r(origin), radius, type_);
+        {
+            bl!(BotAddAvoidSpot, movestate, origin, radius, type_);
             Ok(())
         }
     }
@@ -897,25 +899,25 @@ impl GameImports for ServerImports {
         goal: &bot_goal_t,
         travelflags: c_int,
     ) -> ComResult<()> {
-        unsafe {
-            bl!(BotMoveToGoal, m(result), movestate, r(goal), travelflags);
+        {
+            bl!(BotMoveToGoal, result, movestate, goal, travelflags);
             Ok(())
         }
     }
 
     fn BotMoveInDirection(&self, movestate: c_int, dir: &vec3_t, speed: f32, type_: c_int) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotMoveInDirection, movestate, r(dir), speed, type_)) }
+        Ok(bl!(BotMoveInDirection, movestate, dir, speed, type_))
     }
 
     fn BotResetAvoidReach(&self, movestate: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotResetAvoidReach, movestate);
             Ok(())
         }
     }
 
     fn BotResetLastAvoidReach(&self, movestate: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotResetLastAvoidReach, movestate);
             Ok(())
         }
@@ -929,7 +931,7 @@ impl GameImports for ServerImports {
         lookahead: f32,
         target: &mut vec3_t,
     ) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotMovementViewTarget, movestate, r(goal), travelflags, lookahead, m(target))) }
+        Ok(bl!(BotMovementViewTarget, movestate, goal, travelflags, lookahead, target))
     }
 
     fn BotPredictVisiblePosition(
@@ -940,55 +942,55 @@ impl GameImports for ServerImports {
         travelflags: c_int,
         target: &mut vec3_t,
     ) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotPredictVisiblePosition, r(origin), areanum, r(goal), travelflags, m(target))) }
+        Ok(bl!(BotPredictVisiblePosition, origin, areanum, goal, travelflags, target))
     }
 
     fn BotAllocMoveState(&self) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotAllocMoveState)) }
+        Ok(bl!(BotAllocMoveState))
     }
 
     fn BotFreeMoveState(&self, handle: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotFreeMoveState, handle);
             Ok(())
         }
     }
 
     fn BotInitMoveState(&self, handle: c_int, initmove: &bot_initmove_t) -> ComResult<()> {
-        unsafe {
-            bl!(BotInitMoveState, handle, r(initmove));
+        {
+            bl!(BotInitMoveState, handle, initmove);
             Ok(())
         }
     }
 
     fn BotChooseBestFightWeapon(&self, weaponstate: c_int, inventory: &[c_int]) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotChooseBestFightWeapon, weaponstate, sl(inventory))) }
+        Ok(bl!(BotChooseBestFightWeapon, weaponstate, inventory))
     }
 
     fn BotGetWeaponInfo(&self, weaponstate: c_int, weapon: c_int, weaponinfo: &mut weaponinfo_t) -> ComResult<()> {
-        unsafe {
-            bl!(BotGetWeaponInfo, weaponstate, weapon, m(weaponinfo));
+        {
+            bl!(BotGetWeaponInfo, weaponstate, weapon, weaponinfo);
             Ok(())
         }
     }
 
     fn BotLoadWeaponWeights(&self, weaponstate: c_int, filename: &CStr) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotLoadWeaponWeights, weaponstate, s(filename))) }
+        Ok(bl!(BotLoadWeaponWeights, weaponstate, filename))
     }
 
     fn BotAllocWeaponState(&self) -> ComResult<c_int> {
-        unsafe { Ok(bl!(BotAllocWeaponState)) }
+        Ok(bl!(BotAllocWeaponState))
     }
 
     fn BotFreeWeaponState(&self, weaponstate: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotFreeWeaponState, weaponstate);
             Ok(())
         }
     }
 
     fn BotResetWeaponState(&self, weaponstate: c_int) -> ComResult<()> {
-        unsafe {
+        {
             bl!(BotResetWeaponState, weaponstate);
             Ok(())
         }

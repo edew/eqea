@@ -1,8 +1,16 @@
 //! be_interface.c: the botlib's interface to the engine, as Rust traits:
 //! `GetBotLibAPI` takes the engine's imports (`BotImport`, botlib.h's
 //! botlib_import_t) and gives the botlib's entry points (`BotLib`,
-//! botlib_export_t); the library globals live here. The C function-pointer
-//! tables are c_abi.rs's, for the comparisons with id's C botlib.
+//! botlib_export_t); the library globals live here.
+//!
+//! State: all the botlib's state is one [`BotLibState`] in [`BOTLIB`],
+//! entered once by each `BotLib` method (`Global::enter`, which panics on
+//! re-entrant use) and passed down as `&mut` (the last parameter; a
+//! function takes the narrowest part it uses: `&mut AasWorld`, `&mut
+//! GoalState`, ... or the whole `bl: &mut BotLibState`). EA_Command, EA_Say
+//! and EA_SayTeam don't enter it: they only call the engine, which runs the
+//! client command and can come back into the botlib through the game.
+//! The imports ([`botimport`]), the libvars and the log are leaf statics.
 //!
 //! Found in the C: `Export_BotLibVarGet` with a size below 1 writes before
 //! the buffer; the port writes nothing then. `BotExportTest` only does
@@ -10,8 +18,9 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int, c_long, c_ulong, c_void, CStr};
+use std::ffi::{c_char, c_int, c_long, c_ulong, CStr, CString};
 use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
+use std::sync::RwLock;
 
 use q3shared::global::Global;
 
@@ -35,6 +44,71 @@ use crate::l_libvar::*;
 use crate::l_log::*;
 use crate::l_precomp::*;
 use crate::shared::*;
+
+/// All the botlib's state (the C's globals of each file), in one Global
+pub struct BotLibState {
+    /// be_aas_*.c's `aasworld`
+    pub aas: AasWorld,
+    /// be_ea.c's `botinputs`
+    pub ea: EaState,
+    /// l_precomp.c's global defines and source handles, l_script.c's base folder
+    pub precomp: Precomp,
+    /// be_ai_weight.c
+    pub weight: WeightState,
+    /// be_ai_char.c
+    pub character: CharState,
+    /// be_ai_goal.c
+    pub goal: GoalState,
+    /// be_ai_move.c
+    pub mv: MoveState,
+    /// be_ai_chat.c
+    pub chat: ChatState,
+    /// be_ai_weap.c
+    pub weap: WeapState,
+}
+
+impl BotLibState {
+    pub const fn new() -> Self {
+        BotLibState {
+            aas: AasWorld::new(),
+            ea: EaState::new(),
+            precomp: Precomp::new(),
+            weight: WeightState::new(),
+            character: CharState::new(),
+            goal: GoalState::new(),
+            mv: MoveState::new(),
+            chat: ChatState::new(),
+            weap: WeapState::new(),
+        }
+    }
+}
+
+/// The botlib's state, entered by each `BotLib` method
+pub static BOTLIB: Global<BotLibState> = Global::new(BotLibState::new());
+
+/// The part of the state an export function takes as its last parameter:
+/// `BotLibState` itself or one of its fields (picked by the parameter's type)
+pub trait Part<T> {
+    fn part(&mut self) -> &mut T;
+}
+
+impl Part<BotLibState> for BotLibState {
+    fn part(&mut self) -> &mut BotLibState {
+        self
+    }
+}
+
+macro_rules! parts {
+    ($($f:ident: $t:ty),*) => {$(
+        impl Part<$t> for BotLibState {
+            fn part(&mut self) -> &mut $t {
+                &mut self.$f
+            }
+        }
+    )*};
+}
+parts!(aas: AasWorld, ea: EaState, precomp: Precomp, weight: WeightState, character: CharState, goal: GoalState,
+    mv: MoveState, chat: ChatState, weap: WeapState);
 
 /// be_interface.c's library globals (`botlibglobals`, a botlib_globals_t
 /// whose `time` nothing uses): set by BotLibSetup and BotLibShutdown and
@@ -64,16 +138,13 @@ pub(crate) fn bot_developer() -> c_int {
     BOT_DEVELOPER.load(Relaxed)
 }
 
-extern "C-unwind" {
-    fn clock() -> c_long;
-}
 const CLOCKS_PER_SEC: c_long = 1_000_000;
 
-pub(crate) unsafe fn Sys_MilliSeconds() -> c_int {
-    (clock().wrapping_mul(1000) / CLOCKS_PER_SEC) as c_int
+pub(crate) fn Sys_MilliSeconds() -> c_int {
+    (c_clock().wrapping_mul(1000) / CLOCKS_PER_SEC) as c_int
 }
 
-pub(crate) unsafe fn ValidEntityNumber(num: c_int, str_: *mut c_char) -> qboolean {
+pub(crate) fn ValidEntityNumber(num: c_int, str_: &CStr) -> qboolean {
     let maxentities = botlibglobals.maxentities.load(Relaxed);
     if num < 0 || num > maxentities {
         bprint!(PRT_ERROR, "%s: invalid entity number %d, [0, %d]\n", str_, num, maxentities);
@@ -82,7 +153,7 @@ pub(crate) unsafe fn ValidEntityNumber(num: c_int, str_: *mut c_char) -> qboolea
     1
 }
 
-pub(crate) unsafe fn BotLibSetup(str_: *mut c_char) -> qboolean {
+pub(crate) fn BotLibSetup(str_: &CStr) -> qboolean {
     if botlibglobals.botlibsetup.load(Relaxed) == 0 {
         bprint!(PRT_ERROR, "%s: bot library used before being setup\n", str_);
         return 0;
@@ -90,7 +161,7 @@ pub(crate) unsafe fn BotLibSetup(str_: *mut c_char) -> qboolean {
     1
 }
 
-pub(crate) unsafe fn Export_BotLibSetup() -> c_int {
+pub(crate) fn Export_BotLibSetup(bl: &mut BotLibState) -> c_int {
     BOT_DEVELOPER.store(LibVarGetValue(cs!("bot_developer")) as c_int, Relaxed);
     botlibglobals.botlibsetup.store(0, Relaxed);
     Log_Open(cs!("botlib.log"));
@@ -98,27 +169,27 @@ pub(crate) unsafe fn Export_BotLibSetup() -> c_int {
     botlibglobals.maxclients.store(q3shared::c_ftoi(LibVarValue(cs!("maxclients"), cs!("128"))), Relaxed);
     botlibglobals.maxentities.store(q3shared::c_ftoi(LibVarValue(cs!("maxentities"), cs!("1024"))), Relaxed);
 
-    let mut errnum = AAS_Setup(); //be_aas_main.c
+    let mut errnum = AAS_Setup(Part::part(bl)); //be_aas_main.c
     if errnum != BLERR_NOERROR {
         return errnum;
     }
-    errnum = EA_Setup(); //be_ea.c
+    errnum = EA_Setup(Part::part(bl)); //be_ea.c
     if errnum != BLERR_NOERROR {
         return errnum;
     }
-    errnum = BotSetupWeaponAI(); //be_ai_weap.c
+    errnum = BotSetupWeaponAI(Part::part(bl)); //be_ai_weap.c
     if errnum != BLERR_NOERROR {
         return errnum;
     }
-    errnum = BotSetupGoalAI(); //be_ai_goal.c
+    errnum = BotSetupGoalAI(Part::part(bl)); //be_ai_goal.c
     if errnum != BLERR_NOERROR {
         return errnum;
     }
-    errnum = BotSetupChatAI(); //be_ai_chat.c
+    errnum = BotSetupChatAI(Part::part(bl)); //be_ai_chat.c
     if errnum != BLERR_NOERROR {
         return errnum;
     }
-    errnum = BotSetupMoveAI(); //be_ai_move.c
+    errnum = BotSetupMoveAI(Part::part(bl)); //be_ai_move.c
     if errnum != BLERR_NOERROR {
         return errnum;
     }
@@ -126,156 +197,162 @@ pub(crate) unsafe fn Export_BotLibSetup() -> c_int {
     BLERR_NOERROR
 }
 
-pub(crate) unsafe fn Export_BotLibShutdown() -> c_int {
+pub(crate) fn Export_BotLibShutdown(bl: &mut BotLibState) -> c_int {
     if BotLibSetup(cs!("BotLibShutdown")) == 0 {
         return BLERR_LIBRARYNOTSETUP;
     }
-    BotShutdownChatAI(); //be_ai_chat.c
-    BotShutdownMoveAI(); //be_ai_move.c
-    BotShutdownGoalAI(); //be_ai_goal.c
-    BotShutdownWeaponAI(); //be_ai_weap.c
-    BotShutdownWeights(); //be_ai_weight.c
-    BotShutdownCharacters(); //be_ai_char.c
+    BotShutdownChatAI(Part::part(bl)); //be_ai_chat.c
+    BotShutdownMoveAI(Part::part(bl)); //be_ai_move.c
+    BotShutdownGoalAI(Part::part(bl)); //be_ai_goal.c
+    BotShutdownWeaponAI(Part::part(bl)); //be_ai_weap.c
+    BotShutdownWeights(Part::part(bl)); //be_ai_weight.c
+    BotShutdownCharacters(Part::part(bl)); //be_ai_char.c
                              //shut down aas
-    AAS_Shutdown();
+    AAS_Shutdown(Part::part(bl));
     //shut down bot elemantary actions
-    EA_Shutdown();
+    EA_Shutdown(Part::part(bl));
     //free all libvars
     LibVarDeAllocAll();
     //remove all global defines from the pre compiler
-    PC_RemoveAllGlobalDefines();
+    PC_RemoveAllGlobalDefines(&mut bl.precomp);
     //shut down library log file
     Log_Shutdown();
     botlibglobals.botlibsetup.store(0, Relaxed);
     // print any files still open
-    PC_CheckOpenSourceHandles();
+    PC_CheckOpenSourceHandles(&bl.precomp);
     BLERR_NOERROR
 }
 
-pub(crate) unsafe fn Export_BotLibVarSet(var_name: *mut c_char, value: *mut c_char) -> c_int {
+pub(crate) fn Export_BotLibVarSet(var_name: &CStr, value: &CStr, _bl: &mut BotLibState) -> c_int {
     LibVarSet(var_name, value);
     BLERR_NOERROR
 }
 
-pub(crate) unsafe fn Export_BotLibVarGet(var_name: *mut c_char, value: *mut c_char, size: c_int) -> c_int {
+/// size = value.len()
+pub(crate) fn Export_BotLibVarGet(var_name: &CStr, value: &mut [c_char], _bl: &mut BotLibState) -> c_int {
     let varvalue = LibVarGetString(var_name);
-    if size >= 1 {
-        crate::shared::strncpy(value, varvalue, (size - 1) as usize);
-        *value.add((size - 1) as usize) = 0;
+    // strncpy(value, varvalue, size - 1) (zero-padded), value[size - 1] = 0
+    if let Some(last) = value.len().checked_sub(1) {
+        let src = chars(&varvalue);
+        for (i, d) in value[..last].iter_mut().enumerate() {
+            *d = if i < src.len() { src[i] } else { 0 };
+        }
+        value[last] = 0;
     }
     BLERR_NOERROR
 }
 
-pub(crate) unsafe fn Export_BotLibStartFrame(time: f32) -> c_int {
+pub(crate) fn Export_BotLibStartFrame(time: f32, bl: &mut BotLibState) -> c_int {
     if BotLibSetup(cs!("BotStartFrame")) == 0 {
         return BLERR_LIBRARYNOTSETUP;
     }
-    AAS_StartFrame(time)
+    AAS_StartFrame(time, &mut bl.aas)
 }
 
-pub(crate) unsafe fn Export_BotLibLoadMap(mapname: *const c_char) -> c_int {
+pub(crate) fn Export_BotLibLoadMap(mapname: &CStr, bl: &mut BotLibState) -> c_int {
     if BotLibSetup(cs!("BotLoadMap")) == 0 {
         return BLERR_LIBRARYNOTSETUP;
     }
     bprint!(PRT_MESSAGE, "------------ Map Loading ------------\n");
     //startup AAS for the current map, model and sound index
-    let errnum = AAS_LoadMap(mapname);
+    let errnum = AAS_LoadMap(mapname, &mut bl.aas);
     if errnum != BLERR_NOERROR {
         return errnum;
     }
     //initialize the items in the level
-    BotInitLevelItems(); //be_ai_goal.h
-    BotSetBrushModelTypes(); //be_ai_move.h
+    BotInitLevelItems(Part::part(bl)); //be_ai_goal.h
+    BotSetBrushModelTypes(Part::part(bl)); //be_ai_move.h
     bprint!(PRT_MESSAGE, "-------------------------------------\n");
     BLERR_NOERROR
 }
 
-pub(crate) unsafe fn Export_BotLibUpdateEntity(ent: c_int, state: *mut bot_entitystate_t) -> c_int {
+pub(crate) fn Export_BotLibUpdateEntity(ent: c_int, state: Option<&bot_entitystate_t>, bl: &mut BotLibState) -> c_int {
     if BotLibSetup(cs!("BotUpdateEntity")) == 0 {
         return BLERR_LIBRARYNOTSETUP;
     }
     if ValidEntityNumber(ent, cs!("BotUpdateEntity")) == 0 {
         return BLERR_INVALIDENTITYNUMBER;
     }
-    AAS_UpdateEntity(ent, state)
+    AAS_UpdateEntity(ent, state, &mut bl.aas)
 }
 
-pub(crate) unsafe fn BotExportTest(_parm0: c_int, _parm1: *mut c_char, _parm2: *mut f32, _parm3: *mut f32) -> c_int {
+pub(crate) fn BotExportTest(_parm0: c_int, _parm1: &CStr, _parm2: &mut vec3_t, _parm3: &mut vec3_t, _bl: &mut BotLibState) -> c_int {
     0
 }
 
 // ---------------------------------------------------------------------------
 // The interface: what the engine gives the botlib (`BotImport`, botlib.h's
 // botlib_import_t) and what the botlib gives the engine (`BotLib`,
-// botlib_export_t), under the C's names.
+// botlib_export_t), under the C's names, in safe form: vectors `&vec3_t` /
+// `&mut vec3_t`, strings in `&CStr`, a (buffer, size) pair one `&mut
+// [c_char]`, an (array, max) pair one slice, a NULL-able pointer an Option.
 
 /// The engine's side of the botlib: botlib.h's `botlib_import_t` (sv_bot.c's
 /// `BotImport_*` in the server), and `Com_Error`, which the C botlib calls
-/// by name.
-///
-/// # Safety
-/// The pointers are the C's, valid as botlib.h's prototypes say.
+/// by name. GetMemory, FreeMemory and HunkAlloc are gone: the botlib's
+/// memory is its own `Vec`s.
 pub trait BotImport: Sync {
     /// `Print(type, fmt, ...)` with the message already formatted: as
     /// sv_bot.c's `vsnprintf` into `char str[2048]`, cut at 2047 bytes.
-    unsafe fn Print(&self, type_: c_int, text: &CStr);
+    fn Print(&self, type_: c_int, text: &CStr);
     /// `Com_Error(ERR_FATAL, "%s", text)`: does not return.
-    unsafe fn Error(&self, text: &CStr) -> !;
-    unsafe fn Trace(
+    fn Error(&self, text: &CStr) -> !;
+    fn Trace(
         &self,
-        trace: *mut bsp_trace_t,
-        start: *mut vec_t,
-        mins: *mut vec_t,
-        maxs: *mut vec_t,
-        end: *mut vec_t,
+        trace: &mut bsp_trace_t,
+        start: &vec3_t,
+        mins: &vec3_t,
+        maxs: &vec3_t,
+        end: &vec3_t,
         passent: c_int,
         contentmask: c_int,
     );
-    unsafe fn EntityTrace(
+    fn EntityTrace(
         &self,
-        trace: *mut bsp_trace_t,
-        start: *mut vec_t,
-        mins: *mut vec_t,
-        maxs: *mut vec_t,
-        end: *mut vec_t,
+        trace: &mut bsp_trace_t,
+        start: &vec3_t,
+        mins: &vec3_t,
+        maxs: &vec3_t,
+        end: &vec3_t,
         entnum: c_int,
         contentmask: c_int,
     );
-    unsafe fn PointContents(&self, point: *mut vec_t) -> c_int;
-    unsafe fn inPVS(&self, p1: *mut vec_t, p2: *mut vec_t) -> c_int;
-    unsafe fn BSPEntityData(&self) -> *mut c_char;
-    unsafe fn BSPModelMinsMaxsOrigin(
+    fn PointContents(&self, point: &vec3_t) -> c_int;
+    fn inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> c_int;
+    /// the map's entity string (a copy of CM_EntityString)
+    fn BSPEntityData(&self) -> CString;
+    /// `origin` NULL in the C: None
+    fn BSPModelMinsMaxsOrigin(
         &self,
         modelnum: c_int,
-        angles: *mut vec_t,
-        mins: *mut vec_t,
-        maxs: *mut vec_t,
-        origin: *mut vec_t,
+        angles: &vec3_t,
+        mins: &mut vec3_t,
+        maxs: &mut vec3_t,
+        origin: Option<&mut vec3_t>,
     );
-    unsafe fn BotClientCommand(&self, client: c_int, command: *mut c_char);
-    unsafe fn GetMemory(&self, size: c_int) -> *mut c_void;
-    unsafe fn FreeMemory(&self, ptr: *mut c_void);
-    unsafe fn HunkAlloc(&self, size: c_int) -> *mut c_void;
-    unsafe fn FS_FOpenFile(&self, qpath: *const c_char, file: *mut fileHandle_t, mode: fsMode_t) -> c_int;
-    unsafe fn FS_Read(&self, buffer: *mut c_void, len: c_int, f: fileHandle_t) -> c_int;
-    unsafe fn FS_Write(&self, buffer: *const c_void, len: c_int, f: fileHandle_t) -> c_int;
-    unsafe fn FS_FCloseFile(&self, f: fileHandle_t);
-    unsafe fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> c_int;
-    unsafe fn DebugLineCreate(&self) -> c_int;
-    unsafe fn DebugLineDelete(&self, line: c_int);
-    unsafe fn DebugLineShow(&self, line: c_int, start: *mut vec_t, end: *mut vec_t, color: c_int);
-    unsafe fn DebugPolygonCreate(&self, color: c_int, numPoints: c_int, points: *mut vec3_t) -> c_int;
-    unsafe fn DebugPolygonDelete(&self, id: c_int);
+    fn BotClientCommand(&self, client: c_int, command: &CStr);
+    fn FS_FOpenFile(&self, qpath: &CStr, file: &mut fileHandle_t, mode: fsMode_t) -> c_int;
+    /// reads `buffer.len()` bytes
+    fn FS_Read(&self, buffer: &mut [u8], f: fileHandle_t) -> c_int;
+    /// writes `buffer`
+    fn FS_Write(&self, buffer: &[u8], f: fileHandle_t) -> c_int;
+    fn FS_FCloseFile(&self, f: fileHandle_t);
+    fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> c_int;
+    fn DebugLineCreate(&self) -> c_int;
+    fn DebugLineDelete(&self, line: c_int);
+    fn DebugLineShow(&self, line: c_int, start: &vec3_t, end: &vec3_t, color: c_int);
+    /// numPoints = points.len()
+    fn DebugPolygonCreate(&self, color: c_int, points: &[vec3_t]) -> c_int;
+    fn DebugPolygonDelete(&self, id: c_int);
 }
 
-/// The engine's imports, from GetBotLibAPI on (which alone writes it).
-static IMPORT: Global<Option<&'static dyn BotImport>> = Global::new(None);
+/// The engine's imports, from GetBotLibAPI on (which alone writes them).
+static IMPORT: RwLock<Option<&'static dyn BotImport>> = RwLock::new(None);
 
 /// The engine's imports (the C's `botimport`).
 #[inline]
 pub(crate) fn botimport() -> &'static dyn BotImport {
-    // SAFETY: a copy of the reference; only GetBotLibAPI writes IMPORT
-    match unsafe { *IMPORT.as_ptr() } {
+    match *IMPORT.read().unwrap_or_else(|e| e.into_inner()) {
         Some(i) => i,
         None => panic!("the botlib used before GetBotLibAPI"),
     }
@@ -283,51 +360,55 @@ pub(crate) fn botimport() -> &'static dyn BotImport {
 
 /// botlib.h's `botlib_export_t`, one list for everything built from it:
 /// each entry is the slot (`[sub-table] fn name(parameters) -> result`,
-/// the C's prototype) and the botlib function behind it. `$m!` gets the
-/// list; c_abi.rs builds the C tables from it too.
+/// the C's prototype in safe form) and the botlib function behind it, which
+/// takes the same parameters and then the state: `&mut BotLibState` or the
+/// one part of it it uses (`&mut AasWorld`, `&mut GoalState`: see `Part`). The `nostate`
+/// ones take no state (see the module doc). `$m!` gets the list.
 macro_rules! botlib_exports {
     ($m:ident) => {
         $m! {
-            [aas] fn AAS_EntityInfo(entnum: c_int, info: *mut aas_entityinfo_s) = AAS_EntityInfo;
+            state {
+            [aas] fn AAS_EntityInfo(entnum: c_int, info: &mut aas_entityinfo_t) = AAS_EntityInfo;
             [aas] fn AAS_Initialized() -> c_int = AAS_Initialized;
-            [aas] fn AAS_PresenceTypeBoundingBox(presencetype: c_int, mins: *mut vec_t, maxs: *mut vec_t)
+            [aas] fn AAS_PresenceTypeBoundingBox(presencetype: c_int, mins: &mut vec3_t, maxs: &mut vec3_t)
                 = AAS_PresenceTypeBoundingBox;
             [aas] fn AAS_Time() -> f32 = AAS_Time;
-            [aas] fn AAS_PointAreaNum(point: *mut vec_t) -> c_int = AAS_PointAreaNum;
-            [aas] fn AAS_PointReachabilityAreaIndex(point: *mut vec_t) -> c_int = AAS_PointReachabilityAreaIndex;
-            [aas] fn AAS_TraceAreas(start: *mut vec_t, end: *mut vec_t, areas: *mut c_int, points: *mut vec3_t,
-                maxareas: c_int) -> c_int = AAS_TraceAreas;
-            [aas] fn AAS_BBoxAreas(absmins: *mut vec_t, absmaxs: *mut vec_t, areas: *mut c_int, maxareas: c_int)
-                -> c_int = AAS_BBoxAreas;
-            [aas] fn AAS_AreaInfo(areanum: c_int, info: *mut aas_areainfo_s) -> c_int = AAS_AreaInfo;
-            [aas] fn AAS_PointContents(point: *mut vec_t) -> c_int = AAS_PointContents;
+            [aas] fn AAS_PointAreaNum(point: &vec3_t) -> c_int = AAS_PointAreaNum;
+            /// None (the C's NULL): the number of reachability areas
+            [aas] fn AAS_PointReachabilityAreaIndex(point: Option<&vec3_t>) -> c_int = AAS_PointReachabilityAreaIndex;
+            /// maxareas = areas.len(); points NULL in the C: None
+            [aas] fn AAS_TraceAreas(start: &vec3_t, end: &vec3_t, areas: &mut [c_int],
+                points: Option<&mut [vec3_t]>) -> c_int = AAS_TraceAreas;
+            /// maxareas = areas.len()
+            [aas] fn AAS_BBoxAreas(absmins: &vec3_t, absmaxs: &vec3_t, areas: &mut [c_int]) -> c_int = AAS_BBoxAreas;
+            [aas] fn AAS_AreaInfo(areanum: c_int, info: &mut aas_areainfo_t) -> c_int = AAS_AreaInfo;
+            [aas] fn AAS_PointContents(point: &vec3_t) -> c_int = AAS_PointContents;
             [aas] fn AAS_NextBSPEntity(ent: c_int) -> c_int = AAS_NextBSPEntity;
-            [aas] fn AAS_ValueForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_char, size: c_int)
-                -> c_int = AAS_ValueForBSPEpairKey;
-            [aas] fn AAS_VectorForBSPEpairKey(ent: c_int, key: *mut c_char, v: *mut vec_t)
-                -> c_int = AAS_VectorForBSPEpairKey;
-            [aas] fn AAS_FloatForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut f32)
-                -> c_int = AAS_FloatForBSPEpairKey;
-            [aas] fn AAS_IntForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_int)
-                -> c_int = AAS_IntForBSPEpairKey;
+            /// size = value.len()
+            [aas] fn AAS_ValueForBSPEpairKey(ent: c_int, key: &CStr, value: &mut [c_char]) -> c_int
+                = AAS_ValueForBSPEpairKey;
+            [aas] fn AAS_VectorForBSPEpairKey(ent: c_int, key: &CStr, v: &mut vec3_t) -> c_int
+                = AAS_VectorForBSPEpairKey;
+            [aas] fn AAS_FloatForBSPEpairKey(ent: c_int, key: &CStr, value: &mut f32) -> c_int
+                = AAS_FloatForBSPEpairKey;
+            [aas] fn AAS_IntForBSPEpairKey(ent: c_int, key: &CStr, value: &mut c_int) -> c_int
+                = AAS_IntForBSPEpairKey;
             [aas] fn AAS_AreaReachability(areanum: c_int) -> c_int = AAS_AreaReachability;
-            [aas] fn AAS_AreaTravelTimeToGoalArea(areanum: c_int, origin: *mut vec_t, goalareanum: c_int,
+            [aas] fn AAS_AreaTravelTimeToGoalArea(areanum: c_int, origin: &vec3_t, goalareanum: c_int,
                 travelflags: c_int) -> c_int = AAS_AreaTravelTimeToGoalArea;
             [aas] fn AAS_EnableRoutingArea(areanum: c_int, enable: c_int) -> c_int = AAS_EnableRoutingArea;
-            [aas] fn AAS_PredictRoute(route: *mut aas_predictroute_s, areanum: c_int, origin: *mut vec_t,
+            [aas] fn AAS_PredictRoute(route: &mut aas_predictroute_t, areanum: c_int, origin: &vec3_t,
                 goalareanum: c_int, travelflags: c_int, maxareas: c_int, maxtime: c_int, stopevent: c_int,
                 stopcontents: c_int, stoptfl: c_int, stopareanum: c_int) -> c_int = AAS_PredictRoute;
-            [aas] fn AAS_AlternativeRouteGoals(start: *mut vec_t, startareanum: c_int, goal: *mut vec_t,
-                goalareanum: c_int, travelflags: c_int, altroutegoals: *mut aas_altroutegoal_s,
-                maxaltroutegoals: c_int, type_: c_int) -> c_int = AAS_AlternativeRouteGoals;
-            [aas] fn AAS_Swimming(origin: *mut vec_t) -> c_int = AAS_Swimming;
-            [aas] fn AAS_PredictClientMovement(move_: *mut aas_clientmove_s, entnum: c_int, origin: *mut vec_t,
-                presencetype: c_int, onground: c_int, velocity: *mut vec_t, cmdmove: *mut vec_t, cmdframes: c_int,
+            /// maxaltroutegoals = altroutegoals.len()
+            [aas] fn AAS_AlternativeRouteGoals(start: &vec3_t, startareanum: c_int, goal: &vec3_t,
+                goalareanum: c_int, travelflags: c_int, altroutegoals: &mut [aas_altroutegoal_t],
+                type_: c_int) -> c_int = AAS_AlternativeRouteGoals;
+            [aas] fn AAS_Swimming(origin: &vec3_t) -> c_int = AAS_Swimming;
+            [aas] fn AAS_PredictClientMovement(move_: &mut aas_clientmove_t, entnum: c_int, origin: &vec3_t,
+                presencetype: c_int, onground: c_int, velocity: &vec3_t, cmdmove: &vec3_t, cmdframes: c_int,
                 maxframes: c_int, frametime: f32, stopevent: c_int, stopareanum: c_int, visualize: c_int)
                 -> c_int = AAS_PredictClientMovement;
-            [ea] fn EA_Command(client: c_int, command: *mut c_char) = EA_Command;
-            [ea] fn EA_Say(client: c_int, str_: *mut c_char) = EA_Say;
-            [ea] fn EA_SayTeam(client: c_int, str_: *mut c_char) = EA_SayTeam;
             [ea] fn EA_Action(client: c_int, action: c_int) = EA_Action;
             [ea] fn EA_Gesture(client: c_int) = EA_Gesture;
             [ea] fn EA_Talk(client: c_int) = EA_Talk;
@@ -344,12 +425,12 @@ macro_rules! botlib_exports {
             [ea] fn EA_SelectWeapon(client: c_int, weapon: c_int) = EA_SelectWeapon;
             [ea] fn EA_Jump(client: c_int) = EA_Jump;
             [ea] fn EA_DelayedJump(client: c_int) = EA_DelayedJump;
-            [ea] fn EA_Move(client: c_int, dir: *mut vec_t, speed: f32) = EA_Move;
-            [ea] fn EA_View(client: c_int, viewangles: *mut vec_t) = EA_View;
+            [ea] fn EA_Move(client: c_int, dir: &vec3_t, speed: f32) = EA_Move;
+            [ea] fn EA_View(client: c_int, viewangles: &vec3_t) = EA_View;
             [ea] fn EA_EndRegular(client: c_int, thinktime: f32) = EA_EndRegular;
-            [ea] fn EA_GetInput(client: c_int, thinktime: f32, input: *mut bot_input_t) = EA_GetInput;
+            [ea] fn EA_GetInput(client: c_int, thinktime: f32, input: &mut bot_input_t) = EA_GetInput;
             [ea] fn EA_ResetInput(client: c_int) = EA_ResetInput;
-            [ai] fn BotLoadCharacter(charfile: *mut c_char, skill: f32) -> c_int = BotLoadCharacter;
+            [ai] fn BotLoadCharacter(charfile: &CStr, skill: f32) -> c_int = BotLoadCharacter;
             [ai] fn BotFreeCharacter(character: c_int) = BotFreeCharacter;
             [ai] fn Characteristic_Float(character: c_int, index: c_int) -> f32 = Characteristic_Float;
             [ai] fn Characteristic_BFloat(character: c_int, index: c_int, min: f32, max: f32)
@@ -357,152 +438,177 @@ macro_rules! botlib_exports {
             [ai] fn Characteristic_Integer(character: c_int, index: c_int) -> c_int = Characteristic_Integer;
             [ai] fn Characteristic_BInteger(character: c_int, index: c_int, min: c_int, max: c_int)
                 -> c_int = Characteristic_BInteger;
-            [ai] fn Characteristic_String(character: c_int, index: c_int, buf: *mut c_char, size: c_int)
+            /// size = buf.len()
+            [ai] fn Characteristic_String(character: c_int, index: c_int, buf: &mut [c_char])
                 = Characteristic_String;
             [ai] fn BotAllocChatState() -> c_int = BotAllocChatState;
             [ai] fn BotFreeChatState(handle: c_int) = BotFreeChatState;
-            [ai] fn BotQueueConsoleMessage(chatstate: c_int, type_: c_int, message: *mut c_char)
+            [ai] fn BotQueueConsoleMessage(chatstate: c_int, type_: c_int, message: &CStr)
                 = BotQueueConsoleMessage;
             [ai] fn BotRemoveConsoleMessage(chatstate: c_int, handle: c_int) = BotRemoveConsoleMessage;
-            [ai] fn BotNextConsoleMessage(chatstate: c_int, cm: *mut bot_consolemessage_s)
+            [ai] fn BotNextConsoleMessage(chatstate: c_int, cm: &mut bot_consolemessage_t)
                 -> c_int = BotNextConsoleMessage;
             [ai] fn BotNumConsoleMessages(chatstate: c_int) -> c_int = BotNumConsoleMessages;
-            [ai] fn BotInitialChat(chatstate: c_int, type_: *mut c_char, mcontext: c_int, var0: *mut c_char,
-                var1: *mut c_char, var2: *mut c_char, var3: *mut c_char, var4: *mut c_char, var5: *mut c_char,
-                var6: *mut c_char, var7: *mut c_char) = BotInitialChat;
-            [ai] fn BotNumInitialChats(chatstate: c_int, type_: *mut c_char) -> c_int = BotNumInitialChats;
-            [ai] fn BotReplyChat(chatstate: c_int, message: *mut c_char, mcontext: c_int, vcontext: c_int,
-                var0: *mut c_char, var1: *mut c_char, var2: *mut c_char, var3: *mut c_char, var4: *mut c_char,
-                var5: *mut c_char, var6: *mut c_char, var7: *mut c_char) -> c_int = BotReplyChat;
+            /// a var NULL in the C: None
+            [ai] fn BotInitialChat(chatstate: c_int, type_: &CStr, mcontext: c_int, var0: Option<&CStr>,
+                var1: Option<&CStr>, var2: Option<&CStr>, var3: Option<&CStr>, var4: Option<&CStr>,
+                var5: Option<&CStr>, var6: Option<&CStr>, var7: Option<&CStr>) = BotInitialChat;
+            [ai] fn BotNumInitialChats(chatstate: c_int, type_: &CStr) -> c_int = BotNumInitialChats;
+            /// a var NULL in the C: None
+            [ai] fn BotReplyChat(chatstate: c_int, message: &CStr, mcontext: c_int, vcontext: c_int,
+                var0: Option<&CStr>, var1: Option<&CStr>, var2: Option<&CStr>, var3: Option<&CStr>,
+                var4: Option<&CStr>, var5: Option<&CStr>, var6: Option<&CStr>, var7: Option<&CStr>)
+                -> c_int = BotReplyChat;
             [ai] fn BotChatLength(chatstate: c_int) -> c_int = BotChatLength;
             [ai] fn BotEnterChat(chatstate: c_int, client: c_int, sendto: c_int) = BotEnterChat;
-            [ai] fn BotGetChatMessage(chatstate: c_int, buf: *mut c_char, size: c_int) = BotGetChatMessage;
-            [ai] fn StringContains(str1: *mut c_char, str2: *mut c_char, casesensitive: c_int)
-                -> c_int = StringContains;
-            [ai] fn BotFindMatch(str_: *mut c_char, match_: *mut bot_match_s, context: c_ulong)
-                -> c_int = BotFindMatch;
-            [ai] fn BotMatchVariable(match_: *mut bot_match_s, variable: c_int, buf: *mut c_char, size: c_int)
+            /// size = buf.len()
+            [ai] fn BotGetChatMessage(chatstate: c_int, buf: &mut [c_char]) = BotGetChatMessage;
+            [ai] fn StringContains(str1: &CStr, str2: &CStr, casesensitive: c_int) -> c_int = StringContains;
+            [ai] fn BotFindMatch(str_: &CStr, match_: &mut bot_match_t, context: c_ulong) -> c_int = BotFindMatch;
+            /// size = buf.len()
+            [ai] fn BotMatchVariable(match_: &bot_match_t, variable: c_int, buf: &mut [c_char])
                 = BotMatchVariable;
-            [ai] fn UnifyWhiteSpaces(string: *mut c_char) = UnifyWhiteSpaces;
-            [ai] fn BotReplaceSynonyms(string: *mut c_char, context: c_ulong) = BotReplaceSynonyms;
-            [ai] fn BotLoadChatFile(chatstate: c_int, chatfile: *mut c_char, chatname: *mut c_char)
+            /// in place, in a NUL-terminated buffer
+            [ai] fn UnifyWhiteSpaces(string: &mut [c_char]) = UnifyWhiteSpaces;
+            /// in place, in a NUL-terminated buffer (MAX_MESSAGE_SIZE in the game)
+            [ai] fn BotReplaceSynonyms(string: &mut [c_char], context: c_ulong) = BotReplaceSynonyms;
+            [ai] fn BotLoadChatFile(chatstate: c_int, chatfile: &CStr, chatname: &CStr)
                 -> c_int = BotLoadChatFile;
             [ai] fn BotSetChatGender(chatstate: c_int, gender: c_int) = BotSetChatGender;
-            [ai] fn BotSetChatName(chatstate: c_int, name: *mut c_char, client: c_int) = BotSetChatName;
+            [ai] fn BotSetChatName(chatstate: c_int, name: &CStr, client: c_int) = BotSetChatName;
             [ai] fn BotResetGoalState(goalstate: c_int) = BotResetGoalState;
             [ai] fn BotResetAvoidGoals(goalstate: c_int) = BotResetAvoidGoals;
             [ai] fn BotRemoveFromAvoidGoals(goalstate: c_int, number: c_int) = BotRemoveFromAvoidGoals;
-            [ai] fn BotPushGoal(goalstate: c_int, goal: *mut bot_goal_s) = BotPushGoal;
+            [ai] fn BotPushGoal(goalstate: c_int, goal: &bot_goal_t) = BotPushGoal;
             [ai] fn BotPopGoal(goalstate: c_int) = BotPopGoal;
             [ai] fn BotEmptyGoalStack(goalstate: c_int) = BotEmptyGoalStack;
             [ai] fn BotDumpAvoidGoals(goalstate: c_int) = BotDumpAvoidGoals;
             [ai] fn BotDumpGoalStack(goalstate: c_int) = BotDumpGoalStack;
-            [ai] fn BotGoalName(number: c_int, name: *mut c_char, size: c_int) = BotGoalName;
-            [ai] fn BotGetTopGoal(goalstate: c_int, goal: *mut bot_goal_s) -> c_int = BotGetTopGoal;
-            [ai] fn BotGetSecondGoal(goalstate: c_int, goal: *mut bot_goal_s) -> c_int = BotGetSecondGoal;
-            [ai] fn BotChooseLTGItem(goalstate: c_int, origin: *mut vec_t, inventory: *mut c_int, travelflags: c_int)
+            /// size = name.len()
+            [ai] fn BotGoalName(number: c_int, name: &mut [c_char]) = BotGoalName;
+            [ai] fn BotGetTopGoal(goalstate: c_int, goal: &mut bot_goal_t) -> c_int = BotGetTopGoal;
+            [ai] fn BotGetSecondGoal(goalstate: c_int, goal: &mut bot_goal_t) -> c_int = BotGetSecondGoal;
+            [ai] fn BotChooseLTGItem(goalstate: c_int, origin: &vec3_t, inventory: &[c_int], travelflags: c_int)
                 -> c_int = BotChooseLTGItem;
-            [ai] fn BotChooseNBGItem(goalstate: c_int, origin: *mut vec_t, inventory: *mut c_int,
-                travelflags: c_int, ltg: *mut bot_goal_s, maxtime: f32) -> c_int = BotChooseNBGItem;
-            [ai] fn BotTouchingGoal(origin: *mut vec_t, goal: *mut bot_goal_s) -> c_int = BotTouchingGoal;
-            [ai] fn BotItemGoalInVisButNotVisible(viewer: c_int, eye: *mut vec_t, viewangles: *mut vec_t,
-                goal: *mut bot_goal_s) -> c_int = BotItemGoalInVisButNotVisible;
-            [ai] fn BotGetLevelItemGoal(index: c_int, classname: *mut c_char, goal: *mut bot_goal_s)
+            /// ltg NULL in the C: None
+            [ai] fn BotChooseNBGItem(goalstate: c_int, origin: &vec3_t, inventory: &[c_int],
+                travelflags: c_int, ltg: Option<&bot_goal_t>, maxtime: f32) -> c_int = BotChooseNBGItem;
+            [ai] fn BotTouchingGoal(origin: &vec3_t, goal: &bot_goal_t) -> c_int = BotTouchingGoal;
+            [ai] fn BotItemGoalInVisButNotVisible(viewer: c_int, eye: &vec3_t, viewangles: &vec3_t,
+                goal: &bot_goal_t) -> c_int = BotItemGoalInVisButNotVisible;
+            [ai] fn BotGetLevelItemGoal(index: c_int, classname: &CStr, goal: &mut bot_goal_t)
                 -> c_int = BotGetLevelItemGoal;
-            [ai] fn BotGetNextCampSpotGoal(num: c_int, goal: *mut bot_goal_s) -> c_int = BotGetNextCampSpotGoal;
-            [ai] fn BotGetMapLocationGoal(name: *mut c_char, goal: *mut bot_goal_s) -> c_int = BotGetMapLocationGoal;
+            [ai] fn BotGetNextCampSpotGoal(num: c_int, goal: &mut bot_goal_t) -> c_int = BotGetNextCampSpotGoal;
+            [ai] fn BotGetMapLocationGoal(name: &CStr, goal: &mut bot_goal_t) -> c_int = BotGetMapLocationGoal;
             [ai] fn BotAvoidGoalTime(goalstate: c_int, number: c_int) -> f32 = BotAvoidGoalTime;
             [ai] fn BotSetAvoidGoalTime(goalstate: c_int, number: c_int, avoidtime: f32) = BotSetAvoidGoalTime;
             [ai] fn BotInitLevelItems() = BotInitLevelItems;
             [ai] fn BotUpdateEntityItems() = BotUpdateEntityItems;
-            [ai] fn BotLoadItemWeights(goalstate: c_int, filename: *mut c_char) -> c_int = BotLoadItemWeights;
+            [ai] fn BotLoadItemWeights(goalstate: c_int, filename: &CStr) -> c_int = BotLoadItemWeights;
             [ai] fn BotFreeItemWeights(goalstate: c_int) = BotFreeItemWeights;
             [ai] fn BotInterbreedGoalFuzzyLogic(parent1: c_int, parent2: c_int, child: c_int)
                 = BotInterbreedGoalFuzzyLogic;
-            [ai] fn BotSaveGoalFuzzyLogic(goalstate: c_int, filename: *mut c_char) = BotSaveGoalFuzzyLogic;
+            [ai] fn BotSaveGoalFuzzyLogic(goalstate: c_int, filename: &CStr) = BotSaveGoalFuzzyLogic;
             [ai] fn BotMutateGoalFuzzyLogic(goalstate: c_int, range: f32) = BotMutateGoalFuzzyLogic;
             [ai] fn BotAllocGoalState(client: c_int) -> c_int = BotAllocGoalState;
             [ai] fn BotFreeGoalState(handle: c_int) = BotFreeGoalState;
             [ai] fn BotResetMoveState(movestate: c_int) = BotResetMoveState;
-            [ai] fn BotMoveToGoal(result: *mut bot_moveresult_s, movestate: c_int, goal: *mut bot_goal_s,
+            [ai] fn BotMoveToGoal(result: &mut bot_moveresult_t, movestate: c_int, goal: &bot_goal_t,
                 travelflags: c_int) = BotMoveToGoal;
-            [ai] fn BotMoveInDirection(movestate: c_int, dir: *mut vec_t, speed: f32, type_: c_int)
+            [ai] fn BotMoveInDirection(movestate: c_int, dir: &vec3_t, speed: f32, type_: c_int)
                 -> c_int = BotMoveInDirection;
             [ai] fn BotResetAvoidReach(movestate: c_int) = BotResetAvoidReach;
             [ai] fn BotResetLastAvoidReach(movestate: c_int) = BotResetLastAvoidReach;
-            [ai] fn BotReachabilityArea(origin: *mut vec_t, testground: c_int) -> c_int = BotReachabilityArea;
-            [ai] fn BotMovementViewTarget(movestate: c_int, goal: *mut bot_goal_s, travelflags: c_int,
-                lookahead: f32, target: *mut vec_t) -> c_int = BotMovementViewTarget;
-            [ai] fn BotPredictVisiblePosition(origin: *mut vec_t, areanum: c_int, goal: *mut bot_goal_s,
-                travelflags: c_int, target: *mut vec_t) -> c_int = BotPredictVisiblePosition;
+            [ai] fn BotReachabilityArea(origin: &vec3_t, testground: c_int) -> c_int = BotReachabilityArea;
+            [ai] fn BotMovementViewTarget(movestate: c_int, goal: &bot_goal_t, travelflags: c_int,
+                lookahead: f32, target: &mut vec3_t) -> c_int = BotMovementViewTarget;
+            [ai] fn BotPredictVisiblePosition(origin: &vec3_t, areanum: c_int, goal: &bot_goal_t,
+                travelflags: c_int, target: &mut vec3_t) -> c_int = BotPredictVisiblePosition;
             [ai] fn BotAllocMoveState() -> c_int = BotAllocMoveState;
             [ai] fn BotFreeMoveState(handle: c_int) = BotFreeMoveState;
-            [ai] fn BotInitMoveState(handle: c_int, initmove: *mut bot_initmove_s) = BotInitMoveState;
-            [ai] fn BotAddAvoidSpot(movestate: c_int, origin: *mut vec_t, radius: f32, type_: c_int)
+            [ai] fn BotInitMoveState(handle: c_int, initmove: &bot_initmove_t) = BotInitMoveState;
+            [ai] fn BotAddAvoidSpot(movestate: c_int, origin: &vec3_t, radius: f32, type_: c_int)
                 = BotAddAvoidSpot;
-            [ai] fn BotChooseBestFightWeapon(weaponstate: c_int, inventory: *mut c_int)
+            [ai] fn BotChooseBestFightWeapon(weaponstate: c_int, inventory: &[c_int])
                 -> c_int = BotChooseBestFightWeapon;
-            [ai] fn BotGetWeaponInfo(weaponstate: c_int, weapon: c_int, weaponinfo: *mut weaponinfo_s)
+            [ai] fn BotGetWeaponInfo(weaponstate: c_int, weapon: c_int, weaponinfo: &mut weaponinfo_t)
                 = BotGetWeaponInfo;
-            [ai] fn BotLoadWeaponWeights(weaponstate: c_int, filename: *mut c_char) -> c_int = BotLoadWeaponWeights;
+            [ai] fn BotLoadWeaponWeights(weaponstate: c_int, filename: &CStr) -> c_int = BotLoadWeaponWeights;
             [ai] fn BotAllocWeaponState() -> c_int = BotAllocWeaponState;
             [ai] fn BotFreeWeaponState(weaponstate: c_int) = BotFreeWeaponState;
             [ai] fn BotResetWeaponState(weaponstate: c_int) = BotResetWeaponState;
-            [ai] fn GeneticParentsAndChildSelection(numranks: c_int, ranks: *mut f32, parent1: *mut c_int,
-                parent2: *mut c_int, child: *mut c_int) -> c_int = GeneticParentsAndChildSelection;
+            /// numranks = ranks.len()
+            [ai] fn GeneticParentsAndChildSelection(ranks: &mut [f32], parent1: &mut c_int,
+                parent2: &mut c_int, child: &mut c_int) -> c_int = GeneticParentsAndChildSelection;
             [] fn BotLibSetup() -> c_int = Export_BotLibSetup;
             [] fn BotLibShutdown() -> c_int = Export_BotLibShutdown;
-            [] fn BotLibVarSet(var_name: *mut c_char, value: *mut c_char) -> c_int = Export_BotLibVarSet;
-            [] fn BotLibVarGet(var_name: *mut c_char, value: *mut c_char, size: c_int) -> c_int = Export_BotLibVarGet;
-            [] fn PC_AddGlobalDefine(string: *mut c_char) -> c_int = PC_AddGlobalDefine;
-            [] fn PC_LoadSourceHandle(filename: *const c_char) -> c_int = PC_LoadSourceHandle;
+            [] fn BotLibVarSet(var_name: &CStr, value: &CStr) -> c_int = Export_BotLibVarSet;
+            /// size = value.len()
+            [] fn BotLibVarGet(var_name: &CStr, value: &mut [c_char]) -> c_int = Export_BotLibVarGet;
+            [] fn PC_AddGlobalDefine(string: &CStr) -> c_int = PC_AddGlobalDefine;
+            [] fn PC_LoadSourceHandle(filename: &CStr) -> c_int = PC_LoadSourceHandle;
             [] fn PC_FreeSourceHandle(handle: c_int) -> c_int = PC_FreeSourceHandle;
-            [] fn PC_ReadTokenHandle(handle: c_int, pc_token: *mut pc_token_t) -> c_int = PC_ReadTokenHandle;
-            [] fn PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: *mut c_int)
+            [] fn PC_ReadTokenHandle(handle: c_int, pc_token: &mut pc_token_t) -> c_int = PC_ReadTokenHandle;
+            /// the name into `filename` (MAX_QPATH in the callers)
+            [] fn PC_SourceFileAndLine(handle: c_int, filename: &mut [c_char], line: &mut c_int)
                 -> c_int = PC_SourceFileAndLine;
             [] fn BotLibStartFrame(time: f32) -> c_int = Export_BotLibStartFrame;
-            [] fn BotLibLoadMap(mapname: *const c_char) -> c_int = Export_BotLibLoadMap;
-            [] fn BotLibUpdateEntity(ent: c_int, state: *mut bot_entitystate_t) -> c_int = Export_BotLibUpdateEntity;
-            [] fn Test(parm0: c_int, parm1: *mut c_char, parm2: *mut vec_t, parm3: *mut vec_t)
+            [] fn BotLibLoadMap(mapname: &CStr) -> c_int = Export_BotLibLoadMap;
+            [] fn BotLibUpdateEntity(ent: c_int, state: Option<&bot_entitystate_t>) -> c_int = Export_BotLibUpdateEntity;
+            [] fn Test(parm0: c_int, parm1: &CStr, parm2: &mut vec3_t, parm3: &mut vec3_t)
                 -> c_int = BotExportTest;
+            }
+            nostate {
+            [ea] fn EA_Command(client: c_int, command: &CStr) = EA_Command;
+            [ea] fn EA_Say(client: c_int, str_: &CStr) = EA_Say;
+            [ea] fn EA_SayTeam(client: c_int, str_: &CStr) = EA_SayTeam;
+            }
         }
     };
 }
 
 /// Declares the trait and implements it for the Rust botlib.
 macro_rules! botlib_trait {
-    ($([$($sub:ident)?] fn $name:ident($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? = $func:ident;)*) => {
+    (
+        state { $($(#[$sa:meta])* [$($ssub:ident)?] fn $sname:ident($($sarg:ident: $sty:ty),* $(,)?) $(-> $sret:ty)? = $sfunc:ident;)* }
+        nostate { $($(#[$na:meta])* [$($nsub:ident)?] fn $nname:ident($($narg:ident: $nty:ty),* $(,)?) $(-> $nret:ty)? = $nfunc:ident;)* }
+    ) => {
         /// What the botlib gives the engine: botlib.h's `botlib_export_t`
         /// (its `aas`, `ea` and `ai` sub-tables flattened), under the C's
         /// names. The server reaches the botlib only through this
         /// (`GetBotLibAPI`), so that a test can put a stand-in behind it.
-        ///
-        /// # Safety
-        /// The pointers are the C's, valid as botlib.h's prototypes say.
         pub trait BotLib: Sync {
-            $(unsafe fn $name(&self, $($arg: $ty),*) $(-> $ret)?;)*
+            $($(#[$sa])* fn $sname(&self, $($sarg: $sty),*) $(-> $sret)?;)*
+            $($(#[$na])* fn $nname(&self, $($narg: $nty),*) $(-> $nret)?;)*
         }
 
         impl BotLib for Botlib {
             $(
                 #[inline]
-                unsafe fn $name(&self, $($arg: $ty),*) $(-> $ret)? {
-                    $func($($arg),*)
+                fn $sname(&self, $($sarg: $sty),*) $(-> $sret)? {
+                    let mut bl = BOTLIB.enter();
+                    $sfunc($($sarg,)* Part::part(&mut *bl))
+                }
+            )*
+            $(
+                #[inline]
+                fn $nname(&self, $($narg: $nty),*) $(-> $nret)? {
+                    $nfunc($($narg),*)
                 }
             )*
         }
     };
 }
 
-/// The botlib (its state is global: there is one).
+/// The botlib (its state is [`BOTLIB`]: there is one).
 pub struct Botlib;
 
 botlib_exports!(botlib_trait);
 
 /// The engine's entry point: the engine's imports in, the botlib out (None
 /// for another API version).
-pub unsafe fn GetBotLibAPI(apiVersion: c_int, import: &'static dyn BotImport) -> Option<&'static dyn BotLib> {
-    *IMPORT.get() = Some(import);
+pub fn GetBotLibAPI(apiVersion: c_int, import: &'static dyn BotImport) -> Option<&'static dyn BotLib> {
+    *IMPORT.write().unwrap_or_else(|e| e.into_inner()) = Some(import);
     if apiVersion != BOTLIB_API_VERSION {
         bprint!(PRT_ERROR, "Mismatched BOTLIB_API_VERSION: expected %i, got %i\n", BOTLIB_API_VERSION, apiVersion);
         return None;

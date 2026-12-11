@@ -43,9 +43,9 @@ use q3shared::c_ftoi;
 use q3shared::index::Idx;
 
 // defined in other botlib files
-use crate::be_aas_main::aas_time;
-use crate::be_aas_reach::{aas_area_do_not_enter, AAS_AreaCrouch, AAS_AreaSwim};
-use crate::be_aas_sample::aas_trace_areas;
+use crate::be_aas_main::AAS_Time;
+use crate::be_aas_reach::{AAS_AreaCrouch, AAS_AreaDoNotEnter, AAS_AreaSwim};
+use crate::be_aas_sample::AAS_TraceAreas;
 use crate::be_interface::Sys_MilliSeconds;
 
 //travel time in hundreths of a second = distance * 100 / speed
@@ -53,26 +53,6 @@ const DISTANCEFACTOR_CROUCH: f32 = 1.3; //crouch speed = 100
 const DISTANCEFACTOR_SWIM: c_int = 1; //should be 0.66, swim speed = 150
 const DISTANCEFACTOR_WALK: f32 = 0.33; //walk speed = 300
 
-#[inline]
-unsafe fn settings(i: c_int, aasworld: &mut AasWorld) -> *mut aas_areasettings_t {
-    aasworld.areasettings.as_mut_ptr().offset(i as isize)
-}
-#[inline]
-unsafe fn portal_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_portal_t {
-    aasworld.portals.as_mut_ptr().offset(i as isize)
-}
-#[inline]
-unsafe fn cluster_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_cluster_t {
-    aasworld.clusters.as_mut_ptr().offset(i as isize)
-}
-#[inline]
-unsafe fn reach_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_reachability_t {
-    aasworld.reachability.as_mut_ptr().offset(i as isize)
-}
-#[inline]
-unsafe fn portalindex(i: c_int, aasworld: &mut AasWorld) -> c_int {
-    *aasworld.portalindex.as_mut_ptr().offset(i as isize)
-}
 /// The C's sizeof(aas_routingcache_t), which it counted in a cache's size.
 const CACHE_HEADER_SIZE: usize = 88;
 
@@ -143,7 +123,7 @@ fn f2us(f: f32) -> c_ushort {
     c_ftoi(f) as c_ushort
 }
 
-pub(crate) unsafe fn AAS_RoutingInfo(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_RoutingInfo(aasworld: &mut AasWorld) {
     bprint!(PRT_MESSAGE, "%d area cache updates\n", aasworld.numareacacheupdates);
     bprint!(PRT_MESSAGE, "%d portal cache updates\n", aasworld.numportalcacheupdates);
     bprint!(PRT_MESSAGE, "%d bytes routing cache\n", aasworld.routingcachesize);
@@ -204,13 +184,8 @@ pub(crate) fn AAS_TravelFlagForType_inline(mut traveltype: c_int, aasworld: &Aas
     tfl
 }
 
-pub(crate) fn aas_travel_flag_for_type(traveltype: c_int, aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn AAS_TravelFlagForType(traveltype: c_int, aasworld: &mut AasWorld) -> c_int {
     AAS_TravelFlagForType_inline(traveltype, aasworld)
-}
-
-/// `aas_travel_flag_for_type` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_TravelFlagForType(traveltype: c_int) -> c_int {
-    aas_travel_flag_for_type(traveltype, crate::be_aas_main::AASWORLD.get())
 }
 
 /// Takes cache `c` off the list by last use.
@@ -291,42 +266,37 @@ pub(crate) fn AAS_RemoveRoutingCacheUsingArea(areanum: c_int, aasworld: &mut Aas
     }
 }
 
-pub(crate) unsafe fn aas_enable_routing_area(areanum: c_int, enable: c_int, aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn AAS_EnableRoutingArea(areanum: c_int, enable: c_int, aasworld: &mut AasWorld) -> c_int {
     if areanum <= 0 || areanum >= aasworld.numareas {
         if bot_developer() != 0 {
             bprint!(PRT_ERROR, "AAS_EnableRoutingArea: areanum %d out of range\n", areanum);
         }
         return 0;
     }
-    let flags = (*settings(areanum, aasworld)).areaflags & AREA_DISABLED;
+    let flags = aasworld.areasettings[areanum as usize].areaflags & AREA_DISABLED;
     if enable < 0 {
         return (flags == 0) as c_int;
     }
 
     if enable != 0 {
-        (*settings(areanum, aasworld)).areaflags &= !AREA_DISABLED;
+        aasworld.areasettings[areanum as usize].areaflags &= !AREA_DISABLED;
     } else {
-        (*settings(areanum, aasworld)).areaflags |= AREA_DISABLED;
+        aasworld.areasettings[areanum as usize].areaflags |= AREA_DISABLED;
     }
     // if the status of the area changed
-    if (flags & AREA_DISABLED) != ((*settings(areanum, aasworld)).areaflags & AREA_DISABLED) {
+    if (flags & AREA_DISABLED) != (aasworld.areasettings[areanum as usize].areaflags & AREA_DISABLED) {
         //remove all routing cache involving this area
         AAS_RemoveRoutingCacheUsingArea(areanum, aasworld);
     }
     (flags == 0) as c_int
 }
 
-/// `aas_enable_routing_area` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_EnableRoutingArea(areanum: c_int, enable: c_int) -> c_int {
-    aas_enable_routing_area(areanum, enable, crate::be_aas_main::AASWORLD.get())
-}
-
 pub(crate) fn AAS_RoutingTime(aasworld: &mut AasWorld) -> f32 {
-    aas_time(aasworld)
+    AAS_Time(aasworld)
 }
 
-pub(crate) unsafe fn AAS_GetAreaContentsTravelFlags(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
-    let contents = (*settings(areanum, aasworld)).contents;
+pub(crate) fn AAS_GetAreaContentsTravelFlags(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
+    let contents = aasworld.areasettings[areanum as usize].contents;
     let mut tfl: c_int = 0;
     if contents & AREACONTENTS_WATER != 0 {
         tfl |= TFL_WATER;
@@ -346,34 +316,29 @@ pub(crate) unsafe fn AAS_GetAreaContentsTravelFlags(areanum: c_int, aasworld: &m
     if contents & AREACONTENTS_NOTTEAM2 != 0 {
         tfl |= TFL_NOTTEAM2;
     }
-    if (*settings(areanum, aasworld)).areaflags & AREA_BRIDGE != 0 {
+    if aasworld.areasettings[areanum as usize].areaflags & AREA_BRIDGE != 0 {
         tfl |= TFL_BRIDGE;
     }
     tfl
 }
 
-pub(crate) unsafe fn AAS_AreaContentsTravelFlags_inline(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
-    *aasworld.areacontentstravelflags.as_mut_ptr().offset(areanum as isize)
+pub(crate) fn AAS_AreaContentsTravelFlags_inline(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
+    aasworld.areacontentstravelflags[areanum as usize]
 }
 
-pub(crate) unsafe fn aas_area_contents_travel_flags(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
-    *aasworld.areacontentstravelflags.as_mut_ptr().offset(areanum as isize)
+pub(crate) fn AAS_AreaContentsTravelFlags(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
+    aasworld.areacontentstravelflags[areanum as usize]
 }
 
-/// `aas_area_contents_travel_flags` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_AreaContentsTravelFlags(areanum: c_int) -> c_int {
-    aas_area_contents_travel_flags(areanum, crate::be_aas_main::AASWORLD.get())
-}
-
-pub(crate) unsafe fn AAS_InitAreaContentsTravelFlags(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_InitAreaContentsTravelFlags(aasworld: &mut AasWorld) {
     aasworld.areacontentstravelflags = zeroed_vec(aasworld.numareas as usize);
     //
     for i in 0..aasworld.numareas {
-        *aasworld.areacontentstravelflags.as_mut_ptr().offset(i as isize) = AAS_GetAreaContentsTravelFlags(i, aasworld);
+        aasworld.areacontentstravelflags[i as usize] = AAS_GetAreaContentsTravelFlags(i, aasworld);
     }
 }
 
-pub(crate) unsafe fn AAS_CreateReversedReachability(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_CreateReversedReachability(aasworld: &mut AasWorld) {
     let mut reversed: Vec<Vec<RevLink>> = vec![Vec::new(); aasworld.numareas as usize];
     //check all reachabilities of all areas
     for i in 1..aasworld.numareas {
@@ -400,16 +365,11 @@ pub(crate) unsafe fn AAS_CreateReversedReachability(aasworld: &mut AasWorld) {
     aasworld.reversedreachability = reversed;
 }
 
-pub(crate) unsafe fn AAS_AreaTravelTime(
-    areanum: c_int,
-    start: *mut f32,
-    end: *mut f32,
-    aasworld: &mut AasWorld,
-) -> c_ushort {
+pub(crate) fn AAS_AreaTravelTime(areanum: c_int, start: &vec3_t, end: &vec3_t, aasworld: &mut AasWorld) -> c_ushort {
     let mut dir = [0f32; 3];
 
-    VectorSubtract(start, end, dir.as_mut_ptr());
-    let mut dist = VectorLength(dir.as_ptr());
+    VectorSubtract(start, end, &mut dir);
+    let mut dist = VectorLength(&dir);
     //if crouch only area
     if AAS_AreaCrouch(areanum, aasworld) != 0 {
         dist *= DISTANCEFACTOR_CROUCH;
@@ -431,7 +391,7 @@ pub(crate) unsafe fn AAS_AreaTravelTime(
     intdist as c_ushort
 }
 
-pub(crate) unsafe fn AAS_CalculateAreaTravelTimes(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_CalculateAreaTravelTimes(aasworld: &mut AasWorld) {
     let _starttime = Sys_MilliSeconds();
     let mut times = Vec::new();
     let mut start = vec![0usize; aasworld.reachabilitysize as usize];
@@ -444,13 +404,13 @@ pub(crate) unsafe fn AAS_CalculateAreaTravelTimes(aasworld: &mut AasWorld) {
             //reachability link
             let reachnum = (settings.firstreachablearea + l) as usize;
             start[reachnum] = times.len();
-            let mut reachstart = aasworld.reachability[reachnum].start;
+            let reachstart = aasworld.reachability[reachnum].start;
             //reversed reachabilities of this area
             for n in 0..aasworld.reversedreachability[i as usize].len() {
                 let revlink = aasworld.reversedreachability[i as usize][n];
-                let mut end = aasworld.reachability[revlink.linknum as usize].end;
+                let end = aasworld.reachability[revlink.linknum as usize].end;
                 //
-                times.push(AAS_AreaTravelTime(i, end.as_mut_ptr(), reachstart.as_mut_ptr(), aasworld));
+                times.push(AAS_AreaTravelTime(i, &end, &reachstart, aasworld));
             }
         }
     }
@@ -485,11 +445,11 @@ pub(crate) fn AAS_PortalMaxTravelTime(portalnum: c_int, aasworld: &mut AasWorld)
     maxt
 }
 
-pub(crate) unsafe fn AAS_InitPortalMaxTravelTimes(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_InitPortalMaxTravelTimes(aasworld: &mut AasWorld) {
     aasworld.portalmaxtraveltimes = zeroed_vec(aasworld.numportals as usize);
 
     for i in 0..aasworld.numportals {
-        *aasworld.portalmaxtraveltimes.as_mut_ptr().offset(i as isize) = AAS_PortalMaxTravelTime(i, aasworld);
+        aasworld.portalmaxtraveltimes[i as usize] = AAS_PortalMaxTravelTime(i, aasworld);
     }
 }
 
@@ -604,7 +564,7 @@ fn AAS_InitRoutingUpdate(aasworld: &mut AasWorld) {
 
 const MAX_REACHABILITYPASSAREAS: c_int = 32;
 
-pub(crate) unsafe fn AAS_InitReachabilityAreas(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_InitReachabilityAreas(aasworld: &mut AasWorld) {
     let mut areas = [0 as c_int; MAX_REACHABILITYPASSAREAS as usize];
     let mut start = [0f32; 3];
     let mut end = [0f32; 3];
@@ -614,57 +574,36 @@ pub(crate) unsafe fn AAS_InitReachabilityAreas(aasworld: &mut AasWorld) {
         zeroed_vec(aasworld.reachabilitysize.wrapping_mul(MAX_REACHABILITYPASSAREAS) as usize);
     let mut numreachareas: c_int = 0;
     for i in 0..aasworld.reachabilitysize {
-        let reach = reach_at(i, aasworld);
+        let reach = aasworld.reachability[i as usize];
         let mut numareas: c_int = 0;
-        match (*reach).traveltype & TRAVELTYPE_MASK {
+        match reach.traveltype & TRAVELTYPE_MASK {
             //trace areas from start to end
             TRAVEL_BARRIERJUMP | TRAVEL_WATERJUMP => {
-                VectorCopy((*reach).start.as_ptr(), end.as_mut_ptr());
-                end[2] = (*reach).end[2];
-                numareas = aas_trace_areas(
-                    (*reach).start.as_mut_ptr(),
-                    end.as_mut_ptr(),
-                    areas.as_mut_ptr(),
-                    null_mut(),
-                    MAX_REACHABILITYPASSAREAS,
-                    aasworld,
-                );
+                VectorCopy(&reach.start, &mut end);
+                end[2] = reach.end[2];
+                numareas = AAS_TraceAreas(&reach.start, &end, &mut areas, None, aasworld);
             }
             TRAVEL_WALKOFFLEDGE => {
-                VectorCopy((*reach).end.as_ptr(), start.as_mut_ptr());
-                start[2] = (*reach).start[2];
-                numareas = aas_trace_areas(
-                    start.as_mut_ptr(),
-                    (*reach).end.as_mut_ptr(),
-                    areas.as_mut_ptr(),
-                    null_mut(),
-                    MAX_REACHABILITYPASSAREAS,
-                    aasworld,
-                );
+                VectorCopy(&reach.end, &mut start);
+                start[2] = reach.start[2];
+                numareas = AAS_TraceAreas(&start, &reach.end, &mut areas, None, aasworld);
             }
             TRAVEL_GRAPPLEHOOK => {
-                numareas = aas_trace_areas(
-                    (*reach).start.as_mut_ptr(),
-                    (*reach).end.as_mut_ptr(),
-                    areas.as_mut_ptr(),
-                    null_mut(),
-                    MAX_REACHABILITYPASSAREAS,
-                    aasworld,
-                );
+                numareas = AAS_TraceAreas(&reach.start, &reach.end, &mut areas, None, aasworld);
             }
             //trace arch, along entity movement, no areas in between
             _ => {}
         }
-        (*aasworld.reachabilityareas.as_mut_ptr().offset(i as isize)).firstarea = numreachareas;
-        (*aasworld.reachabilityareas.as_mut_ptr().offset(i as isize)).numareas = numareas;
+        aasworld.reachabilityareas[i as usize].firstarea = numreachareas;
+        aasworld.reachabilityareas[i as usize].numareas = numareas;
         for j in 0..numareas {
-            *aasworld.reachabilityareaindex.as_mut_ptr().offset(numreachareas as isize) = areas[j as usize];
+            aasworld.reachabilityareaindex[numreachareas as usize] = areas[j as usize];
             numreachareas += 1;
         }
     }
 }
 
-pub(crate) unsafe fn AAS_InitRouting(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_InitRouting(aasworld: &mut AasWorld) {
     AAS_InitTravelFlagFromType(aasworld);
     //
     AAS_InitAreaContentsTravelFlags(aasworld);
@@ -996,13 +935,14 @@ pub(crate) fn AAS_GetPortalRoutingCache(
     c
 }
 
-pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
+/// `origin` NULL in the C: None
+pub(crate) fn AAS_AreaRouteToGoalArea(
     areanum: c_int,
-    origin: *mut f32,
+    origin: Option<&vec3_t>,
     goalareanum: c_int,
     mut travelflags: c_int,
-    traveltime: *mut c_int,
-    reachnum: *mut c_int,
+    traveltime: &mut c_int,
+    reachnum: &mut c_int,
     aasworld: &mut AasWorld,
 ) -> c_int {
     if aasworld.initialized == 0 {
@@ -1034,23 +974,23 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
         }
     }
     //
-    if aas_area_do_not_enter(areanum, aasworld) != 0 || aas_area_do_not_enter(goalareanum, aasworld) != 0 {
+    if AAS_AreaDoNotEnter(areanum, aasworld) != 0 || AAS_AreaDoNotEnter(goalareanum, aasworld) != 0 {
         travelflags |= TFL_DONOTENTER;
     }
     //
-    let mut clusternum = (*settings(areanum, aasworld)).cluster;
-    let mut goalclusternum = (*settings(goalareanum, aasworld)).cluster;
+    let mut clusternum = aasworld.areasettings[areanum as usize].cluster;
+    let mut goalclusternum = aasworld.areasettings[goalareanum as usize].cluster;
     //check if the area is a portal of the goal area cluster
     if clusternum < 0 && goalclusternum > 0 {
-        let portal = portal_at(clusternum.wrapping_neg(), aasworld);
-        if (*portal).frontcluster == goalclusternum || (*portal).backcluster == goalclusternum {
+        let portal = aasworld.portals[clusternum.wrapping_neg() as usize];
+        if portal.frontcluster == goalclusternum || portal.backcluster == goalclusternum {
             clusternum = goalclusternum;
         }
     }
     //check if the goalarea is a portal of the area cluster
     else if clusternum > 0 && goalclusternum < 0 {
-        let portal = portal_at(goalclusternum.wrapping_neg(), aasworld);
-        if (*portal).frontcluster == clusternum || (*portal).backcluster == clusternum {
+        let portal = aasworld.portals[goalclusternum.wrapping_neg() as usize];
+        if portal.frontcluster == clusternum || portal.backcluster == clusternum {
             goalclusternum = clusternum;
         }
     }
@@ -1062,36 +1002,35 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
         //the number of the area in the cluster
         let clusterareanum = AAS_ClusterAreaNum(clusternum, areanum, aasworld);
         //the cluster the area is in
-        let cluster = cluster_at(clusternum, aasworld);
+        let cluster = aasworld.clusters[clusternum as usize];
         //if the area is NOT a reachability area
-        if clusterareanum >= (*cluster).numreachabilityareas {
+        if clusterareanum >= cluster.numreachabilityareas {
             return 0;
         }
         //if it is possible to travel to the goal area through this cluster
         let t = cache(areacache, aasworld).traveltimes[clusterareanum as usize];
         if t != 0 {
-            *reachnum = (*settings(areanum, aasworld))
+            *reachnum = aasworld.areasettings[areanum as usize]
                 .firstreachablearea
                 .wrapping_add(cache(areacache, aasworld).reachabilities[clusterareanum as usize] as c_int);
-            if origin.is_null() {
+            let Some(origin) = origin else {
                 *traveltime = t as c_int;
                 return qtrue;
-            }
-            let reach = reach_at(*reachnum, aasworld);
-            *traveltime =
-                t as c_int + AAS_AreaTravelTime(areanum, origin, (*reach).start.as_mut_ptr(), aasworld) as c_int;
+            };
+            let reach = aasworld.reachability[*reachnum as usize];
+            *traveltime = t as c_int + AAS_AreaTravelTime(areanum, origin, &reach.start, aasworld) as c_int;
             //
             return qtrue;
         }
     }
     //
-    let clusternum = (*settings(areanum, aasworld)).cluster;
-    let mut goalclusternum = (*settings(goalareanum, aasworld)).cluster;
+    let clusternum = aasworld.areasettings[areanum as usize].cluster;
+    let mut goalclusternum = aasworld.areasettings[goalareanum as usize].cluster;
     //if the goal area is a portal
     if goalclusternum < 0 {
         //just assume the goal area is part of the front cluster
-        let portal = portal_at(goalclusternum.wrapping_neg(), aasworld);
-        goalclusternum = (*portal).frontcluster;
+        let portal = aasworld.portals[goalclusternum.wrapping_neg() as usize];
+        goalclusternum = portal.frontcluster;
     }
     // A goal area in no cluster (cluster 0: no reachabilities, which
     // recomputed clustering leaves) has no route. The C went on to build a
@@ -1107,7 +1046,7 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
     if clusternum < 0 {
         let p = clusternum.wrapping_neg() as usize;
         *traveltime = cache(portalcache_, aasworld).traveltimes[p] as c_int;
-        *reachnum = (*settings(areanum, aasworld))
+        *reachnum = aasworld.areasettings[areanum as usize]
             .firstreachablearea
             .wrapping_add(cache(portalcache_, aasworld).reachabilities[p] as c_int);
         return qtrue;
@@ -1116,23 +1055,23 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
     let mut besttime: c_ushort = 0;
     let mut bestreachnum: c_int = -1;
     //the cluster the area is in
-    let cluster = cluster_at(clusternum, aasworld);
+    let cluster = aasworld.clusters[clusternum as usize];
     //find the portal of the area cluster leading towards the goal area
-    for i in 0..(*cluster).numportals {
-        let portalnum = portalindex((*cluster).firstportal + i, aasworld);
+    for i in 0..cluster.numportals {
+        let portalnum = aasworld.portalindex[(cluster.firstportal + i) as usize];
         //if the goal area isn't reachable from the portal
         let portaltime = cache(portalcache_, aasworld).traveltimes[portalnum as usize];
         if portaltime == 0 {
             continue;
         }
         //
-        let portal = portal_at(portalnum, aasworld);
+        let portal = aasworld.portals[portalnum as usize];
         //get the cache of the portal area
-        let areacache = AAS_GetAreaRoutingCache(clusternum, (*portal).areanum, travelflags, aasworld);
+        let areacache = AAS_GetAreaRoutingCache(clusternum, portal.areanum, travelflags, aasworld);
         //current area inside the current cluster
         let clusterareanum = AAS_ClusterAreaNum(clusternum, areanum, aasworld);
         //if the area is NOT a reachability area
-        if clusterareanum >= (*cluster).numreachabilityareas {
+        if clusterareanum >= cluster.numreachabilityareas {
             continue;
         }
         //if the portal is NOT reachable from this area
@@ -1148,16 +1087,14 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
         //		because we can't directly calculate the exact travel time
         //		to be more specific we don't know which reachability was used to travel
         //		into the portal area
-        t = (t as c_int).wrapping_add(*aasworld.portalmaxtraveltimes.as_mut_ptr().offset(portalnum as isize))
-            as c_ushort;
+        t = (t as c_int).wrapping_add(aasworld.portalmaxtraveltimes[portalnum as usize]) as c_ushort;
         //
-        if !origin.is_null() {
-            *reachnum = (*settings(areanum, aasworld))
+        if let Some(origin) = origin {
+            *reachnum = aasworld.areasettings[areanum as usize]
                 .firstreachablearea
                 .wrapping_add(cache(areacache, aasworld).reachabilities[clusterareanum as usize] as c_int);
-            let reach = aasworld.reachability.as_mut_ptr().offset(*reachnum as isize);
-            t = (t as c_int + AAS_AreaTravelTime(areanum, origin, (*reach).start.as_mut_ptr(), aasworld) as c_int)
-                as c_ushort;
+            let reach = aasworld.reachability[*reachnum as usize];
+            t = (t as c_int + AAS_AreaTravelTime(areanum, origin, &reach.start, aasworld) as c_int) as c_ushort;
         }
         //if the time is better than the one already found
         if besttime == 0 || t < besttime {
@@ -1173,9 +1110,9 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
     qtrue
 }
 
-pub(crate) unsafe fn aas_area_travel_time_to_goal_area(
+pub(crate) fn AAS_AreaTravelTimeToGoalArea(
     areanum: c_int,
-    origin: *mut f32,
+    origin: &vec3_t,
     goalareanum: c_int,
     travelflags: c_int,
     aasworld: &mut AasWorld,
@@ -1183,26 +1120,24 @@ pub(crate) unsafe fn aas_area_travel_time_to_goal_area(
     let mut traveltime: c_int = 0;
     let mut reachnum: c_int = 0;
 
-    if AAS_AreaRouteToGoalArea(areanum, origin, goalareanum, travelflags, &mut traveltime, &mut reachnum, aasworld) != 0
+    if AAS_AreaRouteToGoalArea(
+        areanum,
+        Some(origin),
+        goalareanum,
+        travelflags,
+        &mut traveltime,
+        &mut reachnum,
+        aasworld,
+    ) != 0
     {
         return traveltime;
     }
     0
 }
 
-/// `aas_area_travel_time_to_goal_area` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_AreaTravelTimeToGoalArea(
+pub(crate) fn AAS_AreaReachabilityToGoalArea(
     areanum: c_int,
-    origin: *mut f32,
-    goalareanum: c_int,
-    travelflags: c_int,
-) -> c_int {
-    aas_area_travel_time_to_goal_area(areanum, origin, goalareanum, travelflags, crate::be_aas_main::AASWORLD.get())
-}
-
-pub(crate) unsafe fn AAS_AreaReachabilityToGoalArea(
-    areanum: c_int,
-    origin: *mut f32,
+    origin: &vec3_t,
     goalareanum: c_int,
     travelflags: c_int,
     aasworld: &mut AasWorld,
@@ -1210,7 +1145,15 @@ pub(crate) unsafe fn AAS_AreaReachabilityToGoalArea(
     let mut traveltime: c_int = 0;
     let mut reachnum: c_int = 0;
 
-    if AAS_AreaRouteToGoalArea(areanum, origin, goalareanum, travelflags, &mut traveltime, &mut reachnum, aasworld) != 0
+    if AAS_AreaRouteToGoalArea(
+        areanum,
+        Some(origin),
+        goalareanum,
+        travelflags,
+        &mut traveltime,
+        &mut reachnum,
+        aasworld,
+    ) != 0
     {
         return reachnum;
     }
@@ -1218,10 +1161,10 @@ pub(crate) unsafe fn AAS_AreaReachabilityToGoalArea(
 }
 
 /// predict the route and stop on one of the stop events
-pub(crate) unsafe fn aas_predict_route(
-    route: *mut aas_predictroute_s,
+pub(crate) fn AAS_PredictRoute(
+    route: &mut aas_predictroute_t,
     areanum: c_int,
-    origin: *mut f32,
+    origin: &vec3_t,
     goalareanum: c_int,
     travelflags: c_int,
     maxareas: c_int,
@@ -1235,95 +1178,85 @@ pub(crate) unsafe fn aas_predict_route(
     let mut curorigin = [0f32; 3];
 
     //init output
-    (*route).stopevent = RSE_NONE;
-    (*route).endarea = goalareanum;
-    (*route).endcontents = 0;
-    (*route).endtravelflags = 0;
-    VectorCopy(origin, (*route).endpos.as_mut_ptr());
-    (*route).time = 0;
+    route.stopevent = RSE_NONE;
+    route.endarea = goalareanum;
+    route.endcontents = 0;
+    route.endtravelflags = 0;
+    VectorCopy(origin, &mut route.endpos);
+    route.time = 0;
 
     let mut curareanum = areanum;
-    VectorCopy(origin, curorigin.as_mut_ptr());
+    VectorCopy(origin, &mut curorigin);
 
     let mut i: c_int = 0;
     while curareanum != goalareanum && (maxareas == 0 || i < maxareas) && i < aasworld.numareas {
-        let reachnum =
-            AAS_AreaReachabilityToGoalArea(curareanum, curorigin.as_mut_ptr(), goalareanum, travelflags, aasworld);
+        let reachnum = AAS_AreaReachabilityToGoalArea(curareanum, &curorigin, goalareanum, travelflags, aasworld);
         if reachnum == 0 {
-            (*route).stopevent = RSE_NOROUTE;
+            route.stopevent = RSE_NOROUTE;
             return qfalse;
         }
-        let reach = reach_at(reachnum, aasworld);
+        let reach = aasworld.reachability[reachnum as usize];
         //
         if stopevent & RSE_USETRAVELTYPE != 0 {
-            if AAS_TravelFlagForType_inline((*reach).traveltype, aasworld) & stoptfl != 0 {
-                (*route).stopevent = RSE_USETRAVELTYPE;
-                (*route).endarea = curareanum;
-                (*route).endcontents = (*settings(curareanum, aasworld)).contents;
-                (*route).endtravelflags = AAS_TravelFlagForType_inline((*reach).traveltype, aasworld);
-                VectorCopy((*reach).start.as_ptr(), (*route).endpos.as_mut_ptr());
+            if AAS_TravelFlagForType_inline(reach.traveltype, aasworld) & stoptfl != 0 {
+                route.stopevent = RSE_USETRAVELTYPE;
+                route.endarea = curareanum;
+                route.endcontents = aasworld.areasettings[curareanum as usize].contents;
+                route.endtravelflags = AAS_TravelFlagForType_inline(reach.traveltype, aasworld);
+                VectorCopy(&reach.start, &mut route.endpos);
                 return qtrue;
             }
-            if AAS_AreaContentsTravelFlags_inline((*reach).areanum, aasworld) & stoptfl != 0 {
-                (*route).stopevent = RSE_USETRAVELTYPE;
-                (*route).endarea = (*reach).areanum;
-                (*route).endcontents = (*settings((*reach).areanum, aasworld)).contents;
-                (*route).endtravelflags = AAS_AreaContentsTravelFlags_inline((*reach).areanum, aasworld);
-                VectorCopy((*reach).end.as_ptr(), (*route).endpos.as_mut_ptr());
-                (*route).time = (*route).time.wrapping_add(AAS_AreaTravelTime(
-                    areanum,
-                    origin,
-                    (*reach).start.as_mut_ptr(),
-                    aasworld,
-                ) as c_int);
-                (*route).time = (*route).time.wrapping_add((*reach).traveltime as c_int);
+            if AAS_AreaContentsTravelFlags_inline(reach.areanum, aasworld) & stoptfl != 0 {
+                route.stopevent = RSE_USETRAVELTYPE;
+                route.endarea = reach.areanum;
+                route.endcontents = aasworld.areasettings[reach.areanum as usize].contents;
+                route.endtravelflags = AAS_AreaContentsTravelFlags_inline(reach.areanum, aasworld);
+                VectorCopy(&reach.end, &mut route.endpos);
+                route.time =
+                    route.time.wrapping_add(AAS_AreaTravelTime(areanum, origin, &reach.start, aasworld) as c_int);
+                route.time = route.time.wrapping_add(reach.traveltime as c_int);
                 return qtrue;
             }
         }
-        let reachareas = aasworld.reachabilityareas.as_mut_ptr().offset(reachnum as isize);
-        for j in 0..(*reachareas).numareas + 1 {
-            let testareanum = if j >= (*reachareas).numareas {
-                (*reach).areanum
+        let reachareas = aasworld.reachabilityareas[reachnum as usize];
+        for j in 0..reachareas.numareas + 1 {
+            let testareanum = if j >= reachareas.numareas {
+                reach.areanum
             } else {
-                *aasworld.reachabilityareaindex.as_mut_ptr().offset(((*reachareas).firstarea + j) as isize)
+                aasworld.reachabilityareaindex[(reachareas.firstarea + j) as usize]
             };
-            if stopevent & RSE_ENTERCONTENTS != 0 && (*settings(testareanum, aasworld)).contents & stopcontents != 0 {
-                (*route).stopevent = RSE_ENTERCONTENTS;
-                (*route).endarea = testareanum;
-                (*route).endcontents = (*settings(testareanum, aasworld)).contents;
-                VectorCopy((*reach).end.as_ptr(), (*route).endpos.as_mut_ptr());
-                (*route).time = (*route).time.wrapping_add(AAS_AreaTravelTime(
-                    areanum,
-                    origin,
-                    (*reach).start.as_mut_ptr(),
-                    aasworld,
-                ) as c_int);
-                (*route).time = (*route).time.wrapping_add((*reach).traveltime as c_int);
+            if stopevent & RSE_ENTERCONTENTS != 0
+                && aasworld.areasettings[testareanum as usize].contents & stopcontents != 0
+            {
+                route.stopevent = RSE_ENTERCONTENTS;
+                route.endarea = testareanum;
+                route.endcontents = aasworld.areasettings[testareanum as usize].contents;
+                VectorCopy(&reach.end, &mut route.endpos);
+                route.time =
+                    route.time.wrapping_add(AAS_AreaTravelTime(areanum, origin, &reach.start, aasworld) as c_int);
+                route.time = route.time.wrapping_add(reach.traveltime as c_int);
                 return qtrue;
             }
             if stopevent & RSE_ENTERAREA != 0 && testareanum == stopareanum {
-                (*route).stopevent = RSE_ENTERAREA;
-                (*route).endarea = testareanum;
-                (*route).endcontents = (*settings(testareanum, aasworld)).contents;
-                VectorCopy((*reach).start.as_ptr(), (*route).endpos.as_mut_ptr());
+                route.stopevent = RSE_ENTERAREA;
+                route.endarea = testareanum;
+                route.endcontents = aasworld.areasettings[testareanum as usize].contents;
+                VectorCopy(&reach.start, &mut route.endpos);
                 return qtrue;
             }
         }
 
-        (*route).time =
-            (*route)
-                .time
-                .wrapping_add(AAS_AreaTravelTime(areanum, origin, (*reach).start.as_mut_ptr(), aasworld) as c_int);
-        (*route).time = (*route).time.wrapping_add((*reach).traveltime as c_int);
-        (*route).endarea = (*reach).areanum;
-        (*route).endcontents = (*settings((*reach).areanum, aasworld)).contents;
-        (*route).endtravelflags = AAS_TravelFlagForType_inline((*reach).traveltype, aasworld);
-        VectorCopy((*reach).end.as_ptr(), (*route).endpos.as_mut_ptr());
+        route.time = route.time.wrapping_add(AAS_AreaTravelTime(areanum, origin, &reach.start, aasworld) as c_int);
+        route.time = route.time.wrapping_add(reach.traveltime as c_int);
+        route.endarea = reach.areanum;
+        route.endcontents = aasworld.areasettings[reach.areanum as usize].contents;
+        route.endtravelflags = AAS_TravelFlagForType_inline(reach.traveltype, aasworld);
+        VectorCopy(&reach.end, &mut route.endpos);
         //
-        curareanum = (*reach).areanum;
-        VectorCopy((*reach).end.as_ptr(), curorigin.as_mut_ptr());
+        curareanum = reach.areanum;
+        VectorCopy(&reach.end, &mut curorigin);
         //
-        if maxtime != 0 && (*route).time > maxtime {
+        if maxtime != 0 && route.time > maxtime {
             break;
         }
         i += 1;
@@ -1334,54 +1267,19 @@ pub(crate) unsafe fn aas_predict_route(
     qtrue
 }
 
-/// `aas_predict_route` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_PredictRoute(
-    route: *mut aas_predictroute_s,
-    areanum: c_int,
-    origin: *mut f32,
-    goalareanum: c_int,
-    travelflags: c_int,
-    maxareas: c_int,
-    maxtime: c_int,
-    stopevent: c_int,
-    stopcontents: c_int,
-    stoptfl: c_int,
-    stopareanum: c_int,
-) -> c_int {
-    aas_predict_route(
-        route,
-        areanum,
-        origin,
-        goalareanum,
-        travelflags,
-        maxareas,
-        maxtime,
-        stopevent,
-        stopcontents,
-        stoptfl,
-        stopareanum,
-        unsafe { crate::be_aas_main::AASWORLD.get() },
-    )
-}
-
-pub(crate) unsafe fn aas_reachability_from_num(num: c_int, reach: *mut aas_reachability_s, aasworld: &mut AasWorld) {
+pub(crate) fn AAS_ReachabilityFromNum(num: c_int, reach: &mut aas_reachability_t, aasworld: &mut AasWorld) {
     if aasworld.initialized == 0 {
-        memzero(reach);
+        *reach = aas_reachability_t::default();
         return;
     }
     if num < 0 || num >= aasworld.reachabilitysize {
-        memzero(reach);
+        *reach = aas_reachability_t::default();
         return;
     }
-    std::ptr::copy(reach_at(num, aasworld), reach, 1);
+    *reach = aasworld.reachability[num as usize];
 }
 
-/// `aas_reachability_from_num` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_ReachabilityFromNum(num: c_int, reach: *mut aas_reachability_s) {
-    aas_reachability_from_num(num, reach, crate::be_aas_main::AASWORLD.get())
-}
-
-pub(crate) unsafe fn aas_next_area_reachability(areanum: c_int, mut reachnum: c_int, aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn AAS_NextAreaReachability(areanum: c_int, mut reachnum: c_int, aasworld: &mut AasWorld) -> c_int {
     if aasworld.initialized == 0 {
         return 0;
     }
@@ -1391,27 +1289,22 @@ pub(crate) unsafe fn aas_next_area_reachability(areanum: c_int, mut reachnum: c_
         return 0;
     }
 
-    let settings = settings(areanum, aasworld);
+    let settings = aasworld.areasettings[areanum as usize];
     if reachnum == 0 {
-        return (*settings).firstreachablearea;
+        return settings.firstreachablearea;
     }
-    if reachnum < (*settings).firstreachablearea {
+    if reachnum < settings.firstreachablearea {
         bprint!(PRT_FATAL, "AAS_NextAreaReachability: reachnum < settings->firstreachableara");
         return 0;
     }
     reachnum += 1;
-    if reachnum >= (*settings).firstreachablearea.wrapping_add((*settings).numreachableareas) {
+    if reachnum >= settings.firstreachablearea.wrapping_add(settings.numreachableareas) {
         return 0;
     }
     reachnum
 }
 
-/// `aas_next_area_reachability` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_NextAreaReachability(areanum: c_int, reachnum: c_int) -> c_int {
-    aas_next_area_reachability(areanum, reachnum, crate::be_aas_main::AASWORLD.get())
-}
-
-pub(crate) unsafe fn aas_next_model_reachability(mut num: c_int, modelnum: c_int, aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn AAS_NextModelReachability(mut num: c_int, modelnum: c_int, aasworld: &mut AasWorld) -> c_int {
     if num <= 0 {
         num = 1;
     } else if num >= aasworld.reachabilitysize {
@@ -1421,19 +1314,14 @@ pub(crate) unsafe fn aas_next_model_reachability(mut num: c_int, modelnum: c_int
     }
     //
     for i in num..aasworld.reachabilitysize {
-        let r = reach_at(i, aasworld);
-        if ((*r).traveltype & TRAVELTYPE_MASK) == TRAVEL_ELEVATOR {
-            if (*r).facenum == modelnum {
+        let r = &aasworld.reachability[i as usize];
+        if (r.traveltype & TRAVELTYPE_MASK) == TRAVEL_ELEVATOR {
+            if r.facenum == modelnum {
                 return i;
             }
-        } else if ((*r).traveltype & TRAVELTYPE_MASK) == TRAVEL_FUNCBOB && ((*r).facenum & 0x0000FFFF) == modelnum {
+        } else if (r.traveltype & TRAVELTYPE_MASK) == TRAVEL_FUNCBOB && (r.facenum & 0x0000FFFF) == modelnum {
             return i;
         }
     }
     0
-}
-
-/// `aas_next_model_reachability` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_NextModelReachability(num: c_int, modelnum: c_int) -> c_int {
-    aas_next_model_reachability(num, modelnum, crate::be_aas_main::AASWORLD.get())
 }

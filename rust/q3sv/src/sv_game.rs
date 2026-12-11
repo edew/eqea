@@ -41,7 +41,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use q3shared::error::ComResult;
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_char, c_int, c_ulong, c_void, CStr};
 use std::mem::size_of;
 use std::ptr::null_mut;
 
@@ -286,11 +286,131 @@ fn vmf(x: isize) -> f32 {
     f32::from_bits(x as c_int as u32)
 }
 
-/// Calls a botlib export, converting each argument as C's implicit
-/// conversions to the prototype would.
+/// A system call argument as the botlib's (safe) parameter type, which the
+/// call's context picks: a number (`isize`) as the C's int, a pointer into
+/// the module's memory (`*mut T`) as a reference, a NULL-able one as an
+/// `Option`, a C string as `&CStr`, a (pointer, count) pair as a slice.
+/// A NULL for a parameter that takes no NULL is ERR_DROP (the C botlib
+/// dereferenced it).
+trait Conv<S>: Sized {
+    unsafe fn conv(s: S) -> ComResult<Self>;
+}
+
+/// A pointer argument of any type
+trait RawPtr: Copy {
+    fn raw(self) -> *mut u8;
+}
+
+impl<X> RawPtr for *mut X {
+    fn raw(self) -> *mut u8 {
+        self as *mut u8
+    }
+}
+
+unsafe fn cv<S, T: Conv<S>>(s: S) -> ComResult<T> {
+    T::conv(s)
+}
+
+fn null_arg<T>() -> ComResult<T> {
+    com_err!(ERR_DROP as c_int, c!("botlib system call: NULL pointer argument"))
+}
+
+impl Conv<isize> for c_int {
+    unsafe fn conv(s: isize) -> ComResult<Self> {
+        Ok(s as c_int)
+    }
+}
+
+impl Conv<isize> for c_ulong {
+    unsafe fn conv(s: isize) -> ComResult<Self> {
+        Ok(s as c_ulong)
+    }
+}
+
+impl Conv<f32> for f32 {
+    unsafe fn conv(s: f32) -> ComResult<Self> {
+        Ok(s)
+    }
+}
+
+impl<'a, T, S: RawPtr> Conv<S> for &'a T {
+    unsafe fn conv(s: S) -> ComResult<Self> {
+        match s.raw() as *const T {
+            p if p.is_null() => null_arg(),
+            p => Ok(&*p),
+        }
+    }
+}
+
+impl<'a, T, S: RawPtr> Conv<S> for &'a mut T {
+    unsafe fn conv(s: S) -> ComResult<Self> {
+        match s.raw() as *mut T {
+            p if p.is_null() => null_arg(),
+            p => Ok(&mut *p),
+        }
+    }
+}
+
+impl<'a, T, S: RawPtr> Conv<S> for Option<&'a T> {
+    unsafe fn conv(s: S) -> ComResult<Self> {
+        Ok((s.raw() as *const T).as_ref())
+    }
+}
+
+impl<'a, S: RawPtr> Conv<S> for &'a CStr {
+    unsafe fn conv(s: S) -> ComResult<Self> {
+        match s.raw() as *const c_char {
+            p if p.is_null() => null_arg(),
+            p => Ok(CStr::from_ptr(p)),
+        }
+    }
+}
+
+impl<'a, S: RawPtr> Conv<S> for Option<&'a CStr> {
+    unsafe fn conv(s: S) -> ComResult<Self> {
+        match s.raw() as *const c_char {
+            p if p.is_null() => Ok(None),
+            p => Ok(Some(CStr::from_ptr(p))),
+        }
+    }
+}
+
+/// the bot's inventory, `int inventory[MAX_ITEMS]`
+impl<'a, T, const N: usize> Conv<*mut [T; N]> for &'a [T] {
+    unsafe fn conv(s: *mut [T; N]) -> ComResult<Self> {
+        match s.as_ref() {
+            None => null_arg(),
+            Some(a) => Ok(a),
+        }
+    }
+}
+
+/// an output buffer and its count (nothing for a count of 0 or less)
+impl<'a, T, S: RawPtr> Conv<(S, c_int)> for &'a mut [T] {
+    unsafe fn conv((p, n): (S, c_int)) -> ComResult<Self> {
+        match (p.raw() as *mut T, n) {
+            (_, ..=0) => Ok(&mut []),
+            (p, _) if p.is_null() => null_arg(),
+            (p, n) => Ok(std::slice::from_raw_parts_mut(p, n as usize)),
+        }
+    }
+}
+
+impl<'a, T, S: RawPtr> Conv<(S, c_int)> for Option<&'a mut [T]> {
+    unsafe fn conv((p, n): (S, c_int)) -> ComResult<Self> {
+        match (p.raw() as *mut T, n) {
+            (p, _) if p.is_null() => Ok(None),
+            (_, ..=0) => Ok(Some(&mut [])),
+            (p, n) => Ok(Some(std::slice::from_raw_parts_mut(p, n as usize))),
+        }
+    }
+}
+
+/// Calls a botlib export, each argument converted to the parameter's type
+/// ([`Conv`]).
 macro_rules! bl {
     ($f:ident $(, $a:expr)* $(,)?) => {
-        botlib().$f($($a as _),*)
+        botlib().$f($(cv($a)?),*)
     };
 }
 
@@ -319,17 +439,10 @@ mod botlib_sizes {
 /// PC_SourceFileAndLine for a bytecode module: the name goes through a
 /// buffer of the botlib's size (its source filename[1024]), and only what
 /// it wrote (up to the NUL) is checked against the segment and copied in.
-/// A native module gets the call as it was.
 unsafe fn pc_source_file_and_line(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
-    let b = botlib();
-    if vm.arg_room(args, 2).is_none() {
-        return Ok(
-            b.PC_SourceFileAndLine(args[1] as c_int, vm.arg_raw(args[2]) as _, vm.arg_raw(args[3]) as _) as isize
-        );
-    }
     let mut name = [0 as c_char; 1024];
     let mut line: c_int = 0;
-    let r = b.PC_SourceFileAndLine(args[1] as c_int, name.as_mut_ptr(), &mut line);
+    let r = botlib().PC_SourceFileAndLine(args[1] as c_int, &mut name, &mut line);
     if r != 0 {
         let n = strlen(name.as_ptr()) + 1;
         memcpy(vm.arg_block(args, 2, n)?, name.as_ptr() as *const c_void, n);
@@ -339,23 +452,24 @@ unsafe fn pc_source_file_and_line(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
 }
 
 /// BotReplaceSynonyms lengthens the string in place, up to MAX_MESSAGE_SIZE
-/// bytes with its terminator. For a bytecode module with less than that
-/// left before its segment's end, it works in a buffer of that size, and
-/// what fits is copied back, cut and terminated at the end.
+/// bytes with its terminator. The botlib works in a buffer of that size
+/// (more if the string is longer), and what fits before the end of a
+/// bytecode module's segment is copied back, cut and terminated at the end.
 unsafe fn replace_synonyms(vm: &Vm, args: &SyscallArgs) -> ComResult<()> {
-    let b = botlib();
     let s = vm.arg_string(args, 1, usize::MAX)?;
-    match vm.arg_room(args, 1) {
-        Some(room) if room < botlib_sizes::MESSAGE => {
-            let mut buf = [0 as c_char; botlib_sizes::MESSAGE];
-            memcpy(buf.as_mut_ptr() as *mut c_void, s as *const c_void, strlen(s) + 1);
-            b.BotReplaceSynonyms(buf.as_mut_ptr(), args[2] as _);
-            let n = (strlen(buf.as_ptr()) + 1).min(room);
-            memcpy(s as *mut c_void, buf.as_ptr() as *const c_void, n);
-            *s.add(n - 1) = 0;
-        }
-        _ => b.BotReplaceSynonyms(s, args[2] as _),
+    if s.is_null() {
+        return null_arg();
     }
+    let len = strlen(s) + 1;
+    let mut buf = vec![0 as c_char; len.max(botlib_sizes::MESSAGE)];
+    memcpy(buf.as_mut_ptr() as *mut c_void, s as *const c_void, len);
+    botlib().BotReplaceSynonyms(&mut buf, args[2] as _);
+    let mut n = strlen(buf.as_ptr()) + 1;
+    if let Some(room) = vm.arg_room(args, 1) {
+        n = n.min(room);
+    }
+    memcpy(s as *mut c_void, buf.as_ptr() as *const c_void, n);
+    *s.add(n - 1) = 0;
     Ok(())
 }
 
@@ -375,7 +489,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
     let v3 = |i: usize| vm.arg_ptr::<vec3_t>(args, i).map(|p| p as *mut f32);
     let goal = |i: usize| vm.arg_ptr::<bot_goal_t>(args, i);
     // the bot's inventory: ai_main.h's int inventory[MAX_ITEMS] (256)
-    let inventory = |i: usize| vm.arg_ptr::<[c_int; 256]>(args, i).map(|p| p as *mut c_int);
+    let inventory = |i: usize| vm.arg_ptr::<[c_int; 256]>(args, i);
     // an output buffer whose element count `cnt` cuts to what fits
     let vbuf = |i: usize| vm.arg_raw(args[i]);
     let vms = |i: usize| vm.arg_string(args, i, usize::MAX);
@@ -571,7 +685,12 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
         }
 
         G_DEBUG_POLYGON_CREATE => {
-            BotImport_DebugPolygonCreate(a(1) as c_int, a(2) as c_int, out(3, len(2) * VEC3)? as _) as isize
+            if (a(2) as c_int) < 0 {
+                0 // the C overruns points[128]: see sv_bot.rs
+            } else {
+                let points = out(3, len(2) * VEC3)? as *const vec3_t;
+                BotImport_DebugPolygonCreate(a(1) as c_int, std::slice::from_raw_parts(points, len(2))) as isize
+            }
         }
         G_DEBUG_POLYGON_DELETE => {
             BotImport_DebugPolygonDelete(a(1) as c_int);
@@ -587,7 +706,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
         BOTLIB_SETUP => SV_BotLibSetup() as isize,
         BOTLIB_SHUTDOWN => SV_BotLibShutdown() as isize,
         BOTLIB_LIBVAR_SET => bl!(BotLibVarSet, vms(1)?, vms(2)?) as isize,
-        BOTLIB_LIBVAR_GET => bl!(BotLibVarGet, vms(1)?, vbuf(2), cnt(2, 3, 1)) as isize,
+        BOTLIB_LIBVAR_GET => bl!(BotLibVarGet, vms(1)?, (vbuf(2), cnt(2, 3, 1))) as isize,
 
         BOTLIB_PC_ADD_GLOBAL_DEFINE => bl!(PC_AddGlobalDefine, vms(1)?) as isize,
         BOTLIB_PC_LOAD_SOURCE => bl!(PC_LoadSourceHandle, vms(1)?) as isize,
@@ -610,10 +729,10 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
             0
         }
 
-        BOTLIB_AAS_BBOX_AREAS => bl!(AAS_BBoxAreas, v3(1)?, v3(2)?, vbuf(3), cnt(3, 4, INT)) as isize,
+        BOTLIB_AAS_BBOX_AREAS => bl!(AAS_BBoxAreas, v3(1)?, v3(2)?, (vbuf(3), cnt(3, 4, INT))) as isize,
         BOTLIB_AAS_AREA_INFO => bl!(AAS_AreaInfo, a(1), out(2, AAS_AREAINFO)?) as isize,
         BOTLIB_AAS_ALTERNATIVE_ROUTE_GOAL => {
-            bl!(AAS_AlternativeRouteGoals, v3(1)?, a(2), v3(3)?, a(4), a(5), vbuf(6), cnt(6, 7, AAS_ALTROUTEGOAL), a(8))
+            bl!(AAS_AlternativeRouteGoals, v3(1)?, a(2), v3(3)?, a(4), a(5), (vbuf(6), cnt(6, 7, AAS_ALTROUTEGOAL)), a(8))
                 as isize
         }
         BOTLIB_AAS_ENTITY_INFO => {
@@ -633,13 +752,13 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
         BOTLIB_AAS_TRACE_AREAS => {
             // areas, and points (if not NULL), for up to maxareas each
             let maxareas = cnt(3, 5, INT).min(cnt(4, 5, VEC3));
-            bl!(AAS_TraceAreas, v3(1)?, v3(2)?, vbuf(3), vbuf(4), maxareas) as isize
+            bl!(AAS_TraceAreas, v3(1)?, v3(2)?, (vbuf(3), maxareas), (vbuf(4), maxareas)) as isize
         }
 
         BOTLIB_AAS_POINT_CONTENTS => bl!(AAS_PointContents, v3(1)?) as isize,
         BOTLIB_AAS_NEXT_BSP_ENTITY => bl!(AAS_NextBSPEntity, a(1)) as isize,
         BOTLIB_AAS_VALUE_FOR_BSP_EPAIR_KEY => {
-            bl!(AAS_ValueForBSPEpairKey, a(1), vms(2)?, vbuf(3), cnt(3, 4, 1)) as isize
+            bl!(AAS_ValueForBSPEpairKey, a(1), vms(2)?, (vbuf(3), cnt(3, 4, 1))) as isize
         }
         BOTLIB_AAS_VECTOR_FOR_BSP_EPAIR_KEY => bl!(AAS_VectorForBSPEpairKey, a(1), vms(2)?, out(3, VEC3)?) as isize,
         BOTLIB_AAS_FLOAT_FOR_BSP_EPAIR_KEY => bl!(AAS_FloatForBSPEpairKey, a(1), vms(2)?, out(3, INT)?) as isize,
@@ -796,7 +915,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
         BOTLIB_AI_CHARACTERISTIC_INTEGER => bl!(Characteristic_Integer, a(1), a(2)) as isize,
         BOTLIB_AI_CHARACTERISTIC_BINTEGER => bl!(Characteristic_BInteger, a(1), a(2), a(3), a(4)) as isize,
         BOTLIB_AI_CHARACTERISTIC_STRING => {
-            bl!(Characteristic_String, a(1), a(2), vbuf(3), cnt(3, 4, 1));
+            bl!(Characteristic_String, a(1), a(2), (vbuf(3), cnt(3, 4, 1)));
             0
         }
 
@@ -854,17 +973,23 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
             0
         }
         BOTLIB_AI_GET_CHAT_MESSAGE => {
-            bl!(BotGetChatMessage, a(1), vbuf(2), cnt(2, 3, 1));
+            bl!(BotGetChatMessage, a(1), (vbuf(2), cnt(2, 3, 1)));
             0
         }
         BOTLIB_AI_STRING_CONTAINS => bl!(StringContains, vms(1)?, vms(2)?, a(3)) as isize,
         BOTLIB_AI_FIND_MATCH => bl!(BotFindMatch, vms(1)?, out(2, BOT_MATCH)?, a(3)) as isize,
         BOTLIB_AI_MATCH_VARIABLE => {
-            bl!(BotMatchVariable, vm.arg_ptr::<bot_match_t>(args, 1)?, a(2), vbuf(3), cnt(3, 4, 1));
+            bl!(BotMatchVariable, vm.arg_ptr::<bot_match_t>(args, 1)?, a(2), (vbuf(3), cnt(3, 4, 1)));
             0
         }
         BOTLIB_AI_UNIFY_WHITE_SPACES => {
-            bl!(UnifyWhiteSpaces, vms(1)?);
+            let string = vms(1)?;
+            if string.is_null() {
+                return null_arg();
+            }
+            // in place: it only shortens the string
+            let len = strlen(string) + 1;
+            botlib().UnifyWhiteSpaces(std::slice::from_raw_parts_mut(string, len));
             0
         }
         BOTLIB_AI_REPLACE_SYNONYMS => {
@@ -914,7 +1039,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
             0
         }
         BOTLIB_AI_GOAL_NAME => {
-            bl!(BotGoalName, a(1), vbuf(2), cnt(2, 3, 1));
+            bl!(BotGoalName, a(1), (vbuf(2), cnt(2, 3, 1)));
             0
         }
         BOTLIB_AI_GET_TOP_GOAL => bl!(BotGetTopGoal, a(1), out(2, BOT_GOAL)?) as isize,
@@ -1023,7 +1148,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
         BOTLIB_AI_GENETIC_PARENTS_AND_CHILD_SELECTION => {
             // the ranks are read only for up to 256 bots
             let ranks = out(2, len(1).min(256) * INT)?;
-            bl!(GeneticParentsAndChildSelection, a(1), ranks, out(3, INT)?, out(4, INT)?, out(5, INT)?) as isize
+            bl!(GeneticParentsAndChildSelection, (ranks, len(1).min(256) as c_int), out(3, INT)?, out(4, INT)?, out(5, INT)?) as isize
         }
 
         TRAP_MEMSET => {

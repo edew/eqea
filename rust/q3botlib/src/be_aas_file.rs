@@ -8,7 +8,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int, c_uchar, c_void, CStr};
+use std::ffi::{c_int, c_uchar, CStr};
 use std::mem::size_of;
 
 use crate::l_libvar::LibVarGetString;
@@ -51,16 +51,14 @@ pub(crate) fn AAS_DumpAASData(aasworld: &mut AasWorld) {
 /// A lump of the file as whole `T`s, in a `Vec` over the C's `length + 1`
 /// bytes, or one zeroed `T` for an empty lump, as the C allocates it. None
 /// when the lump leaves the file or is not whole records.
-fn aas_lump<T: Copy>(file: &[u8], offset: c_int, length: c_int) -> Option<Vec<T>> {
+fn aas_lump<T: q3zero::AnyBytes + Default>(file: &[u8], offset: c_int, length: c_int) -> Option<Vec<T>> {
     let (ofs, len) = (usize::try_from(offset).ok()?, usize::try_from(length).ok()?);
     let data = file.get(ofs..ofs.checked_add(len)?)?;
     if len % size_of::<T>() != 0 {
         return None;
     }
     let mut buf = zeroed_vec::<T>(if len == 0 { 1 } else { (len + 1).div_ceil(size_of::<T>()) });
-    // SAFETY: buf holds at least len bytes, and T is one of the file's plain
-    // structs, for which any bytes are a value
-    unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), buf.as_mut_ptr() as *mut u8, len) };
+    q3zero::copy_into(&mut buf, data);
     Some(buf)
 }
 
@@ -202,7 +200,7 @@ fn load_lumps(file: &[u8], header: &aas_header_t, aasworld: &mut AasWorld) -> bo
 }
 
 /// load an aas file
-pub(crate) unsafe fn AAS_LoadAASFile(filename: *mut c_char, aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn AAS_LoadAASFile(filename: &CStr, aasworld: &mut AasWorld) -> c_int {
     let mut fp: fileHandle_t = 0;
 
     bprint!(PRT_MESSAGE, "trying to load %s\n", filename);
@@ -211,47 +209,48 @@ pub(crate) unsafe fn AAS_LoadAASFile(filename: *mut c_char, aasworld: &mut AasWo
     //open the file
     let length = botimport().FS_FOpenFile(filename, &mut fp, FS_READ);
     if fp == 0 {
-        AAS_Error!(c"can't open %s\n".as_ptr(), filename);
+        AAS_Error!(c"can't open %s\n", filename);
         return BLERR_CANNOTOPENAASFILE;
     }
     let mut file = vec![0u8; length.max(0) as usize];
-    botimport().FS_Read(file.as_mut_ptr() as *mut c_void, length.max(0), fp);
+    botimport().FS_Read(&mut file, fp);
     botimport().FS_FCloseFile(fp);
     //read the header (zeroed past a short file)
-    let mut header: aas_header_t = std::mem::zeroed();
-    let n = file.len().min(size_of::<aas_header_t>());
-    std::ptr::copy_nonoverlapping(file.as_ptr(), &mut header as *mut _ as *mut u8, n);
+    let mut hbytes = [0u8; size_of::<aas_header_t>()];
+    let n = file.len().min(hbytes.len());
+    hbytes[..n].copy_from_slice(&file[..n]);
+    let mut header = aas_header_t::default();
+    q3zero::copy_into(std::slice::from_mut(&mut header), &hbytes);
     //check header identification
     if header.ident != AASID {
-        AAS_Error!(c"%s is not an AAS file\n".as_ptr(), filename);
+        AAS_Error!(c"%s is not an AAS file\n", filename);
         return BLERR_WRONGAASFILEID;
     }
     //check the version
     //
     if header.version != AASVERSION_OLD && header.version != AASVERSION {
-        AAS_Error!(c"aas file %s is version %i, not %i\n".as_ptr(), filename, header.version, AASVERSION);
+        AAS_Error!(c"aas file %s is version %i, not %i\n", filename, header.version, AASVERSION);
         return BLERR_WRONGAASFILEVERSION;
     }
     //
     if header.version == AASVERSION {
-        let bytes =
-            std::slice::from_raw_parts_mut(&mut header as *mut aas_header_t as *mut u8, size_of::<aas_header_t>());
-        AAS_DData(&mut bytes[8..]);
+        AAS_DData(&mut hbytes[8..]);
+        q3zero::copy_into(std::slice::from_mut(&mut header), &hbytes);
     }
     //
-    aasworld.bspchecksum = atoi(LibVarGetString(cs!("sv_mapChecksum")));
+    aasworld.bspchecksum = c_atoi(&LibVarGetString(c"sv_mapChecksum"));
     if header.bspchecksum != aasworld.bspchecksum {
-        AAS_Error!(c"aas file %s is out of date\n".as_ptr(), filename);
+        AAS_Error!(c"aas file %s is out of date\n", filename);
         return BLERR_WRONGAASFILEVERSION;
     }
     //load the lumps
     if !load_lumps(&file, &header, aasworld) {
-        AAS_Error!(c"aas file %s has a lump past the end of the file or of a funny size\n".as_ptr(), filename);
+        AAS_Error!(c"aas file %s has a lump past the end of the file or of a funny size\n", filename);
         AAS_DumpAASData(aasworld);
         return BLERR_CANNOTREADAASLUMP;
     }
     if let Err(e) = check_aas(aasworld) {
-        AAS_Error!(c"aas file %s %s\n".as_ptr(), filename, e.as_ptr());
+        AAS_Error!(c"aas file %s %s\n", filename, e);
         AAS_DumpAASData(aasworld);
         return BLERR_CANNOTREADAASLUMP;
     }

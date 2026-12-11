@@ -31,200 +31,186 @@
 // assignments the C makes and never reads, kept
 #![allow(unused_assignments)]
 
-use std::ffi::{c_char, c_int, c_long, c_ulong};
-use std::mem::{size_of, zeroed};
+use std::ffi::{c_char, c_int, c_long, c_ulong, CStr};
 
-use crate::l_memory::{FreeMemory, GetClearedMemory, GetMemory};
 use crate::l_script::*;
 use crate::ldouble::LongDouble;
 use crate::shared::*;
 
 const MAX_DEFINEPARMS: usize = 128;
-const DEFINEHASHSIZE: usize = 1024;
+pub(crate) const DEFINEHASHSIZE: usize = 1024;
 const MAX_PATH: usize = MAX_QPATH;
 const MAX_TOKEN_U: usize = MAX_TOKEN as usize;
 const PATHSEPERATOR_CHAR: c_char = b'/' as c_char;
+pub(crate) const MAX_SOURCEFILES: usize = 64;
 
-/// l_precomp.c's globals: the subsystem's state, taken from
-/// [`PRECOMP`] by its entry points and passed down as the last parameter.
+/// l_precomp.c's globals (`BotLibState::precomp`), with l_script.c's
+/// `basefolder` (set by PC_SetBaseFolder before each LoadSourceFile; a
+/// source keeps the one it was loaded with for its #includes).
 pub struct Precomp {
-    /// list with global defines added to every source loaded
-    pub globaldefines: *mut define_t,
-    pub sourceFiles: [*mut source_t; MAX_SOURCEFILES],
+    /// global defines added to every source loaded, in the C's list order
+    pub globaldefines: Vec<define_t>,
+    /// the handles' sources (PC_LoadSourceHandle): slot = handle (0 unused)
+    pub sourceFiles: [Option<Box<source_t>>; MAX_SOURCEFILES],
+    pub basefolder: [c_char; MAX_QPATH],
 }
 
 impl Precomp {
     pub const fn new() -> Self {
-        Precomp { globaldefines: null_mut(), sourceFiles: [null_mut(); MAX_SOURCEFILES] }
+        Precomp { globaldefines: Vec::new(), sourceFiles: [const { None }; MAX_SOURCEFILES], basefolder: [0; MAX_QPATH] }
     }
 }
 
-pub static PRECOMP: q3shared::global::Global<Precomp> = q3shared::global::Global::new(Precomp::new());
-
-extern "C-unwind" {
-    fn time(t: *mut c_long) -> c_long;
-    fn ctime(t: *const c_long) -> *mut c_char;
-    fn strncat(d: *mut c_char, s: *const c_char, n: usize) -> *mut c_char;
-}
+// __DATE__/__TIME__: shared::c_ctime_now (time + ctime)
 
 /// `SourceError`'s print, of the text `SourceError!` formatted
-pub(crate) unsafe fn source_error(source: *mut source_t, text: *const c_char) {
-    bprint!(
-        PRT_ERROR,
-        "file %s, line %d: %s\n",
-        (*(*source).scriptstack).filename.as_ptr(),
-        (*(*source).scriptstack).line,
-        text
-    );
+pub(crate) fn source_error(source: &source_t, text: &CStr) {
+    let (filename, line) = file_and_line(source);
+    bprint!(PRT_ERROR, "file %s, line %d: %s\n", filename, line, text);
 }
 
 /// `SourceWarning`'s print, of the text `SourceWarning!` formatted
-pub(crate) unsafe fn source_warning(source: *mut source_t, text: *const c_char) {
-    bprint!(
-        PRT_WARNING,
-        "file %s, line %d: %s\n",
-        (*(*source).scriptstack).filename.as_ptr(),
-        (*(*source).scriptstack).line,
-        text
-    );
+pub(crate) fn source_warning(source: &source_t, text: &CStr) {
+    let (filename, line) = file_and_line(source);
+    bprint!(PRT_WARNING, "file %s, line %d: %s\n", filename, line, text);
 }
 
-#[inline]
-unsafe fn streq(a: *const c_char, b: &std::ffi::CStr) -> bool {
-    strcmp(a, b.as_ptr()) == 0
-}
-
-/// strcat into a buffer of `size` bytes, cut at the end of the buffer
-unsafe fn strcat_bounded(dest: *mut c_char, src: *const c_char, size: usize) {
-    let len = strlen(dest);
-    if len + 1 < size {
-        strcpy_bounded(dest.add(len), src, size - len);
+/// the name and line of the script a source reads from now
+fn file_and_line(source: &source_t) -> ([c_char; 1024], c_int) {
+    match source.scriptstack.last() {
+        Some(s) => (s.filename, s.line),
+        None => ([0; 1024], 0),
     }
 }
 
-pub(crate) unsafe fn PC_PushIndent(source: *mut source_t, type_: c_int, skip: c_int) {
-    let indent = GetMemory(size_of::<indent_t>() as c_ulong) as *mut indent_t;
-    (*indent).type_ = type_;
-    (*indent).script = (*source).scriptstack;
-    (*indent).skip = (skip != 0) as c_int;
-    (*source).skip += (*indent).skip;
-    (*indent).next = (*source).indentstack;
-    (*source).indentstack = indent;
+/// strlen of a buffer: up to its first NUL, or all of it
+fn strlen(s: &[c_char]) -> usize {
+    s.iter().position(|&c| c == 0).unwrap_or(s.len())
 }
 
-pub(crate) unsafe fn PC_PopIndent(source: *mut source_t, type_: *mut c_int, skip: *mut c_int) {
+/// the character at `i`, 0 past the end of the buffer
+fn at(s: &[c_char], i: usize) -> c_char {
+    s.get(i).copied().unwrap_or(0)
+}
+
+/// strcmp(a, b) == 0 of a NUL-terminated buffer
+fn streq(a: &[c_char], b: &CStr) -> bool {
+    cstr(a) == b
+}
+
+/// strcpy of `text` into a buffer (cut at its end)
+fn set_bytes(dest: &mut [c_char], text: &[u8]) {
+    let n = text.len().min(dest.len() - 1);
+    for i in 0..n {
+        dest[i] = text[i] as c_char;
+    }
+    dest[n] = 0;
+}
+
+/// strcat into a NUL-terminated buffer, cut at its end
+fn strcat_bounded(dest: &mut [c_char], src: &[c_char]) {
+    let len = strlen(dest);
+    if len + 1 < dest.len() {
+        strcpy_bounded(&mut dest[len..], src);
+    }
+}
+
+pub(crate) fn PC_PushIndent(source: &mut source_t, type_: c_int, skip: c_int) {
+    let indent = indent_t { type_, script: source.scriptstack.len(), skip: (skip != 0) as c_int };
+    source.skip += indent.skip;
+    source.indentstack.push(indent);
+}
+
+pub(crate) fn PC_PopIndent(source: &mut source_t, type_: &mut c_int, skip: &mut c_int) {
     *type_ = 0;
     *skip = 0;
 
-    let indent = (*source).indentstack;
-    if indent.is_null() {
+    let Some(indent) = source.indentstack.last().copied() else {
         return;
-    }
+    };
     //must be an indent from the current script
-    if (*(*source).indentstack).script != (*source).scriptstack {
+    if indent.script != source.scriptstack.len() {
         return;
     }
-    *type_ = (*indent).type_;
-    *skip = (*indent).skip;
-    (*source).indentstack = (*(*source).indentstack).next;
-    (*source).skip -= (*indent).skip;
-    FreeMemory(indent as _);
+    *type_ = indent.type_;
+    *skip = indent.skip;
+    source.indentstack.pop();
+    source.skip -= indent.skip;
 }
 
-pub(crate) unsafe fn PC_PushScript(source: *mut source_t, script: *mut script_t) {
-    let mut s = (*source).scriptstack;
-    while !s.is_null() {
-        if Q_stricmp((*s).filename.as_ptr(), (*script).filename.as_ptr()) == 0 {
-            SourceError!(source, c"%s recursively included".as_ptr(), (*script).filename.as_ptr());
+pub(crate) fn PC_PushScript(source: &mut source_t, script: Box<script_t>) {
+    for s in source.scriptstack.iter() {
+        if Q_stricmp(cstr(&s.filename), cstr(&script.filename)) == 0 {
+            SourceError!(source, c"%s recursively included", cstr(&script.filename));
             return;
         }
-        s = (*s).next;
     }
     //push the script on the script stack
-    (*script).next = (*source).scriptstack;
-    (*source).scriptstack = script;
+    source.scriptstack.push(*script);
 }
 
-pub(crate) unsafe fn PC_CopyToken(token: *mut token_t) -> *mut token_t {
-    let t = GetMemory(size_of::<token_t>() as c_ulong) as *mut token_t;
-    if t.is_null() {
-        botimport().Error(c"out of token space\n");
-    }
-    *t = *token;
-    (*t).next = null_mut();
-    t
-}
-
-pub(crate) unsafe fn PC_FreeToken(token: *mut token_t) {
-    FreeMemory(token as _);
-}
-
-pub(crate) unsafe fn PC_ReadSourceToken(source: *mut source_t, token: *mut token_t) -> c_int {
+// PC_CopyToken: tokens are Copy
+// PC_FreeToken: dropping it
+pub(crate) fn PC_ReadSourceToken(source: &mut source_t, token: &mut token_t) -> c_int {
     let mut type_: c_int = 0;
     let mut skip: c_int = 0;
 
     //if there's no token already available
-    while (*source).tokens.is_null() {
+    while source.tokens.is_empty() {
+        let Some(script) = source.scriptstack.last_mut() else {
+            return qfalse;
+        };
         //if there's a token to read from the script
-        if PS_ReadToken((*source).scriptstack, token) != 0 {
+        if PS_ReadToken(script, token) != 0 {
             return qtrue;
         }
         //if at the end of the script
-        if EndOfScript((*source).scriptstack) != 0 {
+        if EndOfScript(script) != 0 {
             //remove all indents of the script
-            while !(*source).indentstack.is_null() && (*(*source).indentstack).script == (*source).scriptstack {
-                SourceWarning!(source, c"missing #endif".as_ptr());
+            while source.indentstack.last().is_some_and(|i| i.script == source.scriptstack.len()) {
+                SourceWarning!(source, c"missing #endif");
                 PC_PopIndent(source, &mut type_, &mut skip);
             }
         }
         //if this was the initial script
-        if (*(*source).scriptstack).next.is_null() {
+        if source.scriptstack.len() <= 1 {
             return qfalse;
         }
         //remove the script and return to the last one
-        let script = (*source).scriptstack;
-        (*source).scriptstack = (*(*source).scriptstack).next;
-        FreeScript(script);
+        source.scriptstack.pop();
     }
-    //copy the already available token
-    *token = *(*source).tokens;
-    //free the read token
-    let t = (*source).tokens;
-    (*source).tokens = (*(*source).tokens).next;
-    PC_FreeToken(t);
+    //copy the already available token and remove it from the list
+    if let Some(t) = source.tokens.pop() {
+        *token = t;
+    }
     qtrue
 }
 
-pub(crate) unsafe fn PC_UnreadSourceToken(source: *mut source_t, token: *mut token_t) -> c_int {
-    let t = PC_CopyToken(token);
-    (*t).next = (*source).tokens;
-    (*source).tokens = t;
+pub(crate) fn PC_UnreadSourceToken(source: &mut source_t, token: &token_t) -> c_int {
+    source.tokens.push(*token);
     qtrue
 }
 
-pub(crate) unsafe fn PC_ReadDefineParms(
-    source: *mut source_t,
-    define: *mut define_t,
-    parms: *mut *mut token_t,
-    maxparms: c_int,
-) -> c_int {
-    let mut token: token_t = zeroed();
+/// reads the define's arguments into `parms` (maxparms = its len), each a token list
+pub(crate) fn PC_ReadDefineParms(source: &mut source_t, define: &define_t, parms: &mut [Vec<token_t>]) -> c_int {
+    let maxparms = parms.len() as c_int;
+    let mut token = token_t::default();
 
     if PC_ReadSourceToken(source, &mut token) == 0 {
-        SourceError!(source, c"define %s missing parms".as_ptr(), (*define).name);
+        SourceError!(source, c"define %s missing parms", define.name);
         return qfalse;
     }
-    if (*define).numparms > maxparms {
-        SourceError!(source, c"define with more than %d parameters".as_ptr(), maxparms);
+    if define.numparms > maxparms {
+        SourceError!(source, c"define with more than %d parameters", maxparms);
         return qfalse;
     }
-    for i in 0..(*define).numparms.max(0) as usize {
-        *parms.add(i) = null_mut();
+    for i in 0..define.numparms.max(0) as usize {
+        parms[i].clear();
     }
     //if no leading "("
-    if !streq(token.string.as_ptr(), c"(") {
-        PC_UnreadSourceToken(source, &mut token);
-        SourceError!(source, c"define %s missing parms".as_ptr(), (*define).name);
+    if !streq(&token.string, c"(") {
+        PC_UnreadSourceToken(source, &token);
+        SourceError!(source, c"define %s missing parms", define.name);
         return qfalse;
     }
     //read the define parameters
@@ -233,51 +219,43 @@ pub(crate) unsafe fn PC_ReadDefineParms(
     let mut indent: c_int = 0;
     while done == 0 {
         if numparms >= maxparms {
-            SourceError!(source, c"define %s with too many parms".as_ptr(), (*define).name);
+            SourceError!(source, c"define %s with too many parms", define.name);
             return qfalse;
         }
-        if numparms >= (*define).numparms {
-            SourceWarning!(source, c"define %s has too many parms".as_ptr(), (*define).name);
+        if numparms >= define.numparms {
+            SourceWarning!(source, c"define %s has too many parms", define.name);
             return qfalse;
         }
-        *parms.add(numparms as usize) = null_mut();
+        parms[numparms as usize].clear();
         let mut lastcomma = 1;
-        let mut last: *mut token_t = null_mut();
         while done == 0 {
             if PC_ReadSourceToken(source, &mut token) == 0 {
-                SourceError!(source, c"define %s incomplete".as_ptr(), (*define).name);
+                SourceError!(source, c"define %s incomplete", define.name);
                 return qfalse;
             }
-            if streq(token.string.as_ptr(), c",") && indent <= 0 {
+            if streq(&token.string, c",") && indent <= 0 {
                 if lastcomma != 0 {
-                    SourceWarning!(source, c"too many comma's".as_ptr());
+                    SourceWarning!(source, c"too many comma's");
                 }
                 lastcomma = 1;
                 break;
             }
             lastcomma = 0;
-            if streq(token.string.as_ptr(), c"(") {
+            if streq(&token.string, c"(") {
                 indent += 1;
                 continue;
-            } else if streq(token.string.as_ptr(), c")") {
+            } else if streq(&token.string, c")") {
                 indent -= 1;
                 if indent <= 0 {
-                    if (*parms.add(((*define).numparms - 1) as usize)).is_null() {
-                        SourceWarning!(source, c"too few define parms".as_ptr());
+                    if parms[(define.numparms - 1) as usize].is_empty() {
+                        SourceWarning!(source, c"too few define parms");
                     }
                     done = 1;
                     break;
                 }
             }
-            if numparms < (*define).numparms {
-                let t = PC_CopyToken(&mut token);
-                (*t).next = null_mut();
-                if !last.is_null() {
-                    (*last).next = t;
-                } else {
-                    *parms.add(numparms as usize) = t;
-                }
-                last = t;
+            if numparms < define.numparms {
+                parms[numparms as usize].push(token);
             }
         }
         numparms += 1;
@@ -285,752 +263,578 @@ pub(crate) unsafe fn PC_ReadDefineParms(
     qtrue
 }
 
-pub(crate) unsafe fn PC_StringizeTokens(tokens: *mut token_t, token: *mut token_t) -> c_int {
-    (*token).type_ = TT_STRING;
-    (*token).whitespace_p = null_mut();
-    (*token).endwhitespace_p = null_mut();
-    (*token).string[0] = 0;
-    let s = (*token).string.as_mut_ptr();
-    strcat(s, c"\"".as_ptr());
-    let mut t = tokens;
-    while !t.is_null() {
-        strcat_bounded(s, (*t).string.as_ptr(), MAX_TOKEN_U);
-        t = (*t).next;
+pub(crate) fn PC_StringizeTokens(tokens: &[token_t], token: &mut token_t) -> c_int {
+    token.type_ = TT_STRING;
+    token.whitespace_p = 0;
+    token.endwhitespace_p = 0;
+    token.string[0] = 0;
+    strcat_bounded(&mut token.string, chars(c"\""));
+    for t in tokens {
+        strcat_bounded(&mut token.string, &t.string);
     }
-    strcat_bounded(s, c"\"".as_ptr(), MAX_TOKEN_U);
+    strcat_bounded(&mut token.string, chars(c"\""));
     qtrue
 }
 
-pub(crate) unsafe fn PC_MergeTokens(t1: *mut token_t, t2: *mut token_t) -> c_int {
+pub(crate) fn PC_MergeTokens(t1: &mut token_t, t2: &token_t) -> c_int {
     //merging of a name with a name or number
-    if (*t1).type_ == TT_NAME && ((*t2).type_ == TT_NAME || (*t2).type_ == TT_NUMBER) {
-        strcat_bounded((*t1).string.as_mut_ptr(), (*t2).string.as_ptr(), MAX_TOKEN_U);
+    if t1.type_ == TT_NAME && (t2.type_ == TT_NAME || t2.type_ == TT_NUMBER) {
+        strcat_bounded(&mut t1.string, &t2.string);
         return qtrue;
     }
     //merging of two strings
-    if (*t1).type_ == TT_STRING && (*t2).type_ == TT_STRING {
+    if t1.type_ == TT_STRING && t2.type_ == TT_STRING {
         //remove trailing double quote
-        let n = strlen((*t1).string.as_ptr());
-        (*t1).string[n - 1] = 0;
+        let n = strlen(&t1.string);
+        if n > 0 {
+            t1.string[n - 1] = 0;
+        }
         //concat without leading double quote
-        strcat_bounded((*t1).string.as_mut_ptr(), (*t2).string.as_ptr().add(1), MAX_TOKEN_U);
+        strcat_bounded(&mut t1.string, &t2.string[1..]);
         return qtrue;
     }
     //FIXME: merging of two number of the same sub type
     qfalse
 }
 
-pub(crate) unsafe fn PC_NameHash(name: *mut c_char) -> c_int {
+pub(crate) fn PC_NameHash(name: &[c_char]) -> c_int {
     let mut hash: c_int = 0;
     let mut i: c_int = 0;
-    while *name.add(i as usize) != 0 {
-        hash = hash.wrapping_add((*name.add(i as usize) as c_int).wrapping_mul(119 + i));
+    while at(name, i as usize) != 0 {
+        hash = hash.wrapping_add((at(name, i as usize) as c_int).wrapping_mul(119 + i));
         i += 1;
     }
     (hash ^ (hash >> 10) ^ (hash >> 20)) & (DEFINEHASHSIZE as c_int - 1)
 }
 
-pub(crate) unsafe fn PC_AddDefineToHash(define: *mut define_t, definehash: *mut *mut define_t) {
-    let hash = PC_NameHash((*define).name) as usize;
-    (*define).hashnext = *definehash.add(hash);
-    *definehash.add(hash) = define;
+/// puts the define at the head of its chain (last in the bucket's Vec)
+pub(crate) fn PC_AddDefineToHash(define: define_t, definehash: &mut [Vec<define_t>]) {
+    let hash = PC_NameHash(chars(&define.name)) as usize;
+    definehash[hash].push(define);
 }
 
-pub(crate) unsafe fn PC_FindHashedDefine(definehash: *mut *mut define_t, name: *mut c_char) -> *mut define_t {
+/// the newest define of that name: (bucket, index in it)
+pub(crate) fn PC_FindHashedDefine(definehash: &[Vec<define_t>], name: &[c_char]) -> Option<(usize, usize)> {
     let hash = PC_NameHash(name) as usize;
-    let mut d = *definehash.add(hash);
-    while !d.is_null() {
-        if strcmp((*d).name, name) == 0 {
-            return d;
-        }
-        d = (*d).hashnext;
-    }
-    null_mut()
+    let name = cstr(name);
+    definehash[hash].iter().rposition(|d| d.name.as_c_str() == name).map(|i| (hash, i))
 }
 
 /// if no parm found with the given name -1 is returned
-pub(crate) unsafe fn PC_FindDefineParm(define: *mut define_t, name: *mut c_char) -> c_int {
-    let mut i = 0;
-    let mut p = (*define).parms;
-    while !p.is_null() {
-        if strcmp((*p).string.as_ptr(), name) == 0 {
-            return i;
-        }
-        i += 1;
-        p = (*p).next;
+pub(crate) fn PC_FindDefineParm(define: &define_t, name: &[c_char]) -> c_int {
+    let name = cstr(name);
+    match define.parms.iter().position(|p| cstr(&p.string) == name) {
+        Some(i) => i as c_int,
+        None => -1,
     }
-    -1
 }
 
-pub(crate) unsafe fn PC_FreeDefine(define: *mut define_t) {
-    //free the define parameters
-    let mut t = (*define).parms;
-    while !t.is_null() {
-        let next = (*t).next;
-        PC_FreeToken(t);
-        t = next;
+// PC_FreeDefine: dropping it
+/// A new empty define of that name
+fn alloc_define(name: &[c_char]) -> define_t {
+    define_t {
+        name: cstr(name).to_owned(),
+        flags: 0,
+        builtin: 0,
+        numparms: 0,
+        parms: Vec::new(),
+        tokens: Vec::new(),
     }
-    //free the define tokens
-    t = (*define).tokens;
-    while !t.is_null() {
-        let next = (*t).next;
-        PC_FreeToken(t);
-        t = next;
-    }
-    //free the define
-    FreeMemory(define as _);
 }
 
-/// A define_t with its name after it in one block (memory from GetMemory,
-/// the struct cleared).
-unsafe fn alloc_define(name: *const c_char) -> *mut define_t {
-    let define = GetMemory((size_of::<define_t>() + strlen(name) + 1) as c_ulong) as *mut define_t;
-    memzero(define);
-    (*define).name = (define as *mut c_char).add(size_of::<define_t>());
-    strcpy((*define).name, name);
-    define
-}
-
-pub(crate) unsafe fn PC_ExpandBuiltinDefine(
-    source: *mut source_t,
-    deftoken: *mut token_t,
-    define: *mut define_t,
-    firsttoken: *mut *mut token_t,
-    lasttoken: *mut *mut token_t,
-) -> c_int {
-    let token = PC_CopyToken(deftoken);
-    let s = (*token).string.as_mut_ptr();
-    match (*define).builtin {
+/// the expansion (the C's firsttoken..lasttoken list), None for the C's 0
+pub(crate) fn PC_ExpandBuiltinDefine(source: &mut source_t, deftoken: &token_t, define: &define_t) -> Option<Vec<token_t>> {
+    let mut token = *deftoken;
+    match define.builtin {
         BUILTIN_LINE => {
-            sprintf(s, c"%d".as_ptr(), (*deftoken).line);
-            (*token).intvalue = (*deftoken).line as c_long as c_ulong;
-            (*token).floatvalue = LongDouble::from_i64((*deftoken).line as i64);
-            (*token).type_ = TT_NUMBER;
-            (*token).subtype = TT_DECIMAL | TT_INTEGER;
-            *firsttoken = token;
-            *lasttoken = token;
+            set_bytes(&mut token.string, deftoken.line.to_string().as_bytes());
+            token.intvalue = deftoken.line as c_long as c_ulong;
+            token.floatvalue = LongDouble::from_i64(deftoken.line as i64);
+            token.type_ = TT_NUMBER;
+            token.subtype = TT_DECIMAL | TT_INTEGER;
+            Some(vec![token])
         }
         BUILTIN_FILE => {
-            strcpy(s, (*(*source).scriptstack).filename.as_ptr());
-            (*token).type_ = TT_NAME;
-            (*token).subtype = strlen(s) as c_int;
-            *firsttoken = token;
-            *lasttoken = token;
+            let name = source.scriptstack.last().map(|s| s.filename).unwrap_or([0; 1024]);
+            token.string = name;
+            token.type_ = TT_NAME;
+            token.subtype = strlen(&token.string) as c_int;
+            Some(vec![token])
         }
         BUILTIN_DATE => {
-            let t = time(null_mut());
-            let curtime = ctime(&t);
-            strcpy(s, c"\"".as_ptr());
-            strncat(s, curtime.add(4), 7);
-            strncat(s.add(7), curtime.add(20), 4);
-            strcat(s, c"\"".as_ptr());
-            (*token).type_ = TT_NAME;
-            (*token).subtype = strlen(s) as c_int;
-            *firsttoken = token;
-            *lasttoken = token;
+            let ct = c_ctime_now();
+            let b = ct.to_bytes();
+            let mut text = vec![b'"'];
+            text.extend(b.iter().skip(4).take(7));
+            text.extend(b.iter().skip(20).take(4));
+            text.push(b'"');
+            set_bytes(&mut token.string, &text);
+            token.type_ = TT_NAME;
+            token.subtype = strlen(&token.string) as c_int;
+            Some(vec![token])
         }
         BUILTIN_TIME => {
-            let t = time(null_mut());
-            let curtime = ctime(&t);
-            strcpy(s, c"\"".as_ptr());
-            strncat(s, curtime.add(11), 8);
-            strcat(s, c"\"".as_ptr());
-            (*token).type_ = TT_NAME;
-            (*token).subtype = strlen(s) as c_int;
-            *firsttoken = token;
-            *lasttoken = token;
+            let ct = c_ctime_now();
+            let b = ct.to_bytes();
+            let mut text = vec![b'"'];
+            text.extend(b.iter().skip(11).take(8));
+            text.push(b'"');
+            set_bytes(&mut token.string, &text);
+            token.type_ = TT_NAME;
+            token.subtype = strlen(&token.string) as c_int;
+            Some(vec![token])
         }
-        _ => {
-            *firsttoken = null_mut();
-            *lasttoken = null_mut();
-        }
+        _ => Some(Vec::new()),
     }
-    qtrue
 }
 
-pub(crate) unsafe fn PC_ExpandDefine(
-    source: *mut source_t,
-    deftoken: *mut token_t,
-    define: *mut define_t,
-    firsttoken: *mut *mut token_t,
-    lasttoken: *mut *mut token_t,
-) -> c_int {
-    let mut parms: [*mut token_t; MAX_DEFINEPARMS] = [null_mut(); MAX_DEFINEPARMS];
-    let mut token: token_t = zeroed();
+/// the expansion (the C's firsttoken..lasttoken list), None for the C's 0
+pub(crate) fn PC_ExpandDefine(source: &mut source_t, deftoken: &token_t, define: &define_t) -> Option<Vec<token_t>> {
+    let mut parms: [Vec<token_t>; MAX_DEFINEPARMS] = [const { Vec::new() }; MAX_DEFINEPARMS];
+    let mut token = token_t::default();
 
     //if it is a builtin define
-    if (*define).builtin != 0 {
-        return PC_ExpandBuiltinDefine(source, deftoken, define, firsttoken, lasttoken);
+    if define.builtin != 0 {
+        return PC_ExpandBuiltinDefine(source, deftoken, define);
     }
     //if the define has parameters
-    if (*define).numparms != 0 && PC_ReadDefineParms(source, define, parms.as_mut_ptr(), MAX_DEFINEPARMS as c_int) == 0
-    {
-        return qfalse;
+    if define.numparms != 0 && PC_ReadDefineParms(source, define, &mut parms) == 0 {
+        return None;
     }
-    //empty list at first
-    let mut first: *mut token_t = null_mut();
-    let mut last: *mut token_t = null_mut();
     //create a list with tokens of the expanded define
-    let mut dt = (*define).tokens;
-    while !dt.is_null() {
+    let mut list: Vec<token_t> = Vec::new();
+    let mut i = 0;
+    while i < define.tokens.len() {
+        let dt = &define.tokens[i];
         let mut parmnum: c_int = -1;
         //if the token is a name, it could be a define parameter
-        if (*dt).type_ == TT_NAME {
-            parmnum = PC_FindDefineParm(define, (*dt).string.as_mut_ptr());
+        if dt.type_ == TT_NAME {
+            parmnum = PC_FindDefineParm(define, &dt.string);
         }
         //if it is a define parameter
         if parmnum >= 0 {
-            let mut pt = parms[parmnum as usize];
-            while !pt.is_null() {
-                let t = PC_CopyToken(pt);
-                //add the token to the list
-                (*t).next = null_mut();
-                if !last.is_null() {
-                    (*last).next = t;
-                } else {
-                    first = t;
-                }
-                last = t;
-                pt = (*pt).next;
-            }
+            list.extend_from_slice(&parms[parmnum as usize]);
         } else {
-            let t;
             //if stringizing operator
-            if (*dt).string[0] == ch(b'#') && (*dt).string[1] == 0 {
+            if dt.string[0] == ch(b'#') && dt.string[1] == 0 {
                 //the stringizing operator must be followed by a define parameter
-                if !(*dt).next.is_null() {
-                    parmnum = PC_FindDefineParm(define, (*(*dt).next).string.as_mut_ptr());
-                } else {
-                    parmnum = -1;
-                }
+                parmnum = match define.tokens.get(i + 1) {
+                    Some(next) => PC_FindDefineParm(define, &next.string),
+                    None => -1,
+                };
                 if parmnum >= 0 {
                     //step over the stringizing operator
-                    dt = (*dt).next;
+                    i += 1;
                     //stringize the define parameter tokens
-                    if PC_StringizeTokens(parms[parmnum as usize], &mut token) == 0 {
-                        SourceError!(source, c"can't stringize tokens".as_ptr());
-                        return qfalse;
+                    if PC_StringizeTokens(&parms[parmnum as usize], &mut token) == 0 {
+                        SourceError!(source, c"can't stringize tokens");
+                        return None;
                     }
-                    t = PC_CopyToken(&mut token);
+                    list.push(token);
                 } else {
-                    SourceWarning!(source, c"stringizing operator without define parameter".as_ptr());
-                    dt = (*dt).next;
+                    SourceWarning!(source, c"stringizing operator without define parameter");
+                    i += 1;
                     continue;
                 }
             } else {
-                t = PC_CopyToken(dt);
+                list.push(*dt);
             }
-            //add the token to the list
-            (*t).next = null_mut();
-            if !last.is_null() {
-                (*last).next = t;
-            } else {
-                first = t;
-            }
-            last = t;
         }
-        dt = (*dt).next;
+        i += 1;
     }
     //check for the merging operator
-    let mut t = first;
-    while !t.is_null() {
-        if !(*t).next.is_null() {
+    let mut i = 0;
+    while i < list.len() {
+        if let Some(next) = list.get(i + 1) {
             //if the merging operator
-            if (*(*t).next).string[0] == ch(b'#') && (*(*t).next).string[1] == ch(b'#') {
-                let t1 = t;
-                let t2 = (*(*t).next).next;
-                if !t2.is_null() {
-                    if PC_MergeTokens(t1, t2) == 0 {
-                        SourceError!(
-                            source,
-                            c"can't merge %s with %s".as_ptr(),
-                            (*t1).string.as_ptr(),
-                            (*t2).string.as_ptr(),
-                        );
-                        return qfalse;
+            if next.string[0] == ch(b'#') && next.string[1] == ch(b'#') {
+                if let Some(t2) = list.get(i + 2).copied() {
+                    if PC_MergeTokens(&mut list[i], &t2) == 0 {
+                        SourceError!(source, c"can't merge %s with %s", list[i].string, t2.string);
+                        return None;
                     }
-                    PC_FreeToken((*t1).next);
-                    (*t1).next = (*t2).next;
-                    if t2 == last {
-                        last = t1;
-                    }
-                    PC_FreeToken(t2);
+                    list.remove(i + 1);
+                    list.remove(i + 1);
                     continue;
                 }
             }
         }
-        t = (*t).next;
+        i += 1;
     }
-    //store the first and last token of the list
-    *firsttoken = first;
-    *lasttoken = last;
-    //free all the parameter tokens
-    for i in 0..(*define).numparms.max(0) as usize {
-        let mut pt = parms[i];
-        while !pt.is_null() {
-            let nextpt = (*pt).next;
-            PC_FreeToken(pt);
-            pt = nextpt;
+    Some(list)
+}
+
+pub(crate) fn PC_ExpandDefineIntoSource(source: &mut source_t, deftoken: &token_t, define: &define_t) -> c_int {
+    match PC_ExpandDefine(source, deftoken, define) {
+        Some(list) if !list.is_empty() => {
+            //the first token of the expansion is read next
+            source.tokens.extend(list.into_iter().rev());
+            qtrue
         }
+        _ => qfalse,
     }
-    qtrue
 }
 
-pub(crate) unsafe fn PC_ExpandDefineIntoSource(
-    source: *mut source_t,
-    deftoken: *mut token_t,
-    define: *mut define_t,
-) -> c_int {
-    let mut firsttoken: *mut token_t = null_mut();
-    let mut lasttoken: *mut token_t = null_mut();
-
-    if PC_ExpandDefine(source, deftoken, define, &mut firsttoken, &mut lasttoken) == 0 {
-        return qfalse;
-    }
-    if !firsttoken.is_null() && !lasttoken.is_null() {
-        (*lasttoken).next = (*source).tokens;
-        (*source).tokens = firsttoken;
-        return qtrue;
-    }
-    qfalse
+/// PC_ExpandDefineIntoSource of the define at `loc` in the source's own hash
+fn expand_found(source: &mut source_t, deftoken: &token_t, loc: (usize, usize)) -> c_int {
+    // the expansion reads the source's tokens, never its defines
+    let hash = std::mem::take(&mut source.definehash);
+    let r = PC_ExpandDefineIntoSource(source, deftoken, &hash[loc.0][loc.1]);
+    source.definehash = hash;
+    r
 }
 
-pub(crate) unsafe fn PC_ConvertPath(path: *mut c_char) {
+pub(crate) fn PC_ConvertPath(path: &mut [c_char]) {
+    let sep = |c: c_char| c == ch(b'\\') || c == ch(b'/');
     //remove double path seperators
-    let mut ptr = path;
-    while *ptr != 0 {
-        if (*ptr == ch(b'\\') || *ptr == ch(b'/')) && (*ptr.add(1) == ch(b'\\') || *ptr.add(1) == ch(b'/')) {
-            std::ptr::copy(ptr.add(1), ptr, strlen(ptr));
+    let mut i = 0;
+    while at(path, i) != 0 {
+        if sep(path[i]) && sep(at(path, i + 1)) {
+            let n = strlen(&path[i..]);
+            let end = (i + 1 + n).min(path.len());
+            path.copy_within(i + 1..end, i);
         } else {
-            ptr = ptr.add(1);
+            i += 1;
         }
     }
     //set OS dependent path seperators
-    ptr = path;
-    while *ptr != 0 {
-        if *ptr == ch(b'/') || *ptr == ch(b'\\') {
-            *ptr = PATHSEPERATOR_CHAR;
+    for c in path.iter_mut() {
+        if *c == 0 {
+            break;
         }
-        ptr = ptr.add(1);
+        if sep(*c) {
+            *c = PATHSEPERATOR_CHAR;
+        }
     }
 }
 
-pub(crate) unsafe fn PC_Directive_include(source: *mut source_t) -> c_int {
-    let mut token: token_t = zeroed();
+pub(crate) fn PC_Directive_include(source: &mut source_t) -> c_int {
+    let mut token = token_t::default();
     let mut path = [0 as c_char; MAX_PATH];
     let script;
 
-    if (*source).skip > 0 {
+    if source.skip > 0 {
         return qtrue;
     }
     if PC_ReadSourceToken(source, &mut token) == 0 {
-        SourceError!(source, c"#include without file name".as_ptr());
+        SourceError!(source, c"#include without file name");
         return qfalse;
     }
     if token.linescrossed > 0 {
-        SourceError!(source, c"#include without file name".as_ptr());
+        SourceError!(source, c"#include without file name");
         return qfalse;
     }
     if token.type_ == TT_STRING {
-        StripDoubleQuotes(token.string.as_mut_ptr());
-        PC_ConvertPath(token.string.as_mut_ptr());
-        let mut s = LoadScriptFile(token.string.as_ptr());
-        if s.is_null() {
-            strcpy_bounded(path.as_mut_ptr(), (*source).includepath.as_ptr(), MAX_PATH);
-            strcat_bounded(path.as_mut_ptr(), token.string.as_ptr(), MAX_PATH);
-            s = LoadScriptFile(path.as_ptr());
+        StripDoubleQuotes(&mut token.string);
+        PC_ConvertPath(&mut token.string);
+        let mut s = LoadScriptFile(cstr(&token.string), &source.basefolder);
+        if s.is_none() {
+            strcpy_bounded(&mut path, &source.includepath);
+            strcat_bounded(&mut path, &token.string);
+            s = LoadScriptFile(cstr(&path), &source.basefolder);
         }
         script = s;
     } else if token.type_ == TT_PUNCTUATION && token.string[0] == ch(b'<') {
-        strcpy_bounded(path.as_mut_ptr(), (*source).includepath.as_ptr(), MAX_PATH);
+        strcpy_bounded(&mut path, &source.includepath);
         while PC_ReadSourceToken(source, &mut token) != 0 {
             if token.linescrossed > 0 {
-                PC_UnreadSourceToken(source, &mut token);
+                PC_UnreadSourceToken(source, &token);
                 break;
             }
             if token.type_ == TT_PUNCTUATION && token.string[0] == ch(b'>') {
                 break;
             }
-            strcat_bounded(path.as_mut_ptr(), token.string.as_ptr(), MAX_PATH);
+            strcat_bounded(&mut path, &token.string);
         }
         if token.string[0] != ch(b'>') {
-            SourceWarning!(source, c"#include missing trailing >".as_ptr());
+            SourceWarning!(source, c"#include missing trailing >");
         }
-        if strlen(path.as_ptr()) == 0 {
-            SourceError!(source, c"#include without file name between < >".as_ptr());
+        if strlen(&path) == 0 {
+            SourceError!(source, c"#include without file name between < >");
             return qfalse;
         }
-        PC_ConvertPath(path.as_mut_ptr());
-        script = LoadScriptFile(path.as_ptr());
+        PC_ConvertPath(&mut path);
+        script = LoadScriptFile(cstr(&path), &source.basefolder);
     } else {
-        SourceError!(source, c"#include without file name".as_ptr());
+        SourceError!(source, c"#include without file name");
         return qfalse;
     }
-    if script.is_null() {
-        SourceError!(source, c"file %s not found".as_ptr(), path.as_ptr());
+    let Some(script) = script else {
+        SourceError!(source, c"file %s not found", path);
         return qfalse;
-    }
+    };
     PC_PushScript(source, script);
     qtrue
 }
 
 /// reads a token from the current line, continues reading on the next
 /// line only if a backslash '\' is encountered.
-pub(crate) unsafe fn PC_ReadLine(source: *mut source_t, token: *mut token_t) -> c_int {
+pub(crate) fn PC_ReadLine(source: &mut source_t, token: &mut token_t) -> c_int {
     let mut crossline = 0;
     loop {
         if PC_ReadSourceToken(source, token) == 0 {
             return qfalse;
         }
-        if (*token).linescrossed > crossline {
+        if token.linescrossed > crossline {
             PC_UnreadSourceToken(source, token);
             return qfalse;
         }
         crossline = 1;
-        if !streq((*token).string.as_ptr(), c"\\") {
+        if !streq(&token.string, c"\\") {
             break;
         }
     }
     qtrue
 }
 
-pub(crate) unsafe fn PC_WhiteSpaceBeforeToken(token: *mut token_t) -> c_int {
-    ((*token).endwhitespace_p.offset_from((*token).whitespace_p) > 0) as c_int
+pub(crate) fn PC_WhiteSpaceBeforeToken(token: &token_t) -> c_int {
+    (token.endwhitespace_p > token.whitespace_p) as c_int
 }
 
-pub(crate) unsafe fn PC_ClearTokenWhiteSpace(token: *mut token_t) {
-    (*token).whitespace_p = null_mut();
-    (*token).endwhitespace_p = null_mut();
-    (*token).linescrossed = 0;
+pub(crate) fn PC_ClearTokenWhiteSpace(token: &mut token_t) {
+    token.whitespace_p = 0;
+    token.endwhitespace_p = 0;
+    token.linescrossed = 0;
 }
 
-pub(crate) unsafe fn PC_Directive_undef(source: *mut source_t) -> c_int {
-    let mut token: token_t = zeroed();
+pub(crate) fn PC_Directive_undef(source: &mut source_t) -> c_int {
+    let mut token = token_t::default();
 
-    if (*source).skip > 0 {
+    if source.skip > 0 {
         return qtrue;
     }
     if PC_ReadLine(source, &mut token) == 0 {
-        SourceError!(source, c"undef without name".as_ptr());
+        SourceError!(source, c"undef without name");
         return qfalse;
     }
     if token.type_ != TT_NAME {
-        PC_UnreadSourceToken(source, &mut token);
-        SourceError!(source, c"expected name, found %s".as_ptr(), token.string.as_ptr());
+        PC_UnreadSourceToken(source, &token);
+        SourceError!(source, c"expected name, found %s", token.string);
         return qfalse;
     }
-    let hash = PC_NameHash(token.string.as_mut_ptr()) as usize;
-    let mut lastdefine: *mut define_t = null_mut();
-    let mut define = *(*source).definehash.add(hash);
-    while !define.is_null() {
-        if strcmp((*define).name, token.string.as_ptr()) == 0 {
-            if (*define).flags & DEFINE_FIXED != 0 {
-                SourceWarning!(source, c"can't undef %s".as_ptr(), token.string.as_ptr());
-            } else {
-                if !lastdefine.is_null() {
-                    (*lastdefine).hashnext = (*define).hashnext;
-                } else {
-                    *(*source).definehash.add(hash) = (*define).hashnext;
-                }
-                PC_FreeDefine(define);
-            }
-            break;
+    if let Some((hash, i)) = PC_FindHashedDefine(&source.definehash, &token.string) {
+        if source.definehash[hash][i].flags & DEFINE_FIXED != 0 {
+            SourceWarning!(source, c"can't undef %s", token.string);
+        } else {
+            source.definehash[hash].remove(i);
         }
-        lastdefine = define;
-        define = (*define).hashnext;
     }
     qtrue
 }
 
-pub(crate) unsafe fn PC_Directive_define(source: *mut source_t) -> c_int {
-    let mut token: token_t = zeroed();
+pub(crate) fn PC_Directive_define(source: &mut source_t) -> c_int {
+    let mut token = token_t::default();
 
-    if (*source).skip > 0 {
+    if source.skip > 0 {
         return qtrue;
     }
     if PC_ReadLine(source, &mut token) == 0 {
-        SourceError!(source, c"#define without name".as_ptr());
+        SourceError!(source, c"#define without name");
         return qfalse;
     }
     if token.type_ != TT_NAME {
-        PC_UnreadSourceToken(source, &mut token);
-        SourceError!(source, c"expected name after #define, found %s".as_ptr(), token.string.as_ptr());
+        PC_UnreadSourceToken(source, &token);
+        SourceError!(source, c"expected name after #define, found %s", token.string);
         return qfalse;
     }
     //check if the define already exists
-    let define = PC_FindHashedDefine((*source).definehash, token.string.as_mut_ptr());
-    if !define.is_null() {
-        if (*define).flags & DEFINE_FIXED != 0 {
-            SourceError!(source, c"can't redefine %s".as_ptr(), token.string.as_ptr());
+    if let Some((hash, i)) = PC_FindHashedDefine(&source.definehash, &token.string) {
+        if source.definehash[hash][i].flags & DEFINE_FIXED != 0 {
+            SourceError!(source, c"can't redefine %s", token.string);
             return qfalse;
         }
-        SourceWarning!(source, c"redefinition of %s".as_ptr(), token.string.as_ptr());
+        SourceWarning!(source, c"redefinition of %s", token.string);
         //unread the define name before executing the #undef directive
-        PC_UnreadSourceToken(source, &mut token);
+        PC_UnreadSourceToken(source, &token);
         if PC_Directive_undef(source) == 0 {
             return qfalse;
         }
-        //if the define was not removed (define->flags & DEFINE_FIXED)
-        PC_FindHashedDefine((*source).definehash, token.string.as_mut_ptr());
     }
-    //allocate define
-    let define = alloc_define(token.string.as_ptr());
-    //add the define to the source
-    PC_AddDefineToHash(define, (*source).definehash);
+    //allocate define; it is in the source's hash from here on (also when
+    //the directive fails further down, as in the C)
+    let mut define = alloc_define(&token.string);
+    let r = define_body(source, &mut define, &mut token);
+    PC_AddDefineToHash(define, &mut source.definehash);
+    r
+}
+
+/// PC_Directive_define after the define is allocated and added to the source
+fn define_body(source: &mut source_t, define: &mut define_t, token: &mut token_t) -> c_int {
     //if nothing is defined, just return
-    if PC_ReadLine(source, &mut token) == 0 {
+    if PC_ReadLine(source, token) == 0 {
         return qtrue;
     }
     //if it is a define with parameters
-    if PC_WhiteSpaceBeforeToken(&mut token) == 0 && streq(token.string.as_ptr(), c"(") {
+    if PC_WhiteSpaceBeforeToken(token) == 0 && streq(&token.string, c"(") {
         //read the define parameters
-        let mut last: *mut token_t = null_mut();
-        if PC_CheckTokenString(source, cs!(")")) == 0 {
+        if PC_CheckTokenString(source, c")") == 0 {
             loop {
-                if PC_ReadLine(source, &mut token) == 0 {
-                    SourceError!(source, c"expected define parameter".as_ptr());
+                if PC_ReadLine(source, token) == 0 {
+                    SourceError!(source, c"expected define parameter");
                     return qfalse;
                 }
                 //if it isn't a name
                 if token.type_ != TT_NAME {
-                    SourceError!(source, c"invalid define parameter".as_ptr());
+                    SourceError!(source, c"invalid define parameter");
                     return qfalse;
                 }
-                if PC_FindDefineParm(define, token.string.as_mut_ptr()) >= 0 {
-                    SourceError!(source, c"two the same define parameters".as_ptr());
+                if PC_FindDefineParm(define, &token.string) >= 0 {
+                    SourceError!(source, c"two the same define parameters");
                     return qfalse;
                 }
                 //add the define parm
-                let t = PC_CopyToken(&mut token);
-                PC_ClearTokenWhiteSpace(t);
-                (*t).next = null_mut();
-                if !last.is_null() {
-                    (*last).next = t;
-                } else {
-                    (*define).parms = t;
-                }
-                last = t;
-                (*define).numparms += 1;
+                let mut t = *token;
+                PC_ClearTokenWhiteSpace(&mut t);
+                define.parms.push(t);
+                define.numparms += 1;
                 //read next token
-                if PC_ReadLine(source, &mut token) == 0 {
-                    SourceError!(source, c"define parameters not terminated".as_ptr());
+                if PC_ReadLine(source, token) == 0 {
+                    SourceError!(source, c"define parameters not terminated");
                     return qfalse;
                 }
-                if streq(token.string.as_ptr(), c")") {
+                if streq(&token.string, c")") {
                     break;
                 }
                 //then it must be a comma
-                if !streq(token.string.as_ptr(), c",") {
-                    SourceError!(source, c"define not terminated".as_ptr());
+                if !streq(&token.string, c",") {
+                    SourceError!(source, c"define not terminated");
                     return qfalse;
                 }
             }
         }
-        if PC_ReadLine(source, &mut token) == 0 {
+        if PC_ReadLine(source, token) == 0 {
             return qtrue;
         }
     }
     //read the defined stuff
-    let mut last: *mut token_t = null_mut();
     loop {
-        let t = PC_CopyToken(&mut token);
-        if (*t).type_ == TT_NAME && strcmp((*t).string.as_ptr(), (*define).name) == 0 {
-            SourceError!(source, c"recursive define (removed recursion)".as_ptr());
+        let mut t = *token;
+        if t.type_ == TT_NAME && cstr(&t.string) == define.name.as_c_str() {
+            SourceError!(source, c"recursive define (removed recursion)");
         } else {
-            PC_ClearTokenWhiteSpace(t);
-            (*t).next = null_mut();
-            if !last.is_null() {
-                (*last).next = t;
-            } else {
-                (*define).tokens = t;
-            }
-            last = t;
+            PC_ClearTokenWhiteSpace(&mut t);
+            define.tokens.push(t);
         }
-        if PC_ReadLine(source, &mut token) == 0 {
+        if PC_ReadLine(source, token) == 0 {
             break;
         }
     }
-    if !last.is_null() {
+    if let (Some(first), Some(last)) = (define.tokens.first(), define.tokens.last()) {
         //check for merge operators at the beginning or end
-        if streq((*(*define).tokens).string.as_ptr(), c"##") || streq((*last).string.as_ptr(), c"##") {
-            SourceError!(source, c"define with misplaced ##".as_ptr());
+        if streq(&first.string, c"##") || streq(&last.string, c"##") {
+            SourceError!(source, c"define with misplaced ##");
             return qfalse;
         }
     }
     qtrue
 }
 
-pub(crate) unsafe fn PC_DefineFromString(string: *mut c_char) -> *mut define_t {
-    let mut src: source_t = zeroed();
+/// a source with nothing read yet over `script`
+fn empty_source(script: script_t, name: &CStr, basefolder: &[c_char; MAX_QPATH]) -> source_t {
+    let mut filename = [0 as c_char; 1024];
+    // strncpy(.., MAX_PATH) into the zeroed buffer
+    let n = chars(name).len().min(MAX_PATH);
+    filename[..n].copy_from_slice(&chars(name)[..n]);
+    source_t {
+        filename,
+        includepath: [0; 1024],
+        basefolder: *basefolder,
+        punctuations: &[],
+        scriptstack: vec![script],
+        tokens: Vec::new(),
+        definehash: std::iter::repeat_with(Vec::new).take(DEFINEHASHSIZE).collect(),
+        indentstack: Vec::new(),
+        skip: 0,
+        token: token_t::default(),
+    }
+}
 
-    let script = LoadScriptMemory(string, strlen(string) as c_int, cs!("*extern"));
+pub(crate) fn PC_DefineFromString(string: &CStr) -> Option<define_t> {
+    let script = LoadScriptMemory(chars(string), c"*extern");
     //create a new source
-    strncpy(src.filename.as_mut_ptr(), c"*extern".as_ptr(), MAX_PATH);
-    src.scriptstack = script;
-    src.definehash = GetClearedMemory((DEFINEHASHSIZE * size_of::<*mut define_t>()) as c_ulong) as *mut *mut define_t;
+    let mut src = empty_source(*script, c"*extern", &[0; MAX_QPATH]);
     //create a define from the source
     let res = PC_Directive_define(&mut src);
-    //free any tokens if left
-    let mut t = src.tokens;
-    while !t.is_null() {
-        src.tokens = (*src.tokens).next;
-        PC_FreeToken(t);
-        t = src.tokens;
-    }
-    let mut def: *mut define_t = null_mut();
-    for i in 0..DEFINEHASHSIZE {
-        if !(*src.definehash.add(i)).is_null() {
-            def = *src.definehash.add(i);
-            break;
-        }
-    }
-    FreeMemory(src.definehash as _);
-    FreeScript(script);
+    //the define the source got (the newest of the first chain with one)
+    let def = src.definehash.into_iter().find_map(|mut bucket| bucket.pop());
     //if the define was created succesfully
     if res > 0 {
         return def;
     }
-    //free the define is created
-    if !src.defines.is_null() {
-        PC_FreeDefine(def);
-    }
-    null_mut()
+    None
 }
 
 /// add a globals define that will be added to all opened sources
-pub(crate) unsafe fn pc_add_global_define(string: *mut c_char, precomp: &mut Precomp) -> c_int {
-    let define = PC_DefineFromString(string);
-    if define.is_null() {
+pub fn PC_AddGlobalDefine(string: &CStr, precomp: &mut Precomp) -> c_int {
+    let Some(define) = PC_DefineFromString(string) else {
         return qfalse;
-    }
-    (*define).next = precomp.globaldefines;
-    precomp.globaldefines = define;
+    };
+    precomp.globaldefines.insert(0, define);
     qtrue
 }
 
-/// `pc_add_global_define` with the state from its Global: an entry point to the subsystem
-pub unsafe fn PC_AddGlobalDefine(string: *mut c_char) -> c_int {
-    pc_add_global_define(string, crate::l_precomp::PRECOMP.get())
-}
-
 /// remove all globals defines
-pub(crate) unsafe fn pc_remove_all_global_defines(precomp: &mut Precomp) {
-    let mut define = precomp.globaldefines;
-    while !define.is_null() {
-        precomp.globaldefines = (*precomp.globaldefines).next;
-        PC_FreeDefine(define);
-        define = precomp.globaldefines;
+pub fn PC_RemoveAllGlobalDefines(precomp: &mut Precomp) {
+    precomp.globaldefines.clear();
+}
+
+// PC_CopyDefine: define_t::clone
+pub(crate) fn PC_AddGlobalDefinesToSource(source: &mut source_t, precomp: &Precomp) {
+    for define in precomp.globaldefines.iter() {
+        PC_AddDefineToHash(define.clone(), &mut source.definehash);
     }
 }
 
-/// `pc_remove_all_global_defines` with the state from its Global: an entry point to the subsystem
-pub unsafe fn PC_RemoveAllGlobalDefines() {
-    pc_remove_all_global_defines(crate::l_precomp::PRECOMP.get())
-}
-
-pub(crate) unsafe fn PC_CopyDefine(_source: *mut source_t, define: *mut define_t) -> *mut define_t {
-    let newdefine = GetMemory((size_of::<define_t>() + strlen((*define).name) + 1) as c_ulong) as *mut define_t;
-    //copy the define name
-    (*newdefine).name = (newdefine as *mut c_char).add(size_of::<define_t>());
-    strcpy((*newdefine).name, (*define).name);
-    (*newdefine).flags = (*define).flags;
-    (*newdefine).builtin = (*define).builtin;
-    (*newdefine).numparms = (*define).numparms;
-    //the define is not linked
-    (*newdefine).next = null_mut();
-    (*newdefine).hashnext = null_mut();
-    //copy the define tokens
-    (*newdefine).tokens = null_mut();
-    let mut lasttoken: *mut token_t = null_mut();
-    let mut token = (*define).tokens;
-    while !token.is_null() {
-        let newtoken = PC_CopyToken(token);
-        (*newtoken).next = null_mut();
-        if !lasttoken.is_null() {
-            (*lasttoken).next = newtoken;
-        } else {
-            (*newdefine).tokens = newtoken;
-        }
-        lasttoken = newtoken;
-        token = (*token).next;
-    }
-    //copy the define parameters
-    (*newdefine).parms = null_mut();
-    lasttoken = null_mut();
-    token = (*define).parms;
-    while !token.is_null() {
-        let newtoken = PC_CopyToken(token);
-        (*newtoken).next = null_mut();
-        if !lasttoken.is_null() {
-            (*lasttoken).next = newtoken;
-        } else {
-            (*newdefine).parms = newtoken;
-        }
-        lasttoken = newtoken;
-        token = (*token).next;
-    }
-    newdefine
-}
-
-pub(crate) unsafe fn PC_AddGlobalDefinesToSource(source: *mut source_t, precomp: &mut Precomp) {
-    let mut define = precomp.globaldefines;
-    while !define.is_null() {
-        let newdefine = PC_CopyDefine(source, define);
-        PC_AddDefineToHash(newdefine, (*source).definehash);
-        define = (*define).next;
-    }
-}
-
-pub(crate) unsafe fn PC_Directive_if_def(source: *mut source_t, type_: c_int) -> c_int {
-    let mut token: token_t = zeroed();
+pub(crate) fn PC_Directive_if_def(source: &mut source_t, type_: c_int) -> c_int {
+    let mut token = token_t::default();
 
     if PC_ReadLine(source, &mut token) == 0 {
-        SourceError!(source, c"#ifdef without name".as_ptr());
+        SourceError!(source, c"#ifdef without name");
         return qfalse;
     }
     if token.type_ != TT_NAME {
-        PC_UnreadSourceToken(source, &mut token);
-        SourceError!(source, c"expected name after #ifdef, found %s".as_ptr(), token.string.as_ptr());
+        PC_UnreadSourceToken(source, &token);
+        SourceError!(source, c"expected name after #ifdef, found %s", token.string);
         return qfalse;
     }
-    let d = PC_FindHashedDefine((*source).definehash, token.string.as_mut_ptr());
-    let skip = ((type_ == INDENT_IFDEF) == d.is_null()) as c_int;
+    let d = PC_FindHashedDefine(&source.definehash, &token.string);
+    let skip = ((type_ == INDENT_IFDEF) == d.is_none()) as c_int;
     PC_PushIndent(source, type_, skip);
     qtrue
 }
 
-pub(crate) unsafe fn PC_Directive_ifdef(source: *mut source_t) -> c_int {
+pub(crate) fn PC_Directive_ifdef(source: &mut source_t) -> c_int {
     PC_Directive_if_def(source, INDENT_IFDEF)
 }
 
-pub(crate) unsafe fn PC_Directive_ifndef(source: *mut source_t) -> c_int {
+pub(crate) fn PC_Directive_ifndef(source: &mut source_t) -> c_int {
     PC_Directive_if_def(source, INDENT_IFNDEF)
 }
 
-pub(crate) unsafe fn PC_Directive_else(source: *mut source_t) -> c_int {
+pub(crate) fn PC_Directive_else(source: &mut source_t) -> c_int {
     let mut type_: c_int = 0;
     let mut skip: c_int = 0;
 
     PC_PopIndent(source, &mut type_, &mut skip);
     if type_ == 0 {
-        SourceError!(source, c"misplaced #else".as_ptr());
+        SourceError!(source, c"misplaced #else");
         return qfalse;
     }
     if type_ == INDENT_ELSE {
-        SourceError!(source, c"#else after #else".as_ptr());
+        SourceError!(source, c"#else after #else");
         return qfalse;
     }
     PC_PushIndent(source, INDENT_ELSE, (skip == 0) as c_int);
     qtrue
 }
 
-pub(crate) unsafe fn PC_Directive_endif(source: *mut source_t) -> c_int {
+pub(crate) fn PC_Directive_endif(source: &mut source_t) -> c_int {
     let mut type_: c_int = 0;
     let mut skip: c_int = 0;
 
     PC_PopIndent(source, &mut type_, &mut skip);
     if type_ == 0 {
-        SourceError!(source, c"misplaced #endif".as_ptr());
+        SourceError!(source, c"misplaced #endif");
         return qfalse;
     }
     qtrue
@@ -1067,19 +871,18 @@ pub(crate) fn PC_OperatorPriority(op: c_int) -> c_int {
 const MAX_VALUES: usize = 64;
 const MAX_OPERATORS: usize = 64;
 
-pub(crate) unsafe fn PC_EvaluateTokens(
-    source: *mut source_t,
-    tokens: *mut token_t,
-    intvalue: *mut c_long,
-    floatvalue: *mut f64,
+pub(crate) fn PC_EvaluateTokens(
+    source: &mut source_t,
+    tokens: &[token_t],
+    mut intvalue: Option<&mut c_long>,
+    mut floatvalue: Option<&mut f64>,
     integer: c_int,
 ) -> c_int {
-    let mut o: *mut operator_t;
-    let mut firstoperator: *mut operator_t = null_mut();
-    let mut lastoperator: *mut operator_t = null_mut();
-    let mut v: *mut value_t = null_mut();
-    let mut firstvalue: *mut value_t = null_mut();
-    let mut lastvalue: *mut value_t = null_mut();
+    // the C's lists live in these heaps, linked by index
+    let mut firstoperator: Option<usize> = None;
+    let mut lastoperator: Option<usize> = None;
+    let mut firstvalue: Option<usize> = None;
+    let mut lastvalue: Option<usize> = None;
     let mut brace = 0;
     let mut parentheses: c_int = 0;
     let mut error = 0;
@@ -1089,79 +892,86 @@ pub(crate) unsafe fn PC_EvaluateTokens(
     let mut questmarkfloatvalue: f64;
     let mut gotquestmarkvalue;
 
-    let mut operator_heap: [operator_t; MAX_OPERATORS] = zeroed();
+    let mut operator_heap = [operator_t::default(); MAX_OPERATORS];
     let mut numoperators: usize = 0;
-    let mut value_heap: [value_t; MAX_VALUES] = zeroed();
+    let mut value_heap = [value_t::default(); MAX_VALUES];
     let mut numvalues: usize = 0;
 
-    if !intvalue.is_null() {
-        *intvalue = 0;
+    if let Some(i) = intvalue.as_deref_mut() {
+        *i = 0;
     }
-    if !floatvalue.is_null() {
-        *floatvalue = 0.0;
+    if let Some(f) = floatvalue.as_deref_mut() {
+        *f = 0.0;
     }
     // AllocValue: the C's macro breaks out of the enclosing switch
     macro_rules! alloc_value {
         () => {
             if numvalues >= MAX_VALUES {
-                SourceError!(source, c"out of value space\n".as_ptr());
+                SourceError!(source, c"out of value space\n");
                 error = 1;
                 None
             } else {
-                let p = value_heap.as_mut_ptr().add(numvalues);
                 numvalues += 1;
-                Some(p)
+                Some(numvalues - 1)
             }
         };
     }
-    let mut t = tokens;
-    while !t.is_null() {
+    // links a new value at the end of the value list
+    macro_rules! link_value {
+        ($v:expr, $int:expr, $float:expr) => {{
+            let v: usize = $v;
+            value_heap[v] = value_t {
+                intvalue: $int,
+                floatvalue: $float,
+                parentheses,
+                next: None,
+                prev: lastvalue,
+            };
+            if let Some(lv) = lastvalue {
+                value_heap[lv].next = Some(v);
+            } else {
+                firstvalue = Some(v);
+            }
+            lastvalue = Some(v);
+        }};
+    }
+    let mut ti = 0;
+    while ti < tokens.len() {
+        let t = &tokens[ti];
         'sw: {
-            match (*t).type_ {
+            match t.type_ {
                 TT_NAME => {
                     if lastwasvalue != 0 || negativevalue != 0 {
-                        SourceError!(source, c"syntax error in #if/#elif".as_ptr());
+                        SourceError!(source, c"syntax error in #if/#elif");
                         error = 1;
                         break 'sw;
                     }
-                    if !streq((*t).string.as_ptr(), c"defined") {
-                        SourceError!(source, c"undefined name %s in #if/#elif".as_ptr(), (*t).string.as_ptr());
+                    if !streq(&t.string, c"defined") {
+                        SourceError!(source, c"undefined name %s in #if/#elif", t.string);
                         error = 1;
                         break 'sw;
                     }
-                    t = (*t).next;
+                    ti += 1;
                     // a trailing "defined": the C reads through NULL here
-                    if !t.is_null() && streq((*t).string.as_ptr(), c"(") {
+                    if tokens.get(ti).is_some_and(|n| streq(&n.string, c"(")) {
                         brace = qtrue;
-                        t = (*t).next;
+                        ti += 1;
                     }
-                    if t.is_null() || (*t).type_ != TT_NAME {
-                        SourceError!(source, c"defined without name in #if/#elif".as_ptr());
+                    let Some(name) = tokens.get(ti).filter(|n| n.type_ == TT_NAME) else {
+                        SourceError!(source, c"defined without name in #if/#elif");
                         error = 1;
                         break 'sw;
-                    }
-                    let Some(nv) = alloc_value!() else { break 'sw };
-                    v = nv;
-                    if !PC_FindHashedDefine((*source).definehash, (*t).string.as_mut_ptr()).is_null() {
-                        (*v).intvalue = 1;
-                        (*v).floatvalue = 1.0;
+                    };
+                    let Some(v) = alloc_value!() else { break 'sw };
+                    if PC_FindHashedDefine(&source.definehash, &name.string).is_some() {
+                        link_value!(v, 1, 1.0);
                     } else {
-                        (*v).intvalue = 0;
-                        (*v).floatvalue = 0.0;
+                        link_value!(v, 0, 0.0);
                     }
-                    (*v).parentheses = parentheses;
-                    (*v).next = null_mut();
-                    (*v).prev = lastvalue;
-                    if !lastvalue.is_null() {
-                        (*lastvalue).next = v;
-                    } else {
-                        firstvalue = v;
-                    }
-                    lastvalue = v;
                     if brace != 0 {
-                        t = (*t).next;
-                        if t.is_null() || !streq((*t).string.as_ptr(), c")") {
-                            SourceError!(source, c"defined without ) in #if/#elif".as_ptr());
+                        ti += 1;
+                        if !tokens.get(ti).is_some_and(|n| streq(&n.string, c")")) {
+                            SourceError!(source, c"defined without ) in #if/#elif");
                             error = 1;
                             break 'sw;
                         }
@@ -1172,52 +982,40 @@ pub(crate) unsafe fn PC_EvaluateTokens(
                 }
                 TT_NUMBER => {
                     if lastwasvalue != 0 {
-                        SourceError!(source, c"syntax error in #if/#elif".as_ptr());
+                        SourceError!(source, c"syntax error in #if/#elif");
                         error = 1;
                         break 'sw;
                     }
-                    let Some(nv) = alloc_value!() else { break 'sw };
-                    v = nv;
+                    let Some(v) = alloc_value!() else { break 'sw };
                     if negativevalue != 0 {
-                        (*v).intvalue = ((*t).intvalue as c_int).wrapping_neg() as c_long;
-                        (*v).floatvalue = -(*t).floatvalue.to_f64();
+                        link_value!(v, (t.intvalue as c_int).wrapping_neg() as c_long, -t.floatvalue.to_f64());
                     } else {
-                        (*v).intvalue = (*t).intvalue as c_long;
-                        (*v).floatvalue = (*t).floatvalue.to_f64();
+                        link_value!(v, t.intvalue as c_long, t.floatvalue.to_f64());
                     }
-                    (*v).parentheses = parentheses;
-                    (*v).next = null_mut();
-                    (*v).prev = lastvalue;
-                    if !lastvalue.is_null() {
-                        (*lastvalue).next = v;
-                    } else {
-                        firstvalue = v;
-                    }
-                    lastvalue = v;
                     //last token was a value
                     lastwasvalue = 1;
                     negativevalue = 0;
                 }
                 TT_PUNCTUATION => {
                     if negativevalue != 0 {
-                        SourceError!(source, c"misplaced minus sign in #if/#elif".as_ptr());
+                        SourceError!(source, c"misplaced minus sign in #if/#elif");
                         error = 1;
                         break 'sw;
                     }
-                    if (*t).subtype == P_PARENTHESESOPEN {
+                    if t.subtype == P_PARENTHESESOPEN {
                         parentheses += 1;
                         break 'sw;
-                    } else if (*t).subtype == P_PARENTHESESCLOSE {
+                    } else if t.subtype == P_PARENTHESESCLOSE {
                         parentheses -= 1;
                         if parentheses < 0 {
-                            SourceError!(source, c"too many ) in #if/#elsif".as_ptr());
+                            SourceError!(source, c"too many ) in #if/#elsif");
                             error = 1;
                         }
                         break 'sw;
                     }
                     //check for invalid operators on floating point values
                     if integer == 0 {
-                        let s = (*t).subtype;
+                        let s = t.subtype;
                         if s == P_BIN_NOT
                             || s == P_MOD
                             || s == P_RSHIFT
@@ -1226,24 +1024,20 @@ pub(crate) unsafe fn PC_EvaluateTokens(
                             || s == P_BIN_OR
                             || s == P_BIN_XOR
                         {
-                            SourceError!(
-                                source,
-                                c"illigal operator %s on floating point operands\n".as_ptr(),
-                                (*t).string.as_ptr()
-                            );
+                            SourceError!(source, c"illigal operator %s on floating point operands\n", t.string);
                             error = 1;
                             break 'sw;
                         }
                     }
-                    match (*t).subtype {
+                    match t.subtype {
                         P_LOGIC_NOT | P_BIN_NOT => {
                             if lastwasvalue != 0 {
-                                SourceError!(source, c"! or ~ after value in #if/#elif".as_ptr());
+                                SourceError!(source, c"! or ~ after value in #if/#elif");
                                 error = 1;
                             }
                         }
                         P_INC | P_DEC => {
-                            SourceError!(source, c"++ or -- used in #if/#elif".as_ptr());
+                            SourceError!(source, c"++ or -- used in #if/#elif");
                         }
                         P_SUB if lastwasvalue == 0 => {
                             negativevalue = 1;
@@ -1252,43 +1046,41 @@ pub(crate) unsafe fn PC_EvaluateTokens(
                         | P_LOGIC_LEQ | P_LOGIC_EQ | P_LOGIC_UNEQ | P_LOGIC_GREATER | P_LOGIC_LESS | P_RSHIFT
                         | P_LSHIFT | P_BIN_AND | P_BIN_OR | P_BIN_XOR | P_COLON | P_QUESTIONMARK => {
                             if lastwasvalue == 0 {
-                                SourceError!(
-                                    source,
-                                    c"operator %s after operator in #if/#elif".as_ptr(),
-                                    (*t).string.as_ptr()
-                                );
+                                SourceError!(source, c"operator %s after operator in #if/#elif", t.string);
                                 error = 1;
                             }
                         }
                         _ => {
-                            SourceError!(source, c"invalid operator %s in #if/#elif".as_ptr(), (*t).string.as_ptr());
+                            SourceError!(source, c"invalid operator %s in #if/#elif", t.string);
                             error = 1;
                         }
                     }
                     if error == 0 && negativevalue == 0 {
                         if numoperators >= MAX_OPERATORS {
-                            SourceError!(source, c"out of operator space\n".as_ptr());
+                            SourceError!(source, c"out of operator space\n");
                             error = 1;
                             break 'sw;
                         }
-                        o = operator_heap.as_mut_ptr().add(numoperators);
+                        let o = numoperators;
                         numoperators += 1;
-                        (*o).operator = (*t).subtype;
-                        (*o).priority = PC_OperatorPriority((*t).subtype);
-                        (*o).parentheses = parentheses;
-                        (*o).next = null_mut();
-                        (*o).prev = lastoperator;
-                        if !lastoperator.is_null() {
-                            (*lastoperator).next = o;
+                        operator_heap[o] = operator_t {
+                            operator: t.subtype,
+                            priority: PC_OperatorPriority(t.subtype),
+                            parentheses,
+                            next: None,
+                            prev: lastoperator,
+                        };
+                        if let Some(lo) = lastoperator {
+                            operator_heap[lo].next = Some(o);
                         } else {
-                            firstoperator = o;
+                            firstoperator = Some(o);
                         }
-                        lastoperator = o;
+                        lastoperator = Some(o);
                         lastwasvalue = 0;
                     }
                 }
                 _ => {
-                    SourceError!(source, c"unknown %s in #if/#elif".as_ptr(), (*t).string.as_ptr());
+                    SourceError!(source, c"unknown %s in #if/#elif", t.string);
                     error = 1;
                 }
             }
@@ -1296,14 +1088,14 @@ pub(crate) unsafe fn PC_EvaluateTokens(
         if error != 0 {
             break;
         }
-        t = (*t).next;
+        ti += 1;
     }
     if error == 0 {
         if lastwasvalue == 0 {
-            SourceError!(source, c"trailing operator in #if/#elif".as_ptr());
+            SourceError!(source, c"trailing operator in #if/#elif");
             error = 1;
         } else if parentheses != 0 {
-            SourceError!(source, c"too many ( in #if/#elif".as_ptr());
+            SourceError!(source, c"too many ( in #if/#elif");
             error = 1;
         }
     }
@@ -1311,338 +1103,319 @@ pub(crate) unsafe fn PC_EvaluateTokens(
     questmarkintvalue = 0;
     questmarkfloatvalue = 0.0;
     //while there are operators
-    while error == 0 && !firstoperator.is_null() {
-        v = firstvalue;
-        o = firstoperator;
-        while !(*o).next.is_null() {
+    while error == 0 {
+        let Some(mut o) = firstoperator else { break };
+        let mut v = firstvalue;
+        while let Some(on) = operator_heap[o].next {
             //if the current operator is nested deeper in parentheses
             //than the next operator
-            if (*o).parentheses > (*(*o).next).parentheses {
+            if operator_heap[o].parentheses > operator_heap[on].parentheses {
                 break;
             }
             //if the current and next operator are nested equally deep in parentheses
-            if (*o).parentheses == (*(*o).next).parentheses {
+            if operator_heap[o].parentheses == operator_heap[on].parentheses {
                 //if the priority of the current operator is equal or higher
                 //than the priority of the next operator
-                if (*o).priority >= (*(*o).next).priority {
+                if operator_heap[o].priority >= operator_heap[on].priority {
                     break;
                 }
             }
             //if the arity of the operator isn't equal to 1
-            if (*o).operator != P_LOGIC_NOT && (*o).operator != P_BIN_NOT {
-                v = (*v).next;
+            if operator_heap[o].operator != P_LOGIC_NOT && operator_heap[o].operator != P_BIN_NOT {
+                v = v.and_then(|i| value_heap[i].next);
             }
             //if there's no value or no next value
-            if v.is_null() {
-                SourceError!(source, c"mising values in #if/#elif".as_ptr());
+            if v.is_none() {
+                SourceError!(source, c"mising values in #if/#elif");
                 error = 1;
                 break;
             }
-            o = (*o).next;
+            o = on;
         }
         if error != 0 {
             break;
         }
-        let v1 = v;
-        let v2 = (*v).next;
-        let unary = (*o).operator == P_LOGIC_NOT || (*o).operator == P_BIN_NOT;
+        let Some(v1) = v else {
+            SourceError!(source, c"mising values in #if/#elif");
+            error = 1;
+            break;
+        };
+        let v2 = value_heap[v1].next;
+        let op = operator_heap[o].operator;
+        let unary = op == P_LOGIC_NOT || op == P_BIN_NOT;
         // a binary operator without a second value: NULL in the C
-        if !unary && v2.is_null() {
-            SourceError!(source, c"mising values in #if/#elif".as_ptr());
+        if !unary && v2.is_none() {
+            SourceError!(source, c"mising values in #if/#elif");
             error = 1;
             break;
         }
+        let mut a = value_heap[v1];
+        let b2 = v2.map(|i| value_heap[i]).unwrap_or_default();
         let b = |x: bool| x as c_long;
         let bf = |x: bool| x as c_int as f64;
-        match (*o).operator {
+        match op {
             P_LOGIC_NOT => {
-                (*v1).intvalue = b((*v1).intvalue == 0);
-                (*v1).floatvalue = bf((*v1).floatvalue == 0.0);
+                a.intvalue = b(a.intvalue == 0);
+                a.floatvalue = bf(a.floatvalue == 0.0);
             }
             P_BIN_NOT => {
-                (*v1).intvalue = !(*v1).intvalue;
+                a.intvalue = !a.intvalue;
             }
             P_MUL => {
-                (*v1).intvalue = (*v1).intvalue.wrapping_mul((*v2).intvalue);
-                (*v1).floatvalue *= (*v2).floatvalue;
+                a.intvalue = a.intvalue.wrapping_mul(b2.intvalue);
+                a.floatvalue *= b2.floatvalue;
             }
             P_DIV => {
-                if (*v2).intvalue == 0 || (*v2).floatvalue == 0.0 {
-                    SourceError!(source, c"divide by zero in #if/#elif\n".as_ptr());
+                if b2.intvalue == 0 || b2.floatvalue == 0.0 {
+                    SourceError!(source, c"divide by zero in #if/#elif\n");
                     error = 1;
                 } else {
-                    (*v1).intvalue = (*v1).intvalue.wrapping_div((*v2).intvalue);
-                    (*v1).floatvalue /= (*v2).floatvalue;
+                    a.intvalue = a.intvalue.wrapping_div(b2.intvalue);
+                    a.floatvalue /= b2.floatvalue;
                 }
             }
             P_MOD => {
-                if (*v2).intvalue == 0 {
-                    SourceError!(source, c"divide by zero in #if/#elif\n".as_ptr());
+                if b2.intvalue == 0 {
+                    SourceError!(source, c"divide by zero in #if/#elif\n");
                     error = 1;
                 } else {
-                    (*v1).intvalue = (*v1).intvalue.wrapping_rem((*v2).intvalue);
+                    a.intvalue = a.intvalue.wrapping_rem(b2.intvalue);
                 }
             }
             P_ADD => {
-                (*v1).intvalue = (*v1).intvalue.wrapping_add((*v2).intvalue);
-                (*v1).floatvalue += (*v2).floatvalue;
+                a.intvalue = a.intvalue.wrapping_add(b2.intvalue);
+                a.floatvalue += b2.floatvalue;
             }
             P_SUB => {
-                (*v1).intvalue = (*v1).intvalue.wrapping_sub((*v2).intvalue);
-                (*v1).floatvalue -= (*v2).floatvalue;
+                a.intvalue = a.intvalue.wrapping_sub(b2.intvalue);
+                a.floatvalue -= b2.floatvalue;
             }
             P_LOGIC_AND => {
-                (*v1).intvalue = b((*v1).intvalue != 0 && (*v2).intvalue != 0);
-                (*v1).floatvalue = bf((*v1).floatvalue != 0.0 && (*v2).floatvalue != 0.0);
+                a.intvalue = b(a.intvalue != 0 && b2.intvalue != 0);
+                a.floatvalue = bf(a.floatvalue != 0.0 && b2.floatvalue != 0.0);
             }
             P_LOGIC_OR => {
-                (*v1).intvalue = b((*v1).intvalue != 0 || (*v2).intvalue != 0);
-                (*v1).floatvalue = bf((*v1).floatvalue != 0.0 || (*v2).floatvalue != 0.0);
+                a.intvalue = b(a.intvalue != 0 || b2.intvalue != 0);
+                a.floatvalue = bf(a.floatvalue != 0.0 || b2.floatvalue != 0.0);
             }
             P_LOGIC_GEQ => {
-                (*v1).intvalue = b((*v1).intvalue >= (*v2).intvalue);
-                (*v1).floatvalue = bf((*v1).floatvalue >= (*v2).floatvalue);
+                a.intvalue = b(a.intvalue >= b2.intvalue);
+                a.floatvalue = bf(a.floatvalue >= b2.floatvalue);
             }
             P_LOGIC_LEQ => {
-                (*v1).intvalue = b((*v1).intvalue <= (*v2).intvalue);
-                (*v1).floatvalue = bf((*v1).floatvalue <= (*v2).floatvalue);
+                a.intvalue = b(a.intvalue <= b2.intvalue);
+                a.floatvalue = bf(a.floatvalue <= b2.floatvalue);
             }
             P_LOGIC_EQ => {
-                (*v1).intvalue = b((*v1).intvalue == (*v2).intvalue);
-                (*v1).floatvalue = bf((*v1).floatvalue == (*v2).floatvalue);
+                a.intvalue = b(a.intvalue == b2.intvalue);
+                a.floatvalue = bf(a.floatvalue == b2.floatvalue);
             }
             P_LOGIC_UNEQ => {
-                (*v1).intvalue = b((*v1).intvalue != (*v2).intvalue);
-                (*v1).floatvalue = bf((*v1).floatvalue != (*v2).floatvalue);
+                a.intvalue = b(a.intvalue != b2.intvalue);
+                a.floatvalue = bf(a.floatvalue != b2.floatvalue);
             }
             P_LOGIC_GREATER => {
-                (*v1).intvalue = b((*v1).intvalue > (*v2).intvalue);
-                (*v1).floatvalue = bf((*v1).floatvalue > (*v2).floatvalue);
+                a.intvalue = b(a.intvalue > b2.intvalue);
+                a.floatvalue = bf(a.floatvalue > b2.floatvalue);
             }
             P_LOGIC_LESS => {
-                (*v1).intvalue = b((*v1).intvalue < (*v2).intvalue);
-                (*v1).floatvalue = bf((*v1).floatvalue < (*v2).floatvalue);
+                a.intvalue = b(a.intvalue < b2.intvalue);
+                a.floatvalue = bf(a.floatvalue < b2.floatvalue);
             }
             P_RSHIFT => {
-                (*v1).intvalue = (*v1).intvalue.wrapping_shr((*v2).intvalue as u32);
+                a.intvalue = a.intvalue.wrapping_shr(b2.intvalue as u32);
             }
             P_LSHIFT => {
-                (*v1).intvalue = (*v1).intvalue.wrapping_shl((*v2).intvalue as u32);
+                a.intvalue = a.intvalue.wrapping_shl(b2.intvalue as u32);
             }
             P_BIN_AND => {
-                (*v1).intvalue &= (*v2).intvalue;
+                a.intvalue &= b2.intvalue;
             }
             P_BIN_OR => {
-                (*v1).intvalue |= (*v2).intvalue;
+                a.intvalue |= b2.intvalue;
             }
             P_BIN_XOR => {
-                (*v1).intvalue ^= (*v2).intvalue;
+                a.intvalue ^= b2.intvalue;
             }
             P_COLON => {
                 if gotquestmarkvalue == 0 {
-                    SourceError!(source, c": without ? in #if/#elif".as_ptr());
+                    SourceError!(source, c": without ? in #if/#elif");
                     error = 1;
                 } else {
                     if integer != 0 {
                         if questmarkintvalue == 0 {
-                            (*v1).intvalue = (*v2).intvalue;
+                            a.intvalue = b2.intvalue;
                         }
                     } else if questmarkfloatvalue == 0.0 {
-                        (*v1).floatvalue = (*v2).floatvalue;
+                        a.floatvalue = b2.floatvalue;
                     }
                     gotquestmarkvalue = qfalse;
                 }
             }
             P_QUESTIONMARK => {
                 if gotquestmarkvalue != 0 {
-                    SourceError!(source, c"? after ? in #if/#elif".as_ptr());
+                    SourceError!(source, c"? after ? in #if/#elif");
                     error = 1;
                 } else {
-                    questmarkintvalue = (*v1).intvalue as c_int;
-                    questmarkfloatvalue = (*v1).floatvalue;
+                    questmarkintvalue = a.intvalue as c_int;
+                    questmarkfloatvalue = a.floatvalue;
                     gotquestmarkvalue = qtrue;
                 }
             }
             _ => {}
         }
+        value_heap[v1] = a;
         if error != 0 {
             break;
         }
         //if not an operator with arity 1
         if !unary {
             //remove the second value if not question mark operator
-            if (*o).operator != P_QUESTIONMARK {
-                v = (*v).next;
-            }
-            if !(*v).prev.is_null() {
-                (*(*v).prev).next = (*v).next;
+            let rm = if op != P_QUESTIONMARK { v2.unwrap_or(v1) } else { v1 };
+            let (prev, next) = (value_heap[rm].prev, value_heap[rm].next);
+            if let Some(p) = prev {
+                value_heap[p].next = next;
             } else {
-                firstvalue = (*v).next;
+                firstvalue = next;
             }
-            if !(*v).next.is_null() {
-                (*(*v).next).prev = (*v).prev;
+            if let Some(n) = next {
+                value_heap[n].prev = prev;
             } else {
-                lastvalue = (*v).prev;
+                lastvalue = prev;
             }
         }
         //remove the operator
-        if !(*o).prev.is_null() {
-            (*(*o).prev).next = (*o).next;
+        let (prev, next) = (operator_heap[o].prev, operator_heap[o].next);
+        if let Some(p) = prev {
+            operator_heap[p].next = next;
         } else {
-            firstoperator = (*o).next;
+            firstoperator = next;
         }
-        if !(*o).next.is_null() {
-            (*(*o).next).prev = (*o).prev;
+        if let Some(n) = next {
+            operator_heap[n].prev = prev;
         } else {
-            lastoperator = (*o).prev;
+            lastoperator = prev;
         }
     }
-    let _ = lastoperator;
-    let _ = lastvalue;
-    if !firstvalue.is_null() {
-        if !intvalue.is_null() {
-            *intvalue = (*firstvalue).intvalue;
+    if let Some(fv) = firstvalue {
+        if let Some(i) = intvalue.as_deref_mut() {
+            *i = value_heap[fv].intvalue;
         }
-        if !floatvalue.is_null() {
-            *floatvalue = (*firstvalue).floatvalue;
+        if let Some(f) = floatvalue.as_deref_mut() {
+            *f = value_heap[fv].floatvalue;
         }
     }
     if error == 0 {
         return qtrue;
     }
-    if !intvalue.is_null() {
-        *intvalue = 0;
+    if let Some(i) = intvalue.as_deref_mut() {
+        *i = 0;
     }
-    if !floatvalue.is_null() {
-        *floatvalue = 0.0;
+    if let Some(f) = floatvalue.as_deref_mut() {
+        *f = 0.0;
     }
     qfalse
 }
 
-/// Appends a copy of token to the list first..last.
-unsafe fn append_copy(token: *mut token_t, first: &mut *mut token_t, last: &mut *mut token_t) {
-    let t = PC_CopyToken(token);
-    (*t).next = null_mut();
-    if !(*last).is_null() {
-        (**last).next = t;
-    } else {
-        *first = t;
-    }
-    *last = t;
-}
-
-unsafe fn free_list(mut t: *mut token_t) {
-    while !t.is_null() {
-        let nexttoken = (*t).next;
-        PC_FreeToken(t);
-        t = nexttoken;
-    }
-}
-
-pub(crate) unsafe fn PC_Evaluate(
-    source: *mut source_t,
-    intvalue: *mut c_long,
-    floatvalue: *mut f64,
+pub(crate) fn PC_Evaluate(
+    source: &mut source_t,
+    mut intvalue: Option<&mut c_long>,
+    mut floatvalue: Option<&mut f64>,
     integer: c_int,
 ) -> c_int {
-    let mut token: token_t = zeroed();
+    let mut token = token_t::default();
     let mut defined = qfalse;
 
-    if !intvalue.is_null() {
-        *intvalue = 0;
+    if let Some(i) = intvalue.as_deref_mut() {
+        *i = 0;
     }
-    if !floatvalue.is_null() {
-        *floatvalue = 0.0;
+    if let Some(f) = floatvalue.as_deref_mut() {
+        *f = 0.0;
     }
     if PC_ReadLine(source, &mut token) == 0 {
-        SourceError!(source, c"no value after #if/#elif".as_ptr());
+        SourceError!(source, c"no value after #if/#elif");
         return qfalse;
     }
-    let mut firsttoken: *mut token_t = null_mut();
-    let mut lasttoken: *mut token_t = null_mut();
+    let mut list: Vec<token_t> = Vec::new();
     loop {
         //if the token is a name
         if token.type_ == TT_NAME {
             if defined != 0 {
                 defined = qfalse;
-                append_copy(&mut token, &mut firsttoken, &mut lasttoken);
-            } else if streq(token.string.as_ptr(), c"defined") {
+                list.push(token);
+            } else if streq(&token.string, c"defined") {
                 defined = qtrue;
-                append_copy(&mut token, &mut firsttoken, &mut lasttoken);
+                list.push(token);
             } else {
                 //then it must be a define
-                let define = PC_FindHashedDefine((*source).definehash, token.string.as_mut_ptr());
-                if define.is_null() {
-                    SourceError!(source, c"can't evaluate %s, not defined".as_ptr(), token.string.as_ptr());
+                let Some(loc) = PC_FindHashedDefine(&source.definehash, &token.string) else {
+                    SourceError!(source, c"can't evaluate %s, not defined", token.string);
                     return qfalse;
-                }
-                if PC_ExpandDefineIntoSource(source, &mut token, define) == 0 {
+                };
+                if expand_found(source, &token, loc) == 0 {
                     return qfalse;
                 }
             }
         }
         //if the token is a number or a punctuation
         else if token.type_ == TT_NUMBER || token.type_ == TT_PUNCTUATION {
-            append_copy(&mut token, &mut firsttoken, &mut lasttoken);
+            list.push(token);
         } else {
             //can't evaluate the token
-            SourceError!(source, c"can't evaluate %s".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"can't evaluate %s", token.string);
             return qfalse;
         }
         if PC_ReadLine(source, &mut token) == 0 {
             break;
         }
     }
-    if PC_EvaluateTokens(source, firsttoken, intvalue, floatvalue, integer) == 0 {
+    if PC_EvaluateTokens(source, &list, intvalue, floatvalue, integer) == 0 {
         return qfalse;
     }
-    free_list(firsttoken);
     qtrue
 }
 
-pub(crate) unsafe fn PC_DollarEvaluate(
-    source: *mut source_t,
-    intvalue: *mut c_long,
-    floatvalue: *mut f64,
+pub(crate) fn PC_DollarEvaluate(
+    source: &mut source_t,
+    mut intvalue: Option<&mut c_long>,
+    mut floatvalue: Option<&mut f64>,
     integer: c_int,
 ) -> c_int {
     let mut defined = qfalse;
-    let mut token: token_t = zeroed();
+    let mut token = token_t::default();
 
-    if !intvalue.is_null() {
-        *intvalue = 0;
+    if let Some(i) = intvalue.as_deref_mut() {
+        *i = 0;
     }
-    if !floatvalue.is_null() {
-        *floatvalue = 0.0;
+    if let Some(f) = floatvalue.as_deref_mut() {
+        *f = 0.0;
     }
     if PC_ReadSourceToken(source, &mut token) == 0 {
-        SourceError!(source, c"no leading ( after $evalint/$evalfloat".as_ptr());
+        SourceError!(source, c"no leading ( after $evalint/$evalfloat");
         return qfalse;
     }
     if PC_ReadSourceToken(source, &mut token) == 0 {
-        SourceError!(source, c"nothing to evaluate".as_ptr());
+        SourceError!(source, c"nothing to evaluate");
         return qfalse;
     }
     let mut indent = 1;
-    let mut firsttoken: *mut token_t = null_mut();
-    let mut lasttoken: *mut token_t = null_mut();
+    let mut list: Vec<token_t> = Vec::new();
     loop {
         //if the token is a name
         if token.type_ == TT_NAME {
             if defined != 0 {
                 defined = qfalse;
-                append_copy(&mut token, &mut firsttoken, &mut lasttoken);
-            } else if streq(token.string.as_ptr(), c"defined") {
+                list.push(token);
+            } else if streq(&token.string, c"defined") {
                 defined = qtrue;
-                append_copy(&mut token, &mut firsttoken, &mut lasttoken);
+                list.push(token);
             } else {
                 //then it must be a define
-                let define = PC_FindHashedDefine((*source).definehash, token.string.as_mut_ptr());
-                if define.is_null() {
-                    SourceError!(source, c"can't evaluate %s, not defined".as_ptr(), token.string.as_ptr());
+                let Some(loc) = PC_FindHashedDefine(&source.definehash, &token.string) else {
+                    SourceError!(source, c"can't evaluate %s, not defined", token.string);
                     return qfalse;
-                }
-                if PC_ExpandDefineIntoSource(source, &mut token, define) == 0 {
+                };
+                if expand_found(source, &token, loc) == 0 {
                     return qfalse;
                 }
             }
@@ -1657,34 +1430,33 @@ pub(crate) unsafe fn PC_DollarEvaluate(
             if indent <= 0 {
                 break;
             }
-            append_copy(&mut token, &mut firsttoken, &mut lasttoken);
+            list.push(token);
         } else {
             //can't evaluate the token
-            SourceError!(source, c"can't evaluate %s".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"can't evaluate %s", token.string);
             return qfalse;
         }
         if PC_ReadSourceToken(source, &mut token) == 0 {
             break;
         }
     }
-    if PC_EvaluateTokens(source, firsttoken, intvalue, floatvalue, integer) == 0 {
+    if PC_EvaluateTokens(source, &list, intvalue, floatvalue, integer) == 0 {
         return qfalse;
     }
-    free_list(firsttoken);
     qtrue
 }
 
-pub(crate) unsafe fn PC_Directive_elif(source: *mut source_t) -> c_int {
+pub(crate) fn PC_Directive_elif(source: &mut source_t) -> c_int {
     let mut value: c_long = 0;
     let mut type_: c_int = 0;
     let mut skip: c_int = 0;
 
     PC_PopIndent(source, &mut type_, &mut skip);
     if type_ == 0 || type_ == INDENT_ELSE {
-        SourceError!(source, c"misplaced #elif".as_ptr());
+        SourceError!(source, c"misplaced #elif");
         return qfalse;
     }
-    if PC_Evaluate(source, &mut value, null_mut(), qtrue) == 0 {
+    if PC_Evaluate(source, Some(&mut value), None, qtrue) == 0 {
         return qfalse;
     }
     skip = (value == 0) as c_int;
@@ -1692,10 +1464,10 @@ pub(crate) unsafe fn PC_Directive_elif(source: *mut source_t) -> c_int {
     qtrue
 }
 
-pub(crate) unsafe fn PC_Directive_if(source: *mut source_t) -> c_int {
+pub(crate) fn PC_Directive_if(source: &mut source_t) -> c_int {
     let mut value: c_long = 0;
 
-    if PC_Evaluate(source, &mut value, null_mut(), qtrue) == 0 {
+    if PC_Evaluate(source, Some(&mut value), None, qtrue) == 0 {
         return qfalse;
     }
     let skip = (value == 0) as c_int;
@@ -1703,89 +1475,86 @@ pub(crate) unsafe fn PC_Directive_if(source: *mut source_t) -> c_int {
     qtrue
 }
 
-pub(crate) unsafe fn PC_Directive_line(source: *mut source_t) -> c_int {
-    SourceError!(source, c"#line directive not supported".as_ptr());
+pub(crate) fn PC_Directive_line(source: &mut source_t) -> c_int {
+    SourceError!(source, c"#line directive not supported");
     qfalse
 }
 
-pub(crate) unsafe fn PC_Directive_error(source: *mut source_t) -> c_int {
-    let mut token: token_t = zeroed();
+pub(crate) fn PC_Directive_error(source: &mut source_t) -> c_int {
+    let mut token = token_t::default();
 
     token.string[0] = 0;
     PC_ReadSourceToken(source, &mut token);
-    SourceError!(source, c"#error directive: %s".as_ptr(), token.string.as_ptr());
+    SourceError!(source, c"#error directive: %s", token.string);
     qfalse
 }
 
-pub(crate) unsafe fn PC_Directive_pragma(source: *mut source_t) -> c_int {
-    let mut token: token_t = zeroed();
+pub(crate) fn PC_Directive_pragma(source: &mut source_t) -> c_int {
+    let mut token = token_t::default();
 
-    SourceWarning!(source, c"#pragma directive not supported".as_ptr());
+    SourceWarning!(source, c"#pragma directive not supported");
     while PC_ReadLine(source, &mut token) != 0 {}
     qtrue
 }
 
-pub(crate) unsafe fn UnreadSignToken(source: *mut source_t) {
-    let mut token: token_t = zeroed();
-
-    token.line = (*(*source).scriptstack).line;
-    token.whitespace_p = (*(*source).scriptstack).script_p;
-    token.endwhitespace_p = (*(*source).scriptstack).script_p;
-    token.linescrossed = 0;
-    strcpy(token.string.as_mut_ptr(), c"-".as_ptr());
+pub(crate) fn UnreadSignToken(source: &mut source_t) {
+    let mut token = result_token(source);
+    set_bytes(&mut token.string, b"-");
     token.type_ = TT_PUNCTUATION;
     token.subtype = P_SUB;
-    PC_UnreadSourceToken(source, &mut token);
+    PC_UnreadSourceToken(source, &token);
 }
 
-/// A number token at the current script position, as #eval and $evalint
+/// A token at the current script position, as #eval and $evalint
 /// unread their result.
-unsafe fn result_token(source: *mut source_t) -> token_t {
-    let mut token: token_t = zeroed();
-    token.line = (*(*source).scriptstack).line;
-    token.whitespace_p = (*(*source).scriptstack).script_p;
-    token.endwhitespace_p = (*(*source).scriptstack).script_p;
+fn result_token(source: &source_t) -> token_t {
+    let mut token = token_t::default();
+    if let Some(s) = source.scriptstack.last() {
+        token.line = s.line;
+        token.whitespace_p = s.script_p;
+        token.endwhitespace_p = s.script_p;
+    }
     token.linescrossed = 0;
     token
 }
 
-pub(crate) unsafe fn PC_Directive_eval(source: *mut source_t) -> c_int {
+pub(crate) fn PC_Directive_eval(source: &mut source_t) -> c_int {
     let mut value: c_long = 0;
 
-    if PC_Evaluate(source, &mut value, null_mut(), qtrue) == 0 {
+    if PC_Evaluate(source, Some(&mut value), None, qtrue) == 0 {
         return qfalse;
     }
     let mut token = result_token(source);
-    sprintf(token.string.as_mut_ptr(), c"%d".as_ptr(), (value as c_int).wrapping_abs());
+    set_bytes(&mut token.string, (value as c_int).wrapping_abs().to_string().as_bytes());
     token.type_ = TT_NUMBER;
     token.subtype = TT_INTEGER | TT_LONG | TT_DECIMAL;
-    PC_UnreadSourceToken(source, &mut token);
+    PC_UnreadSourceToken(source, &token);
     if value < 0 {
         UnreadSignToken(source);
     }
     qtrue
 }
 
-pub(crate) unsafe fn PC_Directive_evalfloat(source: *mut source_t) -> c_int {
+pub(crate) fn PC_Directive_evalfloat(source: &mut source_t) -> c_int {
     let mut value: f64 = 0.0;
 
-    if PC_Evaluate(source, null_mut(), &mut value, qfalse) == 0 {
+    if PC_Evaluate(source, None, Some(&mut value), qfalse) == 0 {
         return qfalse;
     }
     let mut token = result_token(source);
-    sprintf(token.string.as_mut_ptr(), c"%1.2f".as_ptr(), value.abs());
+    set_bytes(&mut token.string, format!("{:.2}", value.abs()).as_bytes());
     token.type_ = TT_NUMBER;
     token.subtype = TT_FLOAT | TT_LONG | TT_DECIMAL;
-    PC_UnreadSourceToken(source, &mut token);
+    PC_UnreadSourceToken(source, &token);
     if value < 0.0 {
         UnreadSignToken(source);
     }
     qtrue
 }
 
-type Directive = unsafe fn(*mut source_t) -> c_int;
+type Directive = fn(&mut source_t) -> c_int;
 
-static DIRECTIVES: [(&std::ffi::CStr, Directive); 14] = [
+static DIRECTIVES: [(&CStr, Directive); 14] = [
     (c"if", PC_Directive_if),
     (c"ifdef", PC_Directive_ifdef),
     (c"ifndef", PC_Directive_ifndef),
@@ -1802,116 +1571,116 @@ static DIRECTIVES: [(&std::ffi::CStr, Directive); 14] = [
     (c"evalfloat", PC_Directive_evalfloat),
 ];
 
-pub(crate) unsafe fn PC_ReadDirective(source: *mut source_t) -> c_int {
-    let mut token: token_t = zeroed();
+pub(crate) fn PC_ReadDirective(source: &mut source_t) -> c_int {
+    let mut token = token_t::default();
 
     //read the directive name
     if PC_ReadSourceToken(source, &mut token) == 0 {
-        SourceError!(source, c"found # without name".as_ptr());
+        SourceError!(source, c"found # without name");
         return qfalse;
     }
     //directive name must be on the same line
     if token.linescrossed > 0 {
-        PC_UnreadSourceToken(source, &mut token);
-        SourceError!(source, c"found # at end of line".as_ptr());
+        PC_UnreadSourceToken(source, &token);
+        SourceError!(source, c"found # at end of line");
         return qfalse;
     }
     //if if is a name
     if token.type_ == TT_NAME {
         //find the precompiler directive
         for (name, func) in DIRECTIVES.iter() {
-            if strcmp(name.as_ptr(), token.string.as_ptr()) == 0 {
+            if streq(&token.string, name) {
                 return func(source);
             }
         }
     }
-    SourceError!(source, c"unknown precompiler directive %s".as_ptr(), token.string.as_ptr());
+    SourceError!(source, c"unknown precompiler directive %s", token.string);
     qfalse
 }
 
-pub(crate) unsafe fn PC_DollarDirective_evalint(source: *mut source_t) -> c_int {
+pub(crate) fn PC_DollarDirective_evalint(source: &mut source_t) -> c_int {
     let mut value: c_long = 0;
 
-    if PC_DollarEvaluate(source, &mut value, null_mut(), qtrue) == 0 {
+    if PC_DollarEvaluate(source, Some(&mut value), None, qtrue) == 0 {
         return qfalse;
     }
     let mut token = result_token(source);
-    sprintf(token.string.as_mut_ptr(), c"%d".as_ptr(), (value as c_int).wrapping_abs());
+    set_bytes(&mut token.string, (value as c_int).wrapping_abs().to_string().as_bytes());
     token.type_ = TT_NUMBER;
     token.subtype = TT_INTEGER | TT_LONG | TT_DECIMAL;
     token.intvalue = value as c_ulong;
     token.floatvalue = LongDouble::from_i64(value);
-    PC_UnreadSourceToken(source, &mut token);
+    PC_UnreadSourceToken(source, &token);
     if value < 0 {
         UnreadSignToken(source);
     }
     qtrue
 }
 
-pub(crate) unsafe fn PC_DollarDirective_evalfloat(source: *mut source_t) -> c_int {
+pub(crate) fn PC_DollarDirective_evalfloat(source: &mut source_t) -> c_int {
     let mut value: f64 = 0.0;
 
-    if PC_DollarEvaluate(source, null_mut(), &mut value, qfalse) == 0 {
+    if PC_DollarEvaluate(source, None, Some(&mut value), qfalse) == 0 {
         return qfalse;
     }
     let mut token = result_token(source);
-    sprintf(token.string.as_mut_ptr(), c"%1.2f".as_ptr(), value.abs());
+    set_bytes(&mut token.string, format!("{:.2}", value.abs()).as_bytes());
     token.type_ = TT_NUMBER;
     token.subtype = TT_FLOAT | TT_LONG | TT_DECIMAL;
     token.intvalue = c_dtoul(value);
     token.floatvalue = LongDouble::from_f64(value);
-    PC_UnreadSourceToken(source, &mut token);
+    PC_UnreadSourceToken(source, &token);
     if value < 0.0 {
         UnreadSignToken(source);
     }
     qtrue
 }
 
-static DOLLARDIRECTIVES: [(&std::ffi::CStr, Directive); 2] =
+static DOLLARDIRECTIVES: [(&CStr, Directive); 2] =
     [(c"evalint", PC_DollarDirective_evalint), (c"evalfloat", PC_DollarDirective_evalfloat)];
 
-pub(crate) unsafe fn PC_ReadDollarDirective(source: *mut source_t) -> c_int {
-    let mut token: token_t = zeroed();
+pub(crate) fn PC_ReadDollarDirective(source: &mut source_t) -> c_int {
+    let mut token = token_t::default();
 
     //read the directive name
     if PC_ReadSourceToken(source, &mut token) == 0 {
-        SourceError!(source, c"found $ without name".as_ptr());
+        SourceError!(source, c"found $ without name");
         return qfalse;
     }
     //directive name must be on the same line
     if token.linescrossed > 0 {
-        PC_UnreadSourceToken(source, &mut token);
-        SourceError!(source, c"found $ at end of line".as_ptr());
+        PC_UnreadSourceToken(source, &token);
+        SourceError!(source, c"found $ at end of line");
         return qfalse;
     }
     //if if is a name
     if token.type_ == TT_NAME {
         //find the precompiler directive
         for (name, func) in DOLLARDIRECTIVES.iter() {
-            if strcmp(name.as_ptr(), token.string.as_ptr()) == 0 {
+            if streq(&token.string, name) {
                 return func(source);
             }
         }
     }
-    PC_UnreadSourceToken(source, &mut token);
-    SourceError!(source, c"unknown precompiler directive %s".as_ptr(), token.string.as_ptr());
+    PC_UnreadSourceToken(source, &token);
+    SourceError!(source, c"unknown precompiler directive %s", token.string);
     qfalse
 }
 
-pub unsafe fn PC_ReadToken(source: *mut source_t, token: *mut token_t) -> c_int {
+pub fn PC_ReadToken(source: &mut source_t, token: &mut token_t) -> c_int {
     loop {
         if PC_ReadSourceToken(source, token) == 0 {
             return qfalse;
         }
         //check for precompiler directives
-        if (*token).type_ == TT_PUNCTUATION && (*token).string[0] == ch(b'#') {
+        if token.type_ == TT_PUNCTUATION && token.string[0] == ch(b'#') {
             //read the precompiler directive
             if PC_ReadDirective(source) == 0 {
                 return qfalse;
             }
             continue;
         }
-        if (*token).type_ == TT_PUNCTUATION && (*token).string[0] == ch(b'$') {
+        if token.type_ == TT_PUNCTUATION && token.string[0] == ch(b'$') {
             //read the precompiler directive
             if PC_ReadDollarDirective(source) == 0 {
                 return qfalse;
@@ -1919,226 +1688,172 @@ pub unsafe fn PC_ReadToken(source: *mut source_t, token: *mut token_t) -> c_int 
             continue;
         }
         // recursively concatenate strings that are behind each other still resolving defines
-        if (*token).type_ == TT_STRING {
-            let mut newtoken: token_t = zeroed();
+        if token.type_ == TT_STRING {
+            let mut newtoken = token_t::default();
             if PC_ReadToken(source, &mut newtoken) != 0 {
                 if newtoken.type_ == TT_STRING {
-                    let s = (*token).string.as_mut_ptr();
-                    *s.add(strlen(s) - 1) = 0;
-                    if strlen(s) + strlen(newtoken.string.as_ptr().add(1)) + 1 >= MAX_TOKEN_U {
-                        SourceError!(source, c"string longer than MAX_TOKEN %d\n".as_ptr(), MAX_TOKEN);
+                    let n = strlen(&token.string);
+                    if n > 0 {
+                        token.string[n - 1] = 0;
+                    }
+                    if strlen(&token.string) + strlen(&newtoken.string[1..]) + 1 >= MAX_TOKEN_U {
+                        SourceError!(source, c"string longer than MAX_TOKEN %d\n", MAX_TOKEN);
                         return qfalse;
                     }
-                    strcat(s, newtoken.string.as_ptr().add(1));
+                    strcat_bounded(&mut token.string, &newtoken.string[1..]);
                 } else {
-                    PC_UnreadToken(source, &mut newtoken);
+                    PC_UnreadToken(source, &newtoken);
                 }
             }
         }
         //if skipping source because of conditional compilation
-        if (*source).skip != 0 {
+        if source.skip != 0 {
             continue;
         }
         //if the token is a name
-        if (*token).type_ == TT_NAME {
+        if token.type_ == TT_NAME {
             //check if the name is a define macro
-            let define = PC_FindHashedDefine((*source).definehash, (*token).string.as_mut_ptr());
-            //if it is a define macro
-            if !define.is_null() {
+            if let Some(loc) = PC_FindHashedDefine(&source.definehash, &token.string) {
                 //expand the defined macro
-                if PC_ExpandDefineIntoSource(source, token, define) == 0 {
+                if expand_found(source, token, loc) == 0 {
                     return qfalse;
                 }
                 continue;
             }
         }
         //copy token for unreading
-        (*source).token = *token;
+        source.token = *token;
         //found a token
         return qtrue;
     }
 }
 
-pub unsafe fn PC_ExpectTokenString(source: *mut source_t, string: *mut c_char) -> c_int {
-    let mut token: token_t = zeroed();
+pub fn PC_ExpectTokenString(source: &mut source_t, string: &CStr) -> c_int {
+    let mut token = token_t::default();
 
     if PC_ReadToken(source, &mut token) == 0 {
-        SourceError!(source, c"couldn't find expected %s".as_ptr(), string);
+        SourceError!(source, c"couldn't find expected %s", string);
         return qfalse;
     }
-    if strcmp(token.string.as_ptr(), string) != 0 {
-        SourceError!(source, c"expected %s, found %s".as_ptr(), string, token.string.as_ptr());
+    if !streq(&token.string, string) {
+        SourceError!(source, c"expected %s, found %s", string, token.string);
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe fn PC_ExpectTokenType(source: *mut source_t, type_: c_int, subtype: c_int, token: *mut token_t) -> c_int {
-    let mut str_ = [0 as c_char; MAX_TOKEN_U];
-    let s = str_.as_mut_ptr();
+pub fn PC_ExpectTokenType(source: &mut source_t, type_: c_int, subtype: c_int, token: &mut token_t) -> c_int {
+    let mut str_ = String::new();
 
     if PC_ReadToken(source, token) == 0 {
-        SourceError!(source, c"couldn't read expected token".as_ptr());
+        SourceError!(source, c"couldn't read expected token");
         return qfalse;
     }
-    if (*token).type_ != type_ {
-        strcpy(s, c"".as_ptr());
+    if token.type_ != type_ {
         if type_ == TT_STRING {
-            strcpy(s, c"string".as_ptr());
+            str_ = "string".to_string();
         }
         if type_ == TT_LITERAL {
-            strcpy(s, c"literal".as_ptr());
+            str_ = "literal".to_string();
         }
         if type_ == TT_NUMBER {
-            strcpy(s, c"number".as_ptr());
+            str_ = "number".to_string();
         }
         if type_ == TT_NAME {
-            strcpy(s, c"name".as_ptr());
+            str_ = "name".to_string();
         }
         if type_ == TT_PUNCTUATION {
-            strcpy(s, c"punctuation".as_ptr());
+            str_ = "punctuation".to_string();
         }
-        SourceError!(source, c"expected a %s, found %s".as_ptr(), s, (*token).string.as_ptr());
+        SourceError!(source, c"expected a %s, found %s", str_.as_str(), token.string);
         return qfalse;
     }
-    if (*token).type_ == TT_NUMBER {
-        if ((*token).subtype & subtype) != subtype {
+    if token.type_ == TT_NUMBER {
+        if (token.subtype & subtype) != subtype {
             if subtype & TT_DECIMAL != 0 {
-                strcpy(s, c"decimal".as_ptr());
+                str_ = "decimal".to_string();
             }
             if subtype & TT_HEX != 0 {
-                strcpy(s, c"hex".as_ptr());
+                str_ = "hex".to_string();
             }
             if subtype & TT_OCTAL != 0 {
-                strcpy(s, c"octal".as_ptr());
+                str_ = "octal".to_string();
             }
             if subtype & TT_BINARY != 0 {
-                strcpy(s, c"binary".as_ptr());
+                str_ = "binary".to_string();
             }
             if subtype & TT_LONG != 0 {
-                strcat(s, c" long".as_ptr());
+                str_.push_str(" long");
             }
             if subtype & TT_UNSIGNED != 0 {
-                strcat(s, c" unsigned".as_ptr());
+                str_.push_str(" unsigned");
             }
             if subtype & TT_FLOAT != 0 {
-                strcat(s, c" float".as_ptr());
+                str_.push_str(" float");
             }
             if subtype & TT_INTEGER != 0 {
-                strcat(s, c" integer".as_ptr());
+                str_.push_str(" integer");
             }
-            SourceError!(source, c"expected %s, found %s".as_ptr(), s, (*token).string.as_ptr());
+            SourceError!(source, c"expected %s, found %s", str_.as_str(), token.string);
             return qfalse;
         }
-    } else if (*token).type_ == TT_PUNCTUATION && (*token).subtype != subtype {
-        SourceError!(source, c"found %s".as_ptr(), (*token).string.as_ptr());
+    } else if token.type_ == TT_PUNCTUATION && token.subtype != subtype {
+        SourceError!(source, c"found %s", token.string);
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe fn PC_ExpectAnyToken(source: *mut source_t, token: *mut token_t) -> c_int {
+pub fn PC_ExpectAnyToken(source: &mut source_t, token: &mut token_t) -> c_int {
     if PC_ReadToken(source, token) == 0 {
-        SourceError!(source, c"couldn't read expected token".as_ptr());
+        SourceError!(source, c"couldn't read expected token");
         qfalse
     } else {
         qtrue
     }
 }
 
-pub unsafe fn PC_CheckTokenString(source: *mut source_t, string: *mut c_char) -> c_int {
-    let mut tok: token_t = zeroed();
+pub fn PC_CheckTokenString(source: &mut source_t, string: &CStr) -> c_int {
+    let mut tok = token_t::default();
 
     if PC_ReadToken(source, &mut tok) == 0 {
         return qfalse;
     }
     //if the token is available
-    if strcmp(tok.string.as_ptr(), string) == 0 {
+    if streq(&tok.string, string) {
         return qtrue;
     }
-    PC_UnreadSourceToken(source, &mut tok);
+    PC_UnreadSourceToken(source, &tok);
     qfalse
 }
 
-pub unsafe fn PC_UnreadLastToken(source: *mut source_t) {
-    PC_UnreadSourceToken(source, addr_of_mut!((*source).token));
+pub fn PC_UnreadLastToken(source: &mut source_t) {
+    let token = source.token;
+    PC_UnreadSourceToken(source, &token);
 }
 
-pub(crate) unsafe fn PC_UnreadToken(source: *mut source_t, token: *mut token_t) {
+pub(crate) fn PC_UnreadToken(source: &mut source_t, token: &token_t) {
     PC_UnreadSourceToken(source, token);
 }
 
-/// A source over script, as LoadSourceFile makes it.
-unsafe fn new_source(script: *mut script_t, name: *const c_char, precomp: &mut Precomp) -> *mut source_t {
-    (*script).next = null_mut();
-
-    let source = GetMemory(size_of::<source_t>() as c_ulong) as *mut source_t;
-    memzero(source);
-
-    strncpy((*source).filename.as_mut_ptr(), name, MAX_PATH);
-    (*source).scriptstack = script;
-    (*source).tokens = null_mut();
-    (*source).defines = null_mut();
-    (*source).indentstack = null_mut();
-    (*source).skip = 0;
-    (*source).definehash =
-        GetClearedMemory((DEFINEHASHSIZE * size_of::<*mut define_t>()) as c_ulong) as *mut *mut define_t;
-    PC_AddGlobalDefinesToSource(source, precomp);
+/// A source over `script`, as LoadSourceFile makes it
+fn new_source(script: Box<script_t>, name: &CStr, precomp: &Precomp) -> Box<source_t> {
+    let mut source = Box::new(empty_source(*script, name, &precomp.basefolder));
+    PC_AddGlobalDefinesToSource(&mut source, precomp);
     source
 }
 
-pub(crate) unsafe fn load_source_file(filename: *const c_char, precomp: &mut Precomp) -> *mut source_t {
-    let script = LoadScriptFile(filename);
-    if script.is_null() {
-        return null_mut();
-    }
-    new_source(script, filename, precomp)
+/// `LoadSourceFile(filename)` with the global defines and base folder of `precomp`
+pub fn LoadSourceFile(filename: &CStr, precomp: &Precomp) -> Option<Box<source_t>> {
+    let script = LoadScriptFile(filename, &precomp.basefolder)?;
+    Some(new_source(script, filename, precomp))
 }
 
-/// `load_source_file` with the state from its Global: an entry point to the subsystem
-pub unsafe fn LoadSourceFile(filename: *const c_char) -> *mut source_t {
-    load_source_file(filename, crate::l_precomp::PRECOMP.get())
-}
-
-pub unsafe fn FreeSource(source: *mut source_t) {
-    //free all the scripts
-    while !(*source).scriptstack.is_null() {
-        let script = (*source).scriptstack;
-        (*source).scriptstack = (*(*source).scriptstack).next;
-        FreeScript(script);
-    }
-    //free all the tokens
-    while !(*source).tokens.is_null() {
-        let token = (*source).tokens;
-        (*source).tokens = (*(*source).tokens).next;
-        PC_FreeToken(token);
-    }
-    for i in 0..DEFINEHASHSIZE {
-        while !(*(*source).definehash.add(i)).is_null() {
-            let define = *(*source).definehash.add(i);
-            *(*source).definehash.add(i) = (*(*(*source).definehash.add(i))).hashnext;
-            PC_FreeDefine(define);
-        }
-    }
-    //free all indents
-    while !(*source).indentstack.is_null() {
-        let indent = (*source).indentstack;
-        (*source).indentstack = (*(*source).indentstack).next;
-        FreeMemory(indent as _);
-    }
-    if !(*source).definehash.is_null() {
-        FreeMemory((*source).definehash as _);
-    }
-    //free the source itself
-    FreeMemory(source as _);
-}
-
-const MAX_SOURCEFILES: usize = 64;
-
-pub(crate) unsafe fn pc_load_source_handle(filename: *const c_char, precomp: &mut Precomp) -> c_int {
+// FreeSource: dropping the Box
+pub fn PC_LoadSourceHandle(filename: &CStr, precomp: &mut Precomp) -> c_int {
     let mut i = 1;
     while i < MAX_SOURCEFILES {
-        if precomp.sourceFiles[i].is_null() {
+        if precomp.sourceFiles[i].is_none() {
             break;
         }
         i += 1;
@@ -2146,107 +1861,68 @@ pub(crate) unsafe fn pc_load_source_handle(filename: *const c_char, precomp: &mu
     if i >= MAX_SOURCEFILES {
         return 0;
     }
-    PS_SetBaseFolder(cs!(""));
-    let source = load_source_file(filename, precomp);
-    if source.is_null() {
+    PC_SetBaseFolder(c"", precomp);
+    let Some(source) = LoadSourceFile(filename, precomp) else {
         return 0;
-    }
-    precomp.sourceFiles[i] = source;
+    };
+    precomp.sourceFiles[i] = Some(source);
     i as c_int
 }
 
-/// `pc_load_source_handle` with the state from its Global: an entry point to the subsystem
-pub unsafe fn PC_LoadSourceHandle(filename: *const c_char) -> c_int {
-    pc_load_source_handle(filename, crate::l_precomp::PRECOMP.get())
-}
-
-pub(crate) unsafe fn pc_free_source_handle(handle: c_int, precomp: &mut Precomp) -> c_int {
+pub fn PC_FreeSourceHandle(handle: c_int, precomp: &mut Precomp) -> c_int {
     if handle < 1 || handle >= MAX_SOURCEFILES as c_int {
         return qfalse;
     }
-    if precomp.sourceFiles[handle as usize].is_null() {
+    if precomp.sourceFiles[handle as usize].is_none() {
         return qfalse;
     }
-    FreeSource(precomp.sourceFiles[handle as usize]);
-    precomp.sourceFiles[handle as usize] = null_mut();
+    precomp.sourceFiles[handle as usize] = None;
     qtrue
 }
 
-/// `pc_free_source_handle` with the state from its Global: an entry point to the subsystem
-pub unsafe fn PC_FreeSourceHandle(handle: c_int) -> c_int {
-    pc_free_source_handle(handle, crate::l_precomp::PRECOMP.get())
-}
-
-pub(crate) unsafe fn pc_read_token_handle(handle: c_int, pc_token: *mut pc_token_t, precomp: &mut Precomp) -> c_int {
-    let mut token: token_t = zeroed();
+pub fn PC_ReadTokenHandle(handle: c_int, pc_token: &mut pc_token_t, precomp: &mut Precomp) -> c_int {
+    let mut token = token_t::default();
 
     if handle < 1 || handle >= MAX_SOURCEFILES as c_int {
         return 0;
     }
-    if precomp.sourceFiles[handle as usize].is_null() {
+    let Some(source) = precomp.sourceFiles[handle as usize].as_mut() else {
         return 0;
-    }
-    let ret = PC_ReadToken(precomp.sourceFiles[handle as usize], &mut token);
-    strcpy((*pc_token).string.as_mut_ptr(), token.string.as_ptr());
-    (*pc_token).type_ = token.type_;
-    (*pc_token).subtype = token.subtype;
-    (*pc_token).intvalue = token.intvalue as c_int;
-    (*pc_token).floatvalue = token.floatvalue.to_f32();
-    if (*pc_token).type_ == TT_STRING {
-        StripDoubleQuotes((*pc_token).string.as_mut_ptr());
+    };
+    let ret = PC_ReadToken(source, &mut token);
+    strcpy_bounded(&mut pc_token.string, &token.string);
+    pc_token.type_ = token.type_;
+    pc_token.subtype = token.subtype;
+    pc_token.intvalue = token.intvalue as c_int;
+    pc_token.floatvalue = token.floatvalue.to_f32();
+    if pc_token.type_ == TT_STRING {
+        StripDoubleQuotes(&mut pc_token.string);
     }
     ret
 }
 
-/// `pc_read_token_handle` with the state from its Global: an entry point to the subsystem
-pub unsafe fn PC_ReadTokenHandle(handle: c_int, pc_token: *mut pc_token_t) -> c_int {
-    pc_read_token_handle(handle, pc_token, crate::l_precomp::PRECOMP.get())
-}
-
-pub(crate) unsafe fn pc_source_file_and_line(
-    handle: c_int,
-    filename: *mut c_char,
-    line: *mut c_int,
-    precomp: &mut Precomp,
-) -> c_int {
+/// the C strcpy's the name into `filename` (MAX_QPATH in the callers): cut to its len
+pub fn PC_SourceFileAndLine(handle: c_int, filename: &mut [c_char], line: &mut c_int, precomp: &mut Precomp) -> c_int {
     if handle < 1 || handle >= MAX_SOURCEFILES as c_int {
         return qfalse;
     }
-    if precomp.sourceFiles[handle as usize].is_null() {
+    let Some(source) = precomp.sourceFiles[handle as usize].as_ref() else {
         return qfalse;
-    }
-    let source = precomp.sourceFiles[handle as usize];
-    strcpy(filename, (*source).filename.as_ptr());
-    if !(*source).scriptstack.is_null() {
-        *line = (*(*source).scriptstack).line;
-    } else {
-        *line = 0;
-    }
+    };
+    strcpy_bounded(filename, &source.filename);
+    *line = source.scriptstack.last().map_or(0, |s| s.line);
     qtrue
 }
 
-/// `pc_source_file_and_line` with the state from its Global: an entry point to the subsystem
-pub unsafe fn PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: *mut c_int) -> c_int {
-    pc_source_file_and_line(handle, filename, line, crate::l_precomp::PRECOMP.get())
+pub fn PC_SetBaseFolder(path: &CStr, precomp: &mut Precomp) {
+    strcpy_bounded(&mut precomp.basefolder, chars(path));
 }
 
-pub unsafe fn PC_SetBaseFolder(path: *mut c_char) {
-    PS_SetBaseFolder(path);
-}
-
-pub(crate) unsafe fn pc_check_open_source_handles(precomp: &mut Precomp) {
+pub fn PC_CheckOpenSourceHandles(precomp: &Precomp) {
     for i in 1..MAX_SOURCEFILES {
-        if !precomp.sourceFiles[i].is_null() {
-            bprint!(
-                PRT_ERROR,
-                "file %s still open in precompiler\n",
-                (*(*precomp.sourceFiles[i]).scriptstack).filename.as_ptr()
-            );
+        if let Some(source) = precomp.sourceFiles[i].as_ref() {
+            let (filename, _) = file_and_line(source);
+            bprint!(PRT_ERROR, "file %s still open in precompiler\n", filename);
         }
     }
-}
-
-/// `pc_check_open_source_handles` with the state from its Global: an entry point to the subsystem
-pub unsafe fn PC_CheckOpenSourceHandles() {
-    pc_check_open_source_handles(crate::l_precomp::PRECOMP.get())
 }

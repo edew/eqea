@@ -2,15 +2,22 @@
 //! synonyms, random strings, match templates (which recognise what was
 //! said and pull variables out of it), reply chats, and the initial chats
 //! of each bot character, all read from the bot files with the
-//! precompiler. Synonym, random and initial chat lists are built in two
-//! passes, the second packing each struct with its string in one block
-//! (`PACKED_STRLEN`, the tree's patch keeps the next struct pointer
-//! aligned); the port lays them out byte for byte the same.
+//! precompiler.
+//!
+//! The C's lists are `Vec`s in the C's list order: the lists the C builds
+//! by inserting at the head (a chat's types and messages, a random list's
+//! strings, the reply chats with their keys and messages) are in the
+//! reverse of the file's order, the others in the file's order. The two
+//! passes the C makes over a file to size its packed block are one pass.
+//! The console message heap is a count of free messages. A chat file a bot
+//! uses is `ChatState::ichatdata[idx]`: slots below MAX_CLIENTS are the
+//! cache (`bot_reloadcharacters` 0), a chat loaded while it is set takes a
+//! slot from MAX_CLIENTS up and is dropped with `BotFreeChatFile`.
 //!
 //! Found in the C, and what the port does instead:
 //! - `BotLoadSynonyms` reports "missing }" through `SourceError` after
 //!   `FreeSource`, reading the freed source; the port reports it before
-//!   freeing the source.
+//!   dropping the source.
 //! - `StringContainsWord` steps past the string's terminator when the
 //!   string ends in a word separator, and reads on past the end; the port
 //!   stops there, as if the bytes after the string were zero.
@@ -34,13 +41,17 @@
 //! - `BotInitialChat` and `BotReplyChat` `strcat` the variables (and
 //!   `strcpy` the message) into the 256-byte match string without a bound,
 //!   as `BotLoadReplyChat` does the bot names of a key into its 256-byte
-//!   name buffer; the port cuts them at 255 characters.
-//! - `StringReplaceWords` grows the string in place without a bound, past
-//!   the end of its buffer when the replacements add up. Every buffer it
-//!   gets is MAX_MESSAGE_SIZE (the chat code's, and the game's console
-//!   message through BotReplaceSynonyms; the engine cuts a QVM's further at
-//!   its data segment), so the port stops replacing where the result would
-//!   no longer fit in MAX_MESSAGE_SIZE with its terminator.
+//!   name buffer; the port cuts them at 255 characters. The same for the
+//!   chat message `BotLoadChatMessage` builds (a number of more digits than
+//!   its length check allows for).
+//! - `StringReplaceWords` and `BotReplaceReplySynonyms` grow the string in
+//!   place without a bound, past the end of its buffer when the
+//!   replacements add up. Every buffer they get is MAX_MESSAGE_SIZE (the
+//!   chat code's, and the game's console message through
+//!   BotReplaceSynonyms; the engine cuts a QVM's further at its data
+//!   segment), so the port stops replacing where the result would no
+//!   longer fit in the buffer (at most MAX_MESSAGE_SIZE) with its
+//!   terminator.
 //! - `InitConsoleMessageHeap` with "max_messages" below 1 writes outside the
 //!   heap; the port allocates one message then.
 //! - `BotNumInitialChats` dereferences a NULL chat when no chat file is
@@ -57,19 +68,16 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int, c_long, c_ulong, c_void, CStr};
-use std::mem::{offset_of, size_of, zeroed};
+use std::ffi::{c_char, c_int, c_long, c_ulong, CStr, CString};
 
+use crate::be_aas_main::AAS_Time;
+use crate::be_ea::EA_Command;
+use crate::be_interface::BotLibState;
 use crate::l_libvar::{LibVarGetValue, LibVarString, LibVarValue};
-use crate::l_memory::{FreeMemory, GetClearedHunkMemory, GetClearedMemory};
 use crate::l_precomp::*;
 use crate::l_script::StripDoubleQuotes;
 use crate::shared::*;
 use q3shared::c_ftoi;
-
-// defined in other botlib files
-use crate::be_aas_main::AAS_Time;
-use crate::be_ea::EA_Command;
 
 const MAX_CLIENTS: usize = 64;
 
@@ -95,250 +103,174 @@ const CHATMESSAGE_RECENTTIME: c_int = 20;
 const MSG_SIZE: usize = MAX_MESSAGE_SIZE as usize;
 const MAXVARS: usize = MAX_MATCHVARIABLES as usize;
 
-/// be_ai_chat.c's globals: the subsystem's state, taken from
-/// [`CHATAI`] by its entry points and passed down as the last parameter.
+type ChatStates = [Option<Box<bot_chatstate_t>>; MAX_CLIENTS + 1];
+
+/// be_ai_chat.c's globals (`BotLibState::chat`)
 pub struct ChatState {
-    pub ichatdata: [*mut bot_ichatdata_t; MAX_CLIENTS],
-    pub botchatstates: [*mut bot_chatstate_t; MAX_CLIENTS + 1],
-    /// console message heap
-    pub consolemessageheap: *mut bot_consolemessage_t,
-    pub freeconsolemessages: *mut bot_consolemessage_t,
+    /// the chat files (`ChatIdx`): see the module doc
+    pub ichatdata: Vec<Option<bot_ichatdata_t>>,
+    /// the chat states, by handle (slot 0 unused)
+    pub botchatstates: ChatStates,
+    /// the console message heap: how many messages are free
+    pub freeconsolemessages: usize,
     /// list with match strings
-    pub matchtemplates: *mut bot_matchtemplate_t,
+    pub matchtemplates: Vec<bot_matchtemplate_t>,
     /// list with synonyms
-    pub synonyms: *mut bot_synonymlist_t,
+    pub synonyms: Vec<bot_synonymlist_t>,
     /// list with random strings
-    pub randomstrings: *mut bot_randomlist_t,
+    pub randomstrings: Vec<bot_randomlist_t>,
     /// reply chats
-    pub replychats: *mut bot_replychat_t,
+    pub replychats: Vec<bot_replychat_t>,
 }
 
 impl ChatState {
     pub const fn new() -> Self {
         ChatState {
-            ichatdata: [null_mut(); MAX_CLIENTS],
-            botchatstates: [null_mut(); MAX_CLIENTS + 1],
-            consolemessageheap: null_mut(),
-            freeconsolemessages: null_mut(),
-            matchtemplates: null_mut(),
-            synonyms: null_mut(),
-            randomstrings: null_mut(),
-            replychats: null_mut(),
+            ichatdata: Vec::new(),
+            botchatstates: [const { None }; MAX_CLIENTS + 1],
+            freeconsolemessages: 0,
+            matchtemplates: Vec::new(),
+            synonyms: Vec::new(),
+            randomstrings: Vec::new(),
+            replychats: Vec::new(),
         }
     }
 }
 
-pub static CHATAI: q3shared::global::Global<ChatState> = q3shared::global::Global::new(ChatState::new());
-
 /// q_shared.h's `random()`: `((rand () & 0x7fff) / ((float)0x7fff))`
 #[inline]
-unsafe fn random() -> f32 {
-    (rand() & 0x7fff) as f32 / 0x7fff as f32
+fn random() -> f32 {
+    (c_rand() & 0x7fff) as f32 / 0x7fff as f32
 }
 
-/// `PAD( strlen( s ) + 1, sizeof( void * ) )`
+/// the character at `i` of a string buffer, 0 past its end
 #[inline]
-unsafe fn PACKED_STRLEN(s: *const c_char) -> usize {
-    (strlen(s) + 1 + size_of::<*mut c_void>() - 1) & !(size_of::<*mut c_void>() - 1)
+fn g(s: &[c_char], i: usize) -> c_char {
+    s.get(i).copied().unwrap_or(0)
 }
 
+/// `strlen` of a buffer (a buffer without a NUL: its length)
 #[inline]
-unsafe fn streq(a: *const c_char, b: &CStr) -> bool {
-    strcmp(a, b.as_ptr()) == 0
+fn slen(s: &[c_char]) -> usize {
+    s.iter().position(|&c| c == 0).unwrap_or(s.len())
 }
 
-/// `int += size_t`, as the C's sizes are ints
-#[inline]
-fn add_size(size: c_int, n: usize) -> c_int {
-    (size as usize).wrapping_add(n) as c_int
+/// the string in a fixed buffer, as a CString
+fn name_cstr(buf: &[c_char]) -> CString {
+    CString::new(bytes(&buf[..slen(buf)])).unwrap_or_default()
+}
+
+/// `strncpy(dest, src, dest.len())`: copies up to the NUL, zero-fills the rest
+fn strncpy_into(dest: &mut [c_char], src: &[c_char]) {
+    let n = slen(src);
+    for (k, d) in dest.iter_mut().enumerate() {
+        *d = if k < n { src[k] } else { 0 };
+    }
 }
 
 /// strcat bounded by the 256-byte match string
-unsafe fn strcat_match(dest: *mut c_char, src: *const c_char) {
-    let l = strlen(dest);
+fn strcat_match(dest: &mut [c_char], src: &[c_char]) {
+    let l = slen(dest);
     if l < MSG_SIZE - 1 {
-        strcpy_bounded(dest.add(l), src, MSG_SIZE - l);
+        strcpy_bounded(&mut dest[l..], src);
     }
 }
 
-pub(crate) unsafe fn BotChatStateFromHandle(handle: c_int, chatai: &mut ChatState) -> *mut bot_chatstate_t {
+/// strcat bounded the same for a string built in a Vec
+fn strcat_vec(dest: &mut Vec<u8>, src: &[u8]) {
+    let l = dest.len();
+    if l < MSG_SIZE - 1 {
+        let n = src.len().min(MSG_SIZE - 1 - l);
+        dest.extend_from_slice(&src[..n]);
+    }
+}
+
+pub(crate) fn BotChatStateFromHandle(handle: c_int, states: &mut ChatStates) -> Option<&mut bot_chatstate_t> {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "chat state handle %d out of range\n", handle);
-        return null_mut();
+        return None;
     }
-    if chatai.botchatstates[handle as usize].is_null() {
-        bprint!(PRT_FATAL, "invalid chat state %d\n", handle);
-        return null_mut();
+    match states[handle as usize].as_deref_mut() {
+        Some(cs) => Some(cs),
+        None => {
+            bprint!(PRT_FATAL, "invalid chat state %d\n", handle);
+            None
+        }
     }
-    chatai.botchatstates[handle as usize]
+}
+
+/// the chat state out of its slot, for the functions that need the rest of
+/// the chat state too (put it back after)
+fn take_chatstate(handle: c_int, chatai: &mut ChatState) -> Option<Box<bot_chatstate_t>> {
+    BotChatStateFromHandle(handle, &mut chatai.botchatstates)?;
+    chatai.botchatstates[handle as usize].take()
 }
 
 /// initialize the heap with unused console messages
-pub(crate) unsafe fn InitConsoleMessageHeap(chatai: &mut ChatState) {
-    if !chatai.consolemessageheap.is_null() {
-        FreeMemory(chatai.consolemessageheap as *mut c_void);
-    }
-    //
-    let mut max_messages = c_ftoi(LibVarValue(cs!("max_messages"), cs!("1024")));
+pub(crate) fn InitConsoleMessageHeap(chatai: &mut ChatState) {
+    let mut max_messages = c_ftoi(LibVarValue(c"max_messages", c"1024"));
     // below 1 the C writes outside the heap
     if max_messages < 1 {
         max_messages = 1;
     }
-    let max = max_messages as usize;
-    chatai.consolemessageheap =
-        GetClearedHunkMemory((max_messages as c_ulong).wrapping_mul(size_of::<bot_consolemessage_t>() as c_ulong))
-            as *mut bot_consolemessage_t;
-    let heap = chatai.consolemessageheap;
-    (*heap).prev = null_mut();
-    (*heap).next = heap.wrapping_add(1);
-    for i in 1..max.saturating_sub(1) {
-        (*heap.add(i)).prev = heap.add(i - 1);
-        (*heap.add(i)).next = heap.add(i + 1);
-    }
-    (*heap.add(max - 1)).prev = heap.wrapping_add(max).wrapping_sub(2);
-    (*heap.add(max - 1)).next = null_mut();
-    //pointer to the free console messages
-    chatai.freeconsolemessages = chatai.consolemessageheap;
+    chatai.freeconsolemessages = max_messages as usize;
 }
 
-/// allocate one console message from the heap
-pub(crate) unsafe fn AllocConsoleMessage(chatai: &mut ChatState) -> *mut bot_consolemessage_t {
-    let message = chatai.freeconsolemessages;
-    if !chatai.freeconsolemessages.is_null() {
-        chatai.freeconsolemessages = (*chatai.freeconsolemessages).next;
-    }
-    if !chatai.freeconsolemessages.is_null() {
-        (*chatai.freeconsolemessages).prev = null_mut();
-    }
-    message
-}
-
-/// deallocate one console message from the heap
-pub(crate) unsafe fn FreeConsoleMessage(message: *mut bot_consolemessage_t, chatai: &mut ChatState) {
-    if !chatai.freeconsolemessages.is_null() {
-        (*chatai.freeconsolemessages).prev = message;
-    }
-    (*message).prev = null_mut();
-    (*message).next = chatai.freeconsolemessages;
-    chatai.freeconsolemessages = message;
-}
-
-pub(crate) unsafe fn bot_remove_console_message(chatstate: c_int, handle: c_int, chatai: &mut ChatState) {
-    let cs = BotChatStateFromHandle(chatstate, chatai);
-    if cs.is_null() {
+pub(crate) fn BotRemoveConsoleMessage(chatstate: c_int, handle: c_int, chatai: &mut ChatState) {
+    let Some(cs) = BotChatStateFromHandle(chatstate, &mut chatai.botchatstates) else {
         return;
-    }
-
-    let mut m = (*cs).firstmessage;
-    while !m.is_null() {
-        let nextm = (*m).next;
-        if (*m).handle == handle {
-            if !(*m).next.is_null() {
-                (*(*m).next).prev = (*m).prev;
-            } else {
-                (*cs).lastmessage = (*m).prev;
-            }
-            if !(*m).prev.is_null() {
-                (*(*m).prev).next = (*m).next;
-            } else {
-                (*cs).firstmessage = (*m).next;
-            }
-
-            FreeConsoleMessage(m, chatai);
-            (*cs).numconsolemessages = (*cs).numconsolemessages.wrapping_sub(1);
-            break;
-        }
-        m = nextm;
+    };
+    if let Some(i) = cs.messages.iter().position(|m| m.handle == handle) {
+        cs.messages.remove(i);
+        chatai.freeconsolemessages += 1;
+        cs.numconsolemessages = cs.numconsolemessages.wrapping_sub(1);
     }
 }
 
-/// `bot_remove_console_message` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotRemoveConsoleMessage(chatstate: c_int, handle: c_int) {
-    bot_remove_console_message(chatstate, handle, crate::be_ai_chat::CHATAI.get())
-}
-
-pub(crate) unsafe fn bot_queue_console_message(
-    chatstate: c_int,
-    type_: c_int,
-    message: *mut c_char,
-    chatai: &mut ChatState,
-) {
-    let cs = BotChatStateFromHandle(chatstate, chatai);
-    if cs.is_null() {
+pub(crate) fn BotQueueConsoleMessage(chatstate: c_int, type_: c_int, message: &CStr, bl: &mut BotLibState) {
+    let BotLibState { chat: chatai, aas, .. } = bl;
+    let Some(cs) = BotChatStateFromHandle(chatstate, &mut chatai.botchatstates) else {
         return;
-    }
+    };
 
-    let m = AllocConsoleMessage(chatai);
-    if m.is_null() {
+    if chatai.freeconsolemessages == 0 {
         bprint!(PRT_ERROR, "empty console message heap\n");
         return;
     }
-    (*cs).handle = (*cs).handle.wrapping_add(1);
-    if (*cs).handle <= 0 || (*cs).handle > 8192 {
-        (*cs).handle = 1;
+    chatai.freeconsolemessages -= 1;
+    cs.handle = cs.handle.wrapping_add(1);
+    if cs.handle <= 0 || cs.handle > 8192 {
+        cs.handle = 1;
     }
-    (*m).handle = (*cs).handle;
-    (*m).time = AAS_Time();
-    (*m).type_ = type_;
-    strncpy((*m).message.as_mut_ptr(), message, MSG_SIZE);
-    (*m).next = null_mut();
-    if !(*cs).lastmessage.is_null() {
-        (*(*cs).lastmessage).next = m;
-        (*m).prev = (*cs).lastmessage;
-        (*cs).lastmessage = m;
-    } else {
-        (*cs).lastmessage = m;
-        (*cs).firstmessage = m;
-        (*m).prev = null_mut();
-    }
-    (*cs).numconsolemessages = (*cs).numconsolemessages.wrapping_add(1);
+    let mut m = bot_consolemessage_t::default();
+    m.handle = cs.handle;
+    m.time = AAS_Time(aas);
+    m.type_ = type_;
+    strncpy_into(&mut m.message, chars(message));
+    cs.messages.push(m);
+    cs.numconsolemessages = cs.numconsolemessages.wrapping_add(1);
 }
 
-/// `bot_queue_console_message` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotQueueConsoleMessage(chatstate: c_int, type_: c_int, message: *mut c_char) {
-    bot_queue_console_message(chatstate, type_, message, crate::be_ai_chat::CHATAI.get())
-}
-
-pub(crate) unsafe fn bot_next_console_message(
-    chatstate: c_int,
-    cm: *mut bot_consolemessage_t,
-    chatai: &mut ChatState,
-) -> c_int {
-    let cs = BotChatStateFromHandle(chatstate, chatai);
-    if cs.is_null() {
+pub(crate) fn BotNextConsoleMessage(chatstate: c_int, cm: &mut bot_consolemessage_t, chatai: &mut ChatState) -> c_int {
+    let Some(cs) = BotChatStateFromHandle(chatstate, &mut chatai.botchatstates) else {
         return 0;
-    }
-    if !(*cs).firstmessage.is_null() {
-        // Copy the message but not the list links: cm is in the game
-        // module's memory, and in a 32-bit QVM its pointers are 4 bytes, so
-        // the engine's view of the struct is longer than the QVM's. The QVM
-        // also only aligns cm to 4, so copy bytes rather than members.
-        std::ptr::copy_nonoverlapping(
-            (*cs).firstmessage as *const u8,
-            cm as *mut u8,
-            offset_of!(bot_consolemessage_t, message) + MSG_SIZE,
-        );
-        return (*(*cs).firstmessage).handle;
+    };
+    if let Some(m) = cs.messages.first() {
+        // Copy the message but not the list links (see bot_consolemessage_t)
+        cm.handle = m.handle;
+        cm.time = m.time;
+        cm.type_ = m.type_;
+        cm.message = m.message;
+        return m.handle;
     }
     0
 }
 
-/// `bot_next_console_message` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotNextConsoleMessage(chatstate: c_int, cm: *mut bot_consolemessage_t) -> c_int {
-    bot_next_console_message(chatstate, cm, crate::be_ai_chat::CHATAI.get())
-}
-
-pub(crate) unsafe fn bot_num_console_messages(chatstate: c_int, chatai: &mut ChatState) -> c_int {
-    let cs = BotChatStateFromHandle(chatstate, chatai);
-    if cs.is_null() {
-        return 0;
+pub(crate) fn BotNumConsoleMessages(chatstate: c_int, chatai: &mut ChatState) -> c_int {
+    match BotChatStateFromHandle(chatstate, &mut chatai.botchatstates) {
+        Some(cs) => cs.numconsolemessages,
+        None => 0,
     }
-    (*cs).numconsolemessages
-}
-
-/// `bot_num_console_messages` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotNumConsoleMessages(chatstate: c_int) -> c_int {
-    bot_num_console_messages(chatstate, crate::be_ai_chat::CHATAI.get())
 }
 
 pub(crate) fn IsWhiteSpace(c: c_char) -> c_int {
@@ -367,77 +299,92 @@ pub(crate) fn IsWhiteSpace(c: c_char) -> c_int {
     qtrue
 }
 
-pub(crate) unsafe fn BotRemoveTildes(message: *mut c_char) {
+pub(crate) fn BotRemoveTildes(message: &mut [c_char]) {
     //remove all tildes from the chat message
     let mut i = 0usize;
-    while *message.add(i) != 0 {
-        if *message.add(i) == ch(b'~') {
-            memmove(message.add(i) as *mut c_void, message.add(i + 1) as *const c_void, strlen(message.add(i + 1)) + 1);
+    while g(message, i) != 0 {
+        if message[i] == ch(b'~') {
+            let n = slen(&message[i + 1..]);
+            message.copy_within(i + 1..i + 1 + n, i);
+            message[i + n] = 0;
         }
         i += 1;
     }
 }
 
-pub(crate) unsafe fn UnifyWhiteSpaces(string: *mut c_char) {
-    let mut ptr = string;
-    let mut oldptr = string;
-    while *ptr != 0 {
-        while *ptr != 0 && IsWhiteSpace(*ptr) != 0 {
-            ptr = ptr.add(1);
+/// in place, in a NUL-terminated buffer
+pub(crate) fn UnifyWhiteSpaces(string: &mut [c_char], _chatai: &mut ChatState) {
+    let mut ptr = 0usize;
+    let mut oldptr = 0usize;
+    while g(string, ptr) != 0 {
+        while g(string, ptr) != 0 && IsWhiteSpace(string[ptr]) != 0 {
+            ptr += 1;
         }
         if ptr > oldptr {
             //if not at the start and not at the end of the string
             //write only one space
-            if oldptr > string && *ptr != 0 {
-                *oldptr = ch(b' ');
-                oldptr = oldptr.add(1);
+            if oldptr > 0 && g(string, ptr) != 0 {
+                string[oldptr] = ch(b' ');
+                oldptr += 1;
             }
             //remove all other white spaces
             if ptr > oldptr {
-                memmove(oldptr as *mut c_void, ptr as *const c_void, strlen(ptr) + 1);
+                let end = ptr + slen(&string[ptr..]);
+                string.copy_within(ptr..end, oldptr);
+                let nl = oldptr + (end - ptr);
+                if nl < string.len() {
+                    string[nl] = 0;
+                }
             }
         }
-        while *ptr != 0 && IsWhiteSpace(*ptr) == 0 {
-            ptr = ptr.add(1);
+        while g(string, ptr) != 0 && IsWhiteSpace(string[ptr]) == 0 {
+            ptr += 1;
         }
         oldptr = ptr;
     }
 }
 
-/// toupper of a (signed) char, as the C passes it
+/// toupper of a (signed) char, as the C passes it (the C locale)
 #[inline]
-unsafe fn up(c: c_char) -> c_int {
-    toupper(c as c_int)
+fn up(c: c_char) -> c_int {
+    let c = c as c_int;
+    if (b'a' as c_int..=b'z' as c_int).contains(&c) {
+        c - 32
+    } else {
+        c
+    }
 }
 
-pub(crate) unsafe fn StringContains(mut str1: *mut c_char, str2: *mut c_char, casesensitive: c_int) -> c_int {
-    if str1.is_null() || str2.is_null() {
-        return -1;
-    }
-
-    let len = strlen(str1).wrapping_sub(strlen(str2)) as c_int;
+/// StringContains on strings (NUL-terminated or ending where the slice does)
+pub(crate) fn string_contains(str1: &[c_char], str2: &[c_char], casesensitive: c_int) -> c_int {
+    let len = slen(str1).wrapping_sub(slen(str2)) as c_int;
     let mut index = 0;
     let mut i = 0;
     while i <= len {
         let mut j = 0usize;
-        while *str2.add(j) != 0 {
+        while g(str2, j) != 0 {
+            let a = g(str1, i as usize + j);
+            let b = g(str2, j);
             if casesensitive != 0 {
-                if *str1.add(j) != *str2.add(j) {
+                if a != b {
                     break;
                 }
-            } else if up(*str1.add(j)) != up(*str2.add(j)) {
+            } else if up(a) != up(b) {
                 break;
             }
             j += 1;
         }
-        if *str2.add(j) == 0 {
+        if g(str2, j) == 0 {
             return index;
         }
         i += 1;
-        str1 = str1.add(1);
         index += 1;
     }
     -1
+}
+
+pub(crate) fn StringContains(str1: &CStr, str2: &CStr, casesensitive: c_int, _chatai: &mut ChatState) -> c_int {
+    string_contains(chars(str1), chars(str2), casesensitive)
 }
 
 #[inline]
@@ -445,228 +392,174 @@ fn word_end(c: c_char) -> bool {
     c == 0 || c == ch(b' ') || c == ch(b'.') || c == ch(b',') || c == ch(b'!')
 }
 
-pub(crate) unsafe fn StringContainsWord(mut str1: *mut c_char, str2: *mut c_char, casesensitive: c_int) -> *mut c_char {
-    let len = strlen(str1).wrapping_sub(strlen(str2)) as c_int;
+/// the offset in `str1` of the word `str2`, looking from offset `from`
+pub(crate) fn StringContainsWord(str1: &[c_char], from: usize, str2: &[c_char], casesensitive: c_int) -> Option<usize> {
+    let mut p = from;
+    let len = slen(str1.get(from..).unwrap_or(&[])).wrapping_sub(slen(str2)) as c_int;
     let mut i = 0;
     while i <= len {
         //if not at the start of the string
         if i != 0 {
             //skip to the start of the next word
-            while *str1 != 0 && *str1 != ch(b' ') && *str1 != ch(b'.') && *str1 != ch(b',') && *str1 != ch(b'!') {
-                str1 = str1.add(1);
+            while g(str1, p) != 0
+                && g(str1, p) != ch(b' ')
+                && g(str1, p) != ch(b'.')
+                && g(str1, p) != ch(b',')
+                && g(str1, p) != ch(b'!')
+            {
+                p += 1;
             }
-            if *str1 == 0 {
+            if g(str1, p) == 0 {
                 break;
             }
-            str1 = str1.add(1);
+            p += 1;
         }
         //compare the word
         let mut j = 0usize;
-        while *str2.add(j) != 0 {
+        while g(str2, j) != 0 {
+            let a = g(str1, p + j);
+            let b = g(str2, j);
             if casesensitive != 0 {
-                if *str1.add(j) != *str2.add(j) {
+                if a != b {
                     break;
                 }
-            } else if up(*str1.add(j)) != up(*str2.add(j)) {
+            } else if up(a) != up(b) {
                 break;
             }
             j += 1;
         }
         //if there was a word match
-        if *str2.add(j) == 0 {
+        if g(str2, j) == 0 {
             //if the first string has an end of word
-            if word_end(*str1.add(j)) {
-                return str1;
+            if word_end(g(str1, p + j)) {
+                return Some(p);
             }
         }
         i += 1;
         // at the terminator the C steps past it and reads on
-        if *str1 == 0 {
+        if g(str1, p) == 0 {
             break;
         }
-        str1 = str1.add(1);
+        p += 1;
     }
-    null_mut()
+    None
 }
 
-pub(crate) unsafe fn StringReplaceWords(string: *mut c_char, synonym: *mut c_char, replacement: *mut c_char) {
+pub(crate) fn StringReplaceWords(string: &mut [c_char], synonym: &[c_char], replacement: &[c_char]) {
+    // not past the buffer, nor MAX_MESSAGE_SIZE (see the module doc)
+    let limit = MSG_SIZE.min(string.len());
+    let synlen = slen(synonym);
+    let replen = slen(replacement);
     //find the synonym in the string
-    let mut str_ = StringContainsWord(string, synonym, qfalse);
+    let mut str_ = StringContainsWord(string, 0, synonym, qfalse);
     //if the synonym occured in the string
-    while !str_.is_null() {
+    while let Some(s) = str_ {
         //if the synonym isn't part of the replacement which is already in the string
         //usefull for abreviations
-        let mut str2 = StringContainsWord(string, replacement, qfalse);
-        while !str2.is_null() {
-            if str2 <= str_ && str_ < str2.add(strlen(replacement)) {
+        let mut str2 = StringContainsWord(string, 0, replacement, qfalse);
+        while let Some(p) = str2 {
+            if p <= s && s < p + replen {
                 break;
             }
-            str2 = StringContainsWord(str2.add(1), replacement, qfalse);
+            str2 = StringContainsWord(string, p + 1, replacement, qfalse);
         }
-        if str2.is_null() {
-            // not past the MAX_MESSAGE_SIZE buffer (see the module doc)
-            if strlen(string) - strlen(synonym) + strlen(replacement) >= MSG_SIZE {
+        if str2.is_none() {
+            if slen(string).wrapping_sub(synlen).wrapping_add(replen) >= limit {
                 break;
             }
-            memmove(
-                str_.add(strlen(replacement)) as *mut c_void,
-                str_.add(strlen(synonym)) as *const c_void,
-                strlen(str_.add(strlen(synonym))) + 1,
-            );
+            let tail = s + synlen;
+            let taillen = slen(&string[tail..]);
+            string.copy_within(tail..tail + taillen, s + replen);
+            string[s + replen + taillen] = 0;
             //append the synonum replacement
-            std::ptr::copy_nonoverlapping(replacement, str_, strlen(replacement));
+            string[s..s + replen].copy_from_slice(&replacement[..replen]);
         }
         //find the next synonym in the string
-        str_ = StringContainsWord(str_.add(strlen(replacement)), synonym, qfalse);
+        str_ = StringContainsWord(string, s + replen, synonym, qfalse);
     }
 }
 
-pub(crate) unsafe fn BotLoadSynonyms(filename: *mut c_char) -> *mut bot_synonymlist_t {
-    let mut contextlevel: c_int;
-    let mut numsynonyms: c_int;
-    let mut context: c_ulong;
+pub(crate) fn BotLoadSynonyms(filename: &CStr, precomp: &mut Precomp) -> Vec<bot_synonymlist_t> {
     let mut contextstack: [c_ulong; 32] = [0; 32];
-    let mut ptr: *mut c_char = null_mut();
-    let mut source: *mut source_t;
-    let mut token: token_t = zeroed();
-    let mut synlist: *mut bot_synonymlist_t;
-    let mut lastsyn: *mut bot_synonymlist_t;
-    let mut syn: *mut bot_synonymlist_t;
-    let mut synonym: *mut bot_synonym_t;
-    let mut lastsynonym: *mut bot_synonym_t;
+    let mut token = token_t::default();
 
-    let mut size: c_int = 0;
-    synlist = null_mut(); //make compiler happy
-    syn = null_mut(); //make compiler happy
-    synonym = null_mut(); //make compiler happy
-                          //the synonyms are parsed in two phases
-    for pass in 0..2 {
-        //
-        if pass != 0 && size != 0 {
-            ptr = GetClearedHunkMemory(size as c_ulong) as *mut c_char;
-        }
-        //
-        PC_SetBaseFolder(BOTFILESBASEFOLDER.as_ptr() as *mut c_char);
-        source = LoadSourceFile(filename);
-        if source.is_null() {
-            bprint!(PRT_ERROR, "counldn't load %s\n", filename);
-            return null_mut();
-        }
-        //
-        context = 0;
-        contextlevel = 0;
-        synlist = null_mut(); //list synonyms
-        lastsyn = null_mut(); //last synonym in the list
-                              //
-        while PC_ReadToken(source, &mut token) != 0 {
-            if token.type_ == TT_NUMBER {
-                context |= token.intvalue;
-                contextstack[contextlevel as usize] = token.intvalue;
-                contextlevel += 1;
-                if contextlevel >= 32 {
-                    SourceError!(source, c"more than 32 context levels".as_ptr());
-                    FreeSource(source);
-                    return null_mut();
+    PC_SetBaseFolder(c"botfiles", precomp);
+    let Some(mut source) = LoadSourceFile(filename, precomp) else {
+        bprint!(PRT_ERROR, "counldn't load %s\n", filename);
+        return Vec::new();
+    };
+    //
+    let mut context: c_ulong = 0;
+    let mut contextlevel: c_int = 0;
+    let mut synlist: Vec<bot_synonymlist_t> = Vec::new(); //list synonyms
+                                                          //
+    while PC_ReadToken(&mut source, &mut token) != 0 {
+        if token.type_ == TT_NUMBER {
+            context |= token.intvalue;
+            contextstack[contextlevel as usize] = token.intvalue;
+            contextlevel += 1;
+            if contextlevel >= 32 {
+                SourceError!(&source, c"more than 32 context levels");
+                return Vec::new();
+            }
+            if PC_ExpectTokenString(&mut source, c"{") == 0 {
+                return Vec::new();
+            }
+        } else if token.type_ == TT_PUNCTUATION {
+            if cstr(&token.string) == c"}" {
+                contextlevel -= 1;
+                if contextlevel < 0 {
+                    SourceError!(&source, c"too many }");
+                    return Vec::new();
                 }
-                if PC_ExpectTokenString(source, cs!("{")) == 0 {
-                    FreeSource(source);
-                    return null_mut();
+                context &= !contextstack[contextlevel as usize];
+            } else if cstr(&token.string) == c"[" {
+                let mut syn = bot_synonymlist_t { context, totalweight: 0.0, synonyms: Vec::new() };
+                loop {
+                    if PC_ExpectTokenString(&mut source, c"(") == 0
+                        || PC_ExpectTokenType(&mut source, TT_STRING, 0, &mut token) == 0
+                    {
+                        return Vec::new();
+                    }
+                    StripDoubleQuotes(&mut token.string);
+                    if slen(&token.string) == 0 {
+                        SourceError!(&source, c"empty string");
+                        return Vec::new();
+                    }
+                    let string = cstr(&token.string).to_owned();
+                    if PC_ExpectTokenString(&mut source, c",") == 0
+                        || PC_ExpectTokenType(&mut source, TT_NUMBER, 0, &mut token) == 0
+                        || PC_ExpectTokenString(&mut source, c")") == 0
+                    {
+                        return Vec::new();
+                    }
+                    let weight = token.floatvalue.to_f32();
+                    syn.totalweight += weight;
+                    syn.synonyms.push(bot_synonym_t { string, weight });
+                    if PC_CheckTokenString(&mut source, c"]") != 0 {
+                        break;
+                    }
+                    if PC_ExpectTokenString(&mut source, c",") == 0 {
+                        return Vec::new();
+                    }
                 }
-            } else if token.type_ == TT_PUNCTUATION {
-                if streq(token.string.as_ptr(), c"}") {
-                    contextlevel -= 1;
-                    if contextlevel < 0 {
-                        SourceError!(source, c"too many }".as_ptr());
-                        FreeSource(source);
-                        return null_mut();
-                    }
-                    context &= !contextstack[contextlevel as usize];
-                } else if streq(token.string.as_ptr(), c"[") {
-                    size = add_size(size, size_of::<bot_synonymlist_t>());
-                    if pass != 0 {
-                        syn = ptr as *mut bot_synonymlist_t;
-                        ptr = ptr.add(size_of::<bot_synonymlist_t>());
-                        (*syn).context = context;
-                        (*syn).firstsynonym = null_mut();
-                        (*syn).next = null_mut();
-                        if !lastsyn.is_null() {
-                            (*lastsyn).next = syn;
-                        } else {
-                            synlist = syn;
-                        }
-                        lastsyn = syn;
-                    }
-                    numsynonyms = 0;
-                    lastsynonym = null_mut();
-                    loop {
-                        if PC_ExpectTokenString(source, cs!("(")) == 0
-                            || PC_ExpectTokenType(source, TT_STRING, 0, &mut token) == 0
-                        {
-                            FreeSource(source);
-                            return null_mut();
-                        }
-                        StripDoubleQuotes(token.string.as_mut_ptr());
-                        if strlen(token.string.as_ptr()) == 0 {
-                            SourceError!(source, c"empty string".as_ptr(), token.string.as_ptr());
-                            FreeSource(source);
-                            return null_mut();
-                        }
-                        size = add_size(size, size_of::<bot_synonym_t>() + PACKED_STRLEN(token.string.as_ptr()));
-                        if pass != 0 {
-                            synonym = ptr as *mut bot_synonym_t;
-                            ptr = ptr.add(size_of::<bot_synonym_t>());
-                            (*synonym).string = ptr;
-                            ptr = ptr.add(PACKED_STRLEN(token.string.as_ptr()));
-                            strcpy((*synonym).string, token.string.as_ptr());
-                            //
-                            if !lastsynonym.is_null() {
-                                (*lastsynonym).next = synonym;
-                            } else {
-                                (*syn).firstsynonym = synonym;
-                            }
-                            lastsynonym = synonym;
-                        }
-                        numsynonyms += 1;
-                        if PC_ExpectTokenString(source, cs!(",")) == 0
-                            || PC_ExpectTokenType(source, TT_NUMBER, 0, &mut token) == 0
-                            || PC_ExpectTokenString(source, cs!(")")) == 0
-                        {
-                            FreeSource(source);
-                            return null_mut();
-                        }
-                        if pass != 0 {
-                            (*synonym).weight = token.floatvalue.to_f32();
-                            (*syn).totalweight += (*synonym).weight;
-                        }
-                        if PC_CheckTokenString(source, cs!("]")) != 0 {
-                            break;
-                        }
-                        if PC_ExpectTokenString(source, cs!(",")) == 0 {
-                            FreeSource(source);
-                            return null_mut();
-                        }
-                    }
-                    if numsynonyms < 2 {
-                        SourceError!(source, c"synonym must have at least two entries\n".as_ptr());
-                        FreeSource(source);
-                        return null_mut();
-                    }
-                } else {
-                    SourceError!(source, c"unexpected %s".as_ptr(), token.string.as_ptr());
-                    FreeSource(source);
-                    return null_mut();
+                if syn.synonyms.len() < 2 {
+                    SourceError!(&source, c"synonym must have at least two entries\n");
+                    return Vec::new();
                 }
+                synlist.push(syn);
+            } else {
+                SourceError!(&source, c"unexpected %s", cstr(&token.string));
+                return Vec::new();
             }
         }
-        //
-        // the C reports this after FreeSource, from the freed source
-        if contextlevel > 0 {
-            SourceError!(source, c"missing }".as_ptr());
-            FreeSource(source);
-            return null_mut();
-        }
-        FreeSource(source);
     }
+    //
+    if contextlevel > 0 {
+        SourceError!(&source, c"missing }");
+        return Vec::new();
+    }
+    drop(source);
     bprint!(PRT_MESSAGE, "loaded %s\n", filename);
     //
     //BotDumpSynonymList(synlist);
@@ -675,314 +568,220 @@ pub(crate) unsafe fn BotLoadSynonyms(filename: *mut c_char) -> *mut bot_synonyml
 }
 
 /// replace all the synonyms in the string
-pub(crate) unsafe fn bot_replace_synonyms(string: *mut c_char, context: c_ulong, chatai: &mut ChatState) {
-    let mut syn = chatai.synonyms;
-    while !syn.is_null() {
-        if (*syn).context & context != 0 {
-            let mut synonym = (*(*syn).firstsynonym).next;
-            while !synonym.is_null() {
-                StringReplaceWords(string, (*synonym).string, (*(*syn).firstsynonym).string);
-                synonym = (*synonym).next;
+fn replace_synonyms(string: &mut [c_char], context: c_ulong, synonyms: &[bot_synonymlist_t]) {
+    for syn in synonyms {
+        if syn.context & context != 0 {
+            let Some((first, rest)) = syn.synonyms.split_first() else {
+                continue;
+            };
+            for synonym in rest {
+                StringReplaceWords(string, chars(&synonym.string), chars(&first.string));
             }
         }
-        syn = (*syn).next;
     }
 }
 
-/// `bot_replace_synonyms` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotReplaceSynonyms(string: *mut c_char, context: c_ulong) {
-    bot_replace_synonyms(string, context, crate::be_ai_chat::CHATAI.get())
+/// in place, in a NUL-terminated buffer (MAX_MESSAGE_SIZE in the game)
+pub(crate) fn BotReplaceSynonyms(string: &mut [c_char], context: c_ulong, chatai: &mut ChatState) {
+    replace_synonyms(string, context, &chatai.synonyms);
 }
 
-pub(crate) unsafe fn BotReplaceWeightedSynonyms(string: *mut c_char, context: c_ulong, chatai: &mut ChatState) {
-    let mut syn = chatai.synonyms;
-    while !syn.is_null() {
-        'next: {
-            if (*syn).context & context == 0 {
-                break 'next;
-            }
-            //choose a weighted random replacement synonym
-            let weight = random() * (*syn).totalweight;
-            if weight == 0.0 {
-                break 'next;
-            }
-            let mut curweight: f32 = 0.0;
-            let mut replacement = (*syn).firstsynonym;
-            while !replacement.is_null() {
-                curweight += (*replacement).weight;
-                if weight < curweight {
-                    break;
-                }
-                replacement = (*replacement).next;
-            }
-            if replacement.is_null() {
-                break 'next;
-            }
-            //replace all synonyms with the replacement
-            let mut synonym = (*syn).firstsynonym;
-            while !synonym.is_null() {
-                if synonym != replacement {
-                    StringReplaceWords(string, (*synonym).string, (*replacement).string);
-                }
-                synonym = (*synonym).next;
+fn BotReplaceWeightedSynonyms(string: &mut [c_char], context: c_ulong, synonyms: &[bot_synonymlist_t]) {
+    for syn in synonyms {
+        if syn.context & context == 0 {
+            continue;
+        }
+        //choose a weighted random replacement synonym
+        let weight = random() * syn.totalweight;
+        if weight == 0.0 {
+            continue;
+        }
+        let mut curweight: f32 = 0.0;
+        let mut replacement = None;
+        for (i, s) in syn.synonyms.iter().enumerate() {
+            curweight += s.weight;
+            if weight < curweight {
+                replacement = Some(i);
+                break;
             }
         }
-        syn = (*syn).next;
+        let Some(r) = replacement else {
+            continue;
+        };
+        //replace all synonyms with the replacement
+        for (i, synonym) in syn.synonyms.iter().enumerate() {
+            if i != r {
+                StringReplaceWords(string, chars(&synonym.string), chars(&syn.synonyms[r].string));
+            }
+        }
     }
 }
 
-pub(crate) unsafe fn BotReplaceReplySynonyms(string: *mut c_char, context: c_ulong, chatai: &mut ChatState) {
-    let mut str1 = string;
-    while *str1 != 0 {
+fn BotReplaceReplySynonyms(string: &mut [c_char], context: c_ulong, synonyms: &[bot_synonymlist_t]) {
+    let mut str1 = 0usize;
+    while g(string, str1) != 0 {
         //go to the start of the next word
-        while *str1 != 0 && *str1 <= ch(b' ') {
-            str1 = str1.add(1);
+        while g(string, str1) != 0 && g(string, str1) <= ch(b' ') {
+            str1 += 1;
         }
-        if *str1 == 0 {
+        if g(string, str1) == 0 {
             break;
         }
         //
-        let mut syn = chatai.synonyms;
-        while !syn.is_null() {
-            if (*syn).context & context == 0 {
-                syn = (*syn).next;
+        'syn: for syn in synonyms {
+            if syn.context & context == 0 {
                 continue;
             }
-            let mut synonym = (*(*syn).firstsynonym).next;
-            while !synonym.is_null() {
+            let Some((first, rest)) = syn.synonyms.split_first() else {
+                continue;
+            };
+            for synonym in rest {
+                let sw = chars(&synonym.string);
                 //if the synonym is not at the front of the string continue
-                let str2 = StringContainsWord(str1, (*synonym).string, qfalse);
-                if str2.is_null() || str2 != str1 {
-                    synonym = (*synonym).next;
+                if StringContainsWord(string, str1, sw, qfalse) != Some(str1) {
                     continue;
                 }
                 //
-                let replacement = (*(*syn).firstsynonym).string;
+                let replacement = chars(&first.string);
                 //if the replacement IS in front of the string continue
-                let str2 = StringContainsWord(str1, replacement, qfalse);
-                if !str2.is_null() && str2 == str1 {
-                    synonym = (*synonym).next;
+                if StringContainsWord(string, str1, replacement, qfalse) == Some(str1) {
                     continue;
                 }
+                // not past the buffer (see the module doc)
+                let newlen = slen(string).wrapping_sub(sw.len()).wrapping_add(replacement.len());
+                if newlen >= string.len() {
+                    return;
+                }
                 //
-                memmove(
-                    str1.add(strlen(replacement)) as *mut c_void,
-                    str1.add(strlen((*synonym).string)) as *const c_void,
-                    strlen(str1.add(strlen((*synonym).string))) + 1,
-                );
+                let tail = str1 + sw.len();
+                let taillen = slen(&string[tail..]);
+                string.copy_within(tail..tail + taillen, str1 + replacement.len());
+                string[str1 + replacement.len() + taillen] = 0;
                 //append the synonum replacement
-                std::ptr::copy_nonoverlapping(replacement, str1, strlen(replacement));
+                string[str1..str1 + replacement.len()].copy_from_slice(replacement);
                 //
-                break;
+                //if a synonym has been replaced
+                break 'syn;
             }
-            //if a synonym has been replaced
-            if !synonym.is_null() {
-                break;
-            }
-            syn = (*syn).next;
         }
         //skip over this word
-        while *str1 != 0 && *str1 > ch(b' ') {
-            str1 = str1.add(1);
+        while g(string, str1) != 0 && g(string, str1) > ch(b' ') {
+            str1 += 1;
         }
-        if *str1 == 0 {
+        if g(string, str1) == 0 {
             break;
         }
     }
 }
 
-pub(crate) unsafe fn BotLoadChatMessage(source: *mut source_t, chatmessagestring: *mut c_char) -> c_int {
-    let mut token: token_t = zeroed();
-
-    let ptr = chatmessagestring;
-    *ptr = 0;
+fn BotLoadChatMessage(source: &mut source_t) -> Option<CString> {
+    let mut token = token_t::default();
+    let mut ptr: Vec<u8> = Vec::new();
     //
     loop {
         if PC_ExpectAnyToken(source, &mut token) == 0 {
-            return qfalse;
+            return None;
         }
         //fixed string
         if token.type_ == TT_STRING {
-            StripDoubleQuotes(token.string.as_mut_ptr());
-            if strlen(ptr) + strlen(token.string.as_ptr()) + 1 > MSG_SIZE {
-                SourceError!(source, c"chat message too long\n".as_ptr());
-                return qfalse;
+            StripDoubleQuotes(&mut token.string);
+            let t = cstr(&token.string).to_bytes();
+            if ptr.len() + t.len() + 1 > MSG_SIZE {
+                SourceError!(&*source, c"chat message too long\n");
+                return None;
             }
-            strcat(ptr, token.string.as_ptr());
+            ptr.extend_from_slice(t);
         }
         //variable string
         else if token.type_ == TT_NUMBER && (token.subtype & TT_INTEGER) != 0 {
-            if strlen(ptr) + 7 > MSG_SIZE {
-                SourceError!(source, c"chat message too long\n".as_ptr());
-                return qfalse;
+            if ptr.len() + 7 > MSG_SIZE {
+                SourceError!(&*source, c"chat message too long\n");
+                return None;
             }
-            sprintf(
-                ptr.add(strlen(ptr)),
-                c"%cv%ld%c".as_ptr(),
-                ESCAPE_CHAR as c_int,
-                token.intvalue as c_long,
-                ESCAPE_CHAR as c_int,
-            );
+            ptr.push(ESCAPE_CHAR as u8);
+            ptr.push(b'v');
+            ptr.extend_from_slice((token.intvalue as c_long).to_string().as_bytes());
+            ptr.push(ESCAPE_CHAR as u8);
+            ptr.truncate(MSG_SIZE - 1);
         }
         //random string
         else if token.type_ == TT_NAME {
-            if strlen(ptr) + 7 > MSG_SIZE {
-                SourceError!(source, c"chat message too long\n".as_ptr());
-                return qfalse;
+            if ptr.len() + 7 > MSG_SIZE {
+                SourceError!(&*source, c"chat message too long\n");
+                return None;
             }
-            sprintf(
-                ptr.add(strlen(ptr)),
-                c"%cr%s%c".as_ptr(),
-                ESCAPE_CHAR as c_int,
-                token.string.as_ptr(),
-                ESCAPE_CHAR as c_int,
-            );
+            ptr.push(ESCAPE_CHAR as u8);
+            ptr.push(b'r');
+            ptr.extend_from_slice(cstr(&token.string).to_bytes());
+            ptr.push(ESCAPE_CHAR as u8);
+            ptr.truncate(MSG_SIZE - 1);
         } else {
-            SourceError!(source, c"unknown message component %s\n".as_ptr(), token.string.as_ptr());
-            return qfalse;
+            SourceError!(&*source, c"unknown message component %s\n", cstr(&token.string));
+            return None;
         }
-        if PC_CheckTokenString(source, cs!(";")) != 0 {
+        if PC_CheckTokenString(source, c";") != 0 {
             break;
         }
-        if PC_ExpectTokenString(source, cs!(",")) == 0 {
-            return qfalse;
+        if PC_ExpectTokenString(source, c",") == 0 {
+            return None;
         }
     }
     //
-    qtrue
+    CString::new(ptr).ok()
 }
 
-pub(crate) unsafe fn BotLoadRandomStrings(filename: *mut c_char) -> *mut bot_randomlist_t {
-    let mut ptr: *mut c_char = null_mut();
-    let mut chatmessagestring = [0 as c_char; MSG_SIZE];
-    let mut source: *mut source_t;
-    let mut token: token_t = zeroed();
-    let mut randomlist: *mut bot_randomlist_t;
-    let mut lastrandom: *mut bot_randomlist_t;
-    let mut random: *mut bot_randomlist_t;
-    let mut randomstring: *mut bot_randomstring_t;
+pub(crate) fn BotLoadRandomStrings(filename: &CStr, precomp: &mut Precomp) -> Vec<bot_randomlist_t> {
+    let mut token = token_t::default();
 
-    let mut size: c_int = 0;
-    randomlist = null_mut();
-    random = null_mut();
-    //the synonyms are parsed in two phases
-    for pass in 0..2 {
-        //
-        if pass != 0 && size != 0 {
-            ptr = GetClearedHunkMemory(size as c_ulong) as *mut c_char;
+    PC_SetBaseFolder(c"botfiles", precomp);
+    let Some(mut source) = LoadSourceFile(filename, precomp) else {
+        bprint!(PRT_ERROR, "counldn't load %s\n", filename);
+        return Vec::new();
+    };
+    //
+    let mut randomlist: Vec<bot_randomlist_t> = Vec::new(); //list
+                                                            //
+    while PC_ReadToken(&mut source, &mut token) != 0 {
+        if token.type_ != TT_NAME {
+            SourceError!(&source, c"unknown random %s", cstr(&token.string));
+            return Vec::new();
         }
-        //
-        PC_SetBaseFolder(BOTFILESBASEFOLDER.as_ptr() as *mut c_char);
-        source = LoadSourceFile(filename);
-        if source.is_null() {
-            bprint!(PRT_ERROR, "counldn't load %s\n", filename);
-            return null_mut();
+        let mut random = bot_randomlist_t { string: cstr(&token.string).to_owned(), numstrings: 0, strings: Vec::new() };
+        if PC_ExpectTokenString(&mut source, c"=") == 0 || PC_ExpectTokenString(&mut source, c"{") == 0 {
+            return Vec::new();
         }
-        //
-        randomlist = null_mut(); //list
-        lastrandom = null_mut(); //last
-                                 //
-        while PC_ReadToken(source, &mut token) != 0 {
-            if token.type_ != TT_NAME {
-                SourceError!(source, c"unknown random %s".as_ptr(), token.string.as_ptr());
-                FreeSource(source);
-                return null_mut();
-            }
-            size = add_size(size, size_of::<bot_randomlist_t>() + PACKED_STRLEN(token.string.as_ptr()));
-            if pass != 0 {
-                random = ptr as *mut bot_randomlist_t;
-                ptr = ptr.add(size_of::<bot_randomlist_t>());
-                (*random).string = ptr;
-                ptr = ptr.add(PACKED_STRLEN(token.string.as_ptr()));
-                strcpy((*random).string, token.string.as_ptr());
-                (*random).firstrandomstring = null_mut();
-                (*random).numstrings = 0;
-                //
-                if !lastrandom.is_null() {
-                    (*lastrandom).next = random;
-                } else {
-                    randomlist = random;
-                }
-                lastrandom = random;
-            }
-            if PC_ExpectTokenString(source, cs!("=")) == 0 || PC_ExpectTokenString(source, cs!("{")) == 0 {
-                FreeSource(source);
-                return null_mut();
-            }
-            while PC_CheckTokenString(source, cs!("}")) == 0 {
-                if BotLoadChatMessage(source, chatmessagestring.as_mut_ptr()) == 0 {
-                    FreeSource(source);
-                    return null_mut();
-                }
-                size = add_size(size, size_of::<bot_randomstring_t>() + PACKED_STRLEN(chatmessagestring.as_ptr()));
-                if pass != 0 {
-                    randomstring = ptr as *mut bot_randomstring_t;
-                    ptr = ptr.add(size_of::<bot_randomstring_t>());
-                    (*randomstring).string = ptr;
-                    ptr = ptr.add(PACKED_STRLEN(chatmessagestring.as_ptr()));
-                    strcpy((*randomstring).string, chatmessagestring.as_ptr());
-                    //
-                    (*random).numstrings = (*random).numstrings.wrapping_add(1);
-                    (*randomstring).next = (*random).firstrandomstring;
-                    (*random).firstrandomstring = randomstring;
-                }
-            }
+        while PC_CheckTokenString(&mut source, c"}") == 0 {
+            let Some(chatmessage) = BotLoadChatMessage(&mut source) else {
+                return Vec::new();
+            };
+            random.numstrings = random.numstrings.wrapping_add(1);
+            random.strings.push(chatmessage);
         }
-        //free the source after one pass
-        FreeSource(source);
+        // the C puts each string at the head of the list
+        random.strings.reverse();
+        randomlist.push(random);
     }
+    drop(source);
     bprint!(PRT_MESSAGE, "loaded %s\n", filename);
     //
     randomlist
 }
 
-pub(crate) unsafe fn RandomString(name: *mut c_char, chatai: &mut ChatState) -> *mut c_char {
-    let mut random = chatai.randomstrings;
-    while !random.is_null() {
-        if strcmp((*random).string, name) == 0 {
-            let mut i = c_ftoi(self::random() * (*random).numstrings as f32);
-            let mut rs = (*random).firstrandomstring;
-            while !rs.is_null() {
-                i = i.wrapping_sub(1);
-                if i < 0 {
-                    break;
-                }
-                rs = (*rs).next;
-            }
-            if !rs.is_null() {
-                return (*rs).string;
+pub(crate) fn RandomString<'a>(name: &CStr, randomstrings: &'a [bot_randomlist_t]) -> Option<&'a CStr> {
+    for random in randomstrings {
+        if random.string.as_c_str() == name {
+            let i = c_ftoi(self::random() * random.numstrings as f32);
+            if let Some(rs) = random.strings.get(i.max(0) as usize) {
+                return Some(rs.as_c_str());
             }
         }
-        random = (*random).next;
     }
-    null_mut()
+    None
 }
 
-pub(crate) unsafe fn BotFreeMatchPieces(matchpieces: *mut bot_matchpiece_t) {
-    let mut mp = matchpieces;
-    while !mp.is_null() {
-        let nextmp = (*mp).next;
-        if (*mp).type_ == MT_STRING {
-            let mut ms = (*mp).firststring;
-            while !ms.is_null() {
-                let nextms = (*ms).next;
-                FreeMemory(ms as *mut c_void);
-                ms = nextms;
-            }
-        }
-        FreeMemory(mp as *mut c_void);
-        mp = nextmp;
-    }
-}
-
-pub(crate) unsafe fn BotLoadMatchPieces(source: *mut source_t, endtoken: *mut c_char) -> *mut bot_matchpiece_t {
-    let mut token: token_t = zeroed();
-    let mut matchpiece: *mut bot_matchpiece_t;
-    let mut firstpiece: *mut bot_matchpiece_t = null_mut();
-    let mut lastpiece: *mut bot_matchpiece_t = null_mut();
-    let mut matchstring: *mut bot_matchstring_t;
-    let mut lastmatchstring: *mut bot_matchstring_t;
-    let mut emptystring: c_int;
+fn BotLoadMatchPieces(source: &mut source_t, endtoken: &CStr) -> Vec<bot_matchpiece_t> {
+    let mut token = token_t::default();
+    let mut pieces: Vec<bot_matchpiece_t> = Vec::new();
     //
     let mut lastwasvariable = qfalse;
     //
@@ -990,293 +789,215 @@ pub(crate) unsafe fn BotLoadMatchPieces(source: *mut source_t, endtoken: *mut c_
         if token.type_ == TT_NUMBER && (token.subtype & TT_INTEGER) != 0 {
             // (token.intvalue < 0 is never true: it is unsigned)
             if token.intvalue >= MAX_MATCHVARIABLES as c_ulong {
-                SourceError!(source, c"can't have more than %d match variables\n".as_ptr(), MAX_MATCHVARIABLES);
-                FreeSource(source);
-                BotFreeMatchPieces(firstpiece);
-                return null_mut();
+                SourceError!(&*source, c"can't have more than %d match variables\n", MAX_MATCHVARIABLES);
+                return Vec::new();
             }
             if lastwasvariable != 0 {
-                SourceError!(source, c"not allowed to have adjacent variables\n".as_ptr());
-                FreeSource(source);
-                BotFreeMatchPieces(firstpiece);
-                return null_mut();
+                SourceError!(&*source, c"not allowed to have adjacent variables\n");
+                return Vec::new();
             }
             lastwasvariable = qtrue;
             //
-            matchpiece = GetClearedHunkMemory(size_of::<bot_matchpiece_t>() as c_ulong) as *mut bot_matchpiece_t;
-            (*matchpiece).type_ = MT_VARIABLE;
-            (*matchpiece).variable = token.intvalue as c_int;
-            (*matchpiece).next = null_mut();
-            if !lastpiece.is_null() {
-                (*lastpiece).next = matchpiece;
-            } else {
-                firstpiece = matchpiece;
-            }
-            lastpiece = matchpiece;
+            pieces.push(bot_matchpiece_t {
+                type_: MT_VARIABLE,
+                strings: Vec::new(),
+                variable: token.intvalue as c_int,
+            });
         } else if token.type_ == TT_STRING {
             //
-            matchpiece = GetClearedHunkMemory(size_of::<bot_matchpiece_t>() as c_ulong) as *mut bot_matchpiece_t;
-            (*matchpiece).firststring = null_mut();
-            (*matchpiece).type_ = MT_STRING;
-            (*matchpiece).variable = 0;
-            (*matchpiece).next = null_mut();
-            if !lastpiece.is_null() {
-                (*lastpiece).next = matchpiece;
-            } else {
-                firstpiece = matchpiece;
-            }
-            lastpiece = matchpiece;
-            //
-            lastmatchstring = null_mut();
-            emptystring = qfalse;
+            let mut strings: Vec<CString> = Vec::new();
+            let mut emptystring = qfalse;
             //
             loop {
-                if !(*matchpiece).firststring.is_null() && PC_ExpectTokenType(source, TT_STRING, 0, &mut token) == 0 {
-                    FreeSource(source);
-                    BotFreeMatchPieces(firstpiece);
-                    return null_mut();
+                if !strings.is_empty() && PC_ExpectTokenType(source, TT_STRING, 0, &mut token) == 0 {
+                    return Vec::new();
                 }
-                StripDoubleQuotes(token.string.as_mut_ptr());
-                matchstring = GetClearedHunkMemory(
-                    (size_of::<bot_matchstring_t>() + strlen(token.string.as_ptr()) + 1) as c_ulong,
-                ) as *mut bot_matchstring_t;
-                (*matchstring).string = (matchstring as *mut c_char).add(size_of::<bot_matchstring_t>());
-                strcpy((*matchstring).string, token.string.as_ptr());
-                if strlen(token.string.as_ptr()) == 0 {
+                StripDoubleQuotes(&mut token.string);
+                if slen(&token.string) == 0 {
                     emptystring = qtrue;
                 }
-                (*matchstring).next = null_mut();
-                if !lastmatchstring.is_null() {
-                    (*lastmatchstring).next = matchstring;
-                } else {
-                    (*matchpiece).firststring = matchstring;
-                }
-                lastmatchstring = matchstring;
-                if PC_CheckTokenString(source, cs!("|")) == 0 {
+                strings.push(cstr(&token.string).to_owned());
+                if PC_CheckTokenString(source, c"|") == 0 {
                     break;
                 }
             }
+            pieces.push(bot_matchpiece_t { type_: MT_STRING, strings, variable: 0 });
             //if there was no empty string found
             if emptystring == 0 {
                 lastwasvariable = qfalse;
             }
         } else {
-            SourceError!(source, c"invalid token %s\n".as_ptr(), token.string.as_ptr());
-            FreeSource(source);
-            BotFreeMatchPieces(firstpiece);
-            return null_mut();
+            SourceError!(&*source, c"invalid token %s\n", cstr(&token.string));
+            return Vec::new();
         }
         if PC_CheckTokenString(source, endtoken) != 0 {
             break;
         }
-        if PC_ExpectTokenString(source, cs!(",")) == 0 {
-            FreeSource(source);
-            BotFreeMatchPieces(firstpiece);
-            return null_mut();
+        if PC_ExpectTokenString(source, c",") == 0 {
+            return Vec::new();
         }
     }
-    firstpiece
+    pieces
 }
 
-pub(crate) unsafe fn BotFreeMatchTemplates(mut mt: *mut bot_matchtemplate_t) {
-    while !mt.is_null() {
-        let nextmt = (*mt).next;
-        BotFreeMatchPieces((*mt).first);
-        FreeMemory(mt as *mut c_void);
-        mt = nextmt;
-    }
-}
+pub(crate) fn BotLoadMatchTemplates(matchfile: &CStr, precomp: &mut Precomp) -> Vec<bot_matchtemplate_t> {
+    let mut token = token_t::default();
 
-pub(crate) unsafe fn BotLoadMatchTemplates(matchfile: *mut c_char) -> *mut bot_matchtemplate_t {
-    let mut token: token_t = zeroed();
-
-    PC_SetBaseFolder(BOTFILESBASEFOLDER.as_ptr() as *mut c_char);
-    let source = LoadSourceFile(matchfile);
-    if source.is_null() {
+    PC_SetBaseFolder(c"botfiles", precomp);
+    let Some(mut source) = LoadSourceFile(matchfile, precomp) else {
         bprint!(PRT_ERROR, "counldn't load %s\n", matchfile);
-        return null_mut();
-    }
+        return Vec::new();
+    };
     //
-    let mut matches: *mut bot_matchtemplate_t = null_mut(); //list with matches
-    let mut lastmatch: *mut bot_matchtemplate_t = null_mut(); //last match in the list
+    let mut matches: Vec<bot_matchtemplate_t> = Vec::new(); //list with matches
 
-    while PC_ReadToken(source, &mut token) != 0 {
+    while PC_ReadToken(&mut source, &mut token) != 0 {
         if token.type_ != TT_NUMBER || (token.subtype & TT_INTEGER) == 0 {
-            SourceError!(source, c"expected integer, found %s\n".as_ptr(), token.string.as_ptr());
-            BotFreeMatchTemplates(matches);
-            FreeSource(source);
-            return null_mut();
+            SourceError!(&source, c"expected integer, found %s\n", cstr(&token.string));
+            return Vec::new();
         }
         //the context
         let context: c_ulong = token.intvalue;
         //
-        if PC_ExpectTokenString(source, cs!("{")) == 0 {
-            BotFreeMatchTemplates(matches);
-            FreeSource(source);
-            return null_mut();
+        if PC_ExpectTokenString(&mut source, c"{") == 0 {
+            return Vec::new();
         }
         //
-        while PC_ReadToken(source, &mut token) != 0 {
-            if streq(token.string.as_ptr(), c"}") {
+        while PC_ReadToken(&mut source, &mut token) != 0 {
+            if cstr(&token.string) == c"}" {
                 break;
             }
             //
-            PC_UnreadLastToken(source);
-            //
-            let matchtemplate =
-                GetClearedHunkMemory(size_of::<bot_matchtemplate_t>() as c_ulong) as *mut bot_matchtemplate_t;
-            (*matchtemplate).context = context;
-            (*matchtemplate).next = null_mut();
-            //add the match template to the list
-            if !lastmatch.is_null() {
-                (*lastmatch).next = matchtemplate;
-            } else {
-                matches = matchtemplate;
-            }
-            lastmatch = matchtemplate;
+            PC_UnreadLastToken(&mut source);
             //load the match template
-            (*matchtemplate).first = BotLoadMatchPieces(source, cs!("="));
-            if (*matchtemplate).first.is_null() {
-                BotFreeMatchTemplates(matches);
-                return null_mut();
+            let pieces = BotLoadMatchPieces(&mut source, c"=");
+            if pieces.is_empty() {
+                return Vec::new();
             }
             //read the match type
-            if PC_ExpectTokenString(source, cs!("(")) == 0
-                || PC_ExpectTokenType(source, TT_NUMBER, TT_INTEGER, &mut token) == 0
+            if PC_ExpectTokenString(&mut source, c"(") == 0
+                || PC_ExpectTokenType(&mut source, TT_NUMBER, TT_INTEGER, &mut token) == 0
             {
-                BotFreeMatchTemplates(matches);
-                FreeSource(source);
-                return null_mut();
+                return Vec::new();
             }
-            (*matchtemplate).type_ = token.intvalue as c_int;
+            let type_ = token.intvalue as c_int;
             //read the match subtype
-            if PC_ExpectTokenString(source, cs!(",")) == 0
-                || PC_ExpectTokenType(source, TT_NUMBER, TT_INTEGER, &mut token) == 0
+            if PC_ExpectTokenString(&mut source, c",") == 0
+                || PC_ExpectTokenType(&mut source, TT_NUMBER, TT_INTEGER, &mut token) == 0
             {
-                BotFreeMatchTemplates(matches);
-                FreeSource(source);
-                return null_mut();
+                return Vec::new();
             }
-            (*matchtemplate).subtype = token.intvalue as c_int;
+            let subtype = token.intvalue as c_int;
             //read trailing punctuations
-            if PC_ExpectTokenString(source, cs!(")")) == 0 || PC_ExpectTokenString(source, cs!(";")) == 0 {
-                BotFreeMatchTemplates(matches);
-                FreeSource(source);
-                return null_mut();
+            if PC_ExpectTokenString(&mut source, c")") == 0 || PC_ExpectTokenString(&mut source, c";") == 0 {
+                return Vec::new();
             }
+            //add the match template to the list
+            matches.push(bot_matchtemplate_t { context, type_, subtype, pieces });
         }
     }
     //free the source
-    FreeSource(source);
+    drop(source);
     bprint!(PRT_MESSAGE, "loaded %s\n", matchfile);
     //
     matches
 }
 
-pub(crate) unsafe fn StringsMatch(pieces: *mut bot_matchpiece_t, match_: *mut bot_match_t) -> c_int {
-    let base = (*match_).string.as_mut_ptr();
+pub(crate) fn StringsMatch(pieces: &[bot_matchpiece_t], match_: &mut bot_match_t) -> c_int {
     //no last variable
     let mut lastvariable: c_int = -1;
-    //pointer to the string to compare the match string with
-    let mut strptr = base;
+    //offset in the match string to compare the match string with
+    let mut strptr = 0usize;
     //compare the string with the current match string
-    let mut mp = pieces;
-    while !mp.is_null() {
+    for mp in pieces {
         //if it is a piece of string
-        if (*mp).type_ == MT_STRING {
-            let mut newstrptr: *mut c_char = null_mut();
-            let mut ms = (*mp).firststring;
-            while !ms.is_null() {
-                if strlen((*ms).string) == 0 {
-                    newstrptr = strptr;
+        if mp.type_ == MT_STRING {
+            let mut newstrptr: Option<usize> = None;
+            let mut matchedlen = 0usize;
+            for ms in &mp.strings {
+                let msb = chars(ms);
+                if msb.is_empty() {
+                    newstrptr = Some(strptr);
+                    matchedlen = 0;
                     break;
                 }
-                let index = StringContains(strptr, (*ms).string, qfalse);
+                let index = string_contains(match_.string.get(strptr..).unwrap_or(&[]), msb, qfalse);
                 if index >= 0 {
-                    newstrptr = strptr.offset(index as isize);
+                    newstrptr = Some(strptr + index as usize);
+                    matchedlen = msb.len();
                     if lastvariable >= 0 {
-                        let v = &mut (*match_).variables[lastvariable as usize];
-                        v.length = (newstrptr.offset_from(base) as c_long - v.offset as c_long) as c_int;
+                        let v = &mut match_.variables[lastvariable as usize];
+                        v.length = ((strptr + index as usize) as c_long - v.offset as c_long) as c_int;
                         lastvariable = -1;
                         break;
                     } else if index == 0 {
                         break;
                     }
-                    newstrptr = null_mut();
+                    newstrptr = None;
                 }
-                ms = (*ms).next;
             }
-            if newstrptr.is_null() {
+            let Some(n) = newstrptr else {
                 return qfalse;
-            }
-            strptr = newstrptr.add(strlen((*ms).string));
+            };
+            strptr = n + matchedlen;
         }
         //if it is a variable piece of string
-        else if (*mp).type_ == MT_VARIABLE {
-            (*match_).variables[(*mp).variable as usize].offset = strptr.offset_from(base) as c_char;
-            lastvariable = (*mp).variable;
+        else if mp.type_ == MT_VARIABLE {
+            match_.variables[mp.variable as usize].offset = strptr as c_char;
+            lastvariable = mp.variable;
         }
-        mp = (*mp).next;
     }
     //if a match was found
-    if mp.is_null() && (lastvariable >= 0 || strlen(strptr) == 0) {
+    if lastvariable >= 0 || g(&match_.string, strptr) == 0 {
         //if the last piece was a variable string
         if lastvariable >= 0 {
-            let v = &mut (*match_).variables[lastvariable as usize];
+            let v = &mut match_.variables[lastvariable as usize];
             // a char offset: the C indexes with it negative from 128 up
-            v.length = strlen(base.add(v.offset as u8 as usize)) as c_int;
+            v.length = slen(&match_.string[v.offset as u8 as usize..]) as c_int;
         }
         return qtrue;
     }
     qfalse
 }
 
-pub(crate) unsafe fn bot_find_match(
-    str_: *mut c_char,
-    match_: *mut bot_match_t,
-    context: c_ulong,
-    chatai: &mut ChatState,
-) -> c_int {
-    let s = (*match_).string.as_mut_ptr();
-    strncpy(s, str_, MSG_SIZE);
+pub(crate) fn BotFindMatch(str_: &CStr, match_: &mut bot_match_t, context: c_ulong, chatai: &mut ChatState) -> c_int {
+    strncpy_into(&mut match_.string, chars(str_));
     //remove any trailing enters
-    while strlen(s) != 0 && *s.add(strlen(s) - 1) == ch(b'\n') {
-        *s.add(strlen(s) - 1) = 0;
+    while slen(&match_.string) != 0 && match_.string[slen(&match_.string) - 1] == ch(b'\n') {
+        let l = slen(&match_.string);
+        match_.string[l - 1] = 0;
     }
     //compare the string with all the match strings
-    let mut ms = chatai.matchtemplates;
-    while !ms.is_null() {
-        if (*ms).context & context != 0 {
+    for ms in &chatai.matchtemplates {
+        if ms.context & context != 0 {
             //reset the match variable offsets
             for i in 0..MAXVARS {
-                (*match_).variables[i].offset = -1;
+                match_.variables[i].offset = -1;
             }
             //
-            if StringsMatch((*ms).first, match_) != 0 {
-                (*match_).type_ = (*ms).type_;
-                (*match_).subtype = (*ms).subtype;
+            if StringsMatch(&ms.pieces, match_) != 0 {
+                match_.type_ = ms.type_;
+                match_.subtype = ms.subtype;
                 return qtrue;
             }
         }
-        ms = (*ms).next;
     }
     qfalse
 }
 
-/// `bot_find_match` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotFindMatch(str_: *mut c_char, match_: *mut bot_match_t, context: c_ulong) -> c_int {
-    bot_find_match(str_, match_, context, crate::be_ai_chat::CHATAI.get())
-}
-
-pub(crate) unsafe fn BotMatchVariable(match_: *mut bot_match_t, variable: c_int, buf: *mut c_char, mut size: c_int) {
+/// size = buf.len()
+pub(crate) fn BotMatchVariable(match_: &bot_match_t, variable: c_int, buf: &mut [c_char], _chatai: &mut ChatState) {
     if !(0..MAX_MATCHVARIABLES).contains(&variable) {
         bprint!(PRT_FATAL, "BotMatchVariable: variable out of range\n");
-        *buf = 0;
+        if let Some(b) = buf.first_mut() {
+            *b = 0;
+        }
         return;
     }
 
-    let v = (*match_).variables[variable as usize];
+    let v = match_.variables[variable as usize];
     if v.offset >= 0 {
+        let mut size = buf.len() as c_int;
         if v.length < size {
             size = v.length.wrapping_add(1);
         }
@@ -1284,78 +1005,55 @@ pub(crate) unsafe fn BotMatchVariable(match_: *mut bot_match_t, variable: c_int,
         if size < 1 {
             return;
         }
-        strncpy(buf, (*match_).string.as_ptr().add(v.offset as usize), (size - 1) as usize);
-        *buf.add((size - 1) as usize) = 0;
-    } else {
-        *buf = 0;
+        let n = (size - 1) as usize;
+        strncpy_into(&mut buf[..n], match_.string.get(v.offset as usize..).unwrap_or(&[]));
+        buf[n] = 0;
+    } else if let Some(b) = buf.first_mut() {
+        *b = 0;
     }
 }
 
-pub(crate) unsafe fn BotFindStringInList(list: *mut bot_stringlist_t, string: *mut c_char) -> *mut bot_stringlist_t {
-    let mut s = list;
-    while !s.is_null() {
-        if strcmp((*s).string, string) == 0 {
-            return s;
-        }
-        s = (*s).next;
-    }
-    null_mut()
-}
-
-pub(crate) unsafe fn BotCheckChatMessageIntegrety(
-    message: *mut c_char,
-    mut stringlist: *mut bot_stringlist_t,
-    chatai: &mut ChatState,
-) -> *mut bot_stringlist_t {
-    let mut temp = [0 as c_char; MSG_SIZE];
-
-    let mut msgptr = message;
+fn BotCheckChatMessageIntegrety(message: &CStr, stringlist: &mut Vec<CString>, randomstrings: &[bot_randomlist_t]) {
+    let msg = chars(message);
+    let mut msgptr = 0usize;
     //
-    while *msgptr != 0 {
-        if *msgptr == ESCAPE_CHAR {
-            msgptr = msgptr.add(1);
-            match *msgptr as u8 {
+    while g(msg, msgptr) != 0 {
+        if g(msg, msgptr) == ESCAPE_CHAR {
+            msgptr += 1;
+            match g(msg, msgptr) as u8 {
                 b'v' => {
                     //variable
                     //step over the 'v'
-                    msgptr = msgptr.add(1);
-                    while *msgptr != 0 && *msgptr != ESCAPE_CHAR {
-                        msgptr = msgptr.add(1);
+                    msgptr += 1;
+                    while g(msg, msgptr) != 0 && g(msg, msgptr) != ESCAPE_CHAR {
+                        msgptr += 1;
                     }
                     //step over the trailing escape char
-                    if *msgptr != 0 {
-                        msgptr = msgptr.add(1);
+                    if g(msg, msgptr) != 0 {
+                        msgptr += 1;
                     }
                 }
                 b'r' => {
                     //random
                     //step over the 'r'
-                    msgptr = msgptr.add(1);
-                    let mut i = 0usize;
-                    while *msgptr != 0 && *msgptr != ESCAPE_CHAR {
+                    msgptr += 1;
+                    let mut temp: Vec<u8> = Vec::new();
+                    while g(msg, msgptr) != 0 && g(msg, msgptr) != ESCAPE_CHAR {
                         // (chat messages are shorter than temp)
-                        if i < MSG_SIZE - 1 {
-                            temp[i] = *msgptr;
-                            i += 1;
+                        if temp.len() < MSG_SIZE - 1 {
+                            temp.push(g(msg, msgptr) as u8);
                         }
-                        msgptr = msgptr.add(1);
+                        msgptr += 1;
                     }
-                    temp[i] = 0;
                     //step over the trailing escape char
-                    if *msgptr != 0 {
-                        msgptr = msgptr.add(1);
+                    if g(msg, msgptr) != 0 {
+                        msgptr += 1;
                     }
                     //find the random keyword
-                    if RandomString(temp.as_mut_ptr(), chatai).is_null()
-                        && BotFindStringInList(stringlist, temp.as_mut_ptr()).is_null()
-                    {
-                        Log_Write!(c"%s = {\"%s\"} //MISSING RANDOM\r\n".as_ptr(), temp.as_ptr(), temp.as_ptr());
-                        let s = GetClearedMemory((size_of::<bot_stringlist_t>() + strlen(temp.as_ptr()) + 1) as c_ulong)
-                            as *mut bot_stringlist_t;
-                        (*s).string = (s as *mut c_char).add(size_of::<bot_stringlist_t>());
-                        strcpy((*s).string, temp.as_ptr());
-                        (*s).next = stringlist;
-                        stringlist = s;
+                    let temp = CString::new(temp).unwrap_or_default();
+                    if RandomString(&temp, randomstrings).is_none() && !stringlist.contains(&temp) {
+                        Log_Write!(c"%s = {\"%s\"} //MISSING RANDOM\r\n", temp, temp);
+                        stringlist.push(temp);
                     }
                 }
                 _ => {
@@ -1363,533 +1061,405 @@ pub(crate) unsafe fn BotCheckChatMessageIntegrety(
                 }
             }
         } else {
-            msgptr = msgptr.add(1);
+            msgptr += 1;
         }
-    }
-    stringlist
-}
-
-unsafe fn free_stringlist(stringlist: *mut bot_stringlist_t) {
-    let mut s = stringlist;
-    while !s.is_null() {
-        let nexts = (*s).next;
-        FreeMemory(s as *mut c_void);
-        s = nexts;
     }
 }
 
-pub(crate) unsafe fn BotCheckInitialChatIntegrety(chat: *mut bot_chat_t, chatai: &mut ChatState) {
-    let mut stringlist: *mut bot_stringlist_t = null_mut();
-    let mut t = (*chat).types;
-    while !t.is_null() {
-        let mut cm = (*t).firstchatmessage;
-        while !cm.is_null() {
-            stringlist = BotCheckChatMessageIntegrety((*cm).chatmessage, stringlist, chatai);
-            cm = (*cm).next;
+fn BotCheckInitialChatIntegrety(chat: &bot_chat_t, randomstrings: &[bot_randomlist_t]) {
+    let mut stringlist: Vec<CString> = Vec::new();
+    for t in &chat.types {
+        for cm in &t.messages {
+            BotCheckChatMessageIntegrety(&cm.chatmessage, &mut stringlist, randomstrings);
         }
-        t = (*t).next;
-    }
-    free_stringlist(stringlist);
-}
-
-pub(crate) unsafe fn BotCheckReplyChatIntegrety(replychat: *mut bot_replychat_t, chatai: &mut ChatState) {
-    let mut stringlist: *mut bot_stringlist_t = null_mut();
-    let mut rp = replychat;
-    while !rp.is_null() {
-        let mut cm = (*rp).firstchatmessage;
-        while !cm.is_null() {
-            stringlist = BotCheckChatMessageIntegrety((*cm).chatmessage, stringlist, chatai);
-            cm = (*cm).next;
-        }
-        rp = (*rp).next;
-    }
-    free_stringlist(stringlist);
-}
-
-pub(crate) unsafe fn BotFreeReplyChat(replychat: *mut bot_replychat_t) {
-    let mut rp = replychat;
-    while !rp.is_null() {
-        let nextrp = (*rp).next;
-        let mut key = (*rp).keys;
-        while !key.is_null() {
-            let nextkey = (*key).next;
-            if !(*key).match_.is_null() {
-                BotFreeMatchPieces((*key).match_);
-            }
-            if !(*key).string.is_null() {
-                FreeMemory((*key).string as *mut c_void);
-            }
-            FreeMemory(key as *mut c_void);
-            key = nextkey;
-        }
-        let mut cm = (*rp).firstchatmessage;
-        while !cm.is_null() {
-            let nextcm = (*cm).next;
-            FreeMemory(cm as *mut c_void);
-            cm = nextcm;
-        }
-        FreeMemory(rp as *mut c_void);
-        rp = nextrp;
     }
 }
 
-pub(crate) unsafe fn BotCheckValidReplyChatKeySet(source: *mut source_t, keys: *mut bot_replychatkey_t) {
-    let mut m: *mut bot_matchpiece_t;
-    let mut ms: *mut bot_matchstring_t;
+fn BotCheckReplyChatIntegrety(replychat: &[bot_replychat_t], randomstrings: &[bot_randomlist_t]) {
+    let mut stringlist: Vec<CString> = Vec::new();
+    for rp in replychat {
+        for cm in &rp.messages {
+            BotCheckChatMessageIntegrety(&cm.chatmessage, &mut stringlist, randomstrings);
+        }
+    }
+}
 
+fn BotCheckValidReplyChatKeySet(source: &source_t, keys: &[bot_replychatkey_t]) {
+    // StringContains of two keys' strings (-1 for a NULL one)
+    let contains = |a: Option<&CStr>, b: Option<&CStr>| -> c_int {
+        match (a, b) {
+            (Some(a), Some(b)) => string_contains(chars(a), chars(b), qfalse),
+            _ => -1,
+        }
+    };
     //
     let mut allprefixed = qtrue;
     let mut hasvariableskey = qfalse;
     let mut hasstringkey = qfalse;
-    let mut key = keys;
-    while !key.is_null() {
-        if (*key).flags & (RCKFL_AND | RCKFL_NOT) == 0 {
+    for (ki, key) in keys.iter().enumerate() {
+        let keystr: &CStr = key.string.as_deref().unwrap_or(c"");
+        if key.flags & (RCKFL_AND | RCKFL_NOT) == 0 {
             allprefixed = qfalse;
-            if (*key).flags & RCKFL_VARIABLES != 0 {
-                m = (*key).match_;
-                while !m.is_null() {
-                    if (*m).type_ == MT_VARIABLE {
+            if key.flags & RCKFL_VARIABLES != 0 {
+                for m in &key.match_ {
+                    if m.type_ == MT_VARIABLE {
                         hasvariableskey = qtrue;
                     }
-                    m = (*m).next;
                 }
-            } else if (*key).flags & RCKFL_STRING != 0 {
+            } else if key.flags & RCKFL_STRING != 0 {
                 hasstringkey = qtrue;
             }
-        } else if (*key).flags & RCKFL_AND != 0 && (*key).flags & RCKFL_STRING != 0 {
-            let mut key2 = keys;
-            while !key2.is_null() {
-                if key2 != key && (*key2).flags & RCKFL_NOT == 0 && (*key2).flags & RCKFL_VARIABLES != 0 {
-                    m = (*key2).match_;
-                    while !m.is_null() {
-                        if (*m).type_ == MT_STRING {
-                            ms = (*m).firststring;
-                            while !ms.is_null() {
-                                if StringContains((*ms).string, (*key).string, qfalse) != -1 {
-                                    break;
-                                }
-                                ms = (*ms).next;
-                            }
-                            if !ms.is_null() {
+        } else if key.flags & RCKFL_AND != 0 && key.flags & RCKFL_STRING != 0 {
+            for (k2i, key2) in keys.iter().enumerate() {
+                if k2i != ki && key2.flags & RCKFL_NOT == 0 && key2.flags & RCKFL_VARIABLES != 0 {
+                    let mut found = false;
+                    for m in &key2.match_ {
+                        if m.type_ == MT_STRING {
+                            if m.strings.iter().any(|ms| contains(Some(ms.as_c_str()), key.string.as_deref()) != -1) {
+                                found = true;
                                 break;
                             }
-                        } else if (*m).type_ == MT_VARIABLE {
+                        } else if m.type_ == MT_VARIABLE {
+                            found = true;
                             break;
                         }
-                        m = (*m).next;
                     }
-                    if m.is_null() {
+                    if !found {
                         SourceWarning!(
                             source,
-                            c"one of the match templates does not leave space for the key %s with the & prefix"
-                                .as_ptr(),
-                            (*key).string,
+                            c"one of the match templates does not leave space for the key %s with the & prefix",
+                            keystr,
                         );
                     }
                 }
-                key2 = (*key2).next;
             }
         }
-        if (*key).flags & RCKFL_NOT != 0 && (*key).flags & RCKFL_STRING != 0 {
-            let mut key2 = keys;
-            while !key2.is_null() {
-                if key2 != key && (*key2).flags & RCKFL_NOT == 0 {
-                    if (*key2).flags & RCKFL_STRING != 0 {
-                        if StringContains((*key2).string, (*key).string, qfalse) != -1 {
+        if key.flags & RCKFL_NOT != 0 && key.flags & RCKFL_STRING != 0 {
+            for (k2i, key2) in keys.iter().enumerate() {
+                if k2i != ki && key2.flags & RCKFL_NOT == 0 {
+                    if key2.flags & RCKFL_STRING != 0 {
+                        if contains(key2.string.as_deref(), key.string.as_deref()) != -1 {
                             SourceWarning!(
                                 source,
-                                c"the key %s with prefix ! is inside the key %s".as_ptr(),
-                                (*key).string,
-                                (*key2).string,
+                                c"the key %s with prefix ! is inside the key %s",
+                                keystr,
+                                key2.string.as_deref().unwrap_or(c""),
                             );
                         }
-                    } else if (*key2).flags & RCKFL_VARIABLES != 0 {
-                        m = (*key2).match_;
-                        while !m.is_null() {
-                            if (*m).type_ == MT_STRING {
-                                ms = (*m).firststring;
-                                while !ms.is_null() {
-                                    if StringContains((*ms).string, (*key).string, qfalse) != -1 {
+                    } else if key2.flags & RCKFL_VARIABLES != 0 {
+                        for m in &key2.match_ {
+                            if m.type_ == MT_STRING {
+                                for ms in &m.strings {
+                                    if contains(Some(ms.as_c_str()), key.string.as_deref()) != -1 {
                                         SourceWarning!(
                                             source,
-                                            c"the key %s with prefix ! is inside the match template string %s".as_ptr(),
-                                            (*key).string,
-                                            (*ms).string,
+                                            c"the key %s with prefix ! is inside the match template string %s",
+                                            keystr,
+                                            ms.as_c_str(),
                                         );
                                     }
-                                    ms = (*ms).next;
                                 }
                             }
-                            m = (*m).next;
                         }
                     }
                 }
-                key2 = (*key2).next;
             }
         }
-        key = (*key).next;
     }
     if allprefixed != 0 {
-        SourceWarning!(source, c"all keys have a & or ! prefix".as_ptr());
+        SourceWarning!(source, c"all keys have a & or ! prefix");
     }
     if hasvariableskey != 0 && hasstringkey != 0 {
         SourceWarning!(
             source,
-            c"variables from the match template(s) could be invalid when outputting one of the chat messages".as_ptr(),
+            c"variables from the match template(s) could be invalid when outputting one of the chat messages",
         );
     }
 }
 
-pub(crate) unsafe fn BotLoadReplyChat(filename: *mut c_char, chatai: &mut ChatState) -> *mut bot_replychat_t {
-    let mut chatmessagestring = [0 as c_char; MSG_SIZE];
-    let mut namebuffer = [0 as c_char; MSG_SIZE];
-    let mut token: token_t = zeroed();
-    let mut chatmessage: *mut bot_chatmessage_t;
-    let mut replychat: *mut bot_replychat_t;
-    let mut key: *mut bot_replychatkey_t;
+pub(crate) fn BotLoadReplyChat(
+    filename: &CStr,
+    precomp: &mut Precomp,
+    randomstrings: &[bot_randomlist_t],
+) -> Vec<bot_replychat_t> {
+    let mut token = token_t::default();
 
-    PC_SetBaseFolder(BOTFILESBASEFOLDER.as_ptr() as *mut c_char);
-    let source = LoadSourceFile(filename);
-    if source.is_null() {
+    PC_SetBaseFolder(c"botfiles", precomp);
+    let Some(mut source) = LoadSourceFile(filename, precomp) else {
         bprint!(PRT_ERROR, "counldn't load %s\n", filename);
-        return null_mut();
-    }
+        return Vec::new();
+    };
     //
-    let mut replychatlist: *mut bot_replychat_t = null_mut();
+    let mut replychatlist: Vec<bot_replychat_t> = Vec::new();
     //
-    while PC_ReadToken(source, &mut token) != 0 {
-        if !streq(token.string.as_ptr(), c"[") {
-            SourceError!(source, c"expected [, found %s".as_ptr(), token.string.as_ptr());
-            BotFreeReplyChat(replychatlist);
-            FreeSource(source);
-            return null_mut();
+    while PC_ReadToken(&mut source, &mut token) != 0 {
+        if cstr(&token.string) != c"[" {
+            SourceError!(&source, c"expected [, found %s", cstr(&token.string));
+            return Vec::new();
         }
         //
-        replychat = GetClearedHunkMemory(size_of::<bot_replychat_t>() as c_ulong) as *mut bot_replychat_t;
-        (*replychat).keys = null_mut();
-        (*replychat).next = replychatlist;
-        replychatlist = replychat;
+        let mut keys: Vec<bot_replychatkey_t> = Vec::new();
         //read the keys, there must be at least one key
         loop {
             //allocate a key
-            key = GetClearedHunkMemory(size_of::<bot_replychatkey_t>() as c_ulong) as *mut bot_replychatkey_t;
-            (*key).flags = 0;
-            (*key).string = null_mut();
-            (*key).match_ = null_mut();
-            (*key).next = (*replychat).keys;
-            (*replychat).keys = key;
+            let mut key = bot_replychatkey_t { flags: 0, string: None, match_: Vec::new() };
             //check for MUST BE PRESENT and MUST BE ABSENT keys
-            if PC_CheckTokenString(source, cs!("&")) != 0 {
-                (*key).flags |= RCKFL_AND;
-            } else if PC_CheckTokenString(source, cs!("!")) != 0 {
-                (*key).flags |= RCKFL_NOT;
+            if PC_CheckTokenString(&mut source, c"&") != 0 {
+                key.flags |= RCKFL_AND;
+            } else if PC_CheckTokenString(&mut source, c"!") != 0 {
+                key.flags |= RCKFL_NOT;
             }
             //special keys
-            if PC_CheckTokenString(source, cs!("name")) != 0 {
-                (*key).flags |= RCKFL_NAME;
-            } else if PC_CheckTokenString(source, cs!("female")) != 0 {
-                (*key).flags |= RCKFL_GENDERFEMALE;
-            } else if PC_CheckTokenString(source, cs!("male")) != 0 {
-                (*key).flags |= RCKFL_GENDERMALE;
-            } else if PC_CheckTokenString(source, cs!("it")) != 0 {
-                (*key).flags |= RCKFL_GENDERLESS;
-            } else if PC_CheckTokenString(source, cs!("(")) != 0 {
+            if PC_CheckTokenString(&mut source, c"name") != 0 {
+                key.flags |= RCKFL_NAME;
+            } else if PC_CheckTokenString(&mut source, c"female") != 0 {
+                key.flags |= RCKFL_GENDERFEMALE;
+            } else if PC_CheckTokenString(&mut source, c"male") != 0 {
+                key.flags |= RCKFL_GENDERMALE;
+            } else if PC_CheckTokenString(&mut source, c"it") != 0 {
+                key.flags |= RCKFL_GENDERLESS;
+            } else if PC_CheckTokenString(&mut source, c"(") != 0 {
                 //match key
-                (*key).flags |= RCKFL_VARIABLES;
-                (*key).match_ = BotLoadMatchPieces(source, cs!(")"));
-                if (*key).match_.is_null() {
-                    BotFreeReplyChat(replychatlist);
-                    return null_mut();
+                key.flags |= RCKFL_VARIABLES;
+                key.match_ = BotLoadMatchPieces(&mut source, c")");
+                if key.match_.is_empty() {
+                    return Vec::new();
                 }
-            } else if PC_CheckTokenString(source, cs!("<")) != 0 {
+            } else if PC_CheckTokenString(&mut source, c"<") != 0 {
                 //bot names
-                (*key).flags |= RCKFL_BOTNAMES;
-                namebuffer[0] = 0;
+                key.flags |= RCKFL_BOTNAMES;
+                let mut namebuffer: Vec<u8> = Vec::new();
                 loop {
-                    if PC_ExpectTokenType(source, TT_STRING, 0, &mut token) == 0 {
-                        BotFreeReplyChat(replychatlist);
-                        FreeSource(source);
-                        return null_mut();
+                    if PC_ExpectTokenType(&mut source, TT_STRING, 0, &mut token) == 0 {
+                        return Vec::new();
                     }
-                    StripDoubleQuotes(token.string.as_mut_ptr());
-                    if strlen(namebuffer.as_ptr()) != 0 {
-                        strcat_match(namebuffer.as_mut_ptr(), c"\\".as_ptr());
+                    StripDoubleQuotes(&mut token.string);
+                    if !namebuffer.is_empty() {
+                        strcat_vec(&mut namebuffer, b"\\");
                     }
-                    strcat_match(namebuffer.as_mut_ptr(), token.string.as_ptr());
-                    if PC_CheckTokenString(source, cs!(",")) == 0 {
+                    strcat_vec(&mut namebuffer, cstr(&token.string).to_bytes());
+                    if PC_CheckTokenString(&mut source, c",") == 0 {
                         break;
                     }
                 }
-                if PC_ExpectTokenString(source, cs!(">")) == 0 {
-                    BotFreeReplyChat(replychatlist);
-                    FreeSource(source);
-                    return null_mut();
+                if PC_ExpectTokenString(&mut source, c">") == 0 {
+                    return Vec::new();
                 }
-                (*key).string = GetClearedHunkMemory((strlen(namebuffer.as_ptr()) + 1) as c_ulong) as *mut c_char;
-                strcpy((*key).string, namebuffer.as_ptr());
+                key.string = CString::new(namebuffer).ok();
             } else {
                 //normal string key
-                (*key).flags |= RCKFL_STRING;
-                if PC_ExpectTokenType(source, TT_STRING, 0, &mut token) == 0 {
-                    BotFreeReplyChat(replychatlist);
-                    FreeSource(source);
-                    return null_mut();
+                key.flags |= RCKFL_STRING;
+                if PC_ExpectTokenType(&mut source, TT_STRING, 0, &mut token) == 0 {
+                    return Vec::new();
                 }
-                StripDoubleQuotes(token.string.as_mut_ptr());
-                (*key).string = GetClearedHunkMemory((strlen(token.string.as_ptr()) + 1) as c_ulong) as *mut c_char;
-                strcpy((*key).string, token.string.as_ptr());
+                StripDoubleQuotes(&mut token.string);
+                key.string = Some(cstr(&token.string).to_owned());
             }
+            keys.push(key);
             //
-            PC_CheckTokenString(source, cs!(","));
-            if PC_CheckTokenString(source, cs!("]")) != 0 {
+            PC_CheckTokenString(&mut source, c",");
+            if PC_CheckTokenString(&mut source, c"]") != 0 {
                 break;
             }
         }
+        // the C's list has the last key first
+        keys.reverse();
         //
-        BotCheckValidReplyChatKeySet(source, (*replychat).keys);
+        BotCheckValidReplyChatKeySet(&source, &keys);
         //read the = sign and the priority
-        if PC_ExpectTokenString(source, cs!("=")) == 0 || PC_ExpectTokenType(source, TT_NUMBER, 0, &mut token) == 0 {
-            BotFreeReplyChat(replychatlist);
-            FreeSource(source);
-            return null_mut();
+        if PC_ExpectTokenString(&mut source, c"=") == 0
+            || PC_ExpectTokenType(&mut source, TT_NUMBER, 0, &mut token) == 0
+        {
+            return Vec::new();
         }
-        (*replychat).priority = token.floatvalue.to_f32();
+        let priority = token.floatvalue.to_f32();
         //read the leading {
-        if PC_ExpectTokenString(source, cs!("{")) == 0 {
-            BotFreeReplyChat(replychatlist);
-            FreeSource(source);
-            return null_mut();
+        if PC_ExpectTokenString(&mut source, c"{") == 0 {
+            return Vec::new();
         }
-        (*replychat).numchatmessages = 0;
+        let mut messages: Vec<bot_chatmessage_t> = Vec::new();
         //while the trailing } is not found
-        while PC_CheckTokenString(source, cs!("}")) == 0 {
-            if BotLoadChatMessage(source, chatmessagestring.as_mut_ptr()) == 0 {
-                BotFreeReplyChat(replychatlist);
-                FreeSource(source);
-                return null_mut();
-            }
-            chatmessage = GetClearedHunkMemory(
-                (size_of::<bot_chatmessage_t>() + strlen(chatmessagestring.as_ptr()) + 1) as c_ulong,
-            ) as *mut bot_chatmessage_t;
-            (*chatmessage).chatmessage = (chatmessage as *mut c_char).add(size_of::<bot_chatmessage_t>());
-            strcpy((*chatmessage).chatmessage, chatmessagestring.as_ptr());
-            (*chatmessage).time = (-2 * CHATMESSAGE_RECENTTIME) as f32;
-            (*chatmessage).next = (*replychat).firstchatmessage;
-            //add the chat message to the reply chat
-            (*replychat).firstchatmessage = chatmessage;
-            (*replychat).numchatmessages = (*replychat).numchatmessages.wrapping_add(1);
+        while PC_CheckTokenString(&mut source, c"}") == 0 {
+            let Some(chatmessage) = BotLoadChatMessage(&mut source) else {
+                return Vec::new();
+            };
+            messages.push(bot_chatmessage_t { chatmessage, time: (-2 * CHATMESSAGE_RECENTTIME) as f32 });
         }
+        // the C puts each chat message and each reply chat at the head of its list
+        messages.reverse();
+        replychatlist.push(bot_replychat_t { keys, priority, numchatmessages: messages.len() as c_int, messages });
     }
-    FreeSource(source);
+    drop(source);
+    replychatlist.reverse();
     bprint!(PRT_MESSAGE, "loaded %s\n", filename);
     //
     if bot_developer() != 0 {
-        BotCheckReplyChatIntegrety(replychatlist, chatai);
+        BotCheckReplyChatIntegrety(&replychatlist, randomstrings);
     }
     //
-    if replychatlist.is_null() {
+    if replychatlist.is_empty() {
         bprint!(PRT_MESSAGE, "no rchats\n");
     }
     //
     replychatlist
 }
 
-pub(crate) unsafe fn BotLoadInitialChat(
-    chatfile: *mut c_char,
-    chatname: *mut c_char,
-    chatai: &mut ChatState,
-) -> *mut bot_chat_t {
-    let mut ptr: *mut c_char = null_mut();
-    let mut chatmessagestring = [0 as c_char; MSG_SIZE];
-    let mut source: *mut source_t;
-    let mut token: token_t = zeroed();
-    let mut chat: *mut bot_chat_t = null_mut();
-    let mut chattype: *mut bot_chattype_t = null_mut();
-    let mut chatmessage: *mut bot_chatmessage_t;
+fn BotLoadInitialChat(
+    chatfile: &CStr,
+    chatname: &CStr,
+    precomp: &mut Precomp,
+    randomstrings: &[bot_randomlist_t],
+) -> Option<bot_chat_t> {
+    let mut token = token_t::default();
+    let mut chat = bot_chat_t::default();
     //
-    let mut size: c_int = 0;
     let mut foundchat = qfalse;
-    //a bot chat is parsed in two phases
-    for pass in 0..2 {
-        //allocate memory
-        if pass != 0 && size != 0 {
-            ptr = GetClearedMemory(size as c_ulong) as *mut c_char;
-        }
-        //load the source file
-        PC_SetBaseFolder(BOTFILESBASEFOLDER.as_ptr() as *mut c_char);
-        source = LoadSourceFile(chatfile);
-        if source.is_null() {
-            bprint!(PRT_ERROR, "counldn't load %s\n", chatfile);
-            return null_mut();
-        }
-        //chat structure
-        if pass != 0 {
-            chat = ptr as *mut bot_chat_t;
-            ptr = ptr.add(size_of::<bot_chat_t>());
-        }
-        size = size_of::<bot_chat_t>() as c_int;
-        //
-        while PC_ReadToken(source, &mut token) != 0 {
-            if streq(token.string.as_ptr(), c"chat") {
-                if PC_ExpectTokenType(source, TT_STRING, 0, &mut token) == 0 {
-                    FreeSource(source);
-                    return null_mut();
-                }
-                StripDoubleQuotes(token.string.as_mut_ptr());
-                //after the chat name we expect a opening brace
-                if PC_ExpectTokenString(source, cs!("{")) == 0 {
-                    FreeSource(source);
-                    return null_mut();
-                }
-                //if the chat name is found
-                if Q_stricmp(token.string.as_ptr(), chatname) == 0 {
-                    foundchat = qtrue;
-                    //read the chat types
-                    loop {
-                        if PC_ExpectAnyToken(source, &mut token) == 0 {
-                            FreeSource(source);
-                            return null_mut();
-                        }
-                        if streq(token.string.as_ptr(), c"}") {
-                            break;
-                        }
-                        if !streq(token.string.as_ptr(), c"type") {
-                            SourceError!(source, c"expected type found %s\n".as_ptr(), token.string.as_ptr());
-                            FreeSource(source);
-                            return null_mut();
-                        }
-                        //expect the chat type name
-                        if PC_ExpectTokenType(source, TT_STRING, 0, &mut token) == 0
-                            || PC_ExpectTokenString(source, cs!("{")) == 0
-                        {
-                            FreeSource(source);
-                            return null_mut();
-                        }
-                        StripDoubleQuotes(token.string.as_mut_ptr());
-                        if pass != 0 {
-                            chattype = ptr as *mut bot_chattype_t;
-                            strncpy((*chattype).name.as_mut_ptr(), token.string.as_ptr(), MAX_CHATTYPE_NAME as usize);
-                            (*chattype).firstchatmessage = null_mut();
-                            //add the chat type to the chat
-                            (*chattype).next = (*chat).types;
-                            (*chat).types = chattype;
-                            //
-                            ptr = ptr.add(size_of::<bot_chattype_t>());
-                        }
-                        size = add_size(size, size_of::<bot_chattype_t>());
-                        //read the chat messages
-                        while PC_CheckTokenString(source, cs!("}")) == 0 {
-                            if BotLoadChatMessage(source, chatmessagestring.as_mut_ptr()) == 0 {
-                                FreeSource(source);
-                                return null_mut();
-                            }
-                            if pass != 0 {
-                                chatmessage = ptr as *mut bot_chatmessage_t;
-                                (*chatmessage).time = (-2 * CHATMESSAGE_RECENTTIME) as f32;
-                                //put the chat message in the list
-                                (*chatmessage).next = (*chattype).firstchatmessage;
-                                (*chattype).firstchatmessage = chatmessage;
-                                //store the chat message
-                                ptr = ptr.add(size_of::<bot_chatmessage_t>());
-                                (*chatmessage).chatmessage = ptr;
-                                strcpy((*chatmessage).chatmessage, chatmessagestring.as_ptr());
-                                ptr = ptr.add(PACKED_STRLEN(chatmessagestring.as_ptr()));
-                                //the number of chat messages increased
-                                (*chattype).numchatmessages = (*chattype).numchatmessages.wrapping_add(1);
-                            }
-                            size = add_size(
-                                size,
-                                size_of::<bot_chatmessage_t>() + PACKED_STRLEN(chatmessagestring.as_ptr()),
-                            );
-                        }
+    //load the source file
+    PC_SetBaseFolder(c"botfiles", precomp);
+    let Some(mut source) = LoadSourceFile(chatfile, precomp) else {
+        bprint!(PRT_ERROR, "counldn't load %s\n", chatfile);
+        return None;
+    };
+    //
+    while PC_ReadToken(&mut source, &mut token) != 0 {
+        if cstr(&token.string) == c"chat" {
+            if PC_ExpectTokenType(&mut source, TT_STRING, 0, &mut token) == 0 {
+                return None;
+            }
+            StripDoubleQuotes(&mut token.string);
+            //after the chat name we expect a opening brace
+            if PC_ExpectTokenString(&mut source, c"{") == 0 {
+                return None;
+            }
+            //if the chat name is found
+            if Q_stricmp(cstr(&token.string), chatname) == 0 {
+                foundchat = qtrue;
+                //read the chat types
+                loop {
+                    if PC_ExpectAnyToken(&mut source, &mut token) == 0 {
+                        return None;
                     }
-                } else {
-                    //skip the bot chat
-                    let mut indent = 1;
-                    while indent != 0 {
-                        if PC_ExpectAnyToken(source, &mut token) == 0 {
-                            FreeSource(source);
-                            return null_mut();
-                        }
-                        if streq(token.string.as_ptr(), c"{") {
-                            indent += 1;
-                        } else if streq(token.string.as_ptr(), c"}") {
-                            indent -= 1;
-                        }
+                    if cstr(&token.string) == c"}" {
+                        break;
                     }
+                    if cstr(&token.string) != c"type" {
+                        SourceError!(&source, c"expected type found %s\n", cstr(&token.string));
+                        return None;
+                    }
+                    //expect the chat type name
+                    if PC_ExpectTokenType(&mut source, TT_STRING, 0, &mut token) == 0
+                        || PC_ExpectTokenString(&mut source, c"{") == 0
+                    {
+                        return None;
+                    }
+                    StripDoubleQuotes(&mut token.string);
+                    let mut chattype = bot_chattype_t {
+                        name: [0; MAX_CHATTYPE_NAME as usize],
+                        numchatmessages: 0,
+                        messages: Vec::new(),
+                    };
+                    strncpy_into(&mut chattype.name, &token.string);
+                    //read the chat messages
+                    while PC_CheckTokenString(&mut source, c"}") == 0 {
+                        let Some(chatmessage) = BotLoadChatMessage(&mut source) else {
+                            return None;
+                        };
+                        chattype.messages.push(bot_chatmessage_t { chatmessage, time: (-2 * CHATMESSAGE_RECENTTIME) as f32 });
+                        //the number of chat messages increased
+                        chattype.numchatmessages = chattype.numchatmessages.wrapping_add(1);
+                    }
+                    // the C puts each at the head of its list
+                    chattype.messages.reverse();
+                    chat.types.push(chattype);
                 }
             } else {
-                SourceError!(source, c"unknown definition %s\n".as_ptr(), token.string.as_ptr());
-                FreeSource(source);
-                return null_mut();
+                //skip the bot chat
+                let mut indent = 1;
+                while indent != 0 {
+                    if PC_ExpectAnyToken(&mut source, &mut token) == 0 {
+                        return None;
+                    }
+                    if cstr(&token.string) == c"{" {
+                        indent += 1;
+                    } else if cstr(&token.string) == c"}" {
+                        indent -= 1;
+                    }
+                }
             }
-        }
-        //free the source
-        FreeSource(source);
-        //if the requested character is not found
-        if foundchat == 0 {
-            bprint!(PRT_ERROR, "couldn't find chat %s in %s\n", chatname, chatfile);
-            return null_mut();
+        } else {
+            SourceError!(&source, c"unknown definition %s\n", cstr(&token.string));
+            return None;
         }
     }
+    //free the source
+    drop(source);
+    //if the requested character is not found
+    if foundchat == 0 {
+        bprint!(PRT_ERROR, "couldn't find chat %s in %s\n", chatname, chatfile);
+        return None;
+    }
+    chat.types.reverse();
     //
     bprint!(PRT_MESSAGE, "loaded %s from %s\n", chatname, chatfile);
     //
     if bot_developer() != 0 {
-        BotCheckInitialChatIntegrety(chat, chatai);
+        BotCheckInitialChatIntegrety(&chat, randomstrings);
     }
     //character was read succesfully
-    chat
+    Some(chat)
 }
 
-pub(crate) unsafe fn BotFreeChatFile(chatstate: c_int, chatai: &mut ChatState) {
-    let cs = BotChatStateFromHandle(chatstate, chatai);
-    if cs.is_null() {
+/// drop the chat state's chat (a cached one stays, see the module doc)
+fn free_chat_file(cs: &mut bot_chatstate_t, ichatdata: &mut Vec<Option<bot_ichatdata_t>>) {
+    if let Some(idx) = cs.chat {
+        if idx >= MAX_CLIENTS {
+            if let Some(slot) = ichatdata.get_mut(idx) {
+                *slot = None;
+            }
+            while ichatdata.len() > MAX_CLIENTS && ichatdata.last().is_some_and(|d| d.is_none()) {
+                ichatdata.pop();
+            }
+        }
+    }
+    cs.chat = None;
+}
+
+pub(crate) fn BotFreeChatFile(chatstate: c_int, chatai: &mut ChatState) {
+    let Some(cs) = BotChatStateFromHandle(chatstate, &mut chatai.botchatstates) else {
         return;
-    }
-    if !(*cs).chat.is_null() && !chat_is_cached((*cs).chat, chatai) {
-        FreeMemory((*cs).chat as *mut c_void);
-    }
-    (*cs).chat = null_mut();
+    };
+    free_chat_file(cs, &mut chatai.ichatdata);
 }
 
-/// Whether `ichatdata` holds this chat (the C frees it anyway, see the
-/// module doc).
-unsafe fn chat_is_cached(chat: *mut bot_chat_t, chatai: &mut ChatState) -> bool {
-    chatai.ichatdata.iter().any(|&d| !d.is_null() && (*d).chat == chat)
-}
-
-pub(crate) unsafe fn bot_load_chat_file(
-    chatstate: c_int,
-    chatfile: *mut c_char,
-    chatname: *mut c_char,
-    chatai: &mut ChatState,
-) -> c_int {
-    let mut avail: c_int = 0;
-
-    let cs = BotChatStateFromHandle(chatstate, chatai);
-    if cs.is_null() {
+pub(crate) fn BotLoadChatFile(chatstate: c_int, chatfile: &CStr, chatname: &CStr, bl: &mut BotLibState) -> c_int {
+    let BotLibState { chat: chatai, precomp, .. } = bl;
+    let ChatState { ichatdata, botchatstates, randomstrings, .. } = chatai;
+    let Some(cs) = BotChatStateFromHandle(chatstate, botchatstates) else {
         return BLERR_CANNOTLOADICHAT;
+    };
+    free_chat_file(cs, ichatdata);
+    if ichatdata.len() < MAX_CLIENTS {
+        ichatdata.resize_with(MAX_CLIENTS, || None);
     }
-    BotFreeChatFile(chatstate, chatai);
 
-    if LibVarGetValue(cs!("bot_reloadcharacters")) == 0.0 {
+    let mut avail: c_int = 0;
+    let caching = LibVarGetValue(c"bot_reloadcharacters") == 0.0;
+    if caching {
         avail = -1;
         for n in 0..MAX_CLIENTS {
-            let d = chatai.ichatdata[n];
-            if d.is_null() {
+            let Some(d) = &ichatdata[n] else {
                 if avail == -1 {
                     avail = n as c_int;
                 }
                 continue;
-            }
-            if strcmp(chatfile, (*d).filename.as_ptr()) != 0 {
+            };
+            if chatfile != cstr(&d.filename) {
                 continue;
             }
-            if strcmp(chatname, (*d).chatname.as_ptr()) != 0 {
+            if chatname != cstr(&d.chatname) {
                 continue;
             }
-            (*cs).chat = (*d).chat;
+            cs.chat = Some(n);
             return BLERR_NOERROR;
         }
 
@@ -1899,58 +1469,63 @@ pub(crate) unsafe fn bot_load_chat_file(
         }
     }
 
-    (*cs).chat = BotLoadInitialChat(chatfile, chatname, chatai);
-    if (*cs).chat.is_null() {
+    let Some(chat) = BotLoadInitialChat(chatfile, chatname, precomp, randomstrings) else {
         bprint!(PRT_FATAL, "couldn't load chat %s from %s\n", chatname, chatfile);
         return BLERR_CANNOTLOADICHAT;
-    }
-    if LibVarGetValue(cs!("bot_reloadcharacters")) == 0.0 {
-        let d = GetClearedMemory(size_of::<bot_ichatdata_t>() as c_ulong) as *mut bot_ichatdata_t;
-        chatai.ichatdata[avail as usize] = d;
-        (*d).chat = (*cs).chat;
-        Q_strncpyz((*d).chatname.as_mut_ptr(), chatname, (*d).chatname.len() as c_int);
-        Q_strncpyz((*d).filename.as_mut_ptr(), chatfile, (*d).filename.len() as c_int);
-    }
+    };
+    let mut d = bot_ichatdata_t { chat, filename: [0; MAX_QPATH], chatname: [0; MAX_QPATH] };
+    let slot = if caching {
+        Q_strncpyz(&mut d.chatname, chatname);
+        Q_strncpyz(&mut d.filename, chatfile);
+        avail as usize
+    } else {
+        match ichatdata[MAX_CLIENTS..].iter().position(|s| s.is_none()) {
+            Some(i) => MAX_CLIENTS + i,
+            None => {
+                ichatdata.push(None);
+                ichatdata.len() - 1
+            }
+        }
+    };
+    ichatdata[slot] = Some(d);
+    cs.chat = Some(slot);
 
     BLERR_NOERROR
 }
 
-/// `bot_load_chat_file` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotLoadChatFile(chatstate: c_int, chatfile: *mut c_char, chatname: *mut c_char) -> c_int {
-    bot_load_chat_file(chatstate, chatfile, chatname, crate::be_ai_chat::CHATAI.get())
-}
-
-pub(crate) unsafe fn BotExpandChatMessage(
-    outmessage: *mut c_char,
-    message: *mut c_char,
+/// Expands the message into the chat state's chat message. Returns whether a
+/// random string was expanded.
+fn BotExpandChatMessage(
+    cs: &mut bot_chatstate_t,
+    message: &CStr,
     mcontext: c_ulong,
-    match_: *mut bot_match_t,
+    match_: &bot_match_t,
     vcontext: c_ulong,
     reply: c_int,
-    chatai: &mut ChatState,
+    chatai: &ChatState,
 ) -> c_int {
     let mut temp = [0 as c_char; MSG_SIZE];
 
     let mut expansion = qfalse;
-    let mut msgptr = message;
-    let outputbuf = outmessage;
+    let msg = chars(message);
+    let mut msgptr = 0usize;
     let mut len: usize = 0;
     //
-    while *msgptr != 0 {
-        if *msgptr == ESCAPE_CHAR {
-            msgptr = msgptr.add(1);
-            match *msgptr as u8 {
+    while g(msg, msgptr) != 0 {
+        if g(msg, msgptr) == ESCAPE_CHAR {
+            msgptr += 1;
+            match g(msg, msgptr) as u8 {
                 b'v' => {
                     //variable
-                    msgptr = msgptr.add(1);
+                    msgptr += 1;
                     let mut num: c_int = 0;
-                    while *msgptr != 0 && *msgptr != ESCAPE_CHAR {
-                        num = num.wrapping_mul(10).wrapping_add(*msgptr as c_int).wrapping_sub(b'0' as c_int);
-                        msgptr = msgptr.add(1);
+                    while g(msg, msgptr) != 0 && g(msg, msgptr) != ESCAPE_CHAR {
+                        num = num.wrapping_mul(10).wrapping_add(g(msg, msgptr) as c_int).wrapping_sub(b'0' as c_int);
+                        msgptr += 1;
                     }
                     //step over the trailing escape char
-                    if *msgptr != 0 {
-                        msgptr = msgptr.add(1);
+                    if g(msg, msgptr) != 0 {
+                        msgptr += 1;
                     }
                     if num > MAX_MATCHVARIABLES {
                         bprint!(PRT_ERROR, "BotConstructChat: message %s variable %d out of range\n", message, num);
@@ -1960,63 +1535,66 @@ pub(crate) unsafe fn BotExpandChatMessage(
                     if num < 0 || num >= MAX_MATCHVARIABLES {
                         continue;
                     }
-                    let v = (*match_).variables[num as usize];
+                    let v = match_.variables[num as usize];
                     if v.offset >= 0 {
-                        let ptr = (*match_).string.as_ptr().add(v.offset as usize);
+                        let off = v.offset as usize;
                         // not past the match string, nor temp (see the module doc)
-                        let room = (MSG_SIZE - v.offset as usize).min(MSG_SIZE - 1);
+                        let room = (MSG_SIZE - off).min(MSG_SIZE - 1);
                         let mut i = 0usize;
                         while (i as c_int) < v.length && i < room {
-                            temp[i] = *ptr.add(i);
+                            temp[i] = match_.string[off + i];
                             i += 1;
                         }
                         temp[i] = 0;
                         //if it's a reply message
                         if reply != 0 {
                             //replace the reply synonyms in the variables
-                            BotReplaceReplySynonyms(temp.as_mut_ptr(), vcontext, chatai);
+                            BotReplaceReplySynonyms(&mut temp, vcontext, &chatai.synonyms);
                         } else {
                             //replace synonyms in the variable context
-                            bot_replace_synonyms(temp.as_mut_ptr(), vcontext, chatai);
+                            replace_synonyms(&mut temp, vcontext, &chatai.synonyms);
                         }
                         //
-                        if len + strlen(temp.as_ptr()) >= MSG_SIZE {
+                        let tl = slen(&temp);
+                        if len + tl >= MSG_SIZE {
                             bprint!(PRT_ERROR, "BotConstructChat: message %s too long\n", message);
                             return qfalse;
                         }
-                        strcpy(outputbuf.add(len), temp.as_ptr());
-                        len += strlen(temp.as_ptr());
+                        cs.chatmessage[len..len + tl].copy_from_slice(&temp[..tl]);
+                        cs.chatmessage[len + tl] = 0;
+                        len += tl;
                     }
                 }
                 b'r' => {
                     //random
-                    msgptr = msgptr.add(1);
+                    msgptr += 1;
                     let mut i = 0usize;
-                    while *msgptr != 0 && *msgptr != ESCAPE_CHAR {
+                    while g(msg, msgptr) != 0 && g(msg, msgptr) != ESCAPE_CHAR {
                         // (the messages are shorter than temp)
                         if i < MSG_SIZE - 1 {
-                            temp[i] = *msgptr;
+                            temp[i] = g(msg, msgptr);
                             i += 1;
                         }
-                        msgptr = msgptr.add(1);
+                        msgptr += 1;
                     }
                     temp[i] = 0;
                     //step over the trailing escape char
-                    if *msgptr != 0 {
-                        msgptr = msgptr.add(1);
+                    if g(msg, msgptr) != 0 {
+                        msgptr += 1;
                     }
                     //find the random keyword
-                    let ptr = RandomString(temp.as_mut_ptr(), chatai);
-                    if ptr.is_null() {
-                        bprint!(PRT_ERROR, "BotConstructChat: unknown random string %s\n", temp.as_ptr());
+                    let Some(ptr) = RandomString(cstr(&temp), &chatai.randomstrings) else {
+                        bprint!(PRT_ERROR, "BotConstructChat: unknown random string %s\n", cstr(&temp));
                         return qfalse;
-                    }
-                    if len + strlen(ptr) >= MSG_SIZE {
+                    };
+                    let p = chars(ptr);
+                    if len + p.len() >= MSG_SIZE {
                         bprint!(PRT_ERROR, "BotConstructChat: message \"%s\" too long\n", message);
                         return qfalse;
                     }
-                    strcpy(outputbuf.add(len), ptr);
-                    len += strlen(ptr);
+                    cs.chatmessage[len..len + p.len()].copy_from_slice(p);
+                    cs.chatmessage[len + p.len()] = 0;
+                    len += p.len();
                     expansion = qtrue;
                 }
                 _ => {
@@ -2024,253 +1602,238 @@ pub(crate) unsafe fn BotExpandChatMessage(
                 }
             }
         } else {
-            *outputbuf.add(len) = *msgptr;
+            cs.chatmessage[len] = g(msg, msgptr);
             len += 1;
-            msgptr = msgptr.add(1);
+            msgptr += 1;
             if len >= MSG_SIZE {
                 bprint!(PRT_ERROR, "BotConstructChat: message \"%s\" too long\n", message);
                 break;
             }
         }
     }
-    // at MSG_SIZE: one past the chat message, as the C writes it
-    *outputbuf.add(len) = 0;
+    if len < MSG_SIZE {
+        cs.chatmessage[len] = 0;
+    } else {
+        // one past the chat message: the low byte of the handle after it, as the C writes it
+        cs.handle &= !0xff;
+    }
     //replace synonyms weighted in the message context
-    BotReplaceWeightedSynonyms(outputbuf, mcontext, chatai);
+    BotReplaceWeightedSynonyms(&mut cs.chatmessage, mcontext, &chatai.synonyms);
     //return true if a random was expanded
     expansion
 }
 
-pub(crate) unsafe fn BotConstructChatMessage(
-    chatstate: *mut bot_chatstate_t,
-    message: *mut c_char,
+fn BotConstructChatMessage(
+    cs: &mut bot_chatstate_t,
+    message: &CStr,
     mcontext: c_ulong,
-    match_: *mut bot_match_t,
+    match_: &bot_match_t,
     vcontext: c_ulong,
     reply: c_int,
-    chatai: &mut ChatState,
+    chatai: &ChatState,
 ) {
     // one more byte than the C's: its strcpy below can write 257 (module doc)
     let mut srcmessage = [0 as c_char; MSG_SIZE + 1];
-    // the chat state's chat message, with the handle after it
-    let out = addr_of_mut!((*chatstate).chatmessage) as *mut c_char;
 
-    strcpy_bounded(srcmessage.as_mut_ptr(), message, MSG_SIZE + 1);
+    strcpy_bounded(&mut srcmessage, chars(message));
     let mut i = 0;
     while i < 10 {
-        if BotExpandChatMessage(out, srcmessage.as_mut_ptr(), mcontext, match_, vcontext, reply, chatai) == 0 {
+        if BotExpandChatMessage(cs, cstr(&srcmessage), mcontext, match_, vcontext, reply, chatai) == 0 {
             break;
         }
-        strcpy_bounded(srcmessage.as_mut_ptr(), out, MSG_SIZE + 1);
+        // the chat message ends at 256 characters (the handle's low byte is 0 then)
+        strcpy_bounded(&mut srcmessage, &cs.chatmessage);
         i += 1;
     }
     if i >= 10 {
         bprint!(PRT_WARNING, "too many expansions in chat message\n");
-        bprint!(PRT_WARNING, "%s\n", out);
+        bprint!(PRT_WARNING, "%s\n", cstr(&cs.chatmessage));
     }
 }
 
 /// randomly chooses one of the chat message of the given type
-pub(crate) unsafe fn BotChooseInitialChatMessage(cs: *mut bot_chatstate_t, type_: *mut c_char) -> *mut c_char {
-    let chat = (*cs).chat;
-    let mut t = (*chat).types;
-    while !t.is_null() {
-        if Q_stricmp((*t).name.as_ptr(), type_) == 0 {
+fn BotChooseInitialChatMessage(
+    chat: ChatIdx,
+    type_: &CStr,
+    now: f32,
+    ichatdata: &mut [Option<bot_ichatdata_t>],
+) -> Option<CString> {
+    let chat = &mut ichatdata.get_mut(chat)?.as_mut()?.chat;
+    for t in chat.types.iter_mut() {
+        if Q_stricmp(&name_cstr(&t.name), type_) == 0 {
             let mut numchatmessages: c_int = 0;
-            let mut m = (*t).firstchatmessage;
-            while !m.is_null() {
+            for m in &t.messages {
                 // the C: if (m->time > AAS_Time()) continue;
-                if !((*m).time > AAS_Time()) {
+                if !(m.time > now) {
                     numchatmessages += 1;
                 }
-                m = (*m).next;
             }
             //if all chat messages have been used recently
             if numchatmessages <= 0 {
                 let mut besttime: f32 = 0.0;
-                let mut bestchatmessage: *mut bot_chatmessage_t = null_mut();
-                m = (*t).firstchatmessage;
-                while !m.is_null() {
-                    if besttime == 0.0 || (*m).time < besttime {
-                        bestchatmessage = m;
-                        besttime = (*m).time;
+                let mut bestchatmessage = None;
+                for m in &t.messages {
+                    if besttime == 0.0 || m.time < besttime {
+                        bestchatmessage = Some(m);
+                        besttime = m.time;
                     }
-                    m = (*m).next;
                 }
-                if !bestchatmessage.is_null() {
-                    return (*bestchatmessage).chatmessage;
+                if let Some(m) = bestchatmessage {
+                    return Some(m.chatmessage.clone());
                 }
             } else {
                 //choose a chat message randomly
                 let mut n = c_ftoi(random() * numchatmessages as f32);
-                m = (*t).firstchatmessage;
-                while !m.is_null() {
+                for m in t.messages.iter_mut() {
                     // the C: if (m->time > AAS_Time()) continue;
-                    if !((*m).time > AAS_Time()) {
+                    if !(m.time > now) {
                         n = n.wrapping_sub(1);
                         if n < 0 {
-                            (*m).time = AAS_Time() + CHATMESSAGE_RECENTTIME as f32;
-                            return (*m).chatmessage;
+                            m.time = now + CHATMESSAGE_RECENTTIME as f32;
+                            return Some(m.chatmessage.clone());
                         }
                     }
-                    m = (*m).next;
                 }
             }
-            return null_mut();
+            return None;
         }
-        t = (*t).next;
     }
-    null_mut()
+    None
 }
 
-pub(crate) unsafe fn bot_num_initial_chats(chatstate: c_int, type_: *mut c_char, chatai: &mut ChatState) -> c_int {
-    let cs = BotChatStateFromHandle(chatstate, chatai);
-    if cs.is_null() {
+pub(crate) fn BotNumInitialChats(chatstate: c_int, type_: &CStr, chatai: &mut ChatState) -> c_int {
+    let Some(cs) = BotChatStateFromHandle(chatstate, &mut chatai.botchatstates) else {
         return 0;
-    }
+    };
     // no chat loaded: NULL in the C
-    if (*cs).chat.is_null() {
+    let Some(d) = cs.chat.and_then(|idx| chatai.ichatdata.get(idx)).and_then(|d| d.as_ref()) else {
         return 0;
-    }
+    };
 
-    let mut t = (*(*cs).chat).types;
-    while !t.is_null() {
-        if Q_stricmp((*t).name.as_ptr(), type_) == 0 {
-            if LibVarGetValue(cs!("bot_testichat")) != 0.0 {
-                bprint!(PRT_MESSAGE, "%s has %d chat lines\n", type_, (*t).numchatmessages);
+    for t in &d.chat.types {
+        if Q_stricmp(&name_cstr(&t.name), type_) == 0 {
+            if LibVarGetValue(c"bot_testichat") != 0.0 {
+                bprint!(PRT_MESSAGE, "%s has %d chat lines\n", type_, t.numchatmessages);
                 bprint!(PRT_MESSAGE, "-------------------\n");
             }
-            return (*t).numchatmessages;
+            return t.numchatmessages;
         }
-        t = (*t).next;
     }
     0
 }
 
-/// `bot_num_initial_chats` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotNumInitialChats(chatstate: c_int, type_: *mut c_char) -> c_int {
-    bot_num_initial_chats(chatstate, type_, crate::be_ai_chat::CHATAI.get())
-}
-
 /// The C's `if( varN ) { strcat(...); offset = index; length = strlen;
 /// index += strlen; }` for each of the eight variables.
-unsafe fn add_match_vars(match_: *mut bot_match_t, mut index: c_int, vars: [*mut c_char; 8]) {
+fn add_match_vars(match_: &mut bot_match_t, mut index: c_int, vars: [Option<&CStr>; 8]) {
     for (n, var) in vars.into_iter().enumerate() {
-        if !var.is_null() {
-            strcat_match((*match_).string.as_mut_ptr(), var);
-            (*match_).variables[n].offset = index as c_char;
-            (*match_).variables[n].length = strlen(var) as c_int;
-            index = index.wrapping_add(strlen(var) as c_int);
+        if let Some(var) = var {
+            strcat_match(&mut match_.string, chars(var));
+            match_.variables[n].offset = index as c_char;
+            match_.variables[n].length = var.to_bytes().len() as c_int;
+            index = index.wrapping_add(var.to_bytes().len() as c_int);
         }
     }
 }
 
-pub(crate) unsafe fn bot_initial_chat(
+/// a var NULL in the C: None
+pub(crate) fn BotInitialChat(
     chatstate: c_int,
-    type_: *mut c_char,
+    type_: &CStr,
     mcontext: c_int,
-    var0: *mut c_char,
-    var1: *mut c_char,
-    var2: *mut c_char,
-    var3: *mut c_char,
-    var4: *mut c_char,
-    var5: *mut c_char,
-    var6: *mut c_char,
-    var7: *mut c_char,
-    chatai: &mut ChatState,
+    var0: Option<&CStr>,
+    var1: Option<&CStr>,
+    var2: Option<&CStr>,
+    var3: Option<&CStr>,
+    var4: Option<&CStr>,
+    var5: Option<&CStr>,
+    var6: Option<&CStr>,
+    var7: Option<&CStr>,
+    bl: &mut BotLibState,
 ) {
-    let cs = BotChatStateFromHandle(chatstate, chatai);
-    if cs.is_null() {
+    let BotLibState { chat: chatai, aas, .. } = bl;
+    let Some(mut cs) = take_chatstate(chatstate, chatai) else {
         return;
+    };
+    //if a chat file is loaded
+    if let Some(chat) = cs.chat {
+        //choose a chat message randomly of the given type
+        let now = AAS_Time(aas);
+        //if there's a message of the given type
+        if let Some(message) = BotChooseInitialChatMessage(chat, type_, now, &mut chatai.ichatdata) {
+            //
+            let mut match_ = bot_match_t::default();
+            add_match_vars(&mut match_, 0, [var0, var1, var2, var3, var4, var5, var6, var7]);
+            //
+            BotConstructChatMessage(&mut cs, &message, mcontext as c_long as c_ulong, &match_, 0, qfalse, chatai);
+        }
     }
-    //if no chat file is loaded
-    if (*cs).chat.is_null() {
-        return;
-    }
-    //choose a chat message randomly of the given type
-    let message = BotChooseInitialChatMessage(cs, type_);
-    //if there's no message of the given type
-    if message.is_null() {
-        return;
-    }
-    //
-    let mut match_: bot_match_t = zeroed();
-    add_match_vars(&mut match_, 0, [var0, var1, var2, var3, var4, var5, var6, var7]);
-    //
-    BotConstructChatMessage(cs, message, mcontext as c_long as c_ulong, &mut match_, 0, qfalse, chatai);
+    chatai.botchatstates[chatstate as usize] = Some(cs);
 }
 
-/// `bot_initial_chat` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotInitialChat(
+/// a var NULL in the C: None
+pub(crate) fn BotReplyChat(
     chatstate: c_int,
-    type_: *mut c_char,
-    mcontext: c_int,
-    var0: *mut c_char,
-    var1: *mut c_char,
-    var2: *mut c_char,
-    var3: *mut c_char,
-    var4: *mut c_char,
-    var5: *mut c_char,
-    var6: *mut c_char,
-    var7: *mut c_char,
-) {
-    bot_initial_chat(chatstate, type_, mcontext, var0, var1, var2, var3, var4, var5, var6, var7, unsafe {
-        crate::be_ai_chat::CHATAI.get()
-    })
-}
-
-pub(crate) unsafe fn bot_reply_chat(
-    chatstate: c_int,
-    message: *mut c_char,
+    message: &CStr,
     mcontext: c_int,
     vcontext: c_int,
-    var0: *mut c_char,
-    var1: *mut c_char,
-    var2: *mut c_char,
-    var3: *mut c_char,
-    var4: *mut c_char,
-    var5: *mut c_char,
-    var6: *mut c_char,
-    var7: *mut c_char,
+    var0: Option<&CStr>,
+    var1: Option<&CStr>,
+    var2: Option<&CStr>,
+    var3: Option<&CStr>,
+    var4: Option<&CStr>,
+    var5: Option<&CStr>,
+    var6: Option<&CStr>,
+    var7: Option<&CStr>,
+    bl: &mut BotLibState,
+) -> c_int {
+    let BotLibState { chat: chatai, aas, .. } = bl;
+    let Some(mut cs) = take_chatstate(chatstate, chatai) else {
+        return qfalse;
+    };
+    let now = AAS_Time(aas);
+    let vars = [var0, var1, var2, var3, var4, var5, var6, var7];
+    let r = reply_chat(&mut cs, message, mcontext, vcontext, vars, now, chatai);
+    chatai.botchatstates[chatstate as usize] = Some(cs);
+    r
+}
+
+fn reply_chat(
+    cs: &mut bot_chatstate_t,
+    message: &CStr,
+    mcontext: c_int,
+    vcontext: c_int,
+    vars: [Option<&CStr>; 8],
+    now: f32,
     chatai: &mut ChatState,
 ) -> c_int {
-    let mut m: *mut bot_chatmessage_t;
-    let mut match_: bot_match_t;
-    let mut bestmatch: bot_match_t = zeroed();
-
-    let cs = BotChatStateFromHandle(chatstate, chatai);
-    if cs.is_null() {
-        return qfalse;
-    }
-    match_ = zeroed();
+    let mut match_ = bot_match_t::default();
+    let mut bestmatch = bot_match_t::default();
     // a strcpy into the 256-byte match string in the C
-    strcpy_bounded(match_.string.as_mut_ptr(), message, MSG_SIZE);
+    strcpy_bounded(&mut match_.string, chars(message));
     let mut bestpriority: c_int = -1;
-    let mut bestchatmessage: *mut bot_chatmessage_t = null_mut();
-    let mut bestrchat: *mut bot_replychat_t = null_mut();
+    let mut best: Option<(usize, usize)> = None;
     //go through all the reply chats
-    let mut rchat = chatai.replychats;
-    while !rchat.is_null() {
+    for (ri, rchat) in chatai.replychats.iter().enumerate() {
         let mut found = qfalse;
-        let mut key = (*rchat).keys;
-        while !key.is_null() {
-            let f = (*key).flags;
+        for key in &rchat.keys {
+            let f = key.flags;
             let mut res = qfalse;
+            let keystr = key.string.as_deref().map(chars);
             //get the match result
             if f & RCKFL_NAME != 0 {
-                res = (StringContains(message, (*cs).name.as_mut_ptr(), qfalse) != -1) as c_int;
+                res = (string_contains(chars(message), &cs.name, qfalse) != -1) as c_int;
             } else if f & RCKFL_BOTNAMES != 0 {
-                res = (StringContains((*key).string, (*cs).name.as_mut_ptr(), qfalse) != -1) as c_int;
+                res = keystr.is_some_and(|k| string_contains(k, &cs.name, qfalse) != -1) as c_int;
             } else if f & RCKFL_GENDERFEMALE != 0 {
-                res = ((*cs).gender == CHAT_GENDERFEMALE) as c_int;
+                res = (cs.gender == CHAT_GENDERFEMALE) as c_int;
             } else if f & RCKFL_GENDERMALE != 0 {
-                res = ((*cs).gender == CHAT_GENDERMALE) as c_int;
+                res = (cs.gender == CHAT_GENDERMALE) as c_int;
             } else if f & RCKFL_GENDERLESS != 0 {
-                res = ((*cs).gender == CHAT_GENDERLESS) as c_int;
+                res = (cs.gender == CHAT_GENDERLESS) as c_int;
             } else if f & RCKFL_VARIABLES != 0 {
-                res = StringsMatch((*key).match_, &mut match_);
+                res = StringsMatch(&key.match_, &mut match_);
             } else if f & RCKFL_STRING != 0 {
-                res = (!StringContainsWord(message, (*key).string, qfalse).is_null()) as c_int;
+                res = keystr.is_some_and(|k| StringContainsWord(chars(message), 0, k, qfalse).is_some()) as c_int;
             }
             //if the key must be present
             if f & RCKFL_AND != 0 {
@@ -2288,65 +1851,53 @@ pub(crate) unsafe fn bot_reply_chat(
             } else if res != 0 {
                 found = qtrue;
             }
-            key = (*key).next;
         }
         //
-        if found != 0 && (*rchat).priority > bestpriority as f32 {
+        if found != 0 && rchat.priority > bestpriority as f32 {
             let mut numchatmessages: c_int = 0;
-            m = (*rchat).firstchatmessage;
-            while !m.is_null() {
+            for m in &rchat.messages {
                 // the C: if (m->time > AAS_Time()) continue;
-                if !((*m).time > AAS_Time()) {
+                if !(m.time > now) {
                     numchatmessages += 1;
                 }
-                m = (*m).next;
             }
-            let mut num = c_ftoi(random() * numchatmessages as f32);
-            m = (*rchat).firstchatmessage;
-            while !m.is_null() {
-                num = num.wrapping_sub(1);
-                if num < 0 {
-                    break;
-                }
-                // (if (m->time > AAS_Time()) continue; ends the body anyway)
-                m = (*m).next;
-            }
+            let num = c_ftoi(random() * numchatmessages as f32);
+            // (the C's loop picks the num'th message, recent or not)
+            let mi = num.max(0) as usize;
             //if the reply chat has a message
-            if !m.is_null() {
+            if mi < rchat.messages.len() {
                 bestmatch = match_;
-                bestchatmessage = m;
-                bestrchat = rchat;
-                bestpriority = c_ftoi((*rchat).priority);
+                best = Some((ri, mi));
+                bestpriority = c_ftoi(rchat.priority);
             }
         }
-        rchat = (*rchat).next;
     }
-    if !bestchatmessage.is_null() {
-        let index = strlen(bestmatch.string.as_ptr()) as c_int;
-        add_match_vars(&mut bestmatch, index, [var0, var1, var2, var3, var4, var5, var6, var7]);
-        if LibVarGetValue(cs!("bot_testrchat")) != 0.0 {
-            m = (*bestrchat).firstchatmessage;
-            while !m.is_null() {
+    if let Some((ri, mi)) = best {
+        let index = slen(&bestmatch.string) as c_int;
+        add_match_vars(&mut bestmatch, index, vars);
+        if LibVarGetValue(c"bot_testrchat") != 0.0 {
+            for m in &chatai.replychats[ri].messages {
                 BotConstructChatMessage(
                     cs,
-                    (*m).chatmessage,
+                    &m.chatmessage,
                     mcontext as c_long as c_ulong,
-                    &mut bestmatch,
+                    &bestmatch,
                     vcontext as c_long as c_ulong,
                     qtrue,
                     chatai,
                 );
-                BotRemoveTildes((*cs).chatmessage.as_mut_ptr());
-                bprint!(PRT_MESSAGE, "%s\n", (*cs).chatmessage.as_ptr());
-                m = (*m).next;
+                BotRemoveTildes(&mut cs.chatmessage);
+                bprint!(PRT_MESSAGE, "%s\n", cstr(&cs.chatmessage));
             }
         } else {
-            (*bestchatmessage).time = AAS_Time() + CHATMESSAGE_RECENTTIME as f32;
+            let m = &mut chatai.replychats[ri].messages[mi];
+            m.time = now + CHATMESSAGE_RECENTTIME as f32;
+            let chatmessage = m.chatmessage.clone();
             BotConstructChatMessage(
                 cs,
-                (*bestchatmessage).chatmessage,
+                &chatmessage,
                 mcontext as c_long as c_ulong,
-                &mut bestmatch,
+                &bestmatch,
                 vcontext as c_long as c_ulong,
                 qtrue,
                 chatai,
@@ -2357,179 +1908,120 @@ pub(crate) unsafe fn bot_reply_chat(
     qfalse
 }
 
-/// `bot_reply_chat` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotReplyChat(
-    chatstate: c_int,
-    message: *mut c_char,
-    mcontext: c_int,
-    vcontext: c_int,
-    var0: *mut c_char,
-    var1: *mut c_char,
-    var2: *mut c_char,
-    var3: *mut c_char,
-    var4: *mut c_char,
-    var5: *mut c_char,
-    var6: *mut c_char,
-    var7: *mut c_char,
-) -> c_int {
-    bot_reply_chat(chatstate, message, mcontext, vcontext, var0, var1, var2, var3, var4, var5, var6, var7, unsafe {
-        crate::be_ai_chat::CHATAI.get()
-    })
-}
-
-pub(crate) unsafe fn bot_chat_length(chatstate: c_int, chatai: &mut ChatState) -> c_int {
-    let cs = BotChatStateFromHandle(chatstate, chatai);
-    if cs.is_null() {
-        return 0;
+pub(crate) fn BotChatLength(chatstate: c_int, chatai: &mut ChatState) -> c_int {
+    match BotChatStateFromHandle(chatstate, &mut chatai.botchatstates) {
+        Some(cs) => slen(&cs.chatmessage) as c_int,
+        None => 0,
     }
-    strlen((*cs).chatmessage.as_ptr()) as c_int
 }
 
-/// `bot_chat_length` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotChatLength(chatstate: c_int) -> c_int {
-    bot_chat_length(chatstate, crate::be_ai_chat::CHATAI.get())
-}
-
-pub(crate) unsafe fn bot_enter_chat(chatstate: c_int, clientto: c_int, sendto: c_int, chatai: &mut ChatState) {
-    let cs = BotChatStateFromHandle(chatstate, chatai);
-    if cs.is_null() {
+pub(crate) fn BotEnterChat(chatstate: c_int, clientto: c_int, sendto: c_int, chatai: &mut ChatState) {
+    let Some(cs) = BotChatStateFromHandle(chatstate, &mut chatai.botchatstates) else {
         return;
-    }
+    };
 
-    if strlen((*cs).chatmessage.as_ptr()) != 0 {
-        BotRemoveTildes((*cs).chatmessage.as_mut_ptr());
-        if LibVarGetValue(cs!("bot_testichat")) != 0.0 {
-            bprint!(PRT_MESSAGE, "%s\n", (*cs).chatmessage.as_ptr());
+    if slen(&cs.chatmessage) != 0 {
+        BotRemoveTildes(&mut cs.chatmessage);
+        if LibVarGetValue(c"bot_testichat") != 0.0 {
+            bprint!(PRT_MESSAGE, "%s\n", cstr(&cs.chatmessage));
         } else {
             match sendto {
-                CHAT_TEAM => EA_Command((*cs).client, va!(c"say_team %s".as_ptr(), (*cs).chatmessage.as_ptr())),
-                CHAT_TELL => {
-                    EA_Command((*cs).client, va!(c"tell %d %s".as_ptr(), clientto, (*cs).chatmessage.as_ptr()))
-                }
+                CHAT_TEAM => EA_Command(cs.client, &va!(c"say_team %s", cstr(&cs.chatmessage))),
+                CHAT_TELL => EA_Command(cs.client, &va!(c"tell %d %s", clientto, cstr(&cs.chatmessage))),
                 //CHAT_ALL
-                _ => EA_Command((*cs).client, va!(c"say %s".as_ptr(), (*cs).chatmessage.as_ptr())),
+                _ => EA_Command(cs.client, &va!(c"say %s", cstr(&cs.chatmessage))),
             }
         }
         //clear the chat message from the state
-        (*cs).chatmessage[0] = 0;
+        cs.chatmessage[0] = 0;
     }
 }
 
-/// `bot_enter_chat` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotEnterChat(chatstate: c_int, clientto: c_int, sendto: c_int) {
-    bot_enter_chat(chatstate, clientto, sendto, crate::be_ai_chat::CHATAI.get())
-}
-
-pub(crate) unsafe fn bot_get_chat_message(chatstate: c_int, buf: *mut c_char, size: c_int, chatai: &mut ChatState) {
-    let cs = BotChatStateFromHandle(chatstate, chatai);
-    if cs.is_null() {
+/// size = buf.len()
+pub(crate) fn BotGetChatMessage(chatstate: c_int, buf: &mut [c_char], chatai: &mut ChatState) {
+    let Some(cs) = BotChatStateFromHandle(chatstate, &mut chatai.botchatstates) else {
         return;
-    }
+    };
 
-    BotRemoveTildes((*cs).chatmessage.as_mut_ptr());
+    BotRemoveTildes(&mut cs.chatmessage);
     // a size below 1: the C copies (size_t)-1 bytes
-    if size >= 1 {
-        strncpy(buf, (*cs).chatmessage.as_ptr(), (size - 1) as usize);
-        *buf.add((size - 1) as usize) = 0;
+    if let Some(n) = buf.len().checked_sub(1) {
+        strncpy_into(&mut buf[..n], &cs.chatmessage);
+        buf[n] = 0;
     }
     //clear the chat message from the state
-    (*cs).chatmessage[0] = 0;
+    cs.chatmessage[0] = 0;
 }
 
-/// `bot_get_chat_message` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotGetChatMessage(chatstate: c_int, buf: *mut c_char, size: c_int) {
-    bot_get_chat_message(chatstate, buf, size, crate::be_ai_chat::CHATAI.get())
-}
-
-pub(crate) unsafe fn bot_set_chat_gender(chatstate: c_int, gender: c_int, chatai: &mut ChatState) {
-    let cs = BotChatStateFromHandle(chatstate, chatai);
-    if cs.is_null() {
+pub(crate) fn BotSetChatGender(chatstate: c_int, gender: c_int, chatai: &mut ChatState) {
+    let Some(cs) = BotChatStateFromHandle(chatstate, &mut chatai.botchatstates) else {
         return;
-    }
-    (*cs).gender = match gender {
+    };
+    cs.gender = match gender {
         CHAT_GENDERFEMALE => CHAT_GENDERFEMALE,
         CHAT_GENDERMALE => CHAT_GENDERMALE,
         _ => CHAT_GENDERLESS,
     };
 }
 
-/// `bot_set_chat_gender` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotSetChatGender(chatstate: c_int, gender: c_int) {
-    bot_set_chat_gender(chatstate, gender, crate::be_ai_chat::CHATAI.get())
-}
-
-pub(crate) unsafe fn bot_set_chat_name(chatstate: c_int, name: *mut c_char, client: c_int, chatai: &mut ChatState) {
-    let cs = BotChatStateFromHandle(chatstate, chatai);
-    if cs.is_null() {
+pub(crate) fn BotSetChatName(chatstate: c_int, name: &CStr, client: c_int, chatai: &mut ChatState) {
+    let Some(cs) = BotChatStateFromHandle(chatstate, &mut chatai.botchatstates) else {
         return;
-    }
-    (*cs).client = client;
-    (*cs).name = [0; 32];
-    strncpy((*cs).name.as_mut_ptr(), name, (*cs).name.len());
-    (*cs).name[31] = 0;
+    };
+    cs.client = client;
+    cs.name = [0; 32];
+    strncpy_into(&mut cs.name, chars(name));
+    cs.name[31] = 0;
 }
 
-/// `bot_set_chat_name` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotSetChatName(chatstate: c_int, name: *mut c_char, client: c_int) {
-    bot_set_chat_name(chatstate, name, client, crate::be_ai_chat::CHATAI.get())
-}
-
-pub(crate) unsafe fn bot_alloc_chat_state(chatai: &mut ChatState) -> c_int {
+pub(crate) fn BotAllocChatState(chatai: &mut ChatState) -> c_int {
     for i in 1..=MAX_CLIENTS {
-        if chatai.botchatstates[i].is_null() {
-            chatai.botchatstates[i] = GetClearedMemory(size_of::<bot_chatstate_t>() as c_ulong) as *mut bot_chatstate_t;
+        if chatai.botchatstates[i].is_none() {
+            chatai.botchatstates[i] = Some(Box::new(bot_chatstate_t {
+                gender: 0,
+                client: 0,
+                name: [0; 32],
+                chatmessage: [0; MSG_SIZE],
+                handle: 0,
+                messages: Vec::new(),
+                numconsolemessages: 0,
+                chat: None,
+            }));
             return i as c_int;
         }
     }
     0
 }
 
-/// `bot_alloc_chat_state` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotAllocChatState() -> c_int {
-    bot_alloc_chat_state(crate::be_ai_chat::CHATAI.get())
-}
-
-pub(crate) unsafe fn bot_free_chat_state(handle: c_int, chatai: &mut ChatState) {
-    let mut m: bot_consolemessage_t = zeroed();
-
+pub(crate) fn BotFreeChatState(handle: c_int, chatai: &mut ChatState) {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "chat state handle %d out of range\n", handle);
         return;
     }
-    if chatai.botchatstates[handle as usize].is_null() {
+    let Some(cs) = chatai.botchatstates[handle as usize].as_deref_mut() else {
         bprint!(PRT_FATAL, "invalid chat state %d\n", handle);
         return;
-    }
-    if LibVarGetValue(cs!("bot_reloadcharacters")) != 0.0 {
-        BotFreeChatFile(handle, chatai);
+    };
+    if LibVarGetValue(c"bot_reloadcharacters") != 0.0 {
+        free_chat_file(cs, &mut chatai.ichatdata);
     }
     //free all the console messages left in the chat state
-    let mut h = bot_next_console_message(handle, &mut m, chatai);
-    while h != 0 {
-        //remove the console message
-        bot_remove_console_message(handle, h, chatai);
-        h = bot_next_console_message(handle, &mut m, chatai);
-    }
-    FreeMemory(chatai.botchatstates[handle as usize] as *mut c_void);
-    chatai.botchatstates[handle as usize] = null_mut();
+    chatai.freeconsolemessages += cs.messages.len();
+    chatai.botchatstates[handle as usize] = None;
 }
 
-/// `bot_free_chat_state` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotFreeChatState(handle: c_int) {
-    bot_free_chat_state(handle, crate::be_ai_chat::CHATAI.get())
-}
-
-pub(crate) unsafe fn bot_setup_chat_ai(chatai: &mut ChatState) -> c_int {
-    let mut file = LibVarString(cs!("synfile"), cs!("syn.c"));
-    chatai.synonyms = BotLoadSynonyms(file);
-    file = LibVarString(cs!("rndfile"), cs!("rnd.c"));
-    chatai.randomstrings = BotLoadRandomStrings(file);
-    file = LibVarString(cs!("matchfile"), cs!("match.c"));
-    chatai.matchtemplates = BotLoadMatchTemplates(file);
+pub(crate) fn BotSetupChatAI(bl: &mut BotLibState) -> c_int {
+    let BotLibState { chat: chatai, precomp, .. } = bl;
+    let mut file = LibVarString(c"synfile", c"syn.c");
+    chatai.synonyms = BotLoadSynonyms(&file, precomp);
+    file = LibVarString(c"rndfile", c"rnd.c");
+    chatai.randomstrings = BotLoadRandomStrings(&file, precomp);
+    file = LibVarString(c"matchfile", c"match.c");
+    chatai.matchtemplates = BotLoadMatchTemplates(&file, precomp);
     //
-    if LibVarValue(cs!("nochat"), cs!("0")) == 0.0 {
-        file = LibVarString(cs!("rchatfile"), cs!("rchat.c"));
-        chatai.replychats = BotLoadReplyChat(file, chatai);
+    if LibVarValue(c"nochat", c"0") == 0.0 {
+        file = LibVarString(c"rchatfile", c"rchat.c");
+        chatai.replychats = BotLoadReplyChat(&file, precomp, &chatai.randomstrings);
     }
 
     InitConsoleMessageHeap(chatai);
@@ -2537,51 +2029,22 @@ pub(crate) unsafe fn bot_setup_chat_ai(chatai: &mut ChatState) -> c_int {
     BLERR_NOERROR
 }
 
-/// `bot_setup_chat_ai` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotSetupChatAI() -> c_int {
-    bot_setup_chat_ai(crate::be_ai_chat::CHATAI.get())
-}
-
-pub(crate) unsafe fn bot_shutdown_chat_ai(chatai: &mut ChatState) {
+pub(crate) fn BotShutdownChatAI(chatai: &mut ChatState) {
     //free all remaining chat states
     for i in 0..MAX_CLIENTS {
-        if !chatai.botchatstates[i].is_null() {
-            bot_free_chat_state(i as c_int, chatai);
+        if chatai.botchatstates[i].is_some() {
+            BotFreeChatState(i as c_int, chatai);
         }
     }
     //free all cached chats
-    for i in 0..MAX_CLIENTS {
-        if !chatai.ichatdata[i].is_null() {
-            FreeMemory((*chatai.ichatdata[i]).chat as *mut c_void);
-            FreeMemory(chatai.ichatdata[i] as *mut c_void);
-            chatai.ichatdata[i] = null_mut();
-        }
+    for d in chatai.ichatdata.iter_mut().take(MAX_CLIENTS) {
+        *d = None;
     }
-    if !chatai.consolemessageheap.is_null() {
-        FreeMemory(chatai.consolemessageheap as *mut c_void);
-    }
-    chatai.consolemessageheap = null_mut();
-    if !chatai.matchtemplates.is_null() {
-        BotFreeMatchTemplates(chatai.matchtemplates);
-    }
-    chatai.matchtemplates = null_mut();
-    if !chatai.randomstrings.is_null() {
-        FreeMemory(chatai.randomstrings as *mut c_void);
-    }
-    chatai.randomstrings = null_mut();
-    if !chatai.synonyms.is_null() {
-        FreeMemory(chatai.synonyms as *mut c_void);
-    }
-    chatai.synonyms = null_mut();
-    if !chatai.replychats.is_null() {
-        BotFreeReplyChat(chatai.replychats);
-    }
-    chatai.replychats = null_mut();
-}
-
-/// `bot_shutdown_chat_ai` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotShutdownChatAI() {
-    bot_shutdown_chat_ai(crate::be_ai_chat::CHATAI.get())
+    chatai.freeconsolemessages = 0;
+    chatai.matchtemplates = Vec::new();
+    chatai.randomstrings = Vec::new();
+    chatai.synonyms = Vec::new();
+    chatai.replychats = Vec::new();
 }
 
 #[cfg(test)]
@@ -2597,10 +2060,10 @@ mod tests {
         for (d, s) in buf.iter_mut().zip(words.bytes().chain([0])) {
             *d = s as c_char;
         }
-        let mut syn = b"a\0".map(|b| b as c_char);
-        let mut rep = b"abcd\0".map(|b| b as c_char);
-        unsafe { StringReplaceWords(buf.as_mut_ptr(), syn.as_mut_ptr(), rep.as_mut_ptr()) };
-        let len = unsafe { strlen(buf.as_ptr()) };
+        let syn = b"a\0".map(|b| b as c_char);
+        let rep = b"abcd\0".map(|b| b as c_char);
+        StringReplaceWords(&mut buf, &syn, &rep);
+        let len = slen(&buf);
         assert!(len < MSG_SIZE, "{len}");
         // 100 words of 2 bytes, each 3 longer once replaced: 18 fit
         assert_eq!(len, 200 + 3 * 18);

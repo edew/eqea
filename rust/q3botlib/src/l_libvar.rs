@@ -9,185 +9,131 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int};
+use std::ffi::{c_char, c_int, CStr, CString};
+use std::sync::{Mutex, MutexGuard};
 
-use crate::l_memory::{FreeMemory, GetMemory};
 use crate::shared::*;
 
-/// l_libvar.c's globals: the subsystem's state, taken from
-/// [`LIBVARS`] by its entry points and passed down as the last parameter.
-pub struct LibVars {
-    /// list with library variables
-    pub libvarlist: *mut libvar_t,
+/// l_libvar.c's list (`libvarlist`), newest last (the C put it at the head;
+/// names are unique, so only the lookup's result matters). A leaf of the
+/// botlib, which calls nothing while it holds the lock, so a safe static
+/// any code reaches; [`LibVarRef`] is an index into it.
+static LIBVARS: Mutex<Vec<libvar_t>> = Mutex::new(Vec::new());
+
+fn libvars() -> MutexGuard<'static, Vec<libvar_t>> {
+    LIBVARS.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-impl LibVars {
-    pub const fn new() -> Self {
-        LibVars { libvarlist: null_mut() }
-    }
-}
-
-pub static LIBVARS: q3shared::global::Global<LibVars> = q3shared::global::Global::new(LibVars::new());
-
-pub unsafe fn LibVarStringValue(mut string: *mut c_char) -> f32 {
+pub fn LibVarStringValue(string: &CStr) -> f32 {
+    let string = chars(string);
+    let mut i = 0usize;
+    let at = |i: usize| -> c_char { if i < string.len() { string[i] } else { 0 } };
     let mut dotfound: c_int = 0;
     let mut value: f32 = 0.0;
 
-    while *string != 0 {
-        if *string < ch(b'0') || *string > ch(b'9') {
-            if dotfound != 0 || *string != ch(b'.') {
+    while at(i) != 0 {
+        if at(i) < ch(b'0') || at(i) > ch(b'9') {
+            if dotfound != 0 || at(i) != ch(b'.') {
                 return 0.0;
             } else {
                 dotfound = 10;
-                string = string.add(1);
+                i += 1;
                 // a dot at the end: the C reads past the terminator
-                if *string == 0 {
+                if at(i) == 0 {
                     return 0.0;
                 }
             }
         }
         if dotfound != 0 {
-            value += (*string as c_int - b'0' as c_int) as f32 / dotfound as f32;
+            value += (at(i) as c_int - b'0' as c_int) as f32 / dotfound as f32;
             dotfound = dotfound.wrapping_mul(10);
         } else {
-            value = (value as f64 * 10.0 + (*string as c_int - b'0' as c_int) as f32 as f64) as f32;
+            value = (value as f64 * 10.0 + (at(i) as c_int - b'0' as c_int) as f32 as f64) as f32;
         }
-        string = string.add(1);
+        i += 1;
     }
     value
 }
 
-pub(crate) unsafe fn LibVarAlloc(var_name: *mut c_char, libvars: &mut LibVars) -> *mut libvar_t {
-    let v = GetMemory((std::mem::size_of::<libvar_t>() + strlen(var_name) + 1) as _) as *mut libvar_t;
-    memzero(v);
-    (*v).name = (v as *mut c_char).add(std::mem::size_of::<libvar_t>());
-    strcpy((*v).name, var_name);
-    //add the variable in the list
-    (*v).next = libvars.libvarlist;
-    libvars.libvarlist = v;
-    v
+fn lib_var_get(var_name: &CStr, list: &[libvar_t]) -> Option<usize> {
+    list.iter().rposition(|v| Q_stricmp(&v.name, var_name) == 0)
 }
 
-pub(crate) unsafe fn LibVarDeAlloc(v: *mut libvar_t) {
-    if !(*v).string.is_null() {
-        FreeMemory((*v).string as _);
+fn new_var(var_name: &CStr, value: &CStr) -> libvar_t {
+    libvar_t {
+        name: var_name.to_owned(),
+        string: value.to_owned(),
+        flags: 0,
+        //variable is modified
+        modified: qtrue as qboolean,
+        value: LibVarStringValue(value),
     }
-    FreeMemory(v as _);
 }
 
-pub(crate) unsafe fn lib_var_de_alloc_all(libvars: &mut LibVars) {
-    let mut v = libvars.libvarlist;
-    while !v.is_null() {
-        libvars.libvarlist = (*libvars.libvarlist).next;
-        LibVarDeAlloc(v);
-        v = libvars.libvarlist;
+pub fn LibVarDeAllocAll() {
+    libvars().clear();
+}
+
+pub fn LibVarGetString(var_name: &CStr) -> CString {
+    let list = libvars();
+    match lib_var_get(var_name, &list) {
+        Some(i) => list[i].string.clone(),
+        None => CString::default(),
     }
-    libvars.libvarlist = null_mut();
 }
 
-/// `lib_var_de_alloc_all` with the state from its Global: an entry point to the subsystem
-pub unsafe fn LibVarDeAllocAll() {
-    lib_var_de_alloc_all(crate::l_libvar::LIBVARS.get())
+pub fn LibVarGetValue(var_name: &CStr) -> f32 {
+    let list = libvars();
+    match lib_var_get(var_name, &list) {
+        Some(i) => list[i].value,
+        None => 0.0,
+    }
 }
 
-pub(crate) unsafe fn lib_var_get(var_name: *mut c_char, libvars: &mut LibVars) -> *mut libvar_t {
-    let mut v = libvars.libvarlist;
-    while !v.is_null() {
-        if Q_stricmp((*v).name, var_name) == 0 {
-            return v;
+/// `LibVar(name, value)`: the variable, created with `value` if new
+pub fn LibVar(var_name: &CStr, value: &CStr) -> LibVarRef {
+    let mut list = libvars();
+    if let Some(i) = lib_var_get(var_name, &list) {
+        return LibVarRef(i);
+    }
+    list.push(new_var(var_name, value));
+    LibVarRef(list.len() - 1)
+}
+
+pub fn LibVarString(var_name: &CStr, value: &CStr) -> CString {
+    LibVar(var_name, value).string()
+}
+
+pub fn LibVarValue(var_name: &CStr, value: &CStr) -> f32 {
+    LibVar(var_name, value).value()
+}
+
+pub fn LibVarSet(var_name: &CStr, value: &CStr) {
+    let mut list = libvars();
+    match lib_var_get(var_name, &list) {
+        Some(i) => {
+            let v = &mut list[i];
+            v.string = value.to_owned();
+            v.value = LibVarStringValue(value);
+            v.modified = qtrue as qboolean;
         }
-        v = (*v).next;
-    }
-    null_mut()
-}
-
-pub(crate) unsafe fn lib_var_get_string(var_name: *mut c_char, libvars: &mut LibVars) -> *mut c_char {
-    let v = lib_var_get(var_name, libvars);
-    if !v.is_null() {
-        (*v).string
-    } else {
-        cs!("")
+        None => list.push(new_var(var_name, value)),
     }
 }
 
-/// `lib_var_get_string` with the state from its Global: an entry point to the subsystem
-pub unsafe fn LibVarGetString(var_name: *mut c_char) -> *mut c_char {
-    lib_var_get_string(var_name, crate::l_libvar::LIBVARS.get())
-}
-
-pub(crate) unsafe fn lib_var_get_value(var_name: *mut c_char, libvars: &mut LibVars) -> f32 {
-    let v = lib_var_get(var_name, libvars);
-    if !v.is_null() {
-        (*v).value
-    } else {
-        0.0
+/// The C's `libvar_t *` a module keeps: read through the list each time,
+/// as the C read through the pointer
+impl LibVarRef {
+    pub fn value(self) -> f32 {
+        libvars()[self.0].value
     }
-}
-
-/// `lib_var_get_value` with the state from its Global: an entry point to the subsystem
-pub unsafe fn LibVarGetValue(var_name: *mut c_char) -> f32 {
-    lib_var_get_value(var_name, crate::l_libvar::LIBVARS.get())
-}
-
-pub(crate) unsafe fn lib_var(var_name: *mut c_char, value: *mut c_char, libvars: &mut LibVars) -> *mut libvar_t {
-    let mut v = lib_var_get(var_name, libvars);
-    if !v.is_null() {
-        return v;
+    pub fn string(self) -> CString {
+        libvars()[self.0].string.clone()
     }
-    //create new variable
-    v = LibVarAlloc(var_name, libvars);
-    //variable string
-    (*v).string = GetMemory((strlen(value) + 1) as _) as *mut c_char;
-    strcpy((*v).string, value);
-    //the value
-    (*v).value = LibVarStringValue((*v).string);
-    //variable is modified
-    (*v).modified = qtrue as qboolean;
-    v
-}
-
-/// `lib_var` with the state from its Global: an entry point to the subsystem
-pub unsafe fn LibVar(var_name: *mut c_char, value: *mut c_char) -> *mut libvar_t {
-    lib_var(var_name, value, crate::l_libvar::LIBVARS.get())
-}
-
-pub(crate) unsafe fn lib_var_string(var_name: *mut c_char, value: *mut c_char, libvars: &mut LibVars) -> *mut c_char {
-    let v = lib_var(var_name, value, libvars);
-    (*v).string
-}
-
-/// `lib_var_string` with the state from its Global: an entry point to the subsystem
-pub unsafe fn LibVarString(var_name: *mut c_char, value: *mut c_char) -> *mut c_char {
-    lib_var_string(var_name, value, crate::l_libvar::LIBVARS.get())
-}
-
-pub(crate) unsafe fn lib_var_value(var_name: *mut c_char, value: *mut c_char, libvars: &mut LibVars) -> f32 {
-    let v = lib_var(var_name, value, libvars);
-    (*v).value
-}
-
-/// `lib_var_value` with the state from its Global: an entry point to the subsystem
-pub unsafe fn LibVarValue(var_name: *mut c_char, value: *mut c_char) -> f32 {
-    lib_var_value(var_name, value, crate::l_libvar::LIBVARS.get())
-}
-
-pub(crate) unsafe fn lib_var_set(var_name: *mut c_char, value: *mut c_char, libvars: &mut LibVars) {
-    let mut v = lib_var_get(var_name, libvars);
-    if !v.is_null() {
-        FreeMemory((*v).string as _);
-    } else {
-        v = LibVarAlloc(var_name, libvars);
+    pub fn modified(self) -> qboolean {
+        libvars()[self.0].modified
     }
-    //variable string
-    (*v).string = GetMemory((strlen(value) + 1) as _) as *mut c_char;
-    strcpy((*v).string, value);
-    //the value
-    (*v).value = LibVarStringValue((*v).string);
-    //variable is modified
-    (*v).modified = qtrue as qboolean;
-}
-
-/// `lib_var_set` with the state from its Global: an entry point to the subsystem
-pub unsafe fn LibVarSet(var_name: *mut c_char, value: *mut c_char) {
-    lib_var_set(var_name, value, crate::l_libvar::LIBVARS.get())
+    pub fn set_modified(self, m: qboolean) {
+        libvars()[self.0].modified = m;
+    }
 }

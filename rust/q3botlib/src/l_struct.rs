@@ -1,26 +1,22 @@
 //! l_struct.c: reads a C structure from a precompiled source by a table
-//! of field definitions (name, offset, type), as the botlib reads its
-//! weapon, projectile and item configurations; and writes one back.
+//! of field definitions, as the botlib reads its weapon, projectile and item
+//! configurations. The C stored each value at the field's offset in the raw
+//! structure; here a field's `set` stores it (types.rs `fielddef_t`), and a
+//! read value is a `FieldValue`. (WriteStructure, unused, is gone.)
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int, c_long, c_uint};
+use std::ffi::{c_char, c_int, c_long};
 
 use crate::l_precomp::*;
 use crate::l_script::*;
 use crate::shared::*;
 
-const MAX_STRINGFIELD: usize = 80;
+const MAX_STRINGFIELD_U: usize = MAX_STRINGFIELD as usize;
 
-pub(crate) unsafe fn FindField(defs: *mut fielddef_t, name: *mut c_char) -> *mut fielddef_t {
-    let mut i = 0usize;
-    while !(*defs.add(i)).name.is_null() {
-        if strcmp((*defs.add(i)).name, name) == 0 {
-            return defs.add(i);
-        }
-        i += 1;
-    }
-    null_mut()
+pub(crate) fn FindField<T>(defs: &'static [fielddef_t<T>], name: &[c_char]) -> Option<&'static fielddef_t<T>> {
+    let name = cstr(name);
+    defs.iter().find(|d| d.name == name)
 }
 
 /// `Maximum(x, y)` / `Minimum(x, y)` of a long and a float: the ?: makes
@@ -34,54 +30,54 @@ fn minimum_lf(x: c_long, y: f32) -> c_long {
     c_ftol(if xf < y { xf } else { y })
 }
 
-pub(crate) unsafe fn ReadNumber(source: *mut source_t, fd: *mut fielddef_t, p: *mut std::ffi::c_void) -> qboolean {
-    let mut token: token_t = std::mem::zeroed();
+/// the number read for the field (stored as the field's type: FT_CHAR,
+/// FT_INT (FT_UNSIGNED: the unsigned's bits), FT_FLOAT), None for the C's 0
+pub(crate) fn ReadNumber<T>(source: &mut source_t, fd: &fielddef_t<T>) -> Option<FieldValue> {
+    let mut token = token_t::default();
     let mut negative = false;
     let mut intmin: c_long = 0;
     let mut intmax: c_long = 0;
-    let fd = &*fd;
 
     if PC_ExpectAnyToken(source, &mut token) == 0 {
-        return 0;
+        return None;
     }
     //check for minus sign
     if token.type_ == TT_PUNCTUATION {
         if fd.type_ & FT_UNSIGNED != 0 {
-            SourceError!(source, c"expected unsigned value, found %s".as_ptr(), token.string.as_ptr());
-            return 0;
+            SourceError!(source, c"expected unsigned value, found %s", token.string);
+            return None;
         }
         //if not a minus sign
-        if strcmp(token.string.as_ptr(), c"-".as_ptr()) != 0 {
-            SourceError!(source, c"unexpected punctuation %s".as_ptr(), token.string.as_ptr());
-            return 0;
+        if cstr(&token.string) != c"-" {
+            SourceError!(source, c"unexpected punctuation %s", token.string);
+            return None;
         }
         negative = true;
         //read the number
         if PC_ExpectAnyToken(source, &mut token) == 0 {
-            return 0;
+            return None;
         }
     }
     //check if it is a number
     if token.type_ != TT_NUMBER {
-        SourceError!(source, c"expected number, found %s".as_ptr(), token.string.as_ptr());
-        return 0;
+        SourceError!(source, c"expected number, found %s", token.string);
+        return None;
     }
     //check for a float value
     if token.subtype & TT_FLOAT != 0 {
         if (fd.type_ & FT_TYPE) != FT_FLOAT {
-            SourceError!(source, c"unexpected float".as_ptr());
-            return 0;
+            SourceError!(source, c"unexpected float");
+            return None;
         }
         let mut floatval: f64 = token.floatvalue.to_f64();
         if negative {
             floatval = -floatval;
         }
         if fd.type_ & FT_BOUNDED != 0 && (floatval < fd.floatmin as f64 || floatval > fd.floatmax as f64) {
-            SourceError!(source, c"float out of range [%f, %f]".as_ptr(), fd.floatmin as f64, fd.floatmax as f64);
-            return 0;
+            SourceError!(source, c"float out of range [%f, %f]", fd.floatmin, fd.floatmax);
+            return None;
         }
-        *(p as *mut f32) = floatval as f32;
-        return 1;
+        return Some(FieldValue::Float(floatval as f32));
     }
     let mut intval = token.intvalue as c_long;
     if negative {
@@ -112,79 +108,70 @@ pub(crate) unsafe fn ReadNumber(source: *mut source_t, fd: *mut fielddef_t, p: *
             intmax = minimum_lf(intmax, fd.floatmax);
         }
         if intval < intmin || intval > intmax {
-            SourceError!(source, c"value %d out of range [%d, %d]".as_ptr(), intval, intmin, intmax);
-            return 0;
+            // the C passes longs to "%d": the low 32 bits
+            SourceError!(source, c"value %d out of range [%d, %d]", intval as c_int, intmin as c_int, intmax as c_int);
+            return None;
         }
     } else if (fd.type_ & FT_TYPE) == FT_FLOAT
         && fd.type_ & FT_BOUNDED != 0
         && ((intval as f32) < fd.floatmin || intval as f32 > fd.floatmax)
     {
-        SourceError!(
-            source,
-            c"value %d out of range [%f, %f]".as_ptr(),
-            intval,
-            fd.floatmin as f64,
-            fd.floatmax as f64
-        );
-        return 0;
+        SourceError!(source, c"value %d out of range [%f, %f]", intval as c_int, fd.floatmin, fd.floatmax);
+        return None;
     }
     //store the value
     if (fd.type_ & FT_TYPE) == FT_CHAR {
-        if fd.type_ & FT_UNSIGNED != 0 {
-            *(p as *mut u8) = intval as u8;
-        } else {
-            *(p as *mut c_char) = intval as c_char;
-        }
+        Some(FieldValue::Char(intval as c_char))
     } else if (fd.type_ & FT_TYPE) == FT_INT {
-        if fd.type_ & FT_UNSIGNED != 0 {
-            *(p as *mut c_uint) = intval as c_uint;
-        } else {
-            *(p as *mut c_int) = intval as c_int;
-        }
+        Some(FieldValue::Int(intval as c_int))
     } else if (fd.type_ & FT_TYPE) == FT_FLOAT {
-        *(p as *mut f32) = intval as f32;
+        Some(FieldValue::Float(intval as f32))
+    } else {
+        // a type the C stores nothing for
+        Some(FieldValue::Int(0))
     }
-    1
 }
 
-pub(crate) unsafe fn ReadChar(source: *mut source_t, fd: *mut fielddef_t, p: *mut std::ffi::c_void) -> qboolean {
-    let mut token: token_t = std::mem::zeroed();
+pub(crate) fn ReadChar<T>(source: &mut source_t, fd: &fielddef_t<T>) -> Option<FieldValue> {
+    let mut token = token_t::default();
 
     if PC_ExpectAnyToken(source, &mut token) == 0 {
-        return 0;
+        return None;
     }
     //take literals into account
     if token.type_ == TT_LITERAL {
-        StripSingleQuotes(token.string.as_mut_ptr());
-        *(p as *mut c_char) = token.string[0];
+        StripSingleQuotes(&mut token.string);
+        Some(FieldValue::Char(token.string[0]))
     } else {
         PC_UnreadLastToken(source);
-        if ReadNumber(source, fd, p) == 0 {
-            return 0;
-        }
+        ReadNumber(source, fd)
     }
-    1
 }
 
-pub(crate) unsafe fn ReadString(source: *mut source_t, _fd: *mut fielddef_t, p: *mut std::ffi::c_void) -> c_int {
-    let mut token: token_t = std::mem::zeroed();
+/// FieldValue::String: the C's strncpy of MAX_STRINGFIELD bytes, the last set to 0
+pub(crate) fn ReadString<T>(source: &mut source_t, _fd: &fielddef_t<T>) -> Option<FieldValue> {
+    let mut token = token_t::default();
 
     if PC_ExpectTokenType(source, TT_STRING, 0, &mut token) == 0 {
-        return 0;
+        return None;
     }
     //remove the double quotes
-    StripDoubleQuotes(token.string.as_mut_ptr());
+    StripDoubleQuotes(&mut token.string);
     //copy the string
-    strncpy(p as *mut c_char, token.string.as_ptr(), MAX_STRINGFIELD);
+    let mut s = [0 as c_char; MAX_STRINGFIELD_U];
+    let n = cstr(&token.string).to_bytes().len().min(MAX_STRINGFIELD_U);
+    s[..n].copy_from_slice(&token.string[..n]);
     //make sure the string is closed with a zero
-    *(p as *mut c_char).add(MAX_STRINGFIELD - 1) = 0;
-    1
+    s[MAX_STRINGFIELD_U - 1] = 0;
+    Some(FieldValue::String(s))
 }
 
-pub unsafe fn ReadStructure(source: *mut source_t, def: *mut structdef_t, structure: *mut c_char) -> c_int {
-    let mut token: token_t = std::mem::zeroed();
+/// reads `{ field value ... }` into `structure` through `def`'s setters
+/// (array element i: `set(structure, i, value)`)
+pub fn ReadStructure<T>(source: &mut source_t, def: &structdef_t<T>, structure: &mut T) -> c_int {
+    let mut token = token_t::default();
 
-    if PC_ExpectTokenString(source, cs!("{")) == 0 {
+    if PC_ExpectTokenString(source, c"{") == 0 {
         return 0;
     }
     loop {
@@ -192,74 +179,52 @@ pub unsafe fn ReadStructure(source: *mut source_t, def: *mut structdef_t, struct
             return qfalse;
         }
         //if end of structure
-        if strcmp(token.string.as_ptr(), c"}".as_ptr()) == 0 {
+        if cstr(&token.string) == c"}" {
             break;
         }
         //find the field with the name
-        let fd = FindField((*def).fields, token.string.as_mut_ptr());
-        if fd.is_null() {
-            SourceError!(source, c"unknown structure field %s".as_ptr(), token.string.as_ptr());
+        let Some(fd) = FindField(def.fields, &token.string) else {
+            SourceError!(source, c"unknown structure field %s", token.string);
             return qfalse;
-        }
+        };
         let mut num;
-        if (*fd).type_ & FT_ARRAY != 0 {
-            num = (*fd).maxarray;
-            if PC_ExpectTokenString(source, cs!("{")) == 0 {
+        if fd.type_ & FT_ARRAY != 0 {
+            num = fd.maxarray;
+            if PC_ExpectTokenString(source, c"{") == 0 {
                 return qfalse;
             }
         } else {
             num = 1;
         }
-        let mut p = structure.offset((*fd).offset as isize) as *mut std::ffi::c_void;
+        let mut idx = 0usize;
         while num > 0 {
             num -= 1;
-            if (*fd).type_ & FT_ARRAY != 0 && PC_CheckTokenString(source, cs!("}")) != 0 {
+            if fd.type_ & FT_ARRAY != 0 && PC_CheckTokenString(source, c"}") != 0 {
                 break;
             }
-            match (*fd).type_ & FT_TYPE {
-                FT_CHAR => {
-                    if ReadChar(source, fd, p) == 0 {
-                        return qfalse;
-                    }
-                    p = (p as *mut c_char).add(1) as _;
-                }
-                FT_INT => {
-                    if ReadNumber(source, fd, p) == 0 {
-                        return qfalse;
-                    }
-                    p = (p as *mut c_char).add(std::mem::size_of::<c_int>()) as _;
-                }
-                FT_FLOAT => {
-                    if ReadNumber(source, fd, p) == 0 {
-                        return qfalse;
-                    }
-                    p = (p as *mut c_char).add(std::mem::size_of::<f32>()) as _;
-                }
-                FT_STRING => {
-                    if ReadString(source, fd, p) == 0 {
-                        return qfalse;
-                    }
-                    p = (p as *mut c_char).add(MAX_STRINGFIELD) as _;
-                }
-                FT_STRUCT => {
-                    if (*fd).substruct.is_null() {
-                        SourceError!(source, c"BUG: no sub structure defined".as_ptr());
-                        return qfalse;
-                    }
-                    ReadStructure(source, (*fd).substruct, p as *mut c_char);
-                    p = (p as *mut c_char).offset((*(*fd).substruct).size as isize) as _;
+            let value = match fd.type_ & FT_TYPE {
+                FT_CHAR => ReadChar(source, fd),
+                FT_INT | FT_FLOAT => ReadNumber(source, fd),
+                FT_STRING => ReadString(source, fd),
+                _ => None,
+            };
+            match (fd.type_ & FT_TYPE, value) {
+                (FT_CHAR | FT_INT | FT_FLOAT | FT_STRING, None) => return qfalse,
+                (_, Some(v)) if matches!(fd.type_ & FT_TYPE, FT_CHAR | FT_INT | FT_FLOAT | FT_STRING) => {
+                    (fd.set)(structure, idx, v);
+                    idx += 1;
                 }
                 _ => {}
             }
-            if (*fd).type_ & FT_ARRAY != 0 {
+            if fd.type_ & FT_ARRAY != 0 {
                 if PC_ExpectAnyToken(source, &mut token) == 0 {
                     return qfalse;
                 }
-                if strcmp(token.string.as_ptr(), c"}".as_ptr()) == 0 {
+                if cstr(&token.string) == c"}" {
                     break;
                 }
-                if strcmp(token.string.as_ptr(), c",".as_ptr()) != 0 {
-                    SourceError!(source, c"expected a comma, found %s".as_ptr(), token.string.as_ptr());
+                if cstr(&token.string) != c"," {
+                    SourceError!(source, c"expected a comma, found %s", token.string);
                     return qfalse;
                 }
             }

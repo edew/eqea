@@ -1,5 +1,5 @@
 //! sv_bot.c: the server side of the bots: bot client slots, the botlib's
-//! imports (`BotImport_*`: print, traces, memory, files, debug polygons;
+//! imports (`BotImport_*`: print, traces, files, debug polygons;
 //! q3botlib's `BotImport` trait, `SV_BOT_IMPORT`), loading the botlib
 //! (`SV_BotInitBotLib`), and the calls the game makes for its bots
 //! (console messages, snapshot entities).
@@ -34,8 +34,7 @@
 
 use q3shared::com_err;
 use q3shared::error::{ComResult, OrRaise};
-use std::ffi::{c_char, c_int, c_long, c_void, CStr};
-use std::ptr::null_mut;
+use std::ffi::{c_char, c_int, c_long, c_void, CStr, CString};
 
 use q3shared::global::Global;
 
@@ -45,7 +44,6 @@ use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::q_math::{RadiusFromBounds, VectorNormalize};
 use q3shared::q_shared::Q_strncpyz;
 use qcommon::cm::load::{CM_EntityString, CM_InlineModel, CM_ModelBounds};
-use qcommon::common::{Hunk_Alloc, Hunk_CheckMark, Z_Free, Z_TagMalloc};
 use qcommon::cvar::{Cvar_Get, Cvar_VariableIntegerValue};
 use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_Read2, FS_Seek, FS_Write};
 use qcommon::net_chan::NA_BOT;
@@ -160,15 +158,9 @@ pub unsafe fn BotDrawDebugPolygons(
         if bot_groundonly.get().integer() != 0 {
             parm0 |= 4;
         }
-        botlib()
-            .BotLibVarSet(c!("bot_highlightarea") as *mut c_char, bot_highlightarea.get().string_ptr() as *mut c_char);
+        botlib().BotLibVarSet(c"bot_highlightarea", CStr::from_ptr(bot_highlightarea.get().string_ptr()));
         if !gent.is_null() {
-            botlib().Test(
-                parm0,
-                null_mut(),
-                (*gent).r.currentOrigin.as_mut_ptr(),
-                (*gent).r.currentAngles.as_mut_ptr(),
-            );
+            botlib().Test(parm0, c"", &mut (*gent).r.currentOrigin, &mut (*gent).r.currentAngles);
         }
     } //end if
       //draw all debug polys
@@ -184,8 +176,7 @@ pub unsafe fn BotDrawDebugPolygons(
 
 /// Copies a trace_t into the botlib's bsp_trace_t, as both BotImport
 /// traces do.
-unsafe fn copy_trace(bsptrace: *mut bsp_trace_t, trace: &trace_t) {
-    let b = &mut *bsptrace;
+fn copy_trace(b: &mut bsp_trace_t, trace: &trace_t) {
     //copy the trace information
     b.allsolid = trace.allsolid;
     b.startsolid = trace.startsolid;
@@ -202,56 +193,12 @@ unsafe fn copy_trace(bsptrace: *mut bsp_trace_t, trace: &trace_t) {
     b.contents = 0;
 }
 
-pub(crate) unsafe fn BotImport_Trace(
-    bsptrace: *mut bsp_trace_t,
-    start: *mut f32,
-    mins: *mut f32,
-    maxs: *mut f32,
-    end: *mut f32,
-    passent: c_int,
-    contentmask: c_int,
-) -> ComResult<()> {
-    let mut tr: trace_t = std::mem::zeroed();
-
-    trace(state(), &mut tr, start, mins, maxs, end, passent, contentmask, 0)?;
-    copy_trace(bsptrace, &tr);
-    Ok(())
-}
-
-pub(crate) unsafe fn BotImport_EntityTrace(
-    bsptrace: *mut bsp_trace_t,
-    start: *mut f32,
-    mins: *mut f32,
-    maxs: *mut f32,
-    end: *mut f32,
-    entnum: c_int,
-    contentmask: c_int,
-) -> ComResult<()> {
-    let mut trace: trace_t = std::mem::zeroed();
-
-    SV_ClipToEntity(state(), &mut trace, start, mins, maxs, end, entnum, contentmask, 0)?;
-    copy_trace(bsptrace, &trace);
-    Ok(())
-}
-
-pub(crate) unsafe fn BotImport_PointContents(point: *mut f32) -> ComResult<c_int> {
-    Ok(point_contents(state(), point, -1)?)
-}
-
-pub(crate) unsafe fn BotImport_inPVS(p1: *mut f32, p2: *mut f32) -> ComResult<c_int> {
-    Ok(SV_inPVS(p1, p2)?)
-}
-
-pub(crate) unsafe fn BotImport_BSPEntityData() -> *mut c_char {
-    CM_EntityString()
-}
-
 pub(crate) unsafe fn BotImport_BSPModelMinsMaxsOrigin(
     modelnum: c_int,
-    angles: *mut f32,
-    outmins: *mut f32,
-    outmaxs: *mut f32,
-    origin: *mut f32,
+    angles: &vec3_t,
+    outmins: &mut vec3_t,
+    outmaxs: &mut vec3_t,
+    origin: Option<&mut vec3_t>,
 ) -> ComResult<()> {
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
@@ -259,7 +206,7 @@ pub(crate) unsafe fn BotImport_BSPModelMinsMaxsOrigin(
     let h = CM_InlineModel(modelnum)?;
     CM_ModelBounds(h, mins.as_mut_ptr(), maxs.as_mut_ptr())?;
     //if the model is rotated
-    if *angles != 0.0 || *angles.add(1) != 0.0 || *angles.add(2) != 0.0 {
+    if angles[0] != 0.0 || angles[1] != 0.0 || angles[2] != 0.0 {
         // expand for rotation
 
         let max = RadiusFromBounds(mins.as_ptr(), maxs.as_ptr());
@@ -268,34 +215,15 @@ pub(crate) unsafe fn BotImport_BSPModelMinsMaxsOrigin(
             maxs[i] = max;
         }
     }
-    if !outmins.is_null() {
-        *(outmins as *mut vec3_t) = mins;
-    }
-    if !outmaxs.is_null() {
-        *(outmaxs as *mut vec3_t) = maxs;
-    }
-    if !origin.is_null() {
-        *(origin as *mut vec3_t) = [0.0; 3];
+    *outmins = mins;
+    *outmaxs = maxs;
+    if let Some(origin) = origin {
+        *origin = [0.0; 3];
     }
     Ok(())
 }
 
-pub(crate) unsafe fn BotImport_GetMemory(size: c_int) -> ComResult<*mut c_void> {
-    Ok(Z_TagMalloc(size, TAG_BOTLIB as c_int)?)
-}
-
-pub(crate) unsafe fn BotImport_FreeMemory(ptr: *mut c_void) {
-    Z_Free(ptr);
-}
-
-pub(crate) unsafe fn BotImport_HunkAlloc(size: c_int) -> ComResult<*mut c_void> {
-    if Hunk_CheckMark() != 0 {
-        return com_err!(ERR_DROP as c_int, c!("SV_Bot_HunkAlloc: Alloc with marks already set\n"));
-    }
-    Ok(Hunk_Alloc(size, h_high)?)
-}
-
-pub(crate) unsafe fn BotImport_DebugPolygonCreate(color: c_int, numPoints: c_int, points: *mut vec3_t) -> c_int {
+pub(crate) unsafe fn BotImport_DebugPolygonCreate(color: c_int, points: &[vec3_t]) -> c_int {
     let Some(polys) = &mut BOT.get().debugpolygons else {
         return 0;
     };
@@ -303,30 +231,30 @@ pub(crate) unsafe fn BotImport_DebugPolygonCreate(color: c_int, numPoints: c_int
     let Some(i) = (1..polys.len()).find(|&i| polys[i].inuse == 0) else {
         return 0;
     };
-    if !(0..=128).contains(&numPoints) {
+    if points.len() > 128 {
         return 0; // the C overruns points[128]: see the module doc
     }
     let poly = &mut polys[i];
     poly.inuse = 1;
     poly.color = color;
-    poly.numPoints = numPoints;
-    std::ptr::copy_nonoverlapping(points as *const vec3_t, poly.points.as_mut_ptr(), numPoints as usize);
+    poly.numPoints = points.len() as c_int;
+    poly.points[..points.len()].copy_from_slice(points);
     //
     i as c_int
 }
 
-pub unsafe fn BotImport_DebugPolygonShow(id: c_int, color: c_int, numPoints: c_int, points: *mut vec3_t) {
+pub unsafe fn BotImport_DebugPolygonShow(id: c_int, color: c_int, points: &[vec3_t]) {
     let Some(polys) = &mut BOT.get().debugpolygons else {
         return;
     };
-    if id < 0 || id as usize >= polys.len() || !(0..=128).contains(&numPoints) {
+    if id < 0 || id as usize >= polys.len() || points.len() > 128 {
         return; // see the module doc
     }
     let poly = &mut polys[id as usize];
     poly.inuse = 1;
     poly.color = color;
-    poly.numPoints = numPoints;
-    std::ptr::copy_nonoverlapping(points as *const vec3_t, poly.points.as_mut_ptr(), numPoints as usize);
+    poly.numPoints = points.len() as c_int;
+    poly.points[..points.len()].copy_from_slice(points);
 }
 
 pub(crate) unsafe fn BotImport_DebugPolygonDelete(id: c_int) {
@@ -340,21 +268,18 @@ pub(crate) unsafe fn BotImport_DebugPolygonDelete(id: c_int) {
 }
 
 pub(crate) unsafe fn BotImport_DebugLineCreate() -> c_int {
-    let mut points: [vec3_t; 1] = [[0.0; 3]; 1];
-    BotImport_DebugPolygonCreate(0, 0, points.as_mut_ptr())
+    BotImport_DebugPolygonCreate(0, &[])
 }
 
 pub(crate) unsafe fn BotImport_DebugLineDelete(line: c_int) {
     BotImport_DebugPolygonDelete(line);
 }
 
-pub(crate) unsafe fn BotImport_DebugLineShow(line: c_int, start: *mut f32, end: *mut f32, color: c_int) {
+pub(crate) unsafe fn BotImport_DebugLineShow(line: c_int, start: &vec3_t, end: &vec3_t, color: c_int) {
     let mut points: [vec3_t; 4] = [[0.0; 3]; 4];
     let mut dir: vec3_t = [0.0; 3];
     let mut cross: vec3_t = [0.0; 3];
     let up: vec3_t = [0.0, 0.0, 1.0];
-    let start = &*(start as *const vec3_t);
-    let end = &*(end as *const vec3_t);
 
     points[0] = *start;
     points[1] = *start;
@@ -388,14 +313,14 @@ pub(crate) unsafe fn BotImport_DebugLineShow(line: c_int, start: *mut f32, end: 
     ma(&mut points[2], -2.0);
     ma(&mut points[3], 2.0);
 
-    BotImport_DebugPolygonShow(line, color, 4, points.as_mut_ptr());
+    BotImport_DebugPolygonShow(line, color, &points);
 }
 
-pub(crate) unsafe fn BotClientCommand(client: c_int, command: *mut c_char) -> ComResult<()> {
+pub(crate) unsafe fn BotClientCommand(client: c_int, command: &CStr) -> ComResult<()> {
     if client < 0 || client >= sv_maxclients.get().integer() {
         return Ok(()); // see the module doc
     }
-    SV_ExecuteClientCommand(client as usize, command, 1)?;
+    SV_ExecuteClientCommand(client as usize, command.as_ptr(), 1)?;
     Ok(())
 }
 
@@ -472,126 +397,147 @@ pub static SV_BOT_IMPORT: SvBotImport = SvBotImport;
 
 impl BotImport for SvBotImport {
     /// BotImport_Print, of the text the botlib formatted
-    unsafe fn Print(&self, type_: c_int, text: &CStr) {
+    fn Print(&self, type_: c_int, text: &CStr) {
         let str = text.as_ptr();
-        match type_ {
-            PRT_MESSAGE => {
-                com_printf!(c!("%s"), str);
-            }
-            PRT_WARNING => {
-                com_printf!(c!("^3Warning: %s"), str);
-            }
-            PRT_ERROR => {
-                com_printf!(c!("^1Error: %s"), str);
-            }
-            PRT_FATAL => {
-                com_printf!(c!("^1Fatal: %s"), str);
-            }
-            PRT_EXIT => {
-                com_error!(ERR_DROP as c_int, c!("^1Exit: %s"), str);
-            }
-            _ => {
-                com_printf!(c!("unknown print type\n"));
+        unsafe {
+            match type_ {
+                PRT_MESSAGE => {
+                    com_printf!(c!("%s"), str);
+                }
+                PRT_WARNING => {
+                    com_printf!(c!("^3Warning: %s"), str);
+                }
+                PRT_ERROR => {
+                    com_printf!(c!("^1Error: %s"), str);
+                }
+                PRT_FATAL => {
+                    com_printf!(c!("^1Fatal: %s"), str);
+                }
+                PRT_EXIT => {
+                    com_error!(ERR_DROP as c_int, c!("^1Exit: %s"), str);
+                }
+                _ => {
+                    com_printf!(c!("unknown print type\n"));
+                }
             }
         }
     }
     /// what the C botlib calls by name
-    unsafe fn Error(&self, text: &CStr) -> ! {
-        com_error!(ERR_FATAL as c_int, c!("%s"), text.as_ptr())
+    fn Error(&self, text: &CStr) -> ! {
+        unsafe { com_error!(ERR_FATAL as c_int, c!("%s"), text.as_ptr()) }
     }
-    unsafe fn Trace(
+    fn Trace(
         &self,
-        trace: *mut bsp_trace_t,
-        start: *mut vec_t,
-        mins: *mut vec_t,
-        maxs: *mut vec_t,
-        end: *mut vec_t,
+        bsptrace: &mut bsp_trace_t,
+        start: &vec3_t,
+        mins: &vec3_t,
+        maxs: &vec3_t,
+        end: &vec3_t,
         passent: c_int,
         contentmask: c_int,
     ) {
-        BotImport_Trace(trace, start, mins, maxs, end, passent, contentmask).or_raise()
+        let mut tr: trace_t = unsafe { std::mem::zeroed() };
+        unsafe {
+            trace(
+                state(),
+                &mut tr,
+                start.as_ptr(),
+                mins.as_ptr().cast_mut(),
+                maxs.as_ptr().cast_mut(),
+                end.as_ptr(),
+                passent,
+                contentmask,
+                0,
+            )
+            .or_raise()
+        }
+        copy_trace(bsptrace, &tr);
     }
-    unsafe fn EntityTrace(
+    fn EntityTrace(
         &self,
-        trace: *mut bsp_trace_t,
-        start: *mut vec_t,
-        mins: *mut vec_t,
-        maxs: *mut vec_t,
-        end: *mut vec_t,
+        bsptrace: &mut bsp_trace_t,
+        start: &vec3_t,
+        mins: &vec3_t,
+        maxs: &vec3_t,
+        end: &vec3_t,
         entnum: c_int,
         contentmask: c_int,
     ) {
-        BotImport_EntityTrace(trace, start, mins, maxs, end, entnum, contentmask).or_raise()
+        let mut tr: trace_t = unsafe { std::mem::zeroed() };
+        unsafe {
+            SV_ClipToEntity(
+                state(),
+                &mut tr,
+                start.as_ptr(),
+                mins.as_ptr().cast_mut(),
+                maxs.as_ptr().cast_mut(),
+                end.as_ptr(),
+                entnum,
+                contentmask,
+                0,
+            )
+            .or_raise()
+        }
+        copy_trace(bsptrace, &tr);
     }
-    unsafe fn PointContents(&self, point: *mut vec_t) -> c_int {
-        BotImport_PointContents(point).or_raise()
+    fn PointContents(&self, point: &vec3_t) -> c_int {
+        unsafe { point_contents(state(), point.as_ptr(), -1).or_raise() }
     }
-    unsafe fn inPVS(&self, p1: *mut vec_t, p2: *mut vec_t) -> c_int {
-        BotImport_inPVS(p1, p2).or_raise()
+    fn inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> c_int {
+        unsafe { SV_inPVS(p1.as_ptr(), p2.as_ptr()).or_raise() }
     }
-    unsafe fn BSPEntityData(&self) -> *mut c_char {
-        BotImport_BSPEntityData()
+    fn BSPEntityData(&self) -> CString {
+        unsafe { CStr::from_ptr(CM_EntityString()).to_owned() }
     }
-    unsafe fn BSPModelMinsMaxsOrigin(
+    fn BSPModelMinsMaxsOrigin(
         &self,
         modelnum: c_int,
-        angles: *mut vec_t,
-        mins: *mut vec_t,
-        maxs: *mut vec_t,
-        origin: *mut vec_t,
+        angles: &vec3_t,
+        mins: &mut vec3_t,
+        maxs: &mut vec3_t,
+        origin: Option<&mut vec3_t>,
     ) {
-        BotImport_BSPModelMinsMaxsOrigin(modelnum, angles, mins, maxs, origin).or_raise()
+        unsafe { BotImport_BSPModelMinsMaxsOrigin(modelnum, angles, mins, maxs, origin).or_raise() }
     }
-    unsafe fn BotClientCommand(&self, client: c_int, command: *mut c_char) {
+    fn BotClientCommand(&self, client: c_int, command: &CStr) {
         // botlib cannot take the error: raised
-        BotClientCommand(client, command).or_raise()
-    }
-
-    //memory management
-    unsafe fn GetMemory(&self, size: c_int) -> *mut c_void {
-        BotImport_GetMemory(size).or_raise()
-    }
-    unsafe fn FreeMemory(&self, ptr: *mut c_void) {
-        BotImport_FreeMemory(ptr)
-    }
-    unsafe fn HunkAlloc(&self, size: c_int) -> *mut c_void {
-        BotImport_HunkAlloc(size).or_raise()
+        unsafe { BotClientCommand(client, command).or_raise() }
     }
 
     // file system access
-    unsafe fn FS_FOpenFile(&self, qpath: *const c_char, file: *mut fileHandle_t, mode: fsMode_t) -> c_int {
-        FS_FOpenFileByMode(qpath, file, mode).or_raise()
+    fn FS_FOpenFile(&self, qpath: &CStr, file: &mut fileHandle_t, mode: fsMode_t) -> c_int {
+        unsafe { FS_FOpenFileByMode(qpath.as_ptr(), file, mode).or_raise() }
     }
-    unsafe fn FS_Read(&self, buffer: *mut c_void, len: c_int, f: fileHandle_t) -> c_int {
-        FS_Read2(buffer, len, f).or_raise()
+    fn FS_Read(&self, buffer: &mut [u8], f: fileHandle_t) -> c_int {
+        unsafe { FS_Read2(buffer.as_mut_ptr() as *mut c_void, buffer.len() as c_int, f).or_raise() }
     }
-    unsafe fn FS_Write(&self, buffer: *const c_void, len: c_int, f: fileHandle_t) -> c_int {
-        FS_Write(buffer, len, f).or_raise()
+    fn FS_Write(&self, buffer: &[u8], f: fileHandle_t) -> c_int {
+        unsafe { FS_Write(buffer.as_ptr() as *const c_void, buffer.len() as c_int, f).or_raise() }
     }
-    unsafe fn FS_FCloseFile(&self, f: fileHandle_t) {
-        FS_FCloseFile(f).or_raise()
+    fn FS_FCloseFile(&self, f: fileHandle_t) {
+        unsafe { FS_FCloseFile(f).or_raise() }
     }
-    unsafe fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> c_int {
-        FS_Seek(f, offset, origin).or_raise()
+    fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> c_int {
+        unsafe { FS_Seek(f, offset, origin).or_raise() }
     }
 
     //debug lines
-    unsafe fn DebugLineCreate(&self) -> c_int {
-        BotImport_DebugLineCreate()
+    fn DebugLineCreate(&self) -> c_int {
+        unsafe { BotImport_DebugLineCreate() }
     }
-    unsafe fn DebugLineDelete(&self, line: c_int) {
-        BotImport_DebugLineDelete(line)
+    fn DebugLineDelete(&self, line: c_int) {
+        unsafe { BotImport_DebugLineDelete(line) }
     }
-    unsafe fn DebugLineShow(&self, line: c_int, start: *mut vec_t, end: *mut vec_t, color: c_int) {
-        BotImport_DebugLineShow(line, start, end, color)
+    fn DebugLineShow(&self, line: c_int, start: &vec3_t, end: &vec3_t, color: c_int) {
+        unsafe { BotImport_DebugLineShow(line, start, end, color) }
     }
 
     //debug polygons
-    unsafe fn DebugPolygonCreate(&self, color: c_int, numPoints: c_int, points: *mut vec3_t) -> c_int {
-        BotImport_DebugPolygonCreate(color, numPoints, points)
+    fn DebugPolygonCreate(&self, color: c_int, points: &[vec3_t]) -> c_int {
+        unsafe { BotImport_DebugPolygonCreate(color, points) }
     }
-    unsafe fn DebugPolygonDelete(&self, id: c_int) {
-        BotImport_DebugPolygonDelete(id)
+    fn DebugPolygonDelete(&self, id: c_int) {
+        unsafe { BotImport_DebugPolygonDelete(id) }
     }
 }
 

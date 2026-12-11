@@ -11,9 +11,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int, c_ushort};
-
-use q3shared::global::Global;
+use std::ffi::{c_char, c_int, c_ushort, CStr};
 
 use crate::l_libvar::{LibVarGetValue, LibVarSet, LibVarValue};
 use crate::shared::*;
@@ -126,8 +124,10 @@ pub struct AasWorld {
     pub debuglinevisible: [c_int; MAX_DEBUGLINES],
     pub numdebuglines: c_int,
     // be_aas_routealt.c
-    pub midrangeareas: *mut midrangearea_t,
-    pub clusterareas: *mut c_int,
+    /// be_aas_routealt.c's: one per area
+    pub midrangeareas: Vec<midrangearea_t>,
+    /// be_aas_routealt.c's: one per area
+    pub clusterareas: Vec<c_int>,
     pub numclusterareas: c_int,
     // be_aas_route.c
     pub numareacacheupdates: c_int,
@@ -200,14 +200,14 @@ impl AasWorld {
             portalmaxtraveltimes: Vec::new(),
             reachabilityareaindex: Vec::new(),
             reachabilityareas: Vec::new(),
-            bspworld: unsafe { std::mem::zeroed() },
-            aassettings: unsafe { std::mem::zeroed() },
+            bspworld: bsp_t::new(),
+            aassettings: q3zero::zeroed(),
             numaaslinks: 0,
             debuglines: [0; MAX_DEBUGLINES],
             debuglinevisible: [0; MAX_DEBUGLINES],
             numdebuglines: 0,
-            midrangeareas: null_mut(),
-            clusterareas: null_mut(),
+            midrangeareas: Vec::new(),
+            clusterareas: Vec::new(),
             numclusterareas: 0,
             numareacacheupdates: 0,
             numportalcacheupdates: 0,
@@ -226,8 +226,8 @@ impl AasWorld {
         self.debuglines = old.debuglines;
         self.debuglinevisible = old.debuglinevisible;
         self.numdebuglines = old.numdebuglines;
-        self.midrangeareas = old.midrangeareas;
-        self.clusterareas = old.clusterareas;
+        self.midrangeareas = std::mem::take(&mut old.midrangeareas);
+        self.clusterareas = std::mem::take(&mut old.clusterareas);
         self.numclusterareas = old.numclusterareas;
         self.numareacacheupdates = old.numareacacheupdates;
         self.numportalcacheupdates = old.numportalcacheupdates;
@@ -236,51 +236,34 @@ impl AasWorld {
     }
 }
 
-/// The AAS subsystem's state.
-pub static AASWORLD: Global<AasWorld> = Global::new(AasWorld::new());
+// AasWorld is `BotLibState::aas`; AAS functions take `aasworld: &mut AasWorld` last.
 
 /// A `Vec` of `n` zeroed `T`s: the C's GetClearedMemory(n * sizeof(T)) for
 /// the plain C structs the AAS keeps.
-pub(crate) fn zeroed_vec<T: Copy>(n: usize) -> Vec<T> {
-    let mut v = Vec::with_capacity(n);
-    // SAFETY: T is one of the C's plain structs (Copy), for which all zero
-    // bytes is a value
-    unsafe {
-        std::ptr::write_bytes(v.as_mut_ptr(), 0, n);
-        v.set_len(n);
-    }
-    v
+/// (`Default` of these is all zero.)
+pub(crate) fn zeroed_vec<T: Default + Clone>(n: usize) -> Vec<T> {
+    vec![T::default(); n]
 }
 
 /// `AAS_Error`'s print, of the text `AAS_Error!` formatted
-pub(crate) unsafe fn aas_error(text: *const c_char) {
+pub(crate) fn aas_error(text: &CStr) {
     bprint!(PRT_FATAL, "%s", text);
 }
 
-pub(crate) fn aas_loaded(aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn AAS_Loaded(aasworld: &mut AasWorld) -> c_int {
     aasworld.loaded
 }
 
-/// `aas_loaded` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_Loaded() -> c_int {
-    aas_loaded(crate::be_aas_main::AASWORLD.get())
-}
-
-pub(crate) fn aas_initialized(aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn AAS_Initialized(aasworld: &mut AasWorld) -> c_int {
     aasworld.initialized
 }
 
-/// `aas_initialized` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_Initialized() -> c_int {
-    aas_initialized(crate::be_aas_main::AASWORLD.get())
-}
-
-pub(crate) unsafe fn AAS_SetInitialized(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_SetInitialized(aasworld: &mut AasWorld) {
     aasworld.initialized = qtrue;
     bprint!(PRT_MESSAGE, "AAS initialized.\n");
 }
 
-pub(crate) unsafe fn AAS_ContinueInit(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_ContinueInit(aasworld: &mut AasWorld) {
     //if no AAS file loaded
     if aasworld.loaded == 0 {
         return;
@@ -296,7 +279,7 @@ pub(crate) unsafe fn AAS_ContinueInit(aasworld: &mut AasWorld) {
 }
 
 /// called at the start of every frame
-pub(crate) unsafe fn aas_start_frame(time: f32, aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn AAS_StartFrame(time: f32, aasworld: &mut AasWorld) -> c_int {
     aasworld.time = time;
     //unlink all entities that were not updated last frame
     AAS_UnlinkInvalidEntities(aasworld);
@@ -308,9 +291,9 @@ pub(crate) unsafe fn aas_start_frame(time: f32, aasworld: &mut AasWorld) -> c_in
     aasworld.frameroutingupdates = 0;
     //
     if bot_developer() != 0 {
-        if LibVarGetValue(cs!("showcacheupdates")) != 0.0 {
+        if LibVarGetValue(c"showcacheupdates") != 0.0 {
             AAS_RoutingInfo(aasworld);
-            LibVarSet(cs!("showcacheupdates"), cs!("0"));
+            LibVarSet(c"showcacheupdates", c"0");
         }
     }
     //
@@ -318,35 +301,25 @@ pub(crate) unsafe fn aas_start_frame(time: f32, aasworld: &mut AasWorld) -> c_in
     BLERR_NOERROR
 }
 
-/// `aas_start_frame` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_StartFrame(time: f32) -> c_int {
-    aas_start_frame(time, crate::be_aas_main::AASWORLD.get())
-}
-
-pub(crate) fn aas_time(aasworld: &mut AasWorld) -> f32 {
+pub(crate) fn AAS_Time(aasworld: &mut AasWorld) -> f32 {
     aasworld.time
 }
 
-/// `aas_time` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_Time() -> f32 {
-    aas_time(crate::be_aas_main::AASWORLD.get())
-}
-
-pub(crate) unsafe fn AAS_ProjectPointOntoVector(point: *mut f32, vStart: *mut f32, vEnd: *mut f32, vProj: *mut f32) {
+pub(crate) fn AAS_ProjectPointOntoVector(point: &vec3_t, vStart: &vec3_t, vEnd: &vec3_t, vProj: &mut vec3_t) {
     let mut pVec = [0f32; 3];
     let mut vec = [0f32; 3];
 
-    VectorSubtract(point, vStart, pVec.as_mut_ptr());
-    VectorSubtract(vEnd, vStart, vec.as_mut_ptr());
-    VectorNormalize(vec.as_mut_ptr());
+    VectorSubtract(point, vStart, &mut pVec);
+    VectorSubtract(vEnd, vStart, &mut vec);
+    VectorNormalize(&mut vec);
     // project onto the directional vector for this segment
-    VectorMA(vStart, DotProduct(pVec.as_ptr(), vec.as_ptr()), vec.as_ptr(), vProj);
+    VectorMA(vStart, DotProduct(&pVec, &vec), &vec, vProj);
 }
 
-pub(crate) unsafe fn AAS_LoadFiles(mapname: *const c_char, aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn AAS_LoadFiles(mapname: &CStr, aasworld: &mut AasWorld) -> c_int {
     let mut aasfile = [0 as c_char; MAX_PATH];
 
-    strcpy_bounded(aasworld.mapname.as_mut_ptr(), mapname, aasworld.mapname.len());
+    strcpy_bounded(&mut aasworld.mapname, chars(mapname));
     //NOTE: first reset the entity links into the AAS areas and BSP leaves
     // the AAS link heap and BSP link heap are reset after respectively the
     // AAS file and BSP file are loaded
@@ -355,24 +328,20 @@ pub(crate) unsafe fn AAS_LoadFiles(mapname: *const c_char, aasworld: &mut AasWor
     AAS_LoadBSPFile(aasworld);
 
     //load the aas file
-    com_sprintf!(aasfile.as_mut_ptr(), MAX_PATH as c_int, c"maps/%s.aas".as_ptr(), mapname);
-    let errnum = AAS_LoadAASFile(aasfile.as_mut_ptr(), aasworld);
+    com_sprintf!(&mut aasfile, c"maps/%s.aas", mapname);
+    let errnum = AAS_LoadAASFile(cstr(&aasfile), aasworld);
     if errnum != BLERR_NOERROR {
         return errnum;
     }
 
-    bprint!(PRT_MESSAGE, "loaded %s\n", aasfile.as_ptr());
-    strncpy(aasworld.filename.as_mut_ptr(), aasfile.as_ptr(), MAX_PATH);
+    bprint!(PRT_MESSAGE, "loaded %s\n", cstr(&aasfile));
+    //strncpy(aasworld.filename, aasfile, MAX_PATH): aasfile is zero past its string
+    aasworld.filename = aasfile;
     BLERR_NOERROR
 }
 
 /// called everytime a map changes
-pub(crate) unsafe fn aas_load_map(mapname: *const c_char, aasworld: &mut AasWorld) -> c_int {
-    //if no mapname is provided then the string indexes are updated
-    if mapname.is_null() {
-        return 0;
-    }
-    //
+pub(crate) fn AAS_LoadMap(mapname: &CStr, aasworld: &mut AasWorld) -> c_int {
     aasworld.initialized = qfalse;
     //NOTE: free the routing caches before loading a new map because
     // to free the caches the old number of areas, number of clusters
@@ -396,15 +365,10 @@ pub(crate) unsafe fn aas_load_map(mapname: *const c_char, aasworld: &mut AasWorl
     0
 }
 
-/// `aas_load_map` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_LoadMap(mapname: *const c_char) -> c_int {
-    aas_load_map(mapname, crate::be_aas_main::AASWORLD.get())
-}
-
 /// called when the library is first loaded
-pub(crate) unsafe fn aas_setup(aasworld: &mut AasWorld) -> c_int {
-    aasworld.maxclients = c_ftoi(LibVarValue(cs!("maxclients"), cs!("128")));
-    aasworld.maxentities = c_ftoi(LibVarValue(cs!("maxentities"), cs!("1024")));
+pub(crate) fn AAS_Setup(aasworld: &mut AasWorld) -> c_int {
+    aasworld.maxclients = c_ftoi(LibVarValue(c"maxclients", c"128"));
+    aasworld.maxentities = c_ftoi(LibVarValue(c"maxentities", c"1024"));
     //allocate memory for the entities
     aasworld.entities = zeroed_vec(aasworld.maxentities as i64 as usize);
     //invalidate all the entities
@@ -413,12 +377,7 @@ pub(crate) unsafe fn aas_setup(aasworld: &mut AasWorld) -> c_int {
     BLERR_NOERROR
 }
 
-/// `aas_setup` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_Setup() -> c_int {
-    aas_setup(crate::be_aas_main::AASWORLD.get())
-}
-
-pub(crate) unsafe fn aas_shutdown(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_Shutdown(aasworld: &mut AasWorld) {
     AAS_ShutdownAlternativeRouting(aasworld);
     //
     AAS_DumpBSPData(aasworld);
@@ -441,7 +400,3 @@ pub(crate) unsafe fn aas_shutdown(aasworld: &mut AasWorld) {
     bprint!(PRT_MESSAGE, "AAS shutdown.\n");
 }
 
-/// `aas_shutdown` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_Shutdown() {
-    aas_shutdown(crate::be_aas_main::AASWORLD.get())
-}

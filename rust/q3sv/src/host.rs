@@ -5,9 +5,9 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use q3shared::error::ComResult;
-use std::ffi::{c_char, c_int};
+use std::ffi::{c_char, c_int, CStr};
 
-use q3types::{msg_t, netadr_t, pc_token_t};
+use q3types::{msg_t, netadr_t, pc_token_t, MAX_QPATH};
 
 use crate::{sv_bot, sv_game, sv_init, sv_main};
 
@@ -39,18 +39,23 @@ impl qcommon::host::Server for Sv {
         sv_bot::BotDrawDebugPolygons(draw_poly, value)
     }
     unsafe fn pc_add_global_define(&self, string: *mut c_char) -> c_int {
-        sv_game::botlib().PC_AddGlobalDefine(string)
+        sv_game::botlib().PC_AddGlobalDefine(CStr::from_ptr(string))
     }
     unsafe fn pc_load_source_handle(&self, filename: *const c_char) -> c_int {
-        sv_game::botlib().PC_LoadSourceHandle(filename)
+        sv_game::botlib().PC_LoadSourceHandle(CStr::from_ptr(filename))
     }
     unsafe fn pc_free_source_handle(&self, handle: c_int) -> c_int {
         sv_game::botlib().PC_FreeSourceHandle(handle)
     }
     unsafe fn pc_read_token_handle(&self, handle: c_int, pc_token: *mut pc_token_t) -> c_int {
-        sv_game::botlib().PC_ReadTokenHandle(handle, pc_token)
+        sv_game::botlib().PC_ReadTokenHandle(handle, &mut *pc_token)
     }
     unsafe fn pc_source_file_and_line(&self, handle: c_int, filename: *mut c_char, line: *mut c_int) -> c_int {
-        sv_game::botlib().PC_SourceFileAndLine(handle, filename, line)
+        // the callers' filename is MAX_QPATH long
+        sv_game::botlib().PC_SourceFileAndLine(
+            handle,
+            std::slice::from_raw_parts_mut(filename, MAX_QPATH as usize),
+            &mut *line,
+        )
     }
 }

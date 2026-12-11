@@ -6,6 +6,13 @@
 //! DEBUG, DEBUG_AI_MOVE, DEBUG_ELEVATOR, DEBUG_GRAPPLE or DEBUG_FUNCBOB;
 //! AVOIDREACH on.
 //!
+//! State: [`MoveState`] is `BotLibState::mv`; a bot's move state is a handle
+//! (an index into `botmovestates`). A function that runs a bot's movement
+//! takes its `bot_movestate_t` out of the slot for the duration
+//! (`BotMoveStateFromHandle`, `BotMoveStatePutBack`) and gets the rest of the
+//! state as `bl: &mut BotLibState`, the last parameter. The functions that
+//! only touch the bot's own state take just `mv: &mut MoveState`.
+//!
 //! Found in the C, and what the port does instead:
 //! - `BotSetBrushModelTypes` accepts a model number equal to MAX_MODELS and
 //!   writes `modeltypes[MAX_MODELS]`, one past the array; the port skips
@@ -31,10 +38,9 @@
 #![allow(clippy::needless_range_loop, clippy::eq_op, clippy::needless_late_init)]
 
 use std::ffi::{c_char, c_int};
-use std::mem::zeroed;
 
+use crate::be_interface::BotLibState;
 use crate::l_libvar::LibVar;
-use crate::l_memory::{FreeMemory, GetClearedMemory};
 use crate::shared::*;
 use q3shared::c_ftoi;
 
@@ -90,157 +96,140 @@ const MODELTYPE_FUNC_BOB: c_int = 2;
 const MODELTYPE_FUNC_DOOR: c_int = 3;
 const MODELTYPE_FUNC_STATIC: c_int = 4;
 
-/// be_ai_move.c's globals: the subsystem's state, taken from
-/// [`MOVEAI`] by its entry points and passed down as the last parameter.
+/// be_ai_move.c's globals: the subsystem's state, `BotLibState::mv`.
 pub struct MoveState {
-    pub sv_maxstep: *mut libvar_t,
-    pub sv_maxbarrier: *mut libvar_t,
-    pub sv_gravity: *mut libvar_t,
-    pub weapindex_rocketlauncher: *mut libvar_t,
-    pub weapindex_bfg10k: *mut libvar_t,
-    pub weapindex_grapple: *mut libvar_t,
-    pub entitytypemissile: *mut libvar_t,
-    pub offhandgrapple: *mut libvar_t,
-    pub cmd_grappleoff: *mut libvar_t,
-    pub cmd_grappleon: *mut libvar_t,
+    pub sv_maxstep: LibVarRef,
+    pub sv_maxbarrier: LibVarRef,
+    pub sv_gravity: LibVarRef,
+    pub weapindex_rocketlauncher: LibVarRef,
+    pub weapindex_bfg10k: LibVarRef,
+    pub weapindex_grapple: LibVarRef,
+    pub entitytypemissile: LibVarRef,
+    pub offhandgrapple: LibVarRef,
+    pub cmd_grappleoff: LibVarRef,
+    pub cmd_grappleon: LibVarRef,
     /// type of model, func_plat or func_bobbing
     pub modeltypes: [c_int; MAX_MODELS],
-    pub botmovestates: [*mut bot_movestate_t; MAX_CLIENTS + 1],
+    /// the bot move states: a handle is an index (0 is none)
+    pub botmovestates: [Option<Box<bot_movestate_t>>; MAX_CLIENTS + 1],
 }
 
 impl MoveState {
     pub const fn new() -> Self {
         MoveState {
-            sv_maxstep: null_mut(),
-            sv_maxbarrier: null_mut(),
-            sv_gravity: null_mut(),
-            weapindex_rocketlauncher: null_mut(),
-            weapindex_bfg10k: null_mut(),
-            weapindex_grapple: null_mut(),
-            entitytypemissile: null_mut(),
-            offhandgrapple: null_mut(),
-            cmd_grappleoff: null_mut(),
-            cmd_grappleon: null_mut(),
+            sv_maxstep: LibVarRef(0),
+            sv_maxbarrier: LibVarRef(0),
+            sv_gravity: LibVarRef(0),
+            weapindex_rocketlauncher: LibVarRef(0),
+            weapindex_bfg10k: LibVarRef(0),
+            weapindex_grapple: LibVarRef(0),
+            entitytypemissile: LibVarRef(0),
+            offhandgrapple: LibVarRef(0),
+            cmd_grappleoff: LibVarRef(0),
+            cmd_grappleon: LibVarRef(0),
             modeltypes: [0; MAX_MODELS],
-            botmovestates: [null_mut(); MAX_CLIENTS + 1],
+            botmovestates: [const { None }; MAX_CLIENTS + 1],
         }
     }
 }
 
-pub static MOVEAI: q3shared::global::Global<MoveState> = q3shared::global::Global::new(MoveState::new());
-
 /// q_shared.h's random(): a float in [0, 1]
 #[inline]
-unsafe fn random() -> f32 {
-    (rand() & 0x7fff) as f32 / 0x7fff as f32
+fn random() -> f32 {
+    (c_rand() & 0x7fff) as f32 / 0x7fff as f32
 }
 
 /// q_shared.h's crandom(): a double in [-1, 1]
 #[inline]
-unsafe fn crandom() -> f64 {
+fn crandom() -> f64 {
     2.0 * (random() as f64 - 0.5)
 }
 
 /// `modeltypes[modelnum]`, 0 outside the array (see the module doc)
 #[inline]
-fn modeltype_of(modelnum: c_int, moveai: &mut MoveState) -> c_int {
+fn modeltype_of(modelnum: c_int, mv: &MoveState) -> c_int {
     if modelnum >= 0 && (modelnum as usize) < MAX_MODELS {
-        moveai.modeltypes[modelnum as usize]
+        mv.modeltypes[modelnum as usize]
     } else {
         0
     }
 }
 
-#[inline]
-unsafe fn lv(v: *mut libvar_t) -> f32 {
-    (*v).value
-}
+const ZERO3: vec3_t = [0.0; 3];
 
-pub(crate) unsafe fn bot_alloc_move_state(moveai: &mut MoveState) -> c_int {
+pub(crate) fn BotAllocMoveState(mv: &mut MoveState) -> c_int {
     for i in 1..=MAX_CLIENTS {
-        if moveai.botmovestates[i].is_null() {
-            moveai.botmovestates[i] =
-                GetClearedMemory(std::mem::size_of::<bot_movestate_t>() as _) as *mut bot_movestate_t;
+        if mv.botmovestates[i].is_none() {
+            mv.botmovestates[i] = Some(Box::default());
             return i as c_int;
         }
     }
     0
 }
 
-/// `bot_alloc_move_state` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotAllocMoveState() -> c_int {
-    bot_alloc_move_state(crate::be_ai_move::MOVEAI.get())
-}
-
-pub(crate) unsafe fn bot_free_move_state(handle: c_int, moveai: &mut MoveState) {
+pub(crate) fn BotFreeMoveState(handle: c_int, mv: &mut MoveState) {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "move state handle %d out of range\n", handle);
         return;
     }
-    if moveai.botmovestates[handle as usize].is_null() {
+    if mv.botmovestates[handle as usize].is_none() {
         bprint!(PRT_FATAL, "invalid move state %d\n", handle);
         return;
     }
-    FreeMemory(moveai.botmovestates[handle as usize] as *mut _);
-    moveai.botmovestates[handle as usize] = null_mut();
+    mv.botmovestates[handle as usize] = None;
 }
 
-/// `bot_free_move_state` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotFreeMoveState(handle: c_int) {
-    bot_free_move_state(handle, crate::be_ai_move::MOVEAI.get())
-}
-
-pub(crate) unsafe fn BotMoveStateFromHandle(handle: c_int, moveai: &mut MoveState) -> *mut bot_movestate_t {
+/// The move state of a handle, taken out of its slot (None with a message
+/// for a bad handle); the caller puts it back with [`BotMoveStatePutBack`],
+/// which lets it use the rest of the state meanwhile.
+pub(crate) fn BotMoveStateFromHandle(handle: c_int, mv: &mut MoveState) -> Option<Box<bot_movestate_t>> {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "move state handle %d out of range\n", handle);
-        return null_mut();
+        return None;
     }
-    if moveai.botmovestates[handle as usize].is_null() {
+    let ms = mv.botmovestates[handle as usize].take();
+    if ms.is_none() {
         bprint!(PRT_FATAL, "invalid move state %d\n", handle);
-        return null_mut();
     }
-    moveai.botmovestates[handle as usize]
+    ms
 }
 
-pub(crate) unsafe fn bot_init_move_state(handle: c_int, initmove: *mut bot_initmove_t, moveai: &mut MoveState) {
-    let ms = BotMoveStateFromHandle(handle, moveai);
-    if ms.is_null() {
-        return;
-    }
-    VectorCopy((*initmove).origin.as_ptr(), (*ms).origin.as_mut_ptr());
-    VectorCopy((*initmove).velocity.as_ptr(), (*ms).velocity.as_mut_ptr());
-    VectorCopy((*initmove).viewoffset.as_ptr(), (*ms).viewoffset.as_mut_ptr());
-    (*ms).entitynum = (*initmove).entitynum;
-    (*ms).client = (*initmove).client;
-    (*ms).thinktime = (*initmove).thinktime;
-    (*ms).presencetype = (*initmove).presencetype;
-    VectorCopy((*initmove).viewangles.as_ptr(), (*ms).viewangles.as_mut_ptr());
+pub(crate) fn BotMoveStatePutBack(handle: c_int, ms: Box<bot_movestate_t>, mv: &mut MoveState) {
+    mv.botmovestates[handle as usize] = Some(ms);
+}
+
+pub(crate) fn BotInitMoveState(handle: c_int, initmove: &bot_initmove_t, mv: &mut MoveState) {
+    let Some(mut ms) = BotMoveStateFromHandle(handle, mv) else { return };
+    VectorCopy(&initmove.origin, &mut ms.origin);
+    VectorCopy(&initmove.velocity, &mut ms.velocity);
+    VectorCopy(&initmove.viewoffset, &mut ms.viewoffset);
+    ms.entitynum = initmove.entitynum;
+    ms.client = initmove.client;
+    ms.thinktime = initmove.thinktime;
+    ms.presencetype = initmove.presencetype;
+    VectorCopy(&initmove.viewangles, &mut ms.viewangles);
     //
-    (*ms).moveflags &= !MFL_ONGROUND;
-    if (*initmove).or_moveflags & MFL_ONGROUND != 0 {
-        (*ms).moveflags |= MFL_ONGROUND;
+    ms.moveflags &= !MFL_ONGROUND;
+    if initmove.or_moveflags & MFL_ONGROUND != 0 {
+        ms.moveflags |= MFL_ONGROUND;
     }
-    (*ms).moveflags &= !MFL_TELEPORTED;
-    if (*initmove).or_moveflags & MFL_TELEPORTED != 0 {
-        (*ms).moveflags |= MFL_TELEPORTED;
+    ms.moveflags &= !MFL_TELEPORTED;
+    if initmove.or_moveflags & MFL_TELEPORTED != 0 {
+        ms.moveflags |= MFL_TELEPORTED;
     }
-    (*ms).moveflags &= !MFL_WATERJUMP;
-    if (*initmove).or_moveflags & MFL_WATERJUMP != 0 {
-        (*ms).moveflags |= MFL_WATERJUMP;
+    ms.moveflags &= !MFL_WATERJUMP;
+    if initmove.or_moveflags & MFL_WATERJUMP != 0 {
+        ms.moveflags |= MFL_WATERJUMP;
     }
-    (*ms).moveflags &= !MFL_WALK;
-    if (*initmove).or_moveflags & MFL_WALK != 0 {
-        (*ms).moveflags |= MFL_WALK;
+    ms.moveflags &= !MFL_WALK;
+    if initmove.or_moveflags & MFL_WALK != 0 {
+        ms.moveflags |= MFL_WALK;
     }
-    (*ms).moveflags &= !MFL_GRAPPLEPULL;
-    if (*initmove).or_moveflags & MFL_GRAPPLEPULL != 0 {
-        (*ms).moveflags |= MFL_GRAPPLEPULL;
+    ms.moveflags &= !MFL_GRAPPLEPULL;
+    if initmove.or_moveflags & MFL_GRAPPLEPULL != 0 {
+        ms.moveflags |= MFL_GRAPPLEPULL;
     }
-}
-
-/// `bot_init_move_state` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotInitMoveState(handle: c_int, initmove: *mut bot_initmove_t) {
-    bot_init_move_state(handle, initmove, crate::be_ai_move::MOVEAI.get())
+    BotMoveStatePutBack(handle, ms, mv);
 }
 
 pub(crate) fn AngleDiff(ang1: f32, ang2: f32) -> f32 {
@@ -255,25 +244,25 @@ pub(crate) fn AngleDiff(ang1: f32, ang2: f32) -> f32 {
     diff
 }
 
-pub(crate) unsafe fn BotFuzzyPointReachabilityArea(origin: *mut f32) -> c_int {
+pub(crate) fn BotFuzzyPointReachabilityArea(origin: &vec3_t, bl: &mut BotLibState) -> c_int {
     let mut areas = [0 as c_int; 10];
     let mut points: [vec3_t; 10] = [[0.0; 3]; 10];
     let mut v: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
 
     let mut firstareanum = 0;
-    let areanum = AAS_PointAreaNum(origin);
+    let areanum = AAS_PointAreaNum(origin, &mut bl.aas);
     if areanum != 0 {
         firstareanum = areanum;
-        if AAS_AreaReachability(areanum) != 0 {
+        if AAS_AreaReachability(areanum, &mut bl.aas) != 0 {
             return areanum;
         }
     }
-    VectorCopy(origin, end.as_mut_ptr());
+    VectorCopy(origin, &mut end);
     end[2] += 4.0;
-    let mut numareas = AAS_TraceAreas(origin, end.as_mut_ptr(), areas.as_mut_ptr(), points.as_mut_ptr(), 10);
+    let mut numareas = AAS_TraceAreas(origin, &end, &mut areas[..], Some(&mut points[..]), &mut bl.aas);
     for j in 0..numareas.max(0) as usize {
-        if AAS_AreaReachability(areas[j]) != 0 {
+        if AAS_AreaReachability(areas[j], &mut bl.aas) != 0 {
             return areas[j];
         }
     }
@@ -285,15 +274,15 @@ pub(crate) unsafe fn BotFuzzyPointReachabilityArea(origin: *mut f32) -> c_int {
         while x >= -1 {
             let mut y = 1;
             while y >= -1 {
-                VectorCopy(origin, end.as_mut_ptr());
+                VectorCopy(origin, &mut end);
                 end[0] += (x * 8) as f32;
                 end[1] += (y * 8) as f32;
                 end[2] += (z * 12) as f32;
-                numareas = AAS_TraceAreas(origin, end.as_mut_ptr(), areas.as_mut_ptr(), points.as_mut_ptr(), 10);
+                numareas = AAS_TraceAreas(origin, &end, &mut areas[..], Some(&mut points[..]), &mut bl.aas);
                 for j in 0..numareas.max(0) as usize {
-                    if AAS_AreaReachability(areas[j]) != 0 {
-                        VectorSubtract(points[j].as_ptr(), origin, v.as_mut_ptr());
-                        let dist = VectorLength(v.as_ptr());
+                    if AAS_AreaReachability(areas[j], &mut bl.aas) != 0 {
+                        VectorSubtract(&points[j], origin, &mut v);
+                        let dist = VectorLength(&v);
                         if dist < bestdist {
                             bestareanum = areas[j];
                             bestdist = dist;
@@ -315,8 +304,8 @@ pub(crate) unsafe fn BotFuzzyPointReachabilityArea(origin: *mut f32) -> c_int {
     firstareanum
 }
 
-pub(crate) unsafe fn bot_reachability_area(origin: *mut f32, client: c_int, moveai: &mut MoveState) -> c_int {
-    let mut reach: aas_reachability_t = zeroed();
+pub(crate) fn BotReachabilityArea(origin: &vec3_t, client: c_int, bl: &mut BotLibState) -> c_int {
+    let mut reach = aas_reachability_t::default();
     let mut org: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
     let mut mins: vec3_t = [0.0; 3];
@@ -324,282 +313,247 @@ pub(crate) unsafe fn bot_reachability_area(origin: *mut f32, client: c_int, move
     let up: vec3_t = [0.0, 0.0, 1.0];
 
     //check if the bot is standing on something
-    AAS_PresenceTypeBoundingBox(PRESENCE_CROUCH, mins.as_mut_ptr(), maxs.as_mut_ptr());
-    VectorMA(origin, -3.0, up.as_ptr(), end.as_mut_ptr());
-    let bsptrace = AAS_Trace(
-        origin,
-        mins.as_mut_ptr(),
-        maxs.as_mut_ptr(),
-        end.as_mut_ptr(),
-        client,
-        CONTENTS_SOLID | CONTENTS_PLAYERCLIP,
-    );
+    AAS_PresenceTypeBoundingBox(PRESENCE_CROUCH, &mut mins, &mut maxs, &mut bl.aas);
+    VectorMA(origin, -3.0, &up, &mut end);
+    let bsptrace = AAS_Trace(origin, &mins, &maxs, &end, client, CONTENTS_SOLID | CONTENTS_PLAYERCLIP);
     if bsptrace.startsolid == 0 && bsptrace.fraction < 1.0 && bsptrace.ent != ENTITYNUM_NONE {
         //if standing on the world the bot should be in a valid area
         if bsptrace.ent == ENTITYNUM_WORLD {
-            return BotFuzzyPointReachabilityArea(origin);
+            return BotFuzzyPointReachabilityArea(origin, bl);
         }
 
-        let modelnum = AAS_EntityModelindex(bsptrace.ent);
-        let modeltype = modeltype_of(modelnum, moveai);
+        let modelnum = AAS_EntityModelindex(bsptrace.ent, &mut bl.aas);
+        let modeltype = modeltype_of(modelnum, &bl.mv);
 
         //if standing on a func_plat or func_bobbing then the bot is assumed to be
         //in the area the reachability points to
         if modeltype == MODELTYPE_FUNC_PLAT || modeltype == MODELTYPE_FUNC_BOB {
-            let reachnum = AAS_NextModelReachability(0, modelnum);
+            let reachnum = AAS_NextModelReachability(0, modelnum, &mut bl.aas);
             if reachnum != 0 {
-                AAS_ReachabilityFromNum(reachnum, &mut reach);
+                AAS_ReachabilityFromNum(reachnum, &mut reach, &mut bl.aas);
                 return reach.areanum;
             }
         }
 
         //if the bot is swimming the bot should be in a valid area
-        if AAS_Swimming(origin) != 0 {
-            return BotFuzzyPointReachabilityArea(origin);
+        if AAS_Swimming(origin, &mut bl.aas) != 0 {
+            return BotFuzzyPointReachabilityArea(origin, bl);
         }
         //
-        let areanum = BotFuzzyPointReachabilityArea(origin);
+        let areanum = BotFuzzyPointReachabilityArea(origin, bl);
         //if the bot is in an area with reachabilities
-        if areanum != 0 && AAS_AreaReachability(areanum) != 0 {
+        if areanum != 0 && AAS_AreaReachability(areanum, &mut bl.aas) != 0 {
             return areanum;
         }
         //trace down till the ground is hit because the bot is standing on some other entity
-        VectorCopy(origin, org.as_mut_ptr());
-        VectorCopy(org.as_ptr(), end.as_mut_ptr());
+        VectorCopy(origin, &mut org);
+        VectorCopy(&org, &mut end);
         end[2] -= 800.0;
-        let trace = AAS_TraceClientBBox(org.as_mut_ptr(), end.as_mut_ptr(), PRESENCE_CROUCH, -1);
+        let trace = AAS_TraceClientBBox(&org, &end, PRESENCE_CROUCH, -1, &mut bl.aas);
         if trace.startsolid == 0 {
-            VectorCopy(trace.endpos.as_ptr(), org.as_mut_ptr());
+            VectorCopy(&trace.endpos, &mut org);
         }
         //
-        return BotFuzzyPointReachabilityArea(org.as_mut_ptr());
+        return BotFuzzyPointReachabilityArea(&org, bl);
     }
     //
-    BotFuzzyPointReachabilityArea(origin)
+    BotFuzzyPointReachabilityArea(origin, bl)
 }
 
-/// `bot_reachability_area` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotReachabilityArea(origin: *mut f32, client: c_int) -> c_int {
-    bot_reachability_area(origin, client, crate::be_ai_move::MOVEAI.get())
-}
-
-pub(crate) unsafe fn BotOnMover(origin: *mut f32, entnum: c_int, reach: *mut aas_reachability_t) -> c_int {
+pub(crate) fn BotOnMover(origin: &vec3_t, entnum: c_int, reach: &aas_reachability_t, bl: &mut BotLibState) -> c_int {
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
     let mut modelorigin: vec3_t = [0.0; 3];
     let mut org: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
-    let mut angles: vec3_t = [0.0, 0.0, 0.0];
-    let mut boxmins: vec3_t = [-16.0, -16.0, -8.0];
-    let mut boxmaxs: vec3_t = [16.0, 16.0, 8.0];
+    let angles: vec3_t = [0.0, 0.0, 0.0];
+    let boxmins: vec3_t = [-16.0, -16.0, -8.0];
+    let boxmaxs: vec3_t = [16.0, 16.0, 8.0];
 
-    let modelnum = (*reach).facenum & 0x0000FFFF;
+    let modelnum = reach.facenum & 0x0000FFFF;
     //get some bsp model info
-    AAS_BSPModelMinsMaxsOrigin(modelnum, angles.as_mut_ptr(), mins.as_mut_ptr(), maxs.as_mut_ptr(), null_mut());
+    AAS_BSPModelMinsMaxsOrigin(modelnum, &angles, &mut mins, &mut maxs, None);
     //
-    if AAS_OriginOfMoverWithModelNum(modelnum, modelorigin.as_mut_ptr()) == 0 {
+    if AAS_OriginOfMoverWithModelNum(modelnum, &mut modelorigin, &mut bl.aas) == 0 {
         bprint!(PRT_MESSAGE, "no entity with model %d\n", modelnum);
         return qfalse;
     }
     //
     for i in 0..2 {
-        if *origin.add(i) > modelorigin[i] + maxs[i] + 16.0 {
+        if origin[i] > modelorigin[i] + maxs[i] + 16.0 {
             return qfalse;
         }
-        if *origin.add(i) < modelorigin[i] + mins[i] - 16.0 {
+        if origin[i] < modelorigin[i] + mins[i] - 16.0 {
             return qfalse;
         }
     }
     //
-    VectorCopy(origin, org.as_mut_ptr());
+    VectorCopy(origin, &mut org);
     org[2] += 24.0;
-    VectorCopy(origin, end.as_mut_ptr());
+    VectorCopy(origin, &mut end);
     end[2] -= 48.0;
     //
-    let trace = AAS_Trace(
-        org.as_mut_ptr(),
-        boxmins.as_mut_ptr(),
-        boxmaxs.as_mut_ptr(),
-        end.as_mut_ptr(),
-        entnum,
-        CONTENTS_SOLID | CONTENTS_PLAYERCLIP,
-    );
+    let trace = AAS_Trace(&org, &boxmins, &boxmaxs, &end, entnum, CONTENTS_SOLID | CONTENTS_PLAYERCLIP);
     if trace.startsolid == 0 && trace.allsolid == 0 {
         //NOTE: the reachability face number is the model number of the elevator
-        if trace.ent != ENTITYNUM_NONE && AAS_EntityModelNum(trace.ent) == modelnum {
+        if trace.ent != ENTITYNUM_NONE && AAS_EntityModelNum(trace.ent, &mut bl.aas) == modelnum {
             return qtrue;
         }
     }
     qfalse
 }
 
-pub(crate) unsafe fn MoverDown(reach: *mut aas_reachability_t) -> c_int {
+pub(crate) fn MoverDown(reach: &aas_reachability_t, bl: &mut BotLibState) -> c_int {
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
-    let mut angles: vec3_t = [0.0, 0.0, 0.0];
+    let angles: vec3_t = [0.0, 0.0, 0.0];
 
-    let modelnum = (*reach).facenum & 0x0000FFFF;
+    let modelnum = reach.facenum & 0x0000FFFF;
     //get some bsp model info
-    AAS_BSPModelMinsMaxsOrigin(
-        modelnum,
-        angles.as_mut_ptr(),
-        mins.as_mut_ptr(),
-        maxs.as_mut_ptr(),
-        origin.as_mut_ptr(),
-    );
+    AAS_BSPModelMinsMaxsOrigin(modelnum, &angles, &mut mins, &mut maxs, Some(&mut origin));
     //
-    if AAS_OriginOfMoverWithModelNum(modelnum, origin.as_mut_ptr()) == 0 {
+    if AAS_OriginOfMoverWithModelNum(modelnum, &mut origin, &mut bl.aas) == 0 {
         bprint!(PRT_MESSAGE, "no entity with model %d\n", modelnum);
         return qfalse;
     }
     //if the top of the plat is below the reachability start point
-    if origin[2] + maxs[2] < (*reach).start[2] {
+    if origin[2] + maxs[2] < reach.start[2] {
         return qtrue;
     }
     qfalse
 }
 
-pub(crate) unsafe fn bot_set_brush_model_types(moveai: &mut MoveState) {
+pub(crate) fn BotSetBrushModelTypes(bl: &mut BotLibState) {
     let mut classname = [0 as c_char; MAX_EPAIRKEY as usize];
     let mut model = [0 as c_char; MAX_EPAIRKEY as usize];
 
-    std::ptr::write_bytes(addr_of_mut!(moveai.modeltypes) as *mut c_int, 0, MAX_MODELS);
+    bl.mv.modeltypes = [0; MAX_MODELS];
     //
-    let mut ent = AAS_NextBSPEntity(0);
+    let mut ent = AAS_NextBSPEntity(0, &mut bl.aas);
     while ent != 0 {
-        if AAS_ValueForBSPEpairKey(ent, cs!("classname"), classname.as_mut_ptr(), MAX_EPAIRKEY) == 0
-            || AAS_ValueForBSPEpairKey(ent, cs!("model"), model.as_mut_ptr(), MAX_EPAIRKEY) == 0
+        if AAS_ValueForBSPEpairKey(ent, c"classname", &mut classname, &mut bl.aas) == 0
+            || AAS_ValueForBSPEpairKey(ent, c"model", &mut model, &mut bl.aas) == 0
         {
-            ent = AAS_NextBSPEntity(ent);
+            ent = AAS_NextBSPEntity(ent, &mut bl.aas);
             continue;
         }
-        let modelnum = if model[0] != 0 { atoi(model.as_ptr().add(1)) } else { 0 };
+        let modelnum = if model[0] != 0 { c_atoi(cstr(&model[1..])) } else { 0 };
 
         if modelnum < 0 || modelnum > MAX_MODELS as c_int {
-            bprint!(PRT_MESSAGE, "entity %s model number out of range\n", classname.as_ptr());
-            ent = AAS_NextBSPEntity(ent);
+            bprint!(PRT_MESSAGE, "entity %s model number out of range\n", &classname);
+            ent = AAS_NextBSPEntity(ent, &mut bl.aas);
             continue;
         }
         // one past the array in the C (see the module doc)
         if modelnum == MAX_MODELS as c_int {
-            ent = AAS_NextBSPEntity(ent);
+            ent = AAS_NextBSPEntity(ent, &mut bl.aas);
             continue;
         }
 
         let m = modelnum as usize;
-        if Q_stricmp(classname.as_ptr(), c"func_bobbing".as_ptr()) == 0 {
-            moveai.modeltypes[m] = MODELTYPE_FUNC_BOB;
-        } else if Q_stricmp(classname.as_ptr(), c"func_plat".as_ptr()) == 0 {
-            moveai.modeltypes[m] = MODELTYPE_FUNC_PLAT;
-        } else if Q_stricmp(classname.as_ptr(), c"func_door".as_ptr()) == 0 {
-            moveai.modeltypes[m] = MODELTYPE_FUNC_DOOR;
-        } else if Q_stricmp(classname.as_ptr(), c"func_static".as_ptr()) == 0 {
-            moveai.modeltypes[m] = MODELTYPE_FUNC_STATIC;
+        let classname = cstr(&classname);
+        if Q_stricmp(classname, c"func_bobbing") == 0 {
+            bl.mv.modeltypes[m] = MODELTYPE_FUNC_BOB;
+        } else if Q_stricmp(classname, c"func_plat") == 0 {
+            bl.mv.modeltypes[m] = MODELTYPE_FUNC_PLAT;
+        } else if Q_stricmp(classname, c"func_door") == 0 {
+            bl.mv.modeltypes[m] = MODELTYPE_FUNC_DOOR;
+        } else if Q_stricmp(classname, c"func_static") == 0 {
+            bl.mv.modeltypes[m] = MODELTYPE_FUNC_STATIC;
         }
-        ent = AAS_NextBSPEntity(ent);
+        ent = AAS_NextBSPEntity(ent, &mut bl.aas);
     }
 }
 
-/// `bot_set_brush_model_types` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotSetBrushModelTypes() {
-    bot_set_brush_model_types(crate::be_ai_move::MOVEAI.get())
-}
-
-pub(crate) unsafe fn BotOnTopOfEntity(ms: *mut bot_movestate_t) -> c_int {
+pub(crate) fn BotOnTopOfEntity(ms: &mut bot_movestate_t, bl: &mut BotLibState) -> c_int {
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
     let up: vec3_t = [0.0, 0.0, 1.0];
 
-    AAS_PresenceTypeBoundingBox((*ms).presencetype, mins.as_mut_ptr(), maxs.as_mut_ptr());
-    VectorMA((*ms).origin.as_ptr(), -3.0, up.as_ptr(), end.as_mut_ptr());
-    let trace = AAS_Trace(
-        (*ms).origin.as_mut_ptr(),
-        mins.as_mut_ptr(),
-        maxs.as_mut_ptr(),
-        end.as_mut_ptr(),
-        (*ms).entitynum,
-        CONTENTS_SOLID | CONTENTS_PLAYERCLIP,
-    );
+    AAS_PresenceTypeBoundingBox(ms.presencetype, &mut mins, &mut maxs, &mut bl.aas);
+    VectorMA(&ms.origin, -3.0, &up, &mut end);
+    let trace =
+        AAS_Trace(&mut ms.origin, &mut mins, &mut maxs, &mut end, ms.entitynum, CONTENTS_SOLID | CONTENTS_PLAYERCLIP);
     if trace.startsolid == 0 && (trace.ent != ENTITYNUM_WORLD && trace.ent != ENTITYNUM_NONE) {
         return trace.ent;
     }
     -1
 }
 
-pub(crate) unsafe fn BotValidTravel(_origin: *mut f32, reach: *mut aas_reachability_t, travelflags: c_int) -> c_int {
+pub(crate) fn BotValidTravel(
+    _origin: &vec3_t,
+    reach: &aas_reachability_t,
+    travelflags: c_int,
+    bl: &mut BotLibState,
+) -> c_int {
     //if the reachability uses an unwanted travel type
-    if AAS_TravelFlagForType((*reach).traveltype) & !travelflags != 0 {
+    if AAS_TravelFlagForType(reach.traveltype, &mut bl.aas) & !travelflags != 0 {
         return qfalse;
     }
     //don't go into areas with bad travel types
-    if AAS_AreaContentsTravelFlags((*reach).areanum) & !travelflags != 0 {
+    if AAS_AreaContentsTravelFlags(reach.areanum, &mut bl.aas) & !travelflags != 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub(crate) unsafe fn BotAddToAvoidReach(ms: *mut bot_movestate_t, number: c_int, avoidtime: f32) {
+pub(crate) fn BotAddToAvoidReach(ms: &mut bot_movestate_t, number: c_int, avoidtime: f32, bl: &mut BotLibState) {
     for i in 0..MAX_AVOIDREACH_U {
-        if (*ms).avoidreach[i] == number {
-            if (*ms).avoidreachtimes[i] > AAS_Time() {
-                (*ms).avoidreachtries[i] = (*ms).avoidreachtries[i].wrapping_add(1);
+        if ms.avoidreach[i] == number {
+            if ms.avoidreachtimes[i] > AAS_Time(&mut bl.aas) {
+                ms.avoidreachtries[i] = ms.avoidreachtries[i].wrapping_add(1);
             } else {
-                (*ms).avoidreachtries[i] = 1;
+                ms.avoidreachtries[i] = 1;
             }
-            (*ms).avoidreachtimes[i] = AAS_Time() + avoidtime;
+            ms.avoidreachtimes[i] = AAS_Time(&mut bl.aas) + avoidtime;
             return;
         }
     }
     //add the reachability to the reachabilities to avoid for a while
     for i in 0..MAX_AVOIDREACH_U {
-        if (*ms).avoidreachtimes[i] < AAS_Time() {
-            (*ms).avoidreach[i] = number;
-            (*ms).avoidreachtimes[i] = AAS_Time() + avoidtime;
-            (*ms).avoidreachtries[i] = 1;
+        if ms.avoidreachtimes[i] < AAS_Time(&mut bl.aas) {
+            ms.avoidreach[i] = number;
+            ms.avoidreachtimes[i] = AAS_Time(&mut bl.aas) + avoidtime;
+            ms.avoidreachtries[i] = 1;
             return;
         }
     }
 }
 
-pub(crate) unsafe fn DistanceFromLineSquared(p: *mut f32, lp1: *mut f32, lp2: *mut f32) -> f32 {
+pub(crate) fn DistanceFromLineSquared(p: &vec3_t, lp1: &vec3_t, lp2: &vec3_t) -> f32 {
     let mut proj: vec3_t = [0.0; 3];
     let mut dir: vec3_t = [0.0; 3];
 
-    AAS_ProjectPointOntoVector(p, lp1, lp2, proj.as_mut_ptr());
+    AAS_ProjectPointOntoVector(p, lp1, lp2, &mut proj);
     let mut j = 0;
     while j < 3 {
-        if (proj[j] > *lp1.add(j) && proj[j] > *lp2.add(j)) || (proj[j] < *lp1.add(j) && proj[j] < *lp2.add(j)) {
+        if (proj[j] > lp1[j] && proj[j] > lp2[j]) || (proj[j] < lp1[j] && proj[j] < lp2[j]) {
             break;
         }
         j += 1;
     }
     if j < 3 {
-        if ((proj[j] - *lp1.add(j)) as f64).abs() < ((proj[j] - *lp2.add(j)) as f64).abs() {
-            VectorSubtract(p, lp1, dir.as_mut_ptr());
+        if ((proj[j] - lp1[j]) as f64).abs() < ((proj[j] - lp2[j]) as f64).abs() {
+            VectorSubtract(p, lp1, &mut dir);
         } else {
-            VectorSubtract(p, lp2, dir.as_mut_ptr());
+            VectorSubtract(p, lp2, &mut dir);
         }
-        return VectorLengthSquared(dir.as_ptr());
+        return VectorLengthSquared(&dir);
     }
-    VectorSubtract(p, proj.as_ptr(), dir.as_mut_ptr());
-    VectorLengthSquared(dir.as_ptr())
+    VectorSubtract(p, &proj, &mut dir);
+    VectorLengthSquared(&dir)
 }
 
-pub(crate) unsafe fn VectorDistanceSquared(p1: *mut f32, p2: *mut f32) -> f32 {
+pub(crate) fn VectorDistanceSquared(p1: &vec3_t, p2: &vec3_t) -> f32 {
     let mut dir: vec3_t = [0.0; 3];
-    VectorSubtract(p2, p1, dir.as_mut_ptr());
-    VectorLengthSquared(dir.as_ptr())
+    VectorSubtract(p2, p1, &mut dir);
+    VectorLengthSquared(&dir)
 }
 
-pub(crate) unsafe fn BotAvoidSpots(
-    origin: *mut f32,
-    reach: *mut aas_reachability_t,
-    avoidspots: *mut bot_avoidspot_t,
-    numavoidspots: c_int,
-) -> c_int {
-    let checkbetween = match (*reach).traveltype & TRAVELTYPE_MASK {
+pub(crate) fn BotAvoidSpots(origin: &vec3_t, reach: &aas_reachability_t, avoidspots: &[bot_avoidspot_t]) -> c_int {
+    let checkbetween = match reach.traveltype & TRAVELTYPE_MASK {
         TRAVEL_WALK => qtrue,
         TRAVEL_CROUCH => qtrue,
         TRAVEL_BARRIERJUMP => qtrue,
@@ -619,32 +573,23 @@ pub(crate) unsafe fn BotAvoidSpots(
     };
 
     let mut type_ = AVOID_CLEAR;
-    for i in 0..numavoidspots.max(0) as usize {
-        let spot = avoidspots.add(i);
-        let squaredradius = (*spot).radius * (*spot).radius;
-        let mut squareddist = DistanceFromLineSquared((*spot).origin.as_mut_ptr(), origin, (*reach).start.as_mut_ptr());
+    for spot in avoidspots {
+        let squaredradius = spot.radius * spot.radius;
+        let mut squareddist = DistanceFromLineSquared(&spot.origin, origin, &reach.start);
         // if moving towards the avoid spot
-        if squareddist < squaredradius && VectorDistanceSquared((*spot).origin.as_mut_ptr(), origin) > squareddist {
-            type_ = (*spot).type_;
+        if squareddist < squaredradius && VectorDistanceSquared(&spot.origin, origin) > squareddist {
+            type_ = spot.type_;
         } else if checkbetween != 0 {
-            squareddist = DistanceFromLineSquared(
-                (*spot).origin.as_mut_ptr(),
-                (*reach).start.as_mut_ptr(),
-                (*reach).end.as_mut_ptr(),
-            );
+            squareddist = DistanceFromLineSquared(&spot.origin, &reach.start, &reach.end);
             // if moving towards the avoid spot
-            if squareddist < squaredradius
-                && VectorDistanceSquared((*spot).origin.as_mut_ptr(), (*reach).start.as_mut_ptr()) > squareddist
-            {
-                type_ = (*spot).type_;
+            if squareddist < squaredradius && VectorDistanceSquared(&spot.origin, &reach.start) > squareddist {
+                type_ = spot.type_;
             }
         } else {
-            VectorDistanceSquared((*spot).origin.as_mut_ptr(), (*reach).end.as_mut_ptr());
+            VectorDistanceSquared(&spot.origin, &reach.end);
             // if the reachability leads closer to the avoid spot
-            if squareddist < squaredradius
-                && VectorDistanceSquared((*spot).origin.as_mut_ptr(), (*reach).start.as_mut_ptr()) > squareddist
-            {
-                type_ = (*spot).type_;
+            if squareddist < squaredradius && VectorDistanceSquared(&spot.origin, &reach.start) > squareddist {
+                type_ = spot.type_;
             }
         }
         if type_ == AVOID_ALWAYS {
@@ -654,60 +599,43 @@ pub(crate) unsafe fn BotAvoidSpots(
     type_
 }
 
-pub(crate) unsafe fn bot_add_avoid_spot(
-    movestate: c_int,
-    origin: *mut f32,
-    radius: f32,
-    type_: c_int,
-    moveai: &mut MoveState,
-) {
-    let ms = BotMoveStateFromHandle(movestate, moveai);
-    if ms.is_null() {
-        return;
-    }
+pub(crate) fn BotAddAvoidSpot(movestate: c_int, origin: &vec3_t, radius: f32, type_: c_int, mv: &mut MoveState) {
+    let Some(mut ms) = BotMoveStateFromHandle(movestate, mv) else { return };
     if type_ == AVOID_CLEAR {
-        (*ms).numavoidspots = 0;
-        return;
+        ms.numavoidspots = 0;
+    } else if ms.numavoidspots < MAX_AVOIDSPOTS {
+        let n = ms.numavoidspots as usize;
+        VectorCopy(origin, &mut ms.avoidspots[n].origin);
+        ms.avoidspots[n].radius = radius;
+        ms.avoidspots[n].type_ = type_;
+        ms.numavoidspots += 1;
     }
-
-    if (*ms).numavoidspots >= MAX_AVOIDSPOTS {
-        return;
-    }
-    let n = (*ms).numavoidspots as usize;
-    VectorCopy(origin, (*ms).avoidspots[n].origin.as_mut_ptr());
-    (*ms).avoidspots[n].radius = radius;
-    (*ms).avoidspots[n].type_ = type_;
-    (*ms).numavoidspots += 1;
+    BotMoveStatePutBack(movestate, ms, mv);
 }
 
-/// `bot_add_avoid_spot` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotAddAvoidSpot(movestate: c_int, origin: *mut f32, radius: f32, type_: c_int) {
-    bot_add_avoid_spot(movestate, origin, radius, type_, crate::be_ai_move::MOVEAI.get())
-}
-
-pub(crate) unsafe fn BotGetReachabilityToGoal(
-    origin: *mut f32,
+pub(crate) fn BotGetReachabilityToGoal(
+    origin: &vec3_t,
     areanum: c_int,
     lastgoalareanum: c_int,
     lastareanum: c_int,
-    avoidreach: *mut c_int,
-    avoidreachtimes: *mut f32,
-    avoidreachtries: *mut c_int,
-    goal: *mut bot_goal_t,
+    avoidreach: &[c_int; MAX_AVOIDREACH_U],
+    avoidreachtimes: &[f32; MAX_AVOIDREACH_U],
+    avoidreachtries: &[c_int; MAX_AVOIDREACH_U],
+    goal: &bot_goal_t,
     mut travelflags: c_int,
     mut movetravelflags: c_int,
-    avoidspots: *mut bot_avoidspot_t,
-    numavoidspots: c_int,
-    flags: *mut c_int,
+    avoidspots: &[bot_avoidspot_t],
+    mut flags: Option<&mut c_int>,
+    bl: &mut BotLibState,
 ) -> c_int {
-    let mut reach: aas_reachability_t = zeroed();
+    let mut reach: aas_reachability_t = Default::default();
 
     //if not in a valid area
     if areanum == 0 {
         return 0;
     }
     //
-    if AAS_AreaDoNotEnter(areanum) != 0 || AAS_AreaDoNotEnter((*goal).areanum) != 0 {
+    if AAS_AreaDoNotEnter(areanum, &mut bl.aas) != 0 || AAS_AreaDoNotEnter(goal.areanum, &mut bl.aas) != 0 {
         travelflags |= TFL_DONOTENTER;
         movetravelflags |= TFL_DONOTENTER;
     }
@@ -715,46 +643,46 @@ pub(crate) unsafe fn BotGetReachabilityToGoal(
     let mut besttime = 0;
     let mut bestreachnum = 0;
     //
-    let mut reachnum = AAS_NextAreaReachability(areanum, 0);
+    let mut reachnum = AAS_NextAreaReachability(areanum, 0, &mut bl.aas);
     while reachnum != 0 {
         //check if it isn't an reachability to avoid
         let mut i = 0usize;
         while i < MAX_AVOIDREACH_U {
-            if *avoidreach.add(i) == reachnum && *avoidreachtimes.add(i) >= AAS_Time() {
+            if avoidreach[i] == reachnum && avoidreachtimes[i] >= AAS_Time(&mut bl.aas) {
                 break;
             }
             i += 1;
         }
-        if i != MAX_AVOIDREACH_U && *avoidreachtries.add(i) > AVOIDREACH_TRIES {
-            reachnum = AAS_NextAreaReachability(areanum, reachnum);
+        if i != MAX_AVOIDREACH_U && avoidreachtries[i] > AVOIDREACH_TRIES {
+            reachnum = AAS_NextAreaReachability(areanum, reachnum, &mut bl.aas);
             continue;
         }
         //get the reachability from the number
-        AAS_ReachabilityFromNum(reachnum, &mut reach);
+        AAS_ReachabilityFromNum(reachnum, &mut reach, &mut bl.aas);
         //NOTE: do not go back to the previous area if the goal didn't change
         //NOTE: is this actually avoidance of local routing minima between two areas???
-        if lastgoalareanum == (*goal).areanum && reach.areanum == lastareanum {
-            reachnum = AAS_NextAreaReachability(areanum, reachnum);
+        if lastgoalareanum == goal.areanum && reach.areanum == lastareanum {
+            reachnum = AAS_NextAreaReachability(areanum, reachnum, &mut bl.aas);
             continue;
         }
         //if the travel isn't valid
-        if BotValidTravel(origin, &mut reach, movetravelflags) == 0 {
-            reachnum = AAS_NextAreaReachability(areanum, reachnum);
+        if BotValidTravel(origin, &reach, movetravelflags, bl) == 0 {
+            reachnum = AAS_NextAreaReachability(areanum, reachnum, &mut bl.aas);
             continue;
         }
         //get the travel time
-        let mut t = AAS_AreaTravelTimeToGoalArea(reach.areanum, reach.end.as_mut_ptr(), (*goal).areanum, travelflags);
+        let mut t = AAS_AreaTravelTimeToGoalArea(reach.areanum, &reach.end, goal.areanum, travelflags, &mut bl.aas);
         //if the goal area isn't reachable from the reachable area
         if t == 0 {
-            reachnum = AAS_NextAreaReachability(areanum, reachnum);
+            reachnum = AAS_NextAreaReachability(areanum, reachnum, &mut bl.aas);
             continue;
         }
         //if the bot should not use this reachability to avoid bad spots
-        if BotAvoidSpots(origin, &mut reach, avoidspots, numavoidspots) != 0 {
-            if !flags.is_null() {
-                *flags |= MOVERESULT_BLOCKEDBYAVOIDSPOT;
+        if BotAvoidSpots(origin, &reach, avoidspots) != 0 {
+            if let Some(flags) = flags.as_mut() {
+                **flags |= MOVERESULT_BLOCKEDBYAVOIDSPOT;
             }
-            reachnum = AAS_NextAreaReachability(areanum, reachnum);
+            reachnum = AAS_NextAreaReachability(areanum, reachnum, &mut bl.aas);
             continue;
         }
         //add the travel time towards the area
@@ -764,61 +692,65 @@ pub(crate) unsafe fn BotGetReachabilityToGoal(
             besttime = t;
             bestreachnum = reachnum;
         }
-        reachnum = AAS_NextAreaReachability(areanum, reachnum);
+        reachnum = AAS_NextAreaReachability(areanum, reachnum, &mut bl.aas);
     }
     //
     bestreachnum
 }
 
-pub(crate) unsafe fn BotAddToTarget(
-    start: *mut f32,
-    end: *mut f32,
-    maxdist: f32,
-    dist: *mut f32,
-    target: *mut f32,
-) -> c_int {
+pub(crate) fn BotAddToTarget(start: &vec3_t, end: &vec3_t, maxdist: f32, dist: &mut f32, target: &mut vec3_t) -> c_int {
     let mut dir: vec3_t = [0.0; 3];
 
-    VectorSubtract(end, start, dir.as_mut_ptr());
-    let curdist = VectorNormalize(dir.as_mut_ptr());
+    VectorSubtract(end, start, &mut dir);
+    let curdist = VectorNormalize(&mut dir);
     if *dist + curdist < maxdist {
         VectorCopy(end, target);
         *dist += curdist;
         qfalse
     } else {
-        VectorMA(start, maxdist - *dist, dir.as_ptr(), target);
+        VectorMA(start, maxdist - *dist, &dir, target);
         *dist = maxdist;
         qtrue
     }
 }
 
-pub(crate) unsafe fn bot_movement_view_target(
+pub(crate) fn BotMovementViewTarget(
     movestate: c_int,
-    goal: *mut bot_goal_t,
+    goal: &bot_goal_t,
     travelflags: c_int,
     lookahead: f32,
-    target: *mut f32,
-    moveai: &mut MoveState,
+    target: &mut vec3_t,
+    bl: &mut BotLibState,
 ) -> c_int {
-    let mut reach: aas_reachability_t = zeroed();
+    let Some(ms) = BotMoveStateFromHandle(movestate, &mut bl.mv) else { return qfalse };
+    let r = movement_view_target(&ms, goal, travelflags, lookahead, target, bl);
+    BotMoveStatePutBack(movestate, ms, &mut bl.mv);
+    r
+}
+
+fn movement_view_target(
+    ms: &bot_movestate_t,
+    goal: &bot_goal_t,
+    travelflags: c_int,
+    lookahead: f32,
+    target: &mut vec3_t,
+    bl: &mut BotLibState,
+) -> c_int {
+    let mut reach: aas_reachability_t = Default::default();
     let mut end: vec3_t = [0.0; 3];
 
-    let ms = BotMoveStateFromHandle(movestate, moveai);
-    if ms.is_null() {
-        return qfalse;
-    }
-    //if the bot has no goal or no last reachability
-    if (*ms).lastreachnum == 0 || goal.is_null() {
+    //if the bot has no last reachability
+    if ms.lastreachnum == 0 {
         return qfalse;
     }
 
-    let mut reachnum = (*ms).lastreachnum;
-    VectorCopy((*ms).origin.as_ptr(), end.as_mut_ptr());
-    let mut lastareanum = (*ms).lastareanum;
+    let mut reachnum = ms.lastreachnum;
+    VectorCopy(&ms.origin, &mut end);
+    let mut lastareanum = ms.lastareanum;
     let mut dist: f32 = 0.0;
     while reachnum != 0 && dist < lookahead {
-        AAS_ReachabilityFromNum(reachnum, &mut reach);
-        if BotAddToTarget(end.as_mut_ptr(), reach.start.as_mut_ptr(), lookahead, &mut dist, target) != 0 {
+        AAS_ReachabilityFromNum(reachnum, &mut reach, &mut bl.aas);
+        if BotAddToTarget(&end, &reach.start, lookahead, &mut dist, target) != 0 {
             return qtrue;
         }
         //never look beyond teleporters
@@ -836,29 +768,29 @@ pub(crate) unsafe fn bot_movement_view_target(
         if (reach.traveltype & TRAVELTYPE_MASK) != TRAVEL_JUMPPAD
             && (reach.traveltype & TRAVELTYPE_MASK) != TRAVEL_ELEVATOR
             && (reach.traveltype & TRAVELTYPE_MASK) != TRAVEL_FUNCBOB
-            && BotAddToTarget(reach.start.as_mut_ptr(), reach.end.as_mut_ptr(), lookahead, &mut dist, target) != 0
+            && BotAddToTarget(&reach.start, &reach.end, lookahead, &mut dist, target) != 0
         {
             return qtrue;
         }
         reachnum = BotGetReachabilityToGoal(
-            reach.end.as_mut_ptr(),
+            &reach.end,
             reach.areanum,
-            (*ms).lastgoalareanum,
+            ms.lastgoalareanum,
             lastareanum,
-            (*ms).avoidreach.as_mut_ptr(),
-            (*ms).avoidreachtimes.as_mut_ptr(),
-            (*ms).avoidreachtries.as_mut_ptr(),
+            &ms.avoidreach,
+            &ms.avoidreachtimes,
+            &ms.avoidreachtries,
             goal,
             travelflags,
             travelflags,
-            null_mut(),
-            0,
-            null_mut(),
+            &[],
+            None,
+            bl,
         );
-        VectorCopy(reach.end.as_ptr(), end.as_mut_ptr());
+        VectorCopy(&reach.end, &mut end);
         lastareanum = reach.areanum;
-        if lastareanum == (*goal).areanum {
-            BotAddToTarget(reach.end.as_mut_ptr(), (*goal).origin.as_mut_ptr(), lookahead, &mut dist, target);
+        if lastareanum == goal.areanum {
+            BotAddToTarget(&reach.end, &goal.origin, lookahead, &mut dist, target);
             return qtrue;
         }
     }
@@ -866,100 +798,83 @@ pub(crate) unsafe fn bot_movement_view_target(
     qfalse
 }
 
-/// `bot_movement_view_target` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotMovementViewTarget(
-    movestate: c_int,
-    goal: *mut bot_goal_t,
-    travelflags: c_int,
-    lookahead: f32,
-    target: *mut f32,
-) -> c_int {
-    bot_movement_view_target(movestate, goal, travelflags, lookahead, target, unsafe {
-        crate::be_ai_move::MOVEAI.get()
-    })
-}
-
-pub(crate) unsafe fn BotVisible(ent: c_int, eye: *mut f32, target: *mut f32) -> c_int {
-    let trace = AAS_Trace(eye, null_mut(), null_mut(), target, ent, CONTENTS_SOLID | CONTENTS_PLAYERCLIP);
+pub(crate) fn BotVisible(ent: c_int, eye: &vec3_t, target: &vec3_t) -> c_int {
+    let trace = AAS_Trace(eye, &ZERO3, &ZERO3, target, ent, CONTENTS_SOLID | CONTENTS_PLAYERCLIP);
     if trace.fraction >= 1.0 {
         return qtrue;
     }
     qfalse
 }
 
-pub(crate) unsafe fn BotPredictVisiblePosition(
-    origin: *mut f32,
+pub(crate) fn BotPredictVisiblePosition(
+    origin: &vec3_t,
     mut areanum: c_int,
-    goal: *mut bot_goal_t,
+    goal: &bot_goal_t,
     travelflags: c_int,
-    target: *mut f32,
+    target: &mut vec3_t,
+    bl: &mut BotLibState,
 ) -> c_int {
-    let mut reach: aas_reachability_t = zeroed();
-    let mut avoidreach = [0 as c_int; MAX_AVOIDREACH_U];
+    let mut reach: aas_reachability_t = Default::default();
+    let avoidreach = [0 as c_int; MAX_AVOIDREACH_U];
     // uninitialised in the C (see the module doc)
-    let mut avoidreachtimes = [0f32; MAX_AVOIDREACH_U];
-    let mut avoidreachtries = [0 as c_int; MAX_AVOIDREACH_U];
+    let avoidreachtimes = [0f32; MAX_AVOIDREACH_U];
+    let avoidreachtries = [0 as c_int; MAX_AVOIDREACH_U];
     let mut end: vec3_t = [0.0; 3];
 
-    //if the bot has no goal or no last reachability
-    if goal.is_null() {
-        return qfalse;
-    }
     //if the areanum is not valid
     if areanum == 0 {
         return qfalse;
     }
     //if the goal areanum is not valid
-    if (*goal).areanum == 0 {
+    if goal.areanum == 0 {
         return qfalse;
     }
 
-    avoidreach.fill(0);
-    let lastgoalareanum = (*goal).areanum;
+    let lastgoalareanum = goal.areanum;
     let mut lastareanum = areanum;
-    VectorCopy(origin, end.as_mut_ptr());
+    VectorCopy(origin, &mut end);
     //only do 20 hops
     let mut i = 0;
-    while i < 20 && (areanum != (*goal).areanum) {
+    while i < 20 && (areanum != goal.areanum) {
         //
         let reachnum = BotGetReachabilityToGoal(
-            end.as_mut_ptr(),
+            &end,
             areanum,
             lastgoalareanum,
             lastareanum,
-            avoidreach.as_mut_ptr(),
-            avoidreachtimes.as_mut_ptr(),
-            avoidreachtries.as_mut_ptr(),
+            &avoidreach,
+            &avoidreachtimes,
+            &avoidreachtries,
             goal,
             travelflags,
             travelflags,
-            null_mut(),
-            0,
-            null_mut(),
+            &[],
+            None,
+            bl,
         );
         if reachnum == 0 {
             return qfalse;
         }
-        AAS_ReachabilityFromNum(reachnum, &mut reach);
+        AAS_ReachabilityFromNum(reachnum, &mut reach, &mut bl.aas);
         //
-        if BotVisible((*goal).entitynum, (*goal).origin.as_mut_ptr(), reach.start.as_mut_ptr()) != 0 {
-            VectorCopy(reach.start.as_ptr(), target);
+        if BotVisible(goal.entitynum, &goal.origin, &reach.start) != 0 {
+            VectorCopy(&reach.start, target);
             return qtrue;
         }
         //
-        if BotVisible((*goal).entitynum, (*goal).origin.as_mut_ptr(), reach.end.as_mut_ptr()) != 0 {
-            VectorCopy(reach.end.as_ptr(), target);
+        if BotVisible(goal.entitynum, &goal.origin, &reach.end) != 0 {
+            VectorCopy(&reach.end, target);
             return qtrue;
         }
         //
-        if reach.areanum == (*goal).areanum {
-            VectorCopy(reach.end.as_ptr(), target);
+        if reach.areanum == goal.areanum {
+            VectorCopy(&reach.end, target);
             return qtrue;
         }
         //
         lastareanum = areanum;
         areanum = reach.areanum;
-        VectorCopy(reach.end.as_ptr(), end.as_mut_ptr());
+        VectorCopy(&reach.end, &mut end);
         //
         i += 1;
     }
@@ -967,42 +882,36 @@ pub(crate) unsafe fn BotPredictVisiblePosition(
     qfalse
 }
 
-pub(crate) unsafe fn MoverBottomCenter(reach: *mut aas_reachability_t, bottomcenter: *mut f32) {
+pub(crate) fn MoverBottomCenter(reach: &aas_reachability_t, bottomcenter: &mut vec3_t, bl: &mut BotLibState) {
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
     let mut mids: vec3_t = [0.0; 3];
-    let mut angles: vec3_t = [0.0, 0.0, 0.0];
+    let angles: vec3_t = [0.0, 0.0, 0.0];
 
-    let modelnum = (*reach).facenum & 0x0000FFFF;
+    let modelnum = reach.facenum & 0x0000FFFF;
     //get some bsp model info
-    AAS_BSPModelMinsMaxsOrigin(
-        modelnum,
-        angles.as_mut_ptr(),
-        mins.as_mut_ptr(),
-        maxs.as_mut_ptr(),
-        origin.as_mut_ptr(),
-    );
+    AAS_BSPModelMinsMaxsOrigin(modelnum, &angles, &mut mins, &mut maxs, Some(&mut origin));
     //
-    if AAS_OriginOfMoverWithModelNum(modelnum, origin.as_mut_ptr()) == 0 {
+    if AAS_OriginOfMoverWithModelNum(modelnum, &mut origin, &mut bl.aas) == 0 {
         bprint!(PRT_MESSAGE, "no entity with model %d\n", modelnum);
     }
     //get a point just above the plat in the bottom position
-    VectorAdd(mins.as_ptr(), maxs.as_ptr(), mids.as_mut_ptr());
-    VectorMA_d(origin.as_ptr(), 0.5, mids.as_ptr(), bottomcenter);
-    *bottomcenter.add(2) = (*reach).start[2];
+    VectorAdd(&mins, &maxs, &mut mids);
+    VectorMA_d(&origin, 0.5, &mids, bottomcenter);
+    bottomcenter[2] = reach.start[2];
 }
 
-pub(crate) unsafe fn BotGapDistance(origin: *mut f32, hordir: *mut f32, entnum: c_int, moveai: &mut MoveState) -> f32 {
+pub(crate) fn BotGapDistance(origin: &vec3_t, hordir: &vec3_t, entnum: c_int, bl: &mut BotLibState) -> f32 {
     let mut start: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
 
     //do gap checking
     //this enables walking down stairs more fluidly
-    VectorCopy(origin, start.as_mut_ptr());
-    VectorCopy(origin, end.as_mut_ptr());
+    VectorCopy(origin, &mut start);
+    VectorCopy(origin, &mut end);
     end[2] -= 60.0;
-    let trace = AAS_TraceClientBBox(start.as_mut_ptr(), end.as_mut_ptr(), PRESENCE_CROUCH, entnum);
+    let trace = AAS_TraceClientBBox(&mut start, &mut end, PRESENCE_CROUCH, entnum, &mut bl.aas);
     if trace.fraction >= 1.0 {
         return 1.0;
     }
@@ -1010,18 +919,18 @@ pub(crate) unsafe fn BotGapDistance(origin: *mut f32, hordir: *mut f32, entnum: 
     //
     let mut dist: f32 = 8.0;
     while dist <= 100.0 {
-        VectorMA(origin, dist, hordir, start.as_mut_ptr());
+        VectorMA(origin, dist, hordir, &mut start);
         start[2] = startz + 24.0;
-        VectorCopy(start.as_ptr(), end.as_mut_ptr());
-        end[2] -= 48.0 + lv(moveai.sv_maxbarrier);
-        let trace = AAS_TraceClientBBox(start.as_mut_ptr(), end.as_mut_ptr(), PRESENCE_CROUCH, entnum);
+        VectorCopy(&start, &mut end);
+        end[2] -= 48.0 + bl.mv.sv_maxbarrier.value();
+        let trace = AAS_TraceClientBBox(&mut start, &mut end, PRESENCE_CROUCH, entnum, &mut bl.aas);
         //if solid is found the bot can't walk any further and fall into a gap
         if trace.startsolid == 0 {
             //if it is a gap
-            if trace.endpos[2] < startz - lv(moveai.sv_maxstep) - 8.0 {
-                VectorCopy(trace.endpos.as_ptr(), end.as_mut_ptr());
+            if trace.endpos[2] < startz - bl.mv.sv_maxstep.value() - 8.0 {
+                VectorCopy(&trace.endpos, &mut end);
                 end[2] -= 20.0;
-                if AAS_PointContents(end.as_mut_ptr()) & CONTENTS_WATER != 0 {
+                if AAS_PointContents(&end, &mut bl.aas) & CONTENTS_WATER != 0 {
                     break;
                 }
                 //if a gap is found slow down
@@ -1034,48 +943,43 @@ pub(crate) unsafe fn BotGapDistance(origin: *mut f32, hordir: *mut f32, entnum: 
     0.0
 }
 
-pub(crate) unsafe fn BotCheckBarrierJump(
-    ms: *mut bot_movestate_t,
-    dir: *mut f32,
-    speed: f32,
-    moveai: &mut MoveState,
-) -> c_int {
+pub(crate) fn BotCheckBarrierJump(ms: &mut bot_movestate_t, dir: &vec3_t, speed: f32, bl: &mut BotLibState) -> c_int {
     let mut start: vec3_t = [0.0; 3];
     let mut hordir: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
 
-    VectorCopy((*ms).origin.as_ptr(), end.as_mut_ptr());
-    end[2] += lv(moveai.sv_maxbarrier);
+    VectorCopy(&ms.origin, &mut end);
+    end[2] += bl.mv.sv_maxbarrier.value();
     //trace right up
-    let mut trace = AAS_TraceClientBBox((*ms).origin.as_mut_ptr(), end.as_mut_ptr(), PRESENCE_NORMAL, (*ms).entitynum);
+    let mut trace = AAS_TraceClientBBox(&mut ms.origin, &mut end, PRESENCE_NORMAL, ms.entitynum, &mut bl.aas);
     //this shouldn't happen... but we check anyway
     if trace.startsolid != 0 {
         return qfalse;
     }
     //if very low ceiling it isn't possible to jump up to a barrier
-    if trace.endpos[2] - (*ms).origin[2] < lv(moveai.sv_maxstep) {
+    if trace.endpos[2] - ms.origin[2] < bl.mv.sv_maxstep.value() {
         return qfalse;
     }
     //
-    hordir[0] = *dir;
-    hordir[1] = *dir.add(1);
+    hordir[0] = dir[0];
+    hordir[1] = dir[1];
     hordir[2] = 0.0;
-    VectorNormalize(hordir.as_mut_ptr());
-    VectorMA_d((*ms).origin.as_ptr(), ((*ms).thinktime * speed) as f64 * 0.5, hordir.as_ptr(), end.as_mut_ptr());
-    VectorCopy(trace.endpos.as_ptr(), start.as_mut_ptr());
+    VectorNormalize(&mut hordir);
+    VectorMA_d(&ms.origin, (ms.thinktime * speed) as f64 * 0.5, &hordir, &mut end);
+    VectorCopy(&trace.endpos, &mut start);
     end[2] = trace.endpos[2];
     //trace from previous trace end pos horizontally in the move direction
-    trace = AAS_TraceClientBBox(start.as_mut_ptr(), end.as_mut_ptr(), PRESENCE_NORMAL, (*ms).entitynum);
+    trace = AAS_TraceClientBBox(&mut start, &mut end, PRESENCE_NORMAL, ms.entitynum, &mut bl.aas);
     //again this shouldn't happen
     if trace.startsolid != 0 {
         return qfalse;
     }
     //
-    VectorCopy(trace.endpos.as_ptr(), start.as_mut_ptr());
-    VectorCopy(trace.endpos.as_ptr(), end.as_mut_ptr());
-    end[2] = (*ms).origin[2];
+    VectorCopy(&trace.endpos, &mut start);
+    VectorCopy(&trace.endpos, &mut end);
+    end[2] = ms.origin[2];
     //trace down from the previous trace end pos
-    trace = AAS_TraceClientBBox(start.as_mut_ptr(), end.as_mut_ptr(), PRESENCE_NORMAL, (*ms).entitynum);
+    trace = AAS_TraceClientBBox(&mut start, &mut end, PRESENCE_NORMAL, ms.entitynum, &mut bl.aas);
     //if solid
     if trace.startsolid != 0 {
         return qfalse;
@@ -1085,69 +989,73 @@ pub(crate) unsafe fn BotCheckBarrierJump(
         return qfalse;
     }
     //if less than the maximum step height
-    if trace.endpos[2] - (*ms).origin[2] < lv(moveai.sv_maxstep) {
+    if trace.endpos[2] - ms.origin[2] < bl.mv.sv_maxstep.value() {
         return qfalse;
     }
     //
-    EA_Jump((*ms).client);
-    EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
-    (*ms).moveflags |= MFL_BARRIERJUMP;
+    EA_Jump(ms.client, &mut bl.ea);
+    EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
+    ms.moveflags |= MFL_BARRIERJUMP;
     //there is a barrier
     qtrue
 }
 
-pub(crate) unsafe fn BotSwimInDirection(ms: *mut bot_movestate_t, dir: *mut f32, speed: f32, _type: c_int) -> c_int {
+pub(crate) fn BotSwimInDirection(
+    ms: &mut bot_movestate_t,
+    dir: &vec3_t,
+    speed: f32,
+    _type: c_int,
+    bl: &mut BotLibState,
+) -> c_int {
     let mut normdir: vec3_t = [0.0; 3];
 
-    VectorCopy(dir, normdir.as_mut_ptr());
-    VectorNormalize(normdir.as_mut_ptr());
-    EA_Move((*ms).client, normdir.as_mut_ptr(), speed);
+    VectorCopy(dir, &mut normdir);
+    VectorNormalize(&mut normdir);
+    EA_Move(ms.client, &mut normdir, speed, &mut bl.ea);
     qtrue
 }
 
-pub(crate) unsafe fn BotWalkInDirection(
-    ms: *mut bot_movestate_t,
-    dir: *mut f32,
+pub(crate) fn BotWalkInDirection(
+    ms: &mut bot_movestate_t,
+    dir: &vec3_t,
     speed: f32,
     mut type_: c_int,
-    moveai: &mut MoveState,
+    bl: &mut BotLibState,
 ) -> c_int {
     let mut hordir: vec3_t = [0.0; 3];
     let mut cmdmove: vec3_t = [0.0; 3];
     let mut velocity: vec3_t = [0.0; 3];
     let mut tmpdir: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
-    let mut move_: aas_clientmove_t = zeroed();
+    let mut move_: aas_clientmove_t = Default::default();
 
-    if AAS_OnGround((*ms).origin.as_mut_ptr(), (*ms).presencetype, (*ms).entitynum) != 0 {
-        (*ms).moveflags |= MFL_ONGROUND;
+    if AAS_OnGround(&mut ms.origin, ms.presencetype, ms.entitynum, &mut bl.aas) != 0 {
+        ms.moveflags |= MFL_ONGROUND;
     }
     //if the bot is on the ground
-    if (*ms).moveflags & MFL_ONGROUND != 0 {
+    if ms.moveflags & MFL_ONGROUND != 0 {
         //if there is a barrier the bot can jump on
-        if BotCheckBarrierJump(ms, dir, speed, moveai) != 0 {
+        if BotCheckBarrierJump(ms, dir, speed, bl) != 0 {
             return qtrue;
         }
         //remove barrier jump flag
-        (*ms).moveflags &= !MFL_BARRIERJUMP;
+        ms.moveflags &= !MFL_BARRIERJUMP;
         //get the presence type for the movement
         let presencetype =
             if (type_ & MOVE_CROUCH) != 0 && (type_ & MOVE_JUMP) == 0 { PRESENCE_CROUCH } else { PRESENCE_NORMAL };
         //horizontal direction
-        hordir[0] = *dir;
-        hordir[1] = *dir.add(1);
+        hordir[0] = dir[0];
+        hordir[1] = dir[1];
         hordir[2] = 0.0;
-        VectorNormalize(hordir.as_mut_ptr());
+        VectorNormalize(&mut hordir);
         //if the bot is not supposed to jump
         //if there is a gap, try to jump over it
-        if (type_ & MOVE_JUMP) == 0
-            && BotGapDistance((*ms).origin.as_mut_ptr(), hordir.as_mut_ptr(), (*ms).entitynum, moveai) > 0.0
-        {
+        if (type_ & MOVE_JUMP) == 0 && BotGapDistance(&mut ms.origin, &mut hordir, ms.entitynum, bl) > 0.0 {
             type_ |= MOVE_JUMP;
         }
         //get command movement
-        VectorScale(hordir.as_ptr(), speed, cmdmove.as_mut_ptr());
-        VectorCopy((*ms).velocity.as_ptr(), velocity.as_mut_ptr());
+        VectorScale(&hordir, speed, &mut cmdmove);
+        VectorCopy(&ms.velocity, &mut velocity);
         //
         let maxframes;
         let cmdframes;
@@ -1163,22 +1071,23 @@ pub(crate) unsafe fn BotWalkInDirection(
             stopevent = SE_HITGROUNDDAMAGE | SE_ENTERWATER | SE_ENTERSLIME | SE_ENTERLAVA;
         }
         //
-        VectorCopy((*ms).origin.as_ptr(), origin.as_mut_ptr());
+        VectorCopy(&ms.origin, &mut origin);
         origin[2] = (origin[2] as f64 + 0.5) as f32;
         AAS_PredictClientMovement(
             &mut move_,
-            (*ms).entitynum,
-            origin.as_mut_ptr(),
+            ms.entitynum,
+            &mut origin,
             presencetype,
             qtrue,
-            velocity.as_mut_ptr(),
-            cmdmove.as_mut_ptr(),
+            &mut velocity,
+            &mut cmdmove,
             cmdframes,
             maxframes,
             0.1f32,
             stopevent,
             0,
             qfalse,
+            &mut bl.aas,
         );
         //if prediction time wasn't enough to fully predict the movement
         if move_.frames >= maxframes && (type_ & MOVE_JUMP) != 0 {
@@ -1191,76 +1100,70 @@ pub(crate) unsafe fn BotWalkInDirection(
         //if ground was hit
         if move_.stopevent & SE_HITGROUND != 0 {
             //check for nearby gap
-            VectorNormalize2(move_.velocity.as_ptr(), tmpdir.as_mut_ptr());
-            let dist = BotGapDistance(move_.endpos.as_mut_ptr(), tmpdir.as_mut_ptr(), (*ms).entitynum, moveai);
+            VectorNormalize2(&move_.velocity, &mut tmpdir);
+            let dist = BotGapDistance(&mut move_.endpos, &mut tmpdir, ms.entitynum, bl);
             if dist > 0.0 {
                 return qfalse;
             }
             //
-            let dist = BotGapDistance(move_.endpos.as_mut_ptr(), hordir.as_mut_ptr(), (*ms).entitynum, moveai);
+            let dist = BotGapDistance(&mut move_.endpos, &mut hordir, ms.entitynum, bl);
             if dist > 0.0 {
                 return qfalse;
             }
         }
         //get horizontal movement
-        tmpdir[0] = move_.endpos[0] - (*ms).origin[0];
-        tmpdir[1] = move_.endpos[1] - (*ms).origin[1];
+        tmpdir[0] = move_.endpos[0] - ms.origin[0];
+        tmpdir[1] = move_.endpos[1] - ms.origin[1];
         tmpdir[2] = 0.0;
         //
         //the bot is blocked by something
-        if (VectorLength(tmpdir.as_ptr()) as f64) < (speed * (*ms).thinktime) as f64 * 0.5 {
+        if (VectorLength(&tmpdir) as f64) < (speed * ms.thinktime) as f64 * 0.5 {
             return qfalse;
         }
         //perform the movement
         if type_ & MOVE_JUMP != 0 {
-            EA_Jump((*ms).client);
+            EA_Jump(ms.client, &mut bl.ea);
         }
         if type_ & MOVE_CROUCH != 0 {
-            EA_Crouch((*ms).client);
+            EA_Crouch(ms.client, &mut bl.ea);
         }
-        EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
+        EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
         //movement was succesfull
         qtrue
     } else {
         //if near the top or going down
-        if (*ms).moveflags & MFL_BARRIERJUMP != 0 && (*ms).velocity[2] < 50.0 {
-            EA_Move((*ms).client, dir, speed);
+        if ms.moveflags & MFL_BARRIERJUMP != 0 && ms.velocity[2] < 50.0 {
+            EA_Move(ms.client, dir, speed, &mut bl.ea);
         }
         //FIXME: do air control to avoid hazards
         qtrue
     }
 }
 
-pub(crate) unsafe fn bot_move_in_direction(
+pub(crate) fn BotMoveInDirection(
     movestate: c_int,
-    dir: *mut f32,
+    dir: &vec3_t,
     speed: f32,
     type_: c_int,
-    moveai: &mut MoveState,
+    bl: &mut BotLibState,
 ) -> c_int {
-    let ms = BotMoveStateFromHandle(movestate, moveai);
-    if ms.is_null() {
-        return qfalse;
-    }
+    let Some(mut ms) = BotMoveStateFromHandle(movestate, &mut bl.mv) else { return qfalse };
     //if swimming
-    if AAS_Swimming((*ms).origin.as_mut_ptr()) != 0 {
-        BotSwimInDirection(ms, dir, speed, type_)
+    let r = if AAS_Swimming(&ms.origin, &mut bl.aas) != 0 {
+        BotSwimInDirection(&mut ms, dir, speed, type_, bl)
     } else {
-        BotWalkInDirection(ms, dir, speed, type_, moveai)
-    }
+        BotWalkInDirection(&mut ms, dir, speed, type_, bl)
+    };
+    BotMoveStatePutBack(movestate, ms, &mut bl.mv);
+    r
 }
 
-/// `bot_move_in_direction` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotMoveInDirection(movestate: c_int, dir: *mut f32, speed: f32, type_: c_int) -> c_int {
-    bot_move_in_direction(movestate, dir, speed, type_, crate::be_ai_move::MOVEAI.get())
-}
-
-pub(crate) unsafe fn BotCheckBlocked(
-    ms: *mut bot_movestate_t,
-    dir: *mut f32,
+pub(crate) fn BotCheckBlocked(
+    ms: &mut bot_movestate_t,
+    dir: &vec3_t,
     checkbottom: c_int,
-    result: *mut bot_moveresult_t,
-    moveai: &mut MoveState,
+    result: &mut bot_moveresult_t,
+    bl: &mut BotLibState,
 ) {
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
@@ -1268,120 +1171,120 @@ pub(crate) unsafe fn BotCheckBlocked(
     let up: vec3_t = [0.0, 0.0, 1.0];
 
     //test for entities obstructing the bot's path
-    AAS_PresenceTypeBoundingBox((*ms).presencetype, mins.as_mut_ptr(), maxs.as_mut_ptr());
+    AAS_PresenceTypeBoundingBox(ms.presencetype, &mut mins, &mut maxs, &mut bl.aas);
     //
-    if (DotProduct(dir, up.as_ptr()) as f64).abs() < 0.7 {
-        mins[2] += lv(moveai.sv_maxstep); //if the bot can step on
+    if (DotProduct(dir, &up) as f64).abs() < 0.7 {
+        mins[2] += bl.mv.sv_maxstep.value(); //if the bot can step on
         maxs[2] -= 10.0; //a little lower to avoid low ceiling
     }
-    VectorMA((*ms).origin.as_ptr(), 3.0, dir, end.as_mut_ptr());
+    VectorMA(&ms.origin, 3.0, dir, &mut end);
     let mut trace = AAS_Trace(
-        (*ms).origin.as_mut_ptr(),
-        mins.as_mut_ptr(),
-        maxs.as_mut_ptr(),
-        end.as_mut_ptr(),
-        (*ms).entitynum,
+        &mut ms.origin,
+        &mut mins,
+        &mut maxs,
+        &mut end,
+        ms.entitynum,
         CONTENTS_SOLID | CONTENTS_PLAYERCLIP | CONTENTS_BODY,
     );
     //if not started in solid and not hitting the world entity
     if trace.startsolid == 0 && (trace.ent != ENTITYNUM_WORLD && trace.ent != ENTITYNUM_NONE) {
-        (*result).blocked = qtrue;
-        (*result).blockentity = trace.ent;
+        result.blocked = qtrue;
+        result.blockentity = trace.ent;
     }
     //if not in an area with reachability
-    else if checkbottom != 0 && AAS_AreaReachability((*ms).areanum) == 0 {
+    else if checkbottom != 0 && AAS_AreaReachability(ms.areanum, &mut bl.aas) == 0 {
         //check if the bot is standing on something
-        AAS_PresenceTypeBoundingBox((*ms).presencetype, mins.as_mut_ptr(), maxs.as_mut_ptr());
-        VectorMA((*ms).origin.as_ptr(), -3.0, up.as_ptr(), end.as_mut_ptr());
+        AAS_PresenceTypeBoundingBox(ms.presencetype, &mut mins, &mut maxs, &mut bl.aas);
+        VectorMA(&ms.origin, -3.0, &up, &mut end);
         trace = AAS_Trace(
-            (*ms).origin.as_mut_ptr(),
-            mins.as_mut_ptr(),
-            maxs.as_mut_ptr(),
-            end.as_mut_ptr(),
-            (*ms).entitynum,
+            &mut ms.origin,
+            &mut mins,
+            &mut maxs,
+            &mut end,
+            ms.entitynum,
             CONTENTS_SOLID | CONTENTS_PLAYERCLIP,
         );
         if trace.startsolid == 0 && (trace.ent != ENTITYNUM_WORLD && trace.ent != ENTITYNUM_NONE) {
-            (*result).blocked = qtrue;
-            (*result).blockentity = trace.ent;
-            (*result).flags |= MOVERESULT_ONTOPOFOBSTACLE;
+            result.blocked = qtrue;
+            result.blockentity = trace.ent;
+            result.flags |= MOVERESULT_ONTOPOFOBSTACLE;
         }
     }
 }
 
-pub(crate) unsafe fn BotClearMoveResult(moveresult: *mut bot_moveresult_t) {
-    (*moveresult).failure = qfalse;
-    (*moveresult).type_ = 0;
-    (*moveresult).blocked = qfalse;
-    (*moveresult).blockentity = 0;
-    (*moveresult).traveltype = 0;
-    (*moveresult).flags = 0;
+pub(crate) fn BotClearMoveResult(moveresult: &mut bot_moveresult_t) {
+    moveresult.failure = qfalse;
+    moveresult.type_ = 0;
+    moveresult.blocked = qfalse;
+    moveresult.blockentity = 0;
+    moveresult.traveltype = 0;
+    moveresult.flags = 0;
 }
 
 /// A result as the C's travel functions start one: zeroed, then
 /// BotClearMoveResult.
 #[inline]
-unsafe fn new_result() -> bot_moveresult_t {
-    let mut result: bot_moveresult_t = zeroed();
+fn new_result() -> bot_moveresult_t {
+    let mut result: bot_moveresult_t = Default::default();
     BotClearMoveResult(&mut result);
     result
 }
 
-pub(crate) unsafe fn BotTravel_Walk(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotTravel_Walk(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut hordir: vec3_t = [0.0; 3];
     let mut result = new_result();
 
     //first walk straight to the reachability start
-    hordir[0] = (*reach).start[0] - (*ms).origin[0];
-    hordir[1] = (*reach).start[1] - (*ms).origin[1];
+    hordir[0] = reach.start[0] - ms.origin[0];
+    hordir[1] = reach.start[1] - ms.origin[1];
     hordir[2] = 0.0;
-    let mut dist = VectorNormalize(hordir.as_mut_ptr());
+    let mut dist = VectorNormalize(&mut hordir);
     //
-    BotCheckBlocked(ms, hordir.as_mut_ptr(), qtrue, &mut result, moveai);
+    BotCheckBlocked(ms, &mut hordir, qtrue, &mut result, bl);
     //
     if dist < 10.0 {
         //walk straight to the reachability end
-        hordir[0] = (*reach).end[0] - (*ms).origin[0];
-        hordir[1] = (*reach).end[1] - (*ms).origin[1];
+        hordir[0] = reach.end[0] - ms.origin[0];
+        hordir[1] = reach.end[1] - ms.origin[1];
         hordir[2] = 0.0;
-        dist = VectorNormalize(hordir.as_mut_ptr());
+        dist = VectorNormalize(&mut hordir);
     }
     //if going towards a crouch area
     //if pretty close to the reachable area
-    if AAS_AreaPresenceType((*reach).areanum) & PRESENCE_NORMAL == 0 && dist < 20.0 {
-        EA_Crouch((*ms).client);
+    if AAS_AreaPresenceType(reach.areanum, &mut bl.aas) & PRESENCE_NORMAL == 0 && dist < 20.0 {
+        EA_Crouch(ms.client, &mut bl.ea);
     }
     //
-    dist = BotGapDistance((*ms).origin.as_mut_ptr(), hordir.as_mut_ptr(), (*ms).entitynum, moveai);
+    dist = BotGapDistance(&mut ms.origin, &mut hordir, ms.entitynum, bl);
     //
     let speed: f32;
-    if (*ms).moveflags & MFL_WALK != 0 {
+    if ms.moveflags & MFL_WALK != 0 {
         if dist > 0.0 {
             speed = 200.0 - (180.0 - 1.0 * dist);
         } else {
             speed = 200.0;
         }
-        EA_Walk((*ms).client);
+        EA_Walk(ms.client, &mut bl.ea);
     } else if dist > 0.0 {
         speed = 400.0 - (360.0 - 2.0 * dist);
     } else {
         speed = 400.0;
     }
     //elemantary action move in direction
-    EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
-    VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+    EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
+    VectorCopy(&hordir, &mut result.movedir);
     //
     result
 }
 
-pub(crate) unsafe fn BotTravel_Crouch(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotTravel_Crouch(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut hordir: vec3_t = [0.0; 3];
     let mut result = new_result();
@@ -1389,165 +1292,170 @@ pub(crate) unsafe fn BotTravel_Crouch(
     //
     let speed: f32 = 400.0;
     //walk straight to reachability end
-    hordir[0] = (*reach).end[0] - (*ms).origin[0];
-    hordir[1] = (*reach).end[1] - (*ms).origin[1];
+    hordir[0] = reach.end[0] - ms.origin[0];
+    hordir[1] = reach.end[1] - ms.origin[1];
     hordir[2] = 0.0;
-    VectorNormalize(hordir.as_mut_ptr());
+    VectorNormalize(&mut hordir);
     //
-    BotCheckBlocked(ms, hordir.as_mut_ptr(), qtrue, &mut result, moveai);
+    BotCheckBlocked(ms, &mut hordir, qtrue, &mut result, bl);
     //elemantary actions
-    EA_Crouch((*ms).client);
-    EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
+    EA_Crouch(ms.client, &mut bl.ea);
+    EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
     //
-    VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+    VectorCopy(&hordir, &mut result.movedir);
     //
     result
 }
 
-pub(crate) unsafe fn BotTravel_BarrierJump(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotTravel_BarrierJump(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut hordir: vec3_t = [0.0; 3];
     let mut result = new_result();
 
     //walk straight to reachability start
-    hordir[0] = (*reach).start[0] - (*ms).origin[0];
-    hordir[1] = (*reach).start[1] - (*ms).origin[1];
+    hordir[0] = reach.start[0] - ms.origin[0];
+    hordir[1] = reach.start[1] - ms.origin[1];
     hordir[2] = 0.0;
-    let mut dist = VectorNormalize(hordir.as_mut_ptr());
+    let mut dist = VectorNormalize(&mut hordir);
     //
-    BotCheckBlocked(ms, hordir.as_mut_ptr(), qtrue, &mut result, moveai);
+    BotCheckBlocked(ms, &mut hordir, qtrue, &mut result, bl);
     //if pretty close to the barrier
     if dist < 9.0 {
-        EA_Jump((*ms).client);
+        EA_Jump(ms.client, &mut bl.ea);
     } else {
         if dist > 60.0 {
             dist = 60.0;
         }
         let speed = 360.0 - (360.0 - 6.0 * dist);
-        EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
+        EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
     }
-    VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+    VectorCopy(&hordir, &mut result.movedir);
     //
     result
 }
 
-pub(crate) unsafe fn BotFinishTravel_BarrierJump(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotFinishTravel_BarrierJump(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut hordir: vec3_t = [0.0; 3];
     let mut result = new_result();
 
     //if near the top or going down
-    if (*ms).velocity[2] < 250.0 {
-        hordir[0] = (*reach).end[0] - (*ms).origin[0];
-        hordir[1] = (*reach).end[1] - (*ms).origin[1];
+    if ms.velocity[2] < 250.0 {
+        hordir[0] = reach.end[0] - ms.origin[0];
+        hordir[1] = reach.end[1] - ms.origin[1];
         hordir[2] = 0.0;
-        VectorNormalize(hordir.as_mut_ptr());
+        VectorNormalize(&mut hordir);
         //
-        BotCheckBlocked(ms, hordir.as_mut_ptr(), qtrue, &mut result, moveai);
+        BotCheckBlocked(ms, &mut hordir, qtrue, &mut result, bl);
         //
-        EA_Move((*ms).client, hordir.as_mut_ptr(), 400.0);
-        VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+        EA_Move(ms.client, &mut hordir, 400.0, &mut bl.ea);
+        VectorCopy(&hordir, &mut result.movedir);
     }
     //
     result
 }
 
-pub(crate) unsafe fn BotTravel_Swim(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotTravel_Swim(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut dir: vec3_t = [0.0; 3];
     let mut result = new_result();
 
     //swim straight to reachability end
-    VectorSubtract((*reach).start.as_ptr(), (*ms).origin.as_ptr(), dir.as_mut_ptr());
-    VectorNormalize(dir.as_mut_ptr());
+    VectorSubtract(&reach.start, &ms.origin, &mut dir);
+    VectorNormalize(&mut dir);
     //
-    BotCheckBlocked(ms, dir.as_mut_ptr(), qtrue, &mut result, moveai);
+    BotCheckBlocked(ms, &mut dir, qtrue, &mut result, bl);
     //elemantary actions
-    EA_Move((*ms).client, dir.as_mut_ptr(), 400.0);
+    EA_Move(ms.client, &mut dir, 400.0, &mut bl.ea);
     //
-    VectorCopy(dir.as_ptr(), result.movedir.as_mut_ptr());
-    vectoangles(dir.as_ptr(), result.ideal_viewangles.as_mut_ptr());
+    VectorCopy(&dir, &mut result.movedir);
+    vectoangles(&dir, &mut result.ideal_viewangles);
     result.flags |= MOVERESULT_SWIMVIEW;
     //
     result
 }
 
-pub(crate) unsafe fn BotTravel_WaterJump(ms: *mut bot_movestate_t, reach: *mut aas_reachability_t) -> bot_moveresult_t {
+pub(crate) fn BotTravel_WaterJump(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
+) -> bot_moveresult_t {
     let mut dir: vec3_t = [0.0; 3];
     let mut hordir: vec3_t = [0.0; 3];
     let mut result = new_result();
 
     //swim straight to reachability end
-    VectorSubtract((*reach).end.as_ptr(), (*ms).origin.as_ptr(), dir.as_mut_ptr());
-    VectorCopy(dir.as_ptr(), hordir.as_mut_ptr());
+    VectorSubtract(&reach.end, &ms.origin, &mut dir);
+    VectorCopy(&dir, &mut hordir);
     hordir[2] = 0.0;
     dir[2] = (dir[2] as f64 + (15.0 + crandom() * 40.0)) as f32;
-    VectorNormalize(dir.as_mut_ptr());
-    let dist = VectorNormalize(hordir.as_mut_ptr());
+    VectorNormalize(&mut dir);
+    let dist = VectorNormalize(&mut hordir);
     //elemantary actions
-    EA_MoveForward((*ms).client);
+    EA_MoveForward(ms.client, &mut bl.ea);
     //move up if close to the actual out of water jump spot
     if dist < 40.0 {
-        EA_MoveUp((*ms).client);
+        EA_MoveUp(ms.client, &mut bl.ea);
     }
     //set the ideal view angles
-    vectoangles(dir.as_ptr(), result.ideal_viewangles.as_mut_ptr());
+    vectoangles(&dir, &mut result.ideal_viewangles);
     result.flags |= MOVERESULT_MOVEMENTVIEW;
     //
-    VectorCopy(dir.as_ptr(), result.movedir.as_mut_ptr());
+    VectorCopy(&dir, &mut result.movedir);
     //
     result
 }
 
-pub(crate) unsafe fn BotFinishTravel_WaterJump(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
+pub(crate) fn BotFinishTravel_WaterJump(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut dir: vec3_t = [0.0; 3];
     let mut pnt: vec3_t = [0.0; 3];
     let mut result = new_result();
 
     //if waterjumping there's nothing to do
-    if (*ms).moveflags & MFL_WATERJUMP != 0 {
+    if ms.moveflags & MFL_WATERJUMP != 0 {
         return result;
     }
     //if not touching any water anymore don't do anything
     //otherwise the bot sometimes keeps jumping?
-    VectorCopy((*ms).origin.as_ptr(), pnt.as_mut_ptr());
+    VectorCopy(&ms.origin, &mut pnt);
     pnt[2] -= 32.0; //extra for q2dm4 near red armor/mega health
-    if AAS_PointContents(pnt.as_mut_ptr()) & (CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER) == 0 {
+    if AAS_PointContents(&pnt, &mut bl.aas) & (CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER) == 0 {
         return result;
     }
     //swim straight to reachability end
-    VectorSubtract((*reach).end.as_ptr(), (*ms).origin.as_ptr(), dir.as_mut_ptr());
+    VectorSubtract(&reach.end, &ms.origin, &mut dir);
     dir[0] = (dir[0] as f64 + crandom() * 10.0) as f32;
     dir[1] = (dir[1] as f64 + crandom() * 10.0) as f32;
     dir[2] = (dir[2] as f64 + (70.0 + crandom() * 10.0)) as f32;
-    VectorNormalize(dir.as_mut_ptr());
+    VectorNormalize(&mut dir);
     //elemantary actions
-    EA_Move((*ms).client, dir.as_mut_ptr(), 400.0);
+    EA_Move(ms.client, &mut dir, 400.0, &mut bl.ea);
     //set the ideal view angles
-    vectoangles(dir.as_ptr(), result.ideal_viewangles.as_mut_ptr());
+    vectoangles(&dir, &mut result.ideal_viewangles);
     result.flags |= MOVERESULT_MOVEMENTVIEW;
     //
-    VectorCopy(dir.as_ptr(), result.movedir.as_mut_ptr());
+    VectorCopy(&dir, &mut result.movedir);
     //
     result
 }
 
-pub(crate) unsafe fn BotTravel_WalkOffLedge(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotTravel_WalkOffLedge(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut hordir: vec3_t = [0.0; 3];
     let mut dir: vec3_t = [0.0; 3];
@@ -1555,30 +1463,28 @@ pub(crate) unsafe fn BotTravel_WalkOffLedge(
     let mut result = new_result();
 
     //check if the bot is blocked by anything
-    VectorSubtract((*reach).start.as_ptr(), (*ms).origin.as_ptr(), dir.as_mut_ptr());
-    VectorNormalize(dir.as_mut_ptr());
-    BotCheckBlocked(ms, dir.as_mut_ptr(), qtrue, &mut result, moveai);
+    VectorSubtract(&reach.start, &ms.origin, &mut dir);
+    VectorNormalize(&mut dir);
+    BotCheckBlocked(ms, &mut dir, qtrue, &mut result, bl);
     //if the reachability start and end are practially above each other
-    VectorSubtract((*reach).end.as_ptr(), (*reach).start.as_ptr(), dir.as_mut_ptr());
+    VectorSubtract(&reach.end, &reach.start, &mut dir);
     dir[2] = 0.0;
-    let reachhordist = VectorLength(dir.as_ptr());
+    let reachhordist = VectorLength(&dir);
     //walk straight to the reachability start
-    hordir[0] = (*reach).start[0] - (*ms).origin[0];
-    hordir[1] = (*reach).start[1] - (*ms).origin[1];
+    hordir[0] = reach.start[0] - ms.origin[0];
+    hordir[1] = reach.start[1] - ms.origin[1];
     hordir[2] = 0.0;
-    let mut dist = VectorNormalize(hordir.as_mut_ptr());
+    let mut dist = VectorNormalize(&mut hordir);
     //if pretty close to the start focus on the reachability end
     if dist < 48.0 {
-        hordir[0] = (*reach).end[0] - (*ms).origin[0];
-        hordir[1] = (*reach).end[1] - (*ms).origin[1];
+        hordir[0] = reach.end[0] - ms.origin[0];
+        hordir[1] = reach.end[1] - ms.origin[1];
         hordir[2] = 0.0;
-        VectorNormalize(hordir.as_mut_ptr());
+        VectorNormalize(&mut hordir);
         //
         if reachhordist < 20.0 {
             speed = 100.0;
-        } else if AAS_HorizontalVelocityForJump(0.0, (*reach).start.as_mut_ptr(), (*reach).end.as_mut_ptr(), &mut speed)
-            == 0
-        {
+        } else if AAS_HorizontalVelocityForJump(0.0, &reach.start, &reach.end, &mut speed, &mut bl.aas) == 0 {
             speed = 400.0;
         }
     } else if reachhordist < 20.0 {
@@ -1590,35 +1496,37 @@ pub(crate) unsafe fn BotTravel_WalkOffLedge(
         speed = 400.0;
     }
     //
-    BotCheckBlocked(ms, hordir.as_mut_ptr(), qtrue, &mut result, moveai);
+    BotCheckBlocked(ms, &mut hordir, qtrue, &mut result, bl);
     //elemantary action
-    EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
-    VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+    EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
+    VectorCopy(&hordir, &mut result.movedir);
     //
     result
 }
 
-pub(crate) unsafe fn BotAirControl(
-    origin: *mut f32,
-    velocity: *mut f32,
-    goal: *mut f32,
-    dir: *mut f32,
-    speed: *mut f32,
-    moveai: &mut MoveState,
+pub(crate) fn BotAirControl(
+    origin: &vec3_t,
+    velocity: &vec3_t,
+    goal: &vec3_t,
+    dir: &mut vec3_t,
+    speed: &mut f32,
+    bl: &mut BotLibState,
 ) -> c_int {
     let mut org: vec3_t = [0.0; 3];
     let mut vel: vec3_t = [0.0; 3];
 
-    VectorCopy(origin, org.as_mut_ptr());
-    VectorScale_d(velocity, 0.1, vel.as_mut_ptr());
+    VectorCopy(origin, &mut org);
+    VectorScale_d(velocity, 0.1, &mut vel);
     for _ in 0..50 {
-        vel[2] = (vel[2] as f64 - lv(moveai.sv_gravity) as f64 * 0.01) as f32;
+        vel[2] = (vel[2] as f64 - bl.mv.sv_gravity.value() as f64 * 0.01) as f32;
         //if going down and next position would be below the goal
-        if vel[2] < 0.0 && org[2] + vel[2] < *goal.add(2) {
-            let s = (*goal.add(2) - org[2]) / vel[2];
-            VectorScale(vel.as_ptr(), s, vel.as_mut_ptr());
-            VectorAdd(org.as_ptr(), vel.as_ptr(), org.as_mut_ptr());
-            VectorSubtract(goal, org.as_ptr(), dir);
+        if vel[2] < 0.0 && org[2] + vel[2] < goal[2] {
+            let s = (goal[2] - org[2]) / vel[2];
+            let v = vel;
+            VectorScale(&v, s, &mut vel);
+            let o = org;
+            VectorAdd(&o, &vel, &mut org);
+            VectorSubtract(goal, &org, dir);
             let mut dist = VectorNormalize(dir);
             if dist > 32.0 {
                 dist = 32.0;
@@ -1626,7 +1534,8 @@ pub(crate) unsafe fn BotAirControl(
             *speed = 400.0 - (400.0 - 13.0 * dist);
             return qtrue;
         } else {
-            VectorAdd(org.as_ptr(), vel.as_ptr(), org.as_mut_ptr());
+            let o = org;
+            VectorAdd(&o, &vel, &mut org);
         }
     }
     VectorSet(dir, 0.0, 0.0, 0.0);
@@ -1634,10 +1543,10 @@ pub(crate) unsafe fn BotAirControl(
     qfalse
 }
 
-pub(crate) unsafe fn BotFinishTravel_WalkOffLedge(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotFinishTravel_WalkOffLedge(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut dir: vec3_t = [0.0; 3];
     let mut hordir: vec3_t = [0.0; 3];
@@ -1647,42 +1556,38 @@ pub(crate) unsafe fn BotFinishTravel_WalkOffLedge(
     let mut result = new_result();
 
     //
-    VectorSubtract((*reach).end.as_ptr(), (*ms).origin.as_ptr(), dir.as_mut_ptr());
-    BotCheckBlocked(ms, dir.as_mut_ptr(), qtrue, &mut result, moveai);
+    VectorSubtract(&reach.end, &ms.origin, &mut dir);
+    BotCheckBlocked(ms, &mut dir, qtrue, &mut result, bl);
     //
-    VectorSubtract((*reach).end.as_ptr(), (*ms).origin.as_ptr(), v.as_mut_ptr());
+    VectorSubtract(&reach.end, &ms.origin, &mut v);
     v[2] = 0.0;
-    let dist = VectorNormalize(v.as_mut_ptr());
+    let dist = VectorNormalize(&mut v);
     if dist > 16.0 {
-        VectorMA((*reach).end.as_ptr(), 16.0, v.as_ptr(), end.as_mut_ptr());
+        VectorMA(&reach.end, 16.0, &v, &mut end);
     } else {
-        VectorCopy((*reach).end.as_ptr(), end.as_mut_ptr());
+        VectorCopy(&reach.end, &mut end);
     }
     //
-    if BotAirControl(
-        (*ms).origin.as_mut_ptr(),
-        (*ms).velocity.as_mut_ptr(),
-        end.as_mut_ptr(),
-        hordir.as_mut_ptr(),
-        &mut speed,
-        moveai,
-    ) == 0
-    {
+    if BotAirControl(&mut ms.origin, &mut ms.velocity, &mut end, &mut hordir, &mut speed, bl) == 0 {
         //go straight to the reachability end
-        VectorCopy(dir.as_ptr(), hordir.as_mut_ptr());
+        VectorCopy(&dir, &mut hordir);
         hordir[2] = 0.0;
         //
-        VectorNormalize(hordir.as_mut_ptr());
+        VectorNormalize(&mut hordir);
         speed = 400.0;
     }
     //
-    EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
-    VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+    EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
+    VectorCopy(&hordir, &mut result.movedir);
     //
     result
 }
 
-pub(crate) unsafe fn BotTravel_Jump(ms: *mut bot_movestate_t, reach: *mut aas_reachability_t) -> bot_moveresult_t {
+pub(crate) fn BotTravel_Jump(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
+) -> bot_moveresult_t {
     let mut hordir: vec3_t = [0.0; 3];
     let mut dir1: vec3_t = [0.0; 3];
     let mut dir2: vec3_t = [0.0; 3];
@@ -1692,168 +1597,173 @@ pub(crate) unsafe fn BotTravel_Jump(ms: *mut bot_movestate_t, reach: *mut aas_re
     let mut result = new_result();
 
     //
-    AAS_JumpReachRunStart(reach, runstart.as_mut_ptr());
+    AAS_JumpReachRunStart(reach, &mut runstart, &mut bl.aas);
     //
-    hordir[0] = runstart[0] - (*reach).start[0];
-    hordir[1] = runstart[1] - (*reach).start[1];
+    hordir[0] = runstart[0] - reach.start[0];
+    hordir[1] = runstart[1] - reach.start[1];
     hordir[2] = 0.0;
-    VectorNormalize(hordir.as_mut_ptr());
+    VectorNormalize(&mut hordir);
     //
-    VectorCopy((*reach).start.as_ptr(), start.as_mut_ptr());
+    VectorCopy(&reach.start, &mut start);
     start[2] += 1.0;
-    VectorMA((*reach).start.as_ptr(), 80.0, hordir.as_ptr(), runstart.as_mut_ptr());
+    VectorMA(&reach.start, 80.0, &hordir, &mut runstart);
     //check for a gap
     let mut dist1: f32 = 0.0;
     while dist1 < 80.0 {
-        VectorMA(start.as_ptr(), dist1 + 10.0, hordir.as_ptr(), end.as_mut_ptr());
+        VectorMA(&start, dist1 + 10.0, &hordir, &mut end);
         end[2] += 1.0;
-        if AAS_PointAreaNum(end.as_mut_ptr()) != (*ms).reachareanum {
+        if AAS_PointAreaNum(&mut end, &mut bl.aas) != ms.reachareanum {
             break;
         }
         dist1 += 10.0;
     }
     if dist1 < 80.0 {
-        VectorMA((*reach).start.as_ptr(), dist1, hordir.as_ptr(), runstart.as_mut_ptr());
+        VectorMA(&reach.start, dist1, &hordir, &mut runstart);
     }
     //
-    VectorSubtract((*ms).origin.as_ptr(), (*reach).start.as_ptr(), dir1.as_mut_ptr());
+    VectorSubtract(&ms.origin, &reach.start, &mut dir1);
     dir1[2] = 0.0;
-    dist1 = VectorNormalize(dir1.as_mut_ptr());
-    VectorSubtract((*ms).origin.as_ptr(), runstart.as_ptr(), dir2.as_mut_ptr());
+    dist1 = VectorNormalize(&mut dir1);
+    VectorSubtract(&ms.origin, &runstart, &mut dir2);
     dir2[2] = 0.0;
-    let mut dist2 = VectorNormalize(dir2.as_mut_ptr());
+    let mut dist2 = VectorNormalize(&mut dir2);
     //if just before the reachability start
-    if (DotProduct(dir1.as_ptr(), dir2.as_ptr()) as f64) < -0.8 || dist2 < 5.0 {
-        hordir[0] = (*reach).end[0] - (*ms).origin[0];
-        hordir[1] = (*reach).end[1] - (*ms).origin[1];
+    if (DotProduct(&dir1, &dir2) as f64) < -0.8 || dist2 < 5.0 {
+        hordir[0] = reach.end[0] - ms.origin[0];
+        hordir[1] = reach.end[1] - ms.origin[1];
         hordir[2] = 0.0;
-        VectorNormalize(hordir.as_mut_ptr());
+        VectorNormalize(&mut hordir);
         //elemantary action jump
         if dist1 < 24.0 {
-            EA_Jump((*ms).client);
+            EA_Jump(ms.client, &mut bl.ea);
         } else if dist1 < 32.0 {
-            EA_DelayedJump((*ms).client);
+            EA_DelayedJump(ms.client, &mut bl.ea);
         }
-        EA_Move((*ms).client, hordir.as_mut_ptr(), 600.0);
+        EA_Move(ms.client, &mut hordir, 600.0, &mut bl.ea);
         //
-        (*ms).jumpreach = (*ms).lastreachnum;
+        ms.jumpreach = ms.lastreachnum;
     } else {
-        hordir[0] = runstart[0] - (*ms).origin[0];
-        hordir[1] = runstart[1] - (*ms).origin[1];
+        hordir[0] = runstart[0] - ms.origin[0];
+        hordir[1] = runstart[1] - ms.origin[1];
         hordir[2] = 0.0;
-        VectorNormalize(hordir.as_mut_ptr());
+        VectorNormalize(&mut hordir);
         //
         if dist2 > 80.0 {
             dist2 = 80.0;
         }
         let speed = 400.0 - (400.0 - 5.0 * dist2);
-        EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
+        EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
     }
-    VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+    VectorCopy(&hordir, &mut result.movedir);
     //
     result
 }
 
-pub(crate) unsafe fn BotFinishTravel_Jump(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
+pub(crate) fn BotFinishTravel_Jump(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut hordir: vec3_t = [0.0; 3];
     let mut hordir2: vec3_t = [0.0; 3];
     let mut result = new_result();
 
     //if not jumped yet
-    if (*ms).jumpreach == 0 {
+    if ms.jumpreach == 0 {
         return result;
     }
     //go straight to the reachability end
-    hordir[0] = (*reach).end[0] - (*ms).origin[0];
-    hordir[1] = (*reach).end[1] - (*ms).origin[1];
+    hordir[0] = reach.end[0] - ms.origin[0];
+    hordir[1] = reach.end[1] - ms.origin[1];
     hordir[2] = 0.0;
-    let dist = VectorNormalize(hordir.as_mut_ptr());
+    let dist = VectorNormalize(&mut hordir);
     //
-    hordir2[0] = (*reach).end[0] - (*reach).start[0];
-    hordir2[1] = (*reach).end[1] - (*reach).start[1];
+    hordir2[0] = reach.end[0] - reach.start[0];
+    hordir2[1] = reach.end[1] - reach.start[1];
     hordir2[2] = 0.0;
-    VectorNormalize(hordir2.as_mut_ptr());
+    VectorNormalize(&mut hordir2);
     //
-    if (DotProduct(hordir.as_ptr(), hordir2.as_ptr()) as f64) < -0.5 && dist < 24.0 {
+    if (DotProduct(&hordir, &hordir2) as f64) < -0.5 && dist < 24.0 {
         return result;
     }
     //always use max speed when traveling through the air
     let speed: f32 = 800.0;
     //
-    EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
-    VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+    EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
+    VectorCopy(&hordir, &mut result.movedir);
     //
     result
 }
 
-pub(crate) unsafe fn BotTravel_Ladder(ms: *mut bot_movestate_t, reach: *mut aas_reachability_t) -> bot_moveresult_t {
+pub(crate) fn BotTravel_Ladder(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
+) -> bot_moveresult_t {
     let mut dir: vec3_t = [0.0; 3];
     let mut viewdir: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0, 0.0, 0.0];
     let mut result = new_result();
 
     //
-    VectorSubtract((*reach).end.as_ptr(), (*ms).origin.as_ptr(), dir.as_mut_ptr());
-    VectorNormalize(dir.as_mut_ptr());
+    VectorSubtract(&reach.end, &ms.origin, &mut dir);
+    VectorNormalize(&mut dir);
     //set the ideal view angles, facing the ladder up or down
     viewdir[0] = dir[0];
     viewdir[1] = dir[1];
     viewdir[2] = 3.0 * dir[2];
-    vectoangles(viewdir.as_ptr(), result.ideal_viewangles.as_mut_ptr());
+    vectoangles(&viewdir, &mut result.ideal_viewangles);
     //elemantary action
-    EA_Move((*ms).client, origin.as_mut_ptr(), 0.0);
-    EA_MoveForward((*ms).client);
+    EA_Move(ms.client, &mut origin, 0.0, &mut bl.ea);
+    EA_MoveForward(ms.client, &mut bl.ea);
     //set movement view flag so the AI can see the view is focussed
     result.flags |= MOVERESULT_MOVEMENTVIEW;
     //save the movement direction
-    VectorCopy(dir.as_ptr(), result.movedir.as_mut_ptr());
+    VectorCopy(&dir, &mut result.movedir);
     //
     result
 }
 
-pub(crate) unsafe fn BotTravel_Teleport(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotTravel_Teleport(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut hordir: vec3_t = [0.0; 3];
     let mut result = new_result();
 
     //if the bot is being teleported
-    if (*ms).moveflags & MFL_TELEPORTED != 0 {
+    if ms.moveflags & MFL_TELEPORTED != 0 {
         return result;
     }
 
     //walk straight to center of the teleporter
-    VectorSubtract((*reach).start.as_ptr(), (*ms).origin.as_ptr(), hordir.as_mut_ptr());
-    if (*ms).moveflags & MFL_SWIMMING == 0 {
+    VectorSubtract(&reach.start, &ms.origin, &mut hordir);
+    if ms.moveflags & MFL_SWIMMING == 0 {
         hordir[2] = 0.0;
     }
-    let dist = VectorNormalize(hordir.as_mut_ptr());
+    let dist = VectorNormalize(&mut hordir);
     //
-    BotCheckBlocked(ms, hordir.as_mut_ptr(), qtrue, &mut result, moveai);
+    BotCheckBlocked(ms, &mut hordir, qtrue, &mut result, bl);
 
     if dist < 30.0 {
-        EA_Move((*ms).client, hordir.as_mut_ptr(), 200.0);
+        EA_Move(ms.client, &mut hordir, 200.0, &mut bl.ea);
     } else {
-        EA_Move((*ms).client, hordir.as_mut_ptr(), 400.0);
+        EA_Move(ms.client, &mut hordir, 400.0, &mut bl.ea);
     }
 
-    if (*ms).moveflags & MFL_SWIMMING != 0 {
+    if ms.moveflags & MFL_SWIMMING != 0 {
         result.flags |= MOVERESULT_SWIMVIEW;
     }
 
-    VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+    VectorCopy(&hordir, &mut result.movedir);
     result
 }
 
-pub(crate) unsafe fn BotTravel_Elevator(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotTravel_Elevator(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut dir: vec3_t = [0.0; 3];
     let mut dir1: vec3_t = [0.0; 3];
@@ -1863,25 +1773,25 @@ pub(crate) unsafe fn BotTravel_Elevator(
     let mut result = new_result();
 
     //if standing on the plat
-    if BotOnMover((*ms).origin.as_mut_ptr(), (*ms).entitynum, reach) != 0 {
+    if BotOnMover(&mut ms.origin, ms.entitynum, reach, bl) != 0 {
         //if vertically not too far from the end point
         // abs() of the float difference, through int, as the C
-        if (c_ftoi((*ms).origin[2] - (*reach).end[2]).wrapping_abs() as f32) < lv(moveai.sv_maxbarrier) {
+        if (c_ftoi(ms.origin[2] - reach.end[2]).wrapping_abs() as f32) < bl.mv.sv_maxbarrier.value() {
             //move to the end point
-            VectorSubtract((*reach).end.as_ptr(), (*ms).origin.as_ptr(), hordir.as_mut_ptr());
+            VectorSubtract(&reach.end, &ms.origin, &mut hordir);
             hordir[2] = 0.0;
-            VectorNormalize(hordir.as_mut_ptr());
-            if BotCheckBarrierJump(ms, hordir.as_mut_ptr(), 100.0, moveai) == 0 {
-                EA_Move((*ms).client, hordir.as_mut_ptr(), 400.0);
+            VectorNormalize(&mut hordir);
+            if BotCheckBarrierJump(ms, &mut hordir, 100.0, bl) == 0 {
+                EA_Move(ms.client, &mut hordir, 400.0, &mut bl.ea);
             }
-            VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+            VectorCopy(&hordir, &mut result.movedir);
         }
         //if not really close to the center of the elevator
         else {
-            MoverBottomCenter(reach, bottomcenter.as_mut_ptr());
-            VectorSubtract(bottomcenter.as_ptr(), (*ms).origin.as_ptr(), hordir.as_mut_ptr());
+            MoverBottomCenter(reach, &mut bottomcenter, bl);
+            VectorSubtract(&bottomcenter, &ms.origin, &mut hordir);
             hordir[2] = 0.0;
-            let mut dist = VectorNormalize(hordir.as_mut_ptr());
+            let mut dist = VectorNormalize(&mut hordir);
             //
             if dist > 10.0 {
                 //move to the center of the plat
@@ -1890,61 +1800,56 @@ pub(crate) unsafe fn BotTravel_Elevator(
                 }
                 let speed = 400.0 - (400.0 - 4.0 * dist);
                 //
-                EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
-                VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+                EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
+                VectorCopy(&hordir, &mut result.movedir);
             }
         }
     } else {
         //if very near the reachability end
-        VectorSubtract((*reach).end.as_ptr(), (*ms).origin.as_ptr(), dir.as_mut_ptr());
-        let mut dist = VectorLength(dir.as_ptr());
+        VectorSubtract(&reach.end, &ms.origin, &mut dir);
+        let mut dist = VectorLength(&dir);
         if dist < 64.0 {
             if dist > 60.0 {
                 dist = 60.0;
             }
             let speed = 360.0 - (360.0 - 6.0 * dist);
             //
-            if ((*ms).moveflags & MFL_SWIMMING != 0 || BotCheckBarrierJump(ms, dir.as_mut_ptr(), 50.0, moveai) == 0)
-                && speed > 5.0
-            {
-                EA_Move((*ms).client, dir.as_mut_ptr(), speed);
+            if (ms.moveflags & MFL_SWIMMING != 0 || BotCheckBarrierJump(ms, &mut dir, 50.0, bl) == 0) && speed > 5.0 {
+                EA_Move(ms.client, &mut dir, speed, &mut bl.ea);
             }
-            VectorCopy(dir.as_ptr(), result.movedir.as_mut_ptr());
+            VectorCopy(&dir, &mut result.movedir);
             //
-            if (*ms).moveflags & MFL_SWIMMING != 0 {
+            if ms.moveflags & MFL_SWIMMING != 0 {
                 result.flags |= MOVERESULT_SWIMVIEW;
             }
             //stop using this reachability
-            (*ms).reachability_time = 0.0;
+            ms.reachability_time = 0.0;
             return result;
         }
         //get direction and distance to reachability start
-        VectorSubtract((*reach).start.as_ptr(), (*ms).origin.as_ptr(), dir1.as_mut_ptr());
-        if (*ms).moveflags & MFL_SWIMMING == 0 {
+        VectorSubtract(&reach.start, &ms.origin, &mut dir1);
+        if ms.moveflags & MFL_SWIMMING == 0 {
             dir1[2] = 0.0;
         }
-        let dist1 = VectorNormalize(dir1.as_mut_ptr());
+        let dist1 = VectorNormalize(&mut dir1);
         //if the elevator isn't down
-        if MoverDown(reach) == 0 {
+        if MoverDown(reach, bl) == 0 {
             dist = dist1;
-            VectorCopy(dir1.as_ptr(), dir.as_mut_ptr());
+            VectorCopy(&dir1, &mut dir);
             //
-            BotCheckBlocked(ms, dir.as_mut_ptr(), qfalse, &mut result, moveai);
+            BotCheckBlocked(ms, &mut dir, qfalse, &mut result, bl);
             //
             if dist > 60.0 {
                 dist = 60.0;
             }
             let speed = 360.0 - (360.0 - 6.0 * dist);
             //
-            if (*ms).moveflags & MFL_SWIMMING == 0
-                && BotCheckBarrierJump(ms, dir.as_mut_ptr(), 50.0, moveai) == 0
-                && speed > 5.0
-            {
-                EA_Move((*ms).client, dir.as_mut_ptr(), speed);
+            if ms.moveflags & MFL_SWIMMING == 0 && BotCheckBarrierJump(ms, &mut dir, 50.0, bl) == 0 && speed > 5.0 {
+                EA_Move(ms.client, &mut dir, speed, &mut bl.ea);
             }
-            VectorCopy(dir.as_ptr(), result.movedir.as_mut_ptr());
+            VectorCopy(&dir, &mut result.movedir);
             //
-            if (*ms).moveflags & MFL_SWIMMING != 0 {
+            if ms.moveflags & MFL_SWIMMING != 0 {
                 result.flags |= MOVERESULT_SWIMVIEW;
             }
             //this isn't a failure... just wait till the elevator comes down
@@ -1953,46 +1858,47 @@ pub(crate) unsafe fn BotTravel_Elevator(
             return result;
         }
         //get direction and distance to elevator bottom center
-        MoverBottomCenter(reach, bottomcenter.as_mut_ptr());
-        VectorSubtract(bottomcenter.as_ptr(), (*ms).origin.as_ptr(), dir2.as_mut_ptr());
-        if (*ms).moveflags & MFL_SWIMMING == 0 {
+        MoverBottomCenter(reach, &mut bottomcenter, bl);
+        VectorSubtract(&bottomcenter, &ms.origin, &mut dir2);
+        if ms.moveflags & MFL_SWIMMING == 0 {
             dir2[2] = 0.0;
         }
-        let dist2 = VectorNormalize(dir2.as_mut_ptr());
+        let dist2 = VectorNormalize(&mut dir2);
         //if very close to the reachability start or
         //closer to the elevator center or
         //between reachability start and elevator center
-        if dist1 < 20.0 || dist2 < dist1 || DotProduct(dir1.as_ptr(), dir2.as_ptr()) < 0.0 {
+        if dist1 < 20.0 || dist2 < dist1 || DotProduct(&dir1, &dir2) < 0.0 {
             dist = dist2;
-            VectorCopy(dir2.as_ptr(), dir.as_mut_ptr());
+            VectorCopy(&dir2, &mut dir);
         } else {
             //closer to the reachability start
             dist = dist1;
-            VectorCopy(dir1.as_ptr(), dir.as_mut_ptr());
+            VectorCopy(&dir1, &mut dir);
         }
         //
-        BotCheckBlocked(ms, dir.as_mut_ptr(), qfalse, &mut result, moveai);
+        BotCheckBlocked(ms, &mut dir, qfalse, &mut result, bl);
         //
         if dist > 60.0 {
             dist = 60.0;
         }
         let speed = 400.0 - (400.0 - 6.0 * dist);
         //
-        if (*ms).moveflags & MFL_SWIMMING == 0 && BotCheckBarrierJump(ms, dir.as_mut_ptr(), 50.0, moveai) == 0 {
-            EA_Move((*ms).client, dir.as_mut_ptr(), speed);
+        if ms.moveflags & MFL_SWIMMING == 0 && BotCheckBarrierJump(ms, &mut dir, 50.0, bl) == 0 {
+            EA_Move(ms.client, &mut dir, speed, &mut bl.ea);
         }
-        VectorCopy(dir.as_ptr(), result.movedir.as_mut_ptr());
+        VectorCopy(&dir, &mut result.movedir);
         //
-        if (*ms).moveflags & MFL_SWIMMING != 0 {
+        if ms.moveflags & MFL_SWIMMING != 0 {
             result.flags |= MOVERESULT_SWIMVIEW;
         }
     }
     result
 }
 
-pub(crate) unsafe fn BotFinishTravel_Elevator(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
+pub(crate) fn BotFinishTravel_Elevator(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut bottomcenter: vec3_t = [0.0; 3];
     let mut bottomdir: vec3_t = [0.0; 3];
@@ -2000,81 +1906,83 @@ pub(crate) unsafe fn BotFinishTravel_Elevator(
     let result = new_result();
 
     //
-    MoverBottomCenter(reach, bottomcenter.as_mut_ptr());
-    VectorSubtract(bottomcenter.as_ptr(), (*ms).origin.as_ptr(), bottomdir.as_mut_ptr());
+    MoverBottomCenter(reach, &mut bottomcenter, bl);
+    VectorSubtract(&bottomcenter, &ms.origin, &mut bottomdir);
     //
-    VectorSubtract((*reach).end.as_ptr(), (*ms).origin.as_ptr(), topdir.as_mut_ptr());
+    VectorSubtract(&reach.end, &ms.origin, &mut topdir);
     //
     if (bottomdir[2] as f64).abs() < (topdir[2] as f64).abs() {
-        VectorNormalize(bottomdir.as_mut_ptr());
-        EA_Move((*ms).client, bottomdir.as_mut_ptr(), 300.0);
+        VectorNormalize(&mut bottomdir);
+        EA_Move(ms.client, &mut bottomdir, 300.0, &mut bl.ea);
     } else {
-        VectorNormalize(topdir.as_mut_ptr());
-        EA_Move((*ms).client, topdir.as_mut_ptr(), 300.0);
+        VectorNormalize(&mut topdir);
+        EA_Move(ms.client, &mut topdir, 300.0, &mut bl.ea);
     }
     result
 }
 
-pub(crate) unsafe fn BotFuncBobStartEnd(
-    reach: *mut aas_reachability_t,
-    start: *mut f32,
-    end: *mut f32,
-    origin: *mut f32,
+pub(crate) fn BotFuncBobStartEnd(
+    reach: &aas_reachability_t,
+    start: &mut vec3_t,
+    end: &mut vec3_t,
+    origin: &mut vec3_t,
+    bl: &mut BotLibState,
 ) {
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
     let mut mid: vec3_t = [0.0; 3];
-    let mut angles: vec3_t = [0.0, 0.0, 0.0];
+    let angles: vec3_t = [0.0, 0.0, 0.0];
 
-    let modelnum = (*reach).facenum & 0x0000FFFF;
-    if AAS_OriginOfMoverWithModelNum(modelnum, origin) == 0 {
+    let modelnum = reach.facenum & 0x0000FFFF;
+    if AAS_OriginOfMoverWithModelNum(modelnum, origin, &mut bl.aas) == 0 {
         bprint!(PRT_MESSAGE, "BotFuncBobStartEnd: no entity with model %d\n", modelnum);
         VectorSet(start, 0.0, 0.0, 0.0);
         VectorSet(end, 0.0, 0.0, 0.0);
         return;
     }
-    AAS_BSPModelMinsMaxsOrigin(modelnum, angles.as_mut_ptr(), mins.as_mut_ptr(), maxs.as_mut_ptr(), null_mut());
-    VectorAdd(mins.as_ptr(), maxs.as_ptr(), mid.as_mut_ptr());
-    VectorScale_d(mid.as_ptr(), 0.5, mid.as_mut_ptr());
-    VectorCopy(mid.as_ptr(), start);
-    VectorCopy(mid.as_ptr(), end);
-    let spawnflags = (*reach).facenum >> 16;
-    let mut num0 = (*reach).edgenum >> 16;
+    AAS_BSPModelMinsMaxsOrigin(modelnum, &angles, &mut mins, &mut maxs, None);
+    VectorAdd(&mins, &maxs, &mut mid);
+    let m = mid;
+    VectorScale_d(&m, 0.5, &mut mid);
+    VectorCopy(&mid, start);
+    VectorCopy(&mid, end);
+    let spawnflags = reach.facenum >> 16;
+    let mut num0 = reach.edgenum >> 16;
     if num0 > 0x00007FFF {
         num0 = (num0 as u32 | 0xFFFF0000) as c_int;
     }
-    let mut num1 = (*reach).edgenum & 0x0000FFFF;
+    let mut num1 = reach.edgenum & 0x0000FFFF;
     if num1 > 0x00007FFF {
         num1 = (num1 as u32 | 0xFFFF0000) as c_int;
     }
     if spawnflags & 1 != 0 {
-        *start = num0 as f32;
-        *end = num1 as f32;
+        start[0] = num0 as f32;
+        end[0] = num1 as f32;
         //
-        *origin += mid[0];
-        *origin.add(1) = mid[1];
-        *origin.add(2) = mid[2];
+        origin[0] += mid[0];
+        origin[1] = mid[1];
+        origin[2] = mid[2];
     } else if spawnflags & 2 != 0 {
-        *start.add(1) = num0 as f32;
-        *end.add(1) = num1 as f32;
+        start[1] = num0 as f32;
+        end[1] = num1 as f32;
         //
-        *origin = mid[0];
-        *origin.add(1) += mid[1];
-        *origin.add(2) = mid[2];
+        origin[0] = mid[0];
+        origin[1] += mid[1];
+        origin[2] = mid[2];
     } else {
-        *start.add(2) = num0 as f32;
-        *end.add(2) = num1 as f32;
+        start[2] = num0 as f32;
+        end[2] = num1 as f32;
         //
-        *origin = mid[0];
-        *origin.add(1) = mid[1];
-        *origin.add(2) += mid[2];
+        origin[0] = mid[0];
+        origin[1] = mid[1];
+        origin[2] += mid[2];
     }
 }
 
-pub(crate) unsafe fn BotTravel_FuncBobbing(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotTravel_FuncBobbing(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut dir: vec3_t = [0.0; 3];
     let mut dir1: vec3_t = [0.0; 3];
@@ -2087,27 +1995,27 @@ pub(crate) unsafe fn BotTravel_FuncBobbing(
     let mut result = new_result();
 
     //
-    BotFuncBobStartEnd(reach, bob_start.as_mut_ptr(), bob_end.as_mut_ptr(), bob_origin.as_mut_ptr());
+    BotFuncBobStartEnd(reach, &mut bob_start, &mut bob_end, &mut bob_origin, bl);
     //if standing ontop of the func_bobbing
-    if BotOnMover((*ms).origin.as_mut_ptr(), (*ms).entitynum, reach) != 0 {
+    if BotOnMover(&mut ms.origin, ms.entitynum, reach, bl) != 0 {
         //if near end point of reachability
-        VectorSubtract(bob_origin.as_ptr(), bob_end.as_ptr(), dir.as_mut_ptr());
-        if VectorLength(dir.as_ptr()) < 24.0 {
+        VectorSubtract(&bob_origin, &bob_end, &mut dir);
+        if VectorLength(&dir) < 24.0 {
             //move to the end point
-            VectorSubtract((*reach).end.as_ptr(), (*ms).origin.as_ptr(), hordir.as_mut_ptr());
+            VectorSubtract(&reach.end, &ms.origin, &mut hordir);
             hordir[2] = 0.0;
-            VectorNormalize(hordir.as_mut_ptr());
-            if BotCheckBarrierJump(ms, hordir.as_mut_ptr(), 100.0, moveai) == 0 {
-                EA_Move((*ms).client, hordir.as_mut_ptr(), 400.0);
+            VectorNormalize(&mut hordir);
+            if BotCheckBarrierJump(ms, &mut hordir, 100.0, bl) == 0 {
+                EA_Move(ms.client, &mut hordir, 400.0, &mut bl.ea);
             }
-            VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+            VectorCopy(&hordir, &mut result.movedir);
         }
         //if not really close to the center of the elevator
         else {
-            MoverBottomCenter(reach, bottomcenter.as_mut_ptr());
-            VectorSubtract(bottomcenter.as_ptr(), (*ms).origin.as_ptr(), hordir.as_mut_ptr());
+            MoverBottomCenter(reach, &mut bottomcenter, bl);
+            VectorSubtract(&bottomcenter, &ms.origin, &mut hordir);
             hordir[2] = 0.0;
-            let mut dist = VectorNormalize(hordir.as_mut_ptr());
+            let mut dist = VectorNormalize(&mut hordir);
             //
             if dist > 10.0 {
                 //move to the center of the plat
@@ -2116,62 +2024,57 @@ pub(crate) unsafe fn BotTravel_FuncBobbing(
                 }
                 let speed = 400.0 - (400.0 - 4.0 * dist);
                 //
-                EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
-                VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+                EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
+                VectorCopy(&hordir, &mut result.movedir);
             }
         }
     } else {
         //if very near the reachability end
-        VectorSubtract((*reach).end.as_ptr(), (*ms).origin.as_ptr(), dir.as_mut_ptr());
-        let mut dist = VectorLength(dir.as_ptr());
+        VectorSubtract(&reach.end, &ms.origin, &mut dir);
+        let mut dist = VectorLength(&dir);
         if dist < 64.0 {
             if dist > 60.0 {
                 dist = 60.0;
             }
             let speed = 360.0 - (360.0 - 6.0 * dist);
             //if swimming or no barrier jump
-            if ((*ms).moveflags & MFL_SWIMMING != 0 || BotCheckBarrierJump(ms, dir.as_mut_ptr(), 50.0, moveai) == 0)
-                && speed > 5.0
-            {
-                EA_Move((*ms).client, dir.as_mut_ptr(), speed);
+            if (ms.moveflags & MFL_SWIMMING != 0 || BotCheckBarrierJump(ms, &mut dir, 50.0, bl) == 0) && speed > 5.0 {
+                EA_Move(ms.client, &mut dir, speed, &mut bl.ea);
             }
-            VectorCopy(dir.as_ptr(), result.movedir.as_mut_ptr());
+            VectorCopy(&dir, &mut result.movedir);
             //
-            if (*ms).moveflags & MFL_SWIMMING != 0 {
+            if ms.moveflags & MFL_SWIMMING != 0 {
                 result.flags |= MOVERESULT_SWIMVIEW;
             }
             //stop using this reachability
-            (*ms).reachability_time = 0.0;
+            ms.reachability_time = 0.0;
             return result;
         }
         //get direction and distance to reachability start
-        VectorSubtract((*reach).start.as_ptr(), (*ms).origin.as_ptr(), dir1.as_mut_ptr());
-        if (*ms).moveflags & MFL_SWIMMING == 0 {
+        VectorSubtract(&reach.start, &ms.origin, &mut dir1);
+        if ms.moveflags & MFL_SWIMMING == 0 {
             dir1[2] = 0.0;
         }
-        let dist1 = VectorNormalize(dir1.as_mut_ptr());
+        let dist1 = VectorNormalize(&mut dir1);
         //if func_bobbing is Not it's start position
-        VectorSubtract(bob_origin.as_ptr(), bob_start.as_ptr(), dir.as_mut_ptr());
-        if VectorLength(dir.as_ptr()) > 16.0 {
+        VectorSubtract(&bob_origin, &bob_start, &mut dir);
+        if VectorLength(&dir) > 16.0 {
             dist = dist1;
-            VectorCopy(dir1.as_ptr(), dir.as_mut_ptr());
+            VectorCopy(&dir1, &mut dir);
             //
-            BotCheckBlocked(ms, dir.as_mut_ptr(), qfalse, &mut result, moveai);
+            BotCheckBlocked(ms, &mut dir, qfalse, &mut result, bl);
             //
             if dist > 60.0 {
                 dist = 60.0;
             }
             let speed = 360.0 - (360.0 - 6.0 * dist);
             //
-            if (*ms).moveflags & MFL_SWIMMING == 0
-                && BotCheckBarrierJump(ms, dir.as_mut_ptr(), 50.0, moveai) == 0
-                && speed > 5.0
-            {
-                EA_Move((*ms).client, dir.as_mut_ptr(), speed);
+            if ms.moveflags & MFL_SWIMMING == 0 && BotCheckBarrierJump(ms, &mut dir, 50.0, bl) == 0 && speed > 5.0 {
+                EA_Move(ms.client, &mut dir, speed, &mut bl.ea);
             }
-            VectorCopy(dir.as_ptr(), result.movedir.as_mut_ptr());
+            VectorCopy(&dir, &mut result.movedir);
             //
-            if (*ms).moveflags & MFL_SWIMMING != 0 {
+            if ms.moveflags & MFL_SWIMMING != 0 {
                 result.flags |= MOVERESULT_SWIMVIEW;
             }
             //this isn't a failure... just wait till the func_bobbing arrives
@@ -2180,46 +2083,47 @@ pub(crate) unsafe fn BotTravel_FuncBobbing(
             return result;
         }
         //get direction and distance to func_bob bottom center
-        MoverBottomCenter(reach, bottomcenter.as_mut_ptr());
-        VectorSubtract(bottomcenter.as_ptr(), (*ms).origin.as_ptr(), dir2.as_mut_ptr());
-        if (*ms).moveflags & MFL_SWIMMING == 0 {
+        MoverBottomCenter(reach, &mut bottomcenter, bl);
+        VectorSubtract(&bottomcenter, &ms.origin, &mut dir2);
+        if ms.moveflags & MFL_SWIMMING == 0 {
             dir2[2] = 0.0;
         }
-        let dist2 = VectorNormalize(dir2.as_mut_ptr());
+        let dist2 = VectorNormalize(&mut dir2);
         //if very close to the reachability start or
         //closer to the elevator center or
         //between reachability start and func_bobbing center
-        if dist1 < 20.0 || dist2 < dist1 || DotProduct(dir1.as_ptr(), dir2.as_ptr()) < 0.0 {
+        if dist1 < 20.0 || dist2 < dist1 || DotProduct(&dir1, &dir2) < 0.0 {
             dist = dist2;
-            VectorCopy(dir2.as_ptr(), dir.as_mut_ptr());
+            VectorCopy(&dir2, &mut dir);
         } else {
             //closer to the reachability start
             dist = dist1;
-            VectorCopy(dir1.as_ptr(), dir.as_mut_ptr());
+            VectorCopy(&dir1, &mut dir);
         }
         //
-        BotCheckBlocked(ms, dir.as_mut_ptr(), qfalse, &mut result, moveai);
+        BotCheckBlocked(ms, &mut dir, qfalse, &mut result, bl);
         //
         if dist > 60.0 {
             dist = 60.0;
         }
         let speed = 400.0 - (400.0 - 6.0 * dist);
         //
-        if (*ms).moveflags & MFL_SWIMMING == 0 && BotCheckBarrierJump(ms, dir.as_mut_ptr(), 50.0, moveai) == 0 {
-            EA_Move((*ms).client, dir.as_mut_ptr(), speed);
+        if ms.moveflags & MFL_SWIMMING == 0 && BotCheckBarrierJump(ms, &mut dir, 50.0, bl) == 0 {
+            EA_Move(ms.client, &mut dir, speed, &mut bl.ea);
         }
-        VectorCopy(dir.as_ptr(), result.movedir.as_mut_ptr());
+        VectorCopy(&dir, &mut result.movedir);
         //
-        if (*ms).moveflags & MFL_SWIMMING != 0 {
+        if ms.moveflags & MFL_SWIMMING != 0 {
             result.flags |= MOVERESULT_SWIMVIEW;
         }
     }
     result
 }
 
-pub(crate) unsafe fn BotFinishTravel_FuncBobbing(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
+pub(crate) fn BotFinishTravel_FuncBobbing(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut bob_origin: vec3_t = [0.0; 3];
     let mut bob_start: vec3_t = [0.0; 3];
@@ -2230,17 +2134,17 @@ pub(crate) unsafe fn BotFinishTravel_FuncBobbing(
     let mut result = new_result();
 
     //
-    BotFuncBobStartEnd(reach, bob_start.as_mut_ptr(), bob_end.as_mut_ptr(), bob_origin.as_mut_ptr());
+    BotFuncBobStartEnd(reach, &mut bob_start, &mut bob_end, &mut bob_origin, bl);
     //
-    VectorSubtract(bob_origin.as_ptr(), bob_end.as_ptr(), dir.as_mut_ptr());
-    let mut dist = VectorLength(dir.as_ptr());
+    VectorSubtract(&bob_origin, &bob_end, &mut dir);
+    let mut dist = VectorLength(&dir);
     //if the func_bobbing is near the end
     if dist < 16.0 {
-        VectorSubtract((*reach).end.as_ptr(), (*ms).origin.as_ptr(), hordir.as_mut_ptr());
-        if (*ms).moveflags & MFL_SWIMMING == 0 {
+        VectorSubtract(&reach.end, &ms.origin, &mut hordir);
+        if ms.moveflags & MFL_SWIMMING == 0 {
             hordir[2] = 0.0;
         }
-        dist = VectorNormalize(hordir.as_mut_ptr());
+        dist = VectorNormalize(&mut hordir);
         //
         if dist > 60.0 {
             dist = 60.0;
@@ -2249,20 +2153,20 @@ pub(crate) unsafe fn BotFinishTravel_FuncBobbing(
         //
         // `dir`, the bobber's offset, as the C (see the module doc)
         if speed > 5.0 {
-            EA_Move((*ms).client, dir.as_mut_ptr(), speed);
+            EA_Move(ms.client, &mut dir, speed, &mut bl.ea);
         }
-        VectorCopy(dir.as_ptr(), result.movedir.as_mut_ptr());
+        VectorCopy(&dir, &mut result.movedir);
         //
-        if (*ms).moveflags & MFL_SWIMMING != 0 {
+        if ms.moveflags & MFL_SWIMMING != 0 {
             result.flags |= MOVERESULT_SWIMVIEW;
         }
     } else {
-        MoverBottomCenter(reach, bottomcenter.as_mut_ptr());
-        VectorSubtract(bottomcenter.as_ptr(), (*ms).origin.as_ptr(), hordir.as_mut_ptr());
-        if (*ms).moveflags & MFL_SWIMMING == 0 {
+        MoverBottomCenter(reach, &mut bottomcenter, bl);
+        VectorSubtract(&bottomcenter, &ms.origin, &mut hordir);
+        if ms.moveflags & MFL_SWIMMING == 0 {
             hordir[2] = 0.0;
         }
-        dist = VectorNormalize(hordir.as_mut_ptr());
+        dist = VectorNormalize(&mut hordir);
         //
         if dist > 5.0 {
             //move to the center of the plat
@@ -2271,8 +2175,8 @@ pub(crate) unsafe fn BotFinishTravel_FuncBobbing(
             }
             let speed = 400.0 - (400.0 - 4.0 * dist);
             //
-            EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
-            VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+            EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
+            VectorCopy(&hordir, &mut result.movedir);
         }
     }
     result
@@ -2281,53 +2185,49 @@ pub(crate) unsafe fn BotFinishTravel_FuncBobbing(
 // 0  no valid grapple hook visible
 // 1  the grapple hook is still flying
 // 2  the grapple hooked into a wall
-pub(crate) unsafe fn GrappleState(
-    ms: *mut bot_movestate_t,
-    _reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
-) -> c_int {
-    let mut entinfo: aas_entityinfo_t = zeroed();
+pub(crate) fn GrappleState(ms: &mut bot_movestate_t, _reach: &aas_reachability_t, bl: &mut BotLibState) -> c_int {
+    let mut entinfo: aas_entityinfo_t = Default::default();
 
     //if the grapple hook is pulling
-    if (*ms).moveflags & MFL_GRAPPLEPULL != 0 {
+    if ms.moveflags & MFL_GRAPPLEPULL != 0 {
         return 2;
     }
     //check for a visible grapple missile entity
     //or visible grapple entity
-    let mut i = AAS_NextEntity(0);
+    let mut i = AAS_NextEntity(0, &mut bl.aas);
     while i != 0 {
-        if AAS_EntityType(i) == c_ftoi(lv(moveai.entitytypemissile)) {
-            AAS_EntityInfo(i, &mut entinfo);
-            if entinfo.weapon == c_ftoi(lv(moveai.weapindex_grapple)) {
+        if AAS_EntityType(i, &mut bl.aas) == c_ftoi(bl.mv.entitytypemissile.value()) {
+            AAS_EntityInfo(i, &mut entinfo, &mut bl.aas);
+            if entinfo.weapon == c_ftoi(bl.mv.weapindex_grapple.value()) {
                 return 1;
             }
         }
-        i = AAS_NextEntity(i);
+        i = AAS_NextEntity(i, &mut bl.aas);
     }
     //no valid grapple at all
     0
 }
 
-pub(crate) unsafe fn BotResetGrapple(ms: *mut bot_movestate_t, moveai: &mut MoveState) {
-    let mut reach: aas_reachability_t = zeroed();
+pub(crate) fn BotResetGrapple(ms: &mut bot_movestate_t, bl: &mut BotLibState) {
+    let mut reach: aas_reachability_t = Default::default();
 
-    AAS_ReachabilityFromNum((*ms).lastreachnum, &mut reach);
+    AAS_ReachabilityFromNum(ms.lastreachnum, &mut reach, &mut bl.aas);
     //if not using the grapple hook reachability anymore
     if (reach.traveltype & TRAVELTYPE_MASK) != TRAVEL_GRAPPLEHOOK
-        && ((*ms).moveflags & MFL_ACTIVEGRAPPLE != 0 || (*ms).grapplevisible_time != 0.0)
+        && (ms.moveflags & MFL_ACTIVEGRAPPLE != 0 || ms.grapplevisible_time != 0.0)
     {
-        if lv(moveai.offhandgrapple) != 0.0 {
-            EA_Command((*ms).client, (*moveai.cmd_grappleoff).string);
+        if bl.mv.offhandgrapple.value() != 0.0 {
+            EA_Command(ms.client, &bl.mv.cmd_grappleoff.string());
         }
-        (*ms).moveflags &= !MFL_ACTIVEGRAPPLE;
-        (*ms).grapplevisible_time = 0.0;
+        ms.moveflags &= !MFL_ACTIVEGRAPPLE;
+        ms.grapplevisible_time = 0.0;
     }
 }
 
-pub(crate) unsafe fn BotTravel_Grapple(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotTravel_Grapple(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut dir: vec3_t = [0.0; 3];
     let mut viewdir: vec3_t = [0.0; 3];
@@ -2335,114 +2235,107 @@ pub(crate) unsafe fn BotTravel_Grapple(
     let mut result = new_result();
 
     //
-    if (*ms).moveflags & MFL_GRAPPLERESET != 0 {
-        if lv(moveai.offhandgrapple) != 0.0 {
-            EA_Command((*ms).client, (*moveai.cmd_grappleoff).string);
+    if ms.moveflags & MFL_GRAPPLERESET != 0 {
+        if bl.mv.offhandgrapple.value() != 0.0 {
+            EA_Command(ms.client, &bl.mv.cmd_grappleoff.string());
         }
-        (*ms).moveflags &= !MFL_ACTIVEGRAPPLE;
+        ms.moveflags &= !MFL_ACTIVEGRAPPLE;
         return result;
     }
     //
-    if c_ftoi(lv(moveai.offhandgrapple)) == 0 {
-        result.weapon = c_ftoi(lv(moveai.weapindex_grapple));
+    if c_ftoi(bl.mv.offhandgrapple.value()) == 0 {
+        result.weapon = c_ftoi(bl.mv.weapindex_grapple.value());
         result.flags |= MOVERESULT_MOVEMENTWEAPON;
     }
     //
-    if (*ms).moveflags & MFL_ACTIVEGRAPPLE != 0 {
+    if ms.moveflags & MFL_ACTIVEGRAPPLE != 0 {
         //
-        let state = GrappleState(ms, reach, moveai);
+        let state = GrappleState(ms, reach, bl);
         //
-        VectorSubtract((*reach).end.as_ptr(), (*ms).origin.as_ptr(), dir.as_mut_ptr());
+        VectorSubtract(&reach.end, &ms.origin, &mut dir);
         dir[2] = 0.0;
-        let dist = VectorLength(dir.as_ptr());
+        let dist = VectorLength(&dir);
         //if very close to the grapple end or the grappled is hooked and
         //the bot doesn't get any closer
         if state != 0 && dist < 48.0 {
-            if (*ms).lastgrappledist - dist < 1.0 {
-                if lv(moveai.offhandgrapple) != 0.0 {
-                    EA_Command((*ms).client, (*moveai.cmd_grappleoff).string);
+            if ms.lastgrappledist - dist < 1.0 {
+                if bl.mv.offhandgrapple.value() != 0.0 {
+                    EA_Command(ms.client, &bl.mv.cmd_grappleoff.string());
                 }
-                (*ms).moveflags &= !MFL_ACTIVEGRAPPLE;
-                (*ms).moveflags |= MFL_GRAPPLERESET;
-                (*ms).reachability_time = 0.0; //end the reachability
+                ms.moveflags &= !MFL_ACTIVEGRAPPLE;
+                ms.moveflags |= MFL_GRAPPLERESET;
+                ms.reachability_time = 0.0; //end the reachability
                 return result;
             }
         }
         //if no valid grapple at all, or the grapple hooked and the bot
         //isn't moving anymore
-        else if state == 0 || (state == 2 && dist > (*ms).lastgrappledist - 2.0) {
-            if ((*ms).grapplevisible_time as f64) < AAS_Time() as f64 - 0.4 {
-                if lv(moveai.offhandgrapple) != 0.0 {
-                    EA_Command((*ms).client, (*moveai.cmd_grappleoff).string);
+        else if state == 0 || (state == 2 && dist > ms.lastgrappledist - 2.0) {
+            if (ms.grapplevisible_time as f64) < AAS_Time(&mut bl.aas) as f64 - 0.4 {
+                if bl.mv.offhandgrapple.value() != 0.0 {
+                    EA_Command(ms.client, &bl.mv.cmd_grappleoff.string());
                 }
-                (*ms).moveflags &= !MFL_ACTIVEGRAPPLE;
-                (*ms).moveflags |= MFL_GRAPPLERESET;
-                (*ms).reachability_time = 0.0; //end the reachability
+                ms.moveflags &= !MFL_ACTIVEGRAPPLE;
+                ms.moveflags |= MFL_GRAPPLERESET;
+                ms.reachability_time = 0.0; //end the reachability
                 return result;
             }
         } else {
-            (*ms).grapplevisible_time = AAS_Time();
+            ms.grapplevisible_time = AAS_Time(&mut bl.aas);
         }
         //
-        if c_ftoi(lv(moveai.offhandgrapple)) == 0 {
-            EA_Attack((*ms).client);
+        if c_ftoi(bl.mv.offhandgrapple.value()) == 0 {
+            EA_Attack(ms.client, &mut bl.ea);
         }
         //remember the current grapple distance
-        (*ms).lastgrappledist = dist;
+        ms.lastgrappledist = dist;
     } else {
         //
-        (*ms).grapplevisible_time = AAS_Time();
+        ms.grapplevisible_time = AAS_Time(&mut bl.aas);
         //
-        VectorSubtract((*reach).start.as_ptr(), (*ms).origin.as_ptr(), dir.as_mut_ptr());
-        if (*ms).moveflags & MFL_SWIMMING == 0 {
+        VectorSubtract(&reach.start, &ms.origin, &mut dir);
+        if ms.moveflags & MFL_SWIMMING == 0 {
             dir[2] = 0.0;
         }
-        VectorAdd((*ms).origin.as_ptr(), (*ms).viewoffset.as_ptr(), org.as_mut_ptr());
-        VectorSubtract((*reach).end.as_ptr(), org.as_ptr(), viewdir.as_mut_ptr());
+        VectorAdd(&ms.origin, &ms.viewoffset, &mut org);
+        VectorSubtract(&reach.end, &org, &mut viewdir);
         //
-        let dist = VectorNormalize(dir.as_mut_ptr());
-        vectoangles(viewdir.as_ptr(), result.ideal_viewangles.as_mut_ptr());
+        let dist = VectorNormalize(&mut dir);
+        vectoangles(&viewdir, &mut result.ideal_viewangles);
         result.flags |= MOVERESULT_MOVEMENTVIEW;
         //
         if dist < 5.0
-            && (AngleDiff(result.ideal_viewangles[0], (*ms).viewangles[0]) as f64).abs() < 2.0
-            && (AngleDiff(result.ideal_viewangles[1], (*ms).viewangles[1]) as f64).abs() < 2.0
+            && (AngleDiff(result.ideal_viewangles[0], ms.viewangles[0]) as f64).abs() < 2.0
+            && (AngleDiff(result.ideal_viewangles[1], ms.viewangles[1]) as f64).abs() < 2.0
         {
             //check if the grapple missile path is clear
-            VectorAdd((*ms).origin.as_ptr(), (*ms).viewoffset.as_ptr(), org.as_mut_ptr());
-            let trace = AAS_Trace(
-                org.as_mut_ptr(),
-                null_mut(),
-                null_mut(),
-                (*reach).end.as_mut_ptr(),
-                (*ms).entitynum,
-                CONTENTS_SOLID,
-            );
-            VectorSubtract((*reach).end.as_ptr(), trace.endpos.as_ptr(), dir.as_mut_ptr());
-            if VectorLength(dir.as_ptr()) > 16.0 {
+            VectorAdd(&ms.origin, &ms.viewoffset, &mut org);
+            let trace = AAS_Trace(&org, &ZERO3, &ZERO3, &reach.end, ms.entitynum, CONTENTS_SOLID);
+            VectorSubtract(&reach.end, &trace.endpos, &mut dir);
+            if VectorLength(&dir) > 16.0 {
                 result.failure = qtrue;
                 return result;
             }
             //activate the grapple
-            if lv(moveai.offhandgrapple) != 0.0 {
-                EA_Command((*ms).client, (*moveai.cmd_grappleon).string);
+            if bl.mv.offhandgrapple.value() != 0.0 {
+                EA_Command(ms.client, &bl.mv.cmd_grappleon.string());
             } else {
-                EA_Attack((*ms).client);
+                EA_Attack(ms.client, &mut bl.ea);
             }
-            (*ms).moveflags |= MFL_ACTIVEGRAPPLE;
-            (*ms).lastgrappledist = 999999.0;
+            ms.moveflags |= MFL_ACTIVEGRAPPLE;
+            ms.lastgrappledist = 999999.0;
         } else {
             let speed = if dist < 70.0 { 300.0 - (300.0 - 4.0 * dist) } else { 400.0 };
             //
-            BotCheckBlocked(ms, dir.as_mut_ptr(), qtrue, &mut result, moveai);
+            BotCheckBlocked(ms, &mut dir, qtrue, &mut result, bl);
             //elemantary action move in direction
-            EA_Move((*ms).client, dir.as_mut_ptr(), speed);
-            VectorCopy(dir.as_ptr(), result.movedir.as_mut_ptr());
+            EA_Move(ms.client, &mut dir, speed, &mut bl.ea);
+            VectorCopy(&dir, &mut result.movedir);
         }
         //if in another area before actually grappling
-        let areanum = AAS_PointAreaNum((*ms).origin.as_mut_ptr());
-        if areanum != 0 && areanum != (*ms).reachareanum {
-            (*ms).reachability_time = 0.0;
+        let areanum = AAS_PointAreaNum(&mut ms.origin, &mut bl.aas);
+        if areanum != 0 && areanum != ms.reachareanum {
+            ms.reachability_time = 0.0;
         }
     }
     result
@@ -2450,179 +2343,164 @@ pub(crate) unsafe fn BotTravel_Grapple(
 
 /// BotTravel_RocketJump and BotTravel_BFGJump, the same but for the
 /// weapon and for the rocket jump's view angles set before the test.
-unsafe fn weapon_jump(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    weapindex: *mut libvar_t,
+fn weapon_jump(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    weapindex: LibVarRef,
     rocket: bool,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut hordir: vec3_t = [0.0; 3];
     let mut result = new_result();
 
     //
-    hordir[0] = (*reach).start[0] - (*ms).origin[0];
-    hordir[1] = (*reach).start[1] - (*ms).origin[1];
+    hordir[0] = reach.start[0] - ms.origin[0];
+    hordir[1] = reach.start[1] - ms.origin[1];
     hordir[2] = 0.0;
     //
-    let mut dist = VectorNormalize(hordir.as_mut_ptr());
+    let mut dist = VectorNormalize(&mut hordir);
     if rocket {
         //look in the movement direction
-        vectoangles(hordir.as_ptr(), result.ideal_viewangles.as_mut_ptr());
+        vectoangles(&hordir, &mut result.ideal_viewangles);
         //look straight down
         result.ideal_viewangles[PITCH] = 90.0;
     }
     //
     if dist < 5.0
-        && (AngleDiff(result.ideal_viewangles[0], (*ms).viewangles[0]) as f64).abs() < 5.0
-        && (AngleDiff(result.ideal_viewangles[1], (*ms).viewangles[1]) as f64).abs() < 5.0
+        && (AngleDiff(result.ideal_viewangles[0], ms.viewangles[0]) as f64).abs() < 5.0
+        && (AngleDiff(result.ideal_viewangles[1], ms.viewangles[1]) as f64).abs() < 5.0
     {
-        hordir[0] = (*reach).end[0] - (*ms).origin[0];
-        hordir[1] = (*reach).end[1] - (*ms).origin[1];
+        hordir[0] = reach.end[0] - ms.origin[0];
+        hordir[1] = reach.end[1] - ms.origin[1];
         hordir[2] = 0.0;
-        VectorNormalize(hordir.as_mut_ptr());
+        VectorNormalize(&mut hordir);
         //elemantary action jump
-        EA_Jump((*ms).client);
-        EA_Attack((*ms).client);
-        EA_Move((*ms).client, hordir.as_mut_ptr(), 800.0);
+        EA_Jump(ms.client, &mut bl.ea);
+        EA_Attack(ms.client, &mut bl.ea);
+        EA_Move(ms.client, &mut hordir, 800.0, &mut bl.ea);
         //
-        (*ms).jumpreach = (*ms).lastreachnum;
+        ms.jumpreach = ms.lastreachnum;
     } else {
         if dist > 80.0 {
             dist = 80.0;
         }
         let speed = 400.0 - (400.0 - 5.0 * dist);
-        EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
+        EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
     }
     //look in the movement direction
-    vectoangles(hordir.as_ptr(), result.ideal_viewangles.as_mut_ptr());
+    vectoangles(&hordir, &mut result.ideal_viewangles);
     //look straight down
     result.ideal_viewangles[PITCH] = 90.0;
     //set the view angles directly
-    EA_View((*ms).client, result.ideal_viewangles.as_mut_ptr());
+    EA_View(ms.client, &mut result.ideal_viewangles, &mut bl.ea);
     //view is important for the movment
     result.flags |= MOVERESULT_MOVEMENTVIEWSET;
     //select the rocket launcher
-    EA_SelectWeapon((*ms).client, c_ftoi(lv(weapindex)));
+    EA_SelectWeapon(ms.client, c_ftoi(weapindex.value()), &mut bl.ea);
     //weapon is used for movement
-    result.weapon = c_ftoi(lv(weapindex));
+    result.weapon = c_ftoi(weapindex.value());
     result.flags |= MOVERESULT_MOVEMENTWEAPON;
     //
-    VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+    VectorCopy(&hordir, &mut result.movedir);
     //
     result
 }
 
-pub(crate) unsafe fn BotTravel_RocketJump(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotTravel_RocketJump(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
-    weapon_jump(ms, reach, moveai.weapindex_rocketlauncher, true)
+    weapon_jump(ms, reach, bl.mv.weapindex_rocketlauncher, true, bl)
 }
 
 /// Tests the view angles before setting them (zero, see the module doc).
-pub(crate) unsafe fn BotTravel_BFGJump(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotTravel_BFGJump(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
-    weapon_jump(ms, reach, moveai.weapindex_bfg10k, false)
+    weapon_jump(ms, reach, bl.mv.weapindex_bfg10k, false, bl)
 }
 
-pub(crate) unsafe fn BotFinishTravel_WeaponJump(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotFinishTravel_WeaponJump(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut hordir: vec3_t = [0.0; 3];
     let mut speed: f32 = 0.0;
     let mut result = new_result();
 
     //if not jumped yet
-    if (*ms).jumpreach == 0 {
+    if ms.jumpreach == 0 {
         return result;
     }
     //
-    if BotAirControl(
-        (*ms).origin.as_mut_ptr(),
-        (*ms).velocity.as_mut_ptr(),
-        (*reach).end.as_mut_ptr(),
-        hordir.as_mut_ptr(),
-        &mut speed,
-        moveai,
-    ) == 0
-    {
+    if BotAirControl(&mut ms.origin, &mut ms.velocity, &reach.end, &mut hordir, &mut speed, bl) == 0 {
         //go straight to the reachability end
-        VectorSubtract((*reach).end.as_ptr(), (*ms).origin.as_ptr(), hordir.as_mut_ptr());
+        VectorSubtract(&reach.end, &ms.origin, &mut hordir);
         hordir[2] = 0.0;
-        VectorNormalize(hordir.as_mut_ptr());
+        VectorNormalize(&mut hordir);
         speed = 400.0;
     }
     //
-    EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
-    VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+    EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
+    VectorCopy(&hordir, &mut result.movedir);
     //
     result
 }
 
-pub(crate) unsafe fn BotTravel_JumpPad(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotTravel_JumpPad(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut hordir: vec3_t = [0.0; 3];
     let mut result = new_result();
 
     //first walk straight to the reachability start
-    hordir[0] = (*reach).start[0] - (*ms).origin[0];
-    hordir[1] = (*reach).start[1] - (*ms).origin[1];
+    hordir[0] = reach.start[0] - ms.origin[0];
+    hordir[1] = reach.start[1] - ms.origin[1];
     hordir[2] = 0.0;
-    VectorNormalize(hordir.as_mut_ptr());
+    VectorNormalize(&mut hordir);
     //
-    BotCheckBlocked(ms, hordir.as_mut_ptr(), qtrue, &mut result, moveai);
+    BotCheckBlocked(ms, &mut hordir, qtrue, &mut result, bl);
     let speed: f32 = 400.0;
     //elemantary action move in direction
-    EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
-    VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+    EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
+    VectorCopy(&hordir, &mut result.movedir);
     //
     result
 }
 
-pub(crate) unsafe fn BotFinishTravel_JumpPad(
-    ms: *mut bot_movestate_t,
-    reach: *mut aas_reachability_t,
-    moveai: &mut MoveState,
+pub(crate) fn BotFinishTravel_JumpPad(
+    ms: &mut bot_movestate_t,
+    reach: &aas_reachability_t,
+    bl: &mut BotLibState,
 ) -> bot_moveresult_t {
     let mut hordir: vec3_t = [0.0; 3];
     let mut speed: f32 = 0.0;
     let mut result = new_result();
 
-    if BotAirControl(
-        (*ms).origin.as_mut_ptr(),
-        (*ms).velocity.as_mut_ptr(),
-        (*reach).end.as_mut_ptr(),
-        hordir.as_mut_ptr(),
-        &mut speed,
-        moveai,
-    ) == 0
-    {
-        hordir[0] = (*reach).end[0] - (*ms).origin[0];
-        hordir[1] = (*reach).end[1] - (*ms).origin[1];
+    if BotAirControl(&mut ms.origin, &mut ms.velocity, &reach.end, &mut hordir, &mut speed, bl) == 0 {
+        hordir[0] = reach.end[0] - ms.origin[0];
+        hordir[1] = reach.end[1] - ms.origin[1];
         hordir[2] = 0.0;
-        VectorNormalize(hordir.as_mut_ptr());
+        VectorNormalize(&mut hordir);
         speed = 400.0;
     }
-    BotCheckBlocked(ms, hordir.as_mut_ptr(), qtrue, &mut result, moveai);
+    BotCheckBlocked(ms, &mut hordir, qtrue, &mut result, bl);
     //elemantary action move in direction
-    EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
-    VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
+    EA_Move(ms.client, &mut hordir, speed, &mut bl.ea);
+    VectorCopy(&hordir, &mut result.movedir);
     //
     result
 }
 
 // time before the reachability times out
-pub(crate) unsafe fn BotReachabilityTime(reach: *mut aas_reachability_t) -> c_int {
-    match (*reach).traveltype & TRAVELTYPE_MASK {
+pub(crate) fn BotReachabilityTime(reach: &aas_reachability_t) -> c_int {
+    match reach.traveltype & TRAVELTYPE_MASK {
         TRAVEL_WALK => 5,
         TRAVEL_CROUCH => 5,
         TRAVEL_BARRIERJUMP => 5,
@@ -2639,32 +2517,28 @@ pub(crate) unsafe fn BotReachabilityTime(reach: *mut aas_reachability_t) -> c_in
         TRAVEL_JUMPPAD => 10,
         TRAVEL_FUNCBOB => 10,
         _ => {
-            bprint!(PRT_ERROR, "travel type %d not implemented yet\n", (*reach).traveltype);
+            bprint!(PRT_ERROR, "travel type %d not implemented yet\n", reach.traveltype);
             8
         }
     }
 }
 
-pub(crate) unsafe fn BotMoveInGoalArea(
-    ms: *mut bot_movestate_t,
-    goal: *mut bot_goal_t,
-    moveai: &mut MoveState,
-) -> bot_moveresult_t {
+pub(crate) fn BotMoveInGoalArea(ms: &mut bot_movestate_t, goal: &bot_goal_t, bl: &mut BotLibState) -> bot_moveresult_t {
     let mut dir: vec3_t = [0.0; 3];
     let mut result = new_result();
 
     //walk straight to the goal origin
-    dir[0] = (*goal).origin[0] - (*ms).origin[0];
-    dir[1] = (*goal).origin[1] - (*ms).origin[1];
-    if (*ms).moveflags & MFL_SWIMMING != 0 {
-        dir[2] = (*goal).origin[2] - (*ms).origin[2];
+    dir[0] = goal.origin[0] - ms.origin[0];
+    dir[1] = goal.origin[1] - ms.origin[1];
+    if ms.moveflags & MFL_SWIMMING != 0 {
+        dir[2] = goal.origin[2] - ms.origin[2];
         result.traveltype = TRAVEL_SWIM;
     } else {
         dir[2] = 0.0;
         result.traveltype = TRAVEL_WALK;
     }
     //
-    let mut dist = VectorNormalize(dir.as_mut_ptr());
+    let mut dist = VectorNormalize(&mut dir);
     if dist > 100.0 {
         dist = 100.0;
     }
@@ -2673,168 +2547,171 @@ pub(crate) unsafe fn BotMoveInGoalArea(
         speed = 0.0;
     }
     //
-    BotCheckBlocked(ms, dir.as_mut_ptr(), qtrue, &mut result, moveai);
+    BotCheckBlocked(ms, &mut dir, qtrue, &mut result, bl);
     //elemantary action move in direction
-    EA_Move((*ms).client, dir.as_mut_ptr(), speed);
-    VectorCopy(dir.as_ptr(), result.movedir.as_mut_ptr());
+    EA_Move(ms.client, &mut dir, speed, &mut bl.ea);
+    VectorCopy(&dir, &mut result.movedir);
     //
-    if (*ms).moveflags & MFL_SWIMMING != 0 {
-        vectoangles(dir.as_ptr(), result.ideal_viewangles.as_mut_ptr());
+    if ms.moveflags & MFL_SWIMMING != 0 {
+        vectoangles(&dir, &mut result.ideal_viewangles);
         result.flags |= MOVERESULT_SWIMVIEW;
     }
     //
-    (*ms).lastreachnum = 0;
-    (*ms).lastareanum = 0;
-    (*ms).lastgoalareanum = (*goal).areanum;
-    VectorCopy((*ms).origin.as_ptr(), (*ms).lastorigin.as_mut_ptr());
+    ms.lastreachnum = 0;
+    ms.lastareanum = 0;
+    ms.lastgoalareanum = goal.areanum;
+    VectorCopy(&ms.origin, &mut ms.lastorigin);
     //
     result
 }
 
-pub(crate) unsafe fn bot_move_to_goal(
-    result: *mut bot_moveresult_t,
+pub(crate) fn BotMoveToGoal(
+    result: &mut bot_moveresult_t,
     movestate: c_int,
-    goal: *mut bot_goal_t,
+    goal: &bot_goal_t,
     travelflags: c_int,
-    moveai: &mut MoveState,
+    bl: &mut BotLibState,
 ) {
-    let mut reach: aas_reachability_t = zeroed();
-    let mut lastreach: aas_reachability_t = zeroed();
-
     BotClearMoveResult(result);
     //
-    let ms = BotMoveStateFromHandle(movestate, moveai);
-    if ms.is_null() {
-        return;
-    }
+    let Some(mut ms) = BotMoveStateFromHandle(movestate, &mut bl.mv) else { return };
+    move_to_goal(result, &mut ms, goal, travelflags, bl);
+    BotMoveStatePutBack(movestate, ms, &mut bl.mv);
+}
+
+fn move_to_goal(
+    result: &mut bot_moveresult_t,
+    ms: &mut bot_movestate_t,
+    goal: &bot_goal_t,
+    travelflags: c_int,
+    bl: &mut BotLibState,
+) {
+    let mut reach: aas_reachability_t = Default::default();
+    let mut lastreach: aas_reachability_t = Default::default();
+
     //reset the grapple before testing if the bot has a valid goal
     //because the bot could loose all it's goals when stuck to a wall
-    BotResetGrapple(ms, moveai);
-    //
-    if goal.is_null() {
-        (*result).failure = qtrue;
-        return;
-    }
+    BotResetGrapple(ms, bl);
     //remove some of the move flags
-    (*ms).moveflags &= !(MFL_SWIMMING | MFL_AGAINSTLADDER);
+    ms.moveflags &= !(MFL_SWIMMING | MFL_AGAINSTLADDER);
     //set some of the move flags
     //NOTE: the MFL_ONGROUND flag is also set in the higher AI
-    if AAS_OnGround((*ms).origin.as_mut_ptr(), (*ms).presencetype, (*ms).entitynum) != 0 {
-        (*ms).moveflags |= MFL_ONGROUND;
+    if AAS_OnGround(&mut ms.origin, ms.presencetype, ms.entitynum, &mut bl.aas) != 0 {
+        ms.moveflags |= MFL_ONGROUND;
     }
     //
-    if (*ms).moveflags & MFL_ONGROUND != 0 {
-        let ent = BotOnTopOfEntity(ms);
+    if ms.moveflags & MFL_ONGROUND != 0 {
+        let ent = BotOnTopOfEntity(ms, bl);
 
         if ent != -1 {
-            let modelnum = AAS_EntityModelindex(ent);
+            let modelnum = AAS_EntityModelindex(ent, &mut bl.aas);
             if modelnum >= 0 && modelnum < MAX_MODELS as c_int {
-                let modeltype = moveai.modeltypes[modelnum as usize];
+                let modeltype = bl.mv.modeltypes[modelnum as usize];
 
                 if modeltype == MODELTYPE_FUNC_PLAT {
-                    AAS_ReachabilityFromNum((*ms).lastreachnum, &mut reach);
+                    AAS_ReachabilityFromNum(ms.lastreachnum, &mut reach, &mut bl.aas);
                     //if the bot is Not using the elevator
                     if (reach.traveltype & TRAVELTYPE_MASK) != TRAVEL_ELEVATOR ||
                         //NOTE: the face number is the plat model number
                         (reach.facenum & 0x0000FFFF) != modelnum
                     {
-                        let reachnum = AAS_NextModelReachability(0, modelnum);
+                        let reachnum = AAS_NextModelReachability(0, modelnum, &mut bl.aas);
                         if reachnum != 0 {
-                            AAS_ReachabilityFromNum(reachnum, &mut reach);
-                            (*ms).lastreachnum = reachnum;
-                            (*ms).reachability_time = AAS_Time() + BotReachabilityTime(&mut reach) as f32;
+                            AAS_ReachabilityFromNum(reachnum, &mut reach, &mut bl.aas);
+                            ms.lastreachnum = reachnum;
+                            ms.reachability_time = AAS_Time(&mut bl.aas) + BotReachabilityTime(&mut reach) as f32;
                         } else {
                             if bot_developer() != 0 {
-                                bprint!(PRT_MESSAGE, "client %d: on func_plat without reachability\n", (*ms).client);
+                                bprint!(PRT_MESSAGE, "client %d: on func_plat without reachability\n", ms.client);
                             }
-                            (*result).blocked = qtrue;
-                            (*result).blockentity = ent;
-                            (*result).flags |= MOVERESULT_ONTOPOFOBSTACLE;
+                            result.blocked = qtrue;
+                            result.blockentity = ent;
+                            result.flags |= MOVERESULT_ONTOPOFOBSTACLE;
                             return;
                         }
                     }
-                    (*result).flags |= MOVERESULT_ONTOPOF_ELEVATOR;
+                    result.flags |= MOVERESULT_ONTOPOF_ELEVATOR;
                 } else if modeltype == MODELTYPE_FUNC_BOB {
-                    AAS_ReachabilityFromNum((*ms).lastreachnum, &mut reach);
+                    AAS_ReachabilityFromNum(ms.lastreachnum, &mut reach, &mut bl.aas);
                     //if the bot is Not using the func bobbing
                     if (reach.traveltype & TRAVELTYPE_MASK) != TRAVEL_FUNCBOB ||
                         //NOTE: the face number is the func_bobbing model number
                         (reach.facenum & 0x0000FFFF) != modelnum
                     {
-                        let reachnum = AAS_NextModelReachability(0, modelnum);
+                        let reachnum = AAS_NextModelReachability(0, modelnum, &mut bl.aas);
                         if reachnum != 0 {
-                            AAS_ReachabilityFromNum(reachnum, &mut reach);
-                            (*ms).lastreachnum = reachnum;
-                            (*ms).reachability_time = AAS_Time() + BotReachabilityTime(&mut reach) as f32;
+                            AAS_ReachabilityFromNum(reachnum, &mut reach, &mut bl.aas);
+                            ms.lastreachnum = reachnum;
+                            ms.reachability_time = AAS_Time(&mut bl.aas) + BotReachabilityTime(&mut reach) as f32;
                         } else {
                             if bot_developer() != 0 {
-                                bprint!(PRT_MESSAGE, "client %d: on func_bobbing without reachability\n", (*ms).client);
+                                bprint!(PRT_MESSAGE, "client %d: on func_bobbing without reachability\n", ms.client);
                             }
-                            (*result).blocked = qtrue;
-                            (*result).blockentity = ent;
-                            (*result).flags |= MOVERESULT_ONTOPOFOBSTACLE;
+                            result.blocked = qtrue;
+                            result.blockentity = ent;
+                            result.flags |= MOVERESULT_ONTOPOFOBSTACLE;
                             return;
                         }
                     }
-                    (*result).flags |= MOVERESULT_ONTOPOF_FUNCBOB;
+                    result.flags |= MOVERESULT_ONTOPOF_FUNCBOB;
                 } else if modeltype == MODELTYPE_FUNC_STATIC || modeltype == MODELTYPE_FUNC_DOOR {
                     // check if ontop of a door bridge ?
-                    (*ms).areanum = BotFuzzyPointReachabilityArea((*ms).origin.as_mut_ptr());
+                    ms.areanum = BotFuzzyPointReachabilityArea(&mut ms.origin, bl);
                     // if not in a reachability area
-                    if AAS_AreaReachability((*ms).areanum) == 0 {
-                        (*result).blocked = qtrue;
-                        (*result).blockentity = ent;
-                        (*result).flags |= MOVERESULT_ONTOPOFOBSTACLE;
+                    if AAS_AreaReachability(ms.areanum, &mut bl.aas) == 0 {
+                        result.blocked = qtrue;
+                        result.blockentity = ent;
+                        result.flags |= MOVERESULT_ONTOPOFOBSTACLE;
                         return;
                     }
                 } else {
-                    (*result).blocked = qtrue;
-                    (*result).blockentity = ent;
-                    (*result).flags |= MOVERESULT_ONTOPOFOBSTACLE;
+                    result.blocked = qtrue;
+                    result.blockentity = ent;
+                    result.flags |= MOVERESULT_ONTOPOFOBSTACLE;
                     return;
                 }
             }
         }
     }
     //if swimming
-    if AAS_Swimming((*ms).origin.as_mut_ptr()) != 0 {
-        (*ms).moveflags |= MFL_SWIMMING;
+    if AAS_Swimming(&mut ms.origin, &mut bl.aas) != 0 {
+        ms.moveflags |= MFL_SWIMMING;
     }
     //if against a ladder
-    if AAS_AgainstLadder((*ms).origin.as_mut_ptr()) != 0 {
-        (*ms).moveflags |= MFL_AGAINSTLADDER;
+    if AAS_AgainstLadder(&mut ms.origin, &mut bl.aas) != 0 {
+        ms.moveflags |= MFL_AGAINSTLADDER;
     }
     //if the bot is on the ground, swimming or against a ladder
-    if (*ms).moveflags & (MFL_ONGROUND | MFL_SWIMMING | MFL_AGAINSTLADDER) != 0 {
+    if ms.moveflags & (MFL_ONGROUND | MFL_SWIMMING | MFL_AGAINSTLADDER) != 0 {
         //
-        AAS_ReachabilityFromNum((*ms).lastreachnum, &mut lastreach);
+        AAS_ReachabilityFromNum(ms.lastreachnum, &mut lastreach, &mut bl.aas);
         //reachability area the bot is in
-        (*ms).areanum = BotFuzzyPointReachabilityArea((*ms).origin.as_mut_ptr());
+        ms.areanum = BotFuzzyPointReachabilityArea(&mut ms.origin, bl);
         //
-        if (*ms).areanum == 0 {
-            (*result).failure = qtrue;
-            (*result).blocked = qtrue;
-            (*result).blockentity = 0;
-            (*result).type_ = RESULTTYPE_INSOLIDAREA;
+        if ms.areanum == 0 {
+            result.failure = qtrue;
+            result.blocked = qtrue;
+            result.blockentity = 0;
+            result.type_ = RESULTTYPE_INSOLIDAREA;
             return;
         }
         //if the bot is in the goal area
-        if (*ms).areanum == (*goal).areanum {
-            *result = BotMoveInGoalArea(ms, goal, moveai);
+        if ms.areanum == goal.areanum {
+            *result = BotMoveInGoalArea(ms, goal, bl);
             return;
         }
         //assume we can use the reachability from the last frame
-        let mut reachnum = (*ms).lastreachnum;
+        let mut reachnum = ms.lastreachnum;
         //if there is a last reachability
         if reachnum != 0 {
-            AAS_ReachabilityFromNum(reachnum, &mut reach);
+            AAS_ReachabilityFromNum(reachnum, &mut reach, &mut bl.aas);
             //check if the reachability is still valid
-            if AAS_TravelFlagForType(reach.traveltype) & travelflags == 0 {
+            if AAS_TravelFlagForType(reach.traveltype, &mut bl.aas) & travelflags == 0 {
                 reachnum = 0;
             }
             //special grapple hook case
             else if (reach.traveltype & TRAVELTYPE_MASK) == TRAVEL_GRAPPLEHOOK {
-                if (*ms).reachability_time < AAS_Time() || (*ms).moveflags & MFL_GRAPPLERESET != 0 {
+                if ms.reachability_time < AAS_Time(&mut bl.aas) || ms.moveflags & MFL_GRAPPLERESET != 0 {
                     reachnum = 0;
                 }
             }
@@ -2843,21 +2720,19 @@ pub(crate) unsafe fn bot_move_to_goal(
                 || (reach.traveltype & TRAVELTYPE_MASK) == TRAVEL_FUNCBOB
             {
                 // the same flag twice, as the C (see the module doc)
-                if (*result).flags & MOVERESULT_ONTOPOF_FUNCBOB != 0
-                    || (*result).flags & MOVERESULT_ONTOPOF_FUNCBOB != 0
-                {
-                    (*ms).reachability_time = AAS_Time() + 5.0;
+                if result.flags & MOVERESULT_ONTOPOF_FUNCBOB != 0 || result.flags & MOVERESULT_ONTOPOF_FUNCBOB != 0 {
+                    ms.reachability_time = AAS_Time(&mut bl.aas) + 5.0;
                 }
                 //if the bot was going for an elevator and reached the reachability area
-                if (*ms).areanum == reach.areanum || (*ms).reachability_time < AAS_Time() {
+                if ms.areanum == reach.areanum || ms.reachability_time < AAS_Time(&mut bl.aas) {
                     reachnum = 0;
                 }
             } else {
                 //if the goal area changed or the reachability timed out
                 //or the area changed
-                if (*ms).lastgoalareanum != (*goal).areanum
-                    || (*ms).reachability_time < AAS_Time()
-                    || (*ms).lastareanum != (*ms).areanum
+                if ms.lastgoalareanum != goal.areanum
+                    || ms.reachability_time < AAS_Time(&mut bl.aas)
+                    || ms.lastareanum != ms.areanum
                 {
                     reachnum = 0;
                 }
@@ -2867,74 +2742,74 @@ pub(crate) unsafe fn bot_move_to_goal(
         //if the bot needs a new reachability
         if reachnum == 0 {
             //if the area has no reachability links (only reported with DEBUG)
-            AAS_AreaReachability((*ms).areanum);
+            AAS_AreaReachability(ms.areanum, &mut bl.aas);
             //get a new reachability leading towards the goal
             reachnum = BotGetReachabilityToGoal(
-                (*ms).origin.as_mut_ptr(),
-                (*ms).areanum,
-                (*ms).lastgoalareanum,
-                (*ms).lastareanum,
-                (*ms).avoidreach.as_mut_ptr(),
-                (*ms).avoidreachtimes.as_mut_ptr(),
-                (*ms).avoidreachtries.as_mut_ptr(),
+                &mut ms.origin,
+                ms.areanum,
+                ms.lastgoalareanum,
+                ms.lastareanum,
+                &ms.avoidreach,
+                &ms.avoidreachtimes,
+                &ms.avoidreachtries,
                 goal,
                 travelflags,
                 travelflags,
-                (*ms).avoidspots.as_mut_ptr(),
-                (*ms).numavoidspots,
-                &mut resultflags,
+                &ms.avoidspots[..ms.numavoidspots as usize],
+                Some(&mut resultflags),
+                bl,
             );
             //the area number the reachability starts in
-            (*ms).reachareanum = (*ms).areanum;
+            ms.reachareanum = ms.areanum;
             //reset some state variables
-            (*ms).jumpreach = 0; //for TRAVEL_JUMP
-            (*ms).moveflags &= !MFL_GRAPPLERESET; //for TRAVEL_GRAPPLEHOOK
-                                                  //if there is a reachability to the goal
+            ms.jumpreach = 0; //for TRAVEL_JUMP
+            ms.moveflags &= !MFL_GRAPPLERESET; //for TRAVEL_GRAPPLEHOOK
+                                               //if there is a reachability to the goal
             if reachnum != 0 {
-                AAS_ReachabilityFromNum(reachnum, &mut reach);
+                AAS_ReachabilityFromNum(reachnum, &mut reach, &mut bl.aas);
                 //set a timeout for this reachability
-                (*ms).reachability_time = AAS_Time() + BotReachabilityTime(&mut reach) as f32;
+                ms.reachability_time = AAS_Time(&mut bl.aas) + BotReachabilityTime(&mut reach) as f32;
                 //
                 //add the reachability to the reachabilities to avoid for a while
-                BotAddToAvoidReach(ms, reachnum, AVOIDREACH_TIME);
+                BotAddToAvoidReach(ms, reachnum, AVOIDREACH_TIME, bl);
             }
         }
         //
-        (*ms).lastreachnum = reachnum;
-        (*ms).lastgoalareanum = (*goal).areanum;
-        (*ms).lastareanum = (*ms).areanum;
+        ms.lastreachnum = reachnum;
+        ms.lastgoalareanum = goal.areanum;
+        ms.lastareanum = ms.areanum;
         //if the bot has a reachability
         if reachnum != 0 {
             //get the reachability from the number
-            AAS_ReachabilityFromNum(reachnum, &mut reach);
-            (*result).traveltype = reach.traveltype;
+            AAS_ReachabilityFromNum(reachnum, &mut reach, &mut bl.aas);
+            result.traveltype = reach.traveltype;
             //
-            let r = &mut reach as *mut aas_reachability_t;
+            let r = &reach;
             match reach.traveltype & TRAVELTYPE_MASK {
-                TRAVEL_WALK => *result = BotTravel_Walk(ms, r, moveai),
-                TRAVEL_CROUCH => *result = BotTravel_Crouch(ms, r, moveai),
-                TRAVEL_BARRIERJUMP => *result = BotTravel_BarrierJump(ms, r, moveai),
-                TRAVEL_LADDER => *result = BotTravel_Ladder(ms, r),
-                TRAVEL_WALKOFFLEDGE => *result = BotTravel_WalkOffLedge(ms, r, moveai),
-                TRAVEL_JUMP => *result = BotTravel_Jump(ms, r),
-                TRAVEL_SWIM => *result = BotTravel_Swim(ms, r, moveai),
-                TRAVEL_WATERJUMP => *result = BotTravel_WaterJump(ms, r),
-                TRAVEL_TELEPORT => *result = BotTravel_Teleport(ms, r, moveai),
-                TRAVEL_ELEVATOR => *result = BotTravel_Elevator(ms, r, moveai),
-                TRAVEL_GRAPPLEHOOK => *result = BotTravel_Grapple(ms, r, moveai),
-                TRAVEL_ROCKETJUMP => *result = BotTravel_RocketJump(ms, r, moveai),
-                TRAVEL_BFGJUMP => *result = BotTravel_BFGJump(ms, r, moveai),
-                TRAVEL_JUMPPAD => *result = BotTravel_JumpPad(ms, r, moveai),
-                TRAVEL_FUNCBOB => *result = BotTravel_FuncBobbing(ms, r, moveai),
+                TRAVEL_WALK => *result = BotTravel_Walk(ms, r, bl),
+                TRAVEL_CROUCH => *result = BotTravel_Crouch(ms, r, bl),
+                TRAVEL_BARRIERJUMP => *result = BotTravel_BarrierJump(ms, r, bl),
+                TRAVEL_LADDER => *result = BotTravel_Ladder(ms, r, bl),
+                TRAVEL_WALKOFFLEDGE => *result = BotTravel_WalkOffLedge(ms, r, bl),
+                TRAVEL_JUMP => *result = BotTravel_Jump(ms, r, bl),
+                TRAVEL_SWIM => *result = BotTravel_Swim(ms, r, bl),
+                TRAVEL_WATERJUMP => *result = BotTravel_WaterJump(ms, r, bl),
+                TRAVEL_TELEPORT => *result = BotTravel_Teleport(ms, r, bl),
+                TRAVEL_ELEVATOR => *result = BotTravel_Elevator(ms, r, bl),
+                TRAVEL_GRAPPLEHOOK => *result = BotTravel_Grapple(ms, r, bl),
+                TRAVEL_ROCKETJUMP => *result = BotTravel_RocketJump(ms, r, bl),
+                TRAVEL_BFGJUMP => *result = BotTravel_BFGJump(ms, r, bl),
+                TRAVEL_JUMPPAD => *result = BotTravel_JumpPad(ms, r, bl),
+                TRAVEL_FUNCBOB => *result = BotTravel_FuncBobbing(ms, r, bl),
                 _ => {
                     bprint!(PRT_FATAL, "travel type %d not implemented yet\n", reach.traveltype & TRAVELTYPE_MASK);
                 }
             }
-            (*result).traveltype = reach.traveltype;
-            (*result).flags |= resultflags;
+            result.traveltype = reach.traveltype;
+            result.flags |= resultflags;
         } else {
-            (*result).failure = qtrue;
-            (*result).flags |= resultflags;
+            result.failure = qtrue;
+            result.flags |= resultflags;
             // the C clears `reach` here for its DEBUG report only
         }
     } else {
@@ -2943,43 +2818,43 @@ pub(crate) unsafe fn bot_move_to_goal(
 
         //special handling of jump pads when the bot uses a jump pad without knowing it
         let mut foundjumppad = qfalse;
-        VectorMA((*ms).origin.as_ptr(), -2.0 * (*ms).thinktime, (*ms).velocity.as_ptr(), end.as_mut_ptr());
-        let numareas = AAS_TraceAreas((*ms).origin.as_mut_ptr(), end.as_mut_ptr(), areas.as_mut_ptr(), null_mut(), 16);
+        VectorMA(&ms.origin, -2.0 * ms.thinktime, &ms.velocity, &mut end);
+        let numareas = AAS_TraceAreas(&ms.origin, &end, &mut areas, None, &mut bl.aas);
         let mut i = numareas - 1;
         while i >= 0 {
             let area = areas[i as usize];
-            if AAS_AreaJumpPad(area) != 0 {
+            if AAS_AreaJumpPad(area, &mut bl.aas) != 0 {
                 foundjumppad = qtrue;
                 let mut lastreachnum = BotGetReachabilityToGoal(
-                    end.as_mut_ptr(),
+                    &mut end,
                     area,
-                    (*ms).lastgoalareanum,
-                    (*ms).lastareanum,
-                    (*ms).avoidreach.as_mut_ptr(),
-                    (*ms).avoidreachtimes.as_mut_ptr(),
-                    (*ms).avoidreachtries.as_mut_ptr(),
+                    ms.lastgoalareanum,
+                    ms.lastareanum,
+                    &ms.avoidreach,
+                    &ms.avoidreachtimes,
+                    &ms.avoidreachtries,
                     goal,
                     travelflags,
                     TFL_JUMPPAD,
-                    (*ms).avoidspots.as_mut_ptr(),
-                    (*ms).numavoidspots,
-                    null_mut(),
+                    &ms.avoidspots[..ms.numavoidspots as usize],
+                    None,
+                    bl,
                 );
                 if lastreachnum != 0 {
-                    (*ms).lastreachnum = lastreachnum;
-                    (*ms).lastareanum = area;
+                    ms.lastreachnum = lastreachnum;
+                    ms.lastareanum = area;
                     break;
                 } else {
-                    lastreachnum = AAS_NextAreaReachability(area, 0);
+                    lastreachnum = AAS_NextAreaReachability(area, 0, &mut bl.aas);
                     while lastreachnum != 0 {
                         //get the reachability from the number
-                        AAS_ReachabilityFromNum(lastreachnum, &mut reach);
+                        AAS_ReachabilityFromNum(lastreachnum, &mut reach, &mut bl.aas);
                         if (reach.traveltype & TRAVELTYPE_MASK) == TRAVEL_JUMPPAD {
-                            (*ms).lastreachnum = lastreachnum;
-                            (*ms).lastareanum = area;
+                            ms.lastreachnum = lastreachnum;
+                            ms.lastareanum = area;
                             break;
                         }
-                        lastreachnum = AAS_NextAreaReachability(area, lastreachnum);
+                        lastreachnum = AAS_NextAreaReachability(area, lastreachnum, &mut bl.aas);
                     }
                     if lastreachnum != 0 {
                         break;
@@ -2989,30 +2864,30 @@ pub(crate) unsafe fn bot_move_to_goal(
             i -= 1;
         }
         //if a jumppad is found with the trace but no reachability is found
-        if bot_developer() != 0 && foundjumppad != 0 && (*ms).lastreachnum == 0 {
-            bprint!(PRT_MESSAGE, "client %d didn't find jumppad reachability\n", (*ms).client);
+        if bot_developer() != 0 && foundjumppad != 0 && ms.lastreachnum == 0 {
+            bprint!(PRT_MESSAGE, "client %d didn't find jumppad reachability\n", ms.client);
         }
         //
-        if (*ms).lastreachnum != 0 {
-            AAS_ReachabilityFromNum((*ms).lastreachnum, &mut reach);
-            (*result).traveltype = reach.traveltype;
+        if ms.lastreachnum != 0 {
+            AAS_ReachabilityFromNum(ms.lastreachnum, &mut reach, &mut bl.aas);
+            result.traveltype = reach.traveltype;
             //
-            let r = &mut reach as *mut aas_reachability_t;
+            let r = &reach;
             match reach.traveltype & TRAVELTYPE_MASK {
-                TRAVEL_WALK => *result = BotTravel_Walk(ms, r, moveai), //BotFinishTravel_Walk(ms, &reach); break;
+                TRAVEL_WALK => *result = BotTravel_Walk(ms, r, bl), //BotFinishTravel_Walk(ms, &reach, bl); break;
                 TRAVEL_CROUCH => { /*do nothing*/ }
-                TRAVEL_BARRIERJUMP => *result = BotFinishTravel_BarrierJump(ms, r, moveai),
-                TRAVEL_LADDER => *result = BotTravel_Ladder(ms, r),
-                TRAVEL_WALKOFFLEDGE => *result = BotFinishTravel_WalkOffLedge(ms, r, moveai),
-                TRAVEL_JUMP => *result = BotFinishTravel_Jump(ms, r),
-                TRAVEL_SWIM => *result = BotTravel_Swim(ms, r, moveai),
-                TRAVEL_WATERJUMP => *result = BotFinishTravel_WaterJump(ms, r),
+                TRAVEL_BARRIERJUMP => *result = BotFinishTravel_BarrierJump(ms, r, bl),
+                TRAVEL_LADDER => *result = BotTravel_Ladder(ms, r, bl),
+                TRAVEL_WALKOFFLEDGE => *result = BotFinishTravel_WalkOffLedge(ms, r, bl),
+                TRAVEL_JUMP => *result = BotFinishTravel_Jump(ms, r, bl),
+                TRAVEL_SWIM => *result = BotTravel_Swim(ms, r, bl),
+                TRAVEL_WATERJUMP => *result = BotFinishTravel_WaterJump(ms, r, bl),
                 TRAVEL_TELEPORT => { /*do nothing*/ }
-                TRAVEL_ELEVATOR => *result = BotFinishTravel_Elevator(ms, r),
-                TRAVEL_GRAPPLEHOOK => *result = BotTravel_Grapple(ms, r, moveai),
-                TRAVEL_ROCKETJUMP | TRAVEL_BFGJUMP => *result = BotFinishTravel_WeaponJump(ms, r, moveai),
-                TRAVEL_JUMPPAD => *result = BotFinishTravel_JumpPad(ms, r, moveai),
-                TRAVEL_FUNCBOB => *result = BotFinishTravel_FuncBobbing(ms, r),
+                TRAVEL_ELEVATOR => *result = BotFinishTravel_Elevator(ms, r, bl),
+                TRAVEL_GRAPPLEHOOK => *result = BotTravel_Grapple(ms, r, bl),
+                TRAVEL_ROCKETJUMP | TRAVEL_BFGJUMP => *result = BotFinishTravel_WeaponJump(ms, r, bl),
+                TRAVEL_JUMPPAD => *result = BotFinishTravel_JumpPad(ms, r, bl),
+                TRAVEL_FUNCBOB => *result = BotFinishTravel_FuncBobbing(ms, r, bl),
                 _ => {
                     bprint!(
                         PRT_FATAL,
@@ -3021,111 +2896,67 @@ pub(crate) unsafe fn bot_move_to_goal(
                     );
                 }
             }
-            (*result).traveltype = reach.traveltype;
+            result.traveltype = reach.traveltype;
         }
     }
     //FIXME: is it right to do this here?
-    if (*result).blocked != 0 {
-        (*ms).reachability_time -= 10.0 * (*ms).thinktime;
+    if result.blocked != 0 {
+        ms.reachability_time -= 10.0 * ms.thinktime;
     }
     //copy the last origin
-    VectorCopy((*ms).origin.as_ptr(), (*ms).lastorigin.as_mut_ptr());
+    VectorCopy(&ms.origin, &mut ms.lastorigin);
 }
 
-/// `bot_move_to_goal` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotMoveToGoal(
-    result: *mut bot_moveresult_t,
-    movestate: c_int,
-    goal: *mut bot_goal_t,
-    travelflags: c_int,
-) {
-    bot_move_to_goal(result, movestate, goal, travelflags, crate::be_ai_move::MOVEAI.get())
+pub(crate) fn BotResetAvoidReach(movestate: c_int, mv: &mut MoveState) {
+    let Some(mut ms) = BotMoveStateFromHandle(movestate, mv) else { return };
+    ms.avoidreach = [0; MAX_AVOIDREACH_U];
+    ms.avoidreachtimes = [0.0; MAX_AVOIDREACH_U];
+    ms.avoidreachtries = [0; MAX_AVOIDREACH_U];
+    BotMoveStatePutBack(movestate, ms, mv);
 }
 
-pub(crate) unsafe fn bot_reset_avoid_reach(movestate: c_int, moveai: &mut MoveState) {
-    let ms = BotMoveStateFromHandle(movestate, moveai);
-    if ms.is_null() {
-        return;
-    }
-    (*ms).avoidreach = [0; MAX_AVOIDREACH_U];
-    (*ms).avoidreachtimes = [0.0; MAX_AVOIDREACH_U];
-    (*ms).avoidreachtries = [0; MAX_AVOIDREACH_U];
-}
-
-/// `bot_reset_avoid_reach` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotResetAvoidReach(movestate: c_int) {
-    bot_reset_avoid_reach(movestate, crate::be_ai_move::MOVEAI.get())
-}
-
-pub(crate) unsafe fn bot_reset_last_avoid_reach(movestate: c_int, moveai: &mut MoveState) {
-    let ms = BotMoveStateFromHandle(movestate, moveai);
-    if ms.is_null() {
-        return;
-    }
+pub(crate) fn BotResetLastAvoidReach(movestate: c_int, mv: &mut MoveState) {
+    let Some(mut ms) = BotMoveStateFromHandle(movestate, mv) else { return };
     let mut latesttime: f32 = 0.0;
     let mut latest = 0usize;
     for i in 0..MAX_AVOIDREACH_U {
-        if (*ms).avoidreachtimes[i] > latesttime {
-            latesttime = (*ms).avoidreachtimes[i];
+        if ms.avoidreachtimes[i] > latesttime {
+            latesttime = ms.avoidreachtimes[i];
             latest = i;
         }
     }
     if latesttime != 0.0 {
-        (*ms).avoidreachtimes[latest] = 0.0;
-        if (*ms).avoidreachtries[latest] > 0 {
-            (*ms).avoidreachtries[latest] -= 1;
+        ms.avoidreachtimes[latest] = 0.0;
+        if ms.avoidreachtries[latest] > 0 {
+            ms.avoidreachtries[latest] -= 1;
         }
     }
+    BotMoveStatePutBack(movestate, ms, mv);
 }
 
-/// `bot_reset_last_avoid_reach` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotResetLastAvoidReach(movestate: c_int) {
-    bot_reset_last_avoid_reach(movestate, crate::be_ai_move::MOVEAI.get())
+pub(crate) fn BotResetMoveState(movestate: c_int, mv: &mut MoveState) {
+    let Some(mut ms) = BotMoveStateFromHandle(movestate, mv) else { return };
+    *ms = bot_movestate_t::default();
+    BotMoveStatePutBack(movestate, ms, mv);
 }
 
-pub(crate) unsafe fn bot_reset_move_state(movestate: c_int, moveai: &mut MoveState) {
-    let ms = BotMoveStateFromHandle(movestate, moveai);
-    if ms.is_null() {
-        return;
-    }
-    memzero(ms);
-}
-
-/// `bot_reset_move_state` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotResetMoveState(movestate: c_int) {
-    bot_reset_move_state(movestate, crate::be_ai_move::MOVEAI.get())
-}
-
-pub(crate) unsafe fn bot_setup_move_ai(moveai: &mut MoveState) -> c_int {
-    bot_set_brush_model_types(moveai);
-    moveai.sv_maxstep = LibVar(cs!("sv_step"), cs!("18"));
-    moveai.sv_maxbarrier = LibVar(cs!("sv_maxbarrier"), cs!("32"));
-    moveai.sv_gravity = LibVar(cs!("sv_gravity"), cs!("800"));
-    moveai.weapindex_rocketlauncher = LibVar(cs!("weapindex_rocketlauncher"), cs!("5"));
-    moveai.weapindex_bfg10k = LibVar(cs!("weapindex_bfg10k"), cs!("9"));
-    moveai.weapindex_grapple = LibVar(cs!("weapindex_grapple"), cs!("10"));
-    moveai.entitytypemissile = LibVar(cs!("entitytypemissile"), cs!("3"));
-    moveai.offhandgrapple = LibVar(cs!("offhandgrapple"), cs!("0"));
-    moveai.cmd_grappleon = LibVar(cs!("cmd_grappleon"), cs!("grappleon"));
-    moveai.cmd_grappleoff = LibVar(cs!("cmd_grappleoff"), cs!("grappleoff"));
+pub(crate) fn BotSetupMoveAI(bl: &mut BotLibState) -> c_int {
+    BotSetBrushModelTypes(bl);
+    bl.mv.sv_maxstep = LibVar(c"sv_step", c"18");
+    bl.mv.sv_maxbarrier = LibVar(c"sv_maxbarrier", c"32");
+    bl.mv.sv_gravity = LibVar(c"sv_gravity", c"800");
+    bl.mv.weapindex_rocketlauncher = LibVar(c"weapindex_rocketlauncher", c"5");
+    bl.mv.weapindex_bfg10k = LibVar(c"weapindex_bfg10k", c"9");
+    bl.mv.weapindex_grapple = LibVar(c"weapindex_grapple", c"10");
+    bl.mv.entitytypemissile = LibVar(c"entitytypemissile", c"3");
+    bl.mv.offhandgrapple = LibVar(c"offhandgrapple", c"0");
+    bl.mv.cmd_grappleon = LibVar(c"cmd_grappleon", c"grappleon");
+    bl.mv.cmd_grappleoff = LibVar(c"cmd_grappleoff", c"grappleoff");
     BLERR_NOERROR
 }
 
-/// `bot_setup_move_ai` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotSetupMoveAI() -> c_int {
-    bot_setup_move_ai(crate::be_ai_move::MOVEAI.get())
-}
-
-pub(crate) unsafe fn bot_shutdown_move_ai(moveai: &mut MoveState) {
+pub(crate) fn BotShutdownMoveAI(mv: &mut MoveState) {
     for i in 1..=MAX_CLIENTS {
-        if !moveai.botmovestates[i].is_null() {
-            FreeMemory(moveai.botmovestates[i] as *mut _);
-            moveai.botmovestates[i] = null_mut();
-        }
+        mv.botmovestates[i] = None;
     }
-}
-
-/// `bot_shutdown_move_ai` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotShutdownMoveAI() {
-    bot_shutdown_move_ai(crate::be_ai_move::MOVEAI.get())
 }

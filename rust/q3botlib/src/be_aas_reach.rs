@@ -8,7 +8,6 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use q3shared::index::Idx;
 use std::ffi::{c_char, c_int};
 
 use crate::l_libvar::LibVarValue;
@@ -17,100 +16,62 @@ use q3shared::c_ftoi;
 
 // defined in other botlib files
 use crate::be_aas_bspq3::{
-    aas_float_for_bsp_epair_key, aas_next_bsp_entity, aas_value_for_bsp_epair_key, aas_vector_for_bsp_epair_key,
-    AAS_BSPModelMinsMaxsOrigin,
+    AAS_BSPModelMinsMaxsOrigin, AAS_FloatForBSPEpairKey, AAS_NextBSPEntity, AAS_ValueForBSPEpairKey,
+    AAS_VectorForBSPEpairKey,
 };
 use crate::be_aas_main::AasWorld;
 use crate::be_aas_move::AAS_ClientMovementHitBBox;
-use crate::be_aas_sample::{aas_point_area_num, aas_trace_client_b_box, AAS_LinkEntityClientBBox, AAS_UnlinkFromAreas};
+use crate::be_aas_sample::{AAS_LinkEntityClientBBox, AAS_PointAreaNum, AAS_TraceClientBBox, AAS_UnlinkFromAreas};
 
 const MAX_EPAIRKEY_U: usize = MAX_EPAIRKEY as usize;
 
-// ---------------------------------------------------------------------------
-// aasworld's arrays, indexed as the C indexes them
-
-#[inline]
-unsafe fn vert(i: c_int, aasworld: &mut AasWorld) -> *mut f32 {
-    (*aasworld.vertexes.as_mut_ptr().offset(i as isize)).as_mut_ptr()
-}
-#[inline]
-unsafe fn edge_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_edge_t {
-    aasworld.edges.as_mut_ptr().offset(i as isize)
-}
-#[inline]
-unsafe fn face_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_face_t {
-    aasworld.faces.as_mut_ptr().offset(i as isize)
-}
-#[inline]
-unsafe fn area_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_area_t {
-    aasworld.areas.as_mut_ptr().offset(i as isize)
-}
-#[inline]
-unsafe fn plane_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_plane_t {
-    aasworld.planes.as_mut_ptr().offset(i as isize)
-}
-#[inline]
-unsafe fn settings_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_areasettings_t {
-    aasworld.areasettings.as_mut_ptr().offset(i as isize)
-}
-#[inline]
-unsafe fn faceindex(i: c_int, aasworld: &mut AasWorld) -> c_int {
-    *aasworld.faceindex.as_mut_ptr().offset(i as isize)
-}
-#[inline]
-unsafe fn edgeindex(i: c_int, aasworld: &mut AasWorld) -> c_int {
-    *aasworld.edgeindex.as_mut_ptr().offset(i as isize)
-}
-
-// ---------------------------------------------------------------------------
-
 // returns the surface area of the given face
-pub(crate) unsafe fn AAS_FaceArea(face: *mut aas_face_t, aasworld: &mut AasWorld) -> f32 {
+pub(crate) fn AAS_FaceArea(face: &aas_face_t, aasworld: &mut AasWorld) -> f32 {
     let mut d1 = [0f32; 3];
     let mut d2 = [0f32; 3];
     let mut cross = [0f32; 3];
 
-    let mut edgenum = edgeindex((*face).firstedge, aasworld);
+    let mut edgenum = aasworld.edgeindex[face.firstedge as usize];
     let mut side = (edgenum < 0) as usize;
-    let mut edge = edge_at(edgenum.wrapping_abs(), aasworld);
-    let v = vert((*edge).v[side], aasworld);
+    let mut edge = aasworld.edges[edgenum.wrapping_abs() as usize];
+    let v = aasworld.vertexes[edge.v[side] as usize];
 
     let mut total: f32 = 0.0;
     let mut i = 1;
-    while i < (*face).numedges - 1 {
-        edgenum = edgeindex((*face).firstedge + i, aasworld);
+    while i < face.numedges - 1 {
+        edgenum = aasworld.edgeindex[(face.firstedge + i) as usize];
         side = (edgenum < 0) as usize;
-        edge = edge_at(edgenum.wrapping_abs(), aasworld);
-        VectorSubtract(vert((*edge).v[side], aasworld), v, d1.as_mut_ptr());
-        VectorSubtract(vert((*edge).v[1 - side], aasworld), v, d2.as_mut_ptr());
-        CrossProduct(d1.as_ptr(), d2.as_ptr(), cross.as_mut_ptr());
-        total = (total as f64 + 0.5 * VectorLength(cross.as_ptr()) as f64) as f32;
+        edge = aasworld.edges[edgenum.wrapping_abs() as usize];
+        VectorSubtract(&aasworld.vertexes[edge.v[side] as usize], &v, &mut d1);
+        VectorSubtract(&aasworld.vertexes[edge.v[1 - side] as usize], &v, &mut d2);
+        CrossProduct(&d1, &d2, &mut cross);
+        total = (total as f64 + 0.5 * VectorLength(&cross) as f64) as f32;
         i += 1;
     }
     total
 }
 
 // returns the volume of an area
-pub(crate) unsafe fn AAS_AreaVolume(areanum: c_int, aasworld: &mut AasWorld) -> f32 {
+pub(crate) fn AAS_AreaVolume(areanum: c_int, aasworld: &mut AasWorld) -> f32 {
     let mut corner = [0f32; 3];
 
-    let area = area_at(areanum, aasworld);
-    let mut facenum = faceindex((*area).firstface, aasworld);
-    let mut face = face_at(facenum.wrapping_abs(), aasworld);
-    let edgenum = edgeindex((*face).firstedge, aasworld);
-    let edge = edge_at(edgenum.wrapping_abs(), aasworld);
+    let area = aasworld.areas[areanum as usize];
+    let mut facenum = aasworld.faceindex[area.firstface as usize];
+    let mut face = aasworld.faces[facenum.wrapping_abs() as usize];
+    let edgenum = aasworld.edgeindex[face.firstedge as usize];
+    let edge = aasworld.edges[edgenum.wrapping_abs() as usize];
     //
-    VectorCopy(vert((*edge).v[0], aasworld), corner.as_mut_ptr());
+    VectorCopy(&aasworld.vertexes[edge.v[0] as usize], &mut corner);
 
     //make tetrahedrons to all other faces
     let mut volume: f32 = 0.0;
-    for i in 0..(*area).numfaces {
-        facenum = faceindex((*area).firstface + i, aasworld).wrapping_abs();
-        face = face_at(facenum, aasworld);
-        let side = ((*face).backarea != areanum) as c_int;
-        let plane = plane_at((*face).planenum ^ side, aasworld);
-        let d = -(DotProduct(corner.as_ptr(), (*plane).normal.as_ptr()) - (*plane).dist);
-        let a = AAS_FaceArea(face, aasworld);
+    for i in 0..area.numfaces {
+        facenum = aasworld.faceindex[(area.firstface + i) as usize].wrapping_abs();
+        face = aasworld.faces[facenum as usize];
+        let side = (face.backarea != areanum) as c_int;
+        let plane = aasworld.planes[(face.planenum ^ side) as usize];
+        let d = -(DotProduct(&corner, &plane.normal) - plane.dist);
+        let a = AAS_FaceArea(&face, aasworld);
         volume += d * a;
     }
 
@@ -118,7 +79,7 @@ pub(crate) unsafe fn AAS_AreaVolume(areanum: c_int, aasworld: &mut AasWorld) -> 
     volume
 }
 
-pub(crate) unsafe fn AAS_BestReachableLinkArea(areas: Idx, aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn AAS_BestReachableLinkArea(areas: LinkIdx, aasworld: &mut AasWorld) -> c_int {
     let mut link = areas;
     while let Some(l) = link.get() {
         let areanum = aasworld.linkheap[l].areanum;
@@ -136,7 +97,7 @@ pub(crate) unsafe fn AAS_BestReachableLinkArea(areas: Idx, aasworld: &mut AasWor
         }
         //FIXME: this is a bad idea when the reachability is not yet
         // calculated when the level items are loaded
-        if aas_area_reachability(areanum, aasworld) != 0 {
+        if AAS_AreaReachability(areanum, aasworld) != 0 {
             return areanum;
         }
         link = aasworld.linkheap[l].next_area;
@@ -144,12 +105,12 @@ pub(crate) unsafe fn AAS_BestReachableLinkArea(areas: Idx, aasworld: &mut AasWor
     0
 }
 
-pub(crate) unsafe fn AAS_GetJumpPadInfo(
+pub(crate) fn AAS_GetJumpPadInfo(
     ent: c_int,
-    areastart: *mut f32,
-    absmins: *mut f32,
-    absmaxs: *mut f32,
-    velocity: *mut f32,
+    areastart: &mut vec3_t,
+    absmins: &mut vec3_t,
+    absmaxs: &mut vec3_t,
+    velocity: &mut vec3_t,
     aasworld: &mut AasWorld,
 ) -> c_int {
     let modelnum;
@@ -164,53 +125,56 @@ pub(crate) unsafe fn AAS_GetJumpPadInfo(
     let mut targetname = [0 as c_char; MAX_EPAIRKEY_U];
 
     //
-    aas_float_for_bsp_epair_key(ent, cs!("speed"), &mut speed, aasworld);
+    AAS_FloatForBSPEpairKey(ent, cs!("speed"), &mut speed, aasworld);
     if speed == 0.0 {
         speed = 1000.0;
     }
     let _ = speed;
-    VectorClear(angles.as_mut_ptr());
+    VectorClear(&mut angles);
     //get the mins, maxs and origin of the model
-    aas_value_for_bsp_epair_key(ent, cs!("model"), model.as_mut_ptr(), MAX_EPAIRKEY, aasworld);
+    AAS_ValueForBSPEpairKey(ent, cs!("model"), &mut model, aasworld);
     if model[0] != 0 {
-        modelnum = atoi(model.as_ptr().add(1));
+        modelnum = c_atoi(cstr(&model[1..]));
     } else {
         modelnum = 0;
     }
-    AAS_BSPModelMinsMaxsOrigin(modelnum, angles.as_mut_ptr(), absmins, absmaxs, origin.as_mut_ptr());
-    VectorAdd(origin.as_ptr(), absmins, absmins);
-    VectorAdd(origin.as_ptr(), absmaxs, absmaxs);
-    VectorAdd(absmins, absmaxs, origin.as_mut_ptr());
-    VectorScale_d(origin.as_ptr(), 0.5, origin.as_mut_ptr());
+    AAS_BSPModelMinsMaxsOrigin(modelnum, &angles, absmins, absmaxs, Some(&mut origin));
+    let m = *absmins;
+    VectorAdd(&origin, &m, absmins);
+    let m = *absmaxs;
+    VectorAdd(&origin, &m, absmaxs);
+    VectorAdd(absmins, absmaxs, &mut origin);
+    let m = origin;
+    VectorScale_d(&m, 0.5, &mut origin);
 
     //get the start areas
-    VectorCopy(origin.as_ptr(), teststart.as_mut_ptr());
+    VectorCopy(&origin, &mut teststart);
     teststart[2] += 64.0;
-    let trace = aas_trace_client_b_box(teststart.as_mut_ptr(), origin.as_mut_ptr(), PRESENCE_CROUCH, -1, aasworld);
+    let trace = AAS_TraceClientBBox(&teststart, &origin, PRESENCE_CROUCH, -1, aasworld);
     if trace.startsolid != 0 {
         bprint!(PRT_MESSAGE, "trigger_push start solid\n");
-        VectorCopy(origin.as_ptr(), areastart);
+        VectorCopy(&origin, areastart);
     } else {
-        VectorCopy(trace.endpos.as_ptr(), areastart);
+        VectorCopy(&trace.endpos, areastart);
     }
-    *areastart.add(2) = (*areastart.add(2) as f64 + 0.125) as f32;
+    areastart[2] = (areastart[2] as f64 + 0.125) as f32;
     //
     //get the target entity
-    aas_value_for_bsp_epair_key(ent, cs!("target"), target.as_mut_ptr(), MAX_EPAIRKEY, aasworld);
-    ent2 = aas_next_bsp_entity(0, aasworld);
+    AAS_ValueForBSPEpairKey(ent, cs!("target"), &mut target, aasworld);
+    ent2 = AAS_NextBSPEntity(0, aasworld);
     while ent2 != 0 {
-        if aas_value_for_bsp_epair_key(ent2, cs!("targetname"), targetname.as_mut_ptr(), MAX_EPAIRKEY, aasworld) != 0
-            && strcmp(targetname.as_ptr(), target.as_ptr()) == 0
+        if AAS_ValueForBSPEpairKey(ent2, cs!("targetname"), &mut targetname, aasworld) != 0
+            && cstr(&targetname) == cstr(&target)
         {
             break;
         }
-        ent2 = aas_next_bsp_entity(ent2, aasworld);
+        ent2 = AAS_NextBSPEntity(ent2, aasworld);
     }
     if ent2 == 0 {
-        bprint!(PRT_MESSAGE, "trigger_push without target entity %s\n", target.as_ptr());
+        bprint!(PRT_MESSAGE, "trigger_push without target entity %s\n", cstr(&target));
         return qfalse;
     }
-    aas_vector_for_bsp_epair_key(ent2, cs!("origin"), ent2origin.as_mut_ptr(), aasworld);
+    AAS_VectorForBSPEpairKey(ent2, cs!("origin"), &mut ent2origin, aasworld);
     //
     let height = ent2origin[2] - origin[2];
     let gravity = aasworld.aassettings.phys_gravity;
@@ -220,20 +184,21 @@ pub(crate) unsafe fn AAS_GetJumpPadInfo(
         return qfalse;
     }
     // set s.origin2 to the push velocity
-    VectorSubtract(ent2origin.as_ptr(), origin.as_ptr(), velocity);
+    VectorSubtract(&ent2origin, &origin, velocity);
     let dist = VectorNormalize(velocity);
     let mut forward = dist / time;
     //FIXME: why multiply by 1.1
     forward *= 1.1f32;
-    VectorScale(velocity, forward, velocity);
-    *velocity.add(2) = time * gravity;
+    let v = *velocity;
+    VectorScale(&v, forward, velocity);
+    velocity[2] = time * gravity;
     qtrue
 }
 
-pub(crate) unsafe fn aas_best_reachable_from_jump_pad_area(
-    origin: *mut f32,
-    mins: *mut f32,
-    maxs: *mut f32,
+pub(crate) fn AAS_BestReachableFromJumpPadArea(
+    origin: &vec3_t,
+    mins: &vec3_t,
+    maxs: &vec3_t,
     aasworld: &mut AasWorld,
 ) -> c_int {
     let mut areastart = [0f32; 3];
@@ -243,39 +208,30 @@ pub(crate) unsafe fn aas_best_reachable_from_jump_pad_area(
     let mut absmins = [0f32; 3];
     let mut absmaxs = [0f32; 3];
     let mut velocity = [0f32; 3];
-    let mut move_: aas_clientmove_t = std::mem::zeroed();
+    let mut move_ = aas_clientmove_t::default();
     let mut classname = [0 as c_char; MAX_EPAIRKEY_U];
 
     let bot_visualizejumppads = c_ftoi(LibVarValue(cs!("bot_visualizejumppads"), cs!("0")));
-    VectorAdd(origin, mins, bboxmins.as_mut_ptr());
-    VectorAdd(origin, maxs, bboxmaxs.as_mut_ptr());
-    let mut ent = aas_next_bsp_entity(0, aasworld);
+    VectorAdd(origin, mins, &mut bboxmins);
+    VectorAdd(origin, maxs, &mut bboxmaxs);
+    let mut ent = AAS_NextBSPEntity(0, aasworld);
     while ent != 0 {
         'body: {
-            if aas_value_for_bsp_epair_key(ent, cs!("classname"), classname.as_mut_ptr(), MAX_EPAIRKEY, aasworld) == 0 {
+            if AAS_ValueForBSPEpairKey(ent, cs!("classname"), &mut classname, aasworld) == 0 {
                 break 'body;
             }
-            if strcmp(classname.as_ptr(), c"trigger_push".as_ptr()) != 0 {
+            if cstr(&classname) != c"trigger_push" {
                 break 'body;
             }
             //
-            if AAS_GetJumpPadInfo(
-                ent,
-                areastart.as_mut_ptr(),
-                absmins.as_mut_ptr(),
-                absmaxs.as_mut_ptr(),
-                velocity.as_mut_ptr(),
-                aasworld,
-            ) == 0
-            {
+            if AAS_GetJumpPadInfo(ent, &mut areastart, &mut absmins, &mut absmaxs, &mut velocity, aasworld) == 0 {
                 break 'body;
             }
             //get the areas the jump pad brush is in
-            let areas =
-                AAS_LinkEntityClientBBox(absmins.as_mut_ptr(), absmaxs.as_mut_ptr(), -1, PRESENCE_CROUCH, aasworld);
+            let areas = AAS_LinkEntityClientBBox(&absmins, &absmaxs, -1, PRESENCE_CROUCH, aasworld);
             let mut link = areas;
             while let Some(l) = link.get() {
-                if aas_area_jump_pad(aasworld.linkheap[l].areanum, aasworld) != 0 {
+                if AAS_AreaJumpPad(aasworld.linkheap[l].areanum, aasworld) != 0 {
                     break;
                 }
                 link = aasworld.linkheap[l].next_area;
@@ -286,21 +242,20 @@ pub(crate) unsafe fn aas_best_reachable_from_jump_pad_area(
                 break 'body;
             }
             //
-            VectorSet(cmdmove.as_mut_ptr(), 0.0, 0.0, 0.0);
-            memzero(&mut move_);
+            VectorSet(&mut cmdmove, 0.0, 0.0, 0.0);
             AAS_ClientMovementHitBBox(
                 &mut move_,
                 -1,
-                areastart.as_mut_ptr(),
+                &areastart,
                 PRESENCE_NORMAL,
                 qfalse,
-                velocity.as_mut_ptr(),
-                cmdmove.as_mut_ptr(),
+                &velocity,
+                &cmdmove,
                 0,
                 30,
                 0.1f32,
-                bboxmins.as_mut_ptr(),
-                bboxmaxs.as_mut_ptr(),
+                &bboxmins,
+                &bboxmaxs,
                 bot_visualizejumppads,
                 aasworld,
             );
@@ -310,7 +265,7 @@ pub(crate) unsafe fn aas_best_reachable_from_jump_pad_area(
                 link = areas;
                 while let Some(l) = link.get() {
                     let areanum = aasworld.linkheap[l].areanum;
-                    if aas_area_jump_pad(areanum, aasworld) != 0 {
+                    if AAS_AreaJumpPad(areanum, aasworld) != 0 {
                         let volume = AAS_AreaVolume(areanum, aasworld);
                         if volume >= bestareavolume {
                             bestareanum = areanum;
@@ -324,21 +279,16 @@ pub(crate) unsafe fn aas_best_reachable_from_jump_pad_area(
             }
             AAS_UnlinkFromAreas(areas, aasworld);
         }
-        ent = aas_next_bsp_entity(ent, aasworld);
+        ent = AAS_NextBSPEntity(ent, aasworld);
     }
     0
 }
 
-/// `aas_best_reachable_from_jump_pad_area` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_BestReachableFromJumpPadArea(origin: *mut f32, mins: *mut f32, maxs: *mut f32) -> c_int {
-    aas_best_reachable_from_jump_pad_area(origin, mins, maxs, crate::be_aas_main::AASWORLD.get())
-}
-
-pub(crate) unsafe fn aas_best_reachable_area(
-    origin: *mut f32,
-    mins: *mut f32,
-    maxs: *mut f32,
-    goalorigin: *mut f32,
+pub(crate) fn AAS_BestReachableArea(
+    origin: &vec3_t,
+    mins: &vec3_t,
+    maxs: &vec3_t,
+    goalorigin: &mut vec3_t,
     aasworld: &mut AasWorld,
 ) -> c_int {
     let mut absmins = [0f32; 3];
@@ -351,8 +301,8 @@ pub(crate) unsafe fn aas_best_reachable_area(
         return 0;
     }
     //find a point in an area
-    VectorCopy(origin, start.as_mut_ptr());
-    let mut areanum = aas_point_area_num(start.as_mut_ptr(), aasworld);
+    VectorCopy(origin, &mut start);
+    let mut areanum = AAS_PointAreaNum(&start, aasworld);
     //while no area found fudge around a little
     let mut i = 0;
     while i < 5 && areanum == 0 {
@@ -362,11 +312,11 @@ pub(crate) unsafe fn aas_best_reachable_area(
             while k <= 1 && areanum == 0 {
                 let mut l = -1;
                 while l <= 1 && areanum == 0 {
-                    VectorCopy(origin, start.as_mut_ptr());
+                    VectorCopy(origin, &mut start);
                     start[0] += j as f32 * 4.0 * k as f32;
                     start[1] += j as f32 * 4.0 * l as f32;
                     start[2] += i as f32 * 4.0;
-                    areanum = aas_point_area_num(start.as_mut_ptr(), aasworld);
+                    areanum = AAS_PointAreaNum(&start, aasworld);
                     l += 1;
                 }
                 k += 1;
@@ -378,13 +328,13 @@ pub(crate) unsafe fn aas_best_reachable_area(
     //if an area was found
     if areanum != 0 {
         //drop client bbox down and try again
-        VectorCopy(start.as_ptr(), end.as_mut_ptr());
+        VectorCopy(&start, &mut end);
         start[2] = (start[2] as f64 + 0.25) as f32;
         end[2] -= 50.0;
-        let mut trace = aas_trace_client_b_box(start.as_mut_ptr(), end.as_mut_ptr(), PRESENCE_CROUCH, -1, aasworld);
+        let trace = AAS_TraceClientBBox(&start, &end, PRESENCE_CROUCH, -1, aasworld);
         if trace.startsolid == 0 {
-            areanum = aas_point_area_num(trace.endpos.as_mut_ptr(), aasworld);
-            VectorCopy(trace.endpos.as_ptr(), goalorigin);
+            areanum = AAS_PointAreaNum(&trace.endpos, aasworld);
+            VectorCopy(&trace.endpos, goalorigin);
             //FIXME: cannot enable next line right now because the reachability
             // does not have to be calculated when the level items are loaded
             //if the origin is in an area with reachability
@@ -396,7 +346,7 @@ pub(crate) unsafe fn aas_best_reachable_area(
             //it can very well happen that the AAS_PointAreaNum function tells that
             //a point is in an area and that starting a AAS_TraceClientBBox from that
             //point will return trace.startsolid qtrue
-            VectorCopy(start.as_ptr(), goalorigin);
+            VectorCopy(&start, goalorigin);
             return areanum;
         }
     }
@@ -405,10 +355,10 @@ pub(crate) unsafe fn aas_best_reachable_area(
     // because the bot will have to move towards the item origin anyway
     VectorCopy(origin, goalorigin);
     //
-    VectorAdd(origin, mins, absmins.as_mut_ptr());
-    VectorAdd(origin, maxs, absmaxs.as_mut_ptr());
+    VectorAdd(origin, mins, &mut absmins);
+    VectorAdd(origin, maxs, &mut absmaxs);
     //link an invalid (-1) entity
-    let areas = AAS_LinkEntityClientBBox(absmins.as_mut_ptr(), absmaxs.as_mut_ptr(), -1, PRESENCE_CROUCH, aasworld);
+    let areas = AAS_LinkEntityClientBBox(&absmins, &absmaxs, -1, PRESENCE_CROUCH, aasworld);
     //get the reachable link arae
     areanum = AAS_BestReachableLinkArea(areas, aasworld);
     //unlink the invalid entity
@@ -417,33 +367,18 @@ pub(crate) unsafe fn aas_best_reachable_area(
     areanum
 }
 
-/// `aas_best_reachable_area` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_BestReachableArea(
-    origin: *mut f32,
-    mins: *mut f32,
-    maxs: *mut f32,
-    goalorigin: *mut f32,
-) -> c_int {
-    aas_best_reachable_area(origin, mins, maxs, goalorigin, crate::be_aas_main::AASWORLD.get())
-}
-
 // returns qtrue if the area has reachability links
-pub(crate) unsafe fn aas_area_reachability(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn AAS_AreaReachability(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
     if areanum < 0 || areanum >= aasworld.numareas {
-        AAS_Error!(c"AAS_AreaReachability: areanum %d out of range".as_ptr(), areanum);
+        AAS_Error!(c"AAS_AreaReachability: areanum %d out of range", areanum);
         return 0;
     }
-    (*settings_at(areanum, aasworld)).numreachableareas
-}
-
-/// `aas_area_reachability` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_AreaReachability(areanum: c_int) -> c_int {
-    aas_area_reachability(areanum, crate::be_aas_main::AASWORLD.get())
+    aasworld.areasettings[areanum as usize].numreachableareas
 }
 
 // returns true if a player can only crouch in the area
-pub(crate) unsafe fn AAS_AreaCrouch(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
-    if (*settings_at(areanum, aasworld)).presencetype & PRESENCE_NORMAL == 0 {
+pub(crate) fn AAS_AreaCrouch(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
+    if aasworld.areasettings[areanum as usize].presencetype & PRESENCE_NORMAL == 0 {
         qtrue
     } else {
         qfalse
@@ -451,8 +386,8 @@ pub(crate) unsafe fn AAS_AreaCrouch(areanum: c_int, aasworld: &mut AasWorld) -> 
 }
 
 // returns qtrue if it is possible to swim in the area
-pub(crate) unsafe fn AAS_AreaSwim(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
-    if (*settings_at(areanum, aasworld)).areaflags & AREA_LIQUID != 0 {
+pub(crate) fn AAS_AreaSwim(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
+    if aasworld.areasettings[areanum as usize].areaflags & AREA_LIQUID != 0 {
         qtrue
     } else {
         qfalse
@@ -460,24 +395,14 @@ pub(crate) unsafe fn AAS_AreaSwim(areanum: c_int, aasworld: &mut AasWorld) -> c_
 }
 
 // returns qtrue if the area contains ground faces
-pub(crate) unsafe fn AAS_AreaGrounded(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
-    (*settings_at(areanum, aasworld)).areaflags & AREA_GROUNDED
+pub(crate) fn AAS_AreaGrounded(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
+    aasworld.areasettings[areanum as usize].areaflags & AREA_GROUNDED
 }
 
-pub(crate) unsafe fn aas_area_jump_pad(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
-    (*settings_at(areanum, aasworld)).contents & AREACONTENTS_JUMPPAD
+pub(crate) fn AAS_AreaJumpPad(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
+    aasworld.areasettings[areanum as usize].contents & AREACONTENTS_JUMPPAD
 }
 
-/// `aas_area_jump_pad` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_AreaJumpPad(areanum: c_int) -> c_int {
-    aas_area_jump_pad(areanum, crate::be_aas_main::AASWORLD.get())
-}
-
-pub(crate) unsafe fn aas_area_do_not_enter(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
-    (*settings_at(areanum, aasworld)).contents & AREACONTENTS_DONOTENTER
-}
-
-/// `aas_area_do_not_enter` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_AreaDoNotEnter(areanum: c_int) -> c_int {
-    aas_area_do_not_enter(areanum, crate::be_aas_main::AASWORLD.get())
+pub(crate) fn AAS_AreaDoNotEnter(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
+    aasworld.areasettings[areanum as usize].contents & AREACONTENTS_DONOTENTER
 }

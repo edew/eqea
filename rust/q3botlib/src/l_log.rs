@@ -6,91 +6,79 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int};
+use std::ffi::{c_char, CStr};
+use std::fs::File;
+use std::io::Write;
+use std::sync::{Mutex, MutexGuard};
 
 use crate::l_libvar::LibVarValue;
 use crate::shared::*;
 
 const MAX_LOGFILENAMESIZE: usize = 1024;
 
-#[repr(C)]
 struct LogFile {
     filename: [c_char; MAX_LOGFILENAMESIZE],
-    fp: *mut FILE,
-    numwrites: c_int,
+    fp: Option<File>,
+    numwrites: i32,
 }
 
-/// l_log.c's globals: the subsystem's state, taken from
-/// [`LOG`] by its entry points and passed down as the last parameter.
-pub struct LogState {
-    logfile: LogFile,
+/// l_log.c's `logfile`: a leaf (it calls nothing back into the botlib while
+/// locked), so a safe static that `Log_Write!` reaches from anywhere.
+static LOG: Mutex<LogFile> = Mutex::new(LogFile { filename: [0; MAX_LOGFILENAMESIZE], fp: None, numwrites: 0 });
+
+fn log() -> MutexGuard<'static, LogFile> {
+    LOG.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-impl LogState {
-    pub const fn new() -> Self {
-        LogState { logfile: LogFile { filename: [0; MAX_LOGFILENAMESIZE], fp: null_mut(), numwrites: 0 } }
-    }
-}
-
-pub static LOG: q3shared::global::Global<LogState> = q3shared::global::Global::new(LogState::new());
-
-pub(crate) unsafe fn log_open(filename: *mut c_char, log: &mut LogState) {
-    if LibVarValue(cs!("log"), cs!("0")) == 0.0 {
+pub fn Log_Open(filename: &CStr) {
+    if LibVarValue(c"log", c"0") == 0.0 {
         return;
     }
-    if filename.is_null() || strlen(filename) == 0 {
+    if filename.is_empty() {
         bprint!(PRT_MESSAGE, "openlog <filename>\n");
         return;
     }
-    if !log.logfile.fp.is_null() {
-        bprint!(PRT_ERROR, "log file %s is already opened\n", log.logfile.filename.as_ptr());
+    let mut log = log();
+    if log.fp.is_some() {
+        bprint!(PRT_ERROR, "log file %s is already opened\n", log.filename);
         return;
     }
-    log.logfile.fp = fopen(filename, c"wb".as_ptr());
-    if log.logfile.fp.is_null() {
+    let path = std::ffi::OsStr::new(std::str::from_utf8(filename.to_bytes()).unwrap_or(""));
+    log.fp = File::create(path).ok();
+    if log.fp.is_none() {
         bprint!(PRT_ERROR, "can't open the log file %s\n", filename);
         return;
     }
-    strncpy(log.logfile.filename.as_mut_ptr(), filename, MAX_LOGFILENAMESIZE);
-    log.logfile.filename[MAX_LOGFILENAMESIZE - 1] = 0;
-    bprint!(PRT_MESSAGE, "Opened log %s\n", log.logfile.filename.as_ptr());
+    let n = filename.to_bytes().len().min(MAX_LOGFILENAMESIZE - 1);
+    log.filename = [0; MAX_LOGFILENAMESIZE];
+    log.filename[..n].copy_from_slice(&chars(filename)[..n]);
+    bprint!(PRT_MESSAGE, "Opened log %s\n", log.filename);
 }
 
-/// `log_open` with the state from its Global: an entry point to the subsystem
-pub unsafe fn Log_Open(filename: *mut c_char) {
-    log_open(filename, crate::l_log::LOG.get())
-}
-
-pub(crate) unsafe fn log_close(log: &mut LogState) {
-    if log.logfile.fp.is_null() {
+fn log_close(log: &mut LogFile) {
+    let Some(mut fp) = log.fp.take() else { return };
+    if fp.flush().is_err() {
+        bprint!(PRT_ERROR, "can't close log file %s\n", log.filename);
         return;
     }
-    if fclose(log.logfile.fp) != 0 {
-        bprint!(PRT_ERROR, "can't close log file %s\n", log.logfile.filename.as_ptr());
-        return;
-    }
-    log.logfile.fp = null_mut();
-    bprint!(PRT_MESSAGE, "Closed log %s\n", log.logfile.filename.as_ptr());
+    drop(fp);
+    bprint!(PRT_MESSAGE, "Closed log %s\n", log.filename);
 }
 
-pub(crate) unsafe fn log_shutdown(log: &mut LogState) {
-    if !log.logfile.fp.is_null() {
-        log_close(log);
+pub fn Log_Shutdown() {
+    let mut log = log();
+    if log.fp.is_some() {
+        log_close(&mut log);
     }
 }
 
-/// `log_shutdown` with the state from its Global: an entry point to the subsystem
-pub unsafe fn Log_Shutdown() {
-    log_shutdown(crate::l_log::LOG.get())
-}
-
-/// The open log file or null, for `Log_Write!`.
+/// `Log_Write`'s output (see the macro): the text to the open log, flushed
 #[doc(hidden)]
-pub(crate) fn log_fp_in(log: &mut LogState) -> *mut FILE {
-    log.logfile.fp
-}
-
-/// `log_fp_in` with the state from its Global: an entry point to the subsystem
-pub unsafe fn log_fp() -> *mut FILE {
-    log_fp_in(crate::l_log::LOG.get())
+pub fn log_write(text: &[u8]) {
+    let mut log = log();
+    if let Some(fp) = log.fp.as_mut() {
+        let _ = fp.write_all(text);
+        let _ = fp.flush();
+        log.numwrites += 1;
+    }
 }

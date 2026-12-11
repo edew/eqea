@@ -13,31 +13,33 @@
 
 use std::ffi::c_int;
 
+use crate::be_interface::BotLibState;
 use crate::shared::*;
 
 /// q_shared.h's `random()`: `((rand () & 0x7fff) / ((float)0x7fff))`
 #[inline]
-unsafe fn random() -> f32 {
-    (rand() & 0x7fff) as f32 / 0x7fff as f32
+fn random() -> f32 {
+    (c_rand() & 0x7fff) as f32 / 0x7fff as f32
 }
 
-pub(crate) unsafe fn GeneticSelection(numranks: c_int, rankings: *mut f32) -> c_int {
+/// `rankings` has at least `numranks + 1` floats (see the module doc)
+pub(crate) fn GeneticSelection(numranks: c_int, rankings: &[f32]) -> c_int {
     let mut sum: f32 = 0.0;
     for i in 0..numranks.max(0) as usize {
-        if *rankings.add(i) < 0.0 {
+        if rankings[i] < 0.0 {
             continue;
         }
-        sum += *rankings.add(i);
+        sum += rankings[i];
     }
     if sum > 0.0 {
         //select a bot where the ones with the higest rankings have
         //the highest chance of being selected
         let _select = random() * sum;
         for i in 0..numranks.max(0) {
-            if *rankings.add(i as usize) < 0.0 {
+            if rankings[i as usize] < 0.0 {
                 continue;
             }
-            sum -= *rankings.add(i as usize);
+            sum -= rankings[i as usize];
             if sum <= 0.0 {
                 return i;
             }
@@ -46,7 +48,7 @@ pub(crate) unsafe fn GeneticSelection(numranks: c_int, rankings: *mut f32) -> c_
     //select a bot randomly
     let mut index = q3shared::c_ftoi(random() * numranks as f32);
     for _ in 0..numranks.max(0) {
-        if *rankings.offset(index as isize) >= 0.0 {
+        if rankings[index as usize] >= 0.0 {
             return index;
         }
         index = (index + 1) % numranks;
@@ -54,16 +56,18 @@ pub(crate) unsafe fn GeneticSelection(numranks: c_int, rankings: *mut f32) -> c_
     0
 }
 
-pub(crate) unsafe fn GeneticParentsAndChildSelection(
-    numranks: c_int,
-    ranks: *mut f32,
-    parent1: *mut c_int,
-    parent2: *mut c_int,
-    child: *mut c_int,
+/// numranks = ranks.len(); the state is not used
+pub(crate) fn GeneticParentsAndChildSelection(
+    ranks: &mut [f32],
+    parent1: &mut c_int,
+    parent2: &mut c_int,
+    child: &mut c_int,
+    _bl: &mut BotLibState,
 ) -> c_int {
     // one float more than the C's 256 (see the module doc)
     let mut rankings = [0f32; 257];
     let mut max: f32;
+    let numranks = ranks.len() as c_int;
 
     if numranks > 256 {
         bprint!(PRT_WARNING, "GeneticParentsAndChildSelection: too many bots\n");
@@ -73,8 +77,8 @@ pub(crate) unsafe fn GeneticParentsAndChildSelection(
         return qfalse;
     }
     max = 0.0;
-    for i in 0..numranks.max(0) as usize {
-        if *ranks.add(i) < 0.0 {
+    for i in 0..ranks.len() {
+        if ranks[i] < 0.0 {
             continue;
         }
         max += 1.0;
@@ -86,12 +90,12 @@ pub(crate) unsafe fn GeneticParentsAndChildSelection(
         *parent1 = 0;
         return qfalse;
     }
-    std::ptr::copy_nonoverlapping(ranks, rankings.as_mut_ptr(), numranks as usize);
+    rankings[..ranks.len()].copy_from_slice(ranks);
     //select first parent
-    *parent1 = GeneticSelection(numranks, rankings.as_mut_ptr());
+    *parent1 = GeneticSelection(numranks, &rankings);
     rankings[*parent1 as usize] = -1.0;
     //select second parent
-    *parent2 = GeneticSelection(numranks, rankings.as_mut_ptr());
+    *parent2 = GeneticSelection(numranks, &rankings);
     rankings[*parent2 as usize] = -1.0;
     //reverse the rankings
     max = 0.0;
@@ -110,6 +114,6 @@ pub(crate) unsafe fn GeneticParentsAndChildSelection(
         rankings[i] = max - rankings[i];
     }
     //select child
-    *child = GeneticSelection(numranks, rankings.as_mut_ptr());
+    *child = GeneticSelection(numranks, &rankings);
     qtrue
 }

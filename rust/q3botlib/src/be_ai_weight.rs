@@ -12,100 +12,106 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int};
+use std::ffi::{c_char, c_int, CStr, CString};
 
 use crate::l_libvar::LibVarGetValue;
-use crate::l_memory::{FreeMemory, GetClearedMemory};
 use crate::l_precomp::*;
 use crate::l_script::StripDoubleQuotes;
 use crate::shared::*;
 
 const MAX_INVENTORYVALUE: c_int = 999999;
 const MAX_WEIGHT_FILES: usize = 128;
-const BOTFILESBASEFOLDER: *mut c_char = cs!("botfiles");
+const BOTFILESBASEFOLDER: &CStr = c"botfiles";
 
-/// be_ai_weight.c's globals: the subsystem's state, taken from
-/// [`WEIGHTAI`] by its entry points and passed down as the last parameter.
+/// be_ai_weight.c's globals (`BotLibState::weight`): the weight
+/// configurations read so far. A [`WeightCfg`] is an index into
+/// `weightFileList`; a slot is None when free. With `bot_reloadcharacters`
+/// set the C did not keep its configurations in the list (the one who
+/// loaded one owned it and freed it); here they take a slot too, without
+/// the limit of MAX_WEIGHT_FILES, and FreeWeightConfig empties it.
 pub struct WeightState {
-    pub weightFileList: [*mut weightconfig_t; MAX_WEIGHT_FILES],
+    pub weightFileList: Vec<Option<weightconfig_t>>,
 }
 
 impl WeightState {
     pub const fn new() -> Self {
-        WeightState { weightFileList: [null_mut(); MAX_WEIGHT_FILES] }
+        WeightState { weightFileList: Vec::new() }
+    }
+
+    /// the configuration a handle stands for (None once freed)
+    pub fn config(&self, cfg: WeightCfg) -> Option<&weightconfig_t> {
+        self.weightFileList.get(cfg).and_then(|c| c.as_ref())
     }
 }
 
-pub static WEIGHTAI: q3shared::global::Global<WeightState> = q3shared::global::Global::new(WeightState::new());
-
 /// q_shared.h's `random()`: `((rand () & 0x7fff) / ((float)0x7fff))`
 #[inline]
-unsafe fn random() -> f32 {
-    (rand() & 0x7fff) as f32 / 0x7fff as f32
+fn random() -> f32 {
+    (c_rand() & 0x7fff) as f32 / 0x7fff as f32
 }
 
 /// q_shared.h's `crandom()`: `(2.0 * (random() - 0.5))`, a double
 #[inline]
-unsafe fn crandom() -> f64 {
+fn crandom() -> f64 {
     2.0 * (random() as f64 - 0.5)
 }
 
 #[inline]
-unsafe fn streq(a: *const c_char, b: &std::ffi::CStr) -> bool {
-    strcmp(a, b.as_ptr()) == 0
+fn streq(a: &[c_char], b: &CStr) -> bool {
+    cstr(a) == b
 }
 
-pub(crate) unsafe fn ReadValue(source: *mut source_t, value: *mut f32) -> c_int {
-    let mut token: token_t = std::mem::zeroed();
+pub(crate) fn ReadValue(source: &mut source_t, value: &mut f32) -> c_int {
+    let mut token: token_t = q3zero::zeroed();
 
     if PC_ExpectAnyToken(source, &mut token) == 0 {
         return qfalse;
     }
-    if streq(token.string.as_ptr(), c"-") {
-        SourceWarning!(source, c"negative value set to zero\n".as_ptr());
+    if streq(&token.string, c"-") {
+        SourceWarning!(source, c"negative value set to zero\n");
         if PC_ExpectTokenType(source, TT_NUMBER, 0, &mut token) == 0 {
             return qfalse;
         }
     }
     if token.type_ != TT_NUMBER {
-        SourceError!(source, c"invalid return value %s\n".as_ptr(), token.string.as_ptr());
+        SourceError!(source, c"invalid return value %s\n", token.string);
         return qfalse;
     }
     *value = token.floatvalue.to_f32();
     qtrue
 }
 
-pub(crate) unsafe fn ReadFuzzyWeight(source: *mut source_t, fs: *mut fuzzyseperator_t) -> c_int {
+pub(crate) fn ReadFuzzyWeight(source: &mut source_t, fs: &mut fuzzyseperator_t) -> c_int {
     if PC_CheckTokenString(source, cs!("balance")) != 0 {
-        (*fs).type_ = WT_BALANCE;
+        fs.type_ = WT_BALANCE;
         if PC_ExpectTokenString(source, cs!("(")) == 0 {
             return qfalse;
         }
-        if ReadValue(source, &mut (*fs).weight) == 0 {
+        if ReadValue(source, &mut fs.weight) == 0 {
             return qfalse;
         }
         if PC_ExpectTokenString(source, cs!(",")) == 0 {
             return qfalse;
         }
-        if ReadValue(source, &mut (*fs).minweight) == 0 {
+        if ReadValue(source, &mut fs.minweight) == 0 {
             return qfalse;
         }
         if PC_ExpectTokenString(source, cs!(",")) == 0 {
             return qfalse;
         }
-        if ReadValue(source, &mut (*fs).maxweight) == 0 {
+        if ReadValue(source, &mut fs.maxweight) == 0 {
             return qfalse;
         }
         if PC_ExpectTokenString(source, cs!(")")) == 0 {
             return qfalse;
         }
     } else {
-        (*fs).type_ = 0;
-        if ReadValue(source, &mut (*fs).weight) == 0 {
+        fs.type_ = 0;
+        if ReadValue(source, &mut fs.weight) == 0 {
             return qfalse;
         }
-        (*fs).minweight = (*fs).weight;
-        (*fs).maxweight = (*fs).weight;
+        fs.minweight = fs.weight;
+        fs.maxweight = fs.weight;
     }
     if PC_ExpectTokenString(source, cs!(";")) == 0 {
         return qfalse;
@@ -113,455 +119,384 @@ pub(crate) unsafe fn ReadFuzzyWeight(source: *mut source_t, fs: *mut fuzzysepera
     qtrue
 }
 
-pub(crate) unsafe fn FreeFuzzySeperators_r(fs: *mut fuzzyseperator_t) {
-    if fs.is_null() {
-        return;
-    }
-    if !(*fs).child.is_null() {
-        FreeFuzzySeperators_r((*fs).child);
-    }
-    if !(*fs).next.is_null() {
-        FreeFuzzySeperators_r((*fs).next);
-    }
-    FreeMemory(fs as _);
-}
-
-pub(crate) unsafe fn FreeWeightConfig2(config: *mut weightconfig_t) {
-    for i in 0..(*config).numweights.max(0) as usize {
-        FreeFuzzySeperators_r((*config).weights[i].firstseperator);
-        if !(*config).weights[i].name.is_null() {
-            FreeMemory((*config).weights[i].name as _);
-        }
-    }
-    FreeMemory(config as _);
-}
-
-pub(crate) unsafe fn FreeWeightConfig(config: *mut weightconfig_t) {
+/// frees the configuration if bot_reloadcharacters is set (else it is kept
+/// for the next load of the file)
+pub(crate) fn FreeWeightConfig(config: WeightCfg, weight: &mut WeightState) {
     if LibVarGetValue(cs!("bot_reloadcharacters")) == 0.0 {
         return;
     }
-    FreeWeightConfig2(config);
+    if let Some(slot) = weight.weightFileList.get_mut(config) {
+        *slot = None;
+    }
 }
 
-pub(crate) unsafe fn ReadFuzzySeperators_r(source: *mut source_t) -> *mut fuzzyseperator_t {
-    let mut token: token_t = std::mem::zeroed();
-    let mut fs: *mut fuzzyseperator_t;
+/// the separators `case`/`default` ... of one `switch (index)`, linked in order
+pub(crate) fn ReadFuzzySeperators_r(source: &mut source_t) -> Option<Box<fuzzyseperator_t>> {
+    let mut token: token_t = q3zero::zeroed();
     let mut founddefault = qfalse;
-    let mut firstfs: *mut fuzzyseperator_t = null_mut();
-    let mut lastfs: *mut fuzzyseperator_t = null_mut();
+    let mut seps: Vec<fuzzyseperator_t> = Vec::new();
 
     if PC_ExpectTokenString(source, cs!("(")) == 0 {
-        return null_mut();
+        return None;
     }
     if PC_ExpectTokenType(source, TT_NUMBER, TT_INTEGER, &mut token) == 0 {
-        return null_mut();
+        return None;
     }
     let index = token.intvalue as c_int;
     if PC_ExpectTokenString(source, cs!(")")) == 0 {
-        return null_mut();
+        return None;
     }
     if PC_ExpectTokenString(source, cs!("{")) == 0 {
-        return null_mut();
+        return None;
     }
     if PC_ExpectAnyToken(source, &mut token) == 0 {
-        return null_mut();
+        return None;
     }
     loop {
-        let def = streq(token.string.as_ptr(), c"default");
-        if def || streq(token.string.as_ptr(), c"case") {
-            fs = GetClearedMemory(std::mem::size_of::<fuzzyseperator_t>() as _) as *mut fuzzyseperator_t;
-            (*fs).index = index;
-            if !lastfs.is_null() {
-                (*lastfs).next = fs;
-            } else {
-                firstfs = fs;
-            }
-            lastfs = fs;
+        let def = streq(&token.string, c"default");
+        if def || streq(&token.string, c"case") {
+            let mut fs = fuzzyseperator_t { index, ..Default::default() };
             if def {
                 if founddefault != 0 {
-                    SourceError!(source, c"switch already has a default\n".as_ptr());
-                    FreeFuzzySeperators_r(firstfs);
-                    return null_mut();
+                    SourceError!(source, c"switch already has a default\n");
+                    return None;
                 }
-                (*fs).value = MAX_INVENTORYVALUE;
+                fs.value = MAX_INVENTORYVALUE;
                 founddefault = qtrue;
             } else {
                 if PC_ExpectTokenType(source, TT_NUMBER, TT_INTEGER, &mut token) == 0 {
-                    FreeFuzzySeperators_r(firstfs);
-                    return null_mut();
+                    return None;
                 }
-                (*fs).value = token.intvalue as c_int;
+                fs.value = token.intvalue as c_int;
             }
             if PC_ExpectTokenString(source, cs!(":")) == 0 || PC_ExpectAnyToken(source, &mut token) == 0 {
-                FreeFuzzySeperators_r(firstfs);
-                return null_mut();
+                return None;
             }
             let mut newindent = qfalse;
-            if streq(token.string.as_ptr(), c"{") {
+            if streq(&token.string, c"{") {
                 newindent = qtrue;
                 if PC_ExpectAnyToken(source, &mut token) == 0 {
-                    FreeFuzzySeperators_r(firstfs);
-                    return null_mut();
+                    return None;
                 }
             }
-            if streq(token.string.as_ptr(), c"return") {
-                if ReadFuzzyWeight(source, fs) == 0 {
-                    FreeFuzzySeperators_r(firstfs);
-                    return null_mut();
+            if streq(&token.string, c"return") {
+                if ReadFuzzyWeight(source, &mut fs) == 0 {
+                    return None;
                 }
-            } else if streq(token.string.as_ptr(), c"switch") {
-                (*fs).child = ReadFuzzySeperators_r(source);
-                if (*fs).child.is_null() {
-                    FreeFuzzySeperators_r(firstfs);
-                    return null_mut();
-                }
+            } else if streq(&token.string, c"switch") {
+                fs.child = Some(ReadFuzzySeperators_r(source)?);
             } else {
-                SourceError!(source, c"invalid name %s\n".as_ptr(), token.string.as_ptr());
-                return null_mut();
+                SourceError!(source, c"invalid name %s\n", token.string);
+                return None;
             }
             if newindent != 0 && PC_ExpectTokenString(source, cs!("}")) == 0 {
-                FreeFuzzySeperators_r(firstfs);
-                return null_mut();
+                return None;
             }
+            seps.push(fs);
         } else {
-            FreeFuzzySeperators_r(firstfs);
-            SourceError!(source, c"invalid name %s\n".as_ptr(), token.string.as_ptr());
-            return null_mut();
+            SourceError!(source, c"invalid name %s\n", token.string);
+            return None;
         }
         if PC_ExpectAnyToken(source, &mut token) == 0 {
-            FreeFuzzySeperators_r(firstfs);
-            return null_mut();
+            return None;
         }
-        if streq(token.string.as_ptr(), c"}") {
+        if streq(&token.string, c"}") {
             break;
         }
     }
     //
     if founddefault == 0 {
-        SourceWarning!(source, c"switch without default\n".as_ptr());
-        fs = GetClearedMemory(std::mem::size_of::<fuzzyseperator_t>() as _) as *mut fuzzyseperator_t;
-        (*fs).index = index;
-        (*fs).value = MAX_INVENTORYVALUE;
-        (*fs).weight = 0.0;
-        (*fs).next = null_mut();
-        (*fs).child = null_mut();
-        if !lastfs.is_null() {
-            (*lastfs).next = fs;
-        } else {
-            firstfs = fs;
-        }
+        SourceWarning!(source, c"switch without default\n");
+        seps.push(fuzzyseperator_t { index, value: MAX_INVENTORYVALUE, weight: 0.0, ..Default::default() });
     }
     //
-    firstfs
+    let mut first: Option<Box<fuzzyseperator_t>> = None;
+    while let Some(mut fs) = seps.pop() {
+        fs.next = first;
+        first = Some(Box::new(fs));
+    }
+    first
 }
 
-pub(crate) unsafe fn read_weight_config(filename: *mut c_char, weightai: &mut WeightState) -> *mut weightconfig_t {
-    let mut avail: c_int = 0;
-    let mut token: token_t = std::mem::zeroed();
-    let mut config: *mut weightconfig_t;
+pub(crate) fn ReadWeightConfig(
+    filename: &CStr,
+    weightai: &mut WeightState,
+    precomp: &mut Precomp,
+) -> Option<WeightCfg> {
+    let mut token: token_t = q3zero::zeroed();
+    let reload = LibVarGetValue(cs!("bot_reloadcharacters")) != 0.0;
 
-    if LibVarGetValue(cs!("bot_reloadcharacters")) == 0.0 {
-        avail = -1;
-        for n in 0..MAX_WEIGHT_FILES {
-            config = weightai.weightFileList[n];
-            if config.is_null() {
-                if avail == -1 {
-                    avail = n as c_int;
-                }
-                continue;
-            }
-            if strcmp(filename, (*config).filename.as_ptr()) == 0 {
-                //botimport.Print( PRT_MESSAGE, "retained %s\n", filename );
-                return config;
-            }
+    if !reload {
+        let found = weightai.weightFileList.iter().position(|c| c.as_ref().is_some_and(|c| cstr(&c.filename) == filename));
+        if found.is_some() {
+            //botimport.Print( PRT_MESSAGE, "retained %s\n", filename );
+            return found;
         }
-
-        if avail == -1 {
+        let full = weightai.weightFileList.len() >= MAX_WEIGHT_FILES
+            && weightai.weightFileList.iter().all(|c| c.is_some());
+        if full {
             bprint!(PRT_ERROR, "weightFileList was full trying to load %s\n", filename);
-            return null_mut();
+            return None;
         }
     }
 
-    PC_SetBaseFolder(BOTFILESBASEFOLDER);
-    let source = LoadSourceFile(filename);
-    if source.is_null() {
+    PC_SetBaseFolder(BOTFILESBASEFOLDER, precomp);
+    let Some(mut source) = LoadSourceFile(filename, precomp) else {
         bprint!(PRT_ERROR, "counldn't load %s\n", filename);
-        return null_mut();
-    }
+        return None;
+    };
     //
-    config = GetClearedMemory(std::mem::size_of::<weightconfig_t>() as _) as *mut weightconfig_t;
-    (*config).numweights = 0;
-    Q_strncpyz((*config).filename.as_mut_ptr(), filename, (*config).filename.len() as c_int);
+    let mut config = weightconfig_t {
+        numweights: 0,
+        weights: vec![weight_t::default(); MAX_WEIGHTS as usize],
+        filename: [0; MAX_QPATH],
+    };
+    Q_strncpyz(&mut config.filename, filename);
     //parse the item config file
-    while PC_ReadToken(source, &mut token) != 0 {
-        if streq(token.string.as_ptr(), c"weight") {
-            if (*config).numweights >= MAX_WEIGHTS {
-                SourceWarning!(source, c"too many fuzzy weights\n".as_ptr());
+    while PC_ReadToken(&mut source, &mut token) != 0 {
+        if streq(&token.string, c"weight") {
+            if config.numweights >= MAX_WEIGHTS {
+                SourceWarning!(&source, c"too many fuzzy weights\n");
                 break;
             }
-            if PC_ExpectTokenType(source, TT_STRING, 0, &mut token) == 0 {
-                FreeWeightConfig(config);
-                FreeSource(source);
-                return null_mut();
+            if PC_ExpectTokenType(&mut source, TT_STRING, 0, &mut token) == 0 {
+                return None;
             }
-            StripDoubleQuotes(token.string.as_mut_ptr());
-            let w = &mut (*config).weights[(*config).numweights as usize];
-            w.name = GetClearedMemory((strlen(token.string.as_ptr()) + 1) as _) as *mut c_char;
-            strcpy(w.name, token.string.as_ptr());
-            if PC_ExpectAnyToken(source, &mut token) == 0 {
-                FreeWeightConfig(config);
-                FreeSource(source);
-                return null_mut();
+            StripDoubleQuotes(&mut token.string);
+            let numweights = config.numweights as usize;
+            config.weights[numweights].name = Some(CString::from(cstr(&token.string)));
+            if PC_ExpectAnyToken(&mut source, &mut token) == 0 {
+                return None;
             }
             let mut newindent = qfalse;
-            if streq(token.string.as_ptr(), c"{") {
+            if streq(&token.string, c"{") {
                 newindent = qtrue;
-                if PC_ExpectAnyToken(source, &mut token) == 0 {
-                    FreeWeightConfig(config);
-                    FreeSource(source);
-                    return null_mut();
+                if PC_ExpectAnyToken(&mut source, &mut token) == 0 {
+                    return None;
                 }
             }
-            if streq(token.string.as_ptr(), c"switch") {
-                let fs = ReadFuzzySeperators_r(source);
-                if fs.is_null() {
-                    FreeWeightConfig(config);
-                    FreeSource(source);
-                    return null_mut();
+            if streq(&token.string, c"switch") {
+                let fs = ReadFuzzySeperators_r(&mut source)?;
+                config.weights[numweights].firstseperator = Some(fs);
+            } else if streq(&token.string, c"return") {
+                let mut fs = fuzzyseperator_t { index: 0, value: MAX_INVENTORYVALUE, ..Default::default() };
+                if ReadFuzzyWeight(&mut source, &mut fs) == 0 {
+                    return None;
                 }
-                (*config).weights[(*config).numweights as usize].firstseperator = fs;
-            } else if streq(token.string.as_ptr(), c"return") {
-                let fs = GetClearedMemory(std::mem::size_of::<fuzzyseperator_t>() as _) as *mut fuzzyseperator_t;
-                (*fs).index = 0;
-                (*fs).value = MAX_INVENTORYVALUE;
-                (*fs).next = null_mut();
-                (*fs).child = null_mut();
-                if ReadFuzzyWeight(source, fs) == 0 {
-                    FreeMemory(fs as _);
-                    FreeWeightConfig(config);
-                    FreeSource(source);
-                    return null_mut();
-                }
-                (*config).weights[(*config).numweights as usize].firstseperator = fs;
+                config.weights[numweights].firstseperator = Some(Box::new(fs));
             } else {
-                SourceError!(source, c"invalid name %s\n".as_ptr(), token.string.as_ptr());
-                FreeWeightConfig(config);
-                FreeSource(source);
-                return null_mut();
+                SourceError!(&source, c"invalid name %s\n", token.string);
+                return None;
             }
-            if newindent != 0 && PC_ExpectTokenString(source, cs!("}")) == 0 {
-                FreeWeightConfig(config);
-                FreeSource(source);
-                return null_mut();
+            if newindent != 0 && PC_ExpectTokenString(&mut source, cs!("}")) == 0 {
+                return None;
             }
-            (*config).numweights += 1;
+            config.numweights += 1;
         } else {
-            SourceError!(source, c"invalid name %s\n".as_ptr(), token.string.as_ptr());
-            FreeWeightConfig(config);
-            FreeSource(source);
-            return null_mut();
+            SourceError!(&source, c"invalid name %s\n", token.string);
+            return None;
         }
     }
     //free the source at the end of a pass
-    FreeSource(source);
+    drop(source);
     //if the file was located in a pak file
     bprint!(PRT_MESSAGE, "loaded %s\n", filename);
     //
-    if LibVarGetValue(cs!("bot_reloadcharacters")) == 0.0 {
-        weightai.weightFileList[avail as usize] = config;
-    }
+    let slot = match weightai.weightFileList.iter().position(|c| c.is_none()) {
+        Some(n) => n,
+        None => {
+            weightai.weightFileList.push(None);
+            weightai.weightFileList.len() - 1
+        }
+    };
+    weightai.weightFileList[slot] = Some(config);
     //
-    config
+    Some(slot)
 }
 
-/// `read_weight_config` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn ReadWeightConfig(filename: *mut c_char) -> *mut weightconfig_t {
-    read_weight_config(filename, crate::be_ai_weight::WEIGHTAI.get())
-}
-
-pub(crate) unsafe fn FindFuzzyWeight(wc: *mut weightconfig_t, name: *mut c_char) -> c_int {
-    for i in 0..(*wc).numweights.max(0) {
-        if strcmp((*wc).weights[i as usize].name, name) == 0 {
+/// the weight number of the weight called `name` in the configuration, or -1
+pub(crate) fn FindFuzzyWeight(wc: &weightconfig_t, name: &CStr) -> c_int {
+    for i in 0..wc.numweights.max(0) {
+        if wc.weights[i as usize].name.as_deref() == Some(name) {
             return i;
         }
     }
     -1
 }
 
+/// `inventory[index]` (the C reads past the array for an index outside it: 0 here)
 #[inline]
-unsafe fn inv(inventory: *mut c_int, index: c_int) -> c_int {
-    *inventory.offset(index as isize)
+fn inv(inventory: &[c_int], index: c_int) -> c_int {
+    usize::try_from(index).ok().and_then(|i| inventory.get(i)).copied().unwrap_or(0)
 }
 
-pub(crate) unsafe fn FuzzyWeight_r(inventory: *mut c_int, fs: *mut fuzzyseperator_t) -> f32 {
-    if inv(inventory, (*fs).index) < (*fs).value {
-        if !(*fs).child.is_null() {
-            return FuzzyWeight_r(inventory, (*fs).child);
+pub(crate) fn FuzzyWeight_r(inventory: &[c_int], fs: &fuzzyseperator_t) -> f32 {
+    if inv(inventory, fs.index) < fs.value {
+        if let Some(child) = &fs.child {
+            return FuzzyWeight_r(inventory, child);
         } else {
-            return (*fs).weight;
+            return fs.weight;
         }
-    } else if !(*fs).next.is_null() {
-        let next = (*fs).next;
-        if inv(inventory, (*fs).index) < (*next).value {
+    } else if let Some(next) = &fs.next {
+        if inv(inventory, fs.index) < next.value {
             //first weight
-            let w1 = if !(*fs).child.is_null() { FuzzyWeight_r(inventory, (*fs).child) } else { (*fs).weight };
+            let w1 = if let Some(child) = &fs.child { FuzzyWeight_r(inventory, child) } else { fs.weight };
             //second weight
-            let w2 = if !(*next).child.is_null() { FuzzyWeight_r(inventory, (*next).child) } else { (*next).weight };
+            let w2 = if let Some(child) = &next.child { FuzzyWeight_r(inventory, child) } else { next.weight };
             //the scale factor (an int division)
-            let scale = inv(inventory, (*fs).index)
-                .wrapping_sub((*fs).value)
-                .wrapping_div((*next).value.wrapping_sub((*fs).value)) as f32;
+            let scale = inv(inventory, fs.index).wrapping_sub(fs.value).wrapping_div(next.value.wrapping_sub(fs.value))
+                as f32;
             //scale between the two weights
             return scale * w1 + (1.0 - scale) * w2;
         }
         return FuzzyWeight_r(inventory, next);
     }
-    (*fs).weight
+    fs.weight
 }
 
-pub(crate) unsafe fn FuzzyWeightUndecided_r(inventory: *mut c_int, fs: *mut fuzzyseperator_t) -> f32 {
-    if inv(inventory, (*fs).index) < (*fs).value {
-        if !(*fs).child.is_null() {
-            return FuzzyWeightUndecided_r(inventory, (*fs).child);
+pub(crate) fn FuzzyWeightUndecided_r(inventory: &[c_int], fs: &fuzzyseperator_t) -> f32 {
+    if inv(inventory, fs.index) < fs.value {
+        if let Some(child) = &fs.child {
+            return FuzzyWeightUndecided_r(inventory, child);
         } else {
-            return (*fs).minweight + random() * ((*fs).maxweight - (*fs).minweight);
+            return fs.minweight + random() * (fs.maxweight - fs.minweight);
         }
-    } else if !(*fs).next.is_null() {
-        let next = (*fs).next;
-        if inv(inventory, (*fs).index) < (*next).value {
+    } else if let Some(next) = &fs.next {
+        if inv(inventory, fs.index) < next.value {
             //first weight
-            let w1 = if !(*fs).child.is_null() {
-                FuzzyWeightUndecided_r(inventory, (*fs).child)
+            let w1 = if let Some(child) = &fs.child {
+                FuzzyWeightUndecided_r(inventory, child)
             } else {
-                (*fs).minweight + random() * ((*fs).maxweight - (*fs).minweight)
+                fs.minweight + random() * (fs.maxweight - fs.minweight)
             };
             //second weight
-            let w2 = if !(*next).child.is_null() {
-                FuzzyWeight_r(inventory, (*next).child)
+            let w2 = if let Some(child) = &next.child {
+                FuzzyWeight_r(inventory, child)
             } else {
-                (*next).minweight + random() * ((*next).maxweight - (*next).minweight)
+                next.minweight + random() * (next.maxweight - next.minweight)
             };
             //the scale factor (an int division)
-            let scale = inv(inventory, (*fs).index)
-                .wrapping_sub((*fs).value)
-                .wrapping_div((*next).value.wrapping_sub((*fs).value)) as f32;
+            let scale = inv(inventory, fs.index).wrapping_sub(fs.value).wrapping_div(next.value.wrapping_sub(fs.value))
+                as f32;
             //scale between the two weights
             return scale * w1 + (1.0 - scale) * w2;
         }
         return FuzzyWeightUndecided_r(inventory, next);
     }
-    (*fs).weight
+    fs.weight
 }
 
-/// `&wc->weights[weightnum]`, unchecked as in the C
-#[inline]
-unsafe fn weight(wc: *mut weightconfig_t, weightnum: c_int) -> *mut weight_t {
-    (std::ptr::addr_of_mut!((*wc).weights) as *mut weight_t).offset(weightnum as isize)
+/// the weight `weightnum` of the configuration (the C does not check the
+/// number; one with no weight gives 0)
+pub(crate) fn FuzzyWeight(inventory: &[c_int], wc: &weightconfig_t, weightnum: c_int) -> f32 {
+    match usize::try_from(weightnum).ok().and_then(|i| wc.weights.get(i)).and_then(|w| w.firstseperator.as_deref()) {
+        Some(fs) => FuzzyWeight_r(inventory, fs),
+        None => 0.0,
+    }
 }
 
-pub(crate) unsafe fn FuzzyWeight(inventory: *mut c_int, wc: *mut weightconfig_t, weightnum: c_int) -> f32 {
-    FuzzyWeight_r(inventory, (*weight(wc, weightnum)).firstseperator)
+pub(crate) fn FuzzyWeightUndecided(inventory: &[c_int], wc: &weightconfig_t, weightnum: c_int) -> f32 {
+    match usize::try_from(weightnum).ok().and_then(|i| wc.weights.get(i)).and_then(|w| w.firstseperator.as_deref()) {
+        Some(fs) => FuzzyWeightUndecided_r(inventory, fs),
+        None => 0.0,
+    }
 }
 
-pub(crate) unsafe fn FuzzyWeightUndecided(inventory: *mut c_int, wc: *mut weightconfig_t, weightnum: c_int) -> f32 {
-    FuzzyWeightUndecided_r(inventory, (*weight(wc, weightnum)).firstseperator)
-}
-
-pub(crate) unsafe fn EvolveFuzzySeperator_r(fs: *mut fuzzyseperator_t) {
-    if !(*fs).child.is_null() {
-        EvolveFuzzySeperator_r((*fs).child);
-    } else if (*fs).type_ == WT_BALANCE {
+pub(crate) fn EvolveFuzzySeperator_r(fs: &mut fuzzyseperator_t) {
+    if let Some(child) = &mut fs.child {
+        EvolveFuzzySeperator_r(child);
+    } else if fs.type_ == WT_BALANCE {
         //every once in a while an evolution leap occurs, mutation
         if (random() as f64) < 0.01 {
-            (*fs).weight = ((*fs).weight as f64 + crandom() * ((*fs).maxweight - (*fs).minweight) as f64) as f32;
+            fs.weight = (fs.weight as f64 + crandom() * (fs.maxweight - fs.minweight) as f64) as f32;
         } else {
-            (*fs).weight = ((*fs).weight as f64 + crandom() * ((*fs).maxweight - (*fs).minweight) as f64 * 0.5) as f32;
+            fs.weight = (fs.weight as f64 + crandom() * (fs.maxweight - fs.minweight) as f64 * 0.5) as f32;
         }
         //modify bounds if necesary because of mutation
-        if (*fs).weight < (*fs).minweight {
-            (*fs).minweight = (*fs).weight;
-        } else if (*fs).weight > (*fs).maxweight {
-            (*fs).maxweight = (*fs).weight;
+        if fs.weight < fs.minweight {
+            fs.minweight = fs.weight;
+        } else if fs.weight > fs.maxweight {
+            fs.maxweight = fs.weight;
         }
     }
-    if !(*fs).next.is_null() {
-        EvolveFuzzySeperator_r((*fs).next);
+    if let Some(next) = &mut fs.next {
+        EvolveFuzzySeperator_r(next);
     }
 }
 
-pub(crate) unsafe fn EvolveWeightConfig(config: *mut weightconfig_t) {
-    for i in 0..(*config).numweights.max(0) as usize {
-        EvolveFuzzySeperator_r((*config).weights[i].firstseperator);
+pub(crate) fn EvolveWeightConfig(config: &mut weightconfig_t) {
+    for i in 0..config.numweights.max(0) as usize {
+        if let Some(fs) = &mut config.weights[i].firstseperator {
+            EvolveFuzzySeperator_r(fs);
+        }
     }
 }
 
-pub(crate) unsafe fn InterbreedFuzzySeperator_r(
-    fs1: *mut fuzzyseperator_t,
-    fs2: *mut fuzzyseperator_t,
-    fsout: *mut fuzzyseperator_t,
+pub(crate) fn InterbreedFuzzySeperator_r(
+    fs1: &fuzzyseperator_t,
+    fs2: &fuzzyseperator_t,
+    fsout: &mut fuzzyseperator_t,
 ) -> c_int {
-    if !(*fs1).child.is_null() {
-        if (*fs2).child.is_null() || (*fsout).child.is_null() {
+    if fs1.child.is_some() {
+        let (Some(c2), Some(cout)) = (&fs2.child, &mut fsout.child) else {
             bprint!(PRT_ERROR, "cannot interbreed weight configs, unequal child\n");
             return qfalse;
-        }
+        };
         // fs2->child twice, as the C
-        if InterbreedFuzzySeperator_r((*fs2).child, (*fs2).child, (*fsout).child) == 0 {
+        if InterbreedFuzzySeperator_r(c2, c2, cout) == 0 {
             return qfalse;
         }
-    } else if (*fs1).type_ == WT_BALANCE {
-        if (*fs2).type_ != WT_BALANCE || (*fsout).type_ != WT_BALANCE {
+    } else if fs1.type_ == WT_BALANCE {
+        if fs2.type_ != WT_BALANCE || fsout.type_ != WT_BALANCE {
             bprint!(PRT_ERROR, "cannot interbreed weight configs, unequal balance\n");
             return qfalse;
         }
-        (*fsout).weight = ((*fs1).weight + (*fs2).weight) / 2.0;
-        if (*fsout).weight > (*fsout).maxweight {
-            (*fsout).maxweight = (*fsout).weight;
+        fsout.weight = (fs1.weight + fs2.weight) / 2.0;
+        if fsout.weight > fsout.maxweight {
+            fsout.maxweight = fsout.weight;
         }
-        if (*fsout).weight > (*fsout).minweight {
-            (*fsout).minweight = (*fsout).weight;
+        if fsout.weight > fsout.minweight {
+            fsout.minweight = fsout.weight;
         }
     }
-    if !(*fs1).next.is_null() {
-        if (*fs2).next.is_null() || (*fsout).next.is_null() {
+    if let Some(n1) = &fs1.next {
+        let (Some(n2), Some(nout)) = (&fs2.next, &mut fsout.next) else {
             bprint!(PRT_ERROR, "cannot interbreed weight configs, unequal next\n");
             return qfalse;
-        }
-        if InterbreedFuzzySeperator_r((*fs1).next, (*fs2).next, (*fsout).next) == 0 {
+        };
+        if InterbreedFuzzySeperator_r(n1, n2, nout) == 0 {
             return qfalse;
         }
     }
     qtrue
 }
 
-pub(crate) unsafe fn InterbreedWeightConfigs(
-    config1: *mut weightconfig_t,
-    config2: *mut weightconfig_t,
-    configout: *mut weightconfig_t,
+/// (the parents are copied first: the child may be one of them)
+pub(crate) fn InterbreedWeightConfigs(
+    config1: WeightCfg,
+    config2: WeightCfg,
+    configout: WeightCfg,
+    weightai: &mut WeightState,
 ) {
-    if (*config1).numweights != (*config2).numweights || (*config1).numweights != (*configout).numweights {
+    let (Some(c1), Some(c2)) = (weightai.config(config1).cloned(), weightai.config(config2).cloned()) else {
+        return;
+    };
+    let Some(out) = weightai.weightFileList.get_mut(configout).and_then(|c| c.as_mut()) else {
+        return;
+    };
+    if c1.numweights != c2.numweights || c1.numweights != out.numweights {
         bprint!(PRT_ERROR, "cannot interbreed weight configs, unequal numweights\n");
         return;
     }
-    for i in 0..(*config1).numweights.max(0) as usize {
-        InterbreedFuzzySeperator_r(
-            (*config1).weights[i].firstseperator,
-            (*config2).weights[i].firstseperator,
-            (*configout).weights[i].firstseperator,
-        );
-    }
-}
-
-pub(crate) unsafe fn bot_shutdown_weights(weightai: &mut WeightState) {
-    for i in 0..MAX_WEIGHT_FILES {
-        if !weightai.weightFileList[i].is_null() {
-            FreeWeightConfig2(weightai.weightFileList[i]);
-            weightai.weightFileList[i] = null_mut();
+    for i in 0..c1.numweights.max(0) as usize {
+        if let (Some(f1), Some(f2), Some(fo)) =
+            (&c1.weights[i].firstseperator, &c2.weights[i].firstseperator, &mut out.weights[i].firstseperator)
+        {
+            InterbreedFuzzySeperator_r(f1, f2, fo);
         }
     }
 }
 
-/// `bot_shutdown_weights` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotShutdownWeights() {
-    bot_shutdown_weights(crate::be_ai_weight::WEIGHTAI.get())
+pub(crate) fn BotShutdownWeights(weightai: &mut WeightState) {
+    weightai.weightFileList.clear();
 }
