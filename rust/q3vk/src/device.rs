@@ -35,7 +35,6 @@ pub const FLAG_ZHALF: u32 = 1 << 13;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ReadKind {
     Color,
-    Depth,
     Stencil,
 }
 
@@ -1680,8 +1679,8 @@ impl Vk {
         self.device.cmd_clear_attachments(self.cmd, &atts, &r);
     }
 
-    /// Read a rectangle of the offscreen frame: colour as RGBA8, depth as
-    /// one f32 per pixel, stencil as one byte; rows top-down, y from the top.
+    /// Read a rectangle of the offscreen frame: colour as RGBA8, stencil as
+    /// one byte; rows top-down, y from the top.
     pub unsafe fn read(&mut self, x: u32, y: u32, w: u32, h: u32, kind: ReadKind) -> Vec<u8> {
         let (x, y) = (x.min(self.width), y.min(self.height));
         let (w, h) = (w.min(self.width - x), h.min(self.height - y));
@@ -1696,26 +1695,12 @@ impl Vk {
                 vk::ImageAspectFlags::COLOR,
                 vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
             ),
-            ReadKind::Depth => {
-                (self.depth.image, vk::ImageAspectFlags::DEPTH, ds, vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
-            }
             ReadKind::Stencil => {
                 (self.depth.image, vk::ImageAspectFlags::STENCIL, ds, vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
             }
         };
         let texel = if kind == ReadKind::Stencil { 1 } else { 4 };
-        let raw = self.read_image(img, aspect, barrier_aspect, layout, (x, y, w, h), texel);
-        if kind == ReadKind::Depth && self.depth_format == vk::Format::D24_UNORM_S8_UINT {
-            // X8_D24 words to floats
-            let mut out = Vec::with_capacity(raw.len());
-            for c in raw.chunks_exact(4) {
-                let v = u32::from_le_bytes([c[0], c[1], c[2], c[3]]) & 0xff_ffff;
-                out.extend_from_slice(&((v as f32) / 16_777_215.0).to_le_bytes());
-            }
-            out
-        } else {
-            raw
-        }
+        self.read_image(img, aspect, barrier_aspect, layout, (x, y, w, h), texel)
     }
 
     /// Copy a rectangle of one aspect of an image, in the given layout, to

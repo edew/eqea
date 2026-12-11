@@ -252,7 +252,7 @@ pub fn clear(rect: vk::Rect2D, color: Option<[f32; 4]>, depth: Option<f32>, sten
 }
 
 /// The w by h pixels at x, y (from the top left) of the frame being
-/// drawn, top row first: RGBA8 colour, f32 depth or u8 stencil. Empty
+/// drawn, top row first: RGBA8 colour or u8 stencil. Empty
 /// before [`qvk_init`].
 pub fn read(x: u32, y: u32, w: u32, h: u32, kind: ReadKind) -> Vec<u8> {
     with_vk!(g => return g.vk.read(x, y, w, h, kind));
