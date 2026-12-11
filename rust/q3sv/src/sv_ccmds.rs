@@ -14,6 +14,7 @@
 use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int};
 use std::ptr::null_mut;
+use std::sync::atomic::Ordering::Relaxed;
 
 use q3shared::c;
 use q3shared::libc::{atoi, strlen};
@@ -187,7 +188,7 @@ pub unsafe fn SV_Map_f() -> ComResult<()> {
 pub unsafe fn SV_MapRestart_f() -> ComResult<()> {
     let st = state();
     // make sure we aren't restarting twice in the same frame
-    if com_frameTime == st.sv.serverId {
+    if com_frameTime.load(Relaxed) == st.sv.serverId {
         return Ok(());
     }
 
@@ -227,7 +228,7 @@ pub unsafe fn SV_MapRestart_f() -> ComResult<()> {
 
     // generate a new serverid
     // TTimo - don't update restartedserverId there, otherwise we won't deal correctly with multiple map_restart
-    st.sv.serverId = com_frameTime;
+    st.sv.serverId = com_frameTime.load(Relaxed);
     Cvar_Set(c!("sv_serverid"), va!(c!("%i"), st.sv.serverId))?;
 
     // reset all the vm data in place without changing memory allocation

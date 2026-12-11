@@ -16,7 +16,7 @@ use q3shared::c;
 pub unsafe fn CM_PointLeafnum_r(p: *const f32, mut num: c_int) -> c_int {
     let p = v3(p);
     while num >= 0 {
-        let node = &cm.nodes[num as usize];
+        let node = &cm().nodes[num as usize];
         let plane = node.plane;
 
         let d = if (*plane).type_ < 3 {
@@ -33,7 +33,7 @@ pub unsafe fn CM_PointLeafnum_r(p: *const f32, mut num: c_int) -> c_int {
 }
 
 pub unsafe extern "C-unwind" fn CM_PointLeafnum(p: *const f32) -> c_int {
-    if cm.nodes.is_empty() {
+    if cm().nodes.is_empty() {
         // map not loaded
         return 0;
     }
@@ -46,7 +46,7 @@ pub unsafe extern "C-unwind" fn CM_StoreLeafs(ll: *mut leafList_t, nodenum: c_in
     let leaf_num = -1 - nodenum;
 
     // store the lastLeaf even if the list is overflowed
-    if cm.leafs[leaf_num as usize].cluster != -1 {
+    if cm().leafs[leaf_num as usize].cluster != -1 {
         (*ll).lastLeaf = leaf_num;
     }
 
@@ -66,7 +66,7 @@ pub unsafe fn CM_BoxLeafnums_r(ll: *mut leafList_t, mut nodenum: c_int) {
             return;
         }
 
-        let node = &cm.nodes[nodenum as usize];
+        let node = &cm().nodes[nodenum as usize];
         let plane = node.plane;
         let s = BoxOnPlaneSide((*ll).bounds[0].as_mut_ptr(), (*ll).bounds[1].as_mut_ptr(), plane);
         if s == 1 {
@@ -88,7 +88,7 @@ unsafe fn leaf_list(
     listsize: c_int,
     store: unsafe extern "C-unwind" fn(*mut leafList_t, c_int),
 ) -> leafList_t {
-    cm.checkcount = cm.checkcount.wrapping_add(1);
+    cm().checkcount = cm().checkcount.wrapping_add(1);
     let mut ll: leafList_t = std::mem::zeroed();
     ll.bounds[0] = *v3(mins);
     ll.bounds[1] = *v3(maxs);
@@ -115,7 +115,7 @@ pub unsafe extern "C-unwind" fn CM_BoxLeafnums(
 }
 
 pub unsafe fn CM_PointContents(p: *const f32, model: c_int) -> ComResult<c_int> {
-    if cm.nodes.is_empty() {
+    if cm().nodes.is_empty() {
         // map not loaded
         return Ok(0);
     }
@@ -125,7 +125,7 @@ pub unsafe fn CM_PointContents(p: *const f32, model: c_int) -> ComResult<c_int> 
         &mut (*clipm).leaf
     } else {
         let leafnum = CM_PointLeafnum_r(p, 0);
-        &mut cm.leafs[leafnum as usize]
+        &mut cm().leafs[leafnum as usize]
     };
     let p = v3(p);
 
@@ -186,18 +186,19 @@ pub unsafe fn CM_TransformedPointContents(
 
 #[no_mangle]
 pub unsafe extern "C-unwind" fn CM_ClusterPVS(cluster: c_int) -> *mut byte {
-    if cluster < 0 || cluster >= cm.numClusters || cm.vised == 0 {
-        return cm.visibility.as_mut_ptr();
+    if cluster < 0 || cluster >= cm().numClusters || cm().vised == 0 {
+        return cm().visibility.as_mut_ptr();
     }
+    let cm = cm();
     cm.visibility.as_mut_ptr().add((cluster * cm.clusterBytes) as usize)
 }
 
 // AREAPORTALS
 
 pub unsafe fn CM_FloodArea_r(area_num: c_int, floodnum: c_int) -> ComResult<()> {
-    let area = &mut cm.areas[area_num as usize];
+    let area = &mut cm().areas[area_num as usize];
 
-    if area.floodvalid == cm.floodvalid {
+    if area.floodvalid == cm().floodvalid {
         if area.floodnum == floodnum {
             return Ok(());
         }
@@ -205,11 +206,11 @@ pub unsafe fn CM_FloodArea_r(area_num: c_int, floodnum: c_int) -> ComResult<()> 
     }
 
     area.floodnum = floodnum;
-    area.floodvalid = cm.floodvalid;
-    let n = cm.numAreas as usize;
+    area.floodvalid = cm().floodvalid;
+    let n = cm().numAreas as usize;
     let row = area_num as usize * n;
     for i in 0..n {
-        if cm.areaPortals[row + i] > 0 {
+        if cm().areaPortals[row + i] > 0 {
             CM_FloodArea_r(i as c_int, floodnum)?;
         }
     }
@@ -218,11 +219,11 @@ pub unsafe fn CM_FloodArea_r(area_num: c_int, floodnum: c_int) -> ComResult<()> 
 
 pub unsafe fn CM_FloodAreaConnections() -> ComResult<()> {
     // all current floods are now invalid
-    cm.floodvalid = cm.floodvalid.wrapping_add(1);
+    cm().floodvalid = cm().floodvalid.wrapping_add(1);
     let mut floodnum = 0;
 
-    for i in 0..cm.numAreas {
-        if cm.areas[i as usize].floodvalid == cm.floodvalid {
+    for i in 0..cm().numAreas {
+        if cm().areas[i as usize].floodvalid == cm().floodvalid {
             continue; // already flooded into
         }
         floodnum += 1;
@@ -236,12 +237,13 @@ pub unsafe fn CM_AdjustAreaPortalState(area1: c_int, area2: c_int, open: c_int) 
         return Ok(());
     }
 
-    if area1 >= cm.numAreas || area2 >= cm.numAreas {
+    if area1 >= cm().numAreas || area2 >= cm().numAreas {
         return com_err!(ERR_DROP, c!("CM_ChangeAreaPortalState: bad area number"));
     }
 
-    let a12: *mut c_int = &mut cm.areaPortals[(area1 * cm.numAreas + area2) as usize];
-    let a21: *mut c_int = &mut cm.areaPortals[(area2 * cm.numAreas + area1) as usize];
+    let n = cm().numAreas;
+    let a12: *mut c_int = &mut cm().areaPortals[(area1 * n + area2) as usize];
+    let a21: *mut c_int = &mut cm().areaPortals[(area2 * n + area1) as usize];
     if open != 0 {
         *a12 = (*a12).wrapping_add(1);
         *a21 = (*a21).wrapping_add(1);
@@ -266,11 +268,11 @@ pub unsafe fn CM_AreasConnected(area1: c_int, area2: c_int) -> ComResult<c_int> 
         return Ok(0);
     }
 
-    if area1 >= cm.numAreas || area2 >= cm.numAreas {
-        return com_err!(ERR_DROP, c!("area >= cm.numAreas"));
+    if area1 >= cm().numAreas || area2 >= cm().numAreas {
+        return com_err!(ERR_DROP, c!("area >= cm().numAreas"));
     }
 
-    Ok((cm.areas[area1 as usize].floodnum == cm.areas[area2 as usize].floodnum) as c_int)
+    Ok((cm().areas[area1 as usize].floodnum == cm().areas[area2 as usize].floodnum) as c_int)
 }
 
 /// Writes a bit vector of all the areas that are in the same flood as the
@@ -281,15 +283,15 @@ pub unsafe fn CM_AreasConnected(area1: c_int, area2: c_int) -> ComResult<c_int> 
 ///
 /// This is used to cull non-visible entities from snapshots.
 pub unsafe extern "C-unwind" fn CM_WriteAreaBits(buffer: *mut byte, area: c_int) -> c_int {
-    let bytes = (cm.numAreas.wrapping_add(7)) >> 3;
+    let bytes = (cm().numAreas.wrapping_add(7)) >> 3;
 
     if cm_noAreas.get().integer() != 0 || area == -1 {
         // for debugging, send everything
         write_bytes(buffer as *mut c_void as *mut u8, 255, bytes as isize as usize);
     } else {
-        let floodnum = cm.areas[area as usize].floodnum;
-        for i in 0..cm.numAreas {
-            if cm.areas[i as usize].floodnum == floodnum || area == -1 {
+        let floodnum = cm().areas[area as usize].floodnum;
+        for i in 0..cm().numAreas {
+            if cm().areas[i as usize].floodnum == floodnum || area == -1 {
                 *buffer.add((i >> 3) as usize) |= 1 << (i & 7);
             }
         }

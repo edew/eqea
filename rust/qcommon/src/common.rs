@@ -30,7 +30,9 @@ use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::error::{catch_result, ComError, ComResult, OrRaise};
 use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_long, c_void};
-use std::ptr::{addr_of, addr_of_mut, null, null_mut};
+use std::ptr::{addr_of_mut, null, null_mut};
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr};
 
 use q3shared::global::Global;
 
@@ -100,13 +102,19 @@ const DEF_COMHUNKMEGS: *const c_char = c!("128");
 const DEF_COMZONEMEGS: *const c_char = c!("16");
 
 /// The CD key: 32 spaces in quake3, "123456789" in q3ded (Com_Init sets
-/// that, the C's `#ifdef DEDICATED` initialiser).
-pub static mut cl_cdkey: [c_char; 34] = {
+/// that, the C's `#ifdef DEDICATED` initialiser). Used only through
+/// [`cl_cdkey`]'s pointer, as the C's char array.
+static CL_CDKEY: Global<[c_char; 34]> = Global::new({
     let mut k = [b' ' as c_char; 34];
     k[32] = 0;
     k[33] = 0;
     k
-};
+});
+
+/// `cl_cdkey`: the key's first char
+pub fn cl_cdkey() -> *mut c_char {
+    CL_CDKEY.as_ptr().cast()
+}
 
 /// q3ded's initial CD key
 const DEDICATED_CDKEY: [c_char; 34] = {
@@ -149,7 +157,7 @@ fn dedicated_build() -> bool {
     host::is_dedicated()
 }
 
-pub static mut demo_protocols: [c_int; 4] = [66, 67, 68, 0];
+pub static demo_protocols: [c_int; 4] = [66, 67, 68, 0];
 
 /// common.c's own state. The zone and the hunk keep theirs in their
 /// statics: they are the allocator.
@@ -236,20 +244,22 @@ pub static cl_paused: CvarCell = CvarCell::new();
 pub static sv_paused: CvarCell = CvarCell::new();
 pub static com_cameraMode: CvarCell = CvarCell::new();
 
-// com_speeds times
-pub static mut time_game: c_int = 0;
+// com_speeds times (atomics for a `static` without `static mut`; the
+// engine's thread alone uses them, as it does the rest here)
+pub static time_game: AtomicI32 = AtomicI32::new(0);
 /// renderer frontend time
-pub static mut time_frontend: c_int = 0;
+pub static time_frontend: AtomicI32 = AtomicI32::new(0);
 /// renderer backend time
-pub static mut time_backend: c_int = 0;
+pub static time_backend: AtomicI32 = AtomicI32::new(0);
 
-pub static mut com_frameTime: c_int = 0;
-pub static mut com_frameMsec: c_int = 0;
+pub static com_frameTime: AtomicI32 = AtomicI32::new(0);
 
-pub static mut com_errorEntered: c_int = 0;
-pub static mut com_fullyInitialized: c_int = 0;
+pub static com_errorEntered: AtomicBool = AtomicBool::new(false);
+pub static com_fullyInitialized: AtomicBool = AtomicBool::new(false);
 
-pub static mut com_errorMessage: [c_char; MAXPRINTMSG] = [0; MAXPRINTMSG];
+/// The error being handled: a recursive error prints it. Used only
+/// through its pointer.
+static com_errorMessage: Global<[c_char; MAXPRINTMSG]> = Global::new([0; MAXPRINTMSG]);
 
 //============================================================================
 
@@ -379,11 +389,11 @@ unsafe fn com_handle_error(e: ComError) {
         code = ERR_FATAL;
     }
 
-    let message = addr_of_mut!(com_errorMessage) as *mut c_char;
-    if com_errorEntered != 0 {
+    let message = com_errorMessage.as_ptr() as *mut c_char;
+    if com_errorEntered.load(Relaxed) {
         platform().error(va!(c!("recursive error after: %s"), message));
     }
-    com_errorEntered = 1;
+    com_errorEntered.store(true, Relaxed);
 
     // if we are getting a solid stream of ERR_DROP, do an ERR_FATAL
     let current_time = platform().milliseconds();
@@ -429,14 +439,14 @@ unsafe fn com_handle_error(e: ComError) {
     if handled.is_err() {
         platform().error(va!(c!("recursive error after: %s"), message));
     }
-    com_errorEntered = 0;
+    com_errorEntered.store(false, Relaxed);
 }
 
 /// Both client and server can use this, and it will do the apropriate
 /// things.
 pub unsafe fn Com_Quit_f() -> ComResult<()> {
     // don't try to shutdown if we are in a recursive error
-    if com_errorEntered == 0 {
+    if !com_errorEntered.load(Relaxed) {
         server().shutdown(c!("Server quit\n"))?;
         client().shutdown()?;
         Com_Shutdown()?;
@@ -1724,7 +1734,7 @@ pub unsafe fn Com_ReadCDKey(filename: *const c_char) -> ComResult<()> {
     let mut f: FileHandle = 0;
     let mut buffer = [0 as c_char; 33];
     let mut fbuffer = [0 as c_char; MAX_OSPATH];
-    let key = addr_of_mut!(cl_cdkey) as *mut c_char;
+    let key = cl_cdkey();
 
     q3key_path(&mut fbuffer, filename);
 
@@ -1749,7 +1759,7 @@ pub unsafe fn Com_AppendCDKey(filename: *const c_char) -> ComResult<()> {
     let mut f: FileHandle = 0;
     let mut buffer = [0 as c_char; 33];
     let mut fbuffer = [0 as c_char; MAX_OSPATH];
-    let key = (addr_of_mut!(cl_cdkey) as *mut c_char).add(16);
+    let key = cl_cdkey().add(16);
 
     q3key_path(&mut fbuffer, filename);
 
@@ -1799,21 +1809,21 @@ unsafe fn com_write_cdkey(filename: *const c_char, ikey: *const c_char) -> ComRe
 }
 
 /// Com_Init's command line, for com_init_frame
-static mut COMMAND_LINE: *mut c_char = null_mut();
+static COMMAND_LINE: AtomicPtr<c_char> = AtomicPtr::new(null_mut());
 
 unsafe fn com_init_frame() -> ComResult<()> {
-    com_init_body(COMMAND_LINE)?;
+    com_init_body(COMMAND_LINE.load(Relaxed))?;
     Ok(())
 }
 
 #[no_mangle]
 pub unsafe extern "C-unwind" fn Com_Init(command_line: *mut c_char) {
     if dedicated_build() {
-        cl_cdkey = DEDICATED_CDKEY;
+        *CL_CDKEY.as_ptr() = DEDICATED_CDKEY;
     }
     com_printf!(c!("%s %s %s\n"), c!("Q3 1.32b"), c!("linux-x86_64"), concat!(env!("Q3_BUILD_DATE"), "\0").as_ptr());
 
-    COMMAND_LINE = command_line;
+    COMMAND_LINE.store(command_line, Relaxed);
     if com_run_frame(com_init_frame) {
         platform().error(c!("Error during initialization"));
     }
@@ -1871,7 +1881,7 @@ unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
 
     // if any archived cvars are modified after this, we will trigger a
     // writing of the config file
-    cvar_modifiedFlags &= !CVAR_ARCHIVE;
+    cvar_modifiedFlags.fetch_and(!CVAR_ARCHIVE, Relaxed);
 
     //
     // init commands and vars
@@ -1929,7 +1939,7 @@ unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
     // set com_frameTime so that if a map is started on the command line it
     // will still be able to count on com_frameTime being random enough for
     // a serverid
-    com_frameTime = Com_Milliseconds();
+    com_frameTime.store(Com_Milliseconds(), Relaxed);
 
     // add + commands from command line
     if Com_AddStartupCommands() == 0 {
@@ -1951,7 +1961,7 @@ unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
     // make sure single player is off by default
     Cvar_Set(c!("ui_singlePlayerActive"), c!("0"))?;
 
-    com_fullyInitialized = 1;
+    com_fullyInitialized.store(true, Relaxed);
     com_printf!(c!("--- Common Initialization Complete ---\n"));
     Ok(())
 }
@@ -1976,20 +1986,20 @@ pub unsafe fn Com_WriteConfigToFile(filename: *const c_char) -> ComResult<()> {
 pub unsafe fn Com_WriteConfiguration() -> ComResult<()> {
     // if we are quiting without fully initializing, make sure we don't
     // write out anything
-    if com_fullyInitialized == 0 {
+    if !com_fullyInitialized.load(Relaxed) {
         return Ok(());
     }
 
-    if cvar_modifiedFlags & CVAR_ARCHIVE == 0 {
+    if cvar_modifiedFlags.load(Relaxed) & CVAR_ARCHIVE == 0 {
         return Ok(());
     }
-    cvar_modifiedFlags &= !CVAR_ARCHIVE;
+    cvar_modifiedFlags.fetch_and(!CVAR_ARCHIVE, Relaxed);
 
     Com_WriteConfigToFile(c!("q3config.cfg"))?;
 
     if !dedicated_build() {
         let fs = CvarRef::from_ptr(Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO)?);
-        let key = addr_of!(cl_cdkey) as *const c_char;
+        let key = cl_cdkey() as *const c_char;
         let unique = client().ui_uses_unique_cd_key()?;
         if let Some(fs) = fs.filter(|fs| unique && *fs.string_ptr() != 0) {
             com_write_cdkey(fs.string_ptr(), key.add(16))?;
@@ -2098,22 +2108,22 @@ unsafe fn com_frame_body() -> ComResult<()> {
         };
     let mut msec;
     loop {
-        com_frameTime = Com_EventLoop()?;
+        let frame_time = Com_EventLoop()?;
+        com_frameTime.store(frame_time, Relaxed);
         let c = st();
-        if c.frame_last_time > com_frameTime {
-            c.frame_last_time = com_frameTime; // possible on first frame
+        if c.frame_last_time > frame_time {
+            c.frame_last_time = frame_time; // possible on first frame
         }
-        msec = com_frameTime - c.frame_last_time;
+        msec = frame_time - c.frame_last_time;
         if msec >= min_msec {
             break;
         }
     }
     Cbuf_Execute()?;
 
-    st().frame_last_time = com_frameTime;
+    st().frame_last_time = com_frameTime.load(Relaxed);
 
     // mess with msec if needed
-    com_frameMsec = msec;
     msec = Com_ModifyMsec(msec);
 
     //
@@ -2173,8 +2183,9 @@ unsafe fn com_frame_body() -> ComResult<()> {
         let mut sv = time_before_events - time_before_server;
         let ev = time_before_server - time_before_first_events + time_before_client - time_before_events;
         let mut cl = time_after - time_before_client;
-        sv -= time_game;
-        cl -= time_frontend + time_backend;
+        let (gm, rf, bk) = (time_game.load(Relaxed), time_frontend.load(Relaxed), time_backend.load(Relaxed));
+        sv -= gm;
+        cl -= rf + bk;
 
         com_printf!(
             c!("frame:%i all:%3i sv:%3i ev:%3i cl:%3i gm:%3i rf:%3i bk:%3i\n"),
@@ -2183,9 +2194,9 @@ unsafe fn com_frame_body() -> ComResult<()> {
             sv,
             ev,
             cl,
-            time_game,
-            time_frontend,
-            time_backend,
+            gm,
+            rf,
+            bk,
         );
     }
 

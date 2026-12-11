@@ -617,7 +617,7 @@ pub unsafe fn SCR_UpdateScreen() -> ComResult<()> {
     }
 
     if com_speeds.get().integer() != 0 {
-        (client!().re.EndFrame.unwrap())(addr_of_mut!(time_frontend), addr_of_mut!(time_backend));
+        (client!().re.EndFrame.unwrap())(time_frontend.as_ptr(), time_backend.as_ptr());
     } else {
         (client!().re.EndFrame.unwrap())(null_mut(), null_mut());
     }

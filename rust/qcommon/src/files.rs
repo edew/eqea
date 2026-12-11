@@ -41,6 +41,7 @@ use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_long, c_uint, c_void, CStr, CString};
 use std::ptr::null_mut;
+use std::sync::atomic::Ordering::Relaxed;
 
 use q3shared::global::Global;
 
@@ -772,7 +773,7 @@ pub unsafe fn FS_FOpenFileRead(
         *file = 0;
         return Ok(-1);
     }
-    if com_fullyInitialized != 0 && !strstr(filename, c!("q3key")).is_null() {
+    if com_fullyInitialized.load(Relaxed) && !strstr(filename, c!("q3key")).is_null() {
         *file = 0;
         return Ok(-1);
     }

@@ -33,6 +33,7 @@
 use q3shared::com_err;
 use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, CStr, CString};
+use std::sync::atomic::Ordering::Relaxed;
 
 use q3shared::c;
 use q3shared::cvar::CvarRef;
@@ -355,7 +356,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) -> ComResult<
 
     // serverid should be different each time
     let sv = &mut st.sv;
-    sv.serverId = com_frameTime;
+    sv.serverId = com_frameTime.load(Relaxed);
     sv.restartedServerId = sv.serverId; // I suppose the init here is just to be safe
     sv.checksumFeedServerId = sv.serverId;
     Cvar_Set(c!("sv_serverid"), va!(c!("%i"), sv.serverId))?;
@@ -462,11 +463,11 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) -> ComResult<
     let mut systemInfo = vec![0 as c_char; 16384];
     let si = systemInfo.as_mut_ptr();
     Q_strncpyz(si, Cvar_InfoString_Big(CVAR_SYSTEMINFO), 16384);
-    cvar_modifiedFlags &= !CVAR_SYSTEMINFO;
+    cvar_modifiedFlags.fetch_and(!CVAR_SYSTEMINFO, Relaxed);
     SV_SetConfigstring(CS_SYSTEMINFO, si)?;
 
     SV_SetConfigstring(CS_SERVERINFO, Cvar_InfoString(CVAR_SERVERINFO))?;
-    cvar_modifiedFlags &= !CVAR_SERVERINFO;
+    cvar_modifiedFlags.fetch_and(!CVAR_SERVERINFO, Relaxed);
 
     // any media configstring setting now should issue a warning
     // and any configstring changes should be reliably transmitted
@@ -591,7 +592,7 @@ pub unsafe fn SV_Shutdown(finalmsg: *mut c_char) -> ComResult<()> {
 
     com_printf!(c!("----- Server Shutdown -----\n"));
 
-    if !state().svs.clients.is_empty() && com_errorEntered == 0 {
+    if !state().svs.clients.is_empty() && !com_errorEntered.load(Relaxed) {
         SV_FinalMessage(finalmsg)?;
     }
 

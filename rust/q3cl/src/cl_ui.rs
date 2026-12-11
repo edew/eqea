@@ -42,6 +42,7 @@ use q3shared::com_err;
 use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_long, c_void};
 use std::mem::{size_of, size_of_val};
+use std::sync::atomic::Ordering::Relaxed;
 
 use crate::cl_cgame::{ceil_as_gcc, floor_as_gcc, pc_source_file_and_line, CL_GetGlconfig};
 use crate::cl_cin::{CIN_DrawCinematic, CIN_PlayCinematic, CIN_RunCinematic, CIN_SetExtents, CIN_StopCinematic};
@@ -735,7 +736,7 @@ CLUI_GetCDKey
 pub unsafe fn CLUI_GetCDKey(buf: *mut c_char, buflen: c_int) -> ComResult<()> {
     let fs: *mut cvar_t;
     fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO)?;
-    let key = addr_of_mut!(cl_cdkey) as *mut c_char;
+    let key = cl_cdkey();
     if UI_usesUniqueCDKey()? != 0 && !fs.is_null() && *(*fs).string != 0 {
         copy_cdkey(buf, buflen, key.add(16));
     } else {
@@ -752,16 +753,16 @@ CLUI_SetCDKey
 pub unsafe fn CLUI_SetCDKey(buf: *const c_char) -> ComResult<()> {
     let fs: *mut cvar_t;
     fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO)?;
-    let key = addr_of_mut!(cl_cdkey) as *mut c_char;
+    let key = cl_cdkey();
     if UI_usesUniqueCDKey()? != 0 && !fs.is_null() && *(*fs).string != 0 {
         Com_Memcpy(key.add(16) as *mut c_void, buf as *const c_void, 16);
         *key.add(32) = 0;
         // set the flag so the fle will be written at the next opportunity
-        cvar_modifiedFlags |= CVAR_ARCHIVE;
+        cvar_modifiedFlags.fetch_or(CVAR_ARCHIVE, Relaxed);
     } else {
         Com_Memcpy(key as *mut c_void, buf as *const c_void, 16);
         // set the flag so the fle will be written at the next opportunity
-        cvar_modifiedFlags |= CVAR_ARCHIVE;
+        cvar_modifiedFlags.fetch_or(CVAR_ARCHIVE, Relaxed);
     }
     Ok(())
 }

@@ -64,19 +64,21 @@ unsafe fn copy(dst: *mut u8, src: *const u8, n: usize) {
 macro_rules! native_module {
     ($name:literal, $game:literal, $krate:ident) => {{
         unsafe fn reset() {
+            // modules.ld's symbols: only their addresses are used (as
+            // reset's bounds), so they are zero-sized and not mut
             extern "C-unwind" {
                 #[link_name = concat!("q3mod_", stringify!($krate), "_data_start")]
-                static mut DATA_START: u8;
+                static DATA_START: [u8; 0];
                 #[link_name = concat!("q3mod_", stringify!($krate), "_data_end")]
-                static mut DATA_END: u8;
+                static DATA_END: [u8; 0];
                 #[link_name = concat!("q3mod_", stringify!($krate), "_bss_start")]
-                static mut BSS_START: u8;
+                static BSS_START: [u8; 0];
                 #[link_name = concat!("q3mod_", stringify!($krate), "_bss_end")]
-                static mut BSS_END: u8;
+                static BSS_END: [u8; 0];
             }
             let g = $crate::modules::Globals {
-                data: (&raw mut DATA_START, &raw mut DATA_END),
-                bss: (&raw mut BSS_START, &raw mut BSS_END),
+                data: ((&raw const DATA_START).cast_mut().cast(), (&raw const DATA_END).cast_mut().cast()),
+                bss: ((&raw const BSS_START).cast_mut().cast(), (&raw const BSS_END).cast_mut().cast()),
             };
             static SAVED: ::std::sync::OnceLock<Box<[u8]>> = ::std::sync::OnceLock::new();
             $crate::modules::reset(&g, &SAVED)

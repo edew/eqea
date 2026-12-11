@@ -96,4 +96,7 @@ impl qcommon::host::Client for Cl {
     unsafe fn shownet(&self) -> c_int {
         cl_main::cl_shownet.try_get().map_or(0, |c| c.integer())
     }
+    unsafe fn key_catchers(&self) -> c_int {
+        cl_main::client!().cls.keyCatchers
+    }
 }

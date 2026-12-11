@@ -210,7 +210,9 @@ pub unsafe extern "C-unwind" fn IN_Frame() {
     let mut want: c_int;
 
     want = qtrue;
-    if (cls.keyCatchers & KEYCATCH_CONSOLE as c_int) != 0 && Cvar_VariableValue(c"r_fullscreen".as_ptr()) == 0.0 {
+    if (q3host::client().key_catchers() & KEYCATCH_CONSOLE as c_int) != 0
+        && Cvar_VariableValue(c"r_fullscreen".as_ptr()) == 0.0
+    {
         want = qfalse;
     }
     if !win!().sdl_window.is_null() && (SDL_GetWindowFlags(win!().sdl_window).0 & SDL_WINDOW_INPUT_FOCUS.0) == 0 {

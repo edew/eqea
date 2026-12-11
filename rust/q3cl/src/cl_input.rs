@@ -26,6 +26,7 @@ use q3shared::com_err;
 use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, CStr};
+use std::sync::atomic::Ordering::Relaxed;
 
 use crate::cl_main::{
     cl_debugMove, cl_freelook, cl_maxpackets, cl_mouseAccel, cl_nodelta, cl_packetdup, cl_sensitivity,
@@ -208,11 +209,11 @@ pub unsafe fn CL_KeyState(key: &mut kbutton_t, frame_msec: u32) -> f32 {
     if key.active != 0 {
         // still down
         if key.downtime == 0 {
-            msec = com_frameTime;
+            msec = com_frameTime.load(Relaxed);
         } else {
-            msec = (msec as u32).wrapping_add((com_frameTime as u32).wrapping_sub(key.downtime)) as c_int;
+            msec = (msec as u32).wrapping_add((com_frameTime.load(Relaxed) as u32).wrapping_sub(key.downtime)) as c_int;
         }
-        key.downtime = com_frameTime as u32;
+        key.downtime = com_frameTime.load(Relaxed) as u32;
     }
 
     val = msec as f32 / frame_msec as f32;
@@ -640,14 +641,14 @@ pub unsafe fn CL_CreateNewCommands(inp: &mut Input) {
         return;
     }
 
-    inp.frame_msec = com_frameTime.wrapping_sub(inp.old_com_frameTime) as u32;
+    inp.frame_msec = com_frameTime.load(Relaxed).wrapping_sub(inp.old_com_frameTime) as u32;
 
     // if running less than 5fps, truncate the extra time to prevent
     // unexpected moves after a hitch
     if inp.frame_msec > 200 {
         inp.frame_msec = 200;
     }
-    inp.old_com_frameTime = com_frameTime;
+    inp.old_com_frameTime = com_frameTime.load(Relaxed);
 
     // generate a command for this frame
     client!().cl.cmdNumber = client!().cl.cmdNumber.wrapping_add(1);

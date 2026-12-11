@@ -2,8 +2,7 @@
 //! file at a time, under the C's names. The engine calls the client through
 //! q3host's Client, which [`host`] implements, and the client calls the
 //! platform layer, the sound device, the server and the renderer through
-//! q3host's traits too (shared.rs). What keeps its C name (`#[no_mangle]`)
-//! is the global q3sdl reads by name, `cls`.
+//! q3host's traits too (shared.rs).
 //!
 //! Part of the GPL Quake III Arena source port: GNU General Public License,
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id

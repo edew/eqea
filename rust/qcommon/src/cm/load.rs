@@ -16,8 +16,8 @@ use crate::common::ERR_DROP;
 use crate::cvar::Cvar_Get;
 use crate::md4::block_checksum;
 use crate::sys::{
-    byte, cArea_t, cLeaf_t, cNode_t, cbrush_t, cbrushside_t, cmodel_t, cplane_t, dbrush_t,
-    dbrushside_t, dheader_t, dleaf_t, dmodel_t, dnode_t, dplane_t, drawVert_t, dshader_t, dsurface_t, lump_t, vec3_t, MAX_MAP_AREAS,
+    byte, cArea_t, cLeaf_t, cNode_t, cbrush_t, cbrushside_t, cmodel_t, cplane_t, dbrush_t, dbrushside_t, dheader_t,
+    dleaf_t, dmodel_t, dnode_t, dplane_t, drawVert_t, dshader_t, dsurface_t, lump_t, vec3_t, MAX_MAP_AREAS,
 };
 use q3shared::libc::strcmp;
 use q3shared::q_shared::Q_strncpyz;
@@ -124,7 +124,17 @@ impl clipMap_t {
     };
 }
 
-pub static mut cm: clipMap_t = clipMap_t::EMPTY;
+static CM: Global<clipMap_t> = Global::new(clipMap_t::EMPTY);
+
+/// The clip map, for one step: as [`cms`], but some steps hold an element
+/// of one of its Vecs (a leaf, a node, an area) across another `cm()`,
+/// which is fine (the elements are on the heap, not in the clipMap_t); no
+/// step holds a borrow of the clipMap_t itself across one.
+#[inline(always)]
+pub(crate) fn cm() -> &'static mut clipMap_t {
+    // SAFETY: short borrows on the engine's one thread
+    unsafe { CM.get() }
+}
 pub static cm_noAreas: CvarCell = CvarCell::new();
 pub static cm_noCurves: CvarCell = CvarCell::new();
 pub static cm_playerCurveClip: CvarCell = CvarCell::new();
@@ -327,7 +337,7 @@ pub unsafe fn CMod_LoadShaders(l: *mut lump_t) -> ComResult<()> {
     if count < 1 {
         return com_err!(ERR_DROP, c!("Map with no shaders"));
     }
-    cm.shaders = (0..count as usize).map(|i| inp.add(i).read_unaligned()).collect();
+    cm().shaders = (0..count as usize).map(|i| inp.add(i).read_unaligned()).collect();
     Ok(())
 }
 
@@ -341,10 +351,10 @@ pub unsafe fn CMod_LoadSubmodels(l: *mut lump_t) -> ComResult<()> {
         return com_err!(ERR_DROP, c!("MAX_SUBMODELS exceeded"));
     }
 
-    cm.cmodels = vec![cmodel_t::default(); count as usize];
+    cm().cmodels = vec![cmodel_t::default(); count as usize];
     for i in 0..count as usize {
         let d = inp.add(i).read_unaligned();
-        let out = &mut cm.cmodels[i];
+        let out = &mut cm().cmodels[i];
         for j in 0..3 {
             // spread the mins / maxs by a pixel
             out.mins[j] = d.mins[j] - 1.0;
@@ -358,12 +368,12 @@ pub unsafe fn CMod_LoadSubmodels(l: *mut lump_t) -> ComResult<()> {
         // make a "leaf" just to hold the model's brushes and surfaces: its
         // indexes go after the map's (and the box hull's) own
         out.leaf.numLeafBrushes = d.numBrushes;
-        out.leaf.firstLeafBrush = cm.leafbrushes.len() as c_int;
-        cm.leafbrushes.extend((0..d.numBrushes).map(|j| d.firstBrush + j));
+        out.leaf.firstLeafBrush = cm().leafbrushes.len() as c_int;
+        cm().leafbrushes.extend((0..d.numBrushes).map(|j| d.firstBrush + j));
 
         out.leaf.numLeafSurfaces = d.numSurfaces;
-        out.leaf.firstLeafSurface = cm.leafsurfaces.len() as c_int;
-        cm.leafsurfaces.extend((0..d.numSurfaces).map(|j| d.firstSurface + j));
+        out.leaf.firstLeafSurface = cm().leafsurfaces.len() as c_int;
+        cm().leafsurfaces.extend((0..d.numSurfaces).map(|j| d.firstSurface + j));
     }
     Ok(())
 }
@@ -374,8 +384,8 @@ pub unsafe fn CMod_LoadNodes(l: *mut lump_t) -> ComResult<()> {
     if count < 1 {
         return com_err!(ERR_DROP, c!("Map has no nodes"));
     }
-    let planes = cm.planes.as_mut_ptr();
-    cm.nodes = (0..count as usize)
+    let planes = cm().planes.as_mut_ptr();
+    cm().nodes = (0..count as usize)
         .map(|i| {
             let d = inp.add(i).read_unaligned();
             cNode_t { plane: planes.add(d.planeNum as usize), children: d.children }
@@ -397,19 +407,19 @@ pub unsafe fn CM_BoundBrush(b: *mut cbrush_t) {
 pub unsafe fn CMod_LoadBrushes(l: *mut lump_t) -> ComResult<()> {
     let inp = lump_base(l) as *const dbrush_t;
     let count = lump_count(l, size_of::<dbrush_t>(), c!("MOD_LoadBmodel: funny lump size"))?;
-    cm.brushes = vec![cbrush_t::default(); (BOX_BRUSHES + count) as usize];
-    cm.numBrushes = count;
+    cm().brushes = vec![cbrush_t::default(); (BOX_BRUSHES + count) as usize];
+    cm().numBrushes = count;
 
     for i in 0..count as usize {
         let d = inp.add(i).read_unaligned();
-        let out = &mut cm.brushes[i];
-        out.sides = cm.brushsides.as_mut_ptr().add(d.firstSide as usize);
+        let out = &mut cm().brushes[i];
+        out.sides = cm().brushsides.as_mut_ptr().add(d.firstSide as usize);
         out.numsides = d.numSides;
         out.shaderNum = d.shaderNum;
-        if out.shaderNum < 0 || out.shaderNum as usize >= cm.shaders.len() {
+        if out.shaderNum < 0 || out.shaderNum as usize >= cm().shaders.len() {
             return com_err!(ERR_DROP, c!("CMod_LoadBrushes: bad shaderNum: %i"), out.shaderNum,);
         }
-        out.contents = cm.shaders[out.shaderNum as usize].contentFlags;
+        out.contents = cm().shaders[out.shaderNum as usize].contentFlags;
         CM_BoundBrush(out);
     }
     Ok(())
@@ -421,12 +431,12 @@ pub unsafe fn CMod_LoadLeafs(l: *mut lump_t) -> ComResult<()> {
     if count < 1 {
         return com_err!(ERR_DROP, c!("Map with no leafs"));
     }
-    cm.leafs = vec![cLeaf_t::default(); (BOX_LEAFS + count) as usize];
-    cm.numLeafs = count;
+    cm().leafs = vec![cLeaf_t::default(); (BOX_LEAFS + count) as usize];
+    cm().numLeafs = count;
 
     for i in 0..count as usize {
         let d = inp.add(i).read_unaligned();
-        cm.leafs[i] = cLeaf_t {
+        cm().leafs[i] = cLeaf_t {
             cluster: d.cluster,
             area: d.area,
             firstLeafBrush: d.firstLeafBrush,
@@ -434,13 +444,13 @@ pub unsafe fn CMod_LoadLeafs(l: *mut lump_t) -> ComResult<()> {
             firstLeafSurface: d.firstLeafSurface,
             numLeafSurfaces: d.numLeafSurfaces,
         };
-        cm.numClusters = cm.numClusters.max(d.cluster + 1);
-        cm.numAreas = cm.numAreas.max(d.area + 1);
+        cm().numClusters = cm().numClusters.max(d.cluster + 1);
+        cm().numAreas = cm().numAreas.max(d.area + 1);
     }
 
-    let areas = cm.numAreas as usize;
-    cm.areas = vec![cArea_t::default(); areas];
-    cm.areaPortals = vec![0; areas * areas];
+    let areas = cm().numAreas as usize;
+    cm().areas = vec![cArea_t::default(); areas];
+    cm().areaPortals = vec![0; areas * areas];
     Ok(())
 }
 
@@ -450,12 +460,12 @@ pub unsafe fn CMod_LoadPlanes(l: *mut lump_t) -> ComResult<()> {
     if count < 1 {
         return com_err!(ERR_DROP, c!("Map with no planes"));
     }
-    cm.planes = vec![cplane_t::default(); (BOX_PLANES + count) as usize];
-    cm.numPlanes = count;
+    cm().planes = vec![cplane_t::default(); (BOX_PLANES + count) as usize];
+    cm().numPlanes = count;
 
     for i in 0..count as usize {
         let d = inp.add(i).read_unaligned();
-        let out = &mut cm.planes[i];
+        let out = &mut cm().planes[i];
         let mut bits = 0;
         for j in 0..3 {
             out.normal[j] = d.normal[j];
@@ -480,63 +490,63 @@ unsafe fn load_ints(l: *mut lump_t, extra: c_int) -> ComResult<Vec<c_int>> {
 }
 
 pub unsafe fn CMod_LoadLeafBrushes(l: *mut lump_t) -> ComResult<()> {
-    cm.leafbrushes = load_ints(l, BOX_BRUSHES)?;
-    cm.numLeafBrushes = cm.leafbrushes.len() as c_int - BOX_BRUSHES;
+    cm().leafbrushes = load_ints(l, BOX_BRUSHES)?;
+    cm().numLeafBrushes = cm().leafbrushes.len() as c_int - BOX_BRUSHES;
     Ok(())
 }
 
 pub unsafe fn CMod_LoadLeafSurfaces(l: *mut lump_t) -> ComResult<()> {
-    cm.leafsurfaces = load_ints(l, 0)?;
+    cm().leafsurfaces = load_ints(l, 0)?;
     Ok(())
 }
 
 pub unsafe fn CMod_LoadBrushSides(l: *mut lump_t) -> ComResult<()> {
     let inp = lump_base(l) as *const dbrushside_t;
     let count = lump_count(l, size_of::<dbrushside_t>(), c!("MOD_LoadBmodel: funny lump size"))?;
-    cm.brushsides = vec![cbrushside_t::default(); (BOX_SIDES + count) as usize];
-    cm.numBrushSides = count;
+    cm().brushsides = vec![cbrushside_t::default(); (BOX_SIDES + count) as usize];
+    cm().numBrushSides = count;
 
     for i in 0..count as usize {
         let d = inp.add(i).read_unaligned();
-        let out = &mut cm.brushsides[i];
-        out.plane = cm.planes.as_mut_ptr().add(d.planeNum as usize);
+        let out = &mut cm().brushsides[i];
+        out.plane = cm().planes.as_mut_ptr().add(d.planeNum as usize);
         out.shaderNum = d.shaderNum;
-        if out.shaderNum < 0 || out.shaderNum as usize >= cm.shaders.len() {
+        if out.shaderNum < 0 || out.shaderNum as usize >= cm().shaders.len() {
             return com_err!(ERR_DROP, c!("CMod_LoadBrushSides: bad shaderNum: %i"), out.shaderNum,);
         }
-        out.surfaceFlags = cm.shaders[out.shaderNum as usize].surfaceFlags;
+        out.surfaceFlags = cm().shaders[out.shaderNum as usize].surfaceFlags;
     }
     Ok(())
 }
 
 pub unsafe fn CMod_LoadEntityString(l: *mut lump_t) -> ComResult<()> {
     let len = (*l).filelen as usize;
-    cm.entityString = std::slice::from_raw_parts(lump_base(l) as *const c_char, len).to_vec();
+    cm().entityString = std::slice::from_raw_parts(lump_base(l) as *const c_char, len).to_vec();
     Ok(())
 }
 
 pub unsafe fn CMod_LoadVisibility(l: *mut lump_t) -> ComResult<()> {
     let len = (*l).filelen;
     if len == 0 {
-        cm.clusterBytes = (cm.numClusters.wrapping_add(31)) & !31;
-        cm.visibility = vec![255; cm.clusterBytes.max(0) as usize];
+        cm().clusterBytes = (cm().numClusters.wrapping_add(31)) & !31;
+        cm().visibility = vec![255; cm().clusterBytes.max(0) as usize];
         return Ok(());
     }
     let buf = lump_base(l);
 
-    cm.vised = 1;
-    cm.numClusters = (buf as *const c_int).read_unaligned();
-    cm.clusterBytes = (buf as *const c_int).add(1).read_unaligned();
+    cm().vised = 1;
+    cm().numClusters = (buf as *const c_int).read_unaligned();
+    cm().clusterBytes = (buf as *const c_int).add(1).read_unaligned();
     // check_bsp has checked the header is there
     let n = (len - VIS_HEADER) as usize;
-    cm.visibility = std::slice::from_raw_parts(buf.add(VIS_HEADER as usize), n).to_vec();
+    cm().visibility = std::slice::from_raw_parts(buf.add(VIS_HEADER as usize), n).to_vec();
     Ok(())
 }
 
 pub unsafe fn CMod_LoadPatches(surfs: *mut lump_t, verts: *mut lump_t) -> ComResult<()> {
     let inp = lump_base(surfs) as *const dsurface_t;
     let count = lump_count(surfs, size_of::<dsurface_t>(), c!("MOD_LoadBmodel: funny lump size"))?;
-    cm.surfaces = Vec::with_capacity(count as usize);
+    cm().surfaces = Vec::with_capacity(count as usize);
 
     let dv = lump_base(verts) as *const drawVert_t;
     // the C's stack array
@@ -548,7 +558,7 @@ pub unsafe fn CMod_LoadPatches(surfs: *mut lump_t, verts: *mut lump_t) -> ComRes
     for i in 0..count as usize {
         let d = inp.add(i).read_unaligned();
         if d.surfaceType != MST_PATCH {
-            cm.surfaces.push(None); // ignore other surfaces
+            cm().surfaces.push(None); // ignore other surfaces
             continue;
         }
         // FIXME: check for non-colliding patches
@@ -565,8 +575,8 @@ pub unsafe fn CMod_LoadPatches(surfs: *mut lump_t, verts: *mut lump_t) -> ComRes
             points[j] = dv.add(d.firstVert as usize + j).read_unaligned().xyz;
         }
 
-        let shader = cm.shaders[d.shaderNum as usize];
-        cm.surfaces.push(Some(cPatch_t {
+        let shader = cm().shaders[d.shaderNum as usize];
+        cm().surfaces.push(Some(cPatch_t {
             checkcount: 0,
             contents: shader.contentFlags,
             surfaceFlags: shader.surfaceFlags,
@@ -588,7 +598,7 @@ pub unsafe fn CM_LoadMap(name: *const c_char, clientload: c_int, checksum: *mut 
     cm_playerCurveClip.set(CvarRef::from_ptr(Cvar_Get(c!("cm_playerCurveClip"), c!("1"), CVAR_ARCHIVE | CVAR_CHEAT)?));
     com_dprintf!(c!("CM_LoadMap( %s, %i )\n"), name, clientload);
 
-    if strcmp(cm.name.as_ptr(), name) == 0 && clientload != 0 {
+    if strcmp(cm().name.as_ptr(), name) == 0 && clientload != 0 {
         *checksum = cms().last_checksum as c_int;
         return Ok(());
     }
@@ -653,6 +663,7 @@ pub unsafe fn CM_LoadMap(name: *const c_char, clientload: c_int, checksum: *mut 
 
     // allow this to be cached if it is loaded by the server
     if clientload == 0 {
+        let cm = cm();
         Q_strncpyz(cm.name.as_mut_ptr(), name, cm.name.len() as c_int);
     }
     Ok(())
@@ -660,14 +671,14 @@ pub unsafe fn CM_LoadMap(name: *const c_char, clientload: c_int, checksum: *mut 
 
 pub unsafe extern "C-unwind" fn CM_ClearMap() {
     CM_ClearLevelPatches();
-    cm = clipMap_t::EMPTY;
+    *cm() = clipMap_t::EMPTY;
 }
 
 pub unsafe fn CM_ClipHandleToModel(handle: c_int) -> ComResult<*mut cmodel_t> {
     if handle < 0 {
         return com_err!(ERR_DROP, c!("CM_ClipHandleToModel: bad handle %i"), handle);
     }
-    if let Some(m) = cm.cmodels.get_mut(handle as usize) {
+    if let Some(m) = cm().cmodels.get_mut(handle as usize) {
         return Ok(m);
     }
     if handle == BOX_MODEL_HANDLE {
@@ -677,7 +688,7 @@ pub unsafe fn CM_ClipHandleToModel(handle: c_int) -> ComResult<*mut cmodel_t> {
         return com_err!(
             ERR_DROP,
             c!("CM_ClipHandleToModel: bad handle %i < %i < %i"),
-            cm.cmodels.len() as c_int,
+            cm().cmodels.len() as c_int,
             handle,
             MAX_SUBMODELS,
         );
@@ -693,58 +704,59 @@ pub unsafe fn CM_InlineModel(index: c_int) -> ComResult<c_int> {
 }
 
 pub unsafe extern "C-unwind" fn CM_NumInlineModels() -> c_int {
-    cm.cmodels.len() as c_int
+    cm().cmodels.len() as c_int
 }
 
 pub unsafe extern "C-unwind" fn CM_EntityString() -> *mut c_char {
-    cm.entityString.as_mut_ptr()
+    cm().entityString.as_mut_ptr()
 }
 
 pub unsafe fn CM_LeafCluster(leafnum: c_int) -> ComResult<c_int> {
-    if leafnum < 0 || leafnum >= cm.numLeafs {
+    if leafnum < 0 || leafnum >= cm().numLeafs {
         return com_err!(ERR_DROP, c!("CM_LeafCluster: bad number"));
     }
-    Ok(cm.leafs[leafnum as usize].cluster)
+    Ok(cm().leafs[leafnum as usize].cluster)
 }
 
 pub unsafe fn CM_LeafArea(leafnum: c_int) -> ComResult<c_int> {
-    if leafnum < 0 || leafnum >= cm.numLeafs {
+    if leafnum < 0 || leafnum >= cm().numLeafs {
         return com_err!(ERR_DROP, c!("CM_LeafArea: bad number"));
     }
-    Ok(cm.leafs[leafnum as usize].area)
+    Ok(cm().leafs[leafnum as usize].area)
 }
 
 /// Set up the planes and nodes so that the six floats of a bounding box
 /// can just be stored out and get a proper clipping hull structure.
 pub unsafe fn CM_InitBoxHull() {
-    let (planes, sides, brushes) = (cm.numPlanes as usize, cm.numBrushSides as usize, cm.numBrushes as usize);
-    let box_sides = cm.brushsides.as_mut_ptr().add(sides);
-    let box_brush = &mut cm.brushes[brushes];
+    let (planes, sides, brushes) = (cm().numPlanes as usize, cm().numBrushSides as usize, cm().numBrushes as usize);
+    let box_sides = cm().brushsides.as_mut_ptr().add(sides);
+    let box_brush = &mut cm().brushes[brushes];
     box_brush.numsides = 6;
     box_brush.sides = box_sides;
     box_brush.contents = CONTENTS_BODY;
 
     let box_model = &mut cms().box_model;
     box_model.leaf.numLeafBrushes = 1;
-    box_model.leaf.firstLeafBrush = cm.numLeafBrushes;
-    cm.leafbrushes[cm.numLeafBrushes as usize] = cm.numBrushes;
+    box_model.leaf.firstLeafBrush = cm().numLeafBrushes;
+    let (n, b) = (cm().numLeafBrushes as usize, cm().numBrushes);
+    cm().leafbrushes[n] = b;
 
     for i in 0..6 {
         let side = i & 1;
 
         // brush sides
-        let s = &mut cm.brushsides[sides + i];
-        s.plane = cm.planes.as_mut_ptr().add(planes + i * 2 + side);
+        let s = &mut cm().brushsides[sides + i];
+        s.plane = cm().planes.as_mut_ptr().add(planes + i * 2 + side);
         s.surfaceFlags = 0;
 
         // planes
-        let p = &mut cm.planes[planes + i * 2];
+        let p = &mut cm().planes[planes + i * 2];
         p.type_ = (i >> 1) as u8;
         p.signbits = 0;
         p.normal = [0.0; 3];
         p.normal[i >> 1] = 1.0;
 
-        let p = &mut cm.planes[planes + i * 2 + 1];
+        let p = &mut cm().planes[planes + i * 2 + 1];
         p.type_ = (3 + (i >> 1)) as u8;
         p.signbits = 0;
         p.normal = [0.0; 3];
@@ -773,6 +785,7 @@ pub unsafe extern "C-unwind" fn CM_TempBoxModel(mins: *const f32, maxs: *const f
         -mins[2],
     ];
     // (no map: no box hull to set)
+    let cm = cm();
     let Some(box_brush) = cm.brushes.get_mut(cm.numBrushes as usize) else {
         return BOX_MODEL_HANDLE;
     };

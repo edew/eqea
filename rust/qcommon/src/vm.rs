@@ -30,6 +30,8 @@ use q3shared::error::{catch, ComResult, OrRaise};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 
 use std::ptr::null_mut;
+use std::sync::atomic::AtomicPtr;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 
 use q3shared::global::Global;
@@ -102,13 +104,15 @@ pub struct Vm {
     pub currently_interpreting: bool,
 }
 
-pub static mut currentVM: *mut Vm = null_mut(); // bk001212
-pub static mut lastVM: *mut Vm = null_mut(); // bk001212
+/// The VM vm_call is in (its syscalls are this VM's), and the last one it
+/// entered (vmprofile's). Atomics, so that no `static mut` is needed: the
+/// engine's thread sets them, and the tests' threads (vm_bounds.rs) too.
+pub static currentVM: AtomicPtr<Vm> = AtomicPtr::new(null_mut()); // bk001212
+pub static lastVM: AtomicPtr<Vm> = AtomicPtr::new(null_mut()); // bk001212
 
 const MAX_VM: usize = 3;
 
-/// vm.c's state. currentVM and lastVM stay statics: the client's and the
-/// server's tests set them.
+/// vm.c's state (but currentVM and lastVM, which tests set).
 struct VmState {
     /// the modules; the client and server hold pointers to their Vm
     table: [Vm; MAX_VM],
@@ -325,7 +329,7 @@ impl Vm {
     /// end, or ERR_DROP. NULL
     /// for 0, and while no VM has been called (the C's VM_ExplicitArgPtr).
     pub unsafe fn explicit_arg_string(&self, v: isize) -> ComResult<*mut c_char> {
-        if currentVM.is_null() {
+        if currentVM.load(Relaxed).is_null() {
             return Ok(null_mut());
         }
         let s = self.arg_raw(v) as *mut c_char;
@@ -443,7 +447,7 @@ unsafe fn VM_LoadSymbols(vm: &mut Vm) -> ComResult<()> {
 /// syscall's error: it is raised, and vm_call catches it.
 unsafe fn vm_dll_syscall(args: &SyscallArgs) -> isize {
     let mut args = *args;
-    (*currentVM).syscall(&mut args).or_raise()
+    (*currentVM.load(Relaxed)).syscall(&mut args).or_raise()
 }
 
 /// VM_Call: vmMain(callnum, args...), the arguments past `args` 0. A raw
@@ -456,9 +460,8 @@ pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> ComResult<
         return com_err!(ERR_FATAL, c!("VM_Call with NULL vm"));
     }
 
-    let old_vm = currentVM;
-    currentVM = vm;
-    lastVM = vm;
+    let old_vm = currentVM.swap(vm, Relaxed);
+    lastVM.store(vm, Relaxed);
 
     if st().debug_level != 0 {
         com_printf!(c!("VM_Call( %i )\n"), callnum);
@@ -480,7 +483,7 @@ pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> ComResult<
 
     if !old_vm.is_null() {
         // bk001220 - assert(currentVM!=NULL) for oldVM==NULL
-        currentVM = old_vm;
+        currentVM.store(old_vm, Relaxed);
     }
     r
 }
@@ -716,16 +719,16 @@ unsafe fn load_native(vm: &mut Vm, module: *const c_char) -> bool {
 pub unsafe fn vm_free(vm: *mut Vm) {
     *vm = Vm::EMPTY;
 
-    currentVM = null_mut();
-    lastVM = null_mut();
+    currentVM.store(null_mut(), Relaxed);
+    lastVM.store(null_mut(), Relaxed);
 }
 
 pub unsafe fn VM_Clear() {
     for i in 0..MAX_VM {
         *table(i) = Vm::EMPTY;
     }
-    currentVM = null_mut();
-    lastVM = null_mut();
+    currentVM.store(null_mut(), Relaxed);
+    lastVM.store(null_mut(), Relaxed);
 }
 
 // ---------------------------------------------------------------------
@@ -753,11 +756,12 @@ extern "C-unwind" {
 }
 
 pub unsafe fn VM_VmProfile_f() -> ComResult<()> {
-    if lastVM.is_null() {
+    let vm = lastVM.load(Relaxed);
+    if vm.is_null() {
         return Ok(());
     }
 
-    let vm = &mut *lastVM;
+    let vm = &mut *vm;
 
     if vm.symbols.is_empty() {
         return Ok(());

@@ -13,6 +13,8 @@ use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::null_mut;
+use std::sync::atomic::AtomicI32;
+use std::sync::atomic::Ordering::Relaxed;
 
 use q3shared::global::Global;
 
@@ -46,7 +48,7 @@ const QTRUE: u32 = 1;
 pub static cvar_cheats: CvarCell = CvarCell::new();
 /// What kinds of cvars changed (CVAR_USERINFO, ...); the client and the
 /// server read and clear it
-pub static mut cvar_modifiedFlags: c_int = 0;
+pub static cvar_modifiedFlags: AtomicI32 = AtomicI32::new(0);
 
 /// cvar.c's table.
 pub struct CvarState {
@@ -110,7 +112,7 @@ pub unsafe fn reset_for_tests() {
     let c = st();
     c.list.clear();
     cvar_cheats.set(None);
-    cvar_modifiedFlags = 0;
+    cvar_modifiedFlags.store(0, Relaxed);
     c.num = 0;
     c.indexes = std::mem::zeroed();
     c.hash.iter_mut().for_each(Vec::clear);
@@ -223,7 +225,7 @@ pub unsafe fn Cvar_Get(mut var_name: *const c_char, var_value: *const c_char, fl
             Z_Free((*var).resetString as *mut c_void);
             (*var).resetString = CopyString(var_value)?;
             // so that cvars the game sets as SERVERINFO get sent to clients
-            cvar_modifiedFlags |= flags;
+            cvar_modifiedFlags.fetch_or(flags, Relaxed);
         }
         (*var).flags |= flags;
         // only allow one non-empty reset string without a warning
@@ -300,7 +302,7 @@ pub unsafe fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, f
     }
     // note what types of cvars have been modified (userinfo, archive,
     // serverinfo, systeminfo)
-    cvar_modifiedFlags |= (*var).flags;
+    cvar_modifiedFlags.fetch_or((*var).flags, Relaxed);
 
     if force == 0 {
         if (*var).flags & CVAR_ROM != 0 {

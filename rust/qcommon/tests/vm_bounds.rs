@@ -15,6 +15,7 @@ use std::ffi::{c_char, c_int, c_void};
 use std::ptr::null_mut;
 
 use qcommon::vm::{currentVM, SyscallArgs, Vm};
+use std::sync::atomic::Ordering::Relaxed;
 
 const SEG: usize = 4096;
 const CANARY: usize = 64;
@@ -48,7 +49,7 @@ impl Seg {
         let image = std::ptr::slice_from_raw_parts_mut(mem.as_mut_ptr(), SEG);
         let vm = Box::new(unsafe { Vm::interpreted(c"qagame", no_calls, image, &[]).unwrap() });
         let mut s = Seg { mem, vm };
-        unsafe { currentVM = &mut *s.vm };
+        currentVM.store(&mut *s.vm, Relaxed);
         s
     }
     fn at(&mut self, off: usize) -> *mut c_void {
@@ -61,7 +62,7 @@ impl Seg {
 
 impl Drop for Seg {
     fn drop(&mut self) {
-        unsafe { currentVM = null_mut() };
+        currentVM.store(null_mut(), Relaxed);
     }
 }
 

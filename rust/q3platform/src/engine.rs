@@ -39,10 +39,11 @@ extern "C-unwind" {
 
 }
 
-// libc pieces the libc crate does not declare
+// libc pieces the libc crate does not declare. stdout and stderr are
+// read only: nothing in the process reassigns them (no freopen).
 extern "C-unwind" {
-    pub static mut stdout: *mut libc::FILE;
-    pub static mut stderr: *mut libc::FILE;
+    pub static stdout: *mut libc::FILE;
+    pub static stderr: *mut libc::FILE;
     pub fn lrintf(x: f32) -> c_long;
     pub fn inet_addr(cp: *const c_char) -> u32;
     pub fn gethostbyname(name: *const c_char) -> *mut hostent;

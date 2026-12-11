@@ -9,9 +9,7 @@ use super::load::{cPatch_t, cm, cm_noCurves, cms, CM_ClipHandleToModel, CM_Model
 use super::patch::{CM_PositionTestInPatchCollide, CM_TraceThroughPatchCollide};
 use super::test::{CM_BoxLeafnums_r, CM_StoreLeafs};
 use super::*;
-use crate::sys::{
-    cLeaf_t, cbrush_t, cbrushside_t, cplane_t, leafList_t, sphere_t, traceWork_t, trace_t, vec3_t,
-};
+use crate::sys::{cLeaf_t, cbrush_t, cbrushside_t, cplane_t, leafList_t, sphere_t, traceWork_t, trace_t, vec3_t};
 
 const RADIUS_EPSILON: f32 = 1.0;
 const MAX_POSITION_LEAFS: usize = 1024;
@@ -158,26 +156,26 @@ pub unsafe fn CM_TestBoxInBrush(tw: *mut traceWork_t, brush: *mut cbrush_t) {
 /// cm.brushes[cm.leafbrushes[leaf->firstLeafBrush + k]]
 #[inline]
 pub(crate) unsafe fn leaf_brush(leaf: *const cLeaf_t, k: c_int) -> *mut cbrush_t {
-    let brushnum = cm.leafbrushes[((*leaf).firstLeafBrush + k) as usize];
-    &mut cm.brushes[brushnum as usize]
+    let brushnum = cm().leafbrushes[((*leaf).firstLeafBrush + k) as usize];
+    &mut cm().brushes[brushnum as usize]
 }
 
 /// The patch at cm.leafsurfaces[leaf->firstLeafSurface + k], or null for
 /// another kind of surface.
 #[inline]
 pub(crate) unsafe fn leaf_patch(leaf: *const cLeaf_t, k: c_int) -> *mut cPatch_t {
-    let surfnum = cm.leafsurfaces[((*leaf).firstLeafSurface + k) as usize];
-    cm.surfaces[surfnum as usize].as_mut().map_or(null_mut(), |p| p)
+    let surfnum = cm().leafsurfaces[((*leaf).firstLeafSurface + k) as usize];
+    cm().surfaces[surfnum as usize].as_mut().map_or(null_mut(), |p| p)
 }
 
 pub unsafe fn CM_TestInLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) {
     // test box position against all brushes in the leaf
     for k in 0..(*leaf).numLeafBrushes {
         let b = leaf_brush(leaf, k);
-        if (*b).checkcount == cm.checkcount {
+        if (*b).checkcount == cm().checkcount {
             continue; // already checked this brush in another leaf
         }
-        (*b).checkcount = cm.checkcount;
+        (*b).checkcount = cm().checkcount;
 
         if (*b).contents & (*tw).contents == 0 {
             continue;
@@ -196,10 +194,10 @@ pub unsafe fn CM_TestInLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) {
             if patch.is_null() {
                 continue;
             }
-            if (*patch).checkcount == cm.checkcount {
+            if (*patch).checkcount == cm().checkcount {
                 continue; // already checked this brush in another leaf
             }
-            (*patch).checkcount = cm.checkcount;
+            (*patch).checkcount = cm().checkcount;
 
             if (*patch).contents & (*tw).contents == 0 {
                 continue;
@@ -339,15 +337,15 @@ pub unsafe fn CM_PositionTest(tw: *mut traceWork_t) {
     ll.lastLeaf = 0;
     ll.overflowed = 0;
 
-    cm.checkcount = cm.checkcount.wrapping_add(1);
+    cm().checkcount = cm().checkcount.wrapping_add(1);
 
     CM_BoxLeafnums_r(&mut ll, 0);
 
-    cm.checkcount = cm.checkcount.wrapping_add(1);
+    cm().checkcount = cm().checkcount.wrapping_add(1);
 
     // test the contents of the leafs
     for i in 0..ll.count as usize {
-        CM_TestInLeaf(tw, &mut cm.leafs[leafs[i] as usize]);
+        CM_TestInLeaf(tw, &mut cm().leafs[leafs[i] as usize]);
         if (*tw).trace.allsolid != 0 {
             break;
         }
@@ -486,10 +484,10 @@ pub unsafe fn CM_TraceThroughLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) -> C
     // trace line against all brushes in the leaf
     for k in 0..(*leaf).numLeafBrushes {
         let b = leaf_brush(leaf, k);
-        if (*b).checkcount == cm.checkcount {
+        if (*b).checkcount == cm().checkcount {
             continue; // already checked this brush in another leaf
         }
-        (*b).checkcount = cm.checkcount;
+        (*b).checkcount = cm().checkcount;
 
         if (*b).contents & (*tw).contents == 0 {
             continue;
@@ -508,10 +506,10 @@ pub unsafe fn CM_TraceThroughLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) -> C
             if patch.is_null() {
                 continue;
             }
-            if (*patch).checkcount == cm.checkcount {
+            if (*patch).checkcount == cm().checkcount {
                 continue; // already checked this patch in another leaf
             }
-            (*patch).checkcount = cm.checkcount;
+            (*patch).checkcount = cm().checkcount;
 
             if (*patch).contents & (*tw).contents == 0 {
                 continue;
@@ -755,13 +753,13 @@ unsafe fn trace_through_tree(
 
     // if < 0, we are in a leaf node
     if num < 0 {
-        CM_TraceThroughLeaf(tw, &mut cm.leafs[(-1 - num) as usize])?;
+        CM_TraceThroughLeaf(tw, &mut cm().leafs[(-1 - num) as usize])?;
         return Ok(());
     }
 
     // find the point distances to the seperating plane
     // and the offset for the size of the box
-    let node = &cm.nodes[num as usize];
+    let node = &cm().nodes[num as usize];
     let plane = &*node.plane;
 
     // adjust the plane distance apropriately for mins/maxs
@@ -848,7 +846,7 @@ pub unsafe fn CM_Trace(
 ) -> ComResult<()> {
     let cmod = CM_ClipHandleToModel(model)?;
 
-    cm.checkcount = cm.checkcount.wrapping_add(1); // for multi-check avoidance
+    cm().checkcount = cm().checkcount.wrapping_add(1); // for multi-check avoidance
 
     cms().c_traces = cms().c_traces.wrapping_add(1); // for statistics, may be zeroed
 
@@ -857,7 +855,7 @@ pub unsafe fn CM_Trace(
     tw.trace.fraction = 1.0; // assume it goes the entire distance until shown otherwise
     tw.modelOrigin = *v3(origin);
 
-    if cm.nodes.is_empty() {
+    if cm().nodes.is_empty() {
         *results = tw.trace;
         return Ok(()); // map not loaded, shouldn't happen
     }

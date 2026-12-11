@@ -153,6 +153,8 @@ pub trait Client: Sync {
     unsafe fn clear_sound_buffer(&self);
     /// cl_shownet's integer (0 before CL_Init), which msg.c reads
     unsafe fn shownet(&self) -> c_int;
+    /// cls.keyCatchers, which the platform layer's IN_Frame reads
+    unsafe fn key_catchers(&self) -> c_int;
 }
 
 /// The server (sv_*.c): q3sv, in both executables.

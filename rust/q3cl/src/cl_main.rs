@@ -65,6 +65,7 @@ use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::error::{ComResult, OrRaise};
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::mem::{size_of, zeroed};
+use std::sync::atomic::Ordering::Relaxed;
 
 use crate::cl_cgame::{CL_InitCGame, CL_SetCGameTime, CL_ShutdownCGame};
 use crate::cl_cin::{CIN_UploadCinematic, CL_PlayCinematic_f, SCR_RunCinematic, SCR_StopCinematic};
@@ -135,10 +136,6 @@ pub static cl_serverStatusResendTime: CvarCell = CvarCell::new();
 /// statics (uivm, cl_connectedToPureServer, CL_GetServerCommand's
 /// bigConfigString, cl_scrn.c's debug graph and flags, cl_net_chan.c's
 /// newsize).
-///
-/// `cls` is the first field and CLIENT is exported as `cls`: the platform
-/// layer (q3sdl) reads `cls.keyCatchers` by that symbol name.
-#[repr(C)]
 pub struct Client {
     pub cls: clientStatic_t,
     pub cl: clientActive_t,
@@ -167,7 +164,6 @@ pub struct Client {
     pub newsize: c_int,
 }
 
-#[export_name = "cls"]
 pub static CLIENT: Global<Client> = Global::new(unsafe { zeroed() });
 
 /// The client's globals as a place, for the code that can be re-entered
@@ -573,7 +569,7 @@ pub unsafe fn CL_ReadDemoMessage() -> ComResult<()> {
 /// demo_protocols[i] (qcommon's zero-terminated list)
 #[inline]
 unsafe fn demo_protocol(i: usize) -> c_int {
-    *(addr_of!(demo_protocols) as *const c_int).add(i)
+    *demo_protocols.as_ptr().add(i)
 }
 
 /*
@@ -1057,12 +1053,12 @@ pub unsafe fn CL_RequestAuthorization() -> ComResult<()> {
     } else {
         // only grab the alphanumeric values from the cdkey, to avoid any dashes or spaces
         let mut j = 0;
-        let mut l = strlen(addr_of!(cl_cdkey) as *const c_char);
+        let mut l = strlen(cl_cdkey());
         if l > 32 {
             l = 32;
         }
         for i in 0..l {
-            let ch = cl_cdkey[i];
+            let ch = *cl_cdkey().add(i);
             if (ch >= b'0' as c_char && ch <= b'9' as c_char)
                 || (ch >= b'a' as c_char && ch <= b'z' as c_char)
                 || (ch >= b'A' as c_char && ch <= b'Z' as c_char)
@@ -1729,7 +1725,7 @@ pub unsafe fn CL_CheckForResend() -> ComResult<()> {
             NET_OutOfBandData(NS_CLIENT, client!().clc.serverAddress, data.as_mut_ptr() as *mut u8, i as c_int + 10);
             // the most current userinfo has been sent, so watch for any
             // newer changes to userinfo variables
-            cvar_modifiedFlags &= !CVAR_USERINFO;
+            cvar_modifiedFlags.fetch_and(!CVAR_USERINFO, Relaxed);
         }
 
         _ => return com_err!(ERR_FATAL as c_int, c!("CL_CheckForResend: bad cls.state")),
@@ -2210,8 +2206,8 @@ pub unsafe fn CL_CheckUserinfo() -> ComResult<()> {
         return Ok(());
     }
     // send a reliable userinfo update if needed
-    if cvar_modifiedFlags & CVAR_USERINFO != 0 {
-        cvar_modifiedFlags &= !CVAR_USERINFO;
+    if cvar_modifiedFlags.load(Relaxed) & CVAR_USERINFO != 0 {
+        cvar_modifiedFlags.fetch_and(!CVAR_USERINFO, Relaxed);
         CL_AddReliableCommand(va!(c!("userinfo \"%s\""), Cvar_InfoString(CVAR_USERINFO)))?;
     }
     Ok(())

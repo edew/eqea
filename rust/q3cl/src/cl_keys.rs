@@ -43,6 +43,7 @@ use crate::cl_main::client;
 use q3shared::com_err;
 use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
+use std::sync::atomic::Ordering::Relaxed;
 
 use crate::cl_console::{Con_Bottom, Con_PageDown, Con_PageUp, Con_ToggleConsole_f, Con_Top, CON};
 use crate::cl_main::{CL_AddReliableCommand, CL_Disconnect_f};
@@ -927,7 +928,7 @@ unsafe fn set_binding(keys: &mut [qkey_t; MAX_KEYS as usize], keynum: c_int, bin
 
     // consider this like modifying an archived cvar, so the
     // file write will be triggered at the next oportunity
-    cvar_modifiedFlags |= CVAR_ARCHIVE;
+    cvar_modifiedFlags.fetch_or(CVAR_ARCHIVE, Relaxed);
     Ok(())
 }
 

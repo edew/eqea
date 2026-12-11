@@ -94,6 +94,9 @@ impl q3host::Client for NullClient {
     unsafe fn shownet(&self) -> c_int {
         CL_SHOWNET.try_get().map_or(0, |c| c.integer())
     }
+    unsafe fn key_catchers(&self) -> c_int {
+        0
+    }
 }
 
 pub struct NullDevices;

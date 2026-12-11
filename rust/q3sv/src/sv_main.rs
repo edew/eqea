@@ -19,6 +19,7 @@
 
 use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int};
+use std::sync::atomic::Ordering::Relaxed;
 
 use q3shared::c;
 use q3shared::cvar::CvarCell;
@@ -746,13 +747,13 @@ pub unsafe fn SV_Frame(msec: c_int) -> ComResult<()> {
     }
 
     // update infostrings if anything has been changed
-    if cvar_modifiedFlags & CVAR_SERVERINFO != 0 {
+    if cvar_modifiedFlags.load(Relaxed) & CVAR_SERVERINFO != 0 {
         SV_SetConfigstring(CS_SERVERINFO, Cvar_InfoString(CVAR_SERVERINFO))?;
-        cvar_modifiedFlags &= !CVAR_SERVERINFO;
+        cvar_modifiedFlags.fetch_and(!CVAR_SERVERINFO, Relaxed);
     }
-    if cvar_modifiedFlags & CVAR_SYSTEMINFO != 0 {
+    if cvar_modifiedFlags.load(Relaxed) & CVAR_SYSTEMINFO != 0 {
         SV_SetConfigstring(CS_SYSTEMINFO, Cvar_InfoString_Big(CVAR_SYSTEMINFO))?;
-        cvar_modifiedFlags &= !CVAR_SYSTEMINFO;
+        cvar_modifiedFlags.fetch_and(!CVAR_SYSTEMINFO, Relaxed);
     }
 
     let startTime = if com_speeds.get().integer() != 0 {
@@ -782,7 +783,7 @@ pub unsafe fn SV_Frame(msec: c_int) -> ComResult<()> {
     }
 
     if com_speeds.get().integer() != 0 {
-        time_game = Sys_Milliseconds().wrapping_sub(startTime);
+        time_game.store(Sys_Milliseconds().wrapping_sub(startTime), Relaxed);
     }
 
     // check timeouts
