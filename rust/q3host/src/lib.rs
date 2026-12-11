@@ -58,8 +58,6 @@ pub trait Platform: Sync {
     unsafe fn get_event(&self) -> sysEvent_t;
     /// Sys_Init: the platform's commands and cvars, input
     unsafe fn init(&self);
-    /// Sys_ShowConsole
-    unsafe fn show_console(&self, level: c_int, quit_on_close: bool);
     /// Sys_DefaultInstallPath
     unsafe fn default_install_path(&self) -> *mut c_char;
     /// Sys_DefaultHomePath
@@ -92,8 +90,6 @@ pub trait Platform: Sync {
     unsafe fn snap_vector(&self, v: *mut f32);
     /// Sys_GetClipboardData: a Z_Malloc'd string, or NULL
     unsafe fn get_clipboard_data(&self) -> *mut c_char;
-    /// Sys_BeginProfiling
-    unsafe fn begin_profiling(&self);
 }
 
 /// The client (cl_*.c and what qcommon.h declares of the console, keys,

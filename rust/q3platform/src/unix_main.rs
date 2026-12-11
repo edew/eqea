@@ -105,14 +105,6 @@ pub(crate) fn tty() -> &'static mut Tty {
 // General routines
 // =======================================================================
 
-/// Sys_LowPhysicalMemory()
-#[no_mangle]
-pub extern "C-unwind" fn Sys_LowPhysicalMemory() -> c_int {
-    0 // bk001207 - FIXME
-}
-
-pub extern "C-unwind" fn Sys_BeginProfiling() {}
-
 /// Restart the input subsystem
 pub unsafe extern "C-unwind" fn Sys_In_Restart_f() {
     q3host::devices().in_shutdown();

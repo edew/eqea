@@ -96,9 +96,6 @@ pub unsafe fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
 pub unsafe fn Sys_ShowIP() {
     platform().show_ip()
 }
-pub unsafe fn Sys_BeginProfiling() {
-    platform().begin_profiling()
-}
 // ---- the sound device (sdl_snd.c, or null_snddma.c) ----
 /// sdl_snd.c's: plain memset
 pub unsafe fn Snd_Memset(dest: *mut c_void, val: c_int, count: usize) {

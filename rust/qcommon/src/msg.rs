@@ -960,12 +960,6 @@ pub fn MSG_ReadDeltaPlayerstate(
     Ok(())
 }
 
-/// The changeVectors command: id's field-change counts, which 1.32 never
-/// collects, so it prints nothing.
-pub unsafe fn MSG_ReportChangeVectors_f() -> ComResult<()> {
-    Ok(())
-}
-
 /// How often each byte value appears in network traffic, from id's
 /// measurements; it seeds both Huffman trees, so it must not change.
 static MSG_HDATA: [u32; 256] = include!("msg_hdata.in");

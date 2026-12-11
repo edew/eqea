@@ -1127,9 +1127,8 @@ Touch all images to make sure they are resident
 */
 pub(crate) unsafe fn RE_EndRegistration(r: &mut Renderer) {
     R_SyncRenderThread(r);
-    if Sys_LowPhysicalMemory() == 0 {
-        RB_ShowImages(r);
-    }
+    // (only if !Sys_LowPhysicalMemory(), which is always false on Linux)
+    RB_ShowImages(r);
 }
 
 /*

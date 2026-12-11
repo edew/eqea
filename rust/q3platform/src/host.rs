@@ -33,9 +33,6 @@ impl q3host::Platform for Unix {
     unsafe fn init(&self) {
         unix_main::Sys_Init()
     }
-    unsafe fn show_console(&self, level: c_int, quit_on_close: bool) {
-        unix_shared::Sys_ShowConsole(level, quit_on_close as c_int)
-    }
     unsafe fn default_install_path(&self) -> *mut c_char {
         unix_shared::Sys_DefaultInstallPath()
     }
@@ -78,8 +75,5 @@ impl q3host::Platform for Unix {
     }
     unsafe fn get_clipboard_data(&self) -> *mut c_char {
         unix_main::Sys_GetClipboardData()
-    }
-    unsafe fn begin_profiling(&self) {
-        unix_main::Sys_BeginProfiling()
     }
 }

@@ -1,10 +1,9 @@
 //! What the renderer reaches by symbol name rather than through
 //! refimport_t or a Rust path: the GLimp_* functions, which rust/q3sdl
-//! defines (sdl_glimp.rs), and the three engine functions id's renderer
-//! calls directly, Com_Printf and CM_ClusterPVS (qcommon) and
-//! Sys_LowPhysicalMemory (q3platform).
+//! defines (sdl_glimp.rs), and the engine functions id's renderer calls
+//! directly, Com_Printf and CM_ClusterPVS (qcommon).
 //!
-//! The engine's three are upward calls (qcommon and the platform layer are the renderer's
+//! The engine's are upward calls (qcommon and the platform layer are the renderer's
 //! host); they go when the host interface does.
 #![allow(non_snake_case, non_upper_case_globals, clippy::all)]
 
@@ -13,7 +12,6 @@ use std::ffi::{c_int, c_uchar};
 
 extern "C-unwind" {
     pub fn CM_ClusterPVS(cluster: c_int) -> *mut byte;
-    pub fn Sys_LowPhysicalMemory() -> qboolean;
     pub fn GLimp_Init();
     pub fn GLimp_Shutdown();
     pub fn GLimp_EndFrame();

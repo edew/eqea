@@ -1184,7 +1184,6 @@ pub unsafe fn CL_FirstSnapshot() -> ComResult<()> {
         Cvar_Set(c!("activeAction"), c!(""))?;
     }
 
-    Sys_BeginProfiling();
     Ok(())
 }
 

@@ -45,7 +45,6 @@ use crate::cvar::*;
 use crate::files::*;
 use crate::host::{self, client, platform, server};
 use crate::msg::MSG_Init;
-use crate::msg::MSG_ReportChangeVectors_f;
 use crate::net_chan::{NET_GetLoopPacket, Netchan_Init, NS_CLIENT, NS_SERVER};
 use crate::sys::{field_t, h_dontcare, h_high, h_low, ha_pref, msg_t, netadr_t, qtime_t, sysEvent_t};
 use crate::vm::{VM_Clear, VM_Init};
@@ -219,7 +218,6 @@ fn st() -> &'static mut CommonState {
     unsafe { COM.get() }
 }
 
-pub static com_viewlog: CvarCell = CvarCell::new();
 pub static com_speeds: CvarCell = CvarCell::new();
 pub static com_developer: CvarCell = CvarCell::new();
 #[no_mangle]
@@ -1896,7 +1894,6 @@ unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
     com_fixedtime.set(CvarRef::from_ptr(Cvar_Get(c!("fixedtime"), c!("0"), CVAR_CHEAT)?));
     com_showtrace.set(CvarRef::from_ptr(Cvar_Get(c!("com_showtrace"), c!("0"), CVAR_CHEAT)?));
     com_dropsim.set(CvarRef::from_ptr(Cvar_Get(c!("com_dropsim"), c!("0"), CVAR_CHEAT)?));
-    com_viewlog.set(CvarRef::from_ptr(Cvar_Get(c!("viewlog"), c!("0"), CVAR_CHEAT)?));
     com_speeds.set(CvarRef::from_ptr(Cvar_Get(c!("com_speeds"), c!("0"), 0)?));
     com_timedemo.set(CvarRef::from_ptr(Cvar_Get(c!("timedemo"), c!("0"), CVAR_CHEAT)?));
     com_cameraMode.set(CvarRef::from_ptr(Cvar_Get(c!("com_cameraMode"), c!("0"), CVAR_CHEAT)?));
@@ -1909,17 +1906,12 @@ unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
 
     com_introPlayed.set(CvarRef::from_ptr(Cvar_Get(c!("com_introplayed"), c!("0"), CVAR_ARCHIVE)?));
 
-    if com_dedicated.get().integer() != 0 && com_viewlog.get().integer() == 0 {
-        Cvar_Set(c!("viewlog"), c!("1"))?;
-    }
-
     if com_developer.try_get().is_some_and(|c| c.integer() != 0) {
         cmd_add_command(c!("error"), Some(Com_Error_f));
         cmd_add_command(c!("crash"), Some(Com_Crash_f));
         cmd_add_command(c!("freeze"), Some(Com_Freeze_f));
     }
     cmd_add_command(c!("quit"), Some(Com_Quit_f));
-    cmd_add_command(c!("changeVectors"), Some(MSG_ReportChangeVectors_f));
     cmd_add_command(c!("writeconfig"), Some(Com_WriteConfig_f));
 
     let s = va!(c!("%s"), VERSION_LINE.as_ptr() as *const c_char);
@@ -1933,7 +1925,6 @@ unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
     com_dedicated.get().set_modified(false);
     if com_dedicated.get().integer() == 0 {
         client().init()?;
-        platform().show_console(com_viewlog.get().integer(), false);
     }
 
     // set com_frameTime so that if a map is started on the command line it
@@ -2084,14 +2075,6 @@ unsafe fn com_frame_body() -> ComResult<()> {
     // write config file if anything changed
     Com_WriteConfiguration()?;
 
-    // if "viewlog" has been modified, show or hide the log console
-    if com_viewlog.get().modified() {
-        if com_dedicated.get().value() == 0.0 {
-            platform().show_console(com_viewlog.get().integer(), false);
-        }
-        com_viewlog.get().set_modified(false);
-    }
-
     //
     // main event loop
     //
@@ -2144,10 +2127,8 @@ unsafe fn com_frame_body() -> ComResult<()> {
         com_dedicated.get().set_modified(false);
         if com_dedicated.get().integer() == 0 {
             client().init()?;
-            platform().show_console(com_viewlog.get().integer(), false);
         } else {
             client().shutdown()?;
-            platform().show_console(1, true);
         }
     }
 

@@ -311,8 +311,6 @@ pub unsafe extern "C-unwind" fn Sys_DefaultHomePath() -> *mut c_char {
 
 //============================================
 
-pub extern "C-unwind" fn Sys_ShowConsole(_visLevel: c_int, _quitOnClose: c_int) {}
-
 pub unsafe extern "C-unwind" fn Sys_GetCurrentUser() -> *mut c_char {
     let p = libc::getpwuid(libc::getuid());
     if p.is_null() {
