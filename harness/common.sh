@@ -215,10 +215,10 @@ q3h_display() {
 	# Mesa as llvmpipe
 	export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json
 	export VK_ICD_FILENAMES=$VK_DRIVER_FILES
-	# SDL3 prefers Wayland when WAYLAND_DISPLAY is set, which would put the
+	# winit prefers Wayland when WAYLAND_DISPLAY is set, which would put the
 	# window on the desktop compositor instead of this X server
 	unset WAYLAND_DISPLAY
-	export SDL_VIDEO_DRIVER=x11
+	export WINIT_UNIX_BACKEND=x11
 	local n
 	for n in $(seq 57 76); do
 		[ -e /tmp/.X11-unix/X$n ] || [ -e /tmp/.X$n-lock ] && continue

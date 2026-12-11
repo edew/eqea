@@ -1,16 +1,19 @@
 # Quake III Arena in Rust
 
 id Software's GPL Quake III Arena 1.32, in Rust, on x86-64 Linux:
-- SDL3 for the window, input and sound, and Vulkan for rendering.
+- winit, gilrs and cpal for the window, input and sound, and wgpu (on
+  Vulkan) for rendering.
 - No C in the build.
 - It plays id's data (baseq3 and Team Arena), runs the paks' QVMs, and
   talks protocol 68 to the real 1.32 binaries.
 
 ## Run
 
-You need Rust, SDL3, Vulkan and `glslc`:
+You need Rust and, to build and run, the ALSA and udev development files
+(cpal, gilrs), a Vulkan driver, and xkbcommon's X11 library (winit's X11
+backend loads it; Wayland needs only xkbcommon):
 
-    sudo apt install libsdl3-dev libvulkan-dev glslc
+    sudo apt install libasound2-dev libudev-dev libvulkan1 libxkbcommon-x11-0
 
 Then, with the game's paks (here from Steam):
 
@@ -26,7 +29,8 @@ Then, with the game's paks (here from Steam):
 
 The reference is the real game: id's 1.32c Linux binaries in
 `build/reference/game/` (run in Steam Linux Runtime sniper), the Steam paks
-(path in `harness/common.sh`) and `Xvfb`. Capture the reference once:
+(path in `harness/common.sh`) and `Xvfb` (which also needs
+`libxkbcommon-x11-0`, for winit). Capture the reference once:
 
     harness/avidemo.sh ref ref-a                          # four.dm_68, 630 frames
     harness/maps.sh ref maps-ref                          # the 36 baseq3 maps
@@ -57,7 +61,7 @@ For changes that must not move a pixel: `harness/golden.sh x64-vk` (about
 - `rust/` is a Cargo workspace. Crates map to id's directories:
   - `qcommon`: engine core.
   - `q3cl`, `q3sv`: client and server.
-  - `q3renderer` and `q3vk`: the renderer and its Vulkan backend.
+  - `q3renderer` and `q3vk`: the renderer and its wgpu backend.
   - `q3game`, `q3cgame`, `q3ui`: the game modules.
   - `q3botlib`: bots.
   - `q3platform`, `q3sdl`: the platform layer.
@@ -127,7 +131,10 @@ same way.
 - Global state: a `&mut` context parameter, not an accessor.
 
 **Dependencies, a separate track.** For no `unsafe` in our own code, SDL3
-and ash give way to winit, cpal, gilrs and wgpu: q3vk becomes a wgpu
-backend and q3sdl a winit/cpal/gilrs layer, checked by `golden.sh` and the
-gate. Until then those crates and q3platform keep a thin `unsafe` wrapper
-around the outside libraries.
+and ash gave way to winit, cpal, gilrs and wgpu. q3vk is a wgpu backend with
+`#![forbid(unsafe_code)]` and no shader compiler in the build (WGSL). In q3sdl
+the devices, `window.rs` (winit, gilrs) and `audio.rs` (cpal), are
+`forbid(unsafe_code)` too. What stays `unsafe` in q3sdl and q3platform is the
+engine's own raw-pointer interface (cvars, `glConfig`, the mixer's `dma_t`,
+`Sys_QueEvent`, the `Devices` trait), which goes with the engine's types, not
+with the outside libraries.
