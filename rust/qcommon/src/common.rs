@@ -820,11 +820,67 @@ const fn pad(base: c_int, alignment: c_int) -> c_int {
     (base + alignment - 1) & !(alignment - 1)
 }
 
-/// main zone for all "dynamic" memory allocation
-pub static mut mainzone: *mut memzone_t = null_mut();
-/// we also have a small zone for small allocations that would only
-/// fragment the main zone (think of cvar and cmd strings)
-pub static mut smallzone: *mut memzone_t = null_mut();
+/// The zone and hunk allocators' state: common.c's globals for them.
+struct Mem {
+    /// main zone for all "dynamic" memory allocation
+    mainzone: *mut memzone_t,
+    /// we also have a small zone for small allocations that would only
+    /// fragment the main zone (think of cvar and cmd strings)
+    smallzone: *mut memzone_t,
+    hunk_low: hunkUsed_t,
+    hunk_high: hunkUsed_t,
+    /// whether hunk_low takes the permanent allocations and hunk_high the
+    /// temp ones, or the other way round (the C's hunk_permanent and
+    /// hunk_temp, which point at one each)
+    permanent_low: bool,
+    s_hunkData: *mut u8,
+    s_hunkTotal: c_int,
+    s_zoneTotal: c_int,
+    s_smallZoneTotal: c_int,
+}
+
+impl Mem {
+    /// `*hunk_permanent`
+    fn perm(&mut self) -> &mut hunkUsed_t {
+        if self.permanent_low {
+            &mut self.hunk_low
+        } else {
+            &mut self.hunk_high
+        }
+    }
+
+    /// `*hunk_temp`
+    fn temp(&mut self) -> &mut hunkUsed_t {
+        if self.permanent_low {
+            &mut self.hunk_high
+        } else {
+            &mut self.hunk_low
+        }
+    }
+}
+
+static MEM: Global<Mem> = Global::new(Mem {
+    mainzone: null_mut(),
+    smallzone: null_mut(),
+    hunk_low: HUNK_USED_ZERO,
+    hunk_high: HUNK_USED_ZERO,
+    permanent_low: true,
+    s_hunkData: null_mut(),
+    s_hunkTotal: 0,
+    s_zoneTotal: 0,
+    s_smallZoneTotal: 0,
+});
+
+/// The allocators' state, for one allocator call.
+#[inline(always)]
+fn mem() -> &'static mut Mem {
+    // SAFETY: the engine allocates from its main thread only. Each use
+    // ends before anything that can allocate again: the allocators call
+    // each other only as a tail call (Hunk_AllocateTempMemory's Z_Malloc,
+    // Hunk_FreeTempMemory's Z_Free), and Hunk_Clear and Com_Meminfo_f take
+    // the state after, or copy it before, what they call.
+    unsafe { MEM.get() }
+}
 
 pub unsafe fn Z_ClearZone(zone: *mut memzone_t, size: c_int) {
     // set the entire zone to one free block
@@ -871,7 +927,7 @@ pub unsafe extern "C-unwind" fn Z_Free(ptr: *mut c_void) {
         com_error!(ERR_FATAL, c!("Z_Free: memory block wrote past end"));
     }
 
-    let zone = if (*block).tag == TAG_SMALL { smallzone } else { mainzone };
+    let zone = if (*block).tag == TAG_SMALL { mem().smallzone } else { mem().mainzone };
 
     (*zone).used -= (*block).size;
     // set the block to something that should cause problems if it is
@@ -911,7 +967,8 @@ pub unsafe fn Z_TagMalloc(mut size: c_int, tag: c_int) -> ComResult<*mut c_void>
         return com_err!(ERR_FATAL, c!("Z_TagMalloc: tried to use a 0 tag"));
     }
 
-    let zone = if tag == TAG_SMALL { smallzone } else { mainzone };
+    let smallzone = mem().smallzone;
+    let zone = if tag == TAG_SMALL { smallzone } else { mem().mainzone };
 
     // scan through the block list looking for the first free block of
     // sufficient size
@@ -995,8 +1052,10 @@ const fn memstatic(size: c_int, c: u8) -> memstatic_t {
     memstatic_t { b: memblock_t { size, tag: TAG_STATIC, next: null_mut(), prev: null_mut(), id: ZONEID }, mem: [c, 0] }
 }
 
-pub static mut emptystring: memstatic_t = memstatic(pad(MEMBLOCK as c_int + 2, 8), 0);
-pub static mut numberstring: [memstatic_t; 10] = [
+// Global (UnsafeCell) for writable memory, as in the C: CopyString hands
+// out pointers into them, and they are only used through those.
+static emptystring: Global<memstatic_t> = Global::new(memstatic(pad(MEMBLOCK as c_int + 2, 8), 0));
+static numberstring: Global<[memstatic_t; 10]> = Global::new([
     memstatic(MEMSTATIC_SIZE, b'0'),
     memstatic(MEMSTATIC_SIZE, b'1'),
     memstatic(MEMSTATIC_SIZE, b'2'),
@@ -1007,16 +1066,16 @@ pub static mut numberstring: [memstatic_t; 10] = [
     memstatic(MEMSTATIC_SIZE, b'7'),
     memstatic(MEMSTATIC_SIZE, b'8'),
     memstatic(MEMSTATIC_SIZE, b'9'),
-];
+]);
 
 /// NOTE: never write over the memory CopyString returns because memory
 /// from a memstatic_t might be returned
 pub unsafe fn CopyString(in_: *const c_char) -> ComResult<*mut c_char> {
     if *in_ == 0 {
-        return Ok(addr_of_mut!(emptystring.mem) as *mut c_char);
+        return Ok(addr_of_mut!((*emptystring.as_ptr()).mem) as *mut c_char);
     } else if *in_.add(1) == 0 && *in_ >= b'0' as c_char && *in_ <= b'9' as c_char {
         let n = (*in_ as u8 - b'0') as usize;
-        return Ok(addr_of_mut!(numberstring[n].mem) as *mut c_char);
+        return Ok(addr_of_mut!((*numberstring.as_ptr())[n].mem) as *mut c_char);
     }
     let out = S_Malloc(strlen(in_) as c_int + 1)? as *mut c_char;
     strcpy(out, in_);
@@ -1077,22 +1136,13 @@ pub struct hunkUsed_t {
 
 const HUNK_USED_ZERO: hunkUsed_t = hunkUsed_t { mark: 0, permanent: 0, temp: 0, tempHighwater: 0 };
 
-static mut hunk_low: hunkUsed_t = HUNK_USED_ZERO;
-static mut hunk_high: hunkUsed_t = HUNK_USED_ZERO;
-static mut hunk_permanent: *mut hunkUsed_t = null_mut();
-static mut hunk_temp: *mut hunkUsed_t = null_mut();
-
-static mut s_hunkData: *mut u8 = null_mut();
-static mut s_hunkTotal: c_int = 0;
-
-static mut s_zoneTotal: c_int = 0;
-static mut s_smallZoneTotal: c_int = 0;
-
 pub unsafe fn Com_Meminfo_f() -> ComResult<()> {
     let mut zone_bytes = 0;
     let mut botlib_bytes = 0;
     let mut renderer_bytes = 0;
     let mut zone_blocks = 0;
+    // a copy: Cmd_Argc and Com_Printf are called below
+    let Mem { mainzone, smallzone, hunk_low, hunk_high, s_hunkTotal, s_zoneTotal, .. } = *mem();
     let mut block = (*mainzone).blocklist.next;
     loop {
         if Cmd_Argc() != 1 {
@@ -1174,16 +1224,17 @@ pub unsafe fn Com_Meminfo_f() -> ComResult<()> {
 }
 
 pub unsafe fn Com_InitSmallZoneMemory() -> ComResult<()> {
-    s_smallZoneTotal = 512 * 1024;
-    smallzone = calloc(s_smallZoneTotal as usize, 1) as *mut memzone_t;
-    if smallzone.is_null() {
+    let m = mem();
+    m.s_smallZoneTotal = 512 * 1024;
+    m.smallzone = calloc(m.s_smallZoneTotal as usize, 1) as *mut memzone_t;
+    if m.smallzone.is_null() {
         return com_err!(
             ERR_FATAL,
             c!("Small zone data failed to allocate %1.1f megs"),
-            (s_smallZoneTotal as f32 / (1024 * 1024) as f32) as f64,
+            (m.s_smallZoneTotal as f32 / (1024 * 1024) as f32) as f64,
         );
     }
-    Z_ClearZone(smallzone, s_smallZoneTotal);
+    Z_ClearZone(m.smallzone, m.s_smallZoneTotal);
     Ok(())
 }
 
@@ -1191,17 +1242,18 @@ pub unsafe fn Com_InitZoneMemory() -> ComResult<()> {
     // allocate the random block zone
     let cvar = CvarRef::from_ptr(Cvar_Get(c!("com_zoneMegs"), DEF_COMZONEMEGS, CVAR_LATCH | CVAR_ARCHIVE)?).unwrap();
 
+    let m = mem();
     if cvar.integer() < 20 {
-        s_zoneTotal = 1024 * 1024 * 16;
+        m.s_zoneTotal = 1024 * 1024 * 16;
     } else {
-        s_zoneTotal = cvar.integer().wrapping_mul(1024 * 1024);
+        m.s_zoneTotal = cvar.integer().wrapping_mul(1024 * 1024);
     }
 
-    mainzone = calloc(s_zoneTotal as usize, 1) as *mut memzone_t;
-    if mainzone.is_null() {
-        return com_err!(ERR_FATAL, c!("Zone data failed to allocate %i megs"), s_zoneTotal / (1024 * 1024));
+    m.mainzone = calloc(m.s_zoneTotal as usize, 1) as *mut memzone_t;
+    if m.mainzone.is_null() {
+        return com_err!(ERR_FATAL, c!("Zone data failed to allocate %i megs"), m.s_zoneTotal / (1024 * 1024));
     }
-    Z_ClearZone(mainzone, s_zoneTotal);
+    Z_ClearZone(m.mainzone, m.s_zoneTotal);
     Ok(())
 }
 
@@ -1254,19 +1306,22 @@ pub unsafe fn Com_InitHunkMemory() -> ComResult<()> {
         (MIN_COMHUNKMEGS, c!("Minimum com_hunkMegs is %i, allocating %i megs.\n"))
     };
 
-    if cvar.integer() < n_min_alloc {
-        s_hunkTotal = 1024 * 1024 * n_min_alloc;
-        com_printf!(p_msg, n_min_alloc, s_hunkTotal / (1024 * 1024));
+    let s_hunkTotal = if cvar.integer() < n_min_alloc {
+        let total = 1024 * 1024 * n_min_alloc;
+        com_printf!(p_msg, n_min_alloc, total / (1024 * 1024));
+        total
     } else {
-        s_hunkTotal = cvar.integer().wrapping_mul(1024 * 1024);
-    }
+        cvar.integer().wrapping_mul(1024 * 1024)
+    };
 
-    s_hunkData = calloc((s_hunkTotal + 31) as usize, 1) as *mut u8;
-    if s_hunkData.is_null() {
+    let m = mem();
+    m.s_hunkTotal = s_hunkTotal;
+    m.s_hunkData = calloc((s_hunkTotal + 31) as usize, 1) as *mut u8;
+    if m.s_hunkData.is_null() {
         return com_err!(ERR_FATAL, c!("Hunk data failed to allocate %i megs"), s_hunkTotal / (1024 * 1024));
     }
     // cacheline align
-    s_hunkData = ((s_hunkData as usize + 31) & !31) as *mut u8;
+    m.s_hunkData = ((m.s_hunkData as usize + 31) & !31) as *mut u8;
     Hunk_Clear()?;
 
     cmd_add_command(c!("meminfo"), Some(Com_Meminfo_f));
@@ -1274,6 +1329,7 @@ pub unsafe fn Com_InitHunkMemory() -> ComResult<()> {
 }
 
 pub unsafe extern "C-unwind" fn Hunk_MemoryRemaining() -> c_int {
+    let Mem { hunk_low, hunk_high, s_hunkTotal, .. } = *mem();
     let low = if hunk_low.permanent > hunk_low.temp { hunk_low.permanent } else { hunk_low.temp };
     let high = if hunk_high.permanent > hunk_high.temp { hunk_high.permanent } else { hunk_high.temp };
     s_hunkTotal - (low + high)
@@ -1281,12 +1337,14 @@ pub unsafe extern "C-unwind" fn Hunk_MemoryRemaining() -> c_int {
 
 /// The server calls this after the level and game VM have been loaded
 pub unsafe extern "C-unwind" fn Hunk_SetMark() {
+    let Mem { hunk_low, hunk_high, .. } = mem();
     hunk_low.mark = hunk_low.permanent;
     hunk_high.mark = hunk_high.permanent;
 }
 
 /// The client calls this before starting a vid_restart or snd_restart
 pub unsafe extern "C-unwind" fn Hunk_ClearToMark() {
+    let Mem { hunk_low, hunk_high, .. } = mem();
     hunk_low.permanent = hunk_low.mark;
     hunk_low.temp = hunk_low.mark;
     hunk_high.permanent = hunk_high.mark;
@@ -1294,6 +1352,7 @@ pub unsafe extern "C-unwind" fn Hunk_ClearToMark() {
 }
 
 pub unsafe extern "C-unwind" fn Hunk_CheckMark() -> c_int {
+    let Mem { hunk_low, hunk_high, .. } = mem();
     (hunk_low.mark != 0 || hunk_high.mark != 0) as c_int
 }
 
@@ -1307,64 +1366,65 @@ pub unsafe fn Hunk_Clear() -> ComResult<()> {
     if !dedicated_build() {
         client().cin_close_all_videos()?;
     }
-    hunk_low = HUNK_USED_ZERO;
-    hunk_high = HUNK_USED_ZERO;
+    let m = mem();
+    m.hunk_low = HUNK_USED_ZERO;
+    m.hunk_high = HUNK_USED_ZERO;
 
-    hunk_permanent = addr_of_mut!(hunk_low);
-    hunk_temp = addr_of_mut!(hunk_high);
+    m.permanent_low = true;
 
     com_printf!(c!("Hunk_Clear: reset the hunk ok\n"));
     VM_Clear();
     Ok(())
 }
 
-unsafe fn hunk_swap_banks() {
+fn hunk_swap_banks(m: &mut Mem) {
+    let hunk_temp = *m.temp();
+    let hunk_permanent = *m.perm();
     // can't swap banks if there is any temp already allocated
-    if (*hunk_temp).temp != (*hunk_temp).permanent {
+    if hunk_temp.temp != hunk_temp.permanent {
         return;
     }
 
     // if we have a larger highwater mark on this side, start making our
     // permanent allocations here and use the other side for temp
-    if (*hunk_temp).tempHighwater - (*hunk_temp).permanent
-        > (*hunk_permanent).tempHighwater - (*hunk_permanent).permanent
-    {
-        std::mem::swap(&mut *addr_of_mut!(hunk_temp), &mut *addr_of_mut!(hunk_permanent));
+    if hunk_temp.tempHighwater - hunk_temp.permanent > hunk_permanent.tempHighwater - hunk_permanent.permanent {
+        m.permanent_low = !m.permanent_low;
     }
 }
 
 /// Allocate permanent (until the hunk is cleared) memory
 pub unsafe fn Hunk_Alloc(mut size: c_int, preference: ha_pref) -> ComResult<*mut c_void> {
-    if s_hunkData.is_null() {
+    let m = mem();
+    if m.s_hunkData.is_null() {
         return com_err!(ERR_FATAL, c!("Hunk_Alloc: Hunk memory system not initialized"));
     }
 
     // can't do preference if there is any temp allocated
-    if preference == h_dontcare || (*hunk_temp).temp != (*hunk_temp).permanent {
-        hunk_swap_banks();
-    } else if (preference == h_low && hunk_permanent != addr_of_mut!(hunk_low))
-        || (preference == h_high && hunk_permanent != addr_of_mut!(hunk_high))
-    {
-        hunk_swap_banks();
+    if preference == h_dontcare || m.temp().temp != m.temp().permanent {
+        hunk_swap_banks(m);
+    } else if (preference == h_low && !m.permanent_low) || (preference == h_high && m.permanent_low) {
+        hunk_swap_banks(m);
     }
 
     // round to cacheline
     size = (size + 31) & !31;
 
-    if hunk_low.temp + hunk_high.temp + size > s_hunkTotal {
+    if m.hunk_low.temp + m.hunk_high.temp + size > m.s_hunkTotal {
         return com_err!(ERR_DROP, c!("Hunk_Alloc failed on %i"), size);
     }
 
     let buf;
-    if hunk_permanent == addr_of_mut!(hunk_low) {
-        buf = s_hunkData.add((*hunk_permanent).permanent as usize);
-        (*hunk_permanent).permanent += size;
+    let (data, total, low) = (m.s_hunkData, m.s_hunkTotal, m.permanent_low);
+    let hunk_permanent = m.perm();
+    if low {
+        buf = data.add(hunk_permanent.permanent as usize);
+        hunk_permanent.permanent += size;
     } else {
-        (*hunk_permanent).permanent += size;
-        buf = s_hunkData.add((s_hunkTotal - (*hunk_permanent).permanent) as usize);
+        hunk_permanent.permanent += size;
+        buf = data.add((total - hunk_permanent.permanent) as usize);
     }
 
-    (*hunk_permanent).temp = (*hunk_permanent).permanent;
+    hunk_permanent.temp = hunk_permanent.permanent;
 
     memset(buf as *mut c_void, 0, size as usize);
     Ok(buf as *mut c_void)
@@ -1378,29 +1438,32 @@ pub unsafe fn Hunk_AllocateTempMemory(mut size: c_int) -> ComResult<*mut c_void>
     // allows the config and product id files to be loaded by the file
     // system without redunant routines in the file system utilizing
     // different memory systems
-    if s_hunkData.is_null() {
+    if mem().s_hunkData.is_null() {
         return Ok(Z_Malloc(size)?);
     }
 
-    hunk_swap_banks();
+    let m = mem();
+    hunk_swap_banks(m);
 
     size = pad(size, 8) + std::mem::size_of::<hunkHeader_t>() as c_int;
 
-    if (*hunk_temp).temp + (*hunk_permanent).permanent + size > s_hunkTotal {
+    if m.temp().temp + m.perm().permanent + size > m.s_hunkTotal {
         return com_err!(ERR_DROP, c!("Hunk_AllocateTempMemory: failed on %i"), size);
     }
 
     let buf;
-    if hunk_temp == addr_of_mut!(hunk_low) {
-        buf = s_hunkData.add((*hunk_temp).temp as usize);
-        (*hunk_temp).temp += size;
+    let (data, total, low) = (m.s_hunkData, m.s_hunkTotal, !m.permanent_low);
+    let hunk_temp = m.temp();
+    if low {
+        buf = data.add(hunk_temp.temp as usize);
+        hunk_temp.temp += size;
     } else {
-        (*hunk_temp).temp += size;
-        buf = s_hunkData.add((s_hunkTotal - (*hunk_temp).temp) as usize);
+        hunk_temp.temp += size;
+        buf = data.add((total - hunk_temp.temp) as usize);
     }
 
-    if (*hunk_temp).temp > (*hunk_temp).tempHighwater {
-        (*hunk_temp).tempHighwater = (*hunk_temp).temp;
+    if hunk_temp.temp > hunk_temp.tempHighwater {
+        hunk_temp.tempHighwater = hunk_temp.temp;
     }
 
     let hdr = buf as *mut hunkHeader_t;
@@ -1416,7 +1479,7 @@ pub unsafe fn Hunk_FreeTempMemory(buf: *mut c_void) -> ComResult<()> {
     // the config and product id files to be loaded by the file system
     // without redunant routines in the file system utilizing different
     // memory systems
-    if s_hunkData.is_null() {
+    if mem().s_hunkData.is_null() {
         Z_Free(buf);
         return Ok(());
     }
@@ -1430,13 +1493,16 @@ pub unsafe fn Hunk_FreeTempMemory(buf: *mut c_void) -> ComResult<()> {
 
     // this only works if the files are freed in stack order, otherwise the
     // memory will stay around until Hunk_ClearTempMemory
-    let at = if hunk_temp == addr_of_mut!(hunk_low) {
-        s_hunkData.wrapping_offset(((*hunk_temp).temp - (*hdr).size) as isize)
+    let m = mem();
+    let (data, total, low) = (m.s_hunkData, m.s_hunkTotal, !m.permanent_low);
+    let hunk_temp = m.temp();
+    let at = if low {
+        data.wrapping_offset((hunk_temp.temp - (*hdr).size) as isize)
     } else {
-        s_hunkData.wrapping_offset((s_hunkTotal - (*hunk_temp).temp) as isize)
+        data.wrapping_offset((total - hunk_temp.temp) as isize)
     };
     if hdr as *mut u8 == at {
-        (*hunk_temp).temp -= (*hdr).size;
+        hunk_temp.temp -= (*hdr).size;
     } else {
         com_printf!(c!("Hunk_FreeTempMemory: not the final block\n"));
     }
@@ -1446,8 +1512,10 @@ pub unsafe fn Hunk_FreeTempMemory(buf: *mut c_void) -> ComResult<()> {
 /// The temp space is no longer needed. If we have left more touched but
 /// unused memory on this side, have future permanent allocs use this side.
 pub unsafe extern "C-unwind" fn Hunk_ClearTempMemory() {
-    if !s_hunkData.is_null() {
-        (*hunk_temp).temp = (*hunk_temp).permanent;
+    let m = mem();
+    if !m.s_hunkData.is_null() {
+        let hunk_temp = m.temp();
+        hunk_temp.temp = hunk_temp.permanent;
     }
 }
 
