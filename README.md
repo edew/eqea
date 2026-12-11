@@ -24,18 +24,33 @@ Then, with the game's paks (here from Steam):
 
 ## Check a change
 
-The reference is the real game: id's 1.32c binaries and the paks.
+The reference is the real game: id's 1.32c Linux binaries in
+`build/reference/game/` (run in Steam Linux Runtime sniper), the Steam paks
+(path in `harness/common.sh`) and `Xvfb`. Capture the reference once:
 
-    cargo test --release                                  # seconds
-    cargo xtask dist x64-vk && cd .. && Q3H_NATIVE="ui cgame game" harness/gate.sh x64-vk
+    harness/avidemo.sh ref ref-a                          # four.dm_68, 630 frames
+    harness/maps.sh ref maps-ref                          # the 36 baseq3 maps
+    Q3H_GAME=missionpack harness/maps.sh ref maps-ref-mp  # the 21 Team Arena maps
 
-The gate takes about 2 minutes. It checks four things against 1.32:
-- the demo, frame by frame;
-- all 36 maps;
-- network play in both directions;
-- downloads.
+Then, for every change:
 
-See `harness/README.md`.
+    cd rust && cargo test --release && cargo xtask dist x64-vk && cd ..
+    Q3H_NATIVE="ui cgame game" harness/gate.sh x64-vk quick   # about 30 s, while iterating
+    Q3H_NATIVE="ui cgame game" harness/gate.sh x64-vk         # about a minute, before landing
+
+The gate checks the demo frame by frame (50 dB PSNR against 1.32), all 36
+maps (warnings identical to 1.32), network play both ways, and downloads.
+`Q3H_NATIVE` (any subset of `ui cgame game`) runs our Rust modules instead of
+the QVMs; with `cgame`, the Rust and QVM cgames must draw identical frames.
+
+For game, bot or memory changes, also:
+
+    cd rust && cargo xtask dist x64-vk-asan --asan && cd ..
+    Q3H_NATIVE="ui cgame game" harness/botmatch.sh x64-vk-asan botmatch 3
+    Q3H_GAME=missionpack Q3H_NATIVE="ui cgame game" harness/maps.sh x64-vk maps-mp maps-ref-mp
+
+For changes that must not move a pixel: `harness/golden.sh x64-vk` (about
+40 s; every frame of seven scenes must match `harness/golden/*.sha256`).
 
 ## Code
 
@@ -59,3 +74,60 @@ Com_Frame. The game modules, botlib and the renderer raise them instead,
 and so do the engine functions they call through a C ABI
 (qcommon/src/raising.rs, q3shared/src/error.rs). Make it idiomatic where you are working, and let
 the gate tell you whether the game changed.
+
+## Plan: safe Rust
+
+The goal is `#![forbid(unsafe_code)]` in every crate, and no functions
+handing out `&'static mut` to global state.
+
+**Why it has been slow.** Removing `unsafe` one crate at a time, keeping
+the gate green after every small step, managed about 400 `unsafe` a day.
+The `unsafe` lives in signatures that cross files and crates: C-string
+pointers into qcommon's Cvar, Cmd, FS and Info functions, float pointers for
+vectors, void pointers, entity and struct pointers, and the `st()`/`game()`/
+`cm()` accessors. An agent confined to one crate cannot change them, and an
+agent that does must fix every caller itself, one after another.
+
+**The approach: settle the signatures first, then let the compiler hand out
+the work.** It is how the C was ported in a day: types first, then every
+file in parallel.
+
+1. **Settle the signatures, one wave at a time.** One agent writes the type
+   guide below into this README, then rewrites only the declarations in the
+   wave's crates: every struct field and function signature in safe form,
+   `unsafe fn` becomes `fn`, and each crate gets `#![forbid(unsafe_code)]`.
+   Callers in crates not yet converted get simple adapters. Bodies stay
+   untouched, so the crates stop compiling on purpose. A person reviews the
+   signatures before step 2.
+2. **Fan out over the compiler errors.** `cargo check` errors, split by file,
+   are the to-do list. Up to 10 agents work in the same checkout, each on its
+   own files: no worktrees, no merges, no signature changes. Each makes its
+   files compile against the settled signatures and leaves the arithmetic
+   exactly as it is. An agent that cannot fit a signature reports it.
+3. **Gate once per wave**, then commit. If the gate fails, rerun it with each
+   Rust module swapped for its QVM to find which one broke.
+
+The waves follow the crate dependencies:
+
+| Wave | Crates |
+| --- | --- |
+| W0 | q3types, q3shared, the module traits (`q3shared/src/modules.rs`) |
+| W1 | q3game, q3cgame, q3ui, q3ui-mp, q3botlib, q3bg, q3uishared |
+| W2 | qcommon, q3renderer, q3platform, q3host |
+| W3 | q3cl, q3sv, q3sdl, q3client, q3server |
+
+The pilot is W0 plus q3cgame. If it lands in a few hours, the rest runs the
+same way.
+
+**Type guide** (W0 refines it):
+- Strings: `&CStr` or byte slices; fixed buffers stay arrays with safe helpers.
+- Vectors: `&vec3_t` / `&mut vec3_t`, or return values for outputs.
+- Entity and struct pointers: typed indices (`Option<_>` when nullable).
+- Out-parameters: return values.
+- Global state: a `&mut` context parameter, not an accessor.
+
+**Dependencies, a separate track.** For no `unsafe` in our own code, SDL3
+and ash give way to winit, cpal, gilrs and wgpu: q3vk becomes a wgpu
+backend and q3sdl a winit/cpal/gilrs layer, checked by `golden.sh` and the
+gate. Until then those crates and q3platform keep a thin `unsafe` wrapper
+around the outside libraries.

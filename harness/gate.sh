@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run the whole harness for BUILD against the 1.32c reference captures
-# (ref-a, maps-ref; create them first, see README.md).
+# (ref-a, maps-ref; create them first, see the top-level README.md).
 # usage: gate.sh BUILD [quick]
 # quick: the demo frames and both net.sh directions only (about 30 seconds),
 # for iterating; run the whole gate before landing a change.
@@ -10,7 +10,7 @@ H=$(dirname "$0")
 B=$1 QUICK=${2:-}
 case $QUICK in "" | quick) ;; *) echo "usage: gate.sh BUILD [quick]" >&2; exit 2 ;; esac
 # the gate's captures (four.dm_68, maps-ref, the download mod) are baseq3's;
-# for Team Arena run botmatch.sh and maps.sh (README.md)
+# for Team Arena run botmatch.sh and maps.sh (the top-level README.md)
 [ "${Q3H_GAME:-baseq3}" = baseq3 ] || { echo "gate.sh: baseq3 only (Q3H_GAME=$Q3H_GAME)" >&2; exit 2; }
 rc=0
 step() { echo "== $*"; "$@" || rc=1; }
