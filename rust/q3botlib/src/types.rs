@@ -455,7 +455,6 @@ pub struct aas_link_t {
     pub next_ent: q3shared::index::Idx,
     pub prev_ent: q3shared::index::Idx,
     pub next_area: q3shared::index::Idx,
-    pub prev_area: q3shared::index::Idx,
 }
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
@@ -503,98 +502,9 @@ pub struct aas_settings_s {
     pub phys_swimaccelerate: f32,
     pub phys_maxstep: f32,
     pub phys_maxsteepness: f32,
-    pub phys_maxwaterjump: f32,
     pub phys_maxbarrier: f32,
     pub phys_jumpvel: f32,
-    pub phys_falldelta5: f32,
-    pub phys_falldelta10: f32,
-    pub rs_waterjump: f32,
-    pub rs_teleport: f32,
-    pub rs_barrierjump: f32,
-    pub rs_startcrouch: f32,
-    pub rs_startgrapple: f32,
-    pub rs_startwalkoffledge: f32,
-    pub rs_startjump: f32,
-    pub rs_rocketjump: f32,
-    pub rs_bfgjump: f32,
-    pub rs_jumppad: f32,
-    pub rs_aircontrolledjumppad: f32,
-    pub rs_funcbob: f32,
-    pub rs_startelevator: f32,
-    pub rs_falldamage5: f32,
-    pub rs_falldamage10: f32,
-    pub rs_maxfallheight: f32,
-    pub rs_maxjumpfallheight: f32,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of aas_settings_s"][::std::mem::size_of::<aas_settings_s>() - 156usize];
-    ["Alignment of aas_settings_s"][::std::mem::align_of::<aas_settings_s>() - 4usize];
-    ["Offset of field: aas_settings_s::phys_gravitydirection"]
-        [::std::mem::offset_of!(aas_settings_s, phys_gravitydirection) - 0usize];
-    ["Offset of field: aas_settings_s::phys_friction"][::std::mem::offset_of!(aas_settings_s, phys_friction) - 12usize];
-    ["Offset of field: aas_settings_s::phys_stopspeed"]
-        [::std::mem::offset_of!(aas_settings_s, phys_stopspeed) - 16usize];
-    ["Offset of field: aas_settings_s::phys_gravity"][::std::mem::offset_of!(aas_settings_s, phys_gravity) - 20usize];
-    ["Offset of field: aas_settings_s::phys_waterfriction"]
-        [::std::mem::offset_of!(aas_settings_s, phys_waterfriction) - 24usize];
-    ["Offset of field: aas_settings_s::phys_watergravity"]
-        [::std::mem::offset_of!(aas_settings_s, phys_watergravity) - 28usize];
-    ["Offset of field: aas_settings_s::phys_maxvelocity"]
-        [::std::mem::offset_of!(aas_settings_s, phys_maxvelocity) - 32usize];
-    ["Offset of field: aas_settings_s::phys_maxwalkvelocity"]
-        [::std::mem::offset_of!(aas_settings_s, phys_maxwalkvelocity) - 36usize];
-    ["Offset of field: aas_settings_s::phys_maxcrouchvelocity"]
-        [::std::mem::offset_of!(aas_settings_s, phys_maxcrouchvelocity) - 40usize];
-    ["Offset of field: aas_settings_s::phys_maxswimvelocity"]
-        [::std::mem::offset_of!(aas_settings_s, phys_maxswimvelocity) - 44usize];
-    ["Offset of field: aas_settings_s::phys_walkaccelerate"]
-        [::std::mem::offset_of!(aas_settings_s, phys_walkaccelerate) - 48usize];
-    ["Offset of field: aas_settings_s::phys_airaccelerate"]
-        [::std::mem::offset_of!(aas_settings_s, phys_airaccelerate) - 52usize];
-    ["Offset of field: aas_settings_s::phys_swimaccelerate"]
-        [::std::mem::offset_of!(aas_settings_s, phys_swimaccelerate) - 56usize];
-    ["Offset of field: aas_settings_s::phys_maxstep"][::std::mem::offset_of!(aas_settings_s, phys_maxstep) - 60usize];
-    ["Offset of field: aas_settings_s::phys_maxsteepness"]
-        [::std::mem::offset_of!(aas_settings_s, phys_maxsteepness) - 64usize];
-    ["Offset of field: aas_settings_s::phys_maxwaterjump"]
-        [::std::mem::offset_of!(aas_settings_s, phys_maxwaterjump) - 68usize];
-    ["Offset of field: aas_settings_s::phys_maxbarrier"]
-        [::std::mem::offset_of!(aas_settings_s, phys_maxbarrier) - 72usize];
-    ["Offset of field: aas_settings_s::phys_jumpvel"][::std::mem::offset_of!(aas_settings_s, phys_jumpvel) - 76usize];
-    ["Offset of field: aas_settings_s::phys_falldelta5"]
-        [::std::mem::offset_of!(aas_settings_s, phys_falldelta5) - 80usize];
-    ["Offset of field: aas_settings_s::phys_falldelta10"]
-        [::std::mem::offset_of!(aas_settings_s, phys_falldelta10) - 84usize];
-    ["Offset of field: aas_settings_s::rs_waterjump"][::std::mem::offset_of!(aas_settings_s, rs_waterjump) - 88usize];
-    ["Offset of field: aas_settings_s::rs_teleport"][::std::mem::offset_of!(aas_settings_s, rs_teleport) - 92usize];
-    ["Offset of field: aas_settings_s::rs_barrierjump"]
-        [::std::mem::offset_of!(aas_settings_s, rs_barrierjump) - 96usize];
-    ["Offset of field: aas_settings_s::rs_startcrouch"]
-        [::std::mem::offset_of!(aas_settings_s, rs_startcrouch) - 100usize];
-    ["Offset of field: aas_settings_s::rs_startgrapple"]
-        [::std::mem::offset_of!(aas_settings_s, rs_startgrapple) - 104usize];
-    ["Offset of field: aas_settings_s::rs_startwalkoffledge"]
-        [::std::mem::offset_of!(aas_settings_s, rs_startwalkoffledge) - 108usize];
-    ["Offset of field: aas_settings_s::rs_startjump"][::std::mem::offset_of!(aas_settings_s, rs_startjump) - 112usize];
-    ["Offset of field: aas_settings_s::rs_rocketjump"]
-        [::std::mem::offset_of!(aas_settings_s, rs_rocketjump) - 116usize];
-    ["Offset of field: aas_settings_s::rs_bfgjump"][::std::mem::offset_of!(aas_settings_s, rs_bfgjump) - 120usize];
-    ["Offset of field: aas_settings_s::rs_jumppad"][::std::mem::offset_of!(aas_settings_s, rs_jumppad) - 124usize];
-    ["Offset of field: aas_settings_s::rs_aircontrolledjumppad"]
-        [::std::mem::offset_of!(aas_settings_s, rs_aircontrolledjumppad) - 128usize];
-    ["Offset of field: aas_settings_s::rs_funcbob"][::std::mem::offset_of!(aas_settings_s, rs_funcbob) - 132usize];
-    ["Offset of field: aas_settings_s::rs_startelevator"]
-        [::std::mem::offset_of!(aas_settings_s, rs_startelevator) - 136usize];
-    ["Offset of field: aas_settings_s::rs_falldamage5"]
-        [::std::mem::offset_of!(aas_settings_s, rs_falldamage5) - 140usize];
-    ["Offset of field: aas_settings_s::rs_falldamage10"]
-        [::std::mem::offset_of!(aas_settings_s, rs_falldamage10) - 144usize];
-    ["Offset of field: aas_settings_s::rs_maxfallheight"]
-        [::std::mem::offset_of!(aas_settings_s, rs_maxfallheight) - 148usize];
-    ["Offset of field: aas_settings_s::rs_maxjumpfallheight"]
-        [::std::mem::offset_of!(aas_settings_s, rs_maxjumpfallheight) - 152usize];
-};
 pub type aas_settings_t = aas_settings_s;
 #[repr(C)]
 #[derive(Default, Copy, Clone)]

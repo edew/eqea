@@ -110,7 +110,6 @@ pub(crate) fn AAS_DeAllocAASLink(link: usize, aasworld: &mut AasWorld) {
     let l = &mut aasworld.linkheap[link];
     l.prev_ent = Idx::NONE;
     l.next_ent = aasworld.freelinks;
-    l.prev_area = Idx::NONE;
     l.next_area = Idx::NONE;
     aasworld.freelinks = Idx::some(link);
     aasworld.numaaslinks = aasworld.numaaslinks.wrapping_add(1);
@@ -803,16 +802,13 @@ pub(crate) unsafe fn AAS_AASLinkEntity(
             aasworld.linkheap[l] = aas_link_t {
                 entnum,
                 areanum,
-                //put the link into the double linked area list of the entity
-                prev_area: Idx::NONE,
+                //put the link into the entity's list of areas (the C's
+                //prev_area was never read)
                 next_area: areas,
                 //put the link into the double linked entity list of the area
                 prev_ent: Idx::NONE,
                 next_ent: first,
             };
-            if let Some(a) = areas.get() {
-                aasworld.linkheap[a].prev_area = Idx::some(l);
-            }
             areas = Idx::some(l);
             if let Some(f) = first.get() {
                 aasworld.linkheap[f].prev_ent = Idx::some(l);

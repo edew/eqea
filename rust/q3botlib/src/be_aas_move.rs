@@ -1,4 +1,4 @@
-//! be_aas_move.c: the AAS movement settings (libvars "phys_*", "rs_*") and
+//! be_aas_move.c: the AAS movement settings (libvars "phys_*") and
 //! client movement prediction: friction, acceleration, stepping, falling
 //! and the stop events the reachability code and the bots ask for.
 //!
@@ -70,28 +70,8 @@ pub(crate) unsafe fn AAS_InitSettings(aasworld: &mut AasWorld) {
     s.phys_swimaccelerate = LibVarValue(cs!("phys_swimaccelerate"), cs!("4"));
     s.phys_maxstep = LibVarValue(cs!("phys_maxstep"), cs!("19"));
     s.phys_maxsteepness = LibVarValue(cs!("phys_maxsteepness"), cs!("0.7"));
-    s.phys_maxwaterjump = LibVarValue(cs!("phys_maxwaterjump"), cs!("18"));
     s.phys_maxbarrier = LibVarValue(cs!("phys_maxbarrier"), cs!("33"));
     s.phys_jumpvel = LibVarValue(cs!("phys_jumpvel"), cs!("270"));
-    s.phys_falldelta5 = LibVarValue(cs!("phys_falldelta5"), cs!("40"));
-    s.phys_falldelta10 = LibVarValue(cs!("phys_falldelta10"), cs!("60"));
-    s.rs_waterjump = LibVarValue(cs!("rs_waterjump"), cs!("400"));
-    s.rs_teleport = LibVarValue(cs!("rs_teleport"), cs!("50"));
-    s.rs_barrierjump = LibVarValue(cs!("rs_barrierjump"), cs!("100"));
-    s.rs_startcrouch = LibVarValue(cs!("rs_startcrouch"), cs!("300"));
-    s.rs_startgrapple = LibVarValue(cs!("rs_startgrapple"), cs!("500"));
-    s.rs_startwalkoffledge = LibVarValue(cs!("rs_startwalkoffledge"), cs!("70"));
-    s.rs_startjump = LibVarValue(cs!("rs_startjump"), cs!("300"));
-    s.rs_rocketjump = LibVarValue(cs!("rs_rocketjump"), cs!("500"));
-    s.rs_bfgjump = LibVarValue(cs!("rs_bfgjump"), cs!("500"));
-    s.rs_jumppad = LibVarValue(cs!("rs_jumppad"), cs!("250"));
-    s.rs_aircontrolledjumppad = LibVarValue(cs!("rs_aircontrolledjumppad"), cs!("300"));
-    s.rs_funcbob = LibVarValue(cs!("rs_funcbob"), cs!("300"));
-    s.rs_startelevator = LibVarValue(cs!("rs_startelevator"), cs!("50"));
-    s.rs_falldamage5 = LibVarValue(cs!("rs_falldamage5"), cs!("300"));
-    s.rs_falldamage10 = LibVarValue(cs!("rs_falldamage10"), cs!("500"));
-    s.rs_maxfallheight = LibVarValue(cs!("rs_maxfallheight"), cs!("0"));
-    s.rs_maxjumpfallheight = LibVarValue(cs!("rs_maxjumpfallheight"), cs!("450"));
 }
 
 /// returns qtrue if the bot is against a ladder
