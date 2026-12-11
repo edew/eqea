@@ -615,7 +615,7 @@ unsafe fn ParseStage(r: &mut Renderer, stage: *mut shaderStage_t, text: *mut *mu
                 return qfalse;
             }
             (*stage).bundle[0].videoMapHandle =
-                ri!(CIN_PlayCinematic(token, 0, 0, 256, 256, CIN_loop | CIN_silent | CIN_shader));
+                ri!(CIN_PlayCinematic(std::ffi::CStr::from_ptr(token), 0, 0, 256, 256, CIN_loop | CIN_silent | CIN_shader));
             if (*stage).bundle[0].videoMapHandle != -1 {
                 (*stage).bundle[0].isVideoMap = qtrue;
                 // (the C indexes scratchImage unchecked)
@@ -2463,7 +2463,7 @@ unsafe fn ScanAndLoadShaderFiles(r: &mut Renderer) {
 
     let mut sum: c_long = 0;
     // scan for shader files
-    let shaderFiles = ri!(FS_ListFiles(cs!("scripts"), cs!(".shader"), &mut numShaders));
+    let shaderFiles = ri!(FS_ListFiles(c"scripts", c".shader", &mut numShaders));
 
     if shaderFiles.is_null() || numShaders == 0 {
         ri_printf!(PRINT_WARNING, "WARNING: no shader files found\n");
@@ -2480,7 +2480,7 @@ unsafe fn ScanAndLoadShaderFiles(r: &mut Renderer) {
 
         com_sprintf!(filename.as_mut_ptr(), filename.len() as c_int, cs!("scripts/%s"), *shaderFiles.add(i));
         ri_printf!(PRINT_ALL, "...loading '%s'\n", filename.as_ptr());
-        sum += ri!(FS_ReadFile(filename.as_ptr(), addr_of_mut!(buffers[i]) as *mut *mut c_void)) as c_long;
+        sum += ri!(FS_ReadFile(std::ffi::CStr::from_ptr(filename.as_ptr()), addr_of_mut!(buffers[i]) as *mut *mut c_void)) as c_long;
         if buffers[i].is_null() {
             ri_error!(ERR_DROP, "Couldn't load %s", filename.as_ptr());
         }

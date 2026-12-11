@@ -11,3 +11,4 @@ publish = false
 doctest = false
 
 [dependencies]
+q3zero = { path = "../q3zero" }

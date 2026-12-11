@@ -685,13 +685,10 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
             0
         }
         CG_CM_MARKFRAGMENTS => client!().re.unwrap().MarkFragments(
-            a(1) as c_int,
-            out(2, len(1) * VEC3)? as _,
-            v3(3)? as _,
-            cnt(5, 4, VEC3),
-            vbuf(5) as _,
-            cnt(7, 6, size_of::<markFragment_t>()),
-            vbuf(7) as _,
+            aslice(out(2, len(1) * VEC3)?, len(1)),
+            aref(v3(3)?),
+            amslice(vbuf(5), cnt(5, 4, VEC3).max(0) as usize),
+            amslice(vbuf(7), cnt(7, 6, size_of::<markFragment_t>()).max(0) as usize),
         ) as isize,
         CG_S_STARTSOUND => {
             S_StartSound(v3(1)? as _, a(2) as _, a(3) as _, a(4) as _)?;
@@ -731,30 +728,29 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
             0
         }
         CG_R_LOADWORLDMAP => {
-            client!().re.unwrap().LoadWorld(vms(1)?);
+            client!().re.unwrap().LoadWorld(acstr(vms(1)?));
             0
         }
-        CG_R_REGISTERMODEL => client!().re.unwrap().RegisterModel(vms(1)?) as isize,
-        CG_R_REGISTERSKIN => client!().re.unwrap().RegisterSkin(vms(1)?) as isize,
-        CG_R_REGISTERSHADER => client!().re.unwrap().RegisterShader(vms(1)?) as isize,
-        CG_R_REGISTERSHADERNOMIP => client!().re.unwrap().RegisterShaderNoMip(vms(1)?) as isize,
+        CG_R_REGISTERMODEL => client!().re.unwrap().RegisterModel(acstr(vms(1)?)) as isize,
+        CG_R_REGISTERSKIN => client!().re.unwrap().RegisterSkin(acstr(vms(1)?)) as isize,
+        CG_R_REGISTERSHADER => client!().re.unwrap().RegisterShader(acstr(vms(1)?)) as isize,
+        CG_R_REGISTERSHADERNOMIP => client!().re.unwrap().RegisterShaderNoMip(acstr(vms(1)?)) as isize,
         CG_R_REGISTERFONT | CG_R_CLEARSCENE => {
             if n == CG_R_REGISTERFONT {
-                client!().re.unwrap().RegisterFont(vms(1)?, a(2) as c_int, out(3, size_of::<fontInfo_t>())? as _);
+                client!().re.unwrap().RegisterFont(acstr(vms(1)?), a(2) as c_int, amut(out(3, size_of::<fontInfo_t>())?));
                 // no return: falls through to CG_R_CLEARSCENE
             }
             client!().re.unwrap().ClearScene();
             0
         }
         CG_R_ADDREFENTITYTOSCENE => {
-            client!().re.unwrap().AddRefEntityToScene(vm.arg_ptr::<refEntity_t>(args, 1)?);
+            client!().re.unwrap().AddRefEntityToScene(aref(vm.arg_ptr::<refEntity_t>(args, 1)?));
             0
         }
         CG_R_ADDPOLYTOSCENE => {
             client!().re.unwrap().AddPolyToScene(
                 a(1) as qhandle_t,
-                a(2) as c_int,
-                out(3, len(2) * size_of::<polyVert_t>())? as _,
+                aslice(out(3, len(2) * size_of::<polyVert_t>())?, len(2)),
                 1,
             );
             0
@@ -762,30 +758,29 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
         CG_R_ADDPOLYSTOSCENE => {
             client!().re.unwrap().AddPolyToScene(
                 a(1) as qhandle_t,
-                a(2) as c_int,
-                out(3, len(2) * len(4) * size_of::<polyVert_t>())? as _,
+                aslice(out(3, len(2) * len(4) * size_of::<polyVert_t>())?, len(2) * len(4)),
                 a(4) as c_int,
             );
             0
         }
         CG_R_LIGHTFORPOINT => {
-            client!().re.unwrap().LightForPoint(v3(1)? as _, out(2, VEC3)? as _, out(3, VEC3)? as _, out(4, VEC3)? as _)
+            client!().re.unwrap().LightForPoint(amut(v3(1)?), amut(out(2, VEC3)?), amut(out(3, VEC3)?), amut(out(4, VEC3)?))
                 as isize
         }
         CG_R_ADDLIGHTTOSCENE => {
-            client!().re.unwrap().AddLightToScene(v3(1)? as _, vmf(2), vmf(3), vmf(4), vmf(5));
+            client!().re.unwrap().AddLightToScene(aref(v3(1)?), vmf(2), vmf(3), vmf(4), vmf(5));
             0
         }
         CG_R_ADDADDITIVELIGHTTOSCENE => {
-            client!().re.unwrap().AddAdditiveLightToScene(v3(1)? as _, vmf(2), vmf(3), vmf(4), vmf(5));
+            client!().re.unwrap().AddAdditiveLightToScene(aref(v3(1)?), vmf(2), vmf(3), vmf(4), vmf(5));
             0
         }
         CG_R_RENDERSCENE => {
-            client!().re.unwrap().RenderScene(vm.arg_ptr::<refdef_t>(args, 1)?);
+            client!().re.unwrap().RenderScene(aref(vm.arg_ptr::<refdef_t>(args, 1)?));
             0
         }
         CG_R_SETCOLOR => {
-            client!().re.unwrap().SetColor(vm.arg_ptr::<[f32; 4]>(args, 1)? as _);
+            client!().re.unwrap().SetColor(acol(vm.arg_ptr::<[f32; 4]>(args, 1)? as *const f32));
             0
         }
         CG_R_DRAWSTRETCHPIC => {
@@ -803,16 +798,16 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
             0
         }
         CG_R_MODELBOUNDS => {
-            client!().re.unwrap().ModelBounds(a(1) as qhandle_t, out(2, VEC3)? as _, out(3, VEC3)? as _);
+            client!().re.unwrap().ModelBounds(a(1) as qhandle_t, amut(out(2, VEC3)?), amut(out(3, VEC3)?));
             0
         }
         CG_R_LERPTAG => client!().re.unwrap().LerpTag(
-            out(1, size_of::<orientation_t>())? as _,
+            amut(out(1, size_of::<orientation_t>())?),
             a(2) as qhandle_t,
             a(3) as c_int,
             a(4) as c_int,
             vmf(5),
-            vms(6)?,
+            acstr(vms(6)?),
         ) as isize,
         CG_GETGLCONFIG => {
             CL_GetGlconfig(out(1, size_of::<glconfig_t>())? as _);
@@ -901,7 +896,7 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
         }
 
         CG_R_REMAP_SHADER => {
-            client!().re.unwrap().RemapShader(vms(1)?, vms(2)?, vms(3)?);
+            client!().re.unwrap().RemapShader(acstr(vms(1)?), acstr(vms(2)?), Some(acstr(vms(3)?)));
             0
         }
 
@@ -916,8 +911,8 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
         case CG_GETCAMERAINFO:
             return Ok(getCameraInfo(args[1], VMA(2), VMA(3)));
         */
-        CG_GET_ENTITY_TOKEN => client!().re.unwrap().GetEntityToken(vbuf(1) as _, cnt(1, 2, 1)) as isize,
-        CG_R_INPVS => client!().re.unwrap().inPVS(v3(1)? as _, v3(2)? as _) as isize,
+        CG_GET_ENTITY_TOKEN => client!().re.unwrap().GetEntityToken(amslice(vbuf(1), cnt(1, 2, 1).max(0) as usize)) as isize,
+        CG_R_INPVS => client!().re.unwrap().inPVS(aref(v3(1)?), aref(v3(2)?)) as isize,
 
         _ => {
             // assert(0); // bk010102
@@ -1556,13 +1551,10 @@ impl CgameImports for CgameSyscalls {
     ) -> ComResult<c_int> {
         Ok(unsafe {
             client!().re.unwrap().MarkFragments(
-                ptr::len(points),
-                points.as_ptr() as _,
-                projection.as_ptr(),
-                ptr::len(pointBuffer),
-                pointBuffer.as_mut_ptr() as _,
-                ptr::len(fragmentBuffer),
-                fragmentBuffer.as_mut_ptr(),
+                points,
+                projection,
+                pointBuffer,
+                fragmentBuffer,
             )
         })
     }
@@ -1654,30 +1646,30 @@ impl CgameImports for CgameSyscalls {
 
     fn R_LoadWorldMap(&self, mapname: &CStr) -> ComResult<()> {
         unsafe {
-            client!().re.unwrap().LoadWorld(ptr::cs(mapname));
+            client!().re.unwrap().LoadWorld(mapname);
             Ok(())
         }
     }
 
     fn R_RegisterModel(&self, name: &CStr) -> ComResult<qhandle_t> {
-        unsafe { Ok(client!().re.unwrap().RegisterModel(ptr::cs(name)) as qhandle_t) }
+        unsafe { Ok(client!().re.unwrap().RegisterModel(name) as qhandle_t) }
     }
 
     fn R_RegisterSkin(&self, name: &CStr) -> ComResult<qhandle_t> {
-        unsafe { Ok(client!().re.unwrap().RegisterSkin(ptr::cs(name)) as qhandle_t) }
+        unsafe { Ok(client!().re.unwrap().RegisterSkin(name) as qhandle_t) }
     }
 
     fn R_RegisterShader(&self, name: &CStr) -> ComResult<qhandle_t> {
-        unsafe { Ok(client!().re.unwrap().RegisterShader(ptr::cs(name)) as qhandle_t) }
+        unsafe { Ok(client!().re.unwrap().RegisterShader(name) as qhandle_t) }
     }
 
     fn R_RegisterShaderNoMip(&self, name: &CStr) -> ComResult<qhandle_t> {
-        unsafe { Ok(client!().re.unwrap().RegisterShaderNoMip(ptr::cs(name)) as qhandle_t) }
+        unsafe { Ok(client!().re.unwrap().RegisterShaderNoMip(name) as qhandle_t) }
     }
 
     fn R_RegisterFont(&self, fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) -> ComResult<()> {
         unsafe {
-            client!().re.unwrap().RegisterFont(fontName.as_ptr(), pointSize, font);
+            client!().re.unwrap().RegisterFont(fontName, pointSize, font);
             // no return in the C: falls through to CG_R_CLEARSCENE
             client!().re.unwrap().ClearScene();
         }
@@ -1691,7 +1683,7 @@ impl CgameImports for CgameSyscalls {
 
     fn R_AddRefEntityToScene(&self, re: &refEntity_t) -> ComResult<()> {
         unsafe {
-            client!().re.unwrap().AddRefEntityToScene(ptr::r(re));
+            client!().re.unwrap().AddRefEntityToScene(re);
             Ok(())
         }
     }
@@ -1700,8 +1692,7 @@ impl CgameImports for CgameSyscalls {
         unsafe {
             client!().re.unwrap().AddPolyToScene(
                 hShader as qhandle_t,
-                ptr::len(verts) as c_int,
-                verts.as_ptr() as _,
+                verts,
                 1,
             );
             Ok(())
@@ -1710,28 +1701,28 @@ impl CgameImports for CgameSyscalls {
 
     fn R_AddLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()> {
         unsafe {
-            client!().re.unwrap().AddLightToScene((ptr::r(org)) as _, intensity, r, g, b);
+            client!().re.unwrap().AddLightToScene(org, intensity, r, g, b);
             Ok(())
         }
     }
 
     fn R_AddAdditiveLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()> {
         unsafe {
-            client!().re.unwrap().AddAdditiveLightToScene((ptr::r(org)) as _, intensity, r, g, b);
+            client!().re.unwrap().AddAdditiveLightToScene(org, intensity, r, g, b);
             Ok(())
         }
     }
 
     fn R_RenderScene(&self, fd: &refdef_t) -> ComResult<()> {
         unsafe {
-            client!().re.unwrap().RenderScene(ptr::r(fd));
+            client!().re.unwrap().RenderScene(fd);
             Ok(())
         }
     }
 
     fn R_SetColor(&self, rgba: Option<&vec4_t>) -> ComResult<()> {
         unsafe {
-            client!().re.unwrap().SetColor((ptr::or(rgba)) as _);
+            client!().re.unwrap().SetColor(rgba);
             Ok(())
         }
     }
@@ -1756,7 +1747,7 @@ impl CgameImports for CgameSyscalls {
 
     fn R_ModelBounds(&self, model: clipHandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) -> ComResult<()> {
         unsafe {
-            client!().re.unwrap().ModelBounds(model as qhandle_t, (ptr::m(mins)) as _, (ptr::m(maxs)) as _);
+            client!().re.unwrap().ModelBounds(model as qhandle_t, mins, maxs);
             Ok(())
         }
     }
@@ -1772,19 +1763,19 @@ impl CgameImports for CgameSyscalls {
     ) -> ComResult<c_int> {
         unsafe {
             Ok(client!().re.unwrap().LerpTag(
-                (ptr::m(tag)) as _,
+                tag,
                 mod_ as qhandle_t,
                 startFrame as c_int,
                 endFrame as c_int,
                 frac,
-                ptr::cs(tagName),
+                tagName,
             ) as c_int)
         }
     }
 
     fn R_RemapShader(&self, oldShader: &CStr, newShader: &CStr, timeOffset: &CStr) -> ComResult<()> {
         unsafe {
-            client!().re.unwrap().RemapShader(ptr::cs(oldShader), ptr::cs(newShader), ptr::cs(timeOffset));
+            client!().re.unwrap().RemapShader(oldShader, newShader, Some(timeOffset));
             Ok(())
         }
     }
@@ -1932,11 +1923,11 @@ impl CgameImports for CgameSyscalls {
     }
 
     fn GetEntityToken(&self, buffer: &mut [c_char]) -> ComResult<bool> {
-        unsafe { Ok((client!().re.unwrap().GetEntityToken(buffer.as_mut_ptr() as _, ptr::len(buffer))) != 0) }
+        unsafe { Ok((client!().re.unwrap().GetEntityToken(buffer)) != 0) }
     }
 
     fn R_inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> ComResult<bool> {
-        unsafe { Ok((client!().re.unwrap().inPVS((ptr::r(p1)) as _, (ptr::r(p2)) as _)) != 0) }
+        unsafe { Ok((client!().re.unwrap().inPVS(p1, p2)) != 0) }
     }
 }
 

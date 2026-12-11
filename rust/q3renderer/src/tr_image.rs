@@ -922,7 +922,7 @@ TGA, BMP AND PCX LOADING (imagefile.rs)
 /// The file `name` as the loaders read it, or None if it is not there.
 unsafe fn read_image_file(name: *const c_char) -> Option<Vec<u8>> {
     let mut buffer: *mut byte = null_mut();
-    let len = ri!(FS_ReadFile(name, addr_of_mut!(buffer) as *mut *mut c_void));
+    let len = ri!(FS_ReadFile(std::ffi::CStr::from_ptr(name), addr_of_mut!(buffer) as *mut *mut c_void));
     if buffer.is_null() {
         return None;
     }
@@ -998,7 +998,7 @@ unsafe fn LoadPCX(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, h
 /// not freed (the C's longjmp skips FS_FreeFile too).
 unsafe fn LoadJPG(filename: *const c_char, pic: *mut *mut c_uchar, width: *mut c_int, height: *mut c_int) {
     let mut fbuffer: *mut byte = null_mut();
-    let len = ri!(FS_ReadFile(filename, addr_of_mut!(fbuffer) as *mut *mut c_void));
+    let len = ri!(FS_ReadFile(std::ffi::CStr::from_ptr(filename), addr_of_mut!(fbuffer) as *mut *mut c_void));
     if fbuffer.is_null() {
         return;
     }
@@ -1042,7 +1042,7 @@ pub unsafe fn SaveJPG(
     let pixels = std::slice::from_raw_parts(image_buffer, stride * h);
     let rgba: Vec<u8> = pixels.chunks_exact(stride).rev().flatten().copied().collect();
     let jpeg = q3jpeg::encode(&rgba, w as u32, h as u32, quality);
-    ri!(FS_WriteFile(filename, jpeg.as_ptr() as *const c_void, jpeg.len() as c_int));
+    ri!(FS_WriteFile(std::ffi::CStr::from_ptr(filename), &jpeg));
 }
 
 //===================================================================
@@ -1399,13 +1399,13 @@ pub unsafe fn R_SetColorMappings(r: &mut Renderer) {
     r.tr.identityLightByte = c_ftoi(255 as f32 * r.tr.identityLight);
 
     if r_intensity.get().value() <= 1.0 {
-        ri!(Cvar_Set(cs!("r_intensity"), cs!("1")));
+        ri!(Cvar_Set(c"r_intensity", Some(c"1")));
     }
 
     if r_gamma.get().value() < 0.5f32 {
-        ri!(Cvar_Set(cs!("r_gamma"), cs!("0.5")));
+        ri!(Cvar_Set(c"r_gamma", Some(c"0.5")));
     } else if r_gamma.get().value() > 3.0f32 {
-        ri!(Cvar_Set(cs!("r_gamma"), cs!("3.0")));
+        ri!(Cvar_Set(c"r_gamma", Some(c"3.0")));
     }
 
     let g = r_gamma.get().value();
@@ -1667,7 +1667,7 @@ pub(crate) unsafe fn RE_RegisterSkin(r: &mut Renderer, name: *const c_char) -> q
     }
 
     // load and parse the skin file
-    ri!(FS_ReadFile(name, addr_of_mut!(text) as *mut *mut c_void));
+    ri!(FS_ReadFile(std::ffi::CStr::from_ptr(name), addr_of_mut!(text) as *mut *mut c_void));
     if text.is_null() {
         return 0;
     }

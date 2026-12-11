@@ -111,12 +111,12 @@ pub unsafe fn scr_fill_rect(
     mut height: f32,
     color: *const f32,
 ) {
-    ctx.re.unwrap().SetColor(color);
+    ctx.re.unwrap().SetColor(acol(color));
 
     scr_adjust_from640(ctx, Some(&mut x), Some(&mut y), Some(&mut width), Some(&mut height));
     ctx.re.unwrap().DrawStretchPic(x, y, width, height, 0.0, 0.0, 0.0, 0.0, ctx.cls.whiteShader);
 
-    ctx.re.unwrap().SetColor(null());
+    ctx.re.unwrap().SetColor(None);
 }
 
 /*
@@ -255,7 +255,7 @@ pub unsafe fn SCR_DrawStringExt(
     color[1] = color[2];
     color[0] = color[1];
     color[3] = *setColor.add(3);
-    ctx.re.unwrap().SetColor(color.as_ptr());
+    ctx.re.unwrap().SetColor(acol(color.as_ptr()));
     s = string;
     xx = x;
     while *s != 0 {
@@ -271,7 +271,7 @@ pub unsafe fn SCR_DrawStringExt(
     // draw the colored text
     s = string;
     xx = x;
-    ctx.re.unwrap().SetColor(setColor);
+    ctx.re.unwrap().SetColor(acol(setColor));
     while *s != 0 {
         if Q_IsColorString(s) {
             if forceColor == 0 {
@@ -281,7 +281,7 @@ pub unsafe fn SCR_DrawStringExt(
                     std::mem::size_of::<vec4_t>(),
                 );
                 color[3] = *setColor.add(3);
-                ctx.re.unwrap().SetColor(color.as_ptr());
+                ctx.re.unwrap().SetColor(acol(color.as_ptr()));
             }
             s = s.add(2);
             continue;
@@ -290,7 +290,7 @@ pub unsafe fn SCR_DrawStringExt(
         xx = c_ftoi(xx as f32 + size);
         s = s.add(1);
     }
-    ctx.re.unwrap().SetColor(null());
+    ctx.re.unwrap().SetColor(None);
 }
 
 pub unsafe fn SCR_DrawBigString(x: c_int, y: c_int, s: *const c_char, alpha: f32) {
@@ -336,7 +336,7 @@ pub unsafe fn scr_draw_small_string_ext(
     // draw the colored text
     s = string;
     xx = x;
-    ctx.re.unwrap().SetColor(setColor);
+    ctx.re.unwrap().SetColor(acol(setColor));
     while *s != 0 {
         if Q_IsColorString(s) {
             if forceColor == 0 {
@@ -346,7 +346,7 @@ pub unsafe fn scr_draw_small_string_ext(
                     std::mem::size_of::<vec4_t>(),
                 );
                 color[3] = *setColor.add(3);
-                ctx.re.unwrap().SetColor(color.as_ptr());
+                ctx.re.unwrap().SetColor(acol(color.as_ptr()));
             }
             s = s.add(2);
             continue;
@@ -355,7 +355,7 @@ pub unsafe fn scr_draw_small_string_ext(
         xx = xx.wrapping_add(SMALLCHAR_WIDTH);
         s = s.add(1);
     }
-    ctx.re.unwrap().SetColor(null());
+    ctx.re.unwrap().SetColor(None);
 }
 
 //===============================================================================
@@ -446,7 +446,7 @@ pub unsafe fn scr_draw_debug_graph(ctx: &mut Client) {
     w = ctx.cls.glconfig.vidWidth;
     x = 0;
     y = ctx.cls.glconfig.vidHeight;
-    ctx.re.unwrap().SetColor(color_table(0));
+    ctx.re.unwrap().SetColor(acol(color_table(0)));
     ctx.re.unwrap().DrawStretchPic(
         x as f32,
         y.wrapping_sub(height) as f32,
@@ -458,7 +458,7 @@ pub unsafe fn scr_draw_debug_graph(ctx: &mut Client) {
         0.0,
         ctx.cls.whiteShader,
     );
-    ctx.re.unwrap().SetColor(null());
+    ctx.re.unwrap().SetColor(None);
 
     a = 0;
     while a < w {
@@ -519,7 +519,7 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) -> ComResult<()> {
     // unless they are displaying game renderings
     if client!().cls.state != CA_ACTIVE {
         if client!().cls.glconfig.vidWidth.wrapping_mul(480) > client!().cls.glconfig.vidHeight.wrapping_mul(640) {
-            client!().re.unwrap().SetColor(color_table(0));
+            client!().re.unwrap().SetColor(acol(color_table(0)));
             client!().re.unwrap().DrawStretchPic(
                 0.0,
                 0.0,
@@ -531,7 +531,7 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) -> ComResult<()> {
                 0.0,
                 client!().cls.whiteShader,
             );
-            client!().re.unwrap().SetColor(null());
+            client!().re.unwrap().SetColor(None);
         }
     }
 
@@ -616,9 +616,9 @@ pub unsafe fn SCR_UpdateScreen() -> ComResult<()> {
     SCR_DrawScreenField(STEREO_CENTER)?;
 
     if com_speeds.get().integer() != 0 {
-        client!().re.unwrap().EndFrame(time_frontend.as_ptr(), time_backend.as_ptr());
+        client!().re.unwrap().EndFrame(Some(&mut *time_frontend.as_ptr()), Some(&mut *time_backend.as_ptr()));
     } else {
-        client!().re.unwrap().EndFrame(null_mut(), null_mut());
+        client!().re.unwrap().EndFrame(None, None);
     }
 
     client!().scrRecursive = 0;

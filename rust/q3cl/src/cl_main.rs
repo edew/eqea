@@ -2340,9 +2340,9 @@ pub unsafe fn init_renderer(ctx: &mut Client) {
     ctx.re.unwrap().BeginRegistration(&mut ctx.cls.glconfig);
 
     // load character sets
-    ctx.cls.charSetShader = ctx.re.unwrap().RegisterShader(c!("gfx/2d/bigchars"));
-    ctx.cls.whiteShader = ctx.re.unwrap().RegisterShader(c!("white"));
-    ctx.cls.consoleShader = ctx.re.unwrap().RegisterShader(c!("console"));
+    ctx.cls.charSetShader = ctx.re.unwrap().RegisterShader(c"gfx/2d/bigchars");
+    ctx.cls.whiteShader = ctx.re.unwrap().RegisterShader(c"white");
+    ctx.cls.consoleShader = ctx.re.unwrap().RegisterShader(c"console");
     let width = ctx.cls.glconfig.vidWidth / SMALLCHAR_WIDTH - 2;
     CON.get().g_console_field_width = width;
     KEYS.get().g_consoleField.widthInChars = width;
@@ -2412,87 +2412,91 @@ struct ClientRefImport;
 static CLIENT_REF_IMPORT: &dyn RefImport = &ClientRefImport;
 
 impl RefImport for ClientRefImport {
-    unsafe fn Cmd_AddCommand(&self, name: *const c_char, cmd: Option<unsafe fn()>) {
-        Cmd_AddCommand(name, cmd)
+    fn Cmd_AddCommand(&self, name: &CStr, cmd: Option<unsafe fn()>) {
+        // SAFETY: name is a valid NUL-terminated string
+        unsafe { Cmd_AddCommand(name.as_ptr(), cmd) }
     }
-    unsafe fn Cmd_RemoveCommand(&self, name: *const c_char) {
-        Cmd_RemoveCommand(name)
+    fn Cmd_RemoveCommand(&self, name: &CStr) {
+        // SAFETY: name is a valid NUL-terminated string
+        unsafe { Cmd_RemoveCommand(name.as_ptr()) }
     }
-    unsafe fn Cmd_Argc(&self) -> c_int {
+    fn Cmd_Argc(&self) -> c_int {
         Cmd_Argc()
     }
-    unsafe fn Cmd_Argv(&self, i: c_int) -> *mut c_char {
+    fn Cmd_Argv(&self, i: c_int) -> *mut c_char {
         Cmd_Argv(i)
     }
-    unsafe fn Printf(&self, printLevel: c_int, msg: *const c_char) {
-        CL_RefPrint(printLevel, msg)
+    fn Printf(&self, printLevel: c_int, msg: &CStr) {
+        // SAFETY: msg is a valid NUL-terminated string
+        unsafe { CL_RefPrint(printLevel, msg.as_ptr()) }
     }
-    unsafe fn Error(&self, errorLevel: c_int, msg: *const c_char) {
-        CL_RefError(errorLevel, msg)
+    fn Error(&self, errorLevel: c_int, msg: &CStr) {
+        // SAFETY: msg is a valid NUL-terminated string
+        unsafe { CL_RefError(errorLevel, msg.as_ptr()) }
     }
-    unsafe fn Milliseconds(&self) -> c_int {
-        CL_ScaledMilliseconds()
+    fn Milliseconds(&self) -> c_int {
+        // SAFETY: main thread only
+        unsafe { CL_ScaledMilliseconds() }
     }
-    unsafe fn Malloc(&self, bytes: c_int) -> *mut c_void {
-        CL_RefMalloc(bytes)
+    fn Malloc(&self, bytes: c_int) -> *mut c_void {
+        // SAFETY: main thread only, as the zone
+        unsafe { CL_RefMalloc(bytes) }
     }
-    unsafe fn Free(&self, buf: *mut c_void) {
-        Z_Free(buf)
+    fn Free(&self, buf: *mut c_void) {
+        // SAFETY: buf came from Malloc
+        unsafe { Z_Free(buf) }
     }
-    unsafe fn Hunk_Alloc(&self, size: c_int, pref: ha_pref) -> *mut c_void {
-        qcommon::raising::hunk_alloc(size, pref)
+    fn Hunk_Alloc(&self, size: c_int, pref: ha_pref) -> *mut c_void {
+        // SAFETY: main thread only, as the hunk
+        unsafe { qcommon::raising::hunk_alloc(size, pref) }
     }
-    unsafe fn CM_DrawDebugSurface(
-        &self,
-        drawPoly: Option<unsafe fn(color: c_int, numPoints: c_int, points: *mut f32)>,
-    ) {
-        qcommon::raising::cm_draw_debug_surface(drawPoly)
+    fn CM_DrawDebugSurface(&self, drawPoly: Option<unsafe fn(color: c_int, numPoints: c_int, points: *mut f32)>) {
+        // SAFETY: main thread only
+        unsafe { qcommon::raising::cm_draw_debug_surface(drawPoly) }
     }
-    unsafe fn FS_ReadFile(&self, name: *const c_char, buf: *mut *mut c_void) -> c_int {
-        qcommon::raising::fs_read_file(name, buf)
+    fn FS_ReadFile(&self, name: &CStr, buf: *mut *mut c_void) -> c_int {
+        // SAFETY: name is NUL-terminated; buf is null or a valid out pointer (caller's contract)
+        unsafe { qcommon::raising::fs_read_file(name.as_ptr(), buf) }
     }
-    unsafe fn FS_FreeFile(&self, buf: *mut c_void) {
-        qcommon::raising::fs_free_file(buf)
+    fn FS_FreeFile(&self, buf: *mut c_void) {
+        // SAFETY: buf came from FS_ReadFile
+        unsafe { qcommon::raising::fs_free_file(buf) }
     }
-    unsafe fn FS_WriteFile(&self, qpath: *const c_char, buffer: *const c_void, size: c_int) {
-        qcommon::raising::fs_write_file(qpath, buffer, size)
+    fn FS_WriteFile(&self, qpath: &CStr, buffer: &[u8]) {
+        // SAFETY: the slice gives the pointer and the size together
+        unsafe { qcommon::raising::fs_write_file(qpath.as_ptr(), buffer.as_ptr() as *const c_void, buffer.len() as c_int) }
     }
-    unsafe fn FS_FreeFileList(&self, filelist: *mut *mut c_char) {
-        qcommon::raising::fs_free_file_list(filelist)
+    fn FS_FreeFileList(&self, filelist: *mut *mut c_char) {
+        // SAFETY: filelist came from FS_ListFiles
+        unsafe { qcommon::raising::fs_free_file_list(filelist) }
     }
-    unsafe fn FS_ListFiles(
-        &self,
-        name: *const c_char,
-        extension: *const c_char,
-        numfilesfound: *mut c_int,
-    ) -> *mut *mut c_char {
-        qcommon::raising::fs_list_files(name, extension, numfilesfound)
+    fn FS_ListFiles(&self, name: &CStr, extension: &CStr, numfilesfound: &mut c_int) -> *mut *mut c_char {
+        // SAFETY: NUL-terminated strings and a valid out pointer
+        unsafe { qcommon::raising::fs_list_files(name.as_ptr(), extension.as_ptr(), numfilesfound) }
     }
-    unsafe fn FS_FileExists(&self, file: *const c_char) -> qboolean {
-        FS_FileExists(file)
+    fn FS_FileExists(&self, file: &CStr) -> qboolean {
+        // SAFETY: file is a valid NUL-terminated string
+        unsafe { FS_FileExists(file.as_ptr()) }
     }
-    unsafe fn Cvar_Get(&self, name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t {
-        qcommon::raising::cvar_get(name, value, flags)
+    fn Cvar_Get(&self, name: &CStr, value: &CStr, flags: c_int) -> *mut cvar_t {
+        // SAFETY: NUL-terminated strings
+        unsafe { qcommon::raising::cvar_get(name.as_ptr(), value.as_ptr(), flags) }
     }
-    unsafe fn Cvar_Set(&self, name: *const c_char, value: *const c_char) {
-        qcommon::raising::cvar_set(name, value)
+    fn Cvar_Set(&self, name: &CStr, value: Option<&CStr>) {
+        // SAFETY: NUL-terminated name; value is null or NUL-terminated
+        unsafe { qcommon::raising::cvar_set(name.as_ptr(), value.map_or(null(), |v| v.as_ptr())) }
     }
-    unsafe fn CIN_UploadCinematic(&self, handle: c_int) {
-        CIN_UploadCinematic(handle)
+    fn CIN_UploadCinematic(&self, handle: c_int) {
+        // SAFETY: main thread only
+        unsafe { CIN_UploadCinematic(handle) }
     }
-    unsafe fn CIN_PlayCinematic(
-        &self,
-        arg0: *const c_char,
-        xpos: c_int,
-        ypos: c_int,
-        width: c_int,
-        height: c_int,
-        bits: c_int,
-    ) -> c_int {
-        crate::cl_cin::CIN_PlayCinematic_ri(arg0, xpos, ypos, width, height, bits)
+    fn CIN_PlayCinematic(&self, arg0: &CStr, xpos: c_int, ypos: c_int, width: c_int, height: c_int, bits: c_int) -> c_int {
+        // SAFETY: arg0 is a valid NUL-terminated string
+        unsafe { crate::cl_cin::CIN_PlayCinematic_ri(arg0.as_ptr(), xpos, ypos, width, height, bits) }
     }
-    unsafe fn CIN_RunCinematic(&self, handle: c_int) -> e_status {
-        crate::cl_cin::CIN_RunCinematic_ri(handle)
+    fn CIN_RunCinematic(&self, handle: c_int) -> e_status {
+        // SAFETY: main thread only
+        unsafe { crate::cl_cin::CIN_RunCinematic_ri(handle) }
     }
 }
 

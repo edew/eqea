@@ -698,7 +698,7 @@ unsafe fn draw_cinematic(s: &mut Cinematics, handle: c_int) {
             c_ftoi(h),
             (*c).CIN_WIDTH,
             (*c).CIN_HEIGHT,
-            pixels.as_ptr(),
+            pixels,
             handle,
             (*c).dirty,
         );
@@ -797,7 +797,7 @@ pub unsafe fn CIN_UploadCinematic(handle: c_int) {
             }
         }
         if let (Some(f), Some(pixels)) = (client!().re, frame_bytes(s, buf, 256 * 256 * 4)) {
-            f.UploadCinematic(256, 256, 256, 256, pixels.as_ptr(), handle, (*c).dirty);
+            f.UploadCinematic(256, 256, 256, 256, pixels, handle, (*c).dirty);
         }
         if cl_inGameVideo.get().integer() == 0 && (*c).playonwalls == 1 {
             (*c).playonwalls -= 1;

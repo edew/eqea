@@ -153,6 +153,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "q3core"
+version = "0.1.0"
+dependencies = [
+ "q3types",
+]
+
+[[package]]
 name = "q3game"
 version = "0.1.0"
 dependencies = [
@@ -188,6 +195,15 @@ dependencies = [
  "q3shared",
  "q3types",
  "rustix",
+]
+
+[[package]]
+name = "q3raw"
+version = "0.1.0"
+dependencies = [
+ "q3core",
+ "q3shared",
+ "q3types",
 ]
 
 [[package]]
@@ -231,6 +247,7 @@ dependencies = [
 name = "q3shared"
 version = "0.1.0"
 dependencies = [
+ "q3core",
  "q3types",
 ]
 
@@ -247,6 +264,9 @@ dependencies = [
 [[package]]
 name = "q3types"
 version = "0.1.0"
+dependencies = [
+ "q3zero",
+]
 
 [[package]]
 name = "q3ui"
@@ -270,6 +290,10 @@ version = "0.1.0"
 dependencies = [
  "ash",
 ]
+
+[[package]]
+name = "q3zero"
+version = "0.1.0"
 
 [[package]]
 name = "qcommon"

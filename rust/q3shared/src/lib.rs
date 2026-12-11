@@ -182,11 +182,11 @@ macro_rules! module_statics {
 #[doc(hidden)]
 pub use q3types as __q3types;
 
-pub mod cvar;
 pub mod error;
-pub mod global;
+pub use q3core::cvar;
+pub use q3core::global;
 pub mod index;
-pub mod libc;
+pub use q3core::libc;
 pub mod modules;
 pub mod q_math;
 pub mod q_shared;

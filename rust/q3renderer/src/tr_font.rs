@@ -88,7 +88,7 @@ pub(crate) unsafe fn RE_RegisterFont(
     }
 
     let mut buffer: *mut c_void = null_mut();
-    let len = ri!(FS_ReadFile(name.as_ptr(), &mut buffer));
+    let len = ri!(FS_ReadFile(std::ffi::CStr::from_ptr(name.as_ptr()), &mut buffer));
     if buffer.is_null() {
         ri_printf!(PRINT_ALL, "RE_RegisterFont: FreeType code not available\n");
         return;

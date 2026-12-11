@@ -30,11 +30,12 @@
 //! may be held across a call that can fail.
 
 use core::cell::UnsafeCell;
+use core::ops::{Deref, DerefMut};
+use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
 /// A subsystem's state: a `static` holding `T`, borrowed through
 /// [`Global::get`]. `T` is usually built by a `const fn new()`.
-#[repr(transparent)]
-pub struct Global<T>(UnsafeCell<T>);
+pub struct Global<T>(UnsafeCell<T>, AtomicBool);
 
 // SAFETY: the engine touches each Global from its main thread only; see the
 // module doc. A state the sound callback reads must not use Global.
@@ -42,7 +43,7 @@ unsafe impl<T> Sync for Global<T> {}
 
 impl<T> Global<T> {
     pub const fn new(v: T) -> Self {
-        Global(UnsafeCell::new(v))
+        Global(UnsafeCell::new(v), AtomicBool::new(false))
     }
 
     /// The state, mutably.
@@ -55,6 +56,19 @@ impl<T> Global<T> {
     #[inline(always)]
     pub unsafe fn get(&self) -> &mut T {
         &mut *self.0.get()
+    }
+
+    /// The state, mutably, through a guard: the safe entry point of a
+    /// forbid(unsafe_code) module. Entering is exclusive: a second `enter`
+    /// while a guard is live panics (re-entrancy the module's code must not
+    /// have; a safe `&mut` threaded down never needs it). A guard dropped by
+    /// an unwinding ComError releases the state.
+    #[track_caller]
+    pub fn enter(&self) -> Entered<'_, T> {
+        if self.1.swap(true, Ordering::Acquire) {
+            panic!("Global entered twice: re-entrant use of one subsystem's state");
+        }
+        Entered(self)
     }
 
     /// Runs `f` with the state; the borrow ends when `f` returns.
@@ -71,6 +85,30 @@ impl<T> Global<T> {
     /// field by layout.
     pub const fn as_ptr(&self) -> *mut T {
         self.0.get()
+    }
+}
+
+/// A live borrow of a [`Global`], from [`Global::enter`]
+pub struct Entered<'a, T>(&'a Global<T>);
+
+impl<T> Deref for Entered<'_, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        // SAFETY: the flag makes this the only live access
+        unsafe { &*(self.0).0.get() }
+    }
+}
+
+impl<T> DerefMut for Entered<'_, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        // SAFETY: as for deref
+        unsafe { &mut *(self.0).0.get() }
+    }
+}
+
+impl<T> Drop for Entered<'_, T> {
+    fn drop(&mut self) {
+        (self.0).1.store(false, Ordering::Release);
     }
 }
 
@@ -122,3 +160,47 @@ mod tests {
         }
     }
 }
+
+/// Where a module keeps the imports the engine gave it: one `&'static dyn`
+/// trait object, set at VM_Create, read at every call. `T` is the trait
+/// (`dyn GameImports`); the engine hands over a `&'static &'static dyn`,
+/// so that the slot is one atomic pointer.
+pub struct Slot<T: ?Sized + 'static>(AtomicPtr<&'static T>);
+
+impl<T: ?Sized + 'static> Slot<T> {
+    pub const fn new() -> Self {
+        Slot(AtomicPtr::new(std::ptr::null_mut()))
+    }
+
+    pub fn set(&self, v: &'static &'static T) {
+        self.0.store(v as *const &'static T as *mut &'static T, Ordering::Release);
+    }
+
+    /// The imports. Aborts before [`Slot::set`] (the C jumped to address
+    /// -1: a module calls the engine only once VM_Create has set them).
+    #[inline(always)]
+    pub fn get(&self) -> &'static T {
+        let p = self.0.load(Ordering::Acquire);
+        if p.is_null() {
+            std::process::abort();
+        }
+        // SAFETY: only set stores, and it stores a &'static &'static T
+        unsafe { *p }
+    }
+}
+
+impl<T: ?Sized + 'static> Slot<T> {
+    /// The value, if [`Slot::set`] has run
+    #[inline(always)]
+    pub fn try_get(&self) -> Option<&'static T> {
+        // SAFETY: only set stores, and it stores a &'static &'static T
+        unsafe { self.0.load(Ordering::Acquire).as_ref().copied() }
+    }
+}
+
+impl<T: ?Sized + 'static> Default for Slot<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+

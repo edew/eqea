@@ -90,8 +90,40 @@ pub static R: Global<Renderer> = Global::new(Renderer::new());
 static RI: q3shared::modules::Slot<dyn RefImport> = q3shared::modules::Slot::new();
 
 /// tr_main.c's `ri`: the engine functions the client gave GetRefAPI
-pub fn ri() -> &'static dyn RefImport {
+pub fn rim() -> &'static dyn RefImport {
     RI.get()
+}
+
+/// The pointer-signature view of the imports, for q3sdl (not yet converted;
+/// delete with it).
+pub struct RiRaw;
+
+/// `ri()` for callers that still pass C pointers (q3sdl)
+pub fn ri() -> RiRaw {
+    RiRaw
+}
+
+impl RiRaw {
+    /// # Safety
+    /// `msg` is a NUL-terminated string
+    pub unsafe fn Printf(&self, level: c_int, msg: *const c_char) {
+        rim().Printf(level, std::ffi::CStr::from_ptr(msg))
+    }
+    /// # Safety
+    /// `msg` is a NUL-terminated string
+    pub unsafe fn Error(&self, level: c_int, msg: *const c_char) {
+        rim().Error(level, std::ffi::CStr::from_ptr(msg))
+    }
+    /// # Safety
+    /// both are NUL-terminated strings
+    pub unsafe fn Cvar_Get(&self, name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t {
+        rim().Cvar_Get(std::ffi::CStr::from_ptr(name), std::ffi::CStr::from_ptr(value), flags)
+    }
+    /// # Safety
+    /// `name` is NUL-terminated, `value` is too or NULL
+    pub unsafe fn Cvar_Set(&self, name: *const c_char, value: *const c_char) {
+        rim().Cvar_Set(std::ffi::CStr::from_ptr(name), (!value.is_null()).then(|| std::ffi::CStr::from_ptr(value)))
+    }
 }
 
 pub(crate) fn set_ri(rimp: &'static &'static dyn RefImport) {

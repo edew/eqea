@@ -1,0 +1,10 @@
+[package]
+name = "q3zero"
+version = "0.1.0"
+description = "All-zero values of plain-data repr(C) types (C's memset(&x, 0, sizeof x)) as a macro a forbid(unsafe_code) crate can use"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false

@@ -13,6 +13,8 @@
 //! map loaded is a NULL dereference in both.)
 
 use crate::draw::{gl, read_pixels, set_color, texture_2d};
+use core::ffi::CStr;
+use core::ptr::{null, null_mut};
 use crate::shared::*;
 use crate::tr_main::{Renderer, R};
 
@@ -179,7 +181,7 @@ unsafe fn AssertCvarRange(cv: CvarRef, minVal: f32, maxVal: f32, shouldBeIntegra
                 cv.name().as_ptr(),
                 cv.value() as f64
             );
-            ri!(Cvar_Set(cv.name().as_ptr(), va!(cs!("%d") as *mut c_char, cv.integer())));
+            ri!(Cvar_Set(CStr::from_ptr(cv.name().as_ptr()), Some(CStr::from_ptr(va!(cs!("%d") as *mut c_char, cv.integer())))));
         }
     }
 
@@ -191,7 +193,7 @@ unsafe fn AssertCvarRange(cv: CvarRef, minVal: f32, maxVal: f32, shouldBeIntegra
             cv.value() as f64,
             minVal as f64
         );
-        ri!(Cvar_Set(cv.name().as_ptr(), va!(cs!("%f") as *mut c_char, minVal as f64)));
+        ri!(Cvar_Set(CStr::from_ptr(cv.name().as_ptr()), Some(CStr::from_ptr(va!(cs!("%f") as *mut c_char, minVal as f64)))));
     } else if cv.value() > maxVal {
         ri_printf!(
             PRINT_WARNING,
@@ -200,7 +202,7 @@ unsafe fn AssertCvarRange(cv: CvarRef, minVal: f32, maxVal: f32, shouldBeIntegra
             cv.value() as f64,
             maxVal as f64
         );
-        ri!(Cvar_Set(cv.name().as_ptr(), va!(cs!("%f") as *mut c_char, maxVal as f64)));
+        ri!(Cvar_Set(CStr::from_ptr(cv.name().as_ptr()), Some(CStr::from_ptr(va!(cs!("%f") as *mut c_char, maxVal as f64)))));
     }
 }
 
@@ -383,7 +385,7 @@ pub(crate) unsafe fn RB_TakeScreenshot(
         R_GammaCorrect(r, buffer.add(18), glConfig!().vidWidth * glConfig!().vidHeight * 3);
     }
 
-    ri!(FS_WriteFile(fileName, buffer as *const c_void, c));
+    ri!(FS_WriteFile(CStr::from_ptr(fileName), std::slice::from_raw_parts(buffer as *const u8, c as usize)));
 }
 
 /*
@@ -411,7 +413,7 @@ pub(crate) unsafe fn RB_TakeScreenshotJPEG(
         R_GammaCorrect(r, buffer, glConfig!().vidWidth * glConfig!().vidHeight * 4);
     }
 
-    ri!(FS_WriteFile(fileName, buffer as *const c_void, 1)); // create path
+    ri!(FS_WriteFile(CStr::from_ptr(fileName), std::slice::from_raw_parts(buffer as *const u8, 1))); // create path
     SaveJPG(fileName, 95, glConfig!().vidWidth, glConfig!().vidHeight, buffer);
 }
 
@@ -598,7 +600,7 @@ pub(crate) unsafe fn R_LevelShot(r: &mut Renderer) {
         R_GammaCorrect(r, buffer.add(18), 128 * 128 * 3);
     }
 
-    ri!(FS_WriteFile(checkname.as_ptr(), buffer as *const c_void, 128 * 128 * 3 + 18));
+    ri!(FS_WriteFile(CStr::from_ptr(checkname.as_ptr()), std::slice::from_raw_parts(buffer as *const u8, 128 * 128 * 3 + 18)));
 
     ri_printf!(PRINT_ALL, "Wrote %s\n", checkname.as_ptr());
 }
@@ -648,7 +650,7 @@ pub(crate) unsafe fn R_ScreenShot_f(r: &mut Renderer) {
         while *lastNumber <= 9999 {
             R_ScreenshotFilename(*lastNumber, checkname.as_mut_ptr());
 
-            if ri!(FS_FileExists(checkname.as_ptr())) == 0 {
+            if ri!(FS_FileExists(CStr::from_ptr(checkname.as_ptr()))) == 0 {
                 break; // file doesn't exist
             }
             *lastNumber += 1;
@@ -701,7 +703,7 @@ pub(crate) unsafe fn R_ScreenShotJPEG_f(r: &mut Renderer) {
         while *lastNumber <= 9999 {
             R_ScreenshotFilenameJPEG(*lastNumber, checkname.as_mut_ptr());
 
-            if ri!(FS_FileExists(checkname.as_ptr())) == 0 {
+            if ri!(FS_FileExists(CStr::from_ptr(checkname.as_ptr()))) == 0 {
                 break; // file doesn't exist
             }
             *lastNumber += 1;
@@ -769,7 +771,7 @@ GfxInfo_f
 ================
 */
 unsafe fn GfxInfo_f(r: &mut Renderer) {
-    let sys_cpustring: *mut cvar_t = ri!(Cvar_Get(cs!("sys_cpustring"), cs!(""), 0));
+    let sys_cpustring: *mut cvar_t = ri!(Cvar_Get(c"sys_cpustring", c"", 0));
     let enablestrings: [*const c_char; 2] = [cs!("disabled"), cs!("enabled")];
     let fsstrings: [*const c_char; 2] = [cs!("windowed"), cs!("fullscreen")];
 
@@ -822,7 +824,7 @@ unsafe fn GfxInfo_f(r: &mut Renderer) {
 
 /// `ri.Cvar_Get( name, value, flags )`
 unsafe fn cvar_get(name: *const c_char, value: *const c_char, flags: i32) -> Option<CvarRef> {
-    CvarRef::from_ptr(ri!(Cvar_Get(name, value, flags as c_int)))
+    CvarRef::from_ptr(ri!(Cvar_Get(CStr::from_ptr(name), CStr::from_ptr(value), flags as c_int)))
 }
 
 /*
@@ -947,14 +949,14 @@ pub(crate) unsafe fn R_Register() {
 
     // make sure all the commands added here are also
     // removed in R_Shutdown
-    ri!(Cmd_AddCommand(cs!("imagelist"), entry!(R_ImageList_f, ())));
-    ri!(Cmd_AddCommand(cs!("shaderlist"), entry!(R_ShaderList_f, ())));
-    ri!(Cmd_AddCommand(cs!("skinlist"), entry!(R_SkinList_f, ())));
-    ri!(Cmd_AddCommand(cs!("modellist"), entry!(R_Modellist_f, ())));
-    ri!(Cmd_AddCommand(cs!("modelist"), Some(R_ModeList_f)));
-    ri!(Cmd_AddCommand(cs!("screenshot"), entry!(R_ScreenShot_f, ())));
-    ri!(Cmd_AddCommand(cs!("screenshotJPEG"), entry!(R_ScreenShotJPEG_f, ())));
-    ri!(Cmd_AddCommand(cs!("gfxinfo"), entry!(GfxInfo_f, ())));
+    ri!(Cmd_AddCommand(c"imagelist", entry!(R_ImageList_f, ())));
+    ri!(Cmd_AddCommand(c"shaderlist", entry!(R_ShaderList_f, ())));
+    ri!(Cmd_AddCommand(c"skinlist", entry!(R_SkinList_f, ())));
+    ri!(Cmd_AddCommand(c"modellist", entry!(R_Modellist_f, ())));
+    ri!(Cmd_AddCommand(c"modelist", Some(R_ModeList_f)));
+    ri!(Cmd_AddCommand(c"screenshot", entry!(R_ScreenShot_f, ())));
+    ri!(Cmd_AddCommand(c"screenshotJPEG", entry!(R_ScreenShotJPEG_f, ())));
+    ri!(Cmd_AddCommand(c"gfxinfo", entry!(GfxInfo_f, ())));
 }
 
 /*
@@ -1056,15 +1058,15 @@ RE_Shutdown
 pub(crate) unsafe fn RE_Shutdown(r: &mut Renderer, destroyWindow: qboolean) {
     ri_printf!(PRINT_ALL, "RE_Shutdown( %i )\n", destroyWindow);
 
-    ri!(Cmd_RemoveCommand(cs!("modellist")));
-    ri!(Cmd_RemoveCommand(cs!("screenshotJPEG")));
-    ri!(Cmd_RemoveCommand(cs!("screenshot")));
-    ri!(Cmd_RemoveCommand(cs!("imagelist")));
-    ri!(Cmd_RemoveCommand(cs!("shaderlist")));
-    ri!(Cmd_RemoveCommand(cs!("skinlist")));
-    ri!(Cmd_RemoveCommand(cs!("gfxinfo")));
-    ri!(Cmd_RemoveCommand(cs!("modelist")));
-    ri!(Cmd_RemoveCommand(cs!("shaderstate")));
+    ri!(Cmd_RemoveCommand(c"modellist"));
+    ri!(Cmd_RemoveCommand(c"screenshotJPEG"));
+    ri!(Cmd_RemoveCommand(c"screenshot"));
+    ri!(Cmd_RemoveCommand(c"imagelist"));
+    ri!(Cmd_RemoveCommand(c"shaderlist"));
+    ri!(Cmd_RemoveCommand(c"skinlist"));
+    ri!(Cmd_RemoveCommand(c"gfxinfo"));
+    ri!(Cmd_RemoveCommand(c"modelist"));
+    ri!(Cmd_RemoveCommand(c"shaderstate"));
 
     if r.tr.registered != 0 {
         R_SyncRenderThread(r);
@@ -1109,107 +1111,136 @@ GetRefAPI
 struct Re;
 
 impl RefExport for Re {
-    unsafe fn Shutdown(&self, destroyWindow: qboolean) {
-        RE_Shutdown(R.get(), destroyWindow)
+    fn Shutdown(&self, destroyWindow: qboolean) {
+        // SAFETY: the renderer state is only touched from the main thread
+        unsafe { RE_Shutdown(R.get(), destroyWindow) }
     }
-    unsafe fn BeginRegistration(&self, glconfigOut: *mut glconfig_t) {
-        RE_BeginRegistration(R.get(), glconfigOut)
+    fn BeginRegistration(&self, glconfigOut: &mut glconfig_t) {
+        // SAFETY: the reference is a valid out pointer
+        unsafe { RE_BeginRegistration(R.get(), glconfigOut) }
     }
-    unsafe fn RegisterModel(&self, name: *const c_char) -> qhandle_t {
-        RE_RegisterModel(R.get(), name)
+    fn RegisterModel(&self, name: &CStr) -> qhandle_t {
+        // SAFETY: name is a valid NUL-terminated string
+        unsafe { RE_RegisterModel(R.get(), name.as_ptr()) }
     }
-    unsafe fn RegisterSkin(&self, name: *const c_char) -> qhandle_t {
-        RE_RegisterSkin(R.get(), name)
+    fn RegisterSkin(&self, name: &CStr) -> qhandle_t {
+        // SAFETY: name is a valid NUL-terminated string
+        unsafe { RE_RegisterSkin(R.get(), name.as_ptr()) }
     }
-    unsafe fn RegisterShader(&self, name: *const c_char) -> qhandle_t {
-        RE_RegisterShader(R.get(), name)
+    fn RegisterShader(&self, name: &CStr) -> qhandle_t {
+        // SAFETY: name is a valid NUL-terminated string
+        unsafe { RE_RegisterShader(R.get(), name.as_ptr()) }
     }
-    unsafe fn RegisterShaderNoMip(&self, name: *const c_char) -> qhandle_t {
-        RE_RegisterShaderNoMip(R.get(), name)
+    fn RegisterShaderNoMip(&self, name: &CStr) -> qhandle_t {
+        // SAFETY: name is a valid NUL-terminated string
+        unsafe { RE_RegisterShaderNoMip(R.get(), name.as_ptr()) }
     }
-    unsafe fn LoadWorld(&self, name: *const c_char) {
-        RE_LoadWorldMap(R.get(), name)
+    fn LoadWorld(&self, name: &CStr) {
+        // SAFETY: name is a valid NUL-terminated string
+        unsafe { RE_LoadWorldMap(R.get(), name.as_ptr()) }
     }
-    unsafe fn EndRegistration(&self) {
-        RE_EndRegistration(R.get())
+    fn EndRegistration(&self) {
+        // SAFETY: the renderer state is only touched from the main thread
+        unsafe { RE_EndRegistration(R.get()) }
     }
-    unsafe fn BeginFrame(&self, stereoFrame: stereoFrame_t) {
-        RE_BeginFrame(R.get(), stereoFrame)
+    fn BeginFrame(&self, stereoFrame: stereoFrame_t) {
+        // SAFETY: the renderer state is only touched from the main thread
+        unsafe { RE_BeginFrame(R.get(), stereoFrame) }
     }
-    unsafe fn EndFrame(&self, frontEndMsec: *mut c_int, backEndMsec: *mut c_int) {
-        RE_EndFrame(R.get(), frontEndMsec, backEndMsec)
+    fn EndFrame(&self, frontEndMsec: Option<&mut c_int>, backEndMsec: Option<&mut c_int>) {
+        let f = frontEndMsec.map_or(null_mut(), |r| r as *mut c_int);
+        let b = backEndMsec.map_or(null_mut(), |r| r as *mut c_int);
+        // SAFETY: both are null or valid out pointers
+        unsafe { RE_EndFrame(R.get(), f, b) }
     }
-    unsafe fn MarkFragments(
+    fn MarkFragments(
         &self,
-        numPoints: c_int,
-        points: *const vec3_t,
-        projection: *const vec_t,
-        maxPoints: c_int,
-        pointBuffer: *mut vec_t,
-        maxFragments: c_int,
-        fragmentBuffer: *mut markFragment_t,
+        points: &[vec3_t],
+        projection: &vec3_t,
+        pointBuffer: &mut [vec3_t],
+        fragmentBuffer: &mut [markFragment_t],
     ) -> c_int {
-        R_MarkFragments(R.get(), numPoints, points, projection, maxPoints, pointBuffer, maxFragments, fragmentBuffer)
+        // SAFETY: the slices give the pointers and the counts together
+        unsafe {
+            R_MarkFragments(
+                R.get(),
+                points.len() as c_int,
+                points.as_ptr(),
+                projection.as_ptr(),
+                pointBuffer.len() as c_int,
+                pointBuffer.as_mut_ptr() as *mut vec_t,
+                fragmentBuffer.len() as c_int,
+                fragmentBuffer.as_mut_ptr(),
+            )
+        }
     }
-    unsafe fn LerpTag(
+    fn LerpTag(
         &self,
-        tag: *mut orientation_t,
+        tag: &mut orientation_t,
         handle: qhandle_t,
         startFrame: c_int,
         endFrame: c_int,
         frac: f32,
-        tagName: *const c_char,
+        tagName: &CStr,
     ) -> c_int {
-        R_LerpTag(R.get(), tag, handle, startFrame, endFrame, frac, tagName)
+        // SAFETY: tag is a valid out pointer, tagName a NUL-terminated string
+        unsafe { R_LerpTag(R.get(), tag, handle, startFrame, endFrame, frac, tagName.as_ptr()) }
     }
-    unsafe fn ModelBounds(&self, handle: qhandle_t, mins: *mut vec_t, maxs: *mut vec_t) {
-        R_ModelBounds(R.get(), handle, mins, maxs)
+    fn ModelBounds(&self, handle: qhandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) {
+        // SAFETY: both are valid out vectors
+        unsafe { R_ModelBounds(R.get(), handle, mins.as_mut_ptr(), maxs.as_mut_ptr()) }
     }
-    unsafe fn ClearScene(&self) {
-        RE_ClearScene(R.get())
+    fn ClearScene(&self) {
+        // SAFETY: the renderer state is only touched from the main thread
+        unsafe { RE_ClearScene(R.get()) }
     }
-    unsafe fn AddRefEntityToScene(&self, ent: *const refEntity_t) {
-        RE_AddRefEntityToScene(R.get(), ent)
+    fn AddRefEntityToScene(&self, ent: &refEntity_t) {
+        // SAFETY: ent is a valid reference
+        unsafe { RE_AddRefEntityToScene(R.get(), ent) }
     }
-    unsafe fn AddPolyToScene(&self, hShader: qhandle_t, numVerts: c_int, verts: *const polyVert_t, numPolys: c_int) {
-        RE_AddPolyToScene(R.get(), hShader, numVerts, verts, numPolys)
+    fn AddPolyToScene(&self, hShader: qhandle_t, verts: &[polyVert_t], numPolys: c_int) {
+        // SAFETY: the slice gives the pointer and the vertex count together
+        unsafe { RE_AddPolyToScene(R.get(), hShader, verts.len() as c_int, verts.as_ptr(), numPolys) }
     }
-    unsafe fn LightForPoint(
+    fn LightForPoint(
         &self,
-        point: *mut vec_t,
-        ambientLight: *mut vec_t,
-        directedLight: *mut vec_t,
-        lightDir: *mut vec_t,
+        point: &mut vec3_t,
+        ambientLight: &mut vec3_t,
+        directedLight: &mut vec3_t,
+        lightDir: &mut vec3_t,
     ) -> c_int {
-        R_LightForPoint(R.get(), point, ambientLight, directedLight, lightDir)
+        // SAFETY: all four are valid vectors
+        unsafe {
+            R_LightForPoint(
+                R.get(),
+                point.as_mut_ptr(),
+                ambientLight.as_mut_ptr(),
+                directedLight.as_mut_ptr(),
+                lightDir.as_mut_ptr(),
+            )
+        }
     }
-    unsafe fn AddLightToScene(&self, org: *const vec_t, intensity: f32, red: f32, g: f32, b: f32) {
-        RE_AddLightToScene(R.get(), org, intensity, red, g, b)
+    fn AddLightToScene(&self, org: &vec3_t, intensity: f32, red: f32, g: f32, b: f32) {
+        // SAFETY: org is a valid vector
+        unsafe { RE_AddLightToScene(R.get(), org.as_ptr(), intensity, red, g, b) }
     }
-    unsafe fn AddAdditiveLightToScene(&self, org: *const vec_t, intensity: f32, red: f32, g: f32, b: f32) {
-        RE_AddAdditiveLightToScene(R.get(), org, intensity, red, g, b)
+    fn AddAdditiveLightToScene(&self, org: &vec3_t, intensity: f32, red: f32, g: f32, b: f32) {
+        // SAFETY: org is a valid vector
+        unsafe { RE_AddAdditiveLightToScene(R.get(), org.as_ptr(), intensity, red, g, b) }
     }
-    unsafe fn RenderScene(&self, fd: *const refdef_t) {
-        RE_RenderScene(R.get(), fd)
+    fn RenderScene(&self, fd: &refdef_t) {
+        // SAFETY: fd is a valid reference
+        unsafe { RE_RenderScene(R.get(), fd) }
     }
-    unsafe fn SetColor(&self, rgba: *const f32) {
-        RE_SetColor(R.get(), rgba)
+    fn SetColor(&self, rgba: Option<&vec4_t>) {
+        // SAFETY: rgba is null or a valid vec4
+        unsafe { RE_SetColor(R.get(), rgba.map_or(null(), |c| c.as_ptr())) }
     }
-    unsafe fn DrawStretchPic(
-        &self,
-        x: f32,
-        y: f32,
-        w: f32,
-        h: f32,
-        s1: f32,
-        t1: f32,
-        s2: f32,
-        t2: f32,
-        hShader: qhandle_t,
-    ) {
-        RE_StretchPic(R.get(), x, y, w, h, s1, t1, s2, t2, hShader)
+    fn DrawStretchPic(&self, x: f32, y: f32, w: f32, h: f32, s1: f32, t1: f32, s2: f32, t2: f32, hShader: qhandle_t) {
+        // SAFETY: the renderer state is only touched from the main thread
+        unsafe { RE_StretchPic(R.get(), x, y, w, h, s1, t1, s2, t2, hShader) }
     }
-    unsafe fn DrawStretchRaw(
+    fn DrawStretchRaw(
         &self,
         x: c_int,
         y: c_int,
@@ -1217,36 +1248,43 @@ impl RefExport for Re {
         h: c_int,
         cols: c_int,
         rows: c_int,
-        data: *const byte,
+        data: &[byte],
         client: c_int,
         dirty: qboolean,
     ) {
-        RE_StretchRaw(R.get(), x, y, w, h, cols, rows, data, client, dirty)
+        // SAFETY: data is the frame's pixels
+        unsafe { RE_StretchRaw(R.get(), x, y, w, h, cols, rows, data.as_ptr(), client, dirty) }
     }
-    unsafe fn RegisterFont(&self, _fontName: *const c_char, pointSize: c_int, font: *mut fontInfo_t) {
-        RE_RegisterFont(R.get(), _fontName, pointSize, font)
+    fn RegisterFont(&self, fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) {
+        // SAFETY: fontName is a NUL-terminated string, font a valid out pointer
+        unsafe { RE_RegisterFont(R.get(), fontName.as_ptr(), pointSize, font) }
     }
-    unsafe fn RemapShader(&self, shaderName: *const c_char, newShaderName: *const c_char, timeOffset: *const c_char) {
-        R_RemapShader(R.get(), shaderName, newShaderName, timeOffset)
+    fn RemapShader(&self, shaderName: &CStr, newShaderName: &CStr, timeOffset: Option<&CStr>) {
+        // SAFETY: NUL-terminated strings, the last may be null
+        unsafe {
+            R_RemapShader(R.get(), shaderName.as_ptr(), newShaderName.as_ptr(), timeOffset.map_or(null(), |t| t.as_ptr()))
+        }
     }
-    unsafe fn GetEntityToken(&self, buffer: *mut c_char, size: c_int) -> qboolean {
-        R_GetEntityToken(R.get(), buffer, size)
+    fn GetEntityToken(&self, buffer: &mut [c_char]) -> qboolean {
+        // SAFETY: the slice gives the pointer and the size together
+        unsafe { R_GetEntityToken(R.get(), buffer.as_mut_ptr(), buffer.len() as c_int) }
     }
-    unsafe fn inPVS(&self, p1: *const vec_t, p2: *const vec_t) -> qboolean {
-        R_inPVS(R.get(), p1, p2)
+    fn inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> qboolean {
+        // SAFETY: both are valid vectors
+        unsafe { R_inPVS(R.get(), p1.as_ptr(), p2.as_ptr()) }
     }
-    unsafe fn UploadCinematic(
+    fn UploadCinematic(
         &self,
         w: c_int,
         h: c_int,
         cols: c_int,
         rows: c_int,
-        data: *const byte,
+        data: &[byte],
         client: c_int,
         dirty: qboolean,
     ) {
-        // shared: see RE_UploadCinematic
-        RE_UploadCinematic(&*R.as_ptr(), w, h, cols, rows, data, client, dirty)
+        // SAFETY: shared: see RE_UploadCinematic; data is the frame's pixels
+        unsafe { RE_UploadCinematic(&*R.as_ptr(), w, h, cols, rows, data.as_ptr(), client, dirty) }
     }
 }
 

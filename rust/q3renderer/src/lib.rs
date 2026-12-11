@@ -71,4 +71,4 @@ pub(crate) mod tr_surface;
 pub(crate) mod tr_world;
 
 /// tr_main.c's `ri`: the engine's refimport_t (q3sdl prints and errors through it)
-pub use tr_main::ri;
+pub use tr_main::{ri, rim, RiRaw};

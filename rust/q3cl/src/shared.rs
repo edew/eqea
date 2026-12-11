@@ -208,3 +208,30 @@ pub unsafe fn strcpy_bounded(dest: *mut c_char, src: *const c_char, size: usize)
 pub unsafe fn cv<'a>(c: *mut cvar_t) -> &'a cvar_t {
     &*c
 }
+
+/// The traps hand the renderer raw guest/engine pointers: these views of
+/// them, for RefExport's reference arguments. The pointer must be valid.
+pub unsafe fn aref<'a, T, U>(p: *const U) -> &'a T {
+    &*(p as *const T)
+}
+
+pub unsafe fn amut<'a, T, U>(p: *mut U) -> &'a mut T {
+    &mut *(p as *mut T)
+}
+
+pub unsafe fn acstr<'a>(p: *const c_char) -> &'a std::ffi::CStr {
+    std::ffi::CStr::from_ptr(p)
+}
+
+pub unsafe fn aslice<'a, T, U>(p: *const U, n: usize) -> &'a [T] {
+    std::slice::from_raw_parts(p as *const T, n)
+}
+
+pub unsafe fn amslice<'a, T, U>(p: *mut U, n: usize) -> &'a mut [T] {
+    std::slice::from_raw_parts_mut(p as *mut T, n)
+}
+
+/// a colour argument: null for "white"
+pub unsafe fn acol<'a>(p: *const f32) -> Option<&'a vec4_t> {
+    (p as *const vec4_t).as_ref()
+}

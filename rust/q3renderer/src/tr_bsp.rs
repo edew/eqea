@@ -1818,7 +1818,7 @@ pub(crate) unsafe fn RE_LoadWorldMap(r: &mut Renderer, name: *const c_char) {
     r.tr.worldMapLoaded = qtrue;
 
     // load it
-    let len = ri!(FS_ReadFile(name, addr_of_mut!(buffer) as *mut *mut c_void));
+    let len = ri!(FS_ReadFile(std::ffi::CStr::from_ptr(name), addr_of_mut!(buffer) as *mut *mut c_void));
     if buffer.is_null() {
         ri_error!(ERR_DROP, "RE_LoadWorldMap: %s not found", name);
     }

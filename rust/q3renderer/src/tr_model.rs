@@ -142,7 +142,7 @@ pub(crate) unsafe fn RE_RegisterModel(r: &mut Renderer, name: *const c_char) -> 
                 strcat(filename.as_mut_ptr(), namebuf.as_ptr());
             }
 
-            let len = ri!(FS_ReadFile(filename.as_ptr(), &mut buf));
+            let len = ri!(FS_ReadFile(std::ffi::CStr::from_ptr(filename.as_ptr()), &mut buf));
             if buf.is_null() {
                 lod -= 1;
                 continue;

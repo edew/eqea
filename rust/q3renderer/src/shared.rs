@@ -92,7 +92,7 @@ macro_rules! ri_error {
 pub unsafe fn ri_printf_fmt(level: c_int, f: q3shared::Fmt) {
     let mut msg = [0 as c_char; 4096];
     f(msg.as_mut_ptr(), msg.len());
-    crate::tr_main::ri().Printf(level, msg.as_ptr());
+    crate::tr_main::rim().Printf(level, std::ffi::CStr::from_ptr(msg.as_ptr()));
 }
 
 /// ri_error!'s formatting: into a MAXPRINTMSG (4096) buffer, as the
@@ -100,7 +100,7 @@ pub unsafe fn ri_printf_fmt(level: c_int, f: q3shared::Fmt) {
 pub unsafe fn ri_error_fmt(level: c_int, f: q3shared::Fmt) -> ! {
     let mut msg = [0 as c_char; 4096];
     f(msg.as_mut_ptr(), msg.len());
-    crate::tr_main::ri().Error(level, msg.as_ptr());
+    crate::tr_main::rim().Error(level, std::ffi::CStr::from_ptr(msg.as_ptr()));
     std::process::abort()
 }
 
@@ -108,7 +108,7 @@ pub unsafe fn ri_error_fmt(level: c_int, f: q3shared::Fmt) -> ! {
 #[macro_export]
 macro_rules! ri {
     ($f:ident ( $($a:expr),* $(,)? )) => {
-        $crate::tr_main::ri().$f($($a),*)
+        $crate::tr_main::rim().$f($($a),*)
     };
 }
 

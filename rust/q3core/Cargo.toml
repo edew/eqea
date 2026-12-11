@@ -1,0 +1,13 @@
+[package]
+name = "q3core"
+version = "0.1.0"
+description = "The irreducible unsafe under the safe-Rust crates: a few audited primitives (Global, Slot, zeroed data, libc, cvar pointers)"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+q3types = { path = "../q3types" }

@@ -10,5 +10,6 @@ publish = false
 path = "src/lib.rs"
 
 [dependencies]
+q3core = { path = "../q3core" }
 q3types = { path = "../q3types" }
 

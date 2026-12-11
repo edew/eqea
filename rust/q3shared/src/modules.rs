@@ -19,53 +19,11 @@
 #![allow(non_snake_case, clippy::too_many_arguments, clippy::missing_safety_doc)]
 
 use std::ffi::{c_char, c_int, c_long, c_ulong, CStr};
-use std::sync::atomic::{AtomicPtr, Ordering};
 
 use crate::error::ComResult;
 use q3types::*;
 
-/// Where a module keeps the imports the engine gave it: one `&'static dyn`
-/// trait object, set at VM_Create, read at every call. `T` is the trait
-/// (`dyn GameImports`); the engine hands over a `&'static &'static dyn`,
-/// so that the slot is one atomic pointer.
-pub struct Slot<T: ?Sized + 'static>(AtomicPtr<&'static T>);
-
-impl<T: ?Sized + 'static> Slot<T> {
-    pub const fn new() -> Self {
-        Slot(AtomicPtr::new(std::ptr::null_mut()))
-    }
-
-    pub fn set(&self, v: &'static &'static T) {
-        self.0.store(v as *const &'static T as *mut &'static T, Ordering::Release);
-    }
-
-    /// The imports. Aborts before [`Slot::set`] (the C jumped to address
-    /// -1: a module calls the engine only once VM_Create has set them).
-    #[inline(always)]
-    pub fn get(&self) -> &'static T {
-        let p = self.0.load(Ordering::Acquire);
-        if p.is_null() {
-            std::process::abort();
-        }
-        // SAFETY: only set stores, and it stores a &'static &'static T
-        unsafe { *p }
-    }
-}
-
-impl<T: ?Sized + 'static> Slot<T> {
-    /// The value, if [`Slot::set`] has run
-    #[inline(always)]
-    pub fn try_get(&self) -> Option<&'static T> {
-        // SAFETY: only set stores, and it stores a &'static &'static T
-        unsafe { self.0.load(Ordering::Acquire).as_ref().copied() }
-    }
-}
-
-impl<T: ?Sized + 'static> Default for Slot<T> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+pub use q3core::global::Slot;
 
 /// What the game module (qagame) calls in the server: g_public.h's
 /// gameImport_t, under the trap_ functions' names. A pointer the C passes

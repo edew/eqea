@@ -8,23 +8,11 @@
 //! bg_public.h is not here: it differs between baseq3 and Team Arena
 //! (MISSIONPACK), so its types stay in q3bg.
 #![no_std]
+#![forbid(unsafe_code)]
 #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code, unused_imports)]
 #![allow(clippy::all)]
 
-/// `impl Default` as the all-zero value, as C's `memset(&x, 0, sizeof x)`.
-/// Used only on plain-data `repr(C)` types (integers, floats, raw pointers,
-/// `Option<fn>`, unions and arrays of them), for which all-zero is valid.
-macro_rules! zeroed_default {
-    ($t:ty) => {
-        impl Default for $t {
-            fn default() -> Self {
-                // SAFETY: the type is plain data; the all-zero bit pattern is a valid value.
-                unsafe { ::core::mem::zeroed() }
-            }
-        }
-    };
-}
-pub(crate) use zeroed_default;
+pub(crate) use q3zero::zeroed_default;
 
 pub mod aasfile_h;
 pub mod bg_public_h;

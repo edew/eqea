@@ -267,7 +267,7 @@ pub(crate) unsafe fn RE_BeginFrame(r: &mut Renderer, _stereoFrame: stereoFrame_t
     if r_measureOverdraw.get().integer() != 0 {
         if r_shadows.get().integer() == 2 {
             ri_printf!(PRINT_ALL, "Warning: stencil shadows and overdraw measurement are mutually exclusive\n");
-            ri!(Cvar_Set(cs!("r_measureOverdraw"), cs!("0")));
+            ri!(Cvar_Set(c"r_measureOverdraw", Some(c"0")));
             r_measureOverdraw.get().set_modified(false);
         } else {
             R_SyncRenderThread(r);
