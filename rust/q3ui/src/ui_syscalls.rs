@@ -38,54 +38,8 @@ fn imports() -> &'static dyn UiImports {
 
 // ---- turning the module's C-style data into the trap layer's types ----
 
-/// The NUL-terminated string at the start of a char array (to its first
-/// NUL). Panics on an unterminated array, which the C would read past.
-pub fn cstr(a: &[c_char]) -> &CStr {
-    // SAFETY: c_char and u8 have the same size and alignment
-    let b = unsafe { std::slice::from_raw_parts(a.as_ptr() as *const u8, a.len()) };
-    match CStr::from_bytes_until_nul(b) {
-        Ok(s) => s,
-        Err(_) => panic!("unterminated string"),
-    }
-}
-
-/// The C string at p.
-///
-/// # Safety
-/// p is non-null and points to a NUL-terminated string that outlives 'a.
-pub unsafe fn cstr_ptr<'a>(p: *const c_char) -> &'a CStr {
-    CStr::from_ptr(p)
-}
-
-/// The out-buffer of n chars at p.
-///
-/// # Safety
-/// p is non-null and points to n writable chars that outlive 'a.
-pub unsafe fn cbuf<'a>(p: *mut c_char, n: c_int) -> &'a mut [c_char] {
-    std::slice::from_raw_parts_mut(p, n as usize)
-}
-
-/// A char array's bytes (for trap_FS_Read/trap_FS_Write).
-pub fn cbytes_mut(a: &mut [c_char]) -> &mut [u8] {
-    // SAFETY: c_char and u8 have the same size and alignment
-    unsafe { std::slice::from_raw_parts_mut(a.as_mut_ptr() as *mut u8, a.len()) }
-}
-
-/// A plain-data value's bytes (for trap_FS_Read/trap_FS_Write).
-///
-/// # Safety
-/// Every byte pattern is a valid T (ints, floats and arrays of them).
-pub unsafe fn pod_bytes_mut<T>(t: &mut T) -> &mut [u8] {
-    std::slice::from_raw_parts_mut(t as *mut T as *mut u8, size_of::<T>())
-}
-
-/// The vec4_t at p, None for NULL (trap_R_SetColor's colours).
-///
-/// # Safety
-/// p is NULL or points to 4 floats that outlive 'a.
-pub unsafe fn v4<'a>(p: *const f32) -> Option<&'a vec4_t> {
-    (p as *const vec4_t).as_ref()
-}
+/// A char array's bytes (for trap_FS_Read/trap_FS_Write)
+pub use q3shared::q_str::bytes_mut as cbytes_mut;
 
 pub fn trap_Print(string: &CStr) {
     imports().Print(string).or_raise()
@@ -395,10 +349,9 @@ pub fn trap_PC_ReadToken(handle: c_int, pc_token: &mut pc_token_t) -> c_int {
     imports().PC_ReadToken(handle, pc_token).or_raise()
 }
 
-/// # Safety
-/// filename has room for the engine's file name (MAX_QPATH chars).
-pub unsafe fn trap_PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: &mut c_int) -> c_int {
-    imports().PC_SourceFileAndLine(handle, std::slice::from_raw_parts_mut(filename, MAX_QPATH as usize), line).or_raise()
+/// `filename`: room for the engine's file name (the C's MAX_QPATH chars)
+pub fn trap_PC_SourceFileAndLine(handle: c_int, filename: &mut [c_char], line: &mut c_int) -> c_int {
+    imports().PC_SourceFileAndLine(handle, filename, line).or_raise()
 }
 
 // also the display context's stopBackgroundTrack
@@ -452,64 +405,4 @@ pub fn trap_VerifyCDKey(key: &CStr, chksum: Option<&CStr>) -> bool {
 
 pub fn trap_SetPbClStatus(status: c_int) {
     imports().SetPbClStatus(status).or_raise()
-}
-
-/// The display context's (ui_shared_h.rs) C-ABI callbacks that take
-/// pointers or qboolean, under the C's names (the lockstep test compares
-/// the display context's function pointers by name). ui_shared passes them
-/// valid strings and buffers, as the C does.
-pub mod dc {
-    use super::*;
-
-    pub unsafe fn trap_R_RegisterShaderNoMip(name: *const c_char) -> qhandle_t {
-        super::trap_R_RegisterShaderNoMip(cstr_ptr(name))
-    }
-    pub unsafe fn trap_R_RegisterModel(name: *const c_char) -> qhandle_t {
-        super::trap_R_RegisterModel(cstr_ptr(name))
-    }
-    pub unsafe fn trap_R_ModelBounds(model: clipHandle_t, mins: *mut vec_t, maxs: *mut vec_t) {
-        super::trap_R_ModelBounds(model, &mut *(mins as *mut vec3_t), &mut *(maxs as *mut vec3_t))
-    }
-    pub unsafe fn trap_R_AddRefEntityToScene(re: *const refEntity_t) {
-        super::trap_R_AddRefEntityToScene(&*re)
-    }
-    pub unsafe fn trap_R_RenderScene(fd: *const refdef_t) {
-        super::trap_R_RenderScene(&*fd)
-    }
-    pub unsafe fn trap_R_RegisterFont(fontName: *const c_char, pointSize: c_int, font: *mut fontInfo_t) {
-        super::trap_R_RegisterFont(cstr_ptr(fontName), pointSize, &mut *font)
-    }
-    pub unsafe fn trap_Cvar_Set(var_name: *const c_char, value: *const c_char) {
-        super::trap_Cvar_Set(cstr_ptr(var_name), cstr_ptr(value))
-    }
-    pub unsafe fn trap_Cvar_VariableStringBuffer(var_name: *const c_char, buffer: *mut c_char, bufsize: c_int) {
-        super::trap_Cvar_VariableStringBuffer(cstr_ptr(var_name), cbuf(buffer, bufsize))
-    }
-    pub unsafe fn trap_Cvar_VariableValue(var_name: *const c_char) -> f32 {
-        super::trap_Cvar_VariableValue(cstr_ptr(var_name))
-    }
-    pub unsafe fn trap_Key_SetOverstrikeMode(state: qboolean) {
-        super::trap_Key_SetOverstrikeMode(state != 0)
-    }
-    pub unsafe fn trap_Key_GetOverstrikeMode() -> qboolean {
-        super::trap_Key_GetOverstrikeMode() as qboolean
-    }
-    pub unsafe fn trap_Key_SetBinding(keynum: c_int, binding: *const c_char) {
-        super::trap_Key_SetBinding(keynum, cstr_ptr(binding))
-    }
-    pub unsafe fn trap_Key_GetBindingBuf(keynum: c_int, buf: *mut c_char, buflen: c_int) {
-        super::trap_Key_GetBindingBuf(keynum, cbuf(buf, buflen))
-    }
-    pub unsafe fn trap_Key_KeynumToStringBuf(keynum: c_int, buf: *mut c_char, buflen: c_int) {
-        super::trap_Key_KeynumToStringBuf(keynum, cbuf(buf, buflen))
-    }
-    pub unsafe fn trap_Cmd_ExecuteText(exec_when: c_int, text: *const c_char) {
-        super::trap_Cmd_ExecuteText(exec_when, cstr_ptr(text))
-    }
-    pub unsafe fn trap_S_RegisterSound(sample: *const c_char, compressed: qboolean) -> sfxHandle_t {
-        super::trap_S_RegisterSound(cstr_ptr(sample), compressed != 0)
-    }
-    pub unsafe fn trap_S_StartBackgroundTrack(intro: *const c_char, loop_: *const c_char) {
-        super::trap_S_StartBackgroundTrack(cstr_ptr(intro), cstr_ptr(loop_))
-    }
 }

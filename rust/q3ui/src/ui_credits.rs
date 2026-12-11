@@ -10,13 +10,15 @@ use super::*;
 pub struct creditsmenu_t {
     pub menu: menuframework_s,
 }
+q3zero::zeroable!(creditsmenu_t);
+menu_items! { creditsmenu_t {  } }
 
 /*
 =================
 UI_CreditMenu_Key
 =================
 */
-fn UI_CreditMenu_Key(_ui: &mut Ui, key: c_int) -> sfxHandle_t {
+fn UI_CreditMenu_Key(_ui: &mut Ui, _m: &mut dyn MenuItems, key: c_int) -> sfxHandle_t {
     if key & K_CHAR_FLAG != 0 {
         return 0;
     }
@@ -30,76 +32,76 @@ fn UI_CreditMenu_Key(_ui: &mut Ui, key: c_int) -> sfxHandle_t {
 UI_CreditMenu_Draw
 ===============
 */
-unsafe fn UI_CreditMenu_Draw(ui: &mut Ui) {
+fn UI_CreditMenu_Draw(ui: &mut Ui, _m: &mut dyn MenuItems) {
     let mut y: c_int;
     // y += k * PROP_HEIGHT * PROP_SMALL_SIZE_SCALE, the product folded
     let adv = |y: c_int, k: f64| c_ftoi(y as f32 + (k * PROP_HEIGHT as f64 * PROP_SMALL_SIZE_SCALE) as f32);
-    let mut line = |y: c_int, s: *const c_char| {
-        UI_DrawProportionalString(ui, 320, y, s, UI_CENTER | UI_SMALLFONT, color_white.as_ptr().cast_mut())
+    let mut line = |y: c_int, s: &CStr| {
+        UI_DrawProportionalString(ui, 320, y, s, UI_CENTER | UI_SMALLFONT, &color_white)
     };
 
     y = 12;
-    line(y, c!("id Software is:"));
+    line(y, c"id Software is:");
 
     y = adv(y, 1.42);
-    line(y, c!("Programming"));
+    line(y, c"Programming");
     y = adv(y, 1.0);
-    line(y, c!("John Carmack, Robert A. Duffy, Jim Dose'"));
+    line(y, c"John Carmack, Robert A. Duffy, Jim Dose'");
 
     y = adv(y, 1.42);
-    line(y, c!("Art"));
+    line(y, c"Art");
     y = adv(y, 1.0);
-    line(y, c!("Adrian Carmack, Kevin Cloud,"));
+    line(y, c"Adrian Carmack, Kevin Cloud,");
     y = adv(y, 1.0);
-    line(y, c!("Kenneth Scott, Seneca Menard, Fred Nilsson"));
+    line(y, c"Kenneth Scott, Seneca Menard, Fred Nilsson");
 
     y = adv(y, 1.42);
-    line(y, c!("Game Designer"));
+    line(y, c"Game Designer");
     y = adv(y, 1.0);
-    line(y, c!("Graeme Devine"));
+    line(y, c"Graeme Devine");
 
     y = adv(y, 1.42);
-    line(y, c!("Level Design"));
+    line(y, c"Level Design");
     y = adv(y, 1.0);
-    line(y, c!("Tim Willits, Christian Antkow, Paul Jaquays"));
+    line(y, c"Tim Willits, Christian Antkow, Paul Jaquays");
 
     y = adv(y, 1.42);
-    line(y, c!("CEO"));
+    line(y, c"CEO");
     y = adv(y, 1.0);
-    line(y, c!("Todd Hollenshead"));
+    line(y, c"Todd Hollenshead");
 
     y = adv(y, 1.42);
-    line(y, c!("Director of Business Development"));
+    line(y, c"Director of Business Development");
     y = adv(y, 1.0);
-    line(y, c!("Marty Stratton"));
+    line(y, c"Marty Stratton");
 
     y = adv(y, 1.42);
-    line(y, c!("Biz Assist and id Mom"));
+    line(y, c"Biz Assist and id Mom");
     y = adv(y, 1.0);
-    line(y, c!("Donna Jackson"));
+    line(y, c"Donna Jackson");
 
     y = adv(y, 1.42);
-    line(y, c!("Development Assistance"));
+    line(y, c"Development Assistance");
     y = adv(y, 1.0);
-    line(y, c!("Eric Webb"));
+    line(y, c"Eric Webb");
 
     y = adv(y, 1.35);
     UI_DrawString(
         ui,
         320,
         y,
-        c!("To order: 1-800-idgames     www.quake3arena.com     www.idsoftware.com"),
+        c"To order: 1-800-idgames     www.quake3arena.com     www.idsoftware.com",
         UI_CENTER | UI_SMALLFONT,
-        color_red.as_ptr().cast_mut(),
+        &color_red,
     );
     y += SMALLCHAR_HEIGHT;
     UI_DrawString(
         ui,
         320,
         y,
-        c!("Quake III Arena(c) 1999-2000, Id Software, Inc.  All Rights Reserved"),
+        c"Quake III Arena(c) 1999-2000, Id Software, Inc.  All Rights Reserved",
         UI_CENTER | UI_SMALLFONT,
-        color_red.as_ptr().cast_mut(),
+        &color_red,
     );
 }
 
@@ -108,12 +110,11 @@ unsafe fn UI_CreditMenu_Draw(ui: &mut Ui) {
 UI_CreditMenu
 ===============
 */
-pub unsafe fn UI_CreditMenu(ui: &mut Ui) {
-    let mut s_credits_box: Box<creditsmenu_t> = Box::<creditsmenu_t>::new_zeroed().assume_init();
-    let s_credits: *mut creditsmenu_t = &mut *s_credits_box;
+pub fn UI_CreditMenu(ui: &mut Ui) {
+    let mut s_credits_box: Box<creditsmenu_t> = Box::new(q3zero::zeroed());
 
-    (*s_credits).menu.draw = Some(UI_CreditMenu_Draw);
-    (*s_credits).menu.key = Some(UI_CreditMenu_Key);
-    (*s_credits).menu.fullscreen = qtrue;
+    s_credits_box.menu.draw = Some(UI_CreditMenu_Draw);
+    s_credits_box.menu.key = Some(UI_CreditMenu_Key);
+    s_credits_box.menu.fullscreen = qtrue;
     UI_PushMenu(ui, Menu::from(s_credits_box));
 }

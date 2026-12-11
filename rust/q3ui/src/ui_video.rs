@@ -13,23 +13,15 @@ DRIVER INFORMATION MENU
 =======================================================================
 */
 
-const DRIVERINFO_FRAMEL: *const c_char = c!("menu/art/frame2_l");
-const DRIVERINFO_FRAMER: *const c_char = c!("menu/art/frame1_r");
-const DRIVERINFO_BACK0: *const c_char = c!("menu/art/back_0");
-const DRIVERINFO_BACK1: *const c_char = c!("menu/art/back_1");
+const DRIVERINFO_FRAMEL: &CStr = c"menu/art/frame2_l";
+const DRIVERINFO_FRAMER: &CStr = c"menu/art/frame1_r";
+const DRIVERINFO_BACK0: &CStr = c"menu/art/back_0";
+const DRIVERINFO_BACK1: &CStr = c"menu/art/back_1";
 
-#[used]
-static driverinfo_artlist: Table<[*mut c_char; 5]> = Table([
-    DRIVERINFO_FRAMEL as *mut c_char,
-    DRIVERINFO_FRAMER as *mut c_char,
-    DRIVERINFO_BACK0 as *mut c_char,
-    DRIVERINFO_BACK1 as *mut c_char,
-    null_mut(),
-]);
+static driverinfo_artlist: [&CStr; 4] = [DRIVERINFO_FRAMEL, DRIVERINFO_FRAMER, DRIVERINFO_BACK0, DRIVERINFO_BACK1];
 
 const ID_DRIVERINFOBACK: c_int = 100;
 
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct driverinfo_t {
     pub menu: menuframework_s,
@@ -38,8 +30,18 @@ pub struct driverinfo_t {
     framel: menubitmap_s,
     framer: menubitmap_s,
     stringbuff: [c_char; 1024],
-    strings: [*mut c_char; 64],
+    /// the offsets of the extension strings in stringbuff
+    strings: [usize; 64],
     numstrings: c_int,
+}
+q3zero::zeroable!(driverinfo_t);
+menu_items! { driverinfo_t { banner: Text, back: Bitmap, framel: Bitmap, framer: Bitmap } }
+
+impl driverinfo_t {
+    /// extension string i
+    fn string(&self, i: usize) -> &CStr {
+        cstr(&self.stringbuff[self.strings[i]..])
+    }
 }
 
 /*
@@ -47,12 +49,12 @@ pub struct driverinfo_t {
 DriverInfo_Event
 =================
 */
-unsafe fn DriverInfo_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+fn DriverInfo_Event(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
 
-    if (*(ptr as *mut menucommon_s)).id == ID_DRIVERINFOBACK {
+    if m.common(id).id == ID_DRIVERINFOBACK {
         UI_PopMenu(ui);
     }
 }
@@ -62,26 +64,25 @@ unsafe fn DriverInfo_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 DriverInfo_MenuDraw
 =================
 */
-unsafe fn DriverInfo_MenuDraw(ui: &mut Ui) {
-    let s_driverinfo: *mut driverinfo_t = ui.menu::<driverinfo_t>();
-    let d = &mut *addr_of_mut!((*s_driverinfo));
-    let g = &*addr_of!(ui.uis.glconfig);
-    let normal = text_color_normal.as_ptr().cast_mut();
+fn DriverInfo_MenuDraw(ui: &mut Ui, m: &mut dyn MenuItems) {
+    let g = ui.uis.glconfig;
+    let normal = &text_color_normal;
 
-    Menu_Draw(ui, &mut d.menu);
+    Menu_Draw(ui, m);
+    let d = m.state::<driverinfo_t>();
 
-    UI_DrawString(ui, 320, 80, c!("VENDOR"), UI_CENTER | UI_SMALLFONT, color_red.as_ptr().cast_mut());
-    UI_DrawString(ui, 320, 152, c!("PIXELFORMAT"), UI_CENTER | UI_SMALLFONT, color_red.as_ptr().cast_mut());
-    UI_DrawString(ui, 320, 192, c!("EXTENSIONS"), UI_CENTER | UI_SMALLFONT, color_red.as_ptr().cast_mut());
+    UI_DrawString(ui, 320, 80, c"VENDOR", UI_CENTER | UI_SMALLFONT, &color_red);
+    UI_DrawString(ui, 320, 152, c"PIXELFORMAT", UI_CENTER | UI_SMALLFONT, &color_red);
+    UI_DrawString(ui, 320, 192, c"EXTENSIONS", UI_CENTER | UI_SMALLFONT, &color_red);
 
-    UI_DrawString(ui, 320, 80 + 16, g.vendor_string.as_ptr(), UI_CENTER | UI_SMALLFONT, normal);
-    UI_DrawString(ui, 320, 96 + 16, g.version_string.as_ptr(), UI_CENTER | UI_SMALLFONT, normal);
-    UI_DrawString(ui, 320, 112 + 16, g.renderer_string.as_ptr(), UI_CENTER | UI_SMALLFONT, normal);
+    UI_DrawString(ui, 320, 80 + 16, cstr(&g.vendor_string), UI_CENTER | UI_SMALLFONT, normal);
+    UI_DrawString(ui, 320, 96 + 16, cstr(&g.version_string), UI_CENTER | UI_SMALLFONT, normal);
+    UI_DrawString(ui, 320, 112 + 16, cstr(&g.renderer_string), UI_CENTER | UI_SMALLFONT, normal);
     UI_DrawString(
         ui,
         320,
         152 + 16,
-        va!(c!("color(%d-bits) Z(%d-bits) stencil(%d-bits)"), g.colorBits, g.depthBits, g.stencilBits,),
+        &va!(c"color(%d-bits) Z(%d-bits) stencil(%d-bits)", g.colorBits, g.depthBits, g.stencilBits,),
         UI_CENTER | UI_SMALLFONT,
         normal,
     );
@@ -89,13 +90,13 @@ unsafe fn DriverInfo_MenuDraw(ui: &mut Ui) {
     // double column
     let mut y = 192 + 16;
     for i in 0..(d.numstrings / 2) as usize {
-        UI_DrawString(ui, 320 - 4, y, d.strings[i * 2], UI_RIGHT | UI_SMALLFONT, normal);
-        UI_DrawString(ui, 320 + 4, y, d.strings[i * 2 + 1], UI_LEFT | UI_SMALLFONT, normal);
+        UI_DrawString(ui, 320 - 4, y, d.string(i * 2), UI_RIGHT | UI_SMALLFONT, normal);
+        UI_DrawString(ui, 320 + 4, y, d.string(i * 2 + 1), UI_LEFT | UI_SMALLFONT, normal);
         y += SMALLCHAR_HEIGHT;
     }
 
     if d.numstrings & 1 != 0 {
-        UI_DrawString(ui, 320, y, d.strings[(d.numstrings - 1) as usize], UI_CENTER | UI_SMALLFONT, normal);
+        UI_DrawString(ui, 320, y, d.string((d.numstrings - 1) as usize), UI_CENTER | UI_SMALLFONT, normal);
     }
 }
 
@@ -104,15 +105,10 @@ unsafe fn DriverInfo_MenuDraw(ui: &mut Ui) {
 DriverInfo_Cache
 =================
 */
-pub unsafe fn DriverInfo_Cache() {
+pub fn DriverInfo_Cache(_ui: &mut Ui) {
     // touch all our pics
-    let mut i = 0;
-    loop {
-        if driverinfo_artlist[i].is_null() {
-            break;
-        }
-        trap_R_RegisterShaderNoMip(cstr_ptr(driverinfo_artlist[i]));
-        i += 1;
+    for art in &driverinfo_artlist {
+        trap_R_RegisterShaderNoMip(art);
     }
 }
 
@@ -121,13 +117,12 @@ pub unsafe fn DriverInfo_Cache() {
 UI_DriverInfo_Menu
 =================
 */
-unsafe fn UI_DriverInfo_Menu(ui: &mut Ui) {
+fn UI_DriverInfo_Menu(ui: &mut Ui) {
     // zero set all our globals
-    let mut s_driverinfo_box: Box<driverinfo_t> = Box::<driverinfo_t>::new_zeroed().assume_init();
-    let s_driverinfo: *mut driverinfo_t = &mut *s_driverinfo_box;
-    let d = &mut *addr_of_mut!((*s_driverinfo));
+    let mut s_driverinfo: Box<driverinfo_t> = Box::new(q3zero::zeroed());
+    let d = &mut *s_driverinfo;
 
-    DriverInfo_Cache();
+    DriverInfo_Cache(ui);
 
     d.menu.fullscreen = qtrue;
     d.menu.draw = Some(DriverInfo_MenuDraw);
@@ -135,12 +130,12 @@ unsafe fn UI_DriverInfo_Menu(ui: &mut Ui) {
     d.banner.generic.type_ = MTYPE_BTEXT;
     d.banner.generic.x = 320;
     d.banner.generic.y = 16;
-    d.banner.string = c!("DRIVER INFO") as *mut c_char;
-    d.banner.color = color_white.as_ptr().cast_mut();
+    d.banner.string = ItemStr::Static(c"DRIVER INFO");
+    d.banner.color = Some(&color_white);
     d.banner.style = UI_CENTER;
 
     d.framel.generic.type_ = MTYPE_BITMAP;
-    d.framel.generic.name = DRIVERINFO_FRAMEL as *mut c_char;
+    d.framel.generic.name = ItemStr::Static(DRIVERINFO_FRAMEL);
     d.framel.generic.flags = QMF_INACTIVE;
     d.framel.generic.x = 0;
     d.framel.generic.y = 78;
@@ -148,7 +143,7 @@ unsafe fn UI_DriverInfo_Menu(ui: &mut Ui) {
     d.framel.height = 329;
 
     d.framer.generic.type_ = MTYPE_BITMAP;
-    d.framer.generic.name = DRIVERINFO_FRAMER as *mut c_char;
+    d.framer.generic.name = ItemStr::Static(DRIVERINFO_FRAMER);
     d.framer.generic.flags = QMF_INACTIVE;
     d.framer.generic.x = 376;
     d.framer.generic.y = 76;
@@ -156,7 +151,7 @@ unsafe fn UI_DriverInfo_Menu(ui: &mut Ui) {
     d.framer.height = 334;
 
     d.back.generic.type_ = MTYPE_BITMAP;
-    d.back.generic.name = DRIVERINFO_BACK0 as *mut c_char;
+    d.back.generic.name = ItemStr::Static(DRIVERINFO_BACK0);
     d.back.generic.flags = QMF_LEFT_JUSTIFY | QMF_PULSEIFFOCUS;
     d.back.generic.callback = Some(DriverInfo_Event);
     d.back.generic.id = ID_DRIVERINFOBACK;
@@ -164,48 +159,49 @@ unsafe fn UI_DriverInfo_Menu(ui: &mut Ui) {
     d.back.generic.y = 480 - 64;
     d.back.width = 128;
     d.back.height = 64;
-    d.back.focuspic = DRIVERINFO_BACK1 as *mut c_char;
+    d.back.focuspic = Some(DRIVERINFO_BACK1);
 
     // TTimo: overflow with particularly long GL extensions (such as the gf3)
     // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=399
     // NOTE: could have pushed the size of stringbuff, but the list is already out of the screen
     // (no matter what your resolution)
-    Q_strncpyz(d.stringbuff.as_mut_ptr(), ui.uis.glconfig.extensions_string.as_ptr(), 1024);
+    Q_strncpyz(&mut d.stringbuff, cstr(&ui.uis.glconfig.extensions_string));
 
     // build null terminated extension strings
-    let mut eptr = d.stringbuff.as_mut_ptr();
-    while d.numstrings < 40 && *eptr != 0 {
-        while *eptr != 0 && *eptr == b' ' as c_char {
-            *eptr = 0;
-            eptr = eptr.add(1);
+    let mut eptr = 0usize;
+    while d.numstrings < 40 && d.stringbuff[eptr] != 0 {
+        while d.stringbuff[eptr] != 0 && d.stringbuff[eptr] == b' ' as c_char {
+            d.stringbuff[eptr] = 0;
+            eptr += 1;
         }
 
         // track start of valid string
-        if *eptr != 0 && *eptr != b' ' as c_char {
+        if d.stringbuff[eptr] != 0 && d.stringbuff[eptr] != b' ' as c_char {
             d.strings[d.numstrings as usize] = eptr;
             d.numstrings += 1;
         }
 
-        while *eptr != 0 && *eptr != b' ' as c_char {
-            eptr = eptr.add(1);
+        while d.stringbuff[eptr] != 0 && d.stringbuff[eptr] != b' ' as c_char {
+            eptr += 1;
         }
     }
 
     // safety length strings for display
     for i in 0..d.numstrings as usize {
-        let len = strlen(d.strings[i]);
+        let start = d.strings[i];
+        let len = d.string(i).count_bytes();
         if len > 32 {
-            *d.strings[i].add(len - 1) = b'>' as c_char;
-            *d.strings[i].add(len) = 0;
+            d.stringbuff[start + len - 1] = b'>' as c_char;
+            d.stringbuff[start + len] = 0;
         }
     }
 
-    Menu_AddItem(&mut d.menu, addr_of_mut!(d.banner) as *mut c_void);
-    Menu_AddItem(&mut d.menu, addr_of_mut!(d.framel) as *mut c_void);
-    Menu_AddItem(&mut d.menu, addr_of_mut!(d.framer) as *mut c_void);
-    Menu_AddItem(&mut d.menu, addr_of_mut!(d.back) as *mut c_void);
+    Menu_AddItem(d, driverinfo_t::banner);
+    Menu_AddItem(d, driverinfo_t::framel);
+    Menu_AddItem(d, driverinfo_t::framer);
+    Menu_AddItem(d, driverinfo_t::back);
 
-    UI_PushMenu(ui, Menu::from(s_driverinfo_box));
+    UI_PushMenu(ui, Menu::from(s_driverinfo));
 }
 
 /*
@@ -216,16 +212,21 @@ GRAPHICS OPTIONS MENU
 =======================================================================
 */
 
-const GRAPHICSOPTIONS_FRAMEL: *const c_char = c!("menu/art/frame2_l");
-const GRAPHICSOPTIONS_FRAMER: *const c_char = c!("menu/art/frame1_r");
-const GRAPHICSOPTIONS_BACK0: *const c_char = c!("menu/art/back_0");
-const GRAPHICSOPTIONS_BACK1: *const c_char = c!("menu/art/back_1");
-const GRAPHICSOPTIONS_ACCEPT0: *const c_char = c!("menu/art/accept_0");
-const GRAPHICSOPTIONS_ACCEPT1: *const c_char = c!("menu/art/accept_1");
+const GRAPHICSOPTIONS_FRAMEL: &CStr = c"menu/art/frame2_l";
+const GRAPHICSOPTIONS_FRAMER: &CStr = c"menu/art/frame1_r";
+const GRAPHICSOPTIONS_BACK0: &CStr = c"menu/art/back_0";
+const GRAPHICSOPTIONS_BACK1: &CStr = c"menu/art/back_1";
+const GRAPHICSOPTIONS_ACCEPT0: &CStr = c"menu/art/accept_0";
+const GRAPHICSOPTIONS_ACCEPT1: &CStr = c"menu/art/accept_1";
 
-#[used]
-static s_drivers: Table<[*const c_char; 3]> =
-    Table([OPENGL_DRIVER_NAME.as_ptr() as *const c_char, _3DFX_DRIVER_NAME.as_ptr() as *const c_char, null()]);
+const fn driver_name(name: &'static [u8]) -> &'static CStr {
+    match CStr::from_bytes_with_nul(name) {
+        Ok(c) => c,
+        Err(_) => panic!("a driver name without its NUL"),
+    }
+}
+
+static s_drivers: [&CStr; 2] = [driver_name(OPENGL_DRIVER_NAME), driver_name(_3DFX_DRIVER_NAME)];
 
 const ID_BACK2: c_int = 101;
 const ID_LIST: c_int = 103;
@@ -236,7 +237,6 @@ const ID_DISPLAY: c_int = 107;
 const ID_SOUND: c_int = 108;
 const ID_NETWORK: c_int = 109;
 
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct graphicsoptions_t {
     pub menu: menuframework_s,
@@ -269,8 +269,9 @@ pub struct graphicsoptions_t {
     /// s_ivo: the video options as the menu found them
     ivo: InitialVideoOptions_s,
 }
+q3zero::zeroable!(graphicsoptions_t);
+menu_items! { graphicsoptions_t { banner: Text, framel: Bitmap, framer: Bitmap, graphics: Text, display: Text, sound: Text, network: Text, list: List, mode: List, driver: List, tq: Slider, fs: List, lighting: List, allow_extensions: List, texturebits: List, colordepth: List, geometry: List, filter: List, driverinfo: Text, apply: Bitmap, back: Bitmap } }
 
-#[repr(C)]
 #[derive(Copy, Clone)]
 struct InitialVideoOptions_s {
     mode: c_int,
@@ -311,14 +312,13 @@ const fn ivo(
     }
 }
 
-#[used]
-static s_ivo_templates: Table<[InitialVideoOptions_s; 5]> = Table([
+static s_ivo_templates: [InitialVideoOptions_s; 5] = [
     ivo(4, qtrue, 2, 0, 2, 2, 1, 1, 0, qtrue), // JDC: this was tq 3
     ivo(3, qtrue, 2, 0, 0, 0, 1, 0, 0, qtrue),
     ivo(2, qtrue, 1, 0, 1, 0, 0, 0, 0, qtrue),
     ivo(2, qtrue, 1, 1, 1, 0, 0, 0, 0, qtrue),
     ivo(3, qtrue, 1, 0, 0, 0, 1, 0, 0, qtrue),
-]);
+];
 
 const NUM_IVO_TEMPLATES: c_int = 5;
 
@@ -327,9 +327,8 @@ const NUM_IVO_TEMPLATES: c_int = 5;
 GraphicsOptions_GetInitialVideo
 =================
 */
-unsafe fn GraphicsOptions_GetInitialVideo(s_graphicsoptions: *mut graphicsoptions_t) {
-    let g = &*addr_of!((*s_graphicsoptions));
-    let i = &mut *addr_of_mut!((*s_graphicsoptions).ivo);
+fn GraphicsOptions_GetInitialVideo(g: &mut graphicsoptions_t) {
+    let mut i = g.ivo;
     i.colordepth = g.colordepth.curvalue;
     i.driver = g.driver.curvalue;
     i.mode = g.mode.curvalue;
@@ -340,6 +339,7 @@ unsafe fn GraphicsOptions_GetInitialVideo(s_graphicsoptions: *mut graphicsoption
     i.geometry = g.geometry.curvalue;
     i.filter = g.filter.curvalue;
     i.texturebits = g.texturebits.curvalue;
+    g.ivo = i;
 }
 
 /*
@@ -347,9 +347,7 @@ unsafe fn GraphicsOptions_GetInitialVideo(s_graphicsoptions: *mut graphicsoption
 GraphicsOptions_CheckConfig
 =================
 */
-unsafe fn GraphicsOptions_CheckConfig(s_graphicsoptions: *mut graphicsoptions_t) {
-    let g = &mut *addr_of_mut!((*s_graphicsoptions));
-
+fn GraphicsOptions_CheckConfig(g: &mut graphicsoptions_t) {
     for i in 0..NUM_IVO_TEMPLATES {
         let t = &s_ivo_templates[i as usize];
         if t.colordepth != g.colordepth.curvalue {
@@ -389,9 +387,8 @@ unsafe fn GraphicsOptions_CheckConfig(s_graphicsoptions: *mut graphicsoptions_t)
 GraphicsOptions_UpdateMenuItems
 =================
 */
-unsafe fn GraphicsOptions_UpdateMenuItems(s_graphicsoptions: *mut graphicsoptions_t) {
-    let g = &mut *addr_of_mut!((*s_graphicsoptions));
-    let ivo = &*addr_of!((*s_graphicsoptions).ivo);
+fn GraphicsOptions_UpdateMenuItems(g: &mut graphicsoptions_t) {
+    let ivo = g.ivo;
 
     if g.driver.curvalue == 1 {
         g.fs.curvalue = 1;
@@ -428,7 +425,7 @@ unsafe fn GraphicsOptions_UpdateMenuItems(s_graphicsoptions: *mut graphicsoption
         g.apply.generic.flags &= !(QMF_HIDDEN | QMF_INACTIVE);
     }
 
-    GraphicsOptions_CheckConfig(s_graphicsoptions);
+    GraphicsOptions_CheckConfig(g);
 }
 
 /*
@@ -436,13 +433,11 @@ unsafe fn GraphicsOptions_UpdateMenuItems(s_graphicsoptions: *mut graphicsoption
 GraphicsOptions_ApplyChanges
 =================
 */
-unsafe fn GraphicsOptions_ApplyChanges(ui: &mut Ui, _unused: *mut c_void, notification: c_int) {
-    let s_graphicsoptions: *mut graphicsoptions_t = ui.menu::<graphicsoptions_t>();
+fn GraphicsOptions_ApplyChanges(_ui: &mut Ui, m: &mut dyn MenuItems, _unused: ItemId, notification: c_int) {
+    let g = m.state::<graphicsoptions_t>();
     if notification != QM_ACTIVATED {
         return;
     }
-
-    let g = &*addr_of!((*s_graphicsoptions));
 
     match g.texturebits.curvalue {
         0 => trap_Cvar_SetValue(c"r_texturebits", 0.0),
@@ -454,7 +449,7 @@ unsafe fn GraphicsOptions_ApplyChanges(ui: &mut Ui, _unused: *mut c_void, notifi
     trap_Cvar_SetValue(c"r_allowExtensions", g.allow_extensions.curvalue as f32);
     trap_Cvar_SetValue(c"r_mode", g.mode.curvalue as f32);
     trap_Cvar_SetValue(c"r_fullscreen", g.fs.curvalue as f32);
-    trap_Cvar_Set(c"r_glDriver", cstr_ptr(*s_drivers.as_ptr().offset(g.driver.curvalue as isize)));
+    trap_Cvar_Set(c"r_glDriver", s_drivers[g.driver.curvalue as usize]);
     match g.colordepth.curvalue {
         0 => {
             trap_Cvar_SetValue(c"r_colorbits", 0.0);
@@ -499,14 +494,13 @@ unsafe fn GraphicsOptions_ApplyChanges(ui: &mut Ui, _unused: *mut c_void, notifi
 GraphicsOptions_Event
 =================
 */
-unsafe fn GraphicsOptions_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
-    let s_graphicsoptions: *mut graphicsoptions_t = ui.menu::<graphicsoptions_t>();
+fn GraphicsOptions_Event(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, event: c_int) {
+    let g = m.state::<graphicsoptions_t>();
     if event != QM_ACTIVATED {
         return;
     }
 
-    let g = &mut *addr_of_mut!((*s_graphicsoptions));
-    match (*(ptr as *mut menucommon_s)).id {
+    match g.item(id).common().id {
         ID_MODE => {
             // clamp 3dfx video modes
             if g.driver.curvalue == 1 {
@@ -519,7 +513,7 @@ unsafe fn GraphicsOptions_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
         }
 
         ID_LIST => {
-            let ivo = &*s_ivo_templates.as_ptr().offset(g.list.curvalue as isize);
+            let ivo = &s_ivo_templates[g.list.curvalue as usize];
 
             g.mode.curvalue = ivo.mode;
             g.tq.curvalue = ivo.tq as f32;
@@ -560,12 +554,12 @@ unsafe fn GraphicsOptions_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 GraphicsOptions_TQEvent
 ================
 */
-unsafe fn GraphicsOptions_TQEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
-    let s_graphicsoptions: *mut graphicsoptions_t = ui.menu::<graphicsoptions_t>();
+fn GraphicsOptions_TQEvent(_ui: &mut Ui, m: &mut dyn MenuItems, _id: ItemId, event: c_int) {
+    let s_graphicsoptions = m.state::<graphicsoptions_t>();
     if event != QM_ACTIVATED {
         return;
     }
-    (*s_graphicsoptions).tq.curvalue = c_ftoi((*s_graphicsoptions).tq.curvalue + 0.5) as f32;
+    s_graphicsoptions.tq.curvalue = c_ftoi(s_graphicsoptions.tq.curvalue + 0.5) as f32;
 }
 
 /*
@@ -573,12 +567,11 @@ unsafe fn GraphicsOptions_TQEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) 
 GraphicsOptions_MenuDraw
 ================
 */
-pub unsafe fn GraphicsOptions_MenuDraw(ui: &mut Ui) {
-    let s_graphicsoptions: *mut graphicsoptions_t = ui.menu::<graphicsoptions_t>();
+pub fn GraphicsOptions_MenuDraw(ui: &mut Ui, m: &mut dyn MenuItems) {
     //APSFIX - rework this
-    GraphicsOptions_UpdateMenuItems(s_graphicsoptions);
+    GraphicsOptions_UpdateMenuItems(m.state::<graphicsoptions_t>());
 
-    Menu_Draw(ui, addr_of_mut!((*s_graphicsoptions).menu));
+    Menu_Draw(ui, m);
 }
 
 /*
@@ -586,9 +579,7 @@ pub unsafe fn GraphicsOptions_MenuDraw(ui: &mut Ui) {
 GraphicsOptions_SetMenuItems
 =================
 */
-unsafe fn GraphicsOptions_SetMenuItems(s_graphicsoptions: *mut graphicsoptions_t) {
-    let g = &mut *addr_of_mut!((*s_graphicsoptions));
-
+fn GraphicsOptions_SetMenuItems(g: &mut graphicsoptions_t) {
     g.mode.curvalue = c_ftoi(trap_Cvar_VariableValue(c"r_mode"));
     if g.mode.curvalue < 0 {
         g.mode.curvalue = 3;
@@ -609,7 +600,7 @@ unsafe fn GraphicsOptions_SetMenuItems(s_graphicsoptions: *mut graphicsoptions_t
         _ => 0,
     };
 
-    if Q_stricmp(UI_Cvar_VariableString(c!("r_textureMode")), c!("GL_LINEAR_MIPMAP_NEAREST")) == 0 {
+    if Q_stricmp(&UI_Cvar_VariableString(c"r_textureMode"), c"GL_LINEAR_MIPMAP_NEAREST") == 0 {
         g.filter.curvalue = 0;
     } else {
         g.filter.curvalue = 1;
@@ -640,26 +631,26 @@ unsafe fn GraphicsOptions_SetMenuItems(s_graphicsoptions: *mut graphicsoptions_t
 }
 
 /// A spin control of the menu's right column.
-fn GraphicsOptions_Spin(l: &mut menulist_s, name: *const c_char, y: c_int, itemnames: *mut *const c_char) {
+fn GraphicsOptions_Spin(l: &mut menulist_s, name: &'static CStr, y: c_int, itemnames: &'static [&'static CStr]) {
     l.generic.type_ = MTYPE_SPINCONTROL;
-    l.generic.name = name as *mut c_char;
+    l.generic.name = ItemStr::Static(name);
     l.generic.flags = QMF_PULSEIFFOCUS | QMF_SMALLFONT;
     l.generic.x = 400;
     l.generic.y = y;
-    l.itemnames = itemnames;
+    l.itemnames = ItemNames::Static(itemnames);
 }
 
 /// One of the GRAPHICS / DISPLAY / SOUND / NETWORK tabs.
-fn GraphicsOptions_Tab(t: &mut menutext_s, flags: c_uint, id: c_int, y: c_int, string: *const c_char) {
+fn GraphicsOptions_Tab(t: &mut menutext_s, flags: c_uint, id: c_int, y: c_int, string: &'static CStr) {
     t.generic.type_ = MTYPE_PTEXT;
     t.generic.flags = flags;
     t.generic.id = id;
     t.generic.callback = Some(GraphicsOptions_Event);
     t.generic.x = 216;
     t.generic.y = y;
-    t.string = string as *mut c_char;
+    t.string = ItemStr::Static(string);
     t.style = UI_RIGHT;
-    t.color = color_red.as_ptr().cast_mut();
+    t.color = Some(&color_red);
 }
 
 /*
@@ -667,55 +658,51 @@ fn GraphicsOptions_Tab(t: &mut menutext_s, flags: c_uint, id: c_int, y: c_int, s
 GraphicsOptions_MenuInit
 ================
 */
-pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
+pub fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
     #[used]
-    static s_driver_names: Table<[*const c_char; 3]> = Table([c!("Default"), c!("Voodoo"), null()]);
+    static s_driver_names: &[&CStr] = &[c"Default", c"Voodoo"];
 
     #[used]
-    static tq_names: Table<[*const c_char; 4]> = Table([c!("Default"), c!("16 bit"), c!("32 bit"), null()]);
+    static tq_names: &[&CStr] = &[c"Default", c"16 bit", c"32 bit"];
 
     #[used]
-    static s_graphics_options_names: Table<[*const c_char; 6]> =
-        Table([c!("High Quality"), c!("Normal"), c!("Fast"), c!("Fastest"), c!("Custom"), null()]);
+    static s_graphics_options_names: &[&CStr] = &[c"High Quality", c"Normal", c"Fast", c"Fastest", c"Custom"];
 
     #[used]
-    static lighting_names: Table<[*const c_char; 3]> = Table([c!("Lightmap"), c!("Vertex"), null()]);
+    static lighting_names: &[&CStr] = &[c"Lightmap", c"Vertex"];
 
     #[used]
-    static colordepth_names: Table<[*const c_char; 4]> = Table([c!("Default"), c!("16 bit"), c!("32 bit"), null()]);
+    static colordepth_names: &[&CStr] = &[c"Default", c"16 bit", c"32 bit"];
 
     #[used]
-    static resolutions: Table<[*const c_char; 13]> = Table([
-        c!("320x240"),
-        c!("400x300"),
-        c!("512x384"),
-        c!("640x480"),
-        c!("800x600"),
-        c!("960x720"),
-        c!("1024x768"),
-        c!("1152x864"),
-        c!("1280x1024"),
-        c!("1600x1200"),
-        c!("2048x1536"),
-        c!("856x480 wide screen"),
-        null(),
-    ]);
+    static resolutions: &[&CStr] = &[
+        c"320x240",
+        c"400x300",
+        c"512x384",
+        c"640x480",
+        c"800x600",
+        c"960x720",
+        c"1024x768",
+        c"1152x864",
+        c"1280x1024",
+        c"1600x1200",
+        c"2048x1536",
+        c"856x480 wide screen"];
 
     #[used]
-    static filter_names: Table<[*const c_char; 3]> = Table([c!("Bilinear"), c!("Trilinear"), null()]);
+    static filter_names: &[&CStr] = &[c"Bilinear", c"Trilinear"];
 
     #[used]
-    static quality_names: Table<[*const c_char; 4]> = Table([c!("Low"), c!("Medium"), c!("High"), null()]);
+    static quality_names: &[&CStr] = &[c"Low", c"Medium", c"High"];
 
     #[used]
-    static enabled_names: Table<[*const c_char; 3]> = Table([c!("Off"), c!("On"), null()]);
+    static enabled_names: &[&CStr] = &[c"Off", c"On"];
 
     // zero set all our globals
-    let mut s_graphicsoptions_box: Box<graphicsoptions_t> = Box::<graphicsoptions_t>::new_zeroed().assume_init();
-    let s_graphicsoptions: *mut graphicsoptions_t = &mut *s_graphicsoptions_box;
-    let g = &mut *addr_of_mut!((*s_graphicsoptions));
+    let mut s_graphicsoptions: Box<graphicsoptions_t> = Box::new(q3zero::zeroed());
+    let g = &mut *s_graphicsoptions;
 
-    GraphicsOptions_Cache();
+    GraphicsOptions_Cache(ui);
 
     g.menu.wrapAround = qtrue;
     g.menu.fullscreen = qtrue;
@@ -724,12 +711,12 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
     g.banner.generic.type_ = MTYPE_BTEXT;
     g.banner.generic.x = 320;
     g.banner.generic.y = 16;
-    g.banner.string = c!("SYSTEM SETUP") as *mut c_char;
-    g.banner.color = color_white.as_ptr().cast_mut();
+    g.banner.string = ItemStr::Static(c"SYSTEM SETUP");
+    g.banner.color = Some(&color_white);
     g.banner.style = UI_CENTER;
 
     g.framel.generic.type_ = MTYPE_BITMAP;
-    g.framel.generic.name = GRAPHICSOPTIONS_FRAMEL as *mut c_char;
+    g.framel.generic.name = ItemStr::Static(GRAPHICSOPTIONS_FRAMEL);
     g.framel.generic.flags = QMF_INACTIVE;
     g.framel.generic.x = 0;
     g.framel.generic.y = 78;
@@ -737,69 +724,69 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
     g.framel.height = 329;
 
     g.framer.generic.type_ = MTYPE_BITMAP;
-    g.framer.generic.name = GRAPHICSOPTIONS_FRAMER as *mut c_char;
+    g.framer.generic.name = ItemStr::Static(GRAPHICSOPTIONS_FRAMER);
     g.framer.generic.flags = QMF_INACTIVE;
     g.framer.generic.x = 376;
     g.framer.generic.y = 76;
     g.framer.width = 256;
     g.framer.height = 334;
 
-    GraphicsOptions_Tab(&mut g.graphics, QMF_RIGHT_JUSTIFY, ID_GRAPHICS, 240 - 2 * PROP_HEIGHT, c!("GRAPHICS"));
+    GraphicsOptions_Tab(&mut g.graphics, QMF_RIGHT_JUSTIFY, ID_GRAPHICS, 240 - 2 * PROP_HEIGHT, c"GRAPHICS");
     GraphicsOptions_Tab(
         &mut g.display,
         QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS,
         ID_DISPLAY,
         240 - PROP_HEIGHT,
-        c!("DISPLAY"),
+        c"DISPLAY",
     );
-    GraphicsOptions_Tab(&mut g.sound, QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS, ID_SOUND, 240, c!("SOUND"));
+    GraphicsOptions_Tab(&mut g.sound, QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS, ID_SOUND, 240, c"SOUND");
     GraphicsOptions_Tab(
         &mut g.network,
         QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS,
         ID_NETWORK,
         240 + PROP_HEIGHT,
-        c!("NETWORK"),
+        c"NETWORK",
     );
 
     let mut y = 240 - 6 * (BIGCHAR_HEIGHT + 2);
-    GraphicsOptions_Spin(&mut g.list, c!("Graphics Settings:"), y, s_graphics_options_names.as_ptr() as _);
+    GraphicsOptions_Spin(&mut g.list, c"Graphics Settings:", y, s_graphics_options_names);
     g.list.generic.callback = Some(GraphicsOptions_Event);
     g.list.generic.id = ID_LIST;
     y += 2 * (BIGCHAR_HEIGHT + 2);
 
-    GraphicsOptions_Spin(&mut g.driver, c!("GL Driver:"), y, s_driver_names.as_ptr() as _);
+    GraphicsOptions_Spin(&mut g.driver, c"GL Driver:", y, s_driver_names);
     g.driver.curvalue = (ui.uis.glconfig.driverType == GLDRV_VOODOO) as c_int;
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_allowExtensions"
-    GraphicsOptions_Spin(&mut g.allow_extensions, c!("GL Extensions:"), y, enabled_names.as_ptr() as _);
+    GraphicsOptions_Spin(&mut g.allow_extensions, c"GL Extensions:", y, enabled_names);
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_mode"
-    GraphicsOptions_Spin(&mut g.mode, c!("Video Mode:"), y, resolutions.as_ptr() as _);
+    GraphicsOptions_Spin(&mut g.mode, c"Video Mode:", y, resolutions);
     g.mode.generic.callback = Some(GraphicsOptions_Event);
     g.mode.generic.id = ID_MODE;
     y += BIGCHAR_HEIGHT + 2;
 
     // references "r_colorbits"
-    GraphicsOptions_Spin(&mut g.colordepth, c!("Color Depth:"), y, colordepth_names.as_ptr() as _);
+    GraphicsOptions_Spin(&mut g.colordepth, c"Color Depth:", y, colordepth_names);
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_fullscreen"
-    GraphicsOptions_Spin(&mut g.fs, c!("Fullscreen:"), y, enabled_names.as_ptr() as _);
+    GraphicsOptions_Spin(&mut g.fs, c"Fullscreen:", y, enabled_names);
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_vertexLight"
-    GraphicsOptions_Spin(&mut g.lighting, c!("Lighting:"), y, lighting_names.as_ptr() as _);
+    GraphicsOptions_Spin(&mut g.lighting, c"Lighting:", y, lighting_names);
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_lodBias" & "subdivisions"
-    GraphicsOptions_Spin(&mut g.geometry, c!("Geometric Detail:"), y, quality_names.as_ptr() as _);
+    GraphicsOptions_Spin(&mut g.geometry, c"Geometric Detail:", y, quality_names);
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_picmip"
     g.tq.generic.type_ = MTYPE_SLIDER;
-    g.tq.generic.name = c!("Texture Detail:") as *mut c_char;
+    g.tq.generic.name = ItemStr::Static(c"Texture Detail:");
     g.tq.generic.flags = QMF_PULSEIFFOCUS | QMF_SMALLFONT;
     g.tq.generic.x = 400;
     g.tq.generic.y = y;
@@ -809,11 +796,11 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_textureBits"
-    GraphicsOptions_Spin(&mut g.texturebits, c!("Texture Quality:"), y, tq_names.as_ptr() as _);
+    GraphicsOptions_Spin(&mut g.texturebits, c"Texture Quality:", y, tq_names);
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_textureMode"
-    GraphicsOptions_Spin(&mut g.filter, c!("Texture Filter:"), y, filter_names.as_ptr() as _);
+    GraphicsOptions_Spin(&mut g.filter, c"Texture Filter:", y, filter_names);
     y += 2 * BIGCHAR_HEIGHT;
 
     g.driverinfo.generic.type_ = MTYPE_PTEXT;
@@ -822,12 +809,12 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
     g.driverinfo.generic.id = ID_DRIVERINFO;
     g.driverinfo.generic.x = 320;
     g.driverinfo.generic.y = y;
-    g.driverinfo.string = c!("Driver Info") as *mut c_char;
+    g.driverinfo.string = ItemStr::Static(c"Driver Info");
     g.driverinfo.style = UI_CENTER | UI_SMALLFONT;
-    g.driverinfo.color = color_red.as_ptr().cast_mut();
+    g.driverinfo.color = Some(&color_red);
 
     g.back.generic.type_ = MTYPE_BITMAP;
-    g.back.generic.name = GRAPHICSOPTIONS_BACK0 as *mut c_char;
+    g.back.generic.name = ItemStr::Static(GRAPHICSOPTIONS_BACK0);
     g.back.generic.flags = QMF_LEFT_JUSTIFY | QMF_PULSEIFFOCUS;
     g.back.generic.callback = Some(GraphicsOptions_Event);
     g.back.generic.id = ID_BACK2;
@@ -835,47 +822,47 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
     g.back.generic.y = 480 - 64;
     g.back.width = 128;
     g.back.height = 64;
-    g.back.focuspic = GRAPHICSOPTIONS_BACK1 as *mut c_char;
+    g.back.focuspic = Some(GRAPHICSOPTIONS_BACK1);
 
     g.apply.generic.type_ = MTYPE_BITMAP;
-    g.apply.generic.name = GRAPHICSOPTIONS_ACCEPT0 as *mut c_char;
+    g.apply.generic.name = ItemStr::Static(GRAPHICSOPTIONS_ACCEPT0);
     g.apply.generic.flags = QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS | QMF_HIDDEN | QMF_INACTIVE;
     g.apply.generic.callback = Some(GraphicsOptions_ApplyChanges);
     g.apply.generic.x = 640;
     g.apply.generic.y = 480 - 64;
     g.apply.width = 128;
     g.apply.height = 64;
-    g.apply.focuspic = GRAPHICSOPTIONS_ACCEPT1 as *mut c_char;
+    g.apply.focuspic = Some(GRAPHICSOPTIONS_ACCEPT1);
 
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.banner) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.framel) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.framer) as *mut c_void);
+    Menu_AddItem(g, graphicsoptions_t::banner);
+    Menu_AddItem(g, graphicsoptions_t::framel);
+    Menu_AddItem(g, graphicsoptions_t::framer);
 
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.graphics) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.display) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.sound) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.network) as *mut c_void);
+    Menu_AddItem(g, graphicsoptions_t::graphics);
+    Menu_AddItem(g, graphicsoptions_t::display);
+    Menu_AddItem(g, graphicsoptions_t::sound);
+    Menu_AddItem(g, graphicsoptions_t::network);
 
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.list) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.driver) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.allow_extensions) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.mode) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.colordepth) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.fs) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.lighting) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.geometry) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.tq) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.texturebits) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.filter) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.driverinfo) as *mut c_void);
+    Menu_AddItem(g, graphicsoptions_t::list);
+    Menu_AddItem(g, graphicsoptions_t::driver);
+    Menu_AddItem(g, graphicsoptions_t::allow_extensions);
+    Menu_AddItem(g, graphicsoptions_t::mode);
+    Menu_AddItem(g, graphicsoptions_t::colordepth);
+    Menu_AddItem(g, graphicsoptions_t::fs);
+    Menu_AddItem(g, graphicsoptions_t::lighting);
+    Menu_AddItem(g, graphicsoptions_t::geometry);
+    Menu_AddItem(g, graphicsoptions_t::tq);
+    Menu_AddItem(g, graphicsoptions_t::texturebits);
+    Menu_AddItem(g, graphicsoptions_t::filter);
+    Menu_AddItem(g, graphicsoptions_t::driverinfo);
 
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.back) as *mut c_void);
-    Menu_AddItem(&mut g.menu, addr_of_mut!(g.apply) as *mut c_void);
+    Menu_AddItem(g, graphicsoptions_t::back);
+    Menu_AddItem(g, graphicsoptions_t::apply);
 
-    GraphicsOptions_SetMenuItems(s_graphicsoptions);
-    GraphicsOptions_GetInitialVideo(s_graphicsoptions);
+    GraphicsOptions_SetMenuItems(g);
+    GraphicsOptions_GetInitialVideo(g);
 
-    s_graphicsoptions_box
+    s_graphicsoptions
 }
 
 /*
@@ -883,13 +870,13 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
 GraphicsOptions_Cache
 =================
 */
-pub unsafe fn GraphicsOptions_Cache() {
-    trap_R_RegisterShaderNoMip(cstr_ptr(GRAPHICSOPTIONS_FRAMEL));
-    trap_R_RegisterShaderNoMip(cstr_ptr(GRAPHICSOPTIONS_FRAMER));
-    trap_R_RegisterShaderNoMip(cstr_ptr(GRAPHICSOPTIONS_BACK0));
-    trap_R_RegisterShaderNoMip(cstr_ptr(GRAPHICSOPTIONS_BACK1));
-    trap_R_RegisterShaderNoMip(cstr_ptr(GRAPHICSOPTIONS_ACCEPT0));
-    trap_R_RegisterShaderNoMip(cstr_ptr(GRAPHICSOPTIONS_ACCEPT1));
+pub fn GraphicsOptions_Cache(_ui: &mut Ui) {
+    trap_R_RegisterShaderNoMip(GRAPHICSOPTIONS_FRAMEL);
+    trap_R_RegisterShaderNoMip(GRAPHICSOPTIONS_FRAMER);
+    trap_R_RegisterShaderNoMip(GRAPHICSOPTIONS_BACK0);
+    trap_R_RegisterShaderNoMip(GRAPHICSOPTIONS_BACK1);
+    trap_R_RegisterShaderNoMip(GRAPHICSOPTIONS_ACCEPT0);
+    trap_R_RegisterShaderNoMip(GRAPHICSOPTIONS_ACCEPT1);
 }
 
 /*
@@ -897,13 +884,8 @@ pub unsafe fn GraphicsOptions_Cache() {
 UI_GraphicsOptionsMenu
 =================
 */
-pub unsafe fn UI_GraphicsOptionsMenu(ui: &mut Ui) {
-    let mut s_graphicsoptions_box = GraphicsOptions_MenuInit(ui);
-    let s_graphicsoptions: *mut graphicsoptions_t = &raw mut *s_graphicsoptions_box;
-    UI_PushMenu(ui, Menu::from(s_graphicsoptions_box));
-    Menu_SetCursorToItem(
-        ui,
-        addr_of_mut!((*s_graphicsoptions).menu),
-        addr_of_mut!((*s_graphicsoptions).graphics) as *mut c_void,
-    );
+pub fn UI_GraphicsOptionsMenu(ui: &mut Ui) {
+    let s_graphicsoptions = GraphicsOptions_MenuInit(ui);
+    UI_PushMenu(ui, Menu::from(s_graphicsoptions));
+    ui.with_top(|ui, m| Menu_SetCursorToItem(ui, m, graphicsoptions_t::graphics));
 }

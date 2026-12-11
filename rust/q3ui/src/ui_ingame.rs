@@ -5,7 +5,7 @@
 
 use super::*;
 
-const INGAME_FRAME: *const c_char = c!("menu/art/addbotframe");
+const INGAME_FRAME: &CStr = c"menu/art/addbotframe";
 //#define INGAME_FRAME					"menu/art/cut_frame"
 const INGAME_MENU_VERTICAL_SPACING: c_int = 28;
 
@@ -20,7 +20,6 @@ const ID_QUIT: c_int = 17;
 const ID_RESUME: c_int = 18;
 const ID_TEAMORDERS: c_int = 19;
 
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct ingamemenu_t {
     pub menu: menuframework_s,
@@ -37,6 +36,8 @@ pub struct ingamemenu_t {
     quit: menutext_s,
     resume: menutext_s,
 }
+q3zero::zeroable!(ingamemenu_t);
+menu_items! { ingamemenu_t { frame: Bitmap, team: Text, setup: Text, server: Text, leave: Text, restart: Text, addbots: Text, removebots: Text, teamorders: Text, quit: Text, resume: Text } }
 
 /*
 =================
@@ -57,7 +58,7 @@ fn InGame_RestartAction(ui: &mut Ui, result: qboolean) {
 InGame_QuitAction
 =================
 */
-unsafe fn InGame_QuitAction(ui: &mut Ui, result: qboolean) {
+fn InGame_QuitAction(ui: &mut Ui, result: qboolean) {
     if result == 0 {
         return;
     }
@@ -70,21 +71,21 @@ unsafe fn InGame_QuitAction(ui: &mut Ui, result: qboolean) {
 InGame_Event
 =================
 */
-pub unsafe fn InGame_Event(ui: &mut Ui, ptr: *mut c_void, notification: c_int) {
+pub fn InGame_Event(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }
 
-    match (*(ptr as *mut menucommon_s)).id {
+    match m.common(id).id {
         ID_TEAM => UI_TeamMainMenu(ui),
 
         ID_SETUP => UI_SetupMenu(ui),
 
         ID_LEAVEARENA => trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"disconnect\n"),
 
-        ID_RESTART => UI_ConfirmMenu(ui, c!("RESTART ARENA?"), None, Some(InGame_RestartAction)),
+        ID_RESTART => UI_ConfirmMenu(ui, c"RESTART ARENA?", None, Some(InGame_RestartAction)),
 
-        ID_QUIT => UI_ConfirmMenu(ui, c!("EXIT GAME?"), None, Some(InGame_QuitAction)),
+        ID_QUIT => UI_ConfirmMenu(ui, c"EXIT GAME?", None, Some(InGame_QuitAction)),
 
         ID_SERVERINFO => UI_ServerInfoMenu(ui),
 
@@ -100,16 +101,16 @@ pub unsafe fn InGame_Event(ui: &mut Ui, ptr: *mut c_void, notification: c_int) {
 }
 
 /// One of the menu's entries.
-unsafe fn InGame_Item(t: *mut menutext_s, y: c_int, id: c_int, string: *const c_char) {
-    (*t).generic.type_ = MTYPE_PTEXT;
-    (*t).generic.flags = QMF_CENTER_JUSTIFY | QMF_PULSEIFFOCUS;
-    (*t).generic.x = 320;
-    (*t).generic.y = y;
-    (*t).generic.id = id;
-    (*t).generic.callback = Some(InGame_Event);
-    (*t).string = string as *mut c_char;
-    (*t).color = color_red.as_ptr().cast_mut();
-    (*t).style = UI_CENTER | UI_SMALLFONT;
+fn InGame_Item(t: &mut menutext_s, y: c_int, id: c_int, string: &'static CStr) {
+    t.generic.type_ = MTYPE_PTEXT;
+    t.generic.flags = QMF_CENTER_JUSTIFY | QMF_PULSEIFFOCUS;
+    t.generic.x = 320;
+    t.generic.y = y;
+    t.generic.id = id;
+    t.generic.callback = Some(InGame_Event);
+    t.string = ItemStr::Static(string);
+    t.color = Some(&color_red);
+    t.style = UI_CENTER | UI_SMALLFONT;
 }
 
 /// !sv_running || !bot_enable || g_gametype == GT_SINGLE_PLAYER
@@ -124,24 +125,23 @@ fn InGame_NoBots() -> bool {
 InGame_MenuInit
 =================
 */
-pub unsafe fn InGame_MenuInit() -> Box<ingamemenu_t> {
+pub fn InGame_MenuInit(ui: &mut Ui) -> Box<ingamemenu_t> {
     let mut y: c_int;
-    let mut cs: uiClientState_t = std::mem::zeroed();
+    let mut cs: uiClientState_t = q3zero::zeroed();
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
     let team: c_int;
 
-    let mut s_ingame_box: Box<ingamemenu_t> = Box::<ingamemenu_t>::new_zeroed().assume_init();
-    let s_ingame: *mut ingamemenu_t = &mut *s_ingame_box;
+    let mut s_ingame: Box<ingamemenu_t> = Box::new(q3zero::zeroed());
 
-    InGame_Cache();
+    InGame_Cache(ui);
 
-    let m = &mut (*s_ingame);
+    let m = &mut *s_ingame;
     m.menu.wrapAround = qtrue;
     m.menu.fullscreen = qfalse;
 
     m.frame.generic.type_ = MTYPE_BITMAP;
     m.frame.generic.flags = QMF_INACTIVE;
-    m.frame.generic.name = INGAME_FRAME;
+    m.frame.generic.name = ItemStr::Static(INGAME_FRAME);
     m.frame.generic.x = 320 - 233; //142;
     m.frame.generic.y = 240 - 166; //118;
     m.frame.width = 466; //359;
@@ -149,67 +149,67 @@ pub unsafe fn InGame_MenuInit() -> Box<ingamemenu_t> {
 
     //y = 96;
     y = 88;
-    InGame_Item(&mut m.team, y, ID_TEAM, c!("START"));
+    InGame_Item(&mut m.team, y, ID_TEAM, c"START");
 
     y += INGAME_MENU_VERTICAL_SPACING;
-    InGame_Item(&mut m.addbots, y, ID_ADDBOTS, c!("ADD BOTS"));
+    InGame_Item(&mut m.addbots, y, ID_ADDBOTS, c"ADD BOTS");
     if InGame_NoBots() {
         m.addbots.generic.flags |= QMF_GRAYED;
     }
 
     y += INGAME_MENU_VERTICAL_SPACING;
-    InGame_Item(&mut m.removebots, y, ID_REMOVEBOTS, c!("REMOVE BOTS"));
+    InGame_Item(&mut m.removebots, y, ID_REMOVEBOTS, c"REMOVE BOTS");
     if InGame_NoBots() {
         m.removebots.generic.flags |= QMF_GRAYED;
     }
 
     y += INGAME_MENU_VERTICAL_SPACING;
-    InGame_Item(&mut m.teamorders, y, ID_TEAMORDERS, c!("TEAM ORDERS"));
+    InGame_Item(&mut m.teamorders, y, ID_TEAMORDERS, c"TEAM ORDERS");
     if !(trap_Cvar_VariableValue(c"g_gametype") >= GT_TEAM as f32) {
         m.teamorders.generic.flags |= QMF_GRAYED;
     } else {
         trap_GetClientState(&mut cs);
         trap_GetConfigString(CS_PLAYERS as c_int + cs.clientNum, &mut info[..MAX_INFO_STRING as usize]);
-        team = atoi(Info_ValueForKey(info.as_ptr(), c!("t")));
+        team = atoi(&Info_ValueForKey(cstr(&info), c"t"));
         if team == TEAM_SPECTATOR as c_int {
             m.teamorders.generic.flags |= QMF_GRAYED;
         }
     }
 
     y += INGAME_MENU_VERTICAL_SPACING;
-    InGame_Item(&mut m.setup, y, ID_SETUP, c!("SETUP"));
+    InGame_Item(&mut m.setup, y, ID_SETUP, c"SETUP");
 
     y += INGAME_MENU_VERTICAL_SPACING;
-    InGame_Item(&mut m.server, y, ID_SERVERINFO, c!("SERVER INFO"));
+    InGame_Item(&mut m.server, y, ID_SERVERINFO, c"SERVER INFO");
 
     y += INGAME_MENU_VERTICAL_SPACING;
-    InGame_Item(&mut m.restart, y, ID_RESTART, c!("RESTART ARENA"));
+    InGame_Item(&mut m.restart, y, ID_RESTART, c"RESTART ARENA");
     if trap_Cvar_VariableValue(c"sv_running") == 0.0 {
         m.restart.generic.flags |= QMF_GRAYED;
     }
 
     y += INGAME_MENU_VERTICAL_SPACING;
-    InGame_Item(&mut m.resume, y, ID_RESUME, c!("RESUME GAME"));
+    InGame_Item(&mut m.resume, y, ID_RESUME, c"RESUME GAME");
 
     y += INGAME_MENU_VERTICAL_SPACING;
-    InGame_Item(&mut m.leave, y, ID_LEAVEARENA, c!("LEAVE ARENA"));
+    InGame_Item(&mut m.leave, y, ID_LEAVEARENA, c"LEAVE ARENA");
 
     y += INGAME_MENU_VERTICAL_SPACING;
-    InGame_Item(&mut m.quit, y, ID_QUIT, c!("EXIT GAME"));
+    InGame_Item(&mut m.quit, y, ID_QUIT, c"EXIT GAME");
 
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.frame) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.team) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.addbots) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.removebots) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.teamorders) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.setup) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.server) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.restart) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.resume) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.leave) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.quit) as *mut c_void);
+    Menu_AddItem(m, ingamemenu_t::frame);
+    Menu_AddItem(m, ingamemenu_t::team);
+    Menu_AddItem(m, ingamemenu_t::addbots);
+    Menu_AddItem(m, ingamemenu_t::removebots);
+    Menu_AddItem(m, ingamemenu_t::teamorders);
+    Menu_AddItem(m, ingamemenu_t::setup);
+    Menu_AddItem(m, ingamemenu_t::server);
+    Menu_AddItem(m, ingamemenu_t::restart);
+    Menu_AddItem(m, ingamemenu_t::resume);
+    Menu_AddItem(m, ingamemenu_t::leave);
+    Menu_AddItem(m, ingamemenu_t::quit);
 
-    s_ingame_box
+    s_ingame
 }
 
 /*
@@ -217,8 +217,8 @@ pub unsafe fn InGame_MenuInit() -> Box<ingamemenu_t> {
 InGame_Cache
 =================
 */
-pub unsafe fn InGame_Cache() {
-    trap_R_RegisterShaderNoMip(cstr_ptr(INGAME_FRAME));
+pub fn InGame_Cache(_ui: &mut Ui) {
+    trap_R_RegisterShaderNoMip(INGAME_FRAME);
 }
 
 /*
@@ -226,7 +226,7 @@ pub unsafe fn InGame_Cache() {
 UI_InGameMenu
 =================
 */
-pub unsafe fn UI_InGameMenu(ui: &mut Ui) {
+pub fn UI_InGameMenu(ui: &mut Ui) {
     // force as top level menu
     ui.clear_menus();
 
@@ -234,6 +234,6 @@ pub unsafe fn UI_InGameMenu(ui: &mut Ui) {
     ui.uis.cursorx = 319;
     ui.uis.cursory = 80;
 
-    let s_ingame = InGame_MenuInit();
+    let s_ingame = InGame_MenuInit(ui);
     UI_PushMenu(ui, Menu::from(s_ingame));
 }

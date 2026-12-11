@@ -5,19 +5,16 @@
 
 use super::*;
 
-const SERVERINFO_FRAMEL: *const c_char = c!("menu/art/frame2_l");
-const SERVERINFO_FRAMER: *const c_char = c!("menu/art/frame1_r");
-const SERVERINFO_BACK0: *const c_char = c!("menu/art/back_0");
-const SERVERINFO_BACK1: *const c_char = c!("menu/art/back_1");
+const SERVERINFO_FRAMEL: &CStr = c"menu/art/frame2_l";
+const SERVERINFO_FRAMER: &CStr = c"menu/art/frame1_r";
+const SERVERINFO_BACK0: &CStr = c"menu/art/back_0";
+const SERVERINFO_BACK1: &CStr = c"menu/art/back_1";
 
-#[used] // else LLVM may fold it into a lookup table and the C's array is gone
-static serverinfo_artlist: Table<[*const c_char; 5]> =
-    Table([SERVERINFO_FRAMEL, SERVERINFO_FRAMER, SERVERINFO_BACK0, SERVERINFO_BACK1, null()]);
+static serverinfo_artlist: [&CStr; 4] = [SERVERINFO_FRAMEL, SERVERINFO_FRAMER, SERVERINFO_BACK0, SERVERINFO_BACK1];
 
 const ID_ADD: c_int = 100;
 const ID_BACK: c_int = 101;
 
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct serverinfo_t {
     pub menu: menuframework_s,
@@ -29,6 +26,8 @@ pub struct serverinfo_t {
     info: [c_char; MAX_INFO_STRING as usize],
     numlines: c_int,
 }
+q3zero::zeroable!(serverinfo_t);
+menu_items! { serverinfo_t { banner: Text, framel: Bitmap, framer: Bitmap, back: Bitmap, add: Text } }
 
 /*
 =================
@@ -37,7 +36,7 @@ Favorites_Add
 Add current server to favorites
 =================
 */
-pub unsafe fn Favorites_Add() {
+pub fn Favorites_Add() {
     let mut adrstr = [0 as c_char; 128];
     let mut serverbuff = [0 as c_char; 128];
     let mut best: c_int;
@@ -49,8 +48,8 @@ pub unsafe fn Favorites_Add() {
 
     best = 0;
     for i in 0..MAX_FAVORITESERVERS {
-        trap_Cvar_VariableStringBuffer(cstr_ptr(va!(c!("server%d"), i + 1)), &mut adrstr);
-        if Q_stricmp(serverbuff.as_ptr(), adrstr.as_ptr()) == 0 {
+        trap_Cvar_VariableStringBuffer(&va!(c"server%d", i + 1), &mut adrstr);
+        if Q_stricmp(cstr(&serverbuff), cstr(&adrstr)) == 0 {
             // already in list
             return;
         }
@@ -62,7 +61,7 @@ pub unsafe fn Favorites_Add() {
     }
 
     if best != 0 {
-        trap_Cvar_Set(cstr_ptr(va!(c!("server%d"), best)), cstr(&serverbuff));
+        trap_Cvar_Set(&va!(c"server%d", best), cstr(&serverbuff));
     }
 }
 
@@ -71,8 +70,8 @@ pub unsafe fn Favorites_Add() {
 ServerInfo_Event
 =================
 */
-unsafe fn ServerInfo_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
-    match (*(ptr as *mut menucommon_s)).id {
+fn ServerInfo_Event(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, event: c_int) {
+    match m.common(id).id {
         ID_ADD => {
             if event != QM_ACTIVATED {
                 return;
@@ -98,44 +97,44 @@ unsafe fn ServerInfo_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 ServerInfo_MenuDraw
 =================
 */
-unsafe fn ServerInfo_MenuDraw(ui: &mut Ui) {
-    let s_serverinfo: *mut serverinfo_t = ui.menu::<serverinfo_t>();
-    let mut s: *const c_char;
+fn ServerInfo_MenuDraw(ui: &mut Ui, m: &mut dyn MenuItems) {
+    let s_serverinfo = m.state::<serverinfo_t>();
+    let mut s: &CStr;
     let mut key = [0 as c_char; MAX_INFO_KEY as usize];
-    let mut value = [0 as c_char; MAX_INFO_VALUE as usize];
     let mut y: c_int;
 
-    y = SCREEN_HEIGHT / 2 - (*s_serverinfo).numlines * SMALLCHAR_HEIGHT / 2 - 20;
-    s = (*s_serverinfo).info.as_ptr();
-    while !s.is_null() {
-        Info_NextPair(&mut s, key.as_mut_ptr(), value.as_mut_ptr());
-        if key[0] == 0 {
+    y = SCREEN_HEIGHT / 2 - s_serverinfo.numlines * SMALLCHAR_HEIGHT / 2 - 20;
+    s = cstr(&s_serverinfo.info);
+    loop {
+        let (k, value) = Info_NextPair(&mut s);
+        if k.as_bytes().is_empty() {
             break;
         }
+        Q_strncpyz(&mut key, &k);
 
-        Q_strcat(key.as_mut_ptr(), MAX_INFO_KEY as c_int, c!(":"));
+        Q_strcat(&mut key, c":");
 
         UI_DrawString(
             ui,
             c_dtoi(SCREEN_WIDTH as f64 * 0.50 - 8.0),
             y,
-            key.as_ptr(),
+            cstr(&key),
             UI_RIGHT | UI_SMALLFONT,
-            color_red.as_ptr().cast_mut(),
+            &color_red,
         );
         UI_DrawString(
             ui,
             c_dtoi(SCREEN_WIDTH as f64 * 0.50 + 8.0),
             y,
-            value.as_ptr(),
+            &value,
             UI_LEFT | UI_SMALLFONT,
-            text_color_normal.as_ptr().cast_mut(),
+            &text_color_normal,
         );
 
         y += SMALLCHAR_HEIGHT;
     }
 
-    Menu_Draw(ui, &mut (*s_serverinfo).menu);
+    Menu_Draw(ui, m);
 }
 
 /*
@@ -143,9 +142,8 @@ unsafe fn ServerInfo_MenuDraw(ui: &mut Ui) {
 ServerInfo_MenuKey
 =================
 */
-unsafe fn ServerInfo_MenuKey(ui: &mut Ui, key: c_int) -> sfxHandle_t {
-    let s_serverinfo: *mut serverinfo_t = ui.menu::<serverinfo_t>();
-    Menu_DefaultKey(ui, &mut (*s_serverinfo).menu, key)
+fn ServerInfo_MenuKey(ui: &mut Ui, m: &mut dyn MenuItems, key: c_int) -> sfxHandle_t {
+    Menu_DefaultKey(ui, m, key)
 }
 
 /*
@@ -153,12 +151,10 @@ unsafe fn ServerInfo_MenuKey(ui: &mut Ui, key: c_int) -> sfxHandle_t {
 ServerInfo_Cache
 =================
 */
-pub unsafe fn ServerInfo_Cache() {
+pub fn ServerInfo_Cache(_ui: &mut Ui) {
     // touch all our pics
-    let mut i = 0;
-    while !serverinfo_artlist[i].is_null() {
-        trap_R_RegisterShaderNoMip(cstr_ptr(serverinfo_artlist[i]));
-        i += 1;
+    for art in &serverinfo_artlist {
+        trap_R_RegisterShaderNoMip(art);
     }
 }
 
@@ -167,18 +163,15 @@ pub unsafe fn ServerInfo_Cache() {
 UI_ServerInfoMenu
 =================
 */
-pub unsafe fn UI_ServerInfoMenu(ui: &mut Ui) {
-    let mut s: *const c_char;
-    let mut key = [0 as c_char; MAX_INFO_KEY as usize];
-    let mut value = [0 as c_char; MAX_INFO_VALUE as usize];
+pub fn UI_ServerInfoMenu(ui: &mut Ui) {
+    let mut s: &CStr;
 
     // zero set all our globals
-    let mut s_serverinfo_box: Box<serverinfo_t> = Box::<serverinfo_t>::new_zeroed().assume_init();
-    let s_serverinfo: *mut serverinfo_t = &mut *s_serverinfo_box;
+    let mut s_serverinfo: Box<serverinfo_t> = Box::new(q3zero::zeroed());
 
-    ServerInfo_Cache();
+    ServerInfo_Cache(ui);
 
-    let m = &mut (*s_serverinfo);
+    let m = &mut *s_serverinfo;
     m.menu.draw = Some(ServerInfo_MenuDraw);
     m.menu.key = Some(ServerInfo_MenuKey);
     m.menu.wrapAround = qtrue;
@@ -187,12 +180,12 @@ pub unsafe fn UI_ServerInfoMenu(ui: &mut Ui) {
     m.banner.generic.type_ = MTYPE_BTEXT;
     m.banner.generic.x = 320;
     m.banner.generic.y = 16;
-    m.banner.string = c!("SERVER INFO") as *mut c_char;
-    m.banner.color = color_white.as_ptr().cast_mut();
+    m.banner.string = ItemStr::Static(c"SERVER INFO");
+    m.banner.color = Some(&color_white);
     m.banner.style = UI_CENTER;
 
     m.framel.generic.type_ = MTYPE_BITMAP;
-    m.framel.generic.name = SERVERINFO_FRAMEL;
+    m.framel.generic.name = ItemStr::Static(SERVERINFO_FRAMEL);
     m.framel.generic.flags = QMF_INACTIVE;
     m.framel.generic.x = 0;
     m.framel.generic.y = 78;
@@ -200,7 +193,7 @@ pub unsafe fn UI_ServerInfoMenu(ui: &mut Ui) {
     m.framel.height = 329;
 
     m.framer.generic.type_ = MTYPE_BITMAP;
-    m.framer.generic.name = SERVERINFO_FRAMER;
+    m.framer.generic.name = ItemStr::Static(SERVERINFO_FRAMER);
     m.framer.generic.flags = QMF_INACTIVE;
     m.framer.generic.x = 376;
     m.framer.generic.y = 76;
@@ -213,15 +206,15 @@ pub unsafe fn UI_ServerInfoMenu(ui: &mut Ui) {
     m.add.generic.id = ID_ADD;
     m.add.generic.x = 320;
     m.add.generic.y = 371;
-    m.add.string = c!("ADD TO FAVORITES") as *mut c_char;
+    m.add.string = ItemStr::Static(c"ADD TO FAVORITES");
     m.add.style = UI_CENTER | UI_SMALLFONT;
-    m.add.color = color_red.as_ptr().cast_mut();
+    m.add.color = Some(&color_red);
     if trap_Cvar_VariableValue(c"sv_running") != 0.0 {
         m.add.generic.flags |= QMF_GRAYED;
     }
 
     m.back.generic.type_ = MTYPE_BITMAP;
-    m.back.generic.name = SERVERINFO_BACK0;
+    m.back.generic.name = ItemStr::Static(SERVERINFO_BACK0);
     m.back.generic.flags = QMF_LEFT_JUSTIFY | QMF_PULSEIFFOCUS;
     m.back.generic.callback = Some(ServerInfo_Event);
     m.back.generic.id = ID_BACK;
@@ -229,15 +222,15 @@ pub unsafe fn UI_ServerInfoMenu(ui: &mut Ui) {
     m.back.generic.y = 480 - 64;
     m.back.width = 128;
     m.back.height = 64;
-    m.back.focuspic = SERVERINFO_BACK1 as *mut c_char;
+    m.back.focuspic = Some(SERVERINFO_BACK1);
 
     trap_GetConfigString(CS_SERVERINFO as c_int, &mut m.info[..MAX_INFO_STRING as usize]);
 
     m.numlines = 0;
-    s = m.info.as_ptr();
-    while !s.is_null() {
-        Info_NextPair(&mut s, key.as_mut_ptr(), value.as_mut_ptr());
-        if key[0] == 0 {
+    s = cstr(&m.info);
+    loop {
+        let (key, _value) = Info_NextPair(&mut s);
+        if key.as_bytes().is_empty() {
             break;
         }
         m.numlines += 1;
@@ -247,11 +240,11 @@ pub unsafe fn UI_ServerInfoMenu(ui: &mut Ui) {
         m.numlines = 16;
     }
 
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.banner) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.framel) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.framer) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.add) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
+    Menu_AddItem(m, serverinfo_t::banner);
+    Menu_AddItem(m, serverinfo_t::framel);
+    Menu_AddItem(m, serverinfo_t::framer);
+    Menu_AddItem(m, serverinfo_t::add);
+    Menu_AddItem(m, serverinfo_t::back);
 
-    UI_PushMenu(ui, Menu::from(s_serverinfo_box));
+    UI_PushMenu(ui, Menu::from(s_serverinfo));
 }

@@ -5,10 +5,10 @@
 
 use super::*;
 
-const ART_FRAMEL: *const c_char = c!("menu/art/frame2_l");
-const ART_FRAMER: *const c_char = c!("menu/art/frame1_r");
-const ART_BACK0: *const c_char = c!("menu/art/back_0");
-const ART_BACK1: *const c_char = c!("menu/art/back_1");
+const ART_FRAMEL: &CStr = c"menu/art/frame2_l";
+const ART_FRAMER: &CStr = c"menu/art/frame1_r";
+const ART_BACK0: &CStr = c"menu/art/back_0";
+const ART_BACK1: &CStr = c"menu/art/back_1";
 
 const ID_GRAPHICS: c_int = 10;
 const ID_DISPLAY: c_int = 11;
@@ -17,10 +17,8 @@ const ID_NETWORK: c_int = 13;
 const ID_RATE: c_int = 14;
 const ID_BACK: c_int = 15;
 
-static rate_items: Table<[*const c_char; 6]> =
-    Table([c!("<= 28.8K"), c!("33.6K"), c!("56K"), c!("ISDN"), c!("LAN/Cable/xDSL"), null()]);
+static rate_items: &[&CStr] = &[c"<= 28.8K", c"33.6K", c"56K", c"ISDN", c"LAN/Cable/xDSL"];
 
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct networkOptionsInfo_t {
     pub menu: menuframework_s,
@@ -38,19 +36,21 @@ pub struct networkOptionsInfo_t {
 
     back: menubitmap_s,
 }
+q3zero::zeroable!(networkOptionsInfo_t);
+menu_items! { networkOptionsInfo_t { banner: Text, framel: Bitmap, framer: Bitmap, graphics: Text, display: Text, sound: Text, network: Text, rate: List, back: Bitmap } }
 
 /*
 =================
 UI_NetworkOptionsMenu_Event
 =================
 */
-unsafe fn UI_NetworkOptionsMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
-    let networkOptionsInfo: *mut networkOptionsInfo_t = ui.menu::<networkOptionsInfo_t>();
+fn UI_NetworkOptionsMenu_Event(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, event: c_int) {
+    let networkOptionsInfo = m.state::<networkOptionsInfo_t>();
     if event != QM_ACTIVATED {
         return;
     }
 
-    match (*(ptr as *mut menucommon_s)).id {
+    match networkOptionsInfo.item(id).common().id {
         ID_GRAPHICS => {
             UI_PopMenu(ui);
             UI_GraphicsOptionsMenu(ui);
@@ -69,15 +69,15 @@ unsafe fn UI_NetworkOptionsMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_in
         ID_NETWORK => {}
 
         ID_RATE => {
-            if (*networkOptionsInfo).rate.curvalue == 0 {
+            if networkOptionsInfo.rate.curvalue == 0 {
                 trap_Cvar_SetValue(c"rate", 2500.0);
-            } else if (*networkOptionsInfo).rate.curvalue == 1 {
+            } else if networkOptionsInfo.rate.curvalue == 1 {
                 trap_Cvar_SetValue(c"rate", 3000.0);
-            } else if (*networkOptionsInfo).rate.curvalue == 2 {
+            } else if networkOptionsInfo.rate.curvalue == 2 {
                 trap_Cvar_SetValue(c"rate", 4000.0);
-            } else if (*networkOptionsInfo).rate.curvalue == 3 {
+            } else if networkOptionsInfo.rate.curvalue == 3 {
                 trap_Cvar_SetValue(c"rate", 5000.0);
-            } else if (*networkOptionsInfo).rate.curvalue == 4 {
+            } else if networkOptionsInfo.rate.curvalue == 4 {
                 trap_Cvar_SetValue(c"rate", 25000.0);
             }
         }
@@ -88,16 +88,16 @@ unsafe fn UI_NetworkOptionsMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_in
 }
 
 /// One of the GRAPHICS / DISPLAY / SOUND / NETWORK tabs.
-unsafe fn UI_NetworkOptionsMenu_Tab(t: *mut menutext_s, flags: c_uint, id: c_int, y: c_int, string: *const c_char) {
-    (*t).generic.type_ = MTYPE_PTEXT;
-    (*t).generic.flags = flags;
-    (*t).generic.id = id;
-    (*t).generic.callback = Some(UI_NetworkOptionsMenu_Event);
-    (*t).generic.x = 216;
-    (*t).generic.y = y;
-    (*t).string = string as *mut c_char;
-    (*t).style = UI_RIGHT;
-    (*t).color = color_red.as_ptr().cast_mut();
+fn UI_NetworkOptionsMenu_Tab(t: &mut menutext_s, flags: c_uint, id: c_int, y: c_int, string: &'static CStr) {
+    t.generic.type_ = MTYPE_PTEXT;
+    t.generic.flags = flags;
+    t.generic.id = id;
+    t.generic.callback = Some(UI_NetworkOptionsMenu_Event);
+    t.generic.x = 216;
+    t.generic.y = y;
+    t.string = ItemStr::Static(string);
+    t.style = UI_RIGHT;
+    t.color = Some(&color_red);
 }
 
 /*
@@ -105,15 +105,14 @@ unsafe fn UI_NetworkOptionsMenu_Tab(t: *mut menutext_s, flags: c_uint, id: c_int
 UI_NetworkOptionsMenu_Init
 ===============
 */
-unsafe fn UI_NetworkOptionsMenu_Init() -> Box<networkOptionsInfo_t> {
+fn UI_NetworkOptionsMenu_Init(ui: &mut Ui) -> Box<networkOptionsInfo_t> {
     let y: c_int;
     let rate: c_int;
 
-    let mut networkOptionsInfo_box: Box<networkOptionsInfo_t> = Box::<networkOptionsInfo_t>::new_zeroed().assume_init();
-    let networkOptionsInfo: *mut networkOptionsInfo_t = &mut *networkOptionsInfo_box;
+    let mut networkOptionsInfo: Box<networkOptionsInfo_t> = Box::new(q3zero::zeroed());
 
-    UI_NetworkOptionsMenu_Cache();
-    let m = &mut (*networkOptionsInfo);
+    UI_NetworkOptionsMenu_Cache(ui);
+    let m = &mut *networkOptionsInfo;
     m.menu.wrapAround = qtrue;
     m.menu.fullscreen = qtrue;
 
@@ -121,12 +120,12 @@ unsafe fn UI_NetworkOptionsMenu_Init() -> Box<networkOptionsInfo_t> {
     m.banner.generic.flags = QMF_CENTER_JUSTIFY;
     m.banner.generic.x = 320;
     m.banner.generic.y = 16;
-    m.banner.string = c!("SYSTEM SETUP") as *mut c_char;
-    m.banner.color = color_white.as_ptr().cast_mut();
+    m.banner.string = ItemStr::Static(c"SYSTEM SETUP");
+    m.banner.color = Some(&color_white);
     m.banner.style = UI_CENTER;
 
     m.framel.generic.type_ = MTYPE_BITMAP;
-    m.framel.generic.name = ART_FRAMEL;
+    m.framel.generic.name = ItemStr::Static(ART_FRAMEL);
     m.framel.generic.flags = QMF_INACTIVE;
     m.framel.generic.x = 0;
     m.framel.generic.y = 78;
@@ -134,7 +133,7 @@ unsafe fn UI_NetworkOptionsMenu_Init() -> Box<networkOptionsInfo_t> {
     m.framel.height = 329;
 
     m.framer.generic.type_ = MTYPE_BITMAP;
-    m.framer.generic.name = ART_FRAMER;
+    m.framer.generic.name = ItemStr::Static(ART_FRAMER);
     m.framer.generic.flags = QMF_INACTIVE;
     m.framer.generic.x = 376;
     m.framer.generic.y = 76;
@@ -146,30 +145,30 @@ unsafe fn UI_NetworkOptionsMenu_Init() -> Box<networkOptionsInfo_t> {
         QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS,
         ID_GRAPHICS,
         240 - 2 * PROP_HEIGHT,
-        c!("GRAPHICS"),
+        c"GRAPHICS",
     );
     UI_NetworkOptionsMenu_Tab(
         &mut m.display,
         QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS,
         ID_DISPLAY,
         240 - PROP_HEIGHT,
-        c!("DISPLAY"),
+        c"DISPLAY",
     );
-    UI_NetworkOptionsMenu_Tab(&mut m.sound, QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS, ID_SOUND, 240, c!("SOUND"));
-    UI_NetworkOptionsMenu_Tab(&mut m.network, QMF_RIGHT_JUSTIFY, ID_NETWORK, 240 + PROP_HEIGHT, c!("NETWORK"));
+    UI_NetworkOptionsMenu_Tab(&mut m.sound, QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS, ID_SOUND, 240, c"SOUND");
+    UI_NetworkOptionsMenu_Tab(&mut m.network, QMF_RIGHT_JUSTIFY, ID_NETWORK, 240 + PROP_HEIGHT, c"NETWORK");
 
     y = 240 - 1 * (BIGCHAR_HEIGHT + 2);
     m.rate.generic.type_ = MTYPE_SPINCONTROL;
-    m.rate.generic.name = c!("Data Rate:");
+    m.rate.generic.name = ItemStr::Static(c"Data Rate:");
     m.rate.generic.flags = QMF_PULSEIFFOCUS | QMF_SMALLFONT;
     m.rate.generic.callback = Some(UI_NetworkOptionsMenu_Event);
     m.rate.generic.id = ID_RATE;
     m.rate.generic.x = 400;
     m.rate.generic.y = y;
-    m.rate.itemnames = rate_items.as_ptr().cast_mut();
+    m.rate.itemnames = ItemNames::Static(rate_items);
 
     m.back.generic.type_ = MTYPE_BITMAP;
-    m.back.generic.name = ART_BACK0;
+    m.back.generic.name = ItemStr::Static(ART_BACK0);
     m.back.generic.flags = QMF_LEFT_JUSTIFY | QMF_PULSEIFFOCUS;
     m.back.generic.callback = Some(UI_NetworkOptionsMenu_Event);
     m.back.generic.id = ID_BACK;
@@ -177,18 +176,18 @@ unsafe fn UI_NetworkOptionsMenu_Init() -> Box<networkOptionsInfo_t> {
     m.back.generic.y = 480 - 64;
     m.back.width = 128;
     m.back.height = 64;
-    m.back.focuspic = ART_BACK1 as *mut c_char;
+    m.back.focuspic = Some(ART_BACK1);
 
     // (the frames are set up but not added)
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.banner) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.framel) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.framer) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.graphics) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.display) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.sound) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.network) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.rate) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
+    Menu_AddItem(m, networkOptionsInfo_t::banner);
+    Menu_AddItem(m, networkOptionsInfo_t::framel);
+    Menu_AddItem(m, networkOptionsInfo_t::framer);
+    Menu_AddItem(m, networkOptionsInfo_t::graphics);
+    Menu_AddItem(m, networkOptionsInfo_t::display);
+    Menu_AddItem(m, networkOptionsInfo_t::sound);
+    Menu_AddItem(m, networkOptionsInfo_t::network);
+    Menu_AddItem(m, networkOptionsInfo_t::rate);
+    Menu_AddItem(m, networkOptionsInfo_t::back);
 
     rate = c_ftoi(trap_Cvar_VariableValue(c"rate"));
     if rate <= 2500 {
@@ -203,7 +202,7 @@ unsafe fn UI_NetworkOptionsMenu_Init() -> Box<networkOptionsInfo_t> {
         m.rate.curvalue = 4;
     }
 
-    networkOptionsInfo_box
+    networkOptionsInfo
 }
 
 /*
@@ -211,11 +210,11 @@ unsafe fn UI_NetworkOptionsMenu_Init() -> Box<networkOptionsInfo_t> {
 UI_NetworkOptionsMenu_Cache
 ===============
 */
-pub unsafe fn UI_NetworkOptionsMenu_Cache() {
-    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
-    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
-    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
-    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
+pub fn UI_NetworkOptionsMenu_Cache(_ui: &mut Ui) {
+    trap_R_RegisterShaderNoMip(ART_FRAMEL);
+    trap_R_RegisterShaderNoMip(ART_FRAMER);
+    trap_R_RegisterShaderNoMip(ART_BACK0);
+    trap_R_RegisterShaderNoMip(ART_BACK1);
 }
 
 /*
@@ -223,13 +222,8 @@ pub unsafe fn UI_NetworkOptionsMenu_Cache() {
 UI_NetworkOptionsMenu
 ===============
 */
-pub unsafe fn UI_NetworkOptionsMenu(ui: &mut Ui) {
-    let mut networkOptionsInfo_box = UI_NetworkOptionsMenu_Init();
-    let networkOptionsInfo: *mut networkOptionsInfo_t = &raw mut *networkOptionsInfo_box;
-    UI_PushMenu(ui, Menu::from(networkOptionsInfo_box));
-    Menu_SetCursorToItem(
-        ui,
-        &mut (*networkOptionsInfo).menu,
-        addr_of_mut!((*networkOptionsInfo).network) as *mut c_void,
-    );
+pub fn UI_NetworkOptionsMenu(ui: &mut Ui) {
+    let networkOptionsInfo = UI_NetworkOptionsMenu_Init(ui);
+    UI_PushMenu(ui, Menu::from(networkOptionsInfo));
+    ui.with_top(|ui, m| Menu_SetCursorToItem(ui, m, networkOptionsInfo_t::network));
 }

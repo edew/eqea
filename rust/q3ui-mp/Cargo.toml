@@ -11,6 +11,9 @@ build = "build.rs"
 crate-type = ["rlib"]
 
 [dependencies]
-q3shared = { package = "q3raw", path = "../q3raw" }
+q3shared = { path = "../q3shared" }
 q3types = { path = "../q3types" }
+q3zero = { path = "../q3zero" }
+q3uishared = { path = "../q3uishared" }
+q3core = { path = "../q3core" }
 

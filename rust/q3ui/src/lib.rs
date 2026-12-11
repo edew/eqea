@@ -2,23 +2,24 @@
 //! with `vm_ui 0` (id's uix86_64.so), ported from code/q3_ui (all of it but four
 //! menus nothing brings up; no C is left in the module).
 //!
-//! Conventions (as rust/q3game's):
+//! Conventions (as rust/q3cgame's):
 //! - Every C file is one module with the C file's name; every C header is
 //!   one module named after it with `_h` (ui_local.h is `ui_local_h`). Each
 //!   module starts with `use super::*;`: this file re-exports every module
 //!   inside the crate, so the C's global names resolve as they do in C.
-//! - A C function with external linkage is `pub unsafe fn` with
-//!   the C's name and signature; a `static` C function is a private
-//!   `unsafe fn`. Nothing is `#[no_mangle]` (the engine links the module
-//!   and calls dllEntry and vmMain by path, as the tests do), so rustc's
-//!   dead-code lint sees the rest.
-//!   The module's state is one `Global<Ui>` (ui_atoms.rs), taken once in
-//!   vmMain and passed down; each menu's state is a box on Ui's menu
-//!   stack. The C's constant tables are immutable statics with the C's
-//!   names (`Table` when they hold pointers).
+//! - A C function is a safe `fn` with the C's name; a `static` C function
+//!   is private. Nothing is `#[no_mangle]` (the engine links the module
+//!   and calls ENTRY by path), so rustc's dead-code lint sees the rest.
+//!   The module's state is one `Global<Ui>` (ui_atoms.rs), entered once in
+//!   each UiExports method and passed down as `ui: &mut Ui`; each menu's
+//!   state is a box on Ui's menu stack, and the framework (ui_qmenu.rs)
+//!   names a menu's items by `ItemId` (ui_local_h.rs). The C's constant
+//!   tables are immutable statics with the C's names.
+//! - Strings in are `&CStr`, out-buffers `&mut [c_char]`, a string from a
+//!   ring buffer (va, Info_ValueForKey, COM_Parse) a `CString`.
 //! - A C variadic defined here (Com_Printf, Com_Error) is a call-site
-//!   macro (com_printf! ...) that formats with libc's snprintf into the
-//!   buffer of a plain function (Com_Printf_fmt ...).
+//!   macro (com_printf! ...) that formats as the QVM does (q3shared's
+//!   qvm_format!) and passes the CString to the function each names.
 //! - The headers shared with qagame and cgame (q_shared.h, bg_public.h) and
 //!   bg_misc.c are rust/q3bg's, included by `#[path]`.
 //! - The module computes as 1.32's ui.qvm does, in float (q3lcc's double is
@@ -30,71 +31,56 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
-#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, static_mut_refs)]
+#![forbid(unsafe_code)]
+#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 #![allow(unused_imports, unused_unsafe, clippy::all)]
 
 #[macro_use]
 extern crate q3shared;
 
 pub use q3shared::global::Global;
-pub use std::ffi::CStr;
+pub use std::ffi::{CStr, CString};
 pub use std::ffi::{
     c_char, c_double, c_float, c_int, c_long, c_schar, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void,
 };
-pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
-
-/// A constant table holding pointers (to string literals), shareable as an
-/// immutable `static`: nothing writes through them
-pub struct Table<T>(pub T);
-// SAFETY: the tables are never written, and what they point to is static
-unsafe impl<T> Sync for Table<T> {}
-impl<T> std::ops::Deref for Table<T> {
-    type Target = T;
-    fn deref(&self) -> &T {
-        &self.0
-    }
-}
 
 pub use q3shared::index::{Idx, ListPool};
-pub use q3shared::libc::*;
 pub use q3shared::q_math::*;
-pub use q3shared::q_shared::*;
-pub use q3shared::{c, c_dtoi, c_ftoi, Fmt};
+pub use q3shared::q_str::*;
+pub use q3shared::{c_dtoi, c_ftoi};
 
 // q_shared.h's Com_Printf and Com_Error, the module's own (ui_atoms.c's),
-// as call-site macros: the format is formatted with libc's snprintf into
-// the C's buffer by the function each names. They shadow q3shared's (the
+// as call-site macros: the first argument is a C string literal
+// (`c"..."`), formatted as the QVM formats (q3shared's qvm_format!), and
+// passed to the function each names. They shadow q3shared's (the
 // engine's) in this crate.
 macro_rules! com_printf {
     ($($t:tt)*) => {
-        $crate::ui_atoms::Com_Printf_fmt(q3shared::qvm_cfmt!($($t)*))
+        $crate::ui_atoms::Com_Printf(&q3shared::qvm_format!($($t)*))
     };
 }
 macro_rules! com_error {
     ($level:expr, $($t:tt)*) => {
-        $crate::ui_atoms::Com_Error_fmt($level, q3shared::qvm_cfmt!($($t)*))
+        $crate::ui_atoms::Com_Error($level, &q3shared::qvm_format!($($t)*))
     };
 }
-// q_shared.c's statics (com_token, va's and Info_ValueForKey's buffers),
-// the module's own as in id's .so: COM_Parse, Info_ValueForKey, va_fmt ...
-// on them shadow q3shared's (the engine's), and so does this va!.
-// q_shared.c's Com_sprintf, formatting as the QVM's bg_lib.c does
-// (q3shared's qvm_cfmt!): shadows q3shared's com_sprintf! in this crate
+// Com_sprintf, formatting as the QVM's bg_lib.c does: `dest` is a
+// `&mut [c_char]` (its length the C's size)
 macro_rules! com_sprintf {
-    ($dest:expr, $size:expr, $($t:tt)*) => {
-        q3shared::q_shared::com_sprintf_fmt($dest, $size, q3shared::qvm_cfmt!($($t)*))
+    ($dest:expr, $($t:tt)*) => {
+        q3shared::com_sprintf!($dest, $($t)*)
     };
 }
-q3shared::module_statics!();
+// va(): the formatted CString
 macro_rules! va {
     ($($t:tt)*) => {
-        $crate::va_fmt(q3shared::qvm_cfmt!($($t)*))
+        q3shared::qvm_format!($($t)*)
     };
 }
 
-#[path = "../../q3game/src/game/bg/bg_public_h.rs"]
+#[path = "../../q3bg/bg_public_h.rs"]
 pub mod bg_public_h;
-#[path = "../../q3game/src/game/bg/q_shared_h.rs"]
+#[path = "../../q3bg/q_shared_h.rs"]
 pub mod q_shared_h;
 // the engine's ABI headers (q_shared.h's types, surfaceflags.h, keycodes.h,
 // tr_types.h, ui_public.h): q3types'
@@ -112,7 +98,7 @@ pub use ui_public_h::*;
 // Names both q3shared and q_shared.h define: the header's, except the
 // vector indexes, which are q3shared's usize.
 pub use q3shared::q_math::{PITCH, ROLL, YAW};
-pub use q3shared::q_shared::Q_COLOR_ESCAPE;
+pub use q3shared::q_str::Q_COLOR_ESCAPE;
 pub use q_shared_h::{
     BIG_INFO_KEY, BIG_INFO_STRING, BIG_INFO_VALUE, ERR_DROP, ERR_FATAL, MAX_INFO_KEY, MAX_INFO_STRING, MAX_INFO_VALUE,
     MAX_QPATH, MAX_TOKEN_CHARS, NUMVERTEXNORMALS,
@@ -126,7 +112,7 @@ pub use ui_local_h::UI_API_VERSION;
 // names shadow libc's and q3shared's (the engine's) from the glob imports
 // above ----
 #[allow(dead_code)]
-#[path = "../../q3game/src/game/bg/bg_lib.rs"]
+#[path = "../../q3bg/bg_lib.rs"]
 pub mod bg_lib;
 pub use bg_lib::{atof, atoi, rand, srand, tan};
 pub use q3shared::q_math::qvm::{
@@ -137,7 +123,7 @@ pub use q3shared::q_math::qvm::{
 // ---- the C files ----
 // q3bg's, shared with q3game: what this module leaves unused is q3bg's to judge
 #[allow(dead_code)]
-#[path = "../../q3game/src/game/bg/bg_misc.rs"]
+#[path = "../../q3bg/bg_misc.rs"]
 mod bg_misc;
 use bg_misc::*;
 mod ui_main;
@@ -153,9 +139,7 @@ mod ui_qmenu;
 use ui_qmenu::*;
 
 // ---- C integer division as x86-64 does it ----
-#[path = "../../q3uishared/c_div.rs"]
-mod c_div;
-pub use c_div::{c_div, c_rem};
+pub use q3core::c_div::{c_div, c_rem};
 mod ui_mfield;
 use ui_mfield::*;
 mod ui_menu;
@@ -179,19 +163,6 @@ use ui_setup::*;
 mod ui_connect;
 use ui_connect::*;
 
-// ---- libc's qsort, which the C calls: same algorithm, same order of ties ----
-// (glibc's qsort is qsort_r with no argument; the comparators here take
-// what the C's read from globals as the argument)
-
-extern "C-unwind" {
-    pub fn qsort_r(
-        base: *mut c_void,
-        nmemb: usize,
-        size: usize,
-        compar: Option<unsafe extern "C-unwind" fn(*const c_void, *const c_void, *mut c_void) -> c_int>,
-        arg: *mut c_void,
-    );
-}
 mod ui_display;
 use ui_display::*;
 mod ui_sound;
@@ -244,36 +215,3 @@ use ui_startserver::*;
 // VM_Create, a static module per game; no C symbols, so every module links
 // into one executable).
 pub use ui_main::ENTRY;
-
-#[cfg(test)]
-mod own_statics_tests {
-    use super::*;
-    use std::ffi::CStr;
-
-    /// What the module holds from va!, COM_Parse (com_token) and
-    /// Info_ValueForKey survives the engine using the same functions (as it
-    /// does inside a syscall), on both of its buffers: the module's copies
-    /// are its own, as in id's .so.
-    #[test]
-    fn module_results_survive_the_engines_use() {
-        unsafe {
-            let v = va!(c!("%s %d"), c!("module"), 1);
-            let mut text = *b"module_token rest\0";
-            let mut p = text.as_mut_ptr() as *mut c_char;
-            let tok = COM_Parse(&mut p);
-            let info = Info_ValueForKey(c!("\\k\\module_value"), c!("k"));
-            for _ in 0..2 {
-                q3shared::q_shared::va_fmt(q3shared::cfmt!(c!("%s"), c!("engine")));
-                let mut e = *b"engine_token\0";
-                let mut ep = e.as_mut_ptr() as *mut c_char;
-                q3shared::q_shared::COM_Parse(&mut ep);
-                q3shared::q_shared::Info_ValueForKey(c!("\\k\\engine_value"), c!("k"));
-            }
-            assert_eq!(CStr::from_ptr(v), c"module 1");
-            assert_eq!(CStr::from_ptr(tok), c"module_token");
-            assert_eq!(CStr::from_ptr(info), c"module_value");
-            // and the module's next token comes from where it left off
-            assert_eq!(CStr::from_ptr(COM_Parse(&mut p)), c"rest");
-        }
-    }
-}

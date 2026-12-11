@@ -11,50 +11,41 @@ use q3shared::modules::{ModuleEntry, UiExports};
 /// vmMain: the client's calls into the module (q3shared's UiExports).
 struct UiModule;
 
-/// The state, at an entry point: the engine's one entry into the module,
-/// and nothing in the module calls back into it, so the only borrow
-fn entry() -> &'static mut Ui {
-    // SAFETY: see above
-    let ui = unsafe { UI.get() };
-    ui.end_call();
-    ui
-}
-
 impl UiExports for UiModule {
     fn GetApiVersion(&self) -> c_int {
-        entry();
+        enter();
         UI_API_VERSION
     }
     fn Init(&self, _inGameLoad: bool) {
-        unsafe { UI_Init(entry()) }
+        UI_Init(&mut enter())
     }
     fn Shutdown(&self) {
-        entry();
+        enter();
         UI_Shutdown()
     }
     fn KeyEvent(&self, key: c_int, down: bool) {
-        unsafe { UI_KeyEvent(entry(), key, down as c_int) }
+        UI_KeyEvent(&mut enter(), key, down as c_int)
     }
     fn MouseEvent(&self, dx: c_int, dy: c_int) {
-        unsafe { UI_MouseEvent(entry(), dx, dy) }
+        UI_MouseEvent(&mut enter(), dx, dy)
     }
     fn Refresh(&self, realtime: c_int) {
-        unsafe { UI_Refresh(entry(), realtime) }
+        UI_Refresh(&mut enter(), realtime)
     }
     fn IsFullscreen(&self) -> bool {
-        unsafe { UI_IsFullscreen(entry()) != 0 }
+        UI_IsFullscreen(&mut enter()) != 0
     }
     fn SetActiveMenu(&self, menu: uiMenuCommand_t) {
-        unsafe { UI_SetActiveMenu(entry(), menu) }
+        UI_SetActiveMenu(&mut enter(), menu)
     }
     fn ConsoleCommand(&self, realTime: c_int) -> bool {
-        unsafe { UI_ConsoleCommand(entry(), realTime) != 0 }
+        UI_ConsoleCommand(&mut enter(), realTime) != 0
     }
     fn DrawConnectScreen(&self, overlay: bool) {
-        unsafe { UI_DrawConnectScreen(entry(), overlay as qboolean) }
+        UI_DrawConnectScreen(&mut enter(), overlay as qboolean)
     }
     fn HasUniqueCDKey(&self) -> bool {
-        entry();
+        enter();
         // mod authors need to observe this
         true // bk010117 - change this to qfalse for mods!
     }
@@ -80,8 +71,8 @@ macro_rules! ui_cvars {
 
         impl UiCvars {
             pub const fn new() -> UiCvars {
-                // SAFETY: vmCvar_t is plain data, zero as the C's statics start
-                UiCvars { $($v: unsafe { std::mem::zeroed() },)* }
+                // zero, as the C's statics start
+                UiCvars { $($v: q3zero::zeroed(),)* }
             }
 
             /// cvarTable: each cvar with its name, default and flags

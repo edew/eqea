@@ -29,12 +29,14 @@ pub struct Ui {
     pub menus: Vec<Menu>,
     /// the menus that left the stack during this call into the module
     pub popped: Vec<Menu>,
+    /// numbers the menus taken out of the stack ([`Ui::check_out`])
+    out_serial: u32,
 }
 
 impl Ui {
     pub const fn new() -> Ui {
         Ui {
-            uis: unsafe { std::mem::zeroed() },
+            uis: q3zero::zeroed(),
             entersound: qfalse,
             qm: QMenu::new(),
             cv: UiCvars::new(),
@@ -45,37 +47,52 @@ impl Ui {
             servers: Servers::new(),
             menus: Vec::new(),
             popped: Vec::new(),
+            out_serial: 0,
         }
     }
 }
 
-/// The module's state; vmMain is its one entry point.
-pub static UI: Global<Ui> = Global::new(Ui::new());
+/// The module's state; each UiExports method enters it once ([`enter`]).
+/// The engine does not call into the module while the module calls it
+/// (q3_ui calls no trap that draws a frame), so a second entry panics.
+static UI: Global<Ui> = Global::new(Ui::new());
+
+/// The state at an entry point (an engine call into the module): exclusive
+/// for as long as the guard lives. The menus that left the stack during the
+/// previous call go (their states lived as long as that call, as the C's
+/// statics outlived it).
+#[track_caller]
+pub fn enter() -> q3core::global::Entered<'static, Ui> {
+    let mut ui = UI.enter();
+    ui.end_call();
+    ui
+}
 
 // these are here so the functions in q_shared.c can link
 // (#ifndef UI_HARD_LINKED): q_shared.h's Com_Error and Com_Printf, which
 // the module defines for q3bg's bg_misc.c (C variadics), the module's own:
 // the calls are lib.rs's com_error! and com_printf!, which format at the
-// call site into these functions' buffers
+// call site and pass the text here
 
 /// Com_Error (com_error!, the module's): does not return (trap_Error
-/// leaves vmMain)
-pub unsafe fn Com_Error_fmt(_level: c_int, f: Fmt) -> ! {
+/// leaves vmMain). `msg` is cut to the C's 1024-byte buffer.
+pub fn Com_Error(_level: c_int, msg: &CStr) -> ! {
     let mut text = [0 as c_char; 1024];
 
-    f(text.as_mut_ptr(), text.len());
+    Q_strncpyz(&mut text, msg);
 
-    trap_Error(cstr_ptr(va!(c!("%s"), text.as_ptr())));
+    trap_Error(cstr(&text));
     std::process::abort()
 }
 
-/// Com_Printf (com_printf!, the module's)
-pub unsafe fn Com_Printf_fmt(f: Fmt) {
+/// Com_Printf (com_printf!, the module's). `msg` is cut to the C's
+/// 1024-byte buffer.
+pub fn Com_Printf(msg: &CStr) {
     let mut text = [0 as c_char; 1024];
 
-    f(text.as_mut_ptr(), text.len());
+    Q_strncpyz(&mut text, msg);
 
-    trap_Print(cstr_ptr(va!(c!("%s"), text.as_ptr())));
+    trap_Print(cstr(&text));
 }
 
 /*
@@ -104,27 +121,26 @@ macro_rules! menus {
             Main(Box<MainMenus>),
             ErrorMessage(Box<MainMenus>),
             $($v(Box<$t>),)*
+            /// a menu the framework has taken out ([`Ui::check_out`]):
+            /// its number, and which menu it is
+            Out(u32, std::mem::Discriminant<Menu>),
         }
 
         impl Menu {
-            /// The menu's framework (the pointer the C stacked)
-            pub fn frame(&mut self) -> *mut menuframework_s {
+            /// The menu's state, as the framework sees it (the pointer the
+            /// C stacked)
+            pub fn items(&mut self) -> &mut dyn MenuItems {
                 match self {
-                    Menu::Main(s) => &mut s.main.menu,
-                    Menu::ErrorMessage(s) => &mut s.error.menu,
-                    $(Menu::$v(s) => &mut s.menu,)*
+                    Menu::Main(s) | Menu::ErrorMessage(s) => &mut **s,
+                    $(Menu::$v(s) => &mut **s,)*
+                    Menu::Out(..) => panic!("UI: the menu is taken out of the stack"),
                 }
-            }
-
-            /// Whether both are the same menu (the C compared the pointers)
-            fn same(&self, o: &Menu) -> bool {
-                std::mem::discriminant(self) == std::mem::discriminant(o)
             }
         }
 
         $(
             impl MenuState for $t {
-                fn find(m: &mut Menu) -> Option<*mut Self> {
+                fn find(m: &mut Menu) -> Option<&mut Self> {
                     match m {
                         Menu::$v(s) => Some(&mut **s),
                         _ => None,
@@ -175,7 +191,7 @@ menus! {
 }
 
 impl MenuState for MainMenus {
-    fn find(m: &mut Menu) -> Option<*mut Self> {
+    fn find(m: &mut Menu) -> Option<&mut Self> {
         match m {
             Menu::Main(s) | Menu::ErrorMessage(s) => Some(&mut **s),
             _ => None,
@@ -184,34 +200,126 @@ impl MenuState for MainMenus {
 }
 
 /// A menu's state, as one variant (or more) of Menu holds it
-pub trait MenuState {
-    fn find(m: &mut Menu) -> Option<*mut Self>;
+pub trait MenuState: MenuItems + Sized {
+    fn find(m: &mut Menu) -> Option<&mut Self>;
+}
+
+impl Menu {
+    /// Which menu this is (a taken-out one: the menu it was)
+    fn kind(&self) -> std::mem::Discriminant<Menu> {
+        match self {
+            Menu::Out(_, k) => *k,
+            m => std::mem::discriminant(m),
+        }
+    }
+
+    /// Whether both are the same menu (the C compared the pointers)
+    fn same(&self, o: &Menu) -> bool {
+        self.kind() == o.kind()
+    }
+
+    /// The menu's framework (uis.activemenu, when it's the top)
+    pub fn frame(&mut self) -> &mut menuframework_s {
+        self.items().frame()
+    }
+}
+
+/// A menu taken out of the stack ([`Ui::check_out`]): its place keeps its
+/// number until [`Ui::check_in`] puts it back.
+pub struct OutMenu {
+    serial: u32,
+    pub menu: Menu,
 }
 
 impl Ui {
-    /// The state of the topmost menu of type T on the stack (or popped
-    /// during this call into the module: the C's static outlived it).
-    /// Every caller is a menu's callback or a function the C calls with
+    /// Takes the menu at `pos` (of the stack, `popped` after it) out, for
+    /// the framework to give its callbacks the menu's state alongside the
+    /// `&mut Ui`: what the C did through its pointer to the static. Its
+    /// place on the stack stays (UI_PushMenu and UI_PopMenu treat it as the
+    /// menu), and it goes back there with [`Ui::check_in`], whether or not
+    /// it left the stack meanwhile.
+    fn check_out_at(&mut self, pos: usize) -> OutMenu {
+        self.out_serial = self.out_serial.wrapping_add(1);
+        let serial = self.out_serial;
+        let n = self.menus.len();
+        let slot = if pos < n { &mut self.menus[pos] } else { &mut self.popped[pos - n] };
+        let kind = slot.kind();
+        let menu = std::mem::replace(slot, Menu::Out(serial, kind));
+        OutMenu { serial, menu }
+    }
+
+    /// Puts a menu taken out by check_out back in its place
+    pub fn check_in(&mut self, out: OutMenu) {
+        let slot = self
+            .menus
+            .iter_mut()
+            .chain(self.popped.iter_mut())
+            .find(|m| matches!(m, Menu::Out(s, _) if *s == out.serial));
+        match slot {
+            Some(slot) => *slot = out.menu,
+            // the call's popped menus were dropped (cannot happen within a
+            // call): the state goes with them
+            None => {}
+        }
+    }
+
+    /// Takes the top of the stack out (uis.activemenu), if there is one
+    /// and it is not out already
+    pub fn check_out_top(&mut self) -> Option<OutMenu> {
+        match self.menus.last() {
+            Some(Menu::Out(..)) | None => None,
+            Some(_) => Some(self.check_out_at(self.menus.len() - 1)),
+        }
+    }
+
+    /// Takes out the topmost menu of type T on the stack (or popped during
+    /// this call into the module: the C's static outlived it). None if
+    /// there is none, or it is out already (a callback of that menu has
+    /// it: it passes its state down instead).
+    pub fn check_out<T: MenuState>(&mut self) -> Option<OutMenu> {
+        let n = self.menus.len();
+        let pos = (0..n)
+            .rev()
+            .chain((n..n + self.popped.len()).rev())
+            .find(|&i| T::find(if i < n { &mut self.menus[i] } else { &mut self.popped[i - n] }).is_some())?;
+        Some(self.check_out_at(pos))
+    }
+
+    /// `f` with the state of the topmost menu of type T (see check_out).
+    /// Panics if there is none: every caller is a function the C calls with
     /// its menu up.
-    pub fn menu<T: MenuState>(&mut self) -> *mut T {
-        match self.find_menu::<T>() {
-            Some(s) => s,
+    #[track_caller]
+    pub fn with_menu<T: MenuState, R>(&mut self, f: impl FnOnce(&mut Ui, &mut T) -> R) -> R {
+        match self.try_with_menu(f) {
+            Some(r) => r,
             None => panic!("UI: no {} menu on the stack", std::any::type_name::<T>()),
         }
     }
 
-    /// The state of the topmost menu of type T, if one is on the stack
-    /// (or was popped during this call)
-    pub fn find_menu<T: MenuState>(&mut self) -> Option<*mut T> {
-        self.menus.iter_mut().rev().chain(self.popped.iter_mut().rev()).find_map(T::find)
+    /// `f` with the state of the topmost menu of type T, if there is one
+    pub fn try_with_menu<T: MenuState, R>(&mut self, f: impl FnOnce(&mut Ui, &mut T) -> R) -> Option<R> {
+        let mut out = self.check_out::<T>()?;
+        let r = f(self, T::find(&mut out.menu).unwrap());
+        self.check_in(out);
+        Some(r)
     }
 
-    /// uis.activemenu: the top of the stack, or null
-    pub fn activemenu(&mut self) -> *mut menuframework_s {
-        match self.menus.last_mut() {
-            Some(m) => m.frame(),
-            None => null_mut(),
-        }
+    /// `f` with the top of the stack (uis.activemenu), if there is one
+    pub fn with_top<R>(&mut self, f: impl FnOnce(&mut Ui, &mut dyn MenuItems) -> R) -> Option<R> {
+        let mut out = self.check_out_top()?;
+        let r = f(self, out.menu.items());
+        self.check_in(out);
+        Some(r)
+    }
+
+    /// Whether a menu of type T is on the stack (or popped this call)
+    pub fn has_menu<T: MenuState>(&mut self) -> bool {
+        self.menus.iter_mut().chain(self.popped.iter_mut()).any(|m| T::find(m).is_some())
+    }
+
+    /// whether the stack is empty (uis.activemenu is NULL)
+    pub fn no_menu(&self) -> bool {
+        self.menus.is_empty()
     }
 
     /// `uis.menusp = 0`: the menus leave the stack (their states live until
@@ -232,9 +340,10 @@ impl Ui {
 UI_PushMenu
 =================
 */
-pub unsafe fn UI_PushMenu(ui: &mut Ui, mut m: Menu) {
-    let mut item: *mut menucommon_s;
-
+/// The new top gets the cursor through Menu_SetCursor (its callback
+/// with QM_GOTFOCUS), so a menu's init that pushes it goes on with its
+/// state through `ui.with_menu` (or sets its cursor before the push).
+pub fn UI_PushMenu(ui: &mut Ui, m: Menu) {
     // avoid stacking menus invoked by hotkeys
     if let Some(i) = ui.menus.iter().position(|o| o.same(&m)) {
         let above = ui.menus.split_off(i);
@@ -243,28 +352,30 @@ pub unsafe fn UI_PushMenu(ui: &mut Ui, mut m: Menu) {
         trap_Error(c"UI_PushMenu: menu stack overflow");
     }
 
-    let menu = m.frame();
     ui.menus.push(m);
 
     // default cursor position
-    (*menu).cursor = 0;
-    (*menu).cursor_prev = 0;
+    ui.with_top(|ui, m| {
+        let menu = m.frame();
+        menu.cursor = 0;
+        menu.cursor_prev = 0;
 
-    ui.entersound = qtrue;
+        ui.entersound = qtrue;
 
-    trap_Key_SetCatcher(KEYCATCH_UI);
+        trap_Key_SetCatcher(KEYCATCH_UI);
 
-    // force first available item to have focus
-    let mut i = 0;
-    while i < (*menu).nitems {
-        item = (*menu).items[i as usize] as *mut menucommon_s;
-        if (*item).flags & (QMF_GRAYED | QMF_MOUSEONLY | QMF_INACTIVE) == 0 {
-            (*menu).cursor_prev = -1;
-            Menu_SetCursor(ui, menu, i);
-            break;
+        // force first available item to have focus
+        let mut i = 0;
+        while i < m.frame().nitems {
+            let item = m.frame().items[i as usize];
+            if m.common(item).flags & (QMF_GRAYED | QMF_MOUSEONLY | QMF_INACTIVE) == 0 {
+                m.frame().cursor_prev = -1;
+                Menu_SetCursor(ui, m, i);
+                break;
+            }
+            i += 1;
         }
-        i += 1;
-    }
+    });
 
     ui.uis.firstdraw = qtrue;
 }
@@ -302,14 +413,14 @@ pub fn UI_ForceMenuOff(ui: &mut Ui) {
 UI_LerpColor
 =================
 */
-pub unsafe fn UI_LerpColor(a: *mut vec_t, b: *mut vec_t, c: *mut vec_t, t: f32) {
+pub fn UI_LerpColor(a: &vec4_t, b: &vec4_t, c: &mut vec4_t, t: f32) {
     // lerp and clamp each component
     for i in 0..4 {
-        *c.add(i) = *a.add(i) + t * (*b.add(i) - *a.add(i));
-        if *c.add(i) < 0.0 {
-            *c.add(i) = 0.0;
-        } else if *c.add(i) > 1.0 {
-            *c.add(i) = 1.0;
+        c[i] = a[i] + t * (b[i] - a[i]);
+        if c[i] < 0.0 {
+            c[i] = 0.0;
+        } else if c[i] > 1.0 {
+            c[i] = 1.0;
         }
     }
 }
@@ -474,8 +585,7 @@ const PROPB_HEIGHT: c_int = 36;
 UI_DrawBannerString
 =================
 */
-unsafe fn UI_DrawBannerString2(ui: &mut Ui, x: c_int, y: c_int, str_: *const c_char, color: *mut vec_t) {
-    let mut s: *const c_char;
+fn UI_DrawBannerString2(ui: &mut Ui, x: c_int, y: c_int, str_: &CStr, color: &vec4_t) {
     let mut ch: c_uchar; // bk001204 - unsigned
     let mut ax: f32;
     let ay: f32;
@@ -487,14 +597,13 @@ unsafe fn UI_DrawBannerString2(ui: &mut Ui, x: c_int, y: c_int, str_: *const c_c
     let mut fheight: f32;
 
     // draw the colored text
-    trap_R_SetColor(v4(color));
+    trap_R_SetColor(Some(color));
 
     ax = x as f32 * ui.uis.scale + ui.uis.bias;
     ay = y as f32 * ui.uis.scale;
 
-    s = str_;
-    while *s != 0 {
-        ch = (*s as c_int & 127) as c_uchar;
+    for &sc in chars(str_) {
+        ch = (sc as c_int & 127) as c_uchar;
         if ch == b' ' {
             ax += (PROPB_SPACE_WIDTH as f32 + PROPB_GAP_WIDTH as f32) * ui.uis.scale;
         } else if ch >= b'A' && ch <= b'Z' {
@@ -508,36 +617,25 @@ unsafe fn UI_DrawBannerString2(ui: &mut Ui, x: c_int, y: c_int, str_: *const c_c
             trap_R_DrawStretchPic(ax, ay, aw, ah, fcol, frow, fcol + fwidth, frow + fheight, ui.uis.charsetPropB);
             ax += aw + PROPB_GAP_WIDTH as f32 * ui.uis.scale;
         }
-        s = s.add(1);
     }
 
     trap_R_SetColor(None);
 }
 
-pub unsafe fn UI_DrawBannerString(
-    ui: &mut Ui,
-    mut x: c_int,
-    y: c_int,
-    str_: *const c_char,
-    style: c_int,
-    color: *mut vec_t,
-) {
-    let mut s: *const c_char;
+pub fn UI_DrawBannerString(ui: &mut Ui, mut x: c_int, y: c_int, str_: &CStr, style: c_int, color: &vec4_t) {
     let mut ch: c_int;
     let mut width: c_int;
     let mut drawcolor: vec4_t = [0.0; 4];
 
     // find the width of the drawn text
-    s = str_;
     width = 0;
-    while *s != 0 {
-        ch = *s as c_int;
+    for &sc in chars(str_) {
+        ch = sc as c_int;
         if ch == b' ' as c_int {
             width += PROPB_SPACE_WIDTH;
         } else if ch >= b'A' as c_int && ch <= b'Z' as c_int {
             width += propMapB[(ch - b'A' as c_int) as usize][2] + PROPB_GAP_WIDTH;
         }
-        s = s.add(1);
     }
     width -= PROPB_GAP_WIDTH;
 
@@ -553,45 +651,41 @@ pub unsafe fn UI_DrawBannerString(
         drawcolor[0] = 0.0;
         drawcolor[1] = 0.0;
         drawcolor[2] = 0.0;
-        drawcolor[3] = *color.add(3);
-        UI_DrawBannerString2(ui, x + 2, y + 2, str_, drawcolor.as_mut_ptr());
+        drawcolor[3] = color[3];
+        UI_DrawBannerString2(ui, x + 2, y + 2, str_, &drawcolor);
     }
 
     UI_DrawBannerString2(ui, x, y, str_, color);
 }
 
-pub unsafe fn UI_ProportionalStringWidth(str_: *const c_char) -> c_int {
-    let mut s: *const c_char;
+pub fn UI_ProportionalStringWidth(str_: &CStr) -> c_int {
     let mut ch: c_int;
     let mut charWidth: c_int;
     let mut width: c_int;
 
-    s = str_;
     width = 0;
-    while *s != 0 {
-        ch = *s as c_int & 127;
+    for &sc in chars(str_) {
+        ch = sc as c_int & 127;
         charWidth = propMap[ch as usize][2];
         if charWidth != -1 {
             width += charWidth;
             width += PROP_GAP_WIDTH;
         }
-        s = s.add(1);
     }
 
     width -= PROP_GAP_WIDTH;
     width
 }
 
-unsafe fn UI_DrawProportionalString2(
+fn UI_DrawProportionalString2(
     ui: &mut Ui,
     x: c_int,
     y: c_int,
-    str_: *const c_char,
-    color: *mut vec_t,
+    str_: &CStr,
+    color: &vec4_t,
     sizeScale: f32,
     charset: qhandle_t,
 ) {
-    let mut s: *const c_char;
     let mut ch: c_uchar; // bk001204 - unsigned
     let mut ax: f32;
     let ay: f32;
@@ -603,14 +697,13 @@ unsafe fn UI_DrawProportionalString2(
     let mut fheight: f32;
 
     // draw the colored text
-    trap_R_SetColor(v4(color));
+    trap_R_SetColor(Some(color));
 
     ax = x as f32 * ui.uis.scale + ui.uis.bias;
     ay = y as f32 * ui.uis.scale;
 
-    s = str_;
-    while *s != 0 {
-        ch = (*s as c_int & 127) as c_uchar;
+    for &sc in chars(str_) {
+        ch = (sc as c_int & 127) as c_uchar;
         if ch == b' ' {
             aw = PROP_SPACE_WIDTH as f32 * ui.uis.scale * sizeScale;
         } else if propMap[ch as usize][2] != -1 {
@@ -624,7 +717,6 @@ unsafe fn UI_DrawProportionalString2(
         }
 
         ax += aw + PROP_GAP_WIDTH as f32 * ui.uis.scale * sizeScale;
-        s = s.add(1);
     }
 
     trap_R_SetColor(None);
@@ -648,14 +740,7 @@ pub fn UI_ProportionalSizeScale(style: c_int) -> f32 {
 UI_DrawProportionalString
 =================
 */
-pub unsafe fn UI_DrawProportionalString(
-    ui: &mut Ui,
-    mut x: c_int,
-    y: c_int,
-    str_: *const c_char,
-    style: c_int,
-    color: *mut vec_t,
-) {
+pub fn UI_DrawProportionalString(ui: &mut Ui, mut x: c_int, y: c_int, str_: &CStr, style: c_int, color: &vec4_t) {
     let mut drawcolor: vec4_t = [0.0; 4];
     let width: c_int;
     let sizeScale: f32;
@@ -680,31 +765,31 @@ pub unsafe fn UI_DrawProportionalString(
         drawcolor[0] = 0.0;
         drawcolor[1] = 0.0;
         drawcolor[2] = 0.0;
-        drawcolor[3] = *color.add(3);
-        UI_DrawProportionalString2(ui, x + 2, y + 2, str_, drawcolor.as_mut_ptr(), sizeScale, ui.uis.charsetProp);
+        drawcolor[3] = color[3];
+        UI_DrawProportionalString2(ui, x + 2, y + 2, str_, &drawcolor, sizeScale, ui.uis.charsetProp);
     }
 
     if style & UI_INVERSE != 0 {
-        drawcolor[0] = *color.add(0) * 0.7;
-        drawcolor[1] = *color.add(1) * 0.7;
-        drawcolor[2] = *color.add(2) * 0.7;
-        drawcolor[3] = *color.add(3);
-        UI_DrawProportionalString2(ui, x, y, str_, drawcolor.as_mut_ptr(), sizeScale, ui.uis.charsetProp);
+        drawcolor[0] = color[0] * 0.7;
+        drawcolor[1] = color[1] * 0.7;
+        drawcolor[2] = color[2] * 0.7;
+        drawcolor[3] = color[3];
+        UI_DrawProportionalString2(ui, x, y, str_, &drawcolor, sizeScale, ui.uis.charsetProp);
         return;
     }
 
     if style & UI_PULSE != 0 {
-        drawcolor[0] = *color.add(0) * 0.7;
-        drawcolor[1] = *color.add(1) * 0.7;
-        drawcolor[2] = *color.add(2) * 0.7;
-        drawcolor[3] = *color.add(3);
+        drawcolor[0] = color[0] * 0.7;
+        drawcolor[1] = color[1] * 0.7;
+        drawcolor[2] = color[2] * 0.7;
+        drawcolor[3] = color[3];
         UI_DrawProportionalString2(ui, x, y, str_, color, sizeScale, ui.uis.charsetProp);
 
-        drawcolor[0] = *color.add(0);
-        drawcolor[1] = *color.add(1);
-        drawcolor[2] = *color.add(2);
+        drawcolor[0] = color[0];
+        drawcolor[1] = color[1];
+        drawcolor[2] = color[2];
         drawcolor[3] = 0.5 + 0.5 * sin((ui.uis.realtime / PULSE_DIVISOR) as f32);
-        UI_DrawProportionalString2(ui, x, y, str_, drawcolor.as_mut_ptr(), sizeScale, ui.uis.charsetPropGlow);
+        UI_DrawProportionalString2(ui, x, y, str_, &drawcolor, sizeScale, ui.uis.charsetPropGlow);
         return;
     }
 
@@ -716,74 +801,81 @@ pub unsafe fn UI_DrawProportionalString(
 UI_DrawProportionalString_Wrapped
 =================
 */
-pub unsafe fn UI_DrawProportionalString_AutoWrapped(
+pub fn UI_DrawProportionalString_AutoWrapped(
     ui: &mut Ui,
     x: c_int,
     mut y: c_int,
     xmax: c_int,
     ystep: c_int,
-    str_: *const c_char,
+    str_: &CStr,
     style: c_int,
-    color: *mut vec_t,
+    color: &vec4_t,
 ) {
     let mut width: c_int;
-    let mut s1: *mut c_char;
-    let mut s2: *mut c_char;
-    let mut s3: *mut c_char;
+    // s1, s2 and s3 are the C's pointers into buf
+    let mut s1: usize;
+    let mut s2: usize;
+    let mut s3: usize;
     let mut c_bcp: c_char;
     let mut buf = [0 as c_char; 1024];
     let sizeScale: f32;
 
-    if str_.is_null() || *str_ == 0 {
+    if str_.to_bytes().is_empty() {
         return;
     }
 
     sizeScale = UI_ProportionalSizeScale(style);
 
-    Q_strncpyz(buf.as_mut_ptr(), str_, buf.len() as c_int);
-    s1 = buf.as_mut_ptr();
+    Q_strncpyz(&mut buf, str_);
+    s1 = 0;
     s2 = s1;
     s3 = s1;
 
     loop {
         loop {
-            s3 = s3.add(1);
-            if !(*s3 != b' ' as c_char && *s3 != 0) {
+            s3 += 1;
+            if !(buf.get(s3).copied().unwrap_or(0) != b' ' as c_char && buf.get(s3).copied().unwrap_or(0) != 0) {
                 break;
             }
         }
-        c_bcp = *s3;
-        *s3 = 0;
-        width = c_ftoi(UI_ProportionalStringWidth(s1) as f32 * sizeScale);
-        *s3 = c_bcp;
+        c_bcp = buf.get(s3).copied().unwrap_or(0);
+        if s3 < buf.len() {
+            buf[s3] = 0;
+        }
+        width = c_ftoi(UI_ProportionalStringWidth(cstr(&buf[s1..])) as f32 * sizeScale);
+        if s3 < buf.len() {
+            buf[s3] = c_bcp;
+        }
         if width > xmax {
             if s1 == s2 {
                 // fuck, don't have a clean cut, we'll overflow
                 s2 = s3;
             }
-            *s2 = 0;
-            UI_DrawProportionalString(ui, x, y, s1, style, color);
+            if s2 < buf.len() {
+                buf[s2] = 0;
+            }
+            UI_DrawProportionalString(ui, x, y, cstr(&buf[s1..]), style, color);
             y += ystep;
             if c_bcp == 0 {
                 // that was the last word
                 // we could start a new loop, but that wouldn't be much use
                 // even if the word is too long, we would overflow it (see above)
                 // so just print it now if needed
-                s2 = s2.add(1);
-                if *s2 != 0 {
+                s2 += 1;
+                if buf.get(s2).copied().unwrap_or(0) != 0 {
                     // if we are printing an overflowing line we have s2 == s3
-                    UI_DrawProportionalString(ui, x, y, s2, style, color);
+                    UI_DrawProportionalString(ui, x, y, cstr(&buf[s2..]), style, color);
                 }
                 break;
             }
-            s2 = s2.add(1);
+            s2 += 1;
             s1 = s2;
             s3 = s2;
         } else {
             s2 = s3;
             if c_bcp == 0 {
                 // we reached the end
-                UI_DrawProportionalString(ui, x, y, s1, style, color);
+                UI_DrawProportionalString(ui, x, y, cstr(&buf[s1..]), style, color);
                 break;
             }
         }
@@ -795,16 +887,7 @@ pub unsafe fn UI_DrawProportionalString_AutoWrapped(
 UI_DrawString2
 =================
 */
-unsafe fn UI_DrawString2(
-    ui: &mut Ui,
-    x: c_int,
-    y: c_int,
-    str_: *const c_char,
-    color: *mut vec_t,
-    charw: c_int,
-    charh: c_int,
-) {
-    let mut s: *const c_char;
+fn UI_DrawString2(ui: &mut Ui, x: c_int, y: c_int, str_: &CStr, color: &vec4_t, charw: c_int, charh: c_int) {
     let mut ch: c_char;
     let forceColor: c_int = qfalse as c_int; //APSFIXME;
     let mut tempcolor: vec4_t;
@@ -821,26 +904,27 @@ unsafe fn UI_DrawString2(
     }
 
     // draw the colored text
-    trap_R_SetColor(v4(color));
+    trap_R_SetColor(Some(color));
 
     ax = x as f32 * ui.uis.scale + ui.uis.bias;
     ay = y as f32 * ui.uis.scale;
     aw = charw as f32 * ui.uis.scale;
     ah = charh as f32 * ui.uis.scale;
 
-    s = str_;
-    while *s != 0 {
-        if Q_IsColorString(s) {
+    let s = chars(str_);
+    let mut i = 0;
+    while i < s.len() {
+        if Q_IsColorString(&s[i..]) {
             if forceColor == 0 {
-                tempcolor = g_color_table[ColorIndex(*s.add(1) as c_int) as usize];
-                tempcolor[3] = *color.add(3);
+                tempcolor = g_color_table[ColorIndex(s[i + 1] as c_int) as usize];
+                tempcolor[3] = color[3];
                 trap_R_SetColor(Some(&tempcolor));
             }
-            s = s.add(2);
+            i += 2;
             continue;
         }
 
-        ch = (*s as c_int & 255) as c_char;
+        ch = (s[i] as c_int & 255) as c_char;
         if ch != b' ' as c_char {
             frow = (ch as c_int >> 4) as f32 * 0.0625;
             fcol = (ch as c_int & 15) as f32 * 0.0625;
@@ -848,7 +932,7 @@ unsafe fn UI_DrawString2(
         }
 
         ax += aw;
-        s = s.add(1);
+        i += 1;
     }
 
     trap_R_SetColor(None);
@@ -859,18 +943,14 @@ unsafe fn UI_DrawString2(
 UI_DrawString
 =================
 */
-pub unsafe fn UI_DrawString(ui: &mut Ui, mut x: c_int, y: c_int, str_: *const c_char, style: c_int, color: *mut vec_t) {
+pub fn UI_DrawString(ui: &mut Ui, mut x: c_int, y: c_int, str_: &CStr, style: c_int, color: &vec4_t) {
     let len: c_int;
     let charw: c_int;
     let charh: c_int;
     let mut newcolor: vec4_t = [0.0; 4];
     let mut lowlight: vec4_t = [0.0; 4];
-    let drawcolor: *mut f32;
+    let drawcolor: &vec4_t;
     let mut dropcolor: vec4_t = [0.0; 4];
-
-    if str_.is_null() {
-        return;
-    }
 
     if (style & UI_BLINK) != 0 && ((ui.uis.realtime / BLINK_DIVISOR) & 1) != 0 {
         return;
@@ -888,17 +968,12 @@ pub unsafe fn UI_DrawString(ui: &mut Ui, mut x: c_int, y: c_int, str_: *const c_
     }
 
     if style & UI_PULSE != 0 {
-        lowlight[0] = 0.8 * *color.add(0);
-        lowlight[1] = 0.8 * *color.add(1);
-        lowlight[2] = 0.8 * *color.add(2);
-        lowlight[3] = 0.8 * *color.add(3);
-        UI_LerpColor(
-            color,
-            lowlight.as_mut_ptr(),
-            newcolor.as_mut_ptr(),
-            0.5 + 0.5 * sin((ui.uis.realtime / PULSE_DIVISOR) as f32),
-        );
-        drawcolor = newcolor.as_mut_ptr();
+        lowlight[0] = 0.8 * color[0];
+        lowlight[1] = 0.8 * color[1];
+        lowlight[2] = 0.8 * color[2];
+        lowlight[3] = 0.8 * color[3];
+        UI_LerpColor(color, &lowlight, &mut newcolor, 0.5 + 0.5 * sin((ui.uis.realtime / PULSE_DIVISOR) as f32));
+        drawcolor = &newcolor;
     } else {
         drawcolor = color;
     }
@@ -906,13 +981,13 @@ pub unsafe fn UI_DrawString(ui: &mut Ui, mut x: c_int, y: c_int, str_: *const c_
     match style & UI_FORMATMASK {
         UI_CENTER => {
             // center justify at x
-            len = strlen(str_) as c_int;
+            len = str_.to_bytes().len() as c_int;
             x = x - len * charw / 2;
         }
 
         UI_RIGHT => {
             // right justify at x
-            len = strlen(str_) as c_int;
+            len = str_.to_bytes().len() as c_int;
             x = x - len * charw;
         }
 
@@ -925,8 +1000,8 @@ pub unsafe fn UI_DrawString(ui: &mut Ui, mut x: c_int, y: c_int, str_: *const c_
         dropcolor[0] = 0.0;
         dropcolor[1] = 0.0;
         dropcolor[2] = 0.0;
-        dropcolor[3] = *drawcolor.add(3);
-        UI_DrawString2(ui, x + 2, y + 2, str_, dropcolor.as_mut_ptr(), charw, charh);
+        dropcolor[3] = drawcolor[3];
+        UI_DrawString2(ui, x + 2, y + 2, str_, &dropcolor, charw, charh);
     }
 
     UI_DrawString2(ui, x, y, str_, drawcolor, charw, charh);
@@ -937,18 +1012,20 @@ pub unsafe fn UI_DrawString(ui: &mut Ui, mut x: c_int, y: c_int, str_: *const c_
 UI_DrawChar
 =================
 */
-pub unsafe fn UI_DrawChar(ui: &mut Ui, x: c_int, y: c_int, ch: c_int, style: c_int, color: *mut vec_t) {
+pub fn UI_DrawChar(ui: &mut Ui, x: c_int, y: c_int, ch: c_int, style: c_int, color: &vec4_t) {
     let mut buff = [0 as c_char; 2];
 
     buff[0] = ch as c_char;
     buff[1] = 0;
 
-    UI_DrawString(ui, x, y, buff.as_ptr(), style, color);
+    UI_DrawString(ui, x, y, cstr(&buff), style, color);
 }
 
-pub unsafe fn UI_IsFullscreen(ui: &mut Ui) -> qboolean {
-    if !ui.activemenu().is_null() && (trap_Key_GetCatcher() & KEYCATCH_UI) != 0 {
-        return (*ui.activemenu()).fullscreen;
+pub fn UI_IsFullscreen(ui: &mut Ui) -> qboolean {
+    if !ui.no_menu() && (trap_Key_GetCatcher() & KEYCATCH_UI) != 0 {
+        if let Some(fullscreen) = ui.with_top(|_, m| m.frame().fullscreen) {
+            return fullscreen;
+        }
     }
 
     qfalse
@@ -966,7 +1043,7 @@ fn NeedCDKeyAction(_ui: &mut Ui, result: qboolean) {
     }
 }
 
-pub unsafe fn UI_SetActiveMenu(ui: &mut Ui, menu: uiMenuCommand_t) {
+pub fn UI_SetActiveMenu(ui: &mut Ui, menu: uiMenuCommand_t) {
     // this should be the ONLY way the menu system is brought up
     // enusure minumum menu data is cached
     Menu_Cache(ui);
@@ -979,10 +1056,10 @@ pub unsafe fn UI_SetActiveMenu(ui: &mut Ui, menu: uiMenuCommand_t) {
             UI_MainMenu(ui);
         }
         UIMENU_NEED_CD => {
-            UI_ConfirmMenu(ui, c!("Insert the CD"), None, Some(NeedCDAction));
+            UI_ConfirmMenu(ui, c"Insert the CD", None, Some(NeedCDAction));
         }
         UIMENU_BAD_CD_KEY => {
-            UI_ConfirmMenu(ui, c!("Bad CD Key"), None, Some(NeedCDKeyAction));
+            UI_ConfirmMenu(ui, c"Bad CD Key", None, Some(NeedCDKeyAction));
         }
         UIMENU_INGAME => {
             /*
@@ -1006,10 +1083,10 @@ pub unsafe fn UI_SetActiveMenu(ui: &mut Ui, menu: uiMenuCommand_t) {
 UI_KeyEvent
 =================
 */
-pub unsafe fn UI_KeyEvent(ui: &mut Ui, key: c_int, down: c_int) {
+pub fn UI_KeyEvent(ui: &mut Ui, key: c_int, down: c_int) {
     let s: sfxHandle_t;
 
-    if ui.activemenu().is_null() {
+    if ui.no_menu() {
         return;
     }
 
@@ -1017,14 +1094,9 @@ pub unsafe fn UI_KeyEvent(ui: &mut Ui, key: c_int, down: c_int) {
         return;
     }
 
-    if let Some(k) = (*ui.activemenu()).key {
-        s = k(ui, key);
-    } else {
-        s = {
-            let m = ui.activemenu();
-            Menu_DefaultKey(ui, m, key)
-        };
-    }
+    s = ui
+        .with_top(|ui, m| if let Some(k) = m.frame().key { k(ui, m, key) } else { Menu_DefaultKey(ui, m, key) })
+        .unwrap_or(0);
 
     if (s > 0) && (s != ui.qm.menu_null_sound) {
         trap_S_StartLocalSound(s, CHAN_LOCAL_SOUND as c_int);
@@ -1036,10 +1108,8 @@ pub unsafe fn UI_KeyEvent(ui: &mut Ui, key: c_int, down: c_int) {
 UI_MouseEvent
 =================
 */
-pub unsafe fn UI_MouseEvent(ui: &mut Ui, dx: c_int, dy: c_int) {
-    let mut m: *mut menucommon_s;
-
-    if ui.activemenu().is_null() {
+pub fn UI_MouseEvent(ui: &mut Ui, dx: c_int, dy: c_int) {
+    if ui.no_menu() {
         return;
     }
 
@@ -1058,69 +1128,85 @@ pub unsafe fn UI_MouseEvent(ui: &mut Ui, dx: c_int, dy: c_int) {
         ui.uis.cursory = SCREEN_HEIGHT;
     }
 
-    let menu = ui.activemenu();
-    let item = |n: c_int| (*menu).items[n as usize] as *mut menucommon_s;
+    ui.with_top(|ui, menu| {
+        // region test the active menu items
+        let mut i: c_int = 0;
+        while i < menu.frame().nitems {
+            let id = menu.frame().items[i as usize];
+            let m = *menu.common(id);
 
-    // region test the active menu items
-    let mut i: c_int = 0;
-    while i < (*ui.activemenu()).nitems {
-        m = (*ui.activemenu()).items[i as usize] as *mut menucommon_s;
+            if m.flags & (QMF_GRAYED | QMF_INACTIVE) != 0 {
+                i += 1;
+                continue;
+            }
 
-        if (*m).flags & (QMF_GRAYED | QMF_INACTIVE) != 0 {
-            i += 1;
-            continue;
-        }
-
-        if (ui.uis.cursorx < (*m).left)
-            || (ui.uis.cursorx > (*m).right)
-            || (ui.uis.cursory < (*m).top)
-            || (ui.uis.cursory > (*m).bottom)
-        {
-            // cursor out of item bounds
-            i += 1;
-            continue;
-        }
-
-        // set focus to item at cursor
-        if (*ui.activemenu()).cursor != i {
+            if (ui.uis.cursorx < m.left)
+                || (ui.uis.cursorx > m.right)
+                || (ui.uis.cursory < m.top)
+                || (ui.uis.cursory > m.bottom)
             {
-                let m = ui.activemenu();
-                Menu_SetCursor(ui, m, i)
-            };
-            (*item((*ui.activemenu()).cursor_prev)).flags &= !QMF_HASMOUSEFOCUS;
+                // cursor out of item bounds
+                i += 1;
+                continue;
+            }
 
-            if (*item((*ui.activemenu()).cursor)).flags & QMF_SILENT == 0 {
-                trap_S_StartLocalSound(ui.qm.menu_move_sound, CHAN_LOCAL_SOUND as c_int);
+            // set focus to item at cursor
+            if menu.frame().cursor != i {
+                Menu_SetCursor(ui, menu, i);
+                // (the C indexed the items by cursor_prev unchecked)
+                let f = menu.frame();
+                if let Some(prev) = Menu_ItemAtIndex(f, f.cursor_prev) {
+                    menu.common(prev).flags &= !QMF_HASMOUSEFOCUS;
+                }
+
+                let f = menu.frame();
+                if let Some(cur) = Menu_ItemAtIndex(f, f.cursor) {
+                    if menu.common(cur).flags & QMF_SILENT == 0 {
+                        trap_S_StartLocalSound(ui.qm.menu_move_sound, CHAN_LOCAL_SOUND as c_int);
+                    }
+                }
+            }
+
+            let f = menu.frame();
+            if let Some(cur) = Menu_ItemAtIndex(f, f.cursor) {
+                menu.common(cur).flags |= QMF_HASMOUSEFOCUS;
+            }
+            return;
+        }
+
+        if menu.frame().nitems > 0 {
+            // out of any region
+            let f = menu.frame();
+            if let Some(cur) = Menu_ItemAtIndex(f, f.cursor) {
+                menu.common(cur).flags &= !QMF_HASMOUSEFOCUS;
             }
         }
+    });
+}
 
-        (*item((*ui.activemenu()).cursor)).flags |= QMF_HASMOUSEFOCUS;
-        return;
-    }
-
-    if (*ui.activemenu()).nitems > 0 {
-        // out of any region
-        (*item((*ui.activemenu()).cursor)).flags &= !QMF_HASMOUSEFOCUS;
+/// The item at index `i` of the menu, None out of range
+fn Menu_ItemAtIndex(f: &menuframework_s, i: c_int) -> Option<ItemId> {
+    if i < 0 || i >= f.nitems {
+        None
+    } else {
+        Some(f.items[i as usize])
     }
 }
 
-pub unsafe fn UI_Argv(arg: c_int) -> *mut c_char {
-    // the C's static buffer: the result points into it (outside Ui, which
-    // the callers hold borrowed)
-    static buffer: Global<[c_char; MAX_STRING_CHARS as usize]> = Global::new([0; MAX_STRING_CHARS as usize]);
+pub fn UI_Argv(arg: c_int) -> CString {
+    let mut buffer = [0 as c_char; MAX_STRING_CHARS as usize];
 
-    trap_Argv(arg, buffer.get());
+    trap_Argv(arg, &mut buffer);
 
-    buffer.get().as_mut_ptr()
+    cstr(&buffer).to_owned()
 }
 
-pub unsafe fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
-    // as UI_Argv's
-    static buffer: Global<[c_char; MAX_STRING_CHARS as usize]> = Global::new([0; MAX_STRING_CHARS as usize]);
+pub fn UI_Cvar_VariableString(var_name: &CStr) -> CString {
+    let mut buffer = [0 as c_char; MAX_STRING_CHARS as usize];
 
-    trap_Cvar_VariableStringBuffer(cstr_ptr(var_name), buffer.get());
+    trap_Cvar_VariableStringBuffer(var_name, &mut buffer);
 
-    buffer.get().as_mut_ptr()
+    cstr(&buffer).to_owned()
 }
 
 /*
@@ -1128,68 +1214,55 @@ pub unsafe fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
 UI_Cache
 =================
 */
-/// A zeroed menu state for a Cache function to write into: the C's
-/// Cache functions store handles in their menus' statics, which the
-/// menus' Init functions zero again
-fn scratch<T>() -> Box<T> {
-    // SAFETY: the menu states are plain C data (zero is the C's static)
-    unsafe { Box::<T>::new_zeroed().assume_init() }
-}
-
-/// The state a Cache function writes: its menu's, when the menu is on the
-/// stack (the C's static is the live menu), else a zeroed one kept in `sc`
-/// until UI_Cache_f returns
-fn live_or_scratch<T: MenuState + 'static>(ui: &mut Ui, sc: &mut Vec<Box<dyn std::any::Any>>) -> *mut T {
-    match ui.find_menu::<T>() {
-        Some(s) => s,
+/// `f` on the state a Cache function writes: its menu's, when the menu is
+/// on the stack (the C's static is the live menu), else a zeroed one (the
+/// C's Cache functions store handles in their menus' statics, which the
+/// menus' Init functions zero again)
+pub fn live_or_scratch<T: MenuState + q3zero::Zeroed>(ui: &mut Ui, f: impl FnOnce(&mut Ui, &mut T)) {
+    match ui.check_out::<T>() {
+        Some(mut out) => {
+            f(ui, T::find(&mut out.menu).unwrap());
+            ui.check_in(out);
+        }
         None => {
-            let mut b = scratch::<T>();
-            let p: *mut T = &mut *b;
-            sc.push(b);
-            p
+            let mut b: Box<T> = Box::new(q3zero::zeroed());
+            f(ui, &mut b);
         }
     }
 }
 
-/// live_or_scratch for the main menu's half of MainMenus
-fn main_or_scratch(ui: &mut Ui, sc: &mut Vec<Box<dyn std::any::Any>>) -> *mut mainmenu_t {
-    let mm = live_or_scratch::<MainMenus>(ui, sc);
-    unsafe { &raw mut (*mm).main }
-}
-
-pub unsafe fn UI_Cache_f(ui: &mut Ui) {
-    let mut sc = Vec::new();
-    MainMenu_Cache(main_or_scratch(ui, &mut sc));
-    InGame_Cache();
-    ConfirmMenu_Cache();
-    PlayerModel_Cache(live_or_scratch::<playermodel_t>(ui, &mut sc));
-    PlayerSettings_Cache(live_or_scratch::<playersettings_t>(ui, &mut sc));
-    Controls_Cache();
+pub fn UI_Cache_f(ui: &mut Ui) {
+    live_or_scratch::<MainMenus>(ui, |_, s| MainMenu_Cache(&mut s.main));
+    InGame_Cache(ui);
+    ConfirmMenu_Cache(ui);
+    live_or_scratch::<playermodel_t>(ui, |_, s| PlayerModel_Cache(s));
+    live_or_scratch::<playersettings_t>(ui, |_, s| PlayerSettings_Cache(s));
+    Controls_Cache(ui);
     Demos_Cache();
     UI_CinematicsMenu_Cache();
-    Preferences_Cache(live_or_scratch::<preferences_t>(ui, &mut sc));
-    ServerInfo_Cache();
-    SpecifyServer_Cache();
+    live_or_scratch::<preferences_t>(ui, |_, s| Preferences_Cache(s));
+    ServerInfo_Cache(ui);
+    SpecifyServer_Cache(ui);
     ArenaServers_Cache();
-    StartServer_Cache(live_or_scratch::<startserver_t>(ui, &mut sc), ui);
+    live_or_scratch::<startserver_t>(ui, |ui, s| StartServer_Cache(ui, s));
     ServerOptions_Cache();
-    DriverInfo_Cache();
-    GraphicsOptions_Cache();
-    UI_DisplayOptionsMenu_Cache();
-    UI_SoundOptionsMenu_Cache();
-    UI_NetworkOptionsMenu_Cache();
-    UI_SPLevelMenu_Cache(live_or_scratch::<levelMenuInfo_t>(ui, &mut sc));
-    UI_SPSkillMenu_Cache(live_or_scratch::<skillMenuInfo_t>(ui, &mut sc));
+    DriverInfo_Cache(ui);
+    GraphicsOptions_Cache(ui);
+    UI_DisplayOptionsMenu_Cache(ui);
+    UI_SoundOptionsMenu_Cache(ui);
+    UI_NetworkOptionsMenu_Cache(ui);
+    live_or_scratch::<levelMenuInfo_t>(ui, |_, s| UI_SPLevelMenu_Cache(s));
+    live_or_scratch::<skillMenuInfo_t>(ui, |_, s| UI_SPSkillMenu_Cache(s));
     UI_SPPostgameMenu_Cache();
-    TeamMain_Cache();
-    UI_AddBots_Cache();
-    UI_RemoveBots_Cache();
-    UI_SetupMenu_Cache();
+    TeamMain_Cache(ui);
+    UI_AddBots_Cache(ui);
+    UI_RemoveBots_Cache(ui);
+    UI_SetupMenu_Cache(ui);
     //	UI_LoadConfig_Cache();
     //	UI_SaveConfigMenu_Cache();
     UI_BotSelectMenu_Cache();
-    UI_CDKeyMenu_Cache();
-    UI_ModsMenu_Cache();
+    UI_CDKeyMenu_Cache(ui);
+    UI_ModsMenu_Cache(ui);
 }
 
 /*
@@ -1197,50 +1270,50 @@ pub unsafe fn UI_Cache_f(ui: &mut Ui) {
 UI_ConsoleCommand
 =================
 */
-pub unsafe fn UI_ConsoleCommand(ui: &mut Ui, _realTime: c_int) -> qboolean {
-    let cmd: *mut c_char;
+pub fn UI_ConsoleCommand(ui: &mut Ui, _realTime: c_int) -> qboolean {
+    let cmd: CString;
 
     cmd = UI_Argv(0);
 
     // ensure minimum menu data is available
     Menu_Cache(ui);
 
-    if Q_stricmp(cmd, c!("levelselect")) == 0 {
+    if Q_stricmp(&cmd, c"levelselect") == 0 {
         UI_SPLevelMenu_f(ui);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c!("postgame")) == 0 {
+    if Q_stricmp(&cmd, c"postgame") == 0 {
         UI_SPPostgameMenu_f(ui);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c!("ui_cache")) == 0 {
+    if Q_stricmp(&cmd, c"ui_cache") == 0 {
         UI_Cache_f(ui);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c!("ui_cinematics")) == 0 {
+    if Q_stricmp(&cmd, c"ui_cinematics") == 0 {
         UI_CinematicsMenu_f(ui);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c!("ui_teamOrders")) == 0 {
+    if Q_stricmp(&cmd, c"ui_teamOrders") == 0 {
         UI_TeamOrdersMenu_f(ui);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c!("iamacheater")) == 0 {
+    if Q_stricmp(&cmd, c"iamacheater") == 0 {
         UI_SPUnlock_f(ui);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c!("iamamonkey")) == 0 {
+    if Q_stricmp(&cmd, c"iamamonkey") == 0 {
         UI_SPUnlockMedals_f();
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c!("ui_cdkey")) == 0 {
+    if Q_stricmp(&cmd, c"ui_cdkey") == 0 {
         UI_CDKeyMenu_f(ui);
         return qtrue;
     }
@@ -1260,7 +1333,7 @@ pub fn UI_Shutdown() {}
 UI_Init
 =================
 */
-pub unsafe fn UI_Init(ui: &mut Ui) {
+pub fn UI_Init(ui: &mut Ui) {
     // not in id's C: the QVM's rand() seed is 0 whenever the engine loads
     // it; a native module may stay loaded, so start the sequence again
     // (q3bg's bg_lib.rs)
@@ -1300,7 +1373,7 @@ UI_AdjustFrom640
 Adjusted for resolution and screen aspect ratio
 ================
 */
-pub unsafe fn UI_AdjustFrom640(ui: &mut Ui, x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
+pub fn UI_AdjustFrom640(ui: &mut Ui, x: &mut f32, y: &mut f32, w: &mut f32, h: &mut f32) {
     // expect valid pointers
     *x = *x * ui.uis.scale + ui.uis.bias;
     *y *= ui.uis.scale;
@@ -1308,22 +1381,15 @@ pub unsafe fn UI_AdjustFrom640(ui: &mut Ui, x: *mut f32, y: *mut f32, w: *mut f3
     *h *= ui.uis.scale;
 }
 
-pub unsafe fn UI_DrawNamedPic(
-    ui: &mut Ui,
-    mut x: f32,
-    mut y: f32,
-    mut width: f32,
-    mut height: f32,
-    picname: *const c_char,
-) {
+pub fn UI_DrawNamedPic(ui: &mut Ui, mut x: f32, mut y: f32, mut width: f32, mut height: f32, picname: &CStr) {
     let hShader: qhandle_t;
 
-    hShader = trap_R_RegisterShaderNoMip(cstr_ptr(picname));
+    hShader = trap_R_RegisterShaderNoMip(picname);
     UI_AdjustFrom640(ui, &mut x, &mut y, &mut width, &mut height);
     trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 1.0, 1.0, hShader);
 }
 
-pub unsafe fn UI_DrawHandlePic(ui: &mut Ui, mut x: f32, mut y: f32, mut w: f32, mut h: f32, hShader: qhandle_t) {
+pub fn UI_DrawHandlePic(ui: &mut Ui, mut x: f32, mut y: f32, mut w: f32, mut h: f32, hShader: qhandle_t) {
     let s0: f32;
     let s1: f32;
     let t0: f32;
@@ -1360,8 +1426,8 @@ UI_FillRect
 Coordinates are 640*480 virtual values
 =================
 */
-pub unsafe fn UI_FillRect(ui: &mut Ui, mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
-    trap_R_SetColor(v4(color));
+pub fn UI_FillRect(ui: &mut Ui, mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: &vec4_t) {
+    trap_R_SetColor(Some(color));
 
     UI_AdjustFrom640(ui, &mut x, &mut y, &mut width, &mut height);
     trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 0.0, 0.0, ui.uis.whiteShader);
@@ -1369,8 +1435,8 @@ pub unsafe fn UI_FillRect(ui: &mut Ui, mut x: f32, mut y: f32, mut width: f32, m
     trap_R_SetColor(None);
 }
 
-pub unsafe fn UI_SetColor(rgba: *const f32) {
-    trap_R_SetColor(v4(rgba));
+pub fn UI_SetColor(rgba: Option<&vec4_t>) {
+    trap_R_SetColor(rgba);
 }
 
 /*
@@ -1378,7 +1444,7 @@ pub unsafe fn UI_SetColor(rgba: *const f32) {
 UI_Refresh
 =================
 */
-pub unsafe fn UI_Refresh(ui: &mut Ui, realtime: c_int) {
+pub fn UI_Refresh(ui: &mut Ui, realtime: c_int) {
     ui.uis.frametime = realtime.wrapping_sub(ui.uis.realtime);
     ui.uis.realtime = realtime;
 
@@ -1388,24 +1454,32 @@ pub unsafe fn UI_Refresh(ui: &mut Ui, realtime: c_int) {
 
     UI_UpdateCvars(ui);
 
-    if !ui.activemenu().is_null() {
-        if (*ui.activemenu()).fullscreen != 0 {
-            // draw the background
-            if (*ui.activemenu()).showlogo != 0 {
-                UI_DrawHandlePic(ui, 0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, ui.uis.menuBackShader);
-            } else {
-                UI_DrawHandlePic(ui, 0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, ui.uis.menuBackNoLogoShader);
+    if !ui.no_menu() {
+        ui.with_top(|ui, m| {
+            let f = m.frame();
+            let (fullscreen, showlogo, draw) = (f.fullscreen, f.showlogo, f.draw);
+            if fullscreen != 0 {
+                // draw the background
+                if showlogo != 0 {
+                    UI_DrawHandlePic(ui, 0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, ui.uis.menuBackShader);
+                } else {
+                    UI_DrawHandlePic(
+                        ui,
+                        0.0,
+                        0.0,
+                        SCREEN_WIDTH as f32,
+                        SCREEN_HEIGHT as f32,
+                        ui.uis.menuBackNoLogoShader,
+                    );
+                }
             }
-        }
 
-        if let Some(draw) = (*ui.activemenu()).draw {
-            draw(ui);
-        } else {
-            {
-                let m = ui.activemenu();
-                Menu_Draw(ui, m)
-            };
-        }
+            if let Some(draw) = draw {
+                draw(ui, m);
+            } else {
+                Menu_Draw(ui, m);
+            }
+        });
 
         if ui.uis.firstdraw != 0 {
             UI_MouseEvent(ui, 0, 0);
@@ -1414,7 +1488,7 @@ pub unsafe fn UI_Refresh(ui: &mut Ui, realtime: c_int) {
     }
 
     // draw cursor
-    UI_SetColor(null());
+    UI_SetColor(None);
     UI_DrawHandlePic(ui, (ui.uis.cursorx - 16) as f32, (ui.uis.cursory - 16) as f32, 32.0, 32.0, ui.uis.cursor);
 
     // (#ifndef NDEBUG: the cursor coordinates when uis.debug)

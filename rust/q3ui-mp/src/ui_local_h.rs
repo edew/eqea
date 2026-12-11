@@ -2,8 +2,9 @@
 //! constants (uiInfo_t and what it holds).
 //!
 //! Generated from the C header with bindgen 0.73 (-DMISSIONPACK; once, then
-//! kept here as source), so the layouts are the C's. C enums are `c_int`
-//! with one constant per enumerator. The q3_ui declarations id left in
+//! kept here as source), then made safe: the strings are the string pool's
+//! handles, the lists Vecs. C enums are `c_int` with one constant per
+//! enumerator. The q3_ui declarations id left in
 //! the header (menu framework types, uiStatic_t, functions nothing defines)
 //! and the constants nothing uses are left out.
 //!
@@ -29,7 +30,6 @@ pub const MAX_MOVIES: i32 = 256;
 pub const MAX_PLAYERMODELS: i32 = 256;
 pub const ASSET_BACKGROUND: &[u8; 13] = b"uiBackground\0";
 ///FIXME ripped from cg_local.h
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct lerpFrame_t {
     pub oldFrame: c_int,
@@ -50,7 +50,7 @@ pub struct lerpFrame_t {
     /// time when the first frame of the animation will be exact
     pub animationTime: c_int,
 }
-#[repr(C)]
+q3zero::zeroable!(lerpFrame_t);
 #[derive(Copy, Clone)]
 pub struct playerInfo_t {
     /// model info
@@ -90,47 +90,43 @@ pub struct playerInfo_t {
     pub barrelTime: c_int,
     pub realWeapon: c_int,
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
+q3zero::zeroable!(playerInfo_t);
+#[derive(Copy, Clone, Default)]
 pub struct characterInfo {
-    pub name: *const c_char,
-    pub imageName: *const c_char,
+    pub name: Option<PStr>,
+    pub imageName: Option<PStr>,
     pub headImage: qhandle_t,
-    pub base: *const c_char,
+    pub base: Option<PStr>,
     pub active: qboolean,
     pub reference: c_int,
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct aliasInfo {
-    pub name: *const c_char,
-    pub ai: *const c_char,
-    pub action: *const c_char,
+    pub name: Option<PStr>,
+    pub ai: Option<PStr>,
+    pub action: Option<PStr>,
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct teamInfo {
-    pub teamName: *const c_char,
-    pub imageName: *const c_char,
-    pub teamMembers: [*const c_char; 5usize],
+    pub teamName: Option<PStr>,
+    pub imageName: Option<PStr>,
+    pub teamMembers: [Option<PStr>; 5usize],
     pub teamIcon: qhandle_t,
     pub teamIcon_Metal: qhandle_t,
     pub teamIcon_Name: qhandle_t,
     pub cinematic: c_int,
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct gameTypeInfo {
-    pub gameType: *const c_char,
+    pub gameType: Option<PStr>,
     pub gtEnum: c_int,
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct mapInfo {
-    pub mapName: *const c_char,
-    pub mapLoadName: *const c_char,
-    pub imageName: *const c_char,
-    pub opponentName: *const c_char,
+    pub mapName: Option<PStr>,
+    pub mapLoadName: Option<PStr>,
+    pub imageName: Option<PStr>,
+    pub opponentName: Option<PStr>,
     pub teamMembers: c_int,
     pub typeBits: c_int,
     pub cinematic: c_int,
@@ -138,28 +134,18 @@ pub struct mapInfo {
     pub levelShot: qhandle_t,
     pub active: qboolean,
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct tierInfo {
-    pub tierName: *const c_char,
-    pub maps: [*const c_char; 3usize],
+    pub tierName: Option<PStr>,
+    pub maps: [Option<PStr>; 3usize],
     pub gameTypes: [c_int; 3usize],
     pub mapHandles: [qhandle_t; 3usize],
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct serverFilter_s {
-    pub description: *const c_char,
-    pub basedir: *const c_char,
-}
-pub type serverFilter_t = serverFilter_s;
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct pinglist_t {
     pub adrstr: [c_char; 64usize],
     pub start: c_int,
 }
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct serverStatus_s {
     pub pingList: [pinglist_t; 32usize],
@@ -189,8 +175,8 @@ pub struct serverStatus_s {
     pub motdTime: c_int,
     pub motd: [c_char; 1024usize],
 }
+q3zero::zeroable!(serverStatus_s);
 pub type serverStatus_t = serverStatus_s;
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct pendingServer_t {
     pub adrstr: [c_char; 64usize],
@@ -199,31 +185,33 @@ pub struct pendingServer_t {
     pub serverNum: c_int,
     pub valid: qboolean,
 }
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct pendingServerStatus_t {
     pub num: c_int,
     pub server: [pendingServer_t; 16usize],
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
+q3zero::zeroable!(pendingServerStatus_t);
+/// A server's status: its cvars and players as the browser's lines (the
+/// C's lines pointed into its text and pings buffers; they are owned
+/// strings here, up to MAX_SERVERSTATUS_LINES of them)
+#[derive(Clone)]
 pub struct serverStatusInfo_t {
     pub address: [c_char; 64usize],
-    pub lines: [[*mut c_char; 4usize]; 128usize],
-    pub text: [c_char; 1024usize],
-    pub pings: [c_char; 192usize],
-    pub numLines: c_int,
+    pub lines: Vec<[CString; 4usize]>,
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
+impl Default for serverStatusInfo_t {
+    fn default() -> Self {
+        serverStatusInfo_t { address: [0; 64], lines: Vec::new() }
+    }
+}
+#[derive(Copy, Clone, Default)]
 pub struct modInfo_t {
-    pub modName: *const c_char,
-    pub modDescr: *const c_char,
+    pub modName: Option<PStr>,
+    pub modDescr: Option<PStr>,
 }
 /// The C's uiInfo_t. The lists whose length was a separate count are
 /// Vecs; the others keep the C's arrays and counts.
 pub struct uiInfo_t {
-    pub uiDC: displayContextDef_t,
     pub newHighScoreTime: c_int,
     pub newBestTime: c_int,
     pub showPostGameTime: c_int,
@@ -261,10 +249,10 @@ pub struct uiInfo_t {
     pub modList: Vec<modInfo_t>,
     pub modIndex: c_int,
     /// up to MAX_DEMOS
-    pub demoList: Vec<*const c_char>,
+    pub demoList: Vec<Option<PStr>>,
     pub demoIndex: c_int,
     /// up to MAX_MOVIES
-    pub movieList: Vec<*const c_char>,
+    pub movieList: Vec<Option<PStr>>,
     pub movieIndex: c_int,
     pub previewMovie: c_int,
     pub serverStatus: serverStatus_t,
@@ -292,26 +280,67 @@ pub struct uiInfo_t {
 }
 impl uiInfo_t {
     /// All zeros, the C's initial value, with the lists empty.
-    pub const fn new() -> uiInfo_t {
-        let mut u = std::mem::MaybeUninit::<uiInfo_t>::zeroed();
-        let p = u.as_mut_ptr();
-        // SAFETY: the rest is plain C data (numbers, arrays, nullable
-        // pointers and Option<fn>), for which all zeros is valid
-        unsafe {
-            std::ptr::addr_of_mut!((*p).aliasList).write(Vec::new());
-            std::ptr::addr_of_mut!((*p).teamList).write(Vec::new());
-            std::ptr::addr_of_mut!((*p).gameTypes).write(Vec::new());
-            std::ptr::addr_of_mut!((*p).joinGameTypes).write(Vec::new());
-            std::ptr::addr_of_mut!((*p).tierList).write(Vec::new());
-            std::ptr::addr_of_mut!((*p).modList).write(Vec::new());
-            std::ptr::addr_of_mut!((*p).demoList).write(Vec::new());
-            std::ptr::addr_of_mut!((*p).movieList).write(Vec::new());
-            u.assume_init()
+    pub fn new() -> uiInfo_t {
+        uiInfo_t {
+            newHighScoreTime: 0,
+            newBestTime: 0,
+            showPostGameTime: 0,
+            newHighScore: qfalse,
+            demoAvailable: qfalse,
+            soundHighScore: qfalse,
+            characterCount: 0,
+            botIndex: 0,
+            characterList: std::array::from_fn(|_| characterInfo::default()),
+            aliasList: Vec::new(),
+            teamList: Vec::new(),
+            gameTypes: Vec::new(),
+            joinGameTypes: Vec::new(),
+            redBlue: 0,
+            playerCount: 0,
+            myTeamCount: 0,
+            teamIndex: 0,
+            playerRefresh: 0,
+            playerIndex: 0,
+            playerNumber: 0,
+            teamLeader: qfalse,
+            playerNames: [[0; 32]; 64],
+            teamNames: [[0; 32]; 64],
+            teamClientNums: [0; 64],
+            mapCount: 0,
+            mapList: std::array::from_fn(|_| mapInfo::default()),
+            tierList: Vec::new(),
+            skillIndex: 0,
+            modList: Vec::new(),
+            modIndex: 0,
+            demoList: Vec::new(),
+            demoIndex: 0,
+            movieList: Vec::new(),
+            movieIndex: 0,
+            previewMovie: 0,
+            serverStatus: q3zero::zeroed(),
+            serverStatusAddress: [0; 64],
+            serverStatusInfo: serverStatusInfo_t::default(),
+            nextServerStatusRefresh: 0,
+            pendingServerStatus: q3zero::zeroed(),
+            findPlayerName: [0; 1024],
+            foundPlayerServerAddresses: [[0; 64]; 16],
+            foundPlayerServerNames: [[0; 64]; 16],
+            currentFoundPlayerServer: 0,
+            numFoundPlayerServers: 0,
+            nextFindPlayerRefresh: 0,
+            currentCrosshair: 0,
+            startPostGameTime: 0,
+            newHighScoreSound: 0,
+            q3HeadCount: 0,
+            q3HeadNames: [[0; 64]; 256],
+            q3HeadIcons: [0; 256],
+            q3SelectedHead: 0,
+            effectsColor: 0,
+            inGameLoad: qfalse,
         }
     }
 }
 /// for tracking sp game info in Team Arena
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct postGameInfo_s {
     pub score: c_int,
@@ -331,5 +360,6 @@ pub struct postGameInfo_s {
     pub skillBonus: c_int,
     pub baseScore: c_int,
 }
+q3zero::zeroable!(postGameInfo_s);
 /// for tracking sp game info in Team Arena
 pub type postGameInfo_t = postGameInfo_s;

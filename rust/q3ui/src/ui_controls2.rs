@@ -15,31 +15,14 @@ CONTROLS MENU
 =======================================================================
 */
 
-const ART_BACK0: *const c_char = c!("menu/art/back_0");
-const ART_BACK1: *const c_char = c!("menu/art/back_1");
-const ART_FRAMEL: *const c_char = c!("menu/art/frame2_l");
-const ART_FRAMER: *const c_char = c!("menu/art/frame1_r");
+const ART_BACK0: &CStr = c"menu/art/back_0";
+const ART_BACK1: &CStr = c"menu/art/back_1";
+const ART_FRAMEL: &CStr = c"menu/art/frame2_l";
+const ART_FRAMER: &CStr = c"menu/art/frame1_r";
 
-#[repr(C)]
-#[derive(Copy, Clone)]
-struct bind_t {
-    command: *mut c_char,
-    label: *mut c_char,
-    id: c_int,
-    anim: c_int,
-    defaultbind1: c_int,
-    defaultbind2: c_int,
-    bind1: c_int,
-    bind2: c_int,
-}
-
-#[repr(C)]
-#[derive(Copy, Clone)]
-struct configcvar_t {
-    name: *mut c_char,
-    defaultvalue: f32,
-    value: f32,
-}
+/// the actions of g_bindings, and the cvars of g_configcvars (less their NULL terminators)
+const NUM_BINDINGS: usize = 34;
+const NUM_CVARS: usize = 8;
 
 // control sections
 const C_MOVEMENT: c_int = 0;
@@ -130,14 +113,15 @@ const ANIM_GESTURE: c_int = 23;
 const ANIM_DIE: c_int = 24;
 const ANIM_CHAT: c_int = 25;
 
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct controls_t {
     pub menu: menuframework_s,
-    /// the C's g_bindings and g_configcvars (refilled at each init) and
+    /// the keys (bind1, bind2) of each of G_BINDINGS, and the default and
+    /// current values of each of G_CVARS (refilled at each init), and
     /// Controls_MenuInit's playername
-    bindings: [bind_t; 35],
-    configcvars: [configcvar_t; 9],
+    bindings: [[c_int; 2]; NUM_BINDINGS],
+    cvar_defaults: [f32; NUM_CVARS],
+    cvar_values: [f32; NUM_CVARS],
     playername: [c_char; 32],
     banner: menutext_s,
     framel: menubitmap_s,
@@ -206,25 +190,34 @@ pub struct controls_t {
     back: menubitmap_s,
     name: menutext_s,
 }
-
-static controls_binding_color: vec4_t = [1.00, 0.43, 0.00, 1.00]; // bk: Win32 C4305
-
-const fn bind(command: &'static CStr, label: &'static CStr, id: c_int, anim: c_int, defaultbind1: c_int) -> bind_t {
-    bind_t {
-        command: command.as_ptr() as *mut c_char,
-        label: label.as_ptr() as *mut c_char,
-        id,
-        anim,
-        defaultbind1,
-        defaultbind2: -1,
-        bind1: -1,
-        bind2: -1,
+q3zero::zeroable!(controls_t);
+menu_items! { controls_t { banner: Text, framel: Bitmap, framer: Bitmap, player: Bitmap, movement: Text, looking: Text, weapons: Text, misc: Text, walkforward: Action, backpedal: Action, stepleft: Action, stepright: Action, moveup: Action, movedown: Action, turnleft: Action, turnright: Action, sidestep: Action, run: Action, machinegun: Action, chainsaw: Action, shotgun: Action, grenadelauncher: Action, rocketlauncher: Action, lightning: Action, railgun: Action, plasma: Action, bfg: Action, attack: Action, prevweapon: Action, nextweapon: Action, lookup: Action, lookdown: Action, mouselook: Action, freelook: RadioButton, centerview: Action, zoomview: Action, gesture: Action, invertmouse: RadioButton, sensitivity: Slider, smoothmouse: RadioButton, alwaysrun: RadioButton, showscores: Action, autoswitch: RadioButton, useitem: Action, chat: Action, chat2: Action, chat3: Action, chat4: Action, joyenable: RadioButton, joythreshold: Slider, back: Bitmap, name: Text }
+    /// ItemStr::Buf(0, 0): the player's name
+    fn buf(&self, _a: u16, _b: u16) -> &CStr {
+        cstr(&self.playername)
     }
 }
 
-/// g_bindings' starting values: controls_t::bindings is a copy, its
-/// bind1/bind2 filled by Controls_GetConfig
-const G_BINDINGS: [bind_t; 35] = [
+static controls_binding_color: vec4_t = [1.00, 0.43, 0.00, 1.00]; // bk: Win32 C4305
+
+/// A bindable action: the C's g_bindings, less the keys (those are
+/// controls_t::bindings, by the same index; an action's id is its index).
+struct bind_t {
+    command: &'static CStr,
+    label: &'static CStr,
+    id: c_int,
+    anim: c_int,
+    defaultbind1: c_int,
+}
+
+const fn bind(command: &'static CStr, label: &'static CStr, id: c_int, anim: c_int, defaultbind1: c_int) -> bind_t {
+    bind_t { command, label, id, anim, defaultbind1 }
+}
+
+/// every action's second default binding is -1
+const DEFAULTBIND2: c_int = -1;
+
+const G_BINDINGS: [bind_t; NUM_BINDINGS] = [
     bind(c"+scores", c"show scores", ID_SHOWSCORES, ANIM_IDLE, K_TAB as c_int),
     bind(c"+button2", c"use item", ID_USEITEM, ANIM_IDLE, K_ENTER as c_int),
     bind(c"+speed", c"run / walk", ID_SPEED, ANIM_RUN, K_SHIFT as c_int),
@@ -259,114 +252,84 @@ const G_BINDINGS: [bind_t; 35] = [
     bind(c"messagemode2", c"chat - team", ID_CHAT2, ANIM_CHAT, -1),
     bind(c"messagemode3", c"chat - target", ID_CHAT3, ANIM_CHAT, -1),
     bind(c"messagemode4", c"chat - attacker", ID_CHAT4, ANIM_CHAT, -1),
-    bind_t {
-        command: null_mut(),
-        label: null_mut(),
-        id: 0,
-        anim: 0,
-        defaultbind1: -1,
-        defaultbind2: -1,
-        bind1: -1,
-        bind2: -1,
-    },
 ];
 
-const fn cvar(name: &'static CStr) -> configcvar_t {
-    configcvar_t { name: name.as_ptr() as *mut c_char, defaultvalue: 0.0, value: 0.0 }
-}
-
-/// g_configcvars' starting values: controls_t::configcvars is a copy,
-/// filled by Controls_InitCvars
-const G_CONFIGCVARS: [configcvar_t; 9] = [
-    cvar(c"cl_run"),
-    cvar(c"m_pitch"),
-    cvar(c"cg_autoswitch"),
-    cvar(c"sensitivity"),
-    cvar(c"in_joystick"),
-    cvar(c"joy_threshold"),
-    cvar(c"m_filter"),
-    cvar(c"cl_freelook"),
-    configcvar_t { name: null_mut(), defaultvalue: 0.0, value: 0.0 },
-];
+/// the C's g_configcvars: controls_t::cvar_defaults and cvar_values are
+/// by the same index
+const G_CVARS: [&CStr; NUM_CVARS] =
+    [c"cl_run", c"m_pitch", c"cg_autoswitch", c"sensitivity", c"in_joystick", c"joy_threshold", c"m_filter", c"cl_freelook"];
 
 /// g_controls: each section's items (g_movement_controls,
-/// g_looking_controls, g_weapons_controls, g_misc_controls), null-terminated
-/// as the C's tables
-unsafe fn g_controls(s: *mut controls_t) -> [Vec<*mut menucommon_s>; 4] {
-    macro_rules! items {
-        ($($f:ident),*) => {
-            vec![$(&raw mut (*s).$f as *mut menucommon_s,)* null_mut()]
-        };
-    }
-    [
-        items!(
-            alwaysrun,
-            run,
-            walkforward,
-            backpedal,
-            stepleft,
-            stepright,
-            moveup,
-            movedown,
-            turnleft,
-            turnright,
-            sidestep
-        ),
-        items!(
-            sensitivity,
-            smoothmouse,
-            invertmouse,
-            lookup,
-            lookdown,
-            mouselook,
-            freelook,
-            centerview,
-            zoomview,
-            joyenable,
-            joythreshold
-        ),
-        items!(
-            attack,
-            nextweapon,
-            prevweapon,
-            autoswitch,
-            chainsaw,
-            machinegun,
-            shotgun,
-            grenadelauncher,
-            rocketlauncher,
-            lightning,
-            railgun,
-            plasma,
-            bfg
-        ),
-        items!(showscores, useitem, gesture, chat, chat2, chat3, chat4),
-    ]
-}
+/// g_looking_controls, g_weapons_controls, g_misc_controls)
+const G_CONTROLS: [&[ItemId]; 4] = [
+    &[
+        controls_t::alwaysrun,
+        controls_t::run,
+        controls_t::walkforward,
+        controls_t::backpedal,
+        controls_t::stepleft,
+        controls_t::stepright,
+        controls_t::moveup,
+        controls_t::movedown,
+        controls_t::turnleft,
+        controls_t::turnright,
+        controls_t::sidestep,
+    ],
+    &[
+        controls_t::sensitivity,
+        controls_t::smoothmouse,
+        controls_t::invertmouse,
+        controls_t::lookup,
+        controls_t::lookdown,
+        controls_t::mouselook,
+        controls_t::freelook,
+        controls_t::centerview,
+        controls_t::zoomview,
+        controls_t::joyenable,
+        controls_t::joythreshold,
+    ],
+    &[
+        controls_t::attack,
+        controls_t::nextweapon,
+        controls_t::prevweapon,
+        controls_t::autoswitch,
+        controls_t::chainsaw,
+        controls_t::machinegun,
+        controls_t::shotgun,
+        controls_t::grenadelauncher,
+        controls_t::rocketlauncher,
+        controls_t::lightning,
+        controls_t::railgun,
+        controls_t::plasma,
+        controls_t::bfg,
+    ],
+    &[
+        controls_t::showscores,
+        controls_t::useitem,
+        controls_t::gesture,
+        controls_t::chat,
+        controls_t::chat2,
+        controls_t::chat3,
+        controls_t::chat4,
+    ],
+];
 
 /*
 =================
 Controls_InitCvars
 =================
 */
-unsafe fn Controls_InitCvars(s_controls: *mut controls_t) {
-    let mut cvarptr = (*s_controls).configcvars.as_mut_ptr();
-    loop {
-        let c = &mut *cvarptr;
-        if c.name.is_null() {
-            break;
-        }
-
+fn Controls_InitCvars(s: &mut controls_t) {
+    for (i, name) in G_CVARS.iter().enumerate() {
         // get current value
-        c.value = trap_Cvar_VariableValue(cstr_ptr(c.name));
+        s.cvar_values[i] = trap_Cvar_VariableValue(name);
 
         // get default value
-        trap_Cvar_Reset(cstr_ptr(c.name));
-        c.defaultvalue = trap_Cvar_VariableValue(cstr_ptr(c.name));
+        trap_Cvar_Reset(name);
+        s.cvar_defaults[i] = trap_Cvar_VariableValue(name);
 
         // restore current value
-        trap_Cvar_SetValue(cstr_ptr(c.name), c.value);
-        cvarptr = cvarptr.add(1);
+        trap_Cvar_SetValue(name, s.cvar_values[i]);
     }
 }
 
@@ -375,20 +338,11 @@ unsafe fn Controls_InitCvars(s_controls: *mut controls_t) {
 Controls_GetCvarDefault
 =================
 */
-unsafe fn Controls_GetCvarDefault(s_controls: *mut controls_t, name: *const c_char) -> f32 {
-    let mut cvarptr = (*s_controls).configcvars.as_mut_ptr();
-    loop {
-        if (*cvarptr).name.is_null() {
-            return 0.0;
-        }
-
-        if strcmp((*cvarptr).name, name) == 0 {
-            break;
-        }
-        cvarptr = cvarptr.add(1);
+fn Controls_GetCvarDefault(s: &controls_t, name: &CStr) -> f32 {
+    match G_CVARS.iter().position(|n| *n == name) {
+        Some(i) => s.cvar_defaults[i],
+        None => 0.0,
     }
-
-    (*cvarptr).defaultvalue
 }
 
 /*
@@ -396,20 +350,11 @@ unsafe fn Controls_GetCvarDefault(s_controls: *mut controls_t, name: *const c_ch
 Controls_GetCvarValue
 =================
 */
-unsafe fn Controls_GetCvarValue(s_controls: *mut controls_t, name: *const c_char) -> f32 {
-    let mut cvarptr = (*s_controls).configcvars.as_mut_ptr();
-    loop {
-        if (*cvarptr).name.is_null() {
-            return 0.0;
-        }
-
-        if strcmp((*cvarptr).name, name) == 0 {
-            break;
-        }
-        cvarptr = cvarptr.add(1);
+fn Controls_GetCvarValue(s: &controls_t, name: &CStr) -> f32 {
+    match G_CVARS.iter().position(|n| *n == name) {
+        Some(i) => s.cvar_values[i],
+        None => 0.0,
     }
-
-    (*cvarptr).value
 }
 
 /*
@@ -417,40 +362,38 @@ unsafe fn Controls_GetCvarValue(s_controls: *mut controls_t, name: *const c_char
 Controls_UpdateModel
 =================
 */
-unsafe fn Controls_UpdateModel(ui: &mut Ui, s_controls: *mut controls_t, anim: c_int) {
-    let s = &mut *addr_of_mut!((*s_controls));
-
-    VectorClear(s.playerViewangles.as_mut_ptr());
-    VectorClear(s.playerMoveangles.as_mut_ptr());
+fn Controls_UpdateModel(ui: &mut Ui, s: &mut controls_t, anim: c_int) {
+    s.playerViewangles = [0.0; 3];
+    s.playerMoveangles = [0.0; 3];
     s.playerViewangles[YAW] = (180 - 30) as f32;
     s.playerMoveangles[YAW] = s.playerViewangles[YAW];
-    s.playerLegs = LEGS_IDLE;
-    s.playerTorso = TORSO_STAND;
+    s.playerLegs = LEGS_IDLE as c_int;
+    s.playerTorso = TORSO_STAND as c_int;
     s.playerWeapon = -1;
     s.playerChat = qfalse;
 
     match anim {
-        ANIM_RUN => s.playerLegs = LEGS_RUN,
+        ANIM_RUN => s.playerLegs = LEGS_RUN as c_int,
 
-        ANIM_WALK => s.playerLegs = LEGS_WALK,
+        ANIM_WALK => s.playerLegs = LEGS_WALK as c_int,
 
-        ANIM_BACK => s.playerLegs = LEGS_BACK,
+        ANIM_BACK => s.playerLegs = LEGS_BACK as c_int,
 
-        ANIM_JUMP => s.playerLegs = LEGS_JUMP,
+        ANIM_JUMP => s.playerLegs = LEGS_JUMP as c_int,
 
-        ANIM_CROUCH => s.playerLegs = LEGS_IDLECR,
+        ANIM_CROUCH => s.playerLegs = LEGS_IDLECR as c_int,
 
         ANIM_TURNLEFT => s.playerViewangles[YAW] += 90.0,
 
         ANIM_TURNRIGHT => s.playerViewangles[YAW] -= 90.0,
 
         ANIM_STEPLEFT => {
-            s.playerLegs = LEGS_WALK;
+            s.playerLegs = LEGS_WALK as c_int;
             s.playerMoveangles[YAW] = s.playerViewangles[YAW] + 90.0;
         }
 
         ANIM_STEPRIGHT => {
-            s.playerLegs = LEGS_WALK;
+            s.playerLegs = LEGS_WALK as c_int;
             s.playerMoveangles[YAW] = s.playerViewangles[YAW] - 90.0;
         }
 
@@ -478,13 +421,13 @@ unsafe fn Controls_UpdateModel(ui: &mut Ui, s_controls: *mut controls_t, anim: c
 
         ANIM_WEAPON10 => s.playerWeapon = WP_GRAPPLING_HOOK,
 
-        ANIM_ATTACK => s.playerTorso = TORSO_ATTACK,
+        ANIM_ATTACK => s.playerTorso = TORSO_ATTACK as c_int,
 
-        ANIM_GESTURE => s.playerTorso = TORSO_GESTURE,
+        ANIM_GESTURE => s.playerTorso = TORSO_GESTURE as c_int,
 
         ANIM_DIE => {
-            s.playerLegs = BOTH_DEATH1;
-            s.playerTorso = BOTH_DEATH1;
+            s.playerLegs = BOTH_DEATH1 as c_int;
+            s.playerTorso = BOTH_DEATH1 as c_int;
             s.playerWeapon = WP_NONE;
         }
 
@@ -498,8 +441,8 @@ unsafe fn Controls_UpdateModel(ui: &mut Ui, s_controls: *mut controls_t, anim: c
         &mut s.playerinfo,
         s.playerLegs,
         s.playerTorso,
-        s.playerViewangles.as_mut_ptr(),
-        s.playerMoveangles.as_mut_ptr(),
+        &s.playerViewangles,
+        &s.playerMoveangles,
         s.playerWeapon,
         s.playerChat,
     );
@@ -510,69 +453,46 @@ unsafe fn Controls_UpdateModel(ui: &mut Ui, s_controls: *mut controls_t, anim: c
 Controls_Update
 =================
 */
-unsafe fn Controls_Update(s_controls: *mut controls_t) {
-    let s = &mut *addr_of_mut!((*s_controls));
-    let mut controls: *const *mut menucommon_s;
-    let mut control: *mut menucommon_s;
-    let mut j: c_int;
-    let g_controls = g_controls(s_controls);
-
+fn Controls_Update(s: &mut controls_t) {
     // disable all controls in all groups
-    for i in 0..C_MAX as usize {
-        controls = g_controls[i].as_ptr();
-        // bk001204 - parentheses
-        j = 0;
-        loop {
-            control = *controls.offset(j as isize);
-            if control.is_null() {
-                break;
-            }
-            (*control).flags |= QMF_HIDDEN | QMF_INACTIVE;
-            j += 1;
+    for group in G_CONTROLS {
+        for &id in group {
+            s.item(id).common().flags |= QMF_HIDDEN | QMF_INACTIVE;
         }
     }
 
-    controls = g_controls[s.section as usize].as_ptr();
+    let controls = G_CONTROLS[s.section as usize];
 
     // enable controls in active group (and count number of items for vertical centering)
-    // bk001204 - parentheses
-    j = 0;
-    loop {
-        control = *controls.offset(j as isize);
-        if control.is_null() {
-            break;
-        }
-        (*control).flags &= !(QMF_GRAYED | QMF_HIDDEN | QMF_INACTIVE);
-        j += 1;
+    for &id in controls {
+        s.item(id).common().flags &= !(QMF_GRAYED | QMF_HIDDEN | QMF_INACTIVE);
     }
+    let j = controls.len() as c_int;
 
     // position controls
     let mut y = (SCREEN_HEIGHT - j * SMALLCHAR_HEIGHT) / 2;
-    // bk001204 - parentheses
-    j = 0;
-    loop {
-        control = *controls.offset(j as isize);
-        if control.is_null() {
-            break;
-        }
-        (*control).x = 320;
-        (*control).y = y;
-        (*control).left = 320 - 19 * SMALLCHAR_WIDTH;
-        (*control).right = 320 + 21 * SMALLCHAR_WIDTH;
-        (*control).top = y;
-        (*control).bottom = y + SMALLCHAR_HEIGHT;
-        j += 1;
+    for &id in controls {
+        let c = s.item(id).common();
+        c.x = 320;
+        c.y = y;
+        c.left = 320 - 19 * SMALLCHAR_WIDTH;
+        c.right = 320 + 21 * SMALLCHAR_WIDTH;
+        c.top = y;
+        c.bottom = y + SMALLCHAR_HEIGHT;
         y += SMALLCHAR_HEIGHT;
     }
 
     if s.waitingforkey != 0 {
         // disable everybody
         for i in 0..s.menu.nitems {
-            (*(s.menu.items[i as usize] as *mut menucommon_s)).flags |= QMF_GRAYED;
+            let id = s.menu.items[i as usize];
+            s.item(id).common().flags |= QMF_GRAYED;
         }
 
         // enable action item
-        (*(*s.menu.items.as_ptr().offset(s.menu.cursor as isize) as *mut menucommon_s)).flags &= !QMF_GRAYED;
+        if let Some(id) = Menu_ItemAtCursor(&s.menu) {
+            s.item(id).common().flags &= !QMF_GRAYED;
+        }
 
         // don't gray out player's name
         s.name.generic.flags &= !QMF_GRAYED;
@@ -582,7 +502,8 @@ unsafe fn Controls_Update(s_controls: *mut controls_t) {
 
     // enable everybody
     for i in 0..s.menu.nitems {
-        (*(s.menu.items[i as usize] as *mut menucommon_s)).flags &= !QMF_GRAYED;
+        let id = s.menu.items[i as usize];
+        s.item(id).common().flags &= !QMF_GRAYED;
     }
 
     // makes sure flags are right on the group selection controls
@@ -626,35 +547,36 @@ unsafe fn Controls_Update(s_controls: *mut controls_t) {
 Controls_DrawKeyBinding
 =================
 */
-unsafe fn Controls_DrawKeyBinding(ui: &mut Ui, self_: *mut c_void) {
-    let s_controls: *mut controls_t = ui.menu::<controls_t>();
+fn Controls_DrawKeyBinding(ui: &mut Ui, m: &mut dyn MenuItems, self_: ItemId) {
+    let s = m.state::<controls_t>();
     let mut name: [c_char; 32] = [0; 32];
     let mut name2: [c_char; 32] = [0; 32];
 
-    let a = &mut *(self_ as *mut menuaction_s);
+    let a = *s.item(self_).action();
 
     let x = a.generic.x;
     let y = a.generic.y;
 
-    let c = Menu_ItemAtCursor(a.generic.parent) == self_;
+    let c = Menu_ItemAtCursor(&s.menu) == Some(self_);
+    let waitingforkey = s.waitingforkey;
 
-    let b = &*((*s_controls).bindings.as_ptr()).offset(a.generic.id as isize);
-    let b1 = b.bind1;
+    let [b1, b2] = s.bindings[a.generic.id as usize];
+    let label = G_BINDINGS[a.generic.id as usize].label;
     if b1 == -1 {
-        strcpy(name.as_mut_ptr(), c!("???"));
+        Q_strncpyz(&mut name, c"???");
     } else {
-        trap_Key_KeynumToStringBuf(b1, &mut name[..32]);
-        Q_strupr(name.as_mut_ptr());
+        trap_Key_KeynumToStringBuf(b1, &mut name);
+        Q_strupr(&mut name);
 
-        let b2 = b.bind2;
         if b2 != -1 {
-            trap_Key_KeynumToStringBuf(b2, &mut name2[..32]);
-            Q_strupr(name2.as_mut_ptr());
+            trap_Key_KeynumToStringBuf(b2, &mut name2);
+            Q_strupr(&mut name2);
 
-            strcat(name.as_mut_ptr(), c!(" or "));
-            strcat(name.as_mut_ptr(), name2.as_ptr());
+            Q_strcat(&mut name, c" or ");
+            Q_strcat(&mut name, cstr(&name2));
         }
     }
+    let name = cstr(&name);
 
     if c {
         UI_FillRect(
@@ -663,96 +585,47 @@ unsafe fn Controls_DrawKeyBinding(ui: &mut Ui, self_: *mut c_void) {
             a.generic.top as f32,
             (a.generic.right - a.generic.left + 1) as f32,
             (a.generic.bottom - a.generic.top + 1) as f32,
-            listbar_color.as_ptr(),
+            &listbar_color,
         );
 
-        UI_DrawString(
-            ui,
-            x - SMALLCHAR_WIDTH,
-            y,
-            b.label,
-            UI_RIGHT | UI_SMALLFONT,
-            text_color_highlight.as_ptr().cast_mut(),
-        );
-        UI_DrawString(
-            ui,
-            x + SMALLCHAR_WIDTH,
-            y,
-            name.as_ptr(),
-            UI_LEFT | UI_SMALLFONT | UI_PULSE,
-            text_color_highlight.as_ptr().cast_mut(),
-        );
+        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, label, UI_RIGHT | UI_SMALLFONT, &text_color_highlight);
+        UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, name, UI_LEFT | UI_SMALLFONT | UI_PULSE, &text_color_highlight);
 
-        if (*s_controls).waitingforkey != 0 {
-            UI_DrawChar(
-                ui,
-                x,
-                y,
-                b'=' as c_int,
-                UI_CENTER | UI_BLINK | UI_SMALLFONT,
-                text_color_highlight.as_ptr().cast_mut(),
-            );
+        if waitingforkey != 0 {
+            UI_DrawChar(ui, x, y, b'=' as c_int, UI_CENTER | UI_BLINK | UI_SMALLFONT, &text_color_highlight);
             UI_DrawString(
                 ui,
                 c_dtoi(SCREEN_WIDTH as f64 * 0.50),
                 c_dtoi(SCREEN_HEIGHT as f64 * 0.80),
-                c!("Waiting for new key ... ESCAPE to cancel"),
+                c"Waiting for new key ... ESCAPE to cancel",
                 UI_SMALLFONT | UI_CENTER | UI_PULSE,
-                colorWhite.as_ptr().cast_mut(),
+                &colorWhite,
             );
         } else {
-            UI_DrawChar(ui, x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, text_color_highlight.as_ptr().cast_mut());
+            UI_DrawChar(ui, x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, &text_color_highlight);
             UI_DrawString(
                 ui,
                 c_dtoi(SCREEN_WIDTH as f64 * 0.50),
                 c_dtoi(SCREEN_HEIGHT as f64 * 0.78),
-                c!("Press ENTER or CLICK to change"),
+                c"Press ENTER or CLICK to change",
                 UI_SMALLFONT | UI_CENTER,
-                colorWhite.as_ptr().cast_mut(),
+                &colorWhite,
             );
             UI_DrawString(
                 ui,
                 c_dtoi(SCREEN_WIDTH as f64 * 0.50),
                 c_dtoi(SCREEN_HEIGHT as f64 * 0.82),
-                c!("Press BACKSPACE to clear"),
+                c"Press BACKSPACE to clear",
                 UI_SMALLFONT | UI_CENTER,
-                colorWhite.as_ptr().cast_mut(),
+                &colorWhite,
             );
         }
     } else if a.generic.flags & QMF_GRAYED != 0 {
-        UI_DrawString(
-            ui,
-            x - SMALLCHAR_WIDTH,
-            y,
-            b.label,
-            UI_RIGHT | UI_SMALLFONT,
-            text_color_disabled.as_ptr().cast_mut(),
-        );
-        UI_DrawString(
-            ui,
-            x + SMALLCHAR_WIDTH,
-            y,
-            name.as_ptr(),
-            UI_LEFT | UI_SMALLFONT,
-            text_color_disabled.as_ptr().cast_mut(),
-        );
+        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, label, UI_RIGHT | UI_SMALLFONT, &text_color_disabled);
+        UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, name, UI_LEFT | UI_SMALLFONT, &text_color_disabled);
     } else {
-        UI_DrawString(
-            ui,
-            x - SMALLCHAR_WIDTH,
-            y,
-            b.label,
-            UI_RIGHT | UI_SMALLFONT,
-            controls_binding_color.as_ptr().cast_mut(),
-        );
-        UI_DrawString(
-            ui,
-            x + SMALLCHAR_WIDTH,
-            y,
-            name.as_ptr(),
-            UI_LEFT | UI_SMALLFONT,
-            controls_binding_color.as_ptr().cast_mut(),
-        );
+        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, label, UI_RIGHT | UI_SMALLFONT, &controls_binding_color);
+        UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, name, UI_LEFT | UI_SMALLFONT, &controls_binding_color);
     }
 }
 
@@ -761,14 +634,14 @@ unsafe fn Controls_DrawKeyBinding(ui: &mut Ui, self_: *mut c_void) {
 Controls_StatusBar
 =================
 */
-unsafe fn Controls_StatusBar(ui: &mut Ui, _self: *mut c_void) {
+fn Controls_StatusBar(ui: &mut Ui, _m: &mut dyn MenuItems, _self: ItemId) {
     UI_DrawString(
         ui,
         c_dtoi(SCREEN_WIDTH as f64 * 0.50),
         c_dtoi(SCREEN_HEIGHT as f64 * 0.80),
-        c!("Use Arrow Keys or CLICK to change"),
+        c"Use Arrow Keys or CLICK to change",
         UI_SMALLFONT | UI_CENTER,
-        colorWhite.as_ptr().cast_mut(),
+        &colorWhite,
     );
 }
 
@@ -777,27 +650,20 @@ unsafe fn Controls_StatusBar(ui: &mut Ui, _self: *mut c_void) {
 Controls_DrawPlayer
 =================
 */
-unsafe fn Controls_DrawPlayer(ui: &mut Ui, self_: *mut c_void) {
-    let s_controls: *mut controls_t = ui.menu::<controls_t>();
+fn Controls_DrawPlayer(ui: &mut Ui, m: &mut dyn MenuItems, self_: ItemId) {
+    let s = m.state::<controls_t>();
     let mut buf: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
 
     trap_Cvar_VariableStringBuffer(c"model", &mut buf);
-    if strcmp(buf.as_ptr(), (*s_controls).playerModel.as_ptr()) != 0 {
-        UI_PlayerInfo_SetModel(addr_of_mut!((*s_controls).playerinfo), buf.as_ptr());
-        strcpy(addr_of_mut!((*s_controls).playerModel) as *mut c_char, buf.as_ptr());
-        Controls_UpdateModel(ui, s_controls, ANIM_IDLE);
+    if cstr(&buf) != cstr(&s.playerModel) {
+        UI_PlayerInfo_SetModel(&mut s.playerinfo, cstr(&buf));
+        Q_strncpyz(&mut s.playerModel, cstr(&buf));
+        Controls_UpdateModel(ui, s, ANIM_IDLE);
     }
 
-    let b = &*(self_ as *mut menubitmap_s);
-    UI_DrawPlayer(
-        ui,
-        b.generic.x as f32,
-        b.generic.y as f32,
-        b.width as f32,
-        b.height as f32,
-        addr_of_mut!((*s_controls).playerinfo),
-        ui.uis.realtime / 2,
-    );
+    let b = *s.item(self_).bitmap();
+    let time = ui.uis.realtime / 2;
+    UI_DrawPlayer(ui, b.generic.x as f32, b.generic.y as f32, b.width as f32, b.height as f32, &mut s.playerinfo, time);
 }
 
 /*
@@ -805,26 +671,25 @@ unsafe fn Controls_DrawPlayer(ui: &mut Ui, self_: *mut c_void) {
 Controls_GetKeyAssignment
 =================
 */
-unsafe fn Controls_GetKeyAssignment(command: *const c_char, twokeys: *mut c_int) {
+fn Controls_GetKeyAssignment(command: &CStr) -> [c_int; 2] {
     let mut b: [c_char; 256] = [0; 256];
-
-    *twokeys.add(1) = -1;
-    *twokeys = -1;
-    let mut count: c_int = 0;
+    let mut twokeys: [c_int; 2] = [-1, -1];
+    let mut count = 0;
 
     for j in 0..256 {
-        trap_Key_GetBindingBuf(j, &mut b[..256]);
+        trap_Key_GetBindingBuf(j, &mut b);
         if b[0] == 0 {
             continue;
         }
-        if Q_stricmp(b.as_ptr(), command) == 0 {
-            *twokeys.offset(count as isize) = j;
+        if Q_stricmp(cstr(&b), command) == 0 {
+            twokeys[count] = j;
             count += 1;
             if count == 2 {
                 break;
             }
         }
     }
+    twokeys
 }
 
 /*
@@ -832,35 +697,21 @@ unsafe fn Controls_GetKeyAssignment(command: *const c_char, twokeys: *mut c_int)
 Controls_GetConfig
 =================
 */
-unsafe fn Controls_GetConfig(s_controls: *mut controls_t) {
-    let s = &mut *addr_of_mut!((*s_controls));
-    let mut twokeys: [c_int; 2] = [0; 2];
-
+fn Controls_GetConfig(s: &mut controls_t) {
     // put the bindings into a local store
-    let mut bindptr = (*s_controls).bindings.as_mut_ptr();
-
     // iterate each command, get its numeric binding
-    loop {
-        let b = &mut *bindptr;
-        if b.label.is_null() {
-            break;
-        }
-
-        Controls_GetKeyAssignment(b.command, twokeys.as_mut_ptr());
-
-        b.bind1 = twokeys[0];
-        b.bind2 = twokeys[1];
-        bindptr = bindptr.add(1);
+    for (i, b) in G_BINDINGS.iter().enumerate() {
+        s.bindings[i] = Controls_GetKeyAssignment(b.command);
     }
 
-    s.invertmouse.curvalue = (Controls_GetCvarValue(s_controls, c!("m_pitch")) < 0.0) as c_int;
-    s.smoothmouse.curvalue = c_ftoi(UI_ClampCvar(0.0, 1.0, Controls_GetCvarValue(s_controls, c!("m_filter"))));
-    s.alwaysrun.curvalue = c_ftoi(UI_ClampCvar(0.0, 1.0, Controls_GetCvarValue(s_controls, c!("cl_run"))));
-    s.autoswitch.curvalue = c_ftoi(UI_ClampCvar(0.0, 1.0, Controls_GetCvarValue(s_controls, c!("cg_autoswitch"))));
-    s.sensitivity.curvalue = UI_ClampCvar(2.0, 30.0, Controls_GetCvarValue(s_controls, c!("sensitivity")));
-    s.joyenable.curvalue = c_ftoi(UI_ClampCvar(0.0, 1.0, Controls_GetCvarValue(s_controls, c!("in_joystick"))));
-    s.joythreshold.curvalue = UI_ClampCvar(0.05, 0.75, Controls_GetCvarValue(s_controls, c!("joy_threshold")));
-    s.freelook.curvalue = c_ftoi(UI_ClampCvar(0.0, 1.0, Controls_GetCvarValue(s_controls, c!("cl_freelook"))));
+    s.invertmouse.curvalue = (Controls_GetCvarValue(s, c"m_pitch") < 0.0) as c_int;
+    s.smoothmouse.curvalue = c_ftoi(UI_ClampCvar(0.0, 1.0, Controls_GetCvarValue(s, c"m_filter")));
+    s.alwaysrun.curvalue = c_ftoi(UI_ClampCvar(0.0, 1.0, Controls_GetCvarValue(s, c"cl_run")));
+    s.autoswitch.curvalue = c_ftoi(UI_ClampCvar(0.0, 1.0, Controls_GetCvarValue(s, c"cg_autoswitch")));
+    s.sensitivity.curvalue = UI_ClampCvar(2.0, 30.0, Controls_GetCvarValue(s, c"sensitivity"));
+    s.joyenable.curvalue = c_ftoi(UI_ClampCvar(0.0, 1.0, Controls_GetCvarValue(s, c"in_joystick")));
+    s.joythreshold.curvalue = UI_ClampCvar(0.05, 0.75, Controls_GetCvarValue(s, c"joy_threshold"));
+    s.freelook.curvalue = c_ftoi(UI_ClampCvar(0.0, 1.0, Controls_GetCvarValue(s, c"cl_freelook")));
 }
 
 /*
@@ -868,27 +719,18 @@ unsafe fn Controls_GetConfig(s_controls: *mut controls_t) {
 Controls_SetConfig
 =================
 */
-unsafe fn Controls_SetConfig(s_controls: *mut controls_t) {
-    let s = &*addr_of!((*s_controls));
-
+fn Controls_SetConfig(s: &mut controls_t) {
     // set the bindings from the local store
-    let mut bindptr = (*s_controls).bindings.as_mut_ptr();
-
     // iterate each command, get its numeric binding
-    loop {
-        let b = &*bindptr;
-        if b.label.is_null() {
-            break;
-        }
+    for (i, b) in G_BINDINGS.iter().enumerate() {
+        let [bind1, bind2] = s.bindings[i];
+        if bind1 != -1 {
+            trap_Key_SetBinding(bind1, b.command);
 
-        if b.bind1 != -1 {
-            trap_Key_SetBinding(b.bind1, cstr_ptr(b.command));
-
-            if b.bind2 != -1 {
-                trap_Key_SetBinding(b.bind2, cstr_ptr(b.command));
+            if bind2 != -1 {
+                trap_Key_SetBinding(bind2, b.command);
             }
         }
-        bindptr = bindptr.add(1);
     }
 
     if s.invertmouse.curvalue != 0 {
@@ -912,32 +754,21 @@ unsafe fn Controls_SetConfig(s_controls: *mut controls_t) {
 Controls_SetDefaults
 =================
 */
-unsafe fn Controls_SetDefaults(s_controls: *mut controls_t) {
-    let s = &mut *addr_of_mut!((*s_controls));
-
+fn Controls_SetDefaults(s: &mut controls_t) {
     // set the bindings from the local store
-    let mut bindptr = (*s_controls).bindings.as_mut_ptr();
-
     // iterate each command, set its default binding
-    loop {
-        let b = &mut *bindptr;
-        if b.label.is_null() {
-            break;
-        }
-
-        b.bind1 = b.defaultbind1;
-        b.bind2 = b.defaultbind2;
-        bindptr = bindptr.add(1);
+    for (i, b) in G_BINDINGS.iter().enumerate() {
+        s.bindings[i] = [b.defaultbind1, DEFAULTBIND2];
     }
 
-    s.invertmouse.curvalue = (Controls_GetCvarDefault(s_controls, c!("m_pitch")) < 0.0) as c_int;
-    s.smoothmouse.curvalue = c_ftoi(Controls_GetCvarDefault(s_controls, c!("m_filter")));
-    s.alwaysrun.curvalue = c_ftoi(Controls_GetCvarDefault(s_controls, c!("cl_run")));
-    s.autoswitch.curvalue = c_ftoi(Controls_GetCvarDefault(s_controls, c!("cg_autoswitch")));
-    s.sensitivity.curvalue = Controls_GetCvarDefault(s_controls, c!("sensitivity"));
-    s.joyenable.curvalue = c_ftoi(Controls_GetCvarDefault(s_controls, c!("in_joystick")));
-    s.joythreshold.curvalue = Controls_GetCvarDefault(s_controls, c!("joy_threshold"));
-    s.freelook.curvalue = c_ftoi(Controls_GetCvarDefault(s_controls, c!("cl_freelook")));
+    s.invertmouse.curvalue = (Controls_GetCvarDefault(s, c"m_pitch") < 0.0) as c_int;
+    s.smoothmouse.curvalue = c_ftoi(Controls_GetCvarDefault(s, c"m_filter"));
+    s.alwaysrun.curvalue = c_ftoi(Controls_GetCvarDefault(s, c"cl_run"));
+    s.autoswitch.curvalue = c_ftoi(Controls_GetCvarDefault(s, c"cg_autoswitch"));
+    s.sensitivity.curvalue = Controls_GetCvarDefault(s, c"sensitivity");
+    s.joyenable.curvalue = c_ftoi(Controls_GetCvarDefault(s, c"in_joystick"));
+    s.joythreshold.curvalue = Controls_GetCvarDefault(s, c"joy_threshold");
+    s.freelook.curvalue = c_ftoi(Controls_GetCvarDefault(s, c"cl_freelook"));
 }
 
 /*
@@ -945,9 +776,8 @@ unsafe fn Controls_SetDefaults(s_controls: *mut controls_t) {
 Controls_MenuKey
 =================
 */
-unsafe fn Controls_MenuKey(ui: &mut Ui, mut key: c_int) -> sfxHandle_t {
-    let s_controls: *mut controls_t = ui.menu::<controls_t>();
-    let s = &mut *addr_of_mut!((*s_controls));
+fn Controls_MenuKey(ui: &mut Ui, m: &mut dyn MenuItems, mut key: c_int) -> sfxHandle_t {
+    let s = m.state::<controls_t>();
     let mut found = qfalse;
 
     'ignorekey: {
@@ -959,7 +789,7 @@ unsafe fn Controls_MenuKey(ui: &mut Ui, mut key: c_int) -> sfxHandle_t {
 
                 K_MOUSE2 | K_ESCAPE => {
                     if s.changesmade != 0 {
-                        Controls_SetConfig(s_controls);
+                        Controls_SetConfig(s);
                     }
                     break 'ignorekey;
                 }
@@ -974,7 +804,7 @@ unsafe fn Controls_MenuKey(ui: &mut Ui, mut key: c_int) -> sfxHandle_t {
             match key as keyNum_t {
                 K_ESCAPE => {
                     s.waitingforkey = qfalse;
-                    Controls_Update(s_controls);
+                    Controls_Update(s);
                     return ui.qm.menu_out_sound;
                 }
 
@@ -987,70 +817,60 @@ unsafe fn Controls_MenuKey(ui: &mut Ui, mut key: c_int) -> sfxHandle_t {
 
         if key != -1 {
             // remove from any other bind
-            let mut bindptr = (*s_controls).bindings.as_mut_ptr();
-            loop {
-                let b = &mut *bindptr;
-                if b.label.is_null() {
-                    break;
+            for b in s.bindings.iter_mut() {
+                if b[1] == key {
+                    b[1] = -1;
                 }
 
-                if b.bind2 == key {
-                    b.bind2 = -1;
+                if b[0] == key {
+                    b[0] = b[1];
+                    b[1] = -1;
                 }
-
-                if b.bind1 == key {
-                    b.bind1 = b.bind2;
-                    b.bind2 = -1;
-                }
-                bindptr = bindptr.add(1);
             }
         }
 
         // assign key to local store
-        let id = (*(*s.menu.items.as_ptr().offset(s.menu.cursor as isize) as *mut menucommon_s)).id;
-        let mut bindptr = (*s_controls).bindings.as_mut_ptr();
-        loop {
-            let b = &mut *bindptr;
-            if b.label.is_null() {
-                break;
-            }
-
-            if b.id == id {
+        let id = match Menu_ItemAtCursor(&s.menu) {
+            Some(item) => s.item(item).common().id,
+            None => -1,
+        };
+        for (i, bind) in G_BINDINGS.iter().enumerate() {
+            if bind.id == id {
+                let b = &mut s.bindings[i];
                 found = qtrue;
                 if key == -1 {
-                    if b.bind1 != -1 {
-                        trap_Key_SetBinding(b.bind1, c"");
-                        b.bind1 = -1;
+                    if b[0] != -1 {
+                        trap_Key_SetBinding(b[0], c"");
+                        b[0] = -1;
                     }
-                    if b.bind2 != -1 {
-                        trap_Key_SetBinding(b.bind2, c"");
-                        b.bind2 = -1;
+                    if b[1] != -1 {
+                        trap_Key_SetBinding(b[1], c"");
+                        b[1] = -1;
                     }
-                } else if b.bind1 == -1 {
-                    b.bind1 = key;
-                } else if b.bind1 != key && b.bind2 == -1 {
-                    b.bind2 = key;
+                } else if b[0] == -1 {
+                    b[0] = key;
+                } else if b[0] != key && b[1] == -1 {
+                    b[1] = key;
                 } else {
-                    trap_Key_SetBinding(b.bind1, c"");
-                    trap_Key_SetBinding(b.bind2, c"");
-                    b.bind1 = key;
-                    b.bind2 = -1;
+                    trap_Key_SetBinding(b[0], c"");
+                    trap_Key_SetBinding(b[1], c"");
+                    b[0] = key;
+                    b[1] = -1;
                 }
                 break;
             }
-            bindptr = bindptr.add(1);
         }
 
         s.waitingforkey = qfalse;
 
         if found != 0 {
-            Controls_Update(s_controls);
+            Controls_Update(s);
             return ui.qm.menu_out_sound;
         }
     }
 
     // ignorekey:
-    Menu_DefaultKey(ui, &mut s.menu, key)
+    Menu_DefaultKey(ui, m, key)
 }
 
 /*
@@ -1058,15 +878,16 @@ unsafe fn Controls_MenuKey(ui: &mut Ui, mut key: c_int) -> sfxHandle_t {
 Controls_ResetDefaults_Action
 =================
 */
-unsafe fn Controls_ResetDefaults_Action(ui: &mut Ui, result: qboolean) {
-    let s_controls: *mut controls_t = ui.menu::<controls_t>();
+fn Controls_ResetDefaults_Action(ui: &mut Ui, result: qboolean) {
     if result == 0 {
         return;
     }
 
-    (*s_controls).changesmade = qtrue;
-    Controls_SetDefaults(s_controls);
-    Controls_Update(s_controls);
+    ui.try_with_menu::<controls_t, _>(|_ui, s| {
+        s.changesmade = qtrue;
+        Controls_SetDefaults(s);
+        Controls_Update(s);
+    });
 }
 
 /*
@@ -1074,22 +895,22 @@ unsafe fn Controls_ResetDefaults_Action(ui: &mut Ui, result: qboolean) {
 Controls_ResetDefaults_Draw
 =================
 */
-unsafe fn Controls_ResetDefaults_Draw(ui: &mut Ui) {
+fn Controls_ResetDefaults_Draw(ui: &mut Ui) {
     UI_DrawProportionalString(
         ui,
         SCREEN_WIDTH / 2,
         356 + PROP_HEIGHT * 0,
-        c!("WARNING: This will reset all"),
+        c"WARNING: This will reset all",
         UI_CENTER | UI_SMALLFONT,
-        color_yellow.as_ptr().cast_mut(),
+        &color_yellow,
     );
     UI_DrawProportionalString(
         ui,
         SCREEN_WIDTH / 2,
         356 + PROP_HEIGHT * 1,
-        c!("controls to their default values."),
+        c"controls to their default values.",
         UI_CENTER | UI_SMALLFONT,
-        color_yellow.as_ptr().cast_mut(),
+        &color_yellow,
     );
 }
 
@@ -1098,36 +919,35 @@ unsafe fn Controls_ResetDefaults_Draw(ui: &mut Ui) {
 Controls_MenuEvent
 =================
 */
-unsafe fn Controls_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
-    let s_controls: *mut controls_t = ui.menu::<controls_t>();
-    let s = &mut *addr_of_mut!((*s_controls));
+fn Controls_MenuEvent(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, event: c_int) {
+    let s = m.state::<controls_t>();
 
-    match (*(ptr as *mut menucommon_s)).id {
+    match s.item(id).common().id {
         ID_MOVEMENT => {
             if event == QM_ACTIVATED {
                 s.section = C_MOVEMENT;
-                Controls_Update(s_controls);
+                Controls_Update(s);
             }
         }
 
         ID_LOOKING => {
             if event == QM_ACTIVATED {
                 s.section = C_LOOKING;
-                Controls_Update(s_controls);
+                Controls_Update(s);
             }
         }
 
         ID_WEAPONS => {
             if event == QM_ACTIVATED {
                 s.section = C_WEAPONS;
-                Controls_Update(s_controls);
+                Controls_Update(s);
             }
         }
 
         ID_MISC => {
             if event == QM_ACTIVATED {
                 s.section = C_MISC;
-                Controls_Update(s_controls);
+                Controls_Update(s);
             }
         }
 
@@ -1135,7 +955,7 @@ unsafe fn Controls_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
             if event == QM_ACTIVATED {
                 UI_ConfirmMenu(
                     ui,
-                    c!("SET TO DEFAULTS?"),
+                    c"SET TO DEFAULTS?",
                     Some(Controls_ResetDefaults_Draw),
                     Some(Controls_ResetDefaults_Action),
                 );
@@ -1145,7 +965,7 @@ unsafe fn Controls_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
         ID_BACK => {
             if event == QM_ACTIVATED {
                 if s.changesmade != 0 {
-                    Controls_SetConfig(s_controls);
+                    Controls_SetConfig(s);
                 }
                 UI_PopMenu(ui);
             }
@@ -1153,7 +973,7 @@ unsafe fn Controls_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 
         ID_SAVEANDEXIT => {
             if event == QM_ACTIVATED {
-                Controls_SetConfig(s_controls);
+                Controls_SetConfig(s);
                 UI_PopMenu(ui);
             }
         }
@@ -1179,19 +999,16 @@ unsafe fn Controls_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 Controls_ActionEvent
 =================
 */
-unsafe fn Controls_ActionEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
-    let s_controls: *mut controls_t = ui.menu::<controls_t>();
+fn Controls_ActionEvent(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, event: c_int) {
+    let s = m.state::<controls_t>();
     if event == QM_LOSTFOCUS {
-        Controls_UpdateModel(ui, s_controls, ANIM_IDLE);
+        Controls_UpdateModel(ui, s, ANIM_IDLE);
     } else if event == QM_GOTFOCUS {
-        Controls_UpdateModel(
-            ui,
-            s_controls,
-            (*(*s_controls).bindings.as_ptr().offset((*(ptr as *mut menucommon_s)).id as isize)).anim,
-        );
-    } else if event == QM_ACTIVATED && (*s_controls).waitingforkey == 0 {
-        (*s_controls).waitingforkey = 1;
-        Controls_Update(s_controls);
+        let anim = G_BINDINGS[s.item(id).common().id as usize].anim;
+        Controls_UpdateModel(ui, s, anim);
+    } else if event == QM_ACTIVATED && s.waitingforkey == 0 {
+        s.waitingforkey = 1;
+        Controls_Update(s);
     }
 }
 
@@ -1200,12 +1017,12 @@ unsafe fn Controls_ActionEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 Controls_InitModel
 =================
 */
-unsafe fn Controls_InitModel(ui: &mut Ui, s_controls: *mut controls_t) {
-    (*s_controls).playerinfo = std::mem::zeroed();
+fn Controls_InitModel(ui: &mut Ui, s: &mut controls_t) {
+    s.playerinfo = q3zero::zeroed();
 
-    UI_PlayerInfo_SetModel(addr_of_mut!((*s_controls).playerinfo), UI_Cvar_VariableString(c!("model")));
+    UI_PlayerInfo_SetModel(&mut s.playerinfo, &UI_Cvar_VariableString(c"model"));
 
-    Controls_UpdateModel(ui, s_controls, ANIM_IDLE);
+    Controls_UpdateModel(ui, s, ANIM_IDLE);
 }
 
 /*
@@ -1213,13 +1030,15 @@ unsafe fn Controls_InitModel(ui: &mut Ui, s_controls: *mut controls_t) {
 Controls_InitWeapons
 =================
 */
-unsafe fn Controls_InitWeapons() {
-    let mut item = bg_itemlist.as_ptr().add(1);
-    while !(*item).classname.is_null() {
-        if (*item).giType == IT_WEAPON {
-            trap_R_RegisterModel(cstr_ptr((*item).world_model[0]));
+fn Controls_InitWeapons() {
+    let mut item = 1;
+    while bg_itemlist[item].classname.is_some() {
+        if bg_itemlist[item].giType == IT_WEAPON {
+            if let Some(model) = bg_itemlist[item].world_model[0] {
+                trap_R_RegisterModel(model);
+            }
         }
-        item = item.add(1);
+        item += 1;
     }
 }
 
@@ -1233,27 +1052,27 @@ fn Controls_Action(a: &mut menuaction_s, flags: c_uint, id: c_int) {
 }
 
 /// A setting of one of the groups (radio button or slider).
-fn Controls_Setting(c: &mut menucommon_s, type_: c_int, name: *const c_char, id: c_int) {
+fn Controls_Setting(c: &mut menucommon_s, type_: c_int, name: &'static CStr, id: c_int) {
     c.type_ = type_;
     c.flags = QMF_SMALLFONT;
     c.x = SCREEN_WIDTH / 2;
-    c.name = name as *mut c_char;
+    c.name = ItemStr::Static(name);
     c.id = id;
     c.callback = Some(Controls_MenuEvent);
     c.statusbar = Some(Controls_StatusBar);
 }
 
 /// One of the LOOK / MOVE / SHOOT / MISC tabs.
-fn Controls_Tab(t: &mut menutext_s, id: c_int, y: c_int, string: *const c_char) {
+fn Controls_Tab(t: &mut menutext_s, id: c_int, y: c_int, string: &'static CStr) {
     t.generic.type_ = MTYPE_PTEXT;
     t.generic.flags = QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS;
     t.generic.id = id;
     t.generic.callback = Some(Controls_MenuEvent);
     t.generic.x = 152;
     t.generic.y = y;
-    t.string = string as *mut c_char;
+    t.string = ItemStr::Static(string);
     t.style = UI_RIGHT;
-    t.color = color_red.as_ptr().cast_mut();
+    t.color = Some(&color_red);
 }
 
 /*
@@ -1261,15 +1080,12 @@ fn Controls_Tab(t: &mut menutext_s, id: c_int, y: c_int, string: *const c_char) 
 Controls_MenuInit
 =================
 */
-unsafe fn Controls_MenuInit(ui: &mut Ui) -> Box<controls_t> {
+fn Controls_MenuInit(ui: &mut Ui) -> Box<controls_t> {
     // zero set all our globals
-    let mut s_controls_box: Box<controls_t> = Box::<controls_t>::new_zeroed().assume_init();
-    let s_controls: *mut controls_t = &mut *s_controls_box;
-    let s = &mut *addr_of_mut!((*s_controls));
-    s.bindings = G_BINDINGS;
-    s.configcvars = G_CONFIGCVARS;
+    let mut s_controls: Box<controls_t> = Box::new(q3zero::zeroed());
+    let s = &mut *s_controls;
 
-    Controls_Cache();
+    Controls_Cache(ui);
 
     s.menu.key = Some(Controls_MenuKey);
     s.menu.wrapAround = qtrue;
@@ -1279,12 +1095,12 @@ unsafe fn Controls_MenuInit(ui: &mut Ui) -> Box<controls_t> {
     s.banner.generic.flags = QMF_CENTER_JUSTIFY;
     s.banner.generic.x = 320;
     s.banner.generic.y = 16;
-    s.banner.string = c!("CONTROLS") as *mut c_char;
-    s.banner.color = color_white.as_ptr().cast_mut();
+    s.banner.string = ItemStr::Static(c"CONTROLS");
+    s.banner.color = Some(&color_white);
     s.banner.style = UI_CENTER;
 
     s.framel.generic.type_ = MTYPE_BITMAP;
-    s.framel.generic.name = ART_FRAMEL as *mut c_char;
+    s.framel.generic.name = ItemStr::Static(ART_FRAMEL);
     s.framel.generic.flags = QMF_LEFT_JUSTIFY | QMF_INACTIVE;
     s.framel.generic.x = 0;
     s.framel.generic.y = 78;
@@ -1292,20 +1108,20 @@ unsafe fn Controls_MenuInit(ui: &mut Ui) -> Box<controls_t> {
     s.framel.height = 329;
 
     s.framer.generic.type_ = MTYPE_BITMAP;
-    s.framer.generic.name = ART_FRAMER as *mut c_char;
+    s.framer.generic.name = ItemStr::Static(ART_FRAMER);
     s.framer.generic.flags = QMF_LEFT_JUSTIFY | QMF_INACTIVE;
     s.framer.generic.x = 376;
     s.framer.generic.y = 76;
     s.framer.width = 256;
     s.framer.height = 334;
 
-    Controls_Tab(&mut s.looking, ID_LOOKING, 240 - 2 * PROP_HEIGHT, c!("LOOK"));
-    Controls_Tab(&mut s.movement, ID_MOVEMENT, 240 - PROP_HEIGHT, c!("MOVE"));
-    Controls_Tab(&mut s.weapons, ID_WEAPONS, 240, c!("SHOOT"));
-    Controls_Tab(&mut s.misc, ID_MISC, 240 + PROP_HEIGHT, c!("MISC"));
+    Controls_Tab(&mut s.looking, ID_LOOKING, 240 - 2 * PROP_HEIGHT, c"LOOK");
+    Controls_Tab(&mut s.movement, ID_MOVEMENT, 240 - PROP_HEIGHT, c"MOVE");
+    Controls_Tab(&mut s.weapons, ID_WEAPONS, 240, c"SHOOT");
+    Controls_Tab(&mut s.misc, ID_MISC, 240 + PROP_HEIGHT, c"MISC");
 
     s.back.generic.type_ = MTYPE_BITMAP;
-    s.back.generic.name = ART_BACK0 as *mut c_char;
+    s.back.generic.name = ItemStr::Static(ART_BACK0);
     s.back.generic.flags = QMF_LEFT_JUSTIFY | QMF_PULSEIFFOCUS;
     s.back.generic.x = 0;
     s.back.generic.y = 480 - 64;
@@ -1313,7 +1129,7 @@ unsafe fn Controls_MenuInit(ui: &mut Ui) -> Box<controls_t> {
     s.back.generic.callback = Some(Controls_MenuEvent);
     s.back.width = 128;
     s.back.height = 64;
-    s.back.focuspic = ART_BACK1 as *mut c_char;
+    s.back.focuspic = Some(ART_BACK1);
 
     s.player.generic.type_ = MTYPE_BITMAP;
     s.player.generic.flags = QMF_INACTIVE;
@@ -1354,19 +1170,19 @@ unsafe fn Controls_MenuInit(ui: &mut Ui) -> Box<controls_t> {
         ID_MOUSELOOK,
     );
 
-    Controls_Setting(&mut s.freelook.generic, MTYPE_RADIOBUTTON, c!("free look"), ID_FREELOOK);
+    Controls_Setting(&mut s.freelook.generic, MTYPE_RADIOBUTTON, c"free look", ID_FREELOOK);
 
     Controls_Action(&mut s.centerview, f, ID_CENTERVIEW);
     Controls_Action(&mut s.zoomview, f, ID_ZOOMVIEW);
     Controls_Action(&mut s.useitem, f, ID_USEITEM);
     Controls_Action(&mut s.showscores, f, ID_SHOWSCORES);
 
-    Controls_Setting(&mut s.invertmouse.generic, MTYPE_RADIOBUTTON, c!("invert mouse"), ID_INVERTMOUSE);
-    Controls_Setting(&mut s.smoothmouse.generic, MTYPE_RADIOBUTTON, c!("smooth mouse"), ID_SMOOTHMOUSE);
-    Controls_Setting(&mut s.alwaysrun.generic, MTYPE_RADIOBUTTON, c!("always run"), ID_ALWAYSRUN);
-    Controls_Setting(&mut s.autoswitch.generic, MTYPE_RADIOBUTTON, c!("autoswitch weapons"), ID_AUTOSWITCH);
+    Controls_Setting(&mut s.invertmouse.generic, MTYPE_RADIOBUTTON, c"invert mouse", ID_INVERTMOUSE);
+    Controls_Setting(&mut s.smoothmouse.generic, MTYPE_RADIOBUTTON, c"smooth mouse", ID_SMOOTHMOUSE);
+    Controls_Setting(&mut s.alwaysrun.generic, MTYPE_RADIOBUTTON, c"always run", ID_ALWAYSRUN);
+    Controls_Setting(&mut s.autoswitch.generic, MTYPE_RADIOBUTTON, c"autoswitch weapons", ID_AUTOSWITCH);
 
-    Controls_Setting(&mut s.sensitivity.generic, MTYPE_SLIDER, c!("mouse speed"), ID_MOUSESPEED);
+    Controls_Setting(&mut s.sensitivity.generic, MTYPE_SLIDER, c"mouse speed", ID_MOUSESPEED);
     s.sensitivity.minvalue = 2.0;
     s.sensitivity.maxvalue = 30.0;
 
@@ -1376,9 +1192,9 @@ unsafe fn Controls_MenuInit(ui: &mut Ui) -> Box<controls_t> {
     Controls_Action(&mut s.chat3, f, ID_CHAT3);
     Controls_Action(&mut s.chat4, f, ID_CHAT4);
 
-    Controls_Setting(&mut s.joyenable.generic, MTYPE_RADIOBUTTON, c!("joystick"), ID_JOYENABLE);
+    Controls_Setting(&mut s.joyenable.generic, MTYPE_RADIOBUTTON, c"joystick", ID_JOYENABLE);
 
-    Controls_Setting(&mut s.joythreshold.generic, MTYPE_SLIDER, c!("joystick threshold"), ID_JOYTHRESHOLD);
+    Controls_Setting(&mut s.joythreshold.generic, MTYPE_SLIDER, c"joystick threshold", ID_JOYTHRESHOLD);
     s.joythreshold.minvalue = 0.05;
     s.joythreshold.maxvalue = 0.75;
 
@@ -1386,13 +1202,13 @@ unsafe fn Controls_MenuInit(ui: &mut Ui) -> Box<controls_t> {
     s.name.generic.flags = QMF_CENTER_JUSTIFY | QMF_INACTIVE;
     s.name.generic.x = 320;
     s.name.generic.y = 440;
-    s.name.string = s.playername.as_mut_ptr();
+    s.name.string = ItemStr::Buf(0, 0);
     s.name.style = UI_CENTER;
-    s.name.color = text_color_normal.as_ptr().cast_mut();
+    s.name.color = Some(&text_color_normal);
 
     macro_rules! add {
         ($($f:ident),*) => {
-            $( Menu_AddItem(&mut s.menu, addr_of_mut!(s.$f) as *mut c_void); )*
+            $( Menu_AddItem(&mut *s, controls_t::$f); )*
         };
     }
     add!(banner, framel, framer, player, name);
@@ -1411,17 +1227,17 @@ unsafe fn Controls_MenuInit(ui: &mut Ui) -> Box<controls_t> {
 
     add!(back);
 
-    trap_Cvar_VariableStringBuffer(c"name", cbuf(s.name.string, 16));
-    Q_CleanStr(s.name.string);
+    trap_Cvar_VariableStringBuffer(c"name", &mut s.playername[..16]);
+    Q_CleanStr(&mut s.playername);
 
     // initialize the configurable cvars
-    Controls_InitCvars(s_controls);
+    Controls_InitCvars(s);
 
     // initialize the current config
-    Controls_GetConfig(s_controls);
+    Controls_GetConfig(s);
 
     // intialize the model
-    Controls_InitModel(ui, s_controls);
+    Controls_InitModel(ui, s);
 
     // intialize the weapons
     Controls_InitWeapons();
@@ -1430,9 +1246,9 @@ unsafe fn Controls_MenuInit(ui: &mut Ui) -> Box<controls_t> {
     s.section = C_LOOKING;
 
     // update the ui
-    Controls_Update(s_controls);
+    Controls_Update(s);
 
-    s_controls_box
+    s_controls
 }
 
 /*
@@ -1440,11 +1256,11 @@ unsafe fn Controls_MenuInit(ui: &mut Ui) -> Box<controls_t> {
 Controls_Cache
 =================
 */
-pub unsafe fn Controls_Cache() {
-    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
-    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
-    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
-    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
+pub fn Controls_Cache(_ui: &mut Ui) {
+    trap_R_RegisterShaderNoMip(ART_BACK0);
+    trap_R_RegisterShaderNoMip(ART_BACK1);
+    trap_R_RegisterShaderNoMip(ART_FRAMEL);
+    trap_R_RegisterShaderNoMip(ART_FRAMER);
 }
 
 /*
@@ -1452,7 +1268,7 @@ pub unsafe fn Controls_Cache() {
 UI_ControlsMenu
 =================
 */
-pub unsafe fn UI_ControlsMenu(ui: &mut Ui) {
-    let s_controls_box = Controls_MenuInit(ui);
-    UI_PushMenu(ui, Menu::from(s_controls_box));
+pub fn UI_ControlsMenu(ui: &mut Ui) {
+    let s_controls = Controls_MenuInit(ui);
+    UI_PushMenu(ui, Menu::from(s_controls));
 }

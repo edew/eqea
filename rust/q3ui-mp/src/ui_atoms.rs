@@ -11,6 +11,8 @@
 //!   uiInfo.mapList[ui_currentMap.integer].timeToBeat[game] unchecked, with
 //!   ui_currentMap a cvar and game the server's g_gametype: outside the
 //!   arrays the C reads other memory; here that is a Com_Error.
+//! - The best scores' file holds postGameInfo_t's ints in the machine's byte
+//!   order, as the C wrote the struct.
 //! - UI_ClearScores walks the engine's file list `count` names on, without
 //!   looking at the end of its 4096-byte buffer: here the walk stops there.
 //!
@@ -23,115 +25,163 @@ use super::*;
 // (#ifndef UI_HARD_LINKED): q_shared.h's Com_Error and Com_Printf, which
 // the module defines for q3bg's bg_misc.c (C variadics), the module's own:
 // the calls are lib.rs's com_error! and com_printf!, which format at the
-// call site into these functions' buffers
+// call site and pass the text here
 
 /// Com_Error (com_error!, the module's): does not return (trap_Error
-/// leaves vmMain)
-pub unsafe fn Com_Error_fmt(_level: c_int, f: Fmt) -> ! {
+/// leaves vmMain). `msg` is cut to the C's 1024-byte buffer.
+pub fn Com_Error(_level: c_int, msg: &CStr) -> ! {
     let mut text = [0 as c_char; 1024];
 
-    f(text.as_mut_ptr(), text.len());
+    Q_strncpyz(&mut text, msg);
 
-    trap_Error(cstr_ptr(va!(c!("%s"), text.as_ptr())));
+    trap_Error(cstr(&text));
     std::process::abort()
 }
 
-/// Com_Printf (com_printf!, the module's)
-pub unsafe fn Com_Printf_fmt(f: Fmt) {
+/// Com_Printf (com_printf!, the module's), and uiDC.Print. `msg` is cut to
+/// the C's 1024-byte buffer.
+pub fn Com_Printf(msg: &CStr) {
     let mut text = [0 as c_char; 1024];
 
-    f(text.as_mut_ptr(), text.len());
+    Q_strncpyz(&mut text, msg);
 
-    trap_Print(cstr_ptr(va!(c!("%s"), text.as_ptr())));
-}
-
-/// uiDC.Error and uiDC.Print, the C's Com_Error and Com_Printf (named so
-/// for the lockstep test): with the
-/// message formatted (ui_shared_h.rs)
-pub unsafe fn Com_Error(level: c_int, msg: *const c_char) {
-    com_error!(level, c!("%s"), msg)
-}
-pub unsafe fn Com_Printf(msg: *const c_char) {
-    com_printf!(c!("%s"), msg)
+    trap_Print(cstr(&text));
 }
 
 // NeedCDAction, NeedCDKeyAction: #ifndef MISSIONPACK
 
-pub unsafe fn UI_Argv(arg: c_int) -> *mut c_char {
-    trap_Argv(arg, &mut ui().argvBuffer);
+pub fn UI_Argv(arg: c_int) -> CString {
+    let mut buffer = [0 as c_char; MAX_STRING_CHARS as usize];
+    trap_Argv(arg, &mut buffer);
 
-    ui().argvBuffer.as_mut_ptr()
+    cstr(&buffer).to_owned()
 }
 
-pub unsafe fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
-    trap_Cvar_VariableStringBuffer(cstr_ptr(var_name), &mut ui().cvarBuffer);
+pub fn UI_Cvar_VariableString(var_name: &CStr) -> CString {
+    let mut buffer = [0 as c_char; MAX_STRING_CHARS as usize];
+    trap_Cvar_VariableStringBuffer(var_name, &mut buffer);
 
-    ui().cvarBuffer.as_mut_ptr()
+    cstr(&buffer).to_owned()
 }
 
-pub unsafe fn UI_SetBestScores(newInfo: *mut postGameInfo_t, postGame: qboolean) {
-    let n = &*newInfo;
-    trap_Cvar_Set(c"ui_scoreAccuracy", cstr_ptr(va!(c!("%i%%"), n.accuracy)));
-    trap_Cvar_Set(c"ui_scoreImpressives", cstr_ptr(va!(c!("%i"), n.impressives)));
-    trap_Cvar_Set(c"ui_scoreExcellents", cstr_ptr(va!(c!("%i"), n.excellents)));
-    trap_Cvar_Set(c"ui_scoreDefends", cstr_ptr(va!(c!("%i"), n.defends)));
-    trap_Cvar_Set(c"ui_scoreAssists", cstr_ptr(va!(c!("%i"), n.assists)));
-    trap_Cvar_Set(c"ui_scoreGauntlets", cstr_ptr(va!(c!("%i"), n.gauntlets)));
-    trap_Cvar_Set(c"ui_scoreScore", cstr_ptr(va!(c!("%i"), n.score)));
-    trap_Cvar_Set(c"ui_scorePerfect", cstr_ptr(va!(c!("%i"), n.perfects)));
-    trap_Cvar_Set(c"ui_scoreTeam", cstr_ptr(va!(c!("%i to %i"), n.redScore, n.blueScore)));
-    trap_Cvar_Set(c"ui_scoreBase", cstr_ptr(va!(c!("%i"), n.baseScore)));
-    trap_Cvar_Set(c"ui_scoreTimeBonus", cstr_ptr(va!(c!("%i"), n.timeBonus)));
-    trap_Cvar_Set(c"ui_scoreSkillBonus", cstr_ptr(va!(c!("%i"), n.skillBonus)));
-    trap_Cvar_Set(c"ui_scoreShutoutBonus", cstr_ptr(va!(c!("%i"), n.shutoutBonus)));
-    trap_Cvar_Set(c"ui_scoreTime", cstr_ptr(va!(c!("%02i:%02i"), n.time / 60, n.time % 60)));
-    trap_Cvar_Set(c"ui_scoreCaptures", cstr_ptr(va!(c!("%i"), n.captures)));
-    if postGame != 0 {
-        trap_Cvar_Set(c"ui_scoreAccuracy2", cstr_ptr(va!(c!("%i%%"), n.accuracy)));
-        trap_Cvar_Set(c"ui_scoreImpressives2", cstr_ptr(va!(c!("%i"), n.impressives)));
-        trap_Cvar_Set(c"ui_scoreExcellents2", cstr_ptr(va!(c!("%i"), n.excellents)));
-        trap_Cvar_Set(c"ui_scoreDefends2", cstr_ptr(va!(c!("%i"), n.defends)));
-        trap_Cvar_Set(c"ui_scoreAssists2", cstr_ptr(va!(c!("%i"), n.assists)));
-        trap_Cvar_Set(c"ui_scoreGauntlets2", cstr_ptr(va!(c!("%i"), n.gauntlets)));
-        trap_Cvar_Set(c"ui_scoreScore2", cstr_ptr(va!(c!("%i"), n.score)));
-        trap_Cvar_Set(c"ui_scorePerfect2", cstr_ptr(va!(c!("%i"), n.perfects)));
-        trap_Cvar_Set(c"ui_scoreTeam2", cstr_ptr(va!(c!("%i to %i"), n.redScore, n.blueScore)));
-        trap_Cvar_Set(c"ui_scoreBase2", cstr_ptr(va!(c!("%i"), n.baseScore)));
-        trap_Cvar_Set(c"ui_scoreTimeBonus2", cstr_ptr(va!(c!("%i"), n.timeBonus)));
-        trap_Cvar_Set(c"ui_scoreSkillBonus2", cstr_ptr(va!(c!("%i"), n.skillBonus)));
-        trap_Cvar_Set(c"ui_scoreShutoutBonus2", cstr_ptr(va!(c!("%i"), n.shutoutBonus)));
-        trap_Cvar_Set(c"ui_scoreTime2", cstr_ptr(va!(c!("%02i:%02i"), n.time / 60, n.time % 60)));
-        trap_Cvar_Set(c"ui_scoreCaptures2", cstr_ptr(va!(c!("%i"), n.captures)));
+impl postGameInfo_s {
+    /// the C's struct as the file holds it
+    fn to_bytes(&self) -> [u8; 64] {
+        let v = [
+            self.score,
+            self.redScore,
+            self.blueScore,
+            self.perfects,
+            self.accuracy,
+            self.impressives,
+            self.excellents,
+            self.defends,
+            self.assists,
+            self.gauntlets,
+            self.captures,
+            self.time,
+            self.timeBonus,
+            self.shutoutBonus,
+            self.skillBonus,
+            self.baseScore,
+        ];
+        let mut b = [0u8; 64];
+        for (i, x) in v.iter().enumerate() {
+            b[i * 4..i * 4 + 4].copy_from_slice(&x.to_ne_bytes());
+        }
+        b
+    }
+
+    fn from_bytes(b: &[u8; 64]) -> postGameInfo_s {
+        let x = |i: usize| c_int::from_ne_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]]);
+        postGameInfo_s {
+            score: x(0),
+            redScore: x(1),
+            blueScore: x(2),
+            perfects: x(3),
+            accuracy: x(4),
+            impressives: x(5),
+            excellents: x(6),
+            defends: x(7),
+            assists: x(8),
+            gauntlets: x(9),
+            captures: x(10),
+            time: x(11),
+            timeBonus: x(12),
+            shutoutBonus: x(13),
+            skillBonus: x(14),
+            baseScore: x(15),
+        }
     }
 }
 
-pub unsafe fn UI_LoadBestScores(map: *const c_char, game: c_int) {
-    let mut fileName = [0 as c_char; MAX_QPATH as usize];
+/// sizeof(postGameInfo_t)
+const POSTGAMEINFO_SIZE: c_int = 64;
+
+/// The postGameInfo_t file's contents (zeros when there is none)
+fn UI_ReadPostGameInfo(fileName: &CStr) -> postGameInfo_t {
     let mut f: fileHandle_t = 0;
-    let mut newInfo: postGameInfo_t = std::mem::zeroed();
-    memset(addr_of_mut!(newInfo) as *mut c_void, 0, size_of::<postGameInfo_t>());
-    com_sprintf!(fileName.as_mut_ptr(), MAX_QPATH, c!("games/%s_%i.game"), map, game);
-    if trap_FS_FOpenFile(cstr(&fileName), Some(&mut f), FS_READ) >= 0 {
-        let mut size: c_int = 0;
-        trap_FS_Read(pod_bytes_mut(&mut size), f);
-        if size == size_of::<postGameInfo_t>() as c_int {
-            trap_FS_Read(pod_bytes_mut(&mut newInfo), f);
+    let mut info = q3zero::zeroed();
+    if trap_FS_FOpenFile(fileName, Some(&mut f), FS_READ) >= 0 {
+        let mut sz = [0u8; 4];
+        trap_FS_Read(&mut sz, f);
+        if c_int::from_ne_bytes(sz) == POSTGAMEINFO_SIZE {
+            let mut b = [0u8; 64];
+            trap_FS_Read(&mut b, f);
+            info = postGameInfo_s::from_bytes(&b);
         }
         trap_FS_FCloseFile(f);
     }
-    UI_SetBestScores(&mut newInfo, qfalse);
+    info
+}
 
-    com_sprintf!(
-        fileName.as_mut_ptr(),
-        MAX_QPATH,
-        c!("demos/%s_%d.dm_%d"),
-        map,
-        game,
-        c_ftoi(trap_Cvar_VariableValue(c"protocol")),
-    );
-    ui().uiInfo.demoAvailable = qfalse;
+pub fn UI_SetBestScores(n: &postGameInfo_t, postGame: qboolean) {
+    trap_Cvar_Set(c"ui_scoreAccuracy", &va!(c"%i%%", n.accuracy));
+    trap_Cvar_Set(c"ui_scoreImpressives", &va!(c"%i", n.impressives));
+    trap_Cvar_Set(c"ui_scoreExcellents", &va!(c"%i", n.excellents));
+    trap_Cvar_Set(c"ui_scoreDefends", &va!(c"%i", n.defends));
+    trap_Cvar_Set(c"ui_scoreAssists", &va!(c"%i", n.assists));
+    trap_Cvar_Set(c"ui_scoreGauntlets", &va!(c"%i", n.gauntlets));
+    trap_Cvar_Set(c"ui_scoreScore", &va!(c"%i", n.score));
+    trap_Cvar_Set(c"ui_scorePerfect", &va!(c"%i", n.perfects));
+    trap_Cvar_Set(c"ui_scoreTeam", &va!(c"%i to %i", n.redScore, n.blueScore));
+    trap_Cvar_Set(c"ui_scoreBase", &va!(c"%i", n.baseScore));
+    trap_Cvar_Set(c"ui_scoreTimeBonus", &va!(c"%i", n.timeBonus));
+    trap_Cvar_Set(c"ui_scoreSkillBonus", &va!(c"%i", n.skillBonus));
+    trap_Cvar_Set(c"ui_scoreShutoutBonus", &va!(c"%i", n.shutoutBonus));
+    trap_Cvar_Set(c"ui_scoreTime", &va!(c"%02i:%02i", n.time / 60, n.time % 60));
+    trap_Cvar_Set(c"ui_scoreCaptures", &va!(c"%i", n.captures));
+    if postGame != 0 {
+        trap_Cvar_Set(c"ui_scoreAccuracy2", &va!(c"%i%%", n.accuracy));
+        trap_Cvar_Set(c"ui_scoreImpressives2", &va!(c"%i", n.impressives));
+        trap_Cvar_Set(c"ui_scoreExcellents2", &va!(c"%i", n.excellents));
+        trap_Cvar_Set(c"ui_scoreDefends2", &va!(c"%i", n.defends));
+        trap_Cvar_Set(c"ui_scoreAssists2", &va!(c"%i", n.assists));
+        trap_Cvar_Set(c"ui_scoreGauntlets2", &va!(c"%i", n.gauntlets));
+        trap_Cvar_Set(c"ui_scoreScore2", &va!(c"%i", n.score));
+        trap_Cvar_Set(c"ui_scorePerfect2", &va!(c"%i", n.perfects));
+        trap_Cvar_Set(c"ui_scoreTeam2", &va!(c"%i to %i", n.redScore, n.blueScore));
+        trap_Cvar_Set(c"ui_scoreBase2", &va!(c"%i", n.baseScore));
+        trap_Cvar_Set(c"ui_scoreTimeBonus2", &va!(c"%i", n.timeBonus));
+        trap_Cvar_Set(c"ui_scoreSkillBonus2", &va!(c"%i", n.skillBonus));
+        trap_Cvar_Set(c"ui_scoreShutoutBonus2", &va!(c"%i", n.shutoutBonus));
+        trap_Cvar_Set(c"ui_scoreTime2", &va!(c"%02i:%02i", n.time / 60, n.time % 60));
+        trap_Cvar_Set(c"ui_scoreCaptures2", &va!(c"%i", n.captures));
+    }
+}
+
+pub fn UI_LoadBestScores(ui: &mut UiState, map: Option<PStr>, game: c_int) {
+    let mut fileName = [0 as c_char; MAX_QPATH as usize];
+    let mut f: fileHandle_t = 0;
+    let map = ui.pn(map).to_owned();
+    com_sprintf!(&mut fileName, c"games/%s_%i.game", &map, game);
+    let newInfo = UI_ReadPostGameInfo(cstr(&fileName));
+    UI_SetBestScores(&newInfo, qfalse);
+
+    com_sprintf!(&mut fileName, c"demos/%s_%d.dm_%d", &map, game, c_ftoi(trap_Cvar_VariableValue(c"protocol")));
+    ui.uiInfo.demoAvailable = qfalse;
     if trap_FS_FOpenFile(cstr(&fileName), Some(&mut f), FS_READ) >= 0 {
-        ui().uiInfo.demoAvailable = qtrue;
+        ui.uiInfo.demoAvailable = qtrue;
         trap_FS_FCloseFile(f);
     }
 }
@@ -141,45 +191,41 @@ pub unsafe fn UI_LoadBestScores(map: *const c_char, game: c_int) {
 UI_ClearScores
 ===============
 */
-pub unsafe fn UI_ClearScores() {
+pub fn UI_ClearScores() {
     let mut gameList = [0 as c_char; 4096];
-    let mut gameFile: *mut c_char;
+    let mut gameFile: usize;
     let mut i: c_int;
-    let mut len: c_int;
+    let mut len: usize;
     let count: c_int;
-    let mut size: c_int;
     let mut f: fileHandle_t = 0;
-    let mut newInfo: postGameInfo_t = std::mem::zeroed();
+    let newInfo: postGameInfo_t = q3zero::zeroed();
 
     count = trap_FS_GetFileList(c"games", c"game", &mut gameList);
 
-    size = size_of::<postGameInfo_t>() as c_int;
-    memset(addr_of_mut!(newInfo) as *mut c_void, 0, size as usize);
-
     if count > 0 {
-        gameFile = gameList.as_mut_ptr();
+        gameFile = 0;
         i = 0;
         while i < count {
             // the C walks on past the buffer's end (see the module doc)
-            if gameFile >= gameList.as_mut_ptr().add(gameList.len()) {
+            if gameFile >= gameList.len() {
                 break;
             }
-            len = strlen(gameFile) as c_int;
-            if trap_FS_FOpenFile(cstr_ptr(va!(c!("games/%s"), gameFile)), Some(&mut f), FS_WRITE) >= 0 {
-                trap_FS_Write(pod_bytes_mut(&mut size), f);
-                trap_FS_Write(pod_bytes_mut(&mut newInfo), f);
+            len = strlen_c(&gameList[gameFile..]);
+            if trap_FS_FOpenFile(&va!(c"games/%s", cstr(&gameList[gameFile..])), Some(&mut f), FS_WRITE) >= 0 {
+                trap_FS_Write(&POSTGAMEINFO_SIZE.to_ne_bytes(), f);
+                trap_FS_Write(&newInfo.to_bytes(), f);
                 trap_FS_FCloseFile(f);
             }
-            gameFile = gameFile.offset(len as isize + 1);
+            gameFile += len + 1;
             i += 1;
         }
     }
 
-    UI_SetBestScores(&mut newInfo, qfalse);
+    UI_SetBestScores(&newInfo, qfalse);
 }
 
-unsafe fn UI_Cache_f() {
-    Display_CacheAll();
+fn UI_Cache_f(ui: &mut UiState) {
+    Display_CacheAll(ui);
 }
 
 /*
@@ -187,65 +233,55 @@ unsafe fn UI_Cache_f() {
 UI_CalcPostGameStats
 =======================
 */
-unsafe fn UI_CalcPostGameStats() {
-    let mut map = [0 as c_char; MAX_QPATH as usize];
+fn UI_CalcPostGameStats(ui: &mut UiState) {
     let mut fileName = [0 as c_char; MAX_QPATH as usize];
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
     let mut f: fileHandle_t = 0;
-    let mut size: c_int;
     let game: c_int;
     let time: c_int;
     let adjustedTime: c_int;
-    let mut oldInfo: postGameInfo_t = std::mem::zeroed();
-    let mut newInfo: postGameInfo_t = std::mem::zeroed();
+    let oldInfo: postGameInfo_t;
+    let mut newInfo: postGameInfo_t = q3zero::zeroed();
     let newHigh: qboolean;
 
     trap_GetConfigString(CS_SERVERINFO, &mut info);
-    Q_strncpyz(map.as_mut_ptr(), Info_ValueForKey(info.as_ptr(), c!("mapname")), map.len() as c_int);
-    game = atoi(Info_ValueForKey(info.as_ptr(), c!("g_gametype")));
+    let map = Info_ValueForKey(cstr(&info), c"mapname");
+    game = atoi(&Info_ValueForKey(cstr(&info), c"g_gametype"));
 
     // compose file name
-    com_sprintf!(fileName.as_mut_ptr(), MAX_QPATH, c!("games/%s_%i.game"), map.as_ptr(), game);
+    com_sprintf!(&mut fileName, c"games/%s_%i.game", &map, game);
     // see if we have one already
-    memset(addr_of_mut!(oldInfo) as *mut c_void, 0, size_of::<postGameInfo_t>());
-    if trap_FS_FOpenFile(cstr(&fileName), Some(&mut f), FS_READ) >= 0 {
-        // if so load it
-        size = 0;
-        trap_FS_Read(pod_bytes_mut(&mut size), f);
-        if size == size_of::<postGameInfo_t>() as c_int {
-            trap_FS_Read(pod_bytes_mut(&mut oldInfo), f);
-        }
-        trap_FS_FCloseFile(f);
-    }
+    // if so load it
+    oldInfo = UI_ReadPostGameInfo(cstr(&fileName));
 
-    newInfo.accuracy = atoi(UI_Argv(3));
-    newInfo.impressives = atoi(UI_Argv(4));
-    newInfo.excellents = atoi(UI_Argv(5));
-    newInfo.defends = atoi(UI_Argv(6));
-    newInfo.assists = atoi(UI_Argv(7));
-    newInfo.gauntlets = atoi(UI_Argv(8));
-    newInfo.baseScore = atoi(UI_Argv(9));
-    newInfo.perfects = atoi(UI_Argv(10));
-    newInfo.redScore = atoi(UI_Argv(11));
-    newInfo.blueScore = atoi(UI_Argv(12));
-    time = atoi(UI_Argv(13));
-    newInfo.captures = atoi(UI_Argv(14));
+    newInfo.accuracy = atoi(&UI_Argv(3));
+    newInfo.impressives = atoi(&UI_Argv(4));
+    newInfo.excellents = atoi(&UI_Argv(5));
+    newInfo.defends = atoi(&UI_Argv(6));
+    newInfo.assists = atoi(&UI_Argv(7));
+    newInfo.gauntlets = atoi(&UI_Argv(8));
+    newInfo.baseScore = atoi(&UI_Argv(9));
+    newInfo.perfects = atoi(&UI_Argv(10));
+    newInfo.redScore = atoi(&UI_Argv(11));
+    newInfo.blueScore = atoi(&UI_Argv(12));
+    time = atoi(&UI_Argv(13));
+    newInfo.captures = atoi(&UI_Argv(14));
 
     newInfo.time = c_ftoi((time as f32 - trap_Cvar_VariableValue(c"ui_matchStartTime")) / 1000.0);
     // unchecked in the C (see the module doc)
-    if ui().cv.ui_currentMap.integer < 0
-        || ui().cv.ui_currentMap.integer >= MAX_MAPS
+    if ui.cv.ui_currentMap.integer < 0
+        || ui.cv.ui_currentMap.integer >= MAX_MAPS
         || game < 0
         || game >= MAX_GAMETYPES
     {
         com_error!(
             ERR_DROP as c_int,
-            c!("UI_CalcPostGameStats: map %i, game type %i out of range"),
-            ui().cv.ui_currentMap.integer,
+            c"UI_CalcPostGameStats: map %i, game type %i out of range",
+            ui.cv.ui_currentMap.integer,
             game,
         );
     }
-    adjustedTime = ui().uiInfo.mapList[ui().cv.ui_currentMap.integer as usize].timeToBeat[game as usize];
+    adjustedTime = ui.uiInfo.mapList[ui.cv.ui_currentMap.integer as usize].timeToBeat[game as usize];
     if newInfo.time < adjustedTime {
         newInfo.timeBonus = adjustedTime.wrapping_sub(newInfo.time).wrapping_mul(10);
     } else {
@@ -270,30 +306,29 @@ unsafe fn UI_CalcPostGameStats() {
 
     if newHigh != 0 {
         // if so write out the new one
-        ui().uiInfo.newHighScoreTime = ui().uiInfo.uiDC.realTime.wrapping_add(20000);
+        ui.uiInfo.newHighScoreTime = ui.sh.DC.realTime.wrapping_add(20000);
         if trap_FS_FOpenFile(cstr(&fileName), Some(&mut f), FS_WRITE) >= 0 {
-            size = size_of::<postGameInfo_t>() as c_int;
-            trap_FS_Write(pod_bytes_mut(&mut size), f);
-            trap_FS_Write(pod_bytes_mut(&mut newInfo), f);
+            trap_FS_Write(&POSTGAMEINFO_SIZE.to_ne_bytes(), f);
+            trap_FS_Write(&newInfo.to_bytes(), f);
             trap_FS_FCloseFile(f);
         }
     }
 
     if newInfo.time < oldInfo.time {
-        ui().uiInfo.newBestTime = ui().uiInfo.uiDC.realTime.wrapping_add(20000);
+        ui.uiInfo.newBestTime = ui.sh.DC.realTime.wrapping_add(20000);
     }
 
     // put back all the ui overrides
-    trap_Cvar_Set(c"capturelimit", cstr_ptr(UI_Cvar_VariableString(c!("ui_saveCaptureLimit"))));
-    trap_Cvar_Set(c"fraglimit", cstr_ptr(UI_Cvar_VariableString(c!("ui_saveFragLimit"))));
-    trap_Cvar_Set(c"cg_drawTimer", cstr_ptr(UI_Cvar_VariableString(c!("ui_drawTimer"))));
-    trap_Cvar_Set(c"g_doWarmup", cstr_ptr(UI_Cvar_VariableString(c!("ui_doWarmup"))));
-    trap_Cvar_Set(c"g_Warmup", cstr_ptr(UI_Cvar_VariableString(c!("ui_Warmup"))));
-    trap_Cvar_Set(c"sv_pure", cstr_ptr(UI_Cvar_VariableString(c!("ui_pure"))));
-    trap_Cvar_Set(c"g_friendlyFire", cstr_ptr(UI_Cvar_VariableString(c!("ui_friendlyFire"))));
+    trap_Cvar_Set(c"capturelimit", &UI_Cvar_VariableString(c"ui_saveCaptureLimit"));
+    trap_Cvar_Set(c"fraglimit", &UI_Cvar_VariableString(c"ui_saveFragLimit"));
+    trap_Cvar_Set(c"cg_drawTimer", &UI_Cvar_VariableString(c"ui_drawTimer"));
+    trap_Cvar_Set(c"g_doWarmup", &UI_Cvar_VariableString(c"ui_doWarmup"));
+    trap_Cvar_Set(c"g_Warmup", &UI_Cvar_VariableString(c"ui_Warmup"));
+    trap_Cvar_Set(c"sv_pure", &UI_Cvar_VariableString(c"ui_pure"));
+    trap_Cvar_Set(c"g_friendlyFire", &UI_Cvar_VariableString(c"ui_friendlyFire"));
 
-    UI_SetBestScores(&mut newInfo, qtrue);
-    UI_ShowPostGame(newHigh);
+    UI_SetBestScores(&newInfo, qtrue);
+    UI_ShowPostGame(ui, newHigh);
 }
 
 /*
@@ -301,58 +336,56 @@ unsafe fn UI_CalcPostGameStats() {
 UI_ConsoleCommand
 =================
 */
-pub unsafe fn UI_ConsoleCommand(realTime: c_int) -> qboolean {
-    let cmd: *mut c_char;
+pub fn UI_ConsoleCommand(ui: &mut UiState, realTime: c_int) -> qboolean {
+    ui.sh.DC.frameTime = realTime.wrapping_sub(ui.sh.DC.realTime);
+    ui.sh.DC.realTime = realTime;
 
-    ui().uiInfo.uiDC.frameTime = realTime.wrapping_sub(ui().uiInfo.uiDC.realTime);
-    ui().uiInfo.uiDC.realTime = realTime;
-
-    cmd = UI_Argv(0);
+    let cmd = UI_Argv(0);
 
     // ensure minimum menu data is available
     //Menu_Cache();
 
-    if Q_stricmp(cmd, c!("ui_test")) == 0 {
-        UI_ShowPostGame(qtrue);
+    if Q_stricmp(&cmd, c"ui_test") == 0 {
+        UI_ShowPostGame(ui, qtrue);
     }
 
-    if Q_stricmp(cmd, c!("ui_report")) == 0 {
-        UI_Report();
+    if Q_stricmp(&cmd, c"ui_report") == 0 {
+        UI_Report(ui);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c!("ui_load")) == 0 {
-        UI_Load();
+    if Q_stricmp(&cmd, c"ui_load") == 0 {
+        UI_Load(ui);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c!("remapShader")) == 0 {
+    if Q_stricmp(&cmd, c"remapShader") == 0 {
         if trap_Argc() == 4 {
             let mut shader1 = [0 as c_char; MAX_QPATH as usize];
             let mut shader2 = [0 as c_char; MAX_QPATH as usize];
-            Q_strncpyz(shader1.as_mut_ptr(), UI_Argv(1), shader1.len() as c_int);
-            Q_strncpyz(shader2.as_mut_ptr(), UI_Argv(2), shader2.len() as c_int);
-            trap_R_RemapShader(cstr(&shader1), cstr(&shader2), cstr_ptr(UI_Argv(3)));
+            Q_strncpyz(&mut shader1, &UI_Argv(1));
+            Q_strncpyz(&mut shader2, &UI_Argv(2));
+            trap_R_RemapShader(cstr(&shader1), cstr(&shader2), &UI_Argv(3));
             return qtrue;
         }
     }
 
-    if Q_stricmp(cmd, c!("postgame")) == 0 {
-        UI_CalcPostGameStats();
+    if Q_stricmp(&cmd, c"postgame") == 0 {
+        UI_CalcPostGameStats(ui);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c!("ui_cache")) == 0 {
-        UI_Cache_f();
+    if Q_stricmp(&cmd, c"ui_cache") == 0 {
+        UI_Cache_f(ui);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c!("ui_teamOrders")) == 0 {
+    if Q_stricmp(&cmd, c"ui_teamOrders") == 0 {
         //UI_TeamOrdersMenu_f();
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c!("ui_cdkey")) == 0 {
+    if Q_stricmp(&cmd, c"ui_cdkey") == 0 {
         //UI_CDKeyMenu_f();
         return qtrue;
     }
@@ -367,17 +400,16 @@ UI_AdjustFrom640
 Adjusted for resolution and screen aspect ratio
 ================
 */
-pub unsafe fn UI_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
-    // expect valid pointers
+pub fn UI_AdjustFrom640(ui: &UiState, x: &mut f32, y: &mut f32, w: &mut f32, h: &mut f32) {
     // (#if 0: the scale and bias of q3_ui)
 
-    *x *= ui().uiInfo.uiDC.xscale;
-    *y *= ui().uiInfo.uiDC.yscale;
-    *w *= ui().uiInfo.uiDC.xscale;
-    *h *= ui().uiInfo.uiDC.yscale;
+    *x *= ui.sh.DC.xscale;
+    *y *= ui.sh.DC.yscale;
+    *w *= ui.sh.DC.xscale;
+    *h *= ui.sh.DC.yscale;
 }
 
-pub unsafe fn UI_DrawHandlePic(mut x: f32, mut y: f32, mut w: f32, mut h: f32, hShader: qhandle_t) {
+pub fn UI_DrawHandlePic(ui: &UiState, mut x: f32, mut y: f32, mut w: f32, mut h: f32, hShader: qhandle_t) {
     let s0: f32;
     let s1: f32;
     let t0: f32;
@@ -403,7 +435,7 @@ pub unsafe fn UI_DrawHandlePic(mut x: f32, mut y: f32, mut w: f32, mut h: f32, h
         t1 = 1.0;
     }
 
-    UI_AdjustFrom640(&mut x, &mut y, &mut w, &mut h);
+    UI_AdjustFrom640(ui, &mut x, &mut y, &mut w, &mut h);
     trap_R_DrawStretchPic(x, y, w, h, s0, t0, s1, t1, hShader);
 }
 
@@ -414,15 +446,15 @@ UI_FillRect
 Coordinates are 640*480 virtual values
 =================
 */
-pub unsafe fn UI_FillRect(mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
-    trap_R_SetColor(v4(color));
+pub fn UI_FillRect(ui: &UiState, mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: &vec4_t) {
+    trap_R_SetColor(Some(color));
 
-    UI_AdjustFrom640(&mut x, &mut y, &mut width, &mut height);
-    trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 0.0, 0.0, ui().uiInfo.uiDC.whiteShader);
+    UI_AdjustFrom640(ui, &mut x, &mut y, &mut width, &mut height);
+    trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 0.0, 0.0, ui.sh.DC.whiteShader);
 
     trap_R_SetColor(None);
 }
 
-pub unsafe fn UI_SetColor(rgba: *const f32) {
-    trap_R_SetColor(v4(rgba));
+pub fn UI_SetColor(rgba: Option<&vec4_t>) {
+    trap_R_SetColor(rgba);
 }

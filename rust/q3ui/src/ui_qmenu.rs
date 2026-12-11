@@ -48,15 +48,21 @@ pub static text_color_normal: vec4_t = [1.00, 0.43, 0.00, 1.00]; // light orange
 pub static text_color_highlight: vec4_t = [1.00, 1.00, 0.00, 1.00]; // bright yellow
 pub static listbar_color: vec4_t = [1.00, 0.43, 0.00, 0.30]; // transluscent orange
 
-/// The callback of an item, called with the item (void *self).
-unsafe fn callback(ui: &mut Ui, g: *mut menucommon_s, notification: c_int) -> bool {
-    match (*g).callback {
+/// The callback of an item, called with the menu and the item (the C's
+/// `self`). False if the item has none.
+fn callback(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, notification: c_int) -> bool {
+    match m.common(id).callback {
         Some(cb) => {
-            cb(ui, g as *mut c_void, notification);
+            cb(ui, m, id, notification);
             true
         }
         None => false,
     }
+}
+
+/// An item's colour (the C's NULL draws white)
+fn color_or_white(c: Option<&'static vec4_t>) -> &'static vec4_t {
+    c.unwrap_or(&color_white)
 }
 
 /*
@@ -64,8 +70,8 @@ unsafe fn callback(ui: &mut Ui, g: *mut menucommon_s, notification: c_int) -> bo
 Text_Init
 =================
 */
-unsafe fn Text_Init(t: *mut menutext_s) {
-    (*t).generic.flags |= QMF_INACTIVE;
+fn Text_Init(m: &mut dyn MenuItems, id: ItemId) {
+    m.item(id).text().generic.flags |= QMF_INACTIVE;
 }
 
 /*
@@ -73,34 +79,33 @@ unsafe fn Text_Init(t: *mut menutext_s) {
 Text_Draw
 =================
 */
-unsafe fn Text_Draw(ui: &mut Ui, t: *mut menutext_s) {
-    let x: c_int;
-    let y: c_int;
+fn Text_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
+    let t = *m.item(id).text();
     let mut buff = [0 as c_char; 512];
-    let color: *mut f32;
+    let color: &vec4_t;
 
-    x = (*t).generic.x;
-    y = (*t).generic.y;
+    let x = t.generic.x;
+    let y = t.generic.y;
 
     buff[0] = 0;
 
     // possible label
-    if !(*t).generic.name.is_null() {
-        strcpy(buff.as_mut_ptr(), (*t).generic.name);
+    if let Some(name) = m.str(t.generic.name) {
+        Q_strncpyz(&mut buff, name);
     }
 
     // possible value
-    if !(*t).string.is_null() {
-        strcat(buff.as_mut_ptr(), (*t).string);
+    if let Some(string) = m.str(t.string) {
+        Q_strcat(&mut buff, string);
     }
 
-    if (*t).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_ptr().cast_mut();
+    if t.generic.flags & QMF_GRAYED != 0 {
+        color = &text_color_disabled;
     } else {
-        color = (*t).color;
+        color = color_or_white(t.color);
     }
 
-    UI_DrawString(ui, x, y, buff.as_ptr(), (*t).style, color);
+    UI_DrawString(ui, x, y, cstr(&buff), t.style, color);
 }
 
 /*
@@ -108,8 +113,8 @@ unsafe fn Text_Draw(ui: &mut Ui, t: *mut menutext_s) {
 BText_Init
 =================
 */
-unsafe fn BText_Init(t: *mut menutext_s) {
-    (*t).generic.flags |= QMF_INACTIVE;
+fn BText_Init(m: &mut dyn MenuItems, id: ItemId) {
+    m.item(id).text().generic.flags |= QMF_INACTIVE;
 }
 
 /*
@@ -117,21 +122,22 @@ unsafe fn BText_Init(t: *mut menutext_s) {
 BText_Draw
 =================
 */
-unsafe fn BText_Draw(ui: &mut Ui, t: *mut menutext_s) {
-    let x: c_int;
-    let y: c_int;
-    let color: *mut f32;
+fn BText_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
+    let t = *m.item(id).text();
+    let color: &vec4_t;
 
-    x = (*t).generic.x;
-    y = (*t).generic.y;
+    let x = t.generic.x;
+    let y = t.generic.y;
 
-    if (*t).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_ptr().cast_mut();
+    if t.generic.flags & QMF_GRAYED != 0 {
+        color = &text_color_disabled;
     } else {
-        color = (*t).color;
+        color = color_or_white(t.color);
     }
 
-    UI_DrawBannerString(ui, x, y, (*t).string, (*t).style, color);
+    if let Some(string) = m.str(t.string) {
+        UI_DrawBannerString(ui, x, y, string, t.style, color);
+    }
 }
 
 /*
@@ -139,30 +145,32 @@ unsafe fn BText_Draw(ui: &mut Ui, t: *mut menutext_s) {
 PText_Init
 =================
 */
-unsafe fn PText_Init(t: *mut menutext_s) {
+fn PText_Init(m: &mut dyn MenuItems, id: ItemId) {
+    let t = *m.item(id).text();
     let mut x: c_int;
     let y: c_int;
     let w: c_int;
     let h: c_int;
     let sizeScale: f32;
 
-    sizeScale = UI_ProportionalSizeScale((*t).style);
+    sizeScale = UI_ProportionalSizeScale(t.style);
 
-    x = (*t).generic.x;
-    y = (*t).generic.y;
-    w = c_ftoi(UI_ProportionalStringWidth((*t).string) as f32 * sizeScale);
+    x = t.generic.x;
+    y = t.generic.y;
+    w = c_ftoi(UI_ProportionalStringWidth(m.str(t.string).unwrap_or(c"")) as f32 * sizeScale);
     h = c_ftoi(PROP_HEIGHT as f32 * sizeScale);
 
-    if (*t).generic.flags & QMF_RIGHT_JUSTIFY != 0 {
+    if t.generic.flags & QMF_RIGHT_JUSTIFY != 0 {
         x -= w;
-    } else if (*t).generic.flags & QMF_CENTER_JUSTIFY != 0 {
+    } else if t.generic.flags & QMF_CENTER_JUSTIFY != 0 {
         x -= w / 2;
     }
 
-    (*t).generic.left = c_ftoi(x as f32 - PROP_GAP_WIDTH as f32 * sizeScale);
-    (*t).generic.right = c_ftoi((x + w) as f32 + PROP_GAP_WIDTH as f32 * sizeScale);
-    (*t).generic.top = y;
-    (*t).generic.bottom = y + h;
+    let t = m.item(id).text();
+    t.generic.left = c_ftoi(x as f32 - PROP_GAP_WIDTH as f32 * sizeScale);
+    t.generic.right = c_ftoi((x + w) as f32 + PROP_GAP_WIDTH as f32 * sizeScale);
+    t.generic.top = y;
+    t.generic.bottom = y + h;
 }
 
 /*
@@ -170,31 +178,32 @@ unsafe fn PText_Init(t: *mut menutext_s) {
 PText_Draw
 =================
 */
-unsafe fn PText_Draw(ui: &mut Ui, t: *mut menutext_s) {
+fn PText_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
+    let t = *m.item(id).text();
     let x: c_int;
     let y: c_int;
-    let color: *mut f32;
+    let color: &vec4_t;
     let mut style: c_int;
 
-    x = (*t).generic.x;
-    y = (*t).generic.y;
+    x = t.generic.x;
+    y = t.generic.y;
 
-    if (*t).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_ptr().cast_mut();
+    if t.generic.flags & QMF_GRAYED != 0 {
+        color = &text_color_disabled;
     } else {
-        color = (*t).color;
+        color = color_or_white(t.color);
     }
 
-    style = (*t).style;
-    if (*t).generic.flags & QMF_PULSEIFFOCUS != 0 {
-        if Menu_ItemAtCursor((*t).generic.parent) == t as *mut c_void {
+    style = t.style;
+    if t.generic.flags & QMF_PULSEIFFOCUS != 0 {
+        if Menu_ItemAtCursor(m.frame()) == Some(id) {
             style |= UI_PULSE;
         } else {
             style |= UI_INVERSE;
         }
     }
 
-    UI_DrawProportionalString(ui, x, y, (*t).string, style, color);
+    UI_DrawProportionalString(ui, x, y, m.str(t.string).unwrap_or(c""), style, color);
 }
 
 /*
@@ -202,16 +211,17 @@ unsafe fn PText_Draw(ui: &mut Ui, t: *mut menutext_s) {
 Bitmap_Init
 =================
 */
-pub unsafe fn Bitmap_Init(b: *mut menubitmap_s) {
+pub fn Bitmap_Init(m: &mut dyn MenuItems, id: ItemId) {
+    let b = m.item(id).bitmap();
     let mut x: c_int;
     let y: c_int;
     let mut w: c_int;
     let mut h: c_int;
 
-    x = (*b).generic.x;
-    y = (*b).generic.y;
-    w = (*b).width;
-    h = (*b).height;
+    x = b.generic.x;
+    y = b.generic.y;
+    w = b.width;
+    h = b.height;
     if w < 0 {
         w = -w;
     }
@@ -219,19 +229,19 @@ pub unsafe fn Bitmap_Init(b: *mut menubitmap_s) {
         h = -h;
     }
 
-    if (*b).generic.flags & QMF_RIGHT_JUSTIFY != 0 {
+    if b.generic.flags & QMF_RIGHT_JUSTIFY != 0 {
         x = x - w;
-    } else if (*b).generic.flags & QMF_CENTER_JUSTIFY != 0 {
+    } else if b.generic.flags & QMF_CENTER_JUSTIFY != 0 {
         x = x - w / 2;
     }
 
-    (*b).generic.left = x;
-    (*b).generic.right = x + w;
-    (*b).generic.top = y;
-    (*b).generic.bottom = y + h;
+    b.generic.left = x;
+    b.generic.right = x + w;
+    b.generic.top = y;
+    b.generic.bottom = y + h;
 
-    (*b).shader = 0;
-    (*b).focusshader = 0;
+    b.shader = 0;
+    b.focusshader = 0;
 }
 
 /*
@@ -239,78 +249,88 @@ pub unsafe fn Bitmap_Init(b: *mut menubitmap_s) {
 Bitmap_Draw
 =================
 */
-pub unsafe fn Bitmap_Draw(ui: &mut Ui, b: *mut menubitmap_s) {
+pub fn Bitmap_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
+    let mut b = *m.item(id).bitmap();
     let mut x: f32;
     let y: f32;
     let w: f32;
     let h: f32;
-    let mut tempcolor: vec4_t = [0.0; 4];
-    let color: *mut f32;
+    let mut tempcolor: vec4_t;
 
-    x = (*b).generic.x as f32;
-    y = (*b).generic.y as f32;
-    w = (*b).width as f32;
-    h = (*b).height as f32;
+    x = b.generic.x as f32;
+    y = b.generic.y as f32;
+    w = b.width as f32;
+    h = b.height as f32;
 
-    if (*b).generic.flags & QMF_RIGHT_JUSTIFY != 0 {
+    if b.generic.flags & QMF_RIGHT_JUSTIFY != 0 {
         x = x - w;
-    } else if (*b).generic.flags & QMF_CENTER_JUSTIFY != 0 {
+    } else if b.generic.flags & QMF_CENTER_JUSTIFY != 0 {
         x = x - w / 2.0;
     }
 
     // used to refresh shader
-    if !(*b).generic.name.is_null() && (*b).shader == 0 {
-        (*b).shader = trap_R_RegisterShaderNoMip(cstr_ptr((*b).generic.name));
-        if (*b).shader == 0 && !(*b).errorpic.is_null() {
-            (*b).shader = trap_R_RegisterShaderNoMip(cstr_ptr((*b).errorpic));
+    if let Some(name) = m.str(b.generic.name) {
+        if b.shader == 0 {
+            b.shader = trap_R_RegisterShaderNoMip(name);
+            if b.shader == 0 {
+                if let Some(errorpic) = b.errorpic {
+                    b.shader = trap_R_RegisterShaderNoMip(errorpic);
+                }
+            }
         }
     }
 
-    if !(*b).focuspic.is_null() && (*b).focusshader == 0 {
-        (*b).focusshader = trap_R_RegisterShaderNoMip(cstr_ptr((*b).focuspic));
+    if let Some(focuspic) = b.focuspic {
+        if b.focusshader == 0 {
+            b.focusshader = trap_R_RegisterShaderNoMip(focuspic);
+        }
     }
 
-    if (*b).generic.flags & QMF_GRAYED != 0 {
-        if (*b).shader != 0 {
+    {
+        let it = m.item(id).bitmap();
+        it.shader = b.shader;
+        it.focusshader = b.focusshader;
+    }
+
+    if b.generic.flags & QMF_GRAYED != 0 {
+        if b.shader != 0 {
             trap_R_SetColor(Some(&colorMdGrey));
-            UI_DrawHandlePic(ui, x, y, w, h, (*b).shader);
+            UI_DrawHandlePic(ui, x, y, w, h, b.shader);
             trap_R_SetColor(None);
         }
     } else {
-        if (*b).shader != 0 {
-            UI_DrawHandlePic(ui, x, y, w, h, (*b).shader);
+        if b.shader != 0 {
+            UI_DrawHandlePic(ui, x, y, w, h, b.shader);
         }
 
         // bk001204 - parentheses
-        if (((*b).generic.flags & QMF_PULSE) != 0 || ((*b).generic.flags & QMF_PULSEIFFOCUS) != 0)
-            && (Menu_ItemAtCursor((*b).generic.parent) == b as *mut c_void)
+        if ((b.generic.flags & QMF_PULSE) != 0 || (b.generic.flags & QMF_PULSEIFFOCUS) != 0)
+            && (Menu_ItemAtCursor(m.frame()) == Some(id))
         {
-            if !(*b).focuscolor.is_null() {
-                tempcolor[0] = *(*b).focuscolor.add(0);
-                tempcolor[1] = *(*b).focuscolor.add(1);
-                tempcolor[2] = *(*b).focuscolor.add(2);
-                color = tempcolor.as_mut_ptr();
+            if let Some(focuscolor) = b.focuscolor {
+                tempcolor = [0.0; 4];
+                tempcolor[0] = focuscolor[0];
+                tempcolor[1] = focuscolor[1];
+                tempcolor[2] = focuscolor[2];
             } else {
                 // the C wrote the alpha into pulse_color itself; nothing
                 // else reads it, so a copy draws the same
                 tempcolor = pulse_color;
-                color = tempcolor.as_mut_ptr();
             }
-            *color.add(3) = 0.5 + 0.5 * sin((ui.uis.realtime / PULSE_DIVISOR) as f32);
+            tempcolor[3] = 0.5 + 0.5 * sin((ui.uis.realtime / PULSE_DIVISOR) as f32);
 
-            trap_R_SetColor(v4(color));
-            UI_DrawHandlePic(ui, x, y, w, h, (*b).focusshader);
+            trap_R_SetColor(Some(&tempcolor));
+            UI_DrawHandlePic(ui, x, y, w, h, b.focusshader);
             trap_R_SetColor(None);
-        } else if ((*b).generic.flags & QMF_HIGHLIGHT) != 0
-            || (((*b).generic.flags & QMF_HIGHLIGHT_IF_FOCUS) != 0
-                && (Menu_ItemAtCursor((*b).generic.parent) == b as *mut c_void))
+        } else if (b.generic.flags & QMF_HIGHLIGHT) != 0
+            || ((b.generic.flags & QMF_HIGHLIGHT_IF_FOCUS) != 0 && (Menu_ItemAtCursor(m.frame()) == Some(id)))
         {
-            if !(*b).focuscolor.is_null() {
-                trap_R_SetColor(v4((*b).focuscolor));
-                UI_DrawHandlePic(ui, x, y, w, h, (*b).focusshader);
+            if let Some(focuscolor) = b.focuscolor {
+                trap_R_SetColor(Some(focuscolor));
+                UI_DrawHandlePic(ui, x, y, w, h, b.focusshader);
                 trap_R_SetColor(None);
             } else {
-                UI_DrawHandlePic(ui, x, y, w, h, (*b).focusshader);
+                UI_DrawHandlePic(ui, x, y, w, h, b.focusshader);
             }
         }
     }
@@ -321,21 +341,23 @@ pub unsafe fn Bitmap_Draw(ui: &mut Ui, b: *mut menubitmap_s) {
 Action_Init
 =================
 */
-unsafe fn Action_Init(a: *mut menuaction_s) {
+fn Action_Init(m: &mut dyn MenuItems, id: ItemId) {
+    let name = m.common(id).name;
     let len: c_int;
 
     // calculate bounds
-    if !(*a).generic.name.is_null() {
-        len = strlen((*a).generic.name) as c_int;
+    if let Some(name) = m.str(name) {
+        len = name.to_bytes().len() as c_int;
     } else {
         len = 0;
     }
 
     // left justify text
-    (*a).generic.left = (*a).generic.x;
-    (*a).generic.right = (*a).generic.x + len * BIGCHAR_WIDTH;
-    (*a).generic.top = (*a).generic.y;
-    (*a).generic.bottom = (*a).generic.y + BIGCHAR_HEIGHT;
+    let a = m.item(id).action();
+    a.generic.left = a.generic.x;
+    a.generic.right = a.generic.x + len * BIGCHAR_WIDTH;
+    a.generic.top = a.generic.y;
+    a.generic.bottom = a.generic.y + BIGCHAR_HEIGHT;
 }
 
 /*
@@ -343,36 +365,36 @@ unsafe fn Action_Init(a: *mut menuaction_s) {
 Action_Draw
 =================
 */
-unsafe fn Action_Draw(ui: &mut Ui, a: *mut menuaction_s) {
+fn Action_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
+    let a = *m.item(id).action();
+    let cursor = m.frame().cursor;
     let x: c_int;
     let y: c_int;
     let mut style: c_int;
-    let mut color: *mut f32;
+    let mut color: &vec4_t;
 
     style = 0;
-    color = menu_text_color.as_ptr().cast_mut();
-    if (*a).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_ptr().cast_mut();
-    } else if ((*a).generic.flags & QMF_PULSEIFFOCUS) != 0
-        && ((*(*a).generic.parent).cursor == (*a).generic.menuPosition)
-    {
-        color = text_color_highlight.as_ptr().cast_mut();
+    color = &menu_text_color;
+    if a.generic.flags & QMF_GRAYED != 0 {
+        color = &text_color_disabled;
+    } else if (a.generic.flags & QMF_PULSEIFFOCUS) != 0 && (cursor == a.generic.menuPosition) {
+        color = &text_color_highlight;
         style = UI_PULSE;
-    } else if ((*a).generic.flags & QMF_HIGHLIGHT_IF_FOCUS) != 0
-        && ((*(*a).generic.parent).cursor == (*a).generic.menuPosition)
-    {
-        color = text_color_highlight.as_ptr().cast_mut();
-    } else if (*a).generic.flags & QMF_BLINK != 0 {
+    } else if (a.generic.flags & QMF_HIGHLIGHT_IF_FOCUS) != 0 && (cursor == a.generic.menuPosition) {
+        color = &text_color_highlight;
+    } else if a.generic.flags & QMF_BLINK != 0 {
         style = UI_BLINK;
-        color = text_color_highlight.as_ptr().cast_mut();
+        color = &text_color_highlight;
     }
 
-    x = (*a).generic.x;
-    y = (*a).generic.y;
+    x = a.generic.x;
+    y = a.generic.y;
 
-    UI_DrawString(ui, x, y, (*a).generic.name, UI_LEFT | style, color);
+    if let Some(name) = m.str(a.generic.name) {
+        UI_DrawString(ui, x, y, name, UI_LEFT | style, color);
+    }
 
-    if (*(*a).generic.parent).cursor == (*a).generic.menuPosition {
+    if cursor == a.generic.menuPosition {
         // draw cursor
         UI_DrawChar(ui, x - BIGCHAR_WIDTH, y, 13, UI_LEFT | UI_BLINK, color);
     }
@@ -383,20 +405,22 @@ unsafe fn Action_Draw(ui: &mut Ui, a: *mut menuaction_s) {
 RadioButton_Init
 =================
 */
-unsafe fn RadioButton_Init(rb: *mut menuradiobutton_s) {
+fn RadioButton_Init(m: &mut dyn MenuItems, id: ItemId) {
+    let name = m.common(id).name;
     let len: c_int;
 
     // calculate bounds
-    if !(*rb).generic.name.is_null() {
-        len = strlen((*rb).generic.name) as c_int;
+    if let Some(name) = m.str(name) {
+        len = name.to_bytes().len() as c_int;
     } else {
         len = 0;
     }
 
-    (*rb).generic.left = (*rb).generic.x - (len + 1) * SMALLCHAR_WIDTH;
-    (*rb).generic.right = (*rb).generic.x + 6 * SMALLCHAR_WIDTH;
-    (*rb).generic.top = (*rb).generic.y;
-    (*rb).generic.bottom = (*rb).generic.y + SMALLCHAR_HEIGHT;
+    let rb = m.item(id).radiobutton();
+    rb.generic.left = rb.generic.x - (len + 1) * SMALLCHAR_WIDTH;
+    rb.generic.right = rb.generic.x + 6 * SMALLCHAR_WIDTH;
+    rb.generic.top = rb.generic.y;
+    rb.generic.bottom = rb.generic.y + SMALLCHAR_HEIGHT;
 }
 
 /*
@@ -404,9 +428,9 @@ unsafe fn RadioButton_Init(rb: *mut menuradiobutton_s) {
 RadioButton_Key
 =================
 */
-unsafe fn RadioButton_Key(ui: &mut Ui, rb: *mut menuradiobutton_s, key: c_int) -> sfxHandle_t {
+fn RadioButton_Key(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, key: c_int) -> sfxHandle_t {
     let toggle = match key as keyNum_t {
-        K_MOUSE1 => (*rb).generic.flags & QMF_HASMOUSEFOCUS != 0,
+        K_MOUSE1 => m.common(id).flags & QMF_HASMOUSEFOCUS != 0,
 
         K_JOY1 | K_JOY2 | K_JOY3 | K_JOY4 | K_ENTER | K_KP_ENTER | K_KP_LEFTARROW | K_LEFTARROW | K_KP_RIGHTARROW
         | K_RIGHTARROW => true,
@@ -414,8 +438,9 @@ unsafe fn RadioButton_Key(ui: &mut Ui, rb: *mut menuradiobutton_s, key: c_int) -
         _ => false,
     };
     if toggle {
-        (*rb).curvalue = ((*rb).curvalue == 0) as c_int;
-        callback(ui, &mut (*rb).generic, QM_ACTIVATED);
+        let rb = m.item(id).radiobutton();
+        rb.curvalue = (rb.curvalue == 0) as c_int;
+        callback(ui, m, id, QM_ACTIVATED);
 
         return ui.qm.menu_move_sound;
     }
@@ -429,26 +454,27 @@ unsafe fn RadioButton_Key(ui: &mut Ui, rb: *mut menuradiobutton_s, key: c_int) -
 RadioButton_Draw
 =================
 */
-unsafe fn RadioButton_Draw(ui: &mut Ui, rb: *mut menuradiobutton_s) {
+fn RadioButton_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
+    let rb = *m.item(id).radiobutton();
     let x: c_int;
     let y: c_int;
-    let color: *mut f32;
+    let color: &vec4_t;
     let style: c_int;
     let focus: bool;
 
-    x = (*rb).generic.x;
-    y = (*rb).generic.y;
+    x = rb.generic.x;
+    y = rb.generic.y;
 
-    focus = (*(*rb).generic.parent).cursor == (*rb).generic.menuPosition;
+    focus = m.frame().cursor == rb.generic.menuPosition;
 
-    if (*rb).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_ptr().cast_mut();
+    if rb.generic.flags & QMF_GRAYED != 0 {
+        color = &text_color_disabled;
         style = UI_LEFT | UI_SMALLFONT;
     } else if focus {
-        color = text_color_highlight.as_ptr().cast_mut();
+        color = &text_color_highlight;
         style = UI_LEFT | UI_PULSE | UI_SMALLFONT;
     } else {
-        color = text_color_normal.as_ptr().cast_mut();
+        color = &text_color_normal;
         style = UI_LEFT | UI_SMALLFONT;
     }
 
@@ -456,25 +482,25 @@ unsafe fn RadioButton_Draw(ui: &mut Ui, rb: *mut menuradiobutton_s) {
         // draw cursor
         UI_FillRect(
             ui,
-            (*rb).generic.left as f32,
-            (*rb).generic.top as f32,
-            ((*rb).generic.right - (*rb).generic.left + 1) as f32,
-            ((*rb).generic.bottom - (*rb).generic.top + 1) as f32,
-            listbar_color.as_ptr(),
+            rb.generic.left as f32,
+            rb.generic.top as f32,
+            (rb.generic.right - rb.generic.left + 1) as f32,
+            (rb.generic.bottom - rb.generic.top + 1) as f32,
+            &listbar_color,
         );
         UI_DrawChar(ui, x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, color);
     }
 
-    if !(*rb).generic.name.is_null() {
-        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, (*rb).generic.name, UI_RIGHT | UI_SMALLFONT, color);
+    if let Some(name) = m.str(rb.generic.name) {
+        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, name, UI_RIGHT | UI_SMALLFONT, color);
     }
 
-    if (*rb).curvalue == 0 {
+    if rb.curvalue == 0 {
         UI_DrawHandlePic(ui, (x + SMALLCHAR_WIDTH) as f32, (y + 2) as f32, 16.0, 16.0, ui.uis.rb_off);
-        UI_DrawString(ui, x + SMALLCHAR_WIDTH + 16, y, c!("off"), style, color);
+        UI_DrawString(ui, x + SMALLCHAR_WIDTH + 16, y, c"off", style, color);
     } else {
         UI_DrawHandlePic(ui, (x + SMALLCHAR_WIDTH) as f32, (y + 2) as f32, 16.0, 16.0, ui.uis.rb_on);
-        UI_DrawString(ui, x + SMALLCHAR_WIDTH + 16, y, c!("on"), style, color);
+        UI_DrawString(ui, x + SMALLCHAR_WIDTH + 16, y, c"on", style, color);
     }
 }
 
@@ -483,20 +509,22 @@ unsafe fn RadioButton_Draw(ui: &mut Ui, rb: *mut menuradiobutton_s) {
 Slider_Init
 =================
 */
-unsafe fn Slider_Init(s: *mut menuslider_s) {
+fn Slider_Init(m: &mut dyn MenuItems, id: ItemId) {
+    let name = m.common(id).name;
     let len: c_int;
 
     // calculate bounds
-    if !(*s).generic.name.is_null() {
-        len = strlen((*s).generic.name) as c_int;
+    if let Some(name) = m.str(name) {
+        len = name.to_bytes().len() as c_int;
     } else {
         len = 0;
     }
 
-    (*s).generic.left = (*s).generic.x - (len + 1) * SMALLCHAR_WIDTH;
-    (*s).generic.right = (*s).generic.x + (SLIDER_RANGE + 2 + 1) * SMALLCHAR_WIDTH;
-    (*s).generic.top = (*s).generic.y;
-    (*s).generic.bottom = (*s).generic.y + SMALLCHAR_HEIGHT;
+    let s = m.item(id).slider();
+    s.generic.left = s.generic.x - (len + 1) * SMALLCHAR_WIDTH;
+    s.generic.right = s.generic.x + (SLIDER_RANGE + 2 + 1) * SMALLCHAR_WIDTH;
+    s.generic.top = s.generic.y;
+    s.generic.bottom = s.generic.y + SMALLCHAR_HEIGHT;
 }
 
 /*
@@ -504,24 +532,24 @@ unsafe fn Slider_Init(s: *mut menuslider_s) {
 Slider_Key
 =================
 */
-unsafe fn Slider_Key(ui: &mut Ui, s: *mut menuslider_s, key: c_int) -> sfxHandle_t {
+fn Slider_Key(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, key: c_int) -> sfxHandle_t {
+    let s = m.item(id).slider();
     let sound: sfxHandle_t;
     let x: c_int;
     let oldvalue: c_int;
 
     match key as keyNum_t {
         K_MOUSE1 => {
-            x = ui.uis.cursorx - (*s).generic.x - 2 * SMALLCHAR_WIDTH;
-            oldvalue = c_ftoi((*s).curvalue);
-            (*s).curvalue =
-                (x as f32 / (SLIDER_RANGE * SMALLCHAR_WIDTH) as f32) * ((*s).maxvalue - (*s).minvalue) + (*s).minvalue;
+            x = ui.uis.cursorx - s.generic.x - 2 * SMALLCHAR_WIDTH;
+            oldvalue = c_ftoi(s.curvalue);
+            s.curvalue = (x as f32 / (SLIDER_RANGE * SMALLCHAR_WIDTH) as f32) * (s.maxvalue - s.minvalue) + s.minvalue;
 
-            if (*s).curvalue < (*s).minvalue {
-                (*s).curvalue = (*s).minvalue;
-            } else if (*s).curvalue > (*s).maxvalue {
-                (*s).curvalue = (*s).maxvalue;
+            if s.curvalue < s.minvalue {
+                s.curvalue = s.minvalue;
+            } else if s.curvalue > s.maxvalue {
+                s.curvalue = s.maxvalue;
             }
-            if (*s).curvalue != oldvalue as f32 {
+            if s.curvalue != oldvalue as f32 {
                 sound = ui.qm.menu_move_sound;
             } else {
                 sound = 0;
@@ -529,8 +557,8 @@ unsafe fn Slider_Key(ui: &mut Ui, s: *mut menuslider_s, key: c_int) -> sfxHandle
         }
 
         K_KP_LEFTARROW | K_LEFTARROW => {
-            if (*s).curvalue > (*s).minvalue {
-                (*s).curvalue -= 1.0;
+            if s.curvalue > s.minvalue {
+                s.curvalue -= 1.0;
                 sound = ui.qm.menu_move_sound;
             } else {
                 sound = ui.qm.menu_buzz_sound;
@@ -538,8 +566,8 @@ unsafe fn Slider_Key(ui: &mut Ui, s: *mut menuslider_s, key: c_int) -> sfxHandle
         }
 
         K_KP_RIGHTARROW | K_RIGHTARROW => {
-            if (*s).curvalue < (*s).maxvalue {
-                (*s).curvalue += 1.0;
+            if s.curvalue < s.maxvalue {
+                s.curvalue += 1.0;
                 sound = ui.qm.menu_move_sound;
             } else {
                 sound = ui.qm.menu_buzz_sound;
@@ -553,7 +581,7 @@ unsafe fn Slider_Key(ui: &mut Ui, s: *mut menuslider_s, key: c_int) -> sfxHandle
     }
 
     if sound != 0 {
-        callback(ui, &mut (*s).generic, QM_ACTIVATED);
+        callback(ui, m, id, QM_ACTIVATED);
     }
 
     sound
@@ -564,48 +592,52 @@ unsafe fn Slider_Key(ui: &mut Ui, s: *mut menuslider_s, key: c_int) -> sfxHandle
 Slider_Draw
 =================
 */
-unsafe fn Slider_Draw(ui: &mut Ui, s: *mut menuslider_s) {
+fn Slider_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
+    let mut s = *m.item(id).slider();
     let x: c_int;
     let y: c_int;
     let style: c_int;
-    let color: *mut f32;
+    let color: &vec4_t;
     let button: c_int;
     let focus: bool;
 
-    x = (*s).generic.x;
-    y = (*s).generic.y;
-    focus = (*(*s).generic.parent).cursor == (*s).generic.menuPosition;
+    x = s.generic.x;
+    y = s.generic.y;
+    focus = m.frame().cursor == s.generic.menuPosition;
 
-    if (*s).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_ptr().cast_mut();
+    if s.generic.flags & QMF_GRAYED != 0 {
+        color = &text_color_disabled;
         style = UI_SMALLFONT;
     } else if focus {
-        color = text_color_highlight.as_ptr().cast_mut();
+        color = &text_color_highlight;
         style = UI_SMALLFONT | UI_PULSE;
     } else {
-        color = text_color_normal.as_ptr().cast_mut();
+        color = &text_color_normal;
         style = UI_SMALLFONT;
     }
 
     // draw label
-    UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, (*s).generic.name, UI_RIGHT | style, color);
+    if let Some(name) = m.str(s.generic.name) {
+        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, name, UI_RIGHT | style, color);
+    }
 
     // draw slider
-    UI_SetColor(color);
+    UI_SetColor(Some(color));
     UI_DrawHandlePic(ui, (x + SMALLCHAR_WIDTH) as f32, y as f32, 96.0, 16.0, ui.qm.sliderBar);
-    UI_SetColor(null());
+    UI_SetColor(None);
 
     // clamp thumb
-    if (*s).maxvalue > (*s).minvalue {
-        (*s).range = ((*s).curvalue - (*s).minvalue) / ((*s).maxvalue - (*s).minvalue);
-        if (*s).range < 0.0 {
-            (*s).range = 0.0;
-        } else if (*s).range > 1.0 {
-            (*s).range = 1.0;
+    if s.maxvalue > s.minvalue {
+        s.range = (s.curvalue - s.minvalue) / (s.maxvalue - s.minvalue);
+        if s.range < 0.0 {
+            s.range = 0.0;
+        } else if s.range > 1.0 {
+            s.range = 1.0;
         }
     } else {
-        (*s).range = 0.0;
+        s.range = 0.0;
     }
+    m.item(id).slider().range = s.range;
 
     // draw thumb
     if style & UI_PULSE != 0 {
@@ -616,8 +648,7 @@ unsafe fn Slider_Draw(ui: &mut Ui, s: *mut menuslider_s) {
 
     UI_DrawHandlePic(
         ui,
-        (c_ftoi((x + 2 * SMALLCHAR_WIDTH) as f32 + ((SLIDER_RANGE - 1) * SMALLCHAR_WIDTH) as f32 * (*s).range) - 2)
-            as f32,
+        (c_ftoi((x + 2 * SMALLCHAR_WIDTH) as f32 + ((SLIDER_RANGE - 1) * SMALLCHAR_WIDTH) as f32 * s.range) - 2) as f32,
         (y - 2) as f32,
         12.0,
         20.0,
@@ -630,37 +661,43 @@ unsafe fn Slider_Draw(ui: &mut Ui, s: *mut menuslider_s) {
 SpinControl_Init
 =================
 */
-unsafe fn SpinControl_Init(s: *mut menulist_s) {
+fn SpinControl_Init(m: &mut dyn MenuItems, id: ItemId) {
+    let s0 = *m.item(id).list();
     let mut len: c_int;
     let mut l: c_int;
-    let mut str_: *const c_char;
+    let mut numitems: c_int;
 
-    if !(*s).generic.name.is_null() {
-        len = strlen((*s).generic.name) as c_int * SMALLCHAR_WIDTH;
+    if let Some(name) = m.str(s0.generic.name) {
+        len = name.to_bytes().len() as c_int * SMALLCHAR_WIDTH;
     } else {
         len = 0;
     }
 
-    (*s).generic.left = (*s).generic.x - SMALLCHAR_WIDTH - len;
+    let left = s0.generic.x - SMALLCHAR_WIDTH - len;
 
-    (*s).numitems = 0;
+    // the names end where the C's NULL was: a constant table's length; a
+    // table of the menu's own has its count in numitems, set by the menu
+    numitems = match s0.itemnames {
+        ItemNames::Static(t) => t.len() as c_int,
+        _ => s0.numitems,
+    };
     len = 0;
-    loop {
-        str_ = *(*s).itemnames.add((*s).numitems as usize);
-        if str_.is_null() {
-            break;
-        }
-        l = strlen(str_) as c_int;
+    let mut i = 0;
+    while i < numitems {
+        l = m.item_name(s0.itemnames, i as usize).to_bytes().len() as c_int;
         if l > len {
             len = l;
         }
-
-        (*s).numitems += 1;
+        i += 1;
     }
+    numitems = numitems.max(0);
 
-    (*s).generic.top = (*s).generic.y;
-    (*s).generic.right = (*s).generic.x + (len + 1) * SMALLCHAR_WIDTH;
-    (*s).generic.bottom = (*s).generic.y + SMALLCHAR_HEIGHT;
+    let s = m.item(id).list();
+    s.generic.left = left;
+    s.numitems = numitems;
+    s.generic.top = s.generic.y;
+    s.generic.right = s.generic.x + (len + 1) * SMALLCHAR_WIDTH;
+    s.generic.bottom = s.generic.y + SMALLCHAR_HEIGHT;
 }
 
 /*
@@ -668,22 +705,23 @@ unsafe fn SpinControl_Init(s: *mut menulist_s) {
 SpinControl_Key
 =================
 */
-unsafe fn SpinControl_Key(ui: &mut Ui, s: *mut menulist_s, key: c_int) -> sfxHandle_t {
+fn SpinControl_Key(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, key: c_int) -> sfxHandle_t {
+    let s = m.item(id).list();
     let mut sound: sfxHandle_t;
 
     sound = 0;
     match key as keyNum_t {
         K_MOUSE1 => {
-            (*s).curvalue += 1;
-            if (*s).curvalue >= (*s).numitems {
-                (*s).curvalue = 0;
+            s.curvalue += 1;
+            if s.curvalue >= s.numitems {
+                s.curvalue = 0;
             }
             sound = ui.qm.menu_move_sound;
         }
 
         K_KP_LEFTARROW | K_LEFTARROW => {
-            if (*s).curvalue > 0 {
-                (*s).curvalue -= 1;
+            if s.curvalue > 0 {
+                s.curvalue -= 1;
                 sound = ui.qm.menu_move_sound;
             } else {
                 sound = ui.qm.menu_buzz_sound;
@@ -691,8 +729,8 @@ unsafe fn SpinControl_Key(ui: &mut Ui, s: *mut menulist_s, key: c_int) -> sfxHan
         }
 
         K_KP_RIGHTARROW | K_RIGHTARROW => {
-            if (*s).curvalue < (*s).numitems - 1 {
-                (*s).curvalue += 1;
+            if s.curvalue < s.numitems - 1 {
+                s.curvalue += 1;
                 sound = ui.qm.menu_move_sound;
             } else {
                 sound = ui.qm.menu_buzz_sound;
@@ -702,7 +740,7 @@ unsafe fn SpinControl_Key(ui: &mut Ui, s: *mut menulist_s, key: c_int) -> sfxHan
     }
 
     if sound != 0 {
-        callback(ui, &mut (*s).generic, QM_ACTIVATED);
+        callback(ui, m, id, QM_ACTIVATED);
     }
 
     sound
@@ -713,46 +751,49 @@ unsafe fn SpinControl_Key(ui: &mut Ui, s: *mut menulist_s, key: c_int) -> sfxHan
 SpinControl_Draw
 =================
 */
-unsafe fn SpinControl_Draw(ui: &mut Ui, s: *mut menulist_s) {
-    let color: *mut f32;
+fn SpinControl_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
+    let s = *m.item(id).list();
+    let color: &vec4_t;
     let x: c_int;
     let y: c_int;
     let mut style: c_int;
     let focus: bool;
 
-    x = (*s).generic.x;
-    y = (*s).generic.y;
+    x = s.generic.x;
+    y = s.generic.y;
 
     style = UI_SMALLFONT;
-    focus = (*(*s).generic.parent).cursor == (*s).generic.menuPosition;
+    focus = m.frame().cursor == s.generic.menuPosition;
 
-    if (*s).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_ptr().cast_mut();
+    if s.generic.flags & QMF_GRAYED != 0 {
+        color = &text_color_disabled;
     } else if focus {
-        color = text_color_highlight.as_ptr().cast_mut();
+        color = &text_color_highlight;
         style |= UI_PULSE;
-    } else if (*s).generic.flags & QMF_BLINK != 0 {
-        color = text_color_highlight.as_ptr().cast_mut();
+    } else if s.generic.flags & QMF_BLINK != 0 {
+        color = &text_color_highlight;
         style |= UI_BLINK;
     } else {
-        color = text_color_normal.as_ptr().cast_mut();
+        color = &text_color_normal;
     }
 
     if focus {
         // draw cursor
         UI_FillRect(
             ui,
-            (*s).generic.left as f32,
-            (*s).generic.top as f32,
-            ((*s).generic.right - (*s).generic.left + 1) as f32,
-            ((*s).generic.bottom - (*s).generic.top + 1) as f32,
-            listbar_color.as_ptr(),
+            s.generic.left as f32,
+            s.generic.top as f32,
+            (s.generic.right - s.generic.left + 1) as f32,
+            (s.generic.bottom - s.generic.top + 1) as f32,
+            &listbar_color,
         );
         UI_DrawChar(ui, x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, color);
     }
 
-    UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, (*s).generic.name, style | UI_RIGHT, color);
-    UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, *(*s).itemnames.offset((*s).curvalue as isize), style | UI_LEFT, color);
+    if let Some(name) = m.str(s.generic.name) {
+        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, name, style | UI_RIGHT, color);
+    }
+    UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, m.item_name(s.itemnames, s.curvalue as usize), style | UI_LEFT, color);
 }
 
 /*
@@ -760,30 +801,31 @@ unsafe fn SpinControl_Draw(ui: &mut Ui, s: *mut menulist_s) {
 ScrollList_Init
 =================
 */
-unsafe fn ScrollList_Init(l: *mut menulist_s) {
+fn ScrollList_Init(m: &mut dyn MenuItems, id: ItemId) {
+    let l = m.item(id).list();
     let w: c_int;
 
-    (*l).oldvalue = 0;
-    (*l).curvalue = 0;
-    (*l).top = 0;
+    l.oldvalue = 0;
+    l.curvalue = 0;
+    l.top = 0;
 
-    if (*l).columns == 0 {
-        (*l).columns = 1;
-        (*l).seperation = 0;
-    } else if (*l).seperation == 0 {
-        (*l).seperation = 3;
+    if l.columns == 0 {
+        l.columns = 1;
+        l.seperation = 0;
+    } else if l.seperation == 0 {
+        l.seperation = 3;
     }
 
-    w = (((*l).width + (*l).seperation) * (*l).columns - (*l).seperation) * SMALLCHAR_WIDTH;
+    w = ((l.width + l.seperation) * l.columns - l.seperation) * SMALLCHAR_WIDTH;
 
-    (*l).generic.left = (*l).generic.x;
-    (*l).generic.top = (*l).generic.y;
-    (*l).generic.right = (*l).generic.x + w;
-    (*l).generic.bottom = (*l).generic.y + (*l).height * SMALLCHAR_HEIGHT;
+    l.generic.left = l.generic.x;
+    l.generic.top = l.generic.y;
+    l.generic.right = l.generic.x + w;
+    l.generic.bottom = l.generic.y + l.height * SMALLCHAR_HEIGHT;
 
-    if (*l).generic.flags & QMF_CENTER_JUSTIFY != 0 {
-        (*l).generic.left -= w / 2;
-        (*l).generic.right -= w / 2;
+    if l.generic.flags & QMF_CENTER_JUSTIFY != 0 {
+        l.generic.left -= w / 2;
+        l.generic.right -= w / 2;
     }
 }
 
@@ -792,7 +834,7 @@ unsafe fn ScrollList_Init(l: *mut menulist_s) {
 ScrollList_Key
 =================
 */
-pub unsafe fn ScrollList_Key(ui: &mut Ui, l: *mut menulist_s, mut key: c_int) -> sfxHandle_t {
+pub fn ScrollList_Key(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, mut key: c_int) -> sfxHandle_t {
     let mut x: c_int;
     let y: c_int;
     let w: c_int;
@@ -805,24 +847,25 @@ pub unsafe fn ScrollList_Key(ui: &mut Ui, l: *mut menulist_s, mut key: c_int) ->
 
     match key as keyNum_t {
         K_MOUSE1 => {
-            if (*l).generic.flags & QMF_HASMOUSEFOCUS != 0 {
+            let l = m.item(id).list();
+            if l.generic.flags & QMF_HASMOUSEFOCUS != 0 {
                 // check scroll region
-                x = (*l).generic.x;
-                y = (*l).generic.y;
-                w = (((*l).width + (*l).seperation) * (*l).columns - (*l).seperation) * SMALLCHAR_WIDTH;
-                if (*l).generic.flags & QMF_CENTER_JUSTIFY != 0 {
+                x = l.generic.x;
+                y = l.generic.y;
+                w = ((l.width + l.seperation) * l.columns - l.seperation) * SMALLCHAR_WIDTH;
+                if l.generic.flags & QMF_CENTER_JUSTIFY != 0 {
                     x -= w / 2;
                 }
-                if UI_CursorInRect(ui, x, y, w, (*l).height * SMALLCHAR_HEIGHT) != 0 {
+                if UI_CursorInRect(ui, x, y, w, l.height * SMALLCHAR_HEIGHT) != 0 {
                     cursorx = (ui.uis.cursorx - x) / SMALLCHAR_WIDTH;
-                    column = cursorx / ((*l).width + (*l).seperation);
+                    column = cursorx / (l.width + l.seperation);
                     cursory = (ui.uis.cursory - y) / SMALLCHAR_HEIGHT;
-                    index = column * (*l).height + cursory;
-                    if (*l).top + index < (*l).numitems {
-                        (*l).oldvalue = (*l).curvalue;
-                        (*l).curvalue = (*l).top + index;
+                    index = column * l.height + cursory;
+                    if l.top + index < l.numitems {
+                        l.oldvalue = l.curvalue;
+                        l.curvalue = l.top + index;
 
-                        if (*l).oldvalue != (*l).curvalue && callback(ui, &mut (*l).generic, QM_GOTFOCUS) {
+                        if l.oldvalue != l.curvalue && callback(ui, m, id, QM_GOTFOCUS) {
                             return ui.qm.menu_move_sound;
                         }
                     }
@@ -834,52 +877,55 @@ pub unsafe fn ScrollList_Key(ui: &mut Ui, l: *mut menulist_s, mut key: c_int) ->
         }
 
         K_KP_HOME | K_HOME => {
-            (*l).oldvalue = (*l).curvalue;
-            (*l).curvalue = 0;
-            (*l).top = 0;
+            let l = m.item(id).list();
+            l.oldvalue = l.curvalue;
+            l.curvalue = 0;
+            l.top = 0;
 
-            if (*l).oldvalue != (*l).curvalue && callback(ui, &mut (*l).generic, QM_GOTFOCUS) {
+            if l.oldvalue != l.curvalue && callback(ui, m, id, QM_GOTFOCUS) {
                 return ui.qm.menu_move_sound;
             }
             return ui.qm.menu_buzz_sound;
         }
 
         K_KP_END | K_END => {
-            (*l).oldvalue = (*l).curvalue;
-            (*l).curvalue = (*l).numitems - 1;
-            if (*l).columns > 1 {
-                c = ((*l).curvalue / (*l).height + 1) * (*l).height;
-                (*l).top = c - ((*l).columns * (*l).height);
+            let l = m.item(id).list();
+            l.oldvalue = l.curvalue;
+            l.curvalue = l.numitems - 1;
+            if l.columns > 1 {
+                c = (l.curvalue / l.height + 1) * l.height;
+                l.top = c - (l.columns * l.height);
             } else {
-                (*l).top = (*l).curvalue - ((*l).height - 1);
+                l.top = l.curvalue - (l.height - 1);
             }
-            if (*l).top < 0 {
-                (*l).top = 0;
+            if l.top < 0 {
+                l.top = 0;
             }
 
-            if (*l).oldvalue != (*l).curvalue && callback(ui, &mut (*l).generic, QM_GOTFOCUS) {
+            if l.oldvalue != l.curvalue && callback(ui, m, id, QM_GOTFOCUS) {
                 return ui.qm.menu_move_sound;
             }
             return ui.qm.menu_buzz_sound;
         }
 
         K_PGUP | K_KP_PGUP => {
-            if (*l).columns > 1 {
+            let l = m.item(id).list();
+            if l.columns > 1 {
                 return ui.qm.menu_null_sound;
             }
 
-            if (*l).curvalue > 0 {
-                (*l).oldvalue = (*l).curvalue;
-                (*l).curvalue -= (*l).height - 1;
-                if (*l).curvalue < 0 {
-                    (*l).curvalue = 0;
+            if l.curvalue > 0 {
+                l.oldvalue = l.curvalue;
+                l.curvalue -= l.height - 1;
+                if l.curvalue < 0 {
+                    l.curvalue = 0;
                 }
-                (*l).top = (*l).curvalue;
-                if (*l).top < 0 {
-                    (*l).top = 0;
+                l.top = l.curvalue;
+                if l.top < 0 {
+                    l.top = 0;
                 }
 
-                callback(ui, &mut (*l).generic, QM_GOTFOCUS);
+                callback(ui, m, id, QM_GOTFOCUS);
 
                 return ui.qm.menu_move_sound;
             }
@@ -887,22 +933,23 @@ pub unsafe fn ScrollList_Key(ui: &mut Ui, l: *mut menulist_s, mut key: c_int) ->
         }
 
         K_PGDN | K_KP_PGDN => {
-            if (*l).columns > 1 {
+            let l = m.item(id).list();
+            if l.columns > 1 {
                 return ui.qm.menu_null_sound;
             }
 
-            if (*l).curvalue < (*l).numitems - 1 {
-                (*l).oldvalue = (*l).curvalue;
-                (*l).curvalue += (*l).height - 1;
-                if (*l).curvalue > (*l).numitems - 1 {
-                    (*l).curvalue = (*l).numitems - 1;
+            if l.curvalue < l.numitems - 1 {
+                l.oldvalue = l.curvalue;
+                l.curvalue += l.height - 1;
+                if l.curvalue > l.numitems - 1 {
+                    l.curvalue = l.numitems - 1;
                 }
-                (*l).top = (*l).curvalue - ((*l).height - 1);
-                if (*l).top < 0 {
-                    (*l).top = 0;
+                l.top = l.curvalue - (l.height - 1);
+                if l.top < 0 {
+                    l.top = 0;
                 }
 
-                callback(ui, &mut (*l).generic, QM_GOTFOCUS);
+                callback(ui, m, id, QM_GOTFOCUS);
 
                 return ui.qm.menu_move_sound;
             }
@@ -910,87 +957,91 @@ pub unsafe fn ScrollList_Key(ui: &mut Ui, l: *mut menulist_s, mut key: c_int) ->
         }
 
         K_KP_UPARROW | K_UPARROW => {
-            if (*l).curvalue == 0 {
+            let l = m.item(id).list();
+            if l.curvalue == 0 {
                 return ui.qm.menu_buzz_sound;
             }
 
-            (*l).oldvalue = (*l).curvalue;
-            (*l).curvalue -= 1;
+            l.oldvalue = l.curvalue;
+            l.curvalue -= 1;
 
-            if (*l).curvalue < (*l).top {
-                if (*l).columns == 1 {
-                    (*l).top -= 1;
+            if l.curvalue < l.top {
+                if l.columns == 1 {
+                    l.top -= 1;
                 } else {
-                    (*l).top -= (*l).height;
+                    l.top -= l.height;
                 }
             }
 
-            callback(ui, &mut (*l).generic, QM_GOTFOCUS);
+            callback(ui, m, id, QM_GOTFOCUS);
 
             return ui.qm.menu_move_sound;
         }
 
         K_KP_DOWNARROW | K_DOWNARROW => {
-            if (*l).curvalue == (*l).numitems - 1 {
+            let l = m.item(id).list();
+            if l.curvalue == l.numitems - 1 {
                 return ui.qm.menu_buzz_sound;
             }
 
-            (*l).oldvalue = (*l).curvalue;
-            (*l).curvalue += 1;
+            l.oldvalue = l.curvalue;
+            l.curvalue += 1;
 
-            if (*l).curvalue >= (*l).top + (*l).columns * (*l).height {
-                if (*l).columns == 1 {
-                    (*l).top += 1;
+            if l.curvalue >= l.top + l.columns * l.height {
+                if l.columns == 1 {
+                    l.top += 1;
                 } else {
-                    (*l).top += (*l).height;
+                    l.top += l.height;
                 }
             }
 
-            callback(ui, &mut (*l).generic, QM_GOTFOCUS);
+            callback(ui, m, id, QM_GOTFOCUS);
 
             return ui.qm.menu_move_sound;
         }
 
         K_KP_LEFTARROW | K_LEFTARROW => {
-            if (*l).columns == 1 {
+            let l = m.item(id).list();
+            if l.columns == 1 {
                 return ui.qm.menu_null_sound;
             }
 
-            if (*l).curvalue < (*l).height {
+            if l.curvalue < l.height {
                 return ui.qm.menu_buzz_sound;
             }
 
-            (*l).oldvalue = (*l).curvalue;
-            (*l).curvalue -= (*l).height;
+            l.oldvalue = l.curvalue;
+            l.curvalue -= l.height;
 
-            if (*l).curvalue < (*l).top {
-                (*l).top -= (*l).height;
+            if l.curvalue < l.top {
+                l.top -= l.height;
             }
 
-            callback(ui, &mut (*l).generic, QM_GOTFOCUS);
+            callback(ui, m, id, QM_GOTFOCUS);
 
             return ui.qm.menu_move_sound;
         }
 
         K_KP_RIGHTARROW | K_RIGHTARROW => {
-            if (*l).columns == 1 {
+            let l = m.item(id).list();
+            if l.columns == 1 {
                 return ui.qm.menu_null_sound;
             }
 
-            c = (*l).curvalue + (*l).height;
+            c = l.curvalue + l.height;
 
-            if c >= (*l).numitems {
+            if c >= l.numitems {
                 return ui.qm.menu_buzz_sound;
             }
 
-            (*l).oldvalue = (*l).curvalue;
-            (*l).curvalue = c;
+            l.oldvalue = l.curvalue;
+            l.curvalue = c;
 
-            if (*l).curvalue > (*l).top + (*l).columns * (*l).height - 1 {
-                (*l).top += (*l).height;
+            if l.curvalue > l.top + l.columns * l.height - 1 {
+                l.top += l.height;
             }
 
-            callback(ui, &mut (*l).generic, QM_GOTFOCUS);
+            callback(ui, m, id, QM_GOTFOCUS);
 
             return ui.qm.menu_move_sound;
         }
@@ -1008,28 +1059,30 @@ pub unsafe fn ScrollList_Key(ui: &mut Ui, l: *mut menulist_s, mut key: c_int) ->
     }
 
     // iterate list items
+    let l = *m.item(id).list();
     let mut i: c_int = 1;
-    while i <= (*l).numitems {
-        j = ((*l).curvalue + i) % (*l).numitems;
-        c = **(*l).itemnames.add(j as usize) as c_int;
+    while i <= l.numitems {
+        j = (l.curvalue + i) % l.numitems;
+        c = chars(m.item_name(l.itemnames, j as usize)).first().copied().unwrap_or(0) as c_int;
         if Q_isupper(c) != 0 {
             c -= b'A' as c_int - b'a' as c_int;
         }
 
         if c == key {
             // set current item, mimic windows listbox scroll behavior
-            if j < (*l).top {
+            let l = m.item(id).list();
+            if j < l.top {
                 // behind top most item, set this as new top
-                (*l).top = j;
-            } else if j > (*l).top + (*l).height - 1 {
+                l.top = j;
+            } else if j > l.top + l.height - 1 {
                 // past end of list box, do page down
-                (*l).top = (j + 1) - (*l).height;
+                l.top = (j + 1) - l.height;
             }
 
-            if (*l).curvalue != j {
-                (*l).oldvalue = (*l).curvalue;
-                (*l).curvalue = j;
-                callback(ui, &mut (*l).generic, QM_GOTFOCUS);
+            if l.curvalue != j {
+                l.oldvalue = l.curvalue;
+                l.curvalue = j;
+                callback(ui, m, id, QM_GOTFOCUS);
                 return ui.qm.menu_move_sound;
             }
 
@@ -1046,43 +1099,44 @@ pub unsafe fn ScrollList_Key(ui: &mut Ui, l: *mut menulist_s, mut key: c_int) ->
 ScrollList_Draw
 =================
 */
-pub unsafe fn ScrollList_Draw(ui: &mut Ui, l: *mut menulist_s) {
+pub fn ScrollList_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
+    let l = *m.item(id).list();
     let mut x: c_int;
     let mut u: c_int;
     let mut y: c_int;
     let mut base: c_int;
-    let mut color: *mut f32;
+    let mut color: &vec4_t;
     let hasfocus: bool;
     let mut style: c_int;
 
-    hasfocus = (*(*l).generic.parent).cursor == (*l).generic.menuPosition;
+    hasfocus = m.frame().cursor == l.generic.menuPosition;
 
-    x = (*l).generic.x;
+    x = l.generic.x;
     let mut column: c_int = 0;
-    while column < (*l).columns {
-        y = (*l).generic.y;
-        base = (*l).top + column * (*l).height;
+    while column < l.columns {
+        y = l.generic.y;
+        base = l.top + column * l.height;
         let mut i = base;
-        while i < base + (*l).height {
-            if i >= (*l).numitems {
+        while i < base + l.height {
+            if i >= l.numitems {
                 break;
             }
 
-            if i == (*l).curvalue {
+            if i == l.curvalue {
                 u = x - 2;
-                if (*l).generic.flags & QMF_CENTER_JUSTIFY != 0 {
-                    u -= ((*l).width * SMALLCHAR_WIDTH) / 2 + 1;
+                if l.generic.flags & QMF_CENTER_JUSTIFY != 0 {
+                    u -= (l.width * SMALLCHAR_WIDTH) / 2 + 1;
                 }
 
                 UI_FillRect(
                     ui,
                     u as f32,
                     y as f32,
-                    ((*l).width * SMALLCHAR_WIDTH) as f32,
+                    (l.width * SMALLCHAR_WIDTH) as f32,
                     (SMALLCHAR_HEIGHT + 2) as f32,
-                    listbar_color.as_ptr(),
+                    &listbar_color,
                 );
-                color = text_color_highlight.as_ptr().cast_mut();
+                color = &text_color_highlight;
 
                 if hasfocus {
                     style = UI_PULSE | UI_LEFT | UI_SMALLFONT;
@@ -1090,19 +1144,19 @@ pub unsafe fn ScrollList_Draw(ui: &mut Ui, l: *mut menulist_s) {
                     style = UI_LEFT | UI_SMALLFONT;
                 }
             } else {
-                color = text_color_normal.as_ptr().cast_mut();
+                color = &text_color_normal;
                 style = UI_LEFT | UI_SMALLFONT;
             }
-            if (*l).generic.flags & QMF_CENTER_JUSTIFY != 0 {
+            if l.generic.flags & QMF_CENTER_JUSTIFY != 0 {
                 style |= UI_CENTER;
             }
 
-            UI_DrawString(ui, x, y, *(*l).itemnames.offset(i as isize), style, color);
+            UI_DrawString(ui, x, y, m.item_name(l.itemnames, i as usize), style, color);
 
             y += SMALLCHAR_HEIGHT;
             i += 1;
         }
-        x += ((*l).width + (*l).seperation) * SMALLCHAR_WIDTH;
+        x += (l.width + l.seperation) * SMALLCHAR_WIDTH;
         column += 1;
     }
 }
@@ -1112,48 +1166,46 @@ pub unsafe fn ScrollList_Draw(ui: &mut Ui, l: *mut menulist_s) {
 Menu_AddItem
 =================
 */
-pub unsafe fn Menu_AddItem(menu: *mut menuframework_s, item: *mut c_void) {
-    let itemptr: *mut menucommon_s;
-
-    if (*menu).nitems >= MAX_MENUITEMS {
+pub fn Menu_AddItem(menu: &mut dyn MenuItems, item: ItemId) {
+    let n = menu.frame().nitems;
+    if n >= MAX_MENUITEMS {
         trap_Error(c"Menu_AddItem: excessive items");
     }
 
-    (*menu).items[(*menu).nitems as usize] = item;
-    let it = (*menu).items[(*menu).nitems as usize] as *mut menucommon_s;
-    (*it).parent = menu;
-    (*it).menuPosition = (*menu).nitems;
-    (*it).flags &= !QMF_HASMOUSEFOCUS;
+    menu.frame().items[n as usize] = item;
+    let it = menu.common(item);
+    it.menuPosition = n;
+    it.flags &= !QMF_HASMOUSEFOCUS;
 
     // perform any item specific initializations
-    itemptr = item as *mut menucommon_s;
-    if (*itemptr).flags & QMF_NODEFAULTINIT == 0 {
-        match (*itemptr).type_ {
-            MTYPE_ACTION => Action_Init(item as *mut menuaction_s),
+    let (flags, type_) = (it.flags, it.type_);
+    if flags & QMF_NODEFAULTINIT == 0 {
+        match type_ {
+            MTYPE_ACTION => Action_Init(menu, item),
 
-            MTYPE_FIELD => MenuField_Init(item as *mut menufield_s),
+            MTYPE_FIELD => MenuField_Init(menu, item),
 
-            MTYPE_SPINCONTROL => SpinControl_Init(item as *mut menulist_s),
+            MTYPE_SPINCONTROL => SpinControl_Init(menu, item),
 
-            MTYPE_RADIOBUTTON => RadioButton_Init(item as *mut menuradiobutton_s),
+            MTYPE_RADIOBUTTON => RadioButton_Init(menu, item),
 
-            MTYPE_SLIDER => Slider_Init(item as *mut menuslider_s),
+            MTYPE_SLIDER => Slider_Init(menu, item),
 
-            MTYPE_BITMAP => Bitmap_Init(item as *mut menubitmap_s),
+            MTYPE_BITMAP => Bitmap_Init(menu, item),
 
-            MTYPE_TEXT => Text_Init(item as *mut menutext_s),
+            MTYPE_TEXT => Text_Init(menu, item),
 
-            MTYPE_SCROLLLIST => ScrollList_Init(item as *mut menulist_s),
+            MTYPE_SCROLLLIST => ScrollList_Init(menu, item),
 
-            MTYPE_PTEXT => PText_Init(item as *mut menutext_s),
+            MTYPE_PTEXT => PText_Init(menu, item),
 
-            MTYPE_BTEXT => BText_Init(item as *mut menutext_s),
+            MTYPE_BTEXT => BText_Init(menu, item),
 
-            _ => trap_Error(cstr_ptr(va!(c!("Menu_Init: unknown type %d"), (*itemptr).type_))),
+            _ => trap_Error(&va!(c"Menu_Init: unknown type %d", type_)),
         }
     }
 
-    (*menu).nitems += 1;
+    menu.frame().nitems += 1;
 }
 
 /*
@@ -1161,23 +1213,22 @@ pub unsafe fn Menu_AddItem(menu: *mut menuframework_s, item: *mut c_void) {
 Menu_CursorMoved
 =================
 */
-pub unsafe fn Menu_CursorMoved(ui: &mut Ui, m: *mut menuframework_s) {
-    if (*m).cursor_prev == (*m).cursor {
+pub fn Menu_CursorMoved(ui: &mut Ui, m: &mut dyn MenuItems) {
+    let f = m.frame();
+    if f.cursor_prev == f.cursor {
         return;
     }
 
-    if (*m).cursor_prev >= 0 && (*m).cursor_prev < (*m).nitems {
-        let it = (*m).items[(*m).cursor_prev as usize];
-        if let Some(callback) = (*(it as *mut menucommon_s)).callback {
-            callback(ui, it, QM_LOSTFOCUS);
-        }
+    let f = m.frame();
+    if f.cursor_prev >= 0 && f.cursor_prev < f.nitems {
+        let it = f.items[f.cursor_prev as usize];
+        callback(ui, m, it, QM_LOSTFOCUS);
     }
 
-    if (*m).cursor >= 0 && (*m).cursor < (*m).nitems {
-        let it = (*m).items[(*m).cursor as usize];
-        if let Some(callback) = (*(it as *mut menucommon_s)).callback {
-            callback(ui, it, QM_GOTFOCUS);
-        }
+    let f = m.frame();
+    if f.cursor >= 0 && f.cursor < f.nitems {
+        let it = f.items[f.cursor as usize];
+        callback(ui, m, it, QM_GOTFOCUS);
     }
 }
 
@@ -1186,14 +1237,16 @@ pub unsafe fn Menu_CursorMoved(ui: &mut Ui, m: *mut menuframework_s) {
 Menu_SetCursor
 =================
 */
-pub unsafe fn Menu_SetCursor(ui: &mut Ui, m: *mut menuframework_s, cursor: c_int) {
-    if (*((*m).items[cursor as usize] as *mut menucommon_s)).flags & (QMF_GRAYED | QMF_INACTIVE) != 0 {
+pub fn Menu_SetCursor(ui: &mut Ui, m: &mut dyn MenuItems, cursor: c_int) {
+    let it = m.frame().items[cursor as usize];
+    if m.common(it).flags & (QMF_GRAYED | QMF_INACTIVE) != 0 {
         // cursor can't go there
         return;
     }
 
-    (*m).cursor_prev = (*m).cursor;
-    (*m).cursor = cursor;
+    let f = m.frame();
+    f.cursor_prev = f.cursor;
+    f.cursor = cursor;
 
     Menu_CursorMoved(ui, m);
 }
@@ -1203,9 +1256,9 @@ pub unsafe fn Menu_SetCursor(ui: &mut Ui, m: *mut menuframework_s, cursor: c_int
 Menu_SetCursorToItem
 =================
 */
-pub unsafe fn Menu_SetCursorToItem(ui: &mut Ui, m: *mut menuframework_s, ptr: *mut c_void) {
-    for i in 0..(*m).nitems {
-        if (*m).items[i as usize] == ptr {
+pub fn Menu_SetCursorToItem(ui: &mut Ui, m: &mut dyn MenuItems, ptr: ItemId) {
+    for i in 0..m.frame().nitems {
+        if m.frame().items[i as usize] == ptr {
             Menu_SetCursor(ui, m, i);
             return;
         }
@@ -1219,45 +1272,46 @@ pub unsafe fn Menu_SetCursorToItem(ui: &mut Ui, m: *mut menuframework_s, ptr: *m
 ** to adjust the menu's cursor so that it's at the next available
 ** slot.
 */
-pub unsafe fn Menu_AdjustCursor(m: *mut menuframework_s, dir: c_int) {
-    let mut item: *mut menucommon_s;
+pub fn Menu_AdjustCursor(m: &mut dyn MenuItems, dir: c_int) {
     let mut wrapped = false;
 
     // wrap:
     loop {
-        while (*m).cursor >= 0 && (*m).cursor < (*m).nitems {
-            item = (*m).items[(*m).cursor as usize] as *mut menucommon_s;
-            if (*item).flags & (QMF_GRAYED | QMF_MOUSEONLY | QMF_INACTIVE) != 0 {
-                (*m).cursor += dir;
+        while m.frame().cursor >= 0 && m.frame().cursor < m.frame().nitems {
+            let f = m.frame();
+            let it = f.items[f.cursor as usize];
+            if m.common(it).flags & (QMF_GRAYED | QMF_MOUSEONLY | QMF_INACTIVE) != 0 {
+                m.frame().cursor += dir;
             } else {
                 break;
             }
         }
 
+        let f = m.frame();
         if dir == 1 {
-            if (*m).cursor >= (*m).nitems {
-                if (*m).wrapAround != 0 {
+            if f.cursor >= f.nitems {
+                if f.wrapAround != 0 {
                     if wrapped {
-                        (*m).cursor = (*m).cursor_prev;
+                        f.cursor = f.cursor_prev;
                         return;
                     }
-                    (*m).cursor = 0;
+                    f.cursor = 0;
                     wrapped = true;
                     continue;
                 }
-                (*m).cursor = (*m).cursor_prev;
+                f.cursor = f.cursor_prev;
             }
-        } else if (*m).cursor < 0 {
-            if (*m).wrapAround != 0 {
+        } else if f.cursor < 0 {
+            if f.wrapAround != 0 {
                 if wrapped {
-                    (*m).cursor = (*m).cursor_prev;
+                    f.cursor = f.cursor_prev;
                     return;
                 }
-                (*m).cursor = (*m).nitems - 1;
+                f.cursor = f.nitems - 1;
                 wrapped = true;
                 continue;
             }
-            (*m).cursor = (*m).cursor_prev;
+            f.cursor = f.cursor_prev;
         }
         return;
     }
@@ -1268,52 +1322,50 @@ pub unsafe fn Menu_AdjustCursor(m: *mut menuframework_s, dir: c_int) {
 Menu_Draw
 =================
 */
-pub unsafe fn Menu_Draw(ui: &mut Ui, menu: *mut menuframework_s) {
-    let mut itemptr: *mut menucommon_s;
-
+pub fn Menu_Draw(ui: &mut Ui, menu: &mut dyn MenuItems) {
     // draw menu
-    for i in 0..(*menu).nitems {
-        itemptr = (*menu).items[i as usize] as *mut menucommon_s;
+    for i in 0..menu.frame().nitems {
+        let id = menu.frame().items[i as usize];
+        let it = *menu.common(id);
 
-        if (*itemptr).flags & QMF_HIDDEN != 0 {
+        if it.flags & QMF_HIDDEN != 0 {
             continue;
         }
 
-        if let Some(ownerdraw) = (*itemptr).ownerdraw {
+        if let Some(ownerdraw) = it.ownerdraw {
             // total subclassing, owner draws everything
-            ownerdraw(ui, itemptr as *mut c_void);
+            ownerdraw(ui, menu, id);
         } else {
-            match (*itemptr).type_ {
-                MTYPE_RADIOBUTTON => RadioButton_Draw(ui, itemptr as *mut menuradiobutton_s),
+            match it.type_ {
+                MTYPE_RADIOBUTTON => RadioButton_Draw(ui, menu, id),
 
-                MTYPE_FIELD => MenuField_Draw(ui, itemptr as *mut menufield_s),
+                MTYPE_FIELD => MenuField_Draw(ui, menu, id),
 
-                MTYPE_SLIDER => Slider_Draw(ui, itemptr as *mut menuslider_s),
+                MTYPE_SLIDER => Slider_Draw(ui, menu, id),
 
-                MTYPE_SPINCONTROL => SpinControl_Draw(ui, itemptr as *mut menulist_s),
+                MTYPE_SPINCONTROL => SpinControl_Draw(ui, menu, id),
 
-                MTYPE_ACTION => Action_Draw(ui, itemptr as *mut menuaction_s),
+                MTYPE_ACTION => Action_Draw(ui, menu, id),
 
-                MTYPE_BITMAP => Bitmap_Draw(ui, itemptr as *mut menubitmap_s),
+                MTYPE_BITMAP => Bitmap_Draw(ui, menu, id),
 
-                MTYPE_TEXT => Text_Draw(ui, itemptr as *mut menutext_s),
+                MTYPE_TEXT => Text_Draw(ui, menu, id),
 
-                MTYPE_SCROLLLIST => ScrollList_Draw(ui, itemptr as *mut menulist_s),
+                MTYPE_SCROLLLIST => ScrollList_Draw(ui, menu, id),
 
-                MTYPE_PTEXT => PText_Draw(ui, itemptr as *mut menutext_s),
+                MTYPE_PTEXT => PText_Draw(ui, menu, id),
 
-                MTYPE_BTEXT => BText_Draw(ui, itemptr as *mut menutext_s),
+                MTYPE_BTEXT => BText_Draw(ui, menu, id),
 
-                _ => trap_Error(cstr_ptr(va!(c!("Menu_Draw: unknown type %d"), (*itemptr).type_))),
+                _ => trap_Error(&va!(c"Menu_Draw: unknown type %d", it.type_)),
             }
         }
         // (#ifndef NDEBUG: the item rectangles when uis.debug)
     }
 
-    itemptr = Menu_ItemAtCursor(menu) as *mut menucommon_s;
-    if !itemptr.is_null() {
-        if let Some(statusbar) = (*itemptr).statusbar {
-            statusbar(ui, itemptr as *mut c_void);
+    if let Some(id) = Menu_ItemAtCursor(menu.frame()) {
+        if let Some(statusbar) = menu.common(id).statusbar {
+            statusbar(ui, menu, id);
         }
     }
 }
@@ -1323,12 +1375,13 @@ pub unsafe fn Menu_Draw(ui: &mut Ui, menu: *mut menuframework_s) {
 Menu_ItemAtCursor
 =================
 */
-pub unsafe fn Menu_ItemAtCursor(m: *mut menuframework_s) -> *mut c_void {
-    if (*m).cursor < 0 || (*m).cursor >= (*m).nitems {
-        return null_mut();
+/// None: the C's NULL (the cursor is not on an item)
+pub fn Menu_ItemAtCursor(m: &menuframework_s) -> Option<ItemId> {
+    if m.cursor < 0 || m.cursor >= m.nitems {
+        return None;
     }
 
-    (*m).items[(*m).cursor as usize]
+    Some(m.items[m.cursor as usize])
 }
 
 /*
@@ -1336,9 +1389,9 @@ pub unsafe fn Menu_ItemAtCursor(m: *mut menuframework_s) -> *mut c_void {
 Menu_ActivateItem
 =================
 */
-pub unsafe fn Menu_ActivateItem(ui: &mut Ui, _s: *mut menuframework_s, item: *mut menucommon_s) -> sfxHandle_t {
-    if callback(ui, item, QM_ACTIVATED) {
-        if (*item).flags & QMF_SILENT == 0 {
+pub fn Menu_ActivateItem(ui: &mut Ui, m: &mut dyn MenuItems, item: ItemId) -> sfxHandle_t {
+    if callback(ui, m, item, QM_ACTIVATED) {
+        if m.common(item).flags & QMF_SILENT == 0 {
             return ui.qm.menu_move_sound;
         }
     }
@@ -1351,9 +1404,9 @@ pub unsafe fn Menu_ActivateItem(ui: &mut Ui, _s: *mut menuframework_s, item: *mu
 Menu_DefaultKey
 =================
 */
-pub unsafe fn Menu_DefaultKey(ui: &mut Ui, m: *mut menuframework_s, mut key: c_int) -> sfxHandle_t {
+pub fn Menu_DefaultKey(ui: &mut Ui, m: &mut dyn MenuItems, mut key: c_int) -> sfxHandle_t {
     let mut sound: sfxHandle_t = 0;
-    let item: *mut menucommon_s;
+    let item: Option<ItemId>;
     let cursor_prev: c_int;
 
     // menu system keys
@@ -1365,29 +1418,32 @@ pub unsafe fn Menu_DefaultKey(ui: &mut Ui, m: *mut menuframework_s, mut key: c_i
         _ => {}
     }
 
-    if m.is_null() || (*m).nitems == 0 {
+    if m.frame().nitems == 0 {
         return 0;
     }
 
     // route key stimulus to widget
-    item = Menu_ItemAtCursor(m) as *mut menucommon_s;
-    if !item.is_null() && (*item).flags & (QMF_GRAYED | QMF_INACTIVE) == 0 {
-        match (*item).type_ {
-            MTYPE_SPINCONTROL => sound = SpinControl_Key(ui, item as *mut menulist_s, key),
+    item = Menu_ItemAtCursor(m.frame());
+    if let Some(it) = item {
+        let c = *m.common(it);
+        if c.flags & (QMF_GRAYED | QMF_INACTIVE) == 0 {
+            match c.type_ {
+                MTYPE_SPINCONTROL => sound = SpinControl_Key(ui, m, it, key),
 
-            MTYPE_RADIOBUTTON => sound = RadioButton_Key(ui, item as *mut menuradiobutton_s, key),
+                MTYPE_RADIOBUTTON => sound = RadioButton_Key(ui, m, it, key),
 
-            MTYPE_SLIDER => sound = Slider_Key(ui, item as *mut menuslider_s, key),
+                MTYPE_SLIDER => sound = Slider_Key(ui, m, it, key),
 
-            MTYPE_SCROLLLIST => sound = ScrollList_Key(ui, item as *mut menulist_s, key),
+                MTYPE_SCROLLLIST => sound = ScrollList_Key(ui, m, it, key),
 
-            MTYPE_FIELD => sound = MenuField_Key(ui, item as *mut menufield_s, &mut key),
-            _ => {}
-        }
+                MTYPE_FIELD => sound = MenuField_Key(ui, m, it, &mut key),
+                _ => {}
+            }
 
-        if sound != 0 {
-            // key was handled
-            return sound;
+            if sound != 0 {
+                // key was handled
+                return sound;
+            }
         }
     }
 
@@ -1395,40 +1451,42 @@ pub unsafe fn Menu_DefaultKey(ui: &mut Ui, m: *mut menuframework_s, mut key: c_i
     match key as keyNum_t {
         // (#ifndef NDEBUG: K_F11 toggles uis.debug, K_F12 takes a screenshot)
         K_KP_UPARROW | K_UPARROW => {
-            cursor_prev = (*m).cursor;
-            (*m).cursor_prev = (*m).cursor;
-            (*m).cursor -= 1;
+            cursor_prev = m.frame().cursor;
+            m.frame().cursor_prev = m.frame().cursor;
+            m.frame().cursor -= 1;
             Menu_AdjustCursor(m, -1);
-            if cursor_prev != (*m).cursor {
+            if cursor_prev != m.frame().cursor {
                 Menu_CursorMoved(ui, m);
                 sound = ui.qm.menu_move_sound;
             }
         }
 
         K_TAB | K_KP_DOWNARROW | K_DOWNARROW => {
-            cursor_prev = (*m).cursor;
-            (*m).cursor_prev = (*m).cursor;
-            (*m).cursor += 1;
+            cursor_prev = m.frame().cursor;
+            m.frame().cursor_prev = m.frame().cursor;
+            m.frame().cursor += 1;
             Menu_AdjustCursor(m, 1);
-            if cursor_prev != (*m).cursor {
+            if cursor_prev != m.frame().cursor {
                 Menu_CursorMoved(ui, m);
                 sound = ui.qm.menu_move_sound;
             }
         }
 
         K_MOUSE1 | K_MOUSE3 => {
-            if !item.is_null()
-                && ((*item).flags & QMF_HASMOUSEFOCUS) != 0
-                && (*item).flags & (QMF_GRAYED | QMF_INACTIVE) == 0
-            {
-                return Menu_ActivateItem(ui, m, item);
+            if let Some(it) = item {
+                let flags = m.common(it).flags;
+                if (flags & QMF_HASMOUSEFOCUS) != 0 && flags & (QMF_GRAYED | QMF_INACTIVE) == 0 {
+                    return Menu_ActivateItem(ui, m, it);
+                }
             }
         }
 
         K_JOY1 | K_JOY2 | K_JOY3 | K_JOY4 | K_AUX1 | K_AUX2 | K_AUX3 | K_AUX4 | K_AUX5 | K_AUX6 | K_AUX7 | K_AUX8
         | K_AUX9 | K_AUX10 | K_AUX11 | K_AUX12 | K_AUX13 | K_AUX14 | K_AUX15 | K_AUX16 | K_KP_ENTER | K_ENTER => {
-            if !item.is_null() && (*item).flags & (QMF_MOUSEONLY | QMF_GRAYED | QMF_INACTIVE) == 0 {
-                return Menu_ActivateItem(ui, m, item);
+            if let Some(it) = item {
+                if m.common(it).flags & (QMF_MOUSEONLY | QMF_GRAYED | QMF_INACTIVE) == 0 {
+                    return Menu_ActivateItem(ui, m, it);
+                }
             }
         }
         _ => {}

@@ -5,14 +5,13 @@
 
 use super::*;
 
-const TEAMMAIN_FRAME: *const c_char = c!("menu/art/cut_frame");
+const TEAMMAIN_FRAME: &CStr = c"menu/art/cut_frame";
 
 const ID_JOINRED: c_int = 100;
 const ID_JOINBLUE: c_int = 101;
 const ID_JOINGAME: c_int = 102;
 const ID_SPECTATE: c_int = 103;
 
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct teammain_t {
     pub menu: menuframework_s,
@@ -22,18 +21,20 @@ pub struct teammain_t {
     joingame: menutext_s,
     spectate: menutext_s,
 }
+q3zero::zeroable!(teammain_t);
+menu_items! { teammain_t { frame: Bitmap, joinred: Text, joinblue: Text, joingame: Text, spectate: Text } }
 
 /*
 ===============
 TeamMain_MenuEvent
 ===============
 */
-unsafe fn TeamMain_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+fn TeamMain_MenuEvent(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
 
-    match (*(ptr as *mut menucommon_s)).id {
+    match m.common(id).id {
         ID_JOINRED => {
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"cmd team red\n");
             UI_ForceMenuOff(ui);
@@ -58,16 +59,16 @@ unsafe fn TeamMain_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 }
 
 /// One of the menu's entries.
-unsafe fn TeamMain_Item(t: *mut menutext_s, id: c_int, y: c_int, string: *const c_char) {
-    (*t).generic.type_ = MTYPE_PTEXT;
-    (*t).generic.flags = QMF_CENTER_JUSTIFY | QMF_PULSEIFFOCUS;
-    (*t).generic.id = id;
-    (*t).generic.callback = Some(TeamMain_MenuEvent);
-    (*t).generic.x = 320;
-    (*t).generic.y = y;
-    (*t).string = string as *mut c_char;
-    (*t).style = UI_CENTER | UI_SMALLFONT;
-    (*t).color = colorRed.as_ptr().cast_mut();
+fn TeamMain_Item(t: &mut menutext_s, id: c_int, y: c_int, string: &'static CStr) {
+    t.generic.type_ = MTYPE_PTEXT;
+    t.generic.flags = QMF_CENTER_JUSTIFY | QMF_PULSEIFFOCUS;
+    t.generic.id = id;
+    t.generic.callback = Some(TeamMain_MenuEvent);
+    t.generic.x = 320;
+    t.generic.y = y;
+    t.string = ItemStr::Static(string);
+    t.style = UI_CENTER | UI_SMALLFONT;
+    t.color = Some(&colorRed);
 }
 
 /*
@@ -75,39 +76,38 @@ unsafe fn TeamMain_Item(t: *mut menutext_s, id: c_int, y: c_int, string: *const 
 TeamMain_MenuInit
 ===============
 */
-pub unsafe fn TeamMain_MenuInit() -> Box<teammain_t> {
+pub fn TeamMain_MenuInit(ui: &mut Ui) -> Box<teammain_t> {
     let mut y: c_int;
     let gametype: c_int;
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
 
-    let mut s_teammain_box: Box<teammain_t> = Box::<teammain_t>::new_zeroed().assume_init();
-    let s_teammain: *mut teammain_t = &mut *s_teammain_box;
+    let mut s_teammain: Box<teammain_t> = Box::new(q3zero::zeroed());
 
-    TeamMain_Cache();
+    TeamMain_Cache(ui);
 
-    let m = &mut (*s_teammain);
+    let m = &mut *s_teammain;
     m.menu.wrapAround = qtrue;
     m.menu.fullscreen = qfalse;
 
     m.frame.generic.type_ = MTYPE_BITMAP;
     m.frame.generic.flags = QMF_INACTIVE;
-    m.frame.generic.name = TEAMMAIN_FRAME;
+    m.frame.generic.name = ItemStr::Static(TEAMMAIN_FRAME);
     m.frame.generic.x = 142;
     m.frame.generic.y = 118;
     m.frame.width = 359;
     m.frame.height = 256;
 
     y = 194;
-    TeamMain_Item(&mut m.joinred, ID_JOINRED, y, c!("JOIN RED"));
+    TeamMain_Item(&mut m.joinred, ID_JOINRED, y, c"JOIN RED");
     y += 20;
-    TeamMain_Item(&mut m.joinblue, ID_JOINBLUE, y, c!("JOIN BLUE"));
+    TeamMain_Item(&mut m.joinblue, ID_JOINBLUE, y, c"JOIN BLUE");
     y += 20;
-    TeamMain_Item(&mut m.joingame, ID_JOINGAME, y, c!("JOIN GAME"));
+    TeamMain_Item(&mut m.joingame, ID_JOINGAME, y, c"JOIN GAME");
     y += 20;
-    TeamMain_Item(&mut m.spectate, ID_SPECTATE, y, c!("SPECTATE"));
+    TeamMain_Item(&mut m.spectate, ID_SPECTATE, y, c"SPECTATE");
 
     trap_GetConfigString(CS_SERVERINFO as c_int, &mut info[..MAX_INFO_STRING as usize]);
-    gametype = atoi(Info_ValueForKey(info.as_ptr(), c!("g_gametype")));
+    gametype = atoi(&Info_ValueForKey(cstr(&info), c"g_gametype"));
 
     // set initial states
     match gametype as gametype_t {
@@ -122,13 +122,13 @@ pub unsafe fn TeamMain_MenuInit() -> Box<teammain_t> {
         }
     }
 
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.frame) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.joinred) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.joinblue) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.joingame) as *mut c_void);
-    Menu_AddItem(&mut m.menu, addr_of_mut!(m.spectate) as *mut c_void);
+    Menu_AddItem(m, teammain_t::frame);
+    Menu_AddItem(m, teammain_t::joinred);
+    Menu_AddItem(m, teammain_t::joinblue);
+    Menu_AddItem(m, teammain_t::joingame);
+    Menu_AddItem(m, teammain_t::spectate);
 
-    s_teammain_box
+    s_teammain
 }
 
 /*
@@ -136,8 +136,8 @@ pub unsafe fn TeamMain_MenuInit() -> Box<teammain_t> {
 TeamMain_Cache
 ===============
 */
-pub unsafe fn TeamMain_Cache() {
-    trap_R_RegisterShaderNoMip(cstr_ptr(TEAMMAIN_FRAME));
+pub fn TeamMain_Cache(_ui: &mut Ui) {
+    trap_R_RegisterShaderNoMip(TEAMMAIN_FRAME);
 }
 
 /*
@@ -145,7 +145,7 @@ pub unsafe fn TeamMain_Cache() {
 UI_TeamMainMenu
 ===============
 */
-pub unsafe fn UI_TeamMainMenu(ui: &mut Ui) {
-    let s_teammain_box = TeamMain_MenuInit();
-    UI_PushMenu(ui, Menu::from(s_teammain_box));
+pub fn UI_TeamMainMenu(ui: &mut Ui) {
+    let s_teammain = TeamMain_MenuInit(ui);
+    UI_PushMenu(ui, Menu::from(s_teammain));
 }
