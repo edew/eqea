@@ -58,10 +58,6 @@ const SOUND_ATTENUATE: f32 = 0.0008f32;
 
 const ZERO_CHANNEL: channel_t = unsafe { std::mem::zeroed() };
 
-#[no_mangle]
-pub static mut dma: dma_t =
-    dma_t { channels: 0, samples: 0, submission_chunk: 0, samplebits: 0, speed: 0, buffer: null_mut() };
-
 // MAX_SFX may be larger than MAX_SOUNDS because
 // of custom player sounds
 pub const MAX_SFX: usize = 4096;
@@ -81,9 +77,11 @@ pub static s_doppler: CvarCell = CvarCell::new();
 
 const ZERO_LOOP: loopSound_t = unsafe { std::mem::zeroed() };
 
-/// snd_dma.c's, snd_mix.c's and snd_mem.c's globals (all but `dma`, which
-/// the platform's sound callback thread reads and so stays a C global)
+/// snd_dma.c's, snd_mix.c's and snd_mem.c's globals
 pub struct Sound {
+    /// the device's ring, as SNDDMA_Init set it up (the device's audio
+    /// thread keeps its own copy of what it reads)
+    pub dma: dma_t,
     pub s_backgroundFile: fileHandle_t,
     pub s_backgroundInfo: wavinfo_t,
     pub s_backgroundSamples: c_int,
@@ -126,6 +124,7 @@ pub struct Sound {
 }
 
 pub static SOUND: Global<Sound> = Global::new(Sound {
+    dma: dma_t { channels: 0, samples: 0, submission_chunk: 0, samplebits: 0, speed: 0, buffer: null_mut() },
     s_backgroundFile: 0,
     s_backgroundInfo: wavinfo_t { format: 0, rate: 0, width: 0, channels: 0, samples: 0, dataofs: 0 },
     s_backgroundSamples: 0,
@@ -194,12 +193,12 @@ unsafe fn sound_info_f(snd: &mut Sound) {
             com_printf!(c!("sound system is muted\n"));
         }
 
-        com_printf!(c!("%5d stereo\n"), dma.channels - 1);
-        com_printf!(c!("%5d samples\n"), dma.samples);
-        com_printf!(c!("%5d samplebits\n"), dma.samplebits);
-        com_printf!(c!("%5d submission_chunk\n"), dma.submission_chunk);
-        com_printf!(c!("%5d speed\n"), dma.speed);
-        com_printf!(c!("0x%x dma buffer\n"), dma.buffer as usize as c_uint);
+        com_printf!(c!("%5d stereo\n"), snd.dma.channels - 1);
+        com_printf!(c!("%5d samples\n"), snd.dma.samples);
+        com_printf!(c!("%5d samplebits\n"), snd.dma.samplebits);
+        com_printf!(c!("%5d submission_chunk\n"), snd.dma.submission_chunk);
+        com_printf!(c!("%5d speed\n"), snd.dma.speed);
+        com_printf!(c!("0x%x dma buffer\n"), snd.dma.buffer as usize as c_uint);
         if snd.s_backgroundFile != 0 {
             com_printf!(c!("Background file: %s\n"), snd.s_backgroundLoop.as_ptr());
         } else {
@@ -240,7 +239,7 @@ unsafe fn init(snd: &mut Sound) -> ComResult<()> {
     cmd_add_command(c!("s_info"), Some(S_SoundInfo_f));
     cmd_add_command(c!("s_stop"), Some(S_StopAllSounds));
 
-    let r = SNDDMA_Init();
+    let r = SNDDMA_Init(&mut snd.dma);
     com_printf!(c!("------------------------------------\n"));
 
     if r != 0 {
@@ -293,7 +292,7 @@ unsafe fn shutdown(snd: &mut Sound) {
         return;
     }
 
-    SNDDMA_Shutdown();
+    SNDDMA_Shutdown(&mut snd.dma);
 
     snd.s_soundStarted = 0;
 
@@ -490,7 +489,7 @@ pub unsafe fn S_SpatializeOrigin(
 
     dot = -vec[1];
 
-    if dma.channels == 1 {
+    if snd.dma.channels == 1 {
         // no attenuation = no spatialization
         rscale = 1.0;
         lscale = 1.0;
@@ -708,15 +707,15 @@ unsafe fn clear_sound_buffer(snd: &mut Sound) {
 
     snd.s_rawend = 0;
 
-    let clear: c_int = if dma.samplebits == 8 { 0x80 } else { 0 };
+    let clear: c_int = if snd.dma.samplebits == 8 { 0x80 } else { 0 };
 
     SNDDMA_BeginPainting();
-    if !dma.buffer.is_null() {
+    if !snd.dma.buffer.is_null() {
         // TTimo: due to a particular bug workaround in linux sound code,
         //   have to optionally use a custom C implementation of Com_Memset
         //   not affecting win32, we have #define Snd_Memset Com_Memset
         // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=371
-        Snd_Memset(dma.buffer as *mut c_void, clear, (dma.samples.wrapping_mul(dma.samplebits) / 8) as isize as usize);
+        Snd_Memset(snd.dma.buffer as *mut c_void, clear, (snd.dma.samples.wrapping_mul(snd.dma.samplebits) / 8) as isize as usize);
     }
     SNDDMA_Submit();
 }
@@ -1034,7 +1033,7 @@ unsafe fn raw_samples(
         snd.s_rawend = snd.s_soundtime;
     }
 
-    scale = rate as f32 / dma.speed as f32;
+    scale = rate as f32 / snd.dma.speed as f32;
 
     //Com_Printf ("%i < %i < %i\n", snd.s_soundtime, snd.s_paintedtime, snd.s_rawend);
     let d16 = data as *const i16;
@@ -1257,7 +1256,7 @@ unsafe fn update(snd: &mut Sound) -> ComResult<()> {
 }
 
 pub unsafe fn S_GetSoundtime(snd: &mut Sound) -> ComResult<()> {
-    let fullsamples: c_int = dma.samples / dma.channels;
+    let fullsamples: c_int = snd.dma.samples / snd.dma.channels;
 
     // it is possible to miscount snd.buffers if it has wrapped twice between
     // calls to S_Update.  Oh well.
@@ -1274,12 +1273,12 @@ pub unsafe fn S_GetSoundtime(snd: &mut Sound) -> ComResult<()> {
     }
     snd.oldsamplepos = samplepos;
 
-    snd.s_soundtime = snd.buffers.wrapping_mul(fullsamples).wrapping_add(samplepos / dma.channels);
+    snd.s_soundtime = snd.buffers.wrapping_mul(fullsamples).wrapping_add(samplepos / snd.dma.channels);
 
-    if dma.submission_chunk < 256 {
-        snd.s_paintedtime = c_ftoi(snd.s_soundtime as f32 + s_mixPreStep.get().value() * dma.speed as f32);
+    if snd.dma.submission_chunk < 256 {
+        snd.s_paintedtime = c_ftoi(snd.s_soundtime as f32 + s_mixPreStep.get().value() * snd.dma.speed as f32);
     } else {
-        snd.s_paintedtime = snd.s_soundtime.wrapping_add(dma.submission_chunk);
+        snd.s_paintedtime = snd.s_soundtime.wrapping_add(snd.dma.submission_chunk);
     }
     Ok(())
 }
@@ -1314,8 +1313,8 @@ pub unsafe fn S_Update_(snd: &mut Sound) -> ComResult<()> {
         sane = 11.0; // 85hz
     }
 
-    ma = s_mixahead.get().value() * dma.speed as f32;
-    op = (s_mixPreStep.get().value() as f64 + (sane * dma.speed as f32) as f64 * 0.01) as f32;
+    ma = s_mixahead.get().value() * snd.dma.speed as f32;
+    op = (s_mixPreStep.get().value() as f64 + (sane * snd.dma.speed as f32) as f64 * 0.01) as f32;
 
     if op < ma {
         ma = op;
@@ -1325,11 +1324,11 @@ pub unsafe fn S_Update_(snd: &mut Sound) -> ComResult<()> {
     endtime = c_ftou(snd.s_soundtime as f32 + ma);
 
     // mix to an even submission block size
-    endtime = endtime.wrapping_add(dma.submission_chunk as c_uint).wrapping_sub(1)
-        & !((dma.submission_chunk as c_uint).wrapping_sub(1));
+    endtime = endtime.wrapping_add(snd.dma.submission_chunk as c_uint).wrapping_sub(1)
+        & !((snd.dma.submission_chunk as c_uint).wrapping_sub(1));
 
     // never mix more than the complete buffer
-    let samps: c_int = dma.samples >> (dma.channels - 1);
+    let samps: c_int = snd.dma.samples >> (snd.dma.channels - 1);
     if endtime.wrapping_sub(snd.s_soundtime as c_uint) > samps as c_uint {
         endtime = (snd.s_soundtime as c_uint).wrapping_add(samps as c_uint);
     }
@@ -1593,7 +1592,7 @@ pub unsafe fn S_UpdateBackgroundTrack(snd: &mut Sound) -> ComResult<()> {
         bufferSamples = MAX_RAW_SAMPLES - (snd.s_rawend.wrapping_sub(snd.s_soundtime));
 
         // decide how much data needs to be read from the file
-        fileSamples = bufferSamples.wrapping_mul(snd.s_backgroundInfo.rate) / dma.speed;
+        fileSamples = bufferSamples.wrapping_mul(snd.s_backgroundInfo.rate) / snd.dma.speed;
 
         // don't try and read past the end of the file
         if fileSamples > snd.s_backgroundSamples {

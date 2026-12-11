@@ -6,7 +6,7 @@ use q3shared::error::{ComResult, OrRaise};
 use std::ffi::{c_char, c_int, c_uint};
 
 use q3shared::cvar::{CvarCell, CvarRef};
-use q3types::{fileHandle_t, msg_t, netadr_t, CVAR_TEMP};
+use q3types::{dma_t, fileHandle_t, msg_t, netadr_t, CVAR_TEMP};
 
 /// null_client.c's CL_Init registers it; msg.c reads it
 static CL_SHOWNET: CvarCell = CvarCell::new();
@@ -107,13 +107,13 @@ impl q3host::Devices for NullDevices {
     unsafe fn send_key_events(&self) {}
     unsafe fn glimp_shutdown(&self) {}
     /// no sound device
-    unsafe fn snddma_init(&self) -> bool {
+    unsafe fn snddma_init(&self, _dma: &mut dma_t) -> bool {
         false
     }
     unsafe fn snddma_get_dma_pos(&self) -> c_int {
         0
     }
-    unsafe fn snddma_shutdown(&self) {}
+    unsafe fn snddma_shutdown(&self, _dma: &mut dma_t) {}
     unsafe fn snddma_begin_painting(&self) {}
     unsafe fn snddma_submit(&self) {}
 }

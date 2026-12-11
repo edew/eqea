@@ -11,7 +11,9 @@
 //! keeps.)
 
 use std::ffi::{c_int, c_void};
-use std::ptr::{addr_of_mut, null_mut};
+use std::ptr::null_mut;
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicI32, AtomicPtr};
 
 use sdl3_sys::everything::*;
 
@@ -22,12 +24,37 @@ pub static sndspeed: CvarCell = CvarCell::new();
 pub static sndchannels: CvarCell = CvarCell::new();
 pub static sndsamples: CvarCell = CvarCell::new();
 
-// These three and `dma` stay C-style globals: SDL's audio thread reads
-// them in SNDDMA_Callback while the main thread mixes, under the stream's
-// lock (SNDDMA_GetDMAPos, BeginPainting/Submit), not a Rust borrow.
-pub static mut stream: *mut SDL_AudioStream = null_mut();
-pub static mut dmapos: c_int = 0; // play position in the ring, in mono samples
-pub static mut dmasize: c_int = 0; // ring size in bytes
+/// What SNDDMA_Callback reads on SDL's audio thread: the ring as
+/// SNDDMA_Init set it up (the client's `dma` has the same), and the play
+/// position. Atomics, because two threads touch them; relaxed, because
+/// SDL orders the accesses: SNDDMA_Init sets the ring before it starts the
+/// stream and SNDDMA_Shutdown clears it after destroying the stream, and
+/// the callback runs with the stream locked, as SNDDMA_GetDMAPos reads the
+/// position and the mixer (BeginPainting to Submit) writes the ring.
+struct Ring {
+    buffer: AtomicPtr<u8>,
+    /// in bytes
+    size: AtomicI32,
+    bytes_per_sample: AtomicI32,
+    channels: AtomicI32,
+    /// the play position, in mono samples
+    pos: AtomicI32,
+}
+
+static RING: Ring = Ring {
+    buffer: AtomicPtr::new(null_mut()),
+    size: AtomicI32::new(0),
+    bytes_per_sample: AtomicI32::new(0),
+    channels: AtomicI32::new(0),
+    pos: AtomicI32::new(0),
+};
+
+/// The stream (main thread only: the callback is handed it)
+static STREAM: AtomicPtr<SDL_AudioStream> = AtomicPtr::new(null_mut());
+
+fn stream() -> *mut SDL_AudioStream {
+    STREAM.load(Relaxed)
+}
 
 /// SNDDMA_Callback: SDL wants at least additional bytes more; give it them
 /// from the ring, wrapping at the end.
@@ -37,29 +64,31 @@ pub unsafe extern "C" fn SNDDMA_Callback(
     mut additional: c_int,
     _total: c_int,
 ) {
-    let bytesPerSample = dma.samplebits / 8;
+    let bytesPerSample = RING.bytes_per_sample.load(Relaxed);
+    let buffer = RING.buffer.load(Relaxed);
+    let dmasize = RING.size.load(Relaxed);
     let mut pos: c_int;
 
     // whole sample frames, as SDL asks
-    additional -= additional % (bytesPerSample * dma.channels);
-    pos = dmapos * bytesPerSample;
+    additional -= additional % (bytesPerSample * RING.channels.load(Relaxed));
+    pos = RING.pos.load(Relaxed) * bytesPerSample;
     while additional > 0 {
         let mut n = dmasize - pos;
 
         if n > additional {
             n = additional;
         }
-        SDL_PutAudioStreamData(s, dma.buffer.offset(pos as isize) as *const c_void, n);
+        SDL_PutAudioStreamData(s, buffer.offset(pos as isize) as *const c_void, n);
         additional -= n;
         pos += n;
         if pos >= dmasize {
             pos = 0;
         }
     }
-    dmapos = pos / bytesPerSample;
+    RING.pos.store(pos / bytesPerSample, Relaxed);
 }
 
-pub unsafe extern "C-unwind" fn SNDDMA_Init() -> c_int {
+pub unsafe extern "C-unwind" fn SNDDMA_Init(dma: &mut dma_t) -> c_int {
     let mut spec: SDL_AudioSpec;
     let mut samples: c_int;
 
@@ -79,7 +108,8 @@ pub unsafe extern "C-unwind" fn SNDDMA_Init() -> c_int {
     spec.freq = if sndspeed.get().integer() != 0 { sndspeed.get().integer() } else { 22050 };
     spec.channels = if sndchannels.get().integer() == 1 { 1 } else { 2 };
 
-    stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Some(SNDDMA_Callback), null_mut());
+    let stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Some(SNDDMA_Callback), null_mut());
+    STREAM.store(stream, Relaxed);
     if stream.is_null() {
         com_printf!(c"Couldn't open an audio device: %s\n".as_ptr(), SDL_GetError());
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
@@ -100,12 +130,16 @@ pub unsafe extern "C-unwind" fn SNDDMA_Init() -> c_int {
     }
     dma.samples = samples;
     dma.submission_chunk = 1;
-    dmasize = dma.samples * dma.samplebits / 8;
+    let dmasize = dma.samples * dma.samplebits / 8;
     dma.buffer = libc::calloc(1, dmasize as usize) as *mut u8;
     if dma.samplebits == 8 {
         libc::memset(dma.buffer as *mut c_void, 0x80, dmasize as usize);
     }
-    dmapos = 0;
+    RING.buffer.store(dma.buffer, Relaxed);
+    RING.size.store(dmasize, Relaxed);
+    RING.bytes_per_sample.store(dma.samplebits / 8, Relaxed);
+    RING.channels.store(dma.channels, Relaxed);
+    RING.pos.store(0, Relaxed);
 
     com_printf!(
         c"SDL audio driver %s, device \"%s\": %d Hz, %d bits, %d channels, %d samples\n".as_ptr(),
@@ -124,32 +158,33 @@ pub unsafe extern "C-unwind" fn SNDDMA_Init() -> c_int {
 pub unsafe extern "C-unwind" fn SNDDMA_GetDMAPos() -> c_int {
     let pos: c_int;
 
-    SDL_LockAudioStream(stream);
-    pos = *addr_of_mut!(dmapos);
-    SDL_UnlockAudioStream(stream);
+    SDL_LockAudioStream(stream());
+    pos = RING.pos.load(Relaxed);
+    SDL_UnlockAudioStream(stream());
     pos
 }
 
-pub unsafe extern "C-unwind" fn SNDDMA_Shutdown() {
+pub unsafe extern "C-unwind" fn SNDDMA_Shutdown(dma: &mut dma_t) {
+    let stream = STREAM.swap(null_mut(), Relaxed);
     if !stream.is_null() {
         SDL_DestroyAudioStream(stream);
-        stream = null_mut();
     }
     if SDL_WasInit(SDL_INIT_AUDIO).0 != 0 {
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
     }
     libc::free(dma.buffer as *mut c_void);
     dma.buffer = null_mut();
-    dmasize = 0;
-    dmapos = dmasize;
+    RING.buffer.store(null_mut(), Relaxed);
+    RING.size.store(0, Relaxed);
+    RING.pos.store(0, Relaxed);
 }
 
 /// SNDDMA_BeginPainting / SNDDMA_Submit bracket the mixer writing the ring;
 /// hold the stream lock so the callback doesn't read a half-painted chunk.
 pub unsafe extern "C-unwind" fn SNDDMA_BeginPainting() {
-    SDL_LockAudioStream(stream);
+    SDL_LockAudioStream(stream());
 }
 
 pub unsafe extern "C-unwind" fn SNDDMA_Submit() {
-    SDL_UnlockAudioStream(stream);
+    SDL_UnlockAudioStream(stream());
 }

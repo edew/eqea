@@ -25,7 +25,7 @@
 use std::ffi::{c_int, c_ulong};
 
 use crate::shared::*;
-use crate::snd_dma::{dma, s_testsound, s_volume, Sound};
+use crate::snd_dma::{s_testsound, s_volume, Sound};
 use q3shared::index::Idx;
 
 /// The 16-bit stereo case of S_TransferPaintBuffer (id's
@@ -38,10 +38,10 @@ unsafe fn S_TransferStereo16(snd: &mut Sound, pbuf: *mut c_ulong, endtime: c_int
 
     while ls_paintedtime < endtime {
         // handle recirculating buffer issues
-        let lpos = ls_paintedtime & ((dma.samples >> 1) - 1);
+        let lpos = ls_paintedtime & ((snd.dma.samples >> 1) - 1);
         let out = (pbuf as *mut i16).offset((lpos << 1) as isize);
 
-        let mut count = (dma.samples >> 1) - lpos;
+        let mut count = (snd.dma.samples >> 1) - lpos;
         if ls_paintedtime.wrapping_add(count) > endtime {
             count = endtime - ls_paintedtime;
         }
@@ -64,7 +64,7 @@ pub unsafe fn S_TransferPaintBuffer(snd: &mut Sound, endtime: c_int) {
     let step: c_int;
     let mut val: c_int;
 
-    let pbuf = dma.buffer as *mut c_ulong;
+    let pbuf = snd.dma.buffer as *mut c_ulong;
 
     if s_testsound.get().integer() != 0 {
         // write a fixed sine wave
@@ -76,18 +76,18 @@ pub unsafe fn S_TransferPaintBuffer(snd: &mut Sound, endtime: c_int) {
         }
     }
 
-    if dma.samplebits == 16 && dma.channels == 2 {
+    if snd.dma.samplebits == 16 && snd.dma.channels == 2 {
         // optimized case
         S_TransferStereo16(snd, pbuf, endtime);
     } else {
         // general case
         p = addr_of_mut!(snd.paintbuffer) as *mut c_int;
-        count = (endtime - snd.s_paintedtime).wrapping_mul(dma.channels);
-        out_mask = dma.samples - 1;
-        out_idx = snd.s_paintedtime.wrapping_mul(dma.channels) & out_mask;
-        step = 3 - dma.channels;
+        count = (endtime - snd.s_paintedtime).wrapping_mul(snd.dma.channels);
+        out_mask = snd.dma.samples - 1;
+        out_idx = snd.s_paintedtime.wrapping_mul(snd.dma.channels) & out_mask;
+        step = 3 - snd.dma.channels;
 
-        if dma.samplebits == 16 {
+        if snd.dma.samplebits == 16 {
             let out = pbuf as *mut i16;
             while count != 0 {
                 count -= 1;
@@ -101,7 +101,7 @@ pub unsafe fn S_TransferPaintBuffer(snd: &mut Sound, endtime: c_int) {
                 *out.offset(out_idx as isize) = val as i16;
                 out_idx = (out_idx + 1) & out_mask;
             }
-        } else if dma.samplebits == 8 {
+        } else if snd.dma.samplebits == 8 {
             let out = pbuf as *mut u8;
             while count != 0 {
                 count -= 1;

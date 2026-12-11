@@ -104,14 +104,14 @@ pub unsafe fn Sys_BeginProfiling() {
 pub unsafe fn Snd_Memset(dest: *mut c_void, val: c_int, count: usize) {
     std::ptr::write_bytes(dest as *mut u8, val as u8, count)
 }
-pub unsafe fn SNDDMA_Init() -> c_int {
-    devices().snddma_init() as c_int
+pub unsafe fn SNDDMA_Init(dma: &mut dma_t) -> c_int {
+    devices().snddma_init(dma) as c_int
 }
 pub unsafe fn SNDDMA_GetDMAPos() -> c_int {
     devices().snddma_get_dma_pos()
 }
-pub unsafe fn SNDDMA_Shutdown() {
-    devices().snddma_shutdown()
+pub unsafe fn SNDDMA_Shutdown(dma: &mut dma_t) {
+    devices().snddma_shutdown(dma)
 }
 pub unsafe fn SNDDMA_BeginPainting() {
     devices().snddma_begin_painting()

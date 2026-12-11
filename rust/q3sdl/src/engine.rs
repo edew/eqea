@@ -48,9 +48,8 @@ extern "C-unwind" {
     pub static mut ri: refimport_t;
     pub fn R_GetModeInfo(width: *mut c_int, height: *mut c_int, windowAspect: *mut f32, mode: c_int) -> c_int;
 
-    // the client (cl_main.c) and sound (snd_dma.c)
+    // the client (cl_main.c)
     pub static mut cls: clientStatic_t;
-    pub static mut dma: dma_t;
 
     // qcommon
     pub fn Cvar_Get(var_name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;

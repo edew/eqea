@@ -28,7 +28,7 @@ use std::ffi::{c_char, c_int, c_uint, c_void};
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicPtr, Ordering};
 
-use q3types::{fileHandle_t, msg_t, netadr_t, pc_token_t, refexport_t, refimport_t, sysEvent_t};
+use q3types::{dma_t, fileHandle_t, msg_t, netadr_t, pc_token_t, refexport_t, refimport_t, sysEvent_t};
 
 /// The most arguments a system call takes, the call number included
 /// (vm_local.h's MAX_VMSYSCALL_ARGS)
@@ -200,12 +200,12 @@ pub trait Devices: Sync {
     unsafe fn send_key_events(&self);
     /// GLimp_Shutdown
     unsafe fn glimp_shutdown(&self);
-    /// SNDDMA_Init
-    unsafe fn snddma_init(&self) -> bool;
+    /// SNDDMA_Init: sets up `dma` (the client's) and starts the device
+    unsafe fn snddma_init(&self, dma: &mut dma_t) -> bool;
     /// SNDDMA_GetDMAPos
     unsafe fn snddma_get_dma_pos(&self) -> c_int;
-    /// SNDDMA_Shutdown
-    unsafe fn snddma_shutdown(&self);
+    /// SNDDMA_Shutdown: stops the device and frees `dma`'s buffer
+    unsafe fn snddma_shutdown(&self, dma: &mut dma_t);
     /// SNDDMA_BeginPainting
     unsafe fn snddma_begin_painting(&self);
     /// SNDDMA_Submit

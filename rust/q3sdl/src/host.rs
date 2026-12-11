@@ -6,6 +6,8 @@
 
 use std::ffi::c_int;
 
+use q3types::dma_t;
+
 use crate::{sdl_glimp, sdl_input, sdl_snd};
 
 /// SDL's input, window and sound
@@ -29,14 +31,14 @@ impl q3host::Devices for Sdl {
     unsafe fn glimp_shutdown(&self) {
         sdl_glimp::GLimp_Shutdown()
     }
-    unsafe fn snddma_init(&self) -> bool {
-        sdl_snd::SNDDMA_Init() != 0
+    unsafe fn snddma_init(&self, dma: &mut dma_t) -> bool {
+        sdl_snd::SNDDMA_Init(dma) != 0
     }
     unsafe fn snddma_get_dma_pos(&self) -> c_int {
         sdl_snd::SNDDMA_GetDMAPos()
     }
-    unsafe fn snddma_shutdown(&self) {
-        sdl_snd::SNDDMA_Shutdown()
+    unsafe fn snddma_shutdown(&self, dma: &mut dma_t) {
+        sdl_snd::SNDDMA_Shutdown(dma)
     }
     unsafe fn snddma_begin_painting(&self) {
         sdl_snd::SNDDMA_BeginPainting()

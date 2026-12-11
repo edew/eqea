@@ -24,7 +24,7 @@ use std::ffi::{c_char, c_int, c_void, CStr};
 use std::mem::size_of;
 
 use crate::shared::*;
-use crate::snd_dma::{dma, S_FreeOldestSound, Sound};
+use crate::snd_dma::{S_FreeOldestSound, Sound};
 use q3shared::index::Idx;
 
 const DEF_COMSOUNDMEGS: *const c_char = c!("8");
@@ -189,7 +189,7 @@ fn source_sample(data: &[u8], inwidth: c_int, srcsample: c_int) -> c_int {
 /// resample / decimate to the current source rate; `data` is the file from
 /// the first sample on
 pub unsafe fn ResampleSfx(snd: &mut Sound, sfx: usize, inrate: c_int, inwidth: c_int, data: &[u8]) -> ComResult<()> {
-    let stepscale: f32 = inrate as f32 / dma.speed as f32; // this is usually 0.5, 1, or 2
+    let stepscale: f32 = inrate as f32 / snd.dma.speed as f32; // this is usually 0.5, 1, or 2
 
     let outcount: c_int = c_ftoi(snd.s_knownSfx[sfx].soundLength as f32 / stepscale);
     snd.s_knownSfx[sfx].soundLength = outcount;
