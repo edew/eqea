@@ -1,22 +1,16 @@
-//! q3sdl: quake3's window, input and sound through SDL3, and the Vulkan
-//! device the renderer draws with. id's code had X11, GLX and OSS here
-//! (linux_glimp.c, linux_joystick.c, linux_snd.c); this fork wrote an SDL3
-//! layer in C and ported it the next day, and only the Rust is left:
+//! q3sdl: quake3's window, input and sound, and the wgpu device the renderer
+//! draws with. id's code had X11, GLX and OSS here (linux_glimp.c,
+//! linux_joystick.c, linux_snd.c); this fork wrote an SDL3 layer in C, ported
+//! it, and then replaced SDL with winit, cpal and gilrs. Two layers:
 //!
-//! - [`sdl_glimp`]: sdl_glimp.c (the window, its Vulkan surface, the q3vk
-//!   device; GLimp_*)
-//! - [`sdl_input`]: sdl_input.c (keyboard, mouse, joystick; IN_*,
-//!   Sys_SendKeyEvents)
-//! - [`sdl_snd`]: sdl_snd.c (the sound ring through an SDL audio stream;
-//!   SNDDMA_*)
-//!
-//! SDL is called through sdl3-sys (the raw bindings), linked against the
-//! system SDL3: each SDL call the C makes, in the same order. The safe sdl3
-//! crate owns SDL's state through RAII handles (its subsystems quit when
-//! dropped, its windows are destroyed with their handle), which cannot keep
-//! the C's process-wide state (SDL_WasInit/SDL_InitSubSystem pairs, one
-//! global window and audio stream, a C callback on the audio thread) with
-//! the same calls in the same order.
+//! - the devices, with no `unsafe` (`forbid(unsafe_code)`): [`window`]
+//!   (winit's window and events driven from the engine's frame loop, gilrs'
+//!   joysticks; the key numbers) and [`audio`] (cpal, a ring the card plays)
+//! - the engine's side of them, which speaks the engine's raw-pointer
+//!   interface (cvars, glConfig, the `dma_t` the mixer paints into) and so
+//!   stays `unsafe` until that interface is safe: [`sdl_glimp`] (GLimp_*,
+//!   the q3vk device), [`sdl_input`] (IN_*, Sys_SendKeyEvents), [`sdl_snd`]
+//!   (SNDDMA_*), [`host`]
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![deny(unused_must_use)]
@@ -45,8 +39,12 @@ pub mod sys {
     pub use q3types::*;
 }
 
+#[forbid(unsafe_code)]
+pub mod audio;
 pub(crate) mod engine;
 pub mod host;
 pub mod sdl_glimp;
 pub(crate) mod sdl_input;
 pub(crate) mod sdl_snd;
+#[forbid(unsafe_code)]
+pub mod window;

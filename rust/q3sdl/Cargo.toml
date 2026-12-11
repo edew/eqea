@@ -1,18 +1,13 @@
 [package]
 name = "q3sdl"
 version = "0.1.0"
-description = "Quake III Arena's SDL3 window, input and sound (code/sdl) and the choice of renderer backend (code/unix/linux_qgl.c), ported from C"
+description = "Quake III Arena's winit window, input and sound (cpal, gilrs) (code/sdl) and the choice of renderer backend (code/unix/linux_qgl.c), ported from C"
 edition.workspace = true
 license.workspace = true
 publish = false
 
 [lib]
 path = "src/lib.rs"
-
-[features]
-# SDL3 built from source (the version sdl3-sys pins) and linked statically,
-# instead of the system's libSDL3
-sdl-bundled = ["sdl3-sys/build-from-source-static"]
 
 [dependencies]
 q3shared = { path = "../q3shared" }
@@ -21,4 +16,6 @@ q3vk = { path = "../q3vk" }
 q3platform = { path = "../q3platform" }
 q3host = { path = "../q3host" }
 q3renderer = { path = "../q3renderer" }
-sdl3-sys = "0.7"
+winit = "0.30"
+cpal = "0.18"
+gilrs = "0.11"

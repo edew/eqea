@@ -1,37 +1,49 @@
-//! q3vk: the Vulkan backend for the Quake III Arena renderer.
+//! q3vk: the wgpu backend (on Vulkan) for the Quake III Arena renderer.
 //!
 //! The renderer keeps the fixed-function state the C kept in GL and hands
 //! each draw its vertices, indexes and that state in Vulkan's terms
-//! ([`draw`] with a [`Draw`]); textures are named, as GL named them, and
-//! made with [`tex_image`] and the like. [`clear`], [`read`] and
-//! [`finish`] are glClear, glReadPixels and glFinish. The platform layer
-//! (rust/q3sdl) calls [`qvk_init`] once it has a window, sets the gamma
-//! ramp with [`qvk_set_gamma`], and calls [`qvk_swap_buffers`] at the end
-//! of each frame.
+//! ([`draw`] with a [`Draw`], the types in [`vk`]); textures are named, as GL
+//! named them, and made with [`tex_image`] and the like. [`clear`], [`read`]
+//! and [`finish`] are glClear, glReadPixels and glFinish. The platform layer
+//! (rust/q3sdl) calls [`qvk_init`] with its window (a [`Window`]), sets the
+//! gamma ramp with [`qvk_set_gamma`], and calls [`qvk_swap_buffers`] at the
+//! end of each frame.
+//!
+//! Safe Rust only: wgpu owns the GPU, and the window comes through
+//! raw-window-handle's safe traits.
 //!
 //! Part of the GPL Quake III Arena source port.
 //! Licensed under the GNU General Public License, version 2 or later.
+#![forbid(unsafe_code)]
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::ffi::{c_int, CStr};
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Mutex;
+use std::ffi::c_int;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 
 mod device;
+pub mod vk;
 
-use device::{DrawState, Level, Push, Texture, Vk, FLAG_CLAMP0_S, FLAG_CLIP, FLAG_ZHALF};
+use device::{DrawState, Level, Push, Texture, Vk, FLAG_CLAMP0_S, FLAG_CLIP};
+
+/// The window the frame is shown in: what wgpu makes a surface from, and
+/// its size. q3sdl's winit window is one.
+pub trait Window:
+    raw_window_handle::HasWindowHandle + raw_window_handle::HasDisplayHandle + Send + Sync + 'static
+{
+    /// The window's size in pixels
+    fn inner_size(&self) -> (u32, u32);
+}
 
 /// What the window system gives the backend.
-pub struct Init<'a> {
+pub struct Init {
     /// Console print; the string ends in a newline.
     pub print: fn(&str),
-    /// Create a surface for the window on the given instance; None on
-    /// failure. The handle comes from the window system (SDL), which owns
-    /// the window it is for; q3vk destroys it with the instance.
-    pub create_surface: fn(instance: vk::Instance) -> Option<vk::SurfaceKHR>,
-    /// Instance extensions the window system needs for its surface.
-    pub instance_extensions: &'a [&'a CStr],
+    /// The window to show frames in, which outlives the device (q3vk drops
+    /// its surface with it). None: no window, the frame is shown to a
+    /// texture (tests).
+    pub window: Option<Arc<dyn Window>>,
     /// The size the renderer draws at.
     pub width: c_int,
     pub height: c_int,
@@ -41,7 +53,7 @@ pub struct Init<'a> {
 }
 
 /// The device and the textures, made by [`qvk_init`]. The renderer is
-/// single-threaded (the SDL3 build has no SMP renderer), so the backend
+/// single-threaded (there is no SMP renderer), so the backend
 /// lives in the renderer thread's own storage.
 struct Backend {
     vk: Vk,
@@ -64,16 +76,15 @@ fn install(vk: Vk) {
 
 fn uninstall() {
     let old = GLOBAL.with(|c| c.borrow_mut().take());
-    if let Some(mut g) = old {
-        g.vk.destroy(&mut g.textures);
-    }
+    drop(old);
 }
 
 static PRINT: Mutex<Option<fn(&str)>> = Mutex::new(None);
 static VALIDATION_ERRORS: AtomicU32 = AtomicU32::new(0);
+static LAYER_MISSING: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn log(s: &str) {
-    let f = *PRINT.lock().unwrap();
+    let f = *PRINT.lock().unwrap_or_else(|e| e.into_inner());
     match f {
         Some(f) => f(&s.replace('\0', " ")),
         None => eprint!("{s}"),
@@ -84,9 +95,54 @@ pub(crate) fn count_validation_error() {
     VALIDATION_ERRORS.fetch_add(1, Ordering::Relaxed);
 }
 
+/// Whether Khronos validation was asked for and its layer is not installed
+pub(crate) fn validation_layer_missing() -> bool {
+    LAYER_MISSING.load(Ordering::Relaxed)
+}
+
+/// wgpu-hal reports the Vulkan validation layer's messages through `log`;
+/// this is where they reach the console, as `VK VALIDATION ERROR` and `VK
+/// validation warning` lines, which the harness counts.
+struct Logger;
+
+impl log::Log for Logger {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.target().starts_with("wgpu_hal")
+    }
+
+    fn log(&self, r: &log::Record) {
+        if !self.enabled(r.metadata()) {
+            return;
+        }
+        match r.level() {
+            log::Level::Error => {
+                count_validation_error();
+                log(&format!("VK VALIDATION ERROR: {}\n", r.args()));
+            }
+            log::Level::Warn => log(&format!("VK validation warning: {}\n", r.args())),
+            log::Level::Debug => {
+                if r.args().to_string().contains("unable to find layer") {
+                    LAYER_MISSING.store(true, Ordering::Relaxed);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+pub(crate) fn init_logger(print: fn(&str)) {
+    *PRINT.lock().unwrap_or_else(|e| e.into_inner()) = Some(print);
+    LAYER_MISSING.store(false, Ordering::Relaxed);
+    // set_logger fails when it has been set: it is ours, for the process
+    let _ = log::set_logger(&Logger);
+    log::set_max_level(log::LevelFilter::Debug);
+}
+
 /// Bring up Vulkan for the window. Returns nonzero on success.
 pub fn qvk_init(init: &Init) -> c_int {
-    *PRINT.lock().unwrap() = Some(init.print);
+    init_logger(init.print);
     match device::Vk::new(init) {
         Ok(v) => {
             install(v);
@@ -125,8 +181,6 @@ pub fn qvk_set_gamma(red: &[u8; 256], green: &[u8; 256], blue: &[u8; 256]) {
     with_vk(|g| g.vk.set_gamma(red, green, blue));
 }
 
-/// ash's Vulkan types, which the draw state is made of
-pub use ash::vk;
 pub use device::{PipeKey, ReadKind, StencilKey, Vertex};
 
 /// The texture units a draw has
@@ -168,6 +222,8 @@ pub struct Draw {
     pub stencil_ref: u32,
     pub stencil_compare_mask: u32,
     pub stencil_write_mask: u32,
+    /// glLineWidth: wgpu's lines are one pixel wide, so wider ones are drawn
+    /// as quads
     pub line_width: f32,
     pub units: [Option<TexUnit>; 2],
 }
@@ -180,9 +236,6 @@ pub fn draw(d: &Draw, verts: &[Vertex], idx: &[u32]) {
         if let Some(p) = d.clip_plane {
             push.flags |= FLAG_CLIP;
             push.clip_plane = p;
-        }
-        if !g.vk.depth_clip_control {
-            push.flags |= FLAG_ZHALF;
         }
         let mut textures = [None; 2];
         for (u, unit) in d.units.iter().enumerate() {
@@ -302,11 +355,8 @@ pub enum Wrap {
 pub fn tex_wrap(name: u32, wrap: Wrap) {
     with_vk(|g| {
         let t = texture(g, name);
-        let (mode, clamp) = match wrap {
-            Wrap::Clamp => (vk::SamplerAddressMode::CLAMP_TO_BORDER, true),
-            Wrap::Repeat => (vk::SamplerAddressMode::REPEAT, false),
-        };
-        (t.sampler.wrap_s, t.sampler.wrap_t, t.clamp_s, t.clamp_t) = (mode, mode, clamp, clamp);
+        let clamp = wrap == Wrap::Clamp;
+        (t.sampler.clamp, t.clamp_s, t.clamp_t) = (clamp, clamp, clamp);
     });
 }
 
@@ -318,11 +368,8 @@ pub fn tex_border_white(name: u32, white: bool) {
 
 /// glDeleteTextures of one texture
 pub fn delete_texture(name: u32) {
-    with_vk(|g| {
-        if let Some(t) = g.textures.remove(&name) {
-            g.vk.delete_texture(t);
-        }
-    });
+    // wgpu frees the image when the last draw recorded with it is done
+    with_vk(|g| g.textures.remove(&name));
 }
 
 /// GL_MAX_TEXTURE_SIZE; 0 before qvk_init
