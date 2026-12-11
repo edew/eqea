@@ -2,8 +2,7 @@
 //! C file by file. Each module replaces one C file; modules reach each
 //! other, q3shared (q_shared.c, q_math.c) and q3jpeg (JPEG decoding and
 //! encoding) by Rust path. The client reaches the renderer through
-//! GetRefAPI's refexport_t/refimport_t tables, which stay C-ABI so id's C
-//! renderer plugs into the same tests. Items something names by symbol
+//! GetRefAPI's refexport_t/refimport_t tables. Items something names by symbol
 //! keep their C names and `#[no_mangle]`: GetRefAPI (the client), glConfig,
 //! glState, ri, the r_* cvars and R_GetModeInfo (q3sdl's GLimp).
 //!
