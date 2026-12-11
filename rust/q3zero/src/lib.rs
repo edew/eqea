@@ -43,3 +43,34 @@ macro_rules! zeroable {
 pub const fn zeroed<T: Zeroed>() -> T {
     T::ZERO
 }
+
+/// Types for which any bytes written over a value (its padding included)
+/// give a value: plain integers and floats, and arrays and `repr(C)`
+/// structs of them (a file's records, such as the AAS file's lumps).
+///
+/// # Safety
+/// Only implement (through [`any_bytes!`]) for such types.
+pub unsafe trait AnyBytes: Copy {}
+
+/// `impl AnyBytes` for plain-data types.
+#[macro_export]
+macro_rules! any_bytes {
+    ($($t:ty),* $(,)?) => {
+        $(
+            // SAFETY: the caller names plain-data types
+            unsafe impl $crate::AnyBytes for $t {}
+        )*
+    };
+}
+
+any_bytes!(u8, i8, u16, i16, u32, i32, u64, i64, f32, f64);
+// SAFETY: an array of such values is such a value
+unsafe impl<T: AnyBytes, const N: usize> AnyBytes for [T; N] {}
+
+/// Copies `src` over the start of `dst`'s bytes (as the C's `memcpy` of a
+/// file's bytes into records); `src` longer than `dst`'s bytes is cut.
+pub fn copy_into<T: AnyBytes>(dst: &mut [T], src: &[u8]) {
+    let n = core::mem::size_of_val(dst).min(src.len());
+    // SAFETY: any bytes written over a T give a T; n is within both
+    unsafe { core::ptr::copy_nonoverlapping(src.as_ptr(), dst.as_mut_ptr() as *mut u8, n) };
+}

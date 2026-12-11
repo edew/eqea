@@ -105,8 +105,10 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 name = "q3botlib"
 version = "0.1.0"
 dependencies = [
- "q3raw",
+ "q3core",
+ "q3shared",
  "q3types",
+ "q3zero",
 ]
 
 [[package]]
@@ -116,6 +118,7 @@ dependencies = [
  "q3core",
  "q3shared",
  "q3types",
+ "q3uishared",
  "q3zero",
 ]
 
@@ -126,6 +129,7 @@ dependencies = [
  "q3core",
  "q3shared",
  "q3types",
+ "q3uishared",
  "q3zero",
 ]
 
@@ -167,16 +171,20 @@ dependencies = [
 name = "q3game"
 version = "0.1.0"
 dependencies = [
- "q3raw",
+ "q3core",
+ "q3shared",
  "q3types",
+ "q3zero",
 ]
 
 [[package]]
 name = "q3game-mp"
 version = "0.1.0"
 dependencies = [
- "q3raw",
+ "q3core",
+ "q3shared",
  "q3types",
+ "q3zero",
 ]
 
 [[package]]
@@ -276,16 +284,31 @@ dependencies = [
 name = "q3ui"
 version = "0.1.0"
 dependencies = [
- "q3raw",
+ "q3core",
+ "q3shared",
  "q3types",
+ "q3zero",
 ]
 
 [[package]]
 name = "q3ui-mp"
 version = "0.1.0"
 dependencies = [
- "q3raw",
+ "q3core",
+ "q3shared",
  "q3types",
+ "q3uishared",
+ "q3zero",
+]
+
+[[package]]
+name = "q3uishared"
+version = "0.1.0"
+dependencies = [
+ "q3core",
+ "q3shared",
+ "q3types",
+ "q3zero",
 ]
 
 [[package]]

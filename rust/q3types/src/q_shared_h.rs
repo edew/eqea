@@ -464,3 +464,7 @@ pub const FLAG_TAKEN_RED: _flag_status = 2;
 pub const FLAG_TAKEN_BLUE: _flag_status = 3;
 pub const FLAG_DROPPED: _flag_status = 4;
 pub type _flag_status = ::core::ffi::c_uint;
+
+q3zero::zeroable!(playerState_s);
+
+q3zero::zeroable!(usercmd_s);

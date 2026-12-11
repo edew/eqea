@@ -439,3 +439,25 @@ pub struct weaponinfo_s {
 }
 crate::zeroed_default!(weaponinfo_s);
 pub type weaponinfo_t = weaponinfo_s;
+
+q3zero::zeroable!(bot_input_s);
+
+q3zero::zeroable!(bot_entitystate_s);
+
+q3zero::zeroable!(aas_entityinfo_s);
+
+q3zero::zeroable!(aas_areainfo_s);
+
+q3zero::zeroable!(aas_altroutegoal_s);
+
+q3zero::zeroable!(bot_goal_s);
+
+q3zero::zeroable!(bot_initmove_s);
+
+q3zero::zeroable!(bot_moveresult_s);
+
+q3zero::zeroable!(bot_avoidspot_s);
+
+q3zero::zeroable!(aas_predictroute_s);
+
+q3zero::zeroable!(bsp_surface_s);

@@ -29,3 +29,51 @@ extern "C" {
     pub fn rand() -> c_int;
     pub fn srand(seed: u32);
 }
+
+// Safe wrappers for the forbid(unsafe_code) crates that keep the C
+// library's exact results (glibc's rand sequence, strtod's rounding and
+// syntax): the native botlib calls these.
+
+/// libc's `rand()`
+pub fn c_rand() -> c_int {
+    // SAFETY: no arguments; the engine's thread only
+    unsafe { rand() }
+}
+
+/// libc's `atof(s)`
+pub fn c_atof(s: &std::ffi::CStr) -> c_double {
+    // SAFETY: a NUL-terminated string
+    unsafe { atof(s.as_ptr()) }
+}
+
+/// libc's `atoi(s)`
+pub fn c_atoi(s: &std::ffi::CStr) -> c_int {
+    // SAFETY: a NUL-terminated string
+    unsafe { atoi(s.as_ptr()) }
+}
+
+extern "C" {
+    fn clock() -> std::ffi::c_long;
+    fn time(t: *mut std::ffi::c_long) -> std::ffi::c_long;
+    fn ctime(t: *const std::ffi::c_long) -> *mut std::ffi::c_char;
+}
+
+/// libc's `clock()`
+pub fn c_clock() -> std::ffi::c_long {
+    // SAFETY: no arguments
+    unsafe { clock() }
+}
+
+/// libc's `ctime(&t)` of `time(NULL)`, copied out of its static buffer
+pub fn c_ctime_now() -> std::ffi::CString {
+    // SAFETY: time(NULL) is allowed; ctime returns a NUL-terminated static
+    // buffer (or NULL), copied before anything else can call it
+    unsafe {
+        let t = time(std::ptr::null_mut());
+        let p = ctime(&t);
+        if p.is_null() {
+            return std::ffi::CString::default();
+        }
+        std::ffi::CStr::from_ptr(p).to_owned()
+    }
+}

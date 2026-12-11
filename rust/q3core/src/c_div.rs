@@ -1,5 +1,5 @@
-//! C `int` division as x86-64 does it, for the ui modules and ui_shared.c:
-//! one copy, included by `#[path]` in q3ui and q3ui-mp.
+//! C `int` division as x86-64 does it, for the ui modules:
+//! one copy, used by q3ui and q3ui-mp (an audited primitive: it raises SIGFPE).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
