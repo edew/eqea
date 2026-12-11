@@ -14,13 +14,10 @@
 
 use super::*;
 
-/// FOFS(classname)
-const FOFS_classname: c_int = core::mem::offset_of!(gentity_t, classname) as c_int;
-
 // g_client.c -- client functions that don't happen every frame
 
-static playerMins: vec3_t = [-15.0, -15.0, -24.0];
-static playerMaxs: vec3_t = [15.0, 15.0, 32.0];
+const playerMins: vec3_t = [-15.0, -15.0, -24.0];
+const playerMaxs: vec3_t = [15.0, 15.0, 32.0];
 
 /*QUAKED info_player_deathmatch (1 0 1) (-16 -16 -24) (16 16 32) initial
 potential spawning position for deathmatch games.
@@ -29,31 +26,31 @@ Targets will be fired when someone spawns in on them.
 "nobots" will prevent bots from using this spot.
 "nohumans" will prevent non-bots from using this spot.
 */
-pub unsafe fn SP_info_player_deathmatch(ent: *mut gentity_t, g: &mut Game) {
+pub fn SP_info_player_deathmatch(ent: EntNum, g: &mut Game) {
     let mut i: c_int = 0;
 
-    G_SpawnInt(c!("nobots"), c!("0"), &mut i, g);
+    G_SpawnInt(c"nobots", c"0", &mut i, g);
     if i != 0 {
-        (*ent).flags |= FL_NO_BOTS;
+        g.ents[ent].flags |= FL_NO_BOTS;
     }
-    G_SpawnInt(c!("nohumans"), c!("0"), &mut i, g);
+    G_SpawnInt(c"nohumans", c"0", &mut i, g);
     if i != 0 {
-        (*ent).flags |= FL_NO_HUMANS;
+        g.ents[ent].flags |= FL_NO_HUMANS;
     }
 }
 
 /*QUAKED info_player_start (1 0 0) (-16 -16 -24) (16 16 32)
 equivelant to info_player_deathmatch
 */
-pub unsafe fn SP_info_player_start(ent: *mut gentity_t, g: &mut Game) {
-    (*ent).classname = c!("info_player_deathmatch") as *mut c_char;
+pub fn SP_info_player_start(ent: EntNum, g: &mut Game) {
+    g.ents[ent].classname = Some(c"info_player_deathmatch");
     SP_info_player_deathmatch(ent, g);
 }
 
 /*QUAKED info_player_intermission (1 0 1) (-16 -16 -24) (16 16 32)
 The intermission will be viewed from this point.  Target an info_notnull for the view direction.
 */
-pub unsafe fn SP_info_player_intermission(_ent: *mut gentity_t, _g: &mut Game) {}
+pub fn SP_info_player_intermission(_ent: EntNum, _g: &mut Game) {}
 
 /*
 =======================================================================
@@ -69,23 +66,22 @@ SpotWouldTelefrag
 
 ================
 */
-pub unsafe fn SpotWouldTelefrag(spot: *mut gentity_t) -> qboolean {
+pub fn SpotWouldTelefrag(spot: EntNum, g: &Game) -> qboolean {
     let mut i: c_int;
     let num: c_int;
     let mut touch: [c_int; MAX_GENTITIES as usize] = [0; MAX_GENTITIES as usize];
-    let mut hit: *mut gentity_t;
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
 
-    VectorAdd((*spot).s.origin.as_ptr(), addr_of!(playerMins) as *const vec_t, mins.as_mut_ptr());
-    VectorAdd((*spot).s.origin.as_ptr(), addr_of!(playerMaxs) as *const vec_t, maxs.as_mut_ptr());
+    VectorAdd(&g.ents[spot].s.origin, &playerMins, &mut mins);
+    VectorAdd(&g.ents[spot].s.origin, &playerMaxs, &mut maxs);
     num = trap_EntitiesInBox(&mins, &maxs, &mut touch);
 
     i = 0;
     while i < num {
-        hit = g_ent(touch[i as usize]);
+        let hit = touch[i as usize] as usize;
         //if ( hit->client && hit->client->ps.stats[STAT_HEALTH] > 0 ) {
-        if !(*hit).client.is_null() {
+        if g.ents[hit].client.is_some() {
             return qtrue;
         }
         i += 1;
@@ -109,35 +105,35 @@ SelectRandomFurthestSpawnPoint
 Chooses a player start, deathmatch start, etc
 ============
 */
-pub unsafe fn SelectRandomFurthestSpawnPoint(
-    avoidPoint: *mut vec_t,
-    origin: *mut vec_t,
-    angles: *mut vec_t,
+pub fn SelectRandomFurthestSpawnPoint(
+    avoidPoint: &vec3_t,
+    origin: &mut vec3_t,
+    angles: &mut vec3_t,
     g: &mut Game,
-) -> *mut gentity_t {
-    let mut spot: *mut gentity_t;
+) -> EntNum {
+    let mut spot: Option<EntNum>;
     let mut delta: vec3_t = [0.0; 3];
     let mut dist: f32;
     let mut list_dist: [f32; 64] = [0.0; 64];
-    let mut list_spot: [*mut gentity_t; 64] = [null_mut(); 64];
+    let mut list_spot: [EntNum; 64] = [0; 64];
     let mut numSpots: c_int;
     let rnd: c_int;
     let mut i: c_int;
     let mut j: c_int;
 
     numSpots = 0;
-    spot = null_mut();
+    spot = None;
 
     loop {
-        spot = G_Find(spot, FOFS_classname, c!("info_player_deathmatch"), g);
-        if spot.is_null() {
+        spot = G_Find(spot, |e| e.classname, c"info_player_deathmatch", g);
+        let Some(sp) = spot else {
             break;
-        }
-        if SpotWouldTelefrag(spot) != 0 {
+        };
+        if SpotWouldTelefrag(sp, g) != 0 {
             continue;
         }
-        VectorSubtract((*spot).s.origin.as_ptr(), avoidPoint, delta.as_mut_ptr());
-        dist = VectorLength(delta.as_ptr());
+        VectorSubtract(&g.ents[sp].s.origin, avoidPoint, &mut delta);
+        dist = VectorLength(&delta);
         i = 0;
         while i < numSpots {
             if dist > list_dist[i as usize] {
@@ -151,7 +147,7 @@ pub unsafe fn SelectRandomFurthestSpawnPoint(
                     j -= 1;
                 }
                 list_dist[i as usize] = dist;
-                list_spot[i as usize] = spot;
+                list_spot[i as usize] = sp;
                 numSpots += 1;
                 if numSpots > 64 {
                     numSpots = 64;
@@ -162,29 +158,30 @@ pub unsafe fn SelectRandomFurthestSpawnPoint(
         }
         if i >= numSpots && numSpots < 64 {
             list_dist[numSpots as usize] = dist;
-            list_spot[numSpots as usize] = spot;
+            list_spot[numSpots as usize] = sp;
             numSpots += 1;
         }
     }
     if numSpots == 0 {
-        spot = G_Find(null_mut(), FOFS_classname, c!("info_player_deathmatch"), g);
-        if spot.is_null() {
-            g_error!(c!("Couldn't find a spawn point"));
-        }
-        VectorCopy((*spot).s.origin.as_ptr(), origin);
-        *origin.add(2) += 9.0;
-        VectorCopy((*spot).s.angles.as_ptr(), angles);
+        let Some(spot) = G_Find(None, |e| e.classname, c"info_player_deathmatch", g) else {
+            g_error!(c"Couldn't find a spawn point");
+            unreachable!("G_Error does not return");
+        };
+        VectorCopy(&g.ents[spot].s.origin, origin);
+        origin[2] += 9.0;
+        VectorCopy(&g.ents[spot].s.angles, angles);
         return spot;
     }
 
     // select a random spot from the spawn points furthest away
     rnd = c_ftoi(random() * (numSpots / 2) as f32);
 
-    VectorCopy((*list_spot[rnd as usize]).s.origin.as_ptr(), origin);
-    *origin.add(2) += 9.0;
-    VectorCopy((*list_spot[rnd as usize]).s.angles.as_ptr(), angles);
+    let chosen = list_spot[rnd as usize];
+    VectorCopy(&g.ents[chosen].s.origin, origin);
+    origin[2] += 9.0;
+    VectorCopy(&g.ents[chosen].s.angles, angles);
 
-    list_spot[rnd as usize]
+    chosen
 }
 
 /*
@@ -194,12 +191,7 @@ SelectSpawnPoint
 Chooses a player start, deathmatch start, etc
 ============
 */
-pub unsafe fn SelectSpawnPoint(
-    avoidPoint: *mut vec_t,
-    origin: *mut vec_t,
-    angles: *mut vec_t,
-    g: &mut Game,
-) -> *mut gentity_t {
+pub fn SelectSpawnPoint(avoidPoint: &vec3_t, origin: &mut vec3_t, angles: &mut vec3_t, g: &mut Game) -> EntNum {
     SelectRandomFurthestSpawnPoint(avoidPoint, origin, angles, g)
 
     /*
@@ -239,27 +231,26 @@ Try to find a spawn point marked 'initial', otherwise
 use normal spawn selection.
 ============
 */
-pub unsafe fn SelectInitialSpawnPoint(origin: *mut vec_t, angles: *mut vec_t, g: &mut Game) -> *mut gentity_t {
-    let mut spot: *mut gentity_t;
-
-    spot = null_mut();
+pub fn SelectInitialSpawnPoint(origin: &mut vec3_t, angles: &mut vec3_t, g: &mut Game) -> EntNum {
+    let mut spot: Option<EntNum> = None;
     loop {
-        spot = G_Find(spot, FOFS_classname, c!("info_player_deathmatch"), g);
-        if spot.is_null() {
+        spot = G_Find(spot, |e| e.classname, c"info_player_deathmatch", g);
+        let Some(sp) = spot else {
             break;
-        }
-        if (*spot).spawnflags & 1 != 0 {
+        };
+        if g.ents[sp].spawnflags & 1 != 0 {
             break;
         }
     }
 
-    if spot.is_null() || SpotWouldTelefrag(spot) != 0 {
-        return SelectSpawnPoint(vec3_origin.as_ptr().cast_mut(), origin, angles, g);
-    }
+    let spot = match spot {
+        Some(sp) if SpotWouldTelefrag(sp, g) == 0 => sp,
+        _ => return SelectSpawnPoint(&vec3_origin, origin, angles, g),
+    };
 
-    VectorCopy((*spot).s.origin.as_ptr(), origin);
-    *origin.add(2) += 9.0;
-    VectorCopy((*spot).s.angles.as_ptr(), angles);
+    VectorCopy(&g.ents[spot].s.origin, origin);
+    origin[2] += 9.0;
+    VectorCopy(&g.ents[spot].s.angles, angles);
 
     spot
 }
@@ -270,13 +261,13 @@ SelectSpectatorSpawnPoint
 
 ============
 */
-pub unsafe fn SelectSpectatorSpawnPoint(origin: *mut vec_t, angles: *mut vec_t, g: &mut Game) -> *mut gentity_t {
+pub fn SelectSpectatorSpawnPoint(origin: &mut vec3_t, angles: &mut vec3_t, g: &mut Game) -> Option<EntNum> {
     FindIntermissionPoint(g);
 
-    VectorCopy(g.level.intermission_origin.as_ptr(), origin);
-    VectorCopy(g.level.intermission_angle.as_ptr(), angles);
+    VectorCopy(&g.level.intermission_origin, origin);
+    VectorCopy(&g.level.intermission_angle, angles);
 
-    null_mut()
+    None
 }
 
 /*
@@ -292,17 +283,16 @@ BODYQUE
 InitBodyQue
 ===============
 */
-pub unsafe fn InitBodyQue(g: &mut Game) {
+pub fn InitBodyQue(g: &mut Game) {
     let mut i: c_int;
-    let mut ent: *mut gentity_t;
 
     g.level.bodyQueIndex = 0;
     i = 0;
     while i < BODY_QUEUE_SIZE {
-        ent = G_Spawn(g);
-        (*ent).classname = c!("bodyque") as *mut c_char;
-        (*ent).neverFree = qtrue;
-        g.level.bodyQue[i as usize] = EntIdx::of(ent);
+        let ent = G_Spawn(g);
+        g.ents[ent].classname = Some(c"bodyque");
+        g.ents[ent].neverFree = qtrue;
+        g.level.bodyQue[i as usize] = EntIdx::some(ent);
         i += 1;
     }
 }
@@ -314,15 +304,15 @@ BodySink
 After sitting around for five seconds, fall into the ground and dissapear
 =============
 */
-pub unsafe fn BodySink(ent: *mut gentity_t, g: &mut Game) {
-    if g.level.time.wrapping_sub((*ent).timestamp) > 6500 {
+pub fn BodySink(ent: EntNum, g: &mut Game) {
+    if g.level.time.wrapping_sub(g.ents[ent].timestamp) > 6500 {
         // the body ques are never actually freed, they are just unlinked
-        trap_UnlinkEntity(&mut *ent);
-        (*ent).physicsObject = qfalse;
+        trap_UnlinkEntity(&mut g.ents[ent]);
+        g.ents[ent].physicsObject = qfalse;
         return;
     }
-    (*ent).nextthink = g.level.time.wrapping_add(100);
-    (*ent).s.pos.trBase[2] -= 1.0;
+    g.ents[ent].nextthink = g.level.time.wrapping_add(100);
+    g.ents[ent].s.pos.trBase[2] -= 1.0;
 }
 
 /*
@@ -333,111 +323,111 @@ A player is respawning, so make an entity that looks
 just like the existing corpse to leave behind.
 =============
 */
-pub unsafe fn CopyToBodyQue(ent: *mut gentity_t, g: &mut Game) {
-    #[cfg(missionpack)]
-    let mut e: *mut gentity_t;
-    #[cfg(missionpack)]
-    let mut i: c_int;
-    let body: *mut gentity_t;
+pub fn CopyToBodyQue(ent: EntNum, g: &mut Game) {
     let contents: c_int;
 
-    trap_UnlinkEntity(&mut *ent);
+    trap_UnlinkEntity(&mut g.ents[ent]);
 
     // if client is in a nodrop area, don't leave the body
-    contents = trap_PointContents(&(*ent).s.origin, -1);
+    contents = trap_PointContents(&g.ents[ent].s.origin, -1);
     if contents & (CONTENTS_NODROP as c_int) != 0 {
         return;
     }
 
     // grab a body que and cycle to the next one
-    body = g.level.bodyQue[g.level.bodyQueIndex as usize].ptr();
+    let body = g.level.bodyQue[g.level.bodyQueIndex as usize].n();
     g.level.bodyQueIndex = (g.level.bodyQueIndex + 1) % BODY_QUEUE_SIZE;
 
-    trap_UnlinkEntity(&mut *body);
+    trap_UnlinkEntity(&mut g.ents[body]);
 
-    (*body).s = (*ent).s;
-    (*body).s.eFlags = EF_DEAD; // clear EF_TALK, etc
+    g.ents[body].s = g.ents[ent].s;
+    g.ents[body].s.eFlags = EF_DEAD; // clear EF_TALK, etc
     #[cfg(missionpack)]
     {
-        if (*ent).s.eFlags & EF_KAMIKAZE != 0 {
-            (*body).s.eFlags |= EF_KAMIKAZE;
+        if g.ents[ent].s.eFlags & EF_KAMIKAZE != 0 {
+            g.ents[body].s.eFlags |= EF_KAMIKAZE;
 
             // check if there is a kamikaze timer around for this owner
-            i = 0;
+            let mut i: c_int = 0;
             while i < MAX_GENTITIES {
-                e = g_ent(i);
+                let e = i as usize;
                 i += 1;
-                if (*e).inuse == 0 {
+                if g.ents[e].inuse == 0 {
                     continue;
                 }
-                if (*e).activator.ptr() != ent {
+                if g.ents[e].activator.get() != Some(ent) {
                     continue;
                 }
-                if strcmp((*e).classname, c!("kamikaze timer")) != 0 {
+                if g.ents[e].classname != Some(c"kamikaze timer") {
                     continue;
                 }
-                (*e).activator = EntIdx::of(body);
+                g.ents[e].activator = EntIdx::some(body);
                 break;
             }
         }
     }
-    (*body).s.powerups = 0; // clear powerups
-    (*body).s.loopSound = 0; // clear lava burning
-    (*body).s.number = ent_num(body);
-    (*body).timestamp = g.level.time;
-    (*body).physicsObject = qtrue;
-    (*body).physicsBounce = 0.0; // don't bounce
-    if (*body).s.groundEntityNum == ENTITYNUM_NONE {
-        (*body).s.pos.trType = TR_GRAVITY;
-        (*body).s.pos.trTime = g.level.time;
-        VectorCopy((*(*ent).client).ps.velocity.as_ptr(), (*body).s.pos.trDelta.as_mut_ptr());
+    g.ents[body].s.powerups = 0; // clear powerups
+    g.ents[body].s.loopSound = 0; // clear lava burning
+    g.ents[body].s.number = body as c_int;
+    g.ents[body].timestamp = g.level.time;
+    g.ents[body].physicsObject = qtrue;
+    g.ents[body].physicsBounce = 0.0; // don't bounce
+    if g.ents[body].s.groundEntityNum == ENTITYNUM_NONE {
+        g.ents[body].s.pos.trType = TR_GRAVITY;
+        g.ents[body].s.pos.trTime = g.level.time;
+        let velocity = g.clients[g.ents[ent].client.n()].ps.velocity;
+        VectorCopy(&velocity, &mut g.ents[body].s.pos.trDelta);
     } else {
-        (*body).s.pos.trType = TR_STATIONARY;
+        g.ents[body].s.pos.trType = TR_STATIONARY;
     }
-    (*body).s.event = 0;
+    g.ents[body].s.event = 0;
 
     // change the animation to the last-frame only, so the sequence
     // doesn't repeat anew for the body
-    match (*body).s.legsAnim & !ANIM_TOGGLEBIT {
+    match g.ents[body].s.legsAnim & !ANIM_TOGGLEBIT {
         BOTH_DEATH1 | BOTH_DEAD1 => {
-            (*body).s.legsAnim = BOTH_DEAD1;
-            (*body).s.torsoAnim = (*body).s.legsAnim;
+            g.ents[body].s.legsAnim = BOTH_DEAD1;
+            g.ents[body].s.torsoAnim = g.ents[body].s.legsAnim;
         }
         BOTH_DEATH2 | BOTH_DEAD2 => {
-            (*body).s.legsAnim = BOTH_DEAD2;
-            (*body).s.torsoAnim = (*body).s.legsAnim;
+            g.ents[body].s.legsAnim = BOTH_DEAD2;
+            g.ents[body].s.torsoAnim = g.ents[body].s.legsAnim;
         }
         _ => {
             // BOTH_DEATH3, BOTH_DEAD3 and the rest
-            (*body).s.legsAnim = BOTH_DEAD3;
-            (*body).s.torsoAnim = (*body).s.legsAnim;
+            g.ents[body].s.legsAnim = BOTH_DEAD3;
+            g.ents[body].s.torsoAnim = g.ents[body].s.legsAnim;
         }
     }
 
-    (*body).r.svFlags = (*ent).r.svFlags;
-    VectorCopy((*ent).r.mins.as_ptr(), (*body).r.mins.as_mut_ptr());
-    VectorCopy((*ent).r.maxs.as_ptr(), (*body).r.maxs.as_mut_ptr());
-    VectorCopy((*ent).r.absmin.as_ptr(), (*body).r.absmin.as_mut_ptr());
-    VectorCopy((*ent).r.absmax.as_ptr(), (*body).r.absmax.as_mut_ptr());
+    g.ents[body].r.svFlags = g.ents[ent].r.svFlags;
+    let (mins, maxs, absmin, absmax) =
+        (g.ents[ent].r.mins, g.ents[ent].r.maxs, g.ents[ent].r.absmin, g.ents[ent].r.absmax);
+    let b = &mut g.ents[body];
+    VectorCopy(&mins, &mut b.r.mins);
+    VectorCopy(&maxs, &mut b.r.maxs);
+    VectorCopy(&absmin, &mut b.r.absmin);
+    VectorCopy(&absmax, &mut b.r.absmax);
 
-    (*body).clipmask = CONTENTS_SOLID | CONTENTS_PLAYERCLIP;
-    (*body).r.contents = CONTENTS_CORPSE;
-    (*body).r.ownerNum = (*ent).s.number;
+    b.clipmask = CONTENTS_SOLID | CONTENTS_PLAYERCLIP;
+    b.r.contents = CONTENTS_CORPSE;
+    b.r.ownerNum = ent as c_int;
 
-    (*body).nextthink = g.level.time.wrapping_add(5000);
-    (*body).think = Some(BodySink);
+    b.nextthink = g.level.time.wrapping_add(5000);
+    b.think = Some(BodySink);
 
-    (*body).die = Some(body_die);
+    b.die = Some(body_die);
 
     // don't take more damage if already gibbed
-    if (*ent).health <= GIB_HEALTH {
-        (*body).takedamage = qfalse;
+    if g.ents[ent].health <= GIB_HEALTH {
+        g.ents[body].takedamage = qfalse;
     } else {
-        (*body).takedamage = qtrue;
+        g.ents[body].takedamage = qtrue;
     }
 
-    VectorCopy((*body).s.pos.trBase.as_ptr(), (*body).r.currentOrigin.as_mut_ptr());
-    trap_LinkEntity(&mut *body);
+    let base = g.ents[body].s.pos.trBase;
+    VectorCopy(&base, &mut g.ents[body].r.currentOrigin);
+    trap_LinkEntity(&mut g.ents[body]);
 }
 
 //======================================================================
@@ -448,21 +438,23 @@ SetClientViewAngle
 
 ==================
 */
-pub unsafe fn SetClientViewAngle(ent: *mut gentity_t, angle: *mut vec_t) {
+pub fn SetClientViewAngle(ent: EntNum, angle: &vec3_t, g: &mut Game) {
     let mut i: c_int;
+    let client = g.ents[ent].client.n();
 
     // set the delta angle
     i = 0;
     while i < 3 {
         let cmdAngle: c_int;
 
-        cmdAngle = ANGLE2SHORT(*angle.offset(i as isize));
-        (*(*ent).client).ps.delta_angles[i as usize] =
-            cmdAngle.wrapping_sub((*(*ent).client).pers.cmd.angles[i as usize]);
+        cmdAngle = ANGLE2SHORT(angle[i as usize]);
+        g.clients[client].ps.delta_angles[i as usize] =
+            cmdAngle.wrapping_sub(g.clients[client].pers.cmd.angles[i as usize]);
         i += 1;
     }
-    VectorCopy(angle, (*ent).s.angles.as_mut_ptr());
-    VectorCopy((*ent).s.angles.as_ptr(), (*(*ent).client).ps.viewangles.as_mut_ptr());
+    VectorCopy(angle, &mut g.ents[ent].s.angles);
+    let angles = g.ents[ent].s.angles;
+    VectorCopy(&angles, &mut g.clients[client].ps.viewangles);
 }
 
 /*
@@ -470,15 +462,14 @@ pub unsafe fn SetClientViewAngle(ent: *mut gentity_t, angle: *mut vec_t) {
 respawn
 ================
 */
-pub unsafe fn respawn(ent: *mut gentity_t, g: &mut Game) {
-    let tent: *mut gentity_t;
-
+pub fn respawn(ent: EntNum, g: &mut Game) {
     CopyToBodyQue(ent, g);
     ClientSpawn(ent, g);
 
     // add a teleportation effect
-    tent = G_TempEntity((*(*ent).client).ps.origin.as_mut_ptr(), EV_PLAYER_TELEPORT_IN, g);
-    (*tent).s.clientNum = (*ent).s.clientNum;
+    let origin = g.clients[g.ents[ent].client.n()].ps.origin;
+    let tent = G_TempEntity(&origin, EV_PLAYER_TELEPORT_IN, g);
+    g.ents[tent].s.clientNum = g.ents[ent].s.clientNum;
 }
 
 /*
@@ -488,17 +479,17 @@ TeamCount
 Returns number of players on a team
 ================
 */
-pub unsafe fn TeamCount(ignoreClientNum: c_int, team: c_int, g: &mut Game) -> team_t {
+pub fn TeamCount(ignoreClientNum: c_int, team: c_int, g: &Game) -> team_t {
     let mut count: c_int = 0;
 
     for i in 0..g.level.maxclients {
         if i == ignoreClientNum {
             continue;
         }
-        if (*g.level.clients.offset(i as isize)).pers.connected == CON_DISCONNECTED {
+        if g.clients[i as usize].pers.connected == CON_DISCONNECTED {
             continue;
         }
-        if (*g.level.clients.offset(i as isize)).sess.sessionTeam == team {
+        if g.clients[i as usize].sess.sessionTeam == team {
             count += 1;
         }
     }
@@ -513,13 +504,13 @@ TeamLeader
 Returns the client number of the team leader
 ================
 */
-pub unsafe fn TeamLeader(team: c_int, g: &mut Game) -> c_int {
+pub fn TeamLeader(team: c_int, g: &Game) -> c_int {
     for i in 0..g.level.maxclients {
-        if (*g.level.clients.offset(i as isize)).pers.connected == CON_DISCONNECTED {
+        if g.clients[i as usize].pers.connected == CON_DISCONNECTED {
             continue;
         }
-        if (*g.level.clients.offset(i as isize)).sess.sessionTeam == team {
-            if (*g.level.clients.offset(i as isize)).sess.teamLeader != 0 {
+        if g.clients[i as usize].sess.sessionTeam == team {
+            if g.clients[i as usize].sess.teamLeader != 0 {
                 return i;
             }
         }
@@ -534,7 +525,7 @@ PickTeam
 
 ================
 */
-pub unsafe fn PickTeam(ignoreClientNum: c_int, g: &mut Game) -> team_t {
+pub fn PickTeam(ignoreClientNum: c_int, g: &Game) -> team_t {
     let mut counts: [c_int; TEAM_NUM_TEAMS as usize] = [0; TEAM_NUM_TEAMS as usize];
 
     counts[TEAM_BLUE as usize] = TeamCount(ignoreClientNum, TEAM_BLUE, g);
@@ -578,44 +569,47 @@ static void ForceClientSkin( gclient_t *client, char *model, const char *skin ) 
 ClientCheckName
 ============
 */
-unsafe fn ClientCleanName(mut in_: *const c_char, mut out: *mut c_char, mut outSize: c_int) {
+fn ClientCleanName(in_: &CStr, out: &mut [c_char]) {
     let mut len: c_int;
     let mut colorlessLen: c_int;
     let mut ch: c_char;
-    let p: *mut c_char;
     let mut spaces: c_int;
+    let inb = in_.to_bytes();
+    let mut ip: usize = 0;
+    let mut op: usize = 0;
+    // the byte at in_ + n, the terminator past the end
+    let at = |n: usize| -> c_char { inb.get(n).copied().unwrap_or(0) as c_char };
 
     //save room for trailing null byte
-    outSize -= 1;
+    let outSize: c_int = out.len() as c_int - 1;
 
     len = 0;
     colorlessLen = 0;
-    p = out;
-    *p = 0;
+    out[0] = 0;
     spaces = 0;
 
     loop {
-        ch = *in_;
-        in_ = in_.add(1);
+        ch = at(ip);
+        ip += 1;
         if ch == 0 {
             break;
         }
 
         // don't allow leading spaces
-        if *p == 0 && ch == b' ' as c_char {
+        if out[0] == 0 && ch == b' ' as c_char {
             continue;
         }
 
         // check colors
-        if ch == Q_COLOR_ESCAPE {
+        if ch == q3shared::q_shared::Q_COLOR_ESCAPE {
             // solo trailing carat is not a color prefix
-            if *in_ == 0 {
+            if at(ip) == 0 {
                 break;
             }
 
             // don't allow black in a name, period
-            if ColorIndex(*in_ as c_int) == 0 {
-                in_ = in_.add(1);
+            if ColorIndex(at(ip) as c_int) == 0 {
+                ip += 1;
                 continue;
             }
 
@@ -624,11 +618,11 @@ unsafe fn ClientCleanName(mut in_: *const c_char, mut out: *mut c_char, mut outS
                 break;
             }
 
-            *out = ch;
-            out = out.add(1);
-            *out = *in_;
-            out = out.add(1);
-            in_ = in_.add(1);
+            out[op] = ch;
+            op += 1;
+            out[op] = at(ip);
+            op += 1;
+            ip += 1;
             len += 2;
             continue;
         }
@@ -647,16 +641,16 @@ unsafe fn ClientCleanName(mut in_: *const c_char, mut out: *mut c_char, mut outS
             break;
         }
 
-        *out = ch;
-        out = out.add(1);
+        out[op] = ch;
+        op += 1;
         colorlessLen += 1;
         len += 1;
     }
-    *out = 0;
+    out[op] = 0;
 
     // don't allow empty names
-    if *p == 0 || colorlessLen == 0 {
-        Q_strncpyz(p, c!("UnnamedPlayer"), outSize);
+    if out[0] == 0 || colorlessLen == 0 {
+        Q_strncpyz(&mut out[..outSize as usize], c"UnnamedPlayer");
     }
 }
 
@@ -671,68 +665,59 @@ The game can override any of the settings and call trap_SetUserinfo
 if desired.
 ============
 */
-pub unsafe fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
-    let ent: *mut gentity_t;
+pub fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
     let teamTask: c_int;
     let teamLeader: c_int;
     let team: c_int;
     let health: c_int;
-    let mut s: *mut c_char;
+    let mut s: CString;
     let mut model: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
     let mut headModel: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
     let mut oldname: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
-    let client: *mut gclient_t;
-    let mut c1: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
-    let mut c2: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
-    let mut redTeam: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
-    let mut blueTeam: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
     let mut userinfo: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
-    let userinfo_p = userinfo.as_mut_ptr();
 
-    ent = g_ent(clientNum);
-    client = (*ent).client;
+    let ent = clientNum as usize;
+    let client = g.ents[ent].client.n();
 
-    trap_GetUserinfo(clientNum, buf_mut(userinfo_p, size_of_val(&userinfo) as c_int));
+    trap_GetUserinfo(clientNum, &mut userinfo);
 
     // check for malformed or illegal info strings
-    if Info_Validate(userinfo_p) == 0 {
-        strcpy(userinfo_p, c!("\\name\\badinfo"));
+    if !Info_Validate(cstr(&userinfo)) {
+        Q_strncpyz(&mut userinfo, c"\\name\\badinfo");
     }
+    let userinfo = cstr(&userinfo).to_owned();
+    let userinfo: &CStr = &userinfo;
 
     // check for local client
-    s = Info_ValueForKey(userinfo_p, c!("ip"));
-    if strcmp(s, c!("localhost")) == 0 {
-        (*client).pers.localClient = qtrue;
+    s = Info_ValueForKey(userinfo, c"ip");
+    if s.as_c_str() == c"localhost" {
+        g.clients[client].pers.localClient = qtrue;
     }
 
     // check the item prediction
-    s = Info_ValueForKey(userinfo_p, c!("cg_predictItems"));
-    if atoi(s) == 0 {
-        (*client).pers.predictItemPickup = qfalse;
+    s = Info_ValueForKey(userinfo, c"cg_predictItems");
+    if atoi(&s) == 0 {
+        g.clients[client].pers.predictItemPickup = qfalse;
     } else {
-        (*client).pers.predictItemPickup = qtrue;
+        g.clients[client].pers.predictItemPickup = qtrue;
     }
 
     // set name
-    Q_strncpyz(oldname.as_mut_ptr(), (*client).pers.netname.as_ptr(), size_of_val(&oldname) as c_int);
-    s = Info_ValueForKey(userinfo_p, c!("name"));
-    ClientCleanName(s, (*client).pers.netname.as_mut_ptr(), size_of_val(&(*client).pers.netname) as c_int);
+    Q_strncpyz(&mut oldname, cstr(&g.clients[client].pers.netname));
+    s = Info_ValueForKey(userinfo, c"name");
+    ClientCleanName(&s, &mut g.clients[client].pers.netname);
 
-    if (*client).sess.sessionTeam == TEAM_SPECTATOR {
-        if (*client).sess.spectatorState == SPECTATOR_SCOREBOARD {
-            Q_strncpyz(
-                (*client).pers.netname.as_mut_ptr(),
-                c!("scoreboard"),
-                size_of_val(&(*client).pers.netname) as c_int,
-            );
+    if g.clients[client].sess.sessionTeam == TEAM_SPECTATOR {
+        if g.clients[client].sess.spectatorState == SPECTATOR_SCOREBOARD {
+            Q_strncpyz(&mut g.clients[client].pers.netname, c"scoreboard");
         }
     }
 
-    if (*client).pers.connected == CON_CONNECTED {
-        if strcmp(oldname.as_ptr(), (*client).pers.netname.as_ptr()) != 0 {
+    if g.clients[client].pers.connected == CON_CONNECTED {
+        if cstr(&oldname) != cstr(&g.clients[client].pers.netname) {
             trap_SendServerCommand(
                 -1,
-                cs(va!(c!("print \"%s^7 renamed to %s\n\""), oldname.as_ptr(), (*client).pers.netname.as_ptr())),
+                &va!(c"print \"%s^7 renamed to %s\n\"", oldname, g.clients[client].pers.netname),
             );
         }
     }
@@ -740,56 +725,48 @@ pub unsafe fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
     // set max health
     #[cfg(missionpack)]
     {
-        if (*client).ps.powerups[PW_GUARD as usize] != 0 {
-            (*client).pers.maxHealth = 200;
+        if g.clients[client].ps.powerups[PW_GUARD as usize] != 0 {
+            g.clients[client].pers.maxHealth = 200;
         } else {
-            health = atoi(Info_ValueForKey(userinfo_p, c!("handicap")));
-            (*client).pers.maxHealth = health;
-            if (*client).pers.maxHealth < 1 || (*client).pers.maxHealth > 100 {
-                (*client).pers.maxHealth = 100;
+            health = atoi(&Info_ValueForKey(userinfo, c"handicap"));
+            g.clients[client].pers.maxHealth = health;
+            if g.clients[client].pers.maxHealth < 1 || g.clients[client].pers.maxHealth > 100 {
+                g.clients[client].pers.maxHealth = 100;
             }
         }
     }
     #[cfg(not(missionpack))]
     {
-        health = atoi(Info_ValueForKey(userinfo_p, c!("handicap")));
-        (*client).pers.maxHealth = health;
-        if (*client).pers.maxHealth < 1 || (*client).pers.maxHealth > 100 {
-            (*client).pers.maxHealth = 100;
+        health = atoi(&Info_ValueForKey(userinfo, c"handicap"));
+        g.clients[client].pers.maxHealth = health;
+        if g.clients[client].pers.maxHealth < 1 || g.clients[client].pers.maxHealth > 100 {
+            g.clients[client].pers.maxHealth = 100;
         }
     }
-    (*client).ps.stats[STAT_MAX_HEALTH as usize] = (*client).pers.maxHealth;
+    g.clients[client].ps.stats[STAT_MAX_HEALTH as usize] = g.clients[client].pers.maxHealth;
 
     // set model
     if g.cv.g_gametype.integer >= GT_TEAM {
-        Q_strncpyz(model.as_mut_ptr(), Info_ValueForKey(userinfo_p, c!("team_model")), size_of_val(&model) as c_int);
-        Q_strncpyz(
-            headModel.as_mut_ptr(),
-            Info_ValueForKey(userinfo_p, c!("team_headmodel")),
-            size_of_val(&headModel) as c_int,
-        );
+        Q_strncpyz(&mut model, &Info_ValueForKey(userinfo, c"team_model"));
+        Q_strncpyz(&mut headModel, &Info_ValueForKey(userinfo, c"team_headmodel"));
     } else {
-        Q_strncpyz(model.as_mut_ptr(), Info_ValueForKey(userinfo_p, c!("model")), size_of_val(&model) as c_int);
-        Q_strncpyz(
-            headModel.as_mut_ptr(),
-            Info_ValueForKey(userinfo_p, c!("headmodel")),
-            size_of_val(&headModel) as c_int,
-        );
+        Q_strncpyz(&mut model, &Info_ValueForKey(userinfo, c"model"));
+        Q_strncpyz(&mut headModel, &Info_ValueForKey(userinfo, c"headmodel"));
     }
 
     // bots set their team a few frames later
-    if g.cv.g_gametype.integer >= GT_TEAM && (*g_ent(clientNum)).r.svFlags & SVF_BOT != 0 {
-        s = Info_ValueForKey(userinfo_p, c!("team"));
-        if Q_stricmp(s, c!("red")) == 0 || Q_stricmp(s, c!("r")) == 0 {
+    if g.cv.g_gametype.integer >= GT_TEAM && g.ents[ent].r.svFlags & SVF_BOT != 0 {
+        s = Info_ValueForKey(userinfo, c"team");
+        if Q_stricmp(&s, c"red") == 0 || Q_stricmp(&s, c"r") == 0 {
             team = TEAM_RED;
-        } else if Q_stricmp(s, c!("blue")) == 0 || Q_stricmp(s, c!("b")) == 0 {
+        } else if Q_stricmp(&s, c"blue") == 0 || Q_stricmp(&s, c"b") == 0 {
             team = TEAM_BLUE;
         } else {
             // pick the team with the least number of players
             team = PickTeam(clientNum, g);
         }
     } else {
-        team = (*client).sess.sessionTeam;
+        team = g.clients[client].sess.sessionTeam;
     }
 
     /*	NOTE: all client side now
@@ -816,24 +793,24 @@ pub unsafe fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
     #[cfg(missionpack)]
     {
         if g.cv.g_gametype.integer >= GT_TEAM {
-            (*client).pers.teamInfo = qtrue;
+            g.clients[client].pers.teamInfo = qtrue;
         } else {
-            s = Info_ValueForKey(userinfo_p, c!("teamoverlay"));
-            if *s == 0 || atoi(s) != 0 {
-                (*client).pers.teamInfo = qtrue;
+            s = Info_ValueForKey(userinfo, c"teamoverlay");
+            if s.as_bytes().is_empty() || atoi(&s) != 0 {
+                g.clients[client].pers.teamInfo = qtrue;
             } else {
-                (*client).pers.teamInfo = qfalse;
+                g.clients[client].pers.teamInfo = qfalse;
             }
         }
     }
     #[cfg(not(missionpack))]
     {
         // teamInfo
-        s = Info_ValueForKey(userinfo_p, c!("teamoverlay"));
-        if *s == 0 || atoi(s) != 0 {
-            (*client).pers.teamInfo = qtrue;
+        s = Info_ValueForKey(userinfo, c"teamoverlay");
+        if s.as_bytes().is_empty() || atoi(&s) != 0 {
+            g.clients[client].pers.teamInfo = qtrue;
         } else {
-            (*client).pers.teamInfo = qfalse;
+            g.clients[client].pers.teamInfo = qfalse;
         }
     }
     /*
@@ -847,58 +824,59 @@ pub unsafe fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
     */
 
     // team task (0 = none, 1 = offence, 2 = defence)
-    teamTask = atoi(Info_ValueForKey(userinfo_p, c!("teamtask")));
+    teamTask = atoi(&Info_ValueForKey(userinfo, c"teamtask"));
     // team Leader (1 = leader, 0 is normal player)
-    teamLeader = (*client).sess.teamLeader as c_int;
+    teamLeader = g.clients[client].sess.teamLeader as c_int;
 
     // colors
-    strcpy(c1.as_mut_ptr(), Info_ValueForKey(userinfo_p, c!("color1")));
-    strcpy(c2.as_mut_ptr(), Info_ValueForKey(userinfo_p, c!("color2")));
+    let c1 = Info_ValueForKey(userinfo, c"color1");
+    let c2 = Info_ValueForKey(userinfo, c"color2");
 
-    strcpy(redTeam.as_mut_ptr(), Info_ValueForKey(userinfo_p, c!("g_redteam")));
-    strcpy(blueTeam.as_mut_ptr(), Info_ValueForKey(userinfo_p, c!("g_blueteam")));
+    let redTeam = Info_ValueForKey(userinfo, c"g_redteam");
+    let blueTeam = Info_ValueForKey(userinfo, c"g_blueteam");
 
     // send over a subset of the userinfo keys so other clients can
     // print scoreboards, display models, and play custom sounds
-    if (*ent).r.svFlags & SVF_BOT != 0 {
+    let cl = &g.clients[client];
+    if g.ents[ent].r.svFlags & SVF_BOT != 0 {
         s = va!(
-            c!("n\\%s\\t\\%i\\model\\%s\\hmodel\\%s\\c1\\%s\\c2\\%s\\hc\\%i\\w\\%i\\l\\%i\\skill\\%s\\tt\\%d\\tl\\%d"),
-            (*client).pers.netname.as_ptr(),
+            c"n\\%s\\t\\%i\\model\\%s\\hmodel\\%s\\c1\\%s\\c2\\%s\\hc\\%i\\w\\%i\\l\\%i\\skill\\%s\\tt\\%d\\tl\\%d",
+            cl.pers.netname,
             team,
-            model.as_ptr(),
-            headModel.as_ptr(),
-            c1.as_ptr(),
-            c2.as_ptr(),
-            (*client).pers.maxHealth,
-            (*client).sess.wins,
-            (*client).sess.losses,
-            Info_ValueForKey(userinfo_p, c!("skill")),
+            model,
+            headModel,
+            c1,
+            c2,
+            cl.pers.maxHealth,
+            cl.sess.wins,
+            cl.sess.losses,
+            Info_ValueForKey(userinfo, c"skill"),
             teamTask,
             teamLeader,
         );
     } else {
         s = va!(
-            c!("n\\%s\\t\\%i\\model\\%s\\hmodel\\%s\\g_redteam\\%s\\g_blueteam\\%s\\c1\\%s\\c2\\%s\\hc\\%i\\w\\%i\\l\\%i\\tt\\%d\\tl\\%d"),
-            (*client).pers.netname.as_ptr(),
-            (*client).sess.sessionTeam,
-            model.as_ptr(),
-            headModel.as_ptr(),
-            redTeam.as_ptr(),
-            blueTeam.as_ptr(),
-            c1.as_ptr(),
-            c2.as_ptr(),
-            (*client).pers.maxHealth,
-            (*client).sess.wins,
-            (*client).sess.losses,
+            c"n\\%s\\t\\%i\\model\\%s\\hmodel\\%s\\g_redteam\\%s\\g_blueteam\\%s\\c1\\%s\\c2\\%s\\hc\\%i\\w\\%i\\l\\%i\\tt\\%d\\tl\\%d",
+            cl.pers.netname,
+            cl.sess.sessionTeam,
+            model,
+            headModel,
+            redTeam,
+            blueTeam,
+            c1,
+            c2,
+            cl.pers.maxHealth,
+            cl.sess.wins,
+            cl.sess.losses,
             teamTask,
             teamLeader,
         );
     }
 
-    trap_SetConfigstring(CS_PLAYERS + clientNum, cs(s));
+    trap_SetConfigstring(CS_PLAYERS + clientNum, s.as_c_str());
 
     // this is not the userinfo, more like the configstring actually
-    g_logprintf!(g, c!("ClientUserinfoChanged: %i %s\n"), clientNum, s);
+    g_logprintf!(g, c"ClientUserinfoChanged: %i %s\n", clientNum, s);
 }
 
 /*
@@ -921,14 +899,12 @@ to the server machine, but qfalse on map changes and tournement
 restarts.
 ============
 */
-pub unsafe fn ClientConnect(clientNum: c_int, firstTime: qboolean, isBot: qboolean, g: &mut Game) -> *mut c_char {
-    let mut value: *mut c_char;
+pub fn ClientConnect(clientNum: c_int, firstTime: qboolean, isBot: qboolean, g: &mut Game) -> Option<CString> {
+    let mut value: CString;
     //	char		*areabits;
-    let client: *mut gclient_t;
     let mut userinfo: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
-    let ent: *mut gentity_t;
 
-    ent = g_ent(clientNum);
+    let ent = clientNum as usize;
 
     trap_GetUserinfo(clientNum, &mut userinfo);
 
@@ -936,60 +912,60 @@ pub unsafe fn ClientConnect(clientNum: c_int, firstTime: qboolean, isBot: qboole
     // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=500
     // recommanding PB based IP / GUID banning, the builtin system is pretty limited
     // check to see if they are on the banned IP list
-    value = Info_ValueForKey(userinfo.as_ptr(), c!("ip"));
-    if G_FilterPacket(value, g) != 0 {
-        return c!("You are banned from this server.") as *mut c_char;
+    value = Info_ValueForKey(cstr(&userinfo), c"ip");
+    if G_FilterPacket(&value, g) != 0 {
+        return Some(CString::from(c"You are banned from this server."));
     }
 
     // we don't check password for bots and local client
     // NOTE: local client <-> "ip" "localhost"
     //   this means this client is not running in our current process
-    if ((*ent).r.svFlags & SVF_BOT) == 0 && strcmp(value, c!("localhost")) != 0 {
+    if (g.ents[ent].r.svFlags & SVF_BOT) == 0 && value.as_c_str() != c"localhost" {
         // check for a password
-        value = Info_ValueForKey(userinfo.as_ptr(), c!("password"));
+        value = Info_ValueForKey(cstr(&userinfo), c"password");
         if g.cv.g_password.string[0] != 0
-            && Q_stricmp(g.cv.g_password.string.as_ptr(), c!("none")) != 0
-            && strcmp(g.cv.g_password.string.as_ptr(), value) != 0
+            && Q_stricmp(cstr(&g.cv.g_password.string), c"none") != 0
+            && cstr(&g.cv.g_password.string) != value.as_c_str()
         {
-            return c!("Invalid password") as *mut c_char;
+            return Some(CString::from(c"Invalid password"));
         }
     }
 
     // they can connect
-    (*ent).client = g.level.clients.offset(clientNum as isize);
-    client = (*ent).client;
+    let client = clientNum as usize;
+    g.ents[ent].client = EntIdx::some(client);
 
     //	areabits = client->areabits;
 
-    memset(client as *mut c_void, 0, size_of::<gclient_t>());
+    g.clients[client] = q3zero::zeroed();
 
-    (*client).pers.connected = CON_CONNECTING;
+    g.clients[client].pers.connected = CON_CONNECTING;
 
     // read or initialize the session data
     if firstTime != 0 || g.level.newSession != 0 {
-        G_InitSessionData(client, userinfo.as_mut_ptr(), g);
+        G_InitSessionData(client, cstr(&userinfo), g);
     }
     G_ReadSessionData(client, g);
 
     if isBot != 0 {
-        (*ent).r.svFlags |= SVF_BOT;
-        (*ent).inuse = qtrue;
+        g.ents[ent].r.svFlags |= SVF_BOT;
+        g.ents[ent].inuse = qtrue;
         if G_BotConnect(clientNum, (firstTime == 0) as qboolean, g) == 0 {
-            return c!("BotConnectfailed") as *mut c_char;
+            return Some(CString::from(c"BotConnectfailed"));
         }
     }
 
     // get and distribute relevent paramters
-    g_logprintf!(g, c!("ClientConnect: %i\n"), clientNum);
+    g_logprintf!(g, c"ClientConnect: %i\n", clientNum);
     ClientUserinfoChanged(clientNum, g);
 
     // don't do the "xxx connected" messages if they were caried over from previous level
     if firstTime != 0 {
-        trap_SendServerCommand(-1, cs(va!(c!("print \"%s^7 connected\n\""), (*client).pers.netname.as_ptr())));
+        trap_SendServerCommand(-1, &va!(c"print \"%s^7 connected\n\"", g.clients[client].pers.netname));
     }
 
-    if g.cv.g_gametype.integer >= GT_TEAM && (*client).sess.sessionTeam != TEAM_SPECTATOR {
-        BroadcastTeamChange(client, -1);
+    if g.cv.g_gametype.integer >= GT_TEAM && g.clients[client].sess.sessionTeam != TEAM_SPECTATOR {
+        BroadcastTeamChange(client, -1, g);
     }
 
     // count current clients and rank for scoreboard
@@ -1000,7 +976,7 @@ pub unsafe fn ClientConnect(clientNum: c_int, firstTime: qboolean, isBot: qboole
     //	if ( !client->areabits )
     //		client->areabits = G_Alloc( (trap_AAS_PointReachabilityAreaIndex( NULL ) + 7) / 8 );
 
-    null_mut()
+    None
 }
 
 /*
@@ -1012,53 +988,49 @@ to be placed into the level.  This will happen every level load,
 and on transition between teams, but doesn't happen on respawns
 ============
 */
-pub unsafe fn ClientBegin(clientNum: c_int, g: &mut Game) {
-    let ent: *mut gentity_t;
-    let client: *mut gclient_t;
-    let tent: *mut gentity_t;
+pub fn ClientBegin(clientNum: c_int, g: &mut Game) {
     let flags: c_int;
 
-    ent = g_ent(clientNum);
+    let ent = clientNum as usize;
 
-    client = g.level.clients.offset(clientNum as isize);
+    let client = clientNum as usize;
 
-    if (*ent).r.linked != 0 {
-        trap_UnlinkEntity(&mut *ent);
+    if g.ents[ent].r.linked != 0 {
+        trap_UnlinkEntity(&mut g.ents[ent]);
     }
-    G_InitGentity(ent);
-    (*ent).touch = None;
-    (*ent).pain = None;
-    (*ent).client = client;
+    G_InitGentity(ent, g);
+    g.ents[ent].touch = None;
+    g.ents[ent].pain = None;
+    g.ents[ent].client = EntIdx::some(client);
 
-    (*client).pers.connected = CON_CONNECTED;
-    (*client).pers.enterTime = g.level.time;
-    (*client).pers.teamState.state = TEAM_BEGIN;
+    g.clients[client].pers.connected = CON_CONNECTED;
+    g.clients[client].pers.enterTime = g.level.time;
+    g.clients[client].pers.teamState.state = TEAM_BEGIN;
 
     // save eflags around this, because changing teams will
     // cause this to happen with a valid entity, and we
     // want to make sure the teleport bit is set right
     // so the viewpoint doesn't interpolate through the
     // world to the new position
-    flags = (*client).ps.eFlags;
-    memset(addr_of_mut!((*client).ps) as *mut c_void, 0, size_of::<playerState_t>());
-    (*client).ps.eFlags = flags;
+    flags = g.clients[client].ps.eFlags;
+    let cleared: gclient_t = q3zero::zeroed();
+    g.clients[client].ps = cleared.ps;
+    g.clients[client].ps.eFlags = flags;
 
     // locate ent at a spawn point
     ClientSpawn(ent, g);
 
-    if (*client).sess.sessionTeam != TEAM_SPECTATOR {
+    if g.clients[client].sess.sessionTeam != TEAM_SPECTATOR {
         // send event
-        tent = G_TempEntity((*(*ent).client).ps.origin.as_mut_ptr(), EV_PLAYER_TELEPORT_IN, g);
-        (*tent).s.clientNum = (*ent).s.clientNum;
+        let origin = g.clients[client].ps.origin;
+        let tent = G_TempEntity(&origin, EV_PLAYER_TELEPORT_IN, g);
+        g.ents[tent].s.clientNum = g.ents[ent].s.clientNum;
 
         if g.cv.g_gametype.integer != GT_TOURNAMENT {
-            trap_SendServerCommand(
-                -1,
-                cs(va!(c!("print \"%s^7 entered the game\n\""), (*client).pers.netname.as_ptr())),
-            );
+            trap_SendServerCommand(-1, &va!(c"print \"%s^7 entered the game\n\"", g.clients[client].pers.netname));
         }
     }
-    g_logprintf!(g, c!("ClientBegin: %i\n"), clientNum);
+    g_logprintf!(g, c"ClientBegin: %i\n", clientNum);
 
     // count current clients and rank for scoreboard
     CalculateRanks(g);
@@ -1073,16 +1045,15 @@ after the first ClientBegin, and after each respawn
 Initializes all non-persistant parts of playerState
 ============
 */
-pub unsafe fn ClientSpawn(ent: *mut gentity_t, g: &mut Game) {
+pub fn ClientSpawn(ent: EntNum, g: &mut Game) {
     let index: c_int;
     let mut spawn_origin: vec3_t = [0.0; 3];
     let mut spawn_angles: vec3_t = [0.0; 3];
-    let client: *mut gclient_t;
     let mut i: c_int;
     let saved: clientPersistant_t;
     let savedSess: clientSession_t;
     let mut persistant: [c_int; MAX_PERSISTANT as usize] = [0; MAX_PERSISTANT as usize];
-    let mut spawnPoint: *mut gentity_t;
+    let spawnPoint: Option<EntNum>;
     let mut flags: c_int;
     let savedPing: c_int;
     //	char	*savedAreaBits;
@@ -1091,186 +1062,182 @@ pub unsafe fn ClientSpawn(ent: *mut gentity_t, g: &mut Game) {
     let eventSequence: c_int;
     let mut userinfo: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
 
-    index = ent_num(ent);
-    client = (*ent).client;
+    index = ent as c_int;
+    let client = g.ents[ent].client.n();
 
     // find a spawn point
     // do it before setting health back up, so farthest
     // ranging doesn't count this client
-    if (*client).sess.sessionTeam == TEAM_SPECTATOR {
-        spawnPoint = SelectSpectatorSpawnPoint(spawn_origin.as_mut_ptr(), spawn_angles.as_mut_ptr(), g);
+    if g.clients[client].sess.sessionTeam == TEAM_SPECTATOR {
+        spawnPoint = SelectSpectatorSpawnPoint(&mut spawn_origin, &mut spawn_angles, g);
     } else if g.cv.g_gametype.integer >= GT_CTF {
         // all base oriented team games use the CTF spawn points
-        spawnPoint = SelectCTFSpawnPoint(
-            (*client).sess.sessionTeam,
-            (*client).pers.teamState.state,
-            spawn_origin.as_mut_ptr(),
-            spawn_angles.as_mut_ptr(),
-            g,
-        );
+        let (team, state) = (g.clients[client].sess.sessionTeam, g.clients[client].pers.teamState.state);
+        spawnPoint = SelectCTFSpawnPoint(team, state, &mut spawn_origin, &mut spawn_angles, g);
     } else {
         loop {
+            let sp: EntNum;
             // the first spawn should be at a good looking spot
-            if (*client).pers.initialSpawn == 0 && (*client).pers.localClient != 0 {
-                (*client).pers.initialSpawn = qtrue;
-                spawnPoint = SelectInitialSpawnPoint(spawn_origin.as_mut_ptr(), spawn_angles.as_mut_ptr(), g);
+            if g.clients[client].pers.initialSpawn == 0 && g.clients[client].pers.localClient != 0 {
+                g.clients[client].pers.initialSpawn = qtrue;
+                sp = SelectInitialSpawnPoint(&mut spawn_origin, &mut spawn_angles, g);
             } else {
                 // don't spawn near existing origin if possible
-                spawnPoint = SelectSpawnPoint(
-                    (*client).ps.origin.as_mut_ptr(),
-                    spawn_origin.as_mut_ptr(),
-                    spawn_angles.as_mut_ptr(),
-                    g,
-                );
+                let porigin = g.clients[client].ps.origin;
+                sp = SelectSpawnPoint(&porigin, &mut spawn_origin, &mut spawn_angles, g);
             }
 
             // Tim needs to prevent bots from spawning at the initial point
             // on q3dm0...
-            if ((*spawnPoint).flags & FL_NO_BOTS) != 0 && ((*ent).r.svFlags & SVF_BOT) != 0 {
+            if (g.ents[sp].flags & FL_NO_BOTS) != 0 && (g.ents[ent].r.svFlags & SVF_BOT) != 0 {
                 continue; // try again
             }
             // just to be symetric, we have a nohumans option...
-            if ((*spawnPoint).flags & FL_NO_HUMANS) != 0 && ((*ent).r.svFlags & SVF_BOT) == 0 {
+            if (g.ents[sp].flags & FL_NO_HUMANS) != 0 && (g.ents[ent].r.svFlags & SVF_BOT) == 0 {
                 continue; // try again
             }
 
+            spawnPoint = Some(sp);
             break;
         }
     }
-    (*client).pers.teamState.state = TEAM_ACTIVE;
+    g.clients[client].pers.teamState.state = TEAM_ACTIVE;
 
     // always clear the kamikaze flag
-    (*ent).s.eFlags &= !EF_KAMIKAZE;
+    g.ents[ent].s.eFlags &= !EF_KAMIKAZE;
 
     // toggle the teleport bit so the client knows to not lerp
     // and never clear the voted flag
-    flags = (*(*ent).client).ps.eFlags & (EF_TELEPORT_BIT | EF_VOTED | EF_TEAMVOTED);
+    flags = g.clients[client].ps.eFlags & (EF_TELEPORT_BIT | EF_VOTED | EF_TEAMVOTED);
     flags ^= EF_TELEPORT_BIT;
 
     // clear everything but the persistant data
 
-    saved = (*client).pers;
-    savedSess = (*client).sess;
-    savedPing = (*client).ps.ping;
+    saved = g.clients[client].pers;
+    savedSess = g.clients[client].sess;
+    savedPing = g.clients[client].ps.ping;
     //	savedAreaBits = client->areabits;
-    accuracy_hits = (*client).accuracy_hits;
-    accuracy_shots = (*client).accuracy_shots;
+    accuracy_hits = g.clients[client].accuracy_hits;
+    accuracy_shots = g.clients[client].accuracy_shots;
     i = 0;
     while i < MAX_PERSISTANT {
-        persistant[i as usize] = (*client).ps.persistant[i as usize];
+        persistant[i as usize] = g.clients[client].ps.persistant[i as usize];
         i += 1;
     }
-    eventSequence = (*client).ps.eventSequence;
+    eventSequence = g.clients[client].ps.eventSequence;
 
-    memset(client as *mut c_void, 0, size_of::<gclient_t>()); // bk FIXME: Com_Memset?
+    g.clients[client] = q3zero::zeroed(); // bk FIXME: Com_Memset?
 
-    (*client).pers = saved;
-    (*client).sess = savedSess;
-    (*client).ps.ping = savedPing;
+    g.clients[client].pers = saved;
+    g.clients[client].sess = savedSess;
+    g.clients[client].ps.ping = savedPing;
     //	client->areabits = savedAreaBits;
-    (*client).accuracy_hits = accuracy_hits;
-    (*client).accuracy_shots = accuracy_shots;
-    (*client).lastkilled_client = -1;
+    g.clients[client].accuracy_hits = accuracy_hits;
+    g.clients[client].accuracy_shots = accuracy_shots;
+    g.clients[client].lastkilled_client = -1;
 
     i = 0;
     while i < MAX_PERSISTANT {
-        (*client).ps.persistant[i as usize] = persistant[i as usize];
+        g.clients[client].ps.persistant[i as usize] = persistant[i as usize];
         i += 1;
     }
-    (*client).ps.eventSequence = eventSequence;
+    g.clients[client].ps.eventSequence = eventSequence;
     // increment the spawncount so the client will detect the respawn
-    (*client).ps.persistant[PERS_SPAWN_COUNT as usize] =
-        (*client).ps.persistant[PERS_SPAWN_COUNT as usize].wrapping_add(1);
-    (*client).ps.persistant[PERS_TEAM as usize] = (*client).sess.sessionTeam;
+    g.clients[client].ps.persistant[PERS_SPAWN_COUNT as usize] =
+        g.clients[client].ps.persistant[PERS_SPAWN_COUNT as usize].wrapping_add(1);
+    g.clients[client].ps.persistant[PERS_TEAM as usize] = g.clients[client].sess.sessionTeam;
 
-    (*client).airOutTime = g.level.time.wrapping_add(12000);
+    g.clients[client].airOutTime = g.level.time.wrapping_add(12000);
 
     trap_GetUserinfo(index, &mut userinfo);
     // set max health
-    (*client).pers.maxHealth = atoi(Info_ValueForKey(userinfo.as_ptr(), c!("handicap")));
-    if (*client).pers.maxHealth < 1 || (*client).pers.maxHealth > 100 {
-        (*client).pers.maxHealth = 100;
+    g.clients[client].pers.maxHealth = atoi(&Info_ValueForKey(cstr(&userinfo), c"handicap"));
+    if g.clients[client].pers.maxHealth < 1 || g.clients[client].pers.maxHealth > 100 {
+        g.clients[client].pers.maxHealth = 100;
     }
     // clear entity values
-    (*client).ps.stats[STAT_MAX_HEALTH as usize] = (*client).pers.maxHealth;
-    (*client).ps.eFlags = flags;
+    g.clients[client].ps.stats[STAT_MAX_HEALTH as usize] = g.clients[client].pers.maxHealth;
+    g.clients[client].ps.eFlags = flags;
 
-    (*ent).s.groundEntityNum = ENTITYNUM_NONE;
-    (*ent).client = g.level.clients.offset(index as isize);
-    (*ent).takedamage = qtrue;
-    (*ent).inuse = qtrue;
-    (*ent).classname = c!("player") as *mut c_char;
-    (*ent).r.contents = CONTENTS_BODY;
-    (*ent).clipmask = MASK_PLAYERSOLID;
-    (*ent).die = Some(player_die);
-    (*ent).waterlevel = 0;
-    (*ent).watertype = 0;
-    (*ent).flags = 0;
+    g.ents[ent].s.groundEntityNum = ENTITYNUM_NONE;
+    g.ents[ent].client = EntIdx::some(index as usize);
+    g.ents[ent].takedamage = qtrue;
+    g.ents[ent].inuse = qtrue;
+    g.ents[ent].classname = Some(c"player");
+    g.ents[ent].r.contents = CONTENTS_BODY;
+    g.ents[ent].clipmask = MASK_PLAYERSOLID;
+    g.ents[ent].die = Some(player_die);
+    g.ents[ent].waterlevel = 0;
+    g.ents[ent].watertype = 0;
+    g.ents[ent].flags = 0;
 
-    VectorCopy(addr_of!(playerMins) as *const vec_t, (*ent).r.mins.as_mut_ptr());
-    VectorCopy(addr_of!(playerMaxs) as *const vec_t, (*ent).r.maxs.as_mut_ptr());
+    VectorCopy(&playerMins, &mut g.ents[ent].r.mins);
+    VectorCopy(&playerMaxs, &mut g.ents[ent].r.maxs);
 
-    (*client).ps.clientNum = index;
+    g.clients[client].ps.clientNum = index;
 
-    (*client).ps.stats[STAT_WEAPONS as usize] = 1 << WP_MACHINEGUN;
+    g.clients[client].ps.stats[STAT_WEAPONS as usize] = 1 << WP_MACHINEGUN;
     if g.cv.g_gametype.integer == GT_TEAM {
-        (*client).ps.ammo[WP_MACHINEGUN as usize] = 50;
+        g.clients[client].ps.ammo[WP_MACHINEGUN as usize] = 50;
     } else {
-        (*client).ps.ammo[WP_MACHINEGUN as usize] = 100;
+        g.clients[client].ps.ammo[WP_MACHINEGUN as usize] = 100;
     }
 
-    (*client).ps.stats[STAT_WEAPONS as usize] |= 1 << WP_GAUNTLET;
-    (*client).ps.ammo[WP_GAUNTLET as usize] = -1;
-    (*client).ps.ammo[WP_GRAPPLING_HOOK as usize] = -1;
+    g.clients[client].ps.stats[STAT_WEAPONS as usize] |= 1 << WP_GAUNTLET;
+    g.clients[client].ps.ammo[WP_GAUNTLET as usize] = -1;
+    g.clients[client].ps.ammo[WP_GRAPPLING_HOOK as usize] = -1;
 
     // health will count down towards max_health
-    (*client).ps.stats[STAT_HEALTH as usize] = (*client).ps.stats[STAT_MAX_HEALTH as usize].wrapping_add(25);
-    (*ent).health = (*client).ps.stats[STAT_HEALTH as usize];
+    g.clients[client].ps.stats[STAT_HEALTH as usize] =
+        g.clients[client].ps.stats[STAT_MAX_HEALTH as usize].wrapping_add(25);
+    g.ents[ent].health = g.clients[client].ps.stats[STAT_HEALTH as usize];
 
-    G_SetOrigin(ent, spawn_origin.as_mut_ptr());
-    VectorCopy(spawn_origin.as_ptr(), (*client).ps.origin.as_mut_ptr());
+    G_SetOrigin(ent, &spawn_origin, g);
+    VectorCopy(&spawn_origin, &mut g.clients[client].ps.origin);
 
     // the respawned flag will be cleared after the attack and jump keys come up
-    (*client).ps.pm_flags |= PMF_RESPAWNED;
+    g.clients[client].ps.pm_flags |= PMF_RESPAWNED;
 
-    (*(*ent).client).pers.cmd = trap_GetUsercmd(client.offset_from(g.level.clients) as c_int);
-    SetClientViewAngle(ent, spawn_angles.as_mut_ptr());
+    g.clients[client].pers.cmd = trap_GetUsercmd(client as c_int);
+    SetClientViewAngle(ent, &spawn_angles, g);
 
-    if (*(*ent).client).sess.sessionTeam == TEAM_SPECTATOR {
+    if g.clients[client].sess.sessionTeam == TEAM_SPECTATOR {
     } else {
         G_KillBox(ent, g);
-        trap_LinkEntity(&mut *ent);
+        trap_LinkEntity(&mut g.ents[ent]);
 
         // force the base weapon up
-        (*client).ps.weapon = WP_MACHINEGUN;
-        (*client).ps.weaponstate = WEAPON_READY;
+        g.clients[client].ps.weapon = WP_MACHINEGUN;
+        g.clients[client].ps.weaponstate = WEAPON_READY;
     }
 
     // don't allow full run speed for a bit
-    (*client).ps.pm_flags |= PMF_TIME_KNOCKBACK;
-    (*client).ps.pm_time = 100;
+    g.clients[client].ps.pm_flags |= PMF_TIME_KNOCKBACK;
+    g.clients[client].ps.pm_time = 100;
 
-    (*client).respawnTime = g.level.time;
-    (*client).inactivityTime = g.level.time.wrapping_add(g.cv.g_inactivity.integer.wrapping_mul(1000));
-    (*client).latched_buttons = 0;
+    g.clients[client].respawnTime = g.level.time;
+    g.clients[client].inactivityTime = g.level.time.wrapping_add(g.cv.g_inactivity.integer.wrapping_mul(1000));
+    g.clients[client].latched_buttons = 0;
 
     // set default animations
-    (*client).ps.torsoAnim = TORSO_STAND;
-    (*client).ps.legsAnim = LEGS_IDLE;
+    g.clients[client].ps.torsoAnim = TORSO_STAND;
+    g.clients[client].ps.legsAnim = LEGS_IDLE;
 
     if g.level.intermissiontime != 0 {
         MoveClientToIntermission(ent, g);
     } else {
         // fire the targets of the spawn point
-        G_UseTargets(spawnPoint, ent, g);
+        if let Some(spawnPoint) = spawnPoint {
+            G_UseTargets(spawnPoint, Some(ent), g);
+        }
 
         // select the highest weapon number available, after any
         // spawn given items have fired
-        (*client).ps.weapon = 1;
+        g.clients[client].ps.weapon = 1;
         i = WP_NUM_WEAPONS - 1;
         while i > 0 {
-            if (*client).ps.stats[STAT_WEAPONS as usize] & (1 << i) != 0 {
-                (*client).ps.weapon = i;
+            if g.clients[client].ps.stats[STAT_WEAPONS as usize] & (1 << i) != 0 {
+                g.clients[client].ps.weapon = i;
                 break;
             }
             i -= 1;
@@ -1279,22 +1246,23 @@ pub unsafe fn ClientSpawn(ent: *mut gentity_t, g: &mut Game) {
 
     // run a client frame to drop exactly to the floor,
     // initialize animations and other things
-    (*client).ps.commandTime = g.level.time.wrapping_sub(100);
-    (*(*ent).client).pers.cmd.serverTime = g.level.time;
-    ClientThink(ent_num(ent), g);
+    g.clients[client].ps.commandTime = g.level.time.wrapping_sub(100);
+    g.clients[client].pers.cmd.serverTime = g.level.time;
+    ClientThink(ent as c_int, g);
 
     // positively link the client, even if the command times are weird
-    if (*(*ent).client).sess.sessionTeam != TEAM_SPECTATOR {
-        BG_PlayerStateToEntityState(&mut (*client).ps, &mut (*ent).s, qtrue);
-        VectorCopy((*(*ent).client).ps.origin.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
-        trap_LinkEntity(&mut *ent);
+    if g.clients[client].sess.sessionTeam != TEAM_SPECTATOR {
+        BG_PlayerStateToEntityState(&mut g.clients[client].ps, &mut g.ents[ent].s, true);
+        let origin = g.clients[client].ps.origin;
+        VectorCopy(&origin, &mut g.ents[ent].r.currentOrigin);
+        trap_LinkEntity(&mut g.ents[ent]);
     }
 
     // run the presend to set anything else
     ClientEndFrame(ent, g);
 
     // clear entity state values
-    BG_PlayerStateToEntityState(&mut (*client).ps, &mut (*ent).s, qtrue);
+    BG_PlayerStateToEntityState(&mut g.clients[client].ps, &mut g.ents[ent].s, true);
 }
 
 /*
@@ -1309,51 +1277,50 @@ call trap_DropClient(), which will call this and do
 server system housekeeping.
 ============
 */
-pub unsafe fn ClientDisconnect(clientNum: c_int, g: &mut Game) {
-    let ent: *mut gentity_t;
-    let tent: *mut gentity_t;
+pub fn ClientDisconnect(clientNum: c_int, g: &mut Game) {
     let mut i: c_int;
 
     // cleanup if we are kicking a bot that
     // hasn't spawned yet
     G_RemoveQueuedBotBegin(clientNum, g);
 
-    ent = g_ent(clientNum);
-    if (*ent).client.is_null() {
+    let ent = clientNum as usize;
+    let Some(client) = g.ents[ent].client.get() else {
         return;
-    }
+    };
 
     // stop any following clients
     i = 0;
     while i < g.level.maxclients {
-        let cl = g.level.clients.offset(i as isize);
-        if (*cl).sess.sessionTeam == TEAM_SPECTATOR
-            && (*cl).sess.spectatorState == SPECTATOR_FOLLOW
-            && (*cl).sess.spectatorClient == clientNum
+        let cl = &g.clients[i as usize];
+        if cl.sess.sessionTeam == TEAM_SPECTATOR
+            && cl.sess.spectatorState == SPECTATOR_FOLLOW
+            && cl.sess.spectatorClient == clientNum
         {
-            StopFollowing(g_ent(i));
+            StopFollowing(i as usize, g);
         }
         i += 1;
     }
 
     // send effect if they were completely connected
-    if (*(*ent).client).pers.connected == CON_CONNECTED && (*(*ent).client).sess.sessionTeam != TEAM_SPECTATOR {
-        tent = G_TempEntity((*(*ent).client).ps.origin.as_mut_ptr(), EV_PLAYER_TELEPORT_OUT, g);
-        (*tent).s.clientNum = (*ent).s.clientNum;
+    if g.clients[client].pers.connected == CON_CONNECTED && g.clients[client].sess.sessionTeam != TEAM_SPECTATOR {
+        let origin = g.clients[client].ps.origin;
+        let tent = G_TempEntity(&origin, EV_PLAYER_TELEPORT_OUT, g);
+        g.ents[tent].s.clientNum = g.ents[ent].s.clientNum;
 
         // They don't get to take powerups with them!
         // Especially important for stuff like CTF flags
         TossClientItems(ent, g);
         #[cfg(missionpack)]
         {
-            TossClientPersistantPowerups(ent);
+            TossClientPersistantPowerups(ent, g);
             if g.cv.g_gametype.integer == GT_HARVESTER {
                 TossClientCubes(ent, g);
             }
         }
     }
 
-    g_logprintf!(g, c!("ClientDisconnect: %i\n"), clientNum);
+    g_logprintf!(g, c"ClientDisconnect: %i\n", clientNum);
 
     // if we are playing in tourney mode and losing, give a win to the other player
     if (g.cv.g_gametype.integer == GT_TOURNAMENT)
@@ -1361,24 +1328,24 @@ pub unsafe fn ClientDisconnect(clientNum: c_int, g: &mut Game) {
         && g.level.warmupTime == 0
         && g.level.sortedClients[1] == clientNum
     {
-        let cl = g.level.clients.offset(g.level.sortedClients[0] as isize);
-        (*cl).sess.wins = (*cl).sess.wins.wrapping_add(1);
+        let cl = g.level.sortedClients[0] as usize;
+        g.clients[cl].sess.wins = g.clients[cl].sess.wins.wrapping_add(1);
         ClientUserinfoChanged(g.level.sortedClients[0], g);
     }
 
-    trap_UnlinkEntity(&mut *ent);
-    (*ent).s.modelindex = 0;
-    (*ent).inuse = qfalse;
-    (*ent).classname = c!("disconnected") as *mut c_char;
-    (*(*ent).client).pers.connected = CON_DISCONNECTED;
-    (*(*ent).client).ps.persistant[PERS_TEAM as usize] = TEAM_FREE;
-    (*(*ent).client).sess.sessionTeam = TEAM_FREE;
+    trap_UnlinkEntity(&mut g.ents[ent]);
+    g.ents[ent].s.modelindex = 0;
+    g.ents[ent].inuse = qfalse;
+    g.ents[ent].classname = Some(c"disconnected");
+    g.clients[client].pers.connected = CON_DISCONNECTED;
+    g.clients[client].ps.persistant[PERS_TEAM as usize] = TEAM_FREE;
+    g.clients[client].sess.sessionTeam = TEAM_FREE;
 
     trap_SetConfigstring(CS_PLAYERS + clientNum, c"");
 
     CalculateRanks(g);
 
-    if (*ent).r.svFlags & SVF_BOT != 0 {
+    if g.ents[ent].r.svFlags & SVF_BOT != 0 {
         BotAIShutdownClient(clientNum, qfalse, g);
     }
 }

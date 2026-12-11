@@ -39,17 +39,21 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
+use bg_lib::ScanArg;
+use q3core::cstr_raw::cstr;
 
-/// a string literal for the `char *` arguments
-macro_rules! s {
-    ($s:literal) => {
-        c!($s) as *mut c_char
-    };
+/// `strncpy(dest, src, n)`: at most n characters of the string, then NULs up to n
+/// (no terminator when the string is n or longer)
+fn strncpy_c(dest: &mut [c_char], src: &[c_char], n: usize) {
+    let len = cstr(src).count_bytes();
+    for (i, d) in dest.iter_mut().take(n).enumerate() {
+        *d = if i < len { src[i] } else { 0 };
+    }
 }
 
 // ui/menudef.h
-const VOICECHAT_YES: *const c_char = c!("yes"); // yes, affirmative, etc.
-const VOICECHAT_TAUNT: *const c_char = c!("taunt"); // I want to taunt you
+const VOICECHAT_YES: &CStr = c"yes"; // yes, affirmative, etc.
+const VOICECHAT_TAUNT: &CStr = c"taunt"; // I want to taunt you
 
 /*
 ==================
@@ -59,18 +63,18 @@ FIXME: add stuff like "upper rocket launcher"
 "the rl near the railgun", "lower grenade launcher" etc.
 ==================
 */
-pub unsafe fn BotGetItemTeamGoal(goalname: *mut c_char, goal: *mut bot_goal_t) -> c_int {
+pub fn BotGetItemTeamGoal(goalname: &CStr, goal: &mut bot_goal_t) -> c_int {
     let mut i: c_int;
 
-    if strlen(goalname) == 0 {
+    if goalname.count_bytes() == 0 {
         return qfalse as c_int;
     }
     i = -1;
     loop {
-        i = trap_BotGetLevelItemGoal(i, cs(goalname), &mut *goal);
+        i = trap_BotGetLevelItemGoal(i, goalname, &mut *goal);
         if i > 0 {
             //do NOT defend dropped items
-            if (*goal).flags & GFL_DROPPED == 0 {
+            if goal.flags & GFL_DROPPED == 0 {
                 return qtrue as c_int;
             }
         }
@@ -86,17 +90,12 @@ pub unsafe fn BotGetItemTeamGoal(goalname: *mut c_char, goal: *mut bot_goal_t) -
 BotGetMessageTeamGoal
 ==================
 */
-pub unsafe fn BotGetMessageTeamGoal(
-    bs: *mut bot_state_t,
-    goalname: *mut c_char,
-    goal: *mut bot_goal_t,
-    g: &mut Game,
-) -> c_int {
+pub fn BotGetMessageTeamGoal(bs: usize, goalname: &CStr, goal: &mut bot_goal_t, g: &mut Game) -> c_int {
     if BotGetItemTeamGoal(goalname, goal) != 0 {
         return qtrue as c_int;
     }
 
-    let cp = BotFindWayPoint((*bs).checkpoints, goalname, g);
+    let cp = BotFindWayPoint(g.bsr(bs).checkpoints, goalname, g);
     if cp.is_some() {
         *goal = waypoint(cp, g).goal;
         return qtrue as c_int;
@@ -104,22 +103,30 @@ pub unsafe fn BotGetMessageTeamGoal(
     qfalse as c_int
 }
 
+/// BotGetMessageTeamGoal(bs, goalname, &bs->teamgoal)
+fn BotGetMessageTeamGoal_teamgoal(bs: usize, goalname: &CStr, g: &mut Game) -> c_int {
+    let mut goal = g.bsr(bs).teamgoal;
+    let r = BotGetMessageTeamGoal(bs, goalname, &mut goal, g);
+    g.bs(bs).teamgoal = goal;
+    r
+}
+
 /*
 ==================
 BotGetTime
 ==================
 */
-pub unsafe fn BotGetTime(match_: *mut bot_match_t, g: &mut Game) -> f32 {
-    let mut timematch: bot_match_t = core::mem::zeroed();
+pub fn BotGetTime(match_: &mut bot_match_t, g: &mut Game) -> f32 {
+    let mut timematch: bot_match_t = q3zero::zeroed();
     let mut timestring = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let t: f32;
 
     //if the matched string has a time
-    if (*match_).subtype & ST_TIME != 0 {
+    if match_.subtype & ST_TIME != 0 {
         //get the time string
         trap_BotMatchVariable(&mut *match_, TIME, &mut timestring);
         //match it to find out if the time is in seconds or minutes
-        if trap_BotFindMatch(cs(timestring.as_mut_ptr()), &mut timematch, MTCONTEXT_TIME as c_ulong) != 0 {
+        if trap_BotFindMatch(cstr(&timestring), &mut timematch, MTCONTEXT_TIME as c_ulong) != 0 {
             if timematch.type_ == MSG_FOREVER {
                 t = 99999999.0;
             } else if timematch.type_ == MSG_FORAWHILE {
@@ -129,9 +136,9 @@ pub unsafe fn BotGetTime(match_: *mut bot_match_t, g: &mut Game) -> f32 {
             } else {
                 trap_BotMatchVariable(&mut timematch, TIME, &mut timestring);
                 if timematch.type_ == MSG_MINUTES {
-                    t = atof(timestring.as_ptr()) * 60.0;
+                    t = atof(cstr(&timestring)) * 60.0;
                 } else if timematch.type_ == MSG_SECONDS {
-                    t = atof(timestring.as_ptr());
+                    t = atof(cstr(&timestring));
                 } else {
                     t = 0.0;
                 }
@@ -150,7 +157,7 @@ pub unsafe fn BotGetTime(match_: *mut bot_match_t, g: &mut Game) -> f32 {
 FindClientByName
 ==================
 */
-pub unsafe fn FindClientByName(name: *mut c_char, g: &mut Game) -> c_int {
+pub fn FindClientByName(name: &CStr, g: &mut Game) -> c_int {
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
 
     if g.ai.FindClientByName_maxclients == 0 {
@@ -160,8 +167,8 @@ pub unsafe fn FindClientByName(name: *mut c_char, g: &mut Game) -> c_int {
         if i >= g.ai.FindClientByName_maxclients {
             break;
         }
-        ClientName(i, buf.as_mut_ptr(), buf.len() as c_int);
-        if Q_stricmp(buf.as_ptr(), name) == 0 {
+        ClientName(i, &mut buf);
+        if Q_stricmp(cstr(&buf), name) == 0 {
             return i;
         }
     }
@@ -169,8 +176,8 @@ pub unsafe fn FindClientByName(name: *mut c_char, g: &mut Game) -> c_int {
         if i >= g.ai.FindClientByName_maxclients {
             break;
         }
-        ClientName(i, buf.as_mut_ptr(), buf.len() as c_int);
-        if !stristr(buf.as_mut_ptr(), name).is_null() {
+        ClientName(i, &mut buf);
+        if stristr(cstr(&buf), name).is_some() {
             return i;
         }
     }
@@ -182,7 +189,7 @@ pub unsafe fn FindClientByName(name: *mut c_char, g: &mut Game) -> c_int {
 FindEnemyByName
 ==================
 */
-pub unsafe fn FindEnemyByName(bs: *mut bot_state_t, name: *mut c_char, g: &mut Game) -> c_int {
+pub fn FindEnemyByName(bs: usize, name: &CStr, g: &mut Game) -> c_int {
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
 
     if g.ai.FindEnemyByName_maxclients == 0 {
@@ -195,8 +202,8 @@ pub unsafe fn FindEnemyByName(bs: *mut bot_state_t, name: *mut c_char, g: &mut G
         if BotSameTeam(bs, i, g) != 0 {
             continue;
         }
-        ClientName(i, buf.as_mut_ptr(), buf.len() as c_int);
-        if Q_stricmp(buf.as_ptr(), name) == 0 {
+        ClientName(i, &mut buf);
+        if Q_stricmp(cstr(&buf), name) == 0 {
             return i;
         }
     }
@@ -207,8 +214,8 @@ pub unsafe fn FindEnemyByName(bs: *mut bot_state_t, name: *mut c_char, g: &mut G
         if BotSameTeam(bs, i, g) != 0 {
             continue;
         }
-        ClientName(i, buf.as_mut_ptr(), buf.len() as c_int);
-        if !stristr(buf.as_mut_ptr(), name).is_null() {
+        ClientName(i, &mut buf);
+        if stristr(cstr(&buf), name).is_some() {
             return i;
         }
     }
@@ -220,7 +227,7 @@ pub unsafe fn FindEnemyByName(bs: *mut bot_state_t, name: *mut c_char, g: &mut G
 NumPlayersOnSameTeam
 ==================
 */
-pub unsafe fn NumPlayersOnSameTeam(bs: *mut bot_state_t, g: &mut Game) -> c_int {
+pub fn NumPlayersOnSameTeam(bs: usize, g: &mut Game) -> c_int {
     let mut num: c_int;
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
 
@@ -234,7 +241,7 @@ pub unsafe fn NumPlayersOnSameTeam(bs: *mut bot_state_t, g: &mut Game) -> c_int 
             break;
         }
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
-        if strlen(buf.as_ptr()) != 0 {
+        if cstr(&buf).count_bytes() != 0 {
             if BotSameTeam(bs, i + 1, g) != 0 {
                 num += 1;
             }
@@ -248,14 +255,14 @@ pub unsafe fn NumPlayersOnSameTeam(bs: *mut bot_state_t, g: &mut Game) -> c_int 
 TeamPlayIsOn
 ==================
 */
-pub unsafe fn BotGetPatrolWaypoints(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) -> c_int {
+pub fn BotGetPatrolWaypoints(bs: usize, match_: &mut bot_match_t, g: &mut Game) -> c_int {
     let mut keyarea = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut patrolflags: c_int;
     let mut wp: Idx;
     let mut newwp: Idx;
     let mut newpatrolpoints: Idx;
-    let mut keyareamatch: bot_match_t = core::mem::zeroed();
-    let mut goal: bot_goal_t = core::mem::zeroed();
+    let mut keyareamatch: bot_match_t = q3zero::zeroed();
+    let mut goal: bot_goal_t = q3zero::zeroed();
 
     newpatrolpoints = Idx::NONE;
     patrolflags = 0;
@@ -263,22 +270,22 @@ pub unsafe fn BotGetPatrolWaypoints(bs: *mut bot_state_t, match_: *mut bot_match
     trap_BotMatchVariable(&mut *match_, KEYAREA, &mut keyarea);
     //
     loop {
-        if trap_BotFindMatch(cs(keyarea.as_mut_ptr()), &mut keyareamatch, MTCONTEXT_PATROLKEYAREA as c_ulong) == 0 {
-            trap_EA_SayTeam((*bs).client, cs(s!("what do you say?")));
+        if trap_BotFindMatch(cstr(&keyarea), &mut keyareamatch, MTCONTEXT_PATROLKEYAREA as c_ulong) == 0 {
+            trap_EA_SayTeam(g.bsr(bs).client, c"what do you say?", g);
             BotFreeWaypoints(newpatrolpoints, g);
-            (*bs).patrolpoints = Idx::NONE;
+            g.bs(bs).patrolpoints = Idx::NONE;
             return qfalse as c_int;
         }
         trap_BotMatchVariable(&mut keyareamatch, KEYAREA, &mut keyarea);
-        if BotGetMessageTeamGoal(bs, keyarea.as_mut_ptr(), &mut goal, g) == 0 {
+        if BotGetMessageTeamGoal(bs, cstr(&keyarea), &mut goal, g) == 0 {
             //BotAI_BotInitialChat(bs, "cannotfind", keyarea, NULL);
             //trap_BotEnterChat(bs->cs, 0, CHAT_TEAM);
             BotFreeWaypoints(newpatrolpoints, g);
-            (*bs).patrolpoints = Idx::NONE;
+            g.bs(bs).patrolpoints = Idx::NONE;
             return qfalse as c_int;
         }
         //create a new waypoint
-        newwp = BotCreateWayPoint(keyarea.as_mut_ptr(), goal.origin.as_mut_ptr(), goal.areanum, g);
+        newwp = BotCreateWayPoint(cstr(&keyarea), &mut goal.origin, goal.areanum, g);
         if newwp.is_none() {
             break;
         }
@@ -310,16 +317,16 @@ pub unsafe fn BotGetPatrolWaypoints(bs: *mut bot_state_t, match_: *mut bot_match
     }
     //
     if newpatrolpoints.is_none() || waypoint(newpatrolpoints, g).next.is_none() {
-        trap_EA_SayTeam((*bs).client, cs(s!("I need more key points to patrol\n")));
+        trap_EA_SayTeam(g.bsr(bs).client, c"I need more key points to patrol\n", g);
         BotFreeWaypoints(newpatrolpoints, g);
         return qfalse as c_int;
     }
     //
-    BotFreeWaypoints((*bs).patrolpoints, g);
-    (*bs).patrolpoints = newpatrolpoints;
+    BotFreeWaypoints(g.bsr(bs).patrolpoints, g);
+    g.bs(bs).patrolpoints = newpatrolpoints;
     //
-    (*bs).curpatrolpoint = (*bs).patrolpoints;
-    (*bs).patrolflags = patrolflags;
+    g.bs(bs).curpatrolpoint = g.bsr(bs).patrolpoints;
+    g.bs(bs).patrolflags = patrolflags;
     //
     qtrue as c_int
 }
@@ -329,47 +336,46 @@ pub unsafe fn BotGetPatrolWaypoints(bs: *mut bot_state_t, match_: *mut bot_match
 BotAddressedToBot
 ==================
 */
-pub unsafe fn BotAddressedToBot(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) -> c_int {
+pub fn BotAddressedToBot(bs: usize, match_: &mut bot_match_t, g: &mut Game) -> c_int {
     let mut addressedto = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut name = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut botname = [0 as c_char; 128];
     let client: c_int;
-    let mut addresseematch: bot_match_t = core::mem::zeroed();
-    let am = &mut addresseematch as *mut bot_match_t;
+    let mut addresseematch: bot_match_t = q3zero::zeroed();
 
     trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
-    client = ClientOnSameTeamFromName(bs, netname.as_mut_ptr(), g);
+    client = ClientOnSameTeamFromName(bs, cstr(&netname), g);
     if client < 0 {
         return qfalse as c_int;
     }
     //if the message is addressed to someone
-    if (*match_).subtype & ST_ADDRESSED != 0 {
+    if match_.subtype & ST_ADDRESSED != 0 {
         trap_BotMatchVariable(&mut *match_, ADDRESSEE, &mut addressedto);
         //the name of this bot
-        ClientName((*bs).client, botname.as_mut_ptr(), 128);
+        ClientName(g.bsr(bs).client, &mut botname);
         //
-        while trap_BotFindMatch(cs(addressedto.as_mut_ptr()), &mut *am, MTCONTEXT_ADDRESSEE as c_ulong) != 0 {
+        while trap_BotFindMatch(cstr(&addressedto), &mut addresseematch, MTCONTEXT_ADDRESSEE as c_ulong) != 0 {
             if addresseematch.type_ == MSG_EVERYONE {
                 return qtrue as c_int;
             } else if addresseematch.type_ == MSG_MULTIPLENAMES {
-                trap_BotMatchVariable(&mut *am, TEAMMATE, &mut name);
-                if strlen(name.as_ptr()) != 0 {
-                    if !stristr(botname.as_mut_ptr(), name.as_mut_ptr()).is_null() {
+                trap_BotMatchVariable(&mut addresseematch, TEAMMATE, &mut name);
+                if cstr(&name).count_bytes() != 0 {
+                    if stristr(cstr(&botname), cstr(&name)).is_some() {
                         return qtrue as c_int;
                     }
-                    if !stristr((*bs).subteam.as_mut_ptr(), name.as_mut_ptr()).is_null() {
+                    if stristr(cstr(&g.bsr(bs).subteam), cstr(&name)).is_some() {
                         return qtrue as c_int;
                     }
                 }
-                trap_BotMatchVariable(&mut *am, MORE, &mut addressedto);
+                trap_BotMatchVariable(&mut addresseematch, MORE, &mut addressedto);
             } else {
-                trap_BotMatchVariable(&mut *am, TEAMMATE, &mut name);
-                if strlen(name.as_ptr()) != 0 {
-                    if !stristr(botname.as_mut_ptr(), name.as_mut_ptr()).is_null() {
+                trap_BotMatchVariable(&mut addresseematch, TEAMMATE, &mut name);
+                if cstr(&name).count_bytes() != 0 {
+                    if stristr(cstr(&botname), cstr(&name)).is_some() {
                         return qtrue as c_int;
                     }
-                    if !stristr((*bs).subteam.as_mut_ptr(), name.as_mut_ptr()).is_null() {
+                    if stristr(cstr(&g.bsr(bs).subteam), cstr(&name)).is_some() {
                         return qtrue as c_int;
                     }
                 }
@@ -380,11 +386,11 @@ pub unsafe fn BotAddressedToBot(bs: *mut bot_state_t, match_: *mut bot_match_t, 
         //trap_EA_Say(bs->client, buf);
         return qfalse as c_int;
     } else {
-        let mut tellmatch: bot_match_t = core::mem::zeroed();
+        let mut tellmatch: bot_match_t = q3zero::zeroed();
 
         tellmatch.type_ = 0;
         //if this message wasn't directed solely to this bot
-        if trap_BotFindMatch(cs((*match_).string.as_mut_ptr()), &mut tellmatch, MTCONTEXT_REPLYCHAT as c_ulong) == 0
+        if trap_BotFindMatch(cstr(&match_.string), &mut tellmatch, MTCONTEXT_REPLYCHAT as c_ulong) == 0
             || tellmatch.type_ != MSG_CHATTELL
         {
             //make sure not everyone reacts to this message
@@ -401,16 +407,15 @@ pub unsafe fn BotAddressedToBot(bs: *mut bot_state_t, match_: *mut bot_match_t, 
 BotMatch_HelpAccompany
 ==================
 */
-pub unsafe fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_HelpAccompany(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut client: c_int;
     let other: c_int;
     let areanum: c_int;
     let mut teammate = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut itemname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
-    let mut teammatematch: bot_match_t = core::mem::zeroed();
-    let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
-    let m = match_;
+    let mut teammatematch: bot_match_t = q3zero::zeroed();
+    let mut entinfo: aas_entityinfo_t = q3zero::zeroed();
 
     if TeamPlayIsOn(g) == 0 {
         return;
@@ -420,21 +425,21 @@ pub unsafe fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *mut bot_matc
         return;
     }
     //get the team mate name
-    trap_BotMatchVariable(&mut *m, TEAMMATE, &mut teammate);
+    trap_BotMatchVariable(&mut *match_, TEAMMATE, &mut teammate);
     //get the client to help
-    if trap_BotFindMatch(cs(teammate.as_mut_ptr()), &mut teammatematch, MTCONTEXT_TEAMMATE as c_ulong) != 0
+    if trap_BotFindMatch(cstr(&teammate), &mut teammatematch, MTCONTEXT_TEAMMATE as c_ulong) != 0
         //if someone asks for him or herself
         && teammatematch.type_ == MSG_ME
     {
         //get the netname
-        trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
-        client = ClientFromName(netname.as_mut_ptr(), g);
+        trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
+        client = ClientFromName(cstr(&netname), g);
         other = qfalse as c_int;
     } else {
         //asked for someone else
-        client = FindClientByName(teammate.as_mut_ptr(), g);
+        client = FindClientByName(cstr(&teammate), g);
         //if this is the bot self
-        if client == (*bs).client {
+        if client == g.bsr(bs).client {
             other = qfalse as c_int;
         } else if BotSameTeam(bs, client, g) == 0 {
             //FIXME: say "I don't help the enemy"
@@ -446,41 +451,41 @@ pub unsafe fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *mut bot_matc
     //if the bot doesn't know who to help (FindClientByName returned -1)
     if client < 0 {
         if other != 0 {
-            botai_initial_chat!(g, bs, s!("whois"), teammate.as_mut_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"whois", cstr(&teammate));
         } else {
-            botai_initial_chat!(g, bs, s!("whois"), netname.as_mut_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"whois", cstr(&netname));
         }
-        client = ClientFromName(netname.as_mut_ptr(), g);
-        trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
+        client = ClientFromName(cstr(&netname), g);
+        trap_BotEnterChat(g.bsr(bs).cs, client, CHAT_TELL, g);
         return;
     }
     //don't help or accompany yourself
-    if client == (*bs).client {
+    if client == g.bsr(bs).client {
         return;
     }
     //
-    (*bs).teamgoal.entitynum = -1;
+    g.bs(bs).teamgoal.entitynum = -1;
     BotEntityInfo(client, &mut entinfo);
     //if info is valid (in PVS)
     if entinfo.valid != 0 {
-        areanum = BotPointAreaNum(entinfo.origin.as_mut_ptr());
+        areanum = BotPointAreaNum(&mut entinfo.origin);
         if areanum != 0 {
             // && trap_AAS_AreaReachability(areanum)) {
-            (*bs).teamgoal.entitynum = client;
-            (*bs).teamgoal.areanum = areanum;
-            VectorCopy(entinfo.origin.as_ptr(), (*bs).teamgoal.origin.as_mut_ptr());
-            VectorSet((*bs).teamgoal.mins.as_mut_ptr(), -8.0, -8.0, -8.0);
-            VectorSet((*bs).teamgoal.maxs.as_mut_ptr(), 8.0, 8.0, 8.0);
+            g.bs(bs).teamgoal.entitynum = client;
+            g.bs(bs).teamgoal.areanum = areanum;
+            VectorCopy(&entinfo.origin, &mut g.bs(bs).teamgoal.origin);
+            VectorSet(&mut g.bs(bs).teamgoal.mins, -8.0, -8.0, -8.0);
+            VectorSet(&mut g.bs(bs).teamgoal.maxs, 8.0, 8.0, 8.0);
         }
     }
     //if no teamgoal yet
-    if (*bs).teamgoal.entitynum < 0 {
+    if g.bsr(bs).teamgoal.entitynum < 0 {
         //if near an item
-        if (*match_).subtype & ST_NEARITEM != 0 {
+        if match_.subtype & ST_NEARITEM != 0 {
             //get the match variable
-            trap_BotMatchVariable(&mut *m, ITEM, &mut itemname);
+            trap_BotMatchVariable(&mut *match_, ITEM, &mut itemname);
             //
-            if BotGetMessageTeamGoal(bs, itemname.as_mut_ptr(), &mut (*bs).teamgoal, g) == 0 {
+            if BotGetMessageTeamGoal_teamgoal(bs, cstr(&itemname), g) == 0 {
                 //BotAI_BotInitialChat(bs, "cannotfind", itemname, NULL);
                 //trap_BotEnterChat(bs->cs, bs->client, CHAT_TEAM);
                 return;
@@ -488,49 +493,49 @@ pub unsafe fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *mut bot_matc
         }
     }
     //
-    if (*bs).teamgoal.entitynum < 0 {
+    if g.bsr(bs).teamgoal.entitynum < 0 {
         if other != 0 {
-            botai_initial_chat!(g, bs, s!("whereis"), teammate.as_mut_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"whereis", cstr(&teammate));
         } else {
-            botai_initial_chat!(g, bs, s!("whereareyou"), netname.as_mut_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"whereareyou", cstr(&netname));
         }
-        client = ClientFromName(netname.as_mut_ptr(), g);
-        trap_BotEnterChat((*bs).cs, client, CHAT_TEAM);
+        client = ClientFromName(cstr(&netname), g);
+        trap_BotEnterChat(g.bsr(bs).cs, client, CHAT_TEAM, g);
         return;
     }
     //the team mate
-    (*bs).teammate = client;
+    g.bs(bs).teammate = client;
     //
-    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     //
-    client = ClientFromName(netname.as_mut_ptr(), g);
+    client = ClientFromName(cstr(&netname), g);
     //the team mate who ordered
-    (*bs).decisionmaker = client;
-    (*bs).ordered = qtrue as c_int;
-    (*bs).order_time = FloatTime(g);
+    g.bs(bs).decisionmaker = client;
+    g.bs(bs).ordered = qtrue as c_int;
+    g.bs(bs).order_time = FloatTime(g);
     //last time the team mate was assumed visible
-    (*bs).teammatevisible_time = FloatTime(g);
+    g.bs(bs).teammatevisible_time = FloatTime(g);
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
+    g.bs(bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //get the team goal time
-    (*bs).teamgoal_time = BotGetTime(match_, g);
+    g.bs(bs).teamgoal_time = BotGetTime(match_, g);
     //set the ltg type
-    if (*match_).type_ == MSG_HELP {
-        (*bs).ltgtype = LTG_TEAMHELP;
-        if (*bs).teamgoal_time == 0.0 {
-            (*bs).teamgoal_time = FloatTime(g) + TEAM_HELP_TIME as f32;
+    if match_.type_ == MSG_HELP {
+        g.bs(bs).ltgtype = LTG_TEAMHELP;
+        if g.bsr(bs).teamgoal_time == 0.0 {
+            g.bs(bs).teamgoal_time = FloatTime(g) + TEAM_HELP_TIME as f32;
         }
     } else {
-        (*bs).ltgtype = LTG_TEAMACCOMPANY;
-        if (*bs).teamgoal_time == 0.0 {
-            (*bs).teamgoal_time = FloatTime(g) + TEAM_ACCOMPANY_TIME as f32;
+        g.bs(bs).ltgtype = LTG_TEAMACCOMPANY;
+        if g.bsr(bs).teamgoal_time == 0.0 {
+            g.bs(bs).teamgoal_time = FloatTime(g) + TEAM_ACCOMPANY_TIME as f32;
         }
-        (*bs).formation_dist = (3.5 * 32.0) as f32; //3.5 meter
-        (*bs).arrive_time = 0.0;
+        g.bs(bs).formation_dist = (3.5 * 32.0) as f32; //3.5 meter
+        g.bs(bs).arrive_time = 0.0;
         //
         BotSetTeamStatus(bs, g);
         // remember last ordered task
-        BotRememberLastOrderedTask(bs);
+        BotRememberLastOrderedTask(bs, g);
     }
 }
 
@@ -539,11 +544,10 @@ pub unsafe fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *mut bot_matc
 BotMatch_DefendKeyArea
 ==================
 */
-pub unsafe fn BotMatch_DefendKeyArea(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_DefendKeyArea(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut itemname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
-    let m = match_;
 
     if TeamPlayIsOn(g) == 0 {
         return;
@@ -553,37 +557,37 @@ pub unsafe fn BotMatch_DefendKeyArea(bs: *mut bot_state_t, match_: *mut bot_matc
         return;
     }
     //get the match variable
-    trap_BotMatchVariable(&mut *m, KEYAREA, &mut itemname);
+    trap_BotMatchVariable(&mut *match_, KEYAREA, &mut itemname);
     //
-    if BotGetMessageTeamGoal(bs, itemname.as_mut_ptr(), &mut (*bs).teamgoal, g) == 0 {
+    if BotGetMessageTeamGoal_teamgoal(bs, cstr(&itemname), g) == 0 {
         //BotAI_BotInitialChat(bs, "cannotfind", itemname, NULL);
         //trap_BotEnterChat(bs->cs, bs->client, CHAT_TEAM);
         return;
     }
     //
-    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     //
-    client = ClientFromName(netname.as_mut_ptr(), g);
+    client = ClientFromName(cstr(&netname), g);
     //the team mate who ordered
-    (*bs).decisionmaker = client;
-    (*bs).ordered = qtrue as c_int;
-    (*bs).order_time = FloatTime(g);
+    g.bs(bs).decisionmaker = client;
+    g.bs(bs).ordered = qtrue as c_int;
+    g.bs(bs).order_time = FloatTime(g);
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
+    g.bs(bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //set the ltg type
-    (*bs).ltgtype = LTG_DEFENDKEYAREA;
+    g.bs(bs).ltgtype = LTG_DEFENDKEYAREA;
     //get the team goal time
-    (*bs).teamgoal_time = BotGetTime(match_, g);
+    g.bs(bs).teamgoal_time = BotGetTime(match_, g);
     //set the team goal time
-    if (*bs).teamgoal_time == 0.0 {
-        (*bs).teamgoal_time = FloatTime(g) + TEAM_DEFENDKEYAREA_TIME as f32;
+    if g.bsr(bs).teamgoal_time == 0.0 {
+        g.bs(bs).teamgoal_time = FloatTime(g) + TEAM_DEFENDKEYAREA_TIME as f32;
     }
     //away from defending
-    (*bs).defendaway_time = 0.0;
+    g.bs(bs).defendaway_time = 0.0;
     //
     BotSetTeamStatus(bs, g);
     // remember last ordered task
-    BotRememberLastOrderedTask(bs);
+    BotRememberLastOrderedTask(bs, g);
 }
 
 /*
@@ -591,11 +595,10 @@ pub unsafe fn BotMatch_DefendKeyArea(bs: *mut bot_state_t, match_: *mut bot_matc
 BotMatch_GetItem
 ==================
 */
-pub unsafe fn BotMatch_GetItem(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_GetItem(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut itemname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
-    let m = match_;
 
     if TeamPlayIsOn(g) == 0 {
         return;
@@ -605,25 +608,25 @@ pub unsafe fn BotMatch_GetItem(bs: *mut bot_state_t, match_: *mut bot_match_t, g
         return;
     }
     //get the match variable
-    trap_BotMatchVariable(&mut *m, ITEM, &mut itemname);
+    trap_BotMatchVariable(&mut *match_, ITEM, &mut itemname);
     //
-    if BotGetMessageTeamGoal(bs, itemname.as_mut_ptr(), &mut (*bs).teamgoal, g) == 0 {
+    if BotGetMessageTeamGoal_teamgoal(bs, cstr(&itemname), g) == 0 {
         //BotAI_BotInitialChat(bs, "cannotfind", itemname, NULL);
         //trap_BotEnterChat(bs->cs, bs->client, CHAT_TEAM);
         return;
     }
-    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
-    client = ClientOnSameTeamFromName(bs, netname.as_mut_ptr(), g);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
+    client = ClientOnSameTeamFromName(bs, cstr(&netname), g);
     //
-    (*bs).decisionmaker = client;
-    (*bs).ordered = qtrue as c_int;
-    (*bs).order_time = FloatTime(g);
+    g.bs(bs).decisionmaker = client;
+    g.bs(bs).ordered = qtrue as c_int;
+    g.bs(bs).order_time = FloatTime(g);
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
+    g.bs(bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //set the ltg type
-    (*bs).ltgtype = LTG_GETITEM;
+    g.bs(bs).ltgtype = LTG_GETITEM;
     //set the team goal time
-    (*bs).teamgoal_time = FloatTime(g) + TEAM_GETITEM_TIME as f32;
+    g.bs(bs).teamgoal_time = FloatTime(g) + TEAM_GETITEM_TIME as f32;
     //
     BotSetTeamStatus(bs, g);
 }
@@ -633,13 +636,12 @@ pub unsafe fn BotMatch_GetItem(bs: *mut bot_state_t, match_: *mut bot_match_t, g
 BotMatch_Camp
 ==================
 */
-pub unsafe fn BotMatch_Camp(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_Camp(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut client: c_int;
     let areanum: c_int;
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut itemname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
-    let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
-    let m = match_;
+    let mut entinfo: aas_entityinfo_t = q3zero::zeroed();
 
     if TeamPlayIsOn(g) == 0 {
         return;
@@ -649,81 +651,81 @@ pub unsafe fn BotMatch_Camp(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &
         return;
     }
     //
-    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     //asked for someone else
-    client = FindClientByName(netname.as_mut_ptr(), g);
+    client = FindClientByName(cstr(&netname), g);
     //if there's no valid client with this name
     if client < 0 {
-        botai_initial_chat!(g, bs, s!("whois"), netname.as_mut_ptr(), null_mut::<c_char>());
-        trap_BotEnterChat((*bs).cs, (*bs).client, CHAT_TEAM);
+        botai_initial_chat!(g, bs, c"whois", cstr(&netname));
+        trap_BotEnterChat(g.bsr(bs).cs, g.bsr(bs).client, CHAT_TEAM, g);
         return;
     }
     //get the match variable
-    trap_BotMatchVariable(&mut *m, KEYAREA, &mut itemname);
+    trap_BotMatchVariable(&mut *match_, KEYAREA, &mut itemname);
     //in CTF it could be the base
-    if (*match_).subtype & ST_THERE != 0 {
+    if match_.subtype & ST_THERE != 0 {
         //camp at the spot the bot is currently standing
-        (*bs).teamgoal.entitynum = (*bs).entitynum;
-        (*bs).teamgoal.areanum = (*bs).areanum;
-        VectorCopy((*bs).origin.as_ptr(), (*bs).teamgoal.origin.as_mut_ptr());
-        VectorSet((*bs).teamgoal.mins.as_mut_ptr(), -8.0, -8.0, -8.0);
-        VectorSet((*bs).teamgoal.maxs.as_mut_ptr(), 8.0, 8.0, 8.0);
-    } else if (*match_).subtype & ST_HERE != 0 {
+        g.bs(bs).teamgoal.entitynum = g.bsr(bs).entitynum;
+        g.bs(bs).teamgoal.areanum = g.bsr(bs).areanum;
+        g.bs(bs).teamgoal.origin = g.bsr(bs).origin;
+        VectorSet(&mut g.bs(bs).teamgoal.mins, -8.0, -8.0, -8.0);
+        VectorSet(&mut g.bs(bs).teamgoal.maxs, 8.0, 8.0, 8.0);
+    } else if match_.subtype & ST_HERE != 0 {
         //if this is the bot self
-        if client == (*bs).client {
+        if client == g.bsr(bs).client {
             return;
         }
         //
-        (*bs).teamgoal.entitynum = -1;
+        g.bs(bs).teamgoal.entitynum = -1;
         BotEntityInfo(client, &mut entinfo);
         //if info is valid (in PVS)
         if entinfo.valid != 0 {
-            areanum = BotPointAreaNum(entinfo.origin.as_mut_ptr());
+            areanum = BotPointAreaNum(&mut entinfo.origin);
             if areanum != 0 {
                 // && trap_AAS_AreaReachability(areanum)) {
                 //NOTE: just assume the bot knows where the person is
                 //if (BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, 360, client)) {
-                (*bs).teamgoal.entitynum = client;
-                (*bs).teamgoal.areanum = areanum;
-                VectorCopy(entinfo.origin.as_ptr(), (*bs).teamgoal.origin.as_mut_ptr());
-                VectorSet((*bs).teamgoal.mins.as_mut_ptr(), -8.0, -8.0, -8.0);
-                VectorSet((*bs).teamgoal.maxs.as_mut_ptr(), 8.0, 8.0, 8.0);
+                g.bs(bs).teamgoal.entitynum = client;
+                g.bs(bs).teamgoal.areanum = areanum;
+                VectorCopy(&entinfo.origin, &mut g.bs(bs).teamgoal.origin);
+                VectorSet(&mut g.bs(bs).teamgoal.mins, -8.0, -8.0, -8.0);
+                VectorSet(&mut g.bs(bs).teamgoal.maxs, 8.0, 8.0, 8.0);
                 //}
             }
         }
         //if the other is not visible
-        if (*bs).teamgoal.entitynum < 0 {
-            botai_initial_chat!(g, bs, s!("whereareyou"), netname.as_mut_ptr(), null_mut::<c_char>());
-            client = ClientFromName(netname.as_mut_ptr(), g);
-            trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
+        if g.bsr(bs).teamgoal.entitynum < 0 {
+            botai_initial_chat!(g, bs, c"whereareyou", cstr(&netname));
+            client = ClientFromName(cstr(&netname), g);
+            trap_BotEnterChat(g.bsr(bs).cs, client, CHAT_TELL, g);
             return;
         }
-    } else if BotGetMessageTeamGoal(bs, itemname.as_mut_ptr(), &mut (*bs).teamgoal, g) == 0 {
+    } else if BotGetMessageTeamGoal_teamgoal(bs, cstr(&itemname), g) == 0 {
         //BotAI_BotInitialChat(bs, "cannotfind", itemname, NULL);
         //client = ClientFromName(netname);
         //trap_BotEnterChat(bs->cs, client, CHAT_TELL);
         return;
     }
     //
-    (*bs).decisionmaker = client;
-    (*bs).ordered = qtrue as c_int;
-    (*bs).order_time = FloatTime(g);
+    g.bs(bs).decisionmaker = client;
+    g.bs(bs).ordered = qtrue as c_int;
+    g.bs(bs).order_time = FloatTime(g);
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
+    g.bs(bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //set the ltg type
-    (*bs).ltgtype = LTG_CAMPORDER;
+    g.bs(bs).ltgtype = LTG_CAMPORDER;
     //get the team goal time
-    (*bs).teamgoal_time = BotGetTime(match_, g);
+    g.bs(bs).teamgoal_time = BotGetTime(match_, g);
     //set the team goal time
-    if (*bs).teamgoal_time == 0.0 {
-        (*bs).teamgoal_time = FloatTime(g) + TEAM_CAMP_TIME as f32;
+    if g.bsr(bs).teamgoal_time == 0.0 {
+        g.bs(bs).teamgoal_time = FloatTime(g) + TEAM_CAMP_TIME as f32;
     }
     //not arrived yet
-    (*bs).arrive_time = 0.0;
+    g.bs(bs).arrive_time = 0.0;
     //
     BotSetTeamStatus(bs, g);
     // remember last ordered task
-    BotRememberLastOrderedTask(bs);
+    BotRememberLastOrderedTask(bs, g);
 }
 
 /*
@@ -731,7 +733,7 @@ pub unsafe fn BotMatch_Camp(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &
 BotMatch_Patrol
 ==================
 */
-pub unsafe fn BotMatch_Patrol(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_Patrol(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
 
@@ -749,25 +751,25 @@ pub unsafe fn BotMatch_Patrol(bs: *mut bot_state_t, match_: *mut bot_match_t, g:
     //
     trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     //
-    client = FindClientByName(netname.as_mut_ptr(), g);
+    client = FindClientByName(cstr(&netname), g);
     //
-    (*bs).decisionmaker = client;
-    (*bs).ordered = qtrue as c_int;
-    (*bs).order_time = FloatTime(g);
+    g.bs(bs).decisionmaker = client;
+    g.bs(bs).ordered = qtrue as c_int;
+    g.bs(bs).order_time = FloatTime(g);
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
+    g.bs(bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //set the ltg type
-    (*bs).ltgtype = LTG_PATROL;
+    g.bs(bs).ltgtype = LTG_PATROL;
     //get the team goal time
-    (*bs).teamgoal_time = BotGetTime(match_, g);
+    g.bs(bs).teamgoal_time = BotGetTime(match_, g);
     //set the team goal time if not set already
-    if (*bs).teamgoal_time == 0.0 {
-        (*bs).teamgoal_time = FloatTime(g) + TEAM_PATROL_TIME as f32;
+    if g.bsr(bs).teamgoal_time == 0.0 {
+        g.bs(bs).teamgoal_time = FloatTime(g) + TEAM_PATROL_TIME as f32;
     }
     //
     BotSetTeamStatus(bs, g);
     // remember last ordered task
-    BotRememberLastOrderedTask(bs);
+    BotRememberLastOrderedTask(bs, g);
 }
 
 /*
@@ -775,7 +777,7 @@ pub unsafe fn BotMatch_Patrol(bs: *mut bot_state_t, match_: *mut bot_match_t, g:
 BotMatch_GetFlag
 ==================
 */
-pub unsafe fn BotMatch_GetFlag(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_GetFlag(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
 
@@ -802,26 +804,26 @@ pub unsafe fn BotMatch_GetFlag(bs: *mut bot_state_t, match_: *mut bot_match_t, g
     //
     trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     //
-    client = FindClientByName(netname.as_mut_ptr(), g);
+    client = FindClientByName(cstr(&netname), g);
     //
-    (*bs).decisionmaker = client;
-    (*bs).ordered = qtrue as c_int;
-    (*bs).order_time = FloatTime(g);
+    g.bs(bs).decisionmaker = client;
+    g.bs(bs).ordered = qtrue as c_int;
+    g.bs(bs).order_time = FloatTime(g);
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
+    g.bs(bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //set the ltg type
-    (*bs).ltgtype = LTG_GETFLAG;
+    g.bs(bs).ltgtype = LTG_GETFLAG;
     //set the team goal time
-    (*bs).teamgoal_time = FloatTime(g) + CTF_GETFLAG_TIME as f32;
+    g.bs(bs).teamgoal_time = FloatTime(g) + CTF_GETFLAG_TIME as f32;
     // get an alternate route in ctf
     if g.ai.gametype == GT_CTF {
         //get an alternative route goal towards the enemy base
-        BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs), g);
+        BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs, g), g);
     }
     //
     BotSetTeamStatus(bs, g);
     // remember last ordered task
-    BotRememberLastOrderedTask(bs);
+    BotRememberLastOrderedTask(bs, g);
 }
 
 /*
@@ -830,7 +832,7 @@ BotMatch_AttackEnemyBase
 ==================
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
-pub unsafe fn BotMatch_AttackEnemyBase(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_AttackEnemyBase(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
 
@@ -855,22 +857,22 @@ pub unsafe fn BotMatch_AttackEnemyBase(bs: *mut bot_state_t, match_: *mut bot_ma
     //
     trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     //
-    client = FindClientByName(netname.as_mut_ptr(), g);
+    client = FindClientByName(cstr(&netname), g);
     //
-    (*bs).decisionmaker = client;
-    (*bs).ordered = qtrue as c_int;
-    (*bs).order_time = FloatTime(g);
+    g.bs(bs).decisionmaker = client;
+    g.bs(bs).ordered = qtrue as c_int;
+    g.bs(bs).order_time = FloatTime(g);
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
+    g.bs(bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //set the ltg type
-    (*bs).ltgtype = LTG_ATTACKENEMYBASE;
+    g.bs(bs).ltgtype = LTG_ATTACKENEMYBASE;
     //set the team goal time
-    (*bs).teamgoal_time = FloatTime(g) + TEAM_ATTACKENEMYBASE_TIME as f32;
-    (*bs).attackaway_time = 0.0;
+    g.bs(bs).teamgoal_time = FloatTime(g) + TEAM_ATTACKENEMYBASE_TIME as f32;
+    g.bs(bs).attackaway_time = 0.0;
     //
     BotSetTeamStatus(bs, g);
     // remember last ordered task
-    BotRememberLastOrderedTask(bs);
+    BotRememberLastOrderedTask(bs, g);
 }
 
 /*
@@ -879,7 +881,7 @@ BotMatch_Harvest
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe fn BotMatch_Harvest(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_Harvest(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
 
@@ -897,22 +899,22 @@ pub unsafe fn BotMatch_Harvest(bs: *mut bot_state_t, match_: *mut bot_match_t, g
     //
     trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     //
-    client = FindClientByName(netname.as_mut_ptr(), g);
+    client = FindClientByName(cstr(&netname), g);
     //
-    (*bs).decisionmaker = client;
-    (*bs).ordered = qtrue as c_int;
-    (*bs).order_time = FloatTime(g);
+    g.bs(bs).decisionmaker = client;
+    g.bs(bs).ordered = qtrue as c_int;
+    g.bs(bs).order_time = FloatTime(g);
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
+    g.bs(bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //set the ltg type
-    (*bs).ltgtype = LTG_HARVEST;
+    g.bs(bs).ltgtype = LTG_HARVEST;
     //set the team goal time
-    (*bs).teamgoal_time = FloatTime(g) + TEAM_HARVEST_TIME as f32;
-    (*bs).harvestaway_time = 0.0;
+    g.bs(bs).teamgoal_time = FloatTime(g) + TEAM_HARVEST_TIME as f32;
+    g.bs(bs).harvestaway_time = 0.0;
     //
     BotSetTeamStatus(bs, g);
     // remember last ordered task
-    BotRememberLastOrderedTask(bs);
+    BotRememberLastOrderedTask(bs, g);
 }
 
 /*
@@ -920,7 +922,7 @@ pub unsafe fn BotMatch_Harvest(bs: *mut bot_state_t, match_: *mut bot_match_t, g
 BotMatch_RushBase
 ==================
 */
-pub unsafe fn BotMatch_RushBase(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_RushBase(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
 
@@ -947,18 +949,18 @@ pub unsafe fn BotMatch_RushBase(bs: *mut bot_state_t, match_: *mut bot_match_t, 
     //
     trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     //
-    client = FindClientByName(netname.as_mut_ptr(), g);
+    client = FindClientByName(cstr(&netname), g);
     //
-    (*bs).decisionmaker = client;
-    (*bs).ordered = qtrue as c_int;
-    (*bs).order_time = FloatTime(g);
+    g.bs(bs).decisionmaker = client;
+    g.bs(bs).ordered = qtrue as c_int;
+    g.bs(bs).order_time = FloatTime(g);
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
+    g.bs(bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //set the ltg type
-    (*bs).ltgtype = LTG_RUSHBASE;
+    g.bs(bs).ltgtype = LTG_RUSHBASE;
     //set the team goal time
-    (*bs).teamgoal_time = FloatTime(g) + CTF_RUSHBASE_TIME as f32;
-    (*bs).rushbaseaway_time = 0.0;
+    g.bs(bs).teamgoal_time = FloatTime(g) + CTF_RUSHBASE_TIME as f32;
+    g.bs(bs).rushbaseaway_time = 0.0;
     //
     BotSetTeamStatus(bs, g);
 }
@@ -968,25 +970,25 @@ pub unsafe fn BotMatch_RushBase(bs: *mut bot_state_t, match_: *mut bot_match_t, 
 BotMatch_TaskPreference
 ==================
 */
-pub unsafe fn BotMatch_TaskPreference(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_TaskPreference(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
     let mut teammatename = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let teammate: c_int;
     let mut preference: c_int;
 
-    ClientName((*bs).client, netname.as_mut_ptr(), netname.len() as c_int);
-    if Q_stricmp(netname.as_ptr(), (*bs).teamleader.as_ptr()) != 0 {
+    ClientName(g.bsr(bs).client, &mut netname);
+    if Q_stricmp(cstr(&netname), cstr(&g.bsr(bs).teamleader)) != 0 {
         return;
     }
 
     trap_BotMatchVariable(&mut *match_, NETNAME, &mut teammatename);
-    teammate = ClientFromName(teammatename.as_mut_ptr(), g);
+    teammate = ClientFromName(cstr(&teammatename), g);
     if teammate < 0 {
         return;
     }
 
     preference = BotGetTeamMateTaskPreference(bs, teammate, g);
-    match (*match_).subtype {
+    match match_.subtype {
         ST_DEFENDER => {
             preference &= !TEAMTP_ATTACKER;
             preference |= TEAMTP_DEFENDER;
@@ -1002,11 +1004,11 @@ pub unsafe fn BotMatch_TaskPreference(bs: *mut bot_state_t, match_: *mut bot_mat
     }
     BotSetTeamMateTaskPreference(bs, teammate, preference, g);
     //
-    EasyClientName(teammate, teammatename.as_mut_ptr(), teammatename.len() as c_int);
-    botai_initial_chat!(g, bs, s!("keepinmind"), teammatename.as_mut_ptr(), null_mut::<c_char>());
-    trap_BotEnterChat((*bs).cs, teammate, CHAT_TELL);
-    BotVoiceChatOnly(bs, teammate, VOICECHAT_YES as *mut c_char);
-    trap_EA_Action((*bs).client, ACTION_AFFIRMATIVE);
+    EasyClientName(teammate, &mut teammatename);
+    botai_initial_chat!(g, bs, c"keepinmind", cstr(&teammatename));
+    trap_BotEnterChat(g.bsr(bs).cs, teammate, CHAT_TELL, g);
+    BotVoiceChatOnly(bs, teammate, VOICECHAT_YES, g);
+    trap_EA_Action(g.bsr(bs).client, ACTION_AFFIRMATIVE);
 }
 
 /*
@@ -1014,7 +1016,7 @@ pub unsafe fn BotMatch_TaskPreference(bs: *mut bot_state_t, match_: *mut bot_mat
 BotMatch_ReturnFlag
 ==================
 */
-pub unsafe fn BotMatch_ReturnFlag(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_ReturnFlag(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
 
@@ -1029,18 +1031,18 @@ pub unsafe fn BotMatch_ReturnFlag(bs: *mut bot_state_t, match_: *mut bot_match_t
     //
     trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     //
-    client = FindClientByName(netname.as_mut_ptr(), g);
+    client = FindClientByName(cstr(&netname), g);
     //
-    (*bs).decisionmaker = client;
-    (*bs).ordered = qtrue as c_int;
-    (*bs).order_time = FloatTime(g);
+    g.bs(bs).decisionmaker = client;
+    g.bs(bs).ordered = qtrue as c_int;
+    g.bs(bs).order_time = FloatTime(g);
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
+    g.bs(bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //set the ltg type
-    (*bs).ltgtype = LTG_RETURNFLAG;
+    g.bs(bs).ltgtype = LTG_RETURNFLAG;
     //set the team goal time
-    (*bs).teamgoal_time = FloatTime(g) + CTF_RETURNFLAG_TIME as f32;
-    (*bs).rushbaseaway_time = 0.0;
+    g.bs(bs).teamgoal_time = FloatTime(g) + CTF_RETURNFLAG_TIME as f32;
+    g.bs(bs).rushbaseaway_time = 0.0;
     //
     BotSetTeamStatus(bs, g);
 }
@@ -1050,11 +1052,10 @@ pub unsafe fn BotMatch_ReturnFlag(bs: *mut bot_state_t, match_: *mut bot_match_t
 BotMatch_JoinSubteam
 ==================
 */
-pub unsafe fn BotMatch_JoinSubteam(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_JoinSubteam(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut teammate = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
-    let m = match_;
 
     if TeamPlayIsOn(g) == 0 {
         return;
@@ -1064,15 +1065,15 @@ pub unsafe fn BotMatch_JoinSubteam(bs: *mut bot_state_t, match_: *mut bot_match_
         return;
     }
     //get the sub team name
-    trap_BotMatchVariable(&mut *m, TEAMNAME, &mut teammate);
+    trap_BotMatchVariable(&mut *match_, TEAMNAME, &mut teammate);
     //set the sub team name
-    strncpy((*bs).subteam.as_mut_ptr(), teammate.as_ptr(), 32);
-    (*bs).subteam[31] = 0;
+    strncpy_c(&mut g.bs(bs).subteam, &teammate, 32);
+    g.bs(bs).subteam[31] = 0;
     //
-    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
-    botai_initial_chat!(g, bs, s!("joinedteam"), teammate.as_mut_ptr(), null_mut::<c_char>());
-    client = ClientFromName(netname.as_mut_ptr(), g);
-    trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
+    botai_initial_chat!(g, bs, c"joinedteam", cstr(&teammate));
+    client = ClientFromName(cstr(&netname), g);
+    trap_BotEnterChat(g.bsr(bs).cs, client, CHAT_TELL, g);
 }
 
 /*
@@ -1080,7 +1081,7 @@ pub unsafe fn BotMatch_JoinSubteam(bs: *mut bot_state_t, match_: *mut bot_match_
 BotMatch_LeaveSubteam
 ==================
 */
-pub unsafe fn BotMatch_LeaveSubteam(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_LeaveSubteam(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
 
@@ -1092,13 +1093,14 @@ pub unsafe fn BotMatch_LeaveSubteam(bs: *mut bot_state_t, match_: *mut bot_match
         return;
     }
     //
-    if strlen((*bs).subteam.as_ptr()) != 0 {
-        botai_initial_chat!(g, bs, s!("leftteam"), (*bs).subteam.as_mut_ptr(), null_mut::<c_char>());
+    if cstr(&g.bsr(bs).subteam).count_bytes() != 0 {
+        let subteam = g.bsr(bs).subteam;
+        botai_initial_chat!(g, bs, c"leftteam", subteam);
         trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
-        client = ClientFromName(netname.as_mut_ptr(), g);
-        trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
+        client = ClientFromName(cstr(&netname), g);
+        trap_BotEnterChat(g.bsr(bs).cs, client, CHAT_TELL, g);
     } //end if
-    strcpy((*bs).subteam.as_mut_ptr(), c!(""));
+    g.bs(bs).subteam[0] = 0;
 }
 
 /*
@@ -1106,7 +1108,7 @@ pub unsafe fn BotMatch_LeaveSubteam(bs: *mut bot_state_t, match_: *mut bot_match
 BotMatch_LeaveSubteam
 ==================
 */
-pub unsafe fn BotMatch_WhichTeam(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_WhichTeam(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     if TeamPlayIsOn(g) == 0 {
         return;
     }
@@ -1115,12 +1117,13 @@ pub unsafe fn BotMatch_WhichTeam(bs: *mut bot_state_t, match_: *mut bot_match_t,
         return;
     }
     //
-    if strlen((*bs).subteam.as_ptr()) != 0 {
-        botai_initial_chat!(g, bs, s!("inteam"), (*bs).subteam.as_mut_ptr(), null_mut::<c_char>());
+    if cstr(&g.bsr(bs).subteam).count_bytes() != 0 {
+        let subteam = g.bsr(bs).subteam;
+        botai_initial_chat!(g, bs, c"inteam", subteam);
     } else {
-        botai_initial_chat!(g, bs, s!("noteam"), null_mut::<c_char>());
+        botai_initial_chat!(g, bs, c"noteam");
     }
-    trap_BotEnterChat((*bs).cs, (*bs).client, CHAT_TEAM);
+    trap_BotEnterChat(g.bsr(bs).cs, g.bsr(bs).client, CHAT_TEAM, g);
 }
 
 /*
@@ -1128,47 +1131,39 @@ pub unsafe fn BotMatch_WhichTeam(bs: *mut bot_state_t, match_: *mut bot_match_t,
 BotMatch_CheckPoint
 ==================
 */
-pub unsafe fn BotMatch_CheckPoint(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_CheckPoint(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let areanum: c_int;
     let client: c_int;
     let mut buf = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut position: vec3_t = [0.0; 3];
     let mut cp: Idx;
-    let m = match_;
 
     if TeamPlayIsOn(g) == 0 {
         return;
     }
     //
-    trap_BotMatchVariable(&mut *m, POSITION, &mut buf);
-    VectorClear(position.as_mut_ptr());
+    trap_BotMatchVariable(&mut *match_, POSITION, &mut buf);
+    VectorClear(&mut position);
     //
-    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
-    client = ClientFromName(netname.as_mut_ptr(), g);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
+    client = ClientFromName(cstr(&netname), g);
     //BotGPSToPosition(buf, position);
-    sscanf(
-        buf.as_ptr(),
-        c!("%f %f %f"),
-        &[
-            &mut position[0] as *mut _ as *mut c_void,
-            &mut position[1] as *mut _ as *mut c_void,
-            &mut position[2] as *mut _ as *mut c_void,
-        ],
-    );
+    let [x, y, z] = &mut position;
+    sscanf(cstr(&buf), c"%f %f %f", &mut [ScanArg::Float(x), ScanArg::Float(y), ScanArg::Float(z)]);
     position[2] += 0.5;
-    areanum = BotPointAreaNum(position.as_mut_ptr());
+    areanum = BotPointAreaNum(&position);
     if areanum == 0 {
         if BotAddressedToBot(bs, match_, g) != 0 {
-            botai_initial_chat!(g, bs, s!("checkpoint_invalid"), null_mut::<c_char>());
-            trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
+            botai_initial_chat!(g, bs, c"checkpoint_invalid");
+            trap_BotEnterChat(g.bsr(bs).cs, client, CHAT_TELL, g);
         }
         return;
     }
     //
-    trap_BotMatchVariable(&mut *m, NAME, &mut buf);
+    trap_BotMatchVariable(&mut *match_, NAME, &mut buf);
     //check if there already exists a checkpoint with this name
-    cp = BotFindWayPoint((*bs).checkpoints, buf.as_mut_ptr(), g);
+    cp = BotFindWayPoint(g.bsr(bs).checkpoints, cstr(&buf), g);
     if cp.is_some() {
         let (next, prev) = (waypoint(cp, g).next, waypoint(cp, g).prev);
         if next.is_some() {
@@ -1177,43 +1172,35 @@ pub unsafe fn BotMatch_CheckPoint(bs: *mut bot_state_t, match_: *mut bot_match_t
         if prev.is_some() {
             waypoint(prev, g).next = next;
         } else {
-            (*bs).checkpoints = next;
+            g.bs(bs).checkpoints = next;
         }
         waypoint(cp, g).inuse = qfalse as c_int;
     }
     //create a new check point
-    cp = BotCreateWayPoint(buf.as_mut_ptr(), position.as_mut_ptr(), areanum, g);
+    cp = BotCreateWayPoint(cstr(&buf), &mut position, areanum, g);
     if cp.is_none() {
         // the C dereferences NULL here (out of waypoints)
         return;
     }
     //add the check point to the bot's known chech points
-    waypoint(cp, g).next = (*bs).checkpoints;
-    if (*bs).checkpoints.is_some() {
-        waypoint((*bs).checkpoints, g).prev = cp;
+    waypoint(cp, g).next = g.bsr(bs).checkpoints;
+    if g.bsr(bs).checkpoints.is_some() {
+        waypoint(g.bsr(bs).checkpoints, g).prev = cp;
     }
-    (*bs).checkpoints = cp;
+    g.bs(bs).checkpoints = cp;
     //
     if BotAddressedToBot(bs, match_, g) != 0 {
-        let mut cp = *waypoint(cp, g);
+        let cp = *waypoint(cp, g);
         com_sprintf!(
-            buf.as_mut_ptr(),
-            buf.len() as c_int,
-            c!("%1.0f %1.0f %1.0f"),
+            &mut buf,
+            c"%1.0f %1.0f %1.0f",
             cp.goal.origin[0] as f64,
             cp.goal.origin[1] as f64,
             cp.goal.origin[2] as f64,
         );
 
-        botai_initial_chat!(
-            g,
-            bs,
-            s!("checkpoint_confirm"),
-            cp.name.as_mut_ptr(),
-            buf.as_mut_ptr(),
-            null_mut::<c_char>(),
-        );
-        trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
+        botai_initial_chat!(g, bs, c"checkpoint_confirm", cstr(&cp.name), cstr(&buf),);
+        trap_BotEnterChat(g.bsr(bs).cs, client, CHAT_TELL, g);
     }
 }
 
@@ -1222,7 +1209,7 @@ pub unsafe fn BotMatch_CheckPoint(bs: *mut bot_state_t, match_: *mut bot_match_t
 BotMatch_FormationSpace
 ==================
 */
-pub unsafe fn BotMatch_FormationSpace(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_FormationSpace(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut buf = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut space: f32;
 
@@ -1236,19 +1223,19 @@ pub unsafe fn BotMatch_FormationSpace(bs: *mut bot_state_t, match_: *mut bot_mat
     //
     trap_BotMatchVariable(&mut *match_, NUMBER, &mut buf);
     //if it's the distance in feet
-    if (*match_).subtype & ST_FEET != 0 {
+    if match_.subtype & ST_FEET != 0 {
         // 0.3048 * 32 folded
-        space = (0.3048f64 * 32.0) as f32 * atof(buf.as_ptr());
+        space = (0.3048f64 * 32.0) as f32 * atof(cstr(&buf));
     }
     //else it's in meters
     else {
-        space = 32.0 * atof(buf.as_ptr());
+        space = 32.0 * atof(cstr(&buf));
     }
     //check if the formation intervening space is valid
     if space < 48.0 || space > 500.0 {
         space = 100.0;
     }
-    (*bs).formation_dist = space;
+    g.bs(bs).formation_dist = space;
 }
 
 /*
@@ -1256,7 +1243,7 @@ pub unsafe fn BotMatch_FormationSpace(bs: *mut bot_state_t, match_: *mut bot_mat
 BotMatch_Dismiss
 ==================
 */
-pub unsafe fn BotMatch_Dismiss(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_Dismiss(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
 
@@ -1268,16 +1255,16 @@ pub unsafe fn BotMatch_Dismiss(bs: *mut bot_state_t, match_: *mut bot_match_t, g
         return;
     }
     trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
-    client = ClientFromName(netname.as_mut_ptr(), g);
+    client = ClientFromName(cstr(&netname), g);
     //
-    (*bs).decisionmaker = client;
+    g.bs(bs).decisionmaker = client;
     //
-    (*bs).ltgtype = 0;
-    (*bs).lead_time = 0.0;
-    (*bs).lastgoal_ltgtype = 0;
+    g.bs(bs).ltgtype = 0;
+    g.bs(bs).lead_time = 0.0;
+    g.bs(bs).lastgoal_ltgtype = 0;
     //
-    botai_initial_chat!(g, bs, s!("dismissed"), null_mut::<c_char>());
-    trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
+    botai_initial_chat!(g, bs, c"dismissed");
+    trap_BotEnterChat(g.bsr(bs).cs, client, CHAT_TELL, g);
 }
 
 /*
@@ -1285,7 +1272,7 @@ pub unsafe fn BotMatch_Dismiss(bs: *mut bot_state_t, match_: *mut bot_match_t, g
 BotMatch_Suicide
 ==================
 */
-pub unsafe fn BotMatch_Suicide(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_Suicide(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
 
@@ -1297,13 +1284,13 @@ pub unsafe fn BotMatch_Suicide(bs: *mut bot_state_t, match_: *mut bot_match_t, g
         return;
     }
     //
-    trap_EA_Command((*bs).client, cs(s!("kill")));
+    trap_EA_Command(g.bsr(bs).client, c"kill", g);
     //
     trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
-    client = ClientFromName(netname.as_mut_ptr(), g);
+    client = ClientFromName(cstr(&netname), g);
     //
-    BotVoiceChat(bs, client, VOICECHAT_TAUNT as *mut c_char);
-    trap_EA_Action((*bs).client, ACTION_AFFIRMATIVE);
+    BotVoiceChat(bs, client, VOICECHAT_TAUNT, g);
+    trap_EA_Action(g.bsr(bs).client, ACTION_AFFIRMATIVE);
 }
 
 /*
@@ -1311,7 +1298,7 @@ pub unsafe fn BotMatch_Suicide(bs: *mut bot_state_t, match_: *mut bot_match_t, g
 BotMatch_StartTeamLeaderShip
 ==================
 */
-pub unsafe fn BotMatch_StartTeamLeaderShip(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_StartTeamLeaderShip(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let client: c_int;
     let mut teammate = [0 as c_char; MAX_MESSAGE_SIZE as usize];
 
@@ -1319,21 +1306,23 @@ pub unsafe fn BotMatch_StartTeamLeaderShip(bs: *mut bot_state_t, match_: *mut bo
         return;
     }
     //if chats for him or herself
-    if (*match_).subtype & ST_I != 0 {
+    if match_.subtype & ST_I != 0 {
         //get the team mate that will be the team leader
         trap_BotMatchVariable(&mut *match_, NETNAME, &mut teammate);
-        strncpy((*bs).teamleader.as_mut_ptr(), teammate.as_ptr(), 32);
+        strncpy_c(&mut g.bs(bs).teamleader, &teammate, 32);
         // bs->teamleader[sizeof(bs->teamleader)] = '\0': one past the array,
         // the byte after it in the bot state (see the module comment)
-        *(bs as *mut u8).add(core::mem::offset_of!(bot_state_t, teamleader) + 32) = 0;
+        // (askteamleader_time follows teamleader: its low byte, little-endian)
+        let askteamleader_time = &mut g.bs(bs).askteamleader_time;
+        *askteamleader_time = f32::from_bits(askteamleader_time.to_bits() & !0xff);
     }
     //chats for someone else
     else {
         //get the team mate that will be the team leader
         trap_BotMatchVariable(&mut *match_, TEAMMATE, &mut teammate);
-        client = FindClientByName(teammate.as_mut_ptr(), g);
+        client = FindClientByName(cstr(&teammate), g);
         if client >= 0 {
-            ClientName(client, (*bs).teamleader.as_mut_ptr(), 32);
+            ClientName(client, &mut g.bs(bs).teamleader);
         }
     }
 }
@@ -1343,7 +1332,7 @@ pub unsafe fn BotMatch_StartTeamLeaderShip(bs: *mut bot_state_t, match_: *mut bo
 BotMatch_StopTeamLeaderShip
 ==================
 */
-pub unsafe fn BotMatch_StopTeamLeaderShip(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_StopTeamLeaderShip(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let client: c_int;
     let mut teammate = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -1354,17 +1343,17 @@ pub unsafe fn BotMatch_StopTeamLeaderShip(bs: *mut bot_state_t, match_: *mut bot
     //get the team mate that stops being the team leader
     trap_BotMatchVariable(&mut *match_, TEAMMATE, &mut teammate);
     //if chats for him or herself
-    if (*match_).subtype & ST_I != 0 {
+    if match_.subtype & ST_I != 0 {
         trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
-        client = FindClientByName(netname.as_mut_ptr(), g);
+        client = FindClientByName(cstr(&netname), g);
     }
     //chats for someone else
     else {
-        client = FindClientByName(teammate.as_mut_ptr(), g);
+        client = FindClientByName(cstr(&teammate), g);
     } //end else
     if client >= 0 {
-        if Q_stricmp((*bs).teamleader.as_ptr(), ClientName(client, netname.as_mut_ptr(), netname.len() as c_int)) == 0 {
-            (*bs).teamleader[0] = 0;
+        if Q_stricmp(cstr(&g.bsr(bs).teamleader), ClientName(client, &mut netname)) == 0 {
+            g.bs(bs).teamleader[0] = 0;
             g.ai.notleader[client as usize] = qtrue as c_int;
         }
     }
@@ -1375,17 +1364,17 @@ pub unsafe fn BotMatch_StopTeamLeaderShip(bs: *mut bot_state_t, match_: *mut bot
 BotMatch_WhoIsTeamLeader
 ==================
 */
-pub unsafe fn BotMatch_WhoIsTeamLeader(bs: *mut bot_state_t, _match: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_WhoIsTeamLeader(bs: usize, _match: &mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
 
     if TeamPlayIsOn(g) == 0 {
         return;
     }
 
-    ClientName((*bs).client, netname.as_mut_ptr(), netname.len() as c_int);
+    ClientName(g.bsr(bs).client, &mut netname);
     //if this bot IS the team leader
-    if Q_stricmp(netname.as_ptr(), (*bs).teamleader.as_ptr()) == 0 {
-        trap_EA_SayTeam((*bs).client, cs(s!("I'm the team leader\n")));
+    if Q_stricmp(cstr(&netname), cstr(&g.bsr(bs).teamleader)) == 0 {
+        trap_EA_SayTeam(g.bsr(bs).client, c"I'm the team leader\n", g);
     }
 }
 
@@ -1394,7 +1383,7 @@ pub unsafe fn BotMatch_WhoIsTeamLeader(bs: *mut bot_state_t, _match: *mut bot_ma
 BotMatch_WhatAreYouDoing
 ==================
 */
-pub unsafe fn BotMatch_WhatAreYouDoing(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_WhatAreYouDoing(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut goalname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
@@ -1404,58 +1393,58 @@ pub unsafe fn BotMatch_WhatAreYouDoing(bs: *mut bot_state_t, match_: *mut bot_ma
         return;
     }
     //
-    match (*bs).ltgtype {
+    match g.bsr(bs).ltgtype {
         LTG_TEAMHELP => {
-            EasyClientName((*bs).teammate, netname.as_mut_ptr(), netname.len() as c_int);
-            botai_initial_chat!(g, bs, s!("helping"), netname.as_mut_ptr(), null_mut::<c_char>());
+            EasyClientName(g.bsr(bs).teammate, &mut netname);
+            botai_initial_chat!(g, bs, c"helping", cstr(&netname));
         }
         LTG_TEAMACCOMPANY => {
-            EasyClientName((*bs).teammate, netname.as_mut_ptr(), netname.len() as c_int);
-            botai_initial_chat!(g, bs, s!("accompanying"), netname.as_mut_ptr(), null_mut::<c_char>());
+            EasyClientName(g.bsr(bs).teammate, &mut netname);
+            botai_initial_chat!(g, bs, c"accompanying", cstr(&netname));
         }
         LTG_DEFENDKEYAREA => {
-            trap_BotGoalName((*bs).teamgoal.number, &mut goalname);
-            botai_initial_chat!(g, bs, s!("defending"), goalname.as_mut_ptr(), null_mut::<c_char>());
+            trap_BotGoalName(g.bsr(bs).teamgoal.number, &mut goalname);
+            botai_initial_chat!(g, bs, c"defending", cstr(&goalname));
         }
         LTG_GETITEM => {
-            trap_BotGoalName((*bs).teamgoal.number, &mut goalname);
-            botai_initial_chat!(g, bs, s!("gettingitem"), goalname.as_mut_ptr(), null_mut::<c_char>());
+            trap_BotGoalName(g.bsr(bs).teamgoal.number, &mut goalname);
+            botai_initial_chat!(g, bs, c"gettingitem", cstr(&goalname));
         }
         LTG_KILL => {
-            ClientName((*bs).teamgoal.entitynum, netname.as_mut_ptr(), netname.len() as c_int);
-            botai_initial_chat!(g, bs, s!("killing"), netname.as_mut_ptr(), null_mut::<c_char>());
+            ClientName(g.bsr(bs).teamgoal.entitynum, &mut netname);
+            botai_initial_chat!(g, bs, c"killing", cstr(&netname));
         }
         LTG_CAMP | LTG_CAMPORDER => {
-            botai_initial_chat!(g, bs, s!("camping"), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"camping");
         }
         LTG_PATROL => {
-            botai_initial_chat!(g, bs, s!("patrolling"), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"patrolling");
         }
         LTG_GETFLAG => {
-            botai_initial_chat!(g, bs, s!("capturingflag"), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"capturingflag");
         }
         LTG_RUSHBASE => {
-            botai_initial_chat!(g, bs, s!("rushingbase"), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"rushingbase");
         }
         LTG_RETURNFLAG => {
-            botai_initial_chat!(g, bs, s!("returningflag"), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"returningflag");
         }
         #[cfg(missionpack)]
         LTG_ATTACKENEMYBASE => {
-            botai_initial_chat!(g, bs, s!("attackingenemybase"), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"attackingenemybase");
         }
         #[cfg(missionpack)]
         LTG_HARVEST => {
-            botai_initial_chat!(g, bs, s!("harvesting"), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"harvesting");
         }
         _ => {
-            botai_initial_chat!(g, bs, s!("roaming"), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"roaming");
         }
     }
     //chat what the bot is doing
     trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
-    client = ClientFromName(netname.as_mut_ptr(), g);
-    trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
+    client = ClientFromName(cstr(&netname), g);
+    trap_BotEnterChat(g.bsr(bs).cs, client, CHAT_TELL, g);
 }
 
 /*
@@ -1463,14 +1452,14 @@ pub unsafe fn BotMatch_WhatAreYouDoing(bs: *mut bot_state_t, match_: *mut bot_ma
 BotMatch_WhatIsMyCommand
 ==================
 */
-pub unsafe fn BotMatch_WhatIsMyCommand(bs: *mut bot_state_t, _match: *mut bot_match_t) {
+pub fn BotMatch_WhatIsMyCommand(bs: usize, _match: &mut bot_match_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 
-    ClientName((*bs).client, netname.as_mut_ptr(), netname.len() as c_int);
-    if Q_stricmp(netname.as_ptr(), (*bs).teamleader.as_ptr()) != 0 {
+    ClientName(g.bsr(bs).client, &mut netname);
+    if Q_stricmp(cstr(&netname), cstr(&g.bsr(bs).teamleader)) != 0 {
         return;
     }
-    (*bs).forceorders = qtrue as c_int;
+    g.bs(bs).forceorders = qtrue as c_int;
 }
 
 /*
@@ -1478,32 +1467,32 @@ pub unsafe fn BotMatch_WhatIsMyCommand(bs: *mut bot_state_t, _match: *mut bot_ma
 BotNearestVisibleItem
 ==================
 */
-pub unsafe fn BotNearestVisibleItem(bs: *mut bot_state_t, itemname: *mut c_char, goal: *mut bot_goal_t) -> f32 {
+pub fn BotNearestVisibleItem(bs: usize, itemname: &CStr, goal: &mut bot_goal_t, g: &mut Game) -> f32 {
     let mut i: c_int;
     let mut name = [0 as c_char; 64];
-    let mut tmpgoal: bot_goal_t = core::mem::zeroed();
+    let mut tmpgoal: bot_goal_t = q3zero::zeroed();
     let mut dist: f32;
     let mut bestdist: f32;
     let mut dir: vec3_t = [0.0; 3];
-    let mut trace: bsp_trace_t = core::mem::zeroed();
+    let mut trace: bsp_trace_t = q3zero::zeroed();
 
     bestdist = 999999.0;
     i = -1;
     loop {
-        i = trap_BotGetLevelItemGoal(i, cs(itemname), &mut tmpgoal);
+        i = trap_BotGetLevelItemGoal(i, itemname, &mut tmpgoal);
         trap_BotGoalName(tmpgoal.number, &mut name);
-        if Q_stricmp(itemname, name.as_ptr()) == 0 {
-            VectorSubtract(tmpgoal.origin.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
-            dist = VectorLength(dir.as_ptr());
+        if Q_stricmp(itemname, cstr(&name)) == 0 {
+            VectorSubtract(&tmpgoal.origin, &g.bsr(bs).origin, &mut dir);
+            dist = VectorLength(&dir);
             if dist < bestdist {
                 //trace from start to end
                 BotAI_Trace(
                     &mut trace,
-                    (*bs).eye.as_mut_ptr(),
-                    null_mut(),
-                    null_mut(),
-                    tmpgoal.origin.as_mut_ptr(),
-                    (*bs).client,
+                    &g.bsr(bs).eye,
+                    &vec3_origin,
+                    &vec3_origin,
+                    &tmpgoal.origin,
+                    g.bsr(bs).client,
                     CONTENTS_SOLID | CONTENTS_PLAYERCLIP,
                 );
                 if trace.fraction >= 1.0 {
@@ -1524,55 +1513,55 @@ pub unsafe fn BotNearestVisibleItem(bs: *mut bot_state_t, itemname: *mut c_char,
 BotMatch_WhereAreYou
 ==================
 */
-pub unsafe fn BotMatch_WhereAreYou(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_WhereAreYou(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut dist: f32;
     let mut bestdist: f32;
     let mut bestitem: c_int;
     let redtt: c_int;
     let bluett: c_int;
     let client: c_int;
-    let mut goal: bot_goal_t = core::mem::zeroed();
+    let mut goal: bot_goal_t = q3zero::zeroed();
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
-    let nearbyitems: &[*const c_char] = &[
-        c!("Shotgun"),
-        c!("Grenade Launcher"),
-        c!("Rocket Launcher"),
-        c!("Plasmagun"),
-        c!("Railgun"),
-        c!("Lightning Gun"),
-        c!("BFG10K"),
-        c!("Quad Damage"),
-        c!("Regeneration"),
-        c!("Battle Suit"),
-        c!("Speed"),
-        c!("Invisibility"),
-        c!("Flight"),
-        c!("Armor"),
-        c!("Heavy Armor"),
-        c!("Red Flag"),
-        c!("Blue Flag"),
+    let nearbyitems: &[&CStr] = &[
+        c"Shotgun",
+        c"Grenade Launcher",
+        c"Rocket Launcher",
+        c"Plasmagun",
+        c"Railgun",
+        c"Lightning Gun",
+        c"BFG10K",
+        c"Quad Damage",
+        c"Regeneration",
+        c"Battle Suit",
+        c"Speed",
+        c"Invisibility",
+        c"Flight",
+        c"Armor",
+        c"Heavy Armor",
+        c"Red Flag",
+        c"Blue Flag",
         #[cfg(missionpack)]
-        c!("Nailgun"),
+        c"Nailgun",
         #[cfg(missionpack)]
-        c!("Prox Launcher"),
+        c"Prox Launcher",
         #[cfg(missionpack)]
-        c!("Chaingun"),
+        c"Chaingun",
         #[cfg(missionpack)]
-        c!("Scout"),
+        c"Scout",
         #[cfg(missionpack)]
-        c!("Guard"),
+        c"Guard",
         #[cfg(missionpack)]
-        c!("Doubler"),
+        c"Doubler",
         #[cfg(missionpack)]
-        c!("Ammo Regen"),
+        c"Ammo Regen",
         #[cfg(missionpack)]
-        c!("Neutral Flag"),
+        c"Neutral Flag",
         #[cfg(missionpack)]
-        c!("Red Obelisk"),
+        c"Red Obelisk",
         #[cfg(missionpack)]
-        c!("Blue Obelisk"),
+        c"Blue Obelisk",
         #[cfg(missionpack)]
-        c!("Neutral Obelisk"),
+        c"Neutral Obelisk",
     ];
     //
     if TeamPlayIsOn(g) == 0 {
@@ -1586,14 +1575,14 @@ pub unsafe fn BotMatch_WhereAreYou(bs: *mut bot_state_t, match_: *mut bot_match_
     bestitem = -1;
     bestdist = 999999.0;
     for i in 0..nearbyitems.len() {
-        dist = BotNearestVisibleItem(bs, nearbyitems[i] as *mut c_char, &mut goal);
+        dist = BotNearestVisibleItem(bs, nearbyitems[i], &mut goal, g);
         if dist < bestdist {
             bestdist = dist;
             bestitem = i as c_int;
         }
     }
     if bestitem != -1 {
-        let item = nearbyitems[bestitem as usize] as *mut c_char;
+        let item = nearbyitems[bestitem as usize];
         // the base the bot is nearest to: the flags in CTF (and one flag
         // CTF), the obelisks in Obelisk and Harvester
         let bases: Option<(c_int, c_int)> =
@@ -1603,28 +1592,28 @@ pub unsafe fn BotMatch_WhereAreYou(bs: *mut bot_state_t, match_: *mut bot_match_
                 obelisk_areas(g)
             };
         if let Some((redarea, bluearea)) = bases {
-            redtt = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, redarea, TFL_DEFAULT);
-            bluett = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, bluearea, TFL_DEFAULT);
+            redtt = trap_AAS_AreaTravelTimeToGoalArea(g.bsr(bs).areanum, &g.bsr(bs).origin, redarea, TFL_DEFAULT);
+            bluett = trap_AAS_AreaTravelTimeToGoalArea(g.bsr(bs).areanum, &g.bsr(bs).origin, bluearea, TFL_DEFAULT);
             if (redtt as f32) < redtt.wrapping_add(bluett) as f32 * 0.4 {
-                botai_initial_chat!(g, bs, s!("teamlocation"), item, s!("red"), null_mut::<c_char>());
+                botai_initial_chat!(g, bs, c"teamlocation", item, c"red");
             } else if (bluett as f32) < redtt.wrapping_add(bluett) as f32 * 0.4 {
-                botai_initial_chat!(g, bs, s!("teamlocation"), item, s!("blue"), null_mut::<c_char>());
+                botai_initial_chat!(g, bs, c"teamlocation", item, c"blue");
             } else {
-                botai_initial_chat!(g, bs, s!("location"), item, null_mut::<c_char>());
+                botai_initial_chat!(g, bs, c"location", item);
             }
         } else {
-            botai_initial_chat!(g, bs, s!("location"), item, null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"location", item);
         }
         trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
-        client = ClientFromName(netname.as_mut_ptr(), g);
-        trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
+        client = ClientFromName(cstr(&netname), g);
+        trap_BotEnterChat(g.bsr(bs).cs, client, CHAT_TELL, g);
     }
 }
 
 /// BotMatch_WhereAreYou's MISSIONPACK case: in Obelisk and Harvester the
 /// areas of the red and blue obelisks
 #[cfg(missionpack)]
-unsafe fn obelisk_areas(g: &mut Game) -> Option<(c_int, c_int)> {
+fn obelisk_areas(g: &mut Game) -> Option<(c_int, c_int)> {
     if g.ai.gametype == GT_OBELISK || g.ai.gametype == GT_HARVESTER {
         Some((g.ai.redobelisk.areanum, g.ai.blueobelisk.areanum))
     } else {
@@ -1632,7 +1621,7 @@ unsafe fn obelisk_areas(g: &mut Game) -> Option<(c_int, c_int)> {
     }
 }
 #[cfg(not(missionpack))]
-unsafe fn obelisk_areas(_g: &mut Game) -> Option<(c_int, c_int)> {
+fn obelisk_areas(_g: &mut Game) -> Option<(c_int, c_int)> {
     None
 }
 
@@ -1641,8 +1630,8 @@ unsafe fn obelisk_areas(_g: &mut Game) -> Option<(c_int, c_int)> {
 BotMatch_LeadTheWay
 ==================
 */
-pub unsafe fn BotMatch_LeadTheWay(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
-    let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
+pub fn BotMatch_LeadTheWay(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
+    let mut entinfo: aas_entityinfo_t = q3zero::zeroed();
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut teammate = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
@@ -1657,12 +1646,12 @@ pub unsafe fn BotMatch_LeadTheWay(bs: *mut bot_state_t, match_: *mut bot_match_t
         return;
     }
     //if someone asks for someone else
-    if (*match_).subtype & ST_SOMEONE != 0 {
+    if match_.subtype & ST_SOMEONE != 0 {
         //get the team mate name
         trap_BotMatchVariable(&mut *match_, TEAMMATE, &mut teammate);
-        client = FindClientByName(teammate.as_mut_ptr(), g);
+        client = FindClientByName(cstr(&teammate), g);
         //if this is the bot self
-        if client == (*bs).client {
+        if client == g.bsr(bs).client {
             other = qfalse as c_int;
         } else if BotSameTeam(bs, client, g) == 0 {
             //FIXME: say "I don't help the enemy"
@@ -1673,44 +1662,44 @@ pub unsafe fn BotMatch_LeadTheWay(bs: *mut bot_state_t, match_: *mut bot_match_t
     } else {
         //get the netname
         trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
-        client = ClientFromName(netname.as_mut_ptr(), g);
+        client = ClientFromName(cstr(&netname), g);
         other = qfalse as c_int;
     }
     //if the bot doesn't know who to help (FindClientByName returned -1)
     if client < 0 {
-        botai_initial_chat!(g, bs, s!("whois"), netname.as_mut_ptr(), null_mut::<c_char>());
-        trap_BotEnterChat((*bs).cs, (*bs).client, CHAT_TEAM);
+        botai_initial_chat!(g, bs, c"whois", cstr(&netname));
+        trap_BotEnterChat(g.bsr(bs).cs, g.bsr(bs).client, CHAT_TEAM, g);
         return;
     }
     //
-    (*bs).lead_teamgoal.entitynum = -1;
+    g.bs(bs).lead_teamgoal.entitynum = -1;
     BotEntityInfo(client, &mut entinfo);
     //if info is valid (in PVS)
     if entinfo.valid != 0 {
-        areanum = BotPointAreaNum(entinfo.origin.as_mut_ptr());
+        areanum = BotPointAreaNum(&mut entinfo.origin);
         if areanum != 0 {
             // && trap_AAS_AreaReachability(areanum)) {
-            (*bs).lead_teamgoal.entitynum = client;
-            (*bs).lead_teamgoal.areanum = areanum;
-            VectorCopy(entinfo.origin.as_ptr(), (*bs).lead_teamgoal.origin.as_mut_ptr());
-            VectorSet((*bs).lead_teamgoal.mins.as_mut_ptr(), -8.0, -8.0, -8.0);
-            VectorSet((*bs).lead_teamgoal.maxs.as_mut_ptr(), 8.0, 8.0, 8.0);
+            g.bs(bs).lead_teamgoal.entitynum = client;
+            g.bs(bs).lead_teamgoal.areanum = areanum;
+            VectorCopy(&entinfo.origin, &mut g.bs(bs).lead_teamgoal.origin);
+            VectorSet(&mut g.bs(bs).lead_teamgoal.mins, -8.0, -8.0, -8.0);
+            VectorSet(&mut g.bs(bs).lead_teamgoal.maxs, 8.0, 8.0, 8.0);
         }
     }
 
-    if (*bs).teamgoal.entitynum < 0 {
+    if g.bsr(bs).teamgoal.entitynum < 0 {
         if other != 0 {
-            botai_initial_chat!(g, bs, s!("whereis"), teammate.as_mut_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"whereis", cstr(&teammate));
         } else {
-            botai_initial_chat!(g, bs, s!("whereareyou"), netname.as_mut_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"whereareyou", cstr(&netname));
         }
-        trap_BotEnterChat((*bs).cs, (*bs).client, CHAT_TEAM);
+        trap_BotEnterChat(g.bsr(bs).cs, g.bsr(bs).client, CHAT_TEAM, g);
         return;
     }
-    (*bs).lead_teammate = client;
-    (*bs).lead_time = FloatTime(g) + TEAM_LEAD_TIME as f32;
-    (*bs).leadvisible_time = 0.0;
-    (*bs).leadmessage_time = -(FloatTime(g) + 2.0 * random());
+    g.bs(bs).lead_teammate = client;
+    g.bs(bs).lead_time = FloatTime(g) + TEAM_LEAD_TIME as f32;
+    g.bs(bs).leadvisible_time = 0.0;
+    g.bs(bs).leadmessage_time = -(FloatTime(g) + 2.0 * random());
 }
 
 /*
@@ -1718,7 +1707,7 @@ pub unsafe fn BotMatch_LeadTheWay(bs: *mut bot_state_t, match_: *mut bot_match_t
 BotMatch_Kill
 ==================
 */
-pub unsafe fn BotMatch_Kill(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_Kill(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut enemy = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut client: c_int;
@@ -1733,21 +1722,21 @@ pub unsafe fn BotMatch_Kill(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &
 
     trap_BotMatchVariable(&mut *match_, ENEMY, &mut enemy);
     //
-    client = FindEnemyByName(bs, enemy.as_mut_ptr(), g);
+    client = FindEnemyByName(bs, cstr(&enemy), g);
     if client < 0 {
-        botai_initial_chat!(g, bs, s!("whois"), enemy.as_mut_ptr(), null_mut::<c_char>());
+        botai_initial_chat!(g, bs, c"whois", cstr(&enemy));
         trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
-        client = ClientFromName(netname.as_mut_ptr(), g);
-        trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
+        client = ClientFromName(cstr(&netname), g);
+        trap_BotEnterChat(g.bsr(bs).cs, client, CHAT_TELL, g);
         return;
     }
-    (*bs).teamgoal.entitynum = client;
+    g.bs(bs).teamgoal.entitynum = client;
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
+    g.bs(bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //set the ltg type
-    (*bs).ltgtype = LTG_KILL;
+    g.bs(bs).ltgtype = LTG_KILL;
     //set the team goal time
-    (*bs).teamgoal_time = FloatTime(g) + TEAM_KILL_SOMEONE as f32;
+    g.bs(bs).teamgoal_time = FloatTime(g) + TEAM_KILL_SOMEONE as f32;
     //
     BotSetTeamStatus(bs, g);
 }
@@ -1757,56 +1746,55 @@ pub unsafe fn BotMatch_Kill(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &
 BotMatch_CTF
 ==================
 */
-pub unsafe fn BotMatch_CTF(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_CTF(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let mut flag = [0 as c_char; 128];
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
-    let m = match_;
 
     if g.ai.gametype == GT_CTF {
-        trap_BotMatchVariable(&mut *m, FLAG, &mut flag);
-        if (*match_).subtype & ST_GOTFLAG != 0 {
-            if Q_stricmp(flag.as_ptr(), c!("red")) == 0 {
-                (*bs).redflagstatus = 1;
-                if BotTeam(bs) == TEAM_BLUE {
-                    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
-                    (*bs).flagcarrier = ClientFromName(netname.as_mut_ptr(), g);
+        trap_BotMatchVariable(&mut *match_, FLAG, &mut flag);
+        if match_.subtype & ST_GOTFLAG != 0 {
+            if Q_stricmp(cstr(&flag), c"red") == 0 {
+                g.bs(bs).redflagstatus = 1;
+                if BotTeam(bs, g) == TEAM_BLUE {
+                    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
+                    g.bs(bs).flagcarrier = ClientFromName(cstr(&netname), g);
                 }
             } else {
-                (*bs).blueflagstatus = 1;
-                if BotTeam(bs) == TEAM_RED {
-                    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
-                    (*bs).flagcarrier = ClientFromName(netname.as_mut_ptr(), g);
+                g.bs(bs).blueflagstatus = 1;
+                if BotTeam(bs, g) == TEAM_RED {
+                    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
+                    g.bs(bs).flagcarrier = ClientFromName(cstr(&netname), g);
                 }
             }
-            (*bs).flagstatuschanged = 1;
-            (*bs).lastflagcapture_time = FloatTime(g);
-        } else if (*match_).subtype & ST_CAPTUREDFLAG != 0 {
-            (*bs).redflagstatus = 0;
-            (*bs).blueflagstatus = 0;
-            (*bs).flagcarrier = 0;
-            (*bs).flagstatuschanged = 1;
-        } else if (*match_).subtype & ST_RETURNEDFLAG != 0 {
-            if Q_stricmp(flag.as_ptr(), c!("red")) == 0 {
-                (*bs).redflagstatus = 0;
+            g.bs(bs).flagstatuschanged = 1;
+            g.bs(bs).lastflagcapture_time = FloatTime(g);
+        } else if match_.subtype & ST_CAPTUREDFLAG != 0 {
+            g.bs(bs).redflagstatus = 0;
+            g.bs(bs).blueflagstatus = 0;
+            g.bs(bs).flagcarrier = 0;
+            g.bs(bs).flagstatuschanged = 1;
+        } else if match_.subtype & ST_RETURNEDFLAG != 0 {
+            if Q_stricmp(cstr(&flag), c"red") == 0 {
+                g.bs(bs).redflagstatus = 0;
             } else {
-                (*bs).blueflagstatus = 0;
+                g.bs(bs).blueflagstatus = 0;
             }
-            (*bs).flagstatuschanged = 1;
+            g.bs(bs).flagstatuschanged = 1;
         }
     } else if cfg!(missionpack) && g.ai.gametype == GT_1FCTF {
-        if (*match_).subtype & ST_1FCTFGOTFLAG != 0 {
-            trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
-            (*bs).flagcarrier = ClientFromName(netname.as_mut_ptr(), g);
+        if match_.subtype & ST_1FCTFGOTFLAG != 0 {
+            trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
+            g.bs(bs).flagcarrier = ClientFromName(cstr(&netname), g);
         }
     }
 }
 
-pub unsafe fn BotMatch_EnterGame(_bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_EnterGame(_bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let client: c_int;
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 
     trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
-    client = FindClientByName(netname.as_mut_ptr(), g);
+    client = FindClientByName(cstr(&netname), g);
     if client >= 0 {
         g.ai.notleader[client as usize] = qfalse as c_int;
     }
@@ -1815,16 +1803,16 @@ pub unsafe fn BotMatch_EnterGame(_bs: *mut bot_state_t, match_: *mut bot_match_t
     //EA_Say(bs->client, buf);
 }
 
-pub unsafe fn BotMatch_NewLeader(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) {
+pub fn BotMatch_NewLeader(bs: usize, match_: &mut bot_match_t, g: &mut Game) {
     let client: c_int;
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 
     trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
-    client = FindClientByName(netname.as_mut_ptr(), g);
+    client = FindClientByName(cstr(&netname), g);
     if BotSameTeam(bs, client, g) == 0 {
         return;
     }
-    Q_strncpyz((*bs).teamleader.as_mut_ptr(), netname.as_ptr(), 32);
+    Q_strncpyz(&mut g.bs(bs).teamleader, cstr(&netname));
 }
 
 /*
@@ -1833,144 +1821,143 @@ BotMatchMessage
 ==================
 */
 #[allow(unused_assignments)]
-pub unsafe fn BotMatchMessage(bs: *mut bot_state_t, message: *mut c_char, g: &mut Game) -> c_int {
-    let mut match_: bot_match_t = core::mem::zeroed();
-    let m = &mut match_ as *mut bot_match_t;
+pub fn BotMatchMessage(bs: usize, message: &CStr, g: &mut Game) -> c_int {
+    let mut match_: bot_match_t = q3zero::zeroed();
 
     match_.type_ = 0;
     //if it is an unknown message
-    if trap_BotFindMatch(cs(message), &mut *m, (MTCONTEXT_MISC | MTCONTEXT_INITIALTEAMCHAT | MTCONTEXT_CTF) as c_ulong)
+    if trap_BotFindMatch(message, &mut match_, (MTCONTEXT_MISC | MTCONTEXT_INITIALTEAMCHAT | MTCONTEXT_CTF) as c_ulong)
         == 0
     {
         return qfalse as c_int;
     }
     //react to the found message
-    match (*m).type_ {
+    match match_.type_ {
         MSG_HELP | MSG_ACCOMPANY => {
             //someone calling for help, someone calling for company
-            BotMatch_HelpAccompany(bs, m, g);
+            BotMatch_HelpAccompany(bs, &mut match_, g);
         }
         MSG_DEFENDKEYAREA => {
             //teamplay defend a key area
-            BotMatch_DefendKeyArea(bs, m, g);
+            BotMatch_DefendKeyArea(bs, &mut match_, g);
         }
         MSG_CAMP => {
             //camp somewhere
-            BotMatch_Camp(bs, m, g);
+            BotMatch_Camp(bs, &mut match_, g);
         }
         MSG_PATROL => {
             //patrol between several key areas
-            BotMatch_Patrol(bs, m, g);
+            BotMatch_Patrol(bs, &mut match_, g);
         }
         //CTF & 1FCTF
         MSG_GETFLAG => {
             //ctf get the enemy flag
-            BotMatch_GetFlag(bs, m, g);
+            BotMatch_GetFlag(bs, &mut match_, g);
         }
         //CTF & 1FCTF & Obelisk & Harvester
         #[cfg(missionpack)]
         MSG_ATTACKENEMYBASE => {
-            BotMatch_AttackEnemyBase(bs, m, g);
+            BotMatch_AttackEnemyBase(bs, &mut match_, g);
         }
         //Harvester
         #[cfg(missionpack)]
         MSG_HARVEST => {
-            BotMatch_Harvest(bs, m, g);
+            BotMatch_Harvest(bs, &mut match_, g);
         }
         //CTF & 1FCTF & Harvester
         MSG_RUSHBASE => {
             //ctf rush to the base
-            BotMatch_RushBase(bs, m, g);
+            BotMatch_RushBase(bs, &mut match_, g);
         }
         //CTF & 1FCTF
         MSG_RETURNFLAG => {
-            BotMatch_ReturnFlag(bs, m, g);
+            BotMatch_ReturnFlag(bs, &mut match_, g);
         }
         //CTF & 1FCTF & Obelisk & Harvester
         MSG_TASKPREFERENCE => {
-            BotMatch_TaskPreference(bs, m, g);
+            BotMatch_TaskPreference(bs, &mut match_, g);
         }
         //CTF & 1FCTF
         MSG_CTF => {
-            BotMatch_CTF(bs, m, g);
+            BotMatch_CTF(bs, &mut match_, g);
         }
         MSG_GETITEM => {
-            BotMatch_GetItem(bs, m, g);
+            BotMatch_GetItem(bs, &mut match_, g);
         }
         MSG_JOINSUBTEAM => {
             //join a sub team
-            BotMatch_JoinSubteam(bs, m, g);
+            BotMatch_JoinSubteam(bs, &mut match_, g);
         }
         MSG_LEAVESUBTEAM => {
             //leave a sub team
-            BotMatch_LeaveSubteam(bs, m, g);
+            BotMatch_LeaveSubteam(bs, &mut match_, g);
         }
         MSG_WHICHTEAM => {
-            BotMatch_WhichTeam(bs, m, g);
+            BotMatch_WhichTeam(bs, &mut match_, g);
         }
         MSG_CHECKPOINT => {
             //remember a check point
-            BotMatch_CheckPoint(bs, m, g);
+            BotMatch_CheckPoint(bs, &mut match_, g);
         }
         MSG_CREATENEWFORMATION => {
             //start the creation of a new formation
-            trap_EA_SayTeam((*bs).client, cs(s!("the part of my brain to create formations has been damaged")));
+            trap_EA_SayTeam(g.bsr(bs).client, c"the part of my brain to create formations has been damaged", g);
         }
         MSG_FORMATIONPOSITION => {
             //tell someone his/her position in the formation
-            trap_EA_SayTeam((*bs).client, cs(s!("the part of my brain to create formations has been damaged")));
+            trap_EA_SayTeam(g.bsr(bs).client, c"the part of my brain to create formations has been damaged", g);
         }
         MSG_FORMATIONSPACE => {
             //set the formation space
-            BotMatch_FormationSpace(bs, m, g);
+            BotMatch_FormationSpace(bs, &mut match_, g);
         }
         MSG_DOFORMATION => {
             //form a certain formation
         }
         MSG_DISMISS => {
             //dismiss someone
-            BotMatch_Dismiss(bs, m, g);
+            BotMatch_Dismiss(bs, &mut match_, g);
         }
         MSG_STARTTEAMLEADERSHIP => {
             //someone will become the team leader
-            BotMatch_StartTeamLeaderShip(bs, m, g);
+            BotMatch_StartTeamLeaderShip(bs, &mut match_, g);
         }
         MSG_STOPTEAMLEADERSHIP => {
             //someone will stop being the team leader
-            BotMatch_StopTeamLeaderShip(bs, m, g);
+            BotMatch_StopTeamLeaderShip(bs, &mut match_, g);
         }
         MSG_WHOISTEAMLAEDER => {
-            BotMatch_WhoIsTeamLeader(bs, m, g);
+            BotMatch_WhoIsTeamLeader(bs, &mut match_, g);
         }
         MSG_WHATAREYOUDOING => {
             //ask a bot what he/she is doing
-            BotMatch_WhatAreYouDoing(bs, m, g);
+            BotMatch_WhatAreYouDoing(bs, &mut match_, g);
         }
         MSG_WHATISMYCOMMAND => {
-            BotMatch_WhatIsMyCommand(bs, m);
+            BotMatch_WhatIsMyCommand(bs, &mut match_, g);
         }
         MSG_WHEREAREYOU => {
-            BotMatch_WhereAreYou(bs, m, g);
+            BotMatch_WhereAreYou(bs, &mut match_, g);
         }
         MSG_LEADTHEWAY => {
-            BotMatch_LeadTheWay(bs, m, g);
+            BotMatch_LeadTheWay(bs, &mut match_, g);
         }
         MSG_KILL => {
-            BotMatch_Kill(bs, m, g);
+            BotMatch_Kill(bs, &mut match_, g);
         }
         MSG_ENTERGAME => {
             //someone entered the game
-            BotMatch_EnterGame(bs, m, g);
+            BotMatch_EnterGame(bs, &mut match_, g);
         }
         MSG_NEWLEADER => {
-            BotMatch_NewLeader(bs, m, g);
+            BotMatch_NewLeader(bs, &mut match_, g);
         }
         MSG_WAIT => {}
         MSG_SUICIDE => {
-            BotMatch_Suicide(bs, m, g);
+            BotMatch_Suicide(bs, &mut match_, g);
         }
         _ => {
-            botai_print!(PRT_MESSAGE, s!("unknown match type\n"));
+            botai_print!(PRT_MESSAGE, c"unknown match type\n");
         }
     }
     qtrue as c_int

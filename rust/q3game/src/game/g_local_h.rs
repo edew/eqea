@@ -11,7 +11,7 @@
 
 use super::*;
 
-pub const GAMEVERSION: &[u8; 7] = b"baseq3\0";
+pub const GAMEVERSION: &CStr = c"baseq3";
 pub const BODY_QUEUE_SIZE: i32 = 8;
 pub const INFINITE: i32 = 1000000;
 pub const FRAMETIME: i32 = 100;
@@ -27,7 +27,7 @@ pub const FL_DROPPED_ITEM: i32 = 4096;
 pub const FL_NO_BOTS: i32 = 8192;
 pub const FL_NO_HUMANS: i32 = 16384;
 pub const FL_FORCE_GESTURE: i32 = 32768;
-pub const SP_PODIUM_MODEL: &[u8; 37] = b"models/mapobjects/podium/podium4.md3\0";
+pub const SP_PODIUM_MODEL: &CStr = c"models/mapobjects/podium/podium4.md3";
 pub const FOLLOW_ACTIVE1: i32 = -1;
 pub const FOLLOW_ACTIVE2: i32 = -2;
 pub const MAX_NETNAME: i32 = 36;
@@ -50,41 +50,77 @@ pub type moverState_t = c_int;
 ///============================================================================
 pub type gentity_t = gentity_s;
 
-/// Another entity, by its number in g_entities: gentity_t's, gclient_t's
-/// and level's links to entities (parent, enemy, teamchain, ...), the C's
-/// pointers. Zero is none (NULL), so that a cleared entity links to none;
-/// entity n is n + 1. It takes a pointer's place and alignment, so that
-/// gentity_t keeps the C's layout and size (the engine is given its size).
-#[repr(C, align(8))]
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
-pub struct EntIdx(c_int);
+/// An entity: its index in `g.ents` (g_entities), == its `s.number`; a C
+/// `gentity_t *` parameter or return. NULL is `Option<EntNum>`'s None.
+pub type EntNum = usize;
+
+/// A nullable link stored in a struct (entity, client or item: the C's
+/// pointers): 0 is none (so a cleared struct links to none), n + 1 is n.
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+pub struct EntIdx(u32);
+
+/// gentity_t.client: an index in `g.clients`, nullable
+pub type ClientIdx = EntIdx;
+/// gentity_t.item: an index in bg_itemlist, nullable
+pub type ItemIdx = EntIdx;
 
 impl EntIdx {
     pub const NONE: EntIdx = EntIdx(0);
 
-    /// The number of `p`, an entity of g_entities (NONE for NULL).
-    pub unsafe fn of(p: *const gentity_t) -> EntIdx {
-        if p.is_null() {
-            EntIdx::NONE
-        } else {
-            let n = ent_num(p);
-            debug_assert!((0..MAX_GENTITIES).contains(&n), "EntIdx::of: not an entity of g_entities");
-            EntIdx(n + 1)
+    /// The link to `n`
+    #[inline(always)]
+    pub const fn some(n: usize) -> EntIdx {
+        EntIdx(n as u32 + 1)
+    }
+
+    /// The link to `n`, or none
+    #[inline(always)]
+    pub const fn of(n: Option<usize>) -> EntIdx {
+        match n {
+            Some(n) => EntIdx::some(n),
+            None => EntIdx::NONE,
         }
     }
 
-    /// The entity (NULL for NONE).
-    pub unsafe fn ptr(self) -> *mut gentity_t {
+    /// What it links to (None for NULL)
+    #[inline(always)]
+    pub const fn get(self) -> Option<usize> {
         if self.0 == 0 {
-            null_mut()
+            None
         } else {
-            g_ent(self.0 - 1)
+            Some(self.0 as usize - 1)
         }
     }
+
+    /// What it links to; panics on none (where the C dereferenced it)
+    #[inline(always)]
+    #[track_caller]
+    pub fn n(self) -> usize {
+        self.get().expect("NULL entity/client link")
+    }
+
+    #[inline(always)]
+    pub const fn is_none(self) -> bool {
+        self.0 == 0
+    }
+
+    #[inline(always)]
+    pub const fn is_some(self) -> bool {
+        self.0 != 0
+    }
 }
+
+impl From<Option<usize>> for EntIdx {
+    fn from(n: Option<usize>) -> EntIdx {
+        EntIdx::of(n)
+    }
+}
+
 /// this structure is cleared on each ClientSpawn(),
 /// except for 'client->pers' and 'client->sess'
 pub type gclient_t = gclient_s;
+/// The server reads the sharedEntity_t prefix (s, r) through the pointer
+/// trap_LocateGameData gives it: #[repr(C)], s and r first.
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct gentity_s {
@@ -93,18 +129,18 @@ pub struct gentity_s {
     /// shared by both the server system and game
     pub r: entityShared_t,
     /// NULL if not a client
-    pub client: *mut gclient_s,
+    pub client: ClientIdx,
     pub inuse: qboolean,
     /// set in QuakeEd
-    pub classname: *mut c_char,
+    pub classname: Option<&'static CStr>,
     /// set in QuakeEd
     pub spawnflags: c_int,
     /// if true, FreeEntity will only unlink
     pub neverFree: qboolean,
     /// FL_* variables
     pub flags: c_int,
-    pub model: *mut c_char,
-    pub model2: *mut c_char,
+    pub model: Option<&'static CStr>,
+    pub model2: Option<&'static CStr>,
     /// level.time when the object was freed
     pub freetime: c_int,
     /// events will be cleared EVENT_VALID_MSEC after set
@@ -129,37 +165,30 @@ pub struct gentity_s {
     pub prevTrain: EntIdx,
     pub pos1: vec3_t,
     pub pos2: vec3_t,
-    pub message: *mut c_char,
+    pub message: Option<&'static CStr>,
     /// body queue sinking, etc
     pub timestamp: c_int,
     /// set in editor, -1 = up, -2 = down
     pub angle: f32,
-    pub target: *mut c_char,
-    pub targetname: *mut c_char,
-    pub team: *mut c_char,
-    pub targetShaderName: *mut c_char,
-    pub targetShaderNewName: *mut c_char,
+    pub target: Option<&'static CStr>,
+    pub targetname: Option<&'static CStr>,
+    pub team: Option<&'static CStr>,
+    pub targetShaderName: Option<&'static CStr>,
+    pub targetShaderNewName: Option<&'static CStr>,
     pub target_ent: EntIdx,
     pub speed: f32,
     pub movedir: vec3_t,
     pub nextthink: c_int,
-    pub think: Option<unsafe fn(self_: *mut gentity_t, g: &mut Game)>,
+    // The callbacks: entities by number. A NULL the C passes is None
+    // (touch's trace, use's activator); inflictor/attacker are never NULL.
+    pub think: Option<fn(self_: EntNum, g: &mut Game)>,
     /// movers call this when hitting endpoint
-    pub reached: Option<unsafe fn(self_: *mut gentity_t, g: &mut Game)>,
-    pub blocked: Option<unsafe fn(self_: *mut gentity_t, other: *mut gentity_t, g: &mut Game)>,
-    pub touch: Option<unsafe fn(self_: *mut gentity_t, other: *mut gentity_t, trace: *mut trace_t, g: &mut Game)>,
-    pub use_: Option<unsafe fn(self_: *mut gentity_t, other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game)>,
-    pub pain: Option<unsafe fn(self_: *mut gentity_t, attacker: *mut gentity_t, damage: c_int, g: &mut Game)>,
-    pub die: Option<
-        unsafe fn(
-            self_: *mut gentity_t,
-            inflictor: *mut gentity_t,
-            attacker: *mut gentity_t,
-            damage: c_int,
-            mod_: c_int,
-            g: &mut Game,
-        ),
-    >,
+    pub reached: Option<fn(self_: EntNum, g: &mut Game)>,
+    pub blocked: Option<fn(self_: EntNum, other: EntNum, g: &mut Game)>,
+    pub touch: Option<fn(self_: EntNum, other: EntNum, trace: Option<&trace_t>, g: &mut Game)>,
+    pub use_: Option<fn(self_: EntNum, other: EntNum, activator: Option<EntNum>, g: &mut Game)>,
+    pub pain: Option<fn(self_: EntNum, attacker: EntNum, damage: c_int, g: &mut Game)>,
+    pub die: Option<fn(self_: EntNum, inflictor: EntNum, attacker: EntNum, damage: c_int, mod_: c_int, g: &mut Game)>,
     pub pain_debounce_time: c_int,
     /// wind tunnel
     pub fly_sound_debounce_time: c_int,
@@ -190,8 +219,8 @@ pub struct gentity_s {
     /// timing variables
     pub wait: f32,
     pub random: f32,
-    /// for bonus items
-    pub item: *const gitem_t,
+    /// for bonus items: an index in bg_itemlist
+    pub item: ItemIdx,
 }
 pub const CON_DISCONNECTED: clientConnected_t = 0;
 pub const CON_CONNECTING: clientConnected_t = 1;
@@ -274,6 +303,7 @@ pub struct clientPersistant_t {
 }
 /// this structure is cleared on each ClientSpawn(),
 /// except for 'client->pers' and 'client->sess'
+/// The server reads `ps` through trap_LocateGameData's pointer: first.
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct gclient_s {
@@ -343,15 +373,10 @@ pub struct gclient_s {
     pub ammoTimes: [c_int; 14usize],
     #[cfg(missionpack)]
     pub invulnerabilityTime: c_int,
-    pub areabits: *mut c_char,
 }
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct level_locals_t {
-    /// [maxclients]
-    pub clients: *mut gclient_s,
-    pub gentities: *mut gentity_s,
-    pub gentitySize: c_int,
+    // level.clients and level.gentities are g.clients and g.ents
     /// current number, <= MAX_GENTITIES
     pub num_entities: c_int,
     /// restart match at this time
@@ -410,15 +435,14 @@ pub struct level_locals_t {
     /// the G_Spawn*() functions are valid
     pub spawning: qboolean,
     pub numSpawnVars: c_int,
-    /// key / value pairs
-    pub spawnVars: [[*mut c_char; 2usize]; 64usize],
+    /// key / value pairs: offsets of the strings in spawnVarChars
+    pub spawnVars: [[usize; 2usize]; 64usize],
     pub numSpawnVarChars: c_int,
     pub spawnVarChars: [c_char; 4096usize],
     /// intermission was qualified, but
     pub intermissionQueued: c_int,
     /// time the intermission was started
     pub intermissiontime: c_int,
-    pub changemap: *mut c_char,
     /// at least one client wants to exit
     pub readyToExit: qboolean,
     pub exitTime: c_int,
@@ -445,7 +469,14 @@ pub struct bot_settings_s {
 }
 ///bot settings
 pub type bot_settings_t = bot_settings_s;
-// g_main.c's variadic printers, and q_shared.h's Com_Error and Com_Printf,
-// which the module defines for the bg_*.c ports: C variadic entry points
-// (q3shared::variadic!'s const form), the module's own (each module linked
-// into the engine has its own: no C symbols)
+
+// all-zero is a valid (cleared) value: the C's memset(0)
+q3zero::zeroable!(gentity_s);
+q3zero::zeroable!(gclient_s);
+q3zero::zeroable!(level_locals_t);
+q3zero::zeroable!(playerTeamState_t);
+q3zero::zeroable!(clientSession_t);
+q3zero::zeroable!(clientPersistant_t);
+q3zero::zeroable!(bot_settings_s);
+// gentity_t begins with sharedEntity_t's fields (the server's view of it)
+q3core::layout::prefix!(gentity_s: sharedEntity_t { s, r } client);

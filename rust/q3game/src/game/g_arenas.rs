@@ -16,9 +16,8 @@ use super::*;
 UpdateTournamentInfo
 ==================
 */
-pub unsafe fn UpdateTournamentInfo(g: &mut Game) {
+pub fn UpdateTournamentInfo(g: &mut Game) {
     let mut i: c_int;
-    let mut player: *mut gentity_t;
     let playerClientNum: c_int;
     let mut n: c_int;
     let accuracy: c_int;
@@ -35,60 +34,53 @@ pub unsafe fn UpdateTournamentInfo(g: &mut Game) {
     let mut msg = [0 as c_char; MAX_STRING_CHARS as usize];
 
     // find the real player
-    player = null_mut();
     i = 0;
     while i < g.level.maxclients {
-        player = g_entity(i as usize);
-        if (*player).inuse == 0 {
+        let player = &g.ents[i as usize];
+        if player.inuse == 0 {
             i += 1;
             continue;
         }
-        if (*player).r.svFlags & SVF_BOT == 0 {
+        if player.r.svFlags & SVF_BOT == 0 {
             break;
         }
         i += 1;
     }
     // this should never happen!
-    if player.is_null() || i == g.level.maxclients {
+    if i == g.level.maxclients {
         return;
     }
+    let player = i as usize;
     playerClientNum = i;
 
     CalculateRanks(g);
 
-    let pcl = g.level.clients.offset(playerClientNum as isize);
-    if (*pcl).sess.sessionTeam == TEAM_SPECTATOR {
+    let pcl = playerClientNum as usize;
+    if g.clients[pcl].sess.sessionTeam == TEAM_SPECTATOR {
         #[cfg(missionpack)]
         com_sprintf!(
-            msg.as_mut_ptr(),
-            msg.len() as c_int,
-            c!("postgame %i %i 0 0 0 0 0 0 0 0 0 0 0"),
+            &mut msg,
+            c"postgame %i %i 0 0 0 0 0 0 0 0 0 0 0",
             g.level.numNonSpectatorClients,
             playerClientNum,
         );
         #[cfg(not(missionpack))]
-        com_sprintf!(
-            msg.as_mut_ptr(),
-            msg.len() as c_int,
-            c!("postgame %i %i 0 0 0 0 0 0"),
-            g.level.numNonSpectatorClients,
-            playerClientNum,
-        );
+        com_sprintf!(&mut msg, c"postgame %i %i 0 0 0 0 0 0", g.level.numNonSpectatorClients, playerClientNum);
     } else {
-        let client = (*player).client;
-        if (*client).accuracy_shots != 0 {
-            accuracy = (*client).accuracy_hits.wrapping_mul(100).wrapping_div((*client).accuracy_shots);
+        let client = g.ents[player].client.n();
+        if g.clients[client].accuracy_shots != 0 {
+            accuracy = g.clients[client].accuracy_hits.wrapping_mul(100).wrapping_div(g.clients[client].accuracy_shots);
         } else {
             accuracy = 0;
         }
         #[cfg(missionpack)]
         {
-            let sorted = |k: usize| g.level.clients.offset(g.level.sortedClients[k] as isize);
+            let sorted = |k: usize| g.level.sortedClients[k] as usize;
             won = qfalse;
             if g.cv.g_gametype.integer >= GT_CTF {
                 score1 = g.level.teamScores[TEAM_RED as usize];
                 score2 = g.level.teamScores[TEAM_BLUE as usize];
-                if (*pcl).sess.sessionTeam == TEAM_RED {
+                if g.clients[pcl].sess.sessionTeam == TEAM_RED {
                     won = (g.level.teamScores[TEAM_RED as usize] > g.level.teamScores[TEAM_BLUE as usize]) as qboolean;
                 } else {
                     won = (g.level.teamScores[TEAM_BLUE as usize] > g.level.teamScores[TEAM_RED as usize]) as qboolean;
@@ -96,23 +88,22 @@ pub unsafe fn UpdateTournamentInfo(g: &mut Game) {
             } else {
                 if pcl == sorted(0) {
                     won = qtrue;
-                    score1 = (*sorted(0)).ps.persistant[PERS_SCORE as usize];
-                    score2 = (*sorted(1)).ps.persistant[PERS_SCORE as usize];
+                    score1 = g.clients[sorted(0)].ps.persistant[PERS_SCORE as usize];
+                    score2 = g.clients[sorted(1)].ps.persistant[PERS_SCORE as usize];
                 } else {
-                    score2 = (*sorted(0)).ps.persistant[PERS_SCORE as usize];
-                    score1 = (*sorted(1)).ps.persistant[PERS_SCORE as usize];
+                    score2 = g.clients[sorted(0)].ps.persistant[PERS_SCORE as usize];
+                    score1 = g.clients[sorted(1)].ps.persistant[PERS_SCORE as usize];
                 }
             }
-            if won != 0 && (*client).ps.persistant[PERS_KILLED as usize] == 0 {
+            if won != 0 && g.clients[client].ps.persistant[PERS_KILLED as usize] == 0 {
                 perfect = 1;
             } else {
                 perfect = 0;
             }
-            let pers = &(*client).ps.persistant;
+            let pers = &g.clients[client].ps.persistant;
             com_sprintf!(
-                msg.as_mut_ptr(),
-                msg.len() as c_int,
-                c!("postgame %i %i %i %i %i %i %i %i %i %i %i %i %i %i"),
+                &mut msg,
+                c"postgame %i %i %i %i %i %i %i %i %i %i %i %i %i %i",
                 g.level.numNonSpectatorClients,
                 playerClientNum,
                 accuracy,
@@ -131,18 +122,17 @@ pub unsafe fn UpdateTournamentInfo(g: &mut Game) {
         }
         #[cfg(not(missionpack))]
         {
-            perfect = if (*pcl).ps.persistant[PERS_RANK as usize] == 0
-                && (*client).ps.persistant[PERS_KILLED as usize] == 0
+            perfect = if g.clients[pcl].ps.persistant[PERS_RANK as usize] == 0
+                && g.clients[client].ps.persistant[PERS_KILLED as usize] == 0
             {
                 1
             } else {
                 0
             };
-            let pers = &(*client).ps.persistant;
+            let pers = &g.clients[client].ps.persistant;
             com_sprintf!(
-                msg.as_mut_ptr(),
-                msg.len() as c_int,
-                c!("postgame %i %i %i %i %i %i %i %i"),
+                &mut msg,
+                c"postgame %i %i %i %i %i %i %i %i",
                 g.level.numNonSpectatorClients,
                 playerClientNum,
                 accuracy,
@@ -155,121 +145,126 @@ pub unsafe fn UpdateTournamentInfo(g: &mut Game) {
         }
     }
 
-    msglen = strlen(msg.as_ptr()) as c_int;
+    msglen = cstr(&msg).to_bytes().len() as c_int;
     i = 0;
     while i < g.level.numNonSpectatorClients {
         n = g.level.sortedClients[i as usize];
-        let cn = g.level.clients.offset(n as isize);
+        let cn = &g.clients[n as usize];
         com_sprintf!(
-            buf.as_mut_ptr(),
-            buf.len() as c_int,
-            c!(" %i %i %i"),
+            &mut buf,
+            c" %i %i %i",
             n,
-            (*cn).ps.persistant[PERS_RANK as usize],
-            (*cn).ps.persistant[PERS_SCORE as usize],
+            cn.ps.persistant[PERS_RANK as usize],
+            cn.ps.persistant[PERS_SCORE as usize],
         );
-        buflen = strlen(buf.as_ptr()) as c_int;
+        buflen = cstr(&buf).to_bytes().len() as c_int;
         // int + int + 1 against a size_t, so unsigned in the C
         if (msglen.wrapping_add(buflen).wrapping_add(1) as usize) >= msg.len() {
             break;
         }
-        strcat(msg.as_mut_ptr(), buf.as_ptr());
+        Q_strcat(&mut msg, cstr(&buf));
         i += 1;
     }
-    trap_SendConsoleCommand(EXEC_APPEND as c_int, cs(msg.as_ptr()));
+    trap_SendConsoleCommand(EXEC_APPEND as c_int, cstr(&msg));
 }
 
 // The victory podium: !MISSIONPACK only (BeginIntermission spawns it).
 #[cfg_attr(missionpack, allow(dead_code))]
-unsafe fn SpawnModelOnVictoryPad(
-    pad: *mut gentity_t,
-    offset: *mut vec_t,
-    ent: *mut gentity_t,
-    place: c_int,
-    g: &mut Game,
-) -> *mut gentity_t {
-    let body: *mut gentity_t;
+fn SpawnModelOnVictoryPad(pad: EntNum, offset: &vec3_t, ent: EntNum, place: c_int, g: &mut Game) -> EntNum {
     let mut vec: vec3_t = [0.0; 3];
     let mut f: vec3_t = [0.0; 3];
     let mut r: vec3_t = [0.0; 3];
     let mut u: vec3_t = [0.0; 3];
 
-    body = G_Spawn(g);
-    if body.is_null() {
-        g_printf!(c!("^1ERROR: out of gentities\n"));
-        return null_mut();
+    let body = G_Spawn(g);
+
+    let client = g.ents[ent].client;
+    let netname = intern(cstr(&g.clients[client.n()].pers.netname));
+    let ent_s = g.ents[ent].s;
+    let (svFlags, mins, maxs, absmin, absmax, ownerNum) = {
+        let r = &g.ents[ent].r;
+        (r.svFlags, r.mins, r.maxs, r.absmin, r.absmax, r.ownerNum)
+    };
+    let time = g.level.time;
+    let pad_origin = g.ents[pad].r.currentOrigin;
+    let intermission_origin = g.level.intermission_origin;
+
+    let b = &mut g.ents[body];
+    b.classname = Some(netname);
+    b.client = client;
+    b.s = ent_s;
+    b.s.eType = ET_PLAYER; // could be ET_INVISIBLE
+    b.s.eFlags = 0; // clear EF_TALK, etc
+    b.s.powerups = 0; // clear powerups
+    b.s.loopSound = 0; // clear lava burning
+    b.s.number = body as c_int;
+    b.timestamp = time;
+    b.physicsObject = qtrue;
+    b.physicsBounce = 0.0; // don't bounce
+    b.s.event = 0;
+    b.s.pos.trType = TR_STATIONARY;
+    b.s.groundEntityNum = ENTITYNUM_WORLD;
+    b.s.legsAnim = LEGS_IDLE;
+    b.s.torsoAnim = TORSO_STAND;
+    if b.s.weapon == WP_NONE {
+        b.s.weapon = WP_MACHINEGUN;
     }
-
-    (*body).classname = (*(*ent).client).pers.netname.as_mut_ptr();
-    (*body).client = (*ent).client;
-    (*body).s = (*ent).s;
-    (*body).s.eType = ET_PLAYER; // could be ET_INVISIBLE
-    (*body).s.eFlags = 0; // clear EF_TALK, etc
-    (*body).s.powerups = 0; // clear powerups
-    (*body).s.loopSound = 0; // clear lava burning
-    (*body).s.number = body.offset_from(g_entities()) as c_int;
-    (*body).timestamp = g.level.time;
-    (*body).physicsObject = qtrue;
-    (*body).physicsBounce = 0.0; // don't bounce
-    (*body).s.event = 0;
-    (*body).s.pos.trType = TR_STATIONARY;
-    (*body).s.groundEntityNum = ENTITYNUM_WORLD;
-    (*body).s.legsAnim = LEGS_IDLE;
-    (*body).s.torsoAnim = TORSO_STAND;
-    if (*body).s.weapon == WP_NONE {
-        (*body).s.weapon = WP_MACHINEGUN;
+    if b.s.weapon == WP_GAUNTLET {
+        b.s.torsoAnim = TORSO_STAND2;
     }
-    if (*body).s.weapon == WP_GAUNTLET {
-        (*body).s.torsoAnim = TORSO_STAND2;
-    }
-    (*body).s.event = 0;
-    (*body).r.svFlags = (*ent).r.svFlags;
-    VectorCopy((*ent).r.mins.as_ptr(), (*body).r.mins.as_mut_ptr());
-    VectorCopy((*ent).r.maxs.as_ptr(), (*body).r.maxs.as_mut_ptr());
-    VectorCopy((*ent).r.absmin.as_ptr(), (*body).r.absmin.as_mut_ptr());
-    VectorCopy((*ent).r.absmax.as_ptr(), (*body).r.absmax.as_mut_ptr());
-    (*body).clipmask = CONTENTS_SOLID | CONTENTS_PLAYERCLIP;
-    (*body).r.contents = CONTENTS_BODY;
-    (*body).r.ownerNum = (*ent).r.ownerNum;
-    (*body).takedamage = qfalse;
+    b.s.event = 0;
+    b.r.svFlags = svFlags;
+    VectorCopy(&mins, &mut b.r.mins);
+    VectorCopy(&maxs, &mut b.r.maxs);
+    VectorCopy(&absmin, &mut b.r.absmin);
+    VectorCopy(&absmax, &mut b.r.absmax);
+    b.clipmask = CONTENTS_SOLID | CONTENTS_PLAYERCLIP;
+    b.r.contents = CONTENTS_BODY;
+    b.r.ownerNum = ownerNum;
+    b.takedamage = qfalse;
 
-    VectorSubtract(g.level.intermission_origin.as_ptr(), (*pad).r.currentOrigin.as_ptr(), vec.as_mut_ptr());
-    vectoangles(vec.as_ptr(), (*body).s.apos.trBase.as_mut_ptr());
-    (*body).s.apos.trBase[PITCH] = 0.0;
-    (*body).s.apos.trBase[ROLL] = 0.0;
+    VectorSubtract(&intermission_origin, &pad_origin, &mut vec);
+    vectoangles(&vec, &mut b.s.apos.trBase);
+    b.s.apos.trBase[PITCH] = 0.0;
+    b.s.apos.trBase[ROLL] = 0.0;
 
-    AngleVectors((*body).s.apos.trBase.as_ptr(), f.as_mut_ptr(), r.as_mut_ptr(), u.as_mut_ptr());
-    VectorMA((*pad).r.currentOrigin.as_ptr(), *offset, f.as_ptr(), vec.as_mut_ptr());
-    VectorMA(vec.as_ptr(), *offset.add(1), r.as_ptr(), vec.as_mut_ptr());
-    VectorMA(vec.as_ptr(), *offset.add(2), u.as_ptr(), vec.as_mut_ptr());
+    AngleVectors(&b.s.apos.trBase, Some(&mut f), Some(&mut r), Some(&mut u));
+    VectorMA(&pad_origin, offset[0], &f, &mut vec);
+    let v = vec;
+    VectorMA(&v, offset[1], &r, &mut vec);
+    let v = vec;
+    VectorMA(&v, offset[2], &u, &mut vec);
 
-    G_SetOrigin(body, vec.as_mut_ptr());
+    G_SetOrigin(body, &vec, g);
 
-    trap_LinkEntity(&mut *body);
+    trap_LinkEntity(&mut g.ents[body]);
 
-    (*body).count = place;
+    g.ents[body].count = place;
 
     body
 }
 
-unsafe fn CelebrateStop(player: *mut gentity_t, _g: &mut Game) {
+fn CelebrateStop(player: EntNum, g: &mut Game) {
     let anim: c_int;
 
-    if (*player).s.weapon == WP_GAUNTLET {
+    let p = &mut g.ents[player];
+    if p.s.weapon == WP_GAUNTLET {
         anim = TORSO_STAND2;
     } else {
         anim = TORSO_STAND;
     }
-    (*player).s.torsoAnim = (((*player).s.torsoAnim & ANIM_TOGGLEBIT) ^ ANIM_TOGGLEBIT) | anim;
+    p.s.torsoAnim = ((p.s.torsoAnim & ANIM_TOGGLEBIT) ^ ANIM_TOGGLEBIT) | anim;
 }
 
 #[cfg_attr(missionpack, allow(dead_code))]
 const TIMER_GESTURE: c_int = 34 * 66 + 50;
 #[cfg_attr(missionpack, allow(dead_code))]
-unsafe fn CelebrateStart(player: *mut gentity_t, g: &mut Game) {
-    (*player).s.torsoAnim = (((*player).s.torsoAnim & ANIM_TOGGLEBIT) ^ ANIM_TOGGLEBIT) | TORSO_GESTURE;
-    (*player).nextthink = g.level.time.wrapping_add(TIMER_GESTURE);
-    (*player).think = Some(CelebrateStop);
+fn CelebrateStart(player: EntNum, g: &mut Game) {
+    let time = g.level.time;
+    let p = &mut g.ents[player];
+    p.s.torsoAnim = ((p.s.torsoAnim & ANIM_TOGGLEBIT) ^ ANIM_TOGGLEBIT) | TORSO_GESTURE;
+    p.nextthink = time.wrapping_add(TIMER_GESTURE);
+    p.think = Some(CelebrateStop);
 
     /*
     player->client->ps.events[player->client->ps.eventSequence & (MAX_PS_EVENTS-1)] = EV_TAUNT;
@@ -290,91 +285,91 @@ static offsetThird: vec3_t = [-19.0, -60.0, 45.0];
 /// The C's `VectorMA( level.intermission_origin,
 /// trap_Cvar_VariableIntegerValue( "g_podiumDist" ), vec, origin )`, the
 /// scale evaluated (the syscall made) once per component as the macro does.
-unsafe fn podium_origin(vec: *const vec_t, origin: *mut vec_t, g: &mut Game) {
-    let io = addr_of!(g.level.intermission_origin) as *const vec_t;
+fn podium_origin(vec: &vec3_t, origin: &mut vec3_t, g: &Game) {
+    let io = &g.level.intermission_origin;
     let mut k = 0;
     while k < 3 {
-        *origin.add(k) = *io.add(k) + *vec.add(k) * trap_Cvar_VariableIntegerValue(c"g_podiumDist") as f32;
+        origin[k] = io[k] + vec[k] * trap_Cvar_VariableIntegerValue(c"g_podiumDist") as f32;
         k += 1;
     }
 }
 
 #[cfg_attr(missionpack, allow(dead_code))]
 /// Places one of the podium bodies (podium1..3) on the podium at offset.
-unsafe fn place_on_podium(podium: *mut gentity_t, body: *mut gentity_t, offset: *const vec_t, g: &mut Game) {
+fn place_on_podium(podium: EntNum, body: EntNum, offset: &vec3_t, g: &mut Game) {
     let mut vec: vec3_t = [0.0; 3];
     let mut f: vec3_t = [0.0; 3];
     let mut r: vec3_t = [0.0; 3];
     let mut u: vec3_t = [0.0; 3];
 
-    VectorSubtract(g.level.intermission_origin.as_ptr(), (*podium).r.currentOrigin.as_ptr(), vec.as_mut_ptr());
-    vectoangles(vec.as_ptr(), (*body).s.apos.trBase.as_mut_ptr());
-    (*body).s.apos.trBase[PITCH] = 0.0;
-    (*body).s.apos.trBase[ROLL] = 0.0;
+    let podium_origin = g.ents[podium].r.currentOrigin;
+    VectorSubtract(&g.level.intermission_origin, &podium_origin, &mut vec);
+    vectoangles(&vec, &mut g.ents[body].s.apos.trBase);
+    g.ents[body].s.apos.trBase[PITCH] = 0.0;
+    g.ents[body].s.apos.trBase[ROLL] = 0.0;
 
-    AngleVectors((*body).s.apos.trBase.as_ptr(), f.as_mut_ptr(), r.as_mut_ptr(), u.as_mut_ptr());
-    VectorMA((*podium).r.currentOrigin.as_ptr(), *offset, f.as_ptr(), vec.as_mut_ptr());
-    VectorMA(vec.as_ptr(), *offset.add(1), r.as_ptr(), vec.as_mut_ptr());
-    VectorMA(vec.as_ptr(), *offset.add(2), u.as_ptr(), vec.as_mut_ptr());
+    AngleVectors(&g.ents[body].s.apos.trBase, Some(&mut f), Some(&mut r), Some(&mut u));
+    VectorMA(&podium_origin, offset[0], &f, &mut vec);
+    let v = vec;
+    VectorMA(&v, offset[1], &r, &mut vec);
+    let v = vec;
+    VectorMA(&v, offset[2], &u, &mut vec);
 
-    G_SetOrigin(body, vec.as_mut_ptr());
+    G_SetOrigin(body, &vec, g);
 }
 
 #[cfg_attr(missionpack, allow(dead_code))]
-unsafe fn PodiumPlacementThink(podium: *mut gentity_t, g: &mut Game) {
+fn PodiumPlacementThink(podium: EntNum, g: &mut Game) {
     let mut vec: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
 
-    (*podium).nextthink = g.level.time.wrapping_add(100);
+    g.ents[podium].nextthink = g.level.time.wrapping_add(100);
 
-    AngleVectors(g.level.intermission_angle.as_ptr(), vec.as_mut_ptr(), null_mut(), null_mut());
-    podium_origin(vec.as_ptr(), origin.as_mut_ptr(), g);
+    AngleVectors(&g.level.intermission_angle, Some(&mut vec), None, None);
+    podium_origin(&vec, &mut origin, g);
     origin[2] -= trap_Cvar_VariableIntegerValue(c"g_podiumDrop") as f32;
-    G_SetOrigin(podium, origin.as_mut_ptr());
+    G_SetOrigin(podium, &origin, g);
 
     // the C repeats this block for each of the three
-    if !g.podium1.ptr().is_null() {
-        place_on_podium(podium, g.podium1.ptr(), addr_of!(offsetFirst) as *const vec_t, g);
+    if let Some(p) = g.podium1.get() {
+        place_on_podium(podium, p, &offsetFirst, g);
     }
 
-    if !g.podium2.ptr().is_null() {
-        place_on_podium(podium, g.podium2.ptr(), addr_of!(offsetSecond) as *const vec_t, g);
+    if let Some(p) = g.podium2.get() {
+        place_on_podium(podium, p, &offsetSecond, g);
     }
 
-    if !g.podium3.ptr().is_null() {
-        place_on_podium(podium, g.podium3.ptr(), addr_of!(offsetThird) as *const vec_t, g);
+    if let Some(p) = g.podium3.get() {
+        place_on_podium(podium, p, &offsetThird, g);
     }
 }
 
 #[cfg_attr(missionpack, allow(dead_code))]
-unsafe fn SpawnPodium(g: &mut Game) -> *mut gentity_t {
-    let podium: *mut gentity_t;
+fn SpawnPodium(g: &mut Game) -> EntNum {
     let mut vec: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
 
-    podium = G_Spawn(g);
-    if podium.is_null() {
-        return null_mut();
-    }
+    let podium = G_Spawn(g);
 
-    (*podium).classname = c!("podium") as *mut c_char;
-    (*podium).s.eType = ET_GENERAL;
-    (*podium).s.number = podium.offset_from(g_entities()) as c_int;
-    (*podium).clipmask = CONTENTS_SOLID;
-    (*podium).r.contents = CONTENTS_SOLID;
-    (*podium).s.modelindex = G_ModelIndex(SP_PODIUM_MODEL.as_ptr() as *mut c_char);
+    let p = &mut g.ents[podium];
+    p.classname = Some(c"podium");
+    p.s.eType = ET_GENERAL;
+    p.s.number = podium as c_int;
+    p.clipmask = CONTENTS_SOLID;
+    p.r.contents = CONTENTS_SOLID;
+    g.ents[podium].s.modelindex = G_ModelIndex(SP_PODIUM_MODEL);
 
-    AngleVectors(g.level.intermission_angle.as_ptr(), vec.as_mut_ptr(), null_mut(), null_mut());
-    podium_origin(vec.as_ptr(), origin.as_mut_ptr(), g);
+    AngleVectors(&g.level.intermission_angle, Some(&mut vec), None, None);
+    podium_origin(&vec, &mut origin, g);
     origin[2] -= trap_Cvar_VariableIntegerValue(c"g_podiumDrop") as f32;
-    G_SetOrigin(podium, origin.as_mut_ptr());
+    G_SetOrigin(podium, &origin, g);
 
-    VectorSubtract(g.level.intermission_origin.as_ptr(), (*podium).r.currentOrigin.as_ptr(), vec.as_mut_ptr());
-    (*podium).s.apos.trBase[YAW] = vectoyaw(vec.as_ptr());
-    trap_LinkEntity(&mut *podium);
+    VectorSubtract(&g.level.intermission_origin, &g.ents[podium].r.currentOrigin, &mut vec);
+    g.ents[podium].s.apos.trBase[YAW] = vectoyaw(&vec);
+    trap_LinkEntity(&mut g.ents[podium]);
 
-    (*podium).think = Some(PodiumPlacementThink);
-    (*podium).nextthink = g.level.time.wrapping_add(100);
+    g.ents[podium].think = Some(PodiumPlacementThink);
+    g.ents[podium].nextthink = g.level.time.wrapping_add(100);
     podium
 }
 
@@ -384,55 +379,34 @@ SpawnModelsOnVictoryPads
 ==================
 */
 #[cfg_attr(missionpack, allow(dead_code))]
-pub unsafe fn SpawnModelsOnVictoryPads(g: &mut Game) {
-    let mut player: *mut gentity_t;
-    let podium: *mut gentity_t;
-    let ents = g_entities();
+pub fn SpawnModelsOnVictoryPads(g: &mut Game) {
     let rank = |g: &Game, k: usize| {
-        (*g.level.clients.offset(g.level.sortedClients[k] as isize)).ps.persistant[PERS_RANK as usize] & !RANK_TIED_FLAG
+        g.clients[g.level.sortedClients[k] as usize].ps.persistant[PERS_RANK as usize] & !RANK_TIED_FLAG
     };
 
     g.podium1 = EntIdx::NONE;
     g.podium2 = EntIdx::NONE;
     g.podium3 = EntIdx::NONE;
 
-    podium = SpawnPodium(g);
+    let podium = SpawnPodium(g);
 
-    player = SpawnModelOnVictoryPad(
-        podium,
-        addr_of!(offsetFirst) as *mut vec_t,
-        ents.offset(g.level.sortedClients[0] as isize),
-        rank(g, 0),
-        g,
-    );
-    if !player.is_null() {
-        (*player).nextthink = g.level.time.wrapping_add(2000);
-        (*player).think = Some(CelebrateStart);
-        g.podium1 = EntIdx::of(player);
-    }
+    let ent = g.level.sortedClients[0] as usize;
+    let place = rank(g, 0);
+    let player = SpawnModelOnVictoryPad(podium, &offsetFirst, ent, place, g);
+    g.ents[player].nextthink = g.level.time.wrapping_add(2000);
+    g.ents[player].think = Some(CelebrateStart);
+    g.podium1 = EntIdx::some(player);
 
-    player = SpawnModelOnVictoryPad(
-        podium,
-        addr_of!(offsetSecond) as *mut vec_t,
-        ents.offset(g.level.sortedClients[1] as isize),
-        rank(g, 1),
-        g,
-    );
-    if !player.is_null() {
-        g.podium2 = EntIdx::of(player);
-    }
+    let ent = g.level.sortedClients[1] as usize;
+    let place = rank(g, 1);
+    let player = SpawnModelOnVictoryPad(podium, &offsetSecond, ent, place, g);
+    g.podium2 = EntIdx::some(player);
 
     if g.level.numNonSpectatorClients > 2 {
-        player = SpawnModelOnVictoryPad(
-            podium,
-            addr_of!(offsetThird) as *mut vec_t,
-            ents.offset(g.level.sortedClients[2] as isize),
-            rank(g, 2),
-            g,
-        );
-        if !player.is_null() {
-            g.podium3 = EntIdx::of(player);
-        }
+        let ent = g.level.sortedClients[2] as usize;
+        let place = rank(g, 2);
+        let player = SpawnModelOnVictoryPad(podium, &offsetThird, ent, place, g);
+        g.podium3 = EntIdx::some(player);
     }
 }
 
@@ -441,13 +415,13 @@ pub unsafe fn SpawnModelsOnVictoryPads(g: &mut Game) {
 Svcmd_AbortPodium_f
 ===============
 */
-pub unsafe fn Svcmd_AbortPodium_f(g: &mut Game) {
+pub fn Svcmd_AbortPodium_f(g: &mut Game) {
     if g.cv.g_gametype.integer != GT_SINGLE_PLAYER {
         return;
     }
 
-    if !g.podium1.ptr().is_null() {
-        (*g.podium1.ptr()).nextthink = g.level.time;
-        (*g.podium1.ptr()).think = Some(CelebrateStop);
+    if let Some(p) = g.podium1.get() {
+        g.ents[p].nextthink = g.level.time;
+        g.ents[p].think = Some(CelebrateStop);
     }
 }

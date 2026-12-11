@@ -46,28 +46,11 @@ pub struct teamgame_s {
 }
 pub type teamgame_t = teamgame_s;
 
-/// FOFS(x): the offset of a gentity_t field
-macro_rules! FOFS {
-    ($f:ident) => {
-        core::mem::offset_of!(gentity_t, $f) as c_int
-    };
-}
-
-extern "C-unwind" {
-    // TeamplayInfoMessage sorts with libc's qsort, as the C.
-    fn qsort(
-        base: *mut c_void,
-        nmemb: usize,
-        size: usize,
-        compar: Option<unsafe extern "C-unwind" fn(*const c_void, *const c_void) -> c_int>,
-    );
-}
-
 // The C's message formats `"%s" S_COLOR_WHITE " ..."` are written below
 // with S_COLOR_WHITE spelled out: "%s^7 ...".
 
-pub unsafe fn Team_InitGame(g: &mut Game) {
-    memset(addr_of_mut!(g.teamgame) as *mut c_void, 0, size_of::<teamgame_t>());
+pub fn Team_InitGame(g: &mut Game) {
+    g.teamgame = q3zero::zeroed();
 
     match g.cv.g_gametype.integer {
         GT_CTF => {
@@ -94,40 +77,36 @@ pub fn OtherTeam(team: c_int) -> c_int {
     team
 }
 
-pub fn TeamName(team: c_int) -> *const c_char {
+pub fn TeamName(team: c_int) -> &'static CStr {
     if team == TEAM_RED as c_int {
-        return c!("RED");
+        return c"RED";
     } else if team == TEAM_BLUE as c_int {
-        return c!("BLUE");
+        return c"BLUE";
     } else if team == TEAM_SPECTATOR as c_int {
-        return c!("SPECTATOR");
+        return c"SPECTATOR";
     }
-    c!("FREE")
+    c"FREE"
 }
 
 // NULL for everyone
-/// PrintMsg (print_msg!; a C variadic)
-pub unsafe fn PrintMsg_fmt(ent: *mut gentity_t, f: Fmt) {
+/// PrintMsg (print_msg!; a C variadic): `text` is what it formatted
+pub fn PrintMsg(ent: Option<EntNum>, text: &CStr) {
     let mut msg = [0 as c_char; 1024];
 
     // the C's vsprintf runs over msg before this check (see the module doc)
-    if f(msg.as_mut_ptr(), size_of_val(&msg)) as usize > size_of_val(&msg) {
-        g_error!(c!("PrintMsg overrun"));
+    if text.to_bytes().len() > msg.len() {
+        g_error!(c"PrintMsg overrun");
     }
+    Q_strncpyz(&mut msg, text);
 
     // double quotes are bad
-    loop {
-        let p = strchr(msg.as_ptr(), b'"' as c_int);
-        if p.is_null() {
-            break;
+    for c in msg.iter_mut() {
+        if *c == b'"' as c_char {
+            *c = b'\'' as c_char;
         }
-        *p = b'\'' as c_char;
     }
 
-    trap_SendServerCommand(
-        if ent.is_null() { -1 } else { ent.offset_from(g_entities()) as c_int },
-        cs(va!(c!("print \"%s\""), msg.as_ptr())),
-    );
+    trap_SendServerCommand(ent.map_or(-1, |e| e as c_int), &va!(c"print \"%s\"", msg));
 }
 
 /*
@@ -138,35 +117,35 @@ AddTeamScore
  for gametype GT_TEAM the level.teamScores is updated in AddScore in g_combat.c
 ==============
 */
-pub unsafe fn AddTeamScore(origin: *mut vec_t, team: c_int, score: c_int, g: &mut Game) {
+pub fn AddTeamScore(origin: &vec3_t, team: c_int, score: c_int, g: &mut Game) {
     let te = G_TempEntity(origin, EV_GLOBAL_TEAM_SOUND as c_int, g);
-    (*te).r.svFlags |= SVF_BROADCAST;
+    g.ents[te].r.svFlags |= SVF_BROADCAST;
 
     let red = g.level.teamScores[TEAM_RED as usize];
     let blue = g.level.teamScores[TEAM_BLUE as usize];
     if team == TEAM_RED as c_int {
         if red.wrapping_add(score) == blue {
             //teams are tied sound
-            (*te).s.eventParm = GTS_TEAMS_ARE_TIED as c_int;
+            g.ents[te].s.eventParm = GTS_TEAMS_ARE_TIED as c_int;
         } else if red <= blue && red.wrapping_add(score) > blue {
             // red took the lead sound
-            (*te).s.eventParm = GTS_REDTEAM_TOOK_LEAD as c_int;
+            g.ents[te].s.eventParm = GTS_REDTEAM_TOOK_LEAD as c_int;
         } else {
             // red scored sound
-            (*te).s.eventParm = GTS_REDTEAM_SCORED as c_int;
+            g.ents[te].s.eventParm = GTS_REDTEAM_SCORED as c_int;
         }
     } else if blue.wrapping_add(score) == red {
         //teams are tied sound
-        (*te).s.eventParm = GTS_TEAMS_ARE_TIED as c_int;
+        g.ents[te].s.eventParm = GTS_TEAMS_ARE_TIED as c_int;
     } else if blue <= red && blue.wrapping_add(score) > red {
         // blue took the lead sound
-        (*te).s.eventParm = GTS_BLUETEAM_TOOK_LEAD as c_int;
+        g.ents[te].s.eventParm = GTS_BLUETEAM_TOOK_LEAD as c_int;
     } else {
         // blue scored sound
-        (*te).s.eventParm = GTS_BLUETEAM_SCORED as c_int;
+        g.ents[te].s.eventParm = GTS_BLUETEAM_SCORED as c_int;
     }
-    let s = addr_of_mut!(g.level.teamScores[0]).offset(team as isize);
-    *s = (*s).wrapping_add(score);
+    let s = &mut g.level.teamScores[team as usize];
+    *s = s.wrapping_add(score);
 }
 
 /*
@@ -174,16 +153,16 @@ pub unsafe fn AddTeamScore(origin: *mut vec_t, team: c_int, score: c_int, g: &mu
 OnSameTeam
 ==============
 */
-pub unsafe fn OnSameTeam(ent1: *mut gentity_t, ent2: *mut gentity_t, g: &mut Game) -> qboolean {
-    if (*ent1).client.is_null() || (*ent2).client.is_null() {
+pub fn OnSameTeam(ent1: EntNum, ent2: EntNum, g: &Game) -> qboolean {
+    let (Some(c1), Some(c2)) = (g.ents[ent1].client.get(), g.ents[ent2].client.get()) else {
         return qfalse;
-    }
+    };
 
     if g.cv.g_gametype.integer < GT_TEAM as c_int {
         return qfalse;
     }
 
-    if (*(*ent1).client).sess.sessionTeam == (*(*ent2).client).sess.sessionTeam {
+    if g.clients[c1].sess.sessionTeam == g.clients[c2].sess.sessionTeam {
         return qtrue;
     }
 
@@ -205,7 +184,7 @@ fn flag_status_char(table: &[c_char; 5], status: flagStatus_t) -> c_char {
     }
 }
 
-pub unsafe fn Team_SetFlagStatus(team: c_int, status: flagStatus_t, g: &mut Game) {
+pub fn Team_SetFlagStatus(team: c_int, status: flagStatus_t, g: &mut Game) {
     let mut modified: qboolean = qfalse;
 
     match team {
@@ -248,16 +227,17 @@ pub unsafe fn Team_SetFlagStatus(team: c_int, status: flagStatus_t, g: &mut Game
             st[1] = 0;
         }
 
-        trap_SetConfigstring(CS_FLAGSTATUS, cs(st.as_ptr()));
+        trap_SetConfigstring(CS_FLAGSTATUS, cstr(&st));
     }
 }
 
-pub unsafe fn Team_CheckDroppedItem(dropped: *mut gentity_t, g: &mut Game) {
-    if (*(*dropped).item).giTag == PW_REDFLAG as c_int {
+pub fn Team_CheckDroppedItem(dropped: EntNum, g: &mut Game) {
+    let giTag = bg_itemlist[g.ents[dropped].item.n()].giTag;
+    if giTag == PW_REDFLAG as c_int {
         Team_SetFlagStatus(TEAM_RED as c_int, FLAG_DROPPED, g);
-    } else if (*(*dropped).item).giTag == PW_BLUEFLAG as c_int {
+    } else if giTag == PW_BLUEFLAG as c_int {
         Team_SetFlagStatus(TEAM_BLUE as c_int, FLAG_DROPPED, g);
-    } else if (*(*dropped).item).giTag == PW_NEUTRALFLAG as c_int {
+    } else if giTag == PW_NEUTRALFLAG as c_int {
         Team_SetFlagStatus(TEAM_FREE as c_int, FLAG_DROPPED, g);
     }
 }
@@ -267,29 +247,40 @@ pub unsafe fn Team_CheckDroppedItem(dropped: *mut gentity_t, g: &mut Game) {
 Team_ForceGesture
 ================
 */
-pub unsafe fn Team_ForceGesture(team: c_int) {
-    let ents = g_entities();
+pub fn Team_ForceGesture(team: c_int, g: &mut Game) {
     let mut i: c_int = 0;
     while i < MAX_CLIENTS {
-        let ent = ents.add(i as usize);
+        let ent = i as usize;
         i += 1;
-        if (*ent).inuse == 0 {
+        if g.ents[ent].inuse == 0 {
             continue;
         }
-        if (*ent).client.is_null() {
+        let Some(client) = g.ents[ent].client.get() else {
             continue;
-        }
-        if (*(*ent).client).sess.sessionTeam != team {
+        };
+        if g.clients[client].sess.sessionTeam != team {
             continue;
         }
         //
-        (*ent).flags |= FL_FORCE_GESTURE;
+        g.ents[ent].flags |= FL_FORCE_GESTURE;
     }
 }
 
 /// The award bits a new award sprite replaces.
 const EF_AWARDS: c_int =
     EF_AWARD_IMPRESSIVE | EF_AWARD_EXCELLENT | EF_AWARD_GAUNTLET | EF_AWARD_ASSIST | EF_AWARD_DEFEND | EF_AWARD_CAP;
+
+/// The sprite over the player's head for a defense award
+fn defend_award(acl: usize, g: &mut Game) {
+    let time = g.level.time;
+    let cl = &mut g.clients[acl];
+    let p = &mut cl.ps.persistant[PERS_DEFEND_COUNT as usize];
+    *p = p.wrapping_add(1);
+    // add the sprite over the player's head
+    cl.ps.eFlags &= !EF_AWARDS;
+    cl.ps.eFlags |= EF_AWARD_DEFEND;
+    cl.rewardTime = time.wrapping_add(REWARD_SPRITE_TIME);
+}
 
 /*
 ================
@@ -300,39 +291,28 @@ Note that bonuses are not cumulative.  You get one, they are in importance
 order.
 ================
 */
-pub unsafe fn Team_FragBonuses(
-    targ: *mut gentity_t,
-    _inflictor: *mut gentity_t,
-    attacker: *mut gentity_t,
-    g: &mut Game,
-) {
-    let ents = g_entities();
+pub fn Team_FragBonuses(targ: EntNum, _inflictor: EntNum, attacker: EntNum, g: &mut Game) {
     let mut i: c_int;
-    let mut ent: *mut gentity_t;
     let flag_pw: c_int;
     let mut enemy_flag_pw: c_int;
     #[cfg_attr(not(missionpack), allow(unused_mut))]
     let mut tokens: c_int;
-    let mut flag: *mut gentity_t;
-    let mut carrier: *mut gentity_t = null_mut();
-    let c: *const c_char;
+    let mut carrier: Option<EntNum> = None;
+    let c: &CStr;
     let mut v1: vec3_t = [0.0; 3];
     let mut v2: vec3_t = [0.0; 3];
-    let mut team: c_int;
+    let team: c_int;
 
     // no bonus for fragging yourself or team mates
-    if (*targ).client.is_null()
-        || (*attacker).client.is_null()
-        || targ == attacker
-        || OnSameTeam(targ, attacker, g) != 0
-    {
+    let (Some(tcl), Some(acl)) = (g.ents[targ].client.get(), g.ents[attacker].client.get()) else {
+        return;
+    };
+    if targ == attacker || OnSameTeam(targ, attacker, g) != 0 {
         return;
     }
-    let tcl = (*targ).client;
-    let acl = (*attacker).client;
 
-    team = (*tcl).sess.sessionTeam;
-    let otherteam = OtherTeam((*tcl).sess.sessionTeam);
+    team = g.clients[tcl].sess.sessionTeam;
+    let otherteam = OtherTeam(g.clients[tcl].sess.sessionTeam);
     if otherteam < 0 {
         return; // whoever died isn't on a team
     }
@@ -350,25 +330,31 @@ pub unsafe fn Team_FragBonuses(
         enemy_flag_pw = PW_NEUTRALFLAG as c_int;
     }
 
+    let targ_origin = g.ents[targ].r.currentOrigin;
+
     // did the attacker frag the flag carrier?
     tokens = 0;
     #[cfg(missionpack)]
     if g.cv.g_gametype.integer == GT_HARVESTER as c_int {
-        tokens = (*tcl).ps.generic1;
+        tokens = g.clients[tcl].ps.generic1;
     }
-    if (*tcl).ps.powerups[enemy_flag_pw as usize] != 0 {
-        (*acl).pers.teamState.lastfraggedcarrier = g.level.time as f32;
-        AddScore(attacker, (*targ).r.currentOrigin.as_mut_ptr(), CTF_FRAG_CARRIER_BONUS, g);
-        (*acl).pers.teamState.fragcarrier = (*acl).pers.teamState.fragcarrier.wrapping_add(1);
-        print_msg!(null_mut(), c!("%s^7 fragged %s's flag carrier!\n"), (*acl).pers.netname.as_ptr(), TeamName(team));
+    if g.clients[tcl].ps.powerups[enemy_flag_pw as usize] != 0 {
+        g.clients[acl].pers.teamState.lastfraggedcarrier = g.level.time as f32;
+        AddScore(attacker, &targ_origin, CTF_FRAG_CARRIER_BONUS, g);
+        let ts = &mut g.clients[acl].pers.teamState;
+        ts.fragcarrier = ts.fragcarrier.wrapping_add(1);
+        print_msg!(None, c"%s^7 fragged %s's flag carrier!\n", g.clients[acl].pers.netname, TeamName(team));
 
         // the target had the flag, clear the hurt carrier
         // field on the other team
         i = 0;
         while i < g.cv.g_maxclients.integer {
-            ent = ents.offset(i as isize);
-            if (*ent).inuse != 0 && (*(*ent).client).sess.sessionTeam == otherteam {
-                (*(*ent).client).pers.teamState.lasthurtcarrier = 0.0;
+            let ent = i as usize;
+            if g.ents[ent].inuse != 0 {
+                let cl = g.ents[ent].client.n();
+                if g.clients[cl].sess.sessionTeam == otherteam {
+                    g.clients[cl].pers.teamState.lasthurtcarrier = 0.0;
+                }
             }
             i += 1;
         }
@@ -377,69 +363,58 @@ pub unsafe fn Team_FragBonuses(
 
     // did the attacker frag a head carrier? other->client->ps.generic1
     if tokens != 0 {
-        (*acl).pers.teamState.lastfraggedcarrier = g.level.time as f32;
-        AddScore(
-            attacker,
-            (*targ).r.currentOrigin.as_mut_ptr(),
-            CTF_FRAG_CARRIER_BONUS.wrapping_mul(tokens).wrapping_mul(tokens),
-            g,
-        );
-        (*acl).pers.teamState.fragcarrier = (*acl).pers.teamState.fragcarrier.wrapping_add(1);
-        print_msg!(null_mut(), c!("%s^7 fragged %s's skull carrier!\n"), (*acl).pers.netname.as_ptr(), TeamName(team));
+        g.clients[acl].pers.teamState.lastfraggedcarrier = g.level.time as f32;
+        AddScore(attacker, &targ_origin, CTF_FRAG_CARRIER_BONUS.wrapping_mul(tokens).wrapping_mul(tokens), g);
+        let ts = &mut g.clients[acl].pers.teamState;
+        ts.fragcarrier = ts.fragcarrier.wrapping_add(1);
+        print_msg!(None, c"%s^7 fragged %s's skull carrier!\n", g.clients[acl].pers.netname, TeamName(team));
 
         // the target had the flag, clear the hurt carrier
         // field on the other team
         i = 0;
         while i < g.cv.g_maxclients.integer {
-            ent = ents.offset(i as isize);
-            if (*ent).inuse != 0 && (*(*ent).client).sess.sessionTeam == otherteam {
-                (*(*ent).client).pers.teamState.lasthurtcarrier = 0.0;
+            let ent = i as usize;
+            if g.ents[ent].inuse != 0 {
+                let cl = g.ents[ent].client.n();
+                if g.clients[cl].sess.sessionTeam == otherteam {
+                    g.clients[cl].pers.teamState.lasthurtcarrier = 0.0;
+                }
             }
             i += 1;
         }
         return;
     }
 
-    if (*tcl).pers.teamState.lasthurtcarrier != 0.0
-        && (g.level.time as f32 - (*tcl).pers.teamState.lasthurtcarrier) < CTF_CARRIER_DANGER_PROTECT_TIMEOUT as f32
-        && (*acl).ps.powerups[flag_pw as usize] == 0
+    if g.clients[tcl].pers.teamState.lasthurtcarrier != 0.0
+        && (g.level.time as f32 - g.clients[tcl].pers.teamState.lasthurtcarrier)
+            < CTF_CARRIER_DANGER_PROTECT_TIMEOUT as f32
+        && g.clients[acl].ps.powerups[flag_pw as usize] == 0
     {
         // attacker is on the same team as the flag carrier and
         // fragged a guy who hurt our flag carrier
-        AddScore(attacker, (*targ).r.currentOrigin.as_mut_ptr(), CTF_CARRIER_DANGER_PROTECT_BONUS, g);
+        AddScore(attacker, &targ_origin, CTF_CARRIER_DANGER_PROTECT_BONUS, g);
 
-        (*acl).pers.teamState.carrierdefense = (*acl).pers.teamState.carrierdefense.wrapping_add(1);
-        (*tcl).pers.teamState.lasthurtcarrier = 0.0;
+        let ts = &mut g.clients[acl].pers.teamState;
+        ts.carrierdefense = ts.carrierdefense.wrapping_add(1);
+        g.clients[tcl].pers.teamState.lasthurtcarrier = 0.0;
 
-        let p = &mut (*acl).ps.persistant[PERS_DEFEND_COUNT as usize];
-        *p = (*p).wrapping_add(1);
-        team = (*acl).sess.sessionTeam;
-        let _ = team;
-        // add the sprite over the player's head
-        (*acl).ps.eFlags &= !EF_AWARDS;
-        (*acl).ps.eFlags |= EF_AWARD_DEFEND;
-        (*acl).rewardTime = g.level.time.wrapping_add(REWARD_SPRITE_TIME);
+        defend_award(acl, g);
 
         return;
     }
 
-    if (*tcl).pers.teamState.lasthurtcarrier != 0.0
-        && (g.level.time as f32 - (*tcl).pers.teamState.lasthurtcarrier) < CTF_CARRIER_DANGER_PROTECT_TIMEOUT as f32
+    if g.clients[tcl].pers.teamState.lasthurtcarrier != 0.0
+        && (g.level.time as f32 - g.clients[tcl].pers.teamState.lasthurtcarrier)
+            < CTF_CARRIER_DANGER_PROTECT_TIMEOUT as f32
     {
         // attacker is on the same team as the skull carrier and
-        AddScore(attacker, (*targ).r.currentOrigin.as_mut_ptr(), CTF_CARRIER_DANGER_PROTECT_BONUS, g);
+        AddScore(attacker, &targ_origin, CTF_CARRIER_DANGER_PROTECT_BONUS, g);
 
-        (*acl).pers.teamState.carrierdefense = (*acl).pers.teamState.carrierdefense.wrapping_add(1);
-        (*tcl).pers.teamState.lasthurtcarrier = 0.0;
+        let ts = &mut g.clients[acl].pers.teamState;
+        ts.carrierdefense = ts.carrierdefense.wrapping_add(1);
+        g.clients[tcl].pers.teamState.lasthurtcarrier = 0.0;
 
-        let p = &mut (*acl).ps.persistant[PERS_DEFEND_COUNT as usize];
-        *p = (*p).wrapping_add(1);
-        team = (*acl).sess.sessionTeam;
-        let _ = team;
-        // add the sprite over the player's head
-        (*acl).ps.eFlags &= !EF_AWARDS;
-        (*acl).ps.eFlags |= EF_AWARD_DEFEND;
-        (*acl).rewardTime = g.level.time.wrapping_add(REWARD_SPRITE_TIME);
+        defend_award(acl, g);
 
         return;
     }
@@ -455,94 +430,88 @@ pub unsafe fn Team_FragBonuses(
     if mp_obelisk {
         if g.cv.g_gametype.integer == GT_OBELISK as c_int {
             // find the team obelisk
-            match (*acl).sess.sessionTeam {
-                TEAM_RED => c = c!("team_redobelisk"),
-                TEAM_BLUE => c = c!("team_blueobelisk"),
+            match g.clients[acl].sess.sessionTeam {
+                TEAM_RED => c = c"team_redobelisk",
+                TEAM_BLUE => c = c"team_blueobelisk",
                 _ => return,
             }
         } else {
             // GT_HARVESTER
             // find the center obelisk
-            c = c!("team_neutralobelisk");
+            c = c"team_neutralobelisk";
         }
     } else {
         // find the flag
-        match (*acl).sess.sessionTeam {
-            TEAM_RED => c = c!("team_CTF_redflag"),
-            TEAM_BLUE => c = c!("team_CTF_blueflag"),
+        match g.clients[acl].sess.sessionTeam {
+            TEAM_RED => c = c"team_CTF_redflag",
+            TEAM_BLUE => c = c"team_CTF_blueflag",
             _ => return,
         }
         // find attacker's team's flag carrier
         i = 0;
         while i < g.cv.g_maxclients.integer {
-            carrier = ents.offset(i as isize);
-            if (*carrier).inuse != 0 && (*(*carrier).client).ps.powerups[flag_pw as usize] != 0 {
+            let e = i as usize;
+            if g.ents[e].inuse != 0 && g.clients[g.ents[e].client.n()].ps.powerups[flag_pw as usize] != 0 {
+                carrier = Some(e);
                 break;
             }
-            carrier = null_mut();
             i += 1;
         }
     }
-    flag = null_mut();
+    let mut flag = None;
     loop {
-        flag = G_Find(flag, FOFS!(classname), c, g);
-        if flag.is_null() {
+        flag = G_Find(flag, |e| e.classname, c, g);
+        let Some(f) = flag else {
             break;
-        }
-        if (*flag).flags & FL_DROPPED_ITEM == 0 {
+        };
+        if g.ents[f].flags & FL_DROPPED_ITEM == 0 {
             break;
         }
     }
 
-    if flag.is_null() {
+    let Some(flag) = flag else {
         return; // can't find attacker's flag
-    }
+    };
 
     // ok we have the attackers flag and a pointer to the carrier
 
     // check to see if we are defending the base's flag
-    VectorSubtract((*targ).r.currentOrigin.as_ptr(), (*flag).r.currentOrigin.as_ptr(), v1.as_mut_ptr());
-    VectorSubtract((*attacker).r.currentOrigin.as_ptr(), (*flag).r.currentOrigin.as_ptr(), v2.as_mut_ptr());
+    let flag_origin = g.ents[flag].r.currentOrigin;
+    let attacker_origin = g.ents[attacker].r.currentOrigin;
+    VectorSubtract(&targ_origin, &flag_origin, &mut v1);
+    VectorSubtract(&attacker_origin, &flag_origin, &mut v2);
 
-    if ((VectorLength(v1.as_ptr()) < CTF_TARGET_PROTECT_RADIUS as f32
-        && trap_InPVS(&(*flag).r.currentOrigin, &(*targ).r.currentOrigin))
-        || (VectorLength(v2.as_ptr()) < CTF_TARGET_PROTECT_RADIUS as f32
-            && trap_InPVS(&(*flag).r.currentOrigin, &(*attacker).r.currentOrigin)))
-        && (*acl).sess.sessionTeam != (*tcl).sess.sessionTeam
+    if ((VectorLength(&v1) < CTF_TARGET_PROTECT_RADIUS as f32 && trap_InPVS(&flag_origin, &targ_origin))
+        || (VectorLength(&v2) < CTF_TARGET_PROTECT_RADIUS as f32 && trap_InPVS(&flag_origin, &attacker_origin)))
+        && g.clients[acl].sess.sessionTeam != g.clients[tcl].sess.sessionTeam
     {
         // we defended the base flag
-        AddScore(attacker, (*targ).r.currentOrigin.as_mut_ptr(), CTF_FLAG_DEFENSE_BONUS, g);
-        (*acl).pers.teamState.basedefense = (*acl).pers.teamState.basedefense.wrapping_add(1);
+        AddScore(attacker, &targ_origin, CTF_FLAG_DEFENSE_BONUS, g);
+        let ts = &mut g.clients[acl].pers.teamState;
+        ts.basedefense = ts.basedefense.wrapping_add(1);
 
-        let p = &mut (*acl).ps.persistant[PERS_DEFEND_COUNT as usize];
-        *p = (*p).wrapping_add(1);
-        // add the sprite over the player's head
-        (*acl).ps.eFlags &= !EF_AWARDS;
-        (*acl).ps.eFlags |= EF_AWARD_DEFEND;
-        (*acl).rewardTime = g.level.time.wrapping_add(REWARD_SPRITE_TIME);
+        defend_award(acl, g);
 
         return;
     }
 
-    if !carrier.is_null() && carrier != attacker {
-        VectorSubtract((*targ).r.currentOrigin.as_ptr(), (*carrier).r.currentOrigin.as_ptr(), v1.as_mut_ptr());
-        VectorSubtract((*attacker).r.currentOrigin.as_ptr(), (*carrier).r.currentOrigin.as_ptr(), v1.as_mut_ptr());
+    if let Some(carrier) = carrier {
+        if carrier != attacker {
+            let carrier_origin = g.ents[carrier].r.currentOrigin;
+            VectorSubtract(&targ_origin, &carrier_origin, &mut v1);
+            VectorSubtract(&attacker_origin, &carrier_origin, &mut v1);
 
-        if ((VectorLength(v1.as_ptr()) < CTF_ATTACKER_PROTECT_RADIUS as f32
-            && trap_InPVS(&(*carrier).r.currentOrigin, &(*targ).r.currentOrigin))
-            || (VectorLength(v2.as_ptr()) < CTF_ATTACKER_PROTECT_RADIUS as f32
-                && trap_InPVS(&(*carrier).r.currentOrigin, &(*attacker).r.currentOrigin)))
-            && (*acl).sess.sessionTeam != (*tcl).sess.sessionTeam
-        {
-            AddScore(attacker, (*targ).r.currentOrigin.as_mut_ptr(), CTF_CARRIER_PROTECT_BONUS, g);
-            (*acl).pers.teamState.carrierdefense = (*acl).pers.teamState.carrierdefense.wrapping_add(1);
+            if ((VectorLength(&v1) < CTF_ATTACKER_PROTECT_RADIUS as f32 && trap_InPVS(&carrier_origin, &targ_origin))
+                || (VectorLength(&v2) < CTF_ATTACKER_PROTECT_RADIUS as f32
+                    && trap_InPVS(&carrier_origin, &attacker_origin)))
+                && g.clients[acl].sess.sessionTeam != g.clients[tcl].sess.sessionTeam
+            {
+                AddScore(attacker, &targ_origin, CTF_CARRIER_PROTECT_BONUS, g);
+                let ts = &mut g.clients[acl].pers.teamState;
+                ts.carrierdefense = ts.carrierdefense.wrapping_add(1);
 
-            let p = &mut (*acl).ps.persistant[PERS_DEFEND_COUNT as usize];
-            *p = (*p).wrapping_add(1);
-            // add the sprite over the player's head
-            (*acl).ps.eFlags &= !EF_AWARDS;
-            (*acl).ps.eFlags |= EF_AWARD_DEFEND;
-            (*acl).rewardTime = g.level.time.wrapping_add(REWARD_SPRITE_TIME);
+                defend_award(acl, g);
+            }
         }
     }
 }
@@ -555,55 +524,56 @@ Check to see if attacker hurt the flag carrier.  Needed when handing out bonuses
 carrier defense.
 ================
 */
-pub unsafe fn Team_CheckHurtCarrier(targ: *mut gentity_t, attacker: *mut gentity_t, g: &mut Game) {
+pub fn Team_CheckHurtCarrier(targ: EntNum, attacker: EntNum, g: &mut Game) {
     let flag_pw: c_int;
 
-    if (*targ).client.is_null() || (*attacker).client.is_null() {
+    let (Some(tcl), Some(acl)) = (g.ents[targ].client.get(), g.ents[attacker].client.get()) else {
         return;
-    }
-    let tcl = (*targ).client;
-    let acl = (*attacker).client;
+    };
 
-    if (*tcl).sess.sessionTeam == TEAM_RED as c_int {
+    if g.clients[tcl].sess.sessionTeam == TEAM_RED as c_int {
         flag_pw = PW_BLUEFLAG as c_int;
     } else {
         flag_pw = PW_REDFLAG as c_int;
     }
 
+    let time = g.level.time as f32;
+
     // flags
-    if (*tcl).ps.powerups[flag_pw as usize] != 0 && (*tcl).sess.sessionTeam != (*acl).sess.sessionTeam {
-        (*acl).pers.teamState.lasthurtcarrier = g.level.time as f32;
+    if g.clients[tcl].ps.powerups[flag_pw as usize] != 0
+        && g.clients[tcl].sess.sessionTeam != g.clients[acl].sess.sessionTeam
+    {
+        g.clients[acl].pers.teamState.lasthurtcarrier = time;
     }
 
     // skulls
-    if (*tcl).ps.generic1 != 0 && (*tcl).sess.sessionTeam != (*acl).sess.sessionTeam {
-        (*acl).pers.teamState.lasthurtcarrier = g.level.time as f32;
+    if g.clients[tcl].ps.generic1 != 0 && g.clients[tcl].sess.sessionTeam != g.clients[acl].sess.sessionTeam {
+        g.clients[acl].pers.teamState.lasthurtcarrier = time;
     }
 }
 
-pub unsafe fn Team_ResetFlag(team: c_int, g: &mut Game) -> *mut gentity_t {
-    let c: *const c_char;
-    let mut ent: *mut gentity_t;
-    let mut rent: *mut gentity_t = null_mut();
+pub fn Team_ResetFlag(team: c_int, g: &mut Game) -> Option<EntNum> {
+    let c: &CStr;
+    let mut rent: Option<EntNum> = None;
 
     match team {
-        TEAM_RED => c = c!("team_CTF_redflag"),
-        TEAM_BLUE => c = c!("team_CTF_blueflag"),
-        TEAM_FREE => c = c!("team_CTF_neutralflag"),
-        _ => return null_mut(),
+        TEAM_RED => c = c"team_CTF_redflag",
+        TEAM_BLUE => c = c"team_CTF_blueflag",
+        TEAM_FREE => c = c"team_CTF_neutralflag",
+        _ => return None,
     }
 
-    ent = null_mut();
+    let mut ent = None;
     loop {
-        ent = G_Find(ent, FOFS!(classname), c, g);
-        if ent.is_null() {
+        ent = G_Find(ent, |e| e.classname, c, g);
+        let Some(e) = ent else {
             break;
-        }
-        if (*ent).flags & FL_DROPPED_ITEM != 0 {
-            G_FreeEntity(ent, g);
+        };
+        if g.ents[e].flags & FL_DROPPED_ITEM != 0 {
+            G_FreeEntity(e, g);
         } else {
-            rent = ent;
-            RespawnItem(ent, g);
+            rent = Some(e);
+            RespawnItem(e, g);
         }
     }
 
@@ -612,7 +582,7 @@ pub unsafe fn Team_ResetFlag(team: c_int, g: &mut Game) -> *mut gentity_t {
     rent
 }
 
-pub unsafe fn Team_ResetFlags(g: &mut Game) {
+pub fn Team_ResetFlags(g: &mut Game) {
     if g.cv.g_gametype.integer == GT_CTF as c_int {
         Team_ResetFlag(TEAM_RED as c_int, g);
         Team_ResetFlag(TEAM_BLUE as c_int, g);
@@ -624,27 +594,23 @@ pub unsafe fn Team_ResetFlags(g: &mut Game) {
     }
 }
 
-pub unsafe fn Team_ReturnFlagSound(ent: *mut gentity_t, team: c_int, g: &mut Game) {
-    if ent.is_null() {
-        g_printf!(c!("Warning:  NULL passed to Team_ReturnFlagSound\n"));
+pub fn Team_ReturnFlagSound(ent: Option<EntNum>, team: c_int, g: &mut Game) {
+    let Some(ent) = ent else {
+        g_printf!(c"Warning:  NULL passed to Team_ReturnFlagSound\n");
         return;
-    }
+    };
 
-    let te = G_TempEntity((*ent).s.pos.trBase.as_mut_ptr(), EV_GLOBAL_TEAM_SOUND as c_int, g);
+    let origin = g.ents[ent].s.pos.trBase;
+    let te = G_TempEntity(&origin, EV_GLOBAL_TEAM_SOUND as c_int, g);
     if team == TEAM_BLUE as c_int {
-        (*te).s.eventParm = GTS_RED_RETURN as c_int;
+        g.ents[te].s.eventParm = GTS_RED_RETURN as c_int;
     } else {
-        (*te).s.eventParm = GTS_BLUE_RETURN as c_int;
+        g.ents[te].s.eventParm = GTS_BLUE_RETURN as c_int;
     }
-    (*te).r.svFlags |= SVF_BROADCAST;
+    g.ents[te].r.svFlags |= SVF_BROADCAST;
 }
 
-pub unsafe fn Team_TakeFlagSound(ent: *mut gentity_t, team: c_int, g: &mut Game) {
-    if ent.is_null() {
-        g_printf!(c!("Warning:  NULL passed to Team_TakeFlagSound\n"));
-        return;
-    }
-
+pub fn Team_TakeFlagSound(ent: EntNum, team: c_int, g: &mut Game) {
     // only play sound when the flag was at the base
     // or not picked up the last 10 seconds
     match team {
@@ -669,45 +635,44 @@ pub unsafe fn Team_TakeFlagSound(ent: *mut gentity_t, team: c_int, g: &mut Game)
         _ => {}
     }
 
-    let te = G_TempEntity((*ent).s.pos.trBase.as_mut_ptr(), EV_GLOBAL_TEAM_SOUND as c_int, g);
+    let origin = g.ents[ent].s.pos.trBase;
+    let te = G_TempEntity(&origin, EV_GLOBAL_TEAM_SOUND as c_int, g);
     if team == TEAM_BLUE as c_int {
-        (*te).s.eventParm = GTS_RED_TAKEN as c_int;
+        g.ents[te].s.eventParm = GTS_RED_TAKEN as c_int;
     } else {
-        (*te).s.eventParm = GTS_BLUE_TAKEN as c_int;
+        g.ents[te].s.eventParm = GTS_BLUE_TAKEN as c_int;
     }
-    (*te).r.svFlags |= SVF_BROADCAST;
+    g.ents[te].r.svFlags |= SVF_BROADCAST;
 }
 
-pub unsafe fn Team_CaptureFlagSound(ent: *mut gentity_t, team: c_int, g: &mut Game) {
-    if ent.is_null() {
-        g_printf!(c!("Warning:  NULL passed to Team_CaptureFlagSound\n"));
-        return;
-    }
-
-    let te = G_TempEntity((*ent).s.pos.trBase.as_mut_ptr(), EV_GLOBAL_TEAM_SOUND as c_int, g);
+pub fn Team_CaptureFlagSound(ent: EntNum, team: c_int, g: &mut Game) {
+    let origin = g.ents[ent].s.pos.trBase;
+    let te = G_TempEntity(&origin, EV_GLOBAL_TEAM_SOUND as c_int, g);
     if team == TEAM_BLUE as c_int {
-        (*te).s.eventParm = GTS_BLUE_CAPTURE as c_int;
+        g.ents[te].s.eventParm = GTS_BLUE_CAPTURE as c_int;
     } else {
-        (*te).s.eventParm = GTS_RED_CAPTURE as c_int;
+        g.ents[te].s.eventParm = GTS_RED_CAPTURE as c_int;
     }
-    (*te).r.svFlags |= SVF_BROADCAST;
+    g.ents[te].r.svFlags |= SVF_BROADCAST;
 }
 
-pub unsafe fn Team_ReturnFlag(team: c_int, g: &mut Game) {
-    Team_ReturnFlagSound(Team_ResetFlag(team, g), team, g);
+pub fn Team_ReturnFlag(team: c_int, g: &mut Game) {
+    let flag = Team_ResetFlag(team, g);
+    Team_ReturnFlagSound(flag, team, g);
     if team == TEAM_FREE as c_int {
-        print_msg!(null_mut(), c!("The flag has returned!\n"));
+        print_msg!(None, c"The flag has returned!\n");
     } else {
-        print_msg!(null_mut(), c!("The %s flag has returned!\n"), TeamName(team));
+        print_msg!(None, c"The %s flag has returned!\n", TeamName(team));
     }
 }
 
-pub unsafe fn Team_FreeEntity(ent: *mut gentity_t, g: &mut Game) {
-    if (*(*ent).item).giTag == PW_REDFLAG as c_int {
+pub fn Team_FreeEntity(ent: EntNum, g: &mut Game) {
+    let giTag = bg_itemlist[g.ents[ent].item.n()].giTag;
+    if giTag == PW_REDFLAG as c_int {
         Team_ReturnFlag(TEAM_RED as c_int, g);
-    } else if (*(*ent).item).giTag == PW_BLUEFLAG as c_int {
+    } else if giTag == PW_BLUEFLAG as c_int {
         Team_ReturnFlag(TEAM_BLUE as c_int, g);
-    } else if (*(*ent).item).giTag == PW_NEUTRALFLAG as c_int {
+    } else if giTag == PW_NEUTRALFLAG as c_int {
         Team_ReturnFlag(TEAM_FREE as c_int, g);
     }
 }
@@ -721,18 +686,20 @@ Automatically set in Launch_Item if the item is one of the flags
 Flags are unique in that if they are dropped, the base flag must be respawned when they time out
 ==============
 */
-pub unsafe fn Team_DroppedFlagThink(ent: *mut gentity_t, g: &mut Game) {
+pub fn Team_DroppedFlagThink(ent: EntNum, g: &mut Game) {
     let mut team: c_int = TEAM_FREE as c_int;
 
-    if (*(*ent).item).giTag == PW_REDFLAG as c_int {
+    let giTag = bg_itemlist[g.ents[ent].item.n()].giTag;
+    if giTag == PW_REDFLAG as c_int {
         team = TEAM_RED as c_int;
-    } else if (*(*ent).item).giTag == PW_BLUEFLAG as c_int {
+    } else if giTag == PW_BLUEFLAG as c_int {
         team = TEAM_BLUE as c_int;
-    } else if (*(*ent).item).giTag == PW_NEUTRALFLAG as c_int {
+    } else if giTag == PW_NEUTRALFLAG as c_int {
         team = TEAM_FREE as c_int;
     }
 
-    Team_ReturnFlagSound(Team_ResetFlag(team, g), team, g);
+    let flag = Team_ResetFlag(team, g);
+    Team_ReturnFlagSound(flag, team, g);
     // Reset Flag will delete this entity
 }
 
@@ -741,114 +708,123 @@ pub unsafe fn Team_DroppedFlagThink(ent: *mut gentity_t, g: &mut Game) {
 Team_DroppedFlagThink
 ==============
 */
-pub unsafe fn Team_TouchOurFlag(ent: *mut gentity_t, other: *mut gentity_t, team: c_int, g: &mut Game) -> c_int {
-    let ents = g_entities();
-    let cl: *mut gclient_t = (*other).client;
+pub fn Team_TouchOurFlag(ent: EntNum, other: EntNum, team: c_int, g: &mut Game) -> c_int {
+    let cl = g.ents[other].client.n();
     let enemy_flag: c_int;
 
     #[cfg(missionpack)]
     let one_flag = g.cv.g_gametype.integer == GT_1FCTF as c_int;
     #[cfg(not(missionpack))]
     let one_flag = false;
+    let ent_origin = g.ents[ent].r.currentOrigin;
     if one_flag {
         enemy_flag = PW_NEUTRALFLAG as c_int;
     } else {
-        if (*cl).sess.sessionTeam == TEAM_RED as c_int {
+        if g.clients[cl].sess.sessionTeam == TEAM_RED as c_int {
             enemy_flag = PW_BLUEFLAG as c_int;
         } else {
             enemy_flag = PW_REDFLAG as c_int;
         }
 
-        if (*ent).flags & FL_DROPPED_ITEM != 0 {
+        if g.ents[ent].flags & FL_DROPPED_ITEM != 0 {
             // hey, its not home.  return it by teleporting it back
-            print_msg!(null_mut(), c!("%s^7 returned the %s flag!\n"), (*cl).pers.netname.as_ptr(), TeamName(team));
-            AddScore(other, (*ent).r.currentOrigin.as_mut_ptr(), CTF_RECOVERY_BONUS, g);
-            let ocl = (*other).client;
-            (*ocl).pers.teamState.flagrecovery = (*ocl).pers.teamState.flagrecovery.wrapping_add(1);
-            (*ocl).pers.teamState.lastreturnedflag = g.level.time as f32;
+            print_msg!(None, c"%s^7 returned the %s flag!\n", g.clients[cl].pers.netname, TeamName(team));
+            AddScore(other, &ent_origin, CTF_RECOVERY_BONUS, g);
+            let ts = &mut g.clients[cl].pers.teamState;
+            ts.flagrecovery = ts.flagrecovery.wrapping_add(1);
+            ts.lastreturnedflag = g.level.time as f32;
             //ResetFlag will remove this entity!  We must return zero
-            Team_ReturnFlagSound(Team_ResetFlag(team, g), team, g);
+            let flag = Team_ResetFlag(team, g);
+            Team_ReturnFlagSound(flag, team, g);
             return 0;
         }
     }
 
     // the flag is at home base.  if the player has the enemy
     // flag, he's just won!
-    if (*cl).ps.powerups[enemy_flag as usize] == 0 {
+    if g.clients[cl].ps.powerups[enemy_flag as usize] == 0 {
         return 0; // We don't have the flag
     }
     if one_flag {
-        print_msg!(null_mut(), c!("%s^7 captured the flag!\n"), (*cl).pers.netname.as_ptr());
+        print_msg!(None, c"%s^7 captured the flag!\n", g.clients[cl].pers.netname);
     } else {
-        print_msg!(
-            null_mut(),
-            c!("%s^7 captured the %s flag!\n"),
-            (*cl).pers.netname.as_ptr(),
-            TeamName(OtherTeam(team)),
-        );
+        print_msg!(None, c"%s^7 captured the %s flag!\n", g.clients[cl].pers.netname, TeamName(OtherTeam(team)));
     }
 
-    (*cl).ps.powerups[enemy_flag as usize] = 0;
+    g.clients[cl].ps.powerups[enemy_flag as usize] = 0;
 
     g.teamgame.last_flag_capture = g.level.time as f32;
     g.teamgame.last_capture_team = team;
 
-    let ocl = (*other).client;
     // Increase the team's score
-    AddTeamScore((*ent).s.pos.trBase.as_mut_ptr(), (*ocl).sess.sessionTeam, 1, g);
-    Team_ForceGesture((*ocl).sess.sessionTeam);
+    let ent_trbase = g.ents[ent].s.pos.trBase;
+    let session_team = g.clients[cl].sess.sessionTeam;
+    AddTeamScore(&ent_trbase, session_team, 1, g);
+    Team_ForceGesture(session_team, g);
 
-    (*ocl).pers.teamState.captures = (*ocl).pers.teamState.captures.wrapping_add(1);
-    // add the sprite over the player's head
-    (*ocl).ps.eFlags &= !EF_AWARDS;
-    (*ocl).ps.eFlags |= EF_AWARD_CAP;
-    (*ocl).rewardTime = g.level.time.wrapping_add(REWARD_SPRITE_TIME);
-    let p = &mut (*ocl).ps.persistant[PERS_CAPTURES as usize];
-    *p = (*p).wrapping_add(1);
+    let time = g.level.time;
+    {
+        let ocl = &mut g.clients[cl];
+        ocl.pers.teamState.captures = ocl.pers.teamState.captures.wrapping_add(1);
+        // add the sprite over the player's head
+        ocl.ps.eFlags &= !EF_AWARDS;
+        ocl.ps.eFlags |= EF_AWARD_CAP;
+        ocl.rewardTime = time.wrapping_add(REWARD_SPRITE_TIME);
+        let p = &mut ocl.ps.persistant[PERS_CAPTURES as usize];
+        *p = p.wrapping_add(1);
+    }
 
     // other gets another 10 frag bonus
-    AddScore(other, (*ent).r.currentOrigin.as_mut_ptr(), CTF_CAPTURE_BONUS, g);
+    AddScore(other, &ent_origin, CTF_CAPTURE_BONUS, g);
 
     Team_CaptureFlagSound(ent, team, g);
 
     // Ok, let's do the player loop, hand out the bonuses
     let mut i: c_int = 0;
     while i < g.cv.g_maxclients.integer {
-        let player = ents.offset(i as isize);
+        let player = i as usize;
         i += 1;
-        if (*player).inuse == 0 {
+        if g.ents[player].inuse == 0 {
             continue;
         }
-        let pcl = (*player).client;
+        let pcl = g.ents[player].client.n();
 
-        if (*pcl).sess.sessionTeam != (*cl).sess.sessionTeam {
-            (*pcl).pers.teamState.lasthurtcarrier = -5.0;
-        } else if (*pcl).sess.sessionTeam == (*cl).sess.sessionTeam {
+        if g.clients[pcl].sess.sessionTeam != g.clients[cl].sess.sessionTeam {
+            g.clients[pcl].pers.teamState.lasthurtcarrier = -5.0;
+        } else if g.clients[pcl].sess.sessionTeam == g.clients[cl].sess.sessionTeam {
             if player != other {
-                AddScore(player, (*ent).r.currentOrigin.as_mut_ptr(), CTF_TEAM_BONUS, g);
+                AddScore(player, &ent_origin, CTF_TEAM_BONUS, g);
             }
             // award extra points for capture assists
-            if (*pcl).pers.teamState.lastreturnedflag + CTF_RETURN_FLAG_ASSIST_TIMEOUT as f32 > g.level.time as f32 {
-                AddScore(player, (*ent).r.currentOrigin.as_mut_ptr(), CTF_RETURN_FLAG_ASSIST_BONUS, g);
-                (*ocl).pers.teamState.assists = (*ocl).pers.teamState.assists.wrapping_add(1);
-
-                let p = &mut (*pcl).ps.persistant[PERS_ASSIST_COUNT as usize];
-                *p = (*p).wrapping_add(1);
-                // add the sprite over the player's head
-                (*pcl).ps.eFlags &= !EF_AWARDS;
-                (*pcl).ps.eFlags |= EF_AWARD_ASSIST;
-                (*pcl).rewardTime = g.level.time.wrapping_add(REWARD_SPRITE_TIME);
-            } else if (*pcl).pers.teamState.lastfraggedcarrier + CTF_FRAG_CARRIER_ASSIST_TIMEOUT as f32
+            if g.clients[pcl].pers.teamState.lastreturnedflag + CTF_RETURN_FLAG_ASSIST_TIMEOUT as f32
                 > g.level.time as f32
             {
-                AddScore(player, (*ent).r.currentOrigin.as_mut_ptr(), CTF_FRAG_CARRIER_ASSIST_BONUS, g);
-                (*ocl).pers.teamState.assists = (*ocl).pers.teamState.assists.wrapping_add(1);
-                let p = &mut (*pcl).ps.persistant[PERS_ASSIST_COUNT as usize];
-                *p = (*p).wrapping_add(1);
+                AddScore(player, &ent_origin, CTF_RETURN_FLAG_ASSIST_BONUS, g);
+                let ts = &mut g.clients[cl].pers.teamState;
+                ts.assists = ts.assists.wrapping_add(1);
+
+                let time = g.level.time;
+                let pc = &mut g.clients[pcl];
+                let p = &mut pc.ps.persistant[PERS_ASSIST_COUNT as usize];
+                *p = p.wrapping_add(1);
                 // add the sprite over the player's head
-                (*pcl).ps.eFlags &= !EF_AWARDS;
-                (*pcl).ps.eFlags |= EF_AWARD_ASSIST;
-                (*pcl).rewardTime = g.level.time.wrapping_add(REWARD_SPRITE_TIME);
+                pc.ps.eFlags &= !EF_AWARDS;
+                pc.ps.eFlags |= EF_AWARD_ASSIST;
+                pc.rewardTime = time.wrapping_add(REWARD_SPRITE_TIME);
+            } else if g.clients[pcl].pers.teamState.lastfraggedcarrier + CTF_FRAG_CARRIER_ASSIST_TIMEOUT as f32
+                > g.level.time as f32
+            {
+                AddScore(player, &ent_origin, CTF_FRAG_CARRIER_ASSIST_BONUS, g);
+                let ts = &mut g.clients[cl].pers.teamState;
+                ts.assists = ts.assists.wrapping_add(1);
+                let time = g.level.time;
+                let pc = &mut g.clients[pcl];
+                let p = &mut pc.ps.persistant[PERS_ASSIST_COUNT as usize];
+                *p = p.wrapping_add(1);
+                // add the sprite over the player's head
+                pc.ps.eFlags &= !EF_AWARDS;
+                pc.ps.eFlags |= EF_AWARD_ASSIST;
+                pc.rewardTime = time.wrapping_add(REWARD_SPRITE_TIME);
             }
         }
     }
@@ -859,17 +835,17 @@ pub unsafe fn Team_TouchOurFlag(ent: *mut gentity_t, other: *mut gentity_t, team
     0 // Do not respawn this automatically
 }
 
-pub unsafe fn Team_TouchEnemyFlag(ent: *mut gentity_t, other: *mut gentity_t, team: c_int, g: &mut Game) -> c_int {
-    let cl: *mut gclient_t = (*other).client;
+pub fn Team_TouchEnemyFlag(ent: EntNum, other: EntNum, team: c_int, g: &mut Game) -> c_int {
+    let cl = g.ents[other].client.n();
 
     #[cfg(missionpack)]
     let one_flag = g.cv.g_gametype.integer == GT_1FCTF as c_int;
     #[cfg(not(missionpack))]
     let one_flag = false;
     if one_flag {
-        print_msg!(null_mut(), c!("%s^7 got the flag!\n"), (*(*other).client).pers.netname.as_ptr());
+        print_msg!(None, c"%s^7 got the flag!\n", g.clients[cl].pers.netname);
 
-        (*cl).ps.powerups[PW_NEUTRALFLAG as usize] = c_int::MAX; // flags never expire
+        g.clients[cl].ps.powerups[PW_NEUTRALFLAG as usize] = c_int::MAX; // flags never expire
 
         if team == TEAM_RED as c_int {
             Team_SetFlagStatus(TEAM_FREE as c_int, FLAG_TAKEN_RED, g);
@@ -877,27 +853,28 @@ pub unsafe fn Team_TouchEnemyFlag(ent: *mut gentity_t, other: *mut gentity_t, te
             Team_SetFlagStatus(TEAM_FREE as c_int, FLAG_TAKEN_BLUE, g);
         }
     } else {
-        print_msg!(null_mut(), c!("%s^7 got the %s flag!\n"), (*(*other).client).pers.netname.as_ptr(), TeamName(team),);
+        print_msg!(None, c"%s^7 got the %s flag!\n", g.clients[cl].pers.netname, TeamName(team));
 
         if team == TEAM_RED as c_int {
-            (*cl).ps.powerups[PW_REDFLAG as usize] = c_int::MAX; // flags never expire
+            g.clients[cl].ps.powerups[PW_REDFLAG as usize] = c_int::MAX; // flags never expire
         } else {
-            (*cl).ps.powerups[PW_BLUEFLAG as usize] = c_int::MAX; // flags never expire
+            g.clients[cl].ps.powerups[PW_BLUEFLAG as usize] = c_int::MAX; // flags never expire
         }
 
         Team_SetFlagStatus(team, FLAG_TAKEN, g);
     }
 
-    AddScore(other, (*ent).r.currentOrigin.as_mut_ptr(), CTF_FLAG_BONUS, g);
-    (*cl).pers.teamState.flagsince = g.level.time as f32;
+    let ent_origin = g.ents[ent].r.currentOrigin;
+    AddScore(other, &ent_origin, CTF_FLAG_BONUS, g);
+    g.clients[cl].pers.teamState.flagsince = g.level.time as f32;
     Team_TakeFlagSound(ent, team, g);
 
     -1 // Do not respawn this automatically, but do delete it if it was FL_DROPPED
 }
 
-pub unsafe fn Pickup_Team(ent: *mut gentity_t, other: *mut gentity_t, g: &mut Game) -> c_int {
+pub fn Pickup_Team(ent: EntNum, other: EntNum, g: &mut Game) -> c_int {
     let team: c_int;
-    let cl: *mut gclient_t = (*other).client;
+    let cl = g.ents[other].client.n();
 
     #[cfg(missionpack)]
     {
@@ -909,36 +886,37 @@ pub unsafe fn Pickup_Team(ent: *mut gentity_t, other: *mut gentity_t, g: &mut Ga
 
         if g.cv.g_gametype.integer == GT_HARVESTER as c_int {
             // the only team items that can be picked up in harvester are the cubes
-            if (*ent).spawnflags != (*cl).sess.sessionTeam {
-                (*cl).ps.generic1 = (*cl).ps.generic1.wrapping_add(1);
+            if g.ents[ent].spawnflags != g.clients[cl].sess.sessionTeam {
+                g.clients[cl].ps.generic1 = g.clients[cl].ps.generic1.wrapping_add(1);
             }
             G_FreeEntity(ent, g);
             return 0;
         }
     }
     // figure out what team this flag is
-    if strcmp((*ent).classname, c!("team_CTF_redflag")) == 0 {
+    let classname = g.ents[ent].classname;
+    if classname == Some(c"team_CTF_redflag") {
         team = TEAM_RED as c_int;
-    } else if strcmp((*ent).classname, c!("team_CTF_blueflag")) == 0 {
+    } else if classname == Some(c"team_CTF_blueflag") {
         team = TEAM_BLUE as c_int;
-    } else if cfg!(missionpack) && strcmp((*ent).classname, c!("team_CTF_neutralflag")) == 0 {
+    } else if cfg!(missionpack) && classname == Some(c"team_CTF_neutralflag") {
         team = TEAM_FREE as c_int;
     } else {
-        print_msg!(other, c!("Don't know what team the flag is on.\n"));
+        print_msg!(Some(other), c"Don't know what team the flag is on.\n");
         return 0;
     }
     #[cfg(missionpack)]
     if g.cv.g_gametype.integer == GT_1FCTF as c_int {
         if team == TEAM_FREE as c_int {
-            return Team_TouchEnemyFlag(ent, other, (*cl).sess.sessionTeam, g);
+            return Team_TouchEnemyFlag(ent, other, g.clients[cl].sess.sessionTeam, g);
         }
-        if team != (*cl).sess.sessionTeam {
-            return Team_TouchOurFlag(ent, other, (*cl).sess.sessionTeam, g);
+        if team != g.clients[cl].sess.sessionTeam {
+            return Team_TouchOurFlag(ent, other, g.clients[cl].sess.sessionTeam, g);
         }
         return 0;
     }
     // GT_CTF
-    if team == (*cl).sess.sessionTeam {
+    if team == g.clients[cl].sess.sessionTeam {
         return Team_TouchOurFlag(ent, other, team, g);
     }
     Team_TouchEnemyFlag(ent, other, team, g)
@@ -951,37 +929,37 @@ Team_GetLocation
 Report a location for the player. Uses placed nearby target_location entities
 ============
 */
-pub unsafe fn Team_GetLocation(ent: *mut gentity_t, g: &mut Game) -> *mut gentity_t {
-    let mut best: *mut gentity_t;
+pub fn Team_GetLocation(ent: EntNum, g: &Game) -> Option<EntNum> {
+    let mut best: Option<EntNum>;
     let mut bestlen: f32;
     let mut len: f32;
-    let mut origin: vec3_t = [0.0; 3];
+    let origin: vec3_t;
 
-    best = null_mut();
+    best = None;
     bestlen = (3.0 * 8192.0 * 8192.0) as f32;
 
-    VectorCopy((*ent).r.currentOrigin.as_ptr(), origin.as_mut_ptr());
+    origin = g.ents[ent].r.currentOrigin;
 
-    let mut eloc = g.level.locationHead.ptr();
-    while !eloc.is_null() {
-        let e = &(*eloc).r.currentOrigin;
+    let mut eloc = g.level.locationHead.get();
+    while let Some(el) = eloc {
+        let e = &g.ents[el].r.currentOrigin;
         len = (origin[0] - e[0]) * (origin[0] - e[0])
             + (origin[1] - e[1]) * (origin[1] - e[1])
             + (origin[2] - e[2]) * (origin[2] - e[2]);
 
         if len > bestlen {
-            eloc = (*eloc).nextTrain.ptr();
+            eloc = g.ents[el].nextTrain.get();
             continue;
         }
 
-        if !trap_InPVS(&origin, &(*eloc).r.currentOrigin) {
-            eloc = (*eloc).nextTrain.ptr();
+        if !trap_InPVS(&origin, &g.ents[el].r.currentOrigin) {
+            eloc = g.ents[el].nextTrain.get();
             continue;
         }
 
         bestlen = len;
-        best = eloc;
-        eloc = (*eloc).nextTrain.ptr();
+        best = Some(el);
+        eloc = g.ents[el].nextTrain.get();
     }
 
     best
@@ -994,30 +972,22 @@ Team_GetLocation
 Report a location for the player. Uses placed nearby target_location entities
 ============
 */
-pub unsafe fn Team_GetLocationMsg(ent: *mut gentity_t, loc: *mut c_char, loclen: c_int, g: &mut Game) -> qboolean {
-    let best = Team_GetLocation(ent, g);
-
-    if best.is_null() {
+pub fn Team_GetLocationMsg(ent: EntNum, loc: &mut [c_char], g: &mut Game) -> qboolean {
+    let Some(best) = Team_GetLocation(ent, g) else {
         return qfalse;
-    }
+    };
 
-    if (*best).count != 0 {
-        if (*best).count < 0 {
-            (*best).count = 0;
+    let message = g.ents[best].message.unwrap_or(c"(null)");
+    if g.ents[best].count != 0 {
+        if g.ents[best].count < 0 {
+            g.ents[best].count = 0;
         }
-        if (*best).count > 7 {
-            (*best).count = 7;
+        if g.ents[best].count > 7 {
+            g.ents[best].count = 7;
         }
-        com_sprintf!(
-            loc,
-            loclen,
-            c!("%c%c%s^7"),
-            Q_COLOR_ESCAPE as c_int,
-            (*best).count + b'0' as c_int,
-            (*best).message,
-        );
+        com_sprintf!(loc, c"%c%c%s^7", q_shared_h::Q_COLOR_ESCAPE as c_int, g.ents[best].count + b'0' as c_int, message);
     } else {
-        com_sprintf!(loc, loclen, c!("%s"), (*best).message);
+        com_sprintf!(loc, c"%s", message);
     }
 
     qtrue
@@ -1034,40 +1004,39 @@ go to a random point that doesn't telefrag
 */
 const MAX_TEAM_SPAWN_POINTS: usize = 32;
 
-pub unsafe fn SelectRandomTeamSpawnPoint(teamstate: c_int, team: team_t, g: &mut Game) -> *mut gentity_t {
-    let mut spot: *mut gentity_t;
+pub fn SelectRandomTeamSpawnPoint(teamstate: c_int, team: team_t, g: &mut Game) -> Option<EntNum> {
     let mut count: c_int;
-    let mut spots: [*mut gentity_t; MAX_TEAM_SPAWN_POINTS] = [null_mut(); MAX_TEAM_SPAWN_POINTS];
-    let classname: *const c_char;
+    let mut spots: [EntNum; MAX_TEAM_SPAWN_POINTS] = [0; MAX_TEAM_SPAWN_POINTS];
+    let classname: &CStr;
 
     if teamstate == TEAM_BEGIN as c_int {
         if team == TEAM_RED {
-            classname = c!("team_CTF_redplayer");
+            classname = c"team_CTF_redplayer";
         } else if team == TEAM_BLUE {
-            classname = c!("team_CTF_blueplayer");
+            classname = c"team_CTF_blueplayer";
         } else {
-            return null_mut();
+            return None;
         }
     } else if team == TEAM_RED {
-        classname = c!("team_CTF_redspawn");
+        classname = c"team_CTF_redspawn";
     } else if team == TEAM_BLUE {
-        classname = c!("team_CTF_bluespawn");
+        classname = c"team_CTF_bluespawn";
     } else {
-        return null_mut();
+        return None;
     }
     count = 0;
 
-    spot = null_mut();
+    let mut spot = None;
 
     loop {
-        spot = G_Find(spot, FOFS!(classname), classname, g);
-        if spot.is_null() {
+        spot = G_Find(spot, |e| e.classname, classname, g);
+        let Some(sp) = spot else {
             break;
-        }
-        if SpotWouldTelefrag(spot) != 0 {
+        };
+        if SpotWouldTelefrag(sp, g) != 0 {
             continue;
         }
-        spots[count as usize] = spot;
+        spots[count as usize] = sp;
         count += 1;
         if count == MAX_TEAM_SPAWN_POINTS as c_int {
             break;
@@ -1076,11 +1045,11 @@ pub unsafe fn SelectRandomTeamSpawnPoint(teamstate: c_int, team: team_t, g: &mut
 
     if count == 0 {
         // no spots that won't telefrag
-        return G_Find(null_mut(), FOFS!(classname), classname, g);
+        return G_Find(None, |e| e.classname, classname, g);
     }
 
     let selection = rand() % count;
-    spots[selection as usize]
+    Some(spots[selection as usize])
 }
 
 /*
@@ -1089,31 +1058,27 @@ SelectCTFSpawnPoint
 
 ============
 */
-pub unsafe fn SelectCTFSpawnPoint(
+pub fn SelectCTFSpawnPoint(
     team: team_t,
     teamstate: c_int,
-    origin: *mut vec_t,
-    angles: *mut vec_t,
+    origin: &mut vec3_t,
+    angles: &mut vec3_t,
     g: &mut Game,
-) -> *mut gentity_t {
-    let spot = SelectRandomTeamSpawnPoint(teamstate, team, g);
+) -> Option<EntNum> {
+    let Some(spot) = SelectRandomTeamSpawnPoint(teamstate, team, g) else {
+        // (SelectSpawnPoint: an EntNum or an Option<EntNum>)
+        let spawn: Option<EntNum> = SelectSpawnPoint(&vec3_origin, origin, angles, g).into();
+        return spawn;
+    };
 
-    if spot.is_null() {
-        return SelectSpawnPoint(vec3_origin.as_ptr().cast_mut(), origin, angles, g);
-    }
+    VectorCopy(&g.ents[spot].s.origin, origin);
+    origin[2] += 9.0;
+    VectorCopy(&g.ents[spot].s.angles, angles);
 
-    VectorCopy((*spot).s.origin.as_ptr(), origin);
-    *origin.add(2) += 9.0;
-    VectorCopy((*spot).s.angles.as_ptr(), angles);
-
-    spot
+    Some(spot)
 }
 
 /*---------------------------------------------------------------------------*/
-
-unsafe extern "C-unwind" fn SortClients(a: *const c_void, b: *const c_void) -> c_int {
-    (*(a as *const c_int)).wrapping_sub(*(b as *const c_int))
-}
 
 /*
 ==================
@@ -1124,20 +1089,19 @@ Format:
 
 ==================
 */
-pub unsafe fn TeamplayInfoMessage(ent: *mut gentity_t, g: &mut Game) {
-    let ents = g_entities();
+pub fn TeamplayInfoMessage(ent: EntNum, g: &mut Game) {
     let mut entry = [0 as c_char; 1024];
-    let mut string = [0 as c_char; 8192];
+    let mut string: Vec<u8> = Vec::new();
     let mut stringlength: c_int;
     let mut i: c_int;
     let mut j: c_int;
-    let mut player: *mut gentity_t;
     let mut cnt: c_int;
     let mut h: c_int;
     let mut a: c_int;
     let mut clients = [0 as c_int; TEAM_MAXOVERLAY as usize];
 
-    if (*(*ent).client).pers.teamInfo == 0 {
+    let ecl = g.ents[ent].client.n();
+    if g.clients[ecl].pers.teamInfo == 0 {
         return;
     }
 
@@ -1147,8 +1111,10 @@ pub unsafe fn TeamplayInfoMessage(ent: *mut gentity_t, g: &mut Game) {
     i = 0;
     cnt = 0;
     while i < g.cv.g_maxclients.integer && cnt < TEAM_MAXOVERLAY {
-        player = ents.offset(g.level.sortedClients[i as usize] as isize);
-        if (*player).inuse != 0 && (*(*player).client).sess.sessionTeam == (*(*ent).client).sess.sessionTeam {
+        let player = g.level.sortedClients[i as usize] as usize;
+        if g.ents[player].inuse != 0
+            && g.clients[g.ents[player].client.n()].sess.sessionTeam == g.clients[ecl].sess.sessionTeam
+        {
             clients[cnt as usize] = g.level.sortedClients[i as usize];
             cnt += 1;
         }
@@ -1156,20 +1122,22 @@ pub unsafe fn TeamplayInfoMessage(ent: *mut gentity_t, g: &mut Game) {
     }
 
     // We have the top eight players, sort them by clientNum
-    qsort(clients.as_mut_ptr() as *mut c_void, cnt as usize, size_of::<c_int>(), Some(SortClients));
+    // (glibc's qsort is a stable merge sort)
+    clients[..cnt as usize].sort_by(|a, b| a.wrapping_sub(*b).cmp(&0));
 
     // send the latest information on all clients
-    string[0] = 0;
     stringlength = 0;
 
     i = 0;
     cnt = 0;
     while i < g.cv.g_maxclients.integer && cnt < TEAM_MAXOVERLAY {
-        player = ents.offset(i as isize);
-        if (*player).inuse != 0 && (*(*player).client).sess.sessionTeam == (*(*ent).client).sess.sessionTeam {
-            let pcl = (*player).client;
-            h = (*pcl).ps.stats[STAT_HEALTH as usize];
-            a = (*pcl).ps.stats[STAT_ARMOR as usize];
+        let player = i as usize;
+        if g.ents[player].inuse != 0
+            && g.clients[g.ents[player].client.n()].sess.sessionTeam == g.clients[ecl].sess.sessionTeam
+        {
+            let pcl = &g.clients[g.ents[player].client.n()];
+            h = pcl.ps.stats[STAT_HEALTH as usize];
+            a = pcl.ps.stats[STAT_ARMOR as usize];
             if h < 0 {
                 h = 0;
             }
@@ -1178,74 +1146,71 @@ pub unsafe fn TeamplayInfoMessage(ent: *mut gentity_t, g: &mut Game) {
             }
 
             com_sprintf!(
-                entry.as_mut_ptr(),
-                size_of_val(&entry) as c_int,
-                c!(" %i %i %i %i %i %i"),
+                &mut entry,
+                c" %i %i %i %i %i %i",
                 //				level.sortedClients[i], player->client->pers.teamState.location, h, a,
                 i,
-                (*pcl).pers.teamState.location,
+                pcl.pers.teamState.location,
                 h,
                 a,
-                (*pcl).ps.weapon,
-                (*player).s.powerups,
+                pcl.ps.weapon,
+                g.ents[player].s.powerups,
             );
-            j = strlen(entry.as_ptr()) as c_int;
-            if (stringlength + j) as usize > size_of_val(&string) {
+            j = cstr(&entry).to_bytes().len() as c_int;
+            if (stringlength + j) as usize > 8192 {
                 break;
             }
-            strcpy(string.as_mut_ptr().add(stringlength as usize), entry.as_ptr());
+            string.extend_from_slice(cstr(&entry).to_bytes());
             stringlength += j;
             cnt += 1;
         }
         i += 1;
     }
 
-    trap_SendServerCommand(ent.offset_from(ents) as c_int, cs(va!(c!("tinfo %i %s"), cnt, string.as_ptr())));
+    trap_SendServerCommand(ent as c_int, &va!(c"tinfo %i %s", cnt, CString::new(string).unwrap()));
 }
 
-pub unsafe fn CheckTeamStatus(g: &mut Game) {
-    let ents = g_entities();
+pub fn CheckTeamStatus(g: &mut Game) {
     let mut i: c_int;
-    let mut loc: *mut gentity_t;
-    let mut ent: *mut gentity_t;
 
     if g.level.time.wrapping_sub(g.level.lastTeamLocationTime) > TEAM_LOCATION_UPDATE_TIME {
         g.level.lastTeamLocationTime = g.level.time;
 
         i = 0;
         while i < g.cv.g_maxclients.integer {
-            ent = ents.offset(i as isize);
+            let ent = i as usize;
             i += 1;
 
-            if (*(*ent).client).pers.connected != CON_CONNECTED {
+            let cl = g.ents[ent].client.n();
+            if g.clients[cl].pers.connected != CON_CONNECTED {
                 continue;
             }
 
-            if (*ent).inuse != 0
-                && ((*(*ent).client).sess.sessionTeam == TEAM_RED as c_int
-                    || (*(*ent).client).sess.sessionTeam == TEAM_BLUE as c_int)
+            if g.ents[ent].inuse != 0
+                && (g.clients[cl].sess.sessionTeam == TEAM_RED as c_int
+                    || g.clients[cl].sess.sessionTeam == TEAM_BLUE as c_int)
             {
-                loc = Team_GetLocation(ent, g);
-                if !loc.is_null() {
-                    (*(*ent).client).pers.teamState.location = (*loc).health;
-                } else {
-                    (*(*ent).client).pers.teamState.location = 0;
-                }
+                let loc = Team_GetLocation(ent, g);
+                g.clients[cl].pers.teamState.location = match loc {
+                    Some(loc) => g.ents[loc].health,
+                    None => 0,
+                };
             }
         }
 
         i = 0;
         while i < g.cv.g_maxclients.integer {
-            ent = ents.offset(i as isize);
+            let ent = i as usize;
             i += 1;
 
-            if (*(*ent).client).pers.connected != CON_CONNECTED {
+            let cl = g.ents[ent].client.n();
+            if g.clients[cl].pers.connected != CON_CONNECTED {
                 continue;
             }
 
-            if (*ent).inuse != 0
-                && ((*(*ent).client).sess.sessionTeam == TEAM_RED as c_int
-                    || (*(*ent).client).sess.sessionTeam == TEAM_BLUE as c_int)
+            if g.ents[ent].inuse != 0
+                && (g.clients[cl].sess.sessionTeam == TEAM_RED as c_int
+                    || g.clients[cl].sess.sessionTeam == TEAM_BLUE as c_int)
             {
                 TeamplayInfoMessage(ent, g);
             }
@@ -1258,24 +1223,24 @@ pub unsafe fn CheckTeamStatus(g: &mut Game) {
 /*QUAKED team_CTF_redplayer (1 0 0) (-16 -16 -16) (16 16 32)
 Only in CTF games.  Red players spawn here at game start.
 */
-pub unsafe fn SP_team_CTF_redplayer(_ent: *mut gentity_t, _g: &mut Game) {}
+pub fn SP_team_CTF_redplayer(_ent: EntNum, _g: &mut Game) {}
 
 /*QUAKED team_CTF_blueplayer (0 0 1) (-16 -16 -16) (16 16 32)
 Only in CTF games.  Blue players spawn here at game start.
 */
-pub unsafe fn SP_team_CTF_blueplayer(_ent: *mut gentity_t, _g: &mut Game) {}
+pub fn SP_team_CTF_blueplayer(_ent: EntNum, _g: &mut Game) {}
 
 /*QUAKED team_CTF_redspawn (1 0 0) (-16 -16 -24) (16 16 32)
 potential spawning position for red team in CTF games.
 Targets will be fired when someone spawns in on them.
 */
-pub unsafe fn SP_team_CTF_redspawn(_ent: *mut gentity_t, _g: &mut Game) {}
+pub fn SP_team_CTF_redspawn(_ent: EntNum, _g: &mut Game) {}
 
 /*QUAKED team_CTF_bluespawn (0 0 1) (-16 -16 -24) (16 16 32)
 potential spawning position for blue team in CTF games.
 Targets will be fired when someone spawns in on them.
 */
-pub unsafe fn SP_team_CTF_bluespawn(_ent: *mut gentity_t, _g: &mut Game) {}
+pub fn SP_team_CTF_bluespawn(_ent: EntNum, _g: &mut Game) {}
 
 /*
 ================
@@ -1286,200 +1251,210 @@ Obelisks
 /// `a * 0xff / g_obeliskHealth.integer`: the C faults on a zero cvar
 /// (see the module doc).
 #[cfg(missionpack)]
-unsafe fn obelisk_health_scale(health: c_int, g: &mut Game) -> c_int {
+fn obelisk_health_scale(health: c_int, g: &Game) -> c_int {
     if g.cv.g_obeliskHealth.integer == 0 {
-        g_error!(c!("g_obeliskHealth is 0"));
+        g_error!(c"g_obeliskHealth is 0");
     }
     health.wrapping_mul(0xff).wrapping_div(g.cv.g_obeliskHealth.integer)
 }
 
 #[cfg(missionpack)]
-unsafe fn ObeliskRegen(self_: *mut gentity_t, g: &mut Game) {
-    (*self_).nextthink = g.level.time.wrapping_add(g.cv.g_obeliskRegenPeriod.integer.wrapping_mul(1000));
-    if (*self_).health >= g.cv.g_obeliskHealth.integer {
+fn ObeliskRegen(self_: EntNum, g: &mut Game) {
+    g.ents[self_].nextthink = g.level.time.wrapping_add(g.cv.g_obeliskRegenPeriod.integer.wrapping_mul(1000));
+    if g.ents[self_].health >= g.cv.g_obeliskHealth.integer {
         return;
     }
 
     G_AddEvent(self_, EV_POWERUP_REGEN as c_int, 0, g);
-    (*self_).health = (*self_).health.wrapping_add(g.cv.g_obeliskRegenAmount.integer);
-    if (*self_).health > g.cv.g_obeliskHealth.integer {
-        (*self_).health = g.cv.g_obeliskHealth.integer;
+    g.ents[self_].health = g.ents[self_].health.wrapping_add(g.cv.g_obeliskRegenAmount.integer);
+    if g.ents[self_].health > g.cv.g_obeliskHealth.integer {
+        g.ents[self_].health = g.cv.g_obeliskHealth.integer;
     }
 
-    (*(*self_).activator.ptr()).s.modelindex2 = obelisk_health_scale((*self_).health, g);
-    (*(*self_).activator.ptr()).s.frame = 0;
+    let activator = g.ents[self_].activator.n();
+    g.ents[activator].s.modelindex2 = obelisk_health_scale(g.ents[self_].health, g);
+    g.ents[activator].s.frame = 0;
 }
 
 #[cfg(missionpack)]
-unsafe fn ObeliskRespawn(self_: *mut gentity_t, g: &mut Game) {
-    (*self_).takedamage = qtrue;
-    (*self_).health = g.cv.g_obeliskHealth.integer;
+fn ObeliskRespawn(self_: EntNum, g: &mut Game) {
+    g.ents[self_].takedamage = qtrue;
+    g.ents[self_].health = g.cv.g_obeliskHealth.integer;
 
-    (*self_).think = Some(ObeliskRegen);
-    (*self_).nextthink = g.level.time.wrapping_add(g.cv.g_obeliskRegenPeriod.integer.wrapping_mul(1000));
+    g.ents[self_].think = Some(ObeliskRegen);
+    g.ents[self_].nextthink = g.level.time.wrapping_add(g.cv.g_obeliskRegenPeriod.integer.wrapping_mul(1000));
 
-    (*(*self_).activator.ptr()).s.frame = 0;
+    let activator = g.ents[self_].activator.n();
+    g.ents[activator].s.frame = 0;
 }
 
 #[cfg(missionpack)]
-unsafe fn ObeliskDie(
-    self_: *mut gentity_t,
-    _inflictor: *mut gentity_t,
-    attacker: *mut gentity_t,
-    _damage: c_int,
-    _mod: c_int,
-    g: &mut Game,
-) {
-    let otherTeam = OtherTeam((*self_).spawnflags);
-    AddTeamScore((*self_).s.pos.trBase.as_mut_ptr(), otherTeam, 1, g);
-    Team_ForceGesture(otherTeam);
+fn ObeliskDie(self_: EntNum, _inflictor: EntNum, attacker: EntNum, _damage: c_int, _mod: c_int, g: &mut Game) {
+    let otherTeam = OtherTeam(g.ents[self_].spawnflags);
+    let trbase = g.ents[self_].s.pos.trBase;
+    AddTeamScore(&trbase, otherTeam, 1, g);
+    Team_ForceGesture(otherTeam, g);
 
     CalculateRanks(g);
 
-    (*self_).takedamage = qfalse;
-    (*self_).think = Some(ObeliskRespawn);
-    (*self_).nextthink = g.level.time.wrapping_add(g.cv.g_obeliskRespawnDelay.integer.wrapping_mul(1000));
+    g.ents[self_].takedamage = qfalse;
+    g.ents[self_].think = Some(ObeliskRespawn);
+    g.ents[self_].nextthink = g.level.time.wrapping_add(g.cv.g_obeliskRespawnDelay.integer.wrapping_mul(1000));
 
-    (*(*self_).activator.ptr()).s.modelindex2 = 0xff;
-    (*(*self_).activator.ptr()).s.frame = 2;
+    let activator = g.ents[self_].activator.n();
+    g.ents[activator].s.modelindex2 = 0xff;
+    g.ents[activator].s.frame = 2;
 
-    G_AddEvent((*self_).activator.ptr(), EV_OBELISKEXPLODE as c_int, 0, g);
+    G_AddEvent(activator, EV_OBELISKEXPLODE as c_int, 0, g);
 
-    AddScore(attacker, (*self_).r.currentOrigin.as_mut_ptr(), CTF_CAPTURE_BONUS, g);
+    let origin = g.ents[self_].r.currentOrigin;
+    AddScore(attacker, &origin, CTF_CAPTURE_BONUS, g);
 
     // add the sprite over the player's head
-    let acl = (*attacker).client;
-    (*acl).ps.eFlags &= !EF_AWARDS;
-    (*acl).ps.eFlags |= EF_AWARD_CAP;
-    (*acl).rewardTime = g.level.time.wrapping_add(REWARD_SPRITE_TIME);
-    let p = &mut (*acl).ps.persistant[PERS_CAPTURES as usize];
-    *p = (*p).wrapping_add(1);
+    let time = g.level.time;
+    let acl = &mut g.clients[g.ents[attacker].client.n()];
+    acl.ps.eFlags &= !EF_AWARDS;
+    acl.ps.eFlags |= EF_AWARD_CAP;
+    acl.rewardTime = time.wrapping_add(REWARD_SPRITE_TIME);
+    let p = &mut acl.ps.persistant[PERS_CAPTURES as usize];
+    *p = p.wrapping_add(1);
 
     g.teamgame.redObeliskAttackedTime = 0;
     g.teamgame.blueObeliskAttackedTime = 0;
 }
 
 #[cfg(missionpack)]
-unsafe fn ObeliskTouch(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t, g: &mut Game) {
-    if (*other).client.is_null() {
+fn ObeliskTouch(self_: EntNum, other: EntNum, _trace: Option<&trace_t>, g: &mut Game) {
+    let Some(ocl) = g.ents[other].client.get() else {
+        return;
+    };
+
+    if OtherTeam(g.clients[ocl].sess.sessionTeam) != g.ents[self_].spawnflags {
         return;
     }
-    let ocl = (*other).client;
 
-    if OtherTeam((*ocl).sess.sessionTeam) != (*self_).spawnflags {
-        return;
-    }
-
-    let tokens = (*ocl).ps.generic1;
+    let tokens = g.clients[ocl].ps.generic1;
     if tokens <= 0 {
         return;
     }
 
     print_msg!(
-        null_mut(),
-        c!("%s^7 brought in %i skull%s.\n"),
-        (*ocl).pers.netname.as_ptr(),
+        None,
+        c"%s^7 brought in %i skull%s.\n",
+        g.clients[ocl].pers.netname,
         tokens,
-        if tokens != 0 { c!("s") } else { c!("") },
+        if tokens != 0 { c"s" } else { c"" },
     );
 
-    AddTeamScore((*self_).s.pos.trBase.as_mut_ptr(), (*ocl).sess.sessionTeam, tokens, g);
-    Team_ForceGesture((*ocl).sess.sessionTeam);
+    let trbase = g.ents[self_].s.pos.trBase;
+    let session_team = g.clients[ocl].sess.sessionTeam;
+    AddTeamScore(&trbase, session_team, tokens, g);
+    Team_ForceGesture(session_team, g);
 
-    AddScore(other, (*self_).r.currentOrigin.as_mut_ptr(), CTF_CAPTURE_BONUS.wrapping_mul(tokens), g);
+    let origin = g.ents[self_].r.currentOrigin;
+    AddScore(other, &origin, CTF_CAPTURE_BONUS.wrapping_mul(tokens), g);
 
     // add the sprite over the player's head
-    (*ocl).ps.eFlags &= !EF_AWARDS;
-    (*ocl).ps.eFlags |= EF_AWARD_CAP;
-    (*ocl).rewardTime = g.level.time.wrapping_add(REWARD_SPRITE_TIME);
-    let p = &mut (*ocl).ps.persistant[PERS_CAPTURES as usize];
-    *p = (*p).wrapping_add(tokens);
+    let time = g.level.time;
+    let cl = &mut g.clients[ocl];
+    cl.ps.eFlags &= !EF_AWARDS;
+    cl.ps.eFlags |= EF_AWARD_CAP;
+    cl.rewardTime = time.wrapping_add(REWARD_SPRITE_TIME);
+    let p = &mut cl.ps.persistant[PERS_CAPTURES as usize];
+    *p = p.wrapping_add(tokens);
 
-    (*ocl).ps.generic1 = 0;
+    cl.ps.generic1 = 0;
     CalculateRanks(g);
 
-    Team_CaptureFlagSound(self_, (*self_).spawnflags, g);
+    let team = g.ents[self_].spawnflags;
+    Team_CaptureFlagSound(self_, team, g);
 }
 
 #[cfg(missionpack)]
-unsafe fn ObeliskPain(self_: *mut gentity_t, attacker: *mut gentity_t, damage: c_int, g: &mut Game) {
+fn ObeliskPain(self_: EntNum, attacker: EntNum, damage: c_int, g: &mut Game) {
     let mut actualDamage = damage.wrapping_div(10);
     if actualDamage <= 0 {
         actualDamage = 1;
     }
-    (*(*self_).activator.ptr()).s.modelindex2 = obelisk_health_scale((*self_).health, g);
-    if (*(*self_).activator.ptr()).s.frame == 0 {
+    let activator = g.ents[self_].activator.n();
+    g.ents[activator].s.modelindex2 = obelisk_health_scale(g.ents[self_].health, g);
+    if g.ents[activator].s.frame == 0 {
         G_AddEvent(self_, EV_OBELISKPAIN as c_int, 0, g);
     }
-    (*(*self_).activator.ptr()).s.frame = 1;
-    AddScore(attacker, (*self_).r.currentOrigin.as_mut_ptr(), actualDamage, g);
+    g.ents[activator].s.frame = 1;
+    let origin = g.ents[self_].r.currentOrigin;
+    AddScore(attacker, &origin, actualDamage, g);
 }
 
 #[cfg(missionpack)]
-pub unsafe fn SpawnObelisk(origin: *mut vec_t, team: c_int, spawnflags: c_int, g: &mut Game) -> *mut gentity_t {
-    let mut tr: trace_t;
+pub fn SpawnObelisk(origin: &vec3_t, team: c_int, spawnflags: c_int, g: &mut Game) -> EntNum {
+    let tr: trace_t;
     let mut dest: vec3_t = [0.0; 3];
 
     let ent = G_Spawn(g);
 
-    VectorCopy(origin, (*ent).s.origin.as_mut_ptr());
-    VectorCopy(origin, (*ent).s.pos.trBase.as_mut_ptr());
-    VectorCopy(origin, (*ent).r.currentOrigin.as_mut_ptr());
+    let time = g.level.time;
+    let obelisk_health = g.cv.g_obeliskHealth.integer;
+    let regen_period = g.cv.g_obeliskRegenPeriod.integer;
+    let gametype = g.cv.g_gametype.integer;
+    {
+        let e = &mut g.ents[ent];
+        VectorCopy(origin, &mut e.s.origin);
+        VectorCopy(origin, &mut e.s.pos.trBase);
+        VectorCopy(origin, &mut e.r.currentOrigin);
 
-    VectorSet((*ent).r.mins.as_mut_ptr(), -15.0, -15.0, 0.0);
-    VectorSet((*ent).r.maxs.as_mut_ptr(), 15.0, 15.0, 87.0);
+        VectorSet(&mut e.r.mins, -15.0, -15.0, 0.0);
+        VectorSet(&mut e.r.maxs, 15.0, 15.0, 87.0);
 
-    (*ent).s.eType = ET_GENERAL as c_int;
-    (*ent).flags = FL_NO_KNOCKBACK;
+        e.s.eType = ET_GENERAL as c_int;
+        e.flags = FL_NO_KNOCKBACK;
 
-    if g.cv.g_gametype.integer == GT_OBELISK as c_int {
-        (*ent).r.contents = CONTENTS_SOLID;
-        (*ent).takedamage = qtrue;
-        (*ent).health = g.cv.g_obeliskHealth.integer;
-        (*ent).die = Some(ObeliskDie);
-        (*ent).pain = Some(ObeliskPain);
-        (*ent).think = Some(ObeliskRegen);
-        (*ent).nextthink = g.level.time.wrapping_add(g.cv.g_obeliskRegenPeriod.integer.wrapping_mul(1000));
-    }
-    if g.cv.g_gametype.integer == GT_HARVESTER as c_int {
-        (*ent).r.contents = CONTENTS_TRIGGER;
-        (*ent).touch = Some(ObeliskTouch);
+        if gametype == GT_OBELISK as c_int {
+            e.r.contents = CONTENTS_SOLID;
+            e.takedamage = qtrue;
+            e.health = obelisk_health;
+            e.die = Some(ObeliskDie);
+            e.pain = Some(ObeliskPain);
+            e.think = Some(ObeliskRegen);
+            e.nextthink = time.wrapping_add(regen_period.wrapping_mul(1000));
+        }
+        if gametype == GT_HARVESTER as c_int {
+            e.r.contents = CONTENTS_TRIGGER;
+            e.touch = Some(ObeliskTouch);
+        }
     }
 
     if spawnflags & 1 != 0 {
         // suspended
-        G_SetOrigin(ent, (*ent).s.origin.as_mut_ptr());
+        let o = g.ents[ent].s.origin;
+        G_SetOrigin(ent, &o, g);
     } else {
         // mappers like to put them exactly on the floor, but being coplanar
         // will sometimes show up as starting in solid, so lif it up one pixel
-        (*ent).s.origin[2] += 1.0;
+        g.ents[ent].s.origin[2] += 1.0;
 
         // drop to floor
-        VectorSet(dest.as_mut_ptr(), (*ent).s.origin[0], (*ent).s.origin[1], (*ent).s.origin[2] - 4096.0);
-        tr = trap_Trace(
-            &(*ent).s.origin,
-            Some(&(*ent).r.mins),
-            Some(&(*ent).r.maxs),
-            &dest,
-            (*ent).s.number,
-            MASK_SOLID,
-        );
+        let e = &g.ents[ent];
+        VectorSet(&mut dest, e.s.origin[0], e.s.origin[1], e.s.origin[2] - 4096.0);
+        tr = trap_Trace(&e.s.origin, Some(&e.r.mins), Some(&e.r.maxs), &dest, e.s.number, MASK_SOLID);
         if tr.startsolid != 0 {
-            (*ent).s.origin[2] -= 1.0;
-            g_printf!(c!("SpawnObelisk: %s startsolid at %s\n"), (*ent).classname, vtos((*ent).s.origin.as_ptr(), g));
+            g.ents[ent].s.origin[2] -= 1.0;
+            let e = &g.ents[ent];
+            g_printf!(c"SpawnObelisk: %s startsolid at %s\n", e.classname.unwrap_or(c"(null)"), vtos(&e.s.origin));
 
-            (*ent).s.groundEntityNum = ENTITYNUM_NONE;
-            G_SetOrigin(ent, (*ent).s.origin.as_mut_ptr());
+            g.ents[ent].s.groundEntityNum = ENTITYNUM_NONE;
+            let o = g.ents[ent].s.origin;
+            G_SetOrigin(ent, &o, g);
         } else {
             // allow to ride movers
-            (*ent).s.groundEntityNum = tr.entityNum;
-            G_SetOrigin(ent, tr.endpos.as_mut_ptr());
+            g.ents[ent].s.groundEntityNum = tr.entityNum;
+            G_SetOrigin(ent, &tr.endpos, g);
         }
     }
 
-    (*ent).spawnflags = team;
+    g.ents[ent].spawnflags = team;
 
-    trap_LinkEntity(&mut *ent);
+    trap_LinkEntity(&mut g.ents[ent]);
 
     ent
 }
@@ -1487,71 +1462,73 @@ pub unsafe fn SpawnObelisk(origin: *mut vec_t, team: c_int, spawnflags: c_int, g
 /*QUAKED team_redobelisk (1 0 0) (-16 -16 0) (16 16 8)
 */
 #[cfg(missionpack)]
-pub unsafe fn SP_team_redobelisk(ent: *mut gentity_t, g: &mut Game) {
-    let obelisk: *mut gentity_t;
-
+pub fn SP_team_redobelisk(ent: EntNum, g: &mut Game) {
     if g.cv.g_gametype.integer <= GT_TEAM as c_int {
         G_FreeEntity(ent, g);
         return;
     }
-    (*ent).s.eType = ET_TEAM as c_int;
+    g.ents[ent].s.eType = ET_TEAM as c_int;
+    let origin = g.ents[ent].s.origin;
+    let spawnflags = g.ents[ent].spawnflags;
     if g.cv.g_gametype.integer == GT_OBELISK as c_int {
-        obelisk = SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_RED as c_int, (*ent).spawnflags, g);
-        (*obelisk).activator = EntIdx::of(ent);
+        let obelisk = SpawnObelisk(&origin, TEAM_RED as c_int, spawnflags, g);
+        g.ents[obelisk].activator = EntIdx::some(ent);
         // initial obelisk health value
-        (*ent).s.modelindex2 = 0xff;
-        (*ent).s.frame = 0;
+        g.ents[ent].s.modelindex2 = 0xff;
+        g.ents[ent].s.frame = 0;
     }
     if g.cv.g_gametype.integer == GT_HARVESTER as c_int {
-        let obelisk = SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_RED as c_int, (*ent).spawnflags, g);
-        (*obelisk).activator = EntIdx::of(ent);
+        let obelisk = SpawnObelisk(&origin, TEAM_RED as c_int, spawnflags, g);
+        g.ents[obelisk].activator = EntIdx::some(ent);
     }
-    (*ent).s.modelindex = TEAM_RED as c_int;
-    trap_LinkEntity(&mut *ent);
+    g.ents[ent].s.modelindex = TEAM_RED as c_int;
+    trap_LinkEntity(&mut g.ents[ent]);
 }
 
 /*QUAKED team_blueobelisk (0 0 1) (-16 -16 0) (16 16 88)
 */
 #[cfg(missionpack)]
-pub unsafe fn SP_team_blueobelisk(ent: *mut gentity_t, g: &mut Game) {
-    let obelisk: *mut gentity_t;
-
+pub fn SP_team_blueobelisk(ent: EntNum, g: &mut Game) {
     if g.cv.g_gametype.integer <= GT_TEAM as c_int {
         G_FreeEntity(ent, g);
         return;
     }
-    (*ent).s.eType = ET_TEAM as c_int;
+    g.ents[ent].s.eType = ET_TEAM as c_int;
+    let origin = g.ents[ent].s.origin;
+    let spawnflags = g.ents[ent].spawnflags;
     if g.cv.g_gametype.integer == GT_OBELISK as c_int {
-        obelisk = SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_BLUE as c_int, (*ent).spawnflags, g);
-        (*obelisk).activator = EntIdx::of(ent);
+        let obelisk = SpawnObelisk(&origin, TEAM_BLUE as c_int, spawnflags, g);
+        g.ents[obelisk].activator = EntIdx::some(ent);
         // initial obelisk health value
-        (*ent).s.modelindex2 = 0xff;
-        (*ent).s.frame = 0;
+        g.ents[ent].s.modelindex2 = 0xff;
+        g.ents[ent].s.frame = 0;
     }
     if g.cv.g_gametype.integer == GT_HARVESTER as c_int {
-        let obelisk = SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_BLUE as c_int, (*ent).spawnflags, g);
-        (*obelisk).activator = EntIdx::of(ent);
+        let obelisk = SpawnObelisk(&origin, TEAM_BLUE as c_int, spawnflags, g);
+        g.ents[obelisk].activator = EntIdx::some(ent);
     }
-    (*ent).s.modelindex = TEAM_BLUE as c_int;
-    trap_LinkEntity(&mut *ent);
+    g.ents[ent].s.modelindex = TEAM_BLUE as c_int;
+    trap_LinkEntity(&mut g.ents[ent]);
 }
 
 /*QUAKED team_neutralobelisk (0 0 1) (-16 -16 0) (16 16 88)
 */
 #[cfg(missionpack)]
-pub unsafe fn SP_team_neutralobelisk(ent: *mut gentity_t, g: &mut Game) {
+pub fn SP_team_neutralobelisk(ent: EntNum, g: &mut Game) {
     if g.cv.g_gametype.integer != GT_1FCTF as c_int && g.cv.g_gametype.integer != GT_HARVESTER as c_int {
         G_FreeEntity(ent, g);
         return;
     }
-    (*ent).s.eType = ET_TEAM as c_int;
+    g.ents[ent].s.eType = ET_TEAM as c_int;
     if g.cv.g_gametype.integer == GT_HARVESTER as c_int {
-        g.neutralObelisk =
-            EntIdx::of(SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_FREE as c_int, (*ent).spawnflags, g));
-        (*g.neutralObelisk.ptr()).spawnflags = TEAM_FREE as c_int;
+        let origin = g.ents[ent].s.origin;
+        let spawnflags = g.ents[ent].spawnflags;
+        let obelisk = SpawnObelisk(&origin, TEAM_FREE as c_int, spawnflags, g);
+        g.neutralObelisk = EntIdx::some(obelisk);
+        g.ents[obelisk].spawnflags = TEAM_FREE as c_int;
     }
-    (*ent).s.modelindex = TEAM_FREE as c_int;
-    trap_LinkEntity(&mut *ent);
+    g.ents[ent].s.modelindex = TEAM_FREE as c_int;
+    trap_LinkEntity(&mut g.ents[ent]);
 }
 
 /*
@@ -1560,40 +1537,42 @@ CheckObeliskAttack
 ================
 */
 #[cfg(missionpack)]
-pub unsafe fn CheckObeliskAttack(obelisk: *mut gentity_t, attacker: *mut gentity_t, g: &mut Game) -> qboolean {
+pub fn CheckObeliskAttack(obelisk: EntNum, attacker: EntNum, g: &mut Game) -> qboolean {
     // if this really is an obelisk
-    if (*obelisk).die.map(|f| f as usize) != Some(ObeliskDie as *const () as usize) {
+    if g.ents[obelisk].die.map(|f| f as *const () as usize) != Some(ObeliskDie as *const () as usize) {
         return qfalse;
     }
 
     // if the attacker is a client
-    if (*attacker).client.is_null() {
+    let Some(acl) = g.ents[attacker].client.get() else {
         return qfalse;
-    }
+    };
 
     // if the obelisk is on the same team as the attacker then don't hurt it
-    if (*obelisk).spawnflags == (*(*attacker).client).sess.sessionTeam {
+    if g.ents[obelisk].spawnflags == g.clients[acl].sess.sessionTeam {
         return qtrue;
     }
 
     // obelisk may be hurt
 
     // if not played any sounds recently
-    if ((*obelisk).spawnflags == TEAM_RED as c_int
+    let spawnflags = g.ents[obelisk].spawnflags;
+    if (spawnflags == TEAM_RED as c_int
         && g.teamgame.redObeliskAttackedTime < g.level.time.wrapping_sub(OVERLOAD_ATTACK_BASE_SOUND_TIME))
-        || ((*obelisk).spawnflags == TEAM_BLUE as c_int
+        || (spawnflags == TEAM_BLUE as c_int
             && g.teamgame.blueObeliskAttackedTime < g.level.time.wrapping_sub(OVERLOAD_ATTACK_BASE_SOUND_TIME))
     {
         // tell which obelisk is under attack
-        let te = G_TempEntity((*obelisk).s.pos.trBase.as_mut_ptr(), EV_GLOBAL_TEAM_SOUND as c_int, g);
-        if (*obelisk).spawnflags == TEAM_RED as c_int {
-            (*te).s.eventParm = GTS_REDOBELISK_ATTACKED as c_int;
+        let trbase = g.ents[obelisk].s.pos.trBase;
+        let te = G_TempEntity(&trbase, EV_GLOBAL_TEAM_SOUND as c_int, g);
+        if spawnflags == TEAM_RED as c_int {
+            g.ents[te].s.eventParm = GTS_REDOBELISK_ATTACKED as c_int;
             g.teamgame.redObeliskAttackedTime = g.level.time;
         } else {
-            (*te).s.eventParm = GTS_BLUEOBELISK_ATTACKED as c_int;
+            g.ents[te].s.eventParm = GTS_BLUEOBELISK_ATTACKED as c_int;
             g.teamgame.blueObeliskAttackedTime = g.level.time;
         }
-        (*te).r.svFlags |= SVF_BROADCAST;
+        g.ents[te].r.svFlags |= SVF_BROADCAST;
     }
 
     qfalse

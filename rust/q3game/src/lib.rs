@@ -1,7 +1,8 @@
 //! qagame for baseq3: the game module, linked into quake3 and q3ded and
 //! run with `vm_game 0` (id's qagamex86_64.so). The source is in src/game, shared with
 //! q3game-mp (missionpack).
-#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, static_mut_refs)]
+#![forbid(unsafe_code)]
+#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 #![allow(unused_imports, unused_unsafe, clippy::all)]
 
 #[macro_use]

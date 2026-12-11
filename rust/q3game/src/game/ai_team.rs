@@ -39,29 +39,17 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
-
-/// A string literal as the C's `char *`.
-macro_rules! s {
-    ($x:literal) => {
-        c!($x) as *mut c_char
-    };
-}
-
-/// `FloatTime()`: ai_main.h's `#define FloatTime() floattime`
-#[inline(always)]
-unsafe fn FloatTime(g: &mut Game) -> f32 {
-    g.ai.floattime
-}
+use q3core::cstr_raw::cstr;
 
 // ../../ui/menudef.h: the voice chats
-const VOICECHAT_GETFLAG: *mut c_char = s!("getflag"); // command someone to get the flag
+const VOICECHAT_GETFLAG: &CStr = c"getflag"; // command someone to get the flag
 #[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
-const VOICECHAT_OFFENSE: *mut c_char = s!("offense"); // command someone to go on offense
-const VOICECHAT_DEFEND: *mut c_char = s!("defend"); // command someone to go on defense
-const VOICECHAT_FOLLOWME: *mut c_char = s!("followme"); // command someone to follow you
-const VOICECHAT_RETURNFLAG: *mut c_char = s!("returnflag"); // command someone to return our flag
-const VOICECHAT_FOLLOWFLAGCARRIER: *mut c_char = s!("followflagcarrier"); // command someone to follow the flag carrier
-const VOICECHAT_STARTLEADER: *mut c_char = s!("startleader"); // I'm the leader
+const VOICECHAT_OFFENSE: &CStr = c"offense"; // command someone to go on offense
+const VOICECHAT_DEFEND: &CStr = c"defend"; // command someone to go on defense
+const VOICECHAT_FOLLOWME: &CStr = c"followme"; // command someone to follow you
+const VOICECHAT_RETURNFLAG: &CStr = c"returnflag"; // command someone to return our flag
+const VOICECHAT_FOLLOWFLAGCARRIER: &CStr = c"followflagcarrier"; // command someone to follow the flag carrier
+const VOICECHAT_STARTLEADER: &CStr = c"startleader"; // I'm the leader
 
 //ctf task preferences for a client
 #[repr(C)]
@@ -71,17 +59,19 @@ pub struct bot_ctftaskpreference_s {
     pub preference: c_int,
 }
 pub type bot_ctftaskpreference_t = bot_ctftaskpreference_s;
+q3zero::zeroable!(bot_ctftaskpreference_s);
 
 /*
 ==================
 BotValidTeamLeader
 ==================
 */
-pub unsafe fn BotValidTeamLeader(bs: *mut bot_state_t, g: &mut Game) -> c_int {
-    if strlen((*bs).teamleader.as_ptr()) == 0 {
+pub fn BotValidTeamLeader(bs: usize, g: &mut Game) -> c_int {
+    if cstr(&g.bs(bs).teamleader).to_bytes().is_empty() {
         return qfalse as c_int;
     }
-    if ClientFromName((*bs).teamleader.as_mut_ptr(), g) == -1 {
+    let teamleader = g.bs(bs).teamleader;
+    if ClientFromName(cstr(&teamleader), g) == -1 {
         return qfalse as c_int;
     }
     qtrue as c_int
@@ -92,7 +82,7 @@ pub unsafe fn BotValidTeamLeader(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 BotNumTeamMates
 ==================
 */
-pub unsafe fn BotNumTeamMates(bs: *mut bot_state_t, g: &mut Game) -> c_int {
+pub fn BotNumTeamMates(bs: usize, g: &mut Game) -> c_int {
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
 
     if g.ai.BotNumTeamMates_maxclients == 0 {
@@ -104,12 +94,12 @@ pub unsafe fn BotNumTeamMates(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     while i < g.ai.BotNumTeamMates_maxclients && i < MAX_CLIENTS {
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
-        if strlen(buf.as_ptr()) == 0 || strlen(Info_ValueForKey(buf.as_ptr(), c!("n"))) == 0 {
+        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(cstr(&buf), c"n").to_bytes().is_empty() {
             i += 1;
             continue;
         }
         //skip spectators
-        if atoi(Info_ValueForKey(buf.as_ptr(), c!("t"))) == TEAM_SPECTATOR as c_int {
+        if atoi(&Info_ValueForKey(cstr(&buf), c"t")) == TEAM_SPECTATOR as c_int {
             i += 1;
             continue;
         }
@@ -127,19 +117,20 @@ pub unsafe fn BotNumTeamMates(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 BotClientTravelTimeToGoal
 ==================
 */
-pub unsafe fn BotClientTravelTimeToGoal(client: c_int, goal: *mut bot_goal_t) -> c_int {
-    let mut ps: playerState_t = core::mem::zeroed();
+pub fn BotClientTravelTimeToGoal(client: c_int, goal: Option<&bot_goal_t>, g: &mut Game) -> c_int {
+    let mut ps: playerState_t = q3zero::zeroed();
 
-    BotAI_GetClientState(client, &mut ps);
-    let areanum = BotPointAreaNum(ps.origin.as_mut_ptr());
+    BotAI_GetClientState(client, &mut ps, g);
+    let areanum = BotPointAreaNum(&ps.origin);
     if areanum == 0 {
         return 1;
     }
-    if goal.is_null() {
+    let Some(goal) = goal else {
         // the C dereferences NULL here (see the module comment)
-        g_error!(c!("BotClientTravelTimeToGoal: no goal"));
-    }
-    trap_AAS_AreaTravelTimeToGoalArea(areanum, &ps.origin, (*goal).areanum, TFL_DEFAULT)
+        g_error!(c"BotClientTravelTimeToGoal: no goal");
+        return 0;
+    };
+    trap_AAS_AreaTravelTimeToGoalArea(areanum, &ps.origin, goal.areanum, TFL_DEFAULT)
 }
 
 /*
@@ -148,29 +139,29 @@ BotSortTeamMatesByBaseTravelTime
 ==================
 */
 #[allow(unused_assignments)]
-pub unsafe fn BotSortTeamMatesByBaseTravelTime(
-    bs: *mut bot_state_t,
-    teammates: *mut c_int,
+pub fn BotSortTeamMatesByBaseTravelTime(
+    bs: usize,
+    teammates: &mut [c_int],
     maxteammates: c_int,
     g: &mut Game,
 ) -> c_int {
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
     let mut traveltimes = [0 as c_int; MAX_CLIENTS as usize];
-    let mut goal: *mut bot_goal_t = null_mut();
+    let mut goal: Option<bot_goal_t> = None;
 
     if g.ai.gametype == GT_CTF as c_int || g.ai.gametype == GT_1FCTF as c_int {
-        if BotTeam(bs) == TEAM_RED as c_int {
-            goal = addr_of_mut!(g.ai.ctf_redflag);
+        if BotTeam(bs, g) == TEAM_RED as c_int {
+            goal = Some(g.ai.ctf_redflag);
         } else {
-            goal = addr_of_mut!(g.ai.ctf_blueflag);
+            goal = Some(g.ai.ctf_blueflag);
         }
     } else {
         #[cfg(missionpack)]
         {
-            if BotTeam(bs) == TEAM_RED as c_int {
-                goal = addr_of_mut!(g.ai.redobelisk);
+            if BotTeam(bs, g) == TEAM_RED as c_int {
+                goal = Some(g.ai.redobelisk);
             } else {
-                goal = addr_of_mut!(g.ai.blueobelisk);
+                goal = Some(g.ai.blueobelisk);
             }
         }
     }
@@ -183,19 +174,19 @@ pub unsafe fn BotSortTeamMatesByBaseTravelTime(
     while i < g.ai.BotSortTeamMatesByBaseTravelTime_maxclients && i < MAX_CLIENTS {
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
-        if strlen(buf.as_ptr()) == 0 || strlen(Info_ValueForKey(buf.as_ptr(), c!("n"))) == 0 {
+        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(cstr(&buf), c"n").to_bytes().is_empty() {
             i += 1;
             continue;
         }
         //skip spectators
-        if atoi(Info_ValueForKey(buf.as_ptr(), c!("t"))) == TEAM_SPECTATOR as c_int {
+        if atoi(&Info_ValueForKey(cstr(&buf), c"t")) == TEAM_SPECTATOR as c_int {
             i += 1;
             continue;
         }
         //
         if BotSameTeam(bs, i, g) != 0 {
             //
-            let traveltime = BotClientTravelTimeToGoal(i, goal);
+            let traveltime = BotClientTravelTimeToGoal(i, goal.as_ref(), g);
             //
             let mut j: c_int = 0;
             while j < numteammates {
@@ -203,7 +194,7 @@ pub unsafe fn BotSortTeamMatesByBaseTravelTime(
                     let mut k = numteammates;
                     while k > j {
                         traveltimes[k as usize] = traveltimes[(k - 1) as usize];
-                        *teammates.add(k as usize) = *teammates.add((k - 1) as usize);
+                        teammates[k as usize] = teammates[(k - 1) as usize];
                         k -= 1;
                     }
                     break;
@@ -211,7 +202,7 @@ pub unsafe fn BotSortTeamMatesByBaseTravelTime(
                 j += 1;
             }
             traveltimes[j as usize] = traveltime;
-            *teammates.add(j as usize) = i;
+            teammates[j as usize] = i;
             numteammates += 1;
             if numteammates >= maxteammates {
                 break;
@@ -227,12 +218,17 @@ pub unsafe fn BotSortTeamMatesByBaseTravelTime(
 BotSetTeamMateTaskPreference
 ==================
 */
-pub unsafe fn BotSetTeamMateTaskPreference(_bs: *mut bot_state_t, teammate: c_int, preference: c_int, g: &mut Game) {
+pub fn BotSetTeamMateTaskPreference(_bs: usize, teammate: c_int, preference: c_int, g: &mut Game) {
     let mut teammatename = [0 as c_char; MAX_NETNAME as usize];
 
     g.ai.ctftaskpreferences[teammate as usize].preference = preference;
-    ClientName(teammate, teammatename.as_mut_ptr(), size_of_val(&teammatename) as c_int);
-    strcpy(g.ai.ctftaskpreferences[teammate as usize].name.as_mut_ptr(), teammatename.as_ptr());
+    ClientName(teammate, &mut teammatename);
+    // strcpy: the name is at most MAX_NETNAME - 1 characters, the field has 36 bytes
+    let name = &mut g.ai.ctftaskpreferences[teammate as usize].name;
+    let src = cstr(&teammatename).to_bytes_with_nul();
+    for (d, &b) in name.iter_mut().zip(src) {
+        *d = b as c_char;
+    }
 }
 
 /*
@@ -240,14 +236,14 @@ pub unsafe fn BotSetTeamMateTaskPreference(_bs: *mut bot_state_t, teammate: c_in
 BotGetTeamMateTaskPreference
 ==================
 */
-pub unsafe fn BotGetTeamMateTaskPreference(_bs: *mut bot_state_t, teammate: c_int, g: &mut Game) -> c_int {
+pub fn BotGetTeamMateTaskPreference(_bs: usize, teammate: c_int, g: &mut Game) -> c_int {
     let mut teammatename = [0 as c_char; MAX_NETNAME as usize];
 
     if g.ai.ctftaskpreferences[teammate as usize].preference == 0 {
         return 0;
     }
-    ClientName(teammate, teammatename.as_mut_ptr(), size_of_val(&teammatename) as c_int);
-    if Q_stricmp(teammatename.as_ptr(), g.ai.ctftaskpreferences[teammate as usize].name.as_ptr()) != 0 {
+    ClientName(teammate, &mut teammatename);
+    if Q_stricmp(cstr(&teammatename), cstr(&g.ai.ctftaskpreferences[teammate as usize].name)) != 0 {
         return 0;
     }
     g.ai.ctftaskpreferences[teammate as usize].preference
@@ -258,9 +254,9 @@ pub unsafe fn BotGetTeamMateTaskPreference(_bs: *mut bot_state_t, teammate: c_in
 BotSortTeamMatesByTaskPreference
 ==================
 */
-pub unsafe fn BotSortTeamMatesByTaskPreference(
-    bs: *mut bot_state_t,
-    teammates: *mut c_int,
+pub fn BotSortTeamMatesByTaskPreference(
+    bs: usize,
+    teammates: &mut [c_int],
     mut numteammates: c_int,
     g: &mut Game,
 ) -> c_int {
@@ -272,39 +268,27 @@ pub unsafe fn BotSortTeamMatesByTaskPreference(
     let mut numattackers: c_int = 0;
     let mut numroamers: c_int = 0;
     for i in 0..numteammates.max(0) as usize {
-        let preference = BotGetTeamMateTaskPreference(bs, *teammates.add(i), g);
+        let preference = BotGetTeamMateTaskPreference(bs, teammates[i], g);
         if preference & TEAMTP_DEFENDER != 0 {
-            defenders[numdefenders as usize] = *teammates.add(i);
+            defenders[numdefenders as usize] = teammates[i];
             numdefenders += 1;
         } else if preference & TEAMTP_ATTACKER != 0 {
-            attackers[numattackers as usize] = *teammates.add(i);
+            attackers[numattackers as usize] = teammates[i];
             numattackers += 1;
         } else {
-            roamers[numroamers as usize] = *teammates.add(i);
+            roamers[numroamers as usize] = teammates[i];
             numroamers += 1;
         }
     }
     numteammates = 0;
     //defenders at the front of the list
-    memcpy(
-        teammates.add(numteammates as usize) as *mut c_void,
-        defenders.as_ptr() as *const c_void,
-        numdefenders as usize * size_of::<c_int>(),
-    );
+    teammates[numteammates as usize..][..numdefenders as usize].copy_from_slice(&defenders[..numdefenders as usize]);
     numteammates += numdefenders;
     //roamers in the middle
-    memcpy(
-        teammates.add(numteammates as usize) as *mut c_void,
-        roamers.as_ptr() as *const c_void,
-        numroamers as usize * size_of::<c_int>(),
-    );
+    teammates[numteammates as usize..][..numroamers as usize].copy_from_slice(&roamers[..numroamers as usize]);
     numteammates += numroamers;
     //attacker in the back of the list
-    memcpy(
-        teammates.add(numteammates as usize) as *mut c_void,
-        attackers.as_ptr() as *const c_void,
-        numattackers as usize * size_of::<c_int>(),
-    );
+    teammates[numteammates as usize..][..numattackers as usize].copy_from_slice(&attackers[..numattackers as usize]);
     numteammates += numattackers;
 
     numteammates
@@ -315,27 +299,21 @@ pub unsafe fn BotSortTeamMatesByTaskPreference(
 BotSayTeamOrders
 ==================
 */
-pub unsafe fn BotSayTeamOrderAlways(bs: *mut bot_state_t, toclient: c_int) {
+pub fn BotSayTeamOrderAlways(bs: usize, toclient: c_int, g: &mut Game) {
     let mut teamchat = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut buf = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
 
     //if the bot is talking to itself
-    if (*bs).client == toclient {
+    if g.bs(bs).client == toclient {
         //don't show the message just put it in the console message queue
-        trap_BotGetChatMessage((*bs).cs, &mut buf);
-        ClientName((*bs).client, name.as_mut_ptr(), size_of_val(&name) as c_int);
+        trap_BotGetChatMessage(g.bs(bs).cs, &mut buf);
+        ClientName(g.bs(bs).client, &mut name);
         // EC"(%s"EC")"EC": %s"
-        com_sprintf!(
-            teamchat.as_mut_ptr(),
-            size_of_val(&teamchat) as c_int,
-            c!("\x19(%s\x19)\x19: %s"),
-            name.as_ptr(),
-            buf.as_ptr(),
-        );
-        trap_BotQueueConsoleMessage((*bs).cs, CMS_CHAT, cs(teamchat.as_mut_ptr()));
+        com_sprintf!(&mut teamchat, c"\x19(%s\x19)\x19: %s", cstr(&name), cstr(&buf));
+        trap_BotQueueConsoleMessage(g.bs(bs).cs, CMS_CHAT, cstr(&teamchat));
     } else {
-        trap_BotEnterChat((*bs).cs, toclient, CHAT_TELL);
+        trap_BotEnterChat(g.bs(bs).cs, toclient, CHAT_TELL, g);
     }
 }
 
@@ -345,17 +323,17 @@ BotSayTeamOrders
 ==================
 */
 #[allow(unused_variables)]
-pub unsafe fn BotSayTeamOrder(bs: *mut bot_state_t, toclient: c_int) {
+pub fn BotSayTeamOrder(bs: usize, toclient: c_int, g: &mut Game) {
     #[cfg(missionpack)]
     {
         // voice chats only
         let mut buf = [0 as c_char; MAX_MESSAGE_SIZE as usize];
 
-        trap_BotGetChatMessage((*bs).cs, &mut buf);
+        trap_BotGetChatMessage(g.bs(bs).cs, &mut buf);
     }
     #[cfg(not(missionpack))]
     {
-        BotSayTeamOrderAlways(bs, toclient);
+        BotSayTeamOrderAlways(bs, toclient, g);
     }
 }
 
@@ -365,15 +343,15 @@ BotVoiceChat
 ==================
 */
 #[allow(unused_variables)]
-pub unsafe fn BotVoiceChat(bs: *mut bot_state_t, toclient: c_int, voicechat: *mut c_char) {
+pub fn BotVoiceChat(bs: usize, toclient: c_int, voicechat: &CStr, g: &mut Game) {
     #[cfg(missionpack)]
     {
         if toclient == -1 {
             // voice only say team
-            trap_EA_Command((*bs).client, cs(va!(c!("vsay_team %s"), voicechat)));
+            trap_EA_Command(g.bs(bs).client, &va!(c"vsay_team %s", voicechat), g);
         } else {
             // voice only tell single player
-            trap_EA_Command((*bs).client, cs(va!(c!("vtell %d %s"), toclient, voicechat)));
+            trap_EA_Command(g.bs(bs).client, &va!(c"vtell %d %s", toclient, voicechat), g);
         }
     }
 }
@@ -384,15 +362,15 @@ BotVoiceChatOnly
 ==================
 */
 #[allow(unused_variables)]
-pub unsafe fn BotVoiceChatOnly(bs: *mut bot_state_t, toclient: c_int, voicechat: *mut c_char) {
+pub fn BotVoiceChatOnly(bs: usize, toclient: c_int, voicechat: &CStr, g: &mut Game) {
     #[cfg(missionpack)]
     {
         if toclient == -1 {
             // voice only say team
-            trap_EA_Command((*bs).client, cs(va!(c!("vosay_team %s"), voicechat)));
+            trap_EA_Command(g.bs(bs).client, &va!(c"vosay_team %s", voicechat), g);
         } else {
             // voice only tell single player
-            trap_EA_Command((*bs).client, cs(va!(c!("votell %d %s"), toclient, voicechat)));
+            trap_EA_Command(g.bs(bs).client, &va!(c"votell %d %s", toclient, voicechat), g);
         }
     }
 }
@@ -403,17 +381,17 @@ BotSayVoiceTeamOrder
 ==================
 */
 #[allow(unused_variables)]
-pub unsafe fn BotSayVoiceTeamOrder(bs: *mut bot_state_t, toclient: c_int, voicechat: *mut c_char) {
+pub fn BotSayVoiceTeamOrder(bs: usize, toclient: c_int, voicechat: &CStr, g: &mut Game) {
     #[cfg(missionpack)]
     {
-        BotVoiceChat(bs, toclient, voicechat);
+        BotVoiceChat(bs, toclient, voicechat, g);
     }
 }
 
 /// `ClientName(client, name, sizeof(name))` for the MAX_NETNAME buffers
 #[inline(always)]
-unsafe fn client_name(client: c_int, name: &mut [c_char; MAX_NETNAME as usize]) {
-    ClientName(client, name.as_mut_ptr(), MAX_NETNAME);
+fn client_name(client: c_int, name: &mut [c_char; MAX_NETNAME as usize]) {
+    ClientName(client, name);
 }
 
 /// `(int) (float) n * f + 0.5`: the cast binds to n, the rest is float
@@ -427,66 +405,65 @@ fn share(n: c_int, f: f32) -> c_int {
 BotCTFOrders
 ==================
 */
-pub unsafe fn BotCTFOrders_BothFlagsNotAtBase(bs: *mut bot_state_t, g: &mut Game) {
+pub fn BotCTFOrders_BothFlagsNotAtBase(bs: usize, g: &mut Game) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
     let mut carriername = [0 as c_char; MAX_NETNAME as usize];
     let other: c_int;
-    let tm = teammates.as_mut_ptr();
+    let maxteammates = size_of_val(&teammates) as c_int;
 
-    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, tm, size_of_val(&teammates) as c_int, g);
-    BotSortTeamMatesByTaskPreference(bs, tm, numteammates, g);
+    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, &mut teammates, maxteammates, g);
+    BotSortTeamMatesByTaskPreference(bs, &mut teammates, numteammates, g);
     //different orders based on the number of team mates
-    match (*bs).numteammates {
+    match g.bs(bs).numteammates {
         1 => {}
         2 => {
             //tell the one not carrying the flag to attack the enemy base
-            if teammates[0] != (*bs).flagcarrier {
+            if teammates[0] != g.bs(bs).flagcarrier {
                 other = teammates[0];
             } else {
                 other = teammates[1];
             }
             client_name(other, &mut name);
-            botai_initial_chat!(g, bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
-            BotSayTeamOrder(bs, other);
-            BotSayVoiceTeamOrder(bs, other, VOICECHAT_GETFLAG);
+            botai_initial_chat!(g, bs, c"cmd_getflag", cstr(&name));
+            BotSayTeamOrder(bs, other, g);
+            BotSayVoiceTeamOrder(bs, other, VOICECHAT_GETFLAG, g);
         }
         3 => {
             //tell the one closest to the base not carrying the flag to accompany the flag carrier
-            let mut other = if teammates[0] != (*bs).flagcarrier { teammates[0] } else { teammates[1] };
+            let mut other = if teammates[0] != g.bs(bs).flagcarrier { teammates[0] } else { teammates[1] };
             client_name(other, &mut name);
-            if (*bs).flagcarrier != -1 {
-                client_name((*bs).flagcarrier, &mut carriername);
-                if (*bs).flagcarrier == (*bs).client {
-                    botai_initial_chat!(g, bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
-                    BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWME);
+            if g.bs(bs).flagcarrier != -1 {
+                client_name(g.bs(bs).flagcarrier, &mut carriername);
+                if g.bs(bs).flagcarrier == g.bs(bs).client {
+                    botai_initial_chat!(g, bs, c"cmd_accompanyme", cstr(&name));
+                    BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWME, g);
                 } else {
                     botai_initial_chat!(
                         g,
                         bs,
-                        s!("cmd_accompany"),
-                        name.as_ptr(),
-                        carriername.as_ptr(),
-                        null_mut::<c_char>(),
+                        c"cmd_accompany",
+                        cstr(&name),
+                        cstr(&carriername),
                     );
-                    BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWFLAGCARRIER);
+                    BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWFLAGCARRIER, g);
                 }
             } else {
                 //
-                botai_initial_chat!(g, bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
-                BotSayVoiceTeamOrder(bs, other, VOICECHAT_GETFLAG);
+                botai_initial_chat!(g, bs, c"cmd_getflag", cstr(&name));
+                BotSayVoiceTeamOrder(bs, other, VOICECHAT_GETFLAG, g);
             }
-            BotSayTeamOrder(bs, other);
+            BotSayTeamOrder(bs, other, g);
             //tell the one furthest from the the base not carrying the flag to get the enemy flag
-            if teammates[2] != (*bs).flagcarrier {
+            if teammates[2] != g.bs(bs).flagcarrier {
                 other = teammates[2];
             } else {
                 other = teammates[1];
             }
             client_name(other, &mut name);
-            botai_initial_chat!(g, bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
-            BotSayTeamOrder(bs, other);
-            BotSayVoiceTeamOrder(bs, other, VOICECHAT_RETURNFLAG);
+            botai_initial_chat!(g, bs, c"cmd_getflag", cstr(&name));
+            BotSayTeamOrder(bs, other, g);
+            BotSayVoiceTeamOrder(bs, other, VOICECHAT_RETURNFLAG, g);
         }
         _ => {
             let mut defenders = share(numteammates, 0.4);
@@ -497,55 +474,54 @@ pub unsafe fn BotCTFOrders_BothFlagsNotAtBase(bs: *mut bot_state_t, g: &mut Game
             if attackers > 5 {
                 attackers = 5;
             }
-            if (*bs).flagcarrier != -1 {
-                client_name((*bs).flagcarrier, &mut carriername);
+            if g.bs(bs).flagcarrier != -1 {
+                client_name(g.bs(bs).flagcarrier, &mut carriername);
                 for i in 0..defenders.max(0) as usize {
                     //
-                    if teammates[i] == (*bs).flagcarrier {
+                    if teammates[i] == g.bs(bs).flagcarrier {
                         continue;
                     }
                     //
                     client_name(teammates[i], &mut name);
-                    if (*bs).flagcarrier == (*bs).client {
-                        botai_initial_chat!(g, bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
-                        BotSayVoiceTeamOrder(bs, teammates[i], VOICECHAT_FOLLOWME);
+                    if g.bs(bs).flagcarrier == g.bs(bs).client {
+                        botai_initial_chat!(g, bs, c"cmd_accompanyme", cstr(&name));
+                        BotSayVoiceTeamOrder(bs, teammates[i], VOICECHAT_FOLLOWME, g);
                     } else {
                         botai_initial_chat!(
                             g,
                             bs,
-                            s!("cmd_accompany"),
-                            name.as_ptr(),
-                            carriername.as_ptr(),
-                            null_mut::<c_char>(),
+                            c"cmd_accompany",
+                            cstr(&name),
+                            cstr(&carriername),
                         );
-                        BotSayVoiceTeamOrder(bs, teammates[i], VOICECHAT_FOLLOWFLAGCARRIER);
+                        BotSayVoiceTeamOrder(bs, teammates[i], VOICECHAT_FOLLOWFLAGCARRIER, g);
                     }
-                    BotSayTeamOrder(bs, teammates[i]);
+                    BotSayTeamOrder(bs, teammates[i], g);
                 }
             } else {
                 for i in 0..defenders.max(0) as usize {
                     //
-                    if teammates[i] == (*bs).flagcarrier {
+                    if teammates[i] == g.bs(bs).flagcarrier {
                         continue;
                     }
                     //
                     client_name(teammates[i], &mut name);
-                    botai_initial_chat!(g, bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
-                    BotSayVoiceTeamOrder(bs, teammates[i], VOICECHAT_GETFLAG);
-                    BotSayTeamOrder(bs, teammates[i]);
+                    botai_initial_chat!(g, bs, c"cmd_getflag", cstr(&name));
+                    BotSayVoiceTeamOrder(bs, teammates[i], VOICECHAT_GETFLAG, g);
+                    BotSayTeamOrder(bs, teammates[i], g);
                 }
             }
             for i in 0..attackers.max(0) {
                 let t = teammates[(numteammates - i - 1) as usize];
                 //
-                if t == (*bs).flagcarrier {
+                if t == g.bs(bs).flagcarrier {
                     continue;
                 }
                 //
                 client_name(t, &mut name);
-                botai_initial_chat!(g, bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
-                BotSayTeamOrder(bs, t);
-                BotSayVoiceTeamOrder(bs, t, VOICECHAT_RETURNFLAG);
+                botai_initial_chat!(g, bs, c"cmd_getflag", cstr(&name));
+                BotSayTeamOrder(bs, t, g);
+                BotSayVoiceTeamOrder(bs, t, VOICECHAT_RETURNFLAG, g);
             }
             //
         }
@@ -553,23 +529,23 @@ pub unsafe fn BotCTFOrders_BothFlagsNotAtBase(bs: *mut bot_state_t, g: &mut Game
 }
 
 /// `ClientName(t, name); BotAI_BotInitialChat(bs, cmd, name, NULL);
-/// BotSayTeamOrder(bs, t); BotSayVoiceTeamOrder(bs, v, voice);`: the order
+/// BotSayTeamOrder(bs, t, g); BotSayVoiceTeamOrder(bs, v, voice, g);`: the order
 /// the C repeats for each team mate it commands (v is the team mate except
 /// where the C names another).
 #[inline(always)]
-unsafe fn order(
-    bs: *mut bot_state_t,
+fn order(
+    bs: usize,
     name: &mut [c_char; MAX_NETNAME as usize],
     t: c_int,
-    cmd: *mut c_char,
+    cmd: &CStr,
     v: c_int,
-    voice: *mut c_char,
+    voice: &CStr,
     g: &mut Game,
 ) {
     client_name(t, name);
-    botai_initial_chat!(g, bs, cmd, name.as_ptr(), null_mut::<c_char>());
-    BotSayTeamOrder(bs, t);
-    BotSayVoiceTeamOrder(bs, v, voice);
+    botai_initial_chat!(g, bs, cmd, cstr(name));
+    BotSayTeamOrder(bs, t, g);
+    BotSayVoiceTeamOrder(bs, v, voice, g);
 }
 
 /*
@@ -577,31 +553,31 @@ unsafe fn order(
 BotCTFOrders
 ==================
 */
-pub unsafe fn BotCTFOrders_FlagNotAtBase(bs: *mut bot_state_t, g: &mut Game) {
+pub fn BotCTFOrders_FlagNotAtBase(bs: usize, g: &mut Game) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
-    let tm = teammates.as_mut_ptr();
+    let maxteammates = size_of_val(&teammates) as c_int;
 
-    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, tm, size_of_val(&teammates) as c_int, g);
-    BotSortTeamMatesByTaskPreference(bs, tm, numteammates, g);
+    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, &mut teammates, maxteammates, g);
+    BotSortTeamMatesByTaskPreference(bs, &mut teammates, numteammates, g);
     //passive strategy
-    if (*bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
+    if g.bs(bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
         //different orders based on the number of team mates
-        match (*bs).numteammates {
+        match g.bs(bs).numteammates {
             1 => {}
             2 => {
                 //both will go for the enemy flag
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_GETFLAG, g);
                 //
-                order(bs, &mut name, teammates[1], s!("cmd_getflag"), teammates[1], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[1], c"cmd_getflag", teammates[1], VOICECHAT_GETFLAG, g);
             }
             3 => {
                 //keep one near the base for when the flag is returned
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the other two get the flag
-                order(bs, &mut name, teammates[1], s!("cmd_getflag"), teammates[1], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[1], c"cmd_getflag", teammates[1], VOICECHAT_GETFLAG, g);
                 //
-                order(bs, &mut name, teammates[2], s!("cmd_getflag"), teammates[2], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[2], c"cmd_getflag", teammates[2], VOICECHAT_GETFLAG, g);
             }
             _ => {
                 //keep some people near the base for when the flag is returned
@@ -615,33 +591,33 @@ pub unsafe fn BotCTFOrders_FlagNotAtBase(bs: *mut bot_state_t, g: &mut Game) {
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
                 for i in 0..attackers.max(0) {
                     //
                     let t = teammates[(numteammates - i - 1) as usize];
-                    order(bs, &mut name, t, s!("cmd_getflag"), teammates[0], VOICECHAT_GETFLAG, g);
+                    order(bs, &mut name, t, c"cmd_getflag", teammates[0], VOICECHAT_GETFLAG, g);
                 }
                 //
             }
         }
     } else {
         //different orders based on the number of team mates
-        match (*bs).numteammates {
+        match g.bs(bs).numteammates {
             1 => {}
             2 => {
                 //both will go for the enemy flag
-                order(bs, &mut name, teammates[0], s!("cmd_getflag"), teammates[0], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[0], c"cmd_getflag", teammates[0], VOICECHAT_GETFLAG, g);
                 //
-                order(bs, &mut name, teammates[1], s!("cmd_getflag"), teammates[1], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[1], c"cmd_getflag", teammates[1], VOICECHAT_GETFLAG, g);
             }
             3 => {
                 //everyone go for the flag
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_GETFLAG, g);
                 //
-                order(bs, &mut name, teammates[1], s!("cmd_getflag"), teammates[1], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[1], c"cmd_getflag", teammates[1], VOICECHAT_GETFLAG, g);
                 //
-                order(bs, &mut name, teammates[2], s!("cmd_getflag"), teammates[2], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[2], c"cmd_getflag", teammates[2], VOICECHAT_GETFLAG, g);
             }
             _ => {
                 //keep some people near the base for when the flag is returned
@@ -655,12 +631,12 @@ pub unsafe fn BotCTFOrders_FlagNotAtBase(bs: *mut bot_state_t, g: &mut Game) {
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
                 for i in 0..attackers.max(0) {
                     //
                     let t = teammates[(numteammates - i - 1) as usize];
-                    order(bs, &mut name, t, s!("cmd_getflag"), t, VOICECHAT_GETFLAG, g);
+                    order(bs, &mut name, t, c"cmd_getflag", t, VOICECHAT_GETFLAG, g);
                 }
                 //
             }
@@ -673,42 +649,42 @@ pub unsafe fn BotCTFOrders_FlagNotAtBase(bs: *mut bot_state_t, g: &mut Game) {
 BotCTFOrders
 ==================
 */
-pub unsafe fn BotCTFOrders_EnemyFlagNotAtBase(bs: *mut bot_state_t, g: &mut Game) {
+pub fn BotCTFOrders_EnemyFlagNotAtBase(bs: usize, g: &mut Game) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
     let mut carriername = [0 as c_char; MAX_NETNAME as usize];
     let mut other: c_int;
-    let tm = teammates.as_mut_ptr();
+    let maxteammates = size_of_val(&teammates) as c_int;
 
-    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, tm, size_of_val(&teammates) as c_int, g);
-    BotSortTeamMatesByTaskPreference(bs, tm, numteammates, g);
+    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, &mut teammates, maxteammates, g);
+    BotSortTeamMatesByTaskPreference(bs, &mut teammates, numteammates, g);
     //different orders based on the number of team mates
     match numteammates {
         1 => {}
         2 => {
             //tell the one not carrying the flag to defend the base
-            if teammates[0] == (*bs).flagcarrier {
+            if teammates[0] == g.bs(bs).flagcarrier {
                 other = teammates[1];
             } else {
                 other = teammates[0];
             }
-            order(bs, &mut name, other, s!("cmd_defendbase"), other, VOICECHAT_DEFEND, g);
+            order(bs, &mut name, other, c"cmd_defendbase", other, VOICECHAT_DEFEND, g);
         }
         3 => {
             //tell the one closest to the base not carrying the flag to defend the base
-            if teammates[0] != (*bs).flagcarrier {
+            if teammates[0] != g.bs(bs).flagcarrier {
                 other = teammates[0];
             } else {
                 other = teammates[1];
             }
-            order(bs, &mut name, other, s!("cmd_defendbase"), other, VOICECHAT_DEFEND, g);
+            order(bs, &mut name, other, c"cmd_defendbase", other, VOICECHAT_DEFEND, g);
             //tell the other also to defend the base
-            if teammates[2] != (*bs).flagcarrier {
+            if teammates[2] != g.bs(bs).flagcarrier {
                 other = teammates[2];
             } else {
                 other = teammates[1];
             }
-            order(bs, &mut name, other, s!("cmd_defendbase"), other, VOICECHAT_DEFEND, g);
+            order(bs, &mut name, other, c"cmd_defendbase", other, VOICECHAT_DEFEND, g);
         }
         _ => {
             //60% will defend the base
@@ -723,50 +699,49 @@ pub unsafe fn BotCTFOrders_EnemyFlagNotAtBase(bs: *mut bot_state_t, g: &mut Game
             }
             for i in 0..defenders.max(0) as usize {
                 //
-                if teammates[i] == (*bs).flagcarrier {
+                if teammates[i] == g.bs(bs).flagcarrier {
                     continue;
                 }
-                order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
             }
             // if we have a flag carrier
-            if (*bs).flagcarrier != -1 {
-                client_name((*bs).flagcarrier, &mut carriername);
+            if g.bs(bs).flagcarrier != -1 {
+                client_name(g.bs(bs).flagcarrier, &mut carriername);
                 for i in 0..attackers.max(0) {
                     let t = teammates[(numteammates - i - 1) as usize];
                     //
-                    if t == (*bs).flagcarrier {
+                    if t == g.bs(bs).flagcarrier {
                         continue;
                     }
                     //
                     client_name(t, &mut name);
-                    if (*bs).flagcarrier == (*bs).client {
-                        botai_initial_chat!(g, bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
-                        BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWME);
+                    if g.bs(bs).flagcarrier == g.bs(bs).client {
+                        botai_initial_chat!(g, bs, c"cmd_accompanyme", cstr(&name));
+                        BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWME, g);
                     } else {
                         botai_initial_chat!(
                             g,
                             bs,
-                            s!("cmd_accompany"),
-                            name.as_ptr(),
-                            carriername.as_ptr(),
-                            null_mut::<c_char>(),
+                            c"cmd_accompany",
+                            cstr(&name),
+                            cstr(&carriername),
                         );
-                        BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWFLAGCARRIER);
+                        BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWFLAGCARRIER, g);
                     }
-                    BotSayTeamOrder(bs, t);
+                    BotSayTeamOrder(bs, t, g);
                 }
             } else {
                 for i in 0..attackers.max(0) {
                     let t = teammates[(numteammates - i - 1) as usize];
                     //
-                    if t == (*bs).flagcarrier {
+                    if t == g.bs(bs).flagcarrier {
                         continue;
                     }
                     //
                     client_name(t, &mut name);
-                    botai_initial_chat!(g, bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
-                    BotSayVoiceTeamOrder(bs, t, VOICECHAT_GETFLAG);
-                    BotSayTeamOrder(bs, t);
+                    botai_initial_chat!(g, bs, c"cmd_getflag", cstr(&name));
+                    BotSayVoiceTeamOrder(bs, t, VOICECHAT_GETFLAG, g);
+                    BotSayTeamOrder(bs, t, g);
                 }
             }
             //
@@ -779,33 +754,32 @@ pub unsafe fn BotCTFOrders_EnemyFlagNotAtBase(bs: *mut bot_state_t, g: &mut Game
 BotCTFOrders
 ==================
 */
-pub unsafe fn BotCTFOrders_BothFlagsAtBase(bs: *mut bot_state_t, g: &mut Game) {
+pub fn BotCTFOrders_BothFlagsAtBase(bs: usize, g: &mut Game) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
-    let tm = teammates.as_mut_ptr();
 
     //sort team mates by travel time to base
-    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, tm, size_of_val(&teammates) as c_int, g);
+    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, &mut teammates, size_of::<[c_int; MAX_CLIENTS as usize]>() as c_int, g);
     //sort team mates by CTF preference
-    BotSortTeamMatesByTaskPreference(bs, tm, numteammates, g);
+    BotSortTeamMatesByTaskPreference(bs, &mut teammates, numteammates, g);
     //passive strategy
-    if (*bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
+    if g.bs(bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
         //different orders based on the number of team mates
         match numteammates {
             1 => {}
             2 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the other will get the flag
-                order(bs, &mut name, teammates[1], s!("cmd_getflag"), teammates[1], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[1], c"cmd_getflag", teammates[1], VOICECHAT_GETFLAG, g);
             }
             3 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the second one closest to the base will defend the base
-                order(bs, &mut name, teammates[1], s!("cmd_defendbase"), teammates[1], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[1], c"cmd_defendbase", teammates[1], VOICECHAT_DEFEND, g);
                 //the other will get the flag
-                order(bs, &mut name, teammates[2], s!("cmd_getflag"), teammates[2], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[2], c"cmd_getflag", teammates[2], VOICECHAT_GETFLAG, g);
             }
             _ => {
                 let mut defenders = share(numteammates, 0.5);
@@ -818,12 +792,12 @@ pub unsafe fn BotCTFOrders_BothFlagsAtBase(bs: *mut bot_state_t, g: &mut Game) {
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
                 for i in 0..attackers.max(0) {
                     //
                     let t = teammates[(numteammates - i - 1) as usize];
-                    order(bs, &mut name, t, s!("cmd_getflag"), t, VOICECHAT_GETFLAG, g);
+                    order(bs, &mut name, t, c"cmd_getflag", t, VOICECHAT_GETFLAG, g);
                 }
                 //
             }
@@ -834,17 +808,17 @@ pub unsafe fn BotCTFOrders_BothFlagsAtBase(bs: *mut bot_state_t, g: &mut Game) {
             1 => {}
             2 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the other will get the flag
-                order(bs, &mut name, teammates[1], s!("cmd_getflag"), teammates[1], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[1], c"cmd_getflag", teammates[1], VOICECHAT_GETFLAG, g);
             }
             3 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the others should go for the enemy flag
-                order(bs, &mut name, teammates[1], s!("cmd_getflag"), teammates[1], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[1], c"cmd_getflag", teammates[1], VOICECHAT_GETFLAG, g);
                 //
-                order(bs, &mut name, teammates[2], s!("cmd_getflag"), teammates[2], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[2], c"cmd_getflag", teammates[2], VOICECHAT_GETFLAG, g);
             }
             _ => {
                 let mut defenders = share(numteammates, 0.4);
@@ -857,12 +831,12 @@ pub unsafe fn BotCTFOrders_BothFlagsAtBase(bs: *mut bot_state_t, g: &mut Game) {
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
                 for i in 0..attackers.max(0) {
                     //
                     let t = teammates[(numteammates - i - 1) as usize];
-                    order(bs, &mut name, t, s!("cmd_getflag"), t, VOICECHAT_GETFLAG, g);
+                    order(bs, &mut name, t, c"cmd_getflag", t, VOICECHAT_GETFLAG, g);
                 }
                 //
             }
@@ -875,14 +849,14 @@ pub unsafe fn BotCTFOrders_BothFlagsAtBase(bs: *mut bot_state_t, g: &mut Game) {
 BotCTFOrders
 ==================
 */
-pub unsafe fn BotCTFOrders(bs: *mut bot_state_t, g: &mut Game) {
+pub fn BotCTFOrders(bs: usize, g: &mut Game) {
     let flagstatus: c_int;
 
     //
-    if BotTeam(bs) == TEAM_RED as c_int {
-        flagstatus = (*bs).redflagstatus.wrapping_mul(2).wrapping_add((*bs).blueflagstatus);
+    if BotTeam(bs, g) == TEAM_RED as c_int {
+        flagstatus = g.bs(bs).redflagstatus.wrapping_mul(2).wrapping_add(g.bs(bs).blueflagstatus);
     } else {
-        flagstatus = (*bs).blueflagstatus.wrapping_mul(2).wrapping_add((*bs).redflagstatus);
+        flagstatus = g.bs(bs).blueflagstatus.wrapping_mul(2).wrapping_add(g.bs(bs).redflagstatus);
     }
     //
     match flagstatus {
@@ -899,21 +873,21 @@ pub unsafe fn BotCTFOrders(bs: *mut bot_state_t, g: &mut Game) {
 BotCreateGroup
 ==================
 */
-pub unsafe fn BotCreateGroup(bs: *mut bot_state_t, teammates: *mut c_int, groupsize: c_int, g: &mut Game) {
+pub fn BotCreateGroup(bs: usize, teammates: &[c_int], groupsize: c_int, g: &mut Game) {
     let mut name = [0 as c_char; MAX_NETNAME as usize];
     let mut leadername = [0 as c_char; MAX_NETNAME as usize];
 
     // the others in the group will follow the teammates[0]
-    client_name(*teammates, &mut leadername);
+    client_name(teammates[0], &mut leadername);
     let mut i: c_int = 1;
     while i < groupsize {
-        client_name(*teammates.add(i as usize), &mut name);
-        if *teammates == (*bs).client {
-            botai_initial_chat!(g, bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
+        client_name(teammates[i as usize], &mut name);
+        if teammates[0] == g.bs(bs).client {
+            botai_initial_chat!(g, bs, c"cmd_accompanyme", cstr(&name));
         } else {
-            botai_initial_chat!(g, bs, s!("cmd_accompany"), name.as_ptr(), leadername.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, c"cmd_accompany", cstr(&name), cstr(&leadername));
         }
-        BotSayTeamOrderAlways(bs, *teammates.add(i as usize));
+        BotSayTeamOrderAlways(bs, teammates[i as usize], g);
         i += 1;
     }
 }
@@ -925,7 +899,7 @@ BotTeamOrders
   FIXME: defend key areas?
 ==================
 */
-pub unsafe fn BotTeamOrders(bs: *mut bot_state_t, g: &mut Game) {
+pub fn BotTeamOrders(bs: usize, g: &mut Game) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
 
@@ -938,12 +912,12 @@ pub unsafe fn BotTeamOrders(bs: *mut bot_state_t, g: &mut Game) {
     while i < g.ai.BotTeamOrders_maxclients && i < MAX_CLIENTS {
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
-        if strlen(buf.as_ptr()) == 0 || strlen(Info_ValueForKey(buf.as_ptr(), c!("n"))) == 0 {
+        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(cstr(&buf), c"n").to_bytes().is_empty() {
             i += 1;
             continue;
         }
         //skip spectators
-        if atoi(Info_ValueForKey(buf.as_ptr(), c!("t"))) == TEAM_SPECTATOR as c_int {
+        if atoi(&Info_ValueForKey(cstr(&buf), c"t")) == TEAM_SPECTATOR as c_int {
             i += 1;
             continue;
         }
@@ -955,7 +929,6 @@ pub unsafe fn BotTeamOrders(bs: *mut bot_state_t, g: &mut Game) {
         i += 1;
     }
     //
-    let tm = teammates.as_mut_ptr();
     match numteammates {
         1 => {}
         2 => {
@@ -963,20 +936,20 @@ pub unsafe fn BotTeamOrders(bs: *mut bot_state_t, g: &mut Game) {
         }
         3 => {
             //have one follow another and one free roaming
-            BotCreateGroup(bs, tm, 2, g);
+            BotCreateGroup(bs, &teammates, 2, g);
         }
         4 => {
-            BotCreateGroup(bs, tm, 2, g); //a group of 2
-            BotCreateGroup(bs, tm.add(2), 2, g); //a group of 2
+            BotCreateGroup(bs, &teammates, 2, g); //a group of 2
+            BotCreateGroup(bs, &teammates[2..], 2, g); //a group of 2
         }
         5 => {
-            BotCreateGroup(bs, tm, 2, g); //a group of 2
-            BotCreateGroup(bs, tm.add(2), 3, g); //a group of 3
+            BotCreateGroup(bs, &teammates, 2, g); //a group of 2
+            BotCreateGroup(bs, &teammates[2..], 3, g); //a group of 3
         }
         _ => {
             if numteammates <= 10 {
                 for i in 0..numteammates / 2 {
-                    BotCreateGroup(bs, tm.add((i * 2) as usize), 2, g); //groups of 2
+                    BotCreateGroup(bs, &teammates[(i * 2) as usize..], 2, g); //groups of 2
                 }
             }
         }
@@ -991,33 +964,32 @@ Bot1FCTFOrders_FlagAtCenter
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe fn Bot1FCTFOrders_FlagAtCenter(bs: *mut bot_state_t, g: &mut Game) {
+pub fn Bot1FCTFOrders_FlagAtCenter(bs: usize, g: &mut Game) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
-    let tm = teammates.as_mut_ptr();
 
     //sort team mates by travel time to base
-    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, tm, size_of_val(&teammates) as c_int, g);
+    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, &mut teammates, size_of::<[c_int; MAX_CLIENTS as usize]>() as c_int, g);
     //sort team mates by CTF preference
-    BotSortTeamMatesByTaskPreference(bs, tm, numteammates, g);
+    BotSortTeamMatesByTaskPreference(bs, &mut teammates, numteammates, g);
     //passive strategy
-    if (*bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
+    if g.bs(bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
         //different orders based on the number of team mates
         match numteammates {
             1 => {}
             2 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the other will get the flag
-                order(bs, &mut name, teammates[1], s!("cmd_getflag"), teammates[1], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[1], c"cmd_getflag", teammates[1], VOICECHAT_GETFLAG, g);
             }
             3 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the second one closest to the base will defend the base
-                order(bs, &mut name, teammates[1], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[1], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the other will get the flag
-                order(bs, &mut name, teammates[2], s!("cmd_getflag"), teammates[2], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[2], c"cmd_getflag", teammates[2], VOICECHAT_GETFLAG, g);
             }
             _ => {
                 //50% defend the base
@@ -1032,12 +1004,12 @@ pub unsafe fn Bot1FCTFOrders_FlagAtCenter(bs: *mut bot_state_t, g: &mut Game) {
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
                 for i in 0..attackers.max(0) {
                     //
                     let t = teammates[(numteammates - i - 1) as usize];
-                    order(bs, &mut name, t, s!("cmd_getflag"), t, VOICECHAT_GETFLAG, g);
+                    order(bs, &mut name, t, c"cmd_getflag", t, VOICECHAT_GETFLAG, g);
                 }
                 //
             }
@@ -1049,17 +1021,17 @@ pub unsafe fn Bot1FCTFOrders_FlagAtCenter(bs: *mut bot_state_t, g: &mut Game) {
             1 => {}
             2 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the other will get the flag
-                order(bs, &mut name, teammates[1], s!("cmd_getflag"), teammates[1], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[1], c"cmd_getflag", teammates[1], VOICECHAT_GETFLAG, g);
             }
             3 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the others should go for the enemy flag
-                order(bs, &mut name, teammates[1], s!("cmd_getflag"), teammates[1], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[1], c"cmd_getflag", teammates[1], VOICECHAT_GETFLAG, g);
                 //
-                order(bs, &mut name, teammates[2], s!("cmd_getflag"), teammates[2], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[2], c"cmd_getflag", teammates[2], VOICECHAT_GETFLAG, g);
             }
             _ => {
                 //30% defend the base
@@ -1074,12 +1046,12 @@ pub unsafe fn Bot1FCTFOrders_FlagAtCenter(bs: *mut bot_state_t, g: &mut Game) {
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
                 for i in 0..attackers.max(0) {
                     //
                     let t = teammates[(numteammates - i - 1) as usize];
-                    order(bs, &mut name, t, s!("cmd_getflag"), t, VOICECHAT_GETFLAG, g);
+                    order(bs, &mut name, t, c"cmd_getflag", t, VOICECHAT_GETFLAG, g);
                 }
                 //
             }
@@ -1095,68 +1067,66 @@ Bot1FCTFOrders_TeamHasFlag
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe fn Bot1FCTFOrders_TeamHasFlag(bs: *mut bot_state_t, g: &mut Game) {
+pub fn Bot1FCTFOrders_TeamHasFlag(bs: usize, g: &mut Game) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
     let mut carriername = [0 as c_char; MAX_NETNAME as usize];
     let mut other: c_int;
-    let tm = teammates.as_mut_ptr();
 
     //sort team mates by travel time to base
-    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, tm, size_of_val(&teammates) as c_int, g);
+    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, &mut teammates, size_of::<[c_int; MAX_CLIENTS as usize]>() as c_int, g);
     //sort team mates by CTF preference
-    BotSortTeamMatesByTaskPreference(bs, tm, numteammates, g);
+    BotSortTeamMatesByTaskPreference(bs, &mut teammates, numteammates, g);
     //passive strategy
-    if (*bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
+    if g.bs(bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
         //different orders based on the number of team mates
         match numteammates {
             1 => {}
             2 => {
                 //tell the one not carrying the flag to attack the enemy base
-                if teammates[0] == (*bs).flagcarrier {
+                if teammates[0] == g.bs(bs).flagcarrier {
                     other = teammates[1];
                 } else {
                     other = teammates[0];
                 }
-                order(bs, &mut name, other, s!("cmd_attackenemybase"), other, VOICECHAT_OFFENSE, g);
+                order(bs, &mut name, other, c"cmd_attackenemybase", other, VOICECHAT_OFFENSE, g);
             }
             3 => {
                 //tell the one closest to the base not carrying the flag to defend the base
-                if teammates[0] != (*bs).flagcarrier {
+                if teammates[0] != g.bs(bs).flagcarrier {
                     other = teammates[0];
                 } else {
                     other = teammates[1];
                 }
-                order(bs, &mut name, other, s!("cmd_defendbase"), other, VOICECHAT_DEFEND, g);
+                order(bs, &mut name, other, c"cmd_defendbase", other, VOICECHAT_DEFEND, g);
                 //tell the one furthest from the base not carrying the flag to accompany the flag carrier
-                if teammates[2] != (*bs).flagcarrier {
+                if teammates[2] != g.bs(bs).flagcarrier {
                     other = teammates[2];
                 } else {
                     other = teammates[1];
                 }
                 client_name(other, &mut name);
-                if (*bs).flagcarrier != -1 {
-                    client_name((*bs).flagcarrier, &mut carriername);
-                    if (*bs).flagcarrier == (*bs).client {
-                        botai_initial_chat!(g, bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
-                        BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWME);
+                if g.bs(bs).flagcarrier != -1 {
+                    client_name(g.bs(bs).flagcarrier, &mut carriername);
+                    if g.bs(bs).flagcarrier == g.bs(bs).client {
+                        botai_initial_chat!(g, bs, c"cmd_accompanyme", cstr(&name));
+                        BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWME, g);
                     } else {
                         botai_initial_chat!(
                             g,
                             bs,
-                            s!("cmd_accompany"),
-                            name.as_ptr(),
-                            carriername.as_ptr(),
-                            null_mut::<c_char>(),
+                            c"cmd_accompany",
+                            cstr(&name),
+                            cstr(&carriername),
                         );
-                        BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWFLAGCARRIER);
+                        BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWFLAGCARRIER, g);
                     }
                 } else {
                     //
-                    botai_initial_chat!(g, bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
-                    BotSayVoiceTeamOrder(bs, other, VOICECHAT_GETFLAG);
+                    botai_initial_chat!(g, bs, c"cmd_getflag", cstr(&name));
+                    BotSayVoiceTeamOrder(bs, other, VOICECHAT_GETFLAG, g);
                 }
-                BotSayTeamOrder(bs, other);
+                BotSayTeamOrder(bs, other, g);
             }
             _ => {
                 //30% will defend the base
@@ -1171,46 +1141,45 @@ pub unsafe fn Bot1FCTFOrders_TeamHasFlag(bs: *mut bot_state_t, g: &mut Game) {
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    if teammates[i] == (*bs).flagcarrier {
+                    if teammates[i] == g.bs(bs).flagcarrier {
                         continue;
                     }
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
-                if (*bs).flagcarrier != -1 {
-                    client_name((*bs).flagcarrier, &mut carriername);
+                if g.bs(bs).flagcarrier != -1 {
+                    client_name(g.bs(bs).flagcarrier, &mut carriername);
                     for i in 0..attackers.max(0) {
                         let t = teammates[(numteammates - i - 1) as usize];
                         //
-                        if t == (*bs).flagcarrier {
+                        if t == g.bs(bs).flagcarrier {
                             continue;
                         }
                         //
                         client_name(t, &mut name);
-                        if (*bs).flagcarrier == (*bs).client {
-                            botai_initial_chat!(g, bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
-                            BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWME);
+                        if g.bs(bs).flagcarrier == g.bs(bs).client {
+                            botai_initial_chat!(g, bs, c"cmd_accompanyme", cstr(&name));
+                            BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWME, g);
                         } else {
                             botai_initial_chat!(
                                 g,
                                 bs,
-                                s!("cmd_accompany"),
-                                name.as_ptr(),
-                                carriername.as_ptr(),
-                                null_mut::<c_char>(),
+                                c"cmd_accompany",
+                                cstr(&name),
+                                cstr(&carriername),
                             );
-                            BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWFLAGCARRIER);
+                            BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWFLAGCARRIER, g);
                         }
-                        BotSayTeamOrder(bs, t);
+                        BotSayTeamOrder(bs, t, g);
                     }
                 } else {
                     for i in 0..attackers.max(0) {
                         let t = teammates[(numteammates - i - 1) as usize];
                         //
-                        if t == (*bs).flagcarrier {
+                        if t == g.bs(bs).flagcarrier {
                             continue;
                         }
                         //
-                        order(bs, &mut name, t, s!("cmd_getflag"), t, VOICECHAT_GETFLAG, g);
+                        order(bs, &mut name, t, c"cmd_getflag", t, VOICECHAT_GETFLAG, g);
                     }
                 }
                 //
@@ -1223,44 +1192,43 @@ pub unsafe fn Bot1FCTFOrders_TeamHasFlag(bs: *mut bot_state_t, g: &mut Game) {
             1 => {}
             2 => {
                 //tell the one not carrying the flag to defend the base
-                if teammates[0] == (*bs).flagcarrier {
+                if teammates[0] == g.bs(bs).flagcarrier {
                     other = teammates[1];
                 } else {
                     other = teammates[0];
                 }
-                order(bs, &mut name, other, s!("cmd_defendbase"), other, VOICECHAT_DEFEND, g);
+                order(bs, &mut name, other, c"cmd_defendbase", other, VOICECHAT_DEFEND, g);
             }
             3 => {
                 //tell the one closest to the base not carrying the flag to defend the base
-                if teammates[0] != (*bs).flagcarrier {
+                if teammates[0] != g.bs(bs).flagcarrier {
                     other = teammates[0];
                 } else {
                     other = teammates[1];
                 }
-                order(bs, &mut name, other, s!("cmd_defendbase"), other, VOICECHAT_DEFEND, g);
+                order(bs, &mut name, other, c"cmd_defendbase", other, VOICECHAT_DEFEND, g);
                 //tell the one furthest from the base not carrying the flag to accompany the flag carrier
-                if teammates[2] != (*bs).flagcarrier {
+                if teammates[2] != g.bs(bs).flagcarrier {
                     other = teammates[2];
                 } else {
                     other = teammates[1];
                 }
                 client_name(other, &mut name);
-                client_name((*bs).flagcarrier, &mut carriername);
-                if (*bs).flagcarrier == (*bs).client {
-                    botai_initial_chat!(g, bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
-                    BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWME);
+                client_name(g.bs(bs).flagcarrier, &mut carriername);
+                if g.bs(bs).flagcarrier == g.bs(bs).client {
+                    botai_initial_chat!(g, bs, c"cmd_accompanyme", cstr(&name));
+                    BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWME, g);
                 } else {
                     botai_initial_chat!(
                         g,
                         bs,
-                        s!("cmd_accompany"),
-                        name.as_ptr(),
-                        carriername.as_ptr(),
-                        null_mut::<c_char>(),
+                        c"cmd_accompany",
+                        cstr(&name),
+                        cstr(&carriername),
                     );
-                    BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWFLAGCARRIER);
+                    BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWFLAGCARRIER, g);
                 }
-                BotSayTeamOrder(bs, other);
+                BotSayTeamOrder(bs, other, g);
             }
             _ => {
                 //20% will defend the base
@@ -1275,35 +1243,34 @@ pub unsafe fn Bot1FCTFOrders_TeamHasFlag(bs: *mut bot_state_t, g: &mut Game) {
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    if teammates[i] == (*bs).flagcarrier {
+                    if teammates[i] == g.bs(bs).flagcarrier {
                         continue;
                     }
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
-                client_name((*bs).flagcarrier, &mut carriername);
+                client_name(g.bs(bs).flagcarrier, &mut carriername);
                 for i in 0..attackers.max(0) {
                     let t = teammates[(numteammates - i - 1) as usize];
                     //
-                    if t == (*bs).flagcarrier {
+                    if t == g.bs(bs).flagcarrier {
                         continue;
                     }
                     //
                     client_name(t, &mut name);
-                    if (*bs).flagcarrier == (*bs).client {
-                        botai_initial_chat!(g, bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
-                        BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWME);
+                    if g.bs(bs).flagcarrier == g.bs(bs).client {
+                        botai_initial_chat!(g, bs, c"cmd_accompanyme", cstr(&name));
+                        BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWME, g);
                     } else {
                         botai_initial_chat!(
                             g,
                             bs,
-                            s!("cmd_accompany"),
-                            name.as_ptr(),
-                            carriername.as_ptr(),
-                            null_mut::<c_char>(),
+                            c"cmd_accompany",
+                            cstr(&name),
+                            cstr(&carriername),
                         );
-                        BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWFLAGCARRIER);
+                        BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWFLAGCARRIER, g);
                     }
-                    BotSayTeamOrder(bs, t);
+                    BotSayTeamOrder(bs, t, g);
                 }
                 //
             }
@@ -1319,33 +1286,32 @@ Bot1FCTFOrders_EnemyHasFlag
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe fn Bot1FCTFOrders_EnemyHasFlag(bs: *mut bot_state_t, g: &mut Game) {
+pub fn Bot1FCTFOrders_EnemyHasFlag(bs: usize, g: &mut Game) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
-    let tm = teammates.as_mut_ptr();
 
     //sort team mates by travel time to base
-    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, tm, size_of_val(&teammates) as c_int, g);
+    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, &mut teammates, size_of::<[c_int; MAX_CLIENTS as usize]>() as c_int, g);
     //sort team mates by CTF preference
-    BotSortTeamMatesByTaskPreference(bs, tm, numteammates, g);
+    BotSortTeamMatesByTaskPreference(bs, &mut teammates, numteammates, g);
     //passive strategy
-    if (*bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
+    if g.bs(bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
         //different orders based on the number of team mates
         match numteammates {
             1 => {}
             2 => {
                 //both defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //
-                order(bs, &mut name, teammates[1], s!("cmd_defendbase"), teammates[1], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[1], c"cmd_defendbase", teammates[1], VOICECHAT_DEFEND, g);
             }
             3 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the second one closest to the base will defend the base
-                order(bs, &mut name, teammates[1], s!("cmd_defendbase"), teammates[1], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[1], c"cmd_defendbase", teammates[1], VOICECHAT_DEFEND, g);
                 //the other will also defend the base
-                order(bs, &mut name, teammates[2], s!("cmd_defendbase"), teammates[2], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[2], c"cmd_defendbase", teammates[2], VOICECHAT_DEFEND, g);
             }
             _ => {
                 //80% will defend the base
@@ -1360,12 +1326,12 @@ pub unsafe fn Bot1FCTFOrders_EnemyHasFlag(bs: *mut bot_state_t, g: &mut Game) {
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
                 for i in 0..attackers.max(0) {
                     //
                     let t = teammates[(numteammates - i - 1) as usize];
-                    order(bs, &mut name, t, s!("cmd_returnflag"), t, VOICECHAT_GETFLAG, g);
+                    order(bs, &mut name, t, c"cmd_returnflag", t, VOICECHAT_GETFLAG, g);
                 }
                 //
             }
@@ -1377,17 +1343,17 @@ pub unsafe fn Bot1FCTFOrders_EnemyHasFlag(bs: *mut bot_state_t, g: &mut Game) {
             1 => {}
             2 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the other will get the flag
-                order(bs, &mut name, teammates[1], s!("cmd_defendbase"), teammates[1], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[1], c"cmd_defendbase", teammates[1], VOICECHAT_DEFEND, g);
             }
             3 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the others should go for the enemy flag
-                order(bs, &mut name, teammates[1], s!("cmd_defendbase"), teammates[1], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[1], c"cmd_defendbase", teammates[1], VOICECHAT_DEFEND, g);
                 //
-                order(bs, &mut name, teammates[2], s!("cmd_returnflag"), teammates[2], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[2], c"cmd_returnflag", teammates[2], VOICECHAT_GETFLAG, g);
             }
             _ => {
                 //70% defend the base
@@ -1402,12 +1368,12 @@ pub unsafe fn Bot1FCTFOrders_EnemyHasFlag(bs: *mut bot_state_t, g: &mut Game) {
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
                 for i in 0..attackers.max(0) {
                     //
                     let t = teammates[(numteammates - i - 1) as usize];
-                    order(bs, &mut name, t, s!("cmd_returnflag"), t, VOICECHAT_GETFLAG, g);
+                    order(bs, &mut name, t, c"cmd_returnflag", t, VOICECHAT_GETFLAG, g);
                 }
                 //
             }
@@ -1423,33 +1389,32 @@ Bot1FCTFOrders_EnemyDroppedFlag
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe fn Bot1FCTFOrders_EnemyDroppedFlag(bs: *mut bot_state_t, g: &mut Game) {
+pub fn Bot1FCTFOrders_EnemyDroppedFlag(bs: usize, g: &mut Game) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
-    let tm = teammates.as_mut_ptr();
 
     //sort team mates by travel time to base
-    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, tm, size_of_val(&teammates) as c_int, g);
+    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, &mut teammates, size_of::<[c_int; MAX_CLIENTS as usize]>() as c_int, g);
     //sort team mates by CTF preference
-    BotSortTeamMatesByTaskPreference(bs, tm, numteammates, g);
+    BotSortTeamMatesByTaskPreference(bs, &mut teammates, numteammates, g);
     //passive strategy
-    if (*bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
+    if g.bs(bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
         //different orders based on the number of team mates
         match numteammates {
             1 => {}
             2 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the other will get the flag
-                order(bs, &mut name, teammates[1], s!("cmd_getflag"), teammates[1], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[1], c"cmd_getflag", teammates[1], VOICECHAT_GETFLAG, g);
             }
             3 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the second one closest to the base will defend the base
-                order(bs, &mut name, teammates[1], s!("cmd_defendbase"), teammates[1], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[1], c"cmd_defendbase", teammates[1], VOICECHAT_DEFEND, g);
                 //the other will get the flag
-                order(bs, &mut name, teammates[2], s!("cmd_getflag"), teammates[2], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[2], c"cmd_getflag", teammates[2], VOICECHAT_GETFLAG, g);
             }
             _ => {
                 //50% defend the base
@@ -1464,12 +1429,12 @@ pub unsafe fn Bot1FCTFOrders_EnemyDroppedFlag(bs: *mut bot_state_t, g: &mut Game
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
                 for i in 0..attackers.max(0) {
                     //
                     let t = teammates[(numteammates - i - 1) as usize];
-                    order(bs, &mut name, t, s!("cmd_getflag"), t, VOICECHAT_GETFLAG, g);
+                    order(bs, &mut name, t, c"cmd_getflag", t, VOICECHAT_GETFLAG, g);
                 }
                 //
             }
@@ -1481,17 +1446,17 @@ pub unsafe fn Bot1FCTFOrders_EnemyDroppedFlag(bs: *mut bot_state_t, g: &mut Game
             1 => {}
             2 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the other will get the flag
-                order(bs, &mut name, teammates[1], s!("cmd_getflag"), teammates[1], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[1], c"cmd_getflag", teammates[1], VOICECHAT_GETFLAG, g);
             }
             3 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the others should go for the enemy flag
-                order(bs, &mut name, teammates[1], s!("cmd_getflag"), teammates[1], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[1], c"cmd_getflag", teammates[1], VOICECHAT_GETFLAG, g);
                 //
-                order(bs, &mut name, teammates[2], s!("cmd_getflag"), teammates[2], VOICECHAT_GETFLAG, g);
+                order(bs, &mut name, teammates[2], c"cmd_getflag", teammates[2], VOICECHAT_GETFLAG, g);
             }
             _ => {
                 //30% defend the base
@@ -1506,12 +1471,12 @@ pub unsafe fn Bot1FCTFOrders_EnemyDroppedFlag(bs: *mut bot_state_t, g: &mut Game
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
                 for i in 0..attackers.max(0) {
                     //
                     let t = teammates[(numteammates - i - 1) as usize];
-                    order(bs, &mut name, t, s!("cmd_getflag"), t, VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, t, c"cmd_getflag", t, VOICECHAT_DEFEND, g);
                 }
                 //
             }
@@ -1525,8 +1490,8 @@ Bot1FCTFOrders
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe fn Bot1FCTFOrders(bs: *mut bot_state_t, g: &mut Game) {
-    match (*bs).neutralflagstatus {
+pub fn Bot1FCTFOrders(bs: usize, g: &mut Game) {
+    match g.bs(bs).neutralflagstatus {
         0 => Bot1FCTFOrders_FlagAtCenter(bs, g),
         1 => Bot1FCTFOrders_TeamHasFlag(bs, g),
         2 => Bot1FCTFOrders_EnemyHasFlag(bs, g),
@@ -1543,33 +1508,32 @@ BotObeliskOrders
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe fn BotObeliskOrders(bs: *mut bot_state_t, g: &mut Game) {
+pub fn BotObeliskOrders(bs: usize, g: &mut Game) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
-    let tm = teammates.as_mut_ptr();
 
     //sort team mates by travel time to base
-    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, tm, size_of_val(&teammates) as c_int, g);
+    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, &mut teammates, size_of::<[c_int; MAX_CLIENTS as usize]>() as c_int, g);
     //sort team mates by CTF preference
-    BotSortTeamMatesByTaskPreference(bs, tm, numteammates, g);
+    BotSortTeamMatesByTaskPreference(bs, &mut teammates, numteammates, g);
     //passive strategy
-    if (*bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
+    if g.bs(bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
         //different orders based on the number of team mates
         match numteammates {
             1 => {}
             2 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the other will attack the enemy base
-                order(bs, &mut name, teammates[1], s!("cmd_attackenemybase"), teammates[1], VOICECHAT_OFFENSE, g);
+                order(bs, &mut name, teammates[1], c"cmd_attackenemybase", teammates[1], VOICECHAT_OFFENSE, g);
             }
             3 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the one second closest to the base also defends the base
-                order(bs, &mut name, teammates[1], s!("cmd_defendbase"), teammates[1], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[1], c"cmd_defendbase", teammates[1], VOICECHAT_DEFEND, g);
                 //the other one attacks the enemy base
-                order(bs, &mut name, teammates[2], s!("cmd_attackenemybase"), teammates[2], VOICECHAT_OFFENSE, g);
+                order(bs, &mut name, teammates[2], c"cmd_attackenemybase", teammates[2], VOICECHAT_OFFENSE, g);
             }
             _ => {
                 //50% defend the base
@@ -1584,12 +1548,12 @@ pub unsafe fn BotObeliskOrders(bs: *mut bot_state_t, g: &mut Game) {
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
                 for i in 0..attackers.max(0) {
                     //
                     let t = teammates[(numteammates - i - 1) as usize];
-                    order(bs, &mut name, t, s!("cmd_attackenemybase"), t, VOICECHAT_OFFENSE, g);
+                    order(bs, &mut name, t, c"cmd_attackenemybase", t, VOICECHAT_OFFENSE, g);
                 }
                 //
             }
@@ -1600,17 +1564,17 @@ pub unsafe fn BotObeliskOrders(bs: *mut bot_state_t, g: &mut Game) {
             1 => {}
             2 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the other will attack the enemy base
-                order(bs, &mut name, teammates[1], s!("cmd_attackenemybase"), teammates[1], VOICECHAT_OFFENSE, g);
+                order(bs, &mut name, teammates[1], c"cmd_attackenemybase", teammates[1], VOICECHAT_OFFENSE, g);
             }
             3 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the others attack the enemy base
-                order(bs, &mut name, teammates[1], s!("cmd_attackenemybase"), teammates[1], VOICECHAT_OFFENSE, g);
+                order(bs, &mut name, teammates[1], c"cmd_attackenemybase", teammates[1], VOICECHAT_OFFENSE, g);
                 //
-                order(bs, &mut name, teammates[2], s!("cmd_attackenemybase"), teammates[2], VOICECHAT_OFFENSE, g);
+                order(bs, &mut name, teammates[2], c"cmd_attackenemybase", teammates[2], VOICECHAT_OFFENSE, g);
             }
             _ => {
                 //30% defend the base
@@ -1625,12 +1589,12 @@ pub unsafe fn BotObeliskOrders(bs: *mut bot_state_t, g: &mut Game) {
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
                 for i in 0..attackers.max(0) {
                     //
                     let t = teammates[(numteammates - i - 1) as usize];
-                    order(bs, &mut name, t, s!("cmd_attackenemybase"), t, VOICECHAT_OFFENSE, g);
+                    order(bs, &mut name, t, c"cmd_attackenemybase", t, VOICECHAT_OFFENSE, g);
                 }
                 //
             }
@@ -1646,33 +1610,32 @@ BotHarvesterOrders
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe fn BotHarvesterOrders(bs: *mut bot_state_t, g: &mut Game) {
+pub fn BotHarvesterOrders(bs: usize, g: &mut Game) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
-    let tm = teammates.as_mut_ptr();
 
     //sort team mates by travel time to base
-    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, tm, size_of_val(&teammates) as c_int, g);
+    let numteammates = BotSortTeamMatesByBaseTravelTime(bs, &mut teammates, size_of::<[c_int; MAX_CLIENTS as usize]>() as c_int, g);
     //sort team mates by CTF preference
-    BotSortTeamMatesByTaskPreference(bs, tm, numteammates, g);
+    BotSortTeamMatesByTaskPreference(bs, &mut teammates, numteammates, g);
     //passive strategy
-    if (*bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
+    if g.bs(bs).ctfstrategy & CTFS_AGRESSIVE == 0 {
         //different orders based on the number of team mates
         match numteammates {
             1 => {}
             2 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the other will harvest
-                order(bs, &mut name, teammates[1], s!("cmd_harvest"), teammates[1], VOICECHAT_OFFENSE, g);
+                order(bs, &mut name, teammates[1], c"cmd_harvest", teammates[1], VOICECHAT_OFFENSE, g);
             }
             3 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the one second closest to the base also defends the base
-                order(bs, &mut name, teammates[1], s!("cmd_defendbase"), teammates[1], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[1], c"cmd_defendbase", teammates[1], VOICECHAT_DEFEND, g);
                 //the other one goes harvesting
-                order(bs, &mut name, teammates[2], s!("cmd_harvest"), teammates[2], VOICECHAT_OFFENSE, g);
+                order(bs, &mut name, teammates[2], c"cmd_harvest", teammates[2], VOICECHAT_OFFENSE, g);
             }
             _ => {
                 //50% defend the base
@@ -1687,12 +1650,12 @@ pub unsafe fn BotHarvesterOrders(bs: *mut bot_state_t, g: &mut Game) {
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
                 for i in 0..attackers.max(0) {
                     //
                     let t = teammates[(numteammates - i - 1) as usize];
-                    order(bs, &mut name, t, s!("cmd_harvest"), t, VOICECHAT_OFFENSE, g);
+                    order(bs, &mut name, t, c"cmd_harvest", t, VOICECHAT_OFFENSE, g);
                 }
                 //
             }
@@ -1703,17 +1666,17 @@ pub unsafe fn BotHarvesterOrders(bs: *mut bot_state_t, g: &mut Game) {
             1 => {}
             2 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the other will harvest
-                order(bs, &mut name, teammates[1], s!("cmd_harvest"), teammates[1], VOICECHAT_OFFENSE, g);
+                order(bs, &mut name, teammates[1], c"cmd_harvest", teammates[1], VOICECHAT_OFFENSE, g);
             }
             3 => {
                 //the one closest to the base will defend the base
-                order(bs, &mut name, teammates[0], s!("cmd_defendbase"), teammates[0], VOICECHAT_DEFEND, g);
+                order(bs, &mut name, teammates[0], c"cmd_defendbase", teammates[0], VOICECHAT_DEFEND, g);
                 //the others go harvesting
-                order(bs, &mut name, teammates[1], s!("cmd_harvest"), teammates[1], VOICECHAT_OFFENSE, g);
+                order(bs, &mut name, teammates[1], c"cmd_harvest", teammates[1], VOICECHAT_OFFENSE, g);
                 //
-                order(bs, &mut name, teammates[2], s!("cmd_harvest"), teammates[2], VOICECHAT_OFFENSE, g);
+                order(bs, &mut name, teammates[2], c"cmd_harvest", teammates[2], VOICECHAT_OFFENSE, g);
             }
             _ => {
                 //30% defend the base
@@ -1728,12 +1691,12 @@ pub unsafe fn BotHarvesterOrders(bs: *mut bot_state_t, g: &mut Game) {
                 }
                 for i in 0..defenders.max(0) as usize {
                     //
-                    order(bs, &mut name, teammates[i], s!("cmd_defendbase"), teammates[i], VOICECHAT_DEFEND, g);
+                    order(bs, &mut name, teammates[i], c"cmd_defendbase", teammates[i], VOICECHAT_DEFEND, g);
                 }
                 for i in 0..attackers.max(0) {
                     //
                     let t = teammates[(numteammates - i - 1) as usize];
-                    order(bs, &mut name, t, s!("cmd_harvest"), t, VOICECHAT_OFFENSE, g);
+                    order(bs, &mut name, t, c"cmd_harvest", t, VOICECHAT_OFFENSE, g);
                 }
                 //
             }
@@ -1746,16 +1709,18 @@ pub unsafe fn BotHarvesterOrders(bs: *mut bot_state_t, g: &mut Game) {
 FindHumanTeamLeader
 ==================
 */
-pub unsafe fn FindHumanTeamLeader(bs: *mut bot_state_t, g: &mut Game) -> c_int {
+pub fn FindHumanTeamLeader(bs: usize, g: &mut Game) -> c_int {
     for i in 0..MAX_CLIENTS {
-        if (*g_entity(i as usize)).inuse != 0 {
+        if g.ents[i as usize].inuse != 0 {
             // if this player is not a bot
-            if (*g_entity(i as usize)).r.svFlags & SVF_BOT == 0 {
+            if g.ents[i as usize].r.svFlags & SVF_BOT == 0 {
                 // if this player is ok with being the leader
                 if g.ai.notleader[i as usize] == 0 {
                     // if this player is on the same team
                     if BotSameTeam(bs, i, g) != 0 {
-                        ClientName(i, (*bs).teamleader.as_mut_ptr(), size_of_val(&(*bs).teamleader) as c_int);
+                        let mut teamleader = g.bs(bs).teamleader;
+                        ClientName(i, &mut teamleader);
+                        g.bs(bs).teamleader = teamleader;
                         // if not yet ordered to do anything
                         if BotSetLastOrderedTask(bs, g) == 0 {
                             // go on defense by default
@@ -1775,7 +1740,7 @@ pub unsafe fn FindHumanTeamLeader(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 BotTeamAI
 ==================
 */
-pub unsafe fn BotTeamAI(bs: *mut bot_state_t, g: &mut Game) {
+pub fn BotTeamAI(bs: usize, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 
     //
@@ -1787,42 +1752,46 @@ pub unsafe fn BotTeamAI(bs: *mut bot_state_t, g: &mut Game) {
         //
         if FindHumanTeamLeader(bs, g) == 0 {
             //
-            if (*bs).askteamleader_time == 0.0 && (*bs).becometeamleader_time == 0.0 {
-                if (*bs).entergame_time + 10.0 > FloatTime(g) {
-                    (*bs).askteamleader_time = FloatTime(g) + 5.0 + random() * 10.0;
+            if g.bs(bs).askteamleader_time == 0.0 && g.bs(bs).becometeamleader_time == 0.0 {
+                if g.bs(bs).entergame_time + 10.0 > FloatTime(g) {
+                    g.bs(bs).askteamleader_time = FloatTime(g) + 5.0 + random() * 10.0;
                 } else {
-                    (*bs).becometeamleader_time = FloatTime(g) + 5.0 + random() * 10.0;
+                    g.bs(bs).becometeamleader_time = FloatTime(g) + 5.0 + random() * 10.0;
                 }
             }
-            if (*bs).askteamleader_time != 0.0 && (*bs).askteamleader_time < FloatTime(g) {
+            if g.bs(bs).askteamleader_time != 0.0 && g.bs(bs).askteamleader_time < FloatTime(g) {
                 // if asked for a team leader and no response
-                botai_initial_chat!(g, bs, s!("whoisteamleader"), null_mut::<c_char>());
-                trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
-                (*bs).askteamleader_time = 0.0;
-                (*bs).becometeamleader_time = FloatTime(g) + 8.0 + random() * 10.0;
+                botai_initial_chat!(g, bs, c"whoisteamleader");
+                trap_BotEnterChat(g.bs(bs).cs, 0, CHAT_TEAM, g);
+                g.bs(bs).askteamleader_time = 0.0;
+                g.bs(bs).becometeamleader_time = FloatTime(g) + 8.0 + random() * 10.0;
             }
-            if (*bs).becometeamleader_time != 0.0 && (*bs).becometeamleader_time < FloatTime(g) {
-                botai_initial_chat!(g, bs, s!("iamteamleader"), null_mut::<c_char>());
-                trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
-                BotSayVoiceTeamOrder(bs, -1, VOICECHAT_STARTLEADER);
-                ClientName((*bs).client, netname.as_mut_ptr(), size_of_val(&netname) as c_int);
-                strncpy((*bs).teamleader.as_mut_ptr(), netname.as_ptr(), size_of_val(&(*bs).teamleader));
+            if g.bs(bs).becometeamleader_time != 0.0 && g.bs(bs).becometeamleader_time < FloatTime(g) {
+                botai_initial_chat!(g, bs, c"iamteamleader");
+                trap_BotEnterChat(g.bs(bs).cs, 0, CHAT_TEAM, g);
+                BotSayVoiceTeamOrder(bs, -1, VOICECHAT_STARTLEADER, g);
+                ClientName(g.bs(bs).client, &mut netname);
+                // strncpy(bs->teamleader, netname, sizeof(bs->teamleader))
+                let len = cstr(&netname).to_bytes().len();
+                for (i, d) in g.bs(bs).teamleader.iter_mut().enumerate() {
+                    *d = if i < len { netname[i] } else { 0 };
+                }
                 // bs->teamleader[sizeof(bs->teamleader)] = '\0': one past the
-                // array, the first byte of askteamleader_time (see the module
+                // array, the lowest byte of askteamleader_time (see the module
                 // comment)
-                *((bs as *mut u8)
-                    .add(core::mem::offset_of!(bot_state_t, teamleader) + size_of_val(&(*bs).teamleader))) = 0;
-                (*bs).becometeamleader_time = 0.0;
+                let bits = g.bs(bs).askteamleader_time.to_bits();
+                g.bs(bs).askteamleader_time = f32::from_bits(bits & !0xff);
+                g.bs(bs).becometeamleader_time = 0.0;
             }
             return;
         }
     }
-    (*bs).askteamleader_time = 0.0;
-    (*bs).becometeamleader_time = 0.0;
+    g.bs(bs).askteamleader_time = 0.0;
+    g.bs(bs).becometeamleader_time = 0.0;
 
     //return if this bot is NOT the team leader
-    ClientName((*bs).client, netname.as_mut_ptr(), size_of_val(&netname) as c_int);
-    if Q_stricmp(netname.as_ptr(), (*bs).teamleader.as_ptr()) != 0 {
+    ClientName(g.bs(bs).client, &mut netname);
+    if Q_stricmp(cstr(&netname), cstr(&g.bs(bs).teamleader)) != 0 {
         return;
     }
     //
@@ -1830,93 +1799,93 @@ pub unsafe fn BotTeamAI(bs: *mut bot_state_t, g: &mut Game) {
     //give orders
     match g.ai.gametype {
         GT_TEAM => {
-            if (*bs).numteammates != numteammates || (*bs).forceorders != 0 {
-                (*bs).teamgiveorders_time = FloatTime(g);
-                (*bs).numteammates = numteammates;
-                (*bs).forceorders = qfalse as c_int;
+            if g.bs(bs).numteammates != numteammates || g.bs(bs).forceorders != 0 {
+                g.bs(bs).teamgiveorders_time = FloatTime(g);
+                g.bs(bs).numteammates = numteammates;
+                g.bs(bs).forceorders = qfalse as c_int;
             }
             //if it's time to give orders
-            if (*bs).teamgiveorders_time != 0.0 && (*bs).teamgiveorders_time < FloatTime(g) - 5.0 {
+            if g.bs(bs).teamgiveorders_time != 0.0 && g.bs(bs).teamgiveorders_time < FloatTime(g) - 5.0 {
                 BotTeamOrders(bs, g);
                 //give orders again after 120 seconds
-                (*bs).teamgiveorders_time = FloatTime(g) + 120.0;
+                g.bs(bs).teamgiveorders_time = FloatTime(g) + 120.0;
             }
         }
         GT_CTF => {
             //if the number of team mates changed or the flag status changed
             //or someone wants to know what to do
-            if (*bs).numteammates != numteammates || (*bs).flagstatuschanged != 0 || (*bs).forceorders != 0 {
-                (*bs).teamgiveorders_time = FloatTime(g);
-                (*bs).numteammates = numteammates;
-                (*bs).flagstatuschanged = qfalse as c_int;
-                (*bs).forceorders = qfalse as c_int;
+            if g.bs(bs).numteammates != numteammates || g.bs(bs).flagstatuschanged != 0 || g.bs(bs).forceorders != 0 {
+                g.bs(bs).teamgiveorders_time = FloatTime(g);
+                g.bs(bs).numteammates = numteammates;
+                g.bs(bs).flagstatuschanged = qfalse as c_int;
+                g.bs(bs).forceorders = qfalse as c_int;
             }
             //if there were no flag captures the last 3 minutes
-            if (*bs).lastflagcapture_time < FloatTime(g) - 240.0 {
-                (*bs).lastflagcapture_time = FloatTime(g);
+            if g.bs(bs).lastflagcapture_time < FloatTime(g) - 240.0 {
+                g.bs(bs).lastflagcapture_time = FloatTime(g);
                 //randomly change the CTF strategy
                 if random() < 0.4 {
-                    (*bs).ctfstrategy ^= CTFS_AGRESSIVE;
-                    (*bs).teamgiveorders_time = FloatTime(g);
+                    g.bs(bs).ctfstrategy ^= CTFS_AGRESSIVE;
+                    g.bs(bs).teamgiveorders_time = FloatTime(g);
                 }
             }
             //if it's time to give orders
-            if (*bs).teamgiveorders_time != 0.0 && (*bs).teamgiveorders_time < FloatTime(g) - 3.0 {
+            if g.bs(bs).teamgiveorders_time != 0.0 && g.bs(bs).teamgiveorders_time < FloatTime(g) - 3.0 {
                 BotCTFOrders(bs, g);
                 //
-                (*bs).teamgiveorders_time = 0.0;
+                g.bs(bs).teamgiveorders_time = 0.0;
             }
         }
         #[cfg(missionpack)]
         GT_1FCTF => {
-            if (*bs).numteammates != numteammates || (*bs).flagstatuschanged != 0 || (*bs).forceorders != 0 {
-                (*bs).teamgiveorders_time = FloatTime(g);
-                (*bs).numteammates = numteammates;
-                (*bs).flagstatuschanged = qfalse as c_int;
-                (*bs).forceorders = qfalse as c_int;
+            if g.bs(bs).numteammates != numteammates || g.bs(bs).flagstatuschanged != 0 || g.bs(bs).forceorders != 0 {
+                g.bs(bs).teamgiveorders_time = FloatTime(g);
+                g.bs(bs).numteammates = numteammates;
+                g.bs(bs).flagstatuschanged = qfalse as c_int;
+                g.bs(bs).forceorders = qfalse as c_int;
             }
             //if there were no flag captures the last 4 minutes
-            if (*bs).lastflagcapture_time < FloatTime(g) - 240.0 {
-                (*bs).lastflagcapture_time = FloatTime(g);
+            if g.bs(bs).lastflagcapture_time < FloatTime(g) - 240.0 {
+                g.bs(bs).lastflagcapture_time = FloatTime(g);
                 //randomly change the CTF strategy
                 if random() < 0.4 {
-                    (*bs).ctfstrategy ^= CTFS_AGRESSIVE;
-                    (*bs).teamgiveorders_time = FloatTime(g);
+                    g.bs(bs).ctfstrategy ^= CTFS_AGRESSIVE;
+                    g.bs(bs).teamgiveorders_time = FloatTime(g);
                 }
             }
             //if it's time to give orders
-            if (*bs).teamgiveorders_time != 0.0 && (*bs).teamgiveorders_time < FloatTime(g) - 2.0 {
+            if g.bs(bs).teamgiveorders_time != 0.0 && g.bs(bs).teamgiveorders_time < FloatTime(g) - 2.0 {
                 Bot1FCTFOrders(bs, g);
                 //
-                (*bs).teamgiveorders_time = 0.0;
+                g.bs(bs).teamgiveorders_time = 0.0;
             }
         }
         #[cfg(missionpack)]
         GT_OBELISK => {
-            if (*bs).numteammates != numteammates || (*bs).forceorders != 0 {
-                (*bs).teamgiveorders_time = FloatTime(g);
-                (*bs).numteammates = numteammates;
-                (*bs).forceorders = qfalse as c_int;
+            if g.bs(bs).numteammates != numteammates || g.bs(bs).forceorders != 0 {
+                g.bs(bs).teamgiveorders_time = FloatTime(g);
+                g.bs(bs).numteammates = numteammates;
+                g.bs(bs).forceorders = qfalse as c_int;
             }
             //if it's time to give orders
-            if (*bs).teamgiveorders_time != 0.0 && (*bs).teamgiveorders_time < FloatTime(g) - 5.0 {
+            if g.bs(bs).teamgiveorders_time != 0.0 && g.bs(bs).teamgiveorders_time < FloatTime(g) - 5.0 {
                 BotObeliskOrders(bs, g);
                 //give orders again after 30 seconds
-                (*bs).teamgiveorders_time = FloatTime(g) + 30.0;
+                g.bs(bs).teamgiveorders_time = FloatTime(g) + 30.0;
             }
         }
         #[cfg(missionpack)]
         GT_HARVESTER => {
-            if (*bs).numteammates != numteammates || (*bs).forceorders != 0 {
-                (*bs).teamgiveorders_time = FloatTime(g);
-                (*bs).numteammates = numteammates;
-                (*bs).forceorders = qfalse as c_int;
+            if g.bs(bs).numteammates != numteammates || g.bs(bs).forceorders != 0 {
+                g.bs(bs).teamgiveorders_time = FloatTime(g);
+                g.bs(bs).numteammates = numteammates;
+                g.bs(bs).forceorders = qfalse as c_int;
             }
             //if it's time to give orders
-            if (*bs).teamgiveorders_time != 0.0 && (*bs).teamgiveorders_time < FloatTime(g) - 5.0 {
+            if g.bs(bs).teamgiveorders_time != 0.0 && g.bs(bs).teamgiveorders_time < FloatTime(g) - 5.0 {
                 BotHarvesterOrders(bs, g);
                 //give orders again after 30 seconds
-                (*bs).teamgiveorders_time = FloatTime(g) + 30.0;
+                g.bs(bs).teamgiveorders_time = FloatTime(g) + 30.0;
             }
         }
         _ => {}

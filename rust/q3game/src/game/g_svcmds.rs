@@ -62,8 +62,8 @@ pub struct ipFilter_t {
 pub const MAX_IPFILTERS: c_int = 1024;
 
 #[inline(always)]
-unsafe fn is_digit(c: c_char) -> bool {
-    c >= b'0' as c_char && c <= b'9' as c_char
+fn is_digit(c: u8) -> bool {
+    c.is_ascii_digit()
 }
 
 /*
@@ -71,7 +71,11 @@ unsafe fn is_digit(c: c_char) -> bool {
 StringToFilter
 =================
 */
-unsafe fn StringToFilter(mut s: *mut c_char, f: *mut ipFilter_t) -> qboolean {
+fn StringToFilter(s: &CStr, f: &mut ipFilter_t) -> qboolean {
+    let s = s.to_bytes();
+    // the C's terminator: reads past the end see 0
+    let at = |p: usize| -> u8 { s.get(p).copied().unwrap_or(0) };
+    let mut p = 0usize;
     let mut num = [0 as c_char; 128];
     let mut i: usize;
     let mut j: usize;
@@ -87,44 +91,44 @@ unsafe fn StringToFilter(mut s: *mut c_char, f: *mut ipFilter_t) -> qboolean {
 
     i = 0;
     while i < 4 {
-        if *s < b'0' as c_char || *s > b'9' as c_char {
-            if *s == b'*' as c_char {
+        if at(p) < b'0' || at(p) > b'9' {
+            if at(p) == b'*' {
                 // 'match any'
                 // b[i] and m[i] to 0
-                s = s.add(1);
-                if *s == 0 {
+                p += 1;
+                if at(p) == 0 {
                     break;
                 }
-                s = s.add(1);
+                p += 1;
                 i += 1;
                 continue;
             }
-            g_printf!(c!("Bad filter address: %s\n"), s);
+            g_printf!(c"Bad filter address: %s\n", CString::new(&s[p.min(s.len())..]).unwrap());
             return qfalse;
         }
 
         j = 0;
-        while is_digit(*s) {
+        while is_digit(at(p)) {
             // the C has no bound here (see the module doc)
             if j < num.len() - 1 {
-                num[j] = *s;
+                num[j] = at(p) as c_char;
                 j += 1;
             }
-            s = s.add(1);
+            p += 1;
         }
         num[j] = 0;
-        b[i] = atoi(num.as_ptr()) as byte;
+        b[i] = atoi(cstr(&num)) as byte;
         m[i] = 255;
 
-        if *s == 0 {
+        if at(p) == 0 {
             break;
         }
-        s = s.add(1);
+        p += 1;
         i += 1;
     }
 
-    (*f).mask = c_uint::from_ne_bytes(m);
-    (*f).compare = c_uint::from_ne_bytes(b);
+    f.mask = c_uint::from_ne_bytes(m);
+    f.compare = c_uint::from_ne_bytes(b);
 
     qtrue
 }
@@ -134,7 +138,7 @@ unsafe fn StringToFilter(mut s: *mut c_char, f: *mut ipFilter_t) -> qboolean {
 UpdateIPBans
 =================
 */
-unsafe fn UpdateIPBans(g: &mut Game) {
+fn UpdateIPBans(g: &mut Game) {
     let mut b: [byte; 4];
     let mut m: [byte; 4];
     let mut j: usize;
@@ -153,22 +157,22 @@ unsafe fn UpdateIPBans(g: &mut Game) {
         j = 0;
         while j < 4 {
             if m[j] != 255 {
-                Q_strcat(ip.as_mut_ptr(), ip.len() as c_int, c!("*"));
+                Q_strcat(&mut ip, c"*");
             } else {
-                Q_strcat(ip.as_mut_ptr(), ip.len() as c_int, va!(c!("%i"), b[j] as c_int));
+                Q_strcat(&mut ip, &va!(c"%i", b[j] as c_int));
             }
-            Q_strcat(ip.as_mut_ptr(), ip.len() as c_int, if j < 3 { c!(".") } else { c!(" ") });
+            Q_strcat(&mut ip, if j < 3 { c"." } else { c" " });
             j += 1;
         }
-        if strlen(iplist_final.as_ptr()) + strlen(ip.as_ptr()) < MAX_CVAR_VALUE_STRING as usize {
-            Q_strcat(iplist_final.as_mut_ptr(), iplist_final.len() as c_int, ip.as_ptr());
+        if cstr(&iplist_final).to_bytes().len() + cstr(&ip).to_bytes().len() < MAX_CVAR_VALUE_STRING as usize {
+            Q_strcat(&mut iplist_final, cstr(&ip));
         } else {
-            com_printf!(c!("g_banIPs overflowed at MAX_CVAR_VALUE_STRING\n"));
+            com_printf!(c"g_banIPs overflowed at MAX_CVAR_VALUE_STRING\n");
             break;
         }
     }
 
-    trap_Cvar_Set(c"g_banIPs", cs(iplist_final.as_ptr()));
+    trap_Cvar_Set(c"g_banIPs", cstr(&iplist_final));
 }
 
 /*
@@ -176,26 +180,28 @@ unsafe fn UpdateIPBans(g: &mut Game) {
 G_FilterPacket
 =================
 */
-pub unsafe fn G_FilterPacket(from: *mut c_char, g: &mut Game) -> qboolean {
+pub fn G_FilterPacket(from: &CStr, g: &Game) -> qboolean {
+    let from = from.to_bytes();
+    let at = |p: usize| -> u8 { from.get(p).copied().unwrap_or(0) };
     let mut i: usize;
     let in_: c_uint;
     // uninitialised in the C (see the module doc)
     let mut m = [0 as byte; 4];
-    let mut p: *mut c_char;
+    let mut p: usize;
 
     i = 0;
-    p = from;
-    while *p != 0 && i < 4 {
+    p = 0;
+    while at(p) != 0 && i < 4 {
         m[i] = 0;
-        while is_digit(*p) {
-            m[i] = (m[i] as c_int * 10 + (*p as c_int - b'0' as c_int)) as byte;
-            p = p.add(1);
+        while is_digit(at(p)) {
+            m[i] = (m[i] as c_int * 10 + (at(p) as c_int - b'0' as c_int)) as byte;
+            p += 1;
         }
-        if *p == 0 || *p == b':' as c_char {
+        if at(p) == 0 || at(p) == b':' {
             break;
         }
         i += 1;
-        p = p.add(1);
+        p += 1;
     }
 
     in_ = c_uint::from_ne_bytes(m);
@@ -214,13 +220,13 @@ pub unsafe fn G_FilterPacket(from: *mut c_char, g: &mut Game) -> qboolean {
 AddIP
 =================
 */
-unsafe fn AddIP(str: *mut c_char, g: &mut Game) {
+fn AddIP(str: &CStr, g: &mut Game) {
     // a free spot, else a new one
     let i = match g.ipFilters.iter().position(|f| f.compare == 0xffffffff) {
         Some(i) => i,
         None => {
             if g.ipFilters.len() == MAX_IPFILTERS as usize {
-                g_printf!(c!("IP filter list is full\n"));
+                g_printf!(c"IP filter list is full\n");
                 return;
             }
             g.ipFilters.push(ipFilter_t { mask: 0, compare: 0 });
@@ -240,26 +246,22 @@ unsafe fn AddIP(str: *mut c_char, g: &mut Game) {
 G_ProcessIPBans
 =================
 */
-pub unsafe fn G_ProcessIPBans(g: &mut Game) {
-    let mut s: *mut c_char;
-    let mut t: *mut c_char;
-    let mut str = [0 as c_char; MAX_CVAR_VALUE_STRING as usize];
-
-    Q_strncpyz(str.as_mut_ptr(), g.cv.g_banIPs.string.as_ptr(), str.len() as c_int);
-
-    s = g.cv.g_banIPs.string.as_mut_ptr();
-    t = s;
-    while *t != 0 {
-        s = strchr(s, b' ' as c_int);
-        if s.is_null() {
-            break;
+pub fn G_ProcessIPBans(g: &mut Game) {
+    // the C splits g_banIPs.string in place (its copy `str` is unused)
+    let list = cstr(&g.cv.g_banIPs.string).to_bytes().to_vec();
+    let mut s = 0usize;
+    let mut t = s;
+    while t < list.len() {
+        match list[s..].iter().position(|&c| c == b' ') {
+            None => break,
+            Some(k) => s += k,
         }
-        while *s == b' ' as c_char {
-            *s = 0;
-            s = s.add(1);
+        let token_end = s;
+        while s < list.len() && list[s] == b' ' {
+            s += 1;
         }
-        if *t != 0 {
-            AddIP(t, g);
+        if token_end > t {
+            AddIP(&CString::new(&list[t..token_end]).unwrap(), g);
         }
         t = s;
     }
@@ -270,17 +272,17 @@ pub unsafe fn G_ProcessIPBans(g: &mut Game) {
 Svcmd_AddIP_f
 =================
 */
-pub unsafe fn Svcmd_AddIP_f(g: &mut Game) {
+pub fn Svcmd_AddIP_f(g: &mut Game) {
     let mut str = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     if trap_Argc() < 2 {
-        g_printf!(c!("Usage:  addip <ip-mask>\n"));
+        g_printf!(c"Usage:  addip <ip-mask>\n");
         return;
     }
 
     trap_Argv(1, &mut str);
 
-    AddIP(str.as_mut_ptr(), g);
+    AddIP(cstr(&str), g);
 }
 
 /*
@@ -288,30 +290,30 @@ pub unsafe fn Svcmd_AddIP_f(g: &mut Game) {
 Svcmd_RemoveIP_f
 =================
 */
-pub unsafe fn Svcmd_RemoveIP_f(g: &mut Game) {
+pub fn Svcmd_RemoveIP_f(g: &mut Game) {
     let mut f = ipFilter_t { mask: 0, compare: 0 };
     let mut str = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     if trap_Argc() < 2 {
-        g_printf!(c!("Usage:  sv removeip <ip-mask>\n"));
+        g_printf!(c"Usage:  sv removeip <ip-mask>\n");
         return;
     }
 
     trap_Argv(1, &mut str);
 
-    if StringToFilter(str.as_mut_ptr(), &mut f) == 0 {
+    if StringToFilter(cstr(&str), &mut f) == 0 {
         return;
     }
 
     if let Some(i) = g.ipFilters.iter().position(|x| x.mask == f.mask && x.compare == f.compare) {
         g.ipFilters[i].compare = 0xffffffffu32;
-        g_printf!(c!("Removed.\n"));
+        g_printf!(c"Removed.\n");
 
         UpdateIPBans(g);
         return;
     }
 
-    g_printf!(c!("Didn't find %s.\n"), str.as_ptr());
+    g_printf!(c"Didn't find %s.\n", str);
 }
 
 /*
@@ -319,82 +321,78 @@ pub unsafe fn Svcmd_RemoveIP_f(g: &mut Game) {
 Svcmd_EntityList_f
 ===================
 */
-pub unsafe fn Svcmd_EntityList_f(g: &mut Game) {
+pub fn Svcmd_EntityList_f(g: &mut Game) {
     let mut e: c_int;
-    let mut check: *mut gentity_t;
 
-    check = g_entities().add(1);
     e = 1;
     while e < g.level.num_entities {
-        if (*check).inuse == 0 {
+        let check = &g.ents[e as usize];
+        if check.inuse == 0 {
             e += 1;
-            check = check.add(1);
             continue;
         }
-        g_printf!(c!("%3i:"), e);
-        match (*check).s.eType {
-            ET_GENERAL => g_printf!(c!("ET_GENERAL          ")),
-            ET_PLAYER => g_printf!(c!("ET_PLAYER           ")),
-            ET_ITEM => g_printf!(c!("ET_ITEM             ")),
-            ET_MISSILE => g_printf!(c!("ET_MISSILE          ")),
-            ET_MOVER => g_printf!(c!("ET_MOVER            ")),
-            ET_BEAM => g_printf!(c!("ET_BEAM             ")),
-            ET_PORTAL => g_printf!(c!("ET_PORTAL           ")),
-            ET_SPEAKER => g_printf!(c!("ET_SPEAKER          ")),
-            ET_PUSH_TRIGGER => g_printf!(c!("ET_PUSH_TRIGGER     ")),
-            ET_TELEPORT_TRIGGER => g_printf!(c!("ET_TELEPORT_TRIGGER ")),
-            ET_INVISIBLE => g_printf!(c!("ET_INVISIBLE        ")),
-            ET_GRAPPLE => g_printf!(c!("ET_GRAPPLE          ")),
-            _ => g_printf!(c!("%3i                 "), (*check).s.eType),
+        g_printf!(c"%3i:", e);
+        match check.s.eType {
+            ET_GENERAL => g_printf!(c"ET_GENERAL          "),
+            ET_PLAYER => g_printf!(c"ET_PLAYER           "),
+            ET_ITEM => g_printf!(c"ET_ITEM             "),
+            ET_MISSILE => g_printf!(c"ET_MISSILE          "),
+            ET_MOVER => g_printf!(c"ET_MOVER            "),
+            ET_BEAM => g_printf!(c"ET_BEAM             "),
+            ET_PORTAL => g_printf!(c"ET_PORTAL           "),
+            ET_SPEAKER => g_printf!(c"ET_SPEAKER          "),
+            ET_PUSH_TRIGGER => g_printf!(c"ET_PUSH_TRIGGER     "),
+            ET_TELEPORT_TRIGGER => g_printf!(c"ET_TELEPORT_TRIGGER "),
+            ET_INVISIBLE => g_printf!(c"ET_INVISIBLE        "),
+            ET_GRAPPLE => g_printf!(c"ET_GRAPPLE          "),
+            _ => g_printf!(c"%3i                 ", check.s.eType),
         }
 
-        if !(*check).classname.is_null() {
-            g_printf!(c!("%s"), (*check).classname);
+        if let Some(classname) = check.classname {
+            g_printf!(c"%s", classname);
         }
-        g_printf!(c!("\n"));
+        g_printf!(c"\n");
         e += 1;
-        check = check.add(1);
     }
 }
 
-pub unsafe fn ClientForString(s: *const c_char, g: &mut Game) -> *mut gclient_t {
-    let mut cl: *mut gclient_t;
+pub fn ClientForString(s: &CStr, g: &Game) -> Option<usize> {
     let mut i: c_int;
     let idnum: c_int;
 
     // numeric values are just slot numbers
-    if is_digit(*s) {
+    if is_digit(s.to_bytes().first().copied().unwrap_or(0)) {
         idnum = atoi(s);
         if idnum < 0 || idnum >= g.level.maxclients {
-            com_printf!(c!("Bad client slot: %i\n"), idnum);
-            return null_mut();
+            com_printf!(c"Bad client slot: %i\n", idnum);
+            return None;
         }
 
-        cl = g.level.clients.offset(idnum as isize);
-        if (*cl).pers.connected == CON_DISCONNECTED {
-            g_printf!(c!("Client %i is not connected\n"), idnum);
-            return null_mut();
+        let cl = &g.clients[idnum as usize];
+        if cl.pers.connected == CON_DISCONNECTED {
+            g_printf!(c"Client %i is not connected\n", idnum);
+            return None;
         }
-        return cl;
+        return Some(idnum as usize);
     }
 
     // check for a name match
     i = 0;
     while i < g.level.maxclients {
-        cl = g.level.clients.offset(i as isize);
-        if (*cl).pers.connected == CON_DISCONNECTED {
+        let cl = &g.clients[i as usize];
+        if cl.pers.connected == CON_DISCONNECTED {
             i += 1;
             continue;
         }
-        if Q_stricmp((*cl).pers.netname.as_ptr(), s) == 0 {
-            return cl;
+        if Q_stricmp(cstr(&cl.pers.netname), s) == 0 {
+            return Some(i as usize);
         }
         i += 1;
     }
 
-    g_printf!(c!("User %s is not on the server\n"), s);
+    g_printf!(c"User %s is not on the server\n", s);
 
-    null_mut()
+    None
 }
 
 /*
@@ -404,20 +402,18 @@ Svcmd_ForceTeam_f
 forceteam <player> <team>
 ===================
 */
-pub unsafe fn Svcmd_ForceTeam_f(g: &mut Game) {
-    let cl: *mut gclient_t;
+pub fn Svcmd_ForceTeam_f(g: &mut Game) {
     let mut str = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     // find the player
     trap_Argv(1, &mut str);
-    cl = ClientForString(str.as_ptr(), g);
-    if cl.is_null() {
+    let Some(cl) = ClientForString(cstr(&str), g) else {
         return;
-    }
+    };
 
     // set the team
     trap_Argv(2, &mut str);
-    SetTeam(g_entities().offset(cl.offset_from(g.level.clients)), str.as_mut_ptr(), g);
+    SetTeam(cl, cstr(&str), g);
 }
 
 /*
@@ -426,63 +422,64 @@ ConsoleCommand
 
 =================
 */
-pub unsafe fn ConsoleCommand(g: &mut Game) -> qboolean {
+pub fn ConsoleCommand(g: &mut Game) -> qboolean {
     let mut cmd = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     trap_Argv(0, &mut cmd);
+    let cmd = cstr(&cmd);
 
-    if Q_stricmp(cmd.as_ptr(), c!("entitylist")) == 0 {
+    if Q_stricmp(cmd, c"entitylist") == 0 {
         Svcmd_EntityList_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd.as_ptr(), c!("forceteam")) == 0 {
+    if Q_stricmp(cmd, c"forceteam") == 0 {
         Svcmd_ForceTeam_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd.as_ptr(), c!("game_memory")) == 0 {
+    if Q_stricmp(cmd, c"game_memory") == 0 {
         Svcmd_GameMem_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd.as_ptr(), c!("addbot")) == 0 {
+    if Q_stricmp(cmd, c"addbot") == 0 {
         Svcmd_AddBot_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd.as_ptr(), c!("botlist")) == 0 {
+    if Q_stricmp(cmd, c"botlist") == 0 {
         Svcmd_BotList_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd.as_ptr(), c!("abort_podium")) == 0 {
+    if Q_stricmp(cmd, c"abort_podium") == 0 {
         Svcmd_AbortPodium_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd.as_ptr(), c!("addip")) == 0 {
+    if Q_stricmp(cmd, c"addip") == 0 {
         Svcmd_AddIP_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd.as_ptr(), c!("removeip")) == 0 {
+    if Q_stricmp(cmd, c"removeip") == 0 {
         Svcmd_RemoveIP_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd.as_ptr(), c!("listip")) == 0 {
+    if Q_stricmp(cmd, c"listip") == 0 {
         trap_SendConsoleCommand(EXEC_NOW as c_int, c"g_banIPs\n");
         return qtrue;
     }
 
     if g.cv.g_dedicated.integer != 0 {
-        if Q_stricmp(cmd.as_ptr(), c!("say")) == 0 {
-            trap_SendServerCommand(-1, cs(va!(c!("print \"server: %s\""), ConcatArgs(1, g))));
+        if Q_stricmp(cmd, c"say") == 0 {
+            trap_SendServerCommand(-1, &va!(c"print \"server: %s\"", ConcatArgs(1)));
             return qtrue;
         }
         // everything else will also be printed as a say command
-        trap_SendServerCommand(-1, cs(va!(c!("print \"server: %s\""), ConcatArgs(0, g))));
+        trap_SendServerCommand(-1, &va!(c"print \"server: %s\"", ConcatArgs(0)));
         return qtrue;
     }
 

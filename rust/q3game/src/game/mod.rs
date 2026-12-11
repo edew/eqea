@@ -3,30 +3,29 @@
 //! `q3game-mp` (Team Arena: `cfg(missionpack)`, the C's MISSIONPACK), which
 //! both include this directory.
 //!
-//! Conventions:
+//! Conventions (the pilot's, q3cgame; README "Plan: safe Rust"):
 //! - Every C file is one module with the C file's name; every C header is
 //!   one module named after it with `_h` (g_local.h is `g_local_h`). Each
 //!   module starts with `use super::*;`: this file re-exports every module,
 //!   so the C's global names resolve as they do in C.
-//! - A C function with external linkage is `pub unsafe fn` with the C's
-//!   name and signature; a `static` C function is a private `unsafe fn`.
-//! - The module's state is g_main's [`g_main::Game`], in one static
-//!   (`GAME`) that vmMain borrows; every function that touches it takes it
-//!   as its last parameter, `g: &mut Game` (the callbacks in gentity_t
-//!   too). What stays outside it: g_entities and g_clients (the engine
-//!   reads and writes them where trap_LocateGameData put them, so they
-//!   are Shared, used through pointers), g_mem's pool memory (pointed
-//!   into from everywhere), and q3bg's bg_itemlist (read-only, shared
-//!   with cgame and ui).
+//! - Safe Rust (`forbid(unsafe_code)`): a C function is a `pub fn` (a
+//!   `static` one private) with the C's name and a safe signature.
+//! - The module's state is g_main's [`g_main::Game`], in one static that
+//!   each engine entry takes once (`g_main::enter`) and passes down as the
+//!   last parameter, `g: &mut Game` (the callbacks in gentity_t too).
+//!   g_entities and g_clients are `g.ents` and `g.clients` (heap buffers
+//!   the engine holds pointers to, from trap_LocateGameData). An entity is
+//!   an [`EntNum`] (its index in g.ents), a client a `usize` in g.clients,
+//!   a bot a `usize` slot in g.ai.botstates, an item a `usize` in
+//!   bg_itemlist. Strings the C kept as `char *` are `Option<&'static CStr>`
+//!   (literals, or g_mem's interned copies).
 //!   Nothing is `#[no_mangle]`: the engine (qcommon's VM_Create) links
-//!   the module and takes what it uses by path (dllEntry and vmMain from the crate root), so rustc's
-//!   dead-code lint sees the rest.
+//!   the module and takes what it uses by path (ENTRY from the crate root),
+//!   so rustc's dead-code lint sees the rest.
 //! - A C variadic defined here (G_Printf, ...) is a call-site macro
-//!   (g_printf! ...) that formats with libc's snprintf into the buffer of
-//!   a plain function (G_Printf_fmt ...): no C symbol, so both variants
-//!   and the engine link into one executable.
-//! - Vectors are raw pointers (`*mut vec_t`), as in C: the macros of
-//!   q_shared.h (VectorCopy, DotProduct, ...) are functions on pointers.
+//!   (g_printf! ...) that formats as the QVM does (q3shared's qvm_format!)
+//!   and passes the `&CStr` to a plain function (G_Printf ...).
+//! - Vectors are `&vec3_t` in, `&mut vec3_t` out.
 //! - The module computes as 1.32's qagame.qvm does, in float: q3lcc's
 //!   double is a float, so the QVM rounds every operation to float where
 //!   the C's double literals and math functions would widen it natively.
@@ -41,99 +40,121 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 pub use std::ffi::{
-    c_char, c_double, c_float, c_int, c_long, c_schar, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void,
+    c_char, c_double, c_float, c_int, c_long, c_schar, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void, CStr,
+    CString,
 };
-pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
-pub use q3shared::global::{Global, Shared};
 pub use q3shared::index::Idx;
-pub use q3shared::libc::*;
 pub use q3shared::modules::{GameExports, GameImports, ModuleEntry, Slot};
 pub use q3shared::q_math::*;
-pub use q3shared::q_shared::*;
-pub use q3shared::{c, c_ftoi, Fmt};
+pub use q3shared::q_str::*;
+pub use q3shared::{c_dtoi, c_ftoi};
 
 // The module's C variadics (g_main.c's G_Printf, G_Error, G_LogPrintf, Com_Printf
 // and Com_Error, g_team.c's PrintMsg, ai_main.c's BotAI_Print and
-// BotAI_BotInitialChat) as call-site macros: the format is formatted with
-// libc's snprintf into the C's buffer by the function each names. These
-// com_printf! and com_error! are the module's own (q_shared.c and bg_*.c
-// call them), and shadow q3shared's (the engine's) in this crate.
+// BotAI_BotInitialChat) as call-site macros: the first argument is a C string
+// literal (`c"..."`), formatted as the QVM formats (q3shared's qvm_format!),
+// and passed as a `&CStr` to the function each names. These com_printf! and
+// com_error! are the module's own (q_shared.c and bg_*.c call them).
 macro_rules! g_printf {
     ($($t:tt)*) => {
-        $crate::game::g_main::G_Printf_fmt(q3shared::qvm_cfmt!($($t)*))
+        $crate::game::g_main::G_Printf(&q3shared::qvm_format!($($t)*))
     };
 }
 macro_rules! g_error {
     ($($t:tt)*) => {
-        $crate::game::g_main::G_Error_fmt(q3shared::qvm_cfmt!($($t)*))
+        $crate::game::g_main::G_Error(&q3shared::qvm_format!($($t)*))
     };
 }
+/// `G_LogPrintf(fmt, ...)` as `g_logprintf!(g, c"...", ...)`: the arguments
+/// are formatted before `g` is lent to G_LogPrintf
 macro_rules! g_logprintf {
     ($g:expr, $($t:tt)*) => {{
-        // G_LogPrintf's vsnprintf into string + 7, sizeof(string) - 7
-        let mut __text = [0 as ::std::ffi::c_char; 1024 - 7];
-        (q3shared::qvm_cfmt!($($t)*))(__text.as_mut_ptr(), __text.len());
-        $crate::game::g_main::G_LogPrintf_fmt(
-            &mut |b: *mut ::std::ffi::c_char, n: usize| {
-                ::std::ptr::copy_nonoverlapping(__text.as_ptr(), b, n.min(__text.len()));
-                $crate::game::strlen(__text.as_ptr()) as ::std::ffi::c_int
-            },
-            $g,
-        )
+        let __text = q3shared::qvm_format!($($t)*);
+        $crate::game::g_main::G_LogPrintf(&__text, $g)
     }};
 }
 macro_rules! com_printf {
     ($($t:tt)*) => {
-        $crate::game::g_main::Com_Printf_fmt(q3shared::qvm_cfmt!($($t)*))
+        $crate::game::g_main::Com_Printf(&q3shared::qvm_format!($($t)*))
     };
 }
 macro_rules! com_error {
     ($level:expr, $($t:tt)*) => {
-        $crate::game::g_main::Com_Error_fmt($level, q3shared::qvm_cfmt!($($t)*))
+        $crate::game::g_main::Com_Error($level, &q3shared::qvm_format!($($t)*))
     };
 }
-// q_shared.c's statics (com_token, va's and Info_ValueForKey's buffers),
-// the module's own as in id's .so: COM_Parse, Info_ValueForKey, va_fmt ...
-// on them shadow q3shared's (the engine's), and so does this va!.
-// q_shared.c's Com_sprintf, formatting as the QVM's bg_lib.c does
-// (q3shared's qvm_cfmt!): shadows q3shared's com_sprintf! in this crate
+// Com_sprintf, formatting as the QVM's bg_lib.c does
 macro_rules! com_sprintf {
-    ($dest:expr, $size:expr, $($t:tt)*) => {
-        q3shared::q_shared::com_sprintf_fmt($dest, $size, q3shared::qvm_cfmt!($($t)*))
+    ($dest:expr, $($t:tt)*) => {
+        q3shared::com_sprintf!($dest, $($t)*)
     };
 }
-q3shared::module_statics!();
 macro_rules! va {
     ($($t:tt)*) => {
-        $crate::game::va_fmt(q3shared::qvm_cfmt!($($t)*))
+        q3shared::qvm_format!($($t)*)
     };
 }
+/// `PrintMsg(ent, fmt, ...)`: `ent` an `Option<EntNum>` (NULL: everyone)
 macro_rules! print_msg {
     ($ent:expr, $($t:tt)*) => {
-        $crate::game::g_team::PrintMsg_fmt($ent, q3shared::qvm_cfmt!($($t)*))
+        $crate::game::g_team::PrintMsg($ent, &q3shared::qvm_format!($($t)*))
     };
 }
 macro_rules! botai_print {
     ($type:expr, $($t:tt)*) => {
-        $crate::game::ai_main::BotAI_Print_fmt($type, q3shared::qvm_cfmt!($($t)*))
+        $crate::game::ai_main::BotAI_Print($type, &q3shared::qvm_format!($($t)*))
     };
 }
-/// `BotAI_BotInitialChat(bs, type, var0, ..., NULL)`: the variables as a
-/// slice, read up to the NULL
+/// A string argument of `botai_initial_chat!`: a `&CStr`, `CString` or
+/// fixed char buffer
+pub trait AsCStr {
+    fn as_cstr(&self) -> &::std::ffi::CStr;
+}
+impl AsCStr for ::std::ffi::CStr {
+    fn as_cstr(&self) -> &::std::ffi::CStr {
+        self
+    }
+}
+impl AsCStr for ::std::ffi::CString {
+    fn as_cstr(&self) -> &::std::ffi::CStr {
+        self
+    }
+}
+impl<const N: usize> AsCStr for [::std::ffi::c_char; N] {
+    fn as_cstr(&self) -> &::std::ffi::CStr {
+        cstr(self)
+    }
+}
+impl<T: AsCStr + ?Sized> AsCStr for &mut T {
+    fn as_cstr(&self) -> &::std::ffi::CStr {
+        (**self).as_cstr()
+    }
+}
+impl<T: AsCStr + ?Sized> AsCStr for &T {
+    fn as_cstr(&self) -> &::std::ffi::CStr {
+        (**self).as_cstr()
+    }
+}
+/// `BotAI_BotInitialChat(bs, type, var0, ..., NULL)`: `bs` the bot's slot,
+/// the variables (each a `&CStr` or `CString`) as a slice
 macro_rules! botai_initial_chat {
     ($g:expr, $bs:expr, $type:expr $(, $a:expr)* $(,)?) => {
-        $crate::game::ai_main::BotAI_BotInitialChat($bs, $type, &[$($a as *mut ::std::ffi::c_char),*], $g)
+        $crate::game::ai_main::BotAI_BotInitialChat(
+            $bs,
+            $type,
+            &[$($crate::game::AsCStr::as_cstr(&$a)),*],
+            $g,
+        )
     };
 }
 
-// The headers shared with cgame (and the bg_*.c ports, when done) live in
-// rust/q3bg.
-#[path = "bg/bg_local_h.rs"]
+// shared with cgame and ui: rust/q3bg
+#[path = "../../../q3bg/bg_local_h.rs"]
 pub mod bg_local_h;
-#[path = "bg/bg_public_h.rs"]
+#[path = "../../../q3bg/bg_public_h.rs"]
 pub mod bg_public_h;
-#[path = "bg/q_shared_h.rs"]
+#[path = "../../../q3bg/q_shared_h.rs"]
 pub mod q_shared_h;
 // the engine's ABI headers (q_shared.h's types, surfaceflags.h, g_public.h,
 // botlib.h and be_*.h): q3types'
@@ -168,7 +189,6 @@ pub use syn_h::*;
 // Names both q3shared and q_shared.h define: the header's, except the
 // vector indexes, which are q3shared's usize.
 pub use q3shared::q_math::{PITCH, ROLL, YAW};
-pub use q3shared::q_shared::Q_COLOR_ESCAPE;
 pub use q_shared_h::{
     BIG_INFO_KEY, BIG_INFO_STRING, BIG_INFO_VALUE, ERR_DROP, ERR_FATAL, MAX_INFO_KEY, MAX_INFO_STRING, MAX_INFO_VALUE,
     MAX_QPATH, MAX_TOKEN_CHARS, NUMVERTEXNORMALS,
@@ -180,24 +200,30 @@ pub use q_shared_h::{
 // names shadow libc's and q3shared's (the engine's) from the glob imports
 // above ----
 #[allow(dead_code)]
-#[path = "bg/bg_lib.rs"]
+#[path = "../../../q3bg/bg_lib.rs"]
 pub mod bg_lib;
-pub use bg_lib::{atof, atoi, rand, srand, sscanf};
+pub use bg_lib::{atof, atoi, rand, srand, sscanf, ScanArg};
 pub use q3shared::q_math::qvm::{
     atan2, cos, sin, vectoangles, AngleDelta, AngleMod, AngleNormalize180, AngleNormalize360, AngleVectors,
     AnglesToAxis, Q_crandom, RotateAroundDirection, RotatePointAroundVector,
 };
 
-// ---- the C files, ported ----
-#[path = "bg/bg_misc.rs"]
+// ---- bg_*.c: the ports in rust/q3bg ----
+// q3bg's, shared with cgame and ui: what this module leaves unused is q3bg's to judge
+#[allow(dead_code)]
+#[path = "../../../q3bg/bg_misc.rs"]
 pub mod bg_misc;
 pub use bg_misc::*;
-#[path = "bg/bg_pmove.rs"]
+#[allow(dead_code)]
+#[path = "../../../q3bg/bg_pmove.rs"]
 pub mod bg_pmove;
 pub use bg_pmove::*;
-#[path = "bg/bg_slidemove.rs"]
+#[allow(dead_code)]
+#[path = "../../../q3bg/bg_slidemove.rs"]
 pub mod bg_slidemove;
 pub use bg_slidemove::*;
+
+// ---- the C files ----
 pub mod g_active;
 pub mod g_arenas;
 pub mod g_bot;

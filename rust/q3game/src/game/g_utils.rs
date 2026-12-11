@@ -19,18 +19,6 @@
 
 use super::*;
 
-/// `&g_entities[n]`
-#[inline(always)]
-pub(crate) unsafe fn g_ent(n: c_int) -> *mut gentity_t {
-    g_entities().offset(n as isize)
-}
-
-/// `ent - g_entities`
-#[inline(always)]
-pub(crate) unsafe fn ent_num(e: *const gentity_t) -> c_int {
-    e.offset_from(g_entities().cast_const()) as c_int
-}
-
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct shaderRemap_t {
@@ -43,15 +31,15 @@ pub const MAX_SHADER_REMAPS: usize = 128;
 
 /// strcpy into a MAX_QPATH field, cut at MAX_QPATH-1 characters (the C
 /// runs over the field; see the module doc).
-unsafe fn remap_strcpy(dest: *mut c_char, src: *const c_char) {
-    Q_strncpyz(dest, src, MAX_QPATH as c_int);
+fn remap_strcpy(dest: &mut [c_char; MAX_QPATH as usize], src: &CStr) {
+    Q_strncpyz(dest, src);
 }
 
-pub unsafe fn AddRemap(oldShader: *const c_char, newShader: *const c_char, timeOffset: f32, g: &mut Game) {
+pub fn AddRemap(oldShader: &CStr, newShader: &CStr, timeOffset: f32, g: &mut Game) {
     for r in g.remappedShaders.iter_mut() {
-        if Q_stricmp(oldShader, r.oldShader.as_ptr()) == 0 {
+        if Q_stricmp(oldShader, cstr(&r.oldShader)) == 0 {
             // found it, just update this one
-            remap_strcpy(r.newShader.as_mut_ptr(), newShader);
+            remap_strcpy(&mut r.newShader, newShader);
             r.timeOffset = timeOffset;
             return;
         }
@@ -59,29 +47,22 @@ pub unsafe fn AddRemap(oldShader: *const c_char, newShader: *const c_char, timeO
     if g.remappedShaders.len() < MAX_SHADER_REMAPS {
         let mut r =
             shaderRemap_t { oldShader: [0; MAX_QPATH as usize], newShader: [0; MAX_QPATH as usize], timeOffset };
-        remap_strcpy(r.newShader.as_mut_ptr(), newShader);
-        remap_strcpy(r.oldShader.as_mut_ptr(), oldShader);
+        remap_strcpy(&mut r.newShader, newShader);
+        remap_strcpy(&mut r.oldShader, oldShader);
         g.remappedShaders.push(r);
     }
 }
 
-pub unsafe fn BuildShaderStateConfig(g: &mut Game) -> *const c_char {
-    let buff = addr_of_mut!(g.BuildShaderStateConfig_buff) as *mut c_char;
+/// The configstring (the C's static buffer: a CString)
+pub fn BuildShaderStateConfig(g: &mut Game) -> CString {
+    let mut buff = [0 as c_char; MAX_STRING_CHARS as usize * 4];
     let mut out = [0 as c_char; (MAX_QPATH as usize * 2) + 5];
 
-    memset(buff as *mut c_void, 0, MAX_STRING_CHARS as usize);
     for r in g.remappedShaders.iter() {
-        com_sprintf!(
-            out.as_mut_ptr(),
-            (MAX_QPATH * 2) + 5,
-            c!("%s=%s:%5.2f@"),
-            (*r).oldShader.as_ptr(),
-            (*r).newShader.as_ptr(),
-            (*r).timeOffset as f64,
-        );
-        Q_strcat(buff, (MAX_STRING_CHARS * 4) as c_int, out.as_ptr());
+        com_sprintf!(&mut out, c"%s=%s:%5.2f@", r.oldShader, r.newShader, r.timeOffset as f64);
+        Q_strcat(&mut buff, cstr(&out));
     }
-    buff
+    cstr(&buff).to_owned()
 }
 
 /*
@@ -98,12 +79,14 @@ G_FindConfigstringIndex
 
 ================
 */
-pub unsafe fn G_FindConfigstringIndex(name: *mut c_char, start: c_int, max: c_int, create: qboolean) -> c_int {
+/// `name` NULL (None) or "" is index 0
+pub fn G_FindConfigstringIndex(name: Option<&CStr>, start: c_int, max: c_int, create: qboolean) -> c_int {
     let mut s = [0 as c_char; MAX_STRING_CHARS as usize];
 
-    if name.is_null() || *name == 0 {
-        return 0;
-    }
+    let name = match name {
+        Some(n) if !n.to_bytes().is_empty() => n,
+        _ => return 0,
+    };
 
     let mut i: c_int = 1;
     while i < max {
@@ -111,7 +94,7 @@ pub unsafe fn G_FindConfigstringIndex(name: *mut c_char, start: c_int, max: c_in
         if s[0] == 0 {
             break;
         }
-        if strcmp(s.as_ptr(), name) == 0 {
+        if cstr(&s) == name {
             return i;
         }
         i += 1;
@@ -122,20 +105,21 @@ pub unsafe fn G_FindConfigstringIndex(name: *mut c_char, start: c_int, max: c_in
     }
 
     if i == max {
-        g_error!(c!("G_FindConfigstringIndex: overflow"));
+        g_error!(c"G_FindConfigstringIndex: overflow");
     }
 
-    trap_SetConfigstring(start + i, cs(name));
+    trap_SetConfigstring(start + i, name);
 
     i
 }
 
-pub unsafe fn G_ModelIndex(name: *mut c_char) -> c_int {
-    G_FindConfigstringIndex(name, CS_MODELS as c_int, MAX_MODELS as c_int, qtrue)
+/// A `&CStr`, or an entity's `Option<&CStr>` field (NULL is 0)
+pub fn G_ModelIndex<'a>(name: impl Into<Option<&'a CStr>>) -> c_int {
+    G_FindConfigstringIndex(name.into(), CS_MODELS as c_int, MAX_MODELS as c_int, qtrue)
 }
 
-pub unsafe fn G_SoundIndex(name: *mut c_char) -> c_int {
-    G_FindConfigstringIndex(name, CS_SOUNDS as c_int, MAX_SOUNDS as c_int, qtrue)
+pub fn G_SoundIndex<'a>(name: impl Into<Option<&'a CStr>>) -> c_int {
+    G_FindConfigstringIndex(name.into(), CS_SOUNDS as c_int, MAX_SOUNDS as c_int, qtrue)
 }
 
 //=====================================================================
@@ -147,13 +131,13 @@ G_TeamCommand
 Broadcasts a command to only a specific team
 ================
 */
-pub unsafe fn G_TeamCommand(team: team_t, cmd: *mut c_char, g: &mut Game) {
+pub fn G_TeamCommand(team: team_t, cmd: &CStr, g: &mut Game) {
     let mut i: c_int = 0;
     while i < g.level.maxclients {
-        let cl = g.level.clients.add(i as usize);
-        if (*cl).pers.connected == CON_CONNECTED {
-            if (*cl).sess.sessionTeam == team {
-                trap_SendServerCommand(i, cs(va!(c!("%s"), cmd)));
+        let cl = &g.clients[i as usize];
+        if cl.pers.connected == CON_CONNECTED {
+            if cl.sess.sessionTeam == team {
+                trap_SendServerCommand(i, &va!(c"%s", cmd));
             }
         }
         i += 1;
@@ -172,33 +156,34 @@ NULL will be returned if the end of the list is reached.
 
 =============
 */
-pub unsafe fn G_Find(mut from: *mut gentity_t, fieldofs: c_int, match_: *const c_char, g: &mut Game) -> *mut gentity_t {
-    let ents = g_entities();
+/// FOFS(field): which string field of the entity G_Find compares
+pub type Fofs = fn(&gentity_t) -> Option<&'static CStr>;
 
-    if from.is_null() {
-        from = ents;
-    } else {
-        from = from.wrapping_add(1);
-    }
+/// `from` NULL (None) starts at the first entity; the next match, or None.
+/// Callers loop `while let Some(e) = G_Find(from, |e| e.classname, c"...", g)`.
+pub fn G_Find(from: Option<EntNum>, field: Fofs, match_: &CStr, g: &Game) -> Option<EntNum> {
+    let mut from = match from {
+        None => 0,
+        Some(f) => f + 1,
+    };
 
-    let end = ents.wrapping_offset(g.level.num_entities as isize);
+    let end = g.level.num_entities as usize;
     while from < end {
-        if (*from).inuse == 0 {
-            from = from.add(1);
+        if g.ents[from].inuse == 0 {
+            from += 1;
             continue;
         }
-        let s = *((from as *mut u8).offset(fieldofs as isize) as *mut *mut c_char);
-        if s.is_null() {
-            from = from.add(1);
+        let Some(s) = field(&g.ents[from]) else {
+            from += 1;
             continue;
-        }
+        };
         if Q_stricmp(s, match_) == 0 {
-            return from;
+            return Some(from);
         }
-        from = from.add(1);
+        from += 1;
     }
 
-    null_mut()
+    None
 }
 
 /*
@@ -210,22 +195,22 @@ Selects a random entity from among the targets
 */
 const MAXCHOICES: usize = 32;
 
-pub unsafe fn G_PickTarget(targetname: *mut c_char, g: &mut Game) -> *mut gentity_t {
-    let mut ent: *mut gentity_t = null_mut();
+pub fn G_PickTarget(targetname: Option<&CStr>, g: &mut Game) -> Option<EntNum> {
+    let mut ent: Option<EntNum> = None;
     let mut num_choices: c_int = 0;
-    let mut choice: [*mut gentity_t; MAXCHOICES] = [null_mut(); MAXCHOICES];
+    let mut choice: [EntNum; MAXCHOICES] = [0; MAXCHOICES];
 
-    if targetname.is_null() {
-        g_printf!(c!("G_PickTarget called with NULL targetname\n"));
-        return null_mut();
-    }
+    let Some(targetname) = targetname else {
+        g_printf!(c"G_PickTarget called with NULL targetname\n");
+        return None;
+    };
 
     loop {
-        ent = G_Find(ent, core::mem::offset_of!(gentity_t, targetname) as c_int, targetname, g);
-        if ent.is_null() {
+        ent = G_Find(ent, |e| e.targetname, targetname, g);
+        let Some(e) = ent else {
             break;
-        }
-        choice[num_choices as usize] = ent;
+        };
+        choice[num_choices as usize] = e;
         num_choices += 1;
         if num_choices == MAXCHOICES as c_int {
             break;
@@ -233,11 +218,11 @@ pub unsafe fn G_PickTarget(targetname: *mut c_char, g: &mut Game) -> *mut gentit
     }
 
     if num_choices == 0 {
-        g_printf!(c!("G_PickTarget: target %s not found\n"), targetname);
-        return null_mut();
+        g_printf!(c"G_PickTarget: target %s not found\n", targetname);
+        return None;
     }
 
-    choice[(rand() % num_choices) as usize]
+    Some(choice[(rand() % num_choices) as usize])
 }
 
 /*
@@ -251,34 +236,30 @@ match (string)self.target and call their .use function
 
 ==============================
 */
-pub unsafe fn G_UseTargets(ent: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
-    if ent.is_null() {
-        return;
-    }
-
-    if !(*ent).targetShaderName.is_null() && !(*ent).targetShaderNewName.is_null() {
+pub fn G_UseTargets(ent: EntNum, activator: Option<EntNum>, g: &mut Game) {
+    if let (Some(name), Some(new_name)) = (g.ents[ent].targetShaderName, g.ents[ent].targetShaderNewName) {
         let f: f32 = g.level.time as f32 * 0.001;
-        AddRemap((*ent).targetShaderName, (*ent).targetShaderNewName, f, g);
-        trap_SetConfigstring(CS_SHADERSTATE as c_int, cs(BuildShaderStateConfig(g)));
+        AddRemap(name, new_name, f, g);
+        trap_SetConfigstring(CS_SHADERSTATE as c_int, BuildShaderStateConfig(g).as_c_str());
     }
 
-    if (*ent).target.is_null() {
+    let Some(target) = g.ents[ent].target else {
         return;
-    }
+    };
 
-    let mut t: *mut gentity_t = null_mut();
+    let mut t: Option<EntNum> = None;
     loop {
-        t = G_Find(t, core::mem::offset_of!(gentity_t, targetname) as c_int, (*ent).target, g);
-        if t.is_null() {
+        t = G_Find(t, |e| e.targetname, target, g);
+        let Some(tn) = t else {
             break;
+        };
+        if tn == ent {
+            g_printf!(c"WARNING: Entity used itself.\n");
+        } else if let Some(use_) = g.ents[tn].use_ {
+            use_(tn, ent, activator, g);
         }
-        if t == ent {
-            g_printf!(c!("WARNING: Entity used itself.\n"));
-        } else if let Some(use_) = (*t).use_ {
-            use_(t, ent, activator, g);
-        }
-        if (*ent).inuse == 0 {
-            g_printf!(c!("entity was removed while using targets\n"));
+        if g.ents[ent].inuse == 0 {
+            g_printf!(c"entity was removed while using targets\n");
             return;
         }
     }
@@ -293,14 +274,9 @@ for printing vectors
 =============
 */
 
-pub unsafe fn vtos(v: *const vec_t, g: &mut Game) -> *mut c_char {
-    // use an array so that multiple vtos won't collide
-    let s = (addr_of_mut!(g.vtos_str) as *mut [c_char; 32]).add(g.vtos_index as usize) as *mut c_char;
-    g.vtos_index = (g.vtos_index + 1) & 7;
-
-    com_sprintf!(s, 32, c!("(%i %i %i)"), c_ftoi(*v), c_ftoi(*v.add(1)), c_ftoi(*v.add(2)));
-
-    s
+/// "(x y z)" (the C's ring of 8 static buffers: a CString)
+pub fn vtos(v: &vec3_t) -> CString {
+    va!(c"(%i %i %i)", c_ftoi(v[0]), c_ftoi(v[1]), c_ftoi(v[2]))
 }
 
 /*
@@ -313,31 +289,31 @@ Angles will be cleared, because it is being used to represent a direction
 instead of an orientation.
 ===============
 */
-pub unsafe fn G_SetMovedir(angles: *mut vec_t, movedir: *mut vec_t) {
+pub fn G_SetMovedir(angles: &mut vec3_t, movedir: &mut vec3_t) {
     static VEC_UP: vec3_t = [0.0, -1.0, 0.0];
     static MOVEDIR_UP: vec3_t = [0.0, 0.0, 1.0];
     static VEC_DOWN: vec3_t = [0.0, -2.0, 0.0];
     static MOVEDIR_DOWN: vec3_t = [0.0, 0.0, -1.0];
 
-    if VectorCompare(angles, VEC_UP.as_ptr()) != 0 {
-        VectorCopy(MOVEDIR_UP.as_ptr(), movedir);
-    } else if VectorCompare(angles, VEC_DOWN.as_ptr()) != 0 {
-        VectorCopy(MOVEDIR_DOWN.as_ptr(), movedir);
+    if VectorCompare(angles, &VEC_UP) {
+        VectorCopy(&MOVEDIR_UP, movedir);
+    } else if VectorCompare(angles, &VEC_DOWN) {
+        VectorCopy(&MOVEDIR_DOWN, movedir);
     } else {
-        AngleVectors(angles, movedir, null_mut(), null_mut());
+        AngleVectors(angles, Some(movedir), None, None);
     }
     VectorClear(angles);
 }
 
-pub unsafe fn vectoyaw(vec: *const vec_t) -> f32 {
+pub fn vectoyaw(vec: &vec3_t) -> f32 {
     let mut yaw: f32;
 
-    if *vec.add(YAW) == 0.0 && *vec.add(PITCH) == 0.0 {
+    if vec[YAW] == 0.0 && vec[PITCH] == 0.0 {
         yaw = 0.0;
     } else {
-        if *vec.add(PITCH) != 0.0 {
-            yaw = atan2(*vec.add(YAW), *vec.add(PITCH)) * 180.0 / M_PI as f32;
-        } else if *vec.add(YAW) > 0.0 {
+        if vec[PITCH] != 0.0 {
+            yaw = atan2(vec[YAW], vec[PITCH]) * 180.0 / M_PI as f32;
+        } else if vec[YAW] > 0.0 {
             yaw = 90.0;
         } else {
             yaw = 270.0;
@@ -350,11 +326,12 @@ pub unsafe fn vectoyaw(vec: *const vec_t) -> f32 {
     yaw
 }
 
-pub unsafe fn G_InitGentity(e: *mut gentity_t) {
-    (*e).inuse = qtrue;
-    (*e).classname = c!("noclass") as *mut c_char;
-    (*e).s.number = e.offset_from(g_entities()) as c_int;
-    (*e).r.ownerNum = ENTITYNUM_NONE;
+pub fn G_InitGentity(e: EntNum, g: &mut Game) {
+    let ent = &mut g.ents[e];
+    ent.inuse = qtrue;
+    ent.classname = Some(c"noclass");
+    ent.s.number = e as c_int;
+    ent.r.ownerNum = ENTITYNUM_NONE;
 }
 
 /*
@@ -372,39 +349,39 @@ instead of being removed and recreated, which can cause interpolated
 angles and bad trails.
 =================
 */
-pub unsafe fn G_Spawn(g: &mut Game) -> *mut gentity_t {
-    let ents = g_entities();
+/// The new entity's number (never NULL: G_Error when out of entities)
+pub fn G_Spawn(g: &mut Game) -> EntNum {
     let mut i: c_int;
-    let mut e: *mut gentity_t;
+    let mut e: EntNum;
 
-    e = null_mut(); // shut up warning
+    e = 0; // shut up warning
     i = 0; // shut up warning
     let mut force: c_int = 0;
     while force < 2 {
         // if we go through all entities and can't find one to free,
         // override the normal minimum times before use
-        e = ents.add(MAX_CLIENTS as usize);
+        e = MAX_CLIENTS as usize;
         i = MAX_CLIENTS as c_int;
         while i < g.level.num_entities {
-            if (*e).inuse != 0 {
+            if g.ents[e].inuse != 0 {
                 i += 1;
-                e = e.wrapping_add(1);
+                e += 1;
                 continue;
             }
 
             // the first couple seconds of server time can involve a lot of
             // freeing and allocating, so relax the replacement policy
             if force == 0
-                && (*e).freetime > g.level.startTime.wrapping_add(2000)
-                && g.level.time.wrapping_sub((*e).freetime) < 1000
+                && g.ents[e].freetime > g.level.startTime.wrapping_add(2000)
+                && g.level.time.wrapping_sub(g.ents[e].freetime) < 1000
             {
                 i += 1;
-                e = e.wrapping_add(1);
+                e += 1;
                 continue;
             }
 
             // reuse this slot
-            G_InitGentity(e);
+            G_InitGentity(e, g);
             return e;
         }
         if i != MAX_GENTITIES as c_int {
@@ -417,25 +394,19 @@ pub unsafe fn G_Spawn(g: &mut Game) -> *mut gentity_t {
     if i == ENTITYNUM_MAX_NORMAL as c_int || i >= MAX_GENTITIES as c_int {
         i = 0;
         while i < MAX_GENTITIES as c_int {
-            g_printf!(c!("%4i: %s\n"), i, (*ents.add(i as usize)).classname);
+            g_printf!(c"%4i: %s\n", i, g.ents[i as usize].classname.unwrap_or(c"(null)"));
             i += 1;
         }
-        g_error!(c!("G_Spawn: no free entities"));
+        g_error!(c"G_Spawn: no free entities");
     }
 
     // open up a new slot
     g.level.num_entities += 1;
 
     // let the server system know that there are more entities
-    trap_LocateGameData(
-        g.level.gentities,
-        g.level.num_entities,
-        size_of::<gentity_t>() as c_int,
-        addr_of_mut!((*g.level.clients).ps),
-        size_of::<gclient_t>() as c_int,
-    );
+    trap_LocateGameData(g);
 
-    G_InitGentity(e);
+    G_InitGentity(e, g);
     e
 }
 
@@ -445,14 +416,13 @@ G_EntitiesFree
 =================
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
-pub unsafe fn G_EntitiesFree(g: &mut Game) -> qboolean {
-    let ents = g_entities();
-    let mut e = ents.add(MAX_CLIENTS as usize);
+pub fn G_EntitiesFree(g: &Game) -> qboolean {
+    let mut e = MAX_CLIENTS as usize;
     let mut i: c_int = MAX_CLIENTS as c_int;
     while i < g.level.num_entities {
-        if (*e).inuse != 0 {
+        if g.ents[e].inuse != 0 {
             i += 1;
-            e = e.add(1);
+            e += 1;
             continue;
         }
         // slot available
@@ -468,17 +438,19 @@ G_FreeEntity
 Marks the entity as free
 =================
 */
-pub unsafe fn G_FreeEntity(ed: *mut gentity_t, g: &mut Game) {
-    trap_UnlinkEntity(&mut *ed); // unlink from world
+pub fn G_FreeEntity(ed: EntNum, g: &mut Game) {
+    trap_UnlinkEntity(&mut g.ents[ed]); // unlink from world
 
-    if (*ed).neverFree != 0 {
+    if g.ents[ed].neverFree != 0 {
         return;
     }
 
-    memset(ed as *mut c_void, 0, size_of::<gentity_t>());
-    (*ed).classname = c!("freed") as *mut c_char;
-    (*ed).freetime = g.level.time;
-    (*ed).inuse = qfalse;
+    let time = g.level.time;
+    let e = &mut g.ents[ed];
+    *e = q3zero::zeroed();
+    e.classname = Some(c"freed");
+    e.freetime = time;
+    e.inuse = qfalse;
 }
 
 /*
@@ -490,22 +462,24 @@ The origin will be snapped to save net bandwidth, so care
 must be taken if the origin is right on a surface (snap towards start vector first)
 =================
 */
-pub unsafe fn G_TempEntity(origin: *mut vec_t, event: c_int, g: &mut Game) -> *mut gentity_t {
+pub fn G_TempEntity(origin: &vec3_t, event: c_int, g: &mut Game) -> EntNum {
     let mut snapped: vec3_t = [0.0; 3];
 
     let e = G_Spawn(g);
-    (*e).s.eType = (ET_EVENTS as c_int).wrapping_add(event);
+    let time = g.level.time;
+    let ent = &mut g.ents[e];
+    ent.s.eType = (ET_EVENTS as c_int).wrapping_add(event);
 
-    (*e).classname = c!("tempEntity") as *mut c_char;
-    (*e).eventTime = g.level.time;
-    (*e).freeAfterEvent = qtrue;
+    ent.classname = Some(c"tempEntity");
+    ent.eventTime = time;
+    ent.freeAfterEvent = qtrue;
 
-    VectorCopy(origin, snapped.as_mut_ptr());
-    SnapVector(snapped.as_mut_ptr()); // save network bandwidth
-    G_SetOrigin(e, snapped.as_mut_ptr());
+    VectorCopy(origin, &mut snapped);
+    SnapVector(&mut snapped); // save network bandwidth
+    G_SetOrigin(e, &snapped, g);
 
     // find cluster for PVS
-    trap_LinkEntity(&mut *e);
+    trap_LinkEntity(&mut g.ents[e]);
 
     e
 }
@@ -526,26 +500,26 @@ Kills all entities that would touch the proposed new positioning
 of ent.  Ent should be unlinked before calling this!
 =================
 */
-pub unsafe fn G_KillBox(ent: *mut gentity_t, g: &mut Game) {
+pub fn G_KillBox(ent: EntNum, g: &mut Game) {
     let mut touch = [0 as c_int; MAX_GENTITIES as usize];
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
-    let ents = g_entities();
 
-    VectorAdd((*(*ent).client).ps.origin.as_ptr(), (*ent).r.mins.as_ptr(), mins.as_mut_ptr());
-    VectorAdd((*(*ent).client).ps.origin.as_ptr(), (*ent).r.maxs.as_ptr(), maxs.as_mut_ptr());
+    let client = g.ents[ent].client.n();
+    VectorAdd(&g.clients[client].ps.origin, &g.ents[ent].r.mins, &mut mins);
+    VectorAdd(&g.clients[client].ps.origin, &g.ents[ent].r.maxs, &mut maxs);
     let num = trap_EntitiesInBox(&mins, &maxs, &mut touch);
 
     let mut i: c_int = 0;
     while i < num {
-        let hit = ents.offset(touch[i as usize] as isize);
+        let hit = touch[i as usize] as usize;
         i += 1;
-        if (*hit).client.is_null() {
+        if g.ents[hit].client.is_none() {
             continue;
         }
 
         // nail it
-        G_Damage(hit, ent, ent, null_mut(), null_mut(), 100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG as c_int, g);
+        G_Damage(hit, Some(ent), Some(ent), None, None, 100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG as c_int, g);
     }
 }
 
@@ -560,11 +534,11 @@ client side: jumppads and item pickups
 Adds an event+parm and twiddles the event counter
 ===============
 */
-pub unsafe fn G_AddPredictableEvent(ent: *mut gentity_t, event: c_int, eventParm: c_int) {
-    if (*ent).client.is_null() {
+pub fn G_AddPredictableEvent(ent: EntNum, event: c_int, eventParm: c_int, g: &mut Game) {
+    let Some(client) = g.ents[ent].client.get() else {
         return;
-    }
-    BG_AddPredictableEventToPlayerstate(event, eventParm, addr_of_mut!((*(*ent).client).ps));
+    };
+    BG_AddPredictableEventToPlayerstate(event, eventParm, &mut g.clients[client].ps);
 }
 
 /*
@@ -574,29 +548,30 @@ G_AddEvent
 Adds an event+parm and twiddles the event counter
 ===============
 */
-pub unsafe fn G_AddEvent(ent: *mut gentity_t, event: c_int, eventParm: c_int, g: &mut Game) {
+pub fn G_AddEvent(ent: EntNum, event: c_int, eventParm: c_int, g: &mut Game) {
     let mut bits: c_int;
 
     if event == 0 {
-        g_printf!(c!("G_AddEvent: zero event added for entity %i\n"), (*ent).s.number);
+        g_printf!(c"G_AddEvent: zero event added for entity %i\n", g.ents[ent].s.number);
         return;
     }
 
     // clients need to add the event in playerState_t instead of entityState_t
-    if !(*ent).client.is_null() {
-        let cl = (*ent).client;
-        bits = (*cl).ps.externalEvent & EV_EVENT_BITS;
+    if let Some(cl) = g.ents[ent].client.get() {
+        let cl = &mut g.clients[cl];
+        bits = cl.ps.externalEvent & EV_EVENT_BITS;
         bits = (bits + EV_EVENT_BIT1) & EV_EVENT_BITS;
-        (*cl).ps.externalEvent = event | bits;
-        (*cl).ps.externalEventParm = eventParm;
-        (*cl).ps.externalEventTime = g.level.time;
+        cl.ps.externalEvent = event | bits;
+        cl.ps.externalEventParm = eventParm;
+        cl.ps.externalEventTime = g.level.time;
     } else {
-        bits = (*ent).s.event & EV_EVENT_BITS;
+        let e = &mut g.ents[ent];
+        bits = e.s.event & EV_EVENT_BITS;
         bits = (bits + EV_EVENT_BIT1) & EV_EVENT_BITS;
-        (*ent).s.event = event | bits;
-        (*ent).s.eventParm = eventParm;
+        e.s.event = event | bits;
+        e.s.eventParm = eventParm;
     }
-    (*ent).eventTime = g.level.time;
+    g.ents[ent].eventTime = g.level.time;
 }
 
 /*
@@ -604,9 +579,10 @@ pub unsafe fn G_AddEvent(ent: *mut gentity_t, event: c_int, eventParm: c_int, g:
 G_Sound
 =============
 */
-pub unsafe fn G_Sound(ent: *mut gentity_t, _channel: c_int, soundIndex: c_int, g: &mut Game) {
-    let te = G_TempEntity((*ent).r.currentOrigin.as_mut_ptr(), EV_GENERAL_SOUND as c_int, g);
-    (*te).s.eventParm = soundIndex;
+pub fn G_Sound(ent: EntNum, _channel: c_int, soundIndex: c_int, g: &mut Game) {
+    let origin = g.ents[ent].r.currentOrigin;
+    let te = G_TempEntity(&origin, EV_GENERAL_SOUND as c_int, g);
+    g.ents[te].s.eventParm = soundIndex;
 }
 
 //==============================================================================
@@ -618,12 +594,14 @@ G_SetOrigin
 Sets the pos trajectory for a fixed position
 ================
 */
-pub unsafe fn G_SetOrigin(ent: *mut gentity_t, origin: *mut vec_t) {
-    VectorCopy(origin, (*ent).s.pos.trBase.as_mut_ptr());
-    (*ent).s.pos.trType = TR_STATIONARY;
-    (*ent).s.pos.trTime = 0;
-    (*ent).s.pos.trDuration = 0;
-    VectorClear((*ent).s.pos.trDelta.as_mut_ptr());
+/// `origin` is a copy where the C passed one of the entity's own vectors
+pub fn G_SetOrigin(ent: EntNum, origin: &vec3_t, g: &mut Game) {
+    let e = &mut g.ents[ent];
+    VectorCopy(origin, &mut e.s.pos.trBase);
+    e.s.pos.trType = TR_STATIONARY;
+    e.s.pos.trTime = 0;
+    e.s.pos.trDuration = 0;
+    VectorClear(&mut e.s.pos.trDelta);
 
-    VectorCopy(origin, (*ent).r.currentOrigin.as_mut_ptr());
+    VectorCopy(origin, &mut e.r.currentOrigin);
 }

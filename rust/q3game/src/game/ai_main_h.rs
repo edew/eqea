@@ -126,7 +126,7 @@ pub struct bot_state_s {
     ///several bot settings
     pub settings: bot_settings_t,
     ///current AI node
-    pub ainode: Option<unsafe fn(bs: *mut bot_state_s, g: &mut Game) -> c_int>,
+    pub ainode: Option<fn(bs: usize, g: &mut Game) -> c_int>,
     ///time the bot thinks this frame
     pub thinktime: f32,
     ///origin of the bot
@@ -398,6 +398,20 @@ pub type bot_state_t = bot_state_s;
 
 /// `FloatTime()`: `floattime`
 #[inline(always)]
-pub unsafe fn FloatTime(g: &mut Game) -> f32 {
+pub fn FloatTime(g: &Game) -> f32 {
     g.ai.floattime
+}
+
+q3zero::zeroable!(bot_state_s);
+q3zero::zeroable!(bot_waypoint_s);
+q3zero::zeroable!(bot_activategoal_s);
+
+impl Game {
+    /// A bot's state, by its slot (client number): the C's `bs->`. Panics
+    /// where the C's botstates[] entry was NULL.
+    #[inline(always)]
+    #[track_caller]
+    pub fn bs(&mut self, bs: usize) -> &mut bot_state_t {
+        self.ai.botstates[bs].as_deref_mut().expect("no bot state")
+    }
 }

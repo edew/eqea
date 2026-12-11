@@ -14,5 +14,5 @@ use super::*;
 pub const CTF_FLAG_NONE: i32 = 0;
 pub const CTF_FLAG_RED: i32 = 1;
 pub const CTF_FLAG_BLUE: i32 = 2;
-pub const CTF_SKIN_REDTEAM: &[u8; 4] = b"red\0";
-pub const CTF_SKIN_BLUETEAM: &[u8; 5] = b"blue\0";
+pub const CTF_SKIN_REDTEAM: &CStr = c"red";
+pub const CTF_SKIN_BLUETEAM: &CStr = c"blue";

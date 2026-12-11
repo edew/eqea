@@ -9,12 +9,10 @@
 //! engine: strings in are `&CStr`, out-buffers are slices (their length is
 //! the size the C passes), vectors are `&vec3_t`, botlib structures are
 //! typed references, qboolean is `bool`, and trap_Trace and
-//! trap_GetUsercmd return their result. Callers that hold raw pointers
-//! convert them with the unsafe helpers below (cs, ocs, v3, ov3, buf_mut).
-//! Left raw (and unsafe): trap_LocateGameData (the engine keeps the
-//! pointers), trap_SnapVector (bg_pmove.rs, shared with cgame, calls it),
-//! and trap_UnifyWhiteSpaces / trap_BotReplaceSynonyms (the botlib rewrites
-//! the string in place, up to MAX_MESSAGE_SIZE from where it starts).
+//! trap_GetUsercmd return their result. An entity is passed as the
+//! `&mut gentity_t` (the server's sharedEntity_t is its prefix).
+//! trap_DropClient and trap_BotUserCommand re-enter the module: they take
+//! `g` and park it for the nested entry (g_main's `park`).
 //!
 //! Found in the C: trap_BotMutateGoalFuzzyLogic passes its float `range`
 //! to the variadic syscall without PASSFLOAT, so the engine read garbage
@@ -25,8 +23,8 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
+use q3core::layout::{prefix_mut, prefix_ref};
 use q3shared::error::OrRaise;
-use std::ffi::CStr;
 
 /// The server's imports, from VM_Create on
 static IMPORTS: Slot<dyn GameImports> = Slot::new();
@@ -42,55 +40,15 @@ fn imports() -> &'static dyn GameImports {
 }
 
 /// The server's part of an entity: the gentity_t starts with the
-/// sharedEntity_t's fields (g_local.h)
+/// sharedEntity_t's fields (g_local_h's prefix!)
 #[inline(always)]
 fn shared_mut(ent: &mut gentity_t) -> &mut sharedEntity_t {
-    // SAFETY: gentity_t is #[repr(C)] and begins with sharedEntity_t's
-    // fields, s and r (the layout test checks)
-    unsafe { &mut *(ent as *mut gentity_t as *mut sharedEntity_t) }
+    prefix_mut(ent)
 }
 
 #[inline(always)]
 fn shared(ent: &gentity_t) -> &sharedEntity_t {
-    // SAFETY: as for shared_mut
-    unsafe { &*(ent as *const gentity_t as *const sharedEntity_t) }
-}
-
-// ---- the callers' conversions from raw pointers ----
-
-/// A NUL-terminated string the caller holds by pointer, for a `&CStr`
-/// parameter (the pointer passes to the engine unchanged).
-#[inline(always)]
-pub unsafe fn cs<'a>(p: *const c_char) -> &'a CStr {
-    CStr::from_ptr(p)
-}
-
-/// `cs`, with NULL as None
-#[inline(always)]
-pub unsafe fn ocs<'a>(p: *const c_char) -> Option<&'a CStr> {
-    if p.is_null() {
-        None
-    } else {
-        Some(CStr::from_ptr(p))
-    }
-}
-
-/// A vector the caller holds by pointer
-#[inline(always)]
-pub unsafe fn v3<'a>(p: *const vec_t) -> &'a vec3_t {
-    &*(p as *const vec3_t)
-}
-
-/// `v3`, with NULL as None
-#[inline(always)]
-pub unsafe fn ov3<'a>(p: *const vec_t) -> Option<&'a vec3_t> {
-    (p as *const vec3_t).as_ref()
-}
-
-/// An out-buffer the caller holds as pointer and size
-#[inline(always)]
-pub unsafe fn buf_mut<'a, T>(p: *mut T, n: c_int) -> &'a mut [T] {
-    std::slice::from_raw_parts_mut(p, n as usize)
+    prefix_ref(ent)
 }
 
 pub fn trap_Printf(fmt: &CStr) {
@@ -157,26 +115,25 @@ pub fn trap_Cvar_VariableStringBuffer(var_name: &CStr, buffer: &mut [c_char]) {
     imports().Cvar_VariableStringBuffer(var_name, buffer).or_raise()
 }
 
-/// The engine keeps the pointers: raw, as in C.
-pub unsafe fn trap_LocateGameData(
-    gEnts: *mut gentity_t,
-    numGEntities: c_int,
-    sizeofGEntity_t: c_int,
-    clients: *mut playerState_t,
-    sizeofGClient: c_int,
-) {
+/// Gives the server g.ents and g.clients (whose heap buffers do not move:
+/// allocated once, at the first entry), level.num_entities of them.
+pub fn trap_LocateGameData(g: &mut Game) {
+    let num = g.level.num_entities;
     imports()
-        .LocateGameData(gEnts as *mut sharedEntity_t, numGEntities, sizeofGEntity_t, clients, sizeofGClient)
+        .LocateGameData(
+            g.ents.as_mut_ptr() as *mut sharedEntity_t,
+            num,
+            size_of::<gentity_t>() as c_int,
+            g.clients.as_mut_ptr() as *mut playerState_t,
+            size_of::<gclient_t>() as c_int,
+        )
         .or_raise()
 }
 
-/// Re-enters the module: the engine calls vmMain(GAME_CLIENT_DISCONNECT)
-/// from inside it, which borrows the game state again. The caller lends its
-/// `g` for the call (q3shared::global): the pointer escapes here, so
-/// nothing of the state is assumed unchanged across it.
+/// Re-enters the module: the engine calls GAME_CLIENT_DISCONNECT from
+/// inside it, which takes `g`, parked for the call.
 pub fn trap_DropClient(clientNum: c_int, reason: &CStr, g: &mut Game) {
-    core::hint::black_box(g as *mut Game);
-    imports().DropClient(clientNum, reason).or_raise()
+    park(g, || imports().DropClient(clientNum, reason)).or_raise()
 }
 
 pub fn trap_SendServerCommand(clientNum: c_int, text: &CStr) {
@@ -220,26 +177,8 @@ pub fn trap_Trace(
     imports().Trace(start, mins, maxs, end, passEntityNum, contentmask).or_raise()
 }
 
-/// trap_Trace as pmove's trace callback (pmove_t.trace)
-pub unsafe fn trap_Trace_pm(
-    results: *mut trace_t,
-    start: *const vec_t,
-    mins: *const vec_t,
-    maxs: *const vec_t,
-    end: *const vec_t,
-    passEntityNum: c_int,
-    contentmask: c_int,
-) {
-    *results = trap_Trace(v3(start), ov3(mins), ov3(maxs), v3(end), passEntityNum, contentmask);
-}
-
 pub fn trap_PointContents(point: &vec3_t, passEntityNum: c_int) -> c_int {
     imports().PointContents(point, passEntityNum).or_raise()
-}
-
-/// trap_PointContents as pmove's callback (pmove_t.pointcontents)
-pub unsafe fn trap_PointContents_pm(point: *const vec_t, passEntityNum: c_int) -> c_int {
-    trap_PointContents(v3(point), passEntityNum)
 }
 
 pub fn trap_InPVS(p1: &vec3_t, p2: &vec3_t) -> bool {
@@ -278,9 +217,8 @@ pub fn trap_GetEntityToken(buffer: &mut [c_char]) -> bool {
     imports().GetEntityToken(buffer).or_raise()
 }
 
-/// bg_pmove.rs (shared with cgame) calls it with a pointer
-pub unsafe fn trap_SnapVector(v: *mut f32) {
-    imports().SnapVector(&mut *(v as *mut vec3_t)).or_raise()
+pub fn trap_SnapVector(v: &mut vec3_t) {
+    imports().SnapVector(v).or_raise()
 }
 
 pub fn trap_BotLibSetup() -> c_int {
@@ -320,11 +258,10 @@ pub fn trap_BotGetServerCommand(clientNum: c_int, message: &mut [c_char]) -> c_i
     imports().BotGetServerCommand(clientNum, message).or_raise()
 }
 
-/// Re-enters the module (SV_ClientThink calls vmMain(GAME_CLIENT_THINK)):
-/// the caller lends its `g`, as for trap_DropClient.
+/// Re-enters the module (SV_ClientThink calls GAME_CLIENT_THINK): `g` is
+/// parked for the call, as for trap_DropClient.
 pub fn trap_BotUserCommand(clientNum: c_int, ucmd: &usercmd_t, g: &mut Game) {
-    core::hint::black_box(g as *mut Game);
-    imports().BotUserCommand(clientNum, ucmd).or_raise()
+    park(g, || imports().BotUserCommand(clientNum, ucmd)).or_raise()
 }
 
 pub fn trap_AAS_EntityInfo(entnum: c_int, info: &mut aas_entityinfo_t) {
@@ -487,12 +424,13 @@ pub fn trap_AAS_PredictClientMovement(
         .or_raise()
 }
 
-pub fn trap_EA_SayTeam(client: c_int, str_: &CStr) {
-    imports().EA_SayTeam(client, str_).or_raise()
+/// the server runs the client's command in the module: `g` parked, as for trap_DropClient
+pub fn trap_EA_SayTeam(client: c_int, str_: &CStr, g: &mut Game) {
+    park(g, || imports().EA_SayTeam(client, str_)).or_raise()
 }
 
-pub fn trap_EA_Command(client: c_int, command: &CStr) {
-    imports().EA_Command(client, command).or_raise()
+pub fn trap_EA_Command(client: c_int, command: &CStr, g: &mut Game) {
+    park(g, || imports().EA_Command(client, command)).or_raise()
 }
 
 pub fn trap_EA_Action(client: c_int, action: c_int) {
@@ -601,8 +539,9 @@ pub fn trap_BotReplyChat(
     imports().BotReplyChat(chatstate, message, mcontext, vcontext, vars).or_raise()
 }
 
-pub fn trap_BotEnterChat(chatstate: c_int, client: c_int, sendto: c_int) {
-    imports().BotEnterChat(chatstate, client, sendto).or_raise()
+/// (the botlib's EA_Command makes the server run the client's command in the module: `g` parked)
+pub fn trap_BotEnterChat(chatstate: c_int, client: c_int, sendto: c_int, g: &mut Game) {
+    park(g, || imports().BotEnterChat(chatstate, client, sendto)).or_raise()
 }
 
 pub fn trap_BotGetChatMessage(chatstate: c_int, buf: &mut [c_char]) {
@@ -617,15 +556,25 @@ pub fn trap_BotMatchVariable(match_: &mut bot_match_t, variable: c_int, buf: &mu
     imports().BotMatchVariable(match_, variable, buf).or_raise()
 }
 
-/// The botlib rewrites the string in place: raw, as in C.
-pub unsafe fn trap_UnifyWhiteSpaces(string: *mut c_char) {
-    imports().UnifyWhiteSpaces(string).or_raise()
+/// The botlib rewrites the NUL-terminated string in place (it only
+/// shortens it)
+pub fn trap_UnifyWhiteSpaces(string: &mut [c_char]) {
+    assert!(string.contains(&0), "trap_UnifyWhiteSpaces: unterminated");
+    imports().UnifyWhiteSpaces(string.as_mut_ptr()).or_raise()
 }
 
-/// The botlib rewrites the string in place (up to MAX_MESSAGE_SIZE): raw,
-/// as in C.
-pub unsafe fn trap_BotReplaceSynonyms(string: *mut c_char, context: c_ulong) {
-    imports().BotReplaceSynonyms(string, context).or_raise()
+/// The botlib rewrites the string in place, up to MAX_MESSAGE_SIZE from where
+/// it starts: it works in a buffer of that size, and the result is copied
+/// back as far as `string` reaches (the C wrote past the end of a message
+/// there)
+pub fn trap_BotReplaceSynonyms(string: &mut [c_char], context: c_ulong) {
+    assert!(string.contains(&0), "trap_BotReplaceSynonyms: unterminated");
+    let mut buf = [0 as c_char; MAX_MESSAGE_SIZE as usize];
+    let n = string.len().min(buf.len());
+    buf[..n].copy_from_slice(&string[..n]);
+    buf[n - 1] = 0;
+    imports().BotReplaceSynonyms(buf.as_mut_ptr(), context).or_raise();
+    string[..n].copy_from_slice(&buf[..n]);
 }
 
 pub fn trap_BotLoadChatFile(chatstate: c_int, chatfile: &CStr, chatname: &CStr) -> c_int {

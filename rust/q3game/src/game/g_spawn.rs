@@ -1,7 +1,7 @@
 //! g_spawn.c: spawning the level's entities from the entity string. The
 //! G_Spawn* key lookups in level.spawnVars, the field table that turns
-//! key / value pairs into gentity_t fields (`fields`, offsets as the C's
-//! FOFS), the table of spawn functions by classname (`spawns`, most of
+//! key / value pairs into gentity_t fields (`fields`, a setter per field
+//! where the C has FOFS offsets), the table of spawn functions by classname (`spawns`, most of
 //! them defined in other files), the parsing of the spawn vars, and
 //! worldspawn.
 //!
@@ -13,209 +13,195 @@
 //! - G_NewString, on a string ending in a backslash, skips the
 //!   terminating NUL (`\` then NUL becomes `\`) and leaves the copy
 //!   unterminated in the G_Alloc pool, so whatever follows in the pool
-//!   is read as part of it. Defined (the pool is static memory); kept.
+//!   is read as part of it. Here the copy is terminated (there is no pool
+//!   to read on): the string, then nothing.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
+use bg_lib::ScanArg;
+use q3core::cstr_raw::cstr;
 
-pub unsafe fn G_SpawnString(
-    key: *const c_char,
-    defaultString: *const c_char,
-    out: *mut *mut c_char,
-    g: &mut Game,
-) -> qboolean {
+/// A key or value of the spawn vars: the string at `off` in level.spawnVarChars
+fn spawn_str(g: &Game, off: usize) -> &CStr {
+    cstr(&g.level.spawnVarChars[off..])
+}
+
+pub fn G_SpawnString(key: &CStr, defaultString: &CStr, out: &mut CString, g: &Game) -> qboolean {
     if g.level.spawning == 0 {
-        *out = defaultString as *mut c_char;
+        *out = defaultString.to_owned();
         //		G_Error( "G_SpawnString() called while not spawning" );
     }
 
     let mut i: c_int = 0;
     while i < g.level.numSpawnVars {
-        if Q_stricmp(key, g.level.spawnVars[i as usize][0]) == 0 {
-            *out = g.level.spawnVars[i as usize][1];
+        if Q_stricmp(key, spawn_str(g, g.level.spawnVars[i as usize][0])) == 0 {
+            *out = spawn_str(g, g.level.spawnVars[i as usize][1]).to_owned();
             return qtrue;
         }
         i += 1;
     }
 
-    *out = defaultString as *mut c_char;
+    *out = defaultString.to_owned();
     qfalse
 }
 
-pub unsafe fn G_SpawnFloat(key: *const c_char, defaultString: *const c_char, out: *mut f32, g: &mut Game) -> qboolean {
-    let mut s: *mut c_char = null_mut();
+pub fn G_SpawnFloat(key: &CStr, defaultString: &CStr, out: &mut f32, g: &Game) -> qboolean {
+    let mut s = CString::default();
 
     let present = G_SpawnString(key, defaultString, &mut s, g);
-    *out = atof(s);
+    *out = atof(&s);
     present
 }
 
-pub unsafe fn G_SpawnInt(key: *const c_char, defaultString: *const c_char, out: *mut c_int, g: &mut Game) -> qboolean {
-    let mut s: *mut c_char = null_mut();
+pub fn G_SpawnInt(key: &CStr, defaultString: &CStr, out: &mut c_int, g: &Game) -> qboolean {
+    let mut s = CString::default();
 
     let present = G_SpawnString(key, defaultString, &mut s, g);
-    *out = atoi(s);
+    *out = atoi(&s);
     present
 }
 
-pub unsafe fn G_SpawnVector(key: *const c_char, defaultString: *const c_char, out: *mut f32, g: &mut Game) -> qboolean {
-    let mut s: *mut c_char = null_mut();
+pub fn G_SpawnVector(key: &CStr, defaultString: &CStr, out: &mut vec3_t, g: &Game) -> qboolean {
+    let mut s = CString::default();
 
     let present = G_SpawnString(key, defaultString, &mut s, g);
-    sscanf(s, c!("%f %f %f"), &[out as *mut c_void, out.add(1) as *mut c_void, out.add(2) as *mut c_void]);
+    let [x, y, z] = out;
+    sscanf(&s, c"%f %f %f", &mut [ScanArg::Float(x), ScanArg::Float(y), ScanArg::Float(z)]);
     present
 }
 
 //
 // fields are needed for spawning from the entity string
 //
-pub type fieldtype_t = c_int;
-pub const F_INT: fieldtype_t = 0;
-pub const F_FLOAT: fieldtype_t = 1;
-/// string on disk, pointer in memory, TAG_LEVEL
-pub const F_LSTRING: fieldtype_t = 2;
-pub const F_VECTOR: fieldtype_t = 4;
-pub const F_ANGLEHACK: fieldtype_t = 5;
-pub const F_IGNORE: fieldtype_t = 9;
+/// How a field of gentity_t is set from the string: the C's fieldtype_t
+/// with the field's FOFS as a function giving the field.
+#[derive(Copy, Clone)]
+pub enum fieldtype_t {
+    F_INT(fn(&mut gentity_t) -> &mut c_int),
+    F_FLOAT(fn(&mut gentity_t) -> &mut f32),
+    /// string on disk, pointer in memory, TAG_LEVEL
+    F_LSTRING(fn(&mut gentity_t) -> &mut Option<&'static CStr>),
+    F_VECTOR(fn(&mut gentity_t) -> &mut vec3_t),
+    F_ANGLEHACK(fn(&mut gentity_t) -> &mut vec3_t),
+    F_IGNORE,
+}
+use fieldtype_t::*;
 
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct field_t {
-    pub name: *mut c_char,
-    pub ofs: c_int,
+    pub name: &'static CStr,
     pub type_: fieldtype_t,
-    pub flags: c_int,
-}
-
-// SAFETY (field_t, spawn_t): the tables are immutable and their pointers
-// are string literals.
-unsafe impl Sync for field_t {}
-unsafe impl Sync for spawn_t {}
-
-/// FOFS(x): the offset of a gentity_t field
-macro_rules! FOFS {
-    ($($f:tt)+) => {
-        core::mem::offset_of!(gentity_t, $($f)+) as c_int
-    };
 }
 
 macro_rules! field {
-    ($name:literal, $ofs:expr, $type:expr) => {
-        field_t { name: c!($name) as *mut c_char, ofs: $ofs, type_: $type, flags: 0 }
+    ($name:literal, $type:expr) => {
+        field_t { name: $name, type_: $type }
     };
 }
 
-pub static fields: [field_t; 21] = [
-    field!("classname", FOFS!(classname), F_LSTRING),
-    field!("origin", FOFS!(s.origin), F_VECTOR),
-    field!("model", FOFS!(model), F_LSTRING),
-    field!("model2", FOFS!(model2), F_LSTRING),
-    field!("spawnflags", FOFS!(spawnflags), F_INT),
-    field!("speed", FOFS!(speed), F_FLOAT),
-    field!("target", FOFS!(target), F_LSTRING),
-    field!("targetname", FOFS!(targetname), F_LSTRING),
-    field!("message", FOFS!(message), F_LSTRING),
-    field!("team", FOFS!(team), F_LSTRING),
-    field!("wait", FOFS!(wait), F_FLOAT),
-    field!("random", FOFS!(random), F_FLOAT),
-    field!("count", FOFS!(count), F_INT),
-    field!("health", FOFS!(health), F_INT),
-    field!("light", 0, F_IGNORE),
-    field!("dmg", FOFS!(damage), F_INT),
-    field!("angles", FOFS!(s.angles), F_VECTOR),
-    field!("angle", FOFS!(s.angles), F_ANGLEHACK),
-    field!("targetShaderName", FOFS!(targetShaderName), F_LSTRING),
-    field!("targetShaderNewName", FOFS!(targetShaderNewName), F_LSTRING),
-    field_t { name: null_mut(), ofs: 0, type_: 0, flags: 0 },
+pub static fields: [field_t; 20] = [
+    field!(c"classname", F_LSTRING(|e| &mut e.classname)),
+    field!(c"origin", F_VECTOR(|e| &mut e.s.origin)),
+    field!(c"model", F_LSTRING(|e| &mut e.model)),
+    field!(c"model2", F_LSTRING(|e| &mut e.model2)),
+    field!(c"spawnflags", F_INT(|e| &mut e.spawnflags)),
+    field!(c"speed", F_FLOAT(|e| &mut e.speed)),
+    field!(c"target", F_LSTRING(|e| &mut e.target)),
+    field!(c"targetname", F_LSTRING(|e| &mut e.targetname)),
+    field!(c"message", F_LSTRING(|e| &mut e.message)),
+    field!(c"team", F_LSTRING(|e| &mut e.team)),
+    field!(c"wait", F_FLOAT(|e| &mut e.wait)),
+    field!(c"random", F_FLOAT(|e| &mut e.random)),
+    field!(c"count", F_INT(|e| &mut e.count)),
+    field!(c"health", F_INT(|e| &mut e.health)),
+    field!(c"light", F_IGNORE),
+    field!(c"dmg", F_INT(|e| &mut e.damage)),
+    field!(c"angles", F_VECTOR(|e| &mut e.s.angles)),
+    field!(c"angle", F_ANGLEHACK(|e| &mut e.s.angles)),
+    field!(c"targetShaderName", F_LSTRING(|e| &mut e.targetShaderName)),
+    field!(c"targetShaderNewName", F_LSTRING(|e| &mut e.targetShaderNewName)),
 ];
 
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct spawn_t {
-    pub name: *mut c_char,
-    pub spawn: Option<unsafe fn(ent: *mut gentity_t, g: &mut Game)>,
+    pub name: &'static CStr,
+    pub spawn: fn(ent: EntNum, g: &mut Game),
 }
 
-pub unsafe fn SP_item_botroam(_ent: *mut gentity_t, _g: &mut Game) {}
+pub fn SP_item_botroam(_ent: EntNum, _g: &mut Game) {}
 
 macro_rules! spawn {
     ($name:literal, $f:expr) => {
-        spawn_t { name: c!($name) as *mut c_char, spawn: Some($f) }
+        spawn_t { name: $name, spawn: $f }
     };
 }
 
-#[cfg(not(missionpack))]
-const NUM_SPAWNS: usize = 49;
-#[cfg(missionpack)]
-const NUM_SPAWNS: usize = 52;
-
-pub static spawns: [spawn_t; NUM_SPAWNS] = [
+pub static spawns: &[spawn_t] = &[
     // info entities don't do anything at all, but provide positional
     // information for things controlled by other processes
-    spawn!("info_player_start", SP_info_player_start),
-    spawn!("info_player_deathmatch", SP_info_player_deathmatch),
-    spawn!("info_player_intermission", SP_info_player_intermission),
-    spawn!("info_null", SP_info_null),
-    spawn!("info_notnull", SP_info_notnull), // use target_position instead
-    spawn!("info_camp", SP_info_camp),
-    spawn!("func_plat", SP_func_plat),
-    spawn!("func_button", SP_func_button),
-    spawn!("func_door", SP_func_door),
-    spawn!("func_static", SP_func_static),
-    spawn!("func_rotating", SP_func_rotating),
-    spawn!("func_bobbing", SP_func_bobbing),
-    spawn!("func_pendulum", SP_func_pendulum),
-    spawn!("func_train", SP_func_train),
-    spawn!("func_group", SP_info_null),
-    spawn!("func_timer", SP_func_timer), // rename trigger_timer?
+    spawn!(c"info_player_start", SP_info_player_start),
+    spawn!(c"info_player_deathmatch", SP_info_player_deathmatch),
+    spawn!(c"info_player_intermission", SP_info_player_intermission),
+    spawn!(c"info_null", SP_info_null),
+    spawn!(c"info_notnull", SP_info_notnull), // use target_position instead
+    spawn!(c"info_camp", SP_info_camp),
+    spawn!(c"func_plat", SP_func_plat),
+    spawn!(c"func_button", SP_func_button),
+    spawn!(c"func_door", SP_func_door),
+    spawn!(c"func_static", SP_func_static),
+    spawn!(c"func_rotating", SP_func_rotating),
+    spawn!(c"func_bobbing", SP_func_bobbing),
+    spawn!(c"func_pendulum", SP_func_pendulum),
+    spawn!(c"func_train", SP_func_train),
+    spawn!(c"func_group", SP_info_null),
+    spawn!(c"func_timer", SP_func_timer), // rename trigger_timer?
     // Triggers are brush objects that cause an effect when contacted
     // by a living player, usually involving firing targets.
     // While almost everything could be done with
     // a single trigger class and different targets, triggered effects
     // could not be client side predicted (push and teleport).
-    spawn!("trigger_always", SP_trigger_always),
-    spawn!("trigger_multiple", SP_trigger_multiple),
-    spawn!("trigger_push", SP_trigger_push),
-    spawn!("trigger_teleport", SP_trigger_teleport),
-    spawn!("trigger_hurt", SP_trigger_hurt),
+    spawn!(c"trigger_always", SP_trigger_always),
+    spawn!(c"trigger_multiple", SP_trigger_multiple),
+    spawn!(c"trigger_push", SP_trigger_push),
+    spawn!(c"trigger_teleport", SP_trigger_teleport),
+    spawn!(c"trigger_hurt", SP_trigger_hurt),
     // targets perform no action by themselves, but must be triggered
     // by another entity
-    spawn!("target_give", SP_target_give),
-    spawn!("target_remove_powerups", SP_target_remove_powerups),
-    spawn!("target_delay", SP_target_delay),
-    spawn!("target_speaker", SP_target_speaker),
-    spawn!("target_print", SP_target_print),
-    spawn!("target_laser", SP_target_laser),
-    spawn!("target_score", SP_target_score),
-    spawn!("target_teleporter", SP_target_teleporter),
-    spawn!("target_relay", SP_target_relay),
-    spawn!("target_kill", SP_target_kill),
-    spawn!("target_position", SP_target_position),
-    spawn!("target_location", SP_target_location),
-    spawn!("target_push", SP_target_push),
-    spawn!("light", SP_light),
-    spawn!("path_corner", SP_path_corner),
-    spawn!("misc_teleporter_dest", SP_misc_teleporter_dest),
-    spawn!("misc_model", SP_misc_model),
-    spawn!("misc_portal_surface", SP_misc_portal_surface),
-    spawn!("misc_portal_camera", SP_misc_portal_camera),
-    spawn!("shooter_rocket", SP_shooter_rocket),
-    spawn!("shooter_grenade", SP_shooter_grenade),
-    spawn!("shooter_plasma", SP_shooter_plasma),
-    spawn!("team_CTF_redplayer", SP_team_CTF_redplayer),
-    spawn!("team_CTF_blueplayer", SP_team_CTF_blueplayer),
-    spawn!("team_CTF_redspawn", SP_team_CTF_redspawn),
-    spawn!("team_CTF_bluespawn", SP_team_CTF_bluespawn),
+    spawn!(c"target_give", SP_target_give),
+    spawn!(c"target_remove_powerups", SP_target_remove_powerups),
+    spawn!(c"target_delay", SP_target_delay),
+    spawn!(c"target_speaker", SP_target_speaker),
+    spawn!(c"target_print", SP_target_print),
+    spawn!(c"target_laser", SP_target_laser),
+    spawn!(c"target_score", SP_target_score),
+    spawn!(c"target_teleporter", SP_target_teleporter),
+    spawn!(c"target_relay", SP_target_relay),
+    spawn!(c"target_kill", SP_target_kill),
+    spawn!(c"target_position", SP_target_position),
+    spawn!(c"target_location", SP_target_location),
+    spawn!(c"target_push", SP_target_push),
+    spawn!(c"light", SP_light),
+    spawn!(c"path_corner", SP_path_corner),
+    spawn!(c"misc_teleporter_dest", SP_misc_teleporter_dest),
+    spawn!(c"misc_model", SP_misc_model),
+    spawn!(c"misc_portal_surface", SP_misc_portal_surface),
+    spawn!(c"misc_portal_camera", SP_misc_portal_camera),
+    spawn!(c"shooter_rocket", SP_shooter_rocket),
+    spawn!(c"shooter_grenade", SP_shooter_grenade),
+    spawn!(c"shooter_plasma", SP_shooter_plasma),
+    spawn!(c"team_CTF_redplayer", SP_team_CTF_redplayer),
+    spawn!(c"team_CTF_blueplayer", SP_team_CTF_blueplayer),
+    spawn!(c"team_CTF_redspawn", SP_team_CTF_redspawn),
+    spawn!(c"team_CTF_bluespawn", SP_team_CTF_bluespawn),
     #[cfg(missionpack)]
-    spawn!("team_redobelisk", SP_team_redobelisk),
+    spawn!(c"team_redobelisk", SP_team_redobelisk),
     #[cfg(missionpack)]
-    spawn!("team_blueobelisk", SP_team_blueobelisk),
+    spawn!(c"team_blueobelisk", SP_team_blueobelisk),
     #[cfg(missionpack)]
-    spawn!("team_neutralobelisk", SP_team_neutralobelisk),
-    spawn!("item_botroam", SP_item_botroam),
-    spawn_t { name: null_mut(), spawn: None },
+    spawn!(c"team_neutralobelisk", SP_team_neutralobelisk),
+    spawn!(c"item_botroam", SP_item_botroam),
 ];
 
 /*
@@ -226,35 +212,32 @@ Finds the spawn function for the entity and calls it,
 returning qfalse if not found
 ===============
 */
-pub unsafe fn G_CallSpawn(ent: *mut gentity_t, g: &mut Game) -> qboolean {
-    if (*ent).classname.is_null() {
-        g_printf!(c!("G_CallSpawn: NULL classname\n"));
+pub fn G_CallSpawn(ent: EntNum, g: &mut Game) -> qboolean {
+    let Some(classname) = g.ents[ent].classname else {
+        g_printf!(c"G_CallSpawn: NULL classname\n");
         return qfalse;
-    }
+    };
 
     // check item spawn functions
-    let mut item = bg_itemlist.as_ptr().add(1);
-    while !(*item).classname.is_null() {
-        if strcmp((*item).classname, (*ent).classname) == 0 {
+    for (item, it) in bg_itemlist.iter().enumerate().skip(1) {
+        let Some(item_classname) = it.classname else {
+            break;
+        };
+        if item_classname == classname {
             G_SpawnItem(ent, item, g);
             return qtrue;
         }
-        item = item.add(1);
     }
 
     // check normal spawn functions
-    let mut s = addr_of!(spawns) as *mut spawn_t;
-    while !(*s).name.is_null() {
-        if strcmp((*s).name, (*ent).classname) == 0 {
+    for s in spawns {
+        if s.name == classname {
             // found it
-            if let Some(spawn) = (*s).spawn {
-                spawn(ent, g);
-            }
+            (s.spawn)(ent, g);
             return qtrue;
         }
-        s = s.add(1);
     }
-    g_printf!(c!("%s doesn't have a spawn function\n"), (*ent).classname);
+    g_printf!(c"%s doesn't have a spawn function\n", classname);
     qfalse
 }
 
@@ -266,32 +249,32 @@ Builds a copy of the string, translating \n to real linefeeds
 so message texts can be multi-line
 =============
 */
-pub unsafe fn G_NewString(string: *const c_char, g: &mut Game) -> *mut c_char {
-    let l: c_int = (strlen(string) + 1) as c_int;
+pub fn G_NewString(string: &CStr, g: &mut Game) -> &'static CStr {
+    let bytes = string.to_bytes();
+    let l: c_int = (bytes.len() + 1) as c_int;
 
-    let newb = G_Alloc(l, g) as *mut c_char;
+    G_Alloc(l, g);
 
-    let mut new_p = newb;
+    let mut newb: Vec<u8> = Vec::with_capacity(bytes.len());
 
     // turn \n into a real linefeed
-    let mut i: c_int = 0;
-    while i < l {
-        if *string.add(i as usize) == b'\\' as c_char && i < l - 1 {
+    let mut i: usize = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
             i += 1;
-            if *string.add(i as usize) == b'n' as c_char {
-                *new_p = b'\n' as c_char;
+            if bytes.get(i) == Some(&b'n') {
+                newb.push(b'\n');
             } else {
-                *new_p = b'\\' as c_char;
+                // (a backslash ending the string ends the copy: see the module doc)
+                newb.push(b'\\');
             }
-            new_p = new_p.add(1);
         } else {
-            *new_p = *string.add(i as usize);
-            new_p = new_p.add(1);
+            newb.push(bytes[i]);
         }
         i += 1;
     }
 
-    newb
+    g_mem::intern(&CString::new(newb).unwrap_or_default())
 }
 
 /*
@@ -302,65 +285,42 @@ Takes a key/value pair and sets the binary values
 in a gentity
 ===============
 */
-pub unsafe fn G_ParseField(key: *const c_char, value: *const c_char, ent: *mut gentity_t, g: &mut Game) {
+pub fn G_ParseField(key: &CStr, value: &CStr, ent: EntNum, g: &mut Game) {
     // the C leaves vec uninitialised (see the module doc)
     let mut vec: vec3_t = [0.0; 3];
 
-    let mut f = addr_of!(fields) as *mut field_t;
-    while !(*f).name.is_null() {
-        if Q_stricmp((*f).name, key) == 0 {
+    for f in &fields {
+        if Q_stricmp(f.name, key) == 0 {
             // found it
-            let b = (ent as *mut u8).offset((*f).ofs as isize);
-
-            match (*f).type_ {
-                F_LSTRING => {
-                    *(b as *mut *mut c_char) = G_NewString(value, g);
+            match f.type_ {
+                F_LSTRING(field) => {
+                    let s = G_NewString(value, g);
+                    *field(&mut g.ents[ent]) = Some(s);
                 }
-                F_VECTOR => {
-                    sscanf(
-                        value,
-                        c!("%f %f %f"),
-                        &[
-                            &mut vec[0] as *mut _ as *mut c_void,
-                            &mut vec[1] as *mut _ as *mut c_void,
-                            &mut vec[2] as *mut _ as *mut c_void,
-                        ],
-                    );
-                    *(b as *mut f32) = vec[0];
-                    *(b as *mut f32).add(1) = vec[1];
-                    *(b as *mut f32).add(2) = vec[2];
+                F_VECTOR(field) => {
+                    let [x, y, z] = &mut vec;
+                    sscanf(value, c"%f %f %f", &mut [ScanArg::Float(x), ScanArg::Float(y), ScanArg::Float(z)]);
+                    *field(&mut g.ents[ent]) = vec;
                 }
-                F_INT => {
-                    *(b as *mut c_int) = atoi(value);
+                F_INT(field) => {
+                    *field(&mut g.ents[ent]) = atoi(value);
                 }
-                F_FLOAT => {
-                    *(b as *mut f32) = atof(value);
+                F_FLOAT(field) => {
+                    *field(&mut g.ents[ent]) = atof(value);
                 }
-                F_ANGLEHACK => {
+                F_ANGLEHACK(field) => {
                     let v: f32 = atof(value);
-                    *(b as *mut f32) = 0.0;
-                    *(b as *mut f32).add(1) = v;
-                    *(b as *mut f32).add(2) = 0.0;
+                    *field(&mut g.ents[ent]) = [0.0, v, 0.0];
                 }
-                _ => {}
+                F_IGNORE => {}
             }
             return;
         }
-        f = f.add(1);
     }
 }
 
-static gametypeNames: [&[u8]; 9] = [
-    b"ffa\0",
-    b"tournament\0",
-    b"single\0",
-    b"team\0",
-    b"ctf\0",
-    b"oneflag\0",
-    b"obelisk\0",
-    b"harvester\0",
-    b"teamtournament\0",
-];
+static gametypeNames: [&CStr; 9] =
+    [c"ffa", c"tournament", c"single", c"team", c"ctf", c"oneflag", c"obelisk", c"harvester", c"teamtournament"];
 
 /*
 ===================
@@ -370,22 +330,24 @@ Spawn an entity and fill in all of the level fields from
 level.spawnVars[], then call the class specfic spawn function
 ===================
 */
-pub unsafe fn G_SpawnGEntityFromSpawnVars(g: &mut Game) {
+pub fn G_SpawnGEntityFromSpawnVars(g: &mut Game) {
     let mut i: c_int;
-    let mut value: *mut c_char = null_mut();
+    let mut value = CString::default();
 
     // get the next free entity
     let ent = G_Spawn(g);
 
     i = 0;
     while i < g.level.numSpawnVars {
-        G_ParseField(g.level.spawnVars[i as usize][0], g.level.spawnVars[i as usize][1], ent, g);
+        let key = spawn_str(g, g.level.spawnVars[i as usize][0]).to_owned();
+        let val = spawn_str(g, g.level.spawnVars[i as usize][1]).to_owned();
+        G_ParseField(&key, &val, ent, g);
         i += 1;
     }
 
     // check for "notsingle" flag
     if g.cv.g_gametype.integer == GT_SINGLE_PLAYER as c_int {
-        G_SpawnInt(c!("notsingle"), c!("0"), &mut i, g);
+        G_SpawnInt(c"notsingle", c"0", &mut i, g);
         if i != 0 {
             G_FreeEntity(ent, g);
             return;
@@ -393,13 +355,13 @@ pub unsafe fn G_SpawnGEntityFromSpawnVars(g: &mut Game) {
     }
     // check for "notteam" flag (GT_FFA, GT_TOURNAMENT, GT_SINGLE_PLAYER)
     if g.cv.g_gametype.integer >= GT_TEAM as c_int {
-        G_SpawnInt(c!("notteam"), c!("0"), &mut i, g);
+        G_SpawnInt(c"notteam", c"0", &mut i, g);
         if i != 0 {
             G_FreeEntity(ent, g);
             return;
         }
     } else {
-        G_SpawnInt(c!("notfree"), c!("0"), &mut i, g);
+        G_SpawnInt(c"notfree", c"0", &mut i, g);
         if i != 0 {
             G_FreeEntity(ent, g);
             return;
@@ -408,7 +370,7 @@ pub unsafe fn G_SpawnGEntityFromSpawnVars(g: &mut Game) {
 
     #[cfg(missionpack)]
     {
-        G_SpawnInt(c!("notta"), c!("0"), &mut i, g);
+        G_SpawnInt(c"notta", c"0", &mut i, g);
         if i != 0 {
             G_FreeEntity(ent, g);
             return;
@@ -416,19 +378,21 @@ pub unsafe fn G_SpawnGEntityFromSpawnVars(g: &mut Game) {
     }
     #[cfg(not(missionpack))]
     {
-        G_SpawnInt(c!("notq3a"), c!("0"), &mut i, g);
+        G_SpawnInt(c"notq3a", c"0", &mut i, g);
         if i != 0 {
             G_FreeEntity(ent, g);
             return;
         }
     }
 
-    if G_SpawnString(c!("gametype"), null(), &mut value, g) != 0 {
+    if G_SpawnString(c"gametype", c"", &mut value, g) != 0 {
         if g.cv.g_gametype.integer >= GT_FFA as c_int && g.cv.g_gametype.integer < GT_MAX_GAME_TYPE as c_int {
-            let gametypeName = gametypeNames[g.cv.g_gametype.integer as usize].as_ptr() as *const c_char;
+            let gametypeName = gametypeNames[g.cv.g_gametype.integer as usize].to_bytes();
 
-            let s = strstr(value, gametypeName);
-            if s.is_null() {
+            // strstr(value, gametypeName)
+            let found =
+                gametypeName.is_empty() || value.to_bytes().windows(gametypeName.len()).any(|w| w == gametypeName);
+            if !found {
                 G_FreeEntity(ent, g);
                 return;
             }
@@ -436,8 +400,8 @@ pub unsafe fn G_SpawnGEntityFromSpawnVars(g: &mut Game) {
     }
 
     // move editor origin to pos
-    VectorCopy((*ent).s.origin.as_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
-    VectorCopy((*ent).s.origin.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
+    g.ents[ent].s.pos.trBase = g.ents[ent].s.origin;
+    g.ents[ent].r.currentOrigin = g.ents[ent].s.origin;
 
     // if we didn't get a classname, don't bother spawning anything
     if G_CallSpawn(ent, g) == 0 {
@@ -450,14 +414,18 @@ pub unsafe fn G_SpawnGEntityFromSpawnVars(g: &mut Game) {
 G_AddSpawnVarToken
 ====================
 */
-pub unsafe fn G_AddSpawnVarToken(string: *const c_char, g: &mut Game) -> *mut c_char {
-    let l: c_int = strlen(string) as c_int;
+/// The string's offset in level.spawnVarChars
+pub fn G_AddSpawnVarToken(string: &CStr, g: &mut Game) -> usize {
+    let l: c_int = string.to_bytes().len() as c_int;
     if g.level.numSpawnVarChars + l + 1 > MAX_SPAWN_VARS_CHARS {
-        g_error!(c!("G_AddSpawnVarToken: MAX_SPAWN_CHARS"));
+        g_error!(c"G_AddSpawnVarToken: MAX_SPAWN_CHARS");
+        return 0;
     }
 
-    let dest = (addr_of_mut!(g.level.spawnVarChars) as *mut c_char).add(g.level.numSpawnVarChars as usize);
-    memcpy(dest as *mut c_void, string as *const c_void, (l + 1) as usize);
+    let dest = g.level.numSpawnVarChars as usize;
+    for (k, b) in string.to_bytes_with_nul().iter().enumerate() {
+        g.level.spawnVarChars[dest + k] = *b as c_char;
+    }
 
     g.level.numSpawnVarChars += l + 1;
 
@@ -474,7 +442,7 @@ level's entity strings into level.spawnVars[]
 This does not actually spawn an entity.
 ====================
 */
-pub unsafe fn G_ParseSpawnVars(g: &mut Game) -> qboolean {
+pub fn G_ParseSpawnVars(g: &mut Game) -> qboolean {
     let mut keyname = [0 as c_char; MAX_TOKEN_CHARS as usize];
     let mut com_token = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
@@ -487,14 +455,14 @@ pub unsafe fn G_ParseSpawnVars(g: &mut Game) -> qboolean {
         return qfalse;
     }
     if com_token[0] != b'{' as c_char {
-        g_error!(c!("G_ParseSpawnVars: found %s when expecting {"), com_token.as_ptr());
+        g_error!(c"G_ParseSpawnVars: found %s when expecting {", cstr(&com_token));
     }
 
     // go through all the key / value pairs
     loop {
         // parse key
         if !trap_GetEntityToken(&mut keyname) {
-            g_error!(c!("G_ParseSpawnVars: EOF without closing brace"));
+            g_error!(c"G_ParseSpawnVars: EOF without closing brace");
         }
 
         if keyname[0] == b'}' as c_char {
@@ -503,18 +471,18 @@ pub unsafe fn G_ParseSpawnVars(g: &mut Game) -> qboolean {
 
         // parse value
         if !trap_GetEntityToken(&mut com_token) {
-            g_error!(c!("G_ParseSpawnVars: EOF without closing brace"));
+            g_error!(c"G_ParseSpawnVars: EOF without closing brace");
         }
 
         if com_token[0] == b'}' as c_char {
-            g_error!(c!("G_ParseSpawnVars: closing brace without data"));
+            g_error!(c"G_ParseSpawnVars: closing brace without data");
         }
         if g.level.numSpawnVars == MAX_SPAWN_VARS {
-            g_error!(c!("G_ParseSpawnVars: MAX_SPAWN_VARS"));
+            g_error!(c"G_ParseSpawnVars: MAX_SPAWN_VARS");
         }
         let n = g.level.numSpawnVars as usize;
-        g.level.spawnVars[n][0] = G_AddSpawnVarToken(keyname.as_ptr(), g);
-        g.level.spawnVars[n][1] = G_AddSpawnVarToken(com_token.as_ptr(), g);
+        g.level.spawnVars[n][0] = G_AddSpawnVarToken(cstr(&keyname), g);
+        g.level.spawnVars[n][1] = G_AddSpawnVarToken(cstr(&com_token), g);
         g.level.numSpawnVars += 1;
     }
 
@@ -528,39 +496,39 @@ Every map should have exactly one worldspawn.
 "gravity"	800 is default gravity
 "message"	Text to print during connection process
 */
-pub unsafe fn SP_worldspawn(g: &mut Game) {
-    let mut s: *mut c_char = null_mut();
+pub fn SP_worldspawn(g: &mut Game) {
+    let mut s = CString::default();
 
-    G_SpawnString(c!("classname"), c!(""), &mut s, g);
-    if Q_stricmp(s, c!("worldspawn")) != 0 {
-        g_error!(c!("SP_worldspawn: The first entity isn't 'worldspawn'"));
+    G_SpawnString(c"classname", c"", &mut s, g);
+    if Q_stricmp(&s, c"worldspawn") != 0 {
+        g_error!(c"SP_worldspawn: The first entity isn't 'worldspawn'");
     }
 
     // make some data visible to connecting client
-    trap_SetConfigstring(CS_GAME_VERSION as c_int, cs(GAME_VERSION.as_ptr() as *const c_char));
+    trap_SetConfigstring(CS_GAME_VERSION as c_int, CStr::from_bytes_until_nul(GAME_VERSION).unwrap_or(c""));
 
-    trap_SetConfigstring(CS_LEVEL_START_TIME as c_int, cs(va!(c!("%i"), g.level.startTime)));
+    trap_SetConfigstring(CS_LEVEL_START_TIME as c_int, va!(c"%i", g.level.startTime).as_c_str());
 
-    G_SpawnString(c!("music"), c!(""), &mut s, g);
-    trap_SetConfigstring(CS_MUSIC as c_int, cs(s));
+    G_SpawnString(c"music", c"", &mut s, g);
+    trap_SetConfigstring(CS_MUSIC as c_int, s.as_c_str());
 
-    G_SpawnString(c!("message"), c!(""), &mut s, g);
-    trap_SetConfigstring(CS_MESSAGE as c_int, cs(s)); // map specific message
+    G_SpawnString(c"message", c"", &mut s, g);
+    trap_SetConfigstring(CS_MESSAGE as c_int, s.as_c_str()); // map specific message
 
-    trap_SetConfigstring(CS_MOTD as c_int, cs(g.cv.g_motd.string.as_ptr())); // message of the day
+    trap_SetConfigstring(CS_MOTD as c_int, cstr(&g.cv.g_motd.string)); // message of the day
 
-    G_SpawnString(c!("gravity"), c!("800"), &mut s, g);
-    trap_Cvar_Set(c"g_gravity", cs(s));
+    G_SpawnString(c"gravity", c"800", &mut s, g);
+    trap_Cvar_Set(c"g_gravity", &s);
 
-    G_SpawnString(c!("enableDust"), c!("0"), &mut s, g);
-    trap_Cvar_Set(c"g_enableDust", cs(s));
+    G_SpawnString(c"enableDust", c"0", &mut s, g);
+    trap_Cvar_Set(c"g_enableDust", &s);
 
-    G_SpawnString(c!("enableBreath"), c!("0"), &mut s, g);
-    trap_Cvar_Set(c"g_enableBreath", cs(s));
+    G_SpawnString(c"enableBreath", c"0", &mut s, g);
+    trap_Cvar_Set(c"g_enableBreath", &s);
 
-    let world = g_entities().add(ENTITYNUM_WORLD as usize);
-    (*world).s.number = ENTITYNUM_WORLD;
-    (*world).classname = c!("worldspawn") as *mut c_char;
+    let world = ENTITYNUM_WORLD as usize;
+    g.ents[world].s.number = ENTITYNUM_WORLD;
+    g.ents[world].classname = Some(c"worldspawn");
 
     // see if we want a warmup time
     trap_SetConfigstring(CS_WARMUP as c_int, c"");
@@ -570,8 +538,8 @@ pub unsafe fn SP_worldspawn(g: &mut Game) {
     } else if g.cv.g_doWarmup.integer != 0 {
         // Turn it on
         g.level.warmupTime = -1;
-        trap_SetConfigstring(CS_WARMUP as c_int, cs(va!(c!("%i"), g.level.warmupTime)));
-        g_logprintf!(g, c!("Warmup:\n"));
+        trap_SetConfigstring(CS_WARMUP as c_int, va!(c"%i", g.level.warmupTime).as_c_str());
+        g_logprintf!(g, c"Warmup:\n");
     }
 }
 
@@ -582,7 +550,7 @@ G_SpawnEntitiesFromString
 Parses textual entity definitions out of an entstring and spawns gentities.
 ==============
 */
-pub unsafe fn G_SpawnEntitiesFromString(g: &mut Game) {
+pub fn G_SpawnEntitiesFromString(g: &mut Game) {
     // allow calls to G_Spawn*()
     g.level.spawning = qtrue;
     g.level.numSpawnVars = 0;
@@ -591,7 +559,7 @@ pub unsafe fn G_SpawnEntitiesFromString(g: &mut Game) {
     // has a "spawn" function to perform any global setup
     // needed by a level (setting configstrings or cvars, etc)
     if G_ParseSpawnVars(g) == 0 {
-        g_error!(c!("SpawnEntities: no entities"));
+        g_error!(c"SpawnEntities: no entities");
     }
     SP_worldspawn(g);
 
