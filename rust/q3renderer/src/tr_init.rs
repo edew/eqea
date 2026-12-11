@@ -104,18 +104,12 @@ pub(crate) static r_railWidth: CvarCell = CvarCell::new();
 pub(crate) static r_railCoreWidth: CvarCell = CvarCell::new();
 pub(crate) static r_railSegmentLength: CvarCell = CvarCell::new();
 pub(crate) static r_ignoreFastPath: CvarCell = CvarCell::new();
-pub(crate) static r_verbose: CvarCell = CvarCell::new();
-pub(crate) static r_ignore: CvarCell = CvarCell::new();
-pub(crate) static r_displayRefresh: CvarCell = CvarCell::new();
 pub(crate) static r_detailTextures: CvarCell = CvarCell::new();
 pub(crate) static r_znear: CvarCell = CvarCell::new();
 pub(crate) static r_skipBackEnd: CvarCell = CvarCell::new();
-pub(crate) static r_ignorehwgamma: CvarCell = CvarCell::new();
 pub(crate) static r_measureOverdraw: CvarCell = CvarCell::new();
-pub(crate) static r_inGameVideo: CvarCell = CvarCell::new();
 pub(crate) static r_fastsky: CvarCell = CvarCell::new();
 pub(crate) static r_dynamiclight: CvarCell = CvarCell::new();
-pub(crate) static r_dlightBacks: CvarCell = CvarCell::new();
 pub(crate) static r_lodbias: CvarCell = CvarCell::new();
 pub(crate) static r_lodscale: CvarCell = CvarCell::new();
 pub(crate) static r_norefresh: CvarCell = CvarCell::new();
@@ -132,16 +126,11 @@ pub(crate) static r_nocurves: CvarCell = CvarCell::new();
 pub static r_allowExtensions: CvarCell = CvarCell::new();
 #[no_mangle]
 pub static r_ext_compressed_textures: CvarCell = CvarCell::new();
-pub(crate) static r_ext_gamma_control: CvarCell = CvarCell::new();
 #[no_mangle]
 pub static r_ext_multitexture: CvarCell = CvarCell::new();
 #[no_mangle]
 pub static r_ext_texture_env_add: CvarCell = CvarCell::new();
-pub(crate) static r_ignoreGLErrors: CvarCell = CvarCell::new();
 #[no_mangle]
-pub(crate) static r_stencilbits: CvarCell = CvarCell::new();
-pub(crate) static r_depthbits: CvarCell = CvarCell::new();
-pub(crate) static r_colorbits: CvarCell = CvarCell::new();
 pub(crate) static r_texturebits: CvarCell = CvarCell::new();
 #[no_mangle]
 pub static r_glDriver: CvarCell = CvarCell::new();
@@ -188,7 +177,6 @@ pub(crate) static r_directedScale: CvarCell = CvarCell::new();
 pub(crate) static r_debugLight: CvarCell = CvarCell::new();
 pub(crate) static r_debugSort: CvarCell = CvarCell::new();
 pub(crate) static r_printShaders: CvarCell = CvarCell::new();
-pub(crate) static r_saveFontData: CvarCell = CvarCell::new();
 pub(crate) static r_maxpolys: CvarCell = CvarCell::new();
 pub(crate) static r_maxpolyverts: CvarCell = CvarCell::new();
 
@@ -244,8 +232,6 @@ unsafe fn InitOpenGL(r: &mut Renderer) {
     //		- r_fullscreen
     //		- r_glDriver
     //		- r_mode
-    //		- r_(color|depth|stencil)bits
-    //		- r_ignorehwgamma
     //		- r_gamma
     //
 
@@ -868,7 +854,9 @@ pub(crate) unsafe fn R_Register() {
     r_glDriver.set(cvar_get(cs!("r_glDriver"), cs!("vulkan"), CVAR_ARCHIVE | CVAR_LATCH));
     r_allowExtensions.set(cvar_get(cs!("r_allowExtensions"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
     r_ext_compressed_textures.set(cvar_get(cs!("r_ext_compressed_textures"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
-    r_ext_gamma_control.set(cvar_get(cs!("r_ext_gamma_control"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
+    // the cvars registered and never read below are the ones the UI or the
+    // paks' configs set: the pixel format is fixed and gamma is q3vk's
+    cvar_get(cs!("r_ext_gamma_control"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH);
     r_ext_multitexture.set(cvar_get(cs!("r_ext_multitexture"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
     // __linux__: broken on linux
     r_ext_texture_env_add.set(cvar_get(cs!("r_ext_texture_env_add"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
@@ -879,14 +867,14 @@ pub(crate) unsafe fn R_Register() {
     AssertCvarRange(r_picmip.get(), 0.0, 16.0, qtrue);
     r_detailTextures.set(cvar_get(cs!("r_detailtextures"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
     r_texturebits.set(cvar_get(cs!("r_texturebits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
-    r_colorbits.set(cvar_get(cs!("r_colorbits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
+    cvar_get(cs!("r_colorbits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
     // no stereo (glConfig.stereoEnabled): registered for the configs that set it, unused
     cvar_get(cs!("r_stereo"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
     // __linux__
-    r_stencilbits.set(cvar_get(cs!("r_stencilbits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
-    r_depthbits.set(cvar_get(cs!("r_depthbits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
+    cvar_get(cs!("r_stencilbits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
+    cvar_get(cs!("r_depthbits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
     r_overBrightBits.set(cvar_get(cs!("r_overBrightBits"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
-    r_ignorehwgamma.set(cvar_get(cs!("r_ignorehwgamma"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
+    cvar_get(cs!("r_ignorehwgamma"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
     r_mode.set(cvar_get(cs!("r_mode"), cs!("3"), CVAR_ARCHIVE | CVAR_LATCH));
     r_fullscreen.set(cvar_get(cs!("r_fullscreen"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
     r_customwidth.set(cvar_get(cs!("r_customwidth"), cs!("1600"), CVAR_ARCHIVE | CVAR_LATCH));
@@ -903,8 +891,6 @@ pub(crate) unsafe fn R_Register() {
     //
     // temporary latched variables that can only change over a restart
     //
-    r_displayRefresh.set(cvar_get(cs!("r_displayRefresh"), cs!("0"), CVAR_LATCH));
-    AssertCvarRange(r_displayRefresh.get(), 0.0, 200.0, qtrue);
     r_fullbright.set(cvar_get(cs!("r_fullbright"), cs!("0"), CVAR_LATCH | CVAR_CHEAT));
     r_mapOverBrightBits.set(cvar_get(cs!("r_mapOverBrightBits"), cs!("2"), CVAR_LATCH));
     r_intensity.set(cvar_get(cs!("r_intensity"), cs!("1"), CVAR_LATCH));
@@ -917,11 +903,11 @@ pub(crate) unsafe fn R_Register() {
     r_lodbias.set(cvar_get(cs!("r_lodbias"), cs!("0"), CVAR_ARCHIVE));
     r_znear.set(cvar_get(cs!("r_znear"), cs!("4"), CVAR_CHEAT));
     AssertCvarRange(r_znear.get(), 0.001f32, 200.0, qtrue);
-    r_ignoreGLErrors.set(cvar_get(cs!("r_ignoreGLErrors"), cs!("1"), CVAR_ARCHIVE));
+    cvar_get(cs!("r_ignoreGLErrors"), cs!("1"), CVAR_ARCHIVE);
     r_fastsky.set(cvar_get(cs!("r_fastsky"), cs!("0"), CVAR_ARCHIVE));
-    r_inGameVideo.set(cvar_get(cs!("r_inGameVideo"), cs!("1"), CVAR_ARCHIVE));
+    cvar_get(cs!("r_inGameVideo"), cs!("1"), CVAR_ARCHIVE);
     r_dynamiclight.set(cvar_get(cs!("r_dynamiclight"), cs!("1"), CVAR_ARCHIVE));
-    r_dlightBacks.set(cvar_get(cs!("r_dlightBacks"), cs!("1"), CVAR_ARCHIVE));
+    cvar_get(cs!("r_dlightBacks"), cs!("1"), CVAR_ARCHIVE);
     r_finish.set(cvar_get(cs!("r_finish"), cs!("0"), CVAR_ARCHIVE));
     r_textureMode.set(cvar_get(cs!("r_textureMode"), cs!("GL_LINEAR_MIPMAP_NEAREST"), CVAR_ARCHIVE));
     r_swapInterval.set(cvar_get(cs!("r_swapInterval"), cs!("0"), CVAR_ARCHIVE));
@@ -944,26 +930,22 @@ pub(crate) unsafe fn R_Register() {
     r_debugLight.set(cvar_get(cs!("r_debuglight"), cs!("0"), CVAR_TEMP));
     r_debugSort.set(cvar_get(cs!("r_debugSort"), cs!("0"), CVAR_CHEAT));
     r_printShaders.set(cvar_get(cs!("r_printShaders"), cs!("0"), 0));
-    r_saveFontData.set(cvar_get(cs!("r_saveFontData"), cs!("0"), 0));
 
     r_nocurves.set(cvar_get(cs!("r_nocurves"), cs!("0"), CVAR_CHEAT));
     r_drawworld.set(cvar_get(cs!("r_drawworld"), cs!("1"), CVAR_CHEAT));
     r_lightmap.set(cvar_get(cs!("r_lightmap"), cs!("0"), 0));
     r_portalOnly.set(cvar_get(cs!("r_portalOnly"), cs!("0"), CVAR_CHEAT));
 
-    cvar_get(cs!("r_showSmp"), cs!("0"), CVAR_CHEAT); // unused, as r_smp
     r_skipBackEnd.set(cvar_get(cs!("r_skipBackEnd"), cs!("0"), CVAR_CHEAT));
 
     r_measureOverdraw.set(cvar_get(cs!("r_measureOverdraw"), cs!("0"), CVAR_CHEAT));
     r_lodscale.set(cvar_get(cs!("r_lodscale"), cs!("5"), CVAR_CHEAT));
     r_norefresh.set(cvar_get(cs!("r_norefresh"), cs!("0"), CVAR_CHEAT));
     r_drawentities.set(cvar_get(cs!("r_drawentities"), cs!("1"), CVAR_CHEAT));
-    r_ignore.set(cvar_get(cs!("r_ignore"), cs!("1"), CVAR_CHEAT));
     r_nocull.set(cvar_get(cs!("r_nocull"), cs!("0"), CVAR_CHEAT));
     r_novis.set(cvar_get(cs!("r_novis"), cs!("0"), CVAR_CHEAT));
     r_showcluster.set(cvar_get(cs!("r_showcluster"), cs!("0"), CVAR_CHEAT));
     r_speeds.set(cvar_get(cs!("r_speeds"), cs!("0"), CVAR_CHEAT));
-    r_verbose.set(cvar_get(cs!("r_verbose"), cs!("0"), CVAR_CHEAT));
     r_debugSurface.set(cvar_get(cs!("r_debugSurface"), cs!("0"), CVAR_CHEAT));
     r_nobind.set(cvar_get(cs!("r_nobind"), cs!("0"), CVAR_CHEAT));
     r_showtris.set(cvar_get(cs!("r_showtris"), cs!("0"), CVAR_CHEAT));
