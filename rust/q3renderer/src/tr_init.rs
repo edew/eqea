@@ -142,9 +142,7 @@ pub(crate) static r_ignoreGLErrors: CvarCell = CvarCell::new();
 pub(crate) static r_stencilbits: CvarCell = CvarCell::new();
 pub(crate) static r_depthbits: CvarCell = CvarCell::new();
 pub(crate) static r_colorbits: CvarCell = CvarCell::new();
-pub(crate) static r_stereo: CvarCell = CvarCell::new();
 pub(crate) static r_texturebits: CvarCell = CvarCell::new();
-pub(crate) static r_drawBuffer: CvarCell = CvarCell::new();
 #[no_mangle]
 pub static r_glDriver: CvarCell = CvarCell::new();
 pub(crate) static r_lightmap: CvarCell = CvarCell::new();
@@ -882,7 +880,8 @@ pub(crate) unsafe fn R_Register() {
     r_detailTextures.set(cvar_get(cs!("r_detailtextures"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
     r_texturebits.set(cvar_get(cs!("r_texturebits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
     r_colorbits.set(cvar_get(cs!("r_colorbits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
-    r_stereo.set(cvar_get(cs!("r_stereo"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
+    // no stereo (glConfig.stereoEnabled): registered for the configs that set it, unused
+    cvar_get(cs!("r_stereo"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
     // __linux__
     r_stencilbits.set(cvar_get(cs!("r_stencilbits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
     r_depthbits.set(cvar_get(cs!("r_depthbits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
@@ -973,7 +972,6 @@ pub(crate) unsafe fn R_Register() {
     r_clear.set(cvar_get(cs!("r_clear"), cs!("0"), CVAR_CHEAT));
     r_offsetFactor.set(cvar_get(cs!("r_offsetfactor"), cs!("-1"), CVAR_CHEAT));
     r_offsetUnits.set(cvar_get(cs!("r_offsetunits"), cs!("-2"), CVAR_CHEAT));
-    r_drawBuffer.set(cvar_get(cs!("r_drawBuffer"), cs!("GL_BACK"), CVAR_CHEAT));
     r_lockpvs.set(cvar_get(cs!("r_lockpvs"), cs!("0"), CVAR_CHEAT));
     r_noportals.set(cvar_get(cs!("r_noportals"), cs!("0"), CVAR_CHEAT));
     r_shadows.set(cvar_get(cs!("cg_shadows"), cs!("1"), 0));

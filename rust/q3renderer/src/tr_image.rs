@@ -1392,15 +1392,9 @@ pub unsafe fn R_SetColorMappings(r: &mut Renderer) {
         r.tr.overbrightBits = 0;
     }
 
-    // allow 2 overbright bits in 24 bit, but only 1 in 16 bit
-    if glConfig!().colorBits > 16 {
-        if r.tr.overbrightBits > 2 {
-            r.tr.overbrightBits = 2;
-        }
-    } else {
-        if r.tr.overbrightBits > 1 {
-            r.tr.overbrightBits = 1;
-        }
+    // allow 2 overbright bits (the frame is always 24 bit)
+    if r.tr.overbrightBits > 2 {
+        r.tr.overbrightBits = 2;
     }
     if r.tr.overbrightBits < 0 {
         r.tr.overbrightBits = 0;

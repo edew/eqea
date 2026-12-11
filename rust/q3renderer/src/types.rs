@@ -26,17 +26,14 @@ pub use q3types::{
     PATH_SEP, PLANE_NON_AXIAL, PLANE_X, PLANE_Y, PLANE_Z, RDF_HYPERSPACE, RDF_NOWORLDMODEL, REF_API_VERSION,
     RF_DEPTHHACK, RF_FIRST_PERSON, RF_LIGHTING_ORIGIN, RF_NOSHADOW, RF_SHADOW_PLANE, RF_THIRD_PERSON, RF_WRAP_FRAMES,
     RT_BEAM, RT_LIGHTNING, RT_MAX_REF_ENTITY_TYPE, RT_MODEL, RT_PORTALSURFACE, RT_RAIL_CORE, RT_RAIL_RINGS, RT_SPRITE,
-    SHADER_MAX_INDEXES, SHADER_MAX_VERTEXES, SIDE_BACK, SIDE_FRONT, SIDE_ON, STEREO_CENTER, STEREO_LEFT, STEREO_RIGHT,
-    SURF_ALPHASHADOW, SURF_DUST, SURF_FLESH, SURF_HINT, SURF_LADDER, SURF_LIGHTFILTER, SURF_METALSTEPS, SURF_NODAMAGE,
-    SURF_NODLIGHT, SURF_NODRAW, SURF_NOIMPACT, SURF_NOLIGHTMAP, SURF_NOMARKS, SURF_NONSOLID, SURF_NOSTEPS,
-    SURF_POINTLIGHT, SURF_SKY, SURF_SLICK, TC_NONE, TC_S3TC,
+    SHADER_MAX_INDEXES, SHADER_MAX_VERTEXES, SIDE_BACK, SIDE_FRONT, SIDE_ON, SURF_ALPHASHADOW, SURF_DUST, SURF_FLESH,
+    SURF_HINT, SURF_LADDER, SURF_LIGHTFILTER, SURF_METALSTEPS, SURF_NODAMAGE, SURF_NODLIGHT, SURF_NODRAW,
+    SURF_NOIMPACT, SURF_NOLIGHTMAP, SURF_NOMARKS, SURF_NONSOLID, SURF_NOSTEPS, SURF_POINTLIGHT, SURF_SKY, SURF_SLICK,
+    TC_NONE, TC_S3TC,
 };
 
-pub const GL_TRIANGLES: u32 = 4;
-pub const GL_LINE: u32 = 6913;
 pub const GL_FRONT: u32 = 1028;
 pub const GL_BACK: u32 = 1029;
-pub const GL_POLYGON_OFFSET_FILL: u32 = 32823;
 pub const GL_LESS: u32 = 513;
 pub const GL_EQUAL: u32 = 514;
 pub const GL_LEQUAL: u32 = 515;
@@ -45,7 +42,6 @@ pub const GL_NOTEQUAL: u32 = 517;
 pub const GL_GEQUAL: u32 = 518;
 pub const GL_ALWAYS: u32 = 519;
 pub const GL_FRONT_AND_BACK: u32 = 1032;
-pub const GL_CLIP_PLANE0: u32 = 12288;
 pub const GL_ADD: u32 = 260;
 pub const GL_ZERO: u32 = 0;
 pub const GL_ONE: u32 = 1;
@@ -64,16 +60,9 @@ pub const GL_KEEP: u32 = 7680;
 pub const GL_REPLACE: u32 = 7681;
 pub const GL_INCR: u32 = 7682;
 pub const GL_DECR: u32 = 7683;
-pub const GL_BACK_LEFT: u32 = 1026;
-pub const GL_BACK_RIGHT: u32 = 1027;
 pub const GL_RGB: u32 = 6407;
 pub const GL_RGBA: u32 = 6408;
 pub const GL_MAX_TEXTURE_SIZE: u32 = 3379;
-pub const GL_SCISSOR_TEST: u32 = 3089;
-pub const GL_TEXTURE_2D: u32 = 3553;
-pub const GL_TEXTURE_WRAP_S: u32 = 10242;
-pub const GL_TEXTURE_MAG_FILTER: u32 = 10240;
-pub const GL_TEXTURE_MIN_FILTER: u32 = 10241;
 pub const GL_NEAREST_MIPMAP_NEAREST: u32 = 9984;
 pub const GL_NEAREST_MIPMAP_LINEAR: u32 = 9986;
 pub const GL_LINEAR_MIPMAP_NEAREST: u32 = 9985;
@@ -658,8 +647,6 @@ pub const SF_POLY: surfaceType_t = 5;
 pub const SF_MD3: surfaceType_t = 6;
 pub const SF_FLARE: surfaceType_t = 8;
 pub const SF_ENTITY: surfaceType_t = 9;
-pub const SF_DISPLAY_LIST: surfaceType_t = 10;
-pub const SF_NUM_SURFACE_TYPES: surfaceType_t = 11;
 pub type surfaceType_t = ::std::ffi::c_uint;
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -1124,7 +1111,6 @@ pub struct setColorCommand_t {
 #[derive(Default, Copy, Clone)]
 pub struct drawBufferCommand_t {
     pub commandId: ::std::ffi::c_int,
-    pub buffer: ::std::ffi::c_int,
 }
 #[repr(C)]
 #[derive(Default, Copy, Clone)]

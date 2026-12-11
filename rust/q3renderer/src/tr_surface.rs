@@ -922,8 +922,8 @@ pub(crate) unsafe fn RB_SurfaceFlare(_surf: *mut srfFlare_t) {}
 pub(crate) unsafe fn RB_SurfaceSkip(_surf: *mut c_void) {}
 
 /// The C's `rb_surfaceTable[ *surface ]( surface )`: the surface's
-/// tesselator by its type (SF_DISPLAY_LIST: no loader makes one, and
-/// RB_SurfaceDisplayList's glCallList was never reached in id's C either).
+/// tesselator by its type (no loader makes id's SF_DISPLAY_LIST, so it
+/// is gone).
 pub(crate) unsafe fn rb_surface(r: &mut Renderer, surface: *mut surfaceType_t) {
     match *surface {
         SF_SKIP => RB_SurfaceSkip(surface as *mut c_void),

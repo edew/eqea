@@ -16,7 +16,7 @@
 use crate::draw::{draw_prim, gl, set_color, vertex, Prim, IDENTITY};
 use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_State};
-use crate::tr_init::{glConfig, r_shadows};
+use crate::tr_init::r_shadows;
 use crate::tr_main::Renderer;
 
 /// tr_shadows.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
@@ -110,10 +110,6 @@ pub(crate) unsafe fn RB_ShadowTessEnd(r: &mut Renderer) {
         return;
     }
 
-    if glConfig!().stencilBits < 4 {
-        return;
-    }
-
     VectorCopy(&(*r.backEnd.currentEntity).lightDir, &mut lightDir);
 
     // project vertexes away from light direction
@@ -191,9 +187,6 @@ pub(crate) unsafe fn RB_ShadowTessEnd(r: &mut Renderer) {
 /// shadows from different body parts would overlap and double darken.
 pub(crate) unsafe fn RB_ShadowFinish(r: &mut Renderer) {
     if r_shadows.get().integer() != 2 {
-        return;
-    }
-    if glConfig!().stencilBits < 4 {
         return;
     }
     let g = gl();

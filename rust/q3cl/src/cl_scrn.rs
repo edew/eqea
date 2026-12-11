@@ -504,8 +504,6 @@ pub unsafe fn SCR_Init() -> ComResult<()> {
 /*
 ==================
 SCR_DrawScreenField
-
-This will be called twice if rendering in stereo mode
 ==================
 */
 pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) -> ComResult<()> {
@@ -608,13 +606,8 @@ pub unsafe fn SCR_UpdateScreen() -> ComResult<()> {
     }
     client!().scrRecursive = 1;
 
-    // if running in stereo, we need to draw the frame twice
-    if client!().cls.glconfig.stereoEnabled != 0 {
-        SCR_DrawScreenField(STEREO_LEFT)?;
-        SCR_DrawScreenField(STEREO_RIGHT)?;
-    } else {
-        SCR_DrawScreenField(STEREO_CENTER)?;
-    }
+    // the renderer never sets glconfig.stereoEnabled
+    SCR_DrawScreenField(STEREO_CENTER)?;
 
     if com_speeds.get().integer() != 0 {
         (client!().re.EndFrame.unwrap())(time_frontend.as_ptr(), time_backend.as_ptr());

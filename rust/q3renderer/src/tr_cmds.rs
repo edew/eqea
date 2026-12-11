@@ -13,13 +13,12 @@ use crate::shared::*;
 use crate::tr_backend::RB_ExecuteRenderCommands;
 use crate::tr_image::{GL_TextureMode, R_SetColorMappings, R_SumOfUsedImages};
 use crate::tr_init::{
-    glConfig, glState, r_drawBuffer, r_gamma, r_measureOverdraw, r_shadows, r_skipBackEnd, r_speeds, r_textureMode,
+    glConfig, glState, r_gamma, r_measureOverdraw, r_shadows, r_skipBackEnd, r_speeds, r_textureMode,
 };
 use crate::tr_main::Renderer;
 
 use crate::tr_scene::R_ToggleSmpFrame;
 use crate::tr_shader::R_GetShaderByHandle;
-use q3shared::q_shared::Q_stricmp;
 
 /*
 =====================
@@ -250,11 +249,10 @@ pub(crate) unsafe fn RE_StretchPic(
 ====================
 RE_BeginFrame
 
-If running in stereo, RE_BeginFrame will be called twice
-for each RE_EndFrame
+stereoFrame is always STEREO_CENTER: glConfig.stereoEnabled is never set
 ====================
 */
-pub(crate) unsafe fn RE_BeginFrame(r: &mut Renderer, stereoFrame: stereoFrame_t) {
+pub(crate) unsafe fn RE_BeginFrame(r: &mut Renderer, _stereoFrame: stereoFrame_t) {
     if r.tr.registered == 0 {
         return;
     }
@@ -267,15 +265,7 @@ pub(crate) unsafe fn RE_BeginFrame(r: &mut Renderer, stereoFrame: stereoFrame_t)
     // do overdraw measurement
     //
     if r_measureOverdraw.get().integer() != 0 {
-        if glConfig!().stencilBits < 4 {
-            ri_printf!(
-                PRINT_ALL,
-                "Warning: not enough stencil bits to measure overdraw: %d\n",
-                glConfig!().stencilBits
-            );
-            ri!(Cvar_Set(cs!("r_measureOverdraw"), cs!("0")));
-            r_measureOverdraw.get().set_modified(false);
-        } else if r_shadows.get().integer() == 2 {
+        if r_shadows.get().integer() == 2 {
             ri_printf!(PRINT_ALL, "Warning: stencil shadows and overdraw measurement are mutually exclusive\n");
             ri!(Cvar_Set(cs!("r_measureOverdraw"), cs!("0")));
             r_measureOverdraw.get().set_modified(false);
@@ -324,25 +314,6 @@ pub(crate) unsafe fn RE_BeginFrame(r: &mut Renderer, stereoFrame: stereoFrame_t)
         return;
     }
     (*cmd).commandId = RC_DRAW_BUFFER as c_int;
-
-    if glConfig!().stereoEnabled != 0 {
-        if stereoFrame == STEREO_LEFT {
-            (*cmd).buffer = GL_BACK_LEFT as c_int;
-        } else if stereoFrame == STEREO_RIGHT {
-            (*cmd).buffer = GL_BACK_RIGHT as c_int;
-        } else {
-            ri_error!(ERR_FATAL, "RE_BeginFrame: Stereo is enabled, but stereoFrame was %i", stereoFrame);
-        }
-    } else {
-        if stereoFrame != STEREO_CENTER {
-            ri_error!(ERR_FATAL, "RE_BeginFrame: Stereo is disabled, but stereoFrame was %i", stereoFrame);
-        }
-        if Q_stricmp(r_drawBuffer.get().string_ptr(), cs!("GL_FRONT")) == 0 {
-            (*cmd).buffer = GL_FRONT as c_int;
-        } else {
-            (*cmd).buffer = GL_BACK as c_int;
-        }
-    }
 }
 
 /*
