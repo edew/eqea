@@ -33,15 +33,7 @@ pub struct poly_s {
     pub numVerts: ::core::ffi::c_int,
     pub verts: *mut polyVert_t,
 }
-impl Default for poly_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(poly_s);
 pub type poly_t = poly_s;
 pub const RT_MODEL: refEntityType_t = 0;
 pub const RT_POLY: refEntityType_t = 1;
@@ -77,15 +69,7 @@ pub struct refEntity_t {
     pub radius: f32,
     pub rotation: f32,
 }
-impl Default for refEntity_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(refEntity_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct refdef_t {
@@ -139,12 +123,4 @@ pub struct glconfig_t {
     pub stereoEnabled: qboolean,
     pub smpActive: qboolean,
 }
-impl Default for glconfig_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(glconfig_t);

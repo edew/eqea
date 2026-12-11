@@ -27,15 +27,7 @@ pub struct cNode_t {
     pub plane: *mut cplane_t,
     pub children: [::core::ffi::c_int; 2usize],
 }
-impl Default for cNode_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(cNode_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct cLeaf_t {
@@ -61,15 +53,7 @@ pub struct cbrushside_t {
     pub surfaceFlags: ::core::ffi::c_int,
     pub shaderNum: ::core::ffi::c_int,
 }
-impl Default for cbrushside_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(cbrushside_t);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct cbrush_t {
@@ -80,15 +64,7 @@ pub struct cbrush_t {
     pub sides: *mut cbrushside_t,
     pub checkcount: ::core::ffi::c_int,
 }
-impl Default for cbrush_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(cbrush_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct cArea_t {
@@ -103,15 +79,7 @@ pub struct sphere_t {
     pub halfheight: f32,
     pub offset: vec3_t,
 }
-impl Default for sphere_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(sphere_t);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct traceWork_t {
@@ -128,15 +96,7 @@ pub struct traceWork_t {
     pub trace: trace_t,
     pub sphere: sphere_t,
 }
-impl Default for traceWork_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(traceWork_t);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct leafList_s {
@@ -149,15 +109,7 @@ pub struct leafList_s {
     pub storeLeafs:
         ::core::option::Option<unsafe extern "C-unwind" fn(ll: *mut leafList_s, nodenum: ::core::ffi::c_int)>,
 }
-impl Default for leafList_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(leafList_s);
 pub type leafList_t = leafList_s;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
@@ -174,15 +126,7 @@ pub struct facet_t {
     pub borderInward: [::core::ffi::c_int; 26usize],
     pub borderNoAdjust: [qboolean; 26usize],
 }
-impl Default for facet_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(facet_t);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct cGrid_t {
@@ -192,12 +136,4 @@ pub struct cGrid_t {
     pub wrapHeight: qboolean,
     pub points: [[vec3_t; 129usize]; 129usize],
 }
-impl Default for cGrid_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(cGrid_t);

@@ -72,12 +72,4 @@ pub struct vmSymbol_s {
     pub profileCount: ::core::ffi::c_int,
     pub symName: [::core::ffi::c_char; 1usize],
 }
-impl Default for vmSymbol_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(vmSymbol_s);

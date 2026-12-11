@@ -72,15 +72,7 @@ pub struct client_s {
     pub gotCP: qboolean,
     pub netchan: netchan_t,
 }
-impl Default for client_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(client_s);
 pub type client_t = client_s;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -92,12 +84,4 @@ pub struct challenge_t {
     pub firstTime: ::core::ffi::c_int,
     pub connected: qboolean,
 }
-impl Default for challenge_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(challenge_t);

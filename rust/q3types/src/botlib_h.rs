@@ -191,15 +191,7 @@ pub struct bsp_trace_s {
     pub contents: ::core::ffi::c_int,
     pub ent: ::core::ffi::c_int,
 }
-impl Default for bsp_trace_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(bsp_trace_s);
 pub type bsp_trace_t = bsp_trace_s;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
@@ -240,15 +232,7 @@ pub struct aas_trace_s {
     pub area: ::core::ffi::c_int,
     pub planenum: ::core::ffi::c_int,
 }
-impl Default for aas_trace_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(aas_trace_s);
 pub type aas_trace_t = aas_trace_s;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
@@ -303,15 +287,7 @@ pub struct aas_clientmove_s {
     pub time: f32,
     pub frames: ::core::ffi::c_int,
 }
-impl Default for aas_clientmove_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(aas_clientmove_s);
 pub type aas_clientmove_t = aas_clientmove_s;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
@@ -345,15 +321,7 @@ pub struct bot_consolemessage_s {
     pub prev: *mut bot_consolemessage_s,
     pub next: *mut bot_consolemessage_s,
 }
-impl Default for bot_consolemessage_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(bot_consolemessage_s);
 pub type bot_consolemessage_t = bot_consolemessage_s;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
@@ -370,15 +338,7 @@ pub struct bot_match_s {
     pub subtype: ::core::ffi::c_int,
     pub variables: [bot_matchvariable_t; 8usize],
 }
-impl Default for bot_match_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(bot_match_s);
 pub type bot_match_t = bot_match_s;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
@@ -447,15 +407,7 @@ pub struct projectileinfo_s {
     pub bouncefric: f32,
     pub bouncestop: f32,
 }
-impl Default for projectileinfo_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(projectileinfo_s);
 pub type projectileinfo_t = projectileinfo_s;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -485,13 +437,5 @@ pub struct weaponinfo_s {
     pub spindown: f32,
     pub proj: projectileinfo_t,
 }
-impl Default for weaponinfo_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(weaponinfo_s);
 pub type weaponinfo_t = weaponinfo_s;

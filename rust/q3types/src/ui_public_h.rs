@@ -20,15 +20,7 @@ pub struct uiClientState_t {
     pub updateInfoString: [::core::ffi::c_char; 1024usize],
     pub messageString: [::core::ffi::c_char; 1024usize],
 }
-impl Default for uiClientState_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(uiClientState_t);
 pub const UI_ERROR: uiImport_t = 0;
 pub const UI_PRINT: uiImport_t = 1;
 pub const UI_MILLISECONDS: uiImport_t = 2;

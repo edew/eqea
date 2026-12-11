@@ -20,15 +20,7 @@ pub struct qkey_t {
     pub repeats: ::core::ffi::c_int,
     pub binding: *mut ::core::ffi::c_char,
 }
-impl Default for qkey_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(qkey_t);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct clSnapshot_t {
@@ -45,15 +37,7 @@ pub struct clSnapshot_t {
     pub parseEntitiesNum: ::core::ffi::c_int,
     pub serverCommandNum: ::core::ffi::c_int,
 }
-impl Default for clSnapshot_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(clSnapshot_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct outPacket_t {
@@ -90,15 +74,7 @@ pub struct clientActive_t {
     pub entityBaselines: [entityState_t; 1024usize],
     pub parseEntities: [entityState_t; 2048usize],
 }
-impl Default for clientActive_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(clientActive_t);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct clientConnection_t {
@@ -138,15 +114,7 @@ pub struct clientConnection_t {
     pub timeDemoBaseTime: ::core::ffi::c_int,
     pub netchan: netchan_t,
 }
-impl Default for clientConnection_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(clientConnection_t);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ping_t {
@@ -155,15 +123,7 @@ pub struct ping_t {
     pub time: ::core::ffi::c_int,
     pub info: [::core::ffi::c_char; 1024usize],
 }
-impl Default for ping_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(ping_t);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct serverInfo_t {
@@ -181,15 +141,7 @@ pub struct serverInfo_t {
     pub visible: qboolean,
     pub punkbuster: ::core::ffi::c_int,
 }
-impl Default for serverInfo_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(serverInfo_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct serverAddress_t {
@@ -232,15 +184,7 @@ pub struct clientStatic_t {
     pub whiteShader: qhandle_t,
     pub consoleShader: qhandle_t,
 }
-impl Default for clientStatic_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(clientStatic_t);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct kbutton_t {
@@ -250,15 +194,7 @@ pub struct kbutton_t {
     pub active: qboolean,
     pub wasPressed: qboolean,
 }
-impl Default for kbutton_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(kbutton_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct portable_samplepair_t {
@@ -275,15 +211,7 @@ pub struct dma_t {
     pub speed: ::core::ffi::c_int,
     pub buffer: *mut byte,
 }
-impl Default for dma_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(dma_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct wavinfo_t {

@@ -20,15 +20,7 @@ pub struct snapshot_t {
     pub numServerCommands: ::core::ffi::c_int,
     pub serverCommandSequence: ::core::ffi::c_int,
 }
-impl Default for snapshot_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(snapshot_t);
 pub const CGAME_EVENT_NONE: ::core::ffi::c_uint = 0;
 pub const CGAME_EVENT_TEAMMENU: ::core::ffi::c_uint = 1;
 pub const CGAME_EVENT_SCOREBOARD: ::core::ffi::c_uint = 2;

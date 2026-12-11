@@ -60,15 +60,7 @@ pub struct md3Tag_s {
     pub origin: vec3_t,
     pub axis: [vec3_t; 3usize],
 }
-impl Default for md3Tag_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(md3Tag_s);
 pub type md3Tag_t = md3Tag_s;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -86,30 +78,14 @@ pub struct md3Surface_t {
     pub ofsXyzNormals: ::core::ffi::c_int,
     pub ofsEnd: ::core::ffi::c_int,
 }
-impl Default for md3Surface_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(md3Surface_t);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct md3Shader_t {
     pub name: [::core::ffi::c_char; 64usize],
     pub shaderIndex: ::core::ffi::c_int,
 }
-impl Default for md3Shader_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(md3Shader_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct md3Triangle_t {
@@ -142,15 +118,7 @@ pub struct md3Header_t {
     pub ofsSurfaces: ::core::ffi::c_int,
     pub ofsEnd: ::core::ffi::c_int,
 }
-impl Default for md3Header_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(md3Header_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct lump_t {
@@ -181,15 +149,7 @@ pub struct dshader_t {
     pub surfaceFlags: ::core::ffi::c_int,
     pub contentFlags: ::core::ffi::c_int,
 }
-impl Default for dshader_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(dshader_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct dplane_t {
@@ -236,15 +196,7 @@ pub struct dfog_t {
     pub brushNum: ::core::ffi::c_int,
     pub visibleSide: ::core::ffi::c_int,
 }
-impl Default for dfog_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(dfog_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct drawVert_t {

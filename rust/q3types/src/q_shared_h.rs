@@ -159,15 +159,7 @@ pub union floatint_t {
     pub i: ::core::ffi::c_int,
     pub ui: ::core::ffi::c_uint,
 }
-impl Default for floatint_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(floatint_t);
 pub type byte = ::core::ffi::c_uchar;
 pub const qfalse: qboolean = 0;
 pub const qtrue: qboolean = 1;
@@ -207,15 +199,7 @@ pub struct pc_token_s {
     pub floatvalue: f32,
     pub string: [::core::ffi::c_char; 1024usize],
 }
-impl Default for pc_token_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(pc_token_s);
 pub type pc_token_t = pc_token_s;
 pub const FS_READ: fsMode_t = 0;
 pub const FS_WRITE: fsMode_t = 1;
@@ -241,15 +225,7 @@ pub struct cvar_s {
     pub next: *mut cvar_s,
     pub hashNext: *mut cvar_s,
 }
-impl Default for cvar_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(cvar_s);
 pub type cvar_t = cvar_s;
 pub type cvarHandle_t = ::core::ffi::c_int;
 #[repr(C)]
@@ -261,15 +237,7 @@ pub struct vmCvar_t {
     pub integer: ::core::ffi::c_int,
     pub string: [::core::ffi::c_char; 256usize],
 }
-impl Default for vmCvar_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(vmCvar_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct cplane_s {
@@ -292,15 +260,7 @@ pub struct trace_t {
     pub contents: ::core::ffi::c_int,
     pub entityNum: ::core::ffi::c_int,
 }
-impl Default for trace_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(trace_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct markFragment_t {
@@ -329,15 +289,7 @@ pub struct gameState_t {
     pub stringData: [::core::ffi::c_char; 16000usize],
     pub dataCount: ::core::ffi::c_int,
 }
-impl Default for gameState_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(gameState_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct playerState_s {
@@ -416,15 +368,7 @@ pub struct trajectory_t {
     pub trBase: vec3_t,
     pub trDelta: vec3_t,
 }
-impl Default for trajectory_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(trajectory_t);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct entityState_s {
@@ -457,15 +401,7 @@ pub struct entityState_s {
     pub torsoAnim: ::core::ffi::c_int,
     pub generic1: ::core::ffi::c_int,
 }
-impl Default for entityState_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(entityState_s);
 pub type entityState_t = entityState_s;
 pub const CA_UNINITIALIZED: connstate_t = 0;
 pub const CA_DISCONNECTED: connstate_t = 1;
@@ -502,15 +438,7 @@ pub struct fontInfo_t {
     pub glyphScale: f32,
     pub name: [::core::ffi::c_char; 64usize],
 }
-impl Default for fontInfo_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(fontInfo_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct qtime_s {

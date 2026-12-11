@@ -32,30 +32,14 @@ pub struct entityShared_t {
     pub currentAngles: vec3_t,
     pub ownerNum: ::core::ffi::c_int,
 }
-impl Default for entityShared_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(entityShared_t);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct sharedEntity_t {
     pub s: entityState_t,
     pub r: entityShared_t,
 }
-impl Default for sharedEntity_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(sharedEntity_t);
 pub const G_PRINT: gameImport_t = 0;
 pub const G_ERROR: gameImport_t = 1;
 pub const G_MILLISECONDS: gameImport_t = 2;

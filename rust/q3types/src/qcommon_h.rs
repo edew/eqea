@@ -47,15 +47,7 @@ pub struct msg_t {
     pub readcount: ::core::ffi::c_int,
     pub bit: ::core::ffi::c_int,
 }
-impl Default for msg_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(msg_t);
 pub const NA_BOT: netadrtype_t = 0;
 pub const NA_BAD: netadrtype_t = 1;
 pub const NA_LOOPBACK: netadrtype_t = 2;
@@ -75,15 +67,7 @@ pub struct netadr_t {
     pub ipx: [byte; 10usize],
     pub port: ::core::ffi::c_ushort,
 }
-impl Default for netadr_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(netadr_t);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct netchan_t {
@@ -101,15 +85,7 @@ pub struct netchan_t {
     pub unsentLength: ::core::ffi::c_int,
     pub unsentBuffer: [byte; 16384usize],
 }
-impl Default for netchan_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(netchan_t);
 pub const svc_bad: svc_ops_e = 0;
 pub const svc_nop: svc_ops_e = 1;
 pub const svc_gamestate: svc_ops_e = 2;
@@ -155,15 +131,7 @@ pub struct field_t {
     pub widthInChars: ::core::ffi::c_int,
     pub buffer: [::core::ffi::c_char; 256usize],
 }
-impl Default for field_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(field_t);
 pub const TAG_FREE: memtag_t = 0;
 pub const TAG_GENERAL: memtag_t = 1;
 pub const TAG_BOTLIB: memtag_t = 2;
@@ -197,12 +165,4 @@ pub struct sysEvent_t {
     pub evPtrLength: ::core::ffi::c_int,
     pub evPtr: *mut ::core::ffi::c_void,
 }
-impl Default for sysEvent_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+crate::zeroed_default!(sysEvent_t);
