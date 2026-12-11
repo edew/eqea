@@ -371,7 +371,7 @@ unsafe fn R_LoadMD3(
 pub(crate) unsafe fn RE_BeginRegistration(r: &mut Renderer, glconfigOut: *mut glconfig_t) {
     R_Init(r);
 
-    *glconfigOut = glConfig;
+    *glconfigOut = glConfig!();
 
     R_SyncRenderThread(r);
 

@@ -338,7 +338,7 @@ pub(crate) unsafe fn RE_RenderScene(r: &mut Renderer, fd: *const refdef_t) {
     parms = zeroed();
     Com_Memset(addr_of_mut!(parms) as *mut c_void, 0, size_of::<viewParms_t>());
     parms.viewportX = r.tr.refdef.x;
-    parms.viewportY = glConfig.vidHeight - (r.tr.refdef.y + r.tr.refdef.height);
+    parms.viewportY = glConfig!().vidHeight - (r.tr.refdef.y + r.tr.refdef.height);
     parms.viewportWidth = r.tr.refdef.width;
     parms.viewportHeight = r.tr.refdef.height;
     parms.isPortal = qfalse;

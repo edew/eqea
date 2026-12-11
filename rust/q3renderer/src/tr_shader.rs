@@ -1555,7 +1555,7 @@ unsafe fn CollapseMultitexture(r: &mut Renderer) -> qboolean {
     }
 
     // GL_ADD is a separate extension
-    if collapse[i].multitextureEnv == GL_ADD as c_int && glConfig.textureEnvAddAvailable == 0 {
+    if collapse[i].multitextureEnv == GL_ADD as c_int && glConfig!().textureEnvAddAvailable == 0 {
         return qfalse;
     }
 

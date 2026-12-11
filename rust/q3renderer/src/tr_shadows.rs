@@ -110,7 +110,7 @@ pub(crate) unsafe fn RB_ShadowTessEnd(r: &mut Renderer) {
         return;
     }
 
-    if glConfig.stencilBits < 4 {
+    if glConfig!().stencilBits < 4 {
         return;
     }
 
@@ -193,7 +193,7 @@ pub(crate) unsafe fn RB_ShadowFinish(r: &mut Renderer) {
     if r_shadows.get().integer() != 2 {
         return;
     }
-    if glConfig.stencilBits < 4 {
+    if glConfig!().stencilBits < 4 {
         return;
     }
     let g = gl();

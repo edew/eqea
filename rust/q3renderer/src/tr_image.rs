@@ -146,12 +146,12 @@ pub(crate) const modes: [textureMode_t; 6] = [
 /// The texture bound on the selected unit: the one glTexImage2D and
 /// glTexParameter change in the C
 pub(crate) unsafe fn bound_texture() -> GLuint {
-    glState.gl.units[glState.currenttmu as usize].bound
+    glState!().gl.units[glState!().currenttmu as usize].bound
 }
 
 /// glBindTexture on the selected unit
 pub(crate) unsafe fn bind_texture(texnum: GLuint) {
-    glState.gl.units[glState.currenttmu as usize].bound = texnum;
+    glState!().gl.units[glState!().currenttmu as usize].bound = texnum;
 }
 
 /// glTexParameter's GL_TEXTURE_MIN_FILTER and GL_TEXTURE_MAG_FILTER, for
@@ -672,7 +672,7 @@ unsafe fn Upload32(
     // scale both axis down equally so we don't have to
     // deal with a half mip resampling
     //
-    while scaled_width > glConfig.maxTextureSize || scaled_height > glConfig.maxTextureSize {
+    while scaled_width > glConfig!().maxTextureSize || scaled_height > glConfig!().maxTextureSize {
         scaled_width >>= 1;
         scaled_height >>= 1;
     }
@@ -715,7 +715,7 @@ unsafe fn Upload32(
         }
         // select proper internal format
         if samples == 3 {
-            if glConfig.textureCompression == TC_S3TC {
+            if glConfig!().textureCompression == TC_S3TC {
                 internalFormat = GL_RGB4_S3TC;
             } else if r_texturebits.get().integer() == 16 {
                 internalFormat = GL_RGB5;
@@ -1388,12 +1388,12 @@ pub unsafe fn R_SetColorMappings(r: &mut Renderer) {
     r.tr.overbrightBits = r_overBrightBits.get().integer();
 
     // never overbright in windowed mode
-    if glConfig.isFullscreen == 0 {
+    if glConfig!().isFullscreen == 0 {
         r.tr.overbrightBits = 0;
     }
 
     // allow 2 overbright bits in 24 bit, but only 1 in 16 bit
-    if glConfig.colorBits > 16 {
+    if glConfig!().colorBits > 16 {
         if r.tr.overbrightBits > 2 {
             r.tr.overbrightBits = 2;
         }
@@ -1484,7 +1484,7 @@ pub(crate) unsafe fn R_DeleteTextures(r: &mut Renderer) {
     while i < r.tr.numImages {
         let texnum = (*r.tr.images[i as usize]).texnum;
         q3vk::delete_texture(texnum);
-        for b in glState.gl.units.iter_mut().map(|u| &mut u.bound) {
+        for b in glState!().gl.units.iter_mut().map(|u| &mut u.bound) {
             if *b == texnum {
                 *b = 0;
             }
@@ -1495,7 +1495,7 @@ pub(crate) unsafe fn R_DeleteTextures(r: &mut Renderer) {
 
     r.tr.numImages = 0;
 
-    Com_Memset(addr_of_mut!(glState.currenttextures) as *mut c_void, 0, size_of::<[c_int; 2]>());
+    Com_Memset(addr_of_mut!(glState!().currenttextures) as *mut c_void, 0, size_of::<[c_int; 2]>());
     // (the C checks qglBindTexture, which is always there when this runs)
     if multitexture() {
         GL_SelectTexture(1);

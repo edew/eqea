@@ -97,7 +97,7 @@ unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
     if fullscreen != 0 {
         flags |= SDL_WINDOW_FULLSCREEN;
     }
-    win!().sdl_window = SDL_CreateWindow(WINDOW_TITLE.as_ptr(), glConfig.vidWidth, glConfig.vidHeight, flags);
+    win!().sdl_window = SDL_CreateWindow(WINDOW_TITLE.as_ptr(), glConfig!().vidWidth, glConfig!().vidHeight, flags);
     if win!().sdl_window.is_null() {
         ri_printf!(PRINT_ALL, c"Couldn't create a Vulkan window: %s\n".as_ptr(), SDL_GetError());
         return RSERR_INVALID_MODE;
@@ -106,10 +106,16 @@ unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
         let mut closest: SDL_DisplayMode = std::mem::zeroed();
         let display = SDL_GetDisplayForWindow(win!().sdl_window);
 
-        if SDL_GetClosestFullscreenDisplayMode(display, glConfig.vidWidth, glConfig.vidHeight, 0.0, false, &mut closest)
-        {
+        if SDL_GetClosestFullscreenDisplayMode(
+            display,
+            glConfig!().vidWidth,
+            glConfig!().vidHeight,
+            0.0,
+            false,
+            &mut closest,
+        ) {
             SDL_SetWindowFullscreenMode(win!().sdl_window, &closest);
-            glConfig.displayFrequency = q3shared::c_ftoi(closest.refresh_rate);
+            glConfig!().displayFrequency = q3shared::c_ftoi(closest.refresh_rate);
         }
     }
     SDL_SetWindowResizable(win!().sdl_window, false);
@@ -122,8 +128,8 @@ unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
         create_surface: GLW_VkCreateSurface,
         instance_extensions,
         num_instance_extensions: count,
-        width: glConfig.vidWidth,
-        height: glConfig.vidHeight,
+        width: glConfig!().vidWidth,
+        height: glConfig!().vidHeight,
         validation: r_vkValidation.get().integer(),
         swap_interval: r_swapInterval.get().integer(),
     };
@@ -136,10 +142,10 @@ unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
     win!().vk_up = qtrue;
     r_swapInterval.get().set_modified(false);
     ri_printf!(PRINT_ALL, c"Using 8/8/8 Color bits, 24 depth, 8 stencil display.\n".as_ptr());
-    glConfig.colorBits = 24;
-    glConfig.depthBits = 24;
-    glConfig.stencilBits = 8;
-    glConfig.isFullscreen = fullscreen as _;
+    glConfig!().colorBits = 24;
+    glConfig!().depthBits = 24;
+    glConfig!().stencilBits = 8;
+    glConfig!().isFullscreen = fullscreen as _;
     ri_printf!(PRINT_ALL, c"GL_RENDERER: %s\n".as_ptr(), renderer_string().as_ptr());
     RSERR_OK
 }
@@ -149,23 +155,23 @@ unsafe fn GLW_SetMode(mode: c_int, fullscreen: c_int) -> rserr_t {
     ri_printf!(PRINT_ALL, c"Initializing OpenGL display\n".as_ptr());
     ri_printf!(PRINT_ALL, c"...setting mode %d:".as_ptr(), mode);
     if R_GetModeInfo(
-        addr_of_mut!(glConfig.vidWidth),
-        addr_of_mut!(glConfig.vidHeight),
-        addr_of_mut!(glConfig.windowAspect),
+        addr_of_mut!(glConfig!().vidWidth),
+        addr_of_mut!(glConfig!().vidHeight),
+        addr_of_mut!(glConfig!().windowAspect),
         mode,
     ) == 0
     {
         ri_printf!(PRINT_ALL, c" invalid mode\n".as_ptr());
         return RSERR_INVALID_MODE;
     }
-    ri_printf!(PRINT_ALL, c" %d %d\n".as_ptr(), glConfig.vidWidth, glConfig.vidHeight);
+    ri_printf!(PRINT_ALL, c" %d %d\n".as_ptr(), glConfig!().vidWidth, glConfig!().vidHeight);
     GLW_SetModeVulkan(fullscreen)
 }
 
 unsafe fn GLW_StartDriverAndSetMode(mode: c_int, mut fullscreen: c_int) -> c_int {
-    if fullscreen != 0 && (*(ri.Cvar_Get.unwrap())(c"in_nograb".as_ptr(), c"0".as_ptr(), 0)).integer != 0 {
+    if fullscreen != 0 && (*(ri!().Cvar_Get.unwrap())(c"in_nograb".as_ptr(), c"0".as_ptr(), 0)).integer != 0 {
         ri_printf!(PRINT_ALL, c"Fullscreen not allowed with in_nograb 1\n".as_ptr());
-        (ri.Cvar_Set.unwrap())(c"r_fullscreen".as_ptr(), c"0".as_ptr());
+        (ri!().Cvar_Set.unwrap())(c"r_fullscreen".as_ptr(), c"0".as_ptr());
         r_fullscreen.get().set_modified(false);
         fullscreen = qfalse;
     }
@@ -224,7 +230,7 @@ fn has_ext(ext: &[u8], name: &str) -> bool {
 
 /// GLW_InitExtensions: the extensions linux_glimp.c used, chosen the same way.
 pub unsafe fn GLW_InitExtensions() {
-    let ext = std::ffi::CStr::from_ptr(addr_of!(glConfig.extensions_string) as *const c_char).to_bytes();
+    let ext = std::ffi::CStr::from_ptr(addr_of!(glConfig!().extensions_string) as *const c_char).to_bytes();
 
     if r_allowExtensions.get().integer() == 0 {
         ri_printf!(PRINT_ALL, c"*** IGNORING OPENGL EXTENSIONS ***\n".as_ptr());
@@ -234,10 +240,10 @@ pub unsafe fn GLW_InitExtensions() {
     ri_printf!(PRINT_ALL, c"Initializing OpenGL extensions\n".as_ptr());
 
     // GL_S3_s3tc
-    glConfig.textureCompression = TC_NONE;
+    glConfig!().textureCompression = TC_NONE;
     if has_ext(ext, "GL_S3_s3tc") {
         if r_ext_compressed_textures.get().value() != 0.0 {
-            glConfig.textureCompression = TC_S3TC;
+            glConfig!().textureCompression = TC_S3TC;
             ri_printf!(PRINT_ALL, c"...using GL_S3_s3tc\n".as_ptr());
         } else {
             ri_printf!(PRINT_ALL, c"...ignoring GL_S3_s3tc\n".as_ptr());
@@ -247,10 +253,10 @@ pub unsafe fn GLW_InitExtensions() {
     }
 
     // GL_EXT_texture_env_add
-    glConfig.textureEnvAddAvailable = qfalse as _;
+    glConfig!().textureEnvAddAvailable = qfalse as _;
     if has_ext(ext, "EXT_texture_env_add") {
         if r_ext_texture_env_add.get().integer() != 0 {
-            glConfig.textureEnvAddAvailable = qtrue as _;
+            glConfig!().textureEnvAddAvailable = qtrue as _;
             ri_printf!(PRINT_ALL, c"...using GL_EXT_texture_env_add\n".as_ptr());
         } else {
             ri_printf!(PRINT_ALL, c"...ignoring GL_EXT_texture_env_add\n".as_ptr());
@@ -260,12 +266,12 @@ pub unsafe fn GLW_InitExtensions() {
     }
 
     // GL_ARB_multitexture: the cvars and the texture units decide; the
-    // renderer multitextures when glConfig.maxActiveTextures says it has
+    // renderer multitextures when glConfig!().maxActiveTextures says it has
     // two units
     if has_ext(ext, "GL_ARB_multitexture") {
         if r_ext_multitexture.get().value() != 0.0 {
-            glConfig.maxActiveTextures = q3vk::TEXTURE_UNITS;
-            if glConfig.maxActiveTextures > 1 {
+            glConfig!().maxActiveTextures = q3vk::TEXTURE_UNITS;
+            if glConfig!().maxActiveTextures > 1 {
                 ri_printf!(PRINT_ALL, c"...using GL_ARB_multitexture\n".as_ptr());
             } else {
                 ri_printf!(PRINT_ALL, c"...not using GL_ARB_multitexture, < 2 texture units\n".as_ptr());
@@ -288,10 +294,10 @@ unsafe fn cstrlen(s: *const c_char) -> usize {
 pub unsafe extern "C-unwind" fn GLimp_Init() {
     let mut buf = [0 as c_char; 1024];
     let lastValidRenderer =
-        (ri.Cvar_Get.unwrap())(c"r_lastValidRenderer".as_ptr(), c"(uninitialized)".as_ptr(), CVAR_ARCHIVE as c_int);
+        (ri!().Cvar_Get.unwrap())(c"r_lastValidRenderer".as_ptr(), c"(uninitialized)".as_ptr(), CVAR_ARCHIVE as c_int);
 
     // -1: on when q3vk is a debug build
-    r_vkValidation.set(CvarRef::from_ptr((ri.Cvar_Get.unwrap())(
+    r_vkValidation.set(CvarRef::from_ptr((ri!().Cvar_Get.unwrap())(
         c"r_vkValidation".as_ptr(),
         c"-1".as_ptr(),
         (CVAR_ARCHIVE | CVAR_LATCH) as c_int,
@@ -327,35 +333,35 @@ pub unsafe extern "C-unwind" fn GLimp_Init() {
     }
 
     // these values force the UI to disable driver selection
-    glConfig.driverType = GLDRV_ICD;
-    glConfig.hardwareType = GLHW_GENERIC;
+    glConfig!().driverType = GLDRV_ICD;
+    glConfig!().hardwareType = GLHW_GENERIC;
 
-    let vendor = addr_of_mut!(glConfig.vendor_string) as *mut c_char;
-    let renderer = addr_of_mut!(glConfig.renderer_string) as *mut c_char;
-    let version = addr_of_mut!(glConfig.version_string) as *mut c_char;
-    let extensions = addr_of_mut!(glConfig.extensions_string) as *mut c_char;
-    Q_strncpyz(vendor, VENDOR.as_ptr(), arr_len(addr_of!(glConfig.vendor_string)) as c_int);
-    Q_strncpyz(renderer, renderer_string().as_ptr(), arr_len(addr_of!(glConfig.renderer_string)) as c_int);
+    let vendor = addr_of_mut!(glConfig!().vendor_string) as *mut c_char;
+    let renderer = addr_of_mut!(glConfig!().renderer_string) as *mut c_char;
+    let version = addr_of_mut!(glConfig!().version_string) as *mut c_char;
+    let extensions = addr_of_mut!(glConfig!().extensions_string) as *mut c_char;
+    Q_strncpyz(vendor, VENDOR.as_ptr(), arr_len(addr_of!(glConfig!().vendor_string)) as c_int);
+    Q_strncpyz(renderer, renderer_string().as_ptr(), arr_len(addr_of!(glConfig!().renderer_string)) as c_int);
     if *renderer != 0 && *renderer.add(cstrlen(renderer) - 1) == b'\n' as c_char {
         *renderer.add(cstrlen(renderer) - 1) = 0;
     }
-    Q_strncpyz(version, VERSION.as_ptr(), arr_len(addr_of!(glConfig.version_string)) as c_int);
-    Q_strncpyz(extensions, EXTENSIONS.as_ptr(), arr_len(addr_of!(glConfig.extensions_string)) as c_int);
+    Q_strncpyz(version, VERSION.as_ptr(), arr_len(addr_of!(glConfig!().version_string)) as c_int);
+    Q_strncpyz(extensions, EXTENSIONS.as_ptr(), arr_len(addr_of!(glConfig!().extensions_string)) as c_int);
 
     // on a new renderer, reset the cvars the X11 code reset (the old
     // chipset workarounds are for hardware SDL3 can't drive)
     Q_strncpyz(buf.as_mut_ptr(), renderer, buf.len() as c_int);
     Q_strlwr(buf.as_mut_ptr());
     if Q_stricmp((*lastValidRenderer).string, renderer) != 0 {
-        (ri.Cvar_Set.unwrap())(c"r_textureMode".as_ptr(), c"GL_LINEAR_MIPMAP_NEAREST".as_ptr());
-        (ri.Cvar_Set.unwrap())(c"r_picmip".as_ptr(), c"1".as_ptr());
+        (ri!().Cvar_Set.unwrap())(c"r_textureMode".as_ptr(), c"GL_LINEAR_MIPMAP_NEAREST".as_ptr());
+        (ri!().Cvar_Set.unwrap())(c"r_picmip".as_ptr(), c"1".as_ptr());
     }
-    (ri.Cvar_Set.unwrap())(c"r_lastValidRenderer".as_ptr(), renderer);
+    (ri!().Cvar_Set.unwrap())(c"r_lastValidRenderer".as_ptr(), renderer);
 
     GLW_InitExtensions();
 
     // q3vk applies the gamma ramp at swap (GLimp_SetGamma)
-    glConfig.deviceSupportsGamma = qtrue as _;
+    glConfig!().deviceSupportsGamma = qtrue as _;
 
     InitSig();
 }
@@ -375,7 +381,7 @@ pub unsafe extern "C-unwind" fn GLimp_Shutdown() {
     if SDL_WasInit(SDL_INIT_VIDEO).0 != 0 {
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
     }
-    libc::memset(addr_of_mut!(glConfig) as *mut c_void, 0, std::mem::size_of::<glconfig_t>());
+    libc::memset(addr_of_mut!(glConfig!()) as *mut c_void, 0, std::mem::size_of::<glconfig_t>());
     QGL_Shutdown();
 }
 

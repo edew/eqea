@@ -45,7 +45,7 @@ pub(crate) unsafe fn R_PerformanceCounters(r: &mut Renderer) {
             r.backEnd.pc.c_indexes / 3,
             r.backEnd.pc.c_totalIndexes / 3,
             (R_SumOfUsedImages(r) as f32 / 1000000.0f32) as f64,
-            (r.backEnd.pc.c_overDraw / glConfig.vidWidth.wrapping_mul(glConfig.vidHeight) as f32) as f64
+            (r.backEnd.pc.c_overDraw / glConfig!().vidWidth.wrapping_mul(glConfig!().vidHeight) as f32) as f64
         );
     } else if r_speeds.get().integer() == 2 {
         ri_printf!(
@@ -258,7 +258,7 @@ pub(crate) unsafe fn RE_BeginFrame(r: &mut Renderer, stereoFrame: stereoFrame_t)
     if r.tr.registered == 0 {
         return;
     }
-    glState.finishCalled = qfalse;
+    glState!().finishCalled = qfalse;
 
     r.tr.frameCount = r.tr.frameCount.wrapping_add(1);
     r.tr.frameSceneNum = 0;
@@ -267,8 +267,12 @@ pub(crate) unsafe fn RE_BeginFrame(r: &mut Renderer, stereoFrame: stereoFrame_t)
     // do overdraw measurement
     //
     if r_measureOverdraw.get().integer() != 0 {
-        if glConfig.stencilBits < 4 {
-            ri_printf!(PRINT_ALL, "Warning: not enough stencil bits to measure overdraw: %d\n", glConfig.stencilBits);
+        if glConfig!().stencilBits < 4 {
+            ri_printf!(
+                PRINT_ALL,
+                "Warning: not enough stencil bits to measure overdraw: %d\n",
+                glConfig!().stencilBits
+            );
             ri!(Cvar_Set(cs!("r_measureOverdraw"), cs!("0")));
             r_measureOverdraw.get().set_modified(false);
         } else if r_shadows.get().integer() == 2 {
@@ -321,7 +325,7 @@ pub(crate) unsafe fn RE_BeginFrame(r: &mut Renderer, stereoFrame: stereoFrame_t)
     }
     (*cmd).commandId = RC_DRAW_BUFFER as c_int;
 
-    if glConfig.stereoEnabled != 0 {
+    if glConfig!().stereoEnabled != 0 {
         if stereoFrame == STEREO_LEFT {
             (*cmd).buffer = GL_BACK_LEFT as c_int;
         } else if stereoFrame == STEREO_RIGHT {

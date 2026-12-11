@@ -6,6 +6,23 @@ use std::ffi::{c_char, c_int};
 
 pub use crate::sys::*;
 pub use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::global::Global;
+
+/// The renderer's `glConfig`, as a place
+macro_rules! glConfig {
+    () => {
+        (*$crate::engine::GL_CONFIG.as_ptr())
+    };
+}
+pub(crate) use glConfig;
+
+/// The renderer's `ri`, as a place
+macro_rules! ri {
+    () => {
+        (*$crate::engine::RI.as_ptr())
+    };
+}
+pub(crate) use ri;
 
 // the C's enums as the ints the C passes
 pub const PRINT_ALL: c_int = crate::sys::PRINT_ALL as c_int;
@@ -43,9 +60,12 @@ unsafe extern "C-unwind" {
 // beside it, resolved by name at link time (the renderer, the client and
 // qcommon in quake3).
 extern "C-unwind" {
-    // the renderer (tr_init.c)
-    pub static mut glConfig: glconfig_t;
-    pub static mut ri: refimport_t;
+    // the renderer (tr_init.c): globals the engine's thread alone uses,
+    // reached as places through their pointers (glConfig!(), ri!())
+    #[link_name = "glConfig"]
+    pub static GL_CONFIG: Global<glconfig_t>;
+    #[link_name = "ri"]
+    pub static RI: Global<refimport_t>;
     pub fn R_GetModeInfo(width: *mut c_int, height: *mut c_int, windowAspect: *mut f32, mode: c_int) -> c_int;
 
     // qcommon
@@ -61,7 +81,7 @@ extern "C-unwind" {
 pub unsafe fn ri_printf_fmt(level: c_int, f: q3shared::Fmt) {
     let mut msg = [0 as c_char; 4096];
     f(msg.as_mut_ptr(), msg.len());
-    (ri.Printf.unwrap())(level, msg.as_ptr());
+    (ri!().Printf.unwrap())(level, msg.as_ptr());
 }
 
 /// ri_error!'s formatting: into a MAXPRINTMSG (4096) buffer, as the
@@ -69,6 +89,6 @@ pub unsafe fn ri_printf_fmt(level: c_int, f: q3shared::Fmt) {
 pub unsafe fn ri_error_fmt(level: c_int, f: q3shared::Fmt) -> ! {
     let mut msg = [0 as c_char; 4096];
     f(msg.as_mut_ptr(), msg.len());
-    (ri.Error.unwrap())(level, msg.as_ptr());
+    (ri!().Error.unwrap())(level, msg.as_ptr());
     std::process::abort()
 }

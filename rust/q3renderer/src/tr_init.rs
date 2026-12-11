@@ -73,9 +73,32 @@ impl InitState {
     }
 }
 
-#[no_mangle]
-pub static mut glConfig: glconfig_t = unsafe { zeroed() };
-pub static mut glState: glstate_t = glstate_t::new();
+/// tr_init.c's glConfig: what the window and the backend can do. q3sdl's
+/// GLimp_Init fills it in, by the symbol name (q3sdl is linked beside the
+/// renderer, not a dependency). The renderer and q3sdl reach it as a place
+/// (`glConfig!().vidWidth`), as the client reaches its state (`client!()`),
+/// and keep no reference to it across a call: the engine's thread alone
+/// touches it.
+#[export_name = "glConfig"]
+pub static GL_CONFIG: q3shared::global::Global<glconfig_t> = q3shared::global::Global::new(unsafe { zeroed() });
+/// The GL state the back end keeps (see glstate_t), as glConfig
+pub static GL_STATE: q3shared::global::Global<glstate_t> = q3shared::global::Global::new(glstate_t::new());
+
+/// `glConfig`, as a place
+macro_rules! glConfig {
+    () => {
+        (*$crate::tr_init::GL_CONFIG.as_ptr())
+    };
+}
+pub(crate) use glConfig;
+
+/// `glState`, as a place
+macro_rules! glState {
+    () => {
+        (*$crate::tr_init::GL_STATE.as_ptr())
+    };
+}
+pub(crate) use glState;
 
 pub(crate) static r_railWidth: CvarCell = CvarCell::new();
 pub(crate) static r_railCoreWidth: CvarCell = CvarCell::new();
@@ -228,23 +251,23 @@ unsafe fn InitOpenGL(r: &mut Renderer) {
     //		- r_gamma
     //
 
-    if glConfig.vidWidth == 0 {
+    if glConfig!().vidWidth == 0 {
         GLimp_Init();
 
-        strcpy(renderer_buffer.as_mut_ptr(), glConfig.renderer_string.as_ptr());
+        strcpy(renderer_buffer.as_mut_ptr(), glConfig!().renderer_string.as_ptr());
         Q_strlwr(renderer_buffer.as_mut_ptr());
 
         // GL's viewport and scissor start as the window
         let g = gl();
-        g.viewport = [0, 0, glConfig.vidWidth, glConfig.vidHeight];
+        g.viewport = [0, 0, glConfig!().vidWidth, glConfig!().vidHeight];
         g.scissor = g.viewport;
 
         // OpenGL driver constants
-        glConfig.maxTextureSize = q3vk::max_texture_size().min(i32::MAX as u32) as GLint;
+        glConfig!().maxTextureSize = q3vk::max_texture_size().min(i32::MAX as u32) as GLint;
 
         // stubbed or broken drivers may have reported 0...
-        if glConfig.maxTextureSize <= 0 {
-            glConfig.maxTextureSize = 0;
+        if glConfig!().maxTextureSize <= 0 {
+            glConfig!().maxTextureSize = 0;
         }
     }
 
@@ -258,7 +281,7 @@ unsafe fn InitOpenGL(r: &mut Renderer) {
 /// GL_ARB_multitexture is on: GLimp_Init gives the renderer its texture
 /// units only then
 pub(crate) unsafe fn multitexture() -> bool {
-    glConfig.maxActiveTextures > 1
+    glConfig!().maxActiveTextures > 1
 }
 
 /*
@@ -365,7 +388,7 @@ pub(crate) unsafe fn RB_TakeScreenshot(
     let c: c_int;
     let mut temp: c_int;
 
-    let mut buf: Vec<byte> = vec![0; (glConfig.vidWidth * glConfig.vidHeight * 3 + 18) as usize];
+    let mut buf: Vec<byte> = vec![0; (glConfig!().vidWidth * glConfig!().vidHeight * 3 + 18) as usize];
     buffer = buf.as_mut_ptr();
 
     *buffer.add(2) = 2; // uncompressed type
@@ -389,7 +412,7 @@ pub(crate) unsafe fn RB_TakeScreenshot(
 
     // gamma correct
     if r.tr.overbrightBits > 0 {
-        R_GammaCorrect(r, buffer.add(18), glConfig.vidWidth * glConfig.vidHeight * 3);
+        R_GammaCorrect(r, buffer.add(18), glConfig!().vidWidth * glConfig!().vidHeight * 3);
     }
 
     ri!(FS_WriteFile(fileName, buffer as *const c_void, c));
@@ -410,18 +433,18 @@ pub(crate) unsafe fn RB_TakeScreenshotJPEG(
 ) {
     let buffer: *mut byte;
 
-    let mut buf: Vec<byte> = vec![0; (glConfig.vidWidth * glConfig.vidHeight * 4) as usize];
+    let mut buf: Vec<byte> = vec![0; (glConfig!().vidWidth * glConfig!().vidHeight * 4) as usize];
     buffer = buf.as_mut_ptr();
 
     read_pixels(x, y, width, height, GL_RGBA, buffer);
 
     // gamma correct
     if r.tr.overbrightBits > 0 {
-        R_GammaCorrect(r, buffer, glConfig.vidWidth * glConfig.vidHeight * 4);
+        R_GammaCorrect(r, buffer, glConfig!().vidWidth * glConfig!().vidHeight * 4);
     }
 
     ri!(FS_WriteFile(fileName, buffer as *const c_void, 1)); // create path
-    SaveJPG(fileName, 95, glConfig.vidWidth, glConfig.vidHeight, buffer);
+    SaveJPG(fileName, 95, glConfig!().vidWidth, glConfig!().vidHeight, buffer);
 }
 
 /*
@@ -556,7 +579,7 @@ pub(crate) unsafe fn R_LevelShot(r: &mut Renderer) {
 
     sprintf(checkname.as_mut_ptr(), cs!("levelshots/%s.tga"), (*r.tr.world).baseName.as_ptr());
 
-    let mut source_buf: Vec<byte> = vec![0; (glConfig.vidWidth * glConfig.vidHeight * 3) as usize];
+    let mut source_buf: Vec<byte> = vec![0; (glConfig!().vidWidth * glConfig!().vidHeight * 3) as usize];
     source = source_buf.as_mut_ptr();
 
     let mut buf: Vec<byte> = vec![0; 128 * 128 * 3 + 18];
@@ -566,11 +589,11 @@ pub(crate) unsafe fn R_LevelShot(r: &mut Renderer) {
     *buffer.add(14) = 128;
     *buffer.add(16) = 24; // pixel size
 
-    read_pixels(0, 0, glConfig.vidWidth, glConfig.vidHeight, GL_RGB, source);
+    read_pixels(0, 0, glConfig!().vidWidth, glConfig!().vidHeight, GL_RGB, source);
 
     // resample from source
-    xScale = glConfig.vidWidth as f32 / 512.0f32;
-    yScale = glConfig.vidHeight as f32 / 384.0f32;
+    xScale = glConfig!().vidWidth as f32 / 512.0f32;
+    yScale = glConfig!().vidHeight as f32 / 384.0f32;
     y = 0;
     while y < 128 {
         x = 0;
@@ -583,7 +606,7 @@ pub(crate) unsafe fn R_LevelShot(r: &mut Renderer) {
                 xx = 0;
                 while xx < 4 {
                     src = source.offset(
-                        (3 * (glConfig.vidWidth * c_ftoi((y * 3 + yy) as f32 * yScale)
+                        (3 * (glConfig!().vidWidth * c_ftoi((y * 3 + yy) as f32 * yScale)
                             + c_ftoi((x * 4 + xx) as f32 * xScale))) as isize,
                     );
                     red += *src.add(0) as c_int;
@@ -671,7 +694,7 @@ pub(crate) unsafe fn R_ScreenShot_f(r: &mut Renderer) {
         *lastNumber += 1;
     }
 
-    R_TakeScreenshot(r, 0, 0, glConfig.vidWidth, glConfig.vidHeight, checkname.as_mut_ptr(), qfalse);
+    R_TakeScreenshot(r, 0, 0, glConfig!().vidWidth, glConfig!().vidHeight, checkname.as_mut_ptr(), qfalse);
 
     if silent == 0 {
         ri_printf!(PRINT_ALL, "Wrote %s\n", checkname.as_ptr());
@@ -724,7 +747,7 @@ pub(crate) unsafe fn R_ScreenShotJPEG_f(r: &mut Renderer) {
         *lastNumber += 1;
     }
 
-    R_TakeScreenshot(r, 0, 0, glConfig.vidWidth, glConfig.vidHeight, checkname.as_mut_ptr(), qtrue);
+    R_TakeScreenshot(r, 0, 0, glConfig!().vidWidth, glConfig!().vidHeight, checkname.as_mut_ptr(), qtrue);
 
     if silent == 0 {
         ri_printf!(PRINT_ALL, "Wrote %s\n", checkname.as_ptr());
@@ -761,7 +784,7 @@ pub(crate) unsafe fn GL_SetDefaultState(r: &mut Renderer) {
     //
     // make sure our GL state vector is set correctly
     //
-    glState.glStateBits = (GLS_DEPTHTEST_DISABLE | GLS_DEPTHMASK_TRUE) as c_ulong;
+    glState!().glStateBits = (GLS_DEPTHTEST_DISABLE | GLS_DEPTHMASK_TRUE) as c_ulong;
 
     let g = gl();
     g.polygon_line = false;
@@ -782,29 +805,29 @@ unsafe fn GfxInfo_f(r: &mut Renderer) {
     let enablestrings: [*const c_char; 2] = [cs!("disabled"), cs!("enabled")];
     let fsstrings: [*const c_char; 2] = [cs!("windowed"), cs!("fullscreen")];
 
-    ri_printf!(PRINT_ALL, "\nGL_VENDOR: %s\n", glConfig.vendor_string.as_ptr());
-    ri_printf!(PRINT_ALL, "GL_RENDERER: %s\n", glConfig.renderer_string.as_ptr());
-    ri_printf!(PRINT_ALL, "GL_VERSION: %s\n", glConfig.version_string.as_ptr());
-    ri_printf!(PRINT_ALL, "GL_EXTENSIONS: %s\n", glConfig.extensions_string.as_ptr());
-    ri_printf!(PRINT_ALL, "GL_MAX_TEXTURE_SIZE: %d\n", glConfig.maxTextureSize);
-    ri_printf!(PRINT_ALL, "GL_MAX_ACTIVE_TEXTURES_ARB: %d\n", glConfig.maxActiveTextures);
+    ri_printf!(PRINT_ALL, "\nGL_VENDOR: %s\n", glConfig!().vendor_string.as_ptr());
+    ri_printf!(PRINT_ALL, "GL_RENDERER: %s\n", glConfig!().renderer_string.as_ptr());
+    ri_printf!(PRINT_ALL, "GL_VERSION: %s\n", glConfig!().version_string.as_ptr());
+    ri_printf!(PRINT_ALL, "GL_EXTENSIONS: %s\n", glConfig!().extensions_string.as_ptr());
+    ri_printf!(PRINT_ALL, "GL_MAX_TEXTURE_SIZE: %d\n", glConfig!().maxTextureSize);
+    ri_printf!(PRINT_ALL, "GL_MAX_ACTIVE_TEXTURES_ARB: %d\n", glConfig!().maxActiveTextures);
     ri_printf!(
         PRINT_ALL,
         "\nPIXELFORMAT: color(%d-bits) Z(%d-bit) stencil(%d-bits)\n",
-        glConfig.colorBits,
-        glConfig.depthBits,
-        glConfig.stencilBits
+        glConfig!().colorBits,
+        glConfig!().depthBits,
+        glConfig!().stencilBits
     );
     ri_printf!(
         PRINT_ALL,
         "MODE: %d, %d x %d %s hz:",
         r_mode.get().integer(),
-        glConfig.vidWidth,
-        glConfig.vidHeight,
+        glConfig!().vidWidth,
+        glConfig!().vidHeight,
         fsstrings[(r_fullscreen.get().integer() == 1) as usize]
     );
-    if glConfig.displayFrequency != 0 {
-        ri_printf!(PRINT_ALL, "%d\n", glConfig.displayFrequency);
+    if glConfig!().displayFrequency != 0 {
+        ri_printf!(PRINT_ALL, "%d\n", glConfig!().displayFrequency);
     } else {
         ri_printf!(PRINT_ALL, "N/A\n");
     }
@@ -815,11 +838,11 @@ unsafe fn GfxInfo_f(r: &mut Renderer) {
     ri_printf!(PRINT_ALL, "picmip: %d\n", r_picmip.get().integer());
     ri_printf!(PRINT_ALL, "texture bits: %d\n", r_texturebits.get().integer());
     ri_printf!(PRINT_ALL, "multitexture: %s\n", enablestrings[multitexture() as usize]);
-    ri_printf!(PRINT_ALL, "texenv add: %s\n", enablestrings[(glConfig.textureEnvAddAvailable != 0) as usize]);
+    ri_printf!(PRINT_ALL, "texenv add: %s\n", enablestrings[(glConfig!().textureEnvAddAvailable != 0) as usize]);
     ri_printf!(
         PRINT_ALL,
         "compressed textures: %s\n",
-        enablestrings[(glConfig.textureCompression != TC_NONE) as usize]
+        enablestrings[(glConfig!().textureCompression != TC_NONE) as usize]
     );
     if r_vertexLight.get().integer() != 0 {
         ri_printf!(PRINT_ALL, "HACK: using vertex lightmap approximation\n");
@@ -1091,7 +1114,7 @@ pub(crate) unsafe fn RE_Shutdown(r: &mut Renderer, destroyWindow: qboolean) {
         GLimp_Shutdown();
         // a new window starts with GL's defaults (GLimp_Shutdown cleared
         // this in the C)
-        glState = glstate_t::new();
+        glState!() = glstate_t::new();
     }
 
     r.tr.registered = qfalse;
@@ -1172,7 +1195,7 @@ static GetRefAPI_re: refexport_t = refexport_t {
 };
 
 pub unsafe extern "C-unwind" fn GetRefAPI(apiVersion: c_int, rimp: *mut refimport_t) -> *mut refexport_t {
-    ri = *rimp;
+    *ri.as_ptr() = *rimp;
 
     if apiVersion != REF_API_VERSION {
         ri_printf!(PRINT_ALL, "Mismatched REF_API_VERSION: expected %i, got %i\n", REF_API_VERSION, apiVersion);

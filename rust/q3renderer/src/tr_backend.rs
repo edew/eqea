@@ -57,12 +57,12 @@ pub(crate) unsafe fn GL_Bind(r: &Renderer, image: *mut image_t) {
         texnum = (*r.tr.dlightImage).texnum as c_int;
     }
 
-    if glState.currenttextures[glState.currenttmu as usize] != texnum {
+    if glState!().currenttextures[glState!().currenttmu as usize] != texnum {
         // a NULL image is written through in the C (see the module doc)
         if !image.is_null() {
             (*image).frameUsed = r.tr.frameCount;
         }
-        glState.currenttextures[glState.currenttmu as usize] = texnum;
+        glState!().currenttextures[glState!().currenttmu as usize] = texnum;
         bind_texture(texnum as GLuint);
     }
 }
@@ -71,7 +71,7 @@ pub(crate) unsafe fn GL_Bind(r: &Renderer, image: *mut image_t) {
 ** GL_SelectTexture
 */
 pub(crate) unsafe fn GL_SelectTexture(unit: c_int) {
-    if glState.currenttmu == unit {
+    if glState!().currenttmu == unit {
         return;
     }
 
@@ -79,18 +79,18 @@ pub(crate) unsafe fn GL_SelectTexture(unit: c_int) {
         ri_error!(ERR_DROP, "GL_SelectTexture: unit = %i", unit);
     }
 
-    glState.currenttmu = unit;
+    glState!().currenttmu = unit;
 }
 
 /*
 ** GL_Cull
 */
 pub(crate) unsafe fn GL_Cull(r: &mut Renderer, cullType: c_int) {
-    if glState.faceCulling == cullType {
+    if glState!().faceCulling == cullType {
         return;
     }
 
-    glState.faceCulling = cullType;
+    glState!().faceCulling = cullType;
 
     let g = gl();
     if cullType == CT_TWO_SIDED as c_int {
@@ -107,14 +107,14 @@ pub(crate) unsafe fn GL_Cull(r: &mut Renderer, cullType: c_int) {
 ** GL_TexEnv
 */
 pub(crate) unsafe fn GL_TexEnv(env: c_int) {
-    if env == glState.texEnv[glState.currenttmu as usize] {
+    if env == glState!().texEnv[glState!().currenttmu as usize] {
         return;
     }
 
-    glState.texEnv[glState.currenttmu as usize] = env;
+    glState!().texEnv[glState!().currenttmu as usize] = env;
 
     match env as GLenum {
-        GL_MODULATE | GL_REPLACE | GL_DECAL | GL_ADD => gl().units[glState.currenttmu as usize].env = env as GLenum,
+        GL_MODULATE | GL_REPLACE | GL_DECAL | GL_ADD => gl().units[glState!().currenttmu as usize].env = env as GLenum,
         _ => {
             ri_error!(ERR_DROP, "GL_TexEnv: invalid env '%d' passed\n", env);
         }
@@ -128,7 +128,7 @@ pub(crate) unsafe fn GL_TexEnv(env: c_int) {
 ** in Q3.
 */
 pub(crate) unsafe fn GL_State(stateBits: c_ulong) {
-    let diff: c_ulong = stateBits ^ glState.glStateBits;
+    let diff: c_ulong = stateBits ^ glState!().glStateBits;
 
     if diff == 0 {
         return;
@@ -220,7 +220,7 @@ pub(crate) unsafe fn GL_State(stateBits: c_ulong) {
         }
     }
 
-    glState.glStateBits = stateBits;
+    glState!().glStateBits = stateBits;
 }
 
 /*
@@ -262,12 +262,12 @@ to actually render the visible surfaces for this view
 */
 pub(crate) unsafe fn RB_BeginDrawingView(r: &mut Renderer) {
     // sync with gl if needed
-    if r_finish.get().integer() == 1 && glState.finishCalled == 0 {
+    if r_finish.get().integer() == 1 && glState!().finishCalled == 0 {
         q3vk::finish();
-        glState.finishCalled = qtrue;
+        glState!().finishCalled = qtrue;
     }
     if r_finish.get().integer() == 0 {
-        glState.finishCalled = qtrue;
+        glState!().finishCalled = qtrue;
     }
 
     // we will need to change the projection matrix before drawing
@@ -300,7 +300,7 @@ pub(crate) unsafe fn RB_BeginDrawingView(r: &mut Renderer) {
         r.backEnd.isHyperspace = qfalse;
     }
 
-    glState.faceCulling = -1; // force face culling to set next time
+    glState!().faceCulling = -1; // force face culling to set next time
 
     // clip to the plane of the portal
     if r.backEnd.viewParms.isPortal != 0 {
@@ -486,9 +486,10 @@ pub(crate) unsafe fn RB_SetGL2D(r: &mut Renderer) {
 
     // set 2D virtual screen size
     let g = gl();
-    g.viewport = [0, 0, glConfig.vidWidth, glConfig.vidHeight];
+    g.viewport = [0, 0, glConfig!().vidWidth, glConfig!().vidHeight];
     g.scissor = g.viewport;
-    g.projection = mul(&IDENTITY, &ortho(0.0, glConfig.vidWidth as f64, glConfig.vidHeight as f64, 0.0, 0.0, 1.0));
+    g.projection =
+        mul(&IDENTITY, &ortho(0.0, glConfig!().vidWidth as f64, glConfig!().vidHeight as f64, 0.0, 0.0, 1.0));
     g.modelview = IDENTITY;
 
     GL_State((GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA) as c_ulong);
@@ -783,8 +784,8 @@ pub(crate) unsafe fn RB_ShowImages(r: &mut Renderer) {
     for i in 0..r.tr.numImages {
         let image = r.tr.images[i as usize];
 
-        let mut w = (glConfig.vidWidth / 20) as f32;
-        let mut h = (glConfig.vidHeight / 15) as f32;
+        let mut w = (glConfig!().vidWidth / 20) as f32;
+        let mut h = (glConfig!().vidHeight / 15) as f32;
         let x = (i % 20) as f32 * w;
         let y = (i / 20) as f32 * h;
 
@@ -828,12 +829,12 @@ pub(crate) unsafe fn RB_SwapBuffers(r: &mut Renderer, data: *const c_void) -> *c
     if r_measureOverdraw.get().integer() != 0 {
         let mut sum: c_long = 0;
 
-        let mut readback: Vec<u8> = vec![0; (glConfig.vidWidth * glConfig.vidHeight) as usize];
+        let mut readback: Vec<u8> = vec![0; (glConfig!().vidWidth * glConfig!().vidHeight) as usize];
         let stencilReadback = readback.as_mut_ptr();
-        read_pixels(0, 0, glConfig.vidWidth, glConfig.vidHeight, GL_STENCIL_INDEX, stencilReadback);
+        read_pixels(0, 0, glConfig!().vidWidth, glConfig!().vidHeight, GL_STENCIL_INDEX, stencilReadback);
 
         let mut i = 0;
-        while i < glConfig.vidWidth.wrapping_mul(glConfig.vidHeight) {
+        while i < glConfig!().vidWidth.wrapping_mul(glConfig!().vidHeight) {
             sum = sum.wrapping_add(*stencilReadback.add(i as usize) as c_long);
             i += 1;
         }
@@ -841,7 +842,7 @@ pub(crate) unsafe fn RB_SwapBuffers(r: &mut Renderer, data: *const c_void) -> *c
         r.backEnd.pc.c_overDraw += sum as f32;
     }
 
-    if glState.finishCalled == 0 {
+    if glState!().finishCalled == 0 {
         q3vk::finish();
     }
 

@@ -123,12 +123,12 @@ impl Gl {
 /// The GL state
 #[inline]
 pub(crate) unsafe fn gl() -> &'static mut Gl {
-    &mut *std::ptr::addr_of_mut!(glState.gl)
+    &mut *std::ptr::addr_of_mut!(glState!().gl)
 }
 
 /// glEnable/glDisable(GL_TEXTURE_2D) on the selected unit
 pub(crate) unsafe fn texture_2d(on: bool) {
-    gl().units[glState.currenttmu as usize].enabled = on;
+    gl().units[glState!().currenttmu as usize].enabled = on;
 }
 
 /// a * b
@@ -371,7 +371,7 @@ fn blend_factor(f: GLenum) -> vk::BlendFactor {
 /// The scissor rectangle from the top left: the frame, or glScissor's
 /// part of it with GL_SCISSOR_TEST
 unsafe fn scissor_rect(g: &Gl) -> vk::Rect2D {
-    let (fw, fh) = (glConfig.vidWidth, glConfig.vidHeight);
+    let (fw, fh) = (glConfig!().vidWidth, glConfig!().vidHeight);
     let (x0, y0, x1, y1) = if g.scissor_test {
         let [x, y, w, h] = g.scissor;
         let top = fh - (y + h);
@@ -387,7 +387,7 @@ unsafe fn scissor_rect(g: &Gl) -> vk::Rect2D {
 
 /// The GL state as q3vk takes it, for a draw of triangles or lines
 unsafe fn draw_state(lines: bool) -> q3vk::Draw {
-    let g = &*addr_of!(glState.gl);
+    let g = &*addr_of!(glState!().gl);
     let mv = &g.modelview;
     let units = g.units.map(|u| {
         let env = match u.env {
@@ -431,7 +431,7 @@ unsafe fn draw_state(lines: bool) -> q3vk::Draw {
         // GL counts y from the bottom: flip with a negative height
         viewport: vk::Viewport {
             x: vx as f32,
-            y: (glConfig.vidHeight - vy) as f32,
+            y: (glConfig!().vidHeight - vy) as f32,
             width: vw.max(1) as f32,
             height: -(vh.max(1) as f32),
             min_depth: g.depth_range.0,
@@ -450,7 +450,7 @@ unsafe fn draw_state(lines: bool) -> q3vk::Draw {
 /// glClear of the GL_*_BUFFER_BITs in `mask`, inside the scissor, as the
 /// masks let it; depth clears to 1 and stencil to 0
 pub(crate) unsafe fn clear(mask: GLbitfield) {
-    let g = &*addr_of!(glState.gl);
+    let g = &*addr_of!(glState!().gl);
     let color = (mask & GL_COLOR_BUFFER_BIT != 0 && g.color_mask).then(|| g.clear_color.map(|c| c.clamp(0.0, 1.0)));
     let depth = (mask & GL_DEPTH_BUFFER_BIT != 0 && g.depth_mask).then_some(1.0);
     let stencil = (mask & GL_STENCIL_BUFFER_BIT != 0 && g.stencil_write_mask != 0).then_some(0);
@@ -461,7 +461,7 @@ pub(crate) unsafe fn clear(mask: GLbitfield) {
 /// the bottom, each padded to 4 bytes (GL_PACK_ALIGNMENT). Colour has no
 /// alpha bits, so alpha reads as 255. Nothing outside the frame is read.
 pub(crate) unsafe fn read_pixels(x: i32, y: i32, w: i32, h: i32, format: GLenum, out: *mut u8) {
-    let (fw, fh) = (glConfig.vidWidth, glConfig.vidHeight);
+    let (fw, fh) = (glConfig!().vidWidth, glConfig!().vidHeight);
     if w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > fw || y + h > fh {
         return;
     }
