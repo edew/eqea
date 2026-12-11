@@ -101,17 +101,12 @@ pub mod cg_local_h;
 // the engine's ABI headers (q_shared.h's types, surfaceflags.h,
 // cg_public.h, keycodes.h, tr_types.h): q3types'
 pub use q3types::{cg_public_h, keycodes_h, surfaceflags_h, tr_types_h};
-#[path = "../../../q3uishared/menudef_h.rs"]
-pub mod menudef_h;
-#[path = "../../../q3uishared/ui_shared_h.rs"]
-pub mod ui_shared_h;
+pub use q3uishared::menudef_h;
+pub use q3uishared::ui_shared_h;
 
-// ui_shared.c (missionpack): rust/q3uishared, shared with q3ui-mp
+// ui_shared.c (missionpack): the q3uishared crate, shared with q3ui-mp
 #[cfg(missionpack)]
-#[path = "ui_shared_mp.rs"]
-pub mod ui_shared;
-#[cfg(missionpack)]
-pub use ui_shared::*;
+pub use q3uishared::ui_shared::*;
 
 pub use bg_local_h::*;
 pub use bg_public_h::*;

@@ -42,11 +42,11 @@ macro_rules! mp_else {
 /// The font CG_Text_* use for a scale
 #[cfg(missionpack)]
 fn text_font(cx: &CgState, scale: f32) -> &fontInfo_t {
-    let mut font = &cx.cgDC.Assets.textFont;
+    let mut font = &cx.dc().Assets.textFont;
     if scale <= cx.cv.cg_smallFont.value {
-        font = &cx.cgDC.Assets.smallFont;
+        font = &cx.dc().Assets.smallFont;
     } else if scale > cx.cv.cg_bigFont.value {
-        font = &cx.cgDC.Assets.bigFont;
+        font = &cx.dc().Assets.bigFont;
     }
     font
 }
@@ -80,17 +80,6 @@ pub fn CG_Text_Width(cx: Cx, text: &CStr, scale: f32, limit: c_int) -> c_int {
     c_ftoi(out * useScale)
 }
 
-/// CG_Text_Width as ui_shared's display context or pmove calls it: the state from [`enter_reentrant`]
-#[cfg(missionpack)]
-#[allow(unsafe_code)]
-pub unsafe fn CG_Text_Width_cb(text: *const c_char, scale: f32, limit: c_int) -> c_int {
-    if text.is_null() {
-        return 0;
-    }
-    // SAFETY: a display-context callback (see enter_reentrant); `text` is a C string
-    unsafe { CG_Text_Width(enter_reentrant(), CStr::from_ptr(text), scale, limit) }
-}
-
 #[cfg(missionpack)]
 pub fn CG_Text_Height(cx: Cx, text: &CStr, scale: f32, limit: c_int) -> c_int {
     // TTimo: FIXME
@@ -119,17 +108,6 @@ pub fn CG_Text_Height(cx: Cx, text: &CStr, scale: f32, limit: c_int) -> c_int {
         }
     }
     c_ftoi(max * useScale)
-}
-
-/// CG_Text_Height as ui_shared's display context or pmove calls it: the state from [`enter_reentrant`]
-#[cfg(missionpack)]
-#[allow(unsafe_code)]
-pub unsafe fn CG_Text_Height_cb(text: *const c_char, scale: f32, limit: c_int) -> c_int {
-    if text.is_null() {
-        return 0;
-    }
-    // SAFETY: a display-context callback (see enter_reentrant); `text` is a C string
-    unsafe { CG_Text_Height(enter_reentrant(), CStr::from_ptr(text), scale, limit) }
 }
 
 #[cfg(missionpack)]
@@ -230,28 +208,6 @@ pub fn CG_Text_Paint(
         }
     }
     trap_R_SetColor(None);
-}
-
-/// CG_Text_Paint as ui_shared's display context or pmove calls it: the state from [`enter_reentrant`]
-#[cfg(missionpack)]
-#[allow(unsafe_code)]
-pub unsafe fn CG_Text_Paint_cb(
-    x: f32,
-    y: f32,
-    scale: f32,
-    color: *mut vec_t,
-    text: *const c_char,
-    adjust: f32,
-    limit: c_int,
-    style: c_int,
-) {
-    if text.is_null() {
-        return;
-    }
-    // SAFETY: a display-context callback (see enter_reentrant); `color` points at a vec4_t, `text` is a C string
-    unsafe {
-        CG_Text_Paint(enter_reentrant(), x, y, scale, &*(color as *const vec4_t), CStr::from_ptr(text), adjust, limit, style)
-    }
 }
 
 /// CG_DrawField: draws large numbers for status bar and powerups
@@ -1977,13 +1933,9 @@ fn CG_DrawTeamVote(mut cx: Cx) {
 
 /// CG_DrawScoreboard
 #[cfg(missionpack)]
-#[allow(unsafe_code)]
 fn CG_DrawScoreboard(mut cx: Cx) -> qboolean {
-    if cx.menuScoreboard.is_some() {
-        // SAFETY: ui_shared's menu storage; no reference to it is live
-        unsafe {
-            (*menu_at(cx.menuScoreboard)).window.flags &= !(WINDOW_FORCED as c_int);
-        }
+    if let Some(menu) = cx.menuScoreboard.get() {
+        cx.ui().menu_mut(menu).window.flags &= !(WINDOW_FORCED as c_int);
     }
     if cx.cv.cg_paused.integer != 0 {
         cx.cg.deferredPlayerLoading = 0;
@@ -2020,24 +1972,21 @@ fn CG_DrawScoreboard(mut cx: Cx) -> qboolean {
         }
     }
 
-    // SAFETY: ui_shared's menu storage, reached through the display context's callbacks as in the C
-    unsafe {
-        if cx.menuScoreboard.is_none() {
-            if cx.cgs.gametype >= GT_TEAM {
-                cx.menuScoreboard = menu_index(Menus_FindByName(c"teamscore_menu".as_ptr()));
-            } else {
-                cx.menuScoreboard = menu_index(Menus_FindByName(c"score_menu".as_ptr()));
-            }
-        }
+    if cx.menuScoreboard.is_none() {
+        let found = if cx.cgs.gametype >= GT_TEAM {
+            Menus_FindByName(cx, c"teamscore_menu")
+        } else {
+            Menus_FindByName(cx, c"score_menu")
+        };
+        cx.menuScoreboard = found.map_or(Idx::NONE, Idx::some);
+    }
 
-        if cx.menuScoreboard.is_some() {
-            let menu = menu_at(cx.menuScoreboard);
-            if cx.firstTime != 0 {
-                CG_SetScoreSelection(cx, Some(&mut *menu));
-                cx.firstTime = qfalse;
-            }
-            Menu_Paint(menu, qtrue);
+    if let Some(menu) = cx.menuScoreboard.get() {
+        if cx.firstTime != 0 {
+            CG_SetScoreSelection(cx, Some(menu));
+            cx.firstTime = qfalse;
         }
+        Menu_Paint(cx, menu, qtrue);
     }
 
     // load any models that have been deferred
@@ -2322,13 +2271,11 @@ fn CG_DrawWarmup(mut cx: Cx) {
 
 /// CG_DrawTimedMenus
 #[cfg(missionpack)]
-#[allow(unsafe_code)]
 pub fn CG_DrawTimedMenus(mut cx: Cx) {
     if cx.cg.voiceTime != 0 {
         let t = cx.cg.time.wrapping_sub(cx.cg.voiceTime);
         if t > 2500 {
-            // SAFETY: ui_shared's menu storage; no reference to it is live
-            unsafe { Menus_CloseByName(c"voiceMenu".as_ptr()) };
+            Menus_CloseByName(cx, c"voiceMenu");
             trap_Cvar_Set(c"cl_conXOffset", c"0");
             cx.cg.voiceTime = 0;
         }
@@ -2364,11 +2311,7 @@ fn CG_Draw2D(mut cx: Cx) {
         if cx.cg.showScores == 0 && cx.cg.snap().ps.stats[STAT_HEALTH as usize] > 0 {
             #[cfg(missionpack)]
             if cx.cv.cg_drawStatus.integer != 0 {
-                // SAFETY: ui_shared's menu storage; its callbacks re-enter the state (enter_reentrant) as in the C
-                #[allow(unsafe_code)]
-                unsafe {
-                    Menu_PaintAll()
-                };
+                Menu_PaintAll(cx);
                 CG_DrawTimedMenus(cx);
             }
             #[cfg(not(missionpack))]

@@ -29,14 +29,6 @@ pub fn CG_FillRect(cx: Cx, mut x: f32, mut y: f32, mut width: f32, mut height: f
     trap_R_SetColor(None);
 }
 
-/// CG_FillRect as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-#[cfg(missionpack)]
-#[allow(unsafe_code)]
-pub unsafe fn CG_FillRect_cb(x: f32, y: f32, width: f32, height: f32, color: *const f32) {
-    // SAFETY: a display-context callback (see enter_reentrant); `color` points at a vec4_t
-    unsafe { CG_FillRect(enter_reentrant(), x, y, width, height, &*(color as *const vec4_t)) }
-}
-
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 /// CG_DrawSides: coords are virtual 640x480
 pub fn CG_DrawSides(cx: Cx, mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
@@ -46,28 +38,12 @@ pub fn CG_DrawSides(cx: Cx, mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut 
     trap_R_DrawStretchPic(x + w - size, y, size, h, 0.0, 0.0, 0.0, 0.0, cx.cgs.media.whiteShader);
 }
 
-/// CG_DrawSides as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-#[cfg(missionpack)]
-#[allow(unsafe_code)]
-pub unsafe fn CG_DrawSides_cb(x: f32, y: f32, w: f32, h: f32, size: f32) {
-    // SAFETY: a display-context callback (see enter_reentrant)
-    unsafe { CG_DrawSides(enter_reentrant(), x, y, w, h, size) }
-}
-
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 pub fn CG_DrawTopBottom(cx: Cx, mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
     CG_AdjustFrom640(cx, &mut x, &mut y, &mut w, &mut h);
     size *= cx.cgs.screenYScale;
     trap_R_DrawStretchPic(x, y, w, size, 0.0, 0.0, 0.0, 0.0, cx.cgs.media.whiteShader);
     trap_R_DrawStretchPic(x, y + h - size, w, size, 0.0, 0.0, 0.0, 0.0, cx.cgs.media.whiteShader);
-}
-
-/// CG_DrawTopBottom as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-#[cfg(missionpack)]
-#[allow(unsafe_code)]
-pub unsafe fn CG_DrawTopBottom_cb(x: f32, y: f32, w: f32, h: f32, size: f32) {
-    // SAFETY: a display-context callback (see enter_reentrant)
-    unsafe { CG_DrawTopBottom(enter_reentrant(), x, y, w, h, size) }
 }
 
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
@@ -81,26 +57,10 @@ pub fn CG_DrawRect(cx: Cx, x: f32, y: f32, width: f32, height: f32, size: f32, c
     trap_R_SetColor(None);
 }
 
-/// CG_DrawRect as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-#[cfg(missionpack)]
-#[allow(unsafe_code)]
-pub unsafe fn CG_DrawRect_cb(x: f32, y: f32, width: f32, height: f32, size: f32, color: *const f32) {
-    // SAFETY: a display-context callback (see enter_reentrant); `color` points at a vec4_t
-    unsafe { CG_DrawRect(enter_reentrant(), x, y, width, height, size, &*(color as *const vec4_t)) }
-}
-
 /// CG_DrawPic: coordinates are 640*480 virtual values
 pub fn CG_DrawPic(cx: Cx, mut x: f32, mut y: f32, mut width: f32, mut height: f32, hShader: qhandle_t) {
     CG_AdjustFrom640(cx, &mut x, &mut y, &mut width, &mut height);
     trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 1.0, 1.0, hShader);
-}
-
-/// CG_DrawPic as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-#[cfg(missionpack)]
-#[allow(unsafe_code)]
-pub unsafe fn CG_DrawPic_cb(x: f32, y: f32, width: f32, height: f32, hShader: qhandle_t) {
-    // SAFETY: a display-context callback (see enter_reentrant)
-    unsafe { CG_DrawPic(enter_reentrant(), x, y, width, height, hShader) }
 }
 
 /// CG_DrawChar: coordinates and size in 640*480 virtual screen size

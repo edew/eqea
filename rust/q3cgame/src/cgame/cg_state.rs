@@ -53,8 +53,10 @@ pub struct CgState {
     pub cg_localEntities: [localEntity_t; MAX_LOCAL_ENTITIES],
     /// which of cg_localEntities are active, newest first
     pub cg_localEntityList: ListPool<MAX_LOCAL_ENTITIES>,
+    /// ui_shared's state, with the C's cgDC data in its `DC` (made at
+    /// [`CgState::load`]: not all-zero, so it is not in the zeroed state)
     #[cfg(missionpack)]
-    pub cgDC: displayContextDef_t,
+    pub ui: Option<Box<UiShared>>,
     pub forceModelModificationCount: c_int,
     pub cg: cg_t,
     pub cgs: cgs_t,
@@ -105,6 +107,10 @@ impl CgState {
         #[cfg(missionpack)]
         {
             self.firstTime = qtrue;
+        }
+        #[cfg(missionpack)]
+        {
+            self.ui = Some(Box::new(UiShared::new()));
         }
         self.CG_SmokePuff_seed = 0x92;
         self.forceModelModificationCount = -1;
@@ -199,18 +205,6 @@ pub fn update_screen(cx: Cx) {
     trap_UpdateScreen();
 }
 
-/// missionpack only: ui_shared's display context calls back into the module
-/// from inside a call that holds the state, as the C's did.
-///
-/// # Safety
-/// The caller is such a callback: the state's reference up the stack is not
-/// used again until the callback returns.
-#[cfg(missionpack)]
-#[allow(unsafe_code)]
-pub unsafe fn enter_reentrant() -> Cx<'static> {
-    CG.get()
-}
-
 /// A centity_t, by index: the C's `centity_t *` pointed either into
 /// cg_entities or at cg.predictedPlayerEntity.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -236,5 +230,23 @@ impl CgState {
             EntRef::Ent(n) => &mut self.cg_entities[n],
             EntRef::Predicted => &mut self.cg.predictedPlayerEntity,
         }
+    }
+}
+
+#[cfg(missionpack)]
+impl CgState {
+    /// ui_shared's state (the C's statics)
+    #[inline(always)]
+    pub fn ui(&mut self) -> &mut UiShared {
+        self.ui.as_mut().expect("ui_shared's state is made at the module's load")
+    }
+    /// the C's cgDC data
+    #[inline(always)]
+    pub fn dc(&self) -> &displayContextDef_t {
+        &self.ui.as_ref().expect("ui_shared's state is made at the module's load").DC
+    }
+    #[inline(always)]
+    pub fn dc_mut(&mut self) -> &mut displayContextDef_t {
+        &mut self.ui().DC
     }
 }

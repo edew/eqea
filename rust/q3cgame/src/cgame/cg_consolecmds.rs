@@ -83,15 +83,11 @@ fn CG_ScoresUp_f(mut cx: Cx) {
 }
 
 #[cfg(missionpack)]
-#[allow(unsafe_code)]
 fn CG_LoadHud_f(mut cx: Cx) {
     let mut buff = [0 as c_char; 1024];
 
-    // SAFETY: ui_shared's menus (missionpack) are used from the module's one thread
-    unsafe {
-        String_Init();
-        Menu_Reset();
-    }
+    String_Init(cx);
+    Menu_Reset(cx);
 
     trap_Cvar_VariableStringBuffer(c"cg_hudFiles", &mut buff);
     let mut hudSet: &CStr = cstr(&buff);
@@ -99,22 +95,16 @@ fn CG_LoadHud_f(mut cx: Cx) {
         hudSet = c"ui/hud.txt";
     }
 
-    // SAFETY: as above
-    unsafe { CG_LoadMenus(cx, hudSet) };
+    CG_LoadMenus(cx, hudSet);
     cx.menuScoreboard = Idx::NONE;
 }
 
 #[cfg(missionpack)]
-#[allow(unsafe_code)]
 fn scroll_scores(cx: Cx, down: qboolean) {
-    if cx.menuScoreboard.is_some() && cx.cg.scoreBoardShowing != 0 {
-        // SAFETY: the menu is the one in ui_shared's table that cx.menuScoreboard names
-        unsafe {
-            let menu = menu_at(cx.menuScoreboard);
-            Menu_ScrollFeeder(menu, FEEDER_SCOREBOARD, down);
-            Menu_ScrollFeeder(menu, FEEDER_REDTEAM_LIST, down);
-            Menu_ScrollFeeder(menu, FEEDER_BLUETEAM_LIST, down);
-        }
+    if let (Some(menu), true) = (cx.menuScoreboard.get(), cx.cg.scoreBoardShowing != 0) {
+        Menu_ScrollFeeder(cx, menu, FEEDER_SCOREBOARD, down);
+        Menu_ScrollFeeder(cx, menu, FEEDER_REDTEAM_LIST, down);
+        Menu_ScrollFeeder(cx, menu, FEEDER_BLUETEAM_LIST, down);
     }
 }
 
@@ -182,17 +172,13 @@ fn CG_VoiceTellAttacker_f(cx: Cx) {
 }
 
 #[cfg(missionpack)]
-#[allow(unsafe_code)]
 fn CG_NextTeamMember_f(cx: Cx) {
-    // SAFETY: cg_newdraw's (missionpack) function takes the state it is given
-    unsafe { CG_SelectNextPlayer(cx) };
+    CG_SelectNextPlayer(cx);
 }
 
 #[cfg(missionpack)]
-#[allow(unsafe_code)]
 fn CG_PrevTeamMember_f(cx: Cx) {
-    // SAFETY: as above
-    unsafe { CG_SelectPrevPlayer(cx) };
+    CG_SelectPrevPlayer(cx);
 }
 
 /// sortedTeamPlayers[i], or -1 (no player) out of range (see the module
@@ -209,7 +195,6 @@ fn sorted_team_player(cx: Cx, i: c_int) -> c_int {
 // ASS U ME's enumeration order as far as task specific orders, OFFENSE is zero, CAMP is last
 //
 #[cfg(missionpack)]
-#[allow(unsafe_code)]
 fn CG_NextOrder_f(mut cx: Cx) {
     let ci = cx.cg.snap().ps.clientNum as usize;
     if cx.cgs.clientinfo[ci].teamLeader == 0
@@ -221,15 +206,13 @@ fn CG_NextOrder_f(mut cx: Cx) {
         cx.cgs.currentOrder += 1;
 
         if cx.cgs.currentOrder == TEAMTASK_RETRIEVE as c_int {
-            // SAFETY: cg_newdraw's function takes the state it is given
-            if unsafe { CG_OtherTeamHasFlag(cx) } == 0 {
+            if CG_OtherTeamHasFlag(cx) == 0 {
                 cx.cgs.currentOrder += 1;
             }
         }
 
         if cx.cgs.currentOrder == TEAMTASK_ESCORT as c_int {
-            // SAFETY: as above
-            if unsafe { CG_YourTeamHasFlag(cx) } == 0 {
+            if CG_YourTeamHasFlag(cx) == 0 {
                 cx.cgs.currentOrder += 1;
             }
         }

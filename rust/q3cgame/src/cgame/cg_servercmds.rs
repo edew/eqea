@@ -74,7 +74,6 @@ fn char_at(s: &CStr, i: usize) -> c_int {
     s.to_bytes_with_nul().get(i).map_or(0, |&b| b as c_char as c_int)
 }
 
-#[cfg_attr(missionpack, allow(unsafe_code))]
 /// CG_ParseScores
 fn CG_ParseScores(mut cx: Cx) {
     cx.cg.numScores = argi(cx, 1);
@@ -133,8 +132,7 @@ fn CG_ParseScores(mut cx: Cx) {
         i += 1;
     }
     #[cfg(missionpack)]
-    // SAFETY: cg_main's (missionpack) function takes the state it is given; None is no menu
-    unsafe { CG_SetScoreSelection(cx, None) };
+    CG_SetScoreSelection(cx, None);
 }
 
 /// CG_ParseTeamInfo
@@ -818,7 +816,6 @@ pub struct bufferedVoiceChat_t {
 }
 
 #[cfg(missionpack)]
-#[allow(unsafe_code)]
 /// CG_PlayVoiceChat
 pub fn CG_PlayVoiceChat(mut cx: Cx, vchat: &bufferedVoiceChat_t) {
     #[cfg(missionpack)]
@@ -839,8 +836,7 @@ pub fn CG_PlayVoiceChat(mut cx: Cx, vchat: &bufferedVoiceChat_t) {
                     cx.cgs.acceptLeader = vchat.clientNum;
                 }
                 // see if this was an order
-                // SAFETY: cg_newdraw's (missionpack) function takes the state it is given
-                unsafe { CG_ShowResponseHead(cx) };
+                CG_ShowResponseHead(cx);
             }
         }
         if vchat.voiceOnly == 0 && cx.cv.cg_noVoiceText.integer == 0 {

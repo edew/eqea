@@ -13,6 +13,7 @@ crate-type = ["rlib"]
 [dependencies]
 q3shared = { path = "../q3shared" }
 q3types = { path = "../q3types" }
+q3uishared = { path = "../q3uishared" }
 q3zero = { path = "../q3zero" }
 q3core = { path = "../q3core" }
 

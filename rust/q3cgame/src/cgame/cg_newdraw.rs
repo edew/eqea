@@ -5,9 +5,9 @@
 //! CG_CheckOrderPending), and the cgame's mouse and key handling through
 //! the ui_shared.c Display_* functions. Compiled only in missionpack.
 //!
-//! Everything here is safe except the calls into ui_shared (Display_*,
-//! Menus_*, pointer-based C ports) and the `*_cb` functions ui_shared's
-//! display context calls back through.
+//! The display context's callbacks into this file (CG_OwnerDraw,
+//! CG_GetValue, CG_OwnerDrawVisible, CG_GetTeamColor) are the `UiHost`
+//! methods of `CgState` (cg_main.rs).
 //!
 //! Found in the C:
 //! - CG_SetPrintString strcpys its argument into the 256-byte chat lines
@@ -73,11 +73,11 @@ fn own_client(cx: &CgState) -> Option<usize> {
 
 /// The font CG_Text_* use for a scale (cg_draw.rs's)
 fn font_of(cx: &CgState, scale: f32) -> &fontInfo_t {
-    let mut font = &cx.cgDC.Assets.textFont;
+    let mut font = &cx.dc().Assets.textFont;
     if scale <= cx.cv.cg_smallFont.value {
-        font = &cx.cgDC.Assets.smallFont;
+        font = &cx.dc().Assets.smallFont;
     } else if scale > cx.cv.cg_bigFont.value {
-        font = &cx.cgDC.Assets.bigFont;
+        font = &cx.dc().Assets.bigFont;
     }
     font
 }
@@ -897,13 +897,6 @@ pub fn CG_GetValue(cx: Cx, ownerDraw: c_int) -> f32 {
     -1.0
 }
 
-/// CG_GetValue as ui_shared's display context or pmove calls it: the state from [`enter_reentrant`]
-#[allow(unsafe_code)]
-pub unsafe fn CG_GetValue_cb(ownerDraw: c_int) -> f32 {
-    // SAFETY: a display-context callback (see enter_reentrant)
-    unsafe { CG_GetValue(enter_reentrant(), ownerDraw) }
-}
-
 pub fn CG_OtherTeamHasFlag(cx: Cx) -> qboolean {
     if cx.cgs.gametype == GT_CTF || cx.cgs.gametype == GT_1FCTF {
         let team = cx.cg.snap().ps.persistant[PERS_TEAM as usize];
@@ -1061,13 +1054,6 @@ pub fn CG_OwnerDrawVisible(cx: Cx, flags: c_int) -> qboolean {
         }
     }
     qfalse
-}
-
-/// CG_OwnerDrawVisible as ui_shared's display context or pmove calls it: the state from [`enter_reentrant`]
-#[allow(unsafe_code)]
-pub unsafe fn CG_OwnerDrawVisible_cb(flags: c_int) -> qboolean {
-    // SAFETY: a display-context callback (see enter_reentrant)
-    unsafe { CG_OwnerDrawVisible(enter_reentrant(), flags) }
 }
 
 fn CG_DrawPlayerHasFlag(cx: Cx, rect: &rectDef_t, force2D: qboolean) {
@@ -1614,47 +1600,6 @@ pub fn CG_OwnerDraw(
     }
 }
 
-/// CG_OwnerDraw as ui_shared's display context or pmove calls it: the state from [`enter_reentrant`]
-#[allow(unsafe_code)]
-pub unsafe fn CG_OwnerDraw_cb(
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    text_x: f32,
-    text_y: f32,
-    ownerDraw: c_int,
-    ownerDrawFlags: c_int,
-    align: c_int,
-    special: f32,
-    scale: f32,
-    color: *mut vec_t,
-    shader: qhandle_t,
-    textStyle: c_int,
-) {
-    // SAFETY: a display-context callback (see enter_reentrant); `color` points at the item's vec4_t
-    unsafe {
-        CG_OwnerDraw(
-            enter_reentrant(),
-            x,
-            y,
-            w,
-            h,
-            text_x,
-            text_y,
-            ownerDraw,
-            ownerDrawFlags,
-            align,
-            special,
-            scale,
-            &mut *(color as *mut vec4_t),
-            shader,
-            textStyle,
-        )
-    }
-}
-
-#[allow(unsafe_code)]
 pub fn CG_MouseEvent(cx: Cx, x: c_int, y: c_int) {
     if (cx.cg.predictedPlayerState.pm_type == PM_NORMAL || cx.cg.predictedPlayerState.pm_type == PM_SPECTATOR)
         && cx.cg.showScores == qfalse
@@ -1677,8 +1622,8 @@ pub fn CG_MouseEvent(cx: Cx, x: c_int, y: c_int) {
         cx.cgs.cursorY = 480;
     }
 
-    // SAFETY: ui_shared's state is the C's globals, and only the module's entry points touch it
-    let n = unsafe { Display_CursorType(cx.cgs.cursorX, cx.cgs.cursorY) };
+    let (cursorX, cursorY) = (cx.cgs.cursorX, cx.cgs.cursorY);
+    let n = Display_CursorType(cx, cursorX, cursorY);
     cx.cgs.activeCursor = 0;
     if n == CURSOR_ARROW {
         cx.cgs.activeCursor = cx.cgs.media.selectCursor;
@@ -1688,13 +1633,10 @@ pub fn CG_MouseEvent(cx: Cx, x: c_int, y: c_int) {
 
     let captured = cx.cgs.capturedItem;
     let (cursorX, cursorY) = (cx.cgs.cursorX, cx.cgs.cursorY);
-    // SAFETY: as above
-    unsafe {
-        if captured.is_some() {
-            Display_MouseMove(captured, x, y);
-        } else {
-            Display_MouseMove(Idx::NONE, cursorX, cursorY);
-        }
+    if captured.is_some() {
+        Display_MouseMove(cx, captured, x, y);
+    } else {
+        Display_MouseMove(cx, Idx::NONE, cursorX, cursorY);
     }
 }
 
@@ -1704,13 +1646,9 @@ CG_HideTeamMenus
 ==================
 
 */
-#[allow(unsafe_code)]
-pub fn CG_HideTeamMenu() {
-    // SAFETY: ui_shared's state is the C's globals, and only the module's entry points touch it
-    unsafe {
-        Menus_CloseByName(c"teamMenu".as_ptr());
-        Menus_CloseByName(c"getMenu".as_ptr());
-    }
+pub fn CG_HideTeamMenu(cx: Cx) {
+    Menus_CloseByName(cx, c"teamMenu");
+    Menus_CloseByName(cx, c"getMenu");
 }
 
 /*
@@ -1725,14 +1663,13 @@ CG_EventHandling
 pub fn CG_EventHandling(cx: Cx, type_: c_int) {
     cx.cgs.eventHandling = type_ as qboolean;
     if type_ == CGAME_EVENT_NONE as c_int {
-        CG_HideTeamMenu();
+        CG_HideTeamMenu(cx);
     } else if type_ == CGAME_EVENT_TEAMMENU as c_int {
         //CG_ShowTeamMenu();
     } else if type_ == CGAME_EVENT_SCOREBOARD as c_int {
     }
 }
 
-#[allow(unsafe_code)]
 pub fn CG_KeyEvent(cx: Cx, key: c_int, down: qboolean) {
     if down == 0 {
         return;
@@ -1753,28 +1690,22 @@ pub fn CG_KeyEvent(cx: Cx, key: c_int, down: qboolean) {
     //}
 
     let (cursorX, cursorY) = (cx.cgs.cursorX, cx.cgs.cursorY);
-    // SAFETY: ui_shared's state is the C's globals, and only the module's entry points touch it
-    unsafe { Display_HandleKey(key, down, cursorX, cursorY) };
+    Display_HandleKey(cx, key, down, cursorX, cursorY);
 
     if cx.cgs.capturedItem.is_some() {
         cx.cgs.capturedItem = Idx::NONE;
     } else {
         if key == K_MOUSE2 as c_int && down != 0 {
-            // SAFETY: as above
-            cx.cgs.capturedItem = unsafe { Display_CaptureItem(cursorX, cursorY) };
+            cx.cgs.capturedItem = Display_CaptureItem(cx, cursorX, cursorY);
         }
     }
 }
 
-#[allow(unsafe_code)]
 pub fn CG_ShowResponseHead(cx: Cx) {
-    // SAFETY: ui_shared's state is the C's globals, and only the module's entry points touch it
-    unsafe { Menus_OpenByName(c"voiceMenu".as_ptr()) };
+    Menus_OpenByName(cx, c"voiceMenu");
     trap_Cvar_Set(c"cl_conXOffset", c"72");
     cx.cg.voiceTime = cx.cg.time;
 }
-
-pub fn CG_RunMenuScript(_args: *mut *mut c_char) {}
 
 pub fn CG_GetTeamColor(cx: Cx, color: &mut vec4_t) {
     if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_RED {
@@ -1793,11 +1724,4 @@ pub fn CG_GetTeamColor(cx: Cx, color: &mut vec4_t) {
         color[1] = 0.17;
         color[3] = 0.25;
     }
-}
-
-/// CG_GetTeamColor as ui_shared's display context or pmove calls it: the state from [`enter_reentrant`]
-#[allow(unsafe_code)]
-pub unsafe fn CG_GetTeamColor_cb(color: *mut vec4_t) {
-    // SAFETY: a display-context callback (see enter_reentrant); `color` points at a vec4_t
-    unsafe { CG_GetTeamColor(enter_reentrant(), &mut *color) }
 }

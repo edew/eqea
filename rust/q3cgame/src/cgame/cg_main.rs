@@ -83,8 +83,8 @@ impl CgameExports for CgameModule {
         let mut cx = enter();
         #[cfg(missionpack)]
         {
-            cx.cgDC.cursorx = cx.cgs.cursorX;
-            cx.cgDC.cursory = cx.cgs.cursorY;
+            cx.dc_mut().cursorx = cx.cgs.cursorX;
+            cx.dc_mut().cursory = cx.cgs.cursorY;
         }
         CG_MouseEvent(&mut cx, dx, dy)
     }
@@ -1193,24 +1193,26 @@ pub fn CG_StartMusic(cx: Cx) {
 pub use mp::*;
 
 #[cfg(missionpack)]
-// ui_shared's display context is still the C's pointers (rust/q3uishared, shared with q3ui-mp)
-#[allow(unsafe_code)]
 mod mp {
     use super::*;
-    use std::sync::Mutex;
 
-    /// A C string from the display context's pointers
-    ///
-    /// # Safety
-    /// `p` is a valid C string for as long as the result is used.
-    unsafe fn cp<'a>(p: *const c_char) -> &'a CStr {
-        CStr::from_ptr(p)
+    /// A string of ui_shared's pool (String_Alloc's result; "" for none)
+    fn pool(cx: Cx, p: Option<PStr>) -> CString {
+        match p {
+            Some(p) => cx.ui().str(p).to_owned(),
+            None => CString::default(),
+        }
     }
 
-    /// ui_shared's String_Init
-    pub fn String_Init_() {
-        // SAFETY: ui_shared's state is the C's globals, and only the module's entry points touch it
-        unsafe { String_Init() }
+    /// `PC_*_Parse(cx, handle, &mut cx.dc().field)`: parsed into a copy of the field (the parser
+    /// takes the display context too), stored back whether it parsed or not
+    macro_rules! parse_dc {
+        ($cx:expr, $f:ident, $handle:expr, $($field:tt)+) => {{
+            let mut v = $cx.dc().$($field)+;
+            let ok = $f($cx, $handle, &mut v);
+            $cx.dc_mut().$($field)+ = v;
+            ok
+        }};
     }
 
     /// A C string constant of ui_shared_h.rs
@@ -1218,34 +1220,14 @@ mod mp {
         CStr::from_bytes_with_nul(b).unwrap_or(c"")
     }
 
-    /// The strings the display context's callbacks hand back (the C's va()
-    /// ring): the pointer stays valid until the 8th string after it.
-    fn keep(s: CString) -> *const c_char {
-        static RING: Mutex<(usize, [Option<CString>; 8])> = Mutex::new((0, [const { None }; 8]));
-        let mut r = RING.lock().unwrap_or_else(|e| e.into_inner());
-        let slot = r.0;
-        r.0 = (slot + 1) % 8;
-        r.1[slot] = Some(s);
-        r.1[slot].as_ref().map_or(c"".as_ptr(), |c| c.as_ptr())
-    }
-
-    /// cgDC.Error and cgDC.Print, the C's Com_Error and Com_Printf, with the
-    /// message formatted (ui_shared_h.rs)
-    unsafe fn dc_Com_Error(level: c_int, msg: *const c_char) {
-        Com_Error(level, cp(msg))
-    }
-    unsafe fn dc_Com_Printf(msg: *const c_char) {
-        Com_Printf(cp(msg))
-    }
-
     //
     // ==============================
     // new hud stuff ( mission pack )
     // ==============================
     //
-    pub unsafe fn CG_Asset_Parse(mut cx: Cx, handle: c_int) -> qboolean {
-        let mut token: pc_token_t = std::mem::zeroed();
-        let mut tempStr: *const c_char = null();
+    pub fn CG_Asset_Parse(mut cx: Cx, handle: c_int) -> qboolean {
+        let mut token: pc_token_t = q3zero::zeroed();
+        let mut tempStr: Option<PStr> = None;
         let is = |t: &pc_token_t, s: &CStr| Q_stricmp(cstr(&t.string), s) == 0;
 
         if trap_PC_ReadToken(handle, &mut token) == 0 {
@@ -1267,133 +1249,145 @@ mod mp {
             // font
             if is(&token, c"font") {
                 let mut pointSize: c_int = 0;
-                if PC_String_Parse(handle, &mut tempStr) == 0 || PC_Int_Parse(handle, &mut pointSize) == 0 {
+                if PC_String_Parse(cx, handle, &mut tempStr) == 0 || PC_Int_Parse(cx, handle, &mut pointSize) == 0 {
                     return qfalse;
                 }
-                (cx.cgDC.registerFont.unwrap())(tempStr, pointSize, &mut cx.cgDC.Assets.textFont);
+                let name = pool(cx, tempStr);
+                let mut font = cx.dc().Assets.textFont;
+                trap_R_RegisterFont(&name, pointSize, &mut font);
+                cx.dc_mut().Assets.textFont = font;
                 continue;
             }
 
             // smallFont
             if is(&token, c"smallFont") {
                 let mut pointSize: c_int = 0;
-                if PC_String_Parse(handle, &mut tempStr) == 0 || PC_Int_Parse(handle, &mut pointSize) == 0 {
+                if PC_String_Parse(cx, handle, &mut tempStr) == 0 || PC_Int_Parse(cx, handle, &mut pointSize) == 0 {
                     return qfalse;
                 }
-                (cx.cgDC.registerFont.unwrap())(tempStr, pointSize, &mut cx.cgDC.Assets.smallFont);
+                let name = pool(cx, tempStr);
+                let mut font = cx.dc().Assets.smallFont;
+                trap_R_RegisterFont(&name, pointSize, &mut font);
+                cx.dc_mut().Assets.smallFont = font;
                 continue;
             }
 
             // font
             if is(&token, c"bigfont") {
                 let mut pointSize: c_int = 0;
-                if PC_String_Parse(handle, &mut tempStr) == 0 || PC_Int_Parse(handle, &mut pointSize) == 0 {
+                if PC_String_Parse(cx, handle, &mut tempStr) == 0 || PC_Int_Parse(cx, handle, &mut pointSize) == 0 {
                     return qfalse;
                 }
-                (cx.cgDC.registerFont.unwrap())(tempStr, pointSize, &mut cx.cgDC.Assets.bigFont);
+                let name = pool(cx, tempStr);
+                let mut font = cx.dc().Assets.bigFont;
+                trap_R_RegisterFont(&name, pointSize, &mut font);
+                cx.dc_mut().Assets.bigFont = font;
                 continue;
             }
 
             // gradientbar
             if is(&token, c"gradientbar") {
-                if PC_String_Parse(handle, &mut tempStr) == 0 {
+                if PC_String_Parse(cx, handle, &mut tempStr) == 0 {
                     return qfalse;
                 }
-                cx.cgDC.Assets.gradientBar = trap_R_RegisterShaderNoMip(cp(tempStr));
+                cx.dc_mut().Assets.gradientBar = trap_R_RegisterShaderNoMip(&pool(cx, tempStr));
                 continue;
             }
 
             // enterMenuSound
             if is(&token, c"menuEnterSound") {
-                if PC_String_Parse(handle, &mut tempStr) == 0 {
+                if PC_String_Parse(cx, handle, &mut tempStr) == 0 {
                     return qfalse;
                 }
-                cx.cgDC.Assets.menuEnterSound = trap_S_RegisterSound(cp(tempStr), false);
+                cx.dc_mut().Assets.menuEnterSound = trap_S_RegisterSound(&pool(cx, tempStr), false);
                 continue;
             }
 
             // exitMenuSound
             if is(&token, c"menuExitSound") {
-                if PC_String_Parse(handle, &mut tempStr) == 0 {
+                if PC_String_Parse(cx, handle, &mut tempStr) == 0 {
                     return qfalse;
                 }
-                cx.cgDC.Assets.menuExitSound = trap_S_RegisterSound(cp(tempStr), false);
+                cx.dc_mut().Assets.menuExitSound = trap_S_RegisterSound(&pool(cx, tempStr), false);
                 continue;
             }
 
             // itemFocusSound
             if is(&token, c"itemFocusSound") {
-                if PC_String_Parse(handle, &mut tempStr) == 0 {
+                if PC_String_Parse(cx, handle, &mut tempStr) == 0 {
                     return qfalse;
                 }
-                cx.cgDC.Assets.itemFocusSound = trap_S_RegisterSound(cp(tempStr), false);
+                cx.dc_mut().Assets.itemFocusSound = trap_S_RegisterSound(&pool(cx, tempStr), false);
                 continue;
             }
 
             // menuBuzzSound
             if is(&token, c"menuBuzzSound") {
-                if PC_String_Parse(handle, &mut tempStr) == 0 {
+                if PC_String_Parse(cx, handle, &mut tempStr) == 0 {
                     return qfalse;
                 }
-                cx.cgDC.Assets.menuBuzzSound = trap_S_RegisterSound(cp(tempStr), false);
+                cx.dc_mut().Assets.menuBuzzSound = trap_S_RegisterSound(&pool(cx, tempStr), false);
                 continue;
             }
 
             if is(&token, c"cursor") {
-                if PC_String_Parse(handle, &mut cx.cgDC.Assets.cursorStr) == 0 {
+                if parse_dc!(cx, PC_String_Parse, handle, Assets.cursorStr) == 0 {
                     return qfalse;
                 }
-                cx.cgDC.Assets.cursor = trap_R_RegisterShaderNoMip(cp(cx.cgDC.Assets.cursorStr));
+                cx.dc_mut().Assets.cursor = {
+                    let name = pool(cx, cx.dc().Assets.cursorStr);
+                    trap_R_RegisterShaderNoMip(&name)
+                };
                 continue;
             }
 
             if is(&token, c"fadeClamp") {
-                if PC_Float_Parse(handle, &mut cx.cgDC.Assets.fadeClamp) == 0 {
+                if parse_dc!(cx, PC_Float_Parse, handle, Assets.fadeClamp) == 0 {
                     return qfalse;
                 }
                 continue;
             }
 
             if is(&token, c"fadeCycle") {
-                if PC_Int_Parse(handle, &mut cx.cgDC.Assets.fadeCycle) == 0 {
+                if parse_dc!(cx, PC_Int_Parse, handle, Assets.fadeCycle) == 0 {
                     return qfalse;
                 }
                 continue;
             }
 
             if is(&token, c"fadeAmount") {
-                if PC_Float_Parse(handle, &mut cx.cgDC.Assets.fadeAmount) == 0 {
+                if parse_dc!(cx, PC_Float_Parse, handle, Assets.fadeAmount) == 0 {
                     return qfalse;
                 }
                 continue;
             }
 
             if is(&token, c"shadowX") {
-                if PC_Float_Parse(handle, &mut cx.cgDC.Assets.shadowX) == 0 {
+                if parse_dc!(cx, PC_Float_Parse, handle, Assets.shadowX) == 0 {
                     return qfalse;
                 }
                 continue;
             }
 
             if is(&token, c"shadowY") {
-                if PC_Float_Parse(handle, &mut cx.cgDC.Assets.shadowY) == 0 {
+                if parse_dc!(cx, PC_Float_Parse, handle, Assets.shadowY) == 0 {
                     return qfalse;
                 }
                 continue;
             }
 
             if is(&token, c"shadowColor") {
-                if PC_Color_Parse(handle, &mut cx.cgDC.Assets.shadowColor) == 0 {
+                if parse_dc!(cx, PC_Color_Parse, handle, Assets.shadowColor) == 0 {
                     return qfalse;
                 }
-                cx.cgDC.Assets.shadowFadeClamp = cx.cgDC.Assets.shadowColor[3];
+                cx.dc_mut().Assets.shadowFadeClamp = cx.dc().Assets.shadowColor[3];
                 continue;
             }
         }
     }
 
-    pub unsafe fn CG_ParseMenu(cx: Cx, menuFile: &CStr) {
-        let mut token: pc_token_t = std::mem::zeroed();
+    pub fn CG_ParseMenu(cx: Cx, menuFile: &CStr) {
+        let mut token: pc_token_t = q3zero::zeroed();
 
         let mut handle = trap_PC_LoadSource(menuFile);
         if handle == 0 {
@@ -1432,13 +1426,13 @@ mod mp {
 
             if Q_stricmp(cstr(&token.string), c"menudef") == 0 {
                 // start a new menu
-                Menu_New(handle);
+                Menu_New(cx, handle);
             }
         }
         trap_PC_FreeSource(handle);
     }
 
-    pub unsafe fn CG_Load_Menu(cx: Cx, p: &mut Option<&[c_char]>) -> qboolean {
+    pub fn CG_Load_Menu(cx: Cx, p: &mut Option<&[c_char]>) -> qboolean {
         let mut token = COM_ParseExt(p, true);
 
         if token.to_bytes().first() != Some(&b'{') {
@@ -1460,7 +1454,7 @@ mod mp {
         }
     }
 
-    pub unsafe fn CG_LoadMenus(mut cx: Cx, menuFile: &CStr) {
+    pub fn CG_LoadMenus(mut cx: Cx, menuFile: &CStr) {
         let mut f: fileHandle_t = 0;
 
         let start = trap_Milliseconds();
@@ -1491,7 +1485,7 @@ mod mp {
 
         COM_Compress(&mut cx.CG_LoadMenus_buf);
 
-        Menu_Reset();
+        Menu_Reset(cx);
 
         // the file's text, which the parse cursor walks
         let text: Vec<c_char> = cx.CG_LoadMenus_buf[..=len as usize].to_vec();
@@ -1529,11 +1523,7 @@ mod mp {
         com_printf!(c"UI menu load time = %d milli seconds\n", trap_Milliseconds().wrapping_sub(start));
     }
 
-    unsafe fn CG_OwnerDrawHandleKey(_ownerDraw: c_int, _flags: c_int, _special: *mut f32, _key: c_int) -> qboolean {
-        qfalse
-    }
-
-    unsafe fn CG_FeederCount(cx: Cx, feederID: f32) -> c_int {
+    pub fn CG_FeederCount(cx: Cx, feederID: f32) -> c_int {
         let mut count = 0;
         if feederID == FEEDER_REDTEAM_LIST as f32 {
             for i in 0..cx.cg.numScores.max(0) as usize {
@@ -1553,13 +1543,7 @@ mod mp {
         count
     }
 
-    /// CG_FeederCount as ui_shared's display context calls it: the state from [`enter_reentrant`]
-    unsafe fn CG_FeederCount_cb(feederID: f32) -> c_int {
-        // SAFETY: a display-context callback (see enter_reentrant)
-        CG_FeederCount(enter_reentrant(), feederID)
-    }
-
-    pub unsafe fn CG_SetScoreSelection(mut cx: Cx, menu: Option<&mut menuDef_t>) {
+    pub fn CG_SetScoreSelection(mut cx: Cx, menu: Option<MenuRef>) {
         let clientNum = cx.cg.snap().ps.clientNum;
         let mut red = 0;
         let mut blue = 0;
@@ -1578,7 +1562,6 @@ mod mp {
             // just interested in setting the selected score
             return;
         };
-        let menu = menu as *mut menuDef_t;
 
         if cx.cgs.gametype >= GT_TEAM {
             let mut feeder = FEEDER_REDTEAM_LIST as c_int;
@@ -1587,9 +1570,10 @@ mod mp {
                 feeder = FEEDER_BLUETEAM_LIST as c_int;
                 i = blue;
             }
-            Menu_SetFeederSelection(menu, feeder, i, null_mut());
+            Menu_SetFeederSelection(cx, Some(menu), feeder, i, None);
         } else {
-            Menu_SetFeederSelection(menu, FEEDER_SCOREBOARD as c_int, cx.cg.selectedScore, null_mut());
+            let selectedScore = cx.cg.selectedScore;
+            Menu_SetFeederSelection(cx, Some(menu), FEEDER_SCOREBOARD as c_int, selectedScore, None);
         }
     }
 
@@ -1612,7 +1596,7 @@ mod mp {
     }
 
     /// CG_FeederItemText: the text, and (column 0 and 1) the icon `handle`
-    fn CG_FeederItemText(cx: Cx, feederID: f32, index: c_int, column: c_int, handle: &mut qhandle_t) -> CString {
+    pub fn CG_FeederItemText(cx: Cx, feederID: f32, index: c_int, column: c_int, handle: &mut qhandle_t) -> CString {
         let mut team: c_int = -1;
 
         *handle = -1;
@@ -1691,22 +1675,7 @@ mod mp {
         CString::default()
     }
 
-    /// CG_FeederItemText as ui_shared's display context calls it: the state from [`enter_reentrant`]
-    unsafe fn CG_FeederItemText_cb(
-        feederID: f32,
-        index: c_int,
-        column: c_int,
-        handle: *mut qhandle_t,
-    ) -> *const c_char {
-        // SAFETY: a display-context callback (see enter_reentrant); `handle` is valid
-        keep(CG_FeederItemText(enter_reentrant(), feederID, index, column, &mut *handle))
-    }
-
-    unsafe fn CG_FeederItemImage(_feederID: f32, _index: c_int) -> qhandle_t {
-        0
-    }
-
-    unsafe fn CG_FeederSelection(mut cx: Cx, feederID: f32, index: c_int) {
+    pub fn CG_FeederSelection(mut cx: Cx, feederID: f32, index: c_int) {
         if cx.cgs.gametype >= GT_TEAM {
             let team = if feederID == FEEDER_REDTEAM_LIST as f32 { TEAM_RED } else { TEAM_BLUE };
             let mut count = 0;
@@ -1721,18 +1690,6 @@ mod mp {
         } else {
             cx.cg.selectedScore = index;
         }
-    }
-
-    /// CG_FeederSelection as ui_shared's display context calls it: the state from [`enter_reentrant`]
-    unsafe fn CG_FeederSelection_cb(feederID: f32, index: c_int) {
-        // SAFETY: a display-context callback (see enter_reentrant)
-        CG_FeederSelection(enter_reentrant(), feederID, index)
-    }
-
-    unsafe fn CG_Cvar_Get(cvar: *const c_char) -> f32 {
-        let mut buff = [0 as c_char; 128];
-        trap_Cvar_VariableStringBuffer(cp(cvar), &mut buff);
-        atof(cstr(&buff)) as f32
     }
 
     pub fn CG_Text_PaintWithCursor(
@@ -1750,34 +1707,7 @@ mod mp {
         CG_Text_Paint(cx, x, y, scale, color, text, 0.0, limit, style);
     }
 
-    /// CG_Text_PaintWithCursor as ui_shared's display context calls it: the state from [`enter_reentrant`]
-    pub unsafe fn CG_Text_PaintWithCursor_cb(
-        x: f32,
-        y: f32,
-        scale: f32,
-        color: *mut vec_t,
-        text: *const c_char,
-        cursorPos: c_int,
-        cursor: c_char,
-        limit: c_int,
-        style: c_int,
-    ) {
-        // SAFETY: a display-context callback (see enter_reentrant); `color` points at a vec4_t, `text` is a C string
-        CG_Text_PaintWithCursor(
-            enter_reentrant(),
-            x,
-            y,
-            scale,
-            &*(color as *const vec4_t),
-            cp(text),
-            cursorPos,
-            cursor,
-            limit,
-            style,
-        )
-    }
-
-    fn CG_OwnerDrawWidth(cx: Cx, ownerDraw: c_int, scale: f32) -> c_int {
+    pub fn CG_OwnerDrawWidth(cx: Cx, ownerDraw: c_int, scale: f32) -> c_int {
         match ownerDraw {
             CG_GAME_TYPE => {
                 let text = CG_GameTypeString(cx);
@@ -1803,90 +1733,13 @@ mod mp {
         }
     }
 
-    /// CG_OwnerDrawWidth as ui_shared's display context calls it: the state from [`enter_reentrant`]
-    unsafe fn CG_OwnerDrawWidth_cb(ownerDraw: c_int, scale: f32) -> c_int {
-        // SAFETY: a display-context callback (see enter_reentrant)
-        CG_OwnerDrawWidth(enter_reentrant(), ownerDraw, scale)
-    }
-
-    unsafe fn CG_PlayCinematic(name: *const c_char, x: f32, y: f32, w: f32, h: f32) -> c_int {
-        trap_CIN_PlayCinematic(cp(name), c_ftoi(x), c_ftoi(y), c_ftoi(w), c_ftoi(h), CIN_loop as c_int)
-    }
-
-    unsafe fn CG_StopCinematic(handle: c_int) {
-        trap_CIN_StopCinematic(handle);
-    }
-
-    unsafe fn CG_DrawCinematic(handle: c_int, x: f32, y: f32, w: f32, h: f32) {
-        trap_CIN_SetExtents(handle, c_ftoi(x), c_ftoi(y), c_ftoi(w), c_ftoi(h));
-        trap_CIN_DrawCinematic(handle);
-    }
-
-    unsafe fn CG_RunCinematicFrame(handle: c_int) {
-        trap_CIN_RunCinematic(handle);
-    }
-
     /// CG_LoadHudMenu
     pub fn CG_LoadHudMenu(mut cx: Cx) {
         let mut buff = [0 as c_char; 1024];
 
-        cx.cgDC.registerShaderNoMip = Some(dc::trap_R_RegisterShaderNoMip);
-        cx.cgDC.setColor = Some(dc::trap_R_SetColor);
-        cx.cgDC.drawHandlePic = Some(CG_DrawPic_cb);
-        cx.cgDC.drawStretchPic = Some(dc::trap_R_DrawStretchPic);
-        cx.cgDC.drawText = Some(CG_Text_Paint_cb);
-        cx.cgDC.textWidth = Some(CG_Text_Width_cb);
-        cx.cgDC.textHeight = Some(CG_Text_Height_cb);
-        cx.cgDC.registerModel = Some(dc::trap_R_RegisterModel);
-        cx.cgDC.modelBounds = Some(dc::trap_R_ModelBounds);
-        cx.cgDC.fillRect = Some(CG_FillRect_cb);
-        cx.cgDC.drawRect = Some(CG_DrawRect_cb);
-        cx.cgDC.drawSides = Some(CG_DrawSides_cb);
-        cx.cgDC.drawTopBottom = Some(CG_DrawTopBottom_cb);
-        cx.cgDC.clearScene = Some(dc::trap_R_ClearScene);
-        cx.cgDC.addRefEntityToScene = Some(dc::trap_R_AddRefEntityToScene);
-        cx.cgDC.renderScene = Some(dc::trap_R_RenderScene);
-        cx.cgDC.registerFont = Some(dc::trap_R_RegisterFont);
-        cx.cgDC.ownerDrawItem = Some(CG_OwnerDraw_cb);
-        cx.cgDC.getValue = Some(CG_GetValue_cb);
-        cx.cgDC.ownerDrawVisible = Some(CG_OwnerDrawVisible_cb);
-        cx.cgDC.runScript = Some(CG_RunMenuScript);
-        cx.cgDC.getTeamColor = Some(CG_GetTeamColor_cb);
-        cx.cgDC.setCVar = Some(dc::trap_Cvar_Set);
-        cx.cgDC.getCVarString = Some(dc::trap_Cvar_VariableStringBuffer);
-        cx.cgDC.getCVarValue = Some(CG_Cvar_Get);
-        cx.cgDC.drawTextWithCursor = Some(CG_Text_PaintWithCursor_cb);
-        //cgDC.setOverstrikeMode = &trap_Key_SetOverstrikeMode;
-        //cgDC.getOverstrikeMode = &trap_Key_GetOverstrikeMode;
-        cx.cgDC.startLocalSound = Some(dc::trap_S_StartLocalSound);
-        cx.cgDC.ownerDrawHandleKey = Some(CG_OwnerDrawHandleKey);
-        cx.cgDC.feederCount = Some(CG_FeederCount_cb);
-        cx.cgDC.feederItemImage = Some(CG_FeederItemImage);
-        cx.cgDC.feederItemText = Some(CG_FeederItemText_cb);
-        cx.cgDC.feederSelection = Some(CG_FeederSelection_cb);
-        //cgDC.setBinding = &trap_Key_SetBinding;
-        //cgDC.getBindingBuf = &trap_Key_GetBindingBuf;
-        //cgDC.keynumToStringBuf = &trap_Key_KeynumToStringBuf;
-        //cgDC.executeText = &trap_Cmd_ExecuteText;
-        cx.cgDC.Error = Some(dc_Com_Error);
-        cx.cgDC.Print = Some(dc_Com_Printf);
-        cx.cgDC.ownerDrawWidth = Some(CG_OwnerDrawWidth_cb);
-        //cgDC.Pause = &CG_Pause;
-        cx.cgDC.registerSound = Some(dc::trap_S_RegisterSound);
-        cx.cgDC.startBackgroundTrack = Some(dc::trap_S_StartBackgroundTrack);
-        cx.cgDC.stopBackgroundTrack = Some(dc::trap_S_StopBackgroundTrack);
-        cx.cgDC.playCinematic = Some(CG_PlayCinematic);
-        cx.cgDC.stopCinematic = Some(CG_StopCinematic);
-        cx.cgDC.drawCinematic = Some(CG_DrawCinematic);
-        cx.cgDC.runCinematicFrame = Some(CG_RunCinematicFrame);
-
-        // SAFETY: ui_shared's state is the C's globals, and only the module's entry points touch it;
-        // the display context is in the state, which lives as long as the module
-        unsafe {
-            Init_Display(addr_of_mut!(cx.cgDC));
-
-            Menu_Reset();
-        }
+        // (the callbacks of cgDC are the UiHost methods of CgState; Init_Display: the
+        // display context is cx.dc())
+        Menu_Reset(cx);
 
         trap_Cvar_VariableStringBuffer(c"cg_hudFiles", &mut buff);
         let mut hudSet = cstr(&buff);
@@ -1894,8 +1747,7 @@ mod mp {
             hudSet = c"ui/hud.txt";
         }
 
-        // SAFETY: as above
-        unsafe { CG_LoadMenus(cx, hudSet) }
+        CG_LoadMenus(cx, hudSet)
     }
 
     /// CG_AssetCache
@@ -1905,27 +1757,241 @@ mod mp {
         //}
         //Assets.background = trap_R_RegisterShaderNoMip( ASSET_BACKGROUND );
         //Com_Printf("Menu Size: %i bytes\n", sizeof(Menus));
-        cx.cgDC.Assets.gradientBar = trap_R_RegisterShaderNoMip(asset(ASSET_GRADIENTBAR));
-        cx.cgDC.Assets.fxBasePic = trap_R_RegisterShaderNoMip(asset(ART_FX_BASE));
-        cx.cgDC.Assets.fxPic[0] = trap_R_RegisterShaderNoMip(asset(ART_FX_RED));
-        cx.cgDC.Assets.fxPic[1] = trap_R_RegisterShaderNoMip(asset(ART_FX_YELLOW));
-        cx.cgDC.Assets.fxPic[2] = trap_R_RegisterShaderNoMip(asset(ART_FX_GREEN));
-        cx.cgDC.Assets.fxPic[3] = trap_R_RegisterShaderNoMip(asset(ART_FX_TEAL));
-        cx.cgDC.Assets.fxPic[4] = trap_R_RegisterShaderNoMip(asset(ART_FX_BLUE));
-        cx.cgDC.Assets.fxPic[5] = trap_R_RegisterShaderNoMip(asset(ART_FX_CYAN));
-        cx.cgDC.Assets.fxPic[6] = trap_R_RegisterShaderNoMip(asset(ART_FX_WHITE));
-        cx.cgDC.Assets.scrollBar = trap_R_RegisterShaderNoMip(asset(ASSET_SCROLLBAR));
-        cx.cgDC.Assets.scrollBarArrowDown =
+        cx.dc_mut().Assets.gradientBar = trap_R_RegisterShaderNoMip(asset(ASSET_GRADIENTBAR));
+        cx.dc_mut().Assets.fxBasePic = trap_R_RegisterShaderNoMip(asset(ART_FX_BASE));
+        cx.dc_mut().Assets.fxPic[0] = trap_R_RegisterShaderNoMip(asset(ART_FX_RED));
+        cx.dc_mut().Assets.fxPic[1] = trap_R_RegisterShaderNoMip(asset(ART_FX_YELLOW));
+        cx.dc_mut().Assets.fxPic[2] = trap_R_RegisterShaderNoMip(asset(ART_FX_GREEN));
+        cx.dc_mut().Assets.fxPic[3] = trap_R_RegisterShaderNoMip(asset(ART_FX_TEAL));
+        cx.dc_mut().Assets.fxPic[4] = trap_R_RegisterShaderNoMip(asset(ART_FX_BLUE));
+        cx.dc_mut().Assets.fxPic[5] = trap_R_RegisterShaderNoMip(asset(ART_FX_CYAN));
+        cx.dc_mut().Assets.fxPic[6] = trap_R_RegisterShaderNoMip(asset(ART_FX_WHITE));
+        cx.dc_mut().Assets.scrollBar = trap_R_RegisterShaderNoMip(asset(ASSET_SCROLLBAR));
+        cx.dc_mut().Assets.scrollBarArrowDown =
             trap_R_RegisterShaderNoMip(asset(ASSET_SCROLLBAR_ARROWDOWN));
-        cx.cgDC.Assets.scrollBarArrowUp =
+        cx.dc_mut().Assets.scrollBarArrowUp =
             trap_R_RegisterShaderNoMip(asset(ASSET_SCROLLBAR_ARROWUP));
-        cx.cgDC.Assets.scrollBarArrowLeft =
+        cx.dc_mut().Assets.scrollBarArrowLeft =
             trap_R_RegisterShaderNoMip(asset(ASSET_SCROLLBAR_ARROWLEFT));
-        cx.cgDC.Assets.scrollBarArrowRight =
+        cx.dc_mut().Assets.scrollBarArrowRight =
             trap_R_RegisterShaderNoMip(asset(ASSET_SCROLLBAR_ARROWRIGHT));
-        cx.cgDC.Assets.scrollBarThumb = trap_R_RegisterShaderNoMip(asset(ASSET_SCROLL_THUMB));
-        cx.cgDC.Assets.sliderBar = trap_R_RegisterShaderNoMip(asset(ASSET_SLIDER_BAR));
-        cx.cgDC.Assets.sliderThumb = trap_R_RegisterShaderNoMip(asset(ASSET_SLIDER_THUMB));
+        cx.dc_mut().Assets.scrollBarThumb = trap_R_RegisterShaderNoMip(asset(ASSET_SCROLL_THUMB));
+        cx.dc_mut().Assets.sliderBar = trap_R_RegisterShaderNoMip(asset(ASSET_SLIDER_BAR));
+        cx.dc_mut().Assets.sliderThumb = trap_R_RegisterShaderNoMip(asset(ASSET_SLIDER_THUMB));
+    }
+}
+
+#[cfg(missionpack)]
+/// ui_shared's host: the C's cgDC callbacks (set in CG_LoadHudMenu) are these
+/// methods, on the state itself, so they need no way back into it.
+impl UiHost for CgState {
+    fn sh(&mut self) -> &mut UiShared {
+        self.ui()
+    }
+
+    fn registerShaderNoMip(&mut self, p: &CStr) -> qhandle_t {
+        trap_R_RegisterShaderNoMip(p)
+    }
+    fn setColor(&mut self, v: Option<&vec4_t>) {
+        trap_R_SetColor(v)
+    }
+    fn drawHandlePic(&mut self, x: f32, y: f32, w: f32, h: f32, asset: qhandle_t) {
+        CG_DrawPic(self, x, y, w, h, asset)
+    }
+    fn drawStretchPic(&mut self, x: f32, y: f32, w: f32, h: f32, s1: f32, t1: f32, s2: f32, t2: f32, hShader: qhandle_t) {
+        trap_R_DrawStretchPic(x, y, w, h, s1, t1, s2, t2, hShader)
+    }
+    fn drawText(
+        &mut self,
+        x: f32,
+        y: f32,
+        scale: f32,
+        color: &vec4_t,
+        text: &CStr,
+        adjust: f32,
+        limit: c_int,
+        style: c_int,
+    ) {
+        CG_Text_Paint(self, x, y, scale, color, text, adjust, limit, style)
+    }
+    fn textWidth(&mut self, text: &CStr, scale: f32, limit: c_int) -> c_int {
+        CG_Text_Width(self, text, scale, limit)
+    }
+    fn textHeight(&mut self, text: &CStr, scale: f32, limit: c_int) -> c_int {
+        CG_Text_Height(self, text, scale, limit)
+    }
+    fn registerModel(&mut self, p: &CStr) -> qhandle_t {
+        trap_R_RegisterModel(p)
+    }
+    fn modelBounds(&mut self, model: qhandle_t, min: &mut vec3_t, max: &mut vec3_t) {
+        trap_R_ModelBounds(model, min, max)
+    }
+    fn fillRect(&mut self, x: f32, y: f32, w: f32, h: f32, color: &vec4_t) {
+        CG_FillRect(self, x, y, w, h, color)
+    }
+    fn drawRect(&mut self, x: f32, y: f32, w: f32, h: f32, size: f32, color: &vec4_t) {
+        CG_DrawRect(self, x, y, w, h, size, color)
+    }
+    fn drawSides(&mut self, x: f32, y: f32, w: f32, h: f32, size: f32) {
+        CG_DrawSides(self, x, y, w, h, size)
+    }
+    fn drawTopBottom(&mut self, x: f32, y: f32, w: f32, h: f32, size: f32) {
+        CG_DrawTopBottom(self, x, y, w, h, size)
+    }
+    fn clearScene(&mut self) {
+        trap_R_ClearScene()
+    }
+    fn addRefEntityToScene(&mut self, re: &refEntity_t) {
+        trap_R_AddRefEntityToScene(re)
+    }
+    fn renderScene(&mut self, fd: &refdef_t) {
+        trap_R_RenderScene(fd)
+    }
+    fn registerFont(&mut self, pFontname: &CStr, pointSize: c_int, font: &mut fontInfo_t) {
+        trap_R_RegisterFont(pFontname, pointSize, font)
+    }
+    fn ownerDrawItem(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        text_x: f32,
+        text_y: f32,
+        ownerDraw: c_int,
+        ownerDrawFlags: c_int,
+        align: c_int,
+        special: f32,
+        scale: f32,
+        color: &vec4_t,
+        shader: qhandle_t,
+        textStyle: c_int,
+    ) {
+        // (the C's color is ui_shared's local, which the owner-draws may change)
+        let mut color = *color;
+        CG_OwnerDraw(
+            self,
+            x,
+            y,
+            w,
+            h,
+            text_x,
+            text_y,
+            ownerDraw,
+            ownerDrawFlags,
+            align,
+            special,
+            scale,
+            &mut color,
+            shader,
+            textStyle,
+        )
+    }
+    fn getValue(&mut self, ownerDraw: c_int) -> f32 {
+        CG_GetValue(self, ownerDraw)
+    }
+    fn ownerDrawVisible(&mut self, flags: c_int) -> qboolean {
+        CG_OwnerDrawVisible(self, flags)
+    }
+    // CG_RunMenuScript is empty in the C
+    fn runScript(&mut self, _p: &mut Option<&[c_char]>) {}
+    fn getTeamColor(&mut self, color: &mut vec4_t) {
+        CG_GetTeamColor(self, color)
+    }
+    fn getCVarString(&mut self, cvar: &CStr, buffer: &mut [c_char]) {
+        trap_Cvar_VariableStringBuffer(cvar, buffer)
+    }
+    fn getCVarValue(&mut self, cvar: &CStr) -> f32 {
+        let mut buff = [0 as c_char; 128];
+        trap_Cvar_VariableStringBuffer(cvar, &mut buff);
+        atof(cstr(&buff)) as f32
+    }
+    fn setCVar(&mut self, cvar: &CStr, value: &CStr) {
+        trap_Cvar_Set(cvar, value)
+    }
+    fn drawTextWithCursor(
+        &mut self,
+        x: f32,
+        y: f32,
+        scale: f32,
+        color: &vec4_t,
+        text: &CStr,
+        cursorPos: c_int,
+        cursor: c_char,
+        limit: c_int,
+        style: c_int,
+    ) {
+        mp::CG_Text_PaintWithCursor(self, x, y, scale, color, text, cursorPos, cursor, limit, style)
+    }
+    // (cgDC.setOverstrikeMode, getOverstrikeMode, keynumToStringBuf, getBindingBuf, setBinding,
+    // executeText and Pause are not set in the C: nothing is called)
+    fn setOverstrikeMode(&mut self, _b: qboolean) {}
+    fn getOverstrikeMode(&mut self) -> qboolean {
+        qfalse
+    }
+    fn startLocalSound(&mut self, sfx: sfxHandle_t, channelNum: c_int) {
+        trap_S_StartLocalSound(sfx, channelNum)
+    }
+    fn ownerDrawHandleKey(&mut self, _ownerDraw: c_int, _flags: c_int, _special: &mut f32, _key: c_int) -> qboolean {
+        qfalse
+    }
+    fn feederCount(&mut self, feederID: f32) -> c_int {
+        mp::CG_FeederCount(self, feederID)
+    }
+    fn feederItemText(&mut self, feederID: f32, index: c_int, column: c_int, handle: &mut qhandle_t) -> CString {
+        mp::CG_FeederItemText(self, feederID, index, column, handle)
+    }
+    fn feederItemImage(&mut self, _feederID: f32, _index: c_int) -> qhandle_t {
+        0
+    }
+    fn feederSelection(&mut self, feederID: f32, index: c_int) {
+        mp::CG_FeederSelection(self, feederID, index)
+    }
+    fn keynumToStringBuf(&mut self, _keynum: c_int, _buf: &mut [c_char]) {}
+    fn has_getBindingBuf(&self) -> bool {
+        false
+    }
+    fn getBindingBuf(&mut self, _keynum: c_int, _buf: &mut [c_char]) {}
+    fn setBinding(&mut self, _keynum: c_int, _binding: &CStr) {}
+    fn executeText(&mut self, _exec_when: c_int, _text: &CStr) {}
+    fn Error(&mut self, level: c_int, error: &CStr) -> ! {
+        Com_Error(level, error)
+    }
+    fn Print(&mut self, msg: &CStr) {
+        Com_Printf(msg)
+    }
+    fn Pause(&mut self, _b: qboolean) {}
+    fn ownerDrawWidth(&mut self, ownerDraw: c_int, scale: f32) -> c_int {
+        mp::CG_OwnerDrawWidth(self, ownerDraw, scale)
+    }
+    fn registerSound(&mut self, name: &CStr, compressed: qboolean) -> sfxHandle_t {
+        trap_S_RegisterSound(name, compressed != 0)
+    }
+    fn startBackgroundTrack(&mut self, intro: &CStr, loop_: &CStr) {
+        trap_S_StartBackgroundTrack(intro, loop_)
+    }
+    fn stopBackgroundTrack(&mut self) {
+        trap_S_StopBackgroundTrack()
+    }
+    fn playCinematic(&mut self, name: &CStr, x: f32, y: f32, w: f32, h: f32) -> c_int {
+        trap_CIN_PlayCinematic(name, c_ftoi(x), c_ftoi(y), c_ftoi(w), c_ftoi(h), CIN_loop as c_int)
+    }
+    fn stopCinematic(&mut self, handle: c_int) {
+        trap_CIN_StopCinematic(handle);
+    }
+    fn drawCinematic(&mut self, handle: c_int, x: f32, y: f32, w: f32, h: f32) {
+        trap_CIN_SetExtents(handle, c_ftoi(x), c_ftoi(y), c_ftoi(w), c_ftoi(h));
+        trap_CIN_DrawCinematic(handle);
+    }
+    fn runCinematicFrame(&mut self, handle: c_int) {
+        trap_CIN_RunCinematic(handle);
+    }
+
+    fn trap_PC_ReadToken(&mut self, handle: c_int, pc_token: &mut pc_token_t) -> c_int {
+        trap_PC_ReadToken(handle, pc_token)
+    }
+    fn trap_PC_SourceFileAndLine(&mut self, handle: c_int, filename: &mut [c_char], line: &mut c_int) -> c_int {
+        trap_PC_SourceFileAndLine(handle, filename, line)
     }
 }
 
@@ -1994,7 +2060,7 @@ pub fn CG_Init(mut cx: Cx, serverMessageNum: c_int, serverCommandSequence: c_int
     trap_CM_LoadMap(&cstr(&cx.cgs.mapname).to_owned());
 
     #[cfg(missionpack)]
-    mp::String_Init_();
+    String_Init(cx);
 
     cx.cg.loading = qtrue; // force players to load instead of defer
 
