@@ -149,8 +149,6 @@ pub(crate) unsafe fn RE_RegisterModel(r: &mut Renderer, name: *const c_char) -> 
             }
             let file = std::slice::from_raw_parts(buf as *const u8, len.max(0) as usize);
 
-            r.loadmodel = mod_;
-
             if md3_int(file, 0) != Some(MD3_IDENT) {
                 ri_printf!(PRINT_WARNING, "RE_RegisterModel: unknown fileid for %s\n", name);
                 ri!(FS_FreeFile(buf));

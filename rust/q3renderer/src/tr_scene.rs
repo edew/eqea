@@ -41,9 +41,9 @@ impl SceneState {
 }
 
 /// Start the next frame's commands and scenes. (With no render thread
-/// there is one set of buffers: tr.smpFrame stays 0.)
+/// there is one set of buffers.)
 pub(crate) unsafe fn R_ToggleSmpFrame(r: &mut Renderer) {
-    (*r.backEndData[0]).commands.used = 0;
+    (*r.backEndData).commands.used = 0;
 
     r.scene.r_firstSceneDrawSurf = 0;
 
@@ -116,7 +116,7 @@ pub(crate) unsafe fn RE_AddPolyToScene(
             return;
         }
 
-        let bed = r.backEndData[0];
+        let bed = r.backEndData;
         let poly = (*bed).polys.offset(r.scene.r_numpolys as isize);
         (*poly).surfaceType = SF_POLY;
         (*poly).hShader = hShader;
@@ -188,7 +188,7 @@ pub(crate) unsafe fn RE_AddRefEntityToScene(r: &mut Renderer, ent: *const refEnt
         ri_error!(ERR_DROP, "RE_AddRefEntityToScene: bad reType %i", (*ent).reType as c_int);
     }
 
-    let e = addr_of_mut!((*r.backEndData[0]).entities[r.scene.r_numentities as usize]);
+    let e = addr_of_mut!((*r.backEndData).entities[r.scene.r_numentities as usize]);
     (*e).e = *ent;
     (*e).lightingCalculated = qfalse;
 
@@ -213,7 +213,7 @@ pub(crate) unsafe fn RE_AddDynamicLightToScene(
     if intensity <= 0.0 {
         return;
     }
-    let dl = addr_of_mut!((*r.backEndData[0]).dlights[r.scene.r_numdlights as usize]);
+    let dl = addr_of_mut!((*r.backEndData).dlights[r.scene.r_numdlights as usize]);
     r.scene.r_numdlights += 1;
     VectorCopy(org, &mut (*dl).origin);
     (*dl).radius = intensity;
@@ -302,7 +302,7 @@ pub(crate) unsafe fn RE_RenderScene(r: &mut Renderer, fd: *const refdef_t) {
 
     r.tr.refdef.floatTime = r.tr.refdef.time as f32 * 0.001f32;
 
-    let bed = r.backEndData[0];
+    let bed = r.backEndData;
     r.tr.refdef.numDrawSurfs = r.scene.r_firstSceneDrawSurf;
     r.tr.refdef.drawSurfs = (*bed).drawSurfs.as_mut_ptr();
 
@@ -327,7 +327,6 @@ pub(crate) unsafe fn RE_RenderScene(r: &mut Renderer, fd: *const refdef_t) {
     // the visibility state for a given surface may be different in
     // each scene / view.
     r.tr.frameSceneNum += 1;
-    r.tr.sceneCount += 1;
 
     // setup view parms for the initial view
     //

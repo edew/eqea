@@ -46,12 +46,10 @@ pub struct Renderer {
     pub tr: trGlobals_t,
     pub backEnd: backEndState_t,
     /// the frame's render command list, entities, dlights and polys, on
-    /// the hunk (`[1]` stays null: no SMP)
-    pub backEndData: [*mut backEndData_t; 2],
+    /// the hunk (the C's `backEndData[0]`: no SMP, so no `[1]`)
+    pub backEndData: *mut backEndData_t,
     /// tr_shade.c's `shaderCommands_t tess`: the surface being built
     pub tess: shaderCommands_t,
-    /// tr_model.c's `loadmodel`: the model being loaded
-    pub(crate) loadmodel: *mut model_t,
     pub(crate) scene: crate::tr_scene::SceneState,
     pub(crate) curve: crate::tr_curve::CurveScratch,
     pub(crate) noise: crate::tr_noise::Noise,
@@ -69,9 +67,8 @@ impl Renderer {
         Renderer {
             tr: unsafe { zeroed() },
             backEnd: unsafe { zeroed() },
-            backEndData: [null_mut(); 2],
+            backEndData: null_mut(),
             tess: unsafe { zeroed() },
-            loadmodel: null_mut(),
             scene: crate::tr_scene::SceneState::new(),
             curve: crate::tr_curve::CurveScratch::new(),
             noise: crate::tr_noise::Noise::new(),

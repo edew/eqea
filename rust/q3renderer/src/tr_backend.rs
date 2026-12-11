@@ -857,8 +857,7 @@ pub(crate) unsafe fn RB_SwapBuffers(r: &mut Renderer, data: *const c_void) -> *c
 ====================
 RB_ExecuteRenderCommands
 
-Called synchronously: there is no render thread (backEnd.smpFrame stays
-0).
+Called synchronously: there is no render thread.
 ====================
 */
 pub(crate) unsafe fn RB_ExecuteRenderCommands(r: &mut Renderer, mut data: *const c_void) {

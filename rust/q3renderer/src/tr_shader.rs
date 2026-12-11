@@ -1623,7 +1623,7 @@ unsafe fn CollapseMultitexture(r: &mut Renderer) -> qboolean {
 /// sortedIndex.
 unsafe fn FixRenderCommandList(r: &mut Renderer, newShader: c_int) {
     // &backEndData[0]->commands, as the C computes it
-    let cmdList = (r.backEndData[0] as *mut u8).wrapping_add(std::mem::offset_of!(backEndData_t, commands))
+    let cmdList = (r.backEndData as *mut u8).wrapping_add(std::mem::offset_of!(backEndData_t, commands))
         as *mut renderCommandList_t;
 
     if !cmdList.is_null() {
@@ -2253,9 +2253,6 @@ pub unsafe fn R_FindShader(
 
     // FIXME: set these "need" values apropriately
     r.shaders.shader.needsNormal = qtrue;
-    r.shaders.shader.needsST1 = qtrue;
-    r.shaders.shader.needsST2 = qtrue;
-    r.shaders.shader.needsColor = qtrue;
 
     //
     // attempt to define shader from an explicit parameter file

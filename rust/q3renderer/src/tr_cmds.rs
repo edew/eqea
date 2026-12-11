@@ -94,7 +94,7 @@ R_IssueRenderCommands
 ====================
 */
 pub(crate) unsafe fn R_IssueRenderCommands(r: &mut Renderer, runPerformanceCounters: qboolean) {
-    let cmdList: *mut renderCommandList_t = addr_of_mut!((*r.backEndData[0]).commands);
+    let cmdList: *mut renderCommandList_t = addr_of_mut!((*r.backEndData).commands);
     // add an end-of-list command
     ((*cmdList).cmds.as_mut_ptr().add((*cmdList).used as usize) as *mut c_int).write_unaligned(RC_END_OF_LIST as c_int);
 
@@ -142,7 +142,7 @@ make sure there is enough command space.
 ============
 */
 pub(crate) unsafe fn R_GetCommandBuffer(r: &mut Renderer, mut bytes: c_int) -> *mut c_void {
-    let cmdList: *mut renderCommandList_t = addr_of_mut!((*r.backEndData[0]).commands);
+    let cmdList: *mut renderCommandList_t = addr_of_mut!((*r.backEndData).commands);
     // Keep every command aligned for its pointers; RB_ExecuteRenderCommands
     // skips the same padding. This relies on cmds itself being aligned.
     bytes = PAD(bytes as usize, size_of::<*mut c_void>()) as c_int;

@@ -1060,9 +1060,9 @@ pub(crate) unsafe fn R_Init(r: &mut Renderer) {
         .wrapping_add(size_of::<srfPoly_t>().wrapping_mul(r.init.max_polys as usize))
         .wrapping_add(size_of::<polyVert_t>().wrapping_mul(r.init.max_polyverts as usize)) as c_int;
     ptr = ri!(Hunk_Alloc(size, h_low)) as *mut byte;
-    r.backEndData[0] = ptr as *mut backEndData_t;
-    (*r.backEndData[0]).polys = ptr.add(size_of::<backEndData_t>()) as *mut srfPoly_t;
-    (*r.backEndData[0]).polyVerts =
+    r.backEndData = ptr as *mut backEndData_t;
+    (*r.backEndData).polys = ptr.add(size_of::<backEndData_t>()) as *mut srfPoly_t;
+    (*r.backEndData).polyVerts =
         ptr.add(size_of::<backEndData_t>()).add(size_of::<srfPoly_t>().wrapping_mul(r.init.max_polys as usize))
             as *mut polyVert_t;
     R_ToggleSmpFrame(r);

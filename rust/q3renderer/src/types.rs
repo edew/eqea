@@ -491,9 +491,6 @@ pub struct shader_s {
     pub noPicMip: qboolean,
     pub fogPass: fogPass_t,
     pub needsNormal: qboolean,
-    pub needsST1: qboolean,
-    pub needsST2: qboolean,
-    pub needsColor: qboolean,
     pub numDeforms: ::std::ffi::c_int,
     pub deforms: [deformStage_t; 3usize],
     pub numUnfoggedPasses: ::std::ffi::c_int,
@@ -501,13 +498,8 @@ pub struct shader_s {
     pub optimalStageIteratorFunc: ::std::option::Option<unsafe fn(&mut crate::tr_main::Renderer)>,
     pub clampTime: f32,
     pub timeOffset: f32,
-    pub numStates: ::std::ffi::c_int,
-    pub currentShader: *mut shader_s,
-    pub parentShader: *mut shader_s,
     pub currentState: ::std::ffi::c_int,
-    pub expireTime: ::std::ffi::c_long,
     pub remappedShader: *mut shader_s,
-    pub shaderStates: [::std::ffi::c_int; 32usize],
     pub next: *mut shader_s,
 }
 impl Default for shader_s {
@@ -950,7 +942,6 @@ pub struct backEndCounters_t {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct backEndState_t {
-    pub smpFrame: ::std::ffi::c_int,
     pub refdef: trRefdef_t,
     pub viewParms: viewParms_t,
     pub or: orientationr_t,
@@ -959,7 +950,6 @@ pub struct backEndState_t {
     pub currentEntity: *mut trRefEntity_t,
     pub projection2D: qboolean,
     pub color2D: [byte; 4usize],
-    pub vertexes2D: qboolean,
     pub entity2D: trRefEntity_t,
 }
 impl Default for backEndState_t {
@@ -977,9 +967,7 @@ pub struct trGlobals_t {
     pub registered: qboolean,
     pub visCount: ::std::ffi::c_int,
     pub frameCount: ::std::ffi::c_int,
-    pub sceneCount: ::std::ffi::c_int,
     pub viewCount: ::std::ffi::c_int,
-    pub smpFrame: ::std::ffi::c_int,
     pub frameSceneNum: ::std::ffi::c_int,
     pub worldMapLoaded: qboolean,
     pub world: *mut world_t,

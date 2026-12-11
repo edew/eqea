@@ -59,7 +59,6 @@ pub struct BspLoad {
     pub(crate) fileBase: *mut byte,
     /// the length of the file fileBase points to (for the lump checks)
     pub(crate) fileLen: c_int,
-    pub(crate) c_gridVerts: c_int,
     pub(crate) lightmap_image: [byte; LIGHTMAP_SIZE * LIGHTMAP_SIZE * 4],
     pub(crate) parse_mesh_points: [drawVert_t; (MAX_PATCH_SIZE * MAX_PATCH_SIZE) as usize],
 }
@@ -70,7 +69,6 @@ impl BspLoad {
             s_worldData: world_t::EMPTY,
             fileBase: null_mut(),
             fileLen: 0,
-            c_gridVerts: 0,
             lightmap_image: [0; LIGHTMAP_SIZE * LIGHTMAP_SIZE * 4],
             parse_mesh_points: unsafe { zeroed() },
         }
@@ -1855,8 +1853,6 @@ pub(crate) unsafe fn RE_LoadWorldMap(r: &mut Renderer, name: *const c_char) {
         size_of::<[c_char; 64]>() as c_int,
     );
     COM_StripExtension(r.bsp.s_worldData.baseName.as_ptr(), r.bsp.s_worldData.baseName.as_mut_ptr());
-
-    r.bsp.c_gridVerts = 0;
 
     let header = buffer as *mut dheader_t;
     r.bsp.fileBase = header as *mut byte;
