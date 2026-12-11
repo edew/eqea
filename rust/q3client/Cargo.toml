@@ -19,10 +19,6 @@ name = "quake3"
 path = "src/main.rs"
 test = false
 
-[features]
-# SDL3 from source, linked statically (q3sdl's sdl-bundled)
-sdl-bundled = ["q3sdl/sdl-bundled"]
-
 [dependencies]
 qcommon = { path = "../qcommon" }
 q3platform = { path = "../q3platform" }

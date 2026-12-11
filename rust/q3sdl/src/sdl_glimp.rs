@@ -1,10 +1,11 @@
-//! sdl_glimp.c: the window, through SDL3, and the Vulkan backend.
+//! sdl_glimp.c: the window, through winit, and the wgpu backend (q3vk).
 //!
 //! Replaces linux_glimp.c (X11, GLX, XFree86-VidMode). The renderer calls
 //! GLimp_Init, GLimp_Shutdown, GLimp_EndFrame and GLimp_SetGamma (the SMP
-//! hooks went with the renderer's SMP path). There is no OpenGL: the window gets a Vulkan surface and the GL
+//! hooks went with the renderer's SMP path). There is no OpenGL: the window gets a surface and the GL
 //! entry points the renderer calls come from the q3vk library (rust/q3vk),
-//! which implements them on Vulkan. r_glDriver is always "vulkan".
+//! which implements them on wgpu's Vulkan backend. r_glDriver is always
+//! "vulkan".
 //!
 //! The gamma ramp is q3vk's: GLimp_SetGamma hands it the ramp, which it
 //! applies when a frame is shown, as a display's hardware ramp does, so
@@ -15,19 +16,18 @@
 
 use q3shared::global::Global;
 use std::ffi::{c_char, c_int};
-use std::ptr::{addr_of, addr_of_mut, null, null_mut};
-
-use sdl3_sys::everything::*;
+use std::ptr::{addr_of, addr_of_mut};
 
 use crate::engine::*;
 use crate::sdl_input::IN_Shutdown;
+use crate::window;
 
 /// `sizeof` of an array, without a reference to the static it is in
 fn arr_len<T, const N: usize>(_: *const [T; N]) -> usize {
     N
 }
 
-const WINDOW_TITLE: &std::ffi::CStr = c"Quake III: Arena";
+const WINDOW_TITLE: &str = "Quake III: Arena";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(C)]
@@ -37,13 +37,13 @@ enum rserr_t {
 }
 use rserr_t::*;
 
-/// The platform's window state: the SDL window and whether q3vk is up
+/// The platform's window state: whether q3vk is up (the window is
+/// window.rs's)
 pub struct Window {
-    pub sdl_window: *mut SDL_Window,
     pub vk_up: c_int,
 }
 
-pub static WINDOW: Global<Window> = Global::new(Window { sdl_window: null_mut(), vk_up: 0 });
+pub static WINDOW: Global<Window> = Global::new(Window { vk_up: 0 });
 
 /// WINDOW as a place: the GL layer is reached from the renderer, q3vk's
 /// callbacks and the input code, so no reference to it is held
@@ -52,7 +52,6 @@ macro_rules! win {
         (*crate::sdl_glimp::WINDOW.as_ptr())
     };
 }
-pub(crate) use win;
 
 pub static r_vkValidation: CvarCell = CvarCell::new();
 
@@ -61,69 +60,24 @@ fn GLW_VkPrint(msg: &str) {
     unsafe { ri_printf!(PRINT_ALL, c"%s".as_ptr(), msg.as_ptr()) };
 }
 
-fn GLW_VkCreateSurface(instance: q3vk::vk::Instance) -> Option<q3vk::vk::SurfaceKHR> {
-    use q3vk::vk::Handle;
-    let mut s: VkSurfaceKHR = null_mut();
-
-    unsafe {
-        if !SDL_Vulkan_CreateSurface(win!().sdl_window, instance.as_raw() as usize as VkInstance, null(), &mut s) {
-            ri_printf!(PRINT_ALL, c"SDL_Vulkan_CreateSurface: %s\n".as_ptr(), SDL_GetError());
-            return None;
-        }
-    }
-    Some(q3vk::vk::SurfaceKHR::from_raw(s as usize as u64))
-}
-
-/// GLW_SetModeVulkan: a window with a Vulkan surface, and the q3vk device
-/// for it. Always 24-bit colour, 24-bit depth and 8-bit stencil.
+/// GLW_SetModeVulkan: a window, and the q3vk device for it. Always 24-bit
+/// colour, 24-bit depth and 8-bit stencil.
 unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
-    let mut flags: SDL_WindowFlags = SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN;
-    let init: qvk_init_t;
-    let mut count: Uint32 = 0;
-
-    if fullscreen != 0 {
-        flags |= SDL_WINDOW_FULLSCREEN;
-    }
-    win!().sdl_window = SDL_CreateWindow(WINDOW_TITLE.as_ptr(), glConfig!().vidWidth, glConfig!().vidHeight, flags);
-    if win!().sdl_window.is_null() {
-        ri_printf!(PRINT_ALL, c"Couldn't create a Vulkan window: %s\n".as_ptr(), SDL_GetError());
-        return RSERR_INVALID_MODE;
-    }
-    if fullscreen != 0 {
-        let mut closest: SDL_DisplayMode = std::mem::zeroed();
-        let display = SDL_GetDisplayForWindow(win!().sdl_window);
-
-        if SDL_GetClosestFullscreenDisplayMode(
-            display,
-            glConfig!().vidWidth,
-            glConfig!().vidHeight,
-            0.0,
-            false,
-            &mut closest,
-        ) {
-            SDL_SetWindowFullscreenMode(win!().sdl_window, &closest);
-            glConfig!().displayFrequency = q3shared::c_ftoi(closest.refresh_rate);
+    let info = match window::create_window(WINDOW_TITLE, glConfig!().vidWidth, glConfig!().vidHeight, fullscreen != 0) {
+        Ok(i) => i,
+        Err(e) => {
+            let e = std::ffi::CString::new(e).unwrap_or_default();
+            ri_printf!(PRINT_ALL, c"Couldn't create a window: %s\n".as_ptr(), e.as_ptr());
+            return RSERR_INVALID_MODE;
         }
+    };
+    if let Some(hz) = info.refresh_hz {
+        glConfig!().displayFrequency = hz;
     }
-    SDL_SetWindowResizable(win!().sdl_window, false);
-    SDL_ShowWindow(win!().sdl_window);
-    SDL_SyncWindow(win!().sdl_window);
-
-    let instance_extensions = SDL_Vulkan_GetInstanceExtensions(&mut count);
-    if instance_extensions.is_null() {
-        ri_printf!(PRINT_ALL, c"Couldn't start Vulkan\n".as_ptr());
-        SDL_DestroyWindow(win!().sdl_window);
-        win!().sdl_window = null_mut();
-        return RSERR_INVALID_MODE;
-    }
-    let extension_names: Vec<&std::ffi::CStr> = std::slice::from_raw_parts(instance_extensions, count as usize)
-        .iter()
-        .map(|&p| std::ffi::CStr::from_ptr(p))
-        .collect();
-    init = qvk_init_t {
+    let Some(w) = window::window() else { return RSERR_INVALID_MODE };
+    let init = qvk_init_t {
         print: GLW_VkPrint,
-        create_surface: GLW_VkCreateSurface,
-        instance_extensions: &extension_names,
+        window: Some(std::sync::Arc::new(window::SurfaceWindow(w))),
         width: glConfig!().vidWidth,
         height: glConfig!().vidHeight,
         validation: r_vkValidation.get().integer(),
@@ -131,8 +85,8 @@ unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
     };
     if qvk_init(&init) == 0 {
         ri_printf!(PRINT_ALL, c"Couldn't start Vulkan\n".as_ptr());
-        SDL_DestroyWindow(win!().sdl_window);
-        win!().sdl_window = null_mut();
+        drop(init);
+        window::destroy_window();
         return RSERR_INVALID_MODE;
     }
     win!().vk_up = qtrue;
@@ -274,17 +228,12 @@ pub unsafe fn GLimp_Init() {
         );
     }
 
-    if !(SDL_WasInit(SDL_INIT_VIDEO).0 != 0) && !SDL_InitSubSystem(SDL_INIT_VIDEO) {
-        ri_error!(ERR_FATAL, c"GLimp_Init() - SDL_Init(SDL_INIT_VIDEO) failed: %s\n".as_ptr(), SDL_GetError());
+    if let Err(e) = window::init_video() {
+        let e = std::ffi::CString::new(e).unwrap_or_default();
+        ri_error!(ERR_FATAL, c"GLimp_Init() - the window system failed: %s\n".as_ptr(), e.as_ptr());
     }
-    ri_printf!(
-        PRINT_ALL,
-        c"SDL %d.%d.%d, video driver %s\n".as_ptr(),
-        SDL_GetVersion() / 1000000,
-        (SDL_GetVersion() / 1000) % 1000,
-        SDL_GetVersion() % 1000,
-        SDL_GetCurrentVideoDriver(),
-    );
+    let driver = std::ffi::CString::new(window::video_driver()).unwrap();
+    ri_printf!(PRINT_ALL, c"winit, video driver %s\n".as_ptr(), driver.as_ptr());
 
     if GLW_LoadOpenGL(QVK_DRIVER_NAME.as_ptr()) == 0 {
         ri_error!(ERR_FATAL, c"GLimp_Init() - could not start the Vulkan backend\n".as_ptr());
@@ -329,13 +278,7 @@ pub unsafe fn GLimp_Shutdown() {
         qvk_shutdown();
         win!().vk_up = qfalse;
     }
-    if !win!().sdl_window.is_null() {
-        SDL_DestroyWindow(win!().sdl_window);
-        win!().sdl_window = null_mut();
-    }
-    if SDL_WasInit(SDL_INIT_VIDEO).0 != 0 {
-        SDL_QuitSubSystem(SDL_INIT_VIDEO);
-    }
+    window::quit_video();
     std::ptr::write_bytes(addr_of_mut!(glConfig!()), 0, 1);
 }
 

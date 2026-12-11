@@ -1,7 +1,7 @@
 //! Build tasks for the workspace, run as `cargo xtask ...` from rust/ (the
 //! alias is in rust/.cargo/config.toml).
 //!
-//! `cargo xtask dist DIR [--debug] [--asan] [--sdl-bundled] [-- CARGO_ARGS]`
+//! `cargo xtask dist DIR [--debug] [--asan] [-- CARGO_ARGS]`
 //! builds the game with cargo and lays it out in build/DIR (DIR with a `/`
 //! is a path), as harness/ expects:
 //!
@@ -26,9 +26,6 @@
 //!   not rebuilt; its allocations still go through ASan's malloc).
 //!   The executables link GCC's ASan runtime (libasan.so, first;
 //!   `-Zexternal-clangrt` so rustc does not add its own).
-//! - `--sdl-bundled`: SDL3 built from source and linked
-//!   statically (sdl3-sys's build-from-source-static), instead of the
-//!   system's libSDL3.
 //!
 //! Cargo's target directory is CARGO_TARGET_DIR, else rust/target, so a
 //! plain `cargo build --release` beforehand is reused. Arguments after `--`
@@ -57,7 +54,7 @@ const OLD_MODULES: &[&str] = &[
 
 fn usage() -> ! {
     eprintln!(
-        "usage: cargo xtask dist DIR [--debug] [--asan] [--sdl-bundled] [-- CARGO_BUILD_ARGS]\n\
+        "usage: cargo xtask dist DIR [--debug] [--asan] [-- CARGO_BUILD_ARGS]\n\
          \n\
          Builds quake3, q3ded and the six game modules and copies them to build/DIR\n\
          (DIR with a '/' is a path) in the layout harness/ expects."
@@ -79,13 +76,12 @@ fn root() -> PathBuf {
 }
 
 fn dist(args: Vec<String>) {
-    let (mut dir, mut debug, mut asan, mut bundled, mut extra) = (None, false, false, false, Vec::new());
+    let (mut dir, mut debug, mut asan, mut extra) = (None, false, false, Vec::new());
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--debug" => debug = true,
             "--asan" => asan = true,
-            "--sdl-bundled" => bundled = true,
             "--" => extra.extend(it.by_ref()),
             s if s.starts_with('-') => usage(),
             _ if dir.is_none() => dir = Some(a),
@@ -109,9 +105,6 @@ fn dist(args: Vec<String>) {
     }
     if !debug {
         cmd.arg("--release");
-    }
-    if bundled {
-        cmd.args(["--features", "q3client/sdl-bundled"]);
     }
     let mut artifacts = target_dir.clone();
     if asan {
