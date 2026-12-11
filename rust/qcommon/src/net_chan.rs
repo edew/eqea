@@ -420,7 +420,6 @@ struct LoopMsg {
     datalen: c_int,
 }
 
-#[no_mangle]
 pub unsafe extern "C-unwind" fn NET_AdrToString(a: netadr_t) -> *const c_char {
     let s = NET.get().adr_string.as_mut_ptr();
 

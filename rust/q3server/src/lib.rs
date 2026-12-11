@@ -36,6 +36,7 @@ static MODULES: [q3platform::modules::NativeModule; 2] = [
 
 /// What qcommon and the server call upward in q3ded
 static HOST: Host = Host {
+    engine: &qcommon::host::ENGINE,
     platform: &q3platform::host::PLATFORM,
     client: &null::NULL_CLIENT,
     server: &q3sv::host::SERVER,

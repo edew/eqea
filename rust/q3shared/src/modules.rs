@@ -52,6 +52,15 @@ impl<T: ?Sized + 'static> Slot<T> {
     }
 }
 
+impl<T: ?Sized + 'static> Slot<T> {
+    /// The value, if [`Slot::set`] has run
+    #[inline(always)]
+    pub fn try_get(&self) -> Option<&'static T> {
+        // SAFETY: only set stores, and it stores a &'static &'static T
+        unsafe { self.0.load(Ordering::Acquire).as_ref().copied() }
+    }
+}
+
 impl<T: ?Sized + 'static> Default for Slot<T> {
     fn default() -> Self {
         Self::new()

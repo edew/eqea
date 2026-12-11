@@ -13,6 +13,3 @@ q3host = { path = "../q3host" }
 miniz_oxide = "0.8"
 
 
-[dev-dependencies]
-# the engine's by-name links, for tests/vm_bounds.rs
-q3platform = { path = "../q3platform" }

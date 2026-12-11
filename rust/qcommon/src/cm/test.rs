@@ -184,7 +184,6 @@ pub unsafe fn CM_TransformedPointContents(
 
 // PVS
 
-#[no_mangle]
 pub unsafe extern "C-unwind" fn CM_ClusterPVS(cluster: c_int) -> *mut byte {
     if cluster < 0 || cluster >= cm().numClusters || cm().vised == 0 {
         return cm().visibility.as_mut_ptr();

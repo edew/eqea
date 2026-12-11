@@ -28,12 +28,57 @@ use std::ffi::{c_char, c_int, c_uint, c_void};
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicPtr, Ordering};
 
-use q3types::{dma_t, fileHandle_t, msg_t, netadr_t, pc_token_t, refexport_t, refimport_t, sysEvent_t};
+use q3shared::cvar::CvarCell;
+use q3types::{
+    cvar_t, dma_t, field_t, fileHandle_t, msg_t, netadr_t, pc_token_t, refexport_t, refimport_t, sysEvent_t,
+    xcommand_t,
+};
 
 pub use q3shared::modules::{ModuleEntry, ModuleImports, MAX_VMSYSCALL_ARGS};
 /// CM_DrawDebugSurface's callback, which BotDrawDebugPolygons calls per
 /// polygon
 pub type DrawPoly = Option<unsafe extern "C-unwind" fn(color: c_int, num_points: c_int, points: *mut f32)>;
+
+/// qcommon itself, as the platform layer and the SDL layer call it (they
+/// sit below qcommon and do not link it): common.c, cvar.c, cmd.c, msg.c,
+/// net_chan.c. Its console printing is q3shared's [`Console`], which
+/// [`install`] sets.
+pub trait Engine: q3shared::q_shared::Console {
+    /// Com_Init
+    unsafe fn com_init(&self, command_line: *mut c_char);
+    /// Com_Frame
+    unsafe fn com_frame(&self);
+    /// Com_FilterPath
+    unsafe fn com_filter_path(&self, filter: *mut c_char, name: *mut c_char, casesensitive: c_int) -> c_int;
+    /// CopyString
+    unsafe fn copy_string(&self, s: *const c_char) -> *mut c_char;
+    /// Z_Malloc
+    unsafe fn z_malloc(&self, size: c_int) -> *mut c_void;
+    /// Z_Free
+    unsafe fn z_free(&self, ptr: *mut c_void);
+    /// Field_Clear
+    unsafe fn field_clear(&self, edit: *mut field_t);
+    /// Field_CompleteCommand
+    unsafe fn field_complete_command(&self, edit: *mut field_t);
+    /// `com_dedicated`
+    fn com_dedicated(&self) -> &'static CvarCell;
+    /// Cvar_Get
+    unsafe fn cvar_get(&self, var_name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;
+    /// Cvar_Set
+    unsafe fn cvar_set(&self, var_name: *const c_char, value: *const c_char);
+    /// Cvar_SetValue
+    unsafe fn cvar_set_value(&self, var_name: *const c_char, value: f32);
+    /// Cvar_VariableValue
+    unsafe fn cvar_variable_value(&self, var_name: *const c_char) -> f32;
+    /// Cmd_AddCommand
+    unsafe fn cmd_add_command(&self, cmd_name: *const c_char, function: xcommand_t);
+    /// Cbuf_ExecuteText
+    unsafe fn cbuf_execute_text(&self, exec_when: c_int, text: *const c_char);
+    /// MSG_Init
+    unsafe fn msg_init(&self, buf: *mut msg_t, data: *mut u8, length: c_int);
+    /// NET_AdrToString
+    unsafe fn net_adr_to_string(&self, a: netadr_t) -> *const c_char;
+}
 
 /// The platform layer (unix_main.c, unix_shared.c, unix_net.c): q3platform,
 /// in both executables.
@@ -211,6 +256,7 @@ pub trait Renderer: Sync {
 
 /// One executable's implementations.
 pub struct Host {
+    pub engine: &'static dyn Engine,
     pub platform: &'static dyn Platform,
     pub client: &'static dyn Client,
     pub server: &'static dyn Server,
@@ -223,6 +269,7 @@ static HOST: AtomicPtr<Host> = AtomicPtr::new(null_mut());
 /// Installs the implementations every upward call goes to: once, before
 /// Com_Init, in an executable; a test may install another between tests.
 pub fn install(host: &'static Host) {
+    q3shared::q_shared::set_console(host.engine);
     HOST.store(host as *const Host as *mut Host, Ordering::Release);
 }
 
@@ -268,6 +315,10 @@ pub fn host() -> &'static Host {
         Some(h) => h,
         None => panic!("q3host: no host installed (q3host::install before Com_Init)"),
     }
+}
+
+pub fn engine() -> &'static dyn Engine {
+    host().engine
 }
 
 pub fn platform() -> &'static dyn Platform {

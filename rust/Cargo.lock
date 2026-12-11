@@ -206,6 +206,7 @@ version = "0.1.0"
 dependencies = [
  "q3host",
  "q3platform",
+ "q3renderer",
  "q3shared",
  "q3types",
  "q3vk",
@@ -276,7 +277,6 @@ version = "0.1.0"
 dependencies = [
  "miniz_oxide",
  "q3host",
- "q3platform",
  "q3shared",
  "q3types",
 ]

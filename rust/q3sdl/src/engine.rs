@@ -1,12 +1,11 @@
-//! What the SDL layer calls in the rest of the engine: q3vk,
-//! the platform layer and q3shared by Rust path; the renderer's globals,
-//! the client's and qcommon by name, with the C's signatures.
+//! What the SDL layer calls in the rest of the engine: q3vk, the platform
+//! layer, the renderer's globals and q3shared by Rust path; qcommon through
+//! q3host's Engine, under the C's names.
 
 use std::ffi::{c_char, c_int};
 
 pub use crate::sys::*;
 pub use q3shared::cvar::{CvarCell, CvarRef};
-use q3shared::global::Global;
 
 /// The renderer's `glConfig`, as a place
 macro_rules! glConfig {
@@ -42,35 +41,25 @@ pub use q3platform::unix_main::Sys_QueEvent;
 // q_shared.c (q3shared)
 pub use q3shared::q_shared::{Q_stricmp, Q_strlwr, Q_strncpyz};
 
-// The renderer's cvars (tr_init.c's `cvar_t *r_mode` ...): a CvarCell has
-// the layout of a `cvar_t *`, and only Cvar_Get's result is stored there.
-unsafe extern "C-unwind" {
-    pub safe static r_mode: CvarCell;
-    pub safe static r_fullscreen: CvarCell;
-    pub safe static r_allowExtensions: CvarCell;
-    pub safe static r_ext_compressed_textures: CvarCell;
-    pub safe static r_ext_multitexture: CvarCell;
-    pub safe static r_ext_texture_env_add: CvarCell;
-    pub safe static r_glDriver: CvarCell;
-    pub safe static r_swapInterval: CvarCell;
+// The renderer's cvars (tr_init.c's `cvar_t *r_mode` ...), glConfig, ri and
+// R_GetModeInfo, by Rust path
+pub use q3renderer::tr_init::{
+    r_allowExtensions, r_ext_compressed_textures, r_ext_multitexture, r_ext_texture_env_add, r_fullscreen,
+    r_glDriver, r_mode, r_swapInterval, R_GetModeInfo,
+};
+pub use q3renderer::tr_init::GL_CONFIG;
+pub use q3renderer::ri as RI;
+
+// qcommon, through q3host's Engine (q3sdl does not link qcommon), under
+// the C names
+pub unsafe fn Cvar_Get(var_name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t {
+    q3host::engine().cvar_get(var_name, value, flags)
 }
-
-// What the SDL layer calls in crates that depend on it or are linked
-// beside it, resolved by name at link time (the renderer, the client and
-// qcommon in quake3).
-extern "C-unwind" {
-    // the renderer (tr_init.c): globals the engine's thread alone uses,
-    // reached as places through their pointers (glConfig!(), ri!())
-    #[link_name = "glConfig"]
-    pub static GL_CONFIG: Global<glconfig_t>;
-    #[link_name = "ri"]
-    pub static RI: Global<refimport_t>;
-    pub fn R_GetModeInfo(width: *mut c_int, height: *mut c_int, windowAspect: *mut f32, mode: c_int) -> c_int;
-
-    // qcommon
-    pub fn Cvar_Get(var_name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;
-    pub fn Cvar_VariableValue(var_name: *const c_char) -> f32;
-    pub fn Cbuf_ExecuteText(exec_when: c_int, text: *const c_char);
+pub unsafe fn Cvar_VariableValue(var_name: *const c_char) -> f32 {
+    q3host::engine().cvar_variable_value(var_name)
+}
+pub unsafe fn Cbuf_ExecuteText(exec_when: c_int, text: *const c_char) {
+    q3host::engine().cbuf_execute_text(exec_when, text)
 }
 
 /// `assert(e)`: on in debug builds (no NDEBUG), as in the C

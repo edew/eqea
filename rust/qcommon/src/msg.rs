@@ -76,7 +76,6 @@ pub(crate) unsafe fn msg_buffer<'a>(m: &msg_t) -> &'a mut [u8] {
 /// # Safety
 /// `buf` must be valid, and `data` hold `length` bytes for as long as the
 /// message is used, through no other path while it is.
-#[no_mangle]
 pub unsafe extern "C-unwind" fn MSG_Init(buf: *mut msg_t, data: *mut u8, length: c_int) {
     LazyLock::force(&HUFF);
     *buf = msg_t { data, maxsize: length, ..Default::default() };

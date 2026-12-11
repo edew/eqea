@@ -12,8 +12,7 @@
 //! The engine reaches the platform layer through q3host's Platform, which
 //! [`host`] implements, and the platform layer calls above it (the
 //! client's CL_Shutdown, input, the window) through q3host's traits too.
-//! What keeps its C name (`#[no_mangle]`): Com_Memcpy and Com_Memset (the renderer and
-//! q3sdl call them by name), and the globals the tests read. What differs
+//! It calls qcommon through q3host's Engine. What differs
 //! between the client and the dedicated server (`DEDICATED` in the C) is
 //! decided at run time by which client the executable installed
 //! (`q3host::is_dedicated`).

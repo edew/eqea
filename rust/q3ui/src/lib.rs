@@ -250,16 +250,6 @@ mod own_statics_tests {
     use super::*;
     use std::ffi::CStr;
 
-    // q3shared's upward calls (the engine's Com_Printf and Com_Error)
-    #[no_mangle]
-    extern "C-unwind" fn Com_PrintString(_: *const c_char) {}
-    #[no_mangle]
-    extern "C-unwind" fn Com_DPrintString(_: *const c_char) {}
-    #[no_mangle]
-    unsafe extern "C-unwind" fn Com_ErrorString(_: c_int, msg: *const c_char) -> ! {
-        panic!("Com_Error: {:?}", CStr::from_ptr(msg))
-    }
-
     /// What the module holds from va!, COM_Parse (com_token) and
     /// Info_ValueForKey survives the engine using the same functions (as it
     /// does inside a syscall), on both of its buffers: the module's copies

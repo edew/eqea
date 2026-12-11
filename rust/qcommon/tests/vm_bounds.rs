@@ -2,13 +2,11 @@
 //! arg_string, arg_count) on a real data segment with a canary after it:
 //! inside the segment they are VM_ArgPtr; a block, a string read or an
 //! output count that would cross its end is stopped there (ERR_DROP, or the
-//! count cut); a native module's pointers and NULL pass unchecked.
+//! count cut).
 //!
 //! The ERR_DROP comes back as the Err of a ComResult.
 
 #![allow(static_mut_refs)]
-
-extern crate q3platform;
 
 use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_void};

@@ -74,12 +74,10 @@ impl InitState {
 }
 
 /// tr_init.c's glConfig: what the window and the backend can do. q3sdl's
-/// GLimp_Init fills it in, by the symbol name (q3sdl is linked beside the
-/// renderer, not a dependency). The renderer and q3sdl reach it as a place
+/// GLimp_Init fills it in. The renderer and q3sdl reach it as a place
 /// (`glConfig!().vidWidth`), as the client reaches its state (`client!()`),
 /// and keep no reference to it across a call: the engine's thread alone
 /// touches it.
-#[export_name = "glConfig"]
 pub static GL_CONFIG: q3shared::global::Global<glconfig_t> = q3shared::global::Global::new(unsafe { zeroed() });
 /// The GL state the back end keeps (see glstate_t), as glConfig
 pub static GL_STATE: q3shared::global::Global<glstate_t> = q3shared::global::Global::new(glstate_t::new());
@@ -122,23 +120,16 @@ pub(crate) static r_nocull: CvarCell = CvarCell::new();
 pub(crate) static r_facePlaneCull: CvarCell = CvarCell::new();
 pub(crate) static r_showcluster: CvarCell = CvarCell::new();
 pub(crate) static r_nocurves: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static r_allowExtensions: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static r_ext_compressed_textures: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static r_ext_multitexture: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static r_ext_texture_env_add: CvarCell = CvarCell::new();
-#[no_mangle]
 pub(crate) static r_texturebits: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static r_glDriver: CvarCell = CvarCell::new();
 pub(crate) static r_lightmap: CvarCell = CvarCell::new();
 pub(crate) static r_vertexLight: CvarCell = CvarCell::new();
 pub(crate) static r_uiFullScreen: CvarCell = CvarCell::new();
 pub(crate) static r_shadows: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static r_mode: CvarCell = CvarCell::new();
 pub(crate) static r_nobind: CvarCell = CvarCell::new();
 pub(crate) static r_singleShader: CvarCell = CvarCell::new();
@@ -150,7 +141,6 @@ pub(crate) static r_showsky: CvarCell = CvarCell::new();
 pub(crate) static r_shownormals: CvarCell = CvarCell::new();
 pub(crate) static r_finish: CvarCell = CvarCell::new();
 pub(crate) static r_clear: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static r_swapInterval: CvarCell = CvarCell::new();
 pub(crate) static r_textureMode: CvarCell = CvarCell::new();
 pub(crate) static r_offsetFactor: CvarCell = CvarCell::new();
@@ -162,7 +152,6 @@ pub(crate) static r_noportals: CvarCell = CvarCell::new();
 pub(crate) static r_portalOnly: CvarCell = CvarCell::new();
 pub(crate) static r_subdivisions: CvarCell = CvarCell::new();
 pub(crate) static r_lodCurveError: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static r_fullscreen: CvarCell = CvarCell::new();
 pub(crate) static r_customwidth: CvarCell = CvarCell::new();
 pub(crate) static r_customheight: CvarCell = CvarCell::new();
@@ -287,7 +276,6 @@ pub(crate) const r_vidModes: [vidmode_t; 12] = [
 ];
 const s_numVidModes: c_int = 12;
 
-#[no_mangle]
 pub unsafe extern "C-unwind" fn R_GetModeInfo(
     width: *mut c_int,
     height: *mut c_int,

@@ -7,7 +7,6 @@ use crate::sys::{cvar_t, ha_pref};
 use core::ffi::{c_char, c_int, c_void};
 use q3shared::error::OrRaise;
 
-#[export_name = "Cvar_Get"]
 pub unsafe extern "C-unwind" fn cvar_get(name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t {
     crate::cvar::Cvar_Get(name, value, flags).or_raise()
 }
@@ -28,22 +27,18 @@ pub unsafe extern "C-unwind" fn fs_write_file(qpath: *const c_char, buffer: *con
     crate::files::FS_WriteFile(qpath, buffer, size).or_raise()
 }
 
-#[export_name = "Z_Malloc"]
 pub unsafe extern "C-unwind" fn z_malloc(size: c_int) -> *mut c_void {
     crate::common::Z_Malloc(size).or_raise()
 }
 
-#[export_name = "CopyString"]
 pub unsafe extern "C-unwind" fn copy_string(s: *const c_char) -> *mut c_char {
     crate::common::CopyString(s).or_raise()
 }
 
-#[export_name = "Cvar_Set"]
 pub unsafe extern "C-unwind" fn cvar_set(name: *const c_char, value: *const c_char) {
     crate::cvar::Cvar_Set(name, value).or_raise()
 }
 
-#[export_name = "Cvar_SetValue"]
 pub unsafe extern "C-unwind" fn cvar_set_value(name: *const c_char, value: f32) {
     crate::cvar::Cvar_SetValue(name, value).or_raise()
 }

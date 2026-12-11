@@ -2,9 +2,9 @@
 //! C file by file. Each module replaces one C file; modules reach each
 //! other, q3shared (q_shared.c, q_math.c) and q3jpeg (JPEG decoding and
 //! encoding) by Rust path. The client reaches the renderer through
-//! GetRefAPI's refexport_t/refimport_t tables. Items something names by symbol
-//! keep their C names and `#[no_mangle]`: GetRefAPI (the client), glConfig,
-//! glState, ri, the r_* cvars and R_GetModeInfo (q3sdl's GLimp).
+//! GetRefAPI's refexport_t/refimport_t tables, and the renderer calls the
+//! window (q3sdl's GLimp_*) and CM_ClusterPVS through [`platform::Platform`].
+//! q3sdl reaches glConfig, ri, the r_* cvars and R_GetModeInfo by path.
 //!
 //! The C's globals (`tr`, `backEnd`, `tess`, each file's statics) are one
 //! [`tr_main::Renderer`] in [`tr_main::R`]: the entry points (GetRefAPI's
@@ -44,7 +44,7 @@ extern crate q3shared;
 pub(crate) mod types;
 #[macro_use]
 pub(crate) mod shared;
-pub(crate) mod platform;
+pub mod platform;
 
 pub(crate) mod draw;
 pub(crate) mod imagefile;
@@ -69,3 +69,6 @@ pub(crate) mod tr_shadows;
 pub(crate) mod tr_sky;
 pub(crate) mod tr_surface;
 pub(crate) mod tr_world;
+
+/// tr_main.c's `ri`: the engine's refimport_t (q3sdl prints and errors through it)
+pub use tr_main::ri;

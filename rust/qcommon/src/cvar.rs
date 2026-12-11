@@ -157,7 +157,6 @@ unsafe fn set_string(var: *mut cvar_t, value: *const c_char) -> ComResult<()> {
     Ok(())
 }
 
-#[no_mangle]
 pub unsafe extern "C-unwind" fn Cvar_VariableValue(var_name: *const c_char) -> f32 {
     let var = find_var(var_name);
     if var.is_null() {

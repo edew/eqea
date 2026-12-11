@@ -220,7 +220,6 @@ fn st() -> &'static mut CommonState {
 
 pub static com_speeds: CvarCell = CvarCell::new();
 pub static com_developer: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static com_dedicated: CvarCell = CvarCell::new();
 pub static com_timescale: CvarCell = CvarCell::new();
 pub static com_fixedtime: CvarCell = CvarCell::new();
@@ -290,9 +289,8 @@ pub unsafe extern "C-unwind" fn Com_EndRedirect() {
 
 /// Com_Printf (com_printf!, q3shared's) after the formatting. Both client
 /// and server can use this, and it will output to the apropriate place.
-/// C-ABI for the crates below qcommon (q3shared, the platform layer, the
-/// renderer), which link to it by name.
-#[no_mangle]
+/// The crates below qcommon reach it through q3shared's Console
+/// (host::ENGINE).
 pub unsafe extern "C-unwind" fn Com_PrintString(msg: *const c_char) {
     let c = st();
     let (rd_buffer, rd_buffersize, rd_flush) = (c.rd_buffer, c.rd_buffersize, c.rd_flush);
@@ -347,19 +345,11 @@ pub unsafe extern "C-unwind" fn Com_PrintString(msg: *const c_char) {
 
 /// Com_DPrintf (com_dprintf!) after the formatting: a Com_Printf that
 /// only shows up if the "developer" cvar is set
-#[no_mangle]
 pub unsafe extern "C-unwind" fn Com_DPrintString(msg: *const c_char) {
     if com_developer.try_get().is_none_or(|c| c.integer() == 0) {
         return; // don't confuse non-developers with techie stuff...
     }
     Com_PrintString(msg);
-}
-
-/// Com_Error (com_error!) after the formatting: raises the error, which
-/// unwinds to Com_Init or Com_Frame; com_handle_error does the rest there.
-#[no_mangle]
-pub unsafe extern "C-unwind" fn Com_ErrorString(code: c_int, msg: *const c_char) -> ! {
-    q3shared::error::raise(ComError::from_ptr(code, msg))
 }
 
 /// Runs `f` (Com_Init's or Com_Frame's body) and handles an error it
@@ -723,7 +713,6 @@ pub unsafe extern "C-unwind" fn Com_Filter(
     1
 }
 
-#[no_mangle]
 pub unsafe extern "C-unwind" fn Com_FilterPath(filter: *mut c_char, name: *mut c_char, casesensitive: c_int) -> c_int {
     let mut new_filter = [0 as c_char; MAX_QPATH];
     let mut new_name = [0 as c_char; MAX_QPATH];
@@ -912,7 +901,6 @@ pub unsafe fn Z_ClearZone(zone: *mut memzone_t, size: c_int) {
 
 /// Its errors mean the zone is corrupt (or a caller freed NULL): they are
 /// raised, so that the callers of an allocator free need not handle them.
-#[no_mangle]
 pub unsafe extern "C-unwind" fn Z_Free(ptr: *mut c_void) {
     if ptr.is_null() {
         com_error!(ERR_DROP, c!("Z_Free: NULL pointer"));
@@ -1784,7 +1772,6 @@ unsafe fn com_init_frame() -> ComResult<()> {
     Ok(())
 }
 
-#[no_mangle]
 pub unsafe extern "C-unwind" fn Com_Init(command_line: *mut c_char) {
     if dedicated_build() {
         *CL_CDKEY.as_ptr() = DEDICATED_CDKEY;
@@ -2029,7 +2016,6 @@ unsafe fn com_frame_frame() -> ComResult<()> {
     Ok(())
 }
 
-#[no_mangle]
 pub unsafe extern "C-unwind" fn Com_Frame() {
     // true when an ERR_DROP was thrown
     com_run_frame(com_frame_frame);
@@ -2184,7 +2170,6 @@ command line completion
 ===========================================
 */
 
-#[no_mangle]
 pub unsafe extern "C-unwind" fn Field_Clear(edit: *mut field_t) {
     memset((*edit).buffer.as_mut_ptr() as *mut c_void, 0, MAX_EDIT_LINE);
     (*edit).cursor = 0;
@@ -2252,7 +2237,6 @@ unsafe fn concat_remaining(src: *const c_char, start: *const c_char) {
 }
 
 /// perform Tab expansion
-#[no_mangle]
 pub unsafe extern "C-unwind" fn Field_CompleteCommand(field: *mut field_t) {
     st().completion_field = field;
     let buf = (*field).buffer.as_mut_ptr();

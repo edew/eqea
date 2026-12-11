@@ -168,7 +168,6 @@ pub unsafe extern "C-unwind" fn Cbuf_InsertText(text: *const c_char) {
 
 /// Cbuf_ExecuteText for the renderer's refimport and SDL, which call it by
 /// name and cannot take its error: raised.
-#[no_mangle]
 pub unsafe extern "C-unwind" fn Cbuf_ExecuteText(exec_when: c_int, text: *const c_char) {
     cbuf_execute_text(exec_when, text).or_raise()
 }
@@ -439,7 +438,6 @@ pub unsafe extern "C-unwind" fn Cmd_TokenizeString(text_in: *const c_char) {
 }
 
 /// Cmd_AddCommand for the renderer and the platform (by name, xcommand_t)
-#[no_mangle]
 pub unsafe extern "C-unwind" fn Cmd_AddCommand(cmd_name: *const c_char, function: XCommand) {
     add_command(cmd_name, function.map(Command::Raw))
 }

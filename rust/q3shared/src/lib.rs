@@ -3,9 +3,8 @@
 //! C: the printf-style call-site macros (`va!`, `com_printf!` ...), C's
 //! float-to-int conversion and libc's string calls.
 //!
-//! One copy for the engine and the game modules linked into it. A function
-//! or global keeps its C name (`#[no_mangle]`) only where another crate
-//! links it by name; everything else is reached by Rust path.
+//! One copy for the engine and the game modules linked into it, reached by
+//! Rust path; its own printing goes to the engine's [`q_shared::Console`].
 //!
 //! Part of the GPL Quake III Arena source port: GNU General Public License,
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id

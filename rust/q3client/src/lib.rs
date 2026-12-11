@@ -37,6 +37,7 @@ static MODULES: [q3platform::modules::NativeModule; 6] = [
 
 /// What qcommon, the client and the server call upward in quake3
 static HOST: Host = Host {
+    engine: &qcommon::host::ENGINE,
     platform: &q3platform::host::PLATFORM,
     client: &q3cl::host::CLIENT,
     server: &q3sv::host::SERVER,
@@ -51,6 +52,31 @@ static RENDERER: Vulkan = Vulkan;
 
 impl Renderer for Vulkan {
     unsafe fn get_ref_api(&self, api_version: c_int, rimp: *mut refimport_t) -> *mut refexport_t {
+        q3renderer::platform::set_platform(&RENDERER_PLATFORM);
         q3renderer::tr_init::GetRefAPI(api_version, rimp)
+    }
+}
+
+/// What the renderer calls beyond refimport_t: q3sdl's window and
+/// qcommon's collision map
+struct RendererPlatform;
+
+static RENDERER_PLATFORM: &dyn q3renderer::platform::Platform = &RendererPlatform;
+
+impl q3renderer::platform::Platform for RendererPlatform {
+    unsafe fn cm_cluster_pvs(&self, cluster: c_int) -> *mut u8 {
+        qcommon::cm::test::CM_ClusterPVS(cluster)
+    }
+    unsafe fn glimp_init(&self) {
+        q3sdl::sdl_glimp::GLimp_Init()
+    }
+    unsafe fn glimp_shutdown(&self) {
+        q3sdl::sdl_glimp::GLimp_Shutdown()
+    }
+    unsafe fn glimp_end_frame(&self) {
+        q3sdl::sdl_glimp::GLimp_EndFrame()
+    }
+    unsafe fn glimp_set_gamma(&self, red: *mut u8, green: *mut u8, blue: *mut u8) {
+        q3sdl::sdl_glimp::GLimp_SetGamma(red, green, blue)
     }
 }

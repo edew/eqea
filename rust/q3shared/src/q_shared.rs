@@ -27,7 +27,7 @@ use crate::global::Global;
 use crate::libc::*;
 use crate::{c, Fmt};
 use q3types::{qboolean, qfalse, qtrue};
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_char, c_int, c_void, CStr};
 use std::ptr::{addr_of_mut, null_mut};
 
 // q_shared.h's values (q3types), typed for array lengths and as the ints
@@ -49,13 +49,32 @@ pub const ERR_DROP: c_int = q3types::ERR_DROP as c_int;
 /// Com_Error format into
 pub const MAXPRINTMSG: usize = 4096;
 
-extern "C-unwind" {
-    // The engine's (qcommon's common.rs) Com_Printf, Com_DPrintf and
-    // Com_Error after their vsnprintf, with the message formatted (a test
-    // links its own). Upward calls: resolved by the linker.
-    fn Com_PrintString(msg: *const c_char);
-    fn Com_DPrintString(msg: *const c_char);
-    fn Com_ErrorString(level: c_int, msg: *const c_char) -> !;
+/// The engine's console (qcommon's Com_Printf and Com_DPrintf after
+/// their vsnprintf): where com_printf! and com_dprintf! go. Set once at
+/// start (q3host::install); until then, and in a test that sets none,
+/// printing goes nowhere.
+pub trait Console: Sync {
+    fn print(&self, msg: &CStr);
+    fn dprint(&self, msg: &CStr);
+}
+
+static CONSOLE: crate::modules::Slot<dyn Console> = crate::modules::Slot::new();
+
+/// Sets where com_printf! and com_dprintf! print
+pub fn set_console(console: &'static dyn Console) {
+    CONSOLE.set(Box::leak(Box::new(console)));
+}
+
+fn print_string(msg: &[c_char], developer: bool) {
+    if let Some(c) = CONSOLE.try_get() {
+        // SAFETY: the buffer was zeroed and the formatter truncates
+        let msg = unsafe { CStr::from_ptr(msg.as_ptr()) };
+        if developer {
+            c.dprint(msg)
+        } else {
+            c.print(msg)
+        }
+    }
 }
 
 /// `Com_Printf`'s formatting (com_printf!): into a MAXPRINTMSG buffer,
@@ -63,7 +82,7 @@ extern "C-unwind" {
 pub unsafe fn com_printf_fmt(f: Fmt) {
     let mut msg = [0 as c_char; MAXPRINTMSG];
     f(msg.as_mut_ptr(), MAXPRINTMSG);
-    Com_PrintString(msg.as_ptr());
+    print_string(&msg, false);
 }
 
 /// `Com_DPrintf`'s formatting (com_dprintf!). The arguments are evaluated
@@ -71,14 +90,15 @@ pub unsafe fn com_printf_fmt(f: Fmt) {
 pub unsafe fn com_dprintf_fmt(f: Fmt) {
     let mut msg = [0 as c_char; MAXPRINTMSG];
     f(msg.as_mut_ptr(), MAXPRINTMSG);
-    Com_DPrintString(msg.as_ptr());
+    print_string(&msg, true);
 }
 
 /// `Com_Error`'s formatting (com_error!)
 pub unsafe fn com_error_fmt(level: c_int, f: Fmt) -> ! {
     let mut msg = [0 as c_char; MAXPRINTMSG];
     f(msg.as_mut_ptr(), MAXPRINTMSG);
-    Com_ErrorString(level, msg.as_ptr());
+    // unwinds to Com_Init or Com_Frame, whose com_handle_error does the rest
+    crate::error::raise(crate::error::ComError::from_ptr(level, msg.as_ptr()))
 }
 
 #[inline]

@@ -47,6 +47,6 @@ pub mod sys {
 
 pub(crate) mod engine;
 pub mod host;
-pub(crate) mod sdl_glimp;
+pub mod sdl_glimp;
 pub(crate) mod sdl_input;
 pub(crate) mod sdl_snd;

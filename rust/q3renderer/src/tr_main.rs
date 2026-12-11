@@ -88,7 +88,6 @@ pub static R: Global<Renderer> = Global::new(Renderer::new());
 
 /// The engine's functions (GetRefAPI's import table), set by GetRefAPI and
 /// read through its pointer, here and by q3sdl, by the symbol name
-#[no_mangle]
 pub static ri: Global<refimport_t> = Global::new(unsafe { zeroed() });
 
 // entities that will have procedurally generated surfaces will just
