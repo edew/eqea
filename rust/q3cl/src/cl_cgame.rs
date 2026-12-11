@@ -509,6 +509,62 @@ pub(crate) unsafe fn pc_source_file_and_line(vm: &Vm, args: &SyscallArgs) -> Com
     Ok(r as isize)
 }
 
+/// `CG_TRACE=FILE`: write what the cgame hands the renderer and the sound
+/// system to FILE, a call a line, its data as 32-bit words in hex. The QVM
+/// cgame and the Rust one make the same calls on a demo that cl_avidemo
+/// plays at fixed steps, so harness/cgtrace.sh diffs their traces to find
+/// the first value their arithmetic parts on. Shader handles are written as
+/// 0: they count the module's registrations, which need not match (the
+/// Rust cgame skips the Rage Pro smoke shader).
+unsafe fn cg_trace(vm: &Vm, args: &SyscallArgs) {
+    use std::io::Write;
+    use std::sync::{Mutex, OnceLock};
+    static OUT: OnceLock<Option<Mutex<std::io::LineWriter<std::fs::File>>>> = OnceLock::new();
+    let Some(out) = OUT.get_or_init(|| {
+        let f = std::fs::File::create(std::env::var_os("CG_TRACE")?).ok()?;
+        Some(Mutex::new(std::io::LineWriter::new(f)))
+    }) else {
+        return;
+    };
+    // argument i itself, or n words at its pointer
+    let word = |i: usize| vec![args[i] as u32];
+    let block = |i: usize, n: usize| match vm.arg_block(args, i, n * 4) {
+        Ok(p) if !p.is_null() => std::slice::from_raw_parts(p as *const u32, n).to_vec(),
+        _ => Vec::new(),
+    };
+    let (name, words): (&str, Vec<u32>) = match args[0] as cgameImport_t {
+        CG_R_ADDREFENTITYTOSCENE => {
+            let mut w = block(1, size_of::<refEntity_t>() / 4);
+            if let Some(h) = w.get_mut(28) {
+                *h = 0; // customShader
+            }
+            ("refent", w)
+        }
+        CG_R_ADDPOLYTOSCENE => {
+            ("poly", [vec![0], word(2), block(3, (args[2] as usize).min(1024) * size_of::<polyVert_t>() / 4)].concat())
+        }
+        CG_R_ADDLIGHTTOSCENE | CG_R_ADDADDITIVELIGHTTOSCENE => {
+            ("light", [block(1, 3), word(2), word(3), word(4), word(5)].concat())
+        }
+        CG_R_RENDERSCENE => ("scene", block(1, 20)), // refdef_t up to rdflags
+        CG_R_SETCOLOR => ("color", block(1, 4)),
+        CG_R_DRAWSTRETCHPIC => ("pic", [(1..=8).flat_map(word).collect(), vec![0]].concat()),
+        CG_S_STARTSOUND => ("sound", [block(1, 3), word(2), word(3), word(4)].concat()),
+        CG_S_ADDLOOPINGSOUND | CG_S_ADDREALLOOPINGSOUND => {
+            ("loop", [word(1), block(2, 3), block(3, 3), word(4)].concat())
+        }
+        CG_S_RESPATIALIZE => ("respat", [word(1), block(2, 3), block(3, 9)].concat()),
+        CG_S_UPDATEENTITYPOSITION => ("entpos", [word(1), block(2, 3)].concat()),
+        _ => return,
+    };
+    let mut line = String::from(name);
+    for w in words {
+        line += &format!(" {w:08x}");
+    }
+    line.push('\n');
+    let _ = out.lock().unwrap().write_all(line.as_bytes());
+}
+
 /*
 ====================
 CL_CgameSystemCalls
@@ -533,6 +589,7 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
     const VEC3: usize = size_of::<vec3_t>();
     const INT: usize = size_of::<c_int>();
     let vmf = |x: usize| f32::from_bits(args[x] as i32 as u32);
+    cg_trace(vm, args);
 
     // switch on the whole intptr_t: anything outside the enum is the default
     let num = args[0];

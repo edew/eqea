@@ -61,7 +61,9 @@ UBSan report fails it. Under `Q3H_GAME=missionpack` it plays a CTF match.
   as 1.32 does. With `cgame` in it, the gate checks the demo twice, with the
   QVM cgame and with the Rust one, and requires the two to draw identical
   frames: the Rust cgame computes in float as the QVM does (q3lcc's double
-  is a float).
+  is a float). Where they part, `harness/cgtrace.sh x64-vk` compares
+  what each cgame hands the renderer and the sound system, call by call,
+  and prints the first difference.
 - **`Q3H_GAME=missionpack`** plays Team Arena. `net.sh`, `maps.sh` and
   `botmatch.sh` support it.
 - **Display:** image runs use a private Xvfb (lavapipe, with Vulkan
