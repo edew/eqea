@@ -131,10 +131,9 @@ pub unsafe extern "C-unwind" fn SNDDMA_Init(dma: &mut dma_t) -> c_int {
     dma.samples = samples;
     dma.submission_chunk = 1;
     let dmasize = dma.samples * dma.samplebits / 8;
-    dma.buffer = libc::calloc(1, dmasize as usize) as *mut u8;
-    if dma.samplebits == 8 {
-        libc::memset(dma.buffer as *mut c_void, 0x80, dmasize as usize);
-    }
+    // silence: 0x80 for unsigned 8-bit samples (freed by SNDDMA_Shutdown)
+    let silence = if dma.samplebits == 8 { 0x80 } else { 0 };
+    dma.buffer = Box::into_raw(vec![silence; dmasize as usize].into_boxed_slice()) as *mut u8;
     RING.buffer.store(dma.buffer, Relaxed);
     RING.size.store(dmasize, Relaxed);
     RING.bytes_per_sample.store(dma.samplebits / 8, Relaxed);
@@ -172,7 +171,11 @@ pub unsafe extern "C-unwind" fn SNDDMA_Shutdown(dma: &mut dma_t) {
     if SDL_WasInit(SDL_INIT_AUDIO).0 != 0 {
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
     }
-    libc::free(dma.buffer as *mut c_void);
+    if !dma.buffer.is_null() {
+        // SAFETY: SNDDMA_Init's box, RING.size bytes
+        let size = RING.size.load(Relaxed) as usize;
+        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(dma.buffer, size)));
+    }
     dma.buffer = null_mut();
     RING.buffer.store(null_mut(), Relaxed);
     RING.size.store(0, Relaxed);

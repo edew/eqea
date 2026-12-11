@@ -8,8 +8,13 @@
 //! devices and sockets, which Sys_ListFiles and Sys_ListFilteredFiles
 //! therefore take for directories.
 
-use std::ffi::{c_char, c_int, c_ulong, c_void};
+use std::ffi::{c_char, c_int, c_ulong, c_void, CStr, CString, OsStr};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering::Relaxed};
+use std::sync::OnceLock;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use q3shared::global::Global;
 use std::ptr::null_mut;
@@ -47,212 +52,143 @@ although timeval:tv_usec is an int, I'm not sure wether it is actually used as a
   (which would affect the wrap period) */
 pub static curtime: AtomicI32 = AtomicI32::new(0);
 
-pub unsafe extern "C-unwind" fn Sys_Milliseconds() -> c_int {
-    let mut tp: libc::timeval = std::mem::zeroed();
-
-    libc::gettimeofday(&mut tp, null_mut());
+pub extern "C-unwind" fn Sys_Milliseconds() -> c_int {
+    let tp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let (tv_sec, tv_usec) = (tp.as_secs(), tp.subsec_micros() as c_ulong);
 
     let base = sys_timeBase.load(Relaxed) as c_ulong;
     if base == 0 {
-        sys_timeBase.store(tp.tv_sec as u64, Relaxed);
-        return (tp.tv_usec / 1000) as c_int;
+        sys_timeBase.store(tv_sec, Relaxed);
+        return (tv_usec / 1000) as c_int;
     }
 
     // (tv_sec - sys_timeBase) is unsigned long arithmetic, then * 1000 and
     // + tv_usec/1000 (long, converted to unsigned long), stored to an int
-    let t = ((tp.tv_sec as c_ulong).wrapping_sub(base)).wrapping_mul(1000).wrapping_add((tp.tv_usec / 1000) as c_ulong)
-        as c_int;
+    let t = (tv_sec as c_ulong).wrapping_sub(base).wrapping_mul(1000).wrapping_add(tv_usec / 1000) as c_int;
     curtime.store(t, Relaxed);
     t
 }
 
-/// Round each component to the nearest integer, ties to even. This replaces
-/// snapvector.nasm, which did the same with fistp under x87 control word 0x037F.
+/// Round each component to the nearest integer, ties to even (lrintf in the
+/// default rounding mode). This replaces snapvector.nasm, which did the same
+/// with fistp under x87 control word 0x037F.
 /// It must never truncate: the server and the client's movement prediction both
 /// snap with it, and they have to agree with each other and with 1.32.
 pub unsafe extern "C-unwind" fn Sys_SnapVector(v: *mut f32) {
-    *v = lrintf(*v) as f32;
-    *v.add(1) = lrintf(*v.add(1)) as f32;
-    *v.add(2) = lrintf(*v.add(2)) as f32;
+    for i in 0..3 {
+        *v.add(i) = (*v.add(i)).round_ties_even();
+    }
+}
+
+/// A C string's bytes, as a path
+unsafe fn c_path<'a>(s: *const c_char) -> &'a Path {
+    Path::new(OsStr::from_bytes(CStr::from_ptr(s).to_bytes()))
 }
 
 pub unsafe extern "C-unwind" fn Sys_Mkdir(path: *const c_char) {
-    libc::mkdir(path, 0o777);
+    let _ = std::fs::create_dir(c_path(path));
 }
 
 //============================================
 
 pub const MAX_FOUND_FILES: c_int = 0x1000;
 
-const S_IFDIR: libc::mode_t = libc::S_IFDIR;
+/// `S_IFDIR`
+const S_IFDIR: u32 = 0o040000;
+
+/// The entries of `dir` in readdir's order, each with whether stat(2) has
+/// `S_IFDIR` in its mode; an entry stat fails on is left out, as are "."
+/// and ".." (which the C listed, and its callers skipped).
+fn dir_entries(dir: &Path) -> Vec<(Vec<u8>, bool)> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    rd.filter_map(|e| {
+        let e = e.ok()?;
+        let st = std::fs::metadata(e.path()).ok()?;
+        Some((e.file_name().into_vec(), st.mode() & S_IFDIR != 0))
+    })
+    .collect()
+}
+
+/// CopyString of `s` (a file name: no NUL in it)
+unsafe fn copy_string(s: &[u8]) -> *mut c_char {
+    CopyString(CString::new(s).unwrap_or_default().as_ptr())
+}
 
 /// bk001129 - new in 1.26
-pub unsafe fn Sys_ListFilteredFiles(
-    basedir: *const c_char,
-    subdirs: *mut c_char,
-    filter: *mut c_char,
-    list: *mut *mut c_char,
-    numfiles: *mut c_int,
-) {
-    let mut search = [0 as c_char; MAX_OSPATH as usize];
-    let mut newsubdirs = [0 as c_char; MAX_OSPATH as usize];
-    let mut filename = [0 as c_char; MAX_OSPATH as usize];
-    let mut st: libc::stat = std::mem::zeroed();
-
-    if *numfiles >= MAX_FOUND_FILES - 1 {
+unsafe fn Sys_ListFilteredFiles(basedir: &[u8], subdirs: &[u8], filter: *mut c_char, list: &mut Vec<*mut c_char>) {
+    if list.len() >= MAX_FOUND_FILES as usize - 1 {
         return;
     }
 
-    if libc::strlen(subdirs) != 0 {
-        com_sprintf!(search.as_mut_ptr(), MAX_OSPATH as c_int, c"%s/%s".as_ptr(), basedir, subdirs);
-    } else {
-        com_sprintf!(search.as_mut_ptr(), MAX_OSPATH as c_int, c"%s".as_ptr(), basedir);
-    }
+    let search = if subdirs.is_empty() { basedir.to_vec() } else { [basedir, b"/", subdirs].concat() };
 
-    let fdir = libc::opendir(search.as_ptr());
-    if fdir.is_null() {
-        return;
-    }
-
-    loop {
-        let d = libc::readdir(fdir);
-        if d.is_null() {
+    for (name, is_dir) in dir_entries(Path::new(OsStr::from_bytes(&search))) {
+        if is_dir {
+            let newsubdirs = if subdirs.is_empty() { name.clone() } else { [subdirs, b"/", &name].concat() };
+            Sys_ListFilteredFiles(basedir, &newsubdirs, filter, list);
+        }
+        if list.len() >= MAX_FOUND_FILES as usize - 1 {
             break;
         }
-        let d_name = (*d).d_name.as_ptr();
-        com_sprintf!(filename.as_mut_ptr(), MAX_OSPATH as c_int, c"%s/%s".as_ptr(), search.as_ptr(), d_name);
-        if libc::stat(filename.as_ptr(), &mut st) == -1 {
+        // "/name" at the top, as the C's "%s/%s"
+        let mut filename = CString::new([subdirs, b"/", &name].concat()).unwrap_or_default().into_bytes_with_nul();
+        if Com_FilterPath(filter, filename.as_mut_ptr() as *mut c_char, 0) == 0 {
             continue;
         }
-
-        if st.st_mode & S_IFDIR != 0 && Q_stricmp(d_name, c".".as_ptr()) != 0 && Q_stricmp(d_name, c"..".as_ptr()) != 0
-        {
-            if libc::strlen(subdirs) != 0 {
-                com_sprintf!(newsubdirs.as_mut_ptr(), MAX_OSPATH as c_int, c"%s/%s".as_ptr(), subdirs, d_name);
-            } else {
-                com_sprintf!(newsubdirs.as_mut_ptr(), MAX_OSPATH as c_int, c"%s".as_ptr(), d_name);
-            }
-            Sys_ListFilteredFiles(basedir, newsubdirs.as_mut_ptr(), filter, list, numfiles);
-        }
-        if *numfiles >= MAX_FOUND_FILES - 1 {
-            break;
-        }
-        com_sprintf!(filename.as_mut_ptr(), MAX_OSPATH as c_int, c"%s/%s".as_ptr(), subdirs, d_name);
-        if Com_FilterPath(filter, filename.as_mut_ptr(), 0) == 0 {
-            continue;
-        }
-        *list.offset(*numfiles as isize) = CopyString(filename.as_ptr());
-        *numfiles += 1;
+        list.push(CopyString(filename.as_ptr() as *const c_char));
     }
-
-    libc::closedir(fdir);
 }
 
 /// bk001129 - in 1.17 this used to be
 /// char **Sys_ListFiles( const char *directory, const char *extension, int *numfiles, qboolean wantsubs )
 pub unsafe extern "C-unwind" fn Sys_ListFiles(
     directory: *const c_char,
-    mut extension: *const c_char,
+    extension: *const c_char,
     filter: *mut c_char,
     numfiles: *mut c_int,
     wantsubs: c_int,
 ) -> *mut *mut c_char {
-    let mut dironly = wantsubs;
-    let mut search = [0 as c_char; MAX_OSPATH as usize];
-    let mut nfiles: c_int;
-    let listCopy: *mut *mut c_char;
-    let mut list: [*mut c_char; MAX_FOUND_FILES as usize] = [null_mut(); MAX_FOUND_FILES as usize];
-    let mut i: c_int;
-    let mut st: libc::stat = std::mem::zeroed();
+    let directory = CStr::from_ptr(directory).to_bytes();
+    let mut list = Vec::new();
 
     if !filter.is_null() {
-        nfiles = 0;
-        Sys_ListFilteredFiles(directory, c"".as_ptr() as *mut c_char, filter, list.as_mut_ptr(), &mut nfiles);
-
-        list[nfiles as usize] = null_mut();
-        *numfiles = nfiles;
-
-        if nfiles == 0 {
-            return null_mut();
+        Sys_ListFilteredFiles(directory, b"", filter, &mut list);
+    } else {
+        let mut extension = if extension.is_null() { &b""[..] } else { CStr::from_ptr(extension).to_bytes() };
+        let mut dironly = wantsubs != 0;
+        if extension == b"/" {
+            extension = b"";
+            dironly = true;
         }
 
-        listCopy = Z_Malloc((nfiles + 1) * std::mem::size_of::<*mut c_char>() as c_int) as *mut *mut c_char;
-        i = 0;
-        while i < nfiles {
-            *listCopy.offset(i as isize) = list[i as usize];
-            i += 1;
+        for (name, is_dir) in dir_entries(Path::new(OsStr::from_bytes(directory))) {
+            if is_dir != dironly {
+                continue;
+            }
+            if !extension.is_empty()
+                && (name.len() < extension.len()
+                    || !name[name.len() - extension.len()..].eq_ignore_ascii_case(extension))
+            {
+                continue; // didn't match
+            }
+            if list.len() == MAX_FOUND_FILES as usize - 1 {
+                break;
+            }
+            list.push(copy_string(&name));
         }
-        *listCopy.offset(i as isize) = null_mut();
-
-        return listCopy;
     }
-
-    if extension.is_null() {
-        extension = c"".as_ptr();
-    }
-
-    if *extension == b'/' as c_char && *extension.add(1) == 0 {
-        extension = c"".as_ptr();
-        dironly = 1;
-    }
-
-    let _extLen = libc::strlen(extension) as c_int;
-
-    // search
-    nfiles = 0;
-
-    let fdir = libc::opendir(directory);
-    if fdir.is_null() {
-        *numfiles = 0;
-        return null_mut();
-    }
-
-    loop {
-        let d = libc::readdir(fdir);
-        if d.is_null() {
-            break;
-        }
-        let d_name = (*d).d_name.as_ptr();
-        com_sprintf!(search.as_mut_ptr(), MAX_OSPATH as c_int, c"%s/%s".as_ptr(), directory, d_name);
-        if libc::stat(search.as_ptr(), &mut st) == -1 {
-            continue;
-        }
-        if (dironly != 0 && st.st_mode & S_IFDIR == 0) || (dironly == 0 && st.st_mode & S_IFDIR != 0) {
-            continue;
-        }
-
-        if *extension != 0
-            && (libc::strlen(d_name) < libc::strlen(extension)
-                || Q_stricmp(d_name.add(libc::strlen(d_name) - libc::strlen(extension)), extension) != 0)
-        {
-            continue; // didn't match
-        }
-
-        if nfiles == MAX_FOUND_FILES - 1 {
-            break;
-        }
-        list[nfiles as usize] = CopyString(d_name);
-        nfiles += 1;
-    }
-
-    list[nfiles as usize] = null_mut();
-
-    libc::closedir(fdir);
 
     // return a copy of the list
-    *numfiles = nfiles;
-
-    if nfiles == 0 {
+    *numfiles = list.len() as c_int;
+    if list.is_empty() {
         return null_mut();
     }
 
-    listCopy = Z_Malloc((nfiles + 1) * std::mem::size_of::<*mut c_char>() as c_int) as *mut *mut c_char;
-    i = 0;
-    while i < nfiles {
-        *listCopy.offset(i as isize) = list[i as usize];
-        i += 1;
+    let listCopy = Z_Malloc(((list.len() + 1) * std::mem::size_of::<*mut c_char>()) as c_int) as *mut *mut c_char;
+    for (i, &f) in list.iter().enumerate() {
+        *listCopy.add(i) = f;
     }
-    *listCopy.offset(i as isize) = null_mut();
+    *listCopy.add(list.len()) = null_mut();
 
     listCopy
 }
@@ -271,13 +207,19 @@ pub unsafe extern "C-unwind" fn Sys_FreeFileList(list: *mut *mut c_char) {
     Z_Free(list as *mut c_void);
 }
 
-pub unsafe extern "C-unwind" fn Sys_Cwd() -> *mut c_char {
-    let cwd_ = paths().cwd.as_mut_ptr();
+/// `bytes`, cut to fit, NUL-terminated in `buf`
+fn copy_to(buf: &mut [c_char], bytes: &[u8]) {
+    let n = bytes.len().min(buf.len() - 1);
+    for (d, &b) in buf.iter_mut().zip(&bytes[..n]) {
+        *d = b as c_char;
+    }
+    buf[n] = 0;
+}
 
-    libc::getcwd(cwd_, MAX_OSPATH as usize - 1);
-    *cwd_.add(MAX_OSPATH as usize - 1) = 0;
-
-    cwd_
+pub extern "C-unwind" fn Sys_Cwd() -> *mut c_char {
+    let cwd = std::env::current_dir().map(|d| d.into_os_string().into_vec()).unwrap_or_default();
+    copy_to(&mut paths().cwd, &cwd);
+    paths().cwd.as_mut_ptr()
 }
 
 pub unsafe extern "C-unwind" fn Sys_DefaultInstallPath() -> *mut c_char {
@@ -292,17 +234,17 @@ pub unsafe extern "C-unwind" fn Sys_DefaultHomePath() -> *mut c_char {
         return home;
     }
 
-    let p = libc::getenv(c"HOME".as_ptr());
-    if !p.is_null() {
-        Q_strncpyz(home, p, MAX_OSPATH as c_int);
-        Q_strcat(home, MAX_OSPATH as c_int, c"/.q3a".as_ptr());
-        if libc::mkdir(home, 0o777) != 0 && errno() != libc::EEXIST {
-            crate::unix_main::sys_error_fmt(q3shared::cfmt!(
-                c"Unable to create directory \"%s\", error is %s(%d)\n".as_ptr(),
-                home,
-                libc::strerror(errno()),
-                errno(),
-            ));
+    if let Some(h) = std::env::var_os("HOME") {
+        copy_to(&mut paths().home_path, &[h.as_bytes(), b"/.q3a"].concat());
+        if let Err(e) = std::fs::create_dir(c_path(home)) {
+            if e.kind() != std::io::ErrorKind::AlreadyExists {
+                let e = CString::new(e.to_string()).unwrap_or_default();
+                crate::unix_main::sys_error_fmt(q3shared::cfmt!(
+                    c"Unable to create directory \"%s\", error is %s\n".as_ptr(),
+                    home,
+                    e.as_ptr(),
+                ));
+            }
         }
         return home;
     }
@@ -311,10 +253,14 @@ pub unsafe extern "C-unwind" fn Sys_DefaultHomePath() -> *mut c_char {
 
 //============================================
 
-pub unsafe extern "C-unwind" fn Sys_GetCurrentUser() -> *mut c_char {
-    let p = libc::getpwuid(libc::getuid());
-    if p.is_null() {
-        return c"player".as_ptr() as *mut c_char;
-    }
-    (*p).pw_name
+/// $USER (the C asked getpwuid), or "player"
+pub extern "C-unwind" fn Sys_GetCurrentUser() -> *mut c_char {
+    static USER: OnceLock<CString> = OnceLock::new();
+    USER.get_or_init(|| {
+        std::env::var_os("USER")
+            .and_then(|u| CString::new(u.into_vec()).ok())
+            .filter(|u| !u.is_empty())
+            .unwrap_or_else(|| c"player".into())
+    })
+    .as_ptr() as *mut c_char
 }

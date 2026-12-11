@@ -1,11 +1,12 @@
 //! unix_net.c: the UDP socket, address conversion and the local address
-//! table (Linux: the MACOS_X variant of NET_GetLocalAddress is not built).
+//! table (Linux: the MACOS_X variant of NET_GetLocalAddress is not built),
+//! on std's UdpSocket and resolver (getaddrinfo, where the C had
+//! gethostbyname: the host's aliases are not printed).
 //!
 //! Found in the C (undefined behaviour, stopped at the bound here):
 //! - Sys_GetPacket converts `from` to a netadr_t even when recvfrom failed
 //!   and wrote nothing to it, then prints it when the error is not
-//!   EWOULDBLOCK/ECONNREFUSED; here `from` starts zeroed, so that address
-//!   is 0.0.0.0:0.
+//!   EWOULDBLOCK/ECONNREFUSED; here that address is 0.0.0.0:0.
 //!
 //! Kept as the C has it (defined, if odd): NET_GetLocalAddress stores the
 //! host's addresses from `localIP[1]` on (it indexes with the counter after
@@ -13,8 +14,10 @@
 //! past the last address; Sys_IsLANAddress compares against that table.
 
 use q3shared::cvar::{CvarCell, CvarRef};
-use std::ffi::{c_char, c_int, c_void};
-use std::ptr::{addr_of_mut, null_mut};
+use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, ToSocketAddrs, UdpSocket};
+
+use rustix::event::{poll, PollFd, PollFlags, Timespec};
 
 use crate::engine::*;
 use crate::sys::*;
@@ -27,12 +30,12 @@ pub const MAX_IPS: usize = 16;
 
 /// unix_net.c's state: the socket and the local address table.
 struct Net {
-    ip_socket: c_int,
+    ip_socket: Option<UdpSocket>,
     /// localIP[0..numIP] (see the module doc for entry 0)
     local_ips: Vec<[u8; 4]>,
 }
 
-static NET: Global<Net> = Global::new(Net { ip_socket: 0, local_ips: Vec::new() });
+static NET: Global<Net> = Global::new(Net { ip_socket: None, local_ips: Vec::new() });
 
 /// The state, for one step.
 #[inline(always)]
@@ -43,50 +46,31 @@ fn net() -> &'static mut Net {
 
 //=============================================================================
 
-pub unsafe fn NetadrToSockadr(a: *mut netadr_t, s: *mut libc::sockaddr_in) {
-    libc::memset(s as *mut c_void, 0, std::mem::size_of::<libc::sockaddr_in>());
-
-    if (*a).type_ == NA_BROADCAST {
-        (*s).sin_family = libc::AF_INET as libc::sa_family_t;
-
-        (*s).sin_port = (*a).port;
-        *(addr_of_mut!((*s).sin_addr) as *mut c_int) = -1;
-    } else if (*a).type_ == NA_IP {
-        (*s).sin_family = libc::AF_INET as libc::sa_family_t;
-
-        *(addr_of_mut!((*s).sin_addr) as *mut c_int) = *(addr_of_mut!((*a).ip) as *mut c_int);
-        (*s).sin_port = (*a).port;
-    }
+fn NetadrToSockadr(a: &netadr_t) -> SocketAddrV4 {
+    let ip = if a.type_ == NA_BROADCAST { Ipv4Addr::BROADCAST } else { Ipv4Addr::from(a.ip) };
+    SocketAddrV4::new(ip, u16::from_be(a.port))
 }
 
-pub unsafe fn SockadrToNetadr(s: *mut libc::sockaddr_in, a: *mut netadr_t) {
-    *(addr_of_mut!((*a).ip) as *mut c_int) = *(addr_of_mut!((*s).sin_addr) as *mut c_int);
-    (*a).port = (*s).sin_port;
-    (*a).type_ = NA_IP;
+fn SockadrToNetadr(s: SocketAddrV4, a: &mut netadr_t) {
+    a.ip = s.ip().octets();
+    a.port = s.port().to_be();
+    a.type_ = NA_IP;
 }
 
 /// idnewt
 /// 192.246.40.70
-pub unsafe fn Sys_StringToSockaddr(s: *const c_char, sadr: *mut libc::sockaddr) -> c_int {
-    let h: *mut hostent;
-
-    libc::memset(sadr as *mut c_void, 0, std::mem::size_of::<libc::sockaddr>());
-    (*(sadr as *mut libc::sockaddr_in)).sin_family = libc::AF_INET as libc::sa_family_t;
-
-    (*(sadr as *mut libc::sockaddr_in)).sin_port = 0;
-
-    if *s >= b'0' as c_char && *s <= b'9' as c_char {
-        *(addr_of_mut!((*(sadr as *mut libc::sockaddr_in)).sin_addr) as *mut c_int) = inet_addr(s) as c_int;
-    } else {
-        h = gethostbyname(s);
-        if h.is_null() {
-            return 0;
-        }
-        *(addr_of_mut!((*(sadr as *mut libc::sockaddr_in)).sin_addr) as *mut c_int) =
-            *(*(*h).h_addr_list as *const c_int);
+///
+/// A string starting with a digit is inet_addr's (255.255.255.255 when it
+/// does not parse), anything else a host name to look up.
+fn Sys_StringToSockaddr(s: &CStr) -> Option<Ipv4Addr> {
+    let s = s.to_str().ok()?;
+    if s.starts_with(|c: char| c.is_ascii_digit()) {
+        return Some(s.parse().unwrap_or(Ipv4Addr::BROADCAST));
     }
-
-    1
+    (s, 0).to_socket_addrs().ok()?.find_map(|a| match a {
+        SocketAddr::V4(v) => Some(*v.ip()),
+        SocketAddr::V6(_) => None,
+    })
 }
 
 /// localhost
@@ -95,50 +79,51 @@ pub unsafe fn Sys_StringToSockaddr(s: *const c_char, sadr: *mut libc::sockaddr) 
 /// 192.246.40.70
 /// 192.246.40.70:28000
 pub unsafe extern "C-unwind" fn Sys_StringToAdr(s: *const c_char, a: *mut netadr_t) -> c_int {
-    let mut sadr: libc::sockaddr_in = std::mem::zeroed();
-
-    if Sys_StringToSockaddr(s, &mut sadr as *mut libc::sockaddr_in as *mut libc::sockaddr) == 0 {
-        return 0;
+    match Sys_StringToSockaddr(CStr::from_ptr(s)) {
+        Some(ip) => {
+            SockadrToNetadr(SocketAddrV4::new(ip, 0), &mut *a);
+            1
+        }
+        None => 0,
     }
-
-    SockadrToNetadr(&mut sadr, a);
-
-    1
 }
 
 //=============================================================================
 
+/// `err` for a %s
+fn NET_ErrorString(err: &std::io::Error) -> CString {
+    CString::new(err.to_string()).unwrap_or_default()
+}
+
 pub unsafe fn Sys_GetPacket(net_from: *mut netadr_t, net_message: *mut msg_t) -> c_int {
-    // zeroed: the C reads it uninitialised when recvfrom fails
-    let mut from: libc::sockaddr_in = std::mem::zeroed();
-
     // id's looped over the IP and the IPX socket; IPX was never opened
-    if net().ip_socket == 0 {
-        return 0;
-    }
+    let Some(sock) = &net().ip_socket else { return 0 };
 
-    let mut fromlen = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
-    let ret = libc::recvfrom(
-        net().ip_socket,
-        (*net_message).data as *mut c_void,
-        (*net_message).maxsize as usize,
-        0,
-        &mut from as *mut libc::sockaddr_in as *mut libc::sockaddr,
-        &mut fromlen,
-    );
+    let buf = std::slice::from_raw_parts_mut((*net_message).data, (*net_message).maxsize as usize);
+    let ret = sock.recv_from(buf);
 
-    SockadrToNetadr(&mut from, net_from);
+    let from = match ret {
+        Ok((_, SocketAddr::V4(from))) => from,
+        _ => SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0),
+    };
+    SockadrToNetadr(from, &mut *net_from);
     // bk000305: was missing
     (*net_message).readcount = 0;
 
-    if ret == -1 {
-        let err = errno();
-
-        if err != libc::EWOULDBLOCK && err != libc::ECONNREFUSED {
-            com_printf!(c"NET_GetPacket: %s from %s\n".as_ptr(), NET_ErrorString(), NET_AdrToString(*net_from));
+    let ret = match ret {
+        Ok((n, _)) => n,
+        Err(err) => {
+            use std::io::ErrorKind::{ConnectionRefused, WouldBlock};
+            if !matches!(err.kind(), WouldBlock | ConnectionRefused) {
+                com_printf!(
+                    c"NET_GetPacket: %s from %s\n".as_ptr(),
+                    NET_ErrorString(&err).as_ptr(),
+                    NET_AdrToString(*net_from)
+                );
+            }
+            return 0;
         }
-        return 0;
-    }
+    };
 
     if ret as c_int == (*net_message).maxsize {
         com_printf!(c"Oversize packet from %s\n".as_ptr(), NET_AdrToString(*net_from));
@@ -151,35 +136,16 @@ pub unsafe fn Sys_GetPacket(net_from: *mut netadr_t, net_message: *mut msg_t) ->
 
 //=============================================================================
 
-pub unsafe extern "C-unwind" fn Sys_SendPacket(length: c_int, data: *const c_void, mut to: netadr_t) {
-    let ret: isize;
-    let mut addr: libc::sockaddr_in = std::mem::zeroed();
-    let net_socket: c_int;
-
-    if to.type_ == NA_BROADCAST {
-        net_socket = net().ip_socket;
-    } else if to.type_ == NA_IP {
-        net_socket = net().ip_socket;
-    } else {
+pub unsafe extern "C-unwind" fn Sys_SendPacket(length: c_int, data: *const c_void, to: netadr_t) {
+    if to.type_ != NA_BROADCAST && to.type_ != NA_IP {
         com_error!(ERR_FATAL, c"NET_SendPacket: bad address type".as_ptr());
     }
 
-    if net_socket == 0 {
-        return;
-    }
+    let Some(sock) = &net().ip_socket else { return };
 
-    NetadrToSockadr(&mut to, &mut addr);
-
-    ret = libc::sendto(
-        net_socket,
-        data,
-        length as usize,
-        0,
-        &addr as *const libc::sockaddr_in as *const libc::sockaddr,
-        std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t,
-    );
-    if ret == -1 {
-        com_printf!(c"NET_SendPacket ERROR: %s to %s\n".as_ptr(), NET_ErrorString(), NET_AdrToString(to));
+    let data = std::slice::from_raw_parts(data as *const u8, length as usize);
+    if let Err(err) = sock.send_to(data, NetadrToSockadr(&to)) {
+        com_printf!(c"NET_SendPacket ERROR: %s to %s\n".as_ptr(), NET_ErrorString(&err).as_ptr(), NET_AdrToString(to));
     }
 }
 
@@ -256,48 +222,22 @@ pub unsafe extern "C-unwind" fn Sys_ShowIP() {
 }
 
 pub unsafe fn NET_GetLocalAddress() {
-    let mut hostname = [0 as c_char; 256];
-    let mut p: *mut c_char;
-    let mut ip: c_int;
-    let mut n: usize;
+    let uname = rustix::system::uname();
+    let hostname = uname.nodename();
+    let Some(addrs) = hostname.to_str().ok().and_then(|h| (h, 0).to_socket_addrs().ok()) else { return };
 
-    if libc::gethostname(hostname.as_mut_ptr(), 256) == -1 {
-        return;
-    }
-
-    let hostInfo = gethostbyname(hostname.as_ptr());
-    if hostInfo.is_null() {
-        return;
-    }
-
-    com_printf!(c"Hostname: %s\n".as_ptr(), (*hostInfo).h_name);
-    n = 0;
-    loop {
-        p = *(*hostInfo).h_aliases.add(n);
-        n += 1;
-        if p.is_null() {
-            break;
-        }
-        com_printf!(c"Alias: %s\n".as_ptr(), p);
-    }
-
-    if (*hostInfo).h_addrtype != libc::AF_INET {
-        return;
-    }
+    com_printf!(c"Hostname: %s\n".as_ptr(), hostname.as_ptr());
 
     // entry 0 is left as it was (0.0.0.0): the C stores from 1 on
     let first = net().local_ips.first().copied().unwrap_or_default();
     net().local_ips = vec![first];
-    let mut n = 0;
-    loop {
-        p = *(*hostInfo).h_addr_list.offset(n as isize);
-        n += 1;
-        if p.is_null() || n >= MAX_IPS {
-            break;
-        }
-        ip = c_int::from_be(*(p as *const c_int));
-        net().local_ips.push([*p as u8, *p.add(1) as u8, *p.add(2) as u8, *p.add(3) as u8]);
-        com_printf!(c"IP: %i.%i.%i.%i\n".as_ptr(), (ip >> 24) & 0xff, (ip >> 16) & 0xff, (ip >> 8) & 0xff, ip & 0xff,);
+    let v4 = addrs.filter_map(|a| match a {
+        SocketAddr::V4(v) => Some(v.ip().octets()),
+        SocketAddr::V6(_) => None,
+    });
+    for ip in v4.take(MAX_IPS - 1) {
+        net().local_ips.push(ip);
+        com_printf!(c"IP: %i.%i.%i.%i\n".as_ptr(), ip[0] as c_int, ip[1] as c_int, ip[2] as c_int, ip[3] as c_int);
     }
 }
 
@@ -308,7 +248,7 @@ pub unsafe fn NET_OpenIP() {
 
     for i in 0..10 {
         net().ip_socket = NET_IPSocket((*ip).string, port.wrapping_add(i));
-        if net().ip_socket != 0 {
+        if net().ip_socket.is_some() {
             Cvar_SetValue(c"net_port".as_ptr(), port.wrapping_add(i) as f32);
             NET_GetLocalAddress();
             return;
@@ -325,91 +265,56 @@ pub unsafe extern "C-unwind" fn NET_Init() {
     }
 }
 
-pub unsafe fn NET_IPSocket(net_interface: *mut c_char, port: c_int) -> c_int {
-    let newsocket: c_int;
-    let mut address: libc::sockaddr_in = std::mem::zeroed();
-    let mut _qtrue: c_int = 1;
-    let i: c_int = 1;
-
+pub unsafe fn NET_IPSocket(net_interface: *mut c_char, port: c_int) -> Option<UdpSocket> {
     if !net_interface.is_null() {
         com_printf!(c"Opening IP socket: %s:%i\n".as_ptr(), net_interface, port);
     } else {
         com_printf!(c"Opening IP socket: localhost:%i\n".as_ptr(), port);
     }
 
-    newsocket = libc::socket(libc::PF_INET, libc::SOCK_DGRAM, libc::IPPROTO_UDP);
-    if newsocket == -1 {
-        com_printf!(c"ERROR: UDP_OpenSocket: socket: %s".as_ptr(), NET_ErrorString());
-        return 0;
-    }
+    let ip = if net_interface.is_null() || *net_interface == 0 || Q_stricmp(net_interface, c"localhost".as_ptr()) == 0 {
+        Ipv4Addr::UNSPECIFIED
+    } else {
+        Sys_StringToSockaddr(CStr::from_ptr(net_interface)).unwrap_or(Ipv4Addr::UNSPECIFIED)
+    };
+    let port = if port == PORT_ANY { 0 } else { port as i16 as u16 };
+
+    let sock = match UdpSocket::bind(SocketAddrV4::new(ip, port)) {
+        Ok(sock) => sock,
+        Err(err) => {
+            com_printf!(c"ERROR: UDP_OpenSocket: bind: %s\n".as_ptr(), NET_ErrorString(&err).as_ptr());
+            return None;
+        }
+    };
 
     // make it non-blocking
-    if libc::ioctl(newsocket, libc::FIONBIO, &mut _qtrue) == -1 {
-        com_printf!(c"ERROR: UDP_OpenSocket: ioctl FIONBIO:%s\n".as_ptr(), NET_ErrorString());
-        return 0;
+    if let Err(err) = sock.set_nonblocking(true) {
+        com_printf!(c"ERROR: UDP_OpenSocket: ioctl FIONBIO:%s\n".as_ptr(), NET_ErrorString(&err).as_ptr());
+        return None;
     }
 
     // make it broadcast capable
-    if libc::setsockopt(
-        newsocket,
-        libc::SOL_SOCKET,
-        libc::SO_BROADCAST,
-        &i as *const c_int as *const c_void,
-        std::mem::size_of::<c_int>() as libc::socklen_t,
-    ) == -1
-    {
-        com_printf!(c"ERROR: UDP_OpenSocket: setsockopt SO_BROADCAST:%s\n".as_ptr(), NET_ErrorString());
-        return 0;
+    if let Err(err) = sock.set_broadcast(true) {
+        com_printf!(c"ERROR: UDP_OpenSocket: setsockopt SO_BROADCAST:%s\n".as_ptr(), NET_ErrorString(&err).as_ptr());
+        return None;
     }
 
-    if net_interface.is_null() || *net_interface == 0 || Q_stricmp(net_interface, c"localhost".as_ptr()) == 0 {
-        address.sin_addr.s_addr = libc::INADDR_ANY;
-    } else {
-        Sys_StringToSockaddr(net_interface, &mut address as *mut libc::sockaddr_in as *mut libc::sockaddr);
-    }
-
-    if port == PORT_ANY {
-        address.sin_port = 0;
-    } else {
-        address.sin_port = (port as i16 as u16).to_be();
-    }
-
-    address.sin_family = libc::AF_INET as libc::sa_family_t;
-
-    if libc::bind(
-        newsocket,
-        &address as *const libc::sockaddr_in as *const libc::sockaddr,
-        std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t,
-    ) == -1
-    {
-        com_printf!(c"ERROR: UDP_OpenSocket: bind: %s\n".as_ptr(), NET_ErrorString());
-        libc::close(newsocket);
-        return 0;
-    }
-
-    newsocket
-}
-
-pub unsafe fn NET_ErrorString() -> *mut c_char {
-    let code = errno();
-    libc::strerror(code)
+    Some(sock)
 }
 
 /// sleeps msec or until net socket is ready
 pub unsafe extern "C-unwind" fn NET_Sleep(msec: c_int) {
-    let mut timeout: libc::timeval = std::mem::zeroed();
-    let mut fdset: libc::fd_set = std::mem::zeroed();
-
-    if net().ip_socket == 0 || com_dedicated().get().integer() == 0 {
+    let Some(sock) = &net().ip_socket else { return };
+    if com_dedicated().get().integer() == 0 {
         return; // we're not a server, just run full speed
     }
 
-    libc::FD_ZERO(&mut fdset);
+    let stdin = rustix::stdio::stdin();
+    let mut fds = vec![PollFd::new(sock, PollFlags::IN)]; // network socket
     if tty().stdin_active != 0 {
-        libc::FD_SET(0, &mut fdset); // stdin is processed too
+        fds.push(PollFd::new(&stdin, PollFlags::IN)); // stdin is processed too
     }
-    libc::FD_SET(net().ip_socket, &mut fdset); // network socket
-    timeout.tv_sec = (msec / 1000) as libc::time_t;
-    timeout.tv_usec = ((msec % 1000) * 1000) as libc::suseconds_t;
-    libc::select(net().ip_socket + 1, &mut fdset, null_mut(), null_mut(), &mut timeout);
+    let msec = msec.max(0);
+    let timeout = Timespec { tv_sec: (msec / 1000) as _, tv_nsec: ((msec % 1000) * 1_000_000) as _ };
+    let _ = poll(&mut fds, Some(&timeout));
 }

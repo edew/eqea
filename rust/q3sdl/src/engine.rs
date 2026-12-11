@@ -37,8 +37,7 @@ pub const QVK_DRIVER_NAME: &std::ffi::CStr = c"vulkan";
 
 // the Vulkan backend (rust/q3vk); its Init is qvk.h's qvk_init_t
 pub use q3vk::{qvk_init, qvk_set_swap_interval, qvk_shutdown, qvk_swap_buffers, Init as qvk_init_t};
-// the platform layer (unix_main.c, linux_signals.c, linux_common.c)
-pub use q3platform::linux_signals::InitSig;
+// the platform layer (unix_main.c)
 pub use q3platform::unix_main::Sys_QueEvent;
 // q_shared.c (q3shared)
 pub use q3shared::q_shared::{Q_stricmp, Q_strlwr, Q_strncpyz};

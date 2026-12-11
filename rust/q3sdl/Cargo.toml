@@ -21,4 +21,3 @@ q3vk = { path = "../q3vk" }
 q3platform = { path = "../q3platform" }
 q3host = { path = "../q3host" }
 sdl3-sys = "0.7"
-libc = "0.2"

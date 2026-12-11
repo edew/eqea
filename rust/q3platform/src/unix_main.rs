@@ -25,22 +25,48 @@
 //!   is taken with `strnlen(buffer, MAX_EDIT_LINE)`.
 //! - Sys_Error `vsprintf`s into a 1024-byte buffer; here
 //!   `snprintf` truncates at 1023 characters.
+//!
+//! Changed: Sys_Exit is `exit` in every build (the C `_exit`ed in release
+//! builds, skipping atexit handlers). The C ignored SIGTTIN and SIGTTOU so a
+//! background job reading or setting up its terminal was not stopped; here
+//! a background job's terminal is not read at all (no tty console, no
+//! stdin commands).
 
 use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::error::OrRaise;
 use q3shared::global::Global;
 use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_void, CStr};
-use std::ptr::{addr_of, addr_of_mut, null_mut};
+use std::io::Write;
+use std::ptr::null_mut;
+
+use rustix::fs::OFlags;
+use rustix::stdio::{stdin, stdout};
+use rustix::termios::{InputModes, LocalModes, OptionalActions, SpecialCodeIndex, Termios};
 
 use crate::engine::*;
-use crate::linux_signals::InitSig;
 use crate::sys::*;
 use crate::unix_net::{NET_Init, Sys_GetPacket};
 use crate::unix_shared::{Sys_GetCurrentUser, Sys_Milliseconds};
 
-/// `FNDELAY` (O_NDELAY, which is O_NONBLOCK on Linux)
-const FNDELAY: c_int = libc::O_NDELAY;
+/// Set or clear O_NONBLOCK (the C's FNDELAY) on stdin
+fn stdin_nonblocking(on: bool) {
+    if let Ok(fl) = rustix::fs::fcntl_getfl(stdin()) {
+        let fl = if on { fl | OFlags::NONBLOCK } else { fl - OFlags::NONBLOCK };
+        let _ = rustix::fs::fcntl_setfl(stdin(), fl);
+    }
+}
+
+/// write(2) to stdout, unbuffered (the tty line's echo)
+fn write_out(bytes: &[u8]) {
+    let _ = rustix::io::write(stdout(), bytes);
+}
+
+/// read(2) from stdin: the count, 0 at end of file, -1 on an error (EAGAIN:
+/// stdin is non-blocking)
+fn read_in(buf: &mut [u8]) -> isize {
+    rustix::io::read(stdin(), buf).map_or(-1, |n| n as isize)
+}
 
 // =============================================================
 // tty console variables
@@ -64,7 +90,8 @@ pub(crate) struct Tty {
     /// some key codes that the terminal may be using
     tty_erase: c_int,
     tty_eof: c_int,
-    tty_tc: libc::termios,
+    /// the terminal's settings before the tty console changed them
+    tty_tc: Option<Termios>,
     tty_con: field_t,
     /// history (a bit duplicate of the graphical console history, but
     /// safer and faster to write our own here), newest first
@@ -82,8 +109,8 @@ static TTY: Global<Tty> = Global::new(Tty {
     ttycon_hide: 0,
     tty_erase: 0,
     tty_eof: 0,
+    tty_tc: None,
     // SAFETY: C structs of ints and chars
-    tty_tc: unsafe { std::mem::zeroed() },
     tty_con: unsafe { std::mem::zeroed() },
     edit_lines: unsafe { std::mem::zeroed() },
     hist_current: -1,
@@ -93,8 +120,7 @@ static TTY: Global<Tty> = Global::new(Tty {
 
 /// The console state, for one step: printing (Sys_Print, from anywhere)
 /// hides and shows the tty line, so no borrow lasts across a print or a
-/// command completion. The signal handlers restore the terminal from it
-/// as the C does from its statics.
+/// command completion.
 #[inline(always)]
 pub(crate) fn tty() -> &'static mut Tty {
     // SAFETY: see above
@@ -122,22 +148,15 @@ pub unsafe extern "C-unwind" fn Sys_In_Restart_f() {
 /// Reads until nothing is left: -1 (EAGAIN, stdin is non-blocking) or 0
 /// (end of file). The C stopped only at -1, so a closed stdin looped for
 /// ever.
-pub unsafe fn tty_FlushIn() {
-    let mut key: c_char = 0;
-    while libc::read(0, addr_of_mut!(key) as *mut c_void, 1) > 0 {}
+pub fn tty_FlushIn() {
+    while read_in(&mut [0]) > 0 {}
 }
 
 /// do a backspace
 /// TTimo NOTE: it seems on some terminals just sending '\b' is not enough
 ///   so for now, in any case we send "\b \b" .. yeah well ..
-pub unsafe fn tty_Back() {
-    let mut key: c_char;
-    key = b'\x08' as c_char;
-    libc::write(1, addr_of!(key) as *const c_void, 1);
-    key = b' ' as c_char;
-    libc::write(1, addr_of!(key) as *const c_void, 1);
-    key = b'\x08' as c_char;
-    libc::write(1, addr_of!(key) as *const c_void, 1);
+pub fn tty_Back() {
+    write_out(b"\x08 \x08");
 }
 
 /// `assert(e)`: on in debug builds (no NDEBUG), as in the C
@@ -145,7 +164,7 @@ pub unsafe fn tty_Back() {
 fn c_assert(e: bool, what: &str) {
     if cfg!(debug_assertions) && !e {
         eprintln!("Assertion `{what}' failed.");
-        unsafe { libc::abort() };
+        std::process::abort();
     }
 }
 
@@ -172,9 +191,9 @@ pub unsafe fn tty_Show() {
     c_assert(tty().ttycon_hide > 0, "ttycon_hide>0");
     tty().ttycon_hide -= 1;
     if tty().ttycon_hide == 0 && tty().tty_con.cursor != 0 {
-        for i in 0..tty().tty_con.cursor {
-            libc::write(1, tty().tty_con.buffer.as_ptr().offset(i as isize) as *const c_void, 1);
-        }
+        let line = &tty().tty_con.buffer[..tty().tty_con.cursor as usize];
+        // SAFETY: c_char and u8 have one layout
+        write_out(unsafe { &*(line as *const [c_char] as *const [u8]) });
     }
 }
 
@@ -182,15 +201,9 @@ pub unsafe fn tty_Show() {
 pub unsafe fn Sys_ConsoleInputShutdown() {
     if tty().ttycon_on != 0 {
         com_printf!(c"Shutdown tty console\n".as_ptr());
-        libc::tcsetattr(0, libc::TCSADRAIN, &tty().tty_tc);
-    }
-}
-
-/// Sys_ConsoleInputShutdown without the print, for the crash-signal handler:
-/// tcsetattr is async-signal-safe, Com_Printf is not.
-pub unsafe fn Sys_ConsoleInputRestore() {
-    if tty().ttycon_on != 0 {
-        libc::tcsetattr(0, libc::TCSADRAIN, &tty().tty_tc);
+        if let Some(tc) = &tty().tty_tc {
+            let _ = rustix::termios::tcsetattr(stdin(), OptionalActions::Drain, tc);
+        }
     }
 }
 
@@ -241,27 +254,18 @@ pub unsafe fn Hist_Next() -> *mut field_t {
 // general sys routines
 // =============================================================
 
-/// single exit point (regular exit or in case of signal fault)
+/// single exit point
 pub unsafe fn Sys_Exit(ex: c_int) -> ! {
     Sys_ConsoleInputShutdown();
 
-    if !cfg!(debug_assertions) {
-        // regular behavior
-
-        // We can't do this
-        //  as long as GL DLL's keep installing with atexit...
-        //exit(ex);
-        libc::_exit(ex);
-    } else {
-        // Give me a backtrace on error exits.
-        c_assert(ex == 0, "ex == 0");
-        libc::exit(ex);
-    }
+    // Give me a backtrace on error exits (debug builds).
+    c_assert(ex == 0, "ex == 0");
+    std::process::exit(ex);
 }
 
 pub unsafe extern "C-unwind" fn Sys_Quit() -> ! {
     q3host::client().shutdown().or_raise();
-    libc::fcntl(0, libc::F_SETFL, libc::fcntl(0, libc::F_GETFL, 0) & !FNDELAY);
+    stdin_nonblocking(false);
     Sys_Exit(0);
 }
 
@@ -283,7 +287,7 @@ pub unsafe fn sys_error_fmt(f: q3shared::Fmt) -> ! {
 
     // change stdin to non blocking
     // NOTE TTimo not sure how well that goes with tty console mode
-    libc::fcntl(0, libc::F_SETFL, libc::fcntl(0, libc::F_GETFL, 0) & !FNDELAY);
+    stdin_nonblocking(false);
 
     // don't bother do a show on this one heh
     if tty().ttycon_on != 0 {
@@ -293,37 +297,44 @@ pub unsafe fn sys_error_fmt(f: q3shared::Fmt) -> ! {
     q3host::client().shutdown().or_raise();
 
     f(string.as_mut_ptr(), string.len());
-    libc::fprintf(stderr, c"Sys_Error: %s\n".as_ptr(), string.as_ptr());
+    let msg = CStr::from_ptr(string.as_ptr()).to_bytes();
+    let _ = std::io::stderr().write_all(&[b"Sys_Error: ", msg, b"\n"].concat());
 
     Sys_Exit(1); // bk010104 - use single exit point.
 }
 
 /// initialize the console input (tty mode if wanted and possible)
 pub unsafe fn Sys_ConsoleInputInit() {
-    let mut tc: libc::termios;
-
     // TTimo
     // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=390
     // ttycon 0 or 1, if the process is backgrounded (running non interactively)
     // then SIGTTIN or SIGTOU is emitted, if not catched, turns into a SIGSTP
-    libc::signal(libc::SIGTTIN, libc::SIG_IGN);
-    libc::signal(libc::SIGTTOU, libc::SIG_IGN);
+    // (the C ignored both; here a background job leaves its terminal alone)
+    let background = rustix::termios::isatty(stdin())
+        && rustix::termios::tcgetpgrp(stdin()).ok() != Some(rustix::process::getpgrp());
 
     // FIXME TTimo initialize this in Sys_Init or something?
     ttycon.set(CvarRef::from_ptr(Cvar_Get(c"ttycon".as_ptr(), c"1".as_ptr(), 0)));
+    if background {
+        com_printf!(c"stdin is a background job's tty, console input off\n".as_ptr());
+        Cvar_Set(c"ttycon".as_ptr(), c"0".as_ptr());
+        tty().ttycon_on = 0;
+        tty().stdin_active = 0;
+        return;
+    }
     if ttycon.try_get().is_some_and(|c| c.value() != 0.0) {
-        if libc::isatty(libc::STDIN_FILENO) != 1 {
+        let Ok(saved) = rustix::termios::tcgetattr(stdin()) else {
             com_printf!(c"stdin is not a tty, tty console mode failed\n".as_ptr());
             Cvar_Set(c"ttycon".as_ptr(), c"0".as_ptr());
             tty().ttycon_on = 0;
             return;
-        }
+        };
         com_printf!(c"Started tty console (use +set ttycon 0 to disable)\n".as_ptr());
         Field_Clear(&mut tty().tty_con);
-        libc::tcgetattr(0, &mut tty().tty_tc);
-        tty().tty_erase = tty().tty_tc.c_cc[libc::VERASE] as c_int;
-        tty().tty_eof = tty().tty_tc.c_cc[libc::VEOF] as c_int;
-        tc = tty().tty_tc;
+        tty().tty_erase = saved.special_codes[SpecialCodeIndex::VERASE] as c_int;
+        tty().tty_eof = saved.special_codes[SpecialCodeIndex::VEOF] as c_int;
+        let mut tc = saved.clone();
+        tty().tty_tc = Some(saved);
         /*
          ECHO: don't echo input characters
          ICANON: enable canonical mode.  This  enables  the  special
@@ -332,15 +343,15 @@ pub unsafe fn Sys_ConsoleInputInit() {
          ISIG: when any of the characters  INTR,  QUIT,  SUSP,  or
                   DSUSP are received, generate the corresponding signal
         */
-        tc.c_lflag &= !(libc::ECHO | libc::ICANON);
+        tc.local_modes -= LocalModes::ECHO | LocalModes::ICANON;
         /*
         ISTRIP strip off bit 8
         INPCK enable input parity checking
         */
-        tc.c_iflag &= !(libc::ISTRIP | libc::INPCK);
-        tc.c_cc[libc::VMIN] = 1;
-        tc.c_cc[libc::VTIME] = 0;
-        libc::tcsetattr(0, libc::TCSADRAIN, &tc);
+        tc.input_modes -= InputModes::ISTRIP | InputModes::INPCK;
+        tc.special_codes[SpecialCodeIndex::VMIN] = 1;
+        tc.special_codes[SpecialCodeIndex::VTIME] = 0;
+        let _ = rustix::termios::tcsetattr(stdin(), OptionalActions::Drain, &tc);
         tty().ttycon_on = 1;
     } else {
         tty().ttycon_on = 0;
@@ -348,8 +359,20 @@ pub unsafe fn Sys_ConsoleInputInit() {
 }
 
 #[inline]
-unsafe fn read_key(key: &mut c_char) -> isize {
-    libc::read(0, key as *mut c_char as *mut c_void, 1)
+fn read_key(key: &mut c_char) -> isize {
+    let mut b = [0u8];
+    let n = read_in(&mut b);
+    if n > 0 {
+        *key = b[0] as c_char;
+    }
+    n
+}
+
+/// strcpy of the line `src` (NUL-terminated within its array) into `dst`
+unsafe fn copy_line(dst: *mut c_char, src: &[c_char]) {
+    let n = src.iter().position(|&c| c == 0).unwrap_or(src.len() - 1);
+    std::ptr::copy_nonoverlapping(src.as_ptr(), dst, n);
+    *dst.add(n) = 0;
 }
 
 pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
@@ -383,10 +406,9 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
                 if key == b'\n' as c_char {
                     // push it in history
                     Hist_Add(&mut tty().tty_con);
-                    libc::strcpy(text, buffer);
+                    copy_line(text, &tty().tty_con.buffer);
                     Field_Clear(&mut tty().tty_con);
-                    key = b'\n' as c_char;
-                    libc::write(1, addr_of!(key) as *const c_void, 1);
+                    write_out(b"\n");
                     return text;
                 }
                 if key == b'\t' as c_char {
@@ -395,7 +417,8 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
                     // Field_CompleteCommand does weird things to the string, do a cleanup
                     //   it adds a '\' at the beginning of the string
                     //   cursor doesn't reflect actual length of the string that's sent back
-                    tty().tty_con.cursor = libc::strnlen(buffer, MAX_EDIT_LINE as usize) as c_int;
+                    let line = &tty().tty_con.buffer;
+                    tty().tty_con.cursor = line.iter().position(|&c| c == 0).unwrap_or(line.len()) as c_int;
                     if tty().tty_con.cursor > 0 && *buffer == b'\\' as c_char {
                         let mut i = 0;
                         while i <= tty().tty_con.cursor {
@@ -457,14 +480,10 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
             *buffer.offset(tty().tty_con.cursor as isize) = key;
             tty().tty_con.cursor += 1;
             // print the current line (this is differential)
-            libc::write(1, addr_of!(key) as *const c_void, 1);
+            write_out(&[key as u8]);
         }
         null_mut()
     } else {
-        let len: isize;
-        let mut fdset: libc::fd_set = std::mem::zeroed();
-        let mut timeout: libc::timeval = std::mem::zeroed();
-
         if com_dedicated().try_get().is_none_or(|c| c.value() == 0.0) {
             return null_mut();
         }
@@ -473,15 +492,15 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
             return null_mut();
         }
 
-        libc::FD_ZERO(&mut fdset);
-        libc::FD_SET(0, &mut fdset); // stdin
-        timeout.tv_sec = 0;
-        timeout.tv_usec = 0;
-        if libc::select(1, &mut fdset, null_mut(), null_mut(), &mut timeout) == -1 || !libc::FD_ISSET(0, &fdset) {
+        // ready to read, or at its end (select's "readable")
+        let fd = stdin();
+        let mut fds = [rustix::event::PollFd::new(&fd, rustix::event::PollFlags::IN)];
+        let zero = rustix::event::Timespec { tv_sec: 0, tv_nsec: 0 };
+        if rustix::event::poll(&mut fds, Some(&zero)).is_err() || fds[0].revents().is_empty() {
             return null_mut();
         }
 
-        len = libc::read(0, text as *mut c_void, 256);
+        let len = read_in(&mut *(text as *mut [u8; 256]));
         if len == 0 {
             // eof!
             tty().stdin_active = 0;
@@ -580,9 +599,10 @@ pub unsafe extern "C-unwind" fn Sys_GetEvent() -> sysEvent_t {
     // check for console commands
     let s = Sys_ConsoleInput();
     if !s.is_null() {
-        let len = libc::strlen(s) as c_int + 1;
+        let line = CStr::from_ptr(s).to_bytes_with_nul();
+        let len = line.len() as c_int;
         let b = Z_Malloc(len) as *mut c_char;
-        libc::strcpy(b, s);
+        std::ptr::copy_nonoverlapping(line.as_ptr() as *const c_char, b, line.len());
         Sys_QueEvent(0, SE_CONSOLE, 0, 0, len, b as *mut c_void);
     }
 
@@ -596,7 +616,7 @@ pub unsafe extern "C-unwind" fn Sys_GetEvent() -> sysEvent_t {
         let len = std::mem::size_of::<netadr_t>() as c_int + netmsg.cursize;
         let buf = Z_Malloc(len) as *mut netadr_t;
         *buf = adr;
-        libc::memcpy(buf.add(1) as *mut c_void, netmsg.data as *const c_void, netmsg.cursize as usize);
+        std::ptr::copy_nonoverlapping(netmsg.data, buf.add(1) as *mut u8, netmsg.cursize as usize);
         Sys_QueEvent(0, SE_PACKET, 0, 0, len, buf as *mut c_void);
     }
 
@@ -623,30 +643,28 @@ pub unsafe extern "C-unwind" fn Sys_Print(msg: *const c_char) {
     if tty().ttycon_on != 0 {
         tty_Hide();
     }
-    libc::fputs(msg, stderr);
+    let _ = std::io::stderr().write_all(CStr::from_ptr(msg).to_bytes());
     if tty().ttycon_on != 0 {
         tty_Show();
     }
 }
 
 pub unsafe fn Sys_PrintBinVersion(name: *const c_char) {
-    let date = concat!(env!("Q3_BUILD_DATE"), "\0").as_ptr() as *const c_char;
-    let time = concat!(env!("Q3_BUILD_TIME"), "\0").as_ptr() as *const c_char;
-    let sep = c"==============================================================".as_ptr();
-    libc::fprintf(stdout, c"\n\n%s\n".as_ptr(), sep);
+    let (date, time) = (env!("Q3_BUILD_DATE"), env!("Q3_BUILD_TIME"));
+    let sep = "==============================================================";
+    let name = CStr::from_ptr(name).to_string_lossy();
+    print!("\n\n{sep}\n");
     if q3host::is_dedicated() {
-        libc::fprintf(stdout, c"Linux Quake3 Dedicated Server [%s %s]\n".as_ptr(), date, time);
+        println!("Linux Quake3 Dedicated Server [{date} {time}]");
     } else {
-        libc::fprintf(stdout, c"Linux Quake3 Full Executable  [%s %s]\n".as_ptr(), date, time);
+        println!("Linux Quake3 Full Executable  [{date} {time}]");
     }
-    libc::fprintf(stdout, c" local install: %s\n".as_ptr(), name);
-    libc::fprintf(stdout, c"%s\n\n".as_ptr(), sep);
+    println!(" local install: {name}");
+    print!("{sep}\n\n");
 }
 
 pub unsafe fn Sys_ParseArgs(argc: c_int, argv: *mut *mut c_char) {
-    if argc == 2
-        && (libc::strcmp(*argv.add(1), c"--version".as_ptr()) == 0 || libc::strcmp(*argv.add(1), c"-v".as_ptr()) == 0)
-    {
+    if argc == 2 && matches!(CStr::from_ptr(*argv.add(1)).to_bytes(), b"--version" | b"-v") {
         Sys_PrintBinVersion(*argv);
         Sys_Exit(0);
     }
@@ -693,12 +711,7 @@ pub unsafe fn sys_main(argc: c_int, argv: *mut *mut c_char) -> ! {
 
     Sys_ConsoleInputInit();
 
-    libc::fcntl(0, libc::F_SETFL, libc::fcntl(0, libc::F_GETFL, 0) | FNDELAY);
-
-    if q3host::is_dedicated() {
-        // init here for dedicated, as we don't have GLimp_Init
-        InitSig();
-    }
+    stdin_nonblocking(true);
 
     loop {
         Com_Frame();

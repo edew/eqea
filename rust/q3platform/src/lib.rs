@@ -6,7 +6,6 @@
 //! - [`unix_net`]: unix_net.c (UDP sockets, address conversion)
 //! - [`unix_shared`]: unix_shared.c (time, directory listing, paths)
 //! - [`linux_common`]: linux_common.c (Com_Memcpy, Com_Memset)
-//! - [`linux_signals`]: linux_signals.c (InitSig)
 //! - [`modules`]: the game modules linked in (no .so): their q3host
 //!   registry entries and their globals' reset (modules.ld)
 //!
@@ -22,6 +21,9 @@
 //! `NDEBUG` in the C is `not(debug_assertions)` here: CMake's Release
 //! builds compile the C with -DNDEBUG and cargo with --release, its Debug
 //! builds neither.
+//!
+//! No linux_signals.c: the signals keep their default actions, so a crash
+//! or a SIGTERM ends the process with that signal's status.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![deny(unused_must_use)]
@@ -47,7 +49,6 @@ pub mod sys {
 pub(crate) mod engine;
 pub mod host;
 pub mod linux_common;
-pub mod linux_signals;
 pub mod modules;
 pub mod unix_main;
 pub(crate) mod unix_net;

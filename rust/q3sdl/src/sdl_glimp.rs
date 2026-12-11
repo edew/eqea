@@ -14,7 +14,7 @@
 //! Found in the C: nothing undefined.
 
 use q3shared::global::Global;
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_char, c_int};
 use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
 use sdl3_sys::everything::*;
@@ -247,7 +247,7 @@ pub unsafe fn GLW_InitExtensions() {
 
 /// strlen(s), for a NUL-terminated string in a char array
 unsafe fn cstrlen(s: *const c_char) -> usize {
-    libc::strlen(s)
+    std::ffi::CStr::from_ptr(s).count_bytes()
 }
 
 /// GLimp_Init
@@ -263,8 +263,6 @@ pub unsafe extern "C-unwind" fn GLimp_Init() {
         c"-1".as_ptr(),
         (CVAR_ARCHIVE | CVAR_LATCH) as c_int,
     )));
-
-    InitSig();
 
     // the Vulkan backend is the only driver; a config or the UI may still
     // name an OpenGL library, which is ignored
@@ -323,8 +321,6 @@ pub unsafe extern "C-unwind" fn GLimp_Init() {
 
     // q3vk applies the gamma ramp at swap (GLimp_SetGamma)
     glConfig!().deviceSupportsGamma = qtrue as _;
-
-    InitSig();
 }
 
 /// GLimp_Shutdown
@@ -342,7 +338,7 @@ pub unsafe extern "C-unwind" fn GLimp_Shutdown() {
     if SDL_WasInit(SDL_INIT_VIDEO).0 != 0 {
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
     }
-    libc::memset(addr_of_mut!(glConfig!()) as *mut c_void, 0, std::mem::size_of::<glconfig_t>());
+    std::ptr::write_bytes(addr_of_mut!(glConfig!()), 0, 1);
 }
 
 /// GLimp_EndFrame

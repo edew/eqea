@@ -1,14 +1,14 @@
 //! What the platform layer calls in the rest of the engine: qcommon and
 //! q3shared. (The client, input and the window are q3host's.)
 
-use std::ffi::{c_char, c_int, c_long, c_void};
+use std::ffi::{c_char, c_int, c_void};
 
 use q3shared::cvar::CvarCell;
 
 use crate::sys::{cvar_t, field_t, msg_t, netadr_t, xcommand_t};
 
 // q_shared.c (q3shared)
-pub use q3shared::q_shared::{Q_strcat, Q_stricmp, Q_strncpyz};
+pub use q3shared::q_shared::Q_stricmp;
 
 // qcommon, resolved by name at link time (q3platform does not link
 // qcommon).
@@ -37,32 +37,6 @@ extern "C-unwind" {
     pub fn MSG_Init(buf: *mut msg_t, data: *mut u8, length: c_int);
     pub fn NET_AdrToString(a: netadr_t) -> *const c_char;
 
-}
-
-// libc pieces the libc crate does not declare. stdout and stderr are
-// read only: nothing in the process reassigns them (no freopen).
-extern "C-unwind" {
-    pub static stdout: *mut libc::FILE;
-    pub static stderr: *mut libc::FILE;
-    pub fn lrintf(x: f32) -> c_long;
-    pub fn inet_addr(cp: *const c_char) -> u32;
-    pub fn gethostbyname(name: *const c_char) -> *mut hostent;
-}
-
-/// `struct hostent` (netdb.h)
-#[repr(C)]
-pub struct hostent {
-    pub h_name: *mut c_char,
-    pub h_aliases: *mut *mut c_char,
-    pub h_addrtype: c_int,
-    pub h_length: c_int,
-    pub h_addr_list: *mut *mut c_char,
-}
-
-/// `errno`
-#[inline]
-pub unsafe fn errno() -> c_int {
-    *libc::__errno_location()
 }
 
 /// `ERR_FATAL` (q_shared.h's errorParm_t)
