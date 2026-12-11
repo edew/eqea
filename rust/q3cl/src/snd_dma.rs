@@ -72,7 +72,6 @@ pub static s_show: CvarCell = CvarCell::new();
 pub static s_mixahead: CvarCell = CvarCell::new();
 pub static s_mixPreStep: CvarCell = CvarCell::new();
 pub static s_musicVolume: CvarCell = CvarCell::new();
-pub static s_separation: CvarCell = CvarCell::new();
 pub static s_doppler: CvarCell = CvarCell::new();
 
 const ZERO_LOOP: loopSound_t = unsafe { std::mem::zeroed() };
@@ -217,7 +216,8 @@ unsafe fn init(snd: &mut Sound) -> ComResult<()> {
 
     s_volume.set(CvarRef::from_ptr(Cvar_Get(c!("s_volume"), c!("0.8"), CVAR_ARCHIVE as c_int)?));
     s_musicVolume.set(CvarRef::from_ptr(Cvar_Get(c!("s_musicvolume"), c!("0.25"), CVAR_ARCHIVE as c_int)?));
-    s_separation.set(CvarRef::from_ptr(Cvar_Get(c!("s_separation"), c!("0.5"), CVAR_ARCHIVE as c_int)?));
+    // unused, as in id's S_SpatializeOrigin: registered for the configs that set it
+    Cvar_Get(c!("s_separation"), c!("0.5"), CVAR_ARCHIVE as c_int)?;
     s_doppler.set(CvarRef::from_ptr(Cvar_Get(c!("s_doppler"), c!("1"), CVAR_ARCHIVE as c_int)?));
     s_khz.set(CvarRef::from_ptr(Cvar_Get(c!("s_khz"), c!("22"), CVAR_ARCHIVE as c_int)?));
     s_mixahead.set(CvarRef::from_ptr(Cvar_Get(c!("s_mixahead"), c!("0.2"), CVAR_ARCHIVE as c_int)?));
@@ -496,8 +496,6 @@ pub unsafe fn S_SpatializeOrigin(
     } else {
         let mut r = (0.5 * (1.0 + dot as f64)) as f32;
         let mut l = (0.5 * (1.0 - dot as f64)) as f32;
-        //rscale = s_separation->value + ( 1.0 - s_separation->value ) * dot;
-        //lscale = s_separation->value - ( 1.0 - s_separation->value ) * dot;
         if r < 0.0 {
             r = 0.0;
         }

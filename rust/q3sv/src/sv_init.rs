@@ -543,7 +543,6 @@ pub unsafe fn SV_Init() -> ComResult<()> {
     sv_master[3].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master4"), c!(""), CVAR_ARCHIVE)?));
     sv_master[4].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master5"), c!(""), CVAR_ARCHIVE)?));
     sv_reconnectlimit.set(CvarRef::from_ptr(Cvar_Get(c!("sv_reconnectlimit"), c!("3"), 0)?));
-    sv_showloss.set(CvarRef::from_ptr(Cvar_Get(c!("sv_showloss"), c!("0"), 0)?));
     sv_padPackets.set(CvarRef::from_ptr(Cvar_Get(c!("sv_padPackets"), c!("0"), 0)?));
     sv_killserver.set(CvarRef::from_ptr(Cvar_Get(c!("sv_killserver"), c!("0"), 0)?));
     sv_mapChecksum.set(CvarRef::from_ptr(Cvar_Get(c!("sv_mapChecksum"), c!(""), CVAR_ROM)?));

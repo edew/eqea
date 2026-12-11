@@ -66,7 +66,6 @@ pub(crate) static sv_hostname: CvarCell = CvarCell::new();
 pub(crate) static sv_master: [CvarCell; MAX_MASTER_SERVERS as usize] =
     [const { CvarCell::new() }; MAX_MASTER_SERVERS as usize]; // master server ip address
 pub(crate) static sv_reconnectlimit: CvarCell = CvarCell::new(); // minimum seconds between connect messages
-pub(crate) static sv_showloss: CvarCell = CvarCell::new(); // report when usercmds are lost
 pub(crate) static sv_padPackets: CvarCell = CvarCell::new(); // add nop bytes to messages
 pub(crate) static sv_killserver: CvarCell = CvarCell::new(); // menu system can set to 1 to shut server down
 pub(crate) static sv_mapname: CvarCell = CvarCell::new();
