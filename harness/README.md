@@ -38,6 +38,19 @@ Also run these when a change touches the game, bots or memory handling:
     Q3H_NATIVE="ui cgame game" harness/botmatch.sh x64-vk-asan botmatch 3
     Q3H_GAME=missionpack Q3H_NATIVE="ui cgame game" harness/maps.sh x64-vk maps-mp maps-ref-mp
 
+And when a change must not move a pixel (a renderer refactor):
+
+    harness/golden.sh x64-vk          # about 40 seconds
+
+`golden.sh` saves every frame of seven scenes with all three Rust modules:
+four.dm_68 as is and with `cg_shadows 2`, `r_flares 1`,
+`r_ext_multitexture 0` and `r_vertexlight 1`; q3dm0's mirror; q3dm17 with
+`r_showtris 1` and `r_shownormals 1` (maps under `fixedtime`, so they play
+the same every run). It passes when every frame's SHA-256 matches
+`harness/golden/SCENE.sha256`: our build is bit-identical to itself on
+lavapipe. `golden.sh x64-vk record` rewrites the hashes, and keeps the
+frames so a later failure can print its PSNR against them.
+
 `botmatch.sh` plays five bots and a client to the time limit. Any ASan or
 UBSan report fails it. Under `Q3H_GAME=missionpack` it plays a CTF match.
 
