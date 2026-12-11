@@ -1261,6 +1261,11 @@ UI_Init
 =================
 */
 pub unsafe fn UI_Init(ui: &mut Ui) {
+    // not in id's C: the QVM's rand() seed is 0 whenever the engine loads
+    // it; a native module may stay loaded, so start the sequence again
+    // (q3bg's bg_lib.rs)
+    srand(0);
+
     ui.servers.alloc();
 
     UI_RegisterCvars(ui);

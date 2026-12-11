@@ -34,7 +34,8 @@
 //!   (in long double: `Square(KAMIKAZE_DIST * 0.9)`) is one constant,
 //!   computed in f64 and narrowed; sin, cos, atan2, sqrt, floor and ceil
 //!   are as the engine's traps compute them (q3shared's q_math::qvm); and
-//!   atof() and sscanf() are bg_lib.c's (q3bg's bg_lib.rs).
+//!   rand(), srand(), atof() and sscanf() are bg_lib.c's (q3bg's
+//!   bg_lib.rs).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
@@ -165,14 +166,15 @@ pub use q_shared_h::{
     MAX_QPATH, MAX_TOKEN_CHARS, NUMVERTEXNORMALS,
 };
 
-// ---- the QVM's arithmetic: bg_lib.c's atof() and sscanf(), q_shared.h's
-// macros and q_math.c as 1.32's qagame.qvm computes them, in float (q3lcc's
-// double is a float). These names shadow libc's and q3shared's (the
-// engine's) from the glob imports above ----
+// ---- the QVM's libc and arithmetic: bg_lib.c's rand()/srand(),
+// atof() and sscanf(), q_shared.h's macros and q_math.c as 1.32's
+// qagame.qvm computes them, in float (q3lcc's double is a float). These
+// names shadow libc's and q3shared's (the engine's) from the glob imports
+// above ----
 #[allow(dead_code)]
 #[path = "../../../q3bg/bg_lib.rs"]
 pub mod bg_lib;
-pub use bg_lib::{atof, sscanf};
+pub use bg_lib::{atof, rand, srand, sscanf};
 pub use q3shared::q_math::qvm::{
     atan2, cos, sin, vectoangles, AngleDelta, AngleMod, AngleNormalize180, AngleNormalize360, AngleVectors,
     AnglesToAxis, Q_crandom, RotateAroundDirection, RotatePointAroundVector,

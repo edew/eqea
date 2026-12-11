@@ -6218,6 +6218,11 @@ pub unsafe extern "C-unwind" fn _UI_Init(inGameLoad: qboolean) {
 
     //uiInfo.inGameLoad = inGameLoad;
 
+    // not in id's C: the QVM's rand() seed is 0 whenever the engine loads
+    // it; a native module may stay loaded, so start the sequence again
+    // (q3bg's bg_lib.rs)
+    srand(0);
+
     UI_RegisterCvars();
     UI_InitMemory();
 

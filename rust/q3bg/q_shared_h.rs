@@ -25,8 +25,7 @@ pub use q3types::q_shared_h::{PITCH, Q_COLOR_ESCAPE, ROLL, YAW};
 // ---- the function-like macros and static inline functions ----------------
 
 /// `random()`: rand() & 0x7fff over 0x7fff, in float. `rand` is the
-/// including module's: libc's, or bg_lib.c's where the module emulates
-/// the QVM's
+/// including module's: bg_lib.c's, as the QVMs link it (q3bg's bg_lib.rs)
 #[inline]
 pub unsafe fn random() -> f32 {
     (super::rand() & 0x7fff) as f32 / (0x7fff as f32)

@@ -4,11 +4,13 @@
 //! QVMs and take these names over libc's.
 //!
 //! rand() is bg_lib.c's LCG, its seed private to the module, starting at 0
-//! as the QVM's data does when the engine loads it (CG_Init resets it, as
-//! a native module may stay loaded across a VM restart). A native build of
-//! id's C would call libc's rand() instead, whose sequence differs and is
-//! shared with the engine, so every particle, spark, gib and smoke puff
-//! would land elsewhere and four.dm_68 would draw differently from the QVM.
+//! as the QVM's data does when the engine loads it (CG_Init and UI_Init
+//! reset it, as a native module may stay loaded across a VM restart;
+//! G_InitGame seeds it as the C does). A native build of id's C would call
+//! libc's rand() instead, whose sequence differs and is shared with the
+//! engine (and its botlib): every particle, spark, gib and smoke puff would
+//! land elsewhere and four.dm_68 would draw differently from the QVM, and
+//! bots would choose differently.
 //!
 //! q3lcc's double is a float, so tan() and atof() are float functions where
 //! libc's are double ones, and sscanf() reads its floats as atof() does.
