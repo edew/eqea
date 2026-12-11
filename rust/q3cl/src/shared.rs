@@ -62,7 +62,7 @@ pub use qcommon::net_chan::{
     NET_AdrToString, NET_CompareAdr, NET_CompareBaseAdr, NET_IsLocalAddress, NET_OutOfBandData, NET_SendPacket,
     NET_StringToAdr, Netchan_Process, Netchan_Setup, Netchan_Transmit, Netchan_TransmitNextFragment,
 };
-pub use qcommon::vm::{vm_call, VM_Debug};
+pub use qcommon::vm::VM_Debug;
 
 // What the client calls above it (the platform layer, the sound device,
 // the server and the renderer), through the host the executable installed

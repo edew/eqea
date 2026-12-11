@@ -609,7 +609,7 @@ pub unsafe fn CIN_PlayCinematic(
     if (*c).alterGameState != 0 {
         // close the menu: the UI can call back into the cinematics
         if !client!().uivm.is_null() {
-            vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_NONE as c_int])?;
+            crate::cl_ui::ui_set_active_menu(UIMENU_NONE)?;
         }
         s = CIN.get();
         c = cur(s);

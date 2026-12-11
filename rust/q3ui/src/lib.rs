@@ -243,11 +243,7 @@ use ui_startserver::*;
 // The entry points: the engine links the module and calls these (qcommon's
 // VM_Create, a static module per game; no C symbols, so every module links
 // into one executable).
-pub use ui_main::vmMain;
-pub use ui_syscalls::dllEntry;
-/// How the engine enters the module (q3platform's native_module!)
-pub const ENTRY: q3shared::modules::ModuleEntry =
-    q3shared::modules::ModuleEntry::Syscalls { dll_entry: dllEntry, vm_main: vmMain };
+pub use ui_main::ENTRY;
 
 #[cfg(test)]
 mod own_statics_tests {

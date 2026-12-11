@@ -19,14 +19,14 @@
 //! - in VM_Restart, the new image must fit the data the VM was created
 //!   with (the C clears and copies past the hunk block).
 //!
-//! A native module's dllEntry gets a Rust system call function (q3host's SyscallFn,
-//! the arguments as an array) where id's got the C variadic VM_DllSyscall.
+//! A native module is entered through its Rust trait (q3shared::modules),
+//! and calls the engine's in place of making system calls.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 // a Vm is opaque behind the `extern "C"` entries' pointers (id's vm_t *)
 #![allow(non_snake_case, non_upper_case_globals, improper_ctypes_definitions, clippy::missing_safety_doc)]
 
-use q3shared::error::{catch, ComResult, OrRaise};
+use q3shared::error::{catch, ComResult};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 
 use std::ptr::null_mut;
@@ -43,10 +43,10 @@ use crate::cmd::cmd_add_command;
 use crate::common::{com_developer, Hunk_Alloc, Hunk_MemoryRemaining, ERR_DROP, ERR_FATAL};
 use crate::cvar::{Cvar_Get, Cvar_VariableString, Cvar_VariableValue};
 use crate::files::{FS_FreeFile, FS_ReadFile};
-use crate::host::{ModuleEntry, ModuleImports, ModuleMainFn};
+use crate::host::{ModuleEntry, ModuleImports};
 use crate::sys::{h_high, vmHeader_t, vmSymbol_s};
 use crate::vm_interpreted::{Prepared, VM_CallInterpreted};
-use q3shared::modules::{CgameExports, GameExports};
+use q3shared::modules::{CgameExports, GameExports, UiExports};
 
 const MAX_QPATH: usize = 64;
 const VM_MAGIC: c_int = 0x12721444;
@@ -90,8 +90,8 @@ pub(crate) enum Native {
     Game(&'static dyn GameExports),
     /// the cgame module's trait
     Cgame(&'static dyn CgameExports),
-    /// id's integer interface: vmMain
-    Syscalls(ModuleMainFn),
+    /// the ui module's trait
+    Ui(&'static dyn UiExports),
 }
 
 pub(crate) enum VmKind {
@@ -106,8 +106,8 @@ pub(crate) enum VmKind {
 pub struct Vm {
     name: [c_char; MAX_QPATH],
     syscalls: Option<SystemCalls>,
-    /// what a native module gets in place of the syscalls, if it takes a trait
-    imports: ModuleImports,
+    /// what a native module gets in place of the syscalls
+    imports: Option<ModuleImports>,
     pub(crate) kind: VmKind,
     symbols: Vec<Symbol>,
     // the interpreter's registers between calls, as the C keeps them
@@ -152,14 +152,14 @@ impl Vm {
     pub const EMPTY: Vm = Vm {
         name: [0; MAX_QPATH],
         syscalls: None,
-        imports: ModuleImports::Syscalls,
+        imports: None,
         kind: VmKind::Free,
         symbols: Vec::new(),
         program_stack: 0,
         call_level: 0,
     };
 
-    fn named(name: &CStr, syscalls: SystemCalls, imports: ModuleImports) -> Vm {
+    fn named(name: &CStr, syscalls: SystemCalls, imports: Option<ModuleImports>) -> Vm {
         let mut vm = Vm::EMPTY;
         for (d, &s) in vm.name[..MAX_QPATH - 1].iter_mut().zip(name.to_bytes()) {
             *d = s as c_char;
@@ -167,11 +167,6 @@ impl Vm {
         vm.syscalls = Some(syscalls);
         vm.imports = imports;
         vm
-    }
-
-    /// A native module: vmMain is `entry`.
-    pub fn native(name: &CStr, syscalls: SystemCalls, entry: ModuleMainFn) -> Vm {
-        Vm { kind: VmKind::Native(Native::Syscalls(entry)), ..Vm::named(name, syscalls, ModuleImports::Syscalls) }
     }
 
     /// An interpreted module running the code of the .qvm `file` with the
@@ -184,7 +179,7 @@ impl Vm {
         let code_length = header(file).codeLength;
         let mut vm = Vm {
             kind: VmKind::Interpreted(Interp { image, prepared, code_length }),
-            ..Vm::named(name, syscalls, ModuleImports::Syscalls)
+            ..Vm::named(name, syscalls, None)
         };
         vm.program_stack = image.len() as c_int;
         Ok(vm)
@@ -243,8 +238,7 @@ impl Vm {
     // the C can run past the image's end (1.32's hole; ioq3 added
     // VM_CheckBlock). These take the syscall's whole argument array, so an
     // error can name the call and the argument, and stop at the image's
-    // end. A native module's pointers, and NULL, are passed on unchecked:
-    // there is no image to check them against.
+    // end. NULL is passed on.
 
     /// VM_ArgPtr: the pointer the module passed as `v`, masked into a
     /// bytecode module's image, unchecked; NULL for 0.
@@ -256,8 +250,8 @@ impl Vm {
             VmKind::Interpreted(i) => {
                 (i.image as *mut u8).wrapping_add(v as usize & (i.image.len() - 1)) as *mut c_void
             }
-            VmKind::Native(_) => v as *mut c_void,
-            VmKind::Free => null_mut(),
+            // a native module makes no system calls
+            VmKind::Native(_) | VmKind::Free => null_mut(),
         }
     }
 
@@ -445,16 +439,6 @@ unsafe fn VM_LoadSymbols(vm: &mut Vm) -> ComResult<()> {
     Ok(())
 }
 
-/// VM_DllSyscall: the system call function native modules get from
-/// dllEntry (q3host's SyscallFn), where id's was a C variadic collecting
-/// MAX_VMSYSCALL_ARGS arguments with stdarg. The calling VM is the one
-/// vm_call entered (currentVM). A native module cannot return the
-/// syscall's error: it is raised, and vm_call catches it.
-unsafe fn vm_dll_syscall(args: &SyscallArgs) -> isize {
-    let mut args = *args;
-    (*currentVM.load(Relaxed)).syscall(&mut args).or_raise()
-}
-
 /// VM_Call: vmMain(callnum, args...), the arguments past `args` 0. A raw
 /// pointer, because a call can enter the same VM again through its handle
 /// (gvm, cgvm, uivm) from a syscall; NULL is the C's ERR_FATAL.
@@ -479,12 +463,7 @@ pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> ComResult<
     // if we have a dll loaded, call it directly; what a native module
     // raises (its own errors, its syscalls') comes back here
     let r = match (*vm).kind {
-        VmKind::Native(Native::Game(_) | Native::Cgame(_)) => {
-            com_err!(ERR_FATAL, c!("VM_Call on a native module with a trait: call the trait"))
-        }
-        VmKind::Native(Native::Syscalls(entry)) => {
-            catch(|| entry(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12]))
-        }
+        VmKind::Native(_) => com_err!(ERR_FATAL, c!("VM_Call on a native module: call its trait")),
         VmKind::Interpreted(_) => VM_CallInterpreted(vm, &a).map(|r| r as isize),
         VmKind::Free => com_err!(ERR_FATAL, c!("VM_Call on a free vm")),
     };
@@ -509,6 +488,14 @@ pub unsafe fn game_exports(vm: *mut Vm) -> Option<&'static dyn GameExports> {
 pub unsafe fn cgame_exports(vm: *mut Vm) -> Option<&'static dyn CgameExports> {
     match vm.as_ref()?.kind {
         VmKind::Native(Native::Cgame(g)) => Some(g),
+        _ => None,
+    }
+}
+
+/// The native ui module's exports, if `vm` is one
+pub unsafe fn ui_exports(vm: *mut Vm) -> Option<&'static dyn UiExports> {
+    match vm.as_ref()?.kind {
+        VmKind::Native(Native::Ui(g)) => Some(g),
         _ => None,
     }
 }
@@ -588,7 +575,7 @@ pub unsafe fn vm_restart(mut vm: *mut Vm) -> ComResult<*mut Vm> {
     if (*vm).is_native() {
         let mut name = [0 as c_char; MAX_QPATH];
         let syscalls = (*vm).syscalls.expect("VM_Restart: a vm without its syscalls");
-        let imports = (*vm).imports;
+        let imports = (*vm).imports.expect("VM_Restart: a native vm without its imports");
         Q_strncpyz(name.as_mut_ptr(), (*vm).name.as_ptr(), MAX_QPATH as c_int);
 
         VM_Free(vm);
@@ -657,7 +644,7 @@ pub unsafe fn vm_create(
     };
 
     let vm = table(i);
-    *vm = Vm::named(CStr::from_ptr(module), syscalls, imports);
+    *vm = Vm::named(CStr::from_ptr(module), syscalls, Some(imports));
 
     // never allow dll loading with a demo
     if interpret == VMI_NATIVE && Cvar_VariableValue(c!("fs_restrict")) != 0.0 {
@@ -743,7 +730,7 @@ unsafe fn load_native(vm: &mut Vm, module: *const c_char) -> bool {
         return false;
     };
     (m.reset)();
-    vm.kind = VmKind::Native(match (&m.entry, vm.imports) {
+    vm.kind = VmKind::Native(match (&m.entry, vm.imports.expect("VM_Create sets the imports")) {
         (ModuleEntry::Game { set_imports, exports }, ModuleImports::Game(imports)) => {
             set_imports(imports);
             Native::Game(*exports)
@@ -752,9 +739,9 @@ unsafe fn load_native(vm: &mut Vm, module: *const c_char) -> bool {
             set_imports(imports);
             Native::Cgame(*exports)
         }
-        (ModuleEntry::Syscalls { dll_entry, vm_main }, _) => {
-            dll_entry(vm_dll_syscall);
-            Native::Syscalls(*vm_main)
+        (ModuleEntry::Ui { set_imports, exports }, ModuleImports::Ui(imports)) => {
+            set_imports(imports);
+            Native::Ui(*exports)
         }
         _ => panic!("VM_Create: the module's entry does not take the engine's imports"),
     });

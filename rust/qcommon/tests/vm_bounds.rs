@@ -142,41 +142,6 @@ fn block() {
 }
 
 #[test]
-fn native_unchecked() {
-    let _g = lock();
-    let mut s = Seg::new();
-    unsafe extern "C-unwind" fn entry(
-        _: c_int,
-        _: c_int,
-        _: c_int,
-        _: c_int,
-        _: c_int,
-        _: c_int,
-        _: c_int,
-        _: c_int,
-        _: c_int,
-        _: c_int,
-        _: c_int,
-        _: c_int,
-        _: c_int,
-    ) -> isize {
-        0
-    }
-    *s.vm = Vm::native(c"qagame", no_calls, entry);
-    let args = mk(&[CALL, 0x1234_5678]);
-    let mut r = null_mut();
-    assert_eq!(
-        caught(|| {
-            r = s.vm.arg_block(&args, 1, 1 << 40)?;
-            Ok(())
-        }),
-        None
-    );
-    assert_eq!(r as usize, 0x1234_5678);
-    assert_eq!(s.vm.arg_count(&args, 1, 1 << 30, 4), 1 << 30);
-}
-
-#[test]
 fn count() {
     let _g = lock();
     let s = Seg::new();

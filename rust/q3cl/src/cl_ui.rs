@@ -57,8 +57,11 @@ use crate::cl_main::{
 use crate::cl_scrn::SCR_UpdateScreen;
 use crate::shared::*;
 use crate::snd_dma::{S_RegisterSound, S_StartBackgroundTrack, S_StartLocalSound, S_StopBackgroundTrack};
+use q3shared::modules::{ptr, UiExports, UiImports};
 use qcommon::host::ModuleImports;
-use qcommon::vm::{vm_create, vm_free, SyscallArgs, Vm};
+use qcommon::vm::{ui_exports, vm_call, vm_call_native, vm_create, vm_free, SyscallArgs, Vm};
+use std::ffi::CStr;
+use std::ptr::null_mut;
 
 /*
 ====================
@@ -1170,7 +1173,7 @@ pub unsafe fn CL_ShutdownUI() -> ComResult<()> {
     if client!().uivm.is_null() {
         return Ok(());
     }
-    vm_call(client!().uivm, UI_SHUTDOWN as c_int, &[])?;
+    ui_shutdown()?;
     vm_free(client!().uivm);
     client!().uivm = null_mut();
     Ok(())
@@ -1194,38 +1197,30 @@ pub unsafe fn CL_InitUI() -> ComResult<()> {
     } else {
         interpret = c_ftou(Cvar_VariableValue(c!("vm_ui")));
     }
-    client!().uivm = vm_create(c!("ui"), CL_UISystemCalls, ModuleImports::Syscalls, interpret)?;
+    client!().uivm = vm_create(c!("ui"), CL_UISystemCalls, ModuleImports::Ui(&UI_IMPORTS), interpret)?;
     if client!().uivm.is_null() {
         return com_err!(ERR_FATAL as c_int, c!("VM_Create on UI failed"));
     }
 
     // sanity check
-    v = vm_call(client!().uivm, UI_GETAPIVERSION as c_int, &[])? as c_int;
+    v = ui_get_api_version()?;
     if v == UI_OLD_API_VERSION {
         //		Com_Printf(S_COLOR_YELLOW "WARNING: loading old Quake III Arena User Interface version %d\n", v );
         // init for this gamestate
-        vm_call(
-            client!().uivm,
-            UI_INIT as c_int,
-            &[(client!().cls.state >= CA_AUTHORIZING && client!().cls.state < CA_ACTIVE) as c_int],
-        )?;
+        ui_init(client!().cls.state >= CA_AUTHORIZING && client!().cls.state < CA_ACTIVE)?;
     } else if v != UI_API_VERSION {
         return com_err!(ERR_DROP as c_int, c!("User Interface is version %d, expected %d"), v, UI_API_VERSION);
         // cls.uiStarted = qfalse; (after the Com_Error: never reached)
     } else {
         // init for this gamestate
-        vm_call(
-            client!().uivm,
-            UI_INIT as c_int,
-            &[(client!().cls.state >= CA_AUTHORIZING && client!().cls.state < CA_ACTIVE) as c_int],
-        )?;
+        ui_init(client!().cls.state >= CA_AUTHORIZING && client!().cls.state < CA_ACTIVE)?;
     }
     Ok(())
 }
 
 pub unsafe fn UI_usesUniqueCDKey() -> ComResult<c_int> {
     if !client!().uivm.is_null() {
-        Ok((vm_call(client!().uivm, UI_HASUNIQUECDKEY as c_int, &[])? == qtrue as isize) as c_int)
+        Ok(ui_has_unique_cd_key()? as c_int)
     } else {
         Ok(QFALSE)
     }
@@ -1243,5 +1238,634 @@ pub unsafe fn UI_GameCommand() -> ComResult<c_int> {
         return Ok(QFALSE);
     }
 
-    Ok(vm_call(client!().uivm, UI_CONSOLE_COMMAND as c_int, &[client!().cls.realtime])? as c_int)
+    Ok(ui_console_command(client!().cls.realtime)? as c_int)
+}
+
+// ---- the native ui's imports (q3shared's UiImports): each method is
+// CL_UISystemCalls' case, with the module's references and slices where a
+// QVM passes offsets into its memory ----
+
+/// What VM_Create hands the native ui
+pub(crate) static UI_IMPORTS: &dyn UiImports = &UiSyscalls;
+
+struct UiSyscalls;
+
+impl UiImports for UiSyscalls {
+    fn Print(&self, string: &CStr) -> ComResult<()> {
+        unsafe { com_printf!(c!("%s"), string.as_ptr()) };
+        Ok(())
+    }
+
+    fn Error(&self, string: &CStr) -> ComResult<()> {
+        com_err!(ERR_DROP as c_int, c!("%s"), string.as_ptr())
+    }
+
+    fn Milliseconds(&self) -> ComResult<c_int> {
+        unsafe { Ok(Sys_Milliseconds() as c_int) }
+    }
+
+    fn Cvar_Register(&self, cvar: Option<&mut vmCvar_t>, var_name: &CStr, value: &CStr, flags: c_int) -> ComResult<()> {
+        unsafe {
+            Cvar_Register((ptr::om(cvar)) as _, ptr::cs(var_name), ptr::cs(value), flags as c_int)?;
+            Ok(())
+        }
+    }
+
+    fn Cvar_Update(&self, cvar: &mut vmCvar_t) -> ComResult<()> {
+        unsafe {
+            Cvar_Update((ptr::m(cvar)) as _)?;
+            Ok(())
+        }
+    }
+
+    fn Cvar_Set(&self, var_name: &CStr, value: &CStr) -> ComResult<()> {
+        unsafe {
+            Cvar_Set(ptr::cs(var_name), ptr::cs(value))?;
+            Ok(())
+        }
+    }
+
+    fn Cvar_VariableValue(&self, var_name: &CStr) -> ComResult<f32> {
+        Ok(unsafe { Cvar_VariableValue(var_name.as_ptr()) })
+    }
+
+    fn Cvar_VariableStringBuffer(&self, var_name: &CStr, buffer: &mut [c_char]) -> ComResult<()> {
+        unsafe {
+            Cvar_VariableStringBuffer(ptr::cs(var_name), buffer.as_mut_ptr() as _, ptr::len(buffer));
+            Ok(())
+        }
+    }
+
+    fn Cvar_SetValue(&self, var_name: &CStr, value: f32) -> ComResult<()> {
+        unsafe {
+            Cvar_SetValue(ptr::cs(var_name), value)?;
+            Ok(())
+        }
+    }
+
+    fn Cvar_Reset(&self, name: &CStr) -> ComResult<()> {
+        unsafe {
+            Cvar_Reset(ptr::cs(name))?;
+            Ok(())
+        }
+    }
+
+    fn Argc(&self) -> ComResult<c_int> {
+        Ok(Cmd_Argc())
+    }
+
+    fn Argv(&self, n: c_int, buffer: &mut [c_char]) -> ComResult<()> {
+        unsafe {
+            Cmd_ArgvBuffer(n as c_int, buffer.as_mut_ptr() as _, ptr::len(buffer));
+            Ok(())
+        }
+    }
+
+    fn Cmd_ExecuteText(&self, exec_when: c_int, text: &CStr) -> ComResult<()> {
+        unsafe {
+            qcommon::cmd::cbuf_execute_text(exec_when as c_int, ptr::cs(text))?;
+            Ok(())
+        }
+    }
+
+    fn FS_FOpenFile(&self, qpath: &CStr, f: Option<&mut fileHandle_t>, mode: fsMode_t) -> ComResult<c_int> {
+        unsafe { Ok(FS_FOpenFileByMode(ptr::cs(qpath), (ptr::om(f)) as _, mode as fsMode_t)? as c_int) }
+    }
+
+    fn FS_Read(&self, buffer: &mut [u8], f: fileHandle_t) -> ComResult<()> {
+        unsafe {
+            FS_Read2(buffer.as_mut_ptr() as _, ptr::len(buffer) as c_int, f as fileHandle_t)?;
+            Ok(())
+        }
+    }
+
+    fn FS_Write(&self, buffer: &[u8], f: fileHandle_t) -> ComResult<()> {
+        unsafe {
+            FS_Write(buffer.as_ptr() as _, ptr::len(buffer) as c_int, f as fileHandle_t)?;
+            Ok(())
+        }
+    }
+
+    fn FS_FCloseFile(&self, f: fileHandle_t) -> ComResult<()> {
+        unsafe {
+            FS_FCloseFile(f as fileHandle_t)?;
+            Ok(())
+        }
+    }
+
+    fn FS_GetFileList(&self, path: &CStr, extension: &CStr, listbuf: &mut [c_char]) -> ComResult<c_int> {
+        unsafe {
+            Ok(FS_GetFileList(ptr::cs(path), ptr::cs(extension), listbuf.as_mut_ptr() as _, ptr::len(listbuf))?
+                as c_int)
+        }
+    }
+
+    fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> ComResult<c_int> {
+        unsafe { Ok(FS_Seek(f as fileHandle_t, offset as c_long, origin as c_int)? as c_int) }
+    }
+
+    fn R_RegisterModel(&self, name: &CStr) -> ComResult<qhandle_t> {
+        unsafe { Ok(client!().re.RegisterModel.unwrap()(ptr::cs(name)) as qhandle_t) }
+    }
+
+    fn R_RegisterSkin(&self, name: &CStr) -> ComResult<qhandle_t> {
+        unsafe { Ok(client!().re.RegisterSkin.unwrap()(ptr::cs(name)) as qhandle_t) }
+    }
+
+    fn R_RegisterFont(&self, fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) -> ComResult<()> {
+        unsafe {
+            client!().re.RegisterFont.unwrap()(ptr::cs(fontName), pointSize as c_int, (ptr::m(font)) as _);
+            Ok(())
+        }
+    }
+
+    fn R_RegisterShaderNoMip(&self, name: &CStr) -> ComResult<qhandle_t> {
+        unsafe { Ok(client!().re.RegisterShaderNoMip.unwrap()(ptr::cs(name)) as qhandle_t) }
+    }
+
+    fn R_ClearScene(&self) -> ComResult<()> {
+        unsafe {
+            client!().re.ClearScene.unwrap()();
+            Ok(())
+        }
+    }
+
+    fn R_AddRefEntityToScene(&self, re: &refEntity_t) -> ComResult<()> {
+        unsafe {
+            client!().re.AddRefEntityToScene.unwrap()(ptr::r(re));
+            Ok(())
+        }
+    }
+
+    fn R_AddPolyToScene(&self, hShader: qhandle_t, verts: &[polyVert_t]) -> ComResult<()> {
+        unsafe {
+            client!().re.AddPolyToScene.unwrap()(
+                hShader as qhandle_t,
+                ptr::len(verts) as c_int,
+                verts.as_ptr() as _,
+                1,
+            );
+            Ok(())
+        }
+    }
+
+    fn R_AddLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()> {
+        unsafe {
+            client!().re.AddLightToScene.unwrap()((ptr::r(org)) as _, intensity, r, g, b);
+            Ok(())
+        }
+    }
+
+    fn R_RenderScene(&self, fd: &refdef_t) -> ComResult<()> {
+        unsafe {
+            client!().re.RenderScene.unwrap()(ptr::r(fd));
+            Ok(())
+        }
+    }
+
+    fn R_SetColor(&self, rgba: Option<&vec4_t>) -> ComResult<()> {
+        unsafe {
+            client!().re.SetColor.unwrap()((ptr::or(rgba)) as _);
+            Ok(())
+        }
+    }
+
+    fn R_DrawStretchPic(
+        &self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        s1: f32,
+        t1: f32,
+        s2: f32,
+        t2: f32,
+        hShader: qhandle_t,
+    ) -> ComResult<()> {
+        unsafe {
+            client!().re.DrawStretchPic.unwrap()(x, y, w, h, s1, t1, s2, t2, hShader as qhandle_t);
+            Ok(())
+        }
+    }
+
+    fn R_ModelBounds(&self, model: clipHandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) -> ComResult<()> {
+        unsafe {
+            client!().re.ModelBounds.unwrap()(model as qhandle_t, (ptr::m(mins)) as _, (ptr::m(maxs)) as _);
+            Ok(())
+        }
+    }
+
+    fn UpdateScreen(&self) -> ComResult<()> {
+        unsafe {
+            SCR_UpdateScreen()?;
+            Ok(())
+        }
+    }
+
+    fn CM_LerpTag(
+        &self,
+        tag: &mut orientation_t,
+        mod_: clipHandle_t,
+        startFrame: c_int,
+        endFrame: c_int,
+        frac: f32,
+        tagName: &CStr,
+    ) -> ComResult<c_int> {
+        unsafe {
+            client!().re.LerpTag.unwrap()(
+                (ptr::m(tag)) as _,
+                mod_ as qhandle_t,
+                startFrame as c_int,
+                endFrame as c_int,
+                frac,
+                ptr::cs(tagName),
+            );
+            Ok(0 as c_int)
+        }
+    }
+
+    fn S_StartLocalSound(&self, sfx: sfxHandle_t, channelNum: c_int) -> ComResult<()> {
+        unsafe {
+            S_StartLocalSound(sfx as _, channelNum as _)?;
+            Ok(())
+        }
+    }
+
+    fn S_RegisterSound(&self, sample: &CStr, compressed: bool) -> ComResult<sfxHandle_t> {
+        unsafe { Ok(S_RegisterSound(ptr::cs(sample), compressed as _)? as sfxHandle_t) }
+    }
+
+    fn Key_KeynumToStringBuf(&self, keynum: c_int, buf: &mut [c_char]) -> ComResult<()> {
+        unsafe {
+            Key_KeynumToStringBuf(keynum as c_int, buf.as_mut_ptr() as _, ptr::len(buf));
+            Ok(())
+        }
+    }
+
+    fn Key_GetBindingBuf(&self, keynum: c_int, buf: &mut [c_char]) -> ComResult<()> {
+        unsafe {
+            Key_GetBindingBuf(keynum as c_int, buf.as_mut_ptr() as _, ptr::len(buf));
+            Ok(())
+        }
+    }
+
+    fn Key_SetBinding(&self, keynum: c_int, binding: &CStr) -> ComResult<()> {
+        unsafe {
+            Key_SetBinding(keynum as _, ptr::cs(binding))?;
+            Ok(())
+        }
+    }
+
+    fn Key_IsDown(&self, keynum: c_int) -> ComResult<bool> {
+        unsafe { Ok((Key_IsDown(keynum as _)) != 0) }
+    }
+
+    fn Key_GetOverstrikeMode(&self) -> ComResult<bool> {
+        unsafe { Ok((Key_GetOverstrikeMode()) != 0) }
+    }
+
+    fn Key_SetOverstrikeMode(&self, state: bool) -> ComResult<()> {
+        unsafe {
+            Key_SetOverstrikeMode(state as _);
+            Ok(())
+        }
+    }
+
+    fn Key_ClearStates(&self) -> ComResult<()> {
+        unsafe {
+            Key_ClearStates()?;
+            Ok(())
+        }
+    }
+
+    fn Key_GetCatcher(&self) -> ComResult<c_int> {
+        unsafe { Ok(Key_GetCatcher() as c_int) }
+    }
+
+    fn Key_SetCatcher(&self, catcher: c_int) -> ComResult<()> {
+        unsafe {
+            Key_SetCatcher(catcher as c_int);
+            Ok(())
+        }
+    }
+
+    fn GetClipboardData(&self, buf: &mut [c_char]) -> ComResult<()> {
+        unsafe {
+            GetClipboardData(buf.as_mut_ptr() as _, ptr::len(buf));
+            Ok(())
+        }
+    }
+
+    fn GetClientState(&self, state: &mut uiClientState_t) -> ComResult<()> {
+        unsafe {
+            GetClientState((ptr::m(state)) as _);
+            Ok(())
+        }
+    }
+
+    fn GetGlconfig(&self, glconfig: &mut glconfig_t) -> ComResult<()> {
+        unsafe {
+            CL_GetGlconfig((ptr::m(glconfig)) as _);
+            Ok(())
+        }
+    }
+
+    fn GetConfigString(&self, index: c_int, buff: &mut [c_char]) -> ComResult<c_int> {
+        unsafe { Ok(GetConfigString(index as c_int, buff.as_mut_ptr() as _, ptr::len(buff)) as c_int) }
+    }
+
+    fn LAN_GetServerCount(&self, source: c_int) -> ComResult<c_int> {
+        unsafe { Ok(LAN_GetServerCount(source as c_int) as c_int) }
+    }
+
+    fn LAN_GetServerAddressString(&self, source: c_int, n: c_int, buf: &mut [c_char]) -> ComResult<()> {
+        unsafe {
+            LAN_GetServerAddressString(source as c_int, n as c_int, buf.as_mut_ptr() as _, ptr::len(buf));
+            Ok(())
+        }
+    }
+
+    fn LAN_GetServerInfo(&self, source: c_int, n: c_int, buf: &mut [c_char]) -> ComResult<()> {
+        unsafe {
+            LAN_GetServerInfo(source as c_int, n as c_int, buf.as_mut_ptr() as _, ptr::len(buf));
+            Ok(())
+        }
+    }
+
+    fn LAN_GetServerPing(&self, source: c_int, n: c_int) -> ComResult<c_int> {
+        unsafe { Ok(LAN_GetServerPing(source as c_int, n as c_int) as c_int) }
+    }
+
+    fn LAN_GetPingQueueCount(&self) -> ComResult<c_int> {
+        unsafe { Ok(LAN_GetPingQueueCount() as c_int) }
+    }
+
+    fn LAN_ServerStatus(&self, serverAddress: Option<&CStr>, serverStatus: Option<&mut [c_char]>) -> ComResult<c_int> {
+        let (p, n) = serverStatus.map_or((null_mut(), 0), |b| (b.as_mut_ptr(), ptr::len(b)));
+        unsafe { LAN_GetServerStatus(ptr::ocs(serverAddress), p, n) }
+    }
+
+    fn LAN_SaveCachedServers(&self) -> ComResult<()> {
+        unsafe {
+            LAN_SaveServersToCache()?;
+            Ok(())
+        }
+    }
+
+    fn LAN_LoadCachedServers(&self) -> ComResult<()> {
+        unsafe {
+            LAN_LoadCachedServers()?;
+            Ok(())
+        }
+    }
+
+    fn LAN_ResetPings(&self, n: c_int) -> ComResult<()> {
+        unsafe {
+            LAN_ResetPings(n as c_int);
+            Ok(())
+        }
+    }
+
+    fn LAN_ClearPing(&self, n: c_int) -> ComResult<()> {
+        unsafe {
+            LAN_ClearPing(n as c_int);
+            Ok(())
+        }
+    }
+
+    fn LAN_GetPing(&self, n: c_int, buf: &mut [c_char], pingtime: &mut c_int) -> ComResult<()> {
+        unsafe {
+            LAN_GetPing(n as c_int, buf.as_mut_ptr() as _, ptr::len(buf), (ptr::m(pingtime)) as _);
+            Ok(())
+        }
+    }
+
+    fn LAN_GetPingInfo(&self, n: c_int, buf: &mut [c_char]) -> ComResult<()> {
+        unsafe {
+            LAN_GetPingInfo(n as c_int, buf.as_mut_ptr() as _, ptr::len(buf));
+            Ok(())
+        }
+    }
+
+    fn LAN_MarkServerVisible(&self, source: c_int, n: c_int, visible: bool) -> ComResult<()> {
+        unsafe {
+            LAN_MarkServerVisible(source as c_int, n as c_int, visible as qboolean);
+            Ok(())
+        }
+    }
+
+    fn LAN_ServerIsVisible(&self, source: c_int, n: c_int) -> ComResult<c_int> {
+        unsafe { Ok(LAN_ServerIsVisible(source as c_int, n as c_int) as c_int) }
+    }
+
+    fn LAN_UpdateVisiblePings(&self, source: c_int) -> ComResult<bool> {
+        unsafe { Ok((LAN_UpdateVisiblePings(source as c_int)) != 0) }
+    }
+
+    fn LAN_AddServer(&self, source: c_int, name: &CStr, addr: &CStr) -> ComResult<c_int> {
+        unsafe { Ok(LAN_AddServer(source as c_int, ptr::cs(name), ptr::cs(addr)) as c_int) }
+    }
+
+    fn LAN_RemoveServer(&self, source: c_int, addr: &CStr) -> ComResult<()> {
+        unsafe {
+            LAN_RemoveServer(source as c_int, ptr::cs(addr));
+            Ok(())
+        }
+    }
+
+    fn LAN_CompareServers(
+        &self,
+        source: c_int,
+        sortKey: c_int,
+        sortDir: c_int,
+        s1: c_int,
+        s2: c_int,
+    ) -> ComResult<c_int> {
+        unsafe {
+            Ok(LAN_CompareServers(source as c_int, sortKey as c_int, sortDir as c_int, s1 as c_int, s2 as c_int)
+                as isize as c_int)
+        }
+    }
+
+    fn MemoryRemaining(&self) -> ComResult<c_int> {
+        unsafe { Ok(Hunk_MemoryRemaining() as c_int) }
+    }
+
+    fn GetCDKey(&self, buf: &mut [c_char]) -> ComResult<()> {
+        unsafe {
+            CLUI_GetCDKey(buf.as_mut_ptr() as _, ptr::len(buf))?;
+            Ok(())
+        }
+    }
+
+    fn SetCDKey(&self, buf: &CStr) -> ComResult<()> {
+        unsafe {
+            CLUI_SetCDKey((ptr::cs(buf)) as _)?;
+            Ok(())
+        }
+    }
+
+    fn PC_AddGlobalDefine(&self, define: &CStr) -> ComResult<c_int> {
+        unsafe { Ok(qcommon::host::server().pc_add_global_define(ptr::cs(define)) as c_int) }
+    }
+
+    fn PC_LoadSource(&self, filename: &CStr) -> ComResult<c_int> {
+        unsafe { Ok(qcommon::host::server().pc_load_source_handle(ptr::cs(filename)) as c_int) }
+    }
+
+    fn PC_FreeSource(&self, handle: c_int) -> ComResult<c_int> {
+        unsafe { Ok(qcommon::host::server().pc_free_source_handle(handle as c_int) as c_int) }
+    }
+
+    fn PC_ReadToken(&self, handle: c_int, pc_token: &mut pc_token_t) -> ComResult<c_int> {
+        unsafe {
+            Ok(qcommon::host::server().pc_read_token_handle(handle as c_int, (ptr::m(pc_token)) as _) as isize as c_int)
+        }
+    }
+
+    unsafe fn PC_SourceFileAndLine(&self, handle: c_int, filename: *mut c_char, line: &mut c_int) -> ComResult<c_int> {
+        Ok(qcommon::host::server().pc_source_file_and_line(handle, filename, line))
+    }
+
+    fn S_StopBackgroundTrack(&self) -> ComResult<()> {
+        unsafe {
+            S_StopBackgroundTrack()?;
+            Ok(())
+        }
+    }
+
+    fn S_StartBackgroundTrack(&self, intro: &CStr, loop_: &CStr) -> ComResult<()> {
+        unsafe {
+            S_StartBackgroundTrack(ptr::cs(intro), ptr::cs(loop_))?;
+            Ok(())
+        }
+    }
+
+    fn RealTime(&self, qtime: &mut qtime_t) -> ComResult<c_int> {
+        unsafe { Ok(Com_RealTime((ptr::m(qtime)) as _) as c_int) }
+    }
+
+    fn CIN_PlayCinematic(
+        &self,
+        arg0: &CStr,
+        xpos: c_int,
+        ypos: c_int,
+        width: c_int,
+        height: c_int,
+        bits: c_int,
+    ) -> ComResult<c_int> {
+        unsafe {
+            com_dprintf!(c!("UI_CIN_PlayCinematic\n"));
+            Ok(CIN_PlayCinematic(ptr::cs(arg0), xpos as _, ypos as _, width as _, height as _, bits as _)? as isize
+                as c_int)
+        }
+    }
+
+    fn CIN_StopCinematic(&self, handle: c_int) -> ComResult<e_status> {
+        unsafe { Ok(CIN_StopCinematic(handle as _)? as e_status) }
+    }
+
+    fn CIN_RunCinematic(&self, handle: c_int) -> ComResult<e_status> {
+        unsafe { Ok(CIN_RunCinematic(handle as _)? as e_status) }
+    }
+
+    fn CIN_DrawCinematic(&self, handle: c_int) -> ComResult<()> {
+        unsafe {
+            CIN_DrawCinematic(handle as _);
+            Ok(())
+        }
+    }
+
+    fn CIN_SetExtents(&self, handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) -> ComResult<()> {
+        unsafe {
+            CIN_SetExtents(handle as _, x as _, y as _, w as _, h as _);
+            Ok(())
+        }
+    }
+
+    fn R_RemapShader(&self, oldShader: &CStr, newShader: &CStr, timeOffset: &CStr) -> ComResult<()> {
+        unsafe {
+            client!().re.RemapShader.unwrap()(ptr::cs(oldShader), ptr::cs(newShader), ptr::cs(timeOffset));
+            Ok(())
+        }
+    }
+
+    fn VerifyCDKey(&self, key: &CStr, chksum: Option<&CStr>) -> ComResult<bool> {
+        Ok(unsafe { CL_CDKeyValidate(key.as_ptr(), ptr::ocs(chksum)) } != 0)
+    }
+
+    fn SetPbClStatus(&self, _status: c_int) -> ComResult<()> {
+        Ok(())
+    }
+}
+
+// ---- the client's calls into the ui: the native module's UiExports, or
+// the QVM's vmMain ----
+
+/// `native` for a native ui (inside vm_call_native), `qvm` (vm_call) for a
+/// QVM
+unsafe fn ui<R>(native: impl FnOnce(&dyn UiExports) -> R, qvm: impl FnOnce(*mut Vm) -> ComResult<R>) -> ComResult<R> {
+    let vm = client!().uivm;
+    match ui_exports(vm) {
+        Some(u) => vm_call_native(vm, || native(u)),
+        None => qvm(vm),
+    }
+}
+
+/// UI_GETAPIVERSION
+pub(crate) unsafe fn ui_get_api_version() -> ComResult<c_int> {
+    ui(|u| u.GetApiVersion(), |vm| Ok(vm_call(vm, UI_GETAPIVERSION as c_int, &[])? as c_int))
+}
+
+/// UI_INIT
+pub(crate) unsafe fn ui_init(inGameLoad: bool) -> ComResult<()> {
+    ui(|u| u.Init(inGameLoad), |vm| vm_call(vm, UI_INIT as c_int, &[inGameLoad as c_int]).map(drop))
+}
+
+/// UI_SHUTDOWN
+pub(crate) unsafe fn ui_shutdown() -> ComResult<()> {
+    ui(|u| u.Shutdown(), |vm| vm_call(vm, UI_SHUTDOWN as c_int, &[]).map(drop))
+}
+
+/// UI_KEY_EVENT
+pub(crate) unsafe fn ui_key_event(key: c_int, down: bool) -> ComResult<()> {
+    ui(|u| u.KeyEvent(key, down), |vm| vm_call(vm, UI_KEY_EVENT as c_int, &[key, down as c_int]).map(drop))
+}
+
+/// UI_MOUSE_EVENT
+pub(crate) unsafe fn ui_mouse_event(dx: c_int, dy: c_int) -> ComResult<()> {
+    ui(|u| u.MouseEvent(dx, dy), |vm| vm_call(vm, UI_MOUSE_EVENT as c_int, &[dx, dy]).map(drop))
+}
+
+/// UI_REFRESH
+pub(crate) unsafe fn ui_refresh(realtime: c_int) -> ComResult<()> {
+    ui(|u| u.Refresh(realtime), |vm| vm_call(vm, UI_REFRESH as c_int, &[realtime]).map(drop))
+}
+
+/// UI_IS_FULLSCREEN
+pub(crate) unsafe fn ui_is_fullscreen() -> ComResult<bool> {
+    ui(|u| u.IsFullscreen(), |vm| Ok(vm_call(vm, UI_IS_FULLSCREEN as c_int, &[])? as c_int != 0))
+}
+
+/// UI_SET_ACTIVE_MENU
+pub(crate) unsafe fn ui_set_active_menu(menu: uiMenuCommand_t) -> ComResult<()> {
+    ui(|u| u.SetActiveMenu(menu), |vm| vm_call(vm, UI_SET_ACTIVE_MENU as c_int, &[menu as c_int]).map(drop))
+}
+
+/// UI_CONSOLE_COMMAND
+pub(crate) unsafe fn ui_console_command(realTime: c_int) -> ComResult<bool> {
+    ui(|u| u.ConsoleCommand(realTime), |vm| Ok(vm_call(vm, UI_CONSOLE_COMMAND as c_int, &[realTime])? as c_int != 0))
+}
+
+/// UI_DRAW_CONNECT_SCREEN
+pub(crate) unsafe fn ui_draw_connect_screen(overlay: bool) -> ComResult<()> {
+    ui(
+        |u| u.DrawConnectScreen(overlay),
+        |vm| vm_call(vm, UI_DRAW_CONNECT_SCREEN as c_int, &[overlay as c_int]).map(drop),
+    )
+}
+
+/// UI_HASUNIQUECDKEY
+pub(crate) unsafe fn ui_has_unique_cd_key() -> ComResult<bool> {
+    ui(|u| u.HasUniqueCDKey(), |vm| Ok(vm_call(vm, UI_HASUNIQUECDKEY as c_int, &[])? == qtrue as isize))
 }

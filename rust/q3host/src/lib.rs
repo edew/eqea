@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicPtr, Ordering};
 
 use q3types::{dma_t, fileHandle_t, msg_t, netadr_t, pc_token_t, refexport_t, refimport_t, sysEvent_t};
 
-pub use q3shared::modules::{DllEntryFn, ModuleEntry, ModuleImports, ModuleMainFn, SyscallFn, MAX_VMSYSCALL_ARGS};
+pub use q3shared::modules::{ModuleEntry, ModuleImports, MAX_VMSYSCALL_ARGS};
 /// CM_DrawDebugSurface's callback, which BotDrawDebugPolygons calls per
 /// polygon
 pub type DrawPoly = Option<unsafe extern "C-unwind" fn(color: c_int, num_points: c_int, points: *mut f32)>;

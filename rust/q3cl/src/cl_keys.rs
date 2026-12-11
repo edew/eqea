@@ -1265,16 +1265,16 @@ pub unsafe fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) -> ComResul
 
         if (client!().cls.keyCatchers & KEYCATCH_UI) == 0 {
             if client!().cls.state == CA_ACTIVE && client!().clc.demoplaying == 0 {
-                vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_INGAME as c_int])?;
+                crate::cl_ui::ui_set_active_menu(UIMENU_INGAME)?;
             } else {
                 CL_Disconnect_f()?;
                 S_StopAllSounds()?;
-                vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int])?;
+                crate::cl_ui::ui_set_active_menu(UIMENU_MAIN)?;
             }
             return Ok(());
         }
 
-        vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key, down])?;
+        crate::cl_ui::ui_key_event(key, down != 0)?;
         return Ok(());
     }
 
@@ -1290,7 +1290,7 @@ pub unsafe fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) -> ComResul
         CL_AddKeyUpCommands(key, kb, time);
 
         if (client!().cls.keyCatchers & KEYCATCH_UI) != 0 && !client!().uivm.is_null() {
-            vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key, down])?;
+            crate::cl_ui::ui_key_event(key, down != 0)?;
         } else if (client!().cls.keyCatchers & KEYCATCH_CGAME) != 0 && !client!().cgvm.is_null() {
             crate::cl_cgame::cgame_key_event(key, down != 0)?;
         }
@@ -1303,7 +1303,7 @@ pub unsafe fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) -> ComResul
         Console_Key(key)?;
     } else if (client!().cls.keyCatchers & KEYCATCH_UI) != 0 {
         if !client!().uivm.is_null() {
-            vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key, down])?;
+            crate::cl_ui::ui_key_event(key, down != 0)?;
         }
     } else if (client!().cls.keyCatchers & KEYCATCH_CGAME) != 0 {
         if !client!().cgvm.is_null() {
@@ -1388,7 +1388,7 @@ pub unsafe fn CL_CharEvent(key: c_int) -> ComResult<()> {
     if (client!().cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
         Field_CharEvent(&mut k.g_consoleField, k.key_overstrikeMode, key)?;
     } else if (client!().cls.keyCatchers & KEYCATCH_UI) != 0 {
-        vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key | K_CHAR_FLAG, QTRUE])?;
+        crate::cl_ui::ui_key_event(key | K_CHAR_FLAG, true)?;
     } else if (client!().cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
         Field_CharEvent(&mut k.chatField, k.key_overstrikeMode, key)?;
     } else if client!().cls.state == CA_DISCONNECTED {

@@ -579,36 +579,160 @@ pub trait CgameExports: Sync {
     fn EventHandling(&self, type_: c_int);
 }
 
+/// What the ui module calls in the client: ui_public.h's uiImport_t,
+/// under the trap_ functions' names.
+pub trait UiImports: Sync {
+    fn Print(&self, string: &CStr) -> ComResult<()>;
+    fn Error(&self, string: &CStr) -> ComResult<()>;
+    fn Milliseconds(&self) -> ComResult<c_int>;
+    fn Cvar_Register(&self, cvar: Option<&mut vmCvar_t>, var_name: &CStr, value: &CStr, flags: c_int) -> ComResult<()>;
+    fn Cvar_Update(&self, cvar: &mut vmCvar_t) -> ComResult<()>;
+    fn Cvar_Set(&self, var_name: &CStr, value: &CStr) -> ComResult<()>;
+    fn Cvar_VariableValue(&self, var_name: &CStr) -> ComResult<f32>;
+    fn Cvar_VariableStringBuffer(&self, var_name: &CStr, buffer: &mut [c_char]) -> ComResult<()>;
+    fn Cvar_SetValue(&self, var_name: &CStr, value: f32) -> ComResult<()>;
+    fn Cvar_Reset(&self, name: &CStr) -> ComResult<()>;
+    fn Argc(&self) -> ComResult<c_int>;
+    fn Argv(&self, n: c_int, buffer: &mut [c_char]) -> ComResult<()>;
+    fn Cmd_ExecuteText(&self, exec_when: c_int, text: &CStr) -> ComResult<()>;
+    fn FS_FOpenFile(&self, qpath: &CStr, f: Option<&mut fileHandle_t>, mode: fsMode_t) -> ComResult<c_int>;
+    fn FS_Read(&self, buffer: &mut [u8], f: fileHandle_t) -> ComResult<()>;
+    fn FS_Write(&self, buffer: &[u8], f: fileHandle_t) -> ComResult<()>;
+    fn FS_FCloseFile(&self, f: fileHandle_t) -> ComResult<()>;
+    fn FS_GetFileList(&self, path: &CStr, extension: &CStr, listbuf: &mut [c_char]) -> ComResult<c_int>;
+    fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> ComResult<c_int>;
+    fn R_RegisterModel(&self, name: &CStr) -> ComResult<qhandle_t>;
+    fn R_RegisterSkin(&self, name: &CStr) -> ComResult<qhandle_t>;
+    fn R_RegisterFont(&self, fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) -> ComResult<()>;
+    fn R_RegisterShaderNoMip(&self, name: &CStr) -> ComResult<qhandle_t>;
+    fn R_ClearScene(&self) -> ComResult<()>;
+    fn R_AddRefEntityToScene(&self, re: &refEntity_t) -> ComResult<()>;
+    fn R_AddPolyToScene(&self, hShader: qhandle_t, verts: &[polyVert_t]) -> ComResult<()>;
+    fn R_AddLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()>;
+    fn R_RenderScene(&self, fd: &refdef_t) -> ComResult<()>;
+    fn R_SetColor(&self, rgba: Option<&vec4_t>) -> ComResult<()>;
+    fn R_DrawStretchPic(
+        &self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        s1: f32,
+        t1: f32,
+        s2: f32,
+        t2: f32,
+        hShader: qhandle_t,
+    ) -> ComResult<()>;
+    fn R_ModelBounds(&self, model: clipHandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) -> ComResult<()>;
+    fn UpdateScreen(&self) -> ComResult<()>;
+    fn CM_LerpTag(
+        &self,
+        tag: &mut orientation_t,
+        mod_: clipHandle_t,
+        startFrame: c_int,
+        endFrame: c_int,
+        frac: f32,
+        tagName: &CStr,
+    ) -> ComResult<c_int>;
+    fn S_StartLocalSound(&self, sfx: sfxHandle_t, channelNum: c_int) -> ComResult<()>;
+    fn S_RegisterSound(&self, sample: &CStr, compressed: bool) -> ComResult<sfxHandle_t>;
+    fn Key_KeynumToStringBuf(&self, keynum: c_int, buf: &mut [c_char]) -> ComResult<()>;
+    fn Key_GetBindingBuf(&self, keynum: c_int, buf: &mut [c_char]) -> ComResult<()>;
+    fn Key_SetBinding(&self, keynum: c_int, binding: &CStr) -> ComResult<()>;
+    fn Key_IsDown(&self, keynum: c_int) -> ComResult<bool>;
+    fn Key_GetOverstrikeMode(&self) -> ComResult<bool>;
+    fn Key_SetOverstrikeMode(&self, state: bool) -> ComResult<()>;
+    fn Key_ClearStates(&self) -> ComResult<()>;
+    fn Key_GetCatcher(&self) -> ComResult<c_int>;
+    fn Key_SetCatcher(&self, catcher: c_int) -> ComResult<()>;
+    fn GetClipboardData(&self, buf: &mut [c_char]) -> ComResult<()>;
+    fn GetClientState(&self, state: &mut uiClientState_t) -> ComResult<()>;
+    fn GetGlconfig(&self, glconfig: &mut glconfig_t) -> ComResult<()>;
+    fn GetConfigString(&self, index: c_int, buff: &mut [c_char]) -> ComResult<c_int>;
+    fn LAN_GetServerCount(&self, source: c_int) -> ComResult<c_int>;
+    fn LAN_GetServerAddressString(&self, source: c_int, n: c_int, buf: &mut [c_char]) -> ComResult<()>;
+    fn LAN_GetServerInfo(&self, source: c_int, n: c_int, buf: &mut [c_char]) -> ComResult<()>;
+    fn LAN_GetServerPing(&self, source: c_int, n: c_int) -> ComResult<c_int>;
+    fn LAN_GetPingQueueCount(&self) -> ComResult<c_int>;
+    fn LAN_ServerStatus(&self, serverAddress: Option<&CStr>, serverStatus: Option<&mut [c_char]>) -> ComResult<c_int>;
+    fn LAN_SaveCachedServers(&self) -> ComResult<()>;
+    fn LAN_LoadCachedServers(&self) -> ComResult<()>;
+    fn LAN_ResetPings(&self, n: c_int) -> ComResult<()>;
+    fn LAN_ClearPing(&self, n: c_int) -> ComResult<()>;
+    fn LAN_GetPing(&self, n: c_int, buf: &mut [c_char], pingtime: &mut c_int) -> ComResult<()>;
+    fn LAN_GetPingInfo(&self, n: c_int, buf: &mut [c_char]) -> ComResult<()>;
+    fn LAN_MarkServerVisible(&self, source: c_int, n: c_int, visible: bool) -> ComResult<()>;
+    fn LAN_ServerIsVisible(&self, source: c_int, n: c_int) -> ComResult<c_int>;
+    fn LAN_UpdateVisiblePings(&self, source: c_int) -> ComResult<bool>;
+    fn LAN_AddServer(&self, source: c_int, name: &CStr, addr: &CStr) -> ComResult<c_int>;
+    fn LAN_RemoveServer(&self, source: c_int, addr: &CStr) -> ComResult<()>;
+    fn LAN_CompareServers(
+        &self,
+        source: c_int,
+        sortKey: c_int,
+        sortDir: c_int,
+        s1: c_int,
+        s2: c_int,
+    ) -> ComResult<c_int>;
+    fn MemoryRemaining(&self) -> ComResult<c_int>;
+    fn GetCDKey(&self, buf: &mut [c_char]) -> ComResult<()>;
+    fn SetCDKey(&self, buf: &CStr) -> ComResult<()>;
+    fn PC_AddGlobalDefine(&self, define: &CStr) -> ComResult<c_int>;
+    fn PC_LoadSource(&self, filename: &CStr) -> ComResult<c_int>;
+    fn PC_FreeSource(&self, handle: c_int) -> ComResult<c_int>;
+    fn PC_ReadToken(&self, handle: c_int, pc_token: &mut pc_token_t) -> ComResult<c_int>;
+    unsafe fn PC_SourceFileAndLine(&self, handle: c_int, filename: *mut c_char, line: &mut c_int) -> ComResult<c_int>;
+    fn S_StopBackgroundTrack(&self) -> ComResult<()>;
+    fn S_StartBackgroundTrack(&self, intro: &CStr, loop_: &CStr) -> ComResult<()>;
+    fn RealTime(&self, qtime: &mut qtime_t) -> ComResult<c_int>;
+    fn CIN_PlayCinematic(
+        &self,
+        arg0: &CStr,
+        xpos: c_int,
+        ypos: c_int,
+        width: c_int,
+        height: c_int,
+        bits: c_int,
+    ) -> ComResult<c_int>;
+    fn CIN_StopCinematic(&self, handle: c_int) -> ComResult<e_status>;
+    fn CIN_RunCinematic(&self, handle: c_int) -> ComResult<e_status>;
+    fn CIN_DrawCinematic(&self, handle: c_int) -> ComResult<()>;
+    fn CIN_SetExtents(&self, handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) -> ComResult<()>;
+    fn R_RemapShader(&self, oldShader: &CStr, newShader: &CStr, timeOffset: &CStr) -> ComResult<()>;
+    fn VerifyCDKey(&self, key: &CStr, chksum: Option<&CStr>) -> ComResult<bool>;
+    fn SetPbClStatus(&self, status: c_int) -> ComResult<()>;
+}
+
+/// What the client calls in the ui module: ui_public.h's uiExport_t
+/// (vmMain's commands).
+pub trait UiExports: Sync {
+    /// UI_GETAPIVERSION
+    fn GetApiVersion(&self) -> c_int;
+    /// UI_INIT
+    fn Init(&self, inGameLoad: bool);
+    /// UI_SHUTDOWN
+    fn Shutdown(&self);
+    /// UI_KEY_EVENT
+    fn KeyEvent(&self, key: c_int, down: bool);
+    /// UI_MOUSE_EVENT
+    fn MouseEvent(&self, dx: c_int, dy: c_int);
+    /// UI_REFRESH
+    fn Refresh(&self, realtime: c_int);
+    /// UI_IS_FULLSCREEN
+    fn IsFullscreen(&self) -> bool;
+    /// UI_SET_ACTIVE_MENU
+    fn SetActiveMenu(&self, menu: uiMenuCommand_t);
+    /// UI_CONSOLE_COMMAND: whether the ui took the command
+    fn ConsoleCommand(&self, realTime: c_int) -> bool;
+    /// UI_DRAW_CONNECT_SCREEN
+    fn DrawConnectScreen(&self, overlay: bool);
+    /// UI_HASUNIQUECDKEY
+    fn HasUniqueCDKey(&self) -> bool;
+}
+
 /// The most arguments a system call takes, the call number included
 /// (vm_local.h's MAX_VMSYSCALL_ARGS)
 pub const MAX_VMSYSCALL_ARGS: usize = q3types::MAX_VMSYSCALL_ARGS as usize;
-/// id's integer interface, which the modules not yet on traits still use:
-/// the engine's system call function a native module gets from dllEntry
-/// (id's variadic `intptr_t syscall(intptr_t arg, ...)`): the call number,
-/// then its arguments in the int encoding, the ones it does not take 0.
-/// The engine reads and writes through the pointer arguments the call
-/// takes, so they must be valid for it.
-pub type SyscallFn = unsafe fn(&[isize; MAX_VMSYSCALL_ARGS]) -> isize;
-/// A module's dllEntry in the integer interface
-pub type DllEntryFn = fn(SyscallFn);
-/// A module's vmMain in the integer interface: the command and twelve
-/// arguments (VM_Call passes thirteen ints)
-pub type ModuleMainFn = unsafe extern "C-unwind" fn(
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-) -> isize;
-
 /// How the engine enters a module linked into the executable.
 pub enum ModuleEntry {
     /// The game module: `set_imports` takes the server's imports, and the
@@ -616,18 +740,18 @@ pub enum ModuleEntry {
     Game { set_imports: fn(&'static &'static dyn GameImports), exports: &'static dyn GameExports },
     /// The cgame module, likewise with the client's imports
     Cgame { set_imports: fn(&'static &'static dyn CgameImports), exports: &'static dyn CgameExports },
-    /// id's integer interface: dllEntry and vmMain
-    Syscalls { dll_entry: DllEntryFn, vm_main: ModuleMainFn },
+    /// The ui module, likewise with the client's imports
+    Ui { set_imports: fn(&'static &'static dyn UiImports), exports: &'static dyn UiExports },
 }
 
 /// The imports the engine hands the module it creates (VM_Create): the
-/// trait the module's [`ModuleEntry`] takes. A QVM, or a module in the
-/// integer interface, gets the system call handler instead.
+/// trait the module's [`ModuleEntry`] takes. A QVM gets the system call
+/// handler instead.
 #[derive(Clone, Copy)]
 pub enum ModuleImports {
-    Syscalls,
     Game(&'static &'static dyn GameImports),
     Cgame(&'static &'static dyn CgameImports),
+    Ui(&'static &'static dyn UiImports),
 }
 
 /// The engine's side of the imports: the raw pointers its functions take,

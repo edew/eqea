@@ -394,7 +394,7 @@ CL_MouseEvent
 */
 pub unsafe fn CL_MouseEvent(dx: c_int, dy: c_int, _time: c_int) -> ComResult<()> {
     if client!().cls.keyCatchers & KEYCATCH_UI != 0 {
-        vm_call(client!().uivm, UI_MOUSE_EVENT as c_int, &[dx, dy])?;
+        crate::cl_ui::ui_mouse_event(dx, dy)?;
     } else if client!().cls.keyCatchers & KEYCATCH_CGAME != 0 {
         crate::cl_cgame::cgame_mouse_event(dx, dy)?;
     } else {

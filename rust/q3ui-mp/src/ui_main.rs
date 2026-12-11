@@ -133,6 +133,7 @@
 
 use super::*;
 use q3shared::global::Global;
+use q3shared::modules::{ModuleEntry, UiExports};
 use std::ffi::CStr;
 
 /*
@@ -299,80 +300,48 @@ fn str_at(a: &[&CStr], i: c_int) -> *const c_char {
     table_at(a, i).map_or(null(), CStr::as_ptr)
 }
 
-/*
-================
-vmMain
+/// vmMain: the client's calls into the module (q3shared's UiExports).
+struct UiModule;
 
-This is the only way control passes into the module.
-This must be the very first function compiled into the .qvm file
-================
-*/
-
-// the engine reaches it through the crate root (VM_Create's static modules)
-#[allow(unused_variables)]
-pub unsafe extern "C-unwind" fn vmMain(
-    command: c_int,
-    arg0: c_int,
-    arg1: c_int,
-    arg2: c_int,
-    arg3: c_int,
-    arg4: c_int,
-    arg5: c_int,
-    arg6: c_int,
-    arg7: c_int,
-    arg8: c_int,
-    arg9: c_int,
-    arg10: c_int,
-    arg11: c_int,
-) -> isize {
-    match command as uiExport_t {
-        UI_GETAPIVERSION => return UI_API_VERSION as isize,
-
-        UI_INIT => {
-            _UI_Init(arg0 as qboolean);
-            return 0;
-        }
-
-        UI_SHUTDOWN => {
-            _UI_Shutdown();
-            return 0;
-        }
-
-        UI_KEY_EVENT => {
-            _UI_KeyEvent(arg0, arg1 as qboolean);
-            return 0;
-        }
-
-        UI_MOUSE_EVENT => {
-            _UI_MouseEvent(arg0, arg1);
-            return 0;
-        }
-
-        UI_REFRESH => {
-            _UI_Refresh(arg0);
-            return 0;
-        }
-
-        UI_IS_FULLSCREEN => return _UI_IsFullscreen() as isize,
-
-        UI_SET_ACTIVE_MENU => {
-            _UI_SetActiveMenu(arg0 as uiMenuCommand_t);
-            return 0;
-        }
-
-        UI_CONSOLE_COMMAND => return UI_ConsoleCommand(arg0) as isize,
-
-        UI_DRAW_CONNECT_SCREEN => {
-            UI_DrawConnectScreen(arg0 as qboolean);
-            return 0;
-        }
-        // mod authors need to observe this
-        UI_HASUNIQUECDKEY => return qtrue as isize, // bk010117 - change this to qfalse for mods!
-        _ => {}
+impl UiExports for UiModule {
+    fn GetApiVersion(&self) -> c_int {
+        UI_API_VERSION
     }
-
-    -1
+    fn Init(&self, inGameLoad: bool) {
+        unsafe { _UI_Init(inGameLoad as qboolean) }
+    }
+    fn Shutdown(&self) {
+        unsafe { _UI_Shutdown() }
+    }
+    fn KeyEvent(&self, key: c_int, down: bool) {
+        unsafe { _UI_KeyEvent(key, down as qboolean) }
+    }
+    fn MouseEvent(&self, dx: c_int, dy: c_int) {
+        unsafe { _UI_MouseEvent(dx, dy) }
+    }
+    fn Refresh(&self, realtime: c_int) {
+        unsafe { _UI_Refresh(realtime) }
+    }
+    fn IsFullscreen(&self) -> bool {
+        unsafe { _UI_IsFullscreen() != 0 }
+    }
+    fn SetActiveMenu(&self, menu: uiMenuCommand_t) {
+        unsafe { _UI_SetActiveMenu(menu) }
+    }
+    fn ConsoleCommand(&self, realTime: c_int) -> bool {
+        unsafe { UI_ConsoleCommand(realTime) != 0 }
+    }
+    fn DrawConnectScreen(&self, overlay: bool) {
+        unsafe { UI_DrawConnectScreen(overlay as qboolean) }
+    }
+    fn HasUniqueCDKey(&self) -> bool {
+        // mod authors need to observe this
+        true // bk010117 - change this to qfalse for mods!
+    }
 }
+
+/// How the engine enters the module (q3platform's native_module!)
+pub const ENTRY: ModuleEntry = ModuleEntry::Ui { set_imports: super::ui_syscalls::set_imports, exports: &UiModule };
 
 // ui_shared.h's (not in ui_shared_h.rs, which the cgame shares: cg_local.h
 // defines it too)

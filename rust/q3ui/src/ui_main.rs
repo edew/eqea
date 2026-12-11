@@ -1,88 +1,67 @@
-//! ui_main.c: vmMain, the only way control passes into the module, and
+//! ui_main.c: vmMain (the module's UiExports), the only way control
+//! passes into the module, and
 //! the ui's cvars.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
+use q3shared::modules::{ModuleEntry, UiExports};
 
-/*
-================
-vmMain
+/// vmMain: the client's calls into the module (q3shared's UiExports).
+struct UiModule;
 
-This is the only way control passes into the module.
-This must be the very first function compiled into the .qvm file
-================
-*/
-// the engine reaches it through the crate root (VM_Create's static modules)
-#[allow(unused_variables)]
-pub unsafe extern "C-unwind" fn vmMain(
-    command: c_int,
-    arg0: c_int,
-    arg1: c_int,
-    arg2: c_int,
-    arg3: c_int,
-    arg4: c_int,
-    arg5: c_int,
-    arg6: c_int,
-    arg7: c_int,
-    arg8: c_int,
-    arg9: c_int,
-    arg10: c_int,
-    arg11: c_int,
-) -> isize {
-    // SAFETY: the engine's one entry into the module, and nothing in the
-    // module calls back into it: the only borrow of the state
+/// The state, at an entry point: the engine's one entry into the module,
+/// and nothing in the module calls back into it, so the only borrow
+fn entry() -> &'static mut Ui {
+    // SAFETY: see above
     let ui = unsafe { UI.get() };
     ui.end_call();
-    match command as uiExport_t {
-        UI_GETAPIVERSION => return UI_API_VERSION as isize,
-
-        UI_INIT => {
-            UI_Init(ui);
-            return 0;
-        }
-
-        UI_SHUTDOWN => {
-            UI_Shutdown();
-            return 0;
-        }
-
-        UI_KEY_EVENT => {
-            UI_KeyEvent(ui, arg0, arg1);
-            return 0;
-        }
-
-        UI_MOUSE_EVENT => {
-            UI_MouseEvent(ui, arg0, arg1);
-            return 0;
-        }
-
-        UI_REFRESH => {
-            UI_Refresh(ui, arg0);
-            return 0;
-        }
-
-        UI_IS_FULLSCREEN => return UI_IsFullscreen(ui) as c_int as isize,
-
-        UI_SET_ACTIVE_MENU => {
-            UI_SetActiveMenu(ui, arg0 as uiMenuCommand_t);
-            return 0;
-        }
-
-        UI_CONSOLE_COMMAND => return UI_ConsoleCommand(ui, arg0) as c_int as isize,
-
-        UI_DRAW_CONNECT_SCREEN => {
-            UI_DrawConnectScreen(ui, arg0 as qboolean);
-            return 0;
-        }
-        // mod authors need to observe this
-        UI_HASUNIQUECDKEY => return qtrue as isize, // bk010117 - change this to qfalse for mods!
-        _ => {}
-    }
-
-    -1
+    ui
 }
+
+impl UiExports for UiModule {
+    fn GetApiVersion(&self) -> c_int {
+        entry();
+        UI_API_VERSION
+    }
+    fn Init(&self, _inGameLoad: bool) {
+        unsafe { UI_Init(entry()) }
+    }
+    fn Shutdown(&self) {
+        entry();
+        UI_Shutdown()
+    }
+    fn KeyEvent(&self, key: c_int, down: bool) {
+        unsafe { UI_KeyEvent(entry(), key, down as c_int) }
+    }
+    fn MouseEvent(&self, dx: c_int, dy: c_int) {
+        unsafe { UI_MouseEvent(entry(), dx, dy) }
+    }
+    fn Refresh(&self, realtime: c_int) {
+        unsafe { UI_Refresh(entry(), realtime) }
+    }
+    fn IsFullscreen(&self) -> bool {
+        unsafe { UI_IsFullscreen(entry()) != 0 }
+    }
+    fn SetActiveMenu(&self, menu: uiMenuCommand_t) {
+        unsafe { UI_SetActiveMenu(entry(), menu) }
+    }
+    fn ConsoleCommand(&self, realTime: c_int) -> bool {
+        unsafe { UI_ConsoleCommand(entry(), realTime) != 0 }
+    }
+    fn DrawConnectScreen(&self, overlay: bool) {
+        unsafe { UI_DrawConnectScreen(entry(), overlay as qboolean) }
+    }
+    fn HasUniqueCDKey(&self) -> bool {
+        entry();
+        // mod authors need to observe this
+        true // bk010117 - change this to qfalse for mods!
+    }
+}
+
+/// How the engine enters the module (q3platform's native_module!)
+pub const ENTRY: ModuleEntry = ModuleEntry::Ui { set_imports: super::ui_syscalls::set_imports, exports: &UiModule };
 
 /*
 ================

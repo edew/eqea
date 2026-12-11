@@ -5,6 +5,6 @@
 
 pub use q3host::{
     client, devices, install, install_modules, installed, is_dedicated, native_module, platform, renderer, server,
-    Client, Devices, DllEntryFn, DrawPoly, Host, ModuleEntry, ModuleImports, ModuleMainFn, NativeModule, Platform,
-    Renderer, Server, SyscallFn, MAX_VMSYSCALL_ARGS,
+    Client, Devices, DrawPoly, Host, ModuleEntry, ModuleImports, NativeModule, Platform, Renderer, Server,
+    MAX_VMSYSCALL_ARGS,
 };

@@ -874,7 +874,7 @@ pub unsafe fn CL_Disconnect(showMainMenu: c_int) -> ComResult<()> {
     }
 
     if !client!().uivm.is_null() && showMainMenu != 0 {
-        vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_NONE as c_int])?;
+        crate::cl_ui::ui_set_active_menu(UIMENU_NONE)?;
     }
 
     SCR_StopCinematic()?;
@@ -2230,7 +2230,7 @@ pub unsafe fn CL_Frame(mut msec: c_int) -> ComResult<()> {
     {
         // if disconnected, bring up the menu
         S_StopAllSounds()?;
-        vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int])?;
+        crate::cl_ui::ui_set_active_menu(UIMENU_MAIN)?;
     }
 
     // if recording an avi, lock to a fixed fps

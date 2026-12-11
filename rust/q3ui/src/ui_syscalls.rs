@@ -1,27 +1,17 @@
 //! code/ui/ui_syscalls.c (the q3_ui module is built with the new ui's
 //! syscalls file, as id's builds are): the ui module's side of the engine
-//! interface. The engine hands dllEntry its system call
-//! function (id's variadic `intptr_t syscall(intptr_t, ...)`, VM_DllSyscall
-//! in code/qcommon/vm.c; here a Rust function taking the 16 arguments as an
-//! array), and every trap_ function passes its call number and arguments
-//! through it.
-//!
-//! Each argument goes out as an `intptr_t`: ints sign-extended, pointers as
-//! they are, floats as their bits (PASSFLOAT). The C passes ints as ints to
-//! the variadic, which leaves the upper half of the register unspecified,
-//! and the arguments a call does not take are garbage; the engine reads
-//! only the low 32 bits of those ints, and only the arguments the call
-//! takes, so the two agree. A float result comes back as its bits in the
-//! low 32 bits.
+//! interface. id's module passed each call to the engine's variadic
+//! `syscall` as a number and intptr_t arguments; here the engine hands the
+//! module its imports, q3shared's UiImports trait (VM_Create, through
+//! ENTRY), and every trap_ function calls its method. An import's error is
+//! raised (the client's call into the module catches it).
 //!
 //! Every trap_ function of the C file is here, also those q3_ui does not
 //! call (they are in the C module too).
 //!
 //! The trap_ functions are a typed, safe layer: strings in as `&CStr`,
 //! out-buffers as `&mut [c_char]` (their length is the size the engine
-//! gets), structs by reference, `bool` for qboolean. Only this file knows
-//! the int encoding; every call passes the engine the same values as the
-//! C's. The display context (ui_shared_h.rs) takes C-ABI callbacks: those
+//! gets), structs by reference, `bool` for qboolean. The display context (ui_shared_h.rs) takes C-ABI callbacks: those
 //! are in `dc`, under the C's trap_ names, which the lockstep test compares.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
@@ -30,55 +20,20 @@
 use super::*;
 use std::ffi::CStr;
 
-/// The engine's system call function (q3host's SyscallFn): the call number
-/// and its arguments, the ones the call does not take 0.
-type Syscall = unsafe fn(&[isize; MAX_SYSCALL_ARGS]) -> isize;
+use q3shared::error::OrRaise;
+use q3shared::modules::{Slot, UiImports};
 
-/// The engine's MAX_VMSYSCALL_ARGS: the call number and up to 15 arguments
-const MAX_SYSCALL_ARGS: usize = q3types::MAX_VMSYSCALL_ARGS as usize;
+/// The client's imports, from VM_Create on
+static IMPORTS: Slot<dyn UiImports> = Slot::new();
 
-/// The Syscall dllEntry got, as an address; 0 before dllEntry (the C
-/// starts at (intptr_t)-1, so a trap then jumps to address -1; here it
-/// aborts).
-static SYSCALL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
-/// The call number and arguments, filled to MAX_SYSCALL_ARGS with 0
-#[inline(always)]
-fn syscall_args<const N: usize>(a: [isize; N]) -> [isize; MAX_SYSCALL_ARGS] {
-    let mut args = [0; MAX_SYSCALL_ARGS];
-    args[..N].copy_from_slice(&a);
-    args
+/// The engine gives the module its imports (VM_Create, through ENTRY)
+pub(crate) fn set_imports(imports: &'static &'static dyn UiImports) {
+    IMPORTS.set(imports);
 }
 
 #[inline(always)]
-fn syscall_fn() -> Syscall {
-    match SYSCALL.load(std::sync::atomic::Ordering::Relaxed) {
-        0 => std::process::abort(),
-        // SAFETY: only dllEntry stores, and it stores a Syscall
-        f => unsafe { std::mem::transmute::<usize, Syscall>(f) },
-    }
-}
-
-/// `syscall!(num, args...)`: the system call, each argument an `isize` in
-/// the int encoding (pointers as addresses, floats as PASSFLOAT's bits).
-/// The engine reads the pointers the call takes: a wrapper passing one
-/// makes it valid for what the call reads or writes there.
-macro_rules! syscall {
-    ($($a:expr),+ $(,)?) => {
-        // SAFETY: the wrapper's pointer arguments are valid for the call
-        unsafe { syscall_fn()(&syscall_args([$($a),+])) }
-    };
-}
-
-/// The engine gives the module its system call function (VM_Create); the
-/// engine reaches it through the crate root (q3host's NativeModule).
-pub fn dllEntry(syscall: Syscall) {
-    SYSCALL.store(syscall as usize, std::sync::atomic::Ordering::Relaxed);
-}
-
-pub extern "C-unwind" fn PASSFLOAT(x: f32) -> c_int {
-    let floatTemp: f32 = x;
-    floatTemp.to_bits() as c_int
+fn imports() -> &'static dyn UiImports {
+    IMPORTS.get()
 }
 
 // ---- turning the module's C-style data into the trap layer's types ----
@@ -132,161 +87,124 @@ pub unsafe fn v4<'a>(p: *const f32) -> Option<&'a vec4_t> {
     (p as *const vec4_t).as_ref()
 }
 
-fn opt_str(s: Option<&CStr>) -> isize {
-    s.map_or(0, |s| s.as_ptr() as isize)
-}
-
-// ---- the traps ----
-
-/// The engine call, every trap's one unsafe step: the engine reads and
-/// writes only what the arguments describe (the wrappers pass it valid
-/// strings, and buffers with their lengths).
-macro_rules! sys {
-    ($($a:expr),+ $(,)?) => {
-        unsafe { syscall!($($a),+) }
-    };
-}
-
 pub fn trap_Print(string: &CStr) {
-    sys!(UI_PRINT as isize, string.as_ptr() as isize);
+    imports().Print(string).or_raise()
 }
 
 pub fn trap_Error(string: &CStr) {
-    sys!(UI_ERROR as isize, string.as_ptr() as isize);
+    imports().Error(string).or_raise()
 }
 
 pub fn trap_Milliseconds() -> c_int {
-    sys!(UI_MILLISECONDS as isize) as c_int
+    imports().Milliseconds().or_raise()
 }
 
 /// The C passes NULL for a cvar it only creates.
 pub fn trap_Cvar_Register(cvar: Option<&mut vmCvar_t>, var_name: &CStr, value: &CStr, flags: c_int) {
-    let cvar = cvar.map_or(null_mut(), |c| c as *mut vmCvar_t);
-    sys!(UI_CVAR_REGISTER as isize, cvar as isize, var_name.as_ptr() as isize, value.as_ptr() as isize, flags as isize);
+    imports().Cvar_Register(cvar, var_name, value, flags).or_raise()
 }
 
 pub fn trap_Cvar_Update(cvar: &mut vmCvar_t) {
-    sys!(UI_CVAR_UPDATE as isize, cvar as *mut vmCvar_t as isize);
+    imports().Cvar_Update(cvar).or_raise()
 }
 
 pub fn trap_Cvar_Set(var_name: &CStr, value: &CStr) {
-    sys!(UI_CVAR_SET as isize, var_name.as_ptr() as isize, value.as_ptr() as isize);
+    imports().Cvar_Set(var_name, value).or_raise()
 }
 
 pub fn trap_Cvar_VariableValue(var_name: &CStr) -> f32 {
-    let temp: c_int = sys!(UI_CVAR_VARIABLEVALUE as isize, var_name.as_ptr() as isize) as c_int;
-    f32::from_bits(temp as u32)
+    imports().Cvar_VariableValue(var_name).or_raise()
 }
 
 pub fn trap_Cvar_VariableStringBuffer(var_name: &CStr, buffer: &mut [c_char]) {
-    sys!(
-        UI_CVAR_VARIABLESTRINGBUFFER as isize,
-        var_name.as_ptr() as isize,
-        buffer.as_mut_ptr() as isize,
-        buffer.len() as c_int as isize
-    );
+    imports().Cvar_VariableStringBuffer(var_name, buffer).or_raise()
 }
 
 pub fn trap_Cvar_SetValue(var_name: &CStr, value: f32) {
-    sys!(UI_CVAR_SETVALUE as isize, var_name.as_ptr() as isize, PASSFLOAT(value) as isize);
+    imports().Cvar_SetValue(var_name, value).or_raise()
 }
 
 pub fn trap_Cvar_Reset(name: &CStr) {
-    sys!(UI_CVAR_RESET as isize, name.as_ptr() as isize);
+    imports().Cvar_Reset(name).or_raise()
 }
 
 pub fn trap_Argc() -> c_int {
-    sys!(UI_ARGC as isize) as c_int
+    imports().Argc().or_raise()
 }
 
 pub fn trap_Argv(n: c_int, buffer: &mut [c_char]) {
-    sys!(UI_ARGV as isize, n as isize, buffer.as_mut_ptr() as isize, buffer.len() as c_int as isize);
+    imports().Argv(n, buffer).or_raise()
 }
 
 pub fn trap_Cmd_ExecuteText(exec_when: c_int, text: &CStr) {
-    sys!(UI_CMD_EXECUTETEXT as isize, exec_when as isize, text.as_ptr() as isize);
+    imports().Cmd_ExecuteText(exec_when, text).or_raise()
 }
 
 /// With no handle (None) the engine only answers the file's length.
 pub fn trap_FS_FOpenFile(qpath: &CStr, f: Option<&mut fileHandle_t>, mode: fsMode_t) -> c_int {
-    let f = f.map_or(null_mut(), |f| f as *mut fileHandle_t);
-    sys!(UI_FS_FOPENFILE as isize, qpath.as_ptr() as isize, f as isize, mode as c_int as isize) as c_int
+    imports().FS_FOpenFile(qpath, f, mode).or_raise()
 }
 
 pub fn trap_FS_Read(buffer: &mut [u8], f: fileHandle_t) {
-    sys!(UI_FS_READ as isize, buffer.as_mut_ptr() as isize, buffer.len() as c_int as isize, f as isize);
+    imports().FS_Read(buffer, f).or_raise()
 }
 
 pub fn trap_FS_Write(buffer: &[u8], f: fileHandle_t) {
-    sys!(UI_FS_WRITE as isize, buffer.as_ptr() as isize, buffer.len() as c_int as isize, f as isize);
+    imports().FS_Write(buffer, f).or_raise()
 }
 
 pub fn trap_FS_FCloseFile(f: fileHandle_t) {
-    sys!(UI_FS_FCLOSEFILE as isize, f as isize);
+    imports().FS_FCloseFile(f).or_raise()
 }
 
 pub fn trap_FS_GetFileList(path: &CStr, extension: &CStr, listbuf: &mut [c_char]) -> c_int {
-    sys!(
-        UI_FS_GETFILELIST as isize,
-        path.as_ptr() as isize,
-        extension.as_ptr() as isize,
-        listbuf.as_mut_ptr() as isize,
-        listbuf.len() as c_int as isize
-    ) as c_int
+    imports().FS_GetFileList(path, extension, listbuf).or_raise()
 }
 
 pub fn trap_FS_Seek(f: fileHandle_t, offset: c_long, origin: c_int) -> c_int {
-    sys!(UI_FS_SEEK as isize, f as isize, offset as isize, origin as isize) as c_int
+    imports().FS_Seek(f, offset, origin).or_raise()
 }
 
 pub fn trap_R_RegisterModel(name: &CStr) -> qhandle_t {
-    sys!(UI_R_REGISTERMODEL as isize, name.as_ptr() as isize) as qhandle_t
+    imports().R_RegisterModel(name).or_raise()
 }
 
 pub fn trap_R_RegisterSkin(name: &CStr) -> qhandle_t {
-    sys!(UI_R_REGISTERSKIN as isize, name.as_ptr() as isize) as qhandle_t
+    imports().R_RegisterSkin(name).or_raise()
 }
 
 pub fn trap_R_RegisterFont(fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) {
-    sys!(UI_R_REGISTERFONT as isize, fontName.as_ptr() as isize, pointSize as isize, font as *mut fontInfo_t as isize);
+    imports().R_RegisterFont(fontName, pointSize, font).or_raise()
 }
 
 pub fn trap_R_RegisterShaderNoMip(name: &CStr) -> qhandle_t {
-    sys!(UI_R_REGISTERSHADERNOMIP as isize, name.as_ptr() as isize) as qhandle_t
+    imports().R_RegisterShaderNoMip(name).or_raise()
 }
 
 // also the display context's clearScene
 pub extern "C-unwind" fn trap_R_ClearScene() {
-    sys!(UI_R_CLEARSCENE as isize);
+    imports().R_ClearScene().or_raise()
 }
 
 pub fn trap_R_AddRefEntityToScene(re: &refEntity_t) {
-    sys!(UI_R_ADDREFENTITYTOSCENE as isize, re as *const refEntity_t as isize);
+    imports().R_AddRefEntityToScene(re).or_raise()
 }
 
 pub fn trap_R_AddPolyToScene(hShader: qhandle_t, verts: &[polyVert_t]) {
-    sys!(UI_R_ADDPOLYTOSCENE as isize, hShader as isize, verts.len() as c_int as isize, verts.as_ptr() as isize);
+    imports().R_AddPolyToScene(hShader, verts).or_raise()
 }
 
 pub fn trap_R_AddLightToScene(org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) {
-    sys!(
-        UI_R_ADDLIGHTTOSCENE as isize,
-        org.as_ptr() as isize,
-        PASSFLOAT(intensity) as isize,
-        PASSFLOAT(r) as isize,
-        PASSFLOAT(g) as isize,
-        PASSFLOAT(b) as isize
-    );
+    imports().R_AddLightToScene(org, intensity, r, g, b).or_raise()
 }
 
 pub fn trap_R_RenderScene(fd: &refdef_t) {
-    sys!(UI_R_RENDERSCENE as isize, fd as *const refdef_t as isize);
+    imports().R_RenderScene(fd).or_raise()
 }
 
 /// None: white (NULL in the C)
 pub fn trap_R_SetColor(rgba: Option<&vec4_t>) {
-    let rgba = rgba.map_or(null(), |c| c.as_ptr());
-    sys!(UI_R_SETCOLOR as isize, rgba as isize);
+    imports().R_SetColor(rgba).or_raise()
 }
 
 // also the display context's drawStretchPic
@@ -301,26 +219,15 @@ pub extern "C-unwind" fn trap_R_DrawStretchPic(
     t2: f32,
     hShader: qhandle_t,
 ) {
-    sys!(
-        UI_R_DRAWSTRETCHPIC as isize,
-        PASSFLOAT(x) as isize,
-        PASSFLOAT(y) as isize,
-        PASSFLOAT(w) as isize,
-        PASSFLOAT(h) as isize,
-        PASSFLOAT(s1) as isize,
-        PASSFLOAT(t1) as isize,
-        PASSFLOAT(s2) as isize,
-        PASSFLOAT(t2) as isize,
-        hShader as isize
-    );
+    imports().R_DrawStretchPic(x, y, w, h, s1, t1, s2, t2, hShader).or_raise()
 }
 
 pub fn trap_R_ModelBounds(model: clipHandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) {
-    sys!(UI_R_MODELBOUNDS as isize, model as isize, mins.as_mut_ptr() as isize, maxs.as_mut_ptr() as isize);
+    imports().R_ModelBounds(model, mins, maxs).or_raise()
 }
 
 pub fn trap_UpdateScreen() {
-    sys!(UI_UPDATESCREEN as isize);
+    imports().UpdateScreen().or_raise()
 }
 
 pub fn trap_CM_LerpTag(
@@ -331,219 +238,190 @@ pub fn trap_CM_LerpTag(
     frac: f32,
     tagName: &CStr,
 ) -> c_int {
-    sys!(
-        UI_CM_LERPTAG as isize,
-        tag as *mut orientation_t as isize,
-        mod_ as isize,
-        startFrame as isize,
-        endFrame as isize,
-        PASSFLOAT(frac) as isize,
-        tagName.as_ptr() as isize
-    ) as c_int
+    imports().CM_LerpTag(tag, mod_, startFrame, endFrame, frac, tagName).or_raise()
 }
 
 // also the display context's startLocalSound
 pub extern "C-unwind" fn trap_S_StartLocalSound(sfx: sfxHandle_t, channelNum: c_int) {
-    sys!(UI_S_STARTLOCALSOUND as isize, sfx as isize, channelNum as isize);
+    imports().S_StartLocalSound(sfx, channelNum).or_raise()
 }
 
 pub fn trap_S_RegisterSound(sample: &CStr, compressed: bool) -> sfxHandle_t {
-    sys!(UI_S_REGISTERSOUND as isize, sample.as_ptr() as isize, compressed as isize) as sfxHandle_t
+    imports().S_RegisterSound(sample, compressed).or_raise()
 }
 
 pub fn trap_Key_KeynumToStringBuf(keynum: c_int, buf: &mut [c_char]) {
-    sys!(UI_KEY_KEYNUMTOSTRINGBUF as isize, keynum as isize, buf.as_mut_ptr() as isize, buf.len() as c_int as isize);
+    imports().Key_KeynumToStringBuf(keynum, buf).or_raise()
 }
 
 pub fn trap_Key_GetBindingBuf(keynum: c_int, buf: &mut [c_char]) {
-    sys!(UI_KEY_GETBINDINGBUF as isize, keynum as isize, buf.as_mut_ptr() as isize, buf.len() as c_int as isize);
+    imports().Key_GetBindingBuf(keynum, buf).or_raise()
 }
 
 pub fn trap_Key_SetBinding(keynum: c_int, binding: &CStr) {
-    sys!(UI_KEY_SETBINDING as isize, keynum as isize, binding.as_ptr() as isize);
+    imports().Key_SetBinding(keynum, binding).or_raise()
 }
 
 pub fn trap_Key_IsDown(keynum: c_int) -> bool {
-    sys!(UI_KEY_ISDOWN as isize, keynum as isize) as qboolean != 0
+    imports().Key_IsDown(keynum).or_raise()
 }
 
 pub fn trap_Key_GetOverstrikeMode() -> bool {
-    sys!(UI_KEY_GETOVERSTRIKEMODE as isize) as qboolean != 0
+    imports().Key_GetOverstrikeMode().or_raise()
 }
 
 pub fn trap_Key_SetOverstrikeMode(state: bool) {
-    sys!(UI_KEY_SETOVERSTRIKEMODE as isize, state as isize);
+    imports().Key_SetOverstrikeMode(state).or_raise()
 }
 
 pub fn trap_Key_ClearStates() {
-    sys!(UI_KEY_CLEARSTATES as isize);
+    imports().Key_ClearStates().or_raise()
 }
 
 pub fn trap_Key_GetCatcher() -> c_int {
-    sys!(UI_KEY_GETCATCHER as isize) as c_int
+    imports().Key_GetCatcher().or_raise()
 }
 
 pub fn trap_Key_SetCatcher(catcher: c_int) {
-    sys!(UI_KEY_SETCATCHER as isize, catcher as isize);
+    imports().Key_SetCatcher(catcher).or_raise()
 }
 
 pub fn trap_GetClipboardData(buf: &mut [c_char]) {
-    sys!(UI_GETCLIPBOARDDATA as isize, buf.as_mut_ptr() as isize, buf.len() as c_int as isize);
+    imports().GetClipboardData(buf).or_raise()
 }
 
 pub fn trap_GetClientState(state: &mut uiClientState_t) {
-    sys!(UI_GETCLIENTSTATE as isize, state as *mut uiClientState_t as isize);
+    imports().GetClientState(state).or_raise()
 }
 
 pub fn trap_GetGlconfig(glconfig: &mut glconfig_t) {
-    sys!(UI_GETGLCONFIG as isize, glconfig as *mut glconfig_t as isize);
+    imports().GetGlconfig(glconfig).or_raise()
 }
 
 pub fn trap_GetConfigString(index: c_int, buff: &mut [c_char]) -> c_int {
-    sys!(UI_GETCONFIGSTRING as isize, index as isize, buff.as_mut_ptr() as isize, buff.len() as c_int as isize) as c_int
+    imports().GetConfigString(index, buff).or_raise()
 }
 
 pub fn trap_LAN_GetServerCount(source: c_int) -> c_int {
-    sys!(UI_LAN_GETSERVERCOUNT as isize, source as isize) as c_int
+    imports().LAN_GetServerCount(source).or_raise()
 }
 
 pub fn trap_LAN_GetServerAddressString(source: c_int, n: c_int, buf: &mut [c_char]) {
-    sys!(
-        UI_LAN_GETSERVERADDRESSSTRING as isize,
-        source as isize,
-        n as isize,
-        buf.as_mut_ptr() as isize,
-        buf.len() as c_int as isize
-    );
+    imports().LAN_GetServerAddressString(source, n, buf).or_raise()
 }
 
 pub fn trap_LAN_GetServerInfo(source: c_int, n: c_int, buf: &mut [c_char]) {
-    sys!(
-        UI_LAN_GETSERVERINFO as isize,
-        source as isize,
-        n as isize,
-        buf.as_mut_ptr() as isize,
-        buf.len() as c_int as isize
-    );
+    imports().LAN_GetServerInfo(source, n, buf).or_raise()
 }
 
 pub fn trap_LAN_GetServerPing(source: c_int, n: c_int) -> c_int {
-    sys!(UI_LAN_GETSERVERPING as isize, source as isize, n as isize) as c_int
+    imports().LAN_GetServerPing(source, n).or_raise()
 }
 
 pub fn trap_LAN_GetPingQueueCount() -> c_int {
-    sys!(UI_LAN_GETPINGQUEUECOUNT as isize) as c_int
+    imports().LAN_GetPingQueueCount().or_raise()
 }
 
 /// None, None: the C's (NULL, NULL, 0), which resets the status queries.
 pub fn trap_LAN_ServerStatus(serverAddress: Option<&CStr>, serverStatus: Option<&mut [c_char]>) -> c_int {
-    let (p, n) = serverStatus.map_or((null_mut(), 0), |b| (b.as_mut_ptr(), b.len() as c_int));
-    sys!(UI_LAN_SERVERSTATUS as isize, opt_str(serverAddress), p as isize, n as isize) as c_int
+    imports().LAN_ServerStatus(serverAddress, serverStatus).or_raise()
 }
 
 pub fn trap_LAN_SaveCachedServers() {
-    sys!(UI_LAN_SAVECACHEDSERVERS as isize);
+    imports().LAN_SaveCachedServers().or_raise()
 }
 
 pub fn trap_LAN_LoadCachedServers() {
-    sys!(UI_LAN_LOADCACHEDSERVERS as isize);
+    imports().LAN_LoadCachedServers().or_raise()
 }
 
 pub fn trap_LAN_ResetPings(n: c_int) {
-    sys!(UI_LAN_RESETPINGS as isize, n as isize);
+    imports().LAN_ResetPings(n).or_raise()
 }
 
 pub fn trap_LAN_ClearPing(n: c_int) {
-    sys!(UI_LAN_CLEARPING as isize, n as isize);
+    imports().LAN_ClearPing(n).or_raise()
 }
 
 pub fn trap_LAN_GetPing(n: c_int, buf: &mut [c_char], pingtime: &mut c_int) {
-    sys!(
-        UI_LAN_GETPING as isize,
-        n as isize,
-        buf.as_mut_ptr() as isize,
-        buf.len() as c_int as isize,
-        pingtime as *mut c_int as isize
-    );
+    imports().LAN_GetPing(n, buf, pingtime).or_raise()
 }
 
 pub fn trap_LAN_GetPingInfo(n: c_int, buf: &mut [c_char]) {
-    sys!(UI_LAN_GETPINGINFO as isize, n as isize, buf.as_mut_ptr() as isize, buf.len() as c_int as isize);
+    imports().LAN_GetPingInfo(n, buf).or_raise()
 }
 
 pub fn trap_LAN_MarkServerVisible(source: c_int, n: c_int, visible: bool) {
-    sys!(UI_LAN_MARKSERVERVISIBLE as isize, source as isize, n as isize, visible as isize);
+    imports().LAN_MarkServerVisible(source, n, visible).or_raise()
 }
 
 pub fn trap_LAN_ServerIsVisible(source: c_int, n: c_int) -> c_int {
-    sys!(UI_LAN_SERVERISVISIBLE as isize, source as isize, n as isize) as c_int
+    imports().LAN_ServerIsVisible(source, n).or_raise()
 }
 
 pub fn trap_LAN_UpdateVisiblePings(source: c_int) -> bool {
-    sys!(UI_LAN_UPDATEVISIBLEPINGS as isize, source as isize) as qboolean != 0
+    imports().LAN_UpdateVisiblePings(source).or_raise()
 }
 
 pub fn trap_LAN_AddServer(source: c_int, name: &CStr, addr: &CStr) -> c_int {
-    sys!(UI_LAN_ADDSERVER as isize, source as isize, name.as_ptr() as isize, addr.as_ptr() as isize) as c_int
+    imports().LAN_AddServer(source, name, addr).or_raise()
 }
 
 pub fn trap_LAN_RemoveServer(source: c_int, addr: &CStr) {
-    sys!(UI_LAN_REMOVESERVER as isize, source as isize, addr.as_ptr() as isize);
+    imports().LAN_RemoveServer(source, addr).or_raise()
 }
 
 pub fn trap_LAN_CompareServers(source: c_int, sortKey: c_int, sortDir: c_int, s1: c_int, s2: c_int) -> c_int {
-    sys!(UI_LAN_COMPARESERVERS as isize, source as isize, sortKey as isize, sortDir as isize, s1 as isize, s2 as isize)
-        as c_int
+    imports().LAN_CompareServers(source, sortKey, sortDir, s1, s2).or_raise()
 }
 
 pub fn trap_MemoryRemaining() -> c_int {
-    sys!(UI_MEMORY_REMAINING as isize) as c_int
+    imports().MemoryRemaining().or_raise()
 }
 
 pub fn trap_GetCDKey(buf: &mut [c_char]) {
-    sys!(UI_GET_CDKEY as isize, buf.as_mut_ptr() as isize, buf.len() as c_int as isize);
+    imports().GetCDKey(buf).or_raise()
 }
 
 pub fn trap_SetCDKey(buf: &CStr) {
-    sys!(UI_SET_CDKEY as isize, buf.as_ptr() as isize);
+    imports().SetCDKey(buf).or_raise()
 }
 
 pub fn trap_PC_AddGlobalDefine(define: &CStr) -> c_int {
-    sys!(UI_PC_ADD_GLOBAL_DEFINE as isize, define.as_ptr() as isize) as c_int
+    imports().PC_AddGlobalDefine(define).or_raise()
 }
 
 pub fn trap_PC_LoadSource(filename: &CStr) -> c_int {
-    sys!(UI_PC_LOAD_SOURCE as isize, filename.as_ptr() as isize) as c_int
+    imports().PC_LoadSource(filename).or_raise()
 }
 
 pub fn trap_PC_FreeSource(handle: c_int) -> c_int {
-    sys!(UI_PC_FREE_SOURCE as isize, handle as isize) as c_int
+    imports().PC_FreeSource(handle).or_raise()
 }
 
 // ui_shared (q3uishared) calls this one and trap_PC_SourceFileAndLine in
 // both q3ui-mp and q3cgame-mp: its call shapes fit both crates' wrappers
 pub fn trap_PC_ReadToken(handle: c_int, pc_token: &mut pc_token_t) -> c_int {
-    sys!(UI_PC_READ_TOKEN as isize, handle as isize, pc_token as *mut pc_token_t as isize) as c_int
+    imports().PC_ReadToken(handle, pc_token).or_raise()
 }
 
 /// # Safety
 /// filename has room for the engine's file name (MAX_QPATH chars).
-pub fn trap_PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: &mut c_int) -> c_int {
-    syscall!(UI_PC_SOURCE_FILE_AND_LINE as isize, handle as isize, filename as isize, line as *mut c_int as isize)
-        as c_int
+pub unsafe fn trap_PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: &mut c_int) -> c_int {
+    imports().PC_SourceFileAndLine(handle, filename, line).or_raise()
 }
 
 // also the display context's stopBackgroundTrack
 pub extern "C-unwind" fn trap_S_StopBackgroundTrack() {
-    sys!(UI_S_STOPBACKGROUNDTRACK as isize);
+    imports().S_StopBackgroundTrack().or_raise()
 }
 
 pub fn trap_S_StartBackgroundTrack(intro: &CStr, loop_: &CStr) {
-    sys!(UI_S_STARTBACKGROUNDTRACK as isize, intro.as_ptr() as isize, loop_.as_ptr() as isize);
+    imports().S_StartBackgroundTrack(intro, loop_).or_raise()
 }
 
 pub fn trap_RealTime(qtime: &mut qtime_t) -> c_int {
-    sys!(UI_REAL_TIME as isize, qtime as *mut qtime_t as isize) as c_int
+    imports().RealTime(qtime).or_raise()
 }
 
 pub fn trap_CIN_PlayCinematic(
@@ -554,49 +432,36 @@ pub fn trap_CIN_PlayCinematic(
     height: c_int,
     bits: c_int,
 ) -> c_int {
-    sys!(
-        UI_CIN_PLAYCINEMATIC as isize,
-        arg0.as_ptr() as isize,
-        xpos as isize,
-        ypos as isize,
-        width as isize,
-        height as isize,
-        bits as isize
-    ) as c_int
+    imports().CIN_PlayCinematic(arg0, xpos, ypos, width, height, bits).or_raise()
 }
 
 pub fn trap_CIN_StopCinematic(handle: c_int) -> e_status {
-    sys!(UI_CIN_STOPCINEMATIC as isize, handle as isize) as e_status
+    imports().CIN_StopCinematic(handle).or_raise()
 }
 
 pub fn trap_CIN_RunCinematic(handle: c_int) -> e_status {
-    sys!(UI_CIN_RUNCINEMATIC as isize, handle as isize) as e_status
+    imports().CIN_RunCinematic(handle).or_raise()
 }
 
 pub fn trap_CIN_DrawCinematic(handle: c_int) {
-    sys!(UI_CIN_DRAWCINEMATIC as isize, handle as isize);
+    imports().CIN_DrawCinematic(handle).or_raise()
 }
 
 pub fn trap_CIN_SetExtents(handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) {
-    sys!(UI_CIN_SETEXTENTS as isize, handle as isize, x as isize, y as isize, w as isize, h as isize);
+    imports().CIN_SetExtents(handle, x, y, w, h).or_raise()
 }
 
 pub fn trap_R_RemapShader(oldShader: &CStr, newShader: &CStr, timeOffset: &CStr) {
-    sys!(
-        UI_R_REMAP_SHADER as isize,
-        oldShader.as_ptr() as isize,
-        newShader.as_ptr() as isize,
-        timeOffset.as_ptr() as isize
-    );
+    imports().R_RemapShader(oldShader, newShader, timeOffset).or_raise()
 }
 
 /// chksum None: NULL in the C (no checksum to check)
 pub fn trap_VerifyCDKey(key: &CStr, chksum: Option<&CStr>) -> bool {
-    sys!(UI_VERIFY_CDKEY as isize, key.as_ptr() as isize, opt_str(chksum)) as qboolean != 0
+    imports().VerifyCDKey(key, chksum).or_raise()
 }
 
 pub fn trap_SetPbClStatus(status: c_int) {
-    sys!(UI_SET_PBCLSTATUS as isize, status as isize);
+    imports().SetPbClStatus(status).or_raise()
 }
 
 /// The display context's (ui_shared_h.rs) C-ABI callbacks that take

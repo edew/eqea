@@ -542,7 +542,7 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) -> ComResult<()> {
 
     // if the menu is going to cover the entire screen, we
     // don't need to render anything under it
-    if vm_call(client!().uivm, UI_IS_FULLSCREEN as c_int, &[])? == 0 {
+    if !crate::cl_ui::ui_is_fullscreen()? {
         match client!().cls.state {
             CA_CINEMATIC => {
                 SCR_DrawCinematic();
@@ -550,13 +550,13 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) -> ComResult<()> {
             CA_DISCONNECTED => {
                 // force menu up
                 S_StopAllSounds()?;
-                vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int])?;
+                crate::cl_ui::ui_set_active_menu(UIMENU_MAIN)?;
             }
             CA_CONNECTING | CA_CHALLENGING | CA_CONNECTED => {
                 // connecting clients will only show the connection dialog
                 // refresh to update the time
-                vm_call(client!().uivm, UI_REFRESH as c_int, &[client!().cls.realtime])?;
-                vm_call(client!().uivm, UI_DRAW_CONNECT_SCREEN as c_int, &[QFALSE])?;
+                crate::cl_ui::ui_refresh(client!().cls.realtime)?;
+                crate::cl_ui::ui_draw_connect_screen(false)?;
             }
             CA_LOADING | CA_PRIMED => {
                 // draw the game information screen and loading progress
@@ -565,8 +565,8 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) -> ComResult<()> {
                 // also draw the connection information, so it doesn't
                 // flash away too briefly on local or lan games
                 // refresh to update the time
-                vm_call(client!().uivm, UI_REFRESH as c_int, &[client!().cls.realtime])?;
-                vm_call(client!().uivm, UI_DRAW_CONNECT_SCREEN as c_int, &[QTRUE])?;
+                crate::cl_ui::ui_refresh(client!().cls.realtime)?;
+                crate::cl_ui::ui_draw_connect_screen(true)?;
             }
             CA_ACTIVE => {
                 CL_CGameRendering(stereoFrame)?;
@@ -580,7 +580,7 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) -> ComResult<()> {
 
     // the menu draws next
     if (client!().cls.keyCatchers & KEYCATCH_UI) != 0 && !client!().uivm.is_null() {
-        vm_call(client!().uivm, UI_REFRESH as c_int, &[client!().cls.realtime])?;
+        crate::cl_ui::ui_refresh(client!().cls.realtime)?;
     }
 
     // console draws next
