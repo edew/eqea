@@ -9,8 +9,6 @@
 //!   Sys_SendKeyEvents)
 //! - [`sdl_snd`]: sdl_snd.c (the sound ring through an SDL audio stream;
 //!   SNDDMA_*)
-//! - [`linux_qgl`]: code/unix/linux_qgl.c's role: QGL_Init accepts only
-//!   the Vulkan backend, rust/q3vk, which the renderer calls directly
 //!
 //! SDL is called through sdl3-sys (the raw bindings), linked against the
 //! system SDL3: each SDL call the C makes, in the same order. The safe sdl3
@@ -49,7 +47,6 @@ pub mod sys {
 
 pub(crate) mod engine;
 pub mod host;
-pub(crate) mod linux_qgl;
 pub(crate) mod sdl_glimp;
 pub(crate) mod sdl_input;
 pub(crate) mod sdl_snd;

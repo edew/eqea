@@ -1,4 +1,4 @@
-//! What the SDL layer and linux_qgl.c call in the rest of the engine: q3vk,
+//! What the SDL layer calls in the rest of the engine: q3vk,
 //! the platform layer and q3shared by Rust path; the renderer's globals,
 //! the client's and qcommon by name, with the C's signatures.
 

@@ -20,7 +20,6 @@ use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 use sdl3_sys::everything::*;
 
 use crate::engine::*;
-use crate::linux_qgl::{QGL_Init, QGL_Shutdown};
 use crate::sdl_input::IN_Shutdown;
 
 /// `sizeof` of an array, without a reference to the static it is in
@@ -34,30 +33,17 @@ const WINDOW_TITLE: &std::ffi::CStr = c"Quake III: Arena";
 #[repr(C)]
 enum rserr_t {
     RSERR_OK,
-    #[allow(dead_code)]
-    RSERR_INVALID_FULLSCREEN,
     RSERR_INVALID_MODE,
-    #[allow(dead_code)]
-    RSERR_UNKNOWN,
 }
 use rserr_t::*;
 
-/// unix_glw.h's `glwstate_t`
-#[repr(C)]
-pub struct glwstate_t {
-    pub OpenGLLib: *mut c_void, // instance of OpenGL library
-}
-
-/// The platform's window and GL-layer state: unix_glw.h's glw_state, the
-/// SDL window and whether q3vk is up
+/// The platform's window state: the SDL window and whether q3vk is up
 pub struct Window {
-    pub glw_state: glwstate_t,
     pub sdl_window: *mut SDL_Window,
     pub vk_up: c_int,
 }
 
-pub static WINDOW: Global<Window> =
-    Global::new(Window { glw_state: glwstate_t { OpenGLLib: null_mut() }, sdl_window: null_mut(), vk_up: 0 });
+pub static WINDOW: Global<Window> = Global::new(Window { sdl_window: null_mut(), vk_up: 0 });
 
 /// WINDOW as a place: the GL layer is reached from the renderer, q3vk's
 /// callbacks and the input code, so no reference to it is held
@@ -176,28 +162,17 @@ unsafe fn GLW_StartDriverAndSetMode(mode: c_int, mut fullscreen: c_int) -> c_int
         fullscreen = qfalse;
     }
 
-    let err = GLW_SetMode(mode, fullscreen);
-    match err {
-        RSERR_INVALID_FULLSCREEN => {
-            ri_printf!(PRINT_ALL, c"...WARNING: fullscreen unavailable in this mode\n".as_ptr());
-            return qfalse;
-        }
-        RSERR_INVALID_MODE => {
-            ri_printf!(PRINT_ALL, c"...WARNING: could not set the given mode (%d)\n".as_ptr(), mode);
-            return qfalse;
-        }
-        _ => {}
+    if GLW_SetMode(mode, fullscreen) == RSERR_INVALID_MODE {
+        ri_printf!(PRINT_ALL, c"...WARNING: could not set the given mode (%d)\n".as_ptr(), mode);
+        return qfalse;
     }
     qtrue
 }
 
 unsafe fn GLW_LoadOpenGL(name: *const c_char) -> c_int {
+    // linux_qgl.c's QGL_Init loaded the GL library here: the Vulkan
+    // backend is in the executable, and its device comes with the window
     ri_printf!(PRINT_ALL, c"...loading %s: ".as_ptr(), name);
-    if QGL_Init(name) == 0 {
-        ri_printf!(PRINT_ALL, c"failed\n".as_ptr());
-        QGL_Shutdown();
-        return qfalse;
-    }
     let fullscreen = r_fullscreen.get().integer();
     if GLW_StartDriverAndSetMode(r_mode.get().integer(), fullscreen) == 0
         && (r_mode.get().integer() == 3 || GLW_StartDriverAndSetMode(3, fullscreen) == 0)
@@ -222,16 +197,9 @@ fn renderer_string() -> std::ffi::CString {
     std::ffi::CString::new(format!("q3vk Vulkan on {name}")).unwrap()
 }
 
-/// Whether `name` is in the extension string, ignoring ASCII case (what
-/// linux_glimp.c's Q_stristr checked)
-fn has_ext(ext: &[u8], name: &str) -> bool {
-    ext.windows(name.len()).any(|w| w.eq_ignore_ascii_case(name.as_bytes()))
-}
-
-/// GLW_InitExtensions: the extensions linux_glimp.c used, chosen the same way.
+/// GLW_InitExtensions: the extensions linux_glimp.c used, chosen the same
+/// way. All three are in EXTENSIONS, so none is "not found".
 pub unsafe fn GLW_InitExtensions() {
-    let ext = std::ffi::CStr::from_ptr(addr_of!(glConfig!().extensions_string) as *const c_char).to_bytes();
-
     if r_allowExtensions.get().integer() == 0 {
         ri_printf!(PRINT_ALL, c"*** IGNORING OPENGL EXTENSIONS ***\n".as_ptr());
         return;
@@ -241,46 +209,29 @@ pub unsafe fn GLW_InitExtensions() {
 
     // GL_S3_s3tc
     glConfig!().textureCompression = TC_NONE;
-    if has_ext(ext, "GL_S3_s3tc") {
-        if r_ext_compressed_textures.get().value() != 0.0 {
-            glConfig!().textureCompression = TC_S3TC;
-            ri_printf!(PRINT_ALL, c"...using GL_S3_s3tc\n".as_ptr());
-        } else {
-            ri_printf!(PRINT_ALL, c"...ignoring GL_S3_s3tc\n".as_ptr());
-        }
+    if r_ext_compressed_textures.get().value() != 0.0 {
+        glConfig!().textureCompression = TC_S3TC;
+        ri_printf!(PRINT_ALL, c"...using GL_S3_s3tc\n".as_ptr());
     } else {
-        ri_printf!(PRINT_ALL, c"...GL_S3_s3tc not found\n".as_ptr());
+        ri_printf!(PRINT_ALL, c"...ignoring GL_S3_s3tc\n".as_ptr());
     }
 
     // GL_EXT_texture_env_add
     glConfig!().textureEnvAddAvailable = qfalse as _;
-    if has_ext(ext, "EXT_texture_env_add") {
-        if r_ext_texture_env_add.get().integer() != 0 {
-            glConfig!().textureEnvAddAvailable = qtrue as _;
-            ri_printf!(PRINT_ALL, c"...using GL_EXT_texture_env_add\n".as_ptr());
-        } else {
-            ri_printf!(PRINT_ALL, c"...ignoring GL_EXT_texture_env_add\n".as_ptr());
-        }
+    if r_ext_texture_env_add.get().integer() != 0 {
+        glConfig!().textureEnvAddAvailable = qtrue as _;
+        ri_printf!(PRINT_ALL, c"...using GL_EXT_texture_env_add\n".as_ptr());
     } else {
-        ri_printf!(PRINT_ALL, c"...GL_EXT_texture_env_add not found\n".as_ptr());
+        ri_printf!(PRINT_ALL, c"...ignoring GL_EXT_texture_env_add\n".as_ptr());
     }
 
-    // GL_ARB_multitexture: the cvars and the texture units decide; the
-    // renderer multitextures when glConfig!().maxActiveTextures says it has
-    // two units
-    if has_ext(ext, "GL_ARB_multitexture") {
-        if r_ext_multitexture.get().value() != 0.0 {
-            glConfig!().maxActiveTextures = q3vk::TEXTURE_UNITS;
-            if glConfig!().maxActiveTextures > 1 {
-                ri_printf!(PRINT_ALL, c"...using GL_ARB_multitexture\n".as_ptr());
-            } else {
-                ri_printf!(PRINT_ALL, c"...not using GL_ARB_multitexture, < 2 texture units\n".as_ptr());
-            }
-        } else {
-            ri_printf!(PRINT_ALL, c"...ignoring GL_ARB_multitexture\n".as_ptr());
-        }
+    // GL_ARB_multitexture: the renderer multitextures when
+    // glConfig!().maxActiveTextures says it has q3vk's two units
+    if r_ext_multitexture.get().value() != 0.0 {
+        glConfig!().maxActiveTextures = q3vk::TEXTURE_UNITS;
+        ri_printf!(PRINT_ALL, c"...using GL_ARB_multitexture\n".as_ptr());
     } else {
-        ri_printf!(PRINT_ALL, c"...GL_ARB_multitexture not found\n".as_ptr());
+        ri_printf!(PRINT_ALL, c"...ignoring GL_ARB_multitexture\n".as_ptr());
     }
 }
 
@@ -382,7 +333,6 @@ pub unsafe extern "C-unwind" fn GLimp_Shutdown() {
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
     }
     libc::memset(addr_of_mut!(glConfig!()) as *mut c_void, 0, std::mem::size_of::<glconfig_t>());
-    QGL_Shutdown();
 }
 
 /// GLimp_EndFrame
