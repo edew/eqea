@@ -110,7 +110,6 @@ pub const TC_NONE: textureCompression_t = 0;
 pub const TC_S3TC: textureCompression_t = 1;
 pub type textureCompression_t = ::core::ffi::c_uint;
 pub const GLDRV_ICD: glDriverType_t = 0;
-pub const GLDRV_STANDALONE: glDriverType_t = 1;
 pub const GLDRV_VOODOO: glDriverType_t = 2;
 pub type glDriverType_t = ::core::ffi::c_uint;
 pub const GLHW_GENERIC: glHardwareType_t = 0;

@@ -212,7 +212,6 @@ pub(crate) unsafe fn SV_UpdateServerCommandsToClient(client: &mut client_t, msg:
         )?;
         i = i.wrapping_add(1);
     }
-    client.reliableSent = client.reliableSequence;
     Ok(())
 }
 

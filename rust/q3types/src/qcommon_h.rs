@@ -29,12 +29,6 @@ pub const MAX_FILE_HANDLES: i32 = 64;
 pub const BASEGAME: &[u8; 7] = b"baseq3\0";
 pub const MAX_EDIT_LINE: i32 = 256;
 pub const CPUID_GENERIC: i32 = 0;
-pub const CPUID_AXP: i32 = 16;
-pub const CPUID_INTEL_UNSUPPORTED: i32 = 32;
-pub const CPUID_INTEL_PENTIUM: i32 = 33;
-pub const CPUID_INTEL_MMX: i32 = 34;
-pub const CPUID_INTEL_KATMAI: i32 = 35;
-pub const CPUID_AMD_3DNOW: i32 = 48;
 pub const MAXPRINTMSG: i32 = 4096;
 pub const HMAX: i32 = 256;
 pub const SV_ENCODE_START: i32 = 4;
@@ -133,7 +127,6 @@ pub const clc_moveNoDelta: clc_ops_e = 3;
 pub const clc_clientCommand: clc_ops_e = 4;
 pub const clc_EOF: clc_ops_e = 5;
 pub type clc_ops_e = ::core::ffi::c_uint;
-pub type vm_t = vm_s;
 pub const VMI_NATIVE: vmInterpret_t = 0;
 pub const VMI_BYTECODE: vmInterpret_t = 1;
 pub const VMI_COMPILED: vmInterpret_t = 2;
@@ -205,65 +198,6 @@ pub struct sysEvent_t {
     pub evPtr: *mut ::core::ffi::c_void,
 }
 impl Default for sysEvent_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct nodetype {
-    pub left: *mut nodetype,
-    pub right: *mut nodetype,
-    pub parent: *mut nodetype,
-    pub next: *mut nodetype,
-    pub prev: *mut nodetype,
-    pub head: *mut *mut nodetype,
-    pub weight: ::core::ffi::c_int,
-    pub symbol: ::core::ffi::c_int,
-}
-impl Default for nodetype {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type node_t = nodetype;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct huff_t {
-    pub blocNode: ::core::ffi::c_int,
-    pub blocPtrs: ::core::ffi::c_int,
-    pub tree: *mut node_t,
-    pub lhead: *mut node_t,
-    pub ltail: *mut node_t,
-    pub loc: [*mut node_t; 257usize],
-    pub freelist: *mut *mut node_t,
-    pub nodeList: [node_t; 768usize],
-    pub nodePtrs: [*mut node_t; 768usize],
-}
-impl Default for huff_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct huffman_t {
-    pub compressor: huff_t,
-    pub decompressor: huff_t,
-}
-impl Default for huffman_t {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {

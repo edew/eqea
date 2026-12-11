@@ -9,14 +9,10 @@ pub const RETRANSMIT_TIMEOUT: i32 = 3000;
 pub const MAX_PARSE_ENTITIES: i32 = 2048;
 pub const PAINTBUFFER_SIZE: i32 = 4096;
 pub const SND_CHUNK_SIZE: i32 = 1024;
-pub const SND_CHUNK_SIZE_FLOAT: i32 = 512;
-pub const SND_CHUNK_SIZE_BYTE: i32 = 2048;
 pub const START_SAMPLE_IMMEDIATE: i32 = 2147483647;
 pub const WAV_FORMAT_PCM: i32 = 1;
 pub const MAX_CHANNELS: i32 = 96;
 pub const MAX_RAW_SAMPLES: i32 = 16384;
-pub const SENTINEL_MULAW_ZERO_RUN: i32 = 127;
-pub const SENTINEL_MULAW_FOUR_BIT_RUN: i32 = 126;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct qkey_t {
@@ -125,7 +121,6 @@ pub struct clientConnection_t {
     pub download: fileHandle_t,
     pub downloadTempName: [::core::ffi::c_char; 4096usize],
     pub downloadName: [::core::ffi::c_char; 4096usize],
-    pub downloadNumber: ::core::ffi::c_int,
     pub downloadBlock: ::core::ffi::c_int,
     pub downloadCount: ::core::ffi::c_int,
     pub downloadSize: ::core::ffi::c_int,
@@ -206,7 +201,6 @@ pub struct serverAddress_t {
 pub struct clientStatic_t {
     pub state: connstate_t,
     pub keyCatchers: ::core::ffi::c_int,
-    pub cddialog: qboolean,
     pub servername: [::core::ffi::c_char; 4096usize],
     pub rendererStarted: qboolean,
     pub soundStarted: qboolean,
@@ -271,13 +265,6 @@ pub struct portable_samplepair_t {
     pub left: ::core::ffi::c_int,
     pub right: ::core::ffi::c_int,
 }
-#[repr(C)]
-#[derive(Debug, Default, Copy, Clone)]
-pub struct adpcm_state {
-    pub sample: ::core::ffi::c_short,
-    pub index: ::core::ffi::c_char,
-}
-pub type adpcm_state_t = adpcm_state;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct dma_t {

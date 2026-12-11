@@ -5,13 +5,7 @@ use crate::*;
 
 pub const Q3_VERSION: &[u8; 9] = b"Q3 1.32b\0";
 pub const MAX_TEAMNAME: i32 = 32;
-pub const id386: i32 = 0;
-pub const idppc: i32 = 0;
-pub const idppc_altivec: i32 = 0;
-pub const CPUSTRING: &[u8; 13] = b"linux-x86_64\0";
 pub const PATH_SEP: u8 = 47u8;
-pub const MAX_QINT: i32 = 2147483647;
-pub const MIN_QINT: i32 = -2147483648;
 pub const PITCH: i32 = 0;
 pub const YAW: i32 = 1;
 pub const ROLL: i32 = 2;
@@ -77,7 +71,6 @@ pub const S_COLOR_BLUE: &[u8; 3] = b"^4\0";
 pub const S_COLOR_CYAN: &[u8; 3] = b"^5\0";
 pub const S_COLOR_MAGENTA: &[u8; 3] = b"^6\0";
 pub const S_COLOR_WHITE: &[u8; 3] = b"^7\0";
-pub const nanmask: i32 = 2139095040;
 pub const MAX_TOKENLENGTH: i32 = 1024;
 pub const TT_STRING: i32 = 1;
 pub const TT_LITERAL: i32 = 2;
@@ -196,7 +189,6 @@ pub const ERR_FATAL: errorParm_t = 0;
 pub const ERR_DROP: errorParm_t = 1;
 pub const ERR_SERVERDISCONNECT: errorParm_t = 2;
 pub const ERR_DISCONNECT: errorParm_t = 3;
-pub const ERR_NEED_CD: errorParm_t = 4;
 pub type errorParm_t = ::core::ffi::c_uint;
 pub const h_high: ha_pref = 0;
 pub const h_low: ha_pref = 1;
@@ -206,10 +198,6 @@ pub type vec_t = f32;
 pub type vec2_t = [vec_t; 2usize];
 pub type vec3_t = [vec_t; 3usize];
 pub type vec4_t = [vec_t; 4usize];
-pub type vec5_t = [vec_t; 5usize];
-pub type fixed4_t = ::core::ffi::c_int;
-pub type fixed8_t = ::core::ffi::c_int;
-pub type fixed16_t = ::core::ffi::c_int;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct pc_token_s {
@@ -238,18 +226,6 @@ pub const FS_SEEK_CUR: fsOrigin_t = 0;
 pub const FS_SEEK_END: fsOrigin_t = 1;
 pub const FS_SEEK_SET: fsOrigin_t = 2;
 pub type fsOrigin_t = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Default, Copy, Clone)]
-pub struct qint64 {
-    pub b0: byte,
-    pub b1: byte,
-    pub b2: byte,
-    pub b3: byte,
-    pub b4: byte,
-    pub b5: byte,
-    pub b6: byte,
-    pub b7: byte,
-}
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct cvar_s {
@@ -552,10 +528,7 @@ pub type qtime_t = qtime_s;
 pub const FMV_IDLE: e_status = 0;
 pub const FMV_PLAY: e_status = 1;
 pub const FMV_EOF: e_status = 2;
-pub const FMV_ID_BLT: e_status = 3;
-pub const FMV_ID_IDLE: e_status = 4;
 pub const FMV_LOOPED: e_status = 5;
-pub const FMV_ID_WAIT: e_status = 6;
 pub type e_status = ::core::ffi::c_uint;
 pub const FLAG_ATBASE: _flag_status = 0;
 pub const FLAG_TAKEN: _flag_status = 1;

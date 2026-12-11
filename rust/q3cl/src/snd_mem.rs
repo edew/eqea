@@ -261,7 +261,6 @@ pub unsafe fn S_LoadSound(snd: &mut Sound, sfx: usize) -> ComResult<c_int> {
 
     // 16-bit always (S_RegisterSound clears `compressed`: see the module doc)
     let src = file.get(info.dataofs as usize..).unwrap_or_default();
-    snd.s_knownSfx[sfx].soundCompressionMethod = 0;
     snd.s_knownSfx[sfx].soundLength = info.samples;
     snd.s_knownSfx[sfx].soundData = Idx::NONE;
     ResampleSfx(snd, sfx, info.rate, info.width, src)?;

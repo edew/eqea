@@ -146,7 +146,6 @@ pub struct sndBuffer {
     /// the sound's next chunk
     pub next: q3shared::index::Idx,
     pub size: ::std::ffi::c_int,
-    pub adpcm: adpcm_state_t,
 }
 
 #[repr(C)]
@@ -156,8 +155,6 @@ pub struct sfx_t {
     pub soundData: q3shared::index::Idx,
     pub defaultSound: qboolean,
     pub inMemory: qboolean,
-    pub soundCompressed: qboolean,
-    pub soundCompressionMethod: ::std::ffi::c_int,
     pub soundLength: ::std::ffi::c_int,
     pub soundName: [::std::ffi::c_char; 64usize],
     pub lastTimeUsed: ::std::ffi::c_int,

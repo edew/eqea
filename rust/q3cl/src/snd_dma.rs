@@ -433,7 +433,6 @@ unsafe fn register_sound(snd: &mut Sound, name: *const c_char, _compressed: c_in
     }
 
     snd.s_knownSfx[sfx].inMemory = 0;
-    snd.s_knownSfx[sfx].soundCompressed = QFALSE as qboolean;
 
     S_memoryLoad(snd, sfx)?;
 
@@ -1402,7 +1401,6 @@ pub unsafe fn S_SoundList_f() -> ComResult<()> {
 }
 
 unsafe fn sound_list_f(snd: &mut Sound) {
-    let types: [*const c_char; 4] = [c!("16bit"), c!("adpcm"), c!("daub4"), c!("mulaw")];
     let mem: [*const c_char; 2] = [c!("paged out"), c!("resident ")];
 
     let mut total: c_int = 0;
@@ -1413,7 +1411,7 @@ unsafe fn sound_list_f(snd: &mut Sound) {
         com_printf!(
             c!("%6i[%s] : %s[%s]\n"),
             size,
-            types[sfx.soundCompressionMethod as usize],
+            c!("16bit"), // every sound: none is compressed
             sfx.soundName.as_ptr(),
             mem[sfx.inMemory as usize],
         );

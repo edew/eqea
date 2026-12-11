@@ -119,12 +119,6 @@ pub unsafe fn SV_ExpandNewlines(mut in_: *const c_char) -> [c_char; 1024] {
 /// not have future snapshot_t executed before it is executed
 pub(crate) unsafe fn SV_AddServerCommand(cl: usize, cmd: *const c_char) -> ComResult<()> {
     let client = &mut state().svs.clients[cl];
-    // this is very ugly but it's also a waste to for instance send multiple config string updates
-    // for the same config string index in one snapshot
-    //	if ( SV_ReplacePendingServerCommands( client, cmd ) ) {
-    //		return Ok(());
-    //	}
-
     client.reliableSequence = client.reliableSequence.wrapping_add(1);
     // if we would be losing an old command that hasn't been acknowledged,
     // we must drop the connection

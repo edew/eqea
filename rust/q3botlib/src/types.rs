@@ -23,8 +23,6 @@ pub const SCFL_NOWARNINGS: i32 = 2;
 pub const SCFL_NOSTRINGWHITESPACES: i32 = 4;
 pub const SCFL_NOSTRINGESCAPECHARS: i32 = 8;
 pub const SCFL_PRIMITIVE: i32 = 16;
-pub const SCFL_NOBINARYNUMBERS: i32 = 32;
-pub const SCFL_NONUMBERVALUES: i32 = 64;
 pub const TT_DECIMAL: i32 = 8;
 pub const TT_HEX: i32 = 256;
 pub const TT_OCTAL: i32 = 512;
@@ -86,14 +84,12 @@ pub const P_BACKSLASH: i32 = 50;
 pub const P_PRECOMP: i32 = 51;
 pub const P_DOLLAR: i32 = 52;
 pub const MAX_PATH: i32 = 64;
-pub const PATHSEPERATOR_STR: &[u8; 2] = b"/\0";
 pub const PATHSEPERATOR_CHAR: u8 = 47u8;
 pub const DEFINE_FIXED: i32 = 1;
 pub const BUILTIN_LINE: i32 = 1;
 pub const BUILTIN_FILE: i32 = 2;
 pub const BUILTIN_DATE: i32 = 3;
 pub const BUILTIN_TIME: i32 = 4;
-pub const BUILTIN_STDC: i32 = 5;
 pub const INDENT_IF: i32 = 1;
 pub const INDENT_ELSE: i32 = 2;
 pub const INDENT_ELIF: i32 = 4;
@@ -108,7 +104,6 @@ pub const FT_TYPE: i32 = 255;
 pub const FT_ARRAY: i32 = 256;
 pub const FT_BOUNDED: i32 = 512;
 pub const FT_UNSIGNED: i32 = 1024;
-pub const CS_SCORES: i32 = 32;
 pub const CS_MODELS: i32 = 96;
 pub const CS_SOUNDS: i32 = 352;
 pub const CACHETYPE_PORTAL: i32 = 0;
@@ -422,30 +417,6 @@ impl Default for libvar_s {
     }
 }
 pub type libvar_t = libvar_s;
-pub type crc_t = ::std::ffi::c_ushort;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct aas_stringindex_s {
-    pub numindexes: ::std::ffi::c_int,
-    pub index: *mut *mut ::std::ffi::c_char,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of aas_stringindex_s"][::std::mem::size_of::<aas_stringindex_s>() - 16usize];
-    ["Alignment of aas_stringindex_s"][::std::mem::align_of::<aas_stringindex_s>() - 8usize];
-    ["Offset of field: aas_stringindex_s::numindexes"][::std::mem::offset_of!(aas_stringindex_s, numindexes) - 0usize];
-    ["Offset of field: aas_stringindex_s::index"][::std::mem::offset_of!(aas_stringindex_s, index) - 8usize];
-};
-impl Default for aas_stringindex_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type aas_stringindex_t = aas_stringindex_s;
 /// An entity's link into an area: in the area's list of entities and the
 /// entity's list of areas. The links are indices in AasWorld::linkheap.
 #[derive(Copy, Clone)]
@@ -456,28 +427,6 @@ pub struct aas_link_t {
     pub prev_ent: q3shared::index::Idx,
     pub next_area: q3shared::index::Idx,
 }
-#[repr(C)]
-#[derive(Default, Copy, Clone)]
-pub struct bsp_entdata_s {
-    pub origin: vec3_t,
-    pub angles: vec3_t,
-    pub absmins: vec3_t,
-    pub absmaxs: vec3_t,
-    pub solid: ::std::ffi::c_int,
-    pub modelnum: ::std::ffi::c_int,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of bsp_entdata_s"][::std::mem::size_of::<bsp_entdata_s>() - 56usize];
-    ["Alignment of bsp_entdata_s"][::std::mem::align_of::<bsp_entdata_s>() - 4usize];
-    ["Offset of field: bsp_entdata_s::origin"][::std::mem::offset_of!(bsp_entdata_s, origin) - 0usize];
-    ["Offset of field: bsp_entdata_s::angles"][::std::mem::offset_of!(bsp_entdata_s, angles) - 12usize];
-    ["Offset of field: bsp_entdata_s::absmins"][::std::mem::offset_of!(bsp_entdata_s, absmins) - 24usize];
-    ["Offset of field: bsp_entdata_s::absmaxs"][::std::mem::offset_of!(bsp_entdata_s, absmaxs) - 36usize];
-    ["Offset of field: bsp_entdata_s::solid"][::std::mem::offset_of!(bsp_entdata_s, solid) - 48usize];
-    ["Offset of field: bsp_entdata_s::modelnum"][::std::mem::offset_of!(bsp_entdata_s, modelnum) - 52usize];
-};
-pub type bsp_entdata_t = bsp_entdata_s;
 #[derive(Copy, Clone)]
 pub struct aas_entity_t {
     pub i: aas_entityinfo_t,
@@ -605,43 +554,9 @@ impl Default for weightconfig_s {
     }
 }
 pub type weightconfig_t = weightconfig_s;
-#[repr(C)]
-#[derive(Default, Copy, Clone)]
-pub struct botlib_globals_s {
-    pub botlibsetup: ::std::ffi::c_int,
-    pub maxentities: ::std::ffi::c_int,
-    pub maxclients: ::std::ffi::c_int,
-    pub time: f32,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of botlib_globals_s"][::std::mem::size_of::<botlib_globals_s>() - 16usize];
-    ["Alignment of botlib_globals_s"][::std::mem::align_of::<botlib_globals_s>() - 4usize];
-    ["Offset of field: botlib_globals_s::botlibsetup"][::std::mem::offset_of!(botlib_globals_s, botlibsetup) - 0usize];
-    ["Offset of field: botlib_globals_s::maxentities"][::std::mem::offset_of!(botlib_globals_s, maxentities) - 4usize];
-    ["Offset of field: botlib_globals_s::maxclients"][::std::mem::offset_of!(botlib_globals_s, maxclients) - 8usize];
-    ["Offset of field: botlib_globals_s::time"][::std::mem::offset_of!(botlib_globals_s, time) - 12usize];
-};
-pub type botlib_globals_t = botlib_globals_s;
 
 // ---- defined in be_aas_bspq3.c
 
-#[repr(C)]
-#[derive(Default, Copy, Clone)]
-pub struct rgb_s {
-    pub red: ::std::ffi::c_int,
-    pub green: ::std::ffi::c_int,
-    pub blue: ::std::ffi::c_int,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of rgb_s"][::std::mem::size_of::<rgb_s>() - 12usize];
-    ["Alignment of rgb_s"][::std::mem::align_of::<rgb_s>() - 4usize];
-    ["Offset of field: rgb_s::red"][::std::mem::offset_of!(rgb_s, red) - 0usize];
-    ["Offset of field: rgb_s::green"][::std::mem::offset_of!(rgb_s, green) - 4usize];
-    ["Offset of field: rgb_s::blue"][::std::mem::offset_of!(rgb_s, blue) - 8usize];
-};
-pub type rgb_t = rgb_s;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct bsp_epair_s {
@@ -736,8 +651,6 @@ const _: () = {
     ["Offset of field: midrangearea_s::goaltime"][::std::mem::offset_of!(midrangearea_s, goaltime) - 6usize];
 };
 pub type midrangearea_t = midrangearea_s;
-
-// ---- defined in be_aas_route.c
 
 // ---- defined in be_aas_sample.c
 
@@ -1597,34 +1510,6 @@ impl Default for bot_weaponstate_s {
 }
 pub type bot_weaponstate_t = bot_weaponstate_s;
 
-// ---- defined in l_log.c
-
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct logfile_s {
-    pub filename: [::std::ffi::c_char; 1024usize],
-    pub fp: *mut FILE,
-    pub numwrites: ::std::ffi::c_int,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of logfile_s"][::std::mem::size_of::<logfile_s>() - 1040usize];
-    ["Alignment of logfile_s"][::std::mem::align_of::<logfile_s>() - 8usize];
-    ["Offset of field: logfile_s::filename"][::std::mem::offset_of!(logfile_s, filename) - 0usize];
-    ["Offset of field: logfile_s::fp"][::std::mem::offset_of!(logfile_s, fp) - 1024usize];
-    ["Offset of field: logfile_s::numwrites"][::std::mem::offset_of!(logfile_s, numwrites) - 1032usize];
-};
-impl Default for logfile_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type logfile_t = logfile_s;
-
 // ---- defined in l_memory.c
 
 #[repr(C)]
@@ -1653,29 +1538,6 @@ impl Default for memheader_t {
 
 // ---- defined in l_precomp.c
 
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct directive_s {
-    pub name: *mut ::std::ffi::c_char,
-    pub func: ::std::option::Option<unsafe extern "C-unwind" fn(source: *mut source_t) -> ::std::ffi::c_int>,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of directive_s"][::std::mem::size_of::<directive_s>() - 16usize];
-    ["Alignment of directive_s"][::std::mem::align_of::<directive_s>() - 8usize];
-    ["Offset of field: directive_s::name"][::std::mem::offset_of!(directive_s, name) - 0usize];
-    ["Offset of field: directive_s::func"][::std::mem::offset_of!(directive_s, func) - 8usize];
-};
-impl Default for directive_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type directive_t = directive_s;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct operator_s {

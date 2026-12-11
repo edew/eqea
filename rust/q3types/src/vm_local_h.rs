@@ -3,12 +3,8 @@
 
 use crate::*;
 
-pub const VM_OFFSET_PROGRAM_STACK: i32 = 0;
-pub const VM_OFFSET_SYSTEM_CALL: i32 = 4;
 pub const MAX_VMSYSCALL_ARGS: i32 = 16;
 pub const MAX_VMMAIN_ARGS: i32 = 13;
-pub const OP_UNDEF: opcode_t = 0;
-pub const OP_IGNORE: opcode_t = 1;
 pub const OP_BREAK: opcode_t = 2;
 pub const OP_ENTER: opcode_t = 3;
 pub const OP_LEAVE: opcode_t = 4;
@@ -68,7 +64,6 @@ pub const OP_MULF: opcode_t = 57;
 pub const OP_CVIF: opcode_t = 58;
 pub const OP_CVFI: opcode_t = 59;
 pub type opcode_t = ::core::ffi::c_uint;
-pub type vmptr_t = ::core::ffi::c_int;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct vmSymbol_s {
@@ -78,40 +73,6 @@ pub struct vmSymbol_s {
     pub symName: [::core::ffi::c_char; 1usize],
 }
 impl Default for vmSymbol_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type vmSymbol_t = vmSymbol_s;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vm_s {
-    pub programStack: ::core::ffi::c_int,
-    pub systemCall: ::core::option::Option<unsafe extern "C-unwind" fn(parms: *mut isize) -> isize>,
-    pub name: [::core::ffi::c_char; 64usize],
-    pub dllHandle: *mut ::core::ffi::c_void,
-    pub entryPoint: ::core::option::Option<unsafe extern "C-unwind" fn(callNum: ::core::ffi::c_int, ...) -> isize>,
-    pub currentlyInterpreting: qboolean,
-    pub compiled: qboolean,
-    pub codeBase: *mut byte,
-    pub codeLength: ::core::ffi::c_int,
-    pub instructionPointers: *mut ::core::ffi::c_int,
-    pub instructionPointersLength: ::core::ffi::c_int,
-    pub dataBase: *mut byte,
-    pub dataMask: ::core::ffi::c_int,
-    pub stackBottom: ::core::ffi::c_int,
-    pub numSymbols: ::core::ffi::c_int,
-    pub symbols: *mut vmSymbol_s,
-    pub callLevel: ::core::ffi::c_int,
-    pub breakFunction: ::core::ffi::c_int,
-    pub breakCount: ::core::ffi::c_int,
-    pub fqpath: [::core::ffi::c_char; 65usize],
-}
-impl Default for vm_s {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
