@@ -761,7 +761,7 @@ pub unsafe fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
     (*client).ps.stats[STAT_MAX_HEALTH as usize] = (*client).pers.maxHealth;
 
     // set model
-    if g_gametype.integer >= GT_TEAM {
+    if g.cv.g_gametype.integer >= GT_TEAM {
         Q_strncpyz(model.as_mut_ptr(), Info_ValueForKey(userinfo_p, c!("team_model")), size_of_val(&model) as c_int);
         Q_strncpyz(
             headModel.as_mut_ptr(),
@@ -778,7 +778,7 @@ pub unsafe fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
     }
 
     // bots set their team a few frames later
-    if g_gametype.integer >= GT_TEAM && (*g_ent(clientNum)).r.svFlags & SVF_BOT != 0 {
+    if g.cv.g_gametype.integer >= GT_TEAM && (*g_ent(clientNum)).r.svFlags & SVF_BOT != 0 {
         s = Info_ValueForKey(userinfo_p, c!("team"));
         if Q_stricmp(s, c!("red")) == 0 || Q_stricmp(s, c!("r")) == 0 {
             team = TEAM_RED;
@@ -807,7 +807,7 @@ pub unsafe fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
         }
         // don't ever use a default skin in teamplay, it would just waste memory
         // however bots will always join a team but they spawn in as spectator
-        if ( g_gametype.integer >= GT_TEAM && team == TEAM_SPECTATOR) {
+        if ( g.cv.g_gametype.integer >= GT_TEAM && team == TEAM_SPECTATOR) {
             ForceClientSkin(client, model, "red");
     //		ForceClientSkin(client, headModel, "red");
         }
@@ -815,7 +815,7 @@ pub unsafe fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
 
     #[cfg(missionpack)]
     {
-        if g_gametype.integer >= GT_TEAM {
+        if g.cv.g_gametype.integer >= GT_TEAM {
             (*client).pers.teamInfo = qtrue;
         } else {
             s = Info_ValueForKey(userinfo_p, c!("teamoverlay"));
@@ -947,9 +947,9 @@ pub unsafe fn ClientConnect(clientNum: c_int, firstTime: qboolean, isBot: qboole
     if ((*ent).r.svFlags & SVF_BOT) == 0 && strcmp(value, c!("localhost")) != 0 {
         // check for a password
         value = Info_ValueForKey(userinfo.as_ptr(), c!("password"));
-        if g_password.string[0] != 0
-            && Q_stricmp(g_password.string.as_ptr(), c!("none")) != 0
-            && strcmp(g_password.string.as_ptr(), value) != 0
+        if g.cv.g_password.string[0] != 0
+            && Q_stricmp(g.cv.g_password.string.as_ptr(), c!("none")) != 0
+            && strcmp(g.cv.g_password.string.as_ptr(), value) != 0
         {
             return c!("Invalid password") as *mut c_char;
         }
@@ -988,7 +988,7 @@ pub unsafe fn ClientConnect(clientNum: c_int, firstTime: qboolean, isBot: qboole
         trap_SendServerCommand(-1, cs(va!(c!("print \"%s^7 connected\n\""), (*client).pers.netname.as_ptr())));
     }
 
-    if g_gametype.integer >= GT_TEAM && (*client).sess.sessionTeam != TEAM_SPECTATOR {
+    if g.cv.g_gametype.integer >= GT_TEAM && (*client).sess.sessionTeam != TEAM_SPECTATOR {
         BroadcastTeamChange(client, -1);
     }
 
@@ -1051,7 +1051,7 @@ pub unsafe fn ClientBegin(clientNum: c_int, g: &mut Game) {
         tent = G_TempEntity((*(*ent).client).ps.origin.as_mut_ptr(), EV_PLAYER_TELEPORT_IN, g);
         (*tent).s.clientNum = (*ent).s.clientNum;
 
-        if g_gametype.integer != GT_TOURNAMENT {
+        if g.cv.g_gametype.integer != GT_TOURNAMENT {
             trap_SendServerCommand(
                 -1,
                 cs(va!(c!("print \"%s^7 entered the game\n\""), (*client).pers.netname.as_ptr())),
@@ -1099,7 +1099,7 @@ pub unsafe fn ClientSpawn(ent: *mut gentity_t, g: &mut Game) {
     // ranging doesn't count this client
     if (*client).sess.sessionTeam == TEAM_SPECTATOR {
         spawnPoint = SelectSpectatorSpawnPoint(spawn_origin.as_mut_ptr(), spawn_angles.as_mut_ptr(), g);
-    } else if g_gametype.integer >= GT_CTF {
+    } else if g.cv.g_gametype.integer >= GT_CTF {
         // all base oriented team games use the CTF spawn points
         spawnPoint = SelectCTFSpawnPoint(
             (*client).sess.sessionTeam,
@@ -1213,7 +1213,7 @@ pub unsafe fn ClientSpawn(ent: *mut gentity_t, g: &mut Game) {
     (*client).ps.clientNum = index;
 
     (*client).ps.stats[STAT_WEAPONS as usize] = 1 << WP_MACHINEGUN;
-    if g_gametype.integer == GT_TEAM {
+    if g.cv.g_gametype.integer == GT_TEAM {
         (*client).ps.ammo[WP_MACHINEGUN as usize] = 50;
     } else {
         (*client).ps.ammo[WP_MACHINEGUN as usize] = 100;
@@ -1251,7 +1251,7 @@ pub unsafe fn ClientSpawn(ent: *mut gentity_t, g: &mut Game) {
     (*client).ps.pm_time = 100;
 
     (*client).respawnTime = g.level.time;
-    (*client).inactivityTime = g.level.time.wrapping_add(g_inactivity.integer.wrapping_mul(1000));
+    (*client).inactivityTime = g.level.time.wrapping_add(g.cv.g_inactivity.integer.wrapping_mul(1000));
     (*client).latched_buttons = 0;
 
     // set default animations
@@ -1347,7 +1347,7 @@ pub unsafe fn ClientDisconnect(clientNum: c_int, g: &mut Game) {
         #[cfg(missionpack)]
         {
             TossClientPersistantPowerups(ent);
-            if g_gametype.integer == GT_HARVESTER {
+            if g.cv.g_gametype.integer == GT_HARVESTER {
                 TossClientCubes(ent, g);
             }
         }
@@ -1356,7 +1356,7 @@ pub unsafe fn ClientDisconnect(clientNum: c_int, g: &mut Game) {
     g_logprintf!(g, c!("ClientDisconnect: %i\n"), clientNum);
 
     // if we are playing in tourney mode and losing, give a win to the other player
-    if (g_gametype.integer == GT_TOURNAMENT)
+    if (g.cv.g_gametype.integer == GT_TOURNAMENT)
         && g.level.intermissiontime == 0
         && g.level.warmupTime == 0
         && g.level.sortedClients[1] == clientNum

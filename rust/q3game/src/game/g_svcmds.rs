@@ -44,7 +44,7 @@ If 1 (the default), then ip addresses matching the current list will be prohibit
 
 If 0, then only addresses matching the list will be allowed.  This lets you easily set up a private game, or a game that only allows players from your local network.
 
-TTimo NOTE: for persistence, bans are stored in g_banIPs cvar MAX_CVAR_VALUE_STRING
+TTimo NOTE: for persistence, bans are stored in g.cv.g_banIPs cvar MAX_CVAR_VALUE_STRING
 The size of the cvar string buffer is limiting the banning to around 20 masks
 this could be improved by putting some g_banIPs2 g_banIps3 etc. maybe
 still, you should rely on PB for banning instead
@@ -202,11 +202,11 @@ pub unsafe fn G_FilterPacket(from: *mut c_char, g: &mut Game) -> qboolean {
 
     for f in &g.ipFilters {
         if (in_ & f.mask) == f.compare {
-            return (g_filterBan.integer != 0) as qboolean;
+            return (g.cv.g_filterBan.integer != 0) as qboolean;
         }
     }
 
-    (g_filterBan.integer == 0) as qboolean
+    (g.cv.g_filterBan.integer == 0) as qboolean
 }
 
 /*
@@ -245,9 +245,9 @@ pub unsafe fn G_ProcessIPBans(g: &mut Game) {
     let mut t: *mut c_char;
     let mut str = [0 as c_char; MAX_CVAR_VALUE_STRING as usize];
 
-    Q_strncpyz(str.as_mut_ptr(), g_banIPs.string.as_ptr(), str.len() as c_int);
+    Q_strncpyz(str.as_mut_ptr(), g.cv.g_banIPs.string.as_ptr(), str.len() as c_int);
 
-    s = g_banIPs.string.as_mut_ptr();
+    s = g.cv.g_banIPs.string.as_mut_ptr();
     t = s;
     while *t != 0 {
         s = strchr(s, b' ' as c_int);
@@ -476,7 +476,7 @@ pub unsafe fn ConsoleCommand(g: &mut Game) -> qboolean {
         return qtrue;
     }
 
-    if g_dedicated.integer != 0 {
+    if g.cv.g_dedicated.integer != 0 {
         if Q_stricmp(cmd.as_ptr(), c!("say")) == 0 {
             trap_SendServerCommand(-1, cs(va!(c!("print \"server: %s\""), ConcatArgs(1, g))));
             return qtrue;

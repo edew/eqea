@@ -159,7 +159,7 @@ pub unsafe fn AimAtTarget(self_: *mut gentity_t, g: &mut Game) {
     }
 
     height = (*ent).s.origin[2] - origin[2];
-    gravity = g_gravity.value;
+    gravity = g.cv.g_gravity.value;
     time = (height as f64 / (0.5 * gravity as f64)).sqrt() as f32;
     if time == 0.0 {
         G_FreeEntity(self_, g);

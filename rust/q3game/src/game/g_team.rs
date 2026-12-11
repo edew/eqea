@@ -69,7 +69,7 @@ extern "C-unwind" {
 pub unsafe fn Team_InitGame(g: &mut Game) {
     memset(addr_of_mut!(g.teamgame) as *mut c_void, 0, size_of::<teamgame_t>());
 
-    match g_gametype.integer {
+    match g.cv.g_gametype.integer {
         GT_CTF => {
             g.teamgame.blueStatus = -1i32 as flagStatus_t; // Invalid to force update
             g.teamgame.redStatus = g.teamgame.blueStatus;
@@ -174,12 +174,12 @@ pub unsafe fn AddTeamScore(origin: *mut vec_t, team: c_int, score: c_int, g: &mu
 OnSameTeam
 ==============
 */
-pub unsafe extern "C-unwind" fn OnSameTeam(ent1: *mut gentity_t, ent2: *mut gentity_t) -> qboolean {
+pub unsafe extern "C-unwind" fn OnSameTeam(ent1: *mut gentity_t, ent2: *mut gentity_t, g: &mut Game) -> qboolean {
     if (*ent1).client.is_null() || (*ent2).client.is_null() {
         return qfalse;
     }
 
-    if g_gametype.integer < GT_TEAM as c_int {
+    if g.cv.g_gametype.integer < GT_TEAM as c_int {
         return qfalse;
     }
 
@@ -238,7 +238,7 @@ pub unsafe fn Team_SetFlagStatus(team: c_int, status: flagStatus_t, g: &mut Game
     if modified != 0 {
         let mut st = [0 as c_char; 4];
 
-        if g_gametype.integer == GT_CTF as c_int {
+        if g.cv.g_gametype.integer == GT_CTF as c_int {
             st[0] = flag_status_char(&ctfFlagStatusRemap, g.teamgame.redStatus);
             st[1] = flag_status_char(&ctfFlagStatusRemap, g.teamgame.blueStatus);
             st[2] = 0;
@@ -321,7 +321,11 @@ pub unsafe fn Team_FragBonuses(
     let mut team: c_int;
 
     // no bonus for fragging yourself or team mates
-    if (*targ).client.is_null() || (*attacker).client.is_null() || targ == attacker || OnSameTeam(targ, attacker) != 0 {
+    if (*targ).client.is_null()
+        || (*attacker).client.is_null()
+        || targ == attacker
+        || OnSameTeam(targ, attacker, g) != 0
+    {
         return;
     }
     let tcl = (*targ).client;
@@ -342,14 +346,14 @@ pub unsafe fn Team_FragBonuses(
         enemy_flag_pw = PW_REDFLAG as c_int;
     }
 
-    if g_gametype.integer == GT_1FCTF as c_int {
+    if g.cv.g_gametype.integer == GT_1FCTF as c_int {
         enemy_flag_pw = PW_NEUTRALFLAG as c_int;
     }
 
     // did the attacker frag the flag carrier?
     tokens = 0;
     #[cfg(missionpack)]
-    if g_gametype.integer == GT_HARVESTER as c_int {
+    if g.cv.g_gametype.integer == GT_HARVESTER as c_int {
         tokens = (*tcl).ps.generic1;
     }
     if (*tcl).ps.powerups[enemy_flag_pw as usize] != 0 {
@@ -361,7 +365,7 @@ pub unsafe fn Team_FragBonuses(
         // the target had the flag, clear the hurt carrier
         // field on the other team
         i = 0;
-        while i < g_maxclients.integer {
+        while i < g.cv.g_maxclients.integer {
             ent = ents.offset(i as isize);
             if (*ent).inuse != 0 && (*(*ent).client).sess.sessionTeam == otherteam {
                 (*(*ent).client).pers.teamState.lasthurtcarrier = 0.0;
@@ -386,7 +390,7 @@ pub unsafe fn Team_FragBonuses(
         // the target had the flag, clear the hurt carrier
         // field on the other team
         i = 0;
-        while i < g_maxclients.integer {
+        while i < g.cv.g_maxclients.integer {
             ent = ents.offset(i as isize);
             if (*ent).inuse != 0 && (*(*ent).client).sess.sessionTeam == otherteam {
                 (*(*ent).client).pers.teamState.lasthurtcarrier = 0.0;
@@ -445,11 +449,11 @@ pub unsafe fn Team_FragBonuses(
     // we have to find the flag and carrier entities
 
     #[cfg(missionpack)]
-    let mp_obelisk = g_gametype.integer == GT_OBELISK as c_int || g_gametype.integer == GT_HARVESTER as c_int;
+    let mp_obelisk = g.cv.g_gametype.integer == GT_OBELISK as c_int || g.cv.g_gametype.integer == GT_HARVESTER as c_int;
     #[cfg(not(missionpack))]
     let mp_obelisk = false;
     if mp_obelisk {
-        if g_gametype.integer == GT_OBELISK as c_int {
+        if g.cv.g_gametype.integer == GT_OBELISK as c_int {
             // find the team obelisk
             match (*acl).sess.sessionTeam {
                 TEAM_RED => c = c!("team_redobelisk"),
@@ -470,7 +474,7 @@ pub unsafe fn Team_FragBonuses(
         }
         // find attacker's team's flag carrier
         i = 0;
-        while i < g_maxclients.integer {
+        while i < g.cv.g_maxclients.integer {
             carrier = ents.offset(i as isize);
             if (*carrier).inuse != 0 && (*(*carrier).client).ps.powerups[flag_pw as usize] != 0 {
                 break;
@@ -609,12 +613,12 @@ pub unsafe fn Team_ResetFlag(team: c_int, g: &mut Game) -> *mut gentity_t {
 }
 
 pub unsafe fn Team_ResetFlags(g: &mut Game) {
-    if g_gametype.integer == GT_CTF as c_int {
+    if g.cv.g_gametype.integer == GT_CTF as c_int {
         Team_ResetFlag(TEAM_RED as c_int, g);
         Team_ResetFlag(TEAM_BLUE as c_int, g);
     } else {
         #[cfg(missionpack)]
-        if g_gametype.integer == GT_1FCTF as c_int {
+        if g.cv.g_gametype.integer == GT_1FCTF as c_int {
             Team_ResetFlag(TEAM_FREE as c_int, g);
         }
     }
@@ -743,7 +747,7 @@ pub unsafe fn Team_TouchOurFlag(ent: *mut gentity_t, other: *mut gentity_t, team
     let enemy_flag: c_int;
 
     #[cfg(missionpack)]
-    let one_flag = g_gametype.integer == GT_1FCTF as c_int;
+    let one_flag = g.cv.g_gametype.integer == GT_1FCTF as c_int;
     #[cfg(not(missionpack))]
     let one_flag = false;
     if one_flag {
@@ -809,7 +813,7 @@ pub unsafe fn Team_TouchOurFlag(ent: *mut gentity_t, other: *mut gentity_t, team
 
     // Ok, let's do the player loop, hand out the bonuses
     let mut i: c_int = 0;
-    while i < g_maxclients.integer {
+    while i < g.cv.g_maxclients.integer {
         let player = ents.offset(i as isize);
         i += 1;
         if (*player).inuse == 0 {
@@ -859,7 +863,7 @@ pub unsafe fn Team_TouchEnemyFlag(ent: *mut gentity_t, other: *mut gentity_t, te
     let cl: *mut gclient_t = (*other).client;
 
     #[cfg(missionpack)]
-    let one_flag = g_gametype.integer == GT_1FCTF as c_int;
+    let one_flag = g.cv.g_gametype.integer == GT_1FCTF as c_int;
     #[cfg(not(missionpack))]
     let one_flag = false;
     if one_flag {
@@ -897,13 +901,13 @@ pub unsafe fn Pickup_Team(ent: *mut gentity_t, other: *mut gentity_t, g: &mut Ga
 
     #[cfg(missionpack)]
     {
-        if g_gametype.integer == GT_OBELISK as c_int {
+        if g.cv.g_gametype.integer == GT_OBELISK as c_int {
             // there are no team items that can be picked up in obelisk
             G_FreeEntity(ent, g);
             return 0;
         }
 
-        if g_gametype.integer == GT_HARVESTER as c_int {
+        if g.cv.g_gametype.integer == GT_HARVESTER as c_int {
             // the only team items that can be picked up in harvester are the cubes
             if (*ent).spawnflags != (*cl).sess.sessionTeam {
                 (*cl).ps.generic1 = (*cl).ps.generic1.wrapping_add(1);
@@ -924,7 +928,7 @@ pub unsafe fn Pickup_Team(ent: *mut gentity_t, other: *mut gentity_t, g: &mut Ga
         return 0;
     }
     #[cfg(missionpack)]
-    if g_gametype.integer == GT_1FCTF as c_int {
+    if g.cv.g_gametype.integer == GT_1FCTF as c_int {
         if team == TEAM_FREE as c_int {
             return Team_TouchEnemyFlag(ent, other, (*cl).sess.sessionTeam, g);
         }
@@ -1142,7 +1146,7 @@ pub unsafe fn TeamplayInfoMessage(ent: *mut gentity_t, g: &mut Game) {
     // but in client order (so they don't keep changing position on the overlay)
     i = 0;
     cnt = 0;
-    while i < g_maxclients.integer && cnt < TEAM_MAXOVERLAY {
+    while i < g.cv.g_maxclients.integer && cnt < TEAM_MAXOVERLAY {
         player = ents.offset(g.level.sortedClients[i as usize] as isize);
         if (*player).inuse != 0 && (*(*player).client).sess.sessionTeam == (*(*ent).client).sess.sessionTeam {
             clients[cnt as usize] = g.level.sortedClients[i as usize];
@@ -1160,7 +1164,7 @@ pub unsafe fn TeamplayInfoMessage(ent: *mut gentity_t, g: &mut Game) {
 
     i = 0;
     cnt = 0;
-    while i < g_maxclients.integer && cnt < TEAM_MAXOVERLAY {
+    while i < g.cv.g_maxclients.integer && cnt < TEAM_MAXOVERLAY {
         player = ents.offset(i as isize);
         if (*player).inuse != 0 && (*(*player).client).sess.sessionTeam == (*(*ent).client).sess.sessionTeam {
             let pcl = (*player).client;
@@ -1209,7 +1213,7 @@ pub unsafe fn CheckTeamStatus(g: &mut Game) {
         g.level.lastTeamLocationTime = g.level.time;
 
         i = 0;
-        while i < g_maxclients.integer {
+        while i < g.cv.g_maxclients.integer {
             ent = ents.offset(i as isize);
             i += 1;
 
@@ -1231,7 +1235,7 @@ pub unsafe fn CheckTeamStatus(g: &mut Game) {
         }
 
         i = 0;
-        while i < g_maxclients.integer {
+        while i < g.cv.g_maxclients.integer {
             ent = ents.offset(i as isize);
             i += 1;
 
@@ -1282,37 +1286,37 @@ Obelisks
 /// `a * 0xff / g_obeliskHealth.integer`: the C faults on a zero cvar
 /// (see the module doc).
 #[cfg(missionpack)]
-unsafe fn obelisk_health_scale(health: c_int) -> c_int {
-    if g_obeliskHealth.integer == 0 {
+unsafe fn obelisk_health_scale(health: c_int, g: &mut Game) -> c_int {
+    if g.cv.g_obeliskHealth.integer == 0 {
         g_error!(c!("g_obeliskHealth is 0"));
     }
-    health.wrapping_mul(0xff).wrapping_div(g_obeliskHealth.integer)
+    health.wrapping_mul(0xff).wrapping_div(g.cv.g_obeliskHealth.integer)
 }
 
 #[cfg(missionpack)]
 unsafe fn ObeliskRegen(self_: *mut gentity_t, g: &mut Game) {
-    (*self_).nextthink = g.level.time.wrapping_add(g_obeliskRegenPeriod.integer.wrapping_mul(1000));
-    if (*self_).health >= g_obeliskHealth.integer {
+    (*self_).nextthink = g.level.time.wrapping_add(g.cv.g_obeliskRegenPeriod.integer.wrapping_mul(1000));
+    if (*self_).health >= g.cv.g_obeliskHealth.integer {
         return;
     }
 
     G_AddEvent(self_, EV_POWERUP_REGEN as c_int, 0, g);
-    (*self_).health = (*self_).health.wrapping_add(g_obeliskRegenAmount.integer);
-    if (*self_).health > g_obeliskHealth.integer {
-        (*self_).health = g_obeliskHealth.integer;
+    (*self_).health = (*self_).health.wrapping_add(g.cv.g_obeliskRegenAmount.integer);
+    if (*self_).health > g.cv.g_obeliskHealth.integer {
+        (*self_).health = g.cv.g_obeliskHealth.integer;
     }
 
-    (*(*self_).activator.ptr()).s.modelindex2 = obelisk_health_scale((*self_).health);
+    (*(*self_).activator.ptr()).s.modelindex2 = obelisk_health_scale((*self_).health, g);
     (*(*self_).activator.ptr()).s.frame = 0;
 }
 
 #[cfg(missionpack)]
 unsafe fn ObeliskRespawn(self_: *mut gentity_t, g: &mut Game) {
     (*self_).takedamage = qtrue;
-    (*self_).health = g_obeliskHealth.integer;
+    (*self_).health = g.cv.g_obeliskHealth.integer;
 
     (*self_).think = Some(ObeliskRegen);
-    (*self_).nextthink = g.level.time.wrapping_add(g_obeliskRegenPeriod.integer.wrapping_mul(1000));
+    (*self_).nextthink = g.level.time.wrapping_add(g.cv.g_obeliskRegenPeriod.integer.wrapping_mul(1000));
 
     (*(*self_).activator.ptr()).s.frame = 0;
 }
@@ -1334,7 +1338,7 @@ unsafe fn ObeliskDie(
 
     (*self_).takedamage = qfalse;
     (*self_).think = Some(ObeliskRespawn);
-    (*self_).nextthink = g.level.time.wrapping_add(g_obeliskRespawnDelay.integer.wrapping_mul(1000));
+    (*self_).nextthink = g.level.time.wrapping_add(g.cv.g_obeliskRespawnDelay.integer.wrapping_mul(1000));
 
     (*(*self_).activator.ptr()).s.modelindex2 = 0xff;
     (*(*self_).activator.ptr()).s.frame = 2;
@@ -1403,7 +1407,7 @@ unsafe fn ObeliskPain(self_: *mut gentity_t, attacker: *mut gentity_t, damage: c
     if actualDamage <= 0 {
         actualDamage = 1;
     }
-    (*(*self_).activator.ptr()).s.modelindex2 = obelisk_health_scale((*self_).health);
+    (*(*self_).activator.ptr()).s.modelindex2 = obelisk_health_scale((*self_).health, g);
     if (*(*self_).activator.ptr()).s.frame == 0 {
         G_AddEvent(self_, EV_OBELISKPAIN as c_int, 0, g);
     }
@@ -1428,16 +1432,16 @@ pub unsafe fn SpawnObelisk(origin: *mut vec_t, team: c_int, spawnflags: c_int, g
     (*ent).s.eType = ET_GENERAL as c_int;
     (*ent).flags = FL_NO_KNOCKBACK;
 
-    if g_gametype.integer == GT_OBELISK as c_int {
+    if g.cv.g_gametype.integer == GT_OBELISK as c_int {
         (*ent).r.contents = CONTENTS_SOLID;
         (*ent).takedamage = qtrue;
-        (*ent).health = g_obeliskHealth.integer;
+        (*ent).health = g.cv.g_obeliskHealth.integer;
         (*ent).die = Some(ObeliskDie);
         (*ent).pain = Some(ObeliskPain);
         (*ent).think = Some(ObeliskRegen);
-        (*ent).nextthink = g.level.time.wrapping_add(g_obeliskRegenPeriod.integer.wrapping_mul(1000));
+        (*ent).nextthink = g.level.time.wrapping_add(g.cv.g_obeliskRegenPeriod.integer.wrapping_mul(1000));
     }
-    if g_gametype.integer == GT_HARVESTER as c_int {
+    if g.cv.g_gametype.integer == GT_HARVESTER as c_int {
         (*ent).r.contents = CONTENTS_TRIGGER;
         (*ent).touch = Some(ObeliskTouch);
     }
@@ -1486,19 +1490,19 @@ pub unsafe fn SpawnObelisk(origin: *mut vec_t, team: c_int, spawnflags: c_int, g
 pub unsafe fn SP_team_redobelisk(ent: *mut gentity_t, g: &mut Game) {
     let obelisk: *mut gentity_t;
 
-    if g_gametype.integer <= GT_TEAM as c_int {
+    if g.cv.g_gametype.integer <= GT_TEAM as c_int {
         G_FreeEntity(ent, g);
         return;
     }
     (*ent).s.eType = ET_TEAM as c_int;
-    if g_gametype.integer == GT_OBELISK as c_int {
+    if g.cv.g_gametype.integer == GT_OBELISK as c_int {
         obelisk = SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_RED as c_int, (*ent).spawnflags, g);
         (*obelisk).activator = EntIdx::of(ent);
         // initial obelisk health value
         (*ent).s.modelindex2 = 0xff;
         (*ent).s.frame = 0;
     }
-    if g_gametype.integer == GT_HARVESTER as c_int {
+    if g.cv.g_gametype.integer == GT_HARVESTER as c_int {
         let obelisk = SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_RED as c_int, (*ent).spawnflags, g);
         (*obelisk).activator = EntIdx::of(ent);
     }
@@ -1512,19 +1516,19 @@ pub unsafe fn SP_team_redobelisk(ent: *mut gentity_t, g: &mut Game) {
 pub unsafe fn SP_team_blueobelisk(ent: *mut gentity_t, g: &mut Game) {
     let obelisk: *mut gentity_t;
 
-    if g_gametype.integer <= GT_TEAM as c_int {
+    if g.cv.g_gametype.integer <= GT_TEAM as c_int {
         G_FreeEntity(ent, g);
         return;
     }
     (*ent).s.eType = ET_TEAM as c_int;
-    if g_gametype.integer == GT_OBELISK as c_int {
+    if g.cv.g_gametype.integer == GT_OBELISK as c_int {
         obelisk = SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_BLUE as c_int, (*ent).spawnflags, g);
         (*obelisk).activator = EntIdx::of(ent);
         // initial obelisk health value
         (*ent).s.modelindex2 = 0xff;
         (*ent).s.frame = 0;
     }
-    if g_gametype.integer == GT_HARVESTER as c_int {
+    if g.cv.g_gametype.integer == GT_HARVESTER as c_int {
         let obelisk = SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_BLUE as c_int, (*ent).spawnflags, g);
         (*obelisk).activator = EntIdx::of(ent);
     }
@@ -1536,12 +1540,12 @@ pub unsafe fn SP_team_blueobelisk(ent: *mut gentity_t, g: &mut Game) {
 */
 #[cfg(missionpack)]
 pub unsafe fn SP_team_neutralobelisk(ent: *mut gentity_t, g: &mut Game) {
-    if g_gametype.integer != GT_1FCTF as c_int && g_gametype.integer != GT_HARVESTER as c_int {
+    if g.cv.g_gametype.integer != GT_1FCTF as c_int && g.cv.g_gametype.integer != GT_HARVESTER as c_int {
         G_FreeEntity(ent, g);
         return;
     }
     (*ent).s.eType = ET_TEAM as c_int;
-    if g_gametype.integer == GT_HARVESTER as c_int {
+    if g.cv.g_gametype.integer == GT_HARVESTER as c_int {
         g.neutralObelisk =
             EntIdx::of(SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_FREE as c_int, (*ent).spawnflags, g));
         (*g.neutralObelisk.ptr()).spawnflags = TEAM_FREE as c_int;

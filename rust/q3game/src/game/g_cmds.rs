@@ -133,8 +133,8 @@ pub unsafe fn Cmd_Score_f(ent: *mut gentity_t, g: &mut Game) {
 CheatsOk
 ==================
 */
-pub unsafe extern "C-unwind" fn CheatsOk(ent: *mut gentity_t) -> qboolean {
-    if g_cheats.integer == 0 {
+pub unsafe extern "C-unwind" fn CheatsOk(ent: *mut gentity_t, g: &mut Game) -> qboolean {
+    if g.cv.g_cheats.integer == 0 {
         trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"Cheats are not enabled on this server.\n\""))));
         return qfalse;
     }
@@ -275,7 +275,7 @@ pub unsafe fn Cmd_Give_f(ent: *mut gentity_t, g: &mut Game) {
     let it_ent: *mut gentity_t;
     let mut trace: trace_t = core::mem::zeroed();
 
-    if CheatsOk(ent) == 0 {
+    if CheatsOk(ent, g) == 0 {
         return;
     }
 
@@ -372,10 +372,10 @@ Sets client to godmode
 argv(0) god
 ==================
 */
-pub unsafe extern "C-unwind" fn Cmd_God_f(ent: *mut gentity_t) {
+pub unsafe extern "C-unwind" fn Cmd_God_f(ent: *mut gentity_t, g: &mut Game) {
     let msg: *const c_char;
 
-    if CheatsOk(ent) == 0 {
+    if CheatsOk(ent, g) == 0 {
         return;
     }
 
@@ -398,10 +398,10 @@ Sets client to notarget
 argv(0) notarget
 ==================
 */
-pub unsafe extern "C-unwind" fn Cmd_Notarget_f(ent: *mut gentity_t) {
+pub unsafe extern "C-unwind" fn Cmd_Notarget_f(ent: *mut gentity_t, g: &mut Game) {
     let msg: *const c_char;
 
-    if CheatsOk(ent) == 0 {
+    if CheatsOk(ent, g) == 0 {
         return;
     }
 
@@ -422,10 +422,10 @@ Cmd_Noclip_f
 argv(0) noclip
 ==================
 */
-pub unsafe extern "C-unwind" fn Cmd_Noclip_f(ent: *mut gentity_t) {
+pub unsafe extern "C-unwind" fn Cmd_Noclip_f(ent: *mut gentity_t, g: &mut Game) {
     let msg: *const c_char;
 
-    if CheatsOk(ent) == 0 {
+    if CheatsOk(ent, g) == 0 {
         return;
     }
 
@@ -450,12 +450,12 @@ hide the scoreboard, and take a special screenshot
 ==================
 */
 pub unsafe fn Cmd_LevelShot_f(ent: *mut gentity_t, g: &mut Game) {
-    if CheatsOk(ent) == 0 {
+    if CheatsOk(ent, g) == 0 {
         return;
     }
 
     // doesn't work in single player
-    if g_gametype.integer != 0 {
+    if g.cv.g_gametype.integer != 0 {
         trap_SendServerCommand(ent_num(ent), c"print \"Must be in g_gametype 0 for levelshot\n\"");
         return;
     }
@@ -568,7 +568,7 @@ pub unsafe fn SetTeam(ent: *mut gentity_t, s: *mut c_char, g: &mut Game) {
     } else if Q_stricmp(s, c!("spectator")) == 0 || Q_stricmp(s, c!("s")) == 0 {
         team = TEAM_SPECTATOR;
         specState = SPECTATOR_FREE;
-    } else if g_gametype.integer >= GT_TEAM {
+    } else if g.cv.g_gametype.integer >= GT_TEAM {
         // if running a team game, assign player to one of the teams
         specState = SPECTATOR_NOT;
         if Q_stricmp(s, c!("red")) == 0 || Q_stricmp(s, c!("r")) == 0 {
@@ -580,7 +580,7 @@ pub unsafe fn SetTeam(ent: *mut gentity_t, s: *mut c_char, g: &mut Game) {
             team = PickTeam(clientNum, g);
         }
 
-        if g_teamForceBalance.integer != 0 {
+        if g.cv.g_teamForceBalance.integer != 0 {
             let mut counts: [c_int; TEAM_NUM_TEAMS as usize] = [0; TEAM_NUM_TEAMS as usize];
 
             counts[TEAM_BLUE as usize] = TeamCount((*(*ent).client).ps.clientNum, TEAM_BLUE, g);
@@ -604,9 +604,9 @@ pub unsafe fn SetTeam(ent: *mut gentity_t, s: *mut c_char, g: &mut Game) {
     }
 
     // override decision if limiting the players
-    if (g_gametype.integer == GT_TOURNAMENT) && g.level.numNonSpectatorClients >= 2 {
+    if (g.cv.g_gametype.integer == GT_TOURNAMENT) && g.level.numNonSpectatorClients >= 2 {
         team = TEAM_SPECTATOR;
-    } else if g_maxGameClients.integer > 0 && g.level.numNonSpectatorClients >= g_maxGameClients.integer {
+    } else if g.cv.g_maxGameClients.integer > 0 && g.level.numNonSpectatorClients >= g.cv.g_maxGameClients.integer {
         team = TEAM_SPECTATOR;
     }
 
@@ -712,7 +712,7 @@ pub unsafe fn Cmd_Team_f(ent: *mut gentity_t, g: &mut Game) {
     }
 
     // if they are playing a tournement game, count as a loss
-    if (g_gametype.integer == GT_TOURNAMENT) && (*(*ent).client).sess.sessionTeam == TEAM_FREE {
+    if (g.cv.g_gametype.integer == GT_TOURNAMENT) && (*(*ent).client).sess.sessionTeam == TEAM_FREE {
         (*(*ent).client).sess.losses = (*(*ent).client).sess.losses.wrapping_add(1);
     }
 
@@ -756,7 +756,7 @@ pub unsafe fn Cmd_Follow_f(ent: *mut gentity_t, g: &mut Game) {
     }
 
     // if they are playing a tournement game, count as a loss
-    if (g_gametype.integer == GT_TOURNAMENT) && (*(*ent).client).sess.sessionTeam == TEAM_FREE {
+    if (g.cv.g_gametype.integer == GT_TOURNAMENT) && (*(*ent).client).sess.sessionTeam == TEAM_FREE {
         (*(*ent).client).sess.losses = (*(*ent).client).sess.losses.wrapping_add(1);
     }
 
@@ -779,7 +779,7 @@ pub unsafe fn Cmd_FollowCycle_f(ent: *mut gentity_t, dir: c_int, g: &mut Game) {
     let original: c_int;
 
     // if they are playing a tournement game, count as a loss
-    if (g_gametype.integer == GT_TOURNAMENT) && (*(*ent).client).sess.sessionTeam == TEAM_FREE {
+    if (g.cv.g_gametype.integer == GT_TOURNAMENT) && (*(*ent).client).sess.sessionTeam == TEAM_FREE {
         (*(*ent).client).sess.losses = (*(*ent).client).sess.losses.wrapping_add(1);
     }
     // first set them to spectator
@@ -833,6 +833,7 @@ unsafe fn G_SayTo(
     color: c_int,
     name: *const c_char,
     message: *const c_char,
+    g: &mut Game,
 ) {
     if other.is_null() {
         return;
@@ -846,11 +847,11 @@ unsafe fn G_SayTo(
     if (*(*other).client).pers.connected != CON_CONNECTED {
         return;
     }
-    if mode == SAY_TEAM && OnSameTeam(ent, other) == 0 {
+    if mode == SAY_TEAM && OnSameTeam(ent, other, g) == 0 {
         return;
     }
     // no chatting to players in tournements
-    if (g_gametype.integer == GT_TOURNAMENT)
+    if (g.cv.g_gametype.integer == GT_TOURNAMENT)
         && (*(*other).client).sess.sessionTeam == TEAM_FREE
         && (*(*ent).client).sess.sessionTeam != TEAM_FREE
     {
@@ -888,7 +889,7 @@ pub unsafe fn G_Say(
     let mut location: [c_char; 64] = [0; 64];
     let netname = (*(*ent).client).pers.netname.as_ptr();
 
-    if g_gametype.integer < GT_TEAM && mode == SAY_TEAM {
+    if g.cv.g_gametype.integer < GT_TEAM && mode == SAY_TEAM {
         mode = SAY_ALL;
     }
 
@@ -920,7 +921,7 @@ pub unsafe fn G_Say(
         SAY_TELL => {
             // (the C reads target->client without a check; see the module comment)
             if !target.is_null()
-                && g_gametype.integer >= GT_TEAM
+                && g.cv.g_gametype.integer >= GT_TEAM
                 && !(*target).client.is_null()
                 && (*(*target).client).sess.sessionTeam == (*(*ent).client).sess.sessionTeam
                 && Team_GetLocationMsg(ent, location.as_mut_ptr(), size_of_val(&location) as c_int, g) != 0
@@ -964,12 +965,12 @@ pub unsafe fn G_Say(
     Q_strncpyz(text.as_mut_ptr(), chatText, size_of_val(&text) as c_int);
 
     if !target.is_null() {
-        G_SayTo(ent, target, mode, color, name.as_ptr(), text.as_ptr());
+        G_SayTo(ent, target, mode, color, name.as_ptr(), text.as_ptr(), g);
         return;
     }
 
     // echo the text to the console
-    if g_dedicated.integer != 0 {
+    if g.cv.g_dedicated.integer != 0 {
         g_printf!(c!("%s%s\n"), name.as_ptr(), text.as_ptr());
     }
 
@@ -977,7 +978,7 @@ pub unsafe fn G_Say(
     j = 0;
     while j < g.level.maxclients {
         other = g_ent(j);
-        G_SayTo(ent, other, mode, color, name.as_ptr(), text.as_ptr());
+        G_SayTo(ent, other, mode, color, name.as_ptr(), text.as_ptr(), g);
         j += 1;
     }
 }
@@ -1046,7 +1047,14 @@ unsafe fn Cmd_Tell_f(ent: *mut gentity_t, g: &mut Game) {
     }
 }
 
-unsafe fn G_VoiceTo(ent: *mut gentity_t, other: *mut gentity_t, mode: c_int, id: *const c_char, voiceonly: qboolean) {
+unsafe fn G_VoiceTo(
+    ent: *mut gentity_t,
+    other: *mut gentity_t,
+    mode: c_int,
+    id: *const c_char,
+    voiceonly: qboolean,
+    g: &mut Game,
+) {
     let color: c_int;
     let cmd: *const c_char;
 
@@ -1059,11 +1067,11 @@ unsafe fn G_VoiceTo(ent: *mut gentity_t, other: *mut gentity_t, mode: c_int, id:
     if (*other).client.is_null() {
         return;
     }
-    if mode == SAY_TEAM && OnSameTeam(ent, other) == 0 {
+    if mode == SAY_TEAM && OnSameTeam(ent, other, g) == 0 {
         return;
     }
     // no chatting to players in tournements
-    if g_gametype.integer == GT_TOURNAMENT {
+    if g.cv.g_gametype.integer == GT_TOURNAMENT {
         return;
     }
 
@@ -1092,17 +1100,17 @@ pub unsafe fn G_Voice(
     let mut j: c_int;
     let mut other: *mut gentity_t;
 
-    if g_gametype.integer < GT_TEAM && mode == SAY_TEAM {
+    if g.cv.g_gametype.integer < GT_TEAM && mode == SAY_TEAM {
         mode = SAY_ALL;
     }
 
     if !target.is_null() {
-        G_VoiceTo(ent, target, mode, id, voiceonly);
+        G_VoiceTo(ent, target, mode, id, voiceonly, g);
         return;
     }
 
     // echo the text to the console
-    if g_dedicated.integer != 0 {
+    if g.cv.g_dedicated.integer != 0 {
         g_printf!(c!("voice: %s %s\n"), (*(*ent).client).pers.netname.as_ptr(), id);
     }
 
@@ -1110,7 +1118,7 @@ pub unsafe fn G_Voice(
     j = 0;
     while j < g.level.maxclients {
         other = g_ent(j);
-        G_VoiceTo(ent, other, mode, id, voiceonly);
+        G_VoiceTo(ent, other, mode, id, voiceonly, g);
         j += 1;
     }
 }
@@ -1233,7 +1241,7 @@ unsafe fn Cmd_VoiceTaunt_f(ent: *mut gentity_t, g: &mut Game) {
         }
     }
 
-    if g_gametype.integer >= GT_TEAM {
+    if g.cv.g_gametype.integer >= GT_TEAM {
         // praise a team mate who just got a reward
         for i in 0..MAX_CLIENTS {
             who = g_ent(i);
@@ -1325,7 +1333,7 @@ pub unsafe fn Cmd_CallVote_f(ent: *mut gentity_t, g: &mut Game) {
     let voteString_size = size_of_val(&g.level.voteString) as c_int;
     let voteDisplayString_size = size_of_val(&g.level.voteDisplayString) as c_int;
 
-    if g_allowVote.integer == 0 {
+    if g.cv.g_allowVote.integer == 0 {
         trap_SendServerCommand(ent_num(ent), c"print \"Voting not allowed here.\n\"");
         return;
     }
@@ -1494,7 +1502,7 @@ pub unsafe fn Cmd_CallTeamVote_f(ent: *mut gentity_t, g: &mut Game) {
     }
     let co = cs_offset as usize;
 
-    if g_allowVote.integer == 0 {
+    if g.cv.g_allowVote.integer == 0 {
         trap_SendServerCommand(ent_num(ent), c"print \"Voting not allowed here.\n\"");
         return;
     }
@@ -1697,7 +1705,7 @@ pub unsafe fn Cmd_SetViewpos_f(ent: *mut gentity_t, g: &mut Game) {
     let mut angles: vec3_t = [0.0; 3];
     let mut buffer: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
 
-    if g_cheats.integer == 0 {
+    if g.cv.g_cheats.integer == 0 {
         trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"Cheats are not enabled on this server.\n\""))));
         return;
     }
@@ -1811,11 +1819,11 @@ pub unsafe fn ClientCommand(clientNum: c_int, g: &mut Game) {
     if Q_stricmp(cmd, c!("give")) == 0 {
         Cmd_Give_f(ent, g);
     } else if Q_stricmp(cmd, c!("god")) == 0 {
-        Cmd_God_f(ent);
+        Cmd_God_f(ent, g);
     } else if Q_stricmp(cmd, c!("notarget")) == 0 {
-        Cmd_Notarget_f(ent);
+        Cmd_Notarget_f(ent, g);
     } else if Q_stricmp(cmd, c!("noclip")) == 0 {
-        Cmd_Noclip_f(ent);
+        Cmd_Noclip_f(ent, g);
     } else if Q_stricmp(cmd, c!("kill")) == 0 {
         Cmd_Kill_f(ent, g);
     } else if Q_stricmp(cmd, c!("teamtask")) == 0 {

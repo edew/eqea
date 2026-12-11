@@ -28,8 +28,6 @@ pub struct botSpawnQueue_t {
 
 //static int			botBeginDelay = 0;  // bk001206 - unused, init
 
-pub static mut bot_minplayers: vmCvar_t = unsafe { core::mem::zeroed() };
-
 pub unsafe extern "C-unwind" fn trap_Cvar_VariableValue(var_name: *const c_char) -> f32 {
     let mut buf = [0 as c_char; 128];
 
@@ -234,7 +232,7 @@ pub unsafe fn G_AddRandomBot(team: c_int, g: &mut Game) {
         value = Info_ValueForKey(g.g_botInfos[n as usize], c!("name"));
         //
         i = 0;
-        while i < g_maxclients.integer {
+        while i < g.cv.g_maxclients.integer {
             cl = g.level.clients.offset(i as isize);
             if (*cl).pers.connected != CON_CONNECTED {
                 i += 1;
@@ -253,7 +251,7 @@ pub unsafe fn G_AddRandomBot(team: c_int, g: &mut Game) {
             }
             i += 1;
         }
-        if i >= g_maxclients.integer {
+        if i >= g.cv.g_maxclients.integer {
             num += 1;
         }
         n += 1;
@@ -264,7 +262,7 @@ pub unsafe fn G_AddRandomBot(team: c_int, g: &mut Game) {
         value = Info_ValueForKey(g.g_botInfos[n as usize], c!("name"));
         //
         i = 0;
-        while i < g_maxclients.integer {
+        while i < g.cv.g_maxclients.integer {
             cl = g.level.clients.offset(i as isize);
             if (*cl).pers.connected != CON_CONNECTED {
                 i += 1;
@@ -283,7 +281,7 @@ pub unsafe fn G_AddRandomBot(team: c_int, g: &mut Game) {
             }
             i += 1;
         }
-        if i >= g_maxclients.integer {
+        if i >= g.cv.g_maxclients.integer {
             num -= 1;
             if num <= 0 {
                 skill = trap_Cvar_VariableValue(c!("g_spSkill"));
@@ -319,7 +317,7 @@ pub unsafe fn G_RemoveRandomBot(team: c_int, g: &mut Game) -> c_int {
     let mut cl: *mut gclient_t;
 
     i = 0;
-    while i < g_maxclients.integer {
+    while i < g.cv.g_maxclients.integer {
         cl = g.level.clients.offset(i as isize);
         if (*cl).pers.connected != CON_CONNECTED {
             i += 1;
@@ -353,7 +351,7 @@ pub unsafe fn G_CountHumanPlayers(team: c_int, g: &mut Game) -> c_int {
 
     num = 0;
     i = 0;
-    while i < g_maxclients.integer {
+    while i < g.cv.g_maxclients.integer {
         cl = g.level.clients.offset(i as isize);
         i += 1;
         if (*cl).pers.connected != CON_CONNECTED {
@@ -383,7 +381,7 @@ pub unsafe fn G_CountBotPlayers(team: c_int, g: &mut Game) -> c_int {
 
     num = 0;
     i = 0;
-    while i < g_maxclients.integer {
+    while i < g.cv.g_maxclients.integer {
         cl = g.level.clients.offset(i as isize);
         i += 1;
         if (*cl).pers.connected != CON_CONNECTED {
@@ -431,15 +429,15 @@ pub unsafe fn G_CheckMinimumPlayers(g: &mut Game) {
         return;
     }
     g.checkminimumplayers_time = g.level.time;
-    trap_Cvar_Update(&mut bot_minplayers);
-    minplayers = bot_minplayers.integer;
+    trap_Cvar_Update(&mut g.cv.bot_minplayers);
+    minplayers = g.cv.bot_minplayers.integer;
     if minplayers <= 0 {
         return;
     }
 
-    if g_gametype.integer >= GT_TEAM {
-        if minplayers >= g_maxclients.integer / 2 {
-            minplayers = (g_maxclients.integer / 2) - 1;
+    if g.cv.g_gametype.integer >= GT_TEAM {
+        if minplayers >= g.cv.g_maxclients.integer / 2 {
+            minplayers = (g.cv.g_maxclients.integer / 2) - 1;
         }
 
         humanplayers = G_CountHumanPlayers(TEAM_RED, g);
@@ -459,9 +457,9 @@ pub unsafe fn G_CheckMinimumPlayers(g: &mut Game) {
         } else if humanplayers + botplayers > minplayers && botplayers != 0 {
             G_RemoveRandomBot(TEAM_BLUE, g);
         }
-    } else if g_gametype.integer == GT_TOURNAMENT {
-        if minplayers >= g_maxclients.integer {
-            minplayers = g_maxclients.integer - 1;
+    } else if g.cv.g_gametype.integer == GT_TOURNAMENT {
+        if minplayers >= g.cv.g_maxclients.integer {
+            minplayers = g.cv.g_maxclients.integer - 1;
         }
         humanplayers = G_CountHumanPlayers(-1, g);
         botplayers = G_CountBotPlayers(-1, g);
@@ -475,9 +473,9 @@ pub unsafe fn G_CheckMinimumPlayers(g: &mut Game) {
                 G_RemoveRandomBot(-1, g);
             }
         }
-    } else if g_gametype.integer == GT_FFA {
-        if minplayers >= g_maxclients.integer {
-            minplayers = g_maxclients.integer - 1;
+    } else if g.cv.g_gametype.integer == GT_FFA {
+        if minplayers >= g.cv.g_maxclients.integer {
+            minplayers = g.cv.g_maxclients.integer - 1;
         }
         humanplayers = G_CountHumanPlayers(TEAM_FREE, g);
         botplayers = G_CountBotPlayers(TEAM_FREE, g);
@@ -514,7 +512,7 @@ pub unsafe fn G_CheckBotSpawn(g: &mut Game) {
         ClientBegin(g.botSpawnQueue[n].clientNum, g);
         g.botSpawnQueue[n].spawnTime = 0;
 
-        if g_gametype.integer == GT_SINGLE_PLAYER {
+        if g.cv.g_gametype.integer == GT_SINGLE_PLAYER {
             trap_GetUserinfo(g.botSpawnQueue[n].clientNum, &mut userinfo);
             PlayerIntroSound(Info_ValueForKey(userinfo.as_ptr(), c!("model")));
         }
@@ -707,7 +705,7 @@ unsafe fn G_AddBot(
 
     // initialize the bot settings
     if team.is_null() || *team == 0 {
-        if g_gametype.integer >= GT_TEAM {
+        if g.cv.g_gametype.integer >= GT_TEAM {
             if PickTeam(clientNum, g) == TEAM_RED {
                 team = c!("red");
             } else {
@@ -1008,9 +1006,9 @@ pub unsafe fn G_InitBots(restart: qboolean, g: &mut Game) {
     G_LoadBots(g);
     G_LoadArenas(g);
 
-    trap_Cvar_Register(Some(&mut bot_minplayers), c"bot_minplayers", c"0", CVAR_SERVERINFO);
+    trap_Cvar_Register(Some(&mut g.cv.bot_minplayers), c"bot_minplayers", c"0", CVAR_SERVERINFO);
 
-    if g_gametype.integer == GT_SINGLE_PLAYER {
+    if g.cv.g_gametype.integer == GT_SINGLE_PLAYER {
         trap_GetServerinfo(&mut serverinfo);
         Q_strncpyz(map.as_mut_ptr(), Info_ValueForKey(serverinfo.as_ptr(), c!("mapname")), map.len() as c_int);
         arenainfo = G_GetArenaInfoByMap(map.as_ptr(), g);

@@ -715,7 +715,11 @@ unsafe fn clear_sound_buffer(snd: &mut Sound) {
         //   have to optionally use a custom C implementation of Com_Memset
         //   not affecting win32, we have #define Snd_Memset Com_Memset
         // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=371
-        Snd_Memset(snd.dma.buffer as *mut c_void, clear, (snd.dma.samples.wrapping_mul(snd.dma.samplebits) / 8) as isize as usize);
+        Snd_Memset(
+            snd.dma.buffer as *mut c_void,
+            clear,
+            (snd.dma.samples.wrapping_mul(snd.dma.samplebits) / 8) as isize as usize,
+        );
     }
     SNDDMA_Submit();
 }

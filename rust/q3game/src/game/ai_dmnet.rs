@@ -1641,9 +1641,9 @@ pub unsafe fn AIEnter_Seek_ActivateEntity(bs: *mut bot_state_t, s: *mut c_char, 
 /// The tfl of the movement nodes: TFL_DEFAULT, the grapple when bot_grapple
 /// is set, lava and slime when the bot is in them.
 #[inline(always)]
-unsafe fn set_tfl(bs: *mut bot_state_t) {
+unsafe fn set_tfl(bs: *mut bot_state_t, g: &mut Game) {
     (*bs).tfl = TFL_DEFAULT;
-    if bot_grapple.integer != 0 {
+    if g.cv.bot_grapple.integer != 0 {
         (*bs).tfl |= TFL_GRAPPLEHOOK;
     }
     //if in lava or slime the bot should be able to get out
@@ -1686,7 +1686,7 @@ pub unsafe fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t, g: &mut Game) -> 
     }
     //
     // if in lava or slime the bot should be able to get out
-    set_tfl(bs);
+    set_tfl(bs, g);
     // map specific code
     BotMapScripts(bs, g);
     // no enemy
@@ -1896,9 +1896,9 @@ pub unsafe fn AINode_Seek_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //
-    set_tfl(bs);
+    set_tfl(bs, g);
     //
-    if BotCanAndWantsToRocketJump(bs) != 0 {
+    if BotCanAndWantsToRocketJump(bs, g) != 0 {
         (*bs).tfl |= TFL_ROCKETJUMP;
     }
     //map specific code
@@ -2042,9 +2042,9 @@ pub unsafe fn AINode_Seek_LTG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //
-    set_tfl(bs);
+    set_tfl(bs, g);
     //
-    if BotCanAndWantsToRocketJump(bs) != 0 {
+    if BotCanAndWantsToRocketJump(bs, g) != 0 {
         (*bs).tfl |= TFL_ROCKETJUMP;
     }
     //map specific code
@@ -2323,9 +2323,9 @@ pub unsafe fn AINode_Battle_Fight(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     //use holdable items
     BotBattleUseItems(bs, g);
     //
-    set_tfl(bs);
+    set_tfl(bs, g);
     //
-    if BotCanAndWantsToRocketJump(bs) != 0 {
+    if BotCanAndWantsToRocketJump(bs, g) != 0 {
         (*bs).tfl |= TFL_ROCKETJUMP;
     }
     //choose the best weapon to fight with
@@ -2415,9 +2415,9 @@ pub unsafe fn AINode_Battle_Chase(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //
-    set_tfl(bs);
+    set_tfl(bs, g);
     //
-    if BotCanAndWantsToRocketJump(bs) != 0 {
+    if BotCanAndWantsToRocketJump(bs, g) != 0 {
         (*bs).tfl |= TFL_ROCKETJUMP;
     }
     //map specific code
@@ -2549,7 +2549,7 @@ pub unsafe fn AINode_Battle_Retreat(bs: *mut bot_state_t, g: &mut Game) -> c_int
     //if there is another better enemy
     if BotFindEnemy(bs, (*bs).enemy, g) != 0 {}
     //
-    set_tfl(bs);
+    set_tfl(bs, g);
     //map specific code
     BotMapScripts(bs, g);
     //update the attack inventory values
@@ -2724,9 +2724,9 @@ pub unsafe fn AINode_Battle_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //
-    set_tfl(bs);
+    set_tfl(bs, g);
     //
-    if BotCanAndWantsToRocketJump(bs) != 0 {
+    if BotCanAndWantsToRocketJump(bs, g) != 0 {
         (*bs).tfl |= TFL_ROCKETJUMP;
     }
     //map specific code

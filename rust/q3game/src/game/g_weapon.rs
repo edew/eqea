@@ -107,7 +107,7 @@ pub unsafe fn CheckGauntletAttack(ent: *mut gentity_t, g: &mut Game) -> qboolean
 
     if (*(*ent).client).ps.powerups[PW_QUAD as usize] != 0 {
         G_AddEvent(ent, EV_POWERUP_QUAD, 0, g);
-        g.s_quadFactor = g_quadfactor.value;
+        g.s_quadFactor = g.cv.g_quadfactor.value;
     } else {
         g.s_quadFactor = 1.0;
     }
@@ -197,7 +197,7 @@ pub unsafe fn Bullet_Fire(ent: *mut gentity_t, spread: f32, mut damage: c_int, g
         if (*traceEnt).takedamage != 0 && !(*traceEnt).client.is_null() {
             tent = G_TempEntity(tr.endpos.as_mut_ptr(), EV_BULLET_HIT_FLESH, g);
             (*tent).s.eventParm = (*traceEnt).s.number;
-            if LogAccuracyHit(traceEnt, ent) != 0 {
+            if LogAccuracyHit(traceEnt, ent, g) != 0 {
                 (*(*ent).client).accuracy_hits = (*(*ent).client).accuracy_hits.wrapping_add(1);
             }
         } else {
@@ -360,7 +360,7 @@ pub unsafe fn ShotgunPellet(start: *mut vec_t, end: *mut vec_t, ent: *mut gentit
                         MOD_SHOTGUN,
                         g,
                     );
-                    if LogAccuracyHit(traceEnt, ent) != 0 {
+                    if LogAccuracyHit(traceEnt, ent, g) != 0 {
                         return qtrue;
                     }
                 }
@@ -378,7 +378,7 @@ pub unsafe fn ShotgunPellet(start: *mut vec_t, end: *mut vec_t, ent: *mut gentit
                     MOD_SHOTGUN,
                     g,
                 );
-                if LogAccuracyHit(traceEnt, ent) != 0 {
+                if LogAccuracyHit(traceEnt, ent, g) != 0 {
                     return qtrue;
                 }
             }
@@ -579,7 +579,7 @@ pub unsafe fn weapon_railgun_fire(ent: *mut gentity_t, g: &mut Game) {
                         passent = ENTITYNUM_NONE;
                     }
                 } else {
-                    if LogAccuracyHit(traceEnt, ent) != 0 {
+                    if LogAccuracyHit(traceEnt, ent, g) != 0 {
                         hits += 1;
                     }
                     G_Damage(
@@ -597,7 +597,7 @@ pub unsafe fn weapon_railgun_fire(ent: *mut gentity_t, g: &mut Game) {
             }
             #[cfg(not(missionpack))]
             {
-                if LogAccuracyHit(traceEnt, ent) != 0 {
+                if LogAccuracyHit(traceEnt, ent, g) != 0 {
                     hits += 1;
                 }
                 G_Damage(
@@ -832,7 +832,7 @@ pub unsafe fn Weapon_LightningFire(ent: *mut gentity_t, g: &mut Game) {
             (*tent).s.otherEntityNum = (*traceEnt).s.number;
             (*tent).s.eventParm = DirToByte(tr.plane.normal.as_mut_ptr());
             (*tent).s.weapon = (*ent).s.weapon;
-            if LogAccuracyHit(traceEnt, ent) != 0 {
+            if LogAccuracyHit(traceEnt, ent, g) != 0 {
                 (*(*ent).client).accuracy_hits = (*(*ent).client).accuracy_hits.wrapping_add(1);
             }
         } else if tr.surfaceFlags & SURF_NOIMPACT == 0 {
@@ -902,7 +902,11 @@ pub unsafe fn weapon_proxlauncher_fire(ent: *mut gentity_t, g: &mut Game) {
 LogAccuracyHit
 ===============
 */
-pub unsafe extern "C-unwind" fn LogAccuracyHit(target: *mut gentity_t, attacker: *mut gentity_t) -> qboolean {
+pub unsafe extern "C-unwind" fn LogAccuracyHit(
+    target: *mut gentity_t,
+    attacker: *mut gentity_t,
+    g: &mut Game,
+) -> qboolean {
     if (*target).takedamage == 0 {
         return qfalse;
     }
@@ -923,7 +927,7 @@ pub unsafe extern "C-unwind" fn LogAccuracyHit(target: *mut gentity_t, attacker:
         return qfalse;
     }
 
-    if OnSameTeam(target, attacker) != 0 {
+    if OnSameTeam(target, attacker, g) != 0 {
         return qfalse;
     }
 
@@ -981,7 +985,7 @@ FireWeapon
 pub unsafe fn FireWeapon(ent: *mut gentity_t, g: &mut Game) {
     let client = (*ent).client;
     if (*client).ps.powerups[PW_QUAD as usize] != 0 {
-        g.s_quadFactor = g_quadfactor.value;
+        g.s_quadFactor = g.cv.g_quadfactor.value;
     } else {
         g.s_quadFactor = 1.0;
     }
@@ -1038,7 +1042,7 @@ pub unsafe fn FireWeapon(ent: *mut gentity_t, g: &mut Game) {
             weapon_supershotgun_fire(ent, g);
         }
         WP_MACHINEGUN => {
-            if g_gametype.integer != GT_TEAM {
+            if g.cv.g_gametype.integer != GT_TEAM {
                 Bullet_Fire(ent, MACHINEGUN_SPREAD as f32, MACHINEGUN_DAMAGE, g);
             } else {
                 Bullet_Fire(ent, MACHINEGUN_SPREAD as f32, MACHINEGUN_TEAM_DAMAGE, g);
@@ -1367,8 +1371,7 @@ pub unsafe fn G_StartKamikaze(ent: *mut gentity_t, g: &mut Game) {
         G_Damage(ent, ent, ent, null_mut(), null_mut(), 100000, DAMAGE_NO_PROTECTION, MOD_KAMIKAZE, g);
     } else {
         if strcmp((*(*ent).activator.ptr()).classname, c!("bodyque")) == 0 {
-            (*explosion).activator =
-                EntIdx::of(g_entity((*(*ent).activator.ptr()).r.ownerNum as usize));
+            (*explosion).activator = EntIdx::of(g_entity((*(*ent).activator.ptr()).r.ownerNum as usize));
         } else {
             (*explosion).activator = (*ent).activator;
         }

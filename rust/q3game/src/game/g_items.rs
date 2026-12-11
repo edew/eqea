@@ -93,7 +93,7 @@ pub unsafe fn Pickup_Powerup(ent: *mut gentity_t, other: *mut gentity_t, g: &mut
 
         // if same team in team game, no sound
         // cannot use OnSameTeam as it expects to g_entities, not clients
-        if g_gametype.integer >= GT_TEAM && (*oc).sess.sessionTeam == (*client).sess.sessionTeam {
+        if g.cv.g_gametype.integer >= GT_TEAM && (*oc).sess.sessionTeam == (*client).sess.sessionTeam {
             continue;
         }
 
@@ -224,7 +224,7 @@ pub unsafe extern "C-unwind" fn Pickup_Ammo(ent: *mut gentity_t, other: *mut gen
 
 //======================================================================
 
-pub unsafe extern "C-unwind" fn Pickup_Weapon(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
+pub unsafe extern "C-unwind" fn Pickup_Weapon(ent: *mut gentity_t, other: *mut gentity_t, g: &mut Game) -> c_int {
     let mut quantity: c_int;
     let oc = (*other).client;
     let tag = (*(*ent).item).giTag;
@@ -239,7 +239,7 @@ pub unsafe extern "C-unwind" fn Pickup_Weapon(ent: *mut gentity_t, other: *mut g
         }
 
         // dropped items and teamplay weapons always have full ammo
-        if (*ent).flags & FL_DROPPED_ITEM == 0 && g_gametype.integer != GT_TEAM {
+        if (*ent).flags & FL_DROPPED_ITEM == 0 && g.cv.g_gametype.integer != GT_TEAM {
             // respawning rules
             // drop the quantity if the already have over the minimum
             if (*oc).ps.ammo[tag as usize] < quantity {
@@ -260,11 +260,11 @@ pub unsafe extern "C-unwind" fn Pickup_Weapon(ent: *mut gentity_t, other: *mut g
     }
 
     // team deathmatch has slow weapon respawns
-    if g_gametype.integer == GT_TEAM {
-        return g_weaponTeamRespawn.integer;
+    if g.cv.g_gametype.integer == GT_TEAM {
+        return g.cv.g_weaponTeamRespawn.integer;
     }
 
-    g_weaponRespawn.integer
+    g.cv.g_weaponRespawn.integer
 }
 
 //======================================================================
@@ -431,7 +431,7 @@ pub unsafe fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mu
     }
 
     // the same pickup rules are used for client side and server side
-    if BG_CanItemBeGrabbed(g_gametype.integer, &(*ent).s, &(*(*other).client).ps) == 0 {
+    if BG_CanItemBeGrabbed(g.cv.g_gametype.integer, &(*ent).s, &(*(*other).client).ps) == 0 {
         return;
     }
 
@@ -442,7 +442,7 @@ pub unsafe fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mu
     // call the item-specific pickup function
     match (*(*ent).item).giType {
         IT_WEAPON => {
-            respawn = Pickup_Weapon(ent, other);
+            respawn = Pickup_Weapon(ent, other, g);
             //		predict = qfalse;
         }
         IT_AMMO => {
@@ -565,7 +565,12 @@ LaunchItem
 Spawns an item and tosses it forward
 ================
 */
-pub unsafe fn LaunchItem(item: *const gitem_t, origin: *mut vec_t, velocity: *mut vec_t, g: &mut Game) -> *mut gentity_t {
+pub unsafe fn LaunchItem(
+    item: *const gitem_t,
+    origin: *mut vec_t,
+    velocity: *mut vec_t,
+    g: &mut Game,
+) -> *mut gentity_t {
     let dropped: *mut gentity_t;
 
     dropped = G_Spawn(g);
@@ -590,9 +595,9 @@ pub unsafe fn LaunchItem(item: *const gitem_t, origin: *mut vec_t, velocity: *mu
 
     (*dropped).s.eFlags |= EF_BOUNCE_HALF;
     #[cfg(missionpack)]
-    let flag = (g_gametype.integer == GT_CTF || g_gametype.integer == GT_1FCTF) && (*item).giType == IT_TEAM;
+    let flag = (g.cv.g_gametype.integer == GT_CTF || g.cv.g_gametype.integer == GT_1FCTF) && (*item).giType == IT_TEAM;
     #[cfg(not(missionpack))]
-    let flag = g_gametype.integer == GT_CTF && (*item).giType == IT_TEAM;
+    let flag = g.cv.g_gametype.integer == GT_CTF && (*item).giType == IT_TEAM;
     if flag {
         // Special case for CTF flags
         (*dropped).think = Some(Team_DroppedFlagThink);
@@ -732,7 +737,7 @@ pub unsafe fn G_CheckTeamItems(g: &mut Game) {
     // Set up team stuff
     Team_InitGame(g);
 
-    if g_gametype.integer == GT_CTF {
+    if g.cv.g_gametype.integer == GT_CTF {
         let mut item: *const gitem_t;
 
         // check for the two flags
@@ -747,7 +752,7 @@ pub unsafe fn G_CheckTeamItems(g: &mut Game) {
     }
     #[cfg(missionpack)]
     {
-        if g_gametype.integer == GT_1FCTF {
+        if g.cv.g_gametype.integer == GT_1FCTF {
             let mut item: *const gitem_t;
 
             // check for all three flags
@@ -766,7 +771,7 @@ pub unsafe fn G_CheckTeamItems(g: &mut Game) {
         }
 
         let fofs = core::mem::offset_of!(gentity_t, classname) as c_int;
-        if g_gametype.integer == GT_OBELISK {
+        if g.cv.g_gametype.integer == GT_OBELISK {
             let mut ent: *mut gentity_t;
 
             // check for the two obelisks
@@ -783,7 +788,7 @@ pub unsafe fn G_CheckTeamItems(g: &mut Game) {
             }
         }
 
-        if g_gametype.integer == GT_HARVESTER {
+        if g.cv.g_gametype.integer == GT_HARVESTER {
             let mut ent: *mut gentity_t;
 
             // check for all three obelisks
@@ -821,7 +826,7 @@ pub unsafe fn ClearRegisteredItems(g: &mut Game) {
     RegisterItem(BG_FindItemForWeapon(WP_GAUNTLET), g);
     #[cfg(missionpack)]
     {
-        if g_gametype.integer == GT_HARVESTER {
+        if g.cv.g_gametype.integer == GT_HARVESTER {
             RegisterItem(BG_FindItem(c!("Red Cube")), g);
             RegisterItem(BG_FindItem(c!("Blue Cube")), g);
         }

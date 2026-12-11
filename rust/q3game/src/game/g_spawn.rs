@@ -382,7 +382,7 @@ pub unsafe fn G_SpawnGEntityFromSpawnVars(g: &mut Game) {
     }
 
     // check for "notsingle" flag
-    if g_gametype.integer == GT_SINGLE_PLAYER as c_int {
+    if g.cv.g_gametype.integer == GT_SINGLE_PLAYER as c_int {
         G_SpawnInt(c!("notsingle"), c!("0"), &mut i, g);
         if i != 0 {
             G_FreeEntity(ent, g);
@@ -390,7 +390,7 @@ pub unsafe fn G_SpawnGEntityFromSpawnVars(g: &mut Game) {
         }
     }
     // check for "notteam" flag (GT_FFA, GT_TOURNAMENT, GT_SINGLE_PLAYER)
-    if g_gametype.integer >= GT_TEAM as c_int {
+    if g.cv.g_gametype.integer >= GT_TEAM as c_int {
         G_SpawnInt(c!("notteam"), c!("0"), &mut i, g);
         if i != 0 {
             G_FreeEntity(ent, g);
@@ -422,8 +422,8 @@ pub unsafe fn G_SpawnGEntityFromSpawnVars(g: &mut Game) {
     }
 
     if G_SpawnString(c!("gametype"), null(), &mut value, g) != 0 {
-        if g_gametype.integer >= GT_FFA as c_int && g_gametype.integer < GT_MAX_GAME_TYPE as c_int {
-            let gametypeName = gametypeNames[g_gametype.integer as usize].as_ptr() as *const c_char;
+        if g.cv.g_gametype.integer >= GT_FFA as c_int && g.cv.g_gametype.integer < GT_MAX_GAME_TYPE as c_int {
+            let gametypeName = gametypeNames[g.cv.g_gametype.integer as usize].as_ptr() as *const c_char;
 
             let s = strstr(value, gametypeName);
             if s.is_null() {
@@ -545,7 +545,7 @@ pub unsafe fn SP_worldspawn(g: &mut Game) {
     G_SpawnString(c!("message"), c!(""), &mut s, g);
     trap_SetConfigstring(CS_MESSAGE as c_int, cs(s)); // map specific message
 
-    trap_SetConfigstring(CS_MOTD as c_int, cs(g_motd.string.as_ptr())); // message of the day
+    trap_SetConfigstring(CS_MOTD as c_int, cs(g.cv.g_motd.string.as_ptr())); // message of the day
 
     G_SpawnString(c!("gravity"), c!("800"), &mut s, g);
     trap_Cvar_Set(c"g_gravity", cs(s));
@@ -562,10 +562,10 @@ pub unsafe fn SP_worldspawn(g: &mut Game) {
 
     // see if we want a warmup time
     trap_SetConfigstring(CS_WARMUP as c_int, c"");
-    if g_restarted.integer != 0 {
+    if g.cv.g_restarted.integer != 0 {
         trap_Cvar_Set(c"g_restarted", c"0");
         g.level.warmupTime = 0;
-    } else if g_doWarmup.integer != 0 {
+    } else if g.cv.g_doWarmup.integer != 0 {
         // Turn it on
         g.level.warmupTime = -1;
         trap_SetConfigstring(CS_WARMUP as c_int, cs(va!(c!("%i"), g.level.warmupTime)));

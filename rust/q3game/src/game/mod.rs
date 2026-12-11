@@ -14,10 +14,10 @@
 //!   (`GAME`) that vmMain borrows; every function that touches it takes it
 //!   as its last parameter, `g: &mut Game` (the callbacks in gentity_t
 //!   too). What stays outside it: g_entities and g_clients (the engine
-//!   reads and writes them where trap_LocateGameData put them), the
-//!   vmCvar_t globals and gameCvarTable (trap_Cvar_Update writes them),
-//!   g_mem's pool memory (pointed into from everywhere), and q3bg's
-//!   bg_itemlist (shared with cgame and ui).
+//!   reads and writes them where trap_LocateGameData put them, so they
+//!   are Shared, used through pointers), g_mem's pool memory (pointed
+//!   into from everywhere), and q3bg's bg_itemlist (read-only, shared
+//!   with cgame and ui).
 //!   Nothing is `#[no_mangle]`: the engine (qcommon's VM_Create) links
 //!   the module and takes what it uses by path (dllEntry and vmMain from the crate root), so rustc's
 //!   dead-code lint sees the rest.

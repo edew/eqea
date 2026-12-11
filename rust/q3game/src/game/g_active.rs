@@ -393,7 +393,7 @@ Returns qfalse if the client is dropped
 =================
 */
 pub unsafe fn ClientInactivityTimer(client: *mut gclient_t, g: &mut Game) -> qboolean {
-    if g_inactivity.integer == 0 {
+    if g.cv.g_inactivity.integer == 0 {
         // give everyone some time, so if the operator sets g_inactivity during
         // gameplay, everyone isn't kicked
         (*client).inactivityTime = g.level.time.wrapping_add(60 * 1000);
@@ -403,7 +403,7 @@ pub unsafe fn ClientInactivityTimer(client: *mut gclient_t, g: &mut Game) -> qbo
         || (*client).pers.cmd.upmove != 0
         || ((*client).pers.cmd.buttons & BUTTON_ATTACK) != 0
     {
-        (*client).inactivityTime = g.level.time.wrapping_add(g_inactivity.integer.wrapping_mul(1000));
+        (*client).inactivityTime = g.level.time.wrapping_add(g.cv.g_inactivity.integer.wrapping_mul(1000));
         (*client).inactivityWarning = qfalse;
     } else if (*client).pers.localClient == 0 {
         if g.level.time > (*client).inactivityTime {
@@ -663,7 +663,7 @@ pub unsafe fn ClientEvents(ent: *mut gentity_t, mut oldEventSequence: c_int, g: 
                 if (*ent).s.eType != ET_PLAYER {
                     break 'fall; // not in the player model
                 }
-                if g_dmflags.integer & DF_NO_FALLING != 0 {
+                if g.cv.g_dmflags.integer & DF_NO_FALLING != 0 {
                     break 'fall;
                 }
                 if event == EV_FALL_FAR {
@@ -710,7 +710,7 @@ pub unsafe fn ClientEvents(ent: *mut gentity_t, mut oldEventSequence: c_int, g: 
 
                 #[cfg(missionpack)]
                 {
-                    if g_gametype.integer == GT_HARVESTER {
+                    if g.cv.g_gametype.integer == GT_HARVESTER {
                         if (*(*ent).client).ps.generic1 > 0 {
                             if (*(*ent).client).sess.sessionTeam == TEAM_RED {
                                 item = BG_FindItem(c!("Blue Cube"));
@@ -909,14 +909,14 @@ pub unsafe fn ClientThink_real(ent: *mut gentity_t, g: &mut Game) {
         msec = 200;
     }
 
-    if pmove_msec.integer < 8 {
+    if g.cv.pmove_msec.integer < 8 {
         trap_Cvar_Set(c"pmove_msec", c"8");
-    } else if pmove_msec.integer > 33 {
+    } else if g.cv.pmove_msec.integer > 33 {
         trap_Cvar_Set(c"pmove_msec", c"33");
     }
 
-    if pmove_fixed.integer != 0 || (*client).pers.pmoveFixed != 0 {
-        let pm_msec = pmove_msec.integer;
+    if g.cv.pmove_fixed.integer != 0 || (*client).pers.pmoveFixed != 0 {
+        let pm_msec = g.cv.pmove_msec.integer;
         if pm_msec == 0 {
             // the C divides by zero here (see the module comment)
             g_error!(c!("ClientThink_real: pmove_msec 0"));
@@ -968,10 +968,10 @@ pub unsafe fn ClientThink_real(ent: *mut gentity_t, g: &mut Game) {
         (*client).ps.pm_type = PM_NORMAL;
     }
 
-    (*client).ps.gravity = c_ftoi(g_gravity.value);
+    (*client).ps.gravity = c_ftoi(g.cv.g_gravity.value);
 
     // set speed
-    (*client).ps.speed = c_ftoi(g_speed.value);
+    (*client).ps.speed = c_ftoi(g.cv.g_speed.value);
 
     #[cfg(missionpack)]
     let scout = (*bg_item((*client).ps.stats[STAT_PERSISTANT_POWERUP as usize])).giTag == PW_SCOUT;
@@ -1052,17 +1052,17 @@ pub unsafe fn ClientThink_real(ent: *mut gentity_t, g: &mut Game) {
     }
     pm_.trace = Some(trap_Trace_pm);
     pm_.pointcontents = Some(trap_PointContents_pm);
-    pm_.debugLevel = g_debugMove.integer;
-    pm_.noFootsteps = ((g_dmflags.integer & DF_NO_FOOTSTEPS) > 0) as qboolean;
+    pm_.debugLevel = g.cv.g_debugMove.integer;
+    pm_.noFootsteps = ((g.cv.g_dmflags.integer & DF_NO_FOOTSTEPS) > 0) as qboolean;
 
-    pm_.pmove_fixed = pmove_fixed.integer | (*client).pers.pmoveFixed as c_int;
-    pm_.pmove_msec = pmove_msec.integer;
+    pm_.pmove_fixed = g.cv.pmove_fixed.integer | (*client).pers.pmoveFixed as c_int;
+    pm_.pmove_msec = g.cv.pmove_msec.integer;
 
     VectorCopy((*client).ps.origin.as_ptr(), (*client).oldOrigin.as_mut_ptr());
 
     #[cfg(missionpack)]
     {
-        if g.level.intermissionQueued != 0 && g_singlePlayer.integer != 0 {
+        if g.level.intermissionQueued != 0 && g.cv.g_singlePlayer.integer != 0 {
             if g.level.time.wrapping_sub(g.level.intermissionQueued) >= 1000 {
                 pm_.cmd.buttons = 0;
                 pm_.cmd.forwardmove = 0;
@@ -1087,7 +1087,7 @@ pub unsafe fn ClientThink_real(ent: *mut gentity_t, g: &mut Game) {
     if (*(*ent).client).ps.eventSequence != oldEventSequence {
         (*ent).eventTime = g.level.time;
     }
-    if g_smoothClients.integer != 0 {
+    if g.cv.g_smoothClients.integer != 0 {
         BG_PlayerStateToEntityStateExtraPolate(
             &mut (*(*ent).client).ps,
             &mut (*ent).s,
@@ -1125,7 +1125,7 @@ pub unsafe fn ClientThink_real(ent: *mut gentity_t, g: &mut Game) {
     VectorCopy((*(*ent).client).ps.origin.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
 
     //test for solid areas in the AAS file
-    BotTestAAS((*ent).r.currentOrigin.as_mut_ptr());
+    BotTestAAS((*ent).r.currentOrigin.as_mut_ptr(), g);
 
     // touch other objects
     ClientImpacts(ent, &mut pm_, g);
@@ -1145,8 +1145,8 @@ pub unsafe fn ClientThink_real(ent: *mut gentity_t, g: &mut Game) {
         // wait for the attack button to be pressed
         if g.level.time > (*client).respawnTime {
             // forcerespawn is to prevent users from waiting out powerups
-            if g_forcerespawn.integer > 0
-                && g.level.time.wrapping_sub((*client).respawnTime) > g_forcerespawn.integer.wrapping_mul(1000)
+            if g.cv.g_forcerespawn.integer > 0
+                && g.level.time.wrapping_sub((*client).respawnTime) > g.cv.g_forcerespawn.integer.wrapping_mul(1000)
             {
                 respawn(ent, g);
                 return;
@@ -1181,13 +1181,13 @@ pub unsafe fn ClientThink(clientNum: c_int, g: &mut Game) {
     // phone jack if they don't get any for a while
     (*(*ent).client).lastCmdTime = g.level.time;
 
-    if ((*ent).r.svFlags & SVF_BOT) == 0 && g_synchronousClients.integer == 0 {
+    if ((*ent).r.svFlags & SVF_BOT) == 0 && g.cv.g_synchronousClients.integer == 0 {
         ClientThink_real(ent, g);
     }
 }
 
 pub unsafe fn G_RunClient(ent: *mut gentity_t, g: &mut Game) {
-    if ((*ent).r.svFlags & SVF_BOT) == 0 && g_synchronousClients.integer == 0 {
+    if ((*ent).r.svFlags & SVF_BOT) == 0 && g.cv.g_synchronousClients.integer == 0 {
         return;
     }
     (*(*ent).client).pers.cmd.serverTime = g.level.time;
@@ -1326,7 +1326,7 @@ pub unsafe fn ClientEndFrame(ent: *mut gentity_t, g: &mut Game) {
     G_SetClientSound(ent, g);
 
     // set the latest infor
-    if g_smoothClients.integer != 0 {
+    if g.cv.g_smoothClients.integer != 0 {
         BG_PlayerStateToEntityStateExtraPolate(
             &mut (*(*ent).client).ps,
             &mut (*ent).s,

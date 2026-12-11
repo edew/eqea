@@ -473,7 +473,7 @@ pub unsafe fn BotChat_EnterGame(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
 
-    if bot_nochat.integer != 0 {
+    if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
     if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
@@ -488,7 +488,7 @@ pub unsafe fn BotChat_EnterGame(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     rnd = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_ENTEREXITGAME, 0.0, 1.0);
-    if bot_fastchat.integer == 0 {
+    if g.cv.bot_fastchat.integer == 0 {
         if random() > rnd {
             return qfalse as c_int;
         }
@@ -527,7 +527,7 @@ pub unsafe fn BotChat_ExitGame(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
 
-    if bot_nochat.integer != 0 {
+    if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
     if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
@@ -542,7 +542,7 @@ pub unsafe fn BotChat_ExitGame(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     rnd = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_ENTEREXITGAME, 0.0, 1.0);
-    if bot_fastchat.integer == 0 {
+    if g.cv.bot_fastchat.integer == 0 {
         if random() > rnd {
             return qfalse as c_int;
         }
@@ -579,7 +579,7 @@ pub unsafe fn BotChat_StartLevel(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
 
-    if bot_nochat.integer != 0 {
+    if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
     if BotIsObserver(bs) != 0 {
@@ -598,7 +598,7 @@ pub unsafe fn BotChat_StartLevel(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     rnd = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_STARTENDLEVEL, 0.0, 1.0);
-    if bot_fastchat.integer == 0 {
+    if g.cv.bot_fastchat.integer == 0 {
         if random() > rnd {
             return qfalse as c_int;
         }
@@ -628,7 +628,7 @@ pub unsafe fn BotChat_EndLevel(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
 
-    if bot_nochat.integer != 0 {
+    if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
     if BotIsObserver(bs) != 0 {
@@ -649,7 +649,7 @@ pub unsafe fn BotChat_EndLevel(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     rnd = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_STARTENDLEVEL, 0.0, 1.0);
-    if bot_fastchat.integer == 0 {
+    if g.cv.bot_fastchat.integer == 0 {
         if random() > rnd {
             return qfalse as c_int;
         }
@@ -733,7 +733,7 @@ pub unsafe fn BotChat_Death(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
 
-    if bot_nochat.integer != 0 {
+    if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
     if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
@@ -745,7 +745,7 @@ pub unsafe fn BotChat_Death(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //if fast chatting is off
-    if bot_fastchat.integer == 0 {
+    if g.cv.bot_fastchat.integer == 0 {
         if random() > rnd {
             return qfalse as c_int;
         }
@@ -864,7 +864,7 @@ pub unsafe fn BotChat_Kill(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
 
-    if bot_nochat.integer != 0 {
+    if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
     if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
@@ -876,7 +876,7 @@ pub unsafe fn BotChat_Kill(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //if fast chat is off
-    if bot_fastchat.integer == 0 {
+    if g.cv.bot_fastchat.integer == 0 {
         if random() > rnd {
             return qfalse as c_int;
         }
@@ -938,7 +938,7 @@ pub unsafe fn BotChat_EnemySuicide(bs: *mut bot_state_t, g: &mut Game) -> c_int 
     let mut name = [0 as c_char; 32];
     let rnd: f32;
 
-    if bot_nochat.integer != 0 {
+    if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
     if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
@@ -958,7 +958,7 @@ pub unsafe fn BotChat_EnemySuicide(bs: *mut bot_state_t, g: &mut Game) -> c_int 
         return qfalse as c_int;
     }
     //if fast chat is off
-    if bot_fastchat.integer == 0 {
+    if g.cv.bot_fastchat.integer == 0 {
         if random() > rnd {
             return qfalse as c_int;
         }
@@ -993,7 +993,7 @@ pub unsafe fn BotChat_HitTalking(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let lasthurt_client: c_int;
     let rnd: f32;
 
-    if bot_nochat.integer != 0 {
+    if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
     if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
@@ -1024,7 +1024,7 @@ pub unsafe fn BotChat_HitTalking(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //if fast chat is off
-    if bot_fastchat.integer == 0 {
+    if g.cv.bot_fastchat.integer == 0 {
         if random() as f64 > rnd as f64 * 0.5 {
             return qfalse as c_int;
         }
@@ -1066,7 +1066,7 @@ pub unsafe fn BotChat_HitNoDeath(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //
-    if bot_nochat.integer != 0 {
+    if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
     if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
@@ -1085,7 +1085,7 @@ pub unsafe fn BotChat_HitNoDeath(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //if fast chat is off
-    if bot_fastchat.integer == 0 {
+    if g.cv.bot_fastchat.integer == 0 {
         if random() as f64 > rnd as f64 * 0.5 {
             return qfalse as c_int;
         }
@@ -1123,7 +1123,7 @@ pub unsafe fn BotChat_HitNoKill(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let rnd: f32;
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
 
-    if bot_nochat.integer != 0 {
+    if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
     if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
@@ -1142,7 +1142,7 @@ pub unsafe fn BotChat_HitNoKill(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //if fast chat is off
-    if bot_fastchat.integer == 0 {
+    if g.cv.bot_fastchat.integer == 0 {
         if random() as f64 > rnd as f64 * 0.5 {
             return qfalse as c_int;
         }
@@ -1178,7 +1178,7 @@ pub unsafe fn BotChat_Random(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let rnd: f32;
     let mut name = [0 as c_char; 32];
 
-    if bot_nochat.integer != 0 {
+    if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
     if BotIsObserver(bs) != 0 {
@@ -1200,7 +1200,7 @@ pub unsafe fn BotChat_Random(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     if random() as f64 > (*bs).thinktime as f64 * 0.1 {
         return qfalse as c_int;
     }
-    if bot_fastchat.integer == 0 {
+    if g.cv.bot_fastchat.integer == 0 {
         if random() > rnd {
             return qfalse as c_int;
         }

@@ -100,15 +100,6 @@ pub(crate) const MAX_WAYPOINTS: usize = 128;
 //game type
 //maximum number of clients
 
-pub static mut bot_grapple: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_rocketjump: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_fastchat: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_nochat: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_testrchat: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_challenge: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_predictobstacles: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut g_spSkill: vmCvar_t = unsafe { core::mem::zeroed() };
-
 //last teleport event origin
 //last teleport event time
 //maximum BSP model index
@@ -1750,7 +1741,7 @@ pub unsafe fn BotCheckItemPickup(bs: *mut bot_state_t, oldinventory: *mut c_int,
                         BotVoiceChat(bs, leader, VOICECHAT_WANTONOFFENSE as *mut c_char);
                         //BotAI_BotInitialChat(bs, "wantoffence", NULL);
                         //trap_BotEnterChat(bs->cs, leader, CHAT_TELL);
-                    } else if g_spSkill.integer <= 3 {
+                    } else if g.cv.g_spSkill.integer <= 3 {
                         if (*bs).ltgtype != LTG_GETFLAG
                             && (*bs).ltgtype != LTG_ATTACKENEMYBASE
                             && (*bs).ltgtype != LTG_HARVEST
@@ -1777,7 +1768,7 @@ pub unsafe fn BotCheckItemPickup(bs: *mut bot_state_t, oldinventory: *mut c_int,
                         BotVoiceChat(bs, -1, VOICECHAT_WANTONDEFENSE as *mut c_char);
                         //BotAI_BotInitialChat(bs, "wantdefence", NULL);
                         //trap_BotEnterChat(bs->cs, leader, CHAT_TELL);
-                    } else if g_spSkill.integer <= 3 {
+                    } else if g.cv.g_spSkill.integer <= 3 {
                         if (*bs).ltgtype != LTG_DEFENDKEYAREA {
                             //
                             if (g.ai.gametype != GT_CTF || ((*bs).redflagstatus == 0 && (*bs).blueflagstatus == 0))
@@ -2527,11 +2518,11 @@ pub unsafe fn BotWantsToChase(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 BotCanAndWantsToRocketJump
 ==================
 */
-pub unsafe extern "C-unwind" fn BotCanAndWantsToRocketJump(bs: *mut bot_state_t) -> c_int {
+pub unsafe extern "C-unwind" fn BotCanAndWantsToRocketJump(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let rocketjumper: f32;
 
     //if rocket jumping is disabled
-    if bot_rocketjump.integer == 0 {
+    if g.cv.bot_rocketjump.integer == 0 {
         return qfalse as c_int;
     }
     //if no rocket launcher
@@ -4035,7 +4026,7 @@ pub unsafe fn BotAimAtEnemy(bs: *mut bot_state_t, g: &mut Game) {
         + (6.0 * wi.hspread) as f64 * crandom() * (1.0 - aim_accuracy) as f64) as f32;
     (*bs).ideal_viewangles[YAW] = AngleMod((*bs).ideal_viewangles[YAW]);
     //if the bots should be really challenging
-    if bot_challenge.integer != 0 {
+    if g.cv.bot_challenge.integer != 0 {
         //if the bot is really accurate and has the enemy in view for some time
         if aim_accuracy as f64 > 0.9 && (*bs).enemysight_time < FloatTime(g) - 1.0 {
             //set the view angles directly
@@ -4982,7 +4973,7 @@ pub unsafe fn BotGetActivateGoal(
     }
     // get the targetname so we can find an entity with a matching target
     if trap_AAS_ValueForBSPEpairKey(ent, c"targetname", &mut targetname[0]) == 0 {
-        if bot_developer.integer != 0 {
+        if g.cv.bot_developer.integer != 0 {
             botai_print!(
                 PRT_ERROR,
                 c!("BotGetActivateGoal: entity with model \"%s\" has no targetname\n") as *mut c_char,
@@ -5009,7 +5000,7 @@ pub unsafe fn BotGetActivateGoal(
             ent = trap_AAS_NextBSPEntity(ent);
         }
         if ent == 0 {
-            if bot_developer.integer != 0 {
+            if g.cv.bot_developer.integer != 0 {
                 botai_print!(
                     PRT_ERROR,
                     c!("BotGetActivateGoal: no entity with target \"%s\"\n") as *mut c_char,
@@ -5020,7 +5011,7 @@ pub unsafe fn BotGetActivateGoal(
             continue;
         }
         if trap_AAS_ValueForBSPEpairKey(ent, c"classname", &mut classname) == 0 {
-            if bot_developer.integer != 0 {
+            if g.cv.bot_developer.integer != 0 {
                 botai_print!(
                     PRT_ERROR,
                     c!("BotGetActivateGoal: entity with target \"%s\" has no classname\n") as *mut c_char,
@@ -5315,7 +5306,7 @@ pub unsafe fn BotAIPredictObstacles(bs: *mut bot_state_t, goal: *mut bot_goal_t,
     let mut activategoal: bot_activategoal_t = core::mem::zeroed();
     let mut route: aas_predictroute_t = core::mem::zeroed();
 
-    if bot_predictobstacles.integer == 0 {
+    if g.cv.bot_predictobstacles.integer == 0 {
         return qfalse as c_int;
     }
 
@@ -5432,7 +5423,7 @@ pub unsafe fn BotCheckConsoleMessages(bs: *mut bot_state_t, g: &mut Game) {
         //if there's no match
         if BotMatchMessage(bs, m.message.as_mut_ptr(), g) == 0 {
             //if it is a chat message
-            if m.type_ == CMS_CHAT && bot_nochat.integer == 0 {
+            if m.type_ == CMS_CHAT && g.cv.bot_nochat.integer == 0 {
                 //
                 if trap_BotFindMatch(cs(m.message.as_mut_ptr()), &mut match_, MTCONTEXT_REPLYCHAT as c_ulong) == 0 {
                     trap_BotRemoveConsoleMessage((*bs).cs, handle);
@@ -5454,8 +5445,8 @@ pub unsafe fn BotCheckConsoleMessages(bs: *mut bot_state_t, g: &mut Game) {
                 //unify the message
                 trap_UnifyWhiteSpaces(message.as_mut_ptr());
                 //
-                trap_Cvar_Update(&mut bot_testrchat);
-                if bot_testrchat.integer != 0 {
+                trap_Cvar_Update(&mut g.cv.bot_testrchat);
+                if g.cv.bot_testrchat.integer != 0 {
                     //
                     trap_BotLibVarSet(c"bot_testrchat", c"1");
                     //if bot replies with a chat message
@@ -6039,7 +6030,7 @@ pub unsafe fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32, g: &mut Gam
         Info_SetValueForKey(userinfo.as_mut_ptr(), c!("sex"), gender.as_ptr());
         trap_SetUserinfo((*bs).client, cs(userinfo.as_ptr()));
         //set the team
-        if (*bs).map_restart == 0 && g_gametype.integer != GT_TOURNAMENT {
+        if (*bs).map_restart == 0 && g.cv.g_gametype.integer != GT_TOURNAMENT {
             com_sprintf!(buf.as_mut_ptr(), size_of_val(&buf) as c_int, c!("team %s"), (*bs).settings.team.as_ptr());
             trap_EA_Command((*bs).client, cs(buf.as_mut_ptr()));
         }
@@ -6175,14 +6166,14 @@ pub unsafe fn BotSetupDeathmatchAI(g: &mut Game) {
     g.ai.gametype = trap_Cvar_VariableIntegerValue(c"g_gametype");
     g.ai.maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
 
-    trap_Cvar_Register(Some(&mut bot_rocketjump), c"bot_rocketjump", c"1", 0);
-    trap_Cvar_Register(Some(&mut bot_grapple), c"bot_grapple", c"0", 0);
-    trap_Cvar_Register(Some(&mut bot_fastchat), c"bot_fastchat", c"0", 0);
-    trap_Cvar_Register(Some(&mut bot_nochat), c"bot_nochat", c"0", 0);
-    trap_Cvar_Register(Some(&mut bot_testrchat), c"bot_testrchat", c"0", 0);
-    trap_Cvar_Register(Some(&mut bot_challenge), c"bot_challenge", c"0", 0);
-    trap_Cvar_Register(Some(&mut bot_predictobstacles), c"bot_predictobstacles", c"1", 0);
-    trap_Cvar_Register(Some(&mut g_spSkill), c"g_spSkill", c"2", 0);
+    trap_Cvar_Register(Some(&mut g.cv.bot_rocketjump), c"bot_rocketjump", c"1", 0);
+    trap_Cvar_Register(Some(&mut g.cv.bot_grapple), c"bot_grapple", c"0", 0);
+    trap_Cvar_Register(Some(&mut g.cv.bot_fastchat), c"bot_fastchat", c"0", 0);
+    trap_Cvar_Register(Some(&mut g.cv.bot_nochat), c"bot_nochat", c"0", 0);
+    trap_Cvar_Register(Some(&mut g.cv.bot_testrchat), c"bot_testrchat", c"0", 0);
+    trap_Cvar_Register(Some(&mut g.cv.bot_challenge), c"bot_challenge", c"0", 0);
+    trap_Cvar_Register(Some(&mut g.cv.bot_predictobstacles), c"bot_predictobstacles", c"1", 0);
+    trap_Cvar_Register(Some(&mut g.cv.g_spSkill), c"g_spSkill", c"2", 0);
     //
     if g.ai.gametype == GT_CTF {
         if trap_BotGetLevelItemGoal(-1, c"Red Flag", &mut g.ai.ctf_redflag) < 0 {

@@ -85,7 +85,7 @@ pub unsafe fn UpdateTournamentInfo(g: &mut Game) {
         {
             let sorted = |k: usize| g.level.clients.offset(g.level.sortedClients[k] as isize);
             won = qfalse;
-            if g_gametype.integer >= GT_CTF {
+            if g.cv.g_gametype.integer >= GT_CTF {
                 score1 = g.level.teamScores[TEAM_RED as usize];
                 score2 = g.level.teamScores[TEAM_BLUE as usize];
                 if (*pcl).sess.sessionTeam == TEAM_RED {
@@ -442,7 +442,7 @@ Svcmd_AbortPodium_f
 ===============
 */
 pub unsafe fn Svcmd_AbortPodium_f(g: &mut Game) {
-    if g_gametype.integer != GT_SINGLE_PLAYER {
+    if g.cv.g_gametype.integer != GT_SINGLE_PLAYER {
         return;
     }
 

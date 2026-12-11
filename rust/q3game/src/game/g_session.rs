@@ -101,8 +101,8 @@ pub unsafe fn G_InitSessionData(client: *mut gclient_t, userinfo: *mut c_char, g
     sess = addr_of_mut!((*client).sess);
 
     // initial team determination
-    if g_gametype.integer >= GT_TEAM {
-        if g_teamAutoJoin.integer != 0 {
+    if g.cv.g_gametype.integer >= GT_TEAM {
+        if g.cv.g_teamAutoJoin.integer != 0 {
             (*sess).sessionTeam = PickTeam(-1, g);
             BroadcastTeamChange(client, -1);
         } else {
@@ -115,7 +115,7 @@ pub unsafe fn G_InitSessionData(client: *mut gclient_t, userinfo: *mut c_char, g
             // a willing spectator, not a waiting-in-line
             (*sess).sessionTeam = TEAM_SPECTATOR;
         } else {
-            match g_gametype.integer {
+            match g.cv.g_gametype.integer {
                 GT_TOURNAMENT => {
                     // if the game is full, go into a waiting mode
                     if g.level.numNonSpectatorClients >= 2 {
@@ -126,7 +126,9 @@ pub unsafe fn G_InitSessionData(client: *mut gclient_t, userinfo: *mut c_char, g
                 }
                 // default, GT_FFA, GT_SINGLE_PLAYER
                 _ => {
-                    if g_maxGameClients.integer > 0 && g.level.numNonSpectatorClients >= g_maxGameClients.integer {
+                    if g.cv.g_maxGameClients.integer > 0
+                        && g.level.numNonSpectatorClients >= g.cv.g_maxGameClients.integer
+                    {
                         (*sess).sessionTeam = TEAM_SPECTATOR;
                     } else {
                         (*sess).sessionTeam = TEAM_FREE;
@@ -157,7 +159,7 @@ pub unsafe fn G_InitWorldSession(g: &mut Game) {
 
     // if the gametype changed since the last session, don't use any
     // client sessions
-    if g_gametype.integer != gt {
+    if g.cv.g_gametype.integer != gt {
         g.level.newSession = qtrue;
         g_printf!(c!("Gametype changed, clearing session data.\n"));
     }
@@ -172,7 +174,7 @@ G_WriteSessionData
 pub unsafe fn G_WriteSessionData(g: &mut Game) {
     let mut i: c_int;
 
-    trap_Cvar_Set(c"session", cs(va!(c!("%i"), g_gametype.integer)));
+    trap_Cvar_Set(c"session", cs(va!(c!("%i"), g.cv.g_gametype.integer)));
 
     i = 0;
     while i < g.level.maxclients {

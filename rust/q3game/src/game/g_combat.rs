@@ -65,7 +65,7 @@ pub unsafe fn AddScore(ent: *mut gentity_t, origin: *mut vec_t, score: c_int, g:
     //
     let client = (*ent).client;
     (*client).ps.persistant[PERS_SCORE as usize] = (*client).ps.persistant[PERS_SCORE as usize].wrapping_add(score);
-    if g_gametype.integer == GT_TEAM {
+    if g.cv.g_gametype.integer == GT_TEAM {
         let team = (*client).ps.persistant[PERS_TEAM as usize] as usize;
         g.level.teamScores[team] = g.level.teamScores[team].wrapping_add(score);
     }
@@ -115,7 +115,7 @@ pub unsafe fn TossClientItems(self_: *mut gentity_t, g: &mut Game) {
     }
 
     // drop all the powerups if not in teamplay
-    if g_gametype.integer != GT_TEAM {
+    if g.cv.g_gametype.integer != GT_TEAM {
         angle = 45.0;
         i = 1;
         while i < PW_NUM_POWERUPS {
@@ -182,7 +182,7 @@ pub unsafe fn TossClientCubes(self_: *mut gentity_t, g: &mut Game) {
 
     drop = LaunchItem(item, origin.as_mut_ptr(), velocity.as_mut_ptr(), g);
 
-    (*drop).nextthink = g.level.time.wrapping_add(g_cubeTimeout.integer.wrapping_mul(1000));
+    (*drop).nextthink = g.level.time.wrapping_add(g.cv.g_cubeTimeout.integer.wrapping_mul(1000));
     (*drop).think = Some(G_FreeEntity);
     (*drop).spawnflags = (*(*self_).client).sess.sessionTeam;
 }
@@ -296,7 +296,7 @@ pub unsafe fn body_die(
     if (*self_).health > GIB_HEALTH {
         return;
     }
-    if g_blood.integer == 0 {
+    if g.cv.g_blood.integer == 0 {
         (*self_).health = GIB_HEALTH + 1;
         return;
     }
@@ -400,7 +400,7 @@ pub unsafe fn CheckAlmostCapture(self_: *mut gentity_t, attacker: *mut gentity_t
         || (*client).ps.powerups[PW_NEUTRALFLAG as usize] != 0
     {
         // get the goal flag this player should have been going for
-        if g_gametype.integer == GT_CTF {
+        if g.cv.g_gametype.integer == GT_CTF {
             if (*client).sess.sessionTeam == TEAM_BLUE {
                 classname = c!("team_CTF_blueflag");
             } else {
@@ -563,7 +563,7 @@ pub unsafe fn player_die(
         let aclient = (*attacker).client;
         (*aclient).lastkilled_client = (*self_).s.number;
 
-        if attacker == self_ || OnSameTeam(self_, attacker) != 0 {
+        if attacker == self_ || OnSameTeam(self_, attacker, g) != 0 {
             AddScore(attacker, (*self_).r.currentOrigin.as_mut_ptr(), -1, g);
         } else {
             AddScore(attacker, (*self_).r.currentOrigin.as_mut_ptr(), 1, g);
@@ -649,7 +649,7 @@ pub unsafe fn player_die(
     #[cfg(missionpack)]
     {
         TossClientPersistantPowerups(self_);
-        if g_gametype.integer == GT_HARVESTER {
+        if g.cv.g_gametype.integer == GT_HARVESTER {
             TossClientCubes(self_, g);
         }
     }
@@ -700,7 +700,7 @@ pub unsafe fn player_die(
     (*client).ps.powerups = [0; 16];
 
     // never gib in a nodrop
-    if ((*self_).health <= GIB_HEALTH && contents & CONTENTS_NODROP as c_int == 0 && g_blood.integer != 0)
+    if ((*self_).health <= GIB_HEALTH && contents & CONTENTS_NODROP as c_int == 0 && g.cv.g_blood.integer != 0)
         || meansOfDeath == MOD_SUICIDE
     {
         // gib death
@@ -971,7 +971,7 @@ pub unsafe fn G_Damage(
     }
     #[cfg(missionpack)]
     {
-        if g_gametype.integer == GT_OBELISK && CheckObeliskAttack(targ, attacker, g) != 0 {
+        if g.cv.g_gametype.integer == GT_OBELISK && CheckObeliskAttack(targ, attacker, g) != 0 {
             return;
         }
     }
@@ -1021,7 +1021,7 @@ pub unsafe fn G_Damage(
 
         mass = 200.0;
 
-        VectorScale(dir, g_knockback.value * knockback as f32 / mass, kvel.as_mut_ptr());
+        VectorScale(dir, g.cv.g_knockback.value * knockback as f32 / mass, kvel.as_mut_ptr());
         let tc = (*targ).client;
         VectorAdd((*tc).ps.velocity.as_ptr(), kvel.as_ptr(), (*tc).ps.velocity.as_mut_ptr());
 
@@ -1050,11 +1050,11 @@ pub unsafe fn G_Damage(
         let same_team = mod_ != MOD_JUICED
             && targ != attacker
             && dflags & DAMAGE_NO_TEAM_PROTECTION == 0
-            && OnSameTeam(targ, attacker) != 0;
+            && OnSameTeam(targ, attacker, g) != 0;
         #[cfg(not(missionpack))]
-        let same_team = targ != attacker && OnSameTeam(targ, attacker) != 0;
+        let same_team = targ != attacker && OnSameTeam(targ, attacker, g) != 0;
         if same_team {
-            if g_friendlyFire.integer == 0 {
+            if g.cv.g_friendlyFire.integer == 0 {
                 return;
             }
         }
@@ -1063,7 +1063,7 @@ pub unsafe fn G_Damage(
             if mod_ == MOD_PROXIMITY_MINE {
                 if !inflictor.is_null()
                     && !(*inflictor).parent.ptr().is_null()
-                    && OnSameTeam(targ, (*inflictor).parent.ptr()) != 0
+                    && OnSameTeam(targ, (*inflictor).parent.ptr(), g) != 0
                 {
                     return;
                 }
@@ -1097,7 +1097,7 @@ pub unsafe fn G_Damage(
         && (*targ).s.eType != ET_GENERAL
     {
         let ac = (*attacker).client;
-        if OnSameTeam(targ, attacker) != 0 {
+        if OnSameTeam(targ, attacker, g) != 0 {
             (*ac).ps.persistant[PERS_HITS as usize] = (*ac).ps.persistant[PERS_HITS as usize].wrapping_sub(1);
         } else {
             (*ac).ps.persistant[PERS_HITS as usize] = (*ac).ps.persistant[PERS_HITS as usize].wrapping_add(1);
@@ -1123,7 +1123,7 @@ pub unsafe fn G_Damage(
     asave = CheckArmor(targ, take, dflags);
     take -= asave;
 
-    if g_debugDamage.integer != 0 {
+    if g.cv.g_debugDamage.integer != 0 {
         g_printf!(
             c!("%i: client:%i health:%i damage:%i armor:%i\n"),
             g.level.time,
@@ -1157,9 +1157,9 @@ pub unsafe fn G_Damage(
 
     // See if it's the player hurting the emeny flag carrier
     #[cfg(missionpack)]
-    let ctf = g_gametype.integer == GT_CTF || g_gametype.integer == GT_1FCTF;
+    let ctf = g.cv.g_gametype.integer == GT_CTF || g.cv.g_gametype.integer == GT_1FCTF;
     #[cfg(not(missionpack))]
-    let ctf = g_gametype.integer == GT_CTF;
+    let ctf = g.cv.g_gametype.integer == GT_CTF;
     if ctf {
         Team_CheckHurtCarrier(targ, attacker, g);
     }
@@ -1337,7 +1337,7 @@ pub unsafe fn G_RadiusDamage(
         points = (damage as f64 * (1.0 - (dist / radius) as f64)) as f32;
 
         if CanDamage(ent, origin) != 0 {
-            if LogAccuracyHit(ent, attacker) != 0 {
+            if LogAccuracyHit(ent, attacker, g) != 0 {
                 hitClient = qtrue;
             }
             VectorSubtract((*ent).r.currentOrigin.as_ptr(), origin, dir.as_mut_ptr());

@@ -43,6 +43,10 @@ extern "C-unwind" {
 /// writes them.
 pub struct Game {
     pub level: level_locals_t,
+    /// the vmCvar_ts
+    pub cv: GameCvars,
+    /// gameCvarTable's modificationCounts (for tracking changes)
+    pub cvarModificationCounts: [c_int; GAME_CVAR_TABLE_SIZE],
     /// the bots (ai_*.c)
     pub ai: Ai,
     pub allocPoint: c_int,
@@ -83,6 +87,9 @@ impl Game {
     const fn new() -> Self {
         Game {
             level: unsafe { core::mem::zeroed() },
+            // SAFETY: vmCvar_ts are integers, a float and a char array
+            cv: unsafe { core::mem::zeroed() },
+            cvarModificationCounts: [0; GAME_CVAR_TABLE_SIZE],
             ai: Ai::new(),
             allocPoint: 0,
             ipFilters: Vec::new(),
@@ -118,13 +125,13 @@ pub static GAME: Global<Game> = Global::new(Game::new());
 #[repr(C)]
 #[derive(Copy, Clone)]
 struct cvarTable_t {
-    vmCvar: *mut vmCvar_t,
+    /// the vmCvar_t's offset in GameCvars, if it has one
+    vmCvar: Option<usize>,
     cvarName: *const c_char,
     defaultString: *const c_char,
     cvarFlags: c_int,
-    modificationCount: c_int, // for tracking changes
-    trackChange: qboolean,    // track this variable, and announce if changed
-    teamShader: qboolean,     // track and if changed, update shader state
+    trackChange: qboolean, // track this variable, and announce if changed
+    teamShader: qboolean,  // track and if changed, update shader state
 }
 
 /// g_main.c's `g_entities` and `g_clients`: shared with the engine, which
@@ -153,10 +160,15 @@ pub fn g_clients() -> *mut gclient_t {
 
 macro_rules! vm_cvars {
     ($($(#[$m:meta])* $name:ident),* $(,)?) => {
-        $(
-            $(#[$m])*
-            pub static mut $name: vmCvar_t = unsafe { core::mem::zeroed() };
-        )*
+        /// The module's vmCvar_ts (g_main.c's, ai_main.c's, ai_dmq3.c's and
+        /// g_bot.c's), in Game (`g.cv`): trap_Cvar_Register and
+        /// trap_Cvar_Update write them through the `&mut` they are passed
+        pub struct GameCvars {
+            $(
+                $(#[$m])*
+                pub $name: vmCvar_t,
+            )*
+        }
     };
 }
 
@@ -204,6 +216,30 @@ vm_cvars! {
     pmove_msec,
     g_rankings,
     g_listEntity,
+    // ai_main.c's
+    bot_thinktime,
+    bot_memorydump,
+    bot_saveroutingcache,
+    bot_pause,
+    bot_report,
+    bot_testsolid,
+    bot_testclusters,
+    bot_developer,
+    bot_interbreedchar,
+    bot_interbreedbots,
+    bot_interbreedcycle,
+    bot_interbreedwrite,
+    // ai_dmq3.c's
+    bot_grapple,
+    bot_rocketjump,
+    bot_fastchat,
+    bot_nochat,
+    bot_testrchat,
+    bot_challenge,
+    bot_predictobstacles,
+    g_spSkill,
+    // g_bot.c's
+    bot_minplayers,
     #[cfg(missionpack)] g_obeliskHealth,
     #[cfg(missionpack)] g_obeliskRegenPeriod,
     #[cfg(missionpack)] g_obeliskRegenAmount,
@@ -228,7 +264,6 @@ macro_rules! cv {
             cvarName: c!($name),
             defaultString: $def,
             cvarFlags: $flags,
-            modificationCount: 0,
             trackChange: $track,
             teamShader: $shader,
         }
@@ -244,72 +279,114 @@ const GAME_CVAR_TABLE_SIZE: usize = 46;
 const GAME_CVAR_TABLE_SIZE: usize = 57;
 
 // bk001129 - made static to avoid aliasing
-static mut gameCvarTable: [cvarTable_t; GAME_CVAR_TABLE_SIZE] = [
+const gameCvarTable: [cvarTable_t; GAME_CVAR_TABLE_SIZE] = [
     // don't override the cheat state set by the system
-    cv!(addr_of_mut!(g_cheats), "sv_cheats", c!(""), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_cheats)), "sv_cheats", c!(""), 0, qfalse),
     // noset vars
-    cv!(null_mut(), "gamename", GAMEVERSION.as_ptr() as *const c_char, CVAR_SERVERINFO | CVAR_ROM, qfalse),
-    cv!(null_mut(), "gamedate", GAMEDATE, CVAR_ROM, qfalse),
-    cv!(addr_of_mut!(g_restarted), "g_restarted", c!("0"), CVAR_ROM, qfalse),
-    cv!(null_mut(), "sv_mapname", c!(""), CVAR_SERVERINFO | CVAR_ROM, qfalse),
+    cv!(None, "gamename", GAMEVERSION.as_ptr() as *const c_char, CVAR_SERVERINFO | CVAR_ROM, qfalse),
+    cv!(None, "gamedate", GAMEDATE, CVAR_ROM, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_restarted)), "g_restarted", c!("0"), CVAR_ROM, qfalse),
+    cv!(None, "sv_mapname", c!(""), CVAR_SERVERINFO | CVAR_ROM, qfalse),
     // latched vars
-    cv!(addr_of_mut!(g_gametype), "g_gametype", c!("0"), CVAR_SERVERINFO | CVAR_USERINFO | CVAR_LATCH, qfalse),
-    cv!(addr_of_mut!(g_maxclients), "sv_maxclients", c!("8"), CVAR_SERVERINFO | CVAR_LATCH | CVAR_ARCHIVE, qfalse),
     cv!(
-        addr_of_mut!(g_maxGameClients),
+        Some(std::mem::offset_of!(GameCvars, g_gametype)),
+        "g_gametype",
+        c!("0"),
+        CVAR_SERVERINFO | CVAR_USERINFO | CVAR_LATCH,
+        qfalse
+    ),
+    cv!(
+        Some(std::mem::offset_of!(GameCvars, g_maxclients)),
+        "sv_maxclients",
+        c!("8"),
+        CVAR_SERVERINFO | CVAR_LATCH | CVAR_ARCHIVE,
+        qfalse
+    ),
+    cv!(
+        Some(std::mem::offset_of!(GameCvars, g_maxGameClients)),
         "g_maxGameClients",
         c!("0"),
         CVAR_SERVERINFO | CVAR_LATCH | CVAR_ARCHIVE,
         qfalse
     ),
     // change anytime vars
-    cv!(addr_of_mut!(g_dmflags), "dmflags", c!("0"), CVAR_SERVERINFO | CVAR_ARCHIVE, qtrue),
-    cv!(addr_of_mut!(g_fraglimit), "fraglimit", c!("20"), CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART, qtrue),
-    cv!(addr_of_mut!(g_timelimit), "timelimit", c!("0"), CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART, qtrue),
-    cv!(addr_of_mut!(g_capturelimit), "capturelimit", c!("8"), CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART, qtrue),
-    cv!(addr_of_mut!(g_synchronousClients), "g_synchronousClients", c!("0"), CVAR_SYSTEMINFO, qfalse),
-    cv!(addr_of_mut!(g_friendlyFire), "g_friendlyFire", c!("0"), CVAR_ARCHIVE, qtrue),
-    cv!(addr_of_mut!(g_teamAutoJoin), "g_teamAutoJoin", c!("0"), CVAR_ARCHIVE, qfalse),
-    cv!(addr_of_mut!(g_teamForceBalance), "g_teamForceBalance", c!("0"), CVAR_ARCHIVE, qfalse),
-    cv!(addr_of_mut!(g_warmup), "g_warmup", c!("20"), CVAR_ARCHIVE, qtrue),
-    cv!(addr_of_mut!(g_doWarmup), "g_doWarmup", c!("0"), 0, qtrue),
-    cv!(addr_of_mut!(g_log), "g_log", c!("games.log"), CVAR_ARCHIVE, qfalse),
-    cv!(addr_of_mut!(g_logSync), "g_logSync", c!("0"), CVAR_ARCHIVE, qfalse),
-    cv!(addr_of_mut!(g_password), "g_password", c!(""), CVAR_USERINFO, qfalse),
-    cv!(addr_of_mut!(g_banIPs), "g_banIPs", c!(""), CVAR_ARCHIVE, qfalse),
-    cv!(addr_of_mut!(g_filterBan), "g_filterBan", c!("1"), CVAR_ARCHIVE, qfalse),
-    cv!(addr_of_mut!(g_needpass), "g_needpass", c!("0"), CVAR_SERVERINFO | CVAR_ROM, qfalse),
-    cv!(addr_of_mut!(g_dedicated), "dedicated", c!("0"), 0, qfalse),
-    cv!(addr_of_mut!(g_speed), "g_speed", c!("320"), 0, qtrue),
-    cv!(addr_of_mut!(g_gravity), "g_gravity", c!("800"), 0, qtrue),
-    cv!(addr_of_mut!(g_knockback), "g_knockback", c!("1000"), 0, qtrue),
-    cv!(addr_of_mut!(g_quadfactor), "g_quadfactor", c!("3"), 0, qtrue),
-    cv!(addr_of_mut!(g_weaponRespawn), "g_weaponrespawn", c!("5"), 0, qtrue),
-    cv!(addr_of_mut!(g_weaponTeamRespawn), "g_weaponTeamRespawn", c!("30"), 0, qtrue),
-    cv!(addr_of_mut!(g_forcerespawn), "g_forcerespawn", c!("20"), 0, qtrue),
-    cv!(addr_of_mut!(g_inactivity), "g_inactivity", c!("0"), 0, qtrue),
-    cv!(addr_of_mut!(g_debugMove), "g_debugMove", c!("0"), 0, qfalse),
-    cv!(addr_of_mut!(g_debugDamage), "g_debugDamage", c!("0"), 0, qfalse),
-    cv!(addr_of_mut!(g_debugAlloc), "g_debugAlloc", c!("0"), 0, qfalse),
-    cv!(addr_of_mut!(g_motd), "g_motd", c!(""), 0, qfalse),
-    cv!(addr_of_mut!(g_blood), "com_blood", c!("1"), 0, qfalse),
-    cv!(addr_of_mut!(g_podiumDist), "g_podiumDist", c!("80"), 0, qfalse),
-    cv!(addr_of_mut!(g_podiumDrop), "g_podiumDrop", c!("70"), 0, qfalse),
-    cv!(addr_of_mut!(g_allowVote), "g_allowVote", c!("1"), CVAR_ARCHIVE, qfalse),
-    cv!(addr_of_mut!(g_listEntity), "g_listEntity", c!("0"), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_dmflags)), "dmflags", c!("0"), CVAR_SERVERINFO | CVAR_ARCHIVE, qtrue),
+    cv!(
+        Some(std::mem::offset_of!(GameCvars, g_fraglimit)),
+        "fraglimit",
+        c!("20"),
+        CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART,
+        qtrue
+    ),
+    cv!(
+        Some(std::mem::offset_of!(GameCvars, g_timelimit)),
+        "timelimit",
+        c!("0"),
+        CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART,
+        qtrue
+    ),
+    cv!(
+        Some(std::mem::offset_of!(GameCvars, g_capturelimit)),
+        "capturelimit",
+        c!("8"),
+        CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART,
+        qtrue
+    ),
+    cv!(
+        Some(std::mem::offset_of!(GameCvars, g_synchronousClients)),
+        "g_synchronousClients",
+        c!("0"),
+        CVAR_SYSTEMINFO,
+        qfalse
+    ),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_friendlyFire)), "g_friendlyFire", c!("0"), CVAR_ARCHIVE, qtrue),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_teamAutoJoin)), "g_teamAutoJoin", c!("0"), CVAR_ARCHIVE, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_teamForceBalance)), "g_teamForceBalance", c!("0"), CVAR_ARCHIVE, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_warmup)), "g_warmup", c!("20"), CVAR_ARCHIVE, qtrue),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_doWarmup)), "g_doWarmup", c!("0"), 0, qtrue),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_log)), "g_log", c!("games.log"), CVAR_ARCHIVE, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_logSync)), "g_logSync", c!("0"), CVAR_ARCHIVE, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_password)), "g_password", c!(""), CVAR_USERINFO, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_banIPs)), "g_banIPs", c!(""), CVAR_ARCHIVE, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_filterBan)), "g_filterBan", c!("1"), CVAR_ARCHIVE, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_needpass)), "g_needpass", c!("0"), CVAR_SERVERINFO | CVAR_ROM, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_dedicated)), "dedicated", c!("0"), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_speed)), "g_speed", c!("320"), 0, qtrue),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_gravity)), "g_gravity", c!("800"), 0, qtrue),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_knockback)), "g_knockback", c!("1000"), 0, qtrue),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_quadfactor)), "g_quadfactor", c!("3"), 0, qtrue),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_weaponRespawn)), "g_weaponrespawn", c!("5"), 0, qtrue),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_weaponTeamRespawn)), "g_weaponTeamRespawn", c!("30"), 0, qtrue),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_forcerespawn)), "g_forcerespawn", c!("20"), 0, qtrue),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_inactivity)), "g_inactivity", c!("0"), 0, qtrue),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_debugMove)), "g_debugMove", c!("0"), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_debugDamage)), "g_debugDamage", c!("0"), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_debugAlloc)), "g_debugAlloc", c!("0"), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_motd)), "g_motd", c!(""), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_blood)), "com_blood", c!("1"), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_podiumDist)), "g_podiumDist", c!("80"), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_podiumDrop)), "g_podiumDrop", c!("70"), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_allowVote)), "g_allowVote", c!("1"), CVAR_ARCHIVE, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_listEntity)), "g_listEntity", c!("0"), 0, qfalse),
     #[cfg(missionpack)]
-    cv!(addr_of_mut!(g_obeliskHealth), "g_obeliskHealth", c!("2500"), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_obeliskHealth)), "g_obeliskHealth", c!("2500"), 0, qfalse),
     #[cfg(missionpack)]
-    cv!(addr_of_mut!(g_obeliskRegenPeriod), "g_obeliskRegenPeriod", c!("1"), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_obeliskRegenPeriod)), "g_obeliskRegenPeriod", c!("1"), 0, qfalse),
     #[cfg(missionpack)]
-    cv!(addr_of_mut!(g_obeliskRegenAmount), "g_obeliskRegenAmount", c!("15"), 0, qfalse),
-    #[cfg(missionpack)]
-    cv!(addr_of_mut!(g_obeliskRespawnDelay), "g_obeliskRespawnDelay", c!("10"), CVAR_SERVERINFO, qfalse),
-    #[cfg(missionpack)]
-    cv!(addr_of_mut!(g_cubeTimeout), "g_cubeTimeout", c!("30"), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_obeliskRegenAmount)), "g_obeliskRegenAmount", c!("15"), 0, qfalse),
     #[cfg(missionpack)]
     cv!(
-        addr_of_mut!(g_redteam),
+        Some(std::mem::offset_of!(GameCvars, g_obeliskRespawnDelay)),
+        "g_obeliskRespawnDelay",
+        c!("10"),
+        CVAR_SERVERINFO,
+        qfalse
+    ),
+    #[cfg(missionpack)]
+    cv!(Some(std::mem::offset_of!(GameCvars, g_cubeTimeout)), "g_cubeTimeout", c!("30"), 0, qfalse),
+    #[cfg(missionpack)]
+    cv!(
+        Some(std::mem::offset_of!(GameCvars, g_redteam)),
         "g_redteam",
         c!("Stroggs"),
         CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_USERINFO,
@@ -318,7 +395,7 @@ static mut gameCvarTable: [cvarTable_t; GAME_CVAR_TABLE_SIZE] = [
     ),
     #[cfg(missionpack)]
     cv!(
-        addr_of_mut!(g_blueteam),
+        Some(std::mem::offset_of!(GameCvars, g_blueteam)),
         "g_blueteam",
         c!("Pagans"),
         CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_USERINFO,
@@ -326,21 +403,31 @@ static mut gameCvarTable: [cvarTable_t; GAME_CVAR_TABLE_SIZE] = [
         qtrue
     ),
     #[cfg(missionpack)]
-    cv!(addr_of_mut!(g_singlePlayer), "ui_singlePlayerActive", c!(""), 0, qfalse, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_singlePlayer)), "ui_singlePlayerActive", c!(""), 0, qfalse, qfalse),
     #[cfg(missionpack)]
-    cv!(addr_of_mut!(g_enableDust), "g_enableDust", c!("0"), CVAR_SERVERINFO, qtrue, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_enableDust)), "g_enableDust", c!("0"), CVAR_SERVERINFO, qtrue, qfalse),
     #[cfg(missionpack)]
-    cv!(addr_of_mut!(g_enableBreath), "g_enableBreath", c!("0"), CVAR_SERVERINFO, qtrue, qfalse),
+    cv!(
+        Some(std::mem::offset_of!(GameCvars, g_enableBreath)),
+        "g_enableBreath",
+        c!("0"),
+        CVAR_SERVERINFO,
+        qtrue,
+        qfalse
+    ),
     #[cfg(missionpack)]
-    cv!(addr_of_mut!(g_proxMineTimeout), "g_proxMineTimeout", c!("20000"), 0, qfalse),
-    cv!(addr_of_mut!(g_smoothClients), "g_smoothClients", c!("1"), 0, qfalse),
-    cv!(addr_of_mut!(pmove_fixed), "pmove_fixed", c!("0"), CVAR_SYSTEMINFO, qfalse),
-    cv!(addr_of_mut!(pmove_msec), "pmove_msec", c!("8"), CVAR_SYSTEMINFO, qfalse),
-    cv!(addr_of_mut!(g_rankings), "g_rankings", c!("0"), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_proxMineTimeout)), "g_proxMineTimeout", c!("20000"), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_smoothClients)), "g_smoothClients", c!("1"), 0, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, pmove_fixed)), "pmove_fixed", c!("0"), CVAR_SYSTEMINFO, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, pmove_msec)), "pmove_msec", c!("8"), CVAR_SYSTEMINFO, qfalse),
+    cv!(Some(std::mem::offset_of!(GameCvars, g_rankings)), "g_rankings", c!("0"), 0, qfalse),
 ];
 
-// bk001129 - made static to avoid aliasing
-const gameCvarTableSize: c_int = GAME_CVAR_TABLE_SIZE as c_int;
+/// The vmCvar_t at `offset` in GameCvars (a gameCvarTable entry's)
+fn cvar_at(cv: &mut GameCvars, offset: usize) -> &mut vmCvar_t {
+    // SAFETY: the table's offsets are offset_of!(GameCvars, a vmCvar_t)
+    unsafe { &mut *(cv as *mut GameCvars as *mut u8).add(offset).cast::<vmCvar_t>() }
+}
 
 /// `&level.clients[i]`
 #[inline(always)]
@@ -501,7 +588,7 @@ pub unsafe fn G_LogPrintf_fmt(f: Fmt, g: &mut Game) {
 
     f(string.as_mut_ptr().add(7), string.len() - 7);
 
-    if g_dedicated.integer != 0 {
+    if g.cv.g_dedicated.integer != 0 {
         g_printf!(c!("%s"), string.as_ptr().add(7));
     }
 
@@ -593,10 +680,20 @@ pub unsafe fn G_RemapTeamShaders(g: &mut Game) {
     {
         let mut string = [0 as c_char; 1024];
         let f: f32 = (g.level.time as f64 * 0.001) as f32;
-        com_sprintf!(string.as_mut_ptr(), string.len() as c_int, c!("team_icon/%s_red"), g_redteam.string.as_ptr());
+        com_sprintf!(
+            string.as_mut_ptr(),
+            string.len() as c_int,
+            c!("team_icon/%s_red"),
+            g.cv.g_redteam.string.as_ptr()
+        );
         AddRemap(c!("textures/ctf2/redteam01"), string.as_ptr(), f, g);
         AddRemap(c!("textures/ctf2/redteam02"), string.as_ptr(), f, g);
-        com_sprintf!(string.as_mut_ptr(), string.len() as c_int, c!("team_icon/%s_blue"), g_blueteam.string.as_ptr());
+        com_sprintf!(
+            string.as_mut_ptr(),
+            string.len() as c_int,
+            c!("team_icon/%s_blue"),
+            g.cv.g_blueteam.string.as_ptr()
+        );
         AddRemap(c!("textures/ctf2/blueteam01"), string.as_ptr(), f, g);
         AddRemap(c!("textures/ctf2/blueteam02"), string.as_ptr(), f, g);
         trap_SetConfigstring(CS_SHADERSTATE, cs(BuildShaderStateConfig(g)));
@@ -609,23 +706,18 @@ G_RegisterCvars
 =================
 */
 pub unsafe fn G_RegisterCvars(g: &mut Game) {
-    let mut i: c_int;
-    let mut cv: *mut cvarTable_t;
     let mut remapped: qboolean = qfalse;
 
-    i = 0;
-    cv = addr_of_mut!(gameCvarTable) as *mut cvarTable_t;
-    while i < gameCvarTableSize {
-        trap_Cvar_Register((*cv).vmCvar.as_mut(), cs((*cv).cvarName), cs((*cv).defaultString), (*cv).cvarFlags);
-        if !(*cv).vmCvar.is_null() {
-            (*cv).modificationCount = (*(*cv).vmCvar).modificationCount;
+    for (i, cv) in gameCvarTable.iter().enumerate() {
+        let vmCvar = cv.vmCvar.map(|o| cvar_at(&mut g.cv, o));
+        trap_Cvar_Register(vmCvar, cs(cv.cvarName), cs(cv.defaultString), cv.cvarFlags);
+        if let Some(o) = cv.vmCvar {
+            g.cvarModificationCounts[i] = cvar_at(&mut g.cv, o).modificationCount;
         }
 
-        if (*cv).teamShader != 0 {
+        if cv.teamShader != 0 {
             remapped = qtrue;
         }
-        i += 1;
-        cv = cv.add(1);
     }
 
     if remapped != 0 {
@@ -633,12 +725,12 @@ pub unsafe fn G_RegisterCvars(g: &mut Game) {
     }
 
     // check some things
-    if g_gametype.integer < 0 || g_gametype.integer >= GT_MAX_GAME_TYPE {
-        g_printf!(c!("g_gametype %i is out of range, defaulting to 0\n"), g_gametype.integer);
+    if g.cv.g_gametype.integer < 0 || g.cv.g_gametype.integer >= GT_MAX_GAME_TYPE {
+        g_printf!(c!("g_gametype %i is out of range, defaulting to 0\n"), g.cv.g_gametype.integer);
         trap_Cvar_Set(c"g_gametype", c"0");
     }
 
-    g.level.warmupModificationCount = g_warmup.modificationCount;
+    g.level.warmupModificationCount = g.cv.g_warmup.modificationCount;
 }
 
 /*
@@ -647,37 +739,28 @@ G_UpdateCvars
 =================
 */
 pub unsafe fn G_UpdateCvars(g: &mut Game) {
-    let mut i: c_int;
-    let mut cv: *mut cvarTable_t;
     let mut remapped: qboolean = qfalse;
 
-    i = 0;
-    cv = addr_of_mut!(gameCvarTable) as *mut cvarTable_t;
-    while i < gameCvarTableSize {
-        if !(*cv).vmCvar.is_null() {
-            trap_Cvar_Update(&mut *(*cv).vmCvar);
+    for (i, cv) in gameCvarTable.iter().enumerate() {
+        if let Some(o) = cv.vmCvar {
+            let vmCvar = cvar_at(&mut g.cv, o);
+            trap_Cvar_Update(vmCvar);
 
-            if (*cv).modificationCount != (*(*cv).vmCvar).modificationCount {
-                (*cv).modificationCount = (*(*cv).vmCvar).modificationCount;
+            if g.cvarModificationCounts[i] != vmCvar.modificationCount {
+                g.cvarModificationCounts[i] = vmCvar.modificationCount;
 
-                if (*cv).trackChange != 0 {
+                if cv.trackChange != 0 {
                     trap_SendServerCommand(
                         -1,
-                        cs(va!(
-                            c!("print \"Server: %s changed to %s\n\""),
-                            (*cv).cvarName,
-                            (*(*cv).vmCvar).string.as_ptr()
-                        )),
+                        cs(va!(c!("print \"Server: %s changed to %s\n\""), cv.cvarName, vmCvar.string.as_ptr())),
                     );
                 }
 
-                if (*cv).teamShader != 0 {
+                if cv.teamShader != 0 {
                     remapped = qtrue;
                 }
             }
         }
-        i += 1;
-        cv = cv.add(1);
     }
 
     if remapped != 0 {
@@ -713,14 +796,14 @@ pub unsafe fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int, g:
 
     g.level.snd_fry = G_SoundIndex(c!("sound/player/fry.wav") as *mut c_char); // FIXME standing in lava / slime
 
-    if g_gametype.integer != GT_SINGLE_PLAYER && g_log.string[0] != 0 {
-        if g_logSync.integer != 0 {
-            trap_FS_FOpenFile(cs(g_log.string.as_ptr()), &mut g.level.logFile, FS_APPEND_SYNC);
+    if g.cv.g_gametype.integer != GT_SINGLE_PLAYER && g.cv.g_log.string[0] != 0 {
+        if g.cv.g_logSync.integer != 0 {
+            trap_FS_FOpenFile(cs(g.cv.g_log.string.as_ptr()), &mut g.level.logFile, FS_APPEND_SYNC);
         } else {
-            trap_FS_FOpenFile(cs(g_log.string.as_ptr()), &mut g.level.logFile, FS_APPEND);
+            trap_FS_FOpenFile(cs(g.cv.g_log.string.as_ptr()), &mut g.level.logFile, FS_APPEND);
         }
         if g.level.logFile == 0 {
-            g_printf!(c!("WARNING: Couldn't open logfile: %s\n"), g_log.string.as_ptr());
+            g_printf!(c!("WARNING: Couldn't open logfile: %s\n"), g.cv.g_log.string.as_ptr());
         } else {
             let mut serverinfo = [0 as c_char; MAX_INFO_STRING as usize];
 
@@ -740,7 +823,7 @@ pub unsafe fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int, g:
     g.level.gentities = g_entities();
 
     // initialize all clients for this game
-    g.level.maxclients = g_maxclients.integer;
+    g.level.maxclients = g.cv.g_maxclients.integer;
     memset(g_clients() as *mut c_void, 0, MAX_CLIENTS as usize * size_of::<gclient_t>());
     g.level.clients = g_clients();
 
@@ -777,7 +860,7 @@ pub unsafe fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int, g:
     G_FindTeams(g);
 
     // make sure we have flags for CTF, etc
-    if g_gametype.integer >= GT_TEAM {
+    if g.cv.g_gametype.integer >= GT_TEAM {
         G_CheckTeamItems(g);
     }
 
@@ -785,7 +868,7 @@ pub unsafe fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int, g:
 
     g_printf!(c!("-----------------------------------\n"));
 
-    if g_gametype.integer == GT_SINGLE_PLAYER || trap_Cvar_VariableIntegerValue(c"com_buildScript") != 0 {
+    if g.cv.g_gametype.integer == GT_SINGLE_PLAYER || trap_Cvar_VariableIntegerValue(c"com_buildScript") != 0 {
         G_ModelIndex(SP_PODIUM_MODEL.as_ptr() as *mut c_char);
         G_SoundIndex(c!("sound/player/gurp1.wav") as *mut c_char);
         G_SoundIndex(c!("sound/player/gurp2.wav") as *mut c_char);
@@ -1053,7 +1136,7 @@ pub unsafe fn CalculateRanks(g: &mut Game) {
     );
 
     // set the rank value for all clients that are connected and not spectators
-    if g_gametype.integer >= GT_TEAM {
+    if g.cv.g_gametype.integer >= GT_TEAM {
         // in team games, rank is just the order of the teams, 0=red, 1=blue, 2=tied
         i = 0;
         while i < g.level.numConnectedClients {
@@ -1086,7 +1169,7 @@ pub unsafe fn CalculateRanks(g: &mut Game) {
                     rank | RANK_TIED_FLAG;
             }
             score = newScore;
-            if g_gametype.integer == GT_SINGLE_PLAYER && g.level.numPlayingClients == 1 {
+            if g.cv.g_gametype.integer == GT_SINGLE_PLAYER && g.level.numPlayingClients == 1 {
                 (*client_at(g.level.sortedClients[i as usize])).ps.persistant[PERS_RANK as usize] =
                     rank | RANK_TIED_FLAG;
             }
@@ -1095,7 +1178,7 @@ pub unsafe fn CalculateRanks(g: &mut Game) {
     }
 
     // set the CS_SCORES1/2 configstrings, which will be visible to everyone
-    if g_gametype.integer >= GT_TEAM {
+    if g.cv.g_gametype.integer >= GT_TEAM {
         trap_SetConfigstring(CS_SCORES1, cs(va!(c!("%i"), g.level.teamScores[TEAM_RED as usize])));
         trap_SetConfigstring(CS_SCORES2, cs(va!(c!("%i"), g.level.teamScores[TEAM_BLUE as usize])));
     } else if g.level.numConnectedClients == 0 {
@@ -1244,7 +1327,7 @@ pub unsafe fn BeginIntermission(g: &mut Game) {
     }
 
     // if in tournement mode, change the wins / losses
-    if g_gametype.integer == GT_TOURNAMENT {
+    if g.cv.g_gametype.integer == GT_TOURNAMENT {
         AdjustTournamentScores(g);
     }
 
@@ -1253,7 +1336,7 @@ pub unsafe fn BeginIntermission(g: &mut Game) {
 
     #[cfg(missionpack)]
     {
-        if g_singlePlayer.integer != 0 {
+        if g.cv.g_singlePlayer.integer != 0 {
             trap_Cvar_Set(c"ui_singlePlayerActive", c"0");
             UpdateTournamentInfo(g);
         }
@@ -1261,7 +1344,7 @@ pub unsafe fn BeginIntermission(g: &mut Game) {
     #[cfg(not(missionpack))]
     {
         // if single player game
-        if g_gametype.integer == GT_SINGLE_PLAYER {
+        if g.cv.g_gametype.integer == GT_SINGLE_PLAYER {
             UpdateTournamentInfo(g);
             SpawnModelsOnVictoryPads(g);
         }
@@ -1304,7 +1387,7 @@ pub unsafe fn ExitLevel(g: &mut Game) {
 
     // if we are running a tournement map, kick the loser to spectator status,
     // which will automatically grab the next spectator and restart
-    if g_gametype.integer == GT_TOURNAMENT {
+    if g.cv.g_gametype.integer == GT_TOURNAMENT {
         if g.level.restarted == 0 {
             RemoveTournamentLoser(g);
             trap_SendConsoleCommand(EXEC_APPEND as c_int, c"map_restart 0\n");
@@ -1323,7 +1406,7 @@ pub unsafe fn ExitLevel(g: &mut Game) {
     g.level.teamScores[TEAM_RED as usize] = 0;
     g.level.teamScores[TEAM_BLUE as usize] = 0;
     i = 0;
-    while i < g_maxclients.integer {
+    while i < g.cv.g_maxclients.integer {
         cl = client_at(i);
         i += 1;
         if (*cl).pers.connected != CON_CONNECTED {
@@ -1338,7 +1421,7 @@ pub unsafe fn ExitLevel(g: &mut Game) {
     // change all client states to connecting, so the early players into the
     // next level will know the others aren't done reconnecting
     i = 0;
-    while i < g_maxclients.integer {
+    while i < g.cv.g_maxclients.integer {
         if (*client_at(i)).pers.connected == CON_CONNECTED {
             (*client_at(i)).pers.connected = CON_CONNECTING;
         }
@@ -1373,7 +1456,7 @@ pub unsafe fn LogExit(string: *const c_char, g: &mut Game) {
         numSorted = 32;
     }
 
-    if g_gametype.integer >= GT_TEAM {
+    if g.cv.g_gametype.integer >= GT_TEAM {
         g_logprintf!(
             g,
             c!("red:%i  blue:%i\n"),
@@ -1408,7 +1491,7 @@ pub unsafe fn LogExit(string: *const c_char, g: &mut Game) {
         );
         #[cfg(missionpack)]
         {
-            if g_singlePlayer.integer != 0 && g_gametype.integer == GT_TOURNAMENT {
+            if g.cv.g_singlePlayer.integer != 0 && g.cv.g_gametype.integer == GT_TOURNAMENT {
                 if (*g_entity(cl.offset_from(g.level.clients) as usize)).r.svFlags & SVF_BOT != 0
                     && (*cl).ps.persistant[PERS_RANK as usize] == 0
                 {
@@ -1420,8 +1503,8 @@ pub unsafe fn LogExit(string: *const c_char, g: &mut Game) {
 
     #[cfg(missionpack)]
     {
-        if g_singlePlayer.integer != 0 {
-            if g_gametype.integer >= GT_CTF {
+        if g.cv.g_singlePlayer.integer != 0 {
+            if g.cv.g_gametype.integer >= GT_CTF {
                 won = (g.level.teamScores[TEAM_RED as usize] > g.level.teamScores[TEAM_BLUE as usize]) as qboolean;
             }
             trap_SendConsoleCommand(EXEC_APPEND as c_int, cs(if won != 0 { c!("spWin\n") } else { c!("spLose\n") }));
@@ -1446,7 +1529,7 @@ pub unsafe fn CheckIntermissionExit(g: &mut Game) {
     let mut cl: *mut gclient_t;
     let mut readyMask: c_int;
 
-    if g_gametype.integer == GT_SINGLE_PLAYER {
+    if g.cv.g_gametype.integer == GT_SINGLE_PLAYER {
         return;
     }
 
@@ -1455,7 +1538,7 @@ pub unsafe fn CheckIntermissionExit(g: &mut Game) {
     notReady = 0;
     readyMask = 0;
     i = 0;
-    while i < g_maxclients.integer {
+    while i < g.cv.g_maxclients.integer {
         cl = client_at(i);
         'next: {
             if (*cl).pers.connected != CON_CONNECTED {
@@ -1480,7 +1563,7 @@ pub unsafe fn CheckIntermissionExit(g: &mut Game) {
     // copy the readyMask to each player's stats so
     // it can be displayed on the scoreboard
     i = 0;
-    while i < g_maxclients.integer {
+    while i < g.cv.g_maxclients.integer {
         cl = client_at(i);
         i += 1;
         if (*cl).pers.connected != CON_CONNECTED {
@@ -1534,7 +1617,7 @@ pub unsafe fn ScoreIsTied(g: &mut Game) -> qboolean {
         return qfalse;
     }
 
-    if g_gametype.integer >= GT_TEAM {
+    if g.cv.g_gametype.integer >= GT_TEAM {
         return (g.level.teamScores[TEAM_RED as usize] == g.level.teamScores[TEAM_BLUE as usize]) as qboolean;
     }
 
@@ -1567,7 +1650,7 @@ pub unsafe fn CheckExitRules(g: &mut Game) {
         #[cfg(missionpack)]
         {
             let time: c_int =
-                if g_singlePlayer.integer != 0 { SP_INTERMISSION_DELAY_TIME } else { INTERMISSION_DELAY_TIME };
+                if g.cv.g_singlePlayer.integer != 0 { SP_INTERMISSION_DELAY_TIME } else { INTERMISSION_DELAY_TIME };
             if g.level.time.wrapping_sub(g.level.intermissionQueued) >= time {
                 g.level.intermissionQueued = 0;
                 BeginIntermission(g);
@@ -1589,8 +1672,8 @@ pub unsafe fn CheckExitRules(g: &mut Game) {
         return;
     }
 
-    if g_timelimit.integer != 0 && g.level.warmupTime == 0 {
-        if g.level.time.wrapping_sub(g.level.startTime) >= g_timelimit.integer.wrapping_mul(60000) {
+    if g.cv.g_timelimit.integer != 0 && g.level.warmupTime == 0 {
+        if g.level.time.wrapping_sub(g.level.startTime) >= g.cv.g_timelimit.integer.wrapping_mul(60000) {
             trap_SendServerCommand(-1, c"print \"Timelimit hit.\n\"");
             LogExit(c!("Timelimit hit."), g);
             return;
@@ -1601,21 +1684,21 @@ pub unsafe fn CheckExitRules(g: &mut Game) {
         return;
     }
 
-    if g_gametype.integer < GT_CTF && g_fraglimit.integer != 0 {
-        if g.level.teamScores[TEAM_RED as usize] >= g_fraglimit.integer {
+    if g.cv.g_gametype.integer < GT_CTF && g.cv.g_fraglimit.integer != 0 {
+        if g.level.teamScores[TEAM_RED as usize] >= g.cv.g_fraglimit.integer {
             trap_SendServerCommand(-1, c"print \"Red hit the fraglimit.\n\"");
             LogExit(c!("Fraglimit hit."), g);
             return;
         }
 
-        if g.level.teamScores[TEAM_BLUE as usize] >= g_fraglimit.integer {
+        if g.level.teamScores[TEAM_BLUE as usize] >= g.cv.g_fraglimit.integer {
             trap_SendServerCommand(-1, c"print \"Blue hit the fraglimit.\n\"");
             LogExit(c!("Fraglimit hit."), g);
             return;
         }
 
         i = 0;
-        while i < g_maxclients.integer {
+        while i < g.cv.g_maxclients.integer {
             cl = client_at(i);
             i += 1;
             if (*cl).pers.connected != CON_CONNECTED {
@@ -1625,7 +1708,7 @@ pub unsafe fn CheckExitRules(g: &mut Game) {
                 continue;
             }
 
-            if (*cl).ps.persistant[PERS_SCORE as usize] >= g_fraglimit.integer {
+            if (*cl).ps.persistant[PERS_SCORE as usize] >= g.cv.g_fraglimit.integer {
                 LogExit(c!("Fraglimit hit."), g);
                 trap_SendServerCommand(
                     -1,
@@ -1636,14 +1719,14 @@ pub unsafe fn CheckExitRules(g: &mut Game) {
         }
     }
 
-    if g_gametype.integer >= GT_CTF && g_capturelimit.integer != 0 {
-        if g.level.teamScores[TEAM_RED as usize] >= g_capturelimit.integer {
+    if g.cv.g_gametype.integer >= GT_CTF && g.cv.g_capturelimit.integer != 0 {
+        if g.level.teamScores[TEAM_RED as usize] >= g.cv.g_capturelimit.integer {
             trap_SendServerCommand(-1, c"print \"Red hit the capturelimit.\n\"");
             LogExit(c!("Capturelimit hit."), g);
             return;
         }
 
-        if g.level.teamScores[TEAM_BLUE as usize] >= g_capturelimit.integer {
+        if g.level.teamScores[TEAM_BLUE as usize] >= g.cv.g_capturelimit.integer {
             trap_SendServerCommand(-1, c"print \"Blue hit the capturelimit.\n\"");
             LogExit(c!("Capturelimit hit."), g);
             return;
@@ -1673,7 +1756,7 @@ pub unsafe fn CheckTournament(g: &mut Game) {
         return;
     }
 
-    if g_gametype.integer == GT_TOURNAMENT {
+    if g.cv.g_gametype.integer == GT_TOURNAMENT {
         // pull in a spectator if needed
         if g.level.numPlayingClients < 2 {
             AddTournamentPlayer(g);
@@ -1694,8 +1777,8 @@ pub unsafe fn CheckTournament(g: &mut Game) {
         }
 
         // if the warmup is changed at the console, restart it
-        if g_warmup.modificationCount != g.level.warmupModificationCount {
-            g.level.warmupModificationCount = g_warmup.modificationCount;
+        if g.cv.g_warmup.modificationCount != g.level.warmupModificationCount {
+            g.level.warmupModificationCount = g.cv.g_warmup.modificationCount;
             g.level.warmupTime = -1;
         }
 
@@ -1703,7 +1786,8 @@ pub unsafe fn CheckTournament(g: &mut Game) {
         if g.level.warmupTime < 0 {
             if g.level.numPlayingClients == 2 {
                 // fudge by -1 to account for extra delays
-                g.level.warmupTime = g.level.time.wrapping_add(g_warmup.integer.wrapping_sub(1).wrapping_mul(1000));
+                g.level.warmupTime =
+                    g.level.time.wrapping_add(g.cv.g_warmup.integer.wrapping_sub(1).wrapping_mul(1000));
                 trap_SetConfigstring(CS_WARMUP, cs(va!(c!("%i"), g.level.warmupTime)));
             }
             return;
@@ -1717,11 +1801,11 @@ pub unsafe fn CheckTournament(g: &mut Game) {
             g.level.restarted = qtrue;
             return;
         }
-    } else if g_gametype.integer != GT_SINGLE_PLAYER && g.level.warmupTime != 0 {
+    } else if g.cv.g_gametype.integer != GT_SINGLE_PLAYER && g.level.warmupTime != 0 {
         let mut counts = [0 as c_int; TEAM_NUM_TEAMS as usize];
         let mut notEnough: qboolean = qfalse;
 
-        if g_gametype.integer > GT_TEAM {
+        if g.cv.g_gametype.integer > GT_TEAM {
             counts[TEAM_BLUE as usize] = TeamCount(-1, TEAM_BLUE, g) as c_int;
             counts[TEAM_RED as usize] = TeamCount(-1, TEAM_RED, g) as c_int;
 
@@ -1746,15 +1830,15 @@ pub unsafe fn CheckTournament(g: &mut Game) {
         }
 
         // if the warmup is changed at the console, restart it
-        if g_warmup.modificationCount != g.level.warmupModificationCount {
-            g.level.warmupModificationCount = g_warmup.modificationCount;
+        if g.cv.g_warmup.modificationCount != g.level.warmupModificationCount {
+            g.level.warmupModificationCount = g.cv.g_warmup.modificationCount;
             g.level.warmupTime = -1;
         }
 
         // if all players have arrived, start the countdown
         if g.level.warmupTime < 0 {
             // fudge by -1 to account for extra delays
-            g.level.warmupTime = g.level.time.wrapping_add(g_warmup.integer.wrapping_sub(1).wrapping_mul(1000));
+            g.level.warmupTime = g.level.time.wrapping_add(g.cv.g_warmup.integer.wrapping_sub(1).wrapping_mul(1000));
             trap_SetConfigstring(CS_WARMUP, cs(va!(c!("%i"), g.level.warmupTime)));
             return;
         }
@@ -1957,9 +2041,9 @@ CheckCvars
 */
 
 pub unsafe fn CheckCvars(g: &mut Game) {
-    if g_password.modificationCount != g.lastMod {
-        g.lastMod = g_password.modificationCount;
-        if g_password.string[0] != 0 && Q_stricmp(g_password.string.as_ptr(), c!("none")) != 0 {
+    if g.cv.g_password.modificationCount != g.lastMod {
+        g.lastMod = g.cv.g_password.modificationCount;
+        if g.cv.g_password.string[0] != 0 && Q_stricmp(g.cv.g_password.string.as_ptr(), c!("none")) != 0 {
             trap_Cvar_Set(c"g_needpass", c"1");
         } else {
             trap_Cvar_Set(c"g_needpass", c"0");
@@ -2123,7 +2207,7 @@ pub unsafe fn G_RunFrame(levelTime: c_int, g: &mut Game) {
     // for tracking changes
     CheckCvars(g);
 
-    if g_listEntity.integer != 0 {
+    if g.cv.g_listEntity.integer != 0 {
         i = 0;
         while i < MAX_GENTITIES {
             g_printf!(c!("%4i: %s\n"), i, (*g_entity(i as usize)).classname);

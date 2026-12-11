@@ -1644,7 +1644,7 @@ pub unsafe fn SP_func_pendulum(ent: *mut gentity_t, g: &mut Game) {
     }
 
     // 1 / ( M_PI * 2 ) * sqrt( g_gravity.value / ( 3 * length ) ), in double
-    freq = (1.0 / (M_PI * 2.0) * ((g_gravity.value / (3.0 * length)) as f64).sqrt()) as f32;
+    freq = (1.0 / (M_PI * 2.0) * ((g.cv.g_gravity.value / (3.0 * length)) as f64).sqrt()) as f32;
 
     (*ent).s.pos.trDuration = c_ftoi(1000.0 / freq);
 

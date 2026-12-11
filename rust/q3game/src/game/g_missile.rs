@@ -155,7 +155,7 @@ pub unsafe fn ProximityMine_Trigger(
         return;
     }
 
-    if g_gametype.integer >= GT_TEAM {
+    if g.cv.g_gametype.integer >= GT_TEAM {
         // don't trigger same team mines
         if (*(*trigger).parent.ptr()).s.generic1 == (*(*other).client).sess.sessionTeam {
             return;
@@ -187,7 +187,7 @@ unsafe fn ProximityMine_Activate(ent: *mut gentity_t, g: &mut Game) {
     let r: f32;
 
     (*ent).think = Some(ProximityMine_Explode);
-    (*ent).nextthink = g.level.time.wrapping_add(g_proxMineTimeout.integer);
+    (*ent).nextthink = g.level.time.wrapping_add(g.cv.g_proxMineTimeout.integer);
 
     (*ent).takedamage = qtrue;
     (*ent).health = 1;
@@ -351,7 +351,7 @@ pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
             let mut velocity: vec3_t = [0.0; 3];
             let owner = g_entity((*ent).r.ownerNum as usize);
 
-            if LogAccuracyHit(other, owner) != 0 {
+            if LogAccuracyHit(other, owner, g) != 0 {
                 (*(*owner).client).accuracy_hits = (*(*owner).client).accuracy_hits.wrapping_add(1);
                 hitClient = qtrue;
             }

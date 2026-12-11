@@ -30,7 +30,7 @@ static memoryPool: Global<Pool> = Global::new(Pool([0; POOLSIZE as usize]));
 pub unsafe fn G_Alloc(size: c_int, g: &mut Game) -> *mut c_void {
     let p: *mut c_char;
 
-    if g_debugAlloc.integer != 0 {
+    if g.cv.g_debugAlloc.integer != 0 {
         g_printf!(
             c!("G_Alloc of %i bytes (%i left)\n"),
             size,

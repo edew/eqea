@@ -173,18 +173,6 @@ const MAX_PATH: usize = 144;
 //time to do a regular update
 //
 //
-pub static mut bot_thinktime: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_memorydump: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_saveroutingcache: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_pause: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_report: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_testsolid: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_testclusters: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_developer: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_interbreedchar: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_interbreedbots: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_interbreedcycle: vmCvar_t = unsafe { core::mem::zeroed() };
-pub static mut bot_interbreedwrite: vmCvar_t = unsafe { core::mem::zeroed() };
 
 /*
 ==================
@@ -343,13 +331,13 @@ pub unsafe extern "C-unwind" fn BotAI_GetSnapshotEntity(
 BotTestAAS
 ==================
 */
-pub unsafe extern "C-unwind" fn BotTestAAS(origin: *mut vec_t) {
+pub unsafe extern "C-unwind" fn BotTestAAS(origin: *mut vec_t, g: &mut Game) {
     let areanum: c_int;
     let mut info: aas_areainfo_t = core::mem::zeroed();
 
-    trap_Cvar_Update(&mut bot_testsolid);
-    trap_Cvar_Update(&mut bot_testclusters);
-    if bot_testsolid.integer != 0 {
+    trap_Cvar_Update(&mut g.cv.bot_testsolid);
+    trap_Cvar_Update(&mut g.cv.bot_testclusters);
+    if g.cv.bot_testsolid.integer != 0 {
         if trap_AAS_Initialized() == 0 {
             return;
         }
@@ -359,7 +347,7 @@ pub unsafe extern "C-unwind" fn BotTestAAS(origin: *mut vec_t) {
         } else {
             botai_print!(PRT_MESSAGE, c!("\r^1SOLID area") as *mut c_char);
         }
-    } else if bot_testclusters.integer != 0 {
+    } else if g.cv.bot_testclusters.integer != 0 {
         if trap_AAS_Initialized() == 0 {
             return;
         }
@@ -589,12 +577,14 @@ pub unsafe fn BotInterbreedEndMatch(g: &mut Game) {
         return;
     }
     g.ai.bot_interbreedmatchcount = g.ai.bot_interbreedmatchcount.wrapping_add(1);
-    if g.ai.bot_interbreedmatchcount >= bot_interbreedcycle.integer {
+    if g.ai.bot_interbreedmatchcount >= g.cv.bot_interbreedcycle.integer {
         g.ai.bot_interbreedmatchcount = 0;
         //
-        trap_Cvar_Update(&mut bot_interbreedwrite);
-        if strlen(bot_interbreedwrite.string.as_ptr()) != 0 {
-            BotWriteInterbreeded(bot_interbreedwrite.string.as_mut_ptr(), g);
+        trap_Cvar_Update(&mut g.cv.bot_interbreedwrite);
+        if strlen(g.cv.bot_interbreedwrite.string.as_ptr()) != 0 {
+            // a copy: the cvar is in g, which the call borrows
+            let mut filename = g.cv.bot_interbreedwrite.string;
+            BotWriteInterbreeded(filename.as_mut_ptr(), g);
             trap_Cvar_Set(c"bot_interbreedwrite", c"");
         }
         BotInterbreedBots(g);
@@ -607,8 +597,8 @@ BotInterbreeding
 ==============
 */
 pub unsafe fn BotInterbreeding(g: &mut Game) {
-    trap_Cvar_Update(&mut bot_interbreedchar);
-    if strlen(bot_interbreedchar.string.as_ptr()) == 0 {
+    trap_Cvar_Update(&mut g.cv.bot_interbreedchar);
+    if strlen(g.cv.bot_interbreedchar.string.as_ptr()) == 0 {
         return;
     }
     //make sure we are in tournament mode
@@ -627,14 +617,14 @@ pub unsafe fn BotInterbreeding(g: &mut Game) {
     trap_BotLibVarSet(c"bot_reloadcharacters", c"1");
     //add a number of bots using the desired bot character
     let mut i: c_int = 0;
-    while i < bot_interbreedbots.integer {
+    while i < g.cv.bot_interbreedbots.integer {
         trap_SendConsoleCommand(
             EXEC_INSERT as c_int,
             cs(va!(
                 c!("addbot %s 4 free %i %s%d\n"),
-                bot_interbreedchar.string.as_ptr(),
+                g.cv.bot_interbreedchar.string.as_ptr(),
                 i.wrapping_mul(50),
-                bot_interbreedchar.string.as_ptr(),
+                g.cv.bot_interbreedchar.string.as_ptr(),
                 i,
             )),
         );
@@ -736,7 +726,7 @@ pub unsafe extern "C-unwind" fn BotChangeViewAngle(mut angle: f32, mut ideal_ang
 BotChangeViewAngles
 ==============
 */
-pub unsafe extern "C-unwind" fn BotChangeViewAngles(bs: *mut bot_state_t, thinktime: f32) {
+pub unsafe extern "C-unwind" fn BotChangeViewAngles(bs: *mut bot_state_t, thinktime: f32, g: &mut Game) {
     let mut diff: f32;
     let factor: f32;
     let mut maxchange: f32;
@@ -760,7 +750,7 @@ pub unsafe extern "C-unwind" fn BotChangeViewAngles(bs: *mut bot_state_t, thinkt
     maxchange *= thinktime;
     for i in 0..2usize {
         //
-        if bot_challenge.integer != 0 {
+        if g.cv.bot_challenge.integer != 0 {
             //smooth slowdown view model
             diff = c_ftoi(AngleDifference((*bs).viewangles[i], (*bs).ideal_viewangles[i])).wrapping_abs() as f32;
             anglespeed = diff * factor;
@@ -936,7 +926,7 @@ pub unsafe extern "C-unwind" fn BotInputToUserCommand(
 BotUpdateInput
 ==============
 */
-pub unsafe extern "C-unwind" fn BotUpdateInput(bs: *mut bot_state_t, time: c_int, elapsed_time: c_int) {
+pub unsafe extern "C-unwind" fn BotUpdateInput(bs: *mut bot_state_t, time: c_int, elapsed_time: c_int, g: &mut Game) {
     let mut bi: bot_input_t = core::mem::zeroed();
 
     //add the delta angles to the bot's current view angles
@@ -944,7 +934,7 @@ pub unsafe extern "C-unwind" fn BotUpdateInput(bs: *mut bot_state_t, time: c_int
         (*bs).viewangles[j] = AngleMod(((*bs).viewangles[j] as f64 + SHORT2ANGLE((*bs).cur_ps.delta_angles[j])) as f32);
     }
     //change the bot view angles
-    BotChangeViewAngles(bs, elapsed_time as f32 / 1000.0);
+    BotChangeViewAngles(bs, elapsed_time as f32 / 1000.0, g);
     //retrieve the bot input
     trap_EA_GetInput((*bs).client, time as f32 / 1000.0, &mut bi);
     //respawn hack
@@ -1115,7 +1105,7 @@ pub unsafe fn BotScheduleBotThink(g: &mut Game) {
             continue;
         }
         //initialize the bot think residual time
-        (*g.ai.botstates[i]).botthink_residual = bot_thinktime.integer.wrapping_mul(botnum) / g.ai.numbots;
+        (*g.ai.botstates[i]).botthink_residual = g.cv.bot_thinktime.integer.wrapping_mul(botnum) / g.ai.numbots;
         botnum += 1;
     }
 }
@@ -1451,24 +1441,24 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
 
     G_CheckBotSpawn(g);
 
-    trap_Cvar_Update(&mut bot_rocketjump);
-    trap_Cvar_Update(&mut bot_grapple);
-    trap_Cvar_Update(&mut bot_fastchat);
-    trap_Cvar_Update(&mut bot_nochat);
-    trap_Cvar_Update(&mut bot_testrchat);
-    trap_Cvar_Update(&mut bot_thinktime);
-    trap_Cvar_Update(&mut bot_memorydump);
-    trap_Cvar_Update(&mut bot_saveroutingcache);
-    trap_Cvar_Update(&mut bot_pause);
-    trap_Cvar_Update(&mut bot_report);
+    trap_Cvar_Update(&mut g.cv.bot_rocketjump);
+    trap_Cvar_Update(&mut g.cv.bot_grapple);
+    trap_Cvar_Update(&mut g.cv.bot_fastchat);
+    trap_Cvar_Update(&mut g.cv.bot_nochat);
+    trap_Cvar_Update(&mut g.cv.bot_testrchat);
+    trap_Cvar_Update(&mut g.cv.bot_thinktime);
+    trap_Cvar_Update(&mut g.cv.bot_memorydump);
+    trap_Cvar_Update(&mut g.cv.bot_saveroutingcache);
+    trap_Cvar_Update(&mut g.cv.bot_pause);
+    trap_Cvar_Update(&mut g.cv.bot_report);
 
-    if bot_report.integer != 0 {
+    if g.cv.bot_report.integer != 0 {
         //		BotTeamplayReport();
         //		trap_Cvar_Set("bot_report", "0");
         BotUpdateInfoConfigStrings(g);
     }
 
-    if bot_pause.integer != 0 {
+    if g.cv.bot_pause.integer != 0 {
         // execute bot user commands every frame
         for i in 0..MAX_CLIENTS as usize {
             if g.ai.botstates[i].is_null() || (*g.ai.botstates[i]).inuse == 0 {
@@ -1487,23 +1477,23 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
         return qtrue as c_int;
     }
 
-    if bot_memorydump.integer != 0 {
+    if g.cv.bot_memorydump.integer != 0 {
         trap_BotLibVarSet(c"memorydump", c"1");
         trap_Cvar_Set(c"bot_memorydump", c"0");
     }
-    if bot_saveroutingcache.integer != 0 {
+    if g.cv.bot_saveroutingcache.integer != 0 {
         trap_BotLibVarSet(c"saveroutingcache", c"1");
         trap_Cvar_Set(c"bot_saveroutingcache", c"0");
     }
     //check if bot interbreeding is activated
     BotInterbreeding(g);
     //cap the bot think time
-    if bot_thinktime.integer > 200 {
+    if g.cv.bot_thinktime.integer > 200 {
         trap_Cvar_Set(c"bot_thinktime", c"200");
     }
     //if the bot think time changed we should reschedule the bots
-    if bot_thinktime.integer != g.ai.BotAIStartFrame_lastbotthink_time {
-        g.ai.BotAIStartFrame_lastbotthink_time = bot_thinktime.integer;
+    if g.cv.bot_thinktime.integer != g.ai.BotAIStartFrame_lastbotthink_time {
+        g.ai.BotAIStartFrame_lastbotthink_time = g.cv.bot_thinktime.integer;
         BotScheduleBotThink(g);
     }
 
@@ -1512,10 +1502,10 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
 
     g.ai.BotAIStartFrame_botlib_residual = g.ai.BotAIStartFrame_botlib_residual.wrapping_add(elapsed_time);
 
-    if elapsed_time > bot_thinktime.integer {
+    if elapsed_time > g.cv.bot_thinktime.integer {
         thinktime = elapsed_time;
     } else {
-        thinktime = bot_thinktime.integer;
+        thinktime = g.cv.bot_thinktime.integer;
     }
 
     // update the bot library
@@ -1633,7 +1623,7 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
             continue;
         }
 
-        BotUpdateInput(g.ai.botstates[i], time, elapsed_time);
+        BotUpdateInput(g.ai.botstates[i], time, elapsed_time, g);
         trap_BotUserCommand((*g.ai.botstates[i]).client, &(*g.ai.botstates[i]).lastucmd, g);
     }
 
@@ -1645,7 +1635,7 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
 BotInitLibrary
 ==============
 */
-pub unsafe extern "C-unwind" fn BotInitLibrary() -> c_int {
+pub unsafe extern "C-unwind" fn BotInitLibrary(g: &mut Game) -> c_int {
     let mut buf = [0 as c_char; 144];
     let size = buf.len() as c_int;
     let b = buf.as_mut_ptr();
@@ -1680,7 +1670,7 @@ pub unsafe extern "C-unwind" fn BotInitLibrary() -> c_int {
     }
     trap_BotLibVarSet(c"g_gametype", cs(b));
     //bot developer mode and log file
-    trap_BotLibVarSet(c"bot_developer", cs(bot_developer.string.as_mut_ptr()));
+    trap_BotLibVarSet(c"bot_developer", cs(g.cv.bot_developer.string.as_mut_ptr()));
     trap_BotLibVarSet(c"log", cs(b));
     //no chatting
     trap_Cvar_VariableStringBuffer(c"bot_nochat", buf_mut(b, size));
@@ -1753,18 +1743,18 @@ BotAISetup
 pub unsafe fn BotAISetup(restart: c_int, g: &mut Game) -> c_int {
     let errnum: c_int;
 
-    trap_Cvar_Register(Some(&mut bot_thinktime), c"bot_thinktime", c"100", CVAR_CHEAT);
-    trap_Cvar_Register(Some(&mut bot_memorydump), c"bot_memorydump", c"0", CVAR_CHEAT);
-    trap_Cvar_Register(Some(&mut bot_saveroutingcache), c"bot_saveroutingcache", c"0", CVAR_CHEAT);
-    trap_Cvar_Register(Some(&mut bot_pause), c"bot_pause", c"0", CVAR_CHEAT);
-    trap_Cvar_Register(Some(&mut bot_report), c"bot_report", c"0", CVAR_CHEAT);
-    trap_Cvar_Register(Some(&mut bot_testsolid), c"bot_testsolid", c"0", CVAR_CHEAT);
-    trap_Cvar_Register(Some(&mut bot_testclusters), c"bot_testclusters", c"0", CVAR_CHEAT);
-    trap_Cvar_Register(Some(&mut bot_developer), c"bot_developer", c"0", CVAR_CHEAT);
-    trap_Cvar_Register(Some(&mut bot_interbreedchar), c"bot_interbreedchar", c"", 0);
-    trap_Cvar_Register(Some(&mut bot_interbreedbots), c"bot_interbreedbots", c"10", 0);
-    trap_Cvar_Register(Some(&mut bot_interbreedcycle), c"bot_interbreedcycle", c"20", 0);
-    trap_Cvar_Register(Some(&mut bot_interbreedwrite), c"bot_interbreedwrite", c"", 0);
+    trap_Cvar_Register(Some(&mut g.cv.bot_thinktime), c"bot_thinktime", c"100", CVAR_CHEAT);
+    trap_Cvar_Register(Some(&mut g.cv.bot_memorydump), c"bot_memorydump", c"0", CVAR_CHEAT);
+    trap_Cvar_Register(Some(&mut g.cv.bot_saveroutingcache), c"bot_saveroutingcache", c"0", CVAR_CHEAT);
+    trap_Cvar_Register(Some(&mut g.cv.bot_pause), c"bot_pause", c"0", CVAR_CHEAT);
+    trap_Cvar_Register(Some(&mut g.cv.bot_report), c"bot_report", c"0", CVAR_CHEAT);
+    trap_Cvar_Register(Some(&mut g.cv.bot_testsolid), c"bot_testsolid", c"0", CVAR_CHEAT);
+    trap_Cvar_Register(Some(&mut g.cv.bot_testclusters), c"bot_testclusters", c"0", CVAR_CHEAT);
+    trap_Cvar_Register(Some(&mut g.cv.bot_developer), c"bot_developer", c"0", CVAR_CHEAT);
+    trap_Cvar_Register(Some(&mut g.cv.bot_interbreedchar), c"bot_interbreedchar", c"", 0);
+    trap_Cvar_Register(Some(&mut g.cv.bot_interbreedbots), c"bot_interbreedbots", c"10", 0);
+    trap_Cvar_Register(Some(&mut g.cv.bot_interbreedcycle), c"bot_interbreedcycle", c"20", 0);
+    trap_Cvar_Register(Some(&mut g.cv.bot_interbreedwrite), c"bot_interbreedwrite", c"", 0);
 
     //if the game is restarted for a tournament
     if restart != 0 {
@@ -1774,7 +1764,7 @@ pub unsafe fn BotAISetup(restart: c_int, g: &mut Game) -> c_int {
     //initialize the bot states
     g.ai.botstates = [null_mut(); MAX_CLIENTS as usize];
 
-    errnum = BotInitLibrary();
+    errnum = BotInitLibrary(g);
     if errnum != BLERR_NOERROR {
         return qfalse as c_int;
     }
