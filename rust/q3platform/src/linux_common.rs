@@ -7,13 +7,13 @@
 
 use std::ffi::{c_int, c_void};
 
-pub unsafe extern "C-unwind" fn Com_Memcpy(dest: *mut c_void, src: *const c_void, count: usize) {
+pub unsafe fn Com_Memcpy(dest: *mut c_void, src: *const c_void, count: usize) {
     if count != 0 {
         std::ptr::copy_nonoverlapping(src as *const u8, dest as *mut u8, count);
     }
 }
 
-pub unsafe extern "C-unwind" fn Com_Memset(dest: *mut c_void, val: c_int, count: usize) {
+pub unsafe fn Com_Memset(dest: *mut c_void, val: c_int, count: usize) {
     if count != 0 {
         std::ptr::write_bytes(dest as *mut u8, val as u8, count);
     }

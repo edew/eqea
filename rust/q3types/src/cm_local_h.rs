@@ -107,7 +107,7 @@ pub struct leafList_s {
     pub bounds: [vec3_t; 2usize],
     pub lastLeaf: ::core::ffi::c_int,
     pub storeLeafs:
-        ::core::option::Option<unsafe extern "C-unwind" fn(ll: *mut leafList_s, nodenum: ::core::ffi::c_int)>,
+        ::core::option::Option<unsafe fn(ll: *mut leafList_s, nodenum: ::core::ffi::c_int)>,
 }
 crate::zeroed_default!(leafList_s);
 pub type leafList_t = leafList_s;

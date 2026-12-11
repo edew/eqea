@@ -28,7 +28,7 @@ pub struct botSpawnQueue_t {
 
 //static int			botBeginDelay = 0;  // bk001206 - unused, init
 
-pub unsafe extern "C-unwind" fn trap_Cvar_VariableValue(var_name: *const c_char) -> f32 {
+pub unsafe fn trap_Cvar_VariableValue(var_name: *const c_char) -> f32 {
     let mut buf = [0 as c_char; 128];
 
     trap_Cvar_VariableStringBuffer(cs(var_name), &mut buf);

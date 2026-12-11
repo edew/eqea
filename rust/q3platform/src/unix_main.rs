@@ -132,7 +132,7 @@ pub(crate) fn tty() -> &'static mut Tty {
 // =======================================================================
 
 /// Restart the input subsystem
-pub unsafe extern "C-unwind" fn Sys_In_Restart_f() {
+pub unsafe fn Sys_In_Restart_f() {
     q3host::devices().in_shutdown();
     q3host::devices().in_init();
 }
@@ -263,13 +263,13 @@ pub unsafe fn Sys_Exit(ex: c_int) -> ! {
     std::process::exit(ex);
 }
 
-pub unsafe extern "C-unwind" fn Sys_Quit() -> ! {
+pub unsafe fn Sys_Quit() -> ! {
     q3host::client().shutdown().or_raise();
     stdin_nonblocking(false);
     Sys_Exit(0);
 }
 
-pub unsafe extern "C-unwind" fn Sys_Init() {
+pub unsafe fn Sys_Init() {
     Cmd_AddCommand(c"in_restart".as_ptr(), Some(Sys_In_Restart_f));
 
     // linux, neither i386, alpha nor sparc
@@ -582,7 +582,7 @@ pub unsafe fn Sys_QueEvent(
     });
 }
 
-pub unsafe extern "C-unwind" fn Sys_GetEvent() -> sysEvent_t {
+pub unsafe fn Sys_GetEvent() -> sysEvent_t {
     let mut ev: sysEvent_t;
     let mut netmsg: msg_t = std::mem::zeroed();
     let mut adr: netadr_t = std::mem::zeroed();
@@ -635,11 +635,11 @@ pub unsafe extern "C-unwind" fn Sys_GetEvent() -> sysEvent_t {
 
 /*****************************************************************************/
 
-pub extern "C-unwind" fn Sys_GetClipboardData() -> *mut c_char {
+pub fn Sys_GetClipboardData() -> *mut c_char {
     null_mut()
 }
 
-pub unsafe extern "C-unwind" fn Sys_Print(msg: *const c_char) {
+pub unsafe fn Sys_Print(msg: *const c_char) {
     if tty().ttycon_on != 0 {
         tty_Hide();
     }

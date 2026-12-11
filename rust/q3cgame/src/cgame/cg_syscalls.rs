@@ -486,13 +486,13 @@ pub fn trap_R_inPVS(p1: &vec3_t, p2: &vec3_t) -> bool {
 pub mod dc {
     use super::*;
 
-    pub unsafe extern "C-unwind" fn trap_R_RegisterShaderNoMip(name: *const c_char) -> qhandle_t {
+    pub unsafe fn trap_R_RegisterShaderNoMip(name: *const c_char) -> qhandle_t {
         super::trap_R_RegisterShaderNoMip(cstr(name))
     }
-    pub unsafe extern "C-unwind" fn trap_R_SetColor(rgba: *const vec_t) {
+    pub unsafe fn trap_R_SetColor(rgba: *const vec_t) {
         super::trap_R_SetColor(vec4_opt(rgba))
     }
-    pub unsafe extern "C-unwind" fn trap_R_DrawStretchPic(
+    pub unsafe fn trap_R_DrawStretchPic(
         x: f32,
         y: f32,
         w: f32,
@@ -505,48 +505,48 @@ pub mod dc {
     ) {
         super::trap_R_DrawStretchPic(x, y, w, h, s1, t1, s2, t2, hShader)
     }
-    pub unsafe extern "C-unwind" fn trap_R_RegisterModel(name: *const c_char) -> qhandle_t {
+    pub unsafe fn trap_R_RegisterModel(name: *const c_char) -> qhandle_t {
         super::trap_R_RegisterModel(cstr(name))
     }
-    pub unsafe extern "C-unwind" fn trap_R_ModelBounds(model: clipHandle_t, mins: *mut vec_t, maxs: *mut vec_t) {
+    pub unsafe fn trap_R_ModelBounds(model: clipHandle_t, mins: *mut vec_t, maxs: *mut vec_t) {
         super::trap_R_ModelBounds(model, vec3_mut(mins), vec3_mut(maxs))
     }
-    pub unsafe extern "C-unwind" fn trap_R_ClearScene() {
+    pub unsafe fn trap_R_ClearScene() {
         super::trap_R_ClearScene()
     }
-    pub unsafe extern "C-unwind" fn trap_R_AddRefEntityToScene(re: *const refEntity_t) {
+    pub unsafe fn trap_R_AddRefEntityToScene(re: *const refEntity_t) {
         super::trap_R_AddRefEntityToScene(&*re)
     }
-    pub unsafe extern "C-unwind" fn trap_R_RenderScene(fd: *const refdef_t) {
+    pub unsafe fn trap_R_RenderScene(fd: *const refdef_t) {
         super::trap_R_RenderScene(&*fd)
     }
-    pub unsafe extern "C-unwind" fn trap_R_RegisterFont(
+    pub unsafe fn trap_R_RegisterFont(
         fontName: *const c_char,
         pointSize: c_int,
         font: *mut fontInfo_t,
     ) {
         super::trap_R_RegisterFont(cstr(fontName), pointSize, &mut *font)
     }
-    pub unsafe extern "C-unwind" fn trap_Cvar_Set(var_name: *const c_char, value: *const c_char) {
+    pub unsafe fn trap_Cvar_Set(var_name: *const c_char, value: *const c_char) {
         super::trap_Cvar_Set(cstr(var_name), cstr(value))
     }
-    pub unsafe extern "C-unwind" fn trap_Cvar_VariableStringBuffer(
+    pub unsafe fn trap_Cvar_VariableStringBuffer(
         var_name: *const c_char,
         buffer: *mut c_char,
         bufsize: c_int,
     ) {
         super::trap_Cvar_VariableStringBuffer(cstr(var_name), buf_mut(buffer, bufsize))
     }
-    pub unsafe extern "C-unwind" fn trap_S_StartLocalSound(sfx: sfxHandle_t, channelNum: c_int) {
+    pub unsafe fn trap_S_StartLocalSound(sfx: sfxHandle_t, channelNum: c_int) {
         super::trap_S_StartLocalSound(sfx, channelNum)
     }
-    pub unsafe extern "C-unwind" fn trap_S_RegisterSound(sample: *const c_char, compressed: qboolean) -> sfxHandle_t {
+    pub unsafe fn trap_S_RegisterSound(sample: *const c_char, compressed: qboolean) -> sfxHandle_t {
         super::trap_S_RegisterSound(cstr(sample), compressed != 0)
     }
-    pub unsafe extern "C-unwind" fn trap_S_StartBackgroundTrack(intro: *const c_char, loop_: *const c_char) {
+    pub unsafe fn trap_S_StartBackgroundTrack(intro: *const c_char, loop_: *const c_char) {
         super::trap_S_StartBackgroundTrack(cstr(intro), cstr(loop_))
     }
-    pub unsafe extern "C-unwind" fn trap_S_StopBackgroundTrack() {
+    pub unsafe fn trap_S_StopBackgroundTrack() {
         super::trap_S_StopBackgroundTrack()
     }
 }

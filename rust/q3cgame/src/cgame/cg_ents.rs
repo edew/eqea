@@ -23,7 +23,7 @@ Modifies the entities position and axis by the given
 tag location
 ======================
 */
-pub unsafe extern "C-unwind" fn CG_PositionEntityOnTag(
+pub unsafe fn CG_PositionEntityOnTag(
     entity: *mut refEntity_t,
     parent: *const refEntity_t,
     parentModel: qhandle_t,
@@ -65,7 +65,7 @@ Modifies the entities position and axis by the given
 tag location
 ======================
 */
-pub unsafe extern "C-unwind" fn CG_PositionRotatedEntityOnTag(
+pub unsafe fn CG_PositionRotatedEntityOnTag(
     entity: *mut refEntity_t,
     parent: *const refEntity_t,
     parentModel: qhandle_t,
@@ -116,7 +116,7 @@ CG_SetEntitySoundPosition
 Also called by event processing code
 ======================
 */
-pub unsafe extern "C-unwind" fn CG_SetEntitySoundPosition(mut cx: Cx, cent: *mut centity_t) {
+pub unsafe fn CG_SetEntitySoundPosition(mut cx: Cx, cent: *mut centity_t) {
     if (*cent).currentState.solid == SOLID_BMODEL {
         let mut origin: vec3_t = [0.0; 3];
         let v: *mut f32;
@@ -607,7 +607,7 @@ CG_Beam
 Also called as an event
 ===============
 */
-pub unsafe extern "C-unwind" fn CG_Beam(cent: *mut centity_t) {
+pub unsafe fn CG_Beam(cent: *mut centity_t) {
     let mut ent: refEntity_t;
     let s1: *mut entityState_t;
 
@@ -665,7 +665,7 @@ CG_AdjustPositionForMover
 Also called by client movement prediction code
 =========================
 */
-pub unsafe extern "C-unwind" fn CG_AdjustPositionForMover(
+pub unsafe fn CG_AdjustPositionForMover(
     mut cx: Cx,
     in_: *const vec_t,
     moverNum: c_int,
@@ -986,7 +986,7 @@ CG_AddPacketEntities
 
 ===============
 */
-pub unsafe extern "C-unwind" fn CG_AddPacketEntities(mut cx: Cx) {
+pub unsafe fn CG_AddPacketEntities(mut cx: Cx) {
     let mut cent: *mut centity_t;
     let ps: *mut playerState_t;
 

@@ -31,13 +31,13 @@ unsafe fn CG_DrawLoadingIcons(cx: Cx) {
     }
 }
 
-pub unsafe extern "C-unwind" fn CG_LoadingString(mut cx: Cx, s: *const c_char) {
+pub unsafe fn CG_LoadingString(mut cx: Cx, s: *const c_char) {
     Q_strncpyz(cx.cg.infoScreenText.as_mut_ptr(), s, size_of_val(&cx.cg.infoScreenText) as c_int);
 
     trap_UpdateScreen();
 }
 
-pub unsafe extern "C-unwind" fn CG_LoadingItem(mut cx: Cx, itemNum: c_int) {
+pub unsafe fn CG_LoadingItem(mut cx: Cx, itemNum: c_int) {
     let item = bg_itemlist.as_ptr().offset(itemNum as isize);
 
     if !(*item).icon.is_null() && cx.loadingItemIconCount < MAX_LOADING_ITEM_ICONS as c_int {
@@ -49,7 +49,7 @@ pub unsafe extern "C-unwind" fn CG_LoadingItem(mut cx: Cx, itemNum: c_int) {
     CG_LoadingString(cx, (*item).pickup_name);
 }
 
-pub unsafe extern "C-unwind" fn CG_LoadingClient(mut cx: Cx, clientNum: c_int) {
+pub unsafe fn CG_LoadingClient(mut cx: Cx, clientNum: c_int) {
     let mut personality = [0 as c_char; MAX_QPATH as usize];
     let mut model = [0 as c_char; MAX_QPATH as usize];
     let mut iconName = [0 as c_char; MAX_QPATH as usize];
@@ -116,7 +116,7 @@ const INFO_STYLE: c_int = UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW;
 
 /// CG_DrawInformation: draw all the status / pacifier stuff during level
 /// loading
-pub unsafe extern "C-unwind" fn CG_DrawInformation(cx: Cx) {
+pub unsafe fn CG_DrawInformation(cx: Cx) {
     let mut buf = [0 as c_char; 1024];
     let white = colorWhite.as_ptr().cast_mut();
 

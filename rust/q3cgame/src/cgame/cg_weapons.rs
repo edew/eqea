@@ -72,7 +72,7 @@ fn rotate(o: &vec3_t, v: &[vec3_t; 3], x: &mut vec3_t) {
     x[2] = o[0] * v[0][2] + o[1] * v[1][2] + o[2] * v[2][2];
 }
 
-unsafe extern "C-unwind" fn CG_MachineGunEjectBrass(cx: Cx, cent: *mut centity_t) {
+unsafe fn CG_MachineGunEjectBrass(cx: Cx, cent: *mut centity_t) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
     let mut velocity: vec3_t = [0.0; 3];
@@ -140,7 +140,7 @@ unsafe extern "C-unwind" fn CG_MachineGunEjectBrass(cx: Cx, cent: *mut centity_t
     (*le).leMarkType = LEMT_NONE;
 }
 
-unsafe extern "C-unwind" fn CG_ShotgunEjectBrass(cx: Cx, cent: *mut centity_t) {
+unsafe fn CG_ShotgunEjectBrass(cx: Cx, cent: *mut centity_t) {
     let mut le: *mut localEntity_t;
     let mut re: *mut refEntity_t;
     let mut velocity: vec3_t = [0.0; 3];
@@ -216,7 +216,7 @@ unsafe extern "C-unwind" fn CG_ShotgunEjectBrass(cx: Cx, cent: *mut centity_t) {
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_NailgunEjectBrass(cx: Cx, cent: *mut centity_t) {
+unsafe fn CG_NailgunEjectBrass(cx: Cx, cent: *mut centity_t) {
     let smoke: *mut localEntity_t;
     let mut origin: vec3_t = [0.0; 3];
     let mut v: [vec3_t; 3] = [[0.0; 3]; 3];
@@ -258,7 +258,7 @@ const RADIUS: f32 = 4.0;
 const ROTATION: c_int = 1;
 const SPACING: c_int = 5;
 
-pub unsafe extern "C-unwind" fn CG_RailTrail(cx: Cx, ci: *mut clientInfo_t, start: *mut vec_t, end: *mut vec_t) {
+pub unsafe fn CG_RailTrail(cx: Cx, ci: *mut clientInfo_t, start: *mut vec_t, end: *mut vec_t) {
     let mut axis: [vec3_t; 36] = [[0.0; 3]; 36];
     let mut move_: vec3_t = [0.0; 3];
     let mut move2: vec3_t = [0.0; 3];
@@ -370,7 +370,7 @@ pub unsafe extern "C-unwind" fn CG_RailTrail(cx: Cx, ci: *mut clientInfo_t, star
     }
 }
 
-unsafe extern "C-unwind" fn CG_RocketTrail(cx: Cx, ent: *mut centity_t, wi: *const weaponInfo_t) {
+unsafe fn CG_RocketTrail(cx: Cx, ent: *mut centity_t, wi: *const weaponInfo_t) {
     let step: c_int;
     let mut origin: vec3_t = [0.0; 3];
     let mut lastPos: vec3_t = [0.0; 3];
@@ -442,7 +442,7 @@ unsafe extern "C-unwind" fn CG_RocketTrail(cx: Cx, ent: *mut centity_t, wi: *con
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_NailTrail(cx: Cx, ent: *mut centity_t, wi: *const weaponInfo_t) {
+unsafe fn CG_NailTrail(cx: Cx, ent: *mut centity_t, wi: *const weaponInfo_t) {
     let step: c_int;
     let mut origin: vec3_t = [0.0; 3];
     let mut lastPos: vec3_t = [0.0; 3];
@@ -513,7 +513,7 @@ unsafe extern "C-unwind" fn CG_NailTrail(cx: Cx, ent: *mut centity_t, wi: *const
     }
 }
 
-unsafe extern "C-unwind" fn CG_PlasmaTrail(cx: Cx, cent: *mut centity_t, wi: *const weaponInfo_t) {
+unsafe fn CG_PlasmaTrail(cx: Cx, cent: *mut centity_t, wi: *const weaponInfo_t) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
     let es: *mut entityState_t;
@@ -604,7 +604,7 @@ unsafe extern "C-unwind" fn CG_PlasmaTrail(cx: Cx, cent: *mut centity_t, wi: *co
     (*le).angles.trDelta[2] = 0.0;
 }
 
-pub unsafe extern "C-unwind" fn CG_GrappleTrail(cx: Cx, ent: *mut centity_t, _wi: *const weaponInfo_t) {
+pub unsafe fn CG_GrappleTrail(cx: Cx, ent: *mut centity_t, _wi: *const weaponInfo_t) {
     let mut origin: vec3_t = [0.0; 3];
     let es: *mut entityState_t;
     let mut forward: vec3_t = [0.0; 3];
@@ -644,12 +644,12 @@ pub unsafe extern "C-unwind" fn CG_GrappleTrail(cx: Cx, ent: *mut centity_t, _wi
     trap_R_AddRefEntityToScene(&beam);
 }
 
-unsafe extern "C-unwind" fn CG_GrenadeTrail(cx: Cx, ent: *mut centity_t, wi: *const weaponInfo_t) {
+unsafe fn CG_GrenadeTrail(cx: Cx, ent: *mut centity_t, wi: *const weaponInfo_t) {
     CG_RocketTrail(cx, ent, wi);
 }
 
 /// The server says this item is used on this level
-pub unsafe extern "C-unwind" fn CG_RegisterWeapon(mut cx: Cx, weaponNum: c_int) {
+pub unsafe fn CG_RegisterWeapon(mut cx: Cx, weaponNum: c_int) {
     let weaponInfo: *mut weaponInfo_t;
     let mut item: *const gitem_t;
     let mut ammo: *const gitem_t;
@@ -878,7 +878,7 @@ pub unsafe extern "C-unwind" fn CG_RegisterWeapon(mut cx: Cx, weaponNum: c_int) 
 }
 
 /// The server says this item is used on this level
-pub unsafe extern "C-unwind" fn CG_RegisterItemVisuals(mut cx: Cx, itemNum: c_int) {
+pub unsafe fn CG_RegisterItemVisuals(mut cx: Cx, itemNum: c_int) {
     let itemInfo: *mut itemInfo_t;
     let item: *const gitem_t;
 
@@ -1168,7 +1168,7 @@ unsafe fn CG_AddWeaponWithPowerups(cx: Cx, gun: *mut refEntity_t, powerups: c_in
 /// Used for both the view weapon (ps is valid) and the world modelother character models (ps is NULL)
 /// The main player will have this called for BOTH cases, so effects like light and
 /// sound should only be done on the world model case.
-pub unsafe extern "C-unwind" fn CG_AddPlayerWeapon(
+pub unsafe fn CG_AddPlayerWeapon(
     cx: Cx,
     parent: *mut refEntity_t,
     ps: *mut playerState_t,
@@ -1337,7 +1337,7 @@ pub unsafe extern "C-unwind" fn CG_AddPlayerWeapon(
 }
 
 /// Add the weapon, and flash for the player's view
-pub unsafe extern "C-unwind" fn CG_AddViewWeapon(mut cx: Cx, ps: *mut playerState_t) {
+pub unsafe fn CG_AddViewWeapon(mut cx: Cx, ps: *mut playerState_t) {
     let mut hand: refEntity_t;
     let cent: *mut centity_t;
     let ci: *mut clientInfo_t;
@@ -1439,7 +1439,7 @@ WEAPON SELECTION
 ==============================================================================
 */
 
-pub unsafe extern "C-unwind" fn CG_DrawWeaponSelect(mut cx: Cx) {
+pub unsafe fn CG_DrawWeaponSelect(mut cx: Cx) {
     let mut i: c_int;
     let bits: c_int;
     let mut count: c_int;
@@ -1527,7 +1527,7 @@ unsafe fn CG_WeaponSelectable(cx: Cx, i: c_int) -> qboolean {
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn CG_NextWeapon_f(mut cx: Cx) {
+pub unsafe fn CG_NextWeapon_f(mut cx: Cx) {
     let mut i: c_int;
     let original: c_int;
 
@@ -1561,7 +1561,7 @@ pub unsafe extern "C-unwind" fn CG_NextWeapon_f(mut cx: Cx) {
     }
 }
 
-pub unsafe extern "C-unwind" fn CG_PrevWeapon_f(mut cx: Cx) {
+pub unsafe fn CG_PrevWeapon_f(mut cx: Cx) {
     let mut i: c_int;
     let original: c_int;
 
@@ -1595,7 +1595,7 @@ pub unsafe extern "C-unwind" fn CG_PrevWeapon_f(mut cx: Cx) {
     }
 }
 
-pub unsafe extern "C-unwind" fn CG_Weapon_f(mut cx: Cx) {
+pub unsafe fn CG_Weapon_f(mut cx: Cx) {
     let num: c_int;
 
     if cx.cg.snap.is_none() {
@@ -1621,7 +1621,7 @@ pub unsafe extern "C-unwind" fn CG_Weapon_f(mut cx: Cx) {
 }
 
 /// The current weapon has just run out of ammo
-pub unsafe extern "C-unwind" fn CG_OutOfAmmoChange(mut cx: Cx) {
+pub unsafe fn CG_OutOfAmmoChange(mut cx: Cx) {
     let mut i: c_int;
 
     cx.cg.weaponSelectTime = cx.cg.time;
@@ -1645,7 +1645,7 @@ WEAPON EVENTS
 */
 
 /// Caused by an EV_FIRE_WEAPON event
-pub unsafe extern "C-unwind" fn CG_FireWeapon(cx: Cx, cent: *mut centity_t) {
+pub unsafe fn CG_FireWeapon(cx: Cx, cent: *mut centity_t) {
     let ent: *mut entityState_t;
     let mut c: c_int;
     let weap: *mut weaponInfo_t;
@@ -1717,7 +1717,7 @@ unsafe fn lightning_hit(cx: Cx) -> (sfxHandle_t, qhandle_t, f32) {
 /// Caused by an EV_MISSILE_MISS event, or directly by local bullet tracing
 #[allow(unused_assignments)]
 #[cfg_attr(not(missionpack), allow(unused_variables))]
-pub unsafe extern "C-unwind" fn CG_MissileHitWall(
+pub unsafe fn CG_MissileHitWall(
     cx: Cx,
     weapon: c_int,
     clientNum: c_int,
@@ -1943,7 +1943,7 @@ pub unsafe extern "C-unwind" fn CG_MissileHitWall(
     }
 }
 
-pub unsafe extern "C-unwind" fn CG_MissileHitPlayer(
+pub unsafe fn CG_MissileHitPlayer(
     cx: Cx,
     weapon: c_int,
     origin: *mut vec_t,
@@ -2065,7 +2065,7 @@ unsafe fn CG_ShotgunPattern(cx: Cx, origin: *mut vec_t, origin2: *mut vec_t, mut
     }
 }
 
-pub unsafe extern "C-unwind" fn CG_ShotgunFire(cx: Cx, es: *mut entityState_t) {
+pub unsafe fn CG_ShotgunFire(cx: Cx, es: *mut entityState_t) {
     let mut v: vec3_t = [0.0; 3];
 
     VectorSubtract(v!((*es).origin2), v!((*es).pos.trBase), v.as_mut_ptr());
@@ -2102,7 +2102,7 @@ BULLETS
 ============================================================================
 */
 
-pub unsafe extern "C-unwind" fn CG_Tracer(mut cx: Cx, source: *mut vec_t, dest: *mut vec_t) {
+pub unsafe fn CG_Tracer(mut cx: Cx, source: *mut vec_t, dest: *mut vec_t) {
     let mut forward: vec3_t = [0.0; 3];
     let mut right: vec3_t = [0.0; 3];
     let mut verts: [polyVert_t; 4] = core::mem::zeroed();
@@ -2213,7 +2213,7 @@ unsafe fn CG_CalcMuzzlePoint(mut cx: Cx, entityNum: c_int, muzzle: *mut vec_t) -
 }
 
 /// Renders bullet effects.
-pub unsafe extern "C-unwind" fn CG_Bullet(
+pub unsafe fn CG_Bullet(
     cx: Cx,
     end: *mut vec_t,
     sourceEntityNum: c_int,

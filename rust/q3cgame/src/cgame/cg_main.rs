@@ -375,7 +375,7 @@ unsafe fn cvar_of(mut cx: Cx, cv: &cvarTable_t) -> *mut vmCvar_t {
 }
 
 /// CG_RegisterCvars
-pub unsafe extern "C-unwind" fn CG_RegisterCvars(mut cx: Cx) {
+pub unsafe fn CG_RegisterCvars(mut cx: Cx) {
     let mut var = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     for cv in cvarTable.iter() {
@@ -407,7 +407,7 @@ unsafe fn CG_ForceModelChange(cx: Cx) {
 }
 
 /// CG_UpdateCvars
-pub unsafe extern "C-unwind" fn CG_UpdateCvars(mut cx: Cx) {
+pub unsafe fn CG_UpdateCvars(mut cx: Cx) {
     for cv in cvarTable.iter() {
         trap_Cvar_Update(&mut *cvar_of(cx, cv));
     }
@@ -435,14 +435,14 @@ pub unsafe extern "C-unwind" fn CG_UpdateCvars(mut cx: Cx) {
     }
 }
 
-pub unsafe extern "C-unwind" fn CG_CrosshairPlayer(cx: Cx) -> c_int {
+pub unsafe fn CG_CrosshairPlayer(cx: Cx) -> c_int {
     if cx.cg.time > cx.cg.crosshairClientTime.wrapping_add(1000) {
         return -1;
     }
     cx.cg.crosshairClientNum
 }
 
-pub unsafe extern "C-unwind" fn CG_LastAttacker(cx: Cx) -> c_int {
+pub unsafe fn CG_LastAttacker(cx: Cx) -> c_int {
     if cx.cg.attackerTime == 0 {
         return -1;
     }
@@ -493,16 +493,16 @@ pub unsafe fn Com_Printf_fmt(f: Fmt) {
 /// cgDC.Error and cgDC.Print, the C's Com_Error and Com_Printf, with the
 /// message formatted (ui_shared_h.rs)
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn Com_Error(level: c_int, msg: *const c_char) {
+unsafe fn Com_Error(level: c_int, msg: *const c_char) {
     com_error!(level, c!("%s"), msg)
 }
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn Com_Printf(msg: *const c_char) {
+unsafe fn Com_Printf(msg: *const c_char) {
     com_printf!(c!("%s"), msg)
 }
 
 /// CG_Argv
-pub unsafe extern "C-unwind" fn CG_Argv(mut cx: Cx, arg: c_int) -> *const c_char {
+pub unsafe fn CG_Argv(mut cx: Cx, arg: c_int) -> *const c_char {
     let b = addr_of_mut!(cx.CG_Argv_buffer) as *mut c_char;
 
     trap_Argv(arg, buf_mut(b as *mut c_char, MAX_STRING_CHARS as c_int));
@@ -1133,7 +1133,7 @@ unsafe fn CG_RegisterGraphics(mut cx: Cx) {
 }
 
 /// CG_BuildSpectatorString
-pub unsafe extern "C-unwind" fn CG_BuildSpectatorString(mut cx: Cx) {
+pub unsafe fn CG_BuildSpectatorString(mut cx: Cx) {
     cx.cg.spectatorList[0] = 0;
     for i in 0..MAX_CLIENTS as usize {
         if cx.cgs.clientinfo[i].infoValid != 0 && cx.cgs.clientinfo[i].team == TEAM_SPECTATOR {
@@ -1174,7 +1174,7 @@ unsafe fn CG_RegisterClients(cx: Cx) {
 //===========================================================================
 
 /// CG_ConfigString
-pub unsafe extern "C-unwind" fn CG_ConfigString(cx: Cx, index: c_int) -> *const c_char {
+pub unsafe fn CG_ConfigString(cx: Cx, index: c_int) -> *const c_char {
     if index < 0 || index >= MAX_CONFIGSTRINGS as c_int {
         cg_error!(c!("CG_ConfigString: bad index: %i"), index);
     }
@@ -1185,7 +1185,7 @@ pub unsafe extern "C-unwind" fn CG_ConfigString(cx: Cx, index: c_int) -> *const 
 //==================================================================
 
 /// CG_StartMusic
-pub unsafe extern "C-unwind" fn CG_StartMusic(cx: Cx) {
+pub unsafe fn CG_StartMusic(cx: Cx) {
     let mut parm1 = [0 as c_char; MAX_QPATH as usize];
     let mut parm2 = [0 as c_char; MAX_QPATH as usize];
 
@@ -1209,7 +1209,7 @@ mod mp {
     // new hud stuff ( mission pack )
     // ==============================
     //
-    pub unsafe extern "C-unwind" fn CG_Asset_Parse(mut cx: Cx, handle: c_int) -> qboolean {
+    pub unsafe fn CG_Asset_Parse(mut cx: Cx, handle: c_int) -> qboolean {
         let mut token: pc_token_t = std::mem::zeroed();
         let mut tempStr: *const c_char = null();
         let is = |t: &pc_token_t, s: *const c_char| Q_stricmp(t.string.as_ptr(), s) == 0;
@@ -1358,7 +1358,7 @@ mod mp {
         }
     }
 
-    pub unsafe extern "C-unwind" fn CG_ParseMenu(cx: Cx, menuFile: *const c_char) {
+    pub unsafe fn CG_ParseMenu(cx: Cx, menuFile: *const c_char) {
         let mut token: pc_token_t = std::mem::zeroed();
 
         let mut handle = trap_PC_LoadSource(cstr(menuFile));
@@ -1404,7 +1404,7 @@ mod mp {
         trap_PC_FreeSource(handle);
     }
 
-    pub unsafe extern "C-unwind" fn CG_Load_Menu(cx: Cx, p: *mut *mut c_char) -> qboolean {
+    pub unsafe fn CG_Load_Menu(cx: Cx, p: *mut *mut c_char) -> qboolean {
         let mut token = COM_ParseExt(p, qtrue);
 
         if *token != b'{' as c_char {
@@ -1426,7 +1426,7 @@ mod mp {
         }
     }
 
-    pub unsafe extern "C-unwind" fn CG_LoadMenus(mut cx: Cx, menuFile: *const c_char) {
+    pub unsafe fn CG_LoadMenus(mut cx: Cx, menuFile: *const c_char) {
         let mut f: fileHandle_t = 0;
         let buf = addr_of_mut!(cx.CG_LoadMenus_buf) as *mut c_char;
 
@@ -1496,7 +1496,7 @@ mod mp {
         com_printf!(c!("UI menu load time = %d milli seconds\n"), trap_Milliseconds().wrapping_sub(start));
     }
 
-    unsafe extern "C-unwind" fn CG_OwnerDrawHandleKey(
+    unsafe fn CG_OwnerDrawHandleKey(
         _ownerDraw: c_int,
         _flags: c_int,
         _special: *mut f32,
@@ -1505,7 +1505,7 @@ mod mp {
         qfalse
     }
 
-    unsafe extern "C-unwind" fn CG_FeederCount(cx: Cx, feederID: f32) -> c_int {
+    unsafe fn CG_FeederCount(cx: Cx, feederID: f32) -> c_int {
         let mut count = 0;
         if feederID == FEEDER_REDTEAM_LIST as f32 {
             for i in 0..cx.cg.numScores.max(0) as usize {
@@ -1526,11 +1526,11 @@ mod mp {
     }
 
     /// CG_FeederCount as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-    unsafe extern "C-unwind" fn CG_FeederCount_cb(feederID: f32) -> c_int {
+    unsafe fn CG_FeederCount_cb(feederID: f32) -> c_int {
         CG_FeederCount(Cx::entry(), feederID)
     }
 
-    pub unsafe extern "C-unwind" fn CG_SetScoreSelection(mut cx: Cx, p: *mut c_void) {
+    pub unsafe fn CG_SetScoreSelection(mut cx: Cx, p: *mut c_void) {
         let menu = p as *mut menuDef_t;
         let ps = addr_of_mut!(cx.cg.snap_mut().ps);
         let mut red = 0;
@@ -1589,7 +1589,7 @@ mod mp {
         addr_of_mut!(cx.cgs.clientinfo[slot])
     }
 
-    unsafe extern "C-unwind" fn CG_FeederItemText(
+    unsafe fn CG_FeederItemText(
         mut cx: Cx,
         feederID: f32,
         index: c_int,
@@ -1676,7 +1676,7 @@ mod mp {
     }
 
     /// CG_FeederItemText as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-    unsafe extern "C-unwind" fn CG_FeederItemText_cb(
+    unsafe fn CG_FeederItemText_cb(
         feederID: f32,
         index: c_int,
         column: c_int,
@@ -1685,11 +1685,11 @@ mod mp {
         CG_FeederItemText(Cx::entry(), feederID, index, column, handle)
     }
 
-    unsafe extern "C-unwind" fn CG_FeederItemImage(_feederID: f32, _index: c_int) -> qhandle_t {
+    unsafe fn CG_FeederItemImage(_feederID: f32, _index: c_int) -> qhandle_t {
         0
     }
 
-    unsafe extern "C-unwind" fn CG_FeederSelection(mut cx: Cx, feederID: f32, index: c_int) {
+    unsafe fn CG_FeederSelection(mut cx: Cx, feederID: f32, index: c_int) {
         if cx.cgs.gametype >= GT_TEAM {
             let team = if feederID == FEEDER_REDTEAM_LIST as f32 { TEAM_RED } else { TEAM_BLUE };
             let mut count = 0;
@@ -1707,17 +1707,17 @@ mod mp {
     }
 
     /// CG_FeederSelection as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-    unsafe extern "C-unwind" fn CG_FeederSelection_cb(feederID: f32, index: c_int) {
+    unsafe fn CG_FeederSelection_cb(feederID: f32, index: c_int) {
         CG_FeederSelection(Cx::entry(), feederID, index)
     }
 
-    unsafe extern "C-unwind" fn CG_Cvar_Get(cvar: *const c_char) -> f32 {
+    unsafe fn CG_Cvar_Get(cvar: *const c_char) -> f32 {
         let mut buff = [0 as c_char; 128];
         trap_Cvar_VariableStringBuffer(cstr(cvar), &mut buff);
         atof(buff.as_ptr()) as f32
     }
 
-    pub unsafe extern "C-unwind" fn CG_Text_PaintWithCursor(
+    pub unsafe fn CG_Text_PaintWithCursor(
         cx: Cx,
         x: f32,
         y: f32,
@@ -1733,7 +1733,7 @@ mod mp {
     }
 
     /// CG_Text_PaintWithCursor as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-    pub unsafe extern "C-unwind" fn CG_Text_PaintWithCursor_cb(
+    pub unsafe fn CG_Text_PaintWithCursor_cb(
         x: f32,
         y: f32,
         scale: f32,
@@ -1747,7 +1747,7 @@ mod mp {
         CG_Text_PaintWithCursor(Cx::entry(), x, y, scale, color, text, cursorPos, cursor, limit, style)
     }
 
-    unsafe extern "C-unwind" fn CG_OwnerDrawWidth(cx: Cx, ownerDraw: c_int, scale: f32) -> c_int {
+    unsafe fn CG_OwnerDrawWidth(cx: Cx, ownerDraw: c_int, scale: f32) -> c_int {
         match ownerDraw {
             CG_GAME_TYPE => CG_Text_Width(cx, CG_GameTypeString(cx), scale, 0),
             CG_GAME_STATUS => CG_Text_Width(cx, CG_GetGameStatusText(cx), scale, 0),
@@ -1759,29 +1759,29 @@ mod mp {
     }
 
     /// CG_OwnerDrawWidth as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-    unsafe extern "C-unwind" fn CG_OwnerDrawWidth_cb(ownerDraw: c_int, scale: f32) -> c_int {
+    unsafe fn CG_OwnerDrawWidth_cb(ownerDraw: c_int, scale: f32) -> c_int {
         CG_OwnerDrawWidth(Cx::entry(), ownerDraw, scale)
     }
 
-    unsafe extern "C-unwind" fn CG_PlayCinematic(name: *const c_char, x: f32, y: f32, w: f32, h: f32) -> c_int {
+    unsafe fn CG_PlayCinematic(name: *const c_char, x: f32, y: f32, w: f32, h: f32) -> c_int {
         trap_CIN_PlayCinematic(cstr(name), c_ftoi(x), c_ftoi(y), c_ftoi(w), c_ftoi(h), CIN_loop as c_int)
     }
 
-    unsafe extern "C-unwind" fn CG_StopCinematic(handle: c_int) {
+    unsafe fn CG_StopCinematic(handle: c_int) {
         trap_CIN_StopCinematic(handle);
     }
 
-    unsafe extern "C-unwind" fn CG_DrawCinematic(handle: c_int, x: f32, y: f32, w: f32, h: f32) {
+    unsafe fn CG_DrawCinematic(handle: c_int, x: f32, y: f32, w: f32, h: f32) {
         trap_CIN_SetExtents(handle, c_ftoi(x), c_ftoi(y), c_ftoi(w), c_ftoi(h));
         trap_CIN_DrawCinematic(handle);
     }
 
-    unsafe extern "C-unwind" fn CG_RunCinematicFrame(handle: c_int) {
+    unsafe fn CG_RunCinematicFrame(handle: c_int) {
         trap_CIN_RunCinematic(handle);
     }
 
     /// CG_LoadHudMenu
-    pub unsafe extern "C-unwind" fn CG_LoadHudMenu(mut cx: Cx) {
+    pub unsafe fn CG_LoadHudMenu(mut cx: Cx) {
         let mut buff = [0 as c_char; 1024];
 
         cx.cgDC.registerShaderNoMip = Some(dc::trap_R_RegisterShaderNoMip);
@@ -1848,7 +1848,7 @@ mod mp {
     }
 
     /// CG_AssetCache
-    pub unsafe extern "C-unwind" fn CG_AssetCache(mut cx: Cx) {
+    pub unsafe fn CG_AssetCache(mut cx: Cx) {
         //if (Assets.textFont == NULL) {
         //  trap_R_RegisterFont("fonts/arial.ttf", 72, &Assets.textFont);
         //}
@@ -1880,7 +1880,7 @@ mod mp {
 
 /// CG_Init: called after every level change or subsystem restart. Will
 /// perform callbacks to make the loading info screen update.
-pub unsafe extern "C-unwind" fn CG_Init(
+pub unsafe fn CG_Init(
     mut cx: Cx,
     serverMessageNum: c_int,
     serverCommandSequence: c_int,
@@ -1993,7 +1993,7 @@ pub unsafe extern "C-unwind" fn CG_Init(
 }
 
 /// CG_Shutdown: called before every level change or subsystem restart
-pub unsafe extern "C-unwind" fn CG_Shutdown() {
+pub unsafe fn CG_Shutdown() {
     // some mods may need to do cleanup work here,
     // like closing files or archiving session data
 }
@@ -2003,10 +2003,10 @@ pub unsafe extern "C-unwind" fn CG_Shutdown() {
 //       1 - team menu
 //       2 - hud editor
 #[cfg(not(missionpack))]
-pub unsafe extern "C-unwind" fn CG_EventHandling(_cx: Cx, _type_: c_int) {}
+pub unsafe fn CG_EventHandling(_cx: Cx, _type_: c_int) {}
 
 #[cfg(not(missionpack))]
-pub unsafe extern "C-unwind" fn CG_KeyEvent(_cx: Cx, _key: c_int, _down: qboolean) {}
+pub unsafe fn CG_KeyEvent(_cx: Cx, _key: c_int, _down: qboolean) {}
 
 #[cfg(not(missionpack))]
-pub unsafe extern "C-unwind" fn CG_MouseEvent(_cx: Cx, _x: c_int, _y: c_int) {}
+pub unsafe fn CG_MouseEvent(_cx: Cx, _x: c_int, _y: c_int) {}

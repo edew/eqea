@@ -28,7 +28,7 @@ use q3shared::q_shared::{Q_stricmp, Q_strncpyz};
 
 /// A console command's function (xcommand_t), as the renderer and the
 /// platform register them by name: an error in one is raised.
-pub type XCommand = Option<unsafe extern "C-unwind" fn()>;
+pub type XCommand = Option<unsafe fn()>;
 
 /// An engine console command's function: its error is returned.
 pub type CmdFn = unsafe fn() -> ComResult<()>;
@@ -37,7 +37,7 @@ pub type CmdFn = unsafe fn() -> ComResult<()>;
 #[derive(Clone, Copy)]
 enum Command {
     Engine(CmdFn),
-    Raw(unsafe extern "C-unwind" fn()),
+    Raw(unsafe fn()),
 }
 
 const MAX_CMD_BUFFER: usize = 16384;
@@ -138,14 +138,14 @@ pub unsafe fn Cmd_Wait_f() -> ComResult<()> {
     Ok(())
 }
 
-pub unsafe extern "C-unwind" fn Cbuf_Init() {
+pub unsafe fn Cbuf_Init() {
     let c = st();
     c.text = Vec::with_capacity(MAX_CMD_BUFFER);
     c.maxsize = MAX_CMD_BUFFER;
 }
 
 /// Adds text at the end of the buffer; does not add a final \n.
-pub unsafe extern "C-unwind" fn Cbuf_AddText(text: *const c_char) {
+pub unsafe fn Cbuf_AddText(text: *const c_char) {
     let text = CStr::from_ptr(text).to_bytes();
     let c = st();
     if c.text.len() + text.len() >= c.maxsize {
@@ -156,7 +156,7 @@ pub unsafe extern "C-unwind" fn Cbuf_AddText(text: *const c_char) {
 }
 
 /// Adds text, and a \n, immediately after the current command.
-pub unsafe extern "C-unwind" fn Cbuf_InsertText(text: *const c_char) {
+pub unsafe fn Cbuf_InsertText(text: *const c_char) {
     let text = CStr::from_ptr(text).to_bytes();
     let c = st();
     if text.len() + 1 + c.text.len() > c.maxsize {
@@ -168,7 +168,7 @@ pub unsafe extern "C-unwind" fn Cbuf_InsertText(text: *const c_char) {
 
 /// Cbuf_ExecuteText for the renderer's refimport and SDL, which call it by
 /// name and cannot take its error: raised.
-pub unsafe extern "C-unwind" fn Cbuf_ExecuteText(exec_when: c_int, text: *const c_char) {
+pub unsafe fn Cbuf_ExecuteText(exec_when: c_int, text: *const c_char) {
     cbuf_execute_text(exec_when, text).or_raise()
 }
 
@@ -279,11 +279,11 @@ pub unsafe fn Cmd_Echo_f() -> ComResult<()> {
     Ok(())
 }
 
-pub extern "C-unwind" fn Cmd_Argc() -> c_int {
+pub fn Cmd_Argc() -> c_int {
     st().argc as c_int
 }
 
-pub extern "C-unwind" fn Cmd_Argv(arg: c_int) -> *mut c_char {
+pub fn Cmd_Argv(arg: c_int) -> *mut c_char {
     let c = st();
     if arg as u32 >= c.argc as u32 {
         return c!("") as *mut c_char;
@@ -292,7 +292,7 @@ pub extern "C-unwind" fn Cmd_Argv(arg: c_int) -> *mut c_char {
 }
 
 /// For the VMs, which can't have pointers returned to them.
-pub unsafe extern "C-unwind" fn Cmd_ArgvBuffer(arg: c_int, buffer: *mut c_char, buffer_length: c_int) {
+pub unsafe fn Cmd_ArgvBuffer(arg: c_int, buffer: *mut c_char, buffer_length: c_int) {
     Q_strncpyz(buffer, Cmd_Argv(arg), buffer_length);
 }
 
@@ -322,31 +322,31 @@ fn join_args(buf: &mut [c_char], tokenized: &[c_char], argv: &[usize], from: usi
 }
 
 /// argv(1) to argv(argc()-1) as one string.
-pub unsafe extern "C-unwind" fn Cmd_Args() -> *mut c_char {
+pub unsafe fn Cmd_Args() -> *mut c_char {
     let c = st();
     join_args(&mut c.args, &c.tokenized, &c.argv[..c.argc], 1)
 }
 
 /// argv(arg) to argv(argc()-1) as one string.
-pub unsafe extern "C-unwind" fn Cmd_ArgsFrom(arg: c_int) -> *mut c_char {
+pub unsafe fn Cmd_ArgsFrom(arg: c_int) -> *mut c_char {
     let c = st();
     join_args(&mut c.args_from, &c.tokenized, &c.argv[..c.argc], arg.max(0) as usize)
 }
 
-pub unsafe extern "C-unwind" fn Cmd_ArgsBuffer(buffer: *mut c_char, buffer_length: c_int) {
+pub unsafe fn Cmd_ArgsBuffer(buffer: *mut c_char, buffer_length: c_int) {
     Q_strncpyz(buffer, Cmd_Args(), buffer_length);
 }
 
 /// The unmodified command string, for rcon to send without altering the
 /// quoting.
-pub extern "C-unwind" fn Cmd_Cmd() -> *mut c_char {
+pub fn Cmd_Cmd() -> *mut c_char {
     st().cmd.as_mut_ptr()
 }
 
 /// Splits text into argv: whitespace separates tokens, "quotes" group
 /// them (no \" escaping), // and /* */ are comments. The tokens are copied
 /// into a buffer with NULs between them.
-pub unsafe extern "C-unwind" fn Cmd_TokenizeString(text_in: *const c_char) {
+pub unsafe fn Cmd_TokenizeString(text_in: *const c_char) {
     let c = st();
     // clear previous args
     c.argc = 0;
@@ -438,7 +438,7 @@ pub unsafe extern "C-unwind" fn Cmd_TokenizeString(text_in: *const c_char) {
 }
 
 /// Cmd_AddCommand for the renderer and the platform (by name, xcommand_t)
-pub unsafe extern "C-unwind" fn Cmd_AddCommand(cmd_name: *const c_char, function: XCommand) {
+pub unsafe fn Cmd_AddCommand(cmd_name: *const c_char, function: XCommand) {
     add_command(cmd_name, function.map(Command::Raw))
 }
 
@@ -460,14 +460,14 @@ unsafe fn add_command(cmd_name: *const c_char, function: Option<Command>) {
     c.functions.push(CmdFunction { name: CStr::from_ptr(cmd_name).into(), function });
 }
 
-pub unsafe extern "C-unwind" fn Cmd_RemoveCommand(cmd_name: *const c_char) {
+pub unsafe fn Cmd_RemoveCommand(cmd_name: *const c_char) {
     let c = st();
     if let Some(i) = c.find(cmd_name) {
         c.functions.remove(i);
     }
 }
 
-pub unsafe extern "C-unwind" fn Cmd_CommandCompletion(callback: Option<unsafe extern "C-unwind" fn(*const c_char)>) {
+pub unsafe fn Cmd_CommandCompletion(callback: Option<unsafe fn(*const c_char)>) {
     let Some(f) = callback else { return };
     // the callback gets the names one at a time; it doesn't touch the
     // table, but take the state again each time all the same
@@ -537,7 +537,7 @@ pub unsafe fn Cmd_List_f() -> ComResult<()> {
     Ok(())
 }
 
-pub unsafe extern "C-unwind" fn Cmd_Init() {
+pub unsafe fn Cmd_Init() {
     cmd_add_command(c!("cmdlist"), Some(Cmd_List_f));
     cmd_add_command(c!("exec"), Some(Cmd_Exec_f));
     cmd_add_command(c!("vstr"), Some(Cmd_Vstr_f));

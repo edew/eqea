@@ -381,7 +381,7 @@ pub(crate) unsafe fn SVC_Info(st: &ServerState, from: netadr_t) {
     net_out_of_band_print!(NS_SERVER, from, c!("infoResponse\n%s"), s);
 }
 
-pub(crate) unsafe extern "C-unwind" fn SV_FlushRedirect(outputbuf: *mut c_char) {
+pub(crate) unsafe fn SV_FlushRedirect(outputbuf: *mut c_char) {
     let address = REDIRECT.get().address;
     net_out_of_band_print!(NS_SERVER, address, c!("print\n%s"), outputbuf);
 }

@@ -856,7 +856,7 @@ Returns a string (either a single ascii char, a K_* name, or a 0x11 hex string) 
 given keynum.
 ===================
 */
-pub unsafe extern "C-unwind" fn Key_KeynumToString(keynum: c_int) -> *mut c_char {
+pub unsafe fn Key_KeynumToString(keynum: c_int) -> *mut c_char {
     keynum_to_string(&mut KEYS.get().tinystr, keynum)
 }
 
@@ -1108,7 +1108,7 @@ pub unsafe fn Key_Bindlist_f() -> ComResult<()> {
 CL_InitKeyCommands
 ===================
 */
-pub unsafe extern "C-unwind" fn CL_InitKeyCommands() {
+pub unsafe fn CL_InitKeyCommands() {
     // register our functions
     cmd_add_command(c!("bind"), Some(Key_Bind_f));
     cmd_add_command(c!("unbind"), Some(Key_Unbind_f));

@@ -69,7 +69,7 @@ SpotWouldTelefrag
 
 ================
 */
-pub unsafe extern "C-unwind" fn SpotWouldTelefrag(spot: *mut gentity_t) -> qboolean {
+pub unsafe fn SpotWouldTelefrag(spot: *mut gentity_t) -> qboolean {
     let mut i: c_int;
     let num: c_int;
     let mut touch: [c_int; MAX_GENTITIES as usize] = [0; MAX_GENTITIES as usize];
@@ -448,7 +448,7 @@ SetClientViewAngle
 
 ==================
 */
-pub unsafe extern "C-unwind" fn SetClientViewAngle(ent: *mut gentity_t, angle: *mut vec_t) {
+pub unsafe fn SetClientViewAngle(ent: *mut gentity_t, angle: *mut vec_t) {
     let mut i: c_int;
 
     // set the delta angle

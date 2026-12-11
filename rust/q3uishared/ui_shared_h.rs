@@ -345,16 +345,16 @@ pub struct cachedAssets_t {
 #[derive(Copy, Clone)]
 pub struct commandDef_t {
     pub name: *const c_char,
-    pub handler: Option<unsafe extern "C-unwind" fn(item: *mut itemDef_t, args: *mut *mut c_char)>,
+    pub handler: Option<unsafe fn(item: *mut itemDef_t, args: *mut *mut c_char)>,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct displayContextDef_t {
-    pub registerShaderNoMip: Option<unsafe extern "C-unwind" fn(p: *const c_char) -> qhandle_t>,
-    pub setColor: Option<unsafe extern "C-unwind" fn(v: *const vec_t)>,
-    pub drawHandlePic: Option<unsafe extern "C-unwind" fn(x: f32, y: f32, w: f32, h: f32, asset: qhandle_t)>,
+    pub registerShaderNoMip: Option<unsafe fn(p: *const c_char) -> qhandle_t>,
+    pub setColor: Option<unsafe fn(v: *const vec_t)>,
+    pub drawHandlePic: Option<unsafe fn(x: f32, y: f32, w: f32, h: f32, asset: qhandle_t)>,
     pub drawStretchPic: Option<
-        unsafe extern "C-unwind" fn(
+        unsafe fn(
             x: f32,
             y: f32,
             w: f32,
@@ -367,7 +367,7 @@ pub struct displayContextDef_t {
         ),
     >,
     pub drawText: Option<
-        unsafe extern "C-unwind" fn(
+        unsafe fn(
             x: f32,
             y: f32,
             scale: f32,
@@ -378,21 +378,21 @@ pub struct displayContextDef_t {
             style: c_int,
         ),
     >,
-    pub textWidth: Option<unsafe extern "C-unwind" fn(text: *const c_char, scale: f32, limit: c_int) -> c_int>,
-    pub textHeight: Option<unsafe extern "C-unwind" fn(text: *const c_char, scale: f32, limit: c_int) -> c_int>,
-    pub registerModel: Option<unsafe extern "C-unwind" fn(p: *const c_char) -> qhandle_t>,
-    pub modelBounds: Option<unsafe extern "C-unwind" fn(model: qhandle_t, min: *mut vec_t, max: *mut vec_t)>,
-    pub fillRect: Option<unsafe extern "C-unwind" fn(x: f32, y: f32, w: f32, h: f32, color: *const vec_t)>,
-    pub drawRect: Option<unsafe extern "C-unwind" fn(x: f32, y: f32, w: f32, h: f32, size: f32, color: *const vec_t)>,
-    pub drawSides: Option<unsafe extern "C-unwind" fn(x: f32, y: f32, w: f32, h: f32, size: f32)>,
-    pub drawTopBottom: Option<unsafe extern "C-unwind" fn(x: f32, y: f32, w: f32, h: f32, size: f32)>,
-    pub clearScene: Option<unsafe extern "C-unwind" fn()>,
-    pub addRefEntityToScene: Option<unsafe extern "C-unwind" fn(re: *const refEntity_t)>,
-    pub renderScene: Option<unsafe extern "C-unwind" fn(fd: *const refdef_t)>,
+    pub textWidth: Option<unsafe fn(text: *const c_char, scale: f32, limit: c_int) -> c_int>,
+    pub textHeight: Option<unsafe fn(text: *const c_char, scale: f32, limit: c_int) -> c_int>,
+    pub registerModel: Option<unsafe fn(p: *const c_char) -> qhandle_t>,
+    pub modelBounds: Option<unsafe fn(model: qhandle_t, min: *mut vec_t, max: *mut vec_t)>,
+    pub fillRect: Option<unsafe fn(x: f32, y: f32, w: f32, h: f32, color: *const vec_t)>,
+    pub drawRect: Option<unsafe fn(x: f32, y: f32, w: f32, h: f32, size: f32, color: *const vec_t)>,
+    pub drawSides: Option<unsafe fn(x: f32, y: f32, w: f32, h: f32, size: f32)>,
+    pub drawTopBottom: Option<unsafe fn(x: f32, y: f32, w: f32, h: f32, size: f32)>,
+    pub clearScene: Option<unsafe fn()>,
+    pub addRefEntityToScene: Option<unsafe fn(re: *const refEntity_t)>,
+    pub renderScene: Option<unsafe fn(fd: *const refdef_t)>,
     pub registerFont:
-        Option<unsafe extern "C-unwind" fn(pFontname: *const c_char, pointSize: c_int, font: *mut fontInfo_t)>,
+        Option<unsafe fn(pFontname: *const c_char, pointSize: c_int, font: *mut fontInfo_t)>,
     pub ownerDrawItem: Option<
-        unsafe extern "C-unwind" fn(
+        unsafe fn(
             x: f32,
             y: f32,
             w: f32,
@@ -409,15 +409,15 @@ pub struct displayContextDef_t {
             textStyle: c_int,
         ),
     >,
-    pub getValue: Option<unsafe extern "C-unwind" fn(ownerDraw: c_int) -> f32>,
-    pub ownerDrawVisible: Option<unsafe extern "C-unwind" fn(flags: c_int) -> qboolean>,
-    pub runScript: Option<unsafe extern "C-unwind" fn(p: *mut *mut c_char)>,
-    pub getTeamColor: Option<unsafe extern "C-unwind" fn(color: *mut vec4_t)>,
-    pub getCVarString: Option<unsafe extern "C-unwind" fn(cvar: *const c_char, buffer: *mut c_char, bufsize: c_int)>,
-    pub getCVarValue: Option<unsafe extern "C-unwind" fn(cvar: *const c_char) -> f32>,
-    pub setCVar: Option<unsafe extern "C-unwind" fn(cvar: *const c_char, value: *const c_char)>,
+    pub getValue: Option<unsafe fn(ownerDraw: c_int) -> f32>,
+    pub ownerDrawVisible: Option<unsafe fn(flags: c_int) -> qboolean>,
+    pub runScript: Option<unsafe fn(p: *mut *mut c_char)>,
+    pub getTeamColor: Option<unsafe fn(color: *mut vec4_t)>,
+    pub getCVarString: Option<unsafe fn(cvar: *const c_char, buffer: *mut c_char, bufsize: c_int)>,
+    pub getCVarValue: Option<unsafe fn(cvar: *const c_char) -> f32>,
+    pub setCVar: Option<unsafe fn(cvar: *const c_char, value: *const c_char)>,
     pub drawTextWithCursor: Option<
-        unsafe extern "C-unwind" fn(
+        unsafe fn(
             x: f32,
             y: f32,
             scale: f32,
@@ -429,42 +429,42 @@ pub struct displayContextDef_t {
             style: c_int,
         ),
     >,
-    pub setOverstrikeMode: Option<unsafe extern "C-unwind" fn(b: qboolean)>,
-    pub getOverstrikeMode: Option<unsafe extern "C-unwind" fn() -> qboolean>,
-    pub startLocalSound: Option<unsafe extern "C-unwind" fn(sfx: sfxHandle_t, channelNum: c_int)>,
+    pub setOverstrikeMode: Option<unsafe fn(b: qboolean)>,
+    pub getOverstrikeMode: Option<unsafe fn() -> qboolean>,
+    pub startLocalSound: Option<unsafe fn(sfx: sfxHandle_t, channelNum: c_int)>,
     pub ownerDrawHandleKey:
-        Option<unsafe extern "C-unwind" fn(ownerDraw: c_int, flags: c_int, special: *mut f32, key: c_int) -> qboolean>,
-    pub feederCount: Option<unsafe extern "C-unwind" fn(feederID: f32) -> c_int>,
+        Option<unsafe fn(ownerDraw: c_int, flags: c_int, special: *mut f32, key: c_int) -> qboolean>,
+    pub feederCount: Option<unsafe fn(feederID: f32) -> c_int>,
     pub feederItemText: Option<
-        unsafe extern "C-unwind" fn(
+        unsafe fn(
             feederID: f32,
             index: c_int,
             column: c_int,
             handle: *mut qhandle_t,
         ) -> *const c_char,
     >,
-    pub feederItemImage: Option<unsafe extern "C-unwind" fn(feederID: f32, index: c_int) -> qhandle_t>,
-    pub feederSelection: Option<unsafe extern "C-unwind" fn(feederID: f32, index: c_int)>,
-    pub keynumToStringBuf: Option<unsafe extern "C-unwind" fn(keynum: c_int, buf: *mut c_char, buflen: c_int)>,
-    pub getBindingBuf: Option<unsafe extern "C-unwind" fn(keynum: c_int, buf: *mut c_char, buflen: c_int)>,
-    pub setBinding: Option<unsafe extern "C-unwind" fn(keynum: c_int, binding: *const c_char)>,
-    pub executeText: Option<unsafe extern "C-unwind" fn(exec_when: c_int, text: *const c_char)>,
+    pub feederItemImage: Option<unsafe fn(feederID: f32, index: c_int) -> qhandle_t>,
+    pub feederSelection: Option<unsafe fn(feederID: f32, index: c_int)>,
+    pub keynumToStringBuf: Option<unsafe fn(keynum: c_int, buf: *mut c_char, buflen: c_int)>,
+    pub getBindingBuf: Option<unsafe fn(keynum: c_int, buf: *mut c_char, buflen: c_int)>,
+    pub setBinding: Option<unsafe fn(keynum: c_int, binding: *const c_char)>,
+    pub executeText: Option<unsafe fn(exec_when: c_int, text: *const c_char)>,
     // the C's `void (*Error)(int level, const char *error, ...)` and
     // `void (*Print)(const char *msg, ...)` (Com_Error and Com_Printf),
     // here with the message formatted: only ui_shared.c's constant strings
     // go through them
-    pub Error: Option<unsafe extern "C-unwind" fn(level: c_int, error: *const c_char)>,
-    pub Print: Option<unsafe extern "C-unwind" fn(msg: *const c_char)>,
-    pub Pause: Option<unsafe extern "C-unwind" fn(b: qboolean)>,
-    pub ownerDrawWidth: Option<unsafe extern "C-unwind" fn(ownerDraw: c_int, scale: f32) -> c_int>,
-    pub registerSound: Option<unsafe extern "C-unwind" fn(name: *const c_char, compressed: qboolean) -> sfxHandle_t>,
-    pub startBackgroundTrack: Option<unsafe extern "C-unwind" fn(intro: *const c_char, loop_: *const c_char)>,
-    pub stopBackgroundTrack: Option<unsafe extern "C-unwind" fn()>,
+    pub Error: Option<unsafe fn(level: c_int, error: *const c_char)>,
+    pub Print: Option<unsafe fn(msg: *const c_char)>,
+    pub Pause: Option<unsafe fn(b: qboolean)>,
+    pub ownerDrawWidth: Option<unsafe fn(ownerDraw: c_int, scale: f32) -> c_int>,
+    pub registerSound: Option<unsafe fn(name: *const c_char, compressed: qboolean) -> sfxHandle_t>,
+    pub startBackgroundTrack: Option<unsafe fn(intro: *const c_char, loop_: *const c_char)>,
+    pub stopBackgroundTrack: Option<unsafe fn()>,
     pub playCinematic:
-        Option<unsafe extern "C-unwind" fn(name: *const c_char, x: f32, y: f32, w: f32, h: f32) -> c_int>,
-    pub stopCinematic: Option<unsafe extern "C-unwind" fn(handle: c_int)>,
-    pub drawCinematic: Option<unsafe extern "C-unwind" fn(handle: c_int, x: f32, y: f32, w: f32, h: f32)>,
-    pub runCinematicFrame: Option<unsafe extern "C-unwind" fn(handle: c_int)>,
+        Option<unsafe fn(name: *const c_char, x: f32, y: f32, w: f32, h: f32) -> c_int>,
+    pub stopCinematic: Option<unsafe fn(handle: c_int)>,
+    pub drawCinematic: Option<unsafe fn(handle: c_int, x: f32, y: f32, w: f32, h: f32)>,
+    pub runCinematicFrame: Option<unsafe fn(handle: c_int)>,
     pub yscale: f32,
     pub xscale: f32,
     pub bias: f32,

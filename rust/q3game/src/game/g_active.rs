@@ -613,7 +613,7 @@ pub unsafe fn ClientTimerActions(ent: *mut gentity_t, msec: c_int, g: &mut Game)
 ClientIntermissionThink
 ====================
 */
-pub unsafe extern "C-unwind" fn ClientIntermissionThink(client: *mut gclient_t) {
+pub unsafe fn ClientIntermissionThink(client: *mut gclient_t) {
     (*client).ps.eFlags &= !EF_TALK;
     (*client).ps.eFlags &= !EF_FIRING;
 

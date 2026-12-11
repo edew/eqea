@@ -218,7 +218,7 @@ unsafe fn item_at(r: Option<ItemRef>) -> *mut itemDef_t {
 UI_Alloc
 ===============
 */
-pub unsafe extern "C-unwind" fn UI_Alloc(size: c_int) -> *mut c_void {
+pub unsafe fn UI_Alloc(size: c_int) -> *mut c_void {
     let p: *mut c_char;
 
     if sh().allocPoint.wrapping_add(size) > MEM_POOL_SIZE {
@@ -242,13 +242,13 @@ pub unsafe extern "C-unwind" fn UI_Alloc(size: c_int) -> *mut c_void {
 UI_InitMemory
 ===============
 */
-pub unsafe extern "C-unwind" fn UI_InitMemory() {
+pub unsafe fn UI_InitMemory() {
     sh().allocPoint = 0;
     sh().outOfMemory = qfalse as c_int;
 }
 
 #[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
-pub unsafe extern "C-unwind" fn UI_OutOfMemory() -> qboolean {
+pub unsafe fn UI_OutOfMemory() -> qboolean {
     sh().outOfMemory as qboolean
 }
 
@@ -283,7 +283,7 @@ pub struct stringDef_s {
 pub type stringDef_t = stringDef_s;
 
 
-pub unsafe extern "C-unwind" fn String_Alloc(p: *const c_char) -> *const c_char {
+pub unsafe fn String_Alloc(p: *const c_char) -> *const c_char {
     let len: c_int;
     let hash: c_long;
     let mut str: *mut stringDef_t;
@@ -341,7 +341,7 @@ pub unsafe extern "C-unwind" fn String_Alloc(p: *const c_char) -> *const c_char 
 }
 
 #[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
-pub unsafe extern "C-unwind" fn String_Report() {
+pub unsafe fn String_Report() {
     let mut f: f32;
     com_printf!(c!("Memory/String Pool Info\n"));
     com_printf!(c!("----------------\n"));
@@ -370,7 +370,7 @@ pub unsafe extern "C-unwind" fn String_Report() {
 String_Init
 =================
 */
-pub unsafe extern "C-unwind" fn String_Init() {
+pub unsafe fn String_Init() {
     let mut i: c_int = 0;
     while i < HASH_TABLE_SIZE {
         sh().strHandle[i as usize] = null_mut();
@@ -415,7 +415,7 @@ unsafe fn PC_SourceError_fmt(handle: c_int, f: Fmt) {
 LerpColor
 =================
 */
-pub unsafe extern "C-unwind" fn LerpColor(a: *mut vec_t, b: *mut vec_t, c: *mut vec_t, t: f32) {
+pub unsafe fn LerpColor(a: *mut vec_t, b: *mut vec_t, c: *mut vec_t, t: f32) {
     let mut i: isize;
 
     // lerp and clamp each component
@@ -436,7 +436,7 @@ pub unsafe extern "C-unwind" fn LerpColor(a: *mut vec_t, b: *mut vec_t, c: *mut 
 Float_Parse
 =================
 */
-pub unsafe extern "C-unwind" fn Float_Parse(p: *mut *mut c_char, f: *mut f32) -> qboolean {
+pub unsafe fn Float_Parse(p: *mut *mut c_char, f: *mut f32) -> qboolean {
     let token: *mut c_char;
     token = COM_ParseExt(p, qfalse);
     if !token.is_null() && *token != 0 {
@@ -452,7 +452,7 @@ pub unsafe extern "C-unwind" fn Float_Parse(p: *mut *mut c_char, f: *mut f32) ->
 PC_Float_Parse
 =================
 */
-pub unsafe extern "C-unwind" fn PC_Float_Parse(handle: c_int, f: *mut f32) -> qboolean {
+pub unsafe fn PC_Float_Parse(handle: c_int, f: *mut f32) -> qboolean {
     let mut token: pc_token_t = std::mem::zeroed();
     let mut negative: c_int = qfalse as c_int;
 
@@ -482,7 +482,7 @@ pub unsafe extern "C-unwind" fn PC_Float_Parse(handle: c_int, f: *mut f32) -> qb
 Color_Parse
 =================
 */
-pub unsafe extern "C-unwind" fn Color_Parse(p: *mut *mut c_char, c: *mut vec4_t) -> qboolean {
+pub unsafe fn Color_Parse(p: *mut *mut c_char, c: *mut vec4_t) -> qboolean {
     let mut i: usize;
     let mut f: f32 = 0.0;
 
@@ -502,7 +502,7 @@ pub unsafe extern "C-unwind" fn Color_Parse(p: *mut *mut c_char, c: *mut vec4_t)
 PC_Color_Parse
 =================
 */
-pub unsafe extern "C-unwind" fn PC_Color_Parse(handle: c_int, c: *mut vec4_t) -> qboolean {
+pub unsafe fn PC_Color_Parse(handle: c_int, c: *mut vec4_t) -> qboolean {
     let mut i: usize;
     let mut f: f32 = 0.0;
 
@@ -522,7 +522,7 @@ pub unsafe extern "C-unwind" fn PC_Color_Parse(handle: c_int, c: *mut vec4_t) ->
 Int_Parse
 =================
 */
-pub unsafe extern "C-unwind" fn Int_Parse(p: *mut *mut c_char, i: *mut c_int) -> qboolean {
+pub unsafe fn Int_Parse(p: *mut *mut c_char, i: *mut c_int) -> qboolean {
     let token: *mut c_char;
     token = COM_ParseExt(p, qfalse);
 
@@ -539,7 +539,7 @@ pub unsafe extern "C-unwind" fn Int_Parse(p: *mut *mut c_char, i: *mut c_int) ->
 PC_Int_Parse
 =================
 */
-pub unsafe extern "C-unwind" fn PC_Int_Parse(handle: c_int, i: *mut c_int) -> qboolean {
+pub unsafe fn PC_Int_Parse(handle: c_int, i: *mut c_int) -> qboolean {
     let mut token: pc_token_t = std::mem::zeroed();
     let mut negative: c_int = qfalse as c_int;
 
@@ -568,7 +568,7 @@ pub unsafe extern "C-unwind" fn PC_Int_Parse(handle: c_int, i: *mut c_int) -> qb
 Rect_Parse
 =================
 */
-pub unsafe extern "C-unwind" fn Rect_Parse(p: *mut *mut c_char, r: *mut rectDef_t) -> qboolean {
+pub unsafe fn Rect_Parse(p: *mut *mut c_char, r: *mut rectDef_t) -> qboolean {
     if Float_Parse(p, addr_of_mut!((*r).x)) != 0 {
         if Float_Parse(p, addr_of_mut!((*r).y)) != 0 {
             if Float_Parse(p, addr_of_mut!((*r).w)) != 0 {
@@ -586,7 +586,7 @@ pub unsafe extern "C-unwind" fn Rect_Parse(p: *mut *mut c_char, r: *mut rectDef_
 PC_Rect_Parse
 =================
 */
-pub unsafe extern "C-unwind" fn PC_Rect_Parse(handle: c_int, r: *mut rectDef_t) -> qboolean {
+pub unsafe fn PC_Rect_Parse(handle: c_int, r: *mut rectDef_t) -> qboolean {
     if PC_Float_Parse(handle, addr_of_mut!((*r).x)) != 0 {
         if PC_Float_Parse(handle, addr_of_mut!((*r).y)) != 0 {
             if PC_Float_Parse(handle, addr_of_mut!((*r).w)) != 0 {
@@ -604,7 +604,7 @@ pub unsafe extern "C-unwind" fn PC_Rect_Parse(handle: c_int, r: *mut rectDef_t) 
 String_Parse
 =================
 */
-pub unsafe extern "C-unwind" fn String_Parse(p: *mut *mut c_char, out: *mut *const c_char) -> qboolean {
+pub unsafe fn String_Parse(p: *mut *mut c_char, out: *mut *const c_char) -> qboolean {
     let token: *mut c_char;
 
     token = COM_ParseExt(p, qfalse);
@@ -620,7 +620,7 @@ pub unsafe extern "C-unwind" fn String_Parse(p: *mut *mut c_char, out: *mut *con
 PC_String_Parse
 =================
 */
-pub unsafe extern "C-unwind" fn PC_String_Parse(handle: c_int, out: *mut *const c_char) -> qboolean {
+pub unsafe fn PC_String_Parse(handle: c_int, out: *mut *const c_char) -> qboolean {
     let mut token: pc_token_t = std::mem::zeroed();
 
     if trap_PC_ReadToken(handle, &mut token) == 0 {
@@ -636,7 +636,7 @@ pub unsafe extern "C-unwind" fn PC_String_Parse(handle: c_int, out: *mut *const 
 PC_Script_Parse
 =================
 */
-pub unsafe extern "C-unwind" fn PC_Script_Parse(handle: c_int, out: *mut *const c_char) -> qboolean {
+pub unsafe fn PC_Script_Parse(handle: c_int, out: *mut *const c_char) -> qboolean {
     let mut script = [0 as c_char; 1024];
     let mut token: pc_token_t = std::mem::zeroed();
 
@@ -680,13 +680,13 @@ Init_Display
 Initializes the display with a structure to all the drawing routines
  ==================
 */
-pub unsafe extern "C-unwind" fn Init_Display(dc: *mut displayContextDef_t) {
+pub unsafe fn Init_Display(dc: *mut displayContextDef_t) {
     sh().DC = dc;
 }
 
 // type and style painting
 
-pub unsafe extern "C-unwind" fn GradientBar_Paint(rect: *mut rectDef_t, color: *mut vec_t) {
+pub unsafe fn GradientBar_Paint(rect: *mut rectDef_t, color: *mut vec_t) {
     // gradient bar takes two paints
     (*sh().DC).setColor.unwrap()(color);
     (*sh().DC).drawHandlePic.unwrap()((*rect).x, (*rect).y, (*rect).w, (*rect).h, (*sh().DC).Assets.gradientBar);
@@ -701,7 +701,7 @@ Initializes a window structure ( windowDef_t ) with defaults
 
 ==================
 */
-pub unsafe extern "C-unwind" fn Window_Init(w: *mut Window) {
+pub unsafe fn Window_Init(w: *mut Window) {
     memset(w as *mut c_void, 0, std::mem::size_of::<windowDef_t>());
     (*w).borderSize = 1.0;
     (*w).foreColor[3] = 1.0;
@@ -711,7 +711,7 @@ pub unsafe extern "C-unwind" fn Window_Init(w: *mut Window) {
     (*w).cinematic = -1;
 }
 
-pub unsafe extern "C-unwind" fn Fade(
+pub unsafe fn Fade(
     flags: *mut c_int,
     f: *mut f32,
     clamp: f32,
@@ -741,7 +741,7 @@ pub unsafe extern "C-unwind" fn Fade(
     }
 }
 
-pub unsafe extern "C-unwind" fn Window_Paint(w: *mut Window, fadeAmount: f32, fadeClamp: f32, fadeCycle: f32) {
+pub unsafe fn Window_Paint(w: *mut Window, fadeAmount: f32, fadeClamp: f32, fadeCycle: f32) {
     //float bordersize = 0;
     // Found in the C: color is read uninitialised for a team-colour window
     // with a full border when DC->getTeamColor is NULL; zeros here.
@@ -864,7 +864,7 @@ pub unsafe extern "C-unwind" fn Window_Paint(w: *mut Window, fadeAmount: f32, fa
     }
 }
 
-pub unsafe extern "C-unwind" fn Item_SetScreenCoords(item: *mut itemDef_t, mut x: f32, mut y: f32) {
+pub unsafe fn Item_SetScreenCoords(item: *mut itemDef_t, mut x: f32, mut y: f32) {
     if item.is_null() {
         return;
     }
@@ -885,7 +885,7 @@ pub unsafe extern "C-unwind" fn Item_SetScreenCoords(item: *mut itemDef_t, mut x
 }
 
 // FIXME: consolidate this with nearby stuff
-pub unsafe extern "C-unwind" fn Item_UpdatePosition(item: *mut itemDef_t) {
+pub unsafe fn Item_UpdatePosition(item: *mut itemDef_t) {
     let mut x: f32;
     let mut y: f32;
     let menu: *mut menuDef_t;
@@ -908,7 +908,7 @@ pub unsafe extern "C-unwind" fn Item_UpdatePosition(item: *mut itemDef_t) {
 }
 
 // menus
-pub unsafe extern "C-unwind" fn Menu_UpdatePosition(menu: *mut menuDef_t) {
+pub unsafe fn Menu_UpdatePosition(menu: *mut menuDef_t) {
     let mut i: c_int;
     let mut x: f32;
     let mut y: f32;
@@ -931,7 +931,7 @@ pub unsafe extern "C-unwind" fn Menu_UpdatePosition(menu: *mut menuDef_t) {
     }
 }
 
-pub unsafe extern "C-unwind" fn Menu_PostParse(menu: *mut menuDef_t) {
+pub unsafe fn Menu_PostParse(menu: *mut menuDef_t) {
     if menu.is_null() {
         return;
     }
@@ -944,7 +944,7 @@ pub unsafe extern "C-unwind" fn Menu_PostParse(menu: *mut menuDef_t) {
     Menu_UpdatePosition(menu);
 }
 
-pub unsafe extern "C-unwind" fn Menu_ClearFocus(menu: *mut menuDef_t) -> *mut itemDef_t {
+pub unsafe fn Menu_ClearFocus(menu: *mut menuDef_t) -> *mut itemDef_t {
     let mut i: c_int;
     let mut ret: *mut itemDef_t = null_mut();
 
@@ -968,11 +968,11 @@ pub unsafe extern "C-unwind" fn Menu_ClearFocus(menu: *mut menuDef_t) -> *mut it
     ret
 }
 
-pub unsafe extern "C-unwind" fn IsVisible(flags: c_int) -> qboolean {
+pub unsafe fn IsVisible(flags: c_int) -> qboolean {
     (flags & WINDOW_VISIBLE != 0 && flags & WINDOW_FADINGOUT == 0) as qboolean
 }
 
-pub unsafe extern "C-unwind" fn Rect_ContainsPoint(rect: *mut rectDef_t, x: f32, y: f32) -> qboolean {
+pub unsafe fn Rect_ContainsPoint(rect: *mut rectDef_t, x: f32, y: f32) -> qboolean {
     if !rect.is_null() {
         if x > (*rect).x && x < (*rect).x + (*rect).w && y > (*rect).y && y < (*rect).y + (*rect).h {
             return qtrue;
@@ -981,7 +981,7 @@ pub unsafe extern "C-unwind" fn Rect_ContainsPoint(rect: *mut rectDef_t, x: f32,
     qfalse
 }
 
-pub unsafe extern "C-unwind" fn Menu_ItemsMatchingGroup(menu: *mut menuDef_t, name: *const c_char) -> c_int {
+pub unsafe fn Menu_ItemsMatchingGroup(menu: *mut menuDef_t, name: *const c_char) -> c_int {
     let mut i: c_int;
     let mut count: c_int = 0;
     i = 0;
@@ -997,7 +997,7 @@ pub unsafe extern "C-unwind" fn Menu_ItemsMatchingGroup(menu: *mut menuDef_t, na
     count
 }
 
-pub unsafe extern "C-unwind" fn Menu_GetMatchingItemByNumber(
+pub unsafe fn Menu_GetMatchingItemByNumber(
     menu: *mut menuDef_t,
     index: c_int,
     name: *const c_char,
@@ -1020,7 +1020,7 @@ pub unsafe extern "C-unwind" fn Menu_GetMatchingItemByNumber(
     null_mut()
 }
 
-pub unsafe extern "C-unwind" fn Script_SetColor(item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_SetColor(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     let mut i: usize;
     let mut f: f32 = 0.0;
@@ -1051,7 +1051,7 @@ pub unsafe extern "C-unwind" fn Script_SetColor(item: *mut itemDef_t, args: *mut
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_SetAsset(item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_SetAsset(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     // expecting name to set asset to
     if String_Parse(args, &mut name) != 0 {
@@ -1060,7 +1060,7 @@ pub unsafe extern "C-unwind" fn Script_SetAsset(item: *mut itemDef_t, args: *mut
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_SetBackground(item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_SetBackground(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     // expecting name to set asset to
     if String_Parse(args, &mut name) != 0 {
@@ -1068,7 +1068,7 @@ pub unsafe extern "C-unwind" fn Script_SetBackground(item: *mut itemDef_t, args:
     }
 }
 
-pub unsafe extern "C-unwind" fn Menu_FindItemByName(menu: *mut menuDef_t, p: *const c_char) -> *mut itemDef_t {
+pub unsafe fn Menu_FindItemByName(menu: *mut menuDef_t, p: *const c_char) -> *mut itemDef_t {
     let mut i: c_int;
     if menu.is_null() || p.is_null() {
         return null_mut();
@@ -1085,7 +1085,7 @@ pub unsafe extern "C-unwind" fn Menu_FindItemByName(menu: *mut menuDef_t, p: *co
     null_mut()
 }
 
-pub unsafe extern "C-unwind" fn Script_SetTeamColor(item: *mut itemDef_t, _args: *mut *mut c_char) {
+pub unsafe fn Script_SetTeamColor(item: *mut itemDef_t, _args: *mut *mut c_char) {
     if (*sh().DC).getTeamColor.is_some() {
         let mut i: usize;
         let mut color: vec4_t = [0.0; 4];
@@ -1098,7 +1098,7 @@ pub unsafe extern "C-unwind" fn Script_SetTeamColor(item: *mut itemDef_t, _args:
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_SetItemColor(item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_SetItemColor(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut itemname: *const c_char = null();
     let mut name: *const c_char = null();
     let mut color: vec4_t = [0.0; 4];
@@ -1141,7 +1141,7 @@ pub unsafe extern "C-unwind" fn Script_SetItemColor(item: *mut itemDef_t, args: 
     }
 }
 
-pub unsafe extern "C-unwind" fn Menu_ShowItemByName(menu: *mut menuDef_t, p: *const c_char, bShow: qboolean) {
+pub unsafe fn Menu_ShowItemByName(menu: *mut menuDef_t, p: *const c_char, bShow: qboolean) {
     let mut item: *mut itemDef_t;
     let mut i: c_int;
     let count: c_int = Menu_ItemsMatchingGroup(menu, p);
@@ -1164,7 +1164,7 @@ pub unsafe extern "C-unwind" fn Menu_ShowItemByName(menu: *mut menuDef_t, p: *co
     }
 }
 
-pub unsafe extern "C-unwind" fn Menu_FadeItemByName(menu: *mut menuDef_t, p: *const c_char, fadeOut: qboolean) {
+pub unsafe fn Menu_FadeItemByName(menu: *mut menuDef_t, p: *const c_char, fadeOut: qboolean) {
     let mut item: *mut itemDef_t;
     let mut i: c_int;
     let count: c_int = Menu_ItemsMatchingGroup(menu, p);
@@ -1184,7 +1184,7 @@ pub unsafe extern "C-unwind" fn Menu_FadeItemByName(menu: *mut menuDef_t, p: *co
     }
 }
 
-pub unsafe extern "C-unwind" fn Menus_FindByName(p: *const c_char) -> *mut menuDef_t {
+pub unsafe fn Menus_FindByName(p: *const c_char) -> *mut menuDef_t {
     let mut i: c_int;
     i = 0;
     while i < sh().menuCount {
@@ -1196,7 +1196,7 @@ pub unsafe extern "C-unwind" fn Menus_FindByName(p: *const c_char) -> *mut menuD
     null_mut()
 }
 
-pub unsafe extern "C-unwind" fn Menus_OpenByName(p: *const c_char) {
+pub unsafe fn Menus_OpenByName(p: *const c_char) {
     Menus_ActivateByName(p);
 }
 
@@ -1210,7 +1210,7 @@ unsafe fn Menu_RunCloseScript(menu: *mut menuDef_t) {
     }
 }
 
-pub unsafe extern "C-unwind" fn Menus_CloseByName(p: *const c_char) {
+pub unsafe fn Menus_CloseByName(p: *const c_char) {
     let menu: *mut menuDef_t = Menus_FindByName(p);
     if !menu.is_null() {
         Menu_RunCloseScript(menu);
@@ -1219,7 +1219,7 @@ pub unsafe extern "C-unwind" fn Menus_CloseByName(p: *const c_char) {
 }
 
 #[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
-pub unsafe extern "C-unwind" fn Menus_CloseAll() {
+pub unsafe fn Menus_CloseAll() {
     let mut i: c_int;
     i = 0;
     while i < sh().menuCount {
@@ -1229,42 +1229,42 @@ pub unsafe extern "C-unwind" fn Menus_CloseAll() {
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_Show(item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_Show(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
         Menu_ShowItemByName(parent_menu(item), name, qtrue);
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_Hide(item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_Hide(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
         Menu_ShowItemByName(parent_menu(item), name, qfalse);
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_FadeIn(item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_FadeIn(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
         Menu_FadeItemByName(parent_menu(item), name, qfalse);
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_FadeOut(item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_FadeOut(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
         Menu_FadeItemByName(parent_menu(item), name, qtrue);
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_Open(_item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_Open(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
         Menus_OpenByName(name);
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_ConditionalOpen(_item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_ConditionalOpen(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut cvar: *const c_char = null();
     let mut name1: *const c_char = null();
     let mut name2: *const c_char = null();
@@ -1283,14 +1283,14 @@ pub unsafe extern "C-unwind" fn Script_ConditionalOpen(_item: *mut itemDef_t, ar
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_Close(_item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_Close(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
         Menus_CloseByName(name);
     }
 }
 
-pub unsafe extern "C-unwind" fn Menu_TransitionItemByName(
+pub unsafe fn Menu_TransitionItemByName(
     menu: *mut menuDef_t,
     p: *const c_char,
     rectFrom: rectDef_t,
@@ -1321,7 +1321,7 @@ pub unsafe extern "C-unwind" fn Menu_TransitionItemByName(
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_Transition(item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_Transition(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     let mut rectFrom: rectDef_t = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
     let mut rectTo: rectDef_t = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
@@ -1339,7 +1339,7 @@ pub unsafe extern "C-unwind" fn Script_Transition(item: *mut itemDef_t, args: *m
     }
 }
 
-pub unsafe extern "C-unwind" fn Menu_OrbitItemByName(
+pub unsafe fn Menu_OrbitItemByName(
     menu: *mut menuDef_t,
     p: *const c_char,
     x: f32,
@@ -1367,7 +1367,7 @@ pub unsafe extern "C-unwind" fn Menu_OrbitItemByName(
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_Orbit(item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_Orbit(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     let mut cx: f32 = 0.0;
     let mut cy: f32 = 0.0;
@@ -1387,7 +1387,7 @@ pub unsafe extern "C-unwind" fn Script_Orbit(item: *mut itemDef_t, args: *mut *m
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_SetFocus(item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_SetFocus(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     let focusItem: *mut itemDef_t;
 
@@ -1409,21 +1409,21 @@ pub unsafe extern "C-unwind" fn Script_SetFocus(item: *mut itemDef_t, args: *mut
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_SetPlayerModel(_item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_SetPlayerModel(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
         (*sh().DC).setCVar.unwrap()(c!("team_model"), name);
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_SetPlayerHead(_item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_SetPlayerHead(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
         (*sh().DC).setCVar.unwrap()(c!("team_headmodel"), name);
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_SetCvar(_item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_SetCvar(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut cvar: *const c_char = null();
     let mut val: *const c_char = null();
     if String_Parse(args, &mut cvar) != 0 && String_Parse(args, &mut val) != 0 {
@@ -1431,21 +1431,21 @@ pub unsafe extern "C-unwind" fn Script_SetCvar(_item: *mut itemDef_t, args: *mut
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_Exec(_item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_Exec(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut val: *const c_char = null();
     if String_Parse(args, &mut val) != 0 {
         (*sh().DC).executeText.unwrap()(EXEC_APPEND as c_int, va!(c!("%s ; "), val));
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_Play(_item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_Play(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut val: *const c_char = null();
     if String_Parse(args, &mut val) != 0 {
         (*sh().DC).startLocalSound.unwrap()((*sh().DC).registerSound.unwrap()(val, qfalse), CHAN_LOCAL_SOUND as c_int);
     }
 }
 
-pub unsafe extern "C-unwind" fn Script_playLooped(_item: *mut itemDef_t, args: *mut *mut c_char) {
+pub unsafe fn Script_playLooped(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut val: *const c_char = null();
     if String_Parse(args, &mut val) != 0 {
         (*sh().DC).stopBackgroundTrack.unwrap()();
@@ -1454,7 +1454,7 @@ pub unsafe extern "C-unwind" fn Script_playLooped(_item: *mut itemDef_t, args: *
 }
 
 /// Item_RunScript's commands (the C's commandList)
-static COMMAND_LIST: [(&CStr, unsafe extern "C-unwind" fn(item: *mut itemDef_t, args: *mut *mut c_char)); 21] = [
+static COMMAND_LIST: [(&CStr, unsafe fn(item: *mut itemDef_t, args: *mut *mut c_char)); 21] = [
     (c"fadein", Script_FadeIn),                   // group/name
     (c"fadeout", Script_FadeOut),                 // group/name
     (c"show", Script_Show),                       // group/name
@@ -1478,7 +1478,7 @@ static COMMAND_LIST: [(&CStr, unsafe extern "C-unwind" fn(item: *mut itemDef_t, 
     (c"orbit", Script_Orbit),               // group/name
 ];
 
-pub unsafe extern "C-unwind" fn Item_RunScript(item: *mut itemDef_t, s: *const c_char) {
+pub unsafe fn Item_RunScript(item: *mut itemDef_t, s: *const c_char) {
     let mut script = [0 as c_char; 1024];
     let mut p: *mut c_char;
     let mut bRan: qboolean;

@@ -32,7 +32,7 @@ pub unsafe fn CM_PointLeafnum_r(p: *const f32, mut num: c_int) -> c_int {
     -1 - num
 }
 
-pub unsafe extern "C-unwind" fn CM_PointLeafnum(p: *const f32) -> c_int {
+pub unsafe fn CM_PointLeafnum(p: *const f32) -> c_int {
     if cm().nodes.is_empty() {
         // map not loaded
         return 0;
@@ -42,7 +42,7 @@ pub unsafe extern "C-unwind" fn CM_PointLeafnum(p: *const f32) -> c_int {
 
 // LEAF LISTING
 
-pub unsafe extern "C-unwind" fn CM_StoreLeafs(ll: *mut leafList_t, nodenum: c_int) {
+pub unsafe fn CM_StoreLeafs(ll: *mut leafList_t, nodenum: c_int) {
     let leaf_num = -1 - nodenum;
 
     // store the lastLeaf even if the list is overflowed
@@ -86,7 +86,7 @@ unsafe fn leaf_list(
     maxs: *const f32,
     list: *mut c_int,
     listsize: c_int,
-    store: unsafe extern "C-unwind" fn(*mut leafList_t, c_int),
+    store: unsafe fn(*mut leafList_t, c_int),
 ) -> leafList_t {
     cm().checkcount = cm().checkcount.wrapping_add(1);
     let mut ll: leafList_t = std::mem::zeroed();
@@ -102,7 +102,7 @@ unsafe fn leaf_list(
     ll
 }
 
-pub unsafe extern "C-unwind" fn CM_BoxLeafnums(
+pub unsafe fn CM_BoxLeafnums(
     mins: *const f32,
     maxs: *const f32,
     list: *mut c_int,
@@ -184,7 +184,7 @@ pub unsafe fn CM_TransformedPointContents(
 
 // PVS
 
-pub unsafe extern "C-unwind" fn CM_ClusterPVS(cluster: c_int) -> *mut byte {
+pub unsafe fn CM_ClusterPVS(cluster: c_int) -> *mut byte {
     if cluster < 0 || cluster >= cm().numClusters || cm().vised == 0 {
         return cm().visibility.as_mut_ptr();
     }
@@ -281,7 +281,7 @@ pub unsafe fn CM_AreasConnected(area1: c_int, area2: c_int) -> ComResult<c_int> 
 /// viewpoints and get the union of all visible areas.
 ///
 /// This is used to cull non-visible entities from snapshots.
-pub unsafe extern "C-unwind" fn CM_WriteAreaBits(buffer: *mut byte, area: c_int) -> c_int {
+pub unsafe fn CM_WriteAreaBits(buffer: *mut byte, area: c_int) -> c_int {
     let bytes = (cm().numAreas.wrapping_add(7)) >> 3;
 
     if cm_noAreas.get().integer() != 0 || area == -1 {

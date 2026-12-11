@@ -55,7 +55,7 @@ Creates an entity in front of the current position, which
 can then be moved around
 =================
 */
-pub unsafe extern "C-unwind" fn CG_TestModel_f(mut cx: Cx) {
+pub unsafe fn CG_TestModel_f(mut cx: Cx) {
     let mut angles: vec3_t = [0.0; 3];
 
     memset(addr_of_mut!(cx.cg.testModelEntity) as *mut c_void, 0, size_of::<refEntity_t>());
@@ -98,18 +98,18 @@ CG_TestGun_f
 Replaces the current view weapon with the given model
 =================
 */
-pub unsafe extern "C-unwind" fn CG_TestGun_f(mut cx: Cx) {
+pub unsafe fn CG_TestGun_f(mut cx: Cx) {
     CG_TestModel_f(cx);
     cx.cg.testGun = qtrue;
     cx.cg.testModelEntity.renderfx = RF_MINLIGHT | RF_DEPTHHACK | RF_FIRST_PERSON;
 }
 
-pub unsafe extern "C-unwind" fn CG_TestModelNextFrame_f(mut cx: Cx) {
+pub unsafe fn CG_TestModelNextFrame_f(mut cx: Cx) {
     cx.cg.testModelEntity.frame = cx.cg.testModelEntity.frame.wrapping_add(1);
     cg_printf!(c!("frame %i\n"), cx.cg.testModelEntity.frame);
 }
 
-pub unsafe extern "C-unwind" fn CG_TestModelPrevFrame_f(mut cx: Cx) {
+pub unsafe fn CG_TestModelPrevFrame_f(mut cx: Cx) {
     cx.cg.testModelEntity.frame = cx.cg.testModelEntity.frame.wrapping_sub(1);
     if cx.cg.testModelEntity.frame < 0 {
         cx.cg.testModelEntity.frame = 0;
@@ -117,12 +117,12 @@ pub unsafe extern "C-unwind" fn CG_TestModelPrevFrame_f(mut cx: Cx) {
     cg_printf!(c!("frame %i\n"), cx.cg.testModelEntity.frame);
 }
 
-pub unsafe extern "C-unwind" fn CG_TestModelNextSkin_f(mut cx: Cx) {
+pub unsafe fn CG_TestModelNextSkin_f(mut cx: Cx) {
     cx.cg.testModelEntity.skinNum = cx.cg.testModelEntity.skinNum.wrapping_add(1);
     cg_printf!(c!("skin %i\n"), cx.cg.testModelEntity.skinNum);
 }
 
-pub unsafe extern "C-unwind" fn CG_TestModelPrevSkin_f(mut cx: Cx) {
+pub unsafe fn CG_TestModelPrevSkin_f(mut cx: Cx) {
     cx.cg.testModelEntity.skinNum = cx.cg.testModelEntity.skinNum.wrapping_sub(1);
     if cx.cg.testModelEntity.skinNum < 0 {
         cx.cg.testModelEntity.skinNum = 0;
@@ -430,7 +430,7 @@ unsafe fn CG_OffsetFirstPersonView(mut cx: Cx) {
 
 //======================================================================
 
-pub unsafe extern "C-unwind" fn CG_ZoomDown_f(mut cx: Cx) {
+pub unsafe fn CG_ZoomDown_f(mut cx: Cx) {
     if cx.cg.zoomed != 0 {
         return;
     }
@@ -438,7 +438,7 @@ pub unsafe extern "C-unwind" fn CG_ZoomDown_f(mut cx: Cx) {
     cx.cg.zoomTime = cx.cg.time;
 }
 
-pub unsafe extern "C-unwind" fn CG_ZoomUp_f(mut cx: Cx) {
+pub unsafe fn CG_ZoomUp_f(mut cx: Cx) {
     if cx.cg.zoomed == 0 {
         return;
     }
@@ -690,7 +690,7 @@ unsafe fn CG_PowerupTimerSounds(cx: Cx) {
 CG_AddBufferedSound
 =====================
 */
-pub unsafe extern "C-unwind" fn CG_AddBufferedSound(mut cx: Cx, sfx: sfxHandle_t) {
+pub unsafe fn CG_AddBufferedSound(mut cx: Cx, sfx: sfxHandle_t) {
     if sfx == 0 {
         return;
     }
@@ -728,7 +728,7 @@ CG_DrawActiveFrame
 Generates and draws a game scene and status information at the given time.
 =================
 */
-pub unsafe extern "C-unwind" fn CG_DrawActiveFrame(
+pub unsafe fn CG_DrawActiveFrame(
     mut cx: Cx,
     serverTime: c_int,
     stereoView: stereoFrame_t,

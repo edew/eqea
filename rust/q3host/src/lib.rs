@@ -37,7 +37,7 @@ use q3types::{
 pub use q3shared::modules::{ModuleEntry, ModuleImports, MAX_VMSYSCALL_ARGS};
 /// CM_DrawDebugSurface's callback, which BotDrawDebugPolygons calls per
 /// polygon
-pub type DrawPoly = Option<unsafe extern "C-unwind" fn(color: c_int, num_points: c_int, points: *mut f32)>;
+pub type DrawPoly = Option<unsafe fn(color: c_int, num_points: c_int, points: *mut f32)>;
 
 /// qcommon itself, as the platform layer and the SDL layer call it (they
 /// sit below qcommon and do not link it): common.c, cvar.c, cmd.c, msg.c,

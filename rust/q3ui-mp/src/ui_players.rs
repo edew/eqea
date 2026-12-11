@@ -640,7 +640,7 @@ unsafe fn UI_PlayerFloatSprite(_pi: *mut playerInfo_t, origin: *const vec_t, sha
 UI_MachinegunSpinAngle
 ======================
 */
-pub unsafe extern "C-unwind" fn UI_MachinegunSpinAngle(pi: *mut playerInfo_t) -> f32 {
+pub unsafe fn UI_MachinegunSpinAngle(pi: *mut playerInfo_t) -> f32 {
     let pi = &mut *pi;
     let angle: f32;
 
@@ -674,7 +674,7 @@ pub unsafe extern "C-unwind" fn UI_MachinegunSpinAngle(pi: *mut playerInfo_t) ->
 UI_DrawPlayer
 ===============
 */
-pub unsafe extern "C-unwind" fn UI_DrawPlayer(
+pub unsafe fn UI_DrawPlayer(
     mut x: f32,
     mut y: f32,
     mut w: f32,
@@ -1245,7 +1245,7 @@ unsafe fn UI_ParseAnimationFile(filename: *const c_char, animations: *mut animat
 UI_RegisterClientModelname
 ==========================
 */
-pub unsafe extern "C-unwind" fn UI_RegisterClientModelname(
+pub unsafe fn UI_RegisterClientModelname(
     pi: *mut playerInfo_t,
     modelSkinName: *const c_char,
     headModelSkinName: *const c_char,
@@ -1375,7 +1375,7 @@ pub unsafe extern "C-unwind" fn UI_RegisterClientModelname(
 UI_PlayerInfo_SetModel
 ===============
 */
-pub unsafe extern "C-unwind" fn UI_PlayerInfo_SetModel(
+pub unsafe fn UI_PlayerInfo_SetModel(
     pi: *mut playerInfo_t,
     model: *const c_char,
     headmodel: *const c_char,
@@ -1398,7 +1398,7 @@ pub unsafe extern "C-unwind" fn UI_PlayerInfo_SetModel(
 UI_PlayerInfo_SetInfo
 ===============
 */
-pub unsafe extern "C-unwind" fn UI_PlayerInfo_SetInfo(
+pub unsafe fn UI_PlayerInfo_SetInfo(
     pi: *mut playerInfo_t,
     mut legsAnim: c_int,
     mut torsoAnim: c_int,

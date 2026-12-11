@@ -686,7 +686,7 @@ unsafe fn start_local_sound(snd: &mut Sound, sfxHandle: sfxHandle_t, channelNum:
 
 /// If we are about to perform file access, clear the buffer so sound
 /// doesn't stutter.
-pub unsafe extern "C-unwind" fn S_ClearSoundBuffer() {
+pub unsafe fn S_ClearSoundBuffer() {
     clear_sound_buffer(SOUND.get())
 }
 

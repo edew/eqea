@@ -251,7 +251,7 @@ unsafe fn cstrlen(s: *const c_char) -> usize {
 }
 
 /// GLimp_Init
-pub unsafe extern "C-unwind" fn GLimp_Init() {
+pub unsafe fn GLimp_Init() {
     let mut buf = [0 as c_char; 1024];
     let lastValidRenderer =
         (ri!().Cvar_Get.unwrap())(c"r_lastValidRenderer".as_ptr(), c"(uninitialized)".as_ptr(), CVAR_ARCHIVE as c_int);
@@ -323,7 +323,7 @@ pub unsafe extern "C-unwind" fn GLimp_Init() {
 }
 
 /// GLimp_Shutdown
-pub unsafe extern "C-unwind" fn GLimp_Shutdown() {
+pub unsafe fn GLimp_Shutdown() {
     IN_Shutdown();
     if win!().vk_up != 0 {
         qvk_shutdown();
@@ -340,7 +340,7 @@ pub unsafe extern "C-unwind" fn GLimp_Shutdown() {
 }
 
 /// GLimp_EndFrame
-pub unsafe extern "C-unwind" fn GLimp_EndFrame() {
+pub unsafe fn GLimp_EndFrame() {
     if win!().vk_up != 0 {
         qvk_swap_buffers();
         if r_swapInterval.get().modified() {
@@ -351,7 +351,7 @@ pub unsafe extern "C-unwind" fn GLimp_EndFrame() {
 }
 
 /// GLimp_SetGamma: q3vk applies the ramps from the next frame shown on.
-pub unsafe extern "C-unwind" fn GLimp_SetGamma(red: *mut u8, green: *mut u8, blue: *mut u8) {
+pub unsafe fn GLimp_SetGamma(red: *mut u8, green: *mut u8, blue: *mut u8) {
     let ramp = |p: *mut u8| &*(p as *const [u8; 256]);
     q3vk::qvk_set_gamma(ramp(red), ramp(green), ramp(blue));
 }

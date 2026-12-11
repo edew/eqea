@@ -133,7 +133,7 @@ pub unsafe fn Cmd_Score_f(ent: *mut gentity_t, g: &mut Game) {
 CheatsOk
 ==================
 */
-pub unsafe extern "C-unwind" fn CheatsOk(ent: *mut gentity_t, g: &mut Game) -> qboolean {
+pub unsafe fn CheatsOk(ent: *mut gentity_t, g: &mut Game) -> qboolean {
     if g.cv.g_cheats.integer == 0 {
         trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"Cheats are not enabled on this server.\n\""))));
         return qfalse;
@@ -189,7 +189,7 @@ SanitizeString
 Remove case and control characters
 ==================
 */
-pub unsafe extern "C-unwind" fn SanitizeString(mut in_: *mut c_char, mut out: *mut c_char) {
+pub unsafe fn SanitizeString(mut in_: *mut c_char, mut out: *mut c_char) {
     while *in_ != 0 {
         if *in_ == 27 {
             if *in_.add(1) == 0 {
@@ -372,7 +372,7 @@ Sets client to godmode
 argv(0) god
 ==================
 */
-pub unsafe extern "C-unwind" fn Cmd_God_f(ent: *mut gentity_t, g: &mut Game) {
+pub unsafe fn Cmd_God_f(ent: *mut gentity_t, g: &mut Game) {
     let msg: *const c_char;
 
     if CheatsOk(ent, g) == 0 {
@@ -398,7 +398,7 @@ Sets client to notarget
 argv(0) notarget
 ==================
 */
-pub unsafe extern "C-unwind" fn Cmd_Notarget_f(ent: *mut gentity_t, g: &mut Game) {
+pub unsafe fn Cmd_Notarget_f(ent: *mut gentity_t, g: &mut Game) {
     let msg: *const c_char;
 
     if CheatsOk(ent, g) == 0 {
@@ -422,7 +422,7 @@ Cmd_Noclip_f
 argv(0) noclip
 ==================
 */
-pub unsafe extern "C-unwind" fn Cmd_Noclip_f(ent: *mut gentity_t, g: &mut Game) {
+pub unsafe fn Cmd_Noclip_f(ent: *mut gentity_t, g: &mut Game) {
     let msg: *const c_char;
 
     if CheatsOk(ent, g) == 0 {
@@ -517,7 +517,7 @@ BroadCastTeamChange
 Let everyone know about a team change
 =================
 */
-pub unsafe extern "C-unwind" fn BroadcastTeamChange(client: *mut gclient_t, oldTeam: c_int) {
+pub unsafe fn BroadcastTeamChange(client: *mut gclient_t, oldTeam: c_int) {
     if (*client).sess.sessionTeam == TEAM_RED {
         trap_SendServerCommand(-1, cs(va!(c!("cp \"%s^7 joined the red team.\n\""), (*client).pers.netname.as_ptr())));
     } else if (*client).sess.sessionTeam == TEAM_BLUE {
@@ -676,7 +676,7 @@ If the client being followed leaves the game, or you just want to drop
 to free floating spectator mode
 =================
 */
-pub unsafe extern "C-unwind" fn StopFollowing(ent: *mut gentity_t) {
+pub unsafe fn StopFollowing(ent: *mut gentity_t) {
     (*(*ent).client).ps.persistant[PERS_TEAM as usize] = TEAM_SPECTATOR;
     (*(*ent).client).sess.sessionTeam = TEAM_SPECTATOR;
     (*(*ent).client).sess.spectatorState = SPECTATOR_FREE;
@@ -1731,7 +1731,7 @@ pub unsafe fn Cmd_SetViewpos_f(ent: *mut gentity_t, g: &mut Game) {
 Cmd_Stats_f
 =================
 */
-pub unsafe extern "C-unwind" fn Cmd_Stats_f(_ent: *mut gentity_t) {
+pub unsafe fn Cmd_Stats_f(_ent: *mut gentity_t) {
     /*
     int max, n, i;
 

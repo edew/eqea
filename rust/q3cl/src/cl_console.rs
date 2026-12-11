@@ -422,7 +422,7 @@ All console printing must go through this in order to be logged to disk
 If no console is visible, the text will appear at the top of the game window
 ================
 */
-pub unsafe extern "C-unwind" fn CL_ConsolePrint(mut txt: *mut c_char) {
+pub unsafe fn CL_ConsolePrint(mut txt: *mut c_char) {
     let mut y: c_int;
     let mut c: c_int;
     let mut l: c_int;

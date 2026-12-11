@@ -121,7 +121,7 @@ pub unsafe fn SV_BotFreeClient(clientNum: c_int) -> ComResult<()> {
 pub(crate) static BotDrawDebugPolygons_cvars: [CvarCell; 4] = [const { CvarCell::new() }; 4];
 
 pub unsafe fn BotDrawDebugPolygons(
-    drawPoly: Option<unsafe extern "C-unwind" fn(color: c_int, numPoints: c_int, points: *mut f32)>,
+    drawPoly: Option<unsafe fn(color: c_int, numPoints: c_int, points: *mut f32)>,
     _value: c_int,
 ) -> ComResult<()> {
     let [bot_debug, bot_groundonly, bot_reachability, bot_highlightarea] = &BotDrawDebugPolygons_cvars;

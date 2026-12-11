@@ -26,7 +26,7 @@ use super::*;
 UI_ParseInfos
 ===============
 */
-pub unsafe extern "C-unwind" fn UI_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *mut *mut c_char) -> c_int {
+pub unsafe fn UI_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *mut *mut c_char) -> c_int {
     let mut token: *mut c_char;
     let mut count: c_int;
     let mut key = [0 as c_char; MAX_TOKEN_CHARS as usize];
@@ -116,7 +116,7 @@ unsafe fn UI_LoadArenasFromFile(filename: *const c_char) {
 UI_LoadArenas
 ===============
 */
-pub unsafe extern "C-unwind" fn UI_LoadArenas() {
+pub unsafe fn UI_LoadArenas() {
     let numdirs: c_int;
     let mut arenasFile: vmCvar_t = std::mem::zeroed();
     let mut filename = [0 as c_char; 128];
@@ -245,7 +245,7 @@ unsafe fn UI_LoadBotsFromFile(filename: *const c_char) {
 UI_LoadBots
 ===============
 */
-pub unsafe extern "C-unwind" fn UI_LoadBots() {
+pub unsafe fn UI_LoadBots() {
     let mut botsFile: vmCvar_t = std::mem::zeroed();
     let numdirs: c_int;
     let mut filename = [0 as c_char; 128];
@@ -288,7 +288,7 @@ pub unsafe extern "C-unwind" fn UI_LoadBots() {
 UI_GetBotInfoByNumber
 ===============
 */
-pub unsafe extern "C-unwind" fn UI_GetBotInfoByNumber(num: c_int) -> *mut c_char {
+pub unsafe fn UI_GetBotInfoByNumber(num: c_int) -> *mut c_char {
     if num < 0 || num >= ui().ui_numBots {
         trap_Print(cstr_ptr(va!(c!("^1Invalid bot number: %i\n"), num)));
         return null_mut();
@@ -296,11 +296,11 @@ pub unsafe extern "C-unwind" fn UI_GetBotInfoByNumber(num: c_int) -> *mut c_char
     ui().ui_botInfos[num as usize]
 }
 
-pub unsafe extern "C-unwind" fn UI_GetNumBots() -> c_int {
+pub unsafe fn UI_GetNumBots() -> c_int {
     ui().ui_numBots
 }
 
-pub unsafe extern "C-unwind" fn UI_GetBotNameByNumber(num: c_int) -> *mut c_char {
+pub unsafe fn UI_GetBotNameByNumber(num: c_int) -> *mut c_char {
     let info: *mut c_char = UI_GetBotInfoByNumber(num);
     if !info.is_null() {
         return Info_ValueForKey(info, c!("name"));

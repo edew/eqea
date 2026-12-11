@@ -341,7 +341,7 @@ impl Vm {
     }
 }
 
-pub unsafe extern "C-unwind" fn VM_Debug(level: c_int) {
+pub unsafe fn VM_Debug(level: c_int) {
     st().debug_level = level;
 }
 
@@ -771,7 +771,7 @@ pub unsafe fn VM_Clear() {
 // ---------------------------------------------------------------------
 // vm.c's entries
 
-pub unsafe extern "C-unwind" fn VM_Free(vm: *mut Vm) {
+pub unsafe fn VM_Free(vm: *mut Vm) {
     vm_free(vm)
 }
 

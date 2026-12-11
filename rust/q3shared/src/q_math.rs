@@ -159,20 +159,20 @@ unsafe fn v3m<'a>(p: *mut f32) -> &'a mut vec3_t {
 
 // ---- q_math.c --------------------------------------------------------------
 
-pub unsafe extern "C-unwind" fn Q_rand(seed: *mut c_int) -> c_int {
+pub unsafe fn Q_rand(seed: *mut c_int) -> c_int {
     *seed = 69069i32.wrapping_mul(*seed).wrapping_add(1);
     *seed
 }
 
-pub unsafe extern "C-unwind" fn Q_random(seed: *mut c_int) -> f32 {
+pub unsafe fn Q_random(seed: *mut c_int) -> f32 {
     (Q_rand(seed) & 0xffff) as f32 / 0x10000 as f32
 }
 
-pub unsafe extern "C-unwind" fn Q_crandom(seed: *mut c_int) -> f32 {
+pub unsafe fn Q_crandom(seed: *mut c_int) -> f32 {
     (2.0 * (Q_random(seed) as f64 - 0.5)) as f32
 }
 
-pub extern "C-unwind" fn ClampChar(i: c_int) -> i8 {
+pub fn ClampChar(i: c_int) -> i8 {
     if i < -128 {
         return -128;
     }
@@ -183,7 +183,7 @@ pub extern "C-unwind" fn ClampChar(i: c_int) -> i8 {
 }
 
 /// this isn't a real cheap function to call!
-pub unsafe extern "C-unwind" fn DirToByte(dir: *mut f32) -> c_int {
+pub unsafe fn DirToByte(dir: *mut f32) -> c_int {
     if dir.is_null() {
         return 0;
     }
@@ -201,7 +201,7 @@ pub unsafe extern "C-unwind" fn DirToByte(dir: *mut f32) -> c_int {
     best
 }
 
-pub unsafe extern "C-unwind" fn ByteToDir(b: c_int, dir: *mut f32) {
+pub unsafe fn ByteToDir(b: c_int, dir: *mut f32) {
     if b < 0 || b >= NUMVERTEXNORMALS as c_int {
         *v3m(dir) = *addr_of!(vec3_origin);
         return;
@@ -215,13 +215,13 @@ fn byte_of(f: f32) -> u8 {
     c_ftoi(f) as u8
 }
 
-pub extern "C-unwind" fn ColorBytes4(r: f32, g: f32, b: f32, a: f32) -> u32 {
+pub fn ColorBytes4(r: f32, g: f32, b: f32, a: f32) -> u32 {
     u32::from_le_bytes([byte_of(r * 255.0), byte_of(g * 255.0), byte_of(b * 255.0), byte_of(a * 255.0)])
 }
 
 /// Returns false if the triangle is degenerate. The normal will point out
 /// of the clock for clockwise ordered points
-pub unsafe extern "C-unwind" fn PlaneFromPoints(
+pub unsafe fn PlaneFromPoints(
     plane: *mut f32,
     a: *const f32,
     b: *const f32,
@@ -239,7 +239,7 @@ pub unsafe extern "C-unwind" fn PlaneFromPoints(
 }
 
 /// This is not implemented very well...
-pub unsafe extern "C-unwind" fn RotatePointAroundVector(
+pub unsafe fn RotatePointAroundVector(
     dst: *mut f32,
     dir: *const f32,
     point: *const f32,
@@ -300,7 +300,7 @@ unsafe fn rotate_point(dst: *mut f32, dir: *const f32, point: *const f32, sin: f
     }
 }
 
-pub unsafe extern "C-unwind" fn RotateAroundDirection(axis: *mut vec3_t, yaw: f32) {
+pub unsafe fn RotateAroundDirection(axis: *mut vec3_t, yaw: f32) {
     // create an arbitrary axis[1]
     PerpendicularVector((*axis.add(1)).as_mut_ptr(), (*axis).as_ptr());
 
@@ -314,7 +314,7 @@ pub unsafe extern "C-unwind" fn RotateAroundDirection(axis: *mut vec3_t, yaw: f3
     *axis.add(2) = cross(&*axis, &*axis.add(1));
 }
 
-pub unsafe extern "C-unwind" fn vectoangles(value1: *const f32, angles: *mut f32) {
+pub unsafe fn vectoangles(value1: *const f32, angles: *mut f32) {
     let v = *v3(value1);
     let yaw: f32;
     let pitch: f32;
@@ -349,26 +349,26 @@ pub unsafe extern "C-unwind" fn vectoangles(value1: *const f32, angles: *mut f32
     a[ROLL] = 0.0;
 }
 
-pub unsafe extern "C-unwind" fn AnglesToAxis(angles: *const f32, axis: *mut vec3_t) {
+pub unsafe fn AnglesToAxis(angles: *const f32, axis: *mut vec3_t) {
     let mut right = [0.0f32; 3];
     // angle vectors returns "right" instead of "y axis"
     AngleVectors(angles, (*axis).as_mut_ptr(), right.as_mut_ptr(), (*axis.add(2)).as_mut_ptr());
     *axis.add(1) = sub(&*addr_of!(vec3_origin), &right);
 }
 
-pub unsafe extern "C-unwind" fn AxisClear(axis: *mut vec3_t) {
+pub unsafe fn AxisClear(axis: *mut vec3_t) {
     *axis = [1.0, 0.0, 0.0];
     *axis.add(1) = [0.0, 1.0, 0.0];
     *axis.add(2) = [0.0, 0.0, 1.0];
 }
 
-pub unsafe extern "C-unwind" fn AxisCopy(in_: *const vec3_t, out: *mut vec3_t) {
+pub unsafe fn AxisCopy(in_: *const vec3_t, out: *mut vec3_t) {
     *out = *in_;
     *out.add(1) = *in_.add(1);
     *out.add(2) = *in_.add(2);
 }
 
-pub unsafe extern "C-unwind" fn ProjectPointOnPlane(dst: *mut f32, p: *const f32, normal: *const f32) {
+pub unsafe fn ProjectPointOnPlane(dst: *mut f32, p: *const f32, normal: *const f32) {
     let (p, normal) = (*v3(p), *v3(normal));
     let mut inv_denom = dot(&normal, &normal);
     // the C asserts inv_denom != 0 (compiled out with NDEBUG)
@@ -386,7 +386,7 @@ pub unsafe extern "C-unwind" fn ProjectPointOnPlane(dst: *mut f32, p: *const f32
 
 /// Given a normalized forward vector, create two other perpendicular
 /// vectors
-pub unsafe extern "C-unwind" fn MakeNormalVectors(forward: *const f32, right: *mut f32, up: *mut f32) {
+pub unsafe fn MakeNormalVectors(forward: *const f32, right: *mut f32, up: *mut f32) {
     let f = *v3(forward);
     {
         // this rotate and negate guarantees a vector not colinear with the
@@ -406,14 +406,14 @@ pub unsafe extern "C-unwind" fn MakeNormalVectors(forward: *const f32, right: *m
     *v3m(up) = cross(v3(right), &f);
 }
 
-pub unsafe extern "C-unwind" fn VectorRotate(in_: *const f32, matrix: *const vec3_t, out: *mut f32) {
+pub unsafe fn VectorRotate(in_: *const f32, matrix: *const vec3_t, out: *mut f32) {
     // through the pointers, as the C, should out alias in
     for k in 0..3 {
         *out.add(k) = dot(v3(in_), &*matrix.add(k));
     }
 }
 
-pub extern "C-unwind" fn Q_rsqrt(number: f32) -> f32 {
+pub fn Q_rsqrt(number: f32) -> f32 {
     let threehalfs = 1.5f32;
     let x2 = number * 0.5f32;
     let i = 0x5f3759dfi32.wrapping_sub((number.to_bits() as i32) >> 1);
@@ -422,11 +422,11 @@ pub extern "C-unwind" fn Q_rsqrt(number: f32) -> f32 {
     y
 }
 
-pub extern "C-unwind" fn Q_fabs(f: f32) -> f32 {
+pub fn Q_fabs(f: f32) -> f32 {
     f32::from_bits(f.to_bits() & 0x7FFF_FFFF)
 }
 
-pub extern "C-unwind" fn LerpAngle(from: f32, mut to: f32, frac: f32) -> f32 {
+pub fn LerpAngle(from: f32, mut to: f32, frac: f32) -> f32 {
     if to - from > 180.0 {
         to -= 360.0;
     }
@@ -437,7 +437,7 @@ pub extern "C-unwind" fn LerpAngle(from: f32, mut to: f32, frac: f32) -> f32 {
 }
 
 /// Always returns a value from -180 to 180
-pub extern "C-unwind" fn AngleSubtract(a1: f32, a2: f32) -> f32 {
+pub fn AngleSubtract(a1: f32, a2: f32) -> f32 {
     let mut a = a1 - a2;
     while a > 180.0 {
         a -= 360.0;
@@ -448,22 +448,22 @@ pub extern "C-unwind" fn AngleSubtract(a1: f32, a2: f32) -> f32 {
     a
 }
 
-pub unsafe extern "C-unwind" fn AnglesSubtract(v1: *const f32, v2: *const f32, v3_: *mut f32) {
+pub unsafe fn AnglesSubtract(v1: *const f32, v2: *const f32, v3_: *mut f32) {
     let (a, b) = (*v3(v1), *v3(v2));
     *v3m(v3_) = [AngleSubtract(a[0], b[0]), AngleSubtract(a[1], b[1]), AngleSubtract(a[2], b[2])];
 }
 
-pub extern "C-unwind" fn AngleMod(a: f32) -> f32 {
+pub fn AngleMod(a: f32) -> f32 {
     ((360.0 / 65536.0) * (c_dtoi(a as f64 * (65536.0 / 360.0)) & 65535) as f64) as f32
 }
 
 /// returns angle normalized to the range [0 <= angle < 360]
-pub extern "C-unwind" fn AngleNormalize360(angle: f32) -> f32 {
+pub fn AngleNormalize360(angle: f32) -> f32 {
     ((360.0 / 65536.0) * (c_dtoi(angle as f64 * (65536.0 / 360.0)) & 65535) as f64) as f32
 }
 
 /// returns angle normalized to the range [-180 < angle <= 180]
-pub extern "C-unwind" fn AngleNormalize180(angle: f32) -> f32 {
+pub fn AngleNormalize180(angle: f32) -> f32 {
     let mut angle = AngleNormalize360(angle);
     if angle as f64 > 180.0 {
         angle = (angle as f64 - 360.0) as f32;
@@ -472,11 +472,11 @@ pub extern "C-unwind" fn AngleNormalize180(angle: f32) -> f32 {
 }
 
 /// returns the normalized delta from angle1 to angle2
-pub extern "C-unwind" fn AngleDelta(angle1: f32, angle2: f32) -> f32 {
+pub fn AngleDelta(angle1: f32, angle2: f32) -> f32 {
     AngleNormalize180(angle1 - angle2)
 }
 
-pub unsafe extern "C-unwind" fn SetPlaneSignbits(out: *mut cplane_t) {
+pub unsafe fn SetPlaneSignbits(out: *mut cplane_t) {
     // for fast box on planeside test
     let mut bits = 0u8;
     for j in 0..3 {
@@ -488,7 +488,7 @@ pub unsafe extern "C-unwind" fn SetPlaneSignbits(out: *mut cplane_t) {
 }
 
 /// Returns 1, 2, or 1 + 2
-pub unsafe extern "C-unwind" fn BoxOnPlaneSide(emins: *const f32, emaxs: *const f32, p: *const cplane_t) -> c_int {
+pub unsafe fn BoxOnPlaneSide(emins: *const f32, emaxs: *const f32, p: *const cplane_t) -> c_int {
     let p = &*p;
     let (emins, emaxs) = (v3(emins), v3(emaxs));
 
@@ -527,7 +527,7 @@ pub unsafe extern "C-unwind" fn BoxOnPlaneSide(emins: *const f32, emaxs: *const 
     sides
 }
 
-pub unsafe extern "C-unwind" fn RadiusFromBounds(mins: *const f32, maxs: *const f32) -> f32 {
+pub unsafe fn RadiusFromBounds(mins: *const f32, maxs: *const f32) -> f32 {
     let (mins, maxs) = (v3(mins), v3(maxs));
     let mut corner = [0.0f32; 3];
     for i in 0..3 {
@@ -540,12 +540,12 @@ pub unsafe extern "C-unwind" fn RadiusFromBounds(mins: *const f32, maxs: *const 
     fsqrt(dot(&corner, &corner))
 }
 
-pub unsafe extern "C-unwind" fn ClearBounds(mins: *mut f32, maxs: *mut f32) {
+pub unsafe fn ClearBounds(mins: *mut f32, maxs: *mut f32) {
     *v3m(mins) = [99999.0; 3];
     *v3m(maxs) = [-99999.0; 3];
 }
 
-pub unsafe extern "C-unwind" fn AddPointToBounds(v: *const f32, mins: *mut f32, maxs: *mut f32) {
+pub unsafe fn AddPointToBounds(v: *const f32, mins: *mut f32, maxs: *mut f32) {
     let v = *v3(v);
     let (mins, maxs) = (v3m(mins), v3m(maxs));
     for i in 0..3 {
@@ -558,7 +558,7 @@ pub unsafe extern "C-unwind" fn AddPointToBounds(v: *const f32, mins: *mut f32, 
     }
 }
 
-pub unsafe extern "C-unwind" fn VectorNormalize(v: *mut f32) -> f32 {
+pub unsafe fn VectorNormalize(v: *mut f32) -> f32 {
     let v = v3m(v);
     let mut length = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
     length = fsqrt(length);
@@ -571,7 +571,7 @@ pub unsafe extern "C-unwind" fn VectorNormalize(v: *mut f32) -> f32 {
     length
 }
 
-pub unsafe extern "C-unwind" fn VectorNormalize2(v: *const f32, out: *mut f32) -> f32 {
+pub unsafe fn VectorNormalize2(v: *const f32, out: *mut f32) -> f32 {
     let v = *v3(v);
     let mut length = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
     length = fsqrt(length);
@@ -587,7 +587,7 @@ pub unsafe extern "C-unwind" fn VectorNormalize2(v: *const f32, out: *mut f32) -
     length
 }
 
-pub unsafe extern "C-unwind" fn MatrixMultiply(in1: *const [f32; 3], in2: *const [f32; 3], out: *mut [f32; 3]) {
+pub unsafe fn MatrixMultiply(in1: *const [f32; 3], in2: *const [f32; 3], out: *mut [f32; 3]) {
     // element by element through the pointers, as the C, should out alias
     // an input
     for i in 0..3 {
@@ -599,7 +599,7 @@ pub unsafe extern "C-unwind" fn MatrixMultiply(in1: *const [f32; 3], in2: *const
     }
 }
 
-pub unsafe extern "C-unwind" fn AngleVectors(angles: *const f32, forward: *mut f32, right: *mut f32, up: *mut f32) {
+pub unsafe fn AngleVectors(angles: *const f32, forward: *mut f32, right: *mut f32, up: *mut f32) {
     let a = *v3(angles);
     let k = M_PI * 2.0 / 360.0;
 
@@ -629,7 +629,7 @@ unsafe fn angle_vectors([sy, cy, sp, cp, sr, cr]: [f32; 6], forward: *mut f32, r
 }
 
 /// assumes "src" is normalized
-pub unsafe extern "C-unwind" fn PerpendicularVector(dst: *mut f32, src: *const f32) {
+pub unsafe fn PerpendicularVector(dst: *mut f32, src: *const f32) {
     let s = *v3(src);
     let mut pos = 0;
     let mut minelem = 1.0f32;
@@ -653,7 +653,7 @@ pub unsafe extern "C-unwind" fn PerpendicularVector(dst: *mut f32, src: *const f
 
 /// the msvc acos doesn't always return a value between -PI and PI. In
 /// common.c in the C, but every module calls it.
-pub extern "C-unwind" fn Q_acos(c: f32) -> f32 {
+pub fn Q_acos(c: f32) -> f32 {
     let angle = (c as f64).acos() as f32;
     if angle as f64 > M_PI {
         return M_PI as f32;

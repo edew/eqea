@@ -13,7 +13,7 @@
 
 use super::*;
 
-pub unsafe extern "C-unwind" fn CG_TargetCommand_f(cx: Cx) {
+pub unsafe fn CG_TargetCommand_f(cx: Cx) {
     let mut test = [0 as c_char; 4];
 
     let targetNum = CG_CrosshairPlayer(cx);
@@ -26,17 +26,17 @@ pub unsafe extern "C-unwind" fn CG_TargetCommand_f(cx: Cx) {
 }
 
 /// CG_SizeUp_f: keybinding command
-unsafe extern "C-unwind" fn CG_SizeUp_f(cx: Cx) {
+unsafe fn CG_SizeUp_f(cx: Cx) {
     trap_Cvar_Set(c"cg_viewsize", cstr(va!(c!("%i"), cx.cv.cg_viewsize.integer.wrapping_add(10))));
 }
 
 /// CG_SizeDown_f: keybinding command
-unsafe extern "C-unwind" fn CG_SizeDown_f(cx: Cx) {
+unsafe fn CG_SizeDown_f(cx: Cx) {
     trap_Cvar_Set(c"cg_viewsize", cstr(va!(c!("%i"), cx.cv.cg_viewsize.integer.wrapping_sub(10))));
 }
 
 /// CG_Viewpos_f: debugging command to print the current position
-unsafe extern "C-unwind" fn CG_Viewpos_f(cx: Cx) {
+unsafe fn CG_Viewpos_f(cx: Cx) {
     cg_printf!(
         c!("(%i %i %i) : %i\n"),
         c_ftoi(cx.cg.refdef.vieworg[0]),
@@ -46,7 +46,7 @@ unsafe extern "C-unwind" fn CG_Viewpos_f(cx: Cx) {
     );
 }
 
-unsafe extern "C-unwind" fn CG_ScoresDown_f(mut cx: Cx) {
+unsafe fn CG_ScoresDown_f(mut cx: Cx) {
     #[cfg(missionpack)]
     CG_BuildSpectatorString(cx);
     if cx.cg.scoresRequestTime.wrapping_add(2000) < cx.cg.time {
@@ -68,7 +68,7 @@ unsafe extern "C-unwind" fn CG_ScoresDown_f(mut cx: Cx) {
     }
 }
 
-unsafe extern "C-unwind" fn CG_ScoresUp_f(mut cx: Cx) {
+unsafe fn CG_ScoresUp_f(mut cx: Cx) {
     if cx.cg.showScores != 0 {
         cx.cg.showScores = qfalse;
         cx.cg.scoreFadeTime = cx.cg.time;
@@ -76,7 +76,7 @@ unsafe extern "C-unwind" fn CG_ScoresUp_f(mut cx: Cx) {
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_LoadHud_f(mut cx: Cx) {
+unsafe fn CG_LoadHud_f(mut cx: Cx) {
     let mut buff = [0 as c_char; 1024];
 
     String_Init();
@@ -103,12 +103,12 @@ unsafe fn scroll_scores(cx: Cx, down: qboolean) {
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_scrollScoresDown_f(cx: Cx) {
+unsafe fn CG_scrollScoresDown_f(cx: Cx) {
     scroll_scores(cx, qtrue);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_scrollScoresUp_f(cx: Cx) {
+unsafe fn CG_scrollScoresUp_f(cx: Cx) {
     scroll_scores(cx, qfalse);
 }
 
@@ -126,12 +126,12 @@ unsafe fn sp_end(cx: Cx, sound: sfxHandle_t, text: *const c_char) {
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_spWin_f(cx: Cx) {
+unsafe fn CG_spWin_f(cx: Cx) {
     sp_end(cx, cx.cgs.media.winnerSound, c!("YOU WIN!"));
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_spLose_f(cx: Cx) {
+unsafe fn CG_spLose_f(cx: Cx) {
     sp_end(cx, cx.cgs.media.loserSound, c!("YOU LOSE..."));
 }
 
@@ -149,29 +149,29 @@ unsafe fn tell(clientNum: c_int, verb: *const c_char) {
     trap_SendClientCommand(cstr(command.as_ptr()));
 }
 
-unsafe extern "C-unwind" fn CG_TellTarget_f(cx: Cx) {
+unsafe fn CG_TellTarget_f(cx: Cx) {
     tell(CG_CrosshairPlayer(cx), c!("tell"));
 }
 
-unsafe extern "C-unwind" fn CG_TellAttacker_f(cx: Cx) {
+unsafe fn CG_TellAttacker_f(cx: Cx) {
     tell(CG_LastAttacker(cx), c!("tell"));
 }
 
-unsafe extern "C-unwind" fn CG_VoiceTellTarget_f(cx: Cx) {
+unsafe fn CG_VoiceTellTarget_f(cx: Cx) {
     tell(CG_CrosshairPlayer(cx), c!("vtell"));
 }
 
-unsafe extern "C-unwind" fn CG_VoiceTellAttacker_f(cx: Cx) {
+unsafe fn CG_VoiceTellAttacker_f(cx: Cx) {
     tell(CG_LastAttacker(cx), c!("vtell"));
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_NextTeamMember_f(cx: Cx) {
+unsafe fn CG_NextTeamMember_f(cx: Cx) {
     CG_SelectNextPlayer(cx);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_PrevTeamMember_f(cx: Cx) {
+unsafe fn CG_PrevTeamMember_f(cx: Cx) {
     CG_SelectPrevPlayer(cx);
 }
 
@@ -189,7 +189,7 @@ unsafe fn sorted_team_player(cx: Cx, i: c_int) -> c_int {
 // ASS U ME's enumeration order as far as task specific orders, OFFENSE is zero, CAMP is last
 //
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_NextOrder_f(mut cx: Cx) {
+unsafe fn CG_NextOrder_f(mut cx: Cx) {
     let ci = (addr_of_mut!(cx.cgs.clientinfo) as *mut clientInfo_t).offset(cx.cg.snap().ps.clientNum as isize);
     if !ci.is_null() {
         if (*ci).teamLeader == 0
@@ -220,7 +220,7 @@ unsafe extern "C-unwind" fn CG_NextOrder_f(mut cx: Cx) {
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_ConfirmOrder_f(mut cx: Cx) {
+unsafe fn CG_ConfirmOrder_f(mut cx: Cx) {
     trap_SendConsoleCommand(cstr(va!(c!("cmd vtell %d %s\n"), cx.cgs.acceptLeader, VOICECHAT_YES.as_ptr())));
     trap_SendConsoleCommand(c"+button5; wait; -button5");
     if cx.cg.time < cx.cgs.acceptOrderTime {
@@ -230,7 +230,7 @@ unsafe extern "C-unwind" fn CG_ConfirmOrder_f(mut cx: Cx) {
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_DenyOrder_f(mut cx: Cx) {
+unsafe fn CG_DenyOrder_f(mut cx: Cx) {
     trap_SendConsoleCommand(cstr(va!(c!("cmd vtell %d %s\n"), cx.cgs.acceptLeader, VOICECHAT_NO.as_ptr())));
     trap_SendConsoleCommand(c"+button6; wait; -button6");
     if cx.cg.time < cx.cgs.acceptOrderTime {
@@ -248,7 +248,7 @@ unsafe fn task(chat: &[u8], task: c_int) {
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_TaskOffense_f(cx: Cx) {
+unsafe fn CG_TaskOffense_f(cx: Cx) {
     if cx.cgs.gametype == GT_CTF || cx.cgs.gametype == GT_1FCTF {
         task(VOICECHAT_ONGETFLAG, TEAMTASK_OFFENSE as c_int);
     } else {
@@ -257,67 +257,67 @@ unsafe extern "C-unwind" fn CG_TaskOffense_f(cx: Cx) {
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_TaskDefense_f(_cx: Cx) {
+unsafe fn CG_TaskDefense_f(_cx: Cx) {
     task(VOICECHAT_ONDEFENSE, TEAMTASK_DEFENSE as c_int);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_TaskPatrol_f(_cx: Cx) {
+unsafe fn CG_TaskPatrol_f(_cx: Cx) {
     task(VOICECHAT_ONPATROL, TEAMTASK_PATROL as c_int);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_TaskCamp_f(_cx: Cx) {
+unsafe fn CG_TaskCamp_f(_cx: Cx) {
     task(VOICECHAT_ONCAMPING, TEAMTASK_CAMP as c_int);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_TaskFollow_f(_cx: Cx) {
+unsafe fn CG_TaskFollow_f(_cx: Cx) {
     task(VOICECHAT_ONFOLLOW, TEAMTASK_FOLLOW as c_int);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_TaskRetrieve_f(_cx: Cx) {
+unsafe fn CG_TaskRetrieve_f(_cx: Cx) {
     task(VOICECHAT_ONRETURNFLAG, TEAMTASK_RETRIEVE as c_int);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_TaskEscort_f(_cx: Cx) {
+unsafe fn CG_TaskEscort_f(_cx: Cx) {
     task(VOICECHAT_ONFOLLOWCARRIER, TEAMTASK_ESCORT as c_int);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_TaskOwnFlag_f(_cx: Cx) {
+unsafe fn CG_TaskOwnFlag_f(_cx: Cx) {
     task(VOICECHAT_IHAVEFLAG, -1);
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_TauntKillInsult_f(_cx: Cx) {
+unsafe fn CG_TauntKillInsult_f(_cx: Cx) {
     trap_SendConsoleCommand(c"cmd vsay kill_insult\n");
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_TauntPraise_f(_cx: Cx) {
+unsafe fn CG_TauntPraise_f(_cx: Cx) {
     trap_SendConsoleCommand(c"cmd vsay praise\n");
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_TauntTaunt_f(_cx: Cx) {
+unsafe fn CG_TauntTaunt_f(_cx: Cx) {
     trap_SendConsoleCommand(c"cmd vtaunt\n");
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_TauntDeathInsult_f(_cx: Cx) {
+unsafe fn CG_TauntDeathInsult_f(_cx: Cx) {
     trap_SendConsoleCommand(c"cmd vsay death_insult\n");
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_TauntGauntlet_f(_cx: Cx) {
+unsafe fn CG_TauntGauntlet_f(_cx: Cx) {
     trap_SendConsoleCommand(c"cmd vsay kill_guantlet\n");
 }
 
 #[cfg(missionpack)]
-unsafe extern "C-unwind" fn CG_TaskSuicide_f(cx: Cx) {
+unsafe fn CG_TaskSuicide_f(cx: Cx) {
     let mut command = [0 as c_char; 128];
 
     let clientNum = CG_CrosshairPlayer(cx);
@@ -329,7 +329,7 @@ unsafe extern "C-unwind" fn CG_TaskSuicide_f(cx: Cx) {
     trap_SendClientCommand(cstr(command.as_ptr()));
 }
 
-unsafe extern "C-unwind" fn CG_StartOrbit_f(cx: Cx) {
+unsafe fn CG_StartOrbit_f(cx: Cx) {
     let mut var = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     trap_Cvar_VariableStringBuffer(c"developer", &mut var);
@@ -350,10 +350,10 @@ unsafe extern "C-unwind" fn CG_StartOrbit_f(cx: Cx) {
 #[derive(Clone, Copy)]
 struct consoleCommand_t {
     cmd: &'static [u8],
-    function: unsafe extern "C-unwind" fn(Cx),
+    function: unsafe fn(Cx),
 }
 
-const fn cmd(cmd: &'static [u8], function: unsafe extern "C-unwind" fn(Cx)) -> consoleCommand_t {
+const fn cmd(cmd: &'static [u8], function: unsafe fn(Cx)) -> consoleCommand_t {
     consoleCommand_t { cmd, function }
 }
 
@@ -425,7 +425,7 @@ fn commands() -> impl Iterator<Item = &'static consoleCommand_t> {
 
 /// CG_ConsoleCommand: the string has been tokenized and can be retrieved
 /// with Cmd_Argc() / Cmd_Argv()
-pub unsafe extern "C-unwind" fn CG_ConsoleCommand(cx: Cx) -> qboolean {
+pub unsafe fn CG_ConsoleCommand(cx: Cx) -> qboolean {
     let cmd = CG_Argv(cx, 0);
 
     for c in commands() {
@@ -440,7 +440,7 @@ pub unsafe extern "C-unwind" fn CG_ConsoleCommand(cx: Cx) -> qboolean {
 
 /// CG_InitConsoleCommands: let the client system know about all of our
 /// commands so it can perform tab completion
-pub unsafe extern "C-unwind" fn CG_InitConsoleCommands() {
+pub unsafe fn CG_InitConsoleCommands() {
     for c in commands() {
         trap_AddCommand(cstr(c.cmd.as_ptr() as *const c_char));
     }

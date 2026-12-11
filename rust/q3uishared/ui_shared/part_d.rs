@@ -31,7 +31,7 @@ Keyword Hash
 
 /// A keyword's parser: an ItemParse_* (or MenuParse_*, which takes the
 /// menuDef_t as its first argument) function.
-type KeywordFn = unsafe extern "C-unwind" fn(item: *mut itemDef_t, handle: c_int) -> qboolean;
+type KeywordFn = unsafe fn(item: *mut itemDef_t, handle: c_int) -> qboolean;
 
 /// The parser of a keyword, by Q_stricmp as the C's KeywordHash_Find
 /// compares (the C finds it through a hash of the lower-cased keyword;
@@ -61,7 +61,7 @@ Item Keyword Parse functions
 */
 
 // name <string>
-pub unsafe extern "C-unwind" fn ItemParse_name(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_name(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_String_Parse(handle, addr_of_mut!((*item).window.name)) == 0 {
         return qfalse;
     }
@@ -69,7 +69,7 @@ pub unsafe extern "C-unwind" fn ItemParse_name(item: *mut itemDef_t, handle: c_i
 }
 
 // name <string>
-pub unsafe extern "C-unwind" fn ItemParse_focusSound(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_focusSound(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut temp: *const c_char = null();
     if PC_String_Parse(handle, &mut temp) == 0 {
         return qfalse;
@@ -79,7 +79,7 @@ pub unsafe extern "C-unwind" fn ItemParse_focusSound(item: *mut itemDef_t, handl
 }
 
 // text <string>
-pub unsafe extern "C-unwind" fn ItemParse_text(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_text(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_String_Parse(handle, addr_of_mut!((*item).text)) == 0 {
         return qfalse;
     }
@@ -87,7 +87,7 @@ pub unsafe extern "C-unwind" fn ItemParse_text(item: *mut itemDef_t, handle: c_i
 }
 
 // group <string>
-pub unsafe extern "C-unwind" fn ItemParse_group(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_group(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_String_Parse(handle, addr_of_mut!((*item).window.group)) == 0 {
         return qfalse;
     }
@@ -95,7 +95,7 @@ pub unsafe extern "C-unwind" fn ItemParse_group(item: *mut itemDef_t, handle: c_
 }
 
 // asset_model <string>
-pub unsafe extern "C-unwind" fn ItemParse_asset_model(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_asset_model(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut temp: *const c_char = null();
     let modelPtr: *mut modelDef_t;
     Item_ValidateTypeData(item);
@@ -114,7 +114,7 @@ pub unsafe extern "C-unwind" fn ItemParse_asset_model(item: *mut itemDef_t, hand
 }
 
 // asset_shader <string>
-pub unsafe extern "C-unwind" fn ItemParse_asset_shader(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_asset_shader(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut temp: *const c_char = null();
 
     if PC_String_Parse(handle, &mut temp) == 0 {
@@ -125,7 +125,7 @@ pub unsafe extern "C-unwind" fn ItemParse_asset_shader(item: *mut itemDef_t, han
 }
 
 // model_origin <number> <number> <number>
-pub unsafe extern "C-unwind" fn ItemParse_model_origin(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_model_origin(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let modelPtr: *mut modelDef_t;
     Item_ValidateTypeData(item);
     modelPtr = (*item).typeData as *mut modelDef_t;
@@ -145,7 +145,7 @@ pub unsafe extern "C-unwind" fn ItemParse_model_origin(item: *mut itemDef_t, han
 }
 
 // model_fovx <number>
-pub unsafe extern "C-unwind" fn ItemParse_model_fovx(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_model_fovx(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let modelPtr: *mut modelDef_t;
     Item_ValidateTypeData(item);
     modelPtr = (*item).typeData as *mut modelDef_t;
@@ -161,7 +161,7 @@ pub unsafe extern "C-unwind" fn ItemParse_model_fovx(item: *mut itemDef_t, handl
 }
 
 // model_fovy <number>
-pub unsafe extern "C-unwind" fn ItemParse_model_fovy(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_model_fovy(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let modelPtr: *mut modelDef_t;
     Item_ValidateTypeData(item);
     modelPtr = (*item).typeData as *mut modelDef_t;
@@ -177,7 +177,7 @@ pub unsafe extern "C-unwind" fn ItemParse_model_fovy(item: *mut itemDef_t, handl
 }
 
 // model_rotation <integer>
-pub unsafe extern "C-unwind" fn ItemParse_model_rotation(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_model_rotation(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let modelPtr: *mut modelDef_t;
     Item_ValidateTypeData(item);
     modelPtr = (*item).typeData as *mut modelDef_t;
@@ -193,7 +193,7 @@ pub unsafe extern "C-unwind" fn ItemParse_model_rotation(item: *mut itemDef_t, h
 }
 
 // model_angle <integer>
-pub unsafe extern "C-unwind" fn ItemParse_model_angle(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_model_angle(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let modelPtr: *mut modelDef_t;
     Item_ValidateTypeData(item);
     modelPtr = (*item).typeData as *mut modelDef_t;
@@ -209,7 +209,7 @@ pub unsafe extern "C-unwind" fn ItemParse_model_angle(item: *mut itemDef_t, hand
 }
 
 // rect <rectangle>
-pub unsafe extern "C-unwind" fn ItemParse_rect(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_rect(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Rect_Parse(handle, addr_of_mut!((*item).window.rectClient)) == 0 {
         return qfalse;
     }
@@ -217,7 +217,7 @@ pub unsafe extern "C-unwind" fn ItemParse_rect(item: *mut itemDef_t, handle: c_i
 }
 
 // style <integer>
-pub unsafe extern "C-unwind" fn ItemParse_style(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_style(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Int_Parse(handle, addr_of_mut!((*item).window.style)) == 0 {
         return qfalse;
     }
@@ -225,14 +225,14 @@ pub unsafe extern "C-unwind" fn ItemParse_style(item: *mut itemDef_t, handle: c_
 }
 
 // decoration
-pub unsafe extern "C-unwind" fn ItemParse_decoration(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_decoration(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let _ = handle;
     (*item).window.flags |= WINDOW_DECORATION;
     qtrue
 }
 
 // notselectable
-pub unsafe extern "C-unwind" fn ItemParse_notselectable(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_notselectable(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let _ = handle;
     let listPtr: *mut listBoxDef_t;
     Item_ValidateTypeData(item);
@@ -244,28 +244,28 @@ pub unsafe extern "C-unwind" fn ItemParse_notselectable(item: *mut itemDef_t, ha
 }
 
 // manually wrapped
-pub unsafe extern "C-unwind" fn ItemParse_wrapped(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_wrapped(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let _ = handle;
     (*item).window.flags |= WINDOW_WRAPPED;
     qtrue
 }
 
 // auto wrapped
-pub unsafe extern "C-unwind" fn ItemParse_autowrapped(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_autowrapped(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let _ = handle;
     (*item).window.flags |= WINDOW_AUTOWRAPPED;
     qtrue
 }
 
 // horizontalscroll
-pub unsafe extern "C-unwind" fn ItemParse_horizontalscroll(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_horizontalscroll(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let _ = handle;
     (*item).window.flags |= WINDOW_HORIZONTAL;
     qtrue
 }
 
 // type <integer>
-pub unsafe extern "C-unwind" fn ItemParse_type(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_type(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Int_Parse(handle, addr_of_mut!((*item).type_)) == 0 {
         return qfalse;
     }
@@ -275,7 +275,7 @@ pub unsafe extern "C-unwind" fn ItemParse_type(item: *mut itemDef_t, handle: c_i
 
 // elementwidth, used for listbox image elements
 // uses textalignx for storage
-pub unsafe extern "C-unwind" fn ItemParse_elementwidth(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_elementwidth(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let listPtr: *mut listBoxDef_t;
 
     Item_ValidateTypeData(item);
@@ -292,7 +292,7 @@ pub unsafe extern "C-unwind" fn ItemParse_elementwidth(item: *mut itemDef_t, han
 
 // elementheight, used for listbox image elements
 // uses textaligny for storage
-pub unsafe extern "C-unwind" fn ItemParse_elementheight(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_elementheight(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let listPtr: *mut listBoxDef_t;
 
     Item_ValidateTypeData(item);
@@ -308,7 +308,7 @@ pub unsafe extern "C-unwind" fn ItemParse_elementheight(item: *mut itemDef_t, ha
 }
 
 // feeder <float>
-pub unsafe extern "C-unwind" fn ItemParse_feeder(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_feeder(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Float_Parse(handle, addr_of_mut!((*item).special)) == 0 {
         return qfalse;
     }
@@ -317,7 +317,7 @@ pub unsafe extern "C-unwind" fn ItemParse_feeder(item: *mut itemDef_t, handle: c
 
 // elementtype, used to specify what type of elements a listbox contains
 // uses textstyle for storage
-pub unsafe extern "C-unwind" fn ItemParse_elementtype(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_elementtype(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let listPtr: *mut listBoxDef_t;
 
     Item_ValidateTypeData(item);
@@ -332,7 +332,7 @@ pub unsafe extern "C-unwind" fn ItemParse_elementtype(item: *mut itemDef_t, hand
 }
 
 // columns sets a number of columns and an x pos and width per..
-pub unsafe extern "C-unwind" fn ItemParse_columns(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_columns(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut num: c_int = 0;
     let mut i: c_int;
     let listPtr: *mut listBoxDef_t;
@@ -381,21 +381,21 @@ pub unsafe extern "C-unwind" fn ItemParse_columns(item: *mut itemDef_t, handle: 
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_border(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_border(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Int_Parse(handle, addr_of_mut!((*item).window.border)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_bordersize(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_bordersize(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Float_Parse(handle, addr_of_mut!((*item).window.borderSize)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_visible(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_visible(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int = 0;
 
     if PC_Int_Parse(handle, &mut i) == 0 {
@@ -407,7 +407,7 @@ pub unsafe extern "C-unwind" fn ItemParse_visible(item: *mut itemDef_t, handle: 
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_ownerdraw(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_ownerdraw(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Int_Parse(handle, addr_of_mut!((*item).window.ownerDraw)) == 0 {
         return qfalse;
     }
@@ -415,49 +415,49 @@ pub unsafe extern "C-unwind" fn ItemParse_ownerdraw(item: *mut itemDef_t, handle
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_align(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_align(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Int_Parse(handle, addr_of_mut!((*item).alignment)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_textalign(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_textalign(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Int_Parse(handle, addr_of_mut!((*item).textalignment)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_textalignx(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_textalignx(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Float_Parse(handle, addr_of_mut!((*item).textalignx)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_textaligny(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_textaligny(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Float_Parse(handle, addr_of_mut!((*item).textaligny)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_textscale(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_textscale(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Float_Parse(handle, addr_of_mut!((*item).textscale)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_textstyle(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_textstyle(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Int_Parse(handle, addr_of_mut!((*item).textStyle)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_backcolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_backcolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
 
@@ -472,7 +472,7 @@ pub unsafe extern "C-unwind" fn ItemParse_backcolor(item: *mut itemDef_t, handle
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_forecolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_forecolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
 
@@ -488,7 +488,7 @@ pub unsafe extern "C-unwind" fn ItemParse_forecolor(item: *mut itemDef_t, handle
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_bordercolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_bordercolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
 
@@ -503,14 +503,14 @@ pub unsafe extern "C-unwind" fn ItemParse_bordercolor(item: *mut itemDef_t, hand
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_outlinecolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_outlinecolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Color_Parse(handle, addr_of_mut!((*item).window.outlineColor)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_background(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_background(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut temp: *const c_char = null();
 
     if PC_String_Parse(handle, &mut temp) == 0 {
@@ -520,14 +520,14 @@ pub unsafe extern "C-unwind" fn ItemParse_background(item: *mut itemDef_t, handl
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_cinematic(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_cinematic(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_String_Parse(handle, addr_of_mut!((*item).window.cinematicName)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_doubleClick(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_doubleClick(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let listPtr: *mut listBoxDef_t;
 
     Item_ValidateTypeData(item);
@@ -548,70 +548,70 @@ pub unsafe extern "C-unwind" fn ItemParse_doubleClick(item: *mut itemDef_t, hand
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_onFocus(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_onFocus(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).onFocus)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_leaveFocus(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_leaveFocus(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).leaveFocus)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_mouseEnter(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_mouseEnter(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).mouseEnter)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_mouseExit(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_mouseExit(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).mouseExit)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_mouseEnterText(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_mouseEnterText(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).mouseEnterText)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_mouseExitText(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_mouseExitText(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).mouseExitText)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_action(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_action(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).action)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_special(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_special(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Float_Parse(handle, addr_of_mut!((*item).special)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_cvarTest(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_cvarTest(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_String_Parse(handle, addr_of_mut!((*item).cvarTest)) == 0 {
         return qfalse;
     }
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_cvar(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_cvar(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let editPtr: *mut editFieldDef_t;
 
     Item_ValidateTypeData(item);
@@ -627,7 +627,7 @@ pub unsafe extern "C-unwind" fn ItemParse_cvar(item: *mut itemDef_t, handle: c_i
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_maxChars(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_maxChars(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let editPtr: *mut editFieldDef_t;
     let mut maxChars: c_int = 0;
 
@@ -644,7 +644,7 @@ pub unsafe extern "C-unwind" fn ItemParse_maxChars(item: *mut itemDef_t, handle:
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_maxPaintChars(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_maxPaintChars(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let editPtr: *mut editFieldDef_t;
     let mut maxChars: c_int = 0;
 
@@ -661,7 +661,7 @@ pub unsafe extern "C-unwind" fn ItemParse_maxPaintChars(item: *mut itemDef_t, ha
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_cvarFloat(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_cvarFloat(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let editPtr: *mut editFieldDef_t;
 
     Item_ValidateTypeData(item);
@@ -679,7 +679,7 @@ pub unsafe extern "C-unwind" fn ItemParse_cvarFloat(item: *mut itemDef_t, handle
     qfalse
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_cvarStrList(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_cvarStrList(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut token: pc_token_t = core::mem::zeroed();
     let multiPtr: *mut multiDef_t;
     let mut pass: c_int;
@@ -745,7 +745,7 @@ pub unsafe extern "C-unwind" fn ItemParse_cvarStrList(item: *mut itemDef_t, hand
     qfalse // bk001205 - LCC missing return value
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_cvarFloatList(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_cvarFloatList(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut token: pc_token_t = core::mem::zeroed();
     let multiPtr: *mut multiDef_t;
 
@@ -807,7 +807,7 @@ pub unsafe extern "C-unwind" fn ItemParse_cvarFloatList(item: *mut itemDef_t, ha
     qfalse // bk001205 - LCC missing return value
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_addColorRange(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_addColorRange(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut color: colorRangeDef_t = core::mem::zeroed();
 
     if PC_Float_Parse(handle, &mut color.low) != 0
@@ -827,7 +827,7 @@ pub unsafe extern "C-unwind" fn ItemParse_addColorRange(item: *mut itemDef_t, ha
     qfalse
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_ownerdrawFlag(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_ownerdrawFlag(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int = 0;
     if PC_Int_Parse(handle, &mut i) == 0 {
         return qfalse;
@@ -836,7 +836,7 @@ pub unsafe extern "C-unwind" fn ItemParse_ownerdrawFlag(item: *mut itemDef_t, ha
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_enableCvar(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_enableCvar(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).enableCvar)) != 0 {
         (*item).cvarFlags = CVAR_ENABLE;
         return qtrue;
@@ -844,7 +844,7 @@ pub unsafe extern "C-unwind" fn ItemParse_enableCvar(item: *mut itemDef_t, handl
     qfalse
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_disableCvar(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_disableCvar(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).enableCvar)) != 0 {
         (*item).cvarFlags = CVAR_DISABLE;
         return qtrue;
@@ -852,7 +852,7 @@ pub unsafe extern "C-unwind" fn ItemParse_disableCvar(item: *mut itemDef_t, hand
     qfalse
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_showCvar(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_showCvar(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).enableCvar)) != 0 {
         (*item).cvarFlags = CVAR_SHOW;
         return qtrue;
@@ -860,7 +860,7 @@ pub unsafe extern "C-unwind" fn ItemParse_showCvar(item: *mut itemDef_t, handle:
     qfalse
 }
 
-pub unsafe extern "C-unwind" fn ItemParse_hideCvar(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn ItemParse_hideCvar(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).enableCvar)) != 0 {
         (*item).cvarFlags = CVAR_HIDE;
         return qtrue;
@@ -940,7 +940,7 @@ static ITEM_PARSE_KEYWORDS: [(&CStr, KeywordFn); 62] = [
 Item_Parse
 ===============
 */
-pub unsafe extern "C-unwind" fn Item_Parse(handle: c_int, item: *mut itemDef_t) -> qboolean {
+pub unsafe fn Item_Parse(handle: c_int, item: *mut itemDef_t) -> qboolean {
     let mut token: pc_token_t = core::mem::zeroed();
 
     if trap_PC_ReadToken(handle, &mut token) == 0 {
@@ -974,7 +974,7 @@ pub unsafe extern "C-unwind" fn Item_Parse(handle: c_int, item: *mut itemDef_t) 
 
 // Item_InitControls
 // init's special control types
-pub unsafe extern "C-unwind" fn Item_InitControls(item: *mut itemDef_t) {
+pub unsafe fn Item_InitControls(item: *mut itemDef_t) {
     if item.is_null() {
         return;
     }
@@ -996,7 +996,7 @@ Menu Keyword Parse functions
 ===============
 */
 
-pub unsafe extern "C-unwind" fn MenuParse_font(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_font(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_String_Parse(handle, addr_of_mut!((*menu).font)) == 0 {
         return qfalse;
@@ -1008,7 +1008,7 @@ pub unsafe extern "C-unwind" fn MenuParse_font(item: *mut itemDef_t, handle: c_i
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_name(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_name(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_String_Parse(handle, addr_of_mut!((*menu).window.name)) == 0 {
         return qfalse;
@@ -1020,7 +1020,7 @@ pub unsafe extern "C-unwind" fn MenuParse_name(item: *mut itemDef_t, handle: c_i
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_fullscreen(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_fullscreen(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Int_Parse(handle, addr_of_mut!((*menu).fullScreen) as *mut c_int) == 0 {
         // bk001206 - cast qboolean
@@ -1029,7 +1029,7 @@ pub unsafe extern "C-unwind" fn MenuParse_fullscreen(item: *mut itemDef_t, handl
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_rect(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_rect(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Rect_Parse(handle, addr_of_mut!((*menu).window.rect)) == 0 {
         return qfalse;
@@ -1037,7 +1037,7 @@ pub unsafe extern "C-unwind" fn MenuParse_rect(item: *mut itemDef_t, handle: c_i
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_style(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_style(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Int_Parse(handle, addr_of_mut!((*menu).window.style)) == 0 {
         return qfalse;
@@ -1045,7 +1045,7 @@ pub unsafe extern "C-unwind" fn MenuParse_style(item: *mut itemDef_t, handle: c_
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_visible(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_visible(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int = 0;
     let menu = item as *mut menuDef_t;
 
@@ -1058,7 +1058,7 @@ pub unsafe extern "C-unwind" fn MenuParse_visible(item: *mut itemDef_t, handle: 
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_onOpen(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_onOpen(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Script_Parse(handle, addr_of_mut!((*menu).onOpen)) == 0 {
         return qfalse;
@@ -1066,7 +1066,7 @@ pub unsafe extern "C-unwind" fn MenuParse_onOpen(item: *mut itemDef_t, handle: c
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_onClose(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_onClose(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Script_Parse(handle, addr_of_mut!((*menu).onClose)) == 0 {
         return qfalse;
@@ -1074,7 +1074,7 @@ pub unsafe extern "C-unwind" fn MenuParse_onClose(item: *mut itemDef_t, handle: 
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_onESC(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_onESC(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Script_Parse(handle, addr_of_mut!((*menu).onESC)) == 0 {
         return qfalse;
@@ -1082,7 +1082,7 @@ pub unsafe extern "C-unwind" fn MenuParse_onESC(item: *mut itemDef_t, handle: c_
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_border(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_border(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Int_Parse(handle, addr_of_mut!((*menu).window.border)) == 0 {
         return qfalse;
@@ -1090,7 +1090,7 @@ pub unsafe extern "C-unwind" fn MenuParse_border(item: *mut itemDef_t, handle: c
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_borderSize(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_borderSize(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Float_Parse(handle, addr_of_mut!((*menu).window.borderSize)) == 0 {
         return qfalse;
@@ -1098,7 +1098,7 @@ pub unsafe extern "C-unwind" fn MenuParse_borderSize(item: *mut itemDef_t, handl
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_backcolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_backcolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
     let menu = item as *mut menuDef_t;
@@ -1114,7 +1114,7 @@ pub unsafe extern "C-unwind" fn MenuParse_backcolor(item: *mut itemDef_t, handle
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_forecolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_forecolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
     let menu = item as *mut menuDef_t;
@@ -1131,7 +1131,7 @@ pub unsafe extern "C-unwind" fn MenuParse_forecolor(item: *mut itemDef_t, handle
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_bordercolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_bordercolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
     let menu = item as *mut menuDef_t;
@@ -1147,7 +1147,7 @@ pub unsafe extern "C-unwind" fn MenuParse_bordercolor(item: *mut itemDef_t, hand
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_focuscolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_focuscolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
     let menu = item as *mut menuDef_t;
@@ -1163,7 +1163,7 @@ pub unsafe extern "C-unwind" fn MenuParse_focuscolor(item: *mut itemDef_t, handl
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_disablecolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_disablecolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
     let menu = item as *mut menuDef_t;
@@ -1178,7 +1178,7 @@ pub unsafe extern "C-unwind" fn MenuParse_disablecolor(item: *mut itemDef_t, han
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_outlinecolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_outlinecolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Color_Parse(handle, addr_of_mut!((*menu).window.outlineColor)) == 0 {
         return qfalse;
@@ -1186,7 +1186,7 @@ pub unsafe extern "C-unwind" fn MenuParse_outlinecolor(item: *mut itemDef_t, han
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_background(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_background(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut buff: *const c_char = null();
     let menu = item as *mut menuDef_t;
 
@@ -1197,7 +1197,7 @@ pub unsafe extern "C-unwind" fn MenuParse_background(item: *mut itemDef_t, handl
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_cinematic(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_cinematic(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
 
     if PC_String_Parse(handle, addr_of_mut!((*menu).window.cinematicName)) == 0 {
@@ -1206,7 +1206,7 @@ pub unsafe extern "C-unwind" fn MenuParse_cinematic(item: *mut itemDef_t, handle
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_ownerdrawFlag(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_ownerdrawFlag(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int = 0;
     let menu = item as *mut menuDef_t;
 
@@ -1217,7 +1217,7 @@ pub unsafe extern "C-unwind" fn MenuParse_ownerdrawFlag(item: *mut itemDef_t, ha
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_ownerdraw(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_ownerdraw(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
 
     if PC_Int_Parse(handle, addr_of_mut!((*menu).window.ownerDraw)) == 0 {
@@ -1227,14 +1227,14 @@ pub unsafe extern "C-unwind" fn MenuParse_ownerdraw(item: *mut itemDef_t, handle
 }
 
 // decoration
-pub unsafe extern "C-unwind" fn MenuParse_popup(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_popup(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let _ = handle;
     let menu = item as *mut menuDef_t;
     (*menu).window.flags |= WINDOW_POPUP;
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_outOfBounds(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_outOfBounds(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let _ = handle;
     let menu = item as *mut menuDef_t;
 
@@ -1242,7 +1242,7 @@ pub unsafe extern "C-unwind" fn MenuParse_outOfBounds(item: *mut itemDef_t, hand
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_soundLoop(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_soundLoop(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
 
     if PC_String_Parse(handle, addr_of_mut!((*menu).soundName)) == 0 {
@@ -1251,7 +1251,7 @@ pub unsafe extern "C-unwind" fn MenuParse_soundLoop(item: *mut itemDef_t, handle
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_fadeClamp(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_fadeClamp(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
 
     if PC_Float_Parse(handle, addr_of_mut!((*menu).fadeClamp)) == 0 {
@@ -1260,7 +1260,7 @@ pub unsafe extern "C-unwind" fn MenuParse_fadeClamp(item: *mut itemDef_t, handle
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_fadeAmount(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_fadeAmount(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
 
     if PC_Float_Parse(handle, addr_of_mut!((*menu).fadeAmount)) == 0 {
@@ -1269,7 +1269,7 @@ pub unsafe extern "C-unwind" fn MenuParse_fadeAmount(item: *mut itemDef_t, handl
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_fadeCycle(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_fadeCycle(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
 
     if PC_Int_Parse(handle, addr_of_mut!((*menu).fadeCycle)) == 0 {
@@ -1278,7 +1278,7 @@ pub unsafe extern "C-unwind" fn MenuParse_fadeCycle(item: *mut itemDef_t, handle
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn MenuParse_itemDef(item: *mut itemDef_t, handle: c_int) -> qboolean {
+pub unsafe fn MenuParse_itemDef(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if (*menu).itemCount < MAX_MENUITEMS {
         let n = (*menu).itemCount as usize;
@@ -1336,7 +1336,7 @@ static MENU_PARSE_KEYWORDS: [(&CStr, KeywordFn); 28] = [
 Menu_Parse
 ===============
 */
-pub unsafe extern "C-unwind" fn Menu_Parse(handle: c_int, menu: *mut menuDef_t) -> qboolean {
+pub unsafe fn Menu_Parse(handle: c_int, menu: *mut menuDef_t) -> qboolean {
     let mut token: pc_token_t = core::mem::zeroed();
 
     if trap_PC_ReadToken(handle, &mut token) == 0 {
@@ -1375,7 +1375,7 @@ pub unsafe extern "C-unwind" fn Menu_Parse(handle: c_int, menu: *mut menuDef_t) 
 Menu_New
 ===============
 */
-pub unsafe extern "C-unwind" fn Menu_New(handle: c_int) {
+pub unsafe fn Menu_New(handle: c_int) {
     // &Menus[menuCount]: only used when menuCount < MAX_MENUS
     let menu = (addr_of_mut!(sh().Menus) as *mut menuDef_t).wrapping_offset(sh().menuCount as isize);
 
@@ -1388,11 +1388,11 @@ pub unsafe extern "C-unwind" fn Menu_New(handle: c_int) {
     }
 }
 
-pub unsafe extern "C-unwind" fn Menu_Count() -> c_int {
+pub unsafe fn Menu_Count() -> c_int {
     sh().menuCount
 }
 
-pub unsafe extern "C-unwind" fn Menu_PaintAll() {
+pub unsafe fn Menu_PaintAll() {
     let mut i: c_int;
     if let Some(f) = sh().captureFunc {
         f();
@@ -1410,7 +1410,7 @@ pub unsafe extern "C-unwind" fn Menu_PaintAll() {
     }
 }
 
-pub unsafe extern "C-unwind" fn Menu_Reset() {
+pub unsafe fn Menu_Reset() {
     sh().menuCount = 0;
 }
 
@@ -1459,7 +1459,7 @@ pub unsafe fn Display_MouseMove(p: Idx, x: c_int, y: c_int) -> qboolean {
 }
 
 #[allow(dead_code)] // the missionpack cgame's; the ui (q3ui-mp) does not call it
-pub unsafe extern "C-unwind" fn Display_CursorType(x: c_int, y: c_int) -> c_int {
+pub unsafe fn Display_CursorType(x: c_int, y: c_int) -> c_int {
     let mut i: c_int;
     i = 0;
     while i < sh().menuCount {
@@ -1477,7 +1477,7 @@ pub unsafe extern "C-unwind" fn Display_CursorType(x: c_int, y: c_int) -> c_int 
 }
 
 #[allow(dead_code)] // the missionpack cgame's; the ui (q3ui-mp) does not call it
-pub unsafe extern "C-unwind" fn Display_HandleKey(key: c_int, down: qboolean, x: c_int, y: c_int) {
+pub unsafe fn Display_HandleKey(key: c_int, down: qboolean, x: c_int, y: c_int) {
     let mut menu = menu_at(Display_CaptureItem(x, y));
     if menu.is_null() {
         menu = Menu_GetFocused();
@@ -1522,7 +1522,7 @@ unsafe fn Menu_CacheContents(menu: *mut menuDef_t) {
 }
 
 #[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
-pub unsafe extern "C-unwind" fn Display_CacheAll() {
+pub unsafe fn Display_CacheAll() {
     let mut i: c_int;
     i = 0;
     while i < sh().menuCount {

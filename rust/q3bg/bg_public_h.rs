@@ -191,7 +191,7 @@ pub struct pmove_t {
     /// callbacks to test the world
     /// these will be different functions during game and cgame
     pub trace: Option<
-        unsafe extern "C-unwind" fn(
+        unsafe fn(
             results: *mut trace_t,
             start: *const vec_t,
             mins: *const vec_t,
@@ -201,7 +201,7 @@ pub struct pmove_t {
             contentMask: c_int,
         ),
     >,
-    pub pointcontents: Option<unsafe extern "C-unwind" fn(point: *const vec_t, passEntityNum: c_int) -> c_int>,
+    pub pointcontents: Option<unsafe fn(point: *const vec_t, passEntityNum: c_int) -> c_int>,
 }
 pub const STAT_HEALTH: statIndex_t = 0;
 pub const STAT_HOLDABLE_ITEM: statIndex_t = 1;

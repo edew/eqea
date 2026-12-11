@@ -157,7 +157,7 @@ unsafe fn set_string(var: *mut cvar_t, value: *const c_char) -> ComResult<()> {
     Ok(())
 }
 
-pub unsafe extern "C-unwind" fn Cvar_VariableValue(var_name: *const c_char) -> f32 {
+pub unsafe fn Cvar_VariableValue(var_name: *const c_char) -> f32 {
     let var = find_var(var_name);
     if var.is_null() {
         0.0
@@ -166,7 +166,7 @@ pub unsafe extern "C-unwind" fn Cvar_VariableValue(var_name: *const c_char) -> f
     }
 }
 
-pub unsafe extern "C-unwind" fn Cvar_VariableIntegerValue(var_name: *const c_char) -> c_int {
+pub unsafe fn Cvar_VariableIntegerValue(var_name: *const c_char) -> c_int {
     let var = find_var(var_name);
     if var.is_null() {
         0
@@ -175,7 +175,7 @@ pub unsafe extern "C-unwind" fn Cvar_VariableIntegerValue(var_name: *const c_cha
     }
 }
 
-pub unsafe extern "C-unwind" fn Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
+pub unsafe fn Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
     let var = find_var(var_name);
     if var.is_null() {
         c!("") as *mut c_char
@@ -184,7 +184,7 @@ pub unsafe extern "C-unwind" fn Cvar_VariableString(var_name: *const c_char) -> 
     }
 }
 
-pub unsafe extern "C-unwind" fn Cvar_VariableStringBuffer(
+pub unsafe fn Cvar_VariableStringBuffer(
     var_name: *const c_char,
     buffer: *mut c_char,
     bufsize: c_int,
@@ -197,7 +197,7 @@ pub unsafe extern "C-unwind" fn Cvar_VariableStringBuffer(
     }
 }
 
-pub unsafe extern "C-unwind" fn Cvar_CommandCompletion(callback: Option<unsafe extern "C-unwind" fn(*const c_char)>) {
+pub unsafe fn Cvar_CommandCompletion(callback: Option<unsafe fn(*const c_char)>) {
     let Some(f) = callback else { return };
     for cvar in st().vars() {
         f((*cvar).name);
@@ -559,7 +559,7 @@ pub unsafe fn Cvar_Restart_f() -> ComResult<()> {
     Ok(())
 }
 
-pub unsafe extern "C-unwind" fn Cvar_InfoString(bit: c_int) -> *mut c_char {
+pub unsafe fn Cvar_InfoString(bit: c_int) -> *mut c_char {
     let c = st();
     let info = c.info.as_mut_ptr();
     *info = 0;
@@ -572,7 +572,7 @@ pub unsafe extern "C-unwind" fn Cvar_InfoString(bit: c_int) -> *mut c_char {
 }
 
 /// For large info strings (CS_SYSTEMINFO).
-pub unsafe extern "C-unwind" fn Cvar_InfoString_Big(bit: c_int) -> *mut c_char {
+pub unsafe fn Cvar_InfoString_Big(bit: c_int) -> *mut c_char {
     let c = st();
     let info = c.info_big.as_mut_ptr();
     *info = 0;
@@ -584,7 +584,7 @@ pub unsafe extern "C-unwind" fn Cvar_InfoString_Big(bit: c_int) -> *mut c_char {
     info
 }
 
-pub unsafe extern "C-unwind" fn Cvar_InfoStringBuffer(bit: c_int, buff: *mut c_char, buffsize: c_int) {
+pub unsafe fn Cvar_InfoStringBuffer(bit: c_int, buff: *mut c_char, buffsize: c_int) {
     Q_strncpyz(buff, Cvar_InfoString(bit), buffsize);
 }
 

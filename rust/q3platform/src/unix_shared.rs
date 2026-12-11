@@ -52,7 +52,7 @@ although timeval:tv_usec is an int, I'm not sure wether it is actually used as a
   (which would affect the wrap period) */
 pub static curtime: AtomicI32 = AtomicI32::new(0);
 
-pub extern "C-unwind" fn Sys_Milliseconds() -> c_int {
+pub fn Sys_Milliseconds() -> c_int {
     let tp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     let (tv_sec, tv_usec) = (tp.as_secs(), tp.subsec_micros() as c_ulong);
 
@@ -74,7 +74,7 @@ pub extern "C-unwind" fn Sys_Milliseconds() -> c_int {
 /// with fistp under x87 control word 0x037F.
 /// It must never truncate: the server and the client's movement prediction both
 /// snap with it, and they have to agree with each other and with 1.32.
-pub unsafe extern "C-unwind" fn Sys_SnapVector(v: *mut f32) {
+pub unsafe fn Sys_SnapVector(v: *mut f32) {
     for i in 0..3 {
         *v.add(i) = (*v.add(i)).round_ties_even();
     }
@@ -85,7 +85,7 @@ unsafe fn c_path<'a>(s: *const c_char) -> &'a Path {
     Path::new(OsStr::from_bytes(CStr::from_ptr(s).to_bytes()))
 }
 
-pub unsafe extern "C-unwind" fn Sys_Mkdir(path: *const c_char) {
+pub unsafe fn Sys_Mkdir(path: *const c_char) {
     let _ = std::fs::create_dir(c_path(path));
 }
 
@@ -141,7 +141,7 @@ unsafe fn Sys_ListFilteredFiles(basedir: &[u8], subdirs: &[u8], filter: *mut c_c
 
 /// bk001129 - in 1.17 this used to be
 /// char **Sys_ListFiles( const char *directory, const char *extension, int *numfiles, qboolean wantsubs )
-pub unsafe extern "C-unwind" fn Sys_ListFiles(
+pub unsafe fn Sys_ListFiles(
     directory: *const c_char,
     extension: *const c_char,
     filter: *mut c_char,
@@ -193,7 +193,7 @@ pub unsafe extern "C-unwind" fn Sys_ListFiles(
     listCopy
 }
 
-pub unsafe extern "C-unwind" fn Sys_FreeFileList(list: *mut *mut c_char) {
+pub unsafe fn Sys_FreeFileList(list: *mut *mut c_char) {
     if list.is_null() {
         return;
     }
@@ -216,18 +216,18 @@ fn copy_to(buf: &mut [c_char], bytes: &[u8]) {
     buf[n] = 0;
 }
 
-pub extern "C-unwind" fn Sys_Cwd() -> *mut c_char {
+pub fn Sys_Cwd() -> *mut c_char {
     let cwd = std::env::current_dir().map(|d| d.into_os_string().into_vec()).unwrap_or_default();
     copy_to(&mut paths().cwd, &cwd);
     paths().cwd.as_mut_ptr()
 }
 
-pub unsafe extern "C-unwind" fn Sys_DefaultInstallPath() -> *mut c_char {
+pub unsafe fn Sys_DefaultInstallPath() -> *mut c_char {
     // id's Sys_SetDefaultInstallPath, which nothing calls, could set another
     Sys_Cwd()
 }
 
-pub unsafe extern "C-unwind" fn Sys_DefaultHomePath() -> *mut c_char {
+pub unsafe fn Sys_DefaultHomePath() -> *mut c_char {
     let home = paths().home_path.as_mut_ptr();
 
     if *home != 0 {
@@ -254,7 +254,7 @@ pub unsafe extern "C-unwind" fn Sys_DefaultHomePath() -> *mut c_char {
 //============================================
 
 /// $USER (the C asked getpwuid), or "player"
-pub extern "C-unwind" fn Sys_GetCurrentUser() -> *mut c_char {
+pub fn Sys_GetCurrentUser() -> *mut c_char {
     static USER: OnceLock<CString> = OnceLock::new();
     USER.get_or_init(|| {
         std::env::var_os("USER")

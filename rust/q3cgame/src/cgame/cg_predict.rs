@@ -21,7 +21,7 @@ unsafe fn entity(mut cx: Cx, num: c_int) -> *mut centity_t {
 /// CG_BuildSolidList: when a new cg.snap has been set, this function
 /// builds a sublist of the entities that are actually solid, to make for
 /// more efficient collision detection
-pub unsafe extern "C-unwind" fn CG_BuildSolidList(mut cx: Cx) {
+pub unsafe fn CG_BuildSolidList(mut cx: Cx) {
     cx.cg_numSolidEntities = 0;
     cx.cg_numTriggerEntities = 0;
 
@@ -135,7 +135,7 @@ unsafe fn CG_ClipMoveToEntities(
 }
 
 /// CG_Trace
-pub unsafe extern "C-unwind" fn CG_Trace(
+pub unsafe fn CG_Trace(
     cx: Cx,
     result: *mut trace_t,
     start: *const vec_t,
@@ -156,7 +156,7 @@ pub unsafe extern "C-unwind" fn CG_Trace(
 }
 
 /// CG_Trace as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-pub unsafe extern "C-unwind" fn CG_Trace_cb(
+pub unsafe fn CG_Trace_cb(
     result: *mut trace_t,
     start: *const vec_t,
     mins: *const vec_t,
@@ -169,7 +169,7 @@ pub unsafe extern "C-unwind" fn CG_Trace_cb(
 }
 
 /// CG_PointContents
-pub unsafe extern "C-unwind" fn CG_PointContents(cx: Cx, point: *const vec_t, passEntityNum: c_int) -> c_int {
+pub unsafe fn CG_PointContents(cx: Cx, point: *const vec_t, passEntityNum: c_int) -> c_int {
     let mut contents = trap_CM_PointContents(vec3(point), 0);
 
     let mut i: c_int = 0;
@@ -199,7 +199,7 @@ pub unsafe extern "C-unwind" fn CG_PointContents(cx: Cx, point: *const vec_t, pa
 }
 
 /// CG_PointContents as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-pub unsafe extern "C-unwind" fn CG_PointContents_cb(point: *const vec_t, passEntityNum: c_int) -> c_int {
+pub unsafe fn CG_PointContents_cb(point: *const vec_t, passEntityNum: c_int) -> c_int {
     CG_PointContents(Cx::entry(), point, passEntityNum)
 }
 
@@ -403,7 +403,7 @@ unsafe fn CG_TouchTriggerPrediction(mut cx: Cx) {
 ///
 /// We detect prediction errors and allow them to be decayed off over
 /// several frames to ease the jerk.
-pub unsafe extern "C-unwind" fn CG_PredictPlayerState(mut cx: Cx) {
+pub unsafe fn CG_PredictPlayerState(mut cx: Cx) {
     let mut oldestCmd: usercmd_t = std::mem::zeroed();
     let mut latestCmd: usercmd_t = std::mem::zeroed();
 

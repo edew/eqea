@@ -669,7 +669,7 @@ pub unsafe fn CM_LoadMap(name: *const c_char, clientload: c_int, checksum: *mut 
     Ok(())
 }
 
-pub unsafe extern "C-unwind" fn CM_ClearMap() {
+pub unsafe fn CM_ClearMap() {
     CM_ClearLevelPatches();
     *cm() = clipMap_t::EMPTY;
 }
@@ -703,11 +703,11 @@ pub unsafe fn CM_InlineModel(index: c_int) -> ComResult<c_int> {
     Ok(index)
 }
 
-pub unsafe extern "C-unwind" fn CM_NumInlineModels() -> c_int {
+pub unsafe fn CM_NumInlineModels() -> c_int {
     cm().cmodels.len() as c_int
 }
 
-pub unsafe extern "C-unwind" fn CM_EntityString() -> *mut c_char {
+pub unsafe fn CM_EntityString() -> *mut c_char {
     cm().entityString.as_mut_ptr()
 }
 
@@ -769,7 +769,7 @@ pub unsafe fn CM_InitBoxHull() {
 /// To keep everything totally uniform, bounding boxes are turned into small
 /// BSP trees instead of being compared directly. Capsules are handled
 /// differently though.
-pub unsafe extern "C-unwind" fn CM_TempBoxModel(mins: *const f32, maxs: *const f32, capsule: c_int) -> c_int {
+pub unsafe fn CM_TempBoxModel(mins: *const f32, maxs: *const f32, capsule: c_int) -> c_int {
     let mins = *v3(mins);
     let maxs = *v3(maxs);
     let box_model = &mut cms().box_model;

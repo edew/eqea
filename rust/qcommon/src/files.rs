@@ -344,7 +344,7 @@ unsafe fn ext_differs(s: *const c_char, l: usize, ext: *const c_char) -> bool {
     Q_stricmp(s.add(l - n), ext) != 0
 }
 
-pub unsafe extern "C-unwind" fn FS_Initialized() -> c_int {
+pub unsafe fn FS_Initialized() -> c_int {
     !st().searchpaths.is_empty() as c_int
 }
 
@@ -356,7 +356,7 @@ unsafe fn FS_PakIsPure(pack: *mut Pack) -> c_int {
     1
 }
 
-pub unsafe extern "C-unwind" fn FS_LoadStack() -> c_int {
+pub unsafe fn FS_LoadStack() -> c_int {
     st().load_stack
 }
 
@@ -434,7 +434,7 @@ unsafe fn FS_ReplaceSeparators(path: *mut c_char) {
     }
 }
 
-pub unsafe extern "C-unwind" fn FS_BuildOSPath(
+pub unsafe fn FS_BuildOSPath(
     base: *const c_char,
     mut game: *const c_char,
     qpath: *const c_char,
@@ -503,7 +503,7 @@ unsafe fn FS_Remove(path: *const c_char) {
     remove(path);
 }
 
-pub unsafe extern "C-unwind" fn FS_FileExists(file: *const c_char) -> qboolean {
+pub unsafe fn FS_FileExists(file: *const c_char) -> qboolean {
     let testpath = FS_BuildOSPath(fs_homepath.get().string_ptr(), st().gamedir.as_ptr(), file);
     let f = fopen(testpath, c!("rb"));
     if !f.is_null() {
@@ -684,7 +684,7 @@ fn fold(c: c_int) -> c_int {
     c
 }
 
-pub unsafe extern "C-unwind" fn FS_FilenameCompare(mut s1: *const c_char, mut s2: *const c_char) -> c_int {
+pub unsafe fn FS_FilenameCompare(mut s1: *const c_char, mut s2: *const c_char) -> c_int {
     loop {
         let c1 = fold(*s1 as c_int);
         let c2 = fold(*s2 as c_int);
@@ -1590,7 +1590,7 @@ unsafe fn FS_AddGameDirectory(path: *const c_char, dir: *const c_char) {
     crate::host::platform().free_file_list(pakfiles);
 }
 
-pub unsafe extern "C-unwind" fn FS_idPak(pak: *mut c_char, base: *mut c_char) -> c_int {
+pub unsafe fn FS_idPak(pak: *mut c_char, base: *mut c_char) -> c_int {
     for i in 0..NUM_ID_PAKS {
         if FS_FilenameCompare(pak, va!(c!("%s/pak%d") as *mut c_char, base, i)) == 0 {
             return 1;
@@ -1599,7 +1599,7 @@ pub unsafe extern "C-unwind" fn FS_idPak(pak: *mut c_char, base: *mut c_char) ->
     0
 }
 
-pub unsafe extern "C-unwind" fn FS_ComparePaks(neededpaks: *mut c_char, len: c_int, dlstring: c_int) -> c_int {
+pub unsafe fn FS_ComparePaks(neededpaks: *mut c_char, len: c_int, dlstring: c_int) -> c_int {
     if st().server_referenced_paks.is_empty() {
         return 0;
     }
@@ -1799,11 +1799,11 @@ unsafe fn pak_sums(info: *mut c_char, size: usize, take: impl Fn(*mut Pack) -> O
     info
 }
 
-pub unsafe extern "C-unwind" fn FS_LoadedPakChecksums() -> *const c_char {
+pub unsafe fn FS_LoadedPakChecksums() -> *const c_char {
     pak_sums(st().info_loaded_sums.as_mut_ptr(), BIG_INFO_STRING, |p| Some((*p).checksum))
 }
 
-pub unsafe extern "C-unwind" fn FS_LoadedPakNames() -> *const c_char {
+pub unsafe fn FS_LoadedPakNames() -> *const c_char {
     let info = st().info_loaded_names.as_mut_ptr();
     *info = 0;
     for si in 0..st().searchpaths.len() {
@@ -1818,7 +1818,7 @@ pub unsafe extern "C-unwind" fn FS_LoadedPakNames() -> *const c_char {
     info
 }
 
-pub unsafe extern "C-unwind" fn FS_LoadedPakPureChecksums() -> *const c_char {
+pub unsafe fn FS_LoadedPakPureChecksums() -> *const c_char {
     pak_sums(st().info_loaded_pure.as_mut_ptr(), BIG_INFO_STRING, |p| Some((*p).pure_checksum))
 }
 
@@ -1826,13 +1826,13 @@ unsafe fn not_basegame(p: *mut Pack) -> bool {
     Q_stricmpn((*p).pak_gamename.as_ptr(), BASEGAME, strlen(BASEGAME) as c_int) != 0
 }
 
-pub unsafe extern "C-unwind" fn FS_ReferencedPakChecksums() -> *const c_char {
+pub unsafe fn FS_ReferencedPakChecksums() -> *const c_char {
     pak_sums(st().info_ref_sums.as_mut_ptr(), BIG_INFO_STRING, |p| {
         ((*p).referenced != 0 || not_basegame(p)).then_some((*p).checksum)
     })
 }
 
-pub unsafe extern "C-unwind" fn FS_ReferencedPakPureChecksums() -> *const c_char {
+pub unsafe fn FS_ReferencedPakPureChecksums() -> *const c_char {
     let info = st().info_ref_pure.as_mut_ptr();
     *info = 0;
     let mut checksum = st().checksum_feed;
@@ -1868,7 +1868,7 @@ pub unsafe extern "C-unwind" fn FS_ReferencedPakPureChecksums() -> *const c_char
     info
 }
 
-pub unsafe extern "C-unwind" fn FS_ReferencedPakNames() -> *const c_char {
+pub unsafe fn FS_ReferencedPakNames() -> *const c_char {
     let info = st().info_ref_names.as_mut_ptr();
     *info = 0;
     for si in 0..st().searchpaths.len() {
@@ -1887,7 +1887,7 @@ pub unsafe extern "C-unwind" fn FS_ReferencedPakNames() -> *const c_char {
     info
 }
 
-pub unsafe extern "C-unwind" fn FS_ClearPakReferences(mut flags: c_int) {
+pub unsafe fn FS_ClearPakReferences(mut flags: c_int) {
     if flags == 0 {
         flags = -1;
     }
@@ -1917,7 +1917,7 @@ pub unsafe fn FS_PureServerSetLoadedPaks(pak_sums: *const c_char, _pak_names: *c
     Ok(())
 }
 
-pub unsafe extern "C-unwind" fn FS_PureServerSetReferencedPaks(pak_sums: *const c_char, pak_names: *const c_char) {
+pub unsafe fn FS_PureServerSetReferencedPaks(pak_sums: *const c_char, pak_names: *const c_char) {
     st().server_referenced_paks = tokenize_sums(pak_sums);
     let mut names = Vec::new();
     if !pak_names.is_null() && *pak_names != 0 {

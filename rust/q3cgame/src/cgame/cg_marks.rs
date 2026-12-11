@@ -34,7 +34,7 @@ CG_InitMarkPolys
 This is called at startup and for tournement restarts
 ===================
 */
-pub unsafe extern "C-unwind" fn CG_InitMarkPolys(mut cx: Cx) {
+pub unsafe fn CG_InitMarkPolys(mut cx: Cx) {
     memset(addr_of_mut!(cx.cg_markPolys) as *mut c_void, 0, size_of::<[markPoly_t; MAX_MARK_POLYS as usize]>());
     cx.cg_markPolyList = ListPool::new();
 }
@@ -46,7 +46,7 @@ CG_AllocMark
 Will allways succeed, even if it requires freeing an old active mark
 ===================
 */
-pub unsafe extern "C-unwind" fn CG_AllocMark(mut cx: Cx) -> *mut markPoly_t {
+pub unsafe fn CG_AllocMark(mut cx: Cx) -> *mut markPoly_t {
     if !cx.cg_markPolyList.has_free() {
         // no free entities, so free the one at the end of the chain
         // remove the oldest active entity
@@ -78,7 +78,7 @@ passed to the renderer.
 const MAX_MARK_FRAGMENTS: usize = 128;
 const MAX_MARK_POINTS: usize = 384;
 
-pub unsafe extern "C-unwind" fn CG_ImpactMark(
+pub unsafe fn CG_ImpactMark(
     mut cx: Cx,
     markShader: qhandle_t,
     origin: *const vec_t,
@@ -205,7 +205,7 @@ CG_AddMarks
 const MARK_TOTAL_TIME: c_int = 10000;
 const MARK_FADE_TIME: c_int = 1000;
 
-pub unsafe extern "C-unwind" fn CG_AddMarks(mut cx: Cx) {
+pub unsafe fn CG_AddMarks(mut cx: Cx) {
     let mut t: c_int;
     let mut fade: c_int;
 
@@ -344,7 +344,7 @@ macro_rules! gv {
 CL_ClearParticles
 ===============
 */
-pub unsafe extern "C-unwind" fn CG_ClearParticles(mut cx: Cx) {
+pub unsafe fn CG_ClearParticles(mut cx: Cx) {
     let mut i: c_int;
 
     memset(addr_of_mut!(cx.particles) as *mut c_void, 0, size_of::<[cparticle_t; MAX_PARTICLES]>());
@@ -380,7 +380,7 @@ unsafe fn pvert(v: &mut polyVert_t, point: &vec3_t, s: f32, t: f32, m: [byte; 4]
 CG_AddParticleToScene
 =====================
 */
-pub unsafe extern "C-unwind" fn CG_AddParticleToScene(cx: Cx, p: *mut cparticle_t, org: *mut vec_t, _alpha: f32) {
+pub unsafe fn CG_AddParticleToScene(cx: Cx, p: *mut cparticle_t, org: *mut vec_t, _alpha: f32) {
     let mut verts: [polyVert_t; 4] = std::mem::zeroed();
     let width: f32;
     let height: f32;
@@ -496,7 +496,7 @@ unsafe fn free_particle(mut cx: Cx, n: usize) {
 CG_AddParticles
 ===============
 */
-pub unsafe extern "C-unwind" fn CG_AddParticles(mut cx: Cx) {
+pub unsafe fn CG_AddParticles(mut cx: Cx) {
     let mut alpha: f32;
     let mut time: f32;
     let mut time2: f32;
@@ -560,7 +560,7 @@ unsafe fn take_particle(mut cx: Cx) -> Option<*mut cparticle_t> {
 CG_ParticleExplosion
 ======================
 */
-pub unsafe extern "C-unwind" fn CG_ParticleExplosion(
+pub unsafe fn CG_ParticleExplosion(
     cx: Cx,
     animStr: *mut c_char,
     origin: *mut vec_t,

@@ -112,7 +112,7 @@ pub unsafe fn Q_IsColorString(p: *const c_char) -> bool {
     !p.is_null() && *p == Q_COLOR_ESCAPE && *p.add(1) != 0 && *p.add(1) != Q_COLOR_ESCAPE
 }
 
-pub extern "C-unwind" fn Com_Clamp(min: f32, max: f32, value: f32) -> f32 {
+pub fn Com_Clamp(min: f32, max: f32, value: f32) -> f32 {
     if value < min {
         return min;
     }
@@ -122,7 +122,7 @@ pub extern "C-unwind" fn Com_Clamp(min: f32, max: f32, value: f32) -> f32 {
     value
 }
 
-pub unsafe extern "C-unwind" fn COM_SkipPath(mut pathname: *mut c_char) -> *mut c_char {
+pub unsafe fn COM_SkipPath(mut pathname: *mut c_char) -> *mut c_char {
     let mut last = pathname;
     while *pathname != 0 {
         if *pathname == b'/' as c_char {
@@ -133,7 +133,7 @@ pub unsafe extern "C-unwind" fn COM_SkipPath(mut pathname: *mut c_char) -> *mut 
     last
 }
 
-pub unsafe extern "C-unwind" fn COM_StripExtension(mut in_: *const c_char, mut out: *mut c_char) {
+pub unsafe fn COM_StripExtension(mut in_: *const c_char, mut out: *mut c_char) {
     while *in_ != 0 && *in_ != b'.' as c_char {
         *out = *in_;
         out = out.add(1);
@@ -142,7 +142,7 @@ pub unsafe extern "C-unwind" fn COM_StripExtension(mut in_: *const c_char, mut o
     *out = 0;
 }
 
-pub unsafe extern "C-unwind" fn COM_DefaultExtension(path: *mut c_char, maxSize: c_int, extension: *const c_char) {
+pub unsafe fn COM_DefaultExtension(path: *mut c_char, maxSize: c_int, extension: *const c_char) {
     let mut old_path = [0 as c_char; MAX_QPATH];
     // if path doesn't have a .EXT, append extension (extension should
     // include the .). The C starts at path[-1] for an empty path and reads
@@ -161,7 +161,7 @@ pub unsafe extern "C-unwind" fn COM_DefaultExtension(path: *mut c_char, maxSize:
 
 // ---- byte order ----------------------------------------------------------
 
-pub extern "C-unwind" fn ShortSwap(l: i16) -> i16 {
+pub fn ShortSwap(l: i16) -> i16 {
     let b1 = (l & 255) as u8 as c_int;
     let b2 = ((l >> 8) & 255) as u8 as c_int;
     ((b1 << 8) + b2) as i16
@@ -217,7 +217,7 @@ fn engine() -> *mut SharedStatics {
     ENGINE.as_ptr()
 }
 
-pub unsafe extern "C-unwind" fn COM_Parse(data_p: *mut *mut c_char) -> *mut c_char {
+pub unsafe fn COM_Parse(data_p: *mut *mut c_char) -> *mut c_char {
     com_parse_in(engine(), data_p)
 }
 
@@ -262,7 +262,7 @@ unsafe fn skip_whitespace(st: *mut SharedStatics, mut data: *mut c_char, has_new
     data
 }
 
-pub unsafe extern "C-unwind" fn COM_Compress(data_p: *mut c_char) -> c_int {
+pub unsafe fn COM_Compress(data_p: *mut c_char) -> c_int {
     let mut in_ = data_p;
     let mut out = data_p;
     let mut newline = false;
@@ -341,7 +341,7 @@ pub unsafe extern "C-unwind" fn COM_Compress(data_p: *mut c_char) -> c_int {
     out.offset_from(data_p) as c_int
 }
 
-pub unsafe extern "C-unwind" fn COM_ParseExt(data_p: *mut *mut c_char, allowLineBreaks: qboolean) -> *mut c_char {
+pub unsafe fn COM_ParseExt(data_p: *mut *mut c_char, allowLineBreaks: qboolean) -> *mut c_char {
     com_parse_ext_in(engine(), data_p, allowLineBreaks)
 }
 
@@ -442,7 +442,7 @@ pub unsafe fn com_parse_ext_in(
     tok
 }
 
-pub unsafe extern "C-unwind" fn COM_MatchToken(buf_p: *mut *mut c_char, match_: *mut c_char) {
+pub unsafe fn COM_MatchToken(buf_p: *mut *mut c_char, match_: *mut c_char) {
     com_match_token_in(engine(), buf_p, match_)
 }
 
@@ -454,7 +454,7 @@ pub unsafe fn com_match_token_in(st: *mut SharedStatics, buf_p: *mut *mut c_char
     }
 }
 
-pub unsafe extern "C-unwind" fn SkipBracedSection(program: *mut *mut c_char) {
+pub unsafe fn SkipBracedSection(program: *mut *mut c_char) {
     skip_braced_section_in(engine(), program)
 }
 
@@ -476,7 +476,7 @@ pub unsafe fn skip_braced_section_in(st: *mut SharedStatics, program: *mut *mut 
     }
 }
 
-pub unsafe extern "C-unwind" fn SkipRestOfLine(data: *mut *mut c_char) {
+pub unsafe fn SkipRestOfLine(data: *mut *mut c_char) {
     skip_rest_of_line_in(engine(), data)
 }
 
@@ -497,7 +497,7 @@ pub unsafe fn skip_rest_of_line_in(st: *mut SharedStatics, data: *mut *mut c_cha
     *data = p;
 }
 
-pub unsafe extern "C-unwind" fn Parse1DMatrix(buf_p: *mut *mut c_char, x: c_int, m: *mut f32) {
+pub unsafe fn Parse1DMatrix(buf_p: *mut *mut c_char, x: c_int, m: *mut f32) {
     parse_1d_matrix_in(engine(), buf_p, x, m)
 }
 
@@ -511,7 +511,7 @@ pub unsafe fn parse_1d_matrix_in(st: *mut SharedStatics, buf_p: *mut *mut c_char
     com_match_token_in(st, buf_p, c!(")") as *mut c_char);
 }
 
-pub unsafe extern "C-unwind" fn Parse2DMatrix(buf_p: *mut *mut c_char, y: c_int, x: c_int, m: *mut f32) {
+pub unsafe fn Parse2DMatrix(buf_p: *mut *mut c_char, y: c_int, x: c_int, m: *mut f32) {
     parse_2d_matrix_in(engine(), buf_p, y, x, m)
 }
 
@@ -526,23 +526,23 @@ pub unsafe fn parse_2d_matrix_in(st: *mut SharedStatics, buf_p: *mut *mut c_char
 
 // ---- library replacement functions ---------------------------------------
 
-pub extern "C-unwind" fn Q_isprint(c: c_int) -> c_int {
+pub fn Q_isprint(c: c_int) -> c_int {
     (0x20..=0x7E).contains(&c) as c_int
 }
 
-pub extern "C-unwind" fn Q_islower(c: c_int) -> c_int {
+pub fn Q_islower(c: c_int) -> c_int {
     (b'a' as c_int..=b'z' as c_int).contains(&c) as c_int
 }
 
-pub extern "C-unwind" fn Q_isupper(c: c_int) -> c_int {
+pub fn Q_isupper(c: c_int) -> c_int {
     (b'A' as c_int..=b'Z' as c_int).contains(&c) as c_int
 }
 
-pub extern "C-unwind" fn Q_isalpha(c: c_int) -> c_int {
+pub fn Q_isalpha(c: c_int) -> c_int {
     (Q_islower(c) != 0 || Q_isupper(c) != 0) as c_int
 }
 
-pub unsafe extern "C-unwind" fn Q_strrchr(string: *const c_char, c: c_int) -> *mut c_char {
+pub unsafe fn Q_strrchr(string: *const c_char, c: c_int) -> *mut c_char {
     let cc = c as c_char;
     let mut s = string as *mut c_char;
     let mut sp: *mut c_char = null_mut();
@@ -560,7 +560,7 @@ pub unsafe extern "C-unwind" fn Q_strrchr(string: *const c_char, c: c_int) -> *m
 
 /// Safe strncpy that ensures a trailing zero. Like the C it zero-fills the
 /// rest of dest (strncpy).
-pub unsafe extern "C-unwind" fn Q_strncpyz(dest: *mut c_char, src: *const c_char, destsize: c_int) {
+pub unsafe fn Q_strncpyz(dest: *mut c_char, src: *const c_char, destsize: c_int) {
     if dest.is_null() {
         com_error!(ERR_FATAL, c!("Q_strncpyz: NULL dest"));
     }
@@ -574,7 +574,7 @@ pub unsafe extern "C-unwind" fn Q_strncpyz(dest: *mut c_char, src: *const c_char
     *dest.add((destsize - 1) as usize) = 0;
 }
 
-pub unsafe extern "C-unwind" fn Q_stricmpn(mut s1: *const c_char, mut s2: *const c_char, mut n: c_int) -> c_int {
+pub unsafe fn Q_stricmpn(mut s1: *const c_char, mut s2: *const c_char, mut n: c_int) -> c_int {
     if s1.is_null() {
         return if s2.is_null() { 0 } else { -1 };
     } else if s2.is_null() {
@@ -610,7 +610,7 @@ pub unsafe extern "C-unwind" fn Q_stricmpn(mut s1: *const c_char, mut s2: *const
     0 // strings are equal
 }
 
-pub unsafe extern "C-unwind" fn Q_strncmp(mut s1: *const c_char, mut s2: *const c_char, mut n: c_int) -> c_int {
+pub unsafe fn Q_strncmp(mut s1: *const c_char, mut s2: *const c_char, mut n: c_int) -> c_int {
     loop {
         let c1 = at(s1);
         let c2 = at(s2);
@@ -633,7 +633,7 @@ pub unsafe extern "C-unwind" fn Q_strncmp(mut s1: *const c_char, mut s2: *const 
     0 // strings are equal
 }
 
-pub unsafe extern "C-unwind" fn Q_stricmp(s1: *const c_char, s2: *const c_char) -> c_int {
+pub unsafe fn Q_stricmp(s1: *const c_char, s2: *const c_char) -> c_int {
     if !s1.is_null() && !s2.is_null() {
         Q_stricmpn(s1, s2, 99999)
     } else {
@@ -641,7 +641,7 @@ pub unsafe extern "C-unwind" fn Q_stricmp(s1: *const c_char, s2: *const c_char) 
     }
 }
 
-pub unsafe extern "C-unwind" fn Q_strlwr(s1: *mut c_char) -> *mut c_char {
+pub unsafe fn Q_strlwr(s1: *mut c_char) -> *mut c_char {
     let mut s = s1;
     while *s != 0 {
         *s = tolower(at(s)) as c_char;
@@ -650,7 +650,7 @@ pub unsafe extern "C-unwind" fn Q_strlwr(s1: *mut c_char) -> *mut c_char {
     s1
 }
 
-pub unsafe extern "C-unwind" fn Q_strupr(s1: *mut c_char) -> *mut c_char {
+pub unsafe fn Q_strupr(s1: *mut c_char) -> *mut c_char {
     let mut s = s1;
     while *s != 0 {
         *s = toupper(at(s)) as c_char;
@@ -660,7 +660,7 @@ pub unsafe extern "C-unwind" fn Q_strupr(s1: *mut c_char) -> *mut c_char {
 }
 
 /// never goes past bounds or leaves without a terminating 0
-pub unsafe extern "C-unwind" fn Q_strcat(dest: *mut c_char, size: c_int, src: *const c_char) {
+pub unsafe fn Q_strcat(dest: *mut c_char, size: c_int, src: *const c_char) {
     let l1 = strlen(dest) as c_int;
     if l1 >= size {
         com_error!(ERR_FATAL, c!("Q_strcat: already overflowed"));
@@ -668,7 +668,7 @@ pub unsafe extern "C-unwind" fn Q_strcat(dest: *mut c_char, size: c_int, src: *c
     Q_strncpyz(dest.add(l1 as usize), src, size - l1);
 }
 
-pub unsafe extern "C-unwind" fn Q_PrintStrlen(string: *const c_char) -> c_int {
+pub unsafe fn Q_PrintStrlen(string: *const c_char) -> c_int {
     if string.is_null() {
         return 0;
     }
@@ -685,7 +685,7 @@ pub unsafe extern "C-unwind" fn Q_PrintStrlen(string: *const c_char) -> c_int {
     len
 }
 
-pub unsafe extern "C-unwind" fn Q_CleanStr(string: *mut c_char) -> *mut c_char {
+pub unsafe fn Q_CleanStr(string: *mut c_char) -> *mut c_char {
     let mut s = string;
     let mut d = string;
     loop {
@@ -744,7 +744,7 @@ pub unsafe fn va_fmt_in(st: *mut SharedStatics, f: Fmt) -> *mut c_char {
 
 /// Searches the string for the given key and returns the associated value,
 /// or an empty string.
-pub unsafe extern "C-unwind" fn Info_ValueForKey(s: *const c_char, key: *const c_char) -> *mut c_char {
+pub unsafe fn Info_ValueForKey(s: *const c_char, key: *const c_char) -> *mut c_char {
     info_value_for_key_in(engine(), s, key)
 }
 
@@ -795,7 +795,7 @@ pub unsafe fn info_value_for_key_in(st: *mut SharedStatics, mut s: *const c_char
 }
 
 /// Used to iterate through all the key/value pairs in an info string
-pub unsafe extern "C-unwind" fn Info_NextPair(head: *mut *const c_char, key: *mut c_char, value: *mut c_char) {
+pub unsafe fn Info_NextPair(head: *mut *const c_char, key: *mut c_char, value: *mut c_char) {
     let mut s = *head;
     if *s == b'\\' as c_char {
         s = s.add(1);
@@ -874,17 +874,17 @@ unsafe fn info_remove_key(mut s: *mut c_char, key: *const c_char, max: usize, na
     }
 }
 
-pub unsafe extern "C-unwind" fn Info_RemoveKey(s: *mut c_char, key: *const c_char) {
+pub unsafe fn Info_RemoveKey(s: *mut c_char, key: *const c_char) {
     info_remove_key(s, key, MAX_INFO_STRING, c!("Info_RemoveKey"));
 }
 
-pub unsafe extern "C-unwind" fn Info_RemoveKey_Big(s: *mut c_char, key: *const c_char) {
+pub unsafe fn Info_RemoveKey_Big(s: *mut c_char, key: *const c_char) {
     info_remove_key(s, key, BIG_INFO_STRING, c!("Info_RemoveKey_Big"));
 }
 
 /// Some characters are illegal in info strings because they can mess up
 /// the server's parsing
-pub unsafe extern "C-unwind" fn Info_Validate(s: *const c_char) -> qboolean {
+pub unsafe fn Info_Validate(s: *const c_char) -> qboolean {
     if !strchr(s, b'"' as c_int).is_null() {
         return qfalse;
     }
@@ -912,7 +912,7 @@ unsafe fn info_check(key: *const c_char, value: *const c_char) -> bool {
 }
 
 /// Changes or adds a key/value pair
-pub unsafe extern "C-unwind" fn Info_SetValueForKey(s: *mut c_char, key: *const c_char, value: *const c_char) {
+pub unsafe fn Info_SetValueForKey(s: *mut c_char, key: *const c_char, value: *const c_char) {
     let mut newi = [0 as c_char; MAX_INFO_STRING];
     if strlen(s) >= MAX_INFO_STRING {
         com_error!(ERR_DROP, c!("Info_SetValueForKey: oversize infostring"));
@@ -938,7 +938,7 @@ pub unsafe extern "C-unwind" fn Info_SetValueForKey(s: *mut c_char, key: *const 
 }
 
 /// Changes or adds a key/value pair
-pub unsafe extern "C-unwind" fn Info_SetValueForKey_Big(s: *mut c_char, key: *const c_char, value: *const c_char) {
+pub unsafe fn Info_SetValueForKey_Big(s: *mut c_char, key: *const c_char, value: *const c_char) {
     let mut newi = [0 as c_char; BIG_INFO_STRING];
     if strlen(s) >= BIG_INFO_STRING {
         com_error!(ERR_DROP, c!("Info_SetValueForKey: oversize infostring"));

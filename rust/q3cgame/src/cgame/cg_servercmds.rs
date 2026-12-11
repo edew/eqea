@@ -144,7 +144,7 @@ unsafe fn CG_ParseTeamInfo(mut cx: Cx) {
 /// CG_ParseServerinfo: this is called explicitly when the gamestate is
 /// first received, and whenever the server updates any serverinfo flagged
 /// cvars
-pub unsafe extern "C-unwind" fn CG_ParseServerinfo(mut cx: Cx) {
+pub unsafe fn CG_ParseServerinfo(mut cx: Cx) {
     let info = CG_ConfigString(cx, CS_SERVERINFO as c_int);
     cx.cgs.gametype = atoi(Info_ValueForKey(info, c!("g_gametype"))) as gametype_t;
     trap_Cvar_Set(c"g_gametype", cstr(va!(c!("%i"), cx.cgs.gametype as c_int)));
@@ -186,7 +186,7 @@ unsafe fn CG_ParseWarmup(mut cx: Cx) {
 
 /// CG_SetConfigValues: called on load to set the initial values from
 /// configure strings
-pub unsafe extern "C-unwind" fn CG_SetConfigValues(mut cx: Cx) {
+pub unsafe fn CG_SetConfigValues(mut cx: Cx) {
     cx.cgs.scores1 = atoi(CG_ConfigString(cx, CS_SCORES1 as c_int));
     cx.cgs.scores2 = atoi(CG_ConfigString(cx, CS_SCORES2 as c_int));
     cx.cgs.levelStartTime = atoi(CG_ConfigString(cx, CS_LEVEL_START_TIME as c_int));
@@ -213,7 +213,7 @@ unsafe fn copy_part(dest: *mut c_char, size: usize, src: *const c_char, len: isi
 }
 
 /// CG_ShaderStateChanged
-pub unsafe extern "C-unwind" fn CG_ShaderStateChanged(cx: Cx) {
+pub unsafe fn CG_ShaderStateChanged(cx: Cx) {
     let mut originalShader = [0 as c_char; MAX_QPATH as usize];
     let mut newShader = [0 as c_char; MAX_QPATH as usize];
     let mut timeOffset = [0 as c_char; 16];
@@ -502,7 +502,7 @@ pub struct headModelVoiceChat_t {
 
 #[cfg(missionpack)]
 /// CG_ParseVoiceChats
-pub unsafe extern "C-unwind" fn CG_ParseVoiceChats(
+pub unsafe fn CG_ParseVoiceChats(
     cx: Cx,
     filename: *const c_char,
     voiceChatList: *mut voiceChatList_t,
@@ -606,7 +606,7 @@ pub unsafe extern "C-unwind" fn CG_ParseVoiceChats(
 
 #[cfg(missionpack)]
 /// CG_LoadVoiceChats
-pub unsafe extern "C-unwind" fn CG_LoadVoiceChats(mut cx: Cx) {
+pub unsafe fn CG_LoadVoiceChats(mut cx: Cx) {
     let size = trap_MemoryRemaining();
     let lists = addr_of_mut!(cx.voiceChatLists) as *mut voiceChatList_t;
     let files = [
@@ -627,7 +627,7 @@ pub unsafe extern "C-unwind" fn CG_LoadVoiceChats(mut cx: Cx) {
 
 #[cfg(missionpack)]
 /// CG_HeadModelVoiceChats
-pub unsafe extern "C-unwind" fn CG_HeadModelVoiceChats(cx: Cx, filename: *mut c_char) -> c_int {
+pub unsafe fn CG_HeadModelVoiceChats(cx: Cx, filename: *mut c_char) -> c_int {
     let mut f: fileHandle_t = 0;
     let mut buf = [0 as c_char; MAX_VOICEFILESIZE];
 
@@ -671,7 +671,7 @@ pub unsafe extern "C-unwind" fn CG_HeadModelVoiceChats(cx: Cx, filename: *mut c_
 
 #[cfg(missionpack)]
 /// CG_GetVoiceChat
-pub unsafe extern "C-unwind" fn CG_GetVoiceChat(
+pub unsafe fn CG_GetVoiceChat(
     voiceChatList: *mut voiceChatList_t,
     id: *const c_char,
     snd: *mut sfxHandle_t,
@@ -697,7 +697,7 @@ pub unsafe extern "C-unwind" fn CG_GetVoiceChat(
 
 #[cfg(missionpack)]
 /// CG_VoiceChatListForClient
-pub unsafe extern "C-unwind" fn CG_VoiceChatListForClient(mut cx: Cx, mut clientNum: c_int) -> *mut voiceChatList_t {
+pub unsafe fn CG_VoiceChatListForClient(mut cx: Cx, mut clientNum: c_int) -> *mut voiceChatList_t {
     let mut filename = [0 as c_char; MAX_QPATH as usize];
     let mut headModelName = [0 as c_char; MAX_QPATH as usize];
     let lists = addr_of_mut!(cx.voiceChatLists) as *mut voiceChatList_t;
@@ -819,7 +819,7 @@ pub struct bufferedVoiceChat_t {
 
 #[cfg(missionpack)]
 /// CG_PlayVoiceChat
-pub unsafe extern "C-unwind" fn CG_PlayVoiceChat(mut cx: Cx, vchat: *mut bufferedVoiceChat_t) {
+pub unsafe fn CG_PlayVoiceChat(mut cx: Cx, vchat: *mut bufferedVoiceChat_t) {
     #[cfg(missionpack)]
     {
         // if we are going into the intermission, don't start any voices
@@ -856,7 +856,7 @@ pub unsafe extern "C-unwind" fn CG_PlayVoiceChat(mut cx: Cx, vchat: *mut buffere
 
 /// CG_PlayBufferedVoiceChats
 #[cfg_attr(not(missionpack), allow(unused_mut, unused_variables))]
-pub unsafe extern "C-unwind" fn CG_PlayBufferedVoiceChats(mut cx: Cx) {
+pub unsafe fn CG_PlayBufferedVoiceChats(mut cx: Cx) {
     #[cfg(missionpack)]
     {
         if cx.cg.voiceChatTime < cx.cg.time {
@@ -876,7 +876,7 @@ pub unsafe extern "C-unwind" fn CG_PlayBufferedVoiceChats(mut cx: Cx) {
 
 #[cfg(missionpack)]
 /// CG_AddBufferedVoiceChat
-pub unsafe extern "C-unwind" fn CG_AddBufferedVoiceChat(mut cx: Cx, vchat: *mut bufferedVoiceChat_t) {
+pub unsafe fn CG_AddBufferedVoiceChat(mut cx: Cx, vchat: *mut bufferedVoiceChat_t) {
     #[cfg(missionpack)]
     {
         // if we are going into the intermission, don't start any voices
@@ -898,7 +898,7 @@ pub unsafe extern "C-unwind" fn CG_AddBufferedVoiceChat(mut cx: Cx, vchat: *mut 
 
 #[cfg(missionpack)]
 /// CG_VoiceChatLocal
-pub unsafe extern "C-unwind" fn CG_VoiceChatLocal(
+pub unsafe fn CG_VoiceChatLocal(
     mut cx: Cx,
     mode: c_int,
     voiceOnly: qboolean,
@@ -958,7 +958,7 @@ pub unsafe extern "C-unwind" fn CG_VoiceChatLocal(
 
 /// CG_VoiceChat
 #[cfg_attr(not(missionpack), allow(unused_variables))]
-pub unsafe extern "C-unwind" fn CG_VoiceChat(cx: Cx, mode: c_int) {
+pub unsafe fn CG_VoiceChat(cx: Cx, mode: c_int) {
     #[cfg(missionpack)]
     {
         let voiceOnly = argi(cx, 1);
@@ -1113,7 +1113,7 @@ unsafe fn CG_ServerCommand(mut cx: Cx) {
 
 /// CG_ExecuteNewServerCommands: execute all of the server commands that
 /// were received along with this this snapshot.
-pub unsafe extern "C-unwind" fn CG_ExecuteNewServerCommands(mut cx: Cx, latestSequence: c_int) {
+pub unsafe fn CG_ExecuteNewServerCommands(mut cx: Cx, latestSequence: c_int) {
     while cx.cgs.serverCommandSequence < latestSequence {
         cx.cgs.serverCommandSequence = cx.cgs.serverCommandSequence.wrapping_add(1);
         if trap_GetServerCommand(cx.cgs.serverCommandSequence) {

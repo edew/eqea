@@ -98,7 +98,7 @@ G_FindConfigstringIndex
 
 ================
 */
-pub unsafe extern "C-unwind" fn G_FindConfigstringIndex(
+pub unsafe fn G_FindConfigstringIndex(
     name: *mut c_char,
     start: c_int,
     max: c_int,
@@ -135,11 +135,11 @@ pub unsafe extern "C-unwind" fn G_FindConfigstringIndex(
     i
 }
 
-pub unsafe extern "C-unwind" fn G_ModelIndex(name: *mut c_char) -> c_int {
+pub unsafe fn G_ModelIndex(name: *mut c_char) -> c_int {
     G_FindConfigstringIndex(name, CS_MODELS as c_int, MAX_MODELS as c_int, qtrue)
 }
 
-pub unsafe extern "C-unwind" fn G_SoundIndex(name: *mut c_char) -> c_int {
+pub unsafe fn G_SoundIndex(name: *mut c_char) -> c_int {
     G_FindConfigstringIndex(name, CS_SOUNDS as c_int, MAX_SOUNDS as c_int, qtrue)
 }
 
@@ -318,7 +318,7 @@ Angles will be cleared, because it is being used to represent a direction
 instead of an orientation.
 ===============
 */
-pub unsafe extern "C-unwind" fn G_SetMovedir(angles: *mut vec_t, movedir: *mut vec_t) {
+pub unsafe fn G_SetMovedir(angles: *mut vec_t, movedir: *mut vec_t) {
     static VEC_UP: vec3_t = [0.0, -1.0, 0.0];
     static MOVEDIR_UP: vec3_t = [0.0, 0.0, 1.0];
     static VEC_DOWN: vec3_t = [0.0, -2.0, 0.0];
@@ -334,7 +334,7 @@ pub unsafe extern "C-unwind" fn G_SetMovedir(angles: *mut vec_t, movedir: *mut v
     VectorClear(angles);
 }
 
-pub unsafe extern "C-unwind" fn vectoyaw(vec: *const vec_t) -> f32 {
+pub unsafe fn vectoyaw(vec: *const vec_t) -> f32 {
     let mut yaw: f32;
 
     if *vec.add(YAW) == 0.0 && *vec.add(PITCH) == 0.0 {
@@ -355,7 +355,7 @@ pub unsafe extern "C-unwind" fn vectoyaw(vec: *const vec_t) -> f32 {
     yaw
 }
 
-pub unsafe extern "C-unwind" fn G_InitGentity(e: *mut gentity_t) {
+pub unsafe fn G_InitGentity(e: *mut gentity_t) {
     (*e).inuse = qtrue;
     (*e).classname = c!("noclass") as *mut c_char;
     (*e).s.number = e.offset_from(g_entities()) as c_int;
@@ -565,7 +565,7 @@ client side: jumppads and item pickups
 Adds an event+parm and twiddles the event counter
 ===============
 */
-pub unsafe extern "C-unwind" fn G_AddPredictableEvent(ent: *mut gentity_t, event: c_int, eventParm: c_int) {
+pub unsafe fn G_AddPredictableEvent(ent: *mut gentity_t, event: c_int, eventParm: c_int) {
     if (*ent).client.is_null() {
         return;
     }
@@ -623,7 +623,7 @@ G_SetOrigin
 Sets the pos trajectory for a fixed position
 ================
 */
-pub unsafe extern "C-unwind" fn G_SetOrigin(ent: *mut gentity_t, origin: *mut vec_t) {
+pub unsafe fn G_SetOrigin(ent: *mut gentity_t, origin: *mut vec_t) {
     VectorCopy(origin, (*ent).s.pos.trBase.as_mut_ptr());
     (*ent).s.pos.trType = TR_STATIONARY;
     (*ent).s.pos.trTime = 0;

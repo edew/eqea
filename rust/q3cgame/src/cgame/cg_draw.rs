@@ -58,7 +58,7 @@ unsafe fn glyph_of(font: *mut fontInfo_t, s: *const c_char) -> *mut glyphInfo_t 
 }
 
 #[cfg(missionpack)]
-pub unsafe extern "C-unwind" fn CG_Text_Width(cx: Cx, text: *const c_char, scale: f32, limit: c_int) -> c_int {
+pub unsafe fn CG_Text_Width(cx: Cx, text: *const c_char, scale: f32, limit: c_int) -> c_int {
     // FIXME: see ui_main.c, same problem
     //	const unsigned char *s = text;
     let mut s = text;
@@ -88,12 +88,12 @@ pub unsafe extern "C-unwind" fn CG_Text_Width(cx: Cx, text: *const c_char, scale
 
 /// CG_Text_Width as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
 #[cfg(missionpack)]
-pub unsafe extern "C-unwind" fn CG_Text_Width_cb(text: *const c_char, scale: f32, limit: c_int) -> c_int {
+pub unsafe fn CG_Text_Width_cb(text: *const c_char, scale: f32, limit: c_int) -> c_int {
     CG_Text_Width(Cx::entry(), text, scale, limit)
 }
 
 #[cfg(missionpack)]
-pub unsafe extern "C-unwind" fn CG_Text_Height(cx: Cx, text: *const c_char, scale: f32, limit: c_int) -> c_int {
+pub unsafe fn CG_Text_Height(cx: Cx, text: *const c_char, scale: f32, limit: c_int) -> c_int {
     // TTimo: FIXME
     //	const unsigned char *s = text;
     let mut s = text;
@@ -125,12 +125,12 @@ pub unsafe extern "C-unwind" fn CG_Text_Height(cx: Cx, text: *const c_char, scal
 
 /// CG_Text_Height as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
 #[cfg(missionpack)]
-pub unsafe extern "C-unwind" fn CG_Text_Height_cb(text: *const c_char, scale: f32, limit: c_int) -> c_int {
+pub unsafe fn CG_Text_Height_cb(text: *const c_char, scale: f32, limit: c_int) -> c_int {
     CG_Text_Height(Cx::entry(), text, scale, limit)
 }
 
 #[cfg(missionpack)]
-pub unsafe extern "C-unwind" fn CG_Text_PaintChar(
+pub unsafe fn CG_Text_PaintChar(
     cx: Cx,
     mut x: f32,
     mut y: f32,
@@ -150,7 +150,7 @@ pub unsafe extern "C-unwind" fn CG_Text_PaintChar(
 }
 
 #[cfg(missionpack)]
-pub unsafe extern "C-unwind" fn CG_Text_Paint(
+pub unsafe fn CG_Text_Paint(
     cx: Cx,
     mut x: f32,
     y: f32,
@@ -233,7 +233,7 @@ pub unsafe extern "C-unwind" fn CG_Text_Paint(
 
 /// CG_Text_Paint as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
 #[cfg(missionpack)]
-pub unsafe extern "C-unwind" fn CG_Text_Paint_cb(
+pub unsafe fn CG_Text_Paint_cb(
     x: f32,
     y: f32,
     scale: f32,
@@ -306,7 +306,7 @@ unsafe fn CG_DrawField(cx: Cx, mut x: c_int, y: c_int, mut width: c_int, mut val
 }
 
 /// CG_Draw3DModel
-pub unsafe extern "C-unwind" fn CG_Draw3DModel(
+pub unsafe fn CG_Draw3DModel(
     cx: Cx,
     mut x: f32,
     mut y: f32,
@@ -352,7 +352,7 @@ pub unsafe extern "C-unwind" fn CG_Draw3DModel(
 }
 
 /// CG_DrawHead: used for both the status bar and the scoreboard
-pub unsafe extern "C-unwind" fn CG_DrawHead(
+pub unsafe fn CG_DrawHead(
     mut cx: Cx,
     x: f32,
     y: f32,
@@ -403,7 +403,7 @@ unsafe fn item_index(item: *const gitem_t) -> usize {
 }
 
 /// CG_DrawFlagModel: used for both the status bar and the scoreboard
-pub unsafe extern "C-unwind" fn CG_DrawFlagModel(
+pub unsafe fn CG_DrawFlagModel(
     cx: Cx,
     x: f32,
     y: f32,
@@ -520,7 +520,7 @@ unsafe fn CG_DrawStatusBarFlag(cx: Cx, x: f32, team: c_int) {
 }
 
 /// CG_DrawTeamBackground
-pub unsafe extern "C-unwind" fn CG_DrawTeamBackground(
+pub unsafe fn CG_DrawTeamBackground(
     cx: Cx,
     x: c_int,
     y: c_int,
@@ -1490,7 +1490,7 @@ pub struct lagometer_t {
 
 /// CG_AddLagometerFrameInfo: adds the current interpolate / extrapolate
 /// bar for this frame
-pub unsafe extern "C-unwind" fn CG_AddLagometerFrameInfo(mut cx: Cx) {
+pub unsafe fn CG_AddLagometerFrameInfo(mut cx: Cx) {
     let offset = cx.cg.time.wrapping_sub(cx.cg.latestSnapshotTime);
     let slot = (cx.lagometer.frameCount & (LAG_SAMPLES - 1)) as usize;
     cx.lagometer.frameSamples[slot] = offset;
@@ -1690,7 +1690,7 @@ pub const CENTERPRINT_Y: c_int = 143;
 
 /// CG_CenterPrint: called for important messages that should stay in the
 /// center of the screen for a few moments
-pub unsafe extern "C-unwind" fn CG_CenterPrint(mut cx: Cx, str_: *const c_char, y: c_int, charWidth: c_int) {
+pub unsafe fn CG_CenterPrint(mut cx: Cx, str_: *const c_char, y: c_int, charWidth: c_int) {
     Q_strncpyz(cx.cg.centerPrint.as_mut_ptr(), str_, cx.cg.centerPrint.len() as c_int);
 
     cx.cg.centerPrintTime = cx.cg.time;
@@ -2344,7 +2344,7 @@ unsafe fn CG_DrawWarmup(mut cx: Cx) {
 
 /// CG_DrawTimedMenus
 #[cfg(missionpack)]
-pub unsafe extern "C-unwind" fn CG_DrawTimedMenus(mut cx: Cx) {
+pub unsafe fn CG_DrawTimedMenus(mut cx: Cx) {
     if cx.cg.voiceTime != 0 {
         let t = cx.cg.time.wrapping_sub(cx.cg.voiceTime);
         if t > 2500 {
@@ -2446,7 +2446,7 @@ unsafe fn CG_DrawTourneyScoreboard(cx: Cx) {
 }
 
 /// CG_DrawActive: perform all drawing needed to completely fill the screen
-pub unsafe extern "C-unwind" fn CG_DrawActive(mut cx: Cx, stereoView: stereoFrame_t) {
+pub unsafe fn CG_DrawActive(mut cx: Cx, stereoView: stereoFrame_t) {
     // optionally draw the info screen instead
     if cx.cg.snap.is_none() {
         CG_DrawInformation(cx);

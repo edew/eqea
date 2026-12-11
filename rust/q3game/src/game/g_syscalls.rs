@@ -221,7 +221,7 @@ pub fn trap_Trace(
 }
 
 /// trap_Trace as pmove's trace callback (pmove_t.trace)
-pub unsafe extern "C-unwind" fn trap_Trace_pm(
+pub unsafe fn trap_Trace_pm(
     results: *mut trace_t,
     start: *const vec_t,
     mins: *const vec_t,
@@ -238,7 +238,7 @@ pub fn trap_PointContents(point: &vec3_t, passEntityNum: c_int) -> c_int {
 }
 
 /// trap_PointContents as pmove's callback (pmove_t.pointcontents)
-pub unsafe extern "C-unwind" fn trap_PointContents_pm(point: *const vec_t, passEntityNum: c_int) -> c_int {
+pub unsafe fn trap_PointContents_pm(point: *const vec_t, passEntityNum: c_int) -> c_int {
     trap_PointContents(v3(point), passEntityNum)
 }
 

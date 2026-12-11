@@ -232,7 +232,7 @@ pub unsafe fn BotAI_BotInitialChat(bs: *mut bot_state_t, type_: *mut c_char, arg
 BotAI_Trace
 ==================
 */
-pub unsafe extern "C-unwind" fn BotAI_Trace(
+pub unsafe fn BotAI_Trace(
     bsptrace: *mut bsp_trace_t,
     start: *mut vec_t,
     mins: *mut vec_t,
@@ -265,7 +265,7 @@ pub unsafe extern "C-unwind" fn BotAI_Trace(
 BotAI_GetClientState
 ==================
 */
-pub unsafe extern "C-unwind" fn BotAI_GetClientState(clientNum: c_int, state: *mut playerState_t) -> c_int {
+pub unsafe fn BotAI_GetClientState(clientNum: c_int, state: *mut playerState_t) -> c_int {
     let ent: *mut gentity_t;
 
     ent = g_entity(clientNum as usize);
@@ -285,7 +285,7 @@ pub unsafe extern "C-unwind" fn BotAI_GetClientState(clientNum: c_int, state: *m
 BotAI_GetEntityState
 ==================
 */
-pub unsafe extern "C-unwind" fn BotAI_GetEntityState(entityNum: c_int, state: *mut entityState_t) -> c_int {
+pub unsafe fn BotAI_GetEntityState(entityNum: c_int, state: *mut entityState_t) -> c_int {
     let ent: *mut gentity_t;
 
     ent = g_entity(entityNum as usize);
@@ -308,7 +308,7 @@ pub unsafe extern "C-unwind" fn BotAI_GetEntityState(entityNum: c_int, state: *m
 BotAI_GetSnapshotEntity
 ==================
 */
-pub unsafe extern "C-unwind" fn BotAI_GetSnapshotEntity(
+pub unsafe fn BotAI_GetSnapshotEntity(
     clientNum: c_int,
     sequence: c_int,
     state: *mut entityState_t,
@@ -331,7 +331,7 @@ pub unsafe extern "C-unwind" fn BotAI_GetSnapshotEntity(
 BotTestAAS
 ==================
 */
-pub unsafe extern "C-unwind" fn BotTestAAS(origin: *mut vec_t, g: &mut Game) {
+pub unsafe fn BotTestAAS(origin: *mut vec_t, g: &mut Game) {
     let areanum: c_int;
     let mut info: aas_areainfo_t = core::mem::zeroed();
 
@@ -640,7 +640,7 @@ pub unsafe fn BotInterbreeding(g: &mut Game) {
 BotEntityInfo
 ==============
 */
-pub unsafe extern "C-unwind" fn BotEntityInfo(entnum: c_int, info: *mut aas_entityinfo_t) {
+pub unsafe fn BotEntityInfo(entnum: c_int, info: *mut aas_entityinfo_t) {
     trap_AAS_EntityInfo(entnum, &mut *info);
 }
 
@@ -676,7 +676,7 @@ pub unsafe fn BotTeamLeader(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 AngleDifference
 ==============
 */
-pub unsafe extern "C-unwind" fn AngleDifference(ang1: f32, ang2: f32) -> f32 {
+pub unsafe fn AngleDifference(ang1: f32, ang2: f32) -> f32 {
     let mut diff: f32;
 
     diff = ang1 - ang2;
@@ -695,7 +695,7 @@ pub unsafe extern "C-unwind" fn AngleDifference(ang1: f32, ang2: f32) -> f32 {
 BotChangeViewAngle
 ==============
 */
-pub unsafe extern "C-unwind" fn BotChangeViewAngle(mut angle: f32, mut ideal_angle: f32, speed: f32) -> f32 {
+pub unsafe fn BotChangeViewAngle(mut angle: f32, mut ideal_angle: f32, speed: f32) -> f32 {
     let mut move_: f32;
 
     angle = AngleMod(angle);
@@ -726,7 +726,7 @@ pub unsafe extern "C-unwind" fn BotChangeViewAngle(mut angle: f32, mut ideal_ang
 BotChangeViewAngles
 ==============
 */
-pub unsafe extern "C-unwind" fn BotChangeViewAngles(bs: *mut bot_state_t, thinktime: f32, g: &mut Game) {
+pub unsafe fn BotChangeViewAngles(bs: *mut bot_state_t, thinktime: f32, g: &mut Game) {
     let mut diff: f32;
     let factor: f32;
     let mut maxchange: f32;
@@ -799,7 +799,7 @@ pub unsafe extern "C-unwind" fn BotChangeViewAngles(bs: *mut bot_state_t, thinkt
 BotInputToUserCommand
 ==============
 */
-pub unsafe extern "C-unwind" fn BotInputToUserCommand(
+pub unsafe fn BotInputToUserCommand(
     bi: *mut bot_input_t,
     ucmd: *mut usercmd_t,
     delta_angles: *mut c_int,
@@ -926,7 +926,7 @@ pub unsafe extern "C-unwind" fn BotInputToUserCommand(
 BotUpdateInput
 ==============
 */
-pub unsafe extern "C-unwind" fn BotUpdateInput(bs: *mut bot_state_t, time: c_int, elapsed_time: c_int, g: &mut Game) {
+pub unsafe fn BotUpdateInput(bs: *mut bot_state_t, time: c_int, elapsed_time: c_int, g: &mut Game) {
     let mut bi: bot_input_t = core::mem::zeroed();
 
     //add the delta angles to the bot's current view angles
@@ -968,7 +968,7 @@ pub unsafe fn BotAIRegularUpdate(g: &mut Game) {
 RemoveColorEscapeSequences
 ==============
 */
-pub unsafe extern "C-unwind" fn RemoveColorEscapeSequences(text: *mut c_char) {
+pub unsafe fn RemoveColorEscapeSequences(text: *mut c_char) {
     let mut i: isize;
     let mut l: isize;
 
@@ -1115,7 +1115,7 @@ pub unsafe fn BotScheduleBotThink(g: &mut Game) {
 BotWriteSessionData
 ==============
 */
-pub unsafe extern "C-unwind" fn BotWriteSessionData(bs: *mut bot_state_t) {
+pub unsafe fn BotWriteSessionData(bs: *mut bot_state_t) {
     let s: *const c_char;
     let var: *const c_char;
 
@@ -1150,7 +1150,7 @@ pub unsafe extern "C-unwind" fn BotWriteSessionData(bs: *mut bot_state_t) {
 BotReadSessionData
 ==============
 */
-pub unsafe extern "C-unwind" fn BotReadSessionData(bs: *mut bot_state_t) {
+pub unsafe fn BotReadSessionData(bs: *mut bot_state_t) {
     let mut s = [0 as c_char; MAX_STRING_CHARS as usize];
     let var: *const c_char;
 
@@ -1637,7 +1637,7 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
 BotInitLibrary
 ==============
 */
-pub unsafe extern "C-unwind" fn BotInitLibrary(g: &mut Game) -> c_int {
+pub unsafe fn BotInitLibrary(g: &mut Game) -> c_int {
     let mut buf = [0 as c_char; 144];
     let size = buf.len() as c_int;
     let b = buf.as_mut_ptr();

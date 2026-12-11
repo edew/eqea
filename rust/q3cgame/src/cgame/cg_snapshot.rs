@@ -248,7 +248,7 @@ unsafe fn CG_ReadNextSnapshot(mut cx: Cx) -> Option<usize> {
 /// Even if cg.snap is valid, cg.nextSnap may not be, if the snapshot
 /// hasn't arrived yet (it becomes an extrapolating situation instead of an
 /// interpolating one)
-pub unsafe extern "C-unwind" fn CG_ProcessSnapshots(mut cx: Cx) {
+pub unsafe fn CG_ProcessSnapshots(mut cx: Cx) {
     let mut n: c_int = 0;
 
     // see what the latest snapshot the client system has is

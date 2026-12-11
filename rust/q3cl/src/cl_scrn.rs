@@ -410,7 +410,7 @@ DEBUG GRAPH
 SCR_DebugGraph
 ==============
 */
-pub unsafe extern "C-unwind" fn SCR_DebugGraph(value: f32, color: c_int) {
+pub unsafe fn SCR_DebugGraph(value: f32, color: c_int) {
     scr_debug_graph(CLIENT.get(), value, color)
 }
 
@@ -425,7 +425,7 @@ pub fn scr_debug_graph(ctx: &mut Client, value: f32, color: c_int) {
 SCR_DrawDebugGraph
 ==============
 */
-pub unsafe extern "C-unwind" fn SCR_DrawDebugGraph() {
+pub unsafe fn SCR_DrawDebugGraph() {
     scr_draw_debug_graph(CLIENT.get())
 }
 

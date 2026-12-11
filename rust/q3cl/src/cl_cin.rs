@@ -533,11 +533,11 @@ unsafe fn run_cinematic(s: &mut Cinematics, handle: c_int) -> ComResult<e_status
 /// CIN_PlayCinematic for the renderer's refimport, which cannot take its
 /// error: raised.
 /// CIN_RunCinematic for refimport_t: its error is raised
-pub unsafe extern "C-unwind" fn CIN_RunCinematic_ri(handle: c_int) -> e_status {
+pub unsafe fn CIN_RunCinematic_ri(handle: c_int) -> e_status {
     CIN_RunCinematic(handle).or_raise()
 }
 
-pub unsafe extern "C-unwind" fn CIN_PlayCinematic_ri(
+pub unsafe fn CIN_PlayCinematic_ri(
     arg: *const c_char,
     x: c_int,
     y: c_int,
@@ -782,7 +782,7 @@ pub unsafe fn SCR_StopCinematic() -> ComResult<()> {
     Ok(())
 }
 
-pub unsafe extern "C-unwind" fn CIN_UploadCinematic(handle: c_int) {
+pub unsafe fn CIN_UploadCinematic(handle: c_int) {
     let s = CIN.get();
     if handle >= 0 && handle < MAX_VIDEO_HANDLES {
         let c = addr_of_mut!(s.cinTable[handle as usize]);

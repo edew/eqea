@@ -27,7 +27,7 @@ CG_InitLocalEntities
 This is called at startup and for tournement restarts
 ===================
 */
-pub unsafe extern "C-unwind" fn CG_InitLocalEntities(mut cx: Cx) {
+pub unsafe fn CG_InitLocalEntities(mut cx: Cx) {
     memset(addr_of_mut!(cx.cg_localEntities) as *mut c_void, 0, size_of::<[localEntity_t; MAX_LOCAL_ENTITIES]>());
     cx.cg_localEntityList = ListPool::new();
 }
@@ -37,7 +37,7 @@ pub unsafe extern "C-unwind" fn CG_InitLocalEntities(mut cx: Cx) {
 CG_FreeLocalEntity
 ==================
 */
-pub unsafe extern "C-unwind" fn CG_FreeLocalEntity(mut cx: Cx, le: *mut localEntity_t) {
+pub unsafe fn CG_FreeLocalEntity(mut cx: Cx, le: *mut localEntity_t) {
     let i = le.offset_from(cx.cg_localEntities.as_ptr()) as usize;
     if !cx.cg_localEntityList.is_live(i) {
         cg_error!(c!("CG_FreeLocalEntity: not active"));
@@ -52,7 +52,7 @@ CG_AllocLocalEntity
 Will allways succeed, even if it requires freeing an old active entity
 ===================
 */
-pub unsafe extern "C-unwind" fn CG_AllocLocalEntity(mut cx: Cx) -> *mut localEntity_t {
+pub unsafe fn CG_AllocLocalEntity(mut cx: Cx) -> *mut localEntity_t {
     if !cx.cg_localEntityList.has_free() {
         // no free entities, so free the one at the end of the chain
         // remove the oldest active entity
@@ -83,7 +83,7 @@ CG_BloodTrail
 Leave expanding blood puffs behind gibs
 ================
 */
-pub unsafe extern "C-unwind" fn CG_BloodTrail(cx: Cx, le: *mut localEntity_t) {
+pub unsafe fn CG_BloodTrail(cx: Cx, le: *mut localEntity_t) {
     let mut t: c_int;
     let t2: c_int;
     let step: c_int;
@@ -125,7 +125,7 @@ pub unsafe extern "C-unwind" fn CG_BloodTrail(cx: Cx, le: *mut localEntity_t) {
 CG_FragmentBounceMark
 ================
 */
-pub unsafe extern "C-unwind" fn CG_FragmentBounceMark(cx: Cx, le: *mut localEntity_t, trace: *mut trace_t) {
+pub unsafe fn CG_FragmentBounceMark(cx: Cx, le: *mut localEntity_t, trace: *mut trace_t) {
     let radius: c_int;
 
     if (*le).leMarkType == LEMT_BLOOD {
@@ -172,7 +172,7 @@ pub unsafe extern "C-unwind" fn CG_FragmentBounceMark(cx: Cx, le: *mut localEnti
 CG_FragmentBounceSound
 ================
 */
-pub unsafe extern "C-unwind" fn CG_FragmentBounceSound(cx: Cx, le: *mut localEntity_t, trace: *mut trace_t) {
+pub unsafe fn CG_FragmentBounceSound(cx: Cx, le: *mut localEntity_t, trace: *mut trace_t) {
     if (*le).leBounceSoundType == LEBS_BLOOD {
         // half the gibs will make splat sounds
         if rand() & 1 != 0 {
@@ -201,7 +201,7 @@ pub unsafe extern "C-unwind" fn CG_FragmentBounceSound(cx: Cx, le: *mut localEnt
 CG_ReflectVelocity
 ================
 */
-pub unsafe extern "C-unwind" fn CG_ReflectVelocity(cx: Cx, le: *mut localEntity_t, trace: *mut trace_t) {
+pub unsafe fn CG_ReflectVelocity(cx: Cx, le: *mut localEntity_t, trace: *mut trace_t) {
     let mut velocity: vec3_t = [0.0; 3];
     let dot: f32;
     let hitTime: c_int;
@@ -233,7 +233,7 @@ pub unsafe extern "C-unwind" fn CG_ReflectVelocity(cx: Cx, le: *mut localEntity_
 CG_AddFragment
 ================
 */
-pub unsafe extern "C-unwind" fn CG_AddFragment(cx: Cx, le: *mut localEntity_t) {
+pub unsafe fn CG_AddFragment(cx: Cx, le: *mut localEntity_t) {
     let mut newOrigin: vec3_t = [0.0; 3];
     let mut trace: trace_t = std::mem::zeroed();
 
@@ -320,7 +320,7 @@ These only do simple scaling or modulation before passing to the renderer
 CG_AddFadeRGB
 ====================
 */
-pub unsafe extern "C-unwind" fn CG_AddFadeRGB(cx: Cx, le: *mut localEntity_t) {
+pub unsafe fn CG_AddFadeRGB(cx: Cx, le: *mut localEntity_t) {
     let re: *mut refEntity_t;
     let mut c: f32;
 
@@ -533,7 +533,7 @@ CG_AddKamikaze
 ====================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C-unwind" fn CG_AddKamikaze(cx: Cx, le: *mut localEntity_t) {
+pub unsafe fn CG_AddKamikaze(cx: Cx, le: *mut localEntity_t) {
     let re: *mut refEntity_t;
     let mut shockwave: refEntity_t;
     let mut c: f32;
@@ -655,7 +655,7 @@ CG_AddInvulnerabilityImpact
 ===================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C-unwind" fn CG_AddInvulnerabilityImpact(le: *mut localEntity_t) {
+pub unsafe fn CG_AddInvulnerabilityImpact(le: *mut localEntity_t) {
     trap_R_AddRefEntityToScene(&(*le).refEntity);
 }
 
@@ -665,7 +665,7 @@ CG_AddInvulnerabilityJuiced
 ===================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C-unwind" fn CG_AddInvulnerabilityJuiced(cx: Cx, le: *mut localEntity_t) {
+pub unsafe fn CG_AddInvulnerabilityJuiced(cx: Cx, le: *mut localEntity_t) {
     let t: c_int;
 
     t = cx.cg.time.wrapping_sub((*le).startTime);
@@ -688,7 +688,7 @@ CG_AddRefEntity
 ===================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C-unwind" fn CG_AddRefEntity(cx: Cx, le: *mut localEntity_t) {
+pub unsafe fn CG_AddRefEntity(cx: Cx, le: *mut localEntity_t) {
     if (*le).endTime < cx.cg.time {
         CG_FreeLocalEntity(cx, le);
         return;
@@ -703,7 +703,7 @@ CG_AddScorePlum
 */
 const NUMBER_SIZE: c_int = 8;
 
-pub unsafe extern "C-unwind" fn CG_AddScorePlum(cx: Cx, le: *mut localEntity_t) {
+pub unsafe fn CG_AddScorePlum(cx: Cx, le: *mut localEntity_t) {
     let re: *mut refEntity_t;
     let mut origin: vec3_t = [0.0; 3];
     let mut delta: vec3_t = [0.0; 3];
@@ -809,7 +809,7 @@ CG_AddLocalEntities
 
 ===================
 */
-pub unsafe extern "C-unwind" fn CG_AddLocalEntities(mut cx: Cx) {
+pub unsafe fn CG_AddLocalEntities(mut cx: Cx) {
     // walk the list backwards, so any new local entities generated
     // (trails, marks, etc) will be present this frame
     let mut i = cx.cg_localEntityList.oldest();

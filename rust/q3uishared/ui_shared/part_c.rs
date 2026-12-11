@@ -21,7 +21,7 @@
 //   pointer UI_Alloc returns, which is NULL once the pool is used up. The
 //   port skips those writes and leaves typeData NULL.
 
-pub unsafe extern "C-unwind" fn Item_Text_Wrapped_Paint(item: *mut itemDef_t) {
+pub unsafe fn Item_Text_Wrapped_Paint(item: *mut itemDef_t) {
     let mut text = [0 as c_char; 1024];
     let mut p: *const c_char;
     let mut start: *const c_char;
@@ -71,7 +71,7 @@ pub unsafe extern "C-unwind" fn Item_Text_Wrapped_Paint(item: *mut itemDef_t) {
     (*sh().DC).drawText.unwrap()(x, y, (*item).textscale, color.as_mut_ptr(), start, 0.0, 0, (*item).textStyle);
 }
 
-pub unsafe extern "C-unwind" fn Item_Text_Paint(item: *mut itemDef_t) {
+pub unsafe fn Item_Text_Paint(item: *mut itemDef_t) {
     let mut text = [0 as c_char; 1024];
     let textPtr: *const c_char;
     let mut height: c_int = 0;
@@ -125,7 +125,7 @@ pub unsafe extern "C-unwind" fn Item_Text_Paint(item: *mut itemDef_t) {
 //float			trap_Cvar_VariableValue( const char *var_name );
 //void			trap_Cvar_VariableStringBuffer( const char *var_name, char *buffer, int bufsize );
 
-pub unsafe extern "C-unwind" fn Item_TextField_Paint(item: *mut itemDef_t) {
+pub unsafe fn Item_TextField_Paint(item: *mut itemDef_t) {
     let mut buff = [0 as c_char; 1024];
     let mut newColor: vec4_t = [0.0; 4];
     let mut lowLight: vec4_t = [0.0; 4];
@@ -186,7 +186,7 @@ pub unsafe extern "C-unwind" fn Item_TextField_Paint(item: *mut itemDef_t) {
     }
 }
 
-pub unsafe extern "C-unwind" fn Item_YesNo_Paint(item: *mut itemDef_t) {
+pub unsafe fn Item_YesNo_Paint(item: *mut itemDef_t) {
     let mut newColor: vec4_t = [0.0; 4];
     let mut lowLight: vec4_t = [0.0; 4];
     let value: f32;
@@ -227,7 +227,7 @@ pub unsafe extern "C-unwind" fn Item_YesNo_Paint(item: *mut itemDef_t) {
     }
 }
 
-pub unsafe extern "C-unwind" fn Item_Multi_Paint(item: *mut itemDef_t) {
+pub unsafe fn Item_Multi_Paint(item: *mut itemDef_t) {
     let mut newColor: vec4_t = [0.0; 4];
     let mut lowLight: vec4_t = [0.0; 4];
     let text: *const c_char;
@@ -387,7 +387,7 @@ unsafe fn Controls_GetKeyAssignment(command: *mut c_char, twokeys: *mut c_int) {
 Controls_GetConfig
 =================
 */
-pub unsafe extern "C-unwind" fn Controls_GetConfig() {
+pub unsafe fn Controls_GetConfig() {
     let mut twokeys: [c_int; 2] = [0; 2];
 
     // iterate each command, get its numeric binding
@@ -413,7 +413,7 @@ pub unsafe extern "C-unwind" fn Controls_GetConfig() {
 Controls_SetConfig
 =================
 */
-pub unsafe extern "C-unwind" fn Controls_SetConfig(_restart: qboolean) {
+pub unsafe fn Controls_SetConfig(_restart: qboolean) {
     // iterate each command, get its numeric binding
     for i in 0..g_bindCount {
         let b = g_binding(i);
@@ -437,7 +437,7 @@ Controls_SetDefaults
 =================
 */
 #[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
-pub unsafe extern "C-unwind" fn Controls_SetDefaults() {
+pub unsafe fn Controls_SetDefaults() {
     // iterate each command, set its default binding
     for i in 0..g_bindCount {
         let b = g_binding(i);
@@ -448,7 +448,7 @@ pub unsafe extern "C-unwind" fn Controls_SetDefaults() {
     // (the C resets the mouse/joystick settings here, commented out)
 }
 
-pub unsafe extern "C-unwind" fn BindingIDFromName(name: *const c_char) -> c_int {
+pub unsafe fn BindingIDFromName(name: *const c_char) -> c_int {
     for i in 0..g_bindCount {
         if Q_stricmp(name, (*g_binding(i)).command) == 0 {
             return i;
@@ -458,7 +458,7 @@ pub unsafe extern "C-unwind" fn BindingIDFromName(name: *const c_char) -> c_int 
 }
 
 
-pub unsafe extern "C-unwind" fn BindingFromName(cvar: *const c_char) {
+pub unsafe fn BindingFromName(cvar: *const c_char) {
     let nameBind1 = addr_of_mut!(sh().g_nameBind1) as *mut c_char;
     let nameBind2 = addr_of_mut!(sh().g_nameBind2) as *mut c_char;
 
@@ -500,7 +500,7 @@ pub unsafe extern "C-unwind" fn BindingFromName(cvar: *const c_char) {
     strcpy(nameBind1, c!("???"));
 }
 
-pub unsafe extern "C-unwind" fn Item_Slider_Paint(item: *mut itemDef_t) {
+pub unsafe fn Item_Slider_Paint(item: *mut itemDef_t) {
     let mut newColor: vec4_t = [0.0; 4];
     let mut lowLight: vec4_t = [0.0; 4];
     let mut x: f32;
@@ -544,7 +544,7 @@ pub unsafe extern "C-unwind" fn Item_Slider_Paint(item: *mut itemDef_t) {
     );
 }
 
-pub unsafe extern "C-unwind" fn Item_Bind_Paint(item: *mut itemDef_t) {
+pub unsafe fn Item_Bind_Paint(item: *mut itemDef_t) {
     let mut newColor: vec4_t = [0.0; 4];
     let mut lowLight: vec4_t = [0.0; 4];
     let value: f32;
@@ -607,11 +607,11 @@ pub unsafe extern "C-unwind" fn Item_Bind_Paint(item: *mut itemDef_t) {
 }
 
 #[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
-pub unsafe extern "C-unwind" fn Display_KeyBindPending() -> qboolean {
+pub unsafe fn Display_KeyBindPending() -> qboolean {
     sh().g_waitingForKey
 }
 
-pub unsafe extern "C-unwind" fn Item_Bind_HandleKey(item: *mut itemDef_t, key: c_int, down: qboolean) -> qboolean {
+pub unsafe fn Item_Bind_HandleKey(item: *mut itemDef_t, key: c_int, down: qboolean) -> qboolean {
     let id: c_int;
 
     if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0
@@ -702,7 +702,7 @@ pub unsafe extern "C-unwind" fn Item_Bind_HandleKey(item: *mut itemDef_t, key: c
     qtrue
 }
 
-pub unsafe extern "C-unwind" fn AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
+pub unsafe fn AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
     //*x = *x * DC->scale + DC->bias;
     *x *= (*sh().DC).xscale;
     *y *= (*sh().DC).yscale;
@@ -710,7 +710,7 @@ pub unsafe extern "C-unwind" fn AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut 
     *h *= (*sh().DC).yscale;
 }
 
-pub unsafe extern "C-unwind" fn Item_Model_Paint(item: *mut itemDef_t) {
+pub unsafe fn Item_Model_Paint(item: *mut itemDef_t) {
     let mut x: f32;
     let mut y: f32;
     let mut w: f32;
@@ -794,7 +794,7 @@ pub unsafe extern "C-unwind" fn Item_Model_Paint(item: *mut itemDef_t) {
     (*sh().DC).renderScene.unwrap()(&refdef);
 }
 
-pub unsafe extern "C-unwind" fn Item_ListBox_Paint(item: *mut itemDef_t) {
+pub unsafe fn Item_ListBox_Paint(item: *mut itemDef_t) {
     let mut x: f32;
     let mut y: f32;
     let mut size: f32;
@@ -1017,7 +1017,7 @@ pub unsafe extern "C-unwind" fn Item_ListBox_Paint(item: *mut itemDef_t) {
     }
 }
 
-pub unsafe extern "C-unwind" fn Item_OwnerDraw_Paint(item: *mut itemDef_t) {
+pub unsafe fn Item_OwnerDraw_Paint(item: *mut itemDef_t) {
     if item.is_null() {
         return;
     }
@@ -1138,7 +1138,7 @@ pub unsafe extern "C-unwind" fn Item_OwnerDraw_Paint(item: *mut itemDef_t) {
     }
 }
 
-pub unsafe extern "C-unwind" fn Item_Paint(item: *mut itemDef_t) {
+pub unsafe fn Item_Paint(item: *mut itemDef_t) {
     let mut red: vec4_t = [0.0; 4];
     // Found in the C: item->parent is read before the NULL test below;
     // test first.
@@ -1315,7 +1315,7 @@ pub unsafe extern "C-unwind" fn Item_Paint(item: *mut itemDef_t) {
     }
 }
 
-pub unsafe extern "C-unwind" fn Menu_Init(menu: *mut menuDef_t) {
+pub unsafe fn Menu_Init(menu: *mut menuDef_t) {
     core::ptr::write_bytes(menu as *mut u8, 0, core::mem::size_of::<menuDef_t>());
     (*menu).cursorItem = -1;
     (*menu).fadeAmount = (*sh().DC).Assets.fadeAmount;
@@ -1324,7 +1324,7 @@ pub unsafe extern "C-unwind" fn Menu_Init(menu: *mut menuDef_t) {
     Window_Init(addr_of_mut!((*menu).window));
 }
 
-pub unsafe extern "C-unwind" fn Menu_GetFocused() -> *mut menuDef_t {
+pub unsafe fn Menu_GetFocused() -> *mut menuDef_t {
     let menus = addr_of_mut!(sh().Menus) as *mut menuDef_t;
     let mut i: c_int = 0;
     while i < sh().menuCount {
@@ -1338,7 +1338,7 @@ pub unsafe extern "C-unwind" fn Menu_GetFocused() -> *mut menuDef_t {
 }
 
 #[allow(dead_code)] // the missionpack cgame's; the ui (q3ui-mp) does not call it
-pub unsafe extern "C-unwind" fn Menu_ScrollFeeder(menu: *mut menuDef_t, feeder: c_int, down: qboolean) {
+pub unsafe fn Menu_ScrollFeeder(menu: *mut menuDef_t, feeder: c_int, down: qboolean) {
     if !menu.is_null() {
         let mut i: c_int = 0;
         while i < (*menu).itemCount {
@@ -1351,7 +1351,7 @@ pub unsafe extern "C-unwind" fn Menu_ScrollFeeder(menu: *mut menuDef_t, feeder: 
     }
 }
 
-pub unsafe extern "C-unwind" fn Menu_SetFeederSelection(mut menu: *mut menuDef_t, feeder: c_int, index: c_int, name: *const c_char) {
+pub unsafe fn Menu_SetFeederSelection(mut menu: *mut menuDef_t, feeder: c_int, index: c_int, name: *const c_char) {
     if menu.is_null() {
         if name.is_null() {
             menu = Menu_GetFocused();
@@ -1380,7 +1380,7 @@ pub unsafe extern "C-unwind" fn Menu_SetFeederSelection(mut menu: *mut menuDef_t
 }
 
 #[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
-pub unsafe extern "C-unwind" fn Menus_AnyFullScreenVisible() -> qboolean {
+pub unsafe fn Menus_AnyFullScreenVisible() -> qboolean {
     let menus = addr_of_mut!(sh().Menus) as *mut menuDef_t;
     let mut i: c_int = 0;
     while i < sh().menuCount {
@@ -1393,7 +1393,7 @@ pub unsafe extern "C-unwind" fn Menus_AnyFullScreenVisible() -> qboolean {
     qfalse
 }
 
-pub unsafe extern "C-unwind" fn Menus_ActivateByName(p: *const c_char) -> *mut menuDef_t {
+pub unsafe fn Menus_ActivateByName(p: *const c_char) -> *mut menuDef_t {
     let menus = addr_of_mut!(sh().Menus) as *mut menuDef_t;
     let mut m: *mut menuDef_t = null_mut();
     let mut i: c_int = 0;
@@ -1411,13 +1411,13 @@ pub unsafe extern "C-unwind" fn Menus_ActivateByName(p: *const c_char) -> *mut m
     m
 }
 
-pub unsafe extern "C-unwind" fn Item_Init(item: *mut itemDef_t) {
+pub unsafe fn Item_Init(item: *mut itemDef_t) {
     core::ptr::write_bytes(item as *mut u8, 0, core::mem::size_of::<itemDef_t>());
     (*item).textscale = 0.55f32;
     Window_Init(addr_of_mut!((*item).window));
 }
 
-pub unsafe extern "C-unwind" fn Menu_HandleMouseMove(menu: *mut menuDef_t, x: f32, y: f32) {
+pub unsafe fn Menu_HandleMouseMove(menu: *mut menuDef_t, x: f32, y: f32) {
     let mut focusSet: qboolean = qfalse;
 
     let mut overItem: *mut itemDef_t;
@@ -1489,7 +1489,7 @@ pub unsafe extern "C-unwind" fn Menu_HandleMouseMove(menu: *mut menuDef_t, x: f3
     }
 }
 
-pub unsafe extern "C-unwind" fn Menu_Paint(menu: *mut menuDef_t, forcePaint: qboolean) {
+pub unsafe fn Menu_Paint(menu: *mut menuDef_t, forcePaint: qboolean) {
     if menu.is_null() {
         return;
     }
@@ -1550,7 +1550,7 @@ pub unsafe extern "C-unwind" fn Menu_Paint(menu: *mut menuDef_t, forcePaint: qbo
 Item_ValidateTypeData
 ===============
 */
-pub unsafe extern "C-unwind" fn Item_ValidateTypeData(item: *mut itemDef_t) {
+pub unsafe fn Item_ValidateTypeData(item: *mut itemDef_t) {
     if !(*item).typeData.is_null() {
         return;
     }

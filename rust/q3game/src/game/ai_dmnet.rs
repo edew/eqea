@@ -150,7 +150,7 @@ pub unsafe fn BotRecordNodeSwitch(
 BotGetAirGoal
 ==================
 */
-pub unsafe extern "C-unwind" fn BotGetAirGoal(bs: *mut bot_state_t, goal: *mut bot_goal_t) -> c_int {
+pub unsafe fn BotGetAirGoal(bs: *mut bot_state_t, goal: *mut bot_goal_t) -> c_int {
     let mut bsptrace: bsp_trace_t = core::mem::zeroed();
     let mut end: vec3_t = [0.0; 3];
     let mut mins: vec3_t = [-15.0, -15.0, -2.0];
@@ -1463,7 +1463,7 @@ pub unsafe fn AINode_Respawn(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 BotSelectActivateWeapon
 ==================
 */
-pub unsafe extern "C-unwind" fn BotSelectActivateWeapon(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotSelectActivateWeapon(bs: *mut bot_state_t) -> c_int {
     let inv = |i: c_int| (*bs).inventory[i as usize];
     //
     if inv(INVENTORY_MACHINEGUN) > 0 && inv(INVENTORY_BULLETS) > 0 {

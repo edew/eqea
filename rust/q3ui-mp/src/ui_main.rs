@@ -347,7 +347,7 @@ pub const ENTRY: ModuleEntry = ModuleEntry::Ui { set_imports: super::ui_syscalls
 // defines it too)
 const NUM_CROSSHAIRS: c_int = 10;
 
-pub unsafe extern "C-unwind" fn AssetCache() {
+pub unsafe fn AssetCache() {
     let mut n: c_int;
     //if (Assets.textFont == NULL) {
     //}
@@ -389,14 +389,14 @@ pub unsafe extern "C-unwind" fn AssetCache() {
     ui().uiInfo.newHighScoreSound = trap_S_RegisterSound(c"sound/feedback/voc_newhighscore.wav", false);
 }
 
-pub unsafe extern "C-unwind" fn _UI_DrawSides(mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
+pub unsafe fn _UI_DrawSides(mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
     UI_AdjustFrom640(&mut x, &mut y, &mut w, &mut h);
     size *= ui().uiInfo.uiDC.xscale;
     trap_R_DrawStretchPic(x, y, size, h, 0.0, 0.0, 0.0, 0.0, ui().uiInfo.uiDC.whiteShader);
     trap_R_DrawStretchPic(x + w - size, y, size, h, 0.0, 0.0, 0.0, 0.0, ui().uiInfo.uiDC.whiteShader);
 }
 
-pub unsafe extern "C-unwind" fn _UI_DrawTopBottom(mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
+pub unsafe fn _UI_DrawTopBottom(mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
     UI_AdjustFrom640(&mut x, &mut y, &mut w, &mut h);
     size *= ui().uiInfo.uiDC.yscale;
     trap_R_DrawStretchPic(x, y, w, size, 0.0, 0.0, 0.0, 0.0, ui().uiInfo.uiDC.whiteShader);
@@ -409,7 +409,7 @@ UI_DrawRect
 Coordinates are 640*480 virtual values
 =================
 */
-pub unsafe extern "C-unwind" fn _UI_DrawRect(x: f32, y: f32, width: f32, height: f32, size: f32, color: *const f32) {
+pub unsafe fn _UI_DrawRect(x: f32, y: f32, width: f32, height: f32, size: f32, color: *const f32) {
     trap_R_SetColor(v4(color));
 
     _UI_DrawTopBottom(x, y, width, height, size);
@@ -429,7 +429,7 @@ unsafe fn UI_GlyphFor(font: *mut fontInfo_t, c: c_char, noGlyph: *mut glyphInfo_
     addr_of_mut!((*font).glyphs[c as c_int as usize])
 }
 
-pub unsafe extern "C-unwind" fn Text_Width(text: *const c_char, scale: f32, limit: c_int) -> c_int {
+pub unsafe fn Text_Width(text: *const c_char, scale: f32, limit: c_int) -> c_int {
     let mut count: c_int;
     let mut len: c_int;
     let mut out: f32;
@@ -466,7 +466,7 @@ pub unsafe extern "C-unwind" fn Text_Width(text: *const c_char, scale: f32, limi
     c_ftoi(out * useScale)
 }
 
-pub unsafe extern "C-unwind" fn Text_Height(text: *const c_char, scale: f32, limit: c_int) -> c_int {
+pub unsafe fn Text_Height(text: *const c_char, scale: f32, limit: c_int) -> c_int {
     let mut len: c_int;
     let mut count: c_int;
     let mut max: f32;
@@ -505,7 +505,7 @@ pub unsafe extern "C-unwind" fn Text_Height(text: *const c_char, scale: f32, lim
     c_ftoi(max * useScale)
 }
 
-pub unsafe extern "C-unwind" fn Text_PaintChar(
+pub unsafe fn Text_PaintChar(
     mut x: f32,
     mut y: f32,
     width: f32,
@@ -525,7 +525,7 @@ pub unsafe extern "C-unwind" fn Text_PaintChar(
     trap_R_DrawStretchPic(x, y, w, h, s, t, s2, t2, hShader);
 }
 
-pub unsafe extern "C-unwind" fn Text_Paint(
+pub unsafe fn Text_Paint(
     mut x: f32,
     y: f32,
     scale: f32,
@@ -615,7 +615,7 @@ pub unsafe extern "C-unwind" fn Text_Paint(
     }
 }
 
-pub unsafe extern "C-unwind" fn Text_PaintWithCursor(
+pub unsafe fn Text_PaintWithCursor(
     mut x: f32,
     y: f32,
     scale: f32,
@@ -815,7 +815,7 @@ unsafe fn Text_Paint_Limit(
     }
 }
 
-pub unsafe extern "C-unwind" fn UI_ShowPostGame(newHigh: qboolean) {
+pub unsafe fn UI_ShowPostGame(newHigh: qboolean) {
     trap_Cvar_Set(c"cg_cameraOrbit", c"0");
     trap_Cvar_Set(c"cg_thirdPerson", c"0");
     trap_Cvar_Set(c"sv_killserver", c"1");
@@ -829,7 +829,7 @@ _UI_Refresh
 */
 
 const UI_FPS_FRAMES: c_int = 4;
-pub unsafe extern "C-unwind" fn _UI_Refresh(realtime: c_int) {
+pub unsafe fn _UI_Refresh(realtime: c_int) {
     //if ( !( trap_Key_GetCatcher() & KEYCATCH_UI ) ) {
     //	return;
     //}
@@ -890,11 +890,11 @@ pub unsafe extern "C-unwind" fn _UI_Refresh(realtime: c_int) {
 _UI_Shutdown
 =================
 */
-pub unsafe extern "C-unwind" fn _UI_Shutdown() {
+pub unsafe fn _UI_Shutdown() {
     trap_LAN_SaveCachedServers();
 }
 
-pub unsafe extern "C-unwind" fn GetMenuBuffer(filename: *const c_char) -> *mut c_char {
+pub unsafe fn GetMenuBuffer(filename: *const c_char) -> *mut c_char {
     let len: c_int;
     let mut f: fileHandle_t = 0;
 
@@ -921,7 +921,7 @@ pub unsafe extern "C-unwind" fn GetMenuBuffer(filename: *const c_char) -> *mut c
     ui().menuBuffer.as_mut_ptr()
 }
 
-pub unsafe extern "C-unwind" fn Asset_Parse(handle: c_int) -> qboolean {
+pub unsafe fn Asset_Parse(handle: c_int) -> qboolean {
     let mut token: pc_token_t = std::mem::zeroed();
     let mut tempStr: *const c_char = null();
 
@@ -1070,12 +1070,12 @@ pub unsafe extern "C-unwind" fn Asset_Parse(handle: c_int) -> qboolean {
     }
 }
 
-pub unsafe extern "C-unwind" fn UI_Report() {
+pub unsafe fn UI_Report() {
     String_Report();
     //Font_Report();
 }
 
-pub unsafe extern "C-unwind" fn UI_ParseMenu(menuFile: *const c_char) {
+pub unsafe fn UI_ParseMenu(menuFile: *const c_char) {
     let handle: c_int;
     let mut token: pc_token_t = std::mem::zeroed();
 
@@ -1122,7 +1122,7 @@ pub unsafe extern "C-unwind" fn UI_ParseMenu(menuFile: *const c_char) {
     trap_PC_FreeSource(handle);
 }
 
-pub unsafe extern "C-unwind" fn Load_Menu(handle: c_int) -> qboolean {
+pub unsafe fn Load_Menu(handle: c_int) -> qboolean {
     let mut token: pc_token_t = std::mem::zeroed();
 
     if trap_PC_ReadToken(handle, &mut token) == 0 {
@@ -1149,7 +1149,7 @@ pub unsafe extern "C-unwind" fn Load_Menu(handle: c_int) -> qboolean {
     }
 }
 
-pub unsafe extern "C-unwind" fn UI_LoadMenus(menuFile: *const c_char, reset: qboolean) {
+pub unsafe fn UI_LoadMenus(menuFile: *const c_char, reset: qboolean) {
     let mut token: pc_token_t = std::mem::zeroed();
     let mut handle: c_int;
     let start: c_int;
@@ -1200,7 +1200,7 @@ pub unsafe extern "C-unwind" fn UI_LoadMenus(menuFile: *const c_char, reset: qbo
     trap_PC_FreeSource(handle);
 }
 
-pub unsafe extern "C-unwind" fn UI_Load() {
+pub unsafe fn UI_Load() {
     // zeroed: the C leaves it uninitialised when no menu has the focus (see
     // the module doc)
     let mut lastName: [c_char; 1024] = [0; 1024];
@@ -2070,7 +2070,7 @@ unsafe fn UI_DrawOpponentName(rect: *mut rectDef_t, scale: f32, color: *mut vec_
     );
 }
 
-unsafe extern "C-unwind" fn UI_OwnerDrawWidth(ownerDraw: c_int, scale: f32) -> c_int {
+unsafe fn UI_OwnerDrawWidth(ownerDraw: c_int, scale: f32) -> c_int {
     let mut i: c_int;
     let h: c_int;
     let mut value: c_int;
@@ -2586,7 +2586,7 @@ unsafe fn UI_DrawGLInfo(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, tex
 // FIXME: table drive
 //
 #[allow(unused_variables)]
-unsafe extern "C-unwind" fn UI_OwnerDraw(
+unsafe fn UI_OwnerDraw(
     x: f32,
     y: f32,
     w: f32,
@@ -2758,7 +2758,7 @@ unsafe extern "C-unwind" fn UI_OwnerDraw(
     }
 }
 
-unsafe extern "C-unwind" fn UI_OwnerDrawVisible(mut flags: c_int) -> qboolean {
+unsafe fn UI_OwnerDrawVisible(mut flags: c_int) -> qboolean {
     let mut vis: qboolean = qtrue;
     let mut noneNum: c_int = 0;
     let mut noneGt: gameTypeInfo = std::mem::zeroed();
@@ -3318,7 +3318,7 @@ unsafe fn UI_SelectedPlayer_HandleKey(_flags: c_int, _special: *mut f32, key: c_
     qfalse
 }
 
-unsafe extern "C-unwind" fn UI_OwnerDrawHandleKey(
+unsafe fn UI_OwnerDrawHandleKey(
     ownerDraw: c_int,
     flags: c_int,
     special: *mut f32,
@@ -3388,7 +3388,7 @@ unsafe extern "C-unwind" fn UI_OwnerDrawHandleKey(
     qfalse
 }
 
-unsafe extern "C-unwind" fn UI_GetValue(_ownerDraw: c_int) -> f32 {
+unsafe fn UI_GetValue(_ownerDraw: c_int) -> f32 {
     0.0
 }
 
@@ -3422,7 +3422,7 @@ unsafe extern "C-unwind" fn UI_ServersQsortCompare(arg1: *const c_void, arg2: *c
 UI_ServersSort
 =================
 */
-pub unsafe extern "C-unwind" fn UI_ServersSort(column: c_int, force: qboolean) {
+pub unsafe fn UI_ServersSort(column: c_int, force: qboolean) {
     if force == 0 {
         if ui().uiInfo.serverStatus.sortKey == column {
             return;
@@ -3879,7 +3879,7 @@ macro_rules! ixb {
     };
 }
 
-unsafe extern "C-unwind" fn UI_RunMenuScript(args: *mut *mut c_char) {
+unsafe fn UI_RunMenuScript(args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     let mut name2: *const c_char = null();
     let mut buff = [0 as c_char; 1024];
@@ -4406,7 +4406,7 @@ unsafe extern "C-unwind" fn UI_RunMenuScript(args: *mut *mut c_char) {
 }
 
 #[allow(unused_variables, unused_assignments)]
-unsafe extern "C-unwind" fn UI_GetTeamColor(color: *mut vec4_t) {
+unsafe fn UI_GetTeamColor(color: *mut vec4_t) {
     // empty in the C: ui_shared's Script_SetTeamColor then copies its
     // uninitialised vec4_t (see the module doc); zeros here
     *color = [0.0; 4];
@@ -4452,7 +4452,7 @@ unsafe fn UI_MapCountByGameType(singlePlayer: qboolean) -> c_int {
     c
 }
 
-pub unsafe extern "C-unwind" fn UI_hasSkinForBase(base: *const c_char, team: *const c_char) -> qboolean {
+pub unsafe fn UI_hasSkinForBase(base: *const c_char, team: *const c_char) -> qboolean {
     let mut test = [0 as c_char; 1024];
 
     com_sprintf!(test.as_mut_ptr(), test.len() as c_int, c!("models/players/%s/%s/lower_default.skin"), base, team);
@@ -5231,7 +5231,7 @@ unsafe fn UI_BuildServerStatus(force: qboolean) {
 UI_FeederCount
 ==================
 */
-unsafe extern "C-unwind" fn UI_FeederCount(feederID: f32) -> c_int {
+unsafe fn UI_FeederCount(feederID: f32) -> c_int {
     if feederID == FEEDER_HEADS as f32 {
         return UI_HeadCountByTeam();
     } else if feederID == FEEDER_Q3HEADS as f32 {
@@ -5329,7 +5329,7 @@ unsafe fn UI_UpdatePendingPings() {
     ui().uiInfo.serverStatus.refreshtime = ui().uiInfo.uiDC.realTime.wrapping_add(1000);
 }
 
-unsafe extern "C-unwind" fn UI_FeederItemText(
+unsafe fn UI_FeederItemText(
     feederID: f32,
     index: c_int,
     column: c_int,
@@ -5476,7 +5476,7 @@ unsafe extern "C-unwind" fn UI_FeederItemText(
     c!("")
 }
 
-unsafe extern "C-unwind" fn UI_FeederItemImage(feederID: f32, mut index: c_int) -> qhandle_t {
+unsafe fn UI_FeederItemImage(feederID: f32, mut index: c_int) -> qhandle_t {
     if feederID == FEEDER_HEADS as f32 {
         let mut actual: c_int = 0;
         UI_SelectedHead(index, &mut actual);
@@ -5508,7 +5508,7 @@ unsafe extern "C-unwind" fn UI_FeederItemImage(feederID: f32, mut index: c_int) 
 }
 
 #[allow(unused_variables, unused_assignments)]
-unsafe extern "C-unwind" fn UI_FeederSelection(feederID: f32, mut index: c_int) {
+unsafe fn UI_FeederSelection(feederID: f32, mut index: c_int) {
     if feederID == FEEDER_HEADS as f32 {
         let mut actual: c_int = 0;
         UI_SelectedHead(index, &mut actual);
@@ -6020,7 +6020,7 @@ unsafe fn UI_ParseGameInfo(teamFile: *const c_char) {
     }
 }
 
-unsafe extern "C-unwind" fn UI_Pause(b: qboolean) {
+unsafe fn UI_Pause(b: qboolean) {
     if b != 0 {
         // pause the game and set the ui keycatcher
         trap_Cvar_Set(c"cl_paused", c"1");
@@ -6035,11 +6035,11 @@ unsafe extern "C-unwind" fn UI_Pause(b: qboolean) {
 
 // (UI_OwnerDraw_Width: #ifndef MISSIONPACK, not compiled)
 
-unsafe extern "C-unwind" fn UI_PlayCinematic(name: *const c_char, x: f32, y: f32, w: f32, h: f32) -> c_int {
+unsafe fn UI_PlayCinematic(name: *const c_char, x: f32, y: f32, w: f32, h: f32) -> c_int {
     trap_CIN_PlayCinematic(cstr_ptr(name), c_ftoi(x), c_ftoi(y), c_ftoi(w), c_ftoi(h), CIN_loop | CIN_silent)
 }
 
-unsafe extern "C-unwind" fn UI_StopCinematic(mut handle: c_int) {
+unsafe fn UI_StopCinematic(mut handle: c_int) {
     if handle >= 0 {
         trap_CIN_StopCinematic(handle);
     } else {
@@ -6066,12 +6066,12 @@ unsafe extern "C-unwind" fn UI_StopCinematic(mut handle: c_int) {
     }
 }
 
-unsafe extern "C-unwind" fn UI_DrawCinematic(handle: c_int, x: f32, y: f32, w: f32, h: f32) {
+unsafe fn UI_DrawCinematic(handle: c_int, x: f32, y: f32, w: f32, h: f32) {
     trap_CIN_SetExtents(handle, c_ftoi(x), c_ftoi(y), c_ftoi(w), c_ftoi(h));
     trap_CIN_DrawCinematic(handle);
 }
 
-unsafe extern "C-unwind" fn UI_RunCinematicFrame(handle: c_int) {
+unsafe fn UI_RunCinematicFrame(handle: c_int) {
     trap_CIN_RunCinematic(handle);
 }
 
@@ -6191,7 +6191,7 @@ UI_Init
 =================
 */
 #[allow(unused_variables, unused_assignments)]
-pub unsafe extern "C-unwind" fn _UI_Init(inGameLoad: qboolean) {
+pub unsafe fn _UI_Init(inGameLoad: qboolean) {
     let mut menuSet: *const c_char;
     let start: c_int;
 
@@ -6339,7 +6339,7 @@ pub unsafe extern "C-unwind" fn _UI_Init(inGameLoad: qboolean) {
 UI_KeyEvent
 =================
 */
-pub unsafe extern "C-unwind" fn _UI_KeyEvent(key: c_int, down: qboolean) {
+pub unsafe fn _UI_KeyEvent(key: c_int, down: qboolean) {
     if Menu_Count() > 0 {
         let menu: *mut menuDef_t = Menu_GetFocused();
         if !menu.is_null() {
@@ -6365,7 +6365,7 @@ pub unsafe extern "C-unwind" fn _UI_KeyEvent(key: c_int, down: qboolean) {
 UI_MouseEvent
 =================
 */
-pub unsafe extern "C-unwind" fn _UI_MouseEvent(dx: c_int, dy: c_int) {
+pub unsafe fn _UI_MouseEvent(dx: c_int, dy: c_int) {
     // update mouse screen position
     ui().uiInfo.uiDC.cursorx = ui().uiInfo.uiDC.cursorx.wrapping_add(dx);
     if ui().uiInfo.uiDC.cursorx < 0 {
@@ -6388,7 +6388,7 @@ pub unsafe extern "C-unwind" fn _UI_MouseEvent(dx: c_int, dy: c_int) {
     }
 }
 
-pub unsafe extern "C-unwind" fn UI_LoadNonIngame() {
+pub unsafe fn UI_LoadNonIngame() {
     let mut menuSet: *const c_char = UI_Cvar_VariableString(c!("ui_menuFiles"));
     if menuSet.is_null() || *menuSet == 0 {
         menuSet = c!("ui/menus.txt");
@@ -6397,7 +6397,7 @@ pub unsafe extern "C-unwind" fn UI_LoadNonIngame() {
     ui().uiInfo.inGameLoad = qfalse;
 }
 
-pub unsafe extern "C-unwind" fn _UI_SetActiveMenu(menu: uiMenuCommand_t) {
+pub unsafe fn _UI_SetActiveMenu(menu: uiMenuCommand_t) {
     let mut buf = [0 as c_char; 256];
 
     // this should be the ONLY way the menu system is brought up
@@ -6480,7 +6480,7 @@ pub unsafe extern "C-unwind" fn _UI_SetActiveMenu(menu: uiMenuCommand_t) {
     }
 }
 
-pub unsafe extern "C-unwind" fn _UI_IsFullscreen() -> qboolean {
+pub unsafe fn _UI_IsFullscreen() -> qboolean {
     Menus_AnyFullScreenVisible()
 }
 
@@ -6529,7 +6529,7 @@ unsafe fn UI_PrintTime(buf: *mut c_char, bufsize: c_int, mut time: c_int) {
 }
 
 #[allow(unused_variables, unused_assignments)]
-pub unsafe extern "C-unwind" fn Text_PaintCenter(
+pub unsafe fn Text_PaintCenter(
     x: f32,
     y: f32,
     scale: f32,
@@ -6541,7 +6541,7 @@ pub unsafe extern "C-unwind" fn Text_PaintCenter(
     Text_Paint(x - (len / 2) as f32, y, scale, color, text, 0.0, 0, ITEM_TEXTSTYLE_SHADOWEDMORE);
 }
 
-pub unsafe extern "C-unwind" fn Text_PaintCenter_AutoWrapped(
+pub unsafe fn Text_PaintCenter_AutoWrapped(
     x: f32,
     mut y: f32,
     xmax: f32,
@@ -6763,7 +6763,7 @@ This will also be overlaid on the cgame info screen during loading
 to prevent it from blinking away too rapidly on local or lan games.
 ========================
 */
-pub unsafe extern "C-unwind" fn UI_DrawConnectScreen(overlay: qboolean) {
+pub unsafe fn UI_DrawConnectScreen(overlay: qboolean) {
     let s: *const c_char;
     let mut cstate: uiClientState_t = std::mem::zeroed();
     let mut info = [0 as c_char; MAX_INFO_VALUE as usize];
@@ -7144,7 +7144,7 @@ static CVAR_TABLE: [(CvarField, &CStr, &CStr, c_int); 110] = [
 UI_RegisterCvars
 =================
 */
-pub unsafe extern "C-unwind" fn UI_RegisterCvars() {
+pub unsafe fn UI_RegisterCvars() {
     let cv = &mut ui().cv;
     for (field, name, default, flags) in &CVAR_TABLE {
         trap_Cvar_Register(Some(field(cv)), name, default, *flags);
@@ -7156,7 +7156,7 @@ pub unsafe extern "C-unwind" fn UI_RegisterCvars() {
 UI_UpdateCvars
 =================
 */
-pub unsafe extern "C-unwind" fn UI_UpdateCvars() {
+pub unsafe fn UI_UpdateCvars() {
     let cv = &mut ui().cv;
     for (field, ..) in &CVAR_TABLE {
         trap_Cvar_Update(field(cv));

@@ -2301,7 +2301,7 @@ DLL glue
 /// `void QDECL CL_RefPrintf( int print_level, const char *fmt, ...)` after
 /// its vsnprintf into a MAXPRINTMSG buffer: the renderer's ri.Printf, which
 /// formats into a buffer of that size at the call site (ri_printf!).
-pub unsafe extern "C-unwind" fn CL_RefPrint(print_level: c_int, msg: *const c_char) {
+pub unsafe fn CL_RefPrint(print_level: c_int, msg: *const c_char) {
     if print_level == PRINT_ALL as c_int {
         com_printf!(c!("%s"), msg);
     } else if print_level == PRINT_WARNING as c_int {
@@ -2394,17 +2394,17 @@ pub unsafe fn CL_StartHunkUsers() -> ComResult<()> {
 CL_RefMalloc
 ============
 */
-pub unsafe extern "C-unwind" fn CL_RefMalloc(size: c_int) -> *mut c_void {
+pub unsafe fn CL_RefMalloc(size: c_int) -> *mut c_void {
     Z_TagMalloc(size, TAG_RENDERER as c_int).or_raise()
 }
 
-pub unsafe extern "C-unwind" fn CL_ScaledMilliseconds() -> c_int {
+pub unsafe fn CL_ScaledMilliseconds() -> c_int {
     c_ftoi(Sys_Milliseconds() as f32 * com_timescale.get().value())
 }
 
 /// ri.Error: Com_Error, the message formatted by the renderer into a
 /// MAXPRINTMSG buffer (ri_error!), as Com_Error's vsnprintf did
-unsafe extern "C-unwind" fn CL_RefError(level: c_int, msg: *const c_char) {
+unsafe fn CL_RefError(level: c_int, msg: *const c_char) {
     com_error!(level, c!("%s"), msg)
 }
 
@@ -3464,7 +3464,7 @@ pub unsafe fn CL_ShowIP_f() -> ComResult<()> {
 bool CL_CDKeyValidate
 =================
 */
-pub unsafe extern "C-unwind" fn CL_CDKeyValidate(mut key: *const c_char, checksum: *const c_char) -> c_int {
+pub unsafe fn CL_CDKeyValidate(mut key: *const c_char, checksum: *const c_char) -> c_int {
     let mut chs = [0 as c_char; 3];
 
     let len = strlen(key) as c_int;

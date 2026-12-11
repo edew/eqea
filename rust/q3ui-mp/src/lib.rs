@@ -7,7 +7,7 @@
 //!   one module named after it with `_h` (ui_local.h is `ui_local_h`). Each
 //!   module starts with `use super::*;`: this file re-exports every module
 //!   inside the crate, so the C's global names resolve as they do in C.
-//! - A C function with external linkage is `pub unsafe extern "C-unwind" fn` with
+//! - A C function with external linkage is `pub unsafe fn` with
 //!   the C's name and signature (nothing `#[no_mangle]`: the engine calls
 //!   dllEntry and vmMain by path, so rustc's dead-code lint sees the
 //!   rest); a `static` C function is a private `unsafe fn`. The C's
