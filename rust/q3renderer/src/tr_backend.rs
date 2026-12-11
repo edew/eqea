@@ -18,6 +18,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
 use crate::tr_cmds::R_SyncRenderThread;
+use crate::tr_image::{bind_texture, bound_texture, tex_image, tex_wrap};
 use crate::tr_init::{
     glConfig, glState, r_clear, r_fastsky, r_finish, r_measureOverdraw, r_nobind, r_shadows, r_showImages, r_speeds,
     RB_TakeScreenshotCmd,
@@ -59,7 +60,7 @@ pub(crate) unsafe fn GL_Bind(r: &Renderer, image: *mut image_t) {
             (*image).frameUsed = r.tr.frameCount;
         }
         glState.currenttextures[glState.currenttmu as usize] = texnum;
-        qgl().BindTexture(GL_TEXTURE_2D, texnum as GLuint);
+        bind_texture(texnum as GLuint);
     }
 }
 
@@ -568,26 +569,18 @@ unsafe fn upload_scratch(r: &Renderer, cols: c_int, rows: c_int, data: *const by
         (*img).width = cols;
         (*img).uploadHeight = rows;
         (*img).height = rows;
-        qgl().TexImage2D(
-            GL_TEXTURE_2D,
-            0,
-            GL_RGB8 as GLint,
-            cols,
-            rows,
-            0,
-            GL_RGBA,
-            GL_UNSIGNED_BYTE,
-            data as *const c_void,
-        );
-        qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR as f32);
-        qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR as f32);
-        qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP as f32);
-        qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP as f32);
+        tex_image(0, GL_RGB8 as c_int, cols, rows, data as *const c_void);
+        let t = bound_texture();
+        q3vk::tex_filter(t, q3vk::vk::Filter::LINEAR, None, q3vk::vk::Filter::LINEAR);
+        tex_wrap(GL_CLAMP as c_int);
     } else {
         if dirty != 0 {
             // otherwise, just subimage upload it so that drivers can tell we are going to be changing
             // it and don't try and do a texture compression
-            qgl().TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, cols, rows, GL_RGBA, GL_UNSIGNED_BYTE, data as *const c_void);
+            if cols > 0 && rows > 0 {
+                let rgba = std::slice::from_raw_parts(data, (cols * rows * 4) as usize);
+                q3vk::tex_sub_image(bound_texture(), 0, 0, cols as u32, rows as u32, rgba);
+            }
         }
     }
 }

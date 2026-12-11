@@ -1648,11 +1648,7 @@ unsafe fn R_LoadFogs(r: &mut Renderer, l: *mut lump_t, brushesLump: *mut lump_t,
         } else {
             (*out).hasSurface = qtrue;
             planeNum = side_plane(firstSide.wrapping_add(sideNum));
-            VectorSubtract(
-                addr_of_mut!(vec3_origin),
-                &(*planes.offset(planeNum as isize)).normal,
-                &mut (*out).surface,
-            );
+            VectorSubtract(addr_of_mut!(vec3_origin), &(*planes.offset(planeNum as isize)).normal, &mut (*out).surface);
             (*out).surface[3] = -plane_dist(planeNum);
         }
 

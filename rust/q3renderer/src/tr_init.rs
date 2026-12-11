@@ -74,8 +74,7 @@ impl InitState {
 
 #[no_mangle]
 pub static mut glConfig: glconfig_t = unsafe { zeroed() };
-#[no_mangle]
-pub static mut glState: glstate_t = unsafe { zeroed() };
+pub static mut glState: glstate_t = glstate_t::new();
 
 pub(crate) static r_railWidth: CvarCell = CvarCell::new();
 pub(crate) static r_railCoreWidth: CvarCell = CvarCell::new();
@@ -229,16 +228,13 @@ unsafe fn InitOpenGL(r: &mut Renderer) {
     //
 
     if glConfig.vidWidth == 0 {
-        let mut temp: GLint = 0;
-
         GLimp_Init();
 
         strcpy(renderer_buffer.as_mut_ptr(), glConfig.renderer_string.as_ptr());
         Q_strlwr(renderer_buffer.as_mut_ptr());
 
         // OpenGL driver constants
-        qgl().GetIntegerv(GL_MAX_TEXTURE_SIZE as GLenum, &mut temp);
-        glConfig.maxTextureSize = temp;
+        glConfig.maxTextureSize = q3vk::max_texture_size().min(i32::MAX as u32) as GLint;
 
         // stubbed or broken drivers may have reported 0...
         if glConfig.maxTextureSize <= 0 {
@@ -1143,6 +1139,9 @@ pub(crate) unsafe fn RE_Shutdown(r: &mut Renderer, destroyWindow: qboolean) {
     // shut down platform specific OpenGL stuff
     if destroyWindow != 0 {
         GLimp_Shutdown();
+        // a new window starts with GL's defaults (GLimp_Shutdown cleared
+        // this in the C)
+        glState = glstate_t::new();
     }
 
     r.tr.registered = qfalse;

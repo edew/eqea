@@ -44,14 +44,13 @@ macro_rules! ri_error {
 pub mod sys {
     //! The engine's C structs and constants: q3types' (generated once from
     //! id's headers by bindgen, maintained by hand since), and the GL enums the
-    //! window code passes to glGetString/glGetIntegerv (gl.h's values).
+    //! window code passes to glGetString (gl.h's values).
     pub use q3types::*;
 
     pub const GL_VENDOR: u32 = 0x1F00;
     pub const GL_RENDERER: u32 = 0x1F01;
     pub const GL_VERSION: u32 = 0x1F02;
     pub const GL_EXTENSIONS: u32 = 0x1F03;
-    pub const GL_MAX_ACTIVE_TEXTURES_ARB: u32 = 0x84E2;
 }
 
 pub(crate) mod engine;

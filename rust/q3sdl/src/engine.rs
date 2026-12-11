@@ -45,7 +45,6 @@ unsafe extern "C-unwind" {
 extern "C-unwind" {
     // the renderer (tr_init.c)
     pub static mut glConfig: glconfig_t;
-    pub static mut glState: glstate_t;
     pub static mut ri: refimport_t;
     pub fn R_GetModeInfo(width: *mut c_int, height: *mut c_int, windowAspect: *mut f32, mode: c_int) -> c_int;
 

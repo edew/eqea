@@ -11,7 +11,7 @@ use std::ffi::{c_void, CString};
 
 use ash::vk as ffi;
 
-use crate::vk::{
+use crate::device::{
     blend_factors, DrawState, Level, PipeKey, Push, ReadKind, StencilKey, Texture, Vertex, Vk, FLAG_CLAMP0_S,
     FLAG_CLIP, FLAG_ZHALF,
 };
@@ -81,30 +81,10 @@ pub mod consts {
     pub const GL_DECAL: u32 = 0x2101;
     pub const GL_ADD: u32 = 0x0104;
 
-    pub const GL_TEXTURE_MAG_FILTER: u32 = 0x2800;
-    pub const GL_TEXTURE_MIN_FILTER: u32 = 0x2801;
-    pub const GL_TEXTURE_WRAP_S: u32 = 0x2802;
-    pub const GL_TEXTURE_WRAP_T: u32 = 0x2803;
-    pub const GL_TEXTURE_BORDER_COLOR: u32 = 0x1004;
-    pub const GL_NEAREST: u32 = 0x2600;
-    pub const GL_LINEAR: u32 = 0x2601;
-    pub const GL_NEAREST_MIPMAP_NEAREST: u32 = 0x2700;
-    pub const GL_LINEAR_MIPMAP_NEAREST: u32 = 0x2701;
-    pub const GL_NEAREST_MIPMAP_LINEAR: u32 = 0x2702;
-    pub const GL_LINEAR_MIPMAP_LINEAR: u32 = 0x2703;
-    pub const GL_CLAMP: u32 = 0x2900;
-    pub const GL_CLAMP_TO_EDGE: u32 = 0x812F;
-
     pub const GL_STENCIL_INDEX: u32 = 0x1901;
     pub const GL_DEPTH_COMPONENT: u32 = 0x1902;
-    pub const GL_ALPHA: u32 = 0x1906;
     pub const GL_RGB: u32 = 0x1907;
     pub const GL_RGBA: u32 = 0x1908;
-    pub const GL_LUMINANCE: u32 = 0x1909;
-    pub const GL_RGB4: u32 = 0x804F;
-    pub const GL_RGB5: u32 = 0x8050;
-    pub const GL_RGB8: u32 = 0x8051;
-    pub const GL_RGB4_S3TC: u32 = 0x83A1;
     pub const GL_UNSIGNED_BYTE: u32 = 0x1401;
     pub const GL_UNSIGNED_SHORT: u32 = 0x1403;
     pub const GL_FLOAT: u32 = 0x1406;
@@ -118,8 +98,6 @@ pub mod consts {
     pub const GL_VERSION: u32 = 0x1F02;
     pub const GL_EXTENSIONS: u32 = 0x1F03;
 
-    pub const GL_MAX_TEXTURE_SIZE: u32 = 0x0D33;
-    pub const GL_MAX_TEXTURE_UNITS_ARB: u32 = 0x84E2;
     pub const GL_TEXTURE0_ARB: u32 = 0x84C0;
 
     pub const GL_NO_ERROR: u32 = 0;
@@ -842,125 +820,7 @@ impl Gl {
             }
         }
     }
-
-    unsafe fn tex_image(
-        &mut self,
-        level: i32,
-        internal: i32,
-        w: i32,
-        h: i32,
-        format: u32,
-        ty: u32,
-        pixels: *const c_void,
-    ) {
-        if w <= 0 || h <= 0 || level < 0 {
-            return;
-        }
-        if ty != GL_UNSIGNED_BYTE {
-            self.set_error(GL_INVALID_ENUM);
-            return;
-        }
-        let Some(rgba) = to_rgba(w as usize, h as usize, format, pixels) else {
-            self.set_error(GL_INVALID_ENUM);
-            return;
-        };
-        let has_alpha =
-            !matches!(internal as u32, 3 | GL_RGB | GL_RGB4 | GL_RGB5 | GL_RGB8 | GL_RGB4_S3TC | GL_LUMINANCE);
-        let name = self.units[self.active_unit].bound;
-        let t = self.textures.entry(name).or_insert_with(Texture::new);
-        if level == 0 {
-            t.has_alpha = has_alpha;
-        }
-        t.set_level(level as usize, Level { width: w as u32, height: h as u32, rgba });
-    }
-
-    unsafe fn tex_sub_image(
-        &mut self,
-        level: i32,
-        x: i32,
-        y: i32,
-        w: i32,
-        h: i32,
-        format: u32,
-        ty: u32,
-        pixels: *const c_void,
-    ) {
-        if w <= 0 || h <= 0 || level != 0 || ty != GL_UNSIGNED_BYTE {
-            return;
-        }
-        let Some(rgba) = to_rgba(w as usize, h as usize, format, pixels) else {
-            return;
-        };
-        let name = self.units[self.active_unit].bound;
-        if let Some(t) = self.textures.get_mut(&name) {
-            t.sub_image(x, y, Level { width: w as u32, height: h as u32, rgba });
-        }
-    }
-
-    fn tex_parameter(&mut self, pname: u32, value: u32) {
-        let name = self.units[self.active_unit].bound;
-        let t = self.textures.entry(name).or_insert_with(Texture::new);
-        let s = &mut t.sampler;
-        let wrap = |v: u32| match v {
-            GL_CLAMP => (ffi::SamplerAddressMode::CLAMP_TO_BORDER, true),
-            GL_CLAMP_TO_EDGE => (ffi::SamplerAddressMode::CLAMP_TO_EDGE, false),
-            _ => (ffi::SamplerAddressMode::REPEAT, false),
-        };
-        match pname {
-            GL_TEXTURE_MAG_FILTER => {
-                s.mag = if value == GL_NEAREST { ffi::Filter::NEAREST } else { ffi::Filter::LINEAR };
-            }
-            GL_TEXTURE_MIN_FILTER => {
-                let (min, mip) = match value {
-                    GL_NEAREST => (ffi::Filter::NEAREST, None),
-                    GL_LINEAR => (ffi::Filter::LINEAR, None),
-                    GL_NEAREST_MIPMAP_NEAREST => (ffi::Filter::NEAREST, Some(ffi::SamplerMipmapMode::NEAREST)),
-                    GL_LINEAR_MIPMAP_NEAREST => (ffi::Filter::LINEAR, Some(ffi::SamplerMipmapMode::NEAREST)),
-                    GL_NEAREST_MIPMAP_LINEAR => (ffi::Filter::NEAREST, Some(ffi::SamplerMipmapMode::LINEAR)),
-                    GL_LINEAR_MIPMAP_LINEAR => (ffi::Filter::LINEAR, Some(ffi::SamplerMipmapMode::LINEAR)),
-                    _ => return,
-                };
-                s.min = min;
-                s.mip = mip;
-            }
-            GL_TEXTURE_WRAP_S => (s.wrap_s, t.clamp_s) = wrap(value),
-            GL_TEXTURE_WRAP_T => (s.wrap_t, t.clamp_t) = wrap(value),
-            _ => {}
-        }
-    }
 }
-
-/// Pixels as given to glTexImage2D, unpacked (alignment 4) to RGBA8.
-unsafe fn to_rgba(w: usize, h: usize, format: u32, pixels: *const c_void) -> Option<Vec<u8>> {
-    let comps = match format {
-        GL_RGBA => 4,
-        GL_RGB => 3,
-        GL_LUMINANCE | GL_ALPHA => 1,
-        _ => return None,
-    };
-    if pixels.is_null() {
-        return Some(vec![0; w * h * 4]);
-    }
-    let src = pixels as *const u8;
-    if comps == 4 {
-        return Some(std::slice::from_raw_parts(src, w * h * 4).to_vec());
-    }
-    let stride = (w * comps + 3) & !3;
-    let mut out = Vec::with_capacity(w * h * 4);
-    for row in 0..h {
-        let r = std::slice::from_raw_parts(src.add(row * stride), w * comps);
-        for p in r.chunks_exact(comps) {
-            match format {
-                GL_RGB => out.extend_from_slice(&[p[0], p[1], p[2], 255]),
-                GL_LUMINANCE => out.extend_from_slice(&[p[0], p[0], p[0], 255]),
-                _ => out.extend_from_slice(&[0, 0, 0, p[0]]),
-            }
-        }
-    }
-    Some(out)
-}
-
-// ---- the GL entry points, as q3vk::Gl ----------------------------------------
 
 macro_rules! with_gl {
     ($g:ident => $body:expr) => {
@@ -971,6 +831,97 @@ macro_rules! with_gl {
         }
     };
 }
+
+// ---- textures, by name -------------------------------------------------------
+
+/// The texture named `name`, made if there is none.
+fn texture(g: &mut Gl, name: u32) -> &mut Texture {
+    g.textures.entry(name).or_insert_with(Texture::new)
+}
+
+/// glTexImage2D of an RGBA8 level (`rgba` holds width * height * 4 bytes).
+/// Level 0 also says whether the texture's alpha is used: without it,
+/// sampling reads alpha as 1, as GL does for an RGB internal format.
+pub fn tex_image(name: u32, level: u32, width: u32, height: u32, rgba: &[u8], has_alpha: bool) {
+    with_gl!(g => {
+        if width == 0 || height == 0 {
+            return;
+        }
+        let t = texture(g, name);
+        if level == 0 {
+            t.has_alpha = has_alpha;
+        }
+        t.set_level(level as usize, Level { width, height, rgba: rgba[..(width * height * 4) as usize].to_vec() });
+    });
+}
+
+/// glTexSubImage2D of level 0, from RGBA8.
+pub fn tex_sub_image(name: u32, x: i32, y: i32, width: u32, height: u32, rgba: &[u8]) {
+    with_gl!(g => {
+        if width == 0 || height == 0 {
+            return;
+        }
+        if let Some(t) = g.textures.get_mut(&name) {
+            t.sub_image(x, y, Level { width, height, rgba: rgba[..(width * height * 4) as usize].to_vec() });
+        }
+    });
+}
+
+/// GL_TEXTURE_MIN_FILTER (min, and mip: None without mipmapping) and
+/// GL_TEXTURE_MAG_FILTER.
+pub fn tex_filter(name: u32, min: ffi::Filter, mip: Option<ffi::SamplerMipmapMode>, mag: ffi::Filter) {
+    with_gl!(g => {
+        let s = &mut texture(g, name).sampler;
+        (s.min, s.mip, s.mag) = (min, mip, mag);
+    });
+}
+
+/// How a texture's coordinates wrap, in s and t alike.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Wrap {
+    Repeat,
+    /// GL_CLAMP: the shader clamps the coordinate to 0..1 and the sampler
+    /// blends with the border colour, as GL 1.x does
+    Clamp,
+}
+
+pub fn tex_wrap(name: u32, wrap: Wrap) {
+    with_gl!(g => {
+        let t = texture(g, name);
+        let (mode, clamp) = match wrap {
+            Wrap::Clamp => (ffi::SamplerAddressMode::CLAMP_TO_BORDER, true),
+            Wrap::Repeat => (ffi::SamplerAddressMode::REPEAT, false),
+        };
+        (t.sampler.wrap_s, t.sampler.wrap_t, t.clamp_s, t.clamp_t) = (mode, mode, clamp, clamp);
+    });
+}
+
+/// GL_TEXTURE_BORDER_COLOR: Vulkan has fixed border colours, opaque white
+/// or transparent black.
+pub fn tex_border_white(name: u32, white: bool) {
+    with_gl!(g => texture(g, name).sampler.border_white = white);
+}
+
+/// glDeleteTextures of one texture: a unit it is bound to has none bound.
+pub fn delete_texture(name: u32) {
+    with_gl!(g => {
+        if let Some(t) = g.textures.remove(&name) {
+            g.vk.delete_texture(t);
+        }
+        for u in g.units.iter_mut() {
+            if u.bound == name {
+                u.bound = 0;
+            }
+        }
+    });
+}
+
+/// GL_MAX_TEXTURE_SIZE; 0 before qvk_init
+pub fn max_texture_size() -> u32 {
+    unsafe { gl().map_or(0, |g| g.vk.max_texture_size()) }
+}
+
+// ---- the GL entry points, as q3vk::Gl ----------------------------------------
 
 #[allow(unused_unsafe)]
 impl crate::Gl for crate::Vulkan {
@@ -1037,21 +988,6 @@ impl crate::Gl for crate::Vulkan {
     fn CullFace(&self, mode: u32) {
         with_gl!(g => g.cull_face = mode);
     }
-    unsafe fn DeleteTextures(&self, n: i32, names: *const u32) {
-        with_gl!(g => if !names.is_null() {
-            for i in 0..n.max(0) as usize {
-                let name = *names.add(i);
-                if let Some(t) = g.textures.remove(&name) {
-                    g.vk.delete_texture(t);
-                }
-                for u in g.units.iter_mut() {
-                    if u.bound == name {
-                        u.bound = 0;
-                    }
-                }
-            }
-        });
-    }
     fn DepthFunc(&self, func: u32) {
         with_gl!(g => g.depth_func = func);
     }
@@ -1090,18 +1026,6 @@ impl crate::Gl for crate::Vulkan {
                 None => GL_NO_ERROR,
             }
         }
-    }
-    unsafe fn GetIntegerv(&self, pname: u32, out: *mut i32) {
-        with_gl!(g => if !out.is_null() {
-            *out = match pname {
-                GL_MAX_TEXTURE_SIZE => g.vk.max_texture_size().min(i32::MAX as u32) as i32,
-                GL_MAX_TEXTURE_UNITS_ARB => 2,
-                _ => {
-                    g.set_error(GL_INVALID_ENUM);
-                    0
-                }
-            };
-        });
     }
     fn LineWidth(&self, w: f32) {
         with_gl!(g => g.line_width = w.max(1.0));
@@ -1188,49 +1112,6 @@ impl crate::Gl for crate::Vulkan {
             let u = g.active_unit;
             g.units[u].env = value as u32;
         });
-    }
-    unsafe fn TexImage2D(
-        &self,
-        _target: u32,
-        level: i32,
-        internal: i32,
-        w: i32,
-        h: i32,
-        _border: i32,
-        format: u32,
-        ty: u32,
-        pixels: *const c_void,
-    ) {
-        with_gl!(g => g.tex_image(level, internal, w, h, format, ty, pixels));
-    }
-    fn TexParameterf(&self, _target: u32, pname: u32, value: f32) {
-        with_gl!(g => g.tex_parameter(pname, value as u32));
-    }
-    unsafe fn TexParameterfv(&self, _target: u32, pname: u32, v: *const f32) {
-        with_gl!(g => if !v.is_null() {
-            if pname == GL_TEXTURE_BORDER_COLOR {
-                let name = g.units[g.active_unit].bound;
-                let t = g.textures.entry(name).or_insert_with(Texture::new);
-                // Vulkan has fixed border colours: white or transparent black
-                t.sampler.border_white = (0..4).all(|i| *v.add(i) >= 0.5);
-            } else {
-                g.tex_parameter(pname, *v as u32);
-            }
-        });
-    }
-    unsafe fn TexSubImage2D(
-        &self,
-        _target: u32,
-        level: i32,
-        x: i32,
-        y: i32,
-        w: i32,
-        h: i32,
-        format: u32,
-        ty: u32,
-        pixels: *const c_void,
-    ) {
-        with_gl!(g => g.tex_sub_image(level, x, y, w, h, format, ty, pixels));
     }
     fn Translatef(&self, x: f32, y: f32, z: f32) {
         with_gl!(g => {

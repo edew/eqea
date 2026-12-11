@@ -1,7 +1,7 @@
 //! The renderer's C types and constants.
 //!
 //! Those id's headers share with the rest of the engine (q_shared.h,
-//! qfiles.h, tr_types.h, tr_public.h, surfaceflags.h, glstate_t) come from
+//! qfiles.h, tr_types.h, tr_public.h, surfaceflags.h) come from
 //! q3types, the one copy of every type that crosses a crate boundary. What is defined
 //! here is the renderer's own: tr_local.h's types and constants, qgl.h's GL
 //! names, and the types some renderer .c files define for themselves.
@@ -12,24 +12,24 @@
 
 pub use q3types::{
     byte, cplane_t, cvar_t, dbrush_t, dbrushside_t, dfog_t, dheader_t, dleaf_t, dmodel_t, dnode_t, dplane_t,
-    drawVert_t, dshader_t, dsurface_t, fontInfo_t, glconfig_t, glstate_t, h_low, lump_t, mapSurfaceType_t,
-    markFragment_t, md3Frame_t, md3Header_t, md3Shader_t, md3St_t, md3Surface_t, md3Tag_t, md3Triangle_t,
-    md3XyzNormal_t, orientation_t, polyVert_t, qboolean, qfalse, qhandle_t, qtrue, refEntity_t, refdef_t, refexport_t,
-    refimport_t, stereoFrame_t, vec2_t, vec3_t, vec4_t, vec_t, CIN_loop, CIN_shader, CIN_silent, BSP_VERSION,
-    CONTENTS_AREAPORTAL, CONTENTS_CLUSTERPORTAL, CONTENTS_DETAIL, CONTENTS_DONOTENTER, CONTENTS_FOG, CONTENTS_LAVA,
-    CONTENTS_MONSTERCLIP, CONTENTS_NODROP, CONTENTS_ORIGIN, CONTENTS_PLAYERCLIP, CONTENTS_SLIME, CONTENTS_SOLID,
-    CONTENTS_STRUCTURAL, CONTENTS_TRANSLUCENT, CONTENTS_WATER, CVAR_ARCHIVE, CVAR_CHEAT, CVAR_LATCH, CVAR_TEMP,
-    ENTITYNUM_WORLD, GLYPH_END, GLYPH_START, LUMP_BRUSHES, LUMP_BRUSHSIDES, LUMP_DRAWINDEXES, LUMP_DRAWVERTS,
-    LUMP_ENTITIES, LUMP_FOGS, LUMP_LEAFS, LUMP_LEAFSURFACES, LUMP_LIGHTGRID, LUMP_LIGHTMAPS, LUMP_MODELS, LUMP_NODES,
-    LUMP_PLANES, LUMP_SHADERS, LUMP_SURFACES, LUMP_VISIBILITY, MAX_DLIGHTS, MAX_MAP_AREA_BYTES, MAX_OSPATH, MAX_QPATH,
-    MAX_TOKEN_CHARS, MD3_MAX_LODS, MD3_MAX_SURFACES, MD3_VERSION, MD3_XYZ_SCALE, MST_FLARE, MST_PATCH, MST_PLANAR,
-    MST_TRIANGLE_SOUP, PATH_SEP, PLANE_NON_AXIAL, PLANE_X, PLANE_Y, PLANE_Z, RDF_HYPERSPACE, RDF_NOWORLDMODEL,
-    REF_API_VERSION, RF_DEPTHHACK, RF_FIRST_PERSON, RF_LIGHTING_ORIGIN, RF_NOSHADOW, RF_SHADOW_PLANE, RF_THIRD_PERSON,
-    RF_WRAP_FRAMES, RT_BEAM, RT_LIGHTNING, RT_MAX_REF_ENTITY_TYPE, RT_MODEL, RT_PORTALSURFACE, RT_RAIL_CORE,
-    RT_RAIL_RINGS, RT_SPRITE, SHADER_MAX_INDEXES, SHADER_MAX_VERTEXES, SIDE_BACK, SIDE_FRONT, SIDE_ON, STEREO_CENTER,
-    STEREO_LEFT, STEREO_RIGHT, SURF_ALPHASHADOW, SURF_DUST, SURF_FLESH, SURF_HINT, SURF_LADDER, SURF_LIGHTFILTER,
-    SURF_METALSTEPS, SURF_NODAMAGE, SURF_NODLIGHT, SURF_NODRAW, SURF_NOIMPACT, SURF_NOLIGHTMAP, SURF_NOMARKS,
-    SURF_NONSOLID, SURF_NOSTEPS, SURF_POINTLIGHT, SURF_SKY, SURF_SLICK, TC_NONE, TC_S3TC,
+    drawVert_t, dshader_t, dsurface_t, fontInfo_t, glconfig_t, h_low, lump_t, mapSurfaceType_t, markFragment_t,
+    md3Frame_t, md3Header_t, md3Shader_t, md3St_t, md3Surface_t, md3Tag_t, md3Triangle_t, md3XyzNormal_t,
+    orientation_t, polyVert_t, qboolean, qfalse, qhandle_t, qtrue, refEntity_t, refdef_t, refexport_t, refimport_t,
+    stereoFrame_t, vec2_t, vec3_t, vec4_t, vec_t, CIN_loop, CIN_shader, CIN_silent, BSP_VERSION, CONTENTS_AREAPORTAL,
+    CONTENTS_CLUSTERPORTAL, CONTENTS_DETAIL, CONTENTS_DONOTENTER, CONTENTS_FOG, CONTENTS_LAVA, CONTENTS_MONSTERCLIP,
+    CONTENTS_NODROP, CONTENTS_ORIGIN, CONTENTS_PLAYERCLIP, CONTENTS_SLIME, CONTENTS_SOLID, CONTENTS_STRUCTURAL,
+    CONTENTS_TRANSLUCENT, CONTENTS_WATER, CVAR_ARCHIVE, CVAR_CHEAT, CVAR_LATCH, CVAR_TEMP, ENTITYNUM_WORLD, GLYPH_END,
+    GLYPH_START, LUMP_BRUSHES, LUMP_BRUSHSIDES, LUMP_DRAWINDEXES, LUMP_DRAWVERTS, LUMP_ENTITIES, LUMP_FOGS, LUMP_LEAFS,
+    LUMP_LEAFSURFACES, LUMP_LIGHTGRID, LUMP_LIGHTMAPS, LUMP_MODELS, LUMP_NODES, LUMP_PLANES, LUMP_SHADERS,
+    LUMP_SURFACES, LUMP_VISIBILITY, MAX_DLIGHTS, MAX_MAP_AREA_BYTES, MAX_OSPATH, MAX_QPATH, MAX_TOKEN_CHARS,
+    MD3_MAX_LODS, MD3_MAX_SURFACES, MD3_VERSION, MD3_XYZ_SCALE, MST_FLARE, MST_PATCH, MST_PLANAR, MST_TRIANGLE_SOUP,
+    PATH_SEP, PLANE_NON_AXIAL, PLANE_X, PLANE_Y, PLANE_Z, RDF_HYPERSPACE, RDF_NOWORLDMODEL, REF_API_VERSION,
+    RF_DEPTHHACK, RF_FIRST_PERSON, RF_LIGHTING_ORIGIN, RF_NOSHADOW, RF_SHADOW_PLANE, RF_THIRD_PERSON, RF_WRAP_FRAMES,
+    RT_BEAM, RT_LIGHTNING, RT_MAX_REF_ENTITY_TYPE, RT_MODEL, RT_PORTALSURFACE, RT_RAIL_CORE, RT_RAIL_RINGS, RT_SPRITE,
+    SHADER_MAX_INDEXES, SHADER_MAX_VERTEXES, SIDE_BACK, SIDE_FRONT, SIDE_ON, STEREO_CENTER, STEREO_LEFT, STEREO_RIGHT,
+    SURF_ALPHASHADOW, SURF_DUST, SURF_FLESH, SURF_HINT, SURF_LADDER, SURF_LIGHTFILTER, SURF_METALSTEPS, SURF_NODAMAGE,
+    SURF_NODLIGHT, SURF_NODRAW, SURF_NOIMPACT, SURF_NOLIGHTMAP, SURF_NOMARKS, SURF_NONSOLID, SURF_NOSTEPS,
+    SURF_POINTLIGHT, SURF_SKY, SURF_SLICK, TC_NONE, TC_S3TC,
 };
 
 pub const GL_FALSE: u32 = 0;
@@ -193,6 +193,37 @@ pub const GLS_DEFAULT: u32 = 256;
 pub const MAX_RENDER_COMMANDS: i32 = 262144;
 pub const MAX_POLYS: i32 = 600;
 pub const MAX_POLYVERTS: i32 = 3000;
+/// tr_local.h's glstate_t: what the back end last set, so it sets only
+/// what changes; and `bound`, the texture bound on each unit as the draws
+/// see it. GL_Bind binds only when `currenttextures` says the image is not
+/// bound, and R_CreateImage and R_DeleteTextures bind texture 0 behind its
+/// back, as in the C.
+#[derive(Clone, Copy)]
+pub struct glstate_t {
+    pub currenttextures: [::std::ffi::c_int; 2],
+    pub currenttmu: ::std::ffi::c_int,
+    pub finishCalled: qboolean,
+    pub texEnv: [::std::ffi::c_int; 2],
+    pub faceCulling: ::std::ffi::c_int,
+    pub glStateBits: ::std::ffi::c_ulong,
+    pub bound: [GLuint; 2],
+}
+
+impl glstate_t {
+    /// GL's state when the window is made
+    pub const fn new() -> Self {
+        glstate_t {
+            currenttextures: [0; 2],
+            currenttmu: 0,
+            finishCalled: 0,
+            texEnv: [0; 2],
+            faceCulling: 0,
+            glStateBits: 0,
+            bound: [0; 2],
+        }
+    }
+}
+
 pub type GLenum = ::std::ffi::c_uint;
 pub type GLboolean = ::std::ffi::c_uchar;
 pub type GLbitfield = ::std::ffi::c_uint;

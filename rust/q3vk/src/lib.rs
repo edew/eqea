@@ -17,8 +17,8 @@
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
 
+mod device;
 mod gl;
-mod vk;
 
 /// What the window system gives the backend. Mirrors qvk_init_t in qvk.h.
 #[repr(C)]
@@ -65,7 +65,7 @@ pub(crate) fn count_validation_error() {
 pub unsafe fn qvk_init(init: *const Init) -> c_int {
     let init = &*init;
     PRINT.store(init.print as *mut c_void, Ordering::Relaxed);
-    match vk::Vk::new(init) {
+    match device::Vk::new(init) {
         Ok(v) => {
             gl::install(v);
             1
@@ -129,7 +129,6 @@ macro_rules! gl_functions {
             [] ColorMask(red: u8, green: u8, blue: u8, alpha: u8);
             [unsafe] ColorPointer(size: i32, type_: u32, stride: i32, pointer: *const ::std::ffi::c_void);
             [] CullFace(mode: u32);
-            [unsafe] DeleteTextures(n: i32, textures: *const u32);
             [] DepthFunc(func: u32);
             [] DepthMask(flag: u8);
             [] DepthRange(zNear: f64, zFar: f64);
@@ -142,7 +141,6 @@ macro_rules! gl_functions {
             [] End();
             [] Finish();
             [] GetError() -> u32;
-            [unsafe] GetIntegerv(pname: u32, params: *mut i32);
             [] LineWidth(width: f32);
             [] LoadIdentity();
             [unsafe] LoadMatrixf(m: *const f32);
@@ -162,10 +160,6 @@ macro_rules! gl_functions {
             [unsafe] TexCoord2fv(v: *const f32);
             [unsafe] TexCoordPointer(size: i32, type_: u32, stride: i32, pointer: *const ::std::ffi::c_void);
             [] TexEnvf(target: u32, pname: u32, param: f32);
-            [unsafe] TexImage2D(target: u32, level: i32, internalformat: i32, width: i32, height: i32, border: i32, format: u32, type_: u32, pixels: *const ::std::ffi::c_void);
-            [] TexParameterf(target: u32, pname: u32, param: f32);
-            [unsafe] TexParameterfv(target: u32, pname: u32, params: *const f32);
-            [unsafe] TexSubImage2D(target: u32, level: i32, xoffset: i32, yoffset: i32, width: i32, height: i32, format: u32, type_: u32, pixels: *const ::std::ffi::c_void);
             [] Translatef(x: f32, y: f32, z: f32);
             [] Vertex2f(x: f32, y: f32);
             [] Vertex3f(x: f32, y: f32, z: f32);
@@ -213,4 +207,12 @@ pub fn gl() -> &'static Vulkan {
     &VULKAN
 }
 
-pub use gl::get_string;
+/// ash's Vulkan types, which the draw state is made of
+pub use ash::vk;
+pub use gl::{
+    delete_texture, get_string, max_texture_size, tex_border_white, tex_filter, tex_image, tex_sub_image, tex_wrap,
+    Wrap,
+};
+
+/// The texture units a draw has
+pub const TEXTURE_UNITS: i32 = 2;

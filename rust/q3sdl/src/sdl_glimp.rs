@@ -22,7 +22,6 @@ use sdl3_sys::everything::*;
 use crate::engine::*;
 use crate::linux_qgl::{QGL_Init, QGL_Shutdown};
 use crate::sdl_input::IN_Shutdown;
-use q3vk::Gl;
 
 /// `sizeof` of an array, without a reference to the static it is in
 fn arr_len<T, const N: usize>(_: *const [T; N]) -> usize {
@@ -251,7 +250,7 @@ pub unsafe fn GLW_InitExtensions() {
     let mut multitexture = false;
     if has_ext(ext, "GL_ARB_multitexture") {
         if r_ext_multitexture.get().value() != 0.0 {
-            q3vk::VULKAN.GetIntegerv(GL_MAX_ACTIVE_TEXTURES_ARB, addr_of_mut!(glConfig.maxActiveTextures));
+            glConfig.maxActiveTextures = q3vk::TEXTURE_UNITS;
             if glConfig.maxActiveTextures > 1 {
                 multitexture = true;
                 ri_printf!(PRINT_ALL, c"...using GL_ARB_multitexture\n".as_ptr());
@@ -382,7 +381,6 @@ pub unsafe extern "C-unwind" fn GLimp_Shutdown() {
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
     }
     libc::memset(addr_of_mut!(glConfig) as *mut c_void, 0, std::mem::size_of::<glconfig_t>());
-    libc::memset(addr_of_mut!(glState) as *mut c_void, 0, std::mem::size_of::<glstate_t>());
     QGL_Shutdown();
 }
 

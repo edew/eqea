@@ -143,6 +143,57 @@ pub(crate) const modes: [textureMode_t; 6] = [
     },
 ];
 
+/// The texture bound on the selected unit: the one glTexImage2D and
+/// glTexParameter change in the C
+pub(crate) unsafe fn bound_texture() -> GLuint {
+    glState.bound[glState.currenttmu as usize]
+}
+
+/// glBindTexture on the selected unit
+pub(crate) unsafe fn bind_texture(texnum: GLuint) {
+    glState.bound[glState.currenttmu as usize] = texnum;
+    qgl().BindTexture(GL_TEXTURE_2D, texnum);
+}
+
+/// glTexParameter's GL_TEXTURE_MIN_FILTER and GL_TEXTURE_MAG_FILTER, for
+/// the texture bound on the selected unit
+unsafe fn tex_filter(min: c_int, mag: c_int) {
+    use q3vk::vk::{Filter, SamplerMipmapMode};
+    let (min, mip) = match min as GLenum {
+        GL_NEAREST => (Filter::NEAREST, None),
+        GL_NEAREST_MIPMAP_NEAREST => (Filter::NEAREST, Some(SamplerMipmapMode::NEAREST)),
+        GL_LINEAR_MIPMAP_NEAREST => (Filter::LINEAR, Some(SamplerMipmapMode::NEAREST)),
+        GL_NEAREST_MIPMAP_LINEAR => (Filter::NEAREST, Some(SamplerMipmapMode::LINEAR)),
+        GL_LINEAR_MIPMAP_LINEAR => (Filter::LINEAR, Some(SamplerMipmapMode::LINEAR)),
+        _ => (Filter::LINEAR, None),
+    };
+    let mag = if mag as GLenum == GL_NEAREST { Filter::NEAREST } else { Filter::LINEAR };
+    q3vk::tex_filter(bound_texture(), min, mip, mag);
+}
+
+/// glTexParameter's GL_TEXTURE_WRAP_S and _T (GL_CLAMP or GL_REPEAT), for
+/// the texture bound on the selected unit
+pub(crate) unsafe fn tex_wrap(mode: c_int) {
+    q3vk::tex_wrap(bound_texture(), if mode as GLenum == GL_CLAMP { q3vk::Wrap::Clamp } else { q3vk::Wrap::Repeat });
+}
+
+/// glTexImage2D of RGBA pixels into the texture bound on the selected unit;
+/// `internalFormat` says whether its alpha is used
+pub(crate) unsafe fn tex_image(
+    level: c_int,
+    internalFormat: c_int,
+    width: c_int,
+    height: c_int,
+    pixels: *const c_void,
+) {
+    if width <= 0 || height <= 0 || level < 0 {
+        return;
+    }
+    let rgba = std::slice::from_raw_parts(pixels as *const u8, (width * height * 4) as usize);
+    let has_alpha = !matches!(internalFormat as GLenum, 3 | GL_RGB | GL_RGB5 | GL_RGB8 | GL_RGB4_S3TC);
+    q3vk::tex_image(bound_texture(), level as u32, width as u32, height as u32, rgba, has_alpha);
+}
+
 /*
 ================
 return a hash value for the filename
@@ -194,8 +245,7 @@ pub unsafe fn GL_TextureMode(r: &mut Renderer, string: *const c_char) {
         let glt = r.tr.images[i as usize];
         if (*glt).mipmap != 0 {
             GL_Bind(r, glt);
-            qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, r.images.gl_filter_min as f32);
-            qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, r.images.gl_filter_max as f32);
+            tex_filter(r.images.gl_filter_min, r.images.gl_filter_max);
         }
         i += 1;
     }
@@ -693,17 +743,7 @@ unsafe fn Upload32(
         // copy or resample data as appropriate for first MIP level
         if scaled_width == width && scaled_height == height {
             if mipmap == 0 {
-                qgl().TexImage2D(
-                    GL_TEXTURE_2D,
-                    0,
-                    internalFormat as GLint,
-                    scaled_width,
-                    scaled_height,
-                    0,
-                    GL_RGBA,
-                    GL_UNSIGNED_BYTE,
-                    data as *const c_void,
-                );
+                tex_image(0, internalFormat as c_int, scaled_width, scaled_height, data as *const c_void);
                 *pUploadWidth = scaled_width;
                 *pUploadHeight = scaled_height;
                 *format = internalFormat as c_int;
@@ -741,17 +781,7 @@ unsafe fn Upload32(
         *pUploadHeight = scaled_height;
         *format = internalFormat as c_int;
 
-        qgl().TexImage2D(
-            GL_TEXTURE_2D,
-            0,
-            internalFormat as GLint,
-            scaled_width,
-            scaled_height,
-            0,
-            GL_RGBA,
-            GL_UNSIGNED_BYTE,
-            scaledBuffer as *const c_void,
-        );
+        tex_image(0, internalFormat as c_int, scaled_width, scaled_height, scaledBuffer as *const c_void);
 
         if mipmap != 0 {
             let mut miplevel: c_int = 0;
@@ -776,15 +806,11 @@ unsafe fn Upload32(
                     );
                 }
 
-                qgl().TexImage2D(
-                    GL_TEXTURE_2D,
+                tex_image(
                     miplevel,
-                    internalFormat as GLint,
+                    internalFormat as c_int,
                     scaled_width,
                     scaled_height,
-                    0,
-                    GL_RGBA,
-                    GL_UNSIGNED_BYTE,
                     scaledBuffer as *const c_void,
                 );
             }
@@ -793,11 +819,9 @@ unsafe fn Upload32(
     // done:
 
     if mipmap != 0 {
-        qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, r.images.gl_filter_min as f32);
-        qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, r.images.gl_filter_max as f32);
+        tex_filter(r.images.gl_filter_min, r.images.gl_filter_max);
     } else {
-        qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR as f32);
-        qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR as f32);
+        tex_filter(GL_LINEAR as c_int, GL_LINEAR as c_int);
     }
 
     GL_CheckErrors();
@@ -875,10 +899,9 @@ pub unsafe fn R_CreateImage(
         addr_of_mut!((*image).uploadHeight),
     );
 
-    qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, glWrapClampMode as f32);
-    qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, glWrapClampMode as f32);
+    tex_wrap(glWrapClampMode);
 
-    qgl().BindTexture(GL_TEXTURE_2D, 0);
+    bind_texture(0);
 
     if (*image).TMU == 1 {
         GL_SelectTexture(0);
@@ -1257,8 +1280,6 @@ R_CreateFogImage
 const FOG_S: c_int = 256;
 const FOG_T: c_int = 32;
 unsafe fn R_CreateFogImage(r: &mut Renderer) {
-    let mut borderColor = [0f32; 4];
-
     let mut data_buf: Vec<byte> = vec![0; (FOG_S * FOG_T * 4) as usize];
     let data = data_buf.as_mut_ptr();
 
@@ -1279,12 +1300,8 @@ unsafe fn R_CreateFogImage(r: &mut Renderer) {
     // what we want.
     r.tr.fogImage = R_CreateImage(r, cs!("*fog"), data, FOG_S, FOG_T, qfalse, qfalse, GL_CLAMP as c_int);
 
-    borderColor[0] = 1.0;
-    borderColor[1] = 1.0;
-    borderColor[2] = 1.0;
-    borderColor[3] = 1.0;
-
-    qgl().TexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, borderColor.as_ptr());
+    // white (into texture 0: R_CreateImage left that bound)
+    q3vk::tex_border_white(bound_texture(), true);
 }
 
 /*
@@ -1468,7 +1485,13 @@ R_DeleteTextures
 pub(crate) unsafe fn R_DeleteTextures(r: &mut Renderer) {
     let mut i: c_int = 0;
     while i < r.tr.numImages {
-        qgl().DeleteTextures(1, addr_of!((*r.tr.images[i as usize]).texnum));
+        let texnum = (*r.tr.images[i as usize]).texnum;
+        q3vk::delete_texture(texnum);
+        for b in glState.bound.iter_mut() {
+            if *b == texnum {
+                *b = 0;
+            }
+        }
         i += 1;
     }
     Com_Memset(addr_of_mut!(r.tr.images) as *mut c_void, 0, size_of::<[*mut image_t; MAX_DRAWIMAGES as usize]>());
@@ -1479,11 +1502,11 @@ pub(crate) unsafe fn R_DeleteTextures(r: &mut Renderer) {
     // (the C checks qglBindTexture, which is always there when this runs)
     if qgl().multitexture() {
         GL_SelectTexture(1);
-        qgl().BindTexture(GL_TEXTURE_2D, 0);
+        bind_texture(0);
         GL_SelectTexture(0);
-        qgl().BindTexture(GL_TEXTURE_2D, 0);
+        bind_texture(0);
     } else {
-        qgl().BindTexture(GL_TEXTURE_2D, 0);
+        bind_texture(0);
     }
 }
 
