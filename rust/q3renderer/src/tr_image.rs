@@ -1,7 +1,8 @@
-//! tr_image.c: image loading (TGA, JPG, BMP, PCX), resampling, mipmaps and
-//! the upload to GL, the built-in images, the gamma and intensity tables,
-//! skins, and the JPEG writer used for screenshots. TGA, BMP and PCX are
-//! decoded by imagefile.rs, JPEGs decoded and encoded by q3jpeg.
+//! tr_image.c: image loading (TGA, JPG), resampling, mipmaps and the upload
+//! to GL, the built-in images, the gamma and intensity tables, skins, and
+//! the JPEG writer used for screenshots. TGAs are decoded by imagefile.rs,
+//! JPEGs decoded and encoded by q3jpeg. The C's BMP and PCX loaders are
+//! gone: no pak names such a file.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 //!
@@ -61,7 +62,7 @@ use crate::tr_init::{
 };
 use crate::tr_main::Renderer;
 
-use crate::imagefile::{self, PcxError, Picture};
+use crate::imagefile::{self, Picture};
 use crate::tr_shader::R_FindShader;
 use q3shared::q_shared::{Q_stricmp, Q_strlwr, Q_strncpyz};
 use std::ffi::CStr;
@@ -914,7 +915,7 @@ pub unsafe fn R_CreateImage(
 /*
 =========================================================
 
-TGA, BMP AND PCX LOADING (imagefile.rs)
+TGA LOADING (imagefile.rs)
 
 =========================================================
 */
@@ -940,13 +941,6 @@ unsafe fn give_picture(p: Picture, pic: *mut *mut byte, width: *mut c_int, heigh
     *height = p.height;
 }
 
-/// `ri.Printf(level, "%s", msg)`
-unsafe fn print_owned(level: c_int, msg: String) {
-    let mut msg = msg.into_bytes();
-    msg.push(0);
-    ri_printf!(level, "%s", msg.as_ptr() as *const c_char);
-}
-
 /// ri.Error(ERR_DROP) with a loader's message, with nothing left owned
 /// (ri.Error does not return)
 unsafe fn image_error(msg: String) -> ! {
@@ -969,25 +963,6 @@ unsafe fn LoadTGA(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, h
             }
         }
         Err(e) => image_error(e),
-    }
-}
-
-unsafe fn LoadBMP(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
-    let Some(data) = read_image_file(name) else { return };
-    let result = imagefile::load_bmp(&data, &CStr::from_ptr(name).to_string_lossy());
-    drop(data);
-    match result {
-        Ok(p) => give_picture(p, pic, width, height),
-        Err(e) => image_error(e),
-    }
-}
-
-unsafe fn LoadPCX(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
-    let Some(data) = read_image_file(name) else { return };
-    match imagefile::load_pcx(&data, &CStr::from_ptr(name).to_string_lossy()) {
-        Ok(p) => give_picture(p, pic, width, height),
-        Err(PcxError::Bad(msg)) => print_owned(PRINT_ALL as c_int, msg),
-        Err(PcxError::Malformed(msg)) => print_owned(PRINT_DEVELOPER as c_int, msg),
     }
 }
 
@@ -1090,10 +1065,6 @@ pub unsafe extern "C-unwind" fn R_LoadImage(
             altname[(len - 1) as usize] = b'g' as c_char;
             LoadJPG(altname.as_ptr(), pic, width, height);
         }
-    } else if Q_stricmp(ext, cs!(".pcx")) == 0 {
-        LoadPCX(name, pic, width, height);
-    } else if Q_stricmp(ext, cs!(".bmp")) == 0 {
-        LoadBMP(name, pic, width, height);
     } else if Q_stricmp(ext, cs!(".jpg")) == 0 {
         LoadJPG(name, pic, width, height);
     }
