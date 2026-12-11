@@ -12,26 +12,26 @@
 //! Part of the GPL Quake III Arena source port.
 //! Licensed under the GNU General Public License, version 2 or later.
 
-use std::cell::UnsafeCell;
+use std::cell::RefCell;
 use std::collections::HashMap;
-use std::ffi::{c_char, c_int, c_void, CString};
-use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
+use std::ffi::{c_int, CStr};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Mutex;
 
 mod device;
 
 use device::{DrawState, Level, Push, Texture, Vk, FLAG_CLAMP0_S, FLAG_CLIP, FLAG_ZHALF};
 
-/// What the window system gives the backend. Mirrors qvk_init_t in qvk.h.
-#[repr(C)]
-pub struct Init {
+/// What the window system gives the backend.
+pub struct Init<'a> {
     /// Console print; the string ends in a newline.
-    pub print: extern "C-unwind" fn(*const c_char),
-    /// Create a VkSurfaceKHR for the window on the given VkInstance; returns
-    /// nonzero on success.
-    pub create_surface: extern "C-unwind" fn(instance: u64, surface: *mut u64) -> c_int,
+    pub print: fn(&str),
+    /// Create a surface for the window on the given instance; None on
+    /// failure. The handle comes from the window system (SDL), which owns
+    /// the window it is for; q3vk destroys it with the instance.
+    pub create_surface: fn(instance: vk::Instance) -> Option<vk::SurfaceKHR>,
     /// Instance extensions the window system needs for its surface.
-    pub instance_extensions: *const *const c_char,
-    pub num_instance_extensions: u32,
+    pub instance_extensions: &'a [&'a CStr],
     /// The size the renderer draws at.
     pub width: c_int,
     pub height: c_int,
@@ -41,56 +41,43 @@ pub struct Init {
 }
 
 /// The device and the textures, made by [`qvk_init`]. The renderer is
-/// single-threaded (the SDL3 build has no SMP renderer), so this is touched
-/// only from its thread.
+/// single-threaded (the SDL3 build has no SMP renderer), so the backend
+/// lives in the renderer thread's own storage.
 struct Backend {
     vk: Vk,
     textures: HashMap<u32, Texture>,
 }
 
-struct Global(UnsafeCell<Option<Backend>>);
-// SAFETY: only the renderer's thread touches the backend.
-unsafe impl Sync for Global {}
-static GLOBAL: Global = Global(UnsafeCell::new(None));
+thread_local! {
+    static GLOBAL: RefCell<Option<Backend>> = const { RefCell::new(None) };
+}
 
-/// `$body` with the backend as `$g`; nothing before [`qvk_init`] and after
-/// [`qvk_shutdown`]
-macro_rules! with_vk {
-    ($g:ident => $body:expr) => {
-        #[allow(unused_unsafe)]
-        unsafe {
-            if let Some($g) = (*GLOBAL.0.get()).as_mut() {
-                $body
-            }
-        }
-    };
+/// `f` on the backend; None before [`qvk_init`] and after [`qvk_shutdown`]
+fn with_vk<R>(f: impl FnOnce(&mut Backend) -> R) -> Option<R> {
+    GLOBAL.with(|c| c.borrow_mut().as_mut().map(f))
 }
 
 fn install(vk: Vk) {
-    unsafe {
-        uninstall();
-        *GLOBAL.0.get() = Some(Backend { vk, textures: HashMap::new() });
-    }
+    uninstall();
+    GLOBAL.with(|c| *c.borrow_mut() = Some(Backend { vk, textures: HashMap::new() }));
 }
 
-unsafe fn uninstall() {
-    if let Some(mut g) = (*GLOBAL.0.get()).take() {
+fn uninstall() {
+    let old = GLOBAL.with(|c| c.borrow_mut().take());
+    if let Some(mut g) = old {
         g.vk.destroy(&mut g.textures);
     }
 }
 
-static PRINT: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+static PRINT: Mutex<Option<fn(&str)>> = Mutex::new(None);
 static VALIDATION_ERRORS: AtomicU32 = AtomicU32::new(0);
 
 pub(crate) fn log(s: &str) {
-    let p = PRINT.load(Ordering::Relaxed);
-    if p.is_null() {
-        eprint!("{s}");
-        return;
+    let f = *PRINT.lock().unwrap();
+    match f {
+        Some(f) => f(&s.replace('\0', " ")),
+        None => eprint!("{s}"),
     }
-    let f: extern "C-unwind" fn(*const c_char) = unsafe { std::mem::transmute(p) };
-    let c = CString::new(s.replace('\0', " ")).unwrap();
-    f(c.as_ptr());
 }
 
 pub(crate) fn count_validation_error() {
@@ -98,13 +85,8 @@ pub(crate) fn count_validation_error() {
 }
 
 /// Bring up Vulkan for the window. Returns nonzero on success.
-///
-/// # Safety
-/// `init` must point to a valid [`Init`] whose extension array holds
-/// `num_instance_extensions` NUL-terminated strings.
-pub unsafe fn qvk_init(init: *const Init) -> c_int {
-    let init = &*init;
-    PRINT.store(init.print as *mut c_void, Ordering::Relaxed);
+pub fn qvk_init(init: &Init) -> c_int {
+    *PRINT.lock().unwrap() = Some(init.print);
     match device::Vk::new(init) {
         Ok(v) => {
             install(v);
@@ -119,7 +101,7 @@ pub unsafe fn qvk_init(init: *const Init) -> c_int {
 
 /// Tear everything down; the window may be destroyed afterwards.
 pub fn qvk_shutdown() {
-    unsafe { uninstall() };
+    uninstall();
     let n = VALIDATION_ERRORS.load(Ordering::Relaxed);
     log(&format!("q3vk: shut down, validation failures: {n}\n"));
 }
@@ -128,23 +110,19 @@ pub fn qvk_shutdown() {
 /// reaches the window at the next call, so it draws while the next frame is
 /// built.
 pub fn qvk_swap_buffers() {
-    with_vk!(g => g.vk.swap());
+    with_vk(|g| g.vk.swap());
 }
 
 pub fn qvk_set_swap_interval(interval: c_int) {
-    with_vk!(g => g.vk.set_swap_interval(interval));
+    with_vk(|g| g.vk.set_swap_interval(interval));
 }
 
 /// GLimp_SetGamma: the 256-entry ramps each colour channel goes through
 /// when a frame is shown, as a display's hardware gamma ramp. Read-backs
 /// (glReadPixels) see the frame before the ramp. Nothing happens before
 /// [`qvk_init`].
-///
-/// # Safety
-/// Each pointer must point to 256 bytes.
-pub unsafe fn qvk_set_gamma(red: *const u8, green: *const u8, blue: *const u8) {
-    let ramp = |p: *const u8| &*(p as *const [u8; 256]);
-    with_vk!(g => g.vk.set_gamma(ramp(red), ramp(green), ramp(blue)));
+pub fn qvk_set_gamma(red: &[u8; 256], green: &[u8; 256], blue: &[u8; 256]) {
+    with_vk(|g| g.vk.set_gamma(red, green, blue));
 }
 
 /// ash's Vulkan types, which the draw state is made of
@@ -197,7 +175,7 @@ pub struct Draw {
 /// Draw `idx` (a triangle list, or a line list if `d.key.lines`) into
 /// `verts`.
 pub fn draw(d: &Draw, verts: &[Vertex], idx: &[u32]) {
-    with_vk!(g => {
+    with_vk(|g| {
         let mut push = Push { mvp: d.mvp, ..Default::default() };
         if let Some(p) = d.clip_plane {
             push.flags |= FLAG_CLIP;
@@ -248,26 +226,24 @@ pub fn draw(d: &Draw, verts: &[Vertex], idx: &[u32]) {
 /// Clear `rect` (from the top left) of the colour, depth and stencil
 /// buffers that have a value.
 pub fn clear(rect: vk::Rect2D, color: Option<[f32; 4]>, depth: Option<f32>, stencil: Option<u32>) {
-    with_vk!(g => g.vk.clear(rect, color, depth, stencil));
+    with_vk(|g| g.vk.clear(rect, color, depth, stencil));
 }
 
 /// The w by h pixels at x, y (from the top left) of the frame being
 /// drawn, top row first: RGBA8 colour or u8 stencil. Empty
 /// before [`qvk_init`].
 pub fn read(x: u32, y: u32, w: u32, h: u32, kind: ReadKind) -> Vec<u8> {
-    with_vk!(g => return g.vk.read(x, y, w, h, kind));
-    Vec::new()
+    with_vk(|g| g.vk.read(x, y, w, h, kind)).unwrap_or_default()
 }
 
 /// glFinish: wait for the draws so far
 pub fn finish() {
-    with_vk!(g => g.vk.flush_and_wait());
+    with_vk(|g| g.vk.flush_and_wait());
 }
 
 /// The GPU's name; None before [`qvk_init`]
 pub fn device_name() -> Option<String> {
-    with_vk!(g => return Some(g.vk.device_name()));
-    None
+    with_vk(|g| g.vk.device_name())
 }
 
 // ---- textures, by name -------------------------------------------------------
@@ -281,7 +257,7 @@ fn texture(g: &mut Backend, name: u32) -> &mut Texture {
 /// Level 0 also says whether the texture's alpha is used: without it,
 /// sampling reads alpha as 1, as GL does for an RGB internal format.
 pub fn tex_image(name: u32, level: u32, width: u32, height: u32, rgba: &[u8], has_alpha: bool) {
-    with_vk!(g => {
+    with_vk(|g| {
         if width == 0 || height == 0 {
             return;
         }
@@ -295,7 +271,7 @@ pub fn tex_image(name: u32, level: u32, width: u32, height: u32, rgba: &[u8], ha
 
 /// glTexSubImage2D of level 0, from RGBA8.
 pub fn tex_sub_image(name: u32, x: i32, y: i32, width: u32, height: u32, rgba: &[u8]) {
-    with_vk!(g => {
+    with_vk(|g| {
         if width == 0 || height == 0 {
             return;
         }
@@ -308,7 +284,7 @@ pub fn tex_sub_image(name: u32, x: i32, y: i32, width: u32, height: u32, rgba: &
 /// GL_TEXTURE_MIN_FILTER (min, and mip: None without mipmapping) and
 /// GL_TEXTURE_MAG_FILTER.
 pub fn tex_filter(name: u32, min: vk::Filter, mip: Option<vk::SamplerMipmapMode>, mag: vk::Filter) {
-    with_vk!(g => {
+    with_vk(|g| {
         let s = &mut texture(g, name).sampler;
         (s.min, s.mip, s.mag) = (min, mip, mag);
     });
@@ -324,7 +300,7 @@ pub enum Wrap {
 }
 
 pub fn tex_wrap(name: u32, wrap: Wrap) {
-    with_vk!(g => {
+    with_vk(|g| {
         let t = texture(g, name);
         let (mode, clamp) = match wrap {
             Wrap::Clamp => (vk::SamplerAddressMode::CLAMP_TO_BORDER, true),
@@ -337,18 +313,19 @@ pub fn tex_wrap(name: u32, wrap: Wrap) {
 /// GL_TEXTURE_BORDER_COLOR: Vulkan has fixed border colours, opaque white
 /// or transparent black.
 pub fn tex_border_white(name: u32, white: bool) {
-    with_vk!(g => texture(g, name).sampler.border_white = white);
+    with_vk(|g| texture(g, name).sampler.border_white = white);
 }
 
 /// glDeleteTextures of one texture
 pub fn delete_texture(name: u32) {
-    with_vk!(g => if let Some(t) = g.textures.remove(&name) {
-        g.vk.delete_texture(t);
+    with_vk(|g| {
+        if let Some(t) = g.textures.remove(&name) {
+            g.vk.delete_texture(t);
+        }
     });
 }
 
 /// GL_MAX_TEXTURE_SIZE; 0 before qvk_init
 pub fn max_texture_size() -> u32 {
-    with_vk!(g => return g.vk.max_texture_size());
-    0
+    with_vk(|g| g.vk.max_texture_size()).unwrap_or(0)
 }

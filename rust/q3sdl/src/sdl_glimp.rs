@@ -56,21 +56,22 @@ pub(crate) use win;
 
 pub static r_vkValidation: CvarCell = CvarCell::new();
 
-extern "C-unwind" fn GLW_VkPrint(msg: *const c_char) {
-    unsafe { ri_printf!(PRINT_ALL, c"%s".as_ptr(), msg) };
+fn GLW_VkPrint(msg: &str) {
+    let msg = std::ffi::CString::new(msg).unwrap();
+    unsafe { ri_printf!(PRINT_ALL, c"%s".as_ptr(), msg.as_ptr()) };
 }
 
-extern "C-unwind" fn GLW_VkCreateSurface(instance: u64, surface: *mut u64) -> c_int {
+fn GLW_VkCreateSurface(instance: q3vk::vk::Instance) -> Option<q3vk::vk::SurfaceKHR> {
+    use q3vk::vk::Handle;
     let mut s: VkSurfaceKHR = null_mut();
 
     unsafe {
-        if !SDL_Vulkan_CreateSurface(win!().sdl_window, instance as usize as VkInstance, null(), &mut s) {
+        if !SDL_Vulkan_CreateSurface(win!().sdl_window, instance.as_raw() as usize as VkInstance, null(), &mut s) {
             ri_printf!(PRINT_ALL, c"SDL_Vulkan_CreateSurface: %s\n".as_ptr(), SDL_GetError());
-            return 0;
+            return None;
         }
-        *surface = s as usize as u64;
     }
-    1
+    Some(q3vk::vk::SurfaceKHR::from_raw(s as usize as u64))
 }
 
 /// GLW_SetModeVulkan: a window with a Vulkan surface, and the q3vk device
@@ -109,17 +110,26 @@ unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
     SDL_SyncWindow(win!().sdl_window);
 
     let instance_extensions = SDL_Vulkan_GetInstanceExtensions(&mut count);
+    if instance_extensions.is_null() {
+        ri_printf!(PRINT_ALL, c"Couldn't start Vulkan\n".as_ptr());
+        SDL_DestroyWindow(win!().sdl_window);
+        win!().sdl_window = null_mut();
+        return RSERR_INVALID_MODE;
+    }
+    let extension_names: Vec<&std::ffi::CStr> = std::slice::from_raw_parts(instance_extensions, count as usize)
+        .iter()
+        .map(|&p| std::ffi::CStr::from_ptr(p))
+        .collect();
     init = qvk_init_t {
         print: GLW_VkPrint,
         create_surface: GLW_VkCreateSurface,
-        instance_extensions,
-        num_instance_extensions: count,
+        instance_extensions: &extension_names,
         width: glConfig!().vidWidth,
         height: glConfig!().vidHeight,
         validation: r_vkValidation.get().integer(),
         swap_interval: r_swapInterval.get().integer(),
     };
-    if init.instance_extensions.is_null() || qvk_init(&init) == 0 {
+    if qvk_init(&init) == 0 {
         ri_printf!(PRINT_ALL, c"Couldn't start Vulkan\n".as_ptr());
         SDL_DestroyWindow(win!().sdl_window);
         win!().sdl_window = null_mut();
@@ -350,5 +360,6 @@ pub unsafe extern "C-unwind" fn GLimp_EndFrame() {
 /// GLimp_SetGamma: q3vk applies the ramps from the next frame shown on.
 #[no_mangle]
 pub unsafe extern "C-unwind" fn GLimp_SetGamma(red: *mut u8, green: *mut u8, blue: *mut u8) {
-    q3vk::qvk_set_gamma(red, green, blue);
+    let ramp = |p: *mut u8| &*(p as *const [u8; 256]);
+    q3vk::qvk_set_gamma(ramp(red), ramp(green), ramp(blue));
 }
