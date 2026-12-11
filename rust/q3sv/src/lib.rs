@@ -48,6 +48,7 @@ macro_rules! SV_SendServerCommand {
 }
 
 pub(crate) mod engine;
+pub(crate) mod game_imports;
 pub mod host;
 pub(crate) mod state;
 pub(crate) mod sv_bot;

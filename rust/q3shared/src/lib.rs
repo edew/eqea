@@ -195,6 +195,7 @@ pub mod error;
 pub mod global;
 pub mod index;
 pub mod libc;
+pub mod modules;
 pub mod q_math;
 pub mod q_shared;
 pub mod qvm_fmt;

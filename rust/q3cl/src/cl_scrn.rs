@@ -63,7 +63,13 @@ pub unsafe fn SCR_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f
     scr_adjust_from640(CLIENT.get(), x.as_mut(), y.as_mut(), w.as_mut(), h.as_mut())
 }
 
-pub fn scr_adjust_from640(ctx: &mut Client, x: Option<&mut f32>, y: Option<&mut f32>, w: Option<&mut f32>, h: Option<&mut f32>) {
+pub fn scr_adjust_from640(
+    ctx: &mut Client,
+    x: Option<&mut f32>,
+    y: Option<&mut f32>,
+    w: Option<&mut f32>,
+    h: Option<&mut f32>,
+) {
     let xscale: f32;
     let yscale: f32;
 

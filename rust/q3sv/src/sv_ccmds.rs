@@ -26,7 +26,6 @@ use qcommon::cvar::{
 };
 use qcommon::files::FS_ReadFile;
 use qcommon::net_chan::{NET_AdrToString, NET_StringToAdr, NA_BAD, NA_BOT, NA_LOOPBACK, NS_SERVER};
-use qcommon::vm::vm_call;
 
 use crate::state::{state, ServerState, SvState};
 use crate::sv_client::{SV_ClientEnterWorld, SV_DropClient};
@@ -242,7 +241,7 @@ pub unsafe fn SV_MapRestart_f() -> ComResult<()> {
     // run a few frames to allow everything to settle
     for _i in 0..3 {
         let st = state();
-        vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time])?;
+        crate::sv_game::game_run_frame(st.gvm, st.svs.time)?;
         let st = state();
         st.svs.time = st.svs.time.wrapping_add(100);
     }
@@ -267,14 +266,11 @@ pub unsafe fn SV_MapRestart_f() -> ComResult<()> {
 
         // connect the client again, without the firstTime flag
         let gvm = state().gvm;
-        let denied = {
-            let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i as c_int, 0 as c_int, isBot])?;
-            (*gvm).explicit_arg_string(r)?
-        };
-        if !denied.is_null() {
+        let denied = crate::sv_game::game_client_connect(gvm, i as c_int, false, isBot != 0)?;
+        if let Some(denied) = &denied {
             // this generally shouldn't happen, because the client
             // was connected before the level change
-            SV_DropClient(i, denied)?;
+            SV_DropClient(i, denied.as_ptr())?;
             com_printf!(c!("SV_MapRestart_f(%d): dropped client %i - denied!\n"), delay, i as c_int); // bk010125
             continue;
         }
@@ -288,7 +284,7 @@ pub unsafe fn SV_MapRestart_f() -> ComResult<()> {
 
     // run another frame to allow things to look at all the players
     let st = state();
-    vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time])?;
+    crate::sv_game::game_run_frame(st.gvm, st.svs.time)?;
     let st = state();
     st.svs.time = st.svs.time.wrapping_add(100);
     Ok(())

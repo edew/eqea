@@ -972,11 +972,7 @@ unsafe fn patch_collide_from_grid(grid: &cGrid_t, pf: &mut patchCollide_t) -> Co
 /// collision detection with a patch mesh.
 ///
 /// Points is packed as concatenated rows.
-pub unsafe fn CM_GeneratePatchCollide(
-    width: c_int,
-    height: c_int,
-    points: *mut vec3_t,
-) -> ComResult<patchCollide_t> {
+pub unsafe fn CM_GeneratePatchCollide(width: c_int, height: c_int, points: *mut vec3_t) -> ComResult<patchCollide_t> {
     if width <= 2 || height <= 2 || points.is_null() {
         return com_err!(ERR_DROP, c!("CM_GeneratePatchFacets: bad parameters: (%i, %i, %p)"), width, height, points,);
     }

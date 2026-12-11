@@ -57,7 +57,7 @@ unsafe fn copy(dst: *mut u8, src: *const u8, n: usize) {
 }
 
 /// `native_module!("qagame", "baseq3", q3game)`: the q3host NativeModule of
-/// module crate `q3game` (its root's vmMain and dllEntry) as VM_Create's
+/// module crate `q3game` (its root's ENTRY) as VM_Create's
 /// `qagame` for game directory `baseq3`, with its globals' reset
 /// (modules.ld's `q3mod_q3game_*` ranges). The executable links the crate.
 #[macro_export]
@@ -83,13 +83,7 @@ macro_rules! native_module {
             static SAVED: ::std::sync::OnceLock<Box<[u8]>> = ::std::sync::OnceLock::new();
             $crate::modules::reset(&g, &SAVED)
         }
-        $crate::modules::NativeModule {
-            name: $name,
-            game: $game,
-            dll_entry: $krate::dllEntry,
-            vm_main: $krate::vmMain,
-            reset,
-        }
+        $crate::modules::NativeModule { name: $name, game: $game, entry: $krate::ENTRY, reset }
     }};
 }
 

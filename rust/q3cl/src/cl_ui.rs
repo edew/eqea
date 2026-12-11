@@ -57,6 +57,7 @@ use crate::cl_main::{
 use crate::cl_scrn::SCR_UpdateScreen;
 use crate::shared::*;
 use crate::snd_dma::{S_RegisterSound, S_StartBackgroundTrack, S_StartLocalSound, S_StopBackgroundTrack};
+use qcommon::host::ModuleImports;
 use qcommon::vm::{vm_create, vm_free, SyscallArgs, Vm};
 
 /*
@@ -1193,7 +1194,7 @@ pub unsafe fn CL_InitUI() -> ComResult<()> {
     } else {
         interpret = c_ftou(Cvar_VariableValue(c!("vm_ui")));
     }
-    client!().uivm = vm_create(c!("ui"), CL_UISystemCalls, interpret)?;
+    client!().uivm = vm_create(c!("ui"), CL_UISystemCalls, ModuleImports::Syscalls, interpret)?;
     if client!().uivm.is_null() {
         return com_err!(ERR_FATAL as c_int, c!("VM_Create on UI failed"));
     }

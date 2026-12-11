@@ -88,6 +88,7 @@ use crate::snd_dma::{
     S_StartBackgroundTrack, S_StartLocalSound, S_StartSound, S_StopBackgroundTrack, S_StopLoopingSound,
     S_UpdateEntityPosition,
 };
+use qcommon::host::ModuleImports;
 use qcommon::vm::{vm_create, vm_free, SyscallArgs, Vm};
 
 /*
@@ -959,7 +960,7 @@ pub unsafe fn CL_InitCGame() -> ComResult<()> {
     } else {
         interpret = c_ftou(Cvar_VariableValue(c!("vm_cgame")));
     }
-    client!().cgvm = vm_create(c!("cgame"), CL_CgameSystemCalls, interpret)?;
+    client!().cgvm = vm_create(c!("cgame"), CL_CgameSystemCalls, ModuleImports::Syscalls, interpret)?;
     if client!().cgvm.is_null() {
         return com_err!(ERR_DROP as c_int, c!("VM_Create on cgame failed"));
     }

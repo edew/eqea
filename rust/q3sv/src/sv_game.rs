@@ -49,6 +49,7 @@ use q3shared::global::Global;
 
 use q3shared::c;
 use q3shared::libc::{atoi, memcpy, memset, strlen, strncpy};
+use q3shared::modules::GameExports;
 use q3shared::q_math::{vec3_origin, AngleVectors, MatrixMultiply, PerpendicularVector};
 use q3shared::q_shared::{COM_Parse, Q_strncpyz};
 use q3shared::{c_ftoi, FloatAsInt};
@@ -63,7 +64,8 @@ use qcommon::cvar::{
     Cvar_VariableStringBuffer, Cvar_VariableValue,
 };
 use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_GetFileList, FS_Read2, FS_Seek, FS_Write};
-use qcommon::vm::{vm_call, vm_create, vm_free, vm_restart, SyscallArgs, Vm};
+use qcommon::host::ModuleImports;
+use qcommon::vm::{game_exports, vm_call, vm_call_native, vm_create, vm_free, vm_restart, SyscallArgs, Vm};
 
 use crate::engine::{Sys_Milliseconds, Sys_SnapVector};
 use crate::state::{state, Server, SvState};
@@ -1089,7 +1091,7 @@ pub unsafe fn SV_ShutdownGameProgs() -> ComResult<()> {
     if gvm.is_null() {
         return Ok(());
     }
-    vm_call(gvm, GAME_SHUTDOWN as c_int, &[0 as c_int])?;
+    game_shutdown(gvm, false)?;
     vm_free(gvm);
     state().gvm = null_mut();
     Ok(())
@@ -1112,7 +1114,7 @@ pub(crate) unsafe fn SV_InitGameVM(restart: c_int) -> ComResult<()> {
     // use the current msec count for a random seed
     // init for this gamestate
     let (gvm, time) = (st.gvm, st.svs.time);
-    vm_call(gvm, GAME_INIT as c_int, &[time, Com_Milliseconds(), restart])?;
+    game_init(gvm, time, Com_Milliseconds(), restart != 0)?;
     Ok(())
 }
 
@@ -1122,7 +1124,7 @@ pub(crate) unsafe fn SV_RestartGameProgs() -> ComResult<()> {
     if gvm.is_null() {
         return Ok(());
     }
-    vm_call(gvm, GAME_SHUTDOWN as c_int, &[1 as c_int])?;
+    game_shutdown(gvm, true)?;
 
     // do a restart instead of a free
     let gvm = vm_restart(state().gvm)?;
@@ -1143,7 +1145,12 @@ pub(crate) unsafe fn SV_InitGameProgs() -> ComResult<()> {
     BOT.get().bot_enable = if !var.is_null() { (*var).integer } else { 0 };
 
     // load the dll or bytecode
-    let gvm = vm_create(c!("qagame"), SV_GameSystemCalls, c_ftoi(Cvar_VariableValue(c!("vm_game"))) as vmInterpret_t)?;
+    let gvm = vm_create(
+        c!("qagame"),
+        SV_GameSystemCalls,
+        ModuleImports::Game(&crate::game_imports::GAME_IMPORTS),
+        c_ftoi(Cvar_VariableValue(c!("vm_game"))) as vmInterpret_t,
+    )?;
     state().gvm = gvm;
     if gvm.is_null() {
         return com_err!(ERR_FATAL as c_int, c!("VM_Create on game failed"));
@@ -1161,5 +1168,102 @@ pub unsafe fn SV_GameCommand() -> ComResult<qboolean> {
     }
 
     let gvm = st.gvm;
-    Ok(vm_call(gvm, GAME_CONSOLE_COMMAND as c_int, &[])? as qboolean)
+    Ok(game_console_command(gvm)? as qboolean)
+}
+
+// ---- the server's calls into the game: the native module's GameExports,
+// or the QVM's vmMain ----
+
+/// `native` for a native game module (inside vm_call_native), `qvm`
+/// (vm_call) for a QVM
+unsafe fn game<R>(
+    gvm: *mut Vm,
+    native: impl FnOnce(&dyn GameExports) -> R,
+    qvm: impl FnOnce() -> ComResult<R>,
+) -> ComResult<R> {
+    match game_exports(gvm) {
+        Some(g) => vm_call_native(gvm, || native(g)),
+        None => qvm(),
+    }
+}
+
+/// GAME_INIT
+pub(crate) unsafe fn game_init(gvm: *mut Vm, levelTime: c_int, randomSeed: c_int, restart: bool) -> ComResult<()> {
+    game(
+        gvm,
+        |g| g.Init(levelTime, randomSeed, restart),
+        || vm_call(gvm, GAME_INIT as c_int, &[levelTime, randomSeed, restart as c_int]).map(drop),
+    )
+}
+
+/// GAME_SHUTDOWN
+pub(crate) unsafe fn game_shutdown(gvm: *mut Vm, restart: bool) -> ComResult<()> {
+    game(gvm, |g| g.Shutdown(restart), || vm_call(gvm, GAME_SHUTDOWN as c_int, &[restart as c_int]).map(drop))
+}
+
+/// GAME_CLIENT_CONNECT: None, or why the game refuses the client
+pub(crate) unsafe fn game_client_connect(
+    gvm: *mut Vm,
+    clientNum: c_int,
+    firstTime: bool,
+    isBot: bool,
+) -> ComResult<Option<std::ffi::CString>> {
+    game(
+        gvm,
+        |g| g.ClientConnect(clientNum, firstTime, isBot),
+        || {
+            let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[clientNum, firstTime as c_int, isBot as c_int])?;
+            // copied out: the pointer is only valid inside the call
+            let p = (*gvm).explicit_arg_string(r)?;
+            Ok((!p.is_null()).then(|| std::ffi::CStr::from_ptr(p).to_owned()))
+        },
+    )
+}
+
+/// GAME_CLIENT_BEGIN
+pub(crate) unsafe fn game_client_begin(gvm: *mut Vm, clientNum: c_int) -> ComResult<()> {
+    game(gvm, |g| g.ClientBegin(clientNum), || vm_call(gvm, GAME_CLIENT_BEGIN as c_int, &[clientNum]).map(drop))
+}
+
+/// GAME_CLIENT_USERINFO_CHANGED
+pub(crate) unsafe fn game_client_userinfo_changed(gvm: *mut Vm, clientNum: c_int) -> ComResult<()> {
+    game(
+        gvm,
+        |g| g.ClientUserinfoChanged(clientNum),
+        || vm_call(gvm, GAME_CLIENT_USERINFO_CHANGED as c_int, &[clientNum]).map(drop),
+    )
+}
+
+/// GAME_CLIENT_DISCONNECT
+pub(crate) unsafe fn game_client_disconnect(gvm: *mut Vm, clientNum: c_int) -> ComResult<()> {
+    game(
+        gvm,
+        |g| g.ClientDisconnect(clientNum),
+        || vm_call(gvm, GAME_CLIENT_DISCONNECT as c_int, &[clientNum]).map(drop),
+    )
+}
+
+/// GAME_CLIENT_COMMAND
+pub(crate) unsafe fn game_client_command(gvm: *mut Vm, clientNum: c_int) -> ComResult<()> {
+    game(gvm, |g| g.ClientCommand(clientNum), || vm_call(gvm, GAME_CLIENT_COMMAND as c_int, &[clientNum]).map(drop))
+}
+
+/// GAME_CLIENT_THINK
+pub(crate) unsafe fn game_client_think(gvm: *mut Vm, clientNum: c_int) -> ComResult<()> {
+    game(gvm, |g| g.ClientThink(clientNum), || vm_call(gvm, GAME_CLIENT_THINK as c_int, &[clientNum]).map(drop))
+}
+
+/// GAME_RUN_FRAME
+pub(crate) unsafe fn game_run_frame(gvm: *mut Vm, levelTime: c_int) -> ComResult<()> {
+    game(gvm, |g| g.RunFrame(levelTime), || vm_call(gvm, GAME_RUN_FRAME as c_int, &[levelTime]).map(drop))
+}
+
+/// GAME_CONSOLE_COMMAND: whether the game took the command
+pub(crate) unsafe fn game_console_command(gvm: *mut Vm) -> ComResult<bool> {
+    game(gvm, |g| g.ConsoleCommand(), || Ok(vm_call(gvm, GAME_CONSOLE_COMMAND as c_int, &[])? as qboolean != 0))
+}
+
+/// BOTAI_START_FRAME
+pub(crate) unsafe fn game_bot_ai_start_frame(gvm: *mut Vm, time: c_int) -> ComResult<()> {
+    game(gvm, |g| _ = g.BotAIStartFrame(time), || vm_call(gvm, BOTAI_START_FRAME as c_int, &[time]).map(drop))
 }

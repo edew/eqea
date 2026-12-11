@@ -25,6 +25,7 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
+use std::ffi::{CStr, CString};
 
 extern "C-unwind" {
     fn qsort(
@@ -436,83 +437,59 @@ unsafe fn client_at(i: c_int) -> *mut gclient_t {
     g_clients().offset(i as isize)
 }
 
-/*
-================
-vmMain
+/// vmMain: the server's calls into the module (q3shared's GameExports).
+/// Each is an entry point: the one borrow of the state, passed down. A
+/// nested call (trap_DropClient, trap_BotUserCommand) borrows it again
+/// while the outer call has lent its `g` to that trap.
+struct GameModule;
 
-This is the only way control passes into the module.
-This must be the very first function compiled into the .q3vm file
-================
-*/
-// the engine reaches it through the crate root (VM_Create's static modules)
-#[allow(unused_variables)]
-pub unsafe extern "C-unwind" fn vmMain(
-    command: c_int,
-    arg0: c_int,
-    arg1: c_int,
-    arg2: c_int,
-    arg3: c_int,
-    arg4: c_int,
-    arg5: c_int,
-    arg6: c_int,
-    arg7: c_int,
-    arg8: c_int,
-    arg9: c_int,
-    arg10: c_int,
-    arg11: c_int,
-) -> isize {
-    // the entry point: the one borrow of the state, passed down. A nested
-    // vmMain (trap_DropClient, trap_BotUserCommand) borrows it again while
-    // the outer call has lent its `g` to that trap.
-    let g = GAME.get();
-    // command is C's int: as the enum's unsigned view, the same bits
-    match command as gameExport_t {
-        GAME_INIT => {
-            G_InitGame(arg0, arg1, arg2, g);
-            return 0;
-        }
-        GAME_SHUTDOWN => {
-            G_ShutdownGame(arg0, g);
-            return 0;
-        }
-        GAME_CLIENT_CONNECT => {
-            return ClientConnect(arg0, arg1 as qboolean, arg2 as qboolean, g) as isize;
-        }
-        GAME_CLIENT_THINK => {
-            ClientThink(arg0, g);
-            return 0;
-        }
-        GAME_CLIENT_USERINFO_CHANGED => {
-            ClientUserinfoChanged(arg0, g);
-            return 0;
-        }
-        GAME_CLIENT_DISCONNECT => {
-            ClientDisconnect(arg0, g);
-            return 0;
-        }
-        GAME_CLIENT_BEGIN => {
-            ClientBegin(arg0, g);
-            return 0;
-        }
-        GAME_CLIENT_COMMAND => {
-            ClientCommand(arg0, g);
-            return 0;
-        }
-        GAME_RUN_FRAME => {
-            G_RunFrame(arg0, g);
-            return 0;
-        }
-        GAME_CONSOLE_COMMAND => {
-            return ConsoleCommand(g) as isize;
-        }
-        BOTAI_START_FRAME => {
-            return BotAIStartFrame(arg0, g) as isize;
-        }
-        _ => {}
-    }
-
-    -1
+/// The state, at an entry point
+#[inline(always)]
+fn game() -> &'static mut Game {
+    // SAFETY: see GameModule
+    unsafe { GAME.get() }
 }
+
+impl GameExports for GameModule {
+    fn Init(&self, levelTime: c_int, randomSeed: c_int, restart: bool) {
+        unsafe { G_InitGame(levelTime, randomSeed, restart as c_int, game()) }
+    }
+    fn Shutdown(&self, restart: bool) {
+        unsafe { G_ShutdownGame(restart as c_int, game()) }
+    }
+    fn ClientConnect(&self, clientNum: c_int, firstTime: bool, isBot: bool) -> Option<CString> {
+        let r = unsafe { ClientConnect(clientNum, firstTime as qboolean, isBot as qboolean, game()) };
+        // SAFETY: ClientConnect returns NULL or a NUL-terminated string
+        (!r.is_null()).then(|| unsafe { CStr::from_ptr(r) }.to_owned())
+    }
+    fn ClientThink(&self, clientNum: c_int) {
+        unsafe { ClientThink(clientNum, game()) }
+    }
+    fn ClientUserinfoChanged(&self, clientNum: c_int) {
+        unsafe { ClientUserinfoChanged(clientNum, game()) }
+    }
+    fn ClientDisconnect(&self, clientNum: c_int) {
+        unsafe { ClientDisconnect(clientNum, game()) }
+    }
+    fn ClientBegin(&self, clientNum: c_int) {
+        unsafe { ClientBegin(clientNum, game()) }
+    }
+    fn ClientCommand(&self, clientNum: c_int) {
+        unsafe { ClientCommand(clientNum, game()) }
+    }
+    fn RunFrame(&self, levelTime: c_int) {
+        unsafe { G_RunFrame(levelTime, game()) }
+    }
+    fn ConsoleCommand(&self) -> bool {
+        unsafe { ConsoleCommand(game()) != 0 }
+    }
+    fn BotAIStartFrame(&self, time: c_int) -> c_int {
+        unsafe { BotAIStartFrame(time, game()) }
+    }
+}
+
+/// How the engine enters the module (q3platform's native_module!)
+pub const ENTRY: ModuleEntry = ModuleEntry::Game { set_imports, exports: &GameModule };
 
 // G_Printf, G_Error, Com_Error, Com_Printf and G_LogPrintf (C variadics):
 // the calls format at the call site (g_printf! ..., defined in mod.rs) and

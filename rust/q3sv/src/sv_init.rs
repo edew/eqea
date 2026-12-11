@@ -49,7 +49,6 @@ use qcommon::files::{
     FS_ReferencedPakChecksums, FS_ReferencedPakNames, FS_Restart,
 };
 use qcommon::net_chan::{NA_BOT, NA_LOOPBACK};
-use qcommon::vm::vm_call;
 
 use crate::engine::{CL_Disconnect, CL_MapLoading, CL_ShutdownAll};
 use crate::state::{state, Client, Server, ServerStatic, SvState};
@@ -400,14 +399,11 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) -> ComResult<
 
             // connect the client again
             let gvm = st.gvm;
-            let denied = {
-                let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i as c_int, 0 as c_int, isBot])?;
-                (*gvm).explicit_arg_string(r)?
-            }; // firstTime = qfalse
-            if !denied.is_null() {
+            let denied = crate::sv_game::game_client_connect(gvm, i as c_int, false, isBot != 0)?; // firstTime = qfalse
+            if let Some(denied) = &denied {
                 // this generally shouldn't happen, because the client
                 // was connected before the level change
-                SV_DropClient(i, denied)?;
+                SV_DropClient(i, denied.as_ptr())?;
             } else if isBot == 0 {
                 // when we get the next packet from a connected client,
                 // the new gamestate will be sent
@@ -424,7 +420,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) -> ComResult<
                 client.deltaMessage = -1;
                 client.nextSnapshotTime = time; // generate a snapshot immediately
 
-                vm_call(st.gvm, GAME_CLIENT_BEGIN as c_int, &[i as c_int])?;
+                crate::sv_game::game_client_begin(st.gvm, i as c_int)?;
             }
         }
     }
@@ -487,7 +483,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) -> ComResult<
 /// 100 msec.
 unsafe fn run_frame() -> ComResult<()> {
     let st = state();
-    vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time])?;
+    crate::sv_game::game_run_frame(st.gvm, st.svs.time)?;
     SV_BotFrame(state().svs.time)?;
     let st = state();
     st.svs.time = st.svs.time.wrapping_add(100);

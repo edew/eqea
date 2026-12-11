@@ -1305,7 +1305,8 @@ unsafe fn UI_SetCapFragLimits(uiVars: qboolean) {
     let mut gt: gameTypeInfo = std::mem::zeroed();
     if (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_gameType.integer, &mut gt)).gtEnum == GT_OBELISK {
         cap = 4;
-    } else if (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_gameType.integer, &mut gt)).gtEnum == GT_HARVESTER
+    } else if (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_gameType.integer, &mut gt)).gtEnum
+        == GT_HARVESTER
     {
         cap = 15;
     }
@@ -1352,7 +1353,9 @@ unsafe fn UI_DrawNetGameType(rect: *mut rectDef_t, scale: f32, color: *mut vec_t
 
 unsafe fn UI_DrawJoinGameType(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, textStyle: c_int) {
     let mut gt: gameTypeInfo = std::mem::zeroed();
-    if ui().cv.ui_joinGameType.integer < 0 || ui().cv.ui_joinGameType.integer > (ui().uiInfo.joinGameTypes.len() as c_int) {
+    if ui().cv.ui_joinGameType.integer < 0
+        || ui().cv.ui_joinGameType.integer > (ui().uiInfo.joinGameTypes.len() as c_int)
+    {
         trap_Cvar_Set(c"ui_joinGameType", c"0");
     }
     Text_Paint(
@@ -2171,7 +2174,9 @@ unsafe extern "C-unwind" fn UI_OwnerDrawWidth(ownerDraw: c_int, scale: f32) -> c
             s = va!(c"%i. %s".as_ptr(), ownerDraw - UI_REDTEAM1 + 1, text);
         }
         UI_NETSOURCE => {
-            if ui().cv.ui_netSource.integer < 0 || ui().cv.ui_netSource.integer > (ui().uiInfo.joinGameTypes.len() as c_int) {
+            if ui().cv.ui_netSource.integer < 0
+                || ui().cv.ui_netSource.integer > (ui().uiInfo.joinGameTypes.len() as c_int)
+            {
                 ui().cv.ui_netSource.integer = 0;
             }
             s = va!(c"Source: %s".as_ptr(), str_at(&NET_SOURCES, ui().cv.ui_netSource.integer));
@@ -2851,7 +2856,8 @@ unsafe extern "C-unwind" fn UI_OwnerDrawVisible(mut flags: c_int) -> qboolean {
             flags &= !UI_SHOW_NOTFAVORITESERVERS;
         }
         if flags & UI_SHOW_ANYTEAMGAME != 0 {
-            if (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_gameType.integer, &mut noneGt)).gtEnum <= GT_TEAM
+            if (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_gameType.integer, &mut noneGt)).gtEnum
+                <= GT_TEAM
             {
                 vis = qfalse;
             }
@@ -4233,7 +4239,9 @@ unsafe extern "C-unwind" fn UI_RunMenuScript(args: *mut *mut c_char) {
                 );
             }
         } else if Q_stricmp(name, c!("voteGame")) == 0 {
-            if ui().cv.ui_netGameType.integer >= 0 && ui().cv.ui_netGameType.integer < (ui().uiInfo.gameTypes.len() as c_int) {
+            if ui().cv.ui_netGameType.integer >= 0
+                && ui().cv.ui_netGameType.integer < (ui().uiInfo.gameTypes.len() as c_int)
+            {
                 trap_Cmd_ExecuteText(
                     EXEC_APPEND as c_int,
                     cstr_ptr(va!(
@@ -5810,7 +5818,9 @@ unsafe fn Alias_Parse(p: *mut *mut c_char) -> qboolean {
         if *token == b'{' as c_char {
             let mut a: aliasInfo = std::mem::zeroed();
             // three tokens per line, character name, bot alias, and preferred action a - all purpose, d - defense, o - offense
-            if String_Parse(p, &mut a.name) == 0 || String_Parse(p, &mut a.ai) == 0 || String_Parse(p, &mut a.action) == 0
+            if String_Parse(p, &mut a.name) == 0
+                || String_Parse(p, &mut a.ai) == 0
+                || String_Parse(p, &mut a.action) == 0
             {
                 return qfalse;
             }
@@ -6661,7 +6671,14 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char, centerPoint: f32, 
         c"Estimated time left:".as_ptr(),
         0.0,
     );
-    Text_PaintCenter(centerPoint, yStart + 248.0, scale, colorWhite.as_ptr().cast_mut(), c"Transfer rate:".as_ptr(), 0.0);
+    Text_PaintCenter(
+        centerPoint,
+        yStart + 248.0,
+        scale,
+        colorWhite.as_ptr().cast_mut(),
+        c"Transfer rate:".as_ptr(),
+        0.0,
+    );
 
     if downloadSize > 0 {
         s = va!(c!("%s (%d%%)"), downloadName, c_div(downloadCount.wrapping_mul(100), downloadSize));
@@ -6675,7 +6692,14 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char, centerPoint: f32, 
     UI_ReadableSize(totalSizeBuf.as_mut_ptr(), totalSizeBuf.len() as c_int, downloadSize);
 
     if downloadCount < 4096 || downloadTime == 0 {
-        Text_PaintCenter(leftWidth as f32, yStart + 216.0, scale, colorWhite.as_ptr().cast_mut(), c!("estimating"), 0.0);
+        Text_PaintCenter(
+            leftWidth as f32,
+            yStart + 216.0,
+            scale,
+            colorWhite.as_ptr().cast_mut(),
+            c!("estimating"),
+            0.0,
+        );
         Text_PaintCenter(
             leftWidth as f32,
             yStart + 160.0,
@@ -6703,7 +6727,14 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char, centerPoint: f32, 
                 n.wrapping_sub(c_div((downloadCount / 1024).wrapping_mul(n), downloadSize / 1024)).wrapping_mul(1000),
             );
 
-            Text_PaintCenter(leftWidth as f32, yStart + 216.0, scale, colorWhite.as_ptr().cast_mut(), dlTimeBuf.as_ptr(), 0.0);
+            Text_PaintCenter(
+                leftWidth as f32,
+                yStart + 216.0,
+                scale,
+                colorWhite.as_ptr().cast_mut(),
+                dlTimeBuf.as_ptr(),
+                0.0,
+            );
             Text_PaintCenter(
                 leftWidth as f32,
                 yStart + 160.0,
@@ -6713,7 +6744,14 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char, centerPoint: f32, 
                 0.0,
             );
         } else {
-            Text_PaintCenter(leftWidth as f32, yStart + 216.0, scale, colorWhite.as_ptr().cast_mut(), c!("estimating"), 0.0);
+            Text_PaintCenter(
+                leftWidth as f32,
+                yStart + 216.0,
+                scale,
+                colorWhite.as_ptr().cast_mut(),
+                c!("estimating"),
+                0.0,
+            );
             if downloadSize != 0 {
                 Text_PaintCenter(
                     leftWidth as f32,

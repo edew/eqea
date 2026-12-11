@@ -48,6 +48,7 @@ pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 pub use q3shared::global::{Global, Shared};
 pub use q3shared::index::Idx;
 pub use q3shared::libc::*;
+pub use q3shared::modules::{GameExports, GameImports, ModuleEntry, Slot};
 pub use q3shared::q_math::*;
 pub use q3shared::q_shared::*;
 pub use q3shared::{c, c_ftoi, Fmt};

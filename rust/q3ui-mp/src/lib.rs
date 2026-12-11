@@ -155,3 +155,6 @@ pub use c_div::{c_div, c_rem};
 // into one executable).
 pub use ui_main::vmMain;
 pub use ui_syscalls::dllEntry;
+/// How the engine enters the module (q3platform's native_module!)
+pub const ENTRY: q3shared::modules::ModuleEntry =
+    q3shared::modules::ModuleEntry::Syscalls { dll_entry: dllEntry, vm_main: vmMain };

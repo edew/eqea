@@ -49,7 +49,6 @@ use qcommon::common::{Hunk_Alloc, Hunk_CheckMark, Z_Free, Z_TagMalloc};
 use qcommon::cvar::{Cvar_Get, Cvar_VariableIntegerValue};
 use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_Read2, FS_Seek, FS_Write};
 use qcommon::net_chan::NA_BOT;
-use qcommon::vm::vm_call;
 
 use crate::state::state;
 use crate::sv_client::SV_ExecuteClientCommand;
@@ -409,7 +408,7 @@ pub(crate) unsafe fn SV_BotFrame(time: c_int) -> ComResult<()> {
     if gvm.is_null() {
         return Ok(());
     }
-    vm_call(gvm, BOTAI_START_FRAME as c_int, &[time])?;
+    crate::sv_game::game_bot_ai_start_frame(gvm, time)?;
     Ok(())
 }
 

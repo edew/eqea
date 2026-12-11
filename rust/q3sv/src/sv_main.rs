@@ -39,7 +39,6 @@ use qcommon::cvar::{
 use qcommon::huffman::Huff_Decompress;
 use qcommon::msg::{MSG_BeginReadingOOB, MSG_ReadLong, MSG_ReadShort, MSG_ReadStringLine};
 use qcommon::net_chan::{NET_AdrToString, NET_CompareBaseAdr, NET_StringToAdr, NA_BOT, NS_SERVER};
-use qcommon::vm::vm_call;
 
 use crate::engine::{NET_Sleep, Sys_Milliseconds};
 use crate::state::{state, ServerState};
@@ -772,7 +771,7 @@ pub unsafe fn SV_Frame(msec: c_int) -> ComResult<()> {
         st.svs.time = st.svs.time.wrapping_add(frameMsec);
 
         // let everything in the world think and move
-        vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time])?;
+        crate::sv_game::game_run_frame(st.gvm, st.svs.time)?;
     }
 
     if com_speeds.get().integer() != 0 {

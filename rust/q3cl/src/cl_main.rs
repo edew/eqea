@@ -3386,8 +3386,7 @@ pub unsafe fn CL_UpdateVisiblePings_f(source: c_int) -> c_int {
                             client!().cls.numGlobalServerAddresses -= 1;
                             CL_InitServerInfo(
                                 &mut *si,
-                                &client!().cls.globalServerAddresses
-                                    [client!().cls.numGlobalServerAddresses as usize],
+                                &client!().cls.globalServerAddresses[client!().cls.numGlobalServerAddresses as usize],
                             );
                             // NOTE: the server[i].visible flag stays untouched
                         }

@@ -30,15 +30,7 @@ use std::sync::atomic::{AtomicPtr, Ordering};
 
 use q3types::{dma_t, fileHandle_t, msg_t, netadr_t, pc_token_t, refexport_t, refimport_t, sysEvent_t};
 
-/// The most arguments a system call takes, the call number included
-/// (vm_local.h's MAX_VMSYSCALL_ARGS)
-pub const MAX_VMSYSCALL_ARGS: usize = q3types::MAX_VMSYSCALL_ARGS as usize;
-/// The engine's system call function a native module gets from dllEntry
-/// (id's variadic `intptr_t syscall(intptr_t arg, ...)`): the call number,
-/// then its arguments in the int encoding, the ones it does not take 0.
-/// The engine reads and writes through the pointer arguments the call
-/// takes, so they must be valid for it.
-pub type SyscallFn = unsafe fn(&[isize; MAX_VMSYSCALL_ARGS]) -> isize;
+pub use q3shared::modules::{DllEntryFn, ModuleEntry, ModuleImports, ModuleMainFn, SyscallFn, MAX_VMSYSCALL_ARGS};
 /// CM_DrawDebugSurface's callback, which BotDrawDebugPolygons calls per
 /// polygon
 pub type DrawPoly = Option<unsafe extern "C-unwind" fn(color: c_int, num_points: c_int, points: *mut f32)>;
@@ -234,26 +226,6 @@ pub fn install(host: &'static Host) {
     HOST.store(host as *const Host as *mut Host, Ordering::Release);
 }
 
-/// A game module's dllEntry: takes the engine's system call function
-pub type DllEntryFn = fn(SyscallFn);
-/// A game module's vmMain as the Rust modules define it: the command and
-/// twelve arguments (VM_Call passes thirteen ints)
-pub type ModuleMainFn = unsafe extern "C-unwind" fn(
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-) -> isize;
-
 /// A game module linked into the executable: what VM_Create runs for
 /// `vm_<module> 0` (native) where id's dlopened `<name>x86_64.so` from the
 /// game directory.
@@ -262,8 +234,8 @@ pub struct NativeModule {
     pub name: &'static str,
     /// The game directory whose .so it stands for: "baseq3" or "missionpack"
     pub game: &'static str,
-    pub dll_entry: DllEntryFn,
-    pub vm_main: ModuleMainFn,
+    /// How the engine enters it
+    pub entry: ModuleEntry,
     /// Puts the module's globals back to their values at startup, as id's
     /// dlclose and the next dlopen did: VM_Create calls it before dllEntry
     pub reset: unsafe fn(),

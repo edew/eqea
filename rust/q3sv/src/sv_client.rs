@@ -61,7 +61,6 @@ use qcommon::net_chan::{
     NET_AdrToString, NET_CompareAdr, NET_CompareBaseAdr, NET_IsLocalAddress, NET_StringToAdr, Netchan_Setup, NA_BAD,
     NA_BOT, NS_SERVER,
 };
-use qcommon::vm::vm_call;
 
 use crate::engine::Sys_IsLANAddress;
 use crate::state::{state, Client, ServerState, SvState};
@@ -501,14 +500,11 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) -> ComResult<()> {
 
     // get the game a chance to reject this connection or modify the userinfo
     let gvm = st.gvm;
-    let denied = {
-        let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[clientNum, 1 as c_int, 0 as c_int])?;
-        (*gvm).explicit_arg_string(r)?
-    }; // firstTime = qtrue
-    if !denied.is_null() {
+    let denied = crate::sv_game::game_client_connect(gvm, clientNum, true, false)?; // firstTime = qtrue
+    if let Some(denied) = &denied {
         // we can't just use VM_ArgPtr, because that is only valid inside a VM_Call
-        net_out_of_band_print!(NS_SERVER, from, c!("print\n%s\n"), denied);
-        com_dprintf!(c!("Game rejected a connection: %s.\n"), denied);
+        net_out_of_band_print!(NS_SERVER, from, c!("print\n%s\n"), denied.as_ptr());
+        com_dprintf!(c!("Game rejected a connection: %s.\n"), denied.as_ptr());
         return Ok(());
     }
 
@@ -587,7 +583,7 @@ pub(crate) unsafe fn SV_DropClient(drop: usize, reason: *const c_char) -> ComRes
 
     // call the prog function for removing a client
     // this will remove the body, among other things
-    vm_call(st.gvm, GAME_CLIENT_DISCONNECT as c_int, &[drop as c_int])?;
+    crate::sv_game::game_client_disconnect(st.gvm, drop as c_int)?;
 
     // add the disconnect command
     SV_SendServerCommand!(Some(drop), c!("disconnect \"%s\""), reason)?;
@@ -709,7 +705,7 @@ pub(crate) unsafe fn SV_ClientEnterWorld(cl: usize, cmd: &usercmd_t) -> ComResul
     client.lastUsercmd = *cmd;
 
     // call the game begin function
-    vm_call(st.gvm, GAME_CLIENT_BEGIN as c_int, &[clientNum])?;
+    crate::sv_game::game_client_begin(st.gvm, clientNum)?;
     Ok(())
 }
 
@@ -1331,7 +1327,7 @@ pub(crate) unsafe fn SV_UpdateUserinfo_f(cl: usize) -> ComResult<()> {
 
     SV_UserinfoChanged(client);
     // call prog code to allow overrides
-    vm_call(st.gvm, GAME_CLIENT_USERINFO_CHANGED as c_int, &[cl as c_int])?;
+    crate::sv_game::game_client_userinfo_changed(st.gvm, cl as c_int)?;
     Ok(())
 }
 
@@ -1391,7 +1387,7 @@ pub(crate) unsafe fn SV_ExecuteClientCommand(cl: usize, s: *const c_char, client
     if clientOK != 0 {
         // pass unknown strings to the game
         if !found && st.sv.state == SvState::Game {
-            vm_call(st.gvm, GAME_CLIENT_COMMAND as c_int, &[cl as c_int])?;
+            crate::sv_game::game_client_command(st.gvm, cl as c_int)?;
         }
     } else if !bProcessed {
         com_dprintf!(c!("client text ignored for %s: %s\n"), st.svs.clients[cl].name.as_ptr(), Cmd_Argv(0));
@@ -1468,7 +1464,7 @@ pub(crate) unsafe fn SV_ClientThink(cl: usize, cmd: *const usercmd_t) -> ComResu
         return Ok(()); // may have been kicked during the last usercmd
     }
 
-    vm_call(st.gvm, GAME_CLIENT_THINK as c_int, &[cl as c_int])?;
+    crate::sv_game::game_client_think(st.gvm, cl as c_int)?;
     Ok(())
 }
 
