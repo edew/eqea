@@ -471,18 +471,6 @@ unsafe fn R_LoadLightmaps(r: &mut Renderer, l: *mut lump_t) {
 
 /*
 =================
-RE_SetWorldVisData
-
-This is called by the clipmodel subsystem so we can share the 1.8 megs of
-space in big maps...
-=================
-*/
-pub(crate) fn RE_SetWorldVisData(r: &mut Renderer, vis: *const byte) {
-    r.tr.externalVisData = vis;
-}
-
-/*
-=================
 R_LoadVisibility
 =================
 */
@@ -499,15 +487,11 @@ unsafe fn R_LoadVisibility(r: &mut Renderer, l: *mut lump_t) {
     r.bsp.s_worldData.numClusters = LittleLong((buf as *const c_int).read_unaligned());
     r.bsp.s_worldData.clusterBytes = LittleLong((buf as *const c_int).add(1).read_unaligned());
 
-    // CM_Load should have given us the vis data to share, so
-    // we don't need to allocate another copy
-    if !r.tr.externalVisData.is_null() {
-        r.bsp.s_worldData.vis = r.tr.externalVisData;
-    } else {
-        let w = &mut r.bsp.s_worldData;
-        w.visData = std::slice::from_raw_parts(buf.add(8), (len - 8) as usize).to_vec();
-        w.vis = w.visData.as_ptr();
-    }
+    // the C would share CM_Load's copy through RE_SetWorldVisData, which
+    // nothing calls
+    let w = &mut r.bsp.s_worldData;
+    w.visData = std::slice::from_raw_parts(buf.add(8), (len - 8) as usize).to_vec();
+    w.vis = w.visData.as_ptr();
 }
 
 //===============================================================================

@@ -16,14 +16,6 @@ pub unsafe extern "C-unwind" fn hunk_alloc(size: c_int, preference: ha_pref) -> 
     crate::common::Hunk_Alloc(size, preference).or_raise()
 }
 
-pub unsafe extern "C-unwind" fn hunk_allocate_temp_memory(size: c_int) -> *mut c_void {
-    crate::common::Hunk_AllocateTempMemory(size).or_raise()
-}
-
-pub unsafe extern "C-unwind" fn hunk_free_temp_memory(buf: *mut c_void) {
-    crate::common::Hunk_FreeTempMemory(buf).or_raise()
-}
-
 pub unsafe extern "C-unwind" fn fs_read_file(qpath: *const c_char, buffer: *mut *mut c_void) -> c_int {
     crate::files::FS_ReadFile(qpath, buffer).or_raise()
 }
@@ -34,10 +26,6 @@ pub unsafe extern "C-unwind" fn fs_free_file(buffer: *mut c_void) {
 
 pub unsafe extern "C-unwind" fn fs_write_file(qpath: *const c_char, buffer: *const c_void, size: c_int) {
     crate::files::FS_WriteFile(qpath, buffer, size).or_raise()
-}
-
-pub unsafe extern "C-unwind" fn fs_file_is_in_pak(filename: *const c_char, checksum: *mut c_int) -> c_int {
-    crate::files::FS_FileIsInPAK(filename, checksum).or_raise()
 }
 
 #[export_name = "Z_Malloc"]

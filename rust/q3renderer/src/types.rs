@@ -846,7 +846,7 @@ pub struct world_t {
     pub lightGridData: Vec<byte>,
     pub numClusters: ::std::ffi::c_int,
     pub clusterBytes: ::std::ffi::c_int,
-    /// the collision map's visibility (tr.externalVisData) or visData
+    /// visData's
     pub vis: *const byte,
     pub visData: Vec<byte>,
     pub novis: Vec<byte>,
@@ -971,7 +971,6 @@ pub struct trGlobals_t {
     pub frameSceneNum: ::std::ffi::c_int,
     pub worldMapLoaded: qboolean,
     pub world: *mut world_t,
-    pub externalVisData: *const byte,
     pub defaultImage: *mut image_t,
     pub scratchImage: [*mut image_t; 32usize],
     pub fogImage: *mut image_t,

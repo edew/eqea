@@ -18,7 +18,6 @@ pub struct refexport_t {
     pub RegisterShaderNoMip:
         ::core::option::Option<unsafe extern "C-unwind" fn(name: *const ::core::ffi::c_char) -> qhandle_t>,
     pub LoadWorld: ::core::option::Option<unsafe extern "C-unwind" fn(name: *const ::core::ffi::c_char)>,
-    pub SetWorldVisData: ::core::option::Option<unsafe extern "C-unwind" fn(vis: *const byte)>,
     pub EndRegistration: ::core::option::Option<unsafe extern "C-unwind" fn()>,
     pub ClearScene: ::core::option::Option<unsafe extern "C-unwind" fn()>,
     pub AddRefEntityToScene: ::core::option::Option<unsafe extern "C-unwind" fn(re: *const refEntity_t)>,
@@ -140,9 +139,6 @@ pub struct refimport_t {
     pub Hunk_Alloc: ::core::option::Option<
         unsafe extern "C-unwind" fn(size: ::core::ffi::c_int, pref: ha_pref) -> *mut ::core::ffi::c_void,
     >,
-    pub Hunk_AllocateTempMemory:
-        ::core::option::Option<unsafe extern "C-unwind" fn(size: ::core::ffi::c_int) -> *mut ::core::ffi::c_void>,
-    pub Hunk_FreeTempMemory: ::core::option::Option<unsafe extern "C-unwind" fn(block: *mut ::core::ffi::c_void)>,
     pub Malloc:
         ::core::option::Option<unsafe extern "C-unwind" fn(bytes: ::core::ffi::c_int) -> *mut ::core::ffi::c_void>,
     pub Free: ::core::option::Option<unsafe extern "C-unwind" fn(buf: *mut ::core::ffi::c_void)>,
@@ -166,21 +162,12 @@ pub struct refimport_t {
     pub Cmd_Argc: ::core::option::Option<unsafe extern "C-unwind" fn() -> ::core::ffi::c_int>,
     pub Cmd_Argv:
         ::core::option::Option<unsafe extern "C-unwind" fn(i: ::core::ffi::c_int) -> *mut ::core::ffi::c_char>,
-    pub Cmd_ExecuteText: ::core::option::Option<
-        unsafe extern "C-unwind" fn(exec_when: ::core::ffi::c_int, text: *const ::core::ffi::c_char),
-    >,
     pub CM_DrawDebugSurface: ::core::option::Option<
         unsafe extern "C-unwind" fn(
             drawPoly: ::core::option::Option<
                 unsafe extern "C-unwind" fn(color: ::core::ffi::c_int, numPoints: ::core::ffi::c_int, points: *mut f32),
             >,
         ),
-    >,
-    pub FS_FileIsInPAK: ::core::option::Option<
-        unsafe extern "C-unwind" fn(
-            name: *const ::core::ffi::c_char,
-            pCheckSum: *mut ::core::ffi::c_int,
-        ) -> ::core::ffi::c_int,
     >,
     pub FS_ReadFile: ::core::option::Option<
         unsafe extern "C-unwind" fn(

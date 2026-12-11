@@ -29,7 +29,7 @@ macro_rules! entry {
 }
 
 use crate::tr_backend::{GL_SelectTexture, GL_TexEnv, RB_ShowImages, RE_StretchRaw, RE_UploadCinematic};
-use crate::tr_bsp::{RE_LoadWorldMap, RE_SetWorldVisData, R_GetEntityToken};
+use crate::tr_bsp::{RE_LoadWorldMap, R_GetEntityToken};
 use crate::tr_cmds::{RE_BeginFrame, RE_EndFrame, RE_SetColor, RE_StretchPic, R_GetCommandBuffer, R_SyncRenderThread};
 use crate::tr_font::{RE_RegisterFont, R_DoneFreeType, R_InitFreeType};
 use crate::tr_image::{
@@ -1130,7 +1130,6 @@ static GetRefAPI_re: refexport_t = refexport_t {
     RegisterShader: entry!(RE_RegisterShader, (name: *const c_char) -> qhandle_t),
     RegisterShaderNoMip: entry!(RE_RegisterShaderNoMip, (name: *const c_char) -> qhandle_t),
     LoadWorld: entry!(RE_LoadWorldMap, (name: *const c_char)),
-    SetWorldVisData: entry!(RE_SetWorldVisData, (vis: *const byte)),
     EndRegistration: entry!(RE_EndRegistration, ()),
 
     BeginFrame: entry!(RE_BeginFrame, (stereoFrame: stereoFrame_t)),
