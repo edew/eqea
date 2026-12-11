@@ -6,7 +6,7 @@
 //
 // Found in the C (undefined behaviour, made defined here):
 // - Item_SetFocus: an item with a NULL parent dereferences NULL in the
-//   final loop over parent->items; skipped here.
+//   final loop over parent->items; an item always has its menu here.
 // - Item_Slider_ThumbPosition: editDef NULL with item->cvar NULL reads
 //   editDef->minVal through NULL; returns x here (before getCVarValue).
 // - Item_TextField_HandleKey: an item->cursorPos past the cvar string's
@@ -15,56 +15,158 @@
 //   the write are skipped where they would leave buff.
 // - Menu_SetPrevCursorItem / Menu_SetNextCursorItem read menu->items[-1]
 //   and menu->items[itemCount] (past the array when itemCount is
-//   MAX_MENUITEMS); kept as the C's raw reads with .offset().
+//   MAX_MENUITEMS); an index outside the items is no item here (the C's
+//   NULL pointer there, unless the menu's disableColor made items[-1] one).
 // - Menus_Activate and Menu_HandleKey run a script on an itemDef_t on the
-//   stack with only parent set; the rest is zeroed here.
+//   stack with only parent set; the rest is zeroed here (UiShared::stackItem).
 // - Item_Text_AutoWrapped_Paint: a run of over 1023 characters without a
 //   break overruns buff; the copy stops at the bound here.
+//
+// Type data (the C's `void *typeData` cast to the struct the function
+// expects): the list box, edit field and multi functions read the item's
+// TypeData as the struct they want, a copy of it (the default where the
+// item's data is another kind or none, as the C's NULL is the nearest
+// defined), and write a changed copy back where the kind matches (and drop
+// the write where it does not).
+//
+// Callbacks are called with no borrow of the state held (they may re-enter),
+// so strings are copied out of the pool first (pb_cs), and a callback's
+// out-value that is a field of an item (ownerDrawHandleKey's `special`) is a
+// copy written back.
 
-// (not in the C) menu->items[i] and &Menus[i] as the C reads them
-unsafe fn part_b_menu_item(menu: *mut menuDef_t, i: c_int) -> *mut itemDef_t {
-    // menu->items[i] as the C reads it (no bounds check)
-    *(addr_of_mut!((*menu).items) as *mut *mut itemDef_t).offset(i as isize)
+use q3shared::c_ftoi as pb_ftoi;
+
+/// The pool string `p` copied (None for the C's NULL)
+fn pb_cs(dc: &mut dyn UiHost, p: Option<PStr>) -> Option<CString> {
+    p.map(|p| dc.sh().str(p).to_owned())
 }
 
-unsafe fn part_b_menus(i: c_int) -> *mut menuDef_t {
-    // &Menus[i]
-    (addr_of_mut!(sh().Menus) as *mut menuDef_t).offset(i as isize)
+/// The pool string `p`, "" for the C's NULL
+fn pb_cs0(dc: &mut dyn UiHost, p: Option<PStr>) -> CString {
+    pb_cs(dc, p).unwrap_or_default()
 }
 
-pub unsafe fn Item_EnableShowViaCvar(item: *mut itemDef_t, flag: c_int) -> qboolean {
+/// Item_RunScript(item, s) with s the pool string `p` (NULL runs nothing)
+fn pb_run(dc: &mut dyn UiHost, item: ItemRef, p: Option<PStr>) {
+    if let Some(s) = pb_cs(dc, p) {
+        Item_RunScript(dc, item, &s);
+    }
+}
+
+/// (DC->cursorx, DC->cursory)
+fn pb_cursor(dc: &mut dyn UiHost) -> (f32, f32) {
+    let d = &dc.sh().DC;
+    (d.cursorx as f32, d.cursory as f32)
+}
+
+/// DC->realTime
+fn pb_rt(dc: &mut dyn UiHost) -> c_int {
+    dc.sh().DC.realTime
+}
+
+/// strlen of a buffer
+fn pb_strlen(b: &[c_char]) -> usize {
+    q3core::cstr_raw::cstr(b).to_bytes().len()
+}
+
+/// The item's list box data (the default if it has another kind)
+fn pb_lb(dc: &mut dyn UiHost, item: ItemRef) -> listBoxDef_t {
+    match dc.sh().item(item).typeData {
+        TypeData::ListBox(l) => l,
+        _ => listBoxDef_t::default(),
+    }
+}
+
+/// Stores `l` as the item's list box data (nothing if it has another kind)
+fn pb_set_lb(dc: &mut dyn UiHost, item: ItemRef, l: &listBoxDef_t) {
+    if let TypeData::ListBox(d) = &mut dc.sh().item_mut(item).typeData {
+        *d = *l;
+    }
+}
+
+/// The item's edit field data (None: the C's NULL, or another kind)
+fn pb_ef(dc: &mut dyn UiHost, item: ItemRef) -> Option<editFieldDef_t> {
+    match dc.sh().item(item).typeData {
+        TypeData::EditField(e) => Some(e),
+        _ => None,
+    }
+}
+
+/// Stores `e` as the item's edit field data (nothing if it has another kind)
+fn pb_set_ef(dc: &mut dyn UiHost, item: ItemRef, e: &editFieldDef_t) {
+    if let TypeData::EditField(d) = &mut dc.sh().item_mut(item).typeData {
+        *d = *e;
+    }
+}
+
+/// The item's multi data (None: the C's NULL, or another kind)
+fn pb_multi(dc: &mut dyn UiHost, item: ItemRef) -> Option<multiDef_t> {
+    match dc.sh().item(item).typeData {
+        TypeData::Multi(m) => Some(m),
+        _ => None,
+    }
+}
+
+/// The window `w` names
+fn pb_win(dc: &mut dyn UiHost, w: WinRef) -> &mut Window {
+    let s = dc.sh();
+    match w {
+        WinRef::Menu(m) => &mut s.menu_mut(m).window,
+        WinRef::Item(i) => &mut s.item_mut(i).window,
+    }
+}
+
+/// Item `i` of the menu (None outside the menu's items: the C's NULL)
+fn pb_slot(dc: &mut dyn UiHost, menu: MenuRef, i: c_int) -> Option<ItemRef> {
+    if i >= 0 && (i as usize) < dc.sh().menu(menu).items.len() {
+        Some(ItemRef::new(menu, i as usize))
+    } else {
+        None
+    }
+}
+
+/// The scripts' stack item with the menu as its parent and the rest zeroed
+fn pb_stack(dc: &mut dyn UiHost, menu: MenuRef) -> ItemRef {
+    let s = &mut dc.sh().stackItem;
+    *s = itemDef_t::default();
+    s.parent = Idx::some(menu);
+    ItemRef::stack(menu)
+}
+
+pub fn Item_EnableShowViaCvar(dc: &mut dyn UiHost, item: ItemRef, flag: c_int) -> qboolean {
     let mut script: [c_char; 1024] = [0; 1024];
-    let mut p: *mut c_char;
-    if !item.is_null()
-        && !(*item).enableCvar.is_null()
-        && *(*item).enableCvar != 0
-        && !(*item).cvarTest.is_null()
-        && *(*item).cvarTest != 0
-    {
+    let (enableCvar, cvarTest, cvarFlags) = {
+        let it = dc.sh().item(item);
+        (it.enableCvar, it.cvarTest, it.cvarFlags)
+    };
+    let enableCvar = pb_cs0(dc, enableCvar);
+    let cvarTest = pb_cs0(dc, cvarTest);
+    if !enableCvar.is_empty() && !cvarTest.is_empty() {
         let mut buff: [c_char; 1024] = [0; 1024];
-        (*sh().DC).getCVarString.unwrap()((*item).cvarTest, buff.as_mut_ptr(), 1024);
+        dc.getCVarString(&cvarTest, &mut buff);
 
-        Q_strcat(script.as_mut_ptr(), 1024, (*item).enableCvar);
-        p = script.as_mut_ptr();
+        Q_strcat(&mut script, &enableCvar);
+        let mut p: Option<&[c_char]> = Some(&script);
         loop {
-            let mut val: *const c_char = null();
+            let mut val: Option<PStr> = None;
             // expect value then ; or NULL, NULL ends list
-            if String_Parse(&mut p, &mut val) == 0 {
-                return if (*item).cvarFlags & flag != 0 { qfalse } else { qtrue };
+            if String_Parse(dc, &mut p, &mut val) == 0 {
+                return if cvarFlags & flag != 0 { qfalse } else { qtrue };
             }
+            let val = pb_cs0(dc, val);
 
-            if *val == b';' as c_char && *val.add(1) == 0 {
+            if val.to_bytes() == b";" {
                 continue;
             }
 
             // enable it if any of the values are true
-            if (*item).cvarFlags & flag != 0 {
-                if Q_stricmp(buff.as_ptr(), val) == 0 {
+            if cvarFlags & flag != 0 {
+                if Q_stricmp(q3core::cstr_raw::cstr(&buff), &val) == 0 {
                     return qtrue;
                 }
             } else {
                 // disable it if any of the values are true
-                if Q_stricmp(buff.as_ptr(), val) == 0 {
+                if Q_stricmp(q3core::cstr_raw::cstr(&buff), &val) == 0 {
                     return qfalse;
                 }
             }
@@ -75,88 +177,93 @@ pub unsafe fn Item_EnableShowViaCvar(item: *mut itemDef_t, flag: c_int) -> qbool
 }
 
 // will optionaly set focus to this item
-pub unsafe fn Item_SetFocus(item: *mut itemDef_t, x: f32, y: f32) -> qboolean {
-    let oldFocus: *mut itemDef_t;
-    let mut sfx: *mut sfxHandle_t = addr_of_mut!((*sh().DC).Assets.itemFocusSound);
+pub fn Item_SetFocus(dc: &mut dyn UiHost, item: ItemRef, x: f32, y: f32) -> qboolean {
+    // the focus sound: the item's if it has one, else DC->Assets.itemFocusSound
+    let mut itemSound = false;
     let mut playSound: qboolean = qfalse;
-    let parent: *mut menuDef_t; // bk001206: = (menuDef_t*)item->parent;
+    let parent: MenuRef = item.menu();
     // sanity check, non-null, not a decoration and does not already have the focus
-    if item.is_null()
-        || (*item).window.flags & WINDOW_DECORATION != 0
-        || (*item).window.flags & WINDOW_HASFOCUS != 0
-        || (*item).window.flags & WINDOW_VISIBLE == 0
-    {
+    let (flags, cvarFlags) = {
+        let it = dc.sh().item(item);
+        (it.window.flags, it.cvarFlags)
+    };
+    if flags & WINDOW_DECORATION != 0 || flags & WINDOW_HASFOCUS != 0 || flags & WINDOW_VISIBLE == 0 {
         return qfalse;
     }
-
-    // bk001206 - this can be NULL.
-    parent = parent_menu(item);
 
     // items can be enabled and disabled based on cvars
-    if (*item).cvarFlags & (CVAR_ENABLE | CVAR_DISABLE) != 0 && Item_EnableShowViaCvar(item, CVAR_ENABLE) == 0 {
+    if cvarFlags & (CVAR_ENABLE | CVAR_DISABLE) != 0 && Item_EnableShowViaCvar(dc, item, CVAR_ENABLE) == 0 {
         return qfalse;
     }
 
-    if (*item).cvarFlags & (CVAR_SHOW | CVAR_HIDE) != 0 && Item_EnableShowViaCvar(item, CVAR_SHOW) == 0 {
+    if cvarFlags & (CVAR_SHOW | CVAR_HIDE) != 0 && Item_EnableShowViaCvar(dc, item, CVAR_SHOW) == 0 {
         return qfalse;
     }
 
-    oldFocus = Menu_ClearFocus(parent_menu(item));
+    let oldFocus = Menu_ClearFocus(dc, parent);
 
-    if (*item).type_ == ITEM_TYPE_TEXT {
-        let mut r: rectDef_t = (*item).textRect;
+    let (type_, textRect, focusSound) = {
+        let it = dc.sh().item(item);
+        (it.type_, it.textRect, it.focusSound)
+    };
+    if type_ == ITEM_TYPE_TEXT {
+        let mut r: rectDef_t = textRect;
         r.y -= r.h;
-        if Rect_ContainsPoint(&mut r, x, y) != 0 {
-            (*item).window.flags |= WINDOW_HASFOCUS;
-            if (*item).focusSound != 0 {
-                sfx = addr_of_mut!((*item).focusSound);
+        if Rect_ContainsPoint(&r, x, y) != 0 {
+            dc.sh().item_mut(item).window.flags |= WINDOW_HASFOCUS;
+            if focusSound != 0 {
+                itemSound = true;
             }
             playSound = qtrue;
-        } else if !oldFocus.is_null() {
-            (*oldFocus).window.flags |= WINDOW_HASFOCUS;
-            if !(*oldFocus).onFocus.is_null() {
-                Item_RunScript(oldFocus, (*oldFocus).onFocus);
+        } else if let Some(oldFocus) = oldFocus {
+            let onFocus = {
+                let it = dc.sh().item_mut(oldFocus);
+                it.window.flags |= WINDOW_HASFOCUS;
+                it.onFocus
+            };
+            if onFocus.is_some() {
+                pb_run(dc, oldFocus, onFocus);
             }
         }
     } else {
-        (*item).window.flags |= WINDOW_HASFOCUS;
-        if !(*item).onFocus.is_null() {
-            Item_RunScript(item, (*item).onFocus);
+        let onFocus = {
+            let it = dc.sh().item_mut(item);
+            it.window.flags |= WINDOW_HASFOCUS;
+            it.onFocus
+        };
+        if onFocus.is_some() {
+            pb_run(dc, item, onFocus);
         }
-        if (*item).focusSound != 0 {
-            sfx = addr_of_mut!((*item).focusSound);
+        if focusSound != 0 {
+            itemSound = true;
         }
         playSound = qtrue;
     }
 
-    if playSound != 0 && !sfx.is_null() {
-        (*sh().DC).startLocalSound.unwrap()(*sfx, CHAN_LOCAL_SOUND as c_int);
+    if playSound != 0 {
+        let sfx = if itemSound { dc.sh().item(item).focusSound } else { dc.sh().DC.Assets.itemFocusSound };
+        dc.startLocalSound(sfx, CHAN_LOCAL_SOUND as c_int);
     }
 
-    // Found in the C: a NULL parent is dereferenced here; skipped.
-    if !parent.is_null() {
-        let mut i: c_int = 0;
-        while i < (*parent).itemCount {
-            if part_b_menu_item(parent, i) == item {
-                (*parent).cursorItem = i;
-                break;
-            }
-            i += 1;
-        }
+    // the item's place among its menu's items
+    if item.slot != ItemRef::STACK && (item.slot as c_int) < dc.sh().menu(parent).itemCount {
+        dc.sh().menu_mut(parent).cursorItem = item.slot as c_int;
     }
 
     qtrue
 }
 
-pub unsafe fn Item_ListBox_MaxScroll(item: *mut itemDef_t) -> c_int {
-    let listPtr = (*item).typeData as *mut listBoxDef_t;
-    let count: c_int = (*sh().DC).feederCount.unwrap()((*item).special);
+pub fn Item_ListBox_MaxScroll(dc: &mut dyn UiHost, item: ItemRef) -> c_int {
+    let listPtr = pb_lb(dc, item);
+    let special = dc.sh().item(item).special;
+    let count: c_int = dc.feederCount(special);
     let max: c_int;
 
-    if (*item).window.flags & WINDOW_HORIZONTAL != 0 {
-        max = c_ftoi(count as f32 - ((*item).window.rect.w / (*listPtr).elementWidth) + 1.0);
+    let it = dc.sh().item(item);
+    if it.window.flags & WINDOW_HORIZONTAL != 0 {
+        max = pb_ftoi(count as f32 - (it.window.rect.w / listPtr.elementWidth) + 1.0);
     } else {
-        max = c_ftoi(count as f32 - ((*item).window.rect.h / (*listPtr).elementHeight) + 1.0);
+        max = pb_ftoi(count as f32 - (it.window.rect.h / listPtr.elementHeight) + 1.0);
     }
     if max < 0 {
         return 0;
@@ -164,96 +271,96 @@ pub unsafe fn Item_ListBox_MaxScroll(item: *mut itemDef_t) -> c_int {
     max
 }
 
-pub unsafe fn Item_ListBox_ThumbPosition(item: *mut itemDef_t) -> c_int {
+pub fn Item_ListBox_ThumbPosition(dc: &mut dyn UiHost, item: ItemRef) -> c_int {
     let max: f32;
     let mut pos: f32;
     let size: f32;
-    let listPtr = (*item).typeData as *mut listBoxDef_t;
+    let listPtr = pb_lb(dc, item);
 
-    max = Item_ListBox_MaxScroll(item) as f32;
-    if (*item).window.flags & WINDOW_HORIZONTAL != 0 {
-        size = (*item).window.rect.w - (SCROLLBAR_SIZE * 2.0) - 2.0;
+    max = Item_ListBox_MaxScroll(dc, item) as f32;
+    let it = dc.sh().item(item);
+    if it.window.flags & WINDOW_HORIZONTAL != 0 {
+        size = it.window.rect.w - (SCROLLBAR_SIZE * 2.0) - 2.0;
         if max > 0.0 {
             pos = (size - SCROLLBAR_SIZE) / max;
         } else {
             pos = 0.0;
         }
-        pos *= (*listPtr).startPos as f32;
-        c_ftoi(((*item).window.rect.x + 1.0) + SCROLLBAR_SIZE + pos)
+        pos *= listPtr.startPos as f32;
+        pb_ftoi((it.window.rect.x + 1.0) + SCROLLBAR_SIZE + pos)
     } else {
-        size = (*item).window.rect.h - (SCROLLBAR_SIZE * 2.0) - 2.0;
+        size = it.window.rect.h - (SCROLLBAR_SIZE * 2.0) - 2.0;
         if max > 0.0 {
             pos = (size - SCROLLBAR_SIZE) / max;
         } else {
             pos = 0.0;
         }
-        pos *= (*listPtr).startPos as f32;
-        c_ftoi(((*item).window.rect.y + 1.0) + SCROLLBAR_SIZE + pos)
+        pos *= listPtr.startPos as f32;
+        pb_ftoi((it.window.rect.y + 1.0) + SCROLLBAR_SIZE + pos)
     }
 }
 
-pub unsafe fn Item_ListBox_ThumbDrawPosition(item: *mut itemDef_t) -> c_int {
+pub fn Item_ListBox_ThumbDrawPosition(dc: &mut dyn UiHost, item: ItemRef) -> c_int {
     let min: c_int;
     let max: c_int;
 
-    if sh().itemCapture.is_some() && item_at(sh().itemCapture) == item {
-        if (*item).window.flags & WINDOW_HORIZONTAL != 0 {
-            min = c_ftoi((*item).window.rect.x + SCROLLBAR_SIZE + 1.0);
-            max = c_ftoi(((*item).window.rect.x + (*item).window.rect.w) - 2.0 * SCROLLBAR_SIZE - 1.0);
-            if (*sh().DC).cursorx as f32 >= min as f32 + SCROLLBAR_SIZE / 2.0
-                && (*sh().DC).cursorx as f32 <= max as f32 + SCROLLBAR_SIZE / 2.0
-            {
-                c_ftoi((*sh().DC).cursorx as f32 - SCROLLBAR_SIZE / 2.0)
+    if dc.sh().itemCapture == Some(item) {
+        let rect = dc.sh().item(item).window.rect;
+        let flags = dc.sh().item(item).window.flags;
+        let (cx, cy) = pb_cursor(dc);
+        if flags & WINDOW_HORIZONTAL != 0 {
+            min = pb_ftoi(rect.x + SCROLLBAR_SIZE + 1.0);
+            max = pb_ftoi((rect.x + rect.w) - 2.0 * SCROLLBAR_SIZE - 1.0);
+            if cx >= min as f32 + SCROLLBAR_SIZE / 2.0 && cx <= max as f32 + SCROLLBAR_SIZE / 2.0 {
+                pb_ftoi(cx - SCROLLBAR_SIZE / 2.0)
             } else {
-                Item_ListBox_ThumbPosition(item)
+                Item_ListBox_ThumbPosition(dc, item)
             }
         } else {
-            min = c_ftoi((*item).window.rect.y + SCROLLBAR_SIZE + 1.0);
-            max = c_ftoi(((*item).window.rect.y + (*item).window.rect.h) - 2.0 * SCROLLBAR_SIZE - 1.0);
-            if (*sh().DC).cursory as f32 >= min as f32 + SCROLLBAR_SIZE / 2.0
-                && (*sh().DC).cursory as f32 <= max as f32 + SCROLLBAR_SIZE / 2.0
-            {
-                c_ftoi((*sh().DC).cursory as f32 - SCROLLBAR_SIZE / 2.0)
+            min = pb_ftoi(rect.y + SCROLLBAR_SIZE + 1.0);
+            max = pb_ftoi((rect.y + rect.h) - 2.0 * SCROLLBAR_SIZE - 1.0);
+            if cy >= min as f32 + SCROLLBAR_SIZE / 2.0 && cy <= max as f32 + SCROLLBAR_SIZE / 2.0 {
+                pb_ftoi(cy - SCROLLBAR_SIZE / 2.0)
             } else {
-                Item_ListBox_ThumbPosition(item)
+                Item_ListBox_ThumbPosition(dc, item)
             }
         }
     } else {
-        Item_ListBox_ThumbPosition(item)
+        Item_ListBox_ThumbPosition(dc, item)
     }
 }
 
-pub unsafe fn Item_Slider_ThumbPosition(item: *mut itemDef_t) -> f32 {
+pub fn Item_Slider_ThumbPosition(dc: &mut dyn UiHost, item: ItemRef) -> f32 {
     let mut value: f32;
     let range: f32;
     let mut x: f32;
-    let editDef = (*item).typeData as *mut editFieldDef_t;
+    let editDef = pb_ef(dc, item);
 
-    if !(*item).text.is_null() {
-        x = (*item).textRect.x + (*item).textRect.w + 8.0;
+    let it = dc.sh().item(item);
+    if it.text.is_some() {
+        x = it.textRect.x + it.textRect.w + 8.0;
     } else {
-        x = (*item).window.rect.x;
+        x = it.window.rect.x;
     }
+    let cvar = it.cvar;
 
-    if editDef.is_null() && !(*item).cvar.is_null() {
+    // (the C also returns x for no editDef with no cvar, which would
+    // otherwise read editDef->minVal through NULL)
+    let Some(editDef) = editDef else {
         return x;
-    }
-    if editDef.is_null() {
-        // Found in the C: with no cvar either, the C goes on to read
-        // editDef->minVal through NULL.
-        return x;
-    }
+    };
 
-    value = (*sh().DC).getCVarValue.unwrap()((*item).cvar);
+    let cvar = pb_cs0(dc, cvar);
+    value = dc.getCVarValue(&cvar);
 
-    if value < (*editDef).minVal {
-        value = (*editDef).minVal;
-    } else if value > (*editDef).maxVal {
-        value = (*editDef).maxVal;
+    if value < editDef.minVal {
+        value = editDef.minVal;
+    } else if value > editDef.maxVal {
+        value = editDef.maxVal;
     }
 
-    range = (*editDef).maxVal - (*editDef).minVal;
-    value -= (*editDef).minVal;
+    range = editDef.maxVal - editDef.minVal;
+    value -= editDef.minVal;
     value /= range;
     //value /= (editDef->maxVal - editDef->minVal);
     value = value * SLIDER_WIDTH;
@@ -263,436 +370,476 @@ pub unsafe fn Item_Slider_ThumbPosition(item: *mut itemDef_t) -> f32 {
     x
 }
 
-pub unsafe fn Item_Slider_OverSlider(item: *mut itemDef_t, x: f32, y: f32) -> c_int {
+pub fn Item_Slider_OverSlider(dc: &mut dyn UiHost, item: ItemRef, x: f32, y: f32) -> c_int {
     let mut r = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
 
-    r.x = Item_Slider_ThumbPosition(item) - (SLIDER_THUMB_WIDTH / 2.0);
-    r.y = (*item).window.rect.y - 2.0;
+    r.x = Item_Slider_ThumbPosition(dc, item) - (SLIDER_THUMB_WIDTH / 2.0);
+    r.y = dc.sh().item(item).window.rect.y - 2.0;
     r.w = SLIDER_THUMB_WIDTH as f32;
     r.h = SLIDER_THUMB_HEIGHT as f32;
 
-    if Rect_ContainsPoint(&mut r, x, y) != 0 {
+    if Rect_ContainsPoint(&r, x, y) != 0 {
         return WINDOW_LB_THUMB;
     }
     0
 }
 
-pub unsafe fn Item_ListBox_OverLB(item: *mut itemDef_t, x: f32, y: f32) -> c_int {
+pub fn Item_ListBox_OverLB(dc: &mut dyn UiHost, item: ItemRef, x: f32, y: f32) -> c_int {
     let mut r = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
     let thumbstart: c_int;
 
-    let _count: c_int = (*sh().DC).feederCount.unwrap()((*item).special);
-    let _listPtr = (*item).typeData as *mut listBoxDef_t;
-    if (*item).window.flags & WINDOW_HORIZONTAL != 0 {
+    let special = dc.sh().item(item).special;
+    let _count: c_int = dc.feederCount(special);
+    let (flags, rect) = {
+        let it = dc.sh().item(item);
+        (it.window.flags, it.window.rect)
+    };
+    if flags & WINDOW_HORIZONTAL != 0 {
         // check if on left arrow
-        r.x = (*item).window.rect.x;
-        r.y = ((*item).window.rect.y + (*item).window.rect.h) - SCROLLBAR_SIZE;
+        r.x = rect.x;
+        r.y = (rect.y + rect.h) - SCROLLBAR_SIZE;
         r.w = SCROLLBAR_SIZE as f32;
         r.h = r.w;
-        if Rect_ContainsPoint(&mut r, x, y) != 0 {
+        if Rect_ContainsPoint(&r, x, y) != 0 {
             return WINDOW_LB_LEFTARROW;
         }
         // check if on right arrow
-        r.x = ((*item).window.rect.x + (*item).window.rect.w) - SCROLLBAR_SIZE;
-        if Rect_ContainsPoint(&mut r, x, y) != 0 {
+        r.x = (rect.x + rect.w) - SCROLLBAR_SIZE;
+        if Rect_ContainsPoint(&r, x, y) != 0 {
             return WINDOW_LB_RIGHTARROW;
         }
         // check if on thumb
-        thumbstart = Item_ListBox_ThumbPosition(item);
+        thumbstart = Item_ListBox_ThumbPosition(dc, item);
         r.x = thumbstart as f32;
-        if Rect_ContainsPoint(&mut r, x, y) != 0 {
+        if Rect_ContainsPoint(&r, x, y) != 0 {
             return WINDOW_LB_THUMB;
         }
-        r.x = (*item).window.rect.x + SCROLLBAR_SIZE;
+        r.x = rect.x + SCROLLBAR_SIZE;
         r.w = thumbstart as f32 - r.x;
-        if Rect_ContainsPoint(&mut r, x, y) != 0 {
+        if Rect_ContainsPoint(&r, x, y) != 0 {
             return WINDOW_LB_PGUP;
         }
         r.x = thumbstart as f32 + SCROLLBAR_SIZE;
-        r.w = ((*item).window.rect.x + (*item).window.rect.w) - SCROLLBAR_SIZE;
-        if Rect_ContainsPoint(&mut r, x, y) != 0 {
+        r.w = (rect.x + rect.w) - SCROLLBAR_SIZE;
+        if Rect_ContainsPoint(&r, x, y) != 0 {
             return WINDOW_LB_PGDN;
         }
     } else {
-        r.x = ((*item).window.rect.x + (*item).window.rect.w) - SCROLLBAR_SIZE;
-        r.y = (*item).window.rect.y;
+        r.x = (rect.x + rect.w) - SCROLLBAR_SIZE;
+        r.y = rect.y;
         r.w = SCROLLBAR_SIZE as f32;
         r.h = r.w;
-        if Rect_ContainsPoint(&mut r, x, y) != 0 {
+        if Rect_ContainsPoint(&r, x, y) != 0 {
             return WINDOW_LB_LEFTARROW;
         }
-        r.y = ((*item).window.rect.y + (*item).window.rect.h) - SCROLLBAR_SIZE;
-        if Rect_ContainsPoint(&mut r, x, y) != 0 {
+        r.y = (rect.y + rect.h) - SCROLLBAR_SIZE;
+        if Rect_ContainsPoint(&r, x, y) != 0 {
             return WINDOW_LB_RIGHTARROW;
         }
-        thumbstart = Item_ListBox_ThumbPosition(item);
+        thumbstart = Item_ListBox_ThumbPosition(dc, item);
         r.y = thumbstart as f32;
-        if Rect_ContainsPoint(&mut r, x, y) != 0 {
+        if Rect_ContainsPoint(&r, x, y) != 0 {
             return WINDOW_LB_THUMB;
         }
-        r.y = (*item).window.rect.y + SCROLLBAR_SIZE;
+        r.y = rect.y + SCROLLBAR_SIZE;
         r.h = thumbstart as f32 - r.y;
-        if Rect_ContainsPoint(&mut r, x, y) != 0 {
+        if Rect_ContainsPoint(&r, x, y) != 0 {
             return WINDOW_LB_PGUP;
         }
         r.y = thumbstart as f32 + SCROLLBAR_SIZE;
-        r.h = ((*item).window.rect.y + (*item).window.rect.h) - SCROLLBAR_SIZE;
-        if Rect_ContainsPoint(&mut r, x, y) != 0 {
+        r.h = (rect.y + rect.h) - SCROLLBAR_SIZE;
+        if Rect_ContainsPoint(&r, x, y) != 0 {
             return WINDOW_LB_PGDN;
         }
     }
     0
 }
 
-pub unsafe fn Item_ListBox_MouseEnter(item: *mut itemDef_t, x: f32, y: f32) {
+pub fn Item_ListBox_MouseEnter(dc: &mut dyn UiHost, item: ItemRef, x: f32, y: f32) {
     let mut r = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
-    let listPtr = (*item).typeData as *mut listBoxDef_t;
 
-    (*item).window.flags &=
+    dc.sh().item_mut(item).window.flags &=
         !(WINDOW_LB_LEFTARROW | WINDOW_LB_RIGHTARROW | WINDOW_LB_THUMB | WINDOW_LB_PGUP | WINDOW_LB_PGDN);
-    (*item).window.flags |= Item_ListBox_OverLB(item, x, y);
+    let over = Item_ListBox_OverLB(dc, item, x, y);
+    dc.sh().item_mut(item).window.flags |= over;
 
-    if (*item).window.flags & WINDOW_HORIZONTAL != 0 {
-        if (*item).window.flags
-            & (WINDOW_LB_LEFTARROW | WINDOW_LB_RIGHTARROW | WINDOW_LB_THUMB | WINDOW_LB_PGUP | WINDOW_LB_PGDN)
-            == 0
-        {
+    let mut listPtr = pb_lb(dc, item);
+    let (flags, rect) = {
+        let it = dc.sh().item(item);
+        (it.window.flags, it.window.rect)
+    };
+    if flags & WINDOW_HORIZONTAL != 0 {
+        if flags & (WINDOW_LB_LEFTARROW | WINDOW_LB_RIGHTARROW | WINDOW_LB_THUMB | WINDOW_LB_PGUP | WINDOW_LB_PGDN) == 0 {
             // check for selection hit as we have exausted buttons and thumb
-            if (*listPtr).elementStyle == LISTBOX_IMAGE {
-                r.x = (*item).window.rect.x;
-                r.y = (*item).window.rect.y;
-                r.h = (*item).window.rect.h - SCROLLBAR_SIZE;
-                r.w = (*item).window.rect.w - (*listPtr).drawPadding as f32;
-                if Rect_ContainsPoint(&mut r, x, y) != 0 {
-                    (*listPtr).cursorPos =
-                        c_ftoi((x - r.x) / (*listPtr).elementWidth).wrapping_add((*listPtr).startPos);
-                    if (*listPtr).cursorPos >= (*listPtr).endPos {
-                        (*listPtr).cursorPos = (*listPtr).endPos;
+            if listPtr.elementStyle == LISTBOX_IMAGE {
+                r.x = rect.x;
+                r.y = rect.y;
+                r.h = rect.h - SCROLLBAR_SIZE;
+                r.w = rect.w - listPtr.drawPadding as f32;
+                if Rect_ContainsPoint(&r, x, y) != 0 {
+                    listPtr.cursorPos = pb_ftoi((x - r.x) / listPtr.elementWidth).wrapping_add(listPtr.startPos);
+                    if listPtr.cursorPos >= listPtr.endPos {
+                        listPtr.cursorPos = listPtr.endPos;
                     }
                 }
             } else {
                 // text hit..
             }
         }
-    } else if (*item).window.flags
-        & (WINDOW_LB_LEFTARROW | WINDOW_LB_RIGHTARROW | WINDOW_LB_THUMB | WINDOW_LB_PGUP | WINDOW_LB_PGDN)
+    } else if flags & (WINDOW_LB_LEFTARROW | WINDOW_LB_RIGHTARROW | WINDOW_LB_THUMB | WINDOW_LB_PGUP | WINDOW_LB_PGDN)
         == 0
     {
-        r.x = (*item).window.rect.x;
-        r.y = (*item).window.rect.y;
-        r.w = (*item).window.rect.w - SCROLLBAR_SIZE;
-        r.h = (*item).window.rect.h - (*listPtr).drawPadding as f32;
-        if Rect_ContainsPoint(&mut r, x, y) != 0 {
-            (*listPtr).cursorPos =
-                c_ftoi((y - 2.0 - r.y) / (*listPtr).elementHeight).wrapping_add((*listPtr).startPos);
-            if (*listPtr).cursorPos > (*listPtr).endPos {
-                (*listPtr).cursorPos = (*listPtr).endPos;
+        r.x = rect.x;
+        r.y = rect.y;
+        r.w = rect.w - SCROLLBAR_SIZE;
+        r.h = rect.h - listPtr.drawPadding as f32;
+        if Rect_ContainsPoint(&r, x, y) != 0 {
+            listPtr.cursorPos = pb_ftoi((y - 2.0 - r.y) / listPtr.elementHeight).wrapping_add(listPtr.startPos);
+            if listPtr.cursorPos > listPtr.endPos {
+                listPtr.cursorPos = listPtr.endPos;
             }
+        }
+    }
+    pb_set_lb(dc, item, &listPtr);
+}
+
+pub fn Item_MouseEnter(dc: &mut dyn UiHost, item: ItemRef, x: f32, y: f32) {
+    let (textRect, cvarFlags) = {
+        let it = dc.sh().item(item);
+        (it.textRect, it.cvarFlags)
+    };
+    let mut r: rectDef_t = textRect;
+    r.y -= r.h;
+    // in the text rect?
+
+    // items can be enabled and disabled based on cvars
+    if cvarFlags & (CVAR_ENABLE | CVAR_DISABLE) != 0 && Item_EnableShowViaCvar(dc, item, CVAR_ENABLE) == 0 {
+        return;
+    }
+
+    if cvarFlags & (CVAR_SHOW | CVAR_HIDE) != 0 && Item_EnableShowViaCvar(dc, item, CVAR_SHOW) == 0 {
+        return;
+    }
+
+    if Rect_ContainsPoint(&r, x, y) != 0 {
+        if dc.sh().item(item).window.flags & WINDOW_MOUSEOVERTEXT == 0 {
+            let s = dc.sh().item(item).mouseEnterText;
+            pb_run(dc, item, s);
+            dc.sh().item_mut(item).window.flags |= WINDOW_MOUSEOVERTEXT;
+        }
+        if dc.sh().item(item).window.flags & WINDOW_MOUSEOVER == 0 {
+            let s = dc.sh().item(item).mouseEnter;
+            pb_run(dc, item, s);
+            dc.sh().item_mut(item).window.flags |= WINDOW_MOUSEOVER;
+        }
+    } else {
+        // not in the text rect
+        if dc.sh().item(item).window.flags & WINDOW_MOUSEOVERTEXT != 0 {
+            // if we were
+            let s = dc.sh().item(item).mouseExitText;
+            pb_run(dc, item, s);
+            dc.sh().item_mut(item).window.flags &= !WINDOW_MOUSEOVERTEXT;
+        }
+        if dc.sh().item(item).window.flags & WINDOW_MOUSEOVER == 0 {
+            let s = dc.sh().item(item).mouseEnter;
+            pb_run(dc, item, s);
+            dc.sh().item_mut(item).window.flags |= WINDOW_MOUSEOVER;
+        }
+
+        if dc.sh().item(item).type_ == ITEM_TYPE_LISTBOX {
+            Item_ListBox_MouseEnter(dc, item, x, y);
         }
     }
 }
 
-pub unsafe fn Item_MouseEnter(item: *mut itemDef_t, x: f32, y: f32) {
-    if !item.is_null() {
-        let mut r: rectDef_t = (*item).textRect;
-        r.y -= r.h;
-        // in the text rect?
+pub fn Item_MouseLeave(dc: &mut dyn UiHost, item: ItemRef) {
+    if dc.sh().item(item).window.flags & WINDOW_MOUSEOVERTEXT != 0 {
+        let s = dc.sh().item(item).mouseExitText;
+        pb_run(dc, item, s);
+        dc.sh().item_mut(item).window.flags &= !WINDOW_MOUSEOVERTEXT;
+    }
+    let s = dc.sh().item(item).mouseExit;
+    pb_run(dc, item, s);
+    dc.sh().item_mut(item).window.flags &= !(WINDOW_LB_RIGHTARROW | WINDOW_LB_LEFTARROW);
+}
 
-        // items can be enabled and disabled based on cvars
-        if (*item).cvarFlags & (CVAR_ENABLE | CVAR_DISABLE) != 0 && Item_EnableShowViaCvar(item, CVAR_ENABLE) == 0 {
-            return;
-        }
+pub fn Item_SetMouseOver(dc: &mut dyn UiHost, item: ItemRef, focus: qboolean) {
+    let it = dc.sh().item_mut(item);
+    if focus != 0 {
+        it.window.flags |= WINDOW_MOUSEOVER;
+    } else {
+        it.window.flags &= !WINDOW_MOUSEOVER;
+    }
+}
 
-        if (*item).cvarFlags & (CVAR_SHOW | CVAR_HIDE) != 0 && Item_EnableShowViaCvar(item, CVAR_SHOW) == 0 {
-            return;
-        }
+pub fn Item_OwnerDraw_HandleKey(dc: &mut dyn UiHost, item: ItemRef, key: c_int) -> qboolean {
+    let (ownerDraw, ownerDrawFlags, mut special) = {
+        let it = dc.sh().item(item);
+        (it.window.ownerDraw, it.window.ownerDrawFlags, it.special)
+    };
+    // (the C passes &item->special; the callback gets a copy written back)
+    let r = dc.ownerDrawHandleKey(ownerDraw, ownerDrawFlags, &mut special, key);
+    dc.sh().item_mut(item).special = special;
+    r
+}
 
-        if Rect_ContainsPoint(&mut r, x, y) != 0 {
-            if (*item).window.flags & WINDOW_MOUSEOVERTEXT == 0 {
-                Item_RunScript(item, (*item).mouseEnterText);
-                (*item).window.flags |= WINDOW_MOUSEOVERTEXT;
+/// What Item_ListBox_HandleKey does after the list box data changed
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum LbTail {
+    /// nothing
+    Nothing,
+    /// the item's cursorPos becomes the list box's and the feeder is told
+    Select,
+    /// a click on the list: the double click script, then as Select
+    /// if the cursor moved
+    Click,
+}
+
+/// Item_ListBox_HandleKey's key handling on the list box data `l`: no
+/// callback is called (the caller does the tail)
+fn pb_lb_keys(
+    l: &mut listBoxDef_t,
+    rect: rectDef_t,
+    flags: c_int,
+    key: c_int,
+    count: c_int,
+    max: c_int,
+) -> (qboolean, LbTail) {
+    let viewmax: c_int;
+    if flags & WINDOW_HORIZONTAL != 0 {
+        viewmax = pb_ftoi(rect.w / l.elementWidth);
+        if key == K_LEFTARROW as c_int || key == K_KP_LEFTARROW as c_int {
+            if l.notselectable == 0 {
+                l.cursorPos = l.cursorPos.wrapping_sub(1);
+                if l.cursorPos < 0 {
+                    l.cursorPos = 0;
+                }
+                if l.cursorPos < l.startPos {
+                    l.startPos = l.cursorPos;
+                }
+                if l.cursorPos >= l.startPos.wrapping_add(viewmax) {
+                    l.startPos = l.cursorPos.wrapping_sub(viewmax).wrapping_add(1);
+                }
+                return (qtrue, LbTail::Select);
+            } else {
+                l.startPos = l.startPos.wrapping_sub(1);
+                if l.startPos < 0 {
+                    l.startPos = 0;
+                }
             }
-            if (*item).window.flags & WINDOW_MOUSEOVER == 0 {
-                Item_RunScript(item, (*item).mouseEnter);
-                (*item).window.flags |= WINDOW_MOUSEOVER;
+            return (qtrue, LbTail::Nothing);
+        }
+        if key == K_RIGHTARROW as c_int || key == K_KP_RIGHTARROW as c_int {
+            if l.notselectable == 0 {
+                l.cursorPos = l.cursorPos.wrapping_add(1);
+                if l.cursorPos < l.startPos {
+                    l.startPos = l.cursorPos;
+                }
+                if l.cursorPos >= count {
+                    l.cursorPos = count.wrapping_sub(1);
+                }
+                if l.cursorPos >= l.startPos.wrapping_add(viewmax) {
+                    l.startPos = l.cursorPos.wrapping_sub(viewmax).wrapping_add(1);
+                }
+                return (qtrue, LbTail::Select);
+            } else {
+                l.startPos = l.startPos.wrapping_add(1);
+                if l.startPos >= count {
+                    l.startPos = count.wrapping_sub(1);
+                }
             }
+            return (qtrue, LbTail::Nothing);
+        }
+    } else {
+        viewmax = pb_ftoi(rect.h / l.elementHeight);
+        if key == K_UPARROW as c_int || key == K_KP_UPARROW as c_int {
+            if l.notselectable == 0 {
+                l.cursorPos = l.cursorPos.wrapping_sub(1);
+                if l.cursorPos < 0 {
+                    l.cursorPos = 0;
+                }
+                if l.cursorPos < l.startPos {
+                    l.startPos = l.cursorPos;
+                }
+                if l.cursorPos >= l.startPos.wrapping_add(viewmax) {
+                    l.startPos = l.cursorPos.wrapping_sub(viewmax).wrapping_add(1);
+                }
+                return (qtrue, LbTail::Select);
+            } else {
+                l.startPos = l.startPos.wrapping_sub(1);
+                if l.startPos < 0 {
+                    l.startPos = 0;
+                }
+            }
+            return (qtrue, LbTail::Nothing);
+        }
+        if key == K_DOWNARROW as c_int || key == K_KP_DOWNARROW as c_int {
+            if l.notselectable == 0 {
+                l.cursorPos = l.cursorPos.wrapping_add(1);
+                if l.cursorPos < l.startPos {
+                    l.startPos = l.cursorPos;
+                }
+                if l.cursorPos >= count {
+                    l.cursorPos = count.wrapping_sub(1);
+                }
+                if l.cursorPos >= l.startPos.wrapping_add(viewmax) {
+                    l.startPos = l.cursorPos.wrapping_sub(viewmax).wrapping_add(1);
+                }
+                return (qtrue, LbTail::Select);
+            } else {
+                l.startPos = l.startPos.wrapping_add(1);
+                if l.startPos > max {
+                    l.startPos = max;
+                }
+            }
+            return (qtrue, LbTail::Nothing);
+        }
+    }
+    // mouse hit
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int {
+        if flags & WINDOW_LB_LEFTARROW != 0 {
+            l.startPos = l.startPos.wrapping_sub(1);
+            if l.startPos < 0 {
+                l.startPos = 0;
+            }
+        } else if flags & WINDOW_LB_RIGHTARROW != 0 {
+            // one down
+            l.startPos = l.startPos.wrapping_add(1);
+            if l.startPos > max {
+                l.startPos = max;
+            }
+        } else if flags & WINDOW_LB_PGUP != 0 {
+            // page up
+            l.startPos = l.startPos.wrapping_sub(viewmax);
+            if l.startPos < 0 {
+                l.startPos = 0;
+            }
+        } else if flags & WINDOW_LB_PGDN != 0 {
+            // page down
+            l.startPos = l.startPos.wrapping_add(viewmax);
+            if l.startPos > max {
+                l.startPos = max;
+            }
+        } else if flags & WINDOW_LB_THUMB != 0 {
+            // Display_SetCaptureItem(item);
         } else {
-            // not in the text rect
-            if (*item).window.flags & WINDOW_MOUSEOVERTEXT != 0 {
-                // if we were
-                Item_RunScript(item, (*item).mouseExitText);
-                (*item).window.flags &= !WINDOW_MOUSEOVERTEXT;
-            }
-            if (*item).window.flags & WINDOW_MOUSEOVER == 0 {
-                Item_RunScript(item, (*item).mouseEnter);
-                (*item).window.flags |= WINDOW_MOUSEOVER;
-            }
-
-            if (*item).type_ == ITEM_TYPE_LISTBOX {
-                Item_ListBox_MouseEnter(item, x, y);
-            }
+            // select an item
+            return (qtrue, LbTail::Click);
         }
+        return (qtrue, LbTail::Nothing);
     }
-}
-
-pub unsafe fn Item_MouseLeave(item: *mut itemDef_t) {
-    if !item.is_null() {
-        if (*item).window.flags & WINDOW_MOUSEOVERTEXT != 0 {
-            Item_RunScript(item, (*item).mouseExitText);
-            (*item).window.flags &= !WINDOW_MOUSEOVERTEXT;
-        }
-        Item_RunScript(item, (*item).mouseExit);
-        (*item).window.flags &= !(WINDOW_LB_RIGHTARROW | WINDOW_LB_LEFTARROW);
+    if key == K_HOME as c_int || key == K_KP_HOME as c_int {
+        // home
+        l.startPos = 0;
+        return (qtrue, LbTail::Nothing);
     }
-}
-
-pub unsafe fn Item_SetMouseOver(item: *mut itemDef_t, focus: qboolean) {
-    if !item.is_null() {
-        if focus != 0 {
-            (*item).window.flags |= WINDOW_MOUSEOVER;
+    if key == K_END as c_int || key == K_KP_END as c_int {
+        // end
+        l.startPos = max;
+        return (qtrue, LbTail::Nothing);
+    }
+    if key == K_PGUP as c_int || key == K_KP_PGUP as c_int {
+        // page up
+        if l.notselectable == 0 {
+            l.cursorPos = l.cursorPos.wrapping_sub(viewmax);
+            if l.cursorPos < 0 {
+                l.cursorPos = 0;
+            }
+            if l.cursorPos < l.startPos {
+                l.startPos = l.cursorPos;
+            }
+            if l.cursorPos >= l.startPos.wrapping_add(viewmax) {
+                l.startPos = l.cursorPos.wrapping_sub(viewmax).wrapping_add(1);
+            }
+            return (qtrue, LbTail::Select);
         } else {
-            (*item).window.flags &= !WINDOW_MOUSEOVER;
+            l.startPos = l.startPos.wrapping_sub(viewmax);
+            if l.startPos < 0 {
+                l.startPos = 0;
+            }
         }
+        return (qtrue, LbTail::Nothing);
     }
+    if key == K_PGDN as c_int || key == K_KP_PGDN as c_int {
+        // page down
+        if l.notselectable == 0 {
+            l.cursorPos = l.cursorPos.wrapping_add(viewmax);
+            if l.cursorPos < l.startPos {
+                l.startPos = l.cursorPos;
+            }
+            if l.cursorPos >= count {
+                l.cursorPos = count.wrapping_sub(1);
+            }
+            if l.cursorPos >= l.startPos.wrapping_add(viewmax) {
+                l.startPos = l.cursorPos.wrapping_sub(viewmax).wrapping_add(1);
+            }
+            return (qtrue, LbTail::Select);
+        } else {
+            l.startPos = l.startPos.wrapping_add(viewmax);
+            if l.startPos > max {
+                l.startPos = max;
+            }
+        }
+        return (qtrue, LbTail::Nothing);
+    }
+    (qfalse, LbTail::Nothing)
 }
 
-pub unsafe fn Item_OwnerDraw_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean {
-    if !item.is_null() {
-        if let Some(ownerDrawHandleKey) = (*sh().DC).ownerDrawHandleKey {
-            return ownerDrawHandleKey(
-                (*item).window.ownerDraw,
-                (*item).window.ownerDrawFlags,
-                addr_of_mut!((*item).special),
-                key,
-            );
-        }
-    }
-    qfalse
-}
-
-pub unsafe fn Item_ListBox_HandleKey(
-    item: *mut itemDef_t,
+pub fn Item_ListBox_HandleKey(
+    dc: &mut dyn UiHost,
+    item: ItemRef,
     key: c_int,
     _down: qboolean,
     force: qboolean,
 ) -> qboolean {
-    let listPtr = (*item).typeData as *mut listBoxDef_t;
-    let count: c_int = (*sh().DC).feederCount.unwrap()((*item).special);
-    let max: c_int;
-    let viewmax: c_int;
+    let special = dc.sh().item(item).special;
+    let count: c_int = dc.feederCount(special);
 
-    if force != 0
-        || (Rect_ContainsPoint(
-            addr_of_mut!((*item).window.rect),
-            (*sh().DC).cursorx as f32,
-            (*sh().DC).cursory as f32,
-        ) != 0
-            && (*item).window.flags & WINDOW_HASFOCUS != 0)
-    {
-        max = Item_ListBox_MaxScroll(item);
-        if (*item).window.flags & WINDOW_HORIZONTAL != 0 {
-            viewmax = c_ftoi((*item).window.rect.w / (*listPtr).elementWidth);
-            if key == K_LEFTARROW as c_int || key == K_KP_LEFTARROW as c_int {
-                if (*listPtr).notselectable == 0 {
-                    (*listPtr).cursorPos = (*listPtr).cursorPos.wrapping_sub(1);
-                    if (*listPtr).cursorPos < 0 {
-                        (*listPtr).cursorPos = 0;
-                    }
-                    if (*listPtr).cursorPos < (*listPtr).startPos {
-                        (*listPtr).startPos = (*listPtr).cursorPos;
-                    }
-                    if (*listPtr).cursorPos >= (*listPtr).startPos.wrapping_add(viewmax) {
-                        (*listPtr).startPos = (*listPtr).cursorPos.wrapping_sub(viewmax).wrapping_add(1);
-                    }
-                    (*item).cursorPos = (*listPtr).cursorPos;
-                    (*sh().DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
-                } else {
-                    (*listPtr).startPos = (*listPtr).startPos.wrapping_sub(1);
-                    if (*listPtr).startPos < 0 {
-                        (*listPtr).startPos = 0;
-                    }
-                }
-                return qtrue;
+    let (rect, flags) = {
+        let it = dc.sh().item(item);
+        (it.window.rect, it.window.flags)
+    };
+    let (cx, cy) = pb_cursor(dc);
+    if force != 0 || (Rect_ContainsPoint(&rect, cx, cy) != 0 && flags & WINDOW_HASFOCUS != 0) {
+        let max = Item_ListBox_MaxScroll(dc, item);
+        let mut l = pb_lb(dc, item);
+        let (r, tail) = pb_lb_keys(&mut l, rect, flags, key, count, max);
+        pb_set_lb(dc, item, &l);
+        match tail {
+            LbTail::Nothing => {}
+            LbTail::Select => {
+                dc.sh().item_mut(item).cursorPos = l.cursorPos;
+                dc.feederSelection(special, l.cursorPos);
             }
-            if key == K_RIGHTARROW as c_int || key == K_KP_RIGHTARROW as c_int {
-                if (*listPtr).notselectable == 0 {
-                    (*listPtr).cursorPos = (*listPtr).cursorPos.wrapping_add(1);
-                    if (*listPtr).cursorPos < (*listPtr).startPos {
-                        (*listPtr).startPos = (*listPtr).cursorPos;
-                    }
-                    if (*listPtr).cursorPos >= count {
-                        (*listPtr).cursorPos = count.wrapping_sub(1);
-                    }
-                    if (*listPtr).cursorPos >= (*listPtr).startPos.wrapping_add(viewmax) {
-                        (*listPtr).startPos = (*listPtr).cursorPos.wrapping_sub(viewmax).wrapping_add(1);
-                    }
-                    (*item).cursorPos = (*listPtr).cursorPos;
-                    (*sh().DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
-                } else {
-                    (*listPtr).startPos = (*listPtr).startPos.wrapping_add(1);
-                    if (*listPtr).startPos >= count {
-                        (*listPtr).startPos = count.wrapping_sub(1);
-                    }
+            LbTail::Click => {
+                let rt = pb_rt(dc);
+                if rt < dc.sh().lastListBoxClickTime && l.doubleClick.is_some() {
+                    pb_run(dc, item, l.doubleClick);
                 }
-                return qtrue;
-            }
-        } else {
-            viewmax = c_ftoi((*item).window.rect.h / (*listPtr).elementHeight);
-            if key == K_UPARROW as c_int || key == K_KP_UPARROW as c_int {
-                if (*listPtr).notselectable == 0 {
-                    (*listPtr).cursorPos = (*listPtr).cursorPos.wrapping_sub(1);
-                    if (*listPtr).cursorPos < 0 {
-                        (*listPtr).cursorPos = 0;
-                    }
-                    if (*listPtr).cursorPos < (*listPtr).startPos {
-                        (*listPtr).startPos = (*listPtr).cursorPos;
-                    }
-                    if (*listPtr).cursorPos >= (*listPtr).startPos.wrapping_add(viewmax) {
-                        (*listPtr).startPos = (*listPtr).cursorPos.wrapping_sub(viewmax).wrapping_add(1);
-                    }
-                    (*item).cursorPos = (*listPtr).cursorPos;
-                    (*sh().DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
-                } else {
-                    (*listPtr).startPos = (*listPtr).startPos.wrapping_sub(1);
-                    if (*listPtr).startPos < 0 {
-                        (*listPtr).startPos = 0;
-                    }
+                dc.sh().lastListBoxClickTime = rt.wrapping_add(DOUBLE_CLICK_DELAY);
+                let cursorPos = pb_lb(dc, item).cursorPos;
+                if dc.sh().item(item).cursorPos != cursorPos {
+                    dc.sh().item_mut(item).cursorPos = cursorPos;
+                    dc.feederSelection(special, cursorPos);
                 }
-                return qtrue;
-            }
-            if key == K_DOWNARROW as c_int || key == K_KP_DOWNARROW as c_int {
-                if (*listPtr).notselectable == 0 {
-                    (*listPtr).cursorPos = (*listPtr).cursorPos.wrapping_add(1);
-                    if (*listPtr).cursorPos < (*listPtr).startPos {
-                        (*listPtr).startPos = (*listPtr).cursorPos;
-                    }
-                    if (*listPtr).cursorPos >= count {
-                        (*listPtr).cursorPos = count.wrapping_sub(1);
-                    }
-                    if (*listPtr).cursorPos >= (*listPtr).startPos.wrapping_add(viewmax) {
-                        (*listPtr).startPos = (*listPtr).cursorPos.wrapping_sub(viewmax).wrapping_add(1);
-                    }
-                    (*item).cursorPos = (*listPtr).cursorPos;
-                    (*sh().DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
-                } else {
-                    (*listPtr).startPos = (*listPtr).startPos.wrapping_add(1);
-                    if (*listPtr).startPos > max {
-                        (*listPtr).startPos = max;
-                    }
-                }
-                return qtrue;
             }
         }
-        // mouse hit
-        if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int {
-            if (*item).window.flags & WINDOW_LB_LEFTARROW != 0 {
-                (*listPtr).startPos = (*listPtr).startPos.wrapping_sub(1);
-                if (*listPtr).startPos < 0 {
-                    (*listPtr).startPos = 0;
-                }
-            } else if (*item).window.flags & WINDOW_LB_RIGHTARROW != 0 {
-                // one down
-                (*listPtr).startPos = (*listPtr).startPos.wrapping_add(1);
-                if (*listPtr).startPos > max {
-                    (*listPtr).startPos = max;
-                }
-            } else if (*item).window.flags & WINDOW_LB_PGUP != 0 {
-                // page up
-                (*listPtr).startPos = (*listPtr).startPos.wrapping_sub(viewmax);
-                if (*listPtr).startPos < 0 {
-                    (*listPtr).startPos = 0;
-                }
-            } else if (*item).window.flags & WINDOW_LB_PGDN != 0 {
-                // page down
-                (*listPtr).startPos = (*listPtr).startPos.wrapping_add(viewmax);
-                if (*listPtr).startPos > max {
-                    (*listPtr).startPos = max;
-                }
-            } else if (*item).window.flags & WINDOW_LB_THUMB != 0 {
-                // Display_SetCaptureItem(item);
-            } else {
-                // select an item
-                if (*sh().DC).realTime < sh().lastListBoxClickTime && !(*listPtr).doubleClick.is_null() {
-                    Item_RunScript(item, (*listPtr).doubleClick);
-                }
-                sh().lastListBoxClickTime = (*sh().DC).realTime.wrapping_add(DOUBLE_CLICK_DELAY);
-                if (*item).cursorPos != (*listPtr).cursorPos {
-                    (*item).cursorPos = (*listPtr).cursorPos;
-                    (*sh().DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
-                }
-            }
-            return qtrue;
-        }
-        if key == K_HOME as c_int || key == K_KP_HOME as c_int {
-            // home
-            (*listPtr).startPos = 0;
-            return qtrue;
-        }
-        if key == K_END as c_int || key == K_KP_END as c_int {
-            // end
-            (*listPtr).startPos = max;
-            return qtrue;
-        }
-        if key == K_PGUP as c_int || key == K_KP_PGUP as c_int {
-            // page up
-            if (*listPtr).notselectable == 0 {
-                (*listPtr).cursorPos = (*listPtr).cursorPos.wrapping_sub(viewmax);
-                if (*listPtr).cursorPos < 0 {
-                    (*listPtr).cursorPos = 0;
-                }
-                if (*listPtr).cursorPos < (*listPtr).startPos {
-                    (*listPtr).startPos = (*listPtr).cursorPos;
-                }
-                if (*listPtr).cursorPos >= (*listPtr).startPos.wrapping_add(viewmax) {
-                    (*listPtr).startPos = (*listPtr).cursorPos.wrapping_sub(viewmax).wrapping_add(1);
-                }
-                (*item).cursorPos = (*listPtr).cursorPos;
-                (*sh().DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
-            } else {
-                (*listPtr).startPos = (*listPtr).startPos.wrapping_sub(viewmax);
-                if (*listPtr).startPos < 0 {
-                    (*listPtr).startPos = 0;
-                }
-            }
-            return qtrue;
-        }
-        if key == K_PGDN as c_int || key == K_KP_PGDN as c_int {
-            // page down
-            if (*listPtr).notselectable == 0 {
-                (*listPtr).cursorPos = (*listPtr).cursorPos.wrapping_add(viewmax);
-                if (*listPtr).cursorPos < (*listPtr).startPos {
-                    (*listPtr).startPos = (*listPtr).cursorPos;
-                }
-                if (*listPtr).cursorPos >= count {
-                    (*listPtr).cursorPos = count.wrapping_sub(1);
-                }
-                if (*listPtr).cursorPos >= (*listPtr).startPos.wrapping_add(viewmax) {
-                    (*listPtr).startPos = (*listPtr).cursorPos.wrapping_sub(viewmax).wrapping_add(1);
-                }
-                (*item).cursorPos = (*listPtr).cursorPos;
-                (*sh().DC).feederSelection.unwrap()((*item).special, (*item).cursorPos);
-            } else {
-                (*listPtr).startPos = (*listPtr).startPos.wrapping_add(viewmax);
-                if (*listPtr).startPos > max {
-                    (*listPtr).startPos = max;
-                }
-            }
-            return qtrue;
-        }
+        return r;
     }
     qfalse
 }
 
-pub unsafe fn Item_YesNo_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean {
-    if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0
-        && (*item).window.flags & WINDOW_HASFOCUS != 0
-        && !(*item).cvar.is_null()
-    {
+pub fn Item_YesNo_HandleKey(dc: &mut dyn UiHost, item: ItemRef, key: c_int) -> qboolean {
+    let (rect, flags, cvar) = {
+        let it = dc.sh().item(item);
+        (it.window.rect, it.window.flags, it.cvar)
+    };
+    let (cx, cy) = pb_cursor(dc);
+    if Rect_ContainsPoint(&rect, cx, cy) != 0 && flags & WINDOW_HASFOCUS != 0 && cvar.is_some() {
         if key == K_MOUSE1 as c_int || key == K_ENTER as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int {
-            (*sh().DC).setCVar.unwrap()(
-                (*item).cvar,
-                va!(c"%i", ((*sh().DC).getCVarValue.unwrap()((*item).cvar) == 0.0) as c_int).as_ptr(),
-            );
+            let cvar = pb_cs0(dc, cvar);
+            let v = dc.getCVarValue(&cvar);
+            dc.setCVar(&cvar, &va!(c"%i", (v == 0.0) as c_int));
             return qtrue;
         }
     }
@@ -700,32 +847,34 @@ pub unsafe fn Item_YesNo_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean
     qfalse
 }
 
-pub unsafe fn Item_Multi_CountSettings(item: *mut itemDef_t) -> c_int {
-    let multiPtr = (*item).typeData as *mut multiDef_t;
-    if multiPtr.is_null() {
-        return 0;
+pub fn Item_Multi_CountSettings(dc: &mut dyn UiHost, item: ItemRef) -> c_int {
+    match pb_multi(dc, item) {
+        Some(m) => m.count,
+        None => 0,
     }
-    (*multiPtr).count
 }
 
-pub unsafe fn Item_Multi_FindCvarByValue(item: *mut itemDef_t) -> c_int {
+pub fn Item_Multi_FindCvarByValue(dc: &mut dyn UiHost, item: ItemRef) -> c_int {
     let mut buff: [c_char; 1024] = [0; 1024];
     let mut value: f32 = 0.0;
-    let multiPtr = (*item).typeData as *mut multiDef_t;
-    if !multiPtr.is_null() {
-        if (*multiPtr).strDef != 0 {
-            (*sh().DC).getCVarString.unwrap()((*item).cvar, buff.as_mut_ptr(), 1024);
+    if let Some(m) = pb_multi(dc, item) {
+        let cvar = dc.sh().item(item).cvar;
+        let cvar = pb_cs0(dc, cvar);
+        if m.strDef != 0 {
+            dc.getCVarString(&cvar, &mut buff);
         } else {
-            value = (*sh().DC).getCVarValue.unwrap()((*item).cvar);
+            value = dc.getCVarValue(&cvar);
         }
         let mut i: c_int = 0;
-        while i < (*multiPtr).count {
-            if (*multiPtr).strDef != 0 {
-                let s = *(addr_of_mut!((*multiPtr).cvarStr) as *mut *const c_char).offset(i as isize);
-                if Q_stricmp(buff.as_ptr(), s) == 0 {
-                    return i;
+        while i < m.count {
+            if m.strDef != 0 {
+                // (Q_stricmp against a NULL string is -1)
+                if let Some(s) = m.cvarStr.get(i as usize).copied().flatten() {
+                    if Q_stricmp(q3core::cstr_raw::cstr(&buff), dc.sh().str(s)) == 0 {
+                        return i;
+                    }
                 }
-            } else if *(addr_of_mut!((*multiPtr).cvarValue) as *mut f32).offset(i as isize) == value {
+            } else if m.cvarValue.get(i as usize).copied() == Some(value) {
                 return i;
             }
             i += 1;
@@ -734,56 +883,58 @@ pub unsafe fn Item_Multi_FindCvarByValue(item: *mut itemDef_t) -> c_int {
     0
 }
 
-pub unsafe fn Item_Multi_Setting(item: *mut itemDef_t) -> *const c_char {
+pub fn Item_Multi_Setting(dc: &mut dyn UiHost, item: ItemRef) -> Option<PStr> {
     let mut buff: [c_char; 1024] = [0; 1024];
     let mut value: f32 = 0.0;
-    let multiPtr = (*item).typeData as *mut multiDef_t;
-    if !multiPtr.is_null() {
-        if (*multiPtr).strDef != 0 {
-            (*sh().DC).getCVarString.unwrap()((*item).cvar, buff.as_mut_ptr(), 1024);
+    if let Some(m) = pb_multi(dc, item) {
+        let cvar = dc.sh().item(item).cvar;
+        let cvar = pb_cs0(dc, cvar);
+        if m.strDef != 0 {
+            dc.getCVarString(&cvar, &mut buff);
         } else {
-            value = (*sh().DC).getCVarValue.unwrap()((*item).cvar);
+            value = dc.getCVarValue(&cvar);
         }
         let mut i: c_int = 0;
-        while i < (*multiPtr).count {
-            if (*multiPtr).strDef != 0 {
-                let s = *(addr_of_mut!((*multiPtr).cvarStr) as *mut *const c_char).offset(i as isize);
-                if Q_stricmp(buff.as_ptr(), s) == 0 {
-                    return *(addr_of_mut!((*multiPtr).cvarList) as *mut *const c_char).offset(i as isize);
+        while i < m.count {
+            if m.strDef != 0 {
+                if let Some(s) = m.cvarStr.get(i as usize).copied().flatten() {
+                    if Q_stricmp(q3core::cstr_raw::cstr(&buff), dc.sh().str(s)) == 0 {
+                        return m.cvarList.get(i as usize).copied().flatten();
+                    }
                 }
-            } else if *(addr_of_mut!((*multiPtr).cvarValue) as *mut f32).offset(i as isize) == value {
-                return *(addr_of_mut!((*multiPtr).cvarList) as *mut *const c_char).offset(i as isize);
+            } else if m.cvarValue.get(i as usize).copied() == Some(value) {
+                return m.cvarList.get(i as usize).copied().flatten();
             }
             i += 1;
         }
     }
-    c"".as_ptr()
+    Some(PStr::EMPTY)
 }
 
-pub unsafe fn Item_Multi_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean {
-    let multiPtr = (*item).typeData as *mut multiDef_t;
-    if !multiPtr.is_null() {
-        if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0
-            && (*item).window.flags & WINDOW_HASFOCUS != 0
-            && !(*item).cvar.is_null()
-        {
+pub fn Item_Multi_HandleKey(dc: &mut dyn UiHost, item: ItemRef, key: c_int) -> qboolean {
+    if let Some(m) = pb_multi(dc, item) {
+        let (rect, flags, cvar) = {
+            let it = dc.sh().item(item);
+            (it.window.rect, it.window.flags, it.cvar)
+        };
+        let (cx, cy) = pb_cursor(dc);
+        if Rect_ContainsPoint(&rect, cx, cy) != 0 && flags & WINDOW_HASFOCUS != 0 && cvar.is_some() {
             if key == K_MOUSE1 as c_int || key == K_ENTER as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int {
-                let mut current: c_int = Item_Multi_FindCvarByValue(item).wrapping_add(1);
-                let max: c_int = Item_Multi_CountSettings(item);
+                let mut current: c_int = Item_Multi_FindCvarByValue(dc, item).wrapping_add(1);
+                let max: c_int = Item_Multi_CountSettings(dc, item);
                 if current < 0 || current >= max {
                     current = 0;
                 }
-                if (*multiPtr).strDef != 0 {
-                    (*sh().DC).setCVar.unwrap()(
-                        (*item).cvar,
-                        *(addr_of_mut!((*multiPtr).cvarStr) as *mut *const c_char).offset(current as isize),
-                    );
+                let cvar = pb_cs0(dc, cvar);
+                if m.strDef != 0 {
+                    let s = pb_cs0(dc, m.cvarStr.get(current as usize).copied().flatten());
+                    dc.setCVar(&cvar, &s);
                 } else {
-                    let value: f32 = *(addr_of_mut!((*multiPtr).cvarValue) as *mut f32).offset(current as isize);
-                    if c_ftoi(value) as f32 == value {
-                        (*sh().DC).setCVar.unwrap()((*item).cvar, va!(c"%i", c_ftoi(value)).as_ptr());
+                    let value: f32 = m.cvarValue.get(current as usize).copied().unwrap_or(0.0);
+                    if pb_ftoi(value) as f32 == value {
+                        dc.setCVar(&cvar, &va!(c"%i", pb_ftoi(value)));
                     } else {
-                        (*sh().DC).setCVar.unwrap()((*item).cvar, va!(c"%f", value as f64).as_ptr());
+                        dc.setCVar(&cvar, &va!(c"%f", value as f64));
                     }
                 }
                 return qtrue;
@@ -793,170 +944,178 @@ pub unsafe fn Item_Multi_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean
     qfalse
 }
 
-pub unsafe fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key: c_int) -> qboolean {
+/// Stores the text field's cursor and edit field data (Item_TextField_HandleKey)
+fn pb_tf_store(dc: &mut dyn UiHost, item: ItemRef, cursorPos: c_int, e: &editFieldDef_t) {
+    dc.sh().item_mut(item).cursorPos = cursorPos;
+    pb_set_ef(dc, item, e);
+}
+
+pub fn Item_TextField_HandleKey(dc: &mut dyn UiHost, item: ItemRef, key: c_int) -> qboolean {
+    let mut cursorPos = dc.sh().item(item).cursorPos;
+    let mut e = pb_ef(dc, item).unwrap_or_default();
+    let r = pb_tf_key(dc, item, key, &mut cursorPos, &mut e);
+    pb_tf_store(dc, item, cursorPos, &e);
+    r
+}
+
+/// Item_TextField_HandleKey with the item's cursorPos and edit field data
+/// as `cp` and `editPtr` (stored by the caller)
+fn pb_tf_key(dc: &mut dyn UiHost, item: ItemRef, mut key: c_int, cp: &mut c_int, editPtr: &mut editFieldDef_t) -> qboolean {
     let mut buff: [c_char; 1024] = [0; 1024];
     let mut len: c_int;
-    let mut newItem: *mut itemDef_t;
-    let editPtr = (*item).typeData as *mut editFieldDef_t;
-    let b = buff.as_mut_ptr();
 
-    if !(*item).cvar.is_null() {
+    let (cvar, type_) = {
+        let it = dc.sh().item(item);
+        (it.cvar, it.type_)
+    };
+    if cvar.is_some() {
+        let cvar = pb_cs0(dc, cvar);
         // (buff is zeroed above: the C's memset)
-        (*sh().DC).getCVarString.unwrap()((*item).cvar, b, 1024);
-        len = strlen(b) as c_int;
-        if (*editPtr).maxChars != 0 && len > (*editPtr).maxChars {
-            len = (*editPtr).maxChars;
+        dc.getCVarString(&cvar, &mut buff);
+        len = pb_strlen(&buff) as c_int;
+        if editPtr.maxChars != 0 && len > editPtr.maxChars {
+            len = editPtr.maxChars;
         }
         if key & K_CHAR_FLAG != 0 {
             key &= !K_CHAR_FLAG;
 
             if key == (b'h' - b'a' + 1) as c_int {
                 // ctrl-h is backspace
-                if (*item).cursorPos > 0 {
-                    let n = len.wrapping_add(1).wrapping_sub((*item).cursorPos);
+                if *cp > 0 {
+                    let n = len.wrapping_add(1).wrapping_sub(*cp);
                     // Found in the C: a cursorPos past len + 1 makes the
                     // length negative (a huge size_t); the move is skipped.
                     if n >= 0 {
-                        std::ptr::copy(
-                            b.offset((*item).cursorPos as isize),
-                            b.offset((*item).cursorPos as isize - 1),
-                            n as usize,
-                        );
+                        buff.copy_within(*cp as usize..*cp as usize + n as usize, *cp as usize - 1);
                     }
-                    (*item).cursorPos -= 1;
-                    if (*item).cursorPos < (*editPtr).paintOffset {
-                        (*editPtr).paintOffset = (*editPtr).paintOffset.wrapping_sub(1);
+                    *cp -= 1;
+                    if *cp < editPtr.paintOffset {
+                        editPtr.paintOffset = editPtr.paintOffset.wrapping_sub(1);
                     }
                 }
-                (*sh().DC).setCVar.unwrap()((*item).cvar, b);
+                dc.setCVar(&cvar, q3core::cstr_raw::cstr(&buff));
                 return qtrue;
             }
 
             //
             // ignore any non printable chars
             //
-            if key < 32 || (*item).cvar.is_null() {
+            if key < 32 {
                 return qtrue;
             }
 
-            if (*item).type_ == ITEM_TYPE_NUMERICFIELD {
+            if type_ == ITEM_TYPE_NUMERICFIELD {
                 if key < b'0' as c_int || key > b'9' as c_int {
                     return qfalse;
                 }
             }
 
-            if (*sh().DC).getOverstrikeMode.unwrap()() == 0 {
-                if (len == MAX_EDITFIELD - 1) || ((*editPtr).maxChars != 0 && len >= (*editPtr).maxChars) {
+            if dc.getOverstrikeMode() == 0 {
+                if (len == MAX_EDITFIELD - 1) || (editPtr.maxChars != 0 && len >= editPtr.maxChars) {
                     return qtrue;
                 }
-                let n = len.wrapping_add(1).wrapping_sub((*item).cursorPos);
+                let n = len.wrapping_add(1).wrapping_sub(*cp);
                 // Found in the C: a cursorPos past len + 1 (or negative)
                 // gives a bad length or start, and a 1023-character cvar
                 // moves its NUL past buff; the move is skipped then.
-                if n >= 0 && (*item).cursorPos >= 0 && len < 1023 {
-                    std::ptr::copy(
-                        b.offset((*item).cursorPos as isize),
-                        b.offset((*item).cursorPos as isize + 1),
-                        n as usize,
-                    );
+                if n >= 0 && *cp >= 0 && len < 1023 {
+                    buff.copy_within(*cp as usize..*cp as usize + n as usize, *cp as usize + 1);
                 }
-            } else if (*editPtr).maxChars != 0 && (*item).cursorPos >= (*editPtr).maxChars {
+            } else if editPtr.maxChars != 0 && *cp >= editPtr.maxChars {
                 return qtrue;
             }
 
             // Found in the C: a cursorPos outside buff writes outside it;
             // the write is skipped then.
-            if (*item).cursorPos >= 0 && (*item).cursorPos < 1024 {
-                buff[(*item).cursorPos as usize] = key as c_char;
+            if *cp >= 0 && *cp < 1024 {
+                buff[*cp as usize] = key as c_char;
             }
 
-            (*sh().DC).setCVar.unwrap()((*item).cvar, buff.as_ptr());
+            dc.setCVar(&cvar, q3core::cstr_raw::cstr(&buff));
 
-            if (*item).cursorPos < len.wrapping_add(1) {
-                (*item).cursorPos += 1;
-                if (*editPtr).maxPaintChars != 0 && (*item).cursorPos > (*editPtr).maxPaintChars {
-                    (*editPtr).paintOffset = (*editPtr).paintOffset.wrapping_add(1);
+            if *cp < len.wrapping_add(1) {
+                *cp += 1;
+                if editPtr.maxPaintChars != 0 && *cp > editPtr.maxPaintChars {
+                    editPtr.paintOffset = editPtr.paintOffset.wrapping_add(1);
                 }
             }
         } else {
             if key == K_DEL as c_int || key == K_KP_DEL as c_int {
-                if (*item).cursorPos < len {
+                if *cp < len {
                     // Found in the C: a negative cursorPos moves from
                     // before buff; the move is skipped then.
-                    if (*item).cursorPos >= 0 {
-                        std::ptr::copy(
-                            b.offset((*item).cursorPos as isize + 1),
-                            b.offset((*item).cursorPos as isize),
-                            (len - (*item).cursorPos) as usize,
-                        );
+                    if *cp >= 0 {
+                        buff.copy_within(*cp as usize + 1..*cp as usize + 1 + (len - *cp) as usize, *cp as usize);
                     }
-                    (*sh().DC).setCVar.unwrap()((*item).cvar, b);
+                    dc.setCVar(&cvar, q3core::cstr_raw::cstr(&buff));
                 }
                 return qtrue;
             }
 
             if key == K_RIGHTARROW as c_int || key == K_KP_RIGHTARROW as c_int {
-                if (*editPtr).maxPaintChars != 0
-                    && (*item).cursorPos >= (*editPtr).maxPaintChars
-                    && (*item).cursorPos < len
-                {
-                    (*item).cursorPos += 1;
-                    (*editPtr).paintOffset = (*editPtr).paintOffset.wrapping_add(1);
+                if editPtr.maxPaintChars != 0 && *cp >= editPtr.maxPaintChars && *cp < len {
+                    *cp += 1;
+                    editPtr.paintOffset = editPtr.paintOffset.wrapping_add(1);
                     return qtrue;
                 }
-                if (*item).cursorPos < len {
-                    (*item).cursorPos += 1;
+                if *cp < len {
+                    *cp += 1;
                 }
                 return qtrue;
             }
 
             if key == K_LEFTARROW as c_int || key == K_KP_LEFTARROW as c_int {
-                if (*item).cursorPos > 0 {
-                    (*item).cursorPos -= 1;
+                if *cp > 0 {
+                    *cp -= 1;
                 }
-                if (*item).cursorPos < (*editPtr).paintOffset {
-                    (*editPtr).paintOffset = (*editPtr).paintOffset.wrapping_sub(1);
+                if *cp < editPtr.paintOffset {
+                    editPtr.paintOffset = editPtr.paintOffset.wrapping_sub(1);
                 }
                 return qtrue;
             }
 
             if key == K_HOME as c_int || key == K_KP_HOME as c_int {
                 // || ( tolower(key) == 'a' && trap_Key_IsDown( K_CTRL ) ) ) {
-                (*item).cursorPos = 0;
-                (*editPtr).paintOffset = 0;
+                *cp = 0;
+                editPtr.paintOffset = 0;
                 return qtrue;
             }
 
             if key == K_END as c_int || key == K_KP_END as c_int {
                 // ( tolower(key) == 'e' && trap_Key_IsDown( K_CTRL ) ) ) {
-                (*item).cursorPos = len;
-                if (*item).cursorPos > (*editPtr).maxPaintChars {
-                    (*editPtr).paintOffset = len.wrapping_sub((*editPtr).maxPaintChars);
+                *cp = len;
+                if *cp > editPtr.maxPaintChars {
+                    editPtr.paintOffset = len.wrapping_sub(editPtr.maxPaintChars);
                 }
                 return qtrue;
             }
 
             if key == K_INS as c_int || key == K_KP_INS as c_int {
-                (*sh().DC).setOverstrikeMode.unwrap()(((*sh().DC).getOverstrikeMode.unwrap()() == 0) as qboolean);
+                let o = dc.getOverstrikeMode();
+                dc.setOverstrikeMode((o == 0) as qboolean);
                 return qtrue;
             }
         }
 
         if key == K_TAB as c_int || key == K_DOWNARROW as c_int || key == K_KP_DOWNARROW as c_int {
-            newItem = Menu_SetNextCursorItem(parent_menu(item));
-            if !newItem.is_null()
-                && ((*newItem).type_ == ITEM_TYPE_EDITFIELD || (*newItem).type_ == ITEM_TYPE_NUMERICFIELD)
-            {
-                sh().g_editItem = item_ref(newItem);
+            pb_tf_store(dc, item, *cp, editPtr);
+            let newItem = Menu_SetNextCursorItem(dc, item.menu());
+            if let Some(newItem) = newItem {
+                let t = dc.sh().item(newItem).type_;
+                if t == ITEM_TYPE_EDITFIELD || t == ITEM_TYPE_NUMERICFIELD {
+                    dc.sh().g_editItem = Some(newItem);
+                }
             }
         }
 
         if key == K_UPARROW as c_int || key == K_KP_UPARROW as c_int {
-            newItem = Menu_SetPrevCursorItem(parent_menu(item));
-            if !newItem.is_null()
-                && ((*newItem).type_ == ITEM_TYPE_EDITFIELD || (*newItem).type_ == ITEM_TYPE_NUMERICFIELD)
-            {
-                sh().g_editItem = item_ref(newItem);
+            pb_tf_store(dc, item, *cp, editPtr);
+            let newItem = Menu_SetPrevCursorItem(dc, item.menu());
+            if let Some(newItem) = newItem {
+                let t = dc.sh().item(newItem).type_;
+                if t == ITEM_TYPE_EDITFIELD || t == ITEM_TYPE_NUMERICFIELD {
+                    dc.sh().g_editItem = Some(newItem);
+                }
             }
         }
 
@@ -969,103 +1128,125 @@ pub unsafe fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key: c_int) -> 
     qfalse
 }
 
-unsafe fn Scroll_ListBox_AutoFunc() {
-    let si = addr_of_mut!(sh().scrollInfo);
-    if (*sh().DC).realTime > (*si).nextScrollTime {
+fn Scroll_ListBox_AutoFunc(dc: &mut dyn UiHost) {
+    // (the C's captureData is &scrollInfo)
+    let Some(sitem) = dc.sh().scrollInfo.item else {
+        return;
+    };
+    if pb_rt(dc) > dc.sh().scrollInfo.nextScrollTime {
         // need to scroll which is done by simulating a click to the item
         // this is done a bit sideways as the autoscroll "knows" that the item is a listbox
         // so it calls it directly
-        Item_ListBox_HandleKey(item_at((*si).item), (*si).scrollKey, qtrue, qfalse);
-        (*si).nextScrollTime = (*sh().DC).realTime.wrapping_add((*si).adjustValue);
+        let key = dc.sh().scrollInfo.scrollKey;
+        Item_ListBox_HandleKey(dc, sitem, key, qtrue, qfalse);
+        let rt = pb_rt(dc);
+        let si = &mut dc.sh().scrollInfo;
+        si.nextScrollTime = rt.wrapping_add(si.adjustValue);
     }
 
-    if (*sh().DC).realTime > (*si).nextAdjustTime {
-        (*si).nextAdjustTime = (*sh().DC).realTime.wrapping_add(SCROLL_TIME_ADJUST);
-        if (*si).adjustValue > SCROLL_TIME_FLOOR {
-            (*si).adjustValue = (*si).adjustValue.wrapping_sub(SCROLL_TIME_ADJUSTOFFSET);
+    let rt = pb_rt(dc);
+    let si = &mut dc.sh().scrollInfo;
+    if rt > si.nextAdjustTime {
+        si.nextAdjustTime = rt.wrapping_add(SCROLL_TIME_ADJUST);
+        if si.adjustValue > SCROLL_TIME_FLOOR {
+            si.adjustValue = si.adjustValue.wrapping_sub(SCROLL_TIME_ADJUSTOFFSET);
         }
     }
 }
 
-unsafe fn Scroll_ListBox_ThumbFunc() {
-    let si = addr_of_mut!(sh().scrollInfo);
+fn Scroll_ListBox_ThumbFunc(dc: &mut dyn UiHost) {
     let mut r = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
     let mut pos: c_int;
     let max: c_int;
 
-    let listPtr = (*item_at((*si).item)).typeData as *mut listBoxDef_t;
-    let sitem = item_at((*si).item);
-    if (*sitem).window.flags & WINDOW_HORIZONTAL != 0 {
-        if (*sh().DC).cursorx as f32 == (*si).xStart {
+    let Some(sitem) = dc.sh().scrollInfo.item else {
+        return;
+    };
+    let (flags, srect) = {
+        let it = dc.sh().item(sitem);
+        (it.window.flags, it.window.rect)
+    };
+    let (cx, cy) = pb_cursor(dc);
+    if flags & WINDOW_HORIZONTAL != 0 {
+        if cx == dc.sh().scrollInfo.xStart {
             return;
         }
-        r.x = (*sitem).window.rect.x + SCROLLBAR_SIZE + 1.0;
-        r.y = ((*sitem).window.rect.y + (*sitem).window.rect.h) - SCROLLBAR_SIZE - 1.0;
+        r.x = srect.x + SCROLLBAR_SIZE + 1.0;
+        r.y = (srect.y + srect.h) - SCROLLBAR_SIZE - 1.0;
         r.h = SCROLLBAR_SIZE as f32;
-        r.w = (*sitem).window.rect.w - (SCROLLBAR_SIZE * 2.0) - 2.0;
-        max = Item_ListBox_MaxScroll(sitem);
+        r.w = srect.w - (SCROLLBAR_SIZE * 2.0) - 2.0;
+        max = Item_ListBox_MaxScroll(dc, sitem);
         //
-        pos = c_ftoi(
-            (((*sh().DC).cursorx as f32 - r.x) - SCROLLBAR_SIZE / 2.0) * max as f32
-                / (r.w - SCROLLBAR_SIZE),
-        );
+        pos = pb_ftoi(((cx - r.x) - SCROLLBAR_SIZE / 2.0) * max as f32 / (r.w - SCROLLBAR_SIZE));
         if pos < 0 {
             pos = 0;
         } else if pos > max {
             pos = max;
         }
-        (*listPtr).startPos = pos;
-        (*si).xStart = (*sh().DC).cursorx as f32;
-    } else if (*sh().DC).cursory as f32 != (*si).yStart {
-        r.x = ((*sitem).window.rect.x + (*sitem).window.rect.w) - SCROLLBAR_SIZE - 1.0;
-        r.y = (*sitem).window.rect.y + SCROLLBAR_SIZE + 1.0;
-        r.h = (*sitem).window.rect.h - (SCROLLBAR_SIZE * 2.0) - 2.0;
+        let mut l = pb_lb(dc, sitem);
+        l.startPos = pos;
+        pb_set_lb(dc, sitem, &l);
+        dc.sh().scrollInfo.xStart = cx;
+    } else if cy != dc.sh().scrollInfo.yStart {
+        r.x = (srect.x + srect.w) - SCROLLBAR_SIZE - 1.0;
+        r.y = srect.y + SCROLLBAR_SIZE + 1.0;
+        r.h = srect.h - (SCROLLBAR_SIZE * 2.0) - 2.0;
         r.w = SCROLLBAR_SIZE as f32;
-        max = Item_ListBox_MaxScroll(sitem);
+        max = Item_ListBox_MaxScroll(dc, sitem);
         //
-        pos = c_ftoi(
-            (((*sh().DC).cursory as f32 - r.y) - SCROLLBAR_SIZE / 2.0) * max as f32
-                / (r.h - SCROLLBAR_SIZE),
-        );
+        pos = pb_ftoi(((cy - r.y) - SCROLLBAR_SIZE / 2.0) * max as f32 / (r.h - SCROLLBAR_SIZE));
         if pos < 0 {
             pos = 0;
         } else if pos > max {
             pos = max;
         }
-        (*listPtr).startPos = pos;
-        (*si).yStart = (*sh().DC).cursory as f32;
+        let mut l = pb_lb(dc, sitem);
+        l.startPos = pos;
+        pb_set_lb(dc, sitem, &l);
+        dc.sh().scrollInfo.yStart = cy;
     }
 
-    if (*sh().DC).realTime > (*si).nextScrollTime {
+    if pb_rt(dc) > dc.sh().scrollInfo.nextScrollTime {
         // need to scroll which is done by simulating a click to the item
         // this is done a bit sideways as the autoscroll "knows" that the item is a listbox
         // so it calls it directly
-        Item_ListBox_HandleKey(item_at((*si).item), (*si).scrollKey, qtrue, qfalse);
-        (*si).nextScrollTime = (*sh().DC).realTime.wrapping_add((*si).adjustValue);
+        let key = dc.sh().scrollInfo.scrollKey;
+        Item_ListBox_HandleKey(dc, sitem, key, qtrue, qfalse);
+        let rt = pb_rt(dc);
+        let si = &mut dc.sh().scrollInfo;
+        si.nextScrollTime = rt.wrapping_add(si.adjustValue);
     }
 
-    if (*sh().DC).realTime > (*si).nextAdjustTime {
-        (*si).nextAdjustTime = (*sh().DC).realTime.wrapping_add(SCROLL_TIME_ADJUST);
-        if (*si).adjustValue > SCROLL_TIME_FLOOR {
-            (*si).adjustValue = (*si).adjustValue.wrapping_sub(SCROLL_TIME_ADJUSTOFFSET);
+    let rt = pb_rt(dc);
+    let si = &mut dc.sh().scrollInfo;
+    if rt > si.nextAdjustTime {
+        si.nextAdjustTime = rt.wrapping_add(SCROLL_TIME_ADJUST);
+        if si.adjustValue > SCROLL_TIME_FLOOR {
+            si.adjustValue = si.adjustValue.wrapping_sub(SCROLL_TIME_ADJUSTOFFSET);
         }
     }
 }
 
-unsafe fn Scroll_Slider_ThumbFunc() {
+fn Scroll_Slider_ThumbFunc(dc: &mut dyn UiHost) {
     let x: f32;
     let mut value: f32;
     let mut cursorx: f32;
-    let si = addr_of_mut!(sh().scrollInfo);
-    let editDef = (*item_at((*si).item)).typeData as *mut editFieldDef_t;
+    let Some(sitem) = dc.sh().scrollInfo.item else {
+        return;
+    };
+    let editDef = pb_ef(dc, sitem).unwrap_or_default();
 
-    if !(*item_at((*si).item)).text.is_null() {
-        x = (*item_at((*si).item)).textRect.x + (*item_at((*si).item)).textRect.w + 8.0;
+    let (hasText, textRect, rect, cvar) = {
+        let it = dc.sh().item(sitem);
+        (it.text.is_some(), it.textRect, it.window.rect, it.cvar)
+    };
+    if hasText {
+        x = textRect.x + textRect.w + 8.0;
     } else {
-        x = (*item_at((*si).item)).window.rect.x;
+        x = rect.x;
     }
 
-    cursorx = (*sh().DC).cursorx as f32;
+    cursorx = pb_cursor(dc).0;
 
     if cursorx < x {
         cursorx = x;
@@ -1074,107 +1255,121 @@ unsafe fn Scroll_Slider_ThumbFunc() {
     }
     value = cursorx - x;
     value = value / SLIDER_WIDTH;
-    value *= (*editDef).maxVal - (*editDef).minVal;
-    value += (*editDef).minVal;
-    (*sh().DC).setCVar.unwrap()((*item_at((*si).item)).cvar, va!(c"%f", value as f64).as_ptr());
+    value *= editDef.maxVal - editDef.minVal;
+    value += editDef.minVal;
+    let cvar = pb_cs0(dc, cvar);
+    dc.setCVar(&cvar, &va!(c"%f", value as f64));
 }
 
-pub unsafe fn Item_StartCapture(item: *mut itemDef_t, key: c_int) {
+pub fn Item_StartCapture(dc: &mut dyn UiHost, item: ItemRef, key: c_int) {
     let flags: c_int;
-    match (*item).type_ {
+    let type_ = dc.sh().item(item).type_;
+    match type_ {
         // (edit fields fall through to the list box case, as in the C)
         ITEM_TYPE_EDITFIELD | ITEM_TYPE_NUMERICFIELD | ITEM_TYPE_LISTBOX => {
-            flags = Item_ListBox_OverLB(item, (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32);
+            let (cx, cy) = pb_cursor(dc);
+            flags = Item_ListBox_OverLB(dc, item, cx, cy);
+            let rt = pb_rt(dc);
+            let s = dc.sh();
             if flags & (WINDOW_LB_LEFTARROW | WINDOW_LB_RIGHTARROW) != 0 {
-                sh().scrollInfo.nextScrollTime = (*sh().DC).realTime.wrapping_add(SCROLL_TIME_START);
-                sh().scrollInfo.nextAdjustTime = (*sh().DC).realTime.wrapping_add(SCROLL_TIME_ADJUST);
-                sh().scrollInfo.adjustValue = SCROLL_TIME_START;
-                sh().scrollInfo.scrollKey = key;
-                sh().scrollInfo.scrollDir = if flags & WINDOW_LB_LEFTARROW != 0 { qtrue } else { qfalse };
-                sh().scrollInfo.item = item_ref(item);
-                sh().captureFunc = Some(Scroll_ListBox_AutoFunc);
-                sh().itemCapture = item_ref(item);
+                s.scrollInfo.nextScrollTime = rt.wrapping_add(SCROLL_TIME_START);
+                s.scrollInfo.nextAdjustTime = rt.wrapping_add(SCROLL_TIME_ADJUST);
+                s.scrollInfo.adjustValue = SCROLL_TIME_START;
+                s.scrollInfo.scrollKey = key;
+                s.scrollInfo.scrollDir = if flags & WINDOW_LB_LEFTARROW != 0 { qtrue } else { qfalse };
+                s.scrollInfo.item = Some(item);
+                s.captureFunc = Some(Scroll_ListBox_AutoFunc);
+                s.itemCapture = Some(item);
             } else if flags & WINDOW_LB_THUMB != 0 {
-                sh().scrollInfo.scrollKey = key;
-                sh().scrollInfo.item = item_ref(item);
-                sh().scrollInfo.xStart = (*sh().DC).cursorx as f32;
-                sh().scrollInfo.yStart = (*sh().DC).cursory as f32;
-                sh().captureFunc = Some(Scroll_ListBox_ThumbFunc);
-                sh().itemCapture = item_ref(item);
+                s.scrollInfo.scrollKey = key;
+                s.scrollInfo.item = Some(item);
+                s.scrollInfo.xStart = s.DC.cursorx as f32;
+                s.scrollInfo.yStart = s.DC.cursory as f32;
+                s.captureFunc = Some(Scroll_ListBox_ThumbFunc);
+                s.itemCapture = Some(item);
             }
         }
         ITEM_TYPE_SLIDER => {
-            flags = Item_Slider_OverSlider(item, (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32);
+            let (cx, cy) = pb_cursor(dc);
+            flags = Item_Slider_OverSlider(dc, item, cx, cy);
             if flags & WINDOW_LB_THUMB != 0 {
-                sh().scrollInfo.scrollKey = key;
-                sh().scrollInfo.item = item_ref(item);
-                sh().scrollInfo.xStart = (*sh().DC).cursorx as f32;
-                sh().scrollInfo.yStart = (*sh().DC).cursory as f32;
-                sh().captureFunc = Some(Scroll_Slider_ThumbFunc);
-                sh().itemCapture = item_ref(item);
+                let s = dc.sh();
+                s.scrollInfo.scrollKey = key;
+                s.scrollInfo.item = Some(item);
+                s.scrollInfo.xStart = s.DC.cursorx as f32;
+                s.scrollInfo.yStart = s.DC.cursory as f32;
+                s.captureFunc = Some(Scroll_Slider_ThumbFunc);
+                s.itemCapture = Some(item);
             }
         }
         _ => {}
     }
 }
 
-pub unsafe fn Item_StopCapture(_item: *mut itemDef_t) {}
+pub fn Item_StopCapture(_dc: &mut dyn UiHost, _item: ItemRef) {}
 
-pub unsafe fn Item_Slider_HandleKey(item: *mut itemDef_t, key: c_int, _down: qboolean) -> qboolean {
+pub fn Item_Slider_HandleKey(dc: &mut dyn UiHost, item: ItemRef, key: c_int, _down: qboolean) -> qboolean {
     let x: f32;
     let mut value: f32;
     let width: f32;
     let work: f32;
 
     //DC->Print("slider handle key\n");
-    if (*item).window.flags & WINDOW_HASFOCUS != 0
-        && !(*item).cvar.is_null()
-        && Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0
-    {
+    let (rect, flags, cvar) = {
+        let it = dc.sh().item(item);
+        (it.window.rect, it.window.flags, it.cvar)
+    };
+    let (cx, cy) = pb_cursor(dc);
+    if flags & WINDOW_HASFOCUS != 0 && cvar.is_some() && Rect_ContainsPoint(&rect, cx, cy) != 0 {
         if key == K_MOUSE1 as c_int || key == K_ENTER as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int {
-            let editDef = (*item).typeData as *mut editFieldDef_t;
-            if !editDef.is_null() {
+            if let Some(editDef) = pb_ef(dc, item) {
                 let mut testRect: rectDef_t;
                 width = SLIDER_WIDTH as f32;
-                if !(*item).text.is_null() {
-                    x = (*item).textRect.x + (*item).textRect.w + 8.0;
+                let (hasText, textRect) = {
+                    let it = dc.sh().item(item);
+                    (it.text.is_some(), it.textRect)
+                };
+                if hasText {
+                    x = textRect.x + textRect.w + 8.0;
                 } else {
-                    x = (*item).window.rect.x;
+                    x = rect.x;
                 }
 
-                testRect = (*item).window.rect;
+                testRect = rect;
                 testRect.x = x;
                 value = SLIDER_THUMB_WIDTH as f32 / 2.0;
                 testRect.x -= value;
                 //DC->Print("slider x: %f\n", testRect.x);
                 testRect.w = SLIDER_WIDTH + (SLIDER_THUMB_WIDTH / 2.0);
                 //DC->Print("slider w: %f\n", testRect.w);
-                if Rect_ContainsPoint(&mut testRect, (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0 {
-                    work = (*sh().DC).cursorx as f32 - x;
+                if Rect_ContainsPoint(&testRect, cx, cy) != 0 {
+                    work = cx - x;
                     value = work / width;
-                    value *= (*editDef).maxVal - (*editDef).minVal;
+                    value *= editDef.maxVal - editDef.minVal;
                     // vm fuckage
                     // value = (((float)(DC->cursorx - x)/ SLIDER_WIDTH) * (editDef->maxVal - editDef->minVal));
-                    value += (*editDef).minVal;
-                    (*sh().DC).setCVar.unwrap()((*item).cvar, va!(c"%f", value as f64).as_ptr());
+                    value += editDef.minVal;
+                    let cvar = pb_cs0(dc, cvar);
+                    dc.setCVar(&cvar, &va!(c"%f", value as f64));
                     return qtrue;
                 }
             }
         }
     }
-    (*sh().DC).Print.unwrap()(c"slider handle key exit\n".as_ptr());
+    dc.Print(c"slider handle key exit\n");
     qfalse
 }
 
-pub unsafe fn Item_HandleKey(item: *mut itemDef_t, key: c_int, down: qboolean) -> qboolean {
-    if sh().itemCapture.is_some() {
-        Item_StopCapture(item_at(sh().itemCapture));
-        sh().itemCapture = None;
-        sh().captureFunc = None;
+pub fn Item_HandleKey(dc: &mut dyn UiHost, item: ItemRef, key: c_int, down: qboolean) -> qboolean {
+    if let Some(captured) = dc.sh().itemCapture {
+        Item_StopCapture(dc, captured);
+        let s = dc.sh();
+        s.itemCapture = None;
+        s.captureFunc = None;
     } else {
         // bk001206 - parentheses
         if down != 0 && (key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int) {
-            Item_StartCapture(item, key);
+            Item_StartCapture(dc, item, key);
         }
     }
 
@@ -1182,7 +1377,8 @@ pub unsafe fn Item_HandleKey(item: *mut itemDef_t, key: c_int, down: qboolean) -
         return qfalse;
     }
 
-    match (*item).type_ {
+    let type_ = dc.sh().item(item).type_;
+    match type_ {
         ITEM_TYPE_BUTTON => qfalse,
         ITEM_TYPE_RADIOBUTTON => qfalse,
         ITEM_TYPE_CHECKBOX => qfalse,
@@ -1191,12 +1387,12 @@ pub unsafe fn Item_HandleKey(item: *mut itemDef_t, key: c_int, down: qboolean) -
             qfalse
         }
         ITEM_TYPE_COMBO => qfalse,
-        ITEM_TYPE_LISTBOX => Item_ListBox_HandleKey(item, key, down, qfalse),
-        ITEM_TYPE_YESNO => Item_YesNo_HandleKey(item, key),
-        ITEM_TYPE_MULTI => Item_Multi_HandleKey(item, key),
-        ITEM_TYPE_OWNERDRAW => Item_OwnerDraw_HandleKey(item, key),
-        ITEM_TYPE_BIND => Item_Bind_HandleKey(item, key, down),
-        ITEM_TYPE_SLIDER => Item_Slider_HandleKey(item, key, down),
+        ITEM_TYPE_LISTBOX => Item_ListBox_HandleKey(dc, item, key, down, qfalse),
+        ITEM_TYPE_YESNO => Item_YesNo_HandleKey(dc, item, key),
+        ITEM_TYPE_MULTI => Item_Multi_HandleKey(dc, item, key),
+        ITEM_TYPE_OWNERDRAW => Item_OwnerDraw_HandleKey(dc, item, key),
+        ITEM_TYPE_BIND => Item_Bind_HandleKey(dc, item, key, down),
+        ITEM_TYPE_SLIDER => Item_Slider_HandleKey(dc, item, key, down),
         //case ITEM_TYPE_IMAGE:
         //  Item_Image_Paint(item);
         //  break;
@@ -1206,128 +1402,145 @@ pub unsafe fn Item_HandleKey(item: *mut itemDef_t, key: c_int, down: qboolean) -
     //return qfalse;
 }
 
-pub unsafe fn Item_Action(item: *mut itemDef_t) {
-    if !item.is_null() {
-        Item_RunScript(item, (*item).action);
-    }
+pub fn Item_Action(dc: &mut dyn UiHost, item: ItemRef) {
+    let s = dc.sh().item(item).action;
+    pb_run(dc, item, s);
 }
 
-pub unsafe fn Menu_SetPrevCursorItem(menu: *mut menuDef_t) -> *mut itemDef_t {
+pub fn Menu_SetPrevCursorItem(dc: &mut dyn UiHost, menu: MenuRef) -> Option<ItemRef> {
     let mut wrapped: qboolean = qfalse;
-    let oldCursor: c_int = (*menu).cursorItem;
+    let oldCursor: c_int = dc.sh().menu(menu).cursorItem;
 
-    if (*menu).cursorItem < 0 {
-        (*menu).cursorItem = (*menu).itemCount.wrapping_sub(1);
+    if dc.sh().menu(menu).cursorItem < 0 {
+        let m = dc.sh().menu_mut(menu);
+        m.cursorItem = m.itemCount.wrapping_sub(1);
         wrapped = qtrue;
     }
 
-    while (*menu).cursorItem > -1 {
-        (*menu).cursorItem -= 1;
-        if (*menu).cursorItem < 0 && wrapped == 0 {
+    while dc.sh().menu(menu).cursorItem > -1 {
+        let m = dc.sh().menu_mut(menu);
+        m.cursorItem -= 1;
+        if m.cursorItem < 0 && wrapped == 0 {
             wrapped = qtrue;
-            (*menu).cursorItem = (*menu).itemCount.wrapping_sub(1);
+            m.cursorItem = m.itemCount.wrapping_sub(1);
         }
 
-        // Found in the C: once wrapped this reads menu->items[-1] (the
-        // end of disableColor, NULL unless the menu set one); kept as
-        // the C's raw read.
-        if Item_SetFocus(part_b_menu_item(menu, (*menu).cursorItem), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32)
-            != 0
-        {
-            let it = part_b_menu_item(menu, (*menu).cursorItem);
-            Menu_HandleMouseMove(menu, (*it).window.rect.x + 1.0, (*it).window.rect.y + 1.0);
-            return part_b_menu_item(menu, (*menu).cursorItem);
+        // Found in the C: once wrapped this reads menu->items[-1]; no item
+        // here.
+        let cursorItem = dc.sh().menu(menu).cursorItem;
+        if let Some(it) = pb_slot(dc, menu, cursorItem) {
+            let (cx, cy) = pb_cursor(dc);
+            if Item_SetFocus(dc, it, cx, cy) != 0 {
+                let r = dc.sh().item(it).window.rect;
+                Menu_HandleMouseMove(dc, menu, r.x + 1.0, r.y + 1.0);
+                let cursorItem = dc.sh().menu(menu).cursorItem;
+                return pb_slot(dc, menu, cursorItem);
+            }
         }
     }
-    (*menu).cursorItem = oldCursor;
-    null_mut()
+    dc.sh().menu_mut(menu).cursorItem = oldCursor;
+    None
 }
 
-pub unsafe fn Menu_SetNextCursorItem(menu: *mut menuDef_t) -> *mut itemDef_t {
+pub fn Menu_SetNextCursorItem(dc: &mut dyn UiHost, menu: MenuRef) -> Option<ItemRef> {
     let mut wrapped: qboolean = qfalse;
-    let oldCursor: c_int = (*menu).cursorItem;
+    let oldCursor: c_int = dc.sh().menu(menu).cursorItem;
 
-    if (*menu).cursorItem == -1 {
-        (*menu).cursorItem = 0;
+    if dc.sh().menu(menu).cursorItem == -1 {
+        dc.sh().menu_mut(menu).cursorItem = 0;
         wrapped = qtrue;
     }
 
-    while (*menu).cursorItem < (*menu).itemCount {
-        (*menu).cursorItem += 1;
-        if (*menu).cursorItem >= (*menu).itemCount && wrapped == 0 {
+    while dc.sh().menu(menu).cursorItem < dc.sh().menu(menu).itemCount {
+        let m = dc.sh().menu_mut(menu);
+        m.cursorItem += 1;
+        if m.cursorItem >= m.itemCount && wrapped == 0 {
             wrapped = qtrue;
-            (*menu).cursorItem = 0;
+            m.cursorItem = 0;
         }
         // Found in the C: once wrapped this reads menu->items[itemCount]
-        // (past the array when itemCount is MAX_MENUITEMS); kept as the
-        // C's raw read.
-        if Item_SetFocus(part_b_menu_item(menu, (*menu).cursorItem), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32)
-            != 0
-        {
-            let it = part_b_menu_item(menu, (*menu).cursorItem);
-            Menu_HandleMouseMove(menu, (*it).window.rect.x + 1.0, (*it).window.rect.y + 1.0);
-            return part_b_menu_item(menu, (*menu).cursorItem);
-        }
-    }
-
-    (*menu).cursorItem = oldCursor;
-    null_mut()
-}
-
-unsafe fn Window_CloseCinematic(window: *mut windowDef_t) {
-    if (*window).style == WINDOW_STYLE_CINEMATIC && (*window).cinematic >= 0 {
-        (*sh().DC).stopCinematic.unwrap()((*window).cinematic);
-        (*window).cinematic = -1;
-    }
-}
-
-unsafe fn Menu_CloseCinematics(menu: *mut menuDef_t) {
-    if !menu.is_null() {
-        let mut i: c_int;
-        Window_CloseCinematic(addr_of_mut!((*menu).window));
-        i = 0;
-        while i < (*menu).itemCount {
-            let it = part_b_menu_item(menu, i);
-            Window_CloseCinematic(addr_of_mut!((*it).window));
-            if (*it).type_ == ITEM_TYPE_OWNERDRAW {
-                (*sh().DC).stopCinematic.unwrap()(0i32.wrapping_sub((*it).window.ownerDraw));
+        // (past the array when itemCount is MAX_MENUITEMS); no item here.
+        let cursorItem = dc.sh().menu(menu).cursorItem;
+        if let Some(it) = pb_slot(dc, menu, cursorItem) {
+            let (cx, cy) = pb_cursor(dc);
+            if Item_SetFocus(dc, it, cx, cy) != 0 {
+                let r = dc.sh().item(it).window.rect;
+                Menu_HandleMouseMove(dc, menu, r.x + 1.0, r.y + 1.0);
+                let cursorItem = dc.sh().menu(menu).cursorItem;
+                return pb_slot(dc, menu, cursorItem);
             }
-            i += 1;
         }
+    }
+
+    dc.sh().menu_mut(menu).cursorItem = oldCursor;
+    None
+}
+
+fn Window_CloseCinematic(dc: &mut dyn UiHost, window: WinRef) {
+    let (style, cinematic) = {
+        let w = pb_win(dc, window);
+        (w.style, w.cinematic)
+    };
+    if style == WINDOW_STYLE_CINEMATIC && cinematic >= 0 {
+        dc.stopCinematic(cinematic);
+        pb_win(dc, window).cinematic = -1;
     }
 }
 
-unsafe fn Display_CloseCinematics() {
-    let mut i: c_int = 0;
-    while i < sh().menuCount {
-        Menu_CloseCinematics(part_b_menus(i));
+fn Menu_CloseCinematics(dc: &mut dyn UiHost, menu: MenuRef) {
+    let mut i: c_int;
+    Window_CloseCinematic(dc, WinRef::Menu(menu));
+    i = 0;
+    while i < dc.sh().menu(menu).itemCount {
+        if let Some(it) = pb_slot(dc, menu, i) {
+            Window_CloseCinematic(dc, WinRef::Item(it));
+            let (type_, ownerDraw) = {
+                let it = dc.sh().item(it);
+                (it.type_, it.window.ownerDraw)
+            };
+            if type_ == ITEM_TYPE_OWNERDRAW {
+                dc.stopCinematic(0i32.wrapping_sub(ownerDraw));
+            }
+        }
         i += 1;
     }
 }
 
-pub unsafe fn Menus_Activate(menu: *mut menuDef_t) {
-    (*menu).window.flags |= WINDOW_HASFOCUS | WINDOW_VISIBLE;
-    if !(*menu).onOpen.is_null() {
-        // Found in the C: only item.parent is set on this stack item; the
-        // rest is zeroed here.
-        let mut item: itemDef_t = std::mem::zeroed();
-        item.parent = menu_index(menu);
-        Item_RunScript(&mut item, (*menu).onOpen);
+fn Display_CloseCinematics(dc: &mut dyn UiHost) {
+    let mut i: c_int = 0;
+    while i < dc.sh().menuCount {
+        Menu_CloseCinematics(dc, i as MenuRef);
+        i += 1;
     }
-
-    if !(*menu).soundName.is_null() && *(*menu).soundName != 0 {
-        //		DC->stopBackgroundTrack();					// you don't want to do this since it will reset s_rawend
-        (*sh().DC).startBackgroundTrack.unwrap()((*menu).soundName, (*menu).soundName);
-    }
-
-    Display_CloseCinematics();
 }
 
-pub unsafe fn Display_VisibleMenuCount() -> c_int {
+pub fn Menus_Activate(dc: &mut dyn UiHost, menu: MenuRef) {
+    let (onOpen, soundName) = {
+        let m = dc.sh().menu_mut(menu);
+        m.window.flags |= WINDOW_HASFOCUS | WINDOW_VISIBLE;
+        (m.onOpen, m.soundName)
+    };
+    if onOpen.is_some() {
+        // Found in the C: only item.parent is set on this stack item; the
+        // rest is zeroed here.
+        let item = pb_stack(dc, menu);
+        pb_run(dc, item, onOpen);
+    }
+
+    let soundName = pb_cs0(dc, soundName);
+    if !soundName.is_empty() {
+        //		DC->stopBackgroundTrack();					// you don't want to do this since it will reset s_rawend
+        dc.startBackgroundTrack(&soundName, &soundName);
+    }
+
+    Display_CloseCinematics(dc);
+}
+
+pub fn Display_VisibleMenuCount(dc: &mut dyn UiHost) -> c_int {
     let mut i: c_int = 0;
     let mut count: c_int = 0;
-    while i < sh().menuCount {
-        if (*part_b_menus(i)).window.flags & (WINDOW_FORCED | WINDOW_VISIBLE) != 0 {
+    while i < dc.sh().menuCount {
+        if dc.sh().menu(i as MenuRef).window.flags & (WINDOW_FORCED | WINDOW_VISIBLE) != 0 {
             count += 1;
         }
         i += 1;
@@ -1335,176 +1548,165 @@ pub unsafe fn Display_VisibleMenuCount() -> c_int {
     count
 }
 
-pub unsafe fn Menus_HandleOOBClick(menu: *mut menuDef_t, key: c_int, down: qboolean) {
-    if !menu.is_null() {
-        let mut i: c_int;
-        // basically the behaviour we are looking for is if there are windows in the stack.. see if
-        // the cursor is within any of them.. if not close them otherwise activate them and pass the
-        // key on.. force a mouse move to activate focus and script stuff
-        if down != 0 && (*menu).window.flags & WINDOW_OOB_CLICK != 0 {
-            Menu_RunCloseScript(menu);
-            (*menu).window.flags &= !(WINDOW_HASFOCUS | WINDOW_VISIBLE);
-        }
-
-        i = 0;
-        while i < sh().menuCount {
-            if Menu_OverActiveItem(part_b_menus(i), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0 {
-                Menu_RunCloseScript(menu);
-                (*menu).window.flags &= !(WINDOW_HASFOCUS | WINDOW_VISIBLE);
-                Menus_Activate(part_b_menus(i));
-                Menu_HandleMouseMove(part_b_menus(i), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32);
-                Menu_HandleKey(part_b_menus(i), key, down);
-            }
-            i += 1;
-        }
-
-        if Display_VisibleMenuCount() == 0 {
-            if let Some(Pause) = (*sh().DC).Pause {
-                Pause(qfalse);
-            }
-        }
-        Display_CloseCinematics();
+pub fn Menus_HandleOOBClick(dc: &mut dyn UiHost, menu: MenuRef, key: c_int, down: qboolean) {
+    let mut i: c_int;
+    // basically the behaviour we are looking for is if there are windows in the stack.. see if
+    // the cursor is within any of them.. if not close them otherwise activate them and pass the
+    // key on.. force a mouse move to activate focus and script stuff
+    if down != 0 && dc.sh().menu(menu).window.flags & WINDOW_OOB_CLICK != 0 {
+        Menu_RunCloseScript(dc, menu);
+        dc.sh().menu_mut(menu).window.flags &= !(WINDOW_HASFOCUS | WINDOW_VISIBLE);
     }
+
+    i = 0;
+    while i < dc.sh().menuCount {
+        let (cx, cy) = pb_cursor(dc);
+        if Menu_OverActiveItem(dc, i as MenuRef, cx, cy) != 0 {
+            Menu_RunCloseScript(dc, menu);
+            dc.sh().menu_mut(menu).window.flags &= !(WINDOW_HASFOCUS | WINDOW_VISIBLE);
+            Menus_Activate(dc, i as MenuRef);
+            let (cx, cy) = pb_cursor(dc);
+            Menu_HandleMouseMove(dc, i as MenuRef, cx, cy);
+            Menu_HandleKey(dc, i as MenuRef, key, down);
+        }
+        i += 1;
+    }
+
+    if Display_VisibleMenuCount(dc) == 0 {
+        dc.Pause(qfalse);
+    }
+    Display_CloseCinematics(dc);
 }
 
-unsafe fn Item_CorrectedTextRect(item: *mut itemDef_t) -> *mut rectDef_t {
-    let rect = &mut sh().correctedTextRect;
-    *rect = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
-    if !item.is_null() {
-        *rect = (*item).textRect;
-        if rect.w != 0.0 {
-            rect.y -= rect.h;
-        }
+fn Item_CorrectedTextRect(dc: &mut dyn UiHost, item: ItemRef) -> rectDef_t {
+    let mut rect = dc.sh().item(item).textRect;
+    if rect.w != 0.0 {
+        rect.y -= rect.h;
     }
     rect
 }
 
-#[allow(unused_assignments)]
-pub unsafe fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: qboolean) {
+pub fn Menu_HandleKey(dc: &mut dyn UiHost, menu: MenuRef, key: c_int, down: qboolean) {
     let mut i: c_int;
-    let mut item: *mut itemDef_t = null_mut();
-    let mut inHandler: qboolean = qfalse;
+    let mut item: Option<ItemRef> = None;
 
-    if inHandler != 0 {
+    if dc.sh().g_waitingForKey != 0 && down != 0 {
+        if let Some(bindItem) = dc.sh().g_bindItem {
+            Item_Bind_HandleKey(dc, bindItem, key, down);
+        }
         return;
     }
 
-    inHandler = qtrue;
-    if sh().g_waitingForKey != 0 && down != 0 {
-        Item_Bind_HandleKey(item_at(sh().g_bindItem), key, down);
-        inHandler = qfalse;
-        return;
-    }
-
-    if sh().g_editingField != 0 && down != 0 {
-        if Item_TextField_HandleKey(item_at(sh().g_editItem), key) == 0 {
-            sh().g_editingField = qfalse;
-            sh().g_editItem = None;
-            inHandler = qfalse;
+    if dc.sh().g_editingField != 0 && down != 0 {
+        let handled = match dc.sh().g_editItem {
+            Some(editItem) => Item_TextField_HandleKey(dc, editItem, key),
+            None => qfalse,
+        };
+        if handled == 0 {
+            let s = dc.sh();
+            s.g_editingField = qfalse;
+            s.g_editItem = None;
             return;
         } else if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int {
-            sh().g_editingField = qfalse;
-            sh().g_editItem = None;
-            Display_MouseMove(Idx::NONE, (*sh().DC).cursorx, (*sh().DC).cursory);
+            let s = dc.sh();
+            s.g_editingField = qfalse;
+            s.g_editItem = None;
+            let (cx, cy) = (s.DC.cursorx, s.DC.cursory);
+            Display_MouseMove(dc, Idx::NONE, cx, cy);
         } else if key == K_TAB as c_int || key == K_UPARROW as c_int || key == K_DOWNARROW as c_int {
             return;
         }
     }
 
-    if menu.is_null() {
-        inHandler = qfalse;
-        return;
-    }
-
     // see if the mouse is within the window bounds and if so is this a mouse click
-    if down != 0
-        && (*menu).window.flags & WINDOW_POPUP == 0
-        && Rect_ContainsPoint(addr_of_mut!((*menu).window.rect), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) == 0
-    {
+    let (cx, cy) = pb_cursor(dc);
+    let (mflags, mrect) = {
+        let m = dc.sh().menu(menu);
+        (m.window.flags, m.window.rect)
+    };
+    if down != 0 && mflags & WINDOW_POPUP == 0 && Rect_ContainsPoint(&mrect, cx, cy) == 0 {
         // bk001206 - parentheses
-        if sh().inHandleKey == 0 && (key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int) {
-            sh().inHandleKey = qtrue;
-            Menus_HandleOOBClick(menu, key, down);
-            sh().inHandleKey = qfalse;
-            inHandler = qfalse;
+        if dc.sh().inHandleKey == 0 && (key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int) {
+            dc.sh().inHandleKey = qtrue;
+            Menus_HandleOOBClick(dc, menu, key, down);
+            dc.sh().inHandleKey = qfalse;
             return;
         }
     }
 
     // get the item with focus
     i = 0;
-    while i < (*menu).itemCount {
-        if (*part_b_menu_item(menu, i)).window.flags & WINDOW_HASFOCUS != 0 {
-            item = part_b_menu_item(menu, i);
+    while i < dc.sh().menu(menu).itemCount {
+        if let Some(it) = pb_slot(dc, menu, i) {
+            if dc.sh().item(it).window.flags & WINDOW_HASFOCUS != 0 {
+                item = Some(it);
+            }
         }
         i += 1;
     }
 
-    if !item.is_null() {
-        if Item_HandleKey(item, key, down) != 0 {
-            Item_Action(item);
-            inHandler = qfalse;
+    if let Some(item) = item {
+        if Item_HandleKey(dc, item, key, down) != 0 {
+            Item_Action(dc, item);
             return;
         }
     }
 
     if down == 0 {
-        inHandler = qfalse;
         return;
     }
 
     // default handling
     match key as keyNum_t {
         K_F11 => {
-            if (*sh().DC).getCVarValue.unwrap()(c"developer".as_ptr()) != 0.0 {
-                sh().debugMode ^= 1;
+            if dc.getCVarValue(c"developer") != 0.0 {
+                dc.sh().debugMode ^= 1;
             }
         }
 
         K_F12 => {
-            if (*sh().DC).getCVarValue.unwrap()(c"developer".as_ptr()) != 0.0 {
-                (*sh().DC).executeText.unwrap()(EXEC_APPEND as c_int, c"screenshot\n".as_ptr());
+            if dc.getCVarValue(c"developer") != 0.0 {
+                dc.executeText(EXEC_APPEND as c_int, c"screenshot\n");
             }
         }
         K_KP_UPARROW | K_UPARROW => {
-            Menu_SetPrevCursorItem(menu);
+            Menu_SetPrevCursorItem(dc, menu);
         }
 
         K_ESCAPE => {
-            if sh().g_waitingForKey == 0 && !(*menu).onESC.is_null() {
+            let onESC = dc.sh().menu(menu).onESC;
+            if dc.sh().g_waitingForKey == 0 && onESC.is_some() {
                 // Found in the C: only it.parent is set on this stack
                 // item; the rest is zeroed here.
-                let mut it: itemDef_t = std::mem::zeroed();
-                it.parent = menu_index(menu);
-                Item_RunScript(&mut it, (*menu).onESC);
+                let it = pb_stack(dc, menu);
+                pb_run(dc, it, onESC);
             }
         }
         K_TAB | K_KP_DOWNARROW | K_DOWNARROW => {
-            Menu_SetNextCursorItem(menu);
+            Menu_SetNextCursorItem(dc, menu);
         }
 
         K_MOUSE1 | K_MOUSE2 => {
-            if !item.is_null() {
-                if (*item).type_ == ITEM_TYPE_TEXT {
-                    if Rect_ContainsPoint(Item_CorrectedTextRect(item), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0 {
-                        Item_Action(item);
+            if let Some(item) = item {
+                let (type_, rect) = {
+                    let it = dc.sh().item(item);
+                    (it.type_, it.window.rect)
+                };
+                let (cx, cy) = pb_cursor(dc);
+                if type_ == ITEM_TYPE_TEXT {
+                    let r = Item_CorrectedTextRect(dc, item);
+                    if Rect_ContainsPoint(&r, cx, cy) != 0 {
+                        Item_Action(dc, item);
                     }
-                } else if (*item).type_ == ITEM_TYPE_EDITFIELD || (*item).type_ == ITEM_TYPE_NUMERICFIELD {
-                    if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32)
-                        != 0
-                    {
-                        (*item).cursorPos = 0;
-                        sh().g_editingField = qtrue;
-                        sh().g_editItem = item_ref(item);
-                        (*sh().DC).setOverstrikeMode.unwrap()(qtrue);
+                } else if type_ == ITEM_TYPE_EDITFIELD || type_ == ITEM_TYPE_NUMERICFIELD {
+                    if Rect_ContainsPoint(&rect, cx, cy) != 0 {
+                        dc.sh().item_mut(item).cursorPos = 0;
+                        dc.sh().g_editingField = qtrue;
+                        dc.sh().g_editItem = Some(item);
+                        dc.setOverstrikeMode(qtrue);
                     }
-                } else if Rect_ContainsPoint(
-                    addr_of_mut!((*item).window.rect),
-                    (*sh().DC).cursorx as f32,
-                    (*sh().DC).cursory as f32,
-                ) != 0
-                {
-                    Item_Action(item);
+                } else if Rect_ContainsPoint(&rect, cx, cy) != 0 {
+                    Item_Action(dc, item);
                 }
             }
         }
@@ -1512,141 +1714,129 @@ pub unsafe fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: qboolean) {
         K_JOY1 | K_JOY2 | K_JOY3 | K_JOY4 | K_AUX1 | K_AUX2 | K_AUX3 | K_AUX4 | K_AUX5 | K_AUX6 | K_AUX7
         | K_AUX8 | K_AUX9 | K_AUX10 | K_AUX11 | K_AUX12 | K_AUX13 | K_AUX14 | K_AUX15 | K_AUX16 => {}
         K_KP_ENTER | K_ENTER => {
-            if !item.is_null() {
-                if (*item).type_ == ITEM_TYPE_EDITFIELD || (*item).type_ == ITEM_TYPE_NUMERICFIELD {
-                    (*item).cursorPos = 0;
-                    sh().g_editingField = qtrue;
-                    sh().g_editItem = item_ref(item);
-                    (*sh().DC).setOverstrikeMode.unwrap()(qtrue);
+            if let Some(item) = item {
+                let type_ = dc.sh().item(item).type_;
+                if type_ == ITEM_TYPE_EDITFIELD || type_ == ITEM_TYPE_NUMERICFIELD {
+                    dc.sh().item_mut(item).cursorPos = 0;
+                    dc.sh().g_editingField = qtrue;
+                    dc.sh().g_editItem = Some(item);
+                    dc.setOverstrikeMode(qtrue);
                 } else {
-                    Item_Action(item);
+                    Item_Action(dc, item);
                 }
             }
         }
         _ => {}
     }
-    inHandler = qfalse;
 }
 
-pub unsafe fn ToWindowCoords(x: *mut f32, y: *mut f32, window: *mut windowDef_t) {
-    if (*window).border != 0 {
-        *x += (*window).borderSize;
-        *y += (*window).borderSize;
+pub fn ToWindowCoords(x: &mut f32, y: &mut f32, window: &Window) {
+    if window.border != 0 {
+        *x += window.borderSize;
+        *y += window.borderSize;
     }
-    *x += (*window).rect.x;
-    *y += (*window).rect.y;
+    *x += window.rect.x;
+    *y += window.rect.y;
 }
 
-pub unsafe fn Item_SetTextExtents(
-    item: *mut itemDef_t,
-    width: *mut c_int,
-    height: *mut c_int,
-    text: *const c_char,
-) {
-    let textPtr: *const c_char = if !text.is_null() { text } else { (*item).text };
+pub fn Item_SetTextExtents(dc: &mut dyn UiHost, item: ItemRef, width: &mut c_int, height: &mut c_int, text: &CStr) {
+    let textPtr: &CStr = text;
 
-    if textPtr.is_null() {
-        return;
+    {
+        let it = dc.sh().item(item);
+        *width = pb_ftoi(it.textRect.w);
+        *height = pb_ftoi(it.textRect.h);
     }
-
-    *width = c_ftoi((*item).textRect.w);
-    *height = c_ftoi((*item).textRect.h);
 
     // keeps us from computing the widths and heights more than once
-    if *width == 0 || ((*item).type_ == ITEM_TYPE_OWNERDRAW && (*item).textalignment == ITEM_ALIGN_CENTER) {
-        let mut originalWidth: c_int = (*sh().DC).textWidth.unwrap()((*item).text, (*item).textscale, 0);
+    let (type_, textalignment) = {
+        let it = dc.sh().item(item);
+        (it.type_, it.textalignment)
+    };
+    if *width == 0 || (type_ == ITEM_TYPE_OWNERDRAW && textalignment == ITEM_ALIGN_CENTER) {
+        let (itemText, textscale, ownerDraw, cvar) = {
+            let it = dc.sh().item(item);
+            (it.text, it.textscale, it.window.ownerDraw, it.cvar)
+        };
+        let itemText = pb_cs0(dc, itemText);
+        let mut originalWidth: c_int = dc.textWidth(&itemText, textscale, 0);
 
-        if (*item).type_ == ITEM_TYPE_OWNERDRAW
-            && ((*item).textalignment == ITEM_ALIGN_CENTER || (*item).textalignment == ITEM_ALIGN_RIGHT)
-        {
-            originalWidth =
-                originalWidth.wrapping_add((*sh().DC).ownerDrawWidth.unwrap()((*item).window.ownerDraw, (*item).textscale));
-        } else if (*item).type_ == ITEM_TYPE_EDITFIELD
-            && (*item).textalignment == ITEM_ALIGN_CENTER
-            && !(*item).cvar.is_null()
-        {
+        if type_ == ITEM_TYPE_OWNERDRAW && (textalignment == ITEM_ALIGN_CENTER || textalignment == ITEM_ALIGN_RIGHT) {
+            originalWidth = originalWidth.wrapping_add(dc.ownerDrawWidth(ownerDraw, textscale));
+        } else if type_ == ITEM_TYPE_EDITFIELD && textalignment == ITEM_ALIGN_CENTER && cvar.is_some() {
             let mut buff: [c_char; 256] = [0; 256];
-            (*sh().DC).getCVarString.unwrap()((*item).cvar, buff.as_mut_ptr(), 256);
-            originalWidth = originalWidth.wrapping_add((*sh().DC).textWidth.unwrap()(buff.as_ptr(), (*item).textscale, 0));
+            let cvar = pb_cs0(dc, cvar);
+            dc.getCVarString(&cvar, &mut buff);
+            originalWidth = originalWidth.wrapping_add(dc.textWidth(q3core::cstr_raw::cstr(&buff), textscale, 0));
         }
 
-        *width = (*sh().DC).textWidth.unwrap()(textPtr, (*item).textscale, 0);
-        *height = (*sh().DC).textHeight.unwrap()(textPtr, (*item).textscale, 0);
-        (*item).textRect.w = *width as f32;
-        (*item).textRect.h = *height as f32;
-        (*item).textRect.x = (*item).textalignx;
-        (*item).textRect.y = (*item).textaligny;
-        if (*item).textalignment == ITEM_ALIGN_RIGHT {
-            (*item).textRect.x = (*item).textalignx - originalWidth as f32;
-        } else if (*item).textalignment == ITEM_ALIGN_CENTER {
-            (*item).textRect.x = (*item).textalignx - (originalWidth / 2) as f32;
+        *width = dc.textWidth(textPtr, textscale, 0);
+        *height = dc.textHeight(textPtr, textscale, 0);
+        let it = dc.sh().item_mut(item);
+        it.textRect.w = *width as f32;
+        it.textRect.h = *height as f32;
+        it.textRect.x = it.textalignx;
+        it.textRect.y = it.textaligny;
+        if it.textalignment == ITEM_ALIGN_RIGHT {
+            it.textRect.x = it.textalignx - originalWidth as f32;
+        } else if it.textalignment == ITEM_ALIGN_CENTER {
+            it.textRect.x = it.textalignx - (originalWidth / 2) as f32;
         }
 
-        ToWindowCoords(
-            addr_of_mut!((*item).textRect.x),
-            addr_of_mut!((*item).textRect.y),
-            addr_of_mut!((*item).window),
-        );
+        ToWindowCoords(&mut it.textRect.x, &mut it.textRect.y, &it.window);
     }
 }
 
-pub unsafe fn Item_TextColor(item: *mut itemDef_t, newColor: *mut vec4_t) {
+pub fn Item_TextColor(dc: &mut dyn UiHost, item: ItemRef, newColor: &mut vec4_t) {
     let mut lowLight: vec4_t = [0.0; 4];
-    let parent = parent_menu(item);
+    let parent = item.menu();
+    let (fadeClamp, fadeCycle, fadeAmount, focusColor, disableColor) = {
+        let m = dc.sh().menu(parent);
+        (m.fadeClamp, m.fadeCycle, m.fadeAmount, m.focusColor, m.disableColor)
+    };
+    let realTime = pb_rt(dc);
 
-    Fade(
-        addr_of_mut!((*item).window.flags),
-        addr_of_mut!((*item).window.foreColor[3]),
-        (*parent).fadeClamp,
-        addr_of_mut!((*item).window.nextTime),
-        (*parent).fadeCycle,
-        qtrue,
-        (*parent).fadeAmount,
-    );
+    {
+        let w = &mut dc.sh().item_mut(item).window;
+        Fade(realTime, &mut w.flags, &mut w.foreColor[3], fadeClamp, &mut w.nextTime, fadeCycle, qtrue, fadeAmount);
+    }
 
-    if (*item).window.flags & WINDOW_HASFOCUS != 0 {
-        lowLight[0] = 0.8 * (*parent).focusColor[0];
-        lowLight[1] = 0.8 * (*parent).focusColor[1];
-        lowLight[2] = 0.8 * (*parent).focusColor[2];
-        lowLight[3] = 0.8 * (*parent).focusColor[3];
-        LerpColor(
-            addr_of_mut!((*parent).focusColor) as *mut vec_t,
-            lowLight.as_mut_ptr(),
-            newColor as *mut vec_t,
-            0.5 + 0.5 * sin(((*sh().DC).realTime / PULSE_DIVISOR) as f32),
-        );
-    } else if (*item).textStyle == ITEM_TEXTSTYLE_BLINK && ((*sh().DC).realTime / BLINK_DIVISOR) & 1 == 0 {
-        lowLight[0] = 0.8 * (*item).window.foreColor[0];
-        lowLight[1] = 0.8 * (*item).window.foreColor[1];
-        lowLight[2] = 0.8 * (*item).window.foreColor[2];
-        lowLight[3] = 0.8 * (*item).window.foreColor[3];
-        LerpColor(
-            addr_of_mut!((*item).window.foreColor) as *mut vec_t,
-            lowLight.as_mut_ptr(),
-            newColor as *mut vec_t,
-            0.5 + 0.5 * sin(((*sh().DC).realTime / PULSE_DIVISOR) as f32),
-        );
+    let (flags, foreColor, textStyle) = {
+        let it = dc.sh().item(item);
+        (it.window.flags, it.window.foreColor, it.textStyle)
+    };
+    if flags & WINDOW_HASFOCUS != 0 {
+        lowLight[0] = 0.8 * focusColor[0];
+        lowLight[1] = 0.8 * focusColor[1];
+        lowLight[2] = 0.8 * focusColor[2];
+        lowLight[3] = 0.8 * focusColor[3];
+        LerpColor(&focusColor, &lowLight, newColor, 0.5 + 0.5 * sin((realTime / PULSE_DIVISOR) as f32));
+    } else if textStyle == ITEM_TEXTSTYLE_BLINK && (realTime / BLINK_DIVISOR) & 1 == 0 {
+        lowLight[0] = 0.8 * foreColor[0];
+        lowLight[1] = 0.8 * foreColor[1];
+        lowLight[2] = 0.8 * foreColor[2];
+        lowLight[3] = 0.8 * foreColor[3];
+        LerpColor(&foreColor, &lowLight, newColor, 0.5 + 0.5 * sin((realTime / PULSE_DIVISOR) as f32));
     } else {
-        *newColor = (*item).window.foreColor;
+        *newColor = foreColor;
         // items can be enabled and disabled based on cvars
     }
 
-    if !(*item).enableCvar.is_null()
-        && *(*item).enableCvar != 0
-        && !(*item).cvarTest.is_null()
-        && *(*item).cvarTest != 0
-    {
-        if (*item).cvarFlags & (CVAR_ENABLE | CVAR_DISABLE) != 0 && Item_EnableShowViaCvar(item, CVAR_ENABLE) == 0 {
-            *newColor = (*parent).disableColor;
+    let (enableCvar, cvarTest, cvarFlags) = {
+        let it = dc.sh().item(item);
+        (it.enableCvar, it.cvarTest, it.cvarFlags)
+    };
+    let enableCvar = pb_cs0(dc, enableCvar);
+    let cvarTest = pb_cs0(dc, cvarTest);
+    if !enableCvar.is_empty() && !cvarTest.is_empty() {
+        if cvarFlags & (CVAR_ENABLE | CVAR_DISABLE) != 0 && Item_EnableShowViaCvar(dc, item, CVAR_ENABLE) == 0 {
+            *newColor = disableColor;
         }
     }
 }
 
-pub unsafe fn Item_Text_AutoWrapped_Paint(item: *mut itemDef_t) {
+pub fn Item_Text_AutoWrapped_Paint(dc: &mut dyn UiHost, item: ItemRef) {
     let mut text: [c_char; 1024] = [0; 1024];
-    let mut p: *const c_char;
-    let textPtr: *const c_char;
-    let mut newLinePtr: *const c_char;
     let mut buff: [c_char; 1024] = [0; 1024];
     let mut width: c_int = 0;
     let mut height: c_int = 0;
@@ -1658,66 +1848,74 @@ pub unsafe fn Item_Text_AutoWrapped_Paint(item: *mut itemDef_t) {
     let mut color: vec4_t = [0.0; 4];
 
     textWidth = 0;
-    newLinePtr = null();
+    let mut newLinePtr: usize = 0;
 
-    if (*item).text.is_null() {
-        if (*item).cvar.is_null() {
+    let (itemText, cvar) = {
+        let it = dc.sh().item(item);
+        (it.text, it.cvar)
+    };
+    let textOwned: CString;
+    if itemText.is_none() {
+        if cvar.is_none() {
             return;
         } else {
-            (*sh().DC).getCVarString.unwrap()((*item).cvar, text.as_mut_ptr(), 1024);
-            textPtr = text.as_ptr();
+            let cvar = pb_cs0(dc, cvar);
+            dc.getCVarString(&cvar, &mut text);
+            textOwned = q3core::cstr_raw::cstr(&text).to_owned();
         }
     } else {
-        textPtr = (*item).text;
+        textOwned = pb_cs0(dc, itemText);
     }
-    if *textPtr == 0 {
+    let textPtr: &CStr = &textOwned;
+    if textPtr.to_bytes().is_empty() {
         return;
     }
-    Item_TextColor(item, &mut color);
-    Item_SetTextExtents(item, &mut width, &mut height, textPtr);
+    Item_TextColor(dc, item, &mut color);
+    Item_SetTextExtents(dc, item, &mut width, &mut height, textPtr);
 
-    y = (*item).textaligny;
+    let (textscale, textStyle, textalignx, textaligny, textalignment, rectw) = {
+        let it = dc.sh().item(item);
+        (it.textscale, it.textStyle, it.textalignx, it.textaligny, it.textalignment, it.window.rect.w)
+    };
+    y = textaligny;
     len = 0;
     buff[0] = 0;
     newLine = 0;
     newLineWidth = 0;
-    p = textPtr;
-    while !p.is_null() {
-        if *p == b' ' as c_char || *p == b'\t' as c_char || *p == b'\n' as c_char || *p == 0 {
+    // the characters with the NUL, p an index in them
+    let tb = textPtr.to_bytes_with_nul();
+    let mut p: usize = 0;
+    loop {
+        let c = tb[p];
+        if c == b' ' || c == b'\t' || c == b'\n' || c == 0 {
             newLine = len;
-            newLinePtr = p.add(1);
+            newLinePtr = p + 1;
             newLineWidth = textWidth;
         }
-        textWidth = (*sh().DC).textWidth.unwrap()(buff.as_ptr(), (*item).textscale, 0);
-        if (newLine != 0 && textWidth as f32 > (*item).window.rect.w) || *p == b'\n' as c_char || *p == 0 {
+        textWidth = dc.textWidth(q3core::cstr_raw::cstr(&buff), textscale, 0);
+        if (newLine != 0 && textWidth as f32 > rectw) || c == b'\n' || c == 0 {
             if len != 0 {
-                if (*item).textalignment == ITEM_ALIGN_LEFT {
-                    (*item).textRect.x = (*item).textalignx;
-                } else if (*item).textalignment == ITEM_ALIGN_RIGHT {
-                    (*item).textRect.x = (*item).textalignx - newLineWidth as f32;
-                } else if (*item).textalignment == ITEM_ALIGN_CENTER {
-                    (*item).textRect.x = (*item).textalignx - (newLineWidth / 2) as f32;
+                {
+                    let it = dc.sh().item_mut(item);
+                    if textalignment == ITEM_ALIGN_LEFT {
+                        it.textRect.x = textalignx;
+                    } else if textalignment == ITEM_ALIGN_RIGHT {
+                        it.textRect.x = textalignx - newLineWidth as f32;
+                    } else if textalignment == ITEM_ALIGN_CENTER {
+                        it.textRect.x = textalignx - (newLineWidth / 2) as f32;
+                    }
+                    it.textRect.y = y;
+                    ToWindowCoords(&mut it.textRect.x, &mut it.textRect.y, &it.window);
                 }
-                (*item).textRect.y = y;
-                ToWindowCoords(
-                    addr_of_mut!((*item).textRect.x),
-                    addr_of_mut!((*item).textRect.y),
-                    addr_of_mut!((*item).window),
-                );
                 //
                 buff[newLine as usize] = 0;
-                (*sh().DC).drawText.unwrap()(
-                    (*item).textRect.x,
-                    (*item).textRect.y,
-                    (*item).textscale,
-                    color.as_mut_ptr(),
-                    buff.as_ptr(),
-                    0.0,
-                    0,
-                    (*item).textStyle,
-                );
+                let (tx, ty) = {
+                    let it = dc.sh().item(item);
+                    (it.textRect.x, it.textRect.y)
+                };
+                dc.drawText(tx, ty, textscale, &color, q3core::cstr_raw::cstr(&buff), 0.0, 0, textStyle);
             }
-            if *p == 0 {
+            if c == 0 {
                 break;
             }
             //
@@ -1733,9 +1931,9 @@ pub unsafe fn Item_Text_AutoWrapped_Paint(item: *mut itemDef_t) {
         if len as usize >= buff.len() - 1 {
             break;
         }
-        buff[len as usize] = *p;
+        buff[len as usize] = c as c_char;
         len += 1;
-        p = p.add(1);
+        p += 1;
         buff[len as usize] = 0;
     }
 }

@@ -8,7 +8,6 @@
 // kept whole, used or not.
 #![allow(dead_code)]
 
-use super::*;
 
 pub const ITEM_TYPE_TEXT: i32 = 0;
 pub const ITEM_TYPE_BUTTON: i32 = 1;

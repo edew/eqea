@@ -1,8 +1,10 @@
 //! ui_shared.h: generated from code/ui/ui_shared.h with bindgen 0.73 (once, then
-//! kept here as source), so the layouts are the C's. Shared by q3cgame and q3ui-mp (#[path]). C enums are `c_int` constants. Where baseq3 and
-//! missionpack differ, the items carry `#[cfg(missionpack)]`.
-//! ui_shared.c's functions and globals are the port in
-//! rust/q3uishared/ui_shared.rs (missionpack only).
+//! kept here as source), the pointers since made safe: strings are `PStr`s
+//! into ui_shared's string pool, a menu's items are its own `Vec`, an
+//! item's type data an enum, and the display context's callbacks the
+//! `UiHost` trait. Used by q3cgame (both) and q3ui-mp. C enums are `c_int`
+//! constants. ui_shared.c's functions and globals are the port in
+//! ui_shared.rs (missionpack only).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
@@ -80,14 +82,37 @@ pub const CVAR_ENABLE: i32 = 1;
 pub const CVAR_DISABLE: i32 = 2;
 pub const CVAR_SHOW: i32 = 4;
 pub const CVAR_HIDE: i32 = 8;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct scriptDef_t {
-    pub command: *const c_char,
-    pub args: [*const c_char; 12usize],
+/// A string in ui_shared's string pool (String_Alloc's result, the C's
+/// `const char *` into strPool): its offset there. `PStr::EMPTY` is
+/// String_Alloc's static "" (not in the pool). `UiShared::str` reads it.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct PStr(pub u32);
+
+impl PStr {
+    /// String_Alloc("")'s result, the C's static ""
+    pub const EMPTY: PStr = PStr(u32::MAX);
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
+
+/// An item a menu lists (the C's `itemDef_t *`): its menu's number in
+/// `UiShared::Menus` and its slot in that menu's `items`.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct ItemRef {
+    pub menu: u16,
+    pub slot: u16,
+}
+
+/// A menu (the C's `menuDef_t *`): its number in `UiShared::Menus`.
+pub type MenuRef = usize;
+
+/// The owner of a `windowDef_t` (the C's `windowDef_t *`, always the
+/// window of a menu or of an item).
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum WinRef {
+    Menu(MenuRef),
+    Item(ItemRef),
+}
+
+#[derive(Copy, Clone, Default)]
 pub struct rectDef_t {
     /// horiz position
     pub x: f32,
@@ -100,18 +125,17 @@ pub struct rectDef_t {
 }
 pub type Rectangle = rectDef_t;
 /// FIXME: do something to separate text vs window stuff
-#[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct windowDef_t {
     /// client coord rectangle
     pub rect: Rectangle,
     /// screen coord rectangle
     pub rectClient: Rectangle,
-    pub name: *const c_char,
+    pub name: Option<PStr>,
     /// if it belongs to a group
-    pub group: *const c_char,
+    pub group: Option<PStr>,
     /// cinematic name
-    pub cinematicName: *const c_char,
+    pub cinematicName: Option<PStr>,
     /// cinematic handle
     pub cinematic: c_int,
     pub style: c_int,
@@ -144,23 +168,20 @@ pub struct windowDef_t {
 }
 /// FIXME: do something to separate text vs window stuff
 pub type Window = windowDef_t;
-#[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct colorRangeDef_t {
     pub color: vec4_t,
     pub low: f32,
     pub high: f32,
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct columnInfo_s {
     pub pos: c_int,
     pub width: c_int,
     pub maxChars: c_int,
 }
 pub type columnInfo_t = columnInfo_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct listBoxDef_s {
     pub startPos: c_int,
     pub endPos: c_int,
@@ -171,12 +192,11 @@ pub struct listBoxDef_s {
     pub elementStyle: c_int,
     pub numColumns: c_int,
     pub columnInfo: [columnInfo_t; 16usize],
-    pub doubleClick: *const c_char,
+    pub doubleClick: Option<PStr>,
     pub notselectable: qboolean,
 }
 pub type listBoxDef_t = listBoxDef_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct editFieldDef_s {
     ///	edit field limits
     pub minVal: f32,
@@ -190,18 +210,16 @@ pub struct editFieldDef_s {
     pub paintOffset: c_int,
 }
 pub type editFieldDef_t = editFieldDef_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct multiDef_s {
-    pub cvarList: [*const c_char; 32usize],
-    pub cvarStr: [*const c_char; 32usize],
+    pub cvarList: [Option<PStr>; 32usize],
+    pub cvarStr: [Option<PStr>; 32usize],
     pub cvarValue: [f32; 32usize],
     pub count: c_int,
     pub strDef: qboolean,
 }
 pub type multiDef_t = multiDef_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct modelDef_s {
     pub angle: c_int,
     pub origin: vec3_t,
@@ -210,8 +228,24 @@ pub struct modelDef_s {
     pub rotationSpeed: c_int,
 }
 pub type modelDef_t = modelDef_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
+/// An item's type specific data (the C's `void *typeData`, allocated by
+/// Item_ValidateTypeData for the item's type). The C reads and writes it as
+/// whichever struct the parser or painter expects; here a mismatch is
+/// handled where it happens (as the C's NULL typeData is, the nearest).
+#[derive(Copy, Clone, Default)]
+pub enum TypeData {
+    #[default]
+    None,
+    /// ITEM_TYPE_LISTBOX
+    ListBox(listBoxDef_t),
+    /// ITEM_TYPE_EDITFIELD, NUMERICFIELD, YESNO, BIND, SLIDER, TEXT
+    EditField(editFieldDef_t),
+    /// ITEM_TYPE_MULTI
+    Multi(multiDef_t),
+    /// ITEM_TYPE_MODEL
+    Model(modelDef_t),
+}
+#[derive(Copy, Clone, Default)]
 pub struct itemDef_s {
     /// common positional, border, style, layout info
     pub window: Window,
@@ -232,31 +266,31 @@ pub struct itemDef_s {
     /// ( optional ) style, normal and shadowed are it for now
     pub textStyle: c_int,
     /// display text
-    pub text: *const c_char,
+    pub text: Option<PStr>,
     /// menu owner: its number in ui_shared's Menus
-    pub parent: q3shared::index::Idx,
+    pub parent: Idx,
     /// handle to asset
     pub asset: qhandle_t,
     /// mouse enter script
-    pub mouseEnterText: *const c_char,
+    pub mouseEnterText: Option<PStr>,
     /// mouse exit script
-    pub mouseExitText: *const c_char,
+    pub mouseExitText: Option<PStr>,
     /// mouse enter script
-    pub mouseEnter: *const c_char,
+    pub mouseEnter: Option<PStr>,
     /// mouse exit script
-    pub mouseExit: *const c_char,
+    pub mouseExit: Option<PStr>,
     /// select script
-    pub action: *const c_char,
+    pub action: Option<PStr>,
     /// select script
-    pub onFocus: *const c_char,
+    pub onFocus: Option<PStr>,
     /// select script
-    pub leaveFocus: *const c_char,
+    pub leaveFocus: Option<PStr>,
     /// associated cvar
-    pub cvar: *const c_char,
+    pub cvar: Option<PStr>,
     /// associated cvar for enable actions
-    pub cvarTest: *const c_char,
+    pub cvarTest: Option<PStr>,
     /// enable, disable, show, or hide based on value, this can contain a list
-    pub enableCvar: *const c_char,
+    pub enableCvar: Option<PStr>,
     ///	what type of action to take on cvarenables
     pub cvarFlags: c_int,
     pub focusSound: sfxHandle_t,
@@ -268,15 +302,14 @@ pub struct itemDef_s {
     /// cursor position in characters
     pub cursorPos: c_int,
     /// type specific data ptr's
-    pub typeData: *mut c_void,
+    pub typeData: TypeData,
 }
 pub type itemDef_t = itemDef_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Clone, Default)]
 pub struct menuDef_t {
     pub window: Window,
     /// font
-    pub font: *const c_char,
+    pub font: Option<PStr>,
     /// covers entire screen
     pub fullScreen: qboolean,
     /// number of items;
@@ -288,26 +321,27 @@ pub struct menuDef_t {
     pub fadeClamp: f32,
     pub fadeAmount: f32,
     /// run when the menu is first opened
-    pub onOpen: *const c_char,
+    pub onOpen: Option<PStr>,
     /// run when the menu is closed
-    pub onClose: *const c_char,
+    pub onClose: Option<PStr>,
     /// run when the menu is closed
-    pub onESC: *const c_char,
+    pub onESC: Option<PStr>,
     /// background loop sound for menu
-    pub soundName: *const c_char,
+    pub soundName: Option<PStr>,
     /// focus color for items
     pub focusColor: vec4_t,
     /// focus color for items
     pub disableColor: vec4_t,
-    /// items this menu contains
-    pub items: [*mut itemDef_t; 96usize],
+    /// items this menu contains (the C's `itemDef_t *items[MAX_MENUITEMS]`,
+    /// each allocated from the memory pool): `itemCount` of them, at most
+    /// MAX_MENUITEMS
+    pub items: Vec<itemDef_t>,
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct cachedAssets_t {
-    pub fontStr: *const c_char,
-    pub cursorStr: *const c_char,
-    pub gradientStr: *const c_char,
+    pub fontStr: Option<PStr>,
+    pub cursorStr: Option<PStr>,
+    pub gradientStr: Option<PStr>,
     pub textFont: fontInfo_t,
     pub smallFont: fontInfo_t,
     pub bigFont: fontInfo_t,
@@ -341,111 +375,12 @@ pub struct cachedAssets_t {
     pub fxPic: [qhandle_t; 7usize],
     pub crosshairShader: [qhandle_t; 10usize],
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct commandDef_t {
-    pub name: *const c_char,
-    pub handler: Option<unsafe fn(item: *mut itemDef_t, args: *mut *mut c_char)>,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
+
+/// displayContextDef_t's data: what the host sets (scale, time, cursor,
+/// assets) and ui_shared reads. Kept in `UiShared::DC`; the C's function
+/// pointers are the `UiHost` methods.
+#[derive(Copy, Clone, Default)]
 pub struct displayContextDef_t {
-    pub registerShaderNoMip: Option<unsafe fn(p: *const c_char) -> qhandle_t>,
-    pub setColor: Option<unsafe fn(v: *const vec_t)>,
-    pub drawHandlePic: Option<unsafe fn(x: f32, y: f32, w: f32, h: f32, asset: qhandle_t)>,
-    pub drawStretchPic:
-        Option<unsafe fn(x: f32, y: f32, w: f32, h: f32, s1: f32, t1: f32, s2: f32, t2: f32, hShader: qhandle_t)>,
-    pub drawText: Option<
-        unsafe fn(
-            x: f32,
-            y: f32,
-            scale: f32,
-            color: *mut vec_t,
-            text: *const c_char,
-            adjust: f32,
-            limit: c_int,
-            style: c_int,
-        ),
-    >,
-    pub textWidth: Option<unsafe fn(text: *const c_char, scale: f32, limit: c_int) -> c_int>,
-    pub textHeight: Option<unsafe fn(text: *const c_char, scale: f32, limit: c_int) -> c_int>,
-    pub registerModel: Option<unsafe fn(p: *const c_char) -> qhandle_t>,
-    pub modelBounds: Option<unsafe fn(model: qhandle_t, min: *mut vec_t, max: *mut vec_t)>,
-    pub fillRect: Option<unsafe fn(x: f32, y: f32, w: f32, h: f32, color: *const vec_t)>,
-    pub drawRect: Option<unsafe fn(x: f32, y: f32, w: f32, h: f32, size: f32, color: *const vec_t)>,
-    pub drawSides: Option<unsafe fn(x: f32, y: f32, w: f32, h: f32, size: f32)>,
-    pub drawTopBottom: Option<unsafe fn(x: f32, y: f32, w: f32, h: f32, size: f32)>,
-    pub clearScene: Option<unsafe fn()>,
-    pub addRefEntityToScene: Option<unsafe fn(re: *const refEntity_t)>,
-    pub renderScene: Option<unsafe fn(fd: *const refdef_t)>,
-    pub registerFont: Option<unsafe fn(pFontname: *const c_char, pointSize: c_int, font: *mut fontInfo_t)>,
-    pub ownerDrawItem: Option<
-        unsafe fn(
-            x: f32,
-            y: f32,
-            w: f32,
-            h: f32,
-            text_x: f32,
-            text_y: f32,
-            ownerDraw: c_int,
-            ownerDrawFlags: c_int,
-            align: c_int,
-            special: f32,
-            scale: f32,
-            color: *mut vec_t,
-            shader: qhandle_t,
-            textStyle: c_int,
-        ),
-    >,
-    pub getValue: Option<unsafe fn(ownerDraw: c_int) -> f32>,
-    pub ownerDrawVisible: Option<unsafe fn(flags: c_int) -> qboolean>,
-    pub runScript: Option<unsafe fn(p: *mut *mut c_char)>,
-    pub getTeamColor: Option<unsafe fn(color: *mut vec4_t)>,
-    pub getCVarString: Option<unsafe fn(cvar: *const c_char, buffer: *mut c_char, bufsize: c_int)>,
-    pub getCVarValue: Option<unsafe fn(cvar: *const c_char) -> f32>,
-    pub setCVar: Option<unsafe fn(cvar: *const c_char, value: *const c_char)>,
-    pub drawTextWithCursor: Option<
-        unsafe fn(
-            x: f32,
-            y: f32,
-            scale: f32,
-            color: *mut vec_t,
-            text: *const c_char,
-            cursorPos: c_int,
-            cursor: c_char,
-            limit: c_int,
-            style: c_int,
-        ),
-    >,
-    pub setOverstrikeMode: Option<unsafe fn(b: qboolean)>,
-    pub getOverstrikeMode: Option<unsafe fn() -> qboolean>,
-    pub startLocalSound: Option<unsafe fn(sfx: sfxHandle_t, channelNum: c_int)>,
-    pub ownerDrawHandleKey:
-        Option<unsafe fn(ownerDraw: c_int, flags: c_int, special: *mut f32, key: c_int) -> qboolean>,
-    pub feederCount: Option<unsafe fn(feederID: f32) -> c_int>,
-    pub feederItemText:
-        Option<unsafe fn(feederID: f32, index: c_int, column: c_int, handle: *mut qhandle_t) -> *const c_char>,
-    pub feederItemImage: Option<unsafe fn(feederID: f32, index: c_int) -> qhandle_t>,
-    pub feederSelection: Option<unsafe fn(feederID: f32, index: c_int)>,
-    pub keynumToStringBuf: Option<unsafe fn(keynum: c_int, buf: *mut c_char, buflen: c_int)>,
-    pub getBindingBuf: Option<unsafe fn(keynum: c_int, buf: *mut c_char, buflen: c_int)>,
-    pub setBinding: Option<unsafe fn(keynum: c_int, binding: *const c_char)>,
-    pub executeText: Option<unsafe fn(exec_when: c_int, text: *const c_char)>,
-    // the C's `void (*Error)(int level, const char *error, ...)` and
-    // `void (*Print)(const char *msg, ...)` (Com_Error and Com_Printf),
-    // here with the message formatted: only ui_shared.c's constant strings
-    // go through them
-    pub Error: Option<unsafe fn(level: c_int, error: *const c_char)>,
-    pub Print: Option<unsafe fn(msg: *const c_char)>,
-    pub Pause: Option<unsafe fn(b: qboolean)>,
-    pub ownerDrawWidth: Option<unsafe fn(ownerDraw: c_int, scale: f32) -> c_int>,
-    pub registerSound: Option<unsafe fn(name: *const c_char, compressed: qboolean) -> sfxHandle_t>,
-    pub startBackgroundTrack: Option<unsafe fn(intro: *const c_char, loop_: *const c_char)>,
-    pub stopBackgroundTrack: Option<unsafe fn()>,
-    pub playCinematic: Option<unsafe fn(name: *const c_char, x: f32, y: f32, w: f32, h: f32) -> c_int>,
-    pub stopCinematic: Option<unsafe fn(handle: c_int)>,
-    pub drawCinematic: Option<unsafe fn(handle: c_int, x: f32, y: f32, w: f32, h: f32)>,
-    pub runCinematicFrame: Option<unsafe fn(handle: c_int)>,
     pub yscale: f32,
     pub xscale: f32,
     pub bias: f32,
@@ -460,4 +395,118 @@ pub struct displayContextDef_t {
     pub gradientImage: qhandle_t,
     pub cursor: qhandle_t,
     pub FPS: f32,
+}
+
+/// The module that runs ui_shared (the ui's UiState, the cgame's CgState):
+/// it owns the `UiShared` state, and its methods are the C's
+/// displayContextDef_t callbacks (same names) and the trap_* calls
+/// ui_shared.c makes. ui_shared's functions take it as `dc: &mut dyn UiHost`
+/// and borrow the state through `dc.sh()` afresh around each callback, so
+/// a callback may re-enter ui_shared with `self` (runScript opening a menu).
+/// A callback the C host leaves NULL is a method that does nothing (returns
+/// 0); `has_getBindingBuf` says whether getBindingBuf is one (the cgame's).
+pub trait UiHost {
+    /// the module's ui_shared state (the C's statics and *DC's data)
+    fn sh(&mut self) -> &mut crate::ui_shared::UiShared;
+
+    fn registerShaderNoMip(&mut self, p: &CStr) -> qhandle_t;
+    fn setColor(&mut self, v: Option<&vec4_t>);
+    fn drawHandlePic(&mut self, x: f32, y: f32, w: f32, h: f32, asset: qhandle_t);
+    fn drawStretchPic(&mut self, x: f32, y: f32, w: f32, h: f32, s1: f32, t1: f32, s2: f32, t2: f32, hShader: qhandle_t);
+    fn drawText(
+        &mut self,
+        x: f32,
+        y: f32,
+        scale: f32,
+        color: &vec4_t,
+        text: &CStr,
+        adjust: f32,
+        limit: c_int,
+        style: c_int,
+    );
+    fn textWidth(&mut self, text: &CStr, scale: f32, limit: c_int) -> c_int;
+    fn textHeight(&mut self, text: &CStr, scale: f32, limit: c_int) -> c_int;
+    fn registerModel(&mut self, p: &CStr) -> qhandle_t;
+    fn modelBounds(&mut self, model: qhandle_t, min: &mut vec3_t, max: &mut vec3_t);
+    fn fillRect(&mut self, x: f32, y: f32, w: f32, h: f32, color: &vec4_t);
+    fn drawRect(&mut self, x: f32, y: f32, w: f32, h: f32, size: f32, color: &vec4_t);
+    fn drawSides(&mut self, x: f32, y: f32, w: f32, h: f32, size: f32);
+    fn drawTopBottom(&mut self, x: f32, y: f32, w: f32, h: f32, size: f32);
+    fn clearScene(&mut self);
+    fn addRefEntityToScene(&mut self, re: &refEntity_t);
+    fn renderScene(&mut self, fd: &refdef_t);
+    fn registerFont(&mut self, pFontname: &CStr, pointSize: c_int, font: &mut fontInfo_t);
+    fn ownerDrawItem(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        text_x: f32,
+        text_y: f32,
+        ownerDraw: c_int,
+        ownerDrawFlags: c_int,
+        align: c_int,
+        special: f32,
+        scale: f32,
+        color: &vec4_t,
+        shader: qhandle_t,
+        textStyle: c_int,
+    );
+    fn getValue(&mut self, ownerDraw: c_int) -> f32;
+    fn ownerDrawVisible(&mut self, flags: c_int) -> qboolean;
+    /// a menu script's command the shared code does not know (the cursor
+    /// is just after the command's name)
+    fn runScript(&mut self, p: &mut Option<&[c_char]>);
+    fn getTeamColor(&mut self, color: &mut vec4_t);
+    fn getCVarString(&mut self, cvar: &CStr, buffer: &mut [c_char]);
+    fn getCVarValue(&mut self, cvar: &CStr) -> f32;
+    fn setCVar(&mut self, cvar: &CStr, value: &CStr);
+    fn drawTextWithCursor(
+        &mut self,
+        x: f32,
+        y: f32,
+        scale: f32,
+        color: &vec4_t,
+        text: &CStr,
+        cursorPos: c_int,
+        cursor: c_char,
+        limit: c_int,
+        style: c_int,
+    );
+    fn setOverstrikeMode(&mut self, b: qboolean);
+    fn getOverstrikeMode(&mut self) -> qboolean;
+    fn startLocalSound(&mut self, sfx: sfxHandle_t, channelNum: c_int);
+    fn ownerDrawHandleKey(&mut self, ownerDraw: c_int, flags: c_int, special: &mut f32, key: c_int) -> qboolean;
+    fn feederCount(&mut self, feederID: f32) -> c_int;
+    /// the text (the C's pointer into the host's buffers, copied)
+    fn feederItemText(&mut self, feederID: f32, index: c_int, column: c_int, handle: &mut qhandle_t) -> CString;
+    fn feederItemImage(&mut self, feederID: f32, index: c_int) -> qhandle_t;
+    fn feederSelection(&mut self, feederID: f32, index: c_int);
+    fn keynumToStringBuf(&mut self, keynum: c_int, buf: &mut [c_char]);
+    /// whether getBindingBuf is set (the C's `DC->getBindingBuf != NULL`)
+    fn has_getBindingBuf(&self) -> bool {
+        true
+    }
+    fn getBindingBuf(&mut self, keynum: c_int, buf: &mut [c_char]);
+    fn setBinding(&mut self, keynum: c_int, binding: &CStr);
+    fn executeText(&mut self, exec_when: c_int, text: &CStr);
+    // the C's `void (*Error)(int level, const char *error, ...)` and
+    // `void (*Print)(const char *msg, ...)` (Com_Error and Com_Printf),
+    // here with the message formatted
+    fn Error(&mut self, level: c_int, error: &CStr) -> !;
+    fn Print(&mut self, msg: &CStr);
+    fn Pause(&mut self, b: qboolean);
+    fn ownerDrawWidth(&mut self, ownerDraw: c_int, scale: f32) -> c_int;
+    fn registerSound(&mut self, name: &CStr, compressed: qboolean) -> sfxHandle_t;
+    fn startBackgroundTrack(&mut self, intro: &CStr, loop_: &CStr);
+    fn stopBackgroundTrack(&mut self);
+    fn playCinematic(&mut self, name: &CStr, x: f32, y: f32, w: f32, h: f32) -> c_int;
+    fn stopCinematic(&mut self, handle: c_int);
+    fn drawCinematic(&mut self, handle: c_int, x: f32, y: f32, w: f32, h: f32);
+    fn runCinematicFrame(&mut self, handle: c_int);
+
+    // the traps ui_shared.c calls
+    fn trap_PC_ReadToken(&mut self, handle: c_int, pc_token: &mut pc_token_t) -> c_int;
+    fn trap_PC_SourceFileAndLine(&mut self, handle: c_int, filename: &mut [c_char], line: &mut c_int) -> c_int;
 }
