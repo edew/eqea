@@ -140,7 +140,7 @@ unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
     glConfig.depthBits = 24;
     glConfig.stencilBits = 8;
     glConfig.isFullscreen = fullscreen as _;
-    ri_printf!(PRINT_ALL, c"GL_RENDERER: %s\n".as_ptr(), q3vk::get_string(GL_RENDERER) as *const c_char);
+    ri_printf!(PRINT_ALL, c"GL_RENDERER: %s\n".as_ptr(), renderer_string().as_ptr());
     RSERR_OK
 }
 
@@ -202,6 +202,20 @@ unsafe fn GLW_LoadOpenGL(name: *const c_char) -> c_int {
     qtrue
 }
 
+/// What the renderer logs and the UI shows as GL_VENDOR, GL_VERSION and
+/// GL_EXTENSIONS. The extensions are GL_S3_s3tc as the reference's GL has
+/// it, so the renderer logs the same lines; with r_ext_compressed_textures
+/// it would get GL_RGB4_S3TC, which is stored uncompressed.
+const VENDOR: &std::ffi::CStr = c"q3vk";
+const VERSION: &std::ffi::CStr = c"1.1 q3vk";
+const EXTENSIONS: &std::ffi::CStr = c"GL_ARB_multitexture GL_EXT_texture_env_add GL_S3_s3tc ";
+
+/// GL_RENDERER: the Vulkan device
+fn renderer_string() -> std::ffi::CString {
+    let name = q3vk::device_name().unwrap_or_default().replace('\0', " ");
+    std::ffi::CString::new(format!("q3vk Vulkan on {name}")).unwrap()
+}
+
 /// Whether `name` is in the extension string, ignoring ASCII case (what
 /// linux_glimp.c's Q_stristr checked)
 fn has_ext(ext: &[u8], name: &str) -> bool {
@@ -245,14 +259,13 @@ pub unsafe fn GLW_InitExtensions() {
         ri_printf!(PRINT_ALL, c"...GL_EXT_texture_env_add not found\n".as_ptr());
     }
 
-    // GL_ARB_multitexture (q3vk has the functions; the cvars and the
-    // texture units decide)
-    let mut multitexture = false;
+    // GL_ARB_multitexture: the cvars and the texture units decide; the
+    // renderer multitextures when glConfig.maxActiveTextures says it has
+    // two units
     if has_ext(ext, "GL_ARB_multitexture") {
         if r_ext_multitexture.get().value() != 0.0 {
             glConfig.maxActiveTextures = q3vk::TEXTURE_UNITS;
             if glConfig.maxActiveTextures > 1 {
-                multitexture = true;
                 ri_printf!(PRINT_ALL, c"...using GL_ARB_multitexture\n".as_ptr());
             } else {
                 ri_printf!(PRINT_ALL, c"...not using GL_ARB_multitexture, < 2 texture units\n".as_ptr());
@@ -263,8 +276,6 @@ pub unsafe fn GLW_InitExtensions() {
     } else {
         ri_printf!(PRINT_ALL, c"...GL_ARB_multitexture not found\n".as_ptr());
     }
-
-    q3vk::set_extensions(multitexture);
 }
 
 /// strlen(s), for a NUL-terminated string in a char array
@@ -323,29 +334,13 @@ pub unsafe extern "C-unwind" fn GLimp_Init() {
     let renderer = addr_of_mut!(glConfig.renderer_string) as *mut c_char;
     let version = addr_of_mut!(glConfig.version_string) as *mut c_char;
     let extensions = addr_of_mut!(glConfig.extensions_string) as *mut c_char;
-    Q_strncpyz(
-        vendor,
-        q3vk::get_string(GL_VENDOR) as *const c_char,
-        arr_len(addr_of!(glConfig.vendor_string)) as c_int,
-    );
-    Q_strncpyz(
-        renderer,
-        q3vk::get_string(GL_RENDERER) as *const c_char,
-        arr_len(addr_of!(glConfig.renderer_string)) as c_int,
-    );
+    Q_strncpyz(vendor, VENDOR.as_ptr(), arr_len(addr_of!(glConfig.vendor_string)) as c_int);
+    Q_strncpyz(renderer, renderer_string().as_ptr(), arr_len(addr_of!(glConfig.renderer_string)) as c_int);
     if *renderer != 0 && *renderer.add(cstrlen(renderer) - 1) == b'\n' as c_char {
         *renderer.add(cstrlen(renderer) - 1) = 0;
     }
-    Q_strncpyz(
-        version,
-        q3vk::get_string(GL_VERSION) as *const c_char,
-        arr_len(addr_of!(glConfig.version_string)) as c_int,
-    );
-    Q_strncpyz(
-        extensions,
-        q3vk::get_string(GL_EXTENSIONS) as *const c_char,
-        arr_len(addr_of!(glConfig.extensions_string)) as c_int,
-    );
+    Q_strncpyz(version, VERSION.as_ptr(), arr_len(addr_of!(glConfig.version_string)) as c_int);
+    Q_strncpyz(extensions, EXTENSIONS.as_ptr(), arr_len(addr_of!(glConfig.extensions_string)) as c_int);
 
     // on a new renderer, reset the cvars the X11 code reset (the old
     // chipset workarounds are for hardware SDL3 can't drive)

@@ -12,7 +12,7 @@
 //! (R_LevelShot dereferences tr.world, so `screenshot levelshot` with no
 //! map loaded is a NULL dereference in both.)
 
-use crate::draw::set_color;
+use crate::draw::{gl, read_pixels, set_color, texture_2d};
 use crate::shared::*;
 use crate::tr_main::{Renderer, R};
 
@@ -234,6 +234,11 @@ unsafe fn InitOpenGL(r: &mut Renderer) {
         strcpy(renderer_buffer.as_mut_ptr(), glConfig.renderer_string.as_ptr());
         Q_strlwr(renderer_buffer.as_mut_ptr());
 
+        // GL's viewport and scissor start as the window
+        let g = gl();
+        g.viewport = [0, 0, glConfig.vidWidth, glConfig.vidHeight];
+        g.scissor = g.viewport;
+
         // OpenGL driver constants
         glConfig.maxTextureSize = q3vk::max_texture_size().min(i32::MAX as u32) as GLint;
 
@@ -250,47 +255,10 @@ unsafe fn InitOpenGL(r: &mut Renderer) {
     GL_SetDefaultState(r);
 }
 
-/*
-==================
-GL_CheckErrors
-==================
-*/
-pub(crate) unsafe fn GL_CheckErrors() {
-    let err: c_int;
-    let mut s: [c_char; 64] = [0; 64];
-
-    err = qgl().GetError() as c_int;
-    if err == GL_NO_ERROR as c_int {
-        return;
-    }
-    if r_ignoreGLErrors.get().integer() != 0 {
-        return;
-    }
-    match err as u32 {
-        GL_INVALID_ENUM => {
-            strcpy(s.as_mut_ptr(), cs!("GL_INVALID_ENUM"));
-        }
-        GL_INVALID_VALUE => {
-            strcpy(s.as_mut_ptr(), cs!("GL_INVALID_VALUE"));
-        }
-        GL_INVALID_OPERATION => {
-            strcpy(s.as_mut_ptr(), cs!("GL_INVALID_OPERATION"));
-        }
-        GL_STACK_OVERFLOW => {
-            strcpy(s.as_mut_ptr(), cs!("GL_STACK_OVERFLOW"));
-        }
-        GL_STACK_UNDERFLOW => {
-            strcpy(s.as_mut_ptr(), cs!("GL_STACK_UNDERFLOW"));
-        }
-        GL_OUT_OF_MEMORY => {
-            strcpy(s.as_mut_ptr(), cs!("GL_OUT_OF_MEMORY"));
-        }
-        _ => {
-            com_sprintf!(s.as_mut_ptr(), size_of::<[c_char; 64]>() as c_int, cs!("%i"), err);
-        }
-    }
-
-    ri_error!(ERR_FATAL, "GL_CheckErrors: %s", s.as_ptr());
+/// GL_ARB_multitexture is on: GLimp_Init gives the renderer its texture
+/// units only then
+pub(crate) unsafe fn multitexture() -> bool {
+    glConfig.maxActiveTextures > 1
 }
 
 /*
@@ -407,7 +375,7 @@ pub(crate) unsafe fn RB_TakeScreenshot(
     *buffer.add(15) = (height >> 8) as byte;
     *buffer.add(16) = 24; // pixel size
 
-    qgl().ReadPixels(x, y, width, height, GL_RGB as GLenum, GL_UNSIGNED_BYTE as GLenum, buffer.add(18) as *mut c_void);
+    read_pixels(x, y, width, height, GL_RGB, buffer.add(18));
 
     // swap rgb to bgr
     c = 18 + width * height * 3;
@@ -445,7 +413,7 @@ pub(crate) unsafe fn RB_TakeScreenshotJPEG(
     let mut buf: Vec<byte> = vec![0; (glConfig.vidWidth * glConfig.vidHeight * 4) as usize];
     buffer = buf.as_mut_ptr();
 
-    qgl().ReadPixels(x, y, width, height, GL_RGBA as GLenum, GL_UNSIGNED_BYTE as GLenum, buffer as *mut c_void);
+    read_pixels(x, y, width, height, GL_RGBA, buffer);
 
     // gamma correct
     if r.tr.overbrightBits > 0 {
@@ -598,15 +566,7 @@ pub(crate) unsafe fn R_LevelShot(r: &mut Renderer) {
     *buffer.add(14) = 128;
     *buffer.add(16) = 24; // pixel size
 
-    qgl().ReadPixels(
-        0,
-        0,
-        glConfig.vidWidth,
-        glConfig.vidHeight,
-        GL_RGB as GLenum,
-        GL_UNSIGNED_BYTE as GLenum,
-        source as *mut c_void,
-    );
+    read_pixels(0, 0, glConfig.vidWidth, glConfig.vidHeight, GL_RGB, source);
 
     // resample from source
     xScale = glConfig.vidWidth as f32 / 512.0f32;
@@ -777,40 +737,39 @@ pub(crate) unsafe fn R_ScreenShotJPEG_f(r: &mut Renderer) {
 ** GL_SetDefaultState
 */
 pub(crate) unsafe fn GL_SetDefaultState(r: &mut Renderer) {
-    qgl().ClearDepth(1.0f32 as GLclampd);
-
-    qgl().CullFace(GL_FRONT as GLenum);
+    // (glClearDepth(1): depth always clears to 1)
+    gl().cull_face = GL_FRONT;
 
     set_color(1.0, 1.0, 1.0, 1.0);
 
     // initialize downstream texture unit if we're running
     // in a multitexture environment
-    if qgl().multitexture() {
+    if multitexture() {
         GL_SelectTexture(1);
         GL_TextureMode(r, r_textureMode.get().string_ptr());
         GL_TexEnv(GL_MODULATE as c_int);
-        qgl().Disable(GL_TEXTURE_2D as GLenum);
+        texture_2d(false);
         GL_SelectTexture(0);
     }
 
-    qgl().Enable(GL_TEXTURE_2D as GLenum);
+    texture_2d(true);
     GL_TextureMode(r, r_textureMode.get().string_ptr());
     GL_TexEnv(GL_MODULATE as c_int);
 
-    qgl().ShadeModel(GL_SMOOTH as GLenum);
-    qgl().DepthFunc(GL_LEQUAL as GLenum);
+    gl().depth_func = GL_LEQUAL;
 
     //
     // make sure our GL state vector is set correctly
     //
     glState.glStateBits = (GLS_DEPTHTEST_DISABLE | GLS_DEPTHMASK_TRUE) as c_ulong;
 
-    qgl().PolygonMode(GL_FRONT_AND_BACK as GLenum, GL_FILL as GLenum);
-    qgl().DepthMask(GL_TRUE as GLboolean);
-    qgl().Disable(GL_DEPTH_TEST as GLenum);
-    qgl().Enable(GL_SCISSOR_TEST as GLenum);
-    qgl().Disable(GL_CULL_FACE as GLenum);
-    qgl().Disable(GL_BLEND as GLenum);
+    let g = gl();
+    g.polygon_line = false;
+    g.depth_mask = true;
+    g.depth_test = false;
+    g.scissor_test = true;
+    g.cull = false;
+    g.blend = false;
 }
 
 /*
@@ -855,7 +814,7 @@ unsafe fn GfxInfo_f(r: &mut Renderer) {
     ri_printf!(PRINT_ALL, "texturemode: %s\n", r_textureMode.get().string_ptr());
     ri_printf!(PRINT_ALL, "picmip: %d\n", r_picmip.get().integer());
     ri_printf!(PRINT_ALL, "texture bits: %d\n", r_texturebits.get().integer());
-    ri_printf!(PRINT_ALL, "multitexture: %s\n", enablestrings[qgl().multitexture() as usize]);
+    ri_printf!(PRINT_ALL, "multitexture: %s\n", enablestrings[multitexture() as usize]);
     ri_printf!(PRINT_ALL, "texenv add: %s\n", enablestrings[(glConfig.textureEnvAddAvailable != 0) as usize]);
     ri_printf!(
         PRINT_ALL,
@@ -1017,7 +976,6 @@ R_Init
 ===============
 */
 pub(crate) unsafe fn R_Init(r: &mut Renderer) {
-    let err: c_int;
     let mut i: c_int;
     let ptr: *mut byte;
 
@@ -1099,11 +1057,6 @@ pub(crate) unsafe fn R_Init(r: &mut Renderer) {
     R_ModelInit(r);
 
     R_InitFreeType(r);
-
-    err = qgl().GetError() as c_int;
-    if err != GL_NO_ERROR as c_int {
-        ri_printf!(PRINT_ALL, "glGetError() = 0x%x\n", err);
-    }
 
     ri_printf!(PRINT_ALL, "----- finished R_Init -----\n");
 }

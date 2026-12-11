@@ -7,7 +7,7 @@
 //! RB_RenderDrawSurfList is #if 0'd out).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
-use crate::draw::{draw_prim, set_color, set_texcoord, vertex, Prim};
+use crate::draw::{draw_prim, gl, mul, set_color, set_texcoord, translate, vertex, Prim};
 use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_State};
 use crate::tr_init::{r_fastsky, r_showsky};
@@ -634,27 +634,20 @@ pub unsafe fn RB_StageIteratorSky(r: &mut Renderer) {
     // r_showsky will let all the sky blocks be drawn in
     // front of everything to allow developers to see how
     // much sky is getting sucked in
-    if r_showsky.get().integer() != 0 {
-        qgl().DepthRange(0.0, 0.0);
-    } else {
-        qgl().DepthRange(1.0, 1.0);
-    }
+    gl().depth_range = if r_showsky.get().integer() != 0 { (0.0, 0.0) } else { (1.0, 1.0) };
 
     // draw the outer skybox
     if !(*r.tess.shader).sky.outerbox[0].is_null() && (*r.tess.shader).sky.outerbox[0] != r.tr.defaultImage {
         set_color(r.tr.identityLight, r.tr.identityLight, r.tr.identityLight, 1.0);
 
-        qgl().PushMatrix();
+        let modelview = gl().modelview;
         GL_State(0);
-        qgl().Translatef(
-            r.backEnd.viewParms.or.origin[0],
-            r.backEnd.viewParms.or.origin[1],
-            r.backEnd.viewParms.or.origin[2],
-        );
+        let [x, y, z] = r.backEnd.viewParms.or.origin;
+        gl().modelview = mul(&modelview, &translate(x, y, z));
 
         DrawSkyBox(r, r.tess.shader);
 
-        qgl().PopMatrix();
+        gl().modelview = modelview;
     }
 
     // generate the vertexes for all the clouds, which will be drawn
@@ -667,7 +660,7 @@ pub unsafe fn RB_StageIteratorSky(r: &mut Renderer) {
     // draw the inner skybox
 
     // back to normal depth range
-    qgl().DepthRange(0.0, 1.0);
+    gl().depth_range = (0.0, 1.0);
 }
 
 use std::mem::size_of_val;

@@ -13,7 +13,7 @@
 //!   1 0 light[x] / light[z]
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
-use crate::draw::{draw_prim, set_color, vertex, Prim};
+use crate::draw::{draw_prim, gl, set_color, vertex, Prim, IDENTITY};
 use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_State};
 use crate::tr_init::{glConfig, r_shadows};
@@ -163,41 +163,27 @@ pub(crate) unsafe fn RB_ShadowTessEnd(r: &mut Renderer) {
     // draw the silhouette edges
 
     GL_Bind(r, r.tr.whiteImage);
-    qgl().Enable(GL_CULL_FACE);
+    gl().cull = true;
     GL_State((GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO) as c_ulong);
     set_color(0.2f32, 0.2f32, 0.2f32, 1.0);
 
     // don't write to the color buffer
-    qgl().ColorMask(GL_FALSE as GLboolean, GL_FALSE as GLboolean, GL_FALSE as GLboolean, GL_FALSE as GLboolean);
+    gl().color_mask = false;
 
-    qgl().Enable(GL_STENCIL_TEST);
-    qgl().StencilFunc(GL_ALWAYS, 1, 255);
+    let g = gl();
+    g.stencil_test = true;
+    (g.stencil_func, g.stencil_ref, g.stencil_value_mask) = (GL_ALWAYS, 1, 255);
 
-    // mirrors have the culling order reversed
-    if r.backEnd.viewParms.isMirror != 0 {
-        qgl().CullFace(GL_FRONT);
-        qgl().StencilOp(GL_KEEP, GL_KEEP, GL_INCR);
-
-        R_RenderShadowEdges(r);
-
-        qgl().CullFace(GL_BACK);
-        qgl().StencilOp(GL_KEEP, GL_KEEP, GL_DECR);
-
-        R_RenderShadowEdges(r);
-    } else {
-        qgl().CullFace(GL_BACK);
-        qgl().StencilOp(GL_KEEP, GL_KEEP, GL_INCR);
-
-        R_RenderShadowEdges(r);
-
-        qgl().CullFace(GL_FRONT);
-        qgl().StencilOp(GL_KEEP, GL_KEEP, GL_DECR);
-
-        R_RenderShadowEdges(r);
-    }
+    // the front faces increment and the back faces decrement; mirrors
+    // have the culling order reversed
+    let (first, second) = if r.backEnd.viewParms.isMirror != 0 { (GL_FRONT, GL_BACK) } else { (GL_BACK, GL_FRONT) };
+    (gl().cull_face, gl().stencil_ops) = (first, (GL_KEEP, GL_KEEP, GL_INCR));
+    R_RenderShadowEdges(r);
+    (gl().cull_face, gl().stencil_ops) = (second, (GL_KEEP, GL_KEEP, GL_DECR));
+    R_RenderShadowEdges(r);
 
     // reenable writing to the color buffer
-    qgl().ColorMask(GL_TRUE as GLboolean, GL_TRUE as GLboolean, GL_TRUE as GLboolean, GL_TRUE as GLboolean);
+    gl().color_mask = true;
 }
 
 /// RB_ShadowFinish: darken everything that is is a shadow volume. We have
@@ -210,15 +196,16 @@ pub(crate) unsafe fn RB_ShadowFinish(r: &mut Renderer) {
     if glConfig.stencilBits < 4 {
         return;
     }
-    qgl().Enable(GL_STENCIL_TEST);
-    qgl().StencilFunc(GL_NOTEQUAL, 0, 255);
+    let g = gl();
+    g.stencil_test = true;
+    (g.stencil_func, g.stencil_ref, g.stencil_value_mask) = (GL_NOTEQUAL, 0, 255);
 
-    qgl().Disable(GL_CLIP_PLANE0);
-    qgl().Disable(GL_CULL_FACE);
+    g.clip_plane = None;
+    g.cull = false;
 
     GL_Bind(r, r.tr.whiteImage);
 
-    qgl().LoadIdentity();
+    gl().modelview = IDENTITY;
 
     set_color(0.6f32, 0.6f32, 0.6f32, 1.0);
     GL_State((GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO) as c_ulong);
@@ -230,7 +217,7 @@ pub(crate) unsafe fn RB_ShadowFinish(r: &mut Renderer) {
     draw_prim(Prim::Quads, &quad.map(|p| vertex(p)));
 
     set_color(1.0, 1.0, 1.0, 1.0);
-    qgl().Disable(GL_STENCIL_TEST);
+    gl().stencil_test = false;
 }
 
 pub(crate) unsafe fn RB_ProjectionShadowDeform(r: &mut Renderer) {

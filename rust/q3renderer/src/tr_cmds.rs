@@ -8,12 +8,12 @@
 //! RB_ExecuteRenderCommands skips the same padding.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
+use crate::draw::gl;
 use crate::shared::*;
 use crate::tr_backend::RB_ExecuteRenderCommands;
 use crate::tr_image::{GL_TextureMode, R_SetColorMappings, R_SumOfUsedImages};
 use crate::tr_init::{
-    glConfig, glState, r_drawBuffer, r_gamma, r_ignoreGLErrors, r_measureOverdraw, r_shadows, r_skipBackEnd, r_speeds,
-    r_textureMode,
+    glConfig, glState, r_drawBuffer, r_gamma, r_measureOverdraw, r_shadows, r_skipBackEnd, r_speeds, r_textureMode,
 };
 use crate::tr_main::Renderer;
 
@@ -277,18 +277,18 @@ pub(crate) unsafe fn RE_BeginFrame(r: &mut Renderer, stereoFrame: stereoFrame_t)
             r_measureOverdraw.get().set_modified(false);
         } else {
             R_SyncRenderThread(r);
-            qgl().Enable(GL_STENCIL_TEST);
-            qgl().StencilMask(!0u32);
-            qgl().ClearStencil(0);
-            qgl().StencilFunc(GL_ALWAYS, 0, !0u32);
-            qgl().StencilOp(GL_KEEP, GL_INCR, GL_INCR);
+            let g = gl();
+            g.stencil_test = true;
+            g.stencil_write_mask = !0;
+            (g.stencil_func, g.stencil_ref, g.stencil_value_mask) = (GL_ALWAYS, 0, !0);
+            g.stencil_ops = (GL_KEEP, GL_INCR, GL_INCR);
         }
         r_measureOverdraw.get().set_modified(false);
     } else {
         // this is only reached if it was on and is now off
         if r_measureOverdraw.get().modified() {
             R_SyncRenderThread(r);
-            qgl().Disable(GL_STENCIL_TEST);
+            gl().stencil_test = false;
         }
         r_measureOverdraw.get().set_modified(false);
     }
@@ -310,15 +310,6 @@ pub(crate) unsafe fn RE_BeginFrame(r: &mut Renderer, stereoFrame: stereoFrame_t)
 
         R_SyncRenderThread(r);
         R_SetColorMappings(r);
-    }
-
-    // check for errors
-    if r_ignoreGLErrors.get().integer() == 0 {
-        R_SyncRenderThread(r);
-        let err = qgl().GetError();
-        if err != GL_NO_ERROR {
-            ri_error!(ERR_FATAL, "RE_BeginFrame() - glGetError() failed (0x%x)!\n", err);
-        }
     }
 
     //

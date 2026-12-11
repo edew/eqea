@@ -42,7 +42,9 @@ use crate::shared::*;
 use crate::tr_main::Renderer;
 
 use crate::tr_image::R_FindImageFile;
-use crate::tr_init::{glConfig, r_detailTextures, r_ignoreFastPath, r_printShaders, r_uiFullScreen, r_vertexLight};
+use crate::tr_init::{
+    glConfig, multitexture, r_detailTextures, r_ignoreFastPath, r_printShaders, r_uiFullScreen, r_vertexLight,
+};
 use crate::tr_main::R_DecomposeSort;
 use crate::tr_shade::{
     RB_StageIteratorGeneric, RB_StageIteratorLightmappedMultitexture, RB_StageIteratorVertexLitTexture,
@@ -1517,7 +1519,7 @@ unsafe fn CollapseMultitexture(r: &mut Renderer) -> qboolean {
     let mut bbits: c_int;
     let mut i: usize;
 
-    if !qgl().multitexture() {
+    if !multitexture() {
         return qfalse;
     }
 

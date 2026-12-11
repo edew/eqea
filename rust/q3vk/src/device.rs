@@ -1,11 +1,11 @@
-// The Vulkan side: device, swapchain, the offscreen frame the GL emulation
+// The Vulkan side: device, swapchain, the offscreen frame the renderer
 // draws into, per-frame buffers, pipelines, textures and read-back.
 //
 // One frame is in flight at a time. Drawing goes to an offscreen colour and
 // depth/stencil target the size of the game's video mode; at swap it is
 // blitted to the swapchain image, through the gamma ramp if one is set
 // (GLimp_SetGamma), as a display's hardware ramp maps it. GL's read-backs
-// (screenshots, cl_avidemo, flare visibility) read the offscreen target, so
+// (screenshots, cl_avidemo) read the offscreen target, so
 // they never depend on the window, and see the frame before the ramp, as
 // glReadPixels does under a hardware ramp.
 
@@ -386,39 +386,6 @@ unsafe extern "system" fn debug_callback(
         log(&format!("VK validation warning: {msg}\n"));
     }
     vk::FALSE
-}
-
-fn gl_blend(f: u32) -> vk::BlendFactor {
-    use crate::gl::consts::*;
-    match f {
-        GL_ZERO => vk::BlendFactor::ZERO,
-        GL_ONE => vk::BlendFactor::ONE,
-        GL_SRC_COLOR => vk::BlendFactor::SRC_COLOR,
-        GL_ONE_MINUS_SRC_COLOR => vk::BlendFactor::ONE_MINUS_SRC_COLOR,
-        GL_SRC_ALPHA => vk::BlendFactor::SRC_ALPHA,
-        GL_ONE_MINUS_SRC_ALPHA => vk::BlendFactor::ONE_MINUS_SRC_ALPHA,
-        GL_DST_ALPHA => vk::BlendFactor::DST_ALPHA,
-        GL_ONE_MINUS_DST_ALPHA => vk::BlendFactor::ONE_MINUS_DST_ALPHA,
-        GL_DST_COLOR => vk::BlendFactor::DST_COLOR,
-        GL_ONE_MINUS_DST_COLOR => vk::BlendFactor::ONE_MINUS_DST_COLOR,
-        GL_SRC_ALPHA_SATURATE => vk::BlendFactor::SRC_ALPHA_SATURATE,
-        _ => vk::BlendFactor::ONE,
-    }
-}
-
-/// Blend factors for glBlendFunc. The GL visual Quake asks for has no
-/// alpha bits, so destination alpha reads as 1 there; the offscreen target
-/// here has alpha, so factors that read it get their constant values.
-pub fn blend_factors(src: u32, dst: u32) -> (vk::BlendFactor, vk::BlendFactor) {
-    use crate::gl::consts::*;
-    let f = |x: u32| match x {
-        GL_DST_ALPHA => vk::BlendFactor::ONE,
-        GL_ONE_MINUS_DST_ALPHA => vk::BlendFactor::ZERO,
-        // min(As, 1 - Ad) with Ad = 1
-        GL_SRC_ALPHA_SATURATE => vk::BlendFactor::ZERO,
-        _ => gl_blend(x),
-    };
-    (f(src), f(dst))
 }
 
 impl Vk {

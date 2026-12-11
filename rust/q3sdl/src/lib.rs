@@ -1,5 +1,5 @@
-//! q3sdl: quake3's window, input and sound through SDL3, and the choice of
-//! the GL the renderer calls. id's code had X11, GLX and OSS here
+//! q3sdl: quake3's window, input and sound through SDL3, and the Vulkan
+//! device the renderer draws with. id's code had X11, GLX and OSS here
 //! (linux_glimp.c, linux_joystick.c, linux_snd.c); this fork wrote an SDL3
 //! layer in C and ported it the next day, and only the Rust is left:
 //!
@@ -10,7 +10,7 @@
 //! - [`sdl_snd`]: sdl_snd.c (the sound ring through an SDL audio stream;
 //!   SNDDMA_*)
 //! - [`linux_qgl`]: code/unix/linux_qgl.c's role: QGL_Init accepts only
-//!   q3vk's [`q3vk::Gl`], which the renderer calls directly
+//!   the Vulkan backend, rust/q3vk, which the renderer calls directly
 //!
 //! SDL is called through sdl3-sys (the raw bindings), linked against the
 //! system SDL3: each SDL call the C makes, in the same order. The safe sdl3
@@ -43,14 +43,8 @@ macro_rules! ri_error {
 
 pub mod sys {
     //! The engine's C structs and constants: q3types' (generated once from
-    //! id's headers by bindgen, maintained by hand since), and the GL enums the
-    //! window code passes to glGetString (gl.h's values).
+    //! id's headers by bindgen, maintained by hand since).
     pub use q3types::*;
-
-    pub const GL_VENDOR: u32 = 0x1F00;
-    pub const GL_RENDERER: u32 = 0x1F01;
-    pub const GL_VERSION: u32 = 0x1F02;
-    pub const GL_EXTENSIONS: u32 = 0x1F03;
 }
 
 pub(crate) mod engine;

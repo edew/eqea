@@ -8,12 +8,11 @@
 //! gives shaderCommands_t that alignment.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
-use crate::draw::{color_ub, draw_elements, draw_prim, set_color, vertex, Prim, Vertex};
+use crate::draw::{color_ub, draw_elements, draw_prim, gl, set_color, texture_2d, vertex, Prim, Vertex};
 use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_Cull, GL_SelectTexture, GL_State, GL_TexEnv};
 use crate::tr_init::{
-    glState, r_debugSort, r_lightmap, r_offsetFactor, r_offsetUnits, r_shownormals, r_showtris, r_uiFullScreen,
-    r_vertexLight,
+    r_debugSort, r_lightmap, r_offsetFactor, r_offsetUnits, r_shownormals, r_showtris, r_uiFullScreen, r_vertexLight,
 };
 use crate::tr_main::Renderer;
 
@@ -102,12 +101,12 @@ unsafe fn DrawTris(r: &mut Renderer, input: *mut shaderCommands_t) {
     set_color(1.0, 1.0, 1.0, 1.0);
 
     GL_State((GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE) as c_ulong);
-    qgl().DepthRange(0.0, 0.0);
+    gl().depth_range = (0.0, 0.0);
 
     // no colour or texture coordinate arrays: the current ones
-    R_DrawElements(input, (*input).numIndexes, |_| glState.color, |_| (glState.texCoord, [0.0; 2]));
+    R_DrawElements(input, (*input).numIndexes, |_| gl().color, |_| (gl().texCoord, [0.0; 2]));
 
-    qgl().DepthRange(0.0, 1.0);
+    gl().depth_range = (0.0, 1.0);
 }
 
 /*
@@ -122,7 +121,7 @@ unsafe fn DrawNormals(r: &mut Renderer, input: *mut shaderCommands_t) {
 
     GL_Bind(r, r.tr.whiteImage);
     set_color(1.0, 1.0, 1.0, 1.0);
-    qgl().DepthRange(0.0, 0.0); // never occluded
+    gl().depth_range = (0.0, 0.0); // never occluded
     GL_State((GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE) as c_ulong);
 
     let mut lines = Vec::with_capacity(2 * (*input).numVertexes as usize);
@@ -134,7 +133,7 @@ unsafe fn DrawNormals(r: &mut Renderer, input: *mut shaderCommands_t) {
     }
     draw_prim(Prim::Lines, &lines);
 
-    qgl().DepthRange(0.0, 1.0);
+    gl().depth_range = (0.0, 1.0);
 }
 
 /*
@@ -182,7 +181,7 @@ unsafe fn DrawMultitextured(r: &mut Renderer, input: *mut shaderCommands_t, stag
     // this is an ugly hack to work around a GeForce driver
     // bug with multitexture and clip planes
     if r.backEnd.viewParms.isPortal != 0 {
-        qgl().PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        gl().polygon_line = false;
     }
 
     //
@@ -195,7 +194,7 @@ unsafe fn DrawMultitextured(r: &mut Renderer, input: *mut shaderCommands_t, stag
     // lightmap/secondary pass
     //
     GL_SelectTexture(1);
-    qgl().Enable(GL_TEXTURE_2D);
+    texture_2d(true);
 
     if r_lightmap.get().integer() != 0 {
         GL_TexEnv(GL_REPLACE as c_int);
@@ -216,7 +215,7 @@ unsafe fn DrawMultitextured(r: &mut Renderer, input: *mut shaderCommands_t, stag
     //
     // disable texturing on TEXTURE1, then select TEXTURE0
     //
-    qgl().Disable(GL_TEXTURE_2D);
+    texture_2d(false);
 
     GL_SelectTexture(0);
 }
@@ -714,8 +713,8 @@ pub unsafe fn RB_StageIteratorGeneric(r: &mut Renderer) {
 
     // set polygon offset if necessary
     if (*(*input).shader).polygonOffset != 0 {
-        qgl().Enable(GL_POLYGON_OFFSET_FILL);
-        qgl().PolygonOffset(r_offsetFactor.get().value(), r_offsetUnits.get().value());
+        gl().offset_fill = true;
+        gl().offset = (r_offsetFactor.get().value(), r_offsetUnits.get().value());
     }
 
     //
@@ -744,7 +743,7 @@ pub unsafe fn RB_StageIteratorGeneric(r: &mut Renderer) {
     // reset polygon offset
     //
     if (*(*input).shader).polygonOffset != 0 {
-        qgl().Disable(GL_POLYGON_OFFSET_FILL);
+        gl().offset_fill = false;
     }
 }
 
@@ -825,7 +824,7 @@ pub unsafe fn RB_StageIteratorLightmappedMultitexture(r: &mut Renderer) {
     // configure second stage
     //
     GL_SelectTexture(1);
-    qgl().Enable(GL_TEXTURE_2D);
+    texture_2d(true);
     if r_lightmap.get().integer() != 0 {
         GL_TexEnv(GL_REPLACE as c_int);
     } else {
@@ -845,7 +844,7 @@ pub unsafe fn RB_StageIteratorLightmappedMultitexture(r: &mut Renderer) {
     //
     // disable texturing on TEXTURE1, then select TEXTURE0
     //
-    qgl().Disable(GL_TEXTURE_2D);
+    texture_2d(false);
 
     GL_SelectTexture(0);
 

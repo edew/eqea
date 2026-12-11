@@ -16,7 +16,9 @@
 //!   size, so it gives the C's "size not a power of 2" error.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
-use crate::draw::{draw_prim, set_color, set_texcoord, vertex, Prim};
+use crate::draw::{
+    clear, clip_plane, draw_prim, gl, mul, ortho, read_pixels, set_color, set_texcoord, vertex, Prim, IDENTITY,
+};
 use crate::shared::*;
 use crate::tr_cmds::R_SyncRenderThread;
 use crate::tr_image::{bind_texture, bound_texture, tex_image, tex_wrap};
@@ -73,11 +75,7 @@ pub(crate) unsafe fn GL_SelectTexture(unit: c_int) {
         return;
     }
 
-    if unit == 0 {
-        qgl().ActiveTextureARB(GL_TEXTURE0_ARB);
-    } else if unit == 1 {
-        qgl().ActiveTextureARB(GL_TEXTURE1_ARB);
-    } else {
+    if unit != 0 && unit != 1 {
         ri_error!(ERR_DROP, "GL_SelectTexture: unit = %i", unit);
     }
 
@@ -94,24 +92,14 @@ pub(crate) unsafe fn GL_Cull(r: &mut Renderer, cullType: c_int) {
 
     glState.faceCulling = cullType;
 
+    let g = gl();
     if cullType == CT_TWO_SIDED as c_int {
-        qgl().Disable(GL_CULL_FACE);
+        g.cull = false;
     } else {
-        qgl().Enable(GL_CULL_FACE);
-
-        if cullType == CT_BACK_SIDED as c_int {
-            if r.backEnd.viewParms.isMirror != 0 {
-                qgl().CullFace(GL_FRONT);
-            } else {
-                qgl().CullFace(GL_BACK);
-            }
-        } else {
-            if r.backEnd.viewParms.isMirror != 0 {
-                qgl().CullFace(GL_BACK);
-            } else {
-                qgl().CullFace(GL_FRONT);
-            }
-        }
+        g.cull = true;
+        // mirrors have the culling order reversed
+        let back = (cullType == CT_BACK_SIDED as c_int) != (r.backEnd.viewParms.isMirror != 0);
+        g.cull_face = if back { GL_BACK } else { GL_FRONT };
     }
 }
 
@@ -126,10 +114,7 @@ pub(crate) unsafe fn GL_TexEnv(env: c_int) {
     glState.texEnv[glState.currenttmu as usize] = env;
 
     match env as GLenum {
-        GL_MODULATE => qgl().TexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE as f32),
-        GL_REPLACE => qgl().TexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE as f32),
-        GL_DECAL => qgl().TexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_DECAL as f32),
-        GL_ADD => qgl().TexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_ADD as f32),
+        GL_MODULATE | GL_REPLACE | GL_DECAL | GL_ADD => gl().units[glState.currenttmu as usize].env = env as GLenum,
         _ => {
             ri_error!(ERR_DROP, "GL_TexEnv: invalid env '%d' passed\n", env);
         }
@@ -153,11 +138,7 @@ pub(crate) unsafe fn GL_State(stateBits: c_ulong) {
     // check depthFunc bits
     //
     if diff & GLS_DEPTHFUNC_EQUAL as c_ulong != 0 {
-        if stateBits & GLS_DEPTHFUNC_EQUAL as c_ulong != 0 {
-            qgl().DepthFunc(GL_EQUAL);
-        } else {
-            qgl().DepthFunc(GL_LEQUAL);
-        }
+        gl().depth_func = if stateBits & GLS_DEPTHFUNC_EQUAL as c_ulong != 0 { GL_EQUAL } else { GL_LEQUAL };
     }
 
     //
@@ -197,10 +178,9 @@ pub(crate) unsafe fn GL_State(stateBits: c_ulong) {
                 }
             }
 
-            qgl().Enable(GL_BLEND);
-            qgl().BlendFunc(srcFactor, dstFactor);
+            (gl().blend, gl().blend_src, gl().blend_dst) = (true, srcFactor, dstFactor);
         } else {
-            qgl().Disable(GL_BLEND);
+            gl().blend = false;
         }
     }
 
@@ -208,33 +188,21 @@ pub(crate) unsafe fn GL_State(stateBits: c_ulong) {
     // check depthmask
     //
     if diff & GLS_DEPTHMASK_TRUE as c_ulong != 0 {
-        if stateBits & GLS_DEPTHMASK_TRUE as c_ulong != 0 {
-            qgl().DepthMask(GL_TRUE as GLboolean);
-        } else {
-            qgl().DepthMask(GL_FALSE as GLboolean);
-        }
+        gl().depth_mask = stateBits & GLS_DEPTHMASK_TRUE as c_ulong != 0;
     }
 
     //
     // fill/line mode
     //
     if diff & GLS_POLYMODE_LINE as c_ulong != 0 {
-        if stateBits & GLS_POLYMODE_LINE as c_ulong != 0 {
-            qgl().PolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-        } else {
-            qgl().PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-        }
+        gl().polygon_line = stateBits & GLS_POLYMODE_LINE as c_ulong != 0;
     }
 
     //
     // depthtest
     //
     if diff & GLS_DEPTHTEST_DISABLE as c_ulong != 0 {
-        if stateBits & GLS_DEPTHTEST_DISABLE as c_ulong != 0 {
-            qgl().Disable(GL_DEPTH_TEST);
-        } else {
-            qgl().Enable(GL_DEPTH_TEST);
-        }
+        gl().depth_test = stateBits & GLS_DEPTHTEST_DISABLE as c_ulong == 0;
     }
 
     //
@@ -242,19 +210,10 @@ pub(crate) unsafe fn GL_State(stateBits: c_ulong) {
     //
     if diff & GLS_ATEST_BITS as c_ulong != 0 {
         match (stateBits & GLS_ATEST_BITS as c_ulong) as u32 {
-            0 => qgl().Disable(GL_ALPHA_TEST),
-            GLS_ATEST_GT_0 => {
-                qgl().Enable(GL_ALPHA_TEST);
-                qgl().AlphaFunc(GL_GREATER, 0.0f32);
-            }
-            GLS_ATEST_LT_80 => {
-                qgl().Enable(GL_ALPHA_TEST);
-                qgl().AlphaFunc(GL_LESS, 0.5f32);
-            }
-            GLS_ATEST_GE_80 => {
-                qgl().Enable(GL_ALPHA_TEST);
-                qgl().AlphaFunc(GL_GEQUAL, 0.5f32);
-            }
+            0 => gl().alpha_test = false,
+            GLS_ATEST_GT_0 => (gl().alpha_test, gl().alpha_func, gl().alpha_ref) = (true, GL_GREATER, 0.0),
+            GLS_ATEST_LT_80 => (gl().alpha_test, gl().alpha_func, gl().alpha_ref) = (true, GL_LESS, 0.5),
+            GLS_ATEST_GE_80 => (gl().alpha_test, gl().alpha_func, gl().alpha_ref) = (true, GL_GEQUAL, 0.5),
             _ => {
                 // assert( 0 ), compiled out (NDEBUG)
             }
@@ -271,36 +230,26 @@ RB_Hyperspace
 A player has predicted a teleport, but hasn't arrived yet
 ================
 */
-fn RB_Hyperspace(r: &mut Renderer) {
+unsafe fn RB_Hyperspace(r: &mut Renderer) {
     if r.backEnd.isHyperspace == 0 {
         // do initialization shit
     }
 
     let c: f32 = (r.backEnd.refdef.time & 255) as f32 / 255.0f32;
-    qgl().ClearColor(c, c, c, 1.0);
-    qgl().Clear(GL_COLOR_BUFFER_BIT);
+    gl().clear_color = [c, c, c, 1.0];
+    clear(GL_COLOR_BUFFER_BIT);
 
     r.backEnd.isHyperspace = qtrue;
 }
 
 unsafe fn SetViewportAndScissor(r: &mut Renderer) {
-    qgl().MatrixMode(GL_PROJECTION);
-    qgl().LoadMatrixf(r.backEnd.viewParms.projectionMatrix.as_ptr());
-    qgl().MatrixMode(GL_MODELVIEW);
+    let g = gl();
+    g.projection = r.backEnd.viewParms.projectionMatrix;
 
     // set the window clipping
-    qgl().Viewport(
-        r.backEnd.viewParms.viewportX,
-        r.backEnd.viewParms.viewportY,
-        r.backEnd.viewParms.viewportWidth,
-        r.backEnd.viewParms.viewportHeight,
-    );
-    qgl().Scissor(
-        r.backEnd.viewParms.viewportX,
-        r.backEnd.viewParms.viewportY,
-        r.backEnd.viewParms.viewportWidth,
-        r.backEnd.viewParms.viewportHeight,
-    );
+    let v = &r.backEnd.viewParms;
+    g.viewport = [v.viewportX, v.viewportY, v.viewportWidth, v.viewportHeight];
+    g.scissor = g.viewport;
 }
 
 /*
@@ -314,7 +263,7 @@ to actually render the visible surfaces for this view
 pub(crate) unsafe fn RB_BeginDrawingView(r: &mut Renderer) {
     // sync with gl if needed
     if r_finish.get().integer() == 1 && glState.finishCalled == 0 {
-        qgl().Finish();
+        q3vk::finish();
         glState.finishCalled = qtrue;
     }
     if r_finish.get().integer() == 0 {
@@ -340,9 +289,9 @@ pub(crate) unsafe fn RB_BeginDrawingView(r: &mut Renderer) {
     }
     if r_fastsky.get().integer() != 0 && (r.backEnd.refdef.rdflags & RDF_NOWORLDMODEL) == 0 {
         clearBits |= GL_COLOR_BUFFER_BIT; // FIXME: only if sky shaders have been used
-        qgl().ClearColor(0.0f32, 0.0f32, 0.0f32, 1.0f32); // FIXME: get color of sky
+        gl().clear_color = [0.0, 0.0, 0.0, 1.0]; // FIXME: get color of sky
     }
-    qgl().Clear(clearBits);
+    clear(clearBits);
 
     if (r.backEnd.refdef.rdflags & RDF_HYPERSPACE) != 0 {
         RB_Hyperspace(r);
@@ -368,11 +317,10 @@ pub(crate) unsafe fn RB_BeginDrawingView(r: &mut Renderer) {
         plane2[2] = DotProduct(&r.backEnd.viewParms.or.axis[2], &plane) as f64;
         plane2[3] = (DotProduct(&plane, &r.backEnd.viewParms.or.origin) - plane[3]) as f64;
 
-        qgl().LoadMatrixf(addr_of!(s_flipMatrix) as *const f32);
-        qgl().ClipPlane(GL_CLIP_PLANE0, plane2.as_ptr());
-        qgl().Enable(GL_CLIP_PLANE0);
+        gl().modelview = s_flipMatrix;
+        clip_plane(plane2);
     } else {
-        qgl().Disable(GL_CLIP_PLANE0);
+        gl().clip_plane = None;
     }
 }
 
@@ -483,17 +431,13 @@ pub(crate) unsafe fn RB_RenderDrawSurfList(r: &mut Renderer, drawSurfs: *mut dra
                 R_TransformDlights(r.backEnd.refdef.num_dlights, r.backEnd.refdef.dlights, addr_of_mut!(r.backEnd.or));
             }
 
-            qgl().LoadMatrixf(r.backEnd.or.modelMatrix.as_ptr());
+            gl().modelview = r.backEnd.or.modelMatrix;
 
             //
             // change depthrange if needed
             //
             if oldDepthRange != depthRange {
-                if depthRange != 0 {
-                    qgl().DepthRange(0.0, 0.3);
-                } else {
-                    qgl().DepthRange(0.0, 1.0);
-                }
+                gl().depth_range = if depthRange != 0 { (0.0, 0.3) } else { (0.0, 1.0) };
                 oldDepthRange = depthRange;
             }
 
@@ -514,9 +458,9 @@ pub(crate) unsafe fn RB_RenderDrawSurfList(r: &mut Renderer, drawSurfs: *mut dra
     }
 
     // go back to the world modelview matrix
-    qgl().LoadMatrixf(r.backEnd.viewParms.world.modelMatrix.as_ptr());
+    gl().modelview = r.backEnd.viewParms.world.modelMatrix;
     if depthRange != 0 {
-        qgl().DepthRange(0.0, 1.0);
+        gl().depth_range = (0.0, 1.0);
     }
 
     // darken down any stencil shadows
@@ -541,18 +485,16 @@ pub(crate) unsafe fn RB_SetGL2D(r: &mut Renderer) {
     r.backEnd.projection2D = qtrue;
 
     // set 2D virtual screen size
-    qgl().Viewport(0, 0, glConfig.vidWidth, glConfig.vidHeight);
-    qgl().Scissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
-    qgl().MatrixMode(GL_PROJECTION);
-    qgl().LoadIdentity();
-    qgl().Ortho(0.0, glConfig.vidWidth as f64, glConfig.vidHeight as f64, 0.0, 0.0, 1.0);
-    qgl().MatrixMode(GL_MODELVIEW);
-    qgl().LoadIdentity();
+    let g = gl();
+    g.viewport = [0, 0, glConfig.vidWidth, glConfig.vidHeight];
+    g.scissor = g.viewport;
+    g.projection = mul(&IDENTITY, &ortho(0.0, glConfig.vidWidth as f64, glConfig.vidHeight as f64, 0.0, 0.0, 1.0));
+    g.modelview = IDENTITY;
 
     GL_State((GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA) as c_ulong);
 
-    qgl().Disable(GL_CULL_FACE);
-    qgl().Disable(GL_CLIP_PLANE0);
+    gl().cull = false;
+    gl().clip_plane = None;
 
     // set time for 2D shaders
     r.backEnd.refdef.time = ri!(Milliseconds());
@@ -616,7 +558,7 @@ pub(crate) unsafe fn RE_StretchRaw(
     R_SyncRenderThread(r);
 
     // we definately want to sync every frame for the cinematics
-    qgl().Finish();
+    q3vk::finish();
 
     end = 0;
     start = end;
@@ -805,14 +747,13 @@ RB_DrawBuffer
 =============
 */
 pub(crate) unsafe fn RB_DrawBuffer(data: *const c_void) -> *const c_void {
+    // (glDrawBuffer: there is only the back buffer)
     let cmd = data as *const drawBufferCommand_t;
-
-    qgl().DrawBuffer((*cmd).buffer as GLenum);
 
     // clear screen for debugging
     if r_clear.get().integer() != 0 {
-        qgl().ClearColor(1.0, 0.0, 0.5, 1.0);
-        qgl().Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        gl().clear_color = [1.0, 0.0, 0.5, 1.0];
+        clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     }
 
     cmd.add(1) as *const c_void
@@ -833,9 +774,9 @@ pub(crate) unsafe fn RB_ShowImages(r: &mut Renderer) {
         RB_SetGL2D(r);
     }
 
-    qgl().Clear(GL_COLOR_BUFFER_BIT);
+    clear(GL_COLOR_BUFFER_BIT);
 
-    qgl().Finish();
+    q3vk::finish();
 
     let start = ri!(Milliseconds());
 
@@ -857,7 +798,7 @@ pub(crate) unsafe fn RB_ShowImages(r: &mut Renderer) {
         draw_quad([[x, y, 0.0, 0.0], [x + w, y, 1.0, 0.0], [x + w, y + h, 1.0, 1.0], [x, y + h, 0.0, 1.0]]);
     }
 
-    qgl().Finish();
+    q3vk::finish();
 
     let end = ri!(Milliseconds());
     ri_printf!(PRINT_ALL, "%i msec to draw all images\n", end.wrapping_sub(start));
@@ -889,15 +830,7 @@ pub(crate) unsafe fn RB_SwapBuffers(r: &mut Renderer, data: *const c_void) -> *c
 
         let mut readback: Vec<u8> = vec![0; (glConfig.vidWidth * glConfig.vidHeight) as usize];
         let stencilReadback = readback.as_mut_ptr();
-        qgl().ReadPixels(
-            0,
-            0,
-            glConfig.vidWidth,
-            glConfig.vidHeight,
-            GL_STENCIL_INDEX,
-            GL_UNSIGNED_BYTE,
-            stencilReadback as *mut c_void,
-        );
+        read_pixels(0, 0, glConfig.vidWidth, glConfig.vidHeight, GL_STENCIL_INDEX, stencilReadback);
 
         let mut i = 0;
         while i < glConfig.vidWidth.wrapping_mul(glConfig.vidHeight) {
@@ -909,7 +842,7 @@ pub(crate) unsafe fn RB_SwapBuffers(r: &mut Renderer, data: *const c_void) -> *c
     }
 
     if glState.finishCalled == 0 {
-        qgl().Finish();
+        q3vk::finish();
     }
 
     GLimp_EndFrame();

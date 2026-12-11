@@ -9,7 +9,7 @@
 //! here if you don't want to use the shader system.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
-use crate::draw::{draw_prim, set_color, vertex, Prim};
+use crate::draw::{draw_prim, gl, set_color, vertex, Prim};
 use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_State};
 use crate::tr_init::{r_lodCurveError, r_railCoreWidth, r_railSegmentLength, r_railWidth};
@@ -884,7 +884,7 @@ NULL MODEL
 /// debugging
 pub(crate) unsafe fn RB_SurfaceAxis(r: &mut Renderer) {
     GL_Bind(r, r.tr.whiteImage);
-    qgl().LineWidth(3.0);
+    gl().line_width = 3.0;
     let mut lines = Vec::with_capacity(6);
     for axis in 0..3 {
         let mut end = [0.0; 3];
@@ -894,7 +894,7 @@ pub(crate) unsafe fn RB_SurfaceAxis(r: &mut Renderer) {
         lines.push(vertex(end));
     }
     draw_prim(Prim::Lines, &lines);
-    qgl().LineWidth(1.0);
+    gl().line_width = 1.0;
 }
 
 //===========================================================================

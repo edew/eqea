@@ -56,8 +56,8 @@ use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_SelectTexture};
 use crate::tr_cmds::R_SyncRenderThread;
 use crate::tr_init::{
-    glConfig, glState, r_colorMipLevels, r_gamma, r_intensity, r_overBrightBits, r_picmip, r_roundImagesDown,
-    r_simpleMipMaps, r_texturebits, GL_CheckErrors,
+    glConfig, glState, multitexture, r_colorMipLevels, r_gamma, r_intensity, r_overBrightBits, r_picmip,
+    r_roundImagesDown, r_simpleMipMaps, r_texturebits,
 };
 use crate::tr_main::Renderer;
 
@@ -146,13 +146,12 @@ pub(crate) const modes: [textureMode_t; 6] = [
 /// The texture bound on the selected unit: the one glTexImage2D and
 /// glTexParameter change in the C
 pub(crate) unsafe fn bound_texture() -> GLuint {
-    glState.bound[glState.currenttmu as usize]
+    glState.gl.units[glState.currenttmu as usize].bound
 }
 
 /// glBindTexture on the selected unit
 pub(crate) unsafe fn bind_texture(texnum: GLuint) {
-    glState.bound[glState.currenttmu as usize] = texnum;
-    qgl().BindTexture(GL_TEXTURE_2D, texnum);
+    glState.gl.units[glState.currenttmu as usize].bound = texnum;
 }
 
 /// glTexParameter's GL_TEXTURE_MIN_FILTER and GL_TEXTURE_MAG_FILTER, for
@@ -823,8 +822,6 @@ unsafe fn Upload32(
     } else {
         tex_filter(GL_LINEAR as c_int, GL_LINEAR as c_int);
     }
-
-    GL_CheckErrors();
 }
 
 /*
@@ -874,13 +871,13 @@ pub unsafe fn R_CreateImage(
     (*image).wrapClampMode = glWrapClampMode;
 
     // lightmaps are always allocated on TMU 1
-    if qgl().multitexture() && isLightmap != 0 {
+    if multitexture() && isLightmap != 0 {
         (*image).TMU = 1;
     } else {
         (*image).TMU = 0;
     }
 
-    if qgl().multitexture() {
+    if multitexture() {
         GL_SelectTexture((*image).TMU);
     }
 
@@ -1487,7 +1484,7 @@ pub(crate) unsafe fn R_DeleteTextures(r: &mut Renderer) {
     while i < r.tr.numImages {
         let texnum = (*r.tr.images[i as usize]).texnum;
         q3vk::delete_texture(texnum);
-        for b in glState.bound.iter_mut() {
+        for b in glState.gl.units.iter_mut().map(|u| &mut u.bound) {
             if *b == texnum {
                 *b = 0;
             }
@@ -1500,7 +1497,7 @@ pub(crate) unsafe fn R_DeleteTextures(r: &mut Renderer) {
 
     Com_Memset(addr_of_mut!(glState.currenttextures) as *mut c_void, 0, size_of::<[c_int; 2]>());
     // (the C checks qglBindTexture, which is always there when this runs)
-    if qgl().multitexture() {
+    if multitexture() {
         GL_SelectTexture(1);
         bind_texture(0);
         GL_SelectTexture(0);

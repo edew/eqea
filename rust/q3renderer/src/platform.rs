@@ -2,7 +2,7 @@
 //! refimport_t or a Rust path: the GLimp_* functions, which rust/q3sdl
 //! defines (sdl_glimp.rs), and the three engine functions id's renderer
 //! calls directly, Com_Printf and CM_ClusterPVS (qcommon) and
-//! Sys_LowPhysicalMemory (q3platform). (GL itself is a Rust call: [`qgl`].)
+//! Sys_LowPhysicalMemory (q3platform).
 //!
 //! The engine's three are upward calls (qcommon and the platform layer are the renderer's
 //! host); they go when the host interface does.
@@ -10,9 +10,6 @@
 
 use crate::types::*;
 use std::ffi::{c_int, c_uchar};
-
-/// The GL the renderer draws with: rust/q3vk's
-pub use q3vk::{gl as qgl, Gl};
 
 extern "C-unwind" {
     pub fn CM_ClusterPVS(cluster: c_int) -> *mut byte;

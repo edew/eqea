@@ -194,8 +194,8 @@ pub const MAX_RENDER_COMMANDS: i32 = 262144;
 pub const MAX_POLYS: i32 = 600;
 pub const MAX_POLYVERTS: i32 = 3000;
 /// tr_local.h's glstate_t: what the back end last set, so it sets only
-/// what changes; and `bound`, the texture bound on each unit as the draws
-/// see it. GL_Bind binds only when `currenttextures` says the image is not
+/// what changes; and `gl`, the state the C kept in GL, which the draws
+/// see. GL_Bind binds only when `currenttextures` says the image is not
 /// bound, and R_CreateImage and R_DeleteTextures bind texture 0 behind its
 /// back, as in the C.
 #[derive(Clone, Copy)]
@@ -206,11 +206,7 @@ pub struct glstate_t {
     pub texEnv: [::std::ffi::c_int; 2],
     pub faceCulling: ::std::ffi::c_int,
     pub glStateBits: ::std::ffi::c_ulong,
-    pub bound: [GLuint; 2],
-    /// glColor's colour and unit 0's glTexCoord, for vertices without
-    /// their own
-    pub color: [f32; 4],
-    pub texCoord: [f32; 2],
+    pub(crate) gl: crate::draw::Gl,
 }
 
 impl glstate_t {
@@ -223,9 +219,7 @@ impl glstate_t {
             texEnv: [0; 2],
             faceCulling: 0,
             glStateBits: 0,
-            bound: [0; 2],
-            color: [1.0; 4],
-            texCoord: [0.0; 2],
+            gl: crate::draw::Gl::new(),
         }
     }
 }

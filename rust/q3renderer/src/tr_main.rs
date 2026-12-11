@@ -8,7 +8,7 @@
 //! follows, swaps whole drawSurf_t, 16 bytes on x86-64.)
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
-use crate::draw::{draw_prim, set_color, vertex, Prim, Vertex};
+use crate::draw::{draw_prim, gl, set_color, vertex, Prim, Vertex};
 use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_Cull, GL_State};
 use crate::tr_cmds::{R_AddDrawSurfCmd, R_SyncRenderThread};
@@ -1308,10 +1308,10 @@ pub(crate) unsafe extern "C-unwind" fn R_DebugPolygon(color: c_int, numPoints: c
 
     // draw wireframe outline
     GL_State((GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE) as c_ulong);
-    qgl().DepthRange(0.0, 0.0);
+    gl().depth_range = (0.0, 0.0);
     set_color(1.0, 1.0, 1.0, 1.0);
     draw_prim(Prim::Polygon, &polygon(numPoints));
-    qgl().DepthRange(0.0, 1.0);
+    gl().depth_range = (0.0, 1.0);
 }
 
 /// R_DebugGraphics: visualization aid for movement clipping debugging
