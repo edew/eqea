@@ -220,8 +220,8 @@ pub struct modInfo_t {
     pub modName: *const c_char,
     pub modDescr: *const c_char,
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
+/// The C's uiInfo_t. The lists whose length was a separate count are
+/// Vecs; the others keep the C's arrays and counts.
 pub struct uiInfo_t {
     pub uiDC: displayContextDef_t,
     pub newHighScoreTime: c_int,
@@ -233,14 +233,14 @@ pub struct uiInfo_t {
     pub characterCount: c_int,
     pub botIndex: c_int,
     pub characterList: [characterInfo; 64usize],
-    pub aliasCount: c_int,
-    pub aliasList: [aliasInfo; 64usize],
-    pub teamCount: c_int,
-    pub teamList: [teamInfo; 64usize],
-    pub numGameTypes: c_int,
-    pub gameTypes: [gameTypeInfo; 16usize],
-    pub numJoinGameTypes: c_int,
-    pub joinGameTypes: [gameTypeInfo; 16usize],
+    /// up to MAX_ALIASES
+    pub aliasList: Vec<aliasInfo>,
+    /// up to MAX_TEAMS
+    pub teamList: Vec<teamInfo>,
+    /// up to MAX_GAMETYPES
+    pub gameTypes: Vec<gameTypeInfo>,
+    /// up to MAX_GAMETYPES
+    pub joinGameTypes: Vec<gameTypeInfo>,
     pub redBlue: c_int,
     pub playerCount: c_int,
     pub myTeamCount: c_int,
@@ -254,17 +254,17 @@ pub struct uiInfo_t {
     pub teamClientNums: [c_int; 64usize],
     pub mapCount: c_int,
     pub mapList: [mapInfo; 128usize],
-    pub tierCount: c_int,
-    pub tierList: [tierInfo; 16usize],
+    /// (nothing fills it, in the C too)
+    pub tierList: Vec<tierInfo>,
     pub skillIndex: c_int,
-    pub modList: [modInfo_t; 64usize],
-    pub modCount: c_int,
+    /// up to MAX_MODS
+    pub modList: Vec<modInfo_t>,
     pub modIndex: c_int,
-    pub demoList: [*const c_char; 256usize],
-    pub demoCount: c_int,
+    /// up to MAX_DEMOS
+    pub demoList: Vec<*const c_char>,
     pub demoIndex: c_int,
-    pub movieList: [*const c_char; 256usize],
-    pub movieCount: c_int,
+    /// up to MAX_MOVIES
+    pub movieList: Vec<*const c_char>,
     pub movieIndex: c_int,
     pub previewMovie: c_int,
     pub serverStatus: serverStatus_t,
@@ -289,6 +289,26 @@ pub struct uiInfo_t {
     pub q3SelectedHead: c_int,
     pub effectsColor: c_int,
     pub inGameLoad: qboolean,
+}
+impl uiInfo_t {
+    /// All zeros, the C's initial value, with the lists empty.
+    pub const fn new() -> uiInfo_t {
+        let mut u = std::mem::MaybeUninit::<uiInfo_t>::zeroed();
+        let p = u.as_mut_ptr();
+        // SAFETY: the rest is plain C data (numbers, arrays, nullable
+        // pointers and Option<fn>), for which all zeros is valid
+        unsafe {
+            std::ptr::addr_of_mut!((*p).aliasList).write(Vec::new());
+            std::ptr::addr_of_mut!((*p).teamList).write(Vec::new());
+            std::ptr::addr_of_mut!((*p).gameTypes).write(Vec::new());
+            std::ptr::addr_of_mut!((*p).joinGameTypes).write(Vec::new());
+            std::ptr::addr_of_mut!((*p).tierList).write(Vec::new());
+            std::ptr::addr_of_mut!((*p).modList).write(Vec::new());
+            std::ptr::addr_of_mut!((*p).demoList).write(Vec::new());
+            std::ptr::addr_of_mut!((*p).movieList).write(Vec::new());
+            u.assume_init()
+        }
+    }
 }
 /// for tracking sp game info in Team Arena
 #[repr(C)]

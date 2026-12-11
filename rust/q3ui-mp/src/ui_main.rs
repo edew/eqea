@@ -99,7 +99,9 @@
 //! the count stops at MAX_* (`count < MAX ? count++ : "last one replaced"`),
 //! so the entry after the MAX-th is parsed into element [MAX], past the
 //! array. The port parses it into [MAX-1], the "last one" the message
-//! says is replaced.
+//! says is replaced (Team_Parse, Alias_Parse and GameType_Parse replace
+//! it once the entry has parsed; one that fails to parse is dropped, where
+//! the C leaves it past the count or half over the last).
 //! - UI_FeederItemText: `netnames[atoi(nettype)]` is not checked, and the
 //! engine's nettype for a LAN server is NA_IP (4), one past the 4-entry
 //! table. The port uses "???" (the table's unknown entry) for an index
@@ -196,10 +198,10 @@ pub struct UiState {
 impl UiState {
     const fn new() -> UiState {
         UiState {
-            // SAFETY: uiInfo_t and playerInfo_t are plain C data (numbers,
-            // arrays, nullable pointers and Option<fn>): all zeros is the
-            // C's initial value
-            uiInfo: unsafe { std::mem::zeroed() },
+            uiInfo: uiInfo_t::new(),
+            // SAFETY: playerInfo_t is plain C data (numbers, arrays,
+            // nullable pointers and Option<fn>): all zeros is the C's
+            // initial value
             cv: UiCvars::new(),
             refreshIndex: 0,
             previousTimes: [0; UI_FPS_FRAMES as usize],
@@ -1259,17 +1261,26 @@ static HANDICAP_VALUES: [&CStr; 20] = [
 // (numHandicaps is #ifndef MISSIONPACK: not in this module)
 
 /// `&a[i]` where the C indexes without a bound: an index outside the array
-/// (undefined in the C) gives `scratch`, zeroed, so a read sees an empty
-/// entry (NULL strings, 0 handles) and a write is dropped (see the module
-/// doc).
+/// (undefined in the C), or past the end of a list (an entry the C has not
+/// filled, or one left from a longer list before), gives `scratch`,
+/// zeroed, so a read sees an empty entry (NULL strings, 0 handles) and a
+/// write is dropped (see the module doc).
 #[inline]
-unsafe fn UI_At<T, const N: usize>(a: *mut [T; N], i: c_int, scratch: *mut T) -> *mut T {
-    if i >= 0 && (i as usize) < N {
+unsafe fn UI_At<T>(a: *mut [T], i: c_int, scratch: *mut T) -> *mut T {
+    if i >= 0 && (i as usize) < a.len() {
         (a as *mut T).add(i as usize)
     } else {
         std::ptr::write_bytes(scratch, 0, 1);
         scratch
     }
+}
+
+/// `list[i]` (a place) for an index the C does not check, through UI_At
+/// with a scratch entry for the statement.
+macro_rules! ixv {
+    ($l:expr, $i:expr) => {
+        (*UI_At(($l).as_mut_slice(), ($i) as c_int, &mut std::mem::zeroed()))
+    };
 }
 
 unsafe fn UI_DrawHandicap(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, textStyle: c_int) {
@@ -1290,9 +1301,9 @@ unsafe fn UI_SetCapFragLimits(uiVars: qboolean) {
     let mut cap: c_int = 5;
     let frag: c_int = 10;
     let mut gt: gameTypeInfo = std::mem::zeroed();
-    if (*UI_At(addr_of_mut!(ui().uiInfo.gameTypes), ui().cv.ui_gameType.integer, &mut gt)).gtEnum == GT_OBELISK {
+    if (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_gameType.integer, &mut gt)).gtEnum == GT_OBELISK {
         cap = 4;
-    } else if (*UI_At(addr_of_mut!(ui().uiInfo.gameTypes), ui().cv.ui_gameType.integer, &mut gt)).gtEnum == GT_HARVESTER
+    } else if (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_gameType.integer, &mut gt)).gtEnum == GT_HARVESTER
     {
         cap = 15;
     }
@@ -1312,7 +1323,7 @@ unsafe fn UI_DrawGameType(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, t
         (*rect).y,
         scale,
         color,
-        (*UI_At(addr_of_mut!(ui().uiInfo.gameTypes), ui().cv.ui_gameType.integer, &mut gt)).gameType,
+        (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_gameType.integer, &mut gt)).gameType,
         0.0,
         0,
         textStyle,
@@ -1321,7 +1332,7 @@ unsafe fn UI_DrawGameType(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, t
 
 unsafe fn UI_DrawNetGameType(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, textStyle: c_int) {
     let mut gt: gameTypeInfo = std::mem::zeroed();
-    if ui().cv.ui_netGameType.integer < 0 || ui().cv.ui_netGameType.integer > ui().uiInfo.numGameTypes {
+    if ui().cv.ui_netGameType.integer < 0 || ui().cv.ui_netGameType.integer > (ui().uiInfo.gameTypes.len() as c_int) {
         trap_Cvar_Set(c"ui_netGameType", c"0");
         trap_Cvar_Set(c"ui_actualNetGameType", c"0");
     }
@@ -1330,7 +1341,7 @@ unsafe fn UI_DrawNetGameType(rect: *mut rectDef_t, scale: f32, color: *mut vec_t
         (*rect).y,
         scale,
         color,
-        (*UI_At(addr_of_mut!(ui().uiInfo.gameTypes), ui().cv.ui_netGameType.integer, &mut gt)).gameType,
+        (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_netGameType.integer, &mut gt)).gameType,
         0.0,
         0,
         textStyle,
@@ -1339,7 +1350,7 @@ unsafe fn UI_DrawNetGameType(rect: *mut rectDef_t, scale: f32, color: *mut vec_t
 
 unsafe fn UI_DrawJoinGameType(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, textStyle: c_int) {
     let mut gt: gameTypeInfo = std::mem::zeroed();
-    if ui().cv.ui_joinGameType.integer < 0 || ui().cv.ui_joinGameType.integer > ui().uiInfo.numJoinGameTypes {
+    if ui().cv.ui_joinGameType.integer < 0 || ui().cv.ui_joinGameType.integer > (ui().uiInfo.joinGameTypes.len() as c_int) {
         trap_Cvar_Set(c"ui_joinGameType", c"0");
     }
     Text_Paint(
@@ -1347,7 +1358,7 @@ unsafe fn UI_DrawJoinGameType(rect: *mut rectDef_t, scale: f32, color: *mut vec_
         (*rect).y,
         scale,
         color,
-        (*UI_At(addr_of_mut!(ui().uiInfo.joinGameTypes), ui().cv.ui_joinGameType.integer, &mut gt)).gameType,
+        (*UI_At(ui().uiInfo.joinGameTypes.as_mut_slice(), ui().cv.ui_joinGameType.integer, &mut gt)).gameType,
         0.0,
         0,
         textStyle,
@@ -1359,7 +1370,7 @@ unsafe fn UI_TeamIndexFromName(name: *const c_char) -> c_int {
 
     if !name.is_null() && *name != 0 {
         i = 0;
-        while i < ui().uiInfo.teamCount {
+        while i < (ui().uiInfo.teamList.len() as c_int) {
             if Q_stricmp(name, ui().uiInfo.teamList[i as usize].teamName) == 0 {
                 return i;
             }
@@ -1373,7 +1384,7 @@ unsafe fn UI_TeamIndexFromName(name: *const c_char) -> c_int {
 unsafe fn UI_DrawClanLogo(rect: *mut rectDef_t, _scale: f32, color: *mut vec_t) {
     let i: c_int;
     i = UI_TeamIndexFromName(UI_Cvar_VariableString(c"ui_teamName".as_ptr()));
-    if i >= 0 && i < ui().uiInfo.teamCount {
+    if i >= 0 && i < (ui().uiInfo.teamList.len() as c_int) {
         let t: *mut teamInfo = addr_of_mut!(ui().uiInfo.teamList[i as usize]);
         trap_R_SetColor(v4(color));
 
@@ -1391,7 +1402,7 @@ unsafe fn UI_DrawClanLogo(rect: *mut rectDef_t, _scale: f32, color: *mut vec_t) 
 unsafe fn UI_DrawClanCinematic(rect: *mut rectDef_t, _scale: f32, color: *mut vec_t) {
     let i: c_int;
     i = UI_TeamIndexFromName(UI_Cvar_VariableString(c"ui_teamName".as_ptr()));
-    if i >= 0 && i < ui().uiInfo.teamCount {
+    if i >= 0 && i < (ui().uiInfo.teamList.len() as c_int) {
         let t: *mut teamInfo = addr_of_mut!(ui().uiInfo.teamList[i as usize]);
 
         if (*t).cinematic >= -2 {
@@ -1435,7 +1446,7 @@ unsafe fn UI_DrawPreviewCinematic(rect: *mut rectDef_t, _scale: f32, _color: *mu
         ui().uiInfo.previewMovie = trap_CIN_PlayCinematic(
             cstr_ptr(va!(
                 c"%s.roq".as_ptr(),
-                *UI_At(addr_of_mut!(ui().uiInfo.movieList), ui().uiInfo.movieIndex, &mut none)
+                *UI_At(ui().uiInfo.movieList.as_mut_slice(), ui().uiInfo.movieIndex, &mut none)
             )),
             0,
             0,
@@ -1475,7 +1486,7 @@ unsafe fn UI_DrawTeamName(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, b
     } else {
         c"ui_redTeam".as_ptr()
     }));
-    if i >= 0 && i < ui().uiInfo.teamCount {
+    if i >= 0 && i < (ui().uiInfo.teamList.len() as c_int) {
         Text_Paint(
             (*rect).x,
             (*rect).y,
@@ -1592,7 +1603,7 @@ unsafe fn UI_DrawMapTimeToBeat(rect: *mut rectDef_t, scale: f32, color: *mut vec
         addr_of_mut!(
             (*UI_At(addr_of_mut!(ui().uiInfo.mapList), ui().cv.ui_currentMap.integer, &mut noneMap)).timeToBeat
         ),
-        (*UI_At(addr_of_mut!(ui().uiInfo.gameTypes), ui().cv.ui_gameType.integer, &mut noneGt)).gtEnum,
+        (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_gameType.integer, &mut noneGt)).gtEnum,
         &mut noneTime,
     );
 
@@ -1775,7 +1786,7 @@ unsafe fn UI_DrawTier(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, textS
     let mut i: c_int;
     let mut none: tierInfo = std::mem::zeroed();
     i = c_ftoi(trap_Cvar_VariableValue(c"ui_currentTier"));
-    if i < 0 || i >= ui().uiInfo.tierCount {
+    if i < 0 || i >= (ui().uiInfo.tierList.len() as c_int) {
         i = 0;
     }
     Text_Paint(
@@ -1783,7 +1794,7 @@ unsafe fn UI_DrawTier(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, textS
         (*rect).y,
         scale,
         color,
-        va!(c"Tier: %s".as_ptr(), (*UI_At(addr_of_mut!(ui().uiInfo.tierList), i, &mut none)).tierName),
+        va!(c"Tier: %s".as_ptr(), (*UI_At(ui().uiInfo.tierList.as_mut_slice(), i, &mut none)).tierName),
         0.0,
         0,
         textStyle,
@@ -1796,10 +1807,10 @@ unsafe fn UI_DrawTierMap(rect: *mut rectDef_t, index: c_int) {
     let mut noneHandle: qhandle_t = 0;
     let mut noneMap: *const c_char = null();
     i = c_ftoi(trap_Cvar_VariableValue(c"ui_currentTier"));
-    if i < 0 || i >= ui().uiInfo.tierCount {
+    if i < 0 || i >= (ui().uiInfo.tierList.len() as c_int) {
         i = 0;
     }
-    let t: *mut tierInfo = UI_At(addr_of_mut!(ui().uiInfo.tierList), i, &mut none);
+    let t: *mut tierInfo = UI_At(ui().uiInfo.tierList.as_mut_slice(), i, &mut none);
 
     if *UI_At(addr_of_mut!((*t).mapHandles), index, &mut noneHandle) == -1 {
         *UI_At(addr_of_mut!((*t).mapHandles), index, &mut noneHandle) = trap_R_RegisterShaderNoMip(cstr_ptr(va!(
@@ -1835,7 +1846,7 @@ unsafe fn UI_DrawTierMapName(rect: *mut rectDef_t, scale: f32, color: *mut vec_t
     let mut none: tierInfo = std::mem::zeroed();
     let mut noneMap: *const c_char = null();
     i = c_ftoi(trap_Cvar_VariableValue(c"ui_currentTier"));
-    if i < 0 || i >= ui().uiInfo.tierCount {
+    if i < 0 || i >= (ui().uiInfo.tierList.len() as c_int) {
         i = 0;
     }
     j = c_ftoi(trap_Cvar_VariableValue(c"ui_currentMap"));
@@ -1849,7 +1860,7 @@ unsafe fn UI_DrawTierMapName(rect: *mut rectDef_t, scale: f32, color: *mut vec_t
         scale,
         color,
         UI_EnglishMapName(*UI_At(
-            addr_of_mut!((*UI_At(addr_of_mut!(ui().uiInfo.tierList), i, &mut none)).maps),
+            addr_of_mut!((*UI_At(ui().uiInfo.tierList.as_mut_slice(), i, &mut none)).maps),
             j,
             &mut noneMap,
         )),
@@ -1866,7 +1877,7 @@ unsafe fn UI_DrawTierGameType(rect: *mut rectDef_t, scale: f32, color: *mut vec_
     let mut noneGt: c_int = 0;
     let mut noneInfo: gameTypeInfo = std::mem::zeroed();
     i = c_ftoi(trap_Cvar_VariableValue(c"ui_currentTier"));
-    if i < 0 || i >= ui().uiInfo.tierCount {
+    if i < 0 || i >= (ui().uiInfo.tierList.len() as c_int) {
         i = 0;
     }
     j = c_ftoi(trap_Cvar_VariableValue(c"ui_currentMap"));
@@ -1875,13 +1886,13 @@ unsafe fn UI_DrawTierGameType(rect: *mut rectDef_t, scale: f32, color: *mut vec_
     }
 
     let gt: c_int =
-        *UI_At(addr_of_mut!((*UI_At(addr_of_mut!(ui().uiInfo.tierList), i, &mut none)).gameTypes), j, &mut noneGt);
+        *UI_At(addr_of_mut!((*UI_At(ui().uiInfo.tierList.as_mut_slice(), i, &mut none)).gameTypes), j, &mut noneGt);
     Text_Paint(
         (*rect).x,
         (*rect).y,
         scale,
         color,
-        (*UI_At(addr_of_mut!(ui().uiInfo.gameTypes), gt, &mut noneInfo)).gameType,
+        (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), gt, &mut noneInfo)).gameType,
         0.0,
         0,
         textStyle,
@@ -1893,7 +1904,7 @@ unsafe fn UI_DrawTierGameType(rect: *mut rectDef_t, scale: f32, color: *mut vec_
 unsafe fn UI_AIFromName(name: *const c_char) -> *const c_char {
     let mut j: c_int;
     j = 0;
-    while j < ui().uiInfo.aliasCount {
+    while j < (ui().uiInfo.aliasList.len() as c_int) {
         if Q_stricmp(ui().uiInfo.aliasList[j as usize].name, name) == 0 {
             return ui().uiInfo.aliasList[j as usize].ai;
         }
@@ -1961,16 +1972,16 @@ unsafe fn UI_NextOpponent() {
     let j: c_int = UI_TeamIndexFromName(UI_Cvar_VariableString(c"ui_teamName".as_ptr()));
     let mut none: teamInfo = std::mem::zeroed();
     i += 1;
-    if i >= ui().uiInfo.teamCount {
+    if i >= (ui().uiInfo.teamList.len() as c_int) {
         i = 0;
     }
     if i == j {
         i += 1;
-        if i >= ui().uiInfo.teamCount {
+        if i >= (ui().uiInfo.teamList.len() as c_int) {
             i = 0;
         }
     }
-    trap_Cvar_Set(c"ui_opponentName", cstr_ptr((*UI_At(addr_of_mut!(ui().uiInfo.teamList), i, &mut none)).teamName));
+    trap_Cvar_Set(c"ui_opponentName", cstr_ptr((*UI_At(ui().uiInfo.teamList.as_mut_slice(), i, &mut none)).teamName));
 }
 
 unsafe fn UI_PriorOpponent() {
@@ -1979,28 +1990,28 @@ unsafe fn UI_PriorOpponent() {
     let mut none: teamInfo = std::mem::zeroed();
     i -= 1;
     if i < 0 {
-        i = ui().uiInfo.teamCount - 1;
+        i = (ui().uiInfo.teamList.len() as c_int) - 1;
     }
     if i == j {
         i -= 1;
         if i < 0 {
-            i = ui().uiInfo.teamCount - 1;
+            i = (ui().uiInfo.teamList.len() as c_int) - 1;
         }
     }
-    trap_Cvar_Set(c"ui_opponentName", cstr_ptr((*UI_At(addr_of_mut!(ui().uiInfo.teamList), i, &mut none)).teamName));
+    trap_Cvar_Set(c"ui_opponentName", cstr_ptr((*UI_At(ui().uiInfo.teamList.as_mut_slice(), i, &mut none)).teamName));
 }
 
 /// The team icons of UI_DrawPlayerLogo* / UI_DrawOpponentLogo*: the C
 /// repeats this block in each of the six.
 #[inline]
 unsafe fn UI_RegisterTeamIcons(i: c_int) {
-    if ui().uiInfo.teamList[i as usize].teamIcon == -1 {
-        ui().uiInfo.teamList[i as usize].teamIcon =
-            trap_R_RegisterShaderNoMip(cstr_ptr(ui().uiInfo.teamList[i as usize].imageName));
-        ui().uiInfo.teamList[i as usize].teamIcon_Metal =
-            trap_R_RegisterShaderNoMip(cstr_ptr(va!(c"%s_metal".as_ptr(), ui().uiInfo.teamList[i as usize].imageName)));
-        ui().uiInfo.teamList[i as usize].teamIcon_Name =
-            trap_R_RegisterShaderNoMip(cstr_ptr(va!(c"%s_name".as_ptr(), ui().uiInfo.teamList[i as usize].imageName)));
+    if ixv!(ui().uiInfo.teamList, i).teamIcon == -1 {
+        ixv!(ui().uiInfo.teamList, i).teamIcon =
+            trap_R_RegisterShaderNoMip(cstr_ptr(ixv!(ui().uiInfo.teamList, i).imageName));
+        ixv!(ui().uiInfo.teamList, i).teamIcon_Metal =
+            trap_R_RegisterShaderNoMip(cstr_ptr(va!(c"%s_metal".as_ptr(), ixv!(ui().uiInfo.teamList, i).imageName)));
+        ixv!(ui().uiInfo.teamList, i).teamIcon_Name =
+            trap_R_RegisterShaderNoMip(cstr_ptr(va!(c"%s_name".as_ptr(), ixv!(ui().uiInfo.teamList, i).imageName)));
     }
 }
 
@@ -2010,7 +2021,7 @@ unsafe fn UI_DrawPlayerLogo(rect: *mut rectDef_t, color: *mut vec_t) {
     UI_RegisterTeamIcons(i);
 
     trap_R_SetColor(v4(color));
-    UI_DrawHandlePic((*rect).x, (*rect).y, (*rect).w, (*rect).h, ui().uiInfo.teamList[i as usize].teamIcon);
+    UI_DrawHandlePic((*rect).x, (*rect).y, (*rect).w, (*rect).h, ixv!(ui().uiInfo.teamList, i).teamIcon);
     trap_R_SetColor(None);
 }
 
@@ -2019,7 +2030,7 @@ unsafe fn UI_DrawPlayerLogoMetal(rect: *mut rectDef_t, color: *mut vec_t) {
     UI_RegisterTeamIcons(i);
 
     trap_R_SetColor(v4(color));
-    UI_DrawHandlePic((*rect).x, (*rect).y, (*rect).w, (*rect).h, ui().uiInfo.teamList[i as usize].teamIcon_Metal);
+    UI_DrawHandlePic((*rect).x, (*rect).y, (*rect).w, (*rect).h, ixv!(ui().uiInfo.teamList, i).teamIcon_Metal);
     trap_R_SetColor(None);
 }
 
@@ -2028,7 +2039,7 @@ unsafe fn UI_DrawPlayerLogoName(rect: *mut rectDef_t, color: *mut vec_t) {
     UI_RegisterTeamIcons(i);
 
     trap_R_SetColor(v4(color));
-    UI_DrawHandlePic((*rect).x, (*rect).y, (*rect).w, (*rect).h, ui().uiInfo.teamList[i as usize].teamIcon_Name);
+    UI_DrawHandlePic((*rect).x, (*rect).y, (*rect).w, (*rect).h, ixv!(ui().uiInfo.teamList, i).teamIcon_Name);
     trap_R_SetColor(None);
 }
 
@@ -2037,7 +2048,7 @@ unsafe fn UI_DrawOpponentLogo(rect: *mut rectDef_t, color: *mut vec_t) {
     UI_RegisterTeamIcons(i);
 
     trap_R_SetColor(v4(color));
-    UI_DrawHandlePic((*rect).x, (*rect).y, (*rect).w, (*rect).h, ui().uiInfo.teamList[i as usize].teamIcon);
+    UI_DrawHandlePic((*rect).x, (*rect).y, (*rect).w, (*rect).h, ixv!(ui().uiInfo.teamList, i).teamIcon);
     trap_R_SetColor(None);
 }
 
@@ -2046,7 +2057,7 @@ unsafe fn UI_DrawOpponentLogoMetal(rect: *mut rectDef_t, color: *mut vec_t) {
     UI_RegisterTeamIcons(i);
 
     trap_R_SetColor(v4(color));
-    UI_DrawHandlePic((*rect).x, (*rect).y, (*rect).w, (*rect).h, ui().uiInfo.teamList[i as usize].teamIcon_Metal);
+    UI_DrawHandlePic((*rect).x, (*rect).y, (*rect).w, (*rect).h, ixv!(ui().uiInfo.teamList, i).teamIcon_Metal);
     trap_R_SetColor(None);
 }
 
@@ -2055,7 +2066,7 @@ unsafe fn UI_DrawOpponentLogoName(rect: *mut rectDef_t, color: *mut vec_t) {
     UI_RegisterTeamIcons(i);
 
     trap_R_SetColor(v4(color));
-    UI_DrawHandlePic((*rect).x, (*rect).y, (*rect).w, (*rect).h, ui().uiInfo.teamList[i as usize].teamIcon_Name);
+    UI_DrawHandlePic((*rect).x, (*rect).y, (*rect).w, (*rect).h, ixv!(ui().uiInfo.teamList, i).teamIcon_Name);
     trap_R_SetColor(None);
 }
 
@@ -2104,7 +2115,7 @@ unsafe extern "C-unwind" fn UI_OwnerDrawWidth(ownerDraw: c_int, scale: f32) -> c
             s = UI_Cvar_VariableString(c"ui_teamName".as_ptr());
         }
         UI_GAMETYPE => {
-            s = (*UI_At(addr_of_mut!(ui().uiInfo.gameTypes), ui().cv.ui_gameType.integer, &mut noneGt)).gameType;
+            s = (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_gameType.integer, &mut noneGt)).gameType;
         }
         UI_SKILL => {
             i = c_ftoi(trap_Cvar_VariableValue(c"g_spSkill"));
@@ -2115,13 +2126,13 @@ unsafe extern "C-unwind" fn UI_OwnerDrawWidth(ownerDraw: c_int, scale: f32) -> c
         }
         UI_BLUETEAMNAME => {
             i = UI_TeamIndexFromName(UI_Cvar_VariableString(c"ui_blueTeam".as_ptr()));
-            if i >= 0 && i < ui().uiInfo.teamCount {
+            if i >= 0 && i < (ui().uiInfo.teamList.len() as c_int) {
                 s = va!(c"%s: %s".as_ptr(), c"Blue".as_ptr(), ui().uiInfo.teamList[i as usize].teamName);
             }
         }
         UI_REDTEAMNAME => {
             i = UI_TeamIndexFromName(UI_Cvar_VariableString(c"ui_redTeam".as_ptr()));
-            if i >= 0 && i < ui().uiInfo.teamCount {
+            if i >= 0 && i < (ui().uiInfo.teamList.len() as c_int) {
                 s = va!(c"%s: %s".as_ptr(), c"Red".as_ptr(), ui().uiInfo.teamList[i as usize].teamName);
             }
         }
@@ -2134,10 +2145,10 @@ unsafe extern "C-unwind" fn UI_OwnerDrawWidth(ownerDraw: c_int, scale: f32) -> c
                 text = c"Human".as_ptr();
             } else {
                 value -= 2;
-                if value >= ui().uiInfo.aliasCount {
+                if value >= (ui().uiInfo.aliasList.len() as c_int) {
                     value = 0;
                 }
-                text = (*UI_At(addr_of_mut!(ui().uiInfo.aliasList), value, &mut noneAlias)).name;
+                text = (*UI_At(ui().uiInfo.aliasList.as_mut_slice(), value, &mut noneAlias)).name;
             }
             s = va!(c"%i. %s".as_ptr(), ownerDraw - UI_BLUETEAM1 + 1, text);
         }
@@ -2150,15 +2161,15 @@ unsafe extern "C-unwind" fn UI_OwnerDrawWidth(ownerDraw: c_int, scale: f32) -> c
                 text = c"Human".as_ptr();
             } else {
                 value -= 2;
-                if value >= ui().uiInfo.aliasCount {
+                if value >= (ui().uiInfo.aliasList.len() as c_int) {
                     value = 0;
                 }
-                text = (*UI_At(addr_of_mut!(ui().uiInfo.aliasList), value, &mut noneAlias)).name;
+                text = (*UI_At(ui().uiInfo.aliasList.as_mut_slice(), value, &mut noneAlias)).name;
             }
             s = va!(c"%i. %s".as_ptr(), ownerDraw - UI_REDTEAM1 + 1, text);
         }
         UI_NETSOURCE => {
-            if ui().cv.ui_netSource.integer < 0 || ui().cv.ui_netSource.integer > ui().uiInfo.numJoinGameTypes {
+            if ui().cv.ui_netSource.integer < 0 || ui().cv.ui_netSource.integer > (ui().uiInfo.joinGameTypes.len() as c_int) {
                 ui().cv.ui_netSource.integer = 0;
             }
             s = va!(c"Source: %s".as_ptr(), str_at(&NET_SOURCES, ui().cv.ui_netSource.integer));
@@ -2838,21 +2849,21 @@ unsafe extern "C-unwind" fn UI_OwnerDrawVisible(mut flags: c_int) -> qboolean {
             flags &= !UI_SHOW_NOTFAVORITESERVERS;
         }
         if flags & UI_SHOW_ANYTEAMGAME != 0 {
-            if (*UI_At(addr_of_mut!(ui().uiInfo.gameTypes), ui().cv.ui_gameType.integer, &mut noneGt)).gtEnum <= GT_TEAM
+            if (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_gameType.integer, &mut noneGt)).gtEnum <= GT_TEAM
             {
                 vis = qfalse;
             }
             flags &= !UI_SHOW_ANYTEAMGAME;
         }
         if flags & UI_SHOW_ANYNONTEAMGAME != 0 {
-            if (*UI_At(addr_of_mut!(ui().uiInfo.gameTypes), ui().cv.ui_gameType.integer, &mut noneGt)).gtEnum > GT_TEAM
+            if (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_gameType.integer, &mut noneGt)).gtEnum > GT_TEAM
             {
                 vis = qfalse;
             }
             flags &= !UI_SHOW_ANYNONTEAMGAME;
         }
         if flags & UI_SHOW_NETANYTEAMGAME != 0 {
-            if (*UI_At(addr_of_mut!(ui().uiInfo.gameTypes), ui().cv.ui_netGameType.integer, &mut noneGt)).gtEnum
+            if (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_netGameType.integer, &mut noneGt)).gtEnum
                 <= GT_TEAM
             {
                 vis = qfalse;
@@ -2860,7 +2871,7 @@ unsafe extern "C-unwind" fn UI_OwnerDrawVisible(mut flags: c_int) -> qboolean {
             flags &= !UI_SHOW_NETANYTEAMGAME;
         }
         if flags & UI_SHOW_NETANYNONTEAMGAME != 0 {
-            if (*UI_At(addr_of_mut!(ui().uiInfo.gameTypes), ui().cv.ui_netGameType.integer, &mut noneGt)).gtEnum
+            if (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_netGameType.integer, &mut noneGt)).gtEnum
                 > GT_TEAM
             {
                 vis = qfalse;
@@ -2944,21 +2955,21 @@ unsafe fn UI_ClanName_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -
         let mut i: c_int;
         let mut none: teamInfo = std::mem::zeroed();
         i = UI_TeamIndexFromName(UI_Cvar_VariableString(c"ui_teamName".as_ptr()));
-        if ui().uiInfo.teamList[i as usize].cinematic >= 0 {
-            trap_CIN_StopCinematic(ui().uiInfo.teamList[i as usize].cinematic);
-            ui().uiInfo.teamList[i as usize].cinematic = -1;
+        if ixv!(ui().uiInfo.teamList, i).cinematic >= 0 {
+            trap_CIN_StopCinematic(ixv!(ui().uiInfo.teamList, i).cinematic);
+            ixv!(ui().uiInfo.teamList, i).cinematic = -1;
         }
         if key == K_MOUSE2 as c_int {
             i -= 1;
         } else {
             i += 1;
         }
-        if i >= ui().uiInfo.teamCount {
+        if i >= (ui().uiInfo.teamList.len() as c_int) {
             i = 0;
         } else if i < 0 {
-            i = ui().uiInfo.teamCount - 1;
+            i = (ui().uiInfo.teamList.len() as c_int) - 1;
         }
-        trap_Cvar_Set(c"ui_teamName", cstr_ptr((*UI_At(addr_of_mut!(ui().uiInfo.teamList), i, &mut none)).teamName));
+        trap_Cvar_Set(c"ui_teamName", cstr_ptr((*UI_At(ui().uiInfo.teamList.as_mut_slice(), i, &mut none)).teamName));
         UI_HeadCountByTeam();
         UI_FeederSelection(FEEDER_HEADS as f32, 0);
         ui().updateModel = qtrue;
@@ -2979,18 +2990,18 @@ unsafe fn UI_GameType_HandleKey(_flags: c_int, _special: *mut f32, key: c_int, r
             if ui().cv.ui_gameType.integer == 2 {
                 ui().cv.ui_gameType.integer = 1;
             } else if ui().cv.ui_gameType.integer < 2 {
-                ui().cv.ui_gameType.integer = ui().uiInfo.numGameTypes - 1;
+                ui().cv.ui_gameType.integer = (ui().uiInfo.gameTypes.len() as c_int) - 1;
             }
         } else {
             ui().cv.ui_gameType.integer = ui().cv.ui_gameType.integer.wrapping_add(1);
-            if ui().cv.ui_gameType.integer >= ui().uiInfo.numGameTypes {
+            if ui().cv.ui_gameType.integer >= (ui().uiInfo.gameTypes.len() as c_int) {
                 ui().cv.ui_gameType.integer = 1;
             } else if ui().cv.ui_gameType.integer == 2 {
                 ui().cv.ui_gameType.integer = 3;
             }
         }
 
-        if (*UI_At(addr_of_mut!(ui().uiInfo.gameTypes), ui().cv.ui_gameType.integer, &mut noneGt)).gtEnum
+        if (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_gameType.integer, &mut noneGt)).gtEnum
             == GT_TOURNAMENT
         {
             trap_Cvar_Set(c"ui_Q3Model", c"1");
@@ -3002,7 +3013,7 @@ unsafe fn UI_GameType_HandleKey(_flags: c_int, _special: *mut f32, key: c_int, r
         UI_SetCapFragLimits(qtrue);
         UI_LoadBestScores(
             (*UI_At(addr_of_mut!(ui().uiInfo.mapList), ui().cv.ui_currentMap.integer, &mut noneMap)).mapLoadName,
-            (*UI_At(addr_of_mut!(ui().uiInfo.gameTypes), ui().cv.ui_gameType.integer, &mut noneGt)).gtEnum,
+            (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_gameType.integer, &mut noneGt)).gtEnum,
         );
         if resetMap != 0 && oldCount != UI_MapCountByGameType(qtrue) {
             trap_Cvar_Set(c"ui_currentMap", c"0");
@@ -3023,8 +3034,8 @@ unsafe fn UI_NetGameType_HandleKey(_flags: c_int, _special: *mut f32, key: c_int
         }
 
         if ui().cv.ui_netGameType.integer < 0 {
-            ui().cv.ui_netGameType.integer = ui().uiInfo.numGameTypes - 1;
-        } else if ui().cv.ui_netGameType.integer >= ui().uiInfo.numGameTypes {
+            ui().cv.ui_netGameType.integer = (ui().uiInfo.gameTypes.len() as c_int) - 1;
+        } else if ui().cv.ui_netGameType.integer >= (ui().uiInfo.gameTypes.len() as c_int) {
             ui().cv.ui_netGameType.integer = 0;
         }
 
@@ -3033,7 +3044,7 @@ unsafe fn UI_NetGameType_HandleKey(_flags: c_int, _special: *mut f32, key: c_int
             c"ui_actualnetGameType",
             cstr_ptr(va!(
                 c"%d".as_ptr(),
-                (*UI_At(addr_of_mut!(ui().uiInfo.gameTypes), ui().cv.ui_netGameType.integer, &mut noneGt)).gtEnum
+                (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_netGameType.integer, &mut noneGt)).gtEnum
             )),
         );
         trap_Cvar_Set(c"ui_currentNetMap", c"0");
@@ -3053,8 +3064,8 @@ unsafe fn UI_JoinGameType_HandleKey(_flags: c_int, _special: *mut f32, key: c_in
         }
 
         if ui().cv.ui_joinGameType.integer < 0 {
-            ui().cv.ui_joinGameType.integer = ui().uiInfo.numJoinGameTypes - 1;
-        } else if ui().cv.ui_joinGameType.integer >= ui().uiInfo.numJoinGameTypes {
+            ui().cv.ui_joinGameType.integer = (ui().uiInfo.joinGameTypes.len() as c_int) - 1;
+        } else if ui().cv.ui_joinGameType.integer >= (ui().uiInfo.joinGameTypes.len() as c_int) {
             ui().cv.ui_joinGameType.integer = 0;
         }
 
@@ -3103,15 +3114,15 @@ unsafe fn UI_TeamName_HandleKey(_flags: c_int, _special: *mut f32, key: c_int, b
             i += 1;
         }
 
-        if i >= ui().uiInfo.teamCount {
+        if i >= (ui().uiInfo.teamList.len() as c_int) {
             i = 0;
         } else if i < 0 {
-            i = ui().uiInfo.teamCount - 1;
+            i = (ui().uiInfo.teamList.len() as c_int) - 1;
         }
 
         trap_Cvar_Set(
             cstr_ptr(if blue != 0 { c"ui_blueTeam".as_ptr() } else { c"ui_redTeam".as_ptr() }),
-            cstr_ptr((*UI_At(addr_of_mut!(ui().uiInfo.teamList), i, &mut none)).teamName),
+            cstr_ptr((*UI_At(ui().uiInfo.teamList.as_mut_slice(), i, &mut none)).teamName),
         );
 
         return qtrue;
@@ -3465,18 +3476,18 @@ unsafe fn UI_LoadMods() {
     let mut i: c_int;
     let mut dirlen: c_int;
 
-    ui().uiInfo.modCount = 0;
+    ui().uiInfo.modList.clear();
     numdirs = trap_FS_GetFileList(c"$modlist", c"", &mut dirlist);
     dirptr = dirlist.as_mut_ptr();
     i = 0;
     while i < numdirs {
         dirlen = strlen(dirptr) as c_int + 1;
         descptr = dirptr.offset(dirlen as isize);
-        ui().uiInfo.modList[ui().uiInfo.modCount as usize].modName = String_Alloc(dirptr);
-        ui().uiInfo.modList[ui().uiInfo.modCount as usize].modDescr = String_Alloc(descptr);
+        let modName = String_Alloc(dirptr);
+        let modDescr = String_Alloc(descptr);
+        ui().uiInfo.modList.push(modInfo_t { modName, modDescr });
         dirptr = dirptr.offset(dirlen as isize + strlen(descptr) as isize + 1);
-        ui().uiInfo.modCount += 1;
-        if ui().uiInfo.modCount >= MAX_MODS {
+        if ui().uiInfo.modList.len() >= MAX_MODS as usize {
             break;
         }
         i += 1;
@@ -3520,15 +3531,16 @@ unsafe fn UI_LoadMovies() {
     let mut i: c_int;
     let mut len: c_int;
 
-    ui().uiInfo.movieCount = trap_FS_GetFileList(c"video", c"roq", &mut movielist[..4096]);
+    let mut count = trap_FS_GetFileList(c"video", c"roq", &mut movielist[..4096]);
+    ui().uiInfo.movieList.clear();
 
-    if ui().uiInfo.movieCount != 0 {
-        if ui().uiInfo.movieCount > MAX_MOVIES {
-            ui().uiInfo.movieCount = MAX_MOVIES;
+    if count != 0 {
+        if count > MAX_MOVIES {
+            count = MAX_MOVIES;
         }
         moviename = movielist.as_mut_ptr();
         i = 0;
-        while i < ui().uiInfo.movieCount {
+        while i < count {
             len = strlen(moviename) as c_int;
             // (a name shorter than 4: the C compares from before the name,
             // see the module doc)
@@ -3536,7 +3548,7 @@ unsafe fn UI_LoadMovies() {
                 *moviename.offset(len as isize - 4) = 0;
             }
             Q_strupr(moviename);
-            ui().uiInfo.movieList[i as usize] = String_Alloc(moviename);
+            ui().uiInfo.movieList.push(String_Alloc(moviename));
             moviename = moviename.offset(len as isize + 1);
             i += 1;
         }
@@ -3562,7 +3574,8 @@ unsafe fn UI_LoadDemos() {
         c_ftoi(trap_Cvar_VariableValue(c"protocol")),
     );
 
-    ui().uiInfo.demoCount = trap_FS_GetFileList(c"demos", cstr(&demoExt), &mut demolist[..4096]);
+    let mut count = trap_FS_GetFileList(c"demos", cstr(&demoExt), &mut demolist[..4096]);
+    ui().uiInfo.demoList.clear();
 
     com_sprintf!(
         demoExt.as_mut_ptr(),
@@ -3571,13 +3584,13 @@ unsafe fn UI_LoadDemos() {
         c_ftoi(trap_Cvar_VariableValue(c"protocol")),
     );
 
-    if ui().uiInfo.demoCount != 0 {
-        if ui().uiInfo.demoCount > MAX_DEMOS {
-            ui().uiInfo.demoCount = MAX_DEMOS;
+    if count != 0 {
+        if count > MAX_DEMOS {
+            count = MAX_DEMOS;
         }
         demoname = demolist.as_mut_ptr();
         i = 0;
-        while i < ui().uiInfo.demoCount {
+        while i < count {
             len = strlen(demoname) as c_int;
             let extLen: usize = strlen(demoExt.as_ptr());
             // (a name shorter than the extension: the C compares from before
@@ -3586,7 +3599,7 @@ unsafe fn UI_LoadDemos() {
                 *demoname.add(len as usize - strlen(demoExt.as_ptr())) = 0;
             }
             Q_strupr(demoname);
-            ui().uiInfo.demoList[i as usize] = String_Alloc(demoname);
+            ui().uiInfo.demoList.push(String_Alloc(demoname));
             demoname = demoname.offset(len as isize + 1);
             i += 1;
         }
@@ -3631,7 +3644,7 @@ unsafe fn UI_StartSkirmish(next: qboolean) {
         }
     }
 
-    g = (*UI_At(addr_of_mut!(ui().uiInfo.gameTypes), ui().cv.ui_gameType.integer, &mut noneGt)).gtEnum;
+    g = (*UI_At(ui().uiInfo.gameTypes.as_mut_slice(), ui().cv.ui_gameType.integer, &mut noneGt)).gtEnum;
     trap_Cvar_SetValue(c"g_gametype", g as f32);
     trap_Cmd_ExecuteText(
         EXEC_APPEND as c_int,
@@ -3713,7 +3726,7 @@ unsafe fn UI_StartSkirmish(next: qboolean) {
         i = 0;
         while i < (*map).teamMembers {
             let member: *const c_char =
-                *UI_At(addr_of_mut!(ui().uiInfo.teamList[k as usize].teamMembers), i, &mut noneMember);
+                *UI_At(addr_of_mut!(ixv!(ui().uiInfo.teamList, k).teamMembers), i, &mut noneMember);
             com_sprintf!(
                 buff.as_mut_ptr(),
                 buff.len() as c_int,
@@ -3732,7 +3745,7 @@ unsafe fn UI_StartSkirmish(next: qboolean) {
         i = 0;
         while i < (*map).teamMembers.wrapping_sub(1) {
             let member: *const c_char =
-                *UI_At(addr_of_mut!(ui().uiInfo.teamList[k as usize].teamMembers), i, &mut noneMember);
+                *UI_At(addr_of_mut!(ixv!(ui().uiInfo.teamList, k).teamMembers), i, &mut noneMember);
             com_sprintf!(
                 buff.as_mut_ptr(),
                 buff.len() as c_int,
@@ -3906,7 +3919,7 @@ unsafe extern "C-unwind" fn UI_RunMenuScript(args: *mut *mut c_char) {
             trap_Cvar_SetValue(c"dedicated", Com_Clamp(0.0, 2.0, ui().cv.ui_dedicated.integer as f32));
             trap_Cvar_SetValue(
                 c"g_gametype",
-                Com_Clamp(0.0, 8.0, ixb!(ui().uiInfo.gameTypes, ui().cv.ui_netGameType.integer).gtEnum as f32),
+                Com_Clamp(0.0, 8.0, ixv!(ui().uiInfo.gameTypes, ui().cv.ui_netGameType.integer).gtEnum as f32),
             );
             trap_Cvar_Set(c"g_redTeam", cstr_ptr(UI_Cvar_VariableString(c!("ui_teamName"))));
             trap_Cvar_Set(c"g_blueTeam", cstr_ptr(UI_Cvar_VariableString(c!("ui_opponentName"))));
@@ -4050,7 +4063,7 @@ unsafe extern "C-unwind" fn UI_RunMenuScript(args: *mut *mut c_char) {
             UI_ParseGameInfo(c!("gameinfo.txt"));
             UI_LoadBestScores(
                 ixb!(ui().uiInfo.mapList, ui().cv.ui_currentMap.integer).mapLoadName,
-                ixb!(ui().uiInfo.gameTypes, ui().cv.ui_gameType.integer).gtEnum,
+                ixv!(ui().uiInfo.gameTypes, ui().cv.ui_gameType.integer).gtEnum,
             );
         } else if Q_stricmp(name, c!("resetScores")) == 0 {
             UI_ClearScores();
@@ -4067,7 +4080,7 @@ unsafe extern "C-unwind" fn UI_RunMenuScript(args: *mut *mut c_char) {
                     cstr_ptr(va!(
                         c!("demo %s_%i\n"),
                         ixb!(ui().uiInfo.mapList, ui().cv.ui_currentMap.integer).mapLoadName,
-                        ixb!(ui().uiInfo.gameTypes, ui().cv.ui_gameType.integer).gtEnum,
+                        ixv!(ui().uiInfo.gameTypes, ui().cv.ui_gameType.integer).gtEnum,
                     )),
                 );
             }
@@ -4083,15 +4096,15 @@ unsafe extern "C-unwind" fn UI_RunMenuScript(args: *mut *mut c_char) {
             }
             trap_Cmd_ExecuteText(
                 EXEC_APPEND as c_int,
-                cstr_ptr(va!(c!("cinematic %s.roq 2\n"), ixb!(ui().uiInfo.movieList, ui().uiInfo.movieIndex))),
+                cstr_ptr(va!(c!("cinematic %s.roq 2\n"), ixv!(ui().uiInfo.movieList, ui().uiInfo.movieIndex))),
             );
         } else if Q_stricmp(name, c!("RunMod")) == 0 {
-            trap_Cvar_Set(c"fs_game", cstr_ptr(ixb!(ui().uiInfo.modList, ui().uiInfo.modIndex).modName));
+            trap_Cvar_Set(c"fs_game", cstr_ptr(ixv!(ui().uiInfo.modList, ui().uiInfo.modIndex).modName));
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"vid_restart;");
         } else if Q_stricmp(name, c!("RunDemo")) == 0 {
             trap_Cmd_ExecuteText(
                 EXEC_APPEND as c_int,
-                cstr_ptr(va!(c!("demo %s\n"), ixb!(ui().uiInfo.demoList, ui().uiInfo.demoIndex))),
+                cstr_ptr(va!(c!("demo %s\n"), ixv!(ui().uiInfo.demoList, ui().uiInfo.demoIndex))),
             );
         } else if Q_stricmp(name, c!("Quake3")) == 0 {
             trap_Cvar_Set(c"fs_game", c"");
@@ -4218,12 +4231,12 @@ unsafe extern "C-unwind" fn UI_RunMenuScript(args: *mut *mut c_char) {
                 );
             }
         } else if Q_stricmp(name, c!("voteGame")) == 0 {
-            if ui().cv.ui_netGameType.integer >= 0 && ui().cv.ui_netGameType.integer < ui().uiInfo.numGameTypes {
+            if ui().cv.ui_netGameType.integer >= 0 && ui().cv.ui_netGameType.integer < (ui().uiInfo.gameTypes.len() as c_int) {
                 trap_Cmd_ExecuteText(
                     EXEC_APPEND as c_int,
                     cstr_ptr(va!(
                         c!("callvote g_gametype %i\n"),
-                        ixb!(ui().uiInfo.gameTypes, ui().cv.ui_netGameType.integer).gtEnum
+                        ixv!(ui().uiInfo.gameTypes, ui().cv.ui_netGameType.integer).gtEnum
                     )),
                 );
             }
@@ -4431,9 +4444,9 @@ unsafe fn UI_MapCountByGameType(singlePlayer: qboolean) -> c_int {
     let mut game: c_int;
     c = 0;
     game = if singlePlayer != 0 {
-        ixb!(ui().uiInfo.gameTypes, ui().cv.ui_gameType.integer).gtEnum
+        ixv!(ui().uiInfo.gameTypes, ui().cv.ui_gameType.integer).gtEnum
     } else {
-        ixb!(ui().uiInfo.gameTypes, ui().cv.ui_netGameType.integer).gtEnum
+        ixv!(ui().uiInfo.gameTypes, ui().cv.ui_netGameType.integer).gtEnum
     };
     if game == GT_SINGLE_PLAYER {
         game += 1;
@@ -4500,8 +4513,8 @@ unsafe fn UI_HeadCountByTeam() -> c_int {
         while i < ui().uiInfo.characterCount {
             ixb!(ui().uiInfo.characterList, i).reference = 0;
             j = 0;
-            while j < ui().uiInfo.teamCount {
-                if UI_hasSkinForBase(ixb!(ui().uiInfo.characterList, i).base, ixb!(ui().uiInfo.teamList, j).teamName)
+            while j < (ui().uiInfo.teamList.len() as c_int) {
+                if UI_hasSkinForBase(ixb!(ui().uiInfo.characterList, i).base, ixv!(ui().uiInfo.teamList, j).teamName)
                     != 0
                 {
                     ixb!(ui().uiInfo.characterList, i).reference |= 1i32.wrapping_shl(j as u32);
@@ -4521,7 +4534,7 @@ unsafe fn UI_HeadCountByTeam() -> c_int {
         ixb!(ui().uiInfo.characterList, i).active = qfalse;
         j = 0;
         while j < TEAM_MEMBERS {
-            if !ixb!(ui().uiInfo.teamList, tIndex).teamMembers[j as usize].is_null() {
+            if !ixv!(ui().uiInfo.teamList, tIndex).teamMembers[j as usize].is_null() {
                 if ixb!(ui().uiInfo.characterList, i).reference & 1i32.wrapping_shl(tIndex as u32) != 0 {
                     // && Q_stricmp(uiInfo.teamList[tIndex].teamMembers[j], uiInfo.characterList[i].name)==0) {
                     ixb!(ui().uiInfo.characterList, i).active = qtrue;
@@ -4538,18 +4551,18 @@ unsafe fn UI_HeadCountByTeam() -> c_int {
     j = 0;
     while j < TEAM_MEMBERS {
         k = 0;
-        while k < ui().uiInfo.aliasCount {
-            if !ixb!(ui().uiInfo.aliasList, k).name.is_null() {
+        while k < (ui().uiInfo.aliasList.len() as c_int) {
+            if !ixv!(ui().uiInfo.aliasList, k).name.is_null() {
                 if Q_stricmp(
-                    ixb!(ui().uiInfo.teamList, tIndex).teamMembers[j as usize],
-                    ixb!(ui().uiInfo.aliasList, k).name,
+                    ixv!(ui().uiInfo.teamList, tIndex).teamMembers[j as usize],
+                    ixv!(ui().uiInfo.aliasList, k).name,
                 ) == 0
                 {
                     i = 0;
                     while i < ui().uiInfo.characterCount {
                         if ixb!(ui().uiInfo.characterList, i).headImage != -1
                             && ixb!(ui().uiInfo.characterList, i).reference & 1i32.wrapping_shl(tIndex as u32) != 0
-                            && Q_stricmp(ixb!(ui().uiInfo.aliasList, k).ai, ixb!(ui().uiInfo.characterList, i).name)
+                            && Q_stricmp(ixv!(ui().uiInfo.aliasList, k).ai, ixb!(ui().uiInfo.characterList, i).name)
                                 == 0
                         {
                             if ixb!(ui().uiInfo.characterList, i).active == qfalse {
@@ -4764,9 +4777,9 @@ unsafe fn UI_BuildServerDisplayList(mut force: qboolean) {
                 }
             }
 
-            if ixb!(ui().uiInfo.joinGameTypes, ui().cv.ui_joinGameType.integer).gtEnum != -1 {
+            if ixv!(ui().uiInfo.joinGameTypes, ui().cv.ui_joinGameType.integer).gtEnum != -1 {
                 game = atoi(Info_ValueForKey(info.as_ptr(), c!("gametype")));
-                if game != ixb!(ui().uiInfo.joinGameTypes, ui().cv.ui_joinGameType.integer).gtEnum {
+                if game != ixv!(ui().uiInfo.joinGameTypes, ui().cv.ui_joinGameType.integer).gtEnum {
                     trap_LAN_MarkServerVisible(ui().cv.ui_netSource.integer, i, false);
                     i += 1;
                     continue;
@@ -5245,7 +5258,7 @@ unsafe extern "C-unwind" fn UI_FeederCount(feederID: f32) -> c_int {
     } else if feederID == FEEDER_Q3HEADS as f32 {
         return ui().uiInfo.q3HeadCount;
     } else if feederID == FEEDER_CINEMATICS as f32 {
-        return ui().uiInfo.movieCount;
+        return ui().uiInfo.movieList.len() as c_int;
     } else if feederID == FEEDER_MAPS as f32 || feederID == FEEDER_ALLMAPS as f32 {
         return UI_MapCountByGameType(if feederID == FEEDER_MAPS as f32 { qtrue } else { qfalse });
     } else if feederID == FEEDER_SERVERS as f32 {
@@ -5267,9 +5280,9 @@ unsafe extern "C-unwind" fn UI_FeederCount(feederID: f32) -> c_int {
         }
         return ui().uiInfo.myTeamCount;
     } else if feederID == FEEDER_MODS as f32 {
-        return ui().uiInfo.modCount;
+        return ui().uiInfo.modList.len() as c_int;
     } else if feederID == FEEDER_DEMOS as f32 {
-        return ui().uiInfo.demoCount;
+        return ui().uiInfo.demoList.len() as c_int;
     }
     0
 }
@@ -5463,7 +5476,7 @@ unsafe extern "C-unwind" fn UI_FeederItemText(
             return ui().uiInfo.teamNames[index as usize].as_ptr();
         }
     } else if feederID == FEEDER_MODS as f32 {
-        if index >= 0 && index < ui().uiInfo.modCount {
+        if index >= 0 && index < (ui().uiInfo.modList.len() as c_int) {
             if !ui().uiInfo.modList[index as usize].modDescr.is_null()
                 && *ui().uiInfo.modList[index as usize].modDescr != 0
             {
@@ -5473,11 +5486,11 @@ unsafe extern "C-unwind" fn UI_FeederItemText(
             }
         }
     } else if feederID == FEEDER_CINEMATICS as f32 {
-        if index >= 0 && index < ui().uiInfo.movieCount {
+        if index >= 0 && index < (ui().uiInfo.movieList.len() as c_int) {
             return ui().uiInfo.movieList[index as usize];
         }
     } else if feederID == FEEDER_DEMOS as f32 {
-        if index >= 0 && index < ui().uiInfo.demoCount {
+        if index >= 0 && index < (ui().uiInfo.demoList.len() as c_int) {
             return ui().uiInfo.demoList[index as usize];
         }
     }
@@ -5561,7 +5574,7 @@ unsafe extern "C-unwind" fn UI_FeederSelection(feederID: f32, mut index: c_int) 
             );
             UI_LoadBestScores(
                 ixb!(ui().uiInfo.mapList, ui().cv.ui_currentMap.integer).mapLoadName,
-                ixb!(ui().uiInfo.gameTypes, ui().cv.ui_gameType.integer).gtEnum,
+                ixv!(ui().uiInfo.gameTypes, ui().cv.ui_gameType.integer).gtEnum,
             );
             trap_Cvar_Set(
                 c"ui_opponentModel",
@@ -5644,6 +5657,19 @@ fn UI_ParseSlot(count: c_int, max: c_int) -> c_int {
     }
 }
 
+/// Adds a parsed entry to a list, or once the list holds `max` replaces its
+/// last entry (the C's count stops at `max` and it writes the entry one
+/// past the array). False when it replaced.
+fn UI_ParseAdd<T>(list: &mut Vec<T>, max: c_int, e: T) -> bool {
+    if list.len() < max as usize {
+        list.push(e);
+        true
+    } else {
+        *list.last_mut().unwrap() = e;
+        false
+    }
+}
+
 unsafe fn Team_Parse(p: *mut *mut c_char) -> qboolean {
     let mut token: *mut c_char;
     let mut tempStr: *const c_char = null();
@@ -5667,34 +5693,29 @@ unsafe fn Team_Parse(p: *mut *mut c_char) -> qboolean {
         }
 
         if *token == b'{' as c_char {
-            let n = UI_ParseSlot(ui().uiInfo.teamCount, MAX_TEAMS) as usize;
+            let mut t: teamInfo = std::mem::zeroed();
             // seven tokens per line, team name and icon, and 5 team member names
-            if String_Parse(p, &mut ui().uiInfo.teamList[n].teamName) == 0 || String_Parse(p, &mut tempStr) == 0 {
+            if String_Parse(p, &mut t.teamName) == 0 || String_Parse(p, &mut tempStr) == 0 {
                 return qfalse;
             }
 
-            ui().uiInfo.teamList[n].imageName = tempStr;
-            ui().uiInfo.teamList[n].teamIcon = trap_R_RegisterShaderNoMip(cstr_ptr(ui().uiInfo.teamList[n].imageName));
-            ui().uiInfo.teamList[n].teamIcon_Metal =
-                trap_R_RegisterShaderNoMip(cstr_ptr(va!(c!("%s_metal"), ui().uiInfo.teamList[n].imageName)));
-            ui().uiInfo.teamList[n].teamIcon_Name =
-                trap_R_RegisterShaderNoMip(cstr_ptr(va!(c!("%s_name"), ui().uiInfo.teamList[n].imageName)));
+            t.imageName = tempStr;
+            t.teamIcon = trap_R_RegisterShaderNoMip(cstr_ptr(t.imageName));
+            t.teamIcon_Metal = trap_R_RegisterShaderNoMip(cstr_ptr(va!(c!("%s_metal"), t.imageName)));
+            t.teamIcon_Name = trap_R_RegisterShaderNoMip(cstr_ptr(va!(c!("%s_name"), t.imageName)));
 
-            ui().uiInfo.teamList[n].cinematic = -1;
+            t.cinematic = -1;
 
             i = 0;
             while i < TEAM_MEMBERS {
-                ui().uiInfo.teamList[n].teamMembers[i as usize] = null();
-                if String_Parse(p, &mut ui().uiInfo.teamList[n].teamMembers[i as usize]) == 0 {
+                if String_Parse(p, &mut t.teamMembers[i as usize]) == 0 {
                     return qfalse;
                 }
                 i += 1;
             }
 
-            com_printf!(c!("Loaded team %s with team icon %s.\n"), ui().uiInfo.teamList[n].teamName, tempStr);
-            if ui().uiInfo.teamCount < MAX_TEAMS {
-                ui().uiInfo.teamCount += 1;
-            } else {
+            com_printf!(c!("Loaded team %s with team icon %s.\n"), t.teamName, tempStr);
+            if !UI_ParseAdd(&mut ui().uiInfo.teamList, MAX_TEAMS, t) {
                 com_printf!(c!("Too many teams, last team replaced!\n"));
             }
             token = COM_ParseExt(p, qtrue);
@@ -5785,23 +5806,15 @@ unsafe fn Alias_Parse(p: *mut *mut c_char) -> qboolean {
         }
 
         if *token == b'{' as c_char {
-            let n = UI_ParseSlot(ui().uiInfo.aliasCount, MAX_ALIASES) as usize;
+            let mut a: aliasInfo = std::mem::zeroed();
             // three tokens per line, character name, bot alias, and preferred action a - all purpose, d - defense, o - offense
-            if String_Parse(p, &mut ui().uiInfo.aliasList[n].name) == 0
-                || String_Parse(p, &mut ui().uiInfo.aliasList[n].ai) == 0
-                || String_Parse(p, &mut ui().uiInfo.aliasList[n].action) == 0
+            if String_Parse(p, &mut a.name) == 0 || String_Parse(p, &mut a.ai) == 0 || String_Parse(p, &mut a.action) == 0
             {
                 return qfalse;
             }
 
-            com_printf!(
-                c!("Loaded character alias %s using character ai %s.\n"),
-                ui().uiInfo.aliasList[n].name,
-                ui().uiInfo.aliasList[n].ai,
-            );
-            if ui().uiInfo.aliasCount < MAX_ALIASES {
-                ui().uiInfo.aliasCount += 1;
-            } else {
+            com_printf!(c!("Loaded character alias %s using character ai %s.\n"), a.name, a.ai);
+            if !UI_ParseAdd(&mut ui().uiInfo.aliasList, MAX_ALIASES, a) {
                 com_printf!(c!("Too many aliases, last alias replaced!\n"));
             }
 
@@ -5869,9 +5882,9 @@ unsafe fn GameType_Parse(p: *mut *mut c_char, join: qboolean) -> qboolean {
     }
 
     if join != 0 {
-        ui().uiInfo.numJoinGameTypes = 0;
+        ui().uiInfo.joinGameTypes.clear();
     } else {
-        ui().uiInfo.numGameTypes = 0;
+        ui().uiInfo.gameTypes.clear();
     }
 
     loop {
@@ -5887,32 +5900,17 @@ unsafe fn GameType_Parse(p: *mut *mut c_char, join: qboolean) -> qboolean {
 
         if *token == b'{' as c_char {
             // two tokens per line, character name and sex
-            if join != 0 {
-                let n = UI_ParseSlot(ui().uiInfo.numJoinGameTypes, MAX_GAMETYPES) as usize;
-                if String_Parse(p, &mut ui().uiInfo.joinGameTypes[n].gameType) == 0
-                    || Int_Parse(p, &mut ui().uiInfo.joinGameTypes[n].gtEnum) == 0
-                {
-                    return qfalse;
-                }
-            } else {
-                let n = UI_ParseSlot(ui().uiInfo.numGameTypes, MAX_GAMETYPES) as usize;
-                if String_Parse(p, &mut ui().uiInfo.gameTypes[n].gameType) == 0
-                    || Int_Parse(p, &mut ui().uiInfo.gameTypes[n].gtEnum) == 0
-                {
-                    return qfalse;
-                }
+            let mut g: gameTypeInfo = std::mem::zeroed();
+            if String_Parse(p, &mut g.gameType) == 0 || Int_Parse(p, &mut g.gtEnum) == 0 {
+                return qfalse;
             }
 
             if join != 0 {
-                if ui().uiInfo.numJoinGameTypes < MAX_GAMETYPES {
-                    ui().uiInfo.numJoinGameTypes += 1;
-                } else {
+                if !UI_ParseAdd(&mut ui().uiInfo.joinGameTypes, MAX_GAMETYPES, g) {
                     com_printf!(c!("Too many net game types, last one replace!\n"));
                 }
             } else {
-                if ui().uiInfo.numGameTypes < MAX_GAMETYPES {
-                    ui().uiInfo.numGameTypes += 1;
-                } else {
+                if !UI_ParseAdd(&mut ui().uiInfo.gameTypes, MAX_GAMETYPES, g) {
                     com_printf!(c!("Too many game types, last one replace!\n"));
                 }
             }
@@ -6077,7 +6075,7 @@ unsafe extern "C-unwind" fn UI_StopCinematic(mut handle: c_int) {
             }
         } else if handle == UI_CLANCINEMATIC {
             let i: c_int = UI_TeamIndexFromName(UI_Cvar_VariableString(c!("ui_teamName")));
-            if i >= 0 && i < ui().uiInfo.teamCount {
+            if i >= 0 && i < (ui().uiInfo.teamList.len() as c_int) {
                 if ui().uiInfo.teamList[i as usize].cinematic >= 0 {
                     trap_CIN_StopCinematic(ui().uiInfo.teamList[i as usize].cinematic);
                     ui().uiInfo.teamList[i as usize].cinematic = -1;
@@ -6300,9 +6298,9 @@ pub unsafe extern "C-unwind" fn _UI_Init(inGameLoad: qboolean) {
 
     start = trap_Milliseconds();
 
-    ui().uiInfo.teamCount = 0;
+    ui().uiInfo.teamList.clear();
     ui().uiInfo.characterCount = 0;
-    ui().uiInfo.aliasCount = 0;
+    ui().uiInfo.aliasList.clear();
 
     // (#ifdef PRE_RELEASE_TADEMO: demoteaminfo.txt, demogameinfo.txt)
     UI_ParseTeamInfo(c!("teaminfo.txt"));
@@ -6323,7 +6321,7 @@ pub unsafe extern "C-unwind" fn _UI_Init(inGameLoad: qboolean) {
     trap_LAN_LoadCachedServers();
     UI_LoadBestScores(
         ixb!(ui().uiInfo.mapList, ui().cv.ui_currentMap.integer).mapLoadName,
-        ixb!(ui().uiInfo.gameTypes, ui().cv.ui_gameType.integer).gtEnum,
+        ixv!(ui().uiInfo.gameTypes, ui().cv.ui_gameType.integer).gtEnum,
     );
 
     UI_BuildQ3Model_List();
