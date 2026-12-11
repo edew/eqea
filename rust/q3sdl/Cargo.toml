@@ -1,7 +1,7 @@
 [package]
 name = "q3sdl"
 version = "0.1.0"
-description = "Quake III Arena's SDL3 window, input and sound (code/sdl) and the qgl function table (code/unix/linux_qgl.c), ported from C"
+description = "Quake III Arena's SDL3 window, input and sound (code/sdl) and the choice of renderer backend (code/unix/linux_qgl.c), ported from C"
 edition.workspace = true
 license.workspace = true
 publish = false

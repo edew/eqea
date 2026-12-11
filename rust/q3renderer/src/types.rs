@@ -3,8 +3,8 @@
 //! Those id's headers share with the rest of the engine (q_shared.h,
 //! qfiles.h, tr_types.h, tr_public.h, surfaceflags.h) come from
 //! q3types, the one copy of every type that crosses a crate boundary. What is defined
-//! here is the renderer's own: tr_local.h's types and constants, qgl.h's GL
-//! names, and the types some renderer .c files define for themselves.
+//! here is the renderer's own: tr_local.h's types and constants, the GL
+//! names its state is still written in, and the types some renderer .c files define for themselves.
 //! Enums are plain constants. Written by bindgen once, maintained by hand
 //! since.
 #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code)]
@@ -32,25 +32,10 @@ pub use q3types::{
     SURF_POINTLIGHT, SURF_SKY, SURF_SLICK, TC_NONE, TC_S3TC,
 };
 
-pub const GL_FALSE: u32 = 0;
-pub const GL_TRUE: u32 = 1;
-pub const GL_UNSIGNED_BYTE: u32 = 5121;
-pub const GL_FLOAT: u32 = 5126;
-pub const GL_LINES: u32 = 1;
 pub const GL_TRIANGLES: u32 = 4;
-pub const GL_TRIANGLE_STRIP: u32 = 5;
-pub const GL_QUADS: u32 = 7;
-pub const GL_POLYGON: u32 = 9;
-pub const GL_VERTEX_ARRAY: u32 = 32884;
-pub const GL_COLOR_ARRAY: u32 = 32886;
-pub const GL_TEXTURE_COORD_ARRAY: u32 = 32888;
-pub const GL_MODELVIEW: u32 = 5888;
-pub const GL_PROJECTION: u32 = 5889;
 pub const GL_LINE: u32 = 6913;
-pub const GL_FILL: u32 = 6914;
 pub const GL_FRONT: u32 = 1028;
 pub const GL_BACK: u32 = 1029;
-pub const GL_CULL_FACE: u32 = 2884;
 pub const GL_POLYGON_OFFSET_FILL: u32 = 32823;
 pub const GL_LESS: u32 = 513;
 pub const GL_EQUAL: u32 = 514;
@@ -59,14 +44,9 @@ pub const GL_GREATER: u32 = 516;
 pub const GL_NOTEQUAL: u32 = 517;
 pub const GL_GEQUAL: u32 = 518;
 pub const GL_ALWAYS: u32 = 519;
-pub const GL_DEPTH_TEST: u32 = 2929;
-pub const GL_DEPTH_COMPONENT: u32 = 6402;
 pub const GL_FRONT_AND_BACK: u32 = 1032;
-pub const GL_SMOOTH: u32 = 7425;
 pub const GL_CLIP_PLANE0: u32 = 12288;
 pub const GL_ADD: u32 = 260;
-pub const GL_ALPHA_TEST: u32 = 3008;
-pub const GL_BLEND: u32 = 3042;
 pub const GL_ZERO: u32 = 0;
 pub const GL_ONE: u32 = 1;
 pub const GL_SRC_COLOR: u32 = 768;
@@ -79,7 +59,6 @@ pub const GL_DST_COLOR: u32 = 774;
 pub const GL_ONE_MINUS_DST_COLOR: u32 = 775;
 pub const GL_SRC_ALPHA_SATURATE: u32 = 776;
 pub const GL_LINEAR: u32 = 9729;
-pub const GL_STENCIL_TEST: u32 = 2960;
 pub const GL_STENCIL_INDEX: u32 = 6401;
 pub const GL_KEEP: u32 = 7680;
 pub const GL_REPLACE: u32 = 7681;
@@ -91,14 +70,10 @@ pub const GL_RGB: u32 = 6407;
 pub const GL_RGBA: u32 = 6408;
 pub const GL_MAX_TEXTURE_SIZE: u32 = 3379;
 pub const GL_SCISSOR_TEST: u32 = 3089;
-pub const GL_TEXTURE_ENV: u32 = 8960;
-pub const GL_TEXTURE_ENV_MODE: u32 = 8704;
 pub const GL_TEXTURE_2D: u32 = 3553;
 pub const GL_TEXTURE_WRAP_S: u32 = 10242;
-pub const GL_TEXTURE_WRAP_T: u32 = 10243;
 pub const GL_TEXTURE_MAG_FILTER: u32 = 10240;
 pub const GL_TEXTURE_MIN_FILTER: u32 = 10241;
-pub const GL_TEXTURE_BORDER_COLOR: u32 = 4100;
 pub const GL_NEAREST_MIPMAP_NEAREST: u32 = 9984;
 pub const GL_NEAREST_MIPMAP_LINEAR: u32 = 9986;
 pub const GL_LINEAR_MIPMAP_NEAREST: u32 = 9985;
@@ -111,13 +86,6 @@ pub const GL_CLAMP: u32 = 10496;
 pub const GL_RENDERER: u32 = 7937;
 pub const GL_VERSION: u32 = 7938;
 pub const GL_EXTENSIONS: u32 = 7939;
-pub const GL_NO_ERROR: u32 = 0;
-pub const GL_INVALID_ENUM: u32 = 1280;
-pub const GL_INVALID_VALUE: u32 = 1281;
-pub const GL_INVALID_OPERATION: u32 = 1282;
-pub const GL_STACK_OVERFLOW: u32 = 1283;
-pub const GL_STACK_UNDERFLOW: u32 = 1284;
-pub const GL_OUT_OF_MEMORY: u32 = 1285;
 pub const GL_DEPTH_BUFFER_BIT: u32 = 256;
 pub const GL_STENCIL_BUFFER_BIT: u32 = 1024;
 pub const GL_COLOR_BUFFER_BIT: u32 = 16384;
@@ -125,10 +93,7 @@ pub const GL_RGB5: u32 = 32848;
 pub const GL_RGB8: u32 = 32849;
 pub const GL_RGBA4: u32 = 32854;
 pub const GL_RGBA8: u32 = 32856;
-pub const GL_TEXTURE0_ARB: u32 = 33984;
-pub const GL_TEXTURE1_ARB: u32 = 33985;
 pub const GL_MAX_ACTIVE_TEXTURES_ARB: u32 = 34018;
-pub const GL_INDEX_TYPE: u32 = 5125;
 pub const MAX_SHADERS: i32 = 16384;
 pub const MAX_SHADER_STAGES: i32 = 8;
 pub const TR_MAX_TEXMODS: i32 = 4;
@@ -225,17 +190,9 @@ impl glstate_t {
 }
 
 pub type GLenum = ::std::ffi::c_uint;
-pub type GLboolean = ::std::ffi::c_uchar;
 pub type GLbitfield = ::std::ffi::c_uint;
-pub type GLvoid = ::std::ffi::c_void;
 pub type GLint = ::std::ffi::c_int;
-pub type GLubyte = ::std::ffi::c_uchar;
 pub type GLuint = ::std::ffi::c_uint;
-pub type GLsizei = ::std::ffi::c_int;
-pub type GLfloat = f32;
-pub type GLclampf = f32;
-pub type GLdouble = f64;
-pub type GLclampd = f64;
 pub type glIndex_t = ::std::ffi::c_uint;
 #[repr(C)]
 #[derive(Default, Copy, Clone)]

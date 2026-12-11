@@ -1,6 +1,6 @@
 //! What every renderer module shares, as tr_local.h gives it to every C
 //! file: the types (`types`), the names reached by symbol (`platform`:
-//! qgl(), GLimp_*), the q_shared.h macros and inline functions, and
+//! GLimp_*), the q_shared.h macros and inline functions, and
 //! shorthands for calling through `ri`. What a module
 //! calls in another module, q3shared or q3jpeg it imports by path.
 //!

@@ -1,7 +1,7 @@
 [package]
 name = "q3vk"
 version = "0.1.0"
-description = "Vulkan backend for the Quake III Arena renderer: the OpenGL 1.x subset the renderer uses, on Vulkan"
+description = "Vulkan backend for the Quake III Arena renderer: its draws, textures, clears and read-backs"
 edition.workspace = true
 license.workspace = true
 publish = false

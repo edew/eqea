@@ -11,9 +11,9 @@
 //! [`tr_main::Renderer`] in [`tr_main::R`]: the entry points (GetRefAPI's
 //! table and the commands) take it once and pass `&mut Renderer` down.
 //!
-//! The renderer draws through rust/q3vk's `Gl` trait (OpenGL 1.x on
-//! Vulkan; `platform::qgl()`). JPEGs are decoded and
-//! encoded by rust/q3jpeg.
+//! The renderer draws with rust/q3vk (Vulkan): the state the C kept in
+//! OpenGL is glState.gl, and each draw hands q3vk its vertices and that
+//! state (`draw`). JPEGs are decoded and encoded by rust/q3jpeg.
 //!
 //! Part of the GPL Quake III Arena source port: GNU General Public License,
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id
