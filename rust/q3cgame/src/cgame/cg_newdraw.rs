@@ -199,7 +199,7 @@ unsafe fn CG_DrawPlayerArmorIcon(mut cx: Cx, rect: *mut rectDef_t, draw2D: qbool
         origin[0] = 90.0;
         origin[1] = 0.0;
         origin[2] = -10.0;
-        angles[YAW] = (((cx.cg.time & 2047) * 360) as f64 / 2048.0) as f32;
+        angles[YAW] = ((cx.cg.time & 2047) * 360) as f32 / 2048.0;
 
         CG_Draw3DModel(
             cx,
@@ -270,7 +270,7 @@ unsafe fn CG_DrawPlayerAmmoIcon(mut cx: Cx, rect: *mut rectDef_t, draw2D: qboole
             origin[0] = 70.0;
             origin[1] = 0.0;
             origin[2] = 0.0;
-            angles[YAW] = (90.0 + 20.0 * (cx.cg.time as f64 / 1000.0).sin()) as f32;
+            angles[YAW] = 90.0 + 20.0 * sin(cx.cg.time as f32 / 1000.0);
             CG_Draw3DModel(
                 cx,
                 (*rect).x,
@@ -345,8 +345,8 @@ unsafe fn CG_DrawPlayerHead(mut cx: Cx, rect: *mut rectDef_t, _draw2D: qboolean)
 
         cx.cg.headStartYaw = 180.0 + cx.cg.damageX * 45.0;
 
-        cx.cg.headEndYaw = 180.0 + 20.0 * cos_qvm(crandom_qvm() * M_PI as f32);
-        cx.cg.headEndPitch = 5.0 * cos_qvm(crandom_qvm() * M_PI as f32);
+        cx.cg.headEndYaw = 180.0 + 20.0 * cos(crandom() * M_PI as f32);
+        cx.cg.headEndPitch = 5.0 * cos(crandom() * M_PI as f32);
 
         cx.cg.headStartTime = cx.cg.time;
         cx.cg.headEndTime = c_ftoi(cx.cg.time.wrapping_add(100) as f32 + random() * 2000.0);
@@ -358,8 +358,8 @@ unsafe fn CG_DrawPlayerHead(mut cx: Cx, rect: *mut rectDef_t, _draw2D: qboolean)
             cx.cg.headStartTime = cx.cg.headEndTime;
             cx.cg.headEndTime = c_ftoi(cx.cg.time.wrapping_add(100) as f32 + random() * 2000.0);
 
-            cx.cg.headEndYaw = 180.0 + 20.0 * cos_qvm(crandom_qvm() * M_PI as f32);
-            cx.cg.headEndPitch = 5.0 * cos_qvm(crandom_qvm() * M_PI as f32);
+            cx.cg.headEndYaw = 180.0 + 20.0 * cos(crandom() * M_PI as f32);
+            cx.cg.headEndPitch = 5.0 * cos(crandom() * M_PI as f32);
         }
 
         size = (*rect).w * 1.25;
@@ -604,7 +604,7 @@ unsafe fn CG_DrawPlayerItem(cx: Cx, rect: *mut rectDef_t, _scale: f32, _draw2D: 
             origin[0] = 90.0;
             origin[1] = 0.0;
             origin[2] = -10.0;
-            angles[YAW] = (((cx.cg.time & 2047) * 360) as f64 / 2048.0) as f32;
+            angles[YAW] = ((cx.cg.time & 2047) * 360) as f32 / 2048.0;
             CG_Draw3DModel(
                 cx,
                 (*rect).x,
@@ -662,13 +662,13 @@ unsafe fn CG_DrawSelectedPlayerHead(cx: Cx, rect: *mut rectDef_t, _draw2D: qbool
             // offset the origin y and z to center the head
             trap_R_ModelBounds(cm, &mut mins, &mut maxs);
 
-            origin[2] = (-0.5 * (mins[2] + maxs[2]) as f64) as f32;
-            origin[1] = (0.5 * (mins[1] + maxs[1]) as f64) as f32;
+            origin[2] = -0.5 * (mins[2] + maxs[2]);
+            origin[1] = 0.5 * (mins[1] + maxs[1]);
 
             // calculate distance so the head nearly fills the box
             // assume heads are taller than wide
-            let len = (0.7 * (maxs[2] - mins[2]) as f64) as f32;
-            origin[0] = (len as f64 / 0.268) as f32; // len / tan( fov/2 )
+            let len = 0.7 * (maxs[2] - mins[2]);
+            origin[0] = len / 0.268; // len / tan( fov/2 )
 
             // allow per-model tweaking
             VectorAdd(origin.as_ptr(), (*ci).headOffset.as_ptr(), origin.as_mut_ptr());
@@ -873,7 +873,7 @@ unsafe fn CG_DrawBlueFlagHead(cx: Cx, rect: *mut rectDef_t) {
         if (*ci).infoValid != 0 && (*ci).team == TEAM_RED && (*ci).powerups & (1 << PW_BLUEFLAG) != 0 {
             let mut angles: vec3_t = [0.0; 3];
             VectorClear(angles.as_mut_ptr());
-            angles[YAW] = (180.0 + 20.0 * (cx.cg.time as f64 / 650.0).sin()) as f32;
+            angles[YAW] = 180.0 + 20.0 * sin(cx.cg.time as f32 / 650.0);
             CG_DrawHead(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, 0, angles.as_mut_ptr());
             return;
         }
@@ -934,7 +934,7 @@ unsafe fn CG_DrawRedFlagHead(cx: Cx, rect: *mut rectDef_t) {
         if (*ci).infoValid != 0 && (*ci).team == TEAM_BLUE && (*ci).powerups & (1 << PW_REDFLAG) != 0 {
             let mut angles: vec3_t = [0.0; 3];
             VectorClear(angles.as_mut_ptr());
-            angles[YAW] = (180.0 + 20.0 * (cx.cg.time as f64 / 650.0).sin()) as f32;
+            angles[YAW] = 180.0 + 20.0 * sin(cx.cg.time as f32 / 650.0);
             CG_DrawHead(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, 0, angles.as_mut_ptr());
             return;
         }
@@ -984,7 +984,7 @@ unsafe fn CG_HarvesterSkulls(
             origin[0] = 90.0;
             origin[1] = 0.0;
             origin[2] = -10.0;
-            angles[YAW] = (((cx.cg.time & 2047) * 360) as f64 / 2048.0) as f32;
+            angles[YAW] = ((cx.cg.time & 2047) * 360) as f32 / 2048.0;
             if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_BLUE {
                 handle = cx.cgs.media.redCubeModel;
             } else {
@@ -1128,20 +1128,10 @@ unsafe fn CG_DrawAreaPowerUp(
                 trap_R_SetColor(Some(&modulate));
             }
 
-            CG_DrawPic(cx, r2.x, r2.y, (r2.w as f64 * 0.75) as f32, r2.h, trap_R_RegisterShader(cstr((*item).icon)));
+            CG_DrawPic(cx, r2.x, r2.y, r2.w * 0.75, r2.h, trap_R_RegisterShader(cstr((*item).icon)));
 
             com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), sortedTime[i as usize] / 1000);
-            CG_Text_Paint(
-                cx,
-                (r2.x as f64 + (r2.w as f64 * 0.75) + 3.0) as f32,
-                r2.y + r2.h,
-                scale,
-                color,
-                num.as_ptr(),
-                0.0,
-                0,
-                0,
-            );
+            CG_Text_Paint(cx, r2.x + r2.w * 0.75 + 3.0, r2.y + r2.h, scale, color, num.as_ptr(), 0.0, 0, 0);
             *inc += r2.w + special;
         }
     }

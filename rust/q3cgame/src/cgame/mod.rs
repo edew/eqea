@@ -28,8 +28,14 @@
 //!   shared with q3game.
 //! - Where a native build of the C draws differently from 1.32's
 //!   cgame.qvm, the module does what the QVM does: bg_lib.c's rand()
-//!   (bg_lib.rs), the y that q3lcc folded `SCREEN_HEIGHT * 0.30` to
-//!   (CENTERPRINT_Y), and the status bar head computed in float.
+//!   (bg_lib.rs), and float arithmetic throughout. q3lcc's double is a
+//!   float, so the QVM rounds every operation to float where the C's
+//!   double literals and math functions would widen it natively: the port
+//!   computes in f32; a constant expression the compiler folds (in long
+//!   double: `M_PI * 2 / 360`, `SCREEN_HEIGHT * 0.30`) is one constant,
+//!   computed in f64 and narrowed; and sin, cos, atan2, sqrt, floor, ceil
+//!   and acos are as the engine's traps compute them (q3shared's
+//!   q_math::qvm).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
@@ -125,10 +131,16 @@ pub use q_shared_h::{
     MAX_QPATH, MAX_TOKEN_CHARS, NUMVERTEXNORMALS,
 };
 
-// ---- bg_lib.c's rand()/srand(), as 1.32's cgame.qvm links them: these
-// names shadow libc's from the glob import above ----
+// ---- the QVM's arithmetic: bg_lib.c's rand()/srand(), atof(), tan() and acos(),
+// q_shared.h's macros and q_math.c as 1.32's cgame.qvm computes them, in
+// float. These names shadow libc's, q_shared_h's and q3shared's (the
+// engine's) from the glob imports above ----
 pub mod bg_lib;
-pub use bg_lib::{cos_qvm, crandom_qvm, rand, srand};
+pub use bg_lib::{acos, atof, crandom, rand, srand, tan};
+pub use q3shared::q_math::qvm::{
+    atan2, cos, sin, vectoangles, AngleDelta, AngleMod, AngleNormalize180, AngleNormalize360, AngleVectors,
+    AnglesToAxis, Q_crandom, RotateAroundDirection, RotatePointAroundVector,
+};
 
 // ---- bg_*.c: the ports in rust/q3bg ----
 // q3bg's, shared with q3game: what this module leaves unused is q3bg's to judge

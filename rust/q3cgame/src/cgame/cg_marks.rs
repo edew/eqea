@@ -120,7 +120,7 @@ pub unsafe extern "C-unwind" fn CG_ImpactMark(
     RotatePointAroundVector(axis[2].as_mut_ptr(), axis[0].as_ptr(), axis[1].as_ptr(), orientation);
     CrossProduct(axis[0].as_ptr(), axis[2].as_ptr(), axis[1].as_mut_ptr());
 
-    texCoordScale = (0.5 * 1.0 / radius as f64) as f32;
+    texCoordScale = 0.5 * 1.0 / radius;
 
     // create the full polygon
     for i in 0..3 {
@@ -162,8 +162,8 @@ pub unsafe extern "C-unwind" fn CG_ImpactMark(
             );
 
             VectorSubtract((*v).xyz.as_ptr(), origin, delta.as_mut_ptr());
-            (*v).st[0] = (0.5 + (DotProduct(delta.as_ptr(), axis[1].as_ptr()) * texCoordScale) as f64) as f32;
-            (*v).st[1] = (0.5 + (DotProduct(delta.as_ptr(), axis[2].as_ptr()) * texCoordScale) as f64) as f32;
+            (*v).st[0] = 0.5 + DotProduct(delta.as_ptr(), axis[1].as_ptr()) * texCoordScale;
+            (*v).st[1] = 0.5 + DotProduct(delta.as_ptr(), axis[2].as_ptr()) * texCoordScale;
             (*v).modulate = colors;
             v = v.add(1);
         }
@@ -228,7 +228,7 @@ pub unsafe extern "C-unwind" fn CG_AddMarks(mut cx: Cx) {
 
         // fade out the energy bursts
         if (*mp).markShader == cx.cgs.media.energyMarkShader {
-            fade = c_dtoi(450.0 - 450.0 * (cx.cg.time.wrapping_sub((*mp).time) as f64 / 3000.0));
+            fade = c_ftoi(450.0 - 450.0 * (cx.cg.time.wrapping_sub((*mp).time) as f32 / 3000.0));
             if fade < 255 {
                 if fade < 0 {
                     fade = 0;
@@ -406,12 +406,12 @@ pub unsafe extern "C-unwind" fn CG_AddParticleToScene(cx: Cx, p: *mut cparticle_
     height = (*p).height + ratio * ((*p).endheight - (*p).height);
 
     // if we are "inside" this sprite, don't draw
-    if (Distance(cx.cg.snap().ps.origin.as_ptr(), org) as f64) < width as f64 / 1.5 {
+    if Distance(cx.cg.snap().ps.origin.as_ptr(), org) < width / 1.5 {
         return;
     }
 
     i = (*p).shaderAnim;
-    j = c_dtoi(((ratio * shaderAnimCounts[(*p).shaderAnim as usize] as f32) as f64).floor());
+    j = c_ftoi((ratio * shaderAnimCounts[(*p).shaderAnim as usize] as f32).floor());
     // the C indexes before the array with a negative frame (see the module doc)
     if j < 0 {
         j = 0;
@@ -514,7 +514,7 @@ pub unsafe extern "C-unwind" fn CG_AddParticles(mut cx: Cx) {
         i = cx.particleList.older(n);
         let p = addr_of_mut!(cx.particles[n]);
 
-        time = ((cx.cg.time as f32 - (*p).time) as f64 * 0.001) as f32;
+        time = (cx.cg.time as f32 - (*p).time) * 0.001;
 
         alpha = (*p).alpha + time * (*p).alphavel;
         if alpha <= 0.0 {
@@ -597,7 +597,7 @@ pub unsafe extern "C-unwind" fn CG_ParticleExplosion(
         duration = duration.wrapping_mul(-1);
         (*p).roll = 0;
     } else {
-        (*p).roll = c_dtoi(crandom() * 179.0);
+        (*p).roll = c_ftoi(crandom() * 179.0);
     }
 
     (*p).shaderAnim = anim as c_int;

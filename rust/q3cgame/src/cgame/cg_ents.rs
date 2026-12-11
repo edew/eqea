@@ -37,7 +37,7 @@ pub unsafe extern "C-unwind" fn CG_PositionEntityOnTag(
         parentModel,
         (*parent).oldframe,
         (*parent).frame,
-        (1.0 - (*parent).backlerp as f64) as f32,
+        1.0 - (*parent).backlerp,
         cstr(tagName),
     );
 
@@ -81,7 +81,7 @@ pub unsafe extern "C-unwind" fn CG_PositionRotatedEntityOnTag(
         parentModel,
         (*parent).oldframe,
         (*parent).frame,
-        (1.0 - (*parent).backlerp as f64) as f32,
+        1.0 - (*parent).backlerp,
         cstr(tagName),
     );
 
@@ -243,9 +243,9 @@ unsafe fn CG_Speaker(cx: Cx, cent: *mut centity_t) {
 
     //	ent->s.frame = ent->wait * 10;
     //	ent->s.clientNum = ent->random * 10;
-    (*cent).miscTime = c_dtoi(
-        cx.cg.time.wrapping_add((*cent).currentState.frame.wrapping_mul(100)) as f64
-            + (*cent).currentState.clientNum.wrapping_mul(100) as f64 * crandom(),
+    (*cent).miscTime = c_ftoi(
+        cx.cg.time.wrapping_add((*cent).currentState.frame.wrapping_mul(100)) as f32
+            + (*cent).currentState.clientNum.wrapping_mul(100) as f32 * crandom(),
     );
 }
 
@@ -289,10 +289,8 @@ unsafe fn CG_Item(mut cx: Cx, cent: *mut centity_t) {
     }
 
     // items bob up and down continuously
-    scale = (0.005 + (*cent).currentState.number as f64 * 0.00001) as f32;
-    (*cent).lerpOrigin[2] = ((*cent).lerpOrigin[2] as f64
-        + (4.0 + ((cx.cg.time.wrapping_add(1000) as f32 * scale) as f64).cos() * 4.0))
-        as f32;
+    scale = 0.005 + (*cent).currentState.number as f32 * 0.00001;
+    (*cent).lerpOrigin[2] += 4.0 + cos(cx.cg.time.wrapping_add(1000) as f32 * scale) * 4.0;
 
     ent = std::mem::zeroed();
 
@@ -346,9 +344,9 @@ unsafe fn CG_Item(mut cx: Cx, cent: *mut centity_t) {
 
     // increase the size of the weapons when they are presented as items
     if (*item).giType == IT_WEAPON {
-        VectorScale_d(ent.axis[0].as_ptr(), 1.5, ent.axis[0].as_mut_ptr());
-        VectorScale_d(ent.axis[1].as_ptr(), 1.5, ent.axis[1].as_mut_ptr());
-        VectorScale_d(ent.axis[2].as_ptr(), 1.5, ent.axis[2].as_mut_ptr());
+        VectorScale(ent.axis[0].as_ptr(), 1.5, ent.axis[0].as_mut_ptr());
+        VectorScale(ent.axis[1].as_ptr(), 1.5, ent.axis[1].as_mut_ptr());
+        VectorScale(ent.axis[2].as_ptr(), 1.5, ent.axis[2].as_mut_ptr());
         ent.nonNormalizedAxes = qtrue;
         #[cfg(missionpack)]
         trap_S_AddLoopingSound(
@@ -654,7 +652,7 @@ unsafe fn CG_Portal(cent: *mut centity_t) {
     ent.reType = RT_PORTALSURFACE;
     ent.oldframe = (*s1).powerups;
     ent.frame = (*s1).frame; // rotation speed
-    ent.skinNum = c_dtoi((*s1).clientNum as f64 / 256.0 * 360.0); // roll offset
+    ent.skinNum = c_ftoi((*s1).clientNum as f32 / 256.0 * 360.0); // roll offset
 
     // add to refresh list
     trap_R_AddRefEntityToScene(&ent);
@@ -894,7 +892,7 @@ unsafe fn CG_TeamBase_mp(cx: Cx, cent: *mut centity_t) {
                     (*cent).muzzleFlashTime = 1;
                 }
                 VectorCopy((*cent).currentState.angles.as_ptr(), angles.as_mut_ptr());
-                angles[YAW] = (angles[YAW] as f64 + 16.0f32 as f64 * ((1.0 - c) as f64).acos() * 180.0 / M_PI) as f32;
+                angles[YAW] += 16.0 * acos(1.0 - c) * 180.0 / M_PI as f32;
                 AnglesToAxis(angles.as_ptr(), model.axis.as_mut_ptr());
 
                 VectorScale(model.axis[0].as_ptr(), c, model.axis[0].as_mut_ptr());
@@ -1009,7 +1007,7 @@ pub unsafe extern "C-unwind" fn CG_AddPacketEntities(mut cx: Cx) {
 
     // the auto-rotating items will all have the same axis
     cx.cg.autoAngles[0] = 0.0;
-    cx.cg.autoAngles[1] = (((cx.cg.time & 2047) * 360) as f64 / 2048.0) as f32;
+    cx.cg.autoAngles[1] = ((cx.cg.time & 2047) * 360) as f32 / 2048.0;
     cx.cg.autoAngles[2] = 0.0;
 
     cx.cg.autoAnglesFast[0] = 0.0;

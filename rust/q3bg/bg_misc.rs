@@ -4,7 +4,9 @@
 //!
 //! Shared with cgame: it uses only the q_shared.h and bg_public.h modules,
 //! q3shared, and Com_Error / Com_Printf, which whichever module includes
-//! this file provides.
+//! this file provides. It computes in float, as the QVMs do (bg_pmove.rs);
+//! sin and cos are the engine's traps, double functions of a float narrowed
+//! to float.
 //!
 //! Found in the C:
 //! - BG_EvaluateTrajectory and BG_EvaluateTrajectoryDelta print trTime, not
@@ -1109,30 +1111,29 @@ pub unsafe extern "C-unwind" fn BG_EvaluateTrajectory(tr: *const trajectory_t, m
             VectorCopy((*tr).trBase.as_ptr(), result);
         }
         TR_LINEAR => {
-            deltaTime = (atTime.wrapping_sub((*tr).trTime) as f64 * 0.001) as f32; // milliseconds to seconds
+            deltaTime = atTime.wrapping_sub((*tr).trTime) as f32 * 0.001; // milliseconds to seconds
             VectorMA((*tr).trBase.as_ptr(), deltaTime, (*tr).trDelta.as_ptr(), result);
         }
         TR_SINE => {
             deltaTime = atTime.wrapping_sub((*tr).trTime) as f32 / (*tr).trDuration as f32;
-            phase = (deltaTime as f64 * M_PI * 2.0).sin() as f32;
+            phase = ((deltaTime * M_PI as f32 * 2.0) as f64).sin() as f32;
             VectorMA((*tr).trBase.as_ptr(), phase, (*tr).trDelta.as_ptr(), result);
         }
         TR_LINEAR_STOP => {
             if atTime > (*tr).trTime.wrapping_add((*tr).trDuration) {
                 atTime = (*tr).trTime.wrapping_add((*tr).trDuration);
             }
-            let mut deltaTime = (atTime.wrapping_sub((*tr).trTime) as f64 * 0.001) as f32; // milliseconds to seconds
+            let mut deltaTime = atTime.wrapping_sub((*tr).trTime) as f32 * 0.001; // milliseconds to seconds
             if deltaTime < 0.0 {
                 deltaTime = 0.0;
             }
             VectorMA((*tr).trBase.as_ptr(), deltaTime, (*tr).trDelta.as_ptr(), result);
         }
         TR_GRAVITY => {
-            deltaTime = (atTime.wrapping_sub((*tr).trTime) as f64 * 0.001) as f32; // milliseconds to seconds
+            deltaTime = atTime.wrapping_sub((*tr).trTime) as f32 * 0.001; // milliseconds to seconds
             VectorMA((*tr).trBase.as_ptr(), deltaTime, (*tr).trDelta.as_ptr(), result);
             // FIXME: local gravity...
-            *result.add(2) =
-                (*result.add(2) as f64 - 0.5 * DEFAULT_GRAVITY as f64 * deltaTime as f64 * deltaTime as f64) as f32;
+            *result.add(2) -= 0.5 * DEFAULT_GRAVITY as f32 * deltaTime * deltaTime;
         }
         _ => {
             com_error!(ERR_DROP as c_int, c"BG_EvaluateTrajectory: unknown trType: %i".as_ptr(), (*tr).trTime);
@@ -1160,8 +1161,8 @@ pub unsafe extern "C-unwind" fn BG_EvaluateTrajectoryDelta(tr: *const trajectory
         }
         TR_SINE => {
             deltaTime = atTime.wrapping_sub((*tr).trTime) as f32 / (*tr).trDuration as f32;
-            phase = (deltaTime as f64 * M_PI * 2.0).cos() as f32; // derivative of sin = cos
-            phase = (phase as f64 * 0.5) as f32;
+            phase = ((deltaTime * M_PI as f32 * 2.0) as f64).cos() as f32; // derivative of sin = cos
+            phase *= 0.5;
             VectorScale((*tr).trDelta.as_ptr(), phase, result);
         }
         TR_LINEAR_STOP => {
@@ -1172,7 +1173,7 @@ pub unsafe extern "C-unwind" fn BG_EvaluateTrajectoryDelta(tr: *const trajectory
             VectorCopy((*tr).trDelta.as_ptr(), result);
         }
         TR_GRAVITY => {
-            deltaTime = (atTime.wrapping_sub((*tr).trTime) as f64 * 0.001) as f32; // milliseconds to seconds
+            deltaTime = atTime.wrapping_sub((*tr).trTime) as f32 * 0.001; // milliseconds to seconds
             VectorCopy((*tr).trDelta.as_ptr(), result);
             *result.add(2) -= DEFAULT_GRAVITY as f32 * deltaTime; // FIXME: local gravity...
         }
@@ -1225,7 +1226,7 @@ pub unsafe extern "C-unwind" fn BG_TouchJumpPad(ps: *mut playerState_t, jumppad:
     // then don't play the event sound again if we are in a fat trigger
     if (*ps).jumppad_ent != (*jumppad).number {
         vectoangles((*jumppad).origin2.as_ptr(), angles.as_mut_ptr());
-        p = (AngleNormalize180(angles[PITCH]) as f64).abs() as f32;
+        p = AngleNormalize180(angles[PITCH]).abs();
         if p < 45.0 {
             effectNum = 0;
         } else {

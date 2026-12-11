@@ -376,13 +376,13 @@ pub unsafe extern "C-unwind" fn CG_DrawHead(
         // offset the origin y and z to center the head
         trap_R_ModelBounds(cm, &mut mins, &mut maxs);
 
-        origin[2] = (-0.5 * (mins[2] + maxs[2]) as f64) as f32;
-        origin[1] = (0.5 * (mins[1] + maxs[1]) as f64) as f32;
+        origin[2] = -0.5 * (mins[2] + maxs[2]);
+        origin[1] = 0.5 * (mins[1] + maxs[1]);
 
         // calculate distance so the head nearly fills the box
         // assume heads are taller than wide
-        let len = (0.7 * (maxs[2] - mins[2]) as f64) as f32;
-        origin[0] = (len as f64 / 0.268) as f32; // len / tan( fov/2 )
+        let len = 0.7 * (maxs[2] - mins[2]);
+        origin[0] = len / 0.268; // len / tan( fov/2 )
 
         // allow per-model tweaking
         VectorAdd(origin.as_ptr(), (*ci).headOffset.as_ptr(), origin.as_mut_ptr());
@@ -425,15 +425,15 @@ pub unsafe extern "C-unwind" fn CG_DrawFlagModel(
         // offset the origin y and z to center the flag
         trap_R_ModelBounds(cm, &mut mins, &mut maxs);
 
-        origin[2] = (-0.5 * (mins[2] + maxs[2]) as f64) as f32;
-        origin[1] = (0.5 * (mins[1] + maxs[1]) as f64) as f32;
+        origin[2] = -0.5 * (mins[2] + maxs[2]);
+        origin[1] = 0.5 * (mins[1] + maxs[1]);
 
         // calculate distance so the flag nearly fills the box
         // assume heads are taller than wide
-        let len = (0.5 * (maxs[2] - mins[2]) as f64) as f32;
-        origin[0] = (len as f64 / 0.268) as f32; // len / tan( fov/2 )
+        let len = 0.5 * (maxs[2] - mins[2]);
+        origin[0] = len / 0.268; // len / tan( fov/2 )
 
-        angles[YAW] = (60.0 * (cx.cg.time as f64 / 2000.0).sin()) as f32;
+        angles[YAW] = 60.0 * sin(cx.cg.time as f32 / 2000.0);
 
         let handle = if team == TEAM_RED as c_int {
             cx.cgs.media.redFlagModel
@@ -469,11 +469,6 @@ unsafe fn CG_DrawStatusBarHead(mut cx: Cx, mut x: f32) {
 
     VectorClear(angles.as_mut_ptr());
 
-    // In float throughout, as 1.32's cgame.qvm computes it (lcc's double is
-    // a float, and cos is the engine's float trap): C's double arithmetic
-    // puts size and x an ulp to the other side of an integer now and then,
-    // and CG_Draw3DModel's viewport moves a pixel (four.dm_68 frames 125,
-    // 409 and 586). The module emulates the QVM.
     if cx.cg.damageTime != 0.0 && cx.cg.time as f32 - cx.cg.damageTime < DAMAGE_TIME as f32 {
         let frac: f32 = (cx.cg.time as f32 - cx.cg.damageTime) / DAMAGE_TIME as f32;
         size = ICON_SIZE as f32 * 1.25 * (1.5 - frac * 0.5);
@@ -484,8 +479,8 @@ unsafe fn CG_DrawStatusBarHead(mut cx: Cx, mut x: f32) {
 
         cx.cg.headStartYaw = 180.0 + cx.cg.damageX * 45.0;
 
-        cx.cg.headEndYaw = 180.0 + 20.0 * cos_qvm(crandom_qvm() * M_PI as f32);
-        cx.cg.headEndPitch = 5.0 * cos_qvm(crandom_qvm() * M_PI as f32);
+        cx.cg.headEndYaw = 180.0 + 20.0 * cos(crandom() * M_PI as f32);
+        cx.cg.headEndPitch = 5.0 * cos(crandom() * M_PI as f32);
 
         cx.cg.headStartTime = cx.cg.time;
         cx.cg.headEndTime = c_ftoi(cx.cg.time.wrapping_add(100) as f32 + random() * 2000.0);
@@ -497,8 +492,8 @@ unsafe fn CG_DrawStatusBarHead(mut cx: Cx, mut x: f32) {
             cx.cg.headStartTime = cx.cg.headEndTime;
             cx.cg.headEndTime = c_ftoi(cx.cg.time.wrapping_add(100) as f32 + random() * 2000.0);
 
-            cx.cg.headEndYaw = 180.0 + 20.0 * cos_qvm(crandom_qvm() * M_PI as f32);
-            cx.cg.headEndPitch = 5.0 * cos_qvm(crandom_qvm() * M_PI as f32);
+            cx.cg.headEndYaw = 180.0 + 20.0 * cos(crandom() * M_PI as f32);
+            cx.cg.headEndPitch = 5.0 * cos(crandom() * M_PI as f32);
         }
 
         size = ICON_SIZE as f32 * 1.25;
@@ -589,7 +584,7 @@ unsafe fn CG_DrawStatusBar(mut cx: Cx) {
         origin[0] = 70.0;
         origin[1] = 0.0;
         origin[2] = 0.0;
-        angles[YAW] = (90.0 + 20.0 * (cx.cg.time as f64 / 1000.0).sin()) as f32;
+        angles[YAW] = 90.0 + 20.0 * sin(cx.cg.time as f32 / 1000.0);
         CG_Draw3DModel(
             cx,
             icon_x,
@@ -618,7 +613,7 @@ unsafe fn CG_DrawStatusBar(mut cx: Cx) {
         origin[0] = 90.0;
         origin[1] = 0.0;
         origin[2] = -10.0;
-        angles[YAW] = (((cx.cg.time & 2047) * 360) as f64 / 2048.0) as f32;
+        angles[YAW] = ((cx.cg.time & 2047) * 360) as f32 / 2048.0;
         CG_Draw3DModel(
             cx,
             (370 + CHAR_WIDTH * 3 + TEXT_ICON_SPACE) as f32,
@@ -735,7 +730,7 @@ unsafe fn CG_DrawAttacker(mut cx: Cx, mut y: f32) -> f32 {
         return y;
     }
 
-    let size = (ICON_SIZE as f64 * 1.25) as f32;
+    let size = ICON_SIZE as f32 * 1.25;
 
     angles[PITCH] = 0.0;
     angles[YAW] = 180.0;
@@ -1230,8 +1225,8 @@ unsafe fn CG_DrawPowerups(mut cx: Cx, mut y: f32) -> f32 {
 
             let size: f32;
             if cx.cg.powerupActive == sorted[i] && cx.cg.time.wrapping_sub(cx.cg.powerupTime) < PULSE_TIME as c_int {
-                let f = (1.0 - ((cx.cg.time as f32 - cx.cg.powerupTime as f32) / PULSE_TIME as f32) as f64) as f32;
-                size = (ICON_SIZE as f64 * (1.0 + (PULSE_SCALE - 1.0) * f as f64)) as f32;
+                let f = 1.0 - (cx.cg.time as f32 - cx.cg.powerupTime as f32) / PULSE_TIME as f32;
+                size = ICON_SIZE as f32 * (1.0 + (PULSE_SCALE - 1.0) * f);
             } else {
                 size = ICON_SIZE as f32;
             }
@@ -1776,11 +1771,11 @@ unsafe fn CG_DrawCenterString(cx: Cx) {
                 qfalse,
                 qtrue,
                 cx.cg.centerPrintCharWidth,
-                c_dtoi(cx.cg.centerPrintCharWidth as f64 * 1.5),
+                c_ftoi(cx.cg.centerPrintCharWidth as f32 * 1.5),
                 0,
             );
 
-            y = c_dtoi(y as f64 + cx.cg.centerPrintCharWidth as f64 * 1.5);
+            y = c_ftoi(y as f32 + cx.cg.centerPrintCharWidth as f32 * 1.5);
         }
         while *start != 0 && *start != b'\n' as c_char {
             start = start.add(1);
@@ -1848,8 +1843,8 @@ unsafe fn CG_DrawCrosshair(cx: Cx) {
     let hShader = cx.cgs.media.crosshairShader[(ca % NUM_CROSSHAIRS as c_int) as usize];
 
     trap_R_DrawStretchPic(
-        ((x + cx.cg.refdef.x as f32) as f64 + 0.5 * (cx.cg.refdef.width as f32 - w) as f64) as f32,
-        ((y + cx.cg.refdef.y as f32) as f64 + 0.5 * (cx.cg.refdef.height as f32 - h) as f64) as f32,
+        x + cx.cg.refdef.x as f32 + 0.5 * (cx.cg.refdef.width as f32 - w),
+        y + cx.cg.refdef.y as f32 + 0.5 * (cx.cg.refdef.height as f32 - h),
         w,
         h,
         0.0,
@@ -2103,7 +2098,7 @@ unsafe fn CG_DrawFollow(cx: Cx) -> qboolean {
 
     let name = cx.cgs.clientinfo[cx.cg.snap().ps.clientNum as usize].name.as_ptr();
 
-    let x = (0.5 * (640 - GIANT_WIDTH as c_int * CG_DrawStrlen(name)) as f64) as f32;
+    let x = 0.5 * (640 - GIANT_WIDTH as c_int * CG_DrawStrlen(name)) as f32;
 
     CG_DrawStringExt(
         cx,
@@ -2339,7 +2334,7 @@ unsafe fn CG_DrawWarmup(mut cx: Cx) {
             qfalse,
             qtrue,
             cw,
-            c_dtoi(cw as f64 * 1.5),
+            c_ftoi(cw as f32 * 1.5),
             0,
         );
     }

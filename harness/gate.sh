@@ -13,13 +13,13 @@ rc=0
 step() { echo "== $*"; "$@" || rc=1; }
 case " ${Q3H_NATIVE:-} " in
 *" cgame "*)
-	# The engine with the QVM cgame, then the Rust cgame. The Rust cgame
-	# computes in double where the QVM rounds to float, so its margin over
-	# 50 dB is under 1 dB (min 50.96).
+	# The engine with the QVM cgame, then the Rust cgame, which computes
+	# as the QVM does: its frames must be the QVM cgame's, bit for bit.
 	Q3H_NATIVE=$(echo " $Q3H_NATIVE " | sed 's/ cgame / /') step "$H/avidemo.sh" "$B" "$B-avidemo-qvmcgame"
 	step "$H/compare.sh" ref-a "$B-avidemo-qvmcgame"
 	step "$H/avidemo.sh" "$B" "$B-avidemo"
 	step "$H/compare.sh" ref-a "$B-avidemo"
+	step "$H/compare.sh" "$B-avidemo-qvmcgame" "$B-avidemo" inf
 	;;
 *)
 	step "$H/avidemo.sh" "$B" "$B-avidemo"

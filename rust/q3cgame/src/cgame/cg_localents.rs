@@ -18,23 +18,6 @@
 
 use super::*;
 
-/// `VectorMA(v, s, b, o)` with a double `s`: each component is computed in
-/// double, as the C's macro does when its scale is a double expression.
-#[inline(always)]
-pub(crate) unsafe fn VectorMA_d(v: *const vec_t, s: f64, b: *const vec_t, o: *mut vec_t) {
-    *o = (*v as f64 + *b as f64 * s) as f32;
-    *o.add(1) = (*v.add(1) as f64 + *b.add(1) as f64 * s) as f32;
-    *o.add(2) = (*v.add(2) as f64 + *b.add(2) as f64 * s) as f32;
-}
-
-/// `VectorScale(v, s, o)` with a double `s`.
-#[inline(always)]
-pub(crate) unsafe fn VectorScale_d(v: *const vec_t, s: f64, o: *mut vec_t) {
-    *o = (*v as f64 * s) as f32;
-    *o.add(1) = (*v.add(1) as f64 * s) as f32;
-    *o.add(2) = (*v.add(2) as f64 * s) as f32;
-}
-
 pub const MAX_LOCAL_ENTITIES: usize = 512;
 
 /*
@@ -267,8 +250,7 @@ pub unsafe extern "C-unwind" fn CG_AddFragment(cx: Cx, le: *mut localEntity_t) {
             VectorCopy((*le).refEntity.origin.as_ptr(), (*le).refEntity.lightingOrigin.as_mut_ptr());
             (*le).refEntity.renderfx |= RF_LIGHTING_ORIGIN;
             oldZ = (*le).refEntity.origin[2];
-            (*le).refEntity.origin[2] =
-                ((*le).refEntity.origin[2] as f64 - 16.0 * (1.0 - (t as f32 / SINK_TIME as f32) as f64)) as f32;
+            (*le).refEntity.origin[2] -= 16.0 * (1.0 - t as f32 / SINK_TIME as f32);
             trap_R_AddRefEntityToScene(&(*le).refEntity);
             (*le).refEntity.origin[2] = oldZ;
         } else {
@@ -370,9 +352,8 @@ unsafe fn CG_AddMoveScaleFade(cx: Cx, le: *mut localEntity_t) {
 
     if (*le).fadeInTime > (*le).startTime && cx.cg.time < (*le).fadeInTime {
         // fade / grow time
-        c = (1.0
-            - ((*le).fadeInTime.wrapping_sub(cx.cg.time) as f32 / (*le).fadeInTime.wrapping_sub((*le).startTime) as f32)
-                as f64) as f32;
+        c = 1.0
+            - (*le).fadeInTime.wrapping_sub(cx.cg.time) as f32 / (*le).fadeInTime.wrapping_sub((*le).startTime) as f32;
     } else {
         // fade / grow time
         c = (*le).endTime.wrapping_sub(cx.cg.time) as f32 * (*le).lifeRate;
@@ -381,7 +362,7 @@ unsafe fn CG_AddMoveScaleFade(cx: Cx, le: *mut localEntity_t) {
     (*re).shaderRGBA[3] = c_ftoi(255.0 * c * (*le).color[3]) as byte;
 
     if (*le).leFlags & LEF_PUFF_DONT_SCALE == 0 {
-        (*re).radius = ((*le).radius as f64 * (1.0 - c as f64) + 8.0) as f32;
+        (*re).radius = (*le).radius * (1.0 - c) + 8.0;
     }
 
     BG_EvaluateTrajectory(&(*le).pos, cx.cg.time, (*re).origin.as_mut_ptr());
@@ -419,7 +400,7 @@ unsafe fn CG_AddScaleFade(cx: Cx, le: *mut localEntity_t) {
     c = (*le).endTime.wrapping_sub(cx.cg.time) as f32 * (*le).lifeRate;
 
     (*re).shaderRGBA[3] = c_ftoi(255.0 * c * (*le).color[3]) as byte;
-    (*re).radius = ((*le).radius as f64 * (1.0 - c as f64) + 8.0) as f32;
+    (*re).radius = (*le).radius * (1.0 - c) + 8.0;
 
     // if the view would be "inside" the sprite, kill the sprite
     // so it doesn't add too much overdraw
@@ -456,9 +437,9 @@ unsafe fn CG_AddFallScaleFade(cx: Cx, le: *mut localEntity_t) {
 
     (*re).shaderRGBA[3] = c_ftoi(255.0 * c * (*le).color[3]) as byte;
 
-    (*re).origin[2] = ((*le).pos.trBase[2] as f64 - (1.0 - c as f64) * (*le).pos.trDelta[2] as f64) as f32;
+    (*re).origin[2] = (*le).pos.trBase[2] - (1.0 - c) * (*le).pos.trDelta[2];
 
-    (*re).radius = ((*le).radius as f64 * (1.0 - c as f64) + 16.0) as f32;
+    (*re).radius = (*le).radius * (1.0 - c) + 16.0;
 
     // if the view would be "inside" the sprite, kill the sprite
     // so it doesn't add too much overdraw
@@ -478,10 +459,10 @@ unsafe fn explosion_light(cx: Cx, le: *const localEntity_t) -> f32 {
     let mut light: f32;
 
     light = cx.cg.time.wrapping_sub((*le).startTime) as f32 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
-    if (light as f64) < 0.5 {
+    if light < 0.5 {
         light = 1.0;
     } else {
-        light = (1.0 - (light as f64 - 0.5) * 2.0) as f32;
+        light = 1.0 - (light - 0.5) * 2.0;
     }
     (*le).light * light
 }
@@ -525,10 +506,10 @@ unsafe fn CG_AddSpriteExplosion(cx: Cx, le: *mut localEntity_t) {
     re.shaderRGBA[0] = 0xff;
     re.shaderRGBA[1] = 0xff;
     re.shaderRGBA[2] = 0xff;
-    re.shaderRGBA[3] = c_dtoi((255.0 * c) as f64 * 0.33) as byte;
+    re.shaderRGBA[3] = c_ftoi(255.0 * c * 0.33) as byte;
 
     re.reType = RT_SPRITE;
-    re.radius = (42.0 * (1.0 - c as f64) + 30.0) as f32;
+    re.radius = 42.0 * (1.0 - c) + 30.0;
 
     trap_R_AddRefEntityToScene(&re);
 
@@ -625,7 +606,7 @@ pub unsafe extern "C-unwind" fn CG_AddKamikaze(cx: Cx, le: *mut localEntity_t) {
 
         trap_R_AddRefEntityToScene(&*re);
         // add the dlight
-        trap_R_AddLightToScene(&(*re).origin, (c as f64 * 1000.0) as f32, 1.0, 1.0, c);
+        trap_R_AddLightToScene(&(*re).origin, c * 1000.0, 1.0, 1.0, c);
     }
 
     if t > KAMI_SHOCKWAVE2_STARTTIME && t < KAMI_SHOCKWAVE2_ENDTIME {
@@ -689,9 +670,9 @@ pub unsafe extern "C-unwind" fn CG_AddInvulnerabilityJuiced(cx: Cx, le: *mut loc
 
     t = cx.cg.time.wrapping_sub((*le).startTime);
     if t > 3000 {
-        (*le).refEntity.axis[0][0] = (1.0f32 as f64 + 0.3 * (t - 3000) as f64 / 2000.0) as f32;
-        (*le).refEntity.axis[1][1] = (1.0f32 as f64 + 0.3 * (t - 3000) as f64 / 2000.0) as f32;
-        (*le).refEntity.axis[2][2] = (0.7f32 as f64 + 0.3 * (2000 - (t - 3000)) as f64 / 2000.0) as f32;
+        (*le).refEntity.axis[0][0] = 1.0 + 0.3 * (t - 3000) as f32 / 2000.0;
+        (*le).refEntity.axis[1][1] = 1.0 + 0.3 * (t - 3000) as f32 / 2000.0;
+        (*le).refEntity.axis[2][2] = 0.7 + 0.3 * (2000 - (t - 3000)) as f32 / 2000.0;
     }
     if t > 5000 {
         (*le).endTime = 0;
@@ -763,7 +744,7 @@ pub unsafe extern "C-unwind" fn CG_AddScorePlum(cx: Cx, le: *mut localEntity_t) 
             (*re).shaderRGBA[2] = 0;
         }
     }
-    if (c as f64) < 0.25 {
+    if c < 0.25 {
         (*re).shaderRGBA[3] = c_ftoi((255 * 4) as f32 * c) as byte;
     } else {
         (*re).shaderRGBA[3] = 0xff;
@@ -778,7 +759,7 @@ pub unsafe extern "C-unwind" fn CG_AddScorePlum(cx: Cx, le: *mut localEntity_t) 
     CrossProduct(dir.as_ptr(), up.as_ptr(), vec.as_mut_ptr());
     VectorNormalize(vec.as_mut_ptr());
 
-    VectorMA_d(origin.as_ptr(), -10.0 + 20.0 * ((c * 2.0) as f64 * M_PI).sin(), vec.as_ptr(), origin.as_mut_ptr());
+    VectorMA(origin.as_ptr(), -10.0 + 20.0 * sin(c * 2.0 * M_PI as f32), vec.as_ptr(), origin.as_mut_ptr());
 
     // if the view would be "inside" the sprite, kill the sprite
     // so it doesn't add too much overdraw

@@ -139,8 +139,8 @@ pub unsafe extern "C-unwind" fn CG_DrawChar(cx: Cx, x: c_int, y: c_int, width: c
     let row = ch >> 4;
     let col = ch & 15;
 
-    let frow = (row as f64 * 0.0625) as f32;
-    let fcol = (col as f64 * 0.0625) as f32;
+    let frow = row as f32 * 0.0625;
+    let fcol = col as f32 * 0.0625;
     let size: f32 = 0.0625;
 
     trap_R_DrawStretchPic(ax, ay, aw, ah, fcol, frow, fcol + size, frow + size, cx.cgs.media.charsetShader);
@@ -261,10 +261,10 @@ pub unsafe extern "C-unwind" fn CG_DrawStrlen(str_: *const c_char) -> c_int {
 /// CG_TileClearBox: this repeats a 64*64 tile graphic to fill the screen
 /// around a sized down refresh window.
 unsafe fn CG_TileClearBox(x: c_int, y: c_int, w: c_int, h: c_int, hShader: qhandle_t) {
-    let s1 = (x as f64 / 64.0) as f32;
-    let t1 = (y as f64 / 64.0) as f32;
-    let s2 = ((x + w) as f64 / 64.0) as f32;
-    let t2 = ((y + h) as f64 / 64.0) as f32;
+    let s1 = x as f32 / 64.0;
+    let t1 = y as f32 / 64.0;
+    let s2 = (x + w) as f32 / 64.0;
+    let t2 = (y + h) as f32 / 64.0;
     trap_R_DrawStretchPic(x as f32, y as f32, w as f32, h as f32, s1, t1, s2, t2, hShader);
 }
 
@@ -310,7 +310,7 @@ pub unsafe extern "C-unwind" fn CG_FadeColor(mut cx: Cx, startMsec: c_int, total
 
     // fade out
     if totalMsec - t < FADE_TIME {
-        color[3] = ((totalMsec - t) as f64 * 1.0 / FADE_TIME as f64) as f32;
+        color[3] = (totalMsec - t) as f32 * 1.0 / FADE_TIME as f32;
     } else {
         color[3] = 1.0;
     }
@@ -330,7 +330,7 @@ pub unsafe extern "C-unwind" fn CG_GetColorForHealth(mut health: c_int, armor: c
         return;
     }
     let mut count = armor;
-    let max = c_dtoi(health as f64 * ARMOR_PROTECTION / (1.0 - ARMOR_PROTECTION));
+    let max = c_ftoi(health as f32 * ARMOR_PROTECTION as f32 / (1.0 - ARMOR_PROTECTION) as f32);
     if max < count {
         count = max;
     }
@@ -344,7 +344,7 @@ pub unsafe extern "C-unwind" fn CG_GetColorForHealth(mut health: c_int, armor: c
     } else if health < 66 {
         *hcolor.add(2) = 0.0;
     } else {
-        *hcolor.add(2) = ((health - 66) as f64 / 33.0) as f32;
+        *hcolor.add(2) = (health - 66) as f32 / 33.0;
     }
 
     if health > 60 {
@@ -352,7 +352,7 @@ pub unsafe extern "C-unwind" fn CG_GetColorForHealth(mut health: c_int, armor: c
     } else if health < 30 {
         *hcolor.add(1) = 0.0;
     } else {
-        *hcolor.add(1) = ((health - 30) as f64 / 30.0) as f32;
+        *hcolor.add(1) = (health - 30) as f32 / 30.0;
     }
 }
 
@@ -599,25 +599,25 @@ pub unsafe extern "C-unwind" fn UI_DrawProportionalString(
     }
 
     if style & UI_INVERSE != 0 {
-        drawcolor[0] = (c(0) as f64 * 0.8) as f32;
-        drawcolor[1] = (c(1) as f64 * 0.8) as f32;
-        drawcolor[2] = (c(2) as f64 * 0.8) as f32;
+        drawcolor[0] = c(0) * 0.8;
+        drawcolor[1] = c(1) * 0.8;
+        drawcolor[2] = c(2) * 0.8;
         drawcolor[3] = c(3);
         UI_DrawProportionalString2(cx, x, y, str_, drawcolor.as_mut_ptr(), sizeScale, cx.cgs.media.charsetProp);
         return;
     }
 
     if style & UI_PULSE != 0 {
-        drawcolor[0] = (c(0) as f64 * 0.8) as f32;
-        drawcolor[1] = (c(1) as f64 * 0.8) as f32;
-        drawcolor[2] = (c(2) as f64 * 0.8) as f32;
+        drawcolor[0] = c(0) * 0.8;
+        drawcolor[1] = c(1) * 0.8;
+        drawcolor[2] = c(2) * 0.8;
         drawcolor[3] = c(3);
         UI_DrawProportionalString2(cx, x, y, str_, color, sizeScale, cx.cgs.media.charsetProp);
 
         drawcolor[0] = c(0);
         drawcolor[1] = c(1);
         drawcolor[2] = c(2);
-        drawcolor[3] = (0.5 + 0.5 * ((cx.cg.time / PULSE_DIVISOR) as f64).sin()) as f32;
+        drawcolor[3] = 0.5 + 0.5 * sin((cx.cg.time / PULSE_DIVISOR) as f32);
         UI_DrawProportionalString2(cx, x, y, str_, drawcolor.as_mut_ptr(), sizeScale, cx.cgs.media.charsetPropGlow);
         return;
     }

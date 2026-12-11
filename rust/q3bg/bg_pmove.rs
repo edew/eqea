@@ -8,10 +8,10 @@
 //! rounds to nearest; the SnapVector macro, which truncates, is not used
 //! here).
 //!
-//! Floats as the C computes them: the double literals (0.001, 0.25, 0.5,
-//! 1.5, 3.0, 1.0) and sqrt make the expressions they are in double, narrowed
-//! where the C stores to a float; MIN_WALK_NORMAL (0.7f) and OVERCLIP
-//! (1.001f) are floats.
+//! Floats as 1.32's QVMs compute them, which every module runs this code
+//! as: in float. q3lcc's double is a float, so the double literals (0.001,
+//! 0.25, 0.5, 1.5, 3.0, 1.0) are floats and every operation rounds to
+//! float; sqrt is the engine's trap, a float's square root.
 //!
 //! Found in the C:
 //! - PM_Weapon (and, in missionpack, its fire rate) and PmoveSingle read
@@ -304,8 +304,8 @@ unsafe fn PM_CmdScale(cmd: *mut usercmd_t, p: &mut Pm) -> f32 {
     }
 
     let (f, r, u) = ((*cmd).forwardmove as c_int, (*cmd).rightmove as c_int, (*cmd).upmove as c_int);
-    total = ((f * f + r * r + u * u) as f64).sqrt() as f32;
-    scale = (((*(*p.pm).ps).speed as f32 * max as f32) as f64 / (127.0 * total as f64)) as f32;
+    total = ((f * f + r * r + u * u) as f32).sqrt();
+    scale = (*(*p.pm).ps).speed as f32 * max as f32 / (127.0 * total);
 
     scale
 }
@@ -770,8 +770,8 @@ unsafe fn PM_WalkMove(p: &mut Pm) {
     if (*p.pm).waterlevel != 0 {
         let mut waterScale: f32;
 
-        waterScale = ((*p.pm).waterlevel as f64 / 3.0) as f32;
-        waterScale = (1.0 - (1.0 - pm_swimScale as f64) * waterScale as f64) as f32;
+        waterScale = (*p.pm).waterlevel as f32 / 3.0;
+        waterScale = 1.0 - (1.0 - pm_swimScale) * waterScale;
         if wishspeed > (*(*p.pm).ps).speed as f32 * waterScale {
             wishspeed = (*(*p.pm).ps).speed as f32 * waterScale;
         }
@@ -874,7 +874,7 @@ unsafe fn PM_NoclipMove(p: &mut Pm) {
     } else {
         drop = 0.0;
 
-        friction = (pm_friction as f64 * 1.5) as f32; // extra friction
+        friction = pm_friction * 1.5; // extra friction
         control = if speed < pm_stopspeed { pm_stopspeed } else { speed };
         drop += control * friction * p.pml.frametime;
 
@@ -975,10 +975,10 @@ unsafe fn PM_CrashLand(p: &mut Pm) {
     if den < 0.0 {
         return;
     }
-    t = ((-b as f64 - (den as f64).sqrt()) / (2.0 * a) as f64) as f32;
+    t = (-b - den.sqrt()) / (2.0 * a);
 
     delta = vel + t * acc;
-    delta = ((delta * delta) as f64 * 0.0001) as f32;
+    delta = delta * delta * 0.0001;
 
     // ducking while falling doubles damage
     if ((*(*p.pm).ps).pm_flags & PMF_DUCKED) != 0 {
@@ -992,10 +992,10 @@ unsafe fn PM_CrashLand(p: &mut Pm) {
 
     // reduce falling damage if there is standing water
     if (*p.pm).waterlevel == 2 {
-        delta = (delta as f64 * 0.25) as f32;
+        delta *= 0.25;
     }
     if (*p.pm).waterlevel == 1 {
-        delta = (delta as f64 * 0.5) as f32;
+        delta *= 0.5;
     }
 
     if delta < 1.0 {
@@ -1070,7 +1070,7 @@ unsafe fn PM_CorrectAllSolid(trace: *mut trace_t, p: &mut Pm) -> c_int {
                 if (*trace).allsolid == 0 {
                     point[0] = (*(*p.pm).ps).origin[0];
                     point[1] = (*(*p.pm).ps).origin[1];
-                    point[2] = ((*(*p.pm).ps).origin[2] as f64 - 0.25) as f32;
+                    point[2] = (*(*p.pm).ps).origin[2] - 0.25;
 
                     ((*p.pm).trace.unwrap())(
                         trace,
@@ -1156,7 +1156,7 @@ unsafe fn PM_GroundTrace(p: &mut Pm) {
 
     point[0] = (*(*p.pm).ps).origin[0];
     point[1] = (*(*p.pm).ps).origin[1];
-    point[2] = ((*(*p.pm).ps).origin[2] as f64 - 0.25) as f32;
+    point[2] = (*(*p.pm).ps).origin[2] - 0.25;
 
     ((*p.pm).trace.unwrap())(
         &mut trace,
@@ -1380,9 +1380,9 @@ unsafe fn PM_Footsteps(p: &mut Pm) {
     // calculate speed and cycle to be used for
     // all cyclic walking effects
     //
-    (*p.pm).xyspeed = (((*(*p.pm).ps).velocity[0] * (*(*p.pm).ps).velocity[0]
-        + (*(*p.pm).ps).velocity[1] * (*(*p.pm).ps).velocity[1]) as f64)
-        .sqrt() as f32;
+    (*p.pm).xyspeed = ((*(*p.pm).ps).velocity[0] * (*(*p.pm).ps).velocity[0]
+        + (*(*p.pm).ps).velocity[1] * (*(*p.pm).ps).velocity[1])
+        .sqrt();
 
     if (*(*p.pm).ps).groundEntityNum == ENTITYNUM_NONE {
         if (*(*p.pm).ps).powerups[PW_INVULNERABILITY as usize] != 0 {
@@ -1703,17 +1703,17 @@ unsafe fn PM_Weapon(p: &mut Pm) {
     #[cfg(missionpack)]
     {
         if bg_itemlist_giTag((*(*p.pm).ps).stats[STAT_PERSISTANT_POWERUP as usize]) == PW_SCOUT {
-            addTime = c_dtoi(addTime as f64 / 1.5);
+            addTime = c_ftoi(addTime as f32 / 1.5);
         } else if bg_itemlist_giTag((*(*p.pm).ps).stats[STAT_PERSISTANT_POWERUP as usize]) == PW_AMMOREGEN {
-            addTime = c_dtoi(addTime as f64 / 1.3);
+            addTime = c_ftoi(addTime as f32 / 1.3);
         } else if (*(*p.pm).ps).powerups[PW_HASTE as usize] != 0 {
-            addTime = c_dtoi(addTime as f64 / 1.3);
+            addTime = c_ftoi(addTime as f32 / 1.3);
         }
     }
     #[cfg(not(missionpack))]
     {
         if (*(*p.pm).ps).powerups[PW_HASTE as usize] != 0 {
-            addTime = c_dtoi(addTime as f64 / 1.3);
+            addTime = c_ftoi(addTime as f32 / 1.3);
         }
     }
 
@@ -1926,7 +1926,7 @@ unsafe fn pmove_single(p: &mut Pm) {
     // save old velocity for crashlanding
     VectorCopy((*(*p.pm).ps).velocity.as_ptr(), p.pml.previous_velocity.as_mut_ptr());
 
-    p.pml.frametime = (p.pml.msec as f64 * 0.001) as f32;
+    p.pml.frametime = p.pml.msec as f32 * 0.001;
 
     // update the viewangles
     PM_UpdateViewAngles((*p.pm).ps, addr_of!((*p.pm).cmd));

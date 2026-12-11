@@ -50,7 +50,7 @@ pub unsafe fn PM_SlideMove(gravity: qboolean, p: &mut Pm) -> qboolean {
     if gravity != 0 {
         VectorCopy((*(*p.pm).ps).velocity.as_ptr(), endVelocity.as_mut_ptr());
         endVelocity[2] -= (*(*p.pm).ps).gravity as f32 * p.pml.frametime;
-        (*(*p.pm).ps).velocity[2] = (((*(*p.pm).ps).velocity[2] + endVelocity[2]) as f64 * 0.5) as f32;
+        (*(*p.pm).ps).velocity[2] = ((*(*p.pm).ps).velocity[2] + endVelocity[2]) * 0.5;
         primal_velocity[2] = endVelocity[2];
         if p.pml.groundPlane != 0 {
             // slide along the ground plane
@@ -126,7 +126,7 @@ pub unsafe fn PM_SlideMove(gravity: qboolean, p: &mut Pm) -> qboolean {
         //
         i = 0;
         while i < numplanes {
-            if DotProduct(trace.plane.normal.as_ptr(), planes[i].as_ptr()) as f64 > 0.99 {
+            if DotProduct(trace.plane.normal.as_ptr(), planes[i].as_ptr()) > 0.99 {
                 VectorAdd(
                     trace.plane.normal.as_ptr(),
                     (*(*p.pm).ps).velocity.as_ptr(),
@@ -151,7 +151,7 @@ pub unsafe fn PM_SlideMove(gravity: qboolean, p: &mut Pm) -> qboolean {
         i = 0;
         while i < numplanes {
             into = DotProduct((*(*p.pm).ps).velocity.as_ptr(), planes[i].as_ptr());
-            if into as f64 >= 0.1 {
+            if into >= 0.1 {
                 i += 1;
                 continue; // move doesn't interact with the plane
             }
@@ -179,7 +179,7 @@ pub unsafe fn PM_SlideMove(gravity: qboolean, p: &mut Pm) -> qboolean {
                     j += 1;
                     continue;
                 }
-                if DotProduct(clipVelocity.as_ptr(), planes[j].as_ptr()) as f64 >= 0.1 {
+                if DotProduct(clipVelocity.as_ptr(), planes[j].as_ptr()) >= 0.1 {
                     j += 1;
                     continue; // move doesn't interact with the plane
                 }
@@ -217,7 +217,7 @@ pub unsafe fn PM_SlideMove(gravity: qboolean, p: &mut Pm) -> qboolean {
                         k += 1;
                         continue;
                     }
-                    if DotProduct(clipVelocity.as_ptr(), planes[k].as_ptr()) as f64 >= 0.1 {
+                    if DotProduct(clipVelocity.as_ptr(), planes[k].as_ptr()) >= 0.1 {
                         k += 1;
                         continue; // move doesn't interact with the plane
                     }
@@ -288,7 +288,7 @@ pub unsafe fn PM_StepSlideMove(gravity: qboolean, p: &mut Pm) {
     VectorSet(up.as_mut_ptr(), 0.0, 0.0, 1.0);
     // never step up when you still have up velocity
     if (*(*p.pm).ps).velocity[2] > 0.0
-        && (trace.fraction == 1.0 || (DotProduct(trace.plane.normal.as_ptr(), up.as_ptr()) as f64) < 0.7)
+        && (trace.fraction == 1.0 || DotProduct(trace.plane.normal.as_ptr(), up.as_ptr()) < 0.7)
     {
         return;
     }

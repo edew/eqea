@@ -245,6 +245,13 @@ pub unsafe extern "C-unwind" fn RotatePointAroundVector(
     point: *const f32,
     degrees: f32,
 ) {
+    // DEG2RAD: ( (a) * M_PI ) / 180.0F, in double
+    let rad = ((degrees as f64 * M_PI) / 180.0f32 as f64) as f32;
+    rotate_point(dst, dir, point, (rad as f64).sin() as f32, (rad as f64).cos() as f32);
+}
+
+/// RotatePointAroundVector after its sin and cos of the angle
+unsafe fn rotate_point(dst: *mut f32, dir: *const f32, point: *const f32, sin: f32, cos: f32) {
     let mut m = [[0.0f32; 3]; 3];
     let mut zrot = [[0.0f32; 3]; 3];
     let mut tmpmat = [[0.0f32; 3]; 3];
@@ -279,12 +286,10 @@ pub unsafe extern "C-unwind" fn RotatePointAroundVector(
     zrot[1][1] = 1.0;
     zrot[2][2] = 1.0;
 
-    // DEG2RAD: ( (a) * M_PI ) / 180.0F, in double
-    let rad = ((degrees as f64 * M_PI) / 180.0f32 as f64) as f32;
-    zrot[0][0] = (rad as f64).cos() as f32;
-    zrot[0][1] = (rad as f64).sin() as f32;
-    zrot[1][0] = -(rad as f64).sin() as f32;
-    zrot[1][1] = (rad as f64).cos() as f32;
+    zrot[0][0] = cos;
+    zrot[0][1] = sin;
+    zrot[1][0] = -sin;
+    zrot[1][1] = cos;
 
     MatrixMultiply(m.as_mut_ptr(), zrot.as_mut_ptr(), tmpmat.as_mut_ptr());
     MatrixMultiply(tmpmat.as_mut_ptr(), im.as_mut_ptr(), rot.as_mut_ptr());
@@ -607,7 +612,11 @@ pub unsafe extern "C-unwind" fn AngleVectors(angles: *const f32, forward: *mut f
     angle = (a[ROLL] as f64 * k) as f32;
     let sr = (angle as f64).sin() as f32;
     let cr = (angle as f64).cos() as f32;
+    angle_vectors([sy, cy, sp, cp, sr, cr], forward, right, up);
+}
 
+/// AngleVectors after its sines and cosines of yaw, pitch and roll
+unsafe fn angle_vectors([sy, cy, sp, cp, sr, cr]: [f32; 6], forward: *mut f32, right: *mut f32, up: *mut f32) {
     if !forward.is_null() {
         *v3m(forward) = [cp * cy, cp * sy, -sp];
     }
@@ -653,4 +662,112 @@ pub extern "C-unwind" fn Q_acos(c: f32) -> f32 {
         return M_PI as f32;
     }
     angle
+}
+
+/// q_math.c as 1.32's QVMs compute it, for the native modules that emulate
+/// them (the cgame). q3lcc's double is a float: every operation rounds to
+/// float, and a constant expression is folded in the compiler's long double
+/// and emitted as a float (`M_PI*2 / 360` is one float constant; q_shared.h's
+/// M_PI is the float literal `3.14159265358979323846f` there, math.h having
+/// none). sin, cos and atan2 are the engine's traps: the double functions of
+/// a float, narrowed to float. Only the functions whose result differs from
+/// the engine's are here; the rest compute in float already.
+pub mod qvm {
+    use super::*;
+
+    /// a QVM's sin(): the CG_SIN trap
+    #[inline]
+    pub fn sin(x: f32) -> f32 {
+        (x as f64).sin() as f32
+    }
+    /// a QVM's cos(): the CG_COS trap
+    #[inline]
+    pub fn cos(x: f32) -> f32 {
+        (x as f64).cos() as f32
+    }
+    /// a QVM's atan2(): the CG_ATAN2 trap
+    #[inline]
+    pub fn atan2(y: f32, x: f32) -> f32 {
+        (y as f64).atan2(x as f64) as f32
+    }
+
+    pub unsafe fn Q_crandom(seed: *mut c_int) -> f32 {
+        2.0 * (Q_random(seed) - 0.5)
+    }
+
+    pub unsafe fn RotatePointAroundVector(dst: *mut f32, dir: *const f32, point: *const f32, degrees: f32) {
+        let rad = degrees * M_PI as f32 / 180.0;
+        rotate_point(dst, dir, point, sin(rad), cos(rad));
+    }
+
+    pub unsafe fn RotateAroundDirection(axis: *mut vec3_t, yaw: f32) {
+        PerpendicularVector((*axis.add(1)).as_mut_ptr(), (*axis).as_ptr());
+        if yaw != 0.0 {
+            let temp = *axis.add(1);
+            RotatePointAroundVector((*axis.add(1)).as_mut_ptr(), (*axis).as_ptr(), temp.as_ptr(), yaw);
+        }
+        *axis.add(2) = cross(&*axis, &*axis.add(1));
+    }
+
+    pub unsafe fn vectoangles(value1: *const f32, angles: *mut f32) {
+        let v = *v3(value1);
+        let (yaw, pitch);
+        if v[1] == 0.0 && v[0] == 0.0 {
+            yaw = 0.0;
+            pitch = if v[2] > 0.0 { 90.0 } else { 270.0 };
+        } else {
+            let mut y = if v[0] != 0.0 {
+                atan2(v[1], v[0]) * 180.0 / M_PI as f32
+            } else if v[1] > 0.0 {
+                90.0
+            } else {
+                270.0
+            };
+            if y < 0.0 {
+                y += 360.0;
+            }
+            yaw = y;
+            let forward = (v[0] * v[0] + v[1] * v[1]).sqrt();
+            let mut p = atan2(v[2], forward) * 180.0 / M_PI as f32;
+            if p < 0.0 {
+                p += 360.0;
+            }
+            pitch = p;
+        }
+        *v3m(angles) = [-pitch, yaw, 0.0];
+    }
+
+    pub unsafe fn AnglesToAxis(angles: *const f32, axis: *mut vec3_t) {
+        let mut right = [0.0f32; 3];
+        AngleVectors(angles, (*axis).as_mut_ptr(), right.as_mut_ptr(), (*axis.add(2)).as_mut_ptr());
+        *axis.add(1) = sub(&*addr_of!(vec3_origin), &right);
+    }
+
+    pub fn AngleMod(a: f32) -> f32 {
+        (360.0 / 65536.0) * ((c_ftoi(a * (65536.0 / 360.0) as f32) & 65535) as f32)
+    }
+
+    pub fn AngleNormalize360(angle: f32) -> f32 {
+        AngleMod(angle)
+    }
+
+    pub fn AngleNormalize180(angle: f32) -> f32 {
+        let angle = AngleNormalize360(angle);
+        if angle > 180.0 {
+            angle - 360.0
+        } else {
+            angle
+        }
+    }
+
+    pub fn AngleDelta(angle1: f32, angle2: f32) -> f32 {
+        AngleNormalize180(angle1 - angle2)
+    }
+
+    pub unsafe fn AngleVectors(angles: *const f32, forward: *mut f32, right: *mut f32, up: *mut f32) {
+        let a = *v3(angles);
+        let k = (M_PI * 2.0 / 360.0) as f32;
+        let (y, p, r) = (a[YAW] * k, a[PITCH] * k, a[ROLL] * k);
+        angle_vectors([sin(y), cos(y), sin(p), cos(p), sin(r), cos(r)], forward, right, up);
+    }
 }

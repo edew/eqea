@@ -19,8 +19,8 @@
 //!   origin, which the flash's dlight then uses.
 //! - The railgun refire shading in CG_AddPlayerWeapon puts
 //!   `255 * ( 1.0 - f )` in a byte, out of range for a negative weaponTime;
-//!   gcc converts it through int (cvttsd2si) and keeps the low byte, as
-//!   `c_dtoi(..) as byte` does here.
+//!   the QVM converts it through int (OP_CVFI) and keeps the low byte, as
+//!   `c_ftoi(..) as byte` does here.
 
 use super::*;
 
@@ -90,8 +90,8 @@ unsafe extern "C-unwind" fn CG_MachineGunEjectBrass(cx: Cx, cent: *mut centity_t
     re = addr_of_mut!((*le).refEntity);
 
     velocity[0] = 0.0;
-    velocity[1] = (-50.0 + 40.0 * crandom()) as f32;
-    velocity[2] = (100.0 + 50.0 * crandom()) as f32;
+    velocity[1] = -50.0 + 40.0 * crandom();
+    velocity[2] = 100.0 + 50.0 * crandom();
 
     (*le).leType = LE_FRAGMENT;
     (*le).startTime = cx.cg.time;
@@ -124,7 +124,7 @@ unsafe extern "C-unwind" fn CG_MachineGunEjectBrass(cx: Cx, cent: *mut centity_t
     AxisCopy(addr_of!(axisDefault) as *const vec3_t, addr_of_mut!((*re).axis) as *mut vec3_t);
     (*re).hModel = cx.cgs.media.machinegunBrassModel;
 
-    (*le).bounceFactor = (0.4 * waterScale as f64) as f32;
+    (*le).bounceFactor = 0.4 * waterScale;
 
     (*le).angles.trType = TR_LINEAR;
     (*le).angles.trTime = cx.cg.time;
@@ -161,13 +161,13 @@ unsafe extern "C-unwind" fn CG_ShotgunEjectBrass(cx: Cx, cent: *mut centity_t) {
         le = CG_AllocLocalEntity(cx);
         re = addr_of_mut!((*le).refEntity);
 
-        velocity[0] = (60.0 + 60.0 * crandom()) as f32;
+        velocity[0] = 60.0 + 60.0 * crandom();
         if i == 0 {
-            velocity[1] = (40.0 + 10.0 * crandom()) as f32;
+            velocity[1] = 40.0 + 10.0 * crandom();
         } else {
-            velocity[1] = (-40.0 + 10.0 * crandom()) as f32;
+            velocity[1] = -40.0 + 10.0 * crandom();
         }
-        velocity[2] = (100.0 + 50.0 * crandom()) as f32;
+        velocity[2] = 100.0 + 50.0 * crandom();
 
         (*le).leType = LE_FRAGMENT;
         (*le).startTime = cx.cg.time;
@@ -290,7 +290,7 @@ pub unsafe extern "C-unwind" fn CG_RailTrail(cx: Cx, ci: *mut clientInfo_t, star
     (*le).leType = LE_FADE_RGB;
     (*le).startTime = cx.cg.time;
     (*le).endTime = c_ftoi(cx.cg.time as f32 + cx.cv.cg_railTrailTime.value);
-    (*le).lifeRate = (1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f64) as f32;
+    (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
 
     (*re).shaderTime = cx.cg.time as f32 / 1000.0;
     (*re).reType = RT_RAIL_CORE;
@@ -304,9 +304,9 @@ pub unsafe extern "C-unwind" fn CG_RailTrail(cx: Cx, ci: *mut clientInfo_t, star
     (*re).shaderRGBA[2] = c_ftoi((*ci).color1[2] * 255.0) as byte;
     (*re).shaderRGBA[3] = 255;
 
-    (*le).color[0] = ((*ci).color1[0] as f64 * 0.75) as f32;
-    (*le).color[1] = ((*ci).color1[1] as f64 * 0.75) as f32;
-    (*le).color[2] = ((*ci).color1[2] as f64 * 0.75) as f32;
+    (*le).color[0] = (*ci).color1[0] * 0.75;
+    (*le).color[1] = (*ci).color1[1] * 0.75;
+    (*le).color[2] = (*ci).color1[2] * 0.75;
     (*le).color[3] = 1.0;
 
     AxisClear(addr_of_mut!((*re).axis) as *mut vec3_t);
@@ -334,7 +334,7 @@ pub unsafe extern "C-unwind" fn CG_RailTrail(cx: Cx, ci: *mut clientInfo_t, star
             (*le).leType = LE_MOVE_SCALE_FADE;
             (*le).startTime = cx.cg.time;
             (*le).endTime = cx.cg.time.wrapping_add(i >> 1).wrapping_add(600);
-            (*le).lifeRate = (1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f64) as f32;
+            (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
 
             (*re).shaderTime = cx.cg.time as f32 / 1000.0;
             (*re).reType = RT_SPRITE;
@@ -346,9 +346,9 @@ pub unsafe extern "C-unwind" fn CG_RailTrail(cx: Cx, ci: *mut clientInfo_t, star
             (*re).shaderRGBA[2] = c_ftoi((*ci).color2[2] * 255.0) as byte;
             (*re).shaderRGBA[3] = 255;
 
-            (*le).color[0] = ((*ci).color2[0] as f64 * 0.75) as f32;
-            (*le).color[1] = ((*ci).color2[1] as f64 * 0.75) as f32;
-            (*le).color[2] = ((*ci).color2[2] as f64 * 0.75) as f32;
+            (*le).color[0] = (*ci).color2[0] * 0.75;
+            (*le).color[1] = (*ci).color2[1] * 0.75;
+            (*le).color[2] = (*ci).color2[2] * 0.75;
             (*le).color[3] = 1.0;
 
             (*le).pos.trType = TR_LINEAR;
@@ -544,9 +544,9 @@ unsafe extern "C-unwind" fn CG_PlasmaTrail(cx: Cx, cent: *mut centity_t, wi: *co
     le = CG_AllocLocalEntity(cx);
     re = addr_of_mut!((*le).refEntity);
 
-    velocity[0] = (60.0 - 120.0 * crandom()) as f32;
-    velocity[1] = (40.0 - 80.0 * crandom()) as f32;
-    velocity[2] = (100.0 - 200.0 * crandom()) as f32;
+    velocity[0] = 60.0 - 120.0 * crandom();
+    velocity[1] = 40.0 - 80.0 * crandom();
+    velocity[2] = 100.0 - 200.0 * crandom();
 
     (*le).leType = LE_MOVE_SCALE_FADE;
     (*le).leFlags = LEF_TUMBLE;
@@ -589,9 +589,9 @@ unsafe extern "C-unwind" fn CG_PlasmaTrail(cx: Cx, cent: *mut centity_t, wi: *co
     (*re).shaderRGBA[2] = c_ftoi((*wi).flashDlightColor[2] * 63.0) as byte;
     (*re).shaderRGBA[3] = 63;
 
-    (*le).color[0] = ((*wi).flashDlightColor[0] as f64 * 0.2) as f32;
-    (*le).color[1] = ((*wi).flashDlightColor[1] as f64 * 0.2) as f32;
-    (*le).color[2] = ((*wi).flashDlightColor[2] as f64 * 0.2) as f32;
+    (*le).color[0] = (*wi).flashDlightColor[0] * 0.2;
+    (*le).color[1] = (*wi).flashDlightColor[1] * 0.2;
+    (*le).color[2] = (*wi).flashDlightColor[2] * 0.2;
     (*le).color[3] = 0.25;
 
     (*le).angles.trType = TR_LINEAR;
@@ -692,7 +692,7 @@ pub unsafe extern "C-unwind" fn CG_RegisterWeapon(mut cx: Cx, weaponNum: c_int) 
     i = 0;
     while i < 3 {
         let k = i as usize;
-        (*weaponInfo).weaponMidpoint[k] = (mins[k] as f64 + 0.5 * (maxs[k] - mins[k]) as f64) as f32;
+        (*weaponInfo).weaponMidpoint[k] = mins[k] + 0.5 * (maxs[k] - mins[k]);
         i += 1;
     }
 
@@ -964,27 +964,25 @@ unsafe fn CG_CalculateWeaponPosition(mut cx: Cx, origin: *mut vec_t, angles: *mu
     }
 
     // gun angles from bobbing
-    *angles.add(ROLL) = (*angles.add(ROLL) as f64 + (scale * cx.cg.bobfracsin) as f64 * 0.005) as f32;
-    *angles.add(YAW) = (*angles.add(YAW) as f64 + (scale * cx.cg.bobfracsin) as f64 * 0.01) as f32;
-    *angles.add(PITCH) = (*angles.add(PITCH) as f64 + (cx.cg.xyspeed * cx.cg.bobfracsin) as f64 * 0.005) as f32;
+    *angles.add(ROLL) += scale * cx.cg.bobfracsin * 0.005;
+    *angles.add(YAW) += scale * cx.cg.bobfracsin * 0.01;
+    *angles.add(PITCH) += cx.cg.xyspeed * cx.cg.bobfracsin * 0.005;
 
     // drop the weapon when landing
     delta = cx.cg.time.wrapping_sub(cx.cg.landTime);
     if delta < LAND_DEFLECT_TIME {
-        *origin.add(2) =
-            (*origin.add(2) as f64 + cx.cg.landChange as f64 * 0.25 * delta as f64 / LAND_DEFLECT_TIME as f64) as f32;
+        *origin.add(2) += cx.cg.landChange * 0.25 * delta as f32 / LAND_DEFLECT_TIME as f32;
     } else if delta < LAND_DEFLECT_TIME + LAND_RETURN_TIME {
-        *origin.add(2) = (*origin.add(2) as f64
-            + cx.cg.landChange as f64 * 0.25 * (LAND_DEFLECT_TIME + LAND_RETURN_TIME - delta) as f64
-                / LAND_RETURN_TIME as f64) as f32;
+        *origin.add(2) +=
+            cx.cg.landChange * 0.25 * (LAND_DEFLECT_TIME + LAND_RETURN_TIME - delta) as f32 / LAND_RETURN_TIME as f32;
     }
 
     // idle drift
     scale = cx.cg.xyspeed + 40.0;
-    fracsin = (cx.cg.time as f64 * 0.001).sin() as f32;
-    *angles.add(ROLL) = (*angles.add(ROLL) as f64 + (scale * fracsin) as f64 * 0.01) as f32;
-    *angles.add(YAW) = (*angles.add(YAW) as f64 + (scale * fracsin) as f64 * 0.01) as f32;
-    *angles.add(PITCH) = (*angles.add(PITCH) as f64 + (scale * fracsin) as f64 * 0.01) as f32;
+    fracsin = sin(cx.cg.time as f32 * 0.001);
+    *angles.add(ROLL) += scale * fracsin * 0.01;
+    *angles.add(YAW) += scale * fracsin * 0.01;
+    *angles.add(PITCH) += scale * fracsin * 0.01;
 }
 
 /// Origin will be the exact tag point, which is slightly
@@ -1020,8 +1018,7 @@ unsafe fn CG_LightningBolt(cx: Cx, cent: *mut centity_t, origin: *mut vec_t) {
                 a += 360.0;
             }
 
-            angle[i] =
-                (cx.cg.refdefViewAngles[i] as f64 + a as f64 * (1.0 - cx.cv.cg_trueLightning.value as f64)) as f32;
+            angle[i] = cx.cg.refdefViewAngles[i] + a * (1.0 - cx.cv.cg_trueLightning.value);
             if angle[i] < 0.0 {
                 angle[i] += 360.0;
             }
@@ -1109,7 +1106,7 @@ unsafe fn CG_SpawnRailTrail(cx: Cx, cent: *mut centity_t, origin: *mut vec_t) {
     CG_RailTrail(cx, ci, origin, v!((*cent).pe.railgunImpact));
 }
 
-const SPIN_SPEED: f64 = 0.9;
+const SPIN_SPEED: f32 = 0.9;
 const COAST_TIME: c_int = 1000;
 
 unsafe fn CG_MachinegunSpinAngle(cx: Cx, cent: *mut centity_t) -> f32 {
@@ -1119,13 +1116,13 @@ unsafe fn CG_MachinegunSpinAngle(cx: Cx, cent: *mut centity_t) -> f32 {
 
     delta = cx.cg.time.wrapping_sub((*cent).pe.barrelTime);
     if (*cent).pe.barrelSpinning != 0 {
-        angle = ((*cent).pe.barrelAngle as f64 + delta as f64 * SPIN_SPEED) as f32;
+        angle = (*cent).pe.barrelAngle + delta as f32 * SPIN_SPEED;
     } else {
         if delta > COAST_TIME {
             delta = COAST_TIME;
         }
 
-        speed = (0.5 * (SPIN_SPEED + ((COAST_TIME - delta) as f32 / COAST_TIME as f32) as f64)) as f32;
+        speed = 0.5 * (SPIN_SPEED + (COAST_TIME - delta) as f32 / COAST_TIME as f32);
         angle = (*cent).pe.barrelAngle + delta as f32 * speed;
     }
 
@@ -1206,7 +1203,7 @@ pub unsafe extern "C-unwind" fn CG_AddPlayerWeapon(
             f = cx.cg.predictedPlayerState.weaponTime as f32 / 1500.0;
             gun.shaderRGBA[1] = 0;
             // out of range for a negative weaponTime (see the module's doc)
-            gun.shaderRGBA[2] = c_dtoi(255.0 * (1.0 - f as f64)) as byte;
+            gun.shaderRGBA[2] = c_ftoi(255.0 * (1.0 - f)) as byte;
             gun.shaderRGBA[0] = gun.shaderRGBA[2];
         } else {
             gun.shaderRGBA[0] = 255;
@@ -1298,7 +1295,7 @@ pub unsafe extern "C-unwind" fn CG_AddPlayerWeapon(
     }
     angles[YAW] = 0.0;
     angles[PITCH] = 0.0;
-    angles[ROLL] = (crandom() * 10.0) as f32;
+    angles[ROLL] = crandom() * 10.0;
     AnglesToAxis(angles.as_ptr(), flash.axis.as_mut_ptr());
 
     // colorize the railgun blast
@@ -1382,7 +1379,7 @@ pub unsafe extern "C-unwind" fn CG_AddViewWeapon(mut cx: Cx, ps: *mut playerStat
 
     // drop gun lower at higher fov
     if cx.cv.cg_fov.integer > 90 {
-        fovOffset = (-0.2 * cx.cv.cg_fov.integer.wrapping_sub(90) as f64) as f32;
+        fovOffset = -0.2 * cx.cv.cg_fov.integer.wrapping_sub(90) as f32;
     } else {
         fovOffset = 0.0;
     }
@@ -2174,9 +2171,9 @@ pub unsafe extern "C-unwind" fn CG_Tracer(mut cx: Cx, source: *mut vec_t, dest: 
 
     trap_R_AddPolyToScene(cx.cgs.media.tracerShader, &verts);
 
-    midpoint[0] = ((start[0] + finish[0]) as f64 * 0.5) as f32;
-    midpoint[1] = ((start[1] + finish[1]) as f64 * 0.5) as f32;
-    midpoint[2] = ((start[2] + finish[2]) as f64 * 0.5) as f32;
+    midpoint[0] = (start[0] + finish[0]) * 0.5;
+    midpoint[1] = (start[1] + finish[1]) * 0.5;
+    midpoint[2] = (start[2] + finish[2]) * 0.5;
 
     // add the tracer sound
     trap_S_StartSound(Some(&midpoint), ENTITYNUM_WORLD, CHAN_AUTO as c_int, cx.cgs.media.tracerSound);

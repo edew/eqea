@@ -1089,7 +1089,7 @@ unsafe fn CG_RegisterGraphics(mut cx: Cx) {
         cx.cgs.inlineDrawModel[i as usize] = trap_R_RegisterModel(cstr(name.as_ptr()));
         trap_R_ModelBounds(cx.cgs.inlineDrawModel[i as usize], &mut mins, &mut maxs);
         for j in 0..3 {
-            cx.cgs.inlineModelMidpoints[i as usize][j] = (mins[j] as f64 + 0.5 * (maxs[j] - mins[j]) as f64) as f32;
+            cx.cgs.inlineModelMidpoints[i as usize][j] = mins[j] + 0.5 * (maxs[j] - mins[j]);
         }
         i += 1;
     }
@@ -1935,8 +1935,8 @@ pub unsafe extern "C-unwind" fn CG_Init(
 
     // get the rendering configuration from the client system
     trap_GetGlconfig(&mut cx.cgs.glconfig);
-    cx.cgs.screenXScale = (cx.cgs.glconfig.vidWidth as f64 / 640.0) as f32;
-    cx.cgs.screenYScale = (cx.cgs.glconfig.vidHeight as f64 / 480.0) as f32;
+    cx.cgs.screenXScale = cx.cgs.glconfig.vidWidth as f32 / 640.0;
+    cx.cgs.screenYScale = cx.cgs.glconfig.vidHeight as f32 / 480.0;
 
     // get the gamestate from the client system
     trap_GetGameState(&mut cx.cgs.gameState);

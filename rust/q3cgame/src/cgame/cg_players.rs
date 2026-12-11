@@ -1438,9 +1438,9 @@ unsafe fn CG_RunLerpFrame(cx: Cx, ci: *mut clientInfo_t, lf: *mut lerpFrame_t, n
     if (*lf).frameTime == (*lf).oldFrameTime {
         (*lf).backlerp = 0.0;
     } else {
-        (*lf).backlerp = (1.0
-            - (cx.cg.time.wrapping_sub((*lf).oldFrameTime) as f32
-                / (*lf).frameTime.wrapping_sub((*lf).oldFrameTime) as f32) as f64) as f32;
+        (*lf).backlerp = 1.0
+            - cx.cg.time.wrapping_sub((*lf).oldFrameTime) as f32
+                / (*lf).frameTime.wrapping_sub((*lf).oldFrameTime) as f32;
     }
 }
 
@@ -1538,8 +1538,8 @@ unsafe fn CG_SwingAngles(
     // modify the speed depending on the delta
     // so it doesn't seem so linear
     swing = AngleSubtract(destination, *angle);
-    scale = (swing as f64).abs() as f32;
-    if (scale as f64) < swingTolerance as f64 * 0.5 {
+    scale = swing.abs();
+    if scale < swingTolerance * 0.5 {
         scale = 0.5;
     } else if scale < swingTolerance {
         scale = 1.0;
@@ -1582,7 +1582,7 @@ unsafe fn CG_AddPainTwitch(cx: Cx, cent: *mut centity_t, torsoAngles: *mut vec_t
         return;
     }
 
-    f = (1.0 - (t as f32 / PAIN_TWITCH_TIME as f32) as f64) as f32;
+    f = 1.0 - t as f32 / PAIN_TWITCH_TIME as f32;
 
     if (*cent).pe.painDirection != 0 {
         *torsoAngles.add(ROLL) += 20.0 * f;
@@ -1641,7 +1641,7 @@ unsafe fn CG_PlayerAngles(cx: Cx, cent: *mut centity_t, legs: *mut vec3_t, torso
     }
     let offset = *movementOffsets.as_ptr().offset(dir as isize);
     legsAngles[YAW] = headAngles[YAW] + offset as f32;
-    torsoAngles[YAW] = (headAngles[YAW] as f64 + 0.25 * offset as f64) as f32;
+    torsoAngles[YAW] = headAngles[YAW] + 0.25 * offset as f32;
 
     // torso
     CG_SwingAngles(
@@ -1958,7 +1958,7 @@ unsafe fn CG_PlayerFlag(cx: Cx, cent: *mut centity_t, hSkin: qhandle_t, torso: *
         VectorNormalize(dir.as_mut_ptr());
         d = DotProduct(pole.axis[2].as_ptr(), dir.as_ptr());
         // if there is anough movement orthogonal to the flag pole
-        if (d as f64).abs() < 0.9 {
+        if d.abs() < 0.9 {
             //
             d = DotProduct(pole.axis[0].as_ptr(), dir.as_ptr());
             if d > 1.0 {
@@ -1966,13 +1966,13 @@ unsafe fn CG_PlayerFlag(cx: Cx, cent: *mut centity_t, hSkin: qhandle_t, torso: *
             } else if d < -1.0 {
                 d = -1.0;
             }
-            angle = (d as f64).acos() as f32;
+            angle = acos(d);
 
             d = DotProduct(pole.axis[1].as_ptr(), dir.as_ptr());
             if d < 0.0 {
-                angles[YAW] = (360.0 - (angle * 180.0) as f64 / M_PI) as f32;
+                angles[YAW] = 360.0 - angle * 180.0 / M_PI as f32;
             } else {
-                angles[YAW] = ((angle * 180.0) as f64 / M_PI) as f32;
+                angles[YAW] = angle * 180.0 / M_PI as f32;
             }
             if angles[YAW] < 0.0 {
                 angles[YAW] += 360.0;
@@ -2077,10 +2077,10 @@ unsafe fn CG_PlayerTokens(mut cx: Cx, cent: *mut centity_t, renderfx: c_int) {
         CrossProduct(ent.axis[0].as_ptr(), ent.axis[2].as_ptr(), ent.axis[1].as_mut_ptr());
 
         VectorCopy(pos(i), ent.origin.as_mut_ptr());
-        angle = ((cx.cg.time.wrapping_add(500 * MAX_SKULLTRAIL).wrapping_sub(500i32.wrapping_mul(i)) / 16 & 255) as f64
-            * (M_PI * 2.0)
-            / 255.0) as f32;
-        ent.origin[2] = (ent.origin[2] as f64 + (angle as f64).sin() * 10.0) as f32;
+        angle = (cx.cg.time.wrapping_add(500 * MAX_SKULLTRAIL).wrapping_sub(500i32.wrapping_mul(i)) / 16 & 255) as f32
+            * (M_PI * 2.0) as f32
+            / 255.0;
+        ent.origin[2] += sin(angle) * 10.0;
         trap_R_AddRefEntityToScene(&ent);
         VectorCopy(pos(i), origin.as_mut_ptr());
         i += 1;
@@ -2271,7 +2271,7 @@ unsafe fn CG_PlayerShadow(cx: Cx, cent: *mut centity_t, shadowPlane: *mut f32) -
     }
 
     // fade the shadow out with height
-    alpha = (1.0 - trace.fraction as f64) as f32;
+    alpha = 1.0 - trace.fraction;
 
     // bk0101022 - hack / FPE - bogus planes?
     //assert( DotProduct( trace.plane.normal, trace.plane.normal ) != 0.0f )
@@ -2560,14 +2560,14 @@ pub unsafe extern "C-unwind" fn CG_Player(cx: Cx, cent: *mut centity_t) {
 
             if (*cent).currentState.eFlags & EF_DEAD != 0 {
                 // one skull bobbing above the dead body
-                angle = (((cx.cg.time / 7) & 255) as f64 * (M_PI * 2.0) / 255.0) as f32;
-                if angle as f64 > M_PI * 2.0 {
-                    angle -= M_PI as f32 * 2.0;
+                angle = ((cx.cg.time / 7) & 255) as f32 * (M_PI * 2.0) as f32 / 255.0;
+                if angle > (M_PI * 2.0) as f32 {
+                    angle -= (M_PI * 2.0) as f32;
                 }
-                dir[0] = ((angle as f64).sin() * 20.0) as f32;
-                dir[1] = ((angle as f64).cos() * 20.0) as f32;
-                angle = (((cx.cg.time / 4) & 255) as f64 * (M_PI * 2.0) / 255.0) as f32;
-                dir[2] = (15.0 + (angle as f64).sin() * 8.0) as f32;
+                dir[0] = sin(angle) * 20.0;
+                dir[1] = cos(angle) * 20.0;
+                angle = ((cx.cg.time / 4) & 255) as f32 * (M_PI * 2.0) as f32 / 255.0;
+                dir[2] = 15.0 + sin(angle) * 8.0;
                 VectorAdd(torso.origin.as_ptr(), dir.as_ptr(), skull.origin.as_mut_ptr());
 
                 dir[2] = 0.0;
@@ -2582,14 +2582,14 @@ pub unsafe extern "C-unwind" fn CG_Player(cx: Cx, cent: *mut centity_t) {
                 trap_R_AddRefEntityToScene(&skull);
             } else {
                 // three skulls spinning around the player
-                angle = (((cx.cg.time / 4) & 255) as f64 * (M_PI * 2.0) / 255.0) as f32;
-                dir[0] = ((angle as f64).cos() * 20.0) as f32;
-                dir[1] = ((angle as f64).sin() * 20.0) as f32;
-                dir[2] = ((angle as f64).cos() * 20.0) as f32;
+                angle = ((cx.cg.time / 4) & 255) as f32 * (M_PI * 2.0) as f32 / 255.0;
+                dir[0] = cos(angle) * 20.0;
+                dir[1] = sin(angle) * 20.0;
+                dir[2] = cos(angle) * 20.0;
                 VectorAdd(torso.origin.as_ptr(), dir.as_ptr(), skull.origin.as_mut_ptr());
 
-                angles[0] = ((angle as f64).sin() * 30.0) as f32;
-                angles[1] = ((angle * 180.0) as f64 / M_PI + 90.0) as f32;
+                angles[0] = sin(angle) * 30.0;
+                angles[1] = angle * 180.0 / M_PI as f32 + 90.0;
                 if angles[1] > 360.0 {
                     angles[1] -= 360.0;
                 }
@@ -2612,17 +2612,17 @@ pub unsafe extern "C-unwind" fn CG_Player(cx: Cx, cent: *mut centity_t) {
                 skull.hModel = cx.cgs.media.kamikazeHeadTrail;
                 trap_R_AddRefEntityToScene(&skull);
 
-                angle = (((cx.cg.time / 4) & 255) as f64 * (M_PI * 2.0) / 255.0 + M_PI) as f32;
-                if angle as f64 > M_PI * 2.0 {
-                    angle -= M_PI as f32 * 2.0;
+                angle = ((cx.cg.time / 4) & 255) as f32 * (M_PI * 2.0) as f32 / 255.0 + M_PI as f32;
+                if angle > (M_PI * 2.0) as f32 {
+                    angle -= (M_PI * 2.0) as f32;
                 }
-                dir[0] = ((angle as f64).sin() * 20.0) as f32;
-                dir[1] = ((angle as f64).cos() * 20.0) as f32;
-                dir[2] = ((angle as f64).cos() * 20.0) as f32;
+                dir[0] = sin(angle) * 20.0;
+                dir[1] = cos(angle) * 20.0;
+                dir[2] = cos(angle) * 20.0;
                 VectorAdd(torso.origin.as_ptr(), dir.as_ptr(), skull.origin.as_mut_ptr());
 
-                angles[0] = ((angle as f64 - 0.5 * M_PI).cos() * 30.0) as f32;
-                angles[1] = (360.0 - (angle * 180.0) as f64 / M_PI) as f32;
+                angles[0] = cos(angle - 0.5 * M_PI as f32) * 30.0;
+                angles[1] = 360.0 - angle * 180.0 / M_PI as f32;
                 if angles[1] > 360.0 {
                     angles[1] -= 360.0;
                 }
@@ -2642,12 +2642,12 @@ pub unsafe extern "C-unwind" fn CG_Player(cx: Cx, cent: *mut centity_t) {
                 skull.hModel = cx.cgs.media.kamikazeHeadTrail;
                 trap_R_AddRefEntityToScene(&skull);
 
-                angle = (((cx.cg.time / 3) & 255) as f64 * (M_PI * 2.0) / 255.0 + 0.5 * M_PI) as f32;
-                if angle as f64 > M_PI * 2.0 {
-                    angle -= M_PI as f32 * 2.0;
+                angle = ((cx.cg.time / 3) & 255) as f32 * (M_PI * 2.0) as f32 / 255.0 + 0.5 * M_PI as f32;
+                if angle > (M_PI * 2.0) as f32 {
+                    angle -= (M_PI * 2.0) as f32;
                 }
-                dir[0] = ((angle as f64).sin() * 20.0) as f32;
-                dir[1] = ((angle as f64).cos() * 20.0) as f32;
+                dir[0] = sin(angle) * 20.0;
+                dir[1] = cos(angle) * 20.0;
                 dir[2] = 0.0;
                 VectorAdd(torso.origin.as_ptr(), dir.as_ptr(), skull.origin.as_mut_ptr());
 

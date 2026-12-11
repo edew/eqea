@@ -201,7 +201,7 @@ unsafe fn CG_DrawClientScore(
             hcolor[2] = 0.7;
         }
 
-        hcolor[3] = (fade as f64 * 0.7) as f32;
+        hcolor[3] = fade * 0.7;
         CG_FillRect(
             cx,
             (SB_SCORELINE_X + BIGCHAR_WIDTH + (SB_RATING_WIDTH / 2)) as f32,
@@ -422,7 +422,7 @@ pub unsafe extern "C-unwind" fn CG_DrawOldScoreboard(mut cx: Cx) -> qboolean {
 unsafe fn CG_CenterGiantLine(cx: Cx, y: f32, string: *const c_char) {
     let color: vec4_t = [1.0, 1.0, 1.0, 1.0];
 
-    let x = (0.5 * (640 - GIANT_WIDTH * CG_DrawStrlen(string)) as f64) as f32;
+    let x = 0.5 * (640 - GIANT_WIDTH * CG_DrawStrlen(string)) as f32;
 
     CG_DrawStringExt(cx, c_ftoi(x), c_ftoi(y), string, color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
 }

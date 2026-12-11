@@ -46,7 +46,7 @@ pub unsafe extern "C-unwind" fn CG_BubbleTrail(cx: Cx, start: *mut vec_t, end: *
         (*le).leType = LE_MOVE_SCALE_FADE;
         (*le).startTime = cx.cg.time;
         (*le).endTime = c_ftoi(cx.cg.time.wrapping_add(1000) as f32 + random() * 250.0);
-        (*le).lifeRate = (1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f64) as f32;
+        (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
 
         re = &mut (*le).refEntity;
         (*re).shaderTime = cx.cg.time as f32 / 1000.0f32;
@@ -65,9 +65,9 @@ pub unsafe extern "C-unwind" fn CG_BubbleTrail(cx: Cx, start: *mut vec_t, end: *
         (*le).pos.trType = TR_LINEAR;
         (*le).pos.trTime = cx.cg.time;
         VectorCopy(move_.as_ptr(), (*le).pos.trBase.as_mut_ptr());
-        (*le).pos.trDelta[0] = (crandom() * 5.0) as f32;
-        (*le).pos.trDelta[1] = (crandom() * 5.0) as f32;
-        (*le).pos.trDelta[2] = (crandom() * 5.0 + 6.0) as f32;
+        (*le).pos.trDelta[0] = crandom() * 5.0;
+        (*le).pos.trDelta[1] = crandom() * 5.0;
+        (*le).pos.trDelta[2] = crandom() * 5.0 + 6.0;
 
         VectorAdd(move_.as_ptr(), vec.as_ptr(), move_.as_mut_ptr());
 
@@ -116,9 +116,9 @@ pub unsafe extern "C-unwind" fn CG_SmokePuff(
     (*le).fadeInTime = fadeInTime;
     (*le).endTime = c_ftoi(startTime as f32 + duration);
     if fadeInTime > startTime {
-        (*le).lifeRate = (1.0 / (*le).endTime.wrapping_sub((*le).fadeInTime) as f64) as f32;
+        (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).fadeInTime) as f32;
     } else {
-        (*le).lifeRate = (1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f64) as f32;
+        (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
     }
     (*le).color[0] = r;
     (*le).color[1] = g;
@@ -160,7 +160,7 @@ pub unsafe extern "C-unwind" fn CG_SpawnEffect(cx: Cx, org: *mut vec_t) {
     (*le).leType = LE_FADE_RGB;
     (*le).startTime = cx.cg.time;
     (*le).endTime = cx.cg.time.wrapping_add(500);
-    (*le).lifeRate = (1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f64) as f32;
+    (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
 
     (*le).color = [1.0; 4];
 
@@ -228,7 +228,7 @@ pub unsafe extern "C-unwind" fn CG_KamikazeEffect(cx: Cx, org: *mut vec_t) {
     (*le).leType = LE_KAMIKAZE;
     (*le).startTime = cx.cg.time;
     (*le).endTime = cx.cg.time.wrapping_add(3000); //2250;
-    (*le).lifeRate = (1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f64) as f32;
+    (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
 
     (*le).color = [1.0; 4];
 
@@ -311,7 +311,7 @@ pub unsafe extern "C-unwind" fn CG_InvulnerabilityImpact(cx: Cx, org: *mut vec_t
     (*le).leType = LE_INVULIMPACT;
     (*le).startTime = cx.cg.time;
     (*le).endTime = cx.cg.time.wrapping_add(1000);
-    (*le).lifeRate = (1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f64) as f32;
+    (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
 
     (*le).color = [1.0; 4];
 
@@ -352,7 +352,7 @@ pub unsafe extern "C-unwind" fn CG_InvulnerabilityJuiced(cx: Cx, org: *mut vec_t
     (*le).leType = LE_INVULJUICED;
     (*le).startTime = cx.cg.time;
     (*le).endTime = cx.cg.time.wrapping_add(10000);
-    (*le).lifeRate = (1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f64) as f32;
+    (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
 
     (*le).color = [1.0; 4];
 
@@ -391,7 +391,7 @@ pub unsafe extern "C-unwind" fn CG_ScorePlum(mut cx: Cx, client: c_int, org: *mu
     (*le).leType = LE_SCOREPLUM;
     (*le).startTime = cx.cg.time;
     (*le).endTime = cx.cg.time.wrapping_add(4000);
-    (*le).lifeRate = (1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f64) as f32;
+    (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
 
     (*le).color = [1.0; 4];
     (*le).radius = score as f32;
@@ -553,14 +553,14 @@ CG_GibPlayer
 Generated a bunch of gibs launching out from the bodies location
 ===================
 */
-const GIB_VELOCITY: f64 = 250.0;
-const GIB_JUMP: f64 = 250.0;
+const GIB_VELOCITY: f32 = 250.0;
+const GIB_JUMP: f32 = 250.0;
 
 /// `velocity[0..2] = crandom()*GIB_VELOCITY, ..., GIB_JUMP + crandom()*GIB_VELOCITY`
 unsafe fn gib_velocity(velocity: &mut vec3_t) {
-    velocity[0] = (crandom() * GIB_VELOCITY) as f32;
-    velocity[1] = (crandom() * GIB_VELOCITY) as f32;
-    velocity[2] = (GIB_JUMP + crandom() * GIB_VELOCITY) as f32;
+    velocity[0] = crandom() * GIB_VELOCITY;
+    velocity[1] = crandom() * GIB_VELOCITY;
+    velocity[2] = GIB_JUMP + crandom() * GIB_VELOCITY;
 }
 
 pub unsafe extern "C-unwind" fn CG_GibPlayer(cx: Cx, playerOrigin: *mut vec_t) {

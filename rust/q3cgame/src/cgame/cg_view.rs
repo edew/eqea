@@ -237,12 +237,12 @@ unsafe fn CG_OffsetThirdPersonView(mut cx: Cx) {
 
     view[2] += 8.0;
 
-    cx.cg.refdefViewAngles[PITCH] = (cx.cg.refdefViewAngles[PITCH] as f64 * 0.5) as f32;
+    cx.cg.refdefViewAngles[PITCH] *= 0.5;
 
     AngleVectors(cx.cg.refdefViewAngles.as_ptr(), forward.as_mut_ptr(), right.as_mut_ptr(), up.as_mut_ptr());
 
-    forwardScale = ((cx.cv.cg_thirdPersonAngle.value / 180.0) as f64 * M_PI).cos() as f32;
-    sideScale = ((cx.cv.cg_thirdPersonAngle.value / 180.0) as f64 * M_PI).sin() as f32;
+    forwardScale = cos(cx.cv.cg_thirdPersonAngle.value / 180.0 * M_PI as f32);
+    sideScale = sin(cx.cv.cg_thirdPersonAngle.value / 180.0 * M_PI as f32);
     VectorMA(view.as_ptr(), -cx.cv.cg_thirdPersonRange.value * forwardScale, forward.as_ptr(), view.as_mut_ptr());
     VectorMA(view.as_ptr(), -cx.cv.cg_thirdPersonRange.value * sideScale, right.as_ptr(), view.as_mut_ptr());
 
@@ -263,7 +263,7 @@ unsafe fn CG_OffsetThirdPersonView(mut cx: Cx) {
 
         if trace.fraction != 1.0 {
             VectorCopy(trace.endpos.as_ptr(), view.as_mut_ptr());
-            view[2] = (view[2] as f64 + (1.0 - trace.fraction as f64) * 32.0) as f32;
+            view[2] += (1.0 - trace.fraction) * 32.0;
             // try another trace to this position, because a tunnel may have the ceiling
             // close enogh that this is poking out
 
@@ -285,11 +285,11 @@ unsafe fn CG_OffsetThirdPersonView(mut cx: Cx) {
 
     // select pitch to look at focus point from vieword
     VectorSubtract(focusPoint.as_ptr(), cx.cg.refdef.vieworg.as_ptr(), focusPoint.as_mut_ptr());
-    focusDist = ((focusPoint[0] * focusPoint[0] + focusPoint[1] * focusPoint[1]) as f64).sqrt() as f32;
+    focusDist = (focusPoint[0] * focusPoint[0] + focusPoint[1] * focusPoint[1]).sqrt();
     if focusDist < 1.0 {
         focusDist = 1.0; // should never happen
     }
-    cx.cg.refdefViewAngles[PITCH] = (-180.0 / M_PI * (focusPoint[2] as f64).atan2(focusDist as f64)) as f32;
+    cx.cg.refdefViewAngles[PITCH] = (-180.0 / M_PI) as f32 * atan2(focusPoint[2], focusDist);
     cx.cg.refdefViewAngles[YAW] -= cx.cv.cg_thirdPersonAngle.value;
 }
 
@@ -348,7 +348,7 @@ unsafe fn CG_OffsetFirstPersonView(mut cx: Cx) {
             *angles.add(PITCH) += ratio * cx.cg.v_dmg_pitch;
             *angles.add(ROLL) += ratio * cx.cg.v_dmg_roll;
         } else {
-            ratio = (1.0 - ((ratio - DAMAGE_DEFLECT_TIME as f32) / DAMAGE_RETURN_TIME as f32) as f64) as f32;
+            ratio = 1.0 - (ratio - DAMAGE_DEFLECT_TIME as f32) / DAMAGE_RETURN_TIME as f32;
             if ratio > 0.0 {
                 *angles.add(PITCH) += ratio * cx.cg.v_dmg_pitch;
                 *angles.add(ROLL) += ratio * cx.cg.v_dmg_roll;
@@ -413,7 +413,7 @@ unsafe fn CG_OffsetFirstPersonView(mut cx: Cx) {
         cx.cg.refdef.vieworg[2] += cx.cg.landChange * f;
     } else if delta < (LAND_DEFLECT_TIME + LAND_RETURN_TIME) as f32 {
         delta -= LAND_DEFLECT_TIME as f32;
-        f = (1.0 - (delta / LAND_RETURN_TIME as f32) as f64) as f32;
+        f = 1.0 - delta / LAND_RETURN_TIME as f32;
         cx.cg.refdef.vieworg[2] += cx.cg.landChange * f;
     }
 
@@ -454,7 +454,7 @@ Fixed fov at intermissions, otherwise account for fov variable and zooms.
 ====================
 */
 const WAVE_AMPLITUDE: c_int = 1;
-const WAVE_FREQUENCY: f64 = 0.4;
+const WAVE_FREQUENCY: f32 = 0.4;
 
 unsafe fn CG_CalcFov(mut cx: Cx) -> c_int {
     let x: f32;
@@ -509,15 +509,15 @@ unsafe fn CG_CalcFov(mut cx: Cx) -> c_int {
         }
     }
 
-    x = (cx.cg.refdef.width as f64 / ((fov_x / 360.0) as f64 * M_PI).tan()) as f32;
-    fov_y = (cx.cg.refdef.height as f64).atan2(x as f64) as f32;
-    fov_y = ((fov_y * 360.0) as f64 / M_PI) as f32;
+    x = cx.cg.refdef.width as f32 / tan(fov_x / 360.0 * M_PI as f32);
+    fov_y = atan2(cx.cg.refdef.height as f32, x);
+    fov_y = fov_y * 360.0 / M_PI as f32;
 
     // warp if underwater
     contents = CG_PointContents(cx, cx.cg.refdef.vieworg.as_ptr(), -1);
     if contents & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
-        phase = (cx.cg.time as f64 / 1000.0 * WAVE_FREQUENCY * M_PI * 2.0) as f32;
-        v = (WAVE_AMPLITUDE as f64 * (phase as f64).sin()) as f32;
+        phase = cx.cg.time as f32 / 1000.0 * WAVE_FREQUENCY * M_PI as f32 * 2.0;
+        v = WAVE_AMPLITUDE as f32 * sin(phase);
         fov_x += v;
         fov_y -= v;
         inwater = qtrue as c_int;
@@ -532,7 +532,7 @@ unsafe fn CG_CalcFov(mut cx: Cx) -> c_int {
     if cx.cg.zoomed == 0 {
         cx.cg.zoomSensitivity = 1.0;
     } else {
-        cx.cg.zoomSensitivity = (cx.cg.refdef.fov_y as f64 / 75.0) as f32;
+        cx.cg.zoomSensitivity = cx.cg.refdef.fov_y / 75.0;
     }
 
     inwater
@@ -576,7 +576,7 @@ unsafe fn CG_DamageBlendBlob(cx: Cx) {
     ent.shaderRGBA[0] = 255;
     ent.shaderRGBA[1] = 255;
     ent.shaderRGBA[2] = 255;
-    ent.shaderRGBA[3] = c_dtoi(200.0 * (1.0 - (t as f32 / maxTime as f32) as f64)) as byte;
+    ent.shaderRGBA[3] = c_ftoi(200.0 * (1.0 - t as f32 / maxTime as f32)) as byte;
     trap_R_AddRefEntityToScene(&ent);
 }
 
@@ -612,9 +612,8 @@ unsafe fn CG_CalcViewValues(mut cx: Cx) -> c_int {
     }
 
     cx.cg.bobcycle = ((*ps).bobCycle & 128) >> 7;
-    cx.cg.bobfracsin = (((*ps).bobCycle & 127) as f64 / 127.0 * M_PI).sin().abs() as f32;
-    cx.cg.xyspeed =
-        (((*ps).velocity[0] * (*ps).velocity[0] + (*ps).velocity[1] * (*ps).velocity[1]) as f64).sqrt() as f32;
+    cx.cg.bobfracsin = sin(((*ps).bobCycle & 127) as f32 / 127.0 * M_PI as f32).abs();
+    cx.cg.xyspeed = ((*ps).velocity[0] * (*ps).velocity[0] + (*ps).velocity[1] * (*ps).velocity[1]).sqrt();
 
     VectorCopy((*ps).origin.as_ptr(), cx.cg.refdef.vieworg.as_mut_ptr());
     VectorCopy((*ps).viewangles.as_ptr(), cx.cg.refdefViewAngles.as_mut_ptr());

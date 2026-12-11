@@ -65,7 +65,7 @@ pub unsafe extern "C-unwind" fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pi
 
     // the lower on health you are, the greater the view kick will be
     let health = cx.cg.snap().ps.stats[STAT_HEALTH as usize];
-    let scale: f32 = if health < 40 { 1.0 } else { (40.0 / health as f64) as f32 };
+    let scale: f32 = if health < 40 { 1.0 } else { 40.0 / health as f32 };
     let mut kick: f32 = damage as f32 * scale;
 
     if kick < 5.0 {
@@ -83,8 +83,8 @@ pub unsafe extern "C-unwind" fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pi
         cx.cg.v_dmg_pitch = -kick;
     } else {
         // positional
-        let pitch = (pitchByte as f64 / 255.0 * 360.0) as f32;
-        let yaw = (yawByte as f64 / 255.0 * 360.0) as f32;
+        let pitch = pitchByte as f32 / 255.0 * 360.0;
+        let yaw = yawByte as f32 / 255.0 * 360.0;
 
         angles[PITCH] = pitch;
         angles[YAW] = yaw;
@@ -101,7 +101,7 @@ pub unsafe extern "C-unwind" fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pi
         dir[1] = left;
         dir[2] = 0.0;
         let mut dist = VectorLength(dir.as_ptr());
-        if (dist as f64) < 0.1 {
+        if dist < 0.1 {
             dist = 0.1f32;
         }
 
@@ -109,7 +109,7 @@ pub unsafe extern "C-unwind" fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pi
 
         cx.cg.v_dmg_pitch = -kick * front;
 
-        if front as f64 <= 0.1 {
+        if front <= 0.1 {
             front = 0.1f32;
         }
         cx.cg.damageX = -left / front;

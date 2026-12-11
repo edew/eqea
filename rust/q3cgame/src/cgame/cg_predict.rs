@@ -148,7 +148,7 @@ pub unsafe extern "C-unwind" fn CG_Trace(
     let mut t: trace_t = std::mem::zeroed();
 
     trap_CM_BoxTrace(&mut t, vec3(start), vec3(end), vec3_opt(mins), vec3_opt(maxs), 0, mask);
-    t.entityNum = if t.fraction as f64 != 1.0 { ENTITYNUM_WORLD as c_int } else { ENTITYNUM_NONE as c_int };
+    t.entityNum = if t.fraction != 1.0 { ENTITYNUM_WORLD as c_int } else { ENTITYNUM_NONE as c_int };
     // check all other solid models
     CG_ClipMoveToEntities(cx, start, mins, maxs, end, skipNumber, mask, &mut t);
 
@@ -540,7 +540,7 @@ pub unsafe extern "C-unwind" fn CG_PredictPlayerState(mut cx: Cx) {
                 }
                 VectorSubtract(oldPlayerState.origin.as_ptr(), adjusted.as_ptr(), delta.as_mut_ptr());
                 let len = VectorLength(delta.as_ptr());
-                if len as f64 > 0.1 {
+                if len > 0.1 {
                     if cx.cv.cg_showmiss.integer != 0 {
                         cg_printf!(c!("Prediction miss: %f\n"), len as f64);
                     }
