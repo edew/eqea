@@ -1265,36 +1265,6 @@ pub unsafe fn Com_InitZoneMemory() -> ComResult<()> {
     Ok(())
 }
 
-/// Hunk_Log and Hunk_SmallLog list the hunk blocks HUNK_DEBUG records;
-/// without it (as id built the game) there are none, so they write totals
-/// of zero.
-pub unsafe fn Hunk_Log() -> ComResult<()> {
-    hunk_log(c!("\r\n================\r\nHunk log\r\n================\r\n"))?;
-    Ok(())
-}
-
-pub unsafe fn Hunk_SmallLog() -> ComResult<()> {
-    hunk_log(c!("\r\n================\r\nHunk Small log\r\n================\r\n"))?;
-    Ok(())
-}
-
-unsafe fn hunk_log(title: *const c_char) -> ComResult<()> {
-    let mut buf = [0 as c_char; 4096];
-    let logfile = st().logfile;
-    if logfile == 0 || FS_Initialized() == 0 {
-        return Ok(());
-    }
-    for s in [title] {
-        com_sprintf!(buf.as_mut_ptr(), 4096, c!("%s"), s);
-        FS_Write(buf.as_ptr() as *const c_void, strlen(buf.as_ptr()) as c_int, logfile)?;
-    }
-    com_sprintf!(buf.as_mut_ptr(), 4096, c!("%d Hunk memory\r\n"), 0 as c_int);
-    FS_Write(buf.as_ptr() as *const c_void, strlen(buf.as_ptr()) as c_int, logfile)?;
-    com_sprintf!(buf.as_mut_ptr(), 4096, c!("%d hunk blocks\r\n"), 0 as c_int);
-    FS_Write(buf.as_ptr() as *const c_void, strlen(buf.as_ptr()) as c_int, logfile)?;
-    Ok(())
-}
-
 pub unsafe fn Com_InitHunkMemory() -> ComResult<()> {
     // make sure the file system has allocated and "not" freed any temp
     // blocks; this allows the config and product id files to be loaded by

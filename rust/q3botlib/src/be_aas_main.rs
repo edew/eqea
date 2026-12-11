@@ -16,7 +16,6 @@ use std::ffi::{c_char, c_int, c_ushort};
 use q3shared::global::Global;
 
 use crate::l_libvar::{LibVarGetValue, LibVarSet, LibVarValue};
-use crate::l_memory::{PrintMemoryLabels, PrintUsedMemorySize};
 use crate::shared::*;
 use q3shared::c_ftoi;
 
@@ -312,14 +311,6 @@ pub(crate) unsafe fn aas_start_frame(time: f32, aasworld: &mut AasWorld) -> c_in
         if LibVarGetValue(cs!("showcacheupdates")) != 0.0 {
             AAS_RoutingInfo(aasworld);
             LibVarSet(cs!("showcacheupdates"), cs!("0"));
-        }
-        if LibVarGetValue(cs!("showmemoryusage")) != 0.0 {
-            PrintUsedMemorySize();
-            LibVarSet(cs!("showmemoryusage"), cs!("0"));
-        }
-        if LibVarGetValue(cs!("memorydump")) != 0.0 {
-            PrintMemoryLabels();
-            LibVarSet(cs!("memorydump"), cs!("0"));
         }
     }
     //

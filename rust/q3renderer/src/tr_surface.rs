@@ -916,23 +916,18 @@ pub(crate) unsafe fn RB_SurfaceBad(_surfType: *mut surfaceType_t) {
     ri_printf!(PRINT_ALL, "Bad surface tesselated.\n");
 }
 
-/// RB_SurfaceFlare: the C's body is `#if 0`ed out
-pub(crate) unsafe fn RB_SurfaceFlare(_surf: *mut srfFlare_t) {}
-
-pub(crate) unsafe fn RB_SurfaceSkip(_surf: *mut c_void) {}
-
 /// The C's `rb_surfaceTable[ *surface ]( surface )`: the surface's
 /// tesselator by its type (no loader makes id's SF_DISPLAY_LIST, so it
 /// is gone).
 pub(crate) unsafe fn rb_surface(r: &mut Renderer, surface: *mut surfaceType_t) {
     match *surface {
-        SF_SKIP => RB_SurfaceSkip(surface as *mut c_void),
         SF_FACE => RB_SurfaceFace(r, surface as *mut srfSurfaceFace_t),
         SF_GRID => RB_SurfaceGrid(r, surface as *mut srfGridMesh_t),
         SF_TRIANGLES => RB_SurfaceTriangles(r, surface as *mut srfTriangles_t),
         SF_POLY => RB_SurfacePolychain(r, surface as *mut srfPoly_t),
         SF_MD3 => RB_SurfaceMesh(r, surface as *mut md3Surface_t),
-        SF_FLARE => RB_SurfaceFlare(surface as *mut srfFlare_t),
+        // RB_SurfaceSkip, and RB_SurfaceFlare, whose body the C has #if 0'd
+        SF_SKIP | SF_FLARE => {}
         SF_ENTITY => RB_SurfaceEntity(r, surface),
         _ => RB_SurfaceBad(surface),
     }

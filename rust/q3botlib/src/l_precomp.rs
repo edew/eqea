@@ -145,8 +145,6 @@ pub(crate) unsafe fn PC_PushScript(source: *mut source_t, script: *mut script_t)
     (*source).scriptstack = script;
 }
 
-pub(crate) fn PC_InitTokenHeap() {}
-
 pub(crate) unsafe fn PC_CopyToken(token: *mut token_t) -> *mut token_t {
     let t = GetMemory(size_of::<token_t>() as c_ulong) as *mut token_t;
     if t.is_null() {
@@ -864,8 +862,6 @@ pub(crate) unsafe extern "C-unwind" fn PC_Directive_define(source: *mut source_t
 
 pub(crate) unsafe fn PC_DefineFromString(string: *mut c_char) -> *mut define_t {
     let mut src: source_t = zeroed();
-
-    PC_InitTokenHeap();
 
     let script = LoadScriptMemory(string, strlen(string) as c_int, cs!("*extern"));
     //create a new source
@@ -2092,8 +2088,6 @@ unsafe fn new_source(script: *mut script_t, name: *const c_char, precomp: &mut P
 }
 
 pub(crate) unsafe fn load_source_file(filename: *const c_char, precomp: &mut Precomp) -> *mut source_t {
-    PC_InitTokenHeap();
-
     let script = LoadScriptFile(filename);
     if script.is_null() {
         return null_mut();

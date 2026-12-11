@@ -53,7 +53,3 @@ pub unsafe fn FreeMemory(ptr: *mut c_void) {
         botimport().FreeMemory(memid as *mut c_void);
     }
 }
-
-pub(crate) fn PrintUsedMemorySize() {}
-
-pub(crate) fn PrintMemoryLabels() {}
