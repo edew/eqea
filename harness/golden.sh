@@ -24,7 +24,7 @@ MAP="+set fixedtime 100 +set cl_avidemo 10"
 SCENES=(
 	"demo|+set cl_avidemo 10 $DEMO"
 	"shadows|+set cg_shadows 2 +set cl_avidemo 2 $DEMO"
-	"flares|+set r_flares 1 +set cl_avidemo 2 $DEMO"
+	"fastsky|+set r_fastsky 1 +set cl_avidemo 2 $DEMO"
 	"nomultitexture|+set r_ext_multitexture 0 +set cl_avidemo 2 $DEMO"
 	"vertexlight|+set r_vertexlight 1 +set cl_avidemo 2 $DEMO"
 	# a mirror (q3dm0's, from the spawn point facing it)

@@ -43,7 +43,7 @@ And when a change must not move a pixel (a renderer refactor):
     harness/golden.sh x64-vk          # about 40 seconds
 
 `golden.sh` saves every frame of seven scenes with all three Rust modules:
-four.dm_68 as is and with `cg_shadows 2`, `r_flares 1`,
+four.dm_68 as is and with `cg_shadows 2`, `r_fastsky 1`,
 `r_ext_multitexture 0` and `r_vertexlight 1`; q3dm0's mirror; q3dm17 with
 `r_showtris 1` and `r_shownormals 1` (maps under `fixedtime`, so they play
 the same every run). It passes when every frame's SHA-256 matches
