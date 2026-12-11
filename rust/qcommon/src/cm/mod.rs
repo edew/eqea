@@ -16,6 +16,17 @@
 //! once to float on assignment, and the port does the same in f64 at those
 //! places. The engine is built without -ffast-math and x86-64 has no FMA in
 //! its baseline, so nothing is fused on either side.
+//! The patch collision builder (cm_patch.c's generation, cm_polylib.c) is
+//! the exception: it follows 1.32's x87 code, which keeps every
+//! intermediate in an 80-bit register (Linux's default control word) and
+//! rounds to float only where gcc stores a value to memory. Its windings
+//! are clipped from a 65535-unit base winding, so float intermediates
+//! there move a corner by thousandths of a unit, enough to turn an edge
+//! into a new bevel plane. f64 stands in for the extended registers
+//! (`dot_x87`, `normalize_x87`), but for ChopWindingInPlace's split point,
+//! which runs on the x87 unit (`polylib::split_x87`). Every patch of the
+//! baseq3 and Team Arena maps builds the same planes and facets as 1.32's,
+//! bit for bit.
 //!
 //! The C's quirks are kept:
 //! - Handle 254 (CAPSULE_MODEL_HANDLE) only works when the map has more
@@ -87,6 +98,30 @@ extern "C-unwind" {
 #[inline]
 pub fn dot(x: &[f32], y: &[f32]) -> f32 {
     x[0] * y[0] + x[1] * y[1] + x[2] * y[2]
+}
+
+/// DotProduct as 1.32's x87 code computes it, in extended precision, for
+/// the patch collision code (see `patch`): f64 stands in for the 80-bit
+/// registers. The products of floats are exact in either.
+#[inline]
+pub fn dot_x87(x: &[f32], y: &[f32]) -> f64 {
+    x[0] as f64 * y[0] as f64 + x[1] as f64 * y[1] as f64 + x[2] as f64 * y[2] as f64
+}
+
+/// VectorNormalize (and VectorNormalize2 in place) as 1.32's x87 code
+/// computes it: the sum and sqrt in extended precision, the length stored
+/// as a float, then its reciprocal and the products in extended precision,
+/// each component rounded once.
+#[inline]
+pub fn normalize_x87(v: &mut [f32]) -> f32 {
+    let length = dot_x87(v, v).sqrt() as f32;
+    if length != 0.0 {
+        let ilength = 1.0 / length as f64;
+        for x in &mut v[..3] {
+            *x = (*x as f64 * ilength) as f32;
+        }
+    }
+    length
 }
 
 /// VectorSubtract

@@ -153,13 +153,17 @@ fn signbits_for_normal(normal: &[f32]) -> c_int {
 /// Returns false if the triangle is degenrate.
 /// The normal will point out of the clock for clockwise ordered points.
 unsafe fn plane_from_points(plane: &mut [f32; 4], a: &[f32], b: &[f32], c: &[f32]) -> bool {
-    let d1 = sub(b, a);
-    let d2 = sub(c, a);
-    copy3(&cross(&d2, &d1), plane);
-    if VectorNormalize(plane.as_mut_ptr()) == 0.0 {
+    // the x87 code keeps d1 and d2 and the cross product's terms in
+    // registers, and rounds each component once
+    let d1 = [0, 1, 2].map(|i| b[i] as f64 - a[i] as f64);
+    let d2 = [0, 1, 2].map(|i| c[i] as f64 - a[i] as f64);
+    plane[0] = (d2[1] * d1[2] - d2[2] * d1[1]) as f32;
+    plane[1] = (d2[2] * d1[0] - d2[0] * d1[2]) as f32;
+    plane[2] = (d2[0] * d1[1] - d2[1] * d1[0]) as f32;
+    if normalize_x87(plane) == 0.0 {
         return false;
     }
-    plane[3] = dot(a, plane);
+    plane[3] = dot_x87(a, plane) as f32;
     true
 }
 
@@ -172,15 +176,16 @@ fn needs_subdivision(a: &[f32; 3], b: &[f32; 3], c: &[f32; 3]) -> bool {
     let mut lmid = [0f32; 3];
     // calculate the linear midpoint
     for i in 0..3 {
-        lmid[i] = (0.5 * (a[i] + c[i]) as f64) as f32;
+        lmid[i] = (0.5 * (a[i] as f64 + c[i] as f64)) as f32;
     }
     // calculate the exact curve midpoint
     for i in 0..3 {
-        cmid[i] = (0.5 * (0.5 * (a[i] + b[i]) as f64 + 0.5 * (b[i] + c[i]) as f64)) as f32;
+        cmid[i] = (0.5 * (0.5 * (a[i] as f64 + b[i] as f64) + 0.5 * (b[i] as f64 + c[i] as f64))) as f32;
     }
-    // see if the curve is far enough away from the linear mid
-    let delta = sub(&cmid, &lmid);
-    let dist = length(&delta);
+    // see if the curve is far enough away from the linear mid: the x87
+    // code keeps delta in registers and stores only the length
+    let delta = [0, 1, 2].map(|i| cmid[i] as f64 - lmid[i] as f64);
+    let dist = (delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]).sqrt() as f32;
     dist >= SUBDIVIDE_DISTANCE
 }
 
@@ -191,9 +196,9 @@ fn subdivide(a: &[f32; 3], b: &[f32; 3], c: &[f32; 3]) -> ([f32; 3], [f32; 3], [
     let mut out2 = [0f32; 3];
     let mut out3 = [0f32; 3];
     for i in 0..3 {
-        out1[i] = (0.5 * (a[i] + b[i]) as f64) as f32;
-        out3[i] = (0.5 * (b[i] + c[i]) as f64) as f32;
-        out2[i] = (0.5 * (out1[i] + out3[i]) as f64) as f32;
+        out1[i] = (0.5 * (a[i] as f64 + b[i] as f64)) as f32;
+        out3[i] = (0.5 * (b[i] as f64 + c[i] as f64)) as f32;
+        out2[i] = (0.5 * (out1[i] as f64 + out3[i] as f64)) as f32;
     }
     (out1, out2, out3)
 }
@@ -242,8 +247,8 @@ fn set_grid_wrap_width(grid: &mut cGrid_t) {
     while i < grid.height as usize {
         let mut j = 0;
         while j < 3 {
-            let d = grid.points[0][i][j] - grid.points[w - 1][i][j];
-            if (d as f64) < -WRAP_POINT_EPSILON || d as f64 > WRAP_POINT_EPSILON {
+            let d = grid.points[0][i][j] as f64 - grid.points[w - 1][i][j] as f64;
+            if d < -WRAP_POINT_EPSILON || d > WRAP_POINT_EPSILON {
                 break;
             }
             j += 1;
@@ -326,8 +331,8 @@ fn subdivide_grid_columns(grid: &mut cGrid_t) {
 
 fn compare_points(a: &[f32; 3], b: &[f32; 3]) -> bool {
     for k in 0..3 {
-        let d = a[k] - b[k];
-        if (d as f64) < -POINT_EPSILON || d as f64 > POINT_EPSILON {
+        let d = a[k] as f64 - b[k] as f64;
+        if d < -POINT_EPSILON || d > POINT_EPSILON {
             return false;
         }
     }
@@ -371,7 +376,7 @@ fn remove_degenerate_columns(grid: &mut cGrid_t) {
 pub unsafe fn CM_PlaneEqual(p: *mut patchPlane_t, plane: *mut f32, flipped: *mut c_int) -> c_int {
     let pp = &(*p).plane;
     let plane = std::slice::from_raw_parts(plane, 4);
-    let near = |a: f32, b: f32, eps: f64| ((a - b) as f64).abs() < eps;
+    let near = |a: f32, b: f32, eps: f64| (a as f64 - b as f64).abs() < eps;
 
     if near(pp[0], plane[0], NORMAL_EPSILON)
         && near(pp[1], plane[1], NORMAL_EPSILON)
@@ -400,14 +405,14 @@ pub unsafe fn CM_PlaneEqual(p: *mut patchPlane_t, plane: *mut f32, flipped: *mut
 pub unsafe fn CM_SnapVector(normal: *mut f32) {
     let normal = std::slice::from_raw_parts_mut(normal, 3);
     for i in 0..3 {
-        if (((normal[i] - 1.0) as f64).abs()) < NORMAL_EPSILON {
+        if (normal[i] as f64 - 1.0).abs() < NORMAL_EPSILON {
             normal[0] = 0.0;
             normal[1] = 0.0;
             normal[2] = 0.0;
             normal[i] = 1.0;
             break;
         }
-        if (((normal[i] - -1.0) as f64).abs()) < NORMAL_EPSILON {
+        if (normal[i] as f64 + 1.0).abs() < NORMAL_EPSILON {
             normal[0] = 0.0;
             normal[1] = 0.0;
             normal[2] = 0.0;
@@ -451,12 +456,12 @@ unsafe fn find_plane(p1: &[f32; 3], p2: &[f32; 3], p3: &[f32; 3]) -> ComResult<c
     // see if the points are close enough to an existing plane
     'planes: for i in 0..ps().num_planes as usize {
         let pp = &ps().planes[i].plane;
-        if dot(&plane, pp) < 0.0 {
+        if dot_x87(&plane, pp) < 0.0 {
             continue; // allow backwards planes?
         }
         for p in [p1, p2, p3] {
-            let d = dot(p, pp) - pp[3];
-            if (d as f64) < -PLANE_TRI_EPSILON || d as f64 > PLANE_TRI_EPSILON {
+            let d = dot_x87(p, pp) - pp[3] as f64;
+            if d < -PLANE_TRI_EPSILON || d > PLANE_TRI_EPSILON {
                 continue 'planes;
             }
         }
@@ -474,12 +479,12 @@ unsafe fn point_on_plane_side(p: &[f32; 3], plane_num: c_int) -> c_int {
     }
     let plane = &ps().planes[plane_num as usize].plane;
 
-    let d = dot(p, plane) - plane[3];
+    let d = dot_x87(p, plane) - plane[3] as f64;
 
-    if d as f64 > PLANE_TRI_EPSILON {
+    if d > PLANE_TRI_EPSILON {
         return SIDE_FRONT;
     }
-    if (d as f64) < -PLANE_TRI_EPSILON {
+    if d < -PLANE_TRI_EPSILON {
         return SIDE_BACK;
     }
     SIDE_ON
@@ -717,7 +722,7 @@ pub unsafe fn CM_AddFacetBevels(facet: *mut facet_t) -> ComResult<()> {
         let k = (j + 1) % wpts.len();
         let mut vec = sub(&wpts[j], &wpts[k]);
         // if it's a degenerate edge
-        if (VectorNormalize(vec.as_mut_ptr()) as f64) < 0.5 {
+        if (normalize_x87(&mut vec) as f64) < 0.5 {
             continue;
         }
         CM_SnapVector(vec.as_mut_ptr());
@@ -740,15 +745,18 @@ pub unsafe fn CM_AddFacetBevels(facet: *mut facet_t) -> ComResult<()> {
                 let mut vec2 = [0f32; 3];
                 vec2[axis] = dir as f32;
                 copy3(&cross(&vec, &vec2), &mut plane);
-                if (VectorNormalize(plane.as_mut_ptr()) as f64) < 0.5 {
+                if (normalize_x87(&mut plane) as f64) < 0.5 {
                     dir += 2;
                     continue;
                 }
-                plane[3] = dot(&wpts[j], &plane);
+                // the x87 code tests the points against the distance it
+                // has before storing it as a float
+                let dist = dot_x87(&wpts[j], &plane);
+                plane[3] = dist as f32;
 
                 // if all the points of the facet winding are
                 // behind this plane, it is a proper edge bevel
-                if wpts.iter().any(|p| (dot(p, &plane) - plane[3]) as f64 > 0.1) {
+                if wpts.iter().any(|p| dot_x87(p, &plane) - dist > 0.1) {
                     // a point in front
                     dir += 2;
                     continue;
@@ -1019,7 +1027,6 @@ pub unsafe fn CM_GeneratePatchCollide(
 
     // generate a bsp tree for the surface
     patch_collide_from_grid(grid, &mut pf)?;
-
     // expand by one unit for epsilon purposes
     pf.bounds[0][0] -= 1.0;
     pf.bounds[0][1] -= 1.0;
@@ -1402,7 +1409,7 @@ pub unsafe fn CM_DrawDebugSurface(draw_poly: DrawPoly) -> ComResult<()> {
             v1[n] = if plane[n] > 0.0 { maxs[n] } else { mins[n] };
         }
         let v2 = neg(&plane[..]);
-        plane[3] = (plane[3] as f64 + sign * (dot(&v1, &v2) as f64).abs()) as f32;
+        plane[3] = (plane[3] as f64 + sign * dot_x87(&v1, &v2).abs()) as f32;
     };
 
     for i in 0..(*pc).facets.len() {
