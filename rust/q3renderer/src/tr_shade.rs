@@ -8,10 +8,12 @@
 //! gives shaderCommands_t that alignment.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
+use crate::draw::{color_ub, draw_elements, draw_prim, set_color, vertex, Prim, Vertex};
 use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_Cull, GL_SelectTexture, GL_State, GL_TexEnv};
 use crate::tr_init::{
-    r_debugSort, r_lightmap, r_offsetFactor, r_offsetUnits, r_shownormals, r_showtris, r_uiFullScreen, r_vertexLight,
+    glState, r_debugSort, r_lightmap, r_offsetFactor, r_offsetUnits, r_shownormals, r_showtris, r_uiFullScreen,
+    r_vertexLight,
 };
 use crate::tr_main::Renderer;
 
@@ -25,17 +27,6 @@ use crate::tr_shade_calc::{
 use crate::tr_shadows::RB_ShadowTessEnd;
 use q3shared::q_math::Q_fabs;
 
-/// tr_shade.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
-pub struct ShadeState {
-    pub(crate) setArraysOnce: qboolean,
-}
-
-impl ShadeState {
-    pub(crate) const fn new() -> Self {
-        ShadeState { setArraysOnce: qfalse }
-    }
-}
-
 /*
 
   THIS ENTIRE FILE IS BACK END
@@ -43,9 +34,21 @@ impl ShadeState {
   This file deals with applying shaders to surface data in the tess struct.
 */
 
-/// R_DrawElements: one glDrawElements of the triangle list
-unsafe fn R_DrawElements(numIndexes: c_int, indexes: *const glIndex_t) {
-    qgl().DrawElements(GL_TRIANGLES, numIndexes, GL_INDEX_TYPE, indexes as *const c_void);
+/// R_DrawElements: one glDrawElements of tess's first `numIndexes`
+/// indexes, whose vertex i has `color(i)` and unit 0's and 1's
+/// coordinates `tc(i)`
+unsafe fn R_DrawElements(
+    input: *const shaderCommands_t,
+    numIndexes: c_int,
+    color: impl Fn(usize) -> [f32; 4],
+    tc: impl Fn(usize) -> ([f32; 2], [f32; 2]),
+) {
+    let indexes = &(&(*input).indexes)[..numIndexes as usize];
+    draw_elements((*input).numVertexes as usize, indexes, |i| {
+        let p = &(*input).xyz[i];
+        let (tc0, tc1) = tc(i);
+        Vertex { pos: [p[0], p[1], p[2]], color: color(i), tc0, tc1 }
+    });
 }
 
 /*
@@ -96,17 +99,13 @@ Draws triangle outlines for debugging
 */
 unsafe fn DrawTris(r: &mut Renderer, input: *mut shaderCommands_t) {
     GL_Bind(r, r.tr.whiteImage);
-    qgl().Color3f(1.0, 1.0, 1.0);
+    set_color(1.0, 1.0, 1.0, 1.0);
 
     GL_State((GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE) as c_ulong);
     qgl().DepthRange(0.0, 0.0);
 
-    qgl().DisableClientState(GL_COLOR_ARRAY);
-    qgl().DisableClientState(GL_TEXTURE_COORD_ARRAY);
-
-    qgl().VertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void); // padded for SIMD
-
-    R_DrawElements((*input).numIndexes, (*input).indexes.as_ptr());
+    // no colour or texture coordinate arrays: the current ones
+    R_DrawElements(input, (*input).numIndexes, |_| glState.color, |_| (glState.texCoord, [0.0; 2]));
 
     qgl().DepthRange(0.0, 1.0);
 }
@@ -122,17 +121,18 @@ unsafe fn DrawNormals(r: &mut Renderer, input: *mut shaderCommands_t) {
     let mut temp: vec3_t = [0.0; 3];
 
     GL_Bind(r, r.tr.whiteImage);
-    qgl().Color3f(1.0, 1.0, 1.0);
+    set_color(1.0, 1.0, 1.0, 1.0);
     qgl().DepthRange(0.0, 0.0); // never occluded
     GL_State((GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE) as c_ulong);
 
-    qgl().Begin(GL_LINES);
+    let mut lines = Vec::with_capacity(2 * (*input).numVertexes as usize);
     for i in 0..(*input).numVertexes as usize {
-        qgl().Vertex3fv((*input).xyz[i].as_ptr());
+        let p = &(*input).xyz[i];
+        lines.push(vertex([p[0], p[1], p[2]]));
         VectorMA(&(*input).xyz[i], 2.0, &(*input).normal[i], &mut temp);
-        qgl().Vertex3fv(temp.as_ptr());
+        lines.push(vertex(temp));
     }
-    qgl().End();
+    draw_prim(Prim::Lines, &lines);
 
     qgl().DepthRange(0.0, 1.0);
 }
@@ -189,7 +189,6 @@ unsafe fn DrawMultitextured(r: &mut Renderer, input: *mut shaderCommands_t, stag
     // base
     //
     GL_SelectTexture(0);
-    qgl().TexCoordPointer(2, GL_FLOAT, 0, (*input).svars.texcoords[0].as_ptr() as *const c_void);
     R_BindAnimatedImage(r, addr_of_mut!((*pStage).bundle[0]));
 
     //
@@ -197,7 +196,6 @@ unsafe fn DrawMultitextured(r: &mut Renderer, input: *mut shaderCommands_t, stag
     //
     GL_SelectTexture(1);
     qgl().Enable(GL_TEXTURE_2D);
-    qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
 
     if r_lightmap.get().integer() != 0 {
         GL_TexEnv(GL_REPLACE as c_int);
@@ -205,16 +203,19 @@ unsafe fn DrawMultitextured(r: &mut Renderer, input: *mut shaderCommands_t, stag
         GL_TexEnv((*r.tess.shader).multitextureEnv);
     }
 
-    qgl().TexCoordPointer(2, GL_FLOAT, 0, (*input).svars.texcoords[1].as_ptr() as *const c_void);
-
     R_BindAnimatedImage(r, addr_of_mut!((*pStage).bundle[1]));
 
-    R_DrawElements((*input).numIndexes, (*input).indexes.as_ptr());
+    let sv = addr_of!((*input).svars);
+    R_DrawElements(
+        input,
+        (*input).numIndexes,
+        |i| color_ub((*sv).colors[i]),
+        |i| ((*sv).texcoords[0][i], (*sv).texcoords[1][i]),
+    );
 
     //
     // disable texturing on TEXTURE1, then select TEXTURE0
     //
-    //qglDisableClientState( GL_TEXTURE_COORD_ARRAY );
     qgl().Disable(GL_TEXTURE_2D);
 
     GL_SelectTexture(0);
@@ -324,12 +325,6 @@ unsafe fn ProjectDlightTexture(r: &mut Renderer) {
             continue;
         }
 
-        qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
-        qgl().TexCoordPointer(2, GL_FLOAT, 0, texCoordsArray.as_ptr() as *const c_void);
-
-        qgl().EnableClientState(GL_COLOR_ARRAY);
-        qgl().ColorPointer(4, GL_UNSIGNED_BYTE, 0, colorArray.as_ptr() as *const c_void);
-
         GL_Bind(r, r.tr.dlightImage);
         // include GLS_DEPTHFUNC_EQUAL so alpha tested surfaces don't add light
         // where they aren't rendered
@@ -338,7 +333,11 @@ unsafe fn ProjectDlightTexture(r: &mut Renderer) {
         } else {
             GL_State((GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL) as c_ulong);
         }
-        R_DrawElements(numIndexes, hitIndexes.as_ptr());
+        let xyz = addr_of!(r.tess.xyz);
+        draw_elements(r.tess.numVertexes as usize, &hitIndexes[..numIndexes as usize], |i| {
+            let p = &(*xyz)[i];
+            Vertex { pos: [p[0], p[1], p[2]], color: color_ub(colorArray[i]), tc0: texCoordsArray[i], tc1: [0.0; 2] }
+        });
         r.backEnd.pc.c_totalIndexes = r.backEnd.pc.c_totalIndexes.wrapping_add(numIndexes);
         r.backEnd.pc.c_dlightIndexes = r.backEnd.pc.c_dlightIndexes.wrapping_add(numIndexes);
     }
@@ -352,12 +351,6 @@ Blends a fog texture on top of everything else
 ===================
 */
 unsafe fn RB_FogPass(r: &mut Renderer) {
-    qgl().EnableClientState(GL_COLOR_ARRAY);
-    qgl().ColorPointer(4, GL_UNSIGNED_BYTE, 0, r.tess.svars.colors.as_ptr() as *const c_void);
-
-    qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
-    qgl().TexCoordPointer(2, GL_FLOAT, 0, r.tess.svars.texcoords[0].as_ptr() as *const c_void);
-
     let fog: *mut fog_t = (*r.tr.world).fogs.as_mut_ptr().add(r.tess.fogNum as usize);
 
     for i in 0..r.tess.numVertexes as usize {
@@ -375,7 +368,15 @@ unsafe fn RB_FogPass(r: &mut Renderer) {
         GL_State((GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA) as c_ulong);
     }
 
-    R_DrawElements(r.tess.numIndexes, r.tess.indexes.as_ptr());
+    R_DrawStage(r);
+}
+
+/// R_DrawElements of all of tess with the stage's colours and unit 0's
+/// coordinates, svars.colors and svars.texcoords[0]
+unsafe fn R_DrawStage(r: &mut Renderer) {
+    let input = addr_of!(r.tess);
+    let sv = addr_of!(r.tess.svars);
+    R_DrawElements(input, (*input).numIndexes, |i| color_ub((*sv).colors[i]), |i| ((*sv).texcoords[0][i], [0.0; 2]));
 }
 
 /// `(unsigned char)(f)` as x86-64 converts a float
@@ -661,21 +662,12 @@ unsafe fn RB_IterateStagesGeneric(r: &mut Renderer, input: *mut shaderCommands_t
         ComputeColors(r, pStage);
         ComputeTexCoords(r, pStage);
 
-        if r.shade.setArraysOnce == 0 {
-            qgl().EnableClientState(GL_COLOR_ARRAY);
-            qgl().ColorPointer(4, GL_UNSIGNED_BYTE, 0, (*input).svars.colors.as_ptr() as *const c_void);
-        }
-
         //
         // do multitexture
         //
         if !(*pStage).bundle[1].image[0].is_null() {
             DrawMultitextured(r, input, stage);
         } else {
-            if r.shade.setArraysOnce == 0 {
-                qgl().TexCoordPointer(2, GL_FLOAT, 0, (*input).svars.texcoords[0].as_ptr() as *const c_void);
-            }
-
             //
             // set state
             //
@@ -694,7 +686,7 @@ unsafe fn RB_IterateStagesGeneric(r: &mut Renderer, input: *mut shaderCommands_t
             //
             // draw
             //
-            R_DrawElements((*input).numIndexes, (*input).indexes.as_ptr());
+            R_DrawStage(r);
         }
         // allow skipping out to show just lightmaps during development
         if r_lightmap.get().integer() != 0
@@ -724,39 +716,6 @@ pub unsafe fn RB_StageIteratorGeneric(r: &mut Renderer) {
     if (*(*input).shader).polygonOffset != 0 {
         qgl().Enable(GL_POLYGON_OFFSET_FILL);
         qgl().PolygonOffset(r_offsetFactor.get().value(), r_offsetUnits.get().value());
-    }
-
-    //
-    // if there is only a single pass then we can enable color
-    // and texture arrays before we compile, otherwise we need
-    // to avoid compiling those arrays since they will change
-    // during multipass rendering
-    //
-    if r.tess.numPasses > 1 || (*(*input).shader).multitextureEnv != 0 {
-        r.shade.setArraysOnce = qfalse;
-        qgl().DisableClientState(GL_COLOR_ARRAY);
-        qgl().DisableClientState(GL_TEXTURE_COORD_ARRAY);
-    } else {
-        r.shade.setArraysOnce = qtrue;
-
-        qgl().EnableClientState(GL_COLOR_ARRAY);
-        qgl().ColorPointer(4, GL_UNSIGNED_BYTE, 0, r.tess.svars.colors.as_ptr() as *const c_void);
-
-        qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
-        qgl().TexCoordPointer(2, GL_FLOAT, 0, r.tess.svars.texcoords[0].as_ptr() as *const c_void);
-    }
-
-    //
-    // set XYZ
-    //
-    qgl().VertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void); // padded for SIMD
-
-    //
-    // enable color and texcoord arrays after the XYZ if necessary
-    //
-    if r.shade.setArraysOnce == 0 {
-        qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
-        qgl().EnableClientState(GL_COLOR_ARRAY);
     }
 
     //
@@ -809,22 +768,18 @@ pub unsafe fn RB_StageIteratorVertexLitTexture(r: &mut Renderer) {
     GL_Cull(r, (*(*input).shader).cullType as c_int);
 
     //
-    // set arrays
-    //
-    qgl().EnableClientState(GL_COLOR_ARRAY);
-    qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
-
-    qgl().ColorPointer(4, GL_UNSIGNED_BYTE, 0, r.tess.svars.colors.as_ptr() as *const c_void);
-    qgl().TexCoordPointer(2, GL_FLOAT, 16, r.tess.texCoords[0][0].as_ptr() as *const c_void);
-    qgl().VertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void);
-
-    //
     // call special shade routine
     //
     let bundle = addr_of_mut!((**r.tess.xstages).bundle[0]);
     R_BindAnimatedImage(r, bundle);
     GL_State((**r.tess.xstages).stateBits as c_ulong);
-    R_DrawElements((*input).numIndexes, (*input).indexes.as_ptr());
+    // the stage's colours, the surface's texture coordinates
+    R_DrawElements(
+        input,
+        (*input).numIndexes,
+        |i| color_ub((*input).svars.colors[i]),
+        |i| ((*input).texCoords[i][0], [0.0; 2]),
+    );
 
     //
     // now do any dynamic lighting needed
@@ -857,20 +812,14 @@ pub unsafe fn RB_StageIteratorLightmappedMultitexture(r: &mut Renderer) {
     // set color and pointers
     //
     GL_State(GLS_DEFAULT as c_ulong);
-    qgl().VertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void);
-
-    qgl().EnableClientState(GL_COLOR_ARRAY);
-    qgl().ColorPointer(4, GL_UNSIGNED_BYTE, 0, r.tess.constantColor255.as_ptr() as *const c_void);
 
     //
     // select base stage
     //
     GL_SelectTexture(0);
 
-    qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
     let bundle = addr_of_mut!((**r.tess.xstages).bundle[0]);
     R_BindAnimatedImage(r, bundle);
-    qgl().TexCoordPointer(2, GL_FLOAT, 16, r.tess.texCoords[0][0].as_ptr() as *const c_void);
 
     //
     // configure second stage
@@ -884,16 +833,19 @@ pub unsafe fn RB_StageIteratorLightmappedMultitexture(r: &mut Renderer) {
     }
     let bundle = addr_of_mut!((**r.tess.xstages).bundle[1]);
     R_BindAnimatedImage(r, bundle);
-    qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
-    qgl().TexCoordPointer(2, GL_FLOAT, 16, r.tess.texCoords[0][1].as_ptr() as *const c_void);
 
-    R_DrawElements((*input).numIndexes, (*input).indexes.as_ptr());
+    // constantColor255, and the surface's texture and lightmap coordinates
+    R_DrawElements(
+        input,
+        (*input).numIndexes,
+        |i| color_ub((*input).constantColor255[i]),
+        |i| ((*input).texCoords[i][0], (*input).texCoords[i][1]),
+    );
 
     //
     // disable texturing on TEXTURE1, then select TEXTURE0
     //
     qgl().Disable(GL_TEXTURE_2D);
-    qgl().DisableClientState(GL_TEXTURE_COORD_ARRAY);
 
     GL_SelectTexture(0);
 

@@ -9,6 +9,7 @@
 //! here if you don't want to use the shader system.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
+use crate::draw::{draw_prim, set_color, vertex, Prim};
 use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_State};
 use crate::tr_init::{r_lodCurveError, r_railCoreWidth, r_railSegmentLength, r_railWidth};
@@ -297,14 +298,14 @@ pub(crate) unsafe fn RB_SurfaceBeam(r: &mut Renderer) {
 
     GL_State((GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE) as c_ulong);
 
-    qgl().Color3f(1.0, 0.0, 0.0);
+    set_color(1.0, 0.0, 0.0, 1.0);
 
-    qgl().Begin(GL_TRIANGLE_STRIP);
+    let mut strip = Vec::with_capacity(2 * (NUM_BEAM_SEGS + 1));
     for i in 0..=NUM_BEAM_SEGS {
-        qgl().Vertex3fv(start_points[i % NUM_BEAM_SEGS].as_ptr());
-        qgl().Vertex3fv(end_points[i % NUM_BEAM_SEGS].as_ptr());
+        strip.push(vertex(start_points[i % NUM_BEAM_SEGS]));
+        strip.push(vertex(end_points[i % NUM_BEAM_SEGS]));
     }
-    qgl().End();
+    draw_prim(Prim::TriangleStrip, &strip);
 }
 
 //================================================================================
@@ -884,17 +885,15 @@ NULL MODEL
 pub(crate) unsafe fn RB_SurfaceAxis(r: &mut Renderer) {
     GL_Bind(r, r.tr.whiteImage);
     qgl().LineWidth(3.0);
-    qgl().Begin(GL_LINES);
-    qgl().Color3f(1.0, 0.0, 0.0);
-    qgl().Vertex3f(0.0, 0.0, 0.0);
-    qgl().Vertex3f(16.0, 0.0, 0.0);
-    qgl().Color3f(0.0, 1.0, 0.0);
-    qgl().Vertex3f(0.0, 0.0, 0.0);
-    qgl().Vertex3f(0.0, 16.0, 0.0);
-    qgl().Color3f(0.0, 0.0, 1.0);
-    qgl().Vertex3f(0.0, 0.0, 0.0);
-    qgl().Vertex3f(0.0, 0.0, 16.0);
-    qgl().End();
+    let mut lines = Vec::with_capacity(6);
+    for axis in 0..3 {
+        let mut end = [0.0; 3];
+        end[axis] = 16.0;
+        set_color((axis == 0) as i32 as f32, (axis == 1) as i32 as f32, (axis == 2) as i32 as f32, 1.0);
+        lines.push(vertex([0.0; 3]));
+        lines.push(vertex(end));
+    }
+    draw_prim(Prim::Lines, &lines);
     qgl().LineWidth(1.0);
 }
 

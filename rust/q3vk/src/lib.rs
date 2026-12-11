@@ -115,7 +115,6 @@ macro_rules! gl_functions {
     ($m:ident) => {
         $m! {
             [] AlphaFunc(func: u32, ref_: f32);
-            [] Begin(mode: u32);
             [] BindTexture(target: u32, texture: u32);
             [] BlendFunc(sfactor: u32, dfactor: u32);
             [] Clear(mask: u32);
@@ -123,22 +122,14 @@ macro_rules! gl_functions {
             [] ClearDepth(depth: f64);
             [] ClearStencil(s: i32);
             [unsafe] ClipPlane(plane: u32, equation: *const f64);
-            [] Color3f(red: f32, green: f32, blue: f32);
-            [] Color4f(red: f32, green: f32, blue: f32, alpha: f32);
-            [unsafe] Color4ubv(v: *const u8);
             [] ColorMask(red: u8, green: u8, blue: u8, alpha: u8);
-            [unsafe] ColorPointer(size: i32, type_: u32, stride: i32, pointer: *const ::std::ffi::c_void);
             [] CullFace(mode: u32);
             [] DepthFunc(func: u32);
             [] DepthMask(flag: u8);
             [] DepthRange(zNear: f64, zFar: f64);
             [] Disable(cap: u32);
-            [] DisableClientState(array: u32);
             [] DrawBuffer(mode: u32);
-            [unsafe] DrawElements(mode: u32, count: i32, type_: u32, indices: *const ::std::ffi::c_void);
             [] Enable(cap: u32);
-            [] EnableClientState(array: u32);
-            [] End();
             [] Finish();
             [] GetError() -> u32;
             [] LineWidth(width: f32);
@@ -156,15 +147,8 @@ macro_rules! gl_functions {
             [] StencilFunc(func: u32, ref_: i32, mask: u32);
             [] StencilMask(mask: u32);
             [] StencilOp(fail: u32, zfail: u32, zpass: u32);
-            [] TexCoord2f(s: f32, t: f32);
-            [unsafe] TexCoord2fv(v: *const f32);
-            [unsafe] TexCoordPointer(size: i32, type_: u32, stride: i32, pointer: *const ::std::ffi::c_void);
             [] TexEnvf(target: u32, pname: u32, param: f32);
             [] Translatef(x: f32, y: f32, z: f32);
-            [] Vertex2f(x: f32, y: f32);
-            [] Vertex3f(x: f32, y: f32, z: f32);
-            [unsafe] Vertex3fv(v: *const f32);
-            [unsafe] VertexPointer(size: i32, type_: u32, stride: i32, pointer: *const ::std::ffi::c_void);
             [] Viewport(x: i32, y: i32, width: i32, height: i32);
         }
     };
@@ -179,8 +163,6 @@ macro_rules! gl_trait {
         pub trait Gl {
             $( $($u)? fn $name(&self, $($a: $t),*) $(-> $r)?; )*
             fn ActiveTextureARB(&self, texture: u32);
-            fn ClientActiveTextureARB(&self, texture: u32);
-            fn MultiTexCoord2fARB(&self, texture: u32, s: f32, t: f32);
             /// GL_ARB_multitexture: the three *ARB functions may be called
             fn multitexture(&self) -> bool;
         }
@@ -209,9 +191,10 @@ pub fn gl() -> &'static Vulkan {
 
 /// ash's Vulkan types, which the draw state is made of
 pub use ash::vk;
+pub use device::Vertex;
 pub use gl::{
-    delete_texture, get_string, max_texture_size, tex_border_white, tex_filter, tex_image, tex_sub_image, tex_wrap,
-    Wrap,
+    delete_texture, draw, get_string, max_texture_size, tex_border_white, tex_filter, tex_image, tex_sub_image,
+    tex_wrap, Wrap,
 };
 
 /// The texture units a draw has

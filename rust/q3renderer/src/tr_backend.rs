@@ -16,6 +16,7 @@
 //!   size, so it gives the C's "size not a power of 2" error.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
+use crate::draw::{draw_prim, set_color, set_texcoord, vertex, Prim};
 use crate::shared::*;
 use crate::tr_cmds::R_SyncRenderThread;
 use crate::tr_image::{bind_texture, bound_texture, tex_image, tex_wrap};
@@ -74,10 +75,8 @@ pub(crate) unsafe fn GL_SelectTexture(unit: c_int) {
 
     if unit == 0 {
         qgl().ActiveTextureARB(GL_TEXTURE0_ARB);
-        qgl().ClientActiveTextureARB(GL_TEXTURE0_ARB);
     } else if unit == 1 {
         qgl().ActiveTextureARB(GL_TEXTURE1_ARB);
-        qgl().ClientActiveTextureARB(GL_TEXTURE1_ARB);
     } else {
         ri_error!(ERR_DROP, "GL_SelectTexture: unit = %i", unit);
     }
@@ -650,18 +649,12 @@ pub(crate) unsafe fn RE_StretchRaw(
 
     RB_SetGL2D(r);
 
-    qgl().Color3f(r.tr.identityLight, r.tr.identityLight, r.tr.identityLight);
+    set_color(r.tr.identityLight, r.tr.identityLight, r.tr.identityLight, 1.0);
 
-    qgl().Begin(GL_QUADS);
-    qgl().TexCoord2f(0.5f32 / cols as f32, 0.5f32 / rows as f32);
-    qgl().Vertex2f(x as f32, y as f32);
-    qgl().TexCoord2f((cols as f32 - 0.5f32) / cols as f32, 0.5f32 / rows as f32);
-    qgl().Vertex2f(x.wrapping_add(w) as f32, y as f32);
-    qgl().TexCoord2f((cols as f32 - 0.5f32) / cols as f32, (rows as f32 - 0.5f32) / rows as f32);
-    qgl().Vertex2f(x.wrapping_add(w) as f32, y.wrapping_add(h) as f32);
-    qgl().TexCoord2f(0.5f32 / cols as f32, (rows as f32 - 0.5f32) / rows as f32);
-    qgl().Vertex2f(x as f32, y.wrapping_add(h) as f32);
-    qgl().End();
+    let (s0, t0) = (0.5f32 / cols as f32, 0.5f32 / rows as f32);
+    let (s1, t1) = ((cols as f32 - 0.5f32) / cols as f32, (rows as f32 - 0.5f32) / rows as f32);
+    let (x0, y0, x1, y1) = (x as f32, y as f32, x.wrapping_add(w) as f32, y.wrapping_add(h) as f32);
+    draw_quad([[x0, y0, s0, t0], [x1, y0, s1, t0], [x1, y1, s1, t1], [x0, y1, s0, t1]]);
 }
 
 /// Re-entered: the back end's R_BindAnimatedImage calls the client's
@@ -681,6 +674,15 @@ pub(crate) unsafe fn RE_UploadCinematic(
     GL_Bind(r, r.tr.scratchImage[client as usize]);
 
     upload_scratch(r, cols, rows, data, client, dirty);
+}
+
+/// A 2D quad of corners x, y, s, t, in the current colour
+unsafe fn draw_quad(corners: [[f32; 4]; 4]) {
+    let v = corners.map(|[x, y, s, t]| {
+        set_texcoord(s, t);
+        vertex([x, y, 0.0])
+    });
+    draw_prim(Prim::Quads, &v);
 }
 
 /*
@@ -852,16 +854,7 @@ pub(crate) unsafe fn RB_ShowImages(r: &mut Renderer) {
         }
 
         GL_Bind(r, image);
-        qgl().Begin(GL_QUADS);
-        qgl().TexCoord2f(0.0, 0.0);
-        qgl().Vertex2f(x, y);
-        qgl().TexCoord2f(1.0, 0.0);
-        qgl().Vertex2f(x + w, y);
-        qgl().TexCoord2f(1.0, 1.0);
-        qgl().Vertex2f(x + w, y + h);
-        qgl().TexCoord2f(0.0, 1.0);
-        qgl().Vertex2f(x, y + h);
-        qgl().End();
+        draw_quad([[x, y, 0.0, 0.0], [x + w, y, 1.0, 0.0], [x + w, y + h, 1.0, 1.0], [x, y + h, 0.0, 1.0]]);
     }
 
     qgl().Finish();

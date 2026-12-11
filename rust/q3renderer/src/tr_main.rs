@@ -8,6 +8,7 @@
 //! follows, swaps whole drawSurf_t, 16 bytes on x86-64.)
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
+use crate::draw::{draw_prim, set_color, vertex, Prim, Vertex};
 use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_Cull, GL_State};
 use crate::tr_cmds::{R_AddDrawSurfCmd, R_SyncRenderThread};
@@ -51,7 +52,6 @@ pub struct Renderer {
     pub tess: shaderCommands_t,
     /// tr_model.c's `loadmodel`: the model being loaded
     pub(crate) loadmodel: *mut model_t,
-    pub(crate) shade: crate::tr_shade::ShadeState,
     pub(crate) scene: crate::tr_scene::SceneState,
     pub(crate) curve: crate::tr_curve::CurveScratch,
     pub(crate) noise: crate::tr_noise::Noise,
@@ -72,7 +72,6 @@ impl Renderer {
             backEndData: [null_mut(); 2],
             tess: unsafe { zeroed() },
             loadmodel: null_mut(),
-            shade: crate::tr_shade::ShadeState::new(),
             scene: crate::tr_scene::SceneState::new(),
             curve: crate::tr_curve::CurveScratch::new(),
             noise: crate::tr_noise::Noise::new(),
@@ -1301,22 +1300,17 @@ pub(crate) unsafe extern "C-unwind" fn R_DebugPolygon(color: c_int, numPoints: c
 
     // draw solid shade
 
-    qgl().Color3f((color & 1) as f32, ((color >> 1) & 1) as f32, ((color >> 2) & 1) as f32);
-    qgl().Begin(GL_POLYGON);
-    for i in 0..numPoints {
-        qgl().Vertex3fv(points.offset(i as isize * 3));
-    }
-    qgl().End();
+    set_color((color & 1) as f32, ((color >> 1) & 1) as f32, ((color >> 2) & 1) as f32, 1.0);
+    let polygon = |n: c_int| -> Vec<Vertex> {
+        (0..n as usize).map(|i| vertex(std::array::from_fn(|k| *points.add(i * 3 + k)))).collect()
+    };
+    draw_prim(Prim::Polygon, &polygon(numPoints));
 
     // draw wireframe outline
     GL_State((GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE) as c_ulong);
     qgl().DepthRange(0.0, 0.0);
-    qgl().Color3f(1.0, 1.0, 1.0);
-    qgl().Begin(GL_POLYGON);
-    for i in 0..numPoints {
-        qgl().Vertex3fv(points.offset(i as isize * 3));
-    }
-    qgl().End();
+    set_color(1.0, 1.0, 1.0, 1.0);
+    draw_prim(Prim::Polygon, &polygon(numPoints));
     qgl().DepthRange(0.0, 1.0);
 }
 

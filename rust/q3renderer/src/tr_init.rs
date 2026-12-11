@@ -12,6 +12,7 @@
 //! (R_LevelShot dereferences tr.world, so `screenshot levelshot` with no
 //! map loaded is a NULL dereference in both.)
 
+use crate::draw::set_color;
 use crate::shared::*;
 use crate::tr_main::{Renderer, R};
 
@@ -780,7 +781,7 @@ pub(crate) unsafe fn GL_SetDefaultState(r: &mut Renderer) {
 
     qgl().CullFace(GL_FRONT as GLenum);
 
-    qgl().Color4f(1.0, 1.0, 1.0, 1.0);
+    set_color(1.0, 1.0, 1.0, 1.0);
 
     // initialize downstream texture unit if we're running
     // in a multitexture environment
@@ -798,10 +799,6 @@ pub(crate) unsafe fn GL_SetDefaultState(r: &mut Renderer) {
 
     qgl().ShadeModel(GL_SMOOTH as GLenum);
     qgl().DepthFunc(GL_LEQUAL as GLenum);
-
-    // the vertex array is always enabled; the stage iterators enable and
-    // disable the color and texture arrays
-    qgl().EnableClientState(GL_VERTEX_ARRAY as GLenum);
 
     //
     // make sure our GL state vector is set correctly

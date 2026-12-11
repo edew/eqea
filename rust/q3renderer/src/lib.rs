@@ -47,6 +47,7 @@ pub(crate) mod types;
 pub(crate) mod shared;
 pub(crate) mod platform;
 
+pub(crate) mod draw;
 pub(crate) mod imagefile;
 pub(crate) mod tr_backend;
 pub(crate) mod tr_bsp;

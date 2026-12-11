@@ -13,6 +13,7 @@
 //!   1 0 light[x] / light[z]
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
+use crate::draw::{draw_prim, set_color, vertex, Prim};
 use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_State};
 use crate::tr_init::{glConfig, r_shadows};
@@ -79,12 +80,12 @@ pub(crate) unsafe fn R_RenderShadowEdges(r: &mut Renderer) {
             // if it doesn't share the edge with another front facing
             // triangle, it is a sil edge
             if hit[1] == 0 {
-                qgl().Begin(GL_TRIANGLE_STRIP);
-                qgl().Vertex3fv(r.tess.xyz[i as usize].as_ptr());
-                qgl().Vertex3fv(r.tess.xyz[(i + r.tess.numVertexes) as usize].as_ptr());
-                qgl().Vertex3fv(r.tess.xyz[i2 as usize].as_ptr());
-                qgl().Vertex3fv(r.tess.xyz[(i2 + r.tess.numVertexes) as usize].as_ptr());
-                qgl().End();
+                let n = r.tess.numVertexes;
+                let v = [i, i + n, i2, i2 + n].map(|k| {
+                    let p = &r.tess.xyz[k as usize];
+                    vertex([p[0], p[1], p[2]])
+                });
+                draw_prim(Prim::TriangleStrip, &v);
                 c_edges += 1;
             } else {
                 c_rejected += 1;
@@ -164,7 +165,7 @@ pub(crate) unsafe fn RB_ShadowTessEnd(r: &mut Renderer) {
     GL_Bind(r, r.tr.whiteImage);
     qgl().Enable(GL_CULL_FACE);
     GL_State((GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO) as c_ulong);
-    qgl().Color3f(0.2f32, 0.2f32, 0.2f32);
+    set_color(0.2f32, 0.2f32, 0.2f32, 1.0);
 
     // don't write to the color buffer
     qgl().ColorMask(GL_FALSE as GLboolean, GL_FALSE as GLboolean, GL_FALSE as GLboolean, GL_FALSE as GLboolean);
@@ -219,20 +220,16 @@ pub(crate) unsafe fn RB_ShadowFinish(r: &mut Renderer) {
 
     qgl().LoadIdentity();
 
-    qgl().Color3f(0.6f32, 0.6f32, 0.6f32);
+    set_color(0.6f32, 0.6f32, 0.6f32, 1.0);
     GL_State((GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO) as c_ulong);
 
     //	qglColor3f( 1, 0, 0 );
     //	GL_State( GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO );
 
-    qgl().Begin(GL_QUADS);
-    qgl().Vertex3f(-100.0, 100.0, -10.0);
-    qgl().Vertex3f(100.0, 100.0, -10.0);
-    qgl().Vertex3f(100.0, -100.0, -10.0);
-    qgl().Vertex3f(-100.0, -100.0, -10.0);
-    qgl().End();
+    let quad = [[-100.0, 100.0, -10.0], [100.0, 100.0, -10.0], [100.0, -100.0, -10.0], [-100.0, -100.0, -10.0]];
+    draw_prim(Prim::Quads, &quad.map(|p| vertex(p)));
 
-    qgl().Color4f(1.0, 1.0, 1.0, 1.0);
+    set_color(1.0, 1.0, 1.0, 1.0);
     qgl().Disable(GL_STENCIL_TEST);
 }
 

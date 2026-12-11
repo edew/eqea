@@ -29,16 +29,6 @@ pub mod consts {
     pub const GL_ONE_MINUS_DST_COLOR: u32 = 0x0307;
     pub const GL_SRC_ALPHA_SATURATE: u32 = 0x0308;
 
-    pub const GL_LINES: u32 = 1;
-    pub const GL_LINE_LOOP: u32 = 2;
-    pub const GL_LINE_STRIP: u32 = 3;
-    pub const GL_TRIANGLES: u32 = 4;
-    pub const GL_TRIANGLE_STRIP: u32 = 5;
-    pub const GL_TRIANGLE_FAN: u32 = 6;
-    pub const GL_QUADS: u32 = 7;
-    pub const GL_QUAD_STRIP: u32 = 8;
-    pub const GL_POLYGON: u32 = 9;
-
     pub const GL_NEVER: u32 = 0x0200;
     pub const GL_LESS: u32 = 0x0201;
     pub const GL_EQUAL: u32 = 0x0202;
@@ -57,10 +47,6 @@ pub mod consts {
     pub const GL_TEXTURE_2D: u32 = 0x0DE1;
     pub const GL_POLYGON_OFFSET_FILL: u32 = 0x8037;
     pub const GL_CLIP_PLANE0: u32 = 0x3000;
-
-    pub const GL_VERTEX_ARRAY: u32 = 0x8074;
-    pub const GL_COLOR_ARRAY: u32 = 0x8076;
-    pub const GL_TEXTURE_COORD_ARRAY: u32 = 0x8078;
 
     pub const GL_FRONT: u32 = 0x0404;
     pub const GL_BACK: u32 = 0x0405;
@@ -86,7 +72,6 @@ pub mod consts {
     pub const GL_RGB: u32 = 0x1907;
     pub const GL_RGBA: u32 = 0x1908;
     pub const GL_UNSIGNED_BYTE: u32 = 0x1401;
-    pub const GL_UNSIGNED_SHORT: u32 = 0x1403;
     pub const GL_FLOAT: u32 = 0x1406;
 
     pub const GL_DEPTH_BUFFER_BIT: u32 = 0x0100;
@@ -103,7 +88,6 @@ pub mod consts {
     pub const GL_NO_ERROR: u32 = 0;
     pub const GL_INVALID_ENUM: u32 = 0x0500;
     pub const GL_INVALID_VALUE: u32 = 0x0501;
-    pub const GL_INVALID_OPERATION: u32 = 0x0502;
     pub const GL_STACK_OVERFLOW: u32 = 0x0503;
     pub const GL_STACK_UNDERFLOW: u32 = 0x0504;
 }
@@ -213,56 +197,12 @@ fn stencil_op(op: u32) -> ffi::StencilOp {
     }
 }
 
-/// b as f32 / 255.0 for every byte: a colour array's conversion, the
-/// same bits without a division per component
-static UBYTE_FLOAT: [f32; 256] = {
-    let mut t = [0.0; 256];
-    let mut i = 0;
-    while i < 256 {
-        t[i] = i as f32 / 255.0;
-        i += 1;
-    }
-    t
-};
-
-#[derive(Clone, Copy)]
-struct Array {
-    enabled: bool,
-    size: i32,
-    ty: u32,
-    stride: i32,
-    ptr: *const u8,
-}
-
-impl Array {
-    const fn new(size: i32, ty: u32) -> Array {
-        Array { enabled: false, size, ty, stride: 0, ptr: std::ptr::null() }
-    }
-
-    /// Where vertex i's element is: the base, the stride, and how many of
-    /// its first N floats are read; None if the array is disabled.
-    fn source<const N: usize>(&self) -> Option<(*const u8, usize, usize)> {
-        if !self.enabled {
-            return None;
-        }
-        let elem = match self.ty {
-            GL_UNSIGNED_BYTE => 1,
-            GL_UNSIGNED_SHORT => 2,
-            _ => 4,
-        } * self.size as usize;
-        let stride = if self.stride > 0 { self.stride as usize } else { elem };
-        Some((self.ptr, stride, (self.size.min(N as i32) as usize).min(N)))
-    }
-}
-
 /// Texture-unit state.
 #[derive(Clone, Copy)]
 struct Unit {
     enabled: bool,
     bound: u32,
     env: u32,
-    coords: Array,
-    current_tc: [f32; 2],
 }
 
 pub struct Gl {
@@ -275,18 +215,7 @@ pub struct Gl {
     error: u32,
 
     active_unit: usize,
-    client_unit: usize,
     units: [Unit; 2],
-    vertices: Array,
-    colors: Array,
-    current_color: [f32; 4],
-
-    // immediate mode
-    begun: Option<u32>,
-    immediate: Vec<Vertex>,
-    // scratch for array draws
-    fetched: Vec<Vertex>,
-    indices: Vec<u32>,
 
     blend: bool,
     blend_src: u32,
@@ -338,9 +267,8 @@ pub fn install(vk: Vk) {
     let w = vk.width as i32;
     let h = vk.height as i32;
     let renderer = CString::new(format!("q3vk Vulkan on {}", vk.device_name())).unwrap();
-    let unit =
-        Unit { enabled: false, bound: 0, env: GL_MODULATE, coords: Array::new(4, GL_FLOAT), current_tc: [0.0, 0.0] };
-    let mut g = Gl {
+    let unit = Unit { enabled: false, bound: 0, env: GL_MODULATE };
+    let g = Gl {
         vk,
         textures: HashMap::new(),
         renderer,
@@ -355,15 +283,7 @@ pub fn install(vk: Vk) {
         .unwrap(),
         error: GL_NO_ERROR,
         active_unit: 0,
-        client_unit: 0,
         units: [unit; 2],
-        vertices: Array::new(4, GL_FLOAT),
-        colors: Array::new(4, GL_FLOAT),
-        current_color: [1.0; 4],
-        begun: None,
-        immediate: Vec::new(),
-        fetched: Vec::new(),
-        indices: Vec::new(),
         blend: false,
         blend_src: GL_ONE,
         blend_dst: GL_ZERO,
@@ -399,7 +319,6 @@ pub fn install(vk: Vk) {
         modelview: vec![IDENTITY],
         projection: vec![IDENTITY],
     };
-    g.colors.size = 4;
     unsafe {
         uninstall();
         *GLOBAL.0.get() = Some(g);
@@ -464,15 +383,6 @@ impl Gl {
         }
     }
 
-    fn client_state(&mut self, array: u32, on: bool) {
-        match array {
-            GL_VERTEX_ARRAY => self.vertices.enabled = on,
-            GL_COLOR_ARRAY => self.colors.enabled = on,
-            GL_TEXTURE_COORD_ARRAY => self.units[self.client_unit].coords.enabled = on,
-            _ => {}
-        }
-    }
-
     fn unit_index(&mut self, texture: u32) -> Option<usize> {
         let i = texture.wrapping_sub(GL_TEXTURE0_ARB) as usize;
         if i < 2 {
@@ -480,69 +390,6 @@ impl Gl {
         } else {
             self.set_error(GL_INVALID_ENUM);
             None
-        }
-    }
-
-    fn vertex(&mut self, pos: [f32; 3]) {
-        if self.begun.is_none() {
-            return;
-        }
-        self.immediate.push(Vertex {
-            pos,
-            color: self.current_color,
-            tc0: self.units[0].current_tc,
-            tc1: self.units[1].current_tc,
-        });
-    }
-
-    /// Vertices lo..=hi of the enabled arrays, with current values for the
-    /// disabled ones, the arrays' layout worked out once rather than per
-    /// vertex.
-    unsafe fn fetch_range(&self, lo: usize, hi: usize, out: &mut Vec<Vertex>) {
-        #[inline(always)]
-        unsafe fn read<const N: usize>(
-            src: Option<(*const u8, usize, usize)>,
-            i: usize,
-            default: [f32; N],
-        ) -> [f32; N] {
-            let mut v = default;
-            if let Some((base, stride, n)) = src {
-                let p = base.add(i * stride) as *const f32;
-                if n == N {
-                    v = (p as *const [f32; N]).read_unaligned();
-                } else {
-                    for (k, o) in v.iter_mut().enumerate().take(n) {
-                        *o = p.add(k).read_unaligned();
-                    }
-                }
-            }
-            v
-        }
-        let pos = self.vertices.source::<3>();
-        let ubyte = self.colors.ty == GL_UNSIGNED_BYTE;
-        let color = self.colors.source::<4>();
-        let tc0 = self.units[0].coords.source::<2>();
-        let tc1 = self.units[1].coords.source::<2>();
-        out.reserve(hi + 1 - lo);
-        for i in lo..=hi {
-            let color = match color {
-                None => self.current_color,
-                Some((base, stride, n)) if ubyte => {
-                    let p = base.add(i * stride);
-                    let mut c = [0.0, 0.0, 0.0, 1.0];
-                    for (k, o) in c.iter_mut().enumerate().take(n) {
-                        *o = UBYTE_FLOAT[*p.add(k) as usize];
-                    }
-                    c
-                }
-                Some(_) => read(color, i, [0.0, 0.0, 0.0, 1.0]).map(|v| v.clamp(0.0, 1.0)),
-            };
-            out.push(Vertex {
-                pos: read(pos, i, [0.0; 3]),
-                color,
-                tc0: if tc0.is_some() { read(tc0, i, [0.0, 0.0]) } else { self.units[0].current_tc },
-                tc1: if tc1.is_some() { read(tc1, i, [0.0, 0.0]) } else { self.units[1].current_tc },
-            });
         }
     }
 
@@ -662,105 +509,6 @@ impl Gl {
         }
     }
 
-    /// Turn a GL primitive's vertex order into a triangle or line list.
-    /// Returns whether it is lines, or None for primitives not drawn.
-    fn assemble(mode: u32, n: usize, out: &mut Vec<u32>, at: impl Fn(usize) -> u32) -> Option<bool> {
-        out.clear();
-        match mode {
-            GL_TRIANGLES => {
-                for i in 0..n / 3 * 3 {
-                    out.push(at(i));
-                }
-                Some(false)
-            }
-            GL_TRIANGLE_STRIP | GL_QUAD_STRIP if mode == GL_TRIANGLE_STRIP || n >= 4 => {
-                for i in 2..n {
-                    if i % 2 == 0 {
-                        out.extend([at(i - 2), at(i - 1), at(i)]);
-                    } else {
-                        out.extend([at(i - 1), at(i - 2), at(i)]);
-                    }
-                }
-                Some(false)
-            }
-            GL_TRIANGLE_FAN | GL_POLYGON => {
-                for i in 2..n {
-                    out.extend([at(0), at(i - 1), at(i)]);
-                }
-                Some(false)
-            }
-            GL_QUADS => {
-                for q in 0..n / 4 {
-                    let b = q * 4;
-                    out.extend([at(b), at(b + 1), at(b + 2), at(b), at(b + 2), at(b + 3)]);
-                }
-                Some(false)
-            }
-            GL_LINES => {
-                for i in 0..n / 2 * 2 {
-                    out.push(at(i));
-                }
-                Some(true)
-            }
-            GL_LINE_STRIP | GL_LINE_LOOP => {
-                for i in 1..n {
-                    out.extend([at(i - 1), at(i)]);
-                }
-                if mode == GL_LINE_LOOP && n > 2 {
-                    out.extend([at(n - 1), at(0)]);
-                }
-                Some(true)
-            }
-            _ => None,
-        }
-    }
-
-    unsafe fn end(&mut self) {
-        let Some(mode) = self.begun.take() else {
-            self.set_error(GL_INVALID_OPERATION);
-            return;
-        };
-        let verts = std::mem::take(&mut self.immediate);
-        let mut idx = std::mem::take(&mut self.indices);
-        if let Some(lines) = Self::assemble(mode, verts.len(), &mut idx, |i| i as u32) {
-            let st = self.draw_state(lines);
-            self.vk.draw(&st, &verts, &idx, &mut self.textures);
-        }
-        self.immediate = verts;
-        self.immediate.clear();
-        self.indices = idx;
-    }
-
-    unsafe fn draw_elements(&mut self, mode: u32, count: i32, ty: u32, ptr: *const c_void) {
-        if count <= 0 || ptr.is_null() || !self.vertices.enabled {
-            return;
-        }
-        let n = count as usize;
-        let index = |i: usize| -> u32 {
-            match ty {
-                GL_UNSIGNED_BYTE => *(ptr as *const u8).add(i) as u32,
-                GL_UNSIGNED_SHORT => (ptr as *const u16).add(i).read_unaligned() as u32,
-                _ => (ptr as *const u32).add(i).read_unaligned(),
-            }
-        };
-        let (mut lo, mut hi) = (u32::MAX, 0u32);
-        for i in 0..n {
-            let v = index(i);
-            lo = lo.min(v);
-            hi = hi.max(v);
-        }
-        let mut fetched = std::mem::take(&mut self.fetched);
-        fetched.clear();
-        self.fetch_range(lo as usize, hi as usize, &mut fetched);
-        let mut idx = std::mem::take(&mut self.indices);
-        if let Some(lines) = Self::assemble(mode, n, &mut idx, |i| index(i) - lo) {
-            let st = self.draw_state(lines);
-            self.vk.draw(&st, &fetched, &idx, &mut self.textures);
-        }
-        self.fetched = fetched;
-        self.indices = idx;
-    }
-
     unsafe fn clear(&mut self, mask: u32) {
         let rect = self.scissor_rect(self.vk.width as i32, self.vk.height as i32);
         let color = (mask & GL_COLOR_BUFFER_BIT != 0 && self.color_mask & 7 != 0)
@@ -830,6 +578,15 @@ macro_rules! with_gl {
             }
         }
     };
+}
+
+/// Draw `idx` (a triangle list, or a line list if `lines`) into `verts` with
+/// the GL state.
+pub fn draw(lines: bool, verts: &[Vertex], idx: &[u32]) {
+    with_gl!(g => {
+        let st = g.draw_state(lines);
+        g.vk.draw(&st, verts, idx, &mut g.textures);
+    });
 }
 
 // ---- textures, by name -------------------------------------------------------
@@ -928,16 +685,6 @@ impl crate::Gl for crate::Vulkan {
     fn AlphaFunc(&self, func: u32, r: f32) {
         with_gl!(g => { g.alpha_func = func; g.alpha_ref = r.clamp(0.0, 1.0); });
     }
-    fn Begin(&self, mode: u32) {
-        with_gl!(g => {
-            if g.begun.is_some() {
-                g.set_error(GL_INVALID_OPERATION);
-            } else {
-                g.begun = Some(mode);
-                g.immediate.clear();
-            }
-        });
-    }
     fn BindTexture(&self, _target: u32, name: u32) {
         with_gl!(g => {
             g.textures.entry(name).or_insert_with(Texture::new);
@@ -968,22 +715,8 @@ impl crate::Gl for crate::Vulkan {
             g.clip_plane = plane_times(&p, &inv);
         });
     }
-    fn Color3f(&self, r: f32, gr: f32, b: f32) {
-        with_gl!(g => g.current_color = [r, gr, b, 1.0].map(|c| c.clamp(0.0, 1.0)));
-    }
-    fn Color4f(&self, r: f32, gr: f32, b: f32, a: f32) {
-        with_gl!(g => g.current_color = [r, gr, b, a].map(|c| c.clamp(0.0, 1.0)));
-    }
-    unsafe fn Color4ubv(&self, v: *const u8) {
-        with_gl!(g => if !v.is_null() {
-            g.current_color = std::array::from_fn(|i| *v.add(i) as f32 / 255.0);
-        });
-    }
     fn ColorMask(&self, r: u8, gr: u8, b: u8, a: u8) {
         with_gl!(g => g.color_mask = (r != 0) as u8 | ((gr != 0) as u8) << 1 | ((b != 0) as u8) << 2 | ((a != 0) as u8) << 3);
-    }
-    unsafe fn ColorPointer(&self, size: i32, ty: u32, stride: i32, ptr: *const c_void) {
-        with_gl!(g => g.colors = Array { enabled: g.colors.enabled, size, ty, stride, ptr: ptr as *const u8 });
     }
     fn CullFace(&self, mode: u32) {
         with_gl!(g => g.cull_face = mode);
@@ -1000,21 +733,9 @@ impl crate::Gl for crate::Vulkan {
     fn Disable(&self, cap: u32) {
         with_gl!(g => g.enable(cap, false));
     }
-    fn DisableClientState(&self, array: u32) {
-        with_gl!(g => g.client_state(array, false));
-    }
     fn DrawBuffer(&self, _mode: u32) {}
-    unsafe fn DrawElements(&self, mode: u32, count: i32, ty: u32, indices: *const c_void) {
-        with_gl!(g => g.draw_elements(mode, count, ty, indices));
-    }
     fn Enable(&self, cap: u32) {
         with_gl!(g => g.enable(cap, true));
-    }
-    fn EnableClientState(&self, array: u32) {
-        with_gl!(g => g.client_state(array, true));
-    }
-    fn End(&self) {
-        with_gl!(g => g.end());
     }
     fn Finish(&self) {
         with_gl!(g => g.vk.flush_and_wait());
@@ -1094,19 +815,6 @@ impl crate::Gl for crate::Vulkan {
     fn StencilOp(&self, fail: u32, zfail: u32, zpass: u32) {
         with_gl!(g => g.stencil_ops = (fail, zfail, zpass));
     }
-    fn TexCoord2f(&self, s: f32, t: f32) {
-        with_gl!(g => g.units[0].current_tc = [s, t]);
-    }
-    unsafe fn TexCoord2fv(&self, v: *const f32) {
-        with_gl!(g => if !v.is_null() { g.units[0].current_tc = [*v, *v.add(1)]; });
-    }
-    unsafe fn TexCoordPointer(&self, size: i32, ty: u32, stride: i32, ptr: *const c_void) {
-        with_gl!(g => {
-            let u = g.client_unit;
-            let enabled = g.units[u].coords.enabled;
-            g.units[u].coords = Array { enabled, size, ty, stride, ptr: ptr as *const u8 };
-        });
-    }
     fn TexEnvf(&self, _target: u32, pname: u32, value: f32) {
         with_gl!(g => if pname == GL_TEXTURE_ENV_MODE {
             let u = g.active_unit;
@@ -1123,29 +831,11 @@ impl crate::Gl for crate::Vulkan {
             *g.top() = m;
         });
     }
-    fn Vertex2f(&self, x: f32, y: f32) {
-        with_gl!(g => g.vertex([x, y, 0.0]));
-    }
-    fn Vertex3f(&self, x: f32, y: f32, z: f32) {
-        with_gl!(g => g.vertex([x, y, z]));
-    }
-    unsafe fn Vertex3fv(&self, v: *const f32) {
-        with_gl!(g => if !v.is_null() { g.vertex([*v, *v.add(1), *v.add(2)]); });
-    }
-    unsafe fn VertexPointer(&self, size: i32, ty: u32, stride: i32, ptr: *const c_void) {
-        with_gl!(g => g.vertices = Array { enabled: g.vertices.enabled, size, ty, stride, ptr: ptr as *const u8 });
-    }
     fn Viewport(&self, x: i32, y: i32, w: i32, h: i32) {
         with_gl!(g => g.viewport = [x, y, w, h]);
     }
     fn ActiveTextureARB(&self, texture: u32) {
         with_gl!(g => if let Some(u) = g.unit_index(texture) { g.active_unit = u; });
-    }
-    fn ClientActiveTextureARB(&self, texture: u32) {
-        with_gl!(g => if let Some(u) = g.unit_index(texture) { g.client_unit = u; });
-    }
-    fn MultiTexCoord2fARB(&self, texture: u32, s: f32, t: f32) {
-        with_gl!(g => if let Some(u) = g.unit_index(texture) { g.units[u].current_tc = [s, t]; });
     }
     fn multitexture(&self) -> bool {
         crate::MULTITEXTURE.load(std::sync::atomic::Ordering::Relaxed)
@@ -1169,18 +859,5 @@ pub fn get_string(name: u32) -> *const u8 {
             }
         };
         s.as_ptr() as *const u8
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::UBYTE_FLOAT;
-
-    #[test]
-    fn ubyte_table_is_the_division() {
-        for b in 0..=255u8 {
-            let runtime = std::hint::black_box(b) as f32 / std::hint::black_box(255.0f32);
-            assert_eq!(UBYTE_FLOAT[b as usize].to_bits(), runtime.to_bits(), "byte {b}");
-        }
     }
 }

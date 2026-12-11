@@ -7,6 +7,7 @@
 //! RB_RenderDrawSurfList is #if 0'd out).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
+use crate::draw::{draw_prim, set_color, set_texcoord, vertex, Prim};
 use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_State};
 use crate::tr_init::{r_fastsky, r_showsky};
@@ -310,20 +311,18 @@ unsafe fn DrawSkySide(r: &mut Renderer, image: *mut image_t, mins: &[c_int; 2], 
 
     let mut t = mins[1] + HALF_SKY_SUBDIVISIONS;
     while t < maxs[1] + HALF_SKY_SUBDIVISIONS {
-        qgl().Begin(GL_TRIANGLE_STRIP);
-
+        let mut strip = Vec::new();
         let mut s = mins[0] + HALF_SKY_SUBDIVISIONS;
         while s <= maxs[0] + HALF_SKY_SUBDIVISIONS {
             let (tu, su) = (t as usize, s as usize);
-            qgl().TexCoord2fv(r.sky.s_skyTexCoords[tu][su].as_ptr());
-            qgl().Vertex3fv(r.sky.s_skyPoints[tu][su].as_ptr());
-
-            qgl().TexCoord2fv(r.sky.s_skyTexCoords[tu + 1][su].as_ptr());
-            qgl().Vertex3fv(r.sky.s_skyPoints[tu + 1][su].as_ptr());
+            for row in [tu, tu + 1] {
+                let [st0, st1] = r.sky.s_skyTexCoords[row][su];
+                set_texcoord(st0, st1);
+                strip.push(vertex(r.sky.s_skyPoints[row][su]));
+            }
             s += 1;
         }
-
-        qgl().End();
+        draw_prim(Prim::TriangleStrip, &strip);
         t += 1;
     }
 }
@@ -643,7 +642,7 @@ pub unsafe fn RB_StageIteratorSky(r: &mut Renderer) {
 
     // draw the outer skybox
     if !(*r.tess.shader).sky.outerbox[0].is_null() && (*r.tess.shader).sky.outerbox[0] != r.tr.defaultImage {
-        qgl().Color3f(r.tr.identityLight, r.tr.identityLight, r.tr.identityLight);
+        set_color(r.tr.identityLight, r.tr.identityLight, r.tr.identityLight, 1.0);
 
         qgl().PushMatrix();
         GL_State(0);

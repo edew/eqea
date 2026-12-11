@@ -207,6 +207,10 @@ pub struct glstate_t {
     pub faceCulling: ::std::ffi::c_int,
     pub glStateBits: ::std::ffi::c_ulong,
     pub bound: [GLuint; 2],
+    /// glColor's colour and unit 0's glTexCoord, for vertices without
+    /// their own
+    pub color: [f32; 4],
+    pub texCoord: [f32; 2],
 }
 
 impl glstate_t {
@@ -220,6 +224,8 @@ impl glstate_t {
             faceCulling: 0,
             glStateBits: 0,
             bound: [0; 2],
+            color: [1.0; 4],
+            texCoord: [0.0; 2],
         }
     }
 }
