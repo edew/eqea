@@ -24,6 +24,7 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
+use std::ffi::CString;
 
 // CG_Printf, CG_Error, and q_shared.h's Com_Error and Com_Printf, which
 // the module defines for q3bg's bg_*.c (C variadics): the calls are
@@ -50,40 +51,46 @@ struct CgameModule;
 
 impl CgameExports for CgameModule {
     fn Init(&self, serverMessageNum: c_int, serverCommandSequence: c_int, clientNum: c_int) {
-        unsafe { CG_Init(Cx::entry(), serverMessageNum, serverCommandSequence, clientNum) }
+        let mut cx = enter();
+        CG_Init(&mut cx, serverMessageNum, serverCommandSequence, clientNum)
     }
     fn Shutdown(&self) {
         // vmMain took the entry for every command
-        let _ = unsafe { Cx::entry() };
-        unsafe { CG_Shutdown() }
+        let _cx = enter();
+        CG_Shutdown()
     }
     fn ConsoleCommand(&self) -> bool {
-        unsafe { CG_ConsoleCommand(Cx::entry()) != 0 }
+        let mut cx = enter();
+        CG_ConsoleCommand(&mut cx) != 0
     }
     fn DrawActiveFrame(&self, serverTime: c_int, stereoView: stereoFrame_t, demoPlayback: bool) {
-        unsafe { CG_DrawActiveFrame(Cx::entry(), serverTime, stereoView, demoPlayback as qboolean) }
+        let mut cx = enter();
+        CG_DrawActiveFrame(&mut cx, serverTime, stereoView, demoPlayback as qboolean)
     }
     fn CrosshairPlayer(&self) -> c_int {
-        unsafe { CG_CrosshairPlayer(Cx::entry()) }
+        let mut cx = enter();
+        CG_CrosshairPlayer(&mut cx)
     }
     fn LastAttacker(&self) -> c_int {
-        unsafe { CG_LastAttacker(Cx::entry()) }
+        let mut cx = enter();
+        CG_LastAttacker(&mut cx)
     }
     fn KeyEvent(&self, key: c_int, down: bool) {
-        unsafe { CG_KeyEvent(Cx::entry(), key, down as qboolean) }
+        let mut cx = enter();
+        CG_KeyEvent(&mut cx, key, down as qboolean)
     }
     fn MouseEvent(&self, dx: c_int, dy: c_int) {
-        #[cfg_attr(not(missionpack), allow(unused_mut))]
-        let mut cx = unsafe { Cx::entry() };
+        let mut cx = enter();
         #[cfg(missionpack)]
         {
             cx.cgDC.cursorx = cx.cgs.cursorX;
             cx.cgDC.cursory = cx.cgs.cursorY;
         }
-        unsafe { CG_MouseEvent(cx, dx, dy) }
+        CG_MouseEvent(&mut cx, dx, dy)
     }
     fn EventHandling(&self, type_: c_int) {
-        unsafe { CG_EventHandling(Cx::entry(), type_) }
+        let mut cx = enter();
+        CG_EventHandling(&mut cx, type_)
     }
 }
 
@@ -103,21 +110,20 @@ macro_rules! vm_cvars {
     };
 }
 
-#[repr(C)]
 #[derive(Copy, Clone)]
 struct cvarTable_t {
-    /// the vmCvar_t's offset in CgCvars
-    vmCvar: usize,
-    cvarName: *const c_char,
-    defaultString: *const c_char,
+    /// the vmCvar_t in CgCvars
+    vmCvar: fn(&mut CgCvars) -> &mut vmCvar_t,
+    cvarName: &'static CStr,
+    defaultString: &'static CStr,
     cvarFlags: c_int,
 }
 
 macro_rules! cv {
     ($v:ident, $name:literal, $def:expr, $flags:expr) => {
         cvarTable_t {
-            vmCvar: std::mem::offset_of!(CgCvars, $v),
-            cvarName: c!($name),
+            vmCvar: |c: &mut CgCvars| -> &mut vmCvar_t { &mut c.$v },
+            cvarName: $name,
             defaultString: $def,
             cvarFlags: $flags,
         }
@@ -238,168 +244,163 @@ const CVAR_TABLE_SIZE: usize = 101;
 const CVAR_TABLE_SIZE: usize = 89;
 
 const cvarTable: [cvarTable_t; CVAR_TABLE_SIZE] = [
-    cv!(cg_ignore, "cg_ignore", c!("0"), 0), // used for debugging
-    cv!(cg_autoswitch, "cg_autoswitch", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_drawGun, "cg_drawGun", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_zoomFov, "cg_zoomfov", c!("22.5"), CVAR_ARCHIVE as c_int),
-    cv!(cg_fov, "cg_fov", c!("90"), CVAR_ARCHIVE as c_int),
-    cv!(cg_viewsize, "cg_viewsize", c!("100"), CVAR_ARCHIVE as c_int),
-    cv!(cg_stereoSeparation, "cg_stereoSeparation", c!("0.4"), CVAR_ARCHIVE as c_int),
-    cv!(cg_shadows, "cg_shadows", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_gibs, "cg_gibs", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_draw2D, "cg_draw2D", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_drawStatus, "cg_drawStatus", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_drawTimer, "cg_drawTimer", c!("0"), CVAR_ARCHIVE as c_int),
-    cv!(cg_drawFPS, "cg_drawFPS", c!("0"), CVAR_ARCHIVE as c_int),
-    cv!(cg_drawSnapshot, "cg_drawSnapshot", c!("0"), CVAR_ARCHIVE as c_int),
-    cv!(cg_draw3dIcons, "cg_draw3dIcons", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_drawIcons, "cg_drawIcons", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_drawAmmoWarning, "cg_drawAmmoWarning", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_drawAttacker, "cg_drawAttacker", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_drawCrosshair, "cg_drawCrosshair", c!("4"), CVAR_ARCHIVE as c_int),
-    cv!(cg_drawCrosshairNames, "cg_drawCrosshairNames", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_drawRewards, "cg_drawRewards", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_crosshairSize, "cg_crosshairSize", c!("24"), CVAR_ARCHIVE as c_int),
-    cv!(cg_crosshairHealth, "cg_crosshairHealth", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_crosshairX, "cg_crosshairX", c!("0"), CVAR_ARCHIVE as c_int),
-    cv!(cg_crosshairY, "cg_crosshairY", c!("0"), CVAR_ARCHIVE as c_int),
-    cv!(cg_brassTime, "cg_brassTime", c!("2500"), CVAR_ARCHIVE as c_int),
-    cv!(cg_simpleItems, "cg_simpleItems", c!("0"), CVAR_ARCHIVE as c_int),
-    cv!(cg_addMarks, "cg_marks", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_lagometer, "cg_lagometer", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_railTrailTime, "cg_railTrailTime", c!("400"), CVAR_ARCHIVE as c_int),
-    cv!(cg_gun_x, "cg_gunX", c!("0"), CVAR_CHEAT as c_int),
-    cv!(cg_gun_y, "cg_gunY", c!("0"), CVAR_CHEAT as c_int),
-    cv!(cg_gun_z, "cg_gunZ", c!("0"), CVAR_CHEAT as c_int),
-    cv!(cg_centertime, "cg_centertime", c!("3"), CVAR_CHEAT as c_int),
-    cv!(cg_runpitch, "cg_runpitch", c!("0.002"), CVAR_ARCHIVE as c_int),
-    cv!(cg_runroll, "cg_runroll", c!("0.005"), CVAR_ARCHIVE as c_int),
-    cv!(cg_bobup, "cg_bobup", c!("0.005"), CVAR_CHEAT as c_int),
-    cv!(cg_bobpitch, "cg_bobpitch", c!("0.002"), CVAR_ARCHIVE as c_int),
-    cv!(cg_bobroll, "cg_bobroll", c!("0.002"), CVAR_ARCHIVE as c_int),
-    cv!(cg_swingSpeed, "cg_swingSpeed", c!("0.3"), CVAR_CHEAT as c_int),
-    cv!(cg_animSpeed, "cg_animspeed", c!("1"), CVAR_CHEAT as c_int),
-    cv!(cg_debugAnim, "cg_debuganim", c!("0"), CVAR_CHEAT as c_int),
-    cv!(cg_debugPosition, "cg_debugposition", c!("0"), CVAR_CHEAT as c_int),
-    cv!(cg_debugEvents, "cg_debugevents", c!("0"), CVAR_CHEAT as c_int),
-    cv!(cg_errorDecay, "cg_errordecay", c!("100"), 0),
-    cv!(cg_nopredict, "cg_nopredict", c!("0"), 0),
-    cv!(cg_noPlayerAnims, "cg_noplayeranims", c!("0"), CVAR_CHEAT as c_int),
-    cv!(cg_showmiss, "cg_showmiss", c!("0"), 0),
-    cv!(cg_footsteps, "cg_footsteps", c!("1"), CVAR_CHEAT as c_int),
-    cv!(cg_tracerChance, "cg_tracerchance", c!("0.4"), CVAR_CHEAT as c_int),
-    cv!(cg_tracerWidth, "cg_tracerwidth", c!("1"), CVAR_CHEAT as c_int),
-    cv!(cg_tracerLength, "cg_tracerlength", c!("100"), CVAR_CHEAT as c_int),
-    cv!(cg_thirdPersonRange, "cg_thirdPersonRange", c!("40"), CVAR_CHEAT as c_int),
-    cv!(cg_thirdPersonAngle, "cg_thirdPersonAngle", c!("0"), CVAR_CHEAT as c_int),
-    cv!(cg_thirdPerson, "cg_thirdPerson", c!("0"), 0),
-    cv!(cg_teamChatTime, "cg_teamChatTime", c!("3000"), CVAR_ARCHIVE as c_int),
-    cv!(cg_teamChatHeight, "cg_teamChatHeight", c!("0"), CVAR_ARCHIVE as c_int),
-    cv!(cg_forceModel, "cg_forceModel", c!("0"), CVAR_ARCHIVE as c_int),
-    cv!(cg_predictItems, "cg_predictItems", c!("1"), CVAR_ARCHIVE as c_int),
+    cv!(cg_ignore, c"cg_ignore", c"0", 0), // used for debugging
+    cv!(cg_autoswitch, c"cg_autoswitch", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_drawGun, c"cg_drawGun", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_zoomFov, c"cg_zoomfov", c"22.5", CVAR_ARCHIVE as c_int),
+    cv!(cg_fov, c"cg_fov", c"90", CVAR_ARCHIVE as c_int),
+    cv!(cg_viewsize, c"cg_viewsize", c"100", CVAR_ARCHIVE as c_int),
+    cv!(cg_stereoSeparation, c"cg_stereoSeparation", c"0.4", CVAR_ARCHIVE as c_int),
+    cv!(cg_shadows, c"cg_shadows", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_gibs, c"cg_gibs", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_draw2D, c"cg_draw2D", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_drawStatus, c"cg_drawStatus", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_drawTimer, c"cg_drawTimer", c"0", CVAR_ARCHIVE as c_int),
+    cv!(cg_drawFPS, c"cg_drawFPS", c"0", CVAR_ARCHIVE as c_int),
+    cv!(cg_drawSnapshot, c"cg_drawSnapshot", c"0", CVAR_ARCHIVE as c_int),
+    cv!(cg_draw3dIcons, c"cg_draw3dIcons", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_drawIcons, c"cg_drawIcons", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_drawAmmoWarning, c"cg_drawAmmoWarning", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_drawAttacker, c"cg_drawAttacker", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_drawCrosshair, c"cg_drawCrosshair", c"4", CVAR_ARCHIVE as c_int),
+    cv!(cg_drawCrosshairNames, c"cg_drawCrosshairNames", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_drawRewards, c"cg_drawRewards", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_crosshairSize, c"cg_crosshairSize", c"24", CVAR_ARCHIVE as c_int),
+    cv!(cg_crosshairHealth, c"cg_crosshairHealth", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_crosshairX, c"cg_crosshairX", c"0", CVAR_ARCHIVE as c_int),
+    cv!(cg_crosshairY, c"cg_crosshairY", c"0", CVAR_ARCHIVE as c_int),
+    cv!(cg_brassTime, c"cg_brassTime", c"2500", CVAR_ARCHIVE as c_int),
+    cv!(cg_simpleItems, c"cg_simpleItems", c"0", CVAR_ARCHIVE as c_int),
+    cv!(cg_addMarks, c"cg_marks", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_lagometer, c"cg_lagometer", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_railTrailTime, c"cg_railTrailTime", c"400", CVAR_ARCHIVE as c_int),
+    cv!(cg_gun_x, c"cg_gunX", c"0", CVAR_CHEAT as c_int),
+    cv!(cg_gun_y, c"cg_gunY", c"0", CVAR_CHEAT as c_int),
+    cv!(cg_gun_z, c"cg_gunZ", c"0", CVAR_CHEAT as c_int),
+    cv!(cg_centertime, c"cg_centertime", c"3", CVAR_CHEAT as c_int),
+    cv!(cg_runpitch, c"cg_runpitch", c"0.002", CVAR_ARCHIVE as c_int),
+    cv!(cg_runroll, c"cg_runroll", c"0.005", CVAR_ARCHIVE as c_int),
+    cv!(cg_bobup, c"cg_bobup", c"0.005", CVAR_CHEAT as c_int),
+    cv!(cg_bobpitch, c"cg_bobpitch", c"0.002", CVAR_ARCHIVE as c_int),
+    cv!(cg_bobroll, c"cg_bobroll", c"0.002", CVAR_ARCHIVE as c_int),
+    cv!(cg_swingSpeed, c"cg_swingSpeed", c"0.3", CVAR_CHEAT as c_int),
+    cv!(cg_animSpeed, c"cg_animspeed", c"1", CVAR_CHEAT as c_int),
+    cv!(cg_debugAnim, c"cg_debuganim", c"0", CVAR_CHEAT as c_int),
+    cv!(cg_debugPosition, c"cg_debugposition", c"0", CVAR_CHEAT as c_int),
+    cv!(cg_debugEvents, c"cg_debugevents", c"0", CVAR_CHEAT as c_int),
+    cv!(cg_errorDecay, c"cg_errordecay", c"100", 0),
+    cv!(cg_nopredict, c"cg_nopredict", c"0", 0),
+    cv!(cg_noPlayerAnims, c"cg_noplayeranims", c"0", CVAR_CHEAT as c_int),
+    cv!(cg_showmiss, c"cg_showmiss", c"0", 0),
+    cv!(cg_footsteps, c"cg_footsteps", c"1", CVAR_CHEAT as c_int),
+    cv!(cg_tracerChance, c"cg_tracerchance", c"0.4", CVAR_CHEAT as c_int),
+    cv!(cg_tracerWidth, c"cg_tracerwidth", c"1", CVAR_CHEAT as c_int),
+    cv!(cg_tracerLength, c"cg_tracerlength", c"100", CVAR_CHEAT as c_int),
+    cv!(cg_thirdPersonRange, c"cg_thirdPersonRange", c"40", CVAR_CHEAT as c_int),
+    cv!(cg_thirdPersonAngle, c"cg_thirdPersonAngle", c"0", CVAR_CHEAT as c_int),
+    cv!(cg_thirdPerson, c"cg_thirdPerson", c"0", 0),
+    cv!(cg_teamChatTime, c"cg_teamChatTime", c"3000", CVAR_ARCHIVE as c_int),
+    cv!(cg_teamChatHeight, c"cg_teamChatHeight", c"0", CVAR_ARCHIVE as c_int),
+    cv!(cg_forceModel, c"cg_forceModel", c"0", CVAR_ARCHIVE as c_int),
+    cv!(cg_predictItems, c"cg_predictItems", c"1", CVAR_ARCHIVE as c_int),
     #[cfg(missionpack)]
-    cv!(cg_deferPlayers, "cg_deferPlayers", c!("0"), CVAR_ARCHIVE as c_int),
+    cv!(cg_deferPlayers, c"cg_deferPlayers", c"0", CVAR_ARCHIVE as c_int),
     #[cfg(not(missionpack))]
-    cv!(cg_deferPlayers, "cg_deferPlayers", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_drawTeamOverlay, "cg_drawTeamOverlay", c!("0"), CVAR_ARCHIVE as c_int),
-    cv!(cg_teamOverlayUserinfo, "teamoverlay", c!("0"), CVAR_ROM as c_int | CVAR_USERINFO as c_int),
-    cv!(cg_stats, "cg_stats", c!("0"), 0),
-    cv!(cg_drawFriend, "cg_drawFriend", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_teamChatsOnly, "cg_teamChatsOnly", c!("0"), CVAR_ARCHIVE as c_int),
-    cv!(cg_noVoiceChats, "cg_noVoiceChats", c!("0"), CVAR_ARCHIVE as c_int),
-    cv!(cg_noVoiceText, "cg_noVoiceText", c!("0"), CVAR_ARCHIVE as c_int),
+    cv!(cg_deferPlayers, c"cg_deferPlayers", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_drawTeamOverlay, c"cg_drawTeamOverlay", c"0", CVAR_ARCHIVE as c_int),
+    cv!(cg_teamOverlayUserinfo, c"teamoverlay", c"0", CVAR_ROM as c_int | CVAR_USERINFO as c_int),
+    cv!(cg_stats, c"cg_stats", c"0", 0),
+    cv!(cg_drawFriend, c"cg_drawFriend", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_teamChatsOnly, c"cg_teamChatsOnly", c"0", CVAR_ARCHIVE as c_int),
+    cv!(cg_noVoiceChats, c"cg_noVoiceChats", c"0", CVAR_ARCHIVE as c_int),
+    cv!(cg_noVoiceText, c"cg_noVoiceText", c"0", CVAR_ARCHIVE as c_int),
     // the following variables are created in other parts of the system,
     // but we also reference them here
-    cv!(cg_buildScript, "com_buildScript", c!("0"), 0), // force loading of all possible data amd error on failures
-    cv!(cg_paused, "cl_paused", c!("0"), CVAR_ROM as c_int),
-    cv!(cg_blood, "com_blood", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_synchronousClients, "g_synchronousClients", c!("0"), 0), // communicated by systeminfo
+    cv!(cg_buildScript, c"com_buildScript", c"0", 0), // force loading of all possible data amd error on failures
+    cv!(cg_paused, c"cl_paused", c"0", CVAR_ROM as c_int),
+    cv!(cg_blood, c"com_blood", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_synchronousClients, c"g_synchronousClients", c"0", 0), // communicated by systeminfo
     #[cfg(missionpack)]
     cv!(
         cg_redTeamName,
-        "g_redteam",
-        DEFAULT_REDTEAM_NAME.as_ptr() as *const c_char,
+        c"g_redteam",
+        DEFAULT_REDTEAM_NAME,
         CVAR_ARCHIVE as c_int | CVAR_SERVERINFO as c_int | CVAR_USERINFO as c_int
     ),
     #[cfg(missionpack)]
     cv!(
         cg_blueTeamName,
-        "g_blueteam",
-        DEFAULT_BLUETEAM_NAME.as_ptr() as *const c_char,
+        c"g_blueteam",
+        DEFAULT_BLUETEAM_NAME,
         CVAR_ARCHIVE as c_int | CVAR_SERVERINFO as c_int | CVAR_USERINFO as c_int
     ),
     #[cfg(missionpack)]
-    cv!(cg_currentSelectedPlayer, "cg_currentSelectedPlayer", c!("0"), CVAR_ARCHIVE as c_int),
+    cv!(cg_currentSelectedPlayer, c"cg_currentSelectedPlayer", c"0", CVAR_ARCHIVE as c_int),
     #[cfg(missionpack)]
-    cv!(cg_currentSelectedPlayerName, "cg_currentSelectedPlayerName", c!(""), CVAR_ARCHIVE as c_int),
+    cv!(cg_currentSelectedPlayerName, c"cg_currentSelectedPlayerName", c"", CVAR_ARCHIVE as c_int),
     #[cfg(missionpack)]
-    cv!(cg_singlePlayer, "ui_singlePlayerActive", c!("0"), CVAR_USERINFO as c_int),
+    cv!(cg_singlePlayer, c"ui_singlePlayerActive", c"0", CVAR_USERINFO as c_int),
     #[cfg(missionpack)]
-    cv!(cg_enableDust, "g_enableDust", c!("0"), CVAR_SERVERINFO as c_int),
+    cv!(cg_enableDust, c"g_enableDust", c"0", CVAR_SERVERINFO as c_int),
     #[cfg(missionpack)]
-    cv!(cg_enableBreath, "g_enableBreath", c!("0"), CVAR_SERVERINFO as c_int),
+    cv!(cg_enableBreath, c"g_enableBreath", c"0", CVAR_SERVERINFO as c_int),
     #[cfg(missionpack)]
-    cv!(cg_singlePlayerActive, "ui_singlePlayerActive", c!("0"), CVAR_USERINFO as c_int),
+    cv!(cg_singlePlayerActive, c"ui_singlePlayerActive", c"0", CVAR_USERINFO as c_int),
     #[cfg(missionpack)]
-    cv!(cg_recordSPDemo, "ui_recordSPDemo", c!("0"), CVAR_ARCHIVE as c_int),
+    cv!(cg_recordSPDemo, c"ui_recordSPDemo", c"0", CVAR_ARCHIVE as c_int),
     #[cfg(missionpack)]
-    cv!(cg_recordSPDemoName, "ui_recordSPDemoName", c!(""), CVAR_ARCHIVE as c_int),
+    cv!(cg_recordSPDemoName, c"ui_recordSPDemoName", c"", CVAR_ARCHIVE as c_int),
     #[cfg(missionpack)]
-    cv!(cg_obeliskRespawnDelay, "g_obeliskRespawnDelay", c!("10"), CVAR_SERVERINFO as c_int),
+    cv!(cg_obeliskRespawnDelay, c"g_obeliskRespawnDelay", c"10", CVAR_SERVERINFO as c_int),
     #[cfg(missionpack)]
-    cv!(cg_hudFiles, "cg_hudFiles", c!("ui/hud.txt"), CVAR_ARCHIVE as c_int),
-    cv!(cg_cameraOrbit, "cg_cameraOrbit", c!("0"), CVAR_CHEAT as c_int),
-    cv!(cg_cameraOrbitDelay, "cg_cameraOrbitDelay", c!("50"), CVAR_ARCHIVE as c_int),
-    cv!(cg_timescaleFadeEnd, "cg_timescaleFadeEnd", c!("1"), 0),
-    cv!(cg_timescaleFadeSpeed, "cg_timescaleFadeSpeed", c!("0"), 0),
-    cv!(cg_timescale, "timescale", c!("1"), 0),
-    cv!(cg_scorePlum, "cg_scorePlums", c!("1"), CVAR_USERINFO as c_int | CVAR_ARCHIVE as c_int),
-    cv!(cg_smoothClients, "cg_smoothClients", c!("0"), CVAR_USERINFO as c_int | CVAR_ARCHIVE as c_int),
-    cv!(cg_cameraMode, "com_cameraMode", c!("0"), CVAR_CHEAT as c_int),
-    cv!(pmove_fixed, "pmove_fixed", c!("0"), 0),
-    cv!(pmove_msec, "pmove_msec", c!("8"), 0),
-    cv!(cg_noTaunt, "cg_noTaunt", c!("0"), CVAR_ARCHIVE as c_int),
-    cv!(cg_noProjectileTrail, "cg_noProjectileTrail", c!("0"), CVAR_ARCHIVE as c_int),
-    cv!(cg_smallFont, "ui_smallFont", c!("0.25"), CVAR_ARCHIVE as c_int),
-    cv!(cg_bigFont, "ui_bigFont", c!("0.4"), CVAR_ARCHIVE as c_int),
-    cv!(cg_oldRail, "cg_oldRail", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_oldRocket, "cg_oldRocket", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_oldPlasma, "cg_oldPlasma", c!("1"), CVAR_ARCHIVE as c_int),
-    cv!(cg_trueLightning, "cg_trueLightning", c!("0.0"), CVAR_ARCHIVE as c_int),
+    cv!(cg_hudFiles, c"cg_hudFiles", c"ui/hud.txt", CVAR_ARCHIVE as c_int),
+    cv!(cg_cameraOrbit, c"cg_cameraOrbit", c"0", CVAR_CHEAT as c_int),
+    cv!(cg_cameraOrbitDelay, c"cg_cameraOrbitDelay", c"50", CVAR_ARCHIVE as c_int),
+    cv!(cg_timescaleFadeEnd, c"cg_timescaleFadeEnd", c"1", 0),
+    cv!(cg_timescaleFadeSpeed, c"cg_timescaleFadeSpeed", c"0", 0),
+    cv!(cg_timescale, c"timescale", c"1", 0),
+    cv!(cg_scorePlum, c"cg_scorePlums", c"1", CVAR_USERINFO as c_int | CVAR_ARCHIVE as c_int),
+    cv!(cg_smoothClients, c"cg_smoothClients", c"0", CVAR_USERINFO as c_int | CVAR_ARCHIVE as c_int),
+    cv!(cg_cameraMode, c"com_cameraMode", c"0", CVAR_CHEAT as c_int),
+    cv!(pmove_fixed, c"pmove_fixed", c"0", 0),
+    cv!(pmove_msec, c"pmove_msec", c"8", 0),
+    cv!(cg_noTaunt, c"cg_noTaunt", c"0", CVAR_ARCHIVE as c_int),
+    cv!(cg_noProjectileTrail, c"cg_noProjectileTrail", c"0", CVAR_ARCHIVE as c_int),
+    cv!(cg_smallFont, c"ui_smallFont", c"0.25", CVAR_ARCHIVE as c_int),
+    cv!(cg_bigFont, c"ui_bigFont", c"0.4", CVAR_ARCHIVE as c_int),
+    cv!(cg_oldRail, c"cg_oldRail", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_oldRocket, c"cg_oldRocket", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_oldPlasma, c"cg_oldPlasma", c"1", CVAR_ARCHIVE as c_int),
+    cv!(cg_trueLightning, c"cg_trueLightning", c"0.0", CVAR_ARCHIVE as c_int),
     //	{ &cg_pmove_fixed, "cg_pmove_fixed", "0", CVAR_USERINFO | CVAR_ARCHIVE }
 ];
 
-/// The vmCvar_t of a cvarTable entry
-unsafe fn cvar_of(mut cx: Cx, cv: &cvarTable_t) -> *mut vmCvar_t {
-    (addr_of_mut!(cx.cv) as *mut u8).add(cv.vmCvar) as *mut vmCvar_t
-}
-
 /// CG_RegisterCvars
-pub unsafe fn CG_RegisterCvars(mut cx: Cx) {
+pub fn CG_RegisterCvars(mut cx: Cx) {
     let mut var = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     for cv in cvarTable.iter() {
-        trap_Cvar_Register(Some(&mut *cvar_of(cx, cv)), cstr(cv.cvarName), cstr(cv.defaultString), cv.cvarFlags);
+        trap_Cvar_Register(Some((cv.vmCvar)(&mut cx.cv)), cv.cvarName, cv.defaultString, cv.cvarFlags);
     }
 
     // see if we are also running the server on this machine
     trap_Cvar_VariableStringBuffer(c"sv_running", &mut var);
-    cx.cgs.localServer = atoi(var.as_ptr()) as qboolean;
+    cx.cgs.localServer = atoi(cstr(&var)) as qboolean;
 
     cx.forceModelModificationCount = cx.cv.cg_forceModel.modificationCount;
 
     let flags = CVAR_USERINFO as c_int | CVAR_ARCHIVE as c_int;
-    trap_Cvar_Register(None, c"model", cstr(DEFAULT_MODEL.as_ptr() as *const c_char), flags);
-    trap_Cvar_Register(None, c"headmodel", cstr(DEFAULT_MODEL.as_ptr() as *const c_char), flags);
-    trap_Cvar_Register(None, c"team_model", cstr(DEFAULT_TEAM_MODEL.as_ptr() as *const c_char), flags);
-    trap_Cvar_Register(None, c"team_headmodel", cstr(DEFAULT_TEAM_HEAD.as_ptr() as *const c_char), flags);
+    trap_Cvar_Register(None, c"model", DEFAULT_MODEL, flags);
+    trap_Cvar_Register(None, c"headmodel", DEFAULT_MODEL, flags);
+    trap_Cvar_Register(None, c"team_model", DEFAULT_TEAM_MODEL, flags);
+    trap_Cvar_Register(None, c"team_headmodel", DEFAULT_TEAM_HEAD, flags);
 }
 
 /// CG_ForceModelChange
-unsafe fn CG_ForceModelChange(cx: Cx) {
+fn CG_ForceModelChange(cx: Cx) {
     for i in 0..MAX_CLIENTS as c_int {
         let clientInfo = CG_ConfigString(cx, CS_PLAYERS as c_int + i);
-        if *clientInfo == 0 {
+        if clientInfo.is_empty() {
             continue;
         }
         CG_NewClientInfo(cx, i);
@@ -407,9 +408,9 @@ unsafe fn CG_ForceModelChange(cx: Cx) {
 }
 
 /// CG_UpdateCvars
-pub unsafe fn CG_UpdateCvars(mut cx: Cx) {
+pub fn CG_UpdateCvars(mut cx: Cx) {
     for cv in cvarTable.iter() {
-        trap_Cvar_Update(&mut *cvar_of(cx, cv));
+        trap_Cvar_Update((cv.vmCvar)(&mut cx.cv));
     }
 
     // check for modications here
@@ -435,36 +436,36 @@ pub unsafe fn CG_UpdateCvars(mut cx: Cx) {
     }
 }
 
-pub unsafe fn CG_CrosshairPlayer(cx: Cx) -> c_int {
+pub fn CG_CrosshairPlayer(cx: Cx) -> c_int {
     if cx.cg.time > cx.cg.crosshairClientTime.wrapping_add(1000) {
         return -1;
     }
     cx.cg.crosshairClientNum
 }
 
-pub unsafe fn CG_LastAttacker(cx: Cx) -> c_int {
+pub fn CG_LastAttacker(cx: Cx) -> c_int {
     if cx.cg.attackerTime == 0 {
         return -1;
     }
     cx.cg.snap().ps.persistant[PERS_ATTACKER as usize]
 }
 
-/// CG_Printf (cg_printf!)
-pub unsafe fn CG_Printf_fmt(f: Fmt) {
+/// The C vsprintf'd into a 1024-byte buffer: the message cut to fit it (see
+/// the module comment)
+fn clip(msg: &CStr) -> CString {
     let mut text = [0 as c_char; 1024];
+    Q_strncpyz(&mut text, msg);
+    cstr(&text).to_owned()
+}
 
-    f(text.as_mut_ptr(), text.len());
-
-    trap_Print(cstr(text.as_ptr()));
+/// CG_Printf (cg_printf!)
+pub fn CG_Printf(msg: &CStr) {
+    trap_Print(&clip(msg));
 }
 
 /// CG_Error (cg_error!)
-pub unsafe fn CG_Error_fmt(f: Fmt) {
-    let mut text = [0 as c_char; 1024];
-
-    f(text.as_mut_ptr(), text.len());
-
-    trap_Error(cstr(text.as_ptr()));
+pub fn CG_Error(msg: &CStr) {
+    trap_Error(&clip(msg));
 }
 
 // #ifndef CGAME_HARD_LINKED
@@ -472,87 +473,68 @@ pub unsafe fn CG_Error_fmt(f: Fmt) {
 
 /// Com_Error (com_error!, the module's): does not return (trap_Error
 /// leaves vmMain)
-pub unsafe fn Com_Error_fmt(_level: c_int, f: Fmt) -> ! {
-    let mut text = [0 as c_char; 1024];
-
-    f(text.as_mut_ptr(), text.len());
-
-    cg_error!(c!("%s"), text.as_ptr());
+pub fn Com_Error(_level: c_int, msg: &CStr) -> ! {
+    cg_error!(c"%s", &clip(msg));
     std::process::abort()
 }
 
 /// Com_Printf (com_printf!, the module's)
-pub unsafe fn Com_Printf_fmt(f: Fmt) {
-    let mut text = [0 as c_char; 1024];
-
-    f(text.as_mut_ptr(), text.len());
-
-    cg_printf!(c!("%s"), text.as_ptr());
-}
-
-/// cgDC.Error and cgDC.Print, the C's Com_Error and Com_Printf, with the
-/// message formatted (ui_shared_h.rs)
-#[cfg(missionpack)]
-unsafe fn Com_Error(level: c_int, msg: *const c_char) {
-    com_error!(level, c!("%s"), msg)
-}
-#[cfg(missionpack)]
-unsafe fn Com_Printf(msg: *const c_char) {
-    com_printf!(c!("%s"), msg)
+pub fn Com_Printf(msg: &CStr) {
+    cg_printf!(c"%s", &clip(msg));
 }
 
 /// CG_Argv
-pub unsafe fn CG_Argv(mut cx: Cx, arg: c_int) -> *const c_char {
-    let b = addr_of_mut!(cx.CG_Argv_buffer) as *mut c_char;
+pub fn CG_Argv(_cx: Cx, arg: c_int) -> CString {
+    let mut buffer = [0 as c_char; MAX_STRING_CHARS as usize];
 
-    trap_Argv(arg, buf_mut(b as *mut c_char, MAX_STRING_CHARS as c_int));
+    trap_Argv(arg, &mut buffer);
 
-    b
+    cstr(&buffer).to_owned()
 }
 
 //========================================================================
 
 /// CG_RegisterItemSounds: the server says this item is used on this level
-unsafe fn CG_RegisterItemSounds(itemNum: c_int) {
-    let mut data = [0 as c_char; MAX_QPATH as usize];
+fn CG_RegisterItemSounds(itemNum: c_int) {
+    let item = &bg_itemlist[itemNum as usize];
 
-    let item = bg_itemlist.as_ptr().offset(itemNum as isize);
-
-    if !(*item).pickup_sound.is_null() {
-        trap_S_RegisterSound(cstr((*item).pickup_sound), false);
+    if let Some(pickup_sound) = item.pickup_sound {
+        trap_S_RegisterSound(pickup_sound, false);
     }
 
     // parse the space seperated precache string for other media
-    let mut s = (*item).sounds as *const c_char;
-    if s.is_null() || *s == 0 {
+    let Some(sounds) = item.sounds else {
         return;
-    }
+    };
+    let s = sounds.to_bytes();
 
-    while *s != 0 {
-        let start = s;
-        while *s != 0 && *s != b' ' as c_char {
-            s = s.add(1);
+    let mut at = 0;
+    while at < s.len() {
+        let start = at;
+        while at < s.len() && s[at] != b' ' {
+            at += 1;
         }
 
-        let len = s.offset_from(start) as c_int;
+        let data = &s[start..at];
+        let len = data.len() as c_int;
         if len >= MAX_QPATH as c_int || len < 5 {
-            cg_error!(c!("PrecacheItem: %s has bad precache string"), (*item).classname);
+            cg_error!(c"PrecacheItem: %s has bad precache string", item.classname.unwrap_or(c""));
             return;
         }
-        std::ptr::copy_nonoverlapping(start, data.as_mut_ptr(), len as usize);
-        data[len as usize] = 0;
-        if *s != 0 {
-            s = s.add(1);
+        if at < s.len() {
+            at += 1;
         }
 
-        if strcmp(data.as_ptr().offset(len as isize - 3), c!("wav")) == 0 {
-            trap_S_RegisterSound(cstr(data.as_ptr()), false);
+        if data.ends_with(b"wav") {
+            if let Ok(name) = CString::new(data) {
+                trap_S_RegisterSound(&name, false);
+            }
         }
     }
 }
 
 /// CG_RegisterSounds: called during a precache command
-unsafe fn CG_RegisterSounds(mut cx: Cx) {
+fn CG_RegisterSounds(mut cx: Cx) {
     let mut items = [0 as c_char; MAX_ITEMS as usize + 1];
     let mut name = [0 as c_char; MAX_QPATH as usize];
 
@@ -708,24 +690,24 @@ unsafe fn CG_RegisterSounds(mut cx: Cx) {
     cx.cgs.media.jumpPadSound = trap_S_RegisterSound(c"sound/world/jumppad.wav", false);
 
     for i in 0..4 {
-        let steps: [(footstep_t, *const c_char); 7] = [
-            (FOOTSTEP_NORMAL, c!("sound/player/footsteps/step%i.wav")),
-            (FOOTSTEP_BOOT, c!("sound/player/footsteps/boot%i.wav")),
-            (FOOTSTEP_FLESH, c!("sound/player/footsteps/flesh%i.wav")),
-            (FOOTSTEP_MECH, c!("sound/player/footsteps/mech%i.wav")),
-            (FOOTSTEP_ENERGY, c!("sound/player/footsteps/energy%i.wav")),
-            (FOOTSTEP_SPLASH, c!("sound/player/footsteps/splash%i.wav")),
-            (FOOTSTEP_METAL, c!("sound/player/footsteps/clank%i.wav")),
+        let steps: [(footstep_t, &CStr); 7] = [
+            (FOOTSTEP_NORMAL, c"sound/player/footsteps/step%i.wav"),
+            (FOOTSTEP_BOOT, c"sound/player/footsteps/boot%i.wav"),
+            (FOOTSTEP_FLESH, c"sound/player/footsteps/flesh%i.wav"),
+            (FOOTSTEP_MECH, c"sound/player/footsteps/mech%i.wav"),
+            (FOOTSTEP_ENERGY, c"sound/player/footsteps/energy%i.wav"),
+            (FOOTSTEP_SPLASH, c"sound/player/footsteps/splash%i.wav"),
+            (FOOTSTEP_METAL, c"sound/player/footsteps/clank%i.wav"),
         ];
         for (kind, fmt) in steps {
-            com_sprintf!(name.as_mut_ptr(), name.len() as c_int, fmt, i + 1);
-            cx.cgs.media.footsteps[kind as usize][i as usize] = trap_S_RegisterSound(cstr(name.as_ptr()), false);
+            com_sprintf!(&mut name, fmt, i + 1);
+            cx.cgs.media.footsteps[kind as usize][i as usize] = trap_S_RegisterSound(cstr(&name), false);
         }
     }
 
     // only register the items that the server says we need
     // (a strcpy in the C: see the module comment)
-    Q_strncpyz(items.as_mut_ptr(), CG_ConfigString(cx, CS_ITEMS as c_int), items.len() as c_int);
+    Q_strncpyz(&mut items, &CG_ConfigString(cx, CS_ITEMS as c_int));
 
     let mut i: c_int = 1;
     while i < bg_numItems {
@@ -737,13 +719,13 @@ unsafe fn CG_RegisterSounds(mut cx: Cx) {
 
     for i in 1..MAX_SOUNDS as c_int {
         let soundName = CG_ConfigString(cx, CS_SOUNDS as c_int + i);
-        if *soundName == 0 {
+        if soundName.is_empty() {
             break;
         }
-        if *soundName == b'*' as c_char {
+        if soundName.to_bytes()[0] == b'*' {
             continue; // custom sound
         }
-        cx.cgs.gameSounds[i as usize] = trap_S_RegisterSound(cstr(soundName), false);
+        cx.cgs.gameSounds[i as usize] = trap_S_RegisterSound(&soundName, false);
     }
 
     // FIXME: only needed with item
@@ -817,38 +799,49 @@ unsafe fn CG_RegisterSounds(mut cx: Cx) {
 
 //===================================================================================
 
-const sb_nums: [&[u8]; 11] = [
-    b"gfx/2d/numbers/zero_32b\0",
-    b"gfx/2d/numbers/one_32b\0",
-    b"gfx/2d/numbers/two_32b\0",
-    b"gfx/2d/numbers/three_32b\0",
-    b"gfx/2d/numbers/four_32b\0",
-    b"gfx/2d/numbers/five_32b\0",
-    b"gfx/2d/numbers/six_32b\0",
-    b"gfx/2d/numbers/seven_32b\0",
-    b"gfx/2d/numbers/eight_32b\0",
-    b"gfx/2d/numbers/nine_32b\0",
-    b"gfx/2d/numbers/minus_32b\0",
+const sb_nums: [&CStr; 11] = [
+    c"gfx/2d/numbers/zero_32b",
+    c"gfx/2d/numbers/one_32b",
+    c"gfx/2d/numbers/two_32b",
+    c"gfx/2d/numbers/three_32b",
+    c"gfx/2d/numbers/four_32b",
+    c"gfx/2d/numbers/five_32b",
+    c"gfx/2d/numbers/six_32b",
+    c"gfx/2d/numbers/seven_32b",
+    c"gfx/2d/numbers/eight_32b",
+    c"gfx/2d/numbers/nine_32b",
+    c"gfx/2d/numbers/minus_32b",
 ];
+
+/// memset( cg_items, 0, sizeof( cg_items ) ) and cg_weapons
+fn clear_items_and_weapons(mut cx: Cx) {
+    for item in cx.cg_items.iter_mut() {
+        *item = q3zero::zeroed();
+    }
+    for weapon in cx.cg_weapons.iter_mut() {
+        *weapon = q3zero::zeroed();
+    }
+}
 
 /// CG_RegisterGraphics: this function may execute for a couple of minutes
 /// with a slow disk.
-unsafe fn CG_RegisterGraphics(mut cx: Cx) {
+fn CG_RegisterGraphics(mut cx: Cx) {
     let mut items = [0 as c_char; MAX_ITEMS as usize + 1];
 
     // clear any references to old media
-    std::ptr::write_bytes(addr_of_mut!(cx.cg.refdef), 0, 1);
+    cx.cg.refdef = refdef_t::default();
     trap_R_ClearScene();
 
-    CG_LoadingString(cx, cx.cgs.mapname.as_ptr());
+    let mapname = cstr(&cx.cgs.mapname).to_owned();
+    CG_LoadingString(cx, &mapname);
 
-    trap_R_LoadWorldMap(cstr(cx.cgs.mapname.as_ptr()));
+    trap_R_LoadWorldMap(&mapname);
 
     // precache status bar pics
-    CG_LoadingString(cx, c!("game media"));
+    CG_LoadingString(cx, c"game media");
 
     for i in 0..11 {
-        cx.cgs.media.numberShaders[i] = trap_R_RegisterShader(cstr(sb_nums[i].as_ptr() as *const c_char));
+        cx.cgs.media.numberShaders[i] = trap_R_RegisterShader(sb_nums[i]);
     }
 
     cx.cgs.media.botSkillShaders[0] = trap_R_RegisterShader(c"menu/art/skill1.tga");
@@ -885,7 +878,7 @@ unsafe fn CG_RegisterGraphics(mut cx: Cx) {
 
     for i in 0..NUM_CROSSHAIRS as c_int {
         cx.cgs.media.crosshairShader[i as usize] =
-            trap_R_RegisterShader(cstr(va!(c!("gfx/2d/crosshair%c"), b'a' as c_int + i)));
+            trap_R_RegisterShader(&va!(c"gfx/2d/crosshair%c", b'a' as c_int + i));
     }
 
     cx.cgs.media.backTileShader = trap_R_RegisterShader(c"gfx/2d/backtile");
@@ -1040,12 +1033,11 @@ unsafe fn CG_RegisterGraphics(mut cx: Cx) {
     cx.cgs.media.medalAssist = trap_R_RegisterShaderNoMip(c"medal_assist");
     cx.cgs.media.medalCapture = trap_R_RegisterShaderNoMip(c"medal_capture");
 
-    std::ptr::write_bytes(addr_of_mut!(cx.cg_items), 0, 1);
-    std::ptr::write_bytes(addr_of_mut!(cx.cg_weapons), 0, 1);
+    clear_items_and_weapons(cx);
 
     // only register the items that the server says we need
     // (a strcpy in the C: see the module comment)
-    Q_strncpyz(items.as_mut_ptr(), CG_ConfigString(cx, CS_ITEMS as c_int), items.len() as c_int);
+    Q_strncpyz(&mut items, &CG_ConfigString(cx, CS_ITEMS as c_int));
 
     let mut i: c_int = 1;
     while i < bg_numItems {
@@ -1073,8 +1065,8 @@ unsafe fn CG_RegisterGraphics(mut cx: Cx) {
         let mut mins: vec3_t = [0.0; 3];
         let mut maxs: vec3_t = [0.0; 3];
 
-        com_sprintf!(name.as_mut_ptr(), name.len() as c_int, c!("*%i"), i);
-        cx.cgs.inlineDrawModel[i as usize] = trap_R_RegisterModel(cstr(name.as_ptr()));
+        com_sprintf!(&mut name, c"*%i", i);
+        cx.cgs.inlineDrawModel[i as usize] = trap_R_RegisterModel(cstr(&name));
         trap_R_ModelBounds(cx.cgs.inlineDrawModel[i as usize], &mut mins, &mut maxs);
         for j in 0..3 {
             cx.cgs.inlineModelMidpoints[i as usize][j] = mins[j] + 0.5 * (maxs[j] - mins[j]);
@@ -1085,10 +1077,10 @@ unsafe fn CG_RegisterGraphics(mut cx: Cx) {
     // register all the server specified models
     for i in 1..MAX_MODELS as c_int {
         let modelName = CG_ConfigString(cx, CS_MODELS as c_int + i);
-        if *modelName == 0 {
+        if modelName.is_empty() {
             break;
         }
-        cx.cgs.gameModels[i as usize] = trap_R_RegisterModel(cstr(modelName));
+        cx.cgs.gameModels[i as usize] = trap_R_RegisterModel(&modelName);
     }
 
     #[cfg(missionpack)]
@@ -1133,18 +1125,15 @@ unsafe fn CG_RegisterGraphics(mut cx: Cx) {
 }
 
 /// CG_BuildSpectatorString
-pub unsafe fn CG_BuildSpectatorString(mut cx: Cx) {
+pub fn CG_BuildSpectatorString(mut cx: Cx) {
     cx.cg.spectatorList[0] = 0;
     for i in 0..MAX_CLIENTS as usize {
         if cx.cgs.clientinfo[i].infoValid != 0 && cx.cgs.clientinfo[i].team == TEAM_SPECTATOR {
-            Q_strcat(
-                cx.cg.spectatorList.as_mut_ptr(),
-                cx.cg.spectatorList.len() as c_int,
-                va!(c!("%s     "), cx.cgs.clientinfo[i].name.as_ptr()),
-            );
+            let entry = va!(c"%s     ", cstr(&cx.cgs.clientinfo[i].name));
+            Q_strcat(&mut cx.cg.spectatorList, &entry);
         }
     }
-    let i = strlen(cx.cg.spectatorList.as_ptr()) as c_int;
+    let i = cstr(&cx.cg.spectatorList).to_bytes().len() as c_int;
     if i != cx.cg.spectatorLen {
         cx.cg.spectatorLen = i;
         cx.cg.spectatorWidth = -1.0;
@@ -1152,7 +1141,7 @@ pub unsafe fn CG_BuildSpectatorString(mut cx: Cx) {
 }
 
 /// CG_RegisterClients
-unsafe fn CG_RegisterClients(cx: Cx) {
+fn CG_RegisterClients(cx: Cx) {
     CG_LoadingClient(cx, cx.cg.clientNum);
     CG_NewClientInfo(cx, cx.cg.clientNum);
 
@@ -1162,7 +1151,7 @@ unsafe fn CG_RegisterClients(cx: Cx) {
         }
 
         let clientInfo = CG_ConfigString(cx, CS_PLAYERS as c_int + i);
-        if *clientInfo == 0 {
+        if clientInfo.is_empty() {
             continue;
         }
         CG_LoadingClient(cx, i);
@@ -1173,36 +1162,81 @@ unsafe fn CG_RegisterClients(cx: Cx) {
 
 //===========================================================================
 
-/// CG_ConfigString
-pub unsafe fn CG_ConfigString(cx: Cx, index: c_int) -> *const c_char {
+/// CG_ConfigString: the configstring, as an owned string (the C returned a
+/// pointer into cgs.gameState)
+pub fn CG_ConfigString(cx: Cx, index: c_int) -> CString {
     if index < 0 || index >= MAX_CONFIGSTRINGS as c_int {
-        cg_error!(c!("CG_ConfigString: bad index: %i"), index);
+        cg_error!(c"CG_ConfigString: bad index: %i", index);
     }
-    (addr_of!(cx.cgs.gameState.stringData) as *const c_char)
-        .offset(*(addr_of!(cx.cgs.gameState.stringOffsets) as *const c_int).offset(index as isize) as isize)
+    let offset = cx.cgs.gameState.stringOffsets[index as usize];
+    cstr(&cx.cgs.gameState.stringData[offset as usize..]).to_owned()
 }
 
 //==================================================================
 
 /// CG_StartMusic
-pub unsafe fn CG_StartMusic(cx: Cx) {
+pub fn CG_StartMusic(cx: Cx) {
     let mut parm1 = [0 as c_char; MAX_QPATH as usize];
     let mut parm2 = [0 as c_char; MAX_QPATH as usize];
 
     // start the background music
-    let mut s = CG_ConfigString(cx, CS_MUSIC as c_int) as *mut c_char;
-    Q_strncpyz(parm1.as_mut_ptr(), COM_Parse(&mut s), parm1.len() as c_int);
-    Q_strncpyz(parm2.as_mut_ptr(), COM_Parse(&mut s), parm2.len() as c_int);
+    let music: Vec<c_char> =
+        CG_ConfigString(cx, CS_MUSIC as c_int).as_bytes_with_nul().iter().map(|&b| b as c_char).collect();
+    let mut s: Option<&[c_char]> = Some(&music);
+    Q_strncpyz(&mut parm1, &COM_Parse(&mut s));
+    Q_strncpyz(&mut parm2, &COM_Parse(&mut s));
 
-    trap_S_StartBackgroundTrack(cstr(parm1.as_ptr()), cstr(parm2.as_ptr()));
+    trap_S_StartBackgroundTrack(cstr(&parm1), cstr(&parm2));
 }
 
 #[cfg(missionpack)]
 pub use mp::*;
 
 #[cfg(missionpack)]
+// ui_shared's display context is still the C's pointers (rust/q3uishared, shared with q3ui-mp)
+#[allow(unsafe_code)]
 mod mp {
     use super::*;
+    use std::sync::Mutex;
+
+    /// A C string from the display context's pointers
+    ///
+    /// # Safety
+    /// `p` is a valid C string for as long as the result is used.
+    unsafe fn cp<'a>(p: *const c_char) -> &'a CStr {
+        CStr::from_ptr(p)
+    }
+
+    /// ui_shared's String_Init
+    pub fn String_Init_() {
+        // SAFETY: ui_shared's state is the C's globals, and only the module's entry points touch it
+        unsafe { String_Init() }
+    }
+
+    /// A C string constant of ui_shared_h.rs
+    fn asset(b: &'static [u8]) -> &'static CStr {
+        CStr::from_bytes_with_nul(b).unwrap_or(c"")
+    }
+
+    /// The strings the display context's callbacks hand back (the C's va()
+    /// ring): the pointer stays valid until the 8th string after it.
+    fn keep(s: CString) -> *const c_char {
+        static RING: Mutex<(usize, [Option<CString>; 8])> = Mutex::new((0, [const { None }; 8]));
+        let mut r = RING.lock().unwrap_or_else(|e| e.into_inner());
+        let slot = r.0;
+        r.0 = (slot + 1) % 8;
+        r.1[slot] = Some(s);
+        r.1[slot].as_ref().map_or(c"".as_ptr(), |c| c.as_ptr())
+    }
+
+    /// cgDC.Error and cgDC.Print, the C's Com_Error and Com_Printf, with the
+    /// message formatted (ui_shared_h.rs)
+    unsafe fn dc_Com_Error(level: c_int, msg: *const c_char) {
+        Com_Error(level, cp(msg))
+    }
+    unsafe fn dc_Com_Printf(msg: *const c_char) {
+        Com_Printf(cp(msg))
+    }
 
     //
     // ==============================
@@ -1212,12 +1246,12 @@ mod mp {
     pub unsafe fn CG_Asset_Parse(mut cx: Cx, handle: c_int) -> qboolean {
         let mut token: pc_token_t = std::mem::zeroed();
         let mut tempStr: *const c_char = null();
-        let is = |t: &pc_token_t, s: *const c_char| Q_stricmp(t.string.as_ptr(), s) == 0;
+        let is = |t: &pc_token_t, s: &CStr| Q_stricmp(cstr(&t.string), s) == 0;
 
         if trap_PC_ReadToken(handle, &mut token) == 0 {
             return qfalse;
         }
-        if Q_stricmp(token.string.as_ptr(), c!("{")) != 0 {
+        if Q_stricmp(cstr(&token.string), c"{") != 0 {
             return qfalse;
         }
 
@@ -1226,12 +1260,12 @@ mod mp {
                 return qfalse;
             }
 
-            if is(&token, c!("}")) {
+            if is(&token, c"}") {
                 return qtrue;
             }
 
             // font
-            if is(&token, c!("font")) {
+            if is(&token, c"font") {
                 let mut pointSize: c_int = 0;
                 if PC_String_Parse(handle, &mut tempStr) == 0 || PC_Int_Parse(handle, &mut pointSize) == 0 {
                     return qfalse;
@@ -1241,7 +1275,7 @@ mod mp {
             }
 
             // smallFont
-            if is(&token, c!("smallFont")) {
+            if is(&token, c"smallFont") {
                 let mut pointSize: c_int = 0;
                 if PC_String_Parse(handle, &mut tempStr) == 0 || PC_Int_Parse(handle, &mut pointSize) == 0 {
                     return qfalse;
@@ -1251,7 +1285,7 @@ mod mp {
             }
 
             // font
-            if is(&token, c!("bigfont")) {
+            if is(&token, c"bigfont") {
                 let mut pointSize: c_int = 0;
                 if PC_String_Parse(handle, &mut tempStr) == 0 || PC_Int_Parse(handle, &mut pointSize) == 0 {
                     return qfalse;
@@ -1261,94 +1295,94 @@ mod mp {
             }
 
             // gradientbar
-            if is(&token, c!("gradientbar")) {
+            if is(&token, c"gradientbar") {
                 if PC_String_Parse(handle, &mut tempStr) == 0 {
                     return qfalse;
                 }
-                cx.cgDC.Assets.gradientBar = trap_R_RegisterShaderNoMip(cstr(tempStr));
+                cx.cgDC.Assets.gradientBar = trap_R_RegisterShaderNoMip(cp(tempStr));
                 continue;
             }
 
             // enterMenuSound
-            if is(&token, c!("menuEnterSound")) {
+            if is(&token, c"menuEnterSound") {
                 if PC_String_Parse(handle, &mut tempStr) == 0 {
                     return qfalse;
                 }
-                cx.cgDC.Assets.menuEnterSound = trap_S_RegisterSound(cstr(tempStr), false);
+                cx.cgDC.Assets.menuEnterSound = trap_S_RegisterSound(cp(tempStr), false);
                 continue;
             }
 
             // exitMenuSound
-            if is(&token, c!("menuExitSound")) {
+            if is(&token, c"menuExitSound") {
                 if PC_String_Parse(handle, &mut tempStr) == 0 {
                     return qfalse;
                 }
-                cx.cgDC.Assets.menuExitSound = trap_S_RegisterSound(cstr(tempStr), false);
+                cx.cgDC.Assets.menuExitSound = trap_S_RegisterSound(cp(tempStr), false);
                 continue;
             }
 
             // itemFocusSound
-            if is(&token, c!("itemFocusSound")) {
+            if is(&token, c"itemFocusSound") {
                 if PC_String_Parse(handle, &mut tempStr) == 0 {
                     return qfalse;
                 }
-                cx.cgDC.Assets.itemFocusSound = trap_S_RegisterSound(cstr(tempStr), false);
+                cx.cgDC.Assets.itemFocusSound = trap_S_RegisterSound(cp(tempStr), false);
                 continue;
             }
 
             // menuBuzzSound
-            if is(&token, c!("menuBuzzSound")) {
+            if is(&token, c"menuBuzzSound") {
                 if PC_String_Parse(handle, &mut tempStr) == 0 {
                     return qfalse;
                 }
-                cx.cgDC.Assets.menuBuzzSound = trap_S_RegisterSound(cstr(tempStr), false);
+                cx.cgDC.Assets.menuBuzzSound = trap_S_RegisterSound(cp(tempStr), false);
                 continue;
             }
 
-            if is(&token, c!("cursor")) {
+            if is(&token, c"cursor") {
                 if PC_String_Parse(handle, &mut cx.cgDC.Assets.cursorStr) == 0 {
                     return qfalse;
                 }
-                cx.cgDC.Assets.cursor = trap_R_RegisterShaderNoMip(cstr(cx.cgDC.Assets.cursorStr));
+                cx.cgDC.Assets.cursor = trap_R_RegisterShaderNoMip(cp(cx.cgDC.Assets.cursorStr));
                 continue;
             }
 
-            if is(&token, c!("fadeClamp")) {
+            if is(&token, c"fadeClamp") {
                 if PC_Float_Parse(handle, &mut cx.cgDC.Assets.fadeClamp) == 0 {
                     return qfalse;
                 }
                 continue;
             }
 
-            if is(&token, c!("fadeCycle")) {
+            if is(&token, c"fadeCycle") {
                 if PC_Int_Parse(handle, &mut cx.cgDC.Assets.fadeCycle) == 0 {
                     return qfalse;
                 }
                 continue;
             }
 
-            if is(&token, c!("fadeAmount")) {
+            if is(&token, c"fadeAmount") {
                 if PC_Float_Parse(handle, &mut cx.cgDC.Assets.fadeAmount) == 0 {
                     return qfalse;
                 }
                 continue;
             }
 
-            if is(&token, c!("shadowX")) {
+            if is(&token, c"shadowX") {
                 if PC_Float_Parse(handle, &mut cx.cgDC.Assets.shadowX) == 0 {
                     return qfalse;
                 }
                 continue;
             }
 
-            if is(&token, c!("shadowY")) {
+            if is(&token, c"shadowY") {
                 if PC_Float_Parse(handle, &mut cx.cgDC.Assets.shadowY) == 0 {
                     return qfalse;
                 }
                 continue;
             }
 
-            if is(&token, c!("shadowColor")) {
+            if is(&token, c"shadowColor") {
                 if PC_Color_Parse(handle, &mut cx.cgDC.Assets.shadowColor) == 0 {
                     return qfalse;
                 }
@@ -1358,10 +1392,10 @@ mod mp {
         }
     }
 
-    pub unsafe fn CG_ParseMenu(cx: Cx, menuFile: *const c_char) {
+    pub unsafe fn CG_ParseMenu(cx: Cx, menuFile: &CStr) {
         let mut token: pc_token_t = std::mem::zeroed();
 
-        let mut handle = trap_PC_LoadSource(cstr(menuFile));
+        let mut handle = trap_PC_LoadSource(menuFile);
         if handle == 0 {
             handle = trap_PC_LoadSource(c"ui/testhud.menu");
         }
@@ -1388,7 +1422,7 @@ mod mp {
                 break;
             }
 
-            if Q_stricmp(token.string.as_ptr(), c!("assetGlobalDef")) == 0 {
+            if Q_stricmp(cstr(&token.string), c"assetGlobalDef") == 0 {
                 if CG_Asset_Parse(cx, handle) != 0 {
                     continue;
                 } else {
@@ -1396,7 +1430,7 @@ mod mp {
                 }
             }
 
-            if Q_stricmp(token.string.as_ptr(), c!("menudef")) == 0 {
+            if Q_stricmp(cstr(&token.string), c"menudef") == 0 {
                 // start a new menu
                 Menu_New(handle);
             }
@@ -1404,69 +1438,68 @@ mod mp {
         trap_PC_FreeSource(handle);
     }
 
-    pub unsafe fn CG_Load_Menu(cx: Cx, p: *mut *mut c_char) -> qboolean {
-        let mut token = COM_ParseExt(p, qtrue);
+    pub unsafe fn CG_Load_Menu(cx: Cx, p: &mut Option<&[c_char]>) -> qboolean {
+        let mut token = COM_ParseExt(p, true);
 
-        if *token != b'{' as c_char {
+        if token.to_bytes().first() != Some(&b'{') {
             return qfalse;
         }
 
         loop {
-            token = COM_ParseExt(p, qtrue);
+            token = COM_ParseExt(p, true);
 
-            if Q_stricmp(token, c!("}")) == 0 {
+            if Q_stricmp(&token, c"}") == 0 {
                 return qtrue;
             }
 
-            if token.is_null() || *token == 0 {
+            if token.is_empty() {
                 return qfalse;
             }
 
-            CG_ParseMenu(cx, token);
+            CG_ParseMenu(cx, &token);
         }
     }
 
-    pub unsafe fn CG_LoadMenus(mut cx: Cx, menuFile: *const c_char) {
+    pub unsafe fn CG_LoadMenus(mut cx: Cx, menuFile: &CStr) {
         let mut f: fileHandle_t = 0;
-        let buf = addr_of_mut!(cx.CG_LoadMenus_buf) as *mut c_char;
 
         let start = trap_Milliseconds();
 
-        let mut len = trap_FS_FOpenFile(cstr(menuFile), Some(&mut f), FS_READ);
+        let mut len = trap_FS_FOpenFile(menuFile, Some(&mut f), FS_READ);
         if f == 0 {
-            trap_Error(cstr(va!(c!("^3menu file not found: %s, using default\n"), menuFile)));
+            trap_Error(&va!(c"^3menu file not found: %s, using default\n", menuFile));
             len = trap_FS_FOpenFile(c"ui/hud.txt", Some(&mut f), FS_READ);
             if f == 0 {
-                trap_Error(cstr(
-                    va!(c!("^1default menu file not found: ui/hud.txt, unable to continue!\n"), menuFile,),
-                ));
+                trap_Error(&va!(c"^1default menu file not found: ui/hud.txt, unable to continue!\n", menuFile,));
             }
         }
 
         if len >= MAX_MENUDEFFILE as c_int {
-            trap_Error(cstr(va!(
-                c!("^1menu file too large: %s is %i, max allowed is %i"),
+            trap_Error(&va!(
+                c"^1menu file too large: %s is %i, max allowed is %i",
                 menuFile,
                 len,
                 MAX_MENUDEFFILE as c_int,
-            )));
+            ));
             trap_FS_FCloseFile(f);
             return;
         }
 
-        trap_FS_Read(buf_mut(buf as *mut c_char, len), f);
-        *buf.offset(len as isize) = 0;
+        trap_FS_Read(&mut cx.CG_LoadMenus_buf[..len as usize], f);
+        cx.CG_LoadMenus_buf[len as usize] = 0;
         trap_FS_FCloseFile(f);
 
-        COM_Compress(buf);
+        COM_Compress(&mut cx.CG_LoadMenus_buf);
 
         Menu_Reset();
 
-        let mut p = buf;
+        // the file's text, which the parse cursor walks
+        let text: Vec<c_char> = cx.CG_LoadMenus_buf[..=len as usize].to_vec();
+        let mut p: Option<&[c_char]> = Some(&text);
 
         loop {
-            let token = COM_ParseExt(&mut p, qtrue);
-            if token.is_null() || *token == 0 || *token == b'}' as c_char {
+            let token = COM_ParseExt(&mut p, true);
+            if token.is_empty() || token.to_bytes()[0] == b'}' {
                 break;
             }
 
@@ -1480,11 +1513,11 @@ mod mp {
             //	break;
             //}
 
-            if Q_stricmp(token, c!("}")) == 0 {
+            if Q_stricmp(&token, c"}") == 0 {
                 break;
             }
 
-            if Q_stricmp(token, c!("loadmenu")) == 0 {
+            if Q_stricmp(&token, c"loadmenu") == 0 {
                 if CG_Load_Menu(cx, &mut p) != 0 {
                     continue;
                 } else {
@@ -1493,7 +1526,7 @@ mod mp {
             }
         }
 
-        com_printf!(c!("UI menu load time = %d milli seconds\n"), trap_Milliseconds().wrapping_sub(start));
+        com_printf!(c"UI menu load time = %d milli seconds\n", trap_Milliseconds().wrapping_sub(start));
     }
 
     unsafe fn CG_OwnerDrawHandleKey(_ownerDraw: c_int, _flags: c_int, _special: *mut f32, _key: c_int) -> qboolean {
@@ -1520,14 +1553,14 @@ mod mp {
         count
     }
 
-    /// CG_FeederCount as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+    /// CG_FeederCount as ui_shared's display context calls it: the state from [`enter_reentrant`]
     unsafe fn CG_FeederCount_cb(feederID: f32) -> c_int {
-        CG_FeederCount(Cx::entry(), feederID)
+        // SAFETY: a display-context callback (see enter_reentrant)
+        CG_FeederCount(enter_reentrant(), feederID)
     }
 
-    pub unsafe fn CG_SetScoreSelection(mut cx: Cx, p: *mut c_void) {
-        let menu = p as *mut menuDef_t;
-        let ps = addr_of_mut!(cx.cg.snap_mut().ps);
+    pub unsafe fn CG_SetScoreSelection(mut cx: Cx, menu: Option<&mut menuDef_t>) {
+        let clientNum = cx.cg.snap().ps.clientNum;
         let mut red = 0;
         let mut blue = 0;
         for i in 0..cx.cg.numScores.max(0) {
@@ -1536,15 +1569,16 @@ mod mp {
             } else if cx.cg.scores[i as usize].team == TEAM_BLUE {
                 blue += 1;
             }
-            if (*ps).clientNum == cx.cg.scores[i as usize].client {
+            if clientNum == cx.cg.scores[i as usize].client {
                 cx.cg.selectedScore = i;
             }
         }
 
-        if menu.is_null() {
+        let Some(menu) = menu else {
             // just interested in setting the selected score
             return;
-        }
+        };
+        let menu = menu as *mut menuDef_t;
 
         if cx.cgs.gametype >= GT_TEAM {
             let mut feeder = FEEDER_REDTEAM_LIST as c_int;
@@ -1560,38 +1594,25 @@ mod mp {
     }
 
     // FIXME: might need to cache this info
-    unsafe fn CG_InfoFromScoreIndex(
-        mut cx: Cx,
-        index: c_int,
-        team: c_int,
-        scoreIndex: *mut c_int,
-    ) -> *mut clientInfo_t {
+    /// The client (a cgs.clientinfo number) and the cg.scores slot of the
+    /// index'th row of the team's list
+    fn CG_InfoFromScoreIndex(cx: Cx, index: c_int, team: c_int) -> (usize, c_int) {
         if cx.cgs.gametype >= GT_TEAM {
             let mut count = 0;
             for i in 0..cx.cg.numScores.max(0) {
                 if cx.cg.scores[i as usize].team as c_int == team {
                     if count == index {
-                        *scoreIndex = i;
-                        let slot = cx.cg.scores[i as usize].client as usize;
-                        return addr_of_mut!(cx.cgs.clientinfo[slot]);
+                        return (cx.cg.scores[i as usize].client as usize, i);
                     }
                     count += 1;
                 }
             }
         }
-        *scoreIndex = index;
-        let slot = cx.cg.scores[index as usize].client as usize;
-        addr_of_mut!(cx.cgs.clientinfo[slot])
+        (cx.cg.scores[index as usize].client as usize, index)
     }
 
-    unsafe fn CG_FeederItemText(
-        mut cx: Cx,
-        feederID: f32,
-        index: c_int,
-        column: c_int,
-        handle: *mut qhandle_t,
-    ) -> *const c_char {
-        let mut scoreIndex: c_int = 0;
+    /// CG_FeederItemText: the text, and (column 0 and 1) the icon `handle`
+    fn CG_FeederItemText(cx: Cx, feederID: f32, index: c_int, column: c_int, handle: &mut qhandle_t) -> CString {
         let mut team: c_int = -1;
 
         *handle = -1;
@@ -1602,16 +1623,17 @@ mod mp {
             team = TEAM_BLUE as c_int;
         }
 
-        let info = CG_InfoFromScoreIndex(cx, index, team, &mut scoreIndex);
-        let sp = addr_of_mut!(cx.cg.scores[scoreIndex as usize]);
+        let (client, scoreIndex) = CG_InfoFromScoreIndex(cx, index, team);
+        let sp = cx.cg.scores[scoreIndex as usize];
+        let info = cx.cgs.clientinfo[client];
 
-        if !info.is_null() && (*info).infoValid != 0 {
+        if info.infoValid != 0 {
             match column {
                 0 => {
-                    let flag = |pw: powerup_t| (*info).powerups & (1 << pw) != 0;
-                    let icon = |pw: powerup_t| {
-                        let item = BG_FindItemForPowerup(pw);
-                        cx.cg_items[item.offset_from(bg_itemlist.as_ptr()) as usize].icon
+                    let flag = |pw: powerup_t| info.powerups & (1 << pw) != 0;
+                    let icon = |pw: powerup_t| match BG_FindItemForPowerup(pw) {
+                        Some(item) => cx.cg_items[item].icon,
+                        None => 0,
                     };
                     if flag(PW_NEUTRALFLAG) {
                         *handle = icon(PW_NEUTRALFLAG);
@@ -1620,64 +1642,64 @@ mod mp {
                     } else if flag(PW_BLUEFLAG) {
                         *handle = icon(PW_BLUEFLAG);
                     } else {
-                        if (*info).botSkill > 0 && (*info).botSkill <= 5 {
-                            *handle = cx.cgs.media.botSkillShaders[((*info).botSkill - 1) as usize];
-                        } else if (*info).handicap < 100 {
-                            return va!(c!("%i"), (*info).handicap);
+                        if info.botSkill > 0 && info.botSkill <= 5 {
+                            *handle = cx.cgs.media.botSkillShaders[(info.botSkill - 1) as usize];
+                        } else if info.handicap < 100 {
+                            return va!(c"%i", info.handicap);
                         }
                     }
                 }
                 1 => {
                     if team == -1 {
-                        return c!("");
+                        return CString::default();
                     } else {
-                        *handle = CG_StatusHandle(cx, (*info).teamTask);
+                        *handle = CG_StatusHandle(cx, info.teamTask);
                     }
                 }
                 2 => {
                     // the shift wraps as x86's (see the module comment)
-                    if cx.cg.snap().ps.stats[STAT_CLIENTS_READY as usize] & 1i32.wrapping_shl((*sp).client as u32) != 0
-                    {
-                        return c!("Ready");
+                    if cx.cg.snap().ps.stats[STAT_CLIENTS_READY as usize] & 1i32.wrapping_shl(sp.client as u32) != 0 {
+                        return CString::from(c"Ready");
                     }
                     if team == -1 {
                         if cx.cgs.gametype == GT_TOURNAMENT {
-                            return va!(c!("%i/%i"), (*info).wins, (*info).losses);
-                        } else if (*info).infoValid != 0 && (*info).team == TEAM_SPECTATOR {
-                            return c!("Spectator");
+                            return va!(c"%i/%i", info.wins, info.losses);
+                        } else if info.infoValid != 0 && info.team == TEAM_SPECTATOR {
+                            return CString::from(c"Spectator");
                         } else {
-                            return c!("");
+                            return CString::default();
                         }
                     } else {
-                        if (*info).teamLeader != 0 {
-                            return c!("Leader");
+                        if info.teamLeader != 0 {
+                            return CString::from(c"Leader");
                         }
                     }
                 }
-                3 => return (*info).name.as_ptr(),
-                4 => return va!(c!("%i"), (*info).score),
-                5 => return va!(c!("%4i"), (*sp).time),
+                3 => return cstr(&info.name).to_owned(),
+                4 => return va!(c"%i", info.score),
+                5 => return va!(c"%4i", sp.time),
                 6 => {
-                    if (*sp).ping == -1 {
-                        return c!("connecting");
+                    if sp.ping == -1 {
+                        return CString::from(c"connecting");
                     }
-                    return va!(c!("%4i"), (*sp).ping);
+                    return va!(c"%4i", sp.ping);
                 }
                 _ => {}
             }
         }
 
-        c!("")
+        CString::default()
     }
 
-    /// CG_FeederItemText as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+    /// CG_FeederItemText as ui_shared's display context calls it: the state from [`enter_reentrant`]
     unsafe fn CG_FeederItemText_cb(
         feederID: f32,
         index: c_int,
         column: c_int,
         handle: *mut qhandle_t,
     ) -> *const c_char {
-        CG_FeederItemText(Cx::entry(), feederID, index, column, handle)
+        // SAFETY: a display-context callback (see enter_reentrant); `handle` is valid
+        keep(CG_FeederItemText(enter_reentrant(), feederID, index, column, &mut *handle))
     }
 
     unsafe fn CG_FeederItemImage(_feederID: f32, _index: c_int) -> qhandle_t {
@@ -1701,24 +1723,25 @@ mod mp {
         }
     }
 
-    /// CG_FeederSelection as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+    /// CG_FeederSelection as ui_shared's display context calls it: the state from [`enter_reentrant`]
     unsafe fn CG_FeederSelection_cb(feederID: f32, index: c_int) {
-        CG_FeederSelection(Cx::entry(), feederID, index)
+        // SAFETY: a display-context callback (see enter_reentrant)
+        CG_FeederSelection(enter_reentrant(), feederID, index)
     }
 
     unsafe fn CG_Cvar_Get(cvar: *const c_char) -> f32 {
         let mut buff = [0 as c_char; 128];
-        trap_Cvar_VariableStringBuffer(cstr(cvar), &mut buff);
-        atof(buff.as_ptr()) as f32
+        trap_Cvar_VariableStringBuffer(cp(cvar), &mut buff);
+        atof(cstr(&buff)) as f32
     }
 
-    pub unsafe fn CG_Text_PaintWithCursor(
+    pub fn CG_Text_PaintWithCursor(
         cx: Cx,
         x: f32,
         y: f32,
         scale: f32,
-        color: *mut vec_t,
-        text: *const c_char,
+        color: &vec4_t,
+        text: &CStr,
         _cursorPos: c_int,
         _cursor: c_char,
         limit: c_int,
@@ -1727,7 +1750,7 @@ mod mp {
         CG_Text_Paint(cx, x, y, scale, color, text, 0.0, limit, style);
     }
 
-    /// CG_Text_PaintWithCursor as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+    /// CG_Text_PaintWithCursor as ui_shared's display context calls it: the state from [`enter_reentrant`]
     pub unsafe fn CG_Text_PaintWithCursor_cb(
         x: f32,
         y: f32,
@@ -1739,27 +1762,55 @@ mod mp {
         limit: c_int,
         style: c_int,
     ) {
-        CG_Text_PaintWithCursor(Cx::entry(), x, y, scale, color, text, cursorPos, cursor, limit, style)
+        // SAFETY: a display-context callback (see enter_reentrant); `color` points at a vec4_t, `text` is a C string
+        CG_Text_PaintWithCursor(
+            enter_reentrant(),
+            x,
+            y,
+            scale,
+            &*(color as *const vec4_t),
+            cp(text),
+            cursorPos,
+            cursor,
+            limit,
+            style,
+        )
     }
 
-    unsafe fn CG_OwnerDrawWidth(cx: Cx, ownerDraw: c_int, scale: f32) -> c_int {
+    fn CG_OwnerDrawWidth(cx: Cx, ownerDraw: c_int, scale: f32) -> c_int {
         match ownerDraw {
-            CG_GAME_TYPE => CG_Text_Width(cx, CG_GameTypeString(cx), scale, 0),
-            CG_GAME_STATUS => CG_Text_Width(cx, CG_GetGameStatusText(cx), scale, 0),
-            CG_KILLER => CG_Text_Width(cx, CG_GetKillerText(cx), scale, 0),
-            CG_RED_NAME => CG_Text_Width(cx, cx.cv.cg_redTeamName.string.as_ptr(), scale, 0),
-            CG_BLUE_NAME => CG_Text_Width(cx, cx.cv.cg_blueTeamName.string.as_ptr(), scale, 0),
+            CG_GAME_TYPE => {
+                let text = CG_GameTypeString(cx);
+                CG_Text_Width(cx, text, scale, 0)
+            }
+            CG_GAME_STATUS => {
+                let text = CG_GetGameStatusText(cx);
+                CG_Text_Width(cx, &text, scale, 0)
+            }
+            CG_KILLER => {
+                let text = CG_GetKillerText(cx);
+                CG_Text_Width(cx, &text, scale, 0)
+            }
+            CG_RED_NAME => {
+                let text = cstr(&cx.cv.cg_redTeamName.string).to_owned();
+                CG_Text_Width(cx, &text, scale, 0)
+            }
+            CG_BLUE_NAME => {
+                let text = cstr(&cx.cv.cg_blueTeamName.string).to_owned();
+                CG_Text_Width(cx, &text, scale, 0)
+            }
             _ => 0,
         }
     }
 
-    /// CG_OwnerDrawWidth as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+    /// CG_OwnerDrawWidth as ui_shared's display context calls it: the state from [`enter_reentrant`]
     unsafe fn CG_OwnerDrawWidth_cb(ownerDraw: c_int, scale: f32) -> c_int {
-        CG_OwnerDrawWidth(Cx::entry(), ownerDraw, scale)
+        // SAFETY: a display-context callback (see enter_reentrant)
+        CG_OwnerDrawWidth(enter_reentrant(), ownerDraw, scale)
     }
 
     unsafe fn CG_PlayCinematic(name: *const c_char, x: f32, y: f32, w: f32, h: f32) -> c_int {
-        trap_CIN_PlayCinematic(cstr(name), c_ftoi(x), c_ftoi(y), c_ftoi(w), c_ftoi(h), CIN_loop as c_int)
+        trap_CIN_PlayCinematic(cp(name), c_ftoi(x), c_ftoi(y), c_ftoi(w), c_ftoi(h), CIN_loop as c_int)
     }
 
     unsafe fn CG_StopCinematic(handle: c_int) {
@@ -1776,7 +1827,7 @@ mod mp {
     }
 
     /// CG_LoadHudMenu
-    pub unsafe fn CG_LoadHudMenu(mut cx: Cx) {
+    pub fn CG_LoadHudMenu(mut cx: Cx) {
         let mut buff = [0 as c_char; 1024];
 
         cx.cgDC.registerShaderNoMip = Some(dc::trap_R_RegisterShaderNoMip);
@@ -1817,8 +1868,8 @@ mod mp {
         //cgDC.getBindingBuf = &trap_Key_GetBindingBuf;
         //cgDC.keynumToStringBuf = &trap_Key_KeynumToStringBuf;
         //cgDC.executeText = &trap_Cmd_ExecuteText;
-        cx.cgDC.Error = Some(Com_Error);
-        cx.cgDC.Print = Some(Com_Printf);
+        cx.cgDC.Error = Some(dc_Com_Error);
+        cx.cgDC.Print = Some(dc_Com_Printf);
         cx.cgDC.ownerDrawWidth = Some(CG_OwnerDrawWidth_cb);
         //cgDC.Pause = &CG_Pause;
         cx.cgDC.registerSound = Some(dc::trap_S_RegisterSound);
@@ -1829,64 +1880,70 @@ mod mp {
         cx.cgDC.drawCinematic = Some(CG_DrawCinematic);
         cx.cgDC.runCinematicFrame = Some(CG_RunCinematicFrame);
 
-        Init_Display(addr_of_mut!(cx.cgDC));
+        // SAFETY: ui_shared's state is the C's globals, and only the module's entry points touch it;
+        // the display context is in the state, which lives as long as the module
+        unsafe {
+            Init_Display(addr_of_mut!(cx.cgDC));
 
-        Menu_Reset();
-
-        trap_Cvar_VariableStringBuffer(c"cg_hudFiles", &mut buff);
-        let mut hudSet = buff.as_ptr();
-        if *hudSet == 0 {
-            hudSet = c!("ui/hud.txt");
+            Menu_Reset();
         }
 
-        CG_LoadMenus(cx, hudSet);
+        trap_Cvar_VariableStringBuffer(c"cg_hudFiles", &mut buff);
+        let mut hudSet = cstr(&buff);
+        if hudSet.to_bytes().is_empty() {
+            hudSet = c"ui/hud.txt";
+        }
+
+        // SAFETY: as above
+        unsafe { CG_LoadMenus(cx, hudSet) }
     }
 
     /// CG_AssetCache
-    pub unsafe fn CG_AssetCache(mut cx: Cx) {
+    pub fn CG_AssetCache(mut cx: Cx) {
         //if (Assets.textFont == NULL) {
         //  trap_R_RegisterFont("fonts/arial.ttf", 72, &Assets.textFont);
         //}
         //Assets.background = trap_R_RegisterShaderNoMip( ASSET_BACKGROUND );
         //Com_Printf("Menu Size: %i bytes\n", sizeof(Menus));
-        cx.cgDC.Assets.gradientBar = trap_R_RegisterShaderNoMip(cstr(ASSET_GRADIENTBAR.as_ptr() as *const c_char));
-        cx.cgDC.Assets.fxBasePic = trap_R_RegisterShaderNoMip(cstr(ART_FX_BASE.as_ptr() as *const c_char));
-        cx.cgDC.Assets.fxPic[0] = trap_R_RegisterShaderNoMip(cstr(ART_FX_RED.as_ptr() as *const c_char));
-        cx.cgDC.Assets.fxPic[1] = trap_R_RegisterShaderNoMip(cstr(ART_FX_YELLOW.as_ptr() as *const c_char));
-        cx.cgDC.Assets.fxPic[2] = trap_R_RegisterShaderNoMip(cstr(ART_FX_GREEN.as_ptr() as *const c_char));
-        cx.cgDC.Assets.fxPic[3] = trap_R_RegisterShaderNoMip(cstr(ART_FX_TEAL.as_ptr() as *const c_char));
-        cx.cgDC.Assets.fxPic[4] = trap_R_RegisterShaderNoMip(cstr(ART_FX_BLUE.as_ptr() as *const c_char));
-        cx.cgDC.Assets.fxPic[5] = trap_R_RegisterShaderNoMip(cstr(ART_FX_CYAN.as_ptr() as *const c_char));
-        cx.cgDC.Assets.fxPic[6] = trap_R_RegisterShaderNoMip(cstr(ART_FX_WHITE.as_ptr() as *const c_char));
-        cx.cgDC.Assets.scrollBar = trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLLBAR.as_ptr() as *const c_char));
+        cx.cgDC.Assets.gradientBar = trap_R_RegisterShaderNoMip(asset(ASSET_GRADIENTBAR));
+        cx.cgDC.Assets.fxBasePic = trap_R_RegisterShaderNoMip(asset(ART_FX_BASE));
+        cx.cgDC.Assets.fxPic[0] = trap_R_RegisterShaderNoMip(asset(ART_FX_RED));
+        cx.cgDC.Assets.fxPic[1] = trap_R_RegisterShaderNoMip(asset(ART_FX_YELLOW));
+        cx.cgDC.Assets.fxPic[2] = trap_R_RegisterShaderNoMip(asset(ART_FX_GREEN));
+        cx.cgDC.Assets.fxPic[3] = trap_R_RegisterShaderNoMip(asset(ART_FX_TEAL));
+        cx.cgDC.Assets.fxPic[4] = trap_R_RegisterShaderNoMip(asset(ART_FX_BLUE));
+        cx.cgDC.Assets.fxPic[5] = trap_R_RegisterShaderNoMip(asset(ART_FX_CYAN));
+        cx.cgDC.Assets.fxPic[6] = trap_R_RegisterShaderNoMip(asset(ART_FX_WHITE));
+        cx.cgDC.Assets.scrollBar = trap_R_RegisterShaderNoMip(asset(ASSET_SCROLLBAR));
         cx.cgDC.Assets.scrollBarArrowDown =
-            trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLLBAR_ARROWDOWN.as_ptr() as *const c_char));
+            trap_R_RegisterShaderNoMip(asset(ASSET_SCROLLBAR_ARROWDOWN));
         cx.cgDC.Assets.scrollBarArrowUp =
-            trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLLBAR_ARROWUP.as_ptr() as *const c_char));
+            trap_R_RegisterShaderNoMip(asset(ASSET_SCROLLBAR_ARROWUP));
         cx.cgDC.Assets.scrollBarArrowLeft =
-            trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLLBAR_ARROWLEFT.as_ptr() as *const c_char));
+            trap_R_RegisterShaderNoMip(asset(ASSET_SCROLLBAR_ARROWLEFT));
         cx.cgDC.Assets.scrollBarArrowRight =
-            trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLLBAR_ARROWRIGHT.as_ptr() as *const c_char));
-        cx.cgDC.Assets.scrollBarThumb = trap_R_RegisterShaderNoMip(cstr(ASSET_SCROLL_THUMB.as_ptr() as *const c_char));
-        cx.cgDC.Assets.sliderBar = trap_R_RegisterShaderNoMip(cstr(ASSET_SLIDER_BAR.as_ptr() as *const c_char));
-        cx.cgDC.Assets.sliderThumb = trap_R_RegisterShaderNoMip(cstr(ASSET_SLIDER_THUMB.as_ptr() as *const c_char));
+            trap_R_RegisterShaderNoMip(asset(ASSET_SCROLLBAR_ARROWRIGHT));
+        cx.cgDC.Assets.scrollBarThumb = trap_R_RegisterShaderNoMip(asset(ASSET_SCROLL_THUMB));
+        cx.cgDC.Assets.sliderBar = trap_R_RegisterShaderNoMip(asset(ASSET_SLIDER_BAR));
+        cx.cgDC.Assets.sliderThumb = trap_R_RegisterShaderNoMip(asset(ASSET_SLIDER_THUMB));
     }
 }
 
 /// CG_Init: called after every level change or subsystem restart. Will
 /// perform callbacks to make the loading info screen update.
-pub unsafe fn CG_Init(mut cx: Cx, serverMessageNum: c_int, serverCommandSequence: c_int, clientNum: c_int) {
+pub fn CG_Init(mut cx: Cx, serverMessageNum: c_int, serverCommandSequence: c_int, clientNum: c_int) {
     // not in id's C: the QVM's rand() seed is 0 whenever the engine loads
     // it; a native module may stay loaded, so start the sequence again
     // (bg_lib.rs)
     srand(0);
 
     // clear everything
-    std::ptr::write_bytes(addr_of_mut!(cx.cgs), 0, 1);
-    std::ptr::write_bytes(addr_of_mut!(cx.cg), 0, 1);
-    std::ptr::write_bytes(addr_of_mut!(cx.cg_entities), 0, 1);
-    std::ptr::write_bytes(addr_of_mut!(cx.cg_weapons), 0, 1);
-    std::ptr::write_bytes(addr_of_mut!(cx.cg_items), 0, 1);
+    cx.cgs = q3zero::zeroed();
+    cx.cg = q3zero::zeroed();
+    for ent in cx.cg_entities.iter_mut() {
+        *ent = q3zero::zeroed();
+    }
+    clear_items_and_weapons(cx);
 
     cx.cg.clientNum = clientNum;
 
@@ -1921,34 +1978,35 @@ pub unsafe fn CG_Init(mut cx: Cx, serverMessageNum: c_int, serverCommandSequence
 
     // check version
     let s = CG_ConfigString(cx, CS_GAME_VERSION as c_int);
-    if strcmp(s, GAME_VERSION.as_ptr() as *const c_char) != 0 {
-        cg_error!(c!("Client/Server game mismatch: %s/%s"), GAME_VERSION.as_ptr() as *const c_char, s);
+    let gameVersion = CStr::from_bytes_with_nul(GAME_VERSION).unwrap_or(c"");
+    if s.as_c_str() != gameVersion {
+        cg_error!(c"Client/Server game mismatch: %s/%s", gameVersion, &s);
     }
 
     let s = CG_ConfigString(cx, CS_LEVEL_START_TIME as c_int);
-    cx.cgs.levelStartTime = atoi(s);
+    cx.cgs.levelStartTime = atoi(&s);
 
     CG_ParseServerinfo(cx);
 
     // load the new map
-    CG_LoadingString(cx, c!("collision map"));
+    CG_LoadingString(cx, c"collision map");
 
-    trap_CM_LoadMap(cstr(cx.cgs.mapname.as_ptr()));
+    trap_CM_LoadMap(&cstr(&cx.cgs.mapname).to_owned());
 
     #[cfg(missionpack)]
-    String_Init();
+    mp::String_Init_();
 
     cx.cg.loading = qtrue; // force players to load instead of defer
 
-    CG_LoadingString(cx, c!("sounds"));
+    CG_LoadingString(cx, c"sounds");
 
     CG_RegisterSounds(cx);
 
-    CG_LoadingString(cx, c!("graphics"));
+    CG_LoadingString(cx, c"graphics");
 
     CG_RegisterGraphics(cx);
 
-    CG_LoadingString(cx, c!("clients"));
+    CG_LoadingString(cx, c"clients");
 
     CG_RegisterClients(cx); // if low on memory, some clients will be deferred
 
@@ -1972,7 +2030,7 @@ pub unsafe fn CG_Init(mut cx: Cx, serverMessageNum: c_int, serverCommandSequence
 
     CG_StartMusic(cx);
 
-    CG_LoadingString(cx, c!(""));
+    CG_LoadingString(cx, c"");
 
     #[cfg(missionpack)]
     CG_InitTeamChat(cx);
@@ -1983,7 +2041,7 @@ pub unsafe fn CG_Init(mut cx: Cx, serverMessageNum: c_int, serverCommandSequence
 }
 
 /// CG_Shutdown: called before every level change or subsystem restart
-pub unsafe fn CG_Shutdown() {
+pub fn CG_Shutdown() {
     // some mods may need to do cleanup work here,
     // like closing files or archiving session data
 }
@@ -1993,10 +2051,10 @@ pub unsafe fn CG_Shutdown() {
 //       1 - team menu
 //       2 - hud editor
 #[cfg(not(missionpack))]
-pub unsafe fn CG_EventHandling(_cx: Cx, _type_: c_int) {}
+pub fn CG_EventHandling(_cx: Cx, _type_: c_int) {}
 
 #[cfg(not(missionpack))]
-pub unsafe fn CG_KeyEvent(_cx: Cx, _key: c_int, _down: qboolean) {}
+pub fn CG_KeyEvent(_cx: Cx, _key: c_int, _down: qboolean) {}
 
 #[cfg(not(missionpack))]
-pub unsafe fn CG_MouseEvent(_cx: Cx, _x: c_int, _y: c_int) {}
+pub fn CG_MouseEvent(_cx: Cx, _x: c_int, _y: c_int) {}

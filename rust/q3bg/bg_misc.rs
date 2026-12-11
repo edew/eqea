@@ -26,11 +26,11 @@ use super::*;
 use std::ffi::CStr;
 
 /// NULL in the item table
-const N: *mut c_char = null_mut();
+const N: Option<&'static CStr> = None;
 
 /// A string literal in the item table
-const fn S(s: &'static CStr) -> *mut c_char {
-    s.as_ptr() as *mut c_char
+const fn S(s: &'static CStr) -> Option<&'static CStr> {
+    Some(s)
 }
 
 /// `{NULL}`: the end of list marker
@@ -68,29 +68,8 @@ const BG_ITEMLIST_LEN: usize = 37;
 #[cfg(missionpack)]
 const BG_ITEMLIST_LEN: usize = 53;
 
-/// The item list: read-only, so a plain `static`. gitem_t's strings are
-/// `char *` to literals, which no module writes either.
-#[repr(transparent)]
-pub struct ItemList(pub [gitem_t; BG_ITEMLIST_LEN]);
-
-// SAFETY: nothing writes the list or the strings it points at.
-unsafe impl Sync for ItemList {}
-
-impl ItemList {
-    /// `bg_itemlist`: its first item
-    pub const fn as_ptr(&self) -> *const gitem_t {
-        self.0.as_ptr()
-    }
-}
-
-impl core::ops::Deref for ItemList {
-    type Target = [gitem_t; BG_ITEMLIST_LEN];
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-pub static bg_itemlist: ItemList = ItemList([
+/// The item list: read-only, so a plain `static`.
+pub static bg_itemlist: [gitem_t; BG_ITEMLIST_LEN] = [
     gitem_t {
         classname: N,
         pickup_sound: N,
@@ -795,15 +774,13 @@ pub static bg_itemlist: ItemList = ItemList([
     },
     // end of list marker
     EMPTY,
-]);
+];
 
 pub static bg_numItems: c_int = BG_ITEMLIST_LEN as c_int - 1;
 
-/// `bg_itemlist[index].giTag` for an index the C reads unchecked (a stat):
-/// outside the array, where the C reads past it, a Com_Error.
-pub unsafe fn bg_itemlist_giTag(index: c_int) -> c_int {
+pub fn bg_itemlist_giTag(index: c_int) -> c_int {
     if index < 0 || index as usize >= BG_ITEMLIST_LEN {
-        com_error!(ERR_DROP as c_int, c"bg_itemlist index %i out of range".as_ptr(), index);
+        com_error!(ERR_DROP as c_int, c"bg_itemlist index %i out of range", index);
     }
     bg_itemlist[index as usize].giTag
 }
@@ -813,20 +790,18 @@ pub unsafe fn bg_itemlist_giTag(index: c_int) -> c_int {
 BG_FindItemForPowerup
 ==============
 */
-pub unsafe fn BG_FindItemForPowerup(pw: powerup_t) -> *const gitem_t {
+pub fn BG_FindItemForPowerup(pw: powerup_t) -> Option<usize> {
     let mut i: c_int = 0;
 
     while i < bg_numItems {
-        let it = addr_of!(bg_itemlist[i as usize]);
-        if ((*it).giType == IT_POWERUP || (*it).giType == IT_TEAM || (*it).giType == IT_PERSISTANT_POWERUP)
-            && (*it).giTag == pw
-        {
-            return it;
+        let it = &bg_itemlist[i as usize];
+        if (it.giType == IT_POWERUP || it.giType == IT_TEAM || it.giType == IT_PERSISTANT_POWERUP) && it.giTag == pw {
+            return Some(i as usize);
         }
         i += 1;
     }
 
-    null_mut()
+    None
 }
 
 /*
@@ -835,18 +810,18 @@ BG_FindItemForHoldable
 ==============
 */
 #[cfg_attr(any(module = "q3game", module = "q3game_mp"), allow(dead_code))] // the cgame uses it (cg_event.c)
-pub unsafe fn BG_FindItemForHoldable(pw: holdable_t) -> *const gitem_t {
+pub fn BG_FindItemForHoldable(pw: holdable_t) -> usize {
     let mut i: c_int = 0;
 
     while i < bg_numItems {
-        let it = addr_of!(bg_itemlist[i as usize]);
-        if (*it).giType == IT_HOLDABLE && (*it).giTag == pw {
-            return it;
+        let it = &bg_itemlist[i as usize];
+        if it.giType == IT_HOLDABLE && it.giTag == pw {
+            return i as usize;
         }
         i += 1;
     }
 
-    com_error!(ERR_DROP as c_int, c"HoldableItem not found".as_ptr());
+    com_error!(ERR_DROP as c_int, c"HoldableItem not found");
 }
 
 /*
@@ -855,17 +830,17 @@ BG_FindItemForWeapon
 
 ===============
 */
-pub unsafe fn BG_FindItemForWeapon(weapon: weapon_t) -> *const gitem_t {
-    let mut it: *const gitem_t = bg_itemlist.as_ptr().add(1);
+pub fn BG_FindItemForWeapon(weapon: weapon_t) -> usize {
+    let mut it: usize = 1;
 
-    while !(*it).classname.is_null() {
-        if (*it).giType == IT_WEAPON && (*it).giTag == weapon {
+    while bg_itemlist[it].classname.is_some() {
+        if bg_itemlist[it].giType == IT_WEAPON && bg_itemlist[it].giTag == weapon {
             return it;
         }
-        it = it.add(1);
+        it += 1;
     }
 
-    com_error!(ERR_DROP as c_int, c"Couldn't find item for weapon %i".as_ptr(), weapon);
+    com_error!(ERR_DROP as c_int, c"Couldn't find item for weapon %i", weapon);
 }
 
 /*
@@ -874,17 +849,19 @@ BG_FindItem
 
 ===============
 */
-pub unsafe fn BG_FindItem(pickupName: *const c_char) -> *const gitem_t {
-    let mut it: *const gitem_t = bg_itemlist.as_ptr().add(1);
+pub fn BG_FindItem(pickupName: &CStr) -> Option<usize> {
+    let mut it: usize = 1;
 
-    while !(*it).classname.is_null() {
-        if Q_stricmp((*it).pickup_name, pickupName) == 0 {
-            return it;
+    while bg_itemlist[it].classname.is_some() {
+        if let Some(name) = bg_itemlist[it].pickup_name {
+            if Q_stricmp(name, pickupName) == 0 {
+                return Some(it);
+            }
         }
-        it = it.add(1);
+        it += 1;
     }
 
-    null_mut()
+    None
 }
 
 /*
@@ -895,23 +872,23 @@ Items can be picked up without actually touching their physical bounds to make
 grabbing them easier
 ============
 */
-pub unsafe fn BG_PlayerTouchesItem(ps: *mut playerState_t, item: *mut entityState_t, atTime: c_int) -> qboolean {
+pub fn BG_PlayerTouchesItem(ps: &playerState_t, item: &entityState_t, atTime: c_int) -> bool {
     let mut origin: vec3_t = [0.0; 3];
 
-    BG_EvaluateTrajectory(addr_of!((*item).pos), atTime, origin.as_mut_ptr());
+    BG_EvaluateTrajectory(&item.pos, atTime, &mut origin);
 
     // we are ignoring ducked differences here
-    if (*ps).origin[0] - origin[0] > 44.0
-        || (*ps).origin[0] - origin[0] < -50.0
-        || (*ps).origin[1] - origin[1] > 36.0
-        || (*ps).origin[1] - origin[1] < -36.0
-        || (*ps).origin[2] - origin[2] > 36.0
-        || (*ps).origin[2] - origin[2] < -36.0
+    if ps.origin[0] - origin[0] > 44.0
+        || ps.origin[0] - origin[0] < -50.0
+        || ps.origin[1] - origin[1] > 36.0
+        || ps.origin[1] - origin[1] < -36.0
+        || ps.origin[2] - origin[2] > 36.0
+        || ps.origin[2] - origin[2] < -36.0
     {
-        return qfalse;
+        return false;
     }
 
-    qtrue
+    true
 }
 
 /*
@@ -923,102 +900,102 @@ This needs to be the same for client side prediction and server use.
 ================
 */
 #[allow(unused_assignments)] // the C sets upperBound for health and never reads it
-pub unsafe fn BG_CanItemBeGrabbed(gametype_: c_int, ent: *const entityState_t, ps: *const playerState_t) -> qboolean {
-    let item: *const gitem_t;
+pub fn BG_CanItemBeGrabbed(gametype_: c_int, ent: &entityState_t, ps: &playerState_t) -> bool {
+    let item: &gitem_t;
     #[cfg(missionpack)]
     let upperBound: c_int;
 
-    if (*ent).modelindex < 1 || (*ent).modelindex >= bg_numItems {
-        com_error!(ERR_DROP as c_int, c"BG_CanItemBeGrabbed: index out of range".as_ptr());
+    if ent.modelindex < 1 || ent.modelindex >= bg_numItems {
+        com_error!(ERR_DROP as c_int, c"BG_CanItemBeGrabbed: index out of range");
     }
 
-    item = addr_of!(bg_itemlist[(*ent).modelindex as usize]);
+    item = &bg_itemlist[ent.modelindex as usize];
 
-    match (*item).giType {
+    match item.giType {
         IT_WEAPON => {
-            return qtrue; // weapons are always picked up
+            return true; // weapons are always picked up
         }
 
         IT_AMMO => {
-            if (*ps).ammo[(*item).giTag as usize] >= 200 {
-                return qfalse; // can't hold any more
+            if ps.ammo[item.giTag as usize] >= 200 {
+                return false; // can't hold any more
             }
-            return qtrue;
+            return true;
         }
 
         IT_ARMOR => {
             #[cfg(missionpack)]
             {
-                if bg_itemlist_giTag((*ps).stats[STAT_PERSISTANT_POWERUP as usize]) == PW_SCOUT {
-                    return qfalse;
+                if bg_itemlist_giTag(ps.stats[STAT_PERSISTANT_POWERUP as usize]) == PW_SCOUT {
+                    return false;
                 }
 
                 // we also clamp armor to the maxhealth for handicapping
-                if bg_itemlist_giTag((*ps).stats[STAT_PERSISTANT_POWERUP as usize]) == PW_GUARD {
-                    upperBound = (*ps).stats[STAT_MAX_HEALTH as usize];
+                if bg_itemlist_giTag(ps.stats[STAT_PERSISTANT_POWERUP as usize]) == PW_GUARD {
+                    upperBound = ps.stats[STAT_MAX_HEALTH as usize];
                 } else {
-                    upperBound = (*ps).stats[STAT_MAX_HEALTH as usize].wrapping_mul(2);
+                    upperBound = ps.stats[STAT_MAX_HEALTH as usize].wrapping_mul(2);
                 }
 
-                if (*ps).stats[STAT_ARMOR as usize] >= upperBound {
-                    return qfalse;
+                if ps.stats[STAT_ARMOR as usize] >= upperBound {
+                    return false;
                 }
             }
             #[cfg(not(missionpack))]
             {
-                if (*ps).stats[STAT_ARMOR as usize] >= (*ps).stats[STAT_MAX_HEALTH as usize].wrapping_mul(2) {
-                    return qfalse;
+                if ps.stats[STAT_ARMOR as usize] >= ps.stats[STAT_MAX_HEALTH as usize].wrapping_mul(2) {
+                    return false;
                 }
             }
-            return qtrue;
+            return true;
         }
 
         IT_HEALTH => {
             // small and mega healths will go over the max, otherwise
             // don't pick up if already at max
             #[cfg(missionpack)]
-            if bg_itemlist_giTag((*ps).stats[STAT_PERSISTANT_POWERUP as usize]) == PW_GUARD {
-                upperBound = (*ps).stats[STAT_MAX_HEALTH as usize];
-            } else if (*item).quantity == 5 || (*item).quantity == 100 {
-                if (*ps).stats[STAT_HEALTH as usize] >= (*ps).stats[STAT_MAX_HEALTH as usize].wrapping_mul(2) {
-                    return qfalse;
+            if bg_itemlist_giTag(ps.stats[STAT_PERSISTANT_POWERUP as usize]) == PW_GUARD {
+                upperBound = ps.stats[STAT_MAX_HEALTH as usize];
+            } else if item.quantity == 5 || item.quantity == 100 {
+                if ps.stats[STAT_HEALTH as usize] >= ps.stats[STAT_MAX_HEALTH as usize].wrapping_mul(2) {
+                    return false;
                 }
-                return qtrue;
+                return true;
             }
             #[cfg(not(missionpack))]
-            if (*item).quantity == 5 || (*item).quantity == 100 {
-                if (*ps).stats[STAT_HEALTH as usize] >= (*ps).stats[STAT_MAX_HEALTH as usize].wrapping_mul(2) {
-                    return qfalse;
+            if item.quantity == 5 || item.quantity == 100 {
+                if ps.stats[STAT_HEALTH as usize] >= ps.stats[STAT_MAX_HEALTH as usize].wrapping_mul(2) {
+                    return false;
                 }
-                return qtrue;
+                return true;
             }
 
-            if (*ps).stats[STAT_HEALTH as usize] >= (*ps).stats[STAT_MAX_HEALTH as usize] {
-                return qfalse;
+            if ps.stats[STAT_HEALTH as usize] >= ps.stats[STAT_MAX_HEALTH as usize] {
+                return false;
             }
-            return qtrue;
+            return true;
         }
 
         IT_POWERUP => {
-            return qtrue; // powerups are always picked up
+            return true; // powerups are always picked up
         }
 
         #[cfg(missionpack)]
         IT_PERSISTANT_POWERUP => {
             // can only hold one item at a time
-            if (*ps).stats[STAT_PERSISTANT_POWERUP as usize] != 0 {
-                return qfalse;
+            if ps.stats[STAT_PERSISTANT_POWERUP as usize] != 0 {
+                return false;
             }
 
             // check team only
-            if ((*ent).generic1 & 2) != 0 && (*ps).persistant[PERS_TEAM as usize] != TEAM_RED {
-                return qfalse;
+            if (ent.generic1 & 2) != 0 && ps.persistant[PERS_TEAM as usize] != TEAM_RED {
+                return false;
             }
-            if ((*ent).generic1 & 4) != 0 && (*ps).persistant[PERS_TEAM as usize] != TEAM_BLUE {
-                return qfalse;
+            if (ent.generic1 & 4) != 0 && ps.persistant[PERS_TEAM as usize] != TEAM_BLUE {
+                return false;
             }
 
-            return qtrue;
+            return true;
         }
 
         IT_TEAM => {
@@ -1026,16 +1003,16 @@ pub unsafe fn BG_CanItemBeGrabbed(gametype_: c_int, ent: *const entityState_t, p
             #[cfg(missionpack)]
             if gametype_ == GT_1FCTF {
                 // neutral flag can always be picked up
-                if (*item).giTag == PW_NEUTRALFLAG {
-                    return qtrue;
+                if item.giTag == PW_NEUTRALFLAG {
+                    return true;
                 }
-                if (*ps).persistant[PERS_TEAM as usize] == TEAM_RED {
-                    if (*item).giTag == PW_BLUEFLAG && (*ps).powerups[PW_NEUTRALFLAG as usize] != 0 {
-                        return qtrue;
+                if ps.persistant[PERS_TEAM as usize] == TEAM_RED {
+                    if item.giTag == PW_BLUEFLAG && ps.powerups[PW_NEUTRALFLAG as usize] != 0 {
+                        return true;
                     }
-                } else if (*ps).persistant[PERS_TEAM as usize] == TEAM_BLUE {
-                    if (*item).giTag == PW_REDFLAG && (*ps).powerups[PW_NEUTRALFLAG as usize] != 0 {
-                        return qtrue;
+                } else if ps.persistant[PERS_TEAM as usize] == TEAM_BLUE {
+                    if item.giTag == PW_REDFLAG && ps.powerups[PW_NEUTRALFLAG as usize] != 0 {
+                        return true;
                     }
                 }
             }
@@ -1043,47 +1020,47 @@ pub unsafe fn BG_CanItemBeGrabbed(gametype_: c_int, ent: *const entityState_t, p
                 // ent->modelindex2 is non-zero on items if they are dropped
                 // we need to know this because we can pick up our dropped flag (and return it)
                 // but we can't pick up our flag at base
-                if (*ps).persistant[PERS_TEAM as usize] == TEAM_RED {
-                    if (*item).giTag == PW_BLUEFLAG
-                        || ((*item).giTag == PW_REDFLAG && (*ent).modelindex2 != 0)
-                        || ((*item).giTag == PW_REDFLAG && (*ps).powerups[PW_BLUEFLAG as usize] != 0)
+                if ps.persistant[PERS_TEAM as usize] == TEAM_RED {
+                    if item.giTag == PW_BLUEFLAG
+                        || (item.giTag == PW_REDFLAG && ent.modelindex2 != 0)
+                        || (item.giTag == PW_REDFLAG && ps.powerups[PW_BLUEFLAG as usize] != 0)
                     {
-                        return qtrue;
+                        return true;
                     }
-                } else if (*ps).persistant[PERS_TEAM as usize] == TEAM_BLUE {
-                    if (*item).giTag == PW_REDFLAG
-                        || ((*item).giTag == PW_BLUEFLAG && (*ent).modelindex2 != 0)
-                        || ((*item).giTag == PW_BLUEFLAG && (*ps).powerups[PW_REDFLAG as usize] != 0)
+                } else if ps.persistant[PERS_TEAM as usize] == TEAM_BLUE {
+                    if item.giTag == PW_REDFLAG
+                        || (item.giTag == PW_BLUEFLAG && ent.modelindex2 != 0)
+                        || (item.giTag == PW_BLUEFLAG && ps.powerups[PW_REDFLAG as usize] != 0)
                     {
-                        return qtrue;
+                        return true;
                     }
                 }
             }
 
             #[cfg(missionpack)]
             if gametype_ == GT_HARVESTER {
-                return qtrue;
+                return true;
             }
-            return qfalse;
+            return false;
         }
 
         IT_HOLDABLE => {
             // can only hold one item at a time
-            if (*ps).stats[STAT_HOLDABLE_ITEM as usize] != 0 {
-                return qfalse;
+            if ps.stats[STAT_HOLDABLE_ITEM as usize] != 0 {
+                return false;
             }
-            return qtrue;
+            return true;
         }
 
         IT_BAD => {
-            com_error!(ERR_DROP as c_int, c"BG_CanItemBeGrabbed: IT_BAD".as_ptr());
+            com_error!(ERR_DROP as c_int, c"BG_CanItemBeGrabbed: IT_BAD");
         }
         _ => {
             // (Com_Printf "unknown enum" #ifndef NDEBUG: not built)
         }
     }
 
-    qfalse
+    false
 }
 
 //======================================================================
@@ -1094,41 +1071,41 @@ BG_EvaluateTrajectory
 
 ================
 */
-pub unsafe fn BG_EvaluateTrajectory(tr: *const trajectory_t, mut atTime: c_int, result: *mut vec_t) {
+pub fn BG_EvaluateTrajectory(tr: &trajectory_t, mut atTime: c_int, result: &mut vec3_t) {
     let deltaTime: f32;
     let phase: f32;
 
-    match (*tr).trType {
+    match tr.trType {
         TR_STATIONARY | TR_INTERPOLATE => {
-            VectorCopy((*tr).trBase.as_ptr(), result);
+            VectorCopy(&tr.trBase, result);
         }
         TR_LINEAR => {
-            deltaTime = atTime.wrapping_sub((*tr).trTime) as f32 * 0.001; // milliseconds to seconds
-            VectorMA((*tr).trBase.as_ptr(), deltaTime, (*tr).trDelta.as_ptr(), result);
+            deltaTime = atTime.wrapping_sub(tr.trTime) as f32 * 0.001; // milliseconds to seconds
+            VectorMA(&tr.trBase, deltaTime, &tr.trDelta, result);
         }
         TR_SINE => {
-            deltaTime = atTime.wrapping_sub((*tr).trTime) as f32 / (*tr).trDuration as f32;
+            deltaTime = atTime.wrapping_sub(tr.trTime) as f32 / tr.trDuration as f32;
             phase = sin(deltaTime * M_PI as f32 * 2.0);
-            VectorMA((*tr).trBase.as_ptr(), phase, (*tr).trDelta.as_ptr(), result);
+            VectorMA(&tr.trBase, phase, &tr.trDelta, result);
         }
         TR_LINEAR_STOP => {
-            if atTime > (*tr).trTime.wrapping_add((*tr).trDuration) {
-                atTime = (*tr).trTime.wrapping_add((*tr).trDuration);
+            if atTime > tr.trTime.wrapping_add(tr.trDuration) {
+                atTime = tr.trTime.wrapping_add(tr.trDuration);
             }
-            let mut deltaTime = atTime.wrapping_sub((*tr).trTime) as f32 * 0.001; // milliseconds to seconds
+            let mut deltaTime = atTime.wrapping_sub(tr.trTime) as f32 * 0.001; // milliseconds to seconds
             if deltaTime < 0.0 {
                 deltaTime = 0.0;
             }
-            VectorMA((*tr).trBase.as_ptr(), deltaTime, (*tr).trDelta.as_ptr(), result);
+            VectorMA(&tr.trBase, deltaTime, &tr.trDelta, result);
         }
         TR_GRAVITY => {
-            deltaTime = atTime.wrapping_sub((*tr).trTime) as f32 * 0.001; // milliseconds to seconds
-            VectorMA((*tr).trBase.as_ptr(), deltaTime, (*tr).trDelta.as_ptr(), result);
+            deltaTime = atTime.wrapping_sub(tr.trTime) as f32 * 0.001; // milliseconds to seconds
+            VectorMA(&tr.trBase, deltaTime, &tr.trDelta, result);
             // FIXME: local gravity...
-            *result.add(2) -= 0.5 * DEFAULT_GRAVITY as f32 * deltaTime * deltaTime;
+            result[2] -= 0.5 * DEFAULT_GRAVITY as f32 * deltaTime * deltaTime;
         }
         _ => {
-            com_error!(ERR_DROP as c_int, c"BG_EvaluateTrajectory: unknown trType: %i".as_ptr(), (*tr).trTime);
+            com_error!(ERR_DROP as c_int, c"BG_EvaluateTrajectory: unknown trType: %i", tr.trTime);
         }
     }
 }
@@ -1140,37 +1117,37 @@ BG_EvaluateTrajectoryDelta
 For determining velocity at a given time
 ================
 */
-pub unsafe fn BG_EvaluateTrajectoryDelta(tr: *const trajectory_t, atTime: c_int, result: *mut vec_t) {
+pub fn BG_EvaluateTrajectoryDelta(tr: &trajectory_t, atTime: c_int, result: &mut vec3_t) {
     let deltaTime: f32;
     let mut phase: f32;
 
-    match (*tr).trType {
+    match tr.trType {
         TR_STATIONARY | TR_INTERPOLATE => {
             VectorClear(result);
         }
         TR_LINEAR => {
-            VectorCopy((*tr).trDelta.as_ptr(), result);
+            VectorCopy(&tr.trDelta, result);
         }
         TR_SINE => {
-            deltaTime = atTime.wrapping_sub((*tr).trTime) as f32 / (*tr).trDuration as f32;
+            deltaTime = atTime.wrapping_sub(tr.trTime) as f32 / tr.trDuration as f32;
             phase = cos(deltaTime * M_PI as f32 * 2.0); // derivative of sin = cos
             phase *= 0.5;
-            VectorScale((*tr).trDelta.as_ptr(), phase, result);
+            VectorScale(&tr.trDelta, phase, result);
         }
         TR_LINEAR_STOP => {
-            if atTime > (*tr).trTime.wrapping_add((*tr).trDuration) {
+            if atTime > tr.trTime.wrapping_add(tr.trDuration) {
                 VectorClear(result);
                 return;
             }
-            VectorCopy((*tr).trDelta.as_ptr(), result);
+            VectorCopy(&tr.trDelta, result);
         }
         TR_GRAVITY => {
-            deltaTime = atTime.wrapping_sub((*tr).trTime) as f32 * 0.001; // milliseconds to seconds
-            VectorCopy((*tr).trDelta.as_ptr(), result);
-            *result.add(2) -= DEFAULT_GRAVITY as f32 * deltaTime; // FIXME: local gravity...
+            deltaTime = atTime.wrapping_sub(tr.trTime) as f32 * 0.001; // milliseconds to seconds
+            VectorCopy(&tr.trDelta, result);
+            result[2] -= DEFAULT_GRAVITY as f32 * deltaTime; // FIXME: local gravity...
         }
         _ => {
-            com_error!(ERR_DROP as c_int, c"BG_EvaluateTrajectoryDelta: unknown trType: %i".as_ptr(), (*tr).trTime);
+            com_error!(ERR_DROP as c_int, c"BG_EvaluateTrajectoryDelta: unknown trType: %i", tr.trTime);
         }
     }
 }
@@ -1183,11 +1160,11 @@ Handles the sequence numbers
 ===============
 */
 
-pub unsafe fn BG_AddPredictableEventToPlayerstate(newEvent: c_int, eventParm: c_int, ps: *mut playerState_t) {
+pub fn BG_AddPredictableEventToPlayerstate(newEvent: c_int, eventParm: c_int, ps: &mut playerState_t) {
     // (#ifdef _DEBUG: the "showevents" printout, not built)
-    (*ps).events[((*ps).eventSequence & (MAX_PS_EVENTS - 1)) as usize] = newEvent;
-    (*ps).eventParms[((*ps).eventSequence & (MAX_PS_EVENTS - 1)) as usize] = eventParm;
-    (*ps).eventSequence = (*ps).eventSequence.wrapping_add(1);
+    ps.events[(ps.eventSequence & (MAX_PS_EVENTS - 1)) as usize] = newEvent;
+    ps.eventParms[(ps.eventSequence & (MAX_PS_EVENTS - 1)) as usize] = eventParm;
+    ps.eventSequence = ps.eventSequence.wrapping_add(1);
 }
 
 /*
@@ -1195,25 +1172,25 @@ pub unsafe fn BG_AddPredictableEventToPlayerstate(newEvent: c_int, eventParm: c_
 BG_TouchJumpPad
 ========================
 */
-pub unsafe fn BG_TouchJumpPad(ps: *mut playerState_t, jumppad: *mut entityState_t) {
+pub fn BG_TouchJumpPad(ps: &mut playerState_t, jumppad: &entityState_t) {
     let mut angles: vec3_t = [0.0; 3];
     let p: f32;
     let effectNum: c_int;
 
     // spectators don't use jump pads
-    if (*ps).pm_type != PM_NORMAL {
+    if ps.pm_type != PM_NORMAL {
         return;
     }
 
     // flying characters don't hit bounce pads
-    if (*ps).powerups[PW_FLIGHT as usize] != 0 {
+    if ps.powerups[PW_FLIGHT as usize] != 0 {
         return;
     }
 
     // if we didn't hit this same jumppad the previous frame
     // then don't play the event sound again if we are in a fat trigger
-    if (*ps).jumppad_ent != (*jumppad).number {
-        vectoangles((*jumppad).origin2.as_ptr(), angles.as_mut_ptr());
+    if ps.jumppad_ent != jumppad.number {
+        vectoangles(&jumppad.origin2, &mut angles);
         p = AngleNormalize180(angles[PITCH]).abs();
         if p < 45.0 {
             effectNum = 0;
@@ -1223,10 +1200,10 @@ pub unsafe fn BG_TouchJumpPad(ps: *mut playerState_t, jumppad: *mut entityState_
         BG_AddPredictableEventToPlayerstate(EV_JUMP_PAD, effectNum, ps);
     }
     // remember hitting this jumppad this frame
-    (*ps).jumppad_ent = (*jumppad).number;
-    (*ps).jumppad_frame = (*ps).pmove_framecount;
+    ps.jumppad_ent = jumppad.number;
+    ps.jumppad_frame = ps.pmove_framecount;
     // give the player the velocity from the jumppad
-    VectorCopy((*jumppad).origin2.as_ptr(), (*ps).velocity.as_mut_ptr());
+    VectorCopy(&jumppad.origin2, &mut ps.velocity);
 }
 
 /*
@@ -1237,74 +1214,74 @@ This is done after each set of usercmd_t on the server,
 and after local prediction on the client
 ========================
 */
-pub unsafe fn BG_PlayerStateToEntityState(ps: *mut playerState_t, s: *mut entityState_t, snap: qboolean) {
+pub fn BG_PlayerStateToEntityState(ps: &mut playerState_t, s: &mut entityState_t, snap: bool) {
     let mut i: c_int;
 
-    if (*ps).pm_type == PM_INTERMISSION || (*ps).pm_type == PM_SPECTATOR {
-        (*s).eType = ET_INVISIBLE;
-    } else if (*ps).stats[STAT_HEALTH as usize] <= GIB_HEALTH {
-        (*s).eType = ET_INVISIBLE;
+    if ps.pm_type == PM_INTERMISSION || ps.pm_type == PM_SPECTATOR {
+        s.eType = ET_INVISIBLE;
+    } else if ps.stats[STAT_HEALTH as usize] <= GIB_HEALTH {
+        s.eType = ET_INVISIBLE;
     } else {
-        (*s).eType = ET_PLAYER;
+        s.eType = ET_PLAYER;
     }
 
-    (*s).number = (*ps).clientNum;
+    s.number = ps.clientNum;
 
-    (*s).pos.trType = TR_INTERPOLATE;
-    VectorCopy((*ps).origin.as_ptr(), (*s).pos.trBase.as_mut_ptr());
-    if snap != 0 {
-        SnapVector((*s).pos.trBase.as_mut_ptr());
+    s.pos.trType = TR_INTERPOLATE;
+    VectorCopy(&ps.origin, &mut s.pos.trBase);
+    if snap {
+        SnapVector(&mut s.pos.trBase);
     }
     // set the trDelta for flag direction
-    VectorCopy((*ps).velocity.as_ptr(), (*s).pos.trDelta.as_mut_ptr());
+    VectorCopy(&ps.velocity, &mut s.pos.trDelta);
 
-    (*s).apos.trType = TR_INTERPOLATE;
-    VectorCopy((*ps).viewangles.as_ptr(), (*s).apos.trBase.as_mut_ptr());
-    if snap != 0 {
-        SnapVector((*s).apos.trBase.as_mut_ptr());
+    s.apos.trType = TR_INTERPOLATE;
+    VectorCopy(&ps.viewangles, &mut s.apos.trBase);
+    if snap {
+        SnapVector(&mut s.apos.trBase);
     }
 
-    (*s).angles2[YAW] = (*ps).movementDir as f32;
-    (*s).legsAnim = (*ps).legsAnim;
-    (*s).torsoAnim = (*ps).torsoAnim;
-    (*s).clientNum = (*ps).clientNum; // ET_PLAYER looks here instead of at number
+    s.angles2[YAW] = ps.movementDir as f32;
+    s.legsAnim = ps.legsAnim;
+    s.torsoAnim = ps.torsoAnim;
+    s.clientNum = ps.clientNum; // ET_PLAYER looks here instead of at number
                                       // so corpses can also reference the proper config
-    (*s).eFlags = (*ps).eFlags;
-    if (*ps).stats[STAT_HEALTH as usize] <= 0 {
-        (*s).eFlags |= EF_DEAD;
+    s.eFlags = ps.eFlags;
+    if ps.stats[STAT_HEALTH as usize] <= 0 {
+        s.eFlags |= EF_DEAD;
     } else {
-        (*s).eFlags &= !EF_DEAD;
+        s.eFlags &= !EF_DEAD;
     }
 
-    if (*ps).externalEvent != 0 {
-        (*s).event = (*ps).externalEvent;
-        (*s).eventParm = (*ps).externalEventParm;
-    } else if (*ps).entityEventSequence < (*ps).eventSequence {
+    if ps.externalEvent != 0 {
+        s.event = ps.externalEvent;
+        s.eventParm = ps.externalEventParm;
+    } else if ps.entityEventSequence < ps.eventSequence {
         let seq: c_int;
 
-        if (*ps).entityEventSequence < (*ps).eventSequence.wrapping_sub(MAX_PS_EVENTS) {
-            (*ps).entityEventSequence = (*ps).eventSequence.wrapping_sub(MAX_PS_EVENTS);
+        if ps.entityEventSequence < ps.eventSequence.wrapping_sub(MAX_PS_EVENTS) {
+            ps.entityEventSequence = ps.eventSequence.wrapping_sub(MAX_PS_EVENTS);
         }
-        seq = (*ps).entityEventSequence & (MAX_PS_EVENTS - 1);
-        (*s).event = (*ps).events[seq as usize] | (((*ps).entityEventSequence & 3) << 8);
-        (*s).eventParm = (*ps).eventParms[seq as usize];
-        (*ps).entityEventSequence = (*ps).entityEventSequence.wrapping_add(1);
+        seq = ps.entityEventSequence & (MAX_PS_EVENTS - 1);
+        s.event = ps.events[seq as usize] | ((ps.entityEventSequence & 3) << 8);
+        s.eventParm = ps.eventParms[seq as usize];
+        ps.entityEventSequence = ps.entityEventSequence.wrapping_add(1);
     }
 
-    (*s).weapon = (*ps).weapon;
-    (*s).groundEntityNum = (*ps).groundEntityNum;
+    s.weapon = ps.weapon;
+    s.groundEntityNum = ps.groundEntityNum;
 
-    (*s).powerups = 0;
+    s.powerups = 0;
     i = 0;
     while i < MAX_POWERUPS {
-        if (*ps).powerups[i as usize] != 0 {
-            (*s).powerups |= 1 << i;
+        if ps.powerups[i as usize] != 0 {
+            s.powerups |= 1 << i;
         }
         i += 1;
     }
 
-    (*s).loopSound = (*ps).loopSound;
-    (*s).generic1 = (*ps).generic1;
+    s.loopSound = ps.loopSound;
+    s.generic1 = ps.generic1;
 }
 
 /*
@@ -1315,81 +1292,81 @@ This is done after each set of usercmd_t on the server,
 and after local prediction on the client
 ========================
 */
-pub unsafe fn BG_PlayerStateToEntityStateExtraPolate(
-    ps: *mut playerState_t,
-    s: *mut entityState_t,
+pub fn BG_PlayerStateToEntityStateExtraPolate(
+    ps: &mut playerState_t,
+    s: &mut entityState_t,
     time: c_int,
-    snap: qboolean,
+    snap: bool,
 ) {
     let mut i: c_int;
 
-    if (*ps).pm_type == PM_INTERMISSION || (*ps).pm_type == PM_SPECTATOR {
-        (*s).eType = ET_INVISIBLE;
-    } else if (*ps).stats[STAT_HEALTH as usize] <= GIB_HEALTH {
-        (*s).eType = ET_INVISIBLE;
+    if ps.pm_type == PM_INTERMISSION || ps.pm_type == PM_SPECTATOR {
+        s.eType = ET_INVISIBLE;
+    } else if ps.stats[STAT_HEALTH as usize] <= GIB_HEALTH {
+        s.eType = ET_INVISIBLE;
     } else {
-        (*s).eType = ET_PLAYER;
+        s.eType = ET_PLAYER;
     }
 
-    (*s).number = (*ps).clientNum;
+    s.number = ps.clientNum;
 
-    (*s).pos.trType = TR_LINEAR_STOP;
-    VectorCopy((*ps).origin.as_ptr(), (*s).pos.trBase.as_mut_ptr());
-    if snap != 0 {
-        SnapVector((*s).pos.trBase.as_mut_ptr());
+    s.pos.trType = TR_LINEAR_STOP;
+    VectorCopy(&ps.origin, &mut s.pos.trBase);
+    if snap {
+        SnapVector(&mut s.pos.trBase);
     }
     // set the trDelta for flag direction and linear prediction
-    VectorCopy((*ps).velocity.as_ptr(), (*s).pos.trDelta.as_mut_ptr());
+    VectorCopy(&ps.velocity, &mut s.pos.trDelta);
     // set the time for linear prediction
-    (*s).pos.trTime = time;
+    s.pos.trTime = time;
     // set maximum extra polation time
-    (*s).pos.trDuration = 50; // 1000 / sv_fps (default = 20)
+    s.pos.trDuration = 50; // 1000 / sv_fps (default = 20)
 
-    (*s).apos.trType = TR_INTERPOLATE;
-    VectorCopy((*ps).viewangles.as_ptr(), (*s).apos.trBase.as_mut_ptr());
-    if snap != 0 {
-        SnapVector((*s).apos.trBase.as_mut_ptr());
+    s.apos.trType = TR_INTERPOLATE;
+    VectorCopy(&ps.viewangles, &mut s.apos.trBase);
+    if snap {
+        SnapVector(&mut s.apos.trBase);
     }
 
-    (*s).angles2[YAW] = (*ps).movementDir as f32;
-    (*s).legsAnim = (*ps).legsAnim;
-    (*s).torsoAnim = (*ps).torsoAnim;
-    (*s).clientNum = (*ps).clientNum; // ET_PLAYER looks here instead of at number
+    s.angles2[YAW] = ps.movementDir as f32;
+    s.legsAnim = ps.legsAnim;
+    s.torsoAnim = ps.torsoAnim;
+    s.clientNum = ps.clientNum; // ET_PLAYER looks here instead of at number
                                       // so corpses can also reference the proper config
-    (*s).eFlags = (*ps).eFlags;
-    if (*ps).stats[STAT_HEALTH as usize] <= 0 {
-        (*s).eFlags |= EF_DEAD;
+    s.eFlags = ps.eFlags;
+    if ps.stats[STAT_HEALTH as usize] <= 0 {
+        s.eFlags |= EF_DEAD;
     } else {
-        (*s).eFlags &= !EF_DEAD;
+        s.eFlags &= !EF_DEAD;
     }
 
-    if (*ps).externalEvent != 0 {
-        (*s).event = (*ps).externalEvent;
-        (*s).eventParm = (*ps).externalEventParm;
-    } else if (*ps).entityEventSequence < (*ps).eventSequence {
+    if ps.externalEvent != 0 {
+        s.event = ps.externalEvent;
+        s.eventParm = ps.externalEventParm;
+    } else if ps.entityEventSequence < ps.eventSequence {
         let seq: c_int;
 
-        if (*ps).entityEventSequence < (*ps).eventSequence.wrapping_sub(MAX_PS_EVENTS) {
-            (*ps).entityEventSequence = (*ps).eventSequence.wrapping_sub(MAX_PS_EVENTS);
+        if ps.entityEventSequence < ps.eventSequence.wrapping_sub(MAX_PS_EVENTS) {
+            ps.entityEventSequence = ps.eventSequence.wrapping_sub(MAX_PS_EVENTS);
         }
-        seq = (*ps).entityEventSequence & (MAX_PS_EVENTS - 1);
-        (*s).event = (*ps).events[seq as usize] | (((*ps).entityEventSequence & 3) << 8);
-        (*s).eventParm = (*ps).eventParms[seq as usize];
-        (*ps).entityEventSequence = (*ps).entityEventSequence.wrapping_add(1);
+        seq = ps.entityEventSequence & (MAX_PS_EVENTS - 1);
+        s.event = ps.events[seq as usize] | ((ps.entityEventSequence & 3) << 8);
+        s.eventParm = ps.eventParms[seq as usize];
+        ps.entityEventSequence = ps.entityEventSequence.wrapping_add(1);
     }
 
-    (*s).weapon = (*ps).weapon;
-    (*s).groundEntityNum = (*ps).groundEntityNum;
+    s.weapon = ps.weapon;
+    s.groundEntityNum = ps.groundEntityNum;
 
-    (*s).powerups = 0;
+    s.powerups = 0;
     i = 0;
     while i < MAX_POWERUPS {
-        if (*ps).powerups[i as usize] != 0 {
-            (*s).powerups |= 1 << i;
+        if ps.powerups[i as usize] != 0 {
+            s.powerups |= 1 << i;
         }
         i += 1;
     }
 
-    (*s).loopSound = (*ps).loopSound;
-    (*s).generic1 = (*ps).generic1;
+    s.loopSound = ps.loopSound;
+    s.generic1 = ps.generic1;
 }

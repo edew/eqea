@@ -50,17 +50,17 @@ pub const GIANT_HEIGHT: i32 = 48;
 pub const NUM_CROSSHAIRS: i32 = 10;
 pub const TEAM_OVERLAY_MAXNAME_WIDTH: i32 = 12;
 pub const TEAM_OVERLAY_MAXLOCATION_WIDTH: i32 = 16;
-pub const DEFAULT_MODEL: &[u8; 6] = b"sarge\0";
+pub const DEFAULT_MODEL: &CStr = c"sarge";
 #[cfg(not(missionpack))]
-pub const DEFAULT_TEAM_MODEL: &[u8; 6] = b"sarge\0";
+pub const DEFAULT_TEAM_MODEL: &CStr = c"sarge";
 #[cfg(not(missionpack))]
-pub const DEFAULT_TEAM_HEAD: &[u8; 6] = b"sarge\0";
+pub const DEFAULT_TEAM_HEAD: &CStr = c"sarge";
 #[cfg(missionpack)]
-pub const DEFAULT_TEAM_MODEL: &[u8; 6] = b"james\0";
+pub const DEFAULT_TEAM_MODEL: &CStr = c"james";
 #[cfg(missionpack)]
-pub const DEFAULT_TEAM_HEAD: &[u8; 7] = b"*james\0";
-pub const DEFAULT_REDTEAM_NAME: &[u8; 8] = b"Stroggs\0";
-pub const DEFAULT_BLUETEAM_NAME: &[u8; 7] = b"Pagans\0";
+pub const DEFAULT_TEAM_HEAD: &CStr = c"*james";
+pub const DEFAULT_REDTEAM_NAME: &CStr = c"Stroggs";
+pub const DEFAULT_BLUETEAM_NAME: &CStr = c"Pagans";
 pub const MAX_CUSTOM_SOUNDS: i32 = 32;
 pub const MAX_SKULLTRAIL: i32 = 10;
 pub const MAX_REWARDSTACK: i32 = 10;
@@ -344,11 +344,11 @@ pub struct weaponInfo_s {
     pub ammoModel: qhandle_t,
     pub missileModel: qhandle_t,
     pub missileSound: sfxHandle_t,
-    pub missileTrailFunc: Option<unsafe fn(cx: Cx, arg1: *mut centity_t, wi: *const weaponInfo_s)>,
+    pub missileTrailFunc: Option<fn(cx: Cx, ent: EntRef, wi: usize)>,
     pub missileDlight: f32,
     pub missileDlightColor: vec3_t,
     pub missileRenderfx: c_int,
-    pub ejectBrassFunc: Option<unsafe fn(cx: Cx, arg1: *mut centity_t)>,
+    pub ejectBrassFunc: Option<fn(cx: Cx, ent: EntRef)>,
     pub trailRadius: f32,
     pub wiTrailTime: f32,
     pub readySound: sfxHandle_t,
@@ -1008,3 +1008,10 @@ pub const SYSTEM_PRINT: q3print_t = 0;
 pub const CHAT_PRINT: q3print_t = 1;
 pub const TEAMCHAT_PRINT: q3print_t = 2;
 pub type q3print_t = c_int;
+
+// plain data, all-zero at CG_Init as the C's memset left it (Idx::NONE is zero)
+q3zero::zeroable!(cg_t);
+q3zero::zeroable!(cgs_t);
+q3zero::zeroable!(centity_t);
+q3zero::zeroable!(weaponInfo_t);
+q3zero::zeroable!(itemInfo_t);

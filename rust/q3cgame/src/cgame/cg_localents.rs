@@ -27,8 +27,8 @@ CG_InitLocalEntities
 This is called at startup and for tournement restarts
 ===================
 */
-pub unsafe fn CG_InitLocalEntities(mut cx: Cx) {
-    memset(addr_of_mut!(cx.cg_localEntities) as *mut c_void, 0, size_of::<[localEntity_t; MAX_LOCAL_ENTITIES]>());
+pub fn CG_InitLocalEntities(cx: Cx) {
+    cx.cg_localEntities.fill(zero_local_entity());
     cx.cg_localEntityList = ListPool::new();
 }
 
@@ -37,12 +37,11 @@ pub unsafe fn CG_InitLocalEntities(mut cx: Cx) {
 CG_FreeLocalEntity
 ==================
 */
-pub unsafe fn CG_FreeLocalEntity(mut cx: Cx, le: *mut localEntity_t) {
-    let i = le.offset_from(cx.cg_localEntities.as_ptr()) as usize;
-    if !cx.cg_localEntityList.is_live(i) {
-        cg_error!(c!("CG_FreeLocalEntity: not active"));
+pub fn CG_FreeLocalEntity(cx: Cx, le: usize) {
+    if !cx.cg_localEntityList.is_live(le) {
+        cg_error!(c"CG_FreeLocalEntity: not active");
     }
-    cx.cg_localEntityList.free(i);
+    cx.cg_localEntityList.free(le);
 }
 
 /*
@@ -52,7 +51,7 @@ CG_AllocLocalEntity
 Will allways succeed, even if it requires freeing an old active entity
 ===================
 */
-pub unsafe fn CG_AllocLocalEntity(mut cx: Cx) -> *mut localEntity_t {
+pub fn CG_AllocLocalEntity(cx: Cx) -> usize {
     if !cx.cg_localEntityList.has_free() {
         // no free entities, so free the one at the end of the chain
         // remove the oldest active entity
@@ -61,8 +60,30 @@ pub unsafe fn CG_AllocLocalEntity(mut cx: Cx) -> *mut localEntity_t {
     }
 
     let i = cx.cg_localEntityList.alloc().unwrap();
-    cx.cg_localEntities[i] = std::mem::zeroed();
-    addr_of_mut!(cx.cg_localEntities[i])
+    cx.cg_localEntities[i] = zero_local_entity();
+    i
+}
+
+/// a local entity with every field zero (memset 0)
+fn zero_local_entity() -> localEntity_t {
+    localEntity_t {
+        leType: 0,
+        leFlags: 0,
+        startTime: 0,
+        endTime: 0,
+        fadeInTime: 0,
+        lifeRate: 0.0,
+        pos: trajectory_t::default(),
+        angles: trajectory_t::default(),
+        bounceFactor: 0.0,
+        color: [0.0; 4],
+        radius: 0.0,
+        light: 0.0,
+        lightColor: [0.0; 3],
+        leMarkType: 0,
+        leBounceSoundType: 0,
+        refEntity: refEntity_t::default(),
+    }
 }
 
 /*
@@ -83,24 +104,25 @@ CG_BloodTrail
 Leave expanding blood puffs behind gibs
 ================
 */
-pub unsafe fn CG_BloodTrail(cx: Cx, le: *mut localEntity_t) {
+pub fn CG_BloodTrail(cx: Cx, le: usize) {
     let mut t: c_int;
     let t2: c_int;
     let step: c_int;
     let mut newOrigin: vec3_t = [0.0; 3];
-    let mut blood: *mut localEntity_t;
 
     step = 150;
     t = step.wrapping_mul((cx.cg.time.wrapping_sub(cx.cg.frametime).wrapping_add(step)) / step);
     t2 = step.wrapping_mul(cx.cg.time / step);
 
     while t <= t2 {
-        BG_EvaluateTrajectory(&(*le).pos, t, newOrigin.as_mut_ptr());
+        let pos = cx.cg_localEntities[le].pos;
+        BG_EvaluateTrajectory(&pos, t, &mut newOrigin);
 
-        blood = CG_SmokePuff(
+        let shader = cx.cgs.media.bloodTrailShader;
+        let blood = CG_SmokePuff(
             cx,
-            newOrigin.as_ptr(),
-            addr_of!(vec3_origin) as *const vec_t,
+            &newOrigin,
+            &vec3_origin,
             20.0, // radius
             1.0,
             1.0,
@@ -110,12 +132,12 @@ pub unsafe fn CG_BloodTrail(cx: Cx, le: *mut localEntity_t) {
             t,      // startTime
             0,      // fadeInTime
             0,      // flags
-            cx.cgs.media.bloodTrailShader,
+            shader,
         );
         // use the optimized version
-        (*blood).leType = LE_FALL_SCALE_FADE;
+        cx.cg_localEntities[blood].leType = LE_FALL_SCALE_FADE;
         // drop a total of 40 units over its lifetime
-        (*blood).pos.trDelta[2] = 40.0;
+        cx.cg_localEntities[blood].pos.trDelta[2] = 40.0;
         t = t.wrapping_add(step);
     }
 }
@@ -125,16 +147,17 @@ pub unsafe fn CG_BloodTrail(cx: Cx, le: *mut localEntity_t) {
 CG_FragmentBounceMark
 ================
 */
-pub unsafe fn CG_FragmentBounceMark(cx: Cx, le: *mut localEntity_t, trace: *mut trace_t) {
+pub fn CG_FragmentBounceMark(cx: Cx, le: usize, trace: &trace_t) {
     let radius: c_int;
 
-    if (*le).leMarkType == LEMT_BLOOD {
+    if cx.cg_localEntities[le].leMarkType == LEMT_BLOOD {
         radius = 16 + (rand() & 31);
+        let shader = cx.cgs.media.bloodMarkShader;
         CG_ImpactMark(
             cx,
-            cx.cgs.media.bloodMarkShader,
-            (*trace).endpos.as_ptr(),
-            (*trace).plane.normal.as_ptr(),
+            shader,
+            &trace.endpos,
+            &trace.plane.normal,
             random() * 360.0,
             1.0,
             1.0,
@@ -144,13 +167,14 @@ pub unsafe fn CG_FragmentBounceMark(cx: Cx, le: *mut localEntity_t, trace: *mut 
             radius as f32,
             qfalse,
         );
-    } else if (*le).leMarkType == LEMT_BURN {
+    } else if cx.cg_localEntities[le].leMarkType == LEMT_BURN {
         radius = 8 + (rand() & 15);
+        let shader = cx.cgs.media.burnMarkShader;
         CG_ImpactMark(
             cx,
-            cx.cgs.media.burnMarkShader,
-            (*trace).endpos.as_ptr(),
-            (*trace).plane.normal.as_ptr(),
+            shader,
+            &trace.endpos,
+            &trace.plane.normal,
             random() * 360.0,
             1.0,
             1.0,
@@ -164,7 +188,7 @@ pub unsafe fn CG_FragmentBounceMark(cx: Cx, le: *mut localEntity_t, trace: *mut 
 
     // don't allow a fragment to make multiple marks, or they
     // pile up while settling
-    (*le).leMarkType = LEMT_NONE;
+    cx.cg_localEntities[le].leMarkType = LEMT_NONE;
 }
 
 /*
@@ -172,8 +196,8 @@ pub unsafe fn CG_FragmentBounceMark(cx: Cx, le: *mut localEntity_t, trace: *mut 
 CG_FragmentBounceSound
 ================
 */
-pub unsafe fn CG_FragmentBounceSound(cx: Cx, le: *mut localEntity_t, trace: *mut trace_t) {
-    if (*le).leBounceSoundType == LEBS_BLOOD {
+pub fn CG_FragmentBounceSound(cx: Cx, le: usize, trace: &trace_t) {
+    if cx.cg_localEntities[le].leBounceSoundType == LEBS_BLOOD {
         // half the gibs will make splat sounds
         if rand() & 1 != 0 {
             let r = rand() & 3;
@@ -186,14 +210,14 @@ pub unsafe fn CG_FragmentBounceSound(cx: Cx, le: *mut localEntity_t, trace: *mut
             } else {
                 s = cx.cgs.media.gibBounce3Sound;
             }
-            trap_S_StartSound(Some(&(*trace).endpos), ENTITYNUM_WORLD, CHAN_AUTO as c_int, s);
+            trap_S_StartSound(Some(&trace.endpos), ENTITYNUM_WORLD, CHAN_AUTO as c_int, s);
         }
-    } else if (*le).leBounceSoundType == LEBS_BRASS {
+    } else if cx.cg_localEntities[le].leBounceSoundType == LEBS_BRASS {
     }
 
     // don't allow a fragment to make multiple bounce sounds,
     // or it gets too noisy as they settle
-    (*le).leBounceSoundType = LEBS_NONE;
+    cx.cg_localEntities[le].leBounceSoundType = LEBS_NONE;
 }
 
 /*
@@ -201,29 +225,31 @@ pub unsafe fn CG_FragmentBounceSound(cx: Cx, le: *mut localEntity_t, trace: *mut
 CG_ReflectVelocity
 ================
 */
-pub unsafe fn CG_ReflectVelocity(cx: Cx, le: *mut localEntity_t, trace: *mut trace_t) {
+pub fn CG_ReflectVelocity(cx: Cx, le: usize, trace: &trace_t) {
     let mut velocity: vec3_t = [0.0; 3];
     let dot: f32;
     let hitTime: c_int;
 
     // reflect the velocity on the trace plane
-    hitTime = c_ftoi(cx.cg.time.wrapping_sub(cx.cg.frametime) as f32 + cx.cg.frametime as f32 * (*trace).fraction);
-    BG_EvaluateTrajectoryDelta(&(*le).pos, hitTime, velocity.as_mut_ptr());
-    dot = DotProduct(velocity.as_ptr(), (*trace).plane.normal.as_ptr());
-    VectorMA(velocity.as_ptr(), -2.0 * dot, (*trace).plane.normal.as_ptr(), (*le).pos.trDelta.as_mut_ptr());
+    hitTime = c_ftoi(cx.cg.time.wrapping_sub(cx.cg.frametime) as f32 + cx.cg.frametime as f32 * trace.fraction);
+    let pos = cx.cg_localEntities[le].pos;
+    BG_EvaluateTrajectoryDelta(&pos, hitTime, &mut velocity);
+    dot = DotProduct(&velocity, &trace.plane.normal);
+    let l = &mut cx.cg_localEntities[le];
+    VectorMA(&velocity, -2.0 * dot, &trace.plane.normal, &mut l.pos.trDelta);
 
-    VectorScale((*le).pos.trDelta.as_ptr(), (*le).bounceFactor, (*le).pos.trDelta.as_mut_ptr());
+    let d = l.pos.trDelta;
+    VectorScale(&d, l.bounceFactor, &mut l.pos.trDelta);
 
-    VectorCopy((*trace).endpos.as_ptr(), (*le).pos.trBase.as_mut_ptr());
-    (*le).pos.trTime = cx.cg.time;
+    VectorCopy(&trace.endpos, &mut l.pos.trBase);
+    l.pos.trTime = cx.cg.time;
 
     // check for stop, making sure that even on low FPS systems it doesn't bobble
-    if (*trace).allsolid != 0
-        || ((*trace).plane.normal[2] > 0.0
-            && ((*le).pos.trDelta[2] < 40.0
-                || (*le).pos.trDelta[2] < cx.cg.frametime.wrapping_neg() as f32 * (*le).pos.trDelta[2]))
+    if trace.allsolid != 0
+        || (trace.plane.normal[2] > 0.0
+            && (l.pos.trDelta[2] < 40.0 || l.pos.trDelta[2] < cx.cg.frametime.wrapping_neg() as f32 * l.pos.trDelta[2]))
     {
-        (*le).pos.trType = TR_STATIONARY;
+        l.pos.trType = TR_STATIONARY;
     } else {
     }
 }
@@ -233,53 +259,58 @@ pub unsafe fn CG_ReflectVelocity(cx: Cx, le: *mut localEntity_t, trace: *mut tra
 CG_AddFragment
 ================
 */
-pub unsafe fn CG_AddFragment(cx: Cx, le: *mut localEntity_t) {
+pub fn CG_AddFragment(cx: Cx, le: usize) {
     let mut newOrigin: vec3_t = [0.0; 3];
-    let mut trace: trace_t = std::mem::zeroed();
+    let mut trace: trace_t;
 
-    if (*le).pos.trType == TR_STATIONARY {
+    if cx.cg_localEntities[le].pos.trType == TR_STATIONARY {
         // sink into the ground if near the removal time
         let t: c_int;
         let oldZ: f32;
 
-        t = (*le).endTime.wrapping_sub(cx.cg.time);
+        t = cx.cg_localEntities[le].endTime.wrapping_sub(cx.cg.time);
         if t < SINK_TIME {
             // we must use an explicit lighting origin, otherwise the
             // lighting would be lost as soon as the origin went
             // into the ground
-            VectorCopy((*le).refEntity.origin.as_ptr(), (*le).refEntity.lightingOrigin.as_mut_ptr());
-            (*le).refEntity.renderfx |= RF_LIGHTING_ORIGIN;
-            oldZ = (*le).refEntity.origin[2];
-            (*le).refEntity.origin[2] -= 16.0 * (1.0 - t as f32 / SINK_TIME as f32);
-            trap_R_AddRefEntityToScene(&(*le).refEntity);
-            (*le).refEntity.origin[2] = oldZ;
+            let l = &mut cx.cg_localEntities[le];
+            let origin = l.refEntity.origin;
+            VectorCopy(&origin, &mut l.refEntity.lightingOrigin);
+            l.refEntity.renderfx |= RF_LIGHTING_ORIGIN;
+            oldZ = l.refEntity.origin[2];
+            l.refEntity.origin[2] -= 16.0 * (1.0 - t as f32 / SINK_TIME as f32);
+            trap_R_AddRefEntityToScene(&l.refEntity);
+            l.refEntity.origin[2] = oldZ;
         } else {
-            trap_R_AddRefEntityToScene(&(*le).refEntity);
+            trap_R_AddRefEntityToScene(&cx.cg_localEntities[le].refEntity);
         }
 
         return;
     }
 
     // calculate new position
-    BG_EvaluateTrajectory(&(*le).pos, cx.cg.time, newOrigin.as_mut_ptr());
+    let pos = cx.cg_localEntities[le].pos;
+    BG_EvaluateTrajectory(&pos, cx.cg.time, &mut newOrigin);
 
     // trace a line from previous position to new position
-    CG_Trace(cx, &mut trace, (*le).refEntity.origin.as_ptr(), null(), null(), newOrigin.as_ptr(), -1, CONTENTS_SOLID);
+    let origin = cx.cg_localEntities[le].refEntity.origin;
+    trace = CG_Trace(cx, &origin, None, None, &newOrigin, -1, CONTENTS_SOLID);
     if trace.fraction == 1.0 {
         // still in free fall
-        VectorCopy(newOrigin.as_ptr(), (*le).refEntity.origin.as_mut_ptr());
+        VectorCopy(&newOrigin, &mut cx.cg_localEntities[le].refEntity.origin);
 
-        if (*le).leFlags & LEF_TUMBLE != 0 {
+        if cx.cg_localEntities[le].leFlags & LEF_TUMBLE != 0 {
             let mut angles: vec3_t = [0.0; 3];
 
-            BG_EvaluateTrajectory(&(*le).angles, cx.cg.time, angles.as_mut_ptr());
-            AnglesToAxis(angles.as_ptr(), (*le).refEntity.axis.as_mut_ptr());
+            let la = cx.cg_localEntities[le].angles;
+            BG_EvaluateTrajectory(&la, cx.cg.time, &mut angles);
+            AnglesToAxis(&angles, &mut cx.cg_localEntities[le].refEntity.axis);
         }
 
-        trap_R_AddRefEntityToScene(&(*le).refEntity);
+        trap_R_AddRefEntityToScene(&cx.cg_localEntities[le].refEntity);
 
         // add a blood trail
-        if (*le).leBounceSoundType == LEBS_BLOOD {
+        if cx.cg_localEntities[le].leBounceSoundType == LEBS_BLOOD {
             CG_BloodTrail(cx, le);
         }
 
@@ -295,15 +326,15 @@ pub unsafe fn CG_AddFragment(cx: Cx, le: *mut localEntity_t) {
     }
 
     // leave a mark
-    CG_FragmentBounceMark(cx, le, &mut trace);
+    CG_FragmentBounceMark(cx, le, &trace);
 
     // do a bouncy sound
-    CG_FragmentBounceSound(cx, le, &mut trace);
+    CG_FragmentBounceSound(cx, le, &trace);
 
     // reflect the velocity on the trace plane
-    CG_ReflectVelocity(cx, le, &mut trace);
+    CG_ReflectVelocity(cx, le, &trace);
 
-    trap_R_AddRefEntityToScene(&(*le).refEntity);
+    trap_R_AddRefEntityToScene(&cx.cg_localEntities[le].refEntity);
 }
 
 /*
@@ -320,21 +351,20 @@ These only do simple scaling or modulation before passing to the renderer
 CG_AddFadeRGB
 ====================
 */
-pub unsafe fn CG_AddFadeRGB(cx: Cx, le: *mut localEntity_t) {
-    let re: *mut refEntity_t;
+pub fn CG_AddFadeRGB(cx: Cx, le: usize) {
     let mut c: f32;
 
-    re = &mut (*le).refEntity;
+    let l = &mut cx.cg_localEntities[le];
 
-    c = (*le).endTime.wrapping_sub(cx.cg.time) as f32 * (*le).lifeRate;
+    c = l.endTime.wrapping_sub(cx.cg.time) as f32 * l.lifeRate;
     c *= 255.0;
 
-    (*re).shaderRGBA[0] = c_ftoi((*le).color[0] * c) as byte;
-    (*re).shaderRGBA[1] = c_ftoi((*le).color[1] * c) as byte;
-    (*re).shaderRGBA[2] = c_ftoi((*le).color[2] * c) as byte;
-    (*re).shaderRGBA[3] = c_ftoi((*le).color[3] * c) as byte;
+    l.refEntity.shaderRGBA[0] = c_ftoi(l.color[0] * c) as byte;
+    l.refEntity.shaderRGBA[1] = c_ftoi(l.color[1] * c) as byte;
+    l.refEntity.shaderRGBA[2] = c_ftoi(l.color[2] * c) as byte;
+    l.refEntity.shaderRGBA[3] = c_ftoi(l.color[3] * c) as byte;
 
-    trap_R_AddRefEntityToScene(&*re);
+    trap_R_AddRefEntityToScene(&l.refEntity);
 }
 
 /*
@@ -342,41 +372,40 @@ pub unsafe fn CG_AddFadeRGB(cx: Cx, le: *mut localEntity_t) {
 CG_AddMoveScaleFade
 ==================
 */
-unsafe fn CG_AddMoveScaleFade(cx: Cx, le: *mut localEntity_t) {
-    let re: *mut refEntity_t;
+fn CG_AddMoveScaleFade(cx: Cx, le: usize) {
     let c: f32;
     let mut delta: vec3_t = [0.0; 3];
     let len: f32;
 
-    re = &mut (*le).refEntity;
+    let l = &mut cx.cg_localEntities[le];
 
-    if (*le).fadeInTime > (*le).startTime && cx.cg.time < (*le).fadeInTime {
+    if l.fadeInTime > l.startTime && cx.cg.time < l.fadeInTime {
         // fade / grow time
-        c = 1.0
-            - (*le).fadeInTime.wrapping_sub(cx.cg.time) as f32 / (*le).fadeInTime.wrapping_sub((*le).startTime) as f32;
+        c = 1.0 - l.fadeInTime.wrapping_sub(cx.cg.time) as f32 / l.fadeInTime.wrapping_sub(l.startTime) as f32;
     } else {
         // fade / grow time
-        c = (*le).endTime.wrapping_sub(cx.cg.time) as f32 * (*le).lifeRate;
+        c = l.endTime.wrapping_sub(cx.cg.time) as f32 * l.lifeRate;
     }
 
-    (*re).shaderRGBA[3] = c_ftoi(255.0 * c * (*le).color[3]) as byte;
+    l.refEntity.shaderRGBA[3] = c_ftoi(255.0 * c * l.color[3]) as byte;
 
-    if (*le).leFlags & LEF_PUFF_DONT_SCALE == 0 {
-        (*re).radius = (*le).radius * (1.0 - c) + 8.0;
+    if l.leFlags & LEF_PUFF_DONT_SCALE == 0 {
+        l.refEntity.radius = l.radius * (1.0 - c) + 8.0;
     }
 
-    BG_EvaluateTrajectory(&(*le).pos, cx.cg.time, (*re).origin.as_mut_ptr());
+    let pos = l.pos;
+    BG_EvaluateTrajectory(&pos, cx.cg.time, &mut l.refEntity.origin);
 
     // if the view would be "inside" the sprite, kill the sprite
     // so it doesn't add too much overdraw
-    VectorSubtract((*re).origin.as_ptr(), cx.cg.refdef.vieworg.as_ptr(), delta.as_mut_ptr());
-    len = VectorLength(delta.as_ptr());
-    if len < (*le).radius {
+    VectorSubtract(&l.refEntity.origin, &cx.cg.refdef.vieworg, &mut delta);
+    len = VectorLength(&delta);
+    if len < l.radius {
         CG_FreeLocalEntity(cx, le);
         return;
     }
 
-    trap_R_AddRefEntityToScene(&*re);
+    trap_R_AddRefEntityToScene(&l.refEntity);
 }
 
 /*
@@ -388,30 +417,29 @@ removed if the view passes through them.
 There are often many of these, so it needs to be simple.
 ===================
 */
-unsafe fn CG_AddScaleFade(cx: Cx, le: *mut localEntity_t) {
-    let re: *mut refEntity_t;
+fn CG_AddScaleFade(cx: Cx, le: usize) {
     let c: f32;
     let mut delta: vec3_t = [0.0; 3];
     let len: f32;
 
-    re = &mut (*le).refEntity;
+    let l = &mut cx.cg_localEntities[le];
 
     // fade / grow time
-    c = (*le).endTime.wrapping_sub(cx.cg.time) as f32 * (*le).lifeRate;
+    c = l.endTime.wrapping_sub(cx.cg.time) as f32 * l.lifeRate;
 
-    (*re).shaderRGBA[3] = c_ftoi(255.0 * c * (*le).color[3]) as byte;
-    (*re).radius = (*le).radius * (1.0 - c) + 8.0;
+    l.refEntity.shaderRGBA[3] = c_ftoi(255.0 * c * l.color[3]) as byte;
+    l.refEntity.radius = l.radius * (1.0 - c) + 8.0;
 
     // if the view would be "inside" the sprite, kill the sprite
     // so it doesn't add too much overdraw
-    VectorSubtract((*re).origin.as_ptr(), cx.cg.refdef.vieworg.as_ptr(), delta.as_mut_ptr());
-    len = VectorLength(delta.as_ptr());
-    if len < (*le).radius {
+    VectorSubtract(&l.refEntity.origin, &cx.cg.refdef.vieworg, &mut delta);
+    len = VectorLength(&delta);
+    if len < l.radius {
         CG_FreeLocalEntity(cx, le);
         return;
     }
 
-    trap_R_AddRefEntityToScene(&*re);
+    trap_R_AddRefEntityToScene(&l.refEntity);
 }
 
 /*
@@ -424,47 +452,47 @@ removed if the view passes through them.
 There are often 100+ of these, so it needs to be simple.
 =================
 */
-unsafe fn CG_AddFallScaleFade(cx: Cx, le: *mut localEntity_t) {
-    let re: *mut refEntity_t;
+fn CG_AddFallScaleFade(cx: Cx, le: usize) {
     let c: f32;
     let mut delta: vec3_t = [0.0; 3];
     let len: f32;
 
-    re = &mut (*le).refEntity;
+    let l = &mut cx.cg_localEntities[le];
 
     // fade time
-    c = (*le).endTime.wrapping_sub(cx.cg.time) as f32 * (*le).lifeRate;
+    c = l.endTime.wrapping_sub(cx.cg.time) as f32 * l.lifeRate;
 
-    (*re).shaderRGBA[3] = c_ftoi(255.0 * c * (*le).color[3]) as byte;
+    l.refEntity.shaderRGBA[3] = c_ftoi(255.0 * c * l.color[3]) as byte;
 
-    (*re).origin[2] = (*le).pos.trBase[2] - (1.0 - c) * (*le).pos.trDelta[2];
+    l.refEntity.origin[2] = l.pos.trBase[2] - (1.0 - c) * l.pos.trDelta[2];
 
-    (*re).radius = (*le).radius * (1.0 - c) + 16.0;
+    l.refEntity.radius = l.radius * (1.0 - c) + 16.0;
 
     // if the view would be "inside" the sprite, kill the sprite
     // so it doesn't add too much overdraw
-    VectorSubtract((*re).origin.as_ptr(), cx.cg.refdef.vieworg.as_ptr(), delta.as_mut_ptr());
-    len = VectorLength(delta.as_ptr());
-    if len < (*le).radius {
+    VectorSubtract(&l.refEntity.origin, &cx.cg.refdef.vieworg, &mut delta);
+    len = VectorLength(&delta);
+    if len < l.radius {
         CG_FreeLocalEntity(cx, le);
         return;
     }
 
-    trap_R_AddRefEntityToScene(&*re);
+    trap_R_AddRefEntityToScene(&l.refEntity);
 }
 
 /// The dlight of an explosion: full for the first half of its life, then
 /// fading. `light = (float)(cg.time - startTime) / (endTime - startTime)`.
-unsafe fn explosion_light(cx: Cx, le: *const localEntity_t) -> f32 {
+fn explosion_light(cx: &CgState, le: usize) -> f32 {
     let mut light: f32;
+    let l = &cx.cg_localEntities[le];
 
-    light = cx.cg.time.wrapping_sub((*le).startTime) as f32 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
+    light = cx.cg.time.wrapping_sub(l.startTime) as f32 / l.endTime.wrapping_sub(l.startTime) as f32;
     if light < 0.5 {
         light = 1.0;
     } else {
         light = 1.0 - (light - 0.5) * 2.0;
     }
-    (*le).light * light
+    l.light * light
 }
 
 /*
@@ -472,18 +500,15 @@ unsafe fn explosion_light(cx: Cx, le: *const localEntity_t) -> f32 {
 CG_AddExplosion
 ================
 */
-unsafe fn CG_AddExplosion(cx: Cx, ex: *mut localEntity_t) {
-    let ent: *mut refEntity_t;
-
-    ent = &mut (*ex).refEntity;
-
+fn CG_AddExplosion(cx: Cx, ex: usize) {
     // add the entity
-    trap_R_AddRefEntityToScene(&*ent);
+    trap_R_AddRefEntityToScene(&cx.cg_localEntities[ex].refEntity);
 
     // add the dlight
-    if (*ex).light != 0.0 {
+    if cx.cg_localEntities[ex].light != 0.0 {
         let light = explosion_light(cx, ex);
-        trap_R_AddLightToScene(&(*ent).origin, light, (*ex).lightColor[0], (*ex).lightColor[1], (*ex).lightColor[2]);
+        let l = &cx.cg_localEntities[ex];
+        trap_R_AddLightToScene(&l.refEntity.origin, light, l.lightColor[0], l.lightColor[1], l.lightColor[2]);
     }
 }
 
@@ -492,13 +517,14 @@ unsafe fn CG_AddExplosion(cx: Cx, ex: *mut localEntity_t) {
 CG_AddSpriteExplosion
 ================
 */
-unsafe fn CG_AddSpriteExplosion(cx: Cx, le: *mut localEntity_t) {
+fn CG_AddSpriteExplosion(cx: Cx, le: usize) {
     let mut re: refEntity_t;
     let mut c: f32;
 
-    re = (*le).refEntity;
+    re = cx.cg_localEntities[le].refEntity;
 
-    c = (*le).endTime.wrapping_sub(cx.cg.time) as f32 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
+    let l = &cx.cg_localEntities[le];
+    c = l.endTime.wrapping_sub(cx.cg.time) as f32 / l.endTime.wrapping_sub(l.startTime) as f32;
     if c > 1.0 {
         c = 1.0; // can happen during connection problems
     }
@@ -514,9 +540,10 @@ unsafe fn CG_AddSpriteExplosion(cx: Cx, le: *mut localEntity_t) {
     trap_R_AddRefEntityToScene(&re);
 
     // add the dlight
-    if (*le).light != 0.0 {
+    if l.light != 0.0 {
         let light = explosion_light(cx, le);
-        trap_R_AddLightToScene(&re.origin, light, (*le).lightColor[0], (*le).lightColor[1], (*le).lightColor[2]);
+        let l = &cx.cg_localEntities[le];
+        trap_R_AddLightToScene(&re.origin, light, l.lightColor[0], l.lightColor[1], l.lightColor[2]);
     }
 }
 
@@ -533,38 +560,38 @@ CG_AddKamikaze
 ====================
 */
 #[cfg(missionpack)]
-pub unsafe fn CG_AddKamikaze(cx: Cx, le: *mut localEntity_t) {
-    let re: *mut refEntity_t;
+pub fn CG_AddKamikaze(cx: Cx, le: usize) {
+    let mut re: refEntity_t;
     let mut shockwave: refEntity_t;
     let mut c: f32;
     let mut test: vec3_t = [0.0; 3];
     let mut axis: [vec3_t; 3] = [[0.0; 3]; 3];
     let t: c_int;
 
-    re = &mut (*le).refEntity;
+    re = cx.cg_localEntities[le].refEntity;
 
-    t = cx.cg.time.wrapping_sub((*le).startTime);
-    VectorClear(test.as_mut_ptr());
-    AnglesToAxis(test.as_ptr(), axis.as_mut_ptr());
+    t = cx.cg.time.wrapping_sub(cx.cg_localEntities[le].startTime);
+    VectorClear(&mut test);
+    AnglesToAxis(&test, &mut axis);
 
     if t > KAMI_SHOCKWAVE_STARTTIME && t < KAMI_SHOCKWAVE_ENDTIME {
-        if (*le).leFlags & LEF_SOUND1 == 0 {
+        if cx.cg_localEntities[le].leFlags & LEF_SOUND1 == 0 {
             //			trap_S_StartSound (re->origin, ENTITYNUM_WORLD, CHAN_AUTO, cgs.media.kamikazeExplodeSound );
             trap_S_StartLocalSound(cx.cgs.media.kamikazeExplodeSound, CHAN_AUTO as c_int);
-            (*le).leFlags |= LEF_SOUND1;
+            cx.cg_localEntities[le].leFlags |= LEF_SOUND1;
         }
         // 1st kamikaze shockwave
-        shockwave = std::mem::zeroed();
+        shockwave = refEntity_t::default();
         shockwave.hModel = cx.cgs.media.kamikazeShockWave;
         shockwave.reType = RT_MODEL;
-        shockwave.shaderTime = (*re).shaderTime;
-        VectorCopy((*re).origin.as_ptr(), shockwave.origin.as_mut_ptr());
+        shockwave.shaderTime = re.shaderTime;
+        VectorCopy(&re.origin, &mut shockwave.origin);
 
         c = (t - KAMI_SHOCKWAVE_STARTTIME) as f32 / (KAMI_SHOCKWAVE_ENDTIME - KAMI_SHOCKWAVE_STARTTIME) as f32;
         let s = c * KAMI_SHOCKWAVE_MAXRADIUS as f32 / KAMI_SHOCKWAVEMODEL_RADIUS as f32;
-        VectorScale(axis[0].as_ptr(), s, shockwave.axis[0].as_mut_ptr());
-        VectorScale(axis[1].as_ptr(), s, shockwave.axis[1].as_mut_ptr());
-        VectorScale(axis[2].as_ptr(), s, shockwave.axis[2].as_mut_ptr());
+        VectorScale(&axis[0], s, &mut shockwave.axis[0]);
+        VectorScale(&axis[1], s, &mut shockwave.axis[1]);
+        VectorScale(&axis[2], s, &mut shockwave.axis[2]);
         shockwave.nonNormalizedAxes = qtrue;
 
         if t > KAMI_SHOCKWAVEFADE_STARTTIME {
@@ -581,59 +608,62 @@ pub unsafe fn CG_AddKamikaze(cx: Cx, le: *mut localEntity_t) {
 
     if t > KAMI_EXPLODE_STARTTIME && t < KAMI_IMPLODE_ENDTIME {
         // explosion and implosion
-        c = (*le).endTime.wrapping_sub(cx.cg.time) as f32 * (*le).lifeRate;
+        let l = &mut cx.cg_localEntities[le];
+        c = l.endTime.wrapping_sub(cx.cg.time) as f32 * l.lifeRate;
         c *= 255.0;
-        (*re).shaderRGBA[0] = c_ftoi((*le).color[0] * c) as byte;
-        (*re).shaderRGBA[1] = c_ftoi((*le).color[1] * c) as byte;
-        (*re).shaderRGBA[2] = c_ftoi((*le).color[2] * c) as byte;
-        (*re).shaderRGBA[3] = c_ftoi((*le).color[3] * c) as byte;
+        re.shaderRGBA[0] = c_ftoi(l.color[0] * c) as byte;
+        re.shaderRGBA[1] = c_ftoi(l.color[1] * c) as byte;
+        re.shaderRGBA[2] = c_ftoi(l.color[2] * c) as byte;
+        re.shaderRGBA[3] = c_ftoi(l.color[3] * c) as byte;
 
         if t < KAMI_IMPLODE_STARTTIME {
             c = (t - KAMI_EXPLODE_STARTTIME) as f32 / (KAMI_IMPLODE_STARTTIME - KAMI_EXPLODE_STARTTIME) as f32;
         } else {
-            if (*le).leFlags & LEF_SOUND2 == 0 {
+            if l.leFlags & LEF_SOUND2 == 0 {
                 //				trap_S_StartSound (re->origin, ENTITYNUM_WORLD, CHAN_AUTO, cgs.media.kamikazeImplodeSound );
                 trap_S_StartLocalSound(cx.cgs.media.kamikazeImplodeSound, CHAN_AUTO as c_int);
-                (*le).leFlags |= LEF_SOUND2;
+                l.leFlags |= LEF_SOUND2;
             }
             c = (KAMI_IMPLODE_ENDTIME - t) as f32 / (KAMI_IMPLODE_ENDTIME - KAMI_IMPLODE_STARTTIME) as f32;
         }
         let s = c * KAMI_BOOMSPHERE_MAXRADIUS as f32 / KAMI_BOOMSPHEREMODEL_RADIUS as f32;
-        VectorScale(axis[0].as_ptr(), s, (*re).axis[0].as_mut_ptr());
-        VectorScale(axis[1].as_ptr(), s, (*re).axis[1].as_mut_ptr());
-        VectorScale(axis[2].as_ptr(), s, (*re).axis[2].as_mut_ptr());
-        (*re).nonNormalizedAxes = qtrue;
+        VectorScale(&axis[0], s, &mut re.axis[0]);
+        VectorScale(&axis[1], s, &mut re.axis[1]);
+        VectorScale(&axis[2], s, &mut re.axis[2]);
+        re.nonNormalizedAxes = qtrue;
 
-        trap_R_AddRefEntityToScene(&*re);
+        trap_R_AddRefEntityToScene(&re);
         // add the dlight
-        trap_R_AddLightToScene(&(*re).origin, c * 1000.0, 1.0, 1.0, c);
+        trap_R_AddLightToScene(&re.origin, c * 1000.0, 1.0, 1.0, c);
     }
+    cx.cg_localEntities[le].refEntity = re;
 
     if t > KAMI_SHOCKWAVE2_STARTTIME && t < KAMI_SHOCKWAVE2_ENDTIME {
         // 2nd kamikaze shockwave
-        if (*le).angles.trBase[0] == 0.0 && (*le).angles.trBase[1] == 0.0 && (*le).angles.trBase[2] == 0.0 {
-            (*le).angles.trBase[0] = random() * 360.0;
-            (*le).angles.trBase[1] = random() * 360.0;
-            (*le).angles.trBase[2] = random() * 360.0;
+        let l = &mut cx.cg_localEntities[le];
+        if l.angles.trBase[0] == 0.0 && l.angles.trBase[1] == 0.0 && l.angles.trBase[2] == 0.0 {
+            l.angles.trBase[0] = random() * 360.0;
+            l.angles.trBase[1] = random() * 360.0;
+            l.angles.trBase[2] = random() * 360.0;
         } else {
             // c = 0 in the C, overwritten below
         }
-        shockwave = std::mem::zeroed();
+        shockwave = refEntity_t::default();
         shockwave.hModel = cx.cgs.media.kamikazeShockWave;
         shockwave.reType = RT_MODEL;
-        shockwave.shaderTime = (*re).shaderTime;
-        VectorCopy((*re).origin.as_ptr(), shockwave.origin.as_mut_ptr());
+        shockwave.shaderTime = re.shaderTime;
+        VectorCopy(&re.origin, &mut shockwave.origin);
 
-        test[0] = (*le).angles.trBase[0];
-        test[1] = (*le).angles.trBase[1];
-        test[2] = (*le).angles.trBase[2];
-        AnglesToAxis(test.as_ptr(), axis.as_mut_ptr());
+        test[0] = l.angles.trBase[0];
+        test[1] = l.angles.trBase[1];
+        test[2] = l.angles.trBase[2];
+        AnglesToAxis(&test, &mut axis);
 
         c = (t - KAMI_SHOCKWAVE2_STARTTIME) as f32 / (KAMI_SHOCKWAVE2_ENDTIME - KAMI_SHOCKWAVE2_STARTTIME) as f32;
         let s = c * KAMI_SHOCKWAVE2_MAXRADIUS as f32 / KAMI_SHOCKWAVEMODEL_RADIUS as f32;
-        VectorScale(axis[0].as_ptr(), s, shockwave.axis[0].as_mut_ptr());
-        VectorScale(axis[1].as_ptr(), s, shockwave.axis[1].as_mut_ptr());
-        VectorScale(axis[2].as_ptr(), s, shockwave.axis[2].as_mut_ptr());
+        VectorScale(&axis[0], s, &mut shockwave.axis[0]);
+        VectorScale(&axis[1], s, &mut shockwave.axis[1]);
+        VectorScale(&axis[2], s, &mut shockwave.axis[2]);
         shockwave.nonNormalizedAxes = qtrue;
 
         if t > KAMI_SHOCKWAVE2FADE_STARTTIME {
@@ -655,8 +685,8 @@ CG_AddInvulnerabilityImpact
 ===================
 */
 #[cfg(missionpack)]
-pub unsafe fn CG_AddInvulnerabilityImpact(le: *mut localEntity_t) {
-    trap_R_AddRefEntityToScene(&(*le).refEntity);
+pub fn CG_AddInvulnerabilityImpact(cx: Cx, le: usize) {
+    trap_R_AddRefEntityToScene(&cx.cg_localEntities[le].refEntity);
 }
 
 /*
@@ -665,20 +695,22 @@ CG_AddInvulnerabilityJuiced
 ===================
 */
 #[cfg(missionpack)]
-pub unsafe fn CG_AddInvulnerabilityJuiced(cx: Cx, le: *mut localEntity_t) {
+pub fn CG_AddInvulnerabilityJuiced(cx: Cx, le: usize) {
     let t: c_int;
 
-    t = cx.cg.time.wrapping_sub((*le).startTime);
+    t = cx.cg.time.wrapping_sub(cx.cg_localEntities[le].startTime);
     if t > 3000 {
-        (*le).refEntity.axis[0][0] = 1.0 + 0.3 * (t - 3000) as f32 / 2000.0;
-        (*le).refEntity.axis[1][1] = 1.0 + 0.3 * (t - 3000) as f32 / 2000.0;
-        (*le).refEntity.axis[2][2] = 0.7 + 0.3 * (2000 - (t - 3000)) as f32 / 2000.0;
+        let l = &mut cx.cg_localEntities[le];
+        l.refEntity.axis[0][0] = 1.0 + 0.3 * (t - 3000) as f32 / 2000.0;
+        l.refEntity.axis[1][1] = 1.0 + 0.3 * (t - 3000) as f32 / 2000.0;
+        l.refEntity.axis[2][2] = 0.7 + 0.3 * (2000 - (t - 3000)) as f32 / 2000.0;
     }
     if t > 5000 {
-        (*le).endTime = 0;
-        CG_GibPlayer(cx, (*le).refEntity.origin.as_mut_ptr());
+        cx.cg_localEntities[le].endTime = 0;
+        let origin = cx.cg_localEntities[le].refEntity.origin;
+        CG_GibPlayer(cx, &origin);
     } else {
-        trap_R_AddRefEntityToScene(&(*le).refEntity);
+        trap_R_AddRefEntityToScene(&cx.cg_localEntities[le].refEntity);
     }
 }
 
@@ -688,12 +720,12 @@ CG_AddRefEntity
 ===================
 */
 #[cfg(missionpack)]
-pub unsafe fn CG_AddRefEntity(cx: Cx, le: *mut localEntity_t) {
-    if (*le).endTime < cx.cg.time {
+pub fn CG_AddRefEntity(cx: Cx, le: usize) {
+    if cx.cg_localEntities[le].endTime < cx.cg.time {
         CG_FreeLocalEntity(cx, le);
         return;
     }
-    trap_R_AddRefEntityToScene(&(*le).refEntity);
+    trap_R_AddRefEntityToScene(&cx.cg_localEntities[le].refEntity);
 }
 
 /*
@@ -703,8 +735,8 @@ CG_AddScorePlum
 */
 const NUMBER_SIZE: c_int = 8;
 
-pub unsafe fn CG_AddScorePlum(cx: Cx, le: *mut localEntity_t) {
-    let re: *mut refEntity_t;
+pub fn CG_AddScorePlum(cx: Cx, le: usize) {
+    let mut re: refEntity_t;
     let mut origin: vec3_t = [0.0; 3];
     let mut delta: vec3_t = [0.0; 3];
     let mut dir: vec3_t = [0.0; 3];
@@ -719,52 +751,53 @@ pub unsafe fn CG_AddScorePlum(cx: Cx, le: *mut localEntity_t) {
     let mut negative: qboolean;
     let mut uscore: c_uint;
 
-    re = &mut (*le).refEntity;
+    re = cx.cg_localEntities[le].refEntity;
 
-    c = (*le).endTime.wrapping_sub(cx.cg.time) as f32 * (*le).lifeRate;
+    c = cx.cg_localEntities[le].endTime.wrapping_sub(cx.cg.time) as f32 * cx.cg_localEntities[le].lifeRate;
 
-    score = c_ftoi((*le).radius);
+    score = c_ftoi(cx.cg_localEntities[le].radius);
     if score < 0 {
-        (*re).shaderRGBA[0] = 0xff;
-        (*re).shaderRGBA[1] = 0x11;
-        (*re).shaderRGBA[2] = 0x11;
+        re.shaderRGBA[0] = 0xff;
+        re.shaderRGBA[1] = 0x11;
+        re.shaderRGBA[2] = 0x11;
     } else {
-        (*re).shaderRGBA[0] = 0xff;
-        (*re).shaderRGBA[1] = 0xff;
-        (*re).shaderRGBA[2] = 0xff;
+        re.shaderRGBA[0] = 0xff;
+        re.shaderRGBA[1] = 0xff;
+        re.shaderRGBA[2] = 0xff;
         if score >= 50 {
-            (*re).shaderRGBA[1] = 0;
+            re.shaderRGBA[1] = 0;
         } else if score >= 20 {
-            (*re).shaderRGBA[0] = 0;
-            (*re).shaderRGBA[1] = 0;
+            re.shaderRGBA[0] = 0;
+            re.shaderRGBA[1] = 0;
         } else if score >= 10 {
-            (*re).shaderRGBA[2] = 0;
+            re.shaderRGBA[2] = 0;
         } else if score >= 2 {
-            (*re).shaderRGBA[0] = 0;
-            (*re).shaderRGBA[2] = 0;
+            re.shaderRGBA[0] = 0;
+            re.shaderRGBA[2] = 0;
         }
     }
     if c < 0.25 {
-        (*re).shaderRGBA[3] = c_ftoi((255 * 4) as f32 * c) as byte;
+        re.shaderRGBA[3] = c_ftoi((255 * 4) as f32 * c) as byte;
     } else {
-        (*re).shaderRGBA[3] = 0xff;
+        re.shaderRGBA[3] = 0xff;
     }
 
-    (*re).radius = (NUMBER_SIZE / 2) as f32;
+    re.radius = (NUMBER_SIZE / 2) as f32;
 
-    VectorCopy((*le).pos.trBase.as_ptr(), origin.as_mut_ptr());
+    VectorCopy(&cx.cg_localEntities[le].pos.trBase, &mut origin);
     origin[2] += 110.0 - c * 100.0;
 
-    VectorSubtract(cx.cg.refdef.vieworg.as_ptr(), origin.as_ptr(), dir.as_mut_ptr());
-    CrossProduct(dir.as_ptr(), up.as_ptr(), vec.as_mut_ptr());
-    VectorNormalize(vec.as_mut_ptr());
+    VectorSubtract(&cx.cg.refdef.vieworg, &origin, &mut dir);
+    CrossProduct(&dir, &up, &mut vec);
+    VectorNormalize(&mut vec);
 
-    VectorMA(origin.as_ptr(), -10.0 + 20.0 * sin(c * 2.0 * M_PI as f32), vec.as_ptr(), origin.as_mut_ptr());
+    let o = origin;
+    VectorMA(&o, -10.0 + 20.0 * sin(c * 2.0 * M_PI as f32), &vec, &mut origin);
 
     // if the view would be "inside" the sprite, kill the sprite
     // so it doesn't add too much overdraw
-    VectorSubtract(origin.as_ptr(), cx.cg.refdef.vieworg.as_ptr(), delta.as_mut_ptr());
-    len = VectorLength(delta.as_ptr());
+    VectorSubtract(&origin, &cx.cg.refdef.vieworg, &mut delta);
+    len = VectorLength(&delta);
     if len < 20.0 {
         CG_FreeLocalEntity(cx, le);
         return;
@@ -790,15 +823,11 @@ pub unsafe fn CG_AddScorePlum(cx: Cx, le: *mut localEntity_t) {
     }
 
     for i in 0..numdigits {
-        VectorMA(
-            origin.as_ptr(),
-            (numdigits as f32 / 2.0 - i as f32) * NUMBER_SIZE as f32,
-            vec.as_ptr(),
-            (*re).origin.as_mut_ptr(),
-        );
-        (*re).customShader = cx.cgs.media.numberShaders[digits[numdigits - 1 - i] as usize];
-        trap_R_AddRefEntityToScene(&*re);
+        VectorMA(&origin, (numdigits as f32 / 2.0 - i as f32) * NUMBER_SIZE as f32, &vec, &mut re.origin);
+        re.customShader = cx.cgs.media.numberShaders[digits[numdigits - 1 - i] as usize];
+        trap_R_AddRefEntityToScene(&re);
     }
+    cx.cg_localEntities[le].refEntity = re;
 }
 
 //==============================================================================
@@ -809,7 +838,7 @@ CG_AddLocalEntities
 
 ===================
 */
-pub unsafe fn CG_AddLocalEntities(mut cx: Cx) {
+pub fn CG_AddLocalEntities(cx: Cx) {
     // walk the list backwards, so any new local entities generated
     // (trails, marks, etc) will be present this frame
     let mut i = cx.cg_localEntityList.oldest();
@@ -817,13 +846,13 @@ pub unsafe fn CG_AddLocalEntities(mut cx: Cx) {
         // grab next now, so if the local entity is freed we
         // still have it
         i = cx.cg_localEntityList.newer(n);
-        let le = addr_of_mut!(cx.cg_localEntities[n]);
+        let le = n;
 
-        if cx.cg.time >= (*le).endTime {
+        if cx.cg.time >= cx.cg_localEntities[le].endTime {
             cx.cg_localEntityList.free(n);
             continue;
         }
-        match (*le).leType {
+        match cx.cg_localEntities[le].leType {
             LE_MARK => {}
 
             LE_SPRITE_EXPLOSION => CG_AddSpriteExplosion(cx, le),
@@ -850,13 +879,16 @@ pub unsafe fn CG_AddLocalEntities(mut cx: Cx) {
             #[cfg(missionpack)]
             LE_KAMIKAZE => CG_AddKamikaze(cx, le),
             #[cfg(missionpack)]
-            LE_INVULIMPACT => CG_AddInvulnerabilityImpact(le),
+            LE_INVULIMPACT => CG_AddInvulnerabilityImpact(cx, le),
             #[cfg(missionpack)]
             LE_INVULJUICED => CG_AddInvulnerabilityJuiced(cx, le),
             #[cfg(missionpack)]
             LE_SHOWREFENTITY => CG_AddRefEntity(cx, le),
 
-            _ => cg_error!(c!("Bad leType: %i"), (*le).leType),
+            _ => {
+                let t = cx.cg_localEntities[le].leType;
+                cg_error!(c"Bad leType: %i", t)
+            }
         }
     }
 }

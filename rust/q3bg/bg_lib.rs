@@ -19,22 +19,24 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
+use std::ffi::CStr;
+use std::sync::atomic::{AtomicI32, Ordering};
 
-/// the LCG's seed: a Global of its own, as q3bg's code calls rand() too,
+/// the LCG's seed: private to the module, as q3bg's code calls rand() too,
 /// without a Cx
-static randSeed: q3shared::global::Global<c_int> = q3shared::global::Global::new(0);
+static randSeed: AtomicI32 = AtomicI32::new(0);
 
 /// `srand`: bg_lib.c's, not libc's
-pub unsafe fn srand(seed: c_uint) {
-    *randSeed.get() = seed as c_int;
+pub fn srand(seed: c_uint) {
+    randSeed.store(seed as c_int, Ordering::Relaxed);
 }
 
 /// `rand`: bg_lib.c's LCG (69069 * seed + 1, int arithmetic, wrapping as
 /// the QVM's 32-bit multiply does), low 15 bits
-pub unsafe fn rand() -> c_int {
-    let r = randSeed.get();
-    *r = 69069_i32.wrapping_mul(*r).wrapping_add(1);
-    *r & 0x7fff
+pub fn rand() -> c_int {
+    let r = 69069_i32.wrapping_mul(randSeed.load(Ordering::Relaxed)).wrapping_add(1);
+    randSeed.store(r, Ordering::Relaxed);
+    r & 0x7fff
 }
 
 /// bg_lib.c's `tan()`, the QVM having no trap for it: the sin and cos traps,
@@ -43,48 +45,75 @@ pub fn tan(x: f32) -> f32 {
     sin(x) / cos(x)
 }
 
+/// The character a string cursor is at, as C's signed `char` reads it; the
+/// NUL where the string ends.
+fn peek(s: &[u8]) -> c_int {
+    s.first().map_or(0, |&b| b as c_char as c_int)
+}
+
+/// `*s++`, a cursor at the end staying there
+fn bump(s: &mut &[u8]) -> c_int {
+    let c = peek(s);
+    if !s.is_empty() {
+        *s = &s[1..];
+    }
+    c
+}
+
+/// skip whitespace (and, char being signed, every byte above 127); false at
+/// the string's end
+fn skip_space(s: &mut &[u8]) -> bool {
+    while peek(s) <= b' ' as c_int {
+        if s.is_empty() {
+            return false;
+        }
+        *s = &s[1..];
+    }
+    true
+}
+
+/// the optional sign of a number
+fn read_sign(s: &mut &[u8]) -> c_int {
+    match peek(s) as u8 {
+        b'+' => {
+            *s = &s[1..];
+            1
+        }
+        b'-' => {
+            *s = &s[1..];
+            -1
+        }
+        _ => 1,
+    }
+}
+
 /// bg_lib.c's `atof()`, the one the QVM links: digits accumulated in float,
 /// each decimal place a running `fraction *= 0.1`, no exponent. A decimal
 /// lands on a different float than libc's correctly rounded strtod now and
 /// then (`0.9`, `0.12`). Shadows libc's for the module.
-pub unsafe fn atof(mut s: *const c_char) -> f32 {
-    // skip whitespace (and, char being signed, every byte above 127)
-    while *s <= b' ' as c_char {
-        if *s == 0 {
-            return 0.0;
-        }
-        s = s.add(1);
+pub fn atof(s: &CStr) -> f32 {
+    let mut s = s.to_bytes();
+    if !skip_space(&mut s) {
+        return 0.0;
     }
-    let sign: f32 = match *s as u8 {
-        b'+' => {
-            s = s.add(1);
-            1.0
-        }
-        b'-' => {
-            s = s.add(1);
-            -1.0
-        }
-        _ => 1.0,
-    };
+    let sign: f32 = read_sign(&mut s) as f32;
     let mut value: f32 = 0.0;
-    let mut c = *s as c_int;
+    let mut c = peek(s);
     if c != b'.' as c_int {
         loop {
-            c = *s as c_int;
-            s = s.add(1);
+            c = bump(&mut s);
             if c < b'0' as c_int || c > b'9' as c_int {
                 break;
             }
             value = value * 10.0 + (c - b'0' as c_int) as f32;
         }
     } else {
-        s = s.add(1);
+        bump(&mut s);
     }
     if c == b'.' as c_int {
         let mut fraction: f32 = 0.1;
         loop {
-            c = *s as c_int;
-            s = s.add(1);
+            c = bump(&mut s);
             if c < b'0' as c_int || c > b'9' as c_int {
                 break;
             }
@@ -95,45 +124,23 @@ pub unsafe fn atof(mut s: *const c_char) -> f32 {
     value * sign
 }
 
-/// The next character of a string bg_lib.c's _atof() and _atoi() read:
-/// `*string++`, except that the terminating NUL is not stepped over. The
-/// C steps over it, and a format with more conversions than the string
-/// has numbers then reads past the string's end in the QVM's memory; here
-/// those conversions read the NUL again and give 0.
-unsafe fn next_char(s: &mut *const c_char) -> c_int {
-    let c = **s as c_int;
-    if c != 0 {
-        *s = s.add(1);
-    }
-    c
-}
-
 /// bg_lib.c's `_atof()`: atof() on `*s`, leaving `*s` after the character
 /// that ended the number. A number that starts with `.` reads as 0, the
 /// `.` left unread (the C's `c` starts as '0', so the fraction is skipped).
-unsafe fn _atof(s: &mut *const c_char) -> f32 {
-    while **s <= b' ' as c_char {
-        if **s == 0 {
-            return 0.0;
-        }
-        *s = s.add(1);
+/// The terminating NUL is not stepped over (the C steps over it, and a
+/// format with more conversions than the string has numbers then reads past
+/// the string's end in the QVM's memory; here those conversions read the NUL
+/// again and give 0).
+fn _atof(s: &mut &[u8]) -> f32 {
+    if !skip_space(s) {
+        return 0.0;
     }
-    let sign: f32 = match **s as u8 {
-        b'+' => {
-            *s = s.add(1);
-            1.0
-        }
-        b'-' => {
-            *s = s.add(1);
-            -1.0
-        }
-        _ => 1.0,
-    };
+    let sign: f32 = read_sign(s) as f32;
     let mut value: f32 = 0.0;
     let mut c = b'0' as c_int;
-    if **s != b'.' as c_char {
+    if peek(s) != b'.' as c_int {
         loop {
-            c = next_char(s);
+            c = bump(s);
             if c < b'0' as c_int || c > b'9' as c_int {
                 break;
             }
@@ -143,7 +150,7 @@ unsafe fn _atof(s: &mut *const c_char) -> f32 {
     if c == b'.' as c_int {
         let mut fraction: f32 = 0.1;
         loop {
-            c = next_char(s);
+            c = bump(s);
             if c < b'0' as c_int || c > b'9' as c_int {
                 break;
             }
@@ -157,27 +164,14 @@ unsafe fn _atof(s: &mut *const c_char) -> f32 {
 /// bg_lib.c's `_atoi()`: digits after optional whitespace and sign, in
 /// wrapping int arithmetic, leaving `*s` after the character that ended
 /// them
-unsafe fn _atoi(s: &mut *const c_char) -> c_int {
-    while **s <= b' ' as c_char {
-        if **s == 0 {
-            return 0;
-        }
-        *s = s.add(1);
+fn _atoi(s: &mut &[u8]) -> c_int {
+    if !skip_space(s) {
+        return 0;
     }
-    let sign: c_int = match **s as u8 {
-        b'+' => {
-            *s = s.add(1);
-            1
-        }
-        b'-' => {
-            *s = s.add(1);
-            -1
-        }
-        _ => 1,
-    };
+    let sign: c_int = read_sign(s);
     let mut value: c_int = 0;
     loop {
-        let c = next_char(s);
+        let c = bump(s);
         if c < b'0' as c_int || c > b'9' as c_int {
             break;
         }
@@ -191,8 +185,14 @@ unsafe fn _atoi(s: &mut *const c_char) -> c_int {
 /// every byte above 127) where libc's skips isspace(), and its digits wrap
 /// in int arithmetic where libc's strtol saturates. Shadows libc's for the
 /// module.
-pub unsafe fn atoi(mut s: *const c_char) -> c_int {
-    _atoi(&mut s)
+pub fn atoi(s: &CStr) -> c_int {
+    _atoi(&mut s.to_bytes())
+}
+
+/// What a `%i`/`%d`/`%u` or `%f` of bg_lib.c's `sscanf()` stores through
+pub enum ScanArg<'a> {
+    Int(&'a mut c_int),
+    Float(&'a mut f32),
 }
 
 /// bg_lib.c's `sscanf()`, which the game QVM links: each `%i`, `%d` or
@@ -200,19 +200,21 @@ pub unsafe fn atoi(mut s: *const c_char) -> c_int {
 /// through the next of `args`; every other character of `fmt` is
 /// skipped, and so is every other conversion, its argument too. It
 /// returns 0, whatever it read, as the C does.
-pub unsafe fn sscanf(mut buffer: *const c_char, mut fmt: *const c_char, args: &[*mut c_void]) -> c_int {
-    let mut args = args.iter();
-    while *fmt != 0 {
-        if *fmt != b'%' as c_char {
-            fmt = fmt.add(1);
+pub fn sscanf(buffer: &CStr, fmt: &CStr, args: &mut [ScanArg]) -> c_int {
+    let mut buffer = buffer.to_bytes();
+    let mut args = args.iter_mut();
+    let mut fmt = fmt.to_bytes();
+    while !fmt.is_empty() {
+        if fmt[0] != b'%' {
+            fmt = &fmt[1..];
             continue;
         }
-        let cmd = *fmt.add(1) as u8;
-        fmt = fmt.add(2);
-        let arg = *args.next().expect("sscanf: fewer arguments than conversions");
-        match cmd {
-            b'i' | b'd' | b'u' => *(arg as *mut c_int) = _atoi(&mut buffer),
-            b'f' => *(arg as *mut f32) = _atof(&mut buffer),
+        let cmd = fmt.get(1).copied().unwrap_or(0);
+        fmt = fmt.get(2..).unwrap_or(&[]);
+        let arg = args.next().expect("sscanf: fewer arguments than conversions");
+        match (cmd, arg) {
+            (b'i' | b'd' | b'u', ScanArg::Int(p)) => **p = _atoi(&mut buffer),
+            (b'f', ScanArg::Float(p)) => **p = _atof(&mut buffer),
             _ => {}
         }
     }

@@ -27,112 +27,108 @@ pub use q3types::q_shared_h::{PITCH, Q_COLOR_ESCAPE, ROLL, YAW};
 /// `random()`: rand() & 0x7fff over 0x7fff, in float. `rand` is the
 /// including module's: bg_lib.c's, as the QVMs link it (q3bg's bg_lib.rs)
 #[inline]
-pub unsafe fn random() -> f32 {
+pub fn random() -> f32 {
     (super::rand() & 0x7fff) as f32 / (0x7fff as f32)
 }
 
 /// `crandom()`: `2.0 * (random() - 0.5)`, in float as the QVMs compute
 /// it (q3lcc's double is a float; the native C's is a double)
 #[inline]
-pub unsafe fn crandom() -> f32 {
+pub fn crandom() -> f32 {
     2.0 * (random() - 0.5)
 }
 
+// The vector macros on references. A C call whose output aliased an input
+// (`VectorMA(v, s, d, v)`) passes a copy of the input: each component is
+// computed from the same components it replaces, so the result is the same.
 #[inline(always)]
-pub unsafe fn DotProduct(x: *const vec_t, y: *const vec_t) -> vec_t {
-    *x * *y + *x.add(1) * *y.add(1) + *x.add(2) * *y.add(2)
+pub fn DotProduct(x: &vec3_t, y: &vec3_t) -> vec_t {
+    x[0] * y[0] + x[1] * y[1] + x[2] * y[2]
 }
 #[inline(always)]
-pub unsafe fn VectorSubtract(a: *const vec_t, b: *const vec_t, c: *mut vec_t) {
-    *c = *a - *b;
-    *c.add(1) = *a.add(1) - *b.add(1);
-    *c.add(2) = *a.add(2) - *b.add(2);
+pub fn VectorSubtract(a: &vec3_t, b: &vec3_t, c: &mut vec3_t) {
+    c[0] = a[0] - b[0];
+    c[1] = a[1] - b[1];
+    c[2] = a[2] - b[2];
 }
 #[inline(always)]
-pub unsafe fn VectorAdd(a: *const vec_t, b: *const vec_t, c: *mut vec_t) {
-    *c = *a + *b;
-    *c.add(1) = *a.add(1) + *b.add(1);
-    *c.add(2) = *a.add(2) + *b.add(2);
+pub fn VectorAdd(a: &vec3_t, b: &vec3_t, c: &mut vec3_t) {
+    c[0] = a[0] + b[0];
+    c[1] = a[1] + b[1];
+    c[2] = a[2] + b[2];
 }
 #[inline(always)]
-pub unsafe fn VectorCopy(a: *const vec_t, b: *mut vec_t) {
+pub fn VectorCopy(a: &vec3_t, b: &mut vec3_t) {
     *b = *a;
-    *b.add(1) = *a.add(1);
-    *b.add(2) = *a.add(2);
 }
 /// `VectorScale(v, s, o)`: s is whatever type the caller passes; a float
 /// here, as everything is in the QVMs.
 #[inline(always)]
-pub unsafe fn VectorScale(v: *const vec_t, s: vec_t, o: *mut vec_t) {
-    *o = *v * s;
-    *o.add(1) = *v.add(1) * s;
-    *o.add(2) = *v.add(2) * s;
+pub fn VectorScale(v: &vec3_t, s: vec_t, o: &mut vec3_t) {
+    o[0] = v[0] * s;
+    o[1] = v[1] * s;
+    o[2] = v[2] * s;
 }
 #[inline(always)]
-pub unsafe fn VectorMA(v: *const vec_t, s: vec_t, b: *const vec_t, o: *mut vec_t) {
-    *o = *v + *b * s;
-    *o.add(1) = *v.add(1) + *b.add(1) * s;
-    *o.add(2) = *v.add(2) + *b.add(2) * s;
+pub fn VectorMA(v: &vec3_t, s: vec_t, b: &vec3_t, o: &mut vec3_t) {
+    o[0] = v[0] + b[0] * s;
+    o[1] = v[1] + b[1] * s;
+    o[2] = v[2] + b[2] * s;
 }
 #[inline(always)]
-pub unsafe fn VectorClear(a: *mut vec_t) {
-    *a.add(2) = 0.0;
-    *a.add(1) = 0.0;
-    *a = 0.0;
+pub fn VectorClear(a: &mut vec3_t) {
+    *a = [0.0; 3];
 }
 #[inline(always)]
-pub unsafe fn VectorNegate(a: *const vec_t, b: *mut vec_t) {
-    *b = -*a;
-    *b.add(1) = -*a.add(1);
-    *b.add(2) = -*a.add(2);
+pub fn VectorNegate(a: &vec3_t, b: &mut vec3_t) {
+    b[0] = -a[0];
+    b[1] = -a[1];
+    b[2] = -a[2];
 }
 #[inline(always)]
-pub unsafe fn VectorSet(v: *mut vec_t, x: vec_t, y: vec_t, z: vec_t) {
-    *v = x;
-    *v.add(1) = y;
-    *v.add(2) = z;
+pub fn VectorSet(v: &mut vec3_t, x: vec_t, y: vec_t, z: vec_t) {
+    v[0] = x;
+    v[1] = y;
+    v[2] = z;
 }
 /// `SnapVector(v)`: each component through (int), as x86 converts
 #[inline(always)]
-pub unsafe fn SnapVector(v: *mut vec_t) {
-    *v = q3shared::c_ftoi(*v) as vec_t;
-    *v.add(1) = q3shared::c_ftoi(*v.add(1)) as vec_t;
-    *v.add(2) = q3shared::c_ftoi(*v.add(2)) as vec_t;
+pub fn SnapVector(v: &mut vec3_t) {
+    v[0] = q3shared::c_ftoi(v[0]) as vec_t;
+    v[1] = q3shared::c_ftoi(v[1]) as vec_t;
+    v[2] = q3shared::c_ftoi(v[2]) as vec_t;
 }
 #[inline(always)]
-pub unsafe fn VectorCompare(v1: *const vec_t, v2: *const vec_t) -> c_int {
-    if *v1 != *v2 || *v1.add(1) != *v2.add(1) || *v1.add(2) != *v2.add(2) {
-        return 0;
-    }
-    1
+pub fn VectorCompare(v1: &vec3_t, v2: &vec3_t) -> bool {
+    !(v1[0] != v2[0] || v1[1] != v2[1] || v1[2] != v2[2])
 }
 /// `(vec_t)sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2])`: the sum in float, the
 /// root the sqrt trap's (a double root narrowed: the float root)
 #[inline(always)]
-pub unsafe fn VectorLength(v: *const vec_t) -> vec_t {
-    (*v * *v + *v.add(1) * *v.add(1) + *v.add(2) * *v.add(2)).sqrt()
+pub fn VectorLength(v: &vec3_t) -> vec_t {
+    (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
 }
 #[inline(always)]
-pub unsafe fn VectorLengthSquared(v: *const vec_t) -> vec_t {
-    *v * *v + *v.add(1) * *v.add(1) + *v.add(2) * *v.add(2)
+pub fn VectorLengthSquared(v: &vec3_t) -> vec_t {
+    v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
 }
 #[inline(always)]
-pub unsafe fn Distance(p1: *const vec_t, p2: *const vec_t) -> vec_t {
+pub fn Distance(p1: &vec3_t, p2: &vec3_t) -> vec_t {
     let mut v: vec3_t = [0.0; 3];
-    VectorSubtract(p2, p1, v.as_mut_ptr());
-    VectorLength(v.as_ptr())
+    VectorSubtract(p2, p1, &mut v);
+    VectorLength(&v)
 }
 #[inline(always)]
-pub unsafe fn VectorInverse(v: *mut vec_t) {
-    *v = -*v;
-    *v.add(1) = -*v.add(1);
-    *v.add(2) = -*v.add(2);
+pub fn VectorInverse(v: &mut vec3_t) {
+    v[0] = -v[0];
+    v[1] = -v[1];
+    v[2] = -v[2];
 }
 #[inline(always)]
-pub unsafe fn CrossProduct(v1: *const vec_t, v2: *const vec_t, cross: *mut vec_t) {
-    *cross = *v1.add(1) * *v2.add(2) - *v1.add(2) * *v2.add(1);
-    *cross.add(1) = *v1.add(2) * *v2 - *v1 * *v2.add(2);
-    *cross.add(2) = *v1 * *v2.add(1) - *v1.add(1) * *v2;
+pub fn CrossProduct(v1: &vec3_t, v2: &vec3_t, cross: &mut vec3_t) {
+    cross[0] = v1[1] * v2[2] - v1[2] * v2[1];
+    cross[1] = v1[2] * v2[0] - v1[0] * v2[2];
+    cross[2] = v1[0] * v2[1] - v1[1] * v2[0];
 }
 /// `ANGLE2SHORT(x)`: `((int)((x)*65536/360) & 65535)`, in float
 #[inline(always)]

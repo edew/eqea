@@ -129,11 +129,11 @@ macro_rules! botai_initial_chat {
 
 // The headers shared with cgame (and the bg_*.c ports, when done) live in
 // rust/q3bg.
-#[path = "../../../q3bg/bg_local_h.rs"]
+#[path = "bg/bg_local_h.rs"]
 pub mod bg_local_h;
-#[path = "../../../q3bg/bg_public_h.rs"]
+#[path = "bg/bg_public_h.rs"]
 pub mod bg_public_h;
-#[path = "../../../q3bg/q_shared_h.rs"]
+#[path = "bg/q_shared_h.rs"]
 pub mod q_shared_h;
 // the engine's ABI headers (q_shared.h's types, surfaceflags.h, g_public.h,
 // botlib.h and be_*.h): q3types'
@@ -180,7 +180,7 @@ pub use q_shared_h::{
 // names shadow libc's and q3shared's (the engine's) from the glob imports
 // above ----
 #[allow(dead_code)]
-#[path = "../../../q3bg/bg_lib.rs"]
+#[path = "bg/bg_lib.rs"]
 pub mod bg_lib;
 pub use bg_lib::{atof, atoi, rand, srand, sscanf};
 pub use q3shared::q_math::qvm::{
@@ -189,13 +189,13 @@ pub use q3shared::q_math::qvm::{
 };
 
 // ---- the C files, ported ----
-#[path = "../../../q3bg/bg_misc.rs"]
+#[path = "bg/bg_misc.rs"]
 pub mod bg_misc;
 pub use bg_misc::*;
-#[path = "../../../q3bg/bg_pmove.rs"]
+#[path = "bg/bg_pmove.rs"]
 pub mod bg_pmove;
 pub use bg_pmove::*;
-#[path = "../../../q3bg/bg_slidemove.rs"]
+#[path = "bg/bg_slidemove.rs"]
 pub mod bg_slidemove;
 pub use bg_slidemove::*;
 pub mod g_active;

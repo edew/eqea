@@ -33,36 +33,6 @@ fn imports() -> &'static dyn CgameImports {
 
 pub use std::ffi::CStr;
 
-#[inline(always)]
-pub unsafe fn cstr<'a>(p: *const c_char) -> &'a CStr {
-    debug_assert!(!p.is_null());
-    CStr::from_ptr(p)
-}
-/// The vec3_t at `p` (not NULL).
-#[inline(always)]
-pub unsafe fn vec3<'a>(p: *const vec_t) -> &'a vec3_t {
-    &*(p as *const vec3_t)
-}
-#[inline(always)]
-pub unsafe fn vec3_mut<'a>(p: *mut vec_t) -> &'a mut vec3_t {
-    &mut *(p as *mut vec3_t)
-}
-/// The vec3_t at `p`, or None for NULL.
-#[inline(always)]
-pub unsafe fn vec3_opt<'a>(p: *const vec_t) -> Option<&'a vec3_t> {
-    (p as *const vec3_t).as_ref()
-}
-/// The vec4_t at `p`, or None for NULL.
-#[inline(always)]
-pub unsafe fn vec4_opt<'a>(p: *const vec_t) -> Option<&'a vec4_t> {
-    (p as *const vec4_t).as_ref()
-}
-/// The `n` chars at `p`, an out-buffer of the C's size `n`.
-#[inline(always)]
-pub unsafe fn buf_mut<'a>(p: *mut c_char, n: c_int) -> &'a mut [c_char] {
-    std::slice::from_raw_parts_mut(p, n as usize)
-}
-
 pub fn trap_Print(text: &CStr) {
     imports().Print(text).or_raise()
 }
@@ -419,7 +389,7 @@ pub fn trap_PC_FreeSource(handle: c_int) -> c_int {
 
 // ui_shared (q3uishared, compiled into q3cgame-mp and q3ui-mp) calls these
 // two with these shapes: `trap_PC_ReadToken(handle, &mut token) == 0` and
-// `trap_PC_SourceFileAndLine(handle, filename.as_mut_ptr(), &mut line)`.
+// `trap_PC_SourceFileAndLine(handle, &mut filename, &mut line)`.
 
 pub fn trap_PC_ReadToken(handle: c_int, pc_token: &mut pc_token_t) -> c_int {
     imports().PC_ReadToken(handle, pc_token).or_raise()
@@ -427,7 +397,7 @@ pub fn trap_PC_ReadToken(handle: c_int, pc_token: &mut pc_token_t) -> c_int {
 
 /// `filename` takes up to MAX_QPATH chars (the engine's botlib copies the
 /// source's name with strcpy).
-pub unsafe fn trap_PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: &mut c_int) -> c_int {
+pub fn trap_PC_SourceFileAndLine(handle: c_int, filename: &mut [c_char], line: &mut c_int) -> c_int {
     imports().PC_SourceFileAndLine(handle, filename, line).or_raise()
 }
 
@@ -439,9 +409,8 @@ pub fn trap_RealTime(qtime: &mut qtime_t) -> c_int {
     imports().RealTime(qtime).or_raise()
 }
 
-// q3bg's bg_pmove (shared with q3game) calls it with a raw pointer
-pub unsafe fn trap_SnapVector(v: *mut f32) {
-    imports().SnapVector(&mut *(v as *mut vec3_t)).or_raise()
+pub fn trap_SnapVector(v: &mut vec3_t) {
+    imports().SnapVector(v).or_raise()
 }
 
 pub fn trap_CIN_PlayCinematic(
@@ -483,8 +452,23 @@ pub fn trap_R_inPVS(p1: &vec3_t, p2: &vec3_t) -> bool {
 /// are traps: C-ABI adapters with the traps' names and the C's raw
 /// signatures.
 #[cfg(missionpack)]
+#[allow(unsafe_code)]
 pub mod dc {
     use super::*;
+
+    // SAFETY (all four): the display context's callers pass valid C pointers.
+    unsafe fn cstr<'a>(p: *const c_char) -> &'a CStr {
+        CStr::from_ptr(p)
+    }
+    unsafe fn vec3_mut<'a>(p: *mut vec_t) -> &'a mut vec3_t {
+        &mut *(p as *mut vec3_t)
+    }
+    unsafe fn vec4_opt<'a>(p: *const vec_t) -> Option<&'a vec4_t> {
+        (p as *const vec4_t).as_ref()
+    }
+    unsafe fn buf_mut<'a>(p: *mut c_char, n: c_int) -> &'a mut [c_char] {
+        std::slice::from_raw_parts_mut(p, n as usize)
+    }
 
     pub unsafe fn trap_R_RegisterShaderNoMip(name: *const c_char) -> qhandle_t {
         super::trap_R_RegisterShaderNoMip(cstr(name))

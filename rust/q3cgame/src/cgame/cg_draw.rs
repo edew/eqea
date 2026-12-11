@@ -18,7 +18,7 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
-use std::mem::zeroed;
+use std::ffi::CString;
 
 /// q_shared.h's TINYCHAR_* (defined from SMALLCHAR_*, which bindgen
 /// could not follow)
@@ -41,96 +41,99 @@ macro_rules! mp_else {
 
 /// The font CG_Text_* use for a scale
 #[cfg(missionpack)]
-unsafe fn text_font(mut cx: Cx, scale: f32) -> *mut fontInfo_t {
-    let mut font = addr_of_mut!(cx.cgDC.Assets.textFont);
+fn text_font(cx: &CgState, scale: f32) -> &fontInfo_t {
+    let mut font = &cx.cgDC.Assets.textFont;
     if scale <= cx.cv.cg_smallFont.value {
-        font = addr_of_mut!(cx.cgDC.Assets.smallFont);
+        font = &cx.cgDC.Assets.smallFont;
     } else if scale > cx.cv.cg_bigFont.value {
-        font = addr_of_mut!(cx.cgDC.Assets.bigFont);
+        font = &cx.cgDC.Assets.bigFont;
     }
     font
 }
 
-/// `&font->glyphs[(int)*s]`, the char as unsigned (see the module comment)
 #[cfg(missionpack)]
-unsafe fn glyph_of(font: *mut fontInfo_t, s: *const c_char) -> *mut glyphInfo_t {
-    addr_of_mut!((*font).glyphs[*s as u8 as usize])
-}
-
-#[cfg(missionpack)]
-pub unsafe fn CG_Text_Width(cx: Cx, text: *const c_char, scale: f32, limit: c_int) -> c_int {
+pub fn CG_Text_Width(cx: Cx, text: &CStr, scale: f32, limit: c_int) -> c_int {
     // FIXME: see ui_main.c, same problem
     //	const unsigned char *s = text;
-    let mut s = text;
+    let s = chars(text);
     let font = text_font(cx, scale);
-    let useScale = scale * (*font).glyphScale;
+    let useScale = scale * font.glyphScale;
     let mut out: f32 = 0.0;
-    if !text.is_null() {
-        let mut len = strlen(text) as c_int;
-        if limit > 0 && len > limit {
-            len = limit;
-        }
-        let mut count = 0;
-        while !s.is_null() && *s != 0 && count < len {
-            if Q_IsColorString(s) {
-                s = s.add(2);
-                continue;
-            } else {
-                let glyph = glyph_of(font, s);
-                out += (*glyph).xSkip as f32;
-                s = s.add(1);
-                count += 1;
-            }
+    let mut len = s.len() as c_int;
+    if limit > 0 && len > limit {
+        len = limit;
+    }
+    let mut i = 0;
+    let mut count = 0;
+    while i < s.len() && count < len {
+        if Q_IsColorString(&s[i..]) {
+            i += 2;
+            continue;
+        } else {
+            // the char as unsigned (see the module comment)
+            let glyph = &font.glyphs[s[i] as u8 as usize];
+            out += glyph.xSkip as f32;
+            i += 1;
+            count += 1;
         }
     }
     c_ftoi(out * useScale)
 }
 
-/// CG_Text_Width as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+/// CG_Text_Width as ui_shared's display context or pmove calls it: the state from [`enter_reentrant`]
 #[cfg(missionpack)]
+#[allow(unsafe_code)]
 pub unsafe fn CG_Text_Width_cb(text: *const c_char, scale: f32, limit: c_int) -> c_int {
-    CG_Text_Width(Cx::entry(), text, scale, limit)
+    if text.is_null() {
+        return 0;
+    }
+    // SAFETY: a display-context callback (see enter_reentrant); `text` is a C string
+    unsafe { CG_Text_Width(enter_reentrant(), CStr::from_ptr(text), scale, limit) }
 }
 
 #[cfg(missionpack)]
-pub unsafe fn CG_Text_Height(cx: Cx, text: *const c_char, scale: f32, limit: c_int) -> c_int {
+pub fn CG_Text_Height(cx: Cx, text: &CStr, scale: f32, limit: c_int) -> c_int {
     // TTimo: FIXME
     //	const unsigned char *s = text;
-    let mut s = text;
+    let s = chars(text);
     let font = text_font(cx, scale);
-    let useScale = scale * (*font).glyphScale;
+    let useScale = scale * font.glyphScale;
     let mut max: f32 = 0.0;
-    if !text.is_null() {
-        let mut len = strlen(text) as c_int;
-        if limit > 0 && len > limit {
-            len = limit;
-        }
-        let mut count = 0;
-        while !s.is_null() && *s != 0 && count < len {
-            if Q_IsColorString(s) {
-                s = s.add(2);
-                continue;
-            } else {
-                let glyph = glyph_of(font, s);
-                if max < (*glyph).height as f32 {
-                    max = (*glyph).height as f32;
-                }
-                s = s.add(1);
-                count += 1;
+    let mut len = s.len() as c_int;
+    if limit > 0 && len > limit {
+        len = limit;
+    }
+    let mut i = 0;
+    let mut count = 0;
+    while i < s.len() && count < len {
+        if Q_IsColorString(&s[i..]) {
+            i += 2;
+            continue;
+        } else {
+            let glyph = &font.glyphs[s[i] as u8 as usize];
+            if max < glyph.height as f32 {
+                max = glyph.height as f32;
             }
+            i += 1;
+            count += 1;
         }
     }
     c_ftoi(max * useScale)
 }
 
-/// CG_Text_Height as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+/// CG_Text_Height as ui_shared's display context or pmove calls it: the state from [`enter_reentrant`]
 #[cfg(missionpack)]
+#[allow(unsafe_code)]
 pub unsafe fn CG_Text_Height_cb(text: *const c_char, scale: f32, limit: c_int) -> c_int {
-    CG_Text_Height(Cx::entry(), text, scale, limit)
+    if text.is_null() {
+        return 0;
+    }
+    // SAFETY: a display-context callback (see enter_reentrant); `text` is a C string
+    unsafe { CG_Text_Height(enter_reentrant(), CStr::from_ptr(text), scale, limit) }
 }
 
 #[cfg(missionpack)]
-pub unsafe fn CG_Text_PaintChar(
+pub fn CG_Text_PaintChar(
     cx: Cx,
     mut x: f32,
     mut y: f32,
@@ -150,89 +153,88 @@ pub unsafe fn CG_Text_PaintChar(
 }
 
 #[cfg(missionpack)]
-pub unsafe fn CG_Text_Paint(
+pub fn CG_Text_Paint(
     cx: Cx,
     mut x: f32,
     y: f32,
     scale: f32,
-    color: *mut vec_t,
-    text: *const c_char,
+    color: &vec4_t,
+    text: &CStr,
     adjust: f32,
     limit: c_int,
     style: c_int,
 ) {
-    let mut newColor: vec4_t = [0.0; 4];
-    let font = text_font(cx, scale);
-    let useScale = scale * (*font).glyphScale;
-    if !text.is_null() {
-        // TTimo: FIXME
-        //		const unsigned char *s = text;
-        let mut s = text;
-        trap_R_SetColor(vec4_opt(color));
-        std::ptr::copy_nonoverlapping(color, newColor.as_mut_ptr(), 4);
-        let mut len = strlen(text) as c_int;
-        if limit > 0 && len > limit {
-            len = limit;
-        }
-        let mut count = 0;
-        while !s.is_null() && *s != 0 && count < len {
-            let glyph = glyph_of(font, s);
-            //int yadj = Assets.textFont.glyphs[text[i]].bottom + Assets.textFont.glyphs[text[i]].top;
-            //float yadj = scale * (Assets.textFont.glyphs[text[i]].imageHeight - Assets.textFont.glyphs[text[i]].height);
-            if Q_IsColorString(s) {
-                newColor = g_color_table[ColorIndex(*s.add(1) as c_int) as usize];
-                newColor[3] = *color.add(3);
-                trap_R_SetColor(Some(&newColor));
-                s = s.add(2);
-                continue;
-            } else {
-                let yadj = useScale * (*glyph).top as f32;
-                if style == ITEM_TEXTSTYLE_SHADOWED as c_int || style == ITEM_TEXTSTYLE_SHADOWEDMORE as c_int {
-                    let ofs = if style == ITEM_TEXTSTYLE_SHADOWED as c_int { 1 } else { 2 };
-                    // colorBlack with newColor's alpha (the C set colorBlack[3], then reset it)
-                    let mut black = colorBlack;
-                    black[3] = newColor[3];
-                    trap_R_SetColor(Some(&black));
-                    CG_Text_PaintChar(
-                        cx,
-                        x + ofs as f32,
-                        y - yadj + ofs as f32,
-                        (*glyph).imageWidth as f32,
-                        (*glyph).imageHeight as f32,
-                        useScale,
-                        (*glyph).s,
-                        (*glyph).t,
-                        (*glyph).s2,
-                        (*glyph).t2,
-                        (*glyph).glyph,
-                    );
-                    trap_R_SetColor(Some(&newColor));
-                }
+    let mut newColor: vec4_t;
+    let useScale = scale * text_font(cx, scale).glyphScale;
+    // TTimo: FIXME
+    //		const unsigned char *s = text;
+    let s = chars(text);
+    let mut i = 0;
+    trap_R_SetColor(Some(color));
+    newColor = *color;
+    let mut len = s.len() as c_int;
+    if limit > 0 && len > limit {
+        len = limit;
+    }
+    let mut count = 0;
+    while i < s.len() && count < len {
+        let glyph = text_font(cx, scale).glyphs[s[i] as u8 as usize];
+        //int yadj = Assets.textFont.glyphs[text[i]].bottom + Assets.textFont.glyphs[text[i]].top;
+        //float yadj = scale * (Assets.textFont.glyphs[text[i]].imageHeight - Assets.textFont.glyphs[text[i]].height);
+        if Q_IsColorString(&s[i..]) {
+            newColor = g_color_table[ColorIndex(s[i + 1] as c_int) as usize];
+            newColor[3] = color[3];
+            trap_R_SetColor(Some(&newColor));
+            i += 2;
+            continue;
+        } else {
+            let yadj = useScale * glyph.top as f32;
+            if style == ITEM_TEXTSTYLE_SHADOWED as c_int || style == ITEM_TEXTSTYLE_SHADOWEDMORE as c_int {
+                let ofs = if style == ITEM_TEXTSTYLE_SHADOWED as c_int { 1 } else { 2 };
+                // colorBlack with newColor's alpha (the C set colorBlack[3], then reset it)
+                let mut black = colorBlack;
+                black[3] = newColor[3];
+                trap_R_SetColor(Some(&black));
                 CG_Text_PaintChar(
                     cx,
-                    x,
-                    y - yadj,
-                    (*glyph).imageWidth as f32,
-                    (*glyph).imageHeight as f32,
+                    x + ofs as f32,
+                    y - yadj + ofs as f32,
+                    glyph.imageWidth as f32,
+                    glyph.imageHeight as f32,
                     useScale,
-                    (*glyph).s,
-                    (*glyph).t,
-                    (*glyph).s2,
-                    (*glyph).t2,
-                    (*glyph).glyph,
+                    glyph.s,
+                    glyph.t,
+                    glyph.s2,
+                    glyph.t2,
+                    glyph.glyph,
                 );
-                // CG_DrawPic(x, y - yadj, scale * cgDC.Assets.textFont.glyphs[text[i]].imageWidth, scale * cgDC.Assets.textFont.glyphs[text[i]].imageHeight, cgDC.Assets.textFont.glyphs[text[i]].glyph);
-                x += ((*glyph).xSkip as f32 * useScale) + adjust;
-                s = s.add(1);
-                count += 1;
+                trap_R_SetColor(Some(&newColor));
             }
+            CG_Text_PaintChar(
+                cx,
+                x,
+                y - yadj,
+                glyph.imageWidth as f32,
+                glyph.imageHeight as f32,
+                useScale,
+                glyph.s,
+                glyph.t,
+                glyph.s2,
+                glyph.t2,
+                glyph.glyph,
+            );
+            // CG_DrawPic(x, y - yadj, scale * cgDC.Assets.textFont.glyphs[text[i]].imageWidth, scale * cgDC.Assets.textFont.glyphs[text[i]].imageHeight, cgDC.Assets.textFont.glyphs[text[i]].glyph);
+            x += (glyph.xSkip as f32 * useScale) + adjust;
+            i += 1;
+            count += 1;
         }
-        trap_R_SetColor(None);
     }
+    trap_R_SetColor(None);
 }
 
-/// CG_Text_Paint as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+/// CG_Text_Paint as ui_shared's display context or pmove calls it: the state from [`enter_reentrant`]
 #[cfg(missionpack)]
+#[allow(unsafe_code)]
 pub unsafe fn CG_Text_Paint_cb(
     x: f32,
     y: f32,
@@ -243,12 +245,18 @@ pub unsafe fn CG_Text_Paint_cb(
     limit: c_int,
     style: c_int,
 ) {
-    CG_Text_Paint(Cx::entry(), x, y, scale, color, text, adjust, limit, style)
+    if text.is_null() {
+        return;
+    }
+    // SAFETY: a display-context callback (see enter_reentrant); `color` points at a vec4_t, `text` is a C string
+    unsafe {
+        CG_Text_Paint(enter_reentrant(), x, y, scale, &*(color as *const vec4_t), CStr::from_ptr(text), adjust, limit, style)
+    }
 }
 
 /// CG_DrawField: draws large numbers for status bar and powerups
 #[cfg(not(missionpack))]
-unsafe fn CG_DrawField(cx: Cx, mut x: c_int, y: c_int, mut width: c_int, mut value: c_int) {
+fn CG_DrawField(cx: Cx, mut x: c_int, y: c_int, mut width: c_int, mut value: c_int) {
     let mut num = [0 as c_char; 16];
 
     if width < 1 {
@@ -280,33 +288,35 @@ unsafe fn CG_DrawField(cx: Cx, mut x: c_int, y: c_int, mut width: c_int, mut val
         _ => {}
     }
 
-    com_sprintf!(num.as_mut_ptr(), num.len() as c_int, c!("%i"), value);
-    let mut l = strlen(num.as_ptr()) as c_int;
+    com_sprintf!(&mut num, c"%i", value);
+    let digits = chars(cstr(&num));
+    let mut l = digits.len() as c_int;
     if l > width {
         l = width;
     }
     x += 2 + CHAR_WIDTH as c_int * (width - l);
 
-    let mut ptr = num.as_ptr();
-    while *ptr != 0 && l != 0 {
-        let frame = if *ptr == b'-' as c_char { STAT_MINUS as c_int } else { *ptr as c_int - '0' as c_int };
+    let mut ptr = 0;
+    while ptr < digits.len() && l != 0 {
+        let frame = if digits[ptr] == b'-' as c_char { STAT_MINUS as c_int } else { digits[ptr] as c_int - '0' as c_int };
 
+        let numberShader = cx.cgs.media.numberShaders[frame as usize];
         CG_DrawPic(
             cx,
             x as f32,
             y as f32,
             CHAR_WIDTH as f32,
             CHAR_HEIGHT as f32,
-            cx.cgs.media.numberShaders[frame as usize],
+            numberShader,
         );
         x += CHAR_WIDTH as c_int;
-        ptr = ptr.add(1);
+        ptr += 1;
         l -= 1;
     }
 }
 
 /// CG_Draw3DModel
-pub unsafe fn CG_Draw3DModel(
+pub fn CG_Draw3DModel(
     cx: Cx,
     mut x: f32,
     mut y: f32,
@@ -314,8 +324,8 @@ pub unsafe fn CG_Draw3DModel(
     mut h: f32,
     model: qhandle_t,
     skin: qhandle_t,
-    origin: *mut vec_t,
-    angles: *mut vec_t,
+    origin: &vec3_t,
+    angles: &vec3_t,
 ) {
     if cx.cv.cg_draw3dIcons.integer == 0 || cx.cv.cg_drawIcons.integer == 0 {
         return;
@@ -323,18 +333,18 @@ pub unsafe fn CG_Draw3DModel(
 
     CG_AdjustFrom640(cx, &mut x, &mut y, &mut w, &mut h);
 
-    let mut refdef: refdef_t = std::mem::zeroed();
+    let mut refdef = refdef_t::default();
 
-    let mut ent: refEntity_t = std::mem::zeroed();
-    AnglesToAxis(angles, ent.axis.as_mut_ptr());
-    VectorCopy(origin, ent.origin.as_mut_ptr());
+    let mut ent = refEntity_t::default();
+    AnglesToAxis(angles, &mut ent.axis);
+    VectorCopy(origin, &mut ent.origin);
     ent.hModel = model;
     ent.customSkin = skin;
     ent.renderfx = RF_NOSHADOW as c_int; // no stencil shadows
 
     refdef.rdflags = RDF_NOWORLDMODEL as c_int;
 
-    AxisClear(refdef.viewaxis.as_mut_ptr());
+    AxisClear(&mut refdef.viewaxis);
 
     refdef.fov_x = 30.0;
     refdef.fov_y = 30.0;
@@ -352,15 +362,19 @@ pub unsafe fn CG_Draw3DModel(
 }
 
 /// CG_DrawHead: used for both the status bar and the scoreboard
-pub unsafe fn CG_DrawHead(mut cx: Cx, x: f32, y: f32, w: f32, h: f32, clientNum: c_int, headAngles: *mut vec_t) {
+pub fn CG_DrawHead(cx: Cx, x: f32, y: f32, w: f32, h: f32, clientNum: c_int, headAngles: &vec3_t) {
     let mut origin: vec3_t = [0.0; 3];
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
 
-    let ci = addr_of_mut!(cx.cgs.clientinfo[clientNum as usize]);
+    // the clientInfo_t's fields, read once (the drawing below does not change them)
+    let (ci_headModel, ci_headOffset, ci_headSkin, ci_modelIcon, ci_deferred) = {
+        let ci = &cx.cgs.clientinfo[clientNum as usize];
+        (ci.headModel, ci.headOffset, ci.headSkin, ci.modelIcon, ci.deferred)
+    };
 
     if cx.cv.cg_draw3dIcons.integer != 0 {
-        let cm = (*ci).headModel;
+        let cm = ci_headModel;
         if cm == 0 {
             return;
         }
@@ -377,32 +391,30 @@ pub unsafe fn CG_DrawHead(mut cx: Cx, x: f32, y: f32, w: f32, h: f32, clientNum:
         origin[0] = len / 0.268; // len / tan( fov/2 )
 
         // allow per-model tweaking
-        VectorAdd(origin.as_ptr(), (*ci).headOffset.as_ptr(), origin.as_mut_ptr());
+        let o = origin;
+        VectorAdd(&o, &ci_headOffset, &mut origin);
 
-        CG_Draw3DModel(cx, x, y, w, h, (*ci).headModel, (*ci).headSkin, origin.as_mut_ptr(), headAngles);
+        CG_Draw3DModel(cx, x, y, w, h, ci_headModel, ci_headSkin, &origin, headAngles);
     } else if cx.cv.cg_drawIcons.integer != 0 {
-        CG_DrawPic(cx, x, y, w, h, (*ci).modelIcon);
+        CG_DrawPic(cx, x, y, w, h, ci_modelIcon);
     }
 
     // if they are deferred, draw a cross out
-    if (*ci).deferred != 0 {
-        CG_DrawPic(cx, x, y, w, h, cx.cgs.media.deferShader);
+    if ci_deferred != 0 {
+        let deferShader = cx.cgs.media.deferShader;
+        CG_DrawPic(cx, x, y, w, h, deferShader);
     }
 }
 
-unsafe fn item_index(item: *const gitem_t) -> usize {
-    item.offset_from(bg_itemlist.as_ptr()) as usize
-}
-
 /// CG_DrawFlagModel: used for both the status bar and the scoreboard
-pub unsafe fn CG_DrawFlagModel(cx: Cx, x: f32, y: f32, w: f32, h: f32, team: c_int, force2D: qboolean) {
+pub fn CG_DrawFlagModel(cx: Cx, x: f32, y: f32, w: f32, h: f32, team: c_int, force2D: qboolean) {
     let mut origin: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
 
     if force2D == 0 && cx.cv.cg_draw3dIcons.integer != 0 {
-        VectorClear(angles.as_mut_ptr());
+        VectorClear(&mut angles);
 
         let cm = cx.cgs.media.redFlagModel;
 
@@ -428,7 +440,7 @@ pub unsafe fn CG_DrawFlagModel(cx: Cx, x: f32, y: f32, w: f32, h: f32, team: c_i
         } else {
             return;
         };
-        CG_Draw3DModel(cx, x, y, w, h, handle, 0, origin.as_mut_ptr(), angles.as_mut_ptr());
+        CG_Draw3DModel(cx, x, y, w, h, handle, 0, &origin, &angles);
     } else if cx.cv.cg_drawIcons.integer != 0 {
         let item = if team == TEAM_RED as c_int {
             BG_FindItemForPowerup(PW_REDFLAG)
@@ -439,19 +451,20 @@ pub unsafe fn CG_DrawFlagModel(cx: Cx, x: f32, y: f32, w: f32, h: f32, team: c_i
         } else {
             return;
         };
-        if !item.is_null() {
-            CG_DrawPic(cx, x, y, w, h, cx.cg_items[item_index(item)].icon);
+        if let Some(item) = item {
+            let icon = cx.cg_items[item].icon;
+            CG_DrawPic(cx, x, y, w, h, icon);
         }
     }
 }
 
 /// CG_DrawStatusBarHead
 #[cfg(not(missionpack))]
-unsafe fn CG_DrawStatusBarHead(mut cx: Cx, mut x: f32) {
+fn CG_DrawStatusBarHead(mut cx: Cx, mut x: f32) {
     let mut angles: vec3_t = [0.0; 3];
     let size: f32;
 
-    VectorClear(angles.as_mut_ptr());
+    VectorClear(&mut angles);
 
     if cx.cg.damageTime != 0.0 && cx.cg.time as f32 - cx.cg.damageTime < DAMAGE_TIME as f32 {
         let frac: f32 = (cx.cg.time as f32 - cx.cg.damageTime) / DAMAGE_TIME as f32;
@@ -494,17 +507,18 @@ unsafe fn CG_DrawStatusBarHead(mut cx: Cx, mut x: f32) {
     angles[YAW] = cx.cg.headStartYaw + (cx.cg.headEndYaw - cx.cg.headStartYaw) * frac;
     angles[PITCH] = cx.cg.headStartPitch + (cx.cg.headEndPitch - cx.cg.headStartPitch) * frac;
 
-    CG_DrawHead(cx, x, 480.0 - size, size, size, cx.cg.snap().ps.clientNum, angles.as_mut_ptr());
+    let clientNum = cx.cg.snap().ps.clientNum;
+    CG_DrawHead(cx, x, 480.0 - size, size, size, clientNum, &angles);
 }
 
 /// CG_DrawStatusBarFlag
 #[cfg(not(missionpack))]
-unsafe fn CG_DrawStatusBarFlag(cx: Cx, x: f32, team: c_int) {
+fn CG_DrawStatusBarFlag(cx: Cx, x: f32, team: c_int) {
     CG_DrawFlagModel(cx, x, (480 - ICON_SIZE) as f32, ICON_SIZE as f32, ICON_SIZE as f32, team, qfalse);
 }
 
 /// CG_DrawTeamBackground
-pub unsafe fn CG_DrawTeamBackground(cx: Cx, x: c_int, y: c_int, w: c_int, h: c_int, alpha: f32, team: c_int) {
+pub fn CG_DrawTeamBackground(cx: Cx, x: c_int, y: c_int, w: c_int, h: c_int, alpha: f32, team: c_int) {
     let mut hcolor: vec4_t = [0.0; 4];
 
     hcolor[3] = alpha;
@@ -520,12 +534,13 @@ pub unsafe fn CG_DrawTeamBackground(cx: Cx, x: c_int, y: c_int, w: c_int, h: c_i
         return;
     }
     trap_R_SetColor(Some(&hcolor));
-    CG_DrawPic(cx, x as f32, y as f32, w as f32, h as f32, cx.cgs.media.teamStatusBar);
+    let teamStatusBar = cx.cgs.media.teamStatusBar;
+    CG_DrawPic(cx, x as f32, y as f32, w as f32, h as f32, teamStatusBar);
     trap_R_SetColor(None);
 }
 
 #[cfg(not(missionpack))]
-static CG_DrawStatusBar_colors: [[f32; 4]; 4] = [
+static CG_DrawStatusBar_colors: [vec4_t; 4] = [
     //		{ 0.2, 1.0, 0.2, 1.0 } , { 1.0, 0.2, 0.2, 1.0 }, {0.5, 0.5, 0.5, 1} };
     [1.0, 0.69, 0.0, 1.0], // normal
     [1.0, 0.2, 0.2, 1.0],  // low health
@@ -535,8 +550,8 @@ static CG_DrawStatusBar_colors: [[f32; 4]; 4] = [
 
 /// CG_DrawStatusBar
 #[cfg(not(missionpack))]
-unsafe fn CG_DrawStatusBar(mut cx: Cx) {
-    let colors = addr_of!(CG_DrawStatusBar_colors) as *const [f32; 4];
+fn CG_DrawStatusBar(mut cx: Cx) {
+    let colors = &CG_DrawStatusBar_colors;
     let mut hcolor: vec4_t = [0.0; 4];
     let mut angles: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
@@ -547,31 +562,24 @@ unsafe fn CG_DrawStatusBar(mut cx: Cx) {
     }
 
     // draw the team background
-    CG_DrawTeamBackground(cx, 0, 420, 640, 60, 0.33, cx.cg.snap().ps.persistant[PERS_TEAM as usize]);
+    let persTeam = cx.cg.snap().ps.persistant[PERS_TEAM as usize];
+    CG_DrawTeamBackground(cx, 0, 420, 640, 60, 0.33, persTeam);
 
     let slot = cx.cg.snap().ps.clientNum as usize;
-    let cent = addr_of_mut!(cx.cg_entities[slot]);
-    let ps = addr_of_mut!(cx.cg.snap_mut().ps);
+    let cent_weapon = cx.cg_entities[slot].currentState.weapon;
+    // the snapshot's playerState_t (drawing does not change it)
+    let ps = cx.cg.snap().ps;
 
-    VectorClear(angles.as_mut_ptr());
+    VectorClear(&mut angles);
 
     // draw any 3D icons first, so the changes back to 2D are minimized
-    if (*cent).currentState.weapon != 0 && cx.cg_weapons[(*cent).currentState.weapon as usize].ammoModel != 0 {
+    if cent_weapon != 0 && cx.cg_weapons[cent_weapon as usize].ammoModel != 0 {
         origin[0] = 70.0;
         origin[1] = 0.0;
         origin[2] = 0.0;
         angles[YAW] = 90.0 + 20.0 * sin(cx.cg.time as f32 / 1000.0);
-        CG_Draw3DModel(
-            cx,
-            icon_x,
-            432.0,
-            ICON_SIZE as f32,
-            ICON_SIZE as f32,
-            cx.cg_weapons[(*cent).currentState.weapon as usize].ammoModel,
-            0,
-            origin.as_mut_ptr(),
-            angles.as_mut_ptr(),
-        );
+        let ammoModel = cx.cg_weapons[cent_weapon as usize].ammoModel;
+        CG_Draw3DModel(cx, icon_x, 432.0, ICON_SIZE as f32, ICON_SIZE as f32, ammoModel, 0, &origin, &angles);
     }
 
     CG_DrawStatusBarHead(cx, (185 + CHAR_WIDTH * 3 + TEXT_ICON_SPACE) as f32);
@@ -585,28 +593,29 @@ unsafe fn CG_DrawStatusBar(mut cx: Cx) {
         CG_DrawStatusBarFlag(cx, flag_x, TEAM_FREE as c_int);
     }
 
-    if (*ps).stats[STAT_ARMOR as usize] != 0 {
+    if ps.stats[STAT_ARMOR as usize] != 0 {
         origin[0] = 90.0;
         origin[1] = 0.0;
         origin[2] = -10.0;
         angles[YAW] = ((cx.cg.time & 2047) * 360) as f32 / 2048.0;
+        let armorModel = cx.cgs.media.armorModel;
         CG_Draw3DModel(
             cx,
             (370 + CHAR_WIDTH * 3 + TEXT_ICON_SPACE) as f32,
             432.0,
             ICON_SIZE as f32,
             ICON_SIZE as f32,
-            cx.cgs.media.armorModel,
+            armorModel,
             0,
-            origin.as_mut_ptr(),
-            angles.as_mut_ptr(),
+            &origin,
+            &angles,
         );
     }
     //
     // ammo
     //
-    if (*cent).currentState.weapon != 0 {
-        let value = (*ps).ammo[(*cent).currentState.weapon as usize];
+    if cent_weapon != 0 {
+        let value = ps.ammo[cent_weapon as usize];
         if value > -1 {
             let color = if cx.cg.predictedPlayerState.weaponstate == WEAPON_FIRING as c_int
                 && cx.cg.predictedPlayerState.weaponTime > 100
@@ -618,7 +627,7 @@ unsafe fn CG_DrawStatusBar(mut cx: Cx) {
             } else {
                 1 // red
             };
-            trap_R_SetColor(Some(&(*colors.add(color))));
+            trap_R_SetColor(Some(&colors[color]));
 
             CG_DrawField(cx, 0, 432, 3, value);
             trap_R_SetColor(None);
@@ -636,40 +645,41 @@ unsafe fn CG_DrawStatusBar(mut cx: Cx) {
     //
     // health
     //
-    let value = (*ps).stats[STAT_HEALTH as usize];
+    let value = ps.stats[STAT_HEALTH as usize];
     if value > 100 {
-        trap_R_SetColor(Some(&(*colors.add(3)))); // white
+        trap_R_SetColor(Some(&colors[3])); // white
     } else if value > 25 {
-        trap_R_SetColor(Some(&(*colors.add(0)))); // green
+        trap_R_SetColor(Some(&colors[0])); // green
     } else if value > 0 {
         let color = (cx.cg.time >> 8) & 1; // flash
-        trap_R_SetColor(Some(&(*colors.add(color as usize))));
+        trap_R_SetColor(Some(&colors[color as usize]));
     } else {
-        trap_R_SetColor(Some(&(*colors.add(1)))); // red
+        trap_R_SetColor(Some(&colors[1])); // red
     }
 
     // stretch the health up when taking damage
     CG_DrawField(cx, 185, 432, 3, value);
-    CG_ColorForHealth(cx, hcolor.as_mut_ptr());
+    CG_ColorForHealth(cx, &mut hcolor);
     trap_R_SetColor(Some(&hcolor));
 
     //
     // armor
     //
-    let value = (*ps).stats[STAT_ARMOR as usize];
+    let value = ps.stats[STAT_ARMOR as usize];
     if value > 0 {
-        trap_R_SetColor(Some(&(*colors.add(0))));
+        trap_R_SetColor(Some(&colors[0]));
         CG_DrawField(cx, 370, 432, 3, value);
         trap_R_SetColor(None);
         // if we didn't draw a 3D icon, draw a 2D icon for armor
         if cx.cv.cg_draw3dIcons.integer == 0 && cx.cv.cg_drawIcons.integer != 0 {
+            let armorIcon = cx.cgs.media.armorIcon;
             CG_DrawPic(
                 cx,
                 (370 + CHAR_WIDTH * 3 + TEXT_ICON_SPACE) as f32,
                 432.0,
                 ICON_SIZE as f32,
                 ICON_SIZE as f32,
-                cx.cgs.media.armorIcon,
+                armorIcon,
             );
         }
     }
@@ -684,7 +694,7 @@ unsafe fn CG_DrawStatusBar(mut cx: Cx) {
 */
 
 /// CG_DrawAttacker
-unsafe fn CG_DrawAttacker(mut cx: Cx, mut y: f32) -> f32 {
+fn CG_DrawAttacker(mut cx: Cx, mut y: f32) -> f32 {
     let mut angles: vec3_t = [0.0; 3];
 
     if cx.cg.predictedPlayerState.stats[STAT_HEALTH as usize] <= 0 {
@@ -711,27 +721,22 @@ unsafe fn CG_DrawAttacker(mut cx: Cx, mut y: f32) -> f32 {
     angles[PITCH] = 0.0;
     angles[YAW] = 180.0;
     angles[ROLL] = 0.0;
-    CG_DrawHead(cx, 640.0 - size, y, size, size, clientNum, angles.as_mut_ptr());
+    CG_DrawHead(cx, 640.0 - size, y, size, size, clientNum, &angles);
 
     let info = CG_ConfigString(cx, CS_PLAYERS as c_int + clientNum);
-    let name = Info_ValueForKey(info, c!("n"));
+    let name = Info_ValueForKey(&info, c"n");
     y += size;
-    CG_DrawBigString(cx, 640 - Q_PrintStrlen(name).wrapping_mul(BIGCHAR_WIDTH as c_int), c_ftoi(y), name, 0.5);
+    CG_DrawBigString(cx, 640 - Q_PrintStrlen(&name).wrapping_mul(BIGCHAR_WIDTH as c_int), c_ftoi(y), &name, 0.5);
 
     y + BIGCHAR_HEIGHT as f32 + 2.0
 }
 
 /// CG_DrawSnapshot
-unsafe fn CG_DrawSnapshot(cx: Cx, y: f32) -> f32 {
-    let s = va!(
-        c!("time:%i snap:%i cmd:%i"),
-        cx.cg.snap().serverTime,
-        cx.cg.latestSnapshotNum,
-        cx.cgs.serverCommandSequence,
-    );
-    let w = CG_DrawStrlen(s) * BIGCHAR_WIDTH as c_int;
+fn CG_DrawSnapshot(cx: Cx, y: f32) -> f32 {
+    let s = va!(c"time:%i snap:%i cmd:%i", cx.cg.snap().serverTime, cx.cg.latestSnapshotNum, cx.cgs.serverCommandSequence);
+    let w = CG_DrawStrlen(&s) * BIGCHAR_WIDTH as c_int;
 
-    CG_DrawBigString(cx, 635 - w, c_ftoi(y + 2.0), s, 1.0);
+    CG_DrawBigString(cx, 635 - w, c_ftoi(y + 2.0), &s, 1.0);
 
     y + BIGCHAR_HEIGHT as f32 + 4.0
 }
@@ -739,7 +744,7 @@ unsafe fn CG_DrawSnapshot(cx: Cx, y: f32) -> f32 {
 pub const FPS_FRAMES: c_int = 4;
 
 /// CG_DrawFPS
-unsafe fn CG_DrawFPS(mut cx: Cx, y: f32) -> f32 {
+fn CG_DrawFPS(mut cx: Cx, y: f32) -> f32 {
     // don't use serverTime, because that will be drifting to
     // correct for internet lag changes, timescales, timedemos, etc
     let t = trap_Milliseconds();
@@ -760,17 +765,17 @@ unsafe fn CG_DrawFPS(mut cx: Cx, y: f32) -> f32 {
         }
         let fps = (1000 * FPS_FRAMES).wrapping_div(total);
 
-        let s = va!(c!("%ifps"), fps);
-        let w = CG_DrawStrlen(s) * BIGCHAR_WIDTH as c_int;
+        let s = va!(c"%ifps", fps);
+        let w = CG_DrawStrlen(&s) * BIGCHAR_WIDTH as c_int;
 
-        CG_DrawBigString(cx, 635 - w, c_ftoi(y + 2.0), s, 1.0);
+        CG_DrawBigString(cx, 635 - w, c_ftoi(y + 2.0), &s, 1.0);
     }
 
     y + BIGCHAR_HEIGHT as f32 + 4.0
 }
 
 /// CG_DrawTimer
-unsafe fn CG_DrawTimer(cx: Cx, y: f32) -> f32 {
+fn CG_DrawTimer(cx: Cx, y: f32) -> f32 {
     let msec = cx.cg.time.wrapping_sub(cx.cgs.levelStartTime);
 
     let mut seconds = msec / 1000;
@@ -779,16 +784,16 @@ unsafe fn CG_DrawTimer(cx: Cx, y: f32) -> f32 {
     let tens = seconds / 10;
     seconds -= tens * 10;
 
-    let s = va!(c!("%i:%i%i"), mins, tens, seconds);
-    let w = CG_DrawStrlen(s) * BIGCHAR_WIDTH as c_int;
+    let s = va!(c"%i:%i%i", mins, tens, seconds);
+    let w = CG_DrawStrlen(&s) * BIGCHAR_WIDTH as c_int;
 
-    CG_DrawBigString(cx, 635 - w, c_ftoi(y + 2.0), s, 1.0);
+    CG_DrawBigString(cx, 635 - w, c_ftoi(y + 2.0), &s, 1.0);
 
     y + BIGCHAR_HEIGHT as f32 + 4.0
 }
 
 /// CG_DrawTeamOverlay
-unsafe fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qboolean) -> f32 {
+fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qboolean) -> f32 {
     let mut hcolor: vec4_t;
     let mut st = [0 as c_char; 16];
     let tw = TINYCHAR_WIDTH as c_int;
@@ -810,10 +815,10 @@ unsafe fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qbo
     let count = if cx.numSortedTeamPlayers > 8 { 8 } else { cx.numSortedTeamPlayers };
     for i in 0..count.max(0) as usize {
         let slot = cx.sortedTeamPlayers[i] as usize;
-        let ci = addr_of_mut!(cx.cgs.clientinfo[slot]);
-        if (*ci).infoValid != 0 && (*ci).team as c_int == myteam {
+        let ci = &cx.cgs.clientinfo[slot];
+        if ci.infoValid != 0 && ci.team as c_int == myteam {
             plyrs += 1;
-            let len = CG_DrawStrlen((*ci).name.as_ptr());
+            let len = CG_DrawStrlen(cstr(&ci.name));
             if len > pwidth {
                 pwidth = len;
             }
@@ -832,8 +837,8 @@ unsafe fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qbo
     let mut lwidth = 0;
     for i in 1..MAX_LOCATIONS as c_int {
         let p = CG_ConfigString(cx, CS_LOCATIONS as c_int + i);
-        if !p.is_null() && *p != 0 {
-            let len = CG_DrawStrlen(p);
+        if !p.to_bytes().is_empty() {
+            let len = CG_DrawStrlen(&p);
             if len > lwidth {
                 lwidth = len;
             }
@@ -865,13 +870,18 @@ unsafe fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qbo
         hcolor = [0.0, 0.0, 1.0, 0.33];
     }
     trap_R_SetColor(Some(&hcolor));
-    CG_DrawPic(cx, x as f32, y, w as f32, h as f32, cx.cgs.media.teamStatusBar);
+    let teamStatusBar = cx.cgs.media.teamStatusBar;
+    CG_DrawPic(cx, x as f32, y, w as f32, h as f32, teamStatusBar);
     trap_R_SetColor(None);
 
     for i in 0..count.max(0) as usize {
         let slot = cx.sortedTeamPlayers[i] as usize;
-        let ci = addr_of_mut!(cx.cgs.clientinfo[slot]);
-        if (*ci).infoValid != 0 && (*ci).team as c_int == myteam {
+        // the clientInfo_t's fields, read once (the drawing below does not change them)
+        let (ci_infoValid, ci_team, ci_name, ci_location, ci_health, ci_armor, ci_curWeapon, ci_powerups) = {
+            let ci = &cx.cgs.clientinfo[slot];
+            (ci.infoValid, ci.team, ci.name, ci.location, ci.health, ci.armor, ci.curWeapon, ci.powerups)
+        };
+        if ci_infoValid != 0 && ci_team as c_int == myteam {
             hcolor = [1.0; 4];
 
             let mut xx = x + tw;
@@ -880,8 +890,8 @@ unsafe fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qbo
                 cx,
                 xx,
                 c_ftoi(y),
-                (*ci).name.as_ptr(),
-                hcolor.as_ptr(),
+                cstr(&ci_name),
+                &hcolor,
                 qfalse,
                 qfalse,
                 tw,
@@ -890,11 +900,11 @@ unsafe fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qbo
             );
 
             if lwidth != 0 {
-                let mut p = CG_ConfigString(cx, CS_LOCATIONS as c_int + (*ci).location);
-                if p.is_null() || *p == 0 {
-                    p = c!("unknown");
+                let mut p = CString::from(CG_ConfigString(cx, CS_LOCATIONS as c_int + ci_location));
+                if p.as_bytes().is_empty() {
+                    p = CString::from(c"unknown");
                 }
-                let mut len = CG_DrawStrlen(p);
+                let mut len = CG_DrawStrlen(&p);
                 if len > lwidth {
                     len = lwidth;
                 }
@@ -907,8 +917,8 @@ unsafe fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qbo
                     cx,
                     xx,
                     c_ftoi(y),
-                    p,
-                    hcolor.as_ptr(),
+                    &p,
+                    &hcolor,
                     qfalse,
                     qfalse,
                     tw,
@@ -917,22 +927,24 @@ unsafe fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qbo
                 );
             }
 
-            CG_GetColorForHealth((*ci).health, (*ci).armor, hcolor.as_mut_ptr());
+            CG_GetColorForHealth(ci_health, ci_armor, &mut hcolor);
 
-            com_sprintf!(st.as_mut_ptr(), st.len() as c_int, c!("%3i %3i"), (*ci).health, (*ci).armor);
+            com_sprintf!(&mut st, c"%3i %3i", ci_health, ci_armor);
 
             xx = x + tw * 3 + tw * pwidth + tw * lwidth;
 
-            CG_DrawStringExt(cx, xx, c_ftoi(y), st.as_ptr(), hcolor.as_ptr(), qfalse, qfalse, tw, th, 0);
+            CG_DrawStringExt(cx, xx, c_ftoi(y), cstr(&st), &hcolor, qfalse, qfalse, tw, th, 0);
 
             // draw weapon icon
             xx += tw * 3;
 
-            let wi = (*ci).curWeapon;
+            let wi = ci_curWeapon;
             if wi >= 0 && wi < MAX_WEAPONS as c_int && cx.cg_weapons[wi as usize].weaponIcon != 0 {
-                CG_DrawPic(cx, xx as f32, y, tw as f32, th as f32, cx.cg_weapons[wi as usize].weaponIcon);
+                let weaponIcon = cx.cg_weapons[wi as usize].weaponIcon;
+                CG_DrawPic(cx, xx as f32, y, tw as f32, th as f32, weaponIcon);
             } else {
-                CG_DrawPic(cx, xx as f32, y, tw as f32, th as f32, cx.cgs.media.deferShader);
+                let deferShader = cx.cgs.media.deferShader;
+                CG_DrawPic(cx, xx as f32, y, tw as f32, th as f32, deferShader);
             }
 
             // Draw powerup icons
@@ -942,11 +954,11 @@ unsafe fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qbo
                 xx = x + w - tw;
             }
             for j in 0..=PW_NUM_POWERUPS as c_int {
-                if (*ci).powerups & (1 << j) != 0 {
+                if ci_powerups & (1 << j) != 0 {
                     let item = BG_FindItemForPowerup(j as powerup_t);
 
-                    if !item.is_null() {
-                        CG_DrawPic(cx, xx as f32, y, tw as f32, th as f32, trap_R_RegisterShader(cstr((*item).icon)));
+                    if let Some(item) = item {
+                        CG_DrawPic(cx, xx as f32, y, tw as f32, th as f32, trap_R_RegisterShader(bg_itemlist[item].icon.unwrap_or(c"")));
                         if right != 0 {
                             xx -= tw;
                         } else {
@@ -965,7 +977,7 @@ unsafe fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qbo
 }
 
 /// CG_DrawUpperRight
-unsafe fn CG_DrawUpperRight(cx: Cx) {
+fn CG_DrawUpperRight(cx: Cx) {
     let mut y: f32 = 0.0;
 
     if cx.cgs.gametype >= GT_TEAM && cx.cv.cg_drawTeamOverlay.integer == 1 {
@@ -996,7 +1008,7 @@ unsafe fn CG_DrawUpperRight(cx: Cx) {
 
 /// CG_DrawScores: draw the small two score display
 #[cfg(not(missionpack))]
-unsafe fn CG_DrawScores(cx: Cx, mut y: f32) -> f32 {
+fn CG_DrawScores(mut cx: Cx, mut y: f32) -> f32 {
     let s1 = cx.cgs.scores1;
     let mut s2 = cx.cgs.scores2;
     let bh = BIGCHAR_HEIGHT as c_int;
@@ -1007,79 +1019,68 @@ unsafe fn CG_DrawScores(cx: Cx, mut y: f32) -> f32 {
     let mut y1 = y;
 
     // a box: x, y-4, w, BIGCHAR_HEIGHT+8
-    let fill = |x: c_int, w: c_int, color: &vec4_t| {
-        CG_FillRect(cx, x as f32, y - 4.0, w as f32, (bh + 8) as f32, color.as_ptr());
+    let fill = |cx: Cx, x: c_int, w: c_int, color: &vec4_t| {
+        CG_FillRect(cx, x as f32, y - 4.0, w as f32, (bh + 8) as f32, color);
     };
-    let select = |x: c_int, w: c_int| {
-        CG_DrawPic(cx, x as f32, y - 4.0, w as f32, (bh + 8) as f32, cx.cgs.media.selectShader);
+    let select = |cx: Cx, x: c_int, w: c_int| {
+        let selectShader = cx.cgs.media.selectShader;
+        CG_DrawPic(cx, x as f32, y - 4.0, w as f32, (bh + 8) as f32, selectShader);
     };
 
     // draw from the right side to left
     if cx.cgs.gametype >= GT_TEAM {
         let mut x = 640;
         let mut color: vec4_t = [0.0, 0.0, 1.0, 0.33];
-        let mut s = va!(c!("%2i"), s2);
-        let mut w = CG_DrawStrlen(s) * bw + 8;
+        let mut s = va!(c"%2i", s2);
+        let mut w = CG_DrawStrlen(&s) * bw + 8;
         x -= w;
-        fill(x, w, &color);
+        fill(cx, x, w, &color);
         if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_BLUE as c_int {
-            select(x, w);
+            select(cx, x, w);
         }
-        CG_DrawBigString(cx, x + 4, c_ftoi(y), s, 1.0);
+        CG_DrawBigString(cx, x + 4, c_ftoi(y), &s, 1.0);
 
         if cx.cgs.gametype == GT_CTF {
             // Display flag status
             let item = BG_FindItemForPowerup(PW_BLUEFLAG);
 
-            if !item.is_null() {
+            if item.is_some() {
                 y1 = y - bh as f32 - 8.0;
                 if cx.cgs.blueflag >= 0 && cx.cgs.blueflag <= 2 {
-                    CG_DrawPic(
-                        cx,
-                        x as f32,
-                        y1 - 4.0,
-                        w as f32,
-                        (bh + 8) as f32,
-                        cx.cgs.media.blueFlagShader[cx.cgs.blueflag as usize],
-                    );
+                    let blueFlagShader = cx.cgs.media.blueFlagShader[cx.cgs.blueflag as usize];
+                    CG_DrawPic(cx, x as f32, y1 - 4.0, w as f32, (bh + 8) as f32, blueFlagShader);
                 }
             }
         }
         color = [1.0, 0.0, 0.0, 0.33];
-        s = va!(c!("%2i"), s1);
-        w = CG_DrawStrlen(s) * bw + 8;
+        s = va!(c"%2i", s1);
+        w = CG_DrawStrlen(&s) * bw + 8;
         x -= w;
-        fill(x, w, &color);
+        fill(cx, x, w, &color);
         if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_RED as c_int {
-            select(x, w);
+            select(cx, x, w);
         }
-        CG_DrawBigString(cx, x + 4, c_ftoi(y), s, 1.0);
+        CG_DrawBigString(cx, x + 4, c_ftoi(y), &s, 1.0);
 
         if cx.cgs.gametype == GT_CTF {
             // Display flag status
             let item = BG_FindItemForPowerup(PW_REDFLAG);
 
-            if !item.is_null() {
+            if item.is_some() {
                 y1 = y - bh as f32 - 8.0;
                 if cx.cgs.redflag >= 0 && cx.cgs.redflag <= 2 {
-                    CG_DrawPic(
-                        cx,
-                        x as f32,
-                        y1 - 4.0,
-                        w as f32,
-                        (bh + 8) as f32,
-                        cx.cgs.media.redFlagShader[cx.cgs.redflag as usize],
-                    );
+                    let redFlagShader = cx.cgs.media.redFlagShader[cx.cgs.redflag as usize];
+                    CG_DrawPic(cx, x as f32, y1 - 4.0, w as f32, (bh + 8) as f32, redFlagShader);
                 }
             }
         }
 
         let v = if cx.cgs.gametype >= GT_CTF { cx.cgs.capturelimit } else { cx.cgs.fraglimit };
         if v != 0 {
-            s = va!(c!("%2i"), v);
-            w = CG_DrawStrlen(s) * bw + 8;
+            s = va!(c"%2i", v);
+            w = CG_DrawStrlen(&s) * bw + 8;
             x -= w;
-            CG_DrawBigString(cx, x + 4, c_ftoi(y), s, 1.0);
+            CG_DrawBigString(cx, x + 4, c_ftoi(y), &s, 1.0);
         }
     } else {
         let mut x = 640;
@@ -1091,37 +1092,37 @@ unsafe fn CG_DrawScores(cx: Cx, mut y: f32) -> f32 {
             s2 = score;
         }
         if s2 != SCORE_NOT_PRESENT as c_int {
-            let s = va!(c!("%2i"), s2);
-            let w = CG_DrawStrlen(s) * bw + 8;
+            let s = va!(c"%2i", s2);
+            let w = CG_DrawStrlen(&s) * bw + 8;
             x -= w;
             if !spectator && score == s2 && score != s1 {
-                fill(x, w, &[1.0, 0.0, 0.0, 0.33]);
-                select(x, w);
+                fill(cx, x, w, &[1.0, 0.0, 0.0, 0.33]);
+                select(cx, x, w);
             } else {
-                fill(x, w, &[0.5, 0.5, 0.5, 0.33]);
+                fill(cx, x, w, &[0.5, 0.5, 0.5, 0.33]);
             }
-            CG_DrawBigString(cx, x + 4, c_ftoi(y), s, 1.0);
+            CG_DrawBigString(cx, x + 4, c_ftoi(y), &s, 1.0);
         }
 
         // first place
         if s1 != SCORE_NOT_PRESENT as c_int {
-            let s = va!(c!("%2i"), s1);
-            let w = CG_DrawStrlen(s) * bw + 8;
+            let s = va!(c"%2i", s1);
+            let w = CG_DrawStrlen(&s) * bw + 8;
             x -= w;
             if !spectator && score == s1 {
-                fill(x, w, &[0.0, 0.0, 1.0, 0.33]);
-                select(x, w);
+                fill(cx, x, w, &[0.0, 0.0, 1.0, 0.33]);
+                select(cx, x, w);
             } else {
-                fill(x, w, &[0.5, 0.5, 0.5, 0.33]);
+                fill(cx, x, w, &[0.5, 0.5, 0.5, 0.33]);
             }
-            CG_DrawBigString(cx, x + 4, c_ftoi(y), s, 1.0);
+            CG_DrawBigString(cx, x + 4, c_ftoi(y), &s, 1.0);
         }
 
         if cx.cgs.fraglimit != 0 {
-            let s = va!(c!("%2i"), cx.cgs.fraglimit);
-            let w = CG_DrawStrlen(s) * bw + 8;
+            let s = va!(c"%2i", cx.cgs.fraglimit);
+            let w = CG_DrawStrlen(&s) * bw + 8;
             x -= w;
-            CG_DrawBigString(cx, x + 4, c_ftoi(y), s, 1.0);
+            CG_DrawBigString(cx, x + 4, c_ftoi(y), &s, 1.0);
         }
     }
 
@@ -1129,28 +1130,29 @@ unsafe fn CG_DrawScores(cx: Cx, mut y: f32) -> f32 {
 }
 
 #[cfg(not(missionpack))]
-static CG_DrawPowerups_colors: [[f32; 4]; 2] = [[0.2, 1.0, 0.2, 1.0], [1.0, 0.2, 0.2, 1.0]];
+static CG_DrawPowerups_colors: [vec4_t; 2] = [[0.2, 1.0, 0.2, 1.0], [1.0, 0.2, 0.2, 1.0]];
 
 /// CG_DrawPowerups
 #[cfg(not(missionpack))]
-unsafe fn CG_DrawPowerups(mut cx: Cx, mut y: f32) -> f32 {
+fn CG_DrawPowerups(mut cx: Cx, mut y: f32) -> f32 {
     let mut sorted = [0 as c_int; MAX_POWERUPS as usize];
     let mut sortedTime = [0 as c_int; MAX_POWERUPS as usize];
-    let colors = addr_of!(CG_DrawPowerups_colors) as *const [f32; 4];
+    let colors = &CG_DrawPowerups_colors;
 
-    let ps = addr_of_mut!(cx.cg.snap_mut().ps);
+    // the snapshot's playerState_t (drawing does not change it)
+    let ps = cx.cg.snap().ps;
 
-    if (*ps).stats[STAT_HEALTH as usize] <= 0 {
+    if ps.stats[STAT_HEALTH as usize] <= 0 {
         return y;
     }
 
     // sort the list by time remaining
     let mut active: c_int = 0;
     for i in 0..MAX_POWERUPS as c_int {
-        if (*ps).powerups[i as usize] == 0 {
+        if ps.powerups[i as usize] == 0 {
             continue;
         }
-        let t = (*ps).powerups[i as usize].wrapping_sub(cx.cg.time);
+        let t = ps.powerups[i as usize].wrapping_sub(cx.cg.time);
         // ZOID--don't draw if the power up has unlimited time (999 seconds)
         // This is true of the CTF flags
         if t < 0 || t > 999000 {
@@ -1181,15 +1183,15 @@ unsafe fn CG_DrawPowerups(mut cx: Cx, mut y: f32) -> f32 {
     for i in 0..active as usize {
         let item = BG_FindItemForPowerup(sorted[i] as powerup_t);
 
-        if !item.is_null() {
+        if let Some(item) = item {
             let color = 1;
 
             y -= ICON_SIZE as f32;
 
-            trap_R_SetColor(Some(&(*colors.add(color))));
+            trap_R_SetColor(Some(&colors[color]));
             CG_DrawField(cx, x, c_ftoi(y), 2, sortedTime[i] / 1000);
 
-            let t = (*ps).powerups[sorted[i] as usize];
+            let t = ps.powerups[sorted[i] as usize];
             if t.wrapping_sub(cx.cg.time) >= POWERUP_BLINKS as c_int * POWERUP_BLINK_TIME as c_int {
                 trap_R_SetColor(None);
             } else {
@@ -1213,7 +1215,7 @@ unsafe fn CG_DrawPowerups(mut cx: Cx, mut y: f32) -> f32 {
                 y + (ICON_SIZE / 2) as f32 - size / 2.0,
                 size,
                 size,
-                trap_R_RegisterShader(cstr((*item).icon)),
+                trap_R_RegisterShader(bg_itemlist[item].icon.unwrap_or(c"")),
             );
         }
     }
@@ -1224,7 +1226,7 @@ unsafe fn CG_DrawPowerups(mut cx: Cx, mut y: f32) -> f32 {
 
 /// CG_DrawLowerRight
 #[cfg(not(missionpack))]
-unsafe fn CG_DrawLowerRight(cx: Cx) {
+fn CG_DrawLowerRight(cx: Cx) {
     let mut y: f32 = (480 - ICON_SIZE) as f32;
 
     if cx.cgs.gametype >= GT_TEAM && cx.cv.cg_drawTeamOverlay.integer == 2 {
@@ -1237,7 +1239,7 @@ unsafe fn CG_DrawLowerRight(cx: Cx) {
 
 /// CG_DrawPickupItem
 #[cfg(not(missionpack))]
-unsafe fn CG_DrawPickupItem(cx: Cx, mut y: c_int) -> c_int {
+fn CG_DrawPickupItem(cx: Cx, mut y: c_int) -> c_int {
     if cx.cg.snap().ps.stats[STAT_HEALTH as usize] <= 0 {
         return y;
     }
@@ -1246,17 +1248,19 @@ unsafe fn CG_DrawPickupItem(cx: Cx, mut y: c_int) -> c_int {
 
     let value = cx.cg.itemPickup;
     if value != 0 {
-        let fadeColor = CG_FadeColor(cx, cx.cg.itemPickupTime, 3000);
-        if !fadeColor.is_null() {
+        let itemPickupTime = cx.cg.itemPickupTime;
+        let fadeColor = CG_FadeColor(cx, itemPickupTime, 3000);
+        if let Some(fadeColor) = fadeColor {
             CG_RegisterItemVisuals(cx, value);
-            trap_R_SetColor(vec4_opt(fadeColor));
-            CG_DrawPic(cx, 8.0, y as f32, ICON_SIZE as f32, ICON_SIZE as f32, cx.cg_items[value as usize].icon);
+            trap_R_SetColor(Some(&fadeColor));
+            let icon = cx.cg_items[value as usize].icon;
+            CG_DrawPic(cx, 8.0, y as f32, ICON_SIZE as f32, ICON_SIZE as f32, icon);
             CG_DrawBigString(
                 cx,
                 ICON_SIZE as c_int + 16,
                 y + (ICON_SIZE as c_int / 2 - BIGCHAR_HEIGHT as c_int / 2),
-                bg_itemlist[value as usize].pickup_name,
-                *fadeColor,
+                bg_itemlist[value as usize].pickup_name.unwrap_or(c""),
+                fadeColor[0],
             );
             trap_R_SetColor(None);
         }
@@ -1267,7 +1271,7 @@ unsafe fn CG_DrawPickupItem(cx: Cx, mut y: c_int) -> c_int {
 
 /// CG_DrawLowerLeft
 #[cfg(not(missionpack))]
-unsafe fn CG_DrawLowerLeft(cx: Cx) {
+fn CG_DrawLowerLeft(cx: Cx) {
     let mut y: f32 = (480 - ICON_SIZE) as f32;
 
     if cx.cgs.gametype >= GT_TEAM && cx.cv.cg_drawTeamOverlay.integer == 3 {
@@ -1281,7 +1285,7 @@ unsafe fn CG_DrawLowerLeft(cx: Cx) {
 
 /// CG_DrawTeamInfo
 #[cfg(not(missionpack))]
-unsafe fn CG_DrawTeamInfo(mut cx: Cx) {
+fn CG_DrawTeamInfo(mut cx: Cx) {
     let mut hcolor: vec4_t;
     const CHATLOC_Y: c_int = 420; // bottom end
     const CHATLOC_X: c_int = 0;
@@ -1310,7 +1314,7 @@ unsafe fn CG_DrawTeamInfo(mut cx: Cx) {
 
         let mut i = cx.cgs.teamLastChatPos;
         while i < cx.cgs.teamChatPos {
-            let len = CG_DrawStrlen(cx.cgs.teamChatMsgs[(i % chatHeight) as usize].as_ptr());
+            let len = CG_DrawStrlen(cstr(&cx.cgs.teamChatMsgs[(i % chatHeight) as usize]));
             if len > w {
                 w = len;
             }
@@ -1330,19 +1334,21 @@ unsafe fn CG_DrawTeamInfo(mut cx: Cx) {
         }
 
         trap_R_SetColor(Some(&hcolor));
-        CG_DrawPic(cx, CHATLOC_X as f32, (CHATLOC_Y - h) as f32, 640.0, h as f32, cx.cgs.media.teamStatusBar);
+        let teamStatusBar = cx.cgs.media.teamStatusBar;
+        CG_DrawPic(cx, CHATLOC_X as f32, (CHATLOC_Y - h) as f32, 640.0, h as f32, teamStatusBar);
         trap_R_SetColor(None);
 
         hcolor = [1.0; 4];
 
         let mut i = cx.cgs.teamChatPos - 1;
         while i >= cx.cgs.teamLastChatPos {
+            let msg = cx.cgs.teamChatMsgs[(i % chatHeight) as usize];
             CG_DrawStringExt(
                 cx,
                 CHATLOC_X + tw,
                 CHATLOC_Y - (cx.cgs.teamChatPos - i) * th,
-                cx.cgs.teamChatMsgs[(i % chatHeight) as usize].as_ptr(),
-                hcolor.as_ptr(),
+                cstr(&msg),
+                &hcolor,
                 qfalse,
                 qfalse,
                 tw,
@@ -1356,31 +1362,33 @@ unsafe fn CG_DrawTeamInfo(mut cx: Cx) {
 
 /// CG_DrawHoldableItem
 #[cfg(not(missionpack))]
-unsafe fn CG_DrawHoldableItem(cx: Cx) {
+fn CG_DrawHoldableItem(cx: Cx) {
     let value = cx.cg.snap().ps.stats[STAT_HOLDABLE_ITEM as usize];
     if value != 0 {
         CG_RegisterItemVisuals(cx, value);
+        let icon = cx.cg_items[value as usize].icon;
         CG_DrawPic(
             cx,
             (640 - ICON_SIZE) as f32,
             ((SCREEN_HEIGHT - ICON_SIZE) / 2) as f32,
             ICON_SIZE as f32,
             ICON_SIZE as f32,
-            cx.cg_items[value as usize].icon,
+            icon,
         );
     }
 }
 
 /// CG_DrawReward
-unsafe fn CG_DrawReward(mut cx: Cx) {
+fn CG_DrawReward(mut cx: Cx) {
     let mut buf = [0 as c_char; 32];
 
     if cx.cv.cg_drawRewards.integer == 0 {
         return;
     }
 
-    let mut color = CG_FadeColor(cx, cx.cg.rewardTime, REWARD_TIME as c_int);
-    if color.is_null() {
+    let rewardTime = cx.cg.rewardTime;
+    let mut color = CG_FadeColor(cx, rewardTime, REWARD_TIME as c_int);
+    if color.is_none() {
         if cx.cg.rewardStack > 0 {
             for i in 0..cx.cg.rewardStack as usize {
                 cx.cg.rewardSound[i] = cx.cg.rewardSound[i + 1];
@@ -1389,14 +1397,15 @@ unsafe fn CG_DrawReward(mut cx: Cx) {
             }
             cx.cg.rewardTime = cx.cg.time;
             cx.cg.rewardStack -= 1;
-            color = CG_FadeColor(cx, cx.cg.rewardTime, REWARD_TIME as c_int);
+            let rewardTime = cx.cg.rewardTime;
+            color = CG_FadeColor(cx, rewardTime, REWARD_TIME as c_int);
             trap_S_StartLocalSound(cx.cg.rewardSound[0], CHAN_ANNOUNCER as c_int);
         } else {
             return;
         }
     }
 
-    trap_R_SetColor(vec4_opt(color));
+    trap_R_SetColor(color.as_ref());
 
     /*
     count = cg.rewardCount[0]/10;				// number of big rewards to draw
@@ -1416,15 +1425,16 @@ unsafe fn CG_DrawReward(mut cx: Cx) {
     if cx.cg.rewardCount[0] >= 10 {
         let y: f32 = 56.0;
         let mut x: f32 = (320 - ICON_SIZE / 2) as f32;
-        CG_DrawPic(cx, x, y, (ICON_SIZE - 4) as f32, (ICON_SIZE - 4) as f32, cx.cg.rewardShader[0]);
-        com_sprintf!(buf.as_mut_ptr(), buf.len() as c_int, c!("%d"), cx.cg.rewardCount[0]);
-        x = ((SCREEN_WIDTH as c_int - SMALLCHAR_WIDTH as c_int * CG_DrawStrlen(buf.as_ptr())) / 2) as f32;
+        let rewardShader = cx.cg.rewardShader[0];
+        CG_DrawPic(cx, x, y, (ICON_SIZE - 4) as f32, (ICON_SIZE - 4) as f32, rewardShader);
+        com_sprintf!(&mut buf, c"%d", cx.cg.rewardCount[0]);
+        x = ((SCREEN_WIDTH as c_int - SMALLCHAR_WIDTH as c_int * CG_DrawStrlen(cstr(&buf))) / 2) as f32;
         CG_DrawStringExt(
             cx,
             c_ftoi(x),
             c_ftoi(y + ICON_SIZE as f32),
-            buf.as_ptr(),
-            color,
+            cstr(&buf),
+            &color.unwrap_or_default(),
             qfalse,
             qtrue,
             SMALLCHAR_WIDTH as c_int,
@@ -1437,7 +1447,8 @@ unsafe fn CG_DrawReward(mut cx: Cx) {
         let y: f32 = 56.0;
         let mut x: f32 = (320 - count.wrapping_mul(ICON_SIZE as c_int) / 2) as f32;
         for _ in 0..count.max(0) {
-            CG_DrawPic(cx, x, y, (ICON_SIZE - 4) as f32, (ICON_SIZE - 4) as f32, cx.cg.rewardShader[0]);
+            let rewardShader = cx.cg.rewardShader[0];
+            CG_DrawPic(cx, x, y, (ICON_SIZE - 4) as f32, (ICON_SIZE - 4) as f32, rewardShader);
             x += ICON_SIZE as f32;
         }
     }
@@ -1466,7 +1477,7 @@ pub struct lagometer_t {
 
 /// CG_AddLagometerFrameInfo: adds the current interpolate / extrapolate
 /// bar for this frame
-pub unsafe fn CG_AddLagometerFrameInfo(mut cx: Cx) {
+pub fn CG_AddLagometerFrameInfo(mut cx: Cx) {
     let offset = cx.cg.time.wrapping_sub(cx.cg.latestSnapshotTime);
     let slot = (cx.lagometer.frameCount & (LAG_SAMPLES - 1)) as usize;
     cx.lagometer.frameSamples[slot] = offset;
@@ -1477,7 +1488,7 @@ pub unsafe fn CG_AddLagometerFrameInfo(mut cx: Cx) {
 /// ping time and the number of snapshots that were dropped before it.
 ///
 /// Pass NULL for a dropped packet.
-pub unsafe fn CG_AddLagometerSnapshotInfo(mut cx: Cx, snap: Option<(c_int, c_int)>) {
+pub fn CG_AddLagometerSnapshotInfo(mut cx: Cx, snap: Option<(c_int, c_int)>) {
     let k = (cx.lagometer.snapshotCount & (LAG_SAMPLES - 1)) as usize;
     // dropped packet
     let Some((ping, snapFlags)) = snap else {
@@ -1494,8 +1505,8 @@ pub unsafe fn CG_AddLagometerSnapshotInfo(mut cx: Cx, snap: Option<(c_int, c_int
 
 /// CG_DrawDisconnect: should we draw something differnet for long lag vs
 /// no packets?
-unsafe fn CG_DrawDisconnect(cx: Cx) {
-    let mut cmd: usercmd_t = std::mem::zeroed();
+fn CG_DrawDisconnect(cx: Cx) {
+    let mut cmd = usercmd_t::default();
 
     // draw the phone jack if we are completely past our buffers
     let cmdNum = trap_GetCurrentCmdNumber().wrapping_sub(CMD_BACKUP as c_int).wrapping_add(1);
@@ -1506,7 +1517,7 @@ unsafe fn CG_DrawDisconnect(cx: Cx) {
     }
 
     // also add text in center of screen
-    let s = c!("Connection Interrupted"); // bk 010215 - FIXME
+    let s = c"Connection Interrupted"; // bk 010215 - FIXME
     let w = CG_DrawStrlen(s) * BIGCHAR_WIDTH as c_int;
     CG_DrawBigString(cx, 320 - w / 2, 100, s, 1.0);
 
@@ -1524,12 +1535,12 @@ unsafe fn CG_DrawDisconnect(cx: Cx) {
 const MAX_LAGOMETER_PING: c_int = 900;
 const MAX_LAGOMETER_RANGE: c_int = 300;
 
-unsafe fn color_of(c: u8) -> *const f32 {
-    g_color_table[ColorIndex(c as c_int) as usize].as_ptr()
+fn color_of(c: u8) -> &'static vec4_t {
+    &g_color_table[ColorIndex(c as c_int) as usize]
 }
 
 /// CG_DrawLagometer
-unsafe fn CG_DrawLagometer(cx: Cx) {
+fn CG_DrawLagometer(cx: Cx) {
     if cx.cv.cg_lagometer.integer == 0 || cx.cgs.localServer != 0 {
         CG_DrawDisconnect(cx);
         return;
@@ -1542,7 +1553,8 @@ unsafe fn CG_DrawLagometer(cx: Cx) {
     let y: c_int = mp_else!(480 - 144, 480 - 48);
 
     trap_R_SetColor(None);
-    CG_DrawPic(cx, x as f32, y as f32, 48.0, 48.0, cx.cgs.media.lagometerShader);
+    let lagometerShader = cx.cgs.media.lagometerShader;
+    CG_DrawPic(cx, x as f32, y as f32, 48.0, 48.0, lagometerShader);
 
     let mut ax = x as f32;
     let mut ay = y as f32;
@@ -1565,7 +1577,7 @@ unsafe fn CG_DrawLagometer(cx: Cx) {
         if v > 0.0 {
             if color != 1 {
                 color = 1;
-                trap_R_SetColor(vec4_opt(color_of(COLOR_YELLOW)));
+                trap_R_SetColor(Some(color_of(COLOR_YELLOW)));
             }
             if v > range {
                 v = range;
@@ -1574,7 +1586,7 @@ unsafe fn CG_DrawLagometer(cx: Cx) {
         } else if v < 0.0 {
             if color != 2 {
                 color = 2;
-                trap_R_SetColor(vec4_opt(color_of(COLOR_BLUE)));
+                trap_R_SetColor(Some(color_of(COLOR_BLUE)));
             }
             v = -v;
             if v > range {
@@ -1597,12 +1609,12 @@ unsafe fn CG_DrawLagometer(cx: Cx) {
             if cx.lagometer.snapshotFlags[i] & SNAPFLAG_RATE_DELAYED as c_int != 0 {
                 if color != 5 {
                     color = 5; // YELLOW for rate delay
-                    trap_R_SetColor(vec4_opt(color_of(COLOR_YELLOW)));
+                    trap_R_SetColor(Some(color_of(COLOR_YELLOW)));
                 }
             } else {
                 if color != 3 {
                     color = 3;
-                    trap_R_SetColor(vec4_opt(color_of(COLOR_GREEN)));
+                    trap_R_SetColor(Some(color_of(COLOR_GREEN)));
                 }
             }
             v = v * vscale;
@@ -1623,7 +1635,7 @@ unsafe fn CG_DrawLagometer(cx: Cx) {
         } else if v < 0.0 {
             if color != 4 {
                 color = 4; // RED for dropped snapshots
-                trap_R_SetColor(vec4_opt(color_of(COLOR_RED)));
+                trap_R_SetColor(Some(color_of(COLOR_RED)));
             }
             trap_R_DrawStretchPic(
                 ax + aw - a as f32,
@@ -1643,7 +1655,7 @@ unsafe fn CG_DrawLagometer(cx: Cx) {
     trap_R_SetColor(None);
 
     if cx.cv.cg_nopredict.integer != 0 || cx.cv.cg_synchronousClients.integer != 0 {
-        CG_DrawBigString(cx, c_ftoi(ax), c_ftoi(ay), c!("snc"), 1.0);
+        CG_DrawBigString(cx, c_ftoi(ax), c_ftoi(ay), c"snc", 1.0);
     }
 
     CG_DrawDisconnect(cx);
@@ -1666,8 +1678,8 @@ pub const CENTERPRINT_Y: c_int = 143;
 
 /// CG_CenterPrint: called for important messages that should stay in the
 /// center of the screen for a few moments
-pub unsafe fn CG_CenterPrint(mut cx: Cx, str_: *const c_char, y: c_int, charWidth: c_int) {
-    Q_strncpyz(cx.cg.centerPrint.as_mut_ptr(), str_, cx.cg.centerPrint.len() as c_int);
+pub fn CG_CenterPrint(mut cx: Cx, str_: &CStr, y: c_int, charWidth: c_int) {
+    Q_strncpyz(&mut cx.cg.centerPrint, str_);
 
     cx.cg.centerPrintTime = cx.cg.time;
     cx.cg.centerPrintY = y;
@@ -1675,29 +1687,30 @@ pub unsafe fn CG_CenterPrint(mut cx: Cx, str_: *const c_char, y: c_int, charWidt
 
     // count the number of lines for centering
     cx.cg.centerPrintLines = 1;
-    let mut s = cx.cg.centerPrint.as_ptr();
-    while *s != 0 {
-        if *s == b'\n' as c_char {
+    for &c in chars(cstr(&cx.cg.centerPrint)) {
+        if c == b'\n' as c_char {
             cx.cg.centerPrintLines += 1;
         }
-        s = s.add(1);
     }
 }
 
 /// CG_DrawCenterString
-unsafe fn CG_DrawCenterString(cx: Cx) {
+fn CG_DrawCenterString(cx: Cx) {
     if cx.cg.centerPrintTime == 0 {
         return;
     }
 
-    let color = CG_FadeColor(cx, cx.cg.centerPrintTime, c_ftoi(1000.0 * cx.cv.cg_centertime.value));
-    if color.is_null() {
+    let centerPrintTime = cx.cg.centerPrintTime;
+    let Some(color) = CG_FadeColor(cx, centerPrintTime, c_ftoi(1000.0 * cx.cv.cg_centertime.value)) else {
         return;
-    }
+    };
 
-    trap_R_SetColor(vec4_opt(color));
+    trap_R_SetColor(Some(&color));
 
-    let mut start = cx.cg.centerPrint.as_ptr();
+    // the centerPrint string: it does not change while drawing
+    let centerPrint = cx.cg.centerPrint;
+    let text = chars(cstr(&centerPrint));
+    let mut start = 0usize;
 
     let mut y = cx.cg.centerPrintY - cx.cg.centerPrintLines * BIGCHAR_HEIGHT as c_int / 2;
 
@@ -1706,60 +1719,42 @@ unsafe fn CG_DrawCenterString(cx: Cx) {
 
         let mut l = 0usize;
         while l < 50 {
-            if *start.add(l) == 0 || *start.add(l) == b'\n' as c_char {
+            if start + l >= text.len() || text[start + l] == b'\n' as c_char {
                 break;
             }
-            linebuffer[l] = *start.add(l);
+            linebuffer[l] = text[start + l];
             l += 1;
         }
         linebuffer[l] = 0;
 
         #[cfg(missionpack)]
         {
-            let w = CG_Text_Width(cx, linebuffer.as_ptr(), 0.5, 0);
-            let h = CG_Text_Height(cx, linebuffer.as_ptr(), 0.5, 0);
+            let line = cstr(&linebuffer);
+            let w = CG_Text_Width(cx, line, 0.5, 0);
+            let h = CG_Text_Height(cx, line, 0.5, 0);
             let x = (SCREEN_WIDTH as c_int - w) / 2;
-            CG_Text_Paint(
-                cx,
-                x as f32,
-                (y + h) as f32,
-                0.5,
-                color,
-                linebuffer.as_ptr(),
-                0.0,
-                0,
-                ITEM_TEXTSTYLE_SHADOWEDMORE as c_int,
-            );
+            CG_Text_Paint(cx, x as f32, (y + h) as f32, 0.5, &color, line, 0.0, 0, ITEM_TEXTSTYLE_SHADOWEDMORE as c_int);
             y += h + 6;
         }
         #[cfg(not(missionpack))]
         {
-            let w = cx.cg.centerPrintCharWidth * CG_DrawStrlen(linebuffer.as_ptr());
+            let line = cstr(&linebuffer);
+            let w = cx.cg.centerPrintCharWidth * CG_DrawStrlen(line);
 
             let x = (SCREEN_WIDTH as c_int - w) / 2;
 
-            CG_DrawStringExt(
-                cx,
-                x,
-                y,
-                linebuffer.as_ptr(),
-                color,
-                qfalse,
-                qtrue,
-                cx.cg.centerPrintCharWidth,
-                c_ftoi(cx.cg.centerPrintCharWidth as f32 * 1.5),
-                0,
-            );
+            let charWidth = cx.cg.centerPrintCharWidth;
+            CG_DrawStringExt(cx, x, y, line, &color, qfalse, qtrue, charWidth, c_ftoi(charWidth as f32 * 1.5), 0);
 
             y = c_ftoi(y as f32 + cx.cg.centerPrintCharWidth as f32 * 1.5);
         }
-        while *start != 0 && *start != b'\n' as c_char {
-            start = start.add(1);
+        while start < text.len() && text[start] != b'\n' as c_char {
+            start += 1;
         }
-        if *start == 0 {
+        if start >= text.len() {
             break;
         }
-        start = start.add(1);
+        start += 1;
     }
 
     trap_R_SetColor(None);
@@ -1774,7 +1769,7 @@ CROSSHAIR
 */
 
 /// CG_DrawCrosshair
-unsafe fn CG_DrawCrosshair(cx: Cx) {
+fn CG_DrawCrosshair(cx: Cx) {
     if cx.cv.cg_drawCrosshair.integer == 0 {
         return;
     }
@@ -1791,7 +1786,7 @@ unsafe fn CG_DrawCrosshair(cx: Cx) {
     if cx.cv.cg_crosshairHealth.integer != 0 {
         let mut hcolor: vec4_t = [0.0; 4];
 
-        CG_ColorForHealth(cx, hcolor.as_mut_ptr());
+        CG_ColorForHealth(cx, &mut hcolor);
         trap_R_SetColor(Some(&hcolor));
     } else {
         trap_R_SetColor(None);
@@ -1832,21 +1827,19 @@ unsafe fn CG_DrawCrosshair(cx: Cx) {
 }
 
 /// CG_ScanForCrosshairEntity
-unsafe fn CG_ScanForCrosshairEntity(mut cx: Cx) {
-    let mut trace: trace_t = zeroed();
+fn CG_ScanForCrosshairEntity(mut cx: Cx) {
     let mut start: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
 
-    VectorCopy(cx.cg.refdef.vieworg.as_ptr(), start.as_mut_ptr());
-    VectorMA(start.as_ptr(), 131072.0, cx.cg.refdef.viewaxis[0].as_ptr(), end.as_mut_ptr());
+    VectorCopy(&cx.cg.refdef.vieworg, &mut start);
+    VectorMA(&start, 131072.0, &cx.cg.refdef.viewaxis[0], &mut end);
 
-    CG_Trace(
+    let trace = CG_Trace(
         cx,
-        &mut trace,
-        start.as_ptr(),
-        vec3_origin.as_ptr(),
-        vec3_origin.as_ptr(),
-        end.as_ptr(),
+        &start,
+        Some(&vec3_origin),
+        Some(&vec3_origin),
+        &end,
         cx.cg.snap().ps.clientNum,
         (CONTENTS_SOLID | CONTENTS_BODY) as c_int,
     );
@@ -1871,7 +1864,7 @@ unsafe fn CG_ScanForCrosshairEntity(mut cx: Cx) {
 }
 
 /// CG_DrawCrosshairNames
-unsafe fn CG_DrawCrosshairNames(cx: Cx) {
+fn CG_DrawCrosshairNames(cx: Cx) {
     if cx.cv.cg_drawCrosshair.integer == 0 {
         return;
     }
@@ -1886,23 +1879,26 @@ unsafe fn CG_DrawCrosshairNames(cx: Cx) {
     CG_ScanForCrosshairEntity(cx);
 
     // draw the name of the player being looked at
-    let color = CG_FadeColor(cx, cx.cg.crosshairClientTime, 1000);
-    if color.is_null() {
+    let crosshairClientTime = cx.cg.crosshairClientTime;
+    let Some(color) = CG_FadeColor(cx, crosshairClientTime, 1000) else {
         trap_R_SetColor(None);
         return;
-    }
+    };
 
-    let name = cx.cgs.clientinfo[cx.cg.crosshairClientNum as usize].name.as_ptr();
+    let name = cx.cgs.clientinfo[cx.cg.crosshairClientNum as usize].name;
+    let name = cstr(&name);
     #[cfg(missionpack)]
     {
-        *color.add(3) *= 0.5;
+        // (the C scaled the state's CG_FadeColor_color itself)
+        cx.CG_FadeColor_color[3] *= 0.5;
+        let color = cx.CG_FadeColor_color;
         let w = CG_Text_Width(cx, name, 0.3, 0) as f32;
-        CG_Text_Paint(cx, 320.0 - w / 2.0, 190.0, 0.3, color, name, 0.0, 0, ITEM_TEXTSTYLE_SHADOWED as c_int);
+        CG_Text_Paint(cx, 320.0 - w / 2.0, 190.0, 0.3, &color, name, 0.0, 0, ITEM_TEXTSTYLE_SHADOWED as c_int);
     }
     #[cfg(not(missionpack))]
     {
         let w = (CG_DrawStrlen(name) * BIGCHAR_WIDTH as c_int) as f32;
-        CG_DrawBigString(cx, c_ftoi(320.0 - w / 2.0), 170, name, *color.add(3) * 0.5);
+        CG_DrawBigString(cx, c_ftoi(320.0 - w / 2.0), 170, name, color[3] * 0.5);
     }
     trap_R_SetColor(None);
 }
@@ -1910,17 +1906,17 @@ unsafe fn CG_DrawCrosshairNames(cx: Cx) {
 //==============================================================================
 
 /// CG_DrawSpectator
-unsafe fn CG_DrawSpectator(cx: Cx) {
-    CG_DrawBigString(cx, 320 - 9 * 8, 440, c!("SPECTATOR"), 1.0);
+fn CG_DrawSpectator(cx: Cx) {
+    CG_DrawBigString(cx, 320 - 9 * 8, 440, c"SPECTATOR", 1.0);
     if cx.cgs.gametype == GT_TOURNAMENT {
-        CG_DrawBigString(cx, 320 - 15 * 8, 460, c!("waiting to play"), 1.0);
+        CG_DrawBigString(cx, 320 - 15 * 8, 460, c"waiting to play", 1.0);
     } else if cx.cgs.gametype >= GT_TEAM {
-        CG_DrawBigString(cx, 320 - 39 * 8, 460, c!("press ESC and use the JOIN menu to play"), 1.0);
+        CG_DrawBigString(cx, 320 - 39 * 8, 460, c"press ESC and use the JOIN menu to play", 1.0);
     }
 }
 
 /// CG_DrawVote
-unsafe fn CG_DrawVote(mut cx: Cx) {
+fn CG_DrawVote(mut cx: Cx) {
     if cx.cgs.voteTime == 0 {
         return;
     }
@@ -1935,21 +1931,21 @@ unsafe fn CG_DrawVote(mut cx: Cx) {
     if sec < 0 {
         sec = 0;
     }
-    let s = va!(c!("VOTE(%i):%s yes:%i no:%i"), sec, cx.cgs.voteString.as_ptr(), cx.cgs.voteYes, cx.cgs.voteNo,);
-    CG_DrawSmallString(cx, 0, 58, s, 1.0);
+    let s = va!(c"VOTE(%i):%s yes:%i no:%i", sec, &cx.cgs.voteString, cx.cgs.voteYes, cx.cgs.voteNo);
+    CG_DrawSmallString(cx, 0, 58, &s, 1.0);
     #[cfg(missionpack)]
     {
-        let s = c!("or press ESC then click Vote");
+        let s = c"or press ESC then click Vote";
         CG_DrawSmallString(cx, 0, 58 + SMALLCHAR_HEIGHT as c_int + 2, s, 1.0);
     }
 }
 
 /// CG_DrawTeamVote
-unsafe fn CG_DrawTeamVote(mut cx: Cx) {
+fn CG_DrawTeamVote(mut cx: Cx) {
     let cs_offset: usize;
-    if (*cx.cgs.clientinfo.as_ptr()).team == TEAM_RED {
+    if cx.cgs.clientinfo[0].team == TEAM_RED {
         cs_offset = 0;
-    } else if (*cx.cgs.clientinfo.as_ptr()).team == TEAM_BLUE {
+    } else if cx.cgs.clientinfo[0].team == TEAM_BLUE {
         cs_offset = 1;
     } else {
         return;
@@ -1970,90 +1966,95 @@ unsafe fn CG_DrawTeamVote(mut cx: Cx) {
         sec = 0;
     }
     let s = va!(
-        c!("TEAMVOTE(%i):%s yes:%i no:%i"),
+        c"TEAMVOTE(%i):%s yes:%i no:%i",
         sec,
-        cx.cgs.teamVoteString[cs_offset].as_ptr(),
+        &cx.cgs.teamVoteString[cs_offset],
         cx.cgs.teamVoteYes[cs_offset],
         cx.cgs.teamVoteNo[cs_offset],
     );
-    CG_DrawSmallString(cx, 0, 90, s, 1.0);
+    CG_DrawSmallString(cx, 0, 90, &s, 1.0);
 }
 
 /// CG_DrawScoreboard
-#[cfg_attr(not(missionpack), allow(unused_mut, unused_variables))]
-unsafe fn CG_DrawScoreboard(mut cx: Cx) -> qboolean {
-    #[cfg(missionpack)]
-    {
-        if cx.menuScoreboard.is_some() {
+#[cfg(missionpack)]
+#[allow(unsafe_code)]
+fn CG_DrawScoreboard(mut cx: Cx) -> qboolean {
+    if cx.menuScoreboard.is_some() {
+        // SAFETY: ui_shared's menu storage; no reference to it is live
+        unsafe {
             (*menu_at(cx.menuScoreboard)).window.flags &= !(WINDOW_FORCED as c_int);
         }
-        if cx.cv.cg_paused.integer != 0 {
+    }
+    if cx.cv.cg_paused.integer != 0 {
+        cx.cg.deferredPlayerLoading = 0;
+        cx.firstTime = qtrue;
+        return qfalse;
+    }
+
+    // should never happen in Team Arena
+    if cx.cgs.gametype == GT_SINGLE_PLAYER && cx.cg.predictedPlayerState.pm_type == PM_INTERMISSION as c_int {
+        cx.cg.deferredPlayerLoading = 0;
+        cx.firstTime = qtrue;
+        return qfalse;
+    }
+
+    // don't draw scoreboard during death while warmup up
+    if cx.cg.warmup != 0 && cx.cg.showScores == 0 {
+        return qfalse;
+    }
+
+    if cx.cg.showScores != 0
+        || cx.cg.predictedPlayerState.pm_type == PM_DEAD as c_int
+        || cx.cg.predictedPlayerState.pm_type == PM_INTERMISSION as c_int
+    {
+        // fade = 1.0, unused
+    } else {
+        let scoreFadeTime = cx.cg.scoreFadeTime;
+        let fadeColor = CG_FadeColor(cx, scoreFadeTime, FADE_TIME as c_int);
+        if fadeColor.is_none() {
+            // next time scoreboard comes up, don't print killer
             cx.cg.deferredPlayerLoading = 0;
+            cx.cg.killerName[0] = 0;
             cx.firstTime = qtrue;
             return qfalse;
         }
+    }
 
-        // should never happen in Team Arena
-        if cx.cgs.gametype == GT_SINGLE_PLAYER && cx.cg.predictedPlayerState.pm_type == PM_INTERMISSION as c_int {
-            cx.cg.deferredPlayerLoading = 0;
-            cx.firstTime = qtrue;
-            return qfalse;
-        }
-
-        // don't draw scoreboard during death while warmup up
-        if cx.cg.warmup != 0 && cx.cg.showScores == 0 {
-            return qfalse;
-        }
-
-        if cx.cg.showScores != 0
-            || cx.cg.predictedPlayerState.pm_type == PM_DEAD as c_int
-            || cx.cg.predictedPlayerState.pm_type == PM_INTERMISSION as c_int
-        {
-            // fade = 1.0, unused
-        } else {
-            let fadeColor = CG_FadeColor(cx, cx.cg.scoreFadeTime, FADE_TIME as c_int);
-            if fadeColor.is_null() {
-                // next time scoreboard comes up, don't print killer
-                cx.cg.deferredPlayerLoading = 0;
-                cx.cg.killerName[0] = 0;
-                cx.firstTime = qtrue;
-                return qfalse;
-            }
-        }
-
+    // SAFETY: ui_shared's menu storage, reached through the display context's callbacks as in the C
+    unsafe {
         if cx.menuScoreboard.is_none() {
             if cx.cgs.gametype >= GT_TEAM {
-                cx.menuScoreboard = menu_index(Menus_FindByName(c!("teamscore_menu")));
+                cx.menuScoreboard = menu_index(Menus_FindByName(c"teamscore_menu".as_ptr()));
             } else {
-                cx.menuScoreboard = menu_index(Menus_FindByName(c!("score_menu")));
+                cx.menuScoreboard = menu_index(Menus_FindByName(c"score_menu".as_ptr()));
             }
         }
 
         if cx.menuScoreboard.is_some() {
             let menu = menu_at(cx.menuScoreboard);
             if cx.firstTime != 0 {
-                CG_SetScoreSelection(cx, menu as *mut c_void);
+                CG_SetScoreSelection(cx, Some(&mut *menu));
                 cx.firstTime = qfalse;
             }
             Menu_Paint(menu, qtrue);
         }
-
-        // load any models that have been deferred
-        cx.cg.deferredPlayerLoading = cx.cg.deferredPlayerLoading.wrapping_add(1);
-        if cx.cg.deferredPlayerLoading > 10 {
-            CG_LoadDeferredPlayers(cx);
-        }
-
-        qtrue
     }
-    #[cfg(not(missionpack))]
-    {
-        CG_DrawOldScoreboard(cx)
+
+    // load any models that have been deferred
+    cx.cg.deferredPlayerLoading = cx.cg.deferredPlayerLoading.wrapping_add(1);
+    if cx.cg.deferredPlayerLoading > 10 {
+        CG_LoadDeferredPlayers(cx);
     }
+
+    qtrue
+}
+#[cfg(not(missionpack))]
+fn CG_DrawScoreboard(cx: Cx) -> qboolean {
+    CG_DrawOldScoreboard(cx)
 }
 
 /// CG_DrawIntermission
-unsafe fn CG_DrawIntermission(mut cx: Cx) {
+fn CG_DrawIntermission(mut cx: Cx) {
     #[cfg(not(missionpack))]
     if cx.cgs.gametype == GT_SINGLE_PLAYER {
         CG_DrawCenterString(cx);
@@ -2064,15 +2065,16 @@ unsafe fn CG_DrawIntermission(mut cx: Cx) {
 }
 
 /// CG_DrawFollow
-unsafe fn CG_DrawFollow(cx: Cx) -> qboolean {
+fn CG_DrawFollow(cx: Cx) -> qboolean {
     if cx.cg.snap().ps.pm_flags & PMF_FOLLOW as c_int == 0 {
         return qfalse;
     }
     let color: vec4_t = [1.0, 1.0, 1.0, 1.0];
 
-    CG_DrawBigString(cx, 320 - 9 * 8, 24, c!("following"), 1.0);
+    CG_DrawBigString(cx, 320 - 9 * 8, 24, c"following", 1.0);
 
-    let name = cx.cgs.clientinfo[cx.cg.snap().ps.clientNum as usize].name.as_ptr();
+    let name = cx.cgs.clientinfo[cx.cg.snap().ps.clientNum as usize].name;
+    let name = cstr(&name);
 
     let x = 0.5 * (640 - GIANT_WIDTH as c_int * CG_DrawStrlen(name)) as f32;
 
@@ -2081,7 +2083,7 @@ unsafe fn CG_DrawFollow(cx: Cx) -> qboolean {
         c_ftoi(x),
         40,
         name,
-        color.as_ptr(),
+        &color,
         qtrue,
         qtrue,
         GIANT_WIDTH as c_int,
@@ -2093,7 +2095,7 @@ unsafe fn CG_DrawFollow(cx: Cx) -> qboolean {
 }
 
 /// CG_DrawAmmoWarning
-unsafe fn CG_DrawAmmoWarning(cx: Cx) {
+fn CG_DrawAmmoWarning(cx: Cx) {
     if cx.cv.cg_drawAmmoWarning.integer == 0 {
         return;
     }
@@ -2102,14 +2104,14 @@ unsafe fn CG_DrawAmmoWarning(cx: Cx) {
         return;
     }
 
-    let s = if cx.cg.lowAmmoWarning == 2 { c!("OUT OF AMMO") } else { c!("LOW AMMO WARNING") };
+    let s = if cx.cg.lowAmmoWarning == 2 { c"OUT OF AMMO" } else { c"LOW AMMO WARNING" };
     let w = CG_DrawStrlen(s) * BIGCHAR_WIDTH as c_int;
     CG_DrawBigString(cx, 320 - w / 2, 64, s, 1.0);
 }
 
 /// CG_DrawProxWarning
 #[cfg(missionpack)]
-unsafe fn CG_DrawProxWarning(mut cx: Cx) {
+fn CG_DrawProxWarning(mut cx: Cx) {
     let mut s = [0 as c_char; 32];
 
     if cx.cg.snap().ps.eFlags & EF_TICKING as c_int == 0 {
@@ -2130,30 +2132,30 @@ unsafe fn CG_DrawProxWarning(mut cx: Cx) {
     }
 
     if cx.proxTick != 0 {
-        com_sprintf!(s.as_mut_ptr(), s.len() as c_int, c!("INTERNAL COMBUSTION IN: %i"), cx.proxTick,);
+        com_sprintf!(&mut s, c"INTERNAL COMBUSTION IN: %i", cx.proxTick);
     } else {
-        com_sprintf!(s.as_mut_ptr(), s.len() as c_int, c!("YOU HAVE BEEN MINED"));
+        com_sprintf!(&mut s, c"YOU HAVE BEEN MINED");
     }
 
-    let w = CG_DrawStrlen(s.as_ptr()) * BIGCHAR_WIDTH as c_int;
+    let w = CG_DrawStrlen(cstr(&s)) * BIGCHAR_WIDTH as c_int;
     CG_DrawBigStringColor(
         cx,
         320 - w / 2,
         64 + BIGCHAR_HEIGHT as c_int,
-        s.as_ptr(),
-        g_color_table[ColorIndex(COLOR_RED as c_int) as usize].as_ptr().cast_mut(),
+        cstr(&s),
+        &g_color_table[ColorIndex(COLOR_RED as c_int) as usize],
     );
 }
 
 /// CG_DrawWarmup
-unsafe fn CG_DrawWarmup(mut cx: Cx) {
+fn CG_DrawWarmup(mut cx: Cx) {
     let mut sec = cx.cg.warmup;
     if sec == 0 {
         return;
     }
 
     if sec < 0 {
-        let s = c!("Waiting for players");
+        let s = c"Waiting for players";
         let w = CG_DrawStrlen(s) * BIGCHAR_WIDTH as c_int;
         CG_DrawBigString(cx, 320 - w / 2, 24, s, 1.0);
         cx.cg.warmupCount = 0;
@@ -2162,30 +2164,30 @@ unsafe fn CG_DrawWarmup(mut cx: Cx) {
 
     if cx.cgs.gametype == GT_TOURNAMENT {
         // find the two active players
-        let mut ci1: *mut clientInfo_t = null_mut();
-        let mut ci2: *mut clientInfo_t = null_mut();
+        let mut ci1: Option<usize> = None;
+        let mut ci2: Option<usize> = None;
         for i in 0..cx.cgs.maxclients.max(0) as usize {
             if cx.cgs.clientinfo[i].infoValid != 0 && cx.cgs.clientinfo[i].team == TEAM_FREE {
-                if ci1.is_null() {
-                    ci1 = addr_of_mut!(cx.cgs.clientinfo[i]);
+                if ci1.is_none() {
+                    ci1 = Some(i);
                 } else {
-                    ci2 = addr_of_mut!(cx.cgs.clientinfo[i]);
+                    ci2 = Some(i);
                 }
             }
         }
 
-        if !ci1.is_null() && !ci2.is_null() {
-            let s = va!(c!("%s vs %s"), (*ci1).name.as_ptr(), (*ci2).name.as_ptr());
+        if let (Some(ci1), Some(ci2)) = (ci1, ci2) {
+            let s = va!(c"%s vs %s", &cx.cgs.clientinfo[ci1].name, &cx.cgs.clientinfo[ci2].name);
             #[cfg(missionpack)]
             {
-                let w = CG_Text_Width(cx, s, 0.6, 0);
+                let w = CG_Text_Width(cx, &s, 0.6, 0);
                 CG_Text_Paint(
                     cx,
                     (320 - w / 2) as f32,
                     60.0,
                     0.6,
-                    colorWhite.as_ptr().cast_mut(),
-                    s,
+                    &colorWhite,
+                    &s,
                     0.0,
                     0,
                     ITEM_TEXTSTYLE_SHADOWEDMORE as c_int,
@@ -2193,14 +2195,14 @@ unsafe fn CG_DrawWarmup(mut cx: Cx) {
             }
             #[cfg(not(missionpack))]
             {
-                let w = CG_DrawStrlen(s);
+                let w = CG_DrawStrlen(&s);
                 let cw = if w > 640 / GIANT_WIDTH as c_int { 640 / w } else { GIANT_WIDTH as c_int };
                 CG_DrawStringExt(
                     cx,
                     320 - w * cw / 2,
                     20,
-                    s,
-                    colorWhite.as_ptr(),
+                    &s,
+                    &colorWhite,
                     qfalse,
                     qtrue,
                     cw,
@@ -2211,19 +2213,19 @@ unsafe fn CG_DrawWarmup(mut cx: Cx) {
         }
     } else {
         let s = if cx.cgs.gametype == GT_FFA {
-            c!("Free For All")
+            c"Free For All"
         } else if cx.cgs.gametype == GT_TEAM {
-            c!("Team Deathmatch")
+            c"Team Deathmatch"
         } else if cx.cgs.gametype == GT_CTF {
-            c!("Capture the Flag")
+            c"Capture the Flag"
         } else if cfg!(missionpack) && cx.cgs.gametype == GT_1FCTF {
-            c!("One Flag CTF")
+            c"One Flag CTF"
         } else if cfg!(missionpack) && cx.cgs.gametype == GT_OBELISK {
-            c!("Overload")
+            c"Overload"
         } else if cfg!(missionpack) && cx.cgs.gametype == GT_HARVESTER {
-            c!("Harvester")
+            c"Harvester"
         } else {
-            c!("")
+            c""
         };
         #[cfg(missionpack)]
         {
@@ -2233,7 +2235,7 @@ unsafe fn CG_DrawWarmup(mut cx: Cx) {
                 (320 - w / 2) as f32,
                 90.0,
                 0.6,
-                colorWhite.as_ptr().cast_mut(),
+                &colorWhite,
                 s,
                 0.0,
                 0,
@@ -2249,7 +2251,7 @@ unsafe fn CG_DrawWarmup(mut cx: Cx) {
                 320 - w * cw / 2,
                 25,
                 s,
-                colorWhite.as_ptr(),
+                &colorWhite,
                 qfalse,
                 qtrue,
                 cw,
@@ -2264,7 +2266,7 @@ unsafe fn CG_DrawWarmup(mut cx: Cx) {
         cx.cg.warmup = 0;
         sec = 0;
     }
-    let s = va!(c!("Starts in: %i"), sec + 1);
+    let s = va!(c"Starts in: %i", sec + 1);
     if sec != cx.cg.warmupCount {
         cx.cg.warmupCount = sec;
         match sec {
@@ -2284,14 +2286,14 @@ unsafe fn CG_DrawWarmup(mut cx: Cx) {
     #[cfg(missionpack)]
     {
         let _ = cw;
-        let w = CG_Text_Width(cx, s, scale, 0);
+        let w = CG_Text_Width(cx, &s, scale, 0);
         CG_Text_Paint(
             cx,
             (320 - w / 2) as f32,
             125.0,
             scale,
-            colorWhite.as_ptr().cast_mut(),
-            s,
+            &colorWhite,
+            &s,
             0.0,
             0,
             ITEM_TEXTSTYLE_SHADOWEDMORE as c_int,
@@ -2300,13 +2302,13 @@ unsafe fn CG_DrawWarmup(mut cx: Cx) {
     #[cfg(not(missionpack))]
     {
         let _ = scale;
-        let w = CG_DrawStrlen(s);
+        let w = CG_DrawStrlen(&s);
         CG_DrawStringExt(
             cx,
             320 - w * cw / 2,
             70,
-            s,
-            colorWhite.as_ptr(),
+            &s,
+            &colorWhite,
             qfalse,
             qtrue,
             cw,
@@ -2320,11 +2322,13 @@ unsafe fn CG_DrawWarmup(mut cx: Cx) {
 
 /// CG_DrawTimedMenus
 #[cfg(missionpack)]
-pub unsafe fn CG_DrawTimedMenus(mut cx: Cx) {
+#[allow(unsafe_code)]
+pub fn CG_DrawTimedMenus(mut cx: Cx) {
     if cx.cg.voiceTime != 0 {
         let t = cx.cg.time.wrapping_sub(cx.cg.voiceTime);
         if t > 2500 {
-            Menus_CloseByName(c!("voiceMenu"));
+            // SAFETY: ui_shared's menu storage; no reference to it is live
+            unsafe { Menus_CloseByName(c"voiceMenu".as_ptr()) };
             trap_Cvar_Set(c"cl_conXOffset", c"0");
             cx.cg.voiceTime = 0;
         }
@@ -2332,7 +2336,7 @@ pub unsafe fn CG_DrawTimedMenus(mut cx: Cx) {
 }
 
 /// CG_Draw2D
-unsafe fn CG_Draw2D(mut cx: Cx) {
+fn CG_Draw2D(mut cx: Cx) {
     #[cfg(missionpack)]
     if cx.cgs.orderPending != 0 && cx.cg.time > cx.cgs.orderTime {
         CG_CheckOrderPending(cx);
@@ -2360,7 +2364,11 @@ unsafe fn CG_Draw2D(mut cx: Cx) {
         if cx.cg.showScores == 0 && cx.cg.snap().ps.stats[STAT_HEALTH as usize] > 0 {
             #[cfg(missionpack)]
             if cx.cv.cg_drawStatus.integer != 0 {
-                Menu_PaintAll();
+                // SAFETY: ui_shared's menu storage; its callbacks re-enter the state (enter_reentrant) as in the C
+                #[allow(unsafe_code)]
+                unsafe {
+                    Menu_PaintAll()
+                };
                 CG_DrawTimedMenus(cx);
             }
             #[cfg(not(missionpack))]
@@ -2416,13 +2424,13 @@ unsafe fn CG_Draw2D(mut cx: Cx) {
 
 /// CG_DrawTourneyScoreboard
 #[cfg_attr(missionpack, allow(unused_variables))]
-unsafe fn CG_DrawTourneyScoreboard(cx: Cx) {
+fn CG_DrawTourneyScoreboard(cx: Cx) {
     #[cfg(not(missionpack))]
     CG_DrawOldTourneyScoreboard(cx);
 }
 
 /// CG_DrawActive: perform all drawing needed to completely fill the screen
-pub unsafe fn CG_DrawActive(mut cx: Cx, stereoView: stereoFrame_t) {
+pub fn CG_DrawActive(mut cx: Cx, stereoView: stereoFrame_t) {
     // optionally draw the info screen instead
     if cx.cg.snap.is_none() {
         CG_DrawInformation(cx);
@@ -2442,7 +2450,7 @@ pub unsafe fn CG_DrawActive(mut cx: Cx, stereoView: stereoFrame_t) {
         STEREO_LEFT => -cx.cv.cg_stereoSeparation.value / 2.0,
         STEREO_RIGHT => cx.cv.cg_stereoSeparation.value / 2.0,
         _ => {
-            cg_error!(c!("CG_DrawActive: Undefined stereoView"));
+            cg_error!(c"CG_DrawActive: Undefined stereoView");
             0.0
         }
     };
@@ -2452,10 +2460,11 @@ pub unsafe fn CG_DrawActive(mut cx: Cx, stereoView: stereoFrame_t) {
 
     // offset vieworg appropriately if we're doing stereo separation
     let mut baseOrg: vec3_t = [0.0; 3];
-    VectorCopy(cx.cg.refdef.vieworg.as_ptr(), baseOrg.as_mut_ptr());
+    VectorCopy(&cx.cg.refdef.vieworg, &mut baseOrg);
     if separation != 0.0 {
-        let vieworg = addr_of_mut!(cx.cg.refdef.vieworg) as *mut vec_t;
-        VectorMA(vieworg, -separation, cx.cg.refdef.viewaxis[1].as_ptr(), vieworg);
+        let refdef = &mut cx.cg.refdef;
+        let vieworg = refdef.vieworg;
+        VectorMA(&vieworg, -separation, &refdef.viewaxis[1], &mut refdef.vieworg);
     }
 
     // draw 3D view
@@ -2463,7 +2472,7 @@ pub unsafe fn CG_DrawActive(mut cx: Cx, stereoView: stereoFrame_t) {
 
     // restore original viewpoint if running stereo
     if separation != 0.0 {
-        VectorCopy(baseOrg.as_ptr(), cx.cg.refdef.vieworg.as_mut_ptr());
+        VectorCopy(&baseOrg, &mut cx.cg.refdef.vieworg);
     }
 
     // draw status bar and other floating elements

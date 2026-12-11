@@ -1,7 +1,8 @@
 //! cgame for baseq3: the client game module, linked into quake3 and run
 //! with `vm_cgame 0` (id's cgamex86_64.so). The source is in src/cgame, shared with
 //! q3cgame-mp (missionpack).
-#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, static_mut_refs)]
+#![forbid(unsafe_code)]
+#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 #![allow(unused_imports, unused_unsafe, clippy::all)]
 
 #[macro_use]

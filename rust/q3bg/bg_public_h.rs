@@ -12,6 +12,7 @@
 #![allow(dead_code)]
 
 use super::*;
+use std::ffi::CStr;
 
 // the configstring indices (the same with and without MISSIONPACK): q3types'
 // (its generator takes CS_[A-Z_]+, so CS_SCORES1/2 are still here)
@@ -162,8 +163,6 @@ pub type weaponstate_t = c_int;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct pmove_t {
-    /// state (in / out)
-    pub ps: *mut playerState_t,
     /// command (in)
     pub cmd: usercmd_t,
     /// collide against these types of surfaces
@@ -188,20 +187,21 @@ pub struct pmove_t {
     /// for fixed msec Pmove
     pub pmove_fixed: c_int,
     pub pmove_msec: c_int,
-    /// callbacks to test the world
-    /// these will be different functions during game and cgame
-    pub trace: Option<
-        unsafe fn(
-            results: *mut trace_t,
-            start: *const vec_t,
-            mins: *const vec_t,
-            maxs: *const vec_t,
-            end: *const vec_t,
-            passEntityNum: c_int,
-            contentMask: c_int,
-        ),
-    >,
-    pub pointcontents: Option<unsafe fn(point: *const vec_t, passEntityNum: c_int) -> c_int>,
+}
+/// The callbacks pmove_t carried (`trace`, `pointcontents`) to test the
+/// world: they differ between game and cgame. `Pmove` takes the playerState
+/// (in / out) and the environment as arguments.
+pub trait PmoveEnv {
+    fn trace(
+        &mut self,
+        start: &vec3_t,
+        mins: Option<&vec3_t>,
+        maxs: Option<&vec3_t>,
+        end: &vec3_t,
+        passEntityNum: c_int,
+        contentMask: c_int,
+    ) -> trace_t;
+    fn point_contents(&mut self, point: &vec3_t, passEntityNum: c_int) -> c_int;
 }
 pub const STAT_HEALTH: statIndex_t = 0;
 pub const STAT_HOLDABLE_ITEM: statIndex_t = 1;
@@ -579,21 +579,21 @@ pub type itemType_t = c_int;
 #[derive(Copy, Clone)]
 pub struct gitem_s {
     /// spawning name
-    pub classname: *mut c_char,
-    pub pickup_sound: *mut c_char,
-    pub world_model: [*mut c_char; 4usize],
-    pub icon: *mut c_char,
+    pub classname: Option<&'static CStr>,
+    pub pickup_sound: Option<&'static CStr>,
+    pub world_model: [Option<&'static CStr>; 4usize],
+    pub icon: Option<&'static CStr>,
     /// for printing on pickup
-    pub pickup_name: *mut c_char,
+    pub pickup_name: Option<&'static CStr>,
     /// for ammo how much, or duration of powerup
     pub quantity: c_int,
     /// IT_* flags
     pub giType: itemType_t,
     pub giTag: c_int,
     /// string of all models and images this item will use
-    pub precaches: *mut c_char,
+    pub precaches: Option<&'static CStr>,
     /// string of all sounds this item will use
-    pub sounds: *mut c_char,
+    pub sounds: Option<&'static CStr>,
 }
 pub type gitem_t = gitem_s;
 pub const ET_GENERAL: entityType_t = 0;

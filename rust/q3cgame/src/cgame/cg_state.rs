@@ -1,22 +1,12 @@
 //! The module's state: what were cg_main.c's `cg`, `cgs`, `cg_entities`,
 //! cg_weapons, cg_items, the vmCvar_ts, and every other file's globals and
-//! function statics, in one [`CgState`] in one [`Global`] (phase 5).
+//! function statics, in one [`CgState`] in one [`Global`].
 //!
-//! Functions reach it through a [`Cx`], their first parameter: vmMain takes
-//! it once ([`Cx::entry`]) and passes it down. A `Cx` is a raw pointer, not
-//! a `&mut CgState`, on purpose: the module keeps pointers into its own
-//! state everywhere, as the C did (`cg.snap` into `cg.activeSnapshots`,
-//! `cent` into `cg_entities`, `ci` into `cgs.clientinfo`, the local entity
-//! and mark lists, the solid entity lists), and hands them down next to the
-//! state. A `&mut CgState` parameter is `noalias` to LLVM, which would then
-//! assume such a pointer never touches the state, and could reorder or
-//! drop the accesses. Through a `Cx` every access is a plain place through
-//! one pointer, as the `static mut`s were.
-//!
-//! Re-entrancy: ui_shared's display context (missionpack) and pmove's trace
-//! call back into the module while a `Cx` is live further up; those
-//! callbacks (the `*_cb` functions) take their own [`Cx::entry`], which is
-//! harmless for the same reason.
+//! An engine entry ([`enter`]) takes the state once, and every function
+//! below it gets it as its first parameter, `cx: Cx` (a `&mut CgState`).
+//! What the C kept pointers to (`cg.snap` into `cg.activeSnapshots`, `cent`
+//! into `cg_entities`, `ci` into `cgs.clientinfo`, the local entity and
+//! mark lists, the solid entity lists) is named by index.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
@@ -121,49 +111,130 @@ impl CgState {
     }
 }
 
-// SAFETY: every field is plain data (integers, floats, arrays, raw pointers,
-// Option<fn>), valid all zero, as the C's .bss was
-static CG: Global<CgState> = Global::new(unsafe { std::mem::zeroed() });
+q3zero::zeroable!(CgState);
 
-/// The module's state, as the functions below vmMain get it: a pointer to
-/// [`CG`] (see the module doc for why not a `&mut`).
-#[derive(Clone, Copy)]
-#[repr(transparent)]
-pub struct Cx(*mut CgState);
+// All-zero is the state at load (the C's .bss)
+static CG: Global<CgState> = Global::new(q3zero::zeroed());
 
-impl Cx {
-    /// The state, at an entry point: vmMain, or a callback the module's own
-    /// calls lead to (ui_shared's display context, pmove's trace).
-    ///
-    /// # Safety
-    /// Every `Cx` points at the one state, and `Deref`/`DerefMut` hand out
-    /// references to it: callers (all the module's functions taking a `Cx`
-    /// are `unsafe fn` for this) must not hold a reference from one across
-    /// a use of another, nor across a call that takes a `Cx`.
-    #[inline(always)]
-    pub unsafe fn entry() -> Cx {
-        let s = CG.get();
-        if s.loaded == 0 {
-            s.load();
-        }
-        Cx(s)
-    }
+/// The module's state, as every function below the entry points gets it:
+/// `cx: Cx` is a plain `&mut CgState`, passed down (reborrowed at each call).
+/// Nothing keeps a pointer into the state: what the C pointed at, the code
+/// names by index (`EntRef`, a `cgs.clientinfo` number, a local entity slot).
+pub type Cx<'a> = &'a mut CgState;
+
+/// What an engine entry holds: the state itself, or, when the engine calls
+/// back into the module while an outer call holds it (the loading screen:
+/// trap_UpdateScreen draws through CG_DrawActiveFrame), the state the outer
+/// call parked for it ([`update_screen`]).
+pub enum Entry {
+    Owned(q3core::global::Entered<'static, CgState>),
+    Parked(Option<Box<CgState>>),
 }
 
-impl std::ops::Deref for Cx {
+impl std::ops::Deref for Entry {
     type Target = CgState;
-    #[inline(always)]
     fn deref(&self) -> &CgState {
-        // SAFETY: CG is a static, the module single-threaded, and a Cx
-        // comes only from the unsafe Cx::entry (see there)
-        unsafe { &*self.0 }
+        match self {
+            Entry::Owned(g) => g,
+            Entry::Parked(b) => b.as_ref().unwrap(),
+        }
+    }
+}
+impl std::ops::DerefMut for Entry {
+    fn deref_mut(&mut self) -> &mut CgState {
+        match self {
+            Entry::Owned(g) => g,
+            Entry::Parked(b) => b.as_mut().unwrap(),
+        }
+    }
+}
+impl Drop for Entry {
+    fn drop(&mut self) {
+        if let Entry::Parked(b) = self {
+            *PARKED.enter() = b.take();
+        }
     }
 }
 
-impl std::ops::DerefMut for Cx {
+/// The state an outer call parked for a nested engine entry
+static PARKED: Global<Option<Box<CgState>>> = Global::new(None);
+
+/// The state at an entry point (an engine call into the module: CgameExports'
+/// methods): exclusive for as long as the guard lives. A nested entry (see
+/// [`Entry`]) gets the state parked by [`update_screen`]; any other second
+/// entry panics.
+#[track_caller]
+pub fn enter() -> Entry {
+    match CG.try_enter() {
+        Some(mut g) => {
+            if g.loaded == 0 {
+                g.load();
+            }
+            Entry::Owned(g)
+        }
+        None => Entry::Parked(Some(
+            PARKED.enter().take().expect("cgame entered twice: re-entrant use of the module's state"),
+        )),
+    }
+}
+
+/// `trap_UpdateScreen`, which makes the client draw a frame: through
+/// CG_DrawActiveFrame, a nested entry that needs the state. The state is
+/// moved out of `cx` for the call (into the slot that nested entry takes it
+/// from) and moved back after, so `cx` is not used while another reference
+/// to it is live.
+pub fn update_screen(cx: Cx) {
+    let mut parked: Box<CgState> = Box::new(q3zero::zeroed());
+    std::mem::swap(cx, &mut *parked);
+    *PARKED.enter() = Some(parked);
+    struct Restore<'a>(&'a mut CgState);
+    impl Drop for Restore<'_> {
+        fn drop(&mut self) {
+            if let Some(mut b) = PARKED.enter().take() {
+                std::mem::swap(self.0, &mut *b);
+            }
+        }
+    }
+    let _restore = Restore(cx);
+    trap_UpdateScreen();
+}
+
+/// missionpack only: ui_shared's display context calls back into the module
+/// from inside a call that holds the state, as the C's did.
+///
+/// # Safety
+/// The caller is such a callback: the state's reference up the stack is not
+/// used again until the callback returns.
+#[cfg(missionpack)]
+#[allow(unsafe_code)]
+pub unsafe fn enter_reentrant() -> Cx<'static> {
+    CG.get()
+}
+
+/// A centity_t, by index: the C's `centity_t *` pointed either into
+/// cg_entities or at cg.predictedPlayerEntity.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EntRef {
+    /// cg_entities[n]
+    Ent(usize),
+    /// cg.predictedPlayerEntity
+    Predicted,
+}
+
+impl CgState {
+    /// the centity_t `e` names
     #[inline(always)]
-    fn deref_mut(&mut self) -> &mut CgState {
-        // SAFETY: as for deref
-        unsafe { &mut *self.0 }
+    pub fn cent(&self, e: EntRef) -> &centity_t {
+        match e {
+            EntRef::Ent(n) => &self.cg_entities[n],
+            EntRef::Predicted => &self.cg.predictedPlayerEntity,
+        }
+    }
+    #[inline(always)]
+    pub fn cent_mut(&mut self, e: EntRef) -> &mut centity_t {
+        match e {
+            EntRef::Ent(n) => &mut self.cg_entities[n],
+            EntRef::Predicted => &mut self.cg.predictedPlayerEntity,
+        }
     }
 }

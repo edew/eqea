@@ -17,7 +17,7 @@ CG_BubbleTrail
 Bullets shot underwater
 ==================
 */
-pub unsafe fn CG_BubbleTrail(cx: Cx, start: *mut vec_t, end: *mut vec_t, spacing: f32) {
+pub fn CG_BubbleTrail(cx: Cx, start: &vec3_t, end: &vec3_t, spacing: f32) {
     let mut move_: vec3_t = [0.0; 3];
     let mut vec: vec3_t = [0.0; 3];
     let len: f32;
@@ -27,49 +27,54 @@ pub unsafe fn CG_BubbleTrail(cx: Cx, start: *mut vec_t, end: *mut vec_t, spacing
         return;
     }
 
-    VectorCopy(start, move_.as_mut_ptr());
-    VectorSubtract(end, start, vec.as_mut_ptr());
-    len = VectorNormalize(vec.as_mut_ptr());
+    VectorCopy(start, &mut move_);
+    VectorSubtract(end, start, &mut vec);
+    len = VectorNormalize(&mut vec);
 
     // advance a random amount first
     i = rand() % c_ftoi(spacing);
-    VectorMA(move_.as_ptr(), i as f32, vec.as_ptr(), move_.as_mut_ptr());
+    let m = move_;
+    VectorMA(&m, i as f32, &vec, &mut move_);
 
-    VectorScale(vec.as_ptr(), spacing, vec.as_mut_ptr());
+    let v = vec;
+    VectorScale(&v, spacing, &mut vec);
 
     while (i as f32) < len {
-        let le: *mut localEntity_t;
-        let re: *mut refEntity_t;
+        let le: usize;
 
         le = CG_AllocLocalEntity(cx);
-        (*le).leFlags = LEF_PUFF_DONT_SCALE;
-        (*le).leType = LE_MOVE_SCALE_FADE;
-        (*le).startTime = cx.cg.time;
-        (*le).endTime = c_ftoi(cx.cg.time.wrapping_add(1000) as f32 + random() * 250.0);
-        (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
+        let time = cx.cg.time;
+        let bubble = cx.cgs.media.waterBubbleShader;
+        let l = &mut cx.cg_localEntities[le];
+        l.leFlags = LEF_PUFF_DONT_SCALE;
+        l.leType = LE_MOVE_SCALE_FADE;
+        l.startTime = time;
+        l.endTime = c_ftoi(time.wrapping_add(1000) as f32 + random() * 250.0);
+        l.lifeRate = 1.0 / l.endTime.wrapping_sub(l.startTime) as f32;
 
-        re = &mut (*le).refEntity;
-        (*re).shaderTime = cx.cg.time as f32 / 1000.0f32;
+        let re = &mut l.refEntity;
+        re.shaderTime = time as f32 / 1000.0f32;
 
-        (*re).reType = RT_SPRITE;
-        (*re).rotation = 0.0;
-        (*re).radius = 3.0;
-        (*re).customShader = cx.cgs.media.waterBubbleShader;
-        (*re).shaderRGBA[0] = 0xff;
-        (*re).shaderRGBA[1] = 0xff;
-        (*re).shaderRGBA[2] = 0xff;
-        (*re).shaderRGBA[3] = 0xff;
+        re.reType = RT_SPRITE;
+        re.rotation = 0.0;
+        re.radius = 3.0;
+        re.customShader = bubble;
+        re.shaderRGBA[0] = 0xff;
+        re.shaderRGBA[1] = 0xff;
+        re.shaderRGBA[2] = 0xff;
+        re.shaderRGBA[3] = 0xff;
 
-        (*le).color[3] = 1.0;
+        l.color[3] = 1.0;
 
-        (*le).pos.trType = TR_LINEAR;
-        (*le).pos.trTime = cx.cg.time;
-        VectorCopy(move_.as_ptr(), (*le).pos.trBase.as_mut_ptr());
-        (*le).pos.trDelta[0] = crandom() * 5.0;
-        (*le).pos.trDelta[1] = crandom() * 5.0;
-        (*le).pos.trDelta[2] = crandom() * 5.0 + 6.0;
+        l.pos.trType = TR_LINEAR;
+        l.pos.trTime = time;
+        VectorCopy(&move_, &mut l.pos.trBase);
+        l.pos.trDelta[0] = crandom() * 5.0;
+        l.pos.trDelta[1] = crandom() * 5.0;
+        l.pos.trDelta[2] = crandom() * 5.0 + 6.0;
 
-        VectorAdd(move_.as_ptr(), vec.as_ptr(), move_.as_mut_ptr());
+        let m = move_;
+        VectorAdd(&m, &vec, &mut move_);
 
         i = c_ftoi(i as f32 + spacing);
     }
@@ -83,10 +88,10 @@ Adds a smoke puff or blood trail localEntity.
 =====================
 */
 
-pub unsafe fn CG_SmokePuff(
-    mut cx: Cx,
-    p: *const vec_t,
-    vel: *const vec_t,
+pub fn CG_SmokePuff(
+    cx: Cx,
+    p: &vec3_t,
+    vel: &vec3_t,
     radius: f32,
     r: f32,
     g: f32,
@@ -97,49 +102,49 @@ pub unsafe fn CG_SmokePuff(
     fadeInTime: c_int,
     leFlags: c_int,
     hShader: qhandle_t,
-) -> *mut localEntity_t {
-    let le: *mut localEntity_t;
-    let re: *mut refEntity_t;
+) -> usize {
+    let le: usize;
     //	int fadeInTime = startTime + duration / 2;
 
     le = CG_AllocLocalEntity(cx);
-    (*le).leFlags = leFlags;
-    (*le).radius = radius;
+    let rotation = Q_random(&mut cx.CG_SmokePuff_seed) * 360.0;
+    let l = &mut cx.cg_localEntities[le];
+    l.leFlags = leFlags;
+    l.radius = radius;
 
-    re = &mut (*le).refEntity;
-    (*re).rotation = Q_random(addr_of_mut!(cx.CG_SmokePuff_seed)) * 360.0;
-    (*re).radius = radius;
-    (*re).shaderTime = startTime as f32 / 1000.0f32;
+    l.refEntity.rotation = rotation;
+    l.refEntity.radius = radius;
+    l.refEntity.shaderTime = startTime as f32 / 1000.0f32;
 
-    (*le).leType = LE_MOVE_SCALE_FADE;
-    (*le).startTime = startTime;
-    (*le).fadeInTime = fadeInTime;
-    (*le).endTime = c_ftoi(startTime as f32 + duration);
+    l.leType = LE_MOVE_SCALE_FADE;
+    l.startTime = startTime;
+    l.fadeInTime = fadeInTime;
+    l.endTime = c_ftoi(startTime as f32 + duration);
     if fadeInTime > startTime {
-        (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).fadeInTime) as f32;
+        l.lifeRate = 1.0 / l.endTime.wrapping_sub(l.fadeInTime) as f32;
     } else {
-        (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
+        l.lifeRate = 1.0 / l.endTime.wrapping_sub(l.startTime) as f32;
     }
-    (*le).color[0] = r;
-    (*le).color[1] = g;
-    (*le).color[2] = b;
-    (*le).color[3] = a;
+    l.color[0] = r;
+    l.color[1] = g;
+    l.color[2] = b;
+    l.color[3] = a;
 
-    (*le).pos.trType = TR_LINEAR;
-    (*le).pos.trTime = startTime;
-    VectorCopy(vel, (*le).pos.trDelta.as_mut_ptr());
-    VectorCopy(p, (*le).pos.trBase.as_mut_ptr());
+    l.pos.trType = TR_LINEAR;
+    l.pos.trTime = startTime;
+    VectorCopy(vel, &mut l.pos.trDelta);
+    VectorCopy(p, &mut l.pos.trBase);
 
-    VectorCopy(p, (*re).origin.as_mut_ptr());
-    (*re).customShader = hShader;
+    VectorCopy(p, &mut l.refEntity.origin);
+    l.refEntity.customShader = hShader;
 
-    (*re).shaderRGBA[0] = c_ftoi((*le).color[0] * 255.0) as byte;
-    (*re).shaderRGBA[1] = c_ftoi((*le).color[1] * 255.0) as byte;
-    (*re).shaderRGBA[2] = c_ftoi((*le).color[2] * 255.0) as byte;
-    (*re).shaderRGBA[3] = 0xff;
+    l.refEntity.shaderRGBA[0] = c_ftoi(l.color[0] * 255.0) as byte;
+    l.refEntity.shaderRGBA[1] = c_ftoi(l.color[1] * 255.0) as byte;
+    l.refEntity.shaderRGBA[2] = c_ftoi(l.color[2] * 255.0) as byte;
+    l.refEntity.shaderRGBA[3] = 0xff;
 
-    (*re).reType = RT_SPRITE;
-    (*re).radius = (*le).radius;
+    l.refEntity.reType = RT_SPRITE;
+    l.refEntity.radius = l.radius;
 
     le
 }
@@ -151,39 +156,40 @@ CG_SpawnEffect
 Player teleporting in or out
 ==================
 */
-pub unsafe fn CG_SpawnEffect(cx: Cx, org: *mut vec_t) {
-    let le: *mut localEntity_t;
-    let re: *mut refEntity_t;
+pub fn CG_SpawnEffect(cx: Cx, org: &vec3_t) {
+    let le: usize;
 
     le = CG_AllocLocalEntity(cx);
-    (*le).leFlags = 0;
-    (*le).leType = LE_FADE_RGB;
-    (*le).startTime = cx.cg.time;
-    (*le).endTime = cx.cg.time.wrapping_add(500);
-    (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
+    let time = cx.cg.time;
+    let l = &mut cx.cg_localEntities[le];
+    l.leFlags = 0;
+    l.leType = LE_FADE_RGB;
+    l.startTime = time;
+    l.endTime = time.wrapping_add(500);
+    l.lifeRate = 1.0 / l.endTime.wrapping_sub(l.startTime) as f32;
 
-    (*le).color = [1.0; 4];
+    l.color = [1.0; 4];
 
-    re = &mut (*le).refEntity;
+    let re = &mut l.refEntity;
 
-    (*re).reType = RT_MODEL;
-    (*re).shaderTime = cx.cg.time as f32 / 1000.0f32;
+    re.reType = RT_MODEL;
+    re.shaderTime = time as f32 / 1000.0f32;
 
     #[cfg(not(missionpack))]
     {
-        (*re).customShader = cx.cgs.media.teleportEffectShader;
+        re.customShader = cx.cgs.media.teleportEffectShader;
     }
-    (*re).hModel = cx.cgs.media.teleportEffectModel;
-    AxisClear((*re).axis.as_mut_ptr());
+    re.hModel = cx.cgs.media.teleportEffectModel;
+    AxisClear(&mut re.axis);
 
-    VectorCopy(org, (*re).origin.as_mut_ptr());
+    VectorCopy(org, &mut re.origin);
     #[cfg(missionpack)]
     {
-        (*re).origin[2] += 16.0;
+        re.origin[2] += 16.0;
     }
     #[cfg(not(missionpack))]
     {
-        (*re).origin[2] -= 24.0;
+        re.origin[2] -= 24.0;
     }
 }
 
@@ -193,24 +199,25 @@ CG_LightningBoltBeam
 ===============
 */
 #[cfg(missionpack)]
-pub unsafe fn CG_LightningBoltBeam(cx: Cx, start: *mut vec_t, end: *mut vec_t) {
-    let le: *mut localEntity_t;
-    let beam: *mut refEntity_t;
+pub fn CG_LightningBoltBeam(cx: Cx, start: &vec3_t, end: &vec3_t) {
+    let le: usize;
 
     le = CG_AllocLocalEntity(cx);
-    (*le).leFlags = 0;
-    (*le).leType = LE_SHOWREFENTITY;
-    (*le).startTime = cx.cg.time;
-    (*le).endTime = cx.cg.time.wrapping_add(50);
+    let time = cx.cg.time;
+    let l = &mut cx.cg_localEntities[le];
+    l.leFlags = 0;
+    l.leType = LE_SHOWREFENTITY;
+    l.startTime = time;
+    l.endTime = time.wrapping_add(50);
 
-    beam = &mut (*le).refEntity;
+    let beam = &mut l.refEntity;
 
-    VectorCopy(start, (*beam).origin.as_mut_ptr());
+    VectorCopy(start, &mut beam.origin);
     // this is the end point
-    VectorCopy(end, (*beam).oldorigin.as_mut_ptr());
+    VectorCopy(end, &mut beam.oldorigin);
 
-    (*beam).reType = RT_LIGHTNING;
-    (*beam).customShader = cx.cgs.media.lightningShader;
+    beam.reType = RT_LIGHTNING;
+    beam.customShader = cx.cgs.media.lightningShader;
 }
 
 /*
@@ -219,29 +226,30 @@ CG_KamikazeEffect
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe fn CG_KamikazeEffect(cx: Cx, org: *mut vec_t) {
-    let le: *mut localEntity_t;
-    let re: *mut refEntity_t;
+pub fn CG_KamikazeEffect(cx: Cx, org: &vec3_t) {
+    let le: usize;
 
     le = CG_AllocLocalEntity(cx);
-    (*le).leFlags = 0;
-    (*le).leType = LE_KAMIKAZE;
-    (*le).startTime = cx.cg.time;
-    (*le).endTime = cx.cg.time.wrapping_add(3000); //2250;
-    (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
+    let time = cx.cg.time;
+    let l = &mut cx.cg_localEntities[le];
+    l.leFlags = 0;
+    l.leType = LE_KAMIKAZE;
+    l.startTime = time;
+    l.endTime = time.wrapping_add(3000); //2250;
+    l.lifeRate = 1.0 / l.endTime.wrapping_sub(l.startTime) as f32;
 
-    (*le).color = [1.0; 4];
+    l.color = [1.0; 4];
 
-    VectorClear((*le).angles.trBase.as_mut_ptr());
+    VectorClear(&mut l.angles.trBase);
 
-    re = &mut (*le).refEntity;
+    let re = &mut l.refEntity;
 
-    (*re).reType = RT_MODEL;
-    (*re).shaderTime = cx.cg.time as f32 / 1000.0f32;
+    re.reType = RT_MODEL;
+    re.shaderTime = time as f32 / 1000.0f32;
 
-    (*re).hModel = cx.cgs.media.kamikazeEffectModel;
+    re.hModel = cx.cgs.media.kamikazeEffectModel;
 
-    VectorCopy(org, (*re).origin.as_mut_ptr());
+    VectorCopy(org, &mut re.origin);
 }
 
 /*
@@ -250,26 +258,20 @@ CG_ObeliskExplode
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe fn CG_ObeliskExplode(cx: Cx, org: *mut vec_t, _entityNum: c_int) {
-    let le: *mut localEntity_t;
+pub fn CG_ObeliskExplode(cx: Cx, org: &vec3_t, _entityNum: c_int) {
+    let le: usize;
     let mut origin: vec3_t = [0.0; 3];
 
     // create an explosion
-    VectorCopy(org, origin.as_mut_ptr());
+    VectorCopy(org, &mut origin);
     origin[2] += 64.0;
-    le = CG_MakeExplosion(
-        cx,
-        origin.as_mut_ptr(),
-        vec3_origin.as_ptr().cast_mut(),
-        cx.cgs.media.dishFlashModel,
-        cx.cgs.media.rocketExplosionShader,
-        600,
-        qtrue,
-    );
-    (*le).light = 300.0;
-    (*le).lightColor[0] = 1.0;
-    (*le).lightColor[1] = 0.75;
-    (*le).lightColor[2] = 0.0;
+    let (model, shader) = (cx.cgs.media.dishFlashModel, cx.cgs.media.rocketExplosionShader);
+    le = CG_MakeExplosion(cx, &origin, Some(&vec3_origin), model, shader, 600, qtrue);
+    let l = &mut cx.cg_localEntities[le];
+    l.light = 300.0;
+    l.lightColor[0] = 1.0;
+    l.lightColor[1] = 0.75;
+    l.lightColor[2] = 0.0;
 }
 
 /*
@@ -278,7 +280,7 @@ CG_ObeliskPain
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe fn CG_ObeliskPain(cx: Cx, org: *mut vec_t) {
+pub fn CG_ObeliskPain(cx: Cx, org: &vec3_t) {
     let r: f32;
     let sfx: sfxHandle_t;
 
@@ -291,7 +293,7 @@ pub unsafe fn CG_ObeliskPain(cx: Cx, org: *mut vec_t) {
     } else {
         sfx = cx.cgs.media.obeliskHitSound3;
     }
-    trap_S_StartSound(vec3_opt(org), ENTITYNUM_NONE, CHAN_BODY as c_int, sfx);
+    trap_S_StartSound(Some(org), ENTITYNUM_NONE, CHAN_BODY as c_int, sfx);
 }
 
 /*
@@ -300,30 +302,31 @@ CG_InvulnerabilityImpact
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe fn CG_InvulnerabilityImpact(cx: Cx, org: *mut vec_t, angles: *mut vec_t) {
-    let le: *mut localEntity_t;
-    let re: *mut refEntity_t;
+pub fn CG_InvulnerabilityImpact(cx: Cx, org: &vec3_t, angles: &vec3_t) {
+    let le: usize;
     let r: c_int;
     let sfx: sfxHandle_t;
 
     le = CG_AllocLocalEntity(cx);
-    (*le).leFlags = 0;
-    (*le).leType = LE_INVULIMPACT;
-    (*le).startTime = cx.cg.time;
-    (*le).endTime = cx.cg.time.wrapping_add(1000);
-    (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
+    let time = cx.cg.time;
+    let l = &mut cx.cg_localEntities[le];
+    l.leFlags = 0;
+    l.leType = LE_INVULIMPACT;
+    l.startTime = time;
+    l.endTime = time.wrapping_add(1000);
+    l.lifeRate = 1.0 / l.endTime.wrapping_sub(l.startTime) as f32;
 
-    (*le).color = [1.0; 4];
+    l.color = [1.0; 4];
 
-    re = &mut (*le).refEntity;
+    let re = &mut l.refEntity;
 
-    (*re).reType = RT_MODEL;
-    (*re).shaderTime = cx.cg.time as f32 / 1000.0f32;
+    re.reType = RT_MODEL;
+    re.shaderTime = time as f32 / 1000.0f32;
 
-    (*re).hModel = cx.cgs.media.invulnerabilityImpactModel;
+    re.hModel = cx.cgs.media.invulnerabilityImpactModel;
 
-    VectorCopy(org, (*re).origin.as_mut_ptr());
-    AnglesToAxis(angles, (*re).axis.as_mut_ptr());
+    VectorCopy(org, &mut re.origin);
+    AnglesToAxis(angles, &mut re.axis);
 
     r = rand() & 3;
     if r < 2 {
@@ -333,7 +336,7 @@ pub unsafe fn CG_InvulnerabilityImpact(cx: Cx, org: *mut vec_t, angles: *mut vec
     } else {
         sfx = cx.cgs.media.invulnerabilityImpactSound3;
     }
-    trap_S_StartSound(vec3_opt(org), ENTITYNUM_NONE, CHAN_BODY as c_int, sfx);
+    trap_S_StartSound(Some(org), ENTITYNUM_NONE, CHAN_BODY as c_int, sfx);
 }
 
 /*
@@ -342,32 +345,33 @@ CG_InvulnerabilityJuiced
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe fn CG_InvulnerabilityJuiced(cx: Cx, org: *mut vec_t) {
-    let le: *mut localEntity_t;
-    let re: *mut refEntity_t;
+pub fn CG_InvulnerabilityJuiced(cx: Cx, org: &vec3_t) {
+    let le: usize;
     let mut angles: vec3_t = [0.0; 3];
 
     le = CG_AllocLocalEntity(cx);
-    (*le).leFlags = 0;
-    (*le).leType = LE_INVULJUICED;
-    (*le).startTime = cx.cg.time;
-    (*le).endTime = cx.cg.time.wrapping_add(10000);
-    (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
+    let time = cx.cg.time;
+    let l = &mut cx.cg_localEntities[le];
+    l.leFlags = 0;
+    l.leType = LE_INVULJUICED;
+    l.startTime = time;
+    l.endTime = time.wrapping_add(10000);
+    l.lifeRate = 1.0 / l.endTime.wrapping_sub(l.startTime) as f32;
 
-    (*le).color = [1.0; 4];
+    l.color = [1.0; 4];
 
-    re = &mut (*le).refEntity;
+    let re = &mut l.refEntity;
 
-    (*re).reType = RT_MODEL;
-    (*re).shaderTime = cx.cg.time as f32 / 1000.0f32;
+    re.reType = RT_MODEL;
+    re.shaderTime = time as f32 / 1000.0f32;
 
-    (*re).hModel = cx.cgs.media.invulnerabilityJuicedModel;
+    re.hModel = cx.cgs.media.invulnerabilityJuicedModel;
 
-    VectorCopy(org, (*re).origin.as_mut_ptr());
-    VectorClear(angles.as_mut_ptr());
-    AnglesToAxis(angles.as_ptr(), (*re).axis.as_mut_ptr());
+    VectorCopy(org, &mut re.origin);
+    VectorClear(&mut angles);
+    AnglesToAxis(&angles, &mut re.axis);
 
-    trap_S_StartSound(vec3_opt(org), ENTITYNUM_NONE, CHAN_BODY as c_int, cx.cgs.media.invulnerabilityJuicedSound);
+    trap_S_StartSound(Some(org), ENTITYNUM_NONE, CHAN_BODY as c_int, cx.cgs.media.invulnerabilityJuicedSound);
 }
 
 /*
@@ -376,9 +380,8 @@ CG_ScorePlum
 ==================
 */
 
-pub unsafe fn CG_ScorePlum(mut cx: Cx, client: c_int, org: *mut vec_t, score: c_int) {
-    let le: *mut localEntity_t;
-    let re: *mut refEntity_t;
+pub fn CG_ScorePlum(cx: Cx, client: c_int, org: &vec3_t, score: c_int) {
+    let le: usize;
     let mut angles: vec3_t = [0.0; 3];
 
     // only visualize for the client that scored
@@ -387,30 +390,33 @@ pub unsafe fn CG_ScorePlum(mut cx: Cx, client: c_int, org: *mut vec_t, score: c_
     }
 
     le = CG_AllocLocalEntity(cx);
-    (*le).leFlags = 0;
-    (*le).leType = LE_SCOREPLUM;
-    (*le).startTime = cx.cg.time;
-    (*le).endTime = cx.cg.time.wrapping_add(4000);
-    (*le).lifeRate = 1.0 / (*le).endTime.wrapping_sub((*le).startTime) as f32;
+    let time = cx.cg.time;
+    let lastPos = cx.CG_ScorePlum_lastPos;
+    let l = &mut cx.cg_localEntities[le];
+    l.leFlags = 0;
+    l.leType = LE_SCOREPLUM;
+    l.startTime = time;
+    l.endTime = time.wrapping_add(4000);
+    l.lifeRate = 1.0 / l.endTime.wrapping_sub(l.startTime) as f32;
 
-    (*le).color = [1.0; 4];
-    (*le).radius = score as f32;
+    l.color = [1.0; 4];
+    l.radius = score as f32;
 
-    VectorCopy(org, (*le).pos.trBase.as_mut_ptr());
-    if *org.add(2) >= cx.CG_ScorePlum_lastPos[2] - 20.0 && *org.add(2) <= cx.CG_ScorePlum_lastPos[2] + 20.0 {
-        (*le).pos.trBase[2] -= 20.0;
+    VectorCopy(org, &mut l.pos.trBase);
+    if org[2] >= lastPos[2] - 20.0 && org[2] <= lastPos[2] + 20.0 {
+        l.pos.trBase[2] -= 20.0;
     }
 
     //CG_Printf( "Plum origin %i %i %i -- %i\n", (int)org[0], (int)org[1], (int)org[2], (int)Distance(org, lastPos));
-    VectorCopy(org, addr_of_mut!(cx.CG_ScorePlum_lastPos) as *mut vec_t);
+    VectorCopy(org, &mut cx.CG_ScorePlum_lastPos);
 
-    re = &mut (*le).refEntity;
+    let re = &mut l.refEntity;
 
-    (*re).reType = RT_SPRITE;
-    (*re).radius = 16.0;
+    re.reType = RT_SPRITE;
+    re.radius = 16.0;
 
-    VectorClear(angles.as_mut_ptr());
-    AnglesToAxis(angles.as_ptr(), (*re).axis.as_mut_ptr());
+    VectorClear(&mut angles);
+    AnglesToAxis(&angles, &mut re.axis);
 }
 
 /*
@@ -418,66 +424,70 @@ pub unsafe fn CG_ScorePlum(mut cx: Cx, client: c_int, org: *mut vec_t, score: c_
 CG_MakeExplosion
 ====================
 */
-pub unsafe fn CG_MakeExplosion(
+pub fn CG_MakeExplosion(
     cx: Cx,
-    origin: *mut vec_t,
-    dir: *mut vec_t,
+    origin: &vec3_t,
+    dir: Option<&vec3_t>,
     hModel: qhandle_t,
     shader: qhandle_t,
     msec: c_int,
     isSprite: qboolean,
-) -> *mut localEntity_t {
+) -> usize {
     let ang: f32;
-    let ex: *mut localEntity_t;
+    let ex: usize;
     let offset: c_int;
     let mut tmpVec: vec3_t = [0.0; 3];
     let mut newOrigin: vec3_t = [0.0; 3];
 
     if msec <= 0 {
-        cg_error!(c!("CG_MakeExplosion: msec = %i"), msec);
+        cg_error!(c"CG_MakeExplosion: msec = %i", msec);
     }
 
     // skew the time a bit so they aren't all in sync
     offset = rand() & 63;
 
     ex = CG_AllocLocalEntity(cx);
+    let time = cx.cg.time;
+    let e = &mut cx.cg_localEntities[ex];
     if isSprite != 0 {
-        (*ex).leType = LE_SPRITE_EXPLOSION;
+        e.leType = LE_SPRITE_EXPLOSION;
 
         // randomly rotate sprite orientation
-        (*ex).refEntity.rotation = (rand() % 360) as f32;
-        VectorScale(dir, 16.0, tmpVec.as_mut_ptr());
-        VectorAdd(tmpVec.as_ptr(), origin, newOrigin.as_mut_ptr());
+        e.refEntity.rotation = (rand() % 360) as f32;
+        // the C dereferences dir here: a NULL one is a crash
+        VectorScale(dir.unwrap_or(&vec3_origin), 16.0, &mut tmpVec);
+        VectorAdd(&tmpVec, origin, &mut newOrigin);
     } else {
-        (*ex).leType = LE_EXPLOSION;
-        VectorCopy(origin, newOrigin.as_mut_ptr());
+        e.leType = LE_EXPLOSION;
+        VectorCopy(origin, &mut newOrigin);
 
         // set axis with random rotate
-        if dir.is_null() {
-            AxisClear((*ex).refEntity.axis.as_mut_ptr());
-        } else {
-            ang = (rand() % 360) as f32;
-            VectorCopy(dir, (*ex).refEntity.axis[0].as_mut_ptr());
-            RotateAroundDirection((*ex).refEntity.axis.as_mut_ptr(), ang);
+        match dir {
+            None => AxisClear(&mut e.refEntity.axis),
+            Some(dir) => {
+                ang = (rand() % 360) as f32;
+                VectorCopy(dir, &mut e.refEntity.axis[0]);
+                RotateAroundDirection(&mut e.refEntity.axis, ang);
+            }
         }
     }
 
-    (*ex).startTime = cx.cg.time.wrapping_sub(offset);
-    (*ex).endTime = (*ex).startTime.wrapping_add(msec);
+    e.startTime = time.wrapping_sub(offset);
+    e.endTime = e.startTime.wrapping_add(msec);
 
     // bias the time so all shader effects start correctly
-    (*ex).refEntity.shaderTime = (*ex).startTime as f32 / 1000.0f32;
+    e.refEntity.shaderTime = e.startTime as f32 / 1000.0f32;
 
-    (*ex).refEntity.hModel = hModel;
-    (*ex).refEntity.customShader = shader;
+    e.refEntity.hModel = hModel;
+    e.refEntity.customShader = shader;
 
     // set origin
-    VectorCopy(newOrigin.as_ptr(), (*ex).refEntity.origin.as_mut_ptr());
-    VectorCopy(newOrigin.as_ptr(), (*ex).refEntity.oldorigin.as_mut_ptr());
+    VectorCopy(&newOrigin, &mut e.refEntity.origin);
+    VectorCopy(&newOrigin, &mut e.refEntity.oldorigin);
 
-    (*ex).color[0] = 1.0;
-    (*ex).color[1] = 1.0;
-    (*ex).color[2] = 1.0;
+    e.color[0] = 1.0;
+    e.color[1] = 1.0;
+    e.color[2] = 1.0;
 
     ex
 }
@@ -489,29 +499,33 @@ CG_Bleed
 This is the spurt of blood when a character gets hit
 =================
 */
-pub unsafe fn CG_Bleed(cx: Cx, origin: *mut vec_t, entityNum: c_int) {
-    let ex: *mut localEntity_t;
+pub fn CG_Bleed(cx: Cx, origin: &vec3_t, entityNum: c_int) {
+    let ex: usize;
 
     if cx.cv.cg_blood.integer == 0 {
         return;
     }
 
     ex = CG_AllocLocalEntity(cx);
-    (*ex).leType = LE_EXPLOSION;
+    let time = cx.cg.time;
+    let clientNum = cx.cg.snap().ps.clientNum;
+    let shader = cx.cgs.media.bloodExplosionShader;
+    let e = &mut cx.cg_localEntities[ex];
+    e.leType = LE_EXPLOSION;
 
-    (*ex).startTime = cx.cg.time;
-    (*ex).endTime = (*ex).startTime.wrapping_add(500);
+    e.startTime = time;
+    e.endTime = e.startTime.wrapping_add(500);
 
-    VectorCopy(origin, (*ex).refEntity.origin.as_mut_ptr());
-    (*ex).refEntity.reType = RT_SPRITE;
-    (*ex).refEntity.rotation = (rand() % 360) as f32;
-    (*ex).refEntity.radius = 24.0;
+    VectorCopy(origin, &mut e.refEntity.origin);
+    e.refEntity.reType = RT_SPRITE;
+    e.refEntity.rotation = (rand() % 360) as f32;
+    e.refEntity.radius = 24.0;
 
-    (*ex).refEntity.customShader = cx.cgs.media.bloodExplosionShader;
+    e.refEntity.customShader = shader;
 
     // don't show player's own blood in view
-    if entityNum == cx.cg.snap().ps.clientNum {
-        (*ex).refEntity.renderfx |= RF_THIRD_PERSON;
+    if entityNum == clientNum {
+        e.refEntity.renderfx |= RF_THIRD_PERSON;
     }
 }
 
@@ -520,30 +534,31 @@ pub unsafe fn CG_Bleed(cx: Cx, origin: *mut vec_t, entityNum: c_int) {
 CG_LaunchGib
 ==================
 */
-pub unsafe fn CG_LaunchGib(cx: Cx, origin: *mut vec_t, velocity: *mut vec_t, hModel: qhandle_t) {
-    let le: *mut localEntity_t;
-    let re: *mut refEntity_t;
+pub fn CG_LaunchGib(cx: Cx, origin: &vec3_t, velocity: &vec3_t, hModel: qhandle_t) {
+    let le: usize;
 
     le = CG_AllocLocalEntity(cx);
-    re = &mut (*le).refEntity;
+    let time = cx.cg.time;
+    let l = &mut cx.cg_localEntities[le];
+    let re = &mut l.refEntity;
 
-    (*le).leType = LE_FRAGMENT;
-    (*le).startTime = cx.cg.time;
-    (*le).endTime = c_ftoi((*le).startTime.wrapping_add(5000) as f32 + random() * 3000.0);
+    l.leType = LE_FRAGMENT;
+    l.startTime = time;
+    l.endTime = c_ftoi(l.startTime.wrapping_add(5000) as f32 + random() * 3000.0);
 
-    VectorCopy(origin, (*re).origin.as_mut_ptr());
-    AxisCopy(addr_of!(axisDefault) as *const _, (*re).axis.as_mut_ptr());
-    (*re).hModel = hModel;
+    VectorCopy(origin, &mut re.origin);
+    AxisCopy(&axisDefault, &mut re.axis);
+    re.hModel = hModel;
 
-    (*le).pos.trType = TR_GRAVITY;
-    VectorCopy(origin, (*le).pos.trBase.as_mut_ptr());
-    VectorCopy(velocity, (*le).pos.trDelta.as_mut_ptr());
-    (*le).pos.trTime = cx.cg.time;
+    l.pos.trType = TR_GRAVITY;
+    VectorCopy(origin, &mut l.pos.trBase);
+    VectorCopy(velocity, &mut l.pos.trDelta);
+    l.pos.trTime = time;
 
-    (*le).bounceFactor = 0.6f32;
+    l.bounceFactor = 0.6f32;
 
-    (*le).leBounceSoundType = LEBS_BLOOD;
-    (*le).leMarkType = LEMT_BLOOD;
+    l.leBounceSoundType = LEBS_BLOOD;
+    l.leMarkType = LEMT_BLOOD;
 }
 
 /*
@@ -557,13 +572,13 @@ const GIB_VELOCITY: f32 = 250.0;
 const GIB_JUMP: f32 = 250.0;
 
 /// `velocity[0..2] = crandom()*GIB_VELOCITY, ..., GIB_JUMP + crandom()*GIB_VELOCITY`
-unsafe fn gib_velocity(velocity: &mut vec3_t) {
+fn gib_velocity(velocity: &mut vec3_t) {
     velocity[0] = crandom() * GIB_VELOCITY;
     velocity[1] = crandom() * GIB_VELOCITY;
     velocity[2] = GIB_JUMP + crandom() * GIB_VELOCITY;
 }
 
-pub unsafe fn CG_GibPlayer(cx: Cx, playerOrigin: *mut vec_t) {
+pub fn CG_GibPlayer(cx: Cx, playerOrigin: &vec3_t) {
     let mut origin: vec3_t = [0.0; 3];
     let mut velocity: vec3_t = [0.0; 3];
 
@@ -571,12 +586,14 @@ pub unsafe fn CG_GibPlayer(cx: Cx, playerOrigin: *mut vec_t) {
         return;
     }
 
-    VectorCopy(playerOrigin, origin.as_mut_ptr());
+    VectorCopy(playerOrigin, &mut origin);
     gib_velocity(&mut velocity);
     if rand() & 1 != 0 {
-        CG_LaunchGib(cx, origin.as_mut_ptr(), velocity.as_mut_ptr(), cx.cgs.media.gibSkull);
+        let m = cx.cgs.media.gibSkull;
+        CG_LaunchGib(cx, &origin, &velocity, m);
     } else {
-        CG_LaunchGib(cx, origin.as_mut_ptr(), velocity.as_mut_ptr(), cx.cgs.media.gibBrain);
+        let m = cx.cgs.media.gibBrain;
+        CG_LaunchGib(cx, &origin, &velocity, m);
     }
 
     // allow gibs to be turned off for speed
@@ -595,22 +612,8 @@ pub unsafe fn CG_GibPlayer(cx: Cx, playerOrigin: *mut vec_t) {
         cx.cgs.media.gibLeg,
         cx.cgs.media.gibLeg,
     ] {
-        VectorCopy(playerOrigin, origin.as_mut_ptr());
+        VectorCopy(playerOrigin, &mut origin);
         gib_velocity(&mut velocity);
-        CG_LaunchGib(cx, origin.as_mut_ptr(), velocity.as_mut_ptr(), model);
+        CG_LaunchGib(cx, &origin, &velocity, model);
     }
 }
-
-/*
-==================
-CG_LaunchGib
-==================
-*/
-
-/*
-===================
-CG_GibPlayer
-
-Generated a bunch of gibs launching out from the bodies location
-===================
-*/

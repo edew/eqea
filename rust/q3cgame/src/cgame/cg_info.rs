@@ -6,11 +6,12 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
+use std::ffi::CString;
 
 pub const MAX_LOADING_PLAYER_ICONS: usize = 16;
 pub const MAX_LOADING_ITEM_ICONS: usize = 26;
 
-unsafe fn CG_DrawLoadingIcons(cx: Cx) {
+fn CG_DrawLoadingIcons(cx: Cx) {
     let mut n: c_int = 0;
     while n < cx.loadingPlayerIconCount {
         let x = 16 + n * 78;
@@ -31,25 +32,28 @@ unsafe fn CG_DrawLoadingIcons(cx: Cx) {
     }
 }
 
-pub unsafe fn CG_LoadingString(mut cx: Cx, s: *const c_char) {
-    Q_strncpyz(cx.cg.infoScreenText.as_mut_ptr(), s, size_of_val(&cx.cg.infoScreenText) as c_int);
+pub fn CG_LoadingString(mut cx: Cx, s: &CStr) {
+    Q_strncpyz(&mut cx.cg.infoScreenText, s);
 
-    trap_UpdateScreen();
+    update_screen(cx);
 }
 
-pub unsafe fn CG_LoadingItem(mut cx: Cx, itemNum: c_int) {
-    let item = bg_itemlist.as_ptr().offset(itemNum as isize);
+pub fn CG_LoadingItem(mut cx: Cx, itemNum: c_int) {
+    let item = &bg_itemlist[itemNum as usize];
 
-    if !(*item).icon.is_null() && cx.loadingItemIconCount < MAX_LOADING_ITEM_ICONS as c_int {
-        let slot = cx.loadingItemIconCount as usize;
-        cx.loadingItemIcons[slot] = trap_R_RegisterShaderNoMip(cstr((*item).icon));
-        cx.loadingItemIconCount += 1;
+    if let Some(icon) = item.icon {
+        if cx.loadingItemIconCount < MAX_LOADING_ITEM_ICONS as c_int {
+            let slot = cx.loadingItemIconCount as usize;
+            cx.loadingItemIcons[slot] = trap_R_RegisterShaderNoMip(icon);
+            cx.loadingItemIconCount += 1;
+        }
     }
 
-    CG_LoadingString(cx, (*item).pickup_name);
+    // pickup_name is never NULL for the items the server lists
+    CG_LoadingString(cx, item.pickup_name.unwrap_or(c""));
 }
 
-pub unsafe fn CG_LoadingClient(mut cx: Cx, clientNum: c_int) {
+pub fn CG_LoadingClient(mut cx: Cx, clientNum: c_int) {
     let mut personality = [0 as c_char; MAX_QPATH as usize];
     let mut model = [0 as c_char; MAX_QPATH as usize];
     let mut iconName = [0 as c_char; MAX_QPATH as usize];
@@ -58,57 +62,40 @@ pub unsafe fn CG_LoadingClient(mut cx: Cx, clientNum: c_int) {
 
     if cx.loadingPlayerIconCount < MAX_LOADING_PLAYER_ICONS as c_int {
         let k = cx.loadingPlayerIconCount as usize;
-        Q_strncpyz(model.as_mut_ptr(), Info_ValueForKey(info, c!("model")), size_of_val(&model) as c_int);
-        let mut skin = Q_strrchr(model.as_ptr(), b'/' as c_int) as *const c_char;
-        if !skin.is_null() {
-            *(skin as *mut c_char) = 0;
-            skin = skin.add(1);
-        } else {
-            skin = c!("default");
-        }
+        Q_strncpyz(&mut model, &Info_ValueForKey(&info, c"model"));
+        // the skin is what follows the last '/' of the model, which is cut there
+        let skin: CString = match Q_strrchr(cstr(&model), b'/' as c_int) {
+            Some(off) => {
+                model[off] = 0;
+                cstr(&model[off + 1..]).to_owned()
+            }
+            None => c"default".to_owned(),
+        };
 
-        com_sprintf!(
-            iconName.as_mut_ptr(),
-            MAX_QPATH as c_int,
-            c!("models/players/%s/icon_%s.tga"),
-            model.as_ptr(),
-            skin
-        );
+        com_sprintf!(&mut iconName, c"models/players/%s/icon_%s.tga", cstr(&model), &skin);
 
-        cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(iconName.as_ptr()));
+        cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(&iconName));
         if cx.loadingPlayerIcons[k] == 0 {
-            com_sprintf!(
-                iconName.as_mut_ptr(),
-                MAX_QPATH as c_int,
-                c!("models/players/characters/%s/icon_%s.tga"),
-                model.as_ptr(),
-                skin,
-            );
-            cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(iconName.as_ptr()));
+            com_sprintf!(&mut iconName, c"models/players/characters/%s/icon_%s.tga", cstr(&model), &skin);
+            cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(&iconName));
         }
         if cx.loadingPlayerIcons[k] == 0 {
-            com_sprintf!(
-                iconName.as_mut_ptr(),
-                MAX_QPATH as c_int,
-                c!("models/players/%s/icon_%s.tga"),
-                DEFAULT_MODEL.as_ptr() as *const c_char,
-                c!("default"),
-            );
-            cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(iconName.as_ptr()));
+            com_sprintf!(&mut iconName, c"models/players/%s/icon_%s.tga", DEFAULT_MODEL, c"default");
+            cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(&iconName));
         }
         if cx.loadingPlayerIcons[k] != 0 {
             cx.loadingPlayerIconCount += 1;
         }
     }
 
-    Q_strncpyz(personality.as_mut_ptr(), Info_ValueForKey(info, c!("n")), size_of_val(&personality) as c_int);
-    Q_CleanStr(personality.as_mut_ptr());
+    Q_strncpyz(&mut personality, &Info_ValueForKey(&info, c"n"));
+    Q_CleanStr(&mut personality);
 
     if cx.cgs.gametype == GT_SINGLE_PLAYER {
-        trap_S_RegisterSound(cstr(va!(c!("sound/player/announce/%s.wav"), personality.as_ptr())), true);
+        trap_S_RegisterSound(&va!(c"sound/player/announce/%s.wav", cstr(&personality)), true);
     }
 
-    CG_LoadingString(cx, personality.as_ptr());
+    CG_LoadingString(cx, cstr(&personality));
 }
 
 /// The style of every line of CG_DrawInformation
@@ -116,15 +103,15 @@ const INFO_STYLE: c_int = UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW;
 
 /// CG_DrawInformation: draw all the status / pacifier stuff during level
 /// loading
-pub unsafe fn CG_DrawInformation(cx: Cx) {
+pub fn CG_DrawInformation(cx: Cx) {
     let mut buf = [0 as c_char; 1024];
-    let white = colorWhite.as_ptr().cast_mut();
+    let white = &colorWhite;
 
     let info = CG_ConfigString(cx, CS_SERVERINFO as c_int);
     let sysInfo = CG_ConfigString(cx, CS_SYSTEMINFO as c_int);
 
-    let mut s: *const c_char = Info_ValueForKey(info, c!("mapname"));
-    let mut levelshot = trap_R_RegisterShaderNoMip(cstr(va!(c!("levelshots/%s.tga"), s)));
+    let mapname = Info_ValueForKey(&info, c"mapname");
+    let mut levelshot = trap_R_RegisterShaderNoMip(&va!(c"levelshots/%s.tga", &mapname));
     if levelshot == 0 {
         levelshot = trap_R_RegisterShaderNoMip(c"menu/art/unknownmap");
     }
@@ -155,12 +142,12 @@ pub unsafe fn CG_DrawInformation(cx: Cx) {
             cx,
             320,
             128 - 32,
-            va!(c!("Loading... %s"), cx.cg.infoScreenText.as_ptr()),
+            &va!(c"Loading... %s", cstr(&cx.cg.infoScreenText)),
             INFO_STYLE,
             white,
         );
     } else {
-        UI_DrawProportionalString(cx, 320, 128 - 32, c!("Awaiting snapshot..."), INFO_STYLE, white);
+        UI_DrawProportionalString(cx, 320, 128 - 32, c"Awaiting snapshot...", INFO_STYLE, white);
     }
 
     // draw info string information
@@ -169,24 +156,24 @@ pub unsafe fn CG_DrawInformation(cx: Cx) {
 
     // don't print server lines if playing a local game
     trap_Cvar_VariableStringBuffer(c"sv_running", &mut buf);
-    if atoi(buf.as_ptr()) == 0 {
+    if atoi(cstr(&buf)) == 0 {
         // server hostname
-        Q_strncpyz(buf.as_mut_ptr(), Info_ValueForKey(info, c!("sv_hostname")), 1024);
-        Q_CleanStr(buf.as_mut_ptr());
-        UI_DrawProportionalString(cx, 320, y, buf.as_ptr(), INFO_STYLE, white);
+        Q_strncpyz(&mut buf, &Info_ValueForKey(&info, c"sv_hostname"));
+        Q_CleanStr(&mut buf);
+        UI_DrawProportionalString(cx, 320, y, cstr(&buf), INFO_STYLE, white);
         y += PROP_HEIGHT;
 
         // pure server
-        s = Info_ValueForKey(sysInfo, c!("sv_pure"));
-        if *s == b'1' as c_char {
-            UI_DrawProportionalString(cx, 320, y, c!("Pure Server"), INFO_STYLE, white);
+        let s = Info_ValueForKey(&sysInfo, c"sv_pure");
+        if s.to_bytes().first() == Some(&b'1') {
+            UI_DrawProportionalString(cx, 320, y, c"Pure Server", INFO_STYLE, white);
             y += PROP_HEIGHT;
         }
 
         // server-specific message of the day
-        s = CG_ConfigString(cx, CS_MOTD as c_int);
-        if *s != 0 {
-            UI_DrawProportionalString(cx, 320, y, s, INFO_STYLE, white);
+        let s = CG_ConfigString(cx, CS_MOTD as c_int);
+        if !s.is_empty() {
+            UI_DrawProportionalString(cx, 320, y, &s, INFO_STYLE, white);
             y += PROP_HEIGHT;
         }
 
@@ -195,55 +182,55 @@ pub unsafe fn CG_DrawInformation(cx: Cx) {
     }
 
     // map-specific message (long map name)
-    s = CG_ConfigString(cx, CS_MESSAGE as c_int);
-    if *s != 0 {
-        UI_DrawProportionalString(cx, 320, y, s, INFO_STYLE, white);
+    let s = CG_ConfigString(cx, CS_MESSAGE as c_int);
+    if !s.is_empty() {
+        UI_DrawProportionalString(cx, 320, y, &s, INFO_STYLE, white);
         y += PROP_HEIGHT;
     }
 
     // cheats warning
-    s = Info_ValueForKey(sysInfo, c!("sv_cheats"));
-    if *s == b'1' as c_char {
-        UI_DrawProportionalString(cx, 320, y, c!("CHEATS ARE ENABLED"), INFO_STYLE, white);
+    let s = Info_ValueForKey(&sysInfo, c"sv_cheats");
+    if s.to_bytes().first() == Some(&b'1') {
+        UI_DrawProportionalString(cx, 320, y, c"CHEATS ARE ENABLED", INFO_STYLE, white);
         y += PROP_HEIGHT;
     }
 
     // game type
-    s = match cx.cgs.gametype {
-        GT_FFA => c!("Free For All"),
-        GT_SINGLE_PLAYER => c!("Single Player"),
-        GT_TOURNAMENT => c!("Tournament"),
-        GT_TEAM => c!("Team Deathmatch"),
-        GT_CTF => c!("Capture The Flag"),
+    let s = match cx.cgs.gametype {
+        GT_FFA => c"Free For All",
+        GT_SINGLE_PLAYER => c"Single Player",
+        GT_TOURNAMENT => c"Tournament",
+        GT_TEAM => c"Team Deathmatch",
+        GT_CTF => c"Capture The Flag",
         #[cfg(missionpack)]
-        GT_1FCTF => c!("One Flag CTF"),
+        GT_1FCTF => c"One Flag CTF",
         #[cfg(missionpack)]
-        GT_OBELISK => c!("Overload"),
+        GT_OBELISK => c"Overload",
         #[cfg(missionpack)]
-        GT_HARVESTER => c!("Harvester"),
-        _ => c!("Unknown Gametype"),
+        GT_HARVESTER => c"Harvester",
+        _ => c"Unknown Gametype",
     };
     UI_DrawProportionalString(cx, 320, y, s, INFO_STYLE, white);
     y += PROP_HEIGHT;
 
-    let mut value = atoi(Info_ValueForKey(info, c!("timelimit")));
+    let mut value = atoi(&Info_ValueForKey(&info, c"timelimit"));
     if value != 0 {
-        UI_DrawProportionalString(cx, 320, y, va!(c!("timelimit %i"), value), INFO_STYLE, white);
+        UI_DrawProportionalString(cx, 320, y, &va!(c"timelimit %i", value), INFO_STYLE, white);
         y += PROP_HEIGHT;
     }
 
     if cx.cgs.gametype < GT_CTF {
-        value = atoi(Info_ValueForKey(info, c!("fraglimit")));
+        value = atoi(&Info_ValueForKey(&info, c"fraglimit"));
         if value != 0 {
-            UI_DrawProportionalString(cx, 320, y, va!(c!("fraglimit %i"), value), INFO_STYLE, white);
+            UI_DrawProportionalString(cx, 320, y, &va!(c"fraglimit %i", value), INFO_STYLE, white);
             y += PROP_HEIGHT;
         }
     }
 
     if cx.cgs.gametype >= GT_CTF {
-        value = atoi(Info_ValueForKey(info, c!("capturelimit")));
+        value = atoi(&Info_ValueForKey(&info, c"capturelimit"));
         if value != 0 {
-            UI_DrawProportionalString(cx, 320, y, va!(c!("capturelimit %i"), value), INFO_STYLE, white);
+            UI_DrawProportionalString(cx, 320, y, &va!(c"capturelimit %i", value), INFO_STYLE, white);
             #[allow(unused_assignments)]
             {
                 y += PROP_HEIGHT;

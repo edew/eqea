@@ -34,9 +34,21 @@ CG_InitMarkPolys
 This is called at startup and for tournement restarts
 ===================
 */
-pub unsafe fn CG_InitMarkPolys(mut cx: Cx) {
-    memset(addr_of_mut!(cx.cg_markPolys) as *mut c_void, 0, size_of::<[markPoly_t; MAX_MARK_POLYS as usize]>());
+pub fn CG_InitMarkPolys(cx: Cx) {
+    cx.cg_markPolys.fill(zero_mark_poly());
     cx.cg_markPolyList = ListPool::new();
+}
+
+/// a mark poly with every field zero (memset 0)
+fn zero_mark_poly() -> markPoly_t {
+    markPoly_t {
+        time: 0,
+        markShader: 0,
+        alphaFade: 0,
+        color: [0.0; 4],
+        poly: poly_t::default(),
+        verts: [polyVert_t::default(); 10],
+    }
 }
 
 /*
@@ -46,7 +58,7 @@ CG_AllocMark
 Will allways succeed, even if it requires freeing an old active mark
 ===================
 */
-pub unsafe fn CG_AllocMark(mut cx: Cx) -> *mut markPoly_t {
+pub fn CG_AllocMark(cx: Cx) -> usize {
     if !cx.cg_markPolyList.has_free() {
         // no free entities, so free the one at the end of the chain
         // remove the oldest active entity
@@ -60,8 +72,8 @@ pub unsafe fn CG_AllocMark(mut cx: Cx) -> *mut markPoly_t {
     }
 
     let i = cx.cg_markPolyList.alloc().unwrap();
-    cx.cg_markPolys[i] = std::mem::zeroed();
-    addr_of_mut!(cx.cg_markPolys[i])
+    cx.cg_markPolys[i] = zero_mark_poly();
+    i
 }
 
 /*
@@ -78,11 +90,11 @@ passed to the renderer.
 const MAX_MARK_FRAGMENTS: usize = 128;
 const MAX_MARK_POINTS: usize = 384;
 
-pub unsafe fn CG_ImpactMark(
-    mut cx: Cx,
+pub fn CG_ImpactMark(
+    cx: Cx,
     markShader: qhandle_t,
-    origin: *const vec_t,
-    dir: *const vec_t,
+    origin: &vec3_t,
+    dir: &vec3_t,
     orientation: f32,
     red: f32,
     green: f32,
@@ -97,8 +109,7 @@ pub unsafe fn CG_ImpactMark(
     let mut originalPoints: [vec3_t; 4] = [[0.0; 3]; 4];
     let mut colors: [byte; 4] = [0; 4];
     let numFragments: c_int;
-    let mut markFragments: [markFragment_t; MAX_MARK_FRAGMENTS] = std::mem::zeroed();
-    let mut mf: *mut markFragment_t;
+    let mut markFragments: [markFragment_t; MAX_MARK_FRAGMENTS] = [markFragment_t::default(); MAX_MARK_FRAGMENTS];
     let mut markPoints: [vec3_t; MAX_MARK_POINTS] = [[0.0; 3]; MAX_MARK_POINTS];
     let mut projection: vec3_t = [0.0; 3];
 
@@ -107,7 +118,7 @@ pub unsafe fn CG_ImpactMark(
     }
 
     if radius <= 0.0 {
-        cg_error!(c!("CG_ImpactMark called with <= 0 radius"));
+        cg_error!(c"CG_ImpactMark called with <= 0 radius");
     }
 
     //if ( markTotal >= MAX_MARK_POLYS ) {
@@ -115,16 +126,19 @@ pub unsafe fn CG_ImpactMark(
     //}
 
     // create the texture axis
-    VectorNormalize2(dir, axis[0].as_mut_ptr());
-    PerpendicularVector(axis[1].as_mut_ptr(), axis[0].as_ptr());
-    RotatePointAroundVector(axis[2].as_mut_ptr(), axis[0].as_ptr(), axis[1].as_ptr(), orientation);
-    CrossProduct(axis[0].as_ptr(), axis[2].as_ptr(), axis[1].as_mut_ptr());
+    VectorNormalize2(dir, &mut axis[0]);
+    let a0 = axis[0];
+    PerpendicularVector(&mut axis[1], &a0);
+    let a1 = axis[1];
+    RotatePointAroundVector(&mut axis[2], &a0, &a1, orientation);
+    let a2 = axis[2];
+    CrossProduct(&a0, &a2, &mut axis[1]);
 
     texCoordScale = 0.5 * 1.0 / radius;
 
     // create the full polygon
     for i in 0..3 {
-        let o = *origin.add(i);
+        let o = origin[i];
         originalPoints[0][i] = o - radius * axis[1][i] - radius * axis[2][i];
         originalPoints[1][i] = o + radius * axis[1][i] - radius * axis[2][i];
         originalPoints[2][i] = o + radius * axis[1][i] + radius * axis[2][i];
@@ -132,7 +146,7 @@ pub unsafe fn CG_ImpactMark(
     }
 
     // get the fragments
-    VectorScale(dir, -20.0, projection.as_mut_ptr());
+    VectorScale(dir, -20.0, &mut projection);
     numFragments = trap_CM_MarkFragments(&originalPoints, &projection, &mut markPoints, &mut markFragments);
 
     colors[0] = c_ftoi(red * 255.0) as byte;
@@ -140,60 +154,51 @@ pub unsafe fn CG_ImpactMark(
     colors[2] = c_ftoi(blue * 255.0) as byte;
     colors[3] = c_ftoi(alpha * 255.0) as byte;
 
-    mf = markFragments.as_mut_ptr();
     let mut i = 0;
     while i < numFragments {
-        let mut v: *mut polyVert_t;
-        let mut verts: [polyVert_t; MAX_VERTS_ON_POLY as usize] = std::mem::zeroed();
-        let mark: *mut markPoly_t;
+        let mf = &mut markFragments[i as usize];
+        let mut verts: [polyVert_t; MAX_VERTS_ON_POLY as usize] = [polyVert_t::default(); MAX_VERTS_ON_POLY as usize];
 
         // we have an upper limit on the complexity of polygons
         // that we store persistantly
-        if (*mf).numPoints > MAX_VERTS_ON_POLY {
-            (*mf).numPoints = MAX_VERTS_ON_POLY;
+        if mf.numPoints > MAX_VERTS_ON_POLY {
+            mf.numPoints = MAX_VERTS_ON_POLY;
         }
-        v = verts.as_mut_ptr();
-        for j in 0..(*mf).numPoints {
+        for j in 0..mf.numPoints {
             let mut delta: vec3_t = [0.0; 3];
+            let v = &mut verts[j as usize];
 
-            VectorCopy(
-                markPoints.as_ptr().offset(((*mf).firstPoint + j) as isize) as *const vec_t,
-                (*v).xyz.as_mut_ptr(),
-            );
+            VectorCopy(&markPoints[(mf.firstPoint + j) as usize], &mut v.xyz);
 
-            VectorSubtract((*v).xyz.as_ptr(), origin, delta.as_mut_ptr());
-            (*v).st[0] = 0.5 + DotProduct(delta.as_ptr(), axis[1].as_ptr()) * texCoordScale;
-            (*v).st[1] = 0.5 + DotProduct(delta.as_ptr(), axis[2].as_ptr()) * texCoordScale;
-            (*v).modulate = colors;
-            v = v.add(1);
+            VectorSubtract(&v.xyz, origin, &mut delta);
+            v.st[0] = 0.5 + DotProduct(&delta, &axis[1]) * texCoordScale;
+            v.st[1] = 0.5 + DotProduct(&delta, &axis[2]) * texCoordScale;
+            v.modulate = colors;
         }
+        let numPoints = mf.numPoints;
 
         // if it is a temporary (shadow) mark, add it immediately and forget about it
         if temporary != 0 {
-            trap_R_AddPolyToScene(markShader, &verts[..(*mf).numPoints as usize]);
+            trap_R_AddPolyToScene(markShader, &verts[..numPoints as usize]);
             i += 1;
-            mf = mf.add(1);
             continue;
         }
 
         // otherwise save it persistantly
-        mark = CG_AllocMark(cx);
-        (*mark).time = cx.cg.time;
-        (*mark).alphaFade = alphaFade;
-        (*mark).markShader = markShader;
-        (*mark).poly.numVerts = (*mf).numPoints;
-        (*mark).color[0] = red;
-        (*mark).color[1] = green;
-        (*mark).color[2] = blue;
-        (*mark).color[3] = alpha;
-        memcpy(
-            (*mark).verts.as_mut_ptr() as *mut c_void,
-            verts.as_ptr() as *const c_void,
-            (*mf).numPoints as usize * size_of::<polyVert_t>(),
-        );
+        let mark = CG_AllocMark(cx);
+        let time = cx.cg.time;
+        let m = &mut cx.cg_markPolys[mark];
+        m.time = time;
+        m.alphaFade = alphaFade;
+        m.markShader = markShader;
+        m.poly.numVerts = numPoints;
+        m.color[0] = red;
+        m.color[1] = green;
+        m.color[2] = blue;
+        m.color[3] = alpha;
+        m.verts[..numPoints as usize].copy_from_slice(&verts[..numPoints as usize]);
         cx.markTotal = cx.markTotal.wrapping_add(1);
         i += 1;
-        mf = mf.add(1);
     }
 }
 
@@ -205,7 +210,7 @@ CG_AddMarks
 const MARK_TOTAL_TIME: c_int = 10000;
 const MARK_FADE_TIME: c_int = 1000;
 
-pub unsafe fn CG_AddMarks(mut cx: Cx) {
+pub fn CG_AddMarks(cx: Cx) {
     let mut t: c_int;
     let mut fade: c_int;
 
@@ -218,56 +223,57 @@ pub unsafe fn CG_AddMarks(mut cx: Cx) {
         // grab next now, so if the local entity is freed we
         // still have it
         i = cx.cg_markPolyList.older(n);
-        let mp = addr_of_mut!(cx.cg_markPolys[n]);
 
         // see if it is time to completely remove it
-        if cx.cg.time > (*mp).time.wrapping_add(MARK_TOTAL_TIME) {
+        if cx.cg.time > cx.cg_markPolys[n].time.wrapping_add(MARK_TOTAL_TIME) {
             cx.cg_markPolyList.free(n);
             continue;
         }
 
+        let mp = &mut cx.cg_markPolys[n];
+
         // fade out the energy bursts
-        if (*mp).markShader == cx.cgs.media.energyMarkShader {
-            fade = c_ftoi(450.0 - 450.0 * (cx.cg.time.wrapping_sub((*mp).time) as f32 / 3000.0));
+        if mp.markShader == cx.cgs.media.energyMarkShader {
+            fade = c_ftoi(450.0 - 450.0 * (cx.cg.time.wrapping_sub(mp.time) as f32 / 3000.0));
             if fade < 255 {
                 if fade < 0 {
                     fade = 0;
                 }
-                if (*mp).verts[0].modulate[0] != 0 {
-                    for j in 0..(*mp).poly.numVerts as usize {
-                        (*mp).verts[j].modulate[0] = c_ftoi((*mp).color[0] * fade as f32) as byte;
-                        (*mp).verts[j].modulate[1] = c_ftoi((*mp).color[1] * fade as f32) as byte;
-                        (*mp).verts[j].modulate[2] = c_ftoi((*mp).color[2] * fade as f32) as byte;
+                if mp.verts[0].modulate[0] != 0 {
+                    for j in 0..mp.poly.numVerts as usize {
+                        mp.verts[j].modulate[0] = c_ftoi(mp.color[0] * fade as f32) as byte;
+                        mp.verts[j].modulate[1] = c_ftoi(mp.color[1] * fade as f32) as byte;
+                        mp.verts[j].modulate[2] = c_ftoi(mp.color[2] * fade as f32) as byte;
                     }
                 }
             }
         }
 
         // fade all marks out with time
-        t = (*mp).time.wrapping_add(MARK_TOTAL_TIME).wrapping_sub(cx.cg.time);
+        t = mp.time.wrapping_add(MARK_TOTAL_TIME).wrapping_sub(cx.cg.time);
         if t < MARK_FADE_TIME {
             fade = 255i32.wrapping_mul(t) / MARK_FADE_TIME;
-            if (*mp).alphaFade != 0 {
-                for j in 0..(*mp).poly.numVerts as usize {
-                    (*mp).verts[j].modulate[3] = fade as byte;
+            if mp.alphaFade != 0 {
+                for j in 0..mp.poly.numVerts as usize {
+                    mp.verts[j].modulate[3] = fade as byte;
                 }
             } else {
-                for j in 0..(*mp).poly.numVerts as usize {
-                    (*mp).verts[j].modulate[0] = c_ftoi((*mp).color[0] * fade as f32) as byte;
-                    (*mp).verts[j].modulate[1] = c_ftoi((*mp).color[1] * fade as f32) as byte;
-                    (*mp).verts[j].modulate[2] = c_ftoi((*mp).color[2] * fade as f32) as byte;
+                for j in 0..mp.poly.numVerts as usize {
+                    mp.verts[j].modulate[0] = c_ftoi(mp.color[0] * fade as f32) as byte;
+                    mp.verts[j].modulate[1] = c_ftoi(mp.color[1] * fade as f32) as byte;
+                    mp.verts[j].modulate[2] = c_ftoi(mp.color[2] * fade as f32) as byte;
                 }
             }
         }
 
-        trap_R_AddPolyToScene((*mp).markShader, &(&(*mp).verts)[..(*mp).poly.numVerts as usize]);
+        trap_R_AddPolyToScene(mp.markShader, &mp.verts[..mp.poly.numVerts as usize]);
     }
 }
 
 // cg_particles.c
 
 #[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct particle_s {
     pub time: f32,
     pub endtime: f32,
@@ -313,9 +319,9 @@ pub const P_ANIM: particle_type_t = 6; // Ridah
 pub const MAX_SHADER_ANIMS: usize = 32;
 pub const MAX_SHADER_ANIM_FRAMES: usize = 64;
 
-const shaderAnimNames: [*const c_char; MAX_SHADER_ANIMS] = {
-    let mut a: [*const c_char; MAX_SHADER_ANIMS] = [null(); MAX_SHADER_ANIMS];
-    a[0] = c!("explode1");
+const shaderAnimNames: [Option<&CStr>; MAX_SHADER_ANIMS] = {
+    let mut a: [Option<&CStr>; MAX_SHADER_ANIMS] = [None; MAX_SHADER_ANIMS];
+    a[0] = Some(c"explode1");
     a
 };
 const shaderAnimCounts: [c_int; MAX_SHADER_ANIMS] = {
@@ -332,31 +338,23 @@ const shaderAnimSTRatio: [f32; MAX_SHADER_ANIMS] = {
 
 pub const MAX_PARTICLES: usize = 1024;
 
-/// The pointer of a global vector.
-macro_rules! gv {
-    ($v:expr) => {
-        addr_of_mut!($v) as *mut vec_t
-    };
-}
-
 /*
 ===============
 CL_ClearParticles
 ===============
 */
-pub unsafe fn CG_ClearParticles(mut cx: Cx) {
+pub fn CG_ClearParticles(cx: Cx) {
     let mut i: c_int;
 
-    memset(addr_of_mut!(cx.particles) as *mut c_void, 0, size_of::<[cparticle_t; MAX_PARTICLES]>());
+    cx.particles.fill(cparticle_t::default());
 
     cx.particleList = ListPool::new();
 
     // Ridah, init the shaderAnims
     i = 0;
-    while !shaderAnimNames[i as usize].is_null() {
+    while let Some(name) = shaderAnimNames[i as usize] {
         for j in 0..shaderAnimCounts[i as usize] {
-            cx.shaderAnims[i as usize][j as usize] =
-                trap_R_RegisterShader(cstr(va!(c!("%s%i"), shaderAnimNames[i as usize], j + 1)));
+            cx.shaderAnims[i as usize][j as usize] = trap_R_RegisterShader(&va!(c"%s%i", name, j + 1));
         }
         i += 1;
     }
@@ -368,8 +366,8 @@ pub unsafe fn CG_ClearParticles(mut cx: Cx) {
 
 /// One vertex of a particle's polygon.
 #[inline(always)]
-unsafe fn pvert(v: &mut polyVert_t, point: &vec3_t, s: f32, t: f32, m: [byte; 4]) {
-    VectorCopy(point.as_ptr(), v.xyz.as_mut_ptr());
+fn pvert(v: &mut polyVert_t, point: &vec3_t, s: f32, t: f32, m: [byte; 4]) {
+    VectorCopy(point, &mut v.xyz);
     v.st[0] = s;
     v.st[1] = t;
     v.modulate = m;
@@ -380,8 +378,8 @@ unsafe fn pvert(v: &mut polyVert_t, point: &vec3_t, s: f32, t: f32, m: [byte; 4]
 CG_AddParticleToScene
 =====================
 */
-pub unsafe fn CG_AddParticleToScene(cx: Cx, p: *mut cparticle_t, org: *mut vec_t, _alpha: f32) {
-    let mut verts: [polyVert_t; 4] = std::mem::zeroed();
+pub fn CG_AddParticleToScene(cx: Cx, p: usize, org: &vec3_t, _alpha: f32) {
+    let mut verts: [polyVert_t; 4] = [polyVert_t::default(); 4];
     let width: f32;
     let height: f32;
     let time: f32;
@@ -395,100 +393,87 @@ pub unsafe fn CG_AddParticleToScene(cx: Cx, p: *mut cparticle_t, org: *mut vec_t
     let i: c_int;
     let mut j: c_int;
 
-    time = cx.cg.time as f32 - (*p).time;
-    time2 = (*p).endtime - (*p).time;
+    time = cx.cg.time as f32 - cx.particles[p].time;
+    time2 = cx.particles[p].endtime - cx.particles[p].time;
     ratio = time / time2;
     if ratio >= 1.0f32 {
         ratio = 0.9999f32;
     }
 
-    width = (*p).width + ratio * ((*p).endwidth - (*p).width);
-    height = (*p).height + ratio * ((*p).endheight - (*p).height);
+    width = cx.particles[p].width + ratio * (cx.particles[p].endwidth - cx.particles[p].width);
+    height = cx.particles[p].height + ratio * (cx.particles[p].endheight - cx.particles[p].height);
 
     // if we are "inside" this sprite, don't draw
-    if Distance(cx.cg.snap().ps.origin.as_ptr(), org) < width / 1.5 {
+    if Distance(&cx.cg.snap().ps.origin, org) < width / 1.5 {
         return;
     }
 
-    i = (*p).shaderAnim;
-    j = c_ftoi((ratio * shaderAnimCounts[(*p).shaderAnim as usize] as f32).floor());
+    i = cx.particles[p].shaderAnim;
+    j = c_ftoi((ratio * shaderAnimCounts[cx.particles[p].shaderAnim as usize] as f32).floor());
     // the C indexes before the array with a negative frame (see the module doc)
     if j < 0 {
         j = 0;
     }
-    (*p).pshader = cx.shaderAnims[i as usize][j as usize];
+    cx.particles[p].pshader = cx.shaderAnims[i as usize][j as usize];
 
-    if (*p).roll != 0 {
-        vectoangles(cx.cg.refdef.viewaxis[0].as_ptr(), rotate_ang.as_mut_ptr());
-        rotate_ang[ROLL] += (*p).roll as f32;
-        AngleVectors(rotate_ang.as_ptr(), null_mut(), rr.as_mut_ptr(), ru.as_mut_ptr());
+    if cx.particles[p].roll != 0 {
+        vectoangles(&cx.cg.refdef.viewaxis[0], &mut rotate_ang);
+        rotate_ang[ROLL] += cx.particles[p].roll as f32;
+        AngleVectors(&rotate_ang, None, Some(&mut rr), Some(&mut ru));
     }
 
     sprite_quad(cx, &mut verts, p, org, width, height, &rr, &ru);
 
-    if (*p).pshader == 0 {
+    if cx.particles[p].pshader == 0 {
         return;
     }
 
-    trap_R_AddPolyToScene((*p).pshader, &verts);
+    trap_R_AddPolyToScene(cx.particles[p].pshader, &verts);
 }
 
 /// The quad of a P_ANIM particle: around org, along rr / ru when the
 /// particle rolls, else along the view's right and up.
-unsafe fn sprite_quad(
-    mut cx: Cx,
+fn sprite_quad(
+    cx: Cx,
     verts: &mut [polyVert_t; 4],
-    p: *const cparticle_t,
-    org: *const vec_t,
+    p: usize,
+    org: &vec3_t,
     width: f32,
     height: f32,
     rr: &vec3_t,
     ru: &vec3_t,
 ) {
     let mut point: vec3_t = [0.0; 3];
-    let pp = point.as_mut_ptr();
-    let rolls = (*p).roll != 0;
+    let rolls = cx.particles[p].roll != 0;
     let m = [255, 255, 255, 255];
+    let (right, up) = if rolls { (rr, ru) } else { (&cx.pvright, &cx.pvup) };
 
-    if rolls {
-        VectorMA(org, -height, ru.as_ptr(), pp);
-        VectorMA(pp, -width, rr.as_ptr(), pp);
-    } else {
-        VectorMA(org, -height, gv!(cx.pvup), pp);
-        VectorMA(pp, -width, gv!(cx.pvright), pp);
-    }
+    VectorMA(org, -height, up, &mut point);
+    let pt = point;
+    VectorMA(&pt, -width, right, &mut point);
     pvert(&mut verts[0], &point, 0.0, 0.0, m);
 
-    if rolls {
-        VectorMA(pp, 2.0 * height, ru.as_ptr(), pp);
-    } else {
-        VectorMA(pp, 2.0 * height, gv!(cx.pvup), pp);
-    }
+    let pt = point;
+    VectorMA(&pt, 2.0 * height, up, &mut point);
     pvert(&mut verts[1], &point, 0.0, 1.0, m);
 
-    if rolls {
-        VectorMA(pp, 2.0 * width, rr.as_ptr(), pp);
-    } else {
-        VectorMA(pp, 2.0 * width, gv!(cx.pvright), pp);
-    }
+    let pt = point;
+    VectorMA(&pt, 2.0 * width, right, &mut point);
     pvert(&mut verts[2], &point, 1.0, 1.0, m);
 
-    if rolls {
-        VectorMA(pp, -2.0 * height, ru.as_ptr(), pp);
-    } else {
-        VectorMA(pp, -2.0 * height, gv!(cx.pvup), pp);
-    }
+    let pt = point;
+    VectorMA(&pt, -2.0 * height, up, &mut point);
     pvert(&mut verts[3], &point, 1.0, 0.0, m);
 }
 
 /// Puts a particle back on the free list.
 #[inline(always)]
-unsafe fn free_particle(mut cx: Cx, n: usize) {
+fn free_particle(cx: Cx, n: usize) {
     cx.particleList.free(n);
-    let p = addr_of_mut!(cx.particles[n]);
-    (*p).type_ = 0;
-    (*p).color = 0;
-    (*p).alpha = 0.0;
+    let p = &mut cx.particles[n];
+    p.type_ = 0;
+    p.color = 0;
+    p.alpha = 0.0;
 }
 
 /*
@@ -496,7 +481,7 @@ unsafe fn free_particle(mut cx: Cx, n: usize) {
 CG_AddParticles
 ===============
 */
-pub unsafe fn CG_AddParticles(mut cx: Cx) {
+pub fn CG_AddParticles(cx: Cx) {
     let mut alpha: f32;
     let mut time: f32;
     let mut time2: f32;
@@ -506,17 +491,17 @@ pub unsafe fn CG_AddParticles(mut cx: Cx) {
         CG_ClearParticles(cx);
     }
 
-    VectorCopy(cx.cg.refdef.viewaxis[1].as_ptr(), gv!(cx.pvright));
-    VectorCopy(cx.cg.refdef.viewaxis[2].as_ptr(), gv!(cx.pvup));
+    VectorCopy(&cx.cg.refdef.viewaxis[1], &mut cx.pvright);
+    VectorCopy(&cx.cg.refdef.viewaxis[2], &mut cx.pvup);
 
     let mut i = cx.particleList.newest();
     while let Some(n) = i {
         i = cx.particleList.older(n);
-        let p = addr_of_mut!(cx.particles[n]);
+        let p = cx.particles[n];
 
-        time = (cx.cg.time as f32 - (*p).time) * 0.001;
+        time = (cx.cg.time as f32 - p.time) * 0.001;
 
-        alpha = (*p).alpha + time * (*p).alphavel;
+        alpha = p.alpha + time * p.alphavel;
         if alpha <= 0.0 {
             // faded out
             free_particle(cx, n);
@@ -524,7 +509,7 @@ pub unsafe fn CG_AddParticles(mut cx: Cx) {
         }
 
         // every particle is a P_ANIM one
-        if cx.cg.time as f32 > (*p).endtime {
+        if cx.cg.time as f32 > p.endtime {
             free_particle(cx, n);
             continue;
         }
@@ -535,11 +520,11 @@ pub unsafe fn CG_AddParticles(mut cx: Cx) {
 
         time2 = time * time;
 
-        org[0] = (*p).org[0] + (*p).vel[0] * time + (*p).accel[0] * time2;
-        org[1] = (*p).org[1] + (*p).vel[1] * time + (*p).accel[1] * time2;
-        org[2] = (*p).org[2] + (*p).vel[2] * time + (*p).accel[2] * time2;
+        org[0] = p.org[0] + p.vel[0] * time + p.accel[0] * time2;
+        org[1] = p.org[1] + p.vel[1] * time + p.accel[1] * time2;
+        org[2] = p.org[2] + p.vel[2] * time + p.accel[2] * time2;
 
-        CG_AddParticleToScene(cx, p, org.as_mut_ptr(), alpha);
+        CG_AddParticleToScene(cx, n, &org, alpha);
     }
 }
 
@@ -547,12 +532,11 @@ pub unsafe fn CG_AddParticles(mut cx: Cx) {
 /// the start of every particle spawner. None when there is no free one,
 /// or before CG_ClearParticles has made the lists.
 #[inline(always)]
-unsafe fn take_particle(mut cx: Cx) -> Option<*mut cparticle_t> {
+fn take_particle(cx: Cx) -> Option<usize> {
     if cx.initparticles == 0 {
         return None;
     }
-    let n = cx.particleList.alloc()?;
-    Some(addr_of_mut!(cx.particles[n]))
+    cx.particleList.alloc()
 }
 
 /*
@@ -560,59 +544,57 @@ unsafe fn take_particle(mut cx: Cx) -> Option<*mut cparticle_t> {
 CG_ParticleExplosion
 ======================
 */
-pub unsafe fn CG_ParticleExplosion(
+pub fn CG_ParticleExplosion(
     cx: Cx,
-    animStr: *mut c_char,
-    origin: *mut vec_t,
-    vel: *mut vec_t,
+    animStr: &CStr,
+    origin: &vec3_t,
+    vel: &vec3_t,
     mut duration: c_int,
     sizeStart: c_int,
     sizeEnd: c_int,
 ) {
     let mut anim: usize;
 
-    if (animStr as usize) < 10 {
-        cg_error!(c!("CG_ParticleExplosion: animStr is probably an index rather than a string"));
-    }
-
     // find the animation string
     anim = 0;
-    while !shaderAnimNames[anim].is_null() {
-        if Q_stricmp(animStr, shaderAnimNames[anim]) == 0 {
+    while let Some(name) = shaderAnimNames[anim] {
+        if Q_stricmp(animStr, name) == 0 {
             break;
         }
         anim += 1;
     }
-    if shaderAnimNames[anim].is_null() {
-        cg_error!(c!("CG_ParticleExplosion: unknown animation string: %s\n"), animStr);
+    if shaderAnimNames[anim].is_none() {
+        cg_error!(c"CG_ParticleExplosion: unknown animation string: %s\n", animStr);
         return;
     }
 
-    let Some(p) = take_particle(cx) else { return };
-    (*p).time = cx.cg.time as f32;
-    (*p).alpha = 0.5;
-    (*p).alphavel = 0.0;
+    let Some(n) = take_particle(cx) else { return };
+    let time = cx.cg.time;
+    let p = &mut cx.particles[n];
+    p.time = time as f32;
+    p.alpha = 0.5;
+    p.alphavel = 0.0;
 
     if duration < 0 {
         duration = duration.wrapping_mul(-1);
-        (*p).roll = 0;
+        p.roll = 0;
     } else {
-        (*p).roll = c_ftoi(crandom() * 179.0);
+        p.roll = c_ftoi(crandom() * 179.0);
     }
 
-    (*p).shaderAnim = anim as c_int;
+    p.shaderAnim = anim as c_int;
 
-    (*p).width = sizeStart as f32;
-    (*p).height = sizeStart as f32 * shaderAnimSTRatio[anim]; // for sprites that are stretch in either direction
+    p.width = sizeStart as f32;
+    p.height = sizeStart as f32 * shaderAnimSTRatio[anim]; // for sprites that are stretch in either direction
 
-    (*p).endheight = sizeEnd as f32;
-    (*p).endwidth = sizeEnd as f32 * shaderAnimSTRatio[anim];
+    p.endheight = sizeEnd as f32;
+    p.endwidth = sizeEnd as f32 * shaderAnimSTRatio[anim];
 
-    (*p).endtime = cx.cg.time.wrapping_add(duration) as f32;
+    p.endtime = time.wrapping_add(duration) as f32;
 
-    (*p).type_ = P_ANIM;
+    p.type_ = P_ANIM;
 
-    VectorCopy(origin, (*p).org.as_mut_ptr());
-    VectorCopy(vel, (*p).vel.as_mut_ptr());
-    VectorClear((*p).accel.as_mut_ptr());
+    VectorCopy(origin, &mut p.org);
+    VectorCopy(vel, &mut p.vel);
+    VectorClear(&mut p.accel);
 }

@@ -119,12 +119,32 @@ The waves follow the crate dependencies:
 The pilot is W0 plus q3cgame. If it lands in a few hours, the rest runs the
 same way.
 
-**Type guide** (W0 refines it):
-- Strings: `&CStr` or byte slices; fixed buffers stay arrays with safe helpers.
-- Vectors: `&vec3_t` / `&mut vec3_t`, or return values for outputs.
-- Entity and struct pointers: typed indices (`Option<_>` when nullable).
-- Out-parameters: return values.
-- Global state: a `&mut` context parameter, not an accessor.
+**Type guide** (settled by the pilot; a module crate is `forbid(unsafe_code)`):
+- Strings in: `&CStr` (literals `c"..."`). Out buffers: `&mut [c_char]`, its
+  length being the C's size argument. Strings returned from a ring buffer
+  (`va`, `Info_ValueForKey`, `COM_Parse`'s token): an owned `CString`. A
+  parse cursor (`char **`): `&mut Option<&[c_char]>`. Formatting: the macros
+  `va!`/`com_sprintf!` take a `c"..."` format and format as the QVM does
+  (q3shared `qvm_format`), no libc.
+- Vectors: `&vec3_t` in, `&mut vec3_t` out (`Option<&mut vec3_t>` if the C
+  allows NULL), axes `&[vec3_t; 3]`. An out-parameter that aliased an input
+  takes one `&mut` or a copy.
+- Pointers to state become indices: an entity is an `EntRef` (cgame:
+  `cx.cent(e)`/`cx.cent_mut(e)`), a client a `usize` into `cgs.clientinfo`, a
+  local entity a slot in its `ListPool`, a snapshot a slot (`Idx`). A pointer
+  to a value that is only a local (refEntity_t, trace_t) is `&`/`&mut`.
+- Out-parameters: return values (or `&mut` of the caller's local).
+- Global state: a `cx: Cx` first parameter (`Cx` is `&mut CgState`), taken at
+  an engine entry by `enter()` (a panicking guard, no `unsafe`); never an
+  accessor. Callbacks the module hands to library code (pmove's trace,
+  ui_shared's display context) become a trait object or a closure that
+  borrows what it needs, not a function pointer that re-enters the state.
+- Bytes of a plain struct, `mem::zeroed`, `from_raw_parts`: gone. Zero values
+  come from `q3zero::zeroable!`/`zeroed()`, the few primitives that need
+  `unsafe` live in `q3core` (`Global`, `Slot`, libc, `CvarRef`) and `q3zero`;
+  macros from those crates may expand to `unsafe` inside a forbid crate.
+- Crates not yet converted import `q3raw` (as their `q3shared`, by Cargo
+  rename): the old pointer API, deleted wave by wave.
 
 **Dependencies, a separate track.** For no `unsafe` in our own code, SDL3
 and ash give way to winit, cpal, gilrs and wgpu: q3vk becomes a wgpu

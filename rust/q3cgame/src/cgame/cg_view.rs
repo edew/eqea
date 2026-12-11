@@ -55,39 +55,36 @@ Creates an entity in front of the current position, which
 can then be moved around
 =================
 */
-pub unsafe fn CG_TestModel_f(mut cx: Cx) {
+pub fn CG_TestModel_f(cx: Cx) {
     let mut angles: vec3_t = [0.0; 3];
 
-    memset(addr_of_mut!(cx.cg.testModelEntity) as *mut c_void, 0, size_of::<refEntity_t>());
+    cx.cg.testModelEntity = q3zero::zeroed();
     if trap_Argc() < 2 {
         return;
     }
 
-    Q_strncpyz(cx.cg.testModelName.as_mut_ptr(), CG_Argv(cx, 1), MAX_QPATH as c_int);
-    cx.cg.testModelEntity.hModel = trap_R_RegisterModel(cstr(cx.cg.testModelName.as_ptr()));
+    let name = CG_Argv(cx, 1);
+    Q_strncpyz(&mut cx.cg.testModelName[..MAX_QPATH as usize], &name);
+    cx.cg.testModelEntity.hModel = trap_R_RegisterModel(cstr(&cx.cg.testModelName));
 
     if trap_Argc() == 3 {
-        cx.cg.testModelEntity.backlerp = atof(CG_Argv(cx, 2)) as f32;
+        let arg = CG_Argv(cx, 2);
+        cx.cg.testModelEntity.backlerp = atof(&arg) as f32;
         cx.cg.testModelEntity.frame = 1;
         cx.cg.testModelEntity.oldframe = 0;
     }
     if cx.cg.testModelEntity.hModel == 0 {
-        cg_printf!(c!("Can't register model\n"));
+        cg_printf!(c"Can't register model\n");
         return;
     }
 
-    VectorMA(
-        cx.cg.refdef.vieworg.as_ptr(),
-        100.0,
-        cx.cg.refdef.viewaxis[0].as_ptr(),
-        cx.cg.testModelEntity.origin.as_mut_ptr(),
-    );
+    VectorMA(&cx.cg.refdef.vieworg, 100.0, &cx.cg.refdef.viewaxis[0], &mut cx.cg.testModelEntity.origin);
 
     angles[PITCH] = 0.0;
     angles[YAW] = 180.0 + cx.cg.refdefViewAngles[1];
     angles[ROLL] = 0.0;
 
-    AnglesToAxis(angles.as_ptr(), cx.cg.testModelEntity.axis.as_mut_ptr());
+    AnglesToAxis(&angles, &mut cx.cg.testModelEntity.axis);
     cx.cg.testGun = qfalse;
 }
 
@@ -98,52 +95,52 @@ CG_TestGun_f
 Replaces the current view weapon with the given model
 =================
 */
-pub unsafe fn CG_TestGun_f(mut cx: Cx) {
+pub fn CG_TestGun_f(cx: Cx) {
     CG_TestModel_f(cx);
     cx.cg.testGun = qtrue;
     cx.cg.testModelEntity.renderfx = RF_MINLIGHT | RF_DEPTHHACK | RF_FIRST_PERSON;
 }
 
-pub unsafe fn CG_TestModelNextFrame_f(mut cx: Cx) {
+pub fn CG_TestModelNextFrame_f(cx: Cx) {
     cx.cg.testModelEntity.frame = cx.cg.testModelEntity.frame.wrapping_add(1);
-    cg_printf!(c!("frame %i\n"), cx.cg.testModelEntity.frame);
+    cg_printf!(c"frame %i\n", cx.cg.testModelEntity.frame);
 }
 
-pub unsafe fn CG_TestModelPrevFrame_f(mut cx: Cx) {
+pub fn CG_TestModelPrevFrame_f(cx: Cx) {
     cx.cg.testModelEntity.frame = cx.cg.testModelEntity.frame.wrapping_sub(1);
     if cx.cg.testModelEntity.frame < 0 {
         cx.cg.testModelEntity.frame = 0;
     }
-    cg_printf!(c!("frame %i\n"), cx.cg.testModelEntity.frame);
+    cg_printf!(c"frame %i\n", cx.cg.testModelEntity.frame);
 }
 
-pub unsafe fn CG_TestModelNextSkin_f(mut cx: Cx) {
+pub fn CG_TestModelNextSkin_f(cx: Cx) {
     cx.cg.testModelEntity.skinNum = cx.cg.testModelEntity.skinNum.wrapping_add(1);
-    cg_printf!(c!("skin %i\n"), cx.cg.testModelEntity.skinNum);
+    cg_printf!(c"skin %i\n", cx.cg.testModelEntity.skinNum);
 }
 
-pub unsafe fn CG_TestModelPrevSkin_f(mut cx: Cx) {
+pub fn CG_TestModelPrevSkin_f(cx: Cx) {
     cx.cg.testModelEntity.skinNum = cx.cg.testModelEntity.skinNum.wrapping_sub(1);
     if cx.cg.testModelEntity.skinNum < 0 {
         cx.cg.testModelEntity.skinNum = 0;
     }
-    cg_printf!(c!("skin %i\n"), cx.cg.testModelEntity.skinNum);
+    cg_printf!(c"skin %i\n", cx.cg.testModelEntity.skinNum);
 }
 
-unsafe fn CG_AddTestModel(mut cx: Cx) {
+fn CG_AddTestModel(cx: Cx) {
     // re-register the model, because the level may have changed
-    cx.cg.testModelEntity.hModel = trap_R_RegisterModel(cstr(cx.cg.testModelName.as_ptr()));
+    cx.cg.testModelEntity.hModel = trap_R_RegisterModel(cstr(&cx.cg.testModelName));
     if cx.cg.testModelEntity.hModel == 0 {
-        cg_printf!(c!("Can't register model\n"));
+        cg_printf!(c"Can't register model\n");
         return;
     }
 
     // if testing a gun, set the origin reletive to the view origin
     if cx.cg.testGun != 0 {
-        VectorCopy(cx.cg.refdef.vieworg.as_ptr(), cx.cg.testModelEntity.origin.as_mut_ptr());
-        VectorCopy(cx.cg.refdef.viewaxis[0].as_ptr(), cx.cg.testModelEntity.axis[0].as_mut_ptr());
-        VectorCopy(cx.cg.refdef.viewaxis[1].as_ptr(), cx.cg.testModelEntity.axis[1].as_mut_ptr());
-        VectorCopy(cx.cg.refdef.viewaxis[2].as_ptr(), cx.cg.testModelEntity.axis[2].as_mut_ptr());
+        VectorCopy(&cx.cg.refdef.vieworg, &mut cx.cg.testModelEntity.origin);
+        VectorCopy(&cx.cg.refdef.viewaxis[0], &mut cx.cg.testModelEntity.axis[0]);
+        VectorCopy(&cx.cg.refdef.viewaxis[1], &mut cx.cg.testModelEntity.axis[1]);
+        VectorCopy(&cx.cg.refdef.viewaxis[2], &mut cx.cg.testModelEntity.axis[2]);
 
         // allow the position to be adjusted
         for i in 0..3 {
@@ -165,7 +162,7 @@ CG_CalcVrect
 Sets the coordinates of the rendered window
 =================
 */
-unsafe fn CG_CalcVrect(mut cx: Cx) {
+fn CG_CalcVrect(cx: Cx) {
     let size: c_int;
 
     // the intermission should allways be full screen
@@ -202,13 +199,13 @@ CG_OffsetThirdPersonView
 ===============
 */
 const FOCUS_DISTANCE: c_int = 512;
-unsafe fn CG_OffsetThirdPersonView(mut cx: Cx) {
+fn CG_OffsetThirdPersonView(cx: Cx) {
     let mut forward: vec3_t = [0.0; 3];
     let mut right: vec3_t = [0.0; 3];
     let mut up: vec3_t = [0.0; 3];
     let mut view: vec3_t = [0.0; 3];
     let mut focusAngles: vec3_t = [0.0; 3];
-    let mut trace: trace_t = std::mem::zeroed();
+    let mut trace: trace_t;
     static mins: vec3_t = [-4.0, -4.0, -4.0];
     static maxs: vec3_t = [4.0, 4.0, 4.0];
     let mut focusPoint: vec3_t = [0.0; 3];
@@ -218,7 +215,7 @@ unsafe fn CG_OffsetThirdPersonView(mut cx: Cx) {
 
     cx.cg.refdef.vieworg[2] += cx.cg.predictedPlayerState.viewheight as f32;
 
-    VectorCopy(cx.cg.refdefViewAngles.as_ptr(), focusAngles.as_mut_ptr());
+    VectorCopy(&cx.cg.refdefViewAngles, &mut focusAngles);
 
     // if dead, look at killer
     if cx.cg.predictedPlayerState.stats[STAT_HEALTH as usize] <= 0 {
@@ -229,62 +226,63 @@ unsafe fn CG_OffsetThirdPersonView(mut cx: Cx) {
     if focusAngles[PITCH] > 45.0 {
         focusAngles[PITCH] = 45.0; // don't go too far overhead
     }
-    AngleVectors(focusAngles.as_ptr(), forward.as_mut_ptr(), null_mut(), null_mut());
+    AngleVectors(&focusAngles, Some(&mut forward), None, None);
 
-    VectorMA(cx.cg.refdef.vieworg.as_ptr(), FOCUS_DISTANCE as f32, forward.as_ptr(), focusPoint.as_mut_ptr());
+    VectorMA(&cx.cg.refdef.vieworg, FOCUS_DISTANCE as f32, &forward, &mut focusPoint);
 
-    VectorCopy(cx.cg.refdef.vieworg.as_ptr(), view.as_mut_ptr());
+    VectorCopy(&cx.cg.refdef.vieworg, &mut view);
 
     view[2] += 8.0;
 
     cx.cg.refdefViewAngles[PITCH] *= 0.5;
 
-    AngleVectors(cx.cg.refdefViewAngles.as_ptr(), forward.as_mut_ptr(), right.as_mut_ptr(), up.as_mut_ptr());
+    AngleVectors(&cx.cg.refdefViewAngles, Some(&mut forward), Some(&mut right), Some(&mut up));
 
     forwardScale = cos(cx.cv.cg_thirdPersonAngle.value / 180.0 * M_PI as f32);
     sideScale = sin(cx.cv.cg_thirdPersonAngle.value / 180.0 * M_PI as f32);
-    VectorMA(view.as_ptr(), -cx.cv.cg_thirdPersonRange.value * forwardScale, forward.as_ptr(), view.as_mut_ptr());
-    VectorMA(view.as_ptr(), -cx.cv.cg_thirdPersonRange.value * sideScale, right.as_ptr(), view.as_mut_ptr());
+    let v = view;
+    VectorMA(&v, -cx.cv.cg_thirdPersonRange.value * forwardScale, &forward, &mut view);
+    let v = view;
+    VectorMA(&v, -cx.cv.cg_thirdPersonRange.value * sideScale, &right, &mut view);
 
     // trace a ray from the origin to the viewpoint to make sure the view isn't
     // in a solid block.  Use an 8 by 8 block to prevent the view from near clipping anything
 
     if cx.cv.cg_cameraMode.integer == 0 {
-        CG_Trace(
+        trace = CG_Trace(
             cx,
-            &mut trace,
-            cx.cg.refdef.vieworg.as_ptr(),
-            addr_of!(mins) as *const vec_t,
-            addr_of!(maxs) as *const vec_t,
-            view.as_ptr(),
+            &cx.cg.refdef.vieworg,
+            Some(&mins),
+            Some(&maxs),
+            &view,
             cx.cg.predictedPlayerState.clientNum,
             MASK_SOLID,
         );
 
         if trace.fraction != 1.0 {
-            VectorCopy(trace.endpos.as_ptr(), view.as_mut_ptr());
+            VectorCopy(&trace.endpos, &mut view);
             view[2] += (1.0 - trace.fraction) * 32.0;
             // try another trace to this position, because a tunnel may have the ceiling
             // close enogh that this is poking out
 
-            CG_Trace(
+            trace = CG_Trace(
                 cx,
-                &mut trace,
-                cx.cg.refdef.vieworg.as_ptr(),
-                addr_of!(mins) as *const vec_t,
-                addr_of!(maxs) as *const vec_t,
-                view.as_ptr(),
+                &cx.cg.refdef.vieworg,
+                Some(&mins),
+                Some(&maxs),
+                &view,
                 cx.cg.predictedPlayerState.clientNum,
                 MASK_SOLID,
             );
-            VectorCopy(trace.endpos.as_ptr(), view.as_mut_ptr());
+            VectorCopy(&trace.endpos, &mut view);
         }
     }
 
-    VectorCopy(view.as_ptr(), cx.cg.refdef.vieworg.as_mut_ptr());
+    VectorCopy(&view, &mut cx.cg.refdef.vieworg);
 
     // select pitch to look at focus point from vieword
-    VectorSubtract(focusPoint.as_ptr(), cx.cg.refdef.vieworg.as_ptr(), focusPoint.as_mut_ptr());
+    let fp = focusPoint;
+    VectorSubtract(&fp, &cx.cg.refdef.vieworg, &mut focusPoint);
     focusDist = (focusPoint[0] * focusPoint[0] + focusPoint[1] * focusPoint[1]).sqrt();
     if focusDist < 1.0 {
         focusDist = 1.0; // should never happen
@@ -294,7 +292,7 @@ unsafe fn CG_OffsetThirdPersonView(mut cx: Cx) {
 }
 
 // this causes a compiler bug on mac MrC compiler
-unsafe fn CG_StepOffset(mut cx: Cx) {
+fn CG_StepOffset(cx: Cx) {
     let timeDelta: c_int;
 
     // smooth out stair climbing
@@ -310,9 +308,7 @@ CG_OffsetFirstPersonView
 
 ===============
 */
-unsafe fn CG_OffsetFirstPersonView(mut cx: Cx) {
-    let origin: *mut f32;
-    let angles: *mut f32;
+fn CG_OffsetFirstPersonView(cx: Cx) {
     let mut bob: f32;
     let mut ratio: f32;
     let mut delta: f32;
@@ -325,33 +321,31 @@ unsafe fn CG_OffsetFirstPersonView(mut cx: Cx) {
         return;
     }
 
-    origin = cx.cg.refdef.vieworg.as_mut_ptr();
-    angles = cx.cg.refdefViewAngles.as_mut_ptr();
-
     // if dead, fix the angle and don't add any kick
     if cx.cg.snap().ps.stats[STAT_HEALTH as usize] <= 0 {
-        *angles.add(ROLL) = 40.0;
-        *angles.add(PITCH) = -15.0;
-        *angles.add(YAW) = cx.cg.snap().ps.stats[STAT_DEAD_YAW as usize] as f32;
-        *origin.add(2) += cx.cg.predictedPlayerState.viewheight as f32;
+        cx.cg.refdefViewAngles[ROLL] = 40.0;
+        cx.cg.refdefViewAngles[PITCH] = -15.0;
+        cx.cg.refdefViewAngles[YAW] = cx.cg.snap().ps.stats[STAT_DEAD_YAW as usize] as f32;
+        cx.cg.refdef.vieworg[2] += cx.cg.predictedPlayerState.viewheight as f32;
         return;
     }
 
     // add angles based on weapon kick
-    VectorAdd(angles, cx.cg.kick_angles.as_ptr(), angles);
+    let a = cx.cg.refdefViewAngles;
+    VectorAdd(&a, &cx.cg.kick_angles, &mut cx.cg.refdefViewAngles);
 
     // add angles based on damage kick
     if cx.cg.damageTime != 0.0 {
         ratio = cx.cg.time as f32 - cx.cg.damageTime;
         if ratio < DAMAGE_DEFLECT_TIME as f32 {
             ratio /= DAMAGE_DEFLECT_TIME as f32;
-            *angles.add(PITCH) += ratio * cx.cg.v_dmg_pitch;
-            *angles.add(ROLL) += ratio * cx.cg.v_dmg_roll;
+            cx.cg.refdefViewAngles[PITCH] += ratio * cx.cg.v_dmg_pitch;
+            cx.cg.refdefViewAngles[ROLL] += ratio * cx.cg.v_dmg_roll;
         } else {
             ratio = 1.0 - (ratio - DAMAGE_DEFLECT_TIME as f32) / DAMAGE_RETURN_TIME as f32;
             if ratio > 0.0 {
-                *angles.add(PITCH) += ratio * cx.cg.v_dmg_pitch;
-                *angles.add(ROLL) += ratio * cx.cg.v_dmg_roll;
+                cx.cg.refdefViewAngles[PITCH] += ratio * cx.cg.v_dmg_pitch;
+                cx.cg.refdefViewAngles[ROLL] += ratio * cx.cg.v_dmg_roll;
             }
         }
     }
@@ -360,13 +354,13 @@ unsafe fn CG_OffsetFirstPersonView(mut cx: Cx) {
     // (#if 0 in the C)
 
     // add angles based on velocity
-    VectorCopy(cx.cg.predictedPlayerState.velocity.as_ptr(), predictedVelocity.as_mut_ptr());
+    VectorCopy(&cx.cg.predictedPlayerState.velocity, &mut predictedVelocity);
 
-    delta = DotProduct(predictedVelocity.as_ptr(), cx.cg.refdef.viewaxis[0].as_ptr());
-    *angles.add(PITCH) += delta * cx.cv.cg_runpitch.value;
+    delta = DotProduct(&predictedVelocity, &cx.cg.refdef.viewaxis[0]);
+    cx.cg.refdefViewAngles[PITCH] += delta * cx.cv.cg_runpitch.value;
 
-    delta = DotProduct(predictedVelocity.as_ptr(), cx.cg.refdef.viewaxis[1].as_ptr());
-    *angles.add(ROLL) -= delta * cx.cv.cg_runroll.value;
+    delta = DotProduct(&predictedVelocity, &cx.cg.refdef.viewaxis[1]);
+    cx.cg.refdefViewAngles[ROLL] -= delta * cx.cv.cg_runroll.value;
 
     // add angles based on bob
 
@@ -377,7 +371,7 @@ unsafe fn CG_OffsetFirstPersonView(mut cx: Cx) {
     if cx.cg.predictedPlayerState.pm_flags & PMF_DUCKED != 0 {
         delta *= 3.0; // crouching
     }
-    *angles.add(PITCH) += delta;
+    cx.cg.refdefViewAngles[PITCH] += delta;
     delta = cx.cg.bobfracsin * cx.cv.cg_bobroll.value * speed;
     if cx.cg.predictedPlayerState.pm_flags & PMF_DUCKED != 0 {
         delta *= 3.0; // crouching accentuates roll
@@ -385,12 +379,12 @@ unsafe fn CG_OffsetFirstPersonView(mut cx: Cx) {
     if cx.cg.bobcycle & 1 != 0 {
         delta = -delta;
     }
-    *angles.add(ROLL) += delta;
+    cx.cg.refdefViewAngles[ROLL] += delta;
 
     //===================================
 
     // add view height
-    *origin.add(2) += cx.cg.predictedPlayerState.viewheight as f32;
+    cx.cg.refdef.vieworg[2] += cx.cg.predictedPlayerState.viewheight as f32;
 
     // smooth out duck height changes
     timeDelta = cx.cg.time.wrapping_sub(cx.cg.duckTime);
@@ -404,7 +398,7 @@ unsafe fn CG_OffsetFirstPersonView(mut cx: Cx) {
         bob = 6.0;
     }
 
-    *origin.add(2) += bob;
+    cx.cg.refdef.vieworg[2] += bob;
 
     // add fall height
     delta = cx.cg.time.wrapping_sub(cx.cg.landTime) as f32;
@@ -422,7 +416,8 @@ unsafe fn CG_OffsetFirstPersonView(mut cx: Cx) {
 
     // add kick offset
 
-    VectorAdd(origin, cx.cg.kick_origin.as_ptr(), origin);
+    let o = cx.cg.refdef.vieworg;
+    VectorAdd(&o, &cx.cg.kick_origin, &mut cx.cg.refdef.vieworg);
 
     // pivot the eye based on a neck length
     // (#if 0 in the C)
@@ -430,7 +425,7 @@ unsafe fn CG_OffsetFirstPersonView(mut cx: Cx) {
 
 //======================================================================
 
-pub unsafe fn CG_ZoomDown_f(mut cx: Cx) {
+pub fn CG_ZoomDown_f(cx: Cx) {
     if cx.cg.zoomed != 0 {
         return;
     }
@@ -438,7 +433,7 @@ pub unsafe fn CG_ZoomDown_f(mut cx: Cx) {
     cx.cg.zoomTime = cx.cg.time;
 }
 
-pub unsafe fn CG_ZoomUp_f(mut cx: Cx) {
+pub fn CG_ZoomUp_f(cx: Cx) {
     if cx.cg.zoomed == 0 {
         return;
     }
@@ -456,7 +451,7 @@ Fixed fov at intermissions, otherwise account for fov variable and zooms.
 const WAVE_AMPLITUDE: c_int = 1;
 const WAVE_FREQUENCY: f32 = 0.4;
 
-unsafe fn CG_CalcFov(mut cx: Cx) -> c_int {
+fn CG_CalcFov(cx: Cx) -> c_int {
     let x: f32;
     let phase: f32;
     let v: f32;
@@ -514,7 +509,7 @@ unsafe fn CG_CalcFov(mut cx: Cx) -> c_int {
     fov_y = fov_y * 360.0 / M_PI as f32;
 
     // warp if underwater
-    contents = CG_PointContents(cx, cx.cg.refdef.vieworg.as_ptr(), -1);
+    contents = CG_PointContents(cx, &cx.cg.refdef.vieworg, -1);
     if contents & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
         phase = cx.cg.time as f32 / 1000.0 * WAVE_FREQUENCY * M_PI as f32 * 2.0;
         v = WAVE_AMPLITUDE as f32 * sin(phase);
@@ -544,7 +539,7 @@ CG_DamageBlendBlob
 
 ===============
 */
-unsafe fn CG_DamageBlendBlob(cx: Cx) {
+fn CG_DamageBlendBlob(cx: Cx) {
     let t: c_int;
     let maxTime: c_int;
     let mut ent: refEntity_t;
@@ -563,13 +558,15 @@ unsafe fn CG_DamageBlendBlob(cx: Cx) {
         return;
     }
 
-    ent = std::mem::zeroed();
+    ent = q3zero::zeroed();
     ent.reType = RT_SPRITE;
     ent.renderfx = RF_FIRST_PERSON;
 
-    VectorMA(cx.cg.refdef.vieworg.as_ptr(), 8.0, cx.cg.refdef.viewaxis[0].as_ptr(), ent.origin.as_mut_ptr());
-    VectorMA(ent.origin.as_ptr(), cx.cg.damageX * -8.0, cx.cg.refdef.viewaxis[1].as_ptr(), ent.origin.as_mut_ptr());
-    VectorMA(ent.origin.as_ptr(), cx.cg.damageY * 8.0, cx.cg.refdef.viewaxis[2].as_ptr(), ent.origin.as_mut_ptr());
+    VectorMA(&cx.cg.refdef.vieworg, 8.0, &cx.cg.refdef.viewaxis[0], &mut ent.origin);
+    let o = ent.origin;
+    VectorMA(&o, cx.cg.damageX * -8.0, &cx.cg.refdef.viewaxis[1], &mut ent.origin);
+    let o = ent.origin;
+    VectorMA(&o, cx.cg.damageY * 8.0, &cx.cg.refdef.viewaxis[2], &mut ent.origin);
 
     ent.radius = cx.cg.damageValue * 3.0;
     ent.customShader = cx.cgs.media.viewBloodShader;
@@ -587,10 +584,8 @@ CG_CalcViewValues
 Sets cg.refdef view values
 ===============
 */
-unsafe fn CG_CalcViewValues(mut cx: Cx) -> c_int {
-    let ps: *mut playerState_t;
-
-    memset(addr_of_mut!(cx.cg.refdef) as *mut c_void, 0, size_of::<refdef_t>());
+fn CG_CalcViewValues(cx: Cx) -> c_int {
+    cx.cg.refdef = refdef_t::default();
 
     // strings for in game rendering
     // Q_strncpyz( cg.refdef.text[0], "Park Ranger", sizeof(cg.refdef.text[0]) );
@@ -599,24 +594,24 @@ unsafe fn CG_CalcViewValues(mut cx: Cx) -> c_int {
     // calculate size of 3D view
     CG_CalcVrect(cx);
 
-    ps = addr_of_mut!(cx.cg.predictedPlayerState);
+    let ps: playerState_t = cx.cg.predictedPlayerState;
     /*
     if (cg.cameraMode) { ... }
     */
     // intermission view
-    if (*ps).pm_type == PM_INTERMISSION {
-        VectorCopy((*ps).origin.as_ptr(), cx.cg.refdef.vieworg.as_mut_ptr());
-        VectorCopy((*ps).viewangles.as_ptr(), cx.cg.refdefViewAngles.as_mut_ptr());
-        AnglesToAxis(cx.cg.refdefViewAngles.as_ptr(), cx.cg.refdef.viewaxis.as_mut_ptr());
+    if ps.pm_type == PM_INTERMISSION {
+        VectorCopy(&ps.origin, &mut cx.cg.refdef.vieworg);
+        VectorCopy(&ps.viewangles, &mut cx.cg.refdefViewAngles);
+        AnglesToAxis(&cx.cg.refdefViewAngles, &mut cx.cg.refdef.viewaxis);
         return CG_CalcFov(cx);
     }
 
-    cx.cg.bobcycle = ((*ps).bobCycle & 128) >> 7;
-    cx.cg.bobfracsin = sin(((*ps).bobCycle & 127) as f32 / 127.0 * M_PI as f32).abs();
-    cx.cg.xyspeed = ((*ps).velocity[0] * (*ps).velocity[0] + (*ps).velocity[1] * (*ps).velocity[1]).sqrt();
+    cx.cg.bobcycle = (ps.bobCycle & 128) >> 7;
+    cx.cg.bobfracsin = sin((ps.bobCycle & 127) as f32 / 127.0 * M_PI as f32).abs();
+    cx.cg.xyspeed = (ps.velocity[0] * ps.velocity[0] + ps.velocity[1] * ps.velocity[1]).sqrt();
 
-    VectorCopy((*ps).origin.as_ptr(), cx.cg.refdef.vieworg.as_mut_ptr());
-    VectorCopy((*ps).viewangles.as_ptr(), cx.cg.refdefViewAngles.as_mut_ptr());
+    VectorCopy(&ps.origin, &mut cx.cg.refdef.vieworg);
+    VectorCopy(&ps.viewangles, &mut cx.cg.refdefViewAngles);
 
     if cx.cv.cg_cameraOrbit.integer != 0 {
         if cx.cg.time > cx.cg.nextOrbitTime {
@@ -632,12 +627,8 @@ unsafe fn CG_CalcViewValues(mut cx: Cx) -> c_int {
         t = cx.cg.time.wrapping_sub(cx.cg.predictedErrorTime);
         f = (cx.cv.cg_errorDecay.value - t as f32) / cx.cv.cg_errorDecay.value;
         if f > 0.0 && f < 1.0 {
-            VectorMA(
-                cx.cg.refdef.vieworg.as_ptr(),
-                f,
-                cx.cg.predictedError.as_ptr(),
-                cx.cg.refdef.vieworg.as_mut_ptr(),
-            );
+            let o = cx.cg.refdef.vieworg;
+            VectorMA(&o, f, &cx.cg.predictedError, &mut cx.cg.refdef.vieworg);
         } else {
             cx.cg.predictedErrorTime = 0;
         }
@@ -652,7 +643,7 @@ unsafe fn CG_CalcViewValues(mut cx: Cx) -> c_int {
     }
 
     // position eye reletive to origin
-    AnglesToAxis(cx.cg.refdefViewAngles.as_ptr(), cx.cg.refdef.viewaxis.as_mut_ptr());
+    AnglesToAxis(&cx.cg.refdefViewAngles, &mut cx.cg.refdef.viewaxis);
 
     if cx.cg.hyperspace != 0 {
         cx.cg.refdef.rdflags |= RDF_NOWORLDMODEL | RDF_HYPERSPACE;
@@ -667,7 +658,7 @@ unsafe fn CG_CalcViewValues(mut cx: Cx) -> c_int {
 CG_PowerupTimerSounds
 =====================
 */
-unsafe fn CG_PowerupTimerSounds(cx: Cx) {
+fn CG_PowerupTimerSounds(cx: Cx) {
     let mut t: c_int;
 
     // powerup timers going away
@@ -690,7 +681,7 @@ unsafe fn CG_PowerupTimerSounds(cx: Cx) {
 CG_AddBufferedSound
 =====================
 */
-pub unsafe fn CG_AddBufferedSound(mut cx: Cx, sfx: sfxHandle_t) {
+pub fn CG_AddBufferedSound(cx: Cx, sfx: sfxHandle_t) {
     if sfx == 0 {
         return;
     }
@@ -707,7 +698,7 @@ pub unsafe fn CG_AddBufferedSound(mut cx: Cx, sfx: sfxHandle_t) {
 CG_PlayBufferedSounds
 =====================
 */
-unsafe fn CG_PlayBufferedSounds(mut cx: Cx) {
+fn CG_PlayBufferedSounds(cx: Cx) {
     if cx.cg.soundTime < cx.cg.time {
         if cx.cg.soundBufferOut != cx.cg.soundBufferIn && cx.cg.soundBuffer[cx.cg.soundBufferOut as usize] != 0 {
             trap_S_StartLocalSound(cx.cg.soundBuffer[cx.cg.soundBufferOut as usize], CHAN_ANNOUNCER as c_int);
@@ -728,7 +719,7 @@ CG_DrawActiveFrame
 Generates and draws a game scene and status information at the given time.
 =================
 */
-pub unsafe fn CG_DrawActiveFrame(mut cx: Cx, serverTime: c_int, stereoView: stereoFrame_t, demoPlayback: qboolean) {
+pub fn CG_DrawActiveFrame(cx: Cx, serverTime: c_int, stereoView: stereoFrame_t, demoPlayback: qboolean) {
     let inwater: c_int;
 
     cx.cg.time = serverTime;
@@ -789,7 +780,7 @@ pub unsafe fn CG_DrawActiveFrame(mut cx: Cx, serverTime: c_int, stereoView: ster
         CG_AddParticles(cx);
         CG_AddLocalEntities(cx);
     }
-    CG_AddViewWeapon(cx, addr_of_mut!(cx.cg.predictedPlayerState));
+    CG_AddViewWeapon(cx);
 
     // add buffered sounds
     CG_PlayBufferedSounds(cx);
@@ -802,11 +793,7 @@ pub unsafe fn CG_DrawActiveFrame(mut cx: Cx, serverTime: c_int, stereoView: ster
         CG_AddTestModel(cx);
     }
     cx.cg.refdef.time = cx.cg.time;
-    memcpy(
-        cx.cg.refdef.areamask.as_mut_ptr() as *mut c_void,
-        cx.cg.snap().areamask.as_ptr() as *const c_void,
-        size_of_val(&cx.cg.refdef.areamask),
-    );
+    cx.cg.refdef.areamask = cx.cg.snap().areamask;
 
     // warning sounds when powerup is wearing off
     CG_PowerupTimerSounds(cx);
@@ -836,7 +823,7 @@ pub unsafe fn CG_DrawActiveFrame(mut cx: Cx, serverTime: c_int, stereoView: ster
             }
         }
         if cx.cv.cg_timescaleFadeSpeed.value != 0.0 {
-            trap_Cvar_Set(c"timescale", cstr(va!(c!("%f"), cx.cv.cg_timescale.value as f64)));
+            trap_Cvar_Set(c"timescale", &va!(c"%f", cx.cv.cg_timescale.value as f64));
         }
     }
 
@@ -844,6 +831,6 @@ pub unsafe fn CG_DrawActiveFrame(mut cx: Cx, serverTime: c_int, stereoView: ster
     CG_DrawActive(cx, stereoView);
 
     if cx.cv.cg_stats.integer != 0 {
-        cg_printf!(c!("cg.clientFrame:%i\n"), cx.cg.clientFrame);
+        cg_printf!(c"cg.clientFrame:%i\n", cx.cg.clientFrame);
     }
 }

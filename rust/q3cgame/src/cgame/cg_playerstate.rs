@@ -15,7 +15,7 @@ const PREDICTED_EVENT_MASK: c_int = MAX_PREDICTED_EVENTS - 1;
 
 /// CG_CheckAmmo: if the ammo has gone low enough to generate the warning,
 /// play a sound
-pub unsafe fn CG_CheckAmmo(mut cx: Cx) {
+pub fn CG_CheckAmmo(mut cx: Cx) {
     // see about how many seconds of ammo we have remaining
     let weapons = cx.cg.snap().ps.stats[STAT_WEAPONS as usize];
     let mut total: c_int = 0;
@@ -56,7 +56,7 @@ pub unsafe fn CG_CheckAmmo(mut cx: Cx) {
     }
 }
 
-pub unsafe fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pitchByte: c_int, damage: c_int) {
+pub fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pitchByte: c_int, damage: c_int) {
     let mut dir: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
 
@@ -90,17 +90,18 @@ pub unsafe fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pitchByte: c_int, da
         angles[YAW] = yaw;
         angles[ROLL] = 0.0;
 
-        AngleVectors(angles.as_ptr(), dir.as_mut_ptr(), null_mut(), null_mut());
-        VectorSubtract(addr_of!(vec3_origin) as *const f32, dir.as_ptr(), dir.as_mut_ptr());
+        AngleVectors(&angles, Some(&mut dir), None, None);
+        let d = dir;
+        VectorSubtract(&vec3_origin, &d, &mut dir);
 
-        let mut front = DotProduct(dir.as_ptr(), cx.cg.refdef.viewaxis[0].as_ptr());
-        let left = DotProduct(dir.as_ptr(), cx.cg.refdef.viewaxis[1].as_ptr());
-        let up = DotProduct(dir.as_ptr(), cx.cg.refdef.viewaxis[2].as_ptr());
+        let mut front = DotProduct(&dir, &cx.cg.refdef.viewaxis[0]);
+        let left = DotProduct(&dir, &cx.cg.refdef.viewaxis[1]);
+        let up = DotProduct(&dir, &cx.cg.refdef.viewaxis[2]);
 
         dir[0] = front;
         dir[1] = left;
         dir[2] = 0.0;
-        let mut dist = VectorLength(dir.as_ptr());
+        let mut dist = VectorLength(&dir);
         if dist < 0.1 {
             dist = 0.1f32;
         }
@@ -141,7 +142,7 @@ pub unsafe fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pitchByte: c_int, da
 }
 
 /// CG_Respawn: a respawn happened this snapshot
-pub unsafe fn CG_Respawn(mut cx: Cx) {
+pub fn CG_Respawn(mut cx: Cx) {
     // no error decay on player movement
     cx.cg.thisFrameTeleport = qtrue;
 
@@ -152,19 +153,17 @@ pub unsafe fn CG_Respawn(mut cx: Cx) {
     cx.cg.weaponSelect = cx.cg.snap().ps.weapon;
 }
 
-pub unsafe fn CG_CheckPlayerstateEvents(mut cx: Cx, ps: *mut playerState_t, ops: *mut playerState_t) {
-    let ps = &*ps;
-    let ops = &*ops;
-
+pub fn CG_CheckPlayerstateEvents(mut cx: Cx, ps: &playerState_t, ops: &playerState_t) {
     if ps.externalEvent != 0 && ps.externalEvent != ops.externalEvent {
-        let cent = (addr_of_mut!(cx.cg_entities) as *mut centity_t).offset(ps.clientNum as isize);
-        (*cent).currentState.event = ps.externalEvent;
-        (*cent).currentState.eventParm = ps.externalEventParm;
-        CG_EntityEvent(cx, cent, (*cent).lerpOrigin.as_mut_ptr());
+        let cent = EntRef::Ent(ps.clientNum as usize);
+        cx.cent_mut(cent).currentState.event = ps.externalEvent;
+        cx.cent_mut(cent).currentState.eventParm = ps.externalEventParm;
+        let mut position = cx.cent(cent).lerpOrigin;
+        CG_EntityEvent(cx, cent, &mut position);
     }
 
-    let cent = addr_of_mut!(cx.cg.predictedPlayerEntity); // cg_entities[ ps->clientNum ];
-                                                          // go through the predictable events buffer
+    let cent = EntRef::Predicted; // cg_entities[ ps->clientNum ];
+                                  // go through the predictable events buffer
     let mut i = ps.eventSequence.wrapping_sub(MAX_PS_EVENTS);
     while i < ps.eventSequence {
         let k = (i & PS_EVENT_MASK) as usize;
@@ -175,9 +174,10 @@ pub unsafe fn CG_CheckPlayerstateEvents(mut cx: Cx, ps: *mut playerState_t, ops:
             || (i > ops.eventSequence.wrapping_sub(MAX_PS_EVENTS) && ps.events[k] != ops.events[k])
         {
             let event = ps.events[k];
-            (*cent).currentState.event = event;
-            (*cent).currentState.eventParm = ps.eventParms[k];
-            CG_EntityEvent(cx, cent, (*cent).lerpOrigin.as_mut_ptr());
+            cx.cent_mut(cent).currentState.event = event;
+            cx.cent_mut(cent).currentState.eventParm = ps.eventParms[k];
+            let mut position = cx.cent(cent).lerpOrigin;
+            CG_EntityEvent(cx, cent, &mut position);
 
             cx.cg.predictableEvents[(i & PREDICTED_EVENT_MASK) as usize] = event;
 
@@ -187,7 +187,7 @@ pub unsafe fn CG_CheckPlayerstateEvents(mut cx: Cx, ps: *mut playerState_t, ops:
     }
 }
 
-unsafe fn pushReward(mut cx: Cx, sfx: sfxHandle_t, shader: qhandle_t, rewardCount: c_int) {
+fn pushReward(mut cx: Cx, sfx: sfxHandle_t, shader: qhandle_t, rewardCount: c_int) {
     if cx.cg.rewardStack < (MAX_REWARDSTACK - 1) {
         cx.cg.rewardStack += 1;
         let slot = cx.cg.rewardStack as usize;
@@ -199,9 +199,7 @@ unsafe fn pushReward(mut cx: Cx, sfx: sfxHandle_t, shader: qhandle_t, rewardCoun
     }
 }
 
-pub unsafe fn CG_CheckLocalSounds(mut cx: Cx, ps: *mut playerState_t, ops: *mut playerState_t) {
-    let ps = &*ps;
-    let ops = &*ops;
+pub fn CG_CheckLocalSounds(mut cx: Cx, ps: &playerState_t, ops: &playerState_t) {
     let pers = |p: &playerState_t, k: persEnum_t| p.persistant[k as usize];
     let local = |sfx: sfxHandle_t| trap_S_StartLocalSound(sfx, CHAN_LOCAL_SOUND as c_int);
     let announce = |sfx: sfxHandle_t| trap_S_StartLocalSound(sfx, CHAN_ANNOUNCER as c_int);
@@ -237,7 +235,7 @@ pub unsafe fn CG_CheckLocalSounds(mut cx: Cx, ps: *mut playerState_t, ops: *mut 
     // health changes of more than -1 should make pain sounds
     if ps.stats[STAT_HEALTH as usize] < ops.stats[STAT_HEALTH as usize].wrapping_sub(1) {
         if ps.stats[STAT_HEALTH as usize] > 0 {
-            CG_PainEvent(cx, addr_of_mut!(cx.cg.predictedPlayerEntity), ps.stats[STAT_HEALTH as usize]);
+            CG_PainEvent(cx, EntRef::Predicted, ps.stats[STAT_HEALTH as usize]);
         }
     }
 
@@ -367,21 +365,21 @@ pub unsafe fn CG_CheckLocalSounds(mut cx: Cx, ps: *mut playerState_t, ops: *mut 
     }
 }
 
-pub unsafe fn CG_TransitionPlayerState(mut cx: Cx, ps: *mut playerState_t, ops: *mut playerState_t) {
+pub fn CG_TransitionPlayerState(mut cx: Cx, ps: &playerState_t, ops: &mut playerState_t) {
     // check for changing follow mode
-    if (*ps).clientNum != (*ops).clientNum {
+    if ps.clientNum != ops.clientNum {
         cx.cg.thisFrameTeleport = qtrue;
         // make sure we don't get any unwanted transition effects
         *ops = *ps;
     }
 
     // damage events (player is getting wounded)
-    if (*ps).damageEvent != (*ops).damageEvent && (*ps).damageCount != 0 {
-        CG_DamageFeedback(cx, (*ps).damageYaw, (*ps).damagePitch, (*ps).damageCount);
+    if ps.damageEvent != ops.damageEvent && ps.damageCount != 0 {
+        CG_DamageFeedback(cx, ps.damageYaw, ps.damagePitch, ps.damageCount);
     }
 
     // respawning
-    if (*ps).persistant[PERS_SPAWN_COUNT as usize] != (*ops).persistant[PERS_SPAWN_COUNT as usize] {
+    if ps.persistant[PERS_SPAWN_COUNT as usize] != ops.persistant[PERS_SPAWN_COUNT as usize] {
         CG_Respawn(cx);
     }
 
@@ -390,7 +388,7 @@ pub unsafe fn CG_TransitionPlayerState(mut cx: Cx, ps: *mut playerState_t, ops: 
         cx.cg.mapRestart = qfalse;
     }
 
-    if cx.cg.snap().ps.pm_type != PM_INTERMISSION as c_int && (*ps).persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
+    if cx.cg.snap().ps.pm_type != PM_INTERMISSION as c_int && ps.persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
         CG_CheckLocalSounds(cx, ps, ops);
     }
 
@@ -401,8 +399,8 @@ pub unsafe fn CG_TransitionPlayerState(mut cx: Cx, ps: *mut playerState_t, ops: 
     CG_CheckPlayerstateEvents(cx, ps, ops);
 
     // smooth the ducking viewheight change
-    if (*ps).viewheight != (*ops).viewheight {
-        cx.cg.duckChange = (*ps).viewheight.wrapping_sub((*ops).viewheight) as f32;
+    if ps.viewheight != ops.viewheight {
+        cx.cg.duckChange = ps.viewheight.wrapping_sub(ops.viewheight) as f32;
         cx.cg.duckTime = cx.cg.time;
     }
 }

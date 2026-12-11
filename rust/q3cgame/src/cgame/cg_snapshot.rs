@@ -9,39 +9,41 @@
 
 use super::*;
 
-unsafe fn entity(mut cx: Cx, num: c_int) -> *mut centity_t {
-    (addr_of_mut!(cx.cg_entities) as *mut centity_t).offset(num as isize)
+fn entity(num: c_int) -> EntRef {
+    EntRef::Ent(num as usize)
 }
 
-unsafe fn CG_ResetEntity(cx: Cx, cent: *mut centity_t) {
+fn CG_ResetEntity(mut cx: Cx, cent: EntRef) {
     // if the previous snapshot this entity was updated in is at least
     // an event window back in time then we can reset the previous event
-    if (*cent).snapShotTime < cx.cg.time.wrapping_sub(EVENT_VALID_MSEC) {
-        (*cent).previousEvent = 0;
+    if cx.cent(cent).snapShotTime < cx.cg.time.wrapping_sub(EVENT_VALID_MSEC) {
+        cx.cent_mut(cent).previousEvent = 0;
     }
 
-    (*cent).trailTime = cx.cg.snap().serverTime;
+    cx.cent_mut(cent).trailTime = cx.cg.snap().serverTime;
 
-    VectorCopy((*cent).currentState.origin.as_ptr(), (*cent).lerpOrigin.as_mut_ptr());
-    VectorCopy((*cent).currentState.angles.as_ptr(), (*cent).lerpAngles.as_mut_ptr());
-    if (*cent).currentState.eType == ET_PLAYER as c_int {
+    let c = cx.cent_mut(cent);
+    VectorCopy(&c.currentState.origin, &mut c.lerpOrigin);
+    VectorCopy(&c.currentState.angles, &mut c.lerpAngles);
+    if c.currentState.eType == ET_PLAYER as c_int {
         CG_ResetPlayerEntity(cx, cent);
     }
 }
 
 /// CG_TransitionEntity: cent->nextState is moved to cent->currentState
 /// and events are fired
-unsafe fn CG_TransitionEntity(cx: Cx, cent: *mut centity_t) {
-    (*cent).currentState = (*cent).nextState;
-    (*cent).currentValid = qtrue;
+fn CG_TransitionEntity(mut cx: Cx, cent: EntRef) {
+    let c = cx.cent_mut(cent);
+    c.currentState = c.nextState;
+    c.currentValid = qtrue;
 
     // reset if the entity wasn't in the last frame or was teleported
-    if (*cent).interpolate == 0 {
+    if cx.cent(cent).interpolate == 0 {
         CG_ResetEntity(cx, cent);
     }
 
     // clear the next state.  if will be set by the next CG_SetNextSnap
-    (*cent).interpolate = qfalse;
+    cx.cent_mut(cent).interpolate = qfalse;
 
     // check for events
     CG_CheckEvents(cx, cent);
@@ -52,15 +54,13 @@ unsafe fn CG_TransitionEntity(cx: Cx, cent: *mut centity_t) {
 /// CG_TransitionSnapshot instead.
 ///
 /// FIXME: Also called by map_restart?
-unsafe fn CG_SetInitialSnapshot(mut cx: Cx, slot: usize) {
+fn CG_SetInitialSnapshot(mut cx: Cx, slot: usize) {
     cx.cg.snap = Idx::some(slot);
 
     let clientNum = cx.cg.snap().ps.clientNum;
-    BG_PlayerStateToEntityState(
-        &mut cx.cg.activeSnapshots[slot].ps,
-        &mut (*entity(cx, clientNum)).currentState,
-        qfalse,
-    );
+    let mut ps = cx.cg.activeSnapshots[slot].ps;
+    BG_PlayerStateToEntityState(&mut ps, &mut cx.cent_mut(entity(clientNum)).currentState, false);
+    cx.cg.activeSnapshots[slot].ps = ps;
 
     // sort out solid entities
     CG_BuildSolidList(cx);
@@ -73,11 +73,11 @@ unsafe fn CG_SetInitialSnapshot(mut cx: Cx, slot: usize) {
 
     for i in 0..cx.cg.snap().numEntities as usize {
         let state = cx.cg.snap().entities[i];
-        let cent = entity(cx, state.number);
+        let cent = entity(state.number);
 
-        (*cent).currentState = state;
-        (*cent).interpolate = qfalse;
-        (*cent).currentValid = qtrue;
+        cx.cent_mut(cent).currentState = state;
+        cx.cent_mut(cent).interpolate = qfalse;
+        cx.cent_mut(cent).currentValid = qtrue;
 
         CG_ResetEntity(cx, cent);
 
@@ -88,12 +88,12 @@ unsafe fn CG_SetInitialSnapshot(mut cx: Cx, slot: usize) {
 
 /// CG_TransitionSnapshot: the transition point from snap to nextSnap has
 /// passed
-unsafe fn CG_TransitionSnapshot(mut cx: Cx) {
+fn CG_TransitionSnapshot(mut cx: Cx) {
     if cx.cg.snap.is_none() {
-        cg_error!(c!("CG_TransitionSnapshot: NULL cg.snap"));
+        cg_error!(c"CG_TransitionSnapshot: NULL cg.snap");
     }
     if cx.cg.nextSnap.is_none() {
-        cg_error!(c!("CG_TransitionSnapshot: NULL cg.nextSnap"));
+        cg_error!(c"CG_TransitionSnapshot: NULL cg.nextSnap");
     }
 
     // execute any server string commands before transitioning entities
@@ -101,8 +101,8 @@ unsafe fn CG_TransitionSnapshot(mut cx: Cx) {
 
     // clear the currentValid flag for all entities in the existing snapshot
     for i in 0..cx.cg.snap().numEntities as usize {
-        let cent = entity(cx, cx.cg.snap().entities[i].number);
-        (*cent).currentValid = qfalse;
+        let cent = entity(cx.cg.snap().entities[i].number);
+        cx.cent_mut(cent).currentValid = qfalse;
     }
 
     // move nextSnap to snap and do the transitions
@@ -110,25 +110,27 @@ unsafe fn CG_TransitionSnapshot(mut cx: Cx) {
     cx.cg.snap = cx.cg.nextSnap;
 
     let clientNum = cx.cg.snap().ps.clientNum;
-    BG_PlayerStateToEntityState(&mut cx.cg.snap_mut().ps, &mut (*entity(cx, clientNum)).currentState, qfalse);
-    (*entity(cx, clientNum)).interpolate = qfalse;
+    let mut ps = cx.cg.snap().ps;
+    BG_PlayerStateToEntityState(&mut ps, &mut cx.cent_mut(entity(clientNum)).currentState, false);
+    cx.cg.snap_mut().ps = ps;
+    cx.cent_mut(entity(clientNum)).interpolate = qfalse;
 
     for i in 0..cx.cg.snap().numEntities as usize {
-        let cent = entity(cx, cx.cg.snap().entities[i].number);
+        let cent = entity(cx.cg.snap().entities[i].number);
         CG_TransitionEntity(cx, cent);
 
         // remember time of snapshot this entity was last updated in
-        (*cent).snapShotTime = cx.cg.snap().serverTime;
+        cx.cent_mut(cent).snapShotTime = cx.cg.snap().serverTime;
     }
 
     cx.cg.nextSnap = Idx::NONE;
 
     // check for playerstate transition events
     if let Some(old) = oldFrame.get() {
-        let ops = addr_of_mut!(cx.cg.activeSnapshots[old].ps);
-        let ps = addr_of_mut!(cx.cg.snap_mut().ps);
+        let mut ops = cx.cg.activeSnapshots[old].ps;
+        let ps = cx.cg.snap().ps;
         // teleporting checks are irrespective of prediction
-        if ((*ps).eFlags ^ (*ops).eFlags) & EF_TELEPORT_BIT != 0 {
+        if (ps.eFlags ^ ops.eFlags) & EF_TELEPORT_BIT != 0 {
             cx.cg.thisFrameTeleport = qtrue; // will be cleared by prediction code
         }
 
@@ -139,33 +141,37 @@ unsafe fn CG_TransitionSnapshot(mut cx: Cx) {
             || cx.cv.cg_nopredict.integer != 0
             || cx.cv.cg_synchronousClients.integer != 0
         {
-            CG_TransitionPlayerState(cx, ps, ops);
+            CG_TransitionPlayerState(cx, &ps, &mut ops);
+            cx.cg.activeSnapshots[old].ps = ops;
         }
     }
 }
 
 /// CG_SetNextSnap: a new snapshot has just been read in from the client
 /// system.
-unsafe fn CG_SetNextSnap(mut cx: Cx, slot: usize) {
+fn CG_SetNextSnap(mut cx: Cx, slot: usize) {
     cx.cg.nextSnap = Idx::some(slot);
 
     let clientNum = cx.cg.next_snap().ps.clientNum;
-    BG_PlayerStateToEntityState(&mut cx.cg.activeSnapshots[slot].ps, &mut (*entity(cx, clientNum)).nextState, qfalse);
-    (*entity(cx, cx.cg.snap().ps.clientNum)).interpolate = qtrue;
+    let mut ps = cx.cg.activeSnapshots[slot].ps;
+    BG_PlayerStateToEntityState(&mut ps, &mut cx.cent_mut(entity(clientNum)).nextState, false);
+    cx.cg.activeSnapshots[slot].ps = ps;
+    let snapClientNum = cx.cg.snap().ps.clientNum;
+    cx.cent_mut(entity(snapClientNum)).interpolate = qtrue;
 
     // check for extrapolation errors
     for num in 0..cx.cg.next_snap().numEntities as usize {
         let es = cx.cg.next_snap().entities[num];
-        let cent = entity(cx, es.number);
+        let cent = entity(es.number);
 
-        (*cent).nextState = es;
+        cx.cent_mut(cent).nextState = es;
 
         // if this frame is a teleport, or the entity wasn't in the
         // previous frame, don't interpolate
-        if (*cent).currentValid == 0 || (((*cent).currentState.eFlags ^ es.eFlags) & EF_TELEPORT_BIT) != 0 {
-            (*cent).interpolate = qfalse;
+        if cx.cent(cent).currentValid == 0 || ((cx.cent(cent).currentState.eFlags ^ es.eFlags) & EF_TELEPORT_BIT) != 0 {
+            cx.cent_mut(cent).interpolate = qfalse;
         } else {
-            (*cent).interpolate = qtrue;
+            cx.cent_mut(cent).interpolate = qtrue;
         }
     }
 
@@ -193,10 +199,10 @@ unsafe fn CG_SetNextSnap(mut cx: Cx, slot: usize) {
 /// requested. This may increment cgs.processedSnapshotNum multiple times
 /// if the client system fails to return a valid snapshot. Returns the
 /// slot of cg.activeSnapshots it read into.
-unsafe fn CG_ReadNextSnapshot(mut cx: Cx) -> Option<usize> {
+fn CG_ReadNextSnapshot(mut cx: Cx) -> Option<usize> {
     if cx.cg.latestSnapshotNum > cx.cgs.processedSnapshotNum.wrapping_add(1000) {
         cg_printf!(
-            c!("WARNING: CG_ReadNextSnapshot: way out of range, %i > %i"),
+            c"WARNING: CG_ReadNextSnapshot: way out of range, %i > %i",
             cx.cg.latestSnapshotNum,
             cx.cgs.processedSnapshotNum,
         );
@@ -248,7 +254,7 @@ unsafe fn CG_ReadNextSnapshot(mut cx: Cx) -> Option<usize> {
 /// Even if cg.snap is valid, cg.nextSnap may not be, if the snapshot
 /// hasn't arrived yet (it becomes an extrapolating situation instead of an
 /// interpolating one)
-pub unsafe fn CG_ProcessSnapshots(mut cx: Cx) {
+pub fn CG_ProcessSnapshots(mut cx: Cx) {
     let mut n: c_int = 0;
 
     // see what the latest snapshot the client system has is
@@ -256,7 +262,7 @@ pub unsafe fn CG_ProcessSnapshots(mut cx: Cx) {
     if n != cx.cg.latestSnapshotNum {
         if n < cx.cg.latestSnapshotNum {
             // this should never happen
-            cg_error!(c!("CG_ProcessSnapshots: n < cg.latestSnapshotNum"));
+            cg_error!(c"CG_ProcessSnapshots: n < cg.latestSnapshotNum");
         }
         cx.cg.latestSnapshotNum = n;
     }
@@ -293,7 +299,7 @@ pub unsafe fn CG_ProcessSnapshots(mut cx: Cx) {
 
             // if time went backwards, we have a level restart
             if cx.cg.next_snap().serverTime < cx.cg.snap().serverTime {
-                cg_error!(c!("CG_ProcessSnapshots: Server time went backwards"));
+                cg_error!(c"CG_ProcessSnapshots: Server time went backwards");
             }
         }
 
@@ -308,13 +314,13 @@ pub unsafe fn CG_ProcessSnapshots(mut cx: Cx) {
 
     // assert our valid conditions upon exiting
     if cx.cg.snap.is_none() {
-        cg_error!(c!("CG_ProcessSnapshots: cg.snap == NULL"));
+        cg_error!(c"CG_ProcessSnapshots: cg.snap == NULL");
     }
     if cx.cg.time < cx.cg.snap().serverTime {
         // this can happen right after a vid_restart
         cx.cg.time = cx.cg.snap().serverTime;
     }
     if cx.cg.nextSnap.is_some() && cx.cg.next_snap().serverTime <= cx.cg.time {
-        cg_error!(c!("CG_ProcessSnapshots: cg.nextSnap->serverTime <= cg.time"));
+        cg_error!(c"CG_ProcessSnapshots: cg.nextSnap->serverTime <= cg.time");
     }
 }

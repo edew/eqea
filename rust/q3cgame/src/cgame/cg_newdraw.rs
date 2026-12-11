@@ -5,27 +5,34 @@
 //! CG_CheckOrderPending), and the cgame's mouse and key handling through
 //! the ui_shared.c Display_* functions. Compiled only in missionpack.
 //!
+//! Everything here is safe except the calls into ui_shared (Display_*,
+//! Menus_*, pointer-based C ports) and the `*_cb` functions ui_shared's
+//! display context calls back through.
+//!
 //! Found in the C:
 //! - CG_SetPrintString strcpys its argument into the 256-byte chat lines
-//!   with no bound; the copy here stops at the buffer's end (nothing calls
-//!   it, so no string reaches it today).
+//!   with no bound; nothing calls it, so it is gone.
 //! - CG_Text_Paint_Limit indexes the font's glyph table with a signed char:
-//!   a byte from 0x80 up gives a negative index, up to 128 glyphs (10 KB)
-//!   before the table, read only when the character is drawn. The port
-//!   reads the same memory through a raw pointer, as the C does.
+//!   a byte from 0x80 up gives a negative index. The port takes the char as
+//!   unsigned, as cg_draw.rs does.
 //! - CG_CheckOrderPending indexes sortedTeamPlayers with
 //!   cg_currentSelectedPlayer, unchecked (a cvar the player can set), as do
-//!   the selected-player draws with cgs.currentVoiceClient and a client's
-//!   curWeapon, and CG_DrawMedal with cg.selectedScore: those reads go
-//!   through raw pointers, as in the C.
+//!   the selected-player draws (sortedTeamPlayers[numSortedTeamPlayers] is
+//!   one past the array) with cgs.currentVoiceClient and a client's
+//!   curWeapon, and CG_DrawMedal with cg.selectedScore. The port checks the
+//!   index: an out of range selected or voice player draws nothing, an out
+//!   of range team player number reads as 0 in CG_CheckOrderPending, an
+//!   out of range curWeapon draws the deferShader (as cg_draw.rs does), an
+//!   out of range selectedScore draws a medal of 0.
 //! - CG_CheckOrderPending sends "cmd vsay_team %s" with a NULL p2 when the
 //!   current order is none of the known tasks; glibc prints "(null)", and
-//!   the port passes the same NULL to the same format.
+//!   the port formats that text.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
+use std::ffi::CString;
 
 // set in CG_ParseTeamInfo
 
@@ -33,134 +40,156 @@ use super::*;
 //static char teamChat1[256];
 //static char teamChat2[256];
 
-/// `cgs.clientinfo + n`, unchecked as in the C
-unsafe fn clientinfo(mut cx: Cx, n: c_int) -> *mut clientInfo_t {
-    (addr_of_mut!(cx.cgs.clientinfo) as *mut clientInfo_t).wrapping_offset(n as isize)
+/// `sortedTeamPlayers[n]`, if `n` is in the array
+fn sortedTeamPlayer(cx: &CgState, n: c_int) -> Option<c_int> {
+    usize::try_from(n).ok().and_then(|n| cx.sortedTeamPlayers.get(n).copied())
 }
 
-/// `sortedTeamPlayers[n]`, unchecked as in the C
-unsafe fn sortedTeamPlayer(cx: Cx, n: c_int) -> c_int {
-    *(addr_of!(cx.sortedTeamPlayers) as *const c_int).wrapping_offset(n as isize)
+/// `cgs.clientinfo + n`: the client number, if it is one
+fn client(cx: &CgState, n: c_int) -> Option<usize> {
+    usize::try_from(n).ok().filter(|&n| n < cx.cgs.clientinfo.len())
 }
 
-/// `&cg_weapons[n]`, unchecked as in the C
-unsafe fn weaponInfo(mut cx: Cx, n: c_int) -> *mut weaponInfo_t {
-    (addr_of_mut!(cx.cg_weapons) as *mut weaponInfo_t).wrapping_offset(n as isize)
+/// the client `sortedTeamPlayers[CG_GetSelectedPlayer()]` names
+fn selected_client(cx: Cx) -> Option<usize> {
+    let sel = CG_GetSelectedPlayer(cx);
+    let n = sortedTeamPlayer(cx, sel)?;
+    client(cx, n)
 }
 
-/// `&cg_items[n]`, unchecked as in the C
-unsafe fn itemInfo(mut cx: Cx, n: c_int) -> *mut itemInfo_t {
-    (addr_of_mut!(cx.cg_items) as *mut itemInfo_t).wrapping_offset(n as isize)
+/// the client the voice (or selected player) draws name
+fn selected_or_voice(cx: Cx, voice: qboolean) -> Option<usize> {
+    if voice != 0 {
+        client(cx, cx.cgs.currentVoiceClient)
+    } else {
+        selected_client(cx)
+    }
 }
 
-/// `&cg_entities[n]`, unchecked as in the C
-unsafe fn centity(mut cx: Cx, n: c_int) -> *mut centity_t {
-    (addr_of_mut!(cx.cg_entities) as *mut centity_t).wrapping_offset(n as isize)
+/// the player's own client
+fn own_client(cx: &CgState) -> Option<usize> {
+    client(cx, cx.cg.snap().ps.clientNum)
 }
 
-pub unsafe fn CG_InitTeamChat(mut cx: Cx) {
+/// The font CG_Text_* use for a scale (cg_draw.rs's)
+fn font_of(cx: &CgState, scale: f32) -> &fontInfo_t {
+    let mut font = &cx.cgDC.Assets.textFont;
+    if scale <= cx.cv.cg_smallFont.value {
+        font = &cx.cgDC.Assets.smallFont;
+    } else if scale > cx.cv.cg_bigFont.value {
+        font = &cx.cgDC.Assets.bigFont;
+    }
+    font
+}
+
+/// A NUL-terminated constant of menudef.h (a byte string) as a C string
+fn vc(b: &[u8]) -> &CStr {
+    CStr::from_bytes_with_nul(b).unwrap()
+}
+
+/// `buf + off` as a C string (an offset outside the buffer: empty)
+fn suffix(buf: &[c_char], off: c_int) -> &CStr {
+    cstr(usize::try_from(off).ok().and_then(|o| buf.get(o..)).unwrap_or(&[]))
+}
+
+pub fn CG_InitTeamChat(cx: Cx) {
     cx.teamChat1 = [0; 256];
     cx.teamChat2 = [0; 256];
     cx.systemChat = [0; 256];
 }
 
-pub unsafe fn CG_CheckOrderPending(mut cx: Cx) {
+pub fn CG_CheckOrderPending(cx: Cx) {
     if cx.cgs.gametype < GT_CTF {
         return;
     }
     if cx.cgs.orderPending != 0 {
         //clientInfo_t *ci = cgs.clientinfo + sortedTeamPlayers[cg_currentSelectedPlayer.integer];
-        let mut p1: *const c_char = null();
-        let mut p2: *const c_char = null();
-        let mut b: *const c_char = null();
+        let mut p1: Option<&CStr> = None;
+        let mut p2: Option<&CStr> = None;
+        let mut b: Option<&CStr> = None;
         match cx.cgs.currentOrder {
             TEAMTASK_OFFENSE => {
-                p1 = VOICECHAT_ONOFFENSE.as_ptr() as *const c_char;
-                p2 = VOICECHAT_OFFENSE.as_ptr() as *const c_char;
-                b = c!("+button7; wait; -button7");
+                p1 = Some(vc(VOICECHAT_ONOFFENSE));
+                p2 = Some(vc(VOICECHAT_OFFENSE));
+                b = Some(c"+button7; wait; -button7");
             }
             TEAMTASK_DEFENSE => {
-                p1 = VOICECHAT_ONDEFENSE.as_ptr() as *const c_char;
-                p2 = VOICECHAT_DEFEND.as_ptr() as *const c_char;
-                b = c!("+button8; wait; -button8");
+                p1 = Some(vc(VOICECHAT_ONDEFENSE));
+                p2 = Some(vc(VOICECHAT_DEFEND));
+                b = Some(c"+button8; wait; -button8");
             }
             TEAMTASK_PATROL => {
-                p1 = VOICECHAT_ONPATROL.as_ptr() as *const c_char;
-                p2 = VOICECHAT_PATROL.as_ptr() as *const c_char;
-                b = c!("+button9; wait; -button9");
+                p1 = Some(vc(VOICECHAT_ONPATROL));
+                p2 = Some(vc(VOICECHAT_PATROL));
+                b = Some(c"+button9; wait; -button9");
             }
             TEAMTASK_FOLLOW => {
-                p1 = VOICECHAT_ONFOLLOW.as_ptr() as *const c_char;
-                p2 = VOICECHAT_FOLLOWME.as_ptr() as *const c_char;
-                b = c!("+button10; wait; -button10");
+                p1 = Some(vc(VOICECHAT_ONFOLLOW));
+                p2 = Some(vc(VOICECHAT_FOLLOWME));
+                b = Some(c"+button10; wait; -button10");
             }
             TEAMTASK_CAMP => {
-                p1 = VOICECHAT_ONCAMPING.as_ptr() as *const c_char;
-                p2 = VOICECHAT_CAMP.as_ptr() as *const c_char;
+                p1 = Some(vc(VOICECHAT_ONCAMPING));
+                p2 = Some(vc(VOICECHAT_CAMP));
             }
             TEAMTASK_RETRIEVE => {
-                p1 = VOICECHAT_ONGETFLAG.as_ptr() as *const c_char;
-                p2 = VOICECHAT_RETURNFLAG.as_ptr() as *const c_char;
+                p1 = Some(vc(VOICECHAT_ONGETFLAG));
+                p2 = Some(vc(VOICECHAT_RETURNFLAG));
             }
             TEAMTASK_ESCORT => {
-                p1 = VOICECHAT_ONFOLLOWCARRIER.as_ptr() as *const c_char;
-                p2 = VOICECHAT_FOLLOWFLAGCARRIER.as_ptr() as *const c_char;
+                p1 = Some(vc(VOICECHAT_ONFOLLOWCARRIER));
+                p2 = Some(vc(VOICECHAT_FOLLOWFLAGCARRIER));
             }
             _ => {}
         }
 
-        if cx.cv.cg_currentSelectedPlayer.integer == cx.numSortedTeamPlayers {
+        let selected = cx.cv.cg_currentSelectedPlayer.integer;
+        if selected == cx.numSortedTeamPlayers {
             // to everyone
             // (p2 may be NULL here: glibc prints "(null)", see the module doc)
-            trap_SendConsoleCommand(cstr(va!(c!("cmd vsay_team %s\n"), p2)));
+            trap_SendConsoleCommand(&va!(c"cmd vsay_team %s\n", p2.unwrap_or(c"(null)")));
         } else {
+            let player = sortedTeamPlayer(cx, selected).unwrap_or(0);
             // for the player self
-            if sortedTeamPlayer(cx, cx.cv.cg_currentSelectedPlayer.integer) == cx.cg.snap().ps.clientNum
-                && !p1.is_null()
-            {
-                trap_SendConsoleCommand(cstr(va!(c!("teamtask %i\n"), cx.cgs.currentOrder)));
+            if player == cx.cg.snap().ps.clientNum && p1.is_some() {
+                trap_SendConsoleCommand(&va!(c"teamtask %i\n", cx.cgs.currentOrder));
                 //trap_SendConsoleCommand(va("cmd say_team %s\n", p2));
-                trap_SendConsoleCommand(cstr(va!(c!("cmd vsay_team %s\n"), p1)));
-            } else if !p2.is_null() {
+                trap_SendConsoleCommand(&va!(c"cmd vsay_team %s\n", p1.unwrap()));
+            } else if let Some(p2) = p2 {
                 //trap_SendConsoleCommand(va("cmd say_team %s, %s\n", ci->name,p));
-                trap_SendConsoleCommand(cstr(va!(
-                    c!("cmd vtell %d %s\n"),
-                    sortedTeamPlayer(cx, cx.cv.cg_currentSelectedPlayer.integer),
-                    p2,
-                )));
+                trap_SendConsoleCommand(&va!(c"cmd vtell %d %s\n", player, p2));
             }
         }
-        if !b.is_null() {
-            trap_SendConsoleCommand(cstr(b));
+        if let Some(b) = b {
+            trap_SendConsoleCommand(b);
         }
         cx.cgs.orderPending = qfalse;
     }
 }
 
-unsafe fn CG_SetSelectedPlayerName(mut cx: Cx) {
-    if cx.cv.cg_currentSelectedPlayer.integer >= 0 && cx.cv.cg_currentSelectedPlayer.integer < cx.numSortedTeamPlayers {
-        let ci = clientinfo(cx, sortedTeamPlayer(cx, cx.cv.cg_currentSelectedPlayer.integer));
-        if !ci.is_null() {
-            trap_Cvar_Set(c"cg_selectedPlayerName", cstr((*ci).name.as_ptr()));
-            trap_Cvar_Set(
-                c"cg_selectedPlayer",
-                cstr(va!(c!("%d"), sortedTeamPlayer(cx, cx.cv.cg_currentSelectedPlayer.integer))),
-            );
-            cx.cgs.currentOrder = (*ci).teamTask;
+fn CG_SetSelectedPlayerName(cx: Cx) {
+    let selected = cx.cv.cg_currentSelectedPlayer.integer;
+    if selected >= 0 && selected < cx.numSortedTeamPlayers {
+        if let Some(n) = sortedTeamPlayer(cx, selected) {
+            if let Some(ci) = client(cx, n) {
+                trap_Cvar_Set(c"cg_selectedPlayerName", cstr(&cx.cgs.clientinfo[ci].name));
+                trap_Cvar_Set(c"cg_selectedPlayer", &va!(c"%d", n));
+                cx.cgs.currentOrder = cx.cgs.clientinfo[ci].teamTask;
+            }
         }
     } else {
         trap_Cvar_Set(c"cg_selectedPlayerName", c"Everyone");
     }
 }
 
-pub unsafe fn CG_GetSelectedPlayer(mut cx: Cx) -> c_int {
+pub fn CG_GetSelectedPlayer(cx: Cx) -> c_int {
     if cx.cv.cg_currentSelectedPlayer.integer < 0 || cx.cv.cg_currentSelectedPlayer.integer >= cx.numSortedTeamPlayers {
         cx.cv.cg_currentSelectedPlayer.integer = 0;
     }
     cx.cv.cg_currentSelectedPlayer.integer
 }
 
-pub unsafe fn CG_SelectNextPlayer(mut cx: Cx) {
+pub fn CG_SelectNextPlayer(cx: Cx) {
     CG_CheckOrderPending(cx);
     if cx.cv.cg_currentSelectedPlayer.integer >= 0 && cx.cv.cg_currentSelectedPlayer.integer < cx.numSortedTeamPlayers {
         cx.cv.cg_currentSelectedPlayer.integer = cx.cv.cg_currentSelectedPlayer.integer.wrapping_add(1);
@@ -170,7 +199,7 @@ pub unsafe fn CG_SelectNextPlayer(mut cx: Cx) {
     CG_SetSelectedPlayerName(cx);
 }
 
-pub unsafe fn CG_SelectPrevPlayer(mut cx: Cx) {
+pub fn CG_SelectPrevPlayer(cx: Cx) {
     CG_CheckOrderPending(cx);
     if cx.cv.cg_currentSelectedPlayer.integer > 0 && cx.cv.cg_currentSelectedPlayer.integer < cx.numSortedTeamPlayers {
         cx.cv.cg_currentSelectedPlayer.integer = cx.cv.cg_currentSelectedPlayer.integer.wrapping_sub(1);
@@ -180,7 +209,7 @@ pub unsafe fn CG_SelectPrevPlayer(mut cx: Cx) {
     CG_SetSelectedPlayerName(cx);
 }
 
-unsafe fn CG_DrawPlayerArmorIcon(mut cx: Cx, rect: *mut rectDef_t, draw2D: qboolean) {
+fn CG_DrawPlayerArmorIcon(cx: Cx, rect: &rectDef_t, draw2D: qboolean) {
     let mut angles: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
 
@@ -188,158 +217,93 @@ unsafe fn CG_DrawPlayerArmorIcon(mut cx: Cx, rect: *mut rectDef_t, draw2D: qbool
         return;
     }
 
-    let _cent = centity(cx, cx.cg.snap().ps.clientNum);
-    let _ps = addr_of_mut!(cx.cg.snap_mut().ps);
-
     if draw2D != 0 || (cx.cv.cg_draw3dIcons.integer == 0 && cx.cv.cg_drawIcons.integer != 0) {
         // bk001206 - parentheses
-        CG_DrawPic(cx, (*rect).x, (*rect).y + (*rect).h / 2.0 + 1.0, (*rect).w, (*rect).h, cx.cgs.media.armorIcon);
+        let icon = cx.cgs.media.armorIcon;
+        CG_DrawPic(cx, rect.x, rect.y + rect.h / 2.0 + 1.0, rect.w, rect.h, icon);
     } else if cx.cv.cg_draw3dIcons.integer != 0 {
-        VectorClear(angles.as_mut_ptr());
+        VectorClear(&mut angles);
         origin[0] = 90.0;
         origin[1] = 0.0;
         origin[2] = -10.0;
         angles[YAW] = ((cx.cg.time & 2047) * 360) as f32 / 2048.0;
 
-        CG_Draw3DModel(
-            cx,
-            (*rect).x,
-            (*rect).y,
-            (*rect).w,
-            (*rect).h,
-            cx.cgs.media.armorModel,
-            0,
-            origin.as_mut_ptr(),
-            angles.as_mut_ptr(),
-        );
+        let model = cx.cgs.media.armorModel;
+        CG_Draw3DModel(cx, rect.x, rect.y, rect.w, rect.h, model, 0, &origin, &angles);
     }
 }
 
-unsafe fn CG_DrawPlayerArmorValue(
-    mut cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    shader: qhandle_t,
-    textStyle: c_int,
-) {
-    let mut num = [0 as c_char; 16];
-
-    let _cent = centity(cx, cx.cg.snap().ps.clientNum);
-    let ps = addr_of_mut!(cx.cg.snap_mut().ps);
-
-    let mut value = (*ps).stats[STAT_ARMOR as usize];
-
+/// the number or the icon of a value draw
+fn draw_value(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, shader: qhandle_t, textStyle: c_int, value: c_int) {
     if shader != 0 {
-        trap_R_SetColor(vec4_opt(color));
-        CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
+        trap_R_SetColor(Some(color));
+        CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, shader);
         trap_R_SetColor(None);
     } else {
-        com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
-        value = CG_Text_Width(cx, num.as_ptr(), scale, 0);
-        CG_Text_Paint(
-            cx,
-            (*rect).x + ((*rect).w - value as f32) / 2.0,
-            (*rect).y + (*rect).h,
-            scale,
-            color,
-            num.as_ptr(),
-            0.0,
-            0,
-            textStyle,
-        );
+        let num = va!(c"%i", value);
+        let value = CG_Text_Width(cx, &num, scale, 0);
+        CG_Text_Paint(cx, rect.x + (rect.w - value as f32) / 2.0, rect.y + rect.h, scale, color, &num, 0.0, 0, textStyle);
     }
 }
 
-unsafe fn CG_DrawPlayerAmmoIcon(mut cx: Cx, rect: *mut rectDef_t, draw2D: qboolean) {
+fn CG_DrawPlayerArmorValue(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, shader: qhandle_t, textStyle: c_int) {
+    let value = cx.cg.snap().ps.stats[STAT_ARMOR as usize];
+    draw_value(cx, rect, scale, color, shader, textStyle, value);
+}
+
+fn CG_DrawPlayerAmmoIcon(cx: Cx, rect: &rectDef_t, draw2D: qboolean) {
     let mut angles: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
 
-    let cent = centity(cx, cx.cg.snap().ps.clientNum);
-    let _ps = addr_of_mut!(cx.cg.snap_mut().ps);
+    let weapon = cx.cent(EntRef::Ent(cx.cg.snap().ps.clientNum as usize)).currentState.weapon;
 
     if draw2D != 0 || (cx.cv.cg_draw3dIcons.integer == 0 && cx.cv.cg_drawIcons.integer != 0) {
         // bk001206 - parentheses
-        let icon: qhandle_t = (*weaponInfo(cx, cx.cg.predictedPlayerState.weapon)).ammoIcon;
+        let icon: qhandle_t =
+            cx.cg_weapons.get(cx.cg.predictedPlayerState.weapon as usize).map_or(0, |w| w.ammoIcon);
         if icon != 0 {
-            CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, icon);
+            CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, icon);
         }
     } else if cx.cv.cg_draw3dIcons.integer != 0 {
-        if (*cent).currentState.weapon != 0 && (*weaponInfo(cx, (*cent).currentState.weapon)).ammoModel != 0 {
-            VectorClear(angles.as_mut_ptr());
+        let ammoModel = cx.cg_weapons.get(weapon as usize).map_or(0, |w| w.ammoModel);
+        if weapon != 0 && ammoModel != 0 {
+            VectorClear(&mut angles);
             origin[0] = 70.0;
             origin[1] = 0.0;
             origin[2] = 0.0;
             angles[YAW] = 90.0 + 20.0 * sin(cx.cg.time as f32 / 1000.0);
-            CG_Draw3DModel(
-                cx,
-                (*rect).x,
-                (*rect).y,
-                (*rect).w,
-                (*rect).h,
-                (*weaponInfo(cx, (*cent).currentState.weapon)).ammoModel,
-                0,
-                origin.as_mut_ptr(),
-                angles.as_mut_ptr(),
-            );
+            CG_Draw3DModel(cx, rect.x, rect.y, rect.w, rect.h, ammoModel, 0, &origin, &angles);
         }
     }
 }
 
-unsafe fn CG_DrawPlayerAmmoValue(
-    mut cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    shader: qhandle_t,
-    textStyle: c_int,
-) {
-    let mut num = [0 as c_char; 16];
+fn CG_DrawPlayerAmmoValue(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, shader: qhandle_t, textStyle: c_int) {
+    let weapon = cx.cent(EntRef::Ent(cx.cg.snap().ps.clientNum as usize)).currentState.weapon;
 
-    let cent = centity(cx, cx.cg.snap().ps.clientNum);
-    let ps = addr_of_mut!(cx.cg.snap_mut().ps);
-
-    if (*cent).currentState.weapon != 0 {
-        let mut value = *(addr_of!((*ps).ammo) as *const c_int).wrapping_offset((*cent).currentState.weapon as isize);
-        if value > -1 {
-            if shader != 0 {
-                trap_R_SetColor(vec4_opt(color));
-                CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
-                trap_R_SetColor(None);
-            } else {
-                com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
-                value = CG_Text_Width(cx, num.as_ptr(), scale, 0);
-                CG_Text_Paint(
-                    cx,
-                    (*rect).x + ((*rect).w - value as f32) / 2.0,
-                    (*rect).y + (*rect).h,
-                    scale,
-                    color,
-                    num.as_ptr(),
-                    0.0,
-                    0,
-                    textStyle,
-                );
+    if weapon != 0 {
+        if let Some(&value) = cx.cg.snap().ps.ammo.get(weapon as usize) {
+            if value > -1 {
+                draw_value(cx, rect, scale, color, shader, textStyle, value);
             }
         }
     }
 }
 
-unsafe fn CG_DrawPlayerHead(mut cx: Cx, rect: *mut rectDef_t, _draw2D: qboolean) {
+fn CG_DrawPlayerHead(cx: Cx, rect: &rectDef_t, _draw2D: qboolean) {
     let mut angles: vec3_t = [0.0; 3];
     let size: f32;
     let stretch: f32;
     let mut frac: f32;
-    let mut x: f32 = (*rect).x;
+    let mut x: f32 = rect.x;
 
-    VectorClear(angles.as_mut_ptr());
+    VectorClear(&mut angles);
 
     // in float, as 1.32's cgame.qvm computes it: see CG_DrawStatusBarHead
     if cx.cg.damageTime != 0.0 && (cx.cg.time as f32 - cx.cg.damageTime) < DAMAGE_TIME as f32 {
         frac = (cx.cg.time as f32 - cx.cg.damageTime) / DAMAGE_TIME as f32;
-        size = (*rect).w * 1.25 * (1.5 - frac * 0.5);
+        size = rect.w * 1.25 * (1.5 - frac * 0.5);
 
-        stretch = size - (*rect).w * 1.25;
+        stretch = size - rect.w * 1.25;
         // kick in the direction of damage
         x -= stretch * 0.5 + cx.cg.damageX * stretch * 0.5;
 
@@ -362,7 +326,7 @@ unsafe fn CG_DrawPlayerHead(mut cx: Cx, rect: *mut rectDef_t, _draw2D: qboolean)
             cx.cg.headEndPitch = 5.0 * cos(crandom() * M_PI as f32);
         }
 
-        size = (*rect).w * 1.25;
+        size = rect.w * 1.25;
     }
     let _ = size;
 
@@ -377,79 +341,27 @@ unsafe fn CG_DrawPlayerHead(mut cx: Cx, rect: *mut rectDef_t, _draw2D: qboolean)
     angles[YAW] = cx.cg.headStartYaw + (cx.cg.headEndYaw - cx.cg.headStartYaw) * frac;
     angles[PITCH] = cx.cg.headStartPitch + (cx.cg.headEndPitch - cx.cg.headStartPitch) * frac;
 
-    CG_DrawHead(cx, x, (*rect).y, (*rect).w, (*rect).h, cx.cg.snap().ps.clientNum, angles.as_mut_ptr());
+    let clientNum = cx.cg.snap().ps.clientNum;
+    CG_DrawHead(cx, x, rect.y, rect.w, rect.h, clientNum, &angles);
 }
 
-unsafe fn CG_DrawSelectedPlayerHealth(
-    cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    shader: qhandle_t,
-    textStyle: c_int,
-) {
-    let mut num = [0 as c_char; 16];
+fn CG_DrawSelectedPlayerHealth(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, shader: qhandle_t, textStyle: c_int) {
+    if let Some(ci) = selected_client(cx) {
+        let health = cx.cgs.clientinfo[ci].health;
+        draw_value(cx, rect, scale, color, shader, textStyle, health);
+    }
+}
 
-    let ci = clientinfo(cx, sortedTeamPlayer(cx, CG_GetSelectedPlayer(cx)));
-    if !ci.is_null() {
-        if shader != 0 {
-            trap_R_SetColor(vec4_opt(color));
-            CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
-            trap_R_SetColor(None);
-        } else {
-            com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), (*ci).health);
-            let value = CG_Text_Width(cx, num.as_ptr(), scale, 0);
-            CG_Text_Paint(
-                cx,
-                (*rect).x + ((*rect).w - value as f32) / 2.0,
-                (*rect).y + (*rect).h,
-                scale,
-                color,
-                num.as_ptr(),
-                0.0,
-                0,
-                textStyle,
-            );
+fn CG_DrawSelectedPlayerArmor(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, shader: qhandle_t, textStyle: c_int) {
+    if let Some(ci) = selected_client(cx) {
+        let armor = cx.cgs.clientinfo[ci].armor;
+        if armor > 0 {
+            draw_value(cx, rect, scale, color, shader, textStyle, armor);
         }
     }
 }
 
-unsafe fn CG_DrawSelectedPlayerArmor(
-    cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    shader: qhandle_t,
-    textStyle: c_int,
-) {
-    let mut num = [0 as c_char; 16];
-    let ci = clientinfo(cx, sortedTeamPlayer(cx, CG_GetSelectedPlayer(cx)));
-    if !ci.is_null() {
-        if (*ci).armor > 0 {
-            if shader != 0 {
-                trap_R_SetColor(vec4_opt(color));
-                CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
-                trap_R_SetColor(None);
-            } else {
-                com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), (*ci).armor);
-                let value = CG_Text_Width(cx, num.as_ptr(), scale, 0);
-                CG_Text_Paint(
-                    cx,
-                    (*rect).x + ((*rect).w - value as f32) / 2.0,
-                    (*rect).y + (*rect).h,
-                    scale,
-                    color,
-                    num.as_ptr(),
-                    0.0,
-                    0,
-                    textStyle,
-                );
-            }
-        }
-    }
-}
-
-pub unsafe fn CG_StatusHandle(cx: Cx, task: c_int) -> qhandle_t {
+pub fn CG_StatusHandle(cx: Cx, task: c_int) -> qhandle_t {
     #[allow(unused_assignments)]
     let mut h: qhandle_t = cx.cgs.media.assaultShader;
     match task {
@@ -481,9 +393,8 @@ pub unsafe fn CG_StatusHandle(cx: Cx, task: c_int) -> qhandle_t {
     h
 }
 
-unsafe fn CG_DrawSelectedPlayerStatus(cx: Cx, rect: *mut rectDef_t) {
-    let ci = clientinfo(cx, sortedTeamPlayer(cx, CG_GetSelectedPlayer(cx)));
-    if !ci.is_null() {
+fn CG_DrawSelectedPlayerStatus(cx: Cx, rect: &rectDef_t) {
+    if let Some(ci) = selected_client(cx) {
         let h: qhandle_t;
         if cx.cgs.orderPending != 0 {
             // blink the icon
@@ -492,103 +403,69 @@ unsafe fn CG_DrawSelectedPlayerStatus(cx: Cx, rect: *mut rectDef_t) {
             }
             h = CG_StatusHandle(cx, cx.cgs.currentOrder);
         } else {
-            h = CG_StatusHandle(cx, (*ci).teamTask);
+            h = CG_StatusHandle(cx, cx.cgs.clientinfo[ci].teamTask);
         }
-        CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, h);
+        CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, h);
     }
 }
 
-unsafe fn CG_DrawPlayerStatus(cx: Cx, rect: *mut rectDef_t) {
-    let ci = clientinfo(cx, cx.cg.snap().ps.clientNum);
-    if !ci.is_null() {
-        let h = CG_StatusHandle(cx, (*ci).teamTask);
-        CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, h);
+fn CG_DrawPlayerStatus(cx: Cx, rect: &rectDef_t) {
+    if let Some(ci) = own_client(cx) {
+        let h = CG_StatusHandle(cx, cx.cgs.clientinfo[ci].teamTask);
+        CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, h);
     }
 }
 
-unsafe fn CG_DrawSelectedPlayerName(
-    cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    voice: qboolean,
-    textStyle: c_int,
-) {
-    let ci = clientinfo(
-        cx,
-        if voice != 0 { cx.cgs.currentVoiceClient } else { sortedTeamPlayer(cx, CG_GetSelectedPlayer(cx)) },
-    );
-    if !ci.is_null() {
-        CG_Text_Paint(cx, (*rect).x, (*rect).y + (*rect).h, scale, color, (*ci).name.as_ptr(), 0.0, 0, textStyle);
+fn CG_DrawSelectedPlayerName(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, voice: qboolean, textStyle: c_int) {
+    if let Some(ci) = selected_or_voice(cx, voice) {
+        let name = cx.cgs.clientinfo[ci].name;
+        CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, cstr(&name), 0.0, 0, textStyle);
     }
 }
 
-unsafe fn CG_DrawSelectedPlayerLocation(cx: Cx, rect: *mut rectDef_t, scale: f32, color: *mut vec_t, textStyle: c_int) {
-    let ci = clientinfo(cx, sortedTeamPlayer(cx, CG_GetSelectedPlayer(cx)));
-    if !ci.is_null() {
-        let mut p = CG_ConfigString(cx, CS_LOCATIONS.wrapping_add((*ci).location));
-        if p.is_null() || *p == 0 {
-            p = c!("unknown");
-        }
-        CG_Text_Paint(cx, (*rect).x, (*rect).y + (*rect).h, scale, color, p, 0.0, 0, textStyle);
-    }
-}
-
-unsafe fn CG_DrawPlayerLocation(cx: Cx, rect: *mut rectDef_t, scale: f32, color: *mut vec_t, textStyle: c_int) {
-    let ci = clientinfo(cx, cx.cg.snap().ps.clientNum);
-    if !ci.is_null() {
-        let mut p = CG_ConfigString(cx, CS_LOCATIONS.wrapping_add((*ci).location));
-        if p.is_null() || *p == 0 {
-            p = c!("unknown");
-        }
-        CG_Text_Paint(cx, (*rect).x, (*rect).y + (*rect).h, scale, color, p, 0.0, 0, textStyle);
-    }
-}
-
-unsafe fn CG_DrawSelectedPlayerWeapon(cx: Cx, rect: *mut rectDef_t) {
-    let ci = clientinfo(cx, sortedTeamPlayer(cx, CG_GetSelectedPlayer(cx)));
-    if !ci.is_null() {
-        if (*weaponInfo(cx, (*ci).curWeapon)).weaponIcon != 0 {
-            CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, (*weaponInfo(cx, (*ci).curWeapon)).weaponIcon);
-        } else {
-            CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, cx.cgs.media.deferShader);
-        }
-    }
-}
-
-unsafe fn CG_DrawPlayerScore(
-    cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    shader: qhandle_t,
-    textStyle: c_int,
-) {
-    let mut num = [0 as c_char; 16];
-    let mut value = cx.cg.snap().ps.persistant[PERS_SCORE as usize];
-
-    if shader != 0 {
-        trap_R_SetColor(vec4_opt(color));
-        CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
-        trap_R_SetColor(None);
+/// the location name of a client, "unknown" if it has none
+fn location_of(cx: Cx, ci: usize) -> CString {
+    let p = CG_ConfigString(cx, CS_LOCATIONS.wrapping_add(cx.cgs.clientinfo[ci].location));
+    if p.as_bytes().is_empty() {
+        CString::from(c"unknown")
     } else {
-        com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
-        value = CG_Text_Width(cx, num.as_ptr(), scale, 0);
-        CG_Text_Paint(
-            cx,
-            (*rect).x + ((*rect).w - value as f32) / 2.0,
-            (*rect).y + (*rect).h,
-            scale,
-            color,
-            num.as_ptr(),
-            0.0,
-            0,
-            textStyle,
-        );
+        p
     }
 }
 
-unsafe fn CG_DrawPlayerItem(cx: Cx, rect: *mut rectDef_t, _scale: f32, _draw2D: qboolean) {
+fn CG_DrawSelectedPlayerLocation(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, textStyle: c_int) {
+    if let Some(ci) = selected_client(cx) {
+        let p = location_of(cx, ci);
+        CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, &p, 0.0, 0, textStyle);
+    }
+}
+
+fn CG_DrawPlayerLocation(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, textStyle: c_int) {
+    if let Some(ci) = own_client(cx) {
+        let p = location_of(cx, ci);
+        CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, &p, 0.0, 0, textStyle);
+    }
+}
+
+fn CG_DrawSelectedPlayerWeapon(cx: Cx, rect: &rectDef_t) {
+    if let Some(ci) = selected_client(cx) {
+        let curWeapon = cx.cgs.clientinfo[ci].curWeapon;
+        let icon = usize::try_from(curWeapon).ok().and_then(|w| cx.cg_weapons.get(w)).map_or(0, |w| w.weaponIcon);
+        if icon != 0 {
+            CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, icon);
+        } else {
+            let deferShader = cx.cgs.media.deferShader;
+            CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, deferShader);
+        }
+    }
+}
+
+fn CG_DrawPlayerScore(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, shader: qhandle_t, textStyle: c_int) {
+    let value = cx.cg.snap().ps.persistant[PERS_SCORE as usize];
+    draw_value(cx, rect, scale, color, shader, textStyle, value);
+}
+
+fn CG_DrawPlayerItem(cx: Cx, rect: &rectDef_t, _scale: f32, _draw2D: qboolean) {
     let mut origin: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
 
@@ -596,41 +473,32 @@ unsafe fn CG_DrawPlayerItem(cx: Cx, rect: *mut rectDef_t, _scale: f32, _draw2D: 
     if value != 0 {
         CG_RegisterItemVisuals(cx, value);
 
+        let item = cx.cg_items[value as usize];
         if qtrue != 0 {
             CG_RegisterItemVisuals(cx, value);
-            CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, (*itemInfo(cx, value)).icon);
+            CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, item.icon);
         } else {
-            VectorClear(angles.as_mut_ptr());
+            VectorClear(&mut angles);
             origin[0] = 90.0;
             origin[1] = 0.0;
             origin[2] = -10.0;
             angles[YAW] = ((cx.cg.time & 2047) * 360) as f32 / 2048.0;
-            CG_Draw3DModel(
-                cx,
-                (*rect).x,
-                (*rect).y,
-                (*rect).w,
-                (*rect).h,
-                (*itemInfo(cx, value)).models[0],
-                0,
-                origin.as_mut_ptr(),
-                angles.as_mut_ptr(),
-            );
+            CG_Draw3DModel(cx, rect.x, rect.y, rect.w, rect.h, item.models[0], 0, &origin, &angles);
         }
     }
 }
 
-unsafe fn CG_DrawSelectedPlayerPowerup(cx: Cx, rect: *mut rectDef_t, _draw2D: qboolean) {
-    let ci = clientinfo(cx, sortedTeamPlayer(cx, CG_GetSelectedPlayer(cx)));
-    if !ci.is_null() {
-        let mut x = (*rect).x;
-        let mut y = (*rect).y;
+fn CG_DrawSelectedPlayerPowerup(cx: Cx, rect: &rectDef_t, _draw2D: qboolean) {
+    if let Some(ci) = selected_client(cx) {
+        let mut x = rect.x;
+        let mut y = rect.y;
+        let powerups = cx.cgs.clientinfo[ci].powerups;
 
         for j in 0..PW_NUM_POWERUPS {
-            if (*ci).powerups & (1 << j) != 0 {
-                let item = BG_FindItemForPowerup(j);
-                if !item.is_null() {
-                    CG_DrawPic(cx, x, y, (*rect).w, (*rect).h, trap_R_RegisterShader(cstr((*item).icon)));
+            if powerups & (1 << j) != 0 {
+                if let Some(item) = BG_FindItemForPowerup(j) {
+                    let icon = trap_R_RegisterShader(bg_itemlist[item].icon.unwrap_or(c""));
+                    CG_DrawPic(cx, x, y, rect.w, rect.h, icon);
                     x += 3.0;
                     y += 3.0;
                     let _ = (x, y);
@@ -641,20 +509,16 @@ unsafe fn CG_DrawSelectedPlayerPowerup(cx: Cx, rect: *mut rectDef_t, _draw2D: qb
     }
 }
 
-unsafe fn CG_DrawSelectedPlayerHead(cx: Cx, rect: *mut rectDef_t, _draw2D: qboolean, voice: qboolean) {
+fn CG_DrawSelectedPlayerHead(cx: Cx, rect: &rectDef_t, _draw2D: qboolean, voice: qboolean) {
     let mut origin: vec3_t = [0.0; 3];
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
 
-    let ci = clientinfo(
-        cx,
-        if voice != 0 { cx.cgs.currentVoiceClient } else { sortedTeamPlayer(cx, CG_GetSelectedPlayer(cx)) },
-    );
-
-    if !ci.is_null() {
+    if let Some(ci) = selected_or_voice(cx, voice) {
+        let ci = cx.cgs.clientinfo[ci];
         if cx.cv.cg_draw3dIcons.integer != 0 {
-            let cm: clipHandle_t = (*ci).headModel;
+            let cm: clipHandle_t = ci.headModel;
             if cm == 0 {
                 return;
             }
@@ -671,286 +535,158 @@ unsafe fn CG_DrawSelectedPlayerHead(cx: Cx, rect: *mut rectDef_t, _draw2D: qbool
             origin[0] = len / 0.268; // len / tan( fov/2 )
 
             // allow per-model tweaking
-            VectorAdd(origin.as_ptr(), (*ci).headOffset.as_ptr(), origin.as_mut_ptr());
+            let o = origin;
+            VectorAdd(&o, &ci.headOffset, &mut origin);
 
             angles[PITCH] = 0.0;
             angles[YAW] = 180.0;
             angles[ROLL] = 0.0;
 
-            CG_Draw3DModel(
-                cx,
-                (*rect).x,
-                (*rect).y,
-                (*rect).w,
-                (*rect).h,
-                (*ci).headModel,
-                (*ci).headSkin,
-                origin.as_mut_ptr(),
-                angles.as_mut_ptr(),
-            );
+            CG_Draw3DModel(cx, rect.x, rect.y, rect.w, rect.h, ci.headModel, ci.headSkin, &origin, &angles);
         } else if cx.cv.cg_drawIcons.integer != 0 {
-            CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, (*ci).modelIcon);
+            CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, ci.modelIcon);
         }
 
         // if they are deferred, draw a cross out
-        if (*ci).deferred != 0 {
-            CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, cx.cgs.media.deferShader);
+        if ci.deferred != 0 {
+            let deferShader = cx.cgs.media.deferShader;
+            CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, deferShader);
         }
     }
 }
 
-unsafe fn CG_DrawPlayerHealth(
-    mut cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    shader: qhandle_t,
-    textStyle: c_int,
-) {
-    let mut num = [0 as c_char; 16];
-
-    let ps = addr_of_mut!(cx.cg.snap_mut().ps);
-
-    let mut value = (*ps).stats[STAT_HEALTH as usize];
-
-    if shader != 0 {
-        trap_R_SetColor(vec4_opt(color));
-        CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
-        trap_R_SetColor(None);
-    } else {
-        com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
-        value = CG_Text_Width(cx, num.as_ptr(), scale, 0);
-        CG_Text_Paint(
-            cx,
-            (*rect).x + ((*rect).w - value as f32) / 2.0,
-            (*rect).y + (*rect).h,
-            scale,
-            color,
-            num.as_ptr(),
-            0.0,
-            0,
-            textStyle,
-        );
-    }
+fn CG_DrawPlayerHealth(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, shader: qhandle_t, textStyle: c_int) {
+    let value = cx.cg.snap().ps.stats[STAT_HEALTH as usize];
+    draw_value(cx, rect, scale, color, shader, textStyle, value);
 }
 
-unsafe fn CG_DrawRedScore(
-    cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    _shader: qhandle_t,
-    textStyle: c_int,
-) {
-    let mut num = [0 as c_char; 16];
-    if cx.cgs.scores1 == SCORE_NOT_PRESENT {
-        com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("-"));
-    } else {
-        com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), cx.cgs.scores1);
-    }
-    let value = CG_Text_Width(cx, num.as_ptr(), scale, 0);
-    CG_Text_Paint(
-        cx,
-        (*rect).x + (*rect).w - value as f32,
-        (*rect).y + (*rect).h,
-        scale,
-        color,
-        num.as_ptr(),
-        0.0,
-        0,
-        textStyle,
-    );
+/// the score of a team, right aligned ("-" if it is not present)
+fn draw_team_score(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, textStyle: c_int, score: c_int) {
+    let num = if score == SCORE_NOT_PRESENT { CString::from(c"-") } else { va!(c"%i", score) };
+    let value = CG_Text_Width(cx, &num, scale, 0);
+    CG_Text_Paint(cx, rect.x + rect.w - value as f32, rect.y + rect.h, scale, color, &num, 0.0, 0, textStyle);
 }
 
-unsafe fn CG_DrawBlueScore(
-    cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    _shader: qhandle_t,
-    textStyle: c_int,
-) {
-    let mut num = [0 as c_char; 16];
+fn CG_DrawRedScore(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, _shader: qhandle_t, textStyle: c_int) {
+    let score = cx.cgs.scores1;
+    draw_team_score(cx, rect, scale, color, textStyle, score);
+}
 
-    if cx.cgs.scores2 == SCORE_NOT_PRESENT {
-        com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("-"));
-    } else {
-        com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), cx.cgs.scores2);
-    }
-    let value = CG_Text_Width(cx, num.as_ptr(), scale, 0);
-    CG_Text_Paint(
-        cx,
-        (*rect).x + (*rect).w - value as f32,
-        (*rect).y + (*rect).h,
-        scale,
-        color,
-        num.as_ptr(),
-        0.0,
-        0,
-        textStyle,
-    );
+fn CG_DrawBlueScore(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, _shader: qhandle_t, textStyle: c_int) {
+    let score = cx.cgs.scores2;
+    draw_team_score(cx, rect, scale, color, textStyle, score);
 }
 
 // FIXME: team name support
-unsafe fn CG_DrawRedName(cx: Cx, rect: *mut rectDef_t, scale: f32, color: *mut vec_t, textStyle: c_int) {
-    CG_Text_Paint(
-        cx,
-        (*rect).x,
-        (*rect).y + (*rect).h,
-        scale,
-        color,
-        addr_of!(cx.cv.cg_redTeamName.string) as *const c_char,
-        0.0,
-        0,
-        textStyle,
-    );
+fn CG_DrawRedName(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, textStyle: c_int) {
+    let name = cstr(&cx.cv.cg_redTeamName.string).to_owned();
+    CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, &name, 0.0, 0, textStyle);
 }
 
-unsafe fn CG_DrawBlueName(cx: Cx, rect: *mut rectDef_t, scale: f32, color: *mut vec_t, textStyle: c_int) {
-    CG_Text_Paint(
-        cx,
-        (*rect).x,
-        (*rect).y + (*rect).h,
-        scale,
-        color,
-        addr_of!(cx.cv.cg_blueTeamName.string) as *const c_char,
-        0.0,
-        0,
-        textStyle,
-    );
+fn CG_DrawBlueName(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, textStyle: c_int) {
+    let name = cstr(&cx.cv.cg_blueTeamName.string).to_owned();
+    CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, &name, 0.0, 0, textStyle);
 }
 
-unsafe fn CG_DrawBlueFlagName(cx: Cx, rect: *mut rectDef_t, scale: f32, color: *mut vec_t, textStyle: c_int) {
-    let mut i = 0;
-    while i < cx.cgs.maxclients {
-        let ci = clientinfo(cx, i);
-        if (*ci).infoValid != 0 && (*ci).team == TEAM_RED && (*ci).powerups & (1 << PW_BLUEFLAG) != 0 {
-            CG_Text_Paint(cx, (*rect).x, (*rect).y + (*rect).h, scale, color, (*ci).name.as_ptr(), 0.0, 0, textStyle);
-            return;
-        }
-        i += 1;
+/// the first client of `team` that has the powerup
+fn flag_carrier(cx: &CgState, team: c_int, powerup: powerup_t) -> Option<usize> {
+    (0..cx.cgs.maxclients).filter_map(|i| client(cx, i)).find(|&i| {
+        let ci = &cx.cgs.clientinfo[i];
+        ci.infoValid != 0 && ci.team == team && ci.powerups & (1 << powerup) != 0
+    })
+}
+
+fn CG_DrawBlueFlagName(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, textStyle: c_int) {
+    if let Some(i) = flag_carrier(cx, TEAM_RED, PW_BLUEFLAG) {
+        let name = cx.cgs.clientinfo[i].name;
+        CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, cstr(&name), 0.0, 0, textStyle);
     }
 }
 
-unsafe fn CG_DrawBlueFlagStatus(cx: Cx, rect: *mut rectDef_t, shader: qhandle_t) {
+fn CG_DrawBlueFlagStatus(cx: Cx, rect: &rectDef_t, shader: qhandle_t) {
     if cx.cgs.gametype != GT_CTF && cx.cgs.gametype != GT_1FCTF {
         if cx.cgs.gametype == GT_HARVESTER {
             let color: vec4_t = [0.0, 0.0, 1.0, 1.0];
             trap_R_SetColor(Some(&color));
-            CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, cx.cgs.media.blueCubeIcon);
+            let icon = cx.cgs.media.blueCubeIcon;
+            CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, icon);
             trap_R_SetColor(None);
         }
         return;
     }
     if shader != 0 {
-        CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
+        CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, shader);
     } else {
         let item = BG_FindItemForPowerup(PW_BLUEFLAG);
-        if !item.is_null() {
+        if item.is_some() {
             let color: vec4_t = [0.0, 0.0, 1.0, 1.0];
             trap_R_SetColor(Some(&color));
-            if cx.cgs.blueflag >= 0 && cx.cgs.blueflag <= 2 {
-                CG_DrawPic(
-                    cx,
-                    (*rect).x,
-                    (*rect).y,
-                    (*rect).w,
-                    (*rect).h,
-                    cx.cgs.media.flagShaders[cx.cgs.blueflag as usize],
-                );
+            let flag = if cx.cgs.blueflag >= 0 && cx.cgs.blueflag <= 2 {
+                cx.cgs.media.flagShaders[cx.cgs.blueflag as usize]
             } else {
-                CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, cx.cgs.media.flagShaders[0]);
-            }
+                cx.cgs.media.flagShaders[0]
+            };
+            CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, flag);
             trap_R_SetColor(None);
         }
     }
 }
 
-unsafe fn CG_DrawBlueFlagHead(cx: Cx, rect: *mut rectDef_t) {
-    let mut i = 0;
-    while i < cx.cgs.maxclients {
-        let ci = clientinfo(cx, i);
-        if (*ci).infoValid != 0 && (*ci).team == TEAM_RED && (*ci).powerups & (1 << PW_BLUEFLAG) != 0 {
-            let mut angles: vec3_t = [0.0; 3];
-            VectorClear(angles.as_mut_ptr());
-            angles[YAW] = 180.0 + 20.0 * sin(cx.cg.time as f32 / 650.0);
-            CG_DrawHead(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, 0, angles.as_mut_ptr());
-            return;
-        }
-        i += 1;
+fn CG_DrawBlueFlagHead(cx: Cx, rect: &rectDef_t) {
+    if flag_carrier(cx, TEAM_RED, PW_BLUEFLAG).is_some() {
+        let mut angles: vec3_t = [0.0; 3];
+        VectorClear(&mut angles);
+        angles[YAW] = 180.0 + 20.0 * sin(cx.cg.time as f32 / 650.0);
+        CG_DrawHead(cx, rect.x, rect.y, rect.w, rect.h, 0, &angles);
     }
 }
 
-unsafe fn CG_DrawRedFlagName(cx: Cx, rect: *mut rectDef_t, scale: f32, color: *mut vec_t, textStyle: c_int) {
-    let mut i = 0;
-    while i < cx.cgs.maxclients {
-        let ci = clientinfo(cx, i);
-        if (*ci).infoValid != 0 && (*ci).team == TEAM_BLUE && (*ci).powerups & (1 << PW_REDFLAG) != 0 {
-            CG_Text_Paint(cx, (*rect).x, (*rect).y + (*rect).h, scale, color, (*ci).name.as_ptr(), 0.0, 0, textStyle);
-            return;
-        }
-        i += 1;
+fn CG_DrawRedFlagName(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, textStyle: c_int) {
+    if let Some(i) = flag_carrier(cx, TEAM_BLUE, PW_REDFLAG) {
+        let name = cx.cgs.clientinfo[i].name;
+        CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, cstr(&name), 0.0, 0, textStyle);
     }
 }
 
-unsafe fn CG_DrawRedFlagStatus(cx: Cx, rect: *mut rectDef_t, shader: qhandle_t) {
+fn CG_DrawRedFlagStatus(cx: Cx, rect: &rectDef_t, shader: qhandle_t) {
     if cx.cgs.gametype != GT_CTF && cx.cgs.gametype != GT_1FCTF {
         if cx.cgs.gametype == GT_HARVESTER {
             let color: vec4_t = [1.0, 0.0, 0.0, 1.0];
             trap_R_SetColor(Some(&color));
-            CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, cx.cgs.media.redCubeIcon);
+            let icon = cx.cgs.media.redCubeIcon;
+            CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, icon);
             trap_R_SetColor(None);
         }
         return;
     }
     if shader != 0 {
-        CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
+        CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, shader);
     } else {
         let item = BG_FindItemForPowerup(PW_REDFLAG);
-        if !item.is_null() {
+        if item.is_some() {
             let color: vec4_t = [1.0, 0.0, 0.0, 1.0];
             trap_R_SetColor(Some(&color));
-            if cx.cgs.redflag >= 0 && cx.cgs.redflag <= 2 {
-                CG_DrawPic(
-                    cx,
-                    (*rect).x,
-                    (*rect).y,
-                    (*rect).w,
-                    (*rect).h,
-                    cx.cgs.media.flagShaders[cx.cgs.redflag as usize],
-                );
+            let flag = if cx.cgs.redflag >= 0 && cx.cgs.redflag <= 2 {
+                cx.cgs.media.flagShaders[cx.cgs.redflag as usize]
             } else {
-                CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, cx.cgs.media.flagShaders[0]);
-            }
+                cx.cgs.media.flagShaders[0]
+            };
+            CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, flag);
             trap_R_SetColor(None);
         }
     }
 }
 
-unsafe fn CG_DrawRedFlagHead(cx: Cx, rect: *mut rectDef_t) {
-    let mut i = 0;
-    while i < cx.cgs.maxclients {
-        let ci = clientinfo(cx, i);
-        if (*ci).infoValid != 0 && (*ci).team == TEAM_BLUE && (*ci).powerups & (1 << PW_REDFLAG) != 0 {
-            let mut angles: vec3_t = [0.0; 3];
-            VectorClear(angles.as_mut_ptr());
-            angles[YAW] = 180.0 + 20.0 * sin(cx.cg.time as f32 / 650.0);
-            CG_DrawHead(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, 0, angles.as_mut_ptr());
-            return;
-        }
-        i += 1;
+fn CG_DrawRedFlagHead(cx: Cx, rect: &rectDef_t) {
+    if flag_carrier(cx, TEAM_BLUE, PW_REDFLAG).is_some() {
+        let mut angles: vec3_t = [0.0; 3];
+        VectorClear(&mut angles);
+        angles[YAW] = 180.0 + 20.0 * sin(cx.cg.time as f32 / 650.0);
+        CG_DrawHead(cx, rect.x, rect.y, rect.w, rect.h, 0, &angles);
     }
 }
 
-unsafe fn CG_HarvesterSkulls(
-    cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    force2D: qboolean,
-    textStyle: c_int,
-) {
-    let mut num = [0 as c_char; 16];
+fn CG_HarvesterSkulls(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, force2D: qboolean, textStyle: c_int) {
     let mut origin: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
     let handle: qhandle_t;
@@ -964,23 +700,13 @@ unsafe fn CG_HarvesterSkulls(
         value = 99;
     }
 
-    com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
-    value = CG_Text_Width(cx, num.as_ptr(), scale, 0);
-    CG_Text_Paint(
-        cx,
-        (*rect).x + ((*rect).w - value as f32),
-        (*rect).y + (*rect).h,
-        scale,
-        color,
-        num.as_ptr(),
-        0.0,
-        0,
-        textStyle,
-    );
+    let num = va!(c"%i", value);
+    value = CG_Text_Width(cx, &num, scale, 0);
+    CG_Text_Paint(cx, rect.x + (rect.w - value as f32), rect.y + rect.h, scale, color, &num, 0.0, 0, textStyle);
 
     if cx.cv.cg_drawIcons.integer != 0 {
         if force2D == 0 && cx.cv.cg_draw3dIcons.integer != 0 {
-            VectorClear(angles.as_mut_ptr());
+            VectorClear(&mut angles);
             origin[0] = 90.0;
             origin[1] = 0.0;
             origin[2] = -10.0;
@@ -990,24 +716,24 @@ unsafe fn CG_HarvesterSkulls(
             } else {
                 handle = cx.cgs.media.blueCubeModel;
             }
-            CG_Draw3DModel(cx, (*rect).x, (*rect).y, 35.0, 35.0, handle, 0, origin.as_mut_ptr(), angles.as_mut_ptr());
+            CG_Draw3DModel(cx, rect.x, rect.y, 35.0, 35.0, handle, 0, &origin, &angles);
         } else {
             if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_BLUE {
                 handle = cx.cgs.media.redCubeIcon;
             } else {
                 handle = cx.cgs.media.blueCubeIcon;
             }
-            CG_DrawPic(cx, (*rect).x + 3.0, (*rect).y + 16.0, 20.0, 20.0, handle);
+            CG_DrawPic(cx, rect.x + 3.0, rect.y + 16.0, 20.0, 20.0, handle);
         }
     }
 }
 
-unsafe fn CG_OneFlagStatus(cx: Cx, rect: *mut rectDef_t) {
+fn CG_OneFlagStatus(cx: Cx, rect: &rectDef_t) {
     if cx.cgs.gametype != GT_1FCTF {
         return;
     } else {
         let item = BG_FindItemForPowerup(PW_NEUTRALFLAG);
-        if !item.is_null() {
+        if item.is_some() {
             if cx.cgs.flagStatus >= 0 && cx.cgs.flagStatus <= 4 {
                 let mut color: vec4_t = [1.0, 1.0, 1.0, 1.0];
                 let mut index = 0;
@@ -1023,66 +749,53 @@ unsafe fn CG_OneFlagStatus(cx: Cx, rect: *mut rectDef_t) {
                     index = 2;
                 }
                 trap_R_SetColor(Some(&color));
-                CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, cx.cgs.media.flagShaders[index]);
+                let flag = cx.cgs.media.flagShaders[index];
+                CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, flag);
             }
         }
     }
 }
 
-unsafe fn CG_DrawCTFPowerUp(cx: Cx, rect: *mut rectDef_t) {
+fn CG_DrawCTFPowerUp(cx: Cx, rect: &rectDef_t) {
     if cx.cgs.gametype < GT_CTF {
         return;
     }
     let value = cx.cg.snap().ps.stats[STAT_PERSISTANT_POWERUP as usize];
     if value != 0 {
         CG_RegisterItemVisuals(cx, value);
-        CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, (*itemInfo(cx, value)).icon);
+        let icon = cx.cg_items[value as usize].icon;
+        CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, icon);
     }
 }
 
-unsafe fn CG_DrawTeamColor(cx: Cx, rect: *mut rectDef_t, color: *mut vec_t) {
-    CG_DrawTeamBackground(
-        cx,
-        c_ftoi((*rect).x),
-        c_ftoi((*rect).y),
-        c_ftoi((*rect).w),
-        c_ftoi((*rect).h),
-        *color.add(3),
-        cx.cg.snap().ps.persistant[PERS_TEAM as usize],
-    );
+fn CG_DrawTeamColor(cx: Cx, rect: &rectDef_t, color: &vec4_t) {
+    let team = cx.cg.snap().ps.persistant[PERS_TEAM as usize];
+    CG_DrawTeamBackground(cx, c_ftoi(rect.x), c_ftoi(rect.y), c_ftoi(rect.w), c_ftoi(rect.h), color[3], team);
 }
 
-unsafe fn CG_DrawAreaPowerUp(
-    mut cx: Cx,
-    rect: *mut rectDef_t,
-    align: c_int,
-    special: f32,
-    scale: f32,
-    color: *mut vec_t,
-) {
-    let mut num = [0 as c_char; 16];
+fn CG_DrawAreaPowerUp(cx: Cx, rect: &rectDef_t, align: c_int, special: f32, scale: f32, color: &vec4_t) {
     let mut sorted = [0 as c_int; MAX_POWERUPS as usize];
     let mut sortedTime = [0 as c_int; MAX_POWERUPS as usize];
     let mut active: c_int;
     let mut t: c_int;
     let mut f: f32;
-    let mut r2 = rectDef_t { x: (*rect).x, y: (*rect).y, w: (*rect).w, h: (*rect).h };
+    let mut r2 = rectDef_t { x: rect.x, y: rect.y, w: rect.w, h: rect.h };
 
-    let inc: *mut f32 = if align == HUD_VERTICAL { addr_of_mut!(r2.y) } else { addr_of_mut!(r2.x) };
+    // the C's `inc` pointed at r2.y or r2.x
+    let vertical = align == HUD_VERTICAL;
 
-    let ps = addr_of_mut!(cx.cg.snap_mut().ps);
-
-    if (*ps).stats[STAT_HEALTH as usize] <= 0 {
+    if cx.cg.snap().ps.stats[STAT_HEALTH as usize] <= 0 {
         return;
     }
+    let powerups = cx.cg.snap().ps.powerups;
 
     // sort the list by time remaining
     active = 0;
     for i in 0..MAX_POWERUPS {
-        if (*ps).powerups[i as usize] == 0 {
+        if powerups[i as usize] == 0 {
             continue;
         }
-        t = (*ps).powerups[i as usize].wrapping_sub(cx.cg.time);
+        t = powerups[i as usize].wrapping_sub(cx.cg.time);
         // ZOID--don't draw if the power up has unlimited time (999 seconds)
         // This is true of the CTF flags
         if t <= 0 || t >= 999000 {
@@ -1112,8 +825,8 @@ unsafe fn CG_DrawAreaPowerUp(
     for i in 0..active {
         let item = BG_FindItemForPowerup(sorted[i as usize]);
 
-        if !item.is_null() {
-            t = (*ps).powerups[sorted[i as usize] as usize];
+        if let Some(item) = item {
+            t = powerups[sorted[i as usize] as usize];
             if t.wrapping_sub(cx.cg.time) >= POWERUP_BLINKS * POWERUP_BLINK_TIME {
                 trap_R_SetColor(None);
             } else {
@@ -1128,45 +841,50 @@ unsafe fn CG_DrawAreaPowerUp(
                 trap_R_SetColor(Some(&modulate));
             }
 
-            CG_DrawPic(cx, r2.x, r2.y, r2.w * 0.75, r2.h, trap_R_RegisterShader(cstr((*item).icon)));
+            let icon = trap_R_RegisterShader(bg_itemlist[item].icon.unwrap_or(c""));
+            CG_DrawPic(cx, r2.x, r2.y, r2.w * 0.75, r2.h, icon);
 
-            com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), sortedTime[i as usize] / 1000);
-            CG_Text_Paint(cx, r2.x + r2.w * 0.75 + 3.0, r2.y + r2.h, scale, color, num.as_ptr(), 0.0, 0, 0);
-            *inc += r2.w + special;
+            let num = va!(c"%i", sortedTime[i as usize] / 1000);
+            CG_Text_Paint(cx, r2.x + r2.w * 0.75 + 3.0, r2.y + r2.h, scale, color, &num, 0.0, 0, 0);
+            if vertical {
+                r2.y += r2.w + special;
+            } else {
+                r2.x += r2.w + special;
+            }
         }
     }
     trap_R_SetColor(None);
 }
 
-pub unsafe fn CG_GetValue(mut cx: Cx, ownerDraw: c_int) -> f32 {
-    let ci: *mut clientInfo_t;
-
-    let cent = centity(cx, cx.cg.snap().ps.clientNum);
-    let ps = addr_of_mut!(cx.cg.snap_mut().ps);
+pub fn CG_GetValue(cx: Cx, ownerDraw: c_int) -> f32 {
+    let weapon = cx.cent(EntRef::Ent(cx.cg.snap().ps.clientNum as usize)).currentState.weapon;
 
     match ownerDraw {
         CG_SELECTEDPLAYER_ARMOR => {
-            ci = clientinfo(cx, sortedTeamPlayer(cx, CG_GetSelectedPlayer(cx)));
-            return (*ci).armor as f32;
+            if let Some(ci) = selected_client(cx) {
+                return cx.cgs.clientinfo[ci].armor as f32;
+            }
         }
         CG_SELECTEDPLAYER_HEALTH => {
-            ci = clientinfo(cx, sortedTeamPlayer(cx, CG_GetSelectedPlayer(cx)));
-            return (*ci).health as f32;
+            if let Some(ci) = selected_client(cx) {
+                return cx.cgs.clientinfo[ci].health as f32;
+            }
         }
         CG_PLAYER_ARMOR_VALUE => {
-            return (*ps).stats[STAT_ARMOR as usize] as f32;
+            return cx.cg.snap().ps.stats[STAT_ARMOR as usize] as f32;
         }
         CG_PLAYER_AMMO_VALUE => {
-            if (*cent).currentState.weapon != 0 {
-                return *(addr_of!((*ps).ammo) as *const c_int).wrapping_offset((*cent).currentState.weapon as isize)
-                    as f32;
+            if weapon != 0 {
+                if let Some(&ammo) = cx.cg.snap().ps.ammo.get(weapon as usize) {
+                    return ammo as f32;
+                }
             }
         }
         CG_PLAYER_SCORE => {
             return cx.cg.snap().ps.persistant[PERS_SCORE as usize] as f32;
         }
         CG_PLAYER_HEALTH => {
-            return (*ps).stats[STAT_HEALTH as usize] as f32;
+            return cx.cg.snap().ps.stats[STAT_HEALTH as usize] as f32;
         }
         CG_RED_SCORE => {
             return cx.cgs.scores1 as f32;
@@ -1179,12 +897,14 @@ pub unsafe fn CG_GetValue(mut cx: Cx, ownerDraw: c_int) -> f32 {
     -1.0
 }
 
-/// CG_GetValue as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+/// CG_GetValue as ui_shared's display context or pmove calls it: the state from [`enter_reentrant`]
+#[allow(unsafe_code)]
 pub unsafe fn CG_GetValue_cb(ownerDraw: c_int) -> f32 {
-    CG_GetValue(Cx::entry(), ownerDraw)
+    // SAFETY: a display-context callback (see enter_reentrant)
+    unsafe { CG_GetValue(enter_reentrant(), ownerDraw) }
 }
 
-pub unsafe fn CG_OtherTeamHasFlag(cx: Cx) -> qboolean {
+pub fn CG_OtherTeamHasFlag(cx: Cx) -> qboolean {
     if cx.cgs.gametype == GT_CTF || cx.cgs.gametype == GT_1FCTF {
         let team = cx.cg.snap().ps.persistant[PERS_TEAM as usize];
         if cx.cgs.gametype == GT_1FCTF {
@@ -1208,7 +928,7 @@ pub unsafe fn CG_OtherTeamHasFlag(cx: Cx) -> qboolean {
     qfalse
 }
 
-pub unsafe fn CG_YourTeamHasFlag(cx: Cx) -> qboolean {
+pub fn CG_YourTeamHasFlag(cx: Cx) -> qboolean {
     if cx.cgs.gametype == GT_CTF || cx.cgs.gametype == GT_1FCTF {
         let team = cx.cg.snap().ps.persistant[PERS_TEAM as usize];
         if cx.cgs.gametype == GT_1FCTF {
@@ -1234,7 +954,7 @@ pub unsafe fn CG_YourTeamHasFlag(cx: Cx) -> qboolean {
 
 // THINKABOUTME: should these be exclusive or inclusive..
 //
-pub unsafe fn CG_OwnerDrawVisible(cx: Cx, flags: c_int) -> qboolean {
+pub fn CG_OwnerDrawVisible(cx: Cx, flags: c_int) -> qboolean {
     if flags & CG_SHOW_TEAMINFO != 0 {
         return (cx.cv.cg_currentSelectedPlayer.integer == cx.numSortedTeamPlayers) as qboolean;
     }
@@ -1343,326 +1063,218 @@ pub unsafe fn CG_OwnerDrawVisible(cx: Cx, flags: c_int) -> qboolean {
     qfalse
 }
 
-/// CG_OwnerDrawVisible as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+/// CG_OwnerDrawVisible as ui_shared's display context or pmove calls it: the state from [`enter_reentrant`]
+#[allow(unsafe_code)]
 pub unsafe fn CG_OwnerDrawVisible_cb(flags: c_int) -> qboolean {
-    CG_OwnerDrawVisible(Cx::entry(), flags)
+    // SAFETY: a display-context callback (see enter_reentrant)
+    unsafe { CG_OwnerDrawVisible(enter_reentrant(), flags) }
 }
 
-unsafe fn CG_DrawPlayerHasFlag(cx: Cx, rect: *mut rectDef_t, force2D: qboolean) {
+fn CG_DrawPlayerHasFlag(cx: Cx, rect: &rectDef_t, force2D: qboolean) {
     let adj: c_int = if force2D != 0 { 0 } else { 2 };
     let adj_f = adj as f32;
-    if cx.cg.predictedPlayerState.powerups[PW_REDFLAG as usize] != 0 {
-        CG_DrawFlagModel(
-            cx,
-            (*rect).x + adj_f,
-            (*rect).y + adj_f,
-            (*rect).w - adj_f,
-            (*rect).h - adj_f,
-            TEAM_RED,
-            force2D,
-        );
+    let team = if cx.cg.predictedPlayerState.powerups[PW_REDFLAG as usize] != 0 {
+        TEAM_RED
     } else if cx.cg.predictedPlayerState.powerups[PW_BLUEFLAG as usize] != 0 {
-        CG_DrawFlagModel(
-            cx,
-            (*rect).x + adj_f,
-            (*rect).y + adj_f,
-            (*rect).w - adj_f,
-            (*rect).h - adj_f,
-            TEAM_BLUE,
-            force2D,
-        );
+        TEAM_BLUE
     } else if cx.cg.predictedPlayerState.powerups[PW_NEUTRALFLAG as usize] != 0 {
-        CG_DrawFlagModel(
-            cx,
-            (*rect).x + adj_f,
-            (*rect).y + adj_f,
-            (*rect).w - adj_f,
-            (*rect).h - adj_f,
-            TEAM_FREE,
-            force2D,
-        );
-    }
+        TEAM_FREE
+    } else {
+        return;
+    };
+    CG_DrawFlagModel(cx, rect.x + adj_f, rect.y + adj_f, rect.w - adj_f, rect.h - adj_f, team, force2D);
 }
 
-unsafe fn CG_DrawAreaSystemChat(cx: Cx, rect: *mut rectDef_t, scale: f32, color: *mut vec_t, _shader: qhandle_t) {
-    CG_Text_Paint(
-        cx,
-        (*rect).x,
-        (*rect).y + (*rect).h,
-        scale,
-        color,
-        addr_of!(cx.systemChat) as *const c_char,
-        0.0,
-        0,
-        0,
-    );
+fn CG_DrawAreaSystemChat(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, _shader: qhandle_t) {
+    let text = cstr(&cx.systemChat).to_owned();
+    CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, &text, 0.0, 0, 0);
 }
 
-unsafe fn CG_DrawAreaTeamChat(cx: Cx, rect: *mut rectDef_t, scale: f32, color: *mut vec_t, _shader: qhandle_t) {
-    CG_Text_Paint(
-        cx,
-        (*rect).x,
-        (*rect).y + (*rect).h,
-        scale,
-        color,
-        addr_of!(cx.teamChat1) as *const c_char,
-        0.0,
-        0,
-        0,
-    );
+fn CG_DrawAreaTeamChat(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, _shader: qhandle_t) {
+    let text = cstr(&cx.teamChat1).to_owned();
+    CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, &text, 0.0, 0, 0);
 }
 
-unsafe fn CG_DrawAreaChat(cx: Cx, rect: *mut rectDef_t, scale: f32, color: *mut vec_t, _shader: qhandle_t) {
-    CG_Text_Paint(
-        cx,
-        (*rect).x,
-        (*rect).y + (*rect).h,
-        scale,
-        color,
-        addr_of!(cx.teamChat2) as *const c_char,
-        0.0,
-        0,
-        0,
-    );
+fn CG_DrawAreaChat(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, _shader: qhandle_t) {
+    let text = cstr(&cx.teamChat2).to_owned();
+    CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, &text, 0.0, 0, 0);
 }
 
-pub unsafe fn CG_GetKillerText(cx: Cx) -> *const c_char {
-    let mut s: *const c_char = c!("");
+pub fn CG_GetKillerText(cx: Cx) -> CString {
+    let mut s = CString::default();
     if cx.cg.killerName[0] != 0 {
-        s = va!(c!("Fragged by %s"), cx.cg.killerName.as_ptr());
+        s = va!(c"Fragged by %s", cstr(&cx.cg.killerName));
     }
     s
 }
 
-unsafe fn CG_DrawKiller(
-    cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    _shader: qhandle_t,
-    textStyle: c_int,
-) {
+fn CG_DrawKiller(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, _shader: qhandle_t, textStyle: c_int) {
     // fragged by ... line
     if cx.cg.killerName[0] != 0 {
-        let x: c_int = c_ftoi((*rect).x + (*rect).w / 2.0);
-        CG_Text_Paint(
-            cx,
-            x.wrapping_sub(CG_Text_Width(cx, CG_GetKillerText(cx), scale, 0) / 2) as f32,
-            (*rect).y + (*rect).h,
-            scale,
-            color,
-            CG_GetKillerText(cx),
-            0.0,
-            0,
-            textStyle,
-        );
+        let x: c_int = c_ftoi(rect.x + rect.w / 2.0);
+        let text = CG_GetKillerText(cx);
+        let width = CG_Text_Width(cx, &text, scale, 0);
+        CG_Text_Paint(cx, x.wrapping_sub(width / 2) as f32, rect.y + rect.h, scale, color, &text, 0.0, 0, textStyle);
     }
 }
 
-unsafe fn CG_DrawCapFragLimit(
-    cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    _shader: qhandle_t,
-    textStyle: c_int,
-) {
+fn CG_DrawCapFragLimit(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, _shader: qhandle_t, textStyle: c_int) {
     let limit = if cx.cgs.gametype >= GT_CTF { cx.cgs.capturelimit } else { cx.cgs.fraglimit };
-    CG_Text_Paint(cx, (*rect).x, (*rect).y, scale, color, va!(c!("%2i"), limit), 0.0, 0, textStyle);
+    CG_Text_Paint(cx, rect.x, rect.y, scale, color, &va!(c"%2i", limit), 0.0, 0, textStyle);
 }
 
-unsafe fn CG_Draw1stPlace(
-    cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    _shader: qhandle_t,
-    textStyle: c_int,
-) {
+fn CG_Draw1stPlace(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, _shader: qhandle_t, textStyle: c_int) {
     if cx.cgs.scores1 != SCORE_NOT_PRESENT {
-        CG_Text_Paint(cx, (*rect).x, (*rect).y, scale, color, va!(c!("%2i"), cx.cgs.scores1), 0.0, 0, textStyle);
+        let text = va!(c"%2i", cx.cgs.scores1);
+        CG_Text_Paint(cx, rect.x, rect.y, scale, color, &text, 0.0, 0, textStyle);
     }
 }
 
-unsafe fn CG_Draw2ndPlace(
-    cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    _shader: qhandle_t,
-    textStyle: c_int,
-) {
+fn CG_Draw2ndPlace(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, _shader: qhandle_t, textStyle: c_int) {
     if cx.cgs.scores2 != SCORE_NOT_PRESENT {
-        CG_Text_Paint(cx, (*rect).x, (*rect).y, scale, color, va!(c!("%2i"), cx.cgs.scores2), 0.0, 0, textStyle);
+        let text = va!(c"%2i", cx.cgs.scores2);
+        CG_Text_Paint(cx, rect.x, rect.y, scale, color, &text, 0.0, 0, textStyle);
     }
 }
 
-pub unsafe fn CG_GetGameStatusText(cx: Cx) -> *const c_char {
-    let mut s: *const c_char = c!("");
+pub fn CG_GetGameStatusText(cx: Cx) -> CString {
+    let mut s = CString::default();
     if cx.cgs.gametype < GT_TEAM {
         if cx.cg.snap().ps.persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
-            s = va!(
-                c!("%s place with %i"),
-                CG_PlaceString(cx, cx.cg.snap().ps.persistant[PERS_RANK as usize].wrapping_add(1)),
-                cx.cg.snap().ps.persistant[PERS_SCORE as usize],
-            );
+            let rank = cx.cg.snap().ps.persistant[PERS_RANK as usize].wrapping_add(1);
+            let place = CG_PlaceString(cx, rank);
+            s = va!(c"%s place with %i", &place, cx.cg.snap().ps.persistant[PERS_SCORE as usize]);
         }
     } else {
         if cx.cg.teamScores[0] == cx.cg.teamScores[1] {
-            s = va!(c!("Teams are tied at %i"), cx.cg.teamScores[0]);
+            s = va!(c"Teams are tied at %i", cx.cg.teamScores[0]);
         } else if cx.cg.teamScores[0] >= cx.cg.teamScores[1] {
-            s = va!(c!("Red leads Blue, %i to %i"), cx.cg.teamScores[0], cx.cg.teamScores[1]);
+            s = va!(c"Red leads Blue, %i to %i", cx.cg.teamScores[0], cx.cg.teamScores[1]);
         } else {
-            s = va!(c!("Blue leads Red, %i to %i"), cx.cg.teamScores[1], cx.cg.teamScores[0]);
+            s = va!(c"Blue leads Red, %i to %i", cx.cg.teamScores[1], cx.cg.teamScores[0]);
         }
     }
     s
 }
 
-unsafe fn CG_DrawGameStatus(
-    cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    _shader: qhandle_t,
-    textStyle: c_int,
-) {
-    CG_Text_Paint(cx, (*rect).x, (*rect).y + (*rect).h, scale, color, CG_GetGameStatusText(cx), 0.0, 0, textStyle);
+fn CG_DrawGameStatus(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, _shader: qhandle_t, textStyle: c_int) {
+    let text = CG_GetGameStatusText(cx);
+    CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, &text, 0.0, 0, textStyle);
 }
 
-pub unsafe fn CG_GameTypeString(cx: Cx) -> *const c_char {
+pub fn CG_GameTypeString(cx: Cx) -> &'static CStr {
     if cx.cgs.gametype == GT_FFA {
-        return c!("Free For All");
+        return c"Free For All";
     } else if cx.cgs.gametype == GT_TEAM {
-        return c!("Team Deathmatch");
+        return c"Team Deathmatch";
     } else if cx.cgs.gametype == GT_CTF {
-        return c!("Capture the Flag");
+        return c"Capture the Flag";
     } else if cx.cgs.gametype == GT_1FCTF {
-        return c!("One Flag CTF");
+        return c"One Flag CTF";
     } else if cx.cgs.gametype == GT_OBELISK {
-        return c!("Overload");
+        return c"Overload";
     } else if cx.cgs.gametype == GT_HARVESTER {
-        return c!("Harvester");
+        return c"Harvester";
     }
-    c!("")
+    c""
 }
 
-unsafe fn CG_DrawGameType(
+fn CG_DrawGameType(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, _shader: qhandle_t, textStyle: c_int) {
+    let text = CG_GameTypeString(cx);
+    CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, text, 0.0, 0, textStyle);
+}
+
+fn CG_Text_Paint_Limit(
     cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    _shader: qhandle_t,
-    textStyle: c_int,
-) {
-    CG_Text_Paint(cx, (*rect).x, (*rect).y + (*rect).h, scale, color, CG_GameTypeString(cx), 0.0, 0, textStyle);
-}
-
-unsafe fn CG_Text_Paint_Limit(
-    mut cx: Cx,
-    maxX: *mut f32,
+    maxX: &mut f32,
     mut x: f32,
     y: f32,
     scale: f32,
-    color: *mut vec_t,
-    text: *const c_char,
+    color: &vec4_t,
+    text: &CStr,
     adjust: f32,
     limit: c_int,
 ) {
-    let mut len: c_int;
-    let mut count: c_int;
-    let mut newColor: vec4_t;
-    let mut glyph: *mut glyphInfo_t;
-    if !text.is_null() {
-        // TTimo: FIXME
-        //    const unsigned char *s = text; // bk001206 - unsigned
-        let mut s: *const c_char = text;
-        let max: f32 = *maxX;
-        let useScale: f32;
-        let mut font: *mut fontInfo_t = addr_of_mut!(cx.cgDC.Assets.textFont);
-        if scale <= cx.cv.cg_smallFont.value {
-            font = addr_of_mut!(cx.cgDC.Assets.smallFont);
-        } else if scale > cx.cv.cg_bigFont.value {
-            font = addr_of_mut!(cx.cgDC.Assets.bigFont);
-        }
-        useScale = scale * (*font).glyphScale;
-        trap_R_SetColor(vec4_opt(color));
-        len = strlen(text) as c_int;
-        if limit > 0 && len > limit {
-            len = limit;
-        }
-        count = 0;
-        while !s.is_null() && *s != 0 && count < len {
-            // (int)*s is signed: a byte from 0x80 up indexes before the
-            // table, as in the C (see the module doc)
-            glyph = (addr_of_mut!((*font).glyphs) as *mut glyphInfo_t).wrapping_offset(*s as isize); // TTimo: FIXME: getting nasty warnings without the cast, hopefully this doesn't break the VM build
-            if Q_IsColorString(s) {
-                let t = &*addr_of!(g_color_table);
-                newColor = t[ColorIndex(*s.add(1) as c_int) as usize];
-                newColor[3] = *color.add(3);
-                trap_R_SetColor(Some(&newColor));
-                s = s.add(2);
-                continue;
-            } else {
-                let yadj: f32 = useScale * (*glyph).top as f32;
-                if CG_Text_Width(cx, s, useScale, 1) as f32 + x > max {
-                    *maxX = 0.0;
-                    break;
-                }
-                CG_Text_PaintChar(
-                    cx,
-                    x,
-                    y - yadj,
-                    (*glyph).imageWidth as f32,
-                    (*glyph).imageHeight as f32,
-                    useScale,
-                    (*glyph).s,
-                    (*glyph).t,
-                    (*glyph).s2,
-                    (*glyph).t2,
-                    (*glyph).glyph,
-                );
-                x += ((*glyph).xSkip as f32 * useScale) + adjust;
-                *maxX = x;
-                count += 1;
-                s = s.add(1);
-            }
-        }
-        trap_R_SetColor(None);
+    // TTimo: FIXME
+    //    const unsigned char *s = text; // bk001206 - unsigned
+    let s = chars(text);
+    let max: f32 = *maxX;
+    let useScale: f32 = scale * font_of(cx, scale).glyphScale;
+    trap_R_SetColor(Some(color));
+    let mut len = s.len() as c_int;
+    if limit > 0 && len > limit {
+        len = limit;
     }
+    let mut count: c_int = 0;
+    let mut i = 0;
+    while i < s.len() && count < len {
+        if Q_IsColorString(&s[i..]) {
+            let mut newColor: vec4_t = g_color_table[ColorIndex(s[i + 1] as c_int) as usize];
+            newColor[3] = color[3];
+            trap_R_SetColor(Some(&newColor));
+            i += 2;
+            continue;
+        } else {
+            // the char as unsigned (see the module doc)
+            let glyph = font_of(cx, scale).glyphs[s[i] as u8 as usize];
+            let yadj: f32 = useScale * glyph.top as f32;
+            let rest = CStr::from_bytes_until_nul(&text.to_bytes_with_nul()[i..]).unwrap_or(c"");
+            if CG_Text_Width(cx, rest, useScale, 1) as f32 + x > max {
+                *maxX = 0.0;
+                break;
+            }
+            CG_Text_PaintChar(
+                cx,
+                x,
+                y - yadj,
+                glyph.imageWidth as f32,
+                glyph.imageHeight as f32,
+                useScale,
+                glyph.s,
+                glyph.t,
+                glyph.s2,
+                glyph.t2,
+                glyph.glyph,
+            );
+            x += (glyph.xSkip as f32 * useScale) + adjust;
+            *maxX = x;
+            count += 1;
+            i += 1;
+        }
+    }
+    trap_R_SetColor(None);
 }
 
 const PIC_WIDTH: c_int = 12;
 
-pub unsafe fn CG_DrawNewTeamInfo(
+pub fn CG_DrawNewTeamInfo(
     cx: Cx,
-    rect: *mut rectDef_t,
+    rect: &rectDef_t,
     _text_x: f32,
     text_y: f32,
     scale: f32,
-    color: *mut vec_t,
+    color: &vec4_t,
     _shader: qhandle_t,
 ) {
     let mut xx: c_int;
     let mut y: f32;
     let mut len: c_int;
     let count: c_int;
-    let mut p: *const c_char;
     let mut hcolor: vec4_t = [0.0; 4];
     let mut pwidth: f32;
     let mut lwidth: f32;
     let mut maxx: f32;
     let mut leftOver: f32;
-    let mut ci: *mut clientInfo_t;
     let mut h: qhandle_t;
 
     // max player name width
     pwidth = 0.0;
     count = if cx.numSortedTeamPlayers > 8 { 8 } else { cx.numSortedTeamPlayers };
     for i in 0..count {
-        ci = clientinfo(cx, sortedTeamPlayer(cx, i));
-        if (*ci).infoValid != 0 && (*ci).team == cx.cg.snap().ps.persistant[PERS_TEAM as usize] {
-            len = CG_Text_Width(cx, (*ci).name.as_ptr(), scale, 0);
+        let Some(ci) = sortedTeamPlayer(cx, i).and_then(|n| client(cx, n)) else { continue };
+        let ci = cx.cgs.clientinfo[ci];
+        if ci.infoValid != 0 && ci.team == cx.cg.snap().ps.persistant[PERS_TEAM as usize] {
+            len = CG_Text_Width(cx, cstr(&ci.name), scale, 0);
             if len as f32 > pwidth {
                 pwidth = len as f32;
             }
@@ -1672,9 +1284,9 @@ pub unsafe fn CG_DrawNewTeamInfo(
     // max location name width
     lwidth = 0.0;
     for i in 1..MAX_LOCATIONS {
-        p = CG_ConfigString(cx, CS_LOCATIONS + i);
-        if !p.is_null() && *p != 0 {
-            len = CG_Text_Width(cx, p, scale, 0);
+        let p = CG_ConfigString(cx, CS_LOCATIONS + i);
+        if !p.as_bytes().is_empty() {
+            len = CG_Text_Width(cx, &p, scale, 0);
             if len as f32 > lwidth {
                 lwidth = len as f32;
             }
@@ -1682,43 +1294,30 @@ pub unsafe fn CG_DrawNewTeamInfo(
     }
     let _ = (pwidth, lwidth);
 
-    y = (*rect).y;
+    y = rect.y;
 
     for i in 0..count {
-        ci = clientinfo(cx, sortedTeamPlayer(cx, i));
-        if (*ci).infoValid != 0 && (*ci).team == cx.cg.snap().ps.persistant[PERS_TEAM as usize] {
-            xx = c_ftoi((*rect).x + 1.0);
+        let Some(ci) = sortedTeamPlayer(cx, i).and_then(|n| client(cx, n)) else { continue };
+        let ci = cx.cgs.clientinfo[ci];
+        if ci.infoValid != 0 && ci.team == cx.cg.snap().ps.persistant[PERS_TEAM as usize] {
+            xx = c_ftoi(rect.x + 1.0);
             for j in 0..=PW_NUM_POWERUPS {
-                if (*ci).powerups & (1 << j) != 0 {
-                    let item = BG_FindItemForPowerup(j);
-
-                    if !item.is_null() {
-                        CG_DrawPic(
-                            cx,
-                            xx as f32,
-                            y,
-                            PIC_WIDTH as f32,
-                            PIC_WIDTH as f32,
-                            trap_R_RegisterShader(cstr((*item).icon)),
-                        );
+                if ci.powerups & (1 << j) != 0 {
+                    if let Some(item) = BG_FindItemForPowerup(j) {
+                        let icon = trap_R_RegisterShader(bg_itemlist[item].icon.unwrap_or(c""));
+                        CG_DrawPic(cx, xx as f32, y, PIC_WIDTH as f32, PIC_WIDTH as f32, icon);
                         xx = xx.wrapping_add(PIC_WIDTH);
                     }
                 }
             }
 
             // FIXME: max of 3 powerups shown properly
-            xx = c_ftoi((*rect).x + (PIC_WIDTH * 3) as f32 + 2.0);
+            xx = c_ftoi(rect.x + (PIC_WIDTH * 3) as f32 + 2.0);
 
-            CG_GetColorForHealth((*ci).health, (*ci).armor, hcolor.as_mut_ptr());
+            CG_GetColorForHealth(ci.health, ci.armor, &mut hcolor);
             trap_R_SetColor(Some(&hcolor));
-            CG_DrawPic(
-                cx,
-                xx as f32,
-                y + 1.0,
-                (PIC_WIDTH - 2) as f32,
-                (PIC_WIDTH - 2) as f32,
-                cx.cgs.media.heartShader,
-            );
+            let heart = cx.cgs.media.heartShader;
+            CG_DrawPic(cx, xx as f32, y + 1.0, (PIC_WIDTH - 2) as f32, (PIC_WIDTH - 2) as f32, heart);
 
             //Com_sprintf (st, sizeof(st), "%3i %3i", ci->health,	ci->armor);
             //CG_Text_Paint(xx, y + text_y, scale, hcolor, st, 0, 0);
@@ -1738,7 +1337,7 @@ pub unsafe fn CG_DrawNewTeamInfo(
                     h = CG_StatusHandle(cx, cx.cgs.currentOrder);
                 }
             } else {
-                h = CG_StatusHandle(cx, (*ci).teamTask);
+                h = CG_StatusHandle(cx, ci.teamTask);
             }
 
             if h != 0 {
@@ -1747,67 +1346,60 @@ pub unsafe fn CG_DrawNewTeamInfo(
 
             xx = xx.wrapping_add(PIC_WIDTH + 1);
 
-            leftOver = (*rect).w - xx as f32;
+            leftOver = rect.w - xx as f32;
             maxx = xx as f32 + leftOver / 3.0;
 
-            CG_Text_Paint_Limit(cx, &mut maxx, xx as f32, y + text_y, scale, color, (*ci).name.as_ptr(), 0.0, 0);
+            CG_Text_Paint_Limit(cx, &mut maxx, xx as f32, y + text_y, scale, color, cstr(&ci.name), 0.0, 0);
 
-            p = CG_ConfigString(cx, CS_LOCATIONS.wrapping_add((*ci).location));
-            if p.is_null() || *p == 0 {
-                p = c!("unknown");
+            let mut p = CG_ConfigString(cx, CS_LOCATIONS.wrapping_add(ci.location));
+            if p.as_bytes().is_empty() {
+                p = CString::from(c"unknown");
             }
 
             xx = c_ftoi(xx as f32 + (leftOver / 3.0 + 2.0));
-            maxx = (*rect).w - 4.0;
+            maxx = rect.w - 4.0;
 
-            CG_Text_Paint_Limit(cx, &mut maxx, xx as f32, y + text_y, scale, color, p, 0.0, 0);
+            CG_Text_Paint_Limit(cx, &mut maxx, xx as f32, y + text_y, scale, color, &p, 0.0, 0);
             y += text_y + 2.0;
-            if y + text_y + 2.0 > (*rect).y + (*rect).h {
+            if y + text_y + 2.0 > rect.y + rect.h {
                 break;
             }
         }
     }
 }
 
-pub unsafe fn CG_DrawTeamSpectators(
-    mut cx: Cx,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    _shader: qhandle_t,
-) {
+pub fn CG_DrawTeamSpectators(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, _shader: qhandle_t) {
     if cx.cg.spectatorLen != 0 {
         let mut maxX: f32;
 
         if cx.cg.spectatorWidth == -1.0 {
             cx.cg.spectatorWidth = 0.0;
-            cx.cg.spectatorPaintX = c_ftoi((*rect).x + 1.0);
+            cx.cg.spectatorPaintX = c_ftoi(rect.x + 1.0);
             cx.cg.spectatorPaintX2 = -1;
         }
 
         if cx.cg.spectatorOffset > cx.cg.spectatorLen {
             cx.cg.spectatorOffset = 0;
-            cx.cg.spectatorPaintX = c_ftoi((*rect).x + 1.0);
+            cx.cg.spectatorPaintX = c_ftoi(rect.x + 1.0);
             cx.cg.spectatorPaintX2 = -1;
         }
 
-        let list = addr_of_mut!(cx.cg.spectatorList) as *mut c_char;
+        // (the list does not change in here)
+        let list = cx.cg.spectatorList;
 
         if cx.cg.time > cx.cg.spectatorTime {
             cx.cg.spectatorTime = cx.cg.time.wrapping_add(10);
-            if cx.cg.spectatorPaintX as f32 <= (*rect).x + 2.0 {
+            if cx.cg.spectatorPaintX as f32 <= rect.x + 2.0 {
                 if cx.cg.spectatorOffset < cx.cg.spectatorLen {
-                    cx.cg.spectatorPaintX = cx.cg.spectatorPaintX.wrapping_add(
-                        CG_Text_Width(cx, list.wrapping_offset(cx.cg.spectatorOffset as isize), scale, 1)
-                            .wrapping_sub(1),
-                    );
+                    let width = CG_Text_Width(cx, suffix(&list, cx.cg.spectatorOffset), scale, 1);
+                    cx.cg.spectatorPaintX = cx.cg.spectatorPaintX.wrapping_add(width.wrapping_sub(1));
                     cx.cg.spectatorOffset = cx.cg.spectatorOffset.wrapping_add(1);
                 } else {
                     cx.cg.spectatorOffset = 0;
                     if cx.cg.spectatorPaintX2 >= 0 {
                         cx.cg.spectatorPaintX = cx.cg.spectatorPaintX2;
                     } else {
-                        cx.cg.spectatorPaintX = c_ftoi((*rect).x + (*rect).w - 2.0);
+                        cx.cg.spectatorPaintX = c_ftoi(rect.x + rect.w - 2.0);
                     }
                     cx.cg.spectatorPaintX2 = -1;
                 }
@@ -1819,36 +1411,39 @@ pub unsafe fn CG_DrawTeamSpectators(
             }
         }
 
-        maxX = (*rect).x + (*rect).w - 2.0;
+        maxX = rect.x + rect.w - 2.0;
+        let paintX = cx.cg.spectatorPaintX as f32;
+        let offset = cx.cg.spectatorOffset;
         CG_Text_Paint_Limit(
             cx,
             &mut maxX,
-            cx.cg.spectatorPaintX as f32,
-            (*rect).y + (*rect).h - 3.0,
+            paintX,
+            rect.y + rect.h - 3.0,
             scale,
             color,
-            list.wrapping_offset(cx.cg.spectatorOffset as isize),
+            suffix(&list, offset),
             0.0,
             0,
         );
         if cx.cg.spectatorPaintX2 >= 0 {
-            let mut maxX2: f32 = (*rect).x + (*rect).w - 2.0;
+            let mut maxX2: f32 = rect.x + rect.w - 2.0;
+            let paintX2 = cx.cg.spectatorPaintX2 as f32;
             CG_Text_Paint_Limit(
                 cx,
                 &mut maxX2,
-                cx.cg.spectatorPaintX2 as f32,
-                (*rect).y + (*rect).h - 3.0,
+                paintX2,
+                rect.y + rect.h - 3.0,
                 scale,
                 color,
-                list,
+                suffix(&list, 0),
                 0.0,
-                cx.cg.spectatorOffset,
+                offset,
             );
         }
         if cx.cg.spectatorOffset != 0 && maxX > 0.0 {
             // if we have an offset ( we are skipping the first part of the string ) and we fit the string
             if cx.cg.spectatorPaintX2 == -1 {
-                cx.cg.spectatorPaintX2 = c_ftoi((*rect).x + (*rect).w - 2.0);
+                cx.cg.spectatorPaintX2 = c_ftoi(rect.x + rect.w - 2.0);
             }
         } else {
             cx.cg.spectatorPaintX2 = -1;
@@ -1856,91 +1451,77 @@ pub unsafe fn CG_DrawTeamSpectators(
     }
 }
 
-pub unsafe fn CG_DrawMedal(
-    mut cx: Cx,
-    ownerDraw: c_int,
-    rect: *mut rectDef_t,
-    scale: f32,
-    color: *mut vec_t,
-    shader: qhandle_t,
-) {
-    let score: *mut score_t =
-        (addr_of_mut!(cx.cg.scores) as *mut score_t).wrapping_offset(cx.cg.selectedScore as isize);
+pub fn CG_DrawMedal(cx: Cx, ownerDraw: c_int, rect: &rectDef_t, scale: f32, color: &mut vec4_t, shader: qhandle_t) {
+    // (an out of range selectedScore draws a medal of 0, see the module doc)
+    let score: Option<score_t> =
+        usize::try_from(cx.cg.selectedScore).ok().and_then(|n| cx.cg.scores.get(n)).copied();
     let mut value: f32 = 0.0;
-    let mut text: *mut c_char = null_mut();
-    *color.add(3) = 0.25;
+    let mut text: Option<CString> = None;
+    color[3] = 0.25;
 
-    match ownerDraw {
-        CG_ACCURACY => {
-            value = (*score).accuracy as f32;
+    if let Some(score) = score {
+        match ownerDraw {
+            CG_ACCURACY => {
+                value = score.accuracy as f32;
+            }
+            CG_ASSISTS => {
+                value = score.assistCount as f32;
+            }
+            CG_DEFEND => {
+                value = score.defendCount as f32;
+            }
+            CG_EXCELLENT => {
+                value = score.excellentCount as f32;
+            }
+            CG_IMPRESSIVE => {
+                value = score.impressiveCount as f32;
+            }
+            CG_PERFECT => {
+                // an int, as the port had it (q3types' qboolean is unsigned)
+                value = score.perfect as c_int as f32;
+            }
+            CG_GAUNTLET => {
+                value = score.guantletCount as f32;
+            }
+            CG_CAPTURES => {
+                value = score.captures as f32;
+            }
+            _ => {}
         }
-        CG_ASSISTS => {
-            value = (*score).assistCount as f32;
-        }
-        CG_DEFEND => {
-            value = (*score).defendCount as f32;
-        }
-        CG_EXCELLENT => {
-            value = (*score).excellentCount as f32;
-        }
-        CG_IMPRESSIVE => {
-            value = (*score).impressiveCount as f32;
-        }
-        CG_PERFECT => {
-            // an int, as the port had it (q3types' qboolean is unsigned)
-            value = (*score).perfect as c_int as f32;
-        }
-        CG_GAUNTLET => {
-            value = (*score).guantletCount as f32;
-        }
-        CG_CAPTURES => {
-            value = (*score).captures as f32;
-        }
-        _ => {}
     }
 
     if value > 0.0 {
         if ownerDraw != CG_PERFECT {
             if ownerDraw == CG_ACCURACY {
-                text = va!(c!("%i%%"), c_ftoi(value));
+                text = Some(va!(c"%i%%", c_ftoi(value)));
                 if value > 50.0 {
-                    *color.add(3) = 1.0;
+                    color[3] = 1.0;
                 }
             } else {
-                text = va!(c!("%i"), c_ftoi(value));
-                *color.add(3) = 1.0;
+                text = Some(va!(c"%i", c_ftoi(value)));
+                color[3] = 1.0;
             }
         } else {
             if value != 0.0 {
-                *color.add(3) = 1.0;
+                color[3] = 1.0;
             }
-            text = c!("Wow") as *mut c_char;
+            text = Some(CString::from(c"Wow"));
         }
     }
 
-    trap_R_SetColor(vec4_opt(color));
-    CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
+    trap_R_SetColor(Some(color));
+    CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, shader);
 
-    if !text.is_null() {
-        *color.add(3) = 1.0;
-        value = CG_Text_Width(cx, text, scale, 0) as f32;
-        CG_Text_Paint(
-            cx,
-            (*rect).x + ((*rect).w - value) / 2.0,
-            (*rect).y + (*rect).h + 10.0,
-            scale,
-            color,
-            text,
-            0.0,
-            0,
-            0,
-        );
+    if let Some(text) = text {
+        color[3] = 1.0;
+        value = CG_Text_Width(cx, &text, scale, 0) as f32;
+        CG_Text_Paint(cx, rect.x + (rect.w - value) / 2.0, rect.y + rect.h + 10.0, scale, color, &text, 0.0, 0, 0);
     }
     trap_R_SetColor(None);
 }
 
 //
-pub unsafe fn CG_OwnerDraw(
+pub fn CG_OwnerDraw(
     cx: Cx,
     x: f32,
     y: f32,
@@ -1953,7 +1534,7 @@ pub unsafe fn CG_OwnerDraw(
     align: c_int,
     special: f32,
     scale: f32,
-    color: *mut vec_t,
+    color: &mut vec4_t,
     shader: qhandle_t,
     textStyle: c_int,
 ) {
@@ -1965,8 +1546,7 @@ pub unsafe fn CG_OwnerDraw(
     //	return;
     //}
 
-    let mut rect = rectDef_t { x, y, w, h };
-    let rect: *mut rectDef_t = &mut rect;
+    let rect = &rectDef_t { x, y, w, h };
 
     match ownerDraw {
         CG_PLAYER_ARMOR_ICON => CG_DrawPlayerArmorIcon(cx, rect, (ownerDrawFlags & CG_SHOW_2DONLY) as qboolean),
@@ -2034,7 +1614,8 @@ pub unsafe fn CG_OwnerDraw(
     }
 }
 
-/// CG_OwnerDraw as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+/// CG_OwnerDraw as ui_shared's display context or pmove calls it: the state from [`enter_reentrant`]
+#[allow(unsafe_code)]
 pub unsafe fn CG_OwnerDraw_cb(
     x: f32,
     y: f32,
@@ -2051,26 +1632,30 @@ pub unsafe fn CG_OwnerDraw_cb(
     shader: qhandle_t,
     textStyle: c_int,
 ) {
-    CG_OwnerDraw(
-        Cx::entry(),
-        x,
-        y,
-        w,
-        h,
-        text_x,
-        text_y,
-        ownerDraw,
-        ownerDrawFlags,
-        align,
-        special,
-        scale,
-        color,
-        shader,
-        textStyle,
-    )
+    // SAFETY: a display-context callback (see enter_reentrant); `color` points at the item's vec4_t
+    unsafe {
+        CG_OwnerDraw(
+            enter_reentrant(),
+            x,
+            y,
+            w,
+            h,
+            text_x,
+            text_y,
+            ownerDraw,
+            ownerDrawFlags,
+            align,
+            special,
+            scale,
+            &mut *(color as *mut vec4_t),
+            shader,
+            textStyle,
+        )
+    }
 }
 
-pub unsafe fn CG_MouseEvent(mut cx: Cx, x: c_int, y: c_int) {
+#[allow(unsafe_code)]
+pub fn CG_MouseEvent(cx: Cx, x: c_int, y: c_int) {
     if (cx.cg.predictedPlayerState.pm_type == PM_NORMAL || cx.cg.predictedPlayerState.pm_type == PM_SPECTATOR)
         && cx.cg.showScores == qfalse
     {
@@ -2092,7 +1677,8 @@ pub unsafe fn CG_MouseEvent(mut cx: Cx, x: c_int, y: c_int) {
         cx.cgs.cursorY = 480;
     }
 
-    let n = Display_CursorType(cx.cgs.cursorX, cx.cgs.cursorY);
+    // SAFETY: ui_shared's state is the C's globals, and only the module's entry points touch it
+    let n = unsafe { Display_CursorType(cx.cgs.cursorX, cx.cgs.cursorY) };
     cx.cgs.activeCursor = 0;
     if n == CURSOR_ARROW {
         cx.cgs.activeCursor = cx.cgs.media.selectCursor;
@@ -2100,10 +1686,15 @@ pub unsafe fn CG_MouseEvent(mut cx: Cx, x: c_int, y: c_int) {
         cx.cgs.activeCursor = cx.cgs.media.sizeCursor;
     }
 
-    if cx.cgs.capturedItem.is_some() {
-        Display_MouseMove(cx.cgs.capturedItem, x, y);
-    } else {
-        Display_MouseMove(Idx::NONE, cx.cgs.cursorX, cx.cgs.cursorY);
+    let captured = cx.cgs.capturedItem;
+    let (cursorX, cursorY) = (cx.cgs.cursorX, cx.cgs.cursorY);
+    // SAFETY: as above
+    unsafe {
+        if captured.is_some() {
+            Display_MouseMove(captured, x, y);
+        } else {
+            Display_MouseMove(Idx::NONE, cursorX, cursorY);
+        }
     }
 }
 
@@ -2113,9 +1704,13 @@ CG_HideTeamMenus
 ==================
 
 */
-pub unsafe fn CG_HideTeamMenu() {
-    Menus_CloseByName(c!("teamMenu"));
-    Menus_CloseByName(c!("getMenu"));
+#[allow(unsafe_code)]
+pub fn CG_HideTeamMenu() {
+    // SAFETY: ui_shared's state is the C's globals, and only the module's entry points touch it
+    unsafe {
+        Menus_CloseByName(c"teamMenu".as_ptr());
+        Menus_CloseByName(c"getMenu".as_ptr());
+    }
 }
 
 /*
@@ -2127,7 +1722,7 @@ CG_EventHandling
       2 - hud editor
 
 */
-pub unsafe fn CG_EventHandling(mut cx: Cx, type_: c_int) {
+pub fn CG_EventHandling(cx: Cx, type_: c_int) {
     cx.cgs.eventHandling = type_ as qboolean;
     if type_ == CGAME_EVENT_NONE as c_int {
         CG_HideTeamMenu();
@@ -2137,7 +1732,8 @@ pub unsafe fn CG_EventHandling(mut cx: Cx, type_: c_int) {
     }
 }
 
-pub unsafe fn CG_KeyEvent(mut cx: Cx, key: c_int, down: qboolean) {
+#[allow(unsafe_code)]
+pub fn CG_KeyEvent(cx: Cx, key: c_int, down: qboolean) {
     if down == 0 {
         return;
     }
@@ -2156,45 +1752,52 @@ pub unsafe fn CG_KeyEvent(mut cx: Cx, key: c_int, down: qboolean) {
     //  trap_Key_SetCatcher(0);
     //}
 
-    Display_HandleKey(key, down, cx.cgs.cursorX, cx.cgs.cursorY);
+    let (cursorX, cursorY) = (cx.cgs.cursorX, cx.cgs.cursorY);
+    // SAFETY: ui_shared's state is the C's globals, and only the module's entry points touch it
+    unsafe { Display_HandleKey(key, down, cursorX, cursorY) };
 
     if cx.cgs.capturedItem.is_some() {
         cx.cgs.capturedItem = Idx::NONE;
     } else {
         if key == K_MOUSE2 as c_int && down != 0 {
-            cx.cgs.capturedItem = Display_CaptureItem(cx.cgs.cursorX, cx.cgs.cursorY);
+            // SAFETY: as above
+            cx.cgs.capturedItem = unsafe { Display_CaptureItem(cursorX, cursorY) };
         }
     }
 }
 
-pub unsafe fn CG_ShowResponseHead(mut cx: Cx) {
-    Menus_OpenByName(c!("voiceMenu"));
+#[allow(unsafe_code)]
+pub fn CG_ShowResponseHead(cx: Cx) {
+    // SAFETY: ui_shared's state is the C's globals, and only the module's entry points touch it
+    unsafe { Menus_OpenByName(c"voiceMenu".as_ptr()) };
     trap_Cvar_Set(c"cl_conXOffset", c"72");
     cx.cg.voiceTime = cx.cg.time;
 }
 
-pub unsafe fn CG_RunMenuScript(_args: *mut *mut c_char) {}
+pub fn CG_RunMenuScript(_args: *mut *mut c_char) {}
 
-pub unsafe fn CG_GetTeamColor(cx: Cx, color: *mut vec4_t) {
+pub fn CG_GetTeamColor(cx: Cx, color: &mut vec4_t) {
     if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_RED {
-        (*color)[0] = 1.0;
-        (*color)[3] = 0.25;
-        (*color)[2] = 0.0;
-        (*color)[1] = (*color)[2];
+        color[0] = 1.0;
+        color[3] = 0.25;
+        color[2] = 0.0;
+        color[1] = color[2];
     } else if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_BLUE {
-        (*color)[1] = 0.0;
-        (*color)[0] = (*color)[1];
-        (*color)[2] = 1.0;
-        (*color)[3] = 0.25;
+        color[1] = 0.0;
+        color[0] = color[1];
+        color[2] = 1.0;
+        color[3] = 0.25;
     } else {
-        (*color)[2] = 0.0;
-        (*color)[0] = (*color)[2];
-        (*color)[1] = 0.17;
-        (*color)[3] = 0.25;
+        color[2] = 0.0;
+        color[0] = color[2];
+        color[1] = 0.17;
+        color[3] = 0.25;
     }
 }
 
-/// CG_GetTeamColor as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
+/// CG_GetTeamColor as ui_shared's display context or pmove calls it: the state from [`enter_reentrant`]
+#[allow(unsafe_code)]
 pub unsafe fn CG_GetTeamColor_cb(color: *mut vec4_t) {
-    CG_GetTeamColor(Cx::entry(), color)
+    // SAFETY: a display-context callback (see enter_reentrant); `color` points at a vec4_t
+    unsafe { CG_GetTeamColor(enter_reentrant(), &mut *color) }
 }

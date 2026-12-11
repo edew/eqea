@@ -46,51 +46,45 @@ pub use std::ffi::{
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
 pub use q3shared::index::{Idx, ListPool};
-pub use q3shared::libc::*;
 pub use q3shared::modules::{CgameExports, ModuleEntry};
 pub use q3shared::q_math::*;
-pub use q3shared::q_shared::*;
-pub use q3shared::{c, c_dtoi, c_ftoi, Fmt};
+pub use q3shared::q_str::*;
+pub use q3shared::{c_dtoi, c_ftoi};
 
 // The module's C variadics (cg_main.c's CG_Printf, CG_Error, Com_Printf and
-// Com_Error) as call-site macros: the format is formatted with libc's
-// snprintf into the C's buffer by the function each names. These
-// com_printf! and com_error! are the module's own (q_shared.c and bg_*.c
-// call them), and shadow q3shared's (the engine's) in this crate.
+// Com_Error) as call-site macros: the first argument is a C string literal
+// (`c"..."`), formatted as the QVM formats (q3shared's qvm_format!), and
+// passed to the function each names. These com_printf! and com_error! are the
+// module's own (q_shared.c and bg_*.c call them).
 macro_rules! cg_printf {
     ($($t:tt)*) => {
-        $crate::cgame::cg_main::CG_Printf_fmt(q3shared::qvm_cfmt!($($t)*))
+        $crate::cgame::cg_main::CG_Printf(&q3shared::qvm_format!($($t)*))
     };
 }
 macro_rules! cg_error {
     ($($t:tt)*) => {
-        $crate::cgame::cg_main::CG_Error_fmt(q3shared::qvm_cfmt!($($t)*))
+        $crate::cgame::cg_main::CG_Error(&q3shared::qvm_format!($($t)*))
     };
 }
 macro_rules! com_printf {
     ($($t:tt)*) => {
-        $crate::cgame::cg_main::Com_Printf_fmt(q3shared::qvm_cfmt!($($t)*))
+        $crate::cgame::cg_main::Com_Printf(&q3shared::qvm_format!($($t)*))
     };
 }
 macro_rules! com_error {
     ($level:expr, $($t:tt)*) => {
-        $crate::cgame::cg_main::Com_Error_fmt($level, q3shared::qvm_cfmt!($($t)*))
+        $crate::cgame::cg_main::Com_Error($level, &q3shared::qvm_format!($($t)*))
     };
 }
-// q_shared.c's statics (com_token, va's and Info_ValueForKey's buffers),
-// the module's own as in id's .so: COM_Parse, Info_ValueForKey, va_fmt ...
-// on them shadow q3shared's (the engine's), and so does this va!.
-// q_shared.c's Com_sprintf, formatting as the QVM's bg_lib.c does
-// (q3shared's qvm_cfmt!): shadows q3shared's com_sprintf! in this crate
+// Com_sprintf, formatting as the QVM's bg_lib.c does
 macro_rules! com_sprintf {
-    ($dest:expr, $size:expr, $($t:tt)*) => {
-        q3shared::q_shared::com_sprintf_fmt($dest, $size, q3shared::qvm_cfmt!($($t)*))
+    ($dest:expr, $($t:tt)*) => {
+        q3shared::com_sprintf!($dest, $($t)*)
     };
 }
-q3shared::module_statics!();
 macro_rules! va {
     ($($t:tt)*) => {
-        $crate::cgame::va_fmt(q3shared::qvm_cfmt!($($t)*))
+        q3shared::qvm_format!($($t)*)
     };
 }
 
@@ -114,7 +108,7 @@ pub mod ui_shared_h;
 
 // ui_shared.c (missionpack): rust/q3uishared, shared with q3ui-mp
 #[cfg(missionpack)]
-#[path = "../../../q3uishared/ui_shared.rs"]
+#[path = "ui_shared_mp.rs"]
 pub mod ui_shared;
 #[cfg(missionpack)]
 pub use ui_shared::*;
@@ -133,7 +127,6 @@ pub use ui_shared_h::*;
 // Names both q3shared and q_shared.h define: the header's, except the
 // vector indexes, which are q3shared's usize.
 pub use q3shared::q_math::{PITCH, ROLL, YAW};
-pub use q3shared::q_shared::Q_COLOR_ESCAPE;
 pub use q_shared_h::{
     BIG_INFO_KEY, BIG_INFO_STRING, BIG_INFO_VALUE, ERR_DROP, ERR_FATAL, MAX_INFO_KEY, MAX_INFO_STRING, MAX_INFO_VALUE,
     MAX_QPATH, MAX_TOKEN_CHARS, NUMVERTEXNORMALS,

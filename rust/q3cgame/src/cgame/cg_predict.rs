@@ -14,14 +14,10 @@
 
 use super::*;
 
-unsafe fn entity(mut cx: Cx, num: c_int) -> *mut centity_t {
-    (addr_of_mut!(cx.cg_entities) as *mut centity_t).offset(num as isize)
-}
-
 /// CG_BuildSolidList: when a new cg.snap has been set, this function
 /// builds a sublist of the entities that are actually solid, to make for
 /// more efficient collision detection
-pub unsafe fn CG_BuildSolidList(mut cx: Cx) {
+pub fn CG_BuildSolidList(cx: Cx) {
     cx.cg_numSolidEntities = 0;
     cx.cg_numTriggerEntities = 0;
 
@@ -35,12 +31,11 @@ pub unsafe fn CG_BuildSolidList(mut cx: Cx) {
     let mut i: c_int = 0;
     while i < cx.cg.activeSnapshots[snap].numEntities {
         let number = cx.cg.activeSnapshots[snap].entities[i as usize].number;
-        let cent = entity(cx, number);
-        let ent = addr_of_mut!((*cent).currentState);
+        let cent = &cx.cg_entities[number as usize];
 
-        if (*ent).eType == ET_ITEM as c_int
-            || (*ent).eType == ET_PUSH_TRIGGER as c_int
-            || (*ent).eType == ET_TELEPORT_TRIGGER as c_int
+        if cent.currentState.eType == ET_ITEM as c_int
+            || cent.currentState.eType == ET_PUSH_TRIGGER as c_int
+            || cent.currentState.eType == ET_TELEPORT_TRIGGER as c_int
         {
             let slot = cx.cg_numTriggerEntities as usize;
             cx.cg_triggerEntities[slot] = number;
@@ -49,7 +44,7 @@ pub unsafe fn CG_BuildSolidList(mut cx: Cx) {
             continue;
         }
 
-        if (*cent).nextState.solid != 0 {
+        if cent.nextState.solid != 0 {
             let slot = cx.cg_numSolidEntities as usize;
             cx.cg_solidEntities[slot] = number;
             cx.cg_numSolidEntities += 1;
@@ -60,17 +55,17 @@ pub unsafe fn CG_BuildSolidList(mut cx: Cx) {
     }
 }
 
-unsafe fn CG_ClipMoveToEntities(
-    cx: Cx,
-    start: *const vec_t,
-    mins: *const vec_t,
-    maxs: *const vec_t,
-    end: *const vec_t,
+fn CG_ClipMoveToEntities(
+    cx: &CgState,
+    start: &vec3_t,
+    mins: Option<&vec3_t>,
+    maxs: Option<&vec3_t>,
+    end: &vec3_t,
     skipNumber: c_int,
     mask: c_int,
-    tr: *mut trace_t,
+    tr: &mut trace_t,
 ) {
-    let mut trace: trace_t = std::mem::zeroed();
+    let mut trace: trace_t = q3zero::zeroed();
     let mut bmins: vec3_t = [0.0; 3];
     let mut bmaxs: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
@@ -78,25 +73,25 @@ unsafe fn CG_ClipMoveToEntities(
 
     let mut i: c_int = 0;
     while i < cx.cg_numSolidEntities {
-        let cent = entity(cx, cx.cg_solidEntities[i as usize]);
-        let ent = addr_of_mut!((*cent).currentState);
+        let cent = &cx.cg_entities[cx.cg_solidEntities[i as usize] as usize];
+        let ent = &cent.currentState;
         i += 1;
 
-        if (*ent).number == skipNumber {
+        if ent.number == skipNumber {
             continue;
         }
 
         let cmodel;
-        if (*ent).solid == SOLID_BMODEL as c_int {
+        if ent.solid == SOLID_BMODEL as c_int {
             // special value for bmodel
-            cmodel = trap_CM_InlineModel((*ent).modelindex);
-            VectorCopy((*cent).lerpAngles.as_ptr(), angles.as_mut_ptr());
-            BG_EvaluateTrajectory(&(*cent).currentState.pos, cx.cg.physicsTime, origin.as_mut_ptr());
+            cmodel = trap_CM_InlineModel(ent.modelindex);
+            VectorCopy(&cent.lerpAngles, &mut angles);
+            BG_EvaluateTrajectory(&cent.currentState.pos, cx.cg.physicsTime, &mut origin);
         } else {
             // encoded bbox
-            let x = (*ent).solid & 255;
-            let zd = ((*ent).solid >> 8) & 255;
-            let zu = (((*ent).solid >> 16) & 255) - 32;
+            let x = ent.solid & 255;
+            let zd = (ent.solid >> 8) & 255;
+            let zu = ((ent.solid >> 16) & 255) - 32;
 
             bmins[1] = -x as f32;
             bmins[0] = bmins[1];
@@ -106,119 +101,109 @@ unsafe fn CG_ClipMoveToEntities(
             bmaxs[2] = zu as f32;
 
             cmodel = trap_CM_TempBoxModel(&bmins, &bmaxs);
-            VectorCopy(addr_of!(vec3_origin) as *const vec_t, angles.as_mut_ptr());
-            VectorCopy((*cent).lerpOrigin.as_ptr(), origin.as_mut_ptr());
+            VectorCopy(&vec3_origin, &mut angles);
+            VectorCopy(&cent.lerpOrigin, &mut origin);
         }
 
-        trap_CM_TransformedBoxTrace(
-            &mut trace,
-            vec3(start),
-            vec3(end),
-            vec3_opt(mins),
-            vec3_opt(maxs),
-            cmodel,
-            mask,
-            &origin,
-            &angles,
-        );
+        trap_CM_TransformedBoxTrace(&mut trace, start, end, mins, maxs, cmodel, mask, &origin, &angles);
 
-        if trace.allsolid != 0 || trace.fraction < (*tr).fraction {
-            trace.entityNum = (*ent).number;
+        if trace.allsolid != 0 || trace.fraction < tr.fraction {
+            trace.entityNum = ent.number;
             *tr = trace;
         } else if trace.startsolid != 0 {
-            (*tr).startsolid = qtrue;
+            tr.startsolid = qtrue;
         }
-        if (*tr).allsolid != 0 {
+        if tr.allsolid != 0 {
             return;
         }
     }
 }
 
 /// CG_Trace
-pub unsafe fn CG_Trace(
-    cx: Cx,
-    result: *mut trace_t,
-    start: *const vec_t,
-    mins: *const vec_t,
-    maxs: *const vec_t,
-    end: *const vec_t,
+pub fn CG_Trace(
+    cx: &CgState,
+    start: &vec3_t,
+    mins: Option<&vec3_t>,
+    maxs: Option<&vec3_t>,
+    end: &vec3_t,
     skipNumber: c_int,
     mask: c_int,
-) {
-    let mut t: trace_t = std::mem::zeroed();
+) -> trace_t {
+    let mut t: trace_t = q3zero::zeroed();
 
-    trap_CM_BoxTrace(&mut t, vec3(start), vec3(end), vec3_opt(mins), vec3_opt(maxs), 0, mask);
+    trap_CM_BoxTrace(&mut t, start, end, mins, maxs, 0, mask);
     t.entityNum = if t.fraction != 1.0 { ENTITYNUM_WORLD as c_int } else { ENTITYNUM_NONE as c_int };
     // check all other solid models
     CG_ClipMoveToEntities(cx, start, mins, maxs, end, skipNumber, mask, &mut t);
 
-    *result = t;
-}
-
-/// CG_Trace as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-pub unsafe fn CG_Trace_cb(
-    result: *mut trace_t,
-    start: *const vec_t,
-    mins: *const vec_t,
-    maxs: *const vec_t,
-    end: *const vec_t,
-    skipNumber: c_int,
-    mask: c_int,
-) {
-    CG_Trace(Cx::entry(), result, start, mins, maxs, end, skipNumber, mask)
+    t
 }
 
 /// CG_PointContents
-pub unsafe fn CG_PointContents(cx: Cx, point: *const vec_t, passEntityNum: c_int) -> c_int {
-    let mut contents = trap_CM_PointContents(vec3(point), 0);
+pub fn CG_PointContents(cx: &CgState, point: &vec3_t, passEntityNum: c_int) -> c_int {
+    let mut contents = trap_CM_PointContents(point, 0);
 
     let mut i: c_int = 0;
     while i < cx.cg_numSolidEntities {
-        let cent = entity(cx, cx.cg_solidEntities[i as usize]);
-        let ent = addr_of_mut!((*cent).currentState);
+        let ent = &cx.cg_entities[cx.cg_solidEntities[i as usize] as usize].currentState;
         i += 1;
 
-        if (*ent).number == passEntityNum {
+        if ent.number == passEntityNum {
             continue;
         }
 
-        if (*ent).solid != SOLID_BMODEL as c_int {
+        if ent.solid != SOLID_BMODEL as c_int {
             // special value for bmodel
             continue;
         }
 
-        let cmodel = trap_CM_InlineModel((*ent).modelindex);
+        let cmodel = trap_CM_InlineModel(ent.modelindex);
         if cmodel == 0 {
             continue;
         }
 
-        contents |= trap_CM_TransformedPointContents(vec3(point), cmodel, &(*ent).origin, &(*ent).angles);
+        contents |= trap_CM_TransformedPointContents(point, cmodel, &ent.origin, &ent.angles);
     }
 
     contents
 }
 
-/// CG_PointContents as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-pub unsafe fn CG_PointContents_cb(point: *const vec_t, passEntityNum: c_int) -> c_int {
-    CG_PointContents(Cx::entry(), point, passEntityNum)
+/// What pmove tests the world with: the module's traces
+struct PredictEnv<'a>(&'a CgState);
+
+impl PmoveEnv for PredictEnv<'_> {
+    fn trace(
+        &mut self,
+        start: &vec3_t,
+        mins: Option<&vec3_t>,
+        maxs: Option<&vec3_t>,
+        end: &vec3_t,
+        passEntityNum: c_int,
+        contentMask: c_int,
+    ) -> trace_t {
+        CG_Trace(self.0, start, mins, maxs, end, passEntityNum, contentMask)
+    }
+    fn point_contents(&mut self, point: &vec3_t, passEntityNum: c_int) -> c_int {
+        CG_PointContents(self.0, point, passEntityNum)
+    }
 }
 
 /// CG_InterpolatePlayerState: generates cg.predictedPlayerState by
 /// interpolating between cg.snap->player_state and
 /// cg.nextFrame->player_state
-unsafe fn CG_InterpolatePlayerState(mut cx: Cx, grabAngles: qboolean) {
-    let out = addr_of_mut!(cx.cg.predictedPlayerState);
-    *out = cx.cg.snap().ps;
+fn CG_InterpolatePlayerState(cx: Cx, grabAngles: qboolean) {
+    let mut out: playerState_t = cx.cg.snap().ps;
 
     // if we are still allowing local input, short circuit the view angles
     if grabAngles != 0 {
-        let mut cmd: usercmd_t = std::mem::zeroed();
+        let mut cmd: usercmd_t = usercmd_t::default();
 
         let cmdNum = trap_GetCurrentCmdNumber();
         trap_GetUserCmd(cmdNum, &mut cmd);
 
-        PM_UpdateViewAngles(out, &cmd);
+        PM_UpdateViewAngles(&mut out, &cmd);
     }
+    cx.cg.predictedPlayerState = out;
 
     // if the next frame is a teleport, we can't lerp to it
     if cx.cg.nextFrameTeleport != 0 {
@@ -228,7 +213,14 @@ unsafe fn CG_InterpolatePlayerState(mut cx: Cx, grabAngles: qboolean) {
     if cx.cg.nextSnap.is_none() {
         return;
     }
-    let (prev, next) = (cx.cg.snap(), cx.cg.next_snap());
+    struct S {
+        serverTime: c_int,
+        ps: playerState_t,
+    }
+    let (prev, next) = (
+        S { serverTime: cx.cg.snap().serverTime, ps: cx.cg.snap().ps },
+        S { serverTime: cx.cg.next_snap().serverTime, ps: cx.cg.next_snap().ps },
+    );
     if next.serverTime <= prev.serverTime {
         return;
     }
@@ -239,43 +231,44 @@ unsafe fn CG_InterpolatePlayerState(mut cx: Cx, grabAngles: qboolean) {
     if i < prev.ps.bobCycle {
         i = i.wrapping_add(256); // handle wraparound
     }
-    (*out).bobCycle = c_ftoi(prev.ps.bobCycle as f32 + f * i.wrapping_sub(prev.ps.bobCycle) as f32);
+    let out = &mut cx.cg.predictedPlayerState;
+    out.bobCycle = c_ftoi(prev.ps.bobCycle as f32 + f * i.wrapping_sub(prev.ps.bobCycle) as f32);
 
     for i in 0..3 {
-        (*out).origin[i] = prev.ps.origin[i] + f * (next.ps.origin[i] - prev.ps.origin[i]);
+        out.origin[i] = prev.ps.origin[i] + f * (next.ps.origin[i] - prev.ps.origin[i]);
         if grabAngles == 0 {
-            (*out).viewangles[i] = LerpAngle(prev.ps.viewangles[i], next.ps.viewangles[i], f);
+            out.viewangles[i] = LerpAngle(prev.ps.viewangles[i], next.ps.viewangles[i], f);
         }
-        (*out).velocity[i] = prev.ps.velocity[i] + f * (next.ps.velocity[i] - prev.ps.velocity[i]);
+        out.velocity[i] = prev.ps.velocity[i] + f * (next.ps.velocity[i] - prev.ps.velocity[i]);
     }
 }
 
 /// CG_TouchItem
-unsafe fn CG_TouchItem(mut cx: Cx, cent: *mut centity_t) {
+fn CG_TouchItem(cx: Cx, cent: usize) {
     if cx.cv.cg_predictItems.integer == 0 {
         return;
     }
-    if BG_PlayerTouchesItem(&mut cx.cg.predictedPlayerState, &mut (*cent).currentState, cx.cg.time) == 0 {
+    if !BG_PlayerTouchesItem(&cx.cg.predictedPlayerState, &cx.cg_entities[cent].currentState, cx.cg.time) {
         return;
     }
 
     // never pick an item up twice in a prediction
-    if (*cent).miscTime == cx.cg.time {
+    if cx.cg_entities[cent].miscTime == cx.cg.time {
         return;
     }
 
-    if BG_CanItemBeGrabbed(cx.cgs.gametype as c_int, &(*cent).currentState, &cx.cg.predictedPlayerState) == 0 {
+    if !BG_CanItemBeGrabbed(cx.cgs.gametype as c_int, &cx.cg_entities[cent].currentState, &cx.cg.predictedPlayerState) {
         return; // can't hold it
     }
 
-    let item = bg_itemlist.as_ptr().offset((*cent).currentState.modelindex as isize);
+    let item = &bg_itemlist[cx.cg_entities[cent].currentState.modelindex as usize];
 
     // Special case for flags.
     // We don't predict touching our own flag
     #[cfg(missionpack)]
     {
         if cx.cgs.gametype == GT_1FCTF {
-            if (*item).giTag != PW_NEUTRALFLAG as c_int {
+            if item.giTag != PW_NEUTRALFLAG as c_int {
                 return;
             }
         }
@@ -286,12 +279,12 @@ unsafe fn CG_TouchItem(mut cx: Cx, cent: *mut centity_t) {
     let flags = cx.cgs.gametype == GT_CTF;
     if flags {
         if cx.cg.predictedPlayerState.persistant[PERS_TEAM as usize] == TEAM_RED as c_int
-            && (*item).giTag == PW_REDFLAG as c_int
+            && item.giTag == PW_REDFLAG as c_int
         {
             return;
         }
         if cx.cg.predictedPlayerState.persistant[PERS_TEAM as usize] == TEAM_BLUE as c_int
-            && (*item).giTag == PW_BLUEFLAG as c_int
+            && item.giTag == PW_BLUEFLAG as c_int
         {
             return;
         }
@@ -300,28 +293,28 @@ unsafe fn CG_TouchItem(mut cx: Cx, cent: *mut centity_t) {
     // grab it
     BG_AddPredictableEventToPlayerstate(
         EV_ITEM_PICKUP as c_int,
-        (*cent).currentState.modelindex,
+        cx.cg_entities[cent].currentState.modelindex,
         &mut cx.cg.predictedPlayerState,
     );
 
     // remove it from the frame so it won't be drawn
-    (*cent).currentState.eFlags |= EF_NODRAW as c_int;
+    cx.cg_entities[cent].currentState.eFlags |= EF_NODRAW as c_int;
 
     // don't touch it again this prediction
-    (*cent).miscTime = cx.cg.time;
+    cx.cg_entities[cent].miscTime = cx.cg.time;
 
     // if its a weapon, give them some predicted ammo so the autoswitch will work
-    if (*item).giType == IT_WEAPON {
-        cx.cg.predictedPlayerState.stats[STAT_WEAPONS as usize] |= 1i32.wrapping_shl((*item).giTag as u32);
-        if cx.cg.predictedPlayerState.ammo[(*item).giTag as usize] == 0 {
-            cx.cg.predictedPlayerState.ammo[(*item).giTag as usize] = 1;
+    if item.giType == IT_WEAPON {
+        cx.cg.predictedPlayerState.stats[STAT_WEAPONS as usize] |= 1i32.wrapping_shl(item.giTag as u32);
+        if cx.cg.predictedPlayerState.ammo[item.giTag as usize] == 0 {
+            cx.cg.predictedPlayerState.ammo[item.giTag as usize] = 1;
         }
     }
 }
 
 /// CG_TouchTriggerPrediction: predict push triggers and items
-unsafe fn CG_TouchTriggerPrediction(mut cx: Cx) {
-    let mut trace: trace_t = std::mem::zeroed();
+fn CG_TouchTriggerPrediction(cx: Cx) {
+    let mut trace: trace_t = q3zero::zeroed();
 
     // dead clients don't activate triggers
     if cx.cg.predictedPlayerState.stats[STAT_HEALTH as usize] <= 0 {
@@ -336,20 +329,22 @@ unsafe fn CG_TouchTriggerPrediction(mut cx: Cx) {
 
     let mut i: c_int = 0;
     while i < cx.cg_numTriggerEntities {
-        let cent = entity(cx, cx.cg_triggerEntities[i as usize]);
-        let ent = addr_of_mut!((*cent).currentState);
+        let cent = cx.cg_triggerEntities[i as usize] as usize;
+        let eType = cx.cg_entities[cent].currentState.eType;
+        let solid = cx.cg_entities[cent].currentState.solid;
+        let modelindex = cx.cg_entities[cent].currentState.modelindex;
         i += 1;
 
-        if (*ent).eType == ET_ITEM as c_int && !spectator {
+        if eType == ET_ITEM as c_int && !spectator {
             CG_TouchItem(cx, cent);
             continue;
         }
 
-        if (*ent).solid != SOLID_BMODEL as c_int {
+        if solid != SOLID_BMODEL as c_int {
             continue;
         }
 
-        let cmodel = trap_CM_InlineModel((*ent).modelindex);
+        let cmodel = trap_CM_InlineModel(modelindex);
         if cmodel == 0 {
             continue;
         }
@@ -368,10 +363,10 @@ unsafe fn CG_TouchTriggerPrediction(mut cx: Cx) {
             continue;
         }
 
-        if (*ent).eType == ET_TELEPORT_TRIGGER as c_int {
+        if eType == ET_TELEPORT_TRIGGER as c_int {
             cx.cg.hyperspace = qtrue;
-        } else if (*ent).eType == ET_PUSH_TRIGGER as c_int {
-            BG_TouchJumpPad(&mut cx.cg.predictedPlayerState, ent);
+        } else if eType == ET_PUSH_TRIGGER as c_int {
+            BG_TouchJumpPad(&mut cx.cg.predictedPlayerState, &cx.cg_entities[cent].currentState);
         }
     }
 
@@ -403,9 +398,9 @@ unsafe fn CG_TouchTriggerPrediction(mut cx: Cx) {
 ///
 /// We detect prediction errors and allow them to be decayed off over
 /// several frames to ease the jerk.
-pub unsafe fn CG_PredictPlayerState(mut cx: Cx) {
-    let mut oldestCmd: usercmd_t = std::mem::zeroed();
-    let mut latestCmd: usercmd_t = std::mem::zeroed();
+pub fn CG_PredictPlayerState(cx: Cx) {
+    let mut oldestCmd: usercmd_t = usercmd_t::default();
+    let mut latestCmd: usercmd_t = usercmd_t::default();
 
     cx.cg.hyperspace = qfalse; // will be set if touching a trigger_teleport
 
@@ -430,10 +425,7 @@ pub unsafe fn CG_PredictPlayerState(mut cx: Cx) {
     }
 
     // prepare for pmove
-    cx.cg_pmove.ps = addr_of_mut!(cx.cg.predictedPlayerState);
-    cx.cg_pmove.trace = Some(CG_Trace_cb);
-    cx.cg_pmove.pointcontents = Some(CG_PointContents_cb);
-    if (*cx.cg_pmove.ps).pm_type == PM_DEAD as c_int {
+    if cx.cg.predictedPlayerState.pm_type == PM_DEAD as c_int {
         cx.cg_pmove.tracemask = MASK_PLAYERSOLID as c_int & !(CONTENTS_BODY as c_int);
     } else {
         cx.cg_pmove.tracemask = MASK_PLAYERSOLID as c_int;
@@ -456,7 +448,7 @@ pub unsafe fn CG_PredictPlayerState(mut cx: Cx) {
     if oldestCmd.serverTime > cx.cg.snap().ps.commandTime && oldestCmd.serverTime < cx.cg.time {
         // special check for map_restart
         if cx.cv.cg_showmiss.integer != 0 {
-            cg_printf!(c!("exceeded PACKET_BACKUP on commands\n"));
+            cg_printf!(c"exceeded PACKET_BACKUP on commands\n");
         }
         return;
     }
@@ -494,7 +486,7 @@ pub unsafe fn CG_PredictPlayerState(mut cx: Cx) {
         cmdNum = cmdNum.wrapping_add(1);
 
         if cx.cg_pmove.pmove_fixed != 0 {
-            PM_UpdateViewAngles(cx.cg_pmove.ps, &cx.cg_pmove.cmd);
+            PM_UpdateViewAngles(&mut cx.cg.predictedPlayerState, &cx.cg_pmove.cmd);
         }
 
         // don't do anything if the time is before the snapshot player time
@@ -517,32 +509,33 @@ pub unsafe fn CG_PredictPlayerState(mut cx: Cx) {
 
             if cx.cg.thisFrameTeleport != 0 {
                 // a teleport will not cause an error decay
-                VectorClear(cx.cg.predictedError.as_mut_ptr());
+                VectorClear(&mut cx.cg.predictedError);
                 if cx.cv.cg_showmiss.integer != 0 {
-                    cg_printf!(c!("PredictionTeleport\n"));
+                    cg_printf!(c"PredictionTeleport\n");
                 }
                 cx.cg.thisFrameTeleport = qfalse;
             } else {
                 let mut adjusted: vec3_t = [0.0; 3];
+                let porigin = cx.cg.predictedPlayerState.origin;
                 CG_AdjustPositionForMover(
                     cx,
-                    cx.cg.predictedPlayerState.origin.as_ptr(),
+                    &porigin,
                     cx.cg.predictedPlayerState.groundEntityNum,
                     cx.cg.physicsTime,
                     cx.cg.oldTime,
-                    adjusted.as_mut_ptr(),
+                    &mut adjusted,
                 );
 
                 if cx.cv.cg_showmiss.integer != 0 {
-                    if VectorCompare(oldPlayerState.origin.as_ptr(), adjusted.as_ptr()) == 0 {
-                        cg_printf!(c!("prediction error\n"));
+                    if !VectorCompare(&oldPlayerState.origin, &adjusted) {
+                        cg_printf!(c"prediction error\n");
                     }
                 }
-                VectorSubtract(oldPlayerState.origin.as_ptr(), adjusted.as_ptr(), delta.as_mut_ptr());
-                let len = VectorLength(delta.as_ptr());
+                VectorSubtract(&oldPlayerState.origin, &adjusted, &mut delta);
+                let len = VectorLength(&delta);
                 if len > 0.1 {
                     if cx.cv.cg_showmiss.integer != 0 {
-                        cg_printf!(c!("Prediction miss: %f\n"), len as f64);
+                        cg_printf!(c"Prediction miss: %f\n", len as f64);
                     }
                     if cx.cv.cg_errorDecay.integer != 0 {
                         let t = cx.cg.time.wrapping_sub(cx.cg.predictedErrorTime);
@@ -551,13 +544,15 @@ pub unsafe fn CG_PredictPlayerState(mut cx: Cx) {
                             f = 0.0;
                         }
                         if f > 0.0 && cx.cv.cg_showmiss.integer != 0 {
-                            cg_printf!(c!("Double prediction decay: %f\n"), f as f64);
+                            cg_printf!(c"Double prediction decay: %f\n", f as f64);
                         }
-                        VectorScale(cx.cg.predictedError.as_ptr(), f, cx.cg.predictedError.as_mut_ptr());
+                        let err = cx.cg.predictedError;
+                        VectorScale(&err, f, &mut cx.cg.predictedError);
                     } else {
-                        VectorClear(cx.cg.predictedError.as_mut_ptr());
+                        VectorClear(&mut cx.cg.predictedError);
                     }
-                    VectorAdd(delta.as_ptr(), cx.cg.predictedError.as_ptr(), cx.cg.predictedError.as_mut_ptr());
+                    let err = cx.cg.predictedError;
+                    VectorAdd(&delta, &err, &mut cx.cg.predictedError);
                     cx.cg.predictedErrorTime = cx.cg.oldTime;
                 }
             }
@@ -571,14 +566,19 @@ pub unsafe fn CG_PredictPlayerState(mut cx: Cx) {
             let msec = cx.cv.pmove_msec.integer;
             if msec == 0 {
                 // the C divides by zero here (see the module comment)
-                cg_error!(c!("CG_PredictPlayerState: pmove_msec 0"));
+                cg_error!(c"CG_PredictPlayerState: pmove_msec 0");
                 return;
             }
             cx.cg_pmove.cmd.serverTime =
                 cx.cg_pmove.cmd.serverTime.wrapping_add(msec).wrapping_sub(1).wrapping_div(msec).wrapping_mul(msec);
         }
 
-        Pmove(addr_of_mut!(cx.cg_pmove));
+        // pmove runs on copies of its parameters; its world is a shared borrow of the state
+        let mut pm = cx.cg_pmove;
+        let mut pmps = cx.cg.predictedPlayerState;
+        Pmove(&mut pm, &mut pmps, &mut PredictEnv(&*cx));
+        cx.cg_pmove = pm;
+        cx.cg.predictedPlayerState = pmps;
 
         moved = true;
 
@@ -590,39 +590,44 @@ pub unsafe fn CG_PredictPlayerState(mut cx: Cx) {
     }
 
     if cx.cv.cg_showmiss.integer > 1 {
-        cg_printf!(c!("[%i : %i] "), cx.cg_pmove.cmd.serverTime, cx.cg.time);
+        cg_printf!(c"[%i : %i] ", cx.cg_pmove.cmd.serverTime, cx.cg.time);
     }
 
     if !moved {
         if cx.cv.cg_showmiss.integer != 0 {
-            cg_printf!(c!("not moved\n"));
+            cg_printf!(c"not moved\n");
         }
         return;
     }
 
     // adjust for the movement of the groundentity
+    let porigin = cx.cg.predictedPlayerState.origin;
+    let mut adjusted: vec3_t = [0.0; 3];
     CG_AdjustPositionForMover(
         cx,
-        cx.cg.predictedPlayerState.origin.as_ptr(),
+        &porigin,
         cx.cg.predictedPlayerState.groundEntityNum,
         cx.cg.physicsTime,
         cx.cg.time,
-        cx.cg.predictedPlayerState.origin.as_mut_ptr(),
+        &mut adjusted,
     );
+    cx.cg.predictedPlayerState.origin = adjusted;
 
     if cx.cv.cg_showmiss.integer != 0 {
         if cx.cg.predictedPlayerState.eventSequence > oldPlayerState.eventSequence.wrapping_add(MAX_PS_EVENTS as c_int)
         {
-            cg_printf!(c!("WARNING: dropped event\n"));
+            cg_printf!(c"WARNING: dropped event\n");
         }
     }
 
     // fire events and other transition triggered things
-    CG_TransitionPlayerState(cx, &mut cx.cg.predictedPlayerState, &mut oldPlayerState);
+    // (ps is read-only there: a copy, as cx is borrowed mutably)
+    let pps = cx.cg.predictedPlayerState;
+    CG_TransitionPlayerState(cx, &pps, &mut oldPlayerState);
 
     if cx.cv.cg_showmiss.integer != 0 {
         if cx.cg.eventSequence > cx.cg.predictedPlayerState.eventSequence {
-            cg_printf!(c!("WARNING: double event\n"));
+            cg_printf!(c"WARNING: double event\n");
             cx.cg.eventSequence = cx.cg.predictedPlayerState.eventSequence;
         }
     }
