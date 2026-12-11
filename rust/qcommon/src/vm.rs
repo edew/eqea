@@ -7,7 +7,7 @@
 //! module ([`VmKind`]), the interpreter's prepared code a field of it, the
 //! data image a slice. The system call handlers get the calling [`Vm`] and
 //! decode their pointer arguments through its bounds-checked accessors
-//! ([`Vm::arg_ptr`], [`Vm::arg_slice`], [`Vm::arg_string`] ...).
+//! ([`Vm::arg_ptr`], [`Vm::arg_string`] ...).
 //!
 //! Where the C goes outside an object for a malformed .qvm, the port stops
 //! at the bound instead, with the C's own "%s has bad header" (ERR_FATAL):
@@ -98,10 +98,7 @@ pub struct Vm {
     symbols: Vec<Symbol>,
     // the interpreter's registers between calls, as the C keeps them
     pub program_stack: c_int,
-    pub stack_bottom: c_int,
     pub call_level: c_int,
-    pub break_count: c_int,
-    pub currently_interpreting: bool,
 }
 
 /// The VM vm_call is in (its syscalls are this VM's), and the last one it
@@ -144,10 +141,7 @@ impl Vm {
         kind: VmKind::Free,
         symbols: Vec::new(),
         program_stack: 0,
-        stack_bottom: 0,
         call_level: 0,
-        break_count: 0,
-        currently_interpreting: false,
     };
 
     fn named(name: &CStr, syscalls: SystemCalls) -> Vm {
@@ -175,7 +169,6 @@ impl Vm {
         let mut vm =
             Vm { kind: VmKind::Interpreted(Interp { image, prepared, code_length }), ..Vm::named(name, syscalls) };
         vm.program_stack = image.len() as c_int;
-        vm.stack_bottom = vm.program_stack - STACK_SIZE;
         Ok(vm)
     }
 
@@ -292,12 +285,6 @@ impl Vm {
     /// arg_block); NULL for 0.
     pub fn arg_ptr<T>(&self, args: &SyscallArgs, i: usize) -> ComResult<*mut T> {
         Ok(self.arg_block(args, i, size_of::<T>())? as *mut T)
-    }
-
-    /// Argument i as `n` `T`s the engine reads or writes (bounds-checked as
-    /// arg_block); NULL for 0.
-    pub fn arg_slice<T>(&self, args: &SyscallArgs, i: usize, n: usize) -> ComResult<*mut T> {
-        Ok(self.arg_block(args, i, size_of::<T>().saturating_mul(n))? as *mut T)
     }
 
     /// Argument i as a C string the engine reads up to its NUL, but at most
@@ -589,8 +576,6 @@ pub unsafe fn vm_restart(mut vm: *mut Vm) -> ComResult<*mut Vm> {
     Ok(vm)
 }
 
-const STACK_SIZE: c_int = 0x20000;
-
 /// If image ends in .qvm it will be interpreted, otherwise it will attempt
 /// to load as a system dll
 pub unsafe fn vm_create(
@@ -681,7 +666,6 @@ pub unsafe fn vm_create(
 
     // the stack is implicitly at the end of the image
     (*vm).program_stack = data_length;
-    (*vm).stack_bottom = (*vm).program_stack - STACK_SIZE;
 
     com_printf!(c!("%s loaded in %d bytes on the hunk\n"), module, remaining - Hunk_MemoryRemaining());
 

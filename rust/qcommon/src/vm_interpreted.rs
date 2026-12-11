@@ -422,8 +422,6 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> ComResult<c_int
         _ => return com_err!(ERR_FATAL, c!("%s"), c!("VM_CallInterpreted on a native vm")),
     };
 
-    (*vm).currently_interpreting = true;
-
     // we might be called recursively, so this might not be the very top
     let stack_on_entry = (*vm).program_stack;
     let mut program_stack = stack_on_entry;
@@ -507,9 +505,7 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> ComResult<c_int
     macro_rules! op {
         ($opcode:expr, $fetch:ident, $seg:lifetime, $run:lifetime) => {
             match $opcode {
-                OP_BREAK => {
-                    (*vm).break_count += 1;
-                }
+                OP_BREAK => {}
                 OP_CONST => {
                     sp += 1;
                     at!(sp) = m.$fetch(pc)?;
@@ -760,8 +756,6 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> ComResult<c_int
             }
         }
     }
-
-    (*vm).currently_interpreting = false;
 
     if sp != 2 {
         return com_err!(ERR_DROP, c!("Interpreter error: opStack = %i"), sp as c_int - 1);
