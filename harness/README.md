@@ -20,15 +20,20 @@ Every run gets a fresh `fs_homepath` under `build/harness-out/`.
 ## Every change
 
     cd rust && cargo xtask dist x64-vk && cd ..
-    Q3H_NATIVE="ui cgame game" harness/gate.sh x64-vk     # about 2 minutes
+    Q3H_NATIVE="ui cgame game" harness/gate.sh x64-vk quick   # about 30 seconds
 
-`gate.sh` passes when all of these do:
+The quick gate checks the demo frames and both `net.sh` directions. Before
+landing a change, run the whole gate:
+
+    Q3H_NATIVE="ui cgame game" harness/gate.sh x64-vk         # about a minute
+
+The whole `gate.sh` passes when all of these do:
 
 | Check | Pass condition |
 | --- | --- |
 | `avidemo.sh` + `compare.sh` | Every one of the 630 demo frames is at least 50 dB PSNR against `ref-a`. |
 | `timedemo.sh` | The demo reports 1260 frames. |
-| `maps.sh` | All 36 maps enter the game, with warnings identical to `maps-ref`. |
+| `maps.sh` | All 36 maps enter the game, with warnings identical to `maps-ref`. Eight maps load at once (`Q3H_JOBS`, 1 to 10). |
 | `net.sh` (×2) | Our `q3ded` takes a 1.32 client, and our client joins a 1.32 server (`sv_pure 1`). |
 | `download.sh` | A pure server's mod pk3 downloads; traversal paths, non-pk3 files and id paks are refused. |
 

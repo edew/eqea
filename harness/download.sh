@@ -40,12 +40,12 @@ done
 
 q3h_client "$CB"
 q3h_display
-n=0
-client() { # EXTRA ARGS...
-	n=$((n + 1))
+client() { # N HOME EXTRA ARGS...
+	local n=$1 h=$2
+	shift 2
 	( cd "$Q3H_BASE" && timeout -k 5 90 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
-		+set fs_homepath "$O/client" "${Q3H_CLIENT_CVARS[@]}" +set cl_allowDownload 1 \
-		+set name "harness$n" +set net_port "$((PORT + 10))" \
+		+set fs_homepath "$h" "${Q3H_CLIENT_CVARS[@]}" +set cl_allowDownload 1 \
+		+set name "harness$n" +set net_port "$((PORT + 10 + n))" \
 		+connect "localhost:$PORT" "$@" ) >"$O/client/stdout-$n.log" 2>&1 || true
 }
 ok=1
@@ -53,7 +53,7 @@ pass() { echo "  ok   $*"; }
 fail() { echo "  FAIL $*"; ok=0; }
 echo "download $SB server <- $CB client ($RUN):"
 
-client +wait 600 +quit
+client 1 "$O/client" +wait 600 +quit
 if cmp -s "$O/server/harnessmod/zzharnessdl.pk3" "$O/client/harnessmod/zzharnessdl.pk3"; then
 	pass "referenced pk3 downloaded intact"
 else
@@ -62,11 +62,23 @@ fi
 grep -aq 'harness1^7 entered the game' "$SL" && pass "client joined after the download" ||
 	fail "client did not join after the download"
 
-# Each refusal drops the client, so one request per client.
-for f in ../../../../../../etc/passwd baseq3/../../../../../../etc/passwd.pk3 \
-	harnessmod/q3config.cfg baseq3/vm/qagame.qvm baseq3/pak0.pk3 BASEQ3/PAK8.PK3; do
-	echo "wait 600; cmd download $f; wait 200; quit" >"$O/client/harnessmod/dl.cfg"
-	client +set fs_game harnessmod +exec dl.cfg
+# Each refusal drops the client, so one request per client. The clients run
+# at once (the server takes 8), each in a copy of the first one's home, which
+# has the mod pk3, so it joins without a download of its own.
+FILES=(../../../../../../etc/passwd baseq3/../../../../../../etc/passwd.pk3
+	harnessmod/q3config.cfg baseq3/vm/qagame.qvm baseq3/pak0.pk3 BASEQ3/PAK8.PK3)
+pids=()
+for i in "${!FILES[@]}"; do
+	n=$((i + 2)) h=$O/client$((i + 2))
+	mkdir -p "$h/harnessmod"
+	cp "$O/client/harnessmod/zzharnessdl.pk3" "$h/harnessmod/" 2>/dev/null || true
+	echo "wait 600; cmd download ${FILES[$i]}; wait 200; quit" >"$h/harnessmod/dl.cfg"
+	client "$n" "$h" +set fs_game harnessmod +exec dl.cfg &
+	pids+=($!)
+done
+# not a bare wait: Xvfb and the server are children too
+for p in "${pids[@]}"; do wait "$p"; done
+for f in "${FILES[@]}"; do
 	if grep -aq "beginning \"$f\"\|begining \"$f\"" "$SL" &&
 		grep -aqE "\"$f\" (is not a referenced pk3, refused|cannot download id pk3 files)" "$SL" &&
 		! grep -aq "clientDownload: .* \"$f\" completed" "$SL"; then
