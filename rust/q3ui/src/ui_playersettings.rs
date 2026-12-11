@@ -109,7 +109,7 @@ unsafe fn PlayerSettings_DrawName(ui: &mut Ui, self_: *mut c_void) {
     basex += 64;
     y += PROP_HEIGHT;
     let mut txt: *const c_char = f.field.buffer.as_ptr();
-    color = g_color_table[ColorIndex(COLOR_WHITE as c_int) as usize].as_mut_ptr();
+    color = g_color_table[ColorIndex(COLOR_WHITE as c_int) as usize].as_ptr().cast_mut();
     let mut x = basex;
     loop {
         let c = *txt;
@@ -121,7 +121,7 @@ unsafe fn PlayerSettings_DrawName(ui: &mut Ui, self_: *mut c_void) {
             if n == 0 {
                 n = 7;
             }
-            color = g_color_table[n as usize].as_mut_ptr();
+            color = g_color_table[n as usize].as_ptr().cast_mut();
             txt = txt.add(2);
             continue;
         }
@@ -249,7 +249,7 @@ unsafe fn PlayerSettings_DrawPlayer(ui: &mut Ui, self_: *mut c_void) {
             LEGS_IDLE as c_int,
             TORSO_STAND as c_int,
             viewangles.as_mut_ptr(),
-            vec3_origin.as_mut_ptr(),
+            vec3_origin.as_ptr().cast_mut(),
             WP_MACHINEGUN,
             qfalse,
         );
@@ -335,7 +335,7 @@ unsafe fn PlayerSettings_SetMenuItems(ui: &mut Ui, s_playersettings: *mut player
         LEGS_IDLE as c_int,
         TORSO_STAND as c_int,
         viewangles.as_mut_ptr(),
-        vec3_origin.as_mut_ptr(),
+        vec3_origin.as_ptr().cast_mut(),
         WP_MACHINEGUN,
         qfalse,
     );

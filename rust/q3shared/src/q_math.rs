@@ -21,15 +21,18 @@ pub const YAW: usize = q3types::YAW as usize;
 pub const ROLL: usize = q3types::ROLL as usize;
 pub const NUMVERTEXNORMALS: usize = q3types::NUMVERTEXNORMALS as usize;
 
-pub static mut vec3_origin: vec3_t = [0.0, 0.0, 0.0];
-pub static mut axisDefault: [vec3_t; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+// Constants, as the C uses them: plain statics. Where a C function takes
+// one as `float *` (`colorWhite`, `vec3_origin`), it only reads it, so the
+// callers cast the pointer to *mut.
+pub static vec3_origin: vec3_t = [0.0, 0.0, 0.0];
+pub static axisDefault: [vec3_t; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
-pub static mut colorBlack: vec4_t = [0.0, 0.0, 0.0, 1.0];
-pub static mut colorRed: vec4_t = [1.0, 0.0, 0.0, 1.0];
-pub static mut colorWhite: vec4_t = [1.0, 1.0, 1.0, 1.0];
-pub static mut colorMdGrey: vec4_t = [0.5, 0.5, 0.5, 1.0];
+pub static colorBlack: vec4_t = [0.0, 0.0, 0.0, 1.0];
+pub static colorRed: vec4_t = [1.0, 0.0, 0.0, 1.0];
+pub static colorWhite: vec4_t = [1.0, 1.0, 1.0, 1.0];
+pub static colorMdGrey: vec4_t = [0.5, 0.5, 0.5, 1.0];
 
-pub static mut g_color_table: [vec4_t; 8] = [
+pub static g_color_table: [vec4_t; 8] = [
     [0.0, 0.0, 0.0, 1.0],
     [1.0, 0.0, 0.0, 1.0],
     [0.0, 1.0, 0.0, 1.0],
@@ -41,7 +44,7 @@ pub static mut g_color_table: [vec4_t; 8] = [
 ];
 
 #[rustfmt::skip]
-pub static mut bytedirs: [vec3_t; NUMVERTEXNORMALS] = [
+pub static bytedirs: [vec3_t; NUMVERTEXNORMALS] = [
 [-0.525731, 0.000000, 0.850651], [-0.442863, 0.238856, 0.864188],
 [-0.295242, 0.000000, 0.955423], [-0.309017, 0.500000, 0.809017],
 [-0.162460, 0.262866, 0.951056], [0.000000, 0.000000, 1.000000],

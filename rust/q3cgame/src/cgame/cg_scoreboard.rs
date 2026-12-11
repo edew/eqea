@@ -292,7 +292,7 @@ pub unsafe extern "C-unwind" fn CG_DrawOldScoreboard(mut cx: Cx) -> qboolean {
         || cx.cg.predictedPlayerState.pm_type == PM_INTERMISSION as c_int
     {
         fade = 1.0;
-        fadeColor = addr_of_mut!(colorWhite) as *mut f32;
+        fadeColor = colorWhite.as_ptr().cast_mut();
     } else {
         fadeColor = CG_FadeColor(cx, cx.cg.scoreFadeTime, FADE_TIME);
 

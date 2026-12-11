@@ -606,8 +606,10 @@ pub unsafe extern "C-unwind" fn Text_Paint(
                 let yadj: f32 = useScale * (*glyph).top as f32;
                 if style == ITEM_TEXTSTYLE_SHADOWED || style == ITEM_TEXTSTYLE_SHADOWEDMORE {
                     let ofs: c_int = if style == ITEM_TEXTSTYLE_SHADOWED { 1 } else { 2 };
-                    colorBlack[3] = newColor[3];
-                    trap_R_SetColor(Some(&colorBlack));
+                    // colorBlack with newColor's alpha (the C set colorBlack[3], then reset it)
+                    let mut black = colorBlack;
+                    black[3] = newColor[3];
+                    trap_R_SetColor(Some(&black));
                     Text_PaintChar(
                         x + ofs as f32,
                         y - yadj + ofs as f32,
@@ -621,7 +623,6 @@ pub unsafe extern "C-unwind" fn Text_Paint(
                         (*glyph).glyph,
                     );
                     trap_R_SetColor(Some(&newColor));
-                    colorBlack[3] = 1.0;
                 }
                 Text_PaintChar(
                     x,
@@ -700,8 +701,10 @@ pub unsafe extern "C-unwind" fn Text_PaintWithCursor(
                 yadj = useScale * (*glyph).top as f32;
                 if style == ITEM_TEXTSTYLE_SHADOWED || style == ITEM_TEXTSTYLE_SHADOWEDMORE {
                     let ofs: c_int = if style == ITEM_TEXTSTYLE_SHADOWED { 1 } else { 2 };
-                    colorBlack[3] = newColor[3];
-                    trap_R_SetColor(Some(&colorBlack));
+                    // colorBlack with newColor's alpha (the C set colorBlack[3], then reset it)
+                    let mut black = colorBlack;
+                    black[3] = newColor[3];
+                    trap_R_SetColor(Some(&black));
                     Text_PaintChar(
                         x + ofs as f32,
                         y - yadj + ofs as f32,
@@ -714,7 +717,6 @@ pub unsafe extern "C-unwind" fn Text_PaintWithCursor(
                         (*glyph).t2,
                         (*glyph).glyph,
                     );
-                    colorBlack[3] = 1.0;
                     trap_R_SetColor(Some(&newColor));
                 }
                 Text_PaintChar(
@@ -1694,7 +1696,7 @@ unsafe fn UI_DrawPlayerModel(rect: *mut rectDef_t) {
             LEGS_IDLE,
             TORSO_STAND,
             viewangles.as_mut_ptr(),
-            addr_of_mut!(vec3_origin) as *mut vec_t,
+            vec3_origin.as_ptr().cast_mut(),
             WP_MACHINEGUN,
             qfalse,
         );
@@ -1949,7 +1951,7 @@ unsafe fn UI_DrawOpponent(rect: *mut rectDef_t) {
             LEGS_IDLE,
             TORSO_STAND,
             viewangles.as_mut_ptr(),
-            addr_of_mut!(vec3_origin) as *mut vec_t,
+            vec3_origin.as_ptr().cast_mut(),
             WP_MACHINEGUN,
             qfalse,
         );
@@ -6644,16 +6646,16 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char, centerPoint: f32, 
     leftWidth = 320;
 
     UI_SetColor(colorWhite.as_ptr());
-    Text_PaintCenter(centerPoint, yStart + 112.0, scale, colorWhite.as_mut_ptr(), c"Downloading:".as_ptr(), 0.0);
+    Text_PaintCenter(centerPoint, yStart + 112.0, scale, colorWhite.as_ptr().cast_mut(), c"Downloading:".as_ptr(), 0.0);
     Text_PaintCenter(
         centerPoint,
         yStart + 192.0,
         scale,
-        colorWhite.as_mut_ptr(),
+        colorWhite.as_ptr().cast_mut(),
         c"Estimated time left:".as_ptr(),
         0.0,
     );
-    Text_PaintCenter(centerPoint, yStart + 248.0, scale, colorWhite.as_mut_ptr(), c"Transfer rate:".as_ptr(), 0.0);
+    Text_PaintCenter(centerPoint, yStart + 248.0, scale, colorWhite.as_ptr().cast_mut(), c"Transfer rate:".as_ptr(), 0.0);
 
     if downloadSize > 0 {
         s = va!(c!("%s (%d%%)"), downloadName, c_div(downloadCount.wrapping_mul(100), downloadSize));
@@ -6661,18 +6663,18 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char, centerPoint: f32, 
         s = downloadName;
     }
 
-    Text_PaintCenter(centerPoint, yStart + 136.0, scale, colorWhite.as_mut_ptr(), s, 0.0);
+    Text_PaintCenter(centerPoint, yStart + 136.0, scale, colorWhite.as_ptr().cast_mut(), s, 0.0);
 
     UI_ReadableSize(dlSizeBuf.as_mut_ptr(), dlSizeBuf.len() as c_int, downloadCount);
     UI_ReadableSize(totalSizeBuf.as_mut_ptr(), totalSizeBuf.len() as c_int, downloadSize);
 
     if downloadCount < 4096 || downloadTime == 0 {
-        Text_PaintCenter(leftWidth as f32, yStart + 216.0, scale, colorWhite.as_mut_ptr(), c!("estimating"), 0.0);
+        Text_PaintCenter(leftWidth as f32, yStart + 216.0, scale, colorWhite.as_ptr().cast_mut(), c!("estimating"), 0.0);
         Text_PaintCenter(
             leftWidth as f32,
             yStart + 160.0,
             scale,
-            colorWhite.as_mut_ptr(),
+            colorWhite.as_ptr().cast_mut(),
             va!(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
             0.0,
         );
@@ -6695,23 +6697,23 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char, centerPoint: f32, 
                 n.wrapping_sub(c_div((downloadCount / 1024).wrapping_mul(n), downloadSize / 1024)).wrapping_mul(1000),
             );
 
-            Text_PaintCenter(leftWidth as f32, yStart + 216.0, scale, colorWhite.as_mut_ptr(), dlTimeBuf.as_ptr(), 0.0);
+            Text_PaintCenter(leftWidth as f32, yStart + 216.0, scale, colorWhite.as_ptr().cast_mut(), dlTimeBuf.as_ptr(), 0.0);
             Text_PaintCenter(
                 leftWidth as f32,
                 yStart + 160.0,
                 scale,
-                colorWhite.as_mut_ptr(),
+                colorWhite.as_ptr().cast_mut(),
                 va!(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
                 0.0,
             );
         } else {
-            Text_PaintCenter(leftWidth as f32, yStart + 216.0, scale, colorWhite.as_mut_ptr(), c!("estimating"), 0.0);
+            Text_PaintCenter(leftWidth as f32, yStart + 216.0, scale, colorWhite.as_ptr().cast_mut(), c!("estimating"), 0.0);
             if downloadSize != 0 {
                 Text_PaintCenter(
                     leftWidth as f32,
                     yStart + 160.0,
                     scale,
-                    colorWhite.as_mut_ptr(),
+                    colorWhite.as_ptr().cast_mut(),
                     va!(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
                     0.0,
                 );
@@ -6720,7 +6722,7 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char, centerPoint: f32, 
                     leftWidth as f32,
                     yStart + 160.0,
                     scale,
-                    colorWhite.as_mut_ptr(),
+                    colorWhite.as_ptr().cast_mut(),
                     va!(c!("(%s copied)"), dlSizeBuf.as_ptr()),
                     0.0,
                 );
@@ -6732,7 +6734,7 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char, centerPoint: f32, 
                 leftWidth as f32,
                 yStart + 272.0,
                 scale,
-                colorWhite.as_mut_ptr(),
+                colorWhite.as_ptr().cast_mut(),
                 va!(c!("%s/Sec"), xferRateBuf.as_ptr()),
                 0.0,
             );
@@ -6784,7 +6786,7 @@ pub unsafe extern "C-unwind" fn UI_DrawConnectScreen(overlay: qboolean) {
             centerPoint,
             yStart,
             scale,
-            colorWhite.as_mut_ptr(),
+            colorWhite.as_ptr().cast_mut(),
             va!(c!("Loading %s"), Info_ValueForKey(info.as_ptr(), c!("mapname"))),
             0.0,
         );
@@ -6795,7 +6797,7 @@ pub unsafe extern "C-unwind" fn UI_DrawConnectScreen(overlay: qboolean) {
             centerPoint,
             yStart + 48.0,
             scale,
-            colorWhite.as_mut_ptr(),
+            colorWhite.as_ptr().cast_mut(),
             va!(c!("Starting up...")),
             ITEM_TEXTSTYLE_SHADOWEDMORE as f32,
         );
@@ -6813,7 +6815,7 @@ pub unsafe extern "C-unwind" fn UI_DrawConnectScreen(overlay: qboolean) {
             centerPoint,
             yStart + 48.0,
             scale,
-            colorWhite.as_mut_ptr(),
+            colorWhite.as_ptr().cast_mut(),
             text.as_ptr(),
             ITEM_TEXTSTYLE_SHADOWEDMORE as f32,
         );
@@ -6824,7 +6826,7 @@ pub unsafe extern "C-unwind" fn UI_DrawConnectScreen(overlay: qboolean) {
         centerPoint,
         600.0,
         scale,
-        colorWhite.as_mut_ptr(),
+        colorWhite.as_ptr().cast_mut(),
         Info_ValueForKey(cstate.updateInfoString.as_ptr(), c!("motd")),
         0.0,
     );
@@ -6838,7 +6840,7 @@ pub unsafe extern "C-unwind" fn UI_DrawConnectScreen(overlay: qboolean) {
             630.0,
             20.0,
             scale,
-            colorWhite.as_mut_ptr(),
+            colorWhite.as_ptr().cast_mut(),
             cstate.messageString.as_ptr(),
             0.0,
         );
@@ -6872,7 +6874,7 @@ pub unsafe extern "C-unwind" fn UI_DrawConnectScreen(overlay: qboolean) {
     }
 
     if Q_stricmp(cstate.servername.as_ptr(), c!("localhost")) != 0 {
-        Text_PaintCenter(centerPoint, yStart + 80.0, scale, colorWhite.as_mut_ptr(), s, 0.0);
+        Text_PaintCenter(centerPoint, yStart + 80.0, scale, colorWhite.as_ptr().cast_mut(), s, 0.0);
     }
 
     // password required / connection rejected information goes here

@@ -260,7 +260,7 @@ pub unsafe extern "C-unwind" fn CG_ObeliskExplode(cx: Cx, org: *mut vec_t, _enti
     le = CG_MakeExplosion(
         cx,
         origin.as_mut_ptr(),
-        addr_of_mut!(vec3_origin) as *mut vec_t,
+        vec3_origin.as_ptr().cast_mut(),
         cx.cgs.media.dishFlashModel,
         cx.cgs.media.rocketExplosionShader,
         600,

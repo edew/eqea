@@ -698,7 +698,7 @@ unsafe fn Controls_DrawKeyBinding(ui: &mut Ui, self_: *mut c_void) {
                 c_dtoi(SCREEN_HEIGHT as f64 * 0.80),
                 c!("Waiting for new key ... ESCAPE to cancel"),
                 UI_SMALLFONT | UI_CENTER | UI_PULSE,
-                colorWhite.as_mut_ptr(),
+                colorWhite.as_ptr().cast_mut(),
             );
         } else {
             UI_DrawChar(ui, x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, text_color_highlight.as_ptr().cast_mut());
@@ -708,7 +708,7 @@ unsafe fn Controls_DrawKeyBinding(ui: &mut Ui, self_: *mut c_void) {
                 c_dtoi(SCREEN_HEIGHT as f64 * 0.78),
                 c!("Press ENTER or CLICK to change"),
                 UI_SMALLFONT | UI_CENTER,
-                colorWhite.as_mut_ptr(),
+                colorWhite.as_ptr().cast_mut(),
             );
             UI_DrawString(
                 ui,
@@ -716,7 +716,7 @@ unsafe fn Controls_DrawKeyBinding(ui: &mut Ui, self_: *mut c_void) {
                 c_dtoi(SCREEN_HEIGHT as f64 * 0.82),
                 c!("Press BACKSPACE to clear"),
                 UI_SMALLFONT | UI_CENTER,
-                colorWhite.as_mut_ptr(),
+                colorWhite.as_ptr().cast_mut(),
             );
         }
     } else if a.generic.flags & QMF_GRAYED != 0 {
@@ -768,7 +768,7 @@ unsafe fn Controls_StatusBar(ui: &mut Ui, _self: *mut c_void) {
         c_dtoi(SCREEN_HEIGHT as f64 * 0.80),
         c!("Use Arrow Keys or CLICK to change"),
         UI_SMALLFONT | UI_CENTER,
-        colorWhite.as_mut_ptr(),
+        colorWhite.as_ptr().cast_mut(),
     );
 }
 

@@ -1288,7 +1288,7 @@ pub unsafe fn FindIntermissionPoint(g: &mut Game) {
     if ent.is_null() {
         // the map creator forgot to put in an intermission point...
         SelectSpawnPoint(
-            addr_of_mut!(vec3_origin) as *mut vec_t,
+            vec3_origin.as_ptr().cast_mut(),
             g.level.intermission_origin.as_mut_ptr(),
             g.level.intermission_angle.as_mut_ptr(),
             g,

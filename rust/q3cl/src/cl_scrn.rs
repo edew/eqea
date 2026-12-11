@@ -43,7 +43,7 @@ pub static cl_graphshift: CvarCell = CvarCell::new();
 /// `g_color_table[i]` as the C's `float *`
 #[inline]
 unsafe fn color_table(i: usize) -> *mut f32 {
-    addr_of_mut!(g_color_table[i]) as *mut f32
+    g_color_table[i].as_ptr().cast_mut()
 }
 
 /// q_shared.h's ColorIndex

@@ -370,7 +370,7 @@ unsafe fn AutospriteDeform(r: &mut Renderer) {
         VectorScale(&upDir, radius, &mut up);
 
         if r.backEnd.viewParms.isMirror != 0 {
-            VectorSubtract(addr_of_mut!(vec3_origin), addr_of_mut!(left), addr_of_mut!(left));
+            VectorSubtract(addr_of!(vec3_origin).cast_mut(), addr_of_mut!(left), addr_of_mut!(left));
         }
 
         // compensate for scale in the axes if necessary

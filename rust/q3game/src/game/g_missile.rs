@@ -233,7 +233,7 @@ unsafe fn ProximityMine_ExplodeOnPlayer(mine: *mut gentity_t, g: &mut Game) {
             player,
             (*mine).parent.ptr(),
             (*mine).parent.ptr(),
-            addr_of_mut!(vec3_origin) as *mut vec_t,
+            vec3_origin.as_ptr().cast_mut(),
             (*mine).s.origin.as_mut_ptr(),
             1000,
             DAMAGE_NO_KNOCKBACK,

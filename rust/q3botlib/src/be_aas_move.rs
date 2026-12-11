@@ -236,7 +236,7 @@ pub(crate) unsafe fn aas_jump_reach_run_start(
         start.as_mut_ptr(),
         PRESENCE_NORMAL,
         qtrue,
-        addr_of_mut!(vec3_origin) as *mut f32,
+        vec3_origin.as_ptr().cast_mut(),
         cmdmove.as_mut_ptr(),
         1,
         2,

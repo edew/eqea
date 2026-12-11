@@ -118,7 +118,7 @@ const INFO_STYLE: c_int = UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW;
 /// loading
 pub unsafe extern "C-unwind" fn CG_DrawInformation(cx: Cx) {
     let mut buf = [0 as c_char; 1024];
-    let white = addr_of_mut!(colorWhite) as *mut vec_t;
+    let white = colorWhite.as_ptr().cast_mut();
 
     let info = CG_ConfigString(cx, CS_SERVERINFO as c_int);
     let sysInfo = CG_ConfigString(cx, CS_SYSTEMINFO as c_int);

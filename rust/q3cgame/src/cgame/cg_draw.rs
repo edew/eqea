@@ -189,8 +189,10 @@ pub unsafe extern "C-unwind" fn CG_Text_Paint(
                 let yadj = useScale * (*glyph).top as f32;
                 if style == ITEM_TEXTSTYLE_SHADOWED as c_int || style == ITEM_TEXTSTYLE_SHADOWEDMORE as c_int {
                     let ofs = if style == ITEM_TEXTSTYLE_SHADOWED as c_int { 1 } else { 2 };
-                    colorBlack[3] = newColor[3];
-                    trap_R_SetColor(Some(&colorBlack));
+                    // colorBlack with newColor's alpha (the C set colorBlack[3], then reset it)
+                    let mut black = colorBlack;
+                    black[3] = newColor[3];
+                    trap_R_SetColor(Some(&black));
                     CG_Text_PaintChar(
                         cx,
                         x + ofs as f32,
@@ -204,7 +206,6 @@ pub unsafe extern "C-unwind" fn CG_Text_Paint(
                         (*glyph).t2,
                         (*glyph).glyph,
                     );
-                    colorBlack[3] = 1.0;
                     trap_R_SetColor(Some(&newColor));
                 }
                 CG_Text_PaintChar(
@@ -2169,7 +2170,7 @@ unsafe fn CG_DrawProxWarning(mut cx: Cx) {
         320 - w / 2,
         64 + BIGCHAR_HEIGHT as c_int,
         s.as_ptr(),
-        g_color_table[ColorIndex(COLOR_RED as c_int) as usize].as_mut_ptr(),
+        g_color_table[ColorIndex(COLOR_RED as c_int) as usize].as_ptr().cast_mut(),
     );
 }
 
@@ -2212,7 +2213,7 @@ unsafe fn CG_DrawWarmup(mut cx: Cx) {
                     (320 - w / 2) as f32,
                     60.0,
                     0.6,
-                    colorWhite.as_mut_ptr(),
+                    colorWhite.as_ptr().cast_mut(),
                     s,
                     0.0,
                     0,
@@ -2261,7 +2262,7 @@ unsafe fn CG_DrawWarmup(mut cx: Cx) {
                 (320 - w / 2) as f32,
                 90.0,
                 0.6,
-                colorWhite.as_mut_ptr(),
+                colorWhite.as_ptr().cast_mut(),
                 s,
                 0.0,
                 0,
@@ -2318,7 +2319,7 @@ unsafe fn CG_DrawWarmup(mut cx: Cx) {
             (320 - w / 2) as f32,
             125.0,
             scale,
-            colorWhite.as_mut_ptr(),
+            colorWhite.as_ptr().cast_mut(),
             s,
             0.0,
             0,

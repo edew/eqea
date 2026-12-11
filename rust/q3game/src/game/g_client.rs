@@ -254,7 +254,7 @@ pub unsafe fn SelectInitialSpawnPoint(origin: *mut vec_t, angles: *mut vec_t, g:
     }
 
     if spot.is_null() || SpotWouldTelefrag(spot) != 0 {
-        return SelectSpawnPoint(addr_of_mut!(vec3_origin) as *mut vec_t, origin, angles, g);
+        return SelectSpawnPoint(vec3_origin.as_ptr().cast_mut(), origin, angles, g);
     }
 
     VectorCopy((*spot).s.origin.as_ptr(), origin);

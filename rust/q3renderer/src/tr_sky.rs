@@ -48,7 +48,7 @@ unsafe fn AddSkyPolygon(r: &mut Renderer, nump: c_int, mut vecs: *mut f32) {
     let axis: usize;
 
     // decide which face it maps to
-    VectorCopy(addr_of_mut!(vec3_origin), &mut v);
+    VectorCopy(addr_of!(vec3_origin).cast_mut(), &mut v);
     let mut vp = vecs;
     for _ in 0..nump {
         VectorAdd(vp, addr_of_mut!(v), addr_of_mut!(v));

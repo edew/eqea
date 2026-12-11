@@ -23,11 +23,12 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use crate::global::Global;
 use crate::libc::*;
 use crate::{c, Fmt};
 use q3types::{qboolean, qfalse, qtrue};
 use std::ffi::{c_char, c_int, c_void};
-use std::ptr::{addr_of, addr_of_mut, null_mut};
+use std::ptr::{addr_of_mut, null_mut};
 
 // q_shared.h's values (q3types), typed for array lengths and as the ints
 // Com_Error takes
@@ -188,13 +189,12 @@ impl Default for SharedStatics {
     }
 }
 
-/// The engine's (and the tests') copy
-static mut ENGINE: SharedStatics = SharedStatics::new();
-static mut com_parsename: [c_char; MAX_TOKEN_CHARS] = [0; MAX_TOKEN_CHARS];
+/// The engine's (and the tests') copy, used through its pointer
+static ENGINE: Global<SharedStatics> = Global::new(SharedStatics::new());
 
 #[inline]
 fn engine() -> *mut SharedStatics {
-    &raw mut ENGINE
+    ENGINE.as_ptr()
 }
 
 pub unsafe extern "C-unwind" fn COM_Parse(data_p: *mut *mut c_char) -> *mut c_char {
@@ -206,22 +206,22 @@ pub unsafe fn com_parse_in(st: *mut SharedStatics, data_p: *mut *mut c_char) -> 
     com_parse_ext_in(st, data_p, qtrue)
 }
 
-static mut parse_error_string: [c_char; 4096] = [0; 4096];
+// The C's com_parsename is "": only COM_BeginParseSession, which nothing
+// here calls, names the session. The C's parse_error_string and
+// parse_warning_string, used only while printing, are locals.
 
 /// COM_ParseError (com_parse_error!)
 pub unsafe fn com_parse_error_fmt(f: Fmt) {
-    let s = addr_of_mut!(parse_error_string) as *mut c_char;
-    f(s, 4096);
-    com_printf!(c!("ERROR: %s, line %d: %s\n"), addr_of!(com_parsename) as *const c_char, (*engine()).com_lines, s);
+    let mut s = [0 as c_char; 4096];
+    f(s.as_mut_ptr(), s.len());
+    com_printf!(c!("ERROR: %s, line %d: %s\n"), c!(""), (*engine()).com_lines, s.as_ptr());
 }
-
-static mut parse_warning_string: [c_char; 4096] = [0; 4096];
 
 /// COM_ParseWarning (com_parse_warning!)
 pub unsafe fn com_parse_warning_fmt(f: Fmt) {
-    let s = addr_of_mut!(parse_warning_string) as *mut c_char;
-    f(s, 4096);
-    com_printf!(c!("WARNING: %s, line %d: %s\n"), addr_of!(com_parsename) as *const c_char, (*engine()).com_lines, s);
+    let mut s = [0 as c_char; 4096];
+    f(s.as_mut_ptr(), s.len());
+    com_printf!(c!("WARNING: %s, line %d: %s\n"), c!(""), (*engine()).com_lines, s.as_ptr());
 }
 
 unsafe fn skip_whitespace(st: *mut SharedStatics, mut data: *mut c_char, has_new_lines: &mut bool) -> *mut c_char {

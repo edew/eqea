@@ -963,7 +963,7 @@ ServerOptions_StatusBar
 =================
 */
 unsafe fn ServerOptions_StatusBar(ui: &mut Ui, _ptr: *mut c_void) {
-    UI_DrawString(ui, 320, 440, c!("0 = NO LIMIT"), UI_CENTER | UI_SMALLFONT, colorWhite.as_mut_ptr());
+    UI_DrawString(ui, 320, 440, c!("0 = NO LIMIT"), UI_CENTER | UI_SMALLFONT, colorWhite.as_ptr().cast_mut());
 }
 
 /*
@@ -1842,7 +1842,7 @@ unsafe fn UI_BotSelectMenu_Init(
             p.width = 64;
             p.height = 64;
             p.focuspic = BOTSELECT_SELECTED as *mut c_char;
-            p.focuscolor = colorRed.as_mut_ptr();
+            p.focuscolor = colorRed.as_ptr().cast_mut();
 
             let pb = &mut b.picbuttons[k];
             pb.generic.type_ = MTYPE_BITMAP;
@@ -1858,7 +1858,7 @@ unsafe fn UI_BotSelectMenu_Init(
             pb.width = 128;
             pb.height = 128;
             pb.focuspic = BOTSELECT_SELECT as *mut c_char;
-            pb.focuscolor = colorRed.as_mut_ptr();
+            pb.focuscolor = colorRed.as_ptr().cast_mut();
 
             let pn = &mut b.picnames[k];
             pn.generic.type_ = MTYPE_TEXT;

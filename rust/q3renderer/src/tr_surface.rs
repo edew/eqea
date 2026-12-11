@@ -83,7 +83,7 @@ pub(crate) unsafe fn RB_AddQuadStampExt(
     }
 
     // constant normal all the way around
-    VectorSubtract(addr_of_mut!(vec3_origin), &r.backEnd.viewParms.or.axis[0], &mut normal);
+    VectorSubtract(addr_of!(vec3_origin).cast_mut(), &r.backEnd.viewParms.or.axis[0], &mut normal);
 
     for k in 0..3 {
         r.tess.normal[ndx + 3][k] = normal[k];
@@ -155,7 +155,7 @@ unsafe fn RB_SurfaceSprite(r: &mut Renderer) {
         VectorMA(addr_of_mut!(up), s * radius, &r.backEnd.viewParms.or.axis[1], addr_of_mut!(up));
     }
     if r.backEnd.viewParms.isMirror != 0 {
-        VectorSubtract(addr_of_mut!(vec3_origin), addr_of_mut!(left), addr_of_mut!(left));
+        VectorSubtract(addr_of!(vec3_origin).cast_mut(), addr_of_mut!(left), addr_of_mut!(left));
     }
 
     let origin = (*r.backEnd.currentEntity).e.origin.as_mut_ptr();

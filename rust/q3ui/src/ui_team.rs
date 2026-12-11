@@ -67,7 +67,7 @@ unsafe fn TeamMain_Item(t: *mut menutext_s, id: c_int, y: c_int, string: *const 
     (*t).generic.y = y;
     (*t).string = string as *mut c_char;
     (*t).style = UI_CENTER | UI_SMALLFONT;
-    (*t).color = colorRed.as_mut_ptr();
+    (*t).color = colorRed.as_ptr().cast_mut();
 }
 
 /*

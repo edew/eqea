@@ -531,7 +531,7 @@ unsafe fn PlayerModel_MenuInit(ui: &mut Ui) -> Box<playermodel_t> {
             p.width = 64;
             p.height = 64;
             p.focuspic = MODEL_SELECTED as *mut c_char;
-            p.focuscolor = colorRed.as_mut_ptr();
+            p.focuscolor = colorRed.as_ptr().cast_mut();
 
             let b = &mut s.picbuttons[k];
             b.generic.type_ = MTYPE_BITMAP;
@@ -547,7 +547,7 @@ unsafe fn PlayerModel_MenuInit(ui: &mut Ui) -> Box<playermodel_t> {
             b.width = 128;
             b.height = 128;
             b.focuspic = MODEL_SELECT as *mut c_char;
-            b.focuscolor = colorRed.as_mut_ptr();
+            b.focuscolor = colorRed.as_ptr().cast_mut();
 
             x += 64 + 6;
             k += 1;

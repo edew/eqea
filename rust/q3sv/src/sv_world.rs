@@ -18,7 +18,7 @@
 
 use q3shared::error::ComResult;
 use std::ffi::c_int;
-use std::ptr::{addr_of_mut, write_bytes};
+use std::ptr::write_bytes;
 
 use q3shared::c;
 use q3shared::c_ftoi;
@@ -463,7 +463,7 @@ pub(crate) unsafe fn SV_ClipToEntity(
     let mut angles = (*touch).r.currentAngles.as_ptr();
 
     if (*touch).r.bmodel == 0 {
-        angles = addr_of_mut!(vec3_origin) as *const f32; // boxes don't rotate
+        angles = vec3_origin.as_ptr(); // boxes don't rotate
     }
 
     CM_TransformedBoxTrace(
@@ -541,7 +541,7 @@ pub(crate) unsafe fn SV_ClipMoveToEntities(st: &ServerState, clip: &mut moveclip
         let mut angles = (*touch).r.currentAngles.as_ptr();
 
         if (*touch).r.bmodel == 0 {
-            angles = addr_of_mut!(vec3_origin) as *const f32; // boxes don't rotate
+            angles = vec3_origin.as_ptr(); // boxes don't rotate
         }
 
         CM_TransformedBoxTrace(
@@ -605,10 +605,10 @@ pub(crate) unsafe fn trace(
     capsule: c_int,
 ) -> ComResult<()> {
     if mins.is_null() {
-        mins = addr_of_mut!(vec3_origin) as *mut f32;
+        mins = vec3_origin.as_ptr().cast_mut();
     }
     if maxs.is_null() {
-        maxs = addr_of_mut!(vec3_origin) as *mut f32;
+        maxs = vec3_origin.as_ptr().cast_mut();
     }
 
     let mut clip: moveclip_t = std::mem::zeroed();
