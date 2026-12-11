@@ -88,8 +88,10 @@ use crate::snd_dma::{
     S_StartBackgroundTrack, S_StartLocalSound, S_StartSound, S_StopBackgroundTrack, S_StopLoopingSound,
     S_UpdateEntityPosition,
 };
+use q3shared::modules::{ptr, CgameExports, CgameImports};
 use qcommon::host::ModuleImports;
-use qcommon::vm::{vm_create, vm_free, SyscallArgs, Vm};
+use qcommon::vm::{cgame_exports, vm_call, vm_call_native, vm_create, vm_free, SyscallArgs, Vm};
+use std::ffi::CStr;
 
 /*
 ====================
@@ -461,7 +463,7 @@ pub unsafe fn CL_ShutdownCGame() -> ComResult<()> {
     if client!().cgvm.is_null() {
         return Ok(());
     }
-    vm_call(client!().cgvm, CG_SHUTDOWN as c_int, &[])?;
+    cgame_shutdown()?;
     vm_free(client!().cgvm);
     client!().cgvm = null_mut();
     Ok(())
@@ -960,7 +962,7 @@ pub unsafe fn CL_InitCGame() -> ComResult<()> {
     } else {
         interpret = c_ftou(Cvar_VariableValue(c!("vm_cgame")));
     }
-    client!().cgvm = vm_create(c!("cgame"), CL_CgameSystemCalls, ModuleImports::Syscalls, interpret)?;
+    client!().cgvm = vm_create(c!("cgame"), CL_CgameSystemCalls, ModuleImports::Cgame(&CGAME_IMPORTS), interpret)?;
     if client!().cgvm.is_null() {
         return com_err!(ERR_DROP as c_int, c!("VM_Create on cgame failed"));
     }
@@ -969,11 +971,7 @@ pub unsafe fn CL_InitCGame() -> ComResult<()> {
     // init for this gamestate
     // use the lastExecutedServerCommand instead of the serverCommandSequence
     // otherwise server commands sent just before a gamestate are dropped
-    vm_call(
-        client!().cgvm,
-        CG_INIT as c_int,
-        &[client!().clc.serverMessageSequence, client!().clc.lastExecutedServerCommand, client!().clc.clientNum],
-    )?;
+    cgame_init(client!().clc.serverMessageSequence, client!().clc.lastExecutedServerCommand, client!().clc.clientNum)?;
 
     // we will send a usercmd this frame, which
     // will cause the server to send us the first snapshot
@@ -1004,7 +1002,7 @@ pub unsafe fn CL_GameCommand() -> ComResult<c_int> {
         return Ok(QFALSE);
     }
 
-    Ok(vm_call(client!().cgvm, CG_CONSOLE_COMMAND as c_int, &[])? as c_int)
+    Ok(cgame_console_command()? as c_int)
 }
 
 /*
@@ -1013,11 +1011,7 @@ CL_CGameRendering
 =====================
 */
 pub unsafe fn CL_CGameRendering(stereo: stereoFrame_t) -> ComResult<()> {
-    vm_call(
-        client!().cgvm,
-        CG_DRAW_ACTIVE_FRAME as c_int,
-        &[client!().cl.serverTime, stereo as c_int, client!().clc.demoplaying as c_int],
-    )?;
+    cgame_draw_active_frame(client!().cl.serverTime, stereo, client!().clc.demoplaying != 0)?;
     VM_Debug(0);
     Ok(())
 }
@@ -1248,4 +1242,775 @@ pub unsafe fn CL_SetCGameTime() -> ComResult<()> {
         }
     }
     Ok(())
+}
+
+// ---- the native cgame's imports (q3shared's CgameImports): each method
+// is CL_CgameSystemCalls' case, with the module's references and slices
+// where a QVM passes offsets into its memory ----
+
+/// What VM_Create hands the native cgame
+pub(crate) static CGAME_IMPORTS: &dyn CgameImports = &CgameSyscalls;
+
+struct CgameSyscalls;
+
+impl CgameImports for CgameSyscalls {
+    fn Print(&self, text: &CStr) -> ComResult<()> {
+        unsafe {
+            let s = ptr::cs(text);
+            com_printf!(c!("%s"), s);
+            Ok(())
+        }
+    }
+
+    fn Error(&self, text: &CStr) -> ComResult<()> {
+        com_err!(ERR_DROP as c_int, c!("%s"), text.as_ptr())
+    }
+
+    fn Milliseconds(&self) -> ComResult<c_int> {
+        unsafe { Ok(Sys_Milliseconds() as c_int) }
+    }
+
+    fn Cvar_Register(
+        &self,
+        vmCvar: Option<&mut vmCvar_t>,
+        varName: &CStr,
+        defaultValue: &CStr,
+        flags: c_int,
+    ) -> ComResult<()> {
+        unsafe {
+            Cvar_Register((ptr::om(vmCvar)) as _, ptr::cs(varName), ptr::cs(defaultValue), flags as c_int)?;
+            Ok(())
+        }
+    }
+
+    fn Cvar_Update(&self, vmCvar: &mut vmCvar_t) -> ComResult<()> {
+        unsafe {
+            Cvar_Update((ptr::m(vmCvar)) as _)?;
+            Ok(())
+        }
+    }
+
+    fn Cvar_Set(&self, var_name: &CStr, value: &CStr) -> ComResult<()> {
+        unsafe {
+            Cvar_Set(ptr::cs(var_name), ptr::cs(value))?;
+            Ok(())
+        }
+    }
+
+    fn Cvar_VariableStringBuffer(&self, var_name: &CStr, buffer: &mut [c_char]) -> ComResult<()> {
+        unsafe {
+            Cvar_VariableStringBuffer(ptr::cs(var_name), buffer.as_mut_ptr() as _, ptr::len(buffer));
+            Ok(())
+        }
+    }
+
+    fn Argc(&self) -> ComResult<c_int> {
+        Ok(Cmd_Argc())
+    }
+
+    fn Argv(&self, n: c_int, buffer: &mut [c_char]) -> ComResult<()> {
+        unsafe {
+            Cmd_ArgvBuffer(n as c_int, buffer.as_mut_ptr() as _, ptr::len(buffer));
+            Ok(())
+        }
+    }
+
+    fn Args(&self, buffer: &mut [c_char]) -> ComResult<()> {
+        unsafe {
+            Cmd_ArgsBuffer(buffer.as_mut_ptr() as _, ptr::len(buffer));
+            Ok(())
+        }
+    }
+
+    fn FS_FOpenFile(&self, qpath: &CStr, f: Option<&mut fileHandle_t>, mode: fsMode_t) -> ComResult<c_int> {
+        unsafe { Ok(FS_FOpenFileByMode(ptr::cs(qpath), (ptr::om(f)) as _, mode as fsMode_t)? as c_int) }
+    }
+
+    fn FS_Read(&self, buffer: &mut [c_char], f: fileHandle_t) -> ComResult<()> {
+        unsafe {
+            FS_Read2(buffer.as_mut_ptr() as _, ptr::len(buffer) as c_int, f as fileHandle_t)?;
+            Ok(())
+        }
+    }
+
+    fn FS_Write(&self, buffer: &[c_char], f: fileHandle_t) -> ComResult<()> {
+        unsafe {
+            FS_Write(buffer.as_ptr() as _, ptr::len(buffer) as c_int, f as fileHandle_t)?;
+            Ok(())
+        }
+    }
+
+    fn FS_FCloseFile(&self, f: fileHandle_t) -> ComResult<()> {
+        unsafe {
+            FS_FCloseFile(f as fileHandle_t)?;
+            Ok(())
+        }
+    }
+
+    fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> ComResult<c_int> {
+        unsafe { Ok(FS_Seek(f as fileHandle_t, offset as c_long, origin as c_int)? as c_int) }
+    }
+
+    fn SendConsoleCommand(&self, text: &CStr) -> ComResult<()> {
+        unsafe {
+            Cbuf_AddText(ptr::cs(text));
+            Ok(())
+        }
+    }
+
+    fn AddCommand(&self, cmdName: &CStr) -> ComResult<()> {
+        unsafe {
+            CL_AddCgameCommand(ptr::cs(cmdName));
+            Ok(())
+        }
+    }
+
+    fn RemoveCommand(&self, cmdName: &CStr) -> ComResult<()> {
+        unsafe {
+            Cmd_RemoveCommand(ptr::cs(cmdName));
+            Ok(())
+        }
+    }
+
+    fn SendClientCommand(&self, text: &CStr) -> ComResult<()> {
+        unsafe {
+            CL_AddReliableCommand(ptr::cs(text))?;
+            Ok(())
+        }
+    }
+
+    fn UpdateScreen(&self) -> ComResult<()> {
+        unsafe {
+            // this is used during lengthy level loading, so pump message loop
+            //		Com_EventLoop();	// FIXME: if a server restarts here, BAD THINGS HAPPEN!
+            // We can't call Com_EventLoop here, a restart will crash and this _does_ happen
+            // if there is a map change while we are downloading at pk3.
+            // ZOID
+            SCR_UpdateScreen()?;
+            Ok(())
+        }
+    }
+
+    fn CM_LoadMap(&self, mapname: &CStr) -> ComResult<()> {
+        unsafe {
+            CL_CM_LoadMap(ptr::cs(mapname))?;
+            Ok(())
+        }
+    }
+
+    fn CM_NumInlineModels(&self) -> ComResult<c_int> {
+        unsafe { Ok(CM_NumInlineModels() as c_int) }
+    }
+
+    fn CM_InlineModel(&self, index: c_int) -> ComResult<clipHandle_t> {
+        unsafe { Ok(CM_InlineModel(index as c_int)? as clipHandle_t) }
+    }
+
+    fn CM_TempBoxModel(&self, mins: &vec3_t, maxs: &vec3_t) -> ComResult<clipHandle_t> {
+        unsafe {
+            Ok(CM_TempBoxModel((ptr::r(mins)) as _, (ptr::r(maxs)) as _, /*int capsule*/ QFALSE) as clipHandle_t)
+        }
+    }
+
+    fn CM_TempCapsuleModel(&self, mins: &vec3_t, maxs: &vec3_t) -> ComResult<clipHandle_t> {
+        unsafe {
+            Ok(CM_TempBoxModel((ptr::r(mins)) as _, (ptr::r(maxs)) as _, /*int capsule*/ QTRUE) as clipHandle_t)
+        }
+    }
+
+    fn CM_PointContents(&self, p: &vec3_t, model: clipHandle_t) -> ComResult<c_int> {
+        unsafe { Ok(CM_PointContents((ptr::r(p)) as _, model as clipHandle_t)? as c_int) }
+    }
+
+    fn CM_TransformedPointContents(
+        &self,
+        p: &vec3_t,
+        model: clipHandle_t,
+        origin: &vec3_t,
+        angles: &vec3_t,
+    ) -> ComResult<c_int> {
+        unsafe {
+            Ok(CM_TransformedPointContents(
+                (ptr::r(p)) as _,
+                model as clipHandle_t,
+                (ptr::r(origin)) as _,
+                (ptr::r(angles)) as _,
+            )? as isize as c_int)
+        }
+    }
+
+    fn CM_BoxTrace(
+        &self,
+        results: &mut trace_t,
+        start: &vec3_t,
+        end: &vec3_t,
+        mins: Option<&vec3_t>,
+        maxs: Option<&vec3_t>,
+        model: clipHandle_t,
+        brushmask: c_int,
+    ) -> ComResult<()> {
+        unsafe {
+            CM_BoxTrace(
+                (ptr::m(results)) as _,
+                (ptr::r(start)) as _,
+                (ptr::r(end)) as _,
+                (ptr::or(mins)) as _,
+                (ptr::or(maxs)) as _,
+                model as clipHandle_t,
+                brushmask as c_int,
+                /*int capsule*/ QFALSE,
+            )?;
+            Ok(())
+        }
+    }
+
+    fn CM_CapsuleTrace(
+        &self,
+        results: &mut trace_t,
+        start: &vec3_t,
+        end: &vec3_t,
+        mins: Option<&vec3_t>,
+        maxs: Option<&vec3_t>,
+        model: clipHandle_t,
+        brushmask: c_int,
+    ) -> ComResult<()> {
+        unsafe {
+            CM_BoxTrace(
+                (ptr::m(results)) as _,
+                (ptr::r(start)) as _,
+                (ptr::r(end)) as _,
+                (ptr::or(mins)) as _,
+                (ptr::or(maxs)) as _,
+                model as clipHandle_t,
+                brushmask as c_int,
+                /*int capsule*/ QTRUE,
+            )?;
+            Ok(())
+        }
+    }
+
+    fn CM_TransformedBoxTrace(
+        &self,
+        results: &mut trace_t,
+        start: &vec3_t,
+        end: &vec3_t,
+        mins: Option<&vec3_t>,
+        maxs: Option<&vec3_t>,
+        model: clipHandle_t,
+        brushmask: c_int,
+        origin: &vec3_t,
+        angles: &vec3_t,
+    ) -> ComResult<()> {
+        unsafe {
+            CM_TransformedBoxTrace(
+                (ptr::m(results)) as _,
+                (ptr::r(start)) as _,
+                (ptr::r(end)) as _,
+                (ptr::or(mins)) as _,
+                (ptr::or(maxs)) as _,
+                model as clipHandle_t,
+                brushmask as c_int,
+                (ptr::r(origin)) as _,
+                (ptr::r(angles)) as _,
+                /*int capsule*/ QFALSE,
+            )?;
+            Ok(())
+        }
+    }
+
+    fn CM_TransformedCapsuleTrace(
+        &self,
+        results: &mut trace_t,
+        start: &vec3_t,
+        end: &vec3_t,
+        mins: Option<&vec3_t>,
+        maxs: Option<&vec3_t>,
+        model: clipHandle_t,
+        brushmask: c_int,
+        origin: &vec3_t,
+        angles: &vec3_t,
+    ) -> ComResult<()> {
+        unsafe {
+            CM_TransformedBoxTrace(
+                (ptr::m(results)) as _,
+                (ptr::r(start)) as _,
+                (ptr::r(end)) as _,
+                (ptr::or(mins)) as _,
+                (ptr::or(maxs)) as _,
+                model as clipHandle_t,
+                brushmask as c_int,
+                (ptr::r(origin)) as _,
+                (ptr::r(angles)) as _,
+                /*int capsule*/ QTRUE,
+            )?;
+            Ok(())
+        }
+    }
+
+    fn CM_MarkFragments(
+        &self,
+        points: &[vec3_t],
+        projection: &vec3_t,
+        pointBuffer: &mut [vec3_t],
+        fragmentBuffer: &mut [markFragment_t],
+    ) -> ComResult<c_int> {
+        Ok(unsafe {
+            client!().re.MarkFragments.unwrap()(
+                ptr::len(points),
+                points.as_ptr() as _,
+                projection.as_ptr(),
+                ptr::len(pointBuffer),
+                pointBuffer.as_mut_ptr() as _,
+                ptr::len(fragmentBuffer),
+                fragmentBuffer.as_mut_ptr(),
+            )
+        })
+    }
+
+    fn S_StartSound(
+        &self,
+        origin: Option<&vec3_t>,
+        entityNum: c_int,
+        entchannel: c_int,
+        sfx: sfxHandle_t,
+    ) -> ComResult<()> {
+        unsafe {
+            S_StartSound((ptr::or(origin)) as _, entityNum as _, entchannel as _, sfx as _)?;
+            Ok(())
+        }
+    }
+
+    fn S_StartLocalSound(&self, sfx: sfxHandle_t, channelNum: c_int) -> ComResult<()> {
+        unsafe {
+            S_StartLocalSound(sfx as _, channelNum as _)?;
+            Ok(())
+        }
+    }
+
+    fn S_ClearLoopingSounds(&self, killall: bool) -> ComResult<()> {
+        unsafe {
+            S_ClearLoopingSounds(killall as _);
+            Ok(())
+        }
+    }
+
+    fn S_AddLoopingSound(
+        &self,
+        entityNum: c_int,
+        origin: &vec3_t,
+        velocity: &vec3_t,
+        sfx: sfxHandle_t,
+    ) -> ComResult<()> {
+        unsafe {
+            S_AddLoopingSound(entityNum as _, (ptr::r(origin)) as _, (ptr::r(velocity)) as _, sfx as _)?;
+            Ok(())
+        }
+    }
+
+    fn S_AddRealLoopingSound(
+        &self,
+        entityNum: c_int,
+        origin: &vec3_t,
+        velocity: &vec3_t,
+        sfx: sfxHandle_t,
+    ) -> ComResult<()> {
+        unsafe {
+            S_AddRealLoopingSound(entityNum as _, (ptr::r(origin)) as _, (ptr::r(velocity)) as _, sfx as _)?;
+            Ok(())
+        }
+    }
+
+    fn S_StopLoopingSound(&self, entityNum: c_int) -> ComResult<()> {
+        unsafe {
+            S_StopLoopingSound(entityNum as _);
+            Ok(())
+        }
+    }
+
+    fn S_UpdateEntityPosition(&self, entityNum: c_int, origin: &vec3_t) -> ComResult<()> {
+        unsafe {
+            S_UpdateEntityPosition(entityNum as _, (ptr::r(origin)) as _)?;
+            Ok(())
+        }
+    }
+
+    fn S_Respatialize(&self, entityNum: c_int, origin: &vec3_t, axis: &[vec3_t; 3], inwater: c_int) -> ComResult<()> {
+        unsafe {
+            S_Respatialize(entityNum as _, (ptr::r(origin)) as _, axis.as_ptr() as _, inwater as _)?;
+            Ok(())
+        }
+    }
+
+    fn S_RegisterSound(&self, sample: &CStr, compressed: bool) -> ComResult<sfxHandle_t> {
+        unsafe { Ok(S_RegisterSound(ptr::cs(sample), compressed as _)? as sfxHandle_t) }
+    }
+
+    fn S_StartBackgroundTrack(&self, intro: &CStr, loop_: &CStr) -> ComResult<()> {
+        unsafe {
+            S_StartBackgroundTrack(ptr::cs(intro), ptr::cs(loop_))?;
+            Ok(())
+        }
+    }
+
+    fn R_LoadWorldMap(&self, mapname: &CStr) -> ComResult<()> {
+        unsafe {
+            client!().re.LoadWorld.unwrap()(ptr::cs(mapname));
+            Ok(())
+        }
+    }
+
+    fn R_RegisterModel(&self, name: &CStr) -> ComResult<qhandle_t> {
+        unsafe { Ok(client!().re.RegisterModel.unwrap()(ptr::cs(name)) as qhandle_t) }
+    }
+
+    fn R_RegisterSkin(&self, name: &CStr) -> ComResult<qhandle_t> {
+        unsafe { Ok(client!().re.RegisterSkin.unwrap()(ptr::cs(name)) as qhandle_t) }
+    }
+
+    fn R_RegisterShader(&self, name: &CStr) -> ComResult<qhandle_t> {
+        unsafe { Ok(client!().re.RegisterShader.unwrap()(ptr::cs(name)) as qhandle_t) }
+    }
+
+    fn R_RegisterShaderNoMip(&self, name: &CStr) -> ComResult<qhandle_t> {
+        unsafe { Ok(client!().re.RegisterShaderNoMip.unwrap()(ptr::cs(name)) as qhandle_t) }
+    }
+
+    fn R_RegisterFont(&self, fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) -> ComResult<()> {
+        unsafe {
+            client!().re.RegisterFont.unwrap()(fontName.as_ptr(), pointSize, font);
+            // no return in the C: falls through to CG_R_CLEARSCENE
+            client!().re.ClearScene.unwrap()();
+        }
+        Ok(())
+    }
+
+    fn R_ClearScene(&self) -> ComResult<()> {
+        unsafe { client!().re.ClearScene.unwrap()() };
+        Ok(())
+    }
+
+    fn R_AddRefEntityToScene(&self, re: &refEntity_t) -> ComResult<()> {
+        unsafe {
+            client!().re.AddRefEntityToScene.unwrap()(ptr::r(re));
+            Ok(())
+        }
+    }
+
+    fn R_AddPolyToScene(&self, hShader: qhandle_t, verts: &[polyVert_t]) -> ComResult<()> {
+        unsafe {
+            client!().re.AddPolyToScene.unwrap()(
+                hShader as qhandle_t,
+                ptr::len(verts) as c_int,
+                verts.as_ptr() as _,
+                1,
+            );
+            Ok(())
+        }
+    }
+
+    fn R_AddLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()> {
+        unsafe {
+            client!().re.AddLightToScene.unwrap()((ptr::r(org)) as _, intensity, r, g, b);
+            Ok(())
+        }
+    }
+
+    fn R_AddAdditiveLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()> {
+        unsafe {
+            client!().re.AddAdditiveLightToScene.unwrap()((ptr::r(org)) as _, intensity, r, g, b);
+            Ok(())
+        }
+    }
+
+    fn R_RenderScene(&self, fd: &refdef_t) -> ComResult<()> {
+        unsafe {
+            client!().re.RenderScene.unwrap()(ptr::r(fd));
+            Ok(())
+        }
+    }
+
+    fn R_SetColor(&self, rgba: Option<&vec4_t>) -> ComResult<()> {
+        unsafe {
+            client!().re.SetColor.unwrap()((ptr::or(rgba)) as _);
+            Ok(())
+        }
+    }
+
+    fn R_DrawStretchPic(
+        &self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        s1: f32,
+        t1: f32,
+        s2: f32,
+        t2: f32,
+        hShader: qhandle_t,
+    ) -> ComResult<()> {
+        unsafe {
+            client!().re.DrawStretchPic.unwrap()(x, y, w, h, s1, t1, s2, t2, hShader as qhandle_t);
+            Ok(())
+        }
+    }
+
+    fn R_ModelBounds(&self, model: clipHandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) -> ComResult<()> {
+        unsafe {
+            client!().re.ModelBounds.unwrap()(model as qhandle_t, (ptr::m(mins)) as _, (ptr::m(maxs)) as _);
+            Ok(())
+        }
+    }
+
+    fn R_LerpTag(
+        &self,
+        tag: &mut orientation_t,
+        mod_: clipHandle_t,
+        startFrame: c_int,
+        endFrame: c_int,
+        frac: f32,
+        tagName: &CStr,
+    ) -> ComResult<c_int> {
+        unsafe {
+            Ok(client!().re.LerpTag.unwrap()(
+                (ptr::m(tag)) as _,
+                mod_ as qhandle_t,
+                startFrame as c_int,
+                endFrame as c_int,
+                frac,
+                ptr::cs(tagName),
+            ) as c_int)
+        }
+    }
+
+    fn R_RemapShader(&self, oldShader: &CStr, newShader: &CStr, timeOffset: &CStr) -> ComResult<()> {
+        unsafe {
+            client!().re.RemapShader.unwrap()(ptr::cs(oldShader), ptr::cs(newShader), ptr::cs(timeOffset));
+            Ok(())
+        }
+    }
+
+    fn GetGlconfig(&self, glconfig: &mut glconfig_t) -> ComResult<()> {
+        unsafe {
+            CL_GetGlconfig((ptr::m(glconfig)) as _);
+            Ok(())
+        }
+    }
+
+    fn GetGameState(&self, gamestate: &mut gameState_t) -> ComResult<()> {
+        unsafe {
+            CL_GetGameState((ptr::m(gamestate)) as _);
+            Ok(())
+        }
+    }
+
+    fn GetCurrentSnapshotNumber(&self, snapshotNumber: &mut c_int, serverTime: &mut c_int) -> ComResult<()> {
+        unsafe {
+            CL_GetCurrentSnapshotNumber((ptr::m(snapshotNumber)) as _, (ptr::m(serverTime)) as _);
+            Ok(())
+        }
+    }
+
+    fn GetSnapshot(&self, snapshotNumber: c_int, snapshot: &mut snapshot_t) -> ComResult<bool> {
+        unsafe { Ok((CL_GetSnapshot(snapshotNumber as c_int, (ptr::m(snapshot)) as _)?) != 0) }
+    }
+
+    fn GetServerCommand(&self, serverCommandNumber: c_int) -> ComResult<bool> {
+        unsafe { Ok((CL_GetServerCommand(serverCommandNumber as c_int)?) != 0) }
+    }
+
+    fn GetCurrentCmdNumber(&self) -> ComResult<c_int> {
+        unsafe { Ok(CL_GetCurrentCmdNumber() as c_int) }
+    }
+
+    fn GetUserCmd(&self, cmdNumber: c_int, ucmd: &mut usercmd_t) -> ComResult<bool> {
+        unsafe { Ok((CL_GetUserCmd(cmdNumber as c_int, (ptr::m(ucmd)) as _)?) != 0) }
+    }
+
+    fn SetUserCmdValue(&self, stateValue: c_int, sensitivityScale: f32) -> ComResult<()> {
+        unsafe {
+            CL_SetUserCmdValue(stateValue as c_int, sensitivityScale);
+            Ok(())
+        }
+    }
+
+    fn MemoryRemaining(&self) -> ComResult<c_int> {
+        unsafe { Ok(Hunk_MemoryRemaining() as c_int) }
+    }
+
+    fn Key_IsDown(&self, keynum: c_int) -> ComResult<bool> {
+        unsafe { Ok((Key_IsDown(keynum as _)) != 0) }
+    }
+
+    fn Key_GetCatcher(&self) -> ComResult<c_int> {
+        unsafe { Ok(Key_GetCatcher() as c_int) }
+    }
+
+    fn Key_SetCatcher(&self, catcher: c_int) -> ComResult<()> {
+        unsafe {
+            Key_SetCatcher(catcher as c_int);
+            Ok(())
+        }
+    }
+
+    fn Key_GetKey(&self, binding: &CStr) -> ComResult<c_int> {
+        unsafe { Ok(Key_GetKey(ptr::cs(binding)) as c_int) }
+    }
+
+    fn PC_AddGlobalDefine(&self, define: &CStr) -> ComResult<c_int> {
+        unsafe { Ok(qcommon::host::server().pc_add_global_define(ptr::cs(define)) as c_int) }
+    }
+
+    fn PC_LoadSource(&self, filename: &CStr) -> ComResult<c_int> {
+        unsafe { Ok(qcommon::host::server().pc_load_source_handle(ptr::cs(filename)) as c_int) }
+    }
+
+    fn PC_FreeSource(&self, handle: c_int) -> ComResult<c_int> {
+        unsafe { Ok(qcommon::host::server().pc_free_source_handle(handle as c_int) as c_int) }
+    }
+
+    fn PC_ReadToken(&self, handle: c_int, pc_token: &mut pc_token_t) -> ComResult<c_int> {
+        unsafe {
+            Ok(qcommon::host::server().pc_read_token_handle(handle as c_int, (ptr::m(pc_token)) as _) as isize as c_int)
+        }
+    }
+
+    unsafe fn PC_SourceFileAndLine(&self, handle: c_int, filename: *mut c_char, line: &mut c_int) -> ComResult<c_int> {
+        Ok(qcommon::host::server().pc_source_file_and_line(handle, filename, line))
+    }
+
+    fn S_StopBackgroundTrack(&self) -> ComResult<()> {
+        unsafe {
+            S_StopBackgroundTrack()?;
+            Ok(())
+        }
+    }
+
+    fn RealTime(&self, qtime: &mut qtime_t) -> ComResult<c_int> {
+        unsafe { Ok(Com_RealTime((ptr::m(qtime)) as _) as c_int) }
+    }
+
+    fn SnapVector(&self, v: &mut vec3_t) -> ComResult<()> {
+        unsafe { Sys_SnapVector(v.as_mut_ptr()) };
+        Ok(())
+    }
+
+    fn CIN_PlayCinematic(
+        &self,
+        arg0: &CStr,
+        xpos: c_int,
+        ypos: c_int,
+        width: c_int,
+        height: c_int,
+        bits: c_int,
+    ) -> ComResult<c_int> {
+        unsafe {
+            Ok(CIN_PlayCinematic(ptr::cs(arg0), xpos as _, ypos as _, width as _, height as _, bits as _)? as isize
+                as c_int)
+        }
+    }
+
+    fn CIN_StopCinematic(&self, handle: c_int) -> ComResult<e_status> {
+        unsafe { Ok(CIN_StopCinematic(handle as _)? as e_status) }
+    }
+
+    fn CIN_RunCinematic(&self, handle: c_int) -> ComResult<e_status> {
+        unsafe { Ok(CIN_RunCinematic(handle as _)? as e_status) }
+    }
+
+    fn CIN_DrawCinematic(&self, handle: c_int) -> ComResult<()> {
+        unsafe {
+            CIN_DrawCinematic(handle as _);
+            Ok(())
+        }
+    }
+
+    fn CIN_SetExtents(&self, handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) -> ComResult<()> {
+        unsafe {
+            CIN_SetExtents(handle as _, x as _, y as _, w as _, h as _);
+            Ok(())
+        }
+    }
+
+    fn GetEntityToken(&self, buffer: &mut [c_char]) -> ComResult<bool> {
+        unsafe { Ok((client!().re.GetEntityToken.unwrap()(buffer.as_mut_ptr() as _, ptr::len(buffer))) != 0) }
+    }
+
+    fn R_inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> ComResult<bool> {
+        unsafe { Ok((client!().re.inPVS.unwrap()((ptr::r(p1)) as _, (ptr::r(p2)) as _)) != 0) }
+    }
+}
+
+// ---- the client's calls into the cgame: the native module's
+// CgameExports, or the QVM's vmMain ----
+
+/// `native` for a native cgame (inside vm_call_native), `qvm` (vm_call)
+/// for a QVM
+unsafe fn cgame<R>(
+    native: impl FnOnce(&dyn CgameExports) -> R,
+    qvm: impl FnOnce(*mut Vm) -> ComResult<R>,
+) -> ComResult<R> {
+    let vm = client!().cgvm;
+    match cgame_exports(vm) {
+        Some(g) => vm_call_native(vm, || native(g)),
+        None => qvm(vm),
+    }
+}
+
+/// CG_INIT
+pub(crate) unsafe fn cgame_init(
+    serverMessageNum: c_int,
+    serverCommandSequence: c_int,
+    clientNum: c_int,
+) -> ComResult<()> {
+    let a = [serverMessageNum, serverCommandSequence, clientNum];
+    cgame(|g| g.Init(a[0], a[1], a[2]), |vm| vm_call(vm, CG_INIT as c_int, &a).map(drop))
+}
+
+/// CG_SHUTDOWN
+pub(crate) unsafe fn cgame_shutdown() -> ComResult<()> {
+    cgame(|g| g.Shutdown(), |vm| vm_call(vm, CG_SHUTDOWN as c_int, &[]).map(drop))
+}
+
+/// CG_CONSOLE_COMMAND
+pub(crate) unsafe fn cgame_console_command() -> ComResult<bool> {
+    cgame(|g| g.ConsoleCommand(), |vm| Ok(vm_call(vm, CG_CONSOLE_COMMAND as c_int, &[])? as c_int != 0))
+}
+
+/// CG_DRAW_ACTIVE_FRAME
+pub(crate) unsafe fn cgame_draw_active_frame(
+    serverTime: c_int,
+    stereo: stereoFrame_t,
+    demoPlayback: bool,
+) -> ComResult<()> {
+    cgame(
+        |g| g.DrawActiveFrame(serverTime, stereo, demoPlayback),
+        |vm| {
+            vm_call(vm, CG_DRAW_ACTIVE_FRAME as c_int, &[serverTime, stereo as c_int, demoPlayback as c_int]).map(drop)
+        },
+    )
+}
+
+/// CG_CROSSHAIR_PLAYER
+pub(crate) unsafe fn cgame_crosshair_player() -> ComResult<c_int> {
+    cgame(|g| g.CrosshairPlayer(), |vm| Ok(vm_call(vm, CG_CROSSHAIR_PLAYER as c_int, &[])? as c_int))
+}
+
+/// CG_LAST_ATTACKER
+pub(crate) unsafe fn cgame_last_attacker() -> ComResult<c_int> {
+    cgame(|g| g.LastAttacker(), |vm| Ok(vm_call(vm, CG_LAST_ATTACKER as c_int, &[])? as c_int))
+}
+
+/// CG_KEY_EVENT
+pub(crate) unsafe fn cgame_key_event(key: c_int, down: bool) -> ComResult<()> {
+    cgame(|g| g.KeyEvent(key, down), |vm| vm_call(vm, CG_KEY_EVENT as c_int, &[key, down as c_int]).map(drop))
+}
+
+/// CG_MOUSE_EVENT
+pub(crate) unsafe fn cgame_mouse_event(dx: c_int, dy: c_int) -> ComResult<()> {
+    cgame(|g| g.MouseEvent(dx, dy), |vm| vm_call(vm, CG_MOUSE_EVENT as c_int, &[dx, dy]).map(drop))
+}
+
+/// CG_EVENT_HANDLING
+pub(crate) unsafe fn cgame_event_handling(type_: c_int) -> ComResult<()> {
+    cgame(|g| g.EventHandling(type_), |vm| vm_call(vm, CG_EVENT_HANDLING as c_int, &[type_]).map(drop))
 }

@@ -44,64 +44,52 @@ macro_rules! mp_else {
     };
 }
 
-/// vmMain: this is the only way control passes into the module.
-// the engine reaches it through the crate root (VM_Create's static modules)
-pub unsafe extern "C-unwind" fn vmMain(
-    command: c_int,
-    arg0: c_int,
-    arg1: c_int,
-    arg2: c_int,
-    _arg3: c_int,
-    _arg4: c_int,
-    _arg5: c_int,
-    _arg6: c_int,
-    _arg7: c_int,
-    _arg8: c_int,
-    _arg9: c_int,
-    _arg10: c_int,
-    _arg11: c_int,
-) -> isize {
-    #[cfg_attr(not(missionpack), allow(unused_mut))]
-    let mut cx = Cx::entry();
-    match command as cgameExport_t {
-        CG_INIT => {
-            CG_Init(cx, arg0, arg1, arg2);
-            return 0;
-        }
-        CG_SHUTDOWN => {
-            CG_Shutdown();
-            return 0;
-        }
-        CG_CONSOLE_COMMAND => return CG_ConsoleCommand(cx) as isize,
-        CG_DRAW_ACTIVE_FRAME => {
-            CG_DrawActiveFrame(cx, arg0, arg1 as stereoFrame_t, arg2 as qboolean);
-            return 0;
-        }
-        CG_CROSSHAIR_PLAYER => return CG_CrosshairPlayer(cx) as isize,
-        CG_LAST_ATTACKER => return CG_LastAttacker(cx) as isize,
-        CG_KEY_EVENT => {
-            CG_KeyEvent(cx, arg0, arg1 as qboolean);
-            return 0;
-        }
-        CG_MOUSE_EVENT => {
-            #[cfg(missionpack)]
-            {
-                cx.cgDC.cursorx = cx.cgs.cursorX;
-                cx.cgDC.cursory = cx.cgs.cursorY;
-            }
-            CG_MouseEvent(cx, arg0, arg1);
-            return 0;
-        }
-        CG_EVENT_HANDLING => {
-            CG_EventHandling(cx, arg0);
-            return 0;
-        }
-        _ => {
-            cg_error!(c!("vmMain: unknown command %i"), command);
-        }
+/// vmMain: the client's calls into the module (q3shared's CgameExports),
+/// each an entry point (Cx::entry).
+struct CgameModule;
+
+impl CgameExports for CgameModule {
+    fn Init(&self, serverMessageNum: c_int, serverCommandSequence: c_int, clientNum: c_int) {
+        unsafe { CG_Init(Cx::entry(), serverMessageNum, serverCommandSequence, clientNum) }
     }
-    -1
+    fn Shutdown(&self) {
+        // vmMain took the entry for every command
+        let _ = unsafe { Cx::entry() };
+        unsafe { CG_Shutdown() }
+    }
+    fn ConsoleCommand(&self) -> bool {
+        unsafe { CG_ConsoleCommand(Cx::entry()) != 0 }
+    }
+    fn DrawActiveFrame(&self, serverTime: c_int, stereoView: stereoFrame_t, demoPlayback: bool) {
+        unsafe { CG_DrawActiveFrame(Cx::entry(), serverTime, stereoView, demoPlayback as qboolean) }
+    }
+    fn CrosshairPlayer(&self) -> c_int {
+        unsafe { CG_CrosshairPlayer(Cx::entry()) }
+    }
+    fn LastAttacker(&self) -> c_int {
+        unsafe { CG_LastAttacker(Cx::entry()) }
+    }
+    fn KeyEvent(&self, key: c_int, down: bool) {
+        unsafe { CG_KeyEvent(Cx::entry(), key, down as qboolean) }
+    }
+    fn MouseEvent(&self, dx: c_int, dy: c_int) {
+        #[cfg_attr(not(missionpack), allow(unused_mut))]
+        let mut cx = unsafe { Cx::entry() };
+        #[cfg(missionpack)]
+        {
+            cx.cgDC.cursorx = cx.cgs.cursorX;
+            cx.cgDC.cursory = cx.cgs.cursorY;
+        }
+        unsafe { CG_MouseEvent(cx, dx, dy) }
+    }
+    fn EventHandling(&self, type_: c_int) {
+        unsafe { CG_EventHandling(Cx::entry(), type_) }
+    }
 }
+
+/// How the engine enters the module (q3platform's native_module!)
+pub const ENTRY: ModuleEntry =
+    ModuleEntry::Cgame { set_imports: super::cg_syscalls::set_imports, exports: &CgameModule };
 
 macro_rules! vm_cvars {
     ($($(#[$m:meta])* $name:ident),* $(,)?) => {

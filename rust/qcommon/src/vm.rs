@@ -46,7 +46,7 @@ use crate::files::{FS_FreeFile, FS_ReadFile};
 use crate::host::{ModuleEntry, ModuleImports, ModuleMainFn};
 use crate::sys::{h_high, vmHeader_t, vmSymbol_s};
 use crate::vm_interpreted::{Prepared, VM_CallInterpreted};
-use q3shared::modules::GameExports;
+use q3shared::modules::{CgameExports, GameExports};
 
 const MAX_QPATH: usize = 64;
 const VM_MAGIC: c_int = 0x12721444;
@@ -88,6 +88,8 @@ pub(crate) struct Interp {
 pub(crate) enum Native {
     /// the game module's trait
     Game(&'static dyn GameExports),
+    /// the cgame module's trait
+    Cgame(&'static dyn CgameExports),
     /// id's integer interface: vmMain
     Syscalls(ModuleMainFn),
 }
@@ -477,7 +479,9 @@ pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> ComResult<
     // if we have a dll loaded, call it directly; what a native module
     // raises (its own errors, its syscalls') comes back here
     let r = match (*vm).kind {
-        VmKind::Native(Native::Game(_)) => com_err!(ERR_FATAL, c!("VM_Call on the native game: call its trait")),
+        VmKind::Native(Native::Game(_) | Native::Cgame(_)) => {
+            com_err!(ERR_FATAL, c!("VM_Call on a native module with a trait: call the trait"))
+        }
         VmKind::Native(Native::Syscalls(entry)) => {
             catch(|| entry(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12]))
         }
@@ -497,6 +501,14 @@ pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> ComResult<
 pub unsafe fn game_exports(vm: *mut Vm) -> Option<&'static dyn GameExports> {
     match vm.as_ref()?.kind {
         VmKind::Native(Native::Game(g)) => Some(g),
+        _ => None,
+    }
+}
+
+/// The native cgame module's exports, if `vm` is one
+pub unsafe fn cgame_exports(vm: *mut Vm) -> Option<&'static dyn CgameExports> {
+    match vm.as_ref()?.kind {
+        VmKind::Native(Native::Cgame(g)) => Some(g),
         _ => None,
     }
 }
@@ -735,6 +747,10 @@ unsafe fn load_native(vm: &mut Vm, module: *const c_char) -> bool {
         (ModuleEntry::Game { set_imports, exports }, ModuleImports::Game(imports)) => {
             set_imports(imports);
             Native::Game(*exports)
+        }
+        (ModuleEntry::Cgame { set_imports, exports }, ModuleImports::Cgame(imports)) => {
+            set_imports(imports);
+            Native::Cgame(*exports)
         }
         (ModuleEntry::Syscalls { dll_entry, vm_main }, _) => {
             dll_entry(vm_dll_syscall);

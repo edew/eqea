@@ -1259,7 +1259,7 @@ pub unsafe fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) -> ComResul
         // escape always gets out of CGAME stuff
         if (client!().cls.keyCatchers & KEYCATCH_CGAME) != 0 {
             client!().cls.keyCatchers &= !KEYCATCH_CGAME;
-            vm_call(client!().cgvm, CG_EVENT_HANDLING as c_int, &[CGAME_EVENT_NONE as c_int])?;
+            crate::cl_cgame::cgame_event_handling(CGAME_EVENT_NONE as c_int)?;
             return Ok(());
         }
 
@@ -1292,7 +1292,7 @@ pub unsafe fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) -> ComResul
         if (client!().cls.keyCatchers & KEYCATCH_UI) != 0 && !client!().uivm.is_null() {
             vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key, down])?;
         } else if (client!().cls.keyCatchers & KEYCATCH_CGAME) != 0 && !client!().cgvm.is_null() {
-            vm_call(client!().cgvm, CG_KEY_EVENT as c_int, &[key, down])?;
+            crate::cl_cgame::cgame_key_event(key, down != 0)?;
         }
 
         return Ok(());
@@ -1307,7 +1307,7 @@ pub unsafe fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) -> ComResul
         }
     } else if (client!().cls.keyCatchers & KEYCATCH_CGAME) != 0 {
         if !client!().cgvm.is_null() {
-            vm_call(client!().cgvm, CG_KEY_EVENT as c_int, &[key, down])?;
+            crate::cl_cgame::cgame_key_event(key, down != 0)?;
         }
     } else if (client!().cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
         Message_Key(key)?;

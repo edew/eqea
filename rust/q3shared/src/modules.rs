@@ -18,7 +18,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(non_snake_case, clippy::too_many_arguments, clippy::missing_safety_doc)]
 
-use std::ffi::{c_char, c_int, c_ulong, CStr};
+use std::ffi::{c_char, c_int, c_long, c_ulong, CStr};
 use std::sync::atomic::{AtomicPtr, Ordering};
 
 use crate::error::ComResult;
@@ -361,6 +361,224 @@ pub trait GameExports: Sync {
     fn BotAIStartFrame(&self, time: c_int) -> c_int;
 }
 
+/// What the cgame module calls in the client: cg_public.h's
+/// cgameImport_t, under the trap_ functions' names.
+pub trait CgameImports: Sync {
+    fn Print(&self, text: &CStr) -> ComResult<()>;
+    fn Error(&self, text: &CStr) -> ComResult<()>;
+    fn Milliseconds(&self) -> ComResult<c_int>;
+    fn Cvar_Register(
+        &self,
+        vmCvar: Option<&mut vmCvar_t>,
+        varName: &CStr,
+        defaultValue: &CStr,
+        flags: c_int,
+    ) -> ComResult<()>;
+    fn Cvar_Update(&self, vmCvar: &mut vmCvar_t) -> ComResult<()>;
+    fn Cvar_Set(&self, var_name: &CStr, value: &CStr) -> ComResult<()>;
+    fn Cvar_VariableStringBuffer(&self, var_name: &CStr, buffer: &mut [c_char]) -> ComResult<()>;
+    fn Argc(&self) -> ComResult<c_int>;
+    fn Argv(&self, n: c_int, buffer: &mut [c_char]) -> ComResult<()>;
+    fn Args(&self, buffer: &mut [c_char]) -> ComResult<()>;
+    fn FS_FOpenFile(&self, qpath: &CStr, f: Option<&mut fileHandle_t>, mode: fsMode_t) -> ComResult<c_int>;
+    fn FS_Read(&self, buffer: &mut [c_char], f: fileHandle_t) -> ComResult<()>;
+    fn FS_Write(&self, buffer: &[c_char], f: fileHandle_t) -> ComResult<()>;
+    fn FS_FCloseFile(&self, f: fileHandle_t) -> ComResult<()>;
+    fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> ComResult<c_int>;
+    fn SendConsoleCommand(&self, text: &CStr) -> ComResult<()>;
+    fn AddCommand(&self, cmdName: &CStr) -> ComResult<()>;
+    fn RemoveCommand(&self, cmdName: &CStr) -> ComResult<()>;
+    fn SendClientCommand(&self, text: &CStr) -> ComResult<()>;
+    fn UpdateScreen(&self) -> ComResult<()>;
+    fn CM_LoadMap(&self, mapname: &CStr) -> ComResult<()>;
+    fn CM_NumInlineModels(&self) -> ComResult<c_int>;
+    fn CM_InlineModel(&self, index: c_int) -> ComResult<clipHandle_t>;
+    fn CM_TempBoxModel(&self, mins: &vec3_t, maxs: &vec3_t) -> ComResult<clipHandle_t>;
+    fn CM_TempCapsuleModel(&self, mins: &vec3_t, maxs: &vec3_t) -> ComResult<clipHandle_t>;
+    fn CM_PointContents(&self, p: &vec3_t, model: clipHandle_t) -> ComResult<c_int>;
+    fn CM_TransformedPointContents(
+        &self,
+        p: &vec3_t,
+        model: clipHandle_t,
+        origin: &vec3_t,
+        angles: &vec3_t,
+    ) -> ComResult<c_int>;
+    fn CM_BoxTrace(
+        &self,
+        results: &mut trace_t,
+        start: &vec3_t,
+        end: &vec3_t,
+        mins: Option<&vec3_t>,
+        maxs: Option<&vec3_t>,
+        model: clipHandle_t,
+        brushmask: c_int,
+    ) -> ComResult<()>;
+    fn CM_CapsuleTrace(
+        &self,
+        results: &mut trace_t,
+        start: &vec3_t,
+        end: &vec3_t,
+        mins: Option<&vec3_t>,
+        maxs: Option<&vec3_t>,
+        model: clipHandle_t,
+        brushmask: c_int,
+    ) -> ComResult<()>;
+    fn CM_TransformedBoxTrace(
+        &self,
+        results: &mut trace_t,
+        start: &vec3_t,
+        end: &vec3_t,
+        mins: Option<&vec3_t>,
+        maxs: Option<&vec3_t>,
+        model: clipHandle_t,
+        brushmask: c_int,
+        origin: &vec3_t,
+        angles: &vec3_t,
+    ) -> ComResult<()>;
+    fn CM_TransformedCapsuleTrace(
+        &self,
+        results: &mut trace_t,
+        start: &vec3_t,
+        end: &vec3_t,
+        mins: Option<&vec3_t>,
+        maxs: Option<&vec3_t>,
+        model: clipHandle_t,
+        brushmask: c_int,
+        origin: &vec3_t,
+        angles: &vec3_t,
+    ) -> ComResult<()>;
+    fn CM_MarkFragments(
+        &self,
+        points: &[vec3_t],
+        projection: &vec3_t,
+        pointBuffer: &mut [vec3_t],
+        fragmentBuffer: &mut [markFragment_t],
+    ) -> ComResult<c_int>;
+    fn S_StartSound(
+        &self,
+        origin: Option<&vec3_t>,
+        entityNum: c_int,
+        entchannel: c_int,
+        sfx: sfxHandle_t,
+    ) -> ComResult<()>;
+    fn S_StartLocalSound(&self, sfx: sfxHandle_t, channelNum: c_int) -> ComResult<()>;
+    fn S_ClearLoopingSounds(&self, killall: bool) -> ComResult<()>;
+    fn S_AddLoopingSound(
+        &self,
+        entityNum: c_int,
+        origin: &vec3_t,
+        velocity: &vec3_t,
+        sfx: sfxHandle_t,
+    ) -> ComResult<()>;
+    fn S_AddRealLoopingSound(
+        &self,
+        entityNum: c_int,
+        origin: &vec3_t,
+        velocity: &vec3_t,
+        sfx: sfxHandle_t,
+    ) -> ComResult<()>;
+    fn S_StopLoopingSound(&self, entityNum: c_int) -> ComResult<()>;
+    fn S_UpdateEntityPosition(&self, entityNum: c_int, origin: &vec3_t) -> ComResult<()>;
+    fn S_Respatialize(&self, entityNum: c_int, origin: &vec3_t, axis: &[vec3_t; 3], inwater: c_int) -> ComResult<()>;
+    fn S_RegisterSound(&self, sample: &CStr, compressed: bool) -> ComResult<sfxHandle_t>;
+    fn S_StartBackgroundTrack(&self, intro: &CStr, loop_: &CStr) -> ComResult<()>;
+    fn R_LoadWorldMap(&self, mapname: &CStr) -> ComResult<()>;
+    fn R_RegisterModel(&self, name: &CStr) -> ComResult<qhandle_t>;
+    fn R_RegisterSkin(&self, name: &CStr) -> ComResult<qhandle_t>;
+    fn R_RegisterShader(&self, name: &CStr) -> ComResult<qhandle_t>;
+    fn R_RegisterShaderNoMip(&self, name: &CStr) -> ComResult<qhandle_t>;
+    fn R_RegisterFont(&self, fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) -> ComResult<()>;
+    fn R_ClearScene(&self) -> ComResult<()>;
+    fn R_AddRefEntityToScene(&self, re: &refEntity_t) -> ComResult<()>;
+    fn R_AddPolyToScene(&self, hShader: qhandle_t, verts: &[polyVert_t]) -> ComResult<()>;
+    fn R_AddLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()>;
+    fn R_AddAdditiveLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()>;
+    fn R_RenderScene(&self, fd: &refdef_t) -> ComResult<()>;
+    fn R_SetColor(&self, rgba: Option<&vec4_t>) -> ComResult<()>;
+    fn R_DrawStretchPic(
+        &self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        s1: f32,
+        t1: f32,
+        s2: f32,
+        t2: f32,
+        hShader: qhandle_t,
+    ) -> ComResult<()>;
+    fn R_ModelBounds(&self, model: clipHandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) -> ComResult<()>;
+    fn R_LerpTag(
+        &self,
+        tag: &mut orientation_t,
+        mod_: clipHandle_t,
+        startFrame: c_int,
+        endFrame: c_int,
+        frac: f32,
+        tagName: &CStr,
+    ) -> ComResult<c_int>;
+    fn R_RemapShader(&self, oldShader: &CStr, newShader: &CStr, timeOffset: &CStr) -> ComResult<()>;
+    fn GetGlconfig(&self, glconfig: &mut glconfig_t) -> ComResult<()>;
+    fn GetGameState(&self, gamestate: &mut gameState_t) -> ComResult<()>;
+    fn GetCurrentSnapshotNumber(&self, snapshotNumber: &mut c_int, serverTime: &mut c_int) -> ComResult<()>;
+    fn GetSnapshot(&self, snapshotNumber: c_int, snapshot: &mut snapshot_t) -> ComResult<bool>;
+    fn GetServerCommand(&self, serverCommandNumber: c_int) -> ComResult<bool>;
+    fn GetCurrentCmdNumber(&self) -> ComResult<c_int>;
+    fn GetUserCmd(&self, cmdNumber: c_int, ucmd: &mut usercmd_t) -> ComResult<bool>;
+    fn SetUserCmdValue(&self, stateValue: c_int, sensitivityScale: f32) -> ComResult<()>;
+    fn MemoryRemaining(&self) -> ComResult<c_int>;
+    fn Key_IsDown(&self, keynum: c_int) -> ComResult<bool>;
+    fn Key_GetCatcher(&self) -> ComResult<c_int>;
+    fn Key_SetCatcher(&self, catcher: c_int) -> ComResult<()>;
+    fn Key_GetKey(&self, binding: &CStr) -> ComResult<c_int>;
+    fn PC_AddGlobalDefine(&self, define: &CStr) -> ComResult<c_int>;
+    fn PC_LoadSource(&self, filename: &CStr) -> ComResult<c_int>;
+    fn PC_FreeSource(&self, handle: c_int) -> ComResult<c_int>;
+    fn PC_ReadToken(&self, handle: c_int, pc_token: &mut pc_token_t) -> ComResult<c_int>;
+    unsafe fn PC_SourceFileAndLine(&self, handle: c_int, filename: *mut c_char, line: &mut c_int) -> ComResult<c_int>;
+    fn S_StopBackgroundTrack(&self) -> ComResult<()>;
+    fn RealTime(&self, qtime: &mut qtime_t) -> ComResult<c_int>;
+    fn SnapVector(&self, v: &mut vec3_t) -> ComResult<()>;
+    fn CIN_PlayCinematic(
+        &self,
+        arg0: &CStr,
+        xpos: c_int,
+        ypos: c_int,
+        width: c_int,
+        height: c_int,
+        bits: c_int,
+    ) -> ComResult<c_int>;
+    fn CIN_StopCinematic(&self, handle: c_int) -> ComResult<e_status>;
+    fn CIN_RunCinematic(&self, handle: c_int) -> ComResult<e_status>;
+    fn CIN_DrawCinematic(&self, handle: c_int) -> ComResult<()>;
+    fn CIN_SetExtents(&self, handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) -> ComResult<()>;
+    fn GetEntityToken(&self, buffer: &mut [c_char]) -> ComResult<bool>;
+    fn R_inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> ComResult<bool>;
+}
+
+/// What the client calls in the cgame module: cg_public.h's cgameExport_t
+/// (vmMain's commands).
+pub trait CgameExports: Sync {
+    /// CG_INIT
+    fn Init(&self, serverMessageNum: c_int, serverCommandSequence: c_int, clientNum: c_int);
+    /// CG_SHUTDOWN
+    fn Shutdown(&self);
+    /// CG_CONSOLE_COMMAND: whether the cgame took the command
+    fn ConsoleCommand(&self) -> bool;
+    /// CG_DRAW_ACTIVE_FRAME
+    fn DrawActiveFrame(&self, serverTime: c_int, stereoView: stereoFrame_t, demoPlayback: bool);
+    /// CG_CROSSHAIR_PLAYER
+    fn CrosshairPlayer(&self) -> c_int;
+    /// CG_LAST_ATTACKER
+    fn LastAttacker(&self) -> c_int;
+    /// CG_KEY_EVENT
+    fn KeyEvent(&self, key: c_int, down: bool);
+    /// CG_MOUSE_EVENT
+    fn MouseEvent(&self, dx: c_int, dy: c_int);
+    /// CG_EVENT_HANDLING
+    fn EventHandling(&self, type_: c_int);
+}
+
 /// The most arguments a system call takes, the call number included
 /// (vm_local.h's MAX_VMSYSCALL_ARGS)
 pub const MAX_VMSYSCALL_ARGS: usize = q3types::MAX_VMSYSCALL_ARGS as usize;
@@ -396,6 +614,8 @@ pub enum ModuleEntry {
     /// The game module: `set_imports` takes the server's imports, and the
     /// server calls `exports`
     Game { set_imports: fn(&'static &'static dyn GameImports), exports: &'static dyn GameExports },
+    /// The cgame module, likewise with the client's imports
+    Cgame { set_imports: fn(&'static &'static dyn CgameImports), exports: &'static dyn CgameExports },
     /// id's integer interface: dllEntry and vmMain
     Syscalls { dll_entry: DllEntryFn, vm_main: ModuleMainFn },
 }
@@ -407,4 +627,42 @@ pub enum ModuleEntry {
 pub enum ModuleImports {
     Syscalls,
     Game(&'static &'static dyn GameImports),
+    Cgame(&'static &'static dyn CgameImports),
+}
+
+/// The engine's side of the imports: the raw pointers its functions take,
+/// from the module's references and slices.
+pub mod ptr {
+    use std::ffi::{c_char, c_int, CStr};
+    use std::ptr::null_mut;
+
+    #[inline(always)]
+    pub fn cs(x: &CStr) -> *mut c_char {
+        x.as_ptr() as *mut c_char
+    }
+    #[inline(always)]
+    pub fn ocs(x: Option<&CStr>) -> *mut c_char {
+        x.map_or(null_mut(), cs)
+    }
+    #[inline(always)]
+    pub fn r<T>(x: &T) -> *mut T {
+        x as *const T as *mut T
+    }
+    #[inline(always)]
+    pub fn m<T>(x: &mut T) -> *mut T {
+        x
+    }
+    #[inline(always)]
+    pub fn or<T>(x: Option<&T>) -> *mut T {
+        x.map_or(null_mut(), r)
+    }
+    #[inline(always)]
+    pub fn om<T>(x: Option<&mut T>) -> *mut T {
+        x.map_or(null_mut(), m)
+    }
+    /// a slice's length as the C's int size
+    #[inline(always)]
+    pub fn len<T>(x: &[T]) -> c_int {
+        x.len() as c_int
+    }
 }

@@ -128,7 +128,7 @@ Con_MessageMode3_f
 ================
 */
 pub unsafe fn Con_MessageMode3_f() -> ComResult<()> {
-    let player = vm_call(client!().cgvm, CG_CROSSHAIR_PLAYER as c_int, &[])? as c_int;
+    let player = crate::cl_cgame::cgame_crosshair_player()?;
     let k = KEYS.get();
     k.chat_playerNum = player;
     if k.chat_playerNum < 0 || k.chat_playerNum >= MAX_CLIENTS {
@@ -148,7 +148,7 @@ Con_MessageMode4_f
 ================
 */
 pub unsafe fn Con_MessageMode4_f() -> ComResult<()> {
-    let player = vm_call(client!().cgvm, CG_LAST_ATTACKER as c_int, &[])? as c_int;
+    let player = crate::cl_cgame::cgame_last_attacker()?;
     let k = KEYS.get();
     k.chat_playerNum = player;
     if k.chat_playerNum < 0 || k.chat_playerNum >= MAX_CLIENTS {
