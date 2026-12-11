@@ -191,7 +191,7 @@ pub struct gentity_s {
     pub wait: f32,
     pub random: f32,
     /// for bonus items
-    pub item: *mut gitem_t,
+    pub item: *const gitem_t,
 }
 pub const CON_DISCONNECTED: clientConnected_t = 0;
 pub const CON_CONNECTING: clientConnected_t = 1;

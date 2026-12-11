@@ -80,7 +80,7 @@ Toss the weapon and powerups for the killed player
 =================
 */
 pub unsafe fn TossClientItems(self_: *mut gentity_t, g: &mut Game) {
-    let mut item: *mut gitem_t;
+    let mut item: *const gitem_t;
     let mut weapon: c_int;
     let mut angle: f32;
     let mut i: c_int;
@@ -145,7 +145,7 @@ TossClientCubes
 */
 #[cfg(missionpack)]
 pub unsafe fn TossClientCubes(self_: *mut gentity_t, g: &mut Game) {
-    let item: *mut gitem_t;
+    let item: *const gitem_t;
     let drop: *mut gentity_t;
     let mut velocity: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
@@ -259,7 +259,7 @@ pub unsafe fn GibEntity(self_: *mut gentity_t, killer: c_int, g: &mut Game) {
         // check if there is a kamikaze timer around for this owner
         i = 0;
         while i < MAX_GENTITIES {
-            ent = addr_of_mut!(g_entities[i as usize]);
+            ent = g_entity(i as usize);
             i += 1;
             if (*ent).inuse == 0 {
                 continue;
@@ -671,7 +671,7 @@ pub unsafe fn player_die(
             continue;
         }
         if (*client).sess.spectatorClient == (*self_).s.number {
-            Cmd_Score_f(addr_of_mut!(g_entities[i as usize]), g);
+            Cmd_Score_f(g_entity(i as usize), g);
         }
         i += 1;
     }
@@ -954,10 +954,10 @@ pub unsafe fn G_Damage(
         }
     }
     if inflictor.is_null() {
-        inflictor = addr_of_mut!(g_entities[ENTITYNUM_WORLD as usize]);
+        inflictor = g_entity(ENTITYNUM_WORLD as usize);
     }
     if attacker.is_null() {
-        attacker = addr_of_mut!(g_entities[ENTITYNUM_WORLD as usize]);
+        attacker = g_entity(ENTITYNUM_WORLD as usize);
     }
 
     // shootable doors / buttons don't actually have any health
@@ -982,7 +982,7 @@ pub unsafe fn G_Damage(
         #[cfg(missionpack)]
         {
             let pp = (*(*attacker).client).ps.stats[STAT_PERSISTANT_POWERUP as usize];
-            if (*(addr_of_mut!(bg_itemlist) as *mut gitem_t).offset(pp as isize)).giTag == PW_GUARD {
+            if (*bg_itemlist.as_ptr().offset(pp as isize)).giTag == PW_GUARD {
                 max /= 2;
             }
         }
@@ -1308,7 +1308,7 @@ pub unsafe fn G_RadiusDamage(
 
     let mut e: c_int = 0;
     while e < numListedEntities {
-        ent = addr_of_mut!(g_entities[entityList[e as usize] as usize]);
+        ent = g_entity(entityList[e as usize] as usize);
         e += 1;
 
         if ent == ignore {

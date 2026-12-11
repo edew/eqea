@@ -323,7 +323,7 @@ pub unsafe fn Svcmd_EntityList_f(g: &mut Game) {
     let mut e: c_int;
     let mut check: *mut gentity_t;
 
-    check = (addr_of_mut!(g_entities) as *mut gentity_t).add(1);
+    check = g_entities().add(1);
     e = 1;
     while e < g.level.num_entities {
         if (*check).inuse == 0 {
@@ -417,7 +417,7 @@ pub unsafe fn Svcmd_ForceTeam_f(g: &mut Game) {
 
     // set the team
     trap_Argv(2, &mut str);
-    SetTeam((addr_of_mut!(g_entities) as *mut gentity_t).offset(cl.offset_from(g.level.clients)), str.as_mut_ptr(), g);
+    SetTeam(g_entities().offset(cl.offset_from(g.level.clients)), str.as_mut_ptr(), g);
 }
 
 /*

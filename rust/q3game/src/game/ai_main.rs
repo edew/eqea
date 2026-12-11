@@ -280,7 +280,7 @@ BotAI_GetClientState
 pub unsafe extern "C-unwind" fn BotAI_GetClientState(clientNum: c_int, state: *mut playerState_t) -> c_int {
     let ent: *mut gentity_t;
 
-    ent = addr_of_mut!(g_entities[clientNum as usize]);
+    ent = g_entity(clientNum as usize);
     if (*ent).inuse == 0 {
         return qfalse as c_int;
     }
@@ -300,7 +300,7 @@ BotAI_GetEntityState
 pub unsafe extern "C-unwind" fn BotAI_GetEntityState(entityNum: c_int, state: *mut entityState_t) -> c_int {
     let ent: *mut gentity_t;
 
-    ent = addr_of_mut!(g_entities[entityNum as usize]);
+    ent = g_entity(entityNum as usize);
     memset(state as *mut c_void, 0, size_of::<entityState_t>());
     if (*ent).inuse == 0 {
         return qfalse as c_int;
@@ -1474,7 +1474,7 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
             if g.ai.botstates[i].is_null() || (*g.ai.botstates[i]).inuse == 0 {
                 continue;
             }
-            if (*g_entities[i].client).pers.connected != CON_CONNECTED {
+            if (*(*g_entity(i)).client).pers.connected != CON_CONNECTED {
                 continue;
             }
             (*g.ai.botstates[i]).lastucmd.forwardmove = 0;
@@ -1530,7 +1530,7 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
 
         //update entities in the botlib
         for i in 0..MAX_GENTITIES {
-            ent = addr_of_mut!(g_entities[i as usize]);
+            ent = g_entity(i as usize);
             if (*ent).inuse == 0 {
                 trap_BotLibUpdateEntity(i, None);
                 continue;
@@ -1618,7 +1618,7 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
                 return qfalse as c_int;
             }
 
-            if (*g_entities[i].client).pers.connected == CON_CONNECTED {
+            if (*(*g_entity(i)).client).pers.connected == CON_CONNECTED {
                 BotAI(i as c_int, thinktime as f32 / 1000.0, g);
             }
         }
@@ -1629,7 +1629,7 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
         if g.ai.botstates[i].is_null() || (*g.ai.botstates[i]).inuse == 0 {
             continue;
         }
-        if (*g_entities[i].client).pers.connected != CON_CONNECTED {
+        if (*(*g_entity(i)).client).pers.connected != CON_CONNECTED {
             continue;
         }
 

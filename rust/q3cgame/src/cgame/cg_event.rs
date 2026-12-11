@@ -298,7 +298,7 @@ unsafe fn CG_UseItem(mut cx: Cx, cent: *mut centity_t) {
     let ci: *mut clientInfo_t;
     let mut itemNum: c_int;
     let clientNum: c_int;
-    let item: *mut gitem_t;
+    let item: *const gitem_t;
     let es: *mut entityState_t;
 
     es = &mut (*cent).currentState;
@@ -695,7 +695,7 @@ pub unsafe extern "C-unwind" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t,
         EV_ITEM_PICKUP => {
             DEBUGNAME!(cx, "EV_ITEM_PICKUP");
             'pickup: {
-                let item: *mut gitem_t;
+                let item: *const gitem_t;
                 let index: c_int;
 
                 index = (*es).eventParm; // player predicted
@@ -703,7 +703,7 @@ pub unsafe extern "C-unwind" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t,
                 if index < 1 || index >= bg_numItems {
                     break 'pickup;
                 }
-                item = addr_of_mut!(bg_itemlist[index as usize]);
+                item = addr_of!(bg_itemlist[index as usize]);
 
                 // powerups and team items will have a separate global sound, this one
                 // will be played at prediction time
@@ -741,7 +741,7 @@ pub unsafe extern "C-unwind" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t,
         EV_GLOBAL_ITEM_PICKUP => {
             DEBUGNAME!(cx, "EV_GLOBAL_ITEM_PICKUP");
             'pickup: {
-                let item: *mut gitem_t;
+                let item: *const gitem_t;
                 let index: c_int;
 
                 index = (*es).eventParm; // player predicted
@@ -749,7 +749,7 @@ pub unsafe extern "C-unwind" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t,
                 if index < 1 || index >= bg_numItems {
                     break 'pickup;
                 }
-                item = addr_of_mut!(bg_itemlist[index as usize]);
+                item = addr_of!(bg_itemlist[index as usize]);
                 // powerup pickups are global
                 if !(*item).pickup_sound.is_null() {
                     trap_S_StartSound(

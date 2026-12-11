@@ -233,7 +233,7 @@ pub unsafe fn G_CallSpawn(ent: *mut gentity_t, g: &mut Game) -> qboolean {
     }
 
     // check item spawn functions
-    let mut item = (addr_of_mut!(bg_itemlist) as *mut gitem_t).add(1);
+    let mut item = bg_itemlist.as_ptr().add(1);
     while !(*item).classname.is_null() {
         if strcmp((*item).classname, (*ent).classname) == 0 {
             G_SpawnItem(ent, item, g);
@@ -556,7 +556,7 @@ pub unsafe fn SP_worldspawn(g: &mut Game) {
     G_SpawnString(c!("enableBreath"), c!("0"), &mut s, g);
     trap_Cvar_Set(c"g_enableBreath", cs(s));
 
-    let world = (addr_of_mut!(g_entities) as *mut gentity_t).add(ENTITYNUM_WORLD as usize);
+    let world = g_entities().add(ENTITYNUM_WORLD as usize);
     (*world).s.number = ENTITYNUM_WORLD;
     (*world).classname = c!("worldspawn") as *mut c_char;
 

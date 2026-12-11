@@ -66,7 +66,29 @@ const BG_ITEMLIST_LEN: usize = 37;
 #[cfg(missionpack)]
 const BG_ITEMLIST_LEN: usize = 53;
 
-pub static mut bg_itemlist: [gitem_t; BG_ITEMLIST_LEN] = [
+/// The item list: read-only, so a plain `static`. gitem_t's strings are
+/// `char *` to literals, which no module writes either.
+#[repr(transparent)]
+pub struct ItemList(pub [gitem_t; BG_ITEMLIST_LEN]);
+
+// SAFETY: nothing writes the list or the strings it points at.
+unsafe impl Sync for ItemList {}
+
+impl ItemList {
+    /// `bg_itemlist`: its first item
+    pub const fn as_ptr(&self) -> *const gitem_t {
+        self.0.as_ptr()
+    }
+}
+
+impl core::ops::Deref for ItemList {
+    type Target = [gitem_t; BG_ITEMLIST_LEN];
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+pub static bg_itemlist: ItemList = ItemList([
     gitem_t {
         classname: N,
         pickup_sound: N,
@@ -771,7 +793,7 @@ pub static mut bg_itemlist: [gitem_t; BG_ITEMLIST_LEN] = [
     },
     // end of list marker
     EMPTY,
-];
+]);
 
 pub static bg_numItems: c_int = BG_ITEMLIST_LEN as c_int - 1;
 
@@ -781,7 +803,7 @@ pub unsafe fn bg_itemlist_giTag(index: c_int) -> c_int {
     if index < 0 || index as usize >= BG_ITEMLIST_LEN {
         com_error!(ERR_DROP as c_int, c"bg_itemlist index %i out of range".as_ptr(), index);
     }
-    (*addr_of!(bg_itemlist))[index as usize].giTag
+    bg_itemlist[index as usize].giTag
 }
 
 /*
@@ -789,11 +811,11 @@ pub unsafe fn bg_itemlist_giTag(index: c_int) -> c_int {
 BG_FindItemForPowerup
 ==============
 */
-pub unsafe extern "C-unwind" fn BG_FindItemForPowerup(pw: powerup_t) -> *mut gitem_t {
+pub unsafe extern "C-unwind" fn BG_FindItemForPowerup(pw: powerup_t) -> *const gitem_t {
     let mut i: c_int = 0;
 
     while i < bg_numItems {
-        let it = addr_of_mut!(bg_itemlist[i as usize]);
+        let it = addr_of!(bg_itemlist[i as usize]);
         if ((*it).giType == IT_POWERUP || (*it).giType == IT_TEAM || (*it).giType == IT_PERSISTANT_POWERUP)
             && (*it).giTag == pw
         {
@@ -811,11 +833,11 @@ BG_FindItemForHoldable
 ==============
 */
 #[cfg_attr(any(module = "q3game", module = "q3game_mp"), allow(dead_code))] // the cgame uses it (cg_event.c)
-pub unsafe extern "C-unwind" fn BG_FindItemForHoldable(pw: holdable_t) -> *mut gitem_t {
+pub unsafe extern "C-unwind" fn BG_FindItemForHoldable(pw: holdable_t) -> *const gitem_t {
     let mut i: c_int = 0;
 
     while i < bg_numItems {
-        let it = addr_of_mut!(bg_itemlist[i as usize]);
+        let it = addr_of!(bg_itemlist[i as usize]);
         if (*it).giType == IT_HOLDABLE && (*it).giTag == pw {
             return it;
         }
@@ -831,8 +853,8 @@ BG_FindItemForWeapon
 
 ===============
 */
-pub unsafe extern "C-unwind" fn BG_FindItemForWeapon(weapon: weapon_t) -> *mut gitem_t {
-    let mut it: *mut gitem_t = (addr_of_mut!(bg_itemlist) as *mut gitem_t).add(1);
+pub unsafe extern "C-unwind" fn BG_FindItemForWeapon(weapon: weapon_t) -> *const gitem_t {
+    let mut it: *const gitem_t = bg_itemlist.as_ptr().add(1);
 
     while !(*it).classname.is_null() {
         if (*it).giType == IT_WEAPON && (*it).giTag == weapon {
@@ -850,8 +872,8 @@ BG_FindItem
 
 ===============
 */
-pub unsafe extern "C-unwind" fn BG_FindItem(pickupName: *const c_char) -> *mut gitem_t {
-    let mut it: *mut gitem_t = (addr_of_mut!(bg_itemlist) as *mut gitem_t).add(1);
+pub unsafe extern "C-unwind" fn BG_FindItem(pickupName: *const c_char) -> *const gitem_t {
+    let mut it: *const gitem_t = bg_itemlist.as_ptr().add(1);
 
     while !(*it).classname.is_null() {
         if Q_stricmp((*it).pickup_name, pickupName) == 0 {
@@ -908,7 +930,7 @@ pub unsafe extern "C-unwind" fn BG_CanItemBeGrabbed(
     ent: *const entityState_t,
     ps: *const playerState_t,
 ) -> qboolean {
-    let item: *mut gitem_t;
+    let item: *const gitem_t;
     #[cfg(missionpack)]
     let upperBound: c_int;
 
@@ -916,7 +938,7 @@ pub unsafe extern "C-unwind" fn BG_CanItemBeGrabbed(
         com_error!(ERR_DROP as c_int, c"BG_CanItemBeGrabbed: index out of range".as_ptr());
     }
 
-    item = addr_of_mut!(bg_itemlist[(*ent).modelindex as usize]);
+    item = addr_of!(bg_itemlist[(*ent).modelindex as usize]);
 
     match (*item).giType {
         IT_WEAPON => {

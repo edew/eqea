@@ -268,7 +268,7 @@ unsafe fn CG_TouchItem(mut cx: Cx, cent: *mut centity_t) {
         return; // can't hold it
     }
 
-    let item = (addr_of_mut!(bg_itemlist) as *mut gitem_t).offset((*cent).currentState.modelindex as isize);
+    let item = bg_itemlist.as_ptr().offset((*cent).currentState.modelindex as isize);
 
     // Special case for flags.
     // We don't predict touching our own flag

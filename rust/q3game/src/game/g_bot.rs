@@ -240,7 +240,7 @@ pub unsafe fn G_AddRandomBot(team: c_int, g: &mut Game) {
                 i += 1;
                 continue;
             }
-            if g_entities[(*cl).ps.clientNum as usize].r.svFlags & SVF_BOT == 0 {
+            if (*g_entity((*cl).ps.clientNum as usize)).r.svFlags & SVF_BOT == 0 {
                 i += 1;
                 continue;
             }
@@ -270,7 +270,7 @@ pub unsafe fn G_AddRandomBot(team: c_int, g: &mut Game) {
                 i += 1;
                 continue;
             }
-            if g_entities[(*cl).ps.clientNum as usize].r.svFlags & SVF_BOT == 0 {
+            if (*g_entity((*cl).ps.clientNum as usize)).r.svFlags & SVF_BOT == 0 {
                 i += 1;
                 continue;
             }
@@ -325,7 +325,7 @@ pub unsafe fn G_RemoveRandomBot(team: c_int, g: &mut Game) -> c_int {
             i += 1;
             continue;
         }
-        if g_entities[(*cl).ps.clientNum as usize].r.svFlags & SVF_BOT == 0 {
+        if (*g_entity((*cl).ps.clientNum as usize)).r.svFlags & SVF_BOT == 0 {
             i += 1;
             continue;
         }
@@ -359,7 +359,7 @@ pub unsafe fn G_CountHumanPlayers(team: c_int, g: &mut Game) -> c_int {
         if (*cl).pers.connected != CON_CONNECTED {
             continue;
         }
-        if g_entities[(*cl).ps.clientNum as usize].r.svFlags & SVF_BOT != 0 {
+        if (*g_entity((*cl).ps.clientNum as usize)).r.svFlags & SVF_BOT != 0 {
             continue;
         }
         if team >= 0 && (*cl).sess.sessionTeam != team {
@@ -389,7 +389,7 @@ pub unsafe fn G_CountBotPlayers(team: c_int, g: &mut Game) -> c_int {
         if (*cl).pers.connected != CON_CONNECTED {
             continue;
         }
-        if g_entities[(*cl).ps.clientNum as usize].r.svFlags & SVF_BOT == 0 {
+        if (*g_entity((*cl).ps.clientNum as usize)).r.svFlags & SVF_BOT == 0 {
             continue;
         }
         if team >= 0 && (*cl).sess.sessionTeam != team {
@@ -721,7 +721,7 @@ unsafe fn G_AddBot(
     Info_SetValueForKey(ui, c!("skill"), va!(c!("%5.2f"), skill as f64));
     Info_SetValueForKey(ui, c!("team"), team);
 
-    bot = addr_of_mut!(g_entities[clientNum as usize]);
+    bot = g_entity(clientNum as usize);
     (*bot).r.svFlags |= SVF_BOT;
     (*bot).inuse = qtrue;
 

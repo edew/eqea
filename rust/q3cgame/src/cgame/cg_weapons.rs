@@ -44,8 +44,8 @@ unsafe fn clientinfo(mut cx: Cx, n: c_int) -> *mut clientInfo_t {
 
 /// `bg_itemlist + n`
 #[inline(always)]
-unsafe fn item_at(n: c_int) -> *mut gitem_t {
-    (addr_of_mut!(bg_itemlist) as *mut gitem_t).offset(n as isize)
+unsafe fn item_at(n: c_int) -> *const gitem_t {
+    bg_itemlist.as_ptr().offset(n as isize)
 }
 
 /// the head of a vec3_t inside a struct, as the C's array decays
@@ -651,8 +651,8 @@ unsafe extern "C-unwind" fn CG_GrenadeTrail(cx: Cx, ent: *mut centity_t, wi: *co
 /// The server says this item is used on this level
 pub unsafe extern "C-unwind" fn CG_RegisterWeapon(mut cx: Cx, weaponNum: c_int) {
     let weaponInfo: *mut weaponInfo_t;
-    let mut item: *mut gitem_t;
-    let mut ammo: *mut gitem_t;
+    let mut item: *const gitem_t;
+    let mut ammo: *const gitem_t;
     let mut path = [0 as c_char; MAX_QPATH as usize];
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
@@ -880,7 +880,7 @@ pub unsafe extern "C-unwind" fn CG_RegisterWeapon(mut cx: Cx, weaponNum: c_int) 
 /// The server says this item is used on this level
 pub unsafe extern "C-unwind" fn CG_RegisterItemVisuals(mut cx: Cx, itemNum: c_int) {
     let itemInfo: *mut itemInfo_t;
-    let item: *mut gitem_t;
+    let item: *const gitem_t;
 
     if itemNum < 0 || itemNum >= bg_numItems {
         cg_error!(c!("CG_RegisterItemVisuals: itemNum %d out of range [0-%d]"), itemNum, bg_numItems.wrapping_sub(1),);

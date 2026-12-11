@@ -646,7 +646,7 @@ pub unsafe fn ClientEvents(ent: *mut gentity_t, mut oldEventSequence: c_int, g: 
     let mut origin: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
     //	qboolean	fired;
-    let mut item: *mut gitem_t;
+    let mut item: *const gitem_t;
     let mut drop: *mut gentity_t;
 
     client = (*ent).client;

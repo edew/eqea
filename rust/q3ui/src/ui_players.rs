@@ -48,7 +48,7 @@ UI_PlayerInfo_SetWeapon
 */
 unsafe fn UI_PlayerInfo_SetWeapon(pi: *mut playerInfo_t, mut weaponNum: weapon_t) {
     let pi = &mut *pi;
-    let mut item: *mut gitem_t;
+    let mut item: *const gitem_t;
     let mut path: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
 
     pi.currentWeapon = weaponNum;
@@ -63,7 +63,7 @@ unsafe fn UI_PlayerInfo_SetWeapon(pi: *mut playerInfo_t, mut weaponNum: weapon_t
             return;
         }
 
-        item = addr_of_mut!(bg_itemlist).cast::<gitem_t>().add(1);
+        item = bg_itemlist.as_ptr().add(1);
         while !(*item).classname.is_null() {
             if (*item).giType != IT_WEAPON {
                 item = item.add(1);

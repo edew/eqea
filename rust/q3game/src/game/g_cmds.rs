@@ -269,7 +269,7 @@ Give items to a client
 */
 pub unsafe fn Cmd_Give_f(ent: *mut gentity_t, g: &mut Game) {
     let name: *mut c_char;
-    let it: *mut gitem_t;
+    let it: *const gitem_t;
     let mut i: c_int;
     let give_all: qboolean;
     let it_ent: *mut gentity_t;

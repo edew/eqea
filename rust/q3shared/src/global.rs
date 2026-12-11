@@ -74,6 +74,33 @@ impl<T> Global<T> {
     }
 }
 
+/// Memory a game module shares with the engine: the module handed the
+/// engine its address (trap_LocateGameData's g_entities and g_clients), and
+/// the engine reads and writes it during the module's syscalls. So unlike a
+/// [`Global`] it lends no references, which a syscall's write would break
+/// while they were live: code reaches it only as places through
+/// [`Shared::as_ptr`] (`(*p).field`, `&raw mut (*p)[i]`), as the C (and
+/// the `static mut`) did, and holds a `&`/`&mut` into it only across code
+/// that makes no syscall.
+#[repr(transparent)]
+pub struct Shared<T>(UnsafeCell<T>);
+
+// SAFETY: the module runs on the engine's main thread only, as does the
+// engine code that touches the memory.
+unsafe impl<T> Sync for Shared<T> {}
+
+impl<T> Shared<T> {
+    pub const fn new(v: T) -> Self {
+        Shared(UnsafeCell::new(v))
+    }
+
+    /// The memory's address
+    #[inline(always)]
+    pub const fn as_ptr(&self) -> *mut T {
+        self.0.get()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

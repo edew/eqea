@@ -528,7 +528,7 @@ pub unsafe extern "C-unwind" fn CG_Argv(mut cx: Cx, arg: c_int) -> *const c_char
 unsafe fn CG_RegisterItemSounds(itemNum: c_int) {
     let mut data = [0 as c_char; MAX_QPATH as usize];
 
-    let item = (addr_of_mut!(bg_itemlist) as *mut gitem_t).offset(itemNum as isize);
+    let item = bg_itemlist.as_ptr().offset(itemNum as isize);
 
     if !(*item).pickup_sound.is_null() {
         trap_S_RegisterSound(cstr((*item).pickup_sound), false);
@@ -1628,7 +1628,7 @@ mod mp {
                     let flag = |pw: powerup_t| (*info).powerups & (1 << pw) != 0;
                     let icon = |pw: powerup_t| {
                         let item = BG_FindItemForPowerup(pw);
-                        cx.cg_items[item.offset_from(addr_of_mut!(bg_itemlist) as *mut gitem_t) as usize].icon
+                        cx.cg_items[item.offset_from(bg_itemlist.as_ptr()) as usize].icon
                     };
                     if flag(PW_NEUTRALFLAG) {
                         *handle = icon(PW_NEUTRALFLAG);

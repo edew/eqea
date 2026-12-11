@@ -257,7 +257,7 @@ CG_Item
 unsafe fn CG_Item(mut cx: Cx, cent: *mut centity_t) {
     let mut ent: refEntity_t;
     let es: *mut entityState_t;
-    let item: *mut gitem_t;
+    let item: *const gitem_t;
     let msec: c_int;
     let frac: f32;
     let scale: f32;
@@ -273,7 +273,7 @@ unsafe fn CG_Item(mut cx: Cx, cent: *mut centity_t) {
         return;
     }
 
-    item = addr_of_mut!(bg_itemlist[(*es).modelindex as usize]);
+    item = addr_of!(bg_itemlist[(*es).modelindex as usize]);
     if cx.cv.cg_simpleItems.integer != 0 && (*item).giType != IT_TEAM {
         ent = std::mem::zeroed();
         ent.reType = RT_SPRITE;

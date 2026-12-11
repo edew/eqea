@@ -38,14 +38,14 @@ const RESPAWN_POWERUP: c_int = 120;
 /// `item - bg_itemlist`: the item's index in bg_itemlist
 #[inline(always)]
 pub(crate) unsafe fn item_index(item: *const gitem_t) -> c_int {
-    item.offset_from(addr_of!(bg_itemlist) as *const gitem_t) as c_int
+    item.offset_from(bg_itemlist.as_ptr()) as c_int
 }
 
 /// `&bg_itemlist[i]`
 #[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
 #[inline(always)]
-pub(crate) unsafe fn bg_item(i: c_int) -> *mut gitem_t {
-    (addr_of_mut!(bg_itemlist) as *mut gitem_t).offset(i as isize)
+pub(crate) unsafe fn bg_item(i: c_int) -> *const gitem_t {
+    bg_itemlist.as_ptr().offset(i as isize)
 }
 
 //======================================================================
@@ -565,7 +565,7 @@ LaunchItem
 Spawns an item and tosses it forward
 ================
 */
-pub unsafe fn LaunchItem(item: *mut gitem_t, origin: *mut vec_t, velocity: *mut vec_t, g: &mut Game) -> *mut gentity_t {
+pub unsafe fn LaunchItem(item: *const gitem_t, origin: *mut vec_t, velocity: *mut vec_t, g: &mut Game) -> *mut gentity_t {
     let dropped: *mut gentity_t;
 
     dropped = G_Spawn(g);
@@ -618,7 +618,7 @@ Drop_Item
 Spawns an item and tosses it forward
 ================
 */
-pub unsafe fn Drop_Item(ent: *mut gentity_t, item: *mut gitem_t, angle: f32, g: &mut Game) -> *mut gentity_t {
+pub unsafe fn Drop_Item(ent: *mut gentity_t, item: *const gitem_t, angle: f32, g: &mut Game) -> *mut gentity_t {
     let mut velocity: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
 
@@ -733,7 +733,7 @@ pub unsafe fn G_CheckTeamItems(g: &mut Game) {
     Team_InitGame(g);
 
     if g_gametype.integer == GT_CTF {
-        let mut item: *mut gitem_t;
+        let mut item: *const gitem_t;
 
         // check for the two flags
         item = BG_FindItem(c!("Red Flag"));
@@ -748,7 +748,7 @@ pub unsafe fn G_CheckTeamItems(g: &mut Game) {
     #[cfg(missionpack)]
     {
         if g_gametype.integer == GT_1FCTF {
-            let mut item: *mut gitem_t;
+            let mut item: *const gitem_t;
 
             // check for all three flags
             item = BG_FindItem(c!("Red Flag"));
@@ -835,7 +835,7 @@ RegisterItem
 The item will be added to the precache list
 ===============
 */
-pub unsafe fn RegisterItem(item: *mut gitem_t, g: &mut Game) {
+pub unsafe fn RegisterItem(item: *const gitem_t, g: &mut Game) {
     if item.is_null() {
         g_error!(c!("RegisterItem: NULL"));
     }
@@ -877,7 +877,7 @@ pub unsafe fn SaveRegisteredItems(g: &mut Game) {
 G_ItemDisabled
 ============
 */
-pub unsafe extern "C-unwind" fn G_ItemDisabled(item: *mut gitem_t) -> c_int {
+pub unsafe extern "C-unwind" fn G_ItemDisabled(item: *const gitem_t) -> c_int {
     let mut name: [c_char; 128] = [0; 128];
 
     com_sprintf!(name.as_mut_ptr(), 128, c!("disable_%s"), (*item).classname as *const c_char);
@@ -894,7 +894,7 @@ Items can't be immediately dropped to floor, because they might
 be on an entity that hasn't spawned yet.
 ============
 */
-pub unsafe fn G_SpawnItem(ent: *mut gentity_t, item: *mut gitem_t, g: &mut Game) {
+pub unsafe fn G_SpawnItem(ent: *mut gentity_t, item: *const gitem_t, g: &mut Game) {
     G_SpawnFloat(c!("random"), c!("0"), &mut (*ent).random, g);
     G_SpawnFloat(c!("wait"), c!("0"), &mut (*ent).wait, g);
 

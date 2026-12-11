@@ -1002,7 +1002,7 @@ pub unsafe fn BotChat_HitTalking(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     if BotNumActivePlayers(g) <= 1 {
         return qfalse as c_int;
     }
-    lasthurt_client = (*g_entities[(*bs).client as usize].client).lasthurt_client;
+    lasthurt_client = (*(*g_entity((*bs).client as usize)).client).lasthurt_client;
     if lasthurt_client == 0 {
         return qfalse as c_int;
     }
@@ -1033,8 +1033,8 @@ pub unsafe fn BotChat_HitTalking(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //
-    ClientName((*g_entities[(*bs).client as usize].client).lasthurt_client, name.as_mut_ptr(), name.len() as c_int);
-    weap = BotWeaponNameForMeansOfDeath((*g_entities[(*bs).client as usize].client).lasthurt_client);
+    ClientName((*(*g_entity((*bs).client as usize)).client).lasthurt_client, name.as_mut_ptr(), name.len() as c_int);
+    weap = BotWeaponNameForMeansOfDeath((*(*g_entity((*bs).client as usize)).client).lasthurt_client);
     //
     botai_initial_chat!(g, bs, s!("hit_talking"), name.as_mut_ptr(), weap, null_mut::<c_char>());
     (*bs).lastchat_time = FloatTime(g);
@@ -1054,7 +1054,7 @@ pub unsafe fn BotChat_HitNoDeath(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let lasthurt_client: c_int;
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
 
-    lasthurt_client = (*g_entities[(*bs).client as usize].client).lasthurt_client;
+    lasthurt_client = (*(*g_entity((*bs).client as usize)).client).lasthurt_client;
     if lasthurt_client == 0 {
         return qfalse as c_int;
     }
@@ -1104,7 +1104,7 @@ pub unsafe fn BotChat_HitNoDeath(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     }
     //
     ClientName(lasthurt_client, name.as_mut_ptr(), name.len() as c_int);
-    weap = BotWeaponNameForMeansOfDeath((*g_entities[(*bs).client as usize].client).lasthurt_mod);
+    weap = BotWeaponNameForMeansOfDeath((*(*g_entity((*bs).client as usize)).client).lasthurt_mod);
     //
     botai_initial_chat!(g, bs, s!("hit_nodeath"), name.as_mut_ptr(), weap, null_mut::<c_char>());
     (*bs).lastchat_time = FloatTime(g);
@@ -1161,7 +1161,7 @@ pub unsafe fn BotChat_HitNoKill(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     }
     //
     ClientName((*bs).enemy, name.as_mut_ptr(), name.len() as c_int);
-    weap = BotWeaponNameForMeansOfDeath((*g_entities[(*bs).enemy as usize].client).lasthurt_mod);
+    weap = BotWeaponNameForMeansOfDeath((*(*g_entity((*bs).enemy as usize)).client).lasthurt_mod);
     //
     botai_initial_chat!(g, bs, s!("hit_nokill"), name.as_mut_ptr(), weap, null_mut::<c_char>());
     (*bs).lastchat_time = FloatTime(g);
@@ -1385,8 +1385,8 @@ pub unsafe fn BotChatTest(bs: *mut bot_state_t, g: &mut Game) {
     ] {
         chat_test(bs, t, &mut |_g: &mut Game| [name_p, n, n, n, n, n, n], g);
     }
-    ClientName((*g_entities[(*bs).client as usize].client).lasthurt_client, name_p, 32);
-    weap = BotWeaponNameForMeansOfDeath((*g_entities[(*bs).client as usize].client).lasthurt_client);
+    ClientName((*(*g_entity((*bs).client as usize)).client).lasthurt_client, name_p, 32);
+    weap = BotWeaponNameForMeansOfDeath((*(*g_entity((*bs).client as usize)).client).lasthurt_client);
     for t in [s!("hit_talking"), s!("hit_nodeath"), s!("hit_nokill")] {
         chat_test(bs, t, &mut |_g: &mut Game| [name_p, weap, n, n, n, n, n], g);
     }

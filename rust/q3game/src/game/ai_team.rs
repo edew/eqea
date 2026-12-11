@@ -1748,9 +1748,9 @@ FindHumanTeamLeader
 */
 pub unsafe fn FindHumanTeamLeader(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     for i in 0..MAX_CLIENTS {
-        if g_entities[i as usize].inuse != 0 {
+        if (*g_entity(i as usize)).inuse != 0 {
             // if this player is not a bot
-            if g_entities[i as usize].r.svFlags & SVF_BOT == 0 {
+            if (*g_entity(i as usize)).r.svFlags & SVF_BOT == 0 {
                 // if this player is ok with being the leader
                 if g.ai.notleader[i as usize] == 0 {
                     // if this player is on the same team

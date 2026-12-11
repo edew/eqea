@@ -4083,7 +4083,7 @@ pub unsafe fn BotCheckAttack(bs: *mut bot_state_t, g: &mut Game) {
             // if attacking an obelisk
             if entinfo.number == g.ai.redobelisk.entitynum || entinfo.number == g.ai.blueobelisk.entitynum {
                 // if obelisk is respawning return
-                let activator = g_entities[entinfo.number as usize].activator.ptr();
+                let activator = (*g_entity(entinfo.number as usize)).activator.ptr();
                 if !activator.is_null() && (*activator).s.frame == 2 {
                     return;
                 }
@@ -4333,7 +4333,7 @@ pub unsafe fn BotModelMinsMaxs(
     let mut ent: *mut gentity_t;
     let mut i: c_int;
 
-    ent = addr_of_mut!(g_entities[0]);
+    ent = g_entity(0);
     i = 0;
     while i < g.level.num_entities {
         if (*ent).inuse == 0 {
@@ -5588,10 +5588,10 @@ pub unsafe fn BotCheckEvents(bs: *mut bot_state_t, state: *mut entityState_t, g:
 
     //NOTE: this sucks, we're accessing the gentity_t directly
     //but there's no other fast way to do it right now
-    if (*bs).entityeventTime[(*state).number as usize] == g_entities[(*state).number as usize].eventTime {
+    if (*bs).entityeventTime[(*state).number as usize] == (*g_entity((*state).number as usize)).eventTime {
         return;
     }
-    (*bs).entityeventTime[(*state).number as usize] = g_entities[(*state).number as usize].eventTime;
+    (*bs).entityeventTime[(*state).number as usize] = (*g_entity((*state).number as usize)).eventTime;
     //if it's an event only entity
     if (*state).eType > ET_EVENTS {
         event = (*state).eType.wrapping_sub(ET_EVENTS) & !EV_EVENT_BITS;
@@ -6146,7 +6146,7 @@ pub unsafe fn BotSetEntityNumForGoal(goal: *mut bot_goal_t, classname: *mut c_ch
     let mut i: c_int;
     let mut dir: vec3_t = [0.0; 3];
 
-    ent = addr_of_mut!(g_entities[0]);
+    ent = g_entity(0);
     i = 0;
     while i < g.level.num_entities {
         // (the C skips the entities whose classname matches)

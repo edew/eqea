@@ -354,7 +354,7 @@ pub unsafe fn DropPortalDestination(player: *mut gentity_t, g: &mut Game) {
 
     // give the item back so they can drop the source now
     (*(*player).client).ps.stats[STAT_HOLDABLE_ITEM as usize] =
-        BG_FindItem(c!("Portal")).offset_from(addr_of_mut!(bg_itemlist) as *mut gitem_t) as c_int;
+        BG_FindItem(c!("Portal")).offset_from(bg_itemlist.as_ptr()) as c_int;
 }
 
 #[cfg(missionpack)]

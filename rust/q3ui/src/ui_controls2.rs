@@ -1214,7 +1214,7 @@ Controls_InitWeapons
 =================
 */
 unsafe fn Controls_InitWeapons() {
-    let mut item = addr_of_mut!(bg_itemlist).cast::<gitem_t>().add(1);
+    let mut item = bg_itemlist.as_ptr().add(1);
     while !(*item).classname.is_null() {
         if (*item).giType == IT_WEAPON {
             trap_R_RegisterModel(cstr_ptr((*item).world_model[0]));

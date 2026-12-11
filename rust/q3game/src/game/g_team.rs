@@ -125,7 +125,7 @@ pub unsafe fn PrintMsg_fmt(ent: *mut gentity_t, f: Fmt) {
     }
 
     trap_SendServerCommand(
-        if ent.is_null() { -1 } else { ent.offset_from(addr_of_mut!(g_entities) as *mut gentity_t) as c_int },
+        if ent.is_null() { -1 } else { ent.offset_from(g_entities()) as c_int },
         cs(va!(c!("print \"%s\""), msg.as_ptr())),
     );
 }
@@ -268,7 +268,7 @@ Team_ForceGesture
 ================
 */
 pub unsafe extern "C-unwind" fn Team_ForceGesture(team: c_int) {
-    let ents = addr_of_mut!(g_entities) as *mut gentity_t;
+    let ents = g_entities();
     let mut i: c_int = 0;
     while i < MAX_CLIENTS {
         let ent = ents.add(i as usize);
@@ -306,7 +306,7 @@ pub unsafe fn Team_FragBonuses(
     attacker: *mut gentity_t,
     g: &mut Game,
 ) {
-    let ents = addr_of_mut!(g_entities) as *mut gentity_t;
+    let ents = g_entities();
     let mut i: c_int;
     let mut ent: *mut gentity_t;
     let flag_pw: c_int;
@@ -738,7 +738,7 @@ Team_DroppedFlagThink
 ==============
 */
 pub unsafe fn Team_TouchOurFlag(ent: *mut gentity_t, other: *mut gentity_t, team: c_int, g: &mut Game) -> c_int {
-    let ents = addr_of_mut!(g_entities) as *mut gentity_t;
+    let ents = g_entities();
     let cl: *mut gclient_t = (*other).client;
     let enemy_flag: c_int;
 
@@ -1121,7 +1121,7 @@ Format:
 ==================
 */
 pub unsafe fn TeamplayInfoMessage(ent: *mut gentity_t, g: &mut Game) {
-    let ents = addr_of_mut!(g_entities) as *mut gentity_t;
+    let ents = g_entities();
     let mut entry = [0 as c_char; 1024];
     let mut string = [0 as c_char; 8192];
     let mut stringlength: c_int;
@@ -1200,7 +1200,7 @@ pub unsafe fn TeamplayInfoMessage(ent: *mut gentity_t, g: &mut Game) {
 }
 
 pub unsafe fn CheckTeamStatus(g: &mut Game) {
-    let ents = addr_of_mut!(g_entities) as *mut gentity_t;
+    let ents = g_entities();
     let mut i: c_int;
     let mut loc: *mut gentity_t;
     let mut ent: *mut gentity_t;

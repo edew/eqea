@@ -22,13 +22,13 @@ use super::*;
 /// `&g_entities[n]`
 #[inline(always)]
 pub(crate) unsafe fn g_ent(n: c_int) -> *mut gentity_t {
-    (addr_of_mut!(g_entities) as *mut gentity_t).offset(n as isize)
+    g_entities().offset(n as isize)
 }
 
 /// `ent - g_entities`
 #[inline(always)]
 pub(crate) unsafe fn ent_num(e: *const gentity_t) -> c_int {
-    e.offset_from(addr_of!(g_entities) as *const gentity_t) as c_int
+    e.offset_from(g_entities().cast_const()) as c_int
 }
 
 #[repr(C)]
@@ -178,7 +178,7 @@ NULL will be returned if the end of the list is reached.
 =============
 */
 pub unsafe fn G_Find(mut from: *mut gentity_t, fieldofs: c_int, match_: *const c_char, g: &mut Game) -> *mut gentity_t {
-    let ents = addr_of_mut!(g_entities) as *mut gentity_t;
+    let ents = g_entities();
 
     if from.is_null() {
         from = ents;
@@ -358,7 +358,7 @@ pub unsafe extern "C-unwind" fn vectoyaw(vec: *const vec_t) -> f32 {
 pub unsafe extern "C-unwind" fn G_InitGentity(e: *mut gentity_t) {
     (*e).inuse = qtrue;
     (*e).classname = c!("noclass") as *mut c_char;
-    (*e).s.number = e.offset_from(addr_of_mut!(g_entities) as *mut gentity_t) as c_int;
+    (*e).s.number = e.offset_from(g_entities()) as c_int;
     (*e).r.ownerNum = ENTITYNUM_NONE;
 }
 
@@ -378,7 +378,7 @@ angles and bad trails.
 =================
 */
 pub unsafe fn G_Spawn(g: &mut Game) -> *mut gentity_t {
-    let ents = addr_of_mut!(g_entities) as *mut gentity_t;
+    let ents = g_entities();
     let mut i: c_int;
     let mut e: *mut gentity_t;
 
@@ -451,7 +451,7 @@ G_EntitiesFree
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 pub unsafe fn G_EntitiesFree(g: &mut Game) -> qboolean {
-    let ents = addr_of_mut!(g_entities) as *mut gentity_t;
+    let ents = g_entities();
     let mut e = ents.add(MAX_CLIENTS as usize);
     let mut i: c_int = MAX_CLIENTS as c_int;
     while i < g.level.num_entities {
@@ -535,7 +535,7 @@ pub unsafe fn G_KillBox(ent: *mut gentity_t, g: &mut Game) {
     let mut touch = [0 as c_int; MAX_GENTITIES as usize];
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
-    let ents = addr_of_mut!(g_entities) as *mut gentity_t;
+    let ents = g_entities();
 
     VectorAdd((*(*ent).client).ps.origin.as_ptr(), (*ent).r.mins.as_ptr(), mins.as_mut_ptr());
     VectorAdd((*(*ent).client).ps.origin.as_ptr(), (*ent).r.maxs.as_ptr(), maxs.as_mut_ptr());

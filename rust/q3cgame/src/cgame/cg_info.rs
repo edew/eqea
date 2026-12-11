@@ -38,7 +38,7 @@ pub unsafe extern "C-unwind" fn CG_LoadingString(mut cx: Cx, s: *const c_char) {
 }
 
 pub unsafe extern "C-unwind" fn CG_LoadingItem(mut cx: Cx, itemNum: c_int) {
-    let item = (addr_of_mut!(bg_itemlist) as *mut gitem_t).offset(itemNum as isize);
+    let item = bg_itemlist.as_ptr().offset(itemNum as isize);
 
     if !(*item).icon.is_null() && cx.loadingItemIconCount < MAX_LOADING_ITEM_ICONS as c_int {
         let slot = cx.loadingItemIconCount as usize;

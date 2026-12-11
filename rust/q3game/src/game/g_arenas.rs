@@ -38,7 +38,7 @@ pub unsafe fn UpdateTournamentInfo(g: &mut Game) {
     player = null_mut();
     i = 0;
     while i < g.level.maxclients {
-        player = addr_of_mut!(g_entities[i as usize]);
+        player = g_entity(i as usize);
         if (*player).inuse == 0 {
             i += 1;
             continue;
@@ -207,7 +207,7 @@ unsafe fn SpawnModelOnVictoryPad(
     (*body).s.eFlags = 0; // clear EF_TALK, etc
     (*body).s.powerups = 0; // clear powerups
     (*body).s.loopSound = 0; // clear lava burning
-    (*body).s.number = body.offset_from(addr_of_mut!(g_entities) as *mut gentity_t) as c_int;
+    (*body).s.number = body.offset_from(g_entities()) as c_int;
     (*body).timestamp = g.level.time;
     (*body).physicsObject = qtrue;
     (*body).physicsBounce = 0.0; // don't bounce
@@ -359,7 +359,7 @@ unsafe fn SpawnPodium(g: &mut Game) -> *mut gentity_t {
 
     (*podium).classname = c!("podium") as *mut c_char;
     (*podium).s.eType = ET_GENERAL;
-    (*podium).s.number = podium.offset_from(addr_of_mut!(g_entities) as *mut gentity_t) as c_int;
+    (*podium).s.number = podium.offset_from(g_entities()) as c_int;
     (*podium).clipmask = CONTENTS_SOLID;
     (*podium).r.contents = CONTENTS_SOLID;
     (*podium).s.modelindex = G_ModelIndex(SP_PODIUM_MODEL.as_ptr() as *mut c_char);
@@ -387,7 +387,7 @@ SpawnModelsOnVictoryPads
 pub unsafe fn SpawnModelsOnVictoryPads(g: &mut Game) {
     let mut player: *mut gentity_t;
     let podium: *mut gentity_t;
-    let ents = addr_of_mut!(g_entities) as *mut gentity_t;
+    let ents = g_entities();
     let rank = |g: &Game, k: usize| {
         (*g.level.clients.offset(g.level.sortedClients[k] as isize)).ps.persistant[PERS_RANK as usize] & !RANK_TIED_FLAG
     };

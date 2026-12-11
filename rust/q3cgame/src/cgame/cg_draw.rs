@@ -398,7 +398,7 @@ pub unsafe extern "C-unwind" fn CG_DrawHead(
 }
 
 unsafe fn item_index(item: *const gitem_t) -> usize {
-    item.offset_from(addr_of!(bg_itemlist) as *const gitem_t) as usize
+    item.offset_from(bg_itemlist.as_ptr()) as usize
 }
 
 /// CG_DrawFlagModel: used for both the status bar and the scoreboard

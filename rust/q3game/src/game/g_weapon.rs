@@ -91,7 +91,7 @@ pub unsafe fn CheckGauntletAttack(ent: *mut gentity_t, g: &mut Game) -> qboolean
         return qfalse;
     }
 
-    traceEnt = addr_of_mut!(g_entities[tr.entityNum as usize]);
+    traceEnt = g_entity(tr.entityNum as usize);
 
     // send blood impact
     if (*traceEnt).takedamage != 0 && !(*traceEnt).client.is_null() {
@@ -187,7 +187,7 @@ pub unsafe fn Bullet_Fire(ent: *mut gentity_t, spread: f32, mut damage: c_int, g
             return;
         }
 
-        traceEnt = addr_of_mut!(g_entities[tr.entityNum as usize]);
+        traceEnt = g_entity(tr.entityNum as usize);
 
         // snap the endpos to integers, but nudged towards the line
         SnapVectorTowards(tr.endpos.as_mut_ptr(), g.wp_muzzle.as_mut_ptr());
@@ -313,7 +313,7 @@ pub unsafe fn ShotgunPellet(start: *mut vec_t, end: *mut vec_t, ent: *mut gentit
     VectorCopy(end, tr_end.as_mut_ptr());
     for _i in 0..10 {
         tr = trap_Trace(&tr_start, None, None, &tr_end, passent, MASK_SHOT);
-        traceEnt = addr_of_mut!(g_entities[tr.entityNum as usize]);
+        traceEnt = g_entity(tr.entityNum as usize);
 
         // send bullet impact
         if tr.surfaceFlags & SURF_NOIMPACT != 0 {
@@ -542,7 +542,7 @@ pub unsafe fn weapon_railgun_fire(ent: *mut gentity_t, g: &mut Game) {
         if trace.entityNum >= ENTITYNUM_MAX_NORMAL {
             break;
         }
-        traceEnt = addr_of_mut!(g_entities[trace.entityNum as usize]);
+        traceEnt = g_entity(trace.entityNum as usize);
         if (*traceEnt).takedamage != 0 {
             #[cfg(missionpack)]
             {
@@ -766,7 +766,7 @@ pub unsafe fn Weapon_LightningFire(ent: *mut gentity_t, g: &mut Game) {
             return;
         }
 
-        traceEnt = addr_of_mut!(g_entities[tr.entityNum as usize]);
+        traceEnt = g_entity(tr.entityNum as usize);
 
         if (*traceEnt).takedamage != 0 {
             #[cfg(missionpack)]
@@ -1114,7 +1114,7 @@ unsafe fn KamikazeRadiusDamage(
     numListedEntities = trap_EntitiesInBox(&mins, &maxs, &mut entityList);
 
     for e in 0..numListedEntities {
-        ent = addr_of_mut!(g_entities[entityList[e as usize] as usize]);
+        ent = g_entity(entityList[e as usize] as usize);
 
         if (*ent).takedamage == 0 {
             continue;
@@ -1197,7 +1197,7 @@ unsafe fn KamikazeShockWave(
     numListedEntities = trap_EntitiesInBox(&mins, &maxs, &mut entityList);
 
     for e in 0..numListedEntities {
-        ent = addr_of_mut!(g_entities[entityList[e as usize] as usize]);
+        ent = g_entity(entityList[e as usize] as usize);
 
         // dont hit things we have already hit
         if (*ent).kamikazeShockTime > g.level.time {
@@ -1299,7 +1299,7 @@ unsafe fn KamikazeDamage(self_: *mut gentity_t, g: &mut Game) {
     newangles[1] = (crandom() * 2.0) as f32;
     newangles[2] = 0.0;
     for i in 0..MAX_CLIENTS {
-        ent = addr_of_mut!(g_entities[i as usize]);
+        ent = g_entity(i as usize);
         if (*ent).inuse == 0 {
             continue;
         }
@@ -1368,7 +1368,7 @@ pub unsafe fn G_StartKamikaze(ent: *mut gentity_t, g: &mut Game) {
     } else {
         if strcmp((*(*ent).activator.ptr()).classname, c!("bodyque")) == 0 {
             (*explosion).activator =
-                EntIdx::of(addr_of_mut!(g_entities[(*(*ent).activator.ptr()).r.ownerNum as usize]));
+                EntIdx::of(g_entity((*(*ent).activator.ptr()).r.ownerNum as usize));
         } else {
             (*explosion).activator = (*ent).activator;
         }

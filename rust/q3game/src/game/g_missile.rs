@@ -89,7 +89,7 @@ pub unsafe fn G_ExplodeMissile(ent: *mut gentity_t, g: &mut Game) {
             g,
         ) != 0
         {
-            let c = g_entities[(*ent).r.ownerNum as usize].client;
+            let c = (*g_entity((*ent).r.ownerNum as usize)).client;
             (*c).accuracy_hits = (*c).accuracy_hits.wrapping_add(1);
         }
     }
@@ -306,7 +306,7 @@ pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
     let mut bouncedir: vec3_t = [0.0; 3];
     #[cfg(missionpack)]
     let eFlags: c_int;
-    other = addr_of_mut!(g_entities[(*trace).entityNum as usize]);
+    other = g_entity((*trace).entityNum as usize);
 
     // check for bounce
     if (*other).takedamage == 0 && ((*ent).s.eFlags & (EF_BOUNCE | EF_BOUNCE_HALF)) != 0 {
@@ -349,7 +349,7 @@ pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
         // FIXME: wrong damage direction?
         if (*ent).damage != 0 {
             let mut velocity: vec3_t = [0.0; 3];
-            let owner = addr_of_mut!(g_entities[(*ent).r.ownerNum as usize]);
+            let owner = g_entity((*ent).r.ownerNum as usize);
 
             if LogAccuracyHit(other, owner) != 0 {
                 (*(*owner).client).accuracy_hits = (*(*owner).client).accuracy_hits.wrapping_add(1);
@@ -491,7 +491,7 @@ pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
         ) != 0
         {
             if hitClient == 0 {
-                let c = g_entities[(*ent).r.ownerNum as usize].client;
+                let c = (*g_entity((*ent).r.ownerNum as usize)).client;
                 (*c).accuracy_hits = (*c).accuracy_hits.wrapping_add(1);
             }
         }

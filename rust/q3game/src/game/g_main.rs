@@ -38,8 +38,9 @@ extern "C-unwind" {
 /// The game module's state: g_main.c's `level` (and, as they move in, the
 /// module's other globals), in [`GAME`]. vmMain borrows it and passes it
 /// down as `g`; see q3shared::global for the rules. g_entities and
-/// g_clients stay statics: trap_LocateGameData gives their addresses to the
-/// engine, which reads and writes them.
+/// g_clients stay outside it ([`G_ENTITIES`], [`G_CLIENTS`]):
+/// trap_LocateGameData gives their addresses to the engine, which reads and
+/// writes them.
 pub struct Game {
     pub level: level_locals_t,
     /// the bots (ai_*.c)
@@ -126,8 +127,29 @@ struct cvarTable_t {
     teamShader: qboolean,     // track and if changed, update shader state
 }
 
-pub static mut g_entities: [gentity_t; MAX_GENTITIES as usize] = unsafe { core::mem::zeroed() };
-pub static mut g_clients: [gclient_t; MAX_CLIENTS as usize] = unsafe { core::mem::zeroed() };
+/// g_main.c's `g_entities` and `g_clients`: shared with the engine, which
+/// trap_LocateGameData hands their addresses (see q3shared::global::Shared)
+pub static G_ENTITIES: Shared<[gentity_t; MAX_GENTITIES as usize]> = Shared::new(unsafe { core::mem::zeroed() });
+pub static G_CLIENTS: Shared<[gclient_t; MAX_CLIENTS as usize]> = Shared::new(unsafe { core::mem::zeroed() });
+
+/// `g_entities`: its first entity
+#[inline(always)]
+pub fn g_entities() -> *mut gentity_t {
+    G_ENTITIES.as_ptr().cast()
+}
+
+/// `&g_entities[i]`, bounds-checked as the indexing is
+#[inline(always)]
+pub fn g_entity(i: usize) -> *mut gentity_t {
+    // SAFETY: a place in the static, not a reference to it
+    unsafe { &raw mut (*G_ENTITIES.as_ptr())[i] }
+}
+
+/// `g_clients`: its first client
+#[inline(always)]
+pub fn g_clients() -> *mut gclient_t {
+    G_CLIENTS.as_ptr().cast()
+}
 
 macro_rules! vm_cvars {
     ($($(#[$m:meta])* $name:ident),* $(,)?) => {
@@ -324,7 +346,7 @@ const gameCvarTableSize: c_int = GAME_CVAR_TABLE_SIZE as c_int;
 #[inline(always)]
 unsafe fn client_at(i: c_int) -> *mut gclient_t {
     // level.clients is g_clients
-    (addr_of_mut!(g_clients) as *mut gclient_t).offset(i as isize)
+    g_clients().offset(i as isize)
 }
 
 /*
@@ -714,18 +736,18 @@ pub unsafe fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int, g:
     G_InitWorldSession(g);
 
     // initialize all entities for this game
-    memset(addr_of_mut!(g_entities) as *mut c_void, 0, MAX_GENTITIES as usize * size_of::<gentity_t>());
-    g.level.gentities = addr_of_mut!(g_entities) as *mut gentity_t;
+    memset(g_entities() as *mut c_void, 0, MAX_GENTITIES as usize * size_of::<gentity_t>());
+    g.level.gentities = g_entities();
 
     // initialize all clients for this game
     g.level.maxclients = g_maxclients.integer;
-    memset(addr_of_mut!(g_clients) as *mut c_void, 0, MAX_CLIENTS as usize * size_of::<gclient_t>());
-    g.level.clients = addr_of_mut!(g_clients) as *mut gclient_t;
+    memset(g_clients() as *mut c_void, 0, MAX_CLIENTS as usize * size_of::<gclient_t>());
+    g.level.clients = g_clients();
 
     // set client fields on player ents
     i = 0;
     while i < g.level.maxclients {
-        g_entities[i as usize].client = g.level.clients.offset(i as isize);
+        (*g_entity(i as usize)).client = g.level.clients.offset(i as isize);
         i += 1;
     }
 
@@ -1004,7 +1026,7 @@ pub unsafe fn CalculateRanks(g: &mut Game) {
                 // decide if this should be auto-followed
                 if (*client_at(i)).pers.connected == CON_CONNECTED {
                     g.level.numPlayingClients += 1;
-                    if g_entities[i as usize].r.svFlags & SVF_BOT == 0 {
+                    if (*g_entity(i as usize)).r.svFlags & SVF_BOT == 0 {
                         g.level.numVotingClients += 1;
                         if (*client_at(i)).sess.sessionTeam == TEAM_RED {
                             g.level.numteamVotingClients[0] += 1;
@@ -1387,7 +1409,7 @@ pub unsafe fn LogExit(string: *const c_char, g: &mut Game) {
         #[cfg(missionpack)]
         {
             if g_singlePlayer.integer != 0 && g_gametype.integer == GT_TOURNAMENT {
-                if g_entities[cl.offset_from(g.level.clients) as usize].r.svFlags & SVF_BOT != 0
+                if (*g_entity(cl.offset_from(g.level.clients) as usize)).r.svFlags & SVF_BOT != 0
                     && (*cl).ps.persistant[PERS_RANK as usize] == 0
                 {
                     won = qfalse;
@@ -1439,7 +1461,7 @@ pub unsafe fn CheckIntermissionExit(g: &mut Game) {
             if (*cl).pers.connected != CON_CONNECTED {
                 break 'next;
             }
-            if g_entities[(*cl).ps.clientNum as usize].r.svFlags & SVF_BOT != 0 {
+            if (*g_entity((*cl).ps.clientNum as usize)).r.svFlags & SVF_BOT != 0 {
                 break 'next;
             }
 
@@ -1863,7 +1885,7 @@ pub unsafe fn CheckTeamLeader(team: c_int, g: &mut Game) {
                 i += 1;
                 continue;
             }
-            if g_entities[i as usize].r.svFlags & SVF_BOT == 0 {
+            if (*g_entity(i as usize)).r.svFlags & SVF_BOT == 0 {
                 (*client_at(i)).sess.teamLeader = qtrue;
                 break;
             }
@@ -2104,7 +2126,7 @@ pub unsafe fn G_RunFrame(levelTime: c_int, g: &mut Game) {
     if g_listEntity.integer != 0 {
         i = 0;
         while i < MAX_GENTITIES {
-            g_printf!(c!("%4i: %s\n"), i, g_entities[i as usize].classname);
+            g_printf!(c!("%4i: %s\n"), i, (*g_entity(i as usize)).classname);
             i += 1;
         }
         trap_Cvar_Set(c"g_listEntity", c"0");
