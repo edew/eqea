@@ -3318,12 +3318,7 @@ unsafe fn UI_SelectedPlayer_HandleKey(_flags: c_int, _special: *mut f32, key: c_
     qfalse
 }
 
-unsafe fn UI_OwnerDrawHandleKey(
-    ownerDraw: c_int,
-    flags: c_int,
-    special: *mut f32,
-    key: c_int,
-) -> qboolean {
+unsafe fn UI_OwnerDrawHandleKey(ownerDraw: c_int, flags: c_int, special: *mut f32, key: c_int) -> qboolean {
     match ownerDraw {
         UI_HANDICAP => {
             return UI_Handicap_HandleKey(flags, special, key);
@@ -5329,12 +5324,7 @@ unsafe fn UI_UpdatePendingPings() {
     ui().uiInfo.serverStatus.refreshtime = ui().uiInfo.uiDC.realTime.wrapping_add(1000);
 }
 
-unsafe fn UI_FeederItemText(
-    feederID: f32,
-    index: c_int,
-    column: c_int,
-    handle: *mut qhandle_t,
-) -> *const c_char {
+unsafe fn UI_FeederItemText(feederID: f32, index: c_int, column: c_int, handle: *mut qhandle_t) -> *const c_char {
     *handle = -1;
     if feederID == FEEDER_HEADS as f32 {
         let mut actual: c_int = 0;
@@ -6529,14 +6519,7 @@ unsafe fn UI_PrintTime(buf: *mut c_char, bufsize: c_int, mut time: c_int) {
 }
 
 #[allow(unused_variables, unused_assignments)]
-pub unsafe fn Text_PaintCenter(
-    x: f32,
-    y: f32,
-    scale: f32,
-    color: *mut vec_t,
-    text: *const c_char,
-    adjust: f32,
-) {
+pub unsafe fn Text_PaintCenter(x: f32, y: f32, scale: f32, color: *mut vec_t, text: *const c_char, adjust: f32) {
     let len: c_int = Text_Width(text, scale, 0);
     Text_Paint(x - (len / 2) as f32, y, scale, color, text, 0.0, 0, ITEM_TEXTSTYLE_SHADOWEDMORE);
 }

@@ -184,11 +184,7 @@ pub unsafe fn Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
     }
 }
 
-pub unsafe fn Cvar_VariableStringBuffer(
-    var_name: *const c_char,
-    buffer: *mut c_char,
-    bufsize: c_int,
-) {
+pub unsafe fn Cvar_VariableStringBuffer(var_name: *const c_char, buffer: *mut c_char, bufsize: c_int) {
     let var = find_var(var_name);
     if var.is_null() {
         *buffer = 0;

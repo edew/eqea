@@ -141,10 +141,7 @@ macro_rules! module_statics {
             $crate::q_shared::com_parse_ext_in(Q_SHARED_STATICS.as_ptr(), data_p, allowLineBreaks)
         }
         #[allow(dead_code)]
-        pub unsafe fn COM_MatchToken(
-            buf_p: *mut *mut ::std::ffi::c_char,
-            match_: *mut ::std::ffi::c_char,
-        ) {
+        pub unsafe fn COM_MatchToken(buf_p: *mut *mut ::std::ffi::c_char, match_: *mut ::std::ffi::c_char) {
             $crate::q_shared::com_match_token_in(Q_SHARED_STATICS.as_ptr(), buf_p, match_)
         }
         #[allow(dead_code)]
@@ -156,11 +153,7 @@ macro_rules! module_statics {
             $crate::q_shared::skip_rest_of_line_in(Q_SHARED_STATICS.as_ptr(), data)
         }
         #[allow(dead_code)]
-        pub unsafe fn Parse1DMatrix(
-            buf_p: *mut *mut ::std::ffi::c_char,
-            x: ::std::ffi::c_int,
-            m: *mut f32,
-        ) {
+        pub unsafe fn Parse1DMatrix(buf_p: *mut *mut ::std::ffi::c_char, x: ::std::ffi::c_int, m: *mut f32) {
             $crate::q_shared::parse_1d_matrix_in(Q_SHARED_STATICS.as_ptr(), buf_p, x, m)
         }
         #[allow(dead_code)]

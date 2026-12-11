@@ -1063,12 +1063,7 @@ Loads any of the supported image types into a cannonical
 32 bit format.
 =================
 */
-pub unsafe fn R_LoadImage(
-    name: *const c_char,
-    pic: *mut *mut byte,
-    width: *mut c_int,
-    height: *mut c_int,
-) {
+pub unsafe fn R_LoadImage(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
     *pic = null_mut();
     *width = 0;
     *height = 0;

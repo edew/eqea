@@ -352,15 +352,7 @@ pub unsafe fn CG_Draw3DModel(
 }
 
 /// CG_DrawHead: used for both the status bar and the scoreboard
-pub unsafe fn CG_DrawHead(
-    mut cx: Cx,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    clientNum: c_int,
-    headAngles: *mut vec_t,
-) {
+pub unsafe fn CG_DrawHead(mut cx: Cx, x: f32, y: f32, w: f32, h: f32, clientNum: c_int, headAngles: *mut vec_t) {
     let mut origin: vec3_t = [0.0; 3];
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
@@ -403,15 +395,7 @@ unsafe fn item_index(item: *const gitem_t) -> usize {
 }
 
 /// CG_DrawFlagModel: used for both the status bar and the scoreboard
-pub unsafe fn CG_DrawFlagModel(
-    cx: Cx,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    team: c_int,
-    force2D: qboolean,
-) {
+pub unsafe fn CG_DrawFlagModel(cx: Cx, x: f32, y: f32, w: f32, h: f32, team: c_int, force2D: qboolean) {
     let mut origin: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
     let mut mins: vec3_t = [0.0; 3];
@@ -520,15 +504,7 @@ unsafe fn CG_DrawStatusBarFlag(cx: Cx, x: f32, team: c_int) {
 }
 
 /// CG_DrawTeamBackground
-pub unsafe fn CG_DrawTeamBackground(
-    cx: Cx,
-    x: c_int,
-    y: c_int,
-    w: c_int,
-    h: c_int,
-    alpha: f32,
-    team: c_int,
-) {
+pub unsafe fn CG_DrawTeamBackground(cx: Cx, x: c_int, y: c_int, w: c_int, h: c_int, alpha: f32, team: c_int) {
     let mut hcolor: vec4_t = [0.0; 4];
 
     hcolor[3] = alpha;

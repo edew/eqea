@@ -5,9 +5,8 @@
 
 pub use q3host::{
     client, devices, engine, install, install_modules, installed, is_dedicated, native_module, platform, renderer,
-    server, Engine,
-    Client, Devices, DrawPoly, Host, ModuleEntry, ModuleImports, NativeModule, Platform, Renderer, Server,
-    MAX_VMSYSCALL_ARGS,
+    server, Client, Devices, DrawPoly, Engine, Host, ModuleEntry, ModuleImports, NativeModule, Platform, Renderer,
+    Server, MAX_VMSYSCALL_ARGS,
 };
 
 use crate::sys::{cvar_t, field_t, msg_t, netadr_t, xcommand_t};

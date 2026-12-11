@@ -165,9 +165,9 @@ unsafe fn GLW_SetMode(mode: c_int, fullscreen: c_int) -> rserr_t {
 }
 
 unsafe fn GLW_StartDriverAndSetMode(mode: c_int, mut fullscreen: c_int) -> c_int {
-    if fullscreen != 0 && (*(ri!().Cvar_Get.unwrap())(c"in_nograb".as_ptr(), c"0".as_ptr(), 0)).integer != 0 {
+    if fullscreen != 0 && (*q3renderer::ri().Cvar_Get(c"in_nograb".as_ptr(), c"0".as_ptr(), 0)).integer != 0 {
         ri_printf!(PRINT_ALL, c"Fullscreen not allowed with in_nograb 1\n".as_ptr());
-        (ri!().Cvar_Set.unwrap())(c"r_fullscreen".as_ptr(), c"0".as_ptr());
+        q3renderer::ri().Cvar_Set(c"r_fullscreen".as_ptr(), c"0".as_ptr());
         r_fullscreen.get().set_modified(false);
         fullscreen = qfalse;
     }
@@ -254,10 +254,10 @@ unsafe fn cstrlen(s: *const c_char) -> usize {
 pub unsafe fn GLimp_Init() {
     let mut buf = [0 as c_char; 1024];
     let lastValidRenderer =
-        (ri!().Cvar_Get.unwrap())(c"r_lastValidRenderer".as_ptr(), c"(uninitialized)".as_ptr(), CVAR_ARCHIVE as c_int);
+        q3renderer::ri().Cvar_Get(c"r_lastValidRenderer".as_ptr(), c"(uninitialized)".as_ptr(), CVAR_ARCHIVE as c_int);
 
     // -1: on when q3vk is a debug build
-    r_vkValidation.set(CvarRef::from_ptr((ri!().Cvar_Get.unwrap())(
+    r_vkValidation.set(CvarRef::from_ptr(q3renderer::ri().Cvar_Get(
         c"r_vkValidation".as_ptr(),
         c"-1".as_ptr(),
         (CVAR_ARCHIVE | CVAR_LATCH) as c_int,
@@ -311,10 +311,10 @@ pub unsafe fn GLimp_Init() {
     Q_strncpyz(buf.as_mut_ptr(), renderer, buf.len() as c_int);
     Q_strlwr(buf.as_mut_ptr());
     if Q_stricmp((*lastValidRenderer).string, renderer) != 0 {
-        (ri!().Cvar_Set.unwrap())(c"r_textureMode".as_ptr(), c"GL_LINEAR_MIPMAP_NEAREST".as_ptr());
-        (ri!().Cvar_Set.unwrap())(c"r_picmip".as_ptr(), c"1".as_ptr());
+        q3renderer::ri().Cvar_Set(c"r_textureMode".as_ptr(), c"GL_LINEAR_MIPMAP_NEAREST".as_ptr());
+        q3renderer::ri().Cvar_Set(c"r_picmip".as_ptr(), c"1".as_ptr());
     }
-    (ri!().Cvar_Set.unwrap())(c"r_lastValidRenderer".as_ptr(), renderer);
+    q3renderer::ri().Cvar_Set(c"r_lastValidRenderer".as_ptr(), renderer);
 
     GLW_InitExtensions();
 

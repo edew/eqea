@@ -221,11 +221,7 @@ LookAtKiller
 ==================
 */
 #[allow(unused_assignments)] // angles is computed and never used, as in the C
-pub unsafe fn LookAtKiller(
-    self_: *mut gentity_t,
-    inflictor: *mut gentity_t,
-    attacker: *mut gentity_t,
-) {
+pub unsafe fn LookAtKiller(self_: *mut gentity_t, inflictor: *mut gentity_t, attacker: *mut gentity_t) {
     let mut dir: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
 

@@ -98,12 +98,7 @@ G_FindConfigstringIndex
 
 ================
 */
-pub unsafe fn G_FindConfigstringIndex(
-    name: *mut c_char,
-    start: c_int,
-    max: c_int,
-    create: qboolean,
-) -> c_int {
+pub unsafe fn G_FindConfigstringIndex(name: *mut c_char, start: c_int, max: c_int, create: qboolean) -> c_int {
     let mut s = [0 as c_char; MAX_STRING_CHARS as usize];
 
     if name.is_null() || *name == 0 {

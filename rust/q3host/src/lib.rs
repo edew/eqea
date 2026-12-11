@@ -30,8 +30,7 @@ use std::sync::atomic::{AtomicPtr, Ordering};
 
 use q3shared::cvar::CvarCell;
 use q3types::{
-    cvar_t, dma_t, field_t, fileHandle_t, msg_t, netadr_t, pc_token_t, refexport_t, refimport_t, sysEvent_t,
-    xcommand_t,
+    cvar_t, dma_t, field_t, fileHandle_t, msg_t, netadr_t, pc_token_t, sysEvent_t, xcommand_t, RefExport, RefImport,
 };
 
 pub use q3shared::modules::{ModuleEntry, ModuleImports, MAX_VMSYSCALL_ARGS};
@@ -251,7 +250,11 @@ pub trait Devices: Sync {
 /// quake3; q3ded has none.
 pub trait Renderer: Sync {
     /// GetRefAPI
-    unsafe fn get_ref_api(&self, api_version: c_int, rimp: *mut refimport_t) -> *mut refexport_t;
+    unsafe fn get_ref_api(
+        &self,
+        api_version: c_int,
+        rimp: &'static &'static dyn RefImport,
+    ) -> Option<&'static dyn RefExport>;
 }
 
 /// One executable's implementations.

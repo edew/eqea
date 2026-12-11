@@ -728,12 +728,7 @@ CG_DrawActiveFrame
 Generates and draws a game scene and status information at the given time.
 =================
 */
-pub unsafe fn CG_DrawActiveFrame(
-    mut cx: Cx,
-    serverTime: c_int,
-    stereoView: stereoFrame_t,
-    demoPlayback: qboolean,
-) {
+pub unsafe fn CG_DrawActiveFrame(mut cx: Cx, serverTime: c_int, stereoView: stereoFrame_t, demoPlayback: qboolean) {
     let inwater: c_int;
 
     cx.cg.time = serverTime;

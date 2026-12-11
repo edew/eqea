@@ -208,17 +208,7 @@ pub fn trap_R_SetColor(rgba: Option<&vec4_t>) {
 }
 
 // also the display context's drawStretchPic
-pub fn trap_R_DrawStretchPic(
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    s1: f32,
-    t1: f32,
-    s2: f32,
-    t2: f32,
-    hShader: qhandle_t,
-) {
+pub fn trap_R_DrawStretchPic(x: f32, y: f32, w: f32, h: f32, s1: f32, t1: f32, s2: f32, t2: f32, hShader: qhandle_t) {
     imports().R_DrawStretchPic(x, y, w, h, s1, t1, s2, t2, hShader).or_raise()
 }
 
@@ -486,21 +476,13 @@ pub mod dc {
     pub unsafe fn trap_R_RenderScene(fd: *const refdef_t) {
         super::trap_R_RenderScene(&*fd)
     }
-    pub unsafe fn trap_R_RegisterFont(
-        fontName: *const c_char,
-        pointSize: c_int,
-        font: *mut fontInfo_t,
-    ) {
+    pub unsafe fn trap_R_RegisterFont(fontName: *const c_char, pointSize: c_int, font: *mut fontInfo_t) {
         super::trap_R_RegisterFont(cstr_ptr(fontName), pointSize, &mut *font)
     }
     pub unsafe fn trap_Cvar_Set(var_name: *const c_char, value: *const c_char) {
         super::trap_Cvar_Set(cstr_ptr(var_name), cstr_ptr(value))
     }
-    pub unsafe fn trap_Cvar_VariableStringBuffer(
-        var_name: *const c_char,
-        buffer: *mut c_char,
-        bufsize: c_int,
-    ) {
+    pub unsafe fn trap_Cvar_VariableStringBuffer(var_name: *const c_char, buffer: *mut c_char, bufsize: c_int) {
         super::trap_Cvar_VariableStringBuffer(cstr_ptr(var_name), cbuf(buffer, bufsize))
     }
     pub unsafe fn trap_Cvar_VariableValue(var_name: *const c_char) -> f32 {

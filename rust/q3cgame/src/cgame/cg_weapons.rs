@@ -1943,13 +1943,7 @@ pub unsafe fn CG_MissileHitWall(
     }
 }
 
-pub unsafe fn CG_MissileHitPlayer(
-    cx: Cx,
-    weapon: c_int,
-    origin: *mut vec_t,
-    dir: *mut vec_t,
-    entityNum: c_int,
-) {
+pub unsafe fn CG_MissileHitPlayer(cx: Cx, weapon: c_int, origin: *mut vec_t, dir: *mut vec_t, entityNum: c_int) {
     CG_Bleed(cx, origin, entityNum);
 
     // some weapons will make an explosion with the blood, while

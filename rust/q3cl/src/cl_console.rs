@@ -544,7 +544,7 @@ pub unsafe fn Con_DrawInput(con: &mut console_t) -> ComResult<()> {
 
     y = con.vislines.wrapping_sub(SMALLCHAR_HEIGHT * 2);
 
-    (client!().re.SetColor.unwrap())(con.color.as_ptr());
+    client!().re.unwrap().SetColor(con.color.as_ptr());
 
     SCR_DrawSmallChar(c_ftoi(con.xadjust + (1 * SMALLCHAR_WIDTH) as f32), y, b']' as c_int);
 
@@ -577,7 +577,7 @@ pub unsafe fn Con_DrawNotify(con: &mut console_t) -> ComResult<()> {
     let mut currentColor: c_int;
 
     currentColor = 7;
-    (client!().re.SetColor.unwrap())(color_table(currentColor));
+    client!().re.unwrap().SetColor(color_table(currentColor));
 
     v = 0;
     i = con.current.wrapping_sub(NUM_CON_TIMES).wrapping_add(1);
@@ -611,7 +611,7 @@ pub unsafe fn Con_DrawNotify(con: &mut console_t) -> ComResult<()> {
                 }
                 if ((t >> 8) & 7) != currentColor {
                     currentColor = (t >> 8) & 7;
-                    (client!().re.SetColor.unwrap())(color_table(currentColor));
+                    client!().re.unwrap().SetColor(color_table(currentColor));
                 }
                 SCR_DrawSmallChar(
                     c_ftoi(cl_conXOffset.get().integer() as f32 + con.xadjust + ((x + 1) * SMALLCHAR_WIDTH) as f32),
@@ -626,7 +626,7 @@ pub unsafe fn Con_DrawNotify(con: &mut console_t) -> ComResult<()> {
         i = i.wrapping_add(1);
     }
 
-    (client!().re.SetColor.unwrap())(null());
+    client!().re.unwrap().SetColor(null());
 
     if (client!().cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME)) != 0 {
         return Ok(());
@@ -706,7 +706,7 @@ pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) -> ComResult<
 
     // draw the version number
 
-    (client!().re.SetColor.unwrap())(color_table(ColorIndex(COLOR_RED as c_int)));
+    client!().re.unwrap().SetColor(color_table(ColorIndex(COLOR_RED as c_int)));
 
     i = strlen(Q3_VERSION.as_ptr() as *const c_char) as c_int;
 
@@ -729,7 +729,7 @@ pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) -> ComResult<
     // draw from the bottom up
     if con.display != con.current {
         // draw arrows to show the buffer is backscrolled
-        (client!().re.SetColor.unwrap())(color_table(ColorIndex(COLOR_RED as c_int)));
+        client!().re.unwrap().SetColor(color_table(ColorIndex(COLOR_RED as c_int)));
         x = 0;
         while x < con.linewidth {
             SCR_DrawSmallChar(c_ftoi(con.xadjust + ((x + 1) * SMALLCHAR_WIDTH) as f32), y, b'^' as c_int);
@@ -746,7 +746,7 @@ pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) -> ComResult<
     }
 
     currentColor = 7;
-    (client!().re.SetColor.unwrap())(color_table(currentColor));
+    client!().re.unwrap().SetColor(color_table(currentColor));
 
     i = 0;
     while i < rows {
@@ -767,7 +767,7 @@ pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) -> ComResult<
 
                 if ((t >> 8) & 7) != currentColor {
                     currentColor = (t >> 8) & 7;
-                    (client!().re.SetColor.unwrap())(color_table(currentColor));
+                    client!().re.unwrap().SetColor(color_table(currentColor));
                 }
                 SCR_DrawSmallChar(c_ftoi(con.xadjust + ((x + 1) * SMALLCHAR_WIDTH) as f32), y, t & 0xff);
                 x += 1;
@@ -781,7 +781,7 @@ pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) -> ComResult<
     // draw the input prompt, user text, and cursor if desired
     Con_DrawInput(con)?;
 
-    (client!().re.SetColor.unwrap())(null());
+    client!().re.unwrap().SetColor(null());
     Ok(())
 }
 

@@ -3069,13 +3069,7 @@ BotEntityVisible
 returns visibility in the range [0, 1] taking fog and water surfaces into account
 ==================
 */
-pub unsafe fn BotEntityVisible(
-    viewer: c_int,
-    eye: *mut vec_t,
-    viewangles: *mut vec_t,
-    fov: f32,
-    ent: c_int,
-) -> f32 {
+pub unsafe fn BotEntityVisible(viewer: c_int, eye: *mut vec_t, viewangles: *mut vec_t, fov: f32, ent: c_int) -> f32 {
     let mut i: c_int;
     let mut contents_mask: c_int;
     let mut passent: c_int;

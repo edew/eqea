@@ -308,11 +308,7 @@ pub unsafe fn BotAI_GetEntityState(entityNum: c_int, state: *mut entityState_t) 
 BotAI_GetSnapshotEntity
 ==================
 */
-pub unsafe fn BotAI_GetSnapshotEntity(
-    clientNum: c_int,
-    sequence: c_int,
-    state: *mut entityState_t,
-) -> c_int {
+pub unsafe fn BotAI_GetSnapshotEntity(clientNum: c_int, sequence: c_int, state: *mut entityState_t) -> c_int {
     let entNum: c_int;
 
     entNum = trap_BotGetSnapshotEntity(clientNum, sequence);
@@ -799,12 +795,7 @@ pub unsafe fn BotChangeViewAngles(bs: *mut bot_state_t, thinktime: f32, g: &mut 
 BotInputToUserCommand
 ==============
 */
-pub unsafe fn BotInputToUserCommand(
-    bi: *mut bot_input_t,
-    ucmd: *mut usercmd_t,
-    delta_angles: *mut c_int,
-    time: c_int,
-) {
+pub unsafe fn BotInputToUserCommand(bi: *mut bot_input_t, ucmd: *mut usercmd_t, delta_angles: *mut c_int, time: c_int) {
     let mut angles: vec3_t = [0.0; 3];
     let mut forward: vec3_t = [0.0; 3];
     let mut right: vec3_t = [0.0; 3];

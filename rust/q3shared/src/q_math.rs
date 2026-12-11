@@ -221,12 +221,7 @@ pub fn ColorBytes4(r: f32, g: f32, b: f32, a: f32) -> u32 {
 
 /// Returns false if the triangle is degenerate. The normal will point out
 /// of the clock for clockwise ordered points
-pub unsafe fn PlaneFromPoints(
-    plane: *mut f32,
-    a: *const f32,
-    b: *const f32,
-    c: *const f32,
-) -> qboolean {
+pub unsafe fn PlaneFromPoints(plane: *mut f32, a: *const f32, b: *const f32, c: *const f32) -> qboolean {
     let (a, b, c) = (*v3(a), *v3(b), *v3(c));
     let d1 = sub(&b, &a);
     let d2 = sub(&c, &a);
@@ -239,12 +234,7 @@ pub unsafe fn PlaneFromPoints(
 }
 
 /// This is not implemented very well...
-pub unsafe fn RotatePointAroundVector(
-    dst: *mut f32,
-    dir: *const f32,
-    point: *const f32,
-    degrees: f32,
-) {
+pub unsafe fn RotatePointAroundVector(dst: *mut f32, dir: *const f32, point: *const f32, degrees: f32) {
     // DEG2RAD: ( (a) * M_PI ) / 180.0F, in double
     let rad = ((degrees as f64 * M_PI) / 180.0f32 as f64) as f32;
     rotate_point(dst, dir, point, (rad as f64).sin() as f32, (rad as f64).cos() as f32);

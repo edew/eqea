@@ -15,14 +15,6 @@ macro_rules! glConfig {
 }
 pub(crate) use glConfig;
 
-/// The renderer's `ri`, as a place
-macro_rules! ri {
-    () => {
-        (*$crate::engine::RI.as_ptr())
-    };
-}
-pub(crate) use ri;
-
 // the C's enums as the ints the C passes
 pub const PRINT_ALL: c_int = crate::sys::PRINT_ALL as c_int;
 pub const ERR_FATAL: c_int = crate::sys::ERR_FATAL as c_int;
@@ -41,14 +33,13 @@ pub use q3platform::unix_main::Sys_QueEvent;
 // q_shared.c (q3shared)
 pub use q3shared::q_shared::{Q_stricmp, Q_strlwr, Q_strncpyz};
 
-// The renderer's cvars (tr_init.c's `cvar_t *r_mode` ...), glConfig, ri and
+// The renderer's cvars (tr_init.c's `cvar_t *r_mode` ...), glConfig and
 // R_GetModeInfo, by Rust path
-pub use q3renderer::tr_init::{
-    r_allowExtensions, r_ext_compressed_textures, r_ext_multitexture, r_ext_texture_env_add, r_fullscreen,
-    r_glDriver, r_mode, r_swapInterval, R_GetModeInfo,
-};
 pub use q3renderer::tr_init::GL_CONFIG;
-pub use q3renderer::ri as RI;
+pub use q3renderer::tr_init::{
+    r_allowExtensions, r_ext_compressed_textures, r_ext_multitexture, r_ext_texture_env_add, r_fullscreen, r_glDriver,
+    r_mode, r_swapInterval, R_GetModeInfo,
+};
 
 // qcommon, through q3host's Engine (q3sdl does not link qcommon), under
 // the C names
@@ -69,7 +60,7 @@ pub unsafe fn Cbuf_ExecuteText(exec_when: c_int, text: *const c_char) {
 pub unsafe fn ri_printf_fmt(level: c_int, f: q3shared::Fmt) {
     let mut msg = [0 as c_char; 4096];
     f(msg.as_mut_ptr(), msg.len());
-    (ri!().Printf.unwrap())(level, msg.as_ptr());
+    q3renderer::ri().Printf(level, msg.as_ptr());
 }
 
 /// ri_error!'s formatting: into a MAXPRINTMSG (4096) buffer, as the
@@ -77,6 +68,6 @@ pub unsafe fn ri_printf_fmt(level: c_int, f: q3shared::Fmt) {
 pub unsafe fn ri_error_fmt(level: c_int, f: q3shared::Fmt) -> ! {
     let mut msg = [0 as c_char; 4096];
     f(msg.as_mut_ptr(), msg.len());
-    (ri!().Error.unwrap())(level, msg.as_ptr());
+    q3renderer::ri().Error(level, msg.as_ptr());
     std::process::abort()
 }

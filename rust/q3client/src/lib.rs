@@ -7,7 +7,7 @@
 use std::ffi::{c_char, c_int};
 
 use qcommon::host::{Host, Renderer};
-use qcommon::sys::{refexport_t, refimport_t};
+use qcommon::sys::{RefExport, RefImport};
 
 /// Runs the game with the process's arguments: installs this executable's
 /// host and modules, then unix_main.c's main() (q3platform's sys_main).
@@ -51,7 +51,11 @@ struct Vulkan;
 static RENDERER: Vulkan = Vulkan;
 
 impl Renderer for Vulkan {
-    unsafe fn get_ref_api(&self, api_version: c_int, rimp: *mut refimport_t) -> *mut refexport_t {
+    unsafe fn get_ref_api(
+        &self,
+        api_version: c_int,
+        rimp: &'static &'static dyn RefImport,
+    ) -> Option<&'static dyn RefExport> {
         q3renderer::platform::set_platform(&RENDERER_PLATFORM);
         q3renderer::tr_init::GetRefAPI(api_version, rimp)
     }

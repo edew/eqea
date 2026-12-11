@@ -414,13 +414,7 @@ UI_FillRect
 Coordinates are 640*480 virtual values
 =================
 */
-pub unsafe fn UI_FillRect(
-    mut x: f32,
-    mut y: f32,
-    mut width: f32,
-    mut height: f32,
-    color: *const f32,
-) {
+pub unsafe fn UI_FillRect(mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
     trap_R_SetColor(v4(color));
 
     UI_AdjustFrom640(&mut x, &mut y, &mut width, &mut height);

@@ -43,11 +43,7 @@ pub unsafe fn cvar_set_value(name: *const c_char, value: f32) {
     crate::cvar::Cvar_SetValue(name, value).or_raise()
 }
 
-pub unsafe fn fs_list_files(
-    path: *const c_char,
-    extension: *const c_char,
-    numfiles: *mut c_int,
-) -> *mut *mut c_char {
+pub unsafe fn fs_list_files(path: *const c_char, extension: *const c_char, numfiles: *mut c_int) -> *mut *mut c_char {
     crate::files::FS_ListFiles(path, extension, numfiles).or_raise()
 }
 

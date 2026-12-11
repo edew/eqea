@@ -126,7 +126,7 @@ pub unsafe fn SV_Shutdown(finalmsg: *mut c_char) -> ComResult<()> {
 }
 
 // ---- the renderer ----
-pub unsafe fn GetRefAPI(apiVersion: c_int, rimp: *mut refimport_t) -> *mut refexport_t {
+pub unsafe fn GetRefAPI(apiVersion: c_int, rimp: &'static &'static dyn RefImport) -> Option<&'static dyn RefExport> {
     renderer().get_ref_api(apiVersion, rimp)
 }
 

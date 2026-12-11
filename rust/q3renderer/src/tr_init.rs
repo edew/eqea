@@ -16,18 +16,20 @@ use crate::draw::{gl, read_pixels, set_color, texture_2d};
 use crate::shared::*;
 use crate::tr_main::{Renderer, R};
 
-/// An entry point: an `extern "C"` function for the engine's tables
-/// (refexport_t, Cmd_AddCommand) that takes the renderer once and calls
-/// `f(r, args)`.
+/// A console command: a function for Cmd_AddCommand that takes the
+/// renderer once and calls `f(r)`.
 macro_rules! entry {
-    ($f:path, ($($a:ident: $t:ty),*) $(-> $ret:ty)?) => {{
-        unsafe fn e($($a: $t),*) $(-> $ret)? {
-            $f($crate::tr_main::R.get(), $($a),*)
+    ($f:path, ()) => {{
+        unsafe fn e() {
+            $f($crate::tr_main::R.get())
         }
         Some(e)
     }};
 }
 
+/// An entry point: an `extern "C"` function for the engine's tables
+/// (refexport_t, Cmd_AddCommand) that takes the renderer once and calls
+/// `f(r, args)`.
 use crate::tr_backend::{GL_SelectTexture, GL_TexEnv, RB_ShowImages, RE_StretchRaw, RE_UploadCinematic};
 use crate::tr_bsp::{RE_LoadWorldMap, R_GetEntityToken};
 use crate::tr_cmds::{RE_BeginFrame, RE_EndFrame, RE_SetColor, RE_StretchPic, R_GetCommandBuffer, R_SyncRenderThread};
@@ -37,7 +39,6 @@ use crate::tr_image::{
     R_InitSkins, R_SkinList_f, SaveJPG,
 };
 use crate::tr_light::R_LightForPoint;
-use crate::tr_main::ri;
 use crate::tr_marks::R_MarkFragments;
 use crate::tr_model::{RE_BeginRegistration, RE_RegisterModel, R_LerpTag, R_ModelBounds, R_ModelInit, R_Modellist_f};
 use crate::tr_noise::R_NoiseInit;
@@ -276,12 +277,7 @@ pub(crate) const r_vidModes: [vidmode_t; 12] = [
 ];
 const s_numVidModes: c_int = 12;
 
-pub unsafe fn R_GetModeInfo(
-    width: *mut c_int,
-    height: *mut c_int,
-    windowAspect: *mut f32,
-    mode: c_int,
-) -> qboolean {
+pub unsafe fn R_GetModeInfo(width: *mut c_int, height: *mut c_int, windowAspect: *mut f32, mode: c_int) -> qboolean {
     let vm: *const vidmode_t;
 
     if mode < -1 {
@@ -1109,64 +1105,158 @@ GetRefAPI
 */
 /// The table GetRefAPI returns: the RE_ functions are Renderer Entry
 /// points, each through [`entry!`].
-static GetRefAPI_re: refexport_t = refexport_t {
-    Shutdown: entry!(RE_Shutdown, (destroyWindow: qboolean)),
+/// The renderer as the client sees it (GetRefAPI's refexport_t)
+struct Re;
 
-    BeginRegistration: entry!(RE_BeginRegistration, (glconfigOut: *mut glconfig_t)),
-    RegisterModel: entry!(RE_RegisterModel, (name: *const c_char) -> qhandle_t),
-    RegisterSkin: entry!(RE_RegisterSkin, (name: *const c_char) -> qhandle_t),
-    RegisterShader: entry!(RE_RegisterShader, (name: *const c_char) -> qhandle_t),
-    RegisterShaderNoMip: entry!(RE_RegisterShaderNoMip, (name: *const c_char) -> qhandle_t),
-    LoadWorld: entry!(RE_LoadWorldMap, (name: *const c_char)),
-    EndRegistration: entry!(RE_EndRegistration, ()),
-
-    BeginFrame: entry!(RE_BeginFrame, (stereoFrame: stereoFrame_t)),
-    EndFrame: entry!(RE_EndFrame, (frontEndMsec: *mut c_int, backEndMsec: *mut c_int)),
-
-    MarkFragments: entry!(R_MarkFragments, (numPoints: c_int, points: *const vec3_t, projection: *const vec_t, maxPoints: c_int, pointBuffer: *mut vec_t, maxFragments: c_int, fragmentBuffer: *mut markFragment_t) -> c_int),
-    LerpTag: entry!(R_LerpTag, (tag: *mut orientation_t, handle: qhandle_t, startFrame: c_int, endFrame: c_int, frac: f32, tagName: *const c_char) -> c_int),
-    ModelBounds: entry!(R_ModelBounds, (handle: qhandle_t, mins: *mut vec_t, maxs: *mut vec_t)),
-
-    ClearScene: entry!(RE_ClearScene, ()),
-    AddRefEntityToScene: entry!(RE_AddRefEntityToScene, (ent: *const refEntity_t)),
-    AddPolyToScene: entry!(RE_AddPolyToScene, (hShader: qhandle_t, numVerts: c_int, verts: *const polyVert_t, numPolys: c_int)),
-    LightForPoint: entry!(R_LightForPoint, (point: *mut vec_t, ambientLight: *mut vec_t, directedLight: *mut vec_t, lightDir: *mut vec_t) -> c_int),
-    AddLightToScene: entry!(RE_AddLightToScene, (org: *const vec_t, intensity: f32, red: f32, g: f32, b: f32)),
-    AddAdditiveLightToScene: entry!(RE_AddAdditiveLightToScene, (org: *const vec_t, intensity: f32, red: f32, g: f32, b: f32)),
-    RenderScene: entry!(RE_RenderScene, (fd: *const refdef_t)),
-
-    SetColor: entry!(RE_SetColor, (rgba: *const f32)),
-    DrawStretchPic: entry!(RE_StretchPic, (x: f32, y: f32, w: f32, h: f32, s1: f32, t1: f32, s2: f32, t2: f32, hShader: qhandle_t)),
-    DrawStretchRaw: entry!(RE_StretchRaw, (x: c_int, y: c_int, w: c_int, h: c_int, cols: c_int, rows: c_int, data: *const byte, client: c_int, dirty: qboolean)),
-    UploadCinematic: {
+impl RefExport for Re {
+    unsafe fn Shutdown(&self, destroyWindow: qboolean) {
+        RE_Shutdown(R.get(), destroyWindow)
+    }
+    unsafe fn BeginRegistration(&self, glconfigOut: *mut glconfig_t) {
+        RE_BeginRegistration(R.get(), glconfigOut)
+    }
+    unsafe fn RegisterModel(&self, name: *const c_char) -> qhandle_t {
+        RE_RegisterModel(R.get(), name)
+    }
+    unsafe fn RegisterSkin(&self, name: *const c_char) -> qhandle_t {
+        RE_RegisterSkin(R.get(), name)
+    }
+    unsafe fn RegisterShader(&self, name: *const c_char) -> qhandle_t {
+        RE_RegisterShader(R.get(), name)
+    }
+    unsafe fn RegisterShaderNoMip(&self, name: *const c_char) -> qhandle_t {
+        RE_RegisterShaderNoMip(R.get(), name)
+    }
+    unsafe fn LoadWorld(&self, name: *const c_char) {
+        RE_LoadWorldMap(R.get(), name)
+    }
+    unsafe fn EndRegistration(&self) {
+        RE_EndRegistration(R.get())
+    }
+    unsafe fn BeginFrame(&self, stereoFrame: stereoFrame_t) {
+        RE_BeginFrame(R.get(), stereoFrame)
+    }
+    unsafe fn EndFrame(&self, frontEndMsec: *mut c_int, backEndMsec: *mut c_int) {
+        RE_EndFrame(R.get(), frontEndMsec, backEndMsec)
+    }
+    unsafe fn MarkFragments(
+        &self,
+        numPoints: c_int,
+        points: *const vec3_t,
+        projection: *const vec_t,
+        maxPoints: c_int,
+        pointBuffer: *mut vec_t,
+        maxFragments: c_int,
+        fragmentBuffer: *mut markFragment_t,
+    ) -> c_int {
+        R_MarkFragments(R.get(), numPoints, points, projection, maxPoints, pointBuffer, maxFragments, fragmentBuffer)
+    }
+    unsafe fn LerpTag(
+        &self,
+        tag: *mut orientation_t,
+        handle: qhandle_t,
+        startFrame: c_int,
+        endFrame: c_int,
+        frac: f32,
+        tagName: *const c_char,
+    ) -> c_int {
+        R_LerpTag(R.get(), tag, handle, startFrame, endFrame, frac, tagName)
+    }
+    unsafe fn ModelBounds(&self, handle: qhandle_t, mins: *mut vec_t, maxs: *mut vec_t) {
+        R_ModelBounds(R.get(), handle, mins, maxs)
+    }
+    unsafe fn ClearScene(&self) {
+        RE_ClearScene(R.get())
+    }
+    unsafe fn AddRefEntityToScene(&self, ent: *const refEntity_t) {
+        RE_AddRefEntityToScene(R.get(), ent)
+    }
+    unsafe fn AddPolyToScene(&self, hShader: qhandle_t, numVerts: c_int, verts: *const polyVert_t, numPolys: c_int) {
+        RE_AddPolyToScene(R.get(), hShader, numVerts, verts, numPolys)
+    }
+    unsafe fn LightForPoint(
+        &self,
+        point: *mut vec_t,
+        ambientLight: *mut vec_t,
+        directedLight: *mut vec_t,
+        lightDir: *mut vec_t,
+    ) -> c_int {
+        R_LightForPoint(R.get(), point, ambientLight, directedLight, lightDir)
+    }
+    unsafe fn AddLightToScene(&self, org: *const vec_t, intensity: f32, red: f32, g: f32, b: f32) {
+        RE_AddLightToScene(R.get(), org, intensity, red, g, b)
+    }
+    unsafe fn AddAdditiveLightToScene(&self, org: *const vec_t, intensity: f32, red: f32, g: f32, b: f32) {
+        RE_AddAdditiveLightToScene(R.get(), org, intensity, red, g, b)
+    }
+    unsafe fn RenderScene(&self, fd: *const refdef_t) {
+        RE_RenderScene(R.get(), fd)
+    }
+    unsafe fn SetColor(&self, rgba: *const f32) {
+        RE_SetColor(R.get(), rgba)
+    }
+    unsafe fn DrawStretchPic(
+        &self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        s1: f32,
+        t1: f32,
+        s2: f32,
+        t2: f32,
+        hShader: qhandle_t,
+    ) {
+        RE_StretchPic(R.get(), x, y, w, h, s1, t1, s2, t2, hShader)
+    }
+    unsafe fn DrawStretchRaw(
+        &self,
+        x: c_int,
+        y: c_int,
+        w: c_int,
+        h: c_int,
+        cols: c_int,
+        rows: c_int,
+        data: *const byte,
+        client: c_int,
+        dirty: qboolean,
+    ) {
+        RE_StretchRaw(R.get(), x, y, w, h, cols, rows, data, client, dirty)
+    }
+    unsafe fn RegisterFont(&self, _fontName: *const c_char, pointSize: c_int, font: *mut fontInfo_t) {
+        RE_RegisterFont(R.get(), _fontName, pointSize, font)
+    }
+    unsafe fn RemapShader(&self, shaderName: *const c_char, newShaderName: *const c_char, timeOffset: *const c_char) {
+        R_RemapShader(R.get(), shaderName, newShaderName, timeOffset)
+    }
+    unsafe fn GetEntityToken(&self, buffer: *mut c_char, size: c_int) -> qboolean {
+        R_GetEntityToken(R.get(), buffer, size)
+    }
+    unsafe fn inPVS(&self, p1: *const vec_t, p2: *const vec_t) -> qboolean {
+        R_inPVS(R.get(), p1, p2)
+    }
+    unsafe fn UploadCinematic(
+        &self,
+        w: c_int,
+        h: c_int,
+        cols: c_int,
+        rows: c_int,
+        data: *const byte,
+        client: c_int,
+        dirty: qboolean,
+    ) {
         // shared: see RE_UploadCinematic
-        unsafe fn e(
-            w: c_int,
-            h: c_int,
-            cols: c_int,
-            rows: c_int,
-            data: *const byte,
-            client: c_int,
-            dirty: qboolean,
-        ) {
-            RE_UploadCinematic(&*R.as_ptr(), w, h, cols, rows, data, client, dirty)
-        }
-        Some(e)
-    },
+        RE_UploadCinematic(&*R.as_ptr(), w, h, cols, rows, data, client, dirty)
+    }
+}
 
-    RegisterFont: entry!(RE_RegisterFont, (_fontName: *const c_char, pointSize: c_int, font: *mut fontInfo_t)),
-    RemapShader: entry!(R_RemapShader, (shaderName: *const c_char, newShaderName: *const c_char, timeOffset: *const c_char)),
-    GetEntityToken: entry!(R_GetEntityToken, (buffer: *mut c_char, size: c_int) -> qboolean),
-    inPVS: entry!(R_inPVS, (p1: *const vec_t, p2: *const vec_t) -> qboolean),
-};
-
-pub unsafe fn GetRefAPI(apiVersion: c_int, rimp: *mut refimport_t) -> *mut refexport_t {
-    *ri.as_ptr() = *rimp;
+pub unsafe fn GetRefAPI(apiVersion: c_int, rimp: &'static &'static dyn RefImport) -> Option<&'static dyn RefExport> {
+    crate::tr_main::set_ri(rimp);
 
     if apiVersion != REF_API_VERSION {
         ri_printf!(PRINT_ALL, "Mismatched REF_API_VERSION: expected %i, got %i\n", REF_API_VERSION, apiVersion);
-        return null_mut();
+        return None;
     }
 
-    addr_of!(GetRefAPI_re) as *mut refexport_t
+    Some(&Re)
 }

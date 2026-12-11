@@ -520,21 +520,13 @@ pub mod dc {
     pub unsafe fn trap_R_RenderScene(fd: *const refdef_t) {
         super::trap_R_RenderScene(&*fd)
     }
-    pub unsafe fn trap_R_RegisterFont(
-        fontName: *const c_char,
-        pointSize: c_int,
-        font: *mut fontInfo_t,
-    ) {
+    pub unsafe fn trap_R_RegisterFont(fontName: *const c_char, pointSize: c_int, font: *mut fontInfo_t) {
         super::trap_R_RegisterFont(cstr(fontName), pointSize, &mut *font)
     }
     pub unsafe fn trap_Cvar_Set(var_name: *const c_char, value: *const c_char) {
         super::trap_Cvar_Set(cstr(var_name), cstr(value))
     }
-    pub unsafe fn trap_Cvar_VariableStringBuffer(
-        var_name: *const c_char,
-        buffer: *mut c_char,
-        bufsize: c_int,
-    ) {
+    pub unsafe fn trap_Cvar_VariableStringBuffer(var_name: *const c_char, buffer: *mut c_char, bufsize: c_int) {
         super::trap_Cvar_VariableStringBuffer(cstr(var_name), buf_mut(buffer, bufsize))
     }
     pub unsafe fn trap_S_StartLocalSound(sfx: sfxHandle_t, channelNum: c_int) {

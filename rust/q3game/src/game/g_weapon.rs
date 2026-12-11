@@ -28,12 +28,7 @@ G_BounceProjectile
 ================
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
-pub unsafe fn G_BounceProjectile(
-    start: *mut vec_t,
-    impact: *mut vec_t,
-    dir: *mut vec_t,
-    endout: *mut vec_t,
-) {
+pub unsafe fn G_BounceProjectile(start: *mut vec_t, impact: *mut vec_t, dir: *mut vec_t, endout: *mut vec_t) {
     let mut v: vec3_t = [0.0; 3];
     let mut newv: vec3_t = [0.0; 3];
     let dot: f32;
@@ -902,11 +897,7 @@ pub unsafe fn weapon_proxlauncher_fire(ent: *mut gentity_t, g: &mut Game) {
 LogAccuracyHit
 ===============
 */
-pub unsafe fn LogAccuracyHit(
-    target: *mut gentity_t,
-    attacker: *mut gentity_t,
-    g: &mut Game,
-) -> qboolean {
+pub unsafe fn LogAccuracyHit(target: *mut gentity_t, attacker: *mut gentity_t, g: &mut Game) -> qboolean {
     if (*target).takedamage == 0 {
         return qfalse;
     }

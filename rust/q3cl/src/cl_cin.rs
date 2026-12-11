@@ -690,8 +690,8 @@ unsafe fn draw_cinematic(s: &mut Cinematics, handle: c_int) {
     SCR_AdjustFrom640(&mut x, &mut y, &mut w, &mut h);
 
     let len = ((*c).CIN_WIDTH as usize).wrapping_mul((*c).CIN_HEIGHT as usize).wrapping_mul(4);
-    if let (Some(f), Some(pixels)) = (client!().re.DrawStretchRaw, frame_bytes(s, buf, len)) {
-        f(
+    if let (Some(f), Some(pixels)) = (client!().re, frame_bytes(s, buf, len)) {
+        f.DrawStretchRaw(
             c_ftoi(x),
             c_ftoi(y),
             c_ftoi(w),
@@ -796,8 +796,8 @@ pub unsafe fn CIN_UploadCinematic(handle: c_int) {
                 (*c).dirty = QFALSE as qboolean;
             }
         }
-        if let (Some(f), Some(pixels)) = (client!().re.UploadCinematic, frame_bytes(s, buf, 256 * 256 * 4)) {
-            f(256, 256, 256, 256, pixels.as_ptr(), handle, (*c).dirty);
+        if let (Some(f), Some(pixels)) = (client!().re, frame_bytes(s, buf, 256 * 256 * 4)) {
+            f.UploadCinematic(256, 256, 256, 256, pixels.as_ptr(), handle, (*c).dirty);
         }
         if cl_inGameVideo.get().integer() == 0 && (*c).playonwalls == 1 {
             (*c).playonwalls -= 1;

@@ -491,11 +491,7 @@ LOOPBACK BUFFERS FOR LOCAL PLAYER
 /// of maximum size
 const MAX_LOOPBACK: usize = 16;
 
-pub unsafe fn NET_GetLoopPacket(
-    sock: u32,
-    net_from: *mut netadr_t,
-    net_message: *mut msg_t,
-) -> c_int {
+pub unsafe fn NET_GetLoopPacket(sock: u32, net_from: *mut netadr_t, net_message: *mut msg_t) -> c_int {
     let Some(m) = NET.get().loopbacks[sock as usize & 1].pop_front() else {
         return 0;
     };

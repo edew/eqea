@@ -111,12 +111,12 @@ pub unsafe fn scr_fill_rect(
     mut height: f32,
     color: *const f32,
 ) {
-    (ctx.re.SetColor.unwrap())(color);
+    ctx.re.unwrap().SetColor(color);
 
     scr_adjust_from640(ctx, Some(&mut x), Some(&mut y), Some(&mut width), Some(&mut height));
-    (ctx.re.DrawStretchPic.unwrap())(x, y, width, height, 0.0, 0.0, 0.0, 0.0, ctx.cls.whiteShader);
+    ctx.re.unwrap().DrawStretchPic(x, y, width, height, 0.0, 0.0, 0.0, 0.0, ctx.cls.whiteShader);
 
-    (ctx.re.SetColor.unwrap())(null());
+    ctx.re.unwrap().SetColor(null());
 }
 
 /*
@@ -139,7 +139,7 @@ pub unsafe fn scr_draw_pic(
     hShader: qhandle_t,
 ) {
     scr_adjust_from640(ctx, Some(&mut x), Some(&mut y), Some(&mut width), Some(&mut height));
-    (ctx.re.DrawStretchPic.unwrap())(x, y, width, height, 0.0, 0.0, 1.0, 1.0, hShader);
+    ctx.re.unwrap().DrawStretchPic(x, y, width, height, 0.0, 0.0, 1.0, 1.0, hShader);
 }
 
 /*
@@ -179,7 +179,7 @@ pub unsafe fn SCR_DrawChar(ctx: &mut Client, x: c_int, y: c_int, mut size: f32, 
     fcol = (col as f64 * 0.0625) as f32;
     size = 0.0625;
 
-    (ctx.re.DrawStretchPic.unwrap())(ax, ay, aw, ah, fcol, frow, fcol + size, frow + size, ctx.cls.charSetShader);
+    ctx.re.unwrap().DrawStretchPic(ax, ay, aw, ah, fcol, frow, fcol + size, frow + size, ctx.cls.charSetShader);
 }
 
 /*
@@ -214,7 +214,7 @@ pub unsafe fn scr_draw_small_char(ctx: &mut Client, x: c_int, y: c_int, mut ch: 
     fcol = (col as f64 * 0.0625) as f32;
     size = 0.0625;
 
-    (ctx.re.DrawStretchPic.unwrap())(
+    ctx.re.unwrap().DrawStretchPic(
         x as f32,
         y as f32,
         SMALLCHAR_WIDTH as f32,
@@ -255,7 +255,7 @@ pub unsafe fn SCR_DrawStringExt(
     color[1] = color[2];
     color[0] = color[1];
     color[3] = *setColor.add(3);
-    (ctx.re.SetColor.unwrap())(color.as_ptr());
+    ctx.re.unwrap().SetColor(color.as_ptr());
     s = string;
     xx = x;
     while *s != 0 {
@@ -271,7 +271,7 @@ pub unsafe fn SCR_DrawStringExt(
     // draw the colored text
     s = string;
     xx = x;
-    (ctx.re.SetColor.unwrap())(setColor);
+    ctx.re.unwrap().SetColor(setColor);
     while *s != 0 {
         if Q_IsColorString(s) {
             if forceColor == 0 {
@@ -281,7 +281,7 @@ pub unsafe fn SCR_DrawStringExt(
                     std::mem::size_of::<vec4_t>(),
                 );
                 color[3] = *setColor.add(3);
-                (ctx.re.SetColor.unwrap())(color.as_ptr());
+                ctx.re.unwrap().SetColor(color.as_ptr());
             }
             s = s.add(2);
             continue;
@@ -290,7 +290,7 @@ pub unsafe fn SCR_DrawStringExt(
         xx = c_ftoi(xx as f32 + size);
         s = s.add(1);
     }
-    (ctx.re.SetColor.unwrap())(null());
+    ctx.re.unwrap().SetColor(null());
 }
 
 pub unsafe fn SCR_DrawBigString(x: c_int, y: c_int, s: *const c_char, alpha: f32) {
@@ -336,7 +336,7 @@ pub unsafe fn scr_draw_small_string_ext(
     // draw the colored text
     s = string;
     xx = x;
-    (ctx.re.SetColor.unwrap())(setColor);
+    ctx.re.unwrap().SetColor(setColor);
     while *s != 0 {
         if Q_IsColorString(s) {
             if forceColor == 0 {
@@ -346,7 +346,7 @@ pub unsafe fn scr_draw_small_string_ext(
                     std::mem::size_of::<vec4_t>(),
                 );
                 color[3] = *setColor.add(3);
-                (ctx.re.SetColor.unwrap())(color.as_ptr());
+                ctx.re.unwrap().SetColor(color.as_ptr());
             }
             s = s.add(2);
             continue;
@@ -355,7 +355,7 @@ pub unsafe fn scr_draw_small_string_ext(
         xx = xx.wrapping_add(SMALLCHAR_WIDTH);
         s = s.add(1);
     }
-    (ctx.re.SetColor.unwrap())(null());
+    ctx.re.unwrap().SetColor(null());
 }
 
 //===============================================================================
@@ -446,8 +446,8 @@ pub unsafe fn scr_draw_debug_graph(ctx: &mut Client) {
     w = ctx.cls.glconfig.vidWidth;
     x = 0;
     y = ctx.cls.glconfig.vidHeight;
-    (ctx.re.SetColor.unwrap())(color_table(0));
-    (ctx.re.DrawStretchPic.unwrap())(
+    ctx.re.unwrap().SetColor(color_table(0));
+    ctx.re.unwrap().DrawStretchPic(
         x as f32,
         y.wrapping_sub(height) as f32,
         w as f32,
@@ -458,7 +458,7 @@ pub unsafe fn scr_draw_debug_graph(ctx: &mut Client) {
         0.0,
         ctx.cls.whiteShader,
     );
-    (ctx.re.SetColor.unwrap())(null());
+    ctx.re.unwrap().SetColor(null());
 
     a = 0;
     while a < w {
@@ -472,7 +472,7 @@ pub unsafe fn scr_draw_debug_graph(ctx: &mut Client) {
         }
         // the C divides by zero for graphheight 0 (and traps on INT_MIN % -1)
         h = if height == 0 { 0 } else { c_ftoi(v).wrapping_rem(height) };
-        (ctx.re.DrawStretchPic.unwrap())(
+        ctx.re.unwrap().DrawStretchPic(
             x.wrapping_add(w).wrapping_sub(1).wrapping_sub(a) as f32,
             y.wrapping_sub(h) as f32,
             1.0,
@@ -513,14 +513,14 @@ SCR_DrawScreenField
 ==================
 */
 pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) -> ComResult<()> {
-    (client!().re.BeginFrame.unwrap())(stereoFrame);
+    client!().re.unwrap().BeginFrame(stereoFrame);
 
     // wide aspect ratio screens need to have the sides cleared
     // unless they are displaying game renderings
     if client!().cls.state != CA_ACTIVE {
         if client!().cls.glconfig.vidWidth.wrapping_mul(480) > client!().cls.glconfig.vidHeight.wrapping_mul(640) {
-            (client!().re.SetColor.unwrap())(color_table(0));
-            (client!().re.DrawStretchPic.unwrap())(
+            client!().re.unwrap().SetColor(color_table(0));
+            client!().re.unwrap().DrawStretchPic(
                 0.0,
                 0.0,
                 client!().cls.glconfig.vidWidth as f32,
@@ -531,7 +531,7 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) -> ComResult<()> {
                 0.0,
                 client!().cls.whiteShader,
             );
-            (client!().re.SetColor.unwrap())(null());
+            client!().re.unwrap().SetColor(null());
         }
     }
 
@@ -616,9 +616,9 @@ pub unsafe fn SCR_UpdateScreen() -> ComResult<()> {
     SCR_DrawScreenField(STEREO_CENTER)?;
 
     if com_speeds.get().integer() != 0 {
-        (client!().re.EndFrame.unwrap())(time_frontend.as_ptr(), time_backend.as_ptr());
+        client!().re.unwrap().EndFrame(time_frontend.as_ptr(), time_backend.as_ptr());
     } else {
-        (client!().re.EndFrame.unwrap())(null_mut(), null_mut());
+        client!().re.unwrap().EndFrame(null_mut(), null_mut());
     }
 
     client!().scrRecursive = 0;

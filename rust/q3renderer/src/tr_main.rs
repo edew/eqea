@@ -85,10 +85,18 @@ impl Renderer {
 
 /// The renderer (see [`Renderer`]).
 pub static R: Global<Renderer> = Global::new(Renderer::new());
-
-/// The engine's functions (GetRefAPI's import table), set by GetRefAPI and
+/// The engine's functions (GetRefAPI's import table), set by GetRefAPI
 /// read through its pointer, here and by q3sdl, by the symbol name
-pub static ri: Global<refimport_t> = Global::new(unsafe { zeroed() });
+static RI: q3shared::modules::Slot<dyn RefImport> = q3shared::modules::Slot::new();
+
+/// tr_main.c's `ri`: the engine functions the client gave GetRefAPI
+pub fn ri() -> &'static dyn RefImport {
+    RI.get()
+}
+
+pub(crate) fn set_ri(rimp: &'static &'static dyn RefImport) {
+    RI.set(rimp);
+}
 
 // entities that will have procedurally generated surfaces will just
 // point at this for their sorting surface

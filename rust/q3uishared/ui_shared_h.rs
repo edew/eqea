@@ -353,19 +353,8 @@ pub struct displayContextDef_t {
     pub registerShaderNoMip: Option<unsafe fn(p: *const c_char) -> qhandle_t>,
     pub setColor: Option<unsafe fn(v: *const vec_t)>,
     pub drawHandlePic: Option<unsafe fn(x: f32, y: f32, w: f32, h: f32, asset: qhandle_t)>,
-    pub drawStretchPic: Option<
-        unsafe fn(
-            x: f32,
-            y: f32,
-            w: f32,
-            h: f32,
-            s1: f32,
-            t1: f32,
-            s2: f32,
-            t2: f32,
-            hShader: qhandle_t,
-        ),
-    >,
+    pub drawStretchPic:
+        Option<unsafe fn(x: f32, y: f32, w: f32, h: f32, s1: f32, t1: f32, s2: f32, t2: f32, hShader: qhandle_t)>,
     pub drawText: Option<
         unsafe fn(
             x: f32,
@@ -389,8 +378,7 @@ pub struct displayContextDef_t {
     pub clearScene: Option<unsafe fn()>,
     pub addRefEntityToScene: Option<unsafe fn(re: *const refEntity_t)>,
     pub renderScene: Option<unsafe fn(fd: *const refdef_t)>,
-    pub registerFont:
-        Option<unsafe fn(pFontname: *const c_char, pointSize: c_int, font: *mut fontInfo_t)>,
+    pub registerFont: Option<unsafe fn(pFontname: *const c_char, pointSize: c_int, font: *mut fontInfo_t)>,
     pub ownerDrawItem: Option<
         unsafe fn(
             x: f32,
@@ -435,14 +423,8 @@ pub struct displayContextDef_t {
     pub ownerDrawHandleKey:
         Option<unsafe fn(ownerDraw: c_int, flags: c_int, special: *mut f32, key: c_int) -> qboolean>,
     pub feederCount: Option<unsafe fn(feederID: f32) -> c_int>,
-    pub feederItemText: Option<
-        unsafe fn(
-            feederID: f32,
-            index: c_int,
-            column: c_int,
-            handle: *mut qhandle_t,
-        ) -> *const c_char,
-    >,
+    pub feederItemText:
+        Option<unsafe fn(feederID: f32, index: c_int, column: c_int, handle: *mut qhandle_t) -> *const c_char>,
     pub feederItemImage: Option<unsafe fn(feederID: f32, index: c_int) -> qhandle_t>,
     pub feederSelection: Option<unsafe fn(feederID: f32, index: c_int)>,
     pub keynumToStringBuf: Option<unsafe fn(keynum: c_int, buf: *mut c_char, buflen: c_int)>,
@@ -460,8 +442,7 @@ pub struct displayContextDef_t {
     pub registerSound: Option<unsafe fn(name: *const c_char, compressed: qboolean) -> sfxHandle_t>,
     pub startBackgroundTrack: Option<unsafe fn(intro: *const c_char, loop_: *const c_char)>,
     pub stopBackgroundTrack: Option<unsafe fn()>,
-    pub playCinematic:
-        Option<unsafe fn(name: *const c_char, x: f32, y: f32, w: f32, h: f32) -> c_int>,
+    pub playCinematic: Option<unsafe fn(name: *const c_char, x: f32, y: f32, w: f32, h: f32) -> c_int>,
     pub stopCinematic: Option<unsafe fn(handle: c_int)>,
     pub drawCinematic: Option<unsafe fn(handle: c_int, x: f32, y: f32, w: f32, h: f32)>,
     pub runCinematicFrame: Option<unsafe fn(handle: c_int)>,

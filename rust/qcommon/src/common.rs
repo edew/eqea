@@ -260,11 +260,7 @@ static com_errorMessage: Global<[c_char; MAXPRINTMSG]> = Global::new([0; MAXPRIN
 
 //============================================================================
 
-pub unsafe fn Com_BeginRedirect(
-    buffer: *mut c_char,
-    buffersize: c_int,
-    flush: Option<unsafe fn(*mut c_char)>,
-) {
+pub unsafe fn Com_BeginRedirect(buffer: *mut c_char, buffersize: c_int, flush: Option<unsafe fn(*mut c_char)>) {
     if buffer.is_null() || buffersize == 0 || flush.is_none() {
         return;
     }
@@ -595,11 +591,7 @@ pub unsafe fn Info_Print(mut s: *const c_char) {
     }
 }
 
-pub unsafe fn Com_StringContains(
-    mut str1: *mut c_char,
-    str2: *mut c_char,
-    casesensitive: c_int,
-) -> *mut c_char {
+pub unsafe fn Com_StringContains(mut str1: *mut c_char, str2: *mut c_char, casesensitive: c_int) -> *mut c_char {
     let len = strlen(str1) as c_int - strlen(str2) as c_int;
     let mut i = 0;
     while i <= len {
@@ -623,11 +615,7 @@ pub unsafe fn Com_StringContains(
     null_mut()
 }
 
-pub unsafe fn Com_Filter(
-    mut filter: *mut c_char,
-    mut name: *mut c_char,
-    casesensitive: c_int,
-) -> c_int {
+pub unsafe fn Com_Filter(mut filter: *mut c_char, mut name: *mut c_char, casesensitive: c_int) -> c_int {
     let mut buf = [0 as c_char; MAX_TOKEN_CHARS];
 
     let up = |c: c_char| toupper(c as c_int);

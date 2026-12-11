@@ -859,24 +859,24 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
 
         UI_FS_SEEK => FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int)? as isize,
 
-        UI_R_REGISTERMODEL => client!().re.RegisterModel.unwrap()(vms(1)?) as isize,
+        UI_R_REGISTERMODEL => client!().re.unwrap().RegisterModel(vms(1)?) as isize,
 
-        UI_R_REGISTERSKIN => client!().re.RegisterSkin.unwrap()(vms(1)?) as isize,
+        UI_R_REGISTERSKIN => client!().re.unwrap().RegisterSkin(vms(1)?) as isize,
 
-        UI_R_REGISTERSHADERNOMIP => client!().re.RegisterShaderNoMip.unwrap()(vms(1)?) as isize,
+        UI_R_REGISTERSHADERNOMIP => client!().re.unwrap().RegisterShaderNoMip(vms(1)?) as isize,
 
         UI_R_CLEARSCENE => {
-            client!().re.ClearScene.unwrap()();
+            client!().re.unwrap().ClearScene();
             0
         }
 
         UI_R_ADDREFENTITYTOSCENE => {
-            client!().re.AddRefEntityToScene.unwrap()(vm.arg_ptr::<refEntity_t>(args, 1)?);
+            client!().re.unwrap().AddRefEntityToScene(vm.arg_ptr::<refEntity_t>(args, 1)?);
             0
         }
 
         UI_R_ADDPOLYTOSCENE => {
-            client!().re.AddPolyToScene.unwrap()(
+            client!().re.unwrap().AddPolyToScene(
                 a(1) as qhandle_t,
                 a(2) as c_int,
                 out(3, len(2) * size_of::<polyVert_t>())? as _,
@@ -886,22 +886,22 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
         }
 
         UI_R_ADDLIGHTTOSCENE => {
-            client!().re.AddLightToScene.unwrap()(v3(1)? as _, vmf(2), vmf(3), vmf(4), vmf(5));
+            client!().re.unwrap().AddLightToScene(v3(1)? as _, vmf(2), vmf(3), vmf(4), vmf(5));
             0
         }
 
         UI_R_RENDERSCENE => {
-            client!().re.RenderScene.unwrap()(vm.arg_ptr::<refdef_t>(args, 1)?);
+            client!().re.unwrap().RenderScene(vm.arg_ptr::<refdef_t>(args, 1)?);
             0
         }
 
         UI_R_SETCOLOR => {
-            client!().re.SetColor.unwrap()(vm.arg_ptr::<[f32; 4]>(args, 1)? as _);
+            client!().re.unwrap().SetColor(vm.arg_ptr::<[f32; 4]>(args, 1)? as _);
             0
         }
 
         UI_R_DRAWSTRETCHPIC => {
-            client!().re.DrawStretchPic.unwrap()(
+            client!().re.unwrap().DrawStretchPic(
                 vmf(1),
                 vmf(2),
                 vmf(3),
@@ -916,7 +916,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
         }
 
         UI_R_MODELBOUNDS => {
-            client!().re.ModelBounds.unwrap()(a(1) as qhandle_t, out(2, VEC3)? as _, out(3, VEC3)? as _);
+            client!().re.unwrap().ModelBounds(a(1) as qhandle_t, out(2, VEC3)? as _, out(3, VEC3)? as _);
             0
         }
 
@@ -926,7 +926,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
         }
 
         UI_CM_LERPTAG => {
-            client!().re.LerpTag.unwrap()(
+            client!().re.unwrap().LerpTag(
                 out(1, size_of::<orientation_t>())? as _,
                 a(2) as qhandle_t,
                 a(3) as c_int,
@@ -1080,7 +1080,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
         UI_SET_PBCLSTATUS => 0,
 
         UI_R_REGISTERFONT => {
-            client!().re.RegisterFont.unwrap()(vms(1)?, a(2) as c_int, out(3, size_of::<fontInfo_t>())? as _);
+            client!().re.unwrap().RegisterFont(vms(1)?, a(2) as c_int, out(3, size_of::<fontInfo_t>())? as _);
             0
         }
 
@@ -1150,7 +1150,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
         }
 
         UI_R_REMAP_SHADER => {
-            client!().re.RemapShader.unwrap()(vms(1)?, vms(2)?, vms(3)?);
+            client!().re.unwrap().RemapShader(vms(1)?, vms(2)?, vms(3)?);
             0
         }
 
@@ -1365,41 +1365,41 @@ impl UiImports for UiSyscalls {
     }
 
     fn R_RegisterModel(&self, name: &CStr) -> ComResult<qhandle_t> {
-        unsafe { Ok(client!().re.RegisterModel.unwrap()(ptr::cs(name)) as qhandle_t) }
+        unsafe { Ok(client!().re.unwrap().RegisterModel(ptr::cs(name)) as qhandle_t) }
     }
 
     fn R_RegisterSkin(&self, name: &CStr) -> ComResult<qhandle_t> {
-        unsafe { Ok(client!().re.RegisterSkin.unwrap()(ptr::cs(name)) as qhandle_t) }
+        unsafe { Ok(client!().re.unwrap().RegisterSkin(ptr::cs(name)) as qhandle_t) }
     }
 
     fn R_RegisterFont(&self, fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) -> ComResult<()> {
         unsafe {
-            client!().re.RegisterFont.unwrap()(ptr::cs(fontName), pointSize as c_int, (ptr::m(font)) as _);
+            client!().re.unwrap().RegisterFont(ptr::cs(fontName), pointSize as c_int, (ptr::m(font)) as _);
             Ok(())
         }
     }
 
     fn R_RegisterShaderNoMip(&self, name: &CStr) -> ComResult<qhandle_t> {
-        unsafe { Ok(client!().re.RegisterShaderNoMip.unwrap()(ptr::cs(name)) as qhandle_t) }
+        unsafe { Ok(client!().re.unwrap().RegisterShaderNoMip(ptr::cs(name)) as qhandle_t) }
     }
 
     fn R_ClearScene(&self) -> ComResult<()> {
         unsafe {
-            client!().re.ClearScene.unwrap()();
+            client!().re.unwrap().ClearScene();
             Ok(())
         }
     }
 
     fn R_AddRefEntityToScene(&self, re: &refEntity_t) -> ComResult<()> {
         unsafe {
-            client!().re.AddRefEntityToScene.unwrap()(ptr::r(re));
+            client!().re.unwrap().AddRefEntityToScene(ptr::r(re));
             Ok(())
         }
     }
 
     fn R_AddPolyToScene(&self, hShader: qhandle_t, verts: &[polyVert_t]) -> ComResult<()> {
         unsafe {
-            client!().re.AddPolyToScene.unwrap()(
+            client!().re.unwrap().AddPolyToScene(
                 hShader as qhandle_t,
                 ptr::len(verts) as c_int,
                 verts.as_ptr() as _,
@@ -1411,21 +1411,21 @@ impl UiImports for UiSyscalls {
 
     fn R_AddLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()> {
         unsafe {
-            client!().re.AddLightToScene.unwrap()((ptr::r(org)) as _, intensity, r, g, b);
+            client!().re.unwrap().AddLightToScene((ptr::r(org)) as _, intensity, r, g, b);
             Ok(())
         }
     }
 
     fn R_RenderScene(&self, fd: &refdef_t) -> ComResult<()> {
         unsafe {
-            client!().re.RenderScene.unwrap()(ptr::r(fd));
+            client!().re.unwrap().RenderScene(ptr::r(fd));
             Ok(())
         }
     }
 
     fn R_SetColor(&self, rgba: Option<&vec4_t>) -> ComResult<()> {
         unsafe {
-            client!().re.SetColor.unwrap()((ptr::or(rgba)) as _);
+            client!().re.unwrap().SetColor((ptr::or(rgba)) as _);
             Ok(())
         }
     }
@@ -1443,14 +1443,14 @@ impl UiImports for UiSyscalls {
         hShader: qhandle_t,
     ) -> ComResult<()> {
         unsafe {
-            client!().re.DrawStretchPic.unwrap()(x, y, w, h, s1, t1, s2, t2, hShader as qhandle_t);
+            client!().re.unwrap().DrawStretchPic(x, y, w, h, s1, t1, s2, t2, hShader as qhandle_t);
             Ok(())
         }
     }
 
     fn R_ModelBounds(&self, model: clipHandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) -> ComResult<()> {
         unsafe {
-            client!().re.ModelBounds.unwrap()(model as qhandle_t, (ptr::m(mins)) as _, (ptr::m(maxs)) as _);
+            client!().re.unwrap().ModelBounds(model as qhandle_t, (ptr::m(mins)) as _, (ptr::m(maxs)) as _);
             Ok(())
         }
     }
@@ -1472,7 +1472,7 @@ impl UiImports for UiSyscalls {
         tagName: &CStr,
     ) -> ComResult<c_int> {
         unsafe {
-            client!().re.LerpTag.unwrap()(
+            client!().re.unwrap().LerpTag(
                 (ptr::m(tag)) as _,
                 mod_ as qhandle_t,
                 startFrame as c_int,
@@ -1785,7 +1785,7 @@ impl UiImports for UiSyscalls {
 
     fn R_RemapShader(&self, oldShader: &CStr, newShader: &CStr, timeOffset: &CStr) -> ComResult<()> {
         unsafe {
-            client!().re.RemapShader.unwrap()(ptr::cs(oldShader), ptr::cs(newShader), ptr::cs(timeOffset));
+            client!().re.unwrap().RemapShader(ptr::cs(oldShader), ptr::cs(newShader), ptr::cs(timeOffset));
             Ok(())
         }
     }

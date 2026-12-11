@@ -2,207 +2,132 @@
 //! Generated once from id's header by bindgen; edited by hand since.
 
 use crate::*;
+use core::ffi::{c_char, c_int, c_void};
 
 pub const REF_API_VERSION: i32 = 8;
-#[repr(C)]
-#[derive(Debug, Default, Copy, Clone)]
-pub struct refexport_t {
-    pub Shutdown: ::core::option::Option<unsafe fn(destroyWindow: qboolean)>,
-    pub BeginRegistration: ::core::option::Option<unsafe fn(config: *mut glconfig_t)>,
-    pub RegisterModel:
-        ::core::option::Option<unsafe fn(name: *const ::core::ffi::c_char) -> qhandle_t>,
-    pub RegisterSkin:
-        ::core::option::Option<unsafe fn(name: *const ::core::ffi::c_char) -> qhandle_t>,
-    pub RegisterShader:
-        ::core::option::Option<unsafe fn(name: *const ::core::ffi::c_char) -> qhandle_t>,
-    pub RegisterShaderNoMip:
-        ::core::option::Option<unsafe fn(name: *const ::core::ffi::c_char) -> qhandle_t>,
-    pub LoadWorld: ::core::option::Option<unsafe fn(name: *const ::core::ffi::c_char)>,
-    pub EndRegistration: ::core::option::Option<unsafe fn()>,
-    pub ClearScene: ::core::option::Option<unsafe fn()>,
-    pub AddRefEntityToScene: ::core::option::Option<unsafe fn(re: *const refEntity_t)>,
-    pub AddPolyToScene: ::core::option::Option<
-        unsafe fn(
-            hShader: qhandle_t,
-            numVerts: ::core::ffi::c_int,
-            verts: *const polyVert_t,
-            num: ::core::ffi::c_int,
-        ),
-    >,
-    pub LightForPoint: ::core::option::Option<
-        unsafe fn(
-            point: *mut vec_t,
-            ambientLight: *mut vec_t,
-            directedLight: *mut vec_t,
-            lightDir: *mut vec_t,
-        ) -> ::core::ffi::c_int,
-    >,
-    pub AddLightToScene:
-        ::core::option::Option<unsafe fn(org: *const vec_t, intensity: f32, r: f32, g: f32, b: f32)>,
-    pub AddAdditiveLightToScene:
-        ::core::option::Option<unsafe fn(org: *const vec_t, intensity: f32, r: f32, g: f32, b: f32)>,
-    pub RenderScene: ::core::option::Option<unsafe fn(fd: *const refdef_t)>,
-    pub SetColor: ::core::option::Option<unsafe fn(rgba: *const f32)>,
-    pub DrawStretchPic: ::core::option::Option<
-        unsafe fn(
-            x: f32,
-            y: f32,
-            w: f32,
-            h: f32,
-            s1: f32,
-            t1: f32,
-            s2: f32,
-            t2: f32,
-            hShader: qhandle_t,
-        ),
-    >,
-    pub DrawStretchRaw: ::core::option::Option<
-        unsafe fn(
-            x: ::core::ffi::c_int,
-            y: ::core::ffi::c_int,
-            w: ::core::ffi::c_int,
-            h: ::core::ffi::c_int,
-            cols: ::core::ffi::c_int,
-            rows: ::core::ffi::c_int,
-            data: *const byte,
-            client: ::core::ffi::c_int,
-            dirty: qboolean,
-        ),
-    >,
-    pub UploadCinematic: ::core::option::Option<
-        unsafe fn(
-            w: ::core::ffi::c_int,
-            h: ::core::ffi::c_int,
-            cols: ::core::ffi::c_int,
-            rows: ::core::ffi::c_int,
-            data: *const byte,
-            client: ::core::ffi::c_int,
-            dirty: qboolean,
-        ),
-    >,
-    pub BeginFrame: ::core::option::Option<unsafe fn(stereoFrame: stereoFrame_t)>,
-    pub EndFrame: ::core::option::Option<
-        unsafe fn(frontEndMsec: *mut ::core::ffi::c_int, backEndMsec: *mut ::core::ffi::c_int),
-    >,
-    pub MarkFragments: ::core::option::Option<
-        unsafe fn(
-            numPoints: ::core::ffi::c_int,
-            points: *const vec3_t,
-            projection: *const vec_t,
-            maxPoints: ::core::ffi::c_int,
-            pointBuffer: *mut vec_t,
-            maxFragments: ::core::ffi::c_int,
-            fragmentBuffer: *mut markFragment_t,
-        ) -> ::core::ffi::c_int,
-    >,
-    pub LerpTag: ::core::option::Option<
-        unsafe fn(
-            tag: *mut orientation_t,
-            model: qhandle_t,
-            startFrame: ::core::ffi::c_int,
-            endFrame: ::core::ffi::c_int,
-            frac: f32,
-            tagName: *const ::core::ffi::c_char,
-        ) -> ::core::ffi::c_int,
-    >,
-    pub ModelBounds:
-        ::core::option::Option<unsafe fn(model: qhandle_t, mins: *mut vec_t, maxs: *mut vec_t)>,
-    pub RegisterFont: ::core::option::Option<
-        unsafe fn(
-            fontName: *const ::core::ffi::c_char,
-            pointSize: ::core::ffi::c_int,
-            font: *mut fontInfo_t,
-        ),
-    >,
-    pub RemapShader: ::core::option::Option<
-        unsafe fn(
-            oldShader: *const ::core::ffi::c_char,
-            newShader: *const ::core::ffi::c_char,
-            offsetTime: *const ::core::ffi::c_char,
-        ),
-    >,
-    pub GetEntityToken: ::core::option::Option<
-        unsafe fn(buffer: *mut ::core::ffi::c_char, size: ::core::ffi::c_int) -> qboolean,
-    >,
-    pub inPVS: ::core::option::Option<unsafe fn(p1: *const vec_t, p2: *const vec_t) -> qboolean>,
+/// What the renderer gives the client (tr_public.h's refexport_t, from
+/// GetRefAPI): its entry points, as a Rust trait.
+pub trait RefExport: Sync {
+    unsafe fn Shutdown(&self, destroyWindow: qboolean);
+    unsafe fn BeginRegistration(&self, config: *mut glconfig_t);
+    unsafe fn RegisterModel(&self, name: *const c_char) -> qhandle_t;
+    unsafe fn RegisterSkin(&self, name: *const c_char) -> qhandle_t;
+    unsafe fn RegisterShader(&self, name: *const c_char) -> qhandle_t;
+    unsafe fn RegisterShaderNoMip(&self, name: *const c_char) -> qhandle_t;
+    unsafe fn LoadWorld(&self, name: *const c_char);
+    unsafe fn EndRegistration(&self);
+    unsafe fn ClearScene(&self);
+    unsafe fn AddRefEntityToScene(&self, re: *const refEntity_t);
+    unsafe fn AddPolyToScene(&self, hShader: qhandle_t, numVerts: c_int, verts: *const polyVert_t, num: c_int);
+    unsafe fn LightForPoint(
+        &self,
+        point: *mut vec_t,
+        ambientLight: *mut vec_t,
+        directedLight: *mut vec_t,
+        lightDir: *mut vec_t,
+    ) -> c_int;
+    unsafe fn AddLightToScene(&self, org: *const vec_t, intensity: f32, r: f32, g: f32, b: f32);
+    unsafe fn AddAdditiveLightToScene(&self, org: *const vec_t, intensity: f32, r: f32, g: f32, b: f32);
+    unsafe fn RenderScene(&self, fd: *const refdef_t);
+    unsafe fn SetColor(&self, rgba: *const f32);
+    unsafe fn DrawStretchPic(
+        &self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        s1: f32,
+        t1: f32,
+        s2: f32,
+        t2: f32,
+        hShader: qhandle_t,
+    );
+    unsafe fn DrawStretchRaw(
+        &self,
+        x: c_int,
+        y: c_int,
+        w: c_int,
+        h: c_int,
+        cols: c_int,
+        rows: c_int,
+        data: *const byte,
+        client: c_int,
+        dirty: qboolean,
+    );
+    unsafe fn UploadCinematic(
+        &self,
+        w: c_int,
+        h: c_int,
+        cols: c_int,
+        rows: c_int,
+        data: *const byte,
+        client: c_int,
+        dirty: qboolean,
+    );
+    unsafe fn BeginFrame(&self, stereoFrame: stereoFrame_t);
+    unsafe fn EndFrame(&self, frontEndMsec: *mut c_int, backEndMsec: *mut c_int);
+    unsafe fn MarkFragments(
+        &self,
+        numPoints: c_int,
+        points: *const vec3_t,
+        projection: *const vec_t,
+        maxPoints: c_int,
+        pointBuffer: *mut vec_t,
+        maxFragments: c_int,
+        fragmentBuffer: *mut markFragment_t,
+    ) -> c_int;
+    unsafe fn LerpTag(
+        &self,
+        tag: *mut orientation_t,
+        model: qhandle_t,
+        startFrame: c_int,
+        endFrame: c_int,
+        frac: f32,
+        tagName: *const c_char,
+    ) -> c_int;
+    unsafe fn ModelBounds(&self, model: qhandle_t, mins: *mut vec_t, maxs: *mut vec_t);
+    unsafe fn RegisterFont(&self, fontName: *const c_char, pointSize: c_int, font: *mut fontInfo_t);
+    unsafe fn RemapShader(&self, oldShader: *const c_char, newShader: *const c_char, offsetTime: *const c_char);
+    unsafe fn GetEntityToken(&self, buffer: *mut c_char, size: c_int) -> qboolean;
+    unsafe fn inPVS(&self, p1: *const vec_t, p2: *const vec_t) -> qboolean;
 }
-#[repr(C)]
-#[derive(Debug, Default, Copy, Clone)]
-pub struct refimport_t {
-    pub Printf: ::core::option::Option<
-        unsafe fn(printLevel: ::core::ffi::c_int, msg: *const ::core::ffi::c_char),
-    >,
-    pub Error: ::core::option::Option<
-        unsafe fn(errorLevel: ::core::ffi::c_int, msg: *const ::core::ffi::c_char),
-    >,
-    pub Milliseconds: ::core::option::Option<unsafe fn() -> ::core::ffi::c_int>,
-    pub Hunk_Alloc: ::core::option::Option<
-        unsafe fn(size: ::core::ffi::c_int, pref: ha_pref) -> *mut ::core::ffi::c_void,
-    >,
-    pub Malloc:
-        ::core::option::Option<unsafe fn(bytes: ::core::ffi::c_int) -> *mut ::core::ffi::c_void>,
-    pub Free: ::core::option::Option<unsafe fn(buf: *mut ::core::ffi::c_void)>,
-    pub Cvar_Get: ::core::option::Option<
-        unsafe fn(
-            name: *const ::core::ffi::c_char,
-            value: *const ::core::ffi::c_char,
-            flags: ::core::ffi::c_int,
-        ) -> *mut cvar_t,
-    >,
-    pub Cvar_Set: ::core::option::Option<
-        unsafe fn(name: *const ::core::ffi::c_char, value: *const ::core::ffi::c_char),
-    >,
-    pub Cmd_AddCommand: ::core::option::Option<
-        unsafe fn(
-            name: *const ::core::ffi::c_char,
-            cmd: ::core::option::Option<unsafe fn()>,
-        ),
-    >,
-    pub Cmd_RemoveCommand: ::core::option::Option<unsafe fn(name: *const ::core::ffi::c_char)>,
-    pub Cmd_Argc: ::core::option::Option<unsafe fn() -> ::core::ffi::c_int>,
-    pub Cmd_Argv:
-        ::core::option::Option<unsafe fn(i: ::core::ffi::c_int) -> *mut ::core::ffi::c_char>,
-    pub CM_DrawDebugSurface: ::core::option::Option<
-        unsafe fn(
-            drawPoly: ::core::option::Option<
-                unsafe fn(color: ::core::ffi::c_int, numPoints: ::core::ffi::c_int, points: *mut f32),
-            >,
-        ),
-    >,
-    pub FS_ReadFile: ::core::option::Option<
-        unsafe fn(
-            name: *const ::core::ffi::c_char,
-            buf: *mut *mut ::core::ffi::c_void,
-        ) -> ::core::ffi::c_int,
-    >,
-    pub FS_FreeFile: ::core::option::Option<unsafe fn(buf: *mut ::core::ffi::c_void)>,
-    pub FS_ListFiles: ::core::option::Option<
-        unsafe fn(
-            name: *const ::core::ffi::c_char,
-            extension: *const ::core::ffi::c_char,
-            numfilesfound: *mut ::core::ffi::c_int,
-        ) -> *mut *mut ::core::ffi::c_char,
-    >,
-    pub FS_FreeFileList: ::core::option::Option<unsafe fn(filelist: *mut *mut ::core::ffi::c_char)>,
-    pub FS_WriteFile: ::core::option::Option<
-        unsafe fn(
-            qpath: *const ::core::ffi::c_char,
-            buffer: *const ::core::ffi::c_void,
-            size: ::core::ffi::c_int,
-        ),
-    >,
-    pub FS_FileExists:
-        ::core::option::Option<unsafe fn(file: *const ::core::ffi::c_char) -> qboolean>,
-    pub CIN_UploadCinematic: ::core::option::Option<unsafe fn(handle: ::core::ffi::c_int)>,
-    pub CIN_PlayCinematic: ::core::option::Option<
-        unsafe fn(
-            arg0: *const ::core::ffi::c_char,
-            xpos: ::core::ffi::c_int,
-            ypos: ::core::ffi::c_int,
-            width: ::core::ffi::c_int,
-            height: ::core::ffi::c_int,
-            bits: ::core::ffi::c_int,
-        ) -> ::core::ffi::c_int,
-    >,
-    pub CIN_RunCinematic: ::core::option::Option<unsafe fn(handle: ::core::ffi::c_int) -> e_status>,
+
+/// What the client gives the renderer (tr_public.h's refimport_t, to
+/// GetRefAPI): the engine functions it calls, as a Rust trait.
+pub trait RefImport: Sync {
+    unsafe fn Printf(&self, printLevel: c_int, msg: *const c_char);
+    unsafe fn Error(&self, errorLevel: c_int, msg: *const c_char);
+    unsafe fn Milliseconds(&self) -> c_int;
+    unsafe fn Hunk_Alloc(&self, size: c_int, pref: ha_pref) -> *mut c_void;
+    unsafe fn Malloc(&self, bytes: c_int) -> *mut c_void;
+    unsafe fn Free(&self, buf: *mut c_void);
+    unsafe fn Cvar_Get(&self, name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;
+    unsafe fn Cvar_Set(&self, name: *const c_char, value: *const c_char);
+    unsafe fn Cmd_AddCommand(&self, name: *const c_char, cmd: Option<unsafe fn()>);
+    unsafe fn Cmd_RemoveCommand(&self, name: *const c_char);
+    unsafe fn Cmd_Argc(&self) -> c_int;
+    unsafe fn Cmd_Argv(&self, i: c_int) -> *mut c_char;
+    unsafe fn CM_DrawDebugSurface(&self, drawPoly: Option<unsafe fn(color: c_int, numPoints: c_int, points: *mut f32)>);
+    unsafe fn FS_ReadFile(&self, name: *const c_char, buf: *mut *mut c_void) -> c_int;
+    unsafe fn FS_FreeFile(&self, buf: *mut c_void);
+    unsafe fn FS_ListFiles(
+        &self,
+        name: *const c_char,
+        extension: *const c_char,
+        numfilesfound: *mut c_int,
+    ) -> *mut *mut c_char;
+    unsafe fn FS_FreeFileList(&self, filelist: *mut *mut c_char);
+    unsafe fn FS_WriteFile(&self, qpath: *const c_char, buffer: *const c_void, size: c_int);
+    unsafe fn FS_FileExists(&self, file: *const c_char) -> qboolean;
+    unsafe fn CIN_UploadCinematic(&self, handle: c_int);
+    unsafe fn CIN_PlayCinematic(
+        &self,
+        arg0: *const c_char,
+        xpos: c_int,
+        ypos: c_int,
+        width: c_int,
+        height: c_int,
+        bits: c_int,
+    ) -> c_int;
+    unsafe fn CIN_RunCinematic(&self, handle: c_int) -> e_status;
 }

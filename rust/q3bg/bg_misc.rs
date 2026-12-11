@@ -895,11 +895,7 @@ Items can be picked up without actually touching their physical bounds to make
 grabbing them easier
 ============
 */
-pub unsafe fn BG_PlayerTouchesItem(
-    ps: *mut playerState_t,
-    item: *mut entityState_t,
-    atTime: c_int,
-) -> qboolean {
+pub unsafe fn BG_PlayerTouchesItem(ps: *mut playerState_t, item: *mut entityState_t, atTime: c_int) -> qboolean {
     let mut origin: vec3_t = [0.0; 3];
 
     BG_EvaluateTrajectory(addr_of!((*item).pos), atTime, origin.as_mut_ptr());
@@ -927,11 +923,7 @@ This needs to be the same for client side prediction and server use.
 ================
 */
 #[allow(unused_assignments)] // the C sets upperBound for health and never reads it
-pub unsafe fn BG_CanItemBeGrabbed(
-    gametype_: c_int,
-    ent: *const entityState_t,
-    ps: *const playerState_t,
-) -> qboolean {
+pub unsafe fn BG_CanItemBeGrabbed(gametype_: c_int, ent: *const entityState_t, ps: *const playerState_t) -> qboolean {
     let item: *const gitem_t;
     #[cfg(missionpack)]
     let upperBound: c_int;
@@ -1191,11 +1183,7 @@ Handles the sequence numbers
 ===============
 */
 
-pub unsafe fn BG_AddPredictableEventToPlayerstate(
-    newEvent: c_int,
-    eventParm: c_int,
-    ps: *mut playerState_t,
-) {
+pub unsafe fn BG_AddPredictableEventToPlayerstate(newEvent: c_int, eventParm: c_int, ps: *mut playerState_t) {
     // (#ifdef _DEBUG: the "showevents" printout, not built)
     (*ps).events[((*ps).eventSequence & (MAX_PS_EVENTS - 1)) as usize] = newEvent;
     (*ps).eventParms[((*ps).eventSequence & (MAX_PS_EVENTS - 1)) as usize] = eventParm;
@@ -1249,11 +1237,7 @@ This is done after each set of usercmd_t on the server,
 and after local prediction on the client
 ========================
 */
-pub unsafe fn BG_PlayerStateToEntityState(
-    ps: *mut playerState_t,
-    s: *mut entityState_t,
-    snap: qboolean,
-) {
+pub unsafe fn BG_PlayerStateToEntityState(ps: *mut playerState_t, s: *mut entityState_t, snap: qboolean) {
     let mut i: c_int;
 
     if (*ps).pm_type == PM_INTERMISSION || (*ps).pm_type == PM_SPECTATOR {

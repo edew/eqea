@@ -142,8 +142,8 @@ pub struct Client {
     pub clc: clientConnection_t,
     pub cgvm: *mut qcommon::vm::Vm,
     pub uivm: *mut qcommon::vm::Vm,
-    /// Structure containing functions exported from refresh DLL
-    pub re: refexport_t,
+    /// The renderer's entry points (from GetRefAPI), while it is up
+    pub re: Option<&'static dyn RefExport>,
     pub cl_pinglist: [ping_t; MAX_PINGREQUESTS as usize],
     /// serverStatus_t: cl_main.c's own typedef, in types.rs
     pub cl_serverStatusList: [serverStatus_t; MAX_SERVERSTATUSREQUESTS as usize],
@@ -728,8 +728,8 @@ pub unsafe fn CL_ShutdownAll() -> ComResult<()> {
     CL_ShutdownUI()?;
 
     // shutdown the renderer
-    if let Some(shutdown) = client!().re.Shutdown {
-        shutdown(qfalse); // don't destroy window or context
+    if let Some(re) = client!().re {
+        re.Shutdown(qfalse); // don't destroy window or context
     }
 
     client!().cls.uiStarted = qfalse;
@@ -2321,11 +2321,9 @@ pub unsafe fn CL_ShutdownRef() {
 }
 
 pub unsafe fn shutdown_ref(ctx: &mut Client) {
-    let Some(shutdown) = ctx.re.Shutdown else {
-        return;
-    };
-    shutdown(qtrue);
-    Com_Memset(addr_of_mut!(ctx.re) as *mut c_void, 0, size_of::<refexport_t>());
+    if let Some(re) = ctx.re.take() {
+        re.Shutdown(qtrue);
+    }
 }
 
 /*
@@ -2339,12 +2337,12 @@ pub unsafe fn CL_InitRenderer() {
 
 pub unsafe fn init_renderer(ctx: &mut Client) {
     // this sets up the renderer and calls R_Init
-    (ctx.re.BeginRegistration.unwrap())(&mut ctx.cls.glconfig);
+    ctx.re.unwrap().BeginRegistration(&mut ctx.cls.glconfig);
 
     // load character sets
-    ctx.cls.charSetShader = (ctx.re.RegisterShader.unwrap())(c!("gfx/2d/bigchars"));
-    ctx.cls.whiteShader = (ctx.re.RegisterShader.unwrap())(c!("white"));
-    ctx.cls.consoleShader = (ctx.re.RegisterShader.unwrap())(c!("console"));
+    ctx.cls.charSetShader = ctx.re.unwrap().RegisterShader(c!("gfx/2d/bigchars"));
+    ctx.cls.whiteShader = ctx.re.unwrap().RegisterShader(c!("white"));
+    ctx.cls.consoleShader = ctx.re.unwrap().RegisterShader(c!("console"));
     let width = ctx.cls.glconfig.vidWidth / SMALLCHAR_WIDTH - 2;
     CON.get().g_console_field_width = width;
     KEYS.get().g_consoleField.widthInChars = width;
@@ -2408,51 +2406,112 @@ unsafe fn CL_RefError(level: c_int, msg: *const c_char) {
     com_error!(level, c!("%s"), msg)
 }
 
+/// The engine functions the renderer calls (CL_InitRef's refimport_t)
+struct ClientRefImport;
+
+static CLIENT_REF_IMPORT: &dyn RefImport = &ClientRefImport;
+
+impl RefImport for ClientRefImport {
+    unsafe fn Cmd_AddCommand(&self, name: *const c_char, cmd: Option<unsafe fn()>) {
+        Cmd_AddCommand(name, cmd)
+    }
+    unsafe fn Cmd_RemoveCommand(&self, name: *const c_char) {
+        Cmd_RemoveCommand(name)
+    }
+    unsafe fn Cmd_Argc(&self) -> c_int {
+        Cmd_Argc()
+    }
+    unsafe fn Cmd_Argv(&self, i: c_int) -> *mut c_char {
+        Cmd_Argv(i)
+    }
+    unsafe fn Printf(&self, printLevel: c_int, msg: *const c_char) {
+        CL_RefPrint(printLevel, msg)
+    }
+    unsafe fn Error(&self, errorLevel: c_int, msg: *const c_char) {
+        CL_RefError(errorLevel, msg)
+    }
+    unsafe fn Milliseconds(&self) -> c_int {
+        CL_ScaledMilliseconds()
+    }
+    unsafe fn Malloc(&self, bytes: c_int) -> *mut c_void {
+        CL_RefMalloc(bytes)
+    }
+    unsafe fn Free(&self, buf: *mut c_void) {
+        Z_Free(buf)
+    }
+    unsafe fn Hunk_Alloc(&self, size: c_int, pref: ha_pref) -> *mut c_void {
+        qcommon::raising::hunk_alloc(size, pref)
+    }
+    unsafe fn CM_DrawDebugSurface(
+        &self,
+        drawPoly: Option<unsafe fn(color: c_int, numPoints: c_int, points: *mut f32)>,
+    ) {
+        qcommon::raising::cm_draw_debug_surface(drawPoly)
+    }
+    unsafe fn FS_ReadFile(&self, name: *const c_char, buf: *mut *mut c_void) -> c_int {
+        qcommon::raising::fs_read_file(name, buf)
+    }
+    unsafe fn FS_FreeFile(&self, buf: *mut c_void) {
+        qcommon::raising::fs_free_file(buf)
+    }
+    unsafe fn FS_WriteFile(&self, qpath: *const c_char, buffer: *const c_void, size: c_int) {
+        qcommon::raising::fs_write_file(qpath, buffer, size)
+    }
+    unsafe fn FS_FreeFileList(&self, filelist: *mut *mut c_char) {
+        qcommon::raising::fs_free_file_list(filelist)
+    }
+    unsafe fn FS_ListFiles(
+        &self,
+        name: *const c_char,
+        extension: *const c_char,
+        numfilesfound: *mut c_int,
+    ) -> *mut *mut c_char {
+        qcommon::raising::fs_list_files(name, extension, numfilesfound)
+    }
+    unsafe fn FS_FileExists(&self, file: *const c_char) -> qboolean {
+        FS_FileExists(file)
+    }
+    unsafe fn Cvar_Get(&self, name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t {
+        qcommon::raising::cvar_get(name, value, flags)
+    }
+    unsafe fn Cvar_Set(&self, name: *const c_char, value: *const c_char) {
+        qcommon::raising::cvar_set(name, value)
+    }
+    unsafe fn CIN_UploadCinematic(&self, handle: c_int) {
+        CIN_UploadCinematic(handle)
+    }
+    unsafe fn CIN_PlayCinematic(
+        &self,
+        arg0: *const c_char,
+        xpos: c_int,
+        ypos: c_int,
+        width: c_int,
+        height: c_int,
+        bits: c_int,
+    ) -> c_int {
+        crate::cl_cin::CIN_PlayCinematic_ri(arg0, xpos, ypos, width, height, bits)
+    }
+    unsafe fn CIN_RunCinematic(&self, handle: c_int) -> e_status {
+        crate::cl_cin::CIN_RunCinematic_ri(handle)
+    }
+}
+
 /*
 ============
 CL_InitRef
 ============
 */
 pub unsafe fn CL_InitRef() -> ComResult<()> {
-    let mut ri: refimport_t = zeroed();
-
     com_printf!(c!("----- Initializing Renderer ----\n"));
 
-    ri.Cmd_AddCommand = Some(Cmd_AddCommand);
-    ri.Cmd_RemoveCommand = Some(Cmd_RemoveCommand);
-    ri.Cmd_Argc = Some(Cmd_Argc);
-    ri.Cmd_Argv = Some(Cmd_Argv);
-    ri.Printf = Some(CL_RefPrint);
-    ri.Error = Some(CL_RefError);
-    ri.Milliseconds = Some(CL_ScaledMilliseconds);
-    ri.Malloc = Some(CL_RefMalloc);
-    ri.Free = Some(Z_Free);
-    ri.Hunk_Alloc = Some(qcommon::raising::hunk_alloc);
-    ri.CM_DrawDebugSurface = Some(qcommon::raising::cm_draw_debug_surface);
-    ri.FS_ReadFile = Some(qcommon::raising::fs_read_file);
-    ri.FS_FreeFile = Some(qcommon::raising::fs_free_file);
-    ri.FS_WriteFile = Some(qcommon::raising::fs_write_file);
-    ri.FS_FreeFileList = Some(qcommon::raising::fs_free_file_list);
-    ri.FS_ListFiles = Some(qcommon::raising::fs_list_files);
-    ri.FS_FileExists = Some(FS_FileExists);
-    ri.Cvar_Get = Some(qcommon::raising::cvar_get);
-    ri.Cvar_Set = Some(qcommon::raising::cvar_set);
-
-    // cinematic stuff
-
-    ri.CIN_UploadCinematic = Some(CIN_UploadCinematic);
-    ri.CIN_PlayCinematic = Some(crate::cl_cin::CIN_PlayCinematic_ri);
-    ri.CIN_RunCinematic = Some(crate::cl_cin::CIN_RunCinematic_ri);
-
-    let ret = GetRefAPI(REF_API_VERSION, &mut ri);
+    let ret = GetRefAPI(REF_API_VERSION, &CLIENT_REF_IMPORT);
 
     com_printf!(c!("-------------------------------\n"));
 
-    if ret.is_null() {
+    let Some(re) = ret else {
         return com_err!(ERR_FATAL as c_int, c!("Couldn't initialize refresh"));
-    }
-
-    client!().re = *ret;
+    };
+    client!().re = Some(re);
 
     // unpause so the cgame definately gets a snapshot and renders a frame
     Cvar_Set(c!("cl_paused"), c!("0"))?;

@@ -20,14 +20,7 @@ pub unsafe fn CG_AdjustFrom640(cx: Cx, x: *mut f32, y: *mut f32, w: *mut f32, h:
 }
 
 /// CG_FillRect: coordinates are 640*480 virtual values
-pub unsafe fn CG_FillRect(
-    cx: Cx,
-    mut x: f32,
-    mut y: f32,
-    mut width: f32,
-    mut height: f32,
-    color: *const f32,
-) {
+pub unsafe fn CG_FillRect(cx: Cx, mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
     trap_R_SetColor(vec4_opt(color));
 
     CG_AdjustFrom640(cx, &mut x, &mut y, &mut width, &mut height);
@@ -58,14 +51,7 @@ pub unsafe fn CG_DrawSides_cb(x: f32, y: f32, w: f32, h: f32, size: f32) {
 }
 
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
-pub unsafe fn CG_DrawTopBottom(
-    cx: Cx,
-    mut x: f32,
-    mut y: f32,
-    mut w: f32,
-    mut h: f32,
-    mut size: f32,
-) {
+pub unsafe fn CG_DrawTopBottom(cx: Cx, mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
     CG_AdjustFrom640(cx, &mut x, &mut y, &mut w, &mut h);
     size *= cx.cgs.screenYScale;
     trap_R_DrawStretchPic(x, y, w, size, 0.0, 0.0, 0.0, 0.0, cx.cgs.media.whiteShader);
@@ -80,15 +66,7 @@ pub unsafe fn CG_DrawTopBottom_cb(x: f32, y: f32, w: f32, h: f32, size: f32) {
 
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 /// CG_DrawRect: coordinates are 640*480 virtual values
-pub unsafe fn CG_DrawRect(
-    cx: Cx,
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    size: f32,
-    color: *const f32,
-) {
+pub unsafe fn CG_DrawRect(cx: Cx, x: f32, y: f32, width: f32, height: f32, size: f32, color: *const f32) {
     trap_R_SetColor(vec4_opt(color));
 
     CG_DrawTopBottom(cx, x, y, width, height, size);
@@ -104,14 +82,7 @@ pub unsafe fn CG_DrawRect_cb(x: f32, y: f32, width: f32, height: f32, size: f32,
 }
 
 /// CG_DrawPic: coordinates are 640*480 virtual values
-pub unsafe fn CG_DrawPic(
-    cx: Cx,
-    mut x: f32,
-    mut y: f32,
-    mut width: f32,
-    mut height: f32,
-    hShader: qhandle_t,
-) {
+pub unsafe fn CG_DrawPic(cx: Cx, mut x: f32, mut y: f32, mut width: f32, mut height: f32, hShader: qhandle_t) {
     CG_AdjustFrom640(cx, &mut x, &mut y, &mut width, &mut height);
     trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 1.0, 1.0, hShader);
 }
@@ -231,13 +202,7 @@ pub unsafe fn CG_DrawSmallString(cx: Cx, x: c_int, y: c_int, s: *const c_char, a
 }
 
 #[cfg_attr(missionpack, allow(dead_code))] // !MISSIONPACK code uses it
-pub unsafe fn CG_DrawSmallStringColor(
-    cx: Cx,
-    x: c_int,
-    y: c_int,
-    s: *const c_char,
-    color: *mut vec_t,
-) {
+pub unsafe fn CG_DrawSmallStringColor(cx: Cx, x: c_int, y: c_int, s: *const c_char, color: *mut vec_t) {
     CG_DrawStringExt(cx, x, y, s, color, qtrue, qfalse, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0);
 }
 

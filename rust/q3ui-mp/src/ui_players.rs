@@ -674,14 +674,7 @@ pub unsafe fn UI_MachinegunSpinAngle(pi: *mut playerInfo_t) -> f32 {
 UI_DrawPlayer
 ===============
 */
-pub unsafe fn UI_DrawPlayer(
-    mut x: f32,
-    mut y: f32,
-    mut w: f32,
-    mut h: f32,
-    pi: *mut playerInfo_t,
-    time: c_int,
-) {
+pub unsafe fn UI_DrawPlayer(mut x: f32, mut y: f32, mut w: f32, mut h: f32, pi: *mut playerInfo_t, time: c_int) {
     let mins: vec3_t = [-16.0, -16.0, -24.0];
     let maxs: vec3_t = [16.0, 16.0, 32.0];
     let mut origin: vec3_t = [0.0; 3];

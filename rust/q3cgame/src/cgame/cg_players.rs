@@ -2380,12 +2380,7 @@ unsafe fn CG_PlayerSplash(cx: Cx, cent: *mut centity_t) {
 
 /// Adds a piece with modifications or duplications for powerups
 /// Also called by CG_Missile for quad rockets, but nobody can tell...
-pub unsafe fn CG_AddRefEntityWithPowerups(
-    cx: Cx,
-    ent: *mut refEntity_t,
-    state: *mut entityState_t,
-    team: c_int,
-) {
+pub unsafe fn CG_AddRefEntityWithPowerups(cx: Cx, ent: *mut refEntity_t, state: *mut entityState_t, team: c_int) {
     if (*state).powerups & (1 << PW_INVIS) != 0 {
         (*ent).customShader = cx.cgs.media.invisShader;
         trap_R_AddRefEntityToScene(&*ent);

@@ -1496,12 +1496,7 @@ mod mp {
         com_printf!(c!("UI menu load time = %d milli seconds\n"), trap_Milliseconds().wrapping_sub(start));
     }
 
-    unsafe fn CG_OwnerDrawHandleKey(
-        _ownerDraw: c_int,
-        _flags: c_int,
-        _special: *mut f32,
-        _key: c_int,
-    ) -> qboolean {
+    unsafe fn CG_OwnerDrawHandleKey(_ownerDraw: c_int, _flags: c_int, _special: *mut f32, _key: c_int) -> qboolean {
         qfalse
     }
 
@@ -1880,12 +1875,7 @@ mod mp {
 
 /// CG_Init: called after every level change or subsystem restart. Will
 /// perform callbacks to make the loading info screen update.
-pub unsafe fn CG_Init(
-    mut cx: Cx,
-    serverMessageNum: c_int,
-    serverCommandSequence: c_int,
-    clientNum: c_int,
-) {
+pub unsafe fn CG_Init(mut cx: Cx, serverMessageNum: c_int, serverCommandSequence: c_int, clientNum: c_int) {
     // not in id's C: the QVM's rand() seed is 0 whenever the engine loads
     // it; a native module may stay loaded, so start the sequence again
     // (bg_lib.rs)

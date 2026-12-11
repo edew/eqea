@@ -1478,11 +1478,7 @@ pub unsafe fn BotMatch_WhatIsMyCommand(bs: *mut bot_state_t, _match: *mut bot_ma
 BotNearestVisibleItem
 ==================
 */
-pub unsafe fn BotNearestVisibleItem(
-    bs: *mut bot_state_t,
-    itemname: *mut c_char,
-    goal: *mut bot_goal_t,
-) -> f32 {
+pub unsafe fn BotNearestVisibleItem(bs: *mut bot_state_t, itemname: *mut c_char, goal: *mut bot_goal_t) -> f32 {
     let mut i: c_int;
     let mut name = [0 as c_char; 64];
     let mut tmpgoal: bot_goal_t = core::mem::zeroed();

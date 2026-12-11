@@ -434,11 +434,7 @@ unsafe fn FS_ReplaceSeparators(path: *mut c_char) {
     }
 }
 
-pub unsafe fn FS_BuildOSPath(
-    base: *const c_char,
-    mut game: *const c_char,
-    qpath: *const c_char,
-) -> *mut c_char {
+pub unsafe fn FS_BuildOSPath(base: *const c_char, mut game: *const c_char, qpath: *const c_char) -> *mut c_char {
     let mut temp = [0 as c_char; MAX_OSPATH];
     let fs = st();
     fs.toggle ^= 1;
