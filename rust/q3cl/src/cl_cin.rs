@@ -36,7 +36,7 @@ use q3shared::error::{ComResult, OrRaise};
 use std::ffi::{c_char, c_int, c_long, c_uint, c_void};
 
 use crate::cl_console::Con_Close;
-use crate::cl_main::{cl_inGameVideo, CL_ScaledMilliseconds};
+use crate::cl_main::{cl_avidemo, cl_inGameVideo, CL_ScaledMilliseconds};
 use crate::cl_scrn::SCR_AdjustFrom640;
 use crate::roq::{rll_mono, rll_stereo, Roq};
 use crate::shared::*;
@@ -168,10 +168,14 @@ pub fn c_ftol(f: f32) -> c_long {
 }
 
 /// `CL_ScaledMilliseconds()*com_timescale->value`, the float the C stores
-/// into its time fields
+/// into its time fields. While cl_avidemo records, the clock is the client's
+/// own (cls.realtime, which cl_avidemo steps by a fixed amount a frame)
+/// instead of the wall clock, so a recording has every frame of the video,
+/// the same ones every run (harness/golden.sh's cinematic scene).
 #[inline]
 unsafe fn scaled_time() -> f32 {
-    CL_ScaledMilliseconds() as f32 * com_timescale.get().value()
+    let ms = if cl_avidemo.get().integer() != 0 { client!().cls.realtime } else { CL_ScaledMilliseconds() };
+    ms as f32 * com_timescale.get().value()
 }
 
 pub unsafe fn CIN_CloseAllVideos() -> ComResult<()> {
@@ -731,6 +735,11 @@ pub unsafe fn CL_PlayCinematic_f() -> ComResult<()> {
     if s.CL_handle >= 0 {
         loop {
             scr_run_cinematic(s)?;
+            // the avidemo clock (scaled_time) stands still until the next
+            // frame: the first frame comes then
+            if cl_avidemo.get().integer() != 0 {
+                break;
+            }
             // wait for first frame (load codebook and sound); the C reads
             // s.cinTable[-1] once the video has ended (module doc)
             if !(0..MAX_VIDEO_HANDLES).contains(&s.currentHandle) {

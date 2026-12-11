@@ -33,8 +33,10 @@ SCENES=(
 	# a mirror (q3dm0's, from the spawn point facing it)
 	"mirror|$MAP +devmap q3dm0 +wait 20 +setviewpos -1150 -1180 30 270 +wait 30 +quit"
 	"showtris|$MAP +set r_showtris 1 +set r_shownormals 1 +devmap q3dm17 +wait 60 +quit"
+	# under cl_avidemo a RoQ advances by the client's stepped clock, not the
+	# wall clock; cl_forceavidemo saves frames outside a game
+	"cinematic|+set cl_avidemo 30 +set cl_forceavidemo 1 +set nextmap quit +cinematic idlogo.RoQ"
 )
-# (no cinematic: a RoQ advances by the wall clock, so its frames vary)
 for n in $ONLY; do
 	[[ " ${SCENES[*]%%|*} " == *" $n "* ]] || { echo "golden.sh: no scene $n" >&2; exit 2; }
 done
