@@ -1802,23 +1802,23 @@ pub unsafe fn CL_MotdPacket(from: netadr_t) -> ComResult<()> {
 CL_InitServerInfo
 ===================
 */
-pub unsafe fn CL_InitServerInfo(server: *mut serverInfo_t, address: *mut serverAddress_t) {
-    (*server).adr.type_ = NA_IP;
-    (*server).adr.ip[0] = (*address).ip[0];
-    (*server).adr.ip[1] = (*address).ip[1];
-    (*server).adr.ip[2] = (*address).ip[2];
-    (*server).adr.ip[3] = (*address).ip[3];
-    (*server).adr.port = (*address).port;
-    (*server).clients = 0;
-    (*server).hostName[0] = 0;
-    (*server).mapName[0] = 0;
-    (*server).maxClients = 0;
-    (*server).maxPing = 0;
-    (*server).minPing = 0;
-    (*server).ping = -1;
-    (*server).game[0] = 0;
-    (*server).gameType = 0;
-    (*server).netType = 0;
+pub fn CL_InitServerInfo(server: &mut serverInfo_t, address: &serverAddress_t) {
+    server.adr.type_ = NA_IP;
+    server.adr.ip[0] = address.ip[0];
+    server.adr.ip[1] = address.ip[1];
+    server.adr.ip[2] = address.ip[2];
+    server.adr.ip[3] = address.ip[3];
+    server.adr.port = address.port;
+    server.clients = 0;
+    server.hostName[0] = 0;
+    server.mapName[0] = 0;
+    server.maxClients = 0;
+    server.maxPing = 0;
+    server.minPing = 0;
+    server.ping = -1;
+    server.game[0] = 0;
+    server.gameType = 0;
+    server.netType = 0;
 }
 
 const MAX_SERVERSPERPACKET: usize = 256;
@@ -1943,7 +1943,7 @@ pub unsafe fn CL_ServersResponsePacket(_from: netadr_t, msg: &mut msg_t) {
             &mut client!().cls.mplayerServers[count as usize]
         };
 
-        CL_InitServerInfo(server, &mut addresses[i]);
+        CL_InitServerInfo(&mut *server, &addresses[i]);
         // advance to next slot
         count += 1;
         i += 1;
@@ -3385,8 +3385,8 @@ pub unsafe fn CL_UpdateVisiblePings_f(source: c_int) -> c_int {
                             // overwrite this server with one from the additional global servers
                             client!().cls.numGlobalServerAddresses -= 1;
                             CL_InitServerInfo(
-                                si,
-                                &mut client!().cls.globalServerAddresses
+                                &mut *si,
+                                &client!().cls.globalServerAddresses
                                     [client!().cls.numGlobalServerAddresses as usize],
                             );
                             // NOTE: the server[i].visible flag stays untouched

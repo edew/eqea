@@ -184,34 +184,22 @@ pub unsafe fn LAN_ResetPings(source: c_int) {
     lan_reset_pings(CLIENT.get(), source)
 }
 
-pub unsafe fn lan_reset_pings(ctx: &mut Client, source: c_int) {
-    let mut count: c_int;
-    let mut servers: *mut serverInfo_t = null_mut();
-    count = 0;
-
-    match source {
-        AS_LOCAL => {
-            servers = addr_of_mut!(ctx.cls.localServers) as *mut serverInfo_t;
-            count = MAX_OTHER_SERVERS;
+pub fn lan_reset_pings(ctx: &mut Client, source: c_int) {
+    if let Some(servers) = lan_servers(ctx, source) {
+        for server in servers {
+            server.ping = -1;
         }
-        AS_MPLAYER => {
-            servers = addr_of_mut!(ctx.cls.mplayerServers) as *mut serverInfo_t;
-            count = MAX_OTHER_SERVERS;
-        }
-        AS_GLOBAL => {
-            servers = addr_of_mut!(ctx.cls.globalServers) as *mut serverInfo_t;
-            count = MAX_GLOBAL_SERVERS;
-        }
-        AS_FAVORITES => {
-            servers = addr_of_mut!(ctx.cls.favoriteServers) as *mut serverInfo_t;
-            count = MAX_OTHER_SERVERS;
-        }
-        _ => {}
     }
-    if !servers.is_null() {
-        for i in 0..count {
-            (*servers.add(i as usize)).ping = -1;
-        }
+}
+
+/// A source's whole server array, None for an unknown source.
+fn lan_servers(ctx: &mut Client, source: c_int) -> Option<&mut [serverInfo_t]> {
+    match source {
+        AS_LOCAL => Some(&mut ctx.cls.localServers),
+        AS_MPLAYER => Some(&mut ctx.cls.mplayerServers),
+        AS_GLOBAL => Some(&mut ctx.cls.globalServers),
+        AS_FAVORITES => Some(&mut ctx.cls.favoriteServers),
+        _ => None,
     }
 }
 
@@ -324,31 +312,15 @@ pub fn lan_get_server_count(ctx: &mut Client, source: c_int) -> c_int {
 
 /// The server `n` of a source when n is inside its array (the C's
 /// repeated `if (n >= 0 && n < MAX_..._SERVERS)` switch), else NULL.
-fn lan_server(ctx: &mut Client, source: c_int, n: c_int) -> *mut serverInfo_t {
+fn lan_server(ctx: &mut Client, source: c_int, n: c_int) -> Option<&mut serverInfo_t> {
+    let u = n as usize;
     match source {
-        AS_LOCAL => {
-            if (0..MAX_OTHER_SERVERS).contains(&n) {
-                return addr_of_mut!(ctx.cls.localServers[n as usize]);
-            }
-        }
-        AS_MPLAYER => {
-            if (0..MAX_OTHER_SERVERS).contains(&n) {
-                return addr_of_mut!(ctx.cls.mplayerServers[n as usize]);
-            }
-        }
-        AS_GLOBAL => {
-            if (0..MAX_GLOBAL_SERVERS).contains(&n) {
-                return addr_of_mut!(ctx.cls.globalServers[n as usize]);
-            }
-        }
-        AS_FAVORITES => {
-            if (0..MAX_OTHER_SERVERS).contains(&n) {
-                return addr_of_mut!(ctx.cls.favoriteServers[n as usize]);
-            }
-        }
-        _ => {}
+        AS_LOCAL if (0..MAX_OTHER_SERVERS).contains(&n) => Some(&mut ctx.cls.localServers[u]),
+        AS_MPLAYER if (0..MAX_OTHER_SERVERS).contains(&n) => Some(&mut ctx.cls.mplayerServers[u]),
+        AS_GLOBAL if (0..MAX_GLOBAL_SERVERS).contains(&n) => Some(&mut ctx.cls.globalServers[u]),
+        AS_FAVORITES if (0..MAX_OTHER_SERVERS).contains(&n) => Some(&mut ctx.cls.favoriteServers[u]),
+        _ => None,
     }
-    null_mut()
 }
 
 /*
@@ -367,9 +339,8 @@ pub unsafe fn lan_get_server_address_string(
     buf: *mut c_char,
     buflen: c_int,
 ) {
-    let server = lan_server(ctx, source, n);
-    if !server.is_null() {
-        Q_strncpyz(buf, NET_AdrToString((*server).adr), buflen);
+    if let Some(server) = lan_server(ctx, source, n) {
+        Q_strncpyz(buf, NET_AdrToString(server.adr), buflen);
         return;
     }
     *buf = 0;
@@ -386,11 +357,10 @@ pub unsafe fn LAN_GetServerInfo(source: c_int, n: c_int, buf: *mut c_char, bufle
 
 pub unsafe fn lan_get_server_info(ctx: &mut Client, source: c_int, n: c_int, buf: *mut c_char, buflen: c_int) {
     let mut info = [0 as c_char; MAX_STRING_CHARS as usize];
-    let server: *mut serverInfo_t = lan_server(ctx, source, n);
+    let server = lan_server(ctx, source, n);
     info[0] = 0;
     let info_p = info.as_mut_ptr();
-    if !server.is_null() && !buf.is_null() {
-        let server = &*server;
+    if let (Some(server), false) = (server, buf.is_null()) {
         *buf = 0;
         Info_SetValueForKey(info_p, c!("hostname"), server.hostName.as_ptr());
         Info_SetValueForKey(info_p, c!("mapname"), server.mapName.as_ptr());
@@ -419,12 +389,8 @@ pub unsafe fn LAN_GetServerPing(source: c_int, n: c_int) -> c_int {
     lan_get_server_ping(CLIENT.get(), source, n)
 }
 
-pub unsafe fn lan_get_server_ping(ctx: &mut Client, source: c_int, n: c_int) -> c_int {
-    let server = lan_server(ctx, source, n);
-    if !server.is_null() {
-        return (*server).ping;
-    }
-    -1
+pub fn lan_get_server_ping(ctx: &mut Client, source: c_int, n: c_int) -> c_int {
+    lan_server(ctx, source, n).map_or(-1, |server| server.ping)
 }
 
 /*
@@ -433,7 +399,7 @@ LAN_GetServerPtr
 ====================
 */
 pub fn LAN_GetServerPtr(ctx: &mut Client, source: c_int, n: c_int) -> *mut serverInfo_t {
-    lan_server(ctx, source, n)
+    lan_server(ctx, source, n).map_or(null_mut(), |server| server as *mut serverInfo_t)
 }
 
 /// The C's three-way compare of two ints
@@ -564,36 +530,15 @@ pub unsafe fn LAN_MarkServerVisible(source: c_int, n: c_int, visible: qboolean) 
     lan_mark_server_visible(CLIENT.get(), source, n, visible)
 }
 
-pub unsafe fn lan_mark_server_visible(ctx: &mut Client, source: c_int, n: c_int, visible: qboolean) {
+pub fn lan_mark_server_visible(ctx: &mut Client, source: c_int, n: c_int, visible: qboolean) {
     if n == -1 {
-        let mut count: c_int = MAX_OTHER_SERVERS;
-        let mut server: *mut serverInfo_t = null_mut();
-        match source {
-            AS_LOCAL => {
-                server = addr_of_mut!(ctx.cls.localServers) as *mut serverInfo_t;
-            }
-            AS_MPLAYER => {
-                server = addr_of_mut!(ctx.cls.mplayerServers) as *mut serverInfo_t;
-            }
-            AS_GLOBAL => {
-                server = addr_of_mut!(ctx.cls.globalServers) as *mut serverInfo_t;
-                count = MAX_GLOBAL_SERVERS;
-            }
-            AS_FAVORITES => {
-                server = addr_of_mut!(ctx.cls.favoriteServers) as *mut serverInfo_t;
-            }
-            _ => {}
-        }
-        if !server.is_null() {
-            for n in 0..count {
-                (*server.add(n as usize)).visible = visible;
+        if let Some(servers) = lan_servers(ctx, source) {
+            for server in servers {
+                server.visible = visible;
             }
         }
-    } else {
-        let server = lan_server(ctx, source, n);
-        if !server.is_null() {
-            (*server).visible = visible;
-        }
+    } else if let Some(server) = lan_server(ctx, source, n) {
+        server.visible = visible;
     }
 }
 
@@ -606,12 +551,8 @@ pub unsafe fn LAN_ServerIsVisible(source: c_int, n: c_int) -> c_int {
     lan_server_is_visible(CLIENT.get(), source, n)
 }
 
-pub unsafe fn lan_server_is_visible(ctx: &mut Client, source: c_int, n: c_int) -> c_int {
-    let server = lan_server(ctx, source, n);
-    if !server.is_null() {
-        return (*server).visible as c_int;
-    }
-    QFALSE
+pub fn lan_server_is_visible(ctx: &mut Client, source: c_int, n: c_int) -> c_int {
+    lan_server(ctx, source, n).map_or(QFALSE, |server| server.visible as c_int)
 }
 
 /*

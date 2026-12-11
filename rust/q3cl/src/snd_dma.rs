@@ -1118,16 +1118,16 @@ unsafe fn raw_samples(
 
 /// let the sound system know where an entity currently is
 pub unsafe fn S_UpdateEntityPosition(entityNum: c_int, origin: *const f32) -> ComResult<()> {
-    update_entity_position(SOUND.get(), entityNum, origin)
+    update_entity_position(SOUND.get(), entityNum, &*(origin as *const vec3_t))
 }
 
-unsafe fn update_entity_position(snd: &mut Sound, entityNum: c_int, origin: *const f32) -> ComResult<()> {
+fn update_entity_position(snd: &mut Sound, entityNum: c_int, origin: &vec3_t) -> ComResult<()> {
     if entityNum < 0 || entityNum > MAX_GENTITIES {
         return com_err!(ERR_DROP as c_int, c!("S_UpdateEntityPosition: bad entitynum %i"), entityNum);
     }
     // the C writes one past snd.loopSounds for MAX_GENTITIES (see the module doc)
-    let Some(l) = loop_sound(snd, entityNum) else { return Ok(()) };
-    VectorCopy(&*(origin as *const vec3_t), &mut l.origin);
+    let Some(l) = snd.loopSounds.get_mut(entityNum as usize) else { return Ok(()) };
+    VectorCopy(origin, &mut l.origin);
     Ok(())
 }
 

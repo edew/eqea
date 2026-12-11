@@ -60,10 +60,10 @@ Adjusted for resolution and screen aspect ratio
 ================
 */
 pub unsafe fn SCR_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
-    scr_adjust_from640(CLIENT.get(), x, y, w, h)
+    scr_adjust_from640(CLIENT.get(), x.as_mut(), y.as_mut(), w.as_mut(), h.as_mut())
 }
 
-pub unsafe fn scr_adjust_from640(ctx: &mut Client, x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
+pub fn scr_adjust_from640(ctx: &mut Client, x: Option<&mut f32>, y: Option<&mut f32>, w: Option<&mut f32>, h: Option<&mut f32>) {
     let xscale: f32;
     let yscale: f32;
 
@@ -72,16 +72,16 @@ pub unsafe fn scr_adjust_from640(ctx: &mut Client, x: *mut f32, y: *mut f32, w: 
     // scale for screen sizes
     xscale = (ctx.cls.glconfig.vidWidth as f64 / 640.0) as f32;
     yscale = (ctx.cls.glconfig.vidHeight as f64 / 480.0) as f32;
-    if !x.is_null() {
+    if let Some(x) = x {
         *x *= xscale;
     }
-    if !y.is_null() {
+    if let Some(y) = y {
         *y *= yscale;
     }
-    if !w.is_null() {
+    if let Some(w) = w {
         *w *= xscale;
     }
-    if !h.is_null() {
+    if let Some(h) = h {
         *h *= yscale;
     }
 }
@@ -107,7 +107,7 @@ pub unsafe fn scr_fill_rect(
 ) {
     (ctx.re.SetColor.unwrap())(color);
 
-    scr_adjust_from640(ctx, &mut x, &mut y, &mut width, &mut height);
+    scr_adjust_from640(ctx, Some(&mut x), Some(&mut y), Some(&mut width), Some(&mut height));
     (ctx.re.DrawStretchPic.unwrap())(x, y, width, height, 0.0, 0.0, 0.0, 0.0, ctx.cls.whiteShader);
 
     (ctx.re.SetColor.unwrap())(null());
@@ -132,7 +132,7 @@ pub unsafe fn scr_draw_pic(
     mut height: f32,
     hShader: qhandle_t,
 ) {
-    scr_adjust_from640(ctx, &mut x, &mut y, &mut width, &mut height);
+    scr_adjust_from640(ctx, Some(&mut x), Some(&mut y), Some(&mut width), Some(&mut height));
     (ctx.re.DrawStretchPic.unwrap())(x, y, width, height, 0.0, 0.0, 1.0, 1.0, hShader);
 }
 
@@ -164,7 +164,7 @@ pub unsafe fn SCR_DrawChar(ctx: &mut Client, x: c_int, y: c_int, mut size: f32, 
     ay = y as f32;
     aw = size;
     ah = size;
-    scr_adjust_from640(ctx, &mut ax, &mut ay, &mut aw, &mut ah);
+    scr_adjust_from640(ctx, Some(&mut ax), Some(&mut ay), Some(&mut aw), Some(&mut ah));
 
     row = ch >> 4;
     col = ch & 15;

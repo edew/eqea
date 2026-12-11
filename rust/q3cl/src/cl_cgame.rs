@@ -96,10 +96,10 @@ CL_GetGameState
 ====================
 */
 pub unsafe fn CL_GetGameState(gs: *mut gameState_t) {
-    get_game_state(CLIENT.get(), gs)
+    get_game_state(CLIENT.get(), &mut *gs)
 }
 
-pub unsafe fn get_game_state(ctx: &mut Client, gs: *mut gameState_t) {
+pub fn get_game_state(ctx: &mut Client, gs: &mut gameState_t) {
     *gs = ctx.cl.gameState;
 }
 
@@ -109,10 +109,10 @@ CL_GetGlconfig
 ====================
 */
 pub unsafe fn CL_GetGlconfig(glconfig: *mut glconfig_t) {
-    get_glconfig(CLIENT.get(), glconfig)
+    get_glconfig(CLIENT.get(), &mut *glconfig)
 }
 
-pub unsafe fn get_glconfig(ctx: &mut Client, glconfig: *mut glconfig_t) {
+pub fn get_glconfig(ctx: &mut Client, glconfig: &mut glconfig_t) {
     *glconfig = ctx.cls.glconfig;
 }
 
@@ -154,10 +154,10 @@ CL_GetCurrentSnapshotNumber
 ====================
 */
 pub unsafe fn CL_GetCurrentSnapshotNumber(snapshotNumber: *mut c_int, serverTime: *mut c_int) {
-    get_current_snapshot_number(CLIENT.get(), snapshotNumber, serverTime)
+    get_current_snapshot_number(CLIENT.get(), &mut *snapshotNumber, &mut *serverTime)
 }
 
-pub unsafe fn get_current_snapshot_number(ctx: &mut Client, snapshotNumber: *mut c_int, serverTime: *mut c_int) {
+pub fn get_current_snapshot_number(ctx: &mut Client, snapshotNumber: &mut c_int, serverTime: &mut c_int) {
     *snapshotNumber = ctx.cl.snap.messageNum;
     *serverTime = ctx.cl.snap.serverTime;
 }
