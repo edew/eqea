@@ -408,7 +408,7 @@ pub unsafe extern "C-unwind" fn SCR_DebugGraph(value: f32, color: c_int) {
     scr_debug_graph(CLIENT.get(), value, color)
 }
 
-pub unsafe fn scr_debug_graph(ctx: &mut Client, value: f32, color: c_int) {
+pub fn scr_debug_graph(ctx: &mut Client, value: f32, color: c_int) {
     ctx.graphValues[(ctx.graphCurrent & 1023) as usize].value = value;
     ctx.graphValues[(ctx.graphCurrent & 1023) as usize].color = color;
     ctx.graphCurrent = ctx.graphCurrent.wrapping_add(1);

@@ -281,7 +281,7 @@ pub unsafe fn IN_CenterView() -> ComResult<()> {
     Ok(())
 }
 
-pub unsafe fn in_center_view(ctx: &mut Client) {
+pub fn in_center_view(ctx: &mut Client) {
     ctx.cl.viewangles[PITCH as usize] =
         -(ctx.cl.snap.ps.delta_angles[PITCH as usize] as f64 * (360.0 / 65536.0)) as f32;
 }
@@ -429,7 +429,7 @@ pub unsafe fn CL_JoystickMove(inp: &mut Input, cmd: &mut usercmd_t) {
     joystick_move(CLIENT.get(), inp, cmd)
 }
 
-pub unsafe fn joystick_move(ctx: &mut Client, inp: &mut Input, cmd: &mut usercmd_t) {
+pub fn joystick_move(ctx: &mut Client, inp: &mut Input, cmd: &mut usercmd_t) {
     let _movespeed: c_int;
     let anglespeed: f32;
 
@@ -560,7 +560,7 @@ pub unsafe fn CL_FinishMove(cmd: &mut usercmd_t) {
     finish_move(CLIENT.get(), cmd)
 }
 
-pub unsafe fn finish_move(ctx: &mut Client, cmd: &mut usercmd_t) {
+pub fn finish_move(ctx: &mut Client, cmd: &mut usercmd_t) {
     // copy the state that the cgame is currently sending
     cmd.weapon = ctx.cl.cgameUserCmdValue as u8;
 

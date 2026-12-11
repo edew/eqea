@@ -3181,7 +3181,7 @@ pub unsafe fn CL_ClearPing(n: c_int) {
     clear_ping(CLIENT.get(), n)
 }
 
-pub unsafe fn clear_ping(ctx: &mut Client, n: c_int) {
+pub fn clear_ping(ctx: &mut Client, n: c_int) {
     if n < 0 || n >= MAX_PINGREQUESTS {
         return;
     }
@@ -3198,7 +3198,7 @@ pub unsafe fn CL_GetPingQueueCount() -> c_int {
     get_ping_queue_count(CLIENT.get())
 }
 
-pub unsafe fn get_ping_queue_count(ctx: &mut Client) -> c_int {
+pub fn get_ping_queue_count(ctx: &mut Client) -> c_int {
     let mut count = 0;
 
     for p in ctx.cl_pinglist.iter() {
@@ -3219,7 +3219,7 @@ pub unsafe fn CL_GetFreePing() -> *mut ping_t {
     get_free_ping(CLIENT.get())
 }
 
-pub unsafe fn get_free_ping(ctx: &mut Client) -> *mut ping_t {
+pub fn get_free_ping(ctx: &mut Client) -> *mut ping_t {
     for i in 0..MAX_PINGREQUESTS as usize {
         let pingptr = &mut ctx.cl_pinglist[i];
         // find free ping slot

@@ -152,7 +152,7 @@ pub static CIN: Global<Cinematics> = Global::new(Cinematics {
 
 /// `s.cinTable[s.currentHandle]`
 #[inline]
-unsafe fn cur(s: &mut Cinematics) -> *mut cin_cache {
+fn cur(s: &mut Cinematics) -> *mut cin_cache {
     addr_of_mut!(s.cinTable[s.currentHandle as usize])
 }
 
@@ -188,7 +188,7 @@ pub unsafe fn CIN_CloseAllVideos() -> ComResult<()> {
     Ok(())
 }
 
-pub unsafe fn CIN_HandleForVideo(s: &mut Cinematics) -> ComResult<c_int> {
+pub fn CIN_HandleForVideo(s: &mut Cinematics) -> ComResult<c_int> {
     for i in 0..MAX_VIDEO_HANDLES {
         if s.cinTable[i as usize].fileName[0] == 0 {
             return Ok(i);

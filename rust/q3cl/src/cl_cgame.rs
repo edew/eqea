@@ -144,7 +144,7 @@ pub unsafe fn CL_GetCurrentCmdNumber() -> c_int {
     get_current_cmd_number(CLIENT.get())
 }
 
-pub unsafe fn get_current_cmd_number(ctx: &mut Client) -> c_int {
+pub fn get_current_cmd_number(ctx: &mut Client) -> c_int {
     ctx.cl.cmdNumber
 }
 
@@ -228,7 +228,7 @@ pub unsafe fn CL_SetUserCmdValue(userCmdValue: c_int, sensitivityScale: f32) {
     set_user_cmd_value(CLIENT.get(), userCmdValue, sensitivityScale)
 }
 
-pub unsafe fn set_user_cmd_value(ctx: &mut Client, userCmdValue: c_int, sensitivityScale: f32) {
+pub fn set_user_cmd_value(ctx: &mut Client, userCmdValue: c_int, sensitivityScale: f32) {
     ctx.cl.cgameUserCmdValue = userCmdValue;
     ctx.cl.cgameSensitivity = sensitivityScale;
 }

@@ -217,7 +217,7 @@ pub unsafe fn lan_reset_pings(ctx: &mut Client, source: c_int) {
 
 /// The server list and its count for a source (the C's switch of
 /// LAN_AddServer and LAN_RemoveServer); NULLs for an unknown source.
-unsafe fn lan_list(ctx: &mut Client, source: c_int) -> (*mut c_int, *mut serverInfo_t) {
+fn lan_list(ctx: &mut Client, source: c_int) -> (*mut c_int, *mut serverInfo_t) {
     match source {
         AS_LOCAL => (addr_of_mut!(ctx.cls.numlocalservers), addr_of_mut!(ctx.cls.localServers) as *mut serverInfo_t),
         AS_MPLAYER => {
@@ -312,7 +312,7 @@ pub unsafe fn LAN_GetServerCount(source: c_int) -> c_int {
     lan_get_server_count(CLIENT.get(), source)
 }
 
-pub unsafe fn lan_get_server_count(ctx: &mut Client, source: c_int) -> c_int {
+pub fn lan_get_server_count(ctx: &mut Client, source: c_int) -> c_int {
     match source {
         AS_LOCAL => ctx.cls.numlocalservers,
         AS_MPLAYER => ctx.cls.nummplayerservers,
@@ -324,7 +324,7 @@ pub unsafe fn lan_get_server_count(ctx: &mut Client, source: c_int) -> c_int {
 
 /// The server `n` of a source when n is inside its array (the C's
 /// repeated `if (n >= 0 && n < MAX_..._SERVERS)` switch), else NULL.
-unsafe fn lan_server(ctx: &mut Client, source: c_int, n: c_int) -> *mut serverInfo_t {
+fn lan_server(ctx: &mut Client, source: c_int, n: c_int) -> *mut serverInfo_t {
     match source {
         AS_LOCAL => {
             if (0..MAX_OTHER_SERVERS).contains(&n) {
@@ -432,7 +432,7 @@ pub unsafe fn lan_get_server_ping(ctx: &mut Client, source: c_int, n: c_int) -> 
 LAN_GetServerPtr
 ====================
 */
-pub unsafe fn LAN_GetServerPtr(ctx: &mut Client, source: c_int, n: c_int) -> *mut serverInfo_t {
+pub fn LAN_GetServerPtr(ctx: &mut Client, source: c_int, n: c_int) -> *mut serverInfo_t {
     lan_server(ctx, source, n)
 }
 
@@ -516,7 +516,7 @@ pub unsafe fn LAN_GetPingQueueCount() -> c_int {
     lan_get_ping_queue_count(CLIENT.get())
 }
 
-pub unsafe fn lan_get_ping_queue_count(ctx: &mut Client) -> c_int {
+pub fn lan_get_ping_queue_count(ctx: &mut Client) -> c_int {
     get_ping_queue_count(ctx) as c_int
 }
 
@@ -529,7 +529,7 @@ pub unsafe fn LAN_ClearPing(n: c_int) {
     lan_clear_ping(CLIENT.get(), n)
 }
 
-pub unsafe fn lan_clear_ping(ctx: &mut Client, n: c_int) {
+pub fn lan_clear_ping(ctx: &mut Client, n: c_int) {
     clear_ping(ctx, n as _);
 }
 
@@ -699,7 +699,7 @@ pub unsafe fn Key_GetCatcher() -> c_int {
     key_get_catcher(CLIENT.get())
 }
 
-pub unsafe fn key_get_catcher(ctx: &mut Client) -> c_int {
+pub fn key_get_catcher(ctx: &mut Client) -> c_int {
     ctx.cls.keyCatchers
 }
 
@@ -712,7 +712,7 @@ pub unsafe fn Key_SetCatcher(catcher: c_int) {
     key_set_catcher(CLIENT.get(), catcher)
 }
 
-pub unsafe fn key_set_catcher(ctx: &mut Client, catcher: c_int) {
+pub fn key_set_catcher(ctx: &mut Client, catcher: c_int) {
     ctx.cls.keyCatchers = catcher;
 }
 

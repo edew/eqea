@@ -861,7 +861,7 @@ pub unsafe extern "C-unwind" fn Key_KeynumToString(keynum: c_int) -> *mut c_char
 }
 
 /// Key_KeynumToString into the given tinystr
-unsafe fn keynum_to_string(tinystr: &mut [c_char; 5], keynum: c_int) -> *mut c_char {
+fn keynum_to_string(tinystr: &mut [c_char; 5], keynum: c_int) -> *mut c_char {
     let i: c_int;
     let j: c_int;
 
