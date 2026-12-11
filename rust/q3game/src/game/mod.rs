@@ -60,19 +60,19 @@ pub use q3shared::{c, c_ftoi, Fmt};
 // call them), and shadow q3shared's (the engine's) in this crate.
 macro_rules! g_printf {
     ($($t:tt)*) => {
-        $crate::game::g_main::G_Printf_fmt(q3shared::cfmt!($($t)*))
+        $crate::game::g_main::G_Printf_fmt(q3shared::qvm_cfmt!($($t)*))
     };
 }
 macro_rules! g_error {
     ($($t:tt)*) => {
-        $crate::game::g_main::G_Error_fmt(q3shared::cfmt!($($t)*))
+        $crate::game::g_main::G_Error_fmt(q3shared::qvm_cfmt!($($t)*))
     };
 }
 macro_rules! g_logprintf {
     ($g:expr, $($t:tt)*) => {{
         // G_LogPrintf's vsnprintf into string + 7, sizeof(string) - 7
         let mut __text = [0 as ::std::ffi::c_char; 1024 - 7];
-        (q3shared::cfmt!($($t)*))(__text.as_mut_ptr(), __text.len());
+        (q3shared::qvm_cfmt!($($t)*))(__text.as_mut_ptr(), __text.len());
         $crate::game::g_main::G_LogPrintf_fmt(
             &mut |b: *mut ::std::ffi::c_char, n: usize| {
                 ::std::ptr::copy_nonoverlapping(__text.as_ptr(), b, n.min(__text.len()));
@@ -84,31 +84,38 @@ macro_rules! g_logprintf {
 }
 macro_rules! com_printf {
     ($($t:tt)*) => {
-        $crate::game::g_main::Com_Printf_fmt(q3shared::cfmt!($($t)*))
+        $crate::game::g_main::Com_Printf_fmt(q3shared::qvm_cfmt!($($t)*))
     };
 }
 macro_rules! com_error {
     ($level:expr, $($t:tt)*) => {
-        $crate::game::g_main::Com_Error_fmt($level, q3shared::cfmt!($($t)*))
+        $crate::game::g_main::Com_Error_fmt($level, q3shared::qvm_cfmt!($($t)*))
     };
 }
 // q_shared.c's statics (com_token, va's and Info_ValueForKey's buffers),
 // the module's own as in id's .so: COM_Parse, Info_ValueForKey, va_fmt ...
 // on them shadow q3shared's (the engine's), and so does this va!.
+// q_shared.c's Com_sprintf, formatting as the QVM's bg_lib.c does
+// (q3shared's qvm_cfmt!): shadows q3shared's com_sprintf! in this crate
+macro_rules! com_sprintf {
+    ($dest:expr, $size:expr, $($t:tt)*) => {
+        q3shared::q_shared::com_sprintf_fmt($dest, $size, q3shared::qvm_cfmt!($($t)*))
+    };
+}
 q3shared::module_statics!();
 macro_rules! va {
     ($($t:tt)*) => {
-        $crate::game::va_fmt(q3shared::cfmt!($($t)*))
+        $crate::game::va_fmt(q3shared::qvm_cfmt!($($t)*))
     };
 }
 macro_rules! print_msg {
     ($ent:expr, $($t:tt)*) => {
-        $crate::game::g_team::PrintMsg_fmt($ent, q3shared::cfmt!($($t)*))
+        $crate::game::g_team::PrintMsg_fmt($ent, q3shared::qvm_cfmt!($($t)*))
     };
 }
 macro_rules! botai_print {
     ($type:expr, $($t:tt)*) => {
-        $crate::game::ai_main::BotAI_Print_fmt($type, q3shared::cfmt!($($t)*))
+        $crate::game::ai_main::BotAI_Print_fmt($type, q3shared::qvm_cfmt!($($t)*))
     };
 }
 /// `BotAI_BotInitialChat(bs, type, var0, ..., NULL)`: the variables as a

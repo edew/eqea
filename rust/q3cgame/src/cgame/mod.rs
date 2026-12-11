@@ -58,31 +58,38 @@ pub use q3shared::{c, c_dtoi, c_ftoi, Fmt};
 // call them), and shadow q3shared's (the engine's) in this crate.
 macro_rules! cg_printf {
     ($($t:tt)*) => {
-        $crate::cgame::cg_main::CG_Printf_fmt(q3shared::cfmt!($($t)*))
+        $crate::cgame::cg_main::CG_Printf_fmt(q3shared::qvm_cfmt!($($t)*))
     };
 }
 macro_rules! cg_error {
     ($($t:tt)*) => {
-        $crate::cgame::cg_main::CG_Error_fmt(q3shared::cfmt!($($t)*))
+        $crate::cgame::cg_main::CG_Error_fmt(q3shared::qvm_cfmt!($($t)*))
     };
 }
 macro_rules! com_printf {
     ($($t:tt)*) => {
-        $crate::cgame::cg_main::Com_Printf_fmt(q3shared::cfmt!($($t)*))
+        $crate::cgame::cg_main::Com_Printf_fmt(q3shared::qvm_cfmt!($($t)*))
     };
 }
 macro_rules! com_error {
     ($level:expr, $($t:tt)*) => {
-        $crate::cgame::cg_main::Com_Error_fmt($level, q3shared::cfmt!($($t)*))
+        $crate::cgame::cg_main::Com_Error_fmt($level, q3shared::qvm_cfmt!($($t)*))
     };
 }
 // q_shared.c's statics (com_token, va's and Info_ValueForKey's buffers),
 // the module's own as in id's .so: COM_Parse, Info_ValueForKey, va_fmt ...
 // on them shadow q3shared's (the engine's), and so does this va!.
+// q_shared.c's Com_sprintf, formatting as the QVM's bg_lib.c does
+// (q3shared's qvm_cfmt!): shadows q3shared's com_sprintf! in this crate
+macro_rules! com_sprintf {
+    ($dest:expr, $size:expr, $($t:tt)*) => {
+        q3shared::q_shared::com_sprintf_fmt($dest, $size, q3shared::qvm_cfmt!($($t)*))
+    };
+}
 q3shared::module_statics!();
 macro_rules! va {
     ($($t:tt)*) => {
-        $crate::cgame::va_fmt(q3shared::cfmt!($($t)*))
+        $crate::cgame::va_fmt(q3shared::qvm_cfmt!($($t)*))
     };
 }
 

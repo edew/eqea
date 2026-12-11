@@ -36,7 +36,7 @@ use std::ffi::CStr;
 /// site into the C's buffer by PC_SourceError_fmt
 macro_rules! pc_source_error {
     ($handle:expr, $($t:tt)*) => {
-        PC_SourceError_fmt($handle, q3shared::cfmt!($($t)*))
+        PC_SourceError_fmt($handle, q3shared::qvm_cfmt!($($t)*))
     };
 }
 

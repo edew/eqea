@@ -37,6 +37,27 @@ macro_rules! cfmt {
     };
 }
 
+/// `qvm_cfmt!(fmt, args...)`: [`cfmt!`] as 1.32's QVMs format, with
+/// bg_lib.c's `%f` (qvm_fmt.rs), for the native modules that emulate them.
+/// Each argument is a [`qvm_fmt::QvmArg`]: the C type it is passed as.
+#[macro_export]
+macro_rules! qvm_cfmt {
+    ($fmt:expr $(, $a:expr)* $(,)?) => {
+        &mut |__cfmt_buf: *mut ::std::ffi::c_char, __cfmt_size: usize| -> ::std::ffi::c_int {
+            #[allow(unused_unsafe)]
+            let n = unsafe {
+                $crate::qvm_fmt::qvm_snprintf(
+                    __cfmt_buf,
+                    __cfmt_size,
+                    $fmt,
+                    &[$(&$a as &dyn $crate::qvm_fmt::QvmArg),*],
+                )
+            };
+            n
+        }
+    };
+}
+
 /// q_shared.c's `va(fmt, ...)`: the formatted string in one of two
 /// rotating 32000-byte buffers (so it can be nested once).
 #[macro_export]
@@ -176,6 +197,7 @@ pub mod index;
 pub mod libc;
 pub mod q_math;
 pub mod q_shared;
+pub mod qvm_fmt;
 
 /// A C string literal.
 #[macro_export]
