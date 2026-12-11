@@ -1129,13 +1129,13 @@ pub(crate) unsafe fn ParseSort(r: &mut Renderer, text: *mut *mut c_char) {
     }
 }
 
-// this table is also present in q3map
+// this table is also present in q3map, whose clearSolid column the
+// renderer never read (#if 0 in ParseSurfaceParm)
 
 macro_rules! ip {
-    ($name:literal, $clear:expr, $surf:expr, $contents:expr) => {
+    ($name:literal, $surf:expr, $contents:expr) => {
         infoParm_t {
             name: concat!($name, "\0").as_ptr() as *mut c_char,
-            clearSolid: $clear,
             surfaceFlags: $surf as c_int,
             contents: $contents as c_int,
         }
@@ -1144,41 +1144,41 @@ macro_rules! ip {
 
 pub(crate) const infoParms: [infoParm_t; 32] = [
     // server relevant contents
-    ip!("water", 1, 0, CONTENTS_WATER),
-    ip!("slime", 1, 0, CONTENTS_SLIME), // mildly damaging
-    ip!("lava", 1, 0, CONTENTS_LAVA),   // very damaging
-    ip!("playerclip", 1, 0, CONTENTS_PLAYERCLIP),
-    ip!("monsterclip", 1, 0, CONTENTS_MONSTERCLIP),
-    ip!("nodrop", 1, 0, CONTENTS_NODROP), // don't drop items or leave bodies (death fog, lava, etc)
-    ip!("nonsolid", 1, SURF_NONSOLID, 0), // clears the solid flag
+    ip!("water", 0, CONTENTS_WATER),
+    ip!("slime", 0, CONTENTS_SLIME), // mildly damaging
+    ip!("lava", 0, CONTENTS_LAVA),   // very damaging
+    ip!("playerclip", 0, CONTENTS_PLAYERCLIP),
+    ip!("monsterclip", 0, CONTENTS_MONSTERCLIP),
+    ip!("nodrop", 0, CONTENTS_NODROP), // don't drop items or leave bodies (death fog, lava, etc)
+    ip!("nonsolid", SURF_NONSOLID, 0), // clears the solid flag
     // utility relevant attributes
-    ip!("origin", 1, 0, CONTENTS_ORIGIN),               // center of rotating brushes
-    ip!("trans", 0, 0, CONTENTS_TRANSLUCENT),           // don't eat contained surfaces
-    ip!("detail", 0, 0, CONTENTS_DETAIL),               // don't include in structural bsp
-    ip!("structural", 0, 0, CONTENTS_STRUCTURAL),       // force into structural bsp even if trnas
-    ip!("areaportal", 1, 0, CONTENTS_AREAPORTAL),       // divides areas
-    ip!("clusterportal", 1, 0, CONTENTS_CLUSTERPORTAL), // for bots
-    ip!("donotenter", 1, 0, CONTENTS_DONOTENTER),       // for bots
-    ip!("fog", 1, 0, CONTENTS_FOG),                     // carves surfaces entering
-    ip!("sky", 0, SURF_SKY, 0),                         // emit light from an environment map
-    ip!("lightfilter", 0, SURF_LIGHTFILTER, 0),         // filter light going through it
-    ip!("alphashadow", 0, SURF_ALPHASHADOW, 0),         // test light on a per-pixel basis
-    ip!("hint", 0, SURF_HINT, 0),                       // use as a primary splitter
+    ip!("origin", 0, CONTENTS_ORIGIN),               // center of rotating brushes
+    ip!("trans", 0, CONTENTS_TRANSLUCENT),           // don't eat contained surfaces
+    ip!("detail", 0, CONTENTS_DETAIL),               // don't include in structural bsp
+    ip!("structural", 0, CONTENTS_STRUCTURAL),       // force into structural bsp even if trnas
+    ip!("areaportal", 0, CONTENTS_AREAPORTAL),       // divides areas
+    ip!("clusterportal", 0, CONTENTS_CLUSTERPORTAL), // for bots
+    ip!("donotenter", 0, CONTENTS_DONOTENTER),       // for bots
+    ip!("fog", 0, CONTENTS_FOG),                     // carves surfaces entering
+    ip!("sky", SURF_SKY, 0),                         // emit light from an environment map
+    ip!("lightfilter", SURF_LIGHTFILTER, 0),         // filter light going through it
+    ip!("alphashadow", SURF_ALPHASHADOW, 0),         // test light on a per-pixel basis
+    ip!("hint", SURF_HINT, 0),                       // use as a primary splitter
     // server attributes
-    ip!("slick", 0, SURF_SLICK, 0),
-    ip!("noimpact", 0, SURF_NOIMPACT, 0), // don't make impact explosions or marks
-    ip!("nomarks", 0, SURF_NOMARKS, 0),   // don't make impact marks, but still explode
-    ip!("ladder", 0, SURF_LADDER, 0),
-    ip!("nodamage", 0, SURF_NODAMAGE, 0),
-    ip!("metalsteps", 0, SURF_METALSTEPS, 0),
-    ip!("flesh", 0, SURF_FLESH, 0),
-    ip!("nosteps", 0, SURF_NOSTEPS, 0),
+    ip!("slick", SURF_SLICK, 0),
+    ip!("noimpact", SURF_NOIMPACT, 0), // don't make impact explosions or marks
+    ip!("nomarks", SURF_NOMARKS, 0),   // don't make impact marks, but still explode
+    ip!("ladder", SURF_LADDER, 0),
+    ip!("nodamage", SURF_NODAMAGE, 0),
+    ip!("metalsteps", SURF_METALSTEPS, 0),
+    ip!("flesh", SURF_FLESH, 0),
+    ip!("nosteps", SURF_NOSTEPS, 0),
     // drawsurf attributes
-    ip!("nodraw", 0, SURF_NODRAW, 0), // don't generate a drawsurface (or a lightmap)
-    ip!("pointlight", 0, SURF_POINTLIGHT, 0), // sample lighting at vertexes
-    ip!("nolightmap", 0, SURF_NOLIGHTMAP, 0), // don't generate a lightmap
-    ip!("nodlight", 0, SURF_NODLIGHT, 0), // don't ever add dynamic lights
-    ip!("dust", 0, SURF_DUST, 0),     // leave a dust trail when walking on this surface
+    ip!("nodraw", SURF_NODRAW, 0),         // don't generate a drawsurface (or a lightmap)
+    ip!("pointlight", SURF_POINTLIGHT, 0), // sample lighting at vertexes
+    ip!("nolightmap", SURF_NOLIGHTMAP, 0), // don't generate a lightmap
+    ip!("nodlight", SURF_NODLIGHT, 0),     // don't ever add dynamic lights
+    ip!("dust", SURF_DUST, 0),             // leave a dust trail when walking on this surface
 ];
 
 /// surfaceparm <name>

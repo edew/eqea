@@ -498,7 +498,6 @@ pub struct shader_s {
     pub optimalStageIteratorFunc: ::std::option::Option<unsafe fn(&mut crate::tr_main::Renderer)>,
     pub clampTime: f32,
     pub timeOffset: f32,
-    pub currentState: ::std::ffi::c_int,
     pub remappedShader: *mut shader_s,
     pub next: *mut shader_s,
 }
@@ -1248,7 +1247,6 @@ pub struct edgeDef_t {
 #[derive(Copy, Clone)]
 pub struct infoParm_t {
     pub name: *mut ::std::ffi::c_char,
-    pub clearSolid: ::std::ffi::c_int,
     pub surfaceFlags: ::std::ffi::c_int,
     pub contents: ::std::ffi::c_int,
 }
