@@ -7,8 +7,6 @@
   `SV_SendServerCommand!` formats through libc's `snprintf` (q3shared). Move
   them to a Rust formatter that matches glibc's output, and drop `snprintf`
   from q3core.
-- **Sound warning text.** snd_dma's "handle out of range" warnings print only
-  `^3`; the message text was lost in the conversion. Restore it.
 - **`rust/q3bg`.** Loose `.rs` files included by `#[path]`, not a crate.
   Make it a crate, or leave it and stop `errs.sh --done` listing it.
 - **Behaviour changes to confirm against 1.32:**

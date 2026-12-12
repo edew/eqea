@@ -582,6 +582,8 @@ fn start_sound(
     }
 
     if sfxHandle < 0 || sfxHandle >= snd.s_numSfx {
+        // id's C has a comma: Com_Printf( S_COLOR_YELLOW, "S_StartSound: handle %i out of range\n", sfxHandle ),
+        // so the format is just the colour code. 1.32 prints only "^3"; so do we.
         com_printf!(c!("^3"));
         return Ok(());
     }
@@ -693,6 +695,8 @@ fn start_local_sound(snd: &mut Sound, sfxHandle: sfxHandle_t, channelNum: c_int)
     }
 
     if sfxHandle < 0 || sfxHandle >= snd.s_numSfx {
+        // id's C has a comma: Com_Printf( S_COLOR_YELLOW, "S_StartLocalSound: handle %i out of range\n", sfxHandle ),
+        // so the format is just the colour code. 1.32 prints only "^3"; so do we.
         com_printf!(c!("^3"));
         return Ok(());
     }
@@ -817,6 +821,8 @@ fn add_looping_sound(
     }
 
     if sfxHandle < 0 || sfxHandle >= snd.s_numSfx {
+        // id's C has a comma: Com_Printf( S_COLOR_YELLOW, "S_AddLoopingSound: handle %i out of range\n", sfxHandle ),
+        // so the format is just the colour code. 1.32 prints only "^3"; so do we.
         com_printf!(c!("^3"));
         return Ok(());
     }
@@ -895,6 +901,8 @@ fn add_real_looping_sound(
     }
 
     if sfxHandle < 0 || sfxHandle >= snd.s_numSfx {
+        // id's C has a comma: Com_Printf( S_COLOR_YELLOW, "S_AddRealLoopingSound: handle %i out of range\n", sfxHandle ),
+        // so the format is just the colour code. 1.32 prints only "^3"; so do we.
         com_printf!(c!("^3"));
         return Ok(());
     }
