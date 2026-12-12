@@ -89,17 +89,21 @@ pub const MAX_FOUND_FILES: c_int = 0x1000;
 /// `S_IFDIR`
 const S_IFDIR: u32 = 0o040000;
 
-/// The entries of `dir` in readdir's order, each with whether stat(2) has
+/// The entries of `dir` sorted by name (readdir's order is the filesystem's,
+/// and differs between machines and runs of a journal's replay), each with whether stat(2) has
 /// `S_IFDIR` in its mode; an entry stat fails on is left out, as are "."
 /// and ".." (which the C listed, and its callers skipped).
 fn dir_entries(dir: &Path) -> Vec<(Vec<u8>, bool)> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
-    rd.filter_map(|e| {
-        let e = e.ok()?;
-        let st = std::fs::metadata(e.path()).ok()?;
-        Some((e.file_name().into_vec(), st.mode() & S_IFDIR != 0))
-    })
-    .collect()
+    let mut v: Vec<_> = rd
+        .filter_map(|e| {
+            let e = e.ok()?;
+            let st = std::fs::metadata(e.path()).ok()?;
+            Some((e.file_name().into_vec(), st.mode() & S_IFDIR != 0))
+        })
+        .collect();
+    v.sort();
+    v
 }
 
 /// bk001129 - new in 1.26
@@ -217,4 +221,22 @@ pub fn Sys_GetCurrentUser() -> &'static CStr {
             .filter(|u| !u.is_empty())
             .unwrap_or_else(|| c"player".into())
     })
+}
+
+/// time(NULL) and the local time (zero if there is none)
+pub fn Sys_RealTime() -> (c_int, q3types::qtime_t) {
+    let t = q3core::libc::c_time();
+    let mut q = q3types::qtime_t::default();
+    if let Some(tm) = q3core::libc::c_localtime(t) {
+        q.tm_sec = tm[0];
+        q.tm_min = tm[1];
+        q.tm_hour = tm[2];
+        q.tm_mday = tm[3];
+        q.tm_mon = tm[4];
+        q.tm_year = tm[5];
+        q.tm_wday = tm[6];
+        q.tm_yday = tm[7];
+        q.tm_isdst = tm[8];
+    }
+    (t as c_int, q)
 }

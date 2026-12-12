@@ -1745,6 +1745,7 @@ impl CgameImports for CgameSyscalls {
     }
 
     fn R_RenderScene(&self, fd: &refdef_t) -> ComResult<()> {
+        crate::statehash::note_refdef(fd);
         re().RenderScene(fd);
         Ok(())
     }

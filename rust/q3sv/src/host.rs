@@ -40,6 +40,9 @@ impl qcommon::host::Server for Sv {
     fn bot_draw_debug_polygons(&self, draw_poly: Option<qcommon::host::DrawPoly<'_>>, value: c_int) -> ComResult<()> {
         sv_bot::BotDrawDebugPolygons(&mut enter(), draw_poly, value)
     }
+    fn state_hash(&self) -> u64 {
+        crate::statehash::state_hash(&enter())
+    }
     fn pc_add_global_define(&self, string: &CStr) -> c_int {
         sv_game::botlib().PC_AddGlobalDefine(string)
     }

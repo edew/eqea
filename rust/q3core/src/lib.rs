@@ -19,6 +19,7 @@ pub mod c_div;
 pub mod cstr_raw;
 pub mod cvar;
 pub mod global;
+pub mod hash;
 pub mod ldouble;
 pub mod libc;
 pub mod libm;

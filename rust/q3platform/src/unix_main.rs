@@ -656,22 +656,11 @@ pub fn Sys_ParseArgs(args: &[std::ffi::OsString]) {
     }
 }
 
-/// main()'s body: the process's own arguments.
-pub fn sys_main() -> ! {
-    // A Com_Error unwinds (q3shared::error) without the panic hook; a panic
-    // is a bug, and aborts where it happened, as with panic = "abort".
-    let report = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        report(info);
-        std::process::abort();
-    }));
-
-    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
-    Sys_ParseArgs(&args); // bk010104 - added this for support
-
-    // merge the command line. An argument with a space in it (a path such
-    // as Steam's ".../Quake 3 Arena") is quoted, so Cmd_TokenizeString
-    // keeps it whole; id's joined them bare and split such paths.
+/// The command line Com_Init takes: the arguments after the program's own,
+/// merged. An argument with a space in it (a path such as Steam's
+/// ".../Quake 3 Arena") is quoted, so Cmd_TokenizeString keeps it whole;
+/// id's joined them bare and split such paths.
+pub fn merge_command_line(args: &[std::ffi::OsString]) -> CString {
     let mut line = Vec::new();
     for (n, a) in args.iter().skip(1).enumerate() {
         let a = a.as_bytes();
@@ -687,7 +676,23 @@ pub fn sys_main() -> ! {
             line.push(b'"');
         }
     }
-    let cmdline = CString::new(line).unwrap_or_default();
+    CString::new(line).unwrap_or_default()
+}
+
+/// main()'s body: the process's own arguments.
+pub fn sys_main() -> ! {
+    // A Com_Error unwinds (q3shared::error) without the panic hook; a panic
+    // is a bug, and aborts where it happened, as with panic = "abort".
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        report(info);
+        std::process::abort();
+    }));
+
+    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    Sys_ParseArgs(&args); // bk010104 - added this for support
+
+    let cmdline = merge_command_line(&args);
 
     // bk000306 - clear queues
     EVENTS.enter().clear();

@@ -37,6 +37,7 @@ pub mod cvar;
 pub mod files;
 pub mod host;
 pub mod huffman;
+pub mod journal;
 pub mod md4;
 pub mod msg;
 pub mod net_chan;

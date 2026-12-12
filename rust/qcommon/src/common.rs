@@ -39,7 +39,7 @@ use std::ffi::{c_char, c_int, CStr, CString};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicBool, AtomicI32};
 
-use q3shared::libc::{c_atof, c_ctime_now, c_localtime, c_raise, c_time};
+use q3shared::libc::{c_atof, c_ctime_now, c_raise};
 use q3shared::q_shared::{
     bytes, cstr, COM_DefaultExtension, Q_stricmp, Q_stricmpn, Q_strcat, Q_strncpyz,
 };
@@ -198,6 +198,9 @@ pub static com_introPlayed: CvarCell = CvarCell::new();
 pub static cl_paused: CvarCell = CvarCell::new();
 pub static sv_paused: CvarCell = CvarCell::new();
 pub static com_cameraMode: CvarCell = CvarCell::new();
+/// `com_statehash 1`: every frame prints "statehash FRAME TIME SERVER CLIENT"
+/// (the hashes of the server's and the client's state, in hex)
+pub static com_statehash: CvarCell = CvarCell::new();
 
 // com_speeds times (atomics for a `static` without `static mut`; the
 // engine's thread alone uses them, as it does the rest here)
@@ -716,22 +719,10 @@ fn at_c(s: &[c_char], i: usize) -> c_char {
     s.get(i).copied().unwrap_or(0)
 }
 
-/// time(NULL), and the local time (zero if there is none)
+/// time(NULL), and the local time (zero if there is none), through the
+/// journal
 pub fn Com_RealTime() -> (c_int, qtime_t) {
-    let t = c_time();
-    let mut q = qtime_t::default();
-    if let Some(tm) = c_localtime(t) {
-        q.tm_sec = tm[0];
-        q.tm_min = tm[1];
-        q.tm_hour = tm[2];
-        q.tm_mday = tm[3];
-        q.tm_mon = tm[4];
-        q.tm_year = tm[5];
-        q.tm_wday = tm[6];
-        q.tm_yday = tm[7];
-        q.tm_isdst = tm[8];
-    }
-    (t as c_int, q)
+    platform().real_time()
 }
 
 /*
@@ -1059,6 +1050,8 @@ fn com_init_body(command_line: &CStr) -> ComResult<()> {
 
     FS_InitFilesystem()?;
 
+    crate::journal::Com_InitJournaling()?;
+
     Cbuf_AddText(c"exec default.cfg\n");
 
     // skip the q3config.cfg if "safe" is on the command line
@@ -1100,6 +1093,7 @@ fn com_init_body(command_line: &CStr) -> ComResult<()> {
     com_speeds.set(Some(Cvar_Get(c"com_speeds", c"0", 0)?));
     com_timedemo.set(Some(Cvar_Get(c"timedemo", c"0", CVAR_CHEAT)?));
     com_cameraMode.set(Some(Cvar_Get(c"com_cameraMode", c"0", CVAR_CHEAT)?));
+    com_statehash.set(Some(Cvar_Get(c"com_statehash", c"0", 0)?));
 
     cl_paused.set(Some(Cvar_Get(c"cl_paused", c"0", CVAR_ROM)?));
     sv_paused.set(Some(Cvar_Get(c"sv_paused", c"0", CVAR_ROM)?));
@@ -1256,6 +1250,26 @@ pub fn Com_ModifyMsec(mut msec: c_int) -> c_int {
     msec
 }
 
+/// What a frame produced that a test can compare: the state hashes of
+/// server and client (0 when there is none), set each frame while
+/// `com_statehash` is on
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Outputs {
+    pub frame: c_int,
+    pub time: c_int,
+    pub server_hash: u64,
+    pub client_hash: u64,
+}
+
+thread_local! {
+    static OUTPUTS: std::cell::Cell<Outputs> = const { std::cell::Cell::new(Outputs { frame: 0, time: 0, server_hash: 0, client_hash: 0 }) };
+}
+
+/// The last frame's [`Outputs`] (the engine runs on one thread)
+pub fn Com_Outputs() -> Outputs {
+    OUTPUTS.with(|o| o.get())
+}
+
 pub fn Com_Frame() {
     // true when an ERR_DROP was thrown
     com_run_frame(com_frame_body);
@@ -1396,11 +1410,29 @@ fn com_frame_body() -> ComResult<()> {
         c.c_pointcontents = 0;
     }
 
+    if com_statehash.get().integer() != 0 {
+        let out = Outputs {
+            frame: st().frame_number,
+            time: com_frameTime.load(Relaxed),
+            server_hash: server().state_hash(),
+            client_hash: client().state_hash(),
+        };
+        OUTPUTS.with(|o| o.set(out));
+        let line = CString::new(format!(
+            "statehash {} {} {:016x} {:016x}\n",
+            out.frame, out.time, out.server_hash, out.client_hash
+        ))
+        .unwrap_or_default();
+        // straight to the tty: the console would draw it on every frame
+        platform().print(&line);
+    }
+
     st().frame_number += 1;
     Ok(())
 }
 
 pub fn Com_Shutdown() -> ComResult<()> {
+    crate::journal::Com_ShutdownJournaling();
     let logfile = st().logfile;
     if logfile != 0 {
         FS_FCloseFile(logfile)?;

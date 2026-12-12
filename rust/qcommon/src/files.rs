@@ -979,6 +979,30 @@ fn empty_name_check(qpath: &CStr) -> ComResult<()> {
 pub fn FS_ReadFile(qpath: &CStr) -> ComResult<Option<Vec<u8>>> {
     check_init()?;
     empty_name_check(qpath)?;
+    // a .cfg file is journaled: a replay reads it from the journal, not the
+    // disk, which the recorded run may have changed since (q3config.cfg)
+    if memfind(qpath.to_bytes(), b".cfg") {
+        let mut err = None;
+        let r = q3host::journal::config_file(qpath.to_bytes(), || match read_file_uncached(qpath) {
+            Ok(r) => r,
+            Err(e) => {
+                err = Some(e);
+                None
+            }
+        });
+        return match err {
+            Some(e) => Err(e),
+            None => Ok(r),
+        };
+    }
+    read_file_uncached(qpath)
+}
+
+fn memfind(h: &[u8], n: &[u8]) -> bool {
+    h.windows(n.len()).any(|w| w == n)
+}
+
+fn read_file_uncached(qpath: &CStr) -> ComResult<Option<Vec<u8>>> {
     let (len, h) = FS_FOpenFileRead(qpath, 0)?;
     if h == 0 {
         return Ok(None);

@@ -66,6 +66,7 @@ pub(crate) mod shared;
 pub(crate) mod types;
 
 pub mod host;
+pub mod statehash;
 
 pub(crate) mod cl_cgame;
 pub(crate) mod cl_cin;

@@ -27,6 +27,9 @@ impl q3host::Platform for Unix {
     fn milliseconds(&self) -> c_int {
         unix_shared::Sys_Milliseconds()
     }
+    fn real_time(&self) -> (c_int, q3types::qtime_t) {
+        unix_shared::Sys_RealTime()
+    }
     fn get_event(&self) -> sysEvent_t {
         unix_main::Sys_GetEvent()
     }

@@ -56,6 +56,31 @@ For game, bot or memory changes, also:
 For changes that must not move a pixel: `harness/golden.sh x64-vk` (every
 frame of 14 scenes must match `harness/golden/*.sha256`).
 
+For changes that touch time, randomness, file listing or anything else the
+simulation could read from the machine: `harness/replay.sh x64-vk` (about 3
+minutes). Id's `com_journal` is back, at the `Platform` seam:
+
+    quake3 ... +set journal 1 +set com_statehash 1   # record
+    quake3 ... +set journal 2 +set com_statehash 1   # replay, same arguments
+
+`journal 1` writes `journal.dat` (every event with its time) and
+`journaldata.dat` (every other read: `Sys_Milliseconds` outside the event
+loop, `time()` and the local time, host name lookups, `.cfg` files) into
+fs_homepath's game directory. `journal 2` reads them back instead of asking
+the machine: no clock, no input, no packets sent, no sleeping, so it runs as
+fast as the CPU allows, and quits when the recording ends. Copy the home
+directory first to replay it more than once. `com_statehash 1` prints
+`statehash FRAME TIME SERVER CLIENT` per frame (FNV-1a over the server's
+entities, player states and clients; the client's snapshot, usercmds and
+the refdefs the cgame drew), also as `qcommon::common::Com_Outputs()`; two
+runs agree when their `statehash` lines do. `q3sim` is q3ded on
+`q3sim::SimPlatform` (virtual clock, scripted console, in-memory network):
+`q3sim -script FILE ARGS...` with lines `MS command` runs a match at CPU
+speed, and its output is a function of its script. replay.sh records and
+replays a q3sim bot match, a q3ded one and the golden demo and mirror
+scenes, and checks the hash streams, the frames and the golden sha256s.
+`cargo test` runs the same on an empty game directory (q3sim/tests).
+
 For window and input changes: `harness/input.sh x64-vk` (about 80 s).
 It drives the client on Xvfb with fake X input (xdotool, unpacked without
 root into `build/xdo`: `apt-get download xdotool libxdo3`, `dpkg-deb -x`) and
@@ -73,13 +98,17 @@ checks the log: binds, typed console text, mouse buttons, wheel and motion,
     (ui_shared.c).
   - `q3botlib`: bots.
   - `q3jpeg`: the JPEG decoder and encoder (id's jpeg-6).
+  - `q3sim`: `SimPlatform` (virtual clock, scripted events, in-memory
+    network) and `q3sim`, the dedicated server on it.
   - `q3platform`, `q3sdl`: the platform layer (winit, gilrs, cpal; the name
     is historical). `q3host`: the traits qcommon calls upward through.
   - `q3client`, `q3server`: the `quake3` and `q3ded` executables.
   - `q3types`, `q3shared`: the C headers' types and q_shared.c.
   - `q3core`: safe primitives the others share (`Global`, libc's
     `rand`/`atof`/`localtime`, a software x87 `long double`, C-string
-    copies). `q3zero`: all-zero values (`T::ZERO`) and byte packing
+    copies, `libm`: musl's sin, cos, tan, atan2, acos, pow and hypot, the
+    only ones the engine calls, so results do not depend on the system
+    libm, and `hash`: the fixed hasher of the state hashes). `q3zero`: all-zero values (`T::ZERO`) and byte packing
     (`Pack`) of plain-data structs.
   - `xtask`: `cargo xtask dist`, the builds the harness runs.
 - The `-mp` crates (`q3bg-mp` too) are Team Arena: the same source built with
@@ -248,7 +277,7 @@ the definition of correct.
   the compiler finds once `allow(dead_code)` is dropped. One set of vector
   helpers and string macros. botlib's five handle tables as one `Slots<T>`.
   Cvar tables from one macro.
-- **M1. The journal and the virtual platform.** Restore id's `com_journal`
+- **M1. The journal and the virtual platform. Done.** Restore id's `com_journal`
   at the `Platform` seam: every `sysEvent_t` with its time and every other
   nondeterministic read (real time, `time()`, seeds, file-listing order).
   `SimPlatform`: a virtual clock, events from a journal or a script, an

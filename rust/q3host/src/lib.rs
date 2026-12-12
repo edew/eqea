@@ -28,7 +28,9 @@ use std::ffi::{c_int, c_uint, CStr, CString};
 use std::sync::RwLock;
 
 use q3shared::cvar::{CvarCell, CvarRef};
-use q3types::{dma_t, field_t, fileHandle_t, msg_t, netadr_t, pc_token_t, sysEvent_t, vec3_t, RefExport, };
+use q3types::{qtime_t, dma_t, field_t, fileHandle_t, msg_t, netadr_t, pc_token_t, sysEvent_t, vec3_t, RefExport, };
+
+pub mod journal;
 
 pub use q3shared::modules::{RefImport, ModuleEntry, ModuleImports, MAX_VMSYSCALL_ARGS};
 
@@ -85,6 +87,8 @@ pub trait Platform: Sync {
     fn quit(&self) -> !;
     /// Sys_Milliseconds
     fn milliseconds(&self) -> c_int;
+    /// time(NULL) and the local time (zero if there is none)
+    fn real_time(&self) -> (c_int, qtime_t);
     /// Sys_GetEvent: the next queued event, or an SE_NONE one with the time
     fn get_event(&self) -> sysEvent_t;
     /// Sys_Init: the platform's commands and cvars, input
@@ -179,6 +183,12 @@ pub trait Client: Sync {
     fn shownet(&self) -> c_int;
     /// cls.keyCatchers, which the platform layer's IN_Frame reads
     fn key_catchers(&self) -> c_int;
+    /// A fixed-hasher hash of the client's state: the last snapshot, the
+    /// usercmds, the connection, and the refdefs the cgame drew this frame
+    /// (which carry its prediction). `com_statehash` prints it per frame.
+    fn state_hash(&self) -> u64 {
+        0
+    }
 }
 
 /// The server (sv_*.c): q3sv, in both executables.
@@ -191,6 +201,12 @@ pub trait Server: Sync {
     fn frame(&self, msec: c_int) -> ComResult<()>;
     /// SV_PacketEvent
     fn packet_event(&self, from: netadr_t, msg: &mut msg_t) -> ComResult<()>;
+    /// A fixed-hasher hash of the server's state: time, entities, player
+    /// states and clients (0 when no server runs). `com_statehash` prints
+    /// it per frame.
+    fn state_hash(&self) -> u64 {
+        0
+    }
     /// SV_ShutdownGameProgs
     fn shutdown_game_progs(&self) -> ComResult<()>;
     /// SV_GameCommand
@@ -313,8 +329,9 @@ pub fn engine() -> &'static dyn Engine {
     host().engine
 }
 
+/// The platform, through the journal ([`journal`]): what every caller uses
 pub fn platform() -> &'static dyn Platform {
-    host().platform
+    &journal::JOURNALED
 }
 
 pub fn client() -> &'static dyn Client {

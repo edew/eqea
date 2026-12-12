@@ -8,6 +8,7 @@
 //! ```text
 //! build/DIR/quake3                       the client       (q3client's bin)
 //! build/DIR/q3ded                        the dedicated server (q3server's bin)
+//! build/DIR/q3sim                        the same on a virtual clock (q3sim's bin)
 //! ```
 //!
 //! The game modules (q3game, q3cgame, q3ui and their missionpack crates)
@@ -40,7 +41,7 @@ use std::process::{exit, Command};
 const ASAN_TRIPLE: &str = "x86_64-unknown-linux-gnu";
 
 /// (package, file cargo builds, where it goes under build/DIR)
-const OUTPUTS: &[(&str, &str, &str)] = &[("q3client", "quake3", "quake3"), ("q3server", "q3ded", "q3ded")];
+const OUTPUTS: &[(&str, &str, &str)] = &[("q3client", "quake3", "quake3"), ("q3server", "q3ded", "q3ded"), ("q3sim", "q3sim", "q3sim")];
 
 /// The game modules older dists had as .so files, under build/DIR
 const OLD_MODULES: &[&str] = &[
@@ -56,7 +57,7 @@ fn usage() -> ! {
     eprintln!(
         "usage: cargo xtask dist DIR [--debug] [--asan] [-- CARGO_BUILD_ARGS]\n\
          \n\
-         Builds quake3, q3ded and the six game modules and copies them to build/DIR\n\
+         Builds quake3, q3ded, q3sim and the six game modules and copies them to build/DIR\n\
          (DIR with a '/' is a path) in the layout harness/ expects."
     );
     exit(2)

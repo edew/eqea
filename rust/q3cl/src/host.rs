@@ -26,6 +26,7 @@ impl qcommon::host::Client for Cl {
         cl_main::CL_Shutdown()
     }
     fn frame(&self, msec: c_int) -> ComResult<()> {
+        crate::statehash::begin_frame();
         cl_main::CL_Frame(msec)
     }
     fn console_print(&self, text: &CStr) {
@@ -99,5 +100,8 @@ impl qcommon::host::Client for Cl {
     }
     fn key_catchers(&self) -> c_int {
         mirror_key_catchers()
+    }
+    fn state_hash(&self) -> u64 {
+        crate::statehash::state_hash(&enter())
     }
 }
