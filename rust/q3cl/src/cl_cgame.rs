@@ -89,115 +89,17 @@ use qcommon::cmd::Cmd_AddCommandCompletionOnly;
 use q3shared::error::ComResult;
 use q3shared::modules::{CgameExports, CgameImports};
 use q3shared::q_shared::{bytes, with_bytes_mut};
-use q3zero::{Pack, PackExt};
 use qcommon::host::ModuleImports;
 use qcommon::vm::{cgame_exports, vm_call, vm_call_native, vm_create, vm_free, SyscallArgs, Vm};
 use std::ffi::{c_char, c_int, c_long, CStr};
 use std::mem::size_of;
+use qcommon::vm_marshal::{check_block, len, opt_string, rd3, rds, vmf, wrs, wr_vecs, rd_vecs};
 
 /// What the memory accounting of the C's hunk answered CG_MEMORY_REMAINING
 /// with: the hunk is gone, so a fixed amount (64 MB) that never runs out.
 const MEMORY_REMAINING: c_int = 64 * 1024 * 1024;
 
 const ZERO3: vec3_t = [0.0; 3];
-
-/// The struct at argument `i` of the syscall (bounds-checked: past the end
-/// of the data segment is ERR_DROP)
-pub(crate) fn rd_struct<T: Default + Pack>(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<T>
-{
-    vm.with_arg_bytes(args, i, size_of::<T>(), |b| words_of::<T>(b))
-}
-
-/// The struct made of the little-endian words in `rec`
-fn words_of<T: Default + Pack>(rec: &[u8]) -> T
-{
-    let mut t = T::default();
-    t.load(rec);
-    t
-}
-
-/// `n` structs at argument `i`
-pub(crate) fn rd_structs<T: Default + Pack>(vm: &Vm, args: &SyscallArgs, i: usize, n: usize) -> ComResult<Vec<T>>
-{
-    vm.with_arg_bytes(args, i, n.saturating_mul(size_of::<T>()), |b| {
-        b.chunks_exact(size_of::<T>()).map(words_of::<T>).collect()
-    })
-}
-
-/// Writes the structs at argument `i`
-pub(crate) fn wr_structs<T: Pack>(vm: &Vm, args: &SyscallArgs, i: usize, v: &[T]) -> ComResult<()>
-{
-    vm.with_arg_bytes_mut(args, i, v.len() * size_of::<T>(), |b| {
-        for (rec, t) in b.chunks_exact_mut(size_of::<T>()).zip(v) {
-            t.store(rec);
-        }
-    })
-}
-
-/// Writes a struct at argument `i`
-pub(crate) fn wr_struct<T: Pack>(vm: &Vm, args: &SyscallArgs, i: usize, v: &T) -> ComResult<()>
-{
-    wr_structs(vm, args, i, std::slice::from_ref(v))
-}
-
-/// The vectors at argument `i`
-fn rd_vecs(vm: &Vm, args: &SyscallArgs, i: usize, n: usize) -> ComResult<Vec<vec3_t>> {
-    let f = vm.arg_floats(args, i, n.saturating_mul(3))?;
-    Ok(f.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect())
-}
-
-fn wr_vecs(vm: &Vm, args: &SyscallArgs, i: usize, v: &[vec3_t]) -> ComResult<()> {
-    let f: Vec<f32> = v.iter().flatten().copied().collect();
-    vm.arg_write_floats(args, i, &f)
-}
-
-fn rd_vec3(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<vec3_t> {
-    Ok(rd_vecs(vm, args, i, 1)?.pop().unwrap_or_default())
-}
-
-/// A vector that may be NULL
-fn rd_opt_vec3(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<Option<vec3_t>> {
-    if vm.arg_is_null(args, i) {
-        return Ok(None);
-    }
-    rd_vec3(vm, args, i).map(Some)
-}
-
-/// `n` bytes at argument `i` as a `c_char` buffer the engine fills: read, handed to `f`, written
-/// back (what `f` leaves alone stays as it was)
-pub(crate) fn char_io<R>(
-    vm: &Vm,
-    args: &SyscallArgs,
-    i: usize,
-    n: usize,
-    f: impl FnOnce(&mut [c_char]) -> R,
-) -> ComResult<R> {
-    let mut buf: Vec<c_char> = vm.arg_read(args, i, n)?.iter().map(|&b| b as c_char).collect();
-    let r = f(&mut buf);
-    let out: Vec<u8> = buf.iter().map(|&c| c as u8).collect();
-    vm.arg_write(args, i, &out)?;
-    Ok(r)
-}
-
-/// [`char_io`] of an output buffer whose element count is argument `k`, cut to what fits
-pub(crate) fn counted_io<R>(
-    vm: &Vm,
-    args: &SyscallArgs,
-    i: usize,
-    k: usize,
-    f: impl FnOnce(&mut [c_char]) -> R,
-) -> ComResult<R> {
-    let n = vm.arg_count(args, i, args[k] as c_int, 1).max(0) as usize;
-    char_io(vm, args, i, n, f)
-}
-
-/// ERR_DROP unless `n` bytes lie inside the module's memory at argument `i`
-fn check_block(vm: &Vm, args: &SyscallArgs, i: usize, n: usize) -> ComResult<()> {
-    if n != 0 && vm.arg_room(args, i).is_none_or(|r| n > r) {
-        vm.arg_read(args, i, n)?;
-    }
-    Ok(())
-}
 
 /// The renderer's entry points (a `Copy` of the reference, so no borrow of
 /// the client's state is live while the renderer runs)
@@ -579,7 +481,7 @@ pub fn ceil_as_gcc(x: f32) -> f32 {
 /// PC_SourceFileAndLine for CG_/UI_PC_SOURCE_FILE_AND_LINE: the name is
 /// written at argument 2 (up to and including its NUL) and the line at 3,
 /// only when the source is found.
-pub(crate) fn pc_source_file_and_line(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
+pub(crate) fn pc_source_file_and_line<T: ?Sized>(_imp: &T, vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
     let Some((name, line)) = qcommon::host::server().pc_source_file_and_line(args[1] as c_int) else {
         return Ok(0);
     };
@@ -588,381 +490,70 @@ pub(crate) fn pc_source_file_and_line(vm: &Vm, args: &SyscallArgs) -> ComResult<
     Ok(1)
 }
 
-/*
-====================
-CL_CgameSystemCalls
+/// CG_FS_FOPENFILE: the module's handle may be NULL (it only wants the
+/// file's length)
+fn fopen_file(im: &dyn CgameImports, vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
+    let path = vm.arg_string(args, 1, usize::MAX)?;
+    let null = vm.arg_is_null(args, 2);
+    if !null {
+        vm.arg_ints(args, 2, 1)?; // the handle's room, before the file is opened
+    }
+    let mut h: fileHandle_t = 0;
+    let r = im.trap_FS_FOpenFile(&path, if null { None } else { Some(&mut h) }, args[3] as fsMode_t)?;
+    if !null {
+        vm.arg_write_ints(args, 2, &[h])?;
+    }
+    Ok(r as isize)
+}
 
-The cgame module (a QVM) is making a system call. Each case marshals the
-module's memory and calls what the native module's import (the
-CgameImports impl below) does; the state is entered inside those.
-====================
-*/
-pub fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
-    // args[x]; VMF(x) = the float in args[x]'s low 32 bits
+/// CG_CM_MARKFRAGMENTS: the point and fragment buffers are cut to what fits
+fn mark_fragments(im: &dyn CgameImports, vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
+    let points = rd_vecs(vm, args, 2, len(args, 1))?;
+    let projection = rd3(vm, args, 3)?;
+    let np = vm.arg_count(args, 5, args[4] as c_int, size_of::<vec3_t>()).max(0) as usize;
+    let nf = vm.arg_count(args, 7, args[6] as c_int, size_of::<markFragment_t>()).max(0) as usize;
+    let mut pbuf = rd_vecs(vm, args, 5, np)?;
+    let mut fbuf = rds::<markFragment_t>(vm, args, 7, nf)?;
+    let r = im.trap_CM_MarkFragments(&points, &projection, &mut pbuf, &mut fbuf)?;
+    wr_vecs(vm, args, 5, &pbuf)?;
+    wrs(vm, args, 7, &fbuf)?;
+    Ok(r as isize)
+}
+
+/// CG_R_REMAP_SHADER: the time offset may be NULL
+fn remap_shader(_im: &dyn CgameImports, vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
+    let (old, new) = (vm.arg_string(args, 1, usize::MAX)?, vm.arg_string(args, 2, usize::MAX)?);
+    let offset = opt_string(vm, args, 3)?;
+    re().RemapShader(&old, &new, offset.as_deref());
+    Ok(0)
+}
+
+/// The cgame calls of a bytecode module that the table has no method for:
+/// the renderer's own, and the C library and math the QVM has no code for;
+/// the rest is an error.
+fn cgame_other_calls(vm: &Vm, args: &SyscallArgs, n: cgameImport_t) -> ComResult<isize> {
     let a = |x: usize| args[x];
-    // a C string, cut where the call needs it (see the module doc)
-    let vms = |x: usize| vm.arg_string(args, x, usize::MAX);
-    // a length argument, as a count (none if negative)
-    let len = |k: usize| (args[k] as c_int).max(0) as usize;
-    let vmf = |x: usize| f32::from_bits(args[x] as i32 as u32);
-    let v3 = |x: usize| rd_vec3(vm, args, x);
-    let im: &dyn CgameImports = &CgameSyscalls;
-
-    // switch on the whole intptr_t: anything outside the enum is the default
-    let num = args[0];
-    let n: cgameImport_t = if (0..=c_int::MAX as isize).contains(&num) { num as cgameImport_t } else { u32::MAX };
-
+    let len = |k: usize| len(args, k);
+    let vmf = |x: usize| vmf(args[x]);
+    let v3 = |x: usize| rd3(vm, args, x);
+    let rd_structs = |x: usize, n: usize| rds::<polyVert_t>(vm, args, x, n);
     Ok(match n {
-        CG_PRINT => {
-            im.Print(&vms(1)?)?;
-            0
-        }
-        CG_ERROR => {
-            im.Error(&vms(1)?)?;
-            0
-        }
-        CG_MILLISECONDS => im.Milliseconds()? as isize,
-        CG_CVAR_REGISTER => {
-            let mut vc: Option<vmCvar_t> =
-                if vm.arg_is_null(args, 1) { None } else { Some(rd_struct::<vmCvar_t>(vm, args, 1)?) };
-            im.Cvar_Register(vc.as_mut(), &vms(2)?, &vms(3)?, a(4) as c_int)?;
-            if let Some(v) = &vc {
-                wr_struct(vm, args, 1, v)?;
-            }
-            0
-        }
-        CG_CVAR_UPDATE => {
-            let mut v = rd_struct::<vmCvar_t>(vm, args, 1)?;
-            im.Cvar_Update(&mut v)?;
-            wr_struct(vm, args, 1, &v)?;
-            0
-        }
-        CG_CVAR_SET => {
-            im.Cvar_Set(&vms(1)?, &vms(2)?)?;
-            0
-        }
-        CG_CVAR_VARIABLESTRINGBUFFER => {
-            let name = vms(1)?;
-            counted_io(vm, args, 2, 3, |b| im.Cvar_VariableStringBuffer(&name, b))??;
-            0
-        }
-        CG_ARGC => im.Argc()? as isize,
-        CG_ARGV => {
-            counted_io(vm, args, 2, 3, |b| im.Argv(a(1) as c_int, b))??;
-            0
-        }
-        CG_ARGS => {
-            counted_io(vm, args, 1, 2, |b| im.Args(b))??;
-            0
-        }
-        CG_FS_FOPENFILE => {
-            let path = vms(1)?;
-            let null = vm.arg_is_null(args, 2);
-            if !null {
-                vm.arg_ints(args, 2, 1)?; // the handle's room, before the file is opened
-            }
-            let mut h: fileHandle_t = 0;
-            let r = im.FS_FOpenFile(&path, if null { None } else { Some(&mut h) }, a(3) as fsMode_t)?;
-            if !null {
-                vm.arg_write_ints(args, 2, &[h])?;
-            }
-            r as isize
-        }
-        CG_FS_READ => {
-            char_io(vm, args, 1, len(2), |b| im.FS_Read(b, a(3) as fileHandle_t))??;
-            0
-        }
-        CG_FS_WRITE => {
-            let data: Vec<c_char> = vm.arg_read(args, 1, len(2))?.iter().map(|&b| b as c_char).collect();
-            im.FS_Write(&data, a(3) as fileHandle_t)?;
-            0
-        }
-        CG_FS_FCLOSEFILE => {
-            im.FS_FCloseFile(a(1) as fileHandle_t)?;
-            0
-        }
-        CG_FS_SEEK => im.FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int)? as isize,
-        CG_SENDCONSOLECOMMAND => {
-            im.SendConsoleCommand(&vms(1)?)?;
-            0
-        }
-        CG_ADDCOMMAND => {
-            im.AddCommand(&vms(1)?)?;
-            0
-        }
-        CG_REMOVECOMMAND => {
-            im.RemoveCommand(&vms(1)?)?;
-            0
-        }
-        CG_SENDCLIENTCOMMAND => {
-            im.SendClientCommand(&vms(1)?)?;
-            0
-        }
-        CG_UPDATESCREEN => {
-            im.UpdateScreen()?;
-            0
-        }
-        CG_CM_LOADMAP => {
-            im.CM_LoadMap(&vms(1)?)?;
-            0
-        }
-        CG_CM_NUMINLINEMODELS => im.CM_NumInlineModels()? as isize,
-        CG_CM_INLINEMODEL => im.CM_InlineModel(a(1) as c_int)? as isize,
-        CG_CM_TEMPBOXMODEL => im.CM_TempBoxModel(&v3(1)?, &v3(2)?)? as isize,
-        CG_CM_TEMPCAPSULEMODEL => im.CM_TempCapsuleModel(&v3(1)?, &v3(2)?)? as isize,
-        CG_CM_POINTCONTENTS => im.CM_PointContents(&v3(1)?, a(2) as clipHandle_t)? as isize,
-        CG_CM_TRANSFORMEDPOINTCONTENTS => {
-            im.CM_TransformedPointContents(&v3(1)?, a(2) as clipHandle_t, &v3(3)?, &v3(4)?)? as isize
-        }
-        CG_CM_BOXTRACE | CG_CM_CAPSULETRACE => {
-            let mut t = rd_struct::<trace_t>(vm, args, 1)?;
-            let (start, end, mins, maxs) = (v3(2)?, v3(3)?, rd_opt_vec3(vm, args, 4)?, rd_opt_vec3(vm, args, 5)?);
-            let (model, mask) = (a(6) as clipHandle_t, a(7) as c_int);
-            if n == CG_CM_BOXTRACE {
-                im.CM_BoxTrace(&mut t, &start, &end, mins.as_ref(), maxs.as_ref(), model, mask)?;
-            } else {
-                im.CM_CapsuleTrace(&mut t, &start, &end, mins.as_ref(), maxs.as_ref(), model, mask)?;
-            }
-            wr_struct(vm, args, 1, &t)?;
-            0
-        }
-        CG_CM_TRANSFORMEDBOXTRACE | CG_CM_TRANSFORMEDCAPSULETRACE => {
-            let mut t = rd_struct::<trace_t>(vm, args, 1)?;
-            let (start, end, mins, maxs) = (v3(2)?, v3(3)?, rd_opt_vec3(vm, args, 4)?, rd_opt_vec3(vm, args, 5)?);
-            let (model, mask) = (a(6) as clipHandle_t, a(7) as c_int);
-            let (origin, angles) = (v3(8)?, v3(9)?);
-            if n == CG_CM_TRANSFORMEDBOXTRACE {
-                im.CM_TransformedBoxTrace(
-                    &mut t,
-                    &start,
-                    &end,
-                    mins.as_ref(),
-                    maxs.as_ref(),
-                    model,
-                    mask,
-                    &origin,
-                    &angles,
-                )?;
-            } else {
-                im.CM_TransformedCapsuleTrace(
-                    &mut t,
-                    &start,
-                    &end,
-                    mins.as_ref(),
-                    maxs.as_ref(),
-                    model,
-                    mask,
-                    &origin,
-                    &angles,
-                )?;
-            }
-            wr_struct(vm, args, 1, &t)?;
-            0
-        }
-        CG_CM_MARKFRAGMENTS => {
-            let points = rd_vecs(vm, args, 2, len(1))?;
-            let projection = v3(3)?;
-            let np = vm.arg_count(args, 5, args[4] as c_int, size_of::<vec3_t>()).max(0) as usize;
-            let nf = vm.arg_count(args, 7, args[6] as c_int, size_of::<markFragment_t>()).max(0) as usize;
-            let mut pbuf = rd_vecs(vm, args, 5, np)?;
-            let mut fbuf = rd_structs::<markFragment_t>(vm, args, 7, nf)?;
-            let r = im.CM_MarkFragments(&points, &projection, &mut pbuf, &mut fbuf)?;
-            wr_vecs(vm, args, 5, &pbuf)?;
-            wr_structs(vm, args, 7, &fbuf)?;
-            r as isize
-        }
-        CG_S_STARTSOUND => {
-            im.S_StartSound(
-                rd_opt_vec3(vm, args, 1)?.as_ref(),
-                a(2) as c_int,
-                a(3) as c_int,
-                a(4) as sfxHandle_t,
-            )?;
-            0
-        }
-        CG_S_STARTLOCALSOUND => {
-            im.S_StartLocalSound(a(1) as sfxHandle_t, a(2) as c_int)?;
-            0
-        }
-        CG_S_CLEARLOOPINGSOUNDS => {
-            im.S_ClearLoopingSounds(a(1) as c_int != 0)?;
-            0
-        }
-        CG_S_ADDLOOPINGSOUND => {
-            im.S_AddLoopingSound(a(1) as c_int, &v3(2)?, &v3(3)?, a(4) as sfxHandle_t)?;
-            0
-        }
-        CG_S_ADDREALLOOPINGSOUND => {
-            im.S_AddRealLoopingSound(a(1) as c_int, &v3(2)?, &v3(3)?, a(4) as sfxHandle_t)?;
-            0
-        }
-        CG_S_STOPLOOPINGSOUND => {
-            im.S_StopLoopingSound(a(1) as c_int)?;
-            0
-        }
-        CG_S_UPDATEENTITYPOSITION => {
-            im.S_UpdateEntityPosition(a(1) as c_int, &v3(2)?)?;
-            0
-        }
-        CG_S_RESPATIALIZE => {
-            let f = vm.arg_floats(args, 3, 9)?;
-            let axis = [[f[0], f[1], f[2]], [f[3], f[4], f[5]], [f[6], f[7], f[8]]];
-            im.S_Respatialize(a(1) as c_int, &v3(2)?, &axis, a(4) as c_int)?;
-            0
-        }
-        CG_S_REGISTERSOUND => im.S_RegisterSound(&vms(1)?, a(2) as c_int != 0)? as isize,
-        CG_S_STARTBACKGROUNDTRACK => {
-            im.S_StartBackgroundTrack(&vms(1)?, &vms(2)?)?;
-            0
-        }
-        CG_R_LOADWORLDMAP => {
-            im.R_LoadWorldMap(&vms(1)?)?;
-            0
-        }
-        CG_R_REGISTERMODEL => im.R_RegisterModel(&vms(1)?)? as isize,
-        CG_R_REGISTERSKIN => im.R_RegisterSkin(&vms(1)?)? as isize,
-        CG_R_REGISTERSHADER => im.R_RegisterShader(&vms(1)?)? as isize,
-        CG_R_REGISTERSHADERNOMIP => im.R_RegisterShaderNoMip(&vms(1)?)? as isize,
-        CG_R_REGISTERFONT => {
-            // no return in the C: R_RegisterFont falls through to CG_R_CLEARSCENE
-            let name = vms(1)?;
-            let mut font = rd_struct::<fontInfo_t>(vm, args, 3)?;
-            im.R_RegisterFont(&name, a(2) as c_int, &mut font)?;
-            wr_struct(vm, args, 3, &font)?;
-            0
-        }
-        CG_R_CLEARSCENE => {
-            im.R_ClearScene()?;
-            0
-        }
-        CG_R_ADDREFENTITYTOSCENE => {
-            im.R_AddRefEntityToScene(&rd_struct::<refEntity_t>(vm, args, 1)?)?;
-            0
-        }
-        CG_R_ADDPOLYTOSCENE => {
-            let verts = rd_structs::<polyVert_t>(vm, args, 3, len(2))?;
-            im.R_AddPolyToScene(a(1) as qhandle_t, &verts)?;
-            0
-        }
         CG_R_ADDPOLYSTOSCENE => {
-            let verts = rd_structs::<polyVert_t>(vm, args, 3, len(2).saturating_mul(len(4)))?;
+            let verts = rd_structs(3, len(2).saturating_mul(len(4)))?;
             re().AddPolyToScene(a(1) as qhandle_t, &verts, a(4) as c_int);
             0
         }
         CG_R_LIGHTFORPOINT => {
             let mut point = v3(1)?;
-            let mut ambient = rd_vec3(vm, args, 2)?;
-            let mut directed = rd_vec3(vm, args, 3)?;
-            let mut dir = rd_vec3(vm, args, 4)?;
+            let mut ambient = rd3(vm, args, 2)?;
+            let mut directed = rd3(vm, args, 3)?;
+            let mut dir = rd3(vm, args, 4)?;
             let r = re().LightForPoint(&mut point, &mut ambient, &mut directed, &mut dir);
             vm.arg_write_floats(args, 2, &ambient)?;
             vm.arg_write_floats(args, 3, &directed)?;
             vm.arg_write_floats(args, 4, &dir)?;
             r as isize
         }
-        CG_R_ADDLIGHTTOSCENE => {
-            im.R_AddLightToScene(&v3(1)?, vmf(2), vmf(3), vmf(4), vmf(5))?;
-            0
-        }
-        CG_R_ADDADDITIVELIGHTTOSCENE => {
-            im.R_AddAdditiveLightToScene(&v3(1)?, vmf(2), vmf(3), vmf(4), vmf(5))?;
-            0
-        }
-        CG_R_RENDERSCENE => {
-            im.R_RenderScene(&rd_struct::<refdef_t>(vm, args, 1)?)?;
-            0
-        }
-        CG_R_SETCOLOR => {
-            let c: Option<vec4_t> = if vm.arg_is_null(args, 1) {
-                None
-            } else {
-                let f = vm.arg_floats(args, 1, 4)?;
-                Some([f[0], f[1], f[2], f[3]])
-            };
-            im.R_SetColor(c.as_ref())?;
-            0
-        }
-        CG_R_DRAWSTRETCHPIC => {
-            im.R_DrawStretchPic(
-                vmf(1),
-                vmf(2),
-                vmf(3),
-                vmf(4),
-                vmf(5),
-                vmf(6),
-                vmf(7),
-                vmf(8),
-                a(9) as qhandle_t,
-            )?;
-            0
-        }
-        CG_R_MODELBOUNDS => {
-            let (mut mins, mut maxs) = (rd_vec3(vm, args, 2)?, rd_vec3(vm, args, 3)?);
-            im.R_ModelBounds(a(1) as clipHandle_t, &mut mins, &mut maxs)?;
-            vm.arg_write_floats(args, 2, &mins)?;
-            vm.arg_write_floats(args, 3, &maxs)?;
-            0
-        }
-        CG_R_LERPTAG => {
-            let mut tag = rd_struct::<orientation_t>(vm, args, 1)?;
-            let r = im.R_LerpTag(&mut tag, a(2) as clipHandle_t, a(3) as c_int, a(4) as c_int, vmf(5), &vms(6)?)?;
-            wr_struct(vm, args, 1, &tag)?;
-            r as isize
-        }
-        CG_GETGLCONFIG => {
-            rd_struct::<glconfig_t>(vm, args, 1)?; // the room, as the C's out()
-            let mut c = glconfig_t::default();
-            im.GetGlconfig(&mut c)?;
-            wr_struct(vm, args, 1, &c)?;
-            0
-        }
-        CG_GETGAMESTATE => {
-            let mut gs = gameState_t::default();
-            im.GetGameState(&mut gs)?;
-            wr_struct(vm, args, 1, &gs)?;
-            0
-        }
-        CG_GETCURRENTSNAPSHOTNUMBER => {
-            vm.arg_ints(args, 1, 1)?;
-            vm.arg_ints(args, 2, 1)?;
-            let (mut number, mut time) = (0, 0);
-            im.GetCurrentSnapshotNumber(&mut number, &mut time)?;
-            vm.arg_write_ints(args, 1, &[number])?;
-            vm.arg_write_ints(args, 2, &[time])?;
-            0
-        }
-        CG_GETSNAPSHOT => {
-            // what the engine does not write stays as the module had it
-            let mut snap = rd_struct::<snapshot_t>(vm, args, 2)?;
-            let ok = im.GetSnapshot(a(1) as c_int, &mut snap)?;
-            if ok {
-                wr_struct(vm, args, 2, &snap)?;
-            }
-            ok as isize
-        }
-        CG_GETSERVERCOMMAND => im.GetServerCommand(a(1) as c_int)? as isize,
-        CG_GETCURRENTCMDNUMBER => im.GetCurrentCmdNumber()? as isize,
-        CG_GETUSERCMD => {
-            let mut cmd = rd_struct::<usercmd_t>(vm, args, 2)?;
-            let ok = im.GetUserCmd(a(1) as c_int, &mut cmd)?;
-            if ok {
-                wr_struct(vm, args, 2, &cmd)?;
-            }
-            ok as isize
-        }
-        CG_SETUSERCMDVALUE => {
-            im.SetUserCmdValue(a(1) as c_int, vmf(2))?;
-            0
-        }
-        CG_MEMORY_REMAINING => im.MemoryRemaining()? as isize,
-        CG_KEY_ISDOWN => im.Key_IsDown(a(1) as c_int)? as isize,
-        CG_KEY_GETCATCHER => im.Key_GetCatcher()? as isize,
-        CG_KEY_SETCATCHER => {
-            im.Key_SetCatcher(a(1) as c_int)?;
-            0
-        }
-        CG_KEY_GETKEY => im.Key_GetKey(&vms(1)?)? as isize,
-
         CG_MEMSET => {
             // a negative size is a huge one, so out of bounds
             let n = a(3) as usize;
@@ -995,80 +586,21 @@ pub fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
         CG_CEIL => FloatAsInt(ceil_as_gcc(vmf(1))) as isize,
         CG_ACOS => FloatAsInt(Q_acos(vmf(1))) as isize,
 
-        CG_PC_ADD_GLOBAL_DEFINE => im.PC_AddGlobalDefine(&vms(1)?)? as isize,
-        CG_PC_LOAD_SOURCE => im.PC_LoadSource(&vms(1)?)? as isize,
-        CG_PC_FREE_SOURCE => im.PC_FreeSource(a(1) as c_int)? as isize,
-        CG_PC_READ_TOKEN => {
-            let mut tok = rd_struct::<pc_token_t>(vm, args, 2)?;
-            let r = im.PC_ReadToken(a(1) as c_int, &mut tok)?;
-            wr_struct(vm, args, 2, &tok)?;
-            r as isize
-        }
-        CG_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args)?,
-
-        CG_S_STOPBACKGROUNDTRACK => {
-            im.S_StopBackgroundTrack()?;
-            0
-        }
-
-        CG_REAL_TIME => {
-            let mut t = rd_struct::<qtime_t>(vm, args, 1)?;
-            let r = im.RealTime(&mut t)?;
-            wr_struct(vm, args, 1, &t)?;
-            r as isize
-        }
-        CG_SNAPVECTOR => {
-            let mut v = v3(1)?;
-            im.SnapVector(&mut v)?;
-            vm.arg_write_floats(args, 1, &v)?;
-            0
-        }
-
-        CG_CIN_PLAYCINEMATIC => {
-            im.CIN_PlayCinematic(&vms(1)?, a(2) as c_int, a(3) as c_int, a(4) as c_int, a(5) as c_int, a(6) as c_int)?
-                as isize
-        }
-
-        CG_CIN_STOPCINEMATIC => im.CIN_StopCinematic(a(1) as c_int)? as isize,
-
-        CG_CIN_RUNCINEMATIC => im.CIN_RunCinematic(a(1) as c_int)? as isize,
-
-        CG_CIN_DRAWCINEMATIC => {
-            im.CIN_DrawCinematic(a(1) as c_int)?;
-            0
-        }
-
-        CG_CIN_SETEXTENTS => {
-            im.CIN_SetExtents(a(1) as c_int, a(2) as c_int, a(3) as c_int, a(4) as c_int, a(5) as c_int)?;
-            0
-        }
-
-        CG_R_REMAP_SHADER => {
-            let (old, new) = (vms(1)?, vms(2)?);
-            let offset = if vm.arg_is_null(args, 3) { None } else { Some(vms(3)?) };
-            re().RemapShader(&old, &new, offset.as_deref());
-            0
-        }
-
-        /*
-        case CG_LOADCAMERA:
-            return Ok(loadCamera(VMA(1)));
-
-        case CG_STARTCAMERA:
-            startCamera(args[1]);
-            return Ok(0);
-
-        case CG_GETCAMERAINFO:
-            return Ok(getCameraInfo(args[1], VMA(2), VMA(3)));
-        */
-        CG_GET_ENTITY_TOKEN => counted_io(vm, args, 1, 2, |b| im.GetEntityToken(b))?? as isize,
-        CG_R_INPVS => im.R_inPVS(&v3(1)?, &v3(2)?)? as isize,
 
         _ => {
             // assert(0); // bk010102
-            return com_err!(ERR_DROP as c_int, c!("Bad cgame system trap: %i"), num as c_int);
+            return com_err!(ERR_DROP as c_int, c!("Bad cgame system trap: %i"), args[0] as c_int);
         }
     })
+}
+
+q3shared::cgame_imports! { qcommon::gen_syscalls;
+    /// The cgame module (a QVM) is making a system call: its integers are
+    /// decoded by the table's kinds (see qcommon's `vm_marshal`) and the
+    /// method of [`CGAME_IMPORTS`] the table names is called, which is what
+    /// a native module calls; the state is entered inside those.
+    fn CL_CgameSystemCalls(vm, args);
+    imports = CGAME_IMPORTS, bot = no_botlib, other = cgame_other_calls;
 }
 
 /*
@@ -1381,20 +913,20 @@ pub(crate) static CGAME_IMPORTS: &dyn CgameImports = &CgameSyscalls;
 struct CgameSyscalls;
 
 impl CgameImports for CgameSyscalls {
-    fn Print(&self, text: &CStr) -> ComResult<()> {
+    fn trap_Print(&self, text: &CStr) -> ComResult<()> {
         com_printf!(c!("%s"), text);
         Ok(())
     }
 
-    fn Error(&self, text: &CStr) -> ComResult<()> {
+    fn trap_Error(&self, text: &CStr) -> ComResult<()> {
         com_err!(ERR_DROP as c_int, c!("%s"), text)
     }
 
-    fn Milliseconds(&self) -> ComResult<c_int> {
+    fn trap_Milliseconds(&self) -> ComResult<c_int> {
         Ok(Sys_Milliseconds())
     }
 
-    fn Cvar_Register(
+    fn trap_Cvar_Register(
         &self,
         vmCvar: Option<&mut vmCvar_t>,
         varName: &CStr,
@@ -1404,34 +936,34 @@ impl CgameImports for CgameSyscalls {
         Cvar_Register(vmCvar, varName, defaultValue, flags)
     }
 
-    fn Cvar_Update(&self, vmCvar: &mut vmCvar_t) -> ComResult<()> {
+    fn trap_Cvar_Update(&self, vmCvar: &mut vmCvar_t) -> ComResult<()> {
         Cvar_Update(vmCvar)
     }
 
-    fn Cvar_Set(&self, var_name: &CStr, value: &CStr) -> ComResult<()> {
+    fn trap_Cvar_Set(&self, var_name: &CStr, value: &CStr) -> ComResult<()> {
         Cvar_Set(var_name, value)
     }
 
-    fn Cvar_VariableStringBuffer(&self, var_name: &CStr, buffer: &mut [c_char]) -> ComResult<()> {
+    fn trap_Cvar_VariableStringBuffer(&self, var_name: &CStr, buffer: &mut [c_char]) -> ComResult<()> {
         Cvar_VariableStringBuffer(var_name, buffer);
         Ok(())
     }
 
-    fn Argc(&self) -> ComResult<c_int> {
+    fn trap_Argc(&self) -> ComResult<c_int> {
         Ok(Cmd_Argc())
     }
 
-    fn Argv(&self, n: c_int, buffer: &mut [c_char]) -> ComResult<()> {
+    fn trap_Argv(&self, n: c_int, buffer: &mut [c_char]) -> ComResult<()> {
         Cmd_ArgvBuffer(n, buffer);
         Ok(())
     }
 
-    fn Args(&self, buffer: &mut [c_char]) -> ComResult<()> {
+    fn trap_Args(&self, buffer: &mut [c_char]) -> ComResult<()> {
         Cmd_ArgsBuffer(buffer);
         Ok(())
     }
 
-    fn FS_FOpenFile(&self, qpath: &CStr, f: Option<&mut fileHandle_t>, mode: fsMode_t) -> ComResult<c_int> {
+    fn trap_FS_FOpenFile(&self, qpath: &CStr, f: Option<&mut fileHandle_t>, mode: fsMode_t) -> ComResult<c_int> {
         let (r, h) = FS_FOpenFileByMode(qpath, mode)?;
         match f {
             Some(f) => *f = h,
@@ -1442,44 +974,44 @@ impl CgameImports for CgameSyscalls {
         Ok(r)
     }
 
-    fn FS_Read(&self, buffer: &mut [c_char], f: fileHandle_t) -> ComResult<()> {
+    fn trap_FS_Read(&self, buffer: &mut [c_char], f: fileHandle_t) -> ComResult<()> {
         with_bytes_mut(buffer, |b| FS_Read(b, f))?;
         Ok(())
     }
 
-    fn FS_Write(&self, buffer: &[c_char], f: fileHandle_t) -> ComResult<()> {
+    fn trap_FS_Write(&self, buffer: &[c_char], f: fileHandle_t) -> ComResult<()> {
         FS_Write(&bytes(buffer), f)?;
         Ok(())
     }
 
-    fn FS_FCloseFile(&self, f: fileHandle_t) -> ComResult<()> {
+    fn trap_FS_FCloseFile(&self, f: fileHandle_t) -> ComResult<()> {
         FS_FCloseFile(f)
     }
 
-    fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> ComResult<c_int> {
+    fn trap_FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> ComResult<c_int> {
         FS_Seek(f, offset, origin)
     }
 
-    fn SendConsoleCommand(&self, text: &CStr) -> ComResult<()> {
+    fn trap_SendConsoleCommand(&self, text: &CStr) -> ComResult<()> {
         Cbuf_AddText(text);
         Ok(())
     }
 
-    fn AddCommand(&self, cmdName: &CStr) -> ComResult<()> {
+    fn trap_AddCommand(&self, cmdName: &CStr) -> ComResult<()> {
         CL_AddCgameCommand(cmdName);
         Ok(())
     }
 
-    fn RemoveCommand(&self, cmdName: &CStr) -> ComResult<()> {
+    fn trap_RemoveCommand(&self, cmdName: &CStr) -> ComResult<()> {
         Cmd_RemoveCommand(cmdName);
         Ok(())
     }
 
-    fn SendClientCommand(&self, text: &CStr) -> ComResult<()> {
+    fn trap_SendClientCommand(&self, text: &CStr) -> ComResult<()> {
         CL_AddReliableCommand(&mut enter(), text)
     }
 
-    fn UpdateScreen(&self) -> ComResult<()> {
+    fn trap_UpdateScreen(&self) -> ComResult<()> {
         // this is used during lengthy level loading, so pump message loop
         //		Com_EventLoop();	// FIXME: if a server restarts here, BAD THINGS HAPPEN!
         // We can't call Com_EventLoop here, a restart will crash and this _does_ happen
@@ -1488,31 +1020,31 @@ impl CgameImports for CgameSyscalls {
         SCR_UpdateScreen(&mut enter())
     }
 
-    fn CM_LoadMap(&self, mapname: &CStr) -> ComResult<()> {
+    fn trap_CM_LoadMap(&self, mapname: &CStr) -> ComResult<()> {
         CL_CM_LoadMap(mapname)
     }
 
-    fn CM_NumInlineModels(&self) -> ComResult<c_int> {
+    fn trap_CM_NumInlineModels(&self) -> ComResult<c_int> {
         Ok(CM_NumInlineModels())
     }
 
-    fn CM_InlineModel(&self, index: c_int) -> ComResult<clipHandle_t> {
+    fn trap_CM_InlineModel(&self, index: c_int) -> ComResult<clipHandle_t> {
         CM_InlineModel(index)
     }
 
-    fn CM_TempBoxModel(&self, mins: &vec3_t, maxs: &vec3_t) -> ComResult<clipHandle_t> {
+    fn trap_CM_TempBoxModel(&self, mins: &vec3_t, maxs: &vec3_t) -> ComResult<clipHandle_t> {
         Ok(CM_TempBoxModel(mins, maxs, /*int capsule*/ QFALSE))
     }
 
-    fn CM_TempCapsuleModel(&self, mins: &vec3_t, maxs: &vec3_t) -> ComResult<clipHandle_t> {
+    fn trap_CM_TempCapsuleModel(&self, mins: &vec3_t, maxs: &vec3_t) -> ComResult<clipHandle_t> {
         Ok(CM_TempBoxModel(mins, maxs, /*int capsule*/ QTRUE))
     }
 
-    fn CM_PointContents(&self, p: &vec3_t, model: clipHandle_t) -> ComResult<c_int> {
+    fn trap_CM_PointContents(&self, p: &vec3_t, model: clipHandle_t) -> ComResult<c_int> {
         CM_PointContents(p, model)
     }
 
-    fn CM_TransformedPointContents(
+    fn trap_CM_TransformedPointContents(
         &self,
         p: &vec3_t,
         model: clipHandle_t,
@@ -1522,7 +1054,7 @@ impl CgameImports for CgameSyscalls {
         CM_TransformedPointContents(p, model, origin, angles)
     }
 
-    fn CM_BoxTrace(
+    fn trap_CM_BoxTrace(
         &self,
         results: &mut trace_t,
         start: &vec3_t,
@@ -1544,7 +1076,7 @@ impl CgameImports for CgameSyscalls {
         Ok(())
     }
 
-    fn CM_CapsuleTrace(
+    fn trap_CM_CapsuleTrace(
         &self,
         results: &mut trace_t,
         start: &vec3_t,
@@ -1566,7 +1098,7 @@ impl CgameImports for CgameSyscalls {
         Ok(())
     }
 
-    fn CM_TransformedBoxTrace(
+    fn trap_CM_TransformedBoxTrace(
         &self,
         results: &mut trace_t,
         start: &vec3_t,
@@ -1592,7 +1124,7 @@ impl CgameImports for CgameSyscalls {
         Ok(())
     }
 
-    fn CM_TransformedCapsuleTrace(
+    fn trap_CM_TransformedCapsuleTrace(
         &self,
         results: &mut trace_t,
         start: &vec3_t,
@@ -1618,7 +1150,7 @@ impl CgameImports for CgameSyscalls {
         Ok(())
     }
 
-    fn CM_MarkFragments(
+    fn trap_CM_MarkFragments(
         &self,
         points: &[vec3_t],
         projection: &vec3_t,
@@ -1628,7 +1160,7 @@ impl CgameImports for CgameSyscalls {
         Ok(re().MarkFragments(points, projection, pointBuffer, fragmentBuffer))
     }
 
-    fn S_StartSound(
+    fn trap_S_StartSound(
         &self,
         origin: Option<&vec3_t>,
         entityNum: c_int,
@@ -1638,16 +1170,16 @@ impl CgameImports for CgameSyscalls {
         S_StartSound(origin, entityNum, entchannel, sfx)
     }
 
-    fn S_StartLocalSound(&self, sfx: sfxHandle_t, channelNum: c_int) -> ComResult<()> {
+    fn trap_S_StartLocalSound(&self, sfx: sfxHandle_t, channelNum: c_int) -> ComResult<()> {
         S_StartLocalSound(sfx, channelNum)
     }
 
-    fn S_ClearLoopingSounds(&self, killall: bool) -> ComResult<()> {
+    fn trap_S_ClearLoopingSounds(&self, killall: bool) -> ComResult<()> {
         S_ClearLoopingSounds(killall as c_int);
         Ok(())
     }
 
-    fn S_AddLoopingSound(
+    fn trap_S_AddLoopingSound(
         &self,
         entityNum: c_int,
         origin: &vec3_t,
@@ -1658,7 +1190,7 @@ impl CgameImports for CgameSyscalls {
         S_AddLoopingSound(entityNum, origin, velocity, sfx, framecount)
     }
 
-    fn S_AddRealLoopingSound(
+    fn trap_S_AddRealLoopingSound(
         &self,
         entityNum: c_int,
         origin: &vec3_t,
@@ -1668,57 +1200,57 @@ impl CgameImports for CgameSyscalls {
         S_AddRealLoopingSound(entityNum, origin, velocity, sfx)
     }
 
-    fn S_StopLoopingSound(&self, entityNum: c_int) -> ComResult<()> {
+    fn trap_S_StopLoopingSound(&self, entityNum: c_int) -> ComResult<()> {
         S_StopLoopingSound(entityNum);
         Ok(())
     }
 
-    fn S_UpdateEntityPosition(&self, entityNum: c_int, origin: &vec3_t) -> ComResult<()> {
+    fn trap_S_UpdateEntityPosition(&self, entityNum: c_int, origin: &vec3_t) -> ComResult<()> {
         S_UpdateEntityPosition(entityNum, origin)
     }
 
-    fn S_Respatialize(&self, entityNum: c_int, origin: &vec3_t, axis: &[vec3_t; 3], inwater: c_int) -> ComResult<()> {
+    fn trap_S_Respatialize(&self, entityNum: c_int, origin: &vec3_t, axis: &[vec3_t; 3], inwater: c_int) -> ComResult<()> {
         S_Respatialize(entityNum, origin, axis, inwater)
     }
 
-    fn S_RegisterSound(&self, sample: &CStr, compressed: bool) -> ComResult<sfxHandle_t> {
+    fn trap_S_RegisterSound(&self, sample: &CStr, compressed: bool) -> ComResult<sfxHandle_t> {
         S_RegisterSound(sample, compressed as c_int)
     }
 
-    fn S_StartBackgroundTrack(&self, intro: &CStr, loop_: &CStr) -> ComResult<()> {
+    fn trap_S_StartBackgroundTrack(&self, intro: &CStr, loop_: &CStr) -> ComResult<()> {
         S_StartBackgroundTrack(intro, loop_)
     }
 
-    fn R_LoadWorldMap(&self, mapname: &CStr) -> ComResult<()> {
+    fn trap_R_LoadWorldMap(&self, mapname: &CStr) -> ComResult<()> {
         re().LoadWorld(mapname);
         Ok(())
     }
 
-    fn R_RegisterModel(&self, name: &CStr) -> ComResult<qhandle_t> {
+    fn trap_R_RegisterModel(&self, name: &CStr) -> ComResult<qhandle_t> {
         let h = re().RegisterModel(name);
         crate::statehash::note_register(crate::statehash::K_MODEL, name, h);
         Ok(h)
     }
 
-    fn R_RegisterSkin(&self, name: &CStr) -> ComResult<qhandle_t> {
+    fn trap_R_RegisterSkin(&self, name: &CStr) -> ComResult<qhandle_t> {
         let h = re().RegisterSkin(name);
         crate::statehash::note_register(crate::statehash::K_SKIN, name, h);
         Ok(h)
     }
 
-    fn R_RegisterShader(&self, name: &CStr) -> ComResult<qhandle_t> {
+    fn trap_R_RegisterShader(&self, name: &CStr) -> ComResult<qhandle_t> {
         let h = re().RegisterShader(name);
         crate::statehash::note_register(crate::statehash::K_SHADER, name, h);
         Ok(h)
     }
 
-    fn R_RegisterShaderNoMip(&self, name: &CStr) -> ComResult<qhandle_t> {
+    fn trap_R_RegisterShaderNoMip(&self, name: &CStr) -> ComResult<qhandle_t> {
         let h = re().RegisterShaderNoMip(name);
         crate::statehash::note_register(crate::statehash::K_SHADER, name, h);
         Ok(h)
     }
 
-    fn R_RegisterFont(&self, fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) -> ComResult<()> {
+    fn trap_R_RegisterFont(&self, fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) -> ComResult<()> {
         let re = re();
         re.RegisterFont(fontName, pointSize, font);
         // no return in the C: falls through to CG_R_CLEARSCENE
@@ -1726,48 +1258,48 @@ impl CgameImports for CgameSyscalls {
         Ok(())
     }
 
-    fn R_ClearScene(&self) -> ComResult<()> {
+    fn trap_R_ClearScene(&self) -> ComResult<()> {
         crate::statehash::note_clear();
         re().ClearScene();
         Ok(())
     }
 
-    fn R_AddRefEntityToScene(&self, refent: &refEntity_t) -> ComResult<()> {
+    fn trap_R_AddRefEntityToScene(&self, refent: &refEntity_t) -> ComResult<()> {
         crate::statehash::note_entity(refent);
         re().AddRefEntityToScene(refent);
         Ok(())
     }
 
-    fn R_AddPolyToScene(&self, hShader: qhandle_t, verts: &[polyVert_t]) -> ComResult<()> {
+    fn trap_R_AddPolyToScene(&self, hShader: qhandle_t, verts: &[polyVert_t]) -> ComResult<()> {
         crate::statehash::note_poly(hShader, verts);
         re().AddPolyToScene(hShader, verts, 1);
         Ok(())
     }
 
-    fn R_AddLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()> {
+    fn trap_R_AddLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()> {
         crate::statehash::note_light(org, intensity, r, g, b, false);
         re().AddLightToScene(org, intensity, r, g, b);
         Ok(())
     }
 
-    fn R_AddAdditiveLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()> {
+    fn trap_R_AddAdditiveLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()> {
         crate::statehash::note_light(org, intensity, r, g, b, true);
         re().AddAdditiveLightToScene(org, intensity, r, g, b);
         Ok(())
     }
 
-    fn R_RenderScene(&self, fd: &refdef_t) -> ComResult<()> {
+    fn trap_R_RenderScene(&self, fd: &refdef_t) -> ComResult<()> {
         crate::statehash::note_refdef(fd);
         re().RenderScene(fd);
         Ok(())
     }
 
-    fn R_SetColor(&self, rgba: Option<&vec4_t>) -> ComResult<()> {
+    fn trap_R_SetColor(&self, rgba: Option<&vec4_t>) -> ComResult<()> {
         re().SetColor(rgba);
         Ok(())
     }
 
-    fn R_DrawStretchPic(
+    fn trap_R_DrawStretchPic(
         &self,
         x: f32,
         y: f32,
@@ -1783,12 +1315,12 @@ impl CgameImports for CgameSyscalls {
         Ok(())
     }
 
-    fn R_ModelBounds(&self, model: clipHandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) -> ComResult<()> {
+    fn trap_R_ModelBounds(&self, model: clipHandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) -> ComResult<()> {
         re().ModelBounds(model, mins, maxs);
         Ok(())
     }
 
-    fn R_LerpTag(
+    fn trap_R_LerpTag(
         &self,
         tag: &mut orientation_t,
         mod_: clipHandle_t,
@@ -1800,81 +1332,81 @@ impl CgameImports for CgameSyscalls {
         Ok(re().LerpTag(tag, mod_, startFrame, endFrame, frac, tagName))
     }
 
-    fn R_RemapShader(&self, oldShader: &CStr, newShader: &CStr, timeOffset: &CStr) -> ComResult<()> {
+    fn trap_R_RemapShader(&self, oldShader: &CStr, newShader: &CStr, timeOffset: &CStr) -> ComResult<()> {
         re().RemapShader(oldShader, newShader, Some(timeOffset));
         Ok(())
     }
 
-    fn GetGlconfig(&self, glconfig: &mut glconfig_t) -> ComResult<()> {
+    fn trap_GetGlconfig(&self, glconfig: &mut glconfig_t) -> ComResult<()> {
         CL_GetGlconfig(&enter(), glconfig);
         Ok(())
     }
 
-    fn GetGameState(&self, gamestate: &mut gameState_t) -> ComResult<()> {
+    fn trap_GetGameState(&self, gamestate: &mut gameState_t) -> ComResult<()> {
         CL_GetGameState(&enter(), gamestate);
         Ok(())
     }
 
-    fn GetCurrentSnapshotNumber(&self, snapshotNumber: &mut c_int, serverTime: &mut c_int) -> ComResult<()> {
+    fn trap_GetCurrentSnapshotNumber(&self, snapshotNumber: &mut c_int, serverTime: &mut c_int) -> ComResult<()> {
         CL_GetCurrentSnapshotNumber(&enter(), snapshotNumber, serverTime);
         Ok(())
     }
 
-    fn GetSnapshot(&self, snapshotNumber: c_int, snapshot: &mut snapshot_t) -> ComResult<bool> {
+    fn trap_GetSnapshot(&self, snapshotNumber: c_int, snapshot: &mut snapshot_t) -> ComResult<bool> {
         CL_GetSnapshot(&enter(), snapshotNumber, snapshot)
     }
 
-    fn GetServerCommand(&self, serverCommandNumber: c_int) -> ComResult<bool> {
+    fn trap_GetServerCommand(&self, serverCommandNumber: c_int) -> ComResult<bool> {
         CL_GetServerCommand(&mut enter(), serverCommandNumber)
     }
 
-    fn GetCurrentCmdNumber(&self) -> ComResult<c_int> {
+    fn trap_GetCurrentCmdNumber(&self) -> ComResult<c_int> {
         Ok(CL_GetCurrentCmdNumber(&enter()))
     }
 
-    fn GetUserCmd(&self, cmdNumber: c_int, ucmd: &mut usercmd_t) -> ComResult<bool> {
+    fn trap_GetUserCmd(&self, cmdNumber: c_int, ucmd: &mut usercmd_t) -> ComResult<bool> {
         CL_GetUserCmd(&enter(), cmdNumber, ucmd)
     }
 
-    fn SetUserCmdValue(&self, stateValue: c_int, sensitivityScale: f32) -> ComResult<()> {
+    fn trap_SetUserCmdValue(&self, stateValue: c_int, sensitivityScale: f32) -> ComResult<()> {
         CL_SetUserCmdValue(&mut enter(), stateValue, sensitivityScale);
         Ok(())
     }
 
-    fn MemoryRemaining(&self) -> ComResult<c_int> {
+    fn trap_MemoryRemaining(&self) -> ComResult<c_int> {
         Ok(MEMORY_REMAINING)
     }
 
-    fn Key_IsDown(&self, keynum: c_int) -> ComResult<bool> {
+    fn trap_Key_IsDown(&self, keynum: c_int) -> ComResult<bool> {
         Ok(truthy(Key_IsDown(keynum)))
     }
 
-    fn Key_GetCatcher(&self) -> ComResult<c_int> {
+    fn trap_Key_GetCatcher(&self) -> ComResult<c_int> {
         Ok(enter().cls.keyCatchers)
     }
 
-    fn Key_SetCatcher(&self, catcher: c_int) -> ComResult<()> {
+    fn trap_Key_SetCatcher(&self, catcher: c_int) -> ComResult<()> {
         enter().cls.keyCatchers = catcher;
         Ok(())
     }
 
-    fn Key_GetKey(&self, binding: &CStr) -> ComResult<c_int> {
+    fn trap_Key_GetKey(&self, binding: &CStr) -> ComResult<c_int> {
         Ok(Key_GetKey(binding))
     }
 
-    fn PC_AddGlobalDefine(&self, define: &CStr) -> ComResult<c_int> {
+    fn trap_PC_AddGlobalDefine(&self, define: &CStr) -> ComResult<c_int> {
         Ok(qcommon::host::server().pc_add_global_define(define))
     }
 
-    fn PC_LoadSource(&self, filename: &CStr) -> ComResult<c_int> {
+    fn trap_PC_LoadSource(&self, filename: &CStr) -> ComResult<c_int> {
         Ok(qcommon::host::server().pc_load_source_handle(filename))
     }
 
-    fn PC_FreeSource(&self, handle: c_int) -> ComResult<c_int> {
+    fn trap_PC_FreeSource(&self, handle: c_int) -> ComResult<c_int> {
         Ok(qcommon::host::server().pc_free_source_handle(handle))
     }
 
-    fn PC_ReadToken(&self, handle: c_int, pc_token: &mut pc_token_t) -> ComResult<c_int> {
+    fn trap_PC_ReadToken(&self, handle: c_int, pc_token: &mut pc_token_t) -> ComResult<c_int> {
         Ok(match qcommon::host::server().pc_read_token_handle(handle) {
             Some(t) => {
                 *pc_token = t;
@@ -1884,7 +1416,7 @@ impl CgameImports for CgameSyscalls {
         })
     }
 
-    fn PC_SourceFileAndLine(&self, handle: c_int, filename: &mut [c_char], line: &mut c_int) -> ComResult<c_int> {
+    fn trap_PC_SourceFileAndLine(&self, handle: c_int, filename: &mut [c_char], line: &mut c_int) -> ComResult<c_int> {
         Ok(match qcommon::host::server().pc_source_file_and_line(handle) {
             Some((name, l)) => {
                 if !filename.is_empty() {
@@ -1897,22 +1429,22 @@ impl CgameImports for CgameSyscalls {
         })
     }
 
-    fn S_StopBackgroundTrack(&self) -> ComResult<()> {
+    fn trap_S_StopBackgroundTrack(&self) -> ComResult<()> {
         S_StopBackgroundTrack()
     }
 
-    fn RealTime(&self, qtime: &mut qtime_t) -> ComResult<c_int> {
+    fn trap_RealTime(&self, qtime: &mut qtime_t) -> ComResult<c_int> {
         let (t, q) = Com_RealTime();
         *qtime = q;
         Ok(t)
     }
 
-    fn SnapVector(&self, v: &mut vec3_t) -> ComResult<()> {
+    fn trap_SnapVector(&self, v: &mut vec3_t) -> ComResult<()> {
         Sys_SnapVector(v);
         Ok(())
     }
 
-    fn CIN_PlayCinematic(
+    fn trap_CIN_PlayCinematic(
         &self,
         arg0: &CStr,
         xpos: c_int,
@@ -1924,29 +1456,29 @@ impl CgameImports for CgameSyscalls {
         CIN_PlayCinematic(&mut enter(), arg0, xpos, ypos, width, height, bits)
     }
 
-    fn CIN_StopCinematic(&self, handle: c_int) -> ComResult<e_status> {
+    fn trap_CIN_StopCinematic(&self, handle: c_int) -> ComResult<e_status> {
         CIN_StopCinematic(&mut enter(), handle)
     }
 
-    fn CIN_RunCinematic(&self, handle: c_int) -> ComResult<e_status> {
+    fn trap_CIN_RunCinematic(&self, handle: c_int) -> ComResult<e_status> {
         CIN_RunCinematic(&mut enter(), handle)
     }
 
-    fn CIN_DrawCinematic(&self, handle: c_int) -> ComResult<()> {
+    fn trap_CIN_DrawCinematic(&self, handle: c_int) -> ComResult<()> {
         CIN_DrawCinematic(&mut enter(), handle);
         Ok(())
     }
 
-    fn CIN_SetExtents(&self, handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) -> ComResult<()> {
+    fn trap_CIN_SetExtents(&self, handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) -> ComResult<()> {
         CIN_SetExtents(handle, x, y, w, h);
         Ok(())
     }
 
-    fn GetEntityToken(&self, buffer: &mut [c_char]) -> ComResult<bool> {
+    fn trap_GetEntityToken(&self, buffer: &mut [c_char]) -> ComResult<bool> {
         Ok(re().GetEntityToken(buffer) != 0)
     }
 
-    fn R_inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> ComResult<bool> {
+    fn trap_R_inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> ComResult<bool> {
         Ok(re().inPVS(p1, p2) != 0)
     }
 }

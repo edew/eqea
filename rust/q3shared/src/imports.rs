@@ -55,6 +55,8 @@ macro_rules! qk_ty {
     (oio($t:ty)) => { Option<&mut $t> };
     (iok($t:ty)) => { &mut $t };
     (iint) => { &mut ::std::ffi::c_int };
+    (obuf) => { Option<&mut [::std::ffi::c_char]> };
+    (oint) => { Option<&mut ::std::ffi::c_int> };
     (iflo) => { &mut f32 };
     (cbuf) => { &mut [::std::ffi::c_char] };
     (cblk) => { &mut [::std::ffi::c_char] };

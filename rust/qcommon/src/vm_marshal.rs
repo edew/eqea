@@ -294,7 +294,7 @@ macro_rules! qk_post {
     ($vm:ident $args:ident $p:ident $r:ident ; v3io ; $pos:literal $(; $c:literal)?) => { $crate::vm_marshal::wr3($vm, $args, $pos, &$p)?; };
     ($vm:ident $args:ident $p:ident $r:ident ; io($t:ty) ; $pos:literal $(; $c:literal)?) => { $crate::vm_marshal::wr($vm, $args, $pos, &$p)?; };
     ($vm:ident $args:ident $p:ident $r:ident ; iok($t:ty) ; $pos:literal $(; $c:literal)?) => {
-        if $r {
+        if $r as isize != 0 {
             $crate::vm_marshal::wr($vm, $args, $pos, &$p)?;
         }
     };
