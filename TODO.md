@@ -3,6 +3,10 @@
 - **Frame rate on lavapipe.** The GPU timedemo is back (925 fps, ash 913),
   but on lavapipe (Xvfb) wgpu gives 233 fps against ash's 361. The main
   thread is now bound by the QVM interpreter (`VM_CallInterpreted`, ~35%).
+- **`cstr_at` is unsound.** `q3core::cstr_raw::cstr_at(*const c_char)` is a
+  safe fn that dereferences any pointer it is given; `cfmt!` reads `%s`
+  arguments through it. Make the print macros take `&CStr` for `%s` (call
+  sites pass `c"..."` or a `&CStr`, not `.as_ptr()`) and delete it.
 - **Behaviour changes to confirm against 1.32:**
   - cgame's and ui's `MEMORY_REMAINING` return fixed values (64 MB, and
     `c_int::MAX`): there is no hunk.
