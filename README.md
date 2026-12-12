@@ -270,7 +270,7 @@ the definition of correct.
 
 **Milestones.** Each lands with the full gate green.
 
-- **M0. Clear the deck.** Land `safe-zero-words`. Merge late-declared
+- **M0. Clear the deck (done).** Land `safe-zero-words`. Merge late-declared
   variables into their first assignment (`clippy --fix` with only
   `needless_late_init`; build both the baseq3 and missionpack cfgs after,
   since `--fix` renames variables unused in one of them). Delete dead code
