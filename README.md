@@ -40,7 +40,7 @@ Then, for every change:
 
     cd rust && cargo test --release && cargo xtask dist x64-vk && cd ..
     Q3H_NATIVE="ui cgame game" harness/gate.sh x64-vk quick   # about 30 s, while iterating
-    Q3H_NATIVE="ui cgame game" harness/gate.sh x64-vk         # about 6 minutes, before landing
+    Q3H_NATIVE="ui cgame game" harness/gate.sh x64-vk         # about a minute, before landing
 
 The gate checks the demo frame by frame (50 dB PSNR against 1.32), all 36
 maps (warnings identical to 1.32), network play both ways, and downloads.

@@ -13,7 +13,7 @@ case $QUICK in "" | quick) ;; *) echo "usage: gate.sh BUILD [quick]" >&2; exit 2
 # for Team Arena run botmatch.sh and maps.sh (the top-level README.md)
 [ "${Q3H_GAME:-baseq3}" = baseq3 ] || { echo "gate.sh: baseq3 only (Q3H_GAME=$Q3H_GAME)" >&2; exit 2; }
 rc=0
-step() { echo "== $*"; "$@" || rc=1; }
+step() { local t=$SECONDS; echo "== $*"; "$@" || rc=1; echo "   ($((SECONDS - t)) s)"; }
 case " ${Q3H_NATIVE:-} " in
 *" cgame "*)
 	# The engine with the QVM cgame, then the Rust cgame, which computes

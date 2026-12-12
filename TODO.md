@@ -1,7 +1,5 @@
 # TODO
 
-- **Gate time.** A full `harness/gate.sh x64-vk` takes about 6 minutes; it
-  should take about one.
 - **Frame rate.** About 820 fps since the switch to wgpu, against 950 with
   ash. Profile it and win it back.
 - **`cfmt!`.** Every `com_printf!`, `com_error!`, `fs_printf!` and
