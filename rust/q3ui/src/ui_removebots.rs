@@ -20,6 +20,7 @@ const ID_DELETE: c_int = 12;
 const ID_BACK: c_int = 13;
 const ID_BOTNAME0: c_int = 20;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct removeBotsMenuInfo_t {
     pub menu: menuframework_s,
@@ -37,7 +38,7 @@ pub struct removeBotsMenuInfo_t {
     botnames: [[c_char; 32]; 7],
     botClientNums: [c_int; MAX_BOTS as usize],
 }
-q3zero::zeroable!(removeBotsMenuInfo_t);
+}
 menu_items! { removeBotsMenuInfo_t { banner: Text, background: Bitmap, arrows: Bitmap, up: Bitmap, down: Bitmap, bots: [Text], delete: Bitmap, back: Bitmap }
     /// ItemStr::Buf(0, n): the name of bot n
     fn buf(&self, _a: u16, b: u16) -> CString {

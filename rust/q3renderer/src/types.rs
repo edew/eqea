@@ -321,6 +321,7 @@ pub struct dlight_s {
 }
 pub type dlight_t = dlight_s;
 
+zeroed_default! {
 #[derive(Copy, Clone)]
 pub struct trRefEntity_t {
     pub e: refEntity_t,
@@ -332,8 +333,9 @@ pub struct trRefEntity_t {
     pub ambientLightInt: c_int,
     pub directedLight: vec3_t,
 }
-zeroed_default!(trRefEntity_t);
+}
 
+zeroable! {
 #[derive(Default, Copy, Clone)]
 pub struct orientationr_t {
     pub origin: vec3_t,
@@ -341,7 +343,7 @@ pub struct orientationr_t {
     pub viewOrigin: vec3_t,
     pub modelMatrix: [f32; 16usize],
 }
-zeroable!(orientationr_t);
+}
 
 #[derive(Clone)]
 pub struct image_s {
@@ -381,6 +383,7 @@ impl Default for image_s {
 }
 pub type image_t = image_s;
 
+zeroed_default! {
 #[derive(Copy, Clone)]
 pub struct waveForm_t {
     pub func: genFunc_t,
@@ -389,8 +392,9 @@ pub struct waveForm_t {
     pub phase: f32,
     pub frequency: f32,
 }
-zeroed_default!(waveForm_t);
+}
 
+zeroed_default! {
 #[derive(Copy, Clone)]
 pub struct deformStage_t {
     pub deformation: deform_t,
@@ -401,8 +405,9 @@ pub struct deformStage_t {
     pub bulgeHeight: f32,
     pub bulgeSpeed: f32,
 }
-zeroed_default!(deformStage_t);
+}
 
+zeroed_default! {
 #[derive(Copy, Clone)]
 pub struct texModInfo_t {
     pub type_: texMod_t,
@@ -413,7 +418,7 @@ pub struct texModInfo_t {
     pub scroll: [f32; 2usize],
     pub rotateSpeed: f32,
 }
-zeroed_default!(texModInfo_t);
+}
 
 #[derive(Clone, Default)]
 pub struct textureBundle_t {
@@ -452,12 +457,13 @@ pub struct skyParms_t {
     pub innerbox: [Option<ImageId>; 6usize],
 }
 
+zeroable! {
 #[derive(Default, Copy, Clone)]
 pub struct fogParms_t {
     pub color: vec3_t,
     pub depthForOpaque: f32,
 }
-zeroable!(fogParms_t);
+}
 
 /// What a finished shader draws with. `stages` is shared (an `Rc`) so the
 /// back end can hold a shader's stages while it changes the renderer;
@@ -536,6 +542,7 @@ impl Default for shader_s {
 }
 pub type shader_t = shader_s;
 
+zeroed_default! {
 /// The front end's refdef. The entity, dlight, poly and draw surface arrays
 /// the C's pointers named are `Renderer::backEndData`'s (there is one, no
 /// SMP): here only their counts.
@@ -568,7 +575,7 @@ pub struct trRefdef_t {
     pub firstPoly: usize,
     pub firstDrawSurf: usize,
 }
-zeroed_default!(trRefdef_t);
+}
 
 impl trRefdef_t {
     /// `refdef.entities[n]`'s slot in `backEndData.entities`
@@ -617,6 +624,7 @@ impl Default for skin_s {
 }
 pub type skin_t = skin_s;
 
+zeroed_default! {
 #[derive(Copy, Clone)]
 pub struct fog_t {
     pub originalBrushNumber: c_int,
@@ -627,8 +635,9 @@ pub struct fog_t {
     pub hasSurface: qboolean,
     pub surface: [f32; 4usize],
 }
-zeroed_default!(fog_t);
+}
 
+zeroed_default! {
 #[derive(Copy, Clone)]
 pub struct viewParms_t {
     pub or: orientationr_t,
@@ -650,7 +659,7 @@ pub struct viewParms_t {
     pub visBounds: [vec3_t; 2usize],
     pub zFar: f32,
 }
-zeroed_default!(viewParms_t);
+}
 
 // ---------------------------------------------------------------------------
 // Surfaces. The C's `surfaceType_t *` (the first field of every surface
@@ -886,6 +895,7 @@ impl Default for model_t {
 }
 pub type model_s = model_t;
 
+zeroable! {
 #[derive(Default, Copy, Clone)]
 pub struct frontEndCounters_t {
     pub c_sphere_cull_patch_in: c_int,
@@ -904,8 +914,9 @@ pub struct frontEndCounters_t {
     pub c_dlightSurfaces: c_int,
     pub c_dlightSurfacesCulled: c_int,
 }
-zeroable!(frontEndCounters_t);
+}
 
+zeroable! {
 #[derive(Default, Copy, Clone)]
 pub struct backEndCounters_t {
     pub c_surfaces: c_int,
@@ -918,8 +929,9 @@ pub struct backEndCounters_t {
     pub c_dlightIndexes: c_int,
     pub msec: c_int,
 }
-zeroable!(backEndCounters_t);
+}
 
+zeroed_default! {
 #[derive(Copy, Clone)]
 pub struct backEndState_t {
     pub refdef: trRefdef_t,
@@ -931,7 +943,7 @@ pub struct backEndState_t {
     pub projection2D: qboolean,
     pub color2D: [byte; 4usize],
 }
-zeroed_default!(backEndState_t);
+}
 
 /// tr_local.h's trGlobals_t. `numImages`, `numShaders`, `numModels`,
 /// `numSkins` are the Vecs' lengths; `world` is None when no map is loaded
@@ -1037,14 +1049,16 @@ impl trGlobals_t {
 
 pub type color4ub_t = [byte; 4usize];
 
+zeroed_default! {
 #[derive(Copy, Clone)]
 pub struct stageVars {
     pub colors: [color4ub_t; 1000usize],
     pub texcoords: [[vec2_t; 1000usize]; 2usize],
 }
-zeroed_default!(stageVars);
+}
 pub type stageVars_t = stageVars;
 
+zeroed_default! {
 /// 16-byte aligned (R_Init warns when tess.xyz is not, and gcc gives the C's
 /// `tess` at least that): the size is a multiple of 16 already, so only
 /// the alignment differs from the C type's
@@ -1070,7 +1084,7 @@ pub struct shaderCommands_s {
     pub numPasses: c_int,
     pub currentStageIteratorFunc: Option<fn(&mut crate::state::Renderer)>,
 }
-zeroed_default!(shaderCommands_s);
+}
 pub type shaderCommands_t = shaderCommands_s;
 
 // ---------------------------------------------------------------------------

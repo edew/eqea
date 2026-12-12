@@ -24,6 +24,7 @@ const ID_NIGHTMARE: c_int = 14;
 const ID_BACK: c_int = 15;
 const ID_FIGHT: c_int = 16;
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct skillMenuInfo_t {
@@ -44,7 +45,7 @@ pub struct skillMenuInfo_t {
     nightmareSound: sfxHandle_t,
     silenceSound: sfxHandle_t,
 }
-q3zero::zeroable!(skillMenuInfo_t);
+}
 menu_items! { skillMenuInfo_t { art_frame: Bitmap, art_banner: Text, item_baby: Text, item_easy: Text, item_medium: Text, item_hard: Text, item_nightmare: Text, art_skillPic: Bitmap, item_back: Bitmap, item_fight: Bitmap } }
 
 fn SetSkillColor(skillMenuInfo: &mut skillMenuInfo_t, skill: c_int, color: &'static vec4_t) {

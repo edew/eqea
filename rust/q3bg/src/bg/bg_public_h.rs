@@ -160,6 +160,7 @@ pub const WEAPON_RAISING: weaponstate_t = 1;
 pub const WEAPON_DROPPING: weaponstate_t = 2;
 pub const WEAPON_FIRING: weaponstate_t = 3;
 pub type weaponstate_t = c_int;
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct pmove_t {
@@ -187,6 +188,7 @@ pub struct pmove_t {
     /// for fixed msec Pmove
     pub pmove_fixed: c_int,
     pub pmove_msec: c_int,
+}
 }
 /// The callbacks pmove_t carried (`trace`, `pointcontents`) to test the
 /// world: they differ between game and cgame. `Pmove` takes the playerState
@@ -486,6 +488,7 @@ pub const FLAG_STAND2RUN: animNumber_t = 36;
 pub const MAX_TOTALANIMATIONS: animNumber_t = 37;
 /// animations
 pub type animNumber_t = c_int;
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct animation_s {
@@ -501,6 +504,7 @@ pub struct animation_s {
     pub reversed: c_int,
     /// true if animation should flipflop back to base
     pub flipflop: c_int,
+}
 }
 pub type animation_t = animation_s;
 pub const TEAM_FREE: team_t = 0;

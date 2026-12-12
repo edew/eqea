@@ -1576,6 +1576,7 @@ name = "q3core"
 version = "0.1.0"
 dependencies = [
  "q3types",
+ "q3zero",
 ]
 
 [[package]]
@@ -1669,6 +1670,7 @@ version = "0.1.0"
 dependencies = [
  "q3core",
  "q3types",
+ "q3zero",
 ]
 
 [[package]]
@@ -1748,6 +1750,7 @@ dependencies = [
  "q3host",
  "q3shared",
  "q3types",
+ "q3zero",
 ]
 
 [[package]]

@@ -19,6 +19,7 @@ const ID_BACK: c_int = 15;
 
 static rate_items: &[&CStr] = &[c"<= 28.8K", c"33.6K", c"56K", c"ISDN", c"LAN/Cable/xDSL"];
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct networkOptionsInfo_t {
     pub menu: menuframework_s,
@@ -36,7 +37,7 @@ pub struct networkOptionsInfo_t {
 
     back: menubitmap_s,
 }
-q3zero::zeroable!(networkOptionsInfo_t);
+}
 menu_items! { networkOptionsInfo_t { banner: Text, framel: Bitmap, framer: Bitmap, graphics: Text, display: Text, sound: Text, network: Text, rate: List, back: Bitmap } }
 
 /*

@@ -7,7 +7,8 @@ pub const CMD_BACKUP: i32 = 64;
 pub const CMD_MASK: i32 = 63;
 pub const MAX_ENTITIES_IN_SNAPSHOT: i32 = 256;
 pub const CGAME_IMPORT_API_VERSION: i32 = 4;
-#[repr(C)]
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct snapshot_t {
     pub snapFlags: ::core::ffi::c_int,
@@ -20,7 +21,7 @@ pub struct snapshot_t {
     pub numServerCommands: ::core::ffi::c_int,
     pub serverCommandSequence: ::core::ffi::c_int,
 }
-crate::zeroed_default!(snapshot_t);
+}
 pub const CGAME_EVENT_NONE: ::core::ffi::c_uint = 0;
 pub const CGAME_EVENT_TEAMMENU: ::core::ffi::c_uint = 1;
 pub const CGAME_EVENT_SCOREBOARD: ::core::ffi::c_uint = 2;

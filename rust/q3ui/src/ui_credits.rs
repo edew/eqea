@@ -5,12 +5,13 @@
 
 use super::*;
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct creditsmenu_t {
     pub menu: menuframework_s,
 }
-q3zero::zeroable!(creditsmenu_t);
+}
 menu_items! { creditsmenu_t {  } }
 
 /*

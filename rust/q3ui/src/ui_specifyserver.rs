@@ -28,6 +28,7 @@ static specifyserver_artlist: [&CStr; 6] = [
     SPECIFYSERVER_FIGHT1,
 ];
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct specifyserver_t {
     pub menu: menuframework_s,
@@ -39,7 +40,7 @@ pub struct specifyserver_t {
     go: menubitmap_s,
     back: menubitmap_s,
 }
-q3zero::zeroable!(specifyserver_t);
+}
 menu_items! { specifyserver_t { banner: Text, framel: Bitmap, framer: Bitmap, domain: Field, port: Field, go: Bitmap, back: Bitmap } }
 
 /*

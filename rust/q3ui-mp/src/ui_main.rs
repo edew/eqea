@@ -6312,6 +6312,7 @@ pub fn UI_DrawConnectScreen(ui: &mut UiState, overlay: qboolean) {
     // password required / connection rejected information goes here
 }
 
+q3zero::zeroable! {
 /// The module's cvars (the C's ui_* vmCvar_t globals), in owned state
 /// (UiState::cv).
 pub struct UiCvars {
@@ -6427,8 +6428,8 @@ pub struct UiCvars {
     pub ui_realWarmUp: vmCvar_t,
     pub ui_serverStatusTimeOut: vmCvar_t,
 }
+}
 
-q3zero::zeroable!(UiCvars);
 
 impl UiCvars {
     fn new() -> UiCvars {

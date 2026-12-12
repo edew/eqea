@@ -24,6 +24,7 @@ const ID_CIN_TIER6: c_int = 18;
 const ID_CIN_TIER7: c_int = 19;
 const ID_CIN_END: c_int = 20;
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct cinematicsMenuInfo_t {
@@ -43,7 +44,7 @@ pub struct cinematicsMenuInfo_t {
     cin_end: menutext_s,
     back: menubitmap_s,
 }
-q3zero::zeroable!(cinematicsMenuInfo_t);
+}
 menu_items! { cinematicsMenuInfo_t { banner: Text, framel: Bitmap, framer: Bitmap, cin_idlogo: Text, cin_intro: Text, cin_tier1: Text, cin_tier2: Text, cin_tier3: Text, cin_tier4: Text, cin_tier5: Text, cin_tier6: Text, cin_tier7: Text, cin_end: Text, back: Bitmap } }
 
 static cinematics: [&CStr; 10] =

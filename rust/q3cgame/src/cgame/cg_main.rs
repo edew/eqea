@@ -100,6 +100,7 @@ pub const ENTRY: ModuleEntry =
 
 macro_rules! vm_cvars {
     ($($(#[$m:meta])* $name:ident),* $(,)?) => {
+q3zero::zeroable! {
         /// The module's vmCvar_ts, in CgState (cx.cv)
         pub struct CgCvars {
             $(
@@ -107,6 +108,7 @@ macro_rules! vm_cvars {
                 pub $name: vmCvar_t,
             )*
         }
+}
     };
 }
 

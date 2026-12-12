@@ -113,6 +113,7 @@ const ANIM_GESTURE: c_int = 23;
 const ANIM_DIE: c_int = 24;
 const ANIM_CHAT: c_int = 25;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct controls_t {
     pub menu: menuframework_s,
@@ -190,7 +191,7 @@ pub struct controls_t {
     back: menubitmap_s,
     name: menutext_s,
 }
-q3zero::zeroable!(controls_t);
+}
 menu_items! { controls_t { banner: Text, framel: Bitmap, framer: Bitmap, player: Bitmap, movement: Text, looking: Text, weapons: Text, misc: Text, walkforward: Action, backpedal: Action, stepleft: Action, stepright: Action, moveup: Action, movedown: Action, turnleft: Action, turnright: Action, sidestep: Action, run: Action, machinegun: Action, chainsaw: Action, shotgun: Action, grenadelauncher: Action, rocketlauncher: Action, lightning: Action, railgun: Action, plasma: Action, bfg: Action, attack: Action, prevweapon: Action, nextweapon: Action, lookup: Action, lookdown: Action, mouselook: Action, freelook: RadioButton, centerview: Action, zoomview: Action, gesture: Action, invertmouse: RadioButton, sensitivity: Slider, smoothmouse: RadioButton, alwaysrun: RadioButton, showscores: Action, autoswitch: RadioButton, useitem: Action, chat: Action, chat2: Action, chat3: Action, chat4: Action, joyenable: RadioButton, joythreshold: Slider, back: Bitmap, name: Text }
     /// ItemStr::Buf(0, 0): the player's name
     fn buf(&self, _a: u16, _b: u16) -> CString {

@@ -70,7 +70,7 @@ use qcommon::vm::{
     current_vm, game_exports, vm_call, vm_call_native, vm_create, vm_free, vm_get, vm_restart, SyscallArgs, Vm,
     VmHandle,
 };
-use q3zero::Words;
+use q3zero::{Pack, PackExt};
 
 use crate::engine::{Sys_Milliseconds, Sys_SnapVector};
 use crate::game_imports::GAME_IMPORTS;
@@ -266,15 +266,6 @@ fn vmf(x: isize) -> f32 {
     f32::from_bits(x as c_int as u32)
 }
 
-/// A plain struct of the module interface, viewed as its words, so a
-/// bytecode module's copy of it (little-endian bytes in the VM's memory) is
-/// read and written without a pointer. Every type listed has only 4-byte
-/// integers and floats and arrays of bytes, which `words!` checks the size
-/// and alignment of.
-#[repr(transparent)]
-#[derive(Clone, Copy)]
-struct W<T>(T);
-
 /// The start of a `bot_consolemessage_t` the module's copy has: up to the end
 /// of `message`, not the list links (whose size differs between the QVM and
 /// the engine)
@@ -300,58 +291,45 @@ const _: () = assert!(
         && std::mem::offset_of!(bot_consolemessage_t, type_) == 8
 );
 
-q3zero::words!(
-    W<sharedEntity_t>,
-    W<vmCvar_t>,
-    W<trace_t>,
-    W<usercmd_t>,
-    W<qtime_t>,
-    W<pc_token_t>,
-    W<bot_input_t>,
-    W<bot_entitystate_t>,
-    W<aas_entityinfo_t>,
-    W<aas_areainfo_t>,
-    W<aas_altroutegoal_t>,
-    W<aas_predictroute_t>,
-    W<aas_clientmove_t>,
-    W<bot_match_t>,
-    W<bot_goal_t>,
-    W<bot_initmove_t>,
-    W<bot_moveresult_t>,
-    W<weaponinfo_t>,
-    W<ConsoleHead>,
-);
+impl Pack for ConsoleHead {
+    const SIZE: usize = 4 + 4 + 4 + MAX_MESSAGE_SIZE as usize;
+    fn write_le(&self, out: &mut [u8]) {
+        self.handle.write_le(out);
+        self.time.write_le(&mut out[4..]);
+        self.type_.write_le(&mut out[8..]);
+        self.message.write_le(&mut out[12..]);
+    }
+    fn read_le(&mut self, b: &[u8]) {
+        self.handle.read_le(b);
+        self.time.read_le(&b[4..]);
+        self.type_.read_le(&b[8..]);
+        self.message.read_le(&b[12..]);
+    }
+}
+const _: () = assert!(<ConsoleHead as Pack>::SIZE == std::mem::size_of::<ConsoleHead>());
 
 /// `n` structs at argument `i` (bounds-checked: past the end of the data
 /// segment is ERR_DROP)
-fn rds<T: Default + Copy>(vm: &Vm, args: &SyscallArgs, i: usize, n: usize) -> ComResult<Vec<T>>
-where
-    W<T>: Words,
+fn rds<T: Default + Pack>(vm: &Vm, args: &SyscallArgs, i: usize, n: usize) -> ComResult<Vec<T>>
 {
     let b = vm.arg_read(args, i, n.saturating_mul(size_of::<T>()))?;
     let mut v = Vec::with_capacity(n);
     for rec in b.chunks_exact(size_of::<T>()) {
-        let mut w = W(T::default());
-        for (d, c) in w.words_mut().iter_mut().zip(rec.chunks_exact(4)) {
-            *d = i32::from_le_bytes([c[0], c[1], c[2], c[3]]);
-        }
-        v.push(w.0);
+        let mut t = T::default();
+        t.load(rec);
+        v.push(t);
     }
     Ok(v)
 }
 
 /// The struct at argument `i`
-fn rd<T: Default + Copy>(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<T>
-where
-    W<T>: Words,
+fn rd<T: Default + Pack>(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<T>
 {
     Ok(rds::<T>(vm, args, i, 1)?.pop().unwrap_or_default())
 }
 
 /// The struct at argument `i`, None if it is NULL
-fn rd_opt<T: Default + Copy>(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<Option<T>>
-where
-    W<T>: Words,
+fn rd_opt<T: Default + Pack>(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<Option<T>>
 {
     if vm.arg_is_null(args, i) {
         return Ok(None);
@@ -360,30 +338,24 @@ where
 }
 
 /// Writes the structs at argument `i`
-fn wrs<T: Copy>(vm: &Vm, args: &SyscallArgs, i: usize, v: &[T]) -> ComResult<()>
-where
-    W<T>: Words,
+fn wrs<T: Pack>(vm: &Vm, args: &SyscallArgs, i: usize, v: &[T]) -> ComResult<()>
 {
-    let mut b = Vec::with_capacity(v.len() * size_of::<T>());
-    for t in v {
-        b.extend(W(*t).words().iter().flat_map(|w| w.to_le_bytes()));
+    let mut b = vec![0u8; v.len() * size_of::<T>()];
+    for (t, rec) in v.iter().zip(b.chunks_exact_mut(size_of::<T>())) {
+        t.store(rec);
     }
     vm.arg_write(args, i, &b)
 }
 
 /// Writes the struct at argument `i`
-fn wr<T: Copy>(vm: &Vm, args: &SyscallArgs, i: usize, v: &T) -> ComResult<()>
-where
-    W<T>: Words,
+fn wr<T: Pack>(vm: &Vm, args: &SyscallArgs, i: usize, v: &T) -> ComResult<()>
 {
     wrs(vm, args, i, std::slice::from_ref(v))
 }
 
 /// The struct at argument `i`, as `f` changes it (what `f` leaves alone
 /// stays as it was in the module's memory)
-fn io<T: Default + Copy, R>(vm: &Vm, args: &SyscallArgs, i: usize, f: impl FnOnce(&mut T) -> R) -> ComResult<R>
-where
-    W<T>: Words,
+fn io<T: Default + Pack, R>(vm: &Vm, args: &SyscallArgs, i: usize, f: impl FnOnce(&mut T) -> R) -> ComResult<R>
 {
     let mut t = rd::<T>(vm, args, i)?;
     let r = f(&mut t);

@@ -27,6 +27,7 @@ const ID_LEFT: c_int = 14;
 const ARROWS_WIDTH: c_int = 128;
 const ARROWS_HEIGHT: c_int = 48;
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct demos_t {
@@ -49,7 +50,7 @@ pub struct demos_t {
     /// the start of each name in `names`
     demolist: [u16; MAX_DEMOS as usize],
 }
-q3zero::zeroable!(demos_t);
+}
 menu_items! { demos_t { banner: Text, framel: Bitmap, framer: Bitmap, list: List, arrows: Bitmap, left: Bitmap, right: Bitmap, back: Bitmap, go: Bitmap }
     fn name(&self, _a: u16, i: usize) -> CString {
         cstr(&self.names[self.demolist[i] as usize..])

@@ -10,7 +10,8 @@ pub const SORT_CLIENTS: i32 = 2;
 pub const SORT_GAME: i32 = 3;
 pub const SORT_PING: i32 = 4;
 pub const SORT_PUNKBUSTER: i32 = 5;
-#[repr(C)]
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct uiClientState_t {
     pub connState: connstate_t,
@@ -20,7 +21,7 @@ pub struct uiClientState_t {
     pub updateInfoString: [::core::ffi::c_char; 1024usize],
     pub messageString: [::core::ffi::c_char; 1024usize],
 }
-crate::zeroed_default!(uiClientState_t);
+}
 pub const UI_ERROR: uiImport_t = 0;
 pub const UI_PRINT: uiImport_t = 1;
 pub const UI_MILLISECONDS: uiImport_t = 2;

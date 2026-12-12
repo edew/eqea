@@ -10,6 +10,7 @@ const ART_CONFIRM_FRAME: &CStr = c"menu/art/cut_frame";
 const ID_CONFIRM_NO: c_int = 10;
 const ID_CONFIRM_YES: c_int = 11;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct confirmMenu_t {
     pub menu: menuframework_s,
@@ -25,7 +26,7 @@ pub struct confirmMenu_t {
     style: c_int,
     lines: Option<&'static [&'static CStr]>,
 }
-q3zero::zeroable!(confirmMenu_t);
+}
 menu_items! { confirmMenu_t { no: Text, yes: Text } }
 
 /*

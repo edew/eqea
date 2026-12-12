@@ -28,6 +28,7 @@ const ID_BACK: c_int = 138;
 
 const NUM_CROSSHAIRS: c_int = 10;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct preferences_t {
     pub menu: menuframework_s,
@@ -51,7 +52,7 @@ pub struct preferences_t {
 
     crosshairShader: [qhandle_t; NUM_CROSSHAIRS as usize],
 }
-q3zero::zeroable!(preferences_t);
+}
 menu_items! { preferences_t { banner: Text, framel: Bitmap, framer: Bitmap, crosshair: List, simpleitems: RadioButton, brass: RadioButton, wallmarks: RadioButton, dynamiclights: RadioButton, identifytarget: RadioButton, highqualitysky: RadioButton, synceveryframe: RadioButton, forcemodel: RadioButton, drawteamoverlay: List, allowdownload: RadioButton, back: Bitmap } }
 
 static teamoverlay_names: &[&CStr] = &[c"off", c"upper right", c"lower right", c"lower left"];

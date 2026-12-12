@@ -7,6 +7,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+q3zero = { path = "../q3zero" }
 q3core = { path = "../q3core" }
 q3shared = { path = "../q3shared" }
 q3types = { path = "../q3types" }

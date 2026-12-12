@@ -1421,6 +1421,7 @@ LAGOMETER
 
 const LAG_SAMPLES: c_int = 128;
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct lagometer_t {
@@ -1429,6 +1430,7 @@ pub struct lagometer_t {
     pub snapshotFlags: [c_int; LAG_SAMPLES as usize],
     pub snapshotSamples: [c_int; LAG_SAMPLES as usize],
     pub snapshotCount: c_int,
+}
 }
 
 /// CG_AddLagometerFrameInfo: adds the current interpolate / extrapolate

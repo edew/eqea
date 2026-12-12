@@ -368,3 +368,7 @@ impl LongDouble {
         matches!(self.unpack(), Class::Nan(..))
     }
 }
+
+impl q3zero::Zeroed for LongDouble {
+    const ZERO: Self = LongDouble([0; 16]);
+}

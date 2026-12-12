@@ -105,14 +105,16 @@ pub static punkbuster_items: [&CStr; 2] = [c"Disabled", c"Enabled"];
 
 pub static punkbuster_msg: [&CStr; 4] = [c"PunkBuster will be", c"disabled the next time", c"Quake III Arena", c"is started."];
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 struct pinglist_t {
     adrstr: [c_char; MAX_ADDRESSLENGTH as usize],
     start: c_int,
 }
-q3zero::zeroable!(pinglist_t);
+}
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 struct servernode_t {
@@ -129,8 +131,9 @@ struct servernode_t {
     maxPing: c_int,
     bPB: qboolean,
 }
-q3zero::zeroable!(servernode_t);
+}
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 struct table_t {
@@ -139,8 +142,9 @@ struct table_t {
     list: usize,
     node: usize,
 }
-q3zero::zeroable!(table_t);
+}
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct arenaservers_t {
@@ -189,7 +193,7 @@ pub struct arenaservers_t {
     punkbuster: menulist_s,
     pblogo: menubitmap_s,
 }
-q3zero::zeroable!(arenaservers_t);
+}
 menu_items! { arenaservers_t { banner: Text, master: List, gametype: List, sortkey: List, showfull: RadioButton, showempty: RadioButton, list: List, mappic: Bitmap, arrows: Bitmap, up: Bitmap, down: Bitmap, status: Text, statusbar: Text, remove: Bitmap, back: Bitmap, refresh: Bitmap, specify: Bitmap, create: Bitmap, go: Bitmap, punkbuster: List, pblogo: Bitmap }
     fn buf(&self, a: u16, _b: u16) -> CString {
         match a {

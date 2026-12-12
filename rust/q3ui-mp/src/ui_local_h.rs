@@ -29,6 +29,7 @@ pub const MAX_DEMOS: i32 = 256;
 pub const MAX_MOVIES: i32 = 256;
 pub const MAX_PLAYERMODELS: i32 = 256;
 pub const ASSET_BACKGROUND: &[u8; 13] = b"uiBackground\0";
+q3zero::zeroable! {
 ///FIXME ripped from cg_local.h
 #[derive(Copy, Clone)]
 pub struct lerpFrame_t {
@@ -50,7 +51,8 @@ pub struct lerpFrame_t {
     /// time when the first frame of the animation will be exact
     pub animationTime: c_int,
 }
-q3zero::zeroable!(lerpFrame_t);
+}
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct playerInfo_t {
     /// model info
@@ -90,7 +92,7 @@ pub struct playerInfo_t {
     pub barrelTime: c_int,
     pub realWeapon: c_int,
 }
-q3zero::zeroable!(playerInfo_t);
+}
 #[derive(Copy, Clone, Default)]
 pub struct characterInfo {
     pub name: Option<PStr>,
@@ -141,11 +143,14 @@ pub struct tierInfo {
     pub gameTypes: [c_int; 3usize],
     pub mapHandles: [qhandle_t; 3usize],
 }
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct pinglist_t {
     pub adrstr: [c_char; 64usize],
     pub start: c_int,
 }
+}
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct serverStatus_s {
     pub pingList: [pinglist_t; 32usize],
@@ -175,8 +180,9 @@ pub struct serverStatus_s {
     pub motdTime: c_int,
     pub motd: [c_char; 1024usize],
 }
-q3zero::zeroable!(serverStatus_s);
+}
 pub type serverStatus_t = serverStatus_s;
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct pendingServer_t {
     pub adrstr: [c_char; 64usize],
@@ -185,12 +191,14 @@ pub struct pendingServer_t {
     pub serverNum: c_int,
     pub valid: qboolean,
 }
+}
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct pendingServerStatus_t {
     pub num: c_int,
     pub server: [pendingServer_t; 16usize],
 }
-q3zero::zeroable!(pendingServerStatus_t);
+}
 /// A server's status: its cvars and players as the browser's lines (the
 /// C's lines pointed into its text and pings buffers; they are owned
 /// strings here, up to MAX_SERVERSTATUS_LINES of them)
@@ -340,6 +348,7 @@ impl uiInfo_t {
         }
     }
 }
+q3zero::zeroable! {
 /// for tracking sp game info in Team Arena
 #[derive(Copy, Clone)]
 pub struct postGameInfo_s {
@@ -360,6 +369,6 @@ pub struct postGameInfo_s {
     pub skillBonus: c_int,
     pub baseScore: c_int,
 }
-q3zero::zeroable!(postGameInfo_s);
+}
 /// for tracking sp game info in Team Arena
 pub type postGameInfo_t = postGameInfo_s;
