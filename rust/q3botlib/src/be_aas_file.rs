@@ -48,17 +48,146 @@ pub(crate) fn AAS_DumpAASData(aasworld: &mut AasWorld) {
     aasworld.initialized = qfalse;
 }
 
+/// One of the file's records, read from its bytes as x86 has them
+/// (little-endian, the C struct's layout).
+trait Record: Default {
+    fn read(r: &mut Reader) -> Self;
+}
+
+/// The next fields of a record, in order (zero past its end)
+struct Reader<'a>(&'a [u8]);
+
+impl Reader<'_> {
+    fn take<const N: usize>(&mut self) -> [u8; N] {
+        let (head, rest) = self.0.split_at(N.min(self.0.len()));
+        self.0 = rest;
+        let mut b = [0u8; N];
+        b[..head.len()].copy_from_slice(head);
+        b
+    }
+    fn i(&mut self) -> c_int {
+        c_int::from_le_bytes(self.take())
+    }
+    fn f(&mut self) -> f32 {
+        f32::from_le_bytes(self.take())
+    }
+    fn u16(&mut self) -> u16 {
+        u16::from_le_bytes(self.take())
+    }
+    fn v(&mut self) -> vec3_t {
+        [self.f(), self.f(), self.f()]
+    }
+}
+
+impl Record for c_int {
+    fn read(r: &mut Reader) -> Self {
+        r.i()
+    }
+}
+impl Record for vec3_t {
+    fn read(r: &mut Reader) -> Self {
+        r.v()
+    }
+}
+impl Record for aas_bbox_t {
+    fn read(r: &mut Reader) -> Self {
+        aas_bbox_t { presencetype: r.i(), flags: r.i(), mins: r.v(), maxs: r.v() }
+    }
+}
+impl Record for aas_plane_t {
+    fn read(r: &mut Reader) -> Self {
+        aas_plane_t { normal: r.v(), dist: r.f(), type_: r.i() }
+    }
+}
+impl Record for aas_edge_t {
+    fn read(r: &mut Reader) -> Self {
+        aas_edge_t { v: [r.i(), r.i()] }
+    }
+}
+impl Record for aas_face_t {
+    fn read(r: &mut Reader) -> Self {
+        aas_face_t {
+            planenum: r.i(),
+            faceflags: r.i(),
+            numedges: r.i(),
+            firstedge: r.i(),
+            frontarea: r.i(),
+            backarea: r.i(),
+        }
+    }
+}
+impl Record for aas_area_t {
+    fn read(r: &mut Reader) -> Self {
+        aas_area_t {
+            areanum: r.i(),
+            numfaces: r.i(),
+            firstface: r.i(),
+            mins: r.v(),
+            maxs: r.v(),
+            center: r.v(),
+        }
+    }
+}
+impl Record for aas_areasettings_t {
+    fn read(r: &mut Reader) -> Self {
+        aas_areasettings_t {
+            contents: r.i(),
+            areaflags: r.i(),
+            presencetype: r.i(),
+            cluster: r.i(),
+            clusterareanum: r.i(),
+            numreachableareas: r.i(),
+            firstreachablearea: r.i(),
+        }
+    }
+}
+impl Record for aas_reachability_t {
+    fn read(r: &mut Reader) -> Self {
+        aas_reachability_t {
+            areanum: r.i(),
+            facenum: r.i(),
+            edgenum: r.i(),
+            start: r.v(),
+            end: r.v(),
+            traveltype: r.i(),
+            traveltime: r.u16(),
+        }
+    }
+}
+impl Record for aas_node_t {
+    fn read(r: &mut Reader) -> Self {
+        aas_node_t { planenum: r.i(), children: [r.i(), r.i()] }
+    }
+}
+impl Record for aas_portal_t {
+    fn read(r: &mut Reader) -> Self {
+        aas_portal_t { areanum: r.i(), frontcluster: r.i(), backcluster: r.i(), clusterareanum: [r.i(), r.i()] }
+    }
+}
+impl Record for aas_cluster_t {
+    fn read(r: &mut Reader) -> Self {
+        aas_cluster_t { numareas: r.i(), numreachabilityareas: r.i(), numportals: r.i(), firstportal: r.i() }
+    }
+}
+impl Record for aas_header_t {
+    fn read(r: &mut Reader) -> Self {
+        let (ident, version, bspchecksum) = (r.i(), r.i(), r.i());
+        let lumps = std::array::from_fn(|_| aas_lump_t { fileofs: r.i(), filelen: r.i() });
+        aas_header_t { ident, version, bspchecksum, lumps }
+    }
+}
+
 /// A lump of the file as whole `T`s, in a `Vec` over the C's `length + 1`
 /// bytes, or one zeroed `T` for an empty lump, as the C allocates it. None
 /// when the lump leaves the file or is not whole records.
-fn aas_lump<T: q3zero::AnyBytes + Default>(file: &[u8], offset: c_int, length: c_int) -> Option<Vec<T>> {
+fn aas_lump<T: Record + Clone>(file: &[u8], offset: c_int, length: c_int) -> Option<Vec<T>> {
     let (ofs, len) = (usize::try_from(offset).ok()?, usize::try_from(length).ok()?);
     let data = file.get(ofs..ofs.checked_add(len)?)?;
     if len % size_of::<T>() != 0 {
         return None;
     }
-    let mut buf = zeroed_vec::<T>(if len == 0 { 1 } else { (len + 1).div_ceil(size_of::<T>()) });
-    q3zero::copy_into(&mut buf, data);
+    let mut buf: Vec<T> = data.chunks_exact(size_of::<T>()).map(|c| T::read(&mut Reader(c))).collect();
+    buf.resize(if len == 0 { 1 } else { (len + 1).div_ceil(size_of::<T>()) }, T::default());
     Some(buf)
 }
 
@@ -219,8 +348,7 @@ pub(crate) fn AAS_LoadAASFile(filename: &CStr, aasworld: &mut AasWorld) -> c_int
     let mut hbytes = [0u8; size_of::<aas_header_t>()];
     let n = file.len().min(hbytes.len());
     hbytes[..n].copy_from_slice(&file[..n]);
-    let mut header = aas_header_t::default();
-    q3zero::copy_into(std::slice::from_mut(&mut header), &hbytes);
+    let mut header = aas_header_t::read(&mut Reader(&hbytes));
     //check header identification
     if header.ident != AASID {
         AAS_Error!(c"%s is not an AAS file\n", filename);
@@ -235,7 +363,7 @@ pub(crate) fn AAS_LoadAASFile(filename: &CStr, aasworld: &mut AasWorld) -> c_int
     //
     if header.version == AASVERSION {
         AAS_DData(&mut hbytes[8..]);
-        q3zero::copy_into(std::slice::from_mut(&mut header), &hbytes);
+        header = aas_header_t::read(&mut Reader(&hbytes));
     }
     //
     aasworld.bspchecksum = c_atoi(&LibVarGetString(c"sv_mapChecksum"));

@@ -187,19 +187,3 @@ pub struct aas_header_s {
     pub lumps: [aas_lump_t; 14usize],
 }
 pub type aas_header_t = aas_header_s;
-
-// the file's records, read from its bytes (be_aas_file.rs)
-q3zero::any_bytes!(
-    aas_bbox_s,
-    aas_reachability_s,
-    aas_areasettings_s,
-    aas_portal_s,
-    aas_cluster_s,
-    aas_plane_s,
-    aas_edge_s,
-    aas_face_s,
-    aas_area_s,
-    aas_node_s,
-    aas_lump_t,
-    aas_header_s,
-);
