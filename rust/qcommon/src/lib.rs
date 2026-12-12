@@ -45,4 +45,5 @@ pub mod raising;
 pub mod sys;
 pub mod vm;
 pub mod vm_interpreted;
+pub mod vm_marshal;
 pub mod zip;

@@ -99,6 +99,8 @@ pub mod cfloat;
 pub mod error;
 pub use q3core::cvar;
 pub use q3core::global;
+pub mod game_table;
+pub mod imports;
 pub mod index;
 pub mod lent;
 pub use q3core::libc;

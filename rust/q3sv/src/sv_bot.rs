@@ -35,7 +35,7 @@
 use q3shared::{c, com_err};
 use q3shared::error::{ComResult, OrRaise};
 use q3core::cstr_raw::cstr;
-use std::ffi::{c_char, c_int, c_long, CStr, CString};
+use std::ffi::{c_char, c_int, CStr, CString};
 
 
 use q3botlib::be_interface::BotImport;
@@ -45,12 +45,12 @@ use q3shared::q_math::{RadiusFromBounds, VectorNormalize};
 use q3shared::q_shared::Q_strncpyz;
 use qcommon::cm::load::{CM_EntityString, CM_InlineModel, CM_ModelBounds};
 use qcommon::cvar::{Cvar_Get, Cvar_VariableIntegerValue};
-use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_Read, FS_Seek, FS_Write};
+use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_Read};
 use qcommon::net_chan::NA_BOT;
 
 use crate::state::{enter, park, ServerState};
 use crate::sv_client::SV_ExecuteClientCommand;
-use crate::sv_game::{botlib, game_bot_ai_start_frame, SV_inPVS, BOTLIB};
+use crate::sv_game::{botlib, game_bot_ai_start_frame, BOTLIB};
 use crate::sv_main::*;
 use crate::sv_world::{SV_ClipToEntity, SV_PointContents, SV_Trace};
 use q3types::*;
