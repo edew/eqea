@@ -8,13 +8,12 @@
 //! gives shaderCommands_t that alignment.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
-use crate::draw::{color_ub, draw_elements, draw_prim, gl, set_color, texture_2d, vertex, Prim, Vertex};
+use crate::draw::{color_ub, draw_elements, draw_prim, set_color, texture_2d, vertex, Prim, Vertex};
 use crate::shared::*;
-use crate::tr_backend::{GL_Bind, GL_Cull, GL_SelectTexture, GL_State, GL_TexEnv};
+use crate::tr_backend::{GL_Bind, GL_Cull, GL_SelectTexture, GL_State, GL_TexEnv, RB_UploadCinematic};
 use crate::tr_init::{
     r_debugSort, r_lightmap, r_offsetFactor, r_offsetUnits, r_shownormals, r_showtris, r_uiFullScreen, r_vertexLight,
 };
-use crate::tr_main::Renderer;
 
 use crate::tr_shade_calc::{
     RB_CalcAlphaFromEntity, RB_CalcAlphaFromOneMinusEntity, RB_CalcColorFromEntity, RB_CalcColorFromOneMinusEntity,
@@ -36,15 +35,16 @@ use q3shared::q_math::Q_fabs;
 /// R_DrawElements: one glDrawElements of tess's first `numIndexes`
 /// indexes, whose vertex i has `color(i)` and unit 0's and 1's
 /// coordinates `tc(i)`
-unsafe fn R_DrawElements(
-    input: *const shaderCommands_t,
+fn R_DrawElements(
+    r: &Renderer,
     numIndexes: c_int,
     color: impl Fn(usize) -> [f32; 4],
     tc: impl Fn(usize) -> ([f32; 2], [f32; 2]),
 ) {
-    let indexes = &(&(*input).indexes)[..numIndexes as usize];
-    draw_elements((*input).numVertexes as usize, indexes, |i| {
-        let p = &(*input).xyz[i];
+    let tess = &r.tess;
+    let indexes = &tess.indexes[..numIndexes as usize];
+    draw_elements(&r.glState.gl, tess.numVertexes as usize, indexes, |i| {
+        let p = &tess.xyz[i];
         let (tc0, tc1) = tc(i);
         Vertex { pos: [p[0], p[1], p[2]], color: color(i), tc0, tc1 }
     });
@@ -64,29 +64,29 @@ R_BindAnimatedImage
 
 =================
 */
-unsafe fn R_BindAnimatedImage(r: &mut Renderer, bundle: *mut textureBundle_t) {
-    if (*bundle).isVideoMap != 0 {
-        ri!(CIN_RunCinematic((*bundle).videoMapHandle));
-        ri!(CIN_UploadCinematic((*bundle).videoMapHandle));
+fn R_BindAnimatedImage(r: &mut Renderer, bundle: &textureBundle_t) {
+    if bundle.isVideoMap != 0 {
+        let _ = ri!(CIN_RunCinematic(bundle.videoMapHandle));
+        RB_UploadCinematic(r, bundle.videoMapHandle);
         return;
     }
 
-    if (*bundle).numImageAnimations <= 1 {
-        GL_Bind(r, (*bundle).image[0]);
+    if bundle.numImageAnimations <= 1 {
+        GL_Bind(r, bundle.image[0]);
         return;
     }
 
     // it is necessary to do this messy calc to make sure animations line up
     // exactly with waveforms of the same frequency
-    let mut index = myftol(r.tess.shaderTime * (*bundle).imageAnimationSpeed * FUNCTABLE_SIZE as f32);
+    let mut index = myftol(r.tess.shaderTime * bundle.imageAnimationSpeed * FUNCTABLE_SIZE as f32);
     index >>= FUNCTABLE_SIZE2;
 
     if index < 0 {
         index = 0; // may happen with shader time offsets
     }
-    index %= (*bundle).numImageAnimations;
+    index %= bundle.numImageAnimations;
 
-    GL_Bind(r, (*bundle).image[index as usize]);
+    GL_Bind(r, bundle.image[index as usize]);
 }
 
 /*
@@ -96,17 +96,18 @@ DrawTris
 Draws triangle outlines for debugging
 ================
 */
-unsafe fn DrawTris(r: &mut Renderer, input: *mut shaderCommands_t) {
-    GL_Bind(r, r.tr.whiteImage);
-    set_color(1.0, 1.0, 1.0, 1.0);
+fn DrawTris(r: &mut Renderer) {
+    GL_Bind(r, Some(r.tr.whiteImage));
+    set_color(&mut r.glState.gl, 1.0, 1.0, 1.0, 1.0);
 
-    GL_State((GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE) as c_ulong);
-    gl().depth_range = (0.0, 0.0);
+    GL_State(r, (GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE) as c_ulong);
+    r.glState.gl.depth_range = (0.0, 0.0);
 
     // no colour or texture coordinate arrays: the current ones
-    R_DrawElements(input, (*input).numIndexes, |_| gl().color, |_| (gl().texCoord, [0.0; 2]));
+    let (color, texCoord) = (r.glState.gl.color, r.glState.gl.texCoord);
+    R_DrawElements(r, r.tess.numIndexes, |_| color, |_| (texCoord, [0.0; 2]));
 
-    gl().depth_range = (0.0, 1.0);
+    r.glState.gl.depth_range = (0.0, 1.0);
 }
 
 /*
@@ -116,24 +117,24 @@ DrawNormals
 Draws vertex normals for debugging
 ================
 */
-unsafe fn DrawNormals(r: &mut Renderer, input: *mut shaderCommands_t) {
+fn DrawNormals(r: &mut Renderer) {
     let mut temp: vec3_t = [0.0; 3];
 
-    GL_Bind(r, r.tr.whiteImage);
-    set_color(1.0, 1.0, 1.0, 1.0);
-    gl().depth_range = (0.0, 0.0); // never occluded
-    GL_State((GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE) as c_ulong);
+    GL_Bind(r, Some(r.tr.whiteImage));
+    set_color(&mut r.glState.gl, 1.0, 1.0, 1.0, 1.0);
+    r.glState.gl.depth_range = (0.0, 0.0); // never occluded
+    GL_State(r, (GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE) as c_ulong);
 
-    let mut lines = Vec::with_capacity(2 * (*input).numVertexes as usize);
-    for i in 0..(*input).numVertexes as usize {
-        let p = &(*input).xyz[i];
-        lines.push(vertex([p[0], p[1], p[2]]));
-        VectorMA(&(*input).xyz[i], 2.0, &(*input).normal[i], &mut temp);
-        lines.push(vertex(temp));
+    let mut lines = Vec::with_capacity(2 * r.tess.numVertexes as usize);
+    for i in 0..r.tess.numVertexes as usize {
+        let p = &r.tess.xyz[i];
+        lines.push(vertex(&r.glState.gl, [p[0], p[1], p[2]]));
+        VectorMA(&r.tess.xyz[i], 2.0, &r.tess.normal[i], &mut temp);
+        lines.push(vertex(&r.glState.gl, temp));
     }
-    draw_prim(Prim::Lines, &lines);
+    draw_prim(&r.glState.gl, Prim::Lines, &lines);
 
-    gl().depth_range = (0.0, 1.0);
+    r.glState.gl.depth_range = (0.0, 1.0);
 }
 
 /*
@@ -145,21 +146,21 @@ because a surface may be forced to perform a RB_End due
 to overflow.
 ==============
 */
-pub(crate) unsafe fn RB_BeginSurface(r: &mut Renderer, shader: *mut shader_t, fogNum: c_int) {
-    let state: *mut shader_t = if !(*shader).remappedShader.is_null() { (*shader).remappedShader } else { shader };
+pub(crate) fn RB_BeginSurface(r: &mut Renderer, shader: ShaderId, fogNum: c_int) {
+    let state = r.tr.shaders[shader].remappedShader.unwrap_or(shader);
+    let st = &r.tr.shaders[state];
 
     r.tess.numIndexes = 0;
     r.tess.numVertexes = 0;
     r.tess.shader = state;
     r.tess.fogNum = fogNum;
     r.tess.dlightBits = 0; // will be OR'd in by surface functions
-    r.tess.xstages = (*state).stages.as_mut_ptr();
-    r.tess.numPasses = (*state).numUnfoggedPasses;
-    r.tess.currentStageIteratorFunc = (*state).optimalStageIteratorFunc;
+    r.tess.numPasses = st.numUnfoggedPasses;
+    r.tess.currentStageIteratorFunc = st.optimalStageIteratorFunc;
 
-    r.tess.shaderTime = r.backEnd.refdef.floatTime - (*r.tess.shader).timeOffset;
-    if (*r.tess.shader).clampTime != 0.0 && r.tess.shaderTime >= (*r.tess.shader).clampTime {
-        r.tess.shaderTime = (*r.tess.shader).clampTime;
+    r.tess.shaderTime = r.backEnd.refdef.floatTime - st.timeOffset;
+    if st.clampTime != 0.0 && r.tess.shaderTime >= st.clampTime {
+        r.tess.shaderTime = st.clampTime;
     }
 }
 
@@ -173,51 +174,44 @@ t0 = most upstream according to spec
 t1 = most downstream according to spec
 ===================
 */
-unsafe fn DrawMultitextured(r: &mut Renderer, input: *mut shaderCommands_t, stage: c_int) {
-    let pStage: *mut shaderStage_t = *r.tess.xstages.add(stage as usize);
-
-    GL_State((*pStage).stateBits as c_ulong);
+fn DrawMultitextured(r: &mut Renderer, pStage: &shaderStage_t) {
+    GL_State(r, pStage.stateBits as c_ulong);
 
     // this is an ugly hack to work around a GeForce driver
     // bug with multitexture and clip planes
     if r.backEnd.viewParms.isPortal != 0 {
-        gl().polygon_line = false;
+        r.glState.gl.polygon_line = false;
     }
 
     //
     // base
     //
-    GL_SelectTexture(0);
-    R_BindAnimatedImage(r, addr_of_mut!((*pStage).bundle[0]));
+    GL_SelectTexture(r, 0);
+    R_BindAnimatedImage(r, &pStage.bundle[0]);
 
     //
     // lightmap/secondary pass
     //
-    GL_SelectTexture(1);
-    texture_2d(true);
+    GL_SelectTexture(r, 1);
+    texture_2d(&mut r.glState, true);
 
     if r_lightmap.get().integer() != 0 {
-        GL_TexEnv(GL_REPLACE as c_int);
+        GL_TexEnv(r, GL_REPLACE as c_int);
     } else {
-        GL_TexEnv((*r.tess.shader).multitextureEnv);
+        GL_TexEnv(r, r.tr.shaders[r.tess.shader].multitextureEnv);
     }
 
-    R_BindAnimatedImage(r, addr_of_mut!((*pStage).bundle[1]));
+    R_BindAnimatedImage(r, &pStage.bundle[1]);
 
-    let sv = addr_of!((*input).svars);
-    R_DrawElements(
-        input,
-        (*input).numIndexes,
-        |i| color_ub((*sv).colors[i]),
-        |i| ((*sv).texcoords[0][i], (*sv).texcoords[1][i]),
-    );
+    let sv = &r.tess.svars;
+    R_DrawElements(r, r.tess.numIndexes, |i| color_ub(sv.colors[i]), |i| (sv.texcoords[0][i], sv.texcoords[1][i]));
 
     //
     // disable texturing on TEXTURE1, then select TEXTURE0
     //
-    texture_2d(false);
+    texture_2d(&mut r.glState, false);
 
-    GL_SelectTexture(0);
+    GL_SelectTexture(r, 0);
 }
 
 /*
@@ -227,7 +221,7 @@ ProjectDlightTexture
 Perform dynamic lighting with another rendering pass
 ===================
 */
-unsafe fn ProjectDlightTexture(r: &mut Renderer) {
+fn ProjectDlightTexture(r: &mut Renderer) {
     let mut origin: vec3_t = [0.0; 3];
     let mut clipBits = [0 as byte; SHADER_MAX_VERTEXES as usize];
     let mut texCoordsArray = [[0f32; 2]; SHADER_MAX_VERTEXES as usize];
@@ -248,14 +242,14 @@ unsafe fn ProjectDlightTexture(r: &mut Renderer) {
             continue; // this surface definately doesn't have any of this light
         }
 
-        let dl: *mut dlight_t = r.backEnd.refdef.dlights.add(l as usize);
-        VectorCopy(&(*dl).transformed, &mut origin);
-        radius = (*dl).radius;
+        let dl: dlight_t = r.backEndData.dlights[r.backEnd.refdef.dlight(l)];
+        VectorCopy(&dl.transformed, &mut origin);
+        radius = dl.radius;
         scale = 1.0f32 / radius;
 
-        floatColor[0] = (*dl).color[0] * 255.0f32;
-        floatColor[1] = (*dl).color[1] * 255.0f32;
-        floatColor[2] = (*dl).color[2] * 255.0f32;
+        floatColor[0] = dl.color[0] * 255.0f32;
+        floatColor[1] = dl.color[1] * 255.0f32;
+        floatColor[2] = dl.color[2] * 255.0f32;
         for i in 0..r.tess.numVertexes as usize {
             let mut dist: vec3_t = [0.0; 3];
             let mut clip: c_int;
@@ -327,19 +321,24 @@ unsafe fn ProjectDlightTexture(r: &mut Renderer) {
         GL_Bind(r, r.tr.dlightImage);
         // include GLS_DEPTHFUNC_EQUAL so alpha tested surfaces don't add light
         // where they aren't rendered
-        if (*dl).additive != 0 {
-            GL_State((GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL) as c_ulong);
+        if dl.additive != 0 {
+            GL_State(r, (GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL) as c_ulong);
         } else {
-            GL_State((GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL) as c_ulong);
+            GL_State(r, (GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL) as c_ulong);
         }
-        let xyz = addr_of!(r.tess.xyz);
-        draw_elements(r.tess.numVertexes as usize, &hitIndexes[..numIndexes as usize], |i| {
-            let p = &(*xyz)[i];
+        let xyz = &r.tess.xyz;
+        draw_elements(&r.glState.gl, r.tess.numVertexes as usize, &hitIndexes[..numIndexes as usize], |i| {
+            let p = &xyz[i];
             Vertex { pos: [p[0], p[1], p[2]], color: color_ub(colorArray[i]), tc0: texCoordsArray[i], tc1: [0.0; 2] }
         });
         r.backEnd.pc.c_totalIndexes = r.backEnd.pc.c_totalIndexes.wrapping_add(numIndexes);
         r.backEnd.pc.c_dlightIndexes = r.backEnd.pc.c_dlightIndexes.wrapping_add(numIndexes);
     }
+}
+
+/// the world's fog `fogNum` (tess.fogNum)
+fn tess_fog(r: &Renderer) -> fog_t {
+    r.tr.world.as_ref().expect("fog without a world").fogs[r.tess.fogNum as usize]
 }
 
 /*
@@ -349,22 +348,21 @@ RB_FogPass
 Blends a fog texture on top of everything else
 ===================
 */
-unsafe fn RB_FogPass(r: &mut Renderer) {
-    let fog: *mut fog_t = (*r.tr.world).fogs.as_mut_ptr().add(r.tess.fogNum as usize);
+fn RB_FogPass(r: &mut Renderer) {
+    let fog = tess_fog(r);
 
     for i in 0..r.tess.numVertexes as usize {
-        r.tess.svars.colors[i] = (*fog).colorInt.to_ne_bytes();
+        r.tess.svars.colors[i] = fog.colorInt.to_ne_bytes();
     }
 
-    let st = r.tess.svars.texcoords[0].as_mut_ptr() as *mut f32;
-    RB_CalcFogTexCoords(r, st);
+    RB_CalcFogTexCoords(r, 0);
 
-    GL_Bind(r, r.tr.fogImage);
+    GL_Bind(r, Some(r.tr.fogImage));
 
-    if (*r.tess.shader).fogPass == FP_EQUAL {
-        GL_State((GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA | GLS_DEPTHFUNC_EQUAL) as c_ulong);
+    if r.tr.shaders[r.tess.shader].fogPass == FP_EQUAL {
+        GL_State(r, (GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA | GLS_DEPTHFUNC_EQUAL) as c_ulong);
     } else {
-        GL_State((GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA) as c_ulong);
+        GL_State(r, (GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA) as c_ulong);
     }
 
     R_DrawStage(r);
@@ -372,10 +370,9 @@ unsafe fn RB_FogPass(r: &mut Renderer) {
 
 /// R_DrawElements of all of tess with the stage's colours and unit 0's
 /// coordinates, svars.colors and svars.texcoords[0]
-unsafe fn R_DrawStage(r: &mut Renderer) {
-    let input = addr_of!(r.tess);
-    let sv = addr_of!(r.tess.svars);
-    R_DrawElements(input, (*input).numIndexes, |i| color_ub((*sv).colors[i]), |i| ((*sv).texcoords[0][i], [0.0; 2]));
+fn R_DrawStage(r: &Renderer) {
+    let sv = &r.tess.svars;
+    R_DrawElements(r, r.tess.numIndexes, |i| color_ub(sv.colors[i]), |i| (sv.texcoords[0][i], [0.0; 2]));
 }
 
 /// `(unsigned char)(f)` as x86-64 converts a float
@@ -389,39 +386,30 @@ fn f2b(f: f32) -> byte {
 ComputeColors
 ===============
 */
-unsafe fn ComputeColors(r: &mut Renderer, pStage: *mut shaderStage_t) {
-    let colors = r.tess.svars.colors.as_mut_ptr() as *mut u8;
+fn ComputeColors(r: &mut Renderer, pStage: &shaderStage_t) {
     let n = r.tess.numVertexes as usize;
 
     //
     // rgbGen
     //
-    match (*pStage).rgbGen {
+    match pStage.rgbGen {
         CGEN_IDENTITY => {
-            Com_Memset(colors as *mut c_void, 0xff, (r.tess.numVertexes * 4) as usize);
+            r.tess.svars.colors[..n].fill([0xff; 4]);
         }
         CGEN_LIGHTING_DIFFUSE => {
-            RB_CalcDiffuseColor(r, colors);
+            RB_CalcDiffuseColor(r);
         }
         CGEN_EXACT_VERTEX => {
-            Com_Memcpy(
-                colors as *mut c_void,
-                r.tess.vertexColors.as_ptr() as *const c_void,
-                n * size_of::<color4ub_t>(),
-            );
+            r.tess.svars.colors[..n].copy_from_slice(&r.tess.vertexColors[..n]);
         }
         CGEN_CONST => {
             for i in 0..n {
-                r.tess.svars.colors[i] = (*pStage).constantColor;
+                r.tess.svars.colors[i] = pStage.constantColor;
             }
         }
         CGEN_VERTEX => {
             if r.tr.identityLight == 1.0 {
-                Com_Memcpy(
-                    colors as *mut c_void,
-                    r.tess.vertexColors.as_ptr() as *const c_void,
-                    n * size_of::<color4ub_t>(),
-                );
+                r.tess.svars.colors[..n].copy_from_slice(&r.tess.vertexColors[..n]);
             } else {
                 for i in 0..n {
                     r.tess.svars.colors[i][0] = f2b(r.tess.vertexColors[i][0] as f32 * r.tr.identityLight);
@@ -450,35 +438,35 @@ unsafe fn ComputeColors(r: &mut Renderer, pStage: *mut shaderStage_t) {
             }
         }
         CGEN_FOG => {
-            let fog: *mut fog_t = (*r.tr.world).fogs.as_mut_ptr().add(r.tess.fogNum as usize);
+            let fog = tess_fog(r);
 
             for i in 0..n {
-                r.tess.svars.colors[i] = (*fog).colorInt.to_ne_bytes();
+                r.tess.svars.colors[i] = fog.colorInt.to_ne_bytes();
             }
         }
         CGEN_WAVEFORM => {
-            RB_CalcWaveColor(r, addr_of!((*pStage).rgbWave), colors);
+            RB_CalcWaveColor(r, &pStage.rgbWave);
         }
         CGEN_ENTITY => {
-            RB_CalcColorFromEntity(r, colors);
+            RB_CalcColorFromEntity(r);
         }
         CGEN_ONE_MINUS_ENTITY => {
-            RB_CalcColorFromOneMinusEntity(r, colors);
+            RB_CalcColorFromOneMinusEntity(r);
         }
         _ => {
             // default: and CGEN_IDENTITY_LIGHTING
-            Com_Memset(colors as *mut c_void, r.tr.identityLightByte, (r.tess.numVertexes * 4) as usize);
+            r.tess.svars.colors[..n].fill([r.tr.identityLightByte as byte; 4]);
         }
     }
 
     //
     // alphaGen
     //
-    match (*pStage).alphaGen {
+    match pStage.alphaGen {
         AGEN_SKIP => {}
         AGEN_IDENTITY => {
-            if (*pStage).rgbGen != CGEN_IDENTITY {
-                if ((*pStage).rgbGen == CGEN_VERTEX && r.tr.identityLight != 1.0) || (*pStage).rgbGen != CGEN_VERTEX {
+            if pStage.rgbGen != CGEN_IDENTITY {
+                if (pStage.rgbGen == CGEN_VERTEX && r.tr.identityLight != 1.0) || pStage.rgbGen != CGEN_VERTEX {
                     for i in 0..n {
                         r.tess.svars.colors[i][3] = 0xff;
                     }
@@ -486,26 +474,26 @@ unsafe fn ComputeColors(r: &mut Renderer, pStage: *mut shaderStage_t) {
             }
         }
         AGEN_CONST => {
-            if (*pStage).rgbGen != CGEN_CONST {
+            if pStage.rgbGen != CGEN_CONST {
                 for i in 0..n {
-                    r.tess.svars.colors[i][3] = (*pStage).constantColor[3];
+                    r.tess.svars.colors[i][3] = pStage.constantColor[3];
                 }
             }
         }
         AGEN_WAVEFORM => {
-            RB_CalcWaveAlpha(r, addr_of!((*pStage).alphaWave), colors);
+            RB_CalcWaveAlpha(r, &pStage.alphaWave);
         }
         AGEN_LIGHTING_SPECULAR => {
-            RB_CalcSpecularAlpha(r, colors);
+            RB_CalcSpecularAlpha(r);
         }
         AGEN_ENTITY => {
-            RB_CalcAlphaFromEntity(r, colors);
+            RB_CalcAlphaFromEntity(r);
         }
         AGEN_ONE_MINUS_ENTITY => {
-            RB_CalcAlphaFromOneMinusEntity(r, colors);
+            RB_CalcAlphaFromOneMinusEntity(r);
         }
         AGEN_VERTEX => {
-            if (*pStage).rgbGen != CGEN_VERTEX {
+            if pStage.rgbGen != CGEN_VERTEX {
                 for i in 0..n {
                     r.tess.svars.colors[i][3] = r.tess.vertexColors[i][3];
                 }
@@ -518,6 +506,7 @@ unsafe fn ComputeColors(r: &mut Renderer, pStage: *mut shaderStage_t) {
         }
         AGEN_PORTAL => {
             let mut alpha: byte;
+            let portalRange = r.tr.shaders[r.tess.shader].portalRange;
 
             for i in 0..n {
                 let mut len: f32;
@@ -526,7 +515,7 @@ unsafe fn ComputeColors(r: &mut Renderer, pStage: *mut shaderStage_t) {
                 VectorSubtract(&r.tess.xyz[i], &r.backEnd.viewParms.or.origin, &mut v);
                 len = VectorLength(&v);
 
-                len /= (*r.tess.shader).portalRange;
+                len /= portalRange;
 
                 if len < 0.0 {
                     alpha = 0;
@@ -546,10 +535,10 @@ unsafe fn ComputeColors(r: &mut Renderer, pStage: *mut shaderStage_t) {
     // fog adjustment for colors to fade out as fog increases
     //
     if r.tess.fogNum != 0 {
-        match (*pStage).adjustColorsForFog {
-            ACFF_MODULATE_RGB => RB_CalcModulateColorsByFog(r, colors),
-            ACFF_MODULATE_ALPHA => RB_CalcModulateAlphasByFog(r, colors),
-            ACFF_MODULATE_RGBA => RB_CalcModulateRGBAsByFog(r, colors),
+        match pStage.adjustColorsForFog {
+            ACFF_MODULATE_RGB => RB_CalcModulateColorsByFog(r),
+            ACFF_MODULATE_ALPHA => RB_CalcModulateAlphasByFog(r),
+            ACFF_MODULATE_RGBA => RB_CalcModulateRGBAsByFog(r),
             _ => {} // ACFF_NONE
         }
     }
@@ -560,41 +549,41 @@ unsafe fn ComputeColors(r: &mut Renderer, pStage: *mut shaderStage_t) {
 ComputeTexCoords
 ===============
 */
-unsafe fn ComputeTexCoords(r: &mut Renderer, pStage: *mut shaderStage_t) {
+fn ComputeTexCoords(r: &mut Renderer, pStage: &shaderStage_t) {
     for b in 0..NUM_TEXTURE_BUNDLES as usize {
-        let bundle: *mut textureBundle_t = addr_of_mut!((*pStage).bundle[b]);
-        let dst = r.tess.svars.texcoords[b].as_mut_ptr() as *mut f32;
+        let bundle = &pStage.bundle[b];
+        let n = r.tess.numVertexes as usize;
 
         //
         // generate the texture coordinates
         //
-        match (*bundle).tcGen {
+        match bundle.tcGen {
             TCGEN_IDENTITY => {
-                Com_Memset(dst as *mut c_void, 0, size_of::<f32>() * 2 * r.tess.numVertexes as usize);
+                r.tess.svars.texcoords[b][..n].fill([0.0; 2]);
             }
             TCGEN_TEXTURE => {
-                for i in 0..r.tess.numVertexes as usize {
+                for i in 0..n {
                     r.tess.svars.texcoords[b][i][0] = r.tess.texCoords[i][0][0];
                     r.tess.svars.texcoords[b][i][1] = r.tess.texCoords[i][0][1];
                 }
             }
             TCGEN_LIGHTMAP => {
-                for i in 0..r.tess.numVertexes as usize {
+                for i in 0..n {
                     r.tess.svars.texcoords[b][i][0] = r.tess.texCoords[i][1][0];
                     r.tess.svars.texcoords[b][i][1] = r.tess.texCoords[i][1][1];
                 }
             }
             TCGEN_VECTOR => {
-                for i in 0..r.tess.numVertexes as usize {
-                    r.tess.svars.texcoords[b][i][0] = DotProduct(&r.tess.xyz[i], &(*bundle).tcGenVectors[0]);
-                    r.tess.svars.texcoords[b][i][1] = DotProduct(&r.tess.xyz[i], &(*bundle).tcGenVectors[1]);
+                for i in 0..n {
+                    r.tess.svars.texcoords[b][i][0] = DotProduct(&r.tess.xyz[i], &bundle.tcGenVectors[0]);
+                    r.tess.svars.texcoords[b][i][1] = DotProduct(&r.tess.xyz[i], &bundle.tcGenVectors[1]);
                 }
             }
             TCGEN_FOG => {
-                RB_CalcFogTexCoords(r, dst);
+                RB_CalcFogTexCoords(r, b);
             }
             TCGEN_ENVIRONMENT_MAPPED => {
-                RB_CalcEnvironmentTexCoords(r, dst);
+                RB_CalcEnvironmentTexCoords(r, b);
             }
             TCGEN_BAD => {
                 return;
@@ -606,39 +595,40 @@ unsafe fn ComputeTexCoords(r: &mut Renderer, pStage: *mut shaderStage_t) {
         // alter texture coordinates
         //
         let mut tm: c_int = 0;
-        while tm < (*bundle).numTexMods {
-            let texMod: *mut texModInfo_t = (*bundle).texMods.add(tm as usize);
-            match (*texMod).type_ {
+        while tm < bundle.numTexMods {
+            let texMod = &bundle.texMods[tm as usize];
+            match texMod.type_ {
                 TMOD_NONE => {
                     tm = TR_MAX_TEXMODS; // break out of for loop
                 }
                 TMOD_TURBULENT => {
-                    RB_CalcTurbulentTexCoords(r, addr_of!((*texMod).wave), dst);
+                    RB_CalcTurbulentTexCoords(r, &texMod.wave, b);
                 }
                 TMOD_ENTITY_TRANSLATE => {
-                    RB_CalcScrollTexCoords(r, (*r.backEnd.currentEntity).e.shaderTexCoord.as_ptr(), dst);
+                    let st = r.ent(r.backEnd.currentEntity).e.shaderTexCoord;
+                    RB_CalcScrollTexCoords(r, &st, b);
                 }
                 TMOD_SCROLL => {
-                    RB_CalcScrollTexCoords(r, (*texMod).scroll.as_ptr(), dst);
+                    RB_CalcScrollTexCoords(r, &texMod.scroll, b);
                 }
                 TMOD_SCALE => {
-                    RB_CalcScaleTexCoords(r, (*texMod).scale.as_ptr(), dst);
+                    RB_CalcScaleTexCoords(r, &texMod.scale, b);
                 }
                 TMOD_STRETCH => {
-                    RB_CalcStretchTexCoords(r, addr_of!((*texMod).wave), dst);
+                    RB_CalcStretchTexCoords(r, &texMod.wave, b);
                 }
                 TMOD_TRANSFORM => {
-                    RB_CalcTransformTexCoords(r, texMod, dst);
+                    RB_CalcTransformTexCoords(r, texMod, b);
                 }
                 TMOD_ROTATE => {
-                    RB_CalcRotateTexCoords(r, (*texMod).rotateSpeed, dst);
+                    RB_CalcRotateTexCoords(r, texMod.rotateSpeed, b);
                 }
                 _ => {
                     ri_error!(
                         ERR_DROP,
                         "ERROR: unknown texmod '%d' in shader '%s'\n",
-                        (*texMod).type_,
-                        (*r.tess.shader).name.as_ptr()
+                        texMod.type_,
+                        r.tr.shaders[r.tess.shader].name.as_ptr()
                     );
                 }
             }
@@ -650,13 +640,12 @@ unsafe fn ComputeTexCoords(r: &mut Renderer, pStage: *mut shaderStage_t) {
 /*
 ** RB_IterateStagesGeneric
 */
-unsafe fn RB_IterateStagesGeneric(r: &mut Renderer, input: *mut shaderCommands_t) {
-    for stage in 0..MAX_SHADER_STAGES {
-        let pStage: *mut shaderStage_t = *r.tess.xstages.add(stage as usize);
-
-        if pStage.is_null() {
+fn RB_IterateStagesGeneric(r: &mut Renderer) {
+    let stages = r.tr.shaders[r.tess.shader].stages.clone();
+    for stage in 0..MAX_SHADER_STAGES as usize {
+        let Some(pStage) = stages.get(stage) else {
             break;
-        }
+        };
 
         ComputeColors(r, pStage);
         ComputeTexCoords(r, pStage);
@@ -664,23 +653,23 @@ unsafe fn RB_IterateStagesGeneric(r: &mut Renderer, input: *mut shaderCommands_t
         //
         // do multitexture
         //
-        if !(*pStage).bundle[1].image[0].is_null() {
-            DrawMultitextured(r, input, stage);
+        if pStage.bundle[1].image[0].is_some() {
+            DrawMultitextured(r, pStage);
         } else {
             //
             // set state
             //
-            if (*pStage).bundle[0].vertexLightmap != 0
+            if pStage.bundle[0].vertexLightmap != 0
                 && r_vertexLight.get().integer() != 0
                 && r_uiFullScreen.get().integer() == 0
                 && r_lightmap.get().integer() != 0
             {
-                GL_Bind(r, r.tr.whiteImage);
+                GL_Bind(r, Some(r.tr.whiteImage));
             } else {
-                R_BindAnimatedImage(r, addr_of_mut!((*pStage).bundle[0]));
+                R_BindAnimatedImage(r, &pStage.bundle[0]);
             }
 
-            GL_State((*pStage).stateBits as c_ulong);
+            GL_State(r, pStage.stateBits as c_ulong);
 
             //
             // draw
@@ -689,9 +678,7 @@ unsafe fn RB_IterateStagesGeneric(r: &mut Renderer, input: *mut shaderCommands_t
         }
         // allow skipping out to show just lightmaps during development
         if r_lightmap.get().integer() != 0
-            && ((*pStage).bundle[0].isLightmap != 0
-                || (*pStage).bundle[1].isLightmap != 0
-                || (*pStage).bundle[0].vertexLightmap != 0)
+            && (pStage.bundle[0].isLightmap != 0 || pStage.bundle[1].isLightmap != 0 || pStage.bundle[0].vertexLightmap != 0)
         {
             break;
         }
@@ -701,164 +688,154 @@ unsafe fn RB_IterateStagesGeneric(r: &mut Renderer, input: *mut shaderCommands_t
 /*
 ** RB_StageIteratorGeneric
 */
-pub unsafe fn RB_StageIteratorGeneric(r: &mut Renderer) {
-    let input: *mut shaderCommands_t = addr_of_mut!(r.tess);
-
+pub fn RB_StageIteratorGeneric(r: &mut Renderer) {
     RB_DeformTessGeometry(r);
 
     //
     // set face culling appropriately
     //
-    GL_Cull(r, (*(*input).shader).cullType as c_int);
+    let (cullType, polygonOffset) = {
+        let s = &r.tr.shaders[r.tess.shader];
+        (s.cullType, s.polygonOffset)
+    };
+    GL_Cull(r, cullType as c_int);
 
     // set polygon offset if necessary
-    if (*(*input).shader).polygonOffset != 0 {
-        gl().offset_fill = true;
-        gl().offset = (r_offsetFactor.get().value(), r_offsetUnits.get().value());
+    if polygonOffset != 0 {
+        r.glState.gl.offset_fill = true;
+        r.glState.gl.offset = (r_offsetFactor.get().value(), r_offsetUnits.get().value());
     }
 
     //
     // call shader function
     //
-    RB_IterateStagesGeneric(r, input);
+    RB_IterateStagesGeneric(r);
 
     //
     // now do any dynamic lighting needed
     //
-    if r.tess.dlightBits != 0
-        && (*r.tess.shader).sort <= SS_OPAQUE as f32
-        && ((*r.tess.shader).surfaceFlags & (SURF_NODLIGHT | SURF_SKY)) == 0
-    {
+    let (sort, surfaceFlags, fogPass) = {
+        let s = &r.tr.shaders[r.tess.shader];
+        (s.sort, s.surfaceFlags, s.fogPass)
+    };
+    if r.tess.dlightBits != 0 && sort <= SS_OPAQUE as f32 && (surfaceFlags & (SURF_NODLIGHT | SURF_SKY)) == 0 {
         ProjectDlightTexture(r);
     }
 
     //
     // now do fog
     //
-    if r.tess.fogNum != 0 && (*r.tess.shader).fogPass != 0 {
+    if r.tess.fogNum != 0 && fogPass != 0 {
         RB_FogPass(r);
     }
 
     //
     // reset polygon offset
     //
-    if (*(*input).shader).polygonOffset != 0 {
-        gl().offset_fill = false;
+    if polygonOffset != 0 {
+        r.glState.gl.offset_fill = false;
     }
 }
 
 /*
 ** RB_StageIteratorVertexLitTexture
 */
-pub unsafe fn RB_StageIteratorVertexLitTexture(r: &mut Renderer) {
-    let input: *mut shaderCommands_t = addr_of_mut!(r.tess);
-
-    let shader: *mut shader_t = (*input).shader;
-
+pub fn RB_StageIteratorVertexLitTexture(r: &mut Renderer) {
     //
     // compute colors
     //
-    let colors = r.tess.svars.colors.as_mut_ptr() as *mut u8;
-    RB_CalcDiffuseColor(r, colors);
+    RB_CalcDiffuseColor(r);
 
     //
     // set face culling appropriately
     //
-    GL_Cull(r, (*(*input).shader).cullType as c_int);
+    let stages = r.tr.shaders[r.tess.shader].stages.clone();
+    GL_Cull(r, r.tr.shaders[r.tess.shader].cullType as c_int);
 
     //
     // call special shade routine
     //
-    let bundle = addr_of_mut!((**r.tess.xstages).bundle[0]);
-    R_BindAnimatedImage(r, bundle);
-    GL_State((**r.tess.xstages).stateBits as c_ulong);
+    R_BindAnimatedImage(r, &stages[0].bundle[0]);
+    GL_State(r, stages[0].stateBits as c_ulong);
     // the stage's colours, the surface's texture coordinates
-    R_DrawElements(
-        input,
-        (*input).numIndexes,
-        |i| color_ub((*input).svars.colors[i]),
-        |i| ((*input).texCoords[i][0], [0.0; 2]),
-    );
+    let tess = &r.tess;
+    R_DrawElements(r, tess.numIndexes, |i| color_ub(tess.svars.colors[i]), |i| (tess.texCoords[i][0], [0.0; 2]));
 
     //
     // now do any dynamic lighting needed
     //
-    if r.tess.dlightBits != 0 && (*r.tess.shader).sort <= SS_OPAQUE as f32 {
+    if r.tess.dlightBits != 0 && r.tr.shaders[r.tess.shader].sort <= SS_OPAQUE as f32 {
         ProjectDlightTexture(r);
     }
 
     //
     // now do fog
     //
-    if r.tess.fogNum != 0 && (*r.tess.shader).fogPass != 0 {
+    if r.tess.fogNum != 0 && r.tr.shaders[r.tess.shader].fogPass != 0 {
         RB_FogPass(r);
     }
-
-    let _ = shader;
 }
 
 //define	REPLACE_MODE
 
-pub unsafe fn RB_StageIteratorLightmappedMultitexture(r: &mut Renderer) {
-    let input: *mut shaderCommands_t = addr_of_mut!(r.tess);
-
+pub fn RB_StageIteratorLightmappedMultitexture(r: &mut Renderer) {
     //
     // set face culling appropriately
     //
-    GL_Cull(r, (*(*input).shader).cullType as c_int);
+    let stages = r.tr.shaders[r.tess.shader].stages.clone();
+    GL_Cull(r, r.tr.shaders[r.tess.shader].cullType as c_int);
 
     //
     // set color and pointers
     //
-    GL_State(GLS_DEFAULT as c_ulong);
+    GL_State(r, GLS_DEFAULT as c_ulong);
 
     //
     // select base stage
     //
-    GL_SelectTexture(0);
+    GL_SelectTexture(r, 0);
 
-    let bundle = addr_of_mut!((**r.tess.xstages).bundle[0]);
-    R_BindAnimatedImage(r, bundle);
+    R_BindAnimatedImage(r, &stages[0].bundle[0]);
 
     //
     // configure second stage
     //
-    GL_SelectTexture(1);
-    texture_2d(true);
+    GL_SelectTexture(r, 1);
+    texture_2d(&mut r.glState, true);
     if r_lightmap.get().integer() != 0 {
-        GL_TexEnv(GL_REPLACE as c_int);
+        GL_TexEnv(r, GL_REPLACE as c_int);
     } else {
-        GL_TexEnv(GL_MODULATE as c_int);
+        GL_TexEnv(r, GL_MODULATE as c_int);
     }
-    let bundle = addr_of_mut!((**r.tess.xstages).bundle[1]);
-    R_BindAnimatedImage(r, bundle);
+    R_BindAnimatedImage(r, &stages[0].bundle[1]);
 
     // constantColor255, and the surface's texture and lightmap coordinates
+    let tess = &r.tess;
     R_DrawElements(
-        input,
-        (*input).numIndexes,
-        |i| color_ub((*input).constantColor255[i]),
-        |i| ((*input).texCoords[i][0], (*input).texCoords[i][1]),
+        r,
+        tess.numIndexes,
+        |i| color_ub(tess.constantColor255[i]),
+        |i| (tess.texCoords[i][0], tess.texCoords[i][1]),
     );
 
     //
     // disable texturing on TEXTURE1, then select TEXTURE0
     //
-    texture_2d(false);
+    texture_2d(&mut r.glState, false);
 
-    GL_SelectTexture(0);
+    GL_SelectTexture(r, 0);
 
     //
     // now do any dynamic lighting needed
     //
-    if r.tess.dlightBits != 0 && (*r.tess.shader).sort <= SS_OPAQUE as f32 {
+    if r.tess.dlightBits != 0 && r.tr.shaders[r.tess.shader].sort <= SS_OPAQUE as f32 {
         ProjectDlightTexture(r);
     }
 
     //
     // now do fog
     //
-    if r.tess.fogNum != 0 && (*r.tess.shader).fogPass != 0 {
+    if r.tess.fogNum != 0 && r.tr.shaders[r.tess.shader].fogPass != 0 {
         RB_FogPass(r);
     }
 }
@@ -866,17 +843,15 @@ pub unsafe fn RB_StageIteratorLightmappedMultitexture(r: &mut Renderer) {
 /*
 ** RB_EndSurface
 */
-pub(crate) unsafe fn RB_EndSurface(r: &mut Renderer) {
-    let input: *mut shaderCommands_t = addr_of_mut!(r.tess);
-
-    if (*input).numIndexes == 0 {
+pub(crate) fn RB_EndSurface(r: &mut Renderer) {
+    if r.tess.numIndexes == 0 {
         return;
     }
 
-    if (*input).indexes[SHADER_MAX_INDEXES as usize - 1] != 0 {
+    if r.tess.indexes[SHADER_MAX_INDEXES as usize - 1] != 0 {
         ri_error!(ERR_DROP, "RB_EndSurface() - SHADER_MAX_INDEXES hit");
     }
-    if (*input).xyz[SHADER_MAX_VERTEXES as usize - 1][0] != 0.0 {
+    if r.tess.xyz[SHADER_MAX_VERTEXES as usize - 1][0] != 0.0 {
         ri_error!(ERR_DROP, "RB_EndSurface() - SHADER_MAX_VERTEXES hit");
     }
 
@@ -886,7 +861,7 @@ pub(crate) unsafe fn RB_EndSurface(r: &mut Renderer) {
     }
 
     // for debugging of sort order issues, stop rendering after a given sort value
-    if r_debugSort.get().integer() != 0 && (r_debugSort.get().integer() as f32) < (*r.tess.shader).sort {
+    if r_debugSort.get().integer() != 0 && (r_debugSort.get().integer() as f32) < r.tr.shaders[r.tess.shader].sort {
         return;
     }
 
@@ -908,10 +883,10 @@ pub(crate) unsafe fn RB_EndSurface(r: &mut Renderer) {
     // draw debugging stuff
     //
     if r_showtris.get().integer() != 0 {
-        DrawTris(r, input);
+        DrawTris(r);
     }
     if r_shownormals.get().integer() != 0 {
-        DrawNormals(r, input);
+        DrawNormals(r);
     }
     // clear shader so we can tell we don't have any unclosed surfaces
     r.tess.numIndexes = 0;

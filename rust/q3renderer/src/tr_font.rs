@@ -11,12 +11,12 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
 use crate::tr_cmds::R_SyncRenderThread;
-use crate::tr_main::Renderer;
+use crate::state::Renderer;
 use crate::tr_shader::RE_RegisterShaderNoMip;
 use q3shared::q_shared::{Q_stricmp, Q_strncpyz};
 
 /// tr_font.c's registered fonts (registeredFont[], registeredFontCount),
-/// in the [`Renderer`](crate::tr_main::Renderer).
+/// in the [`Renderer`](crate::state::Renderer).
 pub struct Fonts {
     pub(crate) registered: Vec<fontInfo_t>,
 }
@@ -59,12 +59,7 @@ fn parse_font(data: &[u8]) -> fontInfo_t {
     font
 }
 
-pub(crate) unsafe fn RE_RegisterFont(
-    r: &mut Renderer,
-    _fontName: *const c_char,
-    mut pointSize: c_int,
-    font: *mut fontInfo_t,
-) {
+pub(crate) fn RE_RegisterFont(r: &mut Renderer, _fontName: &CStr, mut pointSize: c_int, font: &mut fontInfo_t) {
     let mut name = [0 as c_char; 1024];
 
     if pointSize <= 0 {
@@ -79,34 +74,30 @@ pub(crate) unsafe fn RE_RegisterFont(
         return;
     }
 
-    com_sprintf!(name.as_mut_ptr(), name.len() as c_int, cs!("fonts/fontImage_%i.dat"), pointSize);
+    com_sprintf!(&mut name, c"fonts/fontImage_%i.dat", pointSize);
+    let name = c_str(&name);
     for f in &r.fonts.registered {
-        if Q_stricmp(name.as_ptr(), f.name.as_ptr()) == 0 {
+        if Q_stricmp(&name, &c_str(&f.name)) == 0 {
             *font = *f;
             return;
         }
     }
 
-    let mut buffer: *mut c_void = null_mut();
-    let len = ri!(FS_ReadFile(std::ffi::CStr::from_ptr(name.as_ptr()), &mut buffer));
-    if buffer.is_null() {
+    let Some(data) = ri!(FS_ReadFile(&name)) else {
         ri_printf!(PRINT_ALL, "RE_RegisterFont: FreeType code not available\n");
         return;
-    }
-    let data = std::slice::from_raw_parts(buffer as *const u8, len.max(0) as usize);
-    let parsed = (data.len() == size_of::<fontInfo_t>()).then(|| parse_font(data));
-    ri!(FS_FreeFile(buffer));
+    };
+    let parsed = (data.len() == size_of::<fontInfo_t>()).then(|| parse_font(&data));
+    drop(data);
     let Some(mut f) = parsed else {
         ri_printf!(PRINT_ALL, "RE_RegisterFont: FreeType code not available\n");
         return;
     };
 
-    Q_strncpyz(f.name.as_mut_ptr(), name.as_ptr(), f.name.len() as c_int);
+    Q_strncpyz(&mut f.name, &name);
     for g in &mut f.glyphs[GLYPH_START as usize..GLYPH_END as usize] {
-        let mut shader = [0 as c_char; 33];
-        shader[..32].copy_from_slice(&g.shaderName);
-        g.glyph = RE_RegisterShaderNoMip(r, shader.as_ptr());
-    }
+        g.glyph = RE_RegisterShaderNoMip(r, &c_str(&g.shaderName));
+            }
     *font = f;
     r.fonts.registered.push(f);
 }

@@ -31,53 +31,33 @@
 //!   token of MAX_TOKEN_CHARS or more characters; the port terminates at
 //!   the last byte.
 //! - RE_RegisterSkin (for a name that is not a .skin file) and R_InitSkins
-//!   allocate `sizeof(skin->surfaces[0])` and `sizeof(*skin->surfaces)`
-//!   (a pointer: 8 bytes, 32 in the hunk) for the single skinSurface_t
-//!   (72 bytes) and then write `shader` at its offset 64, past the
-//!   allocation. After R_InitSkins that is free hunk space, which
-//!   R_ModelInit's model 0 then clears: the default skin's shader reads
-//!   back NULL, and skinlist prints "(null)" for it (the port allocates
-//!   the same block and skips the write). After RE_RegisterSkin, if
-//!   R_FindShader allocated, it lands in the first thing it allocated
-//!   (bytes 32..39 of the shader's name on the engine's hunk; in the C,
-//!   of an image's name when the shader loaded one first: image_t is not
-//!   on the hunk here). The port does the same write (the task: port the C's bugs
-//!   faithfully; the write stays inside the hunk), so the hunk is laid
-//!   out, and reads back, as the C's. Reading that surface's `shader`
-//!   back (skinlist, R_AddMD3Surfaces for a surface named "") reads it
-//!   from the next block, as the C does: if a later allocation wrote
-//!   there (a long name), it is garbage, and skinlist crashes on it, in
-//!   the C and in the port. RE_RegisterSkin also compares
-//!   `name + strlen(name) - 5` with ".skin" for names under 5 characters
-//!   (before the string; the port treats them as not .skin files), and
-//!   writes past skin->surfaces[MD3_MAX_SURFACES] for a .skin file with
-//!   more surfaces (the port looks the shader up but does not store it).
+//!   wrote `shader` past a too small allocation (the default skin's
+//!   shader read back NULL); the port's skins own their surfaces, and the
+//!   default skin's shader is tr.defaultShader, as in the 1.32 source.
+//!   RE_RegisterSkin also compares `name + strlen(name) - 5` with ".skin"
+//!   for names under 5 characters (before the string; the port treats them
+//!   as not .skin files), and writes past skin->surfaces[MD3_MAX_SURFACES]
+//!   for a .skin file with more surfaces (the port looks the shader up but
+//!   does not store it).
+use crate::imagefile::{self, PcxError, Picture};
 use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_SelectTexture};
 use crate::tr_cmds::R_SyncRenderThread;
 use crate::tr_init::{
-    glConfig, glState, multitexture, r_colorMipLevels, r_gamma, r_intensity, r_overBrightBits, r_picmip,
-    r_roundImagesDown, r_simpleMipMaps, r_texturebits,
+    multitexture, r_colorMipLevels, r_gamma, r_intensity, r_overBrightBits, r_picmip, r_roundImagesDown,
+    r_simpleMipMaps, r_texturebits,
 };
-use crate::tr_main::Renderer;
-
-use crate::imagefile::{self, PcxError, Picture};
 use crate::tr_shader::R_FindShader;
 use q3shared::q_shared::{Q_stricmp, Q_strlwr, Q_strncpyz};
-use std::ffi::CStr;
 
-/// tr_image.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
+/// tr_image.c's file statics, in the [`Renderer`]. The images themselves
+/// are `r.tr.images`; the hash table names them by [`ImageId`].
 pub struct ImageState {
     pub(crate) s_intensitytable: [byte; 256],
     pub(crate) s_gammatable: [u8; 256],
     pub(crate) gl_filter_min: c_int,
     pub(crate) gl_filter_max: c_int,
-    pub(crate) hashTable: [*mut image_t; FILE_HASH_SIZE as usize],
-    pub(crate) com_token: [c_char; MAX_TOKEN_CHARS as usize],
-    /// the images tr.images points at, from R_InitImages to the next
-    /// (boxed: tr.images, the hash chains and the shaders point at them)
-    #[allow(clippy::vec_box)]
-    pub(crate) images: Vec<Box<image_t>>,
+    pub(crate) hashTable: [Option<ImageId>; FILE_HASH_SIZE as usize],
 }
 
 impl ImageState {
@@ -87,9 +67,7 @@ impl ImageState {
             s_gammatable: [0; 256],
             gl_filter_min: GL_LINEAR_MIPMAP_NEAREST as c_int,
             gl_filter_max: GL_LINEAR as c_int,
-            hashTable: [null_mut(); FILE_HASH_SIZE as usize],
-            com_token: [0; MAX_TOKEN_CHARS as usize],
-            images: Vec::new(),
+            hashTable: [None; FILE_HASH_SIZE as usize],
         }
     }
 }
@@ -102,42 +80,32 @@ const GL_RGB4_S3TC: u32 = 0x83A1;
 /*
 ** R_GammaCorrect
 */
-pub unsafe fn R_GammaCorrect(r: &mut Renderer, buffer: *mut byte, bufSize: c_int) {
-    let mut i: c_int = 0;
-    while i < bufSize {
-        *buffer.add(i as usize) = r.images.s_gammatable[*buffer.add(i as usize) as usize];
-        i += 1;
+pub fn R_GammaCorrect(r: &Renderer, buffer: &mut [u8]) {
+    for b in buffer.iter_mut() {
+        *b = r.images.s_gammatable[*b as usize];
     }
 }
 
 pub(crate) const modes: [textureMode_t; 6] = [
+    textureMode_t { name: c"GL_NEAREST", minimize: GL_NEAREST as c_int, maximize: GL_NEAREST as c_int },
+    textureMode_t { name: c"GL_LINEAR", minimize: GL_LINEAR as c_int, maximize: GL_LINEAR as c_int },
     textureMode_t {
-        name: c"GL_NEAREST".as_ptr() as *mut c_char,
-        minimize: GL_NEAREST as c_int,
-        maximize: GL_NEAREST as c_int,
-    },
-    textureMode_t {
-        name: c"GL_LINEAR".as_ptr() as *mut c_char,
-        minimize: GL_LINEAR as c_int,
-        maximize: GL_LINEAR as c_int,
-    },
-    textureMode_t {
-        name: c"GL_NEAREST_MIPMAP_NEAREST".as_ptr() as *mut c_char,
+        name: c"GL_NEAREST_MIPMAP_NEAREST",
         minimize: GL_NEAREST_MIPMAP_NEAREST as c_int,
         maximize: GL_NEAREST as c_int,
     },
     textureMode_t {
-        name: c"GL_LINEAR_MIPMAP_NEAREST".as_ptr() as *mut c_char,
+        name: c"GL_LINEAR_MIPMAP_NEAREST",
         minimize: GL_LINEAR_MIPMAP_NEAREST as c_int,
         maximize: GL_LINEAR as c_int,
     },
     textureMode_t {
-        name: c"GL_NEAREST_MIPMAP_LINEAR".as_ptr() as *mut c_char,
+        name: c"GL_NEAREST_MIPMAP_LINEAR",
         minimize: GL_NEAREST_MIPMAP_LINEAR as c_int,
         maximize: GL_NEAREST as c_int,
     },
     textureMode_t {
-        name: c"GL_LINEAR_MIPMAP_LINEAR".as_ptr() as *mut c_char,
+        name: c"GL_LINEAR_MIPMAP_LINEAR",
         minimize: GL_LINEAR_MIPMAP_LINEAR as c_int,
         maximize: GL_LINEAR as c_int,
     },
@@ -145,18 +113,19 @@ pub(crate) const modes: [textureMode_t; 6] = [
 
 /// The texture bound on the selected unit: the one glTexImage2D and
 /// glTexParameter change in the C
-pub(crate) unsafe fn bound_texture() -> GLuint {
-    glState!().gl.units[glState!().currenttmu as usize].bound
+pub(crate) fn bound_texture(r: &Renderer) -> GLuint {
+    r.glState.gl.units[r.glState.currenttmu as usize].bound
 }
 
 /// glBindTexture on the selected unit
-pub(crate) unsafe fn bind_texture(texnum: GLuint) {
-    glState!().gl.units[glState!().currenttmu as usize].bound = texnum;
+pub(crate) fn bind_texture(r: &mut Renderer, texnum: GLuint) {
+    let tmu = r.glState.currenttmu as usize;
+    r.glState.gl.units[tmu].bound = texnum;
 }
 
 /// glTexParameter's GL_TEXTURE_MIN_FILTER and GL_TEXTURE_MAG_FILTER, for
 /// the texture bound on the selected unit
-unsafe fn tex_filter(min: c_int, mag: c_int) {
+fn tex_filter(r: &Renderer, min: c_int, mag: c_int) {
     use q3vk::vk::{Filter, SamplerMipmapMode};
     let (min, mip) = match min as GLenum {
         GL_NEAREST => (Filter::NEAREST, None),
@@ -167,30 +136,36 @@ unsafe fn tex_filter(min: c_int, mag: c_int) {
         _ => (Filter::LINEAR, None),
     };
     let mag = if mag as GLenum == GL_NEAREST { Filter::NEAREST } else { Filter::LINEAR };
-    q3vk::tex_filter(bound_texture(), min, mip, mag);
+    q3vk::tex_filter(bound_texture(r), min, mip, mag);
 }
 
 /// glTexParameter's GL_TEXTURE_WRAP_S and _T (GL_CLAMP or GL_REPEAT), for
 /// the texture bound on the selected unit
-pub(crate) unsafe fn tex_wrap(mode: c_int) {
-    q3vk::tex_wrap(bound_texture(), if mode as GLenum == GL_CLAMP { q3vk::Wrap::Clamp } else { q3vk::Wrap::Repeat });
+pub(crate) fn tex_wrap(r: &Renderer, mode: c_int) {
+    q3vk::tex_wrap(bound_texture(r), if mode as GLenum == GL_CLAMP { q3vk::Wrap::Clamp } else { q3vk::Wrap::Repeat });
 }
 
-/// glTexImage2D of RGBA pixels into the texture bound on the selected unit;
-/// `internalFormat` says whether its alpha is used
-pub(crate) unsafe fn tex_image(
-    level: c_int,
-    internalFormat: c_int,
-    width: c_int,
-    height: c_int,
-    pixels: *const c_void,
-) {
+/// glTexImage2D of RGBA pixels (`rgba` holds at least width * height * 4
+/// bytes) into the texture bound on the selected unit; `internalFormat`
+/// says whether its alpha is used
+pub(crate) fn tex_image(r: &Renderer, level: c_int, internalFormat: c_int, width: c_int, height: c_int, rgba: &[u8]) {
     if width <= 0 || height <= 0 || level < 0 {
         return;
     }
-    let rgba = std::slice::from_raw_parts(pixels as *const u8, (width * height * 4) as usize);
+    let rgba = &rgba[..(width * height * 4) as usize];
     let has_alpha = !matches!(internalFormat as GLenum, 3 | GL_RGB | GL_RGB5 | GL_RGB8 | GL_RGB4_S3TC);
-    q3vk::tex_image(bound_texture(), level as u32, width as u32, height as u32, rgba, has_alpha);
+    q3vk::tex_image(bound_texture(r), level as u32, width as u32, height as u32, rgba, has_alpha);
+}
+
+/// An image name or other C string in a fixed buffer, cut to fit (the C
+/// strcpy's it, past the end of the buffer if it is too long)
+fn copy_name(dest: &mut [c_char; MAX_QPATH as usize], src: &CStr) {
+    let bytes = src.to_bytes();
+    let n = bytes.len().min(MAX_QPATH as usize - 1);
+    for (d, &s) in dest.iter_mut().zip(&bytes[..n]) {
+        *d = s as c_char;
+    }
+    dest[n] = 0;
 }
 
 /*
@@ -198,22 +173,20 @@ pub(crate) unsafe fn tex_image(
 return a hash value for the filename
 ================
 */
-unsafe fn generateHashValue(fname: *const c_char) -> c_int {
+fn generateHashValue(fname: &CStr) -> usize {
     let mut hash: c_int = 0;
-    let mut i: c_int = 0;
-    while *fname.add(i as usize) != 0 {
-        let mut letter = tolower(*fname.add(i as usize) as c_int) as c_char;
+    for (i, &b) in fname.to_bytes().iter().enumerate() {
+        let mut letter = c_tolower(b as c_char);
         if letter == b'.' as c_char {
             break; // don't include extension
         }
         if letter == b'\\' as c_char {
             letter = b'/' as c_char; // damn path names
         }
-        hash = hash.wrapping_add((letter as c_int).wrapping_mul(i.wrapping_add(119)));
-        i += 1;
+        hash = hash.wrapping_add((letter as c_int).wrapping_mul((i as c_int).wrapping_add(119)));
     }
     hash &= FILE_HASH_SIZE - 1;
-    hash
+    hash as usize
 }
 
 /*
@@ -221,32 +194,21 @@ unsafe fn generateHashValue(fname: *const c_char) -> c_int {
 GL_TextureMode
 ===============
 */
-pub unsafe fn GL_TextureMode(r: &mut Renderer, string: *const c_char) {
-    let mut i: usize = 0;
-    while i < 6 {
-        if Q_stricmp(modes[i].name, string) == 0 {
-            break;
-        }
-        i += 1;
-    }
-
-    if i == 6 {
+pub fn GL_TextureMode(r: &mut Renderer, string: &CStr) {
+    let Some(i) = modes.iter().position(|m| Q_stricmp(m.name, string) == 0) else {
         ri_printf!(PRINT_ALL, "bad filter name\n");
         return;
-    }
+    };
 
     r.images.gl_filter_min = modes[i].minimize;
     r.images.gl_filter_max = modes[i].maximize;
 
     // change all the existing mipmap texture objects
-    let mut i: c_int = 0;
-    while i < r.tr.numImages {
-        let glt = r.tr.images[i as usize];
-        if (*glt).mipmap != 0 {
-            GL_Bind(r, glt);
-            tex_filter(r.images.gl_filter_min, r.images.gl_filter_max);
+    for i in 0..r.tr.images.len() {
+        if r.tr.images[i].mipmap != 0 {
+            GL_Bind(r, Some(i));
+            tex_filter(r, r.images.gl_filter_min, r.images.gl_filter_max);
         }
-        i += 1;
     }
 }
 
@@ -255,15 +217,12 @@ pub unsafe fn GL_TextureMode(r: &mut Renderer, string: *const c_char) {
 R_SumOfUsedImages
 ===============
 */
-pub unsafe fn R_SumOfUsedImages(r: &mut Renderer) -> c_int {
+pub fn R_SumOfUsedImages(r: &Renderer) -> c_int {
     let mut total: c_int = 0;
-    let mut i: c_int = 0;
-    while i < r.tr.numImages {
-        let im = r.tr.images[i as usize];
-        if (*im).frameUsed == r.tr.frameCount {
-            total = total.wrapping_add((*im).uploadWidth.wrapping_mul((*im).uploadHeight));
+    for im in &r.tr.images {
+        if im.frameUsed == r.tr.frameCount {
+            total = total.wrapping_add(im.uploadWidth.wrapping_mul(im.uploadHeight));
         }
-        i += 1;
     }
 
     total
@@ -274,27 +233,24 @@ pub unsafe fn R_SumOfUsedImages(r: &mut Renderer) -> c_int {
 R_ImageList_f
 ===============
 */
-pub(crate) unsafe fn R_ImageList_f(r: &mut Renderer) {
-    let yesno: [*const c_char; 2] = [cs!("no "), cs!("yes")];
+pub(crate) fn R_ImageList_f(r: &mut Renderer) {
+    let yesno: [&CStr; 2] = [c"no ", c"yes"];
 
     ri_printf!(PRINT_ALL, "\n      -w-- -h-- -mm- -TMU- -if-- wrap --name-------\n");
     let mut texels: c_int = 0;
 
-    let mut i: c_int = 0;
-    while i < r.tr.numImages {
-        let image = r.tr.images[i as usize];
-
-        texels = texels.wrapping_add((*image).uploadWidth.wrapping_mul((*image).uploadHeight));
+    for (i, image) in r.tr.images.iter().enumerate() {
+        texels = texels.wrapping_add(image.uploadWidth.wrapping_mul(image.uploadHeight));
         ri_printf!(
             PRINT_ALL,
             "%4i: %4i %4i  %s   %d   ",
-            i,
-            (*image).uploadWidth,
-            (*image).uploadHeight,
-            yesno[(*image).mipmap as usize],
-            (*image).TMU
+            i as c_int,
+            image.uploadWidth,
+            image.uploadHeight,
+            yesno[image.mipmap as usize].as_ptr(),
+            image.TMU
         );
-        let f = (*image).internalFormat;
+        let f = image.internalFormat;
         if f == 1 {
             ri_printf!(PRINT_ALL, "I    ");
         } else if f == 2 {
@@ -317,7 +273,7 @@ pub(crate) unsafe fn R_ImageList_f(r: &mut Renderer) {
             ri_printf!(PRINT_ALL, "???? ");
         }
 
-        let w = (*image).wrapClampMode;
+        let w = image.wrapClampMode;
         if w == GL_REPEAT as c_int {
             ri_printf!(PRINT_ALL, "rept ");
         } else if w == GL_CLAMP as c_int {
@@ -326,12 +282,11 @@ pub(crate) unsafe fn R_ImageList_f(r: &mut Renderer) {
             ri_printf!(PRINT_ALL, "%4i ", w);
         }
 
-        ri_printf!(PRINT_ALL, " %s\n", (*image).imgName.as_ptr());
-        i += 1;
+        ri_printf!(PRINT_ALL, " %s\n", image.imgName.as_ptr());
     }
     ri_printf!(PRINT_ALL, " ---------\n");
     ri_printf!(PRINT_ALL, " %i total texels (not including mipmaps)\n", texels);
-    ri_printf!(PRINT_ALL, " %i total images\n\n", r.tr.numImages);
+    ri_printf!(PRINT_ALL, " %i total images\n\n", r.tr.images.len() as c_int);
 }
 
 //=======================================================================
@@ -349,14 +304,7 @@ If a larger shrinking is needed, use the mipmap function
 before or after.
 ================
 */
-unsafe fn ResampleTexture(
-    in_: *mut c_uint,
-    inwidth: c_int,
-    inheight: c_int,
-    mut out: *mut c_uint,
-    outwidth: c_int,
-    outheight: c_int,
-) {
+fn ResampleTexture(in_: &[u8], inwidth: c_int, inheight: c_int, outwidth: c_int, outheight: c_int) -> Vec<u8> {
     let mut p1 = [0 as c_uint; 2048];
     let mut p2 = [0 as c_uint; 2048];
 
@@ -364,46 +312,43 @@ unsafe fn ResampleTexture(
         ri_error!(ERR_DROP, "ResampleTexture: max width");
     }
 
+    let mut out = vec![0u8; outwidth as usize * outheight as usize * 4];
+
     let fracstep: c_uint = (inwidth.wrapping_mul(0x10000) / outwidth) as c_uint;
 
     let mut frac: c_uint = fracstep >> 2;
-    let mut i: c_int = 0;
-    while i < outwidth {
-        p1[i as usize] = 4u32.wrapping_mul(frac >> 16);
+    for i in 0..outwidth as usize {
+        p1[i] = 4u32.wrapping_mul(frac >> 16);
         frac = frac.wrapping_add(fracstep);
-        i += 1;
     }
     frac = 3u32.wrapping_mul(fracstep >> 2);
-    i = 0;
-    while i < outwidth {
-        p2[i as usize] = 4u32.wrapping_mul(frac >> 16);
+    for i in 0..outwidth as usize {
+        p2[i] = 4u32.wrapping_mul(frac >> 16);
         frac = frac.wrapping_add(fracstep);
-        i += 1;
     }
 
-    i = 0;
-    while i < outheight {
+    for i in 0..outheight {
+        // (in pixels)
         let inrow =
-            in_.offset(inwidth.wrapping_mul(c_dtoi((i as f64 + 0.25) * inheight as f64 / outheight as f64)) as isize);
+            inwidth.wrapping_mul(c_dtoi((i as f64 + 0.25) * inheight as f64 / outheight as f64)) as isize as usize * 4;
         let inrow2 =
-            in_.offset(inwidth.wrapping_mul(c_dtoi((i as f64 + 0.75) * inheight as f64 / outheight as f64)) as isize);
-        let mut j: c_int = 0;
-        while j < outwidth {
-            let pix1 = (inrow as *mut u8).add(p1[j as usize] as usize);
-            let pix2 = (inrow as *mut u8).add(p2[j as usize] as usize);
-            let pix3 = (inrow2 as *mut u8).add(p1[j as usize] as usize);
-            let pix4 = (inrow2 as *mut u8).add(p2[j as usize] as usize);
-            let o = out.add(j as usize) as *mut u8;
+            inwidth.wrapping_mul(c_dtoi((i as f64 + 0.75) * inheight as f64 / outheight as f64)) as isize as usize * 4;
+        for j in 0..outwidth as usize {
+            let pix1 = inrow + p1[j] as usize;
+            let pix2 = inrow + p2[j] as usize;
+            let pix3 = inrow2 + p1[j] as usize;
+            let pix4 = inrow2 + p2[j] as usize;
+            let o = (i as usize * outwidth as usize + j) * 4;
             for k in 0..4 {
-                *o.add(k) =
-                    ((*pix1.add(k) as c_int + *pix2.add(k) as c_int + *pix3.add(k) as c_int + *pix4.add(k) as c_int)
-                        >> 2) as u8;
+                out[o + k] = ((in_[pix1 + k] as c_int
+                    + in_[pix2 + k] as c_int
+                    + in_[pix3 + k] as c_int
+                    + in_[pix4 + k] as c_int)
+                    >> 2) as u8;
             }
-            j += 1;
         }
-        i += 1;
-        out = out.offset(outwidth as isize);
     }
+    out
 }
 
 /*
@@ -415,25 +360,15 @@ lighting range. The gamma ramp is always the hardware's (q3vk's, at
 swap), so only r_intensity is applied here, and nothing for only_gamma.
 ================
 */
-pub unsafe fn R_LightScaleTexture(
-    r: &mut Renderer,
-    in_: *mut c_uint,
-    inwidth: c_int,
-    inheight: c_int,
-    only_gamma: qboolean,
-) {
+pub fn R_LightScaleTexture(r: &Renderer, in_: &mut [u8], inwidth: c_int, inheight: c_int, only_gamma: qboolean) {
     if only_gamma != 0 {
         return;
     }
-    let mut p = in_ as *mut byte;
     let c = inwidth.wrapping_mul(inheight);
-    let mut i: c_int = 0;
-    while i < c {
-        *p = r.images.s_intensitytable[*p as usize];
-        *p.add(1) = r.images.s_intensitytable[*p.add(1) as usize];
-        *p.add(2) = r.images.s_intensitytable[*p.add(2) as usize];
-        i += 1;
-        p = p.add(4);
+    for p in in_.chunks_exact_mut(4).take(c.max(0) as usize) {
+        p[0] = r.images.s_intensitytable[p[0] as usize];
+        p[1] = r.images.s_intensitytable[p[1] as usize];
+        p[2] = r.images.s_intensitytable[p[2] as usize];
     }
 }
 
@@ -445,11 +380,10 @@ Operates in place, quartering the size of the texture
 Proper linear filter
 ================
 */
-unsafe fn R_MipMap2(in_: *mut c_uint, inWidth: c_int, inHeight: c_int) {
+fn R_MipMap2(in_: &mut [u8], inWidth: c_int, inHeight: c_int) {
     let outWidth = inWidth >> 1;
     let outHeight = inHeight >> 1;
-    let mut temp_buf: Vec<c_uint> = vec![0; (outWidth * outHeight) as usize];
-    let temp = temp_buf.as_mut_ptr();
+    let mut temp = vec![0u8; (outWidth * outHeight) as usize * 4];
 
     let inWidthMask = inWidth - 1;
     let inHeightMask = inHeight - 1;
@@ -457,14 +391,12 @@ unsafe fn R_MipMap2(in_: *mut c_uint, inWidth: c_int, inHeight: c_int) {
     // ((byte *)&in[ ((r)&inHeightMask)*inWidth + ((c)&inWidthMask) ])[k]
     let px = |r: c_int, c: c_int, k: usize| -> c_int {
         let idx = (r & inHeightMask).wrapping_mul(inWidth).wrapping_add(c & inWidthMask);
-        *(in_.offset(idx as isize) as *const u8).add(k) as c_int
+        in_[idx as usize * 4 + k] as c_int
     };
 
-    let mut i: c_int = 0;
-    while i < outHeight {
-        let mut j: c_int = 0;
-        while j < outWidth {
-            let outpix = temp.offset((i * outWidth + j) as isize) as *mut byte;
+    for i in 0..outHeight {
+        for j in 0..outWidth {
+            let outpix = (i * outWidth + j) as usize * 4;
             for k in 0..4usize {
                 let total = 1 * px(i * 2 - 1, j * 2 - 1, k)
                     + 2 * px(i * 2 - 1, j * 2, k)
@@ -482,14 +414,13 @@ unsafe fn R_MipMap2(in_: *mut c_uint, inWidth: c_int, inHeight: c_int) {
                     + 2 * px(i * 2 + 2, j * 2, k)
                     + 2 * px(i * 2 + 2, j * 2 + 1, k)
                     + 1 * px(i * 2 + 2, j * 2 + 2, k);
-                *outpix.add(k) = (total / 36) as u8;
+                temp[outpix + k] = (total / 36) as u8;
             }
-            j += 1;
         }
-        i += 1;
     }
 
-    Com_Memcpy(in_ as *mut c_void, temp as *const c_void, outWidth.wrapping_mul(outHeight).wrapping_mul(4) as usize);
+    let n = temp.len();
+    in_[..n].copy_from_slice(&temp);
 }
 
 /*
@@ -499,9 +430,9 @@ R_MipMap
 Operates in place, quartering the size of the texture
 ================
 */
-unsafe fn R_MipMap(mut in_: *mut byte, mut width: c_int, mut height: c_int) {
+fn R_MipMap(in_: &mut [u8], mut width: c_int, mut height: c_int) {
     if r_simpleMipMaps.get().integer() == 0 {
-        R_MipMap2(in_ as *mut c_uint, width, height);
+        R_MipMap2(in_, width, height);
         return;
     }
 
@@ -509,44 +440,37 @@ unsafe fn R_MipMap(mut in_: *mut byte, mut width: c_int, mut height: c_int) {
         return;
     }
 
-    let row = width * 4;
-    let mut out = in_;
+    let row = (width * 4) as usize;
+    let mut out = 0usize;
+    let mut inp = 0usize;
     width >>= 1;
     height >>= 1;
 
     if width == 0 || height == 0 {
         width += height; // get largest
-        let mut i: c_int = 0;
-        while i < width {
-            *out = ((*in_ as c_int + *in_.add(4) as c_int) >> 1) as u8;
-            *out.add(1) = ((*in_.add(1) as c_int + *in_.add(5) as c_int) >> 1) as u8;
-            *out.add(2) = ((*in_.add(2) as c_int + *in_.add(6) as c_int) >> 1) as u8;
-            *out.add(3) = ((*in_.add(3) as c_int + *in_.add(7) as c_int) >> 1) as u8;
-            i += 1;
-            out = out.add(4);
-            in_ = in_.add(8);
+        for _ in 0..width {
+            for k in 0..4 {
+                in_[out + k] = ((in_[inp + k] as c_int + in_[inp + 4 + k] as c_int) >> 1) as u8;
+            }
+            out += 4;
+            inp += 8;
         }
         return;
     }
 
-    let row_ = row as usize;
-    let mut i: c_int = 0;
-    while i < height {
-        let mut j: c_int = 0;
-        while j < width {
+    for _ in 0..height {
+        for _ in 0..width {
             for k in 0..4usize {
-                *out.add(k) = ((*in_.add(k) as c_int
-                    + *in_.add(k + 4) as c_int
-                    + *in_.add(row_ + k) as c_int
-                    + *in_.add(row_ + k + 4) as c_int)
+                in_[out + k] = ((in_[inp + k] as c_int
+                    + in_[inp + k + 4] as c_int
+                    + in_[inp + row + k] as c_int
+                    + in_[inp + row + k + 4] as c_int)
                     >> 2) as u8;
             }
-            j += 1;
-            out = out.add(4);
-            in_ = in_.add(8);
+            out += 4;
+            inp += 8;
         }
-        i += 1;
-        in_ = in_.offset(row as isize);
+        inp += row;
     }
 }
 
@@ -557,25 +481,22 @@ R_BlendOverTexture
 Apply a color blend over a set of pixels
 ==================
 */
-unsafe fn R_BlendOverTexture(mut data: *mut byte, pixelCount: c_int, blend: *const byte) {
-    let inverseAlpha: c_int = 255 - *blend.add(3) as c_int;
+fn R_BlendOverTexture(data: &mut [u8], pixelCount: c_int, blend: &[byte; 4]) {
+    let inverseAlpha: c_int = 255 - blend[3] as c_int;
     let premult: [c_int; 3] = [
-        *blend as c_int * *blend.add(3) as c_int,
-        *blend.add(1) as c_int * *blend.add(3) as c_int,
-        *blend.add(2) as c_int * *blend.add(3) as c_int,
+        blend[0] as c_int * blend[3] as c_int,
+        blend[1] as c_int * blend[3] as c_int,
+        blend[2] as c_int * blend[3] as c_int,
     ];
 
-    let mut i: c_int = 0;
-    while i < pixelCount {
-        *data = ((*data as c_int * inverseAlpha + premult[0]) >> 9) as u8;
-        *data.add(1) = ((*data.add(1) as c_int * inverseAlpha + premult[1]) >> 9) as u8;
-        *data.add(2) = ((*data.add(2) as c_int * inverseAlpha + premult[2]) >> 9) as u8;
-        i += 1;
-        data = data.add(4);
+    for p in data.chunks_exact_mut(4).take(pixelCount.max(0) as usize) {
+        p[0] = ((p[0] as c_int * inverseAlpha + premult[0]) >> 9) as u8;
+        p[1] = ((p[1] as c_int * inverseAlpha + premult[1]) >> 9) as u8;
+        p[2] = ((p[2] as c_int * inverseAlpha + premult[2]) >> 9) as u8;
     }
 }
 
-pub(crate) static mipBlendColors: [[byte; 4]; 16] = [
+pub(crate) const mipBlendColors: [[byte; 4]; 16] = [
     [0, 0, 0, 0],
     [255, 0, 0, 128],
     [0, 255, 0, 128],
@@ -598,30 +519,25 @@ pub(crate) static mipBlendColors: [[byte; 4]; 16] = [
 ===============
 Upload32
 
+Returns the internal format and the uploaded width and height.
 ===============
 */
-unsafe fn Upload32(
-    r: &mut Renderer,
-    mut data: *mut c_uint,
+fn Upload32(
+    r: &Renderer,
+    data: &[u8],
     mut width: c_int,
     mut height: c_int,
     mipmap: qboolean,
     picmip: qboolean,
     lightMap: qboolean,
-    format: *mut c_int,
-    pUploadWidth: *mut c_int,
-    pUploadHeight: *mut c_int,
-) {
+) -> (c_int, c_int, c_int) {
     let mut samples: c_int;
-    let scaledBuffer: *mut c_uint;
-    // (held to the end: data points into it)
-    let mut _resampled: Vec<c_uint>;
     let mut scaled_width: c_int;
     let mut scaled_height: c_int;
     let mut internalFormat: GLenum = GL_RGB;
-    let mut rMax: f32 = 0.0;
-    let mut gMax: f32 = 0.0;
-    let mut bMax: f32 = 0.0;
+    // the picture, once it is not the caller's (resampled, or mipmapped in
+    // place); `cur` is the picture as it is now
+    let mut work: Option<Vec<u8>> = None;
 
     //
     // convert to exact power of 2 sizes
@@ -642,9 +558,7 @@ unsafe fn Upload32(
     }
 
     if scaled_width != width || scaled_height != height {
-        _resampled = vec![0; (scaled_width * scaled_height) as usize];
-        ResampleTexture(data, width, height, _resampled.as_mut_ptr(), scaled_width, scaled_height);
-        data = _resampled.as_mut_ptr();
+        work = Some(ResampleTexture(data, width, height, scaled_width, scaled_height));
         width = scaled_width;
         height = scaled_height;
     }
@@ -672,7 +586,7 @@ unsafe fn Upload32(
     // scale both axis down equally so we don't have to
     // deal with a half mip resampling
     //
-    while scaled_width > glConfig!().maxTextureSize || scaled_height > glConfig!().maxTextureSize {
+    while scaled_width > r.glConfig.maxTextureSize || scaled_height > r.glConfig.maxTextureSize {
         scaled_width >>= 1;
         scaled_height >>= 1;
     }
@@ -684,38 +598,25 @@ unsafe fn Upload32(
         scaled_height = 1;
     }
 
-    let mut scaled: Vec<c_uint> = vec![0; scaled_width as usize * scaled_height as usize];
-    scaledBuffer = scaled.as_mut_ptr();
+    let mut scaled: Vec<u8> = vec![0; scaled_width as usize * scaled_height as usize * 4];
 
     //
     // scan the texture for each channel's max values
     // and verify if the alpha channel is being used or not
     //
     let c = width.wrapping_mul(height);
-    let scan = data as *mut byte;
     samples = 3;
     if lightMap == 0 {
-        let mut i: c_int = 0;
-        while i < c {
-            let s = scan.offset((i * 4) as isize);
-            if *s as f32 > rMax {
-                rMax = *s as f32;
-            }
-            if *s.add(1) as f32 > gMax {
-                gMax = *s.add(1) as f32;
-            }
-            if *s.add(2) as f32 > bMax {
-                bMax = *s.add(2) as f32;
-            }
-            if *s.add(3) != 255 {
+        let cur: &[u8] = work.as_deref().unwrap_or(data);
+        for i in 0..c as usize {
+            if cur[i * 4 + 3] != 255 {
                 samples = 4;
                 break;
             }
-            i += 1;
         }
         // select proper internal format
         if samples == 3 {
-            if glConfig!().textureCompression == TC_S3TC {
+            if r.glConfig.textureCompression == TC_S3TC {
                 internalFormat = GL_RGB4_S3TC;
             } else if r_texturebits.get().integer() == 16 {
                 internalFormat = GL_RGB5;
@@ -736,28 +637,26 @@ unsafe fn Upload32(
     } else {
         internalFormat = 3;
     }
-    let _ = (rMax, gMax, bMax);
 
+    let uploadWidth: c_int;
+    let uploadHeight: c_int;
+    let format = internalFormat as c_int;
     'done: {
         // copy or resample data as appropriate for first MIP level
         if scaled_width == width && scaled_height == height {
             if mipmap == 0 {
-                tex_image(0, internalFormat as c_int, scaled_width, scaled_height, data as *const c_void);
-                *pUploadWidth = scaled_width;
-                *pUploadHeight = scaled_height;
-                *format = internalFormat as c_int;
+                let cur: &[u8] = work.as_deref().unwrap_or(data);
+                tex_image(r, 0, format, scaled_width, scaled_height, cur);
+                uploadWidth = scaled_width;
+                uploadHeight = scaled_height;
 
                 break 'done;
             }
-            Com_Memcpy(
-                scaledBuffer as *mut c_void,
-                data as *const c_void,
-                width.wrapping_mul(height).wrapping_mul(4) as usize,
-            );
         } else {
             // use the normal mip-mapping function to go down from here
+            let w = work.get_or_insert_with(|| data.to_vec());
             while width > scaled_width || height > scaled_height {
-                R_MipMap(data as *mut byte, width, height);
+                R_MipMap(w, width, height);
                 width >>= 1;
                 height >>= 1;
                 if width < 1 {
@@ -767,25 +666,22 @@ unsafe fn Upload32(
                     height = 1;
                 }
             }
-            Com_Memcpy(
-                scaledBuffer as *mut c_void,
-                data as *const c_void,
-                width.wrapping_mul(height).wrapping_mul(4) as usize,
-            );
         }
+        let cur: &[u8] = work.as_deref().unwrap_or(data);
+        let n = width.wrapping_mul(height).wrapping_mul(4) as usize;
+        scaled[..n].copy_from_slice(&cur[..n]);
 
-        R_LightScaleTexture(r, scaledBuffer, scaled_width, scaled_height, (mipmap == 0) as qboolean);
+        R_LightScaleTexture(r, &mut scaled, scaled_width, scaled_height, (mipmap == 0) as qboolean);
 
-        *pUploadWidth = scaled_width;
-        *pUploadHeight = scaled_height;
-        *format = internalFormat as c_int;
+        uploadWidth = scaled_width;
+        uploadHeight = scaled_height;
 
-        tex_image(0, internalFormat as c_int, scaled_width, scaled_height, scaledBuffer as *const c_void);
+        tex_image(r, 0, format, scaled_width, scaled_height, &scaled);
 
         if mipmap != 0 {
             let mut miplevel: c_int = 0;
             while scaled_width > 1 || scaled_height > 1 {
-                R_MipMap(scaledBuffer as *mut byte, scaled_width, scaled_height);
+                R_MipMap(&mut scaled, scaled_width, scaled_height);
                 scaled_width >>= 1;
                 scaled_height >>= 1;
                 if scaled_width < 1 {
@@ -798,30 +694,21 @@ unsafe fn Upload32(
 
                 // mipBlendColors has 16 entries (see the module notes)
                 if r_colorMipLevels.get().integer() != 0 && (miplevel as usize) < mipBlendColors.len() {
-                    R_BlendOverTexture(
-                        scaledBuffer as *mut byte,
-                        scaled_width * scaled_height,
-                        mipBlendColors[miplevel as usize].as_ptr(),
-                    );
+                    R_BlendOverTexture(&mut scaled, scaled_width * scaled_height, &mipBlendColors[miplevel as usize]);
                 }
 
-                tex_image(
-                    miplevel,
-                    internalFormat as c_int,
-                    scaled_width,
-                    scaled_height,
-                    scaledBuffer as *const c_void,
-                );
+                tex_image(r, miplevel, format, scaled_width, scaled_height, &scaled);
             }
         }
     }
     // done:
 
     if mipmap != 0 {
-        tex_filter(r.images.gl_filter_min, r.images.gl_filter_max);
+        tex_filter(r, r.images.gl_filter_min, r.images.gl_filter_max);
     } else {
-        tex_filter(GL_LINEAR as c_int, GL_LINEAR as c_int);
+        tex_filter(r, GL_LINEAR as c_int, GL_LINEAR as c_int);
     }
+    (format, uploadWidth, uploadHeight)
 }
 
 /*
@@ -831,84 +718,76 @@ R_CreateImage
 This is the only way any image_t are created
 ================
 */
-pub unsafe fn R_CreateImage(
+pub fn R_CreateImage(
     r: &mut Renderer,
-    name: *const c_char,
-    pic: *const byte,
+    name: &CStr,
+    pic: &[u8],
     width: c_int,
     height: c_int,
     mipmap: qboolean,
     allowPicmip: qboolean,
     glWrapClampMode: c_int,
-) -> *mut image_t {
+) -> ImageId {
     let mut isLightmap: qboolean = qfalse;
 
-    if strlen(name) >= MAX_QPATH as usize {
-        ri_error!(ERR_DROP, "R_CreateImage: \"%s\" is too long\n", name);
+    if name.to_bytes().len() >= MAX_QPATH as usize {
+        ri_error!(ERR_DROP, "R_CreateImage: \"%s\" is too long\n", name.as_ptr());
     }
-    if strncmp(name, cs!("*lightmap"), 9) == 0 {
+    if name.to_bytes().starts_with(b"*lightmap") {
         isLightmap = qtrue;
     }
 
-    if r.tr.numImages == MAX_DRAWIMAGES {
+    if r.tr.images.len() as c_int == MAX_DRAWIMAGES {
         ri_error!(ERR_DROP, "R_CreateImage: MAX_DRAWIMAGES hit\n");
     }
 
-    let mut boxed = Box::<image_t>::default();
-    let image: *mut image_t = &mut *boxed;
-    r.images.images.push(boxed);
-    r.tr.images[r.tr.numImages as usize] = image;
-    (*image).texnum = (1024 + r.tr.numImages) as GLuint;
-    r.tr.numImages += 1;
+    let id: ImageId = r.tr.images.len();
+    let mut image = image_t::default();
+    image.texnum = (1024 + id) as GLuint;
 
-    (*image).mipmap = mipmap;
-    (*image).allowPicmip = allowPicmip;
+    image.mipmap = mipmap;
+    image.allowPicmip = allowPicmip;
 
-    strcpy((*image).imgName.as_mut_ptr(), name);
+    copy_name(&mut image.imgName, name);
 
-    (*image).width = width;
-    (*image).height = height;
-    (*image).wrapClampMode = glWrapClampMode;
+    image.width = width;
+    image.height = height;
+    image.wrapClampMode = glWrapClampMode;
 
     // lightmaps are always allocated on TMU 1
-    if multitexture() && isLightmap != 0 {
-        (*image).TMU = 1;
+    if multitexture(r) && isLightmap != 0 {
+        image.TMU = 1;
     } else {
-        (*image).TMU = 0;
+        image.TMU = 0;
+    }
+    let tmu = image.TMU;
+    r.tr.images.push(image);
+
+    if multitexture(r) {
+        GL_SelectTexture(r, tmu);
     }
 
-    if multitexture() {
-        GL_SelectTexture((*image).TMU);
-    }
+    GL_Bind(r, Some(id));
 
-    GL_Bind(r, image);
+    let (format, uploadWidth, uploadHeight) = Upload32(r, pic, width, height, mipmap, allowPicmip, isLightmap);
+    let image = &mut r.tr.images[id];
+    image.internalFormat = format;
+    image.uploadWidth = uploadWidth;
+    image.uploadHeight = uploadHeight;
 
-    Upload32(
-        r,
-        pic as *mut c_uint,
-        (*image).width,
-        (*image).height,
-        (*image).mipmap,
-        allowPicmip,
-        isLightmap,
-        addr_of_mut!((*image).internalFormat),
-        addr_of_mut!((*image).uploadWidth),
-        addr_of_mut!((*image).uploadHeight),
-    );
+    tex_wrap(r, glWrapClampMode);
 
-    tex_wrap(glWrapClampMode);
+    bind_texture(r, 0);
 
-    bind_texture(0);
-
-    if (*image).TMU == 1 {
-        GL_SelectTexture(0);
+    if tmu == 1 {
+        GL_SelectTexture(r, 0);
     }
 
     let hash = generateHashValue(name);
-    (*image).next = r.images.hashTable[hash as usize];
-    r.images.hashTable[hash as usize] = image;
+    r.tr.images[id].next = r.images.hashTable[hash];
+    r.images.hashTable[hash] = Some(id);
 
-    image
+    id
 }
 
 /*
@@ -920,139 +799,98 @@ TGA, BMP AND PCX LOADING (imagefile.rs)
 */
 
 /// The file `name` as the loaders read it, or None if it is not there.
-unsafe fn read_image_file(name: *const c_char) -> Option<Vec<u8>> {
-    let mut buffer: *mut byte = null_mut();
-    let len = ri!(FS_ReadFile(std::ffi::CStr::from_ptr(name), addr_of_mut!(buffer) as *mut *mut c_void));
-    if buffer.is_null() {
-        return None;
-    }
-    let data = std::slice::from_raw_parts(buffer as *const u8, len.max(0) as usize).to_vec();
-    ri!(FS_FreeFile(buffer as *mut c_void));
-    Some(data)
-}
-
-/// A decoded picture into an ri.Malloc'd buffer, as R_LoadImage gives it
-unsafe fn give_picture(p: Picture, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
-    let out = ri!(Malloc(p.rgba.len() as c_int)) as *mut byte;
-    std::ptr::copy_nonoverlapping(p.rgba.as_ptr(), out, p.rgba.len());
-    *pic = out;
-    *width = p.width;
-    *height = p.height;
+fn read_image_file(name: &CStr) -> Option<Vec<u8>> {
+    ri!(FS_ReadFile(name))
 }
 
 /// `ri.Printf(level, "%s", msg)`
-unsafe fn print_owned(level: c_int, msg: String) {
-    let mut msg = msg.into_bytes();
-    msg.push(0);
-    ri_printf!(level, "%s", msg.as_ptr() as *const c_char);
+fn print_owned(level: c_int, msg: String) {
+    let msg = CString::new(msg).unwrap_or_default();
+    ri_printf!(level, "%s", msg.as_ptr());
 }
 
-/// ri.Error(ERR_DROP) with a loader's message, with nothing left owned
-/// (ri.Error does not return)
-unsafe fn image_error(msg: String) -> ! {
-    let mut buf = [0u8; 1024];
-    let n = msg.len().min(buf.len() - 1);
-    buf[..n].copy_from_slice(&msg.as_bytes()[..n]);
-    drop(msg);
-    ri_error!(ERR_DROP, "%s", buf.as_ptr() as *const c_char);
+/// ri.Error(ERR_DROP) with a loader's message
+fn image_error(msg: String) -> ! {
+    let msg = CString::new(msg).unwrap_or_default();
+    ri_error!(ERR_DROP, "%s", msg.as_ptr());
 }
 
-unsafe fn LoadTGA(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
-    let Some(data) = read_image_file(name) else { return };
-    let result = imagefile::load_tga(&data, &CStr::from_ptr(name).to_string_lossy());
+fn LoadTGA(name: &CStr) -> Option<Picture> {
+    let data = read_image_file(name)?;
+    let result = imagefile::load_tga(&data, &name.to_string_lossy());
     drop(data);
     match result {
         Ok((p, top_down)) => {
-            give_picture(p, pic, width, height);
             if top_down {
-                ri_printf!(PRINT_WARNING, "WARNING: '%s' TGA file header declares top-down image, ignoring\n", name);
+                ri_printf!(PRINT_WARNING, "WARNING: '%s' TGA file header declares top-down image, ignoring\n", name.as_ptr());
             }
+            Some(p)
         }
         Err(e) => image_error(e),
     }
 }
 
-unsafe fn LoadBMP(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
-    let Some(data) = read_image_file(name) else { return };
-    let result = imagefile::load_bmp(&data, &CStr::from_ptr(name).to_string_lossy());
-    drop(data);
-    match result {
-        Ok(p) => give_picture(p, pic, width, height),
+fn LoadBMP(name: &CStr) -> Option<Picture> {
+    let data = read_image_file(name)?;
+    match imagefile::load_bmp(&data, &name.to_string_lossy()) {
+        Ok(p) => Some(p),
         Err(e) => image_error(e),
     }
 }
 
-unsafe fn LoadPCX(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
-    let Some(data) = read_image_file(name) else { return };
-    match imagefile::load_pcx(&data, &CStr::from_ptr(name).to_string_lossy()) {
-        Ok(p) => give_picture(p, pic, width, height),
-        Err(PcxError::Bad(msg)) => print_owned(PRINT_ALL as c_int, msg),
-        Err(PcxError::Malformed(msg)) => print_owned(PRINT_DEVELOPER as c_int, msg),
+fn LoadPCX(name: &CStr) -> Option<Picture> {
+    let data = read_image_file(name)?;
+    match imagefile::load_pcx(&data, &name.to_string_lossy()) {
+        Ok(p) => Some(p),
+        Err(PcxError::Bad(msg)) => {
+            print_owned(PRINT_ALL, msg);
+            None
+        }
+        Err(PcxError::Malformed(msg)) => {
+            print_owned(PRINT_DEVELOPER, msg);
+            None
+        }
     }
 }
 
 /// LoadJPG: the file decoded by q3jpeg (jpeg-6's decoding, pixel for
-/// pixel, in safe Rust) into an ri.Malloc'd RGBA picture. jpeg-6's first
-/// warning is printed as its emit_message does (ri.Printf(PRINT_ALL)), its
-/// errors end in ri.Error(ERR_FATAL) as its error_exit does, with the file
-/// not freed (the C's longjmp skips FS_FreeFile too).
-unsafe fn LoadJPG(filename: *const c_char, pic: *mut *mut c_uchar, width: *mut c_int, height: *mut c_int) {
-    let mut fbuffer: *mut byte = null_mut();
-    let len = ri!(FS_ReadFile(std::ffi::CStr::from_ptr(filename), addr_of_mut!(fbuffer) as *mut *mut c_void));
-    if fbuffer.is_null() {
-        return;
-    }
-    let data = std::slice::from_raw_parts(fbuffer as *const u8, len.max(0) as usize);
-    let image = match q3jpeg::decode(data) {
+/// pixel, in safe Rust) into an RGBA picture. jpeg-6's first warning is
+/// printed as its emit_message does (ri.Printf(PRINT_ALL)), its errors end
+/// in ri.Error(ERR_FATAL) as its error_exit does.
+fn LoadJPG(filename: &CStr) -> Option<Picture> {
+    let data = ri!(FS_ReadFile(filename))?;
+    let image = match q3jpeg::decode(&data) {
         Ok(image) => image,
         Err(e) => {
-            // the message in a stack buffer (JMSG_LENGTH_MAX), and nothing
-            // left owned: ri.Error does not return
-            let mut msg = [0u8; 200];
-            let n = e.0.len().min(msg.len() - 1);
-            msg[..n].copy_from_slice(&e.0.as_bytes()[..n]);
-            drop(e);
-            ri_error!(ERR_FATAL, "%s\n", msg.as_ptr() as *const c_char);
+            let msg = CString::new(e.0).unwrap_or_default();
+            ri_error!(ERR_FATAL, "%s\n", msg.as_ptr());
         }
     };
     if let Some(w) = &image.warning {
-        let mut msg = w.clone().into_bytes();
-        msg.push(0);
-        ri_printf!(PRINT_ALL, "%s\n", msg.as_ptr() as *const c_char);
+        let msg = CString::new(w.as_str()).unwrap_or_default();
+        ri_printf!(PRINT_ALL, "%s\n", msg.as_ptr());
     }
-    let out = ri!(Malloc(image.rgba.len() as c_int)) as *mut c_uchar;
-    std::ptr::copy_nonoverlapping(image.rgba.as_ptr(), out, image.rgba.len());
-    *pic = out;
-    *width = image.width as c_int;
-    *height = image.height as c_int;
-    ri!(FS_FreeFile(fbuffer as *mut c_void));
+    Some(Picture { width: image.width as c_int, height: image.height as c_int, rgba: image.rgba })
 }
 
 /// SaveJPG: the picture (glReadPixels's RGBA, rows bottom to top) written
 /// to `filename` as a JPEG of the given quality by q3jpeg's encoder.
-pub unsafe fn SaveJPG(
-    filename: *mut c_char,
-    quality: c_int,
-    image_width: c_int,
-    image_height: c_int,
-    image_buffer: *mut c_uchar,
-) {
+pub fn SaveJPG(filename: &CStr, quality: c_int, image_width: c_int, image_height: c_int, image_buffer: &[u8]) {
     let (w, h) = (image_width as usize, image_height as usize);
     let stride = w * 4;
-    let pixels = std::slice::from_raw_parts(image_buffer, stride * h);
+    let pixels = &image_buffer[..stride * h];
     let rgba: Vec<u8> = pixels.chunks_exact(stride).rev().flatten().copied().collect();
     let jpeg = q3jpeg::encode(&rgba, w as u32, h as u32, quality);
-    ri!(FS_WriteFile(std::ffi::CStr::from_ptr(filename), &jpeg));
+    ri!(FS_WriteFile(filename, &jpeg));
 }
 
 //===================================================================
 
-/// `strcpy(dest, src)` into a MAX_QPATH buffer: cut at MAX_QPATH - 1 (the
-/// C overflows the buffer for longer names)
-unsafe fn strcpy_qpath(dest: &mut [c_char; MAX_QPATH as usize], src: *const c_char) {
-    let n = strlen(src).min(MAX_QPATH as usize - 1);
-    std::ptr::copy_nonoverlapping(src, dest.as_mut_ptr(), n);
-    dest[n] = 0;
+/// `name` as a bounded name: cut at MAX_QPATH - 1 (the C overflows its
+/// buffer for longer names)
+fn qpath_bytes(name: &CStr) -> Vec<u8> {
+    let b = name.to_bytes();
+    b[..b.len().min(MAX_QPATH as usize - 1)].to_vec()
 }
 
 /*
@@ -1063,34 +901,33 @@ Loads any of the supported image types into a cannonical
 32 bit format.
 =================
 */
-pub unsafe fn R_LoadImage(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
-    *pic = null_mut();
-    *width = 0;
-    *height = 0;
-
-    let mut len = strlen(name) as c_int;
+pub fn R_LoadImage(name: &CStr) -> Option<Picture> {
+    let bytes = name.to_bytes();
+    let len = bytes.len();
     if len < 5 {
-        return;
+        return None;
     }
 
-    let ext = name.add((len - 4) as usize);
-    if Q_stricmp(ext, cs!(".tga")) == 0 {
-        LoadTGA(name, pic, width, height); // try tga first
-        if (*pic).is_null() {
-            let mut altname = [0 as c_char; MAX_QPATH as usize]; // try jpg in place of tga
-            strcpy_qpath(&mut altname, name);
-            len = strlen(altname.as_ptr()) as c_int;
-            altname[(len - 3) as usize] = b'j' as c_char;
-            altname[(len - 2) as usize] = b'p' as c_char;
-            altname[(len - 1) as usize] = b'g' as c_char;
-            LoadJPG(altname.as_ptr(), pic, width, height);
+    let ext = &bytes[len - 4..];
+    if ext.eq_ignore_ascii_case(b".tga") {
+        let pic = LoadTGA(name); // try tga first
+        if pic.is_none() {
+            let mut altname = qpath_bytes(name); // try jpg in place of tga
+            let len = altname.len();
+            altname[len - 3] = b'j';
+            altname[len - 2] = b'p';
+            altname[len - 1] = b'g';
+            return LoadJPG(&CString::new(altname).unwrap_or_default());
         }
-    } else if Q_stricmp(ext, cs!(".pcx")) == 0 {
-        LoadPCX(name, pic, width, height);
-    } else if Q_stricmp(ext, cs!(".bmp")) == 0 {
-        LoadBMP(name, pic, width, height);
-    } else if Q_stricmp(ext, cs!(".jpg")) == 0 {
-        LoadJPG(name, pic, width, height);
+        pic
+    } else if ext.eq_ignore_ascii_case(b".pcx") {
+        LoadPCX(name)
+    } else if ext.eq_ignore_ascii_case(b".bmp") {
+        LoadBMP(name)
+    } else if ext.eq_ignore_ascii_case(b".jpg") {
+        LoadJPG(name)
+    } else {
+        None
     }
 }
 
@@ -1099,77 +936,66 @@ pub unsafe fn R_LoadImage(name: *const c_char, pic: *mut *mut byte, width: *mut 
 R_FindImageFile
 
 Finds or loads the given image.
-Returns NULL if it fails, not a default image.
+Returns None if it fails, not a default image.
 ==============
 */
-pub unsafe fn R_FindImageFile(
+pub fn R_FindImageFile(
     r: &mut Renderer,
-    name: *const c_char,
+    name: &CStr,
     mipmap: qboolean,
     allowPicmip: qboolean,
     glWrapClampMode: c_int,
-) -> *mut image_t {
-    let mut width: c_int = 0;
-    let mut height: c_int = 0;
-    let mut pic: *mut byte = null_mut();
-
-    if name.is_null() {
-        return null_mut();
-    }
-
+) -> Option<ImageId> {
     let hash = generateHashValue(name);
 
     //
     // see if the image is already loaded
     //
-    let mut image = r.images.hashTable[hash as usize];
-    while !image.is_null() {
-        if strcmp(name, (*image).imgName.as_ptr()) == 0 {
+    let mut image = r.images.hashTable[hash];
+    while let Some(id) = image {
+        let im = &r.tr.images[id];
+        if c_str(&im.imgName).as_c_str() == name {
             // the white image can be used with any set of parms, but other mismatches are errors
-            if strcmp(name, cs!("*white")) != 0 {
-                if (*image).mipmap != mipmap {
-                    ri_printf!(PRINT_DEVELOPER, "WARNING: reused image %s with mixed mipmap parm\n", name);
+            if name.to_bytes() != b"*white" {
+                if im.mipmap != mipmap {
+                    ri_printf!(PRINT_DEVELOPER, "WARNING: reused image %s with mixed mipmap parm\n", name.as_ptr());
                 }
-                if (*image).allowPicmip != allowPicmip {
-                    ri_printf!(PRINT_DEVELOPER, "WARNING: reused image %s with mixed allowPicmip parm\n", name);
+                if im.allowPicmip != allowPicmip {
+                    ri_printf!(PRINT_DEVELOPER, "WARNING: reused image %s with mixed allowPicmip parm\n", name.as_ptr());
                 }
-                if (*image).wrapClampMode != glWrapClampMode {
-                    ri_printf!(PRINT_ALL, "WARNING: reused image %s with mixed glWrapClampMode parm\n", name);
+                if im.wrapClampMode != glWrapClampMode {
+                    ri_printf!(PRINT_ALL, "WARNING: reused image %s with mixed glWrapClampMode parm\n", name.as_ptr());
                 }
             }
-            return image;
+            return Some(id);
         }
-        image = (*image).next;
+        image = im.next;
     }
 
     //
     // load the pic from disk
     //
-    R_LoadImage(name, &mut pic, &mut width, &mut height);
-    if pic.is_null() {
-        // if we dont get a successful load
-        let mut altname = [0 as c_char; MAX_QPATH as usize]; // copy the name
-        strcpy_qpath(&mut altname, name);
-        let len = strlen(altname.as_ptr()) as c_int;
-        // and try upper case extension for unix systems (the C writes
-        // before altname for names under 3 characters)
-        for k in [3, 2, 1] {
-            let i = len - k;
-            if i >= 0 {
-                altname[i as usize] = toupper(altname[i as usize] as c_int) as c_char;
+    let pic = match R_LoadImage(name) {
+        Some(pic) => pic,
+        None => {
+            // if we dont get a successful load
+            let mut altname = qpath_bytes(name); // copy the name
+            let len = altname.len();
+            // and try upper case extension for unix systems (the C writes
+            // before altname for names under 3 characters)
+            for k in [3, 2, 1] {
+                if len >= k {
+                    altname[len - k] = altname[len - k].to_ascii_uppercase();
+                }
             }
+            let altname = CString::new(altname).unwrap_or_default();
+            ri_printf!(PRINT_ALL, "trying %s...\n", altname.as_ptr());
+            // if that fails, bail
+            R_LoadImage(&altname)?
         }
-        ri_printf!(PRINT_ALL, "trying %s...\n", altname.as_ptr());
-        R_LoadImage(altname.as_ptr(), &mut pic, &mut width, &mut height);
-        if pic.is_null() {
-            // if that fails
-            return null_mut(); // bail
-        }
-    }
+    };
 
-    let image = R_CreateImage(r, name, pic, width, height, mipmap, allowPicmip, glWrapClampMode);
-    ri!(Free(pic as *mut c_void));
-    image
+    Some(R_CreateImage(r, name, &pic.rgba, pic.width, pic.height, mipmap, allowPicmip, glWrapClampMode))
 }
 
 /*
@@ -1178,8 +1004,8 @@ R_CreateDlightImage
 ================
 */
 const DLIGHT_SIZE: usize = 16;
-unsafe fn R_CreateDlightImage(r: &mut Renderer) {
-    let mut data = [[[0 as byte; 4]; DLIGHT_SIZE]; DLIGHT_SIZE];
+fn R_CreateDlightImage(r: &mut Renderer) {
+    let mut data = [0 as byte; DLIGHT_SIZE * DLIGHT_SIZE * 4];
 
     // make a centered inverse-square falloff blob for dynamic lighting
     for x in 0..DLIGHT_SIZE {
@@ -1193,22 +1019,15 @@ unsafe fn R_CreateDlightImage(r: &mut Renderer) {
             } else if b < 75 {
                 b = 0;
             }
-            data[y][x][0] = b as u8;
-            data[y][x][1] = b as u8;
-            data[y][x][2] = b as u8;
-            data[y][x][3] = 255;
+            let o = (y * DLIGHT_SIZE + x) * 4;
+            data[o] = b as u8;
+            data[o + 1] = b as u8;
+            data[o + 2] = b as u8;
+            data[o + 3] = 255;
         }
     }
-    r.tr.dlightImage = R_CreateImage(
-        r,
-        cs!("*dlight"),
-        data.as_ptr() as *const byte,
-        DLIGHT_SIZE as c_int,
-        DLIGHT_SIZE as c_int,
-        qfalse,
-        qfalse,
-        GL_CLAMP as c_int,
-    );
+    r.tr.dlightImage =
+        Some(R_CreateImage(r, c"*dlight", &data, DLIGHT_SIZE as c_int, DLIGHT_SIZE as c_int, qfalse, qfalse, GL_CLAMP as c_int));
 }
 
 /*
@@ -1237,7 +1056,7 @@ This is called for each texel of the fog texture on startup
 and for each vertex of transparent shaders in fog dynamically
 ================
 */
-pub(crate) fn R_FogFactor(r: &mut Renderer, mut s: f32, t: f32) -> f32 {
+pub(crate) fn R_FogFactor(r: &Renderer, mut s: f32, t: f32) -> f32 {
     s = (s as f64 - 1.0 / 512.0) as f32;
     if s < 0.0 {
         return 0.0;
@@ -1271,29 +1090,28 @@ R_CreateFogImage
 */
 const FOG_S: c_int = 256;
 const FOG_T: c_int = 32;
-unsafe fn R_CreateFogImage(r: &mut Renderer) {
-    let mut data_buf: Vec<byte> = vec![0; (FOG_S * FOG_T * 4) as usize];
-    let data = data_buf.as_mut_ptr();
+fn R_CreateFogImage(r: &mut Renderer) {
+    let mut data: Vec<byte> = vec![0; (FOG_S * FOG_T * 4) as usize];
 
     // S is distance, T is depth
     for x in 0..FOG_S {
         for y in 0..FOG_T {
             let d = R_FogFactor(r, (x as f32 + 0.5f32) / FOG_S as f32, (y as f32 + 0.5f32) / FOG_T as f32);
 
-            let o = data.add(((y * FOG_S + x) * 4) as usize);
-            *o = 255;
-            *o.add(1) = 255;
-            *o.add(2) = 255;
-            *o.add(3) = c_ftoi(255 as f32 * d) as u8;
+            let o = ((y * FOG_S + x) * 4) as usize;
+            data[o] = 255;
+            data[o + 1] = 255;
+            data[o + 2] = 255;
+            data[o + 3] = c_ftoi(255 as f32 * d) as u8;
         }
     }
     // standard openGL clamping doesn't really do what we want -- it includes
     // the border color at the edges.  OpenGL 1.2 has clamp-to-edge, which does
     // what we want.
-    r.tr.fogImage = R_CreateImage(r, cs!("*fog"), data, FOG_S, FOG_T, qfalse, qfalse, GL_CLAMP as c_int);
+    r.tr.fogImage = R_CreateImage(r, c"*fog", &data, FOG_S, FOG_T, qfalse, qfalse, GL_CLAMP as c_int);
 
     // white (into texture 0: R_CreateImage left that bound)
-    q3vk::tex_border_white(bound_texture(), true);
+    q3vk::tex_border_white(bound_texture(r), true);
 }
 
 /*
@@ -1302,21 +1120,20 @@ R_CreateDefaultImage
 ==================
 */
 const DEFAULT_SIZE: usize = 16;
-unsafe fn R_CreateDefaultImage(r: &mut Renderer) {
-    let mut data = [[[0 as byte; 4]; DEFAULT_SIZE]; DEFAULT_SIZE];
-
+fn R_CreateDefaultImage(r: &mut Renderer) {
     // the default image will be a box, to allow you to see the mapping coordinates
-    Com_Memset(data.as_mut_ptr() as *mut c_void, 32, size_of::<[[[byte; 4]; DEFAULT_SIZE]; DEFAULT_SIZE]>());
+    let mut data = [32 as byte; DEFAULT_SIZE * DEFAULT_SIZE * 4];
+    let mut set = |x: usize, y: usize| data[(y * DEFAULT_SIZE + x) * 4..][..4].fill(255);
     for x in 0..DEFAULT_SIZE {
-        data[0][x] = [255; 4];
-        data[x][0] = [255; 4];
-        data[DEFAULT_SIZE - 1][x] = [255; 4];
-        data[x][DEFAULT_SIZE - 1] = [255; 4];
+        set(x, 0);
+        set(0, x);
+        set(x, DEFAULT_SIZE - 1);
+        set(DEFAULT_SIZE - 1, x);
     }
     r.tr.defaultImage = R_CreateImage(
         r,
-        cs!("*default"),
-        data.as_ptr() as *const byte,
+        c"*default",
+        &data,
         DEFAULT_SIZE as c_int,
         DEFAULT_SIZE as c_int,
         qtrue,
@@ -1330,36 +1147,30 @@ unsafe fn R_CreateDefaultImage(r: &mut Renderer) {
 R_CreateBuiltinImages
 ==================
 */
-pub(crate) unsafe fn R_CreateBuiltinImages(r: &mut Renderer) {
-    let mut data = [[[0 as byte; 4]; DEFAULT_SIZE]; DEFAULT_SIZE];
-
+pub(crate) fn R_CreateBuiltinImages(r: &mut Renderer) {
     R_CreateDefaultImage(r);
 
     // we use a solid white image instead of disabling texturing
-    Com_Memset(data.as_mut_ptr() as *mut c_void, 255, size_of::<[[[byte; 4]; DEFAULT_SIZE]; DEFAULT_SIZE]>());
-    r.tr.whiteImage =
-        R_CreateImage(r, cs!("*white"), data.as_ptr() as *const byte, 8, 8, qfalse, qfalse, GL_REPEAT as c_int);
+    let mut data = [255 as byte; DEFAULT_SIZE * DEFAULT_SIZE * 4];
+    r.tr.whiteImage = R_CreateImage(r, c"*white", &data, 8, 8, qfalse, qfalse, GL_REPEAT as c_int);
 
     // with overbright bits active, we need an image which is some fraction of full color,
     // for default lightmaps, etc
-    for x in 0..DEFAULT_SIZE {
-        for y in 0..DEFAULT_SIZE {
-            data[y][x][0] = r.tr.identityLightByte as u8;
-            data[y][x][1] = r.tr.identityLightByte as u8;
-            data[y][x][2] = r.tr.identityLightByte as u8;
-            data[y][x][3] = 255;
-        }
+    for p in data.chunks_exact_mut(4) {
+        p[0] = r.tr.identityLightByte as u8;
+        p[1] = r.tr.identityLightByte as u8;
+        p[2] = r.tr.identityLightByte as u8;
+        p[3] = 255;
     }
 
-    r.tr.identityLightImage =
-        R_CreateImage(r, cs!("*identityLight"), data.as_ptr() as *const byte, 8, 8, qfalse, qfalse, GL_REPEAT as c_int);
+    r.tr.identityLightImage = R_CreateImage(r, c"*identityLight", &data, 8, 8, qfalse, qfalse, GL_REPEAT as c_int);
 
     for x in 0..32 {
         // scratchimage is usually used for cinematic drawing
         r.tr.scratchImage[x] = R_CreateImage(
             r,
-            cs!("*scratch"),
-            data.as_ptr() as *const byte,
+            c"*scratch",
+            &data,
             DEFAULT_SIZE as c_int,
             DEFAULT_SIZE as c_int,
             qfalse,
@@ -1377,13 +1188,13 @@ pub(crate) unsafe fn R_CreateBuiltinImages(r: &mut Renderer) {
 R_SetColorMappings
 ===============
 */
-pub unsafe fn R_SetColorMappings(r: &mut Renderer) {
+pub fn R_SetColorMappings(r: &mut Renderer) {
     // setup the overbright lighting (the gamma ramp is always the
     // hardware's: q3vk applies it at swap)
     r.tr.overbrightBits = r_overBrightBits.get().integer();
 
     // never overbright in windowed mode
-    if glConfig!().isFullscreen == 0 {
+    if r.glConfig.isFullscreen == 0 {
         r.tr.overbrightBits = 0;
     }
 
@@ -1437,11 +1248,7 @@ pub unsafe fn R_SetColorMappings(r: &mut Renderer) {
         r.images.s_intensitytable[i as usize] = j as u8;
     }
 
-    GLimp_SetGamma(
-        r.images.s_gammatable.as_mut_ptr(),
-        r.images.s_gammatable.as_mut_ptr(),
-        r.images.s_gammatable.as_mut_ptr(),
-    );
+    GLimp_SetGamma(&r.images.s_gammatable, &r.images.s_gammatable, &r.images.s_gammatable);
 }
 
 /*
@@ -1449,13 +1256,9 @@ pub unsafe fn R_SetColorMappings(r: &mut Renderer) {
 R_InitImages
 ===============
 */
-pub(crate) unsafe fn R_InitImages(r: &mut Renderer) {
-    r.images.images.clear();
-    Com_Memset(
-        addr_of_mut!(r.images.hashTable) as *mut c_void,
-        0,
-        size_of::<[*mut image_t; FILE_HASH_SIZE as usize]>(),
-    );
+pub(crate) fn R_InitImages(r: &mut Renderer) {
+    r.tr.images.clear();
+    r.images.hashTable = [None; FILE_HASH_SIZE as usize];
     // build brightness translation tables
     R_SetColorMappings(r);
 
@@ -1468,31 +1271,29 @@ pub(crate) unsafe fn R_InitImages(r: &mut Renderer) {
 R_DeleteTextures
 ===============
 */
-pub(crate) unsafe fn R_DeleteTextures(r: &mut Renderer) {
-    let mut i: c_int = 0;
-    while i < r.tr.numImages {
-        let texnum = (*r.tr.images[i as usize]).texnum;
+pub(crate) fn R_DeleteTextures(r: &mut Renderer) {
+    for image in &r.tr.images {
+        let texnum = image.texnum;
         q3vk::delete_texture(texnum);
-        for b in glState!().gl.units.iter_mut().map(|u| &mut u.bound) {
+        for b in r.glState.gl.units.iter_mut().map(|u| &mut u.bound) {
             if *b == texnum {
                 *b = 0;
             }
         }
-        i += 1;
     }
-    Com_Memset(addr_of_mut!(r.tr.images) as *mut c_void, 0, size_of::<[*mut image_t; MAX_DRAWIMAGES as usize]>());
+    r.tr.images.clear();
+    // (the C leaves the hash table dangling until R_InitImages)
+    r.images.hashTable = [None; FILE_HASH_SIZE as usize];
 
-    r.tr.numImages = 0;
-
-    Com_Memset(addr_of_mut!(glState!().currenttextures) as *mut c_void, 0, size_of::<[c_int; 2]>());
+    r.glState.currenttextures = [0; 2];
     // (the C checks qglBindTexture, which is always there when this runs)
-    if multitexture() {
-        GL_SelectTexture(1);
-        bind_texture(0);
-        GL_SelectTexture(0);
-        bind_texture(0);
+    if multitexture(r) {
+        GL_SelectTexture(r, 1);
+        bind_texture(r, 0);
+        GL_SelectTexture(r, 0);
+        bind_texture(r, 0);
     } else {
-        bind_texture(0);
+        bind_texture(r, 0);
     }
 }
 
@@ -1510,49 +1311,46 @@ CommaParse
 
 This is unfortunate, but the skin files aren't
 compatable with our normal parsing rules.
+
+`data` is the file (a 0 past its end), `pos` the parse cursor.
 ==================
 */
-unsafe fn CommaParse(r: &mut Renderer, data_p: *mut *mut c_char) -> *mut c_char {
+fn CommaParse(data: &[u8], pos: &mut usize) -> Vec<u8> {
+    // (the C reads `char`s, signed: bytes over 127 are below ' ')
+    let at = |i: usize| data.get(i).copied().unwrap_or(0) as i8 as c_int;
+    let mut token: Vec<u8> = Vec::new();
     let mut c: c_int;
-    let mut len: c_int = 0;
 
-    let mut data = *data_p;
-    r.images.com_token[0] = 0;
-
-    // make sure incoming data is valid
-    if data.is_null() {
-        *data_p = null_mut();
-        return r.images.com_token.as_mut_ptr();
-    }
+    let mut p = *pos;
 
     loop {
         // skip whitespace
         loop {
-            c = *data as c_int;
+            c = at(p);
             if c > b' ' as c_int {
                 break;
             }
             if c == 0 {
                 break;
             }
-            data = data.add(1);
+            p += 1;
         }
 
-        c = *data as c_int;
+        c = at(p);
 
         // skip double slash comments
-        if c == b'/' as c_int && *data.add(1) == b'/' as c_char {
-            while *data != 0 && *data != b'\n' as c_char {
-                data = data.add(1);
+        if c == b'/' as c_int && at(p + 1) == b'/' as c_int {
+            while at(p) != 0 && at(p) != b'\n' as c_int {
+                p += 1;
             }
         }
         // skip /* */ comments
-        else if c == b'/' as c_int && *data.add(1) == b'*' as c_char {
-            while *data != 0 && (*data != b'*' as c_char || *data.add(1) != b'/' as c_char) {
-                data = data.add(1);
+        else if c == b'/' as c_int && at(p + 1) == b'*' as c_int {
+            while at(p) != 0 && (at(p) != b'*' as c_int || at(p + 1) != b'/' as c_int) {
+                p += 1;
             }
-            if *data != 0 {
-                data = data.add(2);
+            if at(p) != 0 {
+                p += 2;
             }
         } else {
             break;
@@ -1560,49 +1358,46 @@ unsafe fn CommaParse(r: &mut Renderer, data_p: *mut *mut c_char) -> *mut c_char 
     }
 
     if c == 0 {
-        return cs!("") as *mut c_char;
+        return token;
     }
 
     // handle quoted strings
     if c == b'"' as c_int {
-        data = data.add(1);
+        p += 1;
         loop {
-            c = *data as c_int;
-            data = data.add(1);
+            c = at(p);
+            p += 1;
             if c == b'"' as c_int || c == 0 {
                 // the C writes com_token[MAX_TOKEN_CHARS] for a full token
-                r.images.com_token[(len as usize).min(MAX_TOKEN_CHARS as usize - 1)] = 0;
-                *data_p = data;
-                return r.images.com_token.as_mut_ptr();
+                token.truncate(MAX_TOKEN_CHARS as usize - 1);
+                *pos = p;
+                return token;
             }
-            if len < MAX_TOKEN_CHARS {
-                r.images.com_token[len as usize] = c as c_char;
-                len += 1;
+            if (token.len() as c_int) < MAX_TOKEN_CHARS {
+                token.push(c as u8);
             }
         }
     }
 
     // parse a regular word
     loop {
-        if len < MAX_TOKEN_CHARS {
-            r.images.com_token[len as usize] = c as c_char;
-            len += 1;
+        if (token.len() as c_int) < MAX_TOKEN_CHARS {
+            token.push(c as u8);
         }
-        data = data.add(1);
-        c = *data as c_int;
+        p += 1;
+        c = at(p);
         if !(c > 32 && c != b',' as c_int) {
             break;
         }
     }
 
-    if len == MAX_TOKEN_CHARS {
+    if token.len() as c_int == MAX_TOKEN_CHARS {
         //		Com_Printf ("Token exceeded %i chars, discarded.\n", MAX_TOKEN_CHARS);
-        len = 0;
+        token.clear();
     }
-    r.images.com_token[len as usize] = 0;
 
-    *data_p = data;
-    r.images.com_token.as_mut_ptr()
+    *pos = p;
+    token
 }
 
 /*
@@ -1611,110 +1406,94 @@ RE_RegisterSkin
 
 ===============
 */
-pub(crate) unsafe fn RE_RegisterSkin(r: &mut Renderer, name: *const c_char) -> qhandle_t {
-    let mut skin: *mut skin_t;
-    let mut text: *mut c_char = null_mut();
-    let mut surfName = [0 as c_char; MAX_QPATH as usize];
-
-    if name.is_null() || *name == 0 {
-        com_printf!(cs!("Empty name passed to RE_RegisterSkin\n"));
+pub(crate) fn RE_RegisterSkin(r: &mut Renderer, name: &CStr) -> qhandle_t {
+    if name.to_bytes().is_empty() {
+        ri_printf!(PRINT_ALL, "Empty name passed to RE_RegisterSkin\n");
         return 0;
     }
 
-    if strlen(name) >= MAX_QPATH as usize {
-        com_printf!(cs!("Skin name exceeds MAX_QPATH\n"));
+    if name.to_bytes().len() >= MAX_QPATH as usize {
+        ri_printf!(PRINT_ALL, "Skin name exceeds MAX_QPATH\n");
         return 0;
     }
 
     // see if the skin is already loaded
-    let mut hSkin: qhandle_t = 1;
-    while hSkin < r.tr.numSkins {
-        skin = r.tr.skins[hSkin as usize];
-        if Q_stricmp((*skin).name.as_ptr(), name) == 0 {
-            if (*skin).numSurfaces == 0 {
+    for hSkin in 1..r.tr.skins.len() {
+        let skin = &r.tr.skins[hSkin];
+        if Q_stricmp(&c_str(&skin.name), name) == 0 {
+            if skin.surfaces.is_empty() {
                 return 0; // default skin
             }
-            return hSkin;
+            return hSkin as qhandle_t;
         }
-        hSkin += 1;
     }
 
     // allocate a new skin
-    if r.tr.numSkins == MAX_SKINS {
-        ri_printf!(PRINT_WARNING, "WARNING: RE_RegisterSkin( '%s' ) MAX_SKINS hit\n", name);
+    if r.tr.skins.len() as c_int == MAX_SKINS {
+        ri_printf!(PRINT_WARNING, "WARNING: RE_RegisterSkin( '%s' ) MAX_SKINS hit\n", name.as_ptr());
         return 0;
     }
-    r.tr.numSkins += 1;
-    skin = ri!(Hunk_Alloc(size_of::<skin_t>() as c_int, h_low)) as *mut skin_t;
-    r.tr.skins[hSkin as usize] = skin;
-    Q_strncpyz((*skin).name.as_mut_ptr(), name, size_of::<[c_char; MAX_QPATH as usize]>() as c_int);
-    (*skin).numSurfaces = 0;
+    let hSkin = r.tr.skins.len();
+    let mut skin = skin_t::default();
+    Q_strncpyz(&mut skin.name, name);
+    r.tr.skins.push(skin);
 
     // make sure the render thread is stopped
     R_SyncRenderThread(r);
 
     // If not a .skin file, load as a single shader (a name under 5
     // characters is compared from before its start in the C)
-    let n = strlen(name);
-    if n < 5 || strcmp(name.add(n - 5), cs!(".skin")) != 0 {
-        (*skin).numSurfaces = 1;
-        // sizeof(skin->surfaces[0]): a pointer, not a skinSurface_t (see
-        // the module doc); `shader` lands in the next allocation
-        (*skin).surfaces[0] = ri!(Hunk_Alloc(size_of::<*mut skinSurface_t>() as c_int, h_low)) as *mut skinSurface_t;
-        let sh = R_FindShader(r, name, LIGHTMAP_NONE, qtrue);
-        (*(*skin).surfaces[0]).shader = sh;
-        return hSkin;
+    let n = name.to_bytes().len();
+    if n < 5 || &name.to_bytes()[n - 5..] != b".skin" {
+        let shader = R_FindShader(r, name, LIGHTMAP_NONE, qtrue);
+        r.tr.skins[hSkin].surfaces.push(skinSurface_t { name: [0; 64], shader });
+        return hSkin as qhandle_t;
     }
 
     // load and parse the skin file
-    ri!(FS_ReadFile(std::ffi::CStr::from_ptr(name), addr_of_mut!(text) as *mut *mut c_void));
-    if text.is_null() {
+    let Some(text) = ri!(FS_ReadFile(name)) else {
         return 0;
-    }
+    };
 
-    let mut text_p = text;
-    while !text_p.is_null() && *text_p != 0 {
+    let mut text_p = 0usize;
+    while text_p < text.len() && text[text_p] != 0 {
         // get surface name
-        let mut token = CommaParse(r, &mut text_p);
-        Q_strncpyz(surfName.as_mut_ptr(), token, size_of::<[c_char; MAX_QPATH as usize]>() as c_int);
+        let token = CommaParse(&text, &mut text_p);
+        let mut surfName = [0 as c_char; MAX_QPATH as usize];
+        Q_strncpyz(&mut surfName, &CString::new(token.clone()).unwrap_or_default());
 
-        if *token == 0 {
+        if token.is_empty() {
             break;
         }
         // lowercase the surface name so skin compares are faster
-        Q_strlwr(surfName.as_mut_ptr());
+        Q_strlwr(&mut surfName);
 
-        if *text_p == b',' as c_char {
-            text_p = text_p.add(1);
+        if text.get(text_p) == Some(&b',') {
+            text_p += 1;
         }
 
-        if !strstr(token, cs!("tag_")).is_null() {
+        if token.windows(4).any(|w| w == b"tag_") {
             continue;
         }
 
         // parse the shader name
-        token = CommaParse(r, &mut text_p);
+        let token = CString::new(CommaParse(&text, &mut text_p)).unwrap_or_default();
 
-        if (*skin).numSurfaces >= MD3_MAX_SURFACES {
+        if r.tr.skins[hSkin].surfaces.len() as c_int >= MD3_MAX_SURFACES {
             // the C writes past skin->surfaces[]
-            R_FindShader(r, token, LIGHTMAP_NONE, qtrue);
+            R_FindShader(r, &token, LIGHTMAP_NONE, qtrue);
             continue;
         }
-        let surf = ri!(Hunk_Alloc(size_of::<skinSurface_t>() as c_int, h_low)) as *mut skinSurface_t;
-        (*skin).surfaces[(*skin).numSurfaces as usize] = surf;
-        Q_strncpyz((*surf).name.as_mut_ptr(), surfName.as_ptr(), size_of::<[c_char; MAX_QPATH as usize]>() as c_int);
-        (*surf).shader = R_FindShader(r, token, LIGHTMAP_NONE, qtrue);
-        (*skin).numSurfaces += 1;
+        let shader = R_FindShader(r, &token, LIGHTMAP_NONE, qtrue);
+        r.tr.skins[hSkin].surfaces.push(skinSurface_t { name: surfName, shader });
     }
 
-    ri!(FS_FreeFile(text as *mut c_void));
-
     // never let a skin have 0 shaders
-    if (*skin).numSurfaces == 0 {
+    if r.tr.skins[hSkin].surfaces.is_empty() {
         return 0; // use default skin
     }
 
-    hSkin
+    hSkin as qhandle_t
 }
 
 /*
@@ -1722,21 +1501,14 @@ pub(crate) unsafe fn RE_RegisterSkin(r: &mut Renderer, name: *const c_char) -> q
 R_InitSkins
 ===============
 */
-pub(crate) unsafe fn R_InitSkins(r: &mut Renderer) {
-    r.tr.numSkins = 1;
+pub(crate) fn R_InitSkins(r: &mut Renderer) {
+    r.tr.skins.clear();
 
     // make the default skin have all default shaders
-    let skin = ri!(Hunk_Alloc(size_of::<skin_t>() as c_int, h_low)) as *mut skin_t;
-    r.tr.skins[0] = skin;
-    Q_strncpyz((*skin).name.as_mut_ptr(), cs!("<default skin>"), size_of::<[c_char; MAX_QPATH as usize]>() as c_int);
-    (*skin).numSurfaces = 1;
-    // The C allocates sizeof(*skin->surfaces), a pointer (8 bytes, 32 on
-    // the hunk), and writes the shader at offset 64, past the block: into
-    // free hunk space, which the next Hunk_Alloc (R_ModelInit's model_t)
-    // clears. So the default skin's shader ends up NULL (skinlist prints
-    // "(null)"). The port allocates the same block, so the hunk is laid
-    // out as the C's, and skips the write, whose only effect is cleared.
-    (*skin).surfaces[0] = ri!(Hunk_Alloc(size_of::<*mut skinSurface_t>() as c_int, h_low)) as *mut skinSurface_t;
+    let mut skin = skin_t::default();
+    Q_strncpyz(&mut skin.name, c"<default skin>");
+    skin.surfaces.push(skinSurface_t { name: [0; 64], shader: r.tr.defaultShader });
+    r.tr.skins.push(skin);
 }
 
 /*
@@ -1744,11 +1516,11 @@ pub(crate) unsafe fn R_InitSkins(r: &mut Renderer) {
 R_GetSkinByHandle
 ===============
 */
-pub fn R_GetSkinByHandle(r: &mut Renderer, hSkin: qhandle_t) -> *mut skin_t {
-    if hSkin < 1 || hSkin >= r.tr.numSkins {
-        return r.tr.skins[0];
+pub fn R_GetSkinByHandle(r: &Renderer, hSkin: qhandle_t) -> SkinId {
+    if hSkin < 1 || hSkin as usize >= r.tr.skins.len() {
+        return 0;
     }
-    r.tr.skins[hSkin as usize]
+    hSkin as SkinId
 }
 
 /*
@@ -1756,25 +1528,14 @@ pub fn R_GetSkinByHandle(r: &mut Renderer, hSkin: qhandle_t) -> *mut skin_t {
 R_SkinList_f
 ===============
 */
-pub(crate) unsafe fn R_SkinList_f(r: &mut Renderer) {
+pub(crate) fn R_SkinList_f(r: &mut Renderer) {
     ri_printf!(PRINT_ALL, "------------------\n");
 
-    let mut i: c_int = 0;
-    while i < r.tr.numSkins {
-        let skin = r.tr.skins[i as usize];
-
-        ri_printf!(PRINT_ALL, "%3i:%s\n", i, (*skin).name.as_ptr());
-        let mut j: c_int = 0;
-        while j < (*skin).numSurfaces {
-            let s = (*skin).surfaces[j as usize];
-            // the default skin's shader is NULL (R_InitSkins): the C passes
-            // &NULL->name, NULL, and printf prints "(null)"
-            let sh = (*s).shader;
-            let shname = if sh.is_null() { std::ptr::null() } else { (*sh).name.as_ptr() };
-            ri_printf!(PRINT_ALL, "       %s = %s\n", (*s).name.as_ptr(), shname);
-            j += 1;
+    for (i, skin) in r.tr.skins.iter().enumerate() {
+        ri_printf!(PRINT_ALL, "%3i:%s\n", i as c_int, skin.name.as_ptr());
+        for s in &skin.surfaces {
+            ri_printf!(PRINT_ALL, "       %s = %s\n", s.name.as_ptr(), r.tr.shaders[s.shader].name.as_ptr());
         }
-        i += 1;
     }
     ri_printf!(PRINT_ALL, "------------------\n");
 }

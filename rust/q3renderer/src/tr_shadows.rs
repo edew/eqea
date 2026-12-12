@@ -13,7 +13,7 @@
 //!   1 0 light[x] / light[z]
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
-use crate::draw::{draw_prim, gl, set_color, vertex, Prim, IDENTITY};
+use crate::draw::{draw_prim, set_color, vertex, Prim, IDENTITY};
 use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_State};
 use crate::tr_init::r_shadows;
@@ -49,7 +49,7 @@ pub(crate) fn R_AddEdgeDef(r: &mut Renderer, i1: c_int, i2: c_int, facing_: c_in
     r.shadows.numEdgeDefs[i1 as usize] += 1;
 }
 
-pub(crate) unsafe fn R_RenderShadowEdges(r: &mut Renderer) {
+pub(crate) fn R_RenderShadowEdges(r: &mut Renderer) {
     let mut hit = [0 as c_int; 2];
 
     // an edge is NOT a silhouette edge if its face doesn't face the light,
@@ -83,9 +83,9 @@ pub(crate) unsafe fn R_RenderShadowEdges(r: &mut Renderer) {
                 let n = r.tess.numVertexes;
                 let v = [i, i + n, i2, i2 + n].map(|k| {
                     let p = &r.tess.xyz[k as usize];
-                    vertex([p[0], p[1], p[2]])
+                    vertex(&r.glState.gl, [p[0], p[1], p[2]])
                 });
-                draw_prim(Prim::TriangleStrip, &v);
+                draw_prim(&r.glState.gl, Prim::TriangleStrip, &v);
                 c_edges += 1;
             } else {
                 c_rejected += 1;
@@ -102,7 +102,7 @@ pub(crate) unsafe fn R_RenderShadowEdges(r: &mut Renderer) {
 ///   set triangle from edge( v1, v2, tri )
 ///   if ( facing[ triangleFromEdge[ v1 ][ v2 ] ] && !facing[ triangleFromEdge[ v2 ][ v1 ] ) {
 ///   }
-pub(crate) unsafe fn RB_ShadowTessEnd(r: &mut Renderer) {
+pub(crate) fn RB_ShadowTessEnd(r: &mut Renderer) {
     let mut lightDir = [0f32; 3];
 
     // we can only do this if we have enough space in the vertex buffers
@@ -110,20 +110,16 @@ pub(crate) unsafe fn RB_ShadowTessEnd(r: &mut Renderer) {
         return;
     }
 
-    VectorCopy(&(*r.backEnd.currentEntity).lightDir, &mut lightDir);
+    VectorCopy(&r.backEndData.entities[r.backEnd.currentEntity].lightDir, &mut lightDir);
 
     // project vertexes away from light direction
     for i in 0..r.tess.numVertexes {
-        VectorMA(
-            addr_of_mut!(r.tess.xyz[i as usize]),
-            -512.0,
-            &lightDir,
-            addr_of_mut!(r.tess.xyz[(i + r.tess.numVertexes) as usize]),
-        );
+        let v = r.tess.xyz[i as usize];
+        VectorMA(&v, -512.0, &lightDir, &mut r.tess.xyz[(i + r.tess.numVertexes) as usize]);
     }
 
     // decide which triangles face the light
-    Com_Memset(addr_of_mut!(r.shadows.numEdgeDefs) as *mut c_void, 0, 4 * r.tess.numVertexes as usize);
+    r.shadows.numEdgeDefs[..r.tess.numVertexes as usize].fill(0);
 
     let numTris = r.tess.numIndexes / 3;
     for i in 0..numTris {
@@ -135,12 +131,12 @@ pub(crate) unsafe fn RB_ShadowTessEnd(r: &mut Renderer) {
         let i2 = r.tess.indexes[(i * 3 + 1) as usize] as c_int;
         let i3 = r.tess.indexes[(i * 3 + 2) as usize] as c_int;
 
-        let v1 = addr_of_mut!(r.tess.xyz[i1 as usize]) as *mut f32;
-        let v2 = addr_of_mut!(r.tess.xyz[i2 as usize]) as *mut f32;
-        let v3 = addr_of_mut!(r.tess.xyz[i3 as usize]) as *mut f32;
+        let v1 = r.tess.xyz[i1 as usize];
+        let v2 = r.tess.xyz[i2 as usize];
+        let v3 = r.tess.xyz[i3 as usize];
 
-        VectorSubtract(v2, v1, &mut d1);
-        VectorSubtract(v3, v1, &mut d2);
+        VectorSubtract(&v2, &v1, &mut d1);
+        VectorSubtract(&v3, &v1, &mut d2);
         CrossProduct(&d1, &d2, &mut normal);
 
         let d = DotProduct(&normal, &lightDir);
@@ -151,86 +147,87 @@ pub(crate) unsafe fn RB_ShadowTessEnd(r: &mut Renderer) {
         }
 
         // create the edges
-        R_AddEdgeDef(r, i1, i2, r.shadows.facing[i as usize]);
-        R_AddEdgeDef(r, i2, i3, r.shadows.facing[i as usize]);
-        R_AddEdgeDef(r, i3, i1, r.shadows.facing[i as usize]);
+        let facing = r.shadows.facing[i as usize];
+        R_AddEdgeDef(r, i1, i2, facing);
+        R_AddEdgeDef(r, i2, i3, facing);
+        R_AddEdgeDef(r, i3, i1, facing);
     }
 
     // draw the silhouette edges
 
-    GL_Bind(r, r.tr.whiteImage);
-    gl().cull = true;
-    GL_State((GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO) as c_ulong);
-    set_color(0.2f32, 0.2f32, 0.2f32, 1.0);
+    GL_Bind(r, Some(r.tr.whiteImage));
+    r.glState.gl.cull = true;
+    GL_State(r, (GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO) as c_ulong);
+    set_color(&mut r.glState.gl, 0.2f32, 0.2f32, 0.2f32, 1.0);
 
     // don't write to the color buffer
-    gl().color_mask = false;
+    r.glState.gl.color_mask = false;
 
-    let g = gl();
+    let g = &mut r.glState.gl;
     g.stencil_test = true;
     (g.stencil_func, g.stencil_ref, g.stencil_value_mask) = (GL_ALWAYS, 1, 255);
 
     // the front faces increment and the back faces decrement; mirrors
     // have the culling order reversed
     let (first, second) = if r.backEnd.viewParms.isMirror != 0 { (GL_FRONT, GL_BACK) } else { (GL_BACK, GL_FRONT) };
-    (gl().cull_face, gl().stencil_ops) = (first, (GL_KEEP, GL_KEEP, GL_INCR));
+    (r.glState.gl.cull_face, r.glState.gl.stencil_ops) = (first, (GL_KEEP, GL_KEEP, GL_INCR));
     R_RenderShadowEdges(r);
-    (gl().cull_face, gl().stencil_ops) = (second, (GL_KEEP, GL_KEEP, GL_DECR));
+    (r.glState.gl.cull_face, r.glState.gl.stencil_ops) = (second, (GL_KEEP, GL_KEEP, GL_DECR));
     R_RenderShadowEdges(r);
 
     // reenable writing to the color buffer
-    gl().color_mask = true;
+    r.glState.gl.color_mask = true;
 }
 
 /// RB_ShadowFinish: darken everything that is is a shadow volume. We have
 /// to delay this until everything has been shadowed, because otherwise
 /// shadows from different body parts would overlap and double darken.
-pub(crate) unsafe fn RB_ShadowFinish(r: &mut Renderer) {
+pub(crate) fn RB_ShadowFinish(r: &mut Renderer) {
     if r_shadows.get().integer() != 2 {
         return;
     }
-    let g = gl();
+    let g = &mut r.glState.gl;
     g.stencil_test = true;
     (g.stencil_func, g.stencil_ref, g.stencil_value_mask) = (GL_NOTEQUAL, 0, 255);
 
     g.clip_plane = None;
     g.cull = false;
 
-    GL_Bind(r, r.tr.whiteImage);
+    GL_Bind(r, Some(r.tr.whiteImage));
 
-    gl().modelview = IDENTITY;
+    r.glState.gl.modelview = IDENTITY;
 
-    set_color(0.6f32, 0.6f32, 0.6f32, 1.0);
-    GL_State((GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO) as c_ulong);
+    set_color(&mut r.glState.gl, 0.6f32, 0.6f32, 0.6f32, 1.0);
+    GL_State(r, (GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO) as c_ulong);
 
     //	qglColor3f( 1, 0, 0 );
     //	GL_State( GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO );
 
     let quad = [[-100.0, 100.0, -10.0], [100.0, 100.0, -10.0], [100.0, -100.0, -10.0], [-100.0, -100.0, -10.0]];
-    draw_prim(Prim::Quads, &quad.map(|p| vertex(p)));
+    draw_prim(&r.glState.gl, Prim::Quads, &quad.map(|p| vertex(&r.glState.gl, p)));
 
-    set_color(1.0, 1.0, 1.0, 1.0);
-    gl().stencil_test = false;
+    set_color(&mut r.glState.gl, 1.0, 1.0, 1.0, 1.0);
+    r.glState.gl.stencil_test = false;
 }
 
-pub(crate) unsafe fn RB_ProjectionShadowDeform(r: &mut Renderer) {
+pub(crate) fn RB_ProjectionShadowDeform(r: &mut Renderer) {
     let mut ground = [0f32; 3];
     let mut light = [0f32; 3];
     let mut lightDir = [0f32; 3];
-
-    let mut xyz = addr_of_mut!(r.tess.xyz) as *mut f32;
 
     ground[0] = r.backEnd.or.axis[0][2];
     ground[1] = r.backEnd.or.axis[1][2];
     ground[2] = r.backEnd.or.axis[2][2];
 
-    let groundDist = r.backEnd.or.origin[2] - (*r.backEnd.currentEntity).e.shadowPlane;
+    let ent = &r.backEndData.entities[r.backEnd.currentEntity];
+    let groundDist = r.backEnd.or.origin[2] - ent.e.shadowPlane;
 
-    VectorCopy(&(*r.backEnd.currentEntity).lightDir, &mut lightDir);
+    VectorCopy(&ent.lightDir, &mut lightDir);
     let mut d = DotProduct(&lightDir, &ground);
     // don't let the shadows get too long or go negative
     if (d as f64) < 0.5 {
-        VectorMA_d(addr_of_mut!(lightDir), 0.5 - d as f64, &ground, addr_of_mut!(lightDir));
+        let ld = lightDir;
+        VectorMA_d(&ld, 0.5 - d as f64, &ground, &mut lightDir);
         d = DotProduct(&lightDir, &ground);
     }
     d = (1.0 / d as f64) as f32;
@@ -239,12 +236,12 @@ pub(crate) unsafe fn RB_ProjectionShadowDeform(r: &mut Renderer) {
     light[1] = lightDir[1] * d;
     light[2] = lightDir[2] * d;
 
-    for _ in 0..r.tess.numVertexes {
+    for i in 0..r.tess.numVertexes as usize {
+        let xyz = &mut r.tess.xyz[i];
         let h = DotProduct(xyz, &ground) + groundDist;
 
-        *xyz -= light[0] * h;
-        *xyz.add(1) -= light[1] * h;
-        *xyz.add(2) -= light[2] * h;
-        xyz = xyz.add(4);
+        xyz[0] -= light[0] * h;
+        xyz[1] -= light[1] * h;
+        xyz[2] -= light[2] * h;
     }
 }

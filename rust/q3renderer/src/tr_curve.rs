@@ -17,10 +17,15 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
 use crate::tr_init::r_subdivisions;
-use crate::tr_main::Renderer;
 use q3shared::q_math::{AddPointToBounds, ClearBounds, VectorNormalize, VectorNormalize2};
 
-/// tr_curve.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
+const MGS: usize = MAX_GRID_SIZE as usize;
+type Ctrl = [[drawVert_t; MGS]; MGS];
+type ErrorTable = [[f32; MGS]; 2];
+
+const DV0: drawVert_t = drawVert_t { xyz: [0.0; 3], st: [0.0; 2], lightmap: [0.0; 2], normal: [0.0; 3], color: [0; 4] };
+
+/// tr_curve.c's file statics, in the [`Renderer`](crate::state::Renderer).
 pub struct CurveScratch {
     pub(crate) subdivide_ctrl: Ctrl,
     pub(crate) insert_column_ctrl: Ctrl,
@@ -30,37 +35,35 @@ pub struct CurveScratch {
 impl CurveScratch {
     pub(crate) const fn new() -> Self {
         CurveScratch {
-            subdivide_ctrl: unsafe { zeroed() },
-            insert_column_ctrl: unsafe { zeroed() },
-            insert_row_ctrl: unsafe { zeroed() },
+            subdivide_ctrl: [[DV0; MGS]; MGS],
+            insert_column_ctrl: [[DV0; MGS]; MGS],
+            insert_row_ctrl: [[DV0; MGS]; MGS],
         }
     }
 }
 
-const MGS: usize = MAX_GRID_SIZE as usize;
-type Ctrl = [[drawVert_t; MGS]; MGS];
-type ErrorTable = [[f32; MGS]; 2];
-
 /*
 ============
 LerpDrawVert
+
+(the normal of `out` is left as it was, as in the C)
 ============
 */
-unsafe fn LerpDrawVert(a: *const drawVert_t, b: *const drawVert_t, out: *mut drawVert_t) {
-    (*out).xyz[0] = 0.5f32 * ((*a).xyz[0] + (*b).xyz[0]);
-    (*out).xyz[1] = 0.5f32 * ((*a).xyz[1] + (*b).xyz[1]);
-    (*out).xyz[2] = 0.5f32 * ((*a).xyz[2] + (*b).xyz[2]);
+fn LerpDrawVert(a: &drawVert_t, b: &drawVert_t, out: &mut drawVert_t) {
+    out.xyz[0] = 0.5f32 * (a.xyz[0] + b.xyz[0]);
+    out.xyz[1] = 0.5f32 * (a.xyz[1] + b.xyz[1]);
+    out.xyz[2] = 0.5f32 * (a.xyz[2] + b.xyz[2]);
 
-    (*out).st[0] = 0.5f32 * ((*a).st[0] + (*b).st[0]);
-    (*out).st[1] = 0.5f32 * ((*a).st[1] + (*b).st[1]);
+    out.st[0] = 0.5f32 * (a.st[0] + b.st[0]);
+    out.st[1] = 0.5f32 * (a.st[1] + b.st[1]);
 
-    (*out).lightmap[0] = 0.5f32 * ((*a).lightmap[0] + (*b).lightmap[0]);
-    (*out).lightmap[1] = 0.5f32 * ((*a).lightmap[1] + (*b).lightmap[1]);
+    out.lightmap[0] = 0.5f32 * (a.lightmap[0] + b.lightmap[0]);
+    out.lightmap[1] = 0.5f32 * (a.lightmap[1] + b.lightmap[1]);
 
-    (*out).color[0] = (((*a).color[0] as c_int + (*b).color[0] as c_int) >> 1) as byte;
-    (*out).color[1] = (((*a).color[1] as c_int + (*b).color[1] as c_int) >> 1) as byte;
-    (*out).color[2] = (((*a).color[2] as c_int + (*b).color[2] as c_int) >> 1) as byte;
-    (*out).color[3] = (((*a).color[3] as c_int + (*b).color[3] as c_int) >> 1) as byte;
+    out.color[0] = ((a.color[0] as c_int + b.color[0] as c_int) >> 1) as byte;
+    out.color[1] = ((a.color[1] as c_int + b.color[1] as c_int) >> 1) as byte;
+    out.color[2] = ((a.color[2] as c_int + b.color[2] as c_int) >> 1) as byte;
+    out.color[3] = ((a.color[3] as c_int + b.color[3] as c_int) >> 1) as byte;
 }
 
 /*
@@ -68,8 +71,7 @@ unsafe fn LerpDrawVert(a: *const drawVert_t, b: *const drawVert_t, out: *mut dra
 Transpose
 ============
 */
-unsafe fn Transpose(width: c_int, height: c_int, ctrl: *mut Ctrl) {
-    let ctrl = &mut *ctrl;
+fn Transpose(width: c_int, height: c_int, ctrl: &mut Ctrl) {
     let (width, height) = (width as usize, height as usize);
 
     if width > height {
@@ -112,8 +114,7 @@ Handles all the complicated wrapping and degenerate cases
 */
 static neighbors: [[c_int; 2]; 8] = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
 
-unsafe fn MakeMeshNormals(width: c_int, height: c_int, ctrl: *mut Ctrl) {
-    let ctrl = &mut *ctrl;
+fn MakeMeshNormals(width: c_int, height: c_int, ctrl: &mut Ctrl) {
     let mut normal: vec3_t = [0.0; 3];
     let mut sum: vec3_t = [0.0; 3];
     let mut base: vec3_t = [0.0; 3];
@@ -187,7 +188,8 @@ unsafe fn MakeMeshNormals(width: c_int, height: c_int, ctrl: *mut Ctrl) {
                         break; // edge of patch
                     }
                     VectorSubtract(&ctrl[y as usize][x as usize].xyz, &base, &mut temp);
-                    if VectorNormalize2(temp.as_ptr(), temp.as_mut_ptr()) == 0.0 {
+                    let t = temp;
+                    if VectorNormalize2(&t, &mut temp) == 0.0 {
                         dist += 1;
                         continue; // degenerate edge, get more dist
                     } else {
@@ -204,10 +206,12 @@ unsafe fn MakeMeshNormals(width: c_int, height: c_int, ctrl: *mut Ctrl) {
                     continue; // didn't get two points
                 }
                 CrossProduct(&around[(k + 1) & 7], &around[k], &mut normal);
-                if VectorNormalize2(normal.as_ptr(), normal.as_mut_ptr()) == 0.0 {
+                let n = normal;
+                if VectorNormalize2(&n, &mut normal) == 0.0 {
                     continue;
                 }
-                VectorAdd(addr_of_mut!(normal), addr_of_mut!(sum), addr_of_mut!(sum));
+                let s = sum;
+                VectorAdd(&normal, &s, &mut sum);
                 count += 1;
             }
             if count == 0 {
@@ -215,7 +219,7 @@ unsafe fn MakeMeshNormals(width: c_int, height: c_int, ctrl: *mut Ctrl) {
                 count = 1;
             }
             let _ = count;
-            VectorNormalize2(sum.as_ptr(), ctrl[j as usize][i as usize].normal.as_mut_ptr());
+            VectorNormalize2(&sum, &mut ctrl[j as usize][i as usize].normal);
             j += 1;
         }
         i += 1;
@@ -227,8 +231,7 @@ unsafe fn MakeMeshNormals(width: c_int, height: c_int, ctrl: *mut Ctrl) {
 InvertCtrl
 ============
 */
-unsafe fn InvertCtrl(width: c_int, height: c_int, ctrl: *mut Ctrl) {
-    let ctrl = &mut *ctrl;
+fn InvertCtrl(width: c_int, height: c_int, ctrl: &mut Ctrl) {
     for i in 0..height as usize {
         let mut j: c_int = 0;
         while j < width / 2 {
@@ -247,8 +250,7 @@ unsafe fn InvertCtrl(width: c_int, height: c_int, ctrl: *mut Ctrl) {
 InvertErrorTable
 =================
 */
-unsafe fn InvertErrorTable(errorTable: *mut ErrorTable, width: c_int, height: c_int) {
-    let errorTable = &mut *errorTable;
+fn InvertErrorTable(errorTable: &mut ErrorTable, width: c_int, height: c_int) {
     let copy: ErrorTable = *errorTable;
 
     for i in 0..width as usize {
@@ -265,10 +267,9 @@ unsafe fn InvertErrorTable(errorTable: *mut ErrorTable, width: c_int, height: c_
 PutPointsOnCurve
 ==================
 */
-unsafe fn PutPointsOnCurve(ctrl: *mut Ctrl, width: c_int, height: c_int) {
-    let ctrl = &mut *ctrl;
-    let mut prev: drawVert_t = zeroed();
-    let mut next: drawVert_t = zeroed();
+fn PutPointsOnCurve(ctrl: &mut Ctrl, width: c_int, height: c_int) {
+    let mut prev: drawVert_t = DV0;
+    let mut next: drawVert_t = DV0;
 
     for i in 0..width as usize {
         let mut j: usize = 1;
@@ -296,75 +297,40 @@ unsafe fn PutPointsOnCurve(ctrl: *mut Ctrl, width: c_int, height: c_int) {
 R_CreateSurfaceGridMesh
 =================
 */
-pub(crate) unsafe fn R_CreateSurfaceGridMesh(
-    width: c_int,
-    height: c_int,
-    ctrl: *mut [drawVert_t; MGS],
-    errorTable: *mut [f32; MGS],
-) -> *mut srfGridMesh_t {
+fn R_CreateSurfaceGridMesh(width: c_int, height: c_int, ctrl: &Ctrl, errorTable: &ErrorTable) -> srfGridMesh_t {
     let mut tmpVec: vec3_t = [0.0; 3];
 
     // copy the results out to a grid
-    let size: c_int = (((width.wrapping_mul(height) - 1) as i64 as u64)
-        .wrapping_mul(size_of::<drawVert_t>() as u64)
-        .wrapping_add(size_of::<srfGridMesh_t>() as u64)) as c_int;
+    let mut grid = srfGridMesh_t::default();
 
     // PATCH_STITCHING
-    let grid = ri!(Malloc(size)) as *mut srfGridMesh_t;
-    Com_Memset(grid as *mut c_void, 0, size as usize);
+    grid.widthLodError = errorTable[0][..width as usize].to_vec();
+    grid.heightLodError = errorTable[1][..height as usize].to_vec();
 
-    (*grid).widthLodError = ri!(Malloc(width.wrapping_mul(4))) as *mut f32;
-    Com_Memcpy(
-        (*grid).widthLodError as *mut c_void,
-        (*errorTable.add(0)).as_ptr() as *const c_void,
-        width.wrapping_mul(4) as usize,
-    );
-
-    (*grid).heightLodError = ri!(Malloc(height.wrapping_mul(4))) as *mut f32;
-    Com_Memcpy(
-        (*grid).heightLodError as *mut c_void,
-        (*errorTable.add(1)).as_ptr() as *const c_void,
-        height.wrapping_mul(4) as usize,
-    );
-
-    (*grid).width = width;
-    (*grid).height = height;
-    (*grid).surfaceType = SF_GRID;
-    ClearBounds((*grid).meshBounds[0].as_mut_ptr(), (*grid).meshBounds[1].as_mut_ptr());
-    let verts = (*grid).verts.as_mut_ptr();
+    grid.width = width;
+    grid.height = height;
+    grid.verts = vec![drawVert_t::default(); width as usize * height as usize];
+    let [mins, maxs] = &mut grid.meshBounds;
+    ClearBounds(mins, maxs);
     for i in 0..width {
         for j in 0..height {
-            let vert = verts.offset((j * width + i) as isize);
-            *vert = (*ctrl.offset(j as isize))[i as usize];
-            AddPointToBounds(
-                (*vert).xyz.as_ptr(),
-                (*grid).meshBounds[0].as_mut_ptr(),
-                (*grid).meshBounds[1].as_mut_ptr(),
-            );
+            let vert = ctrl[j as usize][i as usize];
+            AddPointToBounds(&vert.xyz, mins, maxs);
+            grid.verts[(j * width + i) as usize] = vert;
         }
     }
 
     // compute local origin and bounds
-    VectorAdd(&(*grid).meshBounds[0], &(*grid).meshBounds[1], &mut (*grid).localOrigin);
-    VectorScale(addr_of_mut!((*grid).localOrigin), 0.5f32, addr_of_mut!((*grid).localOrigin));
-    VectorSubtract(&(*grid).meshBounds[0], &(*grid).localOrigin, &mut tmpVec);
-    (*grid).meshRadius = VectorLength(&tmpVec);
+    VectorAdd(mins, maxs, &mut grid.localOrigin);
+    let lo = grid.localOrigin;
+    VectorScale(&lo, 0.5f32, &mut grid.localOrigin);
+    VectorSubtract(mins, &grid.localOrigin, &mut tmpVec);
+    grid.meshRadius = VectorLength(&tmpVec);
 
-    VectorCopy(&(*grid).localOrigin, &mut (*grid).lodOrigin);
-    (*grid).lodRadius = (*grid).meshRadius;
+    grid.lodOrigin = grid.localOrigin;
+    grid.lodRadius = grid.meshRadius;
     //
     grid
-}
-
-/*
-=================
-R_FreeSurfaceGridMesh
-=================
-*/
-pub(crate) unsafe fn R_FreeSurfaceGridMesh(grid: *mut srfGridMesh_t) {
-    ri!(Free((*grid).widthLodError as *mut c_void));
-    ri!(Free((*grid).heightLodError as *mut c_void));
-    ri!(Free(grid as *mut c_void));
 }
 
 /*
@@ -372,24 +338,24 @@ pub(crate) unsafe fn R_FreeSurfaceGridMesh(grid: *mut srfGridMesh_t) {
 R_SubdividePatchToGrid
 =================
 */
-pub(crate) unsafe fn R_SubdividePatchToGrid(
+pub(crate) fn R_SubdividePatchToGrid(
     r: &mut Renderer,
     mut width: c_int,
     mut height: c_int,
-    points: *mut drawVert_t,
-) -> *mut srfGridMesh_t {
-    let mut prev: drawVert_t = zeroed();
-    let mut next: drawVert_t = zeroed();
-    let mut mid: drawVert_t = zeroed();
+    points: &[drawVert_t],
+) -> srfGridMesh_t {
+    let mut prev: drawVert_t = DV0;
+    let mut next: drawVert_t = DV0;
+    let mut mid: drawVert_t = DV0;
     let mut len: f32;
     let mut maxLen: f32;
     let mut t: c_int;
-    let ctrlp: *mut Ctrl = addr_of_mut!(r.curve.subdivide_ctrl);
+    let ctrl = &mut r.curve.subdivide_ctrl;
     let mut errorTable: ErrorTable = [[0.0; MGS]; 2];
 
     for i in 0..width {
         for j in 0..height {
-            (*ctrlp)[j as usize][i as usize] = *points.offset((j * width + i) as isize);
+            ctrl[j as usize][i as usize] = points[(j * width + i) as usize];
         }
     }
 
@@ -416,18 +382,18 @@ pub(crate) unsafe fn R_SubdividePatchToGrid(
 
                 // calculate the point on the curve
                 for l in 0..3 {
-                    midxyz[l] =
-                        ((*ctrlp)[i][ju].xyz[l] + (*ctrlp)[i][ju + 1].xyz[l] * 2.0f32 + (*ctrlp)[i][ju + 2].xyz[l])
-                            * 0.25f32;
+                    midxyz[l] = (ctrl[i][ju].xyz[l] + ctrl[i][ju + 1].xyz[l] * 2.0f32 + ctrl[i][ju + 2].xyz[l])
+                        * 0.25f32;
                 }
 
                 // see how far off the line it is
                 // using dist-from-line will not account for internal
                 // texture warping, but it gives a lot less polygons than
                 // dist-from-midpoint
-                VectorSubtract(addr_of_mut!(midxyz), &(*ctrlp)[i][ju].xyz, addr_of_mut!(midxyz));
-                VectorSubtract(&(*ctrlp)[i][ju + 2].xyz, &(*ctrlp)[i][ju].xyz, &mut dirv);
-                VectorNormalize(dirv.as_mut_ptr());
+                let m = midxyz;
+                VectorSubtract(&m, &ctrl[i][ju].xyz, &mut midxyz);
+                VectorSubtract(&ctrl[i][ju + 2].xyz, &ctrl[i][ju].xyz, &mut dirv);
+                VectorNormalize(&mut dirv);
 
                 let d = DotProduct(&midxyz, &dirv);
                 VectorScale(&dirv, d, &mut projected);
@@ -465,18 +431,18 @@ pub(crate) unsafe fn R_SubdividePatchToGrid(
             // insert two columns and replace the peak
             width += 2;
             for i in 0..height as usize {
-                LerpDrawVert(&(*ctrlp)[i][ju], &(*ctrlp)[i][ju + 1], &mut prev);
-                LerpDrawVert(&(*ctrlp)[i][ju + 1], &(*ctrlp)[i][ju + 2], &mut next);
+                LerpDrawVert(&ctrl[i][ju], &ctrl[i][ju + 1], &mut prev);
+                LerpDrawVert(&ctrl[i][ju + 1], &ctrl[i][ju + 2], &mut next);
                 LerpDrawVert(&prev, &next, &mut mid);
 
                 let mut k = width - 1;
                 while k > j + 3 {
-                    (*ctrlp)[i][k as usize] = (*ctrlp)[i][(k - 2) as usize];
+                    ctrl[i][k as usize] = ctrl[i][(k - 2) as usize];
                     k -= 1;
                 }
-                (*ctrlp)[i][ju + 1] = prev;
-                (*ctrlp)[i][ju + 2] = mid;
-                (*ctrlp)[i][ju + 3] = next;
+                ctrl[i][ju + 1] = prev;
+                ctrl[i][ju + 2] = mid;
+                ctrl[i][ju + 3] = next;
             }
 
             // back up and recheck this set again, it may need more subdivision
@@ -485,14 +451,14 @@ pub(crate) unsafe fn R_SubdividePatchToGrid(
             j += 2;
         }
 
-        Transpose(width, height, ctrlp);
+        Transpose(width, height, ctrl);
         t = width;
         width = height;
         height = t;
     }
 
     // put all the aproximating points on the curve
-    PutPointsOnCurve(ctrlp, width, height);
+    PutPointsOnCurve(ctrl, width, height);
 
     // cull out any rows or columns that are colinear
     let mut i: c_int = 1;
@@ -504,7 +470,7 @@ pub(crate) unsafe fn R_SubdividePatchToGrid(
         let mut j = i + 1;
         while j < width {
             for k in 0..height as usize {
-                (*ctrlp)[k][(j - 1) as usize] = (*ctrlp)[k][j as usize];
+                ctrl[k][(j - 1) as usize] = ctrl[k][j as usize];
             }
             errorTable[0][(j - 1) as usize] = errorTable[0][j as usize];
             j += 1;
@@ -522,7 +488,7 @@ pub(crate) unsafe fn R_SubdividePatchToGrid(
         let mut j = i + 1;
         while j < height {
             for k in 0..width as usize {
-                (*ctrlp)[(j - 1) as usize][k] = (*ctrlp)[j as usize][k];
+                ctrl[(j - 1) as usize][k] = ctrl[j as usize][k];
             }
             errorTable[1][(j - 1) as usize] = errorTable[1][j as usize];
             j += 1;
@@ -536,54 +502,55 @@ pub(crate) unsafe fn R_SubdividePatchToGrid(
     // the results should be visually identical with or
     // without this step
     if height > width {
-        Transpose(width, height, ctrlp);
+        Transpose(width, height, ctrl);
         InvertErrorTable(&mut errorTable, width, height);
         t = width;
         width = height;
         height = t;
-        InvertCtrl(width, height, ctrlp);
+        InvertCtrl(width, height, ctrl);
     }
     // #endif
 
     // calculate normals
-    MakeMeshNormals(width, height, ctrlp);
+    MakeMeshNormals(width, height, ctrl);
 
-    R_CreateSurfaceGridMesh(width, height, (*ctrlp).as_mut_ptr(), errorTable.as_mut_ptr())
+    R_CreateSurfaceGridMesh(width, height, ctrl, &errorTable)
 }
 
 /*
 ===============
 R_GridInsertColumn
+
+The grid with a column inserted at `column`, a point of the row `row` moved
+to `point`; None when the grid would be wider than MAX_GRID_SIZE.
 ===============
 */
-pub(crate) unsafe fn R_GridInsertColumn(
+pub(crate) fn R_GridInsertColumn(
     r: &mut Renderer,
-    mut grid: *mut srfGridMesh_t,
+    grid: &srfGridMesh_t,
     column: c_int,
     row: c_int,
-    point: *mut vec_t,
+    point: &[f32],
     loderror: f32,
-) -> *mut srfGridMesh_t {
-    let ctrlp: *mut Ctrl = addr_of_mut!(r.curve.insert_column_ctrl);
-    let ctrl = &mut *ctrlp;
+) -> Option<srfGridMesh_t> {
+    let ctrl = &mut r.curve.insert_column_ctrl;
     let mut errorTable: ErrorTable = [[0.0; MGS]; 2];
-    let mut lodOrigin: vec3_t = [0.0; 3];
 
     let mut oldwidth: c_int = 0;
-    let width = (*grid).width + 1;
+    let width = grid.width + 1;
     if width > MAX_GRID_SIZE {
-        return null_mut();
+        return None;
     }
-    let height = (*grid).height;
-    let gw = (*grid).width;
-    let verts = (*grid).verts.as_mut_ptr();
+    let height = grid.height;
+    let gw = grid.width;
+    let verts = &grid.verts;
     for i in 0..width {
         if i == column {
             //insert new column
-            for j in 0..(*grid).height {
+            for j in 0..grid.height {
                 LerpDrawVert(
-                    verts.offset((j * gw + i - 1) as isize),
-                    verts.offset((j * gw + i) as isize),
+                    &verts[(j * gw + i - 1) as usize],
+                    &verts[(j * gw + i) as usize],
                     &mut ctrl[j as usize][i as usize],
                 );
                 if j == row {
@@ -593,64 +560,61 @@ pub(crate) unsafe fn R_GridInsertColumn(
             errorTable[0][i as usize] = loderror;
             continue;
         }
-        errorTable[0][i as usize] = *(*grid).widthLodError.offset(oldwidth as isize);
-        for j in 0..(*grid).height {
-            ctrl[j as usize][i as usize] = *verts.offset((j * gw + oldwidth) as isize);
+        errorTable[0][i as usize] = grid.widthLodError[oldwidth as usize];
+        for j in 0..grid.height {
+            ctrl[j as usize][i as usize] = verts[(j * gw + oldwidth) as usize];
         }
         oldwidth += 1;
     }
-    for j in 0..(*grid).height {
-        errorTable[1][j as usize] = *(*grid).heightLodError.offset(j as isize);
+    for j in 0..grid.height {
+        errorTable[1][j as usize] = grid.heightLodError[j as usize];
     }
     // put all the aproximating points on the curve
     //PutPointsOnCurve( ctrl, width, height );
     // calculate normals
-    MakeMeshNormals(width, height, ctrlp);
+    MakeMeshNormals(width, height, ctrl);
 
-    VectorCopy(&(*grid).lodOrigin, &mut lodOrigin);
-    let lodRadius = (*grid).lodRadius;
-    // free the old grid
-    R_FreeSurfaceGridMesh(grid);
     // create a new grid
-    grid = R_CreateSurfaceGridMesh(width, height, (*ctrlp).as_mut_ptr(), errorTable.as_mut_ptr());
-    (*grid).lodRadius = lodRadius;
-    VectorCopy(&lodOrigin, &mut (*grid).lodOrigin);
-    grid
+    let mut new = R_CreateSurfaceGridMesh(width, height, ctrl, &errorTable);
+    new.lodRadius = grid.lodRadius;
+    new.lodOrigin = grid.lodOrigin;
+    Some(new)
 }
 
 /*
 ===============
 R_GridInsertRow
+
+The grid with a row inserted at `row`, a point of the column `column` moved
+to `point`; None when the grid would be taller than MAX_GRID_SIZE.
 ===============
 */
-pub(crate) unsafe fn R_GridInsertRow(
+pub(crate) fn R_GridInsertRow(
     r: &mut Renderer,
-    mut grid: *mut srfGridMesh_t,
+    grid: &srfGridMesh_t,
     row: c_int,
     column: c_int,
-    point: *mut vec_t,
+    point: &[f32],
     loderror: f32,
-) -> *mut srfGridMesh_t {
-    let ctrlp: *mut Ctrl = addr_of_mut!(r.curve.insert_row_ctrl);
-    let ctrl = &mut *ctrlp;
+) -> Option<srfGridMesh_t> {
+    let ctrl = &mut r.curve.insert_row_ctrl;
     let mut errorTable: ErrorTable = [[0.0; MGS]; 2];
-    let mut lodOrigin: vec3_t = [0.0; 3];
 
     let mut oldheight: c_int = 0;
-    let width = (*grid).width;
-    let height = (*grid).height + 1;
+    let width = grid.width;
+    let height = grid.height + 1;
     if height > MAX_GRID_SIZE {
-        return null_mut();
+        return None;
     }
-    let gw = (*grid).width;
-    let verts = (*grid).verts.as_mut_ptr();
+    let gw = grid.width;
+    let verts = &grid.verts;
     for i in 0..height {
         if i == row {
             //insert new row
-            for j in 0..(*grid).width {
+            for j in 0..grid.width {
                 LerpDrawVert(
-                    verts.offset(((i - 1) * gw + j) as isize),
-                    verts.offset((i * gw + j) as isize),
+                    &verts[((i - 1) * gw + j) as usize],
+                    &verts[(i * gw + j) as usize],
                     &mut ctrl[i as usize][j as usize],
                 );
                 if j == column {
@@ -660,27 +624,23 @@ pub(crate) unsafe fn R_GridInsertRow(
             errorTable[1][i as usize] = loderror;
             continue;
         }
-        errorTable[1][i as usize] = *(*grid).heightLodError.offset(oldheight as isize);
-        for j in 0..(*grid).width {
-            ctrl[i as usize][j as usize] = *verts.offset((oldheight * gw + j) as isize);
+        errorTable[1][i as usize] = grid.heightLodError[oldheight as usize];
+        for j in 0..grid.width {
+            ctrl[i as usize][j as usize] = verts[(oldheight * gw + j) as usize];
         }
         oldheight += 1;
     }
-    for j in 0..(*grid).width {
-        errorTable[0][j as usize] = *(*grid).widthLodError.offset(j as isize);
+    for j in 0..grid.width {
+        errorTable[0][j as usize] = grid.widthLodError[j as usize];
     }
     // put all the aproximating points on the curve
     //PutPointsOnCurve( ctrl, width, height );
     // calculate normals
-    MakeMeshNormals(width, height, ctrlp);
+    MakeMeshNormals(width, height, ctrl);
 
-    VectorCopy(&(*grid).lodOrigin, &mut lodOrigin);
-    let lodRadius = (*grid).lodRadius;
-    // free the old grid
-    R_FreeSurfaceGridMesh(grid);
     // create a new grid
-    grid = R_CreateSurfaceGridMesh(width, height, (*ctrlp).as_mut_ptr(), errorTable.as_mut_ptr());
-    (*grid).lodRadius = lodRadius;
-    VectorCopy(&lodOrigin, &mut (*grid).lodOrigin);
-    grid
+    let mut new = R_CreateSurfaceGridMesh(width, height, ctrl, &errorTable);
+    new.lodRadius = grid.lodRadius;
+    new.lodOrigin = grid.lodOrigin;
+    Some(new)
 }

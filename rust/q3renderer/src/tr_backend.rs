@@ -3,9 +3,6 @@
 //! of a view, 2D (stretch pics, cinematics, RB_ShowImages), buffer swaps,
 //! and the loop that executes the render command queue.
 //!
-//! This fork's change: RB_ExecuteRenderCommands skips the pointer-alignment
-//! padding R_GetCommandBuffer puts before each command.
-//!
 //! Found in the C:
 //! - GL_Bind with a NULL image warns and binds tr.defaultImage's texture,
 //!   but then writes `image->frameUsed` through the NULL pointer when the
@@ -17,17 +14,16 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::draw::{
-    clear, clip_plane, draw_prim, gl, mul, ortho, read_pixels, set_color, set_texcoord, vertex, Prim, IDENTITY,
+    clear, clip_plane, draw_prim, mul, ortho, read_pixels, set_color, set_texcoord, vertex, Gl, Prim, IDENTITY,
 };
 use crate::shared::*;
 use crate::tr_cmds::R_SyncRenderThread;
 use crate::tr_image::{bind_texture, bound_texture, tex_image, tex_wrap};
 use crate::tr_init::{
-    glConfig, glState, r_clear, r_fastsky, r_finish, r_measureOverdraw, r_nobind, r_shadows, r_showImages, r_speeds,
+    r_clear, r_fastsky, r_finish, r_measureOverdraw, r_nobind, r_shadows, r_showImages, r_speeds,
     RB_TakeScreenshotCmd,
 };
 use crate::tr_light::R_TransformDlights;
-use crate::tr_main::Renderer;
 use crate::tr_main::{R_DecomposeSort, R_RotateForEntity};
 use crate::tr_shade::{RB_BeginSurface, RB_EndSurface};
 use crate::tr_shadows::RB_ShadowFinish;
@@ -42,36 +38,40 @@ static s_flipMatrix: [f32; 16] = [
 /*
 ** GL_Bind
 */
-pub(crate) unsafe fn GL_Bind(r: &Renderer, image: *mut image_t) {
+pub(crate) fn GL_Bind(r: &mut Renderer, image: Option<ImageId>) {
     let mut texnum: c_int;
 
-    if image.is_null() {
-        ri_printf!(PRINT_WARNING, "GL_Bind: NULL image\n");
-        texnum = (*r.tr.defaultImage).texnum as c_int;
-    } else {
-        texnum = (*image).texnum as c_int;
-    }
-
-    if r_nobind.get().integer() != 0 && !r.tr.dlightImage.is_null() {
-        // performance evaluation option
-        texnum = (*r.tr.dlightImage).texnum as c_int;
-    }
-
-    if glState!().currenttextures[glState!().currenttmu as usize] != texnum {
-        // a NULL image is written through in the C (see the module doc)
-        if !image.is_null() {
-            (*image).frameUsed = r.tr.frameCount;
+    match image {
+        None => {
+            ri_printf!(PRINT_WARNING, "GL_Bind: NULL image\n");
+            texnum = r.tr.images[r.tr.defaultImage].texnum as c_int;
         }
-        glState!().currenttextures[glState!().currenttmu as usize] = texnum;
-        bind_texture(texnum as GLuint);
+        Some(i) => texnum = r.tr.images[i].texnum as c_int,
+    }
+
+    if r_nobind.get().integer() != 0 {
+        if let Some(d) = r.tr.dlightImage {
+            // performance evaluation option
+            texnum = r.tr.images[d].texnum as c_int;
+        }
+    }
+
+    let tmu = r.glState.currenttmu as usize;
+    if r.glState.currenttextures[tmu] != texnum {
+        // a NULL image is written through in the C (see the module doc)
+        if let Some(i) = image {
+            r.tr.images[i].frameUsed = r.tr.frameCount;
+        }
+        r.glState.currenttextures[tmu] = texnum;
+        bind_texture(r, texnum as GLuint);
     }
 }
 
 /*
 ** GL_SelectTexture
 */
-pub(crate) unsafe fn GL_SelectTexture(unit: c_int) {
-    if glState!().currenttmu == unit {
+pub(crate) fn GL_SelectTexture(r: &mut Renderer, unit: c_int) {
+    if r.glState.currenttmu == unit {
         return;
     }
 
@@ -79,20 +79,20 @@ pub(crate) unsafe fn GL_SelectTexture(unit: c_int) {
         ri_error!(ERR_DROP, "GL_SelectTexture: unit = %i", unit);
     }
 
-    glState!().currenttmu = unit;
+    r.glState.currenttmu = unit;
 }
 
 /*
 ** GL_Cull
 */
-pub(crate) unsafe fn GL_Cull(r: &mut Renderer, cullType: c_int) {
-    if glState!().faceCulling == cullType {
+pub(crate) fn GL_Cull(r: &mut Renderer, cullType: c_int) {
+    if r.glState.faceCulling == cullType {
         return;
     }
 
-    glState!().faceCulling = cullType;
+    r.glState.faceCulling = cullType;
 
-    let g = gl();
+    let g = &mut r.glState.gl;
     if cullType == CT_TWO_SIDED as c_int {
         g.cull = false;
     } else {
@@ -106,15 +106,16 @@ pub(crate) unsafe fn GL_Cull(r: &mut Renderer, cullType: c_int) {
 /*
 ** GL_TexEnv
 */
-pub(crate) unsafe fn GL_TexEnv(env: c_int) {
-    if env == glState!().texEnv[glState!().currenttmu as usize] {
+pub(crate) fn GL_TexEnv(r: &mut Renderer, env: c_int) {
+    let tmu = r.glState.currenttmu as usize;
+    if env == r.glState.texEnv[tmu] {
         return;
     }
 
-    glState!().texEnv[glState!().currenttmu as usize] = env;
+    r.glState.texEnv[tmu] = env;
 
     match env as GLenum {
-        GL_MODULATE | GL_REPLACE | GL_DECAL | GL_ADD => gl().units[glState!().currenttmu as usize].env = env as GLenum,
+        GL_MODULATE | GL_REPLACE | GL_DECAL | GL_ADD => r.glState.gl.units[tmu].env = env as GLenum,
         _ => {
             ri_error!(ERR_DROP, "GL_TexEnv: invalid env '%d' passed\n", env);
         }
@@ -127,8 +128,8 @@ pub(crate) unsafe fn GL_TexEnv(env: c_int) {
 ** This routine is responsible for setting the most commonly changed state
 ** in Q3.
 */
-pub(crate) unsafe fn GL_State(stateBits: c_ulong) {
-    let diff: c_ulong = stateBits ^ glState!().glStateBits;
+pub(crate) fn GL_State(r: &mut Renderer, stateBits: c_ulong) {
+    let diff: c_ulong = stateBits ^ r.glState.glStateBits;
 
     if diff == 0 {
         return;
@@ -138,7 +139,7 @@ pub(crate) unsafe fn GL_State(stateBits: c_ulong) {
     // check depthFunc bits
     //
     if diff & GLS_DEPTHFUNC_EQUAL as c_ulong != 0 {
-        gl().depth_func = if stateBits & GLS_DEPTHFUNC_EQUAL as c_ulong != 0 { GL_EQUAL } else { GL_LEQUAL };
+        r.glState.gl.depth_func = if stateBits & GLS_DEPTHFUNC_EQUAL as c_ulong != 0 { GL_EQUAL } else { GL_LEQUAL };
     }
 
     //
@@ -178,9 +179,9 @@ pub(crate) unsafe fn GL_State(stateBits: c_ulong) {
                 }
             }
 
-            (gl().blend, gl().blend_src, gl().blend_dst) = (true, srcFactor, dstFactor);
+            (r.glState.gl.blend, r.glState.gl.blend_src, r.glState.gl.blend_dst) = (true, srcFactor, dstFactor);
         } else {
-            gl().blend = false;
+            r.glState.gl.blend = false;
         }
     }
 
@@ -188,21 +189,21 @@ pub(crate) unsafe fn GL_State(stateBits: c_ulong) {
     // check depthmask
     //
     if diff & GLS_DEPTHMASK_TRUE as c_ulong != 0 {
-        gl().depth_mask = stateBits & GLS_DEPTHMASK_TRUE as c_ulong != 0;
+        r.glState.gl.depth_mask = stateBits & GLS_DEPTHMASK_TRUE as c_ulong != 0;
     }
 
     //
     // fill/line mode
     //
     if diff & GLS_POLYMODE_LINE as c_ulong != 0 {
-        gl().polygon_line = stateBits & GLS_POLYMODE_LINE as c_ulong != 0;
+        r.glState.gl.polygon_line = stateBits & GLS_POLYMODE_LINE as c_ulong != 0;
     }
 
     //
     // depthtest
     //
     if diff & GLS_DEPTHTEST_DISABLE as c_ulong != 0 {
-        gl().depth_test = stateBits & GLS_DEPTHTEST_DISABLE as c_ulong == 0;
+        r.glState.gl.depth_test = stateBits & GLS_DEPTHTEST_DISABLE as c_ulong == 0;
     }
 
     //
@@ -210,17 +211,17 @@ pub(crate) unsafe fn GL_State(stateBits: c_ulong) {
     //
     if diff & GLS_ATEST_BITS as c_ulong != 0 {
         match (stateBits & GLS_ATEST_BITS as c_ulong) as u32 {
-            0 => gl().alpha_test = false,
-            GLS_ATEST_GT_0 => (gl().alpha_test, gl().alpha_func, gl().alpha_ref) = (true, GL_GREATER, 0.0),
-            GLS_ATEST_LT_80 => (gl().alpha_test, gl().alpha_func, gl().alpha_ref) = (true, GL_LESS, 0.5),
-            GLS_ATEST_GE_80 => (gl().alpha_test, gl().alpha_func, gl().alpha_ref) = (true, GL_GEQUAL, 0.5),
+            0 => r.glState.gl.alpha_test = false,
+            GLS_ATEST_GT_0 => (r.glState.gl.alpha_test, r.glState.gl.alpha_func, r.glState.gl.alpha_ref) = (true, GL_GREATER, 0.0),
+            GLS_ATEST_LT_80 => (r.glState.gl.alpha_test, r.glState.gl.alpha_func, r.glState.gl.alpha_ref) = (true, GL_LESS, 0.5),
+            GLS_ATEST_GE_80 => (r.glState.gl.alpha_test, r.glState.gl.alpha_func, r.glState.gl.alpha_ref) = (true, GL_GEQUAL, 0.5),
             _ => {
                 // assert( 0 ), compiled out (NDEBUG)
             }
         }
     }
 
-    glState!().glStateBits = stateBits;
+    r.glState.glStateBits = stateBits;
 }
 
 /*
@@ -230,20 +231,20 @@ RB_Hyperspace
 A player has predicted a teleport, but hasn't arrived yet
 ================
 */
-unsafe fn RB_Hyperspace(r: &mut Renderer) {
+fn RB_Hyperspace(r: &mut Renderer) {
     if r.backEnd.isHyperspace == 0 {
         // do initialization shit
     }
 
     let c: f32 = (r.backEnd.refdef.time & 255) as f32 / 255.0f32;
-    gl().clear_color = [c, c, c, 1.0];
-    clear(GL_COLOR_BUFFER_BIT);
+    r.glState.gl.clear_color = [c, c, c, 1.0];
+    clear(&r.glState.gl, GL_COLOR_BUFFER_BIT);
 
     r.backEnd.isHyperspace = qtrue;
 }
 
-unsafe fn SetViewportAndScissor(r: &mut Renderer) {
-    let g = gl();
+fn SetViewportAndScissor(r: &mut Renderer) {
+    let g = &mut r.glState.gl;
     g.projection = r.backEnd.viewParms.projectionMatrix;
 
     // set the window clipping
@@ -260,14 +261,14 @@ Any mirrored or portaled views have already been drawn, so prepare
 to actually render the visible surfaces for this view
 =================
 */
-pub(crate) unsafe fn RB_BeginDrawingView(r: &mut Renderer) {
+pub(crate) fn RB_BeginDrawingView(r: &mut Renderer) {
     // sync with gl if needed
-    if r_finish.get().integer() == 1 && glState!().finishCalled == 0 {
+    if r_finish.get().integer() == 1 && r.glState.finishCalled == 0 {
         q3vk::finish();
-        glState!().finishCalled = qtrue;
+        r.glState.finishCalled = qtrue;
     }
     if r_finish.get().integer() == 0 {
-        glState!().finishCalled = qtrue;
+        r.glState.finishCalled = qtrue;
     }
 
     // we will need to change the projection matrix before drawing
@@ -280,7 +281,7 @@ pub(crate) unsafe fn RB_BeginDrawingView(r: &mut Renderer) {
     SetViewportAndScissor(r);
 
     // ensures that depth writes are enabled for the depth clear
-    GL_State(GLS_DEFAULT as c_ulong);
+    GL_State(r, GLS_DEFAULT as c_ulong);
     // clear relevant buffers
     let mut clearBits: GLbitfield = GL_DEPTH_BUFFER_BIT;
 
@@ -289,9 +290,9 @@ pub(crate) unsafe fn RB_BeginDrawingView(r: &mut Renderer) {
     }
     if r_fastsky.get().integer() != 0 && (r.backEnd.refdef.rdflags & RDF_NOWORLDMODEL) == 0 {
         clearBits |= GL_COLOR_BUFFER_BIT; // FIXME: only if sky shaders have been used
-        gl().clear_color = [0.0, 0.0, 0.0, 1.0]; // FIXME: get color of sky
+        r.glState.gl.clear_color = [0.0, 0.0, 0.0, 1.0]; // FIXME: get color of sky
     }
-    clear(clearBits);
+    clear(&r.glState.gl, clearBits);
 
     if (r.backEnd.refdef.rdflags & RDF_HYPERSPACE) != 0 {
         RB_Hyperspace(r);
@@ -300,7 +301,7 @@ pub(crate) unsafe fn RB_BeginDrawingView(r: &mut Renderer) {
         r.backEnd.isHyperspace = qfalse;
     }
 
-    glState!().faceCulling = -1; // force face culling to set next time
+    r.glState.faceCulling = -1; // force face culling to set next time
 
     // clip to the plane of the portal
     if r.backEnd.viewParms.isPortal != 0 {
@@ -317,21 +318,23 @@ pub(crate) unsafe fn RB_BeginDrawingView(r: &mut Renderer) {
         plane2[2] = DotProduct(&r.backEnd.viewParms.or.axis[2], &plane) as f64;
         plane2[3] = (DotProduct(&plane, &r.backEnd.viewParms.or.origin) - plane[3]) as f64;
 
-        gl().modelview = s_flipMatrix;
-        clip_plane(plane2);
+        r.glState.gl.modelview = s_flipMatrix;
+        clip_plane(&mut r.glState.gl, plane2);
     } else {
-        gl().clip_plane = None;
+        r.glState.gl.clip_plane = None;
     }
 }
 
 /*
 ==================
 RB_RenderDrawSurfList
+
+draws `backEndData.drawSurfs[first..first + numDrawSurfs]`
 ==================
 */
-pub(crate) unsafe fn RB_RenderDrawSurfList(r: &mut Renderer, drawSurfs: *mut drawSurf_t, numDrawSurfs: c_int) {
-    let mut shader: *mut shader_t = null_mut();
-    let mut oldShader: *mut shader_t;
+pub(crate) fn RB_RenderDrawSurfList(r: &mut Renderer, first: usize, numDrawSurfs: c_int) {
+    let mut shader: ShaderId = 0;
+    let mut oldShader: Option<ShaderId>;
     let mut fogNum: c_int = 0;
     let mut oldFogNum: c_int;
     let mut entityNum: c_int = 0;
@@ -340,7 +343,6 @@ pub(crate) unsafe fn RB_RenderDrawSurfList(r: &mut Renderer, drawSurfs: *mut dra
     let mut oldDlighted: c_int;
     let mut depthRange: qboolean;
     let mut oldDepthRange: qboolean;
-    let mut drawSurf: *mut drawSurf_t;
     let mut oldSort: c_uint;
 
     // save original time for entity shader offsets
@@ -351,8 +353,8 @@ pub(crate) unsafe fn RB_RenderDrawSurfList(r: &mut Renderer, drawSurfs: *mut dra
 
     // draw everything
     oldEntityNum = -1;
-    r.backEnd.currentEntity = addr_of_mut!(r.tr.worldEntity);
-    oldShader = null_mut();
+    r.backEnd.currentEntity = ENT_WORLD;
+    oldShader = None;
     oldFogNum = -1;
     oldDepthRange = qfalse;
     oldDlighted = qfalse as c_int;
@@ -361,33 +363,32 @@ pub(crate) unsafe fn RB_RenderDrawSurfList(r: &mut Renderer, drawSurfs: *mut dra
 
     r.backEnd.pc.c_surfaces = r.backEnd.pc.c_surfaces.wrapping_add(numDrawSurfs);
 
-    drawSurf = drawSurfs;
     let mut i = 0;
     while i < numDrawSurfs {
-        if (*drawSurf).sort == oldSort {
+        let drawSurf = r.backEndData.drawSurfs[first + i as usize];
+        if drawSurf.sort == oldSort {
             // fast path, same as previous sort
-            rb_surface(r, (*drawSurf).surface);
+            rb_surface(r, drawSurf.surface);
             i += 1;
-            drawSurf = drawSurf.add(1);
             continue;
         }
-        oldSort = (*drawSurf).sort;
-        R_DecomposeSort(r, (*drawSurf).sort, &mut entityNum, &mut shader, &mut fogNum, &mut dlighted);
+        oldSort = drawSurf.sort;
+        (entityNum, shader, fogNum, dlighted) = R_DecomposeSort(r, drawSurf.sort);
 
         //
         // change the tess parameters if needed
         // a "entityMergable" shader is a shader that can have surfaces from seperate
         // entities merged into a single batch, like smoke and blood puff sprites
-        if shader != oldShader
+        if Some(shader) != oldShader
             || fogNum != oldFogNum
             || dlighted != oldDlighted
-            || (entityNum != oldEntityNum && (*shader).entityMergable == 0)
+            || (entityNum != oldEntityNum && r.tr.shaders[shader].entityMergable == 0)
         {
-            if !oldShader.is_null() {
+            if oldShader.is_some() {
                 RB_EndSurface(r);
             }
             RB_BeginSurface(r, shader, fogNum);
-            oldShader = shader;
+            oldShader = Some(shader);
             oldFogNum = fogNum;
             oldDlighted = dlighted;
         }
@@ -399,45 +400,48 @@ pub(crate) unsafe fn RB_RenderDrawSurfList(r: &mut Renderer, drawSurfs: *mut dra
             depthRange = qfalse;
 
             if entityNum != ENTITYNUM_WORLD {
-                r.backEnd.currentEntity = r.backEnd.refdef.entities.add(entityNum as usize);
-                r.backEnd.refdef.floatTime = originalTime - (*r.backEnd.currentEntity).e.shaderTime;
+                let ce = r.backEnd.refdef.ent(entityNum);
+                r.backEnd.currentEntity = ce;
+                r.backEnd.refdef.floatTime = originalTime - r.backEndData.entities[ce].e.shaderTime;
                 // we have to reset the shaderTime as well otherwise image animations start
                 // from the wrong frame
-                r.tess.shaderTime = r.backEnd.refdef.floatTime - (*r.tess.shader).timeOffset;
+                r.tess.shaderTime = r.backEnd.refdef.floatTime - r.tr.shaders[r.tess.shader].timeOffset;
 
                 // set up the transformation matrix
-                R_RotateForEntity(r.backEnd.currentEntity, addr_of!(r.backEnd.viewParms), addr_of_mut!(r.backEnd.or));
+                R_RotateForEntity(&r.backEndData.entities[ce], &r.backEnd.viewParms, &mut r.backEnd.or);
 
                 // set up the dynamic lighting if needed
-                if (*r.backEnd.currentEntity).needDlights != 0 {
+                if r.backEndData.entities[ce].needDlights != 0 {
+                    let d0 = r.backEnd.refdef.dlight(0);
                     R_TransformDlights(
                         r.backEnd.refdef.num_dlights,
-                        r.backEnd.refdef.dlights,
-                        addr_of_mut!(r.backEnd.or),
+                        &mut r.backEndData.dlights[d0..],
+                        &r.backEnd.or,
                     );
                 }
 
-                if ((*r.backEnd.currentEntity).e.renderfx & RF_DEPTHHACK) != 0 {
+                if (r.backEndData.entities[ce].e.renderfx & RF_DEPTHHACK) != 0 {
                     // hack the depth range to prevent view model from poking into walls
                     depthRange = qtrue;
                 }
             } else {
-                r.backEnd.currentEntity = addr_of_mut!(r.tr.worldEntity);
+                r.backEnd.currentEntity = ENT_WORLD;
                 r.backEnd.refdef.floatTime = originalTime;
                 r.backEnd.or = r.backEnd.viewParms.world;
                 // we have to reset the shaderTime as well otherwise image animations on
                 // the world (like water) continue with the wrong frame
-                r.tess.shaderTime = r.backEnd.refdef.floatTime - (*r.tess.shader).timeOffset;
-                R_TransformDlights(r.backEnd.refdef.num_dlights, r.backEnd.refdef.dlights, addr_of_mut!(r.backEnd.or));
+                r.tess.shaderTime = r.backEnd.refdef.floatTime - r.tr.shaders[r.tess.shader].timeOffset;
+                let d0 = r.backEnd.refdef.dlight(0);
+                R_TransformDlights(r.backEnd.refdef.num_dlights, &mut r.backEndData.dlights[d0..], &r.backEnd.or);
             }
 
-            gl().modelview = r.backEnd.or.modelMatrix;
+            r.glState.gl.modelview = r.backEnd.or.modelMatrix;
 
             //
             // change depthrange if needed
             //
             if oldDepthRange != depthRange {
-                gl().depth_range = if depthRange != 0 { (0.0, 0.3) } else { (0.0, 1.0) };
+                r.glState.gl.depth_range = if depthRange != 0 { (0.0, 0.3) } else { (0.0, 1.0) };
                 oldDepthRange = depthRange;
             }
 
@@ -445,22 +449,21 @@ pub(crate) unsafe fn RB_RenderDrawSurfList(r: &mut Renderer, drawSurfs: *mut dra
         }
 
         // add the triangles for this surface
-        rb_surface(r, (*drawSurf).surface);
+        rb_surface(r, drawSurf.surface);
         i += 1;
-        drawSurf = drawSurf.add(1);
     }
 
     r.backEnd.refdef.floatTime = originalTime;
 
     // draw the contents of the last shader batch
-    if !oldShader.is_null() {
+    if oldShader.is_some() {
         RB_EndSurface(r);
     }
 
     // go back to the world modelview matrix
-    gl().modelview = r.backEnd.viewParms.world.modelMatrix;
+    r.glState.gl.modelview = r.backEnd.viewParms.world.modelMatrix;
     if depthRange != 0 {
-        gl().depth_range = (0.0, 1.0);
+        r.glState.gl.depth_range = (0.0, 1.0);
     }
 
     // darken down any stencil shadows
@@ -481,21 +484,21 @@ RB_SetGL2D
 
 ================
 */
-pub(crate) unsafe fn RB_SetGL2D(r: &mut Renderer) {
+pub(crate) fn RB_SetGL2D(r: &mut Renderer) {
     r.backEnd.projection2D = qtrue;
 
     // set 2D virtual screen size
-    let g = gl();
-    g.viewport = [0, 0, glConfig!().vidWidth, glConfig!().vidHeight];
+    let g = &mut r.glState.gl;
+    g.viewport = [0, 0, r.glConfig.vidWidth, r.glConfig.vidHeight];
     g.scissor = g.viewport;
     g.projection =
-        mul(&IDENTITY, &ortho(0.0, glConfig!().vidWidth as f64, glConfig!().vidHeight as f64, 0.0, 0.0, 1.0));
+        mul(&IDENTITY, &ortho(0.0, r.glConfig.vidWidth as f64, r.glConfig.vidHeight as f64, 0.0, 0.0, 1.0));
     g.modelview = IDENTITY;
 
-    GL_State((GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA) as c_ulong);
+    GL_State(r, (GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA) as c_ulong);
 
-    gl().cull = false;
-    gl().clip_plane = None;
+    r.glState.gl.cull = false;
+    r.glState.gl.clip_plane = None;
 
     // set time for 2D shaders
     r.backEnd.refdef.time = ri!(Milliseconds());
@@ -503,25 +506,25 @@ pub(crate) unsafe fn RB_SetGL2D(r: &mut Renderer) {
 }
 
 /// The scratch image upload shared by RE_StretchRaw and RE_UploadCinematic
-unsafe fn upload_scratch(r: &Renderer, cols: c_int, rows: c_int, data: *const byte, client: c_int, dirty: qboolean) {
-    let img = r.tr.scratchImage[client as usize];
+fn upload_scratch(r: &mut Renderer, cols: c_int, rows: c_int, data: &[byte], client: c_int, dirty: qboolean) {
+    let img = &mut r.tr.images[r.tr.scratchImage[client as usize]];
     // if the scratchImage isn't in the format we want, specify it as a new texture
-    if cols != (*img).width || rows != (*img).height {
-        (*img).uploadWidth = cols;
-        (*img).width = cols;
-        (*img).uploadHeight = rows;
-        (*img).height = rows;
-        tex_image(0, GL_RGB8 as c_int, cols, rows, data as *const c_void);
-        let t = bound_texture();
+    if cols != img.width || rows != img.height {
+        img.uploadWidth = cols;
+        img.width = cols;
+        img.uploadHeight = rows;
+        img.height = rows;
+        tex_image(r, 0, GL_RGB8 as c_int, cols, rows, data);
+        let t = bound_texture(r);
         q3vk::tex_filter(t, q3vk::vk::Filter::LINEAR, None, q3vk::vk::Filter::LINEAR);
-        tex_wrap(GL_CLAMP as c_int);
+        tex_wrap(r, GL_CLAMP as c_int);
     } else {
         if dirty != 0 {
             // otherwise, just subimage upload it so that drivers can tell we are going to be changing
             // it and don't try and do a texture compression
             if cols > 0 && rows > 0 {
-                let rgba = std::slice::from_raw_parts(data, (cols * rows * 4) as usize);
-                q3vk::tex_sub_image(bound_texture(), 0, 0, cols as u32, rows as u32, rgba);
+                let rgba = &data[..(cols * rows * 4) as usize];
+                q3vk::tex_sub_image(bound_texture(r), 0, 0, cols as u32, rows as u32, rgba);
             }
         }
     }
@@ -536,7 +539,7 @@ Stretches a raw 32 bit power of 2 bitmap image over the given screen rectangle.
 Used for cinematics.
 =============
 */
-pub(crate) unsafe fn RE_StretchRaw(
+pub(crate) fn RE_StretchRaw(
     r: &mut Renderer,
     x: c_int,
     y: c_int,
@@ -544,7 +547,7 @@ pub(crate) unsafe fn RE_StretchRaw(
     h: c_int,
     cols: c_int,
     rows: c_int,
-    data: *const byte,
+    data: &[byte],
     client: c_int,
     dirty: qboolean,
 ) {
@@ -581,7 +584,7 @@ pub(crate) unsafe fn RE_StretchRaw(
         ri_error!(ERR_DROP, "Draw_StretchRaw: size not a power of 2: %i by %i", cols, rows);
     }
 
-    GL_Bind(r, r.tr.scratchImage[client as usize]);
+    GL_Bind(r, Some(r.tr.scratchImage[client as usize]));
 
     upload_scratch(r, cols, rows, data, client, dirty);
 
@@ -592,40 +595,47 @@ pub(crate) unsafe fn RE_StretchRaw(
 
     RB_SetGL2D(r);
 
-    set_color(r.tr.identityLight, r.tr.identityLight, r.tr.identityLight, 1.0);
+    set_color(&mut r.glState.gl, r.tr.identityLight, r.tr.identityLight, r.tr.identityLight, 1.0);
 
     let (s0, t0) = (0.5f32 / cols as f32, 0.5f32 / rows as f32);
     let (s1, t1) = ((cols as f32 - 0.5f32) / cols as f32, (rows as f32 - 0.5f32) / rows as f32);
     let (x0, y0, x1, y1) = (x as f32, y as f32, x.wrapping_add(w) as f32, y.wrapping_add(h) as f32);
-    draw_quad([[x0, y0, s0, t0], [x1, y0, s1, t0], [x1, y1, s1, t1], [x0, y1, s0, t1]]);
+    draw_quad(&mut r.glState.gl, [[x0, y0, s0, t0], [x1, y0, s1, t0], [x1, y1, s1, t1], [x0, y1, s0, t1]]);
 }
 
-/// Re-entered: the back end's R_BindAnimatedImage calls the client's
-/// CIN_UploadCinematic, which calls this through the refexport_t while the
-/// back end holds the renderer; so it only reads the renderer (the images
-/// it changes are on the hunk, the binding in glState).
-pub(crate) unsafe fn RE_UploadCinematic(
-    r: &Renderer,
+/// re.UploadCinematic: the video frame the client's CIN_UploadCinematic
+/// gives (it cannot call this itself: the back end holds the renderer
+/// while it asks)
+pub(crate) fn RE_UploadCinematic(
+    r: &mut Renderer,
     _w: c_int,
     _h: c_int,
     cols: c_int,
     rows: c_int,
-    data: *const byte,
+    data: &[byte],
     client: c_int,
     dirty: qboolean,
 ) {
-    GL_Bind(r, r.tr.scratchImage[client as usize]);
+    GL_Bind(r, Some(r.tr.scratchImage[client as usize]));
 
     upload_scratch(r, cols, rows, data, client, dirty);
 }
 
+/// ri.CIN_UploadCinematic(handle), and the upload the client asks for:
+/// what R_BindAnimatedImage calls for a video map
+pub(crate) fn RB_UploadCinematic(r: &mut Renderer, handle: c_int) {
+    if let Some(u) = ri!(CIN_UploadCinematic(handle)) {
+        RE_UploadCinematic(r, u.w, u.h, u.cols, u.rows, &u.data, u.client, u.dirty);
+    }
+}
+
 /// A 2D quad of corners x, y, s, t, in the current colour
-unsafe fn draw_quad(corners: [[f32; 4]; 4]) {
+fn draw_quad(g: &mut Gl, corners: [[f32; 4]; 4]) {
     let v = corners.map(|[x, y, s, t]| {
-        set_texcoord(s, t);
-        vertex([x, y, 0.0])
+        set_texcoord(g, s, t);
+        vertex(g, [x, y, 0.0])
     });
-    draw_prim(Prim::Quads, &v);
+    draw_prim(g, Prim::Quads, &v);
 }
 
 /*
@@ -634,15 +644,11 @@ RB_SetColor
 
 =============
 */
-pub(crate) unsafe fn RB_SetColor(r: &mut Renderer, data: *const c_void) -> *const c_void {
-    let cmd = data as *const setColorCommand_t;
-
-    r.backEnd.color2D[0] = c_ftoi((*cmd).color[0] * 255.0) as byte;
-    r.backEnd.color2D[1] = c_ftoi((*cmd).color[1] * 255.0) as byte;
-    r.backEnd.color2D[2] = c_ftoi((*cmd).color[2] * 255.0) as byte;
-    r.backEnd.color2D[3] = c_ftoi((*cmd).color[3] * 255.0) as byte;
-
-    cmd.add(1) as *const c_void
+pub(crate) fn RB_SetColor(r: &mut Renderer, color: &[f32; 4]) {
+    r.backEnd.color2D[0] = c_ftoi(color[0] * 255.0) as byte;
+    r.backEnd.color2D[1] = c_ftoi(color[1] * 255.0) as byte;
+    r.backEnd.color2D[2] = c_ftoi(color[2] * 255.0) as byte;
+    r.backEnd.color2D[3] = c_ftoi(color[3] * 255.0) as byte;
 }
 
 /*
@@ -650,19 +656,28 @@ pub(crate) unsafe fn RB_SetColor(r: &mut Renderer, data: *const c_void) -> *cons
 RB_StretchPic
 =============
 */
-pub(crate) unsafe fn RB_StretchPic(r: &mut Renderer, data: *const c_void) -> *const c_void {
-    let cmd = data as *const stretchPicCommand_t;
-
+pub(crate) fn RB_StretchPic(
+    r: &mut Renderer,
+    shader: ShaderId,
+    cx: f32,
+    cy: f32,
+    cw: f32,
+    ch: f32,
+    s1: f32,
+    t1: f32,
+    s2: f32,
+    t2: f32,
+) {
     if r.backEnd.projection2D == 0 {
         RB_SetGL2D(r);
     }
 
-    let shader = (*cmd).shader;
-    if shader != r.tess.shader {
+    // (the C's tess.shader starts out NULL, so the first 2D shader always begins)
+    if shader != r.tess.shader || r.tess.currentStageIteratorFunc.is_none() {
         if r.tess.numIndexes != 0 {
             RB_EndSurface(r);
         }
-        r.backEnd.currentEntity = addr_of_mut!(r.backEnd.entity2D);
+        r.backEnd.currentEntity = ENT_2D;
         RB_BeginSurface(r, shader, 0);
     }
 
@@ -688,35 +703,33 @@ pub(crate) unsafe fn RB_StretchPic(r: &mut Renderer, data: *const c_void) -> *co
     r.tess.vertexColors[nv + 1] = color;
     r.tess.vertexColors[nv] = color;
 
-    r.tess.xyz[nv][0] = (*cmd).x;
-    r.tess.xyz[nv][1] = (*cmd).y;
+    r.tess.xyz[nv][0] = cx;
+    r.tess.xyz[nv][1] = cy;
     r.tess.xyz[nv][2] = 0.0;
 
-    r.tess.texCoords[nv][0][0] = (*cmd).s1;
-    r.tess.texCoords[nv][0][1] = (*cmd).t1;
+    r.tess.texCoords[nv][0][0] = s1;
+    r.tess.texCoords[nv][0][1] = t1;
 
-    r.tess.xyz[nv + 1][0] = (*cmd).x + (*cmd).w;
-    r.tess.xyz[nv + 1][1] = (*cmd).y;
+    r.tess.xyz[nv + 1][0] = cx + cw;
+    r.tess.xyz[nv + 1][1] = cy;
     r.tess.xyz[nv + 1][2] = 0.0;
 
-    r.tess.texCoords[nv + 1][0][0] = (*cmd).s2;
-    r.tess.texCoords[nv + 1][0][1] = (*cmd).t1;
+    r.tess.texCoords[nv + 1][0][0] = s2;
+    r.tess.texCoords[nv + 1][0][1] = t1;
 
-    r.tess.xyz[nv + 2][0] = (*cmd).x + (*cmd).w;
-    r.tess.xyz[nv + 2][1] = (*cmd).y + (*cmd).h;
+    r.tess.xyz[nv + 2][0] = cx + cw;
+    r.tess.xyz[nv + 2][1] = cy + ch;
     r.tess.xyz[nv + 2][2] = 0.0;
 
-    r.tess.texCoords[nv + 2][0][0] = (*cmd).s2;
-    r.tess.texCoords[nv + 2][0][1] = (*cmd).t2;
+    r.tess.texCoords[nv + 2][0][0] = s2;
+    r.tess.texCoords[nv + 2][0][1] = t2;
 
-    r.tess.xyz[nv + 3][0] = (*cmd).x;
-    r.tess.xyz[nv + 3][1] = (*cmd).y + (*cmd).h;
+    r.tess.xyz[nv + 3][0] = cx;
+    r.tess.xyz[nv + 3][1] = cy + ch;
     r.tess.xyz[nv + 3][2] = 0.0;
 
-    r.tess.texCoords[nv + 3][0][0] = (*cmd).s1;
-    r.tess.texCoords[nv + 3][0][1] = (*cmd).t2;
-
-    cmd.add(1) as *const c_void
+    r.tess.texCoords[nv + 3][0][0] = s1;
+    r.tess.texCoords[nv + 3][0][1] = t2;
 }
 
 /*
@@ -725,20 +738,16 @@ RB_DrawSurfs
 
 =============
 */
-pub(crate) unsafe fn RB_DrawSurfs(r: &mut Renderer, data: *const c_void) -> *const c_void {
+pub(crate) fn RB_DrawSurfs(r: &mut Renderer, refdef: &trRefdef_t, viewParms: &viewParms_t, first: usize, num: c_int) {
     // finish any 2D drawing if needed
     if r.tess.numIndexes != 0 {
         RB_EndSurface(r);
     }
 
-    let cmd = data as *const drawSurfsCommand_t;
+    r.backEnd.refdef = *refdef;
+    r.backEnd.viewParms = *viewParms;
 
-    r.backEnd.refdef = (*cmd).refdef;
-    r.backEnd.viewParms = (*cmd).viewParms;
-
-    RB_RenderDrawSurfList(r, (*cmd).drawSurfs, (*cmd).numDrawSurfs);
-
-    cmd.add(1) as *const c_void
+    RB_RenderDrawSurfList(r, first, num);
 }
 
 /*
@@ -747,17 +756,14 @@ RB_DrawBuffer
 
 =============
 */
-pub(crate) unsafe fn RB_DrawBuffer(data: *const c_void) -> *const c_void {
+pub(crate) fn RB_DrawBuffer(r: &mut Renderer) {
     // (glDrawBuffer: there is only the back buffer)
-    let cmd = data as *const drawBufferCommand_t;
 
     // clear screen for debugging
     if r_clear.get().integer() != 0 {
-        gl().clear_color = [1.0, 0.0, 0.5, 1.0];
-        clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        r.glState.gl.clear_color = [1.0, 0.0, 0.5, 1.0];
+        clear(&r.glState.gl, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     }
-
-    cmd.add(1) as *const c_void
 }
 
 /*
@@ -770,33 +776,34 @@ was there.  This is used to test for texture thrashing.
 Also called by RE_EndRegistration
 ===============
 */
-pub(crate) unsafe fn RB_ShowImages(r: &mut Renderer) {
+pub(crate) fn RB_ShowImages(r: &mut Renderer) {
     if r.backEnd.projection2D == 0 {
         RB_SetGL2D(r);
     }
 
-    clear(GL_COLOR_BUFFER_BIT);
+    clear(&r.glState.gl, GL_COLOR_BUFFER_BIT);
 
     q3vk::finish();
 
     let start = ri!(Milliseconds());
 
-    for i in 0..r.tr.numImages {
-        let image = r.tr.images[i as usize];
-
-        let mut w = (glConfig!().vidWidth / 20) as f32;
-        let mut h = (glConfig!().vidHeight / 15) as f32;
+    for i in 0..r.tr.images.len() as c_int {
+        let mut w = (r.glConfig.vidWidth / 20) as f32;
+        let mut h = (r.glConfig.vidHeight / 15) as f32;
         let x = (i % 20) as f32 * w;
         let y = (i / 20) as f32 * h;
 
         // show in proportional size in mode 2
         if r_showImages.get().integer() == 2 {
-            w *= (*image).uploadWidth as f32 / 512.0f32;
-            h *= (*image).uploadHeight as f32 / 512.0f32;
+            w *= r.tr.images[i as usize].uploadWidth as f32 / 512.0f32;
+            h *= r.tr.images[i as usize].uploadHeight as f32 / 512.0f32;
         }
 
-        GL_Bind(r, image);
-        draw_quad([[x, y, 0.0, 0.0], [x + w, y, 1.0, 0.0], [x + w, y + h, 1.0, 1.0], [x, y + h, 0.0, 1.0]]);
+        GL_Bind(r, Some(i as usize));
+        draw_quad(
+            &mut r.glState.gl,
+            [[x, y, 0.0, 0.0], [x + w, y, 1.0, 0.0], [x + w, y + h, 1.0, 1.0], [x, y + h, 0.0, 1.0]],
+        );
     }
 
     q3vk::finish();
@@ -811,7 +818,7 @@ RB_SwapBuffers
 
 =============
 */
-pub(crate) unsafe fn RB_SwapBuffers(r: &mut Renderer, data: *const c_void) -> *const c_void {
+pub(crate) fn RB_SwapBuffers(r: &mut Renderer) {
     // finish any 2D drawing if needed
     if r.tess.numIndexes != 0 {
         RB_EndSurface(r);
@@ -822,35 +829,30 @@ pub(crate) unsafe fn RB_SwapBuffers(r: &mut Renderer, data: *const c_void) -> *c
         RB_ShowImages(r);
     }
 
-    let cmd = data as *const swapBuffersCommand_t;
-
     // we measure overdraw by reading back the stencil buffer and
     // counting up the number of increments that have happened
     if r_measureOverdraw.get().integer() != 0 {
         let mut sum: c_long = 0;
 
-        let mut readback: Vec<u8> = vec![0; (glConfig!().vidWidth * glConfig!().vidHeight) as usize];
-        let stencilReadback = readback.as_mut_ptr();
-        read_pixels(0, 0, glConfig!().vidWidth, glConfig!().vidHeight, GL_STENCIL_INDEX, stencilReadback);
+        let mut readback: Vec<u8> = vec![0; (r.glConfig.vidWidth * r.glConfig.vidHeight) as usize];
+        read_pixels(&r.glState.gl, 0, 0, r.glConfig.vidWidth, r.glConfig.vidHeight, GL_STENCIL_INDEX, &mut readback);
 
         let mut i = 0;
-        while i < glConfig!().vidWidth.wrapping_mul(glConfig!().vidHeight) {
-            sum = sum.wrapping_add(*stencilReadback.add(i as usize) as c_long);
+        while i < r.glConfig.vidWidth.wrapping_mul(r.glConfig.vidHeight) {
+            sum = sum.wrapping_add(readback[i as usize] as c_long);
             i += 1;
         }
 
         r.backEnd.pc.c_overDraw += sum as f32;
     }
 
-    if glState!().finishCalled == 0 {
+    if r.glState.finishCalled == 0 {
         q3vk::finish();
     }
 
     GLimp_EndFrame();
 
     r.backEnd.projection2D = qfalse;
-
-    cmd.add(1) as *const c_void
 }
 
 /*
@@ -860,25 +862,25 @@ RB_ExecuteRenderCommands
 Called synchronously: there is no render thread.
 ====================
 */
-pub(crate) unsafe fn RB_ExecuteRenderCommands(r: &mut Renderer, mut data: *const c_void) {
+pub(crate) fn RB_ExecuteRenderCommands(r: &mut Renderer, cmds: &[RenderCmd]) {
     let t1 = ri!(Milliseconds());
 
-    loop {
-        // see R_GetCommandBuffer
-        data = PAD(data as usize, size_of::<*mut c_void>()) as *const c_void;
-        match *(data as *const c_int) as renderCommand_t {
-            RC_SET_COLOR => data = RB_SetColor(r, data),
-            RC_STRETCH_PIC => data = RB_StretchPic(r, data),
-            RC_DRAW_SURFS => data = RB_DrawSurfs(r, data),
-            RC_DRAW_BUFFER => data = RB_DrawBuffer(data),
-            RC_SWAP_BUFFERS => data = RB_SwapBuffers(r, data),
-            RC_SCREENSHOT => data = RB_TakeScreenshotCmd(r, data),
-            _ => {
-                // RC_END_OF_LIST and anything else: done
-                let t2 = ri!(Milliseconds());
-                r.backEnd.pc.msec = t2.wrapping_sub(t1);
-                return;
+    for cmd in cmds {
+        match cmd {
+            RenderCmd::SetColor(color) => RB_SetColor(r, color),
+            &RenderCmd::StretchPic { shader, x, y, w, h, s1, t1, s2, t2 } => {
+                RB_StretchPic(r, shader, x, y, w, h, s1, t1, s2, t2)
+            }
+            RenderCmd::DrawSurfs { refdef, viewParms, first, num } => RB_DrawSurfs(r, refdef, viewParms, *first, *num),
+            RenderCmd::DrawBuffer => RB_DrawBuffer(r),
+            RenderCmd::SwapBuffers => RB_SwapBuffers(r),
+            RenderCmd::Screenshot { x, y, width, height, fileName, jpeg } => {
+                RB_TakeScreenshotCmd(r, *x, *y, *width, *height, fileName, *jpeg)
             }
         }
     }
+
+    // the end of the list
+    let t2 = ri!(Milliseconds());
+    r.backEnd.pc.msec = t2.wrapping_sub(t1);
 }

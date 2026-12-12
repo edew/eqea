@@ -7,14 +7,13 @@
 //! RB_RenderDrawSurfList is #if 0'd out).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
-use crate::draw::{draw_prim, gl, mul, set_color, set_texcoord, translate, vertex, Prim};
+use crate::draw::{draw_prim, mul, set_color, set_texcoord, translate, vertex, Prim};
 use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_State};
 use crate::tr_init::{r_fastsky, r_showsky};
-use crate::tr_main::Renderer;
 
 use crate::tr_shade::RB_StageIteratorGeneric;
-use q3shared::q_math::{vec3_origin, Q_acos, VectorNormalize};
+use q3shared::q_math::{Q_acos, VectorNormalize};
 
 const SKY_SUBDIVISIONS: usize = 8;
 const HALF_SKY_SUBDIVISIONS: c_int = (SKY_SUBDIVISIONS / 2) as c_int;
@@ -27,11 +26,11 @@ POLYGON TO BOX SIDE PROJECTION
 ===================================================================================
 */
 
-static sky_clip: [vec3_t; 6] =
+const sky_clip: [vec3_t; 6] =
     [[1.0, 1.0, 0.0], [1.0, -1.0, 0.0], [0.0, -1.0, 1.0], [0.0, 1.0, 1.0], [1.0, 0.0, 1.0], [-1.0, 0.0, 1.0]];
 
 // s = [0]/[2], t = [1]/[2]
-static vec_to_st: [[c_int; 3]; 6] = [
+const vec_to_st: [[c_int; 3]; 6] = [
     [-2, 3, 1],
     [2, 3, -1],
     [1, 3, 2],
@@ -42,17 +41,16 @@ static vec_to_st: [[c_int; 3]; 6] = [
     //	{1,2,-3}
 ];
 
-unsafe fn AddSkyPolygon(r: &mut Renderer, nump: c_int, mut vecs: *mut f32) {
+fn AddSkyPolygon(r: &mut Renderer, vecs: &[vec3_t]) {
     let mut v = [0f32; 3];
     let mut av = [0f32; 3];
     let axis: usize;
 
     // decide which face it maps to
-    VectorCopy(addr_of!(vec3_origin).cast_mut(), &mut v);
-    let mut vp = vecs;
-    for _ in 0..nump {
-        VectorAdd(vp, addr_of_mut!(v), addr_of_mut!(v));
-        vp = vp.add(3);
+    VectorCopy(&[0.0; 3], &mut v);
+    for vp in vecs {
+        let sum = v;
+        VectorAdd(vp, &sum, &mut v);
     }
     av[0] = (v[0] as f64).abs() as f32;
     av[1] = (v[1] as f64).abs() as f32;
@@ -78,31 +76,30 @@ unsafe fn AddSkyPolygon(r: &mut Renderer, nump: c_int, mut vecs: *mut f32) {
     }
 
     // project new texture coords
-    for _ in 0..nump {
+    for vp in vecs {
         let s: f32;
         let t: f32;
         let dv: f32;
         let mut j = vec_to_st[axis][2];
         if j > 0 {
-            dv = *vecs.offset((j - 1) as isize);
+            dv = vp[(j - 1) as usize];
         } else {
-            dv = -*vecs.offset((-j - 1) as isize);
+            dv = -vp[(-j - 1) as usize];
         }
         if (dv as f64) < 0.001 {
-            vecs = vecs.add(3);
             continue; // don't divide by zero
         }
         j = vec_to_st[axis][0];
         if j < 0 {
-            s = -*vecs.offset((-j - 1) as isize) / dv;
+            s = -vp[(-j - 1) as usize] / dv;
         } else {
-            s = *vecs.offset((j - 1) as isize) / dv;
+            s = vp[(j - 1) as usize] / dv;
         }
         j = vec_to_st[axis][1];
         if j < 0 {
-            t = -*vecs.offset((-j - 1) as isize) / dv;
+            t = -vp[(-j - 1) as usize] / dv;
         } else {
-            t = *vecs.offset((j - 1) as isize) / dv;
+            t = vp[(j - 1) as usize] / dv;
         }
 
         if s < r.sky.sky_mins[0][axis] {
@@ -117,14 +114,14 @@ unsafe fn AddSkyPolygon(r: &mut Renderer, nump: c_int, mut vecs: *mut f32) {
         if t > r.sky.sky_maxs[1][axis] {
             r.sky.sky_maxs[1][axis] = t;
         }
-        vecs = vecs.add(3);
     }
 }
 
 const ON_EPSILON: f32 = 0.1f32; // point on plane side epsilon
 const MAX_CLIP_VERTS: usize = 64;
 
-unsafe fn ClipSkyPolygon(r: &mut Renderer, nump: c_int, vecs: *mut f32, stage: c_int) {
+/// `vecs` holds the polygon's `nump` vertices and room for one more
+fn ClipSkyPolygon(r: &mut Renderer, nump: usize, vecs: &mut [vec3_t], stage: usize) {
     let mut front: qboolean;
     let mut back: qboolean;
     let mut d: f32;
@@ -133,22 +130,20 @@ unsafe fn ClipSkyPolygon(r: &mut Renderer, nump: c_int, vecs: *mut f32, stage: c
     let mut newv = [[[0f32; 3]; MAX_CLIP_VERTS]; 2];
     let mut newc = [0usize; 2];
 
-    if nump > MAX_CLIP_VERTS as c_int - 2 {
+    if nump > MAX_CLIP_VERTS - 2 {
         ri_error!(ERR_DROP, "ClipSkyPolygon: MAX_CLIP_VERTS");
     }
     if stage == 6 {
         // fully clipped, so draw it
-        AddSkyPolygon(r, nump, vecs);
+        AddSkyPolygon(r, &vecs[..nump]);
         return;
     }
 
     front = qfalse;
     back = qfalse;
-    let norm = addr_of!(sky_clip[stage as usize]) as *mut f32;
-    let mut v = vecs;
-    let mut i = 0usize;
-    while (i as c_int) < nump {
-        d = DotProduct(v, norm);
+    let norm = &sky_clip[stage];
+    for i in 0..nump {
+        d = DotProduct(&vecs[i], norm);
         if d > ON_EPSILON {
             front = qtrue;
             sides[i] = SIDE_FRONT;
@@ -159,8 +154,6 @@ unsafe fn ClipSkyPolygon(r: &mut Renderer, nump: c_int, vecs: *mut f32, stage: c
             sides[i] = SIDE_ON;
         }
         dists[i] = d;
-        i += 1;
-        v = v.add(3);
     }
 
     if front == 0 || back == 0 {
@@ -170,54 +163,50 @@ unsafe fn ClipSkyPolygon(r: &mut Renderer, nump: c_int, vecs: *mut f32, stage: c
     }
 
     // clip it
-    sides[i] = sides[0];
-    dists[i] = dists[0];
-    VectorCopy(vecs, vecs.add(i * 3));
+    sides[nump] = sides[0];
+    dists[nump] = dists[0];
+    vecs[nump] = vecs[0];
     newc[0] = 0;
     newc[1] = 0;
 
-    v = vecs;
-    i = 0;
-    while (i as c_int) < nump {
+    for i in 0..nump {
+        let v = vecs[i];
         match sides[i] {
             SIDE_FRONT => {
-                VectorCopy(v, &mut newv[0][newc[0]]);
+                newv[0][newc[0]] = v;
                 newc[0] += 1;
             }
             SIDE_BACK => {
-                VectorCopy(v, &mut newv[1][newc[1]]);
+                newv[1][newc[1]] = v;
                 newc[1] += 1;
             }
             SIDE_ON => {
-                VectorCopy(v, &mut newv[0][newc[0]]);
+                newv[0][newc[0]] = v;
                 newc[0] += 1;
-                VectorCopy(v, &mut newv[1][newc[1]]);
+                newv[1][newc[1]] = v;
                 newc[1] += 1;
             }
             _ => {}
         }
 
         if sides[i] == SIDE_ON || sides[i + 1] == SIDE_ON || sides[i + 1] == sides[i] {
-            i += 1;
-            v = v.add(3);
             continue;
         }
 
         d = dists[i] / (dists[i] - dists[i + 1]);
+        let next = vecs[i + 1];
         for j in 0..3 {
-            let e = *v.add(j) + d * (*v.add(j + 3) - *v.add(j));
+            let e = v[j] + d * (next[j] - v[j]);
             newv[0][newc[0]][j] = e;
             newv[1][newc[1]][j] = e;
         }
         newc[0] += 1;
         newc[1] += 1;
-        i += 1;
-        v = v.add(3);
     }
 
     // continue
-    ClipSkyPolygon(r, newc[0] as c_int, addr_of_mut!(newv[0]) as *mut f32, stage + 1);
-    ClipSkyPolygon(r, newc[1] as c_int, addr_of_mut!(newv[1]) as *mut f32, stage + 1);
+    ClipSkyPolygon(r, newc[0], &mut newv[0], stage + 1);
+    ClipSkyPolygon(r, newc[1], &mut newv[1], stage + 1);
 }
 
 fn ClearSkyBox(r: &mut Renderer) {
@@ -229,18 +218,18 @@ fn ClearSkyBox(r: &mut Renderer) {
     }
 }
 
-pub(crate) unsafe fn RB_ClipSkyPolygons(r: &mut Renderer, input: *mut shaderCommands_t) {
+pub(crate) fn RB_ClipSkyPolygons(r: &mut Renderer) {
     let mut p = [[0f32; 3]; 5]; // need one extra point for clipping
 
     ClearSkyBox(r);
 
     let mut i = 0;
-    while i < (*input).numIndexes {
+    while i < r.tess.numIndexes {
         for j in 0..3 {
-            let idx = (*input).indexes[(i + j) as usize] as usize;
-            VectorSubtract(addr_of_mut!((*input).xyz[idx]), &r.backEnd.viewParms.or.origin, &mut p[j as usize]);
+            let idx = r.tess.indexes[(i + j) as usize] as usize;
+            VectorSubtract(&r.tess.xyz[idx], &r.backEnd.viewParms.or.origin, &mut p[j as usize]);
         }
-        ClipSkyPolygon(r, 3, addr_of_mut!(p) as *mut f32, 0);
+        ClipSkyPolygon(r, 3, &mut p, 0);
         i += 3;
     }
 }
@@ -254,7 +243,7 @@ CLOUD VERTEX GENERATION
 */
 
 // 1 = s, 2 = t, 3 = 2048
-static st_to_vec: [[c_int; 3]; 6] = [
+const st_to_vec: [[c_int; 3]; 6] = [
     [3, -1, 2],
     [-3, 1, 2],
     [1, 3, 2],
@@ -263,9 +252,11 @@ static st_to_vec: [[c_int; 3]; 6] = [
     [2, -1, -3], // look straight down
 ];
 
-/// MakeSkyVec: s, t range from -1 to 1
-unsafe fn MakeSkyVec(r: &mut Renderer, mut s: f32, mut t: f32, axis: c_int, outSt: *mut f32, outXYZ: *mut f32) {
+/// MakeSkyVec: s, t range from -1 to 1. Returns the texture coordinate and
+/// the position.
+fn MakeSkyVec(r: &Renderer, mut s: f32, mut t: f32, axis: c_int) -> ([f32; 2], [f32; 3]) {
     let mut b = [0f32; 3];
+    let mut outXYZ = [0f32; 3];
 
     let boxSize = (r.backEnd.viewParms.zFar as f64 / 1.75) as f32; // div sqrt(3)
     b[0] = s * boxSize;
@@ -275,9 +266,9 @@ unsafe fn MakeSkyVec(r: &mut Renderer, mut s: f32, mut t: f32, axis: c_int, outS
     for j in 0..3 {
         let k = st_to_vec[axis as usize][j];
         if k < 0 {
-            *outXYZ.add(j) = -b[(-k - 1) as usize];
+            outXYZ[j] = -b[(-k - 1) as usize];
         } else {
-            *outXYZ.add(j) = b[(k - 1) as usize];
+            outXYZ[j] = b[(k - 1) as usize];
         }
     }
 
@@ -298,15 +289,12 @@ unsafe fn MakeSkyVec(r: &mut Renderer, mut s: f32, mut t: f32, axis: c_int, outS
 
     t = (1.0 - t as f64) as f32;
 
-    if !outSt.is_null() {
-        *outSt = s;
-        *outSt.add(1) = t;
-    }
+    ([s, t], outXYZ)
 }
 
-static sky_texorder: [c_int; 6] = [0, 2, 1, 3, 4, 5];
+const sky_texorder: [c_int; 6] = [0, 2, 1, 3, 4, 5];
 
-unsafe fn DrawSkySide(r: &mut Renderer, image: *mut image_t, mins: &[c_int; 2], maxs: &[c_int; 2]) {
+fn DrawSkySide(r: &mut Renderer, image: Option<ImageId>, mins: &[c_int; 2], maxs: &[c_int; 2]) {
     GL_Bind(r, image);
 
     let mut t = mins[1] + HALF_SKY_SUBDIVISIONS;
@@ -317,12 +305,12 @@ unsafe fn DrawSkySide(r: &mut Renderer, image: *mut image_t, mins: &[c_int; 2], 
             let (tu, su) = (t as usize, s as usize);
             for row in [tu, tu + 1] {
                 let [st0, st1] = r.sky.s_skyTexCoords[row][su];
-                set_texcoord(st0, st1);
-                strip.push(vertex(r.sky.s_skyPoints[row][su]));
+                set_texcoord(&mut r.glState.gl, st0, st1);
+                strip.push(vertex(&r.glState.gl, r.sky.s_skyPoints[row][su]));
             }
             s += 1;
         }
-        draw_prim(Prim::TriangleStrip, &strip);
+        draw_prim(&r.glState.gl, Prim::TriangleStrip, &strip);
         t += 1;
     }
 }
@@ -339,11 +327,11 @@ fn ceil_subd(x: f32) -> f32 {
     (((x * HALF_SKY_SUBDIVISIONS as f32) as f64).ceil() / HALF_SKY_SUBDIVISIONS as f64) as f32
 }
 
-unsafe fn DrawSkyBox(r: &mut Renderer, shader: *mut shader_t) {
+fn DrawSkyBox(r: &mut Renderer, outerbox: [Option<ImageId>; 6]) {
     r.sky.sky_min = 0.0;
     r.sky.sky_max = 1.0;
 
-    Com_Memset(addr_of_mut!(r.sky.s_skyTexCoords) as *mut c_void, 0, size_of_val(&*addr_of!(r.sky.s_skyTexCoords)));
+    r.sky.s_skyTexCoords = [[[0.0; 2]; SKY_SUBDIVISIONS + 1]; SKY_SUBDIVISIONS + 1];
 
     for i in 0..6usize {
         let mut sky_mins_subd = [0 as c_int; 2];
@@ -385,26 +373,24 @@ unsafe fn DrawSkyBox(r: &mut Renderer, shader: *mut shader_t) {
         while t <= sky_maxs_subd[1] + HALF_SKY_SUBDIVISIONS {
             let mut s = sky_mins_subd[0] + HALF_SKY_SUBDIVISIONS;
             while s <= sky_maxs_subd[0] + HALF_SKY_SUBDIVISIONS {
-                let st = r.sky.s_skyTexCoords[t as usize][s as usize].as_mut_ptr();
-                let xyz = r.sky.s_skyPoints[t as usize][s as usize].as_mut_ptr();
-                MakeSkyVec(
+                let (st, xyz) = MakeSkyVec(
                     r,
                     (s - HALF_SKY_SUBDIVISIONS) as f32 / HALF_SKY_SUBDIVISIONS as f32,
                     (t - HALF_SKY_SUBDIVISIONS) as f32 / HALF_SKY_SUBDIVISIONS as f32,
                     i as c_int,
-                    st,
-                    xyz,
                 );
+                r.sky.s_skyTexCoords[t as usize][s as usize] = st;
+                r.sky.s_skyPoints[t as usize][s as usize] = xyz;
                 s += 1;
             }
             t += 1;
         }
 
-        DrawSkySide(r, (*shader).sky.outerbox[sky_texorder[i] as usize], &sky_mins_subd, &sky_maxs_subd);
+        DrawSkySide(r, outerbox[sky_texorder[i] as usize], &sky_mins_subd, &sky_maxs_subd);
     }
 }
 
-unsafe fn FillCloudySkySide(r: &mut Renderer, mins: &[c_int; 2], maxs: &[c_int; 2], addIndexes: qboolean) {
+fn FillCloudySkySide(r: &mut Renderer, mins: &[c_int; 2], maxs: &[c_int; 2], addIndexes: qboolean) {
     let vertexStart = r.tess.numVertexes;
 
     let tHeight = maxs[1] - mins[1] + 1;
@@ -416,11 +402,7 @@ unsafe fn FillCloudySkySide(r: &mut Renderer, mins: &[c_int; 2], maxs: &[c_int; 
         while s <= maxs[0] + HALF_SKY_SUBDIVISIONS {
             let (tu, su) = (t as usize, s as usize);
             let n = r.tess.numVertexes as usize;
-            VectorAdd(
-                addr_of_mut!(r.sky.s_skyPoints[tu][su]),
-                &r.backEnd.viewParms.or.origin,
-                addr_of_mut!(r.tess.xyz[n]),
-            );
+            VectorAdd(&r.sky.s_skyPoints[tu][su], &r.backEnd.viewParms.or.origin, &mut r.tess.xyz[n]);
             r.tess.texCoords[n][0][0] = r.sky.s_skyTexCoords[tu][su][0];
             r.tess.texCoords[n][0][1] = r.sky.s_skyTexCoords[tu][su][1];
 
@@ -454,7 +436,7 @@ unsafe fn FillCloudySkySide(r: &mut Renderer, mins: &[c_int; 2], maxs: &[c_int; 
     }
 }
 
-unsafe fn FillCloudBox(r: &mut Renderer, _shader: *const shader_t, stage: c_int) {
+fn FillCloudBox(r: &mut Renderer, stage: c_int) {
     for i in 0..6usize {
         let mut sky_mins_subd = [0 as c_int; 2];
         let mut sky_maxs_subd = [0 as c_int; 2];
@@ -512,15 +494,13 @@ unsafe fn FillCloudBox(r: &mut Renderer, _shader: *const shader_t, stage: c_int)
             let mut s = sky_mins_subd[0] + HALF_SKY_SUBDIVISIONS;
             while s <= sky_maxs_subd[0] + HALF_SKY_SUBDIVISIONS {
                 let (tu, su) = (t as usize, s as usize);
-                let xyz = r.sky.s_skyPoints[tu][su].as_mut_ptr();
-                MakeSkyVec(
+                let (_, xyz) = MakeSkyVec(
                     r,
                     (s - HALF_SKY_SUBDIVISIONS) as f32 / HALF_SKY_SUBDIVISIONS as f32,
                     (t - HALF_SKY_SUBDIVISIONS) as f32 / HALF_SKY_SUBDIVISIONS as f32,
                     i as c_int,
-                    null_mut(),
-                    xyz,
                 );
+                r.sky.s_skyPoints[tu][su] = xyz;
 
                 r.sky.s_skyTexCoords[tu][su][0] = r.sky.s_cloudTexCoords[i][tu][su][0];
                 r.sky.s_skyTexCoords[tu][su][1] = r.sky.s_cloudTexCoords[i][tu][su][1];
@@ -534,9 +514,7 @@ unsafe fn FillCloudBox(r: &mut Renderer, _shader: *const shader_t, stage: c_int)
     }
 }
 
-pub(crate) unsafe fn R_BuildCloudData(r: &mut Renderer, input: *mut shaderCommands_t) {
-    let _shader = (*input).shader;
-
+pub(crate) fn R_BuildCloudData(r: &mut Renderer) {
     // assert( shader->isSky ): NDEBUG
 
     r.sky.sky_min = (1.0 / 256.0f32 as f64) as f32; // FIXME: not correct?
@@ -546,12 +524,11 @@ pub(crate) unsafe fn R_BuildCloudData(r: &mut Renderer, input: *mut shaderComman
     r.tess.numIndexes = 0;
     r.tess.numVertexes = 0;
 
-    if (*(*input).shader).sky.cloudHeight != 0.0 {
-        for i in 0..MAX_SHADER_STAGES {
-            if (*r.tess.xstages.add(i as usize)).is_null() {
-                break;
-            }
-            FillCloudBox(r, (*input).shader, i);
+    let shader = &r.tr.shaders[r.tess.shader];
+    if shader.sky.cloudHeight != 0.0 {
+        let numStages = shader.stages.len().min(MAX_SHADER_STAGES as usize);
+        for i in 0..numStages {
+            FillCloudBox(r, i as c_int);
         }
     }
 }
@@ -563,9 +540,8 @@ fn SQR(a: f32) -> f32 {
 }
 
 /// R_InitSkyTexCoords: called when a sky shader is parsed
-pub(crate) unsafe fn R_InitSkyTexCoords(r: &mut Renderer, heightCloud: f32) {
+pub(crate) fn R_InitSkyTexCoords(r: &mut Renderer, heightCloud: f32) {
     let radiusWorld = 4096f32;
-    let mut skyVec = [0f32; 3];
     let mut v = [0f32; 3];
 
     // init zfar so MakeSkyVec works even though
@@ -576,13 +552,11 @@ pub(crate) unsafe fn R_InitSkyTexCoords(r: &mut Renderer, heightCloud: f32) {
         for t in 0..=SKY_SUBDIVISIONS {
             for s in 0..=SKY_SUBDIVISIONS {
                 // compute vector from view origin to sky side integral point
-                MakeSkyVec(
+                let (_, skyVec) = MakeSkyVec(
                     r,
                     (s as c_int - HALF_SKY_SUBDIVISIONS) as f32 / HALF_SKY_SUBDIVISIONS as f32,
                     (t as c_int - HALF_SKY_SUBDIVISIONS) as f32 / HALF_SKY_SUBDIVISIONS as f32,
                     i as c_int,
-                    null_mut(),
-                    skyVec.as_mut_ptr(),
                 );
 
                 // compute parametric value 'p' that intersects with cloud layer
@@ -604,7 +578,7 @@ pub(crate) unsafe fn R_InitSkyTexCoords(r: &mut Renderer, heightCloud: f32) {
                 v[2] += radiusWorld;
 
                 // compute vector from world origin to intersection point 'v'
-                VectorNormalize(v.as_mut_ptr());
+                VectorNormalize(&mut v);
 
                 let sRad = Q_acos(v[0]);
                 let tRad = Q_acos(v[1]);
@@ -620,7 +594,7 @@ pub(crate) unsafe fn R_InitSkyTexCoords(r: &mut Renderer, heightCloud: f32) {
 
 /// RB_StageIteratorSky: all of the visible sky triangles are in tess.
 /// Other things could be stuck in here, like birds in the sky, etc
-pub unsafe fn RB_StageIteratorSky(r: &mut Renderer) {
+pub fn RB_StageIteratorSky(r: &mut Renderer) {
     if r_fastsky.get().integer() != 0 {
         return;
     }
@@ -628,44 +602,42 @@ pub unsafe fn RB_StageIteratorSky(r: &mut Renderer) {
     // go through all the polygons and project them onto
     // the sky box to see which blocks on each side need
     // to be drawn
-    let input = addr_of_mut!(r.tess);
-    RB_ClipSkyPolygons(r, input);
+    RB_ClipSkyPolygons(r);
 
     // r_showsky will let all the sky blocks be drawn in
     // front of everything to allow developers to see how
     // much sky is getting sucked in
-    gl().depth_range = if r_showsky.get().integer() != 0 { (0.0, 0.0) } else { (1.0, 1.0) };
+    r.glState.gl.depth_range = if r_showsky.get().integer() != 0 { (0.0, 0.0) } else { (1.0, 1.0) };
 
     // draw the outer skybox
-    if !(*r.tess.shader).sky.outerbox[0].is_null() && (*r.tess.shader).sky.outerbox[0] != r.tr.defaultImage {
-        set_color(r.tr.identityLight, r.tr.identityLight, r.tr.identityLight, 1.0);
+    let outerbox = r.tr.shaders[r.tess.shader].sky.outerbox;
+    if outerbox[0].is_some_and(|o| o != r.tr.defaultImage) {
+        let l = r.tr.identityLight;
+        set_color(&mut r.glState.gl, l, l, l, 1.0);
 
-        let modelview = gl().modelview;
-        GL_State(0);
+        let modelview = r.glState.gl.modelview;
+        GL_State(r, 0);
         let [x, y, z] = r.backEnd.viewParms.or.origin;
-        gl().modelview = mul(&modelview, &translate(x, y, z));
+        r.glState.gl.modelview = mul(&modelview, &translate(x, y, z));
 
-        DrawSkyBox(r, r.tess.shader);
+        DrawSkyBox(r, outerbox);
 
-        gl().modelview = modelview;
+        r.glState.gl.modelview = modelview;
     }
 
     // generate the vertexes for all the clouds, which will be drawn
     // by the generic shader routine
-    let input = addr_of_mut!(r.tess);
-    R_BuildCloudData(r, input);
+    R_BuildCloudData(r);
 
     RB_StageIteratorGeneric(r);
 
     // draw the inner skybox
 
     // back to normal depth range
-    gl().depth_range = (0.0, 1.0);
+    r.glState.gl.depth_range = (0.0, 1.0);
 }
 
-use std::mem::size_of_val;
-
-/// tr_sky.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
+/// tr_sky.c's file statics, in the [`Renderer`](crate::state::Renderer).
 pub struct SkyState {
     pub(crate) s_cloudTexCoords: [[[[f32; 2]; SKY_SUBDIVISIONS + 1]; SKY_SUBDIVISIONS + 1]; 6],
     pub(crate) s_cloudTexP: [[[f32; SKY_SUBDIVISIONS + 1]; SKY_SUBDIVISIONS + 1]; 6],

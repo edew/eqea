@@ -2,6 +2,10 @@
 //! rust/q3sdl implements in sdl_glimp.rs) and CM_ClusterPVS (qcommon), as
 //! the [`Platform`] trait. The executable sets it before GetRefAPI
 //! ([`set_platform`]); the functions here keep the C names.
+//!
+//! The renderer calls these while it holds its state, so an implementation
+//! must not call back into a renderer entry point; `glimp_init` fills in the
+//! renderer's `glConfig`, which the renderer lends it.
 #![allow(non_snake_case, non_upper_case_globals, clippy::all)]
 
 use crate::types::*;
@@ -10,16 +14,18 @@ use std::ffi::c_int;
 
 /// The renderer's host beyond refimport_t
 pub trait Platform: Sync {
-    /// CM_ClusterPVS
-    unsafe fn cm_cluster_pvs(&self, cluster: c_int) -> *mut byte;
-    /// GLimp_Init
-    unsafe fn glimp_init(&self);
+    /// CM_ClusterPVS: the visibility row (MAX_MAP_LEAFS / 8 bytes) of the
+    /// collision map's cluster `cluster`
+    fn cm_cluster_pvs(&self, cluster: c_int) -> Vec<u8>;
+    /// GLimp_Init: makes the window and fills in `config` (vidWidth,
+    /// vidHeight, windowAspect, colorBits, the strings, ...)
+    fn glimp_init(&self, config: &mut glconfig_t);
     /// GLimp_Shutdown
-    unsafe fn glimp_shutdown(&self);
+    fn glimp_shutdown(&self);
     /// GLimp_EndFrame
-    unsafe fn glimp_end_frame(&self);
+    fn glimp_end_frame(&self);
     /// GLimp_SetGamma
-    unsafe fn glimp_set_gamma(&self, red: *mut u8, green: *mut u8, blue: *mut u8);
+    fn glimp_set_gamma(&self, red: &[u8; 256], green: &[u8; 256], blue: &[u8; 256]);
 }
 
 static PLATFORM: Slot<dyn Platform> = Slot::new();
@@ -29,18 +35,18 @@ pub fn set_platform(p: &'static &'static dyn Platform) {
     PLATFORM.set(p);
 }
 
-pub unsafe fn CM_ClusterPVS(cluster: c_int) -> *mut byte {
+pub fn CM_ClusterPVS(cluster: c_int) -> Vec<u8> {
     PLATFORM.get().cm_cluster_pvs(cluster)
 }
-pub unsafe fn GLimp_Init() {
-    PLATFORM.get().glimp_init()
+pub fn GLimp_Init(config: &mut glconfig_t) {
+    PLATFORM.get().glimp_init(config)
 }
-pub unsafe fn GLimp_Shutdown() {
+pub fn GLimp_Shutdown() {
     PLATFORM.get().glimp_shutdown()
 }
-pub unsafe fn GLimp_EndFrame() {
+pub fn GLimp_EndFrame() {
     PLATFORM.get().glimp_end_frame()
 }
-pub unsafe fn GLimp_SetGamma(red: *mut u8, green: *mut u8, blue: *mut u8) {
+pub fn GLimp_SetGamma(red: &[u8; 256], green: &[u8; 256], blue: &[u8; 256]) {
     PLATFORM.get().glimp_set_gamma(red, green, blue)
 }

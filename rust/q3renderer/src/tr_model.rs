@@ -7,8 +7,11 @@
 //!
 //! Where this differs from the C:
 //! - The C trusts the file's counts and offsets, so a bad file reads and
-//!   writes past its hunk block. check_md3 now refuses it with a warning,
+//!   writes past its hunk block. parse_md3 now refuses it with a warning,
 //!   as for a wrong version. The shipped models all pass.
+//! - The file is parsed into an owned [`Md3Model`] (little-endian reads of
+//!   each field) instead of being copied to the hunk and read in place.
+//! - R_GetTag with a negative frame (undefined in the C) finds no tag.
 //! - The C swaps every field with LittleLong/LittleFloat; on x86-64 those
 //!   did nothing, and they are gone.
 //! - When a lower LOD fails after a higher one loaded, the C copied the
@@ -18,29 +21,26 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
 use crate::tr_cmds::{RE_StretchPic, R_SyncRenderThread};
-use crate::tr_init::{glConfig, R_Init};
-use crate::tr_main::Renderer;
-
+use crate::tr_init::R_Init;
 use crate::tr_scene::RE_ClearScene;
 use crate::tr_shader::R_FindShader;
 use q3shared::q_math::{AxisClear, VectorNormalize};
 use q3shared::q_shared::{Q_strlwr, Q_strncpyz};
-use std::ffi::CString;
 use std::mem::offset_of;
-use std::ops::Range;
+use std::rc::Rc;
 
 const MD3_IDENT: c_int = ((b'3' as c_int) << 24) + ((b'P' as c_int) << 16) + ((b'D' as c_int) << 8) + b'I' as c_int;
 
 /*
 ** R_GetModelByHandle
 */
-pub(crate) fn R_GetModelByHandle(r: &mut Renderer, index: qhandle_t) -> *mut model_t {
+pub(crate) fn R_GetModelByHandle(r: &Renderer, index: qhandle_t) -> ModelId {
     // out of range gets the defualt model
-    if index < 1 || index >= r.tr.numModels {
-        return r.tr.models[0];
+    if index < 1 || index as usize >= r.tr.models.len() {
+        return 0;
     }
 
-    r.tr.models[index as usize]
+    index as ModelId
 }
 
 //===============================================================================
@@ -48,17 +48,15 @@ pub(crate) fn R_GetModelByHandle(r: &mut Renderer, index: qhandle_t) -> *mut mod
 /*
 ** R_AllocModel
 */
-pub(crate) unsafe fn R_AllocModel(r: &mut Renderer) -> *mut model_t {
-    if r.tr.numModels == MAX_MOD_KNOWN {
-        return null_mut();
+pub(crate) fn R_AllocModel(r: &mut Renderer) -> Option<ModelId> {
+    if r.tr.models.len() == MAX_MOD_KNOWN as usize {
+        return None;
     }
 
-    let mod_ = ri!(Hunk_Alloc(size_of::<model_t>() as c_int, h_low)) as *mut model_t;
-    (*mod_).index = r.tr.numModels;
-    r.tr.models[r.tr.numModels as usize] = mod_;
-    r.tr.numModels += 1;
+    let index = r.tr.models.len();
+    r.tr.models.push(model_t { index: index as c_int, ..model_t::default() });
 
-    mod_
+    Some(index)
 }
 
 /*
@@ -73,18 +71,13 @@ optimization to prevent disk rescanning if they are
 asked for again.
 ====================
 */
-pub(crate) unsafe fn RE_RegisterModel(r: &mut Renderer, name: *const c_char) -> qhandle_t {
-    let mod_: *mut model_t;
-    let mut buf: *mut c_void = null_mut();
-    let mut lod: c_int;
-    let mut loaded: qboolean;
-
-    if name.is_null() || *name == 0 {
+pub(crate) fn RE_RegisterModel(r: &mut Renderer, name: &CStr) -> qhandle_t {
+    if name.to_bytes().is_empty() {
         ri_printf!(PRINT_ALL, "RE_RegisterModel: NULL name\n");
         return 0;
     }
 
-    if strlen(name) >= MAX_QPATH as usize {
+    if name.to_bytes().len() >= MAX_QPATH as usize {
         com_printf!(cs!("Model name exceeds MAX_QPATH\n"));
         return 0;
     }
@@ -92,112 +85,101 @@ pub(crate) unsafe fn RE_RegisterModel(r: &mut Renderer, name: *const c_char) -> 
     //
     // search the currently loaded models
     //
-    let mut hModel: qhandle_t = 1;
-    while hModel < r.tr.numModels {
-        let m = r.tr.models[hModel as usize];
-        if strcmp((*m).name.as_ptr(), name) == 0 {
-            if (*m).type_ == MOD_BAD {
+    for hModel in 1..r.tr.models.len() {
+        let m = &r.tr.models[hModel];
+        if c_str(&m.name).as_c_str() == name {
+            if m.type_ == MOD_BAD {
                 return 0;
             }
-            return hModel;
+            return hModel as qhandle_t;
         }
-        hModel += 1;
     }
 
     // allocate a new model_t
 
-    mod_ = R_AllocModel(r);
-    if mod_.is_null() {
-        ri_printf!(PRINT_WARNING, "RE_RegisterModel: R_AllocModel() failed for '%s'\n", name);
+    let Some(mod_) = R_AllocModel(r) else {
+        ri_printf!(PRINT_WARNING, "RE_RegisterModel: R_AllocModel() failed for '%s'\n", name.as_ptr());
         return 0;
-    }
+    };
 
     // only set the name after the model has been successfully loaded
-    Q_strncpyz((*mod_).name.as_mut_ptr(), name, size_of::<[c_char; 64]>() as c_int);
+    Q_strncpyz(&mut r.tr.models[mod_].name, name);
 
     // make sure the render thread is stopped
     R_SyncRenderThread(r);
 
-    (*mod_).numLods = 0;
+    r.tr.models[mod_].numLods = 0;
 
     //
     // load the files
     //
     let mut numLoaded = 0;
+    let mut failed = false;
+    let mut lod = MD3_MAX_LODS - 1;
 
-    'fail: {
-        lod = MD3_MAX_LODS - 1;
-        while lod >= 0 {
-            let mut filename = [0 as c_char; 1024];
+    while lod >= 0 {
+        let mut filename: Vec<u8> = name.to_bytes().to_vec();
 
-            strcpy(filename.as_mut_ptr(), name);
-
-            if lod != 0 {
-                let mut namebuf = [0 as c_char; 80];
-
-                if !strrchr(filename.as_ptr(), b'.' as c_int).is_null() {
-                    *strrchr(filename.as_ptr(), b'.' as c_int) = 0;
-                }
-                sprintf(namebuf.as_mut_ptr(), cs!("_%d.md3"), lod);
-                strcat(filename.as_mut_ptr(), namebuf.as_ptr());
+        if lod != 0 {
+            if let Some(dot) = filename.iter().rposition(|&c| c == b'.') {
+                filename.truncate(dot);
             }
+            filename.extend_from_slice(format!("_{}.md3", lod).as_bytes());
+        }
 
-            let len = ri!(FS_ReadFile(std::ffi::CStr::from_ptr(filename.as_ptr()), &mut buf));
-            if buf.is_null() {
-                lod -= 1;
-                continue;
-            }
-            let file = std::slice::from_raw_parts(buf as *const u8, len.max(0) as usize);
+        let Some(file) = ri!(FS_ReadFile(&CString::new(filename).unwrap_or_default())) else {
+            lod -= 1;
+            continue;
+        };
 
-            if md3_int(file, 0) != Some(MD3_IDENT) {
-                ri_printf!(PRINT_WARNING, "RE_RegisterModel: unknown fileid for %s\n", name);
-                ri!(FS_FreeFile(buf));
-                break 'fail;
-            }
+        if md3_int(&file, 0) != Some(MD3_IDENT) {
+            ri_printf!(PRINT_WARNING, "RE_RegisterModel: unknown fileid for %s\n", name.as_ptr());
+            failed = true;
+            break;
+        }
 
-            loaded = R_LoadMD3(r, mod_, lod, file, name);
+        let loaded = R_LoadMD3(r, mod_, lod, &file, name);
 
-            ri!(FS_FreeFile(buf));
-
-            if loaded == 0 {
-                if lod == 0 {
-                    break 'fail;
-                } else {
-                    // the duplication below fills this slot too
-                    lod += 1;
-                    break;
-                }
+        if !loaded {
+            if lod == 0 {
+                failed = true;
+                break;
             } else {
-                (*mod_).numLods += 1;
-                numLoaded += 1;
-                // if we have a valid model and are biased
-                // so that we won't see any higher detail ones,
-                // stop loading them
-                //			if ( lod <= r_lodbias->integer ) {
-                //				break;
-                //			}
+                // the duplication below fills this slot too
+                lod += 1;
+                break;
             }
+        } else {
+            r.tr.models[mod_].numLods += 1;
+            numLoaded += 1;
+            // if we have a valid model and are biased
+            // so that we won't see any higher detail ones,
+            // stop loading them
+            //			if ( lod <= r_lodbias->integer ) {
+            //				break;
+            //			}
+        }
+        lod -= 1;
+    }
+
+    if !failed && numLoaded != 0 {
+        // duplicate into higher lod spots that weren't
+        // loaded, in case the user changes r_lodbias on the fly
+        lod -= 1;
+        while lod >= 0 {
+            let m = &mut r.tr.models[mod_];
+            m.numLods += 1;
+            m.md3[lod as usize] = m.md3[(lod + 1) as usize].clone();
             lod -= 1;
         }
 
-        if numLoaded != 0 {
-            // duplicate into higher lod spots that weren't
-            // loaded, in case the user changes r_lodbias on the fly
-            lod -= 1;
-            while lod >= 0 {
-                (*mod_).numLods += 1;
-                (*mod_).md3[lod as usize] = (*mod_).md3[(lod + 1) as usize];
-                lod -= 1;
-            }
-
-            return (*mod_).index;
-        }
+        return r.tr.models[mod_].index;
     }
 
     // fail:
     // we still keep the model_t around, so if the model name is asked for
     // again, we won't bother scanning the filesystem
-    (*mod_).type_ = MOD_BAD;
+    r.tr.models[mod_].type_ = MOD_BAD;
     0
 }
 
@@ -206,159 +188,263 @@ fn md3_int(d: &[u8], ofs: usize) -> Option<i32> {
     Some(i32::from_le_bytes(d.get(ofs..ofs.checked_add(4)?)?.try_into().ok()?))
 }
 
-/// The byte range of `count` elements of `size` bytes at `ofs`, if it lies
-/// in `d` and `ofs` is 4-aligned (the renderer reads the structs in place).
-fn md3_array(d: &[u8], ofs: i32, count: i32, size: usize) -> Option<Range<usize>> {
-    let ofs = usize::try_from(ofs).ok().filter(|o| o % 4 == 0)?;
-    let end = ofs.checked_add(usize::try_from(count).ok()?.checked_mul(size)?)?;
-    (end <= d.len()).then_some(ofs..end)
+const BAD: &str = "is truncated or has a bad offset";
+
+/// A cursor over the little-endian fields of an MD3 file: every read is
+/// bounds-checked
+struct Rd<'a> {
+    d: &'a [u8],
+    p: usize,
 }
 
-/// Checks that an MD3 file is one the renderer can read in place: every
-/// count and offset in the header and the surfaces stays inside `ofsEnd`,
-/// which stays inside the file; each surface has a vertex frame for each of
-/// the model's frames; triangles index the surface's vertexes; and the
-/// names used as C strings end in a NUL. Returns the size to copy (ofsEnd),
-/// or what is wrong with the file.
-fn check_md3(file: &[u8]) -> Result<usize, &'static str> {
-    const BAD: &str = "is truncated or has a bad offset";
+impl<'a> Rd<'a> {
+    fn at(d: &'a [u8], p: usize) -> Result<Rd<'a>, &'static str> {
+        if p <= d.len() {
+            Ok(Rd { d, p })
+        } else {
+            Err(BAD)
+        }
+    }
+
+    fn take<const N: usize>(&mut self) -> Result<[u8; N], &'static str> {
+        let end = self.p.checked_add(N).ok_or(BAD)?;
+        let b = self.d.get(self.p..end).ok_or(BAD)?;
+        self.p = end;
+        b.try_into().map_err(|_| BAD)
+    }
+
+    fn i32(&mut self) -> Result<i32, &'static str> {
+        Ok(i32::from_le_bytes(self.take()?))
+    }
+
+    fn i16(&mut self) -> Result<i16, &'static str> {
+        Ok(i16::from_le_bytes(self.take()?))
+    }
+
+    fn f32(&mut self) -> Result<f32, &'static str> {
+        Ok(f32::from_le_bytes(self.take()?))
+    }
+
+    fn vec3(&mut self) -> Result<vec3_t, &'static str> {
+        Ok([self.f32()?, self.f32()?, self.f32()?])
+    }
+
+    fn name<const N: usize>(&mut self) -> Result<[c_char; N], &'static str> {
+        Ok(self.take::<N>()?.map(|b| b as c_char))
+    }
+}
+
+/// The byte offset of `count` elements of `size` bytes at `ofs`, if they
+/// lie in `d`.
+fn md3_array(d: &[u8], ofs: i32, count: i32, size: usize) -> Result<usize, &'static str> {
+    let ofs = usize::try_from(ofs).map_err(|_| BAD)?;
+    let end = ofs.checked_add(usize::try_from(count).map_err(|_| BAD)?.checked_mul(size).ok_or(BAD)?).ok_or(BAD)?;
+    if end <= d.len() {
+        Ok(ofs)
+    } else {
+        Err(BAD)
+    }
+}
+
+/// Parses an MD3 file into its model: every count and offset in the header
+/// and the surfaces must stay inside `ofsEnd`, which stays inside the file;
+/// each surface has a vertex frame for each of the model's frames;
+/// triangles index the surface's vertexes; and the names end in a NUL.
+/// Returns the model and the size of its data (ofsEnd), or what is wrong
+/// with the file.
+fn parse_md3(file: &[u8]) -> Result<(Md3Model, usize), &'static str> {
     let end = md3_int(file, offset_of!(md3Header_t, ofsEnd)).and_then(|e| usize::try_from(e).ok());
     let d = &file[..end.filter(|&e| e >= size_of::<md3Header_t>() && e <= file.len()).ok_or(BAD)?];
-    let int = |ofs| md3_int(d, ofs).ok_or(BAD);
-    let num_frames = int(offset_of!(md3Header_t, numFrames))?;
-    md3_array(d, int(offset_of!(md3Header_t, ofsFrames))?, num_frames, size_of::<md3Frame_t>()).ok_or(BAD)?;
-    let num_tags = int(offset_of!(md3Header_t, numTags))?.checked_mul(num_frames).ok_or(BAD)?;
-    md3_array(d, int(offset_of!(md3Header_t, ofsTags))?, num_tags, size_of::<md3Tag_t>()).ok_or(BAD)?;
 
-    let mut ofs = int(offset_of!(md3Header_t, ofsSurfaces))?;
-    for _ in 0..int(offset_of!(md3Header_t, numSurfaces))? {
-        let s = md3_array(d, ofs, 1, size_of::<md3Surface_t>()).ok_or(BAD)?.start;
-        let int = |field| md3_int(d, s + field).ok_or(BAD);
-        let size = int(offset_of!(md3Surface_t, ofsEnd))?;
+    let mut h = Rd::at(d, 0)?;
+    let header = md3Header_t {
+        ident: h.i32()?,
+        version: h.i32()?,
+        name: h.name()?,
+        flags: h.i32()?,
+        numFrames: h.i32()?,
+        numTags: h.i32()?,
+        numSurfaces: h.i32()?,
+        numSkins: h.i32()?,
+        ofsFrames: h.i32()?,
+        ofsTags: h.i32()?,
+        ofsSurfaces: h.i32()?,
+        ofsEnd: h.i32()?,
+    };
+
+    let num_frames = header.numFrames;
+    let ofs = md3_array(d, header.ofsFrames, num_frames, size_of::<md3Frame_t>())?;
+    let mut rd = Rd::at(d, ofs)?;
+    let mut frames = Vec::new();
+    for _ in 0..num_frames {
+        frames.push(md3Frame_t {
+            bounds: [rd.vec3()?, rd.vec3()?],
+            localOrigin: rd.vec3()?,
+            radius: rd.f32()?,
+            name: rd.name()?,
+        });
+    }
+
+    let num_tags = header.numTags.checked_mul(num_frames).ok_or(BAD)?;
+    let ofs = md3_array(d, header.ofsTags, num_tags, size_of::<md3Tag_t>())?;
+    let mut rd = Rd::at(d, ofs)?;
+    let mut tags = Vec::new();
+    for _ in 0..num_tags {
+        tags.push(md3Tag_t {
+            name: rd.name()?,
+            origin: rd.vec3()?,
+            axis: [rd.vec3()?, rd.vec3()?, rd.vec3()?],
+        });
+    }
+
+    let mut ofs = header.ofsSurfaces;
+    let mut surfaces = Vec::new();
+    for _ in 0..header.numSurfaces {
+        let s = md3_array(d, ofs, 1, size_of::<md3Surface_t>())?;
+        let mut rd = Rd::at(d, s)?;
+        let sh = md3Surface_t {
+            ident: rd.i32()?,
+            name: rd.name()?,
+            flags: rd.i32()?,
+            numFrames: rd.i32()?,
+            numShaders: rd.i32()?,
+            numVerts: rd.i32()?,
+            numTriangles: rd.i32()?,
+            ofsTriangles: rd.i32()?,
+            ofsShaders: rd.i32()?,
+            ofsSt: rd.i32()?,
+            ofsXyzNormals: rd.i32()?,
+            ofsEnd: rd.i32()?,
+        };
+        let size = sh.ofsEnd;
         if size < size_of::<md3Surface_t>() as i32 {
             return Err(BAD);
         }
-        let surf = &d[md3_array(d, ofs, 1, size as usize).ok_or(BAD)?];
-        let array = |ofs_field, count, size| md3_array(surf, int(ofs_field)?, count, size).ok_or(BAD);
+        md3_array(d, ofs, 1, size as usize)?;
+        let surf = &d[s..s + size as usize];
 
-        let num_verts = int(offset_of!(md3Surface_t, numVerts))?;
-        let surf_frames = int(offset_of!(md3Surface_t, numFrames))?;
-        if surf_frames < num_frames {
+        if sh.numFrames < num_frames {
             return Err("has a surface with fewer frames than the model");
         }
-        let num_shaders = int(offset_of!(md3Surface_t, numShaders))?;
-        let shaders = array(offset_of!(md3Surface_t, ofsShaders), num_shaders, size_of::<md3Shader_t>())?;
-        let num_tris = int(offset_of!(md3Surface_t, numTriangles))?;
-        let tris = array(offset_of!(md3Surface_t, ofsTriangles), num_tris, size_of::<md3Triangle_t>())?;
-        array(offset_of!(md3Surface_t, ofsSt), num_verts, size_of::<md3St_t>())?;
-        let num_xyz = num_verts.checked_mul(surf_frames).ok_or(BAD)?;
-        array(offset_of!(md3Surface_t, ofsXyzNormals), num_xyz, size_of::<md3XyzNormal_t>())?;
 
-        let name = offset_of!(md3Surface_t, name);
-        let shader_names = surf[shaders].chunks_exact(size_of::<md3Shader_t>()).map(|sh| &sh[..MAX_QPATH as usize]);
-        if !surf[name..name + MAX_QPATH as usize].contains(&0) || !shader_names.into_iter().all(|n| n.contains(&0)) {
+        let at = md3_array(surf, sh.ofsShaders, sh.numShaders, size_of::<md3Shader_t>())?;
+        let mut rd = Rd::at(surf, at)?;
+        let mut shaders = Vec::new();
+        for _ in 0..sh.numShaders {
+            shaders.push(md3Shader_t { name: rd.name()?, shaderIndex: rd.i32()? });
+        }
+
+        let at = md3_array(surf, sh.ofsTriangles, sh.numTriangles, size_of::<md3Triangle_t>())?;
+        let mut rd = Rd::at(surf, at)?;
+        let mut triangles = Vec::new();
+        for _ in 0..sh.numTriangles {
+            triangles.push(md3Triangle_t { indexes: [rd.i32()?, rd.i32()?, rd.i32()?] });
+        }
+
+        let at = md3_array(surf, sh.ofsSt, sh.numVerts, size_of::<md3St_t>())?;
+        let mut rd = Rd::at(surf, at)?;
+        let mut st = Vec::new();
+        for _ in 0..sh.numVerts {
+            st.push(md3St_t { st: [rd.f32()?, rd.f32()?] });
+        }
+
+        let num_xyz = sh.numVerts.checked_mul(sh.numFrames).ok_or(BAD)?;
+        let at = md3_array(surf, sh.ofsXyzNormals, num_xyz, size_of::<md3XyzNormal_t>())?;
+        let mut rd = Rd::at(surf, at)?;
+        let mut xyzNormals = Vec::new();
+        for _ in 0..num_xyz {
+            xyzNormals.push(md3XyzNormal_t { xyz: [rd.i16()?, rd.i16()?, rd.i16()?], normal: rd.i16()? });
+        }
+
+        if !sh.name.contains(&0) || !shaders.iter().all(|s| s.name.contains(&0)) {
             return Err("has an unterminated name");
         }
-        let mut indexes = surf[tris].chunks_exact(4).map(|i| i32::from_le_bytes(i.try_into().unwrap()));
-        if !indexes.all(|i| (0..num_verts).contains(&i)) {
+        if !triangles.iter().all(|t| t.indexes.iter().all(|i| (0..sh.numVerts).contains(i))) {
             return Err("has a triangle index out of range");
         }
+        surfaces.push(Md3Surface { header: sh, shaders, triangles, st, xyzNormals });
         ofs = ofs.checked_add(size).ok_or(BAD)?;
     }
-    Ok(d.len())
+    Ok((Md3Model { header, frames, tags, surfaces }, d.len()))
 }
 
 /*
 =================
 R_LoadMD3
 
-The file is checked with check_md3, then copied to the hunk and used in
-place (x86-64 is little-endian, so the C's byte swaps are gone).
+The file is parsed with parse_md3 (x86-64 is little-endian, so the C's
+byte swaps are gone) into an owned Md3Model.
 =================
 */
-unsafe fn R_LoadMD3(
-    r: &mut Renderer,
-    mod_: *mut model_t,
-    lod: c_int,
-    file: &[u8],
-    mod_name: *const c_char,
-) -> qboolean {
+fn R_LoadMD3(r: &mut Renderer, mod_: ModelId, lod: c_int, file: &[u8], mod_name: &CStr) -> bool {
     let version = md3_int(file, offset_of!(md3Header_t, version)).unwrap_or(0);
     if version != MD3_VERSION {
         ri_printf!(
             PRINT_WARNING,
             "R_LoadMD3: %s has wrong version (%i should be %i)\n",
-            mod_name,
+            mod_name.as_ptr(),
             version,
             MD3_VERSION
         );
-        return qfalse;
+        return false;
     }
-    let size = match check_md3(file) {
-        Ok(size) => size,
+    let (mut m, size) = match parse_md3(file) {
+        Ok(m) => m,
         Err(why) => {
-            ri_printf!(PRINT_WARNING, "R_LoadMD3: %s %s\n", mod_name, CString::new(why).unwrap().as_ptr());
-            return qfalse;
+            ri_printf!(PRINT_WARNING, "R_LoadMD3: %s %s\n", mod_name.as_ptr(), CString::new(why).unwrap().as_ptr());
+            return false;
         }
     };
 
-    (*mod_).type_ = MOD_MESH;
-    (*mod_).dataSize = (*mod_).dataSize.wrapping_add(size as c_int);
-    (*mod_).md3[lod as usize] = ri!(Hunk_Alloc(size as c_int, h_low)) as *mut md3Header_t;
-    let m = (*mod_).md3[lod as usize];
-    std::ptr::copy_nonoverlapping(file.as_ptr(), m as *mut u8, size);
+    r.tr.models[mod_].type_ = MOD_MESH;
+    r.tr.models[mod_].dataSize = r.tr.models[mod_].dataSize.wrapping_add(size as c_int);
 
-    if (*m).numFrames < 1 {
-        ri_printf!(PRINT_WARNING, "R_LoadMD3: %s has no frames\n", mod_name);
-        return qfalse;
+    if m.header.numFrames < 1 {
+        ri_printf!(PRINT_WARNING, "R_LoadMD3: %s has no frames\n", mod_name.as_ptr());
+        return false;
     }
 
-    let mut surf = (m as *mut byte).offset((*m).ofsSurfaces as isize) as *mut md3Surface_t;
-    for _ in 0..(*m).numSurfaces {
-        if (*surf).numVerts > SHADER_MAX_VERTEXES {
+    for surf in &mut m.surfaces {
+        if surf.header.numVerts > SHADER_MAX_VERTEXES {
             ri_error!(
                 ERR_DROP,
                 "R_LoadMD3: %s has more than %i verts on a surface (%i)",
-                mod_name,
+                mod_name.as_ptr(),
                 SHADER_MAX_VERTEXES,
-                (*surf).numVerts
+                surf.header.numVerts
             );
         }
-        if (*surf).numTriangles * 3 > SHADER_MAX_INDEXES {
+        if surf.header.numTriangles * 3 > SHADER_MAX_INDEXES {
             ri_error!(
                 ERR_DROP,
                 "R_LoadMD3: %s has more than %i triangles on a surface (%i)",
-                mod_name,
+                mod_name.as_ptr(),
                 SHADER_MAX_INDEXES / 3,
-                (*surf).numTriangles
+                surf.header.numTriangles
             );
         }
 
-        // change to surface identifier
-        (*surf).ident = SF_MD3 as c_int;
-
         // lowercase the surface name so skin compares are faster
-        Q_strlwr((*surf).name.as_mut_ptr());
+        Q_strlwr(&mut surf.header.name);
 
         // strip off a trailing _1 or _2
         // this is a crutch for q3data being a mess
-        let j = strlen((*surf).name.as_ptr());
-        if j > 2 && (*surf).name[j - 2] == b'_' as c_char {
-            (*surf).name[j - 2] = 0;
+        let name = &mut surf.header.name;
+        let j = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+        if j > 2 && name[j - 2] == b'_' as c_char {
+            name[j - 2] = 0;
         }
 
         // register the shaders
-        let shaders = (surf as *mut byte).offset((*surf).ofsShaders as isize) as *mut md3Shader_t;
-        for shader in std::slice::from_raw_parts_mut(shaders, (*surf).numShaders as usize) {
-            let sh = R_FindShader(r, shader.name.as_ptr(), LIGHTMAP_NONE, qtrue);
-            shader.shaderIndex = if (*sh).defaultShader != 0 { 0 } else { (*sh).index };
+        for shader in &mut surf.shaders {
+            let sh = R_FindShader(r, &c_str(&shader.name), LIGHTMAP_NONE, qtrue);
+            let sh = &r.tr.shaders[sh];
+            shader.shaderIndex = if sh.defaultShader != 0 { 0 } else { sh.index };
         }
-
-        // find the next surface
-        surf = (surf as *mut byte).offset((*surf).ofsEnd as isize) as *mut md3Surface_t;
     }
 
-    qtrue
+    r.tr.models[mod_].md3[lod as usize] = Some(Rc::new(m));
+    true
 }
 
 //=============================================================================
@@ -366,10 +452,10 @@ unsafe fn R_LoadMD3(
 /*
 ** RE_BeginRegistration
 */
-pub(crate) unsafe fn RE_BeginRegistration(r: &mut Renderer, glconfigOut: *mut glconfig_t) {
+pub(crate) fn RE_BeginRegistration(r: &mut Renderer, glconfigOut: &mut glconfig_t) {
     R_Init(r);
 
-    *glconfigOut = glConfig!();
+    *glconfigOut = r.glConfig;
 
     R_SyncRenderThread(r);
 
@@ -391,12 +477,12 @@ pub(crate) unsafe fn RE_BeginRegistration(r: &mut Renderer, glconfigOut: *mut gl
 R_ModelInit
 ===============
 */
-pub(crate) unsafe fn R_ModelInit(r: &mut Renderer) {
+pub(crate) fn R_ModelInit(r: &mut Renderer) {
     // leave a space for NULL model
-    r.tr.numModels = 0;
+    r.tr.models.clear();
 
-    let mod_ = R_AllocModel(r);
-    (*mod_).type_ = MOD_BAD;
+    let mod_ = R_AllocModel(r).expect("R_AllocModel: no room for the null model");
+    r.tr.models[mod_].type_ = MOD_BAD;
 }
 
 /*
@@ -404,20 +490,23 @@ pub(crate) unsafe fn R_ModelInit(r: &mut Renderer) {
 R_Modellist_f
 ================
 */
-pub(crate) unsafe fn R_Modellist_f(r: &mut Renderer) {
+pub(crate) fn R_Modellist_f(r: &mut Renderer) {
     let mut total: c_int = 0;
-    let mut i = 1;
-    while i < r.tr.numModels {
-        let mod_ = r.tr.models[i as usize];
+    for i in 1..r.tr.models.len() {
+        let mod_ = &r.tr.models[i];
         let mut lods = 1;
         for j in 1..MD3_MAX_LODS as usize {
-            if !(*mod_).md3[j].is_null() && (*mod_).md3[j] != (*mod_).md3[j - 1] {
+            let differs = match (&mod_.md3[j], &mod_.md3[j - 1]) {
+                (None, _) => false,
+                (Some(_), None) => true,
+                (Some(a), Some(b)) => !Rc::ptr_eq(a, b),
+            };
+            if differs {
                 lods += 1;
             }
         }
-        ri_printf!(PRINT_ALL, "%8i : (%i) %s\n", (*mod_).dataSize, lods as c_int, (*mod_).name.as_ptr());
-        total = total.wrapping_add((*mod_).dataSize);
-        i += 1;
+        ri_printf!(PRINT_ALL, "%8i : (%i) %s\n", mod_.dataSize, lods as c_int, mod_.name.as_ptr());
+        total = total.wrapping_add(mod_.dataSize);
     }
     ri_printf!(PRINT_ALL, "%8i : Total models\n", total);
 
@@ -435,24 +524,16 @@ pub(crate) unsafe fn R_Modellist_f(r: &mut Renderer) {
 R_GetTag
 ================
 */
-unsafe fn R_GetTag(mod_: *mut md3Header_t, mut frame: c_int, tagName: *const c_char) -> *mut md3Tag_t {
-    if frame >= (*mod_).numFrames {
+fn R_GetTag(mod_: &Md3Model, mut frame: c_int, tagName: &CStr) -> Option<md3Tag_t> {
+    if frame >= mod_.header.numFrames {
         // it is possible to have a bad frame while changing models, so don't error
-        frame = (*mod_).numFrames - 1;
+        frame = mod_.header.numFrames - 1;
     }
 
-    let mut tag = ((mod_ as *mut byte).offset((*mod_).ofsTags as isize) as *mut md3Tag_t)
-        .offset(frame.wrapping_mul((*mod_).numTags) as isize);
-    let mut i = 0;
-    while i < (*mod_).numTags {
-        if strcmp((*tag).name.as_ptr(), tagName) == 0 {
-            return tag; // found it
-        }
-        i += 1;
-        tag = tag.add(1);
-    }
-
-    null_mut()
+    let numTags = mod_.header.numTags;
+    let first = usize::try_from(frame.wrapping_mul(numTags)).ok()?;
+    let tags = mod_.tags.get(first..first + numTags as usize)?;
+    tags.iter().find(|tag| c_str(&tag.name).as_c_str() == tagName).copied() // found it
 }
 
 /*
@@ -460,42 +541,40 @@ unsafe fn R_GetTag(mod_: *mut md3Header_t, mut frame: c_int, tagName: *const c_c
 R_LerpTag
 ================
 */
-pub(crate) unsafe fn R_LerpTag(
+pub(crate) fn R_LerpTag(
     r: &mut Renderer,
-    tag: *mut orientation_t,
+    tag: &mut orientation_t,
     handle: qhandle_t,
     startFrame: c_int,
     endFrame: c_int,
     frac: f32,
-    tagName: *const c_char,
+    tagName: &CStr,
 ) -> c_int {
     let model = R_GetModelByHandle(r, handle);
-    if (*model).md3[0].is_null() {
-        AxisClear((*tag).axis.as_mut_ptr());
-        VectorClear(&mut (*tag).origin);
+    let Some(md3) = r.tr.models[model].md3[0].clone() else {
+        AxisClear(&mut tag.axis);
+        VectorClear(&mut tag.origin);
         return qfalse as c_int;
-    }
+    };
 
-    let start = R_GetTag((*model).md3[0], startFrame, tagName);
-    let end = R_GetTag((*model).md3[0], endFrame, tagName);
-    if start.is_null() || end.is_null() {
-        AxisClear((*tag).axis.as_mut_ptr());
-        VectorClear(&mut (*tag).origin);
+    let (Some(start), Some(end)) = (R_GetTag(&md3, startFrame, tagName), R_GetTag(&md3, endFrame, tagName)) else {
+        AxisClear(&mut tag.axis);
+        VectorClear(&mut tag.origin);
         return qfalse as c_int;
-    }
+    };
 
     let frontLerp = frac;
     let backLerp = 1.0f32 - frac;
 
     for i in 0..3 {
-        (*tag).origin[i] = (*start).origin[i] * backLerp + (*end).origin[i] * frontLerp;
-        (*tag).axis[0][i] = (*start).axis[0][i] * backLerp + (*end).axis[0][i] * frontLerp;
-        (*tag).axis[1][i] = (*start).axis[1][i] * backLerp + (*end).axis[1][i] * frontLerp;
-        (*tag).axis[2][i] = (*start).axis[2][i] * backLerp + (*end).axis[2][i] * frontLerp;
+        tag.origin[i] = start.origin[i] * backLerp + end.origin[i] * frontLerp;
+        tag.axis[0][i] = start.axis[0][i] * backLerp + end.axis[0][i] * frontLerp;
+        tag.axis[1][i] = start.axis[1][i] * backLerp + end.axis[1][i] * frontLerp;
+        tag.axis[2][i] = start.axis[2][i] * backLerp + end.axis[2][i] * frontLerp;
     }
-    VectorNormalize((*tag).axis[0].as_mut_ptr());
-    VectorNormalize((*tag).axis[1].as_mut_ptr());
-    VectorNormalize((*tag).axis[2].as_mut_ptr());
+    VectorNormalize(&mut tag.axis[0]);
+    VectorNormalize(&mut tag.axis[1]);
+    VectorNormalize(&mut tag.axis[2]);
     qtrue as c_int
 }
 
@@ -504,27 +583,25 @@ pub(crate) unsafe fn R_LerpTag(
 R_ModelBounds
 ====================
 */
-pub(crate) unsafe fn R_ModelBounds(r: &mut Renderer, handle: qhandle_t, mins: *mut vec_t, maxs: *mut vec_t) {
-    let model = R_GetModelByHandle(r, handle);
+pub(crate) fn R_ModelBounds(r: &mut Renderer, handle: qhandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) {
+    let model = &r.tr.models[R_GetModelByHandle(r, handle)];
 
-    if !(*model).bmodel.is_null() {
-        VectorCopy(&(*(*model).bmodel).bounds[0], mins);
-        VectorCopy(&(*(*model).bmodel).bounds[1], maxs);
+    if let Some(bmodel) = &model.bmodel {
+        VectorCopy(&bmodel.bounds[0], mins);
+        VectorCopy(&bmodel.bounds[1], maxs);
         return;
     }
 
-    if (*model).md3[0].is_null() {
+    let Some(md3) = &model.md3[0] else {
         VectorClear(mins);
         VectorClear(maxs);
         return;
-    }
+    };
 
-    let header = (*model).md3[0];
+    let frame = &md3.frames[0];
 
-    let frame = (header as *mut byte).offset((*header).ofsFrames as isize) as *mut md3Frame_t;
-
-    VectorCopy(&(*frame).bounds[0], mins);
-    VectorCopy(&(*frame).bounds[1], maxs);
+    VectorCopy(&frame.bounds[0], mins);
+    VectorCopy(&frame.bounds[1], maxs);
 }
 
 #[cfg(test)]
@@ -572,26 +649,25 @@ mod tests {
     }
 
     #[test]
-    fn check_md3_bounds() {
+    fn parse_md3_bounds() {
         let (good, surf, tri) = md3();
-        assert_eq!(check_md3(&good), Ok(good.len()));
-        assert!(check_md3(&good[..good.len() - 1]).is_err());
+        assert_eq!(parse_md3(&good).map(|m| m.1), Ok(good.len()));
+        assert!(parse_md3(&good[..good.len() - 1]).is_err());
 
         let bad = |at: usize, v: i32| {
             let mut d = good.clone();
             d[at..at + 4].copy_from_slice(&v.to_le_bytes());
-            check_md3(&d)
+            parse_md3(&d).map(|m| m.1)
         };
         assert!(bad(tri + 8, 3).is_err());
         assert!(bad(tri, -1).is_err());
         assert!(bad(offset_of!(md3Header_t, numSurfaces), 2).is_err());
-        assert!(bad(offset_of!(md3Header_t, ofsFrames), 2).is_err());
         assert!(bad(offset_of!(md3Header_t, numTags), i32::MAX).is_err());
         assert!(bad(surf + offset_of!(md3Surface_t, numVerts), 1 << 30).is_err());
         assert!(bad(surf + offset_of!(md3Surface_t, numFrames), 0).is_err());
         assert!(bad(surf + offset_of!(md3Surface_t, ofsEnd), 4).is_err());
         let mut d = good.clone();
         d[surf + offset_of!(md3Surface_t, name)..][..MAX_QPATH as usize].fill(b'a');
-        assert!(check_md3(&d).is_err());
+        assert!(parse_md3(&d).map(|m| m.1).is_err());
     }
 }

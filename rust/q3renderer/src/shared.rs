@@ -13,33 +13,25 @@
 //! - int arithmetic wraps (`wrapping_*`) where it can overflow.
 //! - `ri.Error` does not return (it raises, q3shared::error): `ri_error!`
 //!   has type `!`.
+//! - No raw pointers or pointer tricks anywhere in the crate (the crate forbids them): vectors are slices, strings
+//!   `&CStr`/`CString`, what the C pointed at an index (see types.rs).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-pub use std::ffi::{c_char, c_int, c_long, c_short, c_uchar, c_uint, c_ulong, c_void};
-pub use std::mem::{size_of, zeroed};
-pub use std::ptr::{addr_of, addr_of_mut, null_mut};
+pub use std::ffi::{c_char, c_int, c_long, c_short, c_uchar, c_uint, c_ulong, c_void, CStr, CString};
+pub use std::mem::size_of;
 
 pub use crate::platform::*;
+pub use crate::state::{ri, Renderer};
 pub use crate::types::*;
 use q3shared::q_math::Q_rsqrt;
 pub use q3shared::{c_dtoi, c_ftoi};
 
-/// linux_common.c's Com_Memcpy, as the x64 build compiles it: memcpy,
-/// skipping a count of 0 (callers pass NULL for an empty array)
-#[inline]
-pub unsafe fn Com_Memcpy(dest: *mut c_void, src: *const c_void, count: usize) {
-    if count != 0 {
-        memcpy(dest, src, count);
-    }
-}
-
-/// linux_common.c's Com_Memset: memset, skipping a count of 0
-#[inline]
-pub unsafe fn Com_Memset(dest: *mut c_void, val: c_int, count: usize) {
-    if count != 0 {
-        memset(dest, val, count);
-    }
+/// The text of a C string in `buf` (up to its first 0, or all of it), as a
+/// CString: a formatted buffer given to a function that takes `&CStr`
+pub fn c_str(buf: &[c_char]) -> CString {
+    let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    CString::new(buf[..n].iter().map(|&c| c as u8).collect::<Vec<u8>>()).unwrap_or_default()
 }
 
 // the C's enums, as the ints ri.Printf/ri.Error take
@@ -51,9 +43,6 @@ pub const ERR_DROP: c_int = 1;
 
 pub const RAND_MAX: c_int = 0x7fffffff;
 pub const M_PI: f64 = std::f64::consts::PI;
-
-// libc and libm calls the renderer makes
-pub use q3shared::libc::*;
 
 /// tr_local.h's myftol: `(int)(x)`, as x86-64 converts a float
 #[inline]
@@ -89,18 +78,18 @@ macro_rules! ri_error {
 
 /// ri_printf!'s formatting: into a MAXPRINTMSG (4096) buffer, as the
 /// engine's CL_RefPrintf formats
-pub unsafe fn ri_printf_fmt(level: c_int, f: q3shared::Fmt) {
+pub fn ri_printf_fmt(level: c_int, f: q3shared::Fmt) {
     let mut msg = [0 as c_char; 4096];
     f(msg.as_mut_ptr(), msg.len());
-    crate::tr_main::rim().Printf(level, std::ffi::CStr::from_ptr(msg.as_ptr()));
+    ri().Printf(level, &c_str(&msg));
 }
 
 /// ri_error!'s formatting: into a MAXPRINTMSG (4096) buffer, as the
 /// engine's Com_Error formats
-pub unsafe fn ri_error_fmt(level: c_int, f: q3shared::Fmt) -> ! {
+pub fn ri_error_fmt(level: c_int, f: q3shared::Fmt) -> ! {
     let mut msg = [0 as c_char; 4096];
     f(msg.as_mut_ptr(), msg.len());
-    crate::tr_main::rim().Error(level, std::ffi::CStr::from_ptr(msg.as_ptr()));
+    ri().Error(level, &c_str(&msg));
     std::process::abort()
 }
 
@@ -108,7 +97,7 @@ pub unsafe fn ri_error_fmt(level: c_int, f: q3shared::Fmt) -> ! {
 #[macro_export]
 macro_rules! ri {
     ($f:ident ( $($a:expr),* $(,)? )) => {
-        $crate::tr_main::rim().$f($($a),*)
+        $crate::state::ri().$f($($a),*)
     };
 }
 
@@ -125,153 +114,87 @@ macro_rules! RB_CHECKOVERFLOW {
 }
 
 // ---------------------------------------------------------------------------
-// q_shared.h's vector macros and inline functions. They take anything that
-// gives a `float *` (`Fp`): `&v`, `&mut v`, raw pointers, `addr_of_mut!(v)`
-// (use the raw forms when an argument aliases another, as in
-// `VectorAdd(a, b, a)`). The C's arithmetic types matter: a macro given a
-// `double` scale computes in double (VectorMA_d).
-
-/// Anything the C would pass as a `float *` (a vec3_t, vec4_t, ...)
-pub trait Fp {
-    fn fp(self) -> *mut f32;
-}
-impl Fp for *mut f32 {
-    #[inline]
-    fn fp(self) -> *mut f32 {
-        self
-    }
-}
-impl Fp for *const f32 {
-    #[inline]
-    fn fp(self) -> *mut f32 {
-        self as *mut f32
-    }
-}
-impl<const N: usize> Fp for &[f32; N] {
-    #[inline]
-    fn fp(self) -> *mut f32 {
-        self.as_ptr() as *mut f32
-    }
-}
-impl<const N: usize> Fp for &mut [f32; N] {
-    #[inline]
-    fn fp(self) -> *mut f32 {
-        self.as_mut_ptr()
-    }
-}
-impl<const N: usize> Fp for *mut [f32; N] {
-    #[inline]
-    fn fp(self) -> *mut f32 {
-        self as *mut f32
-    }
-}
-impl<const N: usize> Fp for *const [f32; N] {
-    #[inline]
-    fn fp(self) -> *mut f32 {
-        self as *mut f32
-    }
-}
-impl Fp for &[f32] {
-    #[inline]
-    fn fp(self) -> *mut f32 {
-        self.as_ptr() as *mut f32
-    }
-}
-impl Fp for &mut [f32] {
-    #[inline]
-    fn fp(self) -> *mut f32 {
-        self.as_mut_ptr()
-    }
-}
+// q_shared.h's vector macros and inline functions, on slices (a vec3_t, a
+// vec4_t whose first three are the vector, ...: `&v` coerces). They read
+// and write elements 0..3 only. An output that is also an input (`VectorAdd(a, b, a)`
+// in the C) is not expressible: copy the input first (vectors are Copy). The C's arithmetic types
+// matter: a macro given a `double` scale computes in double (VectorMA_d).
 
 #[inline]
-pub unsafe fn DotProduct(x: impl Fp, y: impl Fp) -> f32 {
-    let (x, y) = (x.fp(), y.fp());
-    *x * *y + *x.add(1) * *y.add(1) + *x.add(2) * *y.add(2)
+pub fn DotProduct(x: &[f32], y: &[f32]) -> f32 {
+    x[0] * y[0] + x[1] * y[1] + x[2] * y[2]
 }
 #[inline]
-pub unsafe fn VectorSubtract(a: impl Fp, b: impl Fp, c: impl Fp) {
-    let (a, b, c) = (a.fp(), b.fp(), c.fp());
-    *c = *a - *b;
-    *c.add(1) = *a.add(1) - *b.add(1);
-    *c.add(2) = *a.add(2) - *b.add(2);
+pub fn VectorSubtract(a: &[f32], b: &[f32], c: &mut [f32]) {
+    c[0] = a[0] - b[0];
+    c[1] = a[1] - b[1];
+    c[2] = a[2] - b[2];
 }
 #[inline]
-pub unsafe fn VectorAdd(a: impl Fp, b: impl Fp, c: impl Fp) {
-    let (a, b, c) = (a.fp(), b.fp(), c.fp());
-    *c = *a + *b;
-    *c.add(1) = *a.add(1) + *b.add(1);
-    *c.add(2) = *a.add(2) + *b.add(2);
+pub fn VectorAdd(a: &[f32], b: &[f32], c: &mut [f32]) {
+    c[0] = a[0] + b[0];
+    c[1] = a[1] + b[1];
+    c[2] = a[2] + b[2];
 }
 #[inline]
-pub unsafe fn VectorCopy(a: impl Fp, b: impl Fp) {
-    let (a, b) = (a.fp(), b.fp());
-    *b = *a;
-    *b.add(1) = *a.add(1);
-    *b.add(2) = *a.add(2);
+pub fn VectorCopy(a: &[f32], b: &mut [f32]) {
+    b[0] = a[0];
+    b[1] = a[1];
+    b[2] = a[2];
 }
 #[inline]
-pub unsafe fn VectorScale(v: impl Fp, s: f32, o: impl Fp) {
-    let (v, o) = (v.fp(), o.fp());
-    *o = *v * s;
-    *o.add(1) = *v.add(1) * s;
-    *o.add(2) = *v.add(2) * s;
+pub fn VectorScale(v: &[f32], s: f32, o: &mut [f32]) {
+    o[0] = v[0] * s;
+    o[1] = v[1] * s;
+    o[2] = v[2] * s;
 }
 #[inline]
-pub unsafe fn VectorMA(v: impl Fp, s: f32, b: impl Fp, o: impl Fp) {
-    let (v, b, o) = (v.fp(), b.fp(), o.fp());
-    *o = *v + *b * s;
-    *o.add(1) = *v.add(1) + *b.add(1) * s;
-    *o.add(2) = *v.add(2) + *b.add(2) * s;
+pub fn VectorMA(v: &[f32], s: f32, b: &[f32], o: &mut [f32]) {
+    o[0] = v[0] + b[0] * s;
+    o[1] = v[1] + b[1] * s;
+    o[2] = v[2] + b[2] * s;
 }
 /// VectorMA with a double scale
 #[inline]
-pub unsafe fn VectorMA_d(v: impl Fp, s: f64, b: impl Fp, o: impl Fp) {
-    let (v, b, o) = (v.fp(), b.fp(), o.fp());
-    *o = (*v as f64 + *b as f64 * s) as f32;
-    *o.add(1) = (*v.add(1) as f64 + *b.add(1) as f64 * s) as f32;
-    *o.add(2) = (*v.add(2) as f64 + *b.add(2) as f64 * s) as f32;
+pub fn VectorMA_d(v: &[f32], s: f64, b: &[f32], o: &mut [f32]) {
+    o[0] = (v[0] as f64 + b[0] as f64 * s) as f32;
+    o[1] = (v[1] as f64 + b[1] as f64 * s) as f32;
+    o[2] = (v[2] as f64 + b[2] as f64 * s) as f32;
 }
 #[inline]
-pub unsafe fn VectorClear(a: impl Fp) {
-    let a = a.fp();
-    *a = 0.0;
-    *a.add(1) = 0.0;
-    *a.add(2) = 0.0;
+pub fn VectorClear(a: &mut [f32]) {
+    a[0] = 0.0;
+    a[1] = 0.0;
+    a[2] = 0.0;
 }
 /// `(vec_t)sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2])`: the sum in float,
 /// the root in double
 #[inline]
-pub unsafe fn VectorLength(v: impl Fp) -> f32 {
-    let v = v.fp();
-    ((*v * *v + *v.add(1) * *v.add(1) + *v.add(2) * *v.add(2)) as f64).sqrt() as f32
+pub fn VectorLength(v: &[f32]) -> f32 {
+    ((v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) as f64).sqrt() as f32
 }
 #[inline]
-pub unsafe fn VectorLengthSquared(v: impl Fp) -> f32 {
-    let v = v.fp();
-    *v * *v + *v.add(1) * *v.add(1) + *v.add(2) * *v.add(2)
+pub fn VectorLengthSquared(v: &[f32]) -> f32 {
+    v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
 }
 #[inline]
-pub unsafe fn VectorNormalizeFast(v: impl Fp) {
-    let v = v.fp();
+pub fn VectorNormalizeFast(v: &mut [f32]) {
     let ilength = Q_rsqrt(DotProduct(v, v));
-    *v *= ilength;
-    *v.add(1) *= ilength;
-    *v.add(2) *= ilength;
+    v[0] *= ilength;
+    v[1] *= ilength;
+    v[2] *= ilength;
 }
 #[inline]
-pub unsafe fn VectorInverse(v: impl Fp) {
-    let v = v.fp();
-    *v = -*v;
-    *v.add(1) = -*v.add(1);
-    *v.add(2) = -*v.add(2);
+pub fn VectorInverse(v: &mut [f32]) {
+    v[0] = -v[0];
+    v[1] = -v[1];
+    v[2] = -v[2];
 }
 #[inline]
-pub unsafe fn CrossProduct(v1: impl Fp, v2: impl Fp, cross: impl Fp) {
-    let (v1, v2, cross) = (v1.fp(), v2.fp(), cross.fp());
-    *cross = *v1.add(1) * *v2.add(2) - *v1.add(2) * *v2.add(1);
-    *cross.add(1) = *v1.add(2) * *v2 - *v1 * *v2.add(2);
-    *cross.add(2) = *v1 * *v2.add(1) - *v1.add(1) * *v2;
+pub fn CrossProduct(v1: &[f32], v2: &[f32], cross: &mut [f32]) {
+    cross[0] = v1[1] * v2[2] - v1[2] * v2[1];
+    cross[1] = v1[2] * v2[0] - v1[0] * v2[2];
+    cross[2] = v1[0] * v2[1] - v1[1] * v2[0];
 }
 
 // q_shared.h's byte order (x86-64 is little-endian: the C's macros are
@@ -291,14 +214,12 @@ pub fn PAD(base: usize, alignment: usize) -> usize {
     (base + alignment - 1) & !(alignment - 1)
 }
 
-/// `Com_Memset(p, 0, sizeof(*p))`
+/// tolower as the C calls it on a (signed) char, in the C locale
 #[inline]
-pub unsafe fn memzero<T>(p: *mut T) {
-    std::ptr::write_bytes(p as *mut u8, 0, size_of::<T>());
-}
-
-/// tolower as the C calls it on a (signed) char
-#[inline]
-pub unsafe fn c_tolower(c: c_char) -> c_char {
-    tolower(c as c_int) as c_char
+pub fn c_tolower(c: c_char) -> c_char {
+    if (b'A' as c_char..=b'Z' as c_char).contains(&c) {
+        c + 32
+    } else {
+        c
+    }
 }

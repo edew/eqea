@@ -10,12 +10,13 @@
 #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code)]
 #![allow(clippy::all)]
 
+pub use q3shared::modules::RefImport;
 pub use q3types::{
     byte, cplane_t, cvar_t, dbrush_t, dbrushside_t, dfog_t, dheader_t, dleaf_t, dmodel_t, dnode_t, dplane_t,
     drawVert_t, dshader_t, dsurface_t, fontInfo_t, glconfig_t, h_low, lump_t, mapSurfaceType_t, markFragment_t,
     md3Frame_t, md3Header_t, md3Shader_t, md3St_t, md3Surface_t, md3Tag_t, md3Triangle_t, md3XyzNormal_t,
     orientation_t, polyVert_t, qboolean, qfalse, qhandle_t, qtrue, refEntity_t, refdef_t, stereoFrame_t, vec2_t,
-    vec3_t, vec4_t, vec_t, CIN_loop, CIN_shader, CIN_silent, RefExport, RefImport, BSP_VERSION, CONTENTS_AREAPORTAL,
+    vec3_t, vec4_t, vec_t, CIN_loop, CIN_shader, CIN_silent, RefExport, BSP_VERSION, CONTENTS_AREAPORTAL,
     CONTENTS_CLUSTERPORTAL, CONTENTS_DETAIL, CONTENTS_DONOTENTER, CONTENTS_FOG, CONTENTS_LAVA, CONTENTS_MONSTERCLIP,
     CONTENTS_NODROP, CONTENTS_ORIGIN, CONTENTS_PLAYERCLIP, CONTENTS_SLIME, CONTENTS_SOLID, CONTENTS_STRUCTURAL,
     CONTENTS_TRANSLUCENT, CONTENTS_WATER, CVAR_ARCHIVE, CVAR_CHEAT, CVAR_LATCH, CVAR_TEMP, ENTITYNUM_WORLD, GLYPH_END,
@@ -147,108 +148,11 @@ pub const GLS_DEFAULT: u32 = 256;
 pub const MAX_RENDER_COMMANDS: i32 = 262144;
 pub const MAX_POLYS: i32 = 600;
 pub const MAX_POLYVERTS: i32 = 3000;
-/// tr_local.h's glstate_t: what the back end last set, so it sets only
-/// what changes; and `gl`, the state the C kept in GL, which the draws
-/// see. GL_Bind binds only when `currenttextures` says the image is not
-/// bound, and R_CreateImage and R_DeleteTextures bind texture 0 behind its
-/// back, as in the C.
-#[derive(Clone, Copy)]
-pub struct glstate_t {
-    pub currenttextures: [::std::ffi::c_int; 2],
-    pub currenttmu: ::std::ffi::c_int,
-    pub finishCalled: qboolean,
-    pub texEnv: [::std::ffi::c_int; 2],
-    pub faceCulling: ::std::ffi::c_int,
-    pub glStateBits: ::std::ffi::c_ulong,
-    pub(crate) gl: crate::draw::Gl,
-}
-
-impl glstate_t {
-    /// GL's state when the window is made
-    pub const fn new() -> Self {
-        glstate_t {
-            currenttextures: [0; 2],
-            currenttmu: 0,
-            finishCalled: 0,
-            texEnv: [0; 2],
-            faceCulling: 0,
-            glStateBits: 0,
-            gl: crate::draw::Gl::new(),
-        }
-    }
-}
-
 pub type GLenum = ::std::ffi::c_uint;
 pub type GLbitfield = ::std::ffi::c_uint;
 pub type GLint = ::std::ffi::c_int;
 pub type GLuint = ::std::ffi::c_uint;
 pub type glIndex_t = ::std::ffi::c_uint;
-#[repr(C)]
-#[derive(Default, Copy, Clone)]
-pub struct dlight_s {
-    pub origin: vec3_t,
-    pub color: vec3_t,
-    pub radius: f32,
-    pub transformed: vec3_t,
-    pub additive: ::std::ffi::c_int,
-}
-pub type dlight_t = dlight_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct trRefEntity_t {
-    pub e: refEntity_t,
-    pub axisLength: f32,
-    pub needDlights: qboolean,
-    pub lightingCalculated: qboolean,
-    pub lightDir: vec3_t,
-    pub ambientLight: vec3_t,
-    pub ambientLightInt: ::std::ffi::c_int,
-    pub directedLight: vec3_t,
-}
-impl Default for trRefEntity_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Default, Copy, Clone)]
-pub struct orientationr_t {
-    pub origin: vec3_t,
-    pub axis: [vec3_t; 3usize],
-    pub viewOrigin: vec3_t,
-    pub modelMatrix: [f32; 16usize],
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct image_s {
-    pub imgName: [::std::ffi::c_char; 64usize],
-    pub width: ::std::ffi::c_int,
-    pub height: ::std::ffi::c_int,
-    pub uploadWidth: ::std::ffi::c_int,
-    pub uploadHeight: ::std::ffi::c_int,
-    pub texnum: GLuint,
-    pub frameUsed: ::std::ffi::c_int,
-    pub internalFormat: ::std::ffi::c_int,
-    pub TMU: ::std::ffi::c_int,
-    pub mipmap: qboolean,
-    pub allowPicmip: qboolean,
-    pub wrapClampMode: ::std::ffi::c_int,
-    pub next: *mut image_s,
-}
-impl Default for image_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type image_t = image_s;
 pub const SS_BAD: shaderSort_t = 0;
 pub const SS_PORTAL: shaderSort_t = 1;
 pub const SS_ENVIRONMENT: shaderSort_t = 2;
@@ -324,24 +228,6 @@ pub const ACFF_MODULATE_RGB: acff_t = 1;
 pub const ACFF_MODULATE_RGBA: acff_t = 2;
 pub const ACFF_MODULATE_ALPHA: acff_t = 3;
 pub type acff_t = ::std::ffi::c_uint;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct waveForm_t {
-    pub func: genFunc_t,
-    pub base: f32,
-    pub amplitude: f32,
-    pub phase: f32,
-    pub frequency: f32,
-}
-impl Default for waveForm_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
 pub const TMOD_NONE: texMod_t = 0;
 pub const TMOD_TRANSFORM: texMod_t = 1;
 pub const TMOD_TURBULENT: texMod_t = 2;
@@ -351,7 +237,160 @@ pub const TMOD_STRETCH: texMod_t = 5;
 pub const TMOD_ROTATE: texMod_t = 6;
 pub const TMOD_ENTITY_TRANSLATE: texMod_t = 7;
 pub type texMod_t = ::std::ffi::c_uint;
-#[repr(C)]
+pub const CT_FRONT_SIDED: cullType_t = 0;
+pub const CT_BACK_SIDED: cullType_t = 1;
+pub const CT_TWO_SIDED: cullType_t = 2;
+pub type cullType_t = ::std::ffi::c_uint;
+pub const FP_EQUAL: fogPass_t = 1;
+pub const FP_LE: fogPass_t = 2;
+pub type fogPass_t = ::std::ffi::c_uint;
+pub const MOD_BAD: modtype_t = 0;
+pub const MOD_BRUSH: modtype_t = 1;
+pub const MOD_MESH: modtype_t = 2;
+pub type modtype_t = ::std::ffi::c_uint;
+
+// ---------------------------------------------------------------------------
+// Handles. What the C pointed at is named by an index into its owner's Vec.
+
+/// an index into `tr.images`
+pub type ImageId = usize;
+/// an index into `tr.shaders`: `shader_t.index`, the qhandle_t RegisterShader gives
+pub type ShaderId = usize;
+/// an index into `tr.models`: `model_t.index`, the qhandle_t RegisterModel gives
+pub type ModelId = usize;
+/// an index into `tr.skins`
+pub type SkinId = usize;
+/// an index into `world_t.surfaces`
+pub type SurfId = usize;
+/// an index into `world_t.nodes`
+pub type NodeId = usize;
+/// an index into `backEndData.entities`: what `tr.currentEntity` and
+/// `backEnd.currentEntity` pointed at. 0..MAX_ENTITIES-1 are the frame's
+/// entities, [`ENT_WORLD`] is the C's `tr.worldEntity`, [`ENT_2D`] its
+/// `backEnd.entity2D`.
+pub type EntIdx = usize;
+/// `tr.worldEntity`'s slot in `backEndData.entities` (= ENTITYNUM_WORLD)
+pub const ENT_WORLD: EntIdx = ENTITYNUM_WORLD as usize;
+/// `backEnd.entity2D`'s slot in `backEndData.entities`
+pub const ENT_2D: EntIdx = ENT_WORLD + 1;
+/// the C's MAX_ENTITIES (1 << ENTITYNUM_BITS - 1 = 1023)
+pub const MAX_ENTITIES: usize = ENT_WORLD;
+
+/// tr_local.h's glstate_t: what the back end last set, so it sets only
+/// what changes; and `gl`, the state the C kept in GL, which the draws
+/// see. GL_Bind binds only when `currenttextures` says the image is not
+/// bound, and R_CreateImage and R_DeleteTextures bind texture 0 behind its
+/// back, as in the C.
+#[derive(Clone, Copy)]
+pub struct glstate_t {
+    pub currenttextures: [::std::ffi::c_int; 2],
+    pub currenttmu: ::std::ffi::c_int,
+    pub finishCalled: qboolean,
+    pub texEnv: [::std::ffi::c_int; 2],
+    pub faceCulling: ::std::ffi::c_int,
+    pub glStateBits: ::std::ffi::c_ulong,
+    pub gl: crate::draw::Gl,
+}
+
+impl glstate_t {
+    /// GL's state when the window is made
+    pub const fn new() -> Self {
+        glstate_t {
+            currenttextures: [0; 2],
+            currenttmu: 0,
+            finishCalled: 0,
+            texEnv: [0; 2],
+            faceCulling: 0,
+            glStateBits: 0,
+            gl: crate::draw::Gl::new(),
+        }
+    }
+}
+
+use std::ffi::{c_char, c_int, c_uint};
+use std::rc::Rc;
+use q3zero::{zeroable, zeroed_default};
+
+#[derive(Default, Copy, Clone)]
+pub struct dlight_s {
+    pub origin: vec3_t,
+    pub color: vec3_t,
+    pub radius: f32,
+    pub transformed: vec3_t,
+    pub additive: c_int,
+}
+pub type dlight_t = dlight_s;
+
+#[derive(Copy, Clone)]
+pub struct trRefEntity_t {
+    pub e: refEntity_t,
+    pub axisLength: f32,
+    pub needDlights: qboolean,
+    pub lightingCalculated: qboolean,
+    pub lightDir: vec3_t,
+    pub ambientLight: vec3_t,
+    pub ambientLightInt: c_int,
+    pub directedLight: vec3_t,
+}
+zeroed_default!(trRefEntity_t);
+
+#[derive(Default, Copy, Clone)]
+pub struct orientationr_t {
+    pub origin: vec3_t,
+    pub axis: [vec3_t; 3usize],
+    pub viewOrigin: vec3_t,
+    pub modelMatrix: [f32; 16usize],
+}
+zeroable!(orientationr_t);
+
+#[derive(Clone)]
+pub struct image_s {
+    pub imgName: [c_char; 64usize],
+    pub width: c_int,
+    pub height: c_int,
+    pub uploadWidth: c_int,
+    pub uploadHeight: c_int,
+    pub texnum: GLuint,
+    pub frameUsed: c_int,
+    pub internalFormat: c_int,
+    pub TMU: c_int,
+    pub mipmap: qboolean,
+    pub allowPicmip: qboolean,
+    pub wrapClampMode: c_int,
+    /// the next image in tr_image.c's hash bucket
+    pub next: Option<ImageId>,
+}
+impl Default for image_s {
+    fn default() -> Self {
+        image_s {
+            imgName: [0; 64],
+            width: 0,
+            height: 0,
+            uploadWidth: 0,
+            uploadHeight: 0,
+            texnum: 0,
+            frameUsed: 0,
+            internalFormat: 0,
+            TMU: 0,
+            mipmap: 0,
+            allowPicmip: 0,
+            wrapClampMode: 0,
+            next: None,
+        }
+    }
+}
+pub type image_t = image_s;
+
+#[derive(Copy, Clone)]
+pub struct waveForm_t {
+    pub func: genFunc_t,
+    pub base: f32,
+    pub amplitude: f32,
+    pub phase: f32,
+    pub frequency: f32,
+}
+zeroed_default!(waveForm_t);
+
 #[derive(Copy, Clone)]
 pub struct deformStage_t {
     pub deformation: deform_t,
@@ -362,16 +401,8 @@ pub struct deformStage_t {
     pub bulgeHeight: f32,
     pub bulgeSpeed: f32,
 }
-impl Default for deformStage_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
+zeroed_default!(deformStage_t);
+
 #[derive(Copy, Clone)]
 pub struct texModInfo_t {
     pub type_: texMod_t,
@@ -382,41 +413,25 @@ pub struct texModInfo_t {
     pub scroll: [f32; 2usize],
     pub rotateSpeed: f32,
 }
-impl Default for texModInfo_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
+zeroed_default!(texModInfo_t);
+
+#[derive(Clone, Default)]
 pub struct textureBundle_t {
-    pub image: [*mut image_t; 8usize],
-    pub numImageAnimations: ::std::ffi::c_int,
+    /// `image[0]` is None for a bundle with no image
+    pub image: [Option<ImageId>; 8usize],
+    pub numImageAnimations: c_int,
     pub imageAnimationSpeed: f32,
     pub tcGen: texCoordGen_t,
     pub tcGenVectors: [vec3_t; 2usize],
-    pub numTexMods: ::std::ffi::c_int,
-    pub texMods: *mut texModInfo_t,
-    pub videoMapHandle: ::std::ffi::c_int,
+    pub numTexMods: c_int,
+    pub texMods: Vec<texModInfo_t>,
+    pub videoMapHandle: c_int,
     pub isLightmap: qboolean,
     pub vertexLightmap: qboolean,
     pub isVideoMap: qboolean,
 }
-impl Default for textureBundle_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
+
+#[derive(Clone, Default)]
 pub struct shaderStage_t {
     pub active: qboolean,
     pub bundle: [textureBundle_t; 2usize],
@@ -425,180 +440,195 @@ pub struct shaderStage_t {
     pub alphaWave: waveForm_t,
     pub alphaGen: alphaGen_t,
     pub constantColor: [byte; 4usize],
-    pub stateBits: ::std::ffi::c_uint,
+    pub stateBits: c_uint,
     pub adjustColorsForFog: acff_t,
     pub isDetail: qboolean,
 }
-impl Default for shaderStage_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub const CT_FRONT_SIDED: cullType_t = 0;
-pub const CT_BACK_SIDED: cullType_t = 1;
-pub const CT_TWO_SIDED: cullType_t = 2;
-pub type cullType_t = ::std::ffi::c_uint;
-pub const FP_EQUAL: fogPass_t = 1;
-pub const FP_LE: fogPass_t = 2;
-pub type fogPass_t = ::std::ffi::c_uint;
-#[repr(C)]
-#[derive(Copy, Clone)]
+
+#[derive(Copy, Clone, Default)]
 pub struct skyParms_t {
     pub cloudHeight: f32,
-    pub outerbox: [*mut image_t; 6usize],
-    pub innerbox: [*mut image_t; 6usize],
+    pub outerbox: [Option<ImageId>; 6usize],
+    pub innerbox: [Option<ImageId>; 6usize],
 }
-impl Default for skyParms_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
+
 #[derive(Default, Copy, Clone)]
 pub struct fogParms_t {
     pub color: vec3_t,
     pub depthForOpaque: f32,
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
+zeroable!(fogParms_t);
+
+/// What a finished shader draws with. `stages` is shared (an `Rc`) so the
+/// back end can hold a shader's stages while it changes the renderer;
+/// stages are never changed after FinishShader.
+#[derive(Clone)]
 pub struct shader_s {
-    pub name: [::std::ffi::c_char; 64usize],
-    pub lightmapIndex: ::std::ffi::c_int,
-    pub index: ::std::ffi::c_int,
-    pub sortedIndex: ::std::ffi::c_int,
+    pub name: [c_char; 64usize],
+    pub lightmapIndex: c_int,
+    pub index: c_int,
+    pub sortedIndex: c_int,
     pub sort: f32,
     pub defaultShader: qboolean,
     pub explicitlyDefined: qboolean,
-    pub surfaceFlags: ::std::ffi::c_int,
-    pub contentFlags: ::std::ffi::c_int,
+    pub surfaceFlags: c_int,
+    pub contentFlags: c_int,
     pub entityMergable: qboolean,
     pub isSky: qboolean,
     pub sky: skyParms_t,
     pub fogParms: fogParms_t,
     pub portalRange: f32,
-    pub multitextureEnv: ::std::ffi::c_int,
+    pub multitextureEnv: c_int,
     pub cullType: cullType_t,
     pub polygonOffset: qboolean,
     pub noMipMaps: qboolean,
     pub noPicMip: qboolean,
     pub fogPass: fogPass_t,
     pub needsNormal: qboolean,
-    pub numDeforms: ::std::ffi::c_int,
+    pub numDeforms: c_int,
     pub deforms: [deformStage_t; 3usize],
-    pub numUnfoggedPasses: ::std::ffi::c_int,
-    pub stages: [*mut shaderStage_t; 8usize],
-    pub optimalStageIteratorFunc: ::std::option::Option<unsafe fn(&mut crate::tr_main::Renderer)>,
+    pub numUnfoggedPasses: c_int,
+    /// the active stages, in order (the C's `stages[]` up to the first NULL)
+    pub stages: Rc<[shaderStage_t]>,
+    pub optimalStageIteratorFunc: Option<fn(&mut crate::state::Renderer)>,
     pub clampTime: f32,
     pub timeOffset: f32,
-    pub remappedShader: *mut shader_s,
-    pub next: *mut shader_s,
+    /// R_RemapShader's target
+    pub remappedShader: Option<ShaderId>,
+    /// the next shader in tr_shader.c's hash bucket
+    pub next: Option<ShaderId>,
 }
 impl Default for shader_s {
     fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
+        shader_s {
+            name: [0; 64],
+            lightmapIndex: 0,
+            index: 0,
+            sortedIndex: 0,
+            sort: 0.0,
+            defaultShader: 0,
+            explicitlyDefined: 0,
+            surfaceFlags: 0,
+            contentFlags: 0,
+            entityMergable: 0,
+            isSky: 0,
+            sky: skyParms_t::default(),
+            fogParms: fogParms_t::default(),
+            portalRange: 0.0,
+            multitextureEnv: 0,
+            cullType: 0,
+            polygonOffset: 0,
+            noMipMaps: 0,
+            noPicMip: 0,
+            fogPass: 0,
+            needsNormal: 0,
+            numDeforms: 0,
+            deforms: [deformStage_t::default(); 3],
+            numUnfoggedPasses: 0,
+            stages: Rc::from(Vec::new()),
+            optimalStageIteratorFunc: None,
+            clampTime: 0.0,
+            timeOffset: 0.0,
+            remappedShader: None,
+            next: None,
         }
     }
 }
 pub type shader_t = shader_s;
-#[repr(C)]
+
+/// The front end's refdef. The entity, dlight, poly and draw surface arrays
+/// the C's pointers named are `Renderer::backEndData`'s (there is one, no
+/// SMP): here only their counts.
 #[derive(Copy, Clone)]
 pub struct trRefdef_t {
-    pub x: ::std::ffi::c_int,
-    pub y: ::std::ffi::c_int,
-    pub width: ::std::ffi::c_int,
-    pub height: ::std::ffi::c_int,
+    pub x: c_int,
+    pub y: c_int,
+    pub width: c_int,
+    pub height: c_int,
     pub fov_x: f32,
     pub fov_y: f32,
     pub vieworg: vec3_t,
     pub viewaxis: [vec3_t; 3usize],
-    pub time: ::std::ffi::c_int,
-    pub rdflags: ::std::ffi::c_int,
+    pub time: c_int,
+    pub rdflags: c_int,
     pub areamask: [byte; 32usize],
     pub areamaskModified: qboolean,
     pub floatTime: f32,
-    pub text: [[::std::ffi::c_char; 32usize]; 8usize],
-    pub num_entities: ::std::ffi::c_int,
-    pub entities: *mut trRefEntity_t,
-    pub num_dlights: ::std::ffi::c_int,
-    pub dlights: *mut dlight_s,
-    pub numPolys: ::std::ffi::c_int,
-    pub polys: *mut srfPoly_s,
-    pub numDrawSurfs: ::std::ffi::c_int,
-    pub drawSurfs: *mut drawSurf_s,
+    pub text: [[c_char; 32usize]; 8usize],
+    pub num_entities: c_int,
+    pub num_dlights: c_int,
+    pub numPolys: c_int,
+    pub numDrawSurfs: c_int,
+    /// where this scene's `entities`, `dlights`, `polys` and `drawSurfs`
+    /// start in `backEndData`'s arrays (the C's `entities = &bed->entities[
+    /// r_firstSceneEntity]`...): an entity number, dlight number or poly
+    /// number, as the sort key and the dlight bits carry them, is relative
+    pub firstEntity: usize,
+    pub firstDlight: usize,
+    pub firstPoly: usize,
+    pub firstDrawSurf: usize,
 }
-impl Default for trRefdef_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
+zeroed_default!(trRefdef_t);
+
+impl trRefdef_t {
+    /// `refdef.entities[n]`'s slot in `backEndData.entities`
+    #[inline]
+    pub fn ent(&self, n: c_int) -> EntIdx {
+        self.firstEntity + n as usize
+    }
+    /// `refdef.dlights[n]`'s slot in `backEndData.dlights`
+    #[inline]
+    pub fn dlight(&self, n: c_int) -> usize {
+        self.firstDlight + n as usize
+    }
+    /// `refdef.polys[n]`'s slot in `backEndData.polys`
+    #[inline]
+    pub fn poly(&self, n: c_int) -> usize {
+        self.firstPoly + n as usize
+    }
+    /// `refdef.drawSurfs[n]`'s slot in `backEndData.drawSurfs`
+    #[inline]
+    pub fn drawSurf(&self, n: c_int) -> usize {
+        self.firstDrawSurf + n as usize
     }
 }
-#[repr(C)]
+
 #[derive(Copy, Clone)]
 pub struct skinSurface_t {
-    pub name: [::std::ffi::c_char; 64usize],
-    pub shader: *mut shader_t,
+    pub name: [c_char; 64usize],
+    pub shader: ShaderId,
 }
 impl Default for skinSurface_t {
     fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
+        skinSurface_t { name: [0; 64], shader: 0 }
     }
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
+
+/// a skin: `numSurfaces` is `surfaces.len()`
+#[derive(Clone)]
 pub struct skin_s {
-    pub name: [::std::ffi::c_char; 64usize],
-    pub numSurfaces: ::std::ffi::c_int,
-    pub surfaces: [*mut skinSurface_t; 32usize],
+    pub name: [c_char; 64usize],
+    pub surfaces: Vec<skinSurface_t>,
 }
 impl Default for skin_s {
     fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
+        skin_s { name: [0; 64], surfaces: Vec::new() }
     }
 }
 pub type skin_t = skin_s;
-#[repr(C)]
+
 #[derive(Copy, Clone)]
 pub struct fog_t {
-    pub originalBrushNumber: ::std::ffi::c_int,
+    pub originalBrushNumber: c_int,
     pub bounds: [vec3_t; 2usize],
-    pub colorInt: ::std::ffi::c_uint,
+    pub colorInt: c_uint,
     pub tcScale: f32,
     pub parms: fogParms_t,
     pub hasSurface: qboolean,
     pub surface: [f32; 4usize],
 }
-impl Default for fog_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
+zeroed_default!(fog_t);
+
 #[derive(Copy, Clone)]
 pub struct viewParms_t {
     pub or: orientationr_t,
@@ -606,13 +636,13 @@ pub struct viewParms_t {
     pub pvsOrigin: vec3_t,
     pub isPortal: qboolean,
     pub isMirror: qboolean,
-    pub frameSceneNum: ::std::ffi::c_int,
-    pub frameCount: ::std::ffi::c_int,
+    pub frameSceneNum: c_int,
+    pub frameCount: c_int,
     pub portalPlane: cplane_t,
-    pub viewportX: ::std::ffi::c_int,
-    pub viewportY: ::std::ffi::c_int,
-    pub viewportWidth: ::std::ffi::c_int,
-    pub viewportHeight: ::std::ffi::c_int,
+    pub viewportX: c_int,
+    pub viewportY: c_int,
+    pub viewportWidth: c_int,
+    pub viewportHeight: c_int,
     pub fovX: f32,
     pub fovY: f32,
     pub projectionMatrix: [f32; 16usize],
@@ -620,325 +650,276 @@ pub struct viewParms_t {
     pub visBounds: [vec3_t; 2usize],
     pub zFar: f32,
 }
-impl Default for viewParms_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub const SF_BAD: surfaceType_t = 0;
-pub const SF_SKIP: surfaceType_t = 1;
-pub const SF_FACE: surfaceType_t = 2;
-pub const SF_GRID: surfaceType_t = 3;
-pub const SF_TRIANGLES: surfaceType_t = 4;
-pub const SF_POLY: surfaceType_t = 5;
-pub const SF_MD3: surfaceType_t = 6;
-pub const SF_FLARE: surfaceType_t = 8;
-pub const SF_ENTITY: surfaceType_t = 9;
-pub type surfaceType_t = ::std::ffi::c_uint;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct drawSurf_s {
-    pub sort: ::std::ffi::c_uint,
-    pub surface: *mut surfaceType_t,
-}
-impl Default for drawSurf_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type drawSurf_t = drawSurf_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct srfPoly_s {
-    pub surfaceType: surfaceType_t,
+zeroed_default!(viewParms_t);
+
+// ---------------------------------------------------------------------------
+// Surfaces. The C's `surfaceType_t *` (the first field of every surface
+// struct, which made it a tagged pointer) is two types: [`SurfData`], a
+// surface the world owns, and [`SurfRef`], what a draw surface names. The
+// `surfaceType` field is the enum's variant. A struct's `numX` that was only
+// the length of an array that followed it is the Vec's length.
+
+/// a poly the scene gave the renderer (srfPoly_t): its vertices are
+/// `backEndData.polyVerts[firstVert..firstVert + numVerts]`
+#[derive(Default, Copy, Clone)]
+pub struct srfPoly_t {
     pub hShader: qhandle_t,
-    pub fogIndex: ::std::ffi::c_int,
-    pub numVerts: ::std::ffi::c_int,
-    pub verts: *mut polyVert_t,
+    pub fogIndex: c_int,
+    pub numVerts: c_int,
+    pub firstVert: usize,
 }
-impl Default for srfPoly_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type srfPoly_t = srfPoly_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct srfFlare_s {
-    pub surfaceType: surfaceType_t,
+pub type srfPoly_s = srfPoly_t;
+
+#[derive(Default, Copy, Clone)]
+pub struct srfFlare_t {
     pub origin: vec3_t,
     pub normal: vec3_t,
     pub color: vec3_t,
 }
-impl Default for srfFlare_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type srfFlare_t = srfFlare_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct srfGridMesh_s {
-    pub surfaceType: surfaceType_t,
-    pub dlightBits: [::std::ffi::c_int; 2usize],
+pub type srfFlare_s = srfFlare_t;
+
+/// a patch's grid (srfGridMesh_t): `verts` is width * height vertices
+#[derive(Default, Clone)]
+pub struct srfGridMesh_t {
+    pub dlightBits: [c_int; 2usize],
     pub meshBounds: [vec3_t; 2usize],
     pub localOrigin: vec3_t,
     pub meshRadius: f32,
     pub lodOrigin: vec3_t,
     pub lodRadius: f32,
-    pub lodFixed: ::std::ffi::c_int,
-    pub lodStitched: ::std::ffi::c_int,
-    pub width: ::std::ffi::c_int,
-    pub height: ::std::ffi::c_int,
-    pub widthLodError: *mut f32,
-    pub heightLodError: *mut f32,
-    pub verts: [drawVert_t; 1usize],
+    pub lodFixed: c_int,
+    pub lodStitched: c_int,
+    pub width: c_int,
+    pub height: c_int,
+    pub widthLodError: Vec<f32>,
+    pub heightLodError: Vec<f32>,
+    pub verts: Vec<drawVert_t>,
 }
-impl Default for srfGridMesh_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type srfGridMesh_t = srfGridMesh_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
+pub type srfGridMesh_s = srfGridMesh_t;
+
+/// a planar face (srfSurfaceFace_t): numPoints is `points.len()`,
+/// numIndices `indices.len()`
+#[derive(Default, Clone)]
 pub struct srfSurfaceFace_t {
-    pub surfaceType: surfaceType_t,
     pub plane: cplane_t,
-    pub dlightBits: [::std::ffi::c_int; 2usize],
-    pub numPoints: ::std::ffi::c_int,
-    pub numIndices: ::std::ffi::c_int,
-    pub ofsIndices: ::std::ffi::c_int,
-    pub points: [[f32; 8usize]; 1usize],
+    pub dlightBits: [c_int; 2usize],
+    pub points: Vec<[f32; 8usize]>,
+    pub indices: Vec<c_int>,
 }
-impl Default for srfSurfaceFace_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
+
+/// a triangle soup (srfTriangles_t): numVerts is `verts.len()`, numIndexes
+/// `indexes.len()`
+#[derive(Default, Clone)]
 pub struct srfTriangles_t {
-    pub surfaceType: surfaceType_t,
-    pub dlightBits: [::std::ffi::c_int; 2usize],
+    pub dlightBits: [c_int; 2usize],
     pub bounds: [vec3_t; 2usize],
     pub localOrigin: vec3_t,
     pub radius: f32,
-    pub numIndexes: ::std::ffi::c_int,
-    pub indexes: *mut ::std::ffi::c_int,
-    pub numVerts: ::std::ffi::c_int,
-    pub verts: *mut drawVert_t,
+    pub indexes: Vec<c_int>,
+    pub verts: Vec<drawVert_t>,
 }
-impl Default for srfTriangles_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
+
+/// A surface the world owns (what `msurface_t.data` pointed at)
+#[derive(Clone, Default)]
+pub enum SurfData {
+    #[default]
+    Skip,
+    Face(srfSurfaceFace_t),
+    Grid(srfGridMesh_t),
+    Triangles(srfTriangles_t),
+    Flare(srfFlare_t),
+}
+
+impl SurfData {
+    /// the surface's dlight bits (what a dlight set on it), if it has any
+    pub fn dlightBits_mut(&mut self) -> Option<&mut [c_int; 2]> {
+        match self {
+            SurfData::Face(f) => Some(&mut f.dlightBits),
+            SurfData::Grid(g) => Some(&mut g.dlightBits),
+            SurfData::Triangles(t) => Some(&mut t.dlightBits),
+            _ => None,
         }
     }
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct msurface_s {
-    pub viewCount: ::std::ffi::c_int,
-    pub shader: *mut shader_s,
-    pub fogIndex: ::std::ffi::c_int,
-    pub data: *mut surfaceType_t,
+
+/// `drawSurf_t.surface`: the surface to draw, named
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+pub enum SurfRef {
+    /// SF_BAD
+    #[default]
+    Bad,
+    /// the surface `tr.world.surfaces[i].data`
+    World(SurfId),
+    /// the poly `backEndData.polys[i]`
+    Poly(usize),
+    /// the MD3 surface `surf` of lod `lod` of model `model`
+    Md3 { model: ModelId, lod: u8, surf: u16 },
+    /// SF_ENTITY (R_AddDrawSurf's `&entitySurface`): the entity's own
+    Entity,
 }
-impl Default for msurface_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
+
+#[derive(Copy, Clone, Default)]
+pub struct drawSurf_t {
+    pub sort: c_uint,
+    pub surface: SurfRef,
 }
-pub type msurface_t = msurface_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct mnode_s {
-    pub contents: ::std::ffi::c_int,
-    pub visframe: ::std::ffi::c_int,
+pub type drawSurf_s = drawSurf_t;
+
+#[derive(Clone, Default)]
+pub struct msurface_t {
+    pub viewCount: c_int,
+    pub shader: ShaderId,
+    pub fogIndex: c_int,
+    pub data: SurfData,
+}
+pub type msurface_s = msurface_t;
+
+/// a BSP node or leaf (mnode_t). `parent`, `children` index `world_t.nodes`,
+/// `plane` `world_t.planes`, `firstmarksurface` `world_t.marksurfaces`
+/// (the leaf's surfaces are `nummarksurfaces` from there)
+#[derive(Default, Copy, Clone)]
+pub struct mnode_t {
+    pub contents: c_int,
+    pub visframe: c_int,
     pub mins: vec3_t,
     pub maxs: vec3_t,
-    pub parent: *mut mnode_s,
-    pub plane: *mut cplane_t,
-    pub children: [*mut mnode_s; 2usize],
-    pub cluster: ::std::ffi::c_int,
-    pub area: ::std::ffi::c_int,
-    pub firstmarksurface: *mut *mut msurface_t,
-    pub nummarksurfaces: ::std::ffi::c_int,
+    pub parent: Option<NodeId>,
+    pub plane: usize,
+    pub children: [NodeId; 2usize],
+    pub cluster: c_int,
+    pub area: c_int,
+    pub firstmarksurface: usize,
+    pub nummarksurfaces: c_int,
 }
-impl Default for mnode_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type mnode_t = mnode_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
+pub type mnode_s = mnode_t;
+
+/// a brush model's surfaces: `world_t.surfaces[firstSurface..firstSurface + numSurfaces]`
+#[derive(Default, Copy, Clone)]
 pub struct bmodel_t {
     pub bounds: [vec3_t; 2usize],
-    pub firstSurface: *mut msurface_t,
-    pub numSurfaces: ::std::ffi::c_int,
+    pub firstSurface: SurfId,
+    pub numSurfaces: c_int,
 }
-impl Default for bmodel_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-/// tr_local.h's world_t, owning its arrays. Each pointer in it (a node's
-/// children, plane and mark surfaces, a mark surface, a bmodel's first
-/// surface, a surface's data) points into these, which are not resized
-/// after the load.
+
+/// tr_local.h's world_t, owning its arrays; what pointed into them is an
+/// index.
+#[derive(Default)]
 pub struct world_t {
-    pub name: [::std::ffi::c_char; 64usize],
-    pub baseName: [::std::ffi::c_char; 64usize],
+    pub name: std::ffi::CString,
+    pub baseName: std::ffi::CString,
     pub shaders: Vec<dshader_t>,
     pub bmodels: Vec<bmodel_t>,
     pub planes: Vec<cplane_t>,
-    /// the decision nodes, then the leafs
+    /// the decision nodes, then the leafs (the first `numDecisionNodes`
+    /// are decision nodes); numnodes is `nodes.len()`
     pub nodes: Vec<mnode_t>,
+    pub numDecisionNodes: usize,
     pub surfaces: Vec<msurface_t>,
-    pub marksurfaces: Vec<*mut msurface_t>,
+    pub marksurfaces: Vec<SurfId>,
     /// fog 0 is no fog
     pub fogs: Vec<fog_t>,
     pub lightGridOrigin: vec3_t,
     pub lightGridSize: vec3_t,
     pub lightGridInverseSize: vec3_t,
-    pub lightGridBounds: [::std::ffi::c_int; 3usize],
+    pub lightGridBounds: [c_int; 3usize],
     /// empty for no light grid
     pub lightGridData: Vec<byte>,
-    pub numClusters: ::std::ffi::c_int,
-    pub clusterBytes: ::std::ffi::c_int,
-    /// visData's
-    pub vis: *const byte,
+    pub numClusters: c_int,
+    pub clusterBytes: c_int,
+    /// the C's `vis != NULL`: `visData` is loaded
+    pub vis: bool,
+    /// the visibility lump after its 8 byte header: cluster `c`'s row is
+    /// `visData[c * clusterBytes..]`
     pub visData: Vec<byte>,
     pub novis: Vec<byte>,
-    pub entityString: Vec<::std::ffi::c_char>,
-    pub entityParsePoint: *mut ::std::ffi::c_char,
-    /// the surfaces' variable-sized structs (srfSurfaceFace_t and the
-    /// like) and the grids' lod error tables, zeroed as the hunk was
-    pub surfaceData: Vec<Box<[u128]>>,
+    pub entityString: Vec<c_char>,
+    /// where the next R_GetEntityToken's parse starts in `entityString`
+    pub entityParsePoint: usize,
 }
-impl world_t {
-    pub const EMPTY: world_t = world_t {
-        name: [0; 64],
-        baseName: [0; 64],
-        shaders: Vec::new(),
-        bmodels: Vec::new(),
-        planes: Vec::new(),
-        nodes: Vec::new(),
-        surfaces: Vec::new(),
-        marksurfaces: Vec::new(),
-        fogs: Vec::new(),
-        lightGridOrigin: [0.0; 3],
-        lightGridSize: [0.0; 3],
-        lightGridInverseSize: [0.0; 3],
-        lightGridBounds: [0; 3],
-        lightGridData: Vec::new(),
-        numClusters: 0,
-        clusterBytes: 0,
-        vis: ::std::ptr::null(),
-        visData: Vec::new(),
-        novis: Vec::new(),
-        entityString: Vec::new(),
-        entityParsePoint: ::std::ptr::null_mut(),
-        surfaceData: Vec::new(),
-    };
+
+// ---------------------------------------------------------------------------
+// Models
+
+/// A loaded MD3 lod, parsed: md3Header_t and what its offsets named
+#[derive(Clone, Default)]
+pub struct Md3Surface {
+    pub header: md3Surface_t,
+    pub shaders: Vec<md3Shader_t>,
+    pub triangles: Vec<md3Triangle_t>,
+    pub st: Vec<md3St_t>,
+    /// numFrames * numVerts
+    pub xyzNormals: Vec<md3XyzNormal_t>,
 }
-pub const MOD_BAD: modtype_t = 0;
-pub const MOD_BRUSH: modtype_t = 1;
-pub const MOD_MESH: modtype_t = 2;
-pub type modtype_t = ::std::ffi::c_uint;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct model_s {
-    pub name: [::std::ffi::c_char; 64usize],
+
+#[derive(Clone, Default)]
+pub struct Md3Model {
+    pub header: md3Header_t,
+    pub frames: Vec<md3Frame_t>,
+    /// numFrames * numTags
+    pub tags: Vec<md3Tag_t>,
+    pub surfaces: Vec<Md3Surface>,
+}
+
+#[derive(Clone)]
+pub struct model_t {
+    pub name: [c_char; 64usize],
     pub type_: modtype_t,
-    pub index: ::std::ffi::c_int,
-    pub dataSize: ::std::ffi::c_int,
-    pub bmodel: *mut bmodel_t,
-    pub md3: [*mut md3Header_t; 3usize],
-    pub numLods: ::std::ffi::c_int,
+    pub index: c_int,
+    pub dataSize: c_int,
+    pub bmodel: Option<bmodel_t>,
+    /// shared (`Rc`) so the back end can draw a lod while it changes the renderer
+    pub md3: [Option<Rc<Md3Model>>; 3usize],
+    pub numLods: c_int,
 }
-impl Default for model_s {
+impl Default for model_t {
     fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
+        model_t {
+            name: [0; 64],
+            type_: MOD_BAD,
+            index: 0,
+            dataSize: 0,
+            bmodel: None,
+            md3: [None, None, None],
+            numLods: 0,
         }
     }
 }
-pub type model_t = model_s;
-#[repr(C)]
+pub type model_s = model_t;
+
 #[derive(Default, Copy, Clone)]
 pub struct frontEndCounters_t {
-    pub c_sphere_cull_patch_in: ::std::ffi::c_int,
-    pub c_sphere_cull_patch_clip: ::std::ffi::c_int,
-    pub c_sphere_cull_patch_out: ::std::ffi::c_int,
-    pub c_box_cull_patch_in: ::std::ffi::c_int,
-    pub c_box_cull_patch_clip: ::std::ffi::c_int,
-    pub c_box_cull_patch_out: ::std::ffi::c_int,
-    pub c_sphere_cull_md3_in: ::std::ffi::c_int,
-    pub c_sphere_cull_md3_clip: ::std::ffi::c_int,
-    pub c_sphere_cull_md3_out: ::std::ffi::c_int,
-    pub c_box_cull_md3_in: ::std::ffi::c_int,
-    pub c_box_cull_md3_clip: ::std::ffi::c_int,
-    pub c_box_cull_md3_out: ::std::ffi::c_int,
-    pub c_leafs: ::std::ffi::c_int,
-    pub c_dlightSurfaces: ::std::ffi::c_int,
-    pub c_dlightSurfacesCulled: ::std::ffi::c_int,
+    pub c_sphere_cull_patch_in: c_int,
+    pub c_sphere_cull_patch_clip: c_int,
+    pub c_sphere_cull_patch_out: c_int,
+    pub c_box_cull_patch_in: c_int,
+    pub c_box_cull_patch_clip: c_int,
+    pub c_box_cull_patch_out: c_int,
+    pub c_sphere_cull_md3_in: c_int,
+    pub c_sphere_cull_md3_clip: c_int,
+    pub c_sphere_cull_md3_out: c_int,
+    pub c_box_cull_md3_in: c_int,
+    pub c_box_cull_md3_clip: c_int,
+    pub c_box_cull_md3_out: c_int,
+    pub c_leafs: c_int,
+    pub c_dlightSurfaces: c_int,
+    pub c_dlightSurfacesCulled: c_int,
 }
-#[repr(C)]
+zeroable!(frontEndCounters_t);
+
 #[derive(Default, Copy, Clone)]
 pub struct backEndCounters_t {
-    pub c_surfaces: ::std::ffi::c_int,
-    pub c_shaders: ::std::ffi::c_int,
-    pub c_vertexes: ::std::ffi::c_int,
-    pub c_indexes: ::std::ffi::c_int,
-    pub c_totalIndexes: ::std::ffi::c_int,
+    pub c_surfaces: c_int,
+    pub c_shaders: c_int,
+    pub c_vertexes: c_int,
+    pub c_indexes: c_int,
+    pub c_totalIndexes: c_int,
     pub c_overDraw: f32,
-    pub c_dlightVertexes: ::std::ffi::c_int,
-    pub c_dlightIndexes: ::std::ffi::c_int,
-    pub msec: ::std::ffi::c_int,
+    pub c_dlightVertexes: c_int,
+    pub c_dlightIndexes: c_int,
+    pub msec: c_int,
 }
-#[repr(C)]
+zeroable!(backEndCounters_t);
+
 #[derive(Copy, Clone)]
 pub struct backEndState_t {
     pub refdef: trRefdef_t,
@@ -946,65 +927,57 @@ pub struct backEndState_t {
     pub or: orientationr_t,
     pub pc: backEndCounters_t,
     pub isHyperspace: qboolean,
-    pub currentEntity: *mut trRefEntity_t,
+    pub currentEntity: EntIdx,
     pub projection2D: qboolean,
     pub color2D: [byte; 4usize],
-    pub entity2D: trRefEntity_t,
 }
-impl Default for backEndState_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
+zeroed_default!(backEndState_t);
+
+/// tr_local.h's trGlobals_t. `numImages`, `numShaders`, `numModels`,
+/// `numSkins` are the Vecs' lengths; `world` is None when no map is loaded
+/// (the C's NULL), the images, shaders, models and skins are indexed by
+/// [`ImageId`], [`ShaderId`], [`ModelId`], [`SkinId`].
 pub struct trGlobals_t {
     pub registered: qboolean,
-    pub visCount: ::std::ffi::c_int,
-    pub frameCount: ::std::ffi::c_int,
-    pub viewCount: ::std::ffi::c_int,
-    pub frameSceneNum: ::std::ffi::c_int,
+    pub visCount: c_int,
+    pub frameCount: c_int,
+    pub viewCount: c_int,
+    pub frameSceneNum: c_int,
     pub worldMapLoaded: qboolean,
-    pub world: *mut world_t,
-    pub defaultImage: *mut image_t,
-    pub scratchImage: [*mut image_t; 32usize],
-    pub fogImage: *mut image_t,
-    pub dlightImage: *mut image_t,
-    pub whiteImage: *mut image_t,
-    pub identityLightImage: *mut image_t,
-    pub defaultShader: *mut shader_t,
-    pub shadowShader: *mut shader_t,
-    pub projectionShadowShader: *mut shader_t,
-    pub numLightmaps: ::std::ffi::c_int,
-    pub lightmaps: [*mut image_t; 256usize],
-    pub currentEntity: *mut trRefEntity_t,
-    pub worldEntity: trRefEntity_t,
-    pub currentEntityNum: ::std::ffi::c_int,
-    pub shiftedEntityNum: ::std::ffi::c_int,
-    pub currentModel: *mut model_t,
+    pub world: Option<Box<world_t>>,
+    pub defaultImage: ImageId,
+    pub scratchImage: [ImageId; 32usize],
+    pub fogImage: ImageId,
+    /// None until R_CreateBuiltinImages makes it (GL_Bind's r_nobind test)
+    pub dlightImage: Option<ImageId>,
+    pub whiteImage: ImageId,
+    pub identityLightImage: ImageId,
+    pub defaultShader: ShaderId,
+    pub shadowShader: ShaderId,
+    pub projectionShadowShader: ShaderId,
+    /// the lightmap images (numLightmaps is the length)
+    pub lightmaps: Vec<ImageId>,
+    /// the entity being culled/drawn by the front end (the C's pointer)
+    pub currentEntity: EntIdx,
+    pub currentEntityNum: c_int,
+    pub shiftedEntityNum: c_int,
+    pub currentModel: Option<ModelId>,
     pub viewParms: viewParms_t,
     pub identityLight: f32,
-    pub identityLightByte: ::std::ffi::c_int,
-    pub overbrightBits: ::std::ffi::c_int,
+    pub identityLightByte: c_int,
+    pub overbrightBits: c_int,
     pub or: orientationr_t,
     pub refdef: trRefdef_t,
-    pub viewCluster: ::std::ffi::c_int,
+    pub viewCluster: c_int,
     pub sunDirection: vec3_t,
     pub pc: frontEndCounters_t,
-    pub frontEndMsec: ::std::ffi::c_int,
-    pub models: [*mut model_t; 1024usize],
-    pub numModels: ::std::ffi::c_int,
-    pub numImages: ::std::ffi::c_int,
-    pub images: [*mut image_t; 2048usize],
-    pub numShaders: ::std::ffi::c_int,
-    pub shaders: [*mut shader_t; 16384usize],
-    pub sortedShaders: [*mut shader_t; 16384usize],
-    pub numSkins: ::std::ffi::c_int,
-    pub skins: [*mut skin_t; 1024usize],
+    pub frontEndMsec: c_int,
+    pub models: Vec<model_t>,
+    pub images: Vec<image_t>,
+    pub shaders: Vec<shader_t>,
+    /// shader indexes in sort order (tr_shader.c's sortedShaders)
+    pub sortedShaders: Vec<ShaderId>,
+    pub skins: Vec<skin_t>,
     pub sinTable: [f32; 1024usize],
     pub squareTable: [f32; 1024usize],
     pub triangleTable: [f32; 1024usize],
@@ -1012,32 +985,66 @@ pub struct trGlobals_t {
     pub inverseSawToothTable: [f32; 1024usize],
     pub fogTable: [f32; 256usize],
 }
-impl Default for trGlobals_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
+
+impl trGlobals_t {
+    pub const fn new() -> Self {
+        trGlobals_t {
+            registered: 0,
+            visCount: 0,
+            frameCount: 0,
+            viewCount: 0,
+            frameSceneNum: 0,
+            worldMapLoaded: 0,
+            world: None,
+            defaultImage: 0,
+            scratchImage: [0; 32],
+            fogImage: 0,
+            dlightImage: None,
+            whiteImage: 0,
+            identityLightImage: 0,
+            defaultShader: 0,
+            shadowShader: 0,
+            projectionShadowShader: 0,
+            lightmaps: Vec::new(),
+            currentEntity: ENT_WORLD,
+            currentEntityNum: 0,
+            shiftedEntityNum: 0,
+            currentModel: None,
+            viewParms: q3zero::zeroed(),
+            identityLight: 0.0,
+            identityLightByte: 0,
+            overbrightBits: 0,
+            or: q3zero::zeroed(),
+            refdef: q3zero::zeroed(),
+            viewCluster: 0,
+            sunDirection: [0.0; 3],
+            pc: q3zero::zeroed(),
+            frontEndMsec: 0,
+            models: Vec::new(),
+            images: Vec::new(),
+            shaders: Vec::new(),
+            sortedShaders: Vec::new(),
+            skins: Vec::new(),
+            sinTable: [0.0; 1024],
+            squareTable: [0.0; 1024],
+            triangleTable: [0.0; 1024],
+            sawToothTable: [0.0; 1024],
+            inverseSawToothTable: [0.0; 1024],
+            fogTable: [0.0; 256],
         }
     }
 }
+
 pub type color4ub_t = [byte; 4usize];
-#[repr(C)]
+
 #[derive(Copy, Clone)]
 pub struct stageVars {
     pub colors: [color4ub_t; 1000usize],
     pub texcoords: [[vec2_t; 1000usize]; 2usize],
 }
-impl Default for stageVars {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+zeroed_default!(stageVars);
 pub type stageVars_t = stageVars;
+
 /// 16-byte aligned (R_Init warns when tess.xyz is not, and gcc gives the C's
 /// `tess` at least that): the size is a multiple of 16 already, so only
 /// the alignment differs from the C type's
@@ -1049,221 +1056,122 @@ pub struct shaderCommands_s {
     pub normal: [vec4_t; 1000usize],
     pub texCoords: [[vec2_t; 2usize]; 1000usize],
     pub vertexColors: [color4ub_t; 1000usize],
-    pub vertexDlightBits: [::std::ffi::c_int; 1000usize],
+    pub vertexDlightBits: [c_int; 1000usize],
     pub svars: stageVars_t,
     pub constantColor255: [color4ub_t; 1000usize],
-    pub shader: *mut shader_t,
+    /// the shader being built (RB_BeginSurface's); its stages are
+    /// `tr.shaders[tess.shader].stages` (the C's `xstages`)
+    pub shader: ShaderId,
     pub shaderTime: f32,
-    pub fogNum: ::std::ffi::c_int,
-    pub dlightBits: ::std::ffi::c_int,
-    pub numIndexes: ::std::ffi::c_int,
-    pub numVertexes: ::std::ffi::c_int,
-    pub numPasses: ::std::ffi::c_int,
-    pub currentStageIteratorFunc: ::std::option::Option<unsafe fn(&mut crate::tr_main::Renderer)>,
-    pub xstages: *mut *mut shaderStage_t,
+    pub fogNum: c_int,
+    pub dlightBits: c_int,
+    pub numIndexes: c_int,
+    pub numVertexes: c_int,
+    pub numPasses: c_int,
+    pub currentStageIteratorFunc: Option<fn(&mut crate::state::Renderer)>,
 }
-impl Default for shaderCommands_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+zeroed_default!(shaderCommands_s);
 pub type shaderCommands_t = shaderCommands_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
+
+// ---------------------------------------------------------------------------
+// The render command list (what the front end tells the back end). The C
+// wrote structs one after another into a byte array, each starting with its
+// id, and the back end read them back by id: here a Vec of enum values.
+// `used` still counts the C's bytes, so the list overflows (R_GetCommandBuffer
+// returns None) at the same point.
+
+/// one render command (the C's `*Command_t`)
+#[derive(Clone)]
+pub enum RenderCmd {
+    SetColor([f32; 4usize]),
+    StretchPic { shader: ShaderId, x: f32, y: f32, w: f32, h: f32, s1: f32, t1: f32, s2: f32, t2: f32 },
+    /// draws `backEndData.drawSurfs[first..first + num]`
+    DrawSurfs { refdef: trRefdef_t, viewParms: viewParms_t, first: usize, num: c_int },
+    DrawBuffer,
+    SwapBuffers,
+    Screenshot { x: c_int, y: c_int, width: c_int, height: c_int, fileName: std::ffi::CString, jpeg: qboolean },
+}
+
+#[derive(Default)]
 pub struct renderCommandList_t {
-    pub cmds: [byte; 262144usize],
-    pub used: ::std::ffi::c_int,
+    pub cmds: Vec<RenderCmd>,
+    /// the C's bytes used
+    pub used: c_int,
 }
-impl Default for renderCommandList_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Default, Copy, Clone)]
-pub struct setColorCommand_t {
-    pub commandId: ::std::ffi::c_int,
-    pub color: [f32; 4usize],
-}
-#[repr(C)]
-#[derive(Default, Copy, Clone)]
-pub struct drawBufferCommand_t {
-    pub commandId: ::std::ffi::c_int,
-}
-#[repr(C)]
-#[derive(Default, Copy, Clone)]
-pub struct swapBuffersCommand_t {
-    pub commandId: ::std::ffi::c_int,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct stretchPicCommand_t {
-    pub commandId: ::std::ffi::c_int,
-    pub shader: *mut shader_t,
-    pub x: f32,
-    pub y: f32,
-    pub w: f32,
-    pub h: f32,
-    pub s1: f32,
-    pub t1: f32,
-    pub s2: f32,
-    pub t2: f32,
-}
-impl Default for stretchPicCommand_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct drawSurfsCommand_t {
-    pub commandId: ::std::ffi::c_int,
-    pub refdef: trRefdef_t,
-    pub viewParms: viewParms_t,
-    pub drawSurfs: *mut drawSurf_t,
-    pub numDrawSurfs: ::std::ffi::c_int,
-}
-impl Default for drawSurfsCommand_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct screenshotCommand_t {
-    pub commandId: ::std::ffi::c_int,
-    pub x: ::std::ffi::c_int,
-    pub y: ::std::ffi::c_int,
-    pub width: ::std::ffi::c_int,
-    pub height: ::std::ffi::c_int,
-    pub fileName: *mut ::std::ffi::c_char,
-    pub jpeg: qboolean,
-}
-impl Default for screenshotCommand_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub const RC_END_OF_LIST: renderCommand_t = 0;
-pub const RC_SET_COLOR: renderCommand_t = 1;
-pub const RC_STRETCH_PIC: renderCommand_t = 2;
-pub const RC_DRAW_SURFS: renderCommand_t = 3;
-pub const RC_DRAW_BUFFER: renderCommand_t = 4;
-pub const RC_SWAP_BUFFERS: renderCommand_t = 5;
-pub const RC_SCREENSHOT: renderCommand_t = 6;
-pub type renderCommand_t = ::std::ffi::c_uint;
-#[repr(C)]
-#[derive(Copy, Clone)]
+
+/// What the front end hands the back end (backEndData[0]): the frame's
+/// entities (slots [`ENT_WORLD`] and [`ENT_2D`] after them), dlights, polys
+/// and draw surfaces, and the command list. R_Init sizes the Vecs.
 pub struct backEndData_t {
-    pub drawSurfs: [drawSurf_t; 65536usize],
+    /// MAX_DRAWSURFS
+    pub drawSurfs: Vec<drawSurf_t>,
     pub dlights: [dlight_t; 32usize],
-    pub entities: [trRefEntity_t; 1023usize],
-    pub polys: *mut srfPoly_t,
-    pub polyVerts: *mut polyVert_t,
+    /// MAX_ENTITIES + 2
+    pub entities: Vec<trRefEntity_t>,
+    /// max_polys
+    pub polys: Vec<srfPoly_t>,
+    /// max_polyverts
+    pub polyVerts: Vec<polyVert_t>,
     pub commands: renderCommandList_t,
 }
-impl Default for backEndData_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
+impl backEndData_t {
+    pub const fn new() -> Self {
+        backEndData_t {
+            drawSurfs: Vec::new(),
+            dlights: [dlight_s {
+                origin: [0.0; 3],
+                color: [0.0; 3],
+                radius: 0.0,
+                transformed: [0.0; 3],
+                additive: 0,
+            }; 32],
+            entities: Vec::new(),
+            polys: Vec::new(),
+            polyVerts: Vec::new(),
+            commands: renderCommandList_t { cmds: Vec::new(), used: 0 },
         }
     }
 }
 
 // ---- defined in tr_init.c
 
-#[repr(C)]
 #[derive(Copy, Clone)]
-pub struct vidmode_s {
-    pub description: *const ::std::ffi::c_char,
-    pub width: ::std::ffi::c_int,
-    pub height: ::std::ffi::c_int,
+pub struct vidmode_t {
+    pub description: &'static std::ffi::CStr,
+    pub width: c_int,
+    pub height: c_int,
     pub pixelAspect: f32,
 }
-impl Default for vidmode_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type vidmode_t = vidmode_s;
 
 // ---- defined in tr_image.c
 
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct textureMode_t {
-    pub name: *mut ::std::ffi::c_char,
-    pub minimize: ::std::ffi::c_int,
-    pub maximize: ::std::ffi::c_int,
-}
-impl Default for textureMode_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
+    pub name: &'static std::ffi::CStr,
+    pub minimize: c_int,
+    pub maximize: c_int,
 }
 
 // ---- defined in tr_shadows.c
 
-#[repr(C)]
 #[derive(Default, Copy, Clone)]
 pub struct edgeDef_t {
-    pub i2: ::std::ffi::c_int,
-    pub facing: ::std::ffi::c_int,
+    pub i2: c_int,
+    pub facing: c_int,
 }
 
 // ---- defined in tr_shader.c
 
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct infoParm_t {
-    pub name: *mut ::std::ffi::c_char,
-    pub surfaceFlags: ::std::ffi::c_int,
-    pub contents: ::std::ffi::c_int,
+    pub name: &'static std::ffi::CStr,
+    pub surfaceFlags: c_int,
+    pub contents: c_int,
 }
-impl Default for infoParm_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
 #[derive(Default, Copy, Clone)]
 pub struct collapse_t {
-    pub blendA: ::std::ffi::c_int,
-    pub blendB: ::std::ffi::c_int,
-    pub multitextureEnv: ::std::ffi::c_int,
-    pub multitextureBlend: ::std::ffi::c_int,
+    pub blendA: c_int,
+    pub blendB: c_int,
+    pub multitextureEnv: c_int,
+    pub multitextureBlend: c_int,
 }

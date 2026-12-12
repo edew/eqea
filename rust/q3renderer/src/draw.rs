@@ -10,11 +10,9 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_init::{glConfig, glState};
 use q3shared::global::Global;
 use q3vk::vk;
 pub(crate) use q3vk::Vertex;
-use std::ptr::addr_of;
 
 /// A column-major 4x4 matrix, as GL keeps them
 pub(crate) type Mat = [f32; 16];
@@ -77,6 +75,8 @@ pub(crate) struct Gl {
     pub line_width: f32,
     pub projection: Mat,
     pub modelview: Mat,
+    /// the window's size (glConfig.vidWidth, vidHeight), set by InitOpenGL
+    pub vid: [i32; 2],
 }
 
 impl Gl {
@@ -116,19 +116,14 @@ impl Gl {
             line_width: 1.0,
             projection: IDENTITY,
             modelview: IDENTITY,
+            vid: [0; 2],
         }
     }
 }
 
-/// The GL state
-#[inline]
-pub(crate) unsafe fn gl() -> &'static mut Gl {
-    &mut *std::ptr::addr_of_mut!(glState!().gl)
-}
-
 /// glEnable/glDisable(GL_TEXTURE_2D) on the selected unit
-pub(crate) unsafe fn texture_2d(on: bool) {
-    gl().units[glState!().currenttmu as usize].enabled = on;
+pub(crate) fn texture_2d(st: &mut glstate_t, on: bool) {
+    st.gl.units[st.currenttmu as usize].enabled = on;
 }
 
 /// a * b
@@ -165,18 +160,17 @@ pub(crate) fn color_ub(c: [u8; 4]) -> [f32; 4] {
 }
 
 /// glColor4f: the colour of the vertices that have none of their own
-pub(crate) unsafe fn set_color(r: f32, g: f32, b: f32, a: f32) {
-    gl().color = [r, g, b, a].map(|c| c.clamp(0.0, 1.0));
+pub(crate) fn set_color(gl: &mut Gl, r: f32, g: f32, b: f32, a: f32) {
+    gl.color = [r, g, b, a].map(|c| c.clamp(0.0, 1.0));
 }
 
 /// glTexCoord2f: unit 0's coordinate for the vertices that have none
-pub(crate) unsafe fn set_texcoord(s: f32, t: f32) {
-    gl().texCoord = [s, t];
+pub(crate) fn set_texcoord(gl: &mut Gl, s: f32, t: f32) {
+    gl.texCoord = [s, t];
 }
 
 /// glVertex: a vertex with the current colour and texture coordinate
-pub(crate) unsafe fn vertex(pos: [f32; 3]) -> Vertex {
-    let g = gl();
+pub(crate) fn vertex(g: &Gl, pos: [f32; 3]) -> Vertex {
     Vertex { pos, color: g.color, tc0: g.texCoord, tc1: [0.0; 2] }
 }
 
@@ -198,8 +192,8 @@ struct Scratch {
 static SCRATCH: Global<Scratch> = Global::new(Scratch { verts: Vec::new(), idx: Vec::new() });
 
 /// glBegin(prim), `verts`, glEnd()
-pub(crate) unsafe fn draw_prim(prim: Prim, verts: &[Vertex]) {
-    let s = SCRATCH.get();
+pub(crate) fn draw_prim(g: &Gl, prim: Prim, verts: &[Vertex]) {
+    let mut s = SCRATCH.enter();
     let idx = &mut s.idx;
     idx.clear();
     let n = verts.len() as u32;
@@ -225,16 +219,16 @@ pub(crate) unsafe fn draw_prim(prim: Prim, verts: &[Vertex]) {
             }
         }
     }
-    q3vk::draw(&draw_state(matches!(prim, Prim::Lines)), verts, idx);
+    q3vk::draw(&draw_state(g, matches!(prim, Prim::Lines)), verts, idx);
 }
 
 /// glDrawElements(GL_TRIANGLES) of `indexes` into the `numVertexes`
 /// vertices `vertex` gives
-pub(crate) unsafe fn draw_elements(numVertexes: usize, indexes: &[glIndex_t], vertex: impl Fn(usize) -> Vertex) {
-    let s = SCRATCH.get();
+pub(crate) fn draw_elements(g: &Gl, numVertexes: usize, indexes: &[glIndex_t], vertex: impl Fn(usize) -> Vertex) {
+    let mut s = SCRATCH.enter();
     s.verts.clear();
     s.verts.extend((0..numVertexes).map(vertex));
-    q3vk::draw(&draw_state(false), &s.verts, &indexes[..indexes.len() / 3 * 3]);
+    q3vk::draw(&draw_state(g, false), &s.verts, &indexes[..indexes.len() / 3 * 3]);
 }
 
 /// The inverse of m, or the identity if it has none
@@ -300,9 +294,8 @@ fn plane_times(p: &[f32; 4], m: &Mat) -> [f32; 4] {
 
 /// glClipPlane(GL_CLIP_PLANE0) and glEnable: GL keeps the plane in eye
 /// space, through the modelview matrix at the time
-pub(crate) unsafe fn clip_plane(eq: [f64; 4]) {
+pub(crate) fn clip_plane(g: &mut Gl, eq: [f64; 4]) {
     let p: [f32; 4] = eq.map(|x| x as f32);
-    let g = gl();
     g.clip_plane = Some(plane_times(&p, &invert(&g.modelview)));
 }
 
@@ -370,8 +363,8 @@ fn blend_factor(f: GLenum) -> vk::BlendFactor {
 
 /// The scissor rectangle from the top left: the frame, or glScissor's
 /// part of it with GL_SCISSOR_TEST
-unsafe fn scissor_rect(g: &Gl) -> vk::Rect2D {
-    let (fw, fh) = (glConfig!().vidWidth, glConfig!().vidHeight);
+fn scissor_rect(g: &Gl) -> vk::Rect2D {
+    let (fw, fh) = (g.vid[0], g.vid[1]);
     let (x0, y0, x1, y1) = if g.scissor_test {
         let [x, y, w, h] = g.scissor;
         let top = fh - (y + h);
@@ -386,8 +379,7 @@ unsafe fn scissor_rect(g: &Gl) -> vk::Rect2D {
 }
 
 /// The GL state as q3vk takes it, for a draw of triangles or lines
-unsafe fn draw_state(lines: bool) -> q3vk::Draw {
-    let g = &*addr_of!(glState!().gl);
+fn draw_state(g: &Gl, lines: bool) -> q3vk::Draw {
     let mv = &g.modelview;
     let units = g.units.map(|u| {
         let env = match u.env {
@@ -431,7 +423,7 @@ unsafe fn draw_state(lines: bool) -> q3vk::Draw {
         // GL counts y from the bottom: flip with a negative height
         viewport: vk::Viewport {
             x: vx as f32,
-            y: (glConfig!().vidHeight - vy) as f32,
+            y: (g.vid[1] - vy) as f32,
             width: vw.max(1) as f32,
             height: -(vh.max(1) as f32),
             min_depth: g.depth_range.0,
@@ -449,8 +441,7 @@ unsafe fn draw_state(lines: bool) -> q3vk::Draw {
 
 /// glClear of the GL_*_BUFFER_BITs in `mask`, inside the scissor, as the
 /// masks let it; depth clears to 1 and stencil to 0
-pub(crate) unsafe fn clear(mask: GLbitfield) {
-    let g = &*addr_of!(glState!().gl);
+pub(crate) fn clear(g: &Gl, mask: GLbitfield) {
     let color = (mask & GL_COLOR_BUFFER_BIT != 0 && g.color_mask).then(|| g.clear_color.map(|c| c.clamp(0.0, 1.0)));
     let depth = (mask & GL_DEPTH_BUFFER_BIT != 0 && g.depth_mask).then_some(1.0);
     let stencil = (mask & GL_STENCIL_BUFFER_BIT != 0 && g.stencil_write_mask != 0).then_some(0);
@@ -460,8 +451,8 @@ pub(crate) unsafe fn clear(mask: GLbitfield) {
 /// glReadPixels of GL_RGB, GL_RGBA or GL_STENCIL_INDEX bytes: rows from
 /// the bottom, each padded to 4 bytes (GL_PACK_ALIGNMENT). Colour has no
 /// alpha bits, so alpha reads as 255. Nothing outside the frame is read.
-pub(crate) unsafe fn read_pixels(x: i32, y: i32, w: i32, h: i32, format: GLenum, out: *mut u8) {
-    let (fw, fh) = (glConfig!().vidWidth, glConfig!().vidHeight);
+pub(crate) fn read_pixels(g: &Gl, x: i32, y: i32, w: i32, h: i32, format: GLenum, out: &mut [u8]) {
+    let (fw, fh) = (g.vid[0], g.vid[1]);
     if w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > fw || y + h > fh {
         return;
     }
@@ -478,7 +469,9 @@ pub(crate) unsafe fn read_pixels(x: i32, y: i32, w: i32, h: i32, format: GLenum,
     let stride = (w * bpp + 3) & !3;
     for row in 0..h {
         let src = &data[(h - 1 - row) * w * src_bpp..][..w * src_bpp];
-        let dst = std::slice::from_raw_parts_mut(out.add(row * stride), w * bpp);
+        let Some(dst) = out.get_mut(row * stride..row * stride + w * bpp) else {
+            return;
+        };
         match bpp {
             3 => {
                 for (d, s) in dst.chunks_exact_mut(3).zip(src.chunks_exact(4)) {

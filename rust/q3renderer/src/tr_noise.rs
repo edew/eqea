@@ -3,9 +3,9 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_main::Renderer;
+use q3shared::libc::{c_rand, c_srand};
 
-/// tr_noise.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
+/// tr_noise.c's file statics, in the [`Renderer`](crate::state::Renderer).
 pub struct Noise {
     pub(crate) s_noise_table: [f32; NOISE_SIZE],
     pub(crate) s_noise_perm: [c_int; NOISE_SIZE],
@@ -44,12 +44,12 @@ fn GetNoiseValue(r: &Renderer, x: c_int, y: c_int, z: c_int, t: c_int) -> f32 {
     r.noise.s_noise_table[index as usize]
 }
 
-pub(crate) unsafe fn R_NoiseInit(r: &mut Renderer) {
-    srand(1001);
+pub(crate) fn R_NoiseInit(r: &mut Renderer) {
+    c_srand(1001);
 
     for i in 0..NOISE_SIZE {
-        r.noise.s_noise_table[i] = ((rand() as f32 / RAND_MAX as f32) as f64 * 2.0 - 1.0) as f32;
-        r.noise.s_noise_perm[i] = c_ftoi(rand() as f32 / RAND_MAX as f32 * 255.0) as u8 as c_int;
+        r.noise.s_noise_table[i] = ((c_rand() as f32 / RAND_MAX as f32) as f64 * 2.0 - 1.0) as f32;
+        r.noise.s_noise_perm[i] = c_ftoi(c_rand() as f32 / RAND_MAX as f32 * 255.0) as u8 as c_int;
     }
 }
 

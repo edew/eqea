@@ -12,15 +12,27 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_image::R_GetSkinByHandle;
 use crate::tr_init::{r_lodbias, r_lodscale, r_shadows};
 use crate::tr_light::R_SetupEntityLighting;
-use crate::tr_main::Renderer;
 use crate::tr_main::{R_AddDrawSurf, R_CullLocalBox, R_CullLocalPointAndRadius};
 use crate::tr_shader::R_GetShaderByHandle;
 use q3shared::q_math::RadiusFromBounds;
 
-unsafe fn ProjectRadius(r: &mut Renderer, radius: f32, location: *mut vec_t) -> f32 {
+/// C `strcmp(a, b) == 0` on two char arrays
+fn cstr_eq(a: &[c_char], b: &[c_char]) -> bool {
+    for i in 0..a.len().max(b.len()) {
+        let (x, y) = (a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0));
+        if x != y {
+            return false;
+        }
+        if x == 0 {
+            return true;
+        }
+    }
+    true
+}
+
+fn ProjectRadius(r: &Renderer, radius: f32, location: &vec3_t) -> f32 {
     let mut p = [0f32; 3];
     let mut projected = [0f32; 4];
 
@@ -53,18 +65,18 @@ unsafe fn ProjectRadius(r: &mut Renderer, radius: f32, location: *mut vec_t) -> 
     pr
 }
 
-unsafe fn R_CullModel(r: &mut Renderer, header: *mut md3Header_t, ent: *mut trRefEntity_t) -> c_int {
+fn R_CullModel(r: &mut Renderer, md3: &Md3Model, ent: EntIdx) -> c_int {
     let mut bounds = [[0f32; 3]; 2];
+    let e = r.ent(ent).e;
 
     // compute frame pointers
-    let frames = (header as *mut byte).offset((*header).ofsFrames as isize) as *mut md3Frame_t;
-    let newFrame = frames.offset((*ent).e.frame as isize);
-    let oldFrame = frames.offset((*ent).e.oldframe as isize);
+    let newFrame = md3.frames[e.frame as usize];
+    let oldFrame = md3.frames[e.oldframe as usize];
 
     // cull bounding sphere ONLY if this is not an upscaled entity
-    if (*ent).e.nonNormalizedAxes == 0 {
-        if (*ent).e.frame == (*ent).e.oldframe {
-            match R_CullLocalPointAndRadius(r, (*newFrame).localOrigin.as_mut_ptr(), (*newFrame).radius) {
+    if e.nonNormalizedAxes == 0 {
+        if e.frame == e.oldframe {
+            match R_CullLocalPointAndRadius(r, &newFrame.localOrigin, newFrame.radius) {
                 CULL_OUT => {
                     r.tr.pc.c_sphere_cull_md3_out += 1;
                     return CULL_OUT;
@@ -83,11 +95,11 @@ unsafe fn R_CullModel(r: &mut Renderer, header: *mut md3Header_t, ent: *mut trRe
         } else {
             let sphereCullB: c_int;
 
-            let sphereCull = R_CullLocalPointAndRadius(r, (*newFrame).localOrigin.as_mut_ptr(), (*newFrame).radius);
-            if newFrame == oldFrame {
+            let sphereCull = R_CullLocalPointAndRadius(r, &newFrame.localOrigin, newFrame.radius);
+            if e.frame == e.oldframe {
                 sphereCullB = sphereCull;
             } else {
-                sphereCullB = R_CullLocalPointAndRadius(r, (*oldFrame).localOrigin.as_mut_ptr(), (*oldFrame).radius);
+                sphereCullB = R_CullLocalPointAndRadius(r, &oldFrame.localOrigin, oldFrame.radius);
             }
 
             if sphereCull == sphereCullB {
@@ -106,19 +118,13 @@ unsafe fn R_CullModel(r: &mut Renderer, header: *mut md3Header_t, ent: *mut trRe
 
     // calculate a bounding box in the current coordinate system
     for i in 0..3 {
-        bounds[0][i] = if (*oldFrame).bounds[0][i] < (*newFrame).bounds[0][i] {
-            (*oldFrame).bounds[0][i]
-        } else {
-            (*newFrame).bounds[0][i]
-        };
-        bounds[1][i] = if (*oldFrame).bounds[1][i] > (*newFrame).bounds[1][i] {
-            (*oldFrame).bounds[1][i]
-        } else {
-            (*newFrame).bounds[1][i]
-        };
+        bounds[0][i] =
+            if oldFrame.bounds[0][i] < newFrame.bounds[0][i] { oldFrame.bounds[0][i] } else { newFrame.bounds[0][i] };
+        bounds[1][i] =
+            if oldFrame.bounds[1][i] > newFrame.bounds[1][i] { oldFrame.bounds[1][i] } else { newFrame.bounds[1][i] };
     }
 
-    match R_CullLocalBox(r, bounds.as_mut_ptr()) {
+    match R_CullLocalBox(r, &bounds) {
         CULL_IN => {
             r.tr.pc.c_box_cull_md3_in += 1;
             CULL_IN
@@ -134,28 +140,28 @@ unsafe fn R_CullModel(r: &mut Renderer, header: *mut md3Header_t, ent: *mut trRe
     }
 }
 
-pub(crate) unsafe fn R_ComputeLOD(r: &mut Renderer, ent: *mut trRefEntity_t) -> c_int {
+pub(crate) fn R_ComputeLOD(r: &mut Renderer, ent: EntIdx) -> c_int {
     let radius: f32;
     let mut flod: f32;
     let mut lodscale: f32;
     let projectedRadius: f32;
     let mut lod: c_int;
-    let model = r.tr.currentModel;
+    let model = &r.tr.models[r.tr.currentModel.unwrap()];
+    let numLods = model.numLods;
+    let e = &r.ent(ent).e;
 
-    if (*model).numLods < 2 {
+    if numLods < 2 {
         // model has only 1 LOD level, skip computations and bias
         lod = 0;
     } else {
         // multiple LODs exist, so compute projected bounding sphere
         // and use that as a criteria for selecting LOD
 
-        let mut frame = ((*model).md3[0] as *mut u8).offset((*(*model).md3[0]).ofsFrames as isize) as *mut md3Frame_t;
+        let frame = &model.md3[0].as_ref().unwrap().frames[e.frame as usize];
 
-        frame = frame.offset((*ent).e.frame as isize);
+        radius = RadiusFromBounds(&frame.bounds[0], &frame.bounds[1]);
 
-        radius = RadiusFromBounds((*frame).bounds[0].as_ptr(), (*frame).bounds[1].as_ptr());
-
-        projectedRadius = ProjectRadius(r, radius, (*ent).e.origin.as_mut_ptr());
+        projectedRadius = ProjectRadius(r, radius, &e.origin);
         if projectedRadius != 0.0 {
             lodscale = r_lodscale.get().value();
             if lodscale > 20.0 {
@@ -167,20 +173,20 @@ pub(crate) unsafe fn R_ComputeLOD(r: &mut Renderer, ent: *mut trRefEntity_t) -> 
             flod = 0.0;
         }
 
-        flod *= (*model).numLods as f32;
+        flod *= numLods as f32;
         lod = myftol(flod);
 
         if lod < 0 {
             lod = 0;
-        } else if lod >= (*model).numLods {
-            lod = (*model).numLods - 1;
+        } else if lod >= numLods {
+            lod = numLods - 1;
         }
     }
 
     lod = lod.wrapping_add(r_lodbias.get().integer());
 
-    if lod >= (*model).numLods {
-        lod = (*model).numLods - 1;
+    if lod >= numLods {
+        lod = numLods - 1;
     }
     if lod < 0 {
         lod = 0;
@@ -189,25 +195,27 @@ pub(crate) unsafe fn R_ComputeLOD(r: &mut Renderer, ent: *mut trRefEntity_t) -> 
     lod
 }
 
-pub(crate) unsafe fn R_ComputeFogNum(r: &mut Renderer, header: *mut md3Header_t, ent: *mut trRefEntity_t) -> c_int {
+pub(crate) fn R_ComputeFogNum(r: &Renderer, md3: &Md3Model, ent: EntIdx) -> c_int {
     let mut localOrigin = [0f32; 3];
 
     if r.tr.refdef.rdflags & RDF_NOWORLDMODEL != 0 {
         return 0;
     }
+    // (the C dereferences tr.world here)
+    let Some(world) = r.tr.world.as_ref() else { return 0 };
 
     // FIXME: non-normalized axis issues
-    let md3Frame =
-        ((header as *mut byte).offset((*header).ofsFrames as isize) as *mut md3Frame_t).offset((*ent).e.frame as isize);
-    VectorAdd(&(*ent).e.origin, &(*md3Frame).localOrigin, &mut localOrigin);
-    for i in 1..((*r.tr.world).fogs.len() as c_int) {
-        let fog = (*r.tr.world).fogs.as_mut_ptr().offset(i as isize);
+    let e = &r.ent(ent).e;
+    let md3Frame = &md3.frames[e.frame as usize];
+    VectorAdd(&e.origin, &md3Frame.localOrigin, &mut localOrigin);
+    for i in 1..(world.fogs.len() as c_int) {
+        let fog = &world.fogs[i as usize];
         let mut j = 0;
         while j < 3 {
-            if localOrigin[j] - (*md3Frame).radius >= (*fog).bounds[1][j] {
+            if localOrigin[j] - md3Frame.radius >= fog.bounds[1][j] {
                 break;
             }
-            if localOrigin[j] + (*md3Frame).radius <= (*fog).bounds[0][j] {
+            if localOrigin[j] + md3Frame.radius <= fog.bounds[0][j] {
                 break;
             }
             j += 1;
@@ -220,16 +228,18 @@ pub(crate) unsafe fn R_ComputeFogNum(r: &mut Renderer, header: *mut md3Header_t,
     0
 }
 
-pub(crate) unsafe fn R_AddMD3Surfaces(r: &mut Renderer, ent: *mut trRefEntity_t) {
-    let mut shader: *mut shader_t;
+pub(crate) fn R_AddMD3Surfaces(r: &mut Renderer, ent: EntIdx) {
+    let mut shader: ShaderId;
+    let mid = r.tr.currentModel.unwrap();
 
     // don't add third_person objects if not in a portal
-    let personalModel = ((*ent).e.renderfx & RF_THIRD_PERSON) != 0 && r.tr.viewParms.isPortal == 0;
+    let personalModel = (r.ent(ent).e.renderfx & RF_THIRD_PERSON) != 0 && r.tr.viewParms.isPortal == 0;
 
-    let numFrames = (*(*r.tr.currentModel).md3[0]).numFrames;
-    if (*ent).e.renderfx & RF_WRAP_FRAMES != 0 && numFrames != 0 {
-        (*ent).e.frame = (*ent).e.frame.wrapping_rem(numFrames);
-        (*ent).e.oldframe = (*ent).e.oldframe.wrapping_rem(numFrames);
+    let numFrames = r.tr.models[mid].md3[0].as_ref().unwrap().header.numFrames;
+    if r.ent(ent).e.renderfx & RF_WRAP_FRAMES != 0 && numFrames != 0 {
+        let e = &mut r.ent_mut(ent).e;
+        e.frame = e.frame.wrapping_rem(numFrames);
+        e.oldframe = e.oldframe.wrapping_rem(numFrames);
     }
 
     //
@@ -238,16 +248,20 @@ pub(crate) unsafe fn R_AddMD3Surfaces(r: &mut Renderer, ent: *mut trRefEntity_t)
     // when the surfaces are rendered, they don't need to be
     // range checked again.
     //
-    if (*ent).e.frame >= numFrames || (*ent).e.frame < 0 || (*ent).e.oldframe >= numFrames || (*ent).e.oldframe < 0 {
-        ri_printf!(
-            PRINT_DEVELOPER,
-            "R_AddMD3Surfaces: no such frame %d to %d for '%s'\n",
-            (*ent).e.oldframe,
-            (*ent).e.frame,
-            (*r.tr.currentModel).name.as_ptr()
-        );
-        (*ent).e.frame = 0;
-        (*ent).e.oldframe = 0;
+    {
+        let e = r.ent(ent).e;
+        if e.frame >= numFrames || e.frame < 0 || e.oldframe >= numFrames || e.oldframe < 0 {
+            ri_printf!(
+                PRINT_DEVELOPER,
+                "R_AddMD3Surfaces: no such frame %d to %d for '%s'\n",
+                e.oldframe,
+                e.frame,
+                r.tr.models[mid].name.as_ptr()
+            );
+            let e = &mut r.ent_mut(ent).e;
+            e.frame = 0;
+            e.oldframe = 0;
+        }
     }
 
     //
@@ -255,13 +269,13 @@ pub(crate) unsafe fn R_AddMD3Surfaces(r: &mut Renderer, ent: *mut trRefEntity_t)
     //
     let lod = R_ComputeLOD(r, ent);
 
-    let header = (*r.tr.currentModel).md3[lod as usize];
+    let header = r.tr.models[mid].md3[lod as usize].clone().unwrap();
 
     //
     // cull the entire model if merged bounding box of both frames
     // is outside the view frustum.
     //
-    let cull = R_CullModel(r, header, ent);
+    let cull = R_CullModel(r, &header, ent);
     if cull == CULL_OUT {
         return;
     }
@@ -270,30 +284,31 @@ pub(crate) unsafe fn R_AddMD3Surfaces(r: &mut Renderer, ent: *mut trRefEntity_t)
     // set up lighting now that we know we aren't culled
     //
     if !personalModel || r_shadows.get().integer() > 1 {
-        R_SetupEntityLighting(r, addr_of!(r.tr.refdef), ent);
+        let refdef = r.tr.refdef;
+        R_SetupEntityLighting(r, &refdef, ent);
     }
 
     //
     // see if we are in a fog volume
     //
-    let fogNum = R_ComputeFogNum(r, header, ent);
+    let fogNum = R_ComputeFogNum(r, &header, ent);
 
     //
     // draw all surfaces
     //
-    let mut surface = (header as *mut byte).offset((*header).ofsSurfaces as isize) as *mut md3Surface_t;
-    for _ in 0..(*header).numSurfaces {
-        if (*ent).e.customShader != 0 {
-            shader = R_GetShaderByHandle(r, (*ent).e.customShader);
-        } else if (*ent).e.customSkin > 0 && (*ent).e.customSkin < r.tr.numSkins {
-            let skin = R_GetSkinByHandle(r, (*ent).e.customSkin);
+    let e = r.ent(ent).e;
+    for (si, surface) in header.surfaces.iter().enumerate() {
+        if e.customShader != 0 {
+            shader = R_GetShaderByHandle(r, e.customShader);
+        } else if e.customSkin > 0 && (e.customSkin as usize) < r.tr.skins.len() {
+            let skin = &r.tr.skins[e.customSkin as usize];
 
             // match the surface name to something in the skin file
             shader = r.tr.defaultShader;
-            for j in 0..(*skin).numSurfaces as usize {
+            for j in 0..skin.surfaces.len() {
                 // the names have both been lowercased
-                if strcmp((*(*skin).surfaces[j]).name.as_ptr(), (*surface).name.as_ptr()) == 0 {
-                    shader = (*(*skin).surfaces[j]).shader;
+                if cstr_eq(&skin.surfaces[j].name, &surface.header.name) {
+                    shader = skin.surfaces[j].shader;
                     break;
                 }
             }
@@ -301,30 +316,30 @@ pub(crate) unsafe fn R_AddMD3Surfaces(r: &mut Renderer, ent: *mut trRefEntity_t)
                 ri_printf!(
                     PRINT_DEVELOPER,
                     "WARNING: no shader for surface %s in skin %s\n",
-                    (*surface).name.as_ptr(),
-                    (*skin).name.as_ptr()
+                    surface.header.name.as_ptr(),
+                    skin.name.as_ptr()
                 );
-            } else if (*shader).defaultShader != 0 {
+            } else if r.tr.shaders[shader].defaultShader != 0 {
                 ri_printf!(
                     PRINT_DEVELOPER,
                     "WARNING: shader %s in skin %s not found\n",
-                    (*shader).name.as_ptr(),
-                    (*skin).name.as_ptr()
+                    r.tr.shaders[shader].name.as_ptr(),
+                    skin.name.as_ptr()
                 );
             }
-        } else if (*surface).numShaders <= 0 {
+        } else if surface.header.numShaders <= 0 {
             shader = r.tr.defaultShader;
         } else {
-            let mut md3Shader = (surface as *mut byte).offset((*surface).ofsShaders as isize) as *mut md3Shader_t;
-            let k = (*ent).e.skinNum.wrapping_rem((*surface).numShaders);
+            let k = e.skinNum.wrapping_rem(surface.header.numShaders);
             if k < 0 {
                 // the C reads before the shader list (see the module doc)
                 shader = r.tr.defaultShader;
             } else {
-                md3Shader = md3Shader.offset(k as isize);
-                shader = r.tr.shaders[(*md3Shader).shaderIndex as usize];
+                shader = surface.shaders[k as usize].shaderIndex as usize;
             }
         }
+
+        let surf = SurfRef::Md3 { model: mid, lod: lod as u8, surf: si as u16 };
 
         // we will add shadows even if the main object isn't visible in the view
 
@@ -332,26 +347,24 @@ pub(crate) unsafe fn R_AddMD3Surfaces(r: &mut Renderer, ent: *mut trRefEntity_t)
         if !personalModel
             && r_shadows.get().integer() == 2
             && fogNum == 0
-            && ((*ent).e.renderfx & (RF_NOSHADOW | RF_DEPTHHACK)) == 0
-            && (*shader).sort == SS_OPAQUE as f32
+            && (e.renderfx & (RF_NOSHADOW | RF_DEPTHHACK)) == 0
+            && r.tr.shaders[shader].sort == SS_OPAQUE as f32
         {
-            R_AddDrawSurf(r, surface as *mut surfaceType_t, r.tr.shadowShader, 0, qfalse as c_int);
+            R_AddDrawSurf(r, surf, r.tr.shadowShader, 0, qfalse as c_int);
         }
 
         // projection shadows work fine with personal models
         if r_shadows.get().integer() == 3
             && fogNum == 0
-            && ((*ent).e.renderfx & RF_SHADOW_PLANE) != 0
-            && (*shader).sort == SS_OPAQUE as f32
+            && (e.renderfx & RF_SHADOW_PLANE) != 0
+            && r.tr.shaders[shader].sort == SS_OPAQUE as f32
         {
-            R_AddDrawSurf(r, surface as *mut surfaceType_t, r.tr.projectionShadowShader, 0, qfalse as c_int);
+            R_AddDrawSurf(r, surf, r.tr.projectionShadowShader, 0, qfalse as c_int);
         }
 
         // don't add third_person objects if not viewing through a portal
         if !personalModel {
-            R_AddDrawSurf(r, surface as *mut surfaceType_t, shader, fogNum, qfalse as c_int);
+            R_AddDrawSurf(r, surf, shader, fogNum, qfalse as c_int);
         }
-
-        surface = (surface as *mut byte).offset((*surface).ofsEnd as isize) as *mut md3Surface_t;
     }
 }
