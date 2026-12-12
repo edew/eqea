@@ -31,6 +31,7 @@ use crate::l_libvar::{LibVarSet, LibVarString, LibVarValue};
 use crate::l_precomp::*;
 use crate::l_struct::ReadStructure;
 use crate::shared::*;
+use crate::slots::Slots;
 use q3shared::c_ftoi;
 
 const MAX_CLIENTS: usize = 64;
@@ -141,15 +142,10 @@ static projectileinfo_struct: structdef_t<projectileinfo_t> = structdef_t { fiel
 
 /// be_ai_weap.c's globals (`BotLibState::weap`): the weapon states (handles
 /// 1 to MAX_CLIENTS) and the weapon configuration.
+#[derive(Default)]
 pub struct WeapState {
-    pub botweaponstates: [Option<bot_weaponstate_t>; MAX_CLIENTS + 1],
+    pub botweaponstates: Slots<bot_weaponstate_t>,
     pub weaponconfig: Option<weaponconfig_t>,
-}
-
-impl WeapState {
-    pub const fn new() -> Self {
-        WeapState { botweaponstates: [const { None }; MAX_CLIENTS + 1], weaponconfig: None }
-    }
 }
 
 pub(crate) fn BotValidWeaponNumber(weaponnum: c_int, weapai: &WeapState) -> c_int {
@@ -165,11 +161,11 @@ pub(crate) fn BotValidWeaponNumber(weaponnum: c_int, weapai: &WeapState) -> c_in
 
 /// the handle's slot in `botweaponstates`, None (the error printed) if not a weapon state
 pub(crate) fn BotWeaponStateFromHandle(handle: c_int, weapai: &WeapState) -> Option<usize> {
-    if handle <= 0 || handle > MAX_CLIENTS as c_int {
+    if !weapai.botweaponstates.in_range(handle) {
         bprint!(PRT_FATAL, c"move state handle %d out of range\n", handle);
         return None;
     }
-    if weapai.botweaponstates[handle as usize].is_none() {
+    if weapai.botweaponstates.get(handle).is_none() {
         bprint!(PRT_FATAL, c"invalid move state %d\n", handle);
         return None;
     }
@@ -179,7 +175,7 @@ pub(crate) fn BotWeaponStateFromHandle(handle: c_int, weapai: &WeapState) -> Opt
 /// the weapon state of a handle `BotWeaponStateFromHandle` gave
 #[inline]
 fn wstate(weapai: &mut WeapState, h: usize) -> &mut bot_weaponstate_t {
-    match weapai.botweaponstates[h].as_mut() {
+    match weapai.botweaponstates.get_mut(h as c_int) {
         Some(ws) => ws,
         None => panic!("weapon state {h} is not allocated"),
     }
@@ -354,7 +350,7 @@ pub(crate) fn BotChooseBestFightWeapon(weaponstate: c_int, inventory: &[c_int], 
     let Some(wc) = &bl.weap.weaponconfig else {
         return 0;
     };
-    let Some(ws) = bl.weap.botweaponstates[h].as_ref() else {
+    let Some(ws) = bl.weap.botweaponstates.get(h as c_int) else {
         return 0;
     };
 
@@ -395,26 +391,20 @@ pub(crate) fn BotResetWeaponState(weaponstate: c_int, weapai: &mut WeapState) {
 }
 
 pub(crate) fn BotAllocWeaponState(weapai: &mut WeapState) -> c_int {
-    for i in 1..=MAX_CLIENTS {
-        if weapai.botweaponstates[i].is_none() {
-            weapai.botweaponstates[i] = Some(bot_weaponstate_t::default());
-            return i as c_int;
-        }
-    }
-    0
+    weapai.botweaponstates.alloc(bot_weaponstate_t::default()).unwrap_or(0)
 }
 
 pub(crate) fn BotFreeWeaponState(handle: c_int, bl: &mut BotLibState) {
-    if handle <= 0 || handle > MAX_CLIENTS as c_int {
+    if !bl.weap.botweaponstates.in_range(handle) {
         bprint!(PRT_FATAL, c"move state handle %d out of range\n", handle);
         return;
     }
-    if bl.weap.botweaponstates[handle as usize].is_none() {
+    if bl.weap.botweaponstates.get(handle).is_none() {
         bprint!(PRT_FATAL, c"invalid move state %d\n", handle);
         return;
     }
     BotFreeWeaponWeights(handle, &mut bl.weap, &mut bl.weight);
-    bl.weap.botweaponstates[handle as usize] = None;
+    bl.weap.botweaponstates.free(handle);
 }
 
 pub(crate) fn BotSetupWeaponAI(bl: &mut BotLibState) -> c_int {
@@ -432,7 +422,7 @@ pub(crate) fn BotShutdownWeaponAI(bl: &mut BotLibState) {
     bl.weap.weaponconfig = None;
 
     for i in 1..=MAX_CLIENTS {
-        if bl.weap.botweaponstates[i].is_some() {
+        if bl.weap.botweaponstates.get(i as c_int).is_some() {
             BotFreeWeaponState(i as c_int, bl);
         }
     }

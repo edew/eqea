@@ -46,6 +46,7 @@ use crate::l_precomp::*;
 use crate::shared::*;
 
 /// All the botlib's state (the C's globals of each file), in one Global
+#[derive(Default)]
 pub struct BotLibState {
     /// be_aas_*.c's `aasworld`
     pub aas: AasWorld,
@@ -67,24 +68,8 @@ pub struct BotLibState {
     pub weap: WeapState,
 }
 
-impl BotLibState {
-    pub const fn new() -> Self {
-        BotLibState {
-            aas: AasWorld::new(),
-            ea: EaState::new(),
-            precomp: Precomp::new(),
-            weight: WeightState::new(),
-            character: CharState::new(),
-            goal: GoalState::new(),
-            mv: MoveState::new(),
-            chat: ChatState::new(),
-            weap: WeapState::new(),
-        }
-    }
-}
-
 /// The botlib's state, entered by each `BotLib` method
-q3shared::global!(pub static BOTLIB: BotLibState = BotLibState::new(););
+q3shared::global!(pub static BOTLIB: BotLibState = BotLibState::default(););
 
 /// The part of the state an export function takes as its last parameter:
 /// `BotLibState` itself or one of its fields (picked by the parameter's type)

@@ -77,6 +77,7 @@ use crate::l_libvar::{LibVarGetValue, LibVarString, LibVarValue};
 use crate::l_precomp::*;
 use crate::l_script::StripDoubleQuotes;
 use crate::shared::*;
+use crate::slots::Slots;
 use q3shared::c_ftoi;
 
 const MAX_CLIENTS: usize = 64;
@@ -103,9 +104,10 @@ const CHATMESSAGE_RECENTTIME: c_int = 20;
 const MSG_SIZE: usize = MAX_MESSAGE_SIZE as usize;
 const MAXVARS: usize = MAX_MATCHVARIABLES as usize;
 
-type ChatStates = [Option<Box<bot_chatstate_t>>; MAX_CLIENTS + 1];
+type ChatStates = Slots<Box<bot_chatstate_t>>;
 
 /// be_ai_chat.c's globals (`BotLibState::chat`)
+#[derive(Default)]
 pub struct ChatState {
     /// the chat files (`ChatIdx`): see the module doc
     pub ichatdata: Vec<Option<bot_ichatdata_t>>,
@@ -121,20 +123,6 @@ pub struct ChatState {
     pub randomstrings: Vec<bot_randomlist_t>,
     /// reply chats
     pub replychats: Vec<bot_replychat_t>,
-}
-
-impl ChatState {
-    pub const fn new() -> Self {
-        ChatState {
-            ichatdata: Vec::new(),
-            botchatstates: [const { None }; MAX_CLIENTS + 1],
-            freeconsolemessages: 0,
-            matchtemplates: Vec::new(),
-            synonyms: Vec::new(),
-            randomstrings: Vec::new(),
-            replychats: Vec::new(),
-        }
-    }
 }
 
 /// q_shared.h's `random()`: `((rand () & 0x7fff) / ((float)0x7fff))`
@@ -186,12 +174,12 @@ fn strcat_vec(dest: &mut Vec<u8>, src: &[u8]) {
 }
 
 pub(crate) fn BotChatStateFromHandle(handle: c_int, states: &mut ChatStates) -> Option<&mut bot_chatstate_t> {
-    if handle <= 0 || handle > MAX_CLIENTS as c_int {
+    if !states.in_range(handle) {
         bprint!(PRT_FATAL, c"chat state handle %d out of range\n", handle);
         return None;
     }
-    match states[handle as usize].as_deref_mut() {
-        Some(cs) => Some(cs),
+    match states.get_mut(handle) {
+        Some(cs) => Some(&mut **cs),
         None => {
             bprint!(PRT_FATAL, c"invalid chat state %d\n", handle);
             None
@@ -203,7 +191,7 @@ pub(crate) fn BotChatStateFromHandle(handle: c_int, states: &mut ChatStates) -> 
 /// the chat state too (put it back after)
 fn take_chatstate(handle: c_int, chatai: &mut ChatState) -> Option<Box<bot_chatstate_t>> {
     BotChatStateFromHandle(handle, &mut chatai.botchatstates)?;
-    chatai.botchatstates[handle as usize].take()
+    chatai.botchatstates.take(handle)
 }
 
 /// initialize the heap with unused console messages
@@ -1762,7 +1750,7 @@ pub(crate) fn BotInitialChat(
             BotConstructChatMessage(&mut cs, &message, mcontext as c_long as c_ulong, &match_, 0, qfalse, chatai);
         }
     }
-    chatai.botchatstates[chatstate as usize] = Some(cs);
+    chatai.botchatstates.put_back(chatstate, cs);
 }
 
 /// a var NULL in the C: None
@@ -1788,7 +1776,7 @@ pub(crate) fn BotReplyChat(
     let now = AAS_Time(aas);
     let vars = [var0, var1, var2, var3, var4, var5, var6, var7];
     let r = reply_chat(&mut cs, message, mcontext, vcontext, vars, now, chatai);
-    chatai.botchatstates[chatstate as usize] = Some(cs);
+    chatai.botchatstates.put_back(chatstate, cs);
     r
 }
 
@@ -1970,30 +1958,27 @@ pub(crate) fn BotSetChatName(chatstate: c_int, name: &CStr, client: c_int, chata
 }
 
 pub(crate) fn BotAllocChatState(chatai: &mut ChatState) -> c_int {
-    for i in 1..=MAX_CLIENTS {
-        if chatai.botchatstates[i].is_none() {
-            chatai.botchatstates[i] = Some(Box::new(bot_chatstate_t {
-                gender: 0,
-                client: 0,
-                name: [0; 32],
-                chatmessage: [0; MSG_SIZE],
-                handle: 0,
-                messages: Vec::new(),
-                numconsolemessages: 0,
-                chat: None,
-            }));
-            return i as c_int;
-        }
-    }
-    0
+    chatai
+        .botchatstates
+        .alloc(Box::new(bot_chatstate_t {
+            gender: 0,
+            client: 0,
+            name: [0; 32],
+            chatmessage: [0; MSG_SIZE],
+            handle: 0,
+            messages: Vec::new(),
+            numconsolemessages: 0,
+            chat: None,
+        }))
+        .unwrap_or(0)
 }
 
 pub(crate) fn BotFreeChatState(handle: c_int, chatai: &mut ChatState) {
-    if handle <= 0 || handle > MAX_CLIENTS as c_int {
+    if !chatai.botchatstates.in_range(handle) {
         bprint!(PRT_FATAL, c"chat state handle %d out of range\n", handle);
         return;
     }
-    let Some(cs) = chatai.botchatstates[handle as usize].as_deref_mut() else {
+    let Some(cs) = chatai.botchatstates.get_mut(handle) else {
         bprint!(PRT_FATAL, c"invalid chat state %d\n", handle);
         return;
     };
@@ -2002,7 +1987,7 @@ pub(crate) fn BotFreeChatState(handle: c_int, chatai: &mut ChatState) {
     }
     //free all the console messages left in the chat state
     chatai.freeconsolemessages += cs.messages.len();
-    chatai.botchatstates[handle as usize] = None;
+    chatai.botchatstates.free(handle);
 }
 
 pub(crate) fn BotSetupChatAI(bl: &mut BotLibState) -> c_int {
@@ -2027,7 +2012,7 @@ pub(crate) fn BotSetupChatAI(bl: &mut BotLibState) -> c_int {
 pub(crate) fn BotShutdownChatAI(chatai: &mut ChatState) {
     //free all remaining chat states
     for i in 0..MAX_CLIENTS {
-        if chatai.botchatstates[i].is_some() {
+        if chatai.botchatstates.get(i as c_int).is_some() {
             BotFreeChatState(i as c_int, chatai);
         }
     }

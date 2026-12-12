@@ -23,6 +23,7 @@ use crate::l_libvar::LibVarGetValue;
 use crate::l_precomp::*;
 use crate::l_script::StripDoubleQuotes;
 use crate::shared::*;
+use crate::slots::Slots;
 use q3shared::{c_dtoi, c_ftoi};
 
 const MAX_CHARACTERISTICS: c_int = 80;
@@ -33,18 +34,12 @@ const CT_STRING: c_char = 3;
 
 const DEFAULT_CHARACTER: &CStr = c"bots/default_c.c";
 const BOTFILESBASEFOLDER: &CStr = c"botfiles";
-const MAX_CLIENTS: c_int = 64;
 
 /// be_ai_char.c's globals (`BotLibState::character`): the characters,
 /// handles 1 to MAX_CLIENTS (slot 0 is unused).
+#[derive(Default)]
 pub struct CharState {
-    pub botcharacters: [Option<bot_character_t>; MAX_CLIENTS as usize + 1],
-}
-
-impl CharState {
-    pub const fn new() -> Self {
-        CharState { botcharacters: [const { None }; MAX_CLIENTS as usize + 1] }
-    }
+    pub botcharacters: Slots<bot_character_t>,
 }
 
 /// a new character: no characteristics set (the C's cleared allocation: the
@@ -58,11 +53,11 @@ fn new_character() -> bot_character_t {
 }
 
 pub(crate) fn BotCharacterFromHandle(handle: c_int, charai: &CharState) -> Option<&bot_character_t> {
-    if handle <= 0 || handle > MAX_CLIENTS {
+    if !charai.botcharacters.in_range(handle) {
         bprint!(PRT_FATAL, c"character handle %d out of range\n", handle);
         return None;
     }
-    let ch = charai.botcharacters[handle as usize].as_ref();
+    let ch = charai.botcharacters.get(handle);
     if ch.is_none() {
         bprint!(PRT_FATAL, c"invalid character %d\n", handle);
     }
@@ -86,15 +81,15 @@ pub(crate) fn BotDumpCharacter(ch: &bot_character_t) {
 }
 
 pub(crate) fn BotFreeCharacter2(handle: c_int, charai: &mut CharState) {
-    if handle <= 0 || handle > MAX_CLIENTS {
+    if !charai.botcharacters.in_range(handle) {
         bprint!(PRT_FATAL, c"character handle %d out of range\n", handle);
         return;
     }
-    if charai.botcharacters[handle as usize].is_none() {
+    if charai.botcharacters.get(handle).is_none() {
         bprint!(PRT_FATAL, c"invalid character %d\n", handle);
         return;
     }
-    charai.botcharacters[handle as usize] = None;
+    charai.botcharacters.free(handle);
 }
 
 pub(crate) fn BotFreeCharacter(handle: c_int, charai: &mut CharState) {
@@ -213,10 +208,7 @@ fn streq(a: &[c_char], b: &CStr) -> bool {
 }
 
 pub(crate) fn BotFindCachedCharacter(charfile: &CStr, skill: f32, charai: &CharState) -> c_int {
-    for handle in 1..=MAX_CLIENTS {
-        let Some(c) = &charai.botcharacters[handle as usize] else {
-            continue;
-        };
+    for (handle, c) in charai.botcharacters.iter() {
         if cstr(&c.filename) == charfile && (skill < 0.0 || ((c.skill - skill) as f64).abs() < 0.01) {
             return handle;
         }
@@ -226,14 +218,7 @@ pub(crate) fn BotFindCachedCharacter(charfile: &CStr, skill: f32, charai: &CharS
 
 /// the first free handle, 0 if none
 fn free_handle(charai: &CharState) -> c_int {
-    let mut handle = 1;
-    while handle <= MAX_CLIENTS {
-        if charai.botcharacters[handle as usize].is_none() {
-            return handle;
-        }
-        handle += 1;
-    }
-    0
+    charai.botcharacters.first_free().unwrap_or(0)
 }
 
 pub(crate) fn BotLoadCachedCharacter(charfile: &CStr, skill: f32, reload: c_int, bl: &mut BotLibState) -> c_int {
@@ -257,7 +242,7 @@ pub(crate) fn BotLoadCachedCharacter(charfile: &CStr, skill: f32, reload: c_int,
     let intskill = c_dtoi(skill as f64 + 0.5);
     //try to load the character with the given skill
     if let Some(ch) = BotLoadCharacterFromFile(charfile, intskill, &mut bl.precomp) {
-        bl.character.botcharacters[handle as usize] = Some(ch);
+        bl.character.botcharacters.insert(handle, ch);
         //
         bprint!(PRT_MESSAGE, c"loaded skill %d from %s\n", intskill, charfile);
         return handle;
@@ -275,7 +260,7 @@ pub(crate) fn BotLoadCachedCharacter(charfile: &CStr, skill: f32, reload: c_int,
     }
     //try to load the default character with the given skill
     if let Some(ch) = BotLoadCharacterFromFile(DEFAULT_CHARACTER, intskill, &mut bl.precomp) {
-        bl.character.botcharacters[handle as usize] = Some(ch);
+        bl.character.botcharacters.insert(handle, ch);
         bprint!(PRT_MESSAGE, c"loaded default skill %d from %s\n", intskill, charfile);
         return handle;
     }
@@ -284,7 +269,7 @@ pub(crate) fn BotLoadCachedCharacter(charfile: &CStr, skill: f32, reload: c_int,
         //try to load a cached character with any skill
         cachedhandle = BotFindCachedCharacter(charfile, -1.0, &bl.character);
         if cachedhandle != 0 {
-            let skill = bl.character.botcharacters[cachedhandle as usize].as_ref().map_or(0.0, |c| c.skill);
+            let skill = bl.character.botcharacters.get(cachedhandle).map_or(0.0, |c| c.skill);
             bprint!(PRT_MESSAGE, c"loaded cached skill %f from %s\n", skill, charfile);
             return cachedhandle;
         }
@@ -292,7 +277,7 @@ pub(crate) fn BotLoadCachedCharacter(charfile: &CStr, skill: f32, reload: c_int,
     //try to load a character with any skill
     if let Some(ch) = BotLoadCharacterFromFile(charfile, -1, &mut bl.precomp) {
         let skill = ch.skill;
-        bl.character.botcharacters[handle as usize] = Some(ch);
+        bl.character.botcharacters.insert(handle, ch);
         bprint!(PRT_MESSAGE, c"loaded skill %f from %s\n", skill, charfile);
         return handle;
     }
@@ -301,7 +286,7 @@ pub(crate) fn BotLoadCachedCharacter(charfile: &CStr, skill: f32, reload: c_int,
         //try to load a cached character with any skill
         cachedhandle = BotFindCachedCharacter(DEFAULT_CHARACTER, -1.0, &bl.character);
         if cachedhandle != 0 {
-            let skill = bl.character.botcharacters[cachedhandle as usize].as_ref().map_or(0.0, |c| c.skill);
+            let skill = bl.character.botcharacters.get(cachedhandle).map_or(0.0, |c| c.skill);
             bprint!(PRT_MESSAGE, c"loaded cached default skill %f from %s\n", skill, charfile);
             return cachedhandle;
         }
@@ -309,7 +294,7 @@ pub(crate) fn BotLoadCachedCharacter(charfile: &CStr, skill: f32, reload: c_int,
     //try to load a character with any skill
     if let Some(ch) = BotLoadCharacterFromFile(DEFAULT_CHARACTER, -1, &mut bl.precomp) {
         let skill = ch.skill;
-        bl.character.botcharacters[handle as usize] = Some(ch);
+        bl.character.botcharacters.insert(handle, ch);
         bprint!(PRT_MESSAGE, c"loaded default skill %f from %s\n", skill, charfile);
         return handle;
     }
@@ -327,10 +312,10 @@ pub(crate) fn BotLoadCharacterSkill(charfile: &CStr, skill: f32, bl: &mut BotLib
         let charai = &mut bl.character;
         // (the same character: nothing to take over)
         if let (Some(mut c), Some(d)) =
-            (charai.botcharacters[ch as usize].take(), charai.botcharacters[defaultch as usize].as_ref())
+            (charai.botcharacters.take(ch), charai.botcharacters.get(defaultch))
         {
             BotDefaultCharacteristics(&mut c, d);
-            charai.botcharacters[ch as usize] = Some(c);
+            charai.botcharacters.put_back(ch, c);
         }
     }
 
@@ -364,7 +349,7 @@ pub(crate) fn BotInterpolateCharacters(handle1: c_int, handle2: c_int, desiredsk
             o.value = c1.value.clone();
         }
     }
-    charai.botcharacters[handle as usize] = Some(out);
+    charai.botcharacters.insert(handle, out);
     handle
 }
 
@@ -415,7 +400,7 @@ pub(crate) fn BotLoadCharacter(charfile: &CStr, mut skill: f32, bl: &mut BotLibS
         return 0;
     }
     //write the character to the log file
-    if let Some(ch) = &bl.character.botcharacters[handle as usize] {
+    if let Some(ch) = bl.character.botcharacters.get(handle) {
         BotDumpCharacter(ch);
     }
     //
@@ -540,9 +525,8 @@ pub(crate) fn Characteristic_String(character: c_int, index: c_int, buf: &mut [c
 }
 
 pub(crate) fn BotShutdownCharacters(charai: &mut CharState) {
-    for handle in 1..=MAX_CLIENTS {
-        if charai.botcharacters[handle as usize].is_some() {
-            BotFreeCharacter2(handle, charai);
-        }
+    let used: Vec<c_int> = charai.botcharacters.iter().map(|(h, _)| h).collect();
+    for handle in used {
+        BotFreeCharacter2(handle, charai);
     }
 }

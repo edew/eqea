@@ -36,6 +36,7 @@ use std::ffi::{c_char, c_int, c_long, c_ulong, CStr};
 use crate::l_script::*;
 use crate::ldouble::LongDouble;
 use crate::shared::*;
+use crate::slots::Slots;
 
 const MAX_DEFINEPARMS: usize = 128;
 pub(crate) const DEFINEHASHSIZE: usize = 1024;
@@ -51,13 +52,14 @@ pub struct Precomp {
     /// global defines added to every source loaded, in the C's list order
     pub globaldefines: Vec<define_t>,
     /// the handles' sources (PC_LoadSourceHandle): slot = handle (0 unused)
-    pub sourceFiles: [Option<Box<source_t>>; MAX_SOURCEFILES],
+    pub sourceFiles: Slots<Box<source_t>>,
     pub basefolder: [c_char; MAX_QPATH],
 }
 
-impl Precomp {
-    pub const fn new() -> Self {
-        Precomp { globaldefines: Vec::new(), sourceFiles: [const { None }; MAX_SOURCEFILES], basefolder: [0; MAX_QPATH] }
+impl Default for Precomp {
+    fn default() -> Self {
+        // the C's array has MAX_SOURCEFILES slots, 0 unused
+        Precomp { globaldefines: Vec::new(), sourceFiles: Slots::new(MAX_SOURCEFILES - 1), basefolder: [0; MAX_QPATH] }
     }
 }
 
@@ -739,7 +741,6 @@ fn empty_source(script: script_t, name: &CStr, basefolder: &[c_char; MAX_QPATH])
         filename,
         includepath: [0; 1024],
         basefolder: *basefolder,
-        punctuations: &[],
         scriptstack: vec![script],
         tokens: Vec::new(),
         definehash: std::iter::repeat_with(Vec::new).take(DEFINEHASHSIZE).collect(),
@@ -1850,42 +1851,29 @@ pub fn LoadSourceFile(filename: &CStr, precomp: &Precomp) -> Option<Box<source_t
 
 // FreeSource: dropping the Box
 pub fn PC_LoadSourceHandle(filename: &CStr, precomp: &mut Precomp) -> c_int {
-    let mut i = 1;
-    while i < MAX_SOURCEFILES {
-        if precomp.sourceFiles[i].is_none() {
-            break;
-        }
-        i += 1;
-    }
-    if i >= MAX_SOURCEFILES {
+    let Some(i) = precomp.sourceFiles.first_free() else {
         return 0;
-    }
+    };
     PC_SetBaseFolder(c"", precomp);
     let Some(source) = LoadSourceFile(filename, precomp) else {
         return 0;
     };
-    precomp.sourceFiles[i] = Some(source);
-    i as c_int
+    precomp.sourceFiles.insert(i, source);
+    i
 }
 
 pub fn PC_FreeSourceHandle(handle: c_int, precomp: &mut Precomp) -> c_int {
-    if handle < 1 || handle >= MAX_SOURCEFILES as c_int {
+    if precomp.sourceFiles.get(handle).is_none() {
         return qfalse;
     }
-    if precomp.sourceFiles[handle as usize].is_none() {
-        return qfalse;
-    }
-    precomp.sourceFiles[handle as usize] = None;
+    precomp.sourceFiles.free(handle);
     qtrue
 }
 
 pub fn PC_ReadTokenHandle(handle: c_int, pc_token: &mut pc_token_t, precomp: &mut Precomp) -> c_int {
     let mut token = token_t::default();
 
-    if handle < 1 || handle >= MAX_SOURCEFILES as c_int {
-        return 0;
-    }
-    let Some(source) = precomp.sourceFiles[handle as usize].as_mut() else {
+    let Some(source) = precomp.sourceFiles.get_mut(handle) else {
         return 0;
     };
     let ret = PC_ReadToken(source, &mut token);
@@ -1902,10 +1890,7 @@ pub fn PC_ReadTokenHandle(handle: c_int, pc_token: &mut pc_token_t, precomp: &mu
 
 /// the C strcpy's the name into `filename` (MAX_QPATH in the callers): cut to its len
 pub fn PC_SourceFileAndLine(handle: c_int, filename: &mut [c_char], line: &mut c_int, precomp: &mut Precomp) -> c_int {
-    if handle < 1 || handle >= MAX_SOURCEFILES as c_int {
-        return qfalse;
-    }
-    let Some(source) = precomp.sourceFiles[handle as usize].as_ref() else {
+    let Some(source) = precomp.sourceFiles.get(handle) else {
         return qfalse;
     };
     strcpy_bounded(filename, &source.filename);
@@ -1918,10 +1903,8 @@ pub fn PC_SetBaseFolder(path: &CStr, precomp: &mut Precomp) {
 }
 
 pub fn PC_CheckOpenSourceHandles(precomp: &Precomp) {
-    for i in 1..MAX_SOURCEFILES {
-        if let Some(source) = precomp.sourceFiles[i].as_ref() {
-            let (filename, _) = file_and_line(source);
-            bprint!(PRT_ERROR, c"file %s still open in precompiler\n", filename);
-        }
+    for (_, source) in precomp.sourceFiles.iter() {
+        let (filename, _) = file_and_line(source);
+        bprint!(PRT_ERROR, c"file %s still open in precompiler\n", filename);
     }
 }

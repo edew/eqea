@@ -44,6 +44,7 @@ extern crate q3shared;
 pub(crate) mod ldouble;
 #[macro_use]
 pub(crate) mod shared;
+pub(crate) mod slots;
 pub(crate) mod types;
 
 pub(crate) mod l_libvar;

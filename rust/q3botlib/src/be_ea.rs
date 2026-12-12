@@ -13,15 +13,12 @@ const MAX_USERMOVE: f32 = 400.0;
 const ACTION_JUMPEDLASTFRAME: c_int = 128;
 
 /// be_ea.c's globals (`BotLibState::ea`): one input per client, built by EA_Setup.
+#[derive(Default)]
 pub struct EaState {
     pub botinputs: Vec<bot_input_t>,
 }
 
 impl EaState {
-    pub const fn new() -> Self {
-        EaState { botinputs: Vec::new() }
-    }
-
     /// `client`'s input
     #[inline(always)]
     fn input(&mut self, client: c_int) -> &mut bot_input_t {

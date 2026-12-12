@@ -42,6 +42,7 @@ use std::ffi::{c_char, c_int};
 use crate::be_interface::BotLibState;
 use crate::l_libvar::LibVar;
 use crate::shared::*;
+use crate::slots::Slots;
 use q3shared::c_ftoi;
 
 // defined in other botlib files
@@ -97,6 +98,7 @@ const MODELTYPE_FUNC_DOOR: c_int = 3;
 const MODELTYPE_FUNC_STATIC: c_int = 4;
 
 /// be_ai_move.c's globals: the subsystem's state, `BotLibState::mv`.
+#[derive(Default)]
 pub struct MoveState {
     pub sv_maxstep: LibVarRef,
     pub sv_maxbarrier: LibVarRef,
@@ -108,29 +110,14 @@ pub struct MoveState {
     pub offhandgrapple: LibVarRef,
     pub cmd_grappleoff: LibVarRef,
     pub cmd_grappleon: LibVarRef,
-    /// type of model, func_plat or func_bobbing
-    pub modeltypes: [c_int; MAX_MODELS],
+    /// type of model, func_plat or func_bobbing (MAX_MODELS of them once
+    /// `BotSetBrushModelTypes` ran, none before: all 0)
+    pub modeltypes: Vec<c_int>,
     /// the bot move states: a handle is an index (0 is none)
-    pub botmovestates: [Option<Box<bot_movestate_t>>; MAX_CLIENTS + 1],
+    pub botmovestates: Slots<Box<bot_movestate_t>>,
 }
 
 impl MoveState {
-    pub const fn new() -> Self {
-        MoveState {
-            sv_maxstep: LibVarRef(0),
-            sv_maxbarrier: LibVarRef(0),
-            sv_gravity: LibVarRef(0),
-            weapindex_rocketlauncher: LibVarRef(0),
-            weapindex_bfg10k: LibVarRef(0),
-            weapindex_grapple: LibVarRef(0),
-            entitytypemissile: LibVarRef(0),
-            offhandgrapple: LibVarRef(0),
-            cmd_grappleoff: LibVarRef(0),
-            cmd_grappleon: LibVarRef(0),
-            modeltypes: [0; MAX_MODELS],
-            botmovestates: [const { None }; MAX_CLIENTS + 1],
-        }
-    }
 }
 
 /// q_shared.h's random(): a float in [0, 1]
@@ -148,46 +135,36 @@ fn crandom() -> f64 {
 /// `modeltypes[modelnum]`, 0 outside the array (see the module doc)
 #[inline]
 fn modeltype_of(modelnum: c_int, mv: &MoveState) -> c_int {
-    if modelnum >= 0 && (modelnum as usize) < MAX_MODELS {
-        mv.modeltypes[modelnum as usize]
-    } else {
-        0
-    }
+    usize::try_from(modelnum).ok().and_then(|m| mv.modeltypes.get(m)).copied().unwrap_or(0)
 }
 
 const ZERO3: vec3_t = [0.0; 3];
 
 pub(crate) fn BotAllocMoveState(mv: &mut MoveState) -> c_int {
-    for i in 1..=MAX_CLIENTS {
-        if mv.botmovestates[i].is_none() {
-            mv.botmovestates[i] = Some(Box::default());
-            return i as c_int;
-        }
-    }
-    0
+    mv.botmovestates.alloc(Box::default()).unwrap_or(0)
 }
 
 pub(crate) fn BotFreeMoveState(handle: c_int, mv: &mut MoveState) {
-    if handle <= 0 || handle > MAX_CLIENTS as c_int {
+    if !mv.botmovestates.in_range(handle) {
         bprint!(PRT_FATAL, c"move state handle %d out of range\n", handle);
         return;
     }
-    if mv.botmovestates[handle as usize].is_none() {
+    if mv.botmovestates.get(handle).is_none() {
         bprint!(PRT_FATAL, c"invalid move state %d\n", handle);
         return;
     }
-    mv.botmovestates[handle as usize] = None;
+    mv.botmovestates.free(handle);
 }
 
 /// The move state of a handle, taken out of its slot (None with a message
 /// for a bad handle); the caller puts it back with [`BotMoveStatePutBack`],
 /// which lets it use the rest of the state meanwhile.
 pub(crate) fn BotMoveStateFromHandle(handle: c_int, mv: &mut MoveState) -> Option<Box<bot_movestate_t>> {
-    if handle <= 0 || handle > MAX_CLIENTS as c_int {
+    if !mv.botmovestates.in_range(handle) {
         bprint!(PRT_FATAL, c"move state handle %d out of range\n", handle);
         return None;
     }
-    let ms = mv.botmovestates[handle as usize].take();
+    let ms = mv.botmovestates.take(handle);
     if ms.is_none() {
         bprint!(PRT_FATAL, c"invalid move state %d\n", handle);
     }
@@ -195,7 +172,7 @@ pub(crate) fn BotMoveStateFromHandle(handle: c_int, mv: &mut MoveState) -> Optio
 }
 
 pub(crate) fn BotMoveStatePutBack(handle: c_int, ms: Box<bot_movestate_t>, mv: &mut MoveState) {
-    mv.botmovestates[handle as usize] = Some(ms);
+    mv.botmovestates.put_back(handle, ms);
 }
 
 pub(crate) fn BotInitMoveState(handle: c_int, initmove: &bot_initmove_t, mv: &mut MoveState) {
@@ -428,7 +405,7 @@ pub(crate) fn BotSetBrushModelTypes(bl: &mut BotLibState) {
     let mut classname = [0 as c_char; MAX_EPAIRKEY as usize];
     let mut model = [0 as c_char; MAX_EPAIRKEY as usize];
 
-    bl.mv.modeltypes = [0; MAX_MODELS];
+    bl.mv.modeltypes = vec![0; MAX_MODELS];
     //
     let mut ent = AAS_NextBSPEntity(0, &mut bl.aas);
     while ent != 0 {
@@ -2606,7 +2583,7 @@ fn move_to_goal(
         if ent != -1 {
             let modelnum = AAS_EntityModelindex(ent, &mut bl.aas);
             if modelnum >= 0 && modelnum < MAX_MODELS as c_int {
-                let modeltype = bl.mv.modeltypes[modelnum as usize];
+                let modeltype = modeltype_of(modelnum, &bl.mv);
 
                 if modeltype == MODELTYPE_FUNC_PLAT {
                     AAS_ReachabilityFromNum(ms.lastreachnum, &mut reach, &mut bl.aas);
@@ -2956,7 +2933,7 @@ pub(crate) fn BotSetupMoveAI(bl: &mut BotLibState) -> c_int {
 }
 
 pub(crate) fn BotShutdownMoveAI(mv: &mut MoveState) {
-    for i in 1..=MAX_CLIENTS {
-        mv.botmovestates[i] = None;
+    for i in 1..=MAX_CLIENTS as c_int {
+        mv.botmovestates.free(i);
     }
 }

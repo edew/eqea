@@ -395,7 +395,7 @@ mod tests {
     /// Two areas in one cluster, one face between them over one edge, one
     /// node with both areas under it, and a reachability each way.
     fn world() -> AasWorld {
-        let mut w = AasWorld::new();
+        let mut w = AasWorld::default();
         macro_rules! set {
             ($n:ident, $p:ident, $v:expr) => {
                 w.$p = $v;

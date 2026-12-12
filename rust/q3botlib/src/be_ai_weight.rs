@@ -29,15 +29,12 @@ const BOTFILESBASEFOLDER: &CStr = c"botfiles";
 /// set the C did not keep its configurations in the list (the one who
 /// loaded one owned it and freed it); here they take a slot too, without
 /// the limit of MAX_WEIGHT_FILES, and FreeWeightConfig empties it.
+#[derive(Default)]
 pub struct WeightState {
     pub weightFileList: Vec<Option<weightconfig_t>>,
 }
 
 impl WeightState {
-    pub const fn new() -> Self {
-        WeightState { weightFileList: Vec::new() }
-    }
-
     /// the configuration a handle stands for (None once freed)
     pub fn config(&self, cfg: WeightCfg) -> Option<&weightconfig_t> {
         self.weightFileList.get(cfg).and_then(|c| c.as_ref())

@@ -48,6 +48,7 @@ use crate::l_precomp::*;
 use crate::l_script::StripDoubleQuotes;
 use crate::l_struct::ReadStructure;
 use crate::shared::*;
+use crate::slots::Slots;
 use q3shared::c_ftoi;
 
 const MAX_CLIENTS: usize = 64;
@@ -119,8 +120,9 @@ pub(crate) static iteminfo_struct: structdef_t<iteminfo_t> = structdef_t { field
 /// be_ai_goal.c's globals (`BotLibState::goal`): the goal states (handles 1
 /// to MAX_CLIENTS), the item configuration, the level items and the map's
 /// locations and camp spots.
+#[derive(Default)]
 pub struct GoalState {
-    pub botgoalstates: [Option<bot_goalstate_t>; MAX_CLIENTS + 1],
+    pub botgoalstates: Slots<bot_goalstate_t>,
     /// item configuration
     pub itemconfig: Option<itemconfig_t>,
     /// level items: the heap's slots, and the lists through them
@@ -138,30 +140,13 @@ pub struct GoalState {
     pub droppedweight: Option<LibVarRef>,
 }
 
-impl GoalState {
-    pub const fn new() -> Self {
-        GoalState {
-            botgoalstates: [const { None }; MAX_CLIENTS + 1],
-            itemconfig: None,
-            levelitemheap: Vec::new(),
-            freelevelitems: None,
-            levelitems: None,
-            numlevelitems: 0,
-            maplocations: Vec::new(),
-            campspots: Vec::new(),
-            g_gametype: 0,
-            droppedweight: None,
-        }
-    }
-}
-
 /// the handle's slot in `botgoalstates`, None (the error printed) if not a goal state
 pub(crate) fn BotGoalStateFromHandle(handle: c_int, goalai: &GoalState) -> Option<usize> {
-    if handle <= 0 || handle > MAX_CLIENTS as c_int {
+    if !goalai.botgoalstates.in_range(handle) {
         bprint!(PRT_FATAL, c"goal state handle %d out of range\n", handle);
         return None;
     }
-    if goalai.botgoalstates[handle as usize].is_none() {
+    if goalai.botgoalstates.get(handle).is_none() {
         bprint!(PRT_FATAL, c"invalid goal state %d\n", handle);
         return None;
     }
@@ -171,7 +156,7 @@ pub(crate) fn BotGoalStateFromHandle(handle: c_int, goalai: &GoalState) -> Optio
 /// the goal state of a handle `BotGoalStateFromHandle` gave
 #[inline]
 fn gstate(goalai: &mut GoalState, h: usize) -> &mut bot_goalstate_t {
-    match goalai.botgoalstates[h].as_mut() {
+    match goalai.botgoalstates.get_mut(h as c_int) {
         Some(gs) => gs,
         None => panic!("goal state {h} is not allocated"),
     }
@@ -696,7 +681,7 @@ pub(crate) fn BotSetAvoidGoalTime(goalstate: c_int, number: c_int, mut avoidtime
                 if avoidtime < AVOID_MINIMUM_TIME {
                     avoidtime = AVOID_MINIMUM_TIME;
                 }
-                if let Some(gs) = goalai.botgoalstates[h].as_mut() {
+                if let Some(gs) = goalai.botgoalstates.get_mut(h as c_int) {
                     BotAddToAvoidGoals(gs, number, avoidtime, time);
                 }
                 return;
@@ -1085,7 +1070,7 @@ fn push_item_goal(goalstate: c_int, bestitem: LevelItemIdx, bl: &mut BotLibState
         avoidtime = t;
     }
     //add the chosen goal to the goals to avoid for a while
-    if let Some(Some(gs)) = goalai.botgoalstates.get_mut(goalstate as usize) {
+    if let Some(gs) = goalai.botgoalstates.get_mut(goalstate) {
         BotAddToAvoidGoals(gs, best.number, avoidtime, now);
     }
     //push the goal on the stack
@@ -1181,7 +1166,7 @@ pub(crate) fn BotChooseLTGItem(
     let mut bestitem: Option<LevelItemIdx> = None;
     //go through the items in the level
     let BotLibState { goal: goalai, weight: weightai, aas, .. } = bl;
-    let Some(gs) = goalai.botgoalstates[h].as_ref() else {
+    let Some(gs) = goalai.botgoalstates.get(h as c_int) else {
         return qfalse;
     };
     let mut li = goalai.levelitems;
@@ -1255,7 +1240,7 @@ pub(crate) fn BotChooseNBGItem(
     let mut bestitem: Option<LevelItemIdx> = None;
     //go through the items in the level
     let BotLibState { goal: goalai, weight: weightai, aas, .. } = bl;
-    let Some(gs) = goalai.botgoalstates[h].as_ref() else {
+    let Some(gs) = goalai.botgoalstates.get(h as c_int) else {
         return qfalse;
     };
     let mut li = goalai.levelitems;
@@ -1424,35 +1409,32 @@ fn free_item_weights(gs: &mut bot_goalstate_t, weightai: &mut WeightState) {
 }
 
 pub(crate) fn BotAllocGoalState(client: c_int, goalai: &mut GoalState) -> c_int {
-    for i in 1..=MAX_CLIENTS {
-        if goalai.botgoalstates[i].is_none() {
-            goalai.botgoalstates[i] = Some(bot_goalstate_t {
-                itemweightconfig: None,
-                itemweightindex: Vec::new(),
-                client,
-                lastreachabilityarea: 0,
-                goalstack: [bot_goal_t::default(); MAX_GOALSTACK as usize],
-                goalstacktop: 0,
-                avoidgoals: [0; MAX_AVOIDGOALS as usize],
-                avoidgoaltimes: [0.0; MAX_AVOIDGOALS as usize],
-            });
-            return i as c_int;
-        }
-    }
-    0
+    goalai
+        .botgoalstates
+        .alloc(bot_goalstate_t {
+            itemweightconfig: None,
+            itemweightindex: Vec::new(),
+            client,
+            lastreachabilityarea: 0,
+            goalstack: [bot_goal_t::default(); MAX_GOALSTACK as usize],
+            goalstacktop: 0,
+            avoidgoals: [0; MAX_AVOIDGOALS as usize],
+            avoidgoaltimes: [0.0; MAX_AVOIDGOALS as usize],
+        })
+        .unwrap_or(0)
 }
 
 pub(crate) fn BotFreeGoalState(handle: c_int, bl: &mut BotLibState) {
-    if handle <= 0 || handle > MAX_CLIENTS as c_int {
+    if !bl.goal.botgoalstates.in_range(handle) {
         bprint!(PRT_FATAL, c"goal state handle %d out of range\n", handle);
         return;
     }
-    if bl.goal.botgoalstates[handle as usize].is_none() {
+    if bl.goal.botgoalstates.get(handle).is_none() {
         bprint!(PRT_FATAL, c"invalid goal state handle %d\n", handle);
         return;
     }
     BotFreeItemWeights(handle, bl);
-    bl.goal.botgoalstates[handle as usize] = None;
+    bl.goal.botgoalstates.free(handle);
 }
 
 pub(crate) fn BotSetupGoalAI(bl: &mut BotLibState) -> c_int {
@@ -1484,7 +1466,7 @@ pub(crate) fn BotShutdownGoalAI(bl: &mut BotLibState) {
     BotFreeInfoEntities(goalai);
 
     for i in 1..=MAX_CLIENTS {
-        if bl.goal.botgoalstates[i].is_some() {
+        if bl.goal.botgoalstates.get(i as c_int).is_some() {
             BotFreeGoalState(i as c_int, bl);
         }
     }

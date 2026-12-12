@@ -36,7 +36,7 @@ pub type LevelItemIdx = usize;
 pub type ItemInfoIdx = c_int;
 /// A libvar: index into l_libvar's list (stable until LibVarDeAllocAll);
 /// the C's `libvar_t *` a module keeps (`LibVar("sv_gravity", ...)`)
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct LibVarRef(pub usize);
 
 /// be_aas.h's stop event "none": q3types has qcommon.h's SE_NONE (a
@@ -44,11 +44,8 @@ pub struct LibVarRef(pub usize);
 pub const SE_NONE: i32 = 0;
 
 pub const MAX_TOKEN: i32 = 1024;
-pub const SCFL_NOERRORS: i32 = 1;
-pub const SCFL_NOWARNINGS: i32 = 2;
 pub const SCFL_NOSTRINGWHITESPACES: i32 = 4;
 pub const SCFL_NOSTRINGESCAPECHARS: i32 = 8;
-pub const SCFL_PRIMITIVE: i32 = 16;
 pub const TT_DECIMAL: i32 = 8;
 pub const TT_HEX: i32 = 256;
 pub const TT_OCTAL: i32 = 512;
@@ -137,7 +134,7 @@ pub const MAX_WEIGHTS: i32 = 128;
 // l_script.h
 
 /// A punctuation: its string and its P_* number. The table is the static
-/// `l_script::DEFAULT_PUNCTUATIONS` (longest first), which nothing changes.
+/// `l_script::DEFAULT_PUNCTUATIONS` (longest first), which every script uses.
 #[derive(Copy, Clone)]
 pub struct punctuation_t {
     pub p: &'static CStr,
@@ -178,11 +175,6 @@ pub struct script_t {
     pub lastline: c_int,
     pub tokenavailable: c_int,
     pub flags: c_int,
-    /// the punctuations (`l_script::DEFAULT_PUNCTUATIONS` unless set)
-    pub punctuations: &'static [punctuation_t],
-    /// per first character, the indices into `punctuations` that start with
-    /// it, longest first (PS_CreatePunctuationTable's lists); empty until built
-    pub punctuationtable: Vec<Vec<u8>>,
     pub token: token_t,
 }
 
@@ -219,7 +211,6 @@ pub struct source_t {
     /// l_script's base folder when the source was loaded (PC_SetBaseFolder
     /// before LoadSourceFile), for its #includes
     pub basefolder: [c_char; MAX_QPATH],
-    pub punctuations: &'static [punctuation_t],
     /// the scripts, the one read from last
     pub scriptstack: Vec<script_t>,
     /// unread tokens, the next to read last
@@ -375,11 +366,6 @@ pub struct bsp_t {
     pub numentities: c_int,
     /// the entities parsed, at most MAX_BSPENTITIES (2048)
     pub entities: Vec<bsp_entity_t>,
-}
-impl bsp_t {
-    pub const fn new() -> Self {
-        bsp_t { loaded: 0, entdatasize: 0, dentdata: Vec::new(), numentities: 0, entities: Vec::new() }
-    }
 }
 
 // ---- defined in be_aas_routealt.c

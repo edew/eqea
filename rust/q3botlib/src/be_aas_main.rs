@@ -138,8 +138,9 @@ pub struct AasWorld {
 
 pub(crate) const MAX_DEBUGLINES: usize = 1024;
 
-impl AasWorld {
-    pub const fn new() -> Self {
+impl Default for AasWorld {
+    // not derived: the 64-byte names, the debug line arrays, `Idx::NONE`
+    fn default() -> Self {
         AasWorld {
             loaded: 0,
             initialized: 0,
@@ -200,7 +201,7 @@ impl AasWorld {
             portalmaxtraveltimes: Vec::new(),
             reachabilityareaindex: Vec::new(),
             reachabilityareas: Vec::new(),
-            bspworld: bsp_t::new(),
+            bspworld: bsp_t::default(),
             aassettings: q3zero::zeroed(),
             numaaslinks: 0,
             debuglines: [0; MAX_DEBUGLINES],
@@ -215,11 +216,13 @@ impl AasWorld {
             max_routingcachesize: 0,
         }
     }
+}
 
+impl AasWorld {
     /// The C's `Com_Memset(&aasworld, 0, sizeof(aas_t))`: the world's
     /// fields back to their start, the other files' globals kept.
     pub(crate) fn clear_world(&mut self) {
-        let mut old = std::mem::replace(self, AasWorld::new());
+        let mut old = std::mem::replace(self, AasWorld::default());
         std::mem::swap(&mut self.bspworld, &mut old.bspworld);
         self.aassettings = old.aassettings;
         self.numaaslinks = old.numaaslinks;

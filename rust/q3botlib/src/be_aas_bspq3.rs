@@ -262,7 +262,7 @@ pub(crate) fn AAS_ParseBSPEntities(aasworld: &mut AasWorld) {
 
 pub(crate) fn AAS_DumpBSPData(aasworld: &mut AasWorld) {
     AAS_FreeBSPEntities(aasworld);
-    aasworld.bspworld = bsp_t::new();
+    aasworld.bspworld = bsp_t::default();
 }
 
 /// load an bsp file

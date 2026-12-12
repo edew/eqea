@@ -12,9 +12,6 @@
 //!   names; the port starts it empty. For a punctuation it passes a
 //!   `punctuation_t` struct by value to "%s"; the port passes its string.
 //!   Nothing in the botlib expects a punctuation this way.
-//! - `PS_ReadPrimitive` writes the terminator one past `token->string`
-//!   when the token is MAX_TOKEN long (into `token->type`, which is zero
-//!   there); the port leaves the token unterminated at that length instead.
 //! - `LoadScriptFile`/`LoadScriptMemory` `strcpy` the name into the
 //!   1024-byte `filename`; the port cuts a longer name.
 //! - `PS_SetBaseFolder` uses the path as a format string; the port formats
@@ -25,13 +22,11 @@
 //!   finds no punctuation for them, and skips them when building a table.
 //! - `StripDoubleQuotes`/`StripSingleQuotes` read the byte before an empty
 //!   string; the port leaves an empty string alone.
-//! - With SCFL_PRIMITIVE, `PS_ReadPrimitive` at a ';' returns an empty
-//!   token without moving on, so a loop of reads to the end never ends.
-//!   The port does the same.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use std::ffi::{c_char, c_int, c_long, c_ulong, CStr};
+use std::sync::LazyLock;
 
 use crate::ldouble::LongDouble;
 use crate::shared::*;
@@ -44,8 +39,7 @@ macro_rules! punc {
 
 /// l_script.c's `default_punctuations`, longer punctuations first. The C
 /// linked them into each script's table through their `next` fields; the
-/// tables are the scripts' own now (`script_t::punctuationtable`), so this
-/// is a constant.
+/// scripts all use the one table, [`PUNCTUATION_TABLE`].
 pub(crate) static DEFAULT_PUNCTUATIONS: [punctuation_t; 52] = punc![
     //binary operators
     c">>=" => P_RSHIFT_ASSIGN, c"<<=" => P_LSHIFT_ASSIGN,
@@ -120,47 +114,34 @@ fn slot(c: c_char) -> Option<usize> {
     }
 }
 
-/// Builds `script.punctuationtable` for `punctuations`: per first
+/// The table of `DEFAULT_PUNCTUATIONS` every script reads with: per first
 /// character the indices of the punctuations, longer ones first (a new one
 /// goes before the first shorter one, else last).
-pub(crate) fn PS_CreatePunctuationTable(script: &mut script_t, punctuations: &'static [punctuation_t]) {
-    //the table
-    script.punctuationtable = vec![Vec::new(); 256];
+static PUNCTUATION_TABLE: LazyLock<Vec<Vec<u8>>> = LazyLock::new(|| {
+    let mut table: Vec<Vec<u8>> = vec![Vec::new(); 256];
     //add the punctuations in the list to the punctuation table
-    for (i, newp) in punctuations.iter().enumerate() {
+    for (i, newp) in DEFAULT_PUNCTUATIONS.iter().enumerate() {
         let Some(s) = newp.p.to_bytes().first().and_then(|&c| slot(c as c_char)) else { continue };
         let newlen = newp.p.to_bytes().len();
         //sort the punctuations in this table entry on length (longer punctuations first)
-        let list = &mut script.punctuationtable[s];
+        let list = &mut table[s];
         let at = list
             .iter()
-            .position(|&j| punctuations[j as usize].p.to_bytes().len() < newlen)
+            .position(|&j| DEFAULT_PUNCTUATIONS[j as usize].p.to_bytes().len() < newlen)
             .unwrap_or(list.len());
         list.insert(at, i as u8);
     }
-}
+    table
+});
 
 /// `ScriptError`'s print, of the text `ScriptError!` formatted
 pub(crate) fn script_error(script: &script_t, text: &CStr) {
-    if script.flags & SCFL_NOERRORS != 0 {
-        return;
-    }
     bprint!(PRT_ERROR, c"file %s, line %d: %s\n", script.filename, script.line, text);
 }
 
 /// `ScriptWarning`'s print, of the text `ScriptWarning!` formatted
 pub(crate) fn script_warning(script: &script_t, text: &CStr) {
-    if script.flags & SCFL_NOWARNINGS != 0 {
-        return;
-    }
     bprint!(PRT_WARNING, c"file %s, line %d: %s\n", script.filename, script.line, text);
-}
-
-/// `p` None: the default punctuations
-pub(crate) fn SetScriptPunctuations(script: &mut script_t, p: Option<&'static [punctuation_t]>) {
-    let p: &'static [punctuation_t] = p.unwrap_or(&DEFAULT_PUNCTUATIONS);
-    PS_CreatePunctuationTable(script, p);
-    script.punctuations = p;
 }
 
 /// Reads spaces, tabs, C-like comments etc. When a newline character is
@@ -580,9 +561,8 @@ pub(crate) fn PS_ReadNumber(script: &mut script_t, token: &mut token_t) -> c_int
 
 pub(crate) fn PS_ReadPunctuation(script: &mut script_t, token: &mut token_t) -> c_int {
     let Some(s) = slot(cur(script)) else { return 0 };
-    let punctuations = script.punctuations;
-    for k in 0..script.punctuationtable[s].len() {
-        let punc = &punctuations[script.punctuationtable[s][k] as usize];
+    for &k in &PUNCTUATION_TABLE[s] {
+        let punc = &DEFAULT_PUNCTUATIONS[k as usize];
         let p = chars(punc.p);
         let len = p.len();
         //if the script contains at least as much characters as the punctuation
@@ -602,25 +582,6 @@ pub(crate) fn PS_ReadPunctuation(script: &mut script_t, token: &mut token_t) -> 
     0
 }
 
-pub(crate) fn PS_ReadPrimitive(script: &mut script_t, token: &mut token_t) -> c_int {
-    let mut len: usize = 0;
-    while cur(script) > ch(b' ') && cur(script) != ch(b';') {
-        if len >= MAX_TOKEN_U {
-            ScriptError!(script, c"primitive token longer than MAX_TOKEN = %d", MAX_TOKEN);
-            return 0;
-        }
-        token.string[len] = cur(script);
-        len += 1;
-        script.script_p += 1;
-    }
-    if len < MAX_TOKEN_U {
-        token.string[len] = 0;
-    }
-    //copy the token into the script structure
-    script.token = *token;
-    //primitive reading successfull
-    1
-}
 
 pub fn PS_ReadToken(script: &mut script_t, token: &mut token_t) -> c_int {
     //if there is a token available (from UnreadToken)
@@ -667,10 +628,6 @@ pub fn PS_ReadToken(script: &mut script_t, token: &mut token_t) -> c_int {
         if PS_ReadNumber(script, token) == 0 {
             return 0;
         }
-    }
-    //if this is a primitive script
-    else if script.flags & SCFL_PRIMITIVE != 0 {
-        return PS_ReadPrimitive(script, token);
     }
     //if there is a name
     else if (c >= ch(b'a') && c <= ch(b'z')) || (c >= ch(b'A') && c <= ch(b'Z')) || c == ch(b'_') {
@@ -752,7 +709,7 @@ pub fn PS_ExpectTokenType(script: &mut script_t, type_: c_int, subtype: c_int, t
         }
         if token.subtype != subtype {
             // the C reads the table at `subtype`, whatever it is
-            let p = script.punctuations.get(subtype as usize).map_or(c"", |p| p.p);
+            let p = DEFAULT_PUNCTUATIONS.get(subtype as usize).map_or(c"", |p| p.p);
             ScriptError!(script, c"expected %s, found %s", p, token.string);
             return 0;
         }
@@ -813,12 +770,9 @@ fn new_script(name: &CStr, text: &[c_char]) -> Box<script_t> {
         //set if there's a token available in script->token
         tokenavailable: 0,
         flags: 0,
-        punctuations: &DEFAULT_PUNCTUATIONS,
-        punctuationtable: Vec::new(),
         token: token_t::default(),
     });
     strcpy_bounded(&mut script.filename, &chars(name));
-    SetScriptPunctuations(&mut script, None);
     script
 }
 
