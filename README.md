@@ -94,55 +94,15 @@ Com_Init or Com_Frame. The game modules, botlib and the renderer raise them
 instead (qcommon/src/raising.rs, q3shared/src/error.rs). Make it idiomatic
 where you are working, and let the gate tell you whether the game changed.
 
-## Plan: safe Rust
+## Conventions
 
-**Done.** Every crate except q3zero is `#![forbid(unsafe_code)]`, and
-nothing hands out `&'static mut` to global state (`harness/errs.sh --done`
-is the check; q3zero's `Zeroed` and `Words` are the only `unsafe` left). The gate, the golden
-frames, the ASan botmatch and the Team Arena maps and botmatch pass. The text below is how it was done.
+Every crate except q3zero is `#![forbid(unsafe_code)]`, and nothing hands
+out `&'static mut` to global state (`harness/errs.sh --done` checks both).
+q3zero's `Zeroed` and `Words` are the only `unsafe` left; a safe, std-only
+replacement with no measurable cost is on branch `safe-zero-words`. No new
+dependencies to get rid of `unsafe`.
 
-The goal was `#![forbid(unsafe_code)]` in every crate, and no functions
-handing out `&'static mut` to global state.
-
-**Why it was slow.** Removing `unsafe` one crate at a time, keeping
-the gate green after every small step, managed about 400 `unsafe` a day.
-The `unsafe` lives in signatures that cross files and crates: C-string
-pointers into qcommon's Cvar, Cmd, FS and Info functions, float pointers for
-vectors, void pointers, entity and struct pointers, and the `st()`/`game()`/
-`cm()` accessors. An agent confined to one crate cannot change them, and an
-agent that does must fix every caller itself, one after another.
-
-**The approach: settle the signatures first, then let the compiler hand out
-the work.** It is how the C was ported in a day: types first, then every
-file in parallel.
-
-1. **Settle the signatures, one wave at a time.** One agent writes the type
-   guide below into this README, then rewrites only the declarations in the
-   wave's crates: every struct field and function signature in safe form,
-   `unsafe fn` becomes `fn`, and each crate gets `#![forbid(unsafe_code)]`.
-   Callers in crates not yet converted get simple adapters. Bodies stay
-   untouched, so the crates stop compiling on purpose.
-2. **Fan out over the compiler errors.** `cargo check` errors, split by file,
-   are the to-do list. Up to 10 agents work in the same checkout, each on its
-   own files: no worktrees, no merges, no signature changes. Each makes its
-   files compile against the settled signatures and leaves the arithmetic
-   exactly as it is. An agent that cannot fit a signature reports it.
-3. **Gate once per wave**, then commit. If the gate fails, rerun it with each
-   Rust module swapped for its QVM to find which one broke.
-
-The waves follow the crate dependencies:
-
-| Wave | Crates |
-| --- | --- |
-| W0 | q3types, q3shared, the module traits (`q3shared/src/modules.rs`) |
-| W1 | q3game, q3cgame, q3ui, q3ui-mp, q3botlib, q3bg, q3uishared |
-| W2 | qcommon, q3renderer, q3platform, q3host |
-| W3 | q3cl, q3sv, q3sdl, q3client, q3server |
-
-W0 and W1 were the pilot; W2 and W3 ran the same way. q3raw, the adapter the
-unconverted crates used, and the zone and hunk allocators are deleted.
-
-**Type guide** (settled by the pilot; a module crate is `forbid(unsafe_code)`):
+Types, while the code is still C-shaped:
 - Strings in: `&CStr` (literals `c"..."`). Out buffers: `&mut [c_char]`, its
   length being the C's size argument. Strings returned from a ring buffer
   (`va`, `Info_ValueForKey`, `COM_Parse`'s token): an owned `CString`. A
@@ -198,12 +158,144 @@ unconverted crates used, and the zone and hunk allocators are deleted.
   bit-identical to the hardware; `localtime` reads the TZif file (`$TZ` or
   /etc/localtime) in safe Rust, and `raise` is an abort.
 
-**Dependencies, a separate track.** For no `unsafe` in our own code, SDL3
-and ash gave way to winit, cpal, gilrs and wgpu. q3vk is a wgpu backend with
-`#![forbid(unsafe_code)]` and no shader compiler in the build (WGSL); q3sdl
-(winit, gilrs, cpal), q3platform and q3host are `forbid(unsafe_code)` too.
-wgpu validates and encodes every draw, which cost frame rate (the GPU
-timedemo fell from 950 fps to 820); q3vk does that, the queue submission and
-the present on a worker thread, while the game runs the next frame, and the
-timedemo is back to about 925 fps on the RX 6800 XT. On lavapipe (Xvfb) it
-is 233 fps against ash's 361.
+**Big changes: settle the signatures, then let the compiler hand out the
+work.** This is how the C was ported and made safe, and how M4 and the de-C
+waves below run:
+1. One agent rewrites only the declarations (struct fields, signatures) in
+   a wave of crates. Bodies stay untouched, so the build breaks on purpose.
+2. `cargo check` errors, split by file (`harness/errs.sh`), are the to-do
+   list. Up to 10 agents work in one checkout, each on its own files, with
+   no signature changes.
+3. Gate once per wave, then commit. If the gate fails, rerun it with each
+   Rust module swapped for its QVM to find which one broke.
+
+The platform is winit, cpal, gilrs and wgpu (WGSL, no shader compiler in the
+build). q3vk encodes, submits and presents on a worker thread while the game
+runs the next frame: the GPU timedemo is about 925 fps on the RX 6800 XT
+(ash did 913); on lavapipe it is about 233 fps against ash's 361.
+
+## Plan: the engine as a value
+
+Almost none of the 2026 state of the art is something Quake 3 lacks: ECS,
+job systems, mesh shaders, rollback and WASM solve problems a 1024-entity
+world does not have. What changed in 25 years is that engines became too big
+to verify, and the best testing moved to databases (FoundationDB,
+TigerBeetle: the whole system in a deterministic simulator, from a seed).
+This port has four things almost no engine has together: the real 1.32
+binary as a reference, id's game logic as deterministic bytecode (the
+QVMs), a second, native implementation of that logic, and memory safety.
+
+**The design: the whole engine is a value, and a frame is a function of that
+value plus a journal of inputs.** The journal then serves tests, replays,
+save states, time travel, bisection, netcode measurement and the edit-run
+loop.
+
+**Keep:** client/server even in single player; snapshots delta-coded against
+the last acked one; usercmds and `bg_pmove` shared by game and cgame; the
+event queue as the only way input enters; the QVM (the mod format, and now
+a test instrument); the game/cgame split; fat entity arrays; cvars and the
+console; id's data formats; the CPU renderer front end; botlib as it is;
+the native modules, baseq3 and Team Arena; the whole harness.
+
+**Throw away:** global state (every `Global`, `Slot`, cvar static and the
+`park`/`lent` protocol); `q3host`'s upward traits, leaving `Platform` as the
+one place effects enter; three of the four copies of the module boundary;
+the GL state machine and ash-era enums in the renderer; C types away from
+the edges (`c_int`, `qboolean`, `&CStr` belong at the QVM ABI, the wire and
+file formats); and any 1.32 quirk that nothing outside the engine can
+observe. A quirk stays if a QVM, a peer on the wire, a file, or a pixel in
+the 1.32 comparison can see it, and a test names that observer.
+
+**Target:**
+
+```
+quake3, q3ded        bins: build an Engine, hand it a Platform, loop
+q3platform           winit, cpal, gilrs, UDP, wall clock        (effects)
+q3sim-platform       virtual clock, scripted input, simulated network,
+                     journal record/replay                      (no effects)
+q3engine             struct Engine { common, server: Option<Server>,
+                                     client: Option<Client> }
+                     fn frame(&mut self, events: &[Event]) -> Outputs
+q3render             fn draw(&mut Gpu, &Scene); Scene is plain data
+q3game               game, cgame, ui, bots' AI (baseq3 and Team Arena)
+q3botlib             as today
+q3vm                 the QVM interpreter and the generated syscall glue
+q3net                msg, huffman, netchan, protocol 68: bytes <-> values
+q3data               pk3, BSP, MD3, shaders, images, JPEG, RoQ: pure parsers
+q3base               math, strings, errors, the wire/ABI structs
+```
+
+Rules: only `q3platform` performs effects; ownership replaces callbacks
+(calls go down, values come back); every state struct is `Clone` and
+hashable; every parser is a pure function with a fuzz target; no std
+`HashMap` in simulation state, no wall clock, no system libm (one pinned
+pure-Rust `sin`/`cos`/`atan2`/`pow` for engine, modules and QVM traps);
+parallelism is across worlds, one thread inside each.
+
+**Three rings of verification:** (1) state: journal replays give identical
+hash streams, QVM game equals Rust game per entity per frame, snapshot and
+restore are lossless, parsers and netcode survive fuzzing (`cargo test`,
+seconds); (2) frames: golden captures, bit-identical (lavapipe, about a
+minute); (3) the oracle: today's harness against 1.32, unchanged, and still
+the definition of correct.
+
+**Milestones.** Each lands with the full gate green.
+
+- **M0. Clear the deck.** Land `safe-zero-words`. Merge late-declared
+  variables into their first assignment (`clippy --fix` with only
+  `needless_late_init`; build both the baseq3 and missionpack cfgs after,
+  since `--fix` renames variables unused in one of them). Delete dead code
+  the compiler finds once `allow(dead_code)` is dropped. One set of vector
+  helpers and string macros. botlib's five handle tables as one `Slots<T>`.
+  Cvar tables from one macro.
+- **M1. The journal and the virtual platform.** Restore id's `com_journal`
+  at the `Platform` seam: every `sysEvent_t` with its time and every other
+  nondeterministic read (real time, `time()`, seeds, file-listing order).
+  `SimPlatform`: a virtual clock, events from a journal or a script, an
+  in-memory network. Route stray `milliseconds()` calls through it. Pin
+  libm (a one-time re-bless of goldens is acceptable only if results
+  differ in the last bit and not at the engine's precision). A per-frame
+  state hash of server and client, under a cvar and in `Outputs`. Verify:
+  record a session, replay it twice, identical hashes and frames; the
+  golden sha256s do not move.
+- **M2. Lockstep differential and the wire oracle.** Run the QVM game and
+  the Rust game side by side on the same calls and compare every entity
+  and player state after each frame, naming the first differing field; the
+  same for cgame. Replay a usercmd journal into the real 1.32 `q3ded` and
+  ours and diff the snapshot streams field by field. Property tests and
+  fuzz targets for the netcode, parsers and usercmd streams. Every known
+  deviation from 1.32 is listed in TODO.md with the test that observes
+  it.
+- **M3. One module boundary.** One declarative table per module generates
+  the imports trait and the QVM dispatch; native modules call the trait
+  directly, so the `trap_` files go, and the QVM and native paths cannot
+  drift.
+- **M4. Instances, not globals.** One subsystem at a time, each `Global`
+  becomes a field of `Server`, `Client` or `Common`, owned by `Engine`;
+  `q3host` collapses to `Platform`. Then a server and 16 bot clients run in
+  one process on a seeded lossy network, ten simulated minutes per map,
+  with identical hash streams on every rerun.
+- **M5. Snapshots and time travel.** `Engine: Clone`; `seek`, `rewind`,
+  `savestate`; a bisect tool that names the first frame and field two runs
+  differ in. `cargo build` then `quake3 +replay last +seek end` is the
+  hot-reload loop.
+- **M6. The renderer as a function.** `Scene` is a serializable value and
+  renderer tests replay scene streams. One representation of draw state
+  (wgpu's), static world geometry in a persistent buffer, pipelines built
+  at map load. Then stop unless a profile says otherwise.
+- **Continuous:** de-C waves (C types inward from the edges), crate merges
+  toward the target, deduplication as files are touched.
+- **Deferred:** a second network protocol beside 68 (higher tick rate,
+  lag compensation, run validation by re-simulation), and public CI on
+  free content.
+
+**Not worth doing:** ECS, an in-frame job system, mesh shaders, visibility
+buffers, frame graphs, ray tracing, WASM modules, a QVM JIT, rollback or
+lockstep netcode, dylib hot reload, rewriting botlib.
+
+**Where this can lead:** a multiplayer engine verified field by field
+against the original binary; deterministic simulation testing of real FPS
+netcode; two implementations of the game rules diffed every frame under
+fuzzed input; save states and rewind for unmodified 1999 mods; netcode
+quality (prediction error, hit registration against ping and loss) as
+numbers per commit.
