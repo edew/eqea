@@ -10,7 +10,7 @@
 //! the size the C passes), vectors are `&vec3_t`, botlib structures are
 //! typed references, qboolean is `bool`, and trap_Trace and
 //! trap_GetUsercmd return their result. An entity is passed as the
-//! `&mut gentity_t` (the server's sharedEntity_t is its prefix).
+//! `&mut gentity_t` (the server's sharedEntity_t is a copy of its `s` and `r`).
 //! trap_DropClient and trap_BotUserCommand re-enter the module: they take
 //! `g` and park it for the nested entry (g_main's `park`).
 //!
@@ -23,7 +23,6 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
-use q3core::layout::{prefix_mut, prefix_ref};
 use q3shared::error::OrRaise;
 
 /// The server's imports, from VM_Create on
@@ -39,16 +38,14 @@ fn imports() -> &'static dyn GameImports {
     IMPORTS.get()
 }
 
-/// The server's part of an entity: the gentity_t starts with the
-/// sharedEntity_t's fields (g_local_h's prefix!)
-#[inline(always)]
-fn shared_mut(ent: &mut gentity_t) -> &mut sharedEntity_t {
-    prefix_mut(ent)
-}
-
-#[inline(always)]
-fn shared(ent: &gentity_t) -> &sharedEntity_t {
-    prefix_ref(ent)
+/// Runs `f` on the server's part of an entity (its `s` and `r`, which
+/// the server's sharedEntity_t is): a copy of them, written back after.
+fn with_shared<R>(ent: &mut gentity_t, f: impl FnOnce(&mut sharedEntity_t) -> R) -> R {
+    let mut sh = sharedEntity_t { s: ent.s, r: ent.r };
+    let out = f(&mut sh);
+    ent.s = sh.s;
+    ent.r = sh.r;
+    out
 }
 
 pub fn trap_Printf(fmt: &CStr) {
@@ -163,7 +160,8 @@ pub fn trap_GetServerinfo(buffer: &mut [c_char]) {
 
 /// NULL (None) is an error (SV_SetBrushModel)
 pub fn trap_SetBrushModel<'a>(ent: &mut gentity_t, name: impl Into<Option<&'a CStr>>) {
-    imports().SetBrushModel(shared_mut(ent), name.into()).or_raise()
+    let name = name.into();
+    with_shared(ent, |sh| imports().SetBrushModel(sh, name)).or_raise()
 }
 
 pub fn trap_Trace(
@@ -186,15 +184,15 @@ pub fn trap_InPVS(p1: &vec3_t, p2: &vec3_t) -> bool {
 }
 
 pub fn trap_AdjustAreaPortalState(ent: &mut gentity_t, open: bool) {
-    imports().AdjustAreaPortalState(shared_mut(ent), open).or_raise()
+    with_shared(ent, |sh| imports().AdjustAreaPortalState(sh, open)).or_raise()
 }
 
 pub fn trap_LinkEntity(ent: &mut gentity_t) {
-    imports().LinkEntity(shared_mut(ent)).or_raise()
+    with_shared(ent, |sh| imports().LinkEntity(sh)).or_raise()
 }
 
 pub fn trap_UnlinkEntity(ent: &mut gentity_t) {
-    imports().UnlinkEntity(shared_mut(ent)).or_raise()
+    with_shared(ent, |sh| imports().UnlinkEntity(sh)).or_raise()
 }
 
 pub fn trap_EntitiesInBox(mins: &vec3_t, maxs: &vec3_t, list: &mut [c_int]) -> c_int {
@@ -202,7 +200,7 @@ pub fn trap_EntitiesInBox(mins: &vec3_t, maxs: &vec3_t, list: &mut [c_int]) -> c
 }
 
 pub fn trap_EntityContact(mins: &vec3_t, maxs: &vec3_t, ent: &gentity_t) -> bool {
-    imports().EntityContact(mins, maxs, shared(ent)).or_raise()
+    imports().EntityContact(mins, maxs, &sharedEntity_t { s: ent.s, r: ent.r }).or_raise()
 }
 
 pub fn trap_BotAllocateClient() -> c_int {

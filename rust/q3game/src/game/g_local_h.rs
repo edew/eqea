@@ -119,8 +119,8 @@ impl From<Option<usize>> for EntIdx {
 /// this structure is cleared on each ClientSpawn(),
 /// except for 'client->pers' and 'client->sess'
 pub type gclient_t = gclient_s;
-/// The server reads the sharedEntity_t prefix (s, r) through the pointer
-/// trap_LocateGameData gives it: #[repr(C)], s and r first.
+/// The server reads the sharedEntity_t prefix (s, r) of each through the
+/// region trap_LocateGameData gives it: #[repr(C)], s and r first.
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct gentity_s {
@@ -478,5 +478,3 @@ q3zero::zeroable!(playerTeamState_t);
 q3zero::zeroable!(clientSession_t);
 q3zero::zeroable!(clientPersistant_t);
 q3zero::zeroable!(bot_settings_s);
-// gentity_t begins with sharedEntity_t's fields (the server's view of it)
-q3core::layout::prefix!(gentity_s: sharedEntity_t { s, r } client);
