@@ -1682,6 +1682,7 @@ dependencies = [
 name = "q3sim"
 version = "0.1.0"
 dependencies = [
+ "q3core",
  "q3game",
  "q3game-mp",
  "q3host",

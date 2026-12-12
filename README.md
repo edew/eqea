@@ -81,6 +81,39 @@ replays a q3sim bot match, a q3ded one and the golden demo and mirror
 scenes, and checks the hash streams, the frames and the golden sha256s.
 `cargo test` runs the same on an empty game directory (q3sim/tests).
 
+For game, cgame, netcode or server changes, the differentials (a few
+minutes each; both also under `Q3H_GAME=missionpack`):
+
+    harness/lockstep.sh x64-vk          # QVM against Rust: game (q3sim, 8 bot matches, 30 s), cgame (client replays, 3 min)
+    harness/wire.sh x64-vk              # 1.32c's q3ded against ours: the snapshot streams (2 min)
+
+`lockstep.sh` runs the pak's QVM and our Rust module on the same calls and
+compares the whole state after every frame. The game side is `q3sim` bot
+matches on several maps and game types, `vm_game 2` against `vm_game 0`:
+`com_statehash 1`'s per-frame hashes must be equal, and if not, both are run
+again to the first frame that differs with `com_statehash 3`, which prints
+`statedelta FRAME server PATH = VALUE` for each entity, player state,
+configstring and client-slot field that changed, and `statetrace` for each
+trace and botlib call, and the script names the first line that differs
+(`ent[2].s.pos.trDelta[0]`, `EA_View`). The cgame side records a local game
+and golden's demo with the QVM cgame under `journal 1`, replays the journal
+with the QVM cgame and with the Rust one, and compares what each handed the
+renderer (registrations, every refdef, scene entity, poly and light, by
+name) and the snapshot it was given. `wire.sh` has a spectator client record
+a demo from the real 1.32c q3ded and from ours (QVM game, native game) on the
+same map, and `q3wire diff` (`q3sim`'s sibling) decodes both and compares, at
+each server time both hold, every field of every entity state, the baselines
+and the configstrings. TODO.md lists the differences it knows
+of; the scripts report those as KNOWN DEVIATION and fail on anything else.
+
+`cargo test` also runs the property and fuzz tests of the netcode, parsers and
+formats (q3core's `prng`, a tiny deterministic generator: no fuzzing
+dependency). Each failure prints its seed; `Q3_FUZZ_ITERS=1000000 cargo test
+--release -p qcommon --test fuzz_msg` (and `fuzz_net`, `q3shared`'s
+`fuzz_info`, `q3jpeg`'s `fuzz_jpeg`, and the `fuzz_*` modules in `qcommon`
+(BSP), `q3botlib` (scripts, precompiler, weights, chats, AAS) and
+`q3renderer` (MD3, TGA, BMP, PCX)) runs them longer.
+
 For window and input changes: `harness/input.sh x64-vk` (about 80 s).
 It drives the client on Xvfb with fake X input (xdotool, unpacked without
 root into `build/xdo`: `apt-get download xdotool libxdo3`, `dpkg-deb -x`) and
@@ -287,7 +320,7 @@ the definition of correct.
   state hash of server and client, under a cvar and in `Outputs`. Verify:
   record a session, replay it twice, identical hashes and frames; the
   golden sha256s do not move.
-- **M2. Lockstep differential and the wire oracle.** Run the QVM game and
+- **M2. Lockstep differential and the wire oracle. Done.** Run the QVM game and
   the Rust game side by side on the same calls and compare every entity
   and player state after each frame, naming the first differing field; the
   same for cgame. Replay a usercmd journal into the real 1.32 `q3ded` and

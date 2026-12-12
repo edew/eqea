@@ -14,7 +14,13 @@ name = "q3sim"
 path = "src/main.rs"
 test = false
 
+[[bin]]
+name = "q3wire"
+path = "src/wire.rs"
+test = false
+
 [dependencies]
+q3core = { path = "../q3core" }
 qcommon = { path = "../qcommon" }
 q3platform = { path = "../q3platform" }
 q3host = { path = "../q3host" }
