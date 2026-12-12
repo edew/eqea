@@ -4895,7 +4895,6 @@ fn UI_GetIndexFromSelection(ui: &UiState, actual: c_int) -> c_int {
     0
 }
 
-#[allow(dead_code)]
 fn UI_UpdatePendingPings(ui: &mut UiState) {
     trap_LAN_ResetPings(ui.cv.ui_netSource.integer);
     ui.uiInfo.serverStatus.refreshActive = qtrue;

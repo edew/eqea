@@ -30,9 +30,6 @@ impl winding_t {
         &self.p
     }
 
-    pub fn points_mut(&mut self) -> &mut [[f32; 3]] {
-        &mut self.p
-    }
 
     /// Appends p to a winding the C allocated for maxpts points; past that,
     /// or past MAX_POINTS_ON_WINDING, it is the error the C reports once it

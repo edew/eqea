@@ -354,9 +354,6 @@ impl Platform for Journaled {
     fn default_home_path(&self) -> CString {
         host().platform.default_home_path()
     }
-    fn mkdir(&self, path: &CStr) {
-        host().platform.mkdir(path)
-    }
     fn list_files(
         &self,
         directory: &CStr,

@@ -68,15 +68,6 @@ impl qcommon::host::Client for Cl {
     fn cd_key_validate(&self, key: &CStr, checksum: &CStr) -> bool {
         cl_main::CL_CDKeyValidate(key, Some(checksum))
     }
-    fn shutdown_cgame(&self) -> ComResult<()> {
-        cl_cgame::CL_ShutdownCGame(&mut enter())
-    }
-    fn shutdown_ui(&self) -> ComResult<()> {
-        cl_ui::CL_ShutdownUI(&mut enter())
-    }
-    fn cin_close_all_videos(&self) -> ComResult<()> {
-        cl_cin::CIN_CloseAllVideos()
-    }
     fn ui_uses_unique_cd_key(&self) -> ComResult<bool> {
         cl_ui::UI_usesUniqueCDKey(&mut enter()).map(|v| v != 0)
     }

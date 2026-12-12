@@ -64,15 +64,6 @@ impl q3host::Client for NullClient {
     fn cd_key_validate(&self, _key: &CStr, _checksum: &CStr) -> bool {
         true
     }
-    fn shutdown_cgame(&self) -> ComResult<()> {
-        Ok(())
-    }
-    fn shutdown_ui(&self) -> ComResult<()> {
-        Ok(())
-    }
-    fn cin_close_all_videos(&self) -> ComResult<()> {
-        Ok(())
-    }
     fn ui_uses_unique_cd_key(&self) -> ComResult<bool> {
         Ok(false)
     }

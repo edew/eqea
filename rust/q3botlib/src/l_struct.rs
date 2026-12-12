@@ -30,8 +30,8 @@ fn minimum_lf(x: c_long, y: f32) -> c_long {
     c_ftol(if xf < y { xf } else { y })
 }
 
-/// the number read for the field (stored as the field's type: FT_CHAR,
-/// FT_INT (FT_UNSIGNED: the unsigned's bits), FT_FLOAT), None for the C's 0
+/// the number read for the field (stored as the field's type: FT_INT
+/// (FT_UNSIGNED: the unsigned's bits), FT_FLOAT), None for the C's 0
 pub(crate) fn ReadNumber<T>(source: &mut source_t, fd: &fielddef_t<T>) -> Option<FieldValue> {
     let mut token = token_t::default();
     let mut negative = false;
@@ -84,15 +84,6 @@ pub(crate) fn ReadNumber<T>(source: &mut source_t, fd: &fielddef_t<T>) -> Option
         intval = intval.wrapping_neg();
     }
     //check bounds
-    if (fd.type_ & FT_TYPE) == FT_CHAR {
-        if fd.type_ & FT_UNSIGNED != 0 {
-            intmin = 0;
-            intmax = 255;
-        } else {
-            intmin = -128;
-            intmax = 127;
-        }
-    }
     if (fd.type_ & FT_TYPE) == FT_INT {
         if fd.type_ & FT_UNSIGNED != 0 {
             intmin = 0;
@@ -102,7 +93,7 @@ pub(crate) fn ReadNumber<T>(source: &mut source_t, fd: &fielddef_t<T>) -> Option
             intmax = 32767;
         }
     }
-    if (fd.type_ & FT_TYPE) == FT_CHAR || (fd.type_ & FT_TYPE) == FT_INT {
+    if (fd.type_ & FT_TYPE) == FT_INT {
         if fd.type_ & FT_BOUNDED != 0 {
             intmin = maximum_lf(intmin, fd.floatmin);
             intmax = minimum_lf(intmax, fd.floatmax);
@@ -120,9 +111,7 @@ pub(crate) fn ReadNumber<T>(source: &mut source_t, fd: &fielddef_t<T>) -> Option
         return None;
     }
     //store the value
-    if (fd.type_ & FT_TYPE) == FT_CHAR {
-        Some(FieldValue::Char(intval as c_char))
-    } else if (fd.type_ & FT_TYPE) == FT_INT {
+    if (fd.type_ & FT_TYPE) == FT_INT {
         Some(FieldValue::Int(intval as c_int))
     } else if (fd.type_ & FT_TYPE) == FT_FLOAT {
         Some(FieldValue::Float(intval as f32))
@@ -132,21 +121,6 @@ pub(crate) fn ReadNumber<T>(source: &mut source_t, fd: &fielddef_t<T>) -> Option
     }
 }
 
-pub(crate) fn ReadChar<T>(source: &mut source_t, fd: &fielddef_t<T>) -> Option<FieldValue> {
-    let mut token = token_t::default();
-
-    if PC_ExpectAnyToken(source, &mut token) == 0 {
-        return None;
-    }
-    //take literals into account
-    if token.type_ == TT_LITERAL {
-        StripSingleQuotes(&mut token.string);
-        Some(FieldValue::Char(token.string[0]))
-    } else {
-        PC_UnreadLastToken(source);
-        ReadNumber(source, fd)
-    }
-}
 
 /// FieldValue::String: the C's strncpy of MAX_STRINGFIELD bytes, the last set to 0
 pub(crate) fn ReadString<T>(source: &mut source_t, _fd: &fielddef_t<T>) -> Option<FieldValue> {
@@ -203,14 +177,13 @@ pub fn ReadStructure<T>(source: &mut source_t, def: &structdef_t<T>, structure: 
                 break;
             }
             let value = match fd.type_ & FT_TYPE {
-                FT_CHAR => ReadChar(source, fd),
                 FT_INT | FT_FLOAT => ReadNumber(source, fd),
                 FT_STRING => ReadString(source, fd),
                 _ => None,
             };
             match (fd.type_ & FT_TYPE, value) {
-                (FT_CHAR | FT_INT | FT_FLOAT | FT_STRING, None) => return qfalse,
-                (_, Some(v)) if matches!(fd.type_ & FT_TYPE, FT_CHAR | FT_INT | FT_FLOAT | FT_STRING) => {
+                (FT_INT | FT_FLOAT | FT_STRING, None) => return qfalse,
+                (_, Some(v)) if matches!(fd.type_ & FT_TYPE, FT_INT | FT_FLOAT | FT_STRING) => {
                     (fd.set)(structure, idx, v);
                     idx += 1;
                 }

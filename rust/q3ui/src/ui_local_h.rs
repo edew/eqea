@@ -13,13 +13,10 @@ use super::*;
 /// ui_local.h redefines the API version to the old ui's
 pub const UI_API_VERSION: i32 = 4;
 
-pub const RCOLUMN_OFFSET: i32 = 16;
-pub const LCOLUMN_OFFSET: i32 = -16;
 pub const SLIDER_RANGE: i32 = 10;
 pub const MAX_EDIT_LINE: i32 = 256;
 pub const MAX_MENUDEPTH: i32 = 8;
 pub const MAX_MENUITEMS: i32 = 64;
-pub const MTYPE_NULL: i32 = 0;
 pub const MTYPE_SLIDER: i32 = 1;
 pub const MTYPE_ACTION: i32 = 2;
 pub const MTYPE_SPINCONTROL: i32 = 3;
@@ -40,7 +37,6 @@ pub const QMF_HIGHLIGHT: c_uint = 64;
 pub const QMF_HIGHLIGHT_IF_FOCUS: c_uint = 128;
 pub const QMF_PULSEIFFOCUS: c_uint = 256;
 pub const QMF_HASMOUSEFOCUS: c_uint = 512;
-pub const QMF_NOONOFFTEXT: c_uint = 1024;
 pub const QMF_MOUSEONLY: c_uint = 2048;
 pub const QMF_HIDDEN: c_uint = 4096;
 pub const QMF_GRAYED: c_uint = 8192;
@@ -55,7 +51,6 @@ pub const QM_GOTFOCUS: i32 = 1;
 pub const QM_LOSTFOCUS: i32 = 2;
 pub const QM_ACTIVATED: i32 = 3;
 pub const MAX_FAVORITESERVERS: i32 = 16;
-pub type voidfunc_f = Option<fn(&mut Ui)>;
 
 q3zero::zeroable! {
 /// An item of a menu: the C's `void *` into the menu's state (an entry of

@@ -185,7 +185,6 @@ pub mod cg_state;
 pub use cg_state::*;
 // The engine's whole call table, as the C has it; what this build doesn't
 // call stays (the native modules become pure Rust in a later step).
-#[allow(dead_code)]
 pub mod cg_syscalls;
 pub use cg_syscalls::*;
 pub mod cg_view;

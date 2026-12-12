@@ -199,23 +199,7 @@ fn scaled_time() -> f32 {
     ms as f32 * com_timescale.get().value()
 }
 
-/// Gives the renderer's entry points to the cinematics, for the video
-/// shaders the renderer itself uploads ([`CIN_UploadCinematic`]); the
-/// client's own entry points refresh them from `cl.re`.
-pub fn CIN_SetRenderer(re: Option<&'static dyn RefExport>) {
-    CIN.enter().re = re;
-}
 
-pub fn CIN_CloseAllVideos() -> ComResult<()> {
-    let mut g = enter();
-    let mut s = CIN.enter();
-    for i in 0..MAX_VIDEO_HANDLES {
-        if s.cinTable[i as usize].fileName[0] != 0 {
-            stop_cinematic(&mut s, &mut Some(&mut *g), i)?;
-        }
-    }
-    Ok(())
-}
 
 pub fn CIN_HandleForVideo(s: &mut Cinematics) -> ComResult<c_int> {
     for i in 0..MAX_VIDEO_HANDLES {

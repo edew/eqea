@@ -9,7 +9,7 @@
 //! (MISSIONPACK), so its types stay in q3bg.
 #![no_std]
 #![forbid(unsafe_code)]
-#![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code, unused_imports)]
+#![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, unused_imports)]
 #![allow(clippy::all)]
 
 pub(crate) use q3zero::zeroed_default;

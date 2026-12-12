@@ -203,9 +203,6 @@ impl Platform for SimPlatform {
     fn default_home_path(&self) -> CString {
         q3platform::host::PLATFORM.default_home_path()
     }
-    fn mkdir(&self, path: &CStr) {
-        q3platform::host::PLATFORM.mkdir(path)
-    }
     fn list_files(&self, d: &CStr, e: Option<&CStr>, f: Option<&CStr>, wantsubs: bool) -> Vec<CString> {
         q3platform::host::PLATFORM.list_files(d, e, f, wantsubs)
     }

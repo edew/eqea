@@ -199,20 +199,7 @@ pub fn CrossProduct(v1: &[f32], v2: &[f32], cross: &mut [f32]) {
 
 // q_shared.h's byte order (x86-64 is little-endian: the C's macros are
 // empty)
-#[inline]
-pub fn LittleLong(l: c_int) -> c_int {
-    l
-}
-#[inline]
-pub fn LittleFloat(l: f32) -> f32 {
-    l
-}
 
-/// q_shared.h's PAD(base, alignment)
-#[inline]
-pub fn PAD(base: usize, alignment: usize) -> usize {
-    (base + alignment - 1) & !(alignment - 1)
-}
 
 /// tolower as the C calls it on a (signed) char, in the C locale
 #[inline]

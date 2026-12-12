@@ -400,13 +400,6 @@ fn stream_len<S: Seek>(s: &mut S) -> c_int {
     end as c_int
 }
 
-fn backing_len(b: &mut Backing) -> c_int {
-    match b {
-        Backing::Read(r) => stream_len(r),
-        Backing::Write(w) => stream_len(w),
-        _ => 0,
-    }
-}
 
 pub fn FS_ForceFlush(f: FileHandle) -> ComResult<()> {
     let mut fs = st();
@@ -419,11 +412,6 @@ pub fn FS_ForceFlush(f: FileHandle) -> ComResult<()> {
     Ok(())
 }
 
-pub fn FS_filelength(f: FileHandle) -> ComResult<c_int> {
-    let mut fs = st();
-    let b = file_for_handle(&mut fs, f)?;
-    Ok(backing_len(b))
-}
 
 /// FS_BuildOSPath: base + "/" + game + "/" + qpath with the separators
 /// made /, each part cut as Com_sprintf cuts at MAX_OSPATH. An empty `game`
@@ -583,16 +571,6 @@ pub fn FS_SV_Rename(from: &CStr, to: &CStr) -> ComResult<()> {
     rename_or_copy(&from_os, &to_os)
 }
 
-pub fn FS_Rename(from: &CStr, to: &CStr) -> ComResult<()> {
-    check_init()?;
-    clear_sound();
-    let from_os = FS_BuildOSPath(&homepath(), c"", from);
-    let to_os = FS_BuildOSPath(&homepath(), c"", to);
-    if fs_debug.get().integer() != 0 {
-        pr(&format!("FS_Rename: {} --> {}\n", lossy(from_os.to_bytes()), lossy(to_os.to_bytes())));
-    }
-    rename_or_copy(from_os.to_bytes(), to_os.to_bytes())
-}
 
 pub fn FS_FCloseFile(f: FileHandle) -> ComResult<()> {
     check_init()?;

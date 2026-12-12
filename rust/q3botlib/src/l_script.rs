@@ -769,10 +769,6 @@ pub(crate) fn StripDoubleQuotes(string: &mut [c_char]) {
     strip_quotes(string, ch(b'"'));
 }
 
-/// in place, in a NUL-terminated buffer
-pub(crate) fn StripSingleQuotes(string: &mut [c_char]) {
-    strip_quotes(string, ch(b'\''));
-}
 
 fn strip_quotes(string: &mut [c_char], quote: c_char) {
     if string[0] == quote {

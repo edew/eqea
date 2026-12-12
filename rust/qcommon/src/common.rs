@@ -597,10 +597,6 @@ fn string_contains(str1: &[u8], str2: &[u8], casesensitive: bool) -> Option<usiz
     None
 }
 
-/// Where `str2` starts in `str1`, if it does
-pub fn Com_StringContains(str1: &CStr, str2: &CStr, casesensitive: c_int) -> Option<usize> {
-    string_contains(str1.to_bytes(), str2.to_bytes(), casesensitive != 0)
-}
 
 fn filter_match(filter: &[u8], name: &[u8], casesensitive: bool) -> bool {
     let mut fi = 0usize;

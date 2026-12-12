@@ -29,7 +29,6 @@ const C_MOVEMENT: c_int = 0;
 const C_LOOKING: c_int = 1;
 const C_WEAPONS: c_int = 2;
 const C_MISC: c_int = 3;
-const C_MAX: c_int = 4;
 
 const ID_MOVEMENT: c_int = 100;
 const ID_LOOKING: c_int = 101;

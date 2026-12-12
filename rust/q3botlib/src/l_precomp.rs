@@ -923,7 +923,6 @@ pub(crate) fn PC_EvaluateTokens(
             value_heap[v] = value_t {
                 intvalue: $int,
                 floatvalue: $float,
-                parentheses,
                 next: None,
                 prev: lastvalue,
             };

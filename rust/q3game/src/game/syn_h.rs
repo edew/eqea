@@ -7,18 +7,20 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 // A C header's vocabulary (numbers the data files and protocol use):
 // kept whole, used or not.
-#![allow(dead_code)]
 
 use super::*;
 
-pub const CONTEXT_ALL: i64 = 4294967295;
 pub const CONTEXT_NORMAL: i32 = 1;
 pub const CONTEXT_NEARBYITEM: i32 = 2;
 pub const CONTEXT_CTFREDTEAM: i32 = 4;
 pub const CONTEXT_CTFBLUETEAM: i32 = 8;
 pub const CONTEXT_REPLY: i32 = 16;
+#[cfg(missionpack)]
 pub const CONTEXT_OBELISKREDTEAM: i32 = 32;
+#[cfg(missionpack)]
 pub const CONTEXT_OBELISKBLUETEAM: i32 = 64;
+#[cfg(missionpack)]
 pub const CONTEXT_HARVESTERREDTEAM: i32 = 128;
+#[cfg(missionpack)]
 pub const CONTEXT_HARVESTERBLUETEAM: i32 = 256;
 pub const CONTEXT_NAMES: i32 = 1024;

@@ -680,9 +680,6 @@ Called when a demo or cinematic finishes
 If the "nextdemo" cvar is set, that command will be issued
 ==================
 */
-pub fn CL_NextDemo(g: &mut ClGuard) -> ComResult<()> {
-    next_demo(g)
-}
 
 fn next_demo(g: &mut ClGuard) -> ComResult<()> {
     let mut v = [0 as c_char; MAX_STRING_CHARS as usize];

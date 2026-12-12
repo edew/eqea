@@ -279,9 +279,6 @@ pub(crate) fn BotImport_DebugLineCreate() -> c_int {
     BotImport_DebugPolygonCreate(0, &[])
 }
 
-pub(crate) fn BotImport_DebugLineDelete(line: c_int) {
-    BotImport_DebugPolygonDelete(line);
-}
 
 pub(crate) fn BotImport_DebugLineShow(line: c_int, start: &vec3_t, end: &vec3_t, color: c_int) {
     let mut points: [vec3_t; 4] = [[0.0; 3]; 4];
@@ -428,10 +425,6 @@ impl BotImport for SvBotImport {
             }
         }
     }
-    /// what the C botlib calls by name
-    fn Error(&self, text: &CStr) -> ! {
-        com_error!(ERR_FATAL as c_int, c!("%s"), text)
-    }
     fn Trace(
         &self,
         bsptrace: &mut bsp_trace_t,
@@ -461,9 +454,6 @@ impl BotImport for SvBotImport {
     fn PointContents(&self, point: &vec3_t) -> c_int {
         SV_PointContents(&enter(), point, -1).or_raise()
     }
-    fn inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> c_int {
-        SV_inPVS(p1, p2).or_raise()
-    }
     fn BSPEntityData(&self) -> CString {
         CM_EntityString()
     }
@@ -491,34 +481,19 @@ impl BotImport for SvBotImport {
     fn FS_Read(&self, buffer: &mut [u8], f: fileHandle_t) -> c_int {
         FS_Read(buffer, f).or_raise()
     }
-    fn FS_Write(&self, buffer: &[u8], f: fileHandle_t) -> c_int {
-        FS_Write(buffer, f).or_raise()
-    }
     fn FS_FCloseFile(&self, f: fileHandle_t) {
         FS_FCloseFile(f).or_raise()
-    }
-    fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> c_int {
-        FS_Seek(f, offset, origin).or_raise()
     }
 
     //debug lines
     fn DebugLineCreate(&self) -> c_int {
         BotImport_DebugLineCreate()
     }
-    fn DebugLineDelete(&self, line: c_int) {
-        BotImport_DebugLineDelete(line)
-    }
     fn DebugLineShow(&self, line: c_int, start: &vec3_t, end: &vec3_t, color: c_int) {
         BotImport_DebugLineShow(line, start, end, color)
     }
 
     //debug polygons
-    fn DebugPolygonCreate(&self, color: c_int, points: &[vec3_t]) -> c_int {
-        BotImport_DebugPolygonCreate(color, points)
-    }
-    fn DebugPolygonDelete(&self, id: c_int) {
-        BotImport_DebugPolygonDelete(id)
-    }
 }
 
 pub(crate) fn SV_BotInitBotLib() {

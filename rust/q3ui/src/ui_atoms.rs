@@ -301,10 +301,6 @@ impl Ui {
         Some(r)
     }
 
-    /// Whether a menu of type T is on the stack (or popped this call)
-    pub fn has_menu<T: MenuState>(&mut self) -> bool {
-        self.menus.iter_mut().chain(self.popped.iter_mut()).any(|m| T::find(m).is_some())
-    }
 
     /// whether the stack is empty (uis.activemenu is NULL)
     pub fn no_menu(&self) -> bool {

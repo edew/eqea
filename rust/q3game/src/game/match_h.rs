@@ -7,11 +7,9 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 // A C header's vocabulary (numbers the data files and protocol use):
 // kept whole, used or not.
-#![allow(dead_code)]
 
 use super::*;
 
-pub const EC: &[u8; 2] = b"\x19\0";
 pub const MTCONTEXT_MISC: i32 = 2;
 pub const MTCONTEXT_INITIALTEAMCHAT: i32 = 4;
 pub const MTCONTEXT_TIME: i32 = 8;
@@ -50,27 +48,23 @@ pub const MSG_RETURNFLAG: i32 = 27;
 pub const MSG_WHATISMYCOMMAND: i32 = 28;
 pub const MSG_WHICHTEAM: i32 = 29;
 pub const MSG_TASKPREFERENCE: i32 = 30;
+#[cfg(missionpack)]
 pub const MSG_ATTACKENEMYBASE: i32 = 31;
+#[cfg(missionpack)]
 pub const MSG_HARVEST: i32 = 32;
 pub const MSG_SUICIDE: i32 = 33;
 pub const MSG_ME: i32 = 100;
 pub const MSG_EVERYONE: i32 = 101;
 pub const MSG_MULTIPLENAMES: i32 = 102;
-pub const MSG_NAME: i32 = 103;
-pub const MSG_PATROLKEYAREA: i32 = 104;
 pub const MSG_MINUTES: i32 = 105;
 pub const MSG_SECONDS: i32 = 106;
 pub const MSG_FOREVER: i32 = 107;
 pub const MSG_FORALONGTIME: i32 = 108;
 pub const MSG_FORAWHILE: i32 = 109;
-pub const MSG_CHATALL: i32 = 200;
-pub const MSG_CHATTEAM: i32 = 201;
 pub const MSG_CHATTELL: i32 = 202;
 pub const MSG_CTF: i32 = 300;
-pub const ST_SOMEWHERE: i32 = 0;
 pub const ST_NEARITEM: i32 = 1;
 pub const ST_ADDRESSED: i32 = 2;
-pub const ST_METER: i32 = 4;
 pub const ST_FEET: i32 = 8;
 pub const ST_TIME: i32 = 16;
 pub const ST_HERE: i32 = 32;
@@ -88,10 +82,7 @@ pub const ST_1FCTFGOTFLAG: i32 = 65535;
 pub const ST_DEFENDER: i32 = 1;
 pub const ST_ATTACKER: i32 = 2;
 pub const ST_ROAMER: i32 = 4;
-pub const THE_ENEMY: i32 = 7;
-pub const THE_TEAM: i32 = 7;
 pub const NETNAME: i32 = 0;
-pub const PLACE: i32 = 1;
 pub const FLAG: i32 = 1;
 pub const MESSAGE: i32 = 2;
 pub const ADDRESSEE: i32 = 2;
@@ -100,7 +91,6 @@ pub const TEAMMATE: i32 = 4;
 pub const TEAMNAME: i32 = 4;
 pub const ENEMY: i32 = 4;
 pub const KEYAREA: i32 = 5;
-pub const FORMATION: i32 = 5;
 pub const POSITION: i32 = 5;
 pub const NUMBER: i32 = 5;
 pub const TIME: i32 = 6;

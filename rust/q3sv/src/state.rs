@@ -136,12 +136,6 @@ impl ServerState {
         usize::try_from(n).map_or_else(|_| playerState_t::default(), |n| self.sv.gameClients.get(n))
     }
 
-    #[inline]
-    pub fn set_game_client(&self, n: c_int, p: &playerState_t) {
-        if let Ok(n) = usize::try_from(n) {
-            self.sv.gameClients.set(n, p);
-        }
-    }
 
     #[inline]
     pub fn edit_game_client<R>(&self, n: c_int, f: impl FnOnce(&mut playerState_t) -> R) -> Option<R> {
@@ -613,13 +607,11 @@ pub mod gamemem {
             GameMem { src: Source::Vm(vm, addr), count, stride, _t: PhantomData }
         }
 
+
+
         /// The number of elements located.
         pub fn len(&self) -> usize {
             self.count
-        }
-
-        pub fn is_empty(&self) -> bool {
-            self.count == 0
         }
 
         /// A copy of element `i`; None out of bounds (or if the memory

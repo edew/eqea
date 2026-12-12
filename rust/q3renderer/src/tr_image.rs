@@ -1516,12 +1516,6 @@ pub(crate) fn R_InitSkins(r: &mut Renderer) {
 R_GetSkinByHandle
 ===============
 */
-pub fn R_GetSkinByHandle(r: &Renderer, hSkin: qhandle_t) -> SkinId {
-    if hSkin < 1 || hSkin as usize >= r.tr.skins.len() {
-        return 0;
-    }
-    hSkin as SkinId
-}
 
 /*
 ===============

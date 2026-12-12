@@ -7,14 +7,11 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 // A C header's vocabulary (numbers the data files and protocol use):
 // kept whole, used or not.
-#![allow(dead_code)]
 
 use super::*;
 
 pub const BFL_STRAFERIGHT: i32 = 1;
 pub const BFL_ATTACKED: i32 = 2;
-pub const BFL_ATTACKJUMPED: i32 = 4;
-pub const BFL_AIMATENEMY: i32 = 8;
 pub const BFL_AVOIDRIGHT: i32 = 16;
 pub const BFL_IDEALVIEWSET: i32 = 32;
 pub const BFL_FIGHTSUICIDAL: i32 = 64;
@@ -53,9 +50,9 @@ pub const PATROL_BACK: i32 = 4;
 pub const TEAMTP_DEFENDER: i32 = 1;
 pub const TEAMTP_ATTACKER: i32 = 2;
 pub const CTFS_AGRESSIVE: i32 = 1;
-pub const PRESENCE_NONE: i32 = 1;
 pub const PRESENCE_NORMAL: i32 = 2;
 pub const PRESENCE_CROUCH: i32 = 4;
+#[cfg(missionpack)]
 pub const MAX_PROXMINES: i32 = 64;
 pub const MAX_ACTIVATESTACK: i32 = 8;
 pub const MAX_ACTIVATEAREAS: i32 = 32;

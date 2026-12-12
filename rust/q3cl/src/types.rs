@@ -4,7 +4,7 @@
 //! what the client's own .c files define for themselves (generated once
 //! by bindgen, now hand-maintained), with the layout checks that compare each
 //! struct's size and field offsets with what the C compiler gave them.
-#![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code)]
+#![allow(non_camel_case_types, non_snake_case, non_upper_case_globals)]
 #![allow(clippy::all)]
 
 pub use q3types::*;

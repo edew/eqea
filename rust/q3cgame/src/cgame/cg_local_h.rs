@@ -8,15 +8,13 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 // A C header's vocabulary (numbers the data files and protocol use):
 // kept whole, used or not.
-#![allow(dead_code)]
 
 use super::*;
 
-#[cfg(missionpack)]
-pub const CG_FONT_THRESHOLD: f64 = 0.1;
 pub const POWERUP_BLINKS: i32 = 5;
 pub const POWERUP_BLINK_TIME: i32 = 1000;
 pub const FADE_TIME: i32 = 200;
+#[cfg(not(missionpack))]
 pub const PULSE_TIME: i32 = 200;
 pub const DAMAGE_DEFLECT_TIME: i32 = 100;
 pub const DAMAGE_RETURN_TIME: i32 = 400;
@@ -34,14 +32,19 @@ pub const MUZZLE_FLASH_TIME: i32 = 20;
 pub const SINK_TIME: i32 = 1000;
 pub const ATTACKER_HEAD_TIME: i32 = 10000;
 pub const REWARD_TIME: i32 = 3000;
+#[cfg(not(missionpack))]
 pub const PULSE_SCALE: f32 = 1.5;
 pub const MAX_STEP_CHANGE: i32 = 32;
 pub const MAX_VERTS_ON_POLY: i32 = 10;
 pub const MAX_MARK_POLYS: i32 = 256;
+#[cfg(not(missionpack))]
 pub const STAT_MINUS: i32 = 10;
 pub const ICON_SIZE: i32 = 48;
+#[cfg(not(missionpack))]
 pub const CHAR_WIDTH: i32 = 32;
+#[cfg(not(missionpack))]
 pub const CHAR_HEIGHT: i32 = 48;
+#[cfg(not(missionpack))]
 pub const TEXT_ICON_SPACE: i32 = 4;
 pub const TEAMCHAT_WIDTH: i32 = 80;
 pub const TEAMCHAT_HEIGHT: i32 = 8;
@@ -61,7 +64,7 @@ pub const DEFAULT_TEAM_MODEL: &CStr = c"james";
 pub const DEFAULT_TEAM_HEAD: &CStr = c"*james";
 pub const DEFAULT_REDTEAM_NAME: &CStr = c"Stroggs";
 pub const DEFAULT_BLUETEAM_NAME: &CStr = c"Pagans";
-pub const MAX_CUSTOM_SOUNDS: i32 = 32;
+#[cfg(missionpack)]
 pub const MAX_SKULLTRAIL: i32 = 10;
 pub const MAX_REWARDSTACK: i32 = 10;
 pub const MAX_SOUNDBUFFER: i32 = 20;
@@ -73,7 +76,6 @@ pub const FOOTSTEP_MECH: footstep_t = 3;
 pub const FOOTSTEP_ENERGY: footstep_t = 4;
 pub const FOOTSTEP_METAL: footstep_t = 5;
 pub const FOOTSTEP_SPLASH: footstep_t = 6;
-pub const FOOTSTEP_TOTAL: footstep_t = 7;
 pub type footstep_t = c_int;
 pub const IMPACTSOUND_DEFAULT: impactSound_t = 0;
 pub const IMPACTSOUND_METAL: impactSound_t = 1;
@@ -206,8 +208,10 @@ pub type leType_t = c_int;
 pub const LEF_PUFF_DONT_SCALE: leFlag_t = 1;
 /// tumble over time, used for ejecting shells
 pub const LEF_TUMBLE: leFlag_t = 2;
+#[cfg(missionpack)]
 /// sound 1 for kamikaze
 pub const LEF_SOUND1: leFlag_t = 4;
+#[cfg(missionpack)]
 /// sound 2 for kamikaze
 pub const LEF_SOUND2: leFlag_t = 8;
 pub type leFlag_t = c_int;
@@ -386,11 +390,6 @@ pub struct itemInfo_t {
     pub models: [qhandle_t; 4usize],
     pub icon: qhandle_t,
 }
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct powerupInfo_t {
-    pub itemNum: c_int,
 }
 q3zero::zeroable! {
 #[repr(C)]
@@ -1030,10 +1029,6 @@ pub struct cgs_t {
     pub media: cgMedia_t,
 }
 }
-pub const SYSTEM_PRINT: q3print_t = 0;
-pub const CHAT_PRINT: q3print_t = 1;
-pub const TEAMCHAT_PRINT: q3print_t = 2;
-pub type q3print_t = c_int;
 
 // plain data, all-zero at CG_Init as the C's memset left it (Idx::NONE is zero)
 

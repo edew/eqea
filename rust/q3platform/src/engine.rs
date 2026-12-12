@@ -46,9 +46,6 @@ pub fn Cvar_SetValue(var_name: &CStr, value: f32) {
 pub fn Cmd_AddCommand(cmd_name: &CStr, function: q3host::CmdFn) {
     engine().cmd_add_command(cmd_name, function)
 }
-pub fn MSG_Init(buf: &mut msg_t, length: c_int) {
-    engine().msg_init(buf, length)
-}
 pub fn NET_AdrToString(a: netadr_t) -> CString {
     engine().net_adr_to_string(a)
 }

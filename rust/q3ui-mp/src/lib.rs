@@ -127,7 +127,6 @@ use q3bg::bg_misc;
 use bg_misc::*;
 // The engine's whole call table, as the C has it; what this build doesn't
 // call stays (the native modules become pure Rust in a later step).
-#[allow(dead_code)]
 #[path = "../../q3ui/src/ui_syscalls.rs"]
 mod ui_syscalls;
 use ui_syscalls::*;

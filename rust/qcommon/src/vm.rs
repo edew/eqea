@@ -493,17 +493,6 @@ impl Vm {
     }
 }
 
-/// [`Vm::explicit_arg_string`] of the module in a slot (None if it is free,
-/// and while no VM has been called).
-pub fn vm_explicit_arg_string(h: VmHandle, v: isize) -> ComResult<Option<CString>> {
-    if current_vm().is_none() {
-        return Ok(None);
-    }
-    match vm_get(h) {
-        Some(vm) => vm.explicit_arg_string(v),
-        None => Ok(None),
-    }
-}
 
 pub fn VM_Debug(level: c_int) {
     st().debug_level = level;
@@ -892,9 +881,6 @@ pub fn VM_Clear() {
 // ---------------------------------------------------------------------
 // vm.c's entries
 
-pub fn VM_Free(h: VmHandle) {
-    vm_free(h)
-}
 
 //=================================================================
 

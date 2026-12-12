@@ -363,9 +363,6 @@ pub fn init_video() -> Result<(), String> {
     })
 }
 
-pub fn video_up() -> bool {
-    VIDEO.with(|v| v.borrow().is_some())
-}
 
 /// "x11" or "wayland", the window system the loop is on
 pub fn video_driver() -> &'static str {

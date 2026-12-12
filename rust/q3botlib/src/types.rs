@@ -11,7 +11,7 @@
 //! - a singly linked list (`next`) is a `Vec` in list order; a stack (newest
 //!   at the head) is a `Vec` with the newest last;
 //! - a pointer into a shared table is one of the handles below.
-#![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code)]
+#![allow(non_camel_case_types, non_snake_case, non_upper_case_globals)]
 #![allow(clippy::all)]
 
 use std::ffi::{c_char, c_int, c_long, c_ulong, CStr, CString};
@@ -24,19 +24,8 @@ pub use q3types::*;
 
 /// An AAS area: index into `AasWorld::areas` (and areasettings, ...); 0 is none
 pub type AreaNum = c_int;
-/// An AAS reachability: index into `AasWorld::reachability`; 0 is none
-pub type ReachNum = c_int;
-/// An AAS cluster (index into `AasWorld::clusters`), portal (`portals`), node
-/// (`nodes`, negative = solid/area leaf as in the file), plane (`planes`):
-/// the file's ints, as the C indexes with them
-pub type ClusterNum = c_int;
-/// A routing cache: index into `AasWorld::caches` (be_aas_route's slab)
-pub type CacheIdx = usize;
 /// An entity link: `q3shared::index::Idx` into `AasWorld::linkheap`
 pub type LinkIdx = q3shared::index::Idx;
-/// A botlib handle the game holds (character, goal/move/weapon/chat state,
-/// source): the C's int, 1-based slot in the owning state's array
-pub type Handle = c_int;
 /// A weight configuration: index into `WeightState::weightFileList`
 pub type WeightCfg = usize;
 /// A chat file: index into `ChatState::ichatdata`
@@ -121,7 +110,6 @@ pub const P_BACKSLASH: i32 = 50;
 pub const P_PRECOMP: i32 = 51;
 pub const P_DOLLAR: i32 = 52;
 pub const MAX_PATH: i32 = 64;
-pub const PATHSEPERATOR_CHAR: u8 = 47u8;
 pub const DEFINE_FIXED: i32 = 1;
 pub const BUILTIN_LINE: i32 = 1;
 pub const BUILTIN_FILE: i32 = 2;
@@ -132,17 +120,13 @@ pub const INDENT_ELSE: i32 = 2;
 pub const INDENT_ELIF: i32 = 4;
 pub const INDENT_IFDEF: i32 = 8;
 pub const INDENT_IFNDEF: i32 = 16;
-pub const FT_CHAR: i32 = 1;
 pub const FT_INT: i32 = 2;
 pub const FT_FLOAT: i32 = 3;
 pub const FT_STRING: i32 = 4;
-pub const FT_STRUCT: i32 = 6;
 pub const FT_TYPE: i32 = 255;
 pub const FT_ARRAY: i32 = 256;
 pub const FT_BOUNDED: i32 = 512;
 pub const FT_UNSIGNED: i32 = 1024;
-pub const CS_MODELS: i32 = 96;
-pub const CS_SOUNDS: i32 = 352;
 pub const CACHETYPE_PORTAL: i32 = 0;
 pub const CACHETYPE_AREA: i32 = 1;
 pub const MAX_EPAIRKEY: i32 = 128;
@@ -177,7 +161,6 @@ pub struct token_t {
     pub linescrossed: c_int,
 }
 }
-pub type token_s = token_t;
 
 /// A script: its own copy of the text (`buffer`, NUL-terminated, `length`
 /// bytes before the NUL) and offsets into it for the C's pointers.
@@ -202,7 +185,6 @@ pub struct script_t {
     pub punctuationtable: Vec<Vec<u8>>,
     pub token: token_t,
 }
-pub type script_s = script_t;
 
 // ---------------------------------------------------------------------------
 // l_precomp.h
@@ -219,7 +201,6 @@ pub struct define_t {
     /// the body, in order (the C's `tokens` list)
     pub tokens: Vec<token_t>,
 }
-pub type define_s = define_t;
 
 /// An #if/#ifdef/#else level. `script` was the script it was opened in: the
 /// depth of `source_t::scriptstack` then (its `len()`).
@@ -229,7 +210,6 @@ pub struct indent_t {
     pub skip: c_int,
     pub script: usize,
 }
-pub type indent_s = indent_t;
 
 /// A source: the stack of scripts it reads (#include pushes), unread
 /// tokens, its defines, the #if levels. Stacks have the top last.
@@ -252,7 +232,6 @@ pub struct source_t {
     pub skip: c_int,
     pub token: token_t,
 }
-pub type source_s = source_t;
 
 /// The botlib's int view of MAX_QPATH
 pub const MAX_QPATH: usize = 64;
@@ -264,7 +243,6 @@ pub const MAX_QPATH: usize = 64;
 /// What l_struct read for one field (one array element)
 #[derive(Copy, Clone)]
 pub enum FieldValue {
-    Char(c_char),
     Int(c_int),
     Float(f32),
     /// the C's `strncpy(p, token, MAX_STRINGFIELD)`: all 80 bytes (zero-padded)
@@ -296,7 +274,6 @@ pub struct structdef_t<T: 'static> {
 pub struct libvar_t {
     pub name: CString,
     pub string: CString,
-    pub flags: c_int,
     pub modified: qboolean,
     pub value: f32,
 }
@@ -342,13 +319,11 @@ pub struct aas_settings_t {
     pub phys_jumpvel: f32,
 }
 }
-pub type aas_settings_s = aas_settings_t;
 #[derive(Default, Copy, Clone)]
 pub struct aas_reachabilityareas_t {
     pub firstarea: c_int,
     pub numareas: c_int,
 }
-pub type aas_reachabilityareas_s = aas_reachabilityareas_t;
 
 // ---------------------------------------------------------------------------
 // be_ai_weight.h
@@ -365,14 +340,12 @@ pub struct fuzzyseperator_t {
     pub child: Option<Box<fuzzyseperator_t>>,
     pub next: Option<Box<fuzzyseperator_t>>,
 }
-pub type fuzzyseperator_s = fuzzyseperator_t;
 #[derive(Clone, Default)]
 pub struct weight_t {
     /// None where the C's name was NULL
     pub name: Option<CString>,
     pub firstseperator: Option<Box<fuzzyseperator_t>>,
 }
-pub type weight_s = weight_t;
 #[derive(Clone)]
 pub struct weightconfig_t {
     pub numweights: c_int,
@@ -380,7 +353,6 @@ pub struct weightconfig_t {
     pub weights: Vec<weight_t>,
     pub filename: [c_char; MAX_QPATH],
 }
-pub type weightconfig_s = weightconfig_t;
 
 // ---- defined in be_aas_bspq3.c
 
@@ -666,7 +638,6 @@ pub struct operator_t {
 pub struct value_t {
     pub intvalue: c_long,
     pub floatvalue: f64,
-    pub parentheses: c_int,
     pub prev: Option<usize>,
     pub next: Option<usize>,
 }

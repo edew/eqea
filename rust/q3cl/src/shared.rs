@@ -79,41 +79,11 @@ pub fn Sys_SnapVector(v: &mut vec3_t) {
 pub fn Sys_GetClipboardData() -> Option<CString> {
     platform().get_clipboard_data()
 }
-pub fn Sys_IsLANAddress(adr: netadr_t) -> bool {
-    platform().is_lan_address(adr)
-}
-pub fn Sys_ShowIP() {
-    platform().show_ip()
-}
 // ---- the sound device (sdl_snd.c, or null_snddma.c) ----
-pub fn SNDDMA_Init(dma: &mut dma_t) -> bool {
-    devices().snddma_init(dma)
-}
-pub fn SNDDMA_GetDMAPos() -> c_int {
-    devices().snddma_get_dma_pos()
-}
-pub fn SNDDMA_Shutdown(dma: &mut dma_t) {
-    devices().snddma_shutdown(dma)
-}
-pub fn SNDDMA_BeginPainting() {
-    devices().snddma_begin_painting()
-}
-pub fn SNDDMA_Submit(dma: &dma_t) {
-    devices().snddma_submit(dma)
-}
 
 // ---- the server ----
-pub fn SV_Frame(msec: c_int) -> ComResult<()> {
-    server().frame(msec)
-}
-pub fn SV_Shutdown(finalmsg: Option<&CStr>) -> ComResult<()> {
-    server().shutdown(finalmsg)
-}
 
 // ---- the renderer ----
-pub fn GetRefAPI(apiVersion: c_int, rimp: &'static &'static dyn RefImport) -> Option<&'static dyn RefExport> {
-    renderer().get_ref_api(apiVersion, rimp)
-}
 
 // ---- q_shared.h's inline vector macros ----
 

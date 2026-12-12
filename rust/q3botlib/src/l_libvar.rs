@@ -63,7 +63,6 @@ fn new_var(var_name: &CStr, value: &CStr) -> libvar_t {
     libvar_t {
         name: var_name.to_owned(),
         string: value.to_owned(),
-        flags: 0,
         //variable is modified
         modified: qtrue as qboolean,
         value: LibVarStringValue(value),

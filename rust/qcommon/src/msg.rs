@@ -81,21 +81,6 @@ pub fn MSG_BeginReadingOOB(msg: &mut msg_t) {
     msg.oob = QTRUE;
 }
 
-/// `src` copied into a new message with room for `length` bytes.
-pub fn MSG_Copy(buf: &mut msg_t, length: c_int, src: &msg_t) -> ComResult<()> {
-    if length < src.cursize {
-        return com_err!(ERR_DROP, c"MSG_Copy: can't copy into a smaller msg_t buffer");
-    }
-    let mut data = vec![0u8; length.max(0) as usize];
-    let n = (src.cursize.max(0) as usize).min(src.data.len()).min(data.len());
-    data[..n].copy_from_slice(&src.data[..n]);
-    *buf = src.clone();
-    // the C keeps src's maxsize; past `length` it would overrun
-    buf.maxsize = src.maxsize.min(length);
-    data.truncate(buf.maxsize.max(0) as usize);
-    buf.data = data;
-    Ok(())
-}
 
 // ---- bits -------------------------------------------------------------------
 

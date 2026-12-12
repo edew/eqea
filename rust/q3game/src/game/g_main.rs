@@ -64,7 +64,6 @@ pub struct Game {
     pub g_arenaInfos: Vec<CString>,
     pub botSpawnQueue: [botSpawnQueue_t; BOT_SPAWN_QUEUE_DEPTH],
     pub checkminimumplayers_time: c_int,
-    pub line: [c_char; MAX_STRING_CHARS as usize],
     /// player_die's `static` i
     pub player_die_i: c_int,
     pub itemRegistered: [qboolean; MAX_ITEMS as usize],
@@ -100,7 +99,6 @@ impl Game {
             g_arenaInfos: Vec::new(),
             botSpawnQueue: [botSpawnQueue_t { clientNum: 0, spawnTime: 0 }; BOT_SPAWN_QUEUE_DEPTH],
             checkminimumplayers_time: 0,
-            line: [0; MAX_STRING_CHARS as usize],
             player_die_i: 0,
             itemRegistered: [0; MAX_ITEMS as usize],
             podium1: EntIdx::NONE,

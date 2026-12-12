@@ -13,7 +13,6 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 // A C header's vocabulary (numbers the data files and protocol use):
 // kept whole, used or not.
-#![allow(dead_code)]
 
 use super::*;
 

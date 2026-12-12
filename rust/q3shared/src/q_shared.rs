@@ -216,10 +216,6 @@ pub fn LongSwap(l: i32) -> i32 {
 
 // ---- parsing -------------------------------------------------------------
 
-/// The text up to its first NUL
-fn text<'a>(d: &'a [c_char]) -> &'a [c_char] {
-    &d[..strlen(d)]
-}
 
 /// The cursor at `i` in `data` (past the end: the end)
 fn at_cursor<'a>(data: &'a [c_char], i: usize) -> Option<&'a [c_char]> {
@@ -511,14 +507,6 @@ pub fn Parse1DMatrix(buf_p: &mut Option<&[c_char]>, x: c_int, m: &mut [f32]) {
     COM_MatchToken(buf_p, c")");
 }
 
-/// `( (x x) (x x) )`: `y` rows of `x` floats into `m`
-pub fn Parse2DMatrix(buf_p: &mut Option<&[c_char]>, y: c_int, x: c_int, m: &mut [f32]) {
-    COM_MatchToken(buf_p, c"(");
-    for i in 0..y.max(0) {
-        Parse1DMatrix(buf_p, x, &mut m[(i * x) as usize..]);
-    }
-    COM_MatchToken(buf_p, c")");
-}
 
 // ---- library replacement functions ---------------------------------------
 

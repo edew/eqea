@@ -289,8 +289,6 @@ pub trait BotImport: Sync {
     /// `Print(type, fmt, ...)` with the message already formatted: as
     /// sv_bot.c's `vsnprintf` into `char str[2048]`, cut at 2047 bytes.
     fn Print(&self, type_: c_int, text: &CStr);
-    /// `Com_Error(ERR_FATAL, "%s", text)`: does not return.
-    fn Error(&self, text: &CStr) -> !;
     fn Trace(
         &self,
         trace: &mut bsp_trace_t,
@@ -312,7 +310,6 @@ pub trait BotImport: Sync {
         contentmask: c_int,
     );
     fn PointContents(&self, point: &vec3_t) -> c_int;
-    fn inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> c_int;
     /// the map's entity string (a copy of CM_EntityString)
     fn BSPEntityData(&self) -> CString;
     /// `origin` NULL in the C: None
@@ -328,16 +325,9 @@ pub trait BotImport: Sync {
     fn FS_FOpenFile(&self, qpath: &CStr, file: &mut fileHandle_t, mode: fsMode_t) -> c_int;
     /// reads `buffer.len()` bytes
     fn FS_Read(&self, buffer: &mut [u8], f: fileHandle_t) -> c_int;
-    /// writes `buffer`
-    fn FS_Write(&self, buffer: &[u8], f: fileHandle_t) -> c_int;
     fn FS_FCloseFile(&self, f: fileHandle_t);
-    fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> c_int;
     fn DebugLineCreate(&self) -> c_int;
-    fn DebugLineDelete(&self, line: c_int);
     fn DebugLineShow(&self, line: c_int, start: &vec3_t, end: &vec3_t, color: c_int);
-    /// numPoints = points.len()
-    fn DebugPolygonCreate(&self, color: c_int, points: &[vec3_t]) -> c_int;
-    fn DebugPolygonDelete(&self, id: c_int);
 }
 
 /// The engine's imports, from GetBotLibAPI on (which alone writes them).

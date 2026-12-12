@@ -49,6 +49,7 @@ pub fn trap_Error(string: &CStr) {
     imports().Error(string).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_Milliseconds() -> c_int {
     imports().Milliseconds().or_raise()
 }
@@ -78,10 +79,12 @@ pub fn trap_Cvar_SetValue(var_name: &CStr, value: f32) {
     imports().Cvar_SetValue(var_name, value).or_raise()
 }
 
+#[cfg(not(missionpack))]
 pub fn trap_Cvar_Reset(name: &CStr) {
     imports().Cvar_Reset(name).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_Argc() -> c_int {
     imports().Argc().or_raise()
 }
@@ -103,6 +106,7 @@ pub fn trap_FS_Read(buffer: &mut [u8], f: fileHandle_t) {
     imports().FS_Read(buffer, f).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_FS_Write(buffer: &[u8], f: fileHandle_t) {
     imports().FS_Write(buffer, f).or_raise()
 }
@@ -115,9 +119,6 @@ pub fn trap_FS_GetFileList(path: &CStr, extension: &CStr, listbuf: &mut [c_char]
     imports().FS_GetFileList(path, extension, listbuf).or_raise()
 }
 
-pub fn trap_FS_Seek(f: fileHandle_t, offset: c_long, origin: c_int) -> c_int {
-    imports().FS_Seek(f, offset, origin).or_raise()
-}
 
 pub fn trap_R_RegisterModel(name: &CStr) -> qhandle_t {
     imports().R_RegisterModel(name).or_raise()
@@ -127,6 +128,7 @@ pub fn trap_R_RegisterSkin(name: &CStr) -> qhandle_t {
     imports().R_RegisterSkin(name).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_R_RegisterFont(fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) {
     imports().R_RegisterFont(fontName, pointSize, font).or_raise()
 }
@@ -144,9 +146,6 @@ pub fn trap_R_AddRefEntityToScene(re: &refEntity_t) {
     imports().R_AddRefEntityToScene(re).or_raise()
 }
 
-pub fn trap_R_AddPolyToScene(hShader: qhandle_t, verts: &[polyVert_t]) {
-    imports().R_AddPolyToScene(hShader, verts).or_raise()
-}
 
 pub fn trap_R_AddLightToScene(org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) {
     imports().R_AddLightToScene(org, intensity, r, g, b).or_raise()
@@ -166,13 +165,11 @@ pub fn trap_R_DrawStretchPic(x: f32, y: f32, w: f32, h: f32, s1: f32, t1: f32, s
     imports().R_DrawStretchPic(x, y, w, h, s1, t1, s2, t2, hShader).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_R_ModelBounds(model: clipHandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) {
     imports().R_ModelBounds(model, mins, maxs).or_raise()
 }
 
-pub fn trap_UpdateScreen() {
-    imports().UpdateScreen().or_raise()
-}
 
 pub fn trap_CM_LerpTag(
     tag: &mut orientation_t,
@@ -206,6 +203,7 @@ pub fn trap_Key_SetBinding(keynum: c_int, binding: &CStr) {
     imports().Key_SetBinding(keynum, binding).or_raise()
 }
 
+#[cfg(not(missionpack))]
 pub fn trap_Key_IsDown(keynum: c_int) -> bool {
     imports().Key_IsDown(keynum).or_raise()
 }
@@ -230,6 +228,7 @@ pub fn trap_Key_SetCatcher(catcher: c_int) {
     imports().Key_SetCatcher(catcher).or_raise()
 }
 
+#[cfg(not(missionpack))]
 pub fn trap_GetClipboardData(buf: &mut [c_char]) {
     imports().GetClipboardData(buf).or_raise()
 }
@@ -254,71 +253,88 @@ pub fn trap_LAN_GetServerAddressString(source: c_int, n: c_int, buf: &mut [c_cha
     imports().LAN_GetServerAddressString(source, n, buf).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_LAN_GetServerInfo(source: c_int, n: c_int, buf: &mut [c_char]) {
     imports().LAN_GetServerInfo(source, n, buf).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_LAN_GetServerPing(source: c_int, n: c_int) -> c_int {
     imports().LAN_GetServerPing(source, n).or_raise()
 }
 
+#[cfg(not(missionpack))]
 pub fn trap_LAN_GetPingQueueCount() -> c_int {
     imports().LAN_GetPingQueueCount().or_raise()
 }
 
+#[cfg(missionpack)]
 /// None, None: the C's (NULL, NULL, 0), which resets the status queries.
 pub fn trap_LAN_ServerStatus(serverAddress: Option<&CStr>, serverStatus: Option<&mut [c_char]>) -> c_int {
     imports().LAN_ServerStatus(serverAddress, serverStatus).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_LAN_SaveCachedServers() {
     imports().LAN_SaveCachedServers().or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_LAN_LoadCachedServers() {
     imports().LAN_LoadCachedServers().or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_LAN_ResetPings(n: c_int) {
     imports().LAN_ResetPings(n).or_raise()
 }
 
+#[cfg(not(missionpack))]
 pub fn trap_LAN_ClearPing(n: c_int) {
     imports().LAN_ClearPing(n).or_raise()
 }
 
+#[cfg(not(missionpack))]
 pub fn trap_LAN_GetPing(n: c_int, buf: &mut [c_char], pingtime: &mut c_int) {
     imports().LAN_GetPing(n, buf, pingtime).or_raise()
 }
 
+#[cfg(not(missionpack))]
 pub fn trap_LAN_GetPingInfo(n: c_int, buf: &mut [c_char]) {
     imports().LAN_GetPingInfo(n, buf).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_LAN_MarkServerVisible(source: c_int, n: c_int, visible: bool) {
     imports().LAN_MarkServerVisible(source, n, visible).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_LAN_ServerIsVisible(source: c_int, n: c_int) -> c_int {
     imports().LAN_ServerIsVisible(source, n).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_LAN_UpdateVisiblePings(source: c_int) -> bool {
     imports().LAN_UpdateVisiblePings(source).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_LAN_AddServer(source: c_int, name: &CStr, addr: &CStr) -> c_int {
     imports().LAN_AddServer(source, name, addr).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_LAN_RemoveServer(source: c_int, addr: &CStr) {
     imports().LAN_RemoveServer(source, addr).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_LAN_CompareServers(source: c_int, sortKey: c_int, sortDir: c_int, s1: c_int, s2: c_int) -> c_int {
     imports().LAN_CompareServers(source, sortKey, sortDir, s1, s2).or_raise()
 }
 
+#[cfg(not(missionpack))]
 pub fn trap_MemoryRemaining() -> c_int {
     imports().MemoryRemaining().or_raise()
 }
@@ -331,42 +347,47 @@ pub fn trap_SetCDKey(buf: &CStr) {
     imports().SetCDKey(buf).or_raise()
 }
 
-pub fn trap_PC_AddGlobalDefine(define: &CStr) -> c_int {
-    imports().PC_AddGlobalDefine(define).or_raise()
-}
 
+#[cfg(missionpack)]
 pub fn trap_PC_LoadSource(filename: &CStr) -> c_int {
     imports().PC_LoadSource(filename).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_PC_FreeSource(handle: c_int) -> c_int {
     imports().PC_FreeSource(handle).or_raise()
 }
 
 // ui_shared (q3uishared) calls this one and trap_PC_SourceFileAndLine in
 // both q3ui-mp and q3cgame-mp: its call shapes fit both crates' wrappers
+#[cfg(missionpack)]
 pub fn trap_PC_ReadToken(handle: c_int, pc_token: &mut pc_token_t) -> c_int {
     imports().PC_ReadToken(handle, pc_token).or_raise()
 }
 
+#[cfg(missionpack)]
 /// `filename`: room for the engine's file name (the C's MAX_QPATH chars)
 pub fn trap_PC_SourceFileAndLine(handle: c_int, filename: &mut [c_char], line: &mut c_int) -> c_int {
     imports().PC_SourceFileAndLine(handle, filename, line).or_raise()
 }
 
 // also the display context's stopBackgroundTrack
+#[cfg(missionpack)]
 pub fn trap_S_StopBackgroundTrack() {
     imports().S_StopBackgroundTrack().or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_S_StartBackgroundTrack(intro: &CStr, loop_: &CStr) {
     imports().S_StartBackgroundTrack(intro, loop_).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_RealTime(qtime: &mut qtime_t) -> c_int {
     imports().RealTime(qtime).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_CIN_PlayCinematic(
     arg0: &CStr,
     xpos: c_int,
@@ -378,22 +399,27 @@ pub fn trap_CIN_PlayCinematic(
     imports().CIN_PlayCinematic(arg0, xpos, ypos, width, height, bits).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_CIN_StopCinematic(handle: c_int) -> e_status {
     imports().CIN_StopCinematic(handle).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_CIN_RunCinematic(handle: c_int) -> e_status {
     imports().CIN_RunCinematic(handle).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_CIN_DrawCinematic(handle: c_int) {
     imports().CIN_DrawCinematic(handle).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_CIN_SetExtents(handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) {
     imports().CIN_SetExtents(handle, x, y, w, h).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_R_RemapShader(oldShader: &CStr, newShader: &CStr, timeOffset: &CStr) {
     imports().R_RemapShader(oldShader, newShader, timeOffset).or_raise()
 }

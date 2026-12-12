@@ -10,23 +10,17 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 // A C header's vocabulary (numbers the data files and protocol use):
 // kept whole, used or not.
-#![allow(dead_code)]
 
 use super::*;
 
-pub const MAX_MENUNAME: i32 = 32;
-pub const MAX_ITEMTEXT: i32 = 64;
-pub const MAX_ITEMACTION: i32 = 64;
 pub const MAX_MENUDEFFILE: i32 = 4096;
 pub const MAX_MENUFILE: i32 = 32768;
 pub const MAX_MENUS: i32 = 64;
 pub const MAX_MENUITEMS: i32 = 96;
 pub const MAX_COLOR_RANGES: i32 = 10;
-pub const MAX_OPEN_MENUS: i32 = 16;
 pub const WINDOW_MOUSEOVER: i32 = 1;
 pub const WINDOW_HASFOCUS: i32 = 2;
 pub const WINDOW_VISIBLE: i32 = 4;
-pub const WINDOW_GREY: i32 = 8;
 pub const WINDOW_DECORATION: i32 = 16;
 pub const WINDOW_FADINGOUT: i32 = 32;
 pub const WINDOW_FADINGIN: i32 = 64;
@@ -46,13 +40,9 @@ pub const WINDOW_AUTOWRAPPED: i32 = 524288;
 pub const WINDOW_FORCED: i32 = 1048576;
 pub const WINDOW_POPUP: i32 = 2097152;
 pub const WINDOW_BACKCOLORSET: i32 = 4194304;
-pub const WINDOW_TIMEDVISIBLE: i32 = 8388608;
-pub const CURSOR_NONE: i32 = 1;
 pub const CURSOR_ARROW: i32 = 2;
 pub const CURSOR_SIZER: i32 = 4;
 pub const STRING_POOL_SIZE: i32 = 393216;
-pub const MAX_STRING_HANDLES: i32 = 4096;
-pub const MAX_SCRIPT_ARGS: i32 = 12;
 pub const MAX_EDITFIELD: i32 = 256;
 pub const ART_FX_BASE: &[u8; 17] = b"menu/art/fx_base\0";
 pub const ART_FX_BLUE: &[u8; 17] = b"menu/art/fx_blue\0";

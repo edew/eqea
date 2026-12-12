@@ -7,7 +7,7 @@
 //! names its state is still written in, and the types some renderer .c files define for themselves.
 //! Enums are plain constants. Written by bindgen once, maintained by hand
 //! since.
-#![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code)]
+#![allow(non_camel_case_types, non_snake_case, non_upper_case_globals)]
 #![allow(clippy::all)]
 
 pub use q3shared::modules::RefImport;
@@ -63,7 +63,6 @@ pub const GL_INCR: u32 = 7682;
 pub const GL_DECR: u32 = 7683;
 pub const GL_RGB: u32 = 6407;
 pub const GL_RGBA: u32 = 6408;
-pub const GL_MAX_TEXTURE_SIZE: u32 = 3379;
 pub const GL_NEAREST_MIPMAP_NEAREST: u32 = 9984;
 pub const GL_NEAREST_MIPMAP_LINEAR: u32 = 9986;
 pub const GL_LINEAR_MIPMAP_NEAREST: u32 = 9985;
@@ -73,9 +72,6 @@ pub const GL_MODULATE: u32 = 8448;
 pub const GL_NEAREST: u32 = 9728;
 pub const GL_REPEAT: u32 = 10497;
 pub const GL_CLAMP: u32 = 10496;
-pub const GL_RENDERER: u32 = 7937;
-pub const GL_VERSION: u32 = 7938;
-pub const GL_EXTENSIONS: u32 = 7939;
 pub const GL_DEPTH_BUFFER_BIT: u32 = 256;
 pub const GL_STENCIL_BUFFER_BIT: u32 = 1024;
 pub const GL_COLOR_BUFFER_BIT: u32 = 16384;
@@ -83,7 +79,6 @@ pub const GL_RGB5: u32 = 32848;
 pub const GL_RGB8: u32 = 32849;
 pub const GL_RGBA4: u32 = 32854;
 pub const GL_RGBA8: u32 = 32856;
-pub const GL_MAX_ACTIVE_TEXTURES_ARB: u32 = 34018;
 pub const MAX_SHADERS: i32 = 16384;
 pub const MAX_SHADER_STAGES: i32 = 8;
 pub const TR_MAX_TEXMODS: i32 = 4;
@@ -99,7 +94,6 @@ pub const MAX_PATCH_SIZE: i32 = 32;
 /// tr_local.h's (65): q3types' MAX_GRID_SIZE is cm_patch.h's (129), a
 /// different macro of the same name
 pub const MAX_GRID_SIZE: i32 = 65;
-pub const VERTEXSIZE: i32 = 8;
 pub const CONTENTS_NODE: i32 = -1;
 pub const MAX_MOD_KNOWN: i32 = 1024;
 pub const MAX_DRAWIMAGES: i32 = 2048;
@@ -223,7 +217,6 @@ pub const TCGEN_ENVIRONMENT_MAPPED: texCoordGen_t = 4;
 pub const TCGEN_FOG: texCoordGen_t = 5;
 pub const TCGEN_VECTOR: texCoordGen_t = 6;
 pub type texCoordGen_t = ::std::ffi::c_uint;
-pub const ACFF_NONE: acff_t = 0;
 pub const ACFF_MODULATE_RGB: acff_t = 1;
 pub const ACFF_MODULATE_RGBA: acff_t = 2;
 pub const ACFF_MODULATE_ALPHA: acff_t = 3;
@@ -258,8 +251,6 @@ pub type ImageId = usize;
 pub type ShaderId = usize;
 /// an index into `tr.models`: `model_t.index`, the qhandle_t RegisterModel gives
 pub type ModelId = usize;
-/// an index into `tr.skins`
-pub type SkinId = usize;
 /// an index into `world_t.surfaces`
 pub type SurfId = usize;
 /// an index into `world_t.nodes`
@@ -677,7 +668,6 @@ pub struct srfPoly_t {
     pub numVerts: c_int,
     pub firstVert: usize,
 }
-pub type srfPoly_s = srfPoly_t;
 
 #[derive(Default, Copy, Clone)]
 pub struct srfFlare_t {
@@ -685,7 +675,6 @@ pub struct srfFlare_t {
     pub normal: vec3_t,
     pub color: vec3_t,
 }
-pub type srfFlare_s = srfFlare_t;
 
 /// a patch's grid (srfGridMesh_t): `verts` is width * height vertices
 #[derive(Default, Clone)]
@@ -704,7 +693,6 @@ pub struct srfGridMesh_t {
     pub heightLodError: Vec<f32>,
     pub verts: Vec<drawVert_t>,
 }
-pub type srfGridMesh_s = srfGridMesh_t;
 
 /// a planar face (srfSurfaceFace_t): numPoints is `points.len()`,
 /// numIndices `indices.len()`
@@ -772,7 +760,6 @@ pub struct drawSurf_t {
     pub sort: c_uint,
     pub surface: SurfRef,
 }
-pub type drawSurf_s = drawSurf_t;
 
 #[derive(Clone, Default)]
 pub struct msurface_t {
@@ -781,7 +768,6 @@ pub struct msurface_t {
     pub fogIndex: c_int,
     pub data: SurfData,
 }
-pub type msurface_s = msurface_t;
 
 /// a BSP node or leaf (mnode_t). `parent`, `children` index `world_t.nodes`,
 /// `plane` `world_t.planes`, `firstmarksurface` `world_t.marksurfaces`
@@ -800,7 +786,6 @@ pub struct mnode_t {
     pub firstmarksurface: usize,
     pub nummarksurfaces: c_int,
 }
-pub type mnode_s = mnode_t;
 
 /// a brush model's surfaces: `world_t.surfaces[firstSurface..firstSurface + numSurfaces]`
 #[derive(Default, Copy, Clone)]
@@ -893,7 +878,6 @@ impl Default for model_t {
         }
     }
 }
-pub type model_s = model_t;
 
 zeroable! {
 #[derive(Default, Copy, Clone)]

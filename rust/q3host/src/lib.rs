@@ -70,8 +70,6 @@ pub trait Engine: q3shared::q_shared::Console {
     fn cmd_add_command(&self, cmd_name: &CStr, function: CmdFn);
     /// Cbuf_ExecuteText
     fn cbuf_execute_text(&self, exec_when: c_int, text: &CStr);
-    /// MSG_Init: `buf` over a fresh buffer of `length` bytes
-    fn msg_init(&self, buf: &mut msg_t, length: c_int);
     /// NET_AdrToString
     fn net_adr_to_string(&self, a: netadr_t) -> CString;
 }
@@ -97,8 +95,6 @@ pub trait Platform: Sync {
     fn default_install_path(&self) -> CString;
     /// Sys_DefaultHomePath
     fn default_home_path(&self) -> CString;
-    /// Sys_Mkdir
-    fn mkdir(&self, path: &CStr);
     /// Sys_ListFiles: the names found (with `filter`, the paths below
     /// `directory` it matches)
     fn list_files(
@@ -161,12 +157,6 @@ pub trait Client: Sync {
     fn start_hunk_users(&self) -> ComResult<()>;
     /// CL_CDKeyValidate
     fn cd_key_validate(&self, key: &CStr, checksum: &CStr) -> bool;
-    /// CL_ShutdownCGame
-    fn shutdown_cgame(&self) -> ComResult<()>;
-    /// CL_ShutdownUI
-    fn shutdown_ui(&self) -> ComResult<()>;
-    /// CIN_CloseAllVideos
-    fn cin_close_all_videos(&self) -> ComResult<()>;
     /// UI_usesUniqueCDKey
     fn ui_uses_unique_cd_key(&self) -> ComResult<bool>;
     /// Key_WriteBindings
@@ -207,8 +197,6 @@ pub trait Server: Sync {
     fn state_hash(&self) -> u64 {
         0
     }
-    /// SV_ShutdownGameProgs
-    fn shutdown_game_progs(&self) -> ComResult<()>;
     /// SV_GameCommand
     fn game_command(&self) -> ComResult<bool>;
     /// BotDrawDebugPolygons (sv_bot.c), for CM_DrawDebugSurface

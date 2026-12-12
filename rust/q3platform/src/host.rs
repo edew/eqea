@@ -42,9 +42,6 @@ impl q3host::Platform for Unix {
     fn default_home_path(&self) -> CString {
         unix_shared::Sys_DefaultHomePath()
     }
-    fn mkdir(&self, path: &CStr) {
-        unix_shared::Sys_Mkdir(path)
-    }
     fn list_files(
         &self,
         directory: &CStr,

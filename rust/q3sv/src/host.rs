@@ -31,9 +31,6 @@ impl qcommon::host::Server for Sv {
     fn packet_event(&self, from: netadr_t, msg: &mut msg_t) -> ComResult<()> {
         sv_main::SV_PacketEvent(&mut enter(), from, msg)
     }
-    fn shutdown_game_progs(&self) -> ComResult<()> {
-        sv_game::SV_ShutdownGameProgs(&mut enter())
-    }
     fn game_command(&self) -> ComResult<bool> {
         Ok(sv_game::SV_GameCommand(&mut enter())? != 0)
     }

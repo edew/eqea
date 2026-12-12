@@ -78,9 +78,6 @@ fn c_path(s: &CStr) -> &Path {
     Path::new(OsStr::from_bytes(s.to_bytes()))
 }
 
-pub fn Sys_Mkdir(path: &CStr) {
-    let _ = std::fs::create_dir(c_path(path));
-}
 
 //============================================
 

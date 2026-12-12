@@ -82,17 +82,11 @@ pub fn trap_FS_Read(buffer: &mut [c_char], f: fileHandle_t) {
     imports().FS_Read(buffer, f).or_raise()
 }
 
-pub fn trap_FS_Write(buffer: &[c_char], f: fileHandle_t) {
-    imports().FS_Write(buffer, f).or_raise()
-}
 
 pub fn trap_FS_FCloseFile(f: fileHandle_t) {
     imports().FS_FCloseFile(f).or_raise()
 }
 
-pub fn trap_FS_Seek(f: fileHandle_t, offset: c_long, origin: c_int) -> c_int {
-    imports().FS_Seek(f, offset, origin).or_raise()
-}
 
 pub fn trap_SendConsoleCommand(text: &CStr) {
     imports().SendConsoleCommand(text).or_raise()
@@ -102,9 +96,6 @@ pub fn trap_AddCommand(cmdName: &CStr) {
     imports().AddCommand(cmdName).or_raise()
 }
 
-pub fn trap_RemoveCommand(cmdName: &CStr) {
-    imports().RemoveCommand(cmdName).or_raise()
-}
 
 pub fn trap_SendClientCommand(text: &CStr) {
     imports().SendClientCommand(text).or_raise()
@@ -130,9 +121,6 @@ pub fn trap_CM_TempBoxModel(mins: &vec3_t, maxs: &vec3_t) -> clipHandle_t {
     imports().CM_TempBoxModel(mins, maxs).or_raise()
 }
 
-pub fn trap_CM_TempCapsuleModel(mins: &vec3_t, maxs: &vec3_t) -> clipHandle_t {
-    imports().CM_TempCapsuleModel(mins, maxs).or_raise()
-}
 
 pub fn trap_CM_PointContents(p: &vec3_t, model: clipHandle_t) -> c_int {
     imports().CM_PointContents(p, model).or_raise()
@@ -155,17 +143,6 @@ pub fn trap_CM_BoxTrace(
     imports().CM_BoxTrace(results, start, end, mins, maxs, model, brushmask).or_raise()
 }
 
-pub fn trap_CM_CapsuleTrace(
-    results: &mut trace_t,
-    start: &vec3_t,
-    end: &vec3_t,
-    mins: Option<&vec3_t>,
-    maxs: Option<&vec3_t>,
-    model: clipHandle_t,
-    brushmask: c_int,
-) {
-    imports().CM_CapsuleTrace(results, start, end, mins, maxs, model, brushmask).or_raise()
-}
 
 pub fn trap_CM_TransformedBoxTrace(
     results: &mut trace_t,
@@ -181,19 +158,6 @@ pub fn trap_CM_TransformedBoxTrace(
     imports().CM_TransformedBoxTrace(results, start, end, mins, maxs, model, brushmask, origin, angles).or_raise()
 }
 
-pub fn trap_CM_TransformedCapsuleTrace(
-    results: &mut trace_t,
-    start: &vec3_t,
-    end: &vec3_t,
-    mins: Option<&vec3_t>,
-    maxs: Option<&vec3_t>,
-    model: clipHandle_t,
-    brushmask: c_int,
-    origin: &vec3_t,
-    angles: &vec3_t,
-) {
-    imports().CM_TransformedCapsuleTrace(results, start, end, mins, maxs, model, brushmask, origin, angles).or_raise()
-}
 
 /// numPoints, maxPoints and maxFragments are the slices' lengths.
 pub fn trap_CM_MarkFragments(
@@ -266,6 +230,7 @@ pub fn trap_R_RegisterShaderNoMip(name: &CStr) -> qhandle_t {
     imports().R_RegisterShaderNoMip(name).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_R_RegisterFont(fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) {
     imports().R_RegisterFont(fontName, pointSize, font).or_raise()
 }
@@ -287,9 +252,6 @@ pub fn trap_R_AddLightToScene(org: &vec3_t, intensity: f32, r: f32, g: f32, b: f
     imports().R_AddLightToScene(org, intensity, r, g, b).or_raise()
 }
 
-pub fn trap_R_AddAdditiveLightToScene(org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) {
-    imports().R_AddAdditiveLightToScene(org, intensity, r, g, b).or_raise()
-}
 
 pub fn trap_R_RenderScene(fd: &refdef_t) {
     imports().R_RenderScene(fd).or_raise()
@@ -359,30 +321,21 @@ pub fn trap_MemoryRemaining() -> c_int {
     imports().MemoryRemaining().or_raise()
 }
 
-pub fn trap_Key_IsDown(keynum: c_int) -> bool {
-    imports().Key_IsDown(keynum).or_raise()
-}
 
-pub fn trap_Key_GetCatcher() -> c_int {
-    imports().Key_GetCatcher().or_raise()
-}
 
+#[cfg(missionpack)]
 pub fn trap_Key_SetCatcher(catcher: c_int) {
     imports().Key_SetCatcher(catcher).or_raise()
 }
 
-pub fn trap_Key_GetKey(binding: &CStr) -> c_int {
-    imports().Key_GetKey(binding).or_raise()
-}
 
-pub fn trap_PC_AddGlobalDefine(define: &CStr) -> c_int {
-    imports().PC_AddGlobalDefine(define).or_raise()
-}
 
+#[cfg(missionpack)]
 pub fn trap_PC_LoadSource(filename: &CStr) -> c_int {
     imports().PC_LoadSource(filename).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_PC_FreeSource(handle: c_int) -> c_int {
     imports().PC_FreeSource(handle).or_raise()
 }
@@ -391,28 +344,29 @@ pub fn trap_PC_FreeSource(handle: c_int) -> c_int {
 // two with these shapes: `trap_PC_ReadToken(handle, &mut token) == 0` and
 // `trap_PC_SourceFileAndLine(handle, &mut filename, &mut line)`.
 
+#[cfg(missionpack)]
 pub fn trap_PC_ReadToken(handle: c_int, pc_token: &mut pc_token_t) -> c_int {
     imports().PC_ReadToken(handle, pc_token).or_raise()
 }
 
+#[cfg(missionpack)]
 /// `filename` takes up to MAX_QPATH chars (the engine's botlib copies the
 /// source's name with strcpy).
 pub fn trap_PC_SourceFileAndLine(handle: c_int, filename: &mut [c_char], line: &mut c_int) -> c_int {
     imports().PC_SourceFileAndLine(handle, filename, line).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_S_StopBackgroundTrack() {
     imports().S_StopBackgroundTrack().or_raise()
 }
 
-pub fn trap_RealTime(qtime: &mut qtime_t) -> c_int {
-    imports().RealTime(qtime).or_raise()
-}
 
 pub fn trap_SnapVector(v: &mut vec3_t) {
     imports().SnapVector(v).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_CIN_PlayCinematic(
     arg0: &CStr,
     xpos: c_int,
@@ -424,26 +378,24 @@ pub fn trap_CIN_PlayCinematic(
     imports().CIN_PlayCinematic(arg0, xpos, ypos, width, height, bits).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_CIN_StopCinematic(handle: c_int) -> e_status {
     imports().CIN_StopCinematic(handle).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_CIN_RunCinematic(handle: c_int) -> e_status {
     imports().CIN_RunCinematic(handle).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_CIN_DrawCinematic(handle: c_int) {
     imports().CIN_DrawCinematic(handle).or_raise()
 }
 
+#[cfg(missionpack)]
 pub fn trap_CIN_SetExtents(handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) {
     imports().CIN_SetExtents(handle, x, y, w, h).or_raise()
 }
 
-pub fn trap_GetEntityToken(buffer: &mut [c_char]) -> bool {
-    imports().GetEntityToken(buffer).or_raise()
-}
 
-pub fn trap_R_inPVS(p1: &vec3_t, p2: &vec3_t) -> bool {
-    imports().R_inPVS(p1, p2).or_raise()
-}

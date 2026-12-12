@@ -7,17 +7,16 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 // A C header's vocabulary (numbers the data files and protocol use):
 // kept whole, used or not.
-#![allow(dead_code)]
 
 use super::*;
 
 pub const GAMEVERSION: &CStr = c"baseq3";
 pub const BODY_QUEUE_SIZE: i32 = 8;
-pub const INFINITE: i32 = 1000000;
 pub const FRAMETIME: i32 = 100;
 pub const CARNAGE_REWARD_TIME: i32 = 3000;
 pub const REWARD_SPRITE_TIME: i32 = 2000;
 pub const INTERMISSION_DELAY_TIME: i32 = 1000;
+#[cfg(missionpack)]
 pub const SP_INTERMISSION_DELAY_TIME: i32 = 5000;
 pub const FL_GODMODE: i32 = 16;
 pub const FL_NOTARGET: i32 = 32;
@@ -28,8 +27,6 @@ pub const FL_NO_BOTS: i32 = 8192;
 pub const FL_NO_HUMANS: i32 = 16384;
 pub const FL_FORCE_GESTURE: i32 = 32768;
 pub const SP_PODIUM_MODEL: &CStr = c"models/mapobjects/podium/podium4.md3";
-pub const FOLLOW_ACTIVE1: i32 = -1;
-pub const FOLLOW_ACTIVE2: i32 = -2;
 pub const MAX_NETNAME: i32 = 36;
 pub const MAX_VOTE_COUNT: i32 = 3;
 pub const MAX_SPAWN_VARS: i32 = 64;
@@ -40,7 +37,6 @@ pub const DAMAGE_NO_KNOCKBACK: i32 = 4;
 pub const DAMAGE_NO_PROTECTION: i32 = 8;
 #[cfg(missionpack)]
 pub const DAMAGE_NO_TEAM_PROTECTION: i32 = 16;
-pub const MAX_FILEPATH: i32 = 144;
 pub const MOVER_POS1: moverState_t = 0;
 pub const MOVER_POS2: moverState_t = 1;
 pub const MOVER_1TO2: moverState_t = 2;

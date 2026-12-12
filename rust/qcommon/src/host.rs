@@ -67,9 +67,6 @@ impl q3host::Engine for QCommon {
     fn cbuf_execute_text(&self, exec_when: c_int, text: &CStr) {
         crate::cmd::Cbuf_ExecuteText(exec_when, text).or_raise()
     }
-    fn msg_init(&self, buf: &mut msg_t, length: c_int) {
-        crate::msg::MSG_Init(buf, length)
-    }
     fn net_adr_to_string(&self, a: netadr_t) -> CString {
         crate::net_chan::NET_AdrToString(a)
     }

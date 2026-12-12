@@ -1425,12 +1425,6 @@ fn free_chat_file(cs: &mut bot_chatstate_t, ichatdata: &mut Vec<Option<bot_ichat
     cs.chat = None;
 }
 
-pub(crate) fn BotFreeChatFile(chatstate: c_int, chatai: &mut ChatState) {
-    let Some(cs) = BotChatStateFromHandle(chatstate, &mut chatai.botchatstates) else {
-        return;
-    };
-    free_chat_file(cs, &mut chatai.ichatdata);
-}
 
 pub(crate) fn BotLoadChatFile(chatstate: c_int, chatfile: &CStr, chatname: &CStr, bl: &mut BotLibState) -> c_int {
     let BotLibState { chat: chatai, precomp, .. } = bl;

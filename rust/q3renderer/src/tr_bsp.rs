@@ -63,16 +63,6 @@ use q3shared::q_shared::{
     COM_Parse, COM_ParseExt, COM_SkipPath, COM_StripExtension_in_place, Q_strncmp, Q_strncpyz, Q_stricmp,
 };
 
-/// tr_bsp.c's file statics: what the loader keeps between maps (nothing:
-/// the world is built in RE_LoadWorldMap and handed to `tr.world`).
-pub struct BspLoad;
-
-impl BspLoad {
-    pub(crate) const fn new() -> Self {
-        BspLoad
-    }
-}
-
 const LIGHTMAP_SIZE: usize = 128;
 
 /// The little-endian int at `at` in `d`.
