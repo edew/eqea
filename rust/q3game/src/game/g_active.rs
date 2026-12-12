@@ -138,8 +138,6 @@ Check for lava / slime contents and drowning
 =============
 */
 pub fn P_WorldEffects(ent: EntNum, g: &mut Game) {
-    let envirosuit: qboolean;
-    let waterlevel: c_int;
     let client = g.ents[ent].client.n();
 
     if g.clients[client].noclip != 0 {
@@ -147,9 +145,9 @@ pub fn P_WorldEffects(ent: EntNum, g: &mut Game) {
         return;
     }
 
-    waterlevel = g.ents[ent].waterlevel;
+    let waterlevel: c_int = g.ents[ent].waterlevel;
 
-    envirosuit = (g.clients[client].ps.powerups[PW_BATTLESUIT as usize] > g.level.time) as qboolean;
+    let envirosuit: qboolean = (g.clients[client].ps.powerups[PW_BATTLESUIT as usize] > g.level.time) as qboolean;
 
     //
     // check for drowning
@@ -288,7 +286,6 @@ const range: vec3_t = [40.0, 40.0, 52.0];
 
 pub fn G_TouchTriggers(ent: EntNum, g: &mut Game) {
     let mut i: c_int;
-    let num: c_int;
     let mut touch: [c_int; MAX_GENTITIES as usize] = [0; MAX_GENTITIES as usize];
     let trace: trace_t = q3zero::zeroed();
     let mut mins: vec3_t = [0.0; 3];
@@ -306,7 +303,7 @@ pub fn G_TouchTriggers(ent: EntNum, g: &mut Game) {
     VectorSubtract(&g.clients[client].ps.origin, &range, &mut mins);
     VectorAdd(&g.clients[client].ps.origin, &range, &mut maxs);
 
-    num = trap_EntitiesInBox(&mins, &maxs, &mut touch, g);
+    let num: c_int = trap_EntitiesInBox(&mins, &maxs, &mut touch, g);
 
     // can't use ent->absmin, because that has a one unit pad
     VectorAdd(&g.clients[client].ps.origin, &g.ents[ent].r.mins, &mut mins);
@@ -888,7 +885,6 @@ once for each server frame, which makes for smooth demo recording.
 ==============
 */
 pub fn ClientThink_real(ent: EntNum, g: &mut Game) {
-    let oldEventSequence: c_int;
     let mut msec: c_int;
 
     let client = g.ents[ent].client.n();
@@ -1002,7 +998,7 @@ pub fn ClientThink_real(ent: EntNum, g: &mut Game) {
     }
 
     // set up for pmove
-    oldEventSequence = g.clients[client].ps.eventSequence;
+    let oldEventSequence: c_int = g.clients[client].ps.eventSequence;
 
     let mut pm_ = pmove_zero();
 

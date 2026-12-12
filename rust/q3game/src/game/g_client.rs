@@ -68,14 +68,13 @@ SpotWouldTelefrag
 */
 pub fn SpotWouldTelefrag(spot: EntNum, g: &mut Game) -> qboolean {
     let mut i: c_int;
-    let num: c_int;
     let mut touch: [c_int; MAX_GENTITIES as usize] = [0; MAX_GENTITIES as usize];
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
 
     VectorAdd(&g.ents[spot].s.origin, &playerMins, &mut mins);
     VectorAdd(&g.ents[spot].s.origin, &playerMaxs, &mut maxs);
-    num = trap_EntitiesInBox(&mins, &maxs, &mut touch, g);
+    let num: c_int = trap_EntitiesInBox(&mins, &maxs, &mut touch, g);
 
     i = 0;
     while i < num {
@@ -117,7 +116,6 @@ pub fn SelectRandomFurthestSpawnPoint(
     let mut list_dist: [f32; 64] = [0.0; 64];
     let mut list_spot: [EntNum; 64] = [0; 64];
     let mut numSpots: c_int;
-    let rnd: c_int;
     let mut i: c_int;
     let mut j: c_int;
 
@@ -174,7 +172,7 @@ pub fn SelectRandomFurthestSpawnPoint(
     }
 
     // select a random spot from the spawn points furthest away
-    rnd = c_ftoi(random() * (numSpots / 2) as f32);
+    let rnd: c_int = c_ftoi(random() * (numSpots / 2) as f32);
 
     let chosen = list_spot[rnd as usize];
     VectorCopy(&g.ents[chosen].s.origin, origin);
@@ -324,12 +322,11 @@ just like the existing corpse to leave behind.
 =============
 */
 pub fn CopyToBodyQue(ent: EntNum, g: &mut Game) {
-    let contents: c_int;
 
     trap_UnlinkEntity(&mut g.ents[ent]);
 
     // if client is in a nodrop area, don't leave the body
-    contents = { let a0 = g.ents[ent].s.origin; trap_PointContents(&a0, -1, g) };
+    let contents: c_int = { let a0 = g.ents[ent].s.origin; trap_PointContents(&a0, -1, g) };
     if contents & (CONTENTS_NODROP as c_int) != 0 {
         return;
     }
@@ -445,9 +442,8 @@ pub fn SetClientViewAngle(ent: EntNum, angle: &vec3_t, g: &mut Game) {
     // set the delta angle
     i = 0;
     while i < 3 {
-        let cmdAngle: c_int;
 
-        cmdAngle = ANGLE2SHORT(angle[i as usize]);
+        let cmdAngle: c_int = ANGLE2SHORT(angle[i as usize]);
         g.clients[client].ps.delta_angles[i as usize] =
             cmdAngle.wrapping_sub(g.clients[client].pers.cmd.angles[i as usize]);
         i += 1;
@@ -666,8 +662,6 @@ if desired.
 ============
 */
 pub fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
-    let teamTask: c_int;
-    let teamLeader: c_int;
     let team: c_int;
     let health: c_int;
     let mut s: CString;
@@ -824,9 +818,9 @@ pub fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
     */
 
     // team task (0 = none, 1 = offence, 2 = defence)
-    teamTask = atoi(&Info_ValueForKey(userinfo, c"teamtask"));
+    let teamTask: c_int = atoi(&Info_ValueForKey(userinfo, c"teamtask"));
     // team Leader (1 = leader, 0 is normal player)
-    teamLeader = g.clients[client].sess.teamLeader as c_int;
+    let teamLeader: c_int = g.clients[client].sess.teamLeader as c_int;
 
     // colors
     let c1 = Info_ValueForKey(userinfo, c"color1");
@@ -989,7 +983,6 @@ and on transition between teams, but doesn't happen on respawns
 ============
 */
 pub fn ClientBegin(clientNum: c_int, g: &mut Game) {
-    let flags: c_int;
 
     let ent = clientNum as usize;
 
@@ -1012,7 +1005,7 @@ pub fn ClientBegin(clientNum: c_int, g: &mut Game) {
     // want to make sure the teleport bit is set right
     // so the viewpoint doesn't interpolate through the
     // world to the new position
-    flags = g.clients[client].ps.eFlags;
+    let flags: c_int = g.clients[client].ps.eFlags;
     let cleared: gclient_t = q3zero::zeroed();
     g.clients[client].ps = cleared.ps;
     g.clients[client].ps.eFlags = flags;
@@ -1046,23 +1039,16 @@ Initializes all non-persistant parts of playerState
 ============
 */
 pub fn ClientSpawn(ent: EntNum, g: &mut Game) {
-    let index: c_int;
     let mut spawn_origin: vec3_t = [0.0; 3];
     let mut spawn_angles: vec3_t = [0.0; 3];
     let mut i: c_int;
-    let saved: clientPersistant_t;
-    let savedSess: clientSession_t;
     let mut persistant: [c_int; MAX_PERSISTANT as usize] = [0; MAX_PERSISTANT as usize];
     let spawnPoint: Option<EntNum>;
     let mut flags: c_int;
-    let savedPing: c_int;
     //	char	*savedAreaBits;
-    let accuracy_hits: c_int;
-    let accuracy_shots: c_int;
-    let eventSequence: c_int;
     let mut userinfo: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
 
-    index = ent as c_int;
+    let index: c_int = ent as c_int;
     let client = g.ents[ent].client.n();
 
     // find a spawn point
@@ -1076,16 +1062,15 @@ pub fn ClientSpawn(ent: EntNum, g: &mut Game) {
         spawnPoint = SelectCTFSpawnPoint(team, state, &mut spawn_origin, &mut spawn_angles, g);
     } else {
         loop {
-            let sp: EntNum;
             // the first spawn should be at a good looking spot
-            if g.clients[client].pers.initialSpawn == 0 && g.clients[client].pers.localClient != 0 {
+            let sp: EntNum = if g.clients[client].pers.initialSpawn == 0 && g.clients[client].pers.localClient != 0 {
                 g.clients[client].pers.initialSpawn = qtrue;
-                sp = SelectInitialSpawnPoint(&mut spawn_origin, &mut spawn_angles, g);
+                SelectInitialSpawnPoint(&mut spawn_origin, &mut spawn_angles, g)
             } else {
                 // don't spawn near existing origin if possible
                 let porigin = g.clients[client].ps.origin;
-                sp = SelectSpawnPoint(&porigin, &mut spawn_origin, &mut spawn_angles, g);
-            }
+                SelectSpawnPoint(&porigin, &mut spawn_origin, &mut spawn_angles, g)
+            };
 
             // Tim needs to prevent bots from spawning at the initial point
             // on q3dm0...
@@ -1113,18 +1098,18 @@ pub fn ClientSpawn(ent: EntNum, g: &mut Game) {
 
     // clear everything but the persistant data
 
-    saved = g.clients[client].pers;
-    savedSess = g.clients[client].sess;
-    savedPing = g.clients[client].ps.ping;
+    let saved: clientPersistant_t = g.clients[client].pers;
+    let savedSess: clientSession_t = g.clients[client].sess;
+    let savedPing: c_int = g.clients[client].ps.ping;
     //	savedAreaBits = client->areabits;
-    accuracy_hits = g.clients[client].accuracy_hits;
-    accuracy_shots = g.clients[client].accuracy_shots;
+    let accuracy_hits: c_int = g.clients[client].accuracy_hits;
+    let accuracy_shots: c_int = g.clients[client].accuracy_shots;
     i = 0;
     while i < MAX_PERSISTANT {
         persistant[i as usize] = g.clients[client].ps.persistant[i as usize];
         i += 1;
     }
-    eventSequence = g.clients[client].ps.eventSequence;
+    let eventSequence: c_int = g.clients[client].ps.eventSequence;
 
     g.clients[client] = q3zero::zeroed(); // bk FIXME: Com_Memset?
 

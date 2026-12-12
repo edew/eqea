@@ -147,11 +147,6 @@ Calculate origin2 so the target apogee will be hit
 */
 pub fn AimAtTarget(self_: EntNum, g: &mut Game) {
     let mut origin: vec3_t = [0.0; 3];
-    let height: f32;
-    let gravity: f32;
-    let time: f32;
-    let forward: f32;
-    let dist: f32;
 
     VectorAdd(&g.ents[self_].r.absmin, &g.ents[self_].r.absmax, &mut origin);
     // VectorScale with a double 0.5
@@ -165,9 +160,9 @@ pub fn AimAtTarget(self_: EntNum, g: &mut Game) {
         return;
     };
 
-    height = g.ents[ent].s.origin[2] - origin[2];
-    gravity = g.cv.g_gravity.value;
-    time = (height / (0.5 * gravity)).sqrt();
+    let height: f32 = g.ents[ent].s.origin[2] - origin[2];
+    let gravity: f32 = g.cv.g_gravity.value;
+    let time: f32 = (height / (0.5 * gravity)).sqrt();
     if time == 0.0 {
         G_FreeEntity(self_, g);
         return;
@@ -178,9 +173,9 @@ pub fn AimAtTarget(self_: EntNum, g: &mut Game) {
     let e = &mut g.ents[self_];
     VectorSubtract(&target_origin, &origin, &mut e.s.origin2);
     e.s.origin2[2] = 0.0;
-    dist = VectorNormalize(&mut e.s.origin2);
+    let dist: f32 = VectorNormalize(&mut e.s.origin2);
 
-    forward = dist / time;
+    let forward: f32 = dist / time;
     let o2 = e.s.origin2;
     VectorScale(&o2, forward, &mut e.s.origin2);
 
@@ -354,7 +349,6 @@ pub fn hurt_use(self_: EntNum, _other: EntNum, _activator: Option<EntNum>, g: &m
 }
 
 pub fn hurt_touch(self_: EntNum, other: EntNum, _trace: Option<&trace_t>, g: &mut Game) {
-    let dflags: c_int;
 
     if g.ents[other].takedamage == 0 {
         return;
@@ -376,11 +370,11 @@ pub fn hurt_touch(self_: EntNum, other: EntNum, _trace: Option<&trace_t>, g: &mu
         G_Sound(other, CHAN_AUTO as c_int, noise_index, g);
     }
 
-    if (g.ents[self_].spawnflags & 8) != 0 {
-        dflags = DAMAGE_NO_PROTECTION;
+    let dflags: c_int = if (g.ents[self_].spawnflags & 8) != 0 {
+        DAMAGE_NO_PROTECTION
     } else {
-        dflags = 0;
-    }
+        0
+    };
     let damage = g.ents[self_].damage;
     G_Damage(other, Some(self_), Some(self_), None, None, damage, dflags, MOD_TRIGGER_HURT, g);
 }

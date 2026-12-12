@@ -136,17 +136,12 @@ fn CG_EntityEffects(cx: Cx, cent: EntRef) {
 
     // constant light glow
     if cent.currentState.constantLight != 0 {
-        let cl: c_int;
-        let i: c_int;
-        let r: c_int;
-        let g: c_int;
-        let b: c_int;
 
-        cl = cent.currentState.constantLight;
-        r = cl & 255;
-        g = (cl >> 8) & 255;
-        b = (cl >> 16) & 255;
-        i = ((cl >> 24) & 255) * 4;
+        let cl: c_int = cent.currentState.constantLight;
+        let r: c_int = cl & 255;
+        let g: c_int = (cl >> 8) & 255;
+        let b: c_int = (cl >> 16) & 255;
+        let i: c_int = ((cl >> 24) & 255) * 4;
         trap_R_AddLightToScene(&cent.lerpOrigin, i as f32, r as f32, g as f32, b as f32);
     }
 }
@@ -227,13 +222,9 @@ CG_Item
 */
 fn CG_Item(cx: Cx, cent: EntRef) {
     let mut ent: refEntity_t;
-    let es: entityState_t;
-    let item: &gitem_t;
-    let msec: c_int;
     let frac: f32;
-    let scale: f32;
 
-    es = cx.cent(cent).currentState;
+    let es: entityState_t = cx.cent(cent).currentState;
     if es.modelindex >= bg_numItems {
         cg_error!(c"Bad item index %i on entity", es.modelindex);
     }
@@ -243,7 +234,7 @@ fn CG_Item(cx: Cx, cent: EntRef) {
         return;
     }
 
-    item = &bg_itemlist[es.modelindex as usize];
+    let item: &gitem_t = &bg_itemlist[es.modelindex as usize];
     if cx.cv.cg_simpleItems.integer != 0 && item.giType != IT_TEAM {
         ent = refEntity_t::default();
         ent.reType = RT_SPRITE;
@@ -259,7 +250,7 @@ fn CG_Item(cx: Cx, cent: EntRef) {
     }
 
     // items bob up and down continuously
-    scale = 0.005 + cx.cent(cent).currentState.number as f32 * 0.00001;
+    let scale: f32 = 0.005 + cx.cent(cent).currentState.number as f32 * 0.00001;
     let bob = 4.0 + cos(cx.cg.time.wrapping_add(1000) as f32 * scale) * 4.0;
     cx.cent_mut(cent).lerpOrigin[2] += bob;
 
@@ -296,7 +287,7 @@ fn CG_Item(cx: Cx, cent: EntRef) {
     ent.nonNormalizedAxes = qfalse;
 
     // if just respawned, slowly scale up
-    msec = cx.cg.time.wrapping_sub(cx.cent(cent).miscTime);
+    let msec: c_int = cx.cg.time.wrapping_sub(cx.cent(cent).miscTime);
     if msec >= 0 && msec < ITEM_SCALEUP_TIME {
         frac = msec as f32 / ITEM_SCALEUP_TIME as f32;
         scale_axis(&mut ent.axis, frac);
@@ -680,7 +671,6 @@ CG_InterpolateEntityPosition
 fn CG_InterpolateEntityPosition(cx: Cx, cent: EntRef) {
     let mut current: vec3_t = [0.0; 3];
     let mut next: vec3_t = [0.0; 3];
-    let f: f32;
 
     // it would be an internal error to find an entity that interpolates without
     // a snapshot ahead of the current one
@@ -688,7 +678,7 @@ fn CG_InterpolateEntityPosition(cx: Cx, cent: EntRef) {
         cg_error!(c"CG_InterpoateEntityPosition: cg.nextSnap == NULL");
     }
 
-    f = cx.cg.frameInterpolation;
+    let f: f32 = cx.cg.frameInterpolation;
 
     let serverTime = cx.cg.snap().serverTime;
     let nextServerTime = cx.cg.next_snap().serverTime;
@@ -966,9 +956,8 @@ CG_AddPacketEntities
 pub fn CG_AddPacketEntities(cx: Cx) {
     // set cg.frameInterpolation
     if cx.cg.nextSnap.is_some() {
-        let delta: c_int;
 
-        delta = cx.cg.next_snap().serverTime.wrapping_sub(cx.cg.snap().serverTime);
+        let delta: c_int = cx.cg.next_snap().serverTime.wrapping_sub(cx.cg.snap().serverTime);
         if delta == 0 {
             cx.cg.frameInterpolation = 0.0;
         } else {

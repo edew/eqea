@@ -35,7 +35,6 @@ ConfirmMenu_Event
 =================
 */
 fn ConfirmMenu_Event(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, event: c_int) {
-    let result: qboolean;
 
     if event != QM_ACTIVATED {
         return;
@@ -43,11 +42,11 @@ fn ConfirmMenu_Event(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, event: c_in
 
     UI_PopMenu(ui);
 
-    if m.common(id).id == ID_CONFIRM_NO {
-        result = qfalse;
+    let result: qboolean = if m.common(id).id == ID_CONFIRM_NO {
+        qfalse
     } else {
-        result = qtrue;
-    }
+        qtrue
+    };
 
     if let Some(action) = m.state::<confirmMenu_t>().action {
         action(ui, result);
@@ -157,24 +156,18 @@ pub fn UI_ConfirmMenu_Style(
     action: Option<fn(&mut Ui, result: qboolean)>,
 ) {
     let mut cstate: uiClientState_t = q3zero::zeroed();
-    let n1: c_int;
-    let n2: c_int;
-    let n3: c_int;
-    let l1: c_int;
-    let l2: c_int;
-    let l3: c_int;
 
     // zero set all our globals
     let mut s_confirm: Box<confirmMenu_t> = Box::new(q3zero::zeroed());
 
     ConfirmMenu_Cache(ui);
 
-    n1 = UI_ProportionalStringWidth(c"YES/NO");
-    n2 = UI_ProportionalStringWidth(c"YES") + PROP_GAP_WIDTH;
-    n3 = UI_ProportionalStringWidth(c"/") + PROP_GAP_WIDTH;
-    l1 = 320 - (n1 / 2);
-    l2 = l1 + n2;
-    l3 = l2 + n3;
+    let n1: c_int = UI_ProportionalStringWidth(c"YES/NO");
+    let n2: c_int = UI_ProportionalStringWidth(c"YES") + PROP_GAP_WIDTH;
+    let n3: c_int = UI_ProportionalStringWidth(c"/") + PROP_GAP_WIDTH;
+    let l1: c_int = 320 - (n1 / 2);
+    let l2: c_int = l1 + n2;
+    let l3: c_int = l2 + n3;
     s_confirm.slashX = l2;
 
     s_confirm.question = Some(question);
@@ -227,16 +220,14 @@ hacked over from Confirm stuff
 */
 pub fn UI_Message(ui: &mut Ui, lines: &'static [&'static CStr]) {
     let mut cstate: uiClientState_t = q3zero::zeroed();
-    let n1: c_int;
-    let l1: c_int;
 
     // zero set all our globals
     let mut s_confirm: Box<confirmMenu_t> = Box::new(q3zero::zeroed());
 
     ConfirmMenu_Cache(ui);
 
-    n1 = UI_ProportionalStringWidth(c"OK");
-    l1 = 320 - (n1 / 2);
+    let n1: c_int = UI_ProportionalStringWidth(c"OK");
+    let l1: c_int = 320 - (n1 / 2);
 
     s_confirm.lines = Some(lines);
     s_confirm.style = UI_CENTER | UI_INVERSE | UI_SMALLFONT;

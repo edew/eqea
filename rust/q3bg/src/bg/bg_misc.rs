@@ -900,7 +900,6 @@ This needs to be the same for client side prediction and server use.
 */
 #[allow(unused_assignments)] // the C sets upperBound for health and never reads it
 pub fn BG_CanItemBeGrabbed(gametype_: c_int, ent: &entityState_t, ps: &playerState_t) -> bool {
-    let item: &gitem_t;
     #[cfg(missionpack)]
     let upperBound: c_int;
 
@@ -908,7 +907,7 @@ pub fn BG_CanItemBeGrabbed(gametype_: c_int, ent: &entityState_t, ps: &playerSta
         com_error!(ERR_DROP as c_int, c"BG_CanItemBeGrabbed: index out of range");
     }
 
-    item = &bg_itemlist[ent.modelindex as usize];
+    let item: &gitem_t = &bg_itemlist[ent.modelindex as usize];
 
     match item.giType {
         IT_WEAPON => {
@@ -1256,12 +1255,11 @@ pub fn BG_PlayerStateToEntityState(ps: &mut playerState_t, s: &mut entityState_t
         s.event = ps.externalEvent;
         s.eventParm = ps.externalEventParm;
     } else if ps.entityEventSequence < ps.eventSequence {
-        let seq: c_int;
 
         if ps.entityEventSequence < ps.eventSequence.wrapping_sub(MAX_PS_EVENTS) {
             ps.entityEventSequence = ps.eventSequence.wrapping_sub(MAX_PS_EVENTS);
         }
-        seq = ps.entityEventSequence & (MAX_PS_EVENTS - 1);
+        let seq: c_int = ps.entityEventSequence & (MAX_PS_EVENTS - 1);
         s.event = ps.events[seq as usize] | ((ps.entityEventSequence & 3) << 8);
         s.eventParm = ps.eventParms[seq as usize];
         ps.entityEventSequence = ps.entityEventSequence.wrapping_add(1);
@@ -1343,12 +1341,11 @@ pub fn BG_PlayerStateToEntityStateExtraPolate(
         s.event = ps.externalEvent;
         s.eventParm = ps.externalEventParm;
     } else if ps.entityEventSequence < ps.eventSequence {
-        let seq: c_int;
 
         if ps.entityEventSequence < ps.eventSequence.wrapping_sub(MAX_PS_EVENTS) {
             ps.entityEventSequence = ps.eventSequence.wrapping_sub(MAX_PS_EVENTS);
         }
-        seq = ps.entityEventSequence & (MAX_PS_EVENTS - 1);
+        let seq: c_int = ps.entityEventSequence & (MAX_PS_EVENTS - 1);
         s.event = ps.events[seq as usize] | ((ps.entityEventSequence & 3) << 8);
         s.eventParm = ps.eventParms[seq as usize];
         ps.entityEventSequence = ps.entityEventSequence.wrapping_add(1);

@@ -7,9 +7,8 @@ use super::*;
 
 pub fn UI_SPArena_Start(ui: &mut Ui, arenaInfo: &CStr) {
     let mut level: c_int;
-    let n: c_int;
 
-    n = c_ftoi(trap_Cvar_VariableValue(c"sv_maxclients"));
+    let n: c_int = c_ftoi(trap_Cvar_VariableValue(c"sv_maxclients"));
     if n < 8 {
         trap_Cvar_SetValue(c"sv_maxclients", 8.0);
     }

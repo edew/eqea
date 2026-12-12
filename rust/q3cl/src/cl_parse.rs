@@ -237,10 +237,8 @@ for any reason, no changes to the state will be made at all.
 ================
 */
 pub fn CL_ParseSnapshot(cl: &mut ClState, msg: &mut msg_t) -> ComResult<()> {
-    let len: c_int;
     let mut old: Option<clSnapshot_t> = None;
     let mut newSnap = clSnapshot_t::default();
-    let deltaNum: c_int;
     let mut oldMessageNum: c_int;
     let mut packetNum: c_int;
 
@@ -259,7 +257,7 @@ pub fn CL_ParseSnapshot(cl: &mut ClState, msg: &mut msg_t) -> ComResult<()> {
 
     newSnap.messageNum = cl.clc.serverMessageSequence;
 
-    deltaNum = MSG_ReadByte(msg)?;
+    let deltaNum: c_int = MSG_ReadByte(msg)?;
     if deltaNum == 0 {
         newSnap.deltaNum = -1;
     } else {
@@ -294,7 +292,7 @@ pub fn CL_ParseSnapshot(cl: &mut ClState, msg: &mut msg_t) -> ComResult<()> {
     }
 
     // read areamask
-    len = MSG_ReadByte(msg)?;
+    let len: c_int = MSG_ReadByte(msg)?;
     if len <= MAX_MAP_AREA_BYTES {
         MSG_ReadData(msg, &mut newSnap.areamask[..len.max(0) as usize])?;
     } else {
@@ -513,12 +511,10 @@ A download message has been received from the server
 =====================
 */
 pub fn CL_ParseDownload(g: &mut ClGuard, msg: &mut msg_t) -> ComResult<()> {
-    let size: c_int;
     let mut data = [0u8; MAX_MSGLEN as usize];
-    let block: c_int;
 
     // read the data
-    block = MSG_ReadShort(msg)?;
+    let block: c_int = MSG_ReadShort(msg)?;
 
     if block == 0 {
         // block zero is special, contains file size
@@ -532,7 +528,7 @@ pub fn CL_ParseDownload(g: &mut ClGuard, msg: &mut msg_t) -> ComResult<()> {
         }
     }
 
-    size = MSG_ReadShort(msg)?;
+    let size: c_int = MSG_ReadShort(msg)?;
     if size > 0 {
         if size <= MAX_MSGLEN {
             MSG_ReadData(msg, &mut data[..size as usize])?;

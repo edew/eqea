@@ -257,14 +257,13 @@ pub fn Item_ListBox_MaxScroll(dc: &mut dyn UiHost, item: ItemRef) -> c_int {
     let listPtr = pb_lb(dc, item);
     let special = dc.sh().item(item).special;
     let count: c_int = dc.feederCount(special);
-    let max: c_int;
 
     let it = dc.sh().item(item);
-    if it.window.flags & WINDOW_HORIZONTAL != 0 {
-        max = pb_ftoi(count as f32 - (it.window.rect.w / listPtr.elementWidth) + 1.0);
+    let max: c_int = if it.window.flags & WINDOW_HORIZONTAL != 0 {
+        pb_ftoi(count as f32 - (it.window.rect.w / listPtr.elementWidth) + 1.0)
     } else {
-        max = pb_ftoi(count as f32 - (it.window.rect.h / listPtr.elementHeight) + 1.0);
-    }
+        pb_ftoi(count as f32 - (it.window.rect.h / listPtr.elementHeight) + 1.0)
+    };
     if max < 0 {
         return 0;
     }
@@ -272,12 +271,11 @@ pub fn Item_ListBox_MaxScroll(dc: &mut dyn UiHost, item: ItemRef) -> c_int {
 }
 
 pub fn Item_ListBox_ThumbPosition(dc: &mut dyn UiHost, item: ItemRef) -> c_int {
-    let max: f32;
     let mut pos: f32;
     let size: f32;
     let listPtr = pb_lb(dc, item);
 
-    max = Item_ListBox_MaxScroll(dc, item) as f32;
+    let max: f32 = Item_ListBox_MaxScroll(dc, item) as f32;
     let it = dc.sh().item(item);
     if it.window.flags & WINDOW_HORIZONTAL != 0 {
         size = it.window.rect.w - (SCROLLBAR_SIZE * 2.0) - 2.0;
@@ -332,7 +330,6 @@ pub fn Item_ListBox_ThumbDrawPosition(dc: &mut dyn UiHost, item: ItemRef) -> c_i
 
 pub fn Item_Slider_ThumbPosition(dc: &mut dyn UiHost, item: ItemRef) -> f32 {
     let mut value: f32;
-    let range: f32;
     let mut x: f32;
     let editDef = pb_ef(dc, item);
 
@@ -359,7 +356,7 @@ pub fn Item_Slider_ThumbPosition(dc: &mut dyn UiHost, item: ItemRef) -> f32 {
         value = editDef.maxVal;
     }
 
-    range = editDef.maxVal - editDef.minVal;
+    let range: f32 = editDef.maxVal - editDef.minVal;
     value -= editDef.minVal;
     value /= range;
     //value /= (editDef->maxVal - editDef->minVal);
@@ -1228,7 +1225,6 @@ fn Scroll_ListBox_ThumbFunc(dc: &mut dyn UiHost) {
 }
 
 fn Scroll_Slider_ThumbFunc(dc: &mut dyn UiHost) {
-    let x: f32;
     let mut value: f32;
     let mut cursorx: f32;
     let Some(sitem) = dc.sh().scrollInfo.item else {
@@ -1240,11 +1236,11 @@ fn Scroll_Slider_ThumbFunc(dc: &mut dyn UiHost) {
         let it = dc.sh().item(sitem);
         (it.text.is_some(), it.textRect, it.window.rect, it.cvar)
     };
-    if hasText {
-        x = textRect.x + textRect.w + 8.0;
+    let x: f32 = if hasText {
+        textRect.x + textRect.w + 8.0
     } else {
-        x = rect.x;
-    }
+        rect.x
+    };
 
     cursorx = pb_cursor(dc).0;
 

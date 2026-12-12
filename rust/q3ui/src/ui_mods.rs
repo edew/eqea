@@ -126,7 +126,6 @@ UI_Mods_LoadMods
 ===============
 */
 fn UI_Mods_LoadMods(s_mods: &mut mods_t) {
-    let numdirs: c_int;
     let mut dirlist = [0 as c_char; 2048];
     let mut dirptr: usize;
 
@@ -137,7 +136,7 @@ fn UI_Mods_LoadMods(s_mods: &mut mods_t) {
     // always start off with baseq3
     s_mods.list.numitems = 1;
 
-    numdirs = trap_FS_GetFileList(c"$modlist", c"", &mut dirlist);
+    let numdirs: c_int = trap_FS_GetFileList(c"$modlist", c"", &mut dirlist);
     dirptr = 0;
     for _ in 0..numdirs {
         let dir = cstr(dirlist.get(dirptr..).unwrap_or(&[]));

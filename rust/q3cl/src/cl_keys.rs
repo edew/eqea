@@ -293,19 +293,15 @@ pub fn Field_VariableSizeDraw(
     size: c_int,
     showCursor: c_int,
 ) -> ComResult<()> {
-    let len: c_int;
     let mut drawLen: c_int;
-    let prestep: c_int;
-    let cursorChar: c_int;
     let mut str: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
-    let i: c_int;
 
     drawLen = edit.widthInChars;
-    len = field_len(edit) + 1;
+    let len: c_int = field_len(edit) + 1;
 
     // guarantee that cursor will be visible
-    if len <= drawLen {
-        prestep = 0;
+    let prestep: c_int = if len <= drawLen {
+        0
     } else {
         if edit.scroll.wrapping_add(drawLen) > len {
             edit.scroll = len.wrapping_sub(drawLen);
@@ -313,7 +309,7 @@ pub fn Field_VariableSizeDraw(
                 edit.scroll = 0;
             }
         }
-        prestep = edit.scroll;
+        edit.scroll
 
         /*
         if ( edit->cursor < len - drawLen ) {
@@ -322,7 +318,7 @@ pub fn Field_VariableSizeDraw(
             prestep = len - drawLen;
         }
         */
-    }
+    };
 
     if prestep.wrapping_add(drawLen) > len {
         drawLen = len.wrapping_sub(prestep);
@@ -362,13 +358,13 @@ pub fn Field_VariableSizeDraw(
         return Ok(()); // off blink
     }
 
-    if overstrike != 0 {
-        cursorChar = 11;
+    let cursorChar: c_int = if overstrike != 0 {
+        11
     } else {
-        cursorChar = 10;
-    }
+        10
+    };
 
-    i = drawLen.wrapping_sub(Q_PrintStrlen(&cstr(&str)).wrapping_add(1));
+    let i: c_int = drawLen.wrapping_sub(Q_PrintStrlen(&cstr(&str)).wrapping_add(1));
 
     let cx = x.wrapping_add(edit.cursor.wrapping_sub(prestep).wrapping_sub(i).wrapping_mul(size));
     if size == SMALLCHAR_WIDTH {
@@ -440,7 +436,6 @@ pub fn Field_KeyDownEvent(
     overstrike: &mut qboolean,
     key: c_int,
 ) -> ComResult<()> {
-    let len: c_int;
 
     // shift-insert is paste
     if ((key == K_INS as c_int) || (key == K_KP_INS as c_int)) && key_down(keys, K_SHIFT) {
@@ -448,7 +443,7 @@ pub fn Field_KeyDownEvent(
         return Ok(());
     }
 
-    len = field_len(edit);
+    let len: c_int = field_len(edit);
 
     if key == K_DEL as c_int {
         if edit.cursor < len {
@@ -500,7 +495,6 @@ Field_CharEvent
 ==================
 */
 pub fn Field_CharEvent(edit: &mut field_t, overstrike: qboolean, ch: c_int) -> ComResult<()> {
-    let len: c_int;
 
     if ch == (b'v' - b'a' + 1) as c_int {
         // ctrl-v is paste
@@ -514,7 +508,7 @@ pub fn Field_CharEvent(edit: &mut field_t, overstrike: qboolean, ch: c_int) -> C
         return Ok(());
     }
 
-    len = field_len(edit);
+    let len: c_int = field_len(edit);
 
     if ch == (b'h' - b'a' + 1) as c_int {
         // ctrl-h is backspace
@@ -854,8 +848,6 @@ given keynum.
 ===================
 */
 pub fn Key_KeynumToString(keynum: c_int) -> CString {
-    let i: c_int;
-    let j: c_int;
 
     if keynum == -1 {
         return c"<KEY NOT FOUND>".to_owned();
@@ -878,8 +870,8 @@ pub fn Key_KeynumToString(keynum: c_int) -> CString {
     }
 
     // make a hex string
-    i = keynum >> 4;
-    j = keynum & 15;
+    let i: c_int = keynum >> 4;
+    let j: c_int = keynum & 15;
 
     let digit = |d: c_int| (if d > 9 { d - 10 + b'a' as c_int } else { d + b'0' as c_int }) as u8;
     CString::new([b'0', b'x', digit(i), digit(j)]).unwrap_or_default()
@@ -955,7 +947,6 @@ Key_Unbind_f
 ===================
 */
 pub fn Key_Unbind_f() -> ComResult<()> {
-    let b: c_int;
 
     if Cmd_Argc() != 2 {
         com_printf!(c!("unbind <key> : remove commands from a key\n"));
@@ -963,7 +954,7 @@ pub fn Key_Unbind_f() -> ComResult<()> {
     }
 
     let arg = Cmd_Argv(1);
-    b = Key_StringToKeynum(&arg);
+    let b: c_int = Key_StringToKeynum(&arg);
     if b == -1 {
         com_printf!(c!("\"%s\" isn't a valid key\n"), arg);
         return Ok(());
@@ -998,18 +989,16 @@ Key_Bind_f
 */
 pub fn Key_Bind_f() -> ComResult<()> {
     let mut i: c_int;
-    let c: c_int;
-    let b: c_int;
     let mut cmd: [c_char; 1024] = [0; 1024];
 
-    c = Cmd_Argc();
+    let c: c_int = Cmd_Argc();
 
     if c < 2 {
         com_printf!(c!("bind <key> [command] : attach a command to a key\n"));
         return Ok(());
     }
     let arg1 = Cmd_Argv(1);
-    b = Key_StringToKeynum(&arg1);
+    let b: c_int = Key_StringToKeynum(&arg1);
     if b == -1 {
         com_printf!(c!("\"%s\" isn't a valid key\n"), arg1);
         return Ok(());

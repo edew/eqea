@@ -83,7 +83,6 @@ Text_Draw
 fn Text_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     let t = *m.item(id).text();
     let mut buff = [0 as c_char; 512];
-    let color: &vec4_t;
 
     let x = t.generic.x;
     let y = t.generic.y;
@@ -100,11 +99,11 @@ fn Text_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
         Q_strcat(&mut buff, &string);
     }
 
-    if t.generic.flags & QMF_GRAYED != 0 {
-        color = &text_color_disabled;
+    let color: &vec4_t = if t.generic.flags & QMF_GRAYED != 0 {
+        &text_color_disabled
     } else {
-        color = color_or_white(t.color);
-    }
+        color_or_white(t.color)
+    };
 
     UI_DrawString(ui, x, y, &cstr(&buff), t.style, color);
 }
@@ -125,16 +124,15 @@ BText_Draw
 */
 fn BText_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     let t = *m.item(id).text();
-    let color: &vec4_t;
 
     let x = t.generic.x;
     let y = t.generic.y;
 
-    if t.generic.flags & QMF_GRAYED != 0 {
-        color = &text_color_disabled;
+    let color: &vec4_t = if t.generic.flags & QMF_GRAYED != 0 {
+        &text_color_disabled
     } else {
-        color = color_or_white(t.color);
-    }
+        color_or_white(t.color)
+    };
 
     if let Some(string) = m.str(t.string) {
         UI_DrawBannerString(ui, x, y, &string, t.style, color);
@@ -149,17 +147,13 @@ PText_Init
 fn PText_Init(m: &mut dyn MenuItems, id: ItemId) {
     let t = *m.item(id).text();
     let mut x: c_int;
-    let y: c_int;
-    let w: c_int;
-    let h: c_int;
-    let sizeScale: f32;
 
-    sizeScale = UI_ProportionalSizeScale(t.style);
+    let sizeScale: f32 = UI_ProportionalSizeScale(t.style);
 
     x = t.generic.x;
-    y = t.generic.y;
-    w = c_ftoi(UI_ProportionalStringWidth(&m.str(t.string).unwrap_or(Cow::Borrowed(c""))) as f32 * sizeScale);
-    h = c_ftoi(PROP_HEIGHT as f32 * sizeScale);
+    let y: c_int = t.generic.y;
+    let w: c_int = c_ftoi(UI_ProportionalStringWidth(&m.str(t.string).unwrap_or(Cow::Borrowed(c""))) as f32 * sizeScale);
+    let h: c_int = c_ftoi(PROP_HEIGHT as f32 * sizeScale);
 
     if t.generic.flags & QMF_RIGHT_JUSTIFY != 0 {
         x -= w;
@@ -181,19 +175,16 @@ PText_Draw
 */
 fn PText_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     let t = *m.item(id).text();
-    let x: c_int;
-    let y: c_int;
-    let color: &vec4_t;
     let mut style: c_int;
 
-    x = t.generic.x;
-    y = t.generic.y;
+    let x: c_int = t.generic.x;
+    let y: c_int = t.generic.y;
 
-    if t.generic.flags & QMF_GRAYED != 0 {
-        color = &text_color_disabled;
+    let color: &vec4_t = if t.generic.flags & QMF_GRAYED != 0 {
+        &text_color_disabled
     } else {
-        color = color_or_white(t.color);
-    }
+        color_or_white(t.color)
+    };
 
     style = t.style;
     if t.generic.flags & QMF_PULSEIFFOCUS != 0 {
@@ -215,12 +206,11 @@ Bitmap_Init
 pub fn Bitmap_Init(m: &mut dyn MenuItems, id: ItemId) {
     let b = m.item(id).bitmap();
     let mut x: c_int;
-    let y: c_int;
     let mut w: c_int;
     let mut h: c_int;
 
     x = b.generic.x;
-    y = b.generic.y;
+    let y: c_int = b.generic.y;
     w = b.width;
     h = b.height;
     if w < 0 {
@@ -253,15 +243,12 @@ Bitmap_Draw
 pub fn Bitmap_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     let mut b = *m.item(id).bitmap();
     let mut x: f32;
-    let y: f32;
-    let w: f32;
-    let h: f32;
     let mut tempcolor: vec4_t;
 
     x = b.generic.x as f32;
-    y = b.generic.y as f32;
-    w = b.width as f32;
-    h = b.height as f32;
+    let y: f32 = b.generic.y as f32;
+    let w: f32 = b.width as f32;
+    let h: f32 = b.height as f32;
 
     if b.generic.flags & QMF_RIGHT_JUSTIFY != 0 {
         x = x - w;
@@ -369,8 +356,6 @@ Action_Draw
 fn Action_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     let a = *m.item(id).action();
     let cursor = m.frame().cursor;
-    let x: c_int;
-    let y: c_int;
     let mut style: c_int;
     let mut color: &vec4_t;
 
@@ -388,8 +373,8 @@ fn Action_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
         color = &text_color_highlight;
     }
 
-    x = a.generic.x;
-    y = a.generic.y;
+    let x: c_int = a.generic.x;
+    let y: c_int = a.generic.y;
 
     if let Some(name) = m.str(a.generic.name) {
         UI_DrawString(ui, x, y, &name, UI_LEFT | style, color);
@@ -457,16 +442,13 @@ RadioButton_Draw
 */
 fn RadioButton_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     let rb = *m.item(id).radiobutton();
-    let x: c_int;
-    let y: c_int;
     let color: &vec4_t;
     let style: c_int;
-    let focus: bool;
 
-    x = rb.generic.x;
-    y = rb.generic.y;
+    let x: c_int = rb.generic.x;
+    let y: c_int = rb.generic.y;
 
-    focus = m.frame().cursor == rb.generic.menuPosition;
+    let focus: bool = m.frame().cursor == rb.generic.menuPosition;
 
     if rb.generic.flags & QMF_GRAYED != 0 {
         color = &text_color_disabled;
@@ -595,16 +577,12 @@ Slider_Draw
 */
 fn Slider_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     let mut s = *m.item(id).slider();
-    let x: c_int;
-    let y: c_int;
     let style: c_int;
     let color: &vec4_t;
-    let button: c_int;
-    let focus: bool;
 
-    x = s.generic.x;
-    y = s.generic.y;
-    focus = m.frame().cursor == s.generic.menuPosition;
+    let x: c_int = s.generic.x;
+    let y: c_int = s.generic.y;
+    let focus: bool = m.frame().cursor == s.generic.menuPosition;
 
     if s.generic.flags & QMF_GRAYED != 0 {
         color = &text_color_disabled;
@@ -641,11 +619,11 @@ fn Slider_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     m.item(id).slider().range = s.range;
 
     // draw thumb
-    if style & UI_PULSE != 0 {
-        button = ui.qm.sliderButton_1;
+    let button: c_int = if style & UI_PULSE != 0 {
+        ui.qm.sliderButton_1
     } else {
-        button = ui.qm.sliderButton_0;
-    }
+        ui.qm.sliderButton_0
+    };
 
     UI_DrawHandlePic(
         ui,
@@ -755,16 +733,13 @@ SpinControl_Draw
 fn SpinControl_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     let s = *m.item(id).list();
     let color: &vec4_t;
-    let x: c_int;
-    let y: c_int;
     let mut style: c_int;
-    let focus: bool;
 
-    x = s.generic.x;
-    y = s.generic.y;
+    let x: c_int = s.generic.x;
+    let y: c_int = s.generic.y;
 
     style = UI_SMALLFONT;
-    focus = m.frame().cursor == s.generic.menuPosition;
+    let focus: bool = m.frame().cursor == s.generic.menuPosition;
 
     if s.generic.flags & QMF_GRAYED != 0 {
         color = &text_color_disabled;
@@ -804,7 +779,6 @@ ScrollList_Init
 */
 fn ScrollList_Init(m: &mut dyn MenuItems, id: ItemId) {
     let l = m.item(id).list();
-    let w: c_int;
 
     l.oldvalue = 0;
     l.curvalue = 0;
@@ -817,7 +791,7 @@ fn ScrollList_Init(m: &mut dyn MenuItems, id: ItemId) {
         l.seperation = 3;
     }
 
-    w = ((l.width + l.seperation) * l.columns - l.seperation) * SMALLCHAR_WIDTH;
+    let w: c_int = ((l.width + l.seperation) * l.columns - l.seperation) * SMALLCHAR_WIDTH;
 
     l.generic.left = l.generic.x;
     l.generic.top = l.generic.y;
@@ -1107,10 +1081,9 @@ pub fn ScrollList_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     let mut y: c_int;
     let mut base: c_int;
     let mut color: &vec4_t;
-    let hasfocus: bool;
     let mut style: c_int;
 
-    hasfocus = m.frame().cursor == l.generic.menuPosition;
+    let hasfocus: bool = m.frame().cursor == l.generic.menuPosition;
 
     x = l.generic.x;
     let mut column: c_int = 0;
@@ -1407,7 +1380,6 @@ Menu_DefaultKey
 */
 pub fn Menu_DefaultKey(ui: &mut Ui, m: &mut dyn MenuItems, mut key: c_int) -> sfxHandle_t {
     let mut sound: sfxHandle_t = 0;
-    let item: Option<ItemId>;
     let cursor_prev: c_int;
 
     // menu system keys
@@ -1424,7 +1396,7 @@ pub fn Menu_DefaultKey(ui: &mut Ui, m: &mut dyn MenuItems, mut key: c_int) -> sf
     }
 
     // route key stimulus to widget
-    item = Menu_ItemAtCursor(m.frame());
+    let item: Option<ItemId> = Menu_ItemAtCursor(m.frame());
     if let Some(it) = item {
         let c = *m.common(it);
         if c.flags & (QMF_GRAYED | QMF_INACTIVE) == 0 {

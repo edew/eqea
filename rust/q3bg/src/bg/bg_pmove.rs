@@ -209,7 +209,6 @@ Handles both ground friction and water friction
 */
 fn PM_Friction(p: &mut Pm) {
     let mut vec: vec3_t = [0.0; 3];
-    let speed: f32;
     let mut newspeed: f32;
     let control: f32;
     let mut drop: f32;
@@ -219,7 +218,7 @@ fn PM_Friction(p: &mut Pm) {
         vec[2] = 0.0; // ignore slope movement
     }
 
-    speed = VectorLength(&vec);
+    let speed: f32 = VectorLength(&vec);
     if speed < 1.0 {
         p.ps.velocity[0] = 0.0;
         p.ps.velocity[1] = 0.0; // allow sinking underwater
@@ -276,12 +275,10 @@ Handles user intended acceleration
 fn PM_Accelerate(wishdir: &vec3_t, wishspeed: f32, accel: f32, p: &mut Pm) {
     // q2 style (the C's #if 1; the "proper way" in its #else is not built)
     let mut i: usize;
-    let addspeed: f32;
     let mut accelspeed: f32;
-    let currentspeed: f32;
 
-    currentspeed = DotProduct(&p.ps.velocity, wishdir);
-    addspeed = wishspeed - currentspeed;
+    let currentspeed: f32 = DotProduct(&p.ps.velocity, wishdir);
+    let addspeed: f32 = wishspeed - currentspeed;
     if addspeed <= 0.0 {
         return;
     }
@@ -308,8 +305,6 @@ without getting a sqrt(2) distortion in speed.
 */
 fn PM_CmdScale(cmd: &usercmd_t, p: &mut Pm) -> f32 {
     let mut max: c_int;
-    let total: f32;
-    let scale: f32;
 
     max = (cmd.forwardmove as c_int).abs();
     if (cmd.rightmove as c_int).abs() > max {
@@ -323,8 +318,8 @@ fn PM_CmdScale(cmd: &usercmd_t, p: &mut Pm) -> f32 {
     }
 
     let (f, r, u) = (cmd.forwardmove as c_int, cmd.rightmove as c_int, cmd.upmove as c_int);
-    total = ((f * f + r * r + u * u) as f32).sqrt();
-    scale = p.ps.speed as f32 * max as f32 / (127.0 * total);
+    let total: f32 = ((f * f + r * r + u * u) as f32).sqrt();
+    let scale: f32 = p.ps.speed as f32 * max as f32 / (127.0 * total);
 
     scale
 }
@@ -491,7 +486,6 @@ fn PM_WaterMove(p: &mut Pm) {
     let mut wishvel: vec3_t = [0.0; 3];
     let mut wishspeed: f32;
     let mut wishdir: vec3_t = [0.0; 3];
-    let scale: f32;
     let vel: f32;
 
     if PM_CheckWaterJump(p) != 0 {
@@ -501,7 +495,7 @@ fn PM_WaterMove(p: &mut Pm) {
     // (#if 0: jump = head for surface)
     PM_Friction(p);
 
-    scale = PM_CmdScale(&p.pm.cmd.clone(), p);
+    let scale: f32 = PM_CmdScale(&p.pm.cmd.clone(), p);
     //
     // user intentions
     //
@@ -569,14 +563,12 @@ Only with the flight powerup
 fn PM_FlyMove(p: &mut Pm) {
     let mut i: usize;
     let mut wishvel: vec3_t = [0.0; 3];
-    let wishspeed: f32;
     let mut wishdir: vec3_t = [0.0; 3];
-    let scale: f32;
 
     // normal slowdown
     PM_Friction(p);
 
-    scale = PM_CmdScale(&p.pm.cmd.clone(), p);
+    let scale: f32 = PM_CmdScale(&p.pm.cmd.clone(), p);
     //
     // user intentions
     //
@@ -596,7 +588,7 @@ fn PM_FlyMove(p: &mut Pm) {
     }
 
     VectorCopy(&wishvel, &mut wishdir);
-    wishspeed = VectorNormalize(&mut wishdir);
+    let wishspeed: f32 = VectorNormalize(&mut wishdir);
 
     PM_Accelerate(&wishdir, wishspeed, pm_flyaccelerate, p);
 
@@ -612,20 +604,16 @@ PM_AirMove
 fn PM_AirMove(p: &mut Pm) {
     let mut i: usize;
     let mut wishvel: vec3_t = [0.0; 3];
-    let fmove: f32;
-    let smove: f32;
     let mut wishdir: vec3_t = [0.0; 3];
     let mut wishspeed: f32;
-    let scale: f32;
-    let cmd: usercmd_t;
 
     PM_Friction(p);
 
-    fmove = p.pm.cmd.forwardmove as f32;
-    smove = p.pm.cmd.rightmove as f32;
+    let fmove: f32 = p.pm.cmd.forwardmove as f32;
+    let smove: f32 = p.pm.cmd.rightmove as f32;
 
-    cmd = p.pm.cmd;
-    scale = PM_CmdScale(&cmd, p);
+    let cmd: usercmd_t = p.pm.cmd;
+    let scale: f32 = PM_CmdScale(&cmd, p);
 
     // set the movementDir so clients can rotate the legs for strafing
     PM_SetMovementDir(p);
@@ -671,12 +659,11 @@ PM_GrappleMove
 fn PM_GrappleMove(p: &mut Pm) {
     let mut vel: vec3_t = [0.0; 3];
     let mut v: vec3_t = [0.0; 3];
-    let vlen: f32;
 
     VectorScale(&p.pml.forward, -16.0, &mut v);
     VectorAdd(&p.ps.grapplePoint, &{v}, &mut v);
     VectorSubtract(&v, &p.ps.origin, &mut vel);
-    vlen = VectorLength(&vel);
+    let vlen: f32 = VectorLength(&vel);
     VectorNormalize(&mut vel);
 
     if vlen <= 100.0 {
@@ -699,14 +686,8 @@ PM_WalkMove
 fn PM_WalkMove(p: &mut Pm) {
     let mut i: usize;
     let mut wishvel: vec3_t = [0.0; 3];
-    let fmove: f32;
-    let smove: f32;
     let mut wishdir: vec3_t = [0.0; 3];
     let mut wishspeed: f32;
-    let scale: f32;
-    let cmd: usercmd_t;
-    let accelerate: f32;
-    let vel: f32;
 
     if p.pm.waterlevel > 2 && DotProduct(&p.pml.forward, &p.pml.groundTrace.plane.normal) > 0.0 {
         // begin swimming
@@ -726,11 +707,11 @@ fn PM_WalkMove(p: &mut Pm) {
 
     PM_Friction(p);
 
-    fmove = p.pm.cmd.forwardmove as f32;
-    smove = p.pm.cmd.rightmove as f32;
+    let fmove: f32 = p.pm.cmd.forwardmove as f32;
+    let smove: f32 = p.pm.cmd.rightmove as f32;
 
-    cmd = p.pm.cmd;
-    scale = PM_CmdScale(&cmd, p);
+    let cmd: usercmd_t = p.pm.cmd;
+    let scale: f32 = PM_CmdScale(&cmd, p);
 
     // set the movementDir so clients can rotate the legs for strafing
     PM_SetMovementDir(p);
@@ -778,11 +759,11 @@ fn PM_WalkMove(p: &mut Pm) {
 
     // when a player gets hit, they temporarily lose
     // full control, which allows them to be moved a bit
-    if (p.pml.groundTrace.surfaceFlags & SURF_SLICK) != 0 || (p.ps.pm_flags & PMF_TIME_KNOCKBACK) != 0 {
-        accelerate = pm_airaccelerate;
+    let accelerate: f32 = if (p.pml.groundTrace.surfaceFlags & SURF_SLICK) != 0 || (p.ps.pm_flags & PMF_TIME_KNOCKBACK) != 0 {
+        pm_airaccelerate
     } else {
-        accelerate = pm_accelerate;
-    }
+        pm_accelerate
+    };
 
     PM_Accelerate(&wishdir, wishspeed, accelerate, p);
 
@@ -796,7 +777,7 @@ fn PM_WalkMove(p: &mut Pm) {
         //		pm->ps->velocity[2] = 0;
     }
 
-    vel = VectorLength(&p.ps.velocity);
+    let vel: f32 = VectorLength(&p.ps.velocity);
 
     // slide along the ground plane
     PM_ClipVelocity(&{p.ps.velocity}, &p.pml.groundTrace.plane.normal, &mut p.ps.velocity, OVERCLIP);
@@ -845,24 +826,20 @@ PM_NoclipMove
 ===============
 */
 fn PM_NoclipMove(p: &mut Pm) {
-    let speed: f32;
     let mut drop: f32;
     let friction: f32;
     let control: f32;
     let mut newspeed: f32;
     let mut i: usize;
     let mut wishvel: vec3_t = [0.0; 3];
-    let fmove: f32;
-    let smove: f32;
     let mut wishdir: vec3_t = [0.0; 3];
     let mut wishspeed: f32;
-    let scale: f32;
 
     p.ps.viewheight = DEFAULT_VIEWHEIGHT;
 
     // friction
 
-    speed = VectorLength(&p.ps.velocity);
+    let speed: f32 = VectorLength(&p.ps.velocity);
     if speed < 1.0 {
         VectorCopy(&vec3_origin, &mut p.ps.velocity);
     } else {
@@ -883,10 +860,10 @@ fn PM_NoclipMove(p: &mut Pm) {
     }
 
     // accelerate
-    scale = PM_CmdScale(&p.pm.cmd.clone(), p);
+    let scale: f32 = PM_CmdScale(&p.pm.cmd.clone(), p);
 
-    fmove = p.pm.cmd.forwardmove as f32;
-    smove = p.pm.cmd.rightmove as f32;
+    let fmove: f32 = p.pm.cmd.forwardmove as f32;
+    let smove: f32 = p.pm.cmd.rightmove as f32;
 
     i = 0;
     while i < 3 {
@@ -933,14 +910,6 @@ Check for hard landings that generate sound events
 */
 fn PM_CrashLand(p: &mut Pm) {
     let mut delta: f32;
-    let dist: f32;
-    let vel: f32;
-    let acc: f32;
-    let t: f32;
-    let a: f32;
-    let b: f32;
-    let c: f32;
-    let den: f32;
 
     // decide which landing animation to use
     if (p.ps.pm_flags & PMF_BACKWARDS_JUMP) != 0 {
@@ -952,19 +921,19 @@ fn PM_CrashLand(p: &mut Pm) {
     p.ps.legsTimer = TIMER_LAND;
 
     // calculate the exact velocity on landing
-    dist = p.ps.origin[2] - p.pml.previous_origin[2];
-    vel = p.pml.previous_velocity[2];
-    acc = p.ps.gravity.wrapping_neg() as f32;
+    let dist: f32 = p.ps.origin[2] - p.pml.previous_origin[2];
+    let vel: f32 = p.pml.previous_velocity[2];
+    let acc: f32 = p.ps.gravity.wrapping_neg() as f32;
 
-    a = acc / 2.0;
-    b = vel;
-    c = -dist;
+    let a: f32 = acc / 2.0;
+    let b: f32 = vel;
+    let c: f32 = -dist;
 
-    den = b * b - 4.0 * a * c;
+    let den: f32 = b * b - 4.0 * a * c;
     if den < 0.0 {
         return;
     }
-    t = (-b - den.sqrt()) / (2.0 * a);
+    let t: f32 = (-b - den.sqrt()) / (2.0 * a);
 
     delta = vel + t * acc;
     delta = delta * delta * 0.0001;
@@ -1322,7 +1291,6 @@ PM_Footsteps
 */
 fn PM_Footsteps(p: &mut Pm) {
     let bobmove: f32;
-    let old: c_int;
     let mut footstep: qboolean;
 
     //
@@ -1386,7 +1354,7 @@ fn PM_Footsteps(p: &mut Pm) {
     }
 
     // check for footstep / splash sounds
-    old = p.ps.bobCycle;
+    let old: c_int = p.ps.bobCycle;
     p.ps.bobCycle = c_ftoi(old as f32 + bobmove * p.pml.msec as f32) & 255;
 
     // if we just crossed a cycle boundary, play an apropriate footstep event
@@ -2001,9 +1969,8 @@ Can be called by either the server or the client
 ================
 */
 pub fn Pmove(pmove: &mut pmove_t, ps: &mut playerState_t, env: &mut dyn PmoveEnv) {
-    let finalTime: c_int;
 
-    finalTime = pmove.cmd.serverTime;
+    let finalTime: c_int = pmove.cmd.serverTime;
 
     if finalTime < ps.commandTime {
         return; // should not happen

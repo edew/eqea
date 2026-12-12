@@ -150,10 +150,9 @@ G_InitWorldSession
 */
 pub fn G_InitWorldSession(g: &mut Game) {
     let mut s = [0 as c_char; MAX_STRING_CHARS as usize];
-    let gt: c_int;
 
     trap_Cvar_VariableStringBuffer(c"session", &mut s);
-    gt = atoi(&cstr(&s));
+    let gt: c_int = atoi(&cstr(&s));
 
     // if the gametype changed since the last session, don't use any
     // client sessions

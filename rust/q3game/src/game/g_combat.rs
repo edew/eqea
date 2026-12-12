@@ -141,7 +141,6 @@ TossClientCubes
 */
 #[cfg(missionpack)]
 pub fn TossClientCubes(self_: EntNum, g: &mut Game) {
-    let item: usize;
     let mut velocity: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
@@ -155,11 +154,11 @@ pub fn TossClientCubes(self_: EntNum, g: &mut Game) {
         return;
     }
 
-    if g.clients[client].sess.sessionTeam == TEAM_RED {
-        item = BG_FindItem(c"Red Cube").expect("Red Cube");
+    let item: usize = if g.clients[client].sess.sessionTeam == TEAM_RED {
+        BG_FindItem(c"Red Cube").expect("Red Cube")
     } else {
-        item = BG_FindItem(c"Blue Cube").expect("Blue Cube");
-    }
+        BG_FindItem(c"Blue Cube").expect("Blue Cube")
+    };
 
     angles[YAW] = (g.level.time % 360) as f32;
     angles[PITCH] = 0.0; // always forward
@@ -455,10 +454,8 @@ pub fn player_die(
     g: &mut Game,
 ) {
     let anim: c_int;
-    let contents: c_int;
     let mut killer: c_int;
     let mut killerName: CString;
-    let obit: &CStr;
 
     let client = g.ents[self_].client.n();
 
@@ -503,11 +500,11 @@ pub fn player_die(
         killerName = CString::from(c"<world>");
     }
 
-    if meansOfDeath < 0 || meansOfDeath as usize >= MOD_NAMES_COUNT {
-        obit = c"<bad obituary>";
+    let obit: &CStr = if meansOfDeath < 0 || meansOfDeath as usize >= MOD_NAMES_COUNT {
+        c"<bad obituary>"
     } else {
-        obit = modNames[meansOfDeath as usize];
-    }
+        modNames[meansOfDeath as usize]
+    };
 
     g_logprintf!(
         g,
@@ -604,7 +601,7 @@ pub fn player_die(
     }
 
     // if client is in a nodrop area, don't drop anything (but return CTF flags!)
-    contents = { let a0 = g.ents[self_].r.currentOrigin; trap_PointContents(&a0, -1, g) };
+    let contents: c_int = { let a0 = g.ents[self_].r.currentOrigin; trap_PointContents(&a0, -1, g) };
     if contents & CONTENTS_NODROP as c_int == 0 {
         TossClientItems(self_, g);
     } else {
@@ -728,7 +725,6 @@ CheckArmor
 */
 pub fn CheckArmor(ent: EntNum, damage: c_int, dflags: c_int, g: &mut Game) -> c_int {
     let mut save: c_int;
-    let count: c_int;
 
     if damage == 0 {
         return 0;
@@ -743,7 +739,7 @@ pub fn CheckArmor(ent: EntNum, damage: c_int, dflags: c_int, g: &mut Game) -> c_
     }
 
     // armor
-    count = g.clients[client].ps.stats[STAT_ARMOR as usize];
+    let count: c_int = g.clients[client].ps.stats[STAT_ARMOR as usize];
     save = c_ftoi((damage as f32 * ARMOR_PROTECTION as f32).ceil());
     if save >= count {
         save = count;
@@ -772,9 +768,6 @@ pub fn RaySphereIntersections(
     dir: &mut vec3_t,
     intersections: &mut [vec3_t; 2],
 ) -> c_int {
-    let b: f32;
-    let c: f32;
-    let d: f32;
     let mut t: f32;
 
     //	| origin - (point + t * dir) | = radius
@@ -785,11 +778,11 @@ pub fn RaySphereIntersections(
     // normalize dir so a = 1
     VectorNormalize(dir);
     let (o, p, v) = (origin, point, &*dir);
-    b = 2.0 * (v[0] * (p[0] - o[0]) + v[1] * (p[1] - o[1]) + v[2] * (p[2] - o[2]));
-    c = (p[0] - o[0]) * (p[0] - o[0]) + (p[1] - o[1]) * (p[1] - o[1]) + (p[2] - o[2]) * (p[2] - o[2])
+    let b: f32 = 2.0 * (v[0] * (p[0] - o[0]) + v[1] * (p[1] - o[1]) + v[2] * (p[2] - o[2]));
+    let c: f32 = (p[0] - o[0]) * (p[0] - o[0]) + (p[1] - o[1]) * (p[1] - o[1]) + (p[2] - o[2]) * (p[2] - o[2])
         - radius * radius;
 
-    d = b * b - 4.0 * c;
+    let d: f32 = b * b - 4.0 * c;
     if d > 0.0 {
         t = (-b + d.sqrt()) / 2.0;
         VectorMA(point, t, dir, &mut intersections[0]);
@@ -820,7 +813,6 @@ pub fn G_InvulnerabilityEffect(
 ) -> c_int {
     let mut intersections: [vec3_t; 2] = [[0.0; 3]; 2];
     let mut vec: vec3_t = [0.0; 3];
-    let n: c_int;
 
     let Some(client) = g.ents[targ].client.get() else {
         return qfalse as c_int;
@@ -829,7 +821,7 @@ pub fn G_InvulnerabilityEffect(
     VectorInverse(&mut vec);
     // sphere model radius = 42 units
     let porigin = g.clients[client].ps.origin;
-    n = RaySphereIntersections(&porigin, 42.0, point, &mut vec, &mut intersections);
+    let n: c_int = RaySphereIntersections(&porigin, 42.0, point, &mut vec, &mut intersections);
     if n > 0 {
         let impact = G_TempEntity(&porigin, EV_INVUL_IMPACT, g);
         VectorSubtract(&intersections[0], &porigin, &mut vec);
@@ -888,8 +880,6 @@ pub fn G_Damage(
     g: &mut Game,
 ) {
     let mut take: c_int;
-    let _save: c_int;
-    let asave: c_int;
     let mut knockback: c_int;
     let mut max: c_int;
     #[cfg(missionpack)]
@@ -997,9 +987,8 @@ pub fn G_Damage(
     if knockback != 0 {
         if let Some(tc) = g.ents[targ].client.get() {
             let mut kvel: vec3_t = [0.0; 3];
-            let mass: f32;
 
-            mass = 200.0;
+            let mass: f32 = 200.0;
 
             VectorScale(dir.unwrap(), g.cv.g_knockback.value * knockback as f32 / mass, &mut kvel);
             let v = g.clients[tc].ps.velocity;
@@ -1104,10 +1093,10 @@ pub fn G_Damage(
         damage = 1;
     }
     take = damage;
-    _save = 0;
+    let _save: c_int = 0;
 
     // save some from armor
-    asave = CheckArmor(targ, take, dflags, g);
+    let asave: c_int = CheckArmor(targ, take, dflags, g);
     take -= asave;
 
     if g.cv.g_debugDamage.integer != 0 {
@@ -1265,7 +1254,6 @@ pub fn G_RadiusDamage(
     let mut points: f32;
     let mut dist: f32;
     let mut entityList: [c_int; MAX_GENTITIES as usize] = [0; MAX_GENTITIES as usize];
-    let numListedEntities: c_int;
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
     let mut v: vec3_t = [0.0; 3];
@@ -1281,7 +1269,7 @@ pub fn G_RadiusDamage(
         maxs[i] = origin[i] + radius;
     }
 
-    numListedEntities = trap_EntitiesInBox(&mins, &maxs, &mut entityList, g);
+    let numListedEntities: c_int = trap_EntitiesInBox(&mins, &maxs, &mut entityList, g);
 
     let mut e: c_int = 0;
     while e < numListedEntities {

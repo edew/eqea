@@ -105,10 +105,8 @@ pub fn CG_ImpactMark(
     temporary: qboolean,
 ) {
     let mut axis: [vec3_t; 3] = [[0.0; 3]; 3];
-    let texCoordScale: f32;
     let mut originalPoints: [vec3_t; 4] = [[0.0; 3]; 4];
     let mut colors: [byte; 4] = [0; 4];
-    let numFragments: c_int;
     let mut markFragments: [markFragment_t; MAX_MARK_FRAGMENTS] = [markFragment_t::default(); MAX_MARK_FRAGMENTS];
     let mut markPoints: [vec3_t; MAX_MARK_POINTS] = [[0.0; 3]; MAX_MARK_POINTS];
     let mut projection: vec3_t = [0.0; 3];
@@ -134,7 +132,7 @@ pub fn CG_ImpactMark(
     let a2 = axis[2];
     CrossProduct(&a0, &a2, &mut axis[1]);
 
-    texCoordScale = 0.5 * 1.0 / radius;
+    let texCoordScale: f32 = 0.5 * 1.0 / radius;
 
     // create the full polygon
     for i in 0..3 {
@@ -147,7 +145,7 @@ pub fn CG_ImpactMark(
 
     // get the fragments
     VectorScale(dir, -20.0, &mut projection);
-    numFragments = trap_CM_MarkFragments(&originalPoints, &projection, &mut markPoints, &mut markFragments);
+    let numFragments: c_int = trap_CM_MarkFragments(&originalPoints, &projection, &mut markPoints, &mut markFragments);
 
     colors[0] = c_ftoi(red * 255.0) as byte;
     colors[1] = c_ftoi(green * 255.0) as byte;
@@ -382,35 +380,30 @@ CG_AddParticleToScene
 */
 pub fn CG_AddParticleToScene(cx: Cx, p: usize, org: &vec3_t, _alpha: f32) {
     let mut verts: [polyVert_t; 4] = [polyVert_t::default(); 4];
-    let width: f32;
-    let height: f32;
-    let time: f32;
-    let time2: f32;
     let mut ratio: f32;
 
     // Ridah: P_ANIM, the one kind of particle CG_ParticleExplosion makes
     let mut rr: vec3_t = [0.0; 3];
     let mut ru: vec3_t = [0.0; 3];
     let mut rotate_ang: vec3_t = [0.0; 3];
-    let i: c_int;
     let mut j: c_int;
 
-    time = cx.cg.time as f32 - cx.particles[p].time;
-    time2 = cx.particles[p].endtime - cx.particles[p].time;
+    let time: f32 = cx.cg.time as f32 - cx.particles[p].time;
+    let time2: f32 = cx.particles[p].endtime - cx.particles[p].time;
     ratio = time / time2;
     if ratio >= 1.0f32 {
         ratio = 0.9999f32;
     }
 
-    width = cx.particles[p].width + ratio * (cx.particles[p].endwidth - cx.particles[p].width);
-    height = cx.particles[p].height + ratio * (cx.particles[p].endheight - cx.particles[p].height);
+    let width: f32 = cx.particles[p].width + ratio * (cx.particles[p].endwidth - cx.particles[p].width);
+    let height: f32 = cx.particles[p].height + ratio * (cx.particles[p].endheight - cx.particles[p].height);
 
     // if we are "inside" this sprite, don't draw
     if Distance(&cx.cg.snap().ps.origin, org) < width / 1.5 {
         return;
     }
 
-    i = cx.particles[p].shaderAnim;
+    let i: c_int = cx.particles[p].shaderAnim;
     j = c_ftoi((ratio * shaderAnimCounts[cx.particles[p].shaderAnim as usize] as f32).floor());
     // the C indexes before the array with a negative frame (see the module doc)
     if j < 0 {

@@ -406,7 +406,6 @@ fn right_x(s: &CStr) -> c_int {
 /// tournements
 pub fn CG_DrawOldTourneyScoreboard(cx: Cx) {
     let mut s: CString;
-    let color: vec4_t;
 
     // request more scores regularly
     if cx.cg.scoresRequestTime.wrapping_add(2000) < cx.cg.time {
@@ -415,7 +414,7 @@ pub fn CG_DrawOldTourneyScoreboard(cx: Cx) {
     }
 
     // draw the dialog background
-    color = [0.0, 0.0, 0.0, 1.0];
+    let color: vec4_t = [0.0, 0.0, 0.0, 1.0];
     CG_FillRect(cx, 0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, &color);
 
     // print the mesage of the day

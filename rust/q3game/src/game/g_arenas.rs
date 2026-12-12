@@ -18,11 +18,9 @@ UpdateTournamentInfo
 */
 pub fn UpdateTournamentInfo(g: &mut Game) {
     let mut i: c_int;
-    let playerClientNum: c_int;
     let mut n: c_int;
     let accuracy: c_int;
     let perfect: c_int;
-    let msglen: c_int;
     let mut buflen: c_int;
     #[cfg(missionpack)] // bk001205
     let score1: c_int;
@@ -51,7 +49,7 @@ pub fn UpdateTournamentInfo(g: &mut Game) {
         return;
     }
     let player = i as usize;
-    playerClientNum = i;
+    let playerClientNum: c_int = i;
 
     CalculateRanks(g);
 
@@ -145,7 +143,7 @@ pub fn UpdateTournamentInfo(g: &mut Game) {
         }
     }
 
-    msglen = cstr(&msg).to_bytes().len() as c_int;
+    let msglen: c_int = cstr(&msg).to_bytes().len() as c_int;
     i = 0;
     while i < g.level.numNonSpectatorClients {
         n = g.level.sortedClients[i as usize];
@@ -245,14 +243,13 @@ fn SpawnModelOnVictoryPad(pad: EntNum, offset: &vec3_t, ent: EntNum, place: c_in
 }
 
 fn CelebrateStop(player: EntNum, g: &mut Game) {
-    let anim: c_int;
 
     let p = &mut g.ents[player];
-    if p.s.weapon == WP_GAUNTLET {
-        anim = TORSO_STAND2;
+    let anim: c_int = if p.s.weapon == WP_GAUNTLET {
+        TORSO_STAND2
     } else {
-        anim = TORSO_STAND;
-    }
+        TORSO_STAND
+    };
     p.s.torsoAnim = ((p.s.torsoAnim & ANIM_TOGGLEBIT) ^ ANIM_TOGGLEBIT) | anim;
 }
 

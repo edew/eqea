@@ -266,7 +266,6 @@ When triggered, fires a laser.  You can either set a target or a direction.
 */
 pub fn target_laser_think(self_: EntNum, g: &mut Game) {
     let mut end: vec3_t = [0.0; 3];
-    let tr: trace_t;
     let mut point: vec3_t = [0.0; 3];
 
     // if pointed at another entity, set movedir to point at it
@@ -289,7 +288,7 @@ pub fn target_laser_think(self_: EntNum, g: &mut Game) {
     VectorMA(&e.s.origin, 2048.0, &e.movedir, &mut end);
     let (origin, number) = (e.s.origin, e.s.number);
 
-    tr = trap_Trace(&origin, None, None, &end, number, CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_CORPSE, g);
+    let tr: trace_t = trap_Trace(&origin, None, None, &end, number, CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_CORPSE, g);
     let e = &g.ents[self_];
 
     if tr.entityNum != 0 {

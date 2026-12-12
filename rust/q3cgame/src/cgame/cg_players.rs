@@ -288,9 +288,8 @@ fn CG_ParseAnimationFile(filename: &CStr, ci: &mut clientInfo_t) -> qboolean {
 }
 
 fn CG_FileExists(filename: &CStr) -> qboolean {
-    let len: c_int;
 
-    len = trap_FS_FOpenFile(filename, None, FS_READ);
+    let len: c_int = trap_FS_FOpenFile(filename, None, FS_READ);
     if len > 0 {
         return qtrue;
     }
@@ -584,14 +583,13 @@ fn CG_RegisterClientModelname(
     teamName: &CStr,
 ) -> qboolean {
     let mut filename = [0 as c_char; MAX_QPATH as usize * 2];
-    let headName: &CStr;
     let mut newTeamName = [0 as c_char; MAX_QPATH as usize * 2];
 
-    if headModelName.to_bytes().is_empty() {
-        headName = modelName;
+    let headName: &CStr = if headModelName.to_bytes().is_empty() {
+        modelName
     } else {
-        headName = headModelName;
-    }
+        headModelName
+    };
     com_sprintf!(&mut filename, c"models/players/%s/lower.md3", modelName);
     ci.legsModel = trap_R_RegisterModel(&cstr(&filename));
     if ci.legsModel == 0 {
@@ -692,11 +690,10 @@ fn CG_RegisterClientModelname(
 }
 
 fn CG_ColorFromString(v: &CStr, color: &mut vec3_t) {
-    let val: c_int;
 
     VectorClear(color);
 
-    val = atoi(v);
+    let val: c_int = atoi(v);
 
     if val < 1 || val > 7 {
         VectorSet(color, 1.0, 1.0, 1.0);
@@ -1114,9 +1111,8 @@ pub fn CG_NewClientInfo(cx: Cx, clientNum: c_int) {
     // scan for an existing clientinfo that matches this modelname
     // so we can avoid loading checks if possible
     if CG_ScanForExistingClientInfo(cx, &mut newInfo) == 0 {
-        let forceDefer: qboolean;
 
-        forceDefer = (trap_MemoryRemaining() < 4000000) as qboolean;
+        let forceDefer: qboolean = (trap_MemoryRemaining() < 4000000) as qboolean;
 
         // if we are defering loads, just have it pick the first valid
         if forceDefer != 0
@@ -1291,7 +1287,6 @@ fn CG_ClearLerpFrame(cx: Cx, ci: usize, lf: &mut lerpFrame_t, animationNumber: c
 
 /// the frames of the legs and torso into `legs` and `torso`
 fn CG_PlayerAnimation(cx: Cx, cent: EntRef, legs: &mut refEntity_t, torso: &mut refEntity_t) {
-    let speedScale: f32;
 
     let clientNum = cx.cent(cent).currentState.clientNum;
 
@@ -1303,11 +1298,11 @@ fn CG_PlayerAnimation(cx: Cx, cent: EntRef, legs: &mut refEntity_t, torso: &mut 
         return;
     }
 
-    if cx.cent(cent).currentState.powerups & (1 << PW_HASTE) != 0 {
-        speedScale = 1.5;
+    let speedScale: f32 = if cx.cent(cent).currentState.powerups & (1 << PW_HASTE) != 0 {
+        1.5
     } else {
-        speedScale = 1.0;
-    }
+        1.0
+    };
 
     let ci = clientNum as usize;
 
@@ -1408,15 +1403,13 @@ fn CG_SwingAngles(
 }
 
 fn CG_AddPainTwitch(time: c_int, cent: &centity_t, torsoAngles: &mut vec3_t) {
-    let t: c_int;
-    let f: f32;
 
-    t = time.wrapping_sub(cent.pe.painTime);
+    let t: c_int = time.wrapping_sub(cent.pe.painTime);
     if t >= PAIN_TWITCH_TIME {
         return;
     }
 
-    f = 1.0 - t as f32 / PAIN_TWITCH_TIME as f32;
+    let f: f32 = 1.0 - t as f32 / PAIN_TWITCH_TIME as f32;
 
     if cent.pe.painDirection != 0 {
         torsoAngles[ROLL] += 20.0 * f;
@@ -1439,7 +1432,6 @@ fn CG_PlayerAngles(cx: Cx, cent: EntRef, legs: &mut [vec3_t; 3], torso: &mut [ve
     let mut legsAngles: vec3_t = [0.0; 3];
     let mut torsoAngles: vec3_t = [0.0; 3];
     let mut headAngles: vec3_t = [0.0; 3];
-    let dest: f32;
     let mut velocity: vec3_t = [0.0; 3];
     let mut speed: f32;
     let dir: c_int;
@@ -1499,11 +1491,11 @@ fn CG_PlayerAngles(cx: Cx, cent: EntRef, legs: &mut [vec3_t; 3], torso: &mut [ve
     // --------- pitch -------------
 
     // only show a fraction of the pitch angle in the torso
-    if headAngles[PITCH] > 180.0 {
-        dest = (-360.0 + headAngles[PITCH]) * 0.75f32;
+    let dest: f32 = if headAngles[PITCH] > 180.0 {
+        (-360.0 + headAngles[PITCH]) * 0.75f32
     } else {
-        dest = headAngles[PITCH] * 0.75f32;
-    }
+        headAngles[PITCH] * 0.75f32
+    };
     CG_SwingAngles(frametime, dest, 15.0, 30.0, 0.1f32, &mut c.pe.torso.pitchAngle, &mut c.pe.torso.pitching);
     torsoAngles[PITCH] = c.pe.torso.pitchAngle;
 
@@ -1563,13 +1555,12 @@ fn CG_PlayerAngles(cx: Cx, cent: EntRef, legs: &mut [vec3_t; 3], torso: &mut [ve
 
 fn CG_HasteTrail(cx: Cx, cent: EntRef) {
     let mut origin: vec3_t = [0.0; 3];
-    let anim: c_int;
 
     let time = cx.cg.time;
     if cx.cent(cent).trailTime > time {
         return;
     }
-    anim = cx.cent(cent).pe.legs.animationNumber & !ANIM_TOGGLEBIT;
+    let anim: c_int = cx.cent(cent).pe.legs.animationNumber & !ANIM_TOGGLEBIT;
     if anim != LEGS_RUN && anim != LEGS_BACK {
         return;
     }
@@ -1596,7 +1587,6 @@ fn CG_HasteTrail(cx: Cx, cent: EntRef) {
 fn CG_BreathPuffs(cx: Cx, cent: EntRef, head: &refEntity_t) {
     let mut up: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
-    let contents: c_int;
 
     let number = cx.cent(cent).currentState.number;
 
@@ -1609,7 +1599,7 @@ fn CG_BreathPuffs(cx: Cx, cent: EntRef, head: &refEntity_t) {
     if cx.cent(cent).currentState.eFlags & EF_DEAD != 0 {
         return;
     }
-    contents = trap_CM_PointContents(&head.origin, 0);
+    let contents: c_int = trap_CM_PointContents(&head.origin, 0);
     if contents & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
         return;
     }
@@ -1645,10 +1635,8 @@ fn CG_BreathPuffs(cx: Cx, cent: EntRef, head: &refEntity_t) {
 
 #[cfg(missionpack)]
 fn CG_DustTrail(cx: Cx, cent: EntRef) {
-    let anim: c_int;
     let mut end: vec3_t = [0.0; 3];
     let mut vel: vec3_t = [0.0; 3];
-    let tr: trace_t;
 
     if cx.cv.cg_enableDust.integer == 0 {
         return;
@@ -1659,7 +1647,7 @@ fn CG_DustTrail(cx: Cx, cent: EntRef) {
         return;
     }
 
-    anim = cx.cent(cent).pe.legs.animationNumber & !ANIM_TOGGLEBIT;
+    let anim: c_int = cx.cent(cent).pe.legs.animationNumber & !ANIM_TOGGLEBIT;
     if anim != LEGS_LANDB && anim != LEGS_LAND {
         return;
     }
@@ -1676,7 +1664,7 @@ fn CG_DustTrail(cx: Cx, cent: EntRef) {
     let number = cx.cent(cent).currentState.number;
     VectorCopy(&trBase, &mut end);
     end[2] -= 64.0;
-    tr = CG_Trace(cx, &trBase, None, None, &end, number, MASK_PLAYERSOLID);
+    let tr: trace_t = CG_Trace(cx, &trBase, None, None, &end, number, MASK_PLAYERSOLID);
 
     if tr.surfaceFlags & SURF_DUST == 0 {
         return;
@@ -1715,7 +1703,6 @@ fn CG_PlayerFlag(cx: Cx, cent: EntRef, hSkin: qhandle_t, torso: &refEntity_t) {
     let mut flag: refEntity_t;
     let mut angles: vec3_t = [0.0; 3];
     let mut dir: vec3_t = [0.0; 3];
-    let legsAnim: c_int;
     let flagAnim: c_int;
     let updateangles: c_int;
     let angle: f32;
@@ -1743,7 +1730,7 @@ fn CG_PlayerFlag(cx: Cx, cent: EntRef, hSkin: qhandle_t, torso: &refEntity_t) {
 
     VectorClear(&mut angles);
 
-    legsAnim = cx.cent(cent).currentState.legsAnim & !ANIM_TOGGLEBIT;
+    let legsAnim: c_int = cx.cent(cent).currentState.legsAnim & !ANIM_TOGGLEBIT;
     if legsAnim == LEGS_IDLE || legsAnim == LEGS_IDLECR {
         flagAnim = FLAG_STAND;
         updateangles = qfalse as c_int;
@@ -1888,10 +1875,9 @@ fn CG_PlayerTokens(cx: Cx, cent: EntRef, renderfx: c_int) {
 }
 
 fn CG_PlayerPowerups(cx: Cx, cent: EntRef, torso: &refEntity_t) {
-    let powerups: c_int;
 
     let c = *cx.cent(cent);
-    powerups = c.currentState.powerups;
+    let powerups: c_int = c.currentState.powerups;
     if powerups == 0 {
         return;
     }
@@ -1948,14 +1934,13 @@ fn CG_PlayerPowerups(cx: Cx, cent: EntRef, torso: &refEntity_t) {
 
 /// Float a sprite over the player's head
 fn CG_PlayerFloatSprite(cx: Cx, cent: EntRef, shader: qhandle_t) {
-    let rf: c_int;
     let mut ent: refEntity_t;
 
-    if cx.cent(cent).currentState.number == cx.cg.snap().ps.clientNum && cx.cg.renderingThirdPerson == 0 {
-        rf = RF_THIRD_PERSON; // only show in mirrors
+    let rf: c_int = if cx.cent(cent).currentState.number == cx.cg.snap().ps.clientNum && cx.cg.renderingThirdPerson == 0 {
+        RF_THIRD_PERSON // only show in mirrors
     } else {
-        rf = 0;
-    }
+        0
+    };
 
     ent = refEntity_t::default();
     VectorCopy(&cx.cent(cent).lerpOrigin, &mut ent.origin);
@@ -1973,7 +1958,6 @@ fn CG_PlayerFloatSprite(cx: Cx, cent: EntRef, shader: qhandle_t) {
 
 /// Float sprites over the player's head
 fn CG_PlayerSprites(cx: Cx, cent: EntRef) {
-    let team: c_int;
 
     let eFlags = cx.cent(cent).currentState.eFlags;
 
@@ -2025,7 +2009,7 @@ fn CG_PlayerSprites(cx: Cx, cent: EntRef) {
         return;
     }
 
-    team = cx.cgs.clientinfo[cx.cent(cent).currentState.clientNum as usize].team;
+    let team: c_int = cx.cgs.clientinfo[cx.cent(cent).currentState.clientNum as usize].team;
     if eFlags & EF_DEAD == 0 && cx.cg.snap().ps.persistant[PERS_TEAM as usize] == team && cx.cgs.gametype >= GT_TEAM {
         if cx.cv.cg_drawFriend.integer != 0 {
             let shader = cx.cgs.media.friendShader;
@@ -2045,7 +2029,6 @@ fn CG_PlayerShadow(cx: Cx, cent: EntRef, shadowPlane: &mut f32) -> qboolean {
     let mins: vec3_t = [-15.0, -15.0, 0.0];
     let maxs: vec3_t = [15.0, 15.0, 2.0];
     let mut trace = trace_t::default();
-    let alpha: f32;
 
     *shadowPlane = 0.0;
 
@@ -2078,7 +2061,7 @@ fn CG_PlayerShadow(cx: Cx, cent: EntRef, shadowPlane: &mut f32) -> qboolean {
     }
 
     // fade the shadow out with height
-    alpha = 1.0 - trace.fraction;
+    let alpha: f32 = 1.0 - trace.fraction;
 
     // bk0101022 - hack / FPE - bogus planes?
     //assert( DotProduct( trace.plane.normal, trace.plane.normal ) != 0.0f )
@@ -2232,9 +2215,7 @@ pub fn CG_Player(cx: Cx, cent: EntRef) {
     let mut legs: refEntity_t;
     let mut torso: refEntity_t;
     let mut head: refEntity_t;
-    let clientNum: c_int;
     let mut renderfx: c_int;
-    let shadow: qboolean;
     let mut shadowPlane: f32 = 0.0;
     #[cfg(missionpack)]
     let mut skull: refEntity_t;
@@ -2258,7 +2239,7 @@ pub fn CG_Player(cx: Cx, cent: EntRef) {
     // the client number is stored in clientNum.  It can't be derived
     // from the entity number, because a single client may have
     // multiple corpses on the level using the same clientinfo
-    clientNum = ent.currentState.clientNum;
+    let clientNum: c_int = ent.currentState.clientNum;
     if clientNum < 0 || clientNum >= MAX_CLIENTS {
         cg_error!(c"Bad clientNum on player entity");
     }
@@ -2298,7 +2279,7 @@ pub fn CG_Player(cx: Cx, cent: EntRef) {
     CG_PlayerSprites(cx, cent);
 
     // add the shadow
-    shadow = CG_PlayerShadow(cx, cent, &mut shadowPlane);
+    let shadow: qboolean = CG_PlayerShadow(cx, cent, &mut shadowPlane);
 
     // add a water splash if partially in and out of water
     CG_PlayerSplash(cx, cent);

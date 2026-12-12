@@ -842,10 +842,9 @@ pub fn _UI_Shutdown(_ui: &mut UiState) {
 /// The menu file's text, NUL-terminated (the C's static buffer); None if
 /// it is not there or too large.
 pub fn GetMenuBuffer(filename: &CStr) -> Option<Vec<c_char>> {
-    let len: c_int;
     let mut f: fileHandle_t = 0;
 
-    len = trap_FS_FOpenFile(filename, Some(&mut f), FS_READ);
+    let len: c_int = trap_FS_FOpenFile(filename, Some(&mut f), FS_READ);
     if f == 0 {
         trap_Print(&va!(c"^1menu file not found: %s, using default\n", filename));
         return None;
@@ -1035,12 +1034,11 @@ pub fn UI_Report(ui: &mut UiState) {
 }
 
 pub fn UI_ParseMenu(ui: &mut UiState, menuFile: &CStr) {
-    let handle: c_int;
     let mut token: pc_token_t;
 
     com_printf!(c"Parsing menu file:%s\n", menuFile);
 
-    handle = trap_PC_LoadSource(menuFile);
+    let handle: c_int = trap_PC_LoadSource(menuFile);
     if handle == 0 {
         return;
     }
@@ -1111,9 +1109,8 @@ pub fn Load_Menu(ui: &mut UiState, handle: c_int) -> qboolean {
 pub fn UI_LoadMenus(ui: &mut UiState, menuFile: &CStr, reset: qboolean) {
     let mut token: pc_token_t = q3zero::zeroed();
     let mut handle: c_int;
-    let start: c_int;
 
-    start = trap_Milliseconds();
+    let start: c_int = trap_Milliseconds();
 
     handle = trap_PC_LoadSource(menuFile);
     if handle == 0 {
@@ -1190,11 +1187,9 @@ static HANDICAP_VALUES: [&CStr; 20] = [
 // (numHandicaps is #ifndef MISSIONPACK: not in this module)
 
 fn UI_DrawHandicap(ui: &mut UiState, rect: &rectDef_t, scale: f32, color: &vec4_t, textStyle: c_int) {
-    let i: c_int;
-    let h: c_int;
 
-    h = c_ftoi(Com_Clamp(5.0, 100.0, trap_Cvar_VariableValue(c"handicap")));
-    i = 20i32.wrapping_sub(h / 5);
+    let h: c_int = c_ftoi(Com_Clamp(5.0, 100.0, trap_Cvar_VariableValue(c"handicap")));
+    let i: c_int = 20i32.wrapping_sub(h / 5);
 
     Text_Paint(ui, rect.x, rect.y, scale, color, str_at(&HANDICAP_VALUES, i), 0.0, 0, textStyle);
 }
@@ -1259,8 +1254,7 @@ fn UI_TeamIndexFromName(ui: &UiState, name: &CStr) -> c_int {
 }
 
 fn UI_DrawClanLogo(ui: &mut UiState, rect: &rectDef_t, _scale: f32, color: &vec4_t) {
-    let i: c_int;
-    i = UI_TeamIndexFromName(ui, &UI_Cvar_VariableString(c"ui_teamName"));
+    let i: c_int = UI_TeamIndexFromName(ui, &UI_Cvar_VariableString(c"ui_teamName"));
     if i >= 0 && i < (ui.uiInfo.teamList.len() as c_int) {
         let mut t = ui.uiInfo.teamList[i as usize];
         trap_R_SetColor(Some(color));
@@ -1279,8 +1273,7 @@ fn UI_DrawClanLogo(ui: &mut UiState, rect: &rectDef_t, _scale: f32, color: &vec4
 }
 
 fn UI_DrawClanCinematic(ui: &mut UiState, rect: &rectDef_t, _scale: f32, color: &vec4_t) {
-    let i: c_int;
-    i = UI_TeamIndexFromName(ui, &UI_Cvar_VariableString(c"ui_teamName"));
+    let i: c_int = UI_TeamIndexFromName(ui, &UI_Cvar_VariableString(c"ui_teamName"));
     if i >= 0 && i < (ui.uiInfo.teamList.len() as c_int) {
         let mut t = ui.uiInfo.teamList[i as usize];
 
@@ -1345,8 +1338,7 @@ fn UI_DrawSkill(ui: &mut UiState, rect: &rectDef_t, scale: f32, color: &vec4_t, 
 }
 
 fn UI_DrawTeamName(ui: &mut UiState, rect: &rectDef_t, scale: f32, color: &vec4_t, blue: qboolean, textStyle: c_int) {
-    let i: c_int;
-    i = UI_TeamIndexFromName(
+    let i: c_int = UI_TeamIndexFromName(
         ui,
         &UI_Cvar_VariableString(if blue != 0 { c"ui_blueTeam" } else { c"ui_redTeam" }),
     );
@@ -1440,21 +1432,18 @@ fn UI_DrawMapPreview(ui: &mut UiState, rect: &rectDef_t, _scale: f32, _color: &v
 }
 
 fn UI_DrawMapTimeToBeat(ui: &mut UiState, rect: &rectDef_t, scale: f32, color: &vec4_t, textStyle: c_int) {
-    let minutes: c_int;
-    let seconds: c_int;
-    let time: c_int;
     if ui.cv.ui_currentMap.integer < 0 || ui.cv.ui_currentMap.integer > ui.uiInfo.mapCount {
         ui.cv.ui_currentMap.integer = 0;
         trap_Cvar_Set(c"ui_currentMap", c"0");
     }
 
-    time = at(
+    let time: c_int = at(
         &at(&ui.uiInfo.mapList, ui.cv.ui_currentMap.integer).timeToBeat,
         at(&ui.uiInfo.gameTypes, ui.cv.ui_gameType.integer).gtEnum,
     );
 
-    minutes = time / 60;
-    seconds = time % 60;
+    let minutes: c_int = time / 60;
+    let seconds: c_int = time % 60;
 
     Text_Paint(ui, rect.x, rect.y, scale, color, Some(&va!(c"%02i:%02i", minutes, seconds)), 0.0, 0, textStyle);
 }
@@ -1964,18 +1953,17 @@ fn UI_OwnerDrawWidth(ui: &mut UiState, ownerDraw: c_int, scale: f32) -> c_int {
 fn UI_DrawBotName(ui: &mut UiState, rect: &rectDef_t, scale: f32, color: &vec4_t, textStyle: c_int) {
     let mut value: c_int = ui.uiInfo.botIndex;
     let game: c_int = c_ftoi(trap_Cvar_VariableValue(c"g_gametype"));
-    let text: Option<CString>;
-    if game >= GT_TEAM {
+    let text: Option<CString> = if game >= GT_TEAM {
         if value >= ui.uiInfo.characterCount {
             value = 0;
         }
-        text = ui.pstr(at(&ui.uiInfo.characterList, value).name).map(CString::from);
+        ui.pstr(at(&ui.uiInfo.characterList, value).name).map(CString::from)
     } else {
         if value >= UI_GetNumBots(ui) {
             value = 0;
         }
-        text = Some(UI_GetBotNameByNumber(ui, value));
-    }
+        Some(UI_GetBotNameByNumber(ui, value))
+    };
     Text_Paint(ui, rect.x, rect.y, scale, color, text.as_deref(), 0.0, 0, textStyle);
 }
 
@@ -2033,8 +2021,6 @@ UI_BuildPlayerList
 fn UI_BuildPlayerList(ui: &mut UiState) {
     let mut cs: uiClientState_t = q3zero::zeroed();
     let mut n: c_int;
-    let count: c_int;
-    let team: c_int;
     let mut team2: c_int;
     let mut playerTeamNumber: c_int;
     let mut info: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
@@ -2043,9 +2029,9 @@ fn UI_BuildPlayerList(ui: &mut UiState) {
     trap_GetConfigString(CS_PLAYERS + cs.clientNum, &mut info);
     ui.uiInfo.playerNumber = cs.clientNum;
     ui.uiInfo.teamLeader = atoi(&Info_ValueForKey(&cstr(&info), c"tl")) as qboolean;
-    team = atoi(&Info_ValueForKey(&cstr(&info), c"t"));
+    let team: c_int = atoi(&Info_ValueForKey(&cstr(&info), c"t"));
     trap_GetConfigString(CS_SERVERINFO, &mut info);
-    count = atoi(&Info_ValueForKey(&cstr(&info), c"sv_maxclients"));
+    let count: c_int = atoi(&Info_ValueForKey(&cstr(&info), c"sv_maxclients"));
     ui.uiInfo.playerCount = 0;
     ui.uiInfo.myTeamCount = 0;
     playerTeamNumber = 0;
@@ -3129,13 +3115,12 @@ UI_LoadMods
 ===============
 */
 fn UI_LoadMods(ui: &mut UiState) {
-    let numdirs: c_int;
     let mut dirlist: [c_char; 2048] = [0; 2048];
     let mut p: usize;
     let mut i: c_int;
 
     ui.uiInfo.modList.clear();
-    numdirs = trap_FS_GetFileList(c"$modlist", c"", &mut dirlist);
+    let numdirs: c_int = trap_FS_GetFileList(c"$modlist", c"", &mut dirlist);
     p = 0;
     i = 0;
     while i < numdirs {
@@ -3164,9 +3149,8 @@ UI_LoadTeams
 fn UI_LoadTeams(ui: &mut UiState) {
     let mut teamList: [c_char; 4096] = [0; 4096];
     let mut i: c_int;
-    let count: c_int;
 
-    count = trap_FS_GetFileList(c"", c"team", &mut teamList);
+    let count: c_int = trap_FS_GetFileList(c"", c"team", &mut teamList);
 
     if count != 0 {
         let mut p = 0usize;
@@ -3280,10 +3264,8 @@ fn UI_SetNextMap(ui: &mut UiState, actual: c_int, index: c_int) -> qboolean {
 fn UI_StartSkirmish(ui: &mut UiState, next: qboolean) {
     let mut i: c_int;
     let mut k: c_int;
-    let g: c_int;
     let mut delay: c_int;
     let mut temp: c_int;
-    let skill: f32;
     let mut buff: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
     if next != 0 {
@@ -3299,11 +3281,11 @@ fn UI_StartSkirmish(ui: &mut UiState, next: qboolean) {
         }
     }
 
-    g = at(&ui.uiInfo.gameTypes, ui.cv.ui_gameType.integer).gtEnum;
+    let g: c_int = at(&ui.uiInfo.gameTypes, ui.cv.ui_gameType.integer).gtEnum;
     trap_Cvar_SetValue(c"g_gametype", g as f32);
     let map = at(&ui.uiInfo.mapList, ui.cv.ui_currentMap.integer);
     trap_Cmd_ExecuteText(EXEC_APPEND as c_int, &va!(c"wait ; wait ; map %s\n", ui.pn(map.mapLoadName)));
-    skill = trap_Cvar_VariableValue(c"g_spSkill");
+    let skill: f32 = trap_Cvar_VariableValue(c"g_spSkill");
     trap_Cvar_Set(c"ui_scoreMap", ui.ps(map.mapName));
 
     k = UI_TeamIndexFromName(ui, &UI_Cvar_VariableString(c"ui_opponentName"));
@@ -3538,8 +3520,6 @@ fn UI_RunMenuScript(ui: &mut UiState, args: &mut Option<&[c_char]>) {
         if Q_stricmp(name, c"StartServer") == 0 {
             let mut i: c_int;
             let mut clients: c_int;
-            let oldclients: c_int;
-            let skill: f32;
             trap_Cvar_Set(c"cg_thirdPerson", c"0");
             trap_Cvar_Set(c"cg_cameraOrbit", c"0");
             trap_Cvar_Set(c"ui_singlePlayerActive", c"0");
@@ -3557,9 +3537,9 @@ fn UI_RunMenuScript(ui: &mut UiState, args: &mut Option<&[c_char]>) {
                     ui.pn(at(&ui.uiInfo.mapList, ui.cv.ui_currentNetMap.integer).mapLoadName)
                 ),
             );
-            skill = trap_Cvar_VariableValue(c"g_spSkill");
+            let skill: f32 = trap_Cvar_VariableValue(c"g_spSkill");
             // set max clients based on spots
-            oldclients = c_ftoi(trap_Cvar_VariableValue(c"sv_maxClients"));
+            let oldclients: c_int = c_ftoi(trap_Cvar_VariableValue(c"sv_maxClients"));
             clients = 0;
             i = 0;
             while i < PLAYERS_PER_TEAM {
@@ -4101,7 +4081,6 @@ fn UI_HeadCountByTeam(ui: &mut UiState) -> c_int {
     let mut j: c_int;
     let mut k: c_int;
     let mut c: c_int;
-    let tIndex: c_int;
 
     c = 0;
     if ui.headCountInit == 0 {
@@ -4126,7 +4105,7 @@ fn UI_HeadCountByTeam(ui: &mut UiState) -> c_int {
         ui.headCountInit = 1;
     }
 
-    tIndex = UI_TeamIndexFromName(ui, &UI_Cvar_VariableString(c"ui_teamName"));
+    let tIndex: c_int = UI_TeamIndexFromName(ui, &UI_Cvar_VariableString(c"ui_teamName"));
 
     // do names
     i = 0;
@@ -4294,7 +4273,6 @@ UI_BuildServerDisplayList
 */
 fn UI_BuildServerDisplayList(ui: &mut UiState, mut force: qboolean) {
     let mut i: c_int;
-    let count: c_int;
     let mut clients: c_int;
     let mut maxClients: c_int;
     let mut ping: c_int;
@@ -4336,7 +4314,7 @@ fn UI_BuildServerDisplayList(ui: &mut UiState, mut force: qboolean) {
     }
 
     // get the server count (comes from the master)
-    count = trap_LAN_GetServerCount(ui.cv.ui_netSource.integer);
+    let count: c_int = trap_LAN_GetServerCount(ui.cv.ui_netSource.integer);
     if count == -1 || (ui.cv.ui_netSource.integer == AS_LOCAL && count == 0) {
         // still waiting on a response from the master
         ui.uiInfo.serverStatus.numDisplayServers = 0;
@@ -4938,7 +4916,6 @@ fn UI_FeederItemText(ui: &mut UiState, feederID: f32, index: c_int, column: c_in
         return UI_SelectedMap(ui, index, &mut actual);
     } else if feederID == FEEDER_SERVERS as f32 {
         if index >= 0 && index < ui.uiInfo.serverStatus.numDisplayServers {
-            let ping: c_int;
             let game: c_int;
             let punkbuster: c_int;
             if ui.feederLastColumn != column || ui.feederLastTime > ui.sh.DC.realTime.wrapping_add(5000) {
@@ -4950,7 +4927,7 @@ fn UI_FeederItemText(ui: &mut UiState, feederID: f32, index: c_int, column: c_in
                 ui.feederLastColumn = column;
                 ui.feederLastTime = ui.sh.DC.realTime;
             }
-            ping = atoi(&Info_ValueForKey(&cstr(&ui.feederInfo), c"ping"));
+            let ping: c_int = atoi(&Info_ValueForKey(&cstr(&ui.feederInfo), c"ping"));
             if ping == -1 {
                 // if we ever see a ping that is out of date, do a server refresh
                 // UI_UpdatePendingPings();
@@ -5100,8 +5077,7 @@ fn UI_FeederSelection(ui: &mut UiState, feederID: f32, mut index: c_int) {
         }
     } else if feederID == FEEDER_MAPS as f32 || feederID == FEEDER_ALLMAPS as f32 {
         let mut actual: c_int = 0;
-        let map: c_int;
-        map = if feederID == FEEDER_ALLMAPS as f32 {
+        let map: c_int = if feederID == FEEDER_ALLMAPS as f32 {
             ui.cv.ui_currentNetMap.integer
         } else {
             ui.cv.ui_currentMap.integer
@@ -5645,7 +5621,6 @@ PlayerModel_BuildList
 =================
 */
 fn UI_BuildQ3Model_List(ui: &mut UiState) {
-    let numdirs: c_int;
     let mut numfiles: c_int;
     let mut dirlist = [0 as c_char; 2048];
     let mut filelist = [0 as c_char; 2048];
@@ -5663,7 +5638,7 @@ fn UI_BuildQ3Model_List(ui: &mut UiState) {
     ui.uiInfo.q3HeadCount = 0;
 
     // iterate directory of all player models
-    numdirs = trap_FS_GetFileList(c"models/players", c"/", &mut dirlist[..2048]);
+    let numdirs: c_int = trap_FS_GetFileList(c"models/players", c"/", &mut dirlist[..2048]);
     dirptr = 0;
     i = 0;
     while i < numdirs && ui.uiInfo.q3HeadCount < MAX_PLAYERMODELS && dirptr < dirlist.len() {
@@ -5731,7 +5706,6 @@ UI_Init
 =================
 */
 pub fn _UI_Init(ui: &mut UiState, _inGameLoad: qboolean) {
-    let menuSet: CString;
 
     //uiInfo.inGameLoad = inGameLoad;
 
@@ -5783,7 +5757,7 @@ pub fn _UI_Init(ui: &mut UiState, _inGameLoad: qboolean) {
     if set.as_bytes().is_empty() {
         set = c"ui/menus.txt".to_owned();
     }
-    menuSet = set;
+    let menuSet: CString = set;
 
     // (#if 0: ui/ingame.txt alone when uiInfo.inGameLoad)
     UI_LoadMenus(ui, &menuSet, qtrue);
@@ -6080,29 +6054,24 @@ pub fn Text_PaintCenter_AutoWrapped(
 }
 
 fn UI_DisplayDownloadInfo(ui: &UiState, downloadName: &CStr, centerPoint: f32, yStart: f32, scale: f32) {
-    let downloadSize: c_int;
-    let downloadCount: c_int;
-    let downloadTime: c_int;
     let xferRate: c_int;
-    let leftWidth: c_int;
-    let s: CString;
 
-    downloadSize = c_ftoi(trap_Cvar_VariableValue(c"cl_downloadSize"));
-    downloadCount = c_ftoi(trap_Cvar_VariableValue(c"cl_downloadCount"));
-    downloadTime = c_ftoi(trap_Cvar_VariableValue(c"cl_downloadTime"));
+    let downloadSize: c_int = c_ftoi(trap_Cvar_VariableValue(c"cl_downloadSize"));
+    let downloadCount: c_int = c_ftoi(trap_Cvar_VariableValue(c"cl_downloadCount"));
+    let downloadTime: c_int = c_ftoi(trap_Cvar_VariableValue(c"cl_downloadTime"));
 
-    leftWidth = 320;
+    let leftWidth: c_int = 320;
 
     UI_SetColor(Some(&colorWhite));
     Text_PaintCenter(ui, centerPoint, yStart + 112.0, scale, &colorWhite, c"Downloading:", 0.0);
     Text_PaintCenter(ui, centerPoint, yStart + 192.0, scale, &colorWhite, c"Estimated time left:", 0.0);
     Text_PaintCenter(ui, centerPoint, yStart + 248.0, scale, &colorWhite, c"Transfer rate:", 0.0);
 
-    if downloadSize > 0 {
-        s = va!(c"%s (%d%%)", downloadName, c_div(downloadCount.wrapping_mul(100), downloadSize));
+    let s: CString = if downloadSize > 0 {
+        va!(c"%s (%d%%)", downloadName, c_div(downloadCount.wrapping_mul(100), downloadSize))
     } else {
-        s = downloadName.to_owned();
-    }
+        downloadName.to_owned()
+    };
 
     Text_PaintCenter(ui, centerPoint, yStart + 136.0, scale, &colorWhite, &s, 0.0);
 
@@ -6194,7 +6163,6 @@ to prevent it from blinking away too rapidly on local or lan games.
 ========================
 */
 pub fn UI_DrawConnectScreen(ui: &mut UiState, overlay: qboolean) {
-    let s: CString;
     let mut cstate: uiClientState_t = q3zero::zeroed();
     let mut info = [0 as c_char; MAX_INFO_VALUE as usize];
     let mut text = [0 as c_char; 256];
@@ -6283,12 +6251,12 @@ pub fn UI_DrawConnectScreen(ui: &mut UiState, overlay: qboolean) {
     }
     ui.lastConnState = cstate.connState;
 
-    match cstate.connState {
+    let s: CString = match cstate.connState {
         CA_CONNECTING => {
-            s = va!(c"Awaiting connection...%i", cstate.connectPacketCount);
+            va!(c"Awaiting connection...%i", cstate.connectPacketCount)
         }
         CA_CHALLENGING => {
-            s = va!(c"Awaiting challenge...%i", cstate.connectPacketCount);
+            va!(c"Awaiting challenge...%i", cstate.connectPacketCount)
         }
         CA_CONNECTED => {
             let mut downloadName = [0 as c_char; MAX_INFO_VALUE as usize];
@@ -6298,12 +6266,12 @@ pub fn UI_DrawConnectScreen(ui: &mut UiState, overlay: qboolean) {
                 UI_DisplayDownloadInfo(ui, &cstr(&downloadName), centerPoint, yStart, scale);
                 return;
             }
-            s = c"Awaiting gamestate...".to_owned();
+            c"Awaiting gamestate...".to_owned()
         }
         CA_LOADING => return,
         CA_PRIMED => return,
         _ => return,
-    }
+    };
 
     if Q_stricmp(&cstr(&cstate.servername), c"localhost") != 0 {
         Text_PaintCenter(ui, centerPoint, yStart + 80.0, scale, &colorWhite, &s, 0.0);
@@ -6586,7 +6554,6 @@ ArenaServers_StopRefresh
 =================
 */
 fn UI_StopServerRefresh(ui: &mut UiState) {
-    let count: c_int;
 
     if ui.uiInfo.serverStatus.refreshActive == 0 {
         // not currently refreshing
@@ -6598,7 +6565,7 @@ fn UI_StopServerRefresh(ui: &mut UiState) {
         ui.uiInfo.serverStatus.numDisplayServers,
         ui.uiInfo.serverStatus.numPlayersOnServers,
     );
-    count = trap_LAN_GetServerCount(ui.cv.ui_netSource.integer);
+    let count: c_int = trap_LAN_GetServerCount(ui.cv.ui_netSource.integer);
     if count.wrapping_sub(ui.uiInfo.serverStatus.numDisplayServers) > 0 {
         com_printf!(
             c"%d servers not listed due to packet loss or pings higher than %d\n",

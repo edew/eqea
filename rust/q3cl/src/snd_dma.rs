@@ -490,7 +490,6 @@ pub fn S_memoryLoad(snd: &mut Sound, sfx: usize) -> ComResult<()> {
 
 /// Used for spatializing s_channels: the left and right volumes
 pub fn S_SpatializeOrigin(snd: &Sound, origin: &vec3_t, master_vol: c_int) -> (c_int, c_int) {
-    let dot: f32;
     let mut dist: f32;
     let lscale: f32;
     let rscale: f32;
@@ -512,7 +511,7 @@ pub fn S_SpatializeOrigin(snd: &Sound, origin: &vec3_t, master_vol: c_int) -> (c
 
     VectorRotate(&source_vec, &snd.listener_axis, &mut vec);
 
-    dot = -vec[1];
+    let dot: f32 = -vec[1];
 
     if snd.dma.channels == 1 {
         // no attenuation = no spatialization
@@ -853,16 +852,14 @@ fn add_looping_sound(
 
     if s_doppler.get().integer() != 0 && VectorLengthSquared(velocity) as f64 > 0.0 {
         let mut out: vec3_t = [0.0; 3];
-        let lena: f32;
-        let lenb: f32;
 
         // the listener's entry, which may be this one
         let lo = loop_index(snd.listener_number).map(|k| snd.loopSounds[k].origin).unwrap_or([0.0; 3]);
         let l = &mut snd.loopSounds[e];
         l.doppler = qtrue;
-        lena = DistanceSquared(&lo, &l.origin);
+        let lena: f32 = DistanceSquared(&lo, &l.origin);
         VectorAdd(&l.origin, &l.velocity, &mut out);
-        lenb = DistanceSquared(&lo, &out);
+        let lenb: f32 = DistanceSquared(&lo, &out);
         if l.framenum.wrapping_add(1) != framecount {
             l.oldDopplerScale = 1.0;
         } else {
@@ -1046,7 +1043,6 @@ fn raw_samples(
 ) {
     let mut src: c_int;
     let mut dst: c_int;
-    let scale: f32;
     let mut intVolume: c_int;
 
     if snd.s_soundStarted == 0 || snd.s_soundMuted != 0 {
@@ -1060,7 +1056,7 @@ fn raw_samples(
         snd.s_rawend = snd.s_soundtime;
     }
 
-    scale = rate as f32 / snd.dma.speed as f32;
+    let scale: f32 = rate as f32 / snd.dma.speed as f32;
 
     // the data's samples as the C reads them: a 16-bit one, or a byte; 0
     // past the end of the data (the C reads on)
@@ -1312,15 +1308,13 @@ pub fn S_GetSoundtime(snd: &mut Sound) -> ComResult<()> {
 pub fn S_Update_(snd: &mut Sound) -> ComResult<()> {
     let mut endtime: c_uint;
     let mut ma: f32;
-    let op: f32;
-    let thisTime: f32;
     let mut sane: f32;
 
     if snd.s_soundStarted == 0 || snd.s_soundMuted != 0 {
         return Ok(());
     }
 
-    thisTime = Com_Milliseconds() as f32;
+    let thisTime: f32 = Com_Milliseconds() as f32;
 
     // Updates snd.s_soundtime
     S_GetSoundtime(snd)?;
@@ -1340,7 +1334,7 @@ pub fn S_Update_(snd: &mut Sound) -> ComResult<()> {
     }
 
     ma = s_mixahead.get().value() * snd.dma.speed as f32;
-    op = (s_mixPreStep.get().value() as f64 + (sane * snd.dma.speed as f32) as f64 * 0.01) as f32;
+    let op: f32 = (s_mixPreStep.get().value() as f64 + (sane * snd.dma.speed as f32) as f64 * 0.01) as f32;
 
     if op < ma {
         ma = op;

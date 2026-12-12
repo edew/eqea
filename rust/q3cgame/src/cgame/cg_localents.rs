@@ -106,13 +106,11 @@ Leave expanding blood puffs behind gibs
 */
 pub fn CG_BloodTrail(cx: Cx, le: usize) {
     let mut t: c_int;
-    let t2: c_int;
-    let step: c_int;
     let mut newOrigin: vec3_t = [0.0; 3];
 
-    step = 150;
+    let step: c_int = 150;
     t = step.wrapping_mul((cx.cg.time.wrapping_sub(cx.cg.frametime).wrapping_add(step)) / step);
-    t2 = step.wrapping_mul(cx.cg.time / step);
+    let t2: c_int = step.wrapping_mul(cx.cg.time / step);
 
     while t <= t2 {
         let pos = cx.cg_localEntities[le].pos;
@@ -201,15 +199,14 @@ pub fn CG_FragmentBounceSound(cx: Cx, le: usize, trace: &trace_t) {
         // half the gibs will make splat sounds
         if rand() & 1 != 0 {
             let r = rand() & 3;
-            let s: sfxHandle_t;
 
-            if r == 0 {
-                s = cx.cgs.media.gibBounce1Sound;
+            let s: sfxHandle_t = if r == 0 {
+                cx.cgs.media.gibBounce1Sound
             } else if r == 1 {
-                s = cx.cgs.media.gibBounce2Sound;
+                cx.cgs.media.gibBounce2Sound
             } else {
-                s = cx.cgs.media.gibBounce3Sound;
-            }
+                cx.cgs.media.gibBounce3Sound
+            };
             trap_S_StartSound(Some(&trace.endpos), ENTITYNUM_WORLD, CHAN_AUTO as c_int, s);
         }
     } else if cx.cg_localEntities[le].leBounceSoundType == LEBS_BRASS {
@@ -227,14 +224,12 @@ CG_ReflectVelocity
 */
 pub fn CG_ReflectVelocity(cx: Cx, le: usize, trace: &trace_t) {
     let mut velocity: vec3_t = [0.0; 3];
-    let dot: f32;
-    let hitTime: c_int;
 
     // reflect the velocity on the trace plane
-    hitTime = c_ftoi(cx.cg.time.wrapping_sub(cx.cg.frametime) as f32 + cx.cg.frametime as f32 * trace.fraction);
+    let hitTime: c_int = c_ftoi(cx.cg.time.wrapping_sub(cx.cg.frametime) as f32 + cx.cg.frametime as f32 * trace.fraction);
     let pos = cx.cg_localEntities[le].pos;
     BG_EvaluateTrajectoryDelta(&pos, hitTime, &mut velocity);
-    dot = DotProduct(&velocity, &trace.plane.normal);
+    let dot: f32 = DotProduct(&velocity, &trace.plane.normal);
     let l = &mut cx.cg_localEntities[le];
     VectorMA(&velocity, -2.0 * dot, &trace.plane.normal, &mut l.pos.trDelta);
 
@@ -261,14 +256,12 @@ CG_AddFragment
 */
 pub fn CG_AddFragment(cx: Cx, le: usize) {
     let mut newOrigin: vec3_t = [0.0; 3];
-    let trace: trace_t;
 
     if cx.cg_localEntities[le].pos.trType == TR_STATIONARY {
         // sink into the ground if near the removal time
-        let t: c_int;
         let oldZ: f32;
 
-        t = cx.cg_localEntities[le].endTime.wrapping_sub(cx.cg.time);
+        let t: c_int = cx.cg_localEntities[le].endTime.wrapping_sub(cx.cg.time);
         if t < SINK_TIME {
             // we must use an explicit lighting origin, otherwise the
             // lighting would be lost as soon as the origin went
@@ -294,7 +287,7 @@ pub fn CG_AddFragment(cx: Cx, le: usize) {
 
     // trace a line from previous position to new position
     let origin = cx.cg_localEntities[le].refEntity.origin;
-    trace = CG_Trace(cx, &origin, None, None, &newOrigin, -1, CONTENTS_SOLID);
+    let trace: trace_t = CG_Trace(cx, &origin, None, None, &newOrigin, -1, CONTENTS_SOLID);
     if trace.fraction == 1.0 {
         // still in free fall
         VectorCopy(&newOrigin, &mut cx.cg_localEntities[le].refEntity.origin);
@@ -373,19 +366,17 @@ CG_AddMoveScaleFade
 ==================
 */
 fn CG_AddMoveScaleFade(cx: Cx, le: usize) {
-    let c: f32;
     let mut delta: vec3_t = [0.0; 3];
-    let len: f32;
 
     let l = &mut cx.cg_localEntities[le];
 
-    if l.fadeInTime > l.startTime && cx.cg.time < l.fadeInTime {
+    let c: f32 = if l.fadeInTime > l.startTime && cx.cg.time < l.fadeInTime {
         // fade / grow time
-        c = 1.0 - l.fadeInTime.wrapping_sub(cx.cg.time) as f32 / l.fadeInTime.wrapping_sub(l.startTime) as f32;
+        1.0 - l.fadeInTime.wrapping_sub(cx.cg.time) as f32 / l.fadeInTime.wrapping_sub(l.startTime) as f32
     } else {
         // fade / grow time
-        c = l.endTime.wrapping_sub(cx.cg.time) as f32 * l.lifeRate;
-    }
+        l.endTime.wrapping_sub(cx.cg.time) as f32 * l.lifeRate
+    };
 
     l.refEntity.shaderRGBA[3] = c_ftoi(255.0 * c * l.color[3]) as byte;
 
@@ -399,7 +390,7 @@ fn CG_AddMoveScaleFade(cx: Cx, le: usize) {
     // if the view would be "inside" the sprite, kill the sprite
     // so it doesn't add too much overdraw
     VectorSubtract(&l.refEntity.origin, &cx.cg.refdef.vieworg, &mut delta);
-    len = VectorLength(&delta);
+    let len: f32 = VectorLength(&delta);
     if len < l.radius {
         CG_FreeLocalEntity(cx, le);
         return;
@@ -418,14 +409,12 @@ There are often many of these, so it needs to be simple.
 ===================
 */
 fn CG_AddScaleFade(cx: Cx, le: usize) {
-    let c: f32;
     let mut delta: vec3_t = [0.0; 3];
-    let len: f32;
 
     let l = &mut cx.cg_localEntities[le];
 
     // fade / grow time
-    c = l.endTime.wrapping_sub(cx.cg.time) as f32 * l.lifeRate;
+    let c: f32 = l.endTime.wrapping_sub(cx.cg.time) as f32 * l.lifeRate;
 
     l.refEntity.shaderRGBA[3] = c_ftoi(255.0 * c * l.color[3]) as byte;
     l.refEntity.radius = l.radius * (1.0 - c) + 8.0;
@@ -433,7 +422,7 @@ fn CG_AddScaleFade(cx: Cx, le: usize) {
     // if the view would be "inside" the sprite, kill the sprite
     // so it doesn't add too much overdraw
     VectorSubtract(&l.refEntity.origin, &cx.cg.refdef.vieworg, &mut delta);
-    len = VectorLength(&delta);
+    let len: f32 = VectorLength(&delta);
     if len < l.radius {
         CG_FreeLocalEntity(cx, le);
         return;
@@ -453,14 +442,12 @@ There are often 100+ of these, so it needs to be simple.
 =================
 */
 fn CG_AddFallScaleFade(cx: Cx, le: usize) {
-    let c: f32;
     let mut delta: vec3_t = [0.0; 3];
-    let len: f32;
 
     let l = &mut cx.cg_localEntities[le];
 
     // fade time
-    c = l.endTime.wrapping_sub(cx.cg.time) as f32 * l.lifeRate;
+    let c: f32 = l.endTime.wrapping_sub(cx.cg.time) as f32 * l.lifeRate;
 
     l.refEntity.shaderRGBA[3] = c_ftoi(255.0 * c * l.color[3]) as byte;
 
@@ -471,7 +458,7 @@ fn CG_AddFallScaleFade(cx: Cx, le: usize) {
     // if the view would be "inside" the sprite, kill the sprite
     // so it doesn't add too much overdraw
     VectorSubtract(&l.refEntity.origin, &cx.cg.refdef.vieworg, &mut delta);
-    len = VectorLength(&delta);
+    let len: f32 = VectorLength(&delta);
     if len < l.radius {
         CG_FreeLocalEntity(cx, le);
         return;
@@ -566,11 +553,10 @@ pub fn CG_AddKamikaze(cx: Cx, le: usize) {
     let mut c: f32;
     let mut test: vec3_t = [0.0; 3];
     let mut axis: [vec3_t; 3] = [[0.0; 3]; 3];
-    let t: c_int;
 
     re = cx.cg_localEntities[le].refEntity;
 
-    t = cx.cg.time.wrapping_sub(cx.cg_localEntities[le].startTime);
+    let t: c_int = cx.cg.time.wrapping_sub(cx.cg_localEntities[le].startTime);
     VectorClear(&mut test);
     AnglesToAxis(&test, &mut axis);
 
@@ -696,9 +682,8 @@ CG_AddInvulnerabilityJuiced
 */
 #[cfg(missionpack)]
 pub fn CG_AddInvulnerabilityJuiced(cx: Cx, le: usize) {
-    let t: c_int;
 
-    t = cx.cg.time.wrapping_sub(cx.cg_localEntities[le].startTime);
+    let t: c_int = cx.cg.time.wrapping_sub(cx.cg_localEntities[le].startTime);
     if t > 3000 {
         let l = &mut cx.cg_localEntities[le];
         l.refEntity.axis[0][0] = 1.0 + 0.3 * (t - 3000) as f32 / 2000.0;
@@ -742,9 +727,6 @@ pub fn CG_AddScorePlum(cx: Cx, le: usize) {
     let mut dir: vec3_t = [0.0; 3];
     let mut vec: vec3_t = [0.0; 3];
     let up: vec3_t = [0.0, 0.0, 1.0];
-    let c: f32;
-    let len: f32;
-    let score: c_int;
     // the C's digits[10] and int score: see the module doc
     let mut digits: [c_int; 11] = [0; 11];
     let mut numdigits: usize;
@@ -753,9 +735,9 @@ pub fn CG_AddScorePlum(cx: Cx, le: usize) {
 
     re = cx.cg_localEntities[le].refEntity;
 
-    c = cx.cg_localEntities[le].endTime.wrapping_sub(cx.cg.time) as f32 * cx.cg_localEntities[le].lifeRate;
+    let c: f32 = cx.cg_localEntities[le].endTime.wrapping_sub(cx.cg.time) as f32 * cx.cg_localEntities[le].lifeRate;
 
-    score = c_ftoi(cx.cg_localEntities[le].radius);
+    let score: c_int = c_ftoi(cx.cg_localEntities[le].radius);
     if score < 0 {
         re.shaderRGBA[0] = 0xff;
         re.shaderRGBA[1] = 0x11;
@@ -797,7 +779,7 @@ pub fn CG_AddScorePlum(cx: Cx, le: usize) {
     // if the view would be "inside" the sprite, kill the sprite
     // so it doesn't add too much overdraw
     VectorSubtract(&origin, &cx.cg.refdef.vieworg, &mut delta);
-    len = VectorLength(&delta);
+    let len: f32 = VectorLength(&delta);
     if len < 20.0 {
         CG_FreeLocalEntity(cx, le);
         return;

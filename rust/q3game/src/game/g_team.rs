@@ -303,7 +303,6 @@ pub fn Team_FragBonuses(targ: EntNum, _inflictor: EntNum, attacker: EntNum, g: &
     let c: &CStr;
     let mut v1: vec3_t = [0.0; 3];
     let mut v2: vec3_t = [0.0; 3];
-    let team: c_int;
 
     // no bonus for fragging yourself or team mates
     let (Some(tcl), Some(acl)) = (g.ents[targ].client.get(), g.ents[attacker].client.get()) else {
@@ -313,7 +312,7 @@ pub fn Team_FragBonuses(targ: EntNum, _inflictor: EntNum, attacker: EntNum, g: &
         return;
     }
 
-    team = g.clients[tcl].sess.sessionTeam;
+    let team: c_int = g.clients[tcl].sess.sessionTeam;
     let otherteam = OtherTeam(g.clients[tcl].sess.sessionTeam);
     if otherteam < 0 {
         return; // whoever died isn't on a team
@@ -527,17 +526,16 @@ carrier defense.
 ================
 */
 pub fn Team_CheckHurtCarrier(targ: EntNum, attacker: EntNum, g: &mut Game) {
-    let flag_pw: c_int;
 
     let (Some(tcl), Some(acl)) = (g.ents[targ].client.get(), g.ents[attacker].client.get()) else {
         return;
     };
 
-    if g.clients[tcl].sess.sessionTeam == TEAM_RED as c_int {
-        flag_pw = PW_BLUEFLAG as c_int;
+    let flag_pw: c_int = if g.clients[tcl].sess.sessionTeam == TEAM_RED as c_int {
+        PW_BLUEFLAG as c_int
     } else {
-        flag_pw = PW_REDFLAG as c_int;
-    }
+        PW_REDFLAG as c_int
+    };
 
     let time = g.level.time as f32;
 
@@ -555,15 +553,14 @@ pub fn Team_CheckHurtCarrier(targ: EntNum, attacker: EntNum, g: &mut Game) {
 }
 
 pub fn Team_ResetFlag(team: c_int, g: &mut Game) -> Option<EntNum> {
-    let c: &CStr;
     let mut rent: Option<EntNum> = None;
 
-    match team {
-        TEAM_RED => c = c"team_CTF_redflag",
-        TEAM_BLUE => c = c"team_CTF_blueflag",
-        TEAM_FREE => c = c"team_CTF_neutralflag",
+    let c: &CStr = match team {
+        TEAM_RED => c"team_CTF_redflag",
+        TEAM_BLUE => c"team_CTF_blueflag",
+        TEAM_FREE => c"team_CTF_neutralflag",
         _ => return None,
-    }
+    };
 
     let mut ent = None;
     loop {
@@ -875,7 +872,6 @@ pub fn Team_TouchEnemyFlag(ent: EntNum, other: EntNum, team: c_int, g: &mut Game
 }
 
 pub fn Pickup_Team(ent: EntNum, other: EntNum, g: &mut Game) -> c_int {
-    let team: c_int;
     let cl = g.ents[other].client.n();
 
     #[cfg(missionpack)]
@@ -897,16 +893,16 @@ pub fn Pickup_Team(ent: EntNum, other: EntNum, g: &mut Game) -> c_int {
     }
     // figure out what team this flag is
     let classname = g.ents[ent].classname;
-    if classname == Some(c"team_CTF_redflag") {
-        team = TEAM_RED as c_int;
+    let team: c_int = if classname == Some(c"team_CTF_redflag") {
+        TEAM_RED as c_int
     } else if classname == Some(c"team_CTF_blueflag") {
-        team = TEAM_BLUE as c_int;
+        TEAM_BLUE as c_int
     } else if cfg!(missionpack) && classname == Some(c"team_CTF_neutralflag") {
-        team = TEAM_FREE as c_int;
+        TEAM_FREE as c_int
     } else {
         print_msg!(Some(other), c"Don't know what team the flag is on.\n");
         return 0;
-    }
+    };
     #[cfg(missionpack)]
     if g.cv.g_gametype.integer == GT_1FCTF as c_int {
         if team == TEAM_FREE as c_int {
@@ -935,12 +931,11 @@ pub fn Team_GetLocation(ent: EntNum, g: &Game) -> Option<EntNum> {
     let mut best: Option<EntNum>;
     let mut bestlen: f32;
     let mut len: f32;
-    let origin: vec3_t;
 
     best = None;
     bestlen = (3.0 * 8192.0 * 8192.0) as f32;
 
-    origin = g.ents[ent].r.currentOrigin;
+    let origin: vec3_t = g.ents[ent].r.currentOrigin;
 
     let mut eloc = g.level.locationHead.get();
     while let Some(el) = eloc {

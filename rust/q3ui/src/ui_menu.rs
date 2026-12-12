@@ -254,12 +254,11 @@ UI_TeamArenaExists
 ===============
 */
 fn UI_TeamArenaExists() -> bool {
-    let numdirs: c_int;
     let mut dirlist = [0 as c_char; 2048];
     let mut dirptr: usize;
     let mut dirlen: usize;
 
-    numdirs = trap_FS_GetFileList(c"$modlist", c"", &mut dirlist);
+    let numdirs: c_int = trap_FS_GetFileList(c"$modlist", c"", &mut dirlist);
     dirptr = 0;
     for _ in 0..numdirs {
         let dir = match dirlist.get(dirptr..) {

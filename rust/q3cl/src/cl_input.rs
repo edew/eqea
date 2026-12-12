@@ -114,14 +114,13 @@ pub fn IN_MLookUp() -> ComResult<()> {
 }
 
 pub fn IN_KeyDown(b: &mut kbutton_t) {
-    let k: c_int;
     let mut c = Cmd_Argv(1);
 
-    if !c.is_empty() {
-        k = c_atoi(&c);
+    let k: c_int = if !c.is_empty() {
+        c_atoi(&c)
     } else {
-        k = -1; // typed manually at the console for continuous down
-    }
+        -1 // typed manually at the console for continuous down
+    };
 
     if k == b.down[0] || k == b.down[1] {
         return; // repeating key
@@ -149,19 +148,17 @@ pub fn IN_KeyDown(b: &mut kbutton_t) {
 }
 
 pub fn IN_KeyUp(b: &mut kbutton_t, frame_msec: u32) {
-    let k: c_int;
     let mut c = Cmd_Argv(1);
-    let uptime: u32;
 
-    if !c.is_empty() {
-        k = c_atoi(&c);
+    let k: c_int = if !c.is_empty() {
+        c_atoi(&c)
     } else {
         // typed manually at the console, assume for unsticking, so clear all
         b.down[1] = 0;
         b.down[0] = 0;
         b.active = 0;
         return;
-    }
+    };
 
     if b.down[0] == k {
         b.down[0] = 0;
@@ -178,7 +175,7 @@ pub fn IN_KeyUp(b: &mut kbutton_t, frame_msec: u32) {
 
     // save timestamp for partial frame summing
     c = Cmd_Argv(2);
-    uptime = c_atoi(&c) as u32;
+    let uptime: u32 = c_atoi(&c) as u32;
     if uptime != 0 {
         b.msec = b.msec.wrapping_add(uptime.wrapping_sub(b.downtime));
     } else {
@@ -300,13 +297,12 @@ Moves the local angle positions
 ================
 */
 pub fn CL_AdjustAngles(cl: &mut ClState, inp: &mut Input) {
-    let speed: f32;
 
-    if inp.in_speed.active != 0 {
-        speed = (0.001 * cl.cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32;
+    let speed: f32 = if inp.in_speed.active != 0 {
+        (0.001 * cl.cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32
     } else {
-        speed = (0.001 * cl.cls.frametime as f64) as f32;
-    }
+        (0.001 * cl.cls.frametime as f64) as f32
+    };
 
     if inp.in_strafe.active == 0 {
         let ks = CL_KeyState(&mut inp.in_right, inp.frame_msec);
@@ -420,7 +416,6 @@ CL_JoystickMove
 */
 pub fn CL_JoystickMove(cl: &mut ClState, inp: &mut Input, cmd: &mut usercmd_t) {
     let _movespeed: c_int;
-    let anglespeed: f32;
 
     if (inp.in_speed.active ^ cl_run.get().integer() as u32) != 0 {
         _movespeed = 2;
@@ -429,11 +424,11 @@ pub fn CL_JoystickMove(cl: &mut ClState, inp: &mut Input, cmd: &mut usercmd_t) {
         cmd.buttons |= BUTTON_WALKING;
     }
 
-    if inp.in_speed.active != 0 {
-        anglespeed = (0.001 * cl.cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32;
+    let anglespeed: f32 = if inp.in_speed.active != 0 {
+        (0.001 * cl.cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32
     } else {
-        anglespeed = (0.001 * cl.cls.frametime as f64) as f32;
-    }
+        (0.001 * cl.cls.frametime as f64) as f32
+    };
 
     if inp.in_strafe.active == 0 {
         cl.cl.viewangles[YAW as usize] +=
@@ -462,7 +457,6 @@ pub fn CL_MouseMove(cl: &mut ClState, inp: &mut Input, cmd: &mut usercmd_t) {
     let mut mx: f32;
     let mut my: f32;
     let mut accelSensitivity: f32;
-    let rate: f32;
 
     // allow mouse smoothing
     if m_filter.get().integer() != 0 {
@@ -476,7 +470,7 @@ pub fn CL_MouseMove(cl: &mut ClState, inp: &mut Input, cmd: &mut usercmd_t) {
     cl.cl.mouseDx[cl.cl.mouseIndex as usize] = 0;
     cl.cl.mouseDy[cl.cl.mouseIndex as usize] = 0;
 
-    rate = (((mx * mx + my * my) as f64).sqrt() / inp.frame_msec as f32 as f64) as f32;
+    let rate: f32 = (((mx * mx + my * my) as f64).sqrt() / inp.frame_msec as f32 as f64) as f32;
     accelSensitivity = cl_sensitivity.get().value() + rate * cl_mouseAccel.get().value();
 
     // scale by FOV
@@ -613,7 +607,6 @@ Create a new usercmd_t structure for this frame
 =================
 */
 pub fn CL_CreateNewCommands(cl: &mut ClState, inp: &mut Input) {
-    let cmdNum: c_int;
 
     // no need to create usercmds until we have a gamestate
     if cl.cls.state < CA_PRIMED {
@@ -631,7 +624,7 @@ pub fn CL_CreateNewCommands(cl: &mut ClState, inp: &mut Input) {
 
     // generate a command for this frame
     cl.cl.cmdNumber = cl.cl.cmdNumber.wrapping_add(1);
-    cmdNum = cl.cl.cmdNumber & CMD_MASK;
+    let cmdNum: c_int = cl.cl.cmdNumber & CMD_MASK;
     cl.cl.cmds[cmdNum as usize] = CL_CreateCmd(cl, inp);
 }
 
@@ -647,8 +640,6 @@ getting more delta compression will reduce total bandwidth.
 =================
 */
 pub fn CL_ReadyToSendPacket(cl: &ClState) -> ComResult<c_int> {
-    let oldPacketNum: c_int;
-    let delta: c_int;
 
     // don't send anything if playing back a demo
     if cl.clc.demoplaying != 0 || cl.cls.state == CA_CINEMATIC {
@@ -686,8 +677,8 @@ pub fn CL_ReadyToSendPacket(cl: &ClState) -> ComResult<c_int> {
     } else if cl_maxpackets.get().integer() > 125 {
         Cvar_Set(c"cl_maxpackets", c"125")?;
     }
-    oldPacketNum = cl.clc.netchan.outgoingSequence.wrapping_sub(1) & PACKET_MASK;
-    delta = cl.cls.realtime.wrapping_sub(cl.cl.outPackets[oldPacketNum as usize].p_realtime);
+    let oldPacketNum: c_int = cl.clc.netchan.outgoingSequence.wrapping_sub(1) & PACKET_MASK;
+    let delta: c_int = cl.cls.realtime.wrapping_sub(cl.cl.outPackets[oldPacketNum as usize].p_realtime);
     if delta < 1000 / cl_maxpackets.get().integer() {
         // the accumulated commands will go out in the next packet
         return Ok(QFALSE);
@@ -723,8 +714,6 @@ pub fn CL_WritePacket(cl: &mut ClState) -> ComResult<()> {
     let mut j: c_int;
     let mut oldcmd: usercmd_t;
     let nullcmd: usercmd_t = usercmd_t::default();
-    let packetNum: c_int;
-    let oldPacketNum: c_int;
     let mut count: c_int;
     let mut key: c_int;
 
@@ -768,8 +757,7 @@ pub fn CL_WritePacket(cl: &mut ClState) -> ComResult<()> {
     } else if cl_packetdup.get().integer() > 5 {
         Cvar_Set(c"cl_packetdup", c"5")?;
     }
-    oldPacketNum =
-        cl.clc.netchan.outgoingSequence.wrapping_sub(1).wrapping_sub(cl_packetdup.get().integer()) & PACKET_MASK;
+    let oldPacketNum: c_int = cl.clc.netchan.outgoingSequence.wrapping_sub(1).wrapping_sub(cl_packetdup.get().integer()) & PACKET_MASK;
     count = cl.cl.cmdNumber.wrapping_sub(cl.cl.outPackets[oldPacketNum as usize].p_cmdNumber);
     if count > MAX_PACKET_USERCMDS {
         count = MAX_PACKET_USERCMDS;
@@ -818,7 +806,7 @@ pub fn CL_WritePacket(cl: &mut ClState) -> ComResult<()> {
     //
     // deliver the message
     //
-    packetNum = cl.clc.netchan.outgoingSequence & PACKET_MASK;
+    let packetNum: c_int = cl.clc.netchan.outgoingSequence & PACKET_MASK;
     cl.cl.outPackets[packetNum as usize].p_realtime = cl.cls.realtime;
     cl.cl.outPackets[packetNum as usize].p_serverTime = oldcmd.serverTime;
     cl.cl.outPackets[packetNum as usize].p_cmdNumber = cl.cl.cmdNumber;

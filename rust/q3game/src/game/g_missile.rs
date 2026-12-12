@@ -27,14 +27,11 @@ G_BounceMissile
 */
 pub fn G_BounceMissile(ent: EntNum, trace: &trace_t, g: &mut Game) {
     let mut velocity: vec3_t = [0.0; 3];
-    let dot: f32;
-    let hitTime: c_int;
 
     // reflect the velocity on the trace plane
-    hitTime =
-        c_ftoi(g.level.previousTime as f32 + g.level.time.wrapping_sub(g.level.previousTime) as f32 * trace.fraction);
+    let hitTime: c_int = c_ftoi(g.level.previousTime as f32 + g.level.time.wrapping_sub(g.level.previousTime) as f32 * trace.fraction);
     BG_EvaluateTrajectoryDelta(&g.ents[ent].s.pos, hitTime, &mut velocity);
-    dot = DotProduct(&velocity, &trace.plane.normal);
+    let dot: f32 = DotProduct(&velocity, &trace.plane.normal);
     VectorMA(&velocity, -2.0 * dot, &trace.plane.normal, &mut g.ents[ent].s.pos.trDelta);
 
     if g.ents[ent].s.eFlags & EF_BOUNCE_HALF != 0 {
@@ -131,7 +128,6 @@ ProximityMine_Trigger
 #[cfg(missionpack)]
 pub fn ProximityMine_Trigger(trigger: EntNum, other: EntNum, _trace: Option<&trace_t>, g: &mut Game) {
     let mut v: vec3_t = [0.0; 3];
-    let mine: EntNum;
 
     if g.ents[other].client.is_none() {
         return;
@@ -156,7 +152,7 @@ pub fn ProximityMine_Trigger(trigger: EntNum, other: EntNum, _trace: Option<&tra
     }
 
     // trigger the mine!
-    mine = g.ents[trigger].parent.n();
+    let mine: EntNum = g.ents[trigger].parent.n();
     g.ents[mine].s.loopSound = 0;
     G_AddEvent(mine, EV_PROXIMITY_MINE_TRIGGER, 0, g);
     g.ents[mine].nextthink = g.level.time.wrapping_add(500);
@@ -171,8 +167,6 @@ ProximityMine_Activate
 */
 #[cfg(missionpack)]
 fn ProximityMine_Activate(ent: EntNum, g: &mut Game) {
-    let trigger: EntNum;
-    let r: f32;
 
     g.ents[ent].think = Some(ProximityMine_Explode);
     g.ents[ent].nextthink = g.level.time.wrapping_add(g.cv.g_proxMineTimeout.integer);
@@ -184,11 +178,11 @@ fn ProximityMine_Activate(ent: EntNum, g: &mut Game) {
     g.ents[ent].s.loopSound = G_SoundIndex(c"sound/weapons/proxmine/wstbtick.wav");
 
     // build the proximity trigger
-    trigger = G_Spawn(g);
+    let trigger: EntNum = G_Spawn(g);
 
     g.ents[trigger].classname = Some(c"proxmine_trigger");
 
-    r = g.ents[ent].splashRadius as f32;
+    let r: f32 = g.ents[ent].splashRadius as f32;
     VectorSet(&mut g.ents[trigger].r.mins, -r, -r, -r);
     VectorSet(&mut g.ents[trigger].r.maxs, r, r, r);
 
@@ -211,9 +205,8 @@ ProximityMine_ExplodeOnPlayer
 */
 #[cfg(missionpack)]
 fn ProximityMine_ExplodeOnPlayer(mine: EntNum, g: &mut Game) {
-    let player: EntNum;
 
-    player = g.ents[mine].enemy.n();
+    let player: EntNum = g.ents[mine].enemy.n();
     g.clients[g.ents[player].client.n()].ps.eFlags &= !EF_TICKING;
 
     if g.clients[g.ents[player].client.n()].invulnerabilityTime > g.level.time {
@@ -286,7 +279,6 @@ G_MissileImpact
 ================
 */
 pub fn G_MissileImpact(ent: EntNum, trace: &mut trace_t, g: &mut Game) {
-    let other: EntNum;
     let mut hitClient: qboolean = qfalse;
     #[cfg(missionpack)]
     let mut forward: vec3_t;
@@ -296,7 +288,7 @@ pub fn G_MissileImpact(ent: EntNum, trace: &mut trace_t, g: &mut Game) {
     let mut bouncedir: vec3_t = [0.0; 3];
     #[cfg(missionpack)]
     let eFlags: c_int;
-    other = trace.entityNum as usize;
+    let other: EntNum = trace.entityNum as usize;
 
     // check for bounce
     if g.ents[other].takedamage == 0 && (g.ents[ent].s.eFlags & (EF_BOUNCE | EF_BOUNCE_HALF)) != 0 {
@@ -407,10 +399,9 @@ pub fn G_MissileImpact(ent: EntNum, trace: &mut trace_t, g: &mut Game) {
     }
 
     if g.ents[ent].classname == Some(c"hook") {
-        let nent: EntNum;
         let mut v: vec3_t = [0.0; 3];
 
-        nent = G_Spawn(g);
+        let nent: EntNum = G_Spawn(g);
         if g.ents[other].takedamage != 0 && g.ents[other].client.is_some() {
             G_AddEvent(nent, EV_MISSILE_HIT, DirToByte(&trace.plane.normal), g);
             g.ents[nent].s.otherEntityNum = g.ents[other].s.number;
@@ -577,13 +568,12 @@ fire_plasma
 =================
 */
 pub fn fire_plasma(self_: EntNum, start: &vec3_t, dir: &vec3_t, g: &mut Game) -> EntNum {
-    let bolt: EntNum;
     // the C normalizes the caller's dir in place; its callers use it no more
     let mut dir = *dir;
 
     VectorNormalize(&mut dir);
 
-    bolt = G_Spawn(g);
+    let bolt: EntNum = G_Spawn(g);
     g.ents[bolt].classname = Some(c"plasma");
     g.ents[bolt].nextthink = g.level.time.wrapping_add(10000);
     g.ents[bolt].think = Some(G_ExplodeMissile);
@@ -619,13 +609,12 @@ fire_grenade
 =================
 */
 pub fn fire_grenade(self_: EntNum, start: &vec3_t, dir: &vec3_t, g: &mut Game) -> EntNum {
-    let bolt: EntNum;
     // the C normalizes the caller's dir in place; its callers use it no more
     let mut dir = *dir;
 
     VectorNormalize(&mut dir);
 
-    bolt = G_Spawn(g);
+    let bolt: EntNum = G_Spawn(g);
     g.ents[bolt].classname = Some(c"grenade");
     g.ents[bolt].nextthink = g.level.time.wrapping_add(2500);
     g.ents[bolt].think = Some(G_ExplodeMissile);
@@ -662,13 +651,12 @@ fire_bfg
 =================
 */
 pub fn fire_bfg(self_: EntNum, start: &vec3_t, dir: &vec3_t, g: &mut Game) -> EntNum {
-    let bolt: EntNum;
     // the C normalizes the caller's dir in place; its callers use it no more
     let mut dir = *dir;
 
     VectorNormalize(&mut dir);
 
-    bolt = G_Spawn(g);
+    let bolt: EntNum = G_Spawn(g);
     g.ents[bolt].classname = Some(c"bfg");
     g.ents[bolt].nextthink = g.level.time.wrapping_add(10000);
     g.ents[bolt].think = Some(G_ExplodeMissile);
@@ -703,13 +691,12 @@ fire_rocket
 =================
 */
 pub fn fire_rocket(self_: EntNum, start: &vec3_t, dir: &vec3_t, g: &mut Game) -> EntNum {
-    let bolt: EntNum;
     // the C normalizes the caller's dir in place; its callers use it no more
     let mut dir = *dir;
 
     VectorNormalize(&mut dir);
 
-    bolt = G_Spawn(g);
+    let bolt: EntNum = G_Spawn(g);
     g.ents[bolt].classname = Some(c"rocket");
     g.ents[bolt].nextthink = g.level.time.wrapping_add(15000);
     g.ents[bolt].think = Some(G_ExplodeMissile);
@@ -742,13 +729,12 @@ fire_grapple
 =================
 */
 pub fn fire_grapple(self_: EntNum, start: &vec3_t, dir: &vec3_t, g: &mut Game) -> EntNum {
-    let hook: EntNum;
     // the C normalizes the caller's dir in place; its callers use it no more
     let mut dir = *dir;
 
     VectorNormalize(&mut dir);
 
-    hook = G_Spawn(g);
+    let hook: EntNum = G_Spawn(g);
     g.ents[hook].classname = Some(c"hook");
     g.ents[hook].nextthink = g.level.time.wrapping_add(10000);
     g.ents[hook].think = Some(Weapon_HookFree);
@@ -784,14 +770,11 @@ const NAILGUN_SPREAD: c_int = 500;
 
 #[cfg(missionpack)]
 pub fn fire_nail(self_: EntNum, start: &vec3_t, forward: &vec3_t, right: &vec3_t, up: &vec3_t, g: &mut Game) -> EntNum {
-    let bolt: EntNum;
     let mut dir: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
     let mut r: f32;
-    let u: f32;
-    let scale: f32;
 
-    bolt = G_Spawn(g);
+    let bolt: EntNum = G_Spawn(g);
     g.ents[bolt].classname = Some(c"nail");
     g.ents[bolt].nextthink = g.level.time.wrapping_add(10000);
     g.ents[bolt].think = Some(G_ExplodeMissile);
@@ -810,7 +793,7 @@ pub fn fire_nail(self_: EntNum, start: &vec3_t, forward: &vec3_t, right: &vec3_t
     g.ents[bolt].s.pos.trBase = *start;
 
     r = random() * M_PI as f32 * 2.0;
-    u = sin(r) * crandom() * NAILGUN_SPREAD as f32 * 16.0;
+    let u: f32 = sin(r) * crandom() * NAILGUN_SPREAD as f32 * 16.0;
     r = cos(r) * crandom() * NAILGUN_SPREAD as f32 * 16.0;
     VectorMA(start, (8192 * 16) as f32, forward, &mut end);
     VectorMA(&{ end }, r, right, &mut end);
@@ -818,7 +801,7 @@ pub fn fire_nail(self_: EntNum, start: &vec3_t, forward: &vec3_t, right: &vec3_t
     VectorSubtract(&end, start, &mut dir);
     VectorNormalize(&mut dir);
 
-    scale = 555.0 + random() * 1800.0;
+    let scale: f32 = 555.0 + random() * 1800.0;
     VectorScale(&dir, scale, &mut g.ents[bolt].s.pos.trDelta);
     SnapVector(&mut g.ents[bolt].s.pos.trDelta);
 
@@ -834,13 +817,12 @@ fire_prox
 */
 #[cfg(missionpack)]
 pub fn fire_prox(self_: EntNum, start: &vec3_t, dir: &vec3_t, g: &mut Game) -> EntNum {
-    let bolt: EntNum;
     // the C normalizes the caller's dir in place; its callers use it no more
     let mut dir = *dir;
 
     VectorNormalize(&mut dir);
 
-    bolt = G_Spawn(g);
+    let bolt: EntNum = G_Spawn(g);
     g.ents[bolt].classname = Some(c"prox mine");
     g.ents[bolt].nextthink = g.level.time.wrapping_add(3000);
     g.ents[bolt].think = Some(G_ExplodeMissile);

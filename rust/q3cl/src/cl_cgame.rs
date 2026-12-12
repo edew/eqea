@@ -1178,7 +1178,6 @@ or bursted delayed packets.
 const RESET_TIME: c_int = 500;
 
 pub fn CL_AdjustTimeDelta(cl: &mut ClState) {
-    let _resetTime: c_int;
 
     cl.cl.newSnapshots = qfalse;
 
@@ -1188,11 +1187,11 @@ pub fn CL_AdjustTimeDelta(cl: &mut ClState) {
     }
 
     // if the current time is WAY off, just correct to the current value
-    if com_sv_running.get().integer() != 0 {
-        _resetTime = 100;
+    let _resetTime: c_int = if com_sv_running.get().integer() != 0 {
+        100
     } else {
-        _resetTime = RESET_TIME;
-    }
+        RESET_TIME
+    };
 
     let newDelta = cl.cl.snap.serverTime.wrapping_sub(cl.cls.realtime);
     let deltaDelta = newDelta.wrapping_sub(cl.cl.serverTimeDelta).wrapping_abs();

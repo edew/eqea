@@ -134,7 +134,6 @@ UI_LoadArenas
 ===============
 */
 pub fn UI_LoadArenas(ui: &mut UiState) {
-    let numdirs: c_int;
     let mut arenasFile: vmCvar_t = q3zero::zeroed();
     let mut filename = [0 as c_char; 128];
     let mut dirlist = [0 as c_char; 1024];
@@ -154,7 +153,7 @@ pub fn UI_LoadArenas(ui: &mut UiState) {
     }
 
     // get all arenas from .arena files
-    numdirs = trap_FS_GetFileList(c"scripts", c".arena", &mut dirlist[..1024]);
+    let numdirs: c_int = trap_FS_GetFileList(c"scripts", c".arena", &mut dirlist[..1024]);
     dirptr = 0;
     i = 0;
     while i < numdirs {
@@ -251,7 +250,6 @@ UI_LoadBots
 */
 pub fn UI_LoadBots(ui: &mut UiState) {
     let mut botsFile: vmCvar_t = q3zero::zeroed();
-    let numdirs: c_int;
     let mut filename = [0 as c_char; 128];
     let mut dirlist = [0 as c_char; 1024];
     let mut dirptr: usize;
@@ -268,7 +266,7 @@ pub fn UI_LoadBots(ui: &mut UiState) {
     }
 
     // get all bots from .bot files
-    numdirs = trap_FS_GetFileList(c"scripts", c".bot", &mut dirlist[..1024]);
+    let numdirs: c_int = trap_FS_GetFileList(c"scripts", c".bot", &mut dirlist[..1024]);
     dirptr = 0;
     i = 0;
     while i < numdirs {

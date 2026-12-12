@@ -26,7 +26,6 @@ Returns qtrue if the velocity was clipped in some way
 const MAX_CLIP_PLANES: usize = 5;
 pub fn PM_SlideMove(gravity: qboolean, p: &mut Pm) -> qboolean {
     let mut bumpcount: c_int;
-    let numbumps: c_int;
     let mut dir: vec3_t = [0.0; 3];
     let mut d: f32;
     let mut numplanes: usize;
@@ -43,7 +42,7 @@ pub fn PM_SlideMove(gravity: qboolean, p: &mut Pm) -> qboolean {
     let mut endVelocity: vec3_t = [0.0; 3];
     let mut endClipVelocity: vec3_t = [0.0; 3];
 
-    numbumps = 4;
+    let numbumps: c_int = 4;
 
     VectorCopy(&p.ps.velocity, &mut primal_velocity);
 
@@ -238,7 +237,6 @@ pub fn PM_StepSlideMove(gravity: qboolean, p: &mut Pm) {
     //	vec3_t		delta, delta2;
     let mut up: vec3_t = [0.0; 3];
     let mut down: vec3_t = [0.0; 3];
-    let stepSize: f32;
 
     VectorCopy(&p.ps.origin, &mut start_o);
     VectorCopy(&p.ps.velocity, &mut start_v);
@@ -273,7 +271,7 @@ pub fn PM_StepSlideMove(gravity: qboolean, p: &mut Pm) {
         return; // can't step up
     }
 
-    stepSize = trace.endpos[2] - start_o[2];
+    let stepSize: f32 = trace.endpos[2] - start_o[2];
     // try slidemove from this position
     VectorCopy(&trace.endpos, &mut p.ps.origin);
     VectorCopy(&start_v, &mut p.ps.velocity);
@@ -295,9 +293,8 @@ pub fn PM_StepSlideMove(gravity: qboolean, p: &mut Pm) {
     // directly, don't step)
     {
         // use the step move
-        let delta: f32;
 
-        delta = p.ps.origin[2] - start_o[2];
+        let delta: f32 = p.ps.origin[2] - start_o[2];
         if delta > 2.0 {
             if delta < 7.0 {
                 PM_AddEvent(EV_STEP_4, p);

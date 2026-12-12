@@ -210,8 +210,6 @@ fn CG_OffsetThirdPersonView(cx: Cx) {
     static maxs: vec3_t = [4.0, 4.0, 4.0];
     let mut focusPoint: vec3_t = [0.0; 3];
     let mut focusDist: f32;
-    let forwardScale: f32;
-    let sideScale: f32;
 
     cx.cg.refdef.vieworg[2] += cx.cg.predictedPlayerState.viewheight as f32;
 
@@ -238,8 +236,8 @@ fn CG_OffsetThirdPersonView(cx: Cx) {
 
     AngleVectors(&cx.cg.refdefViewAngles, Some(&mut forward), Some(&mut right), Some(&mut up));
 
-    forwardScale = cos(cx.cv.cg_thirdPersonAngle.value / 180.0 * M_PI as f32);
-    sideScale = sin(cx.cv.cg_thirdPersonAngle.value / 180.0 * M_PI as f32);
+    let forwardScale: f32 = cos(cx.cv.cg_thirdPersonAngle.value / 180.0 * M_PI as f32);
+    let sideScale: f32 = sin(cx.cv.cg_thirdPersonAngle.value / 180.0 * M_PI as f32);
     let v = view;
     VectorMA(&v, -cx.cv.cg_thirdPersonRange.value * forwardScale, &forward, &mut view);
     let v = view;
@@ -293,10 +291,9 @@ fn CG_OffsetThirdPersonView(cx: Cx) {
 
 // this causes a compiler bug on mac MrC compiler
 fn CG_StepOffset(cx: Cx) {
-    let timeDelta: c_int;
 
     // smooth out stair climbing
-    timeDelta = cx.cg.time.wrapping_sub(cx.cg.stepTime);
+    let timeDelta: c_int = cx.cg.time.wrapping_sub(cx.cg.stepTime);
     if timeDelta < STEP_TIME {
         cx.cg.refdef.vieworg[2] -= cx.cg.stepChange * (STEP_TIME - timeDelta) as f32 / STEP_TIME as f32;
     }
@@ -312,10 +309,8 @@ fn CG_OffsetFirstPersonView(cx: Cx) {
     let mut bob: f32;
     let mut ratio: f32;
     let mut delta: f32;
-    let speed: f32;
     let f: f32;
     let mut predictedVelocity: vec3_t = [0.0; 3];
-    let timeDelta: c_int;
 
     if cx.cg.snap().ps.pm_type == PM_INTERMISSION {
         return;
@@ -365,7 +360,7 @@ fn CG_OffsetFirstPersonView(cx: Cx) {
     // add angles based on bob
 
     // make sure the bob is visible even at low speeds
-    speed = if cx.cg.xyspeed > 200.0 { cx.cg.xyspeed } else { 200.0 };
+    let speed: f32 = if cx.cg.xyspeed > 200.0 { cx.cg.xyspeed } else { 200.0 };
 
     delta = cx.cg.bobfracsin * cx.cv.cg_bobpitch.value * speed;
     if cx.cg.predictedPlayerState.pm_flags & PMF_DUCKED != 0 {
@@ -387,7 +382,7 @@ fn CG_OffsetFirstPersonView(cx: Cx) {
     cx.cg.refdef.vieworg[2] += cx.cg.predictedPlayerState.viewheight as f32;
 
     // smooth out duck height changes
-    timeDelta = cx.cg.time.wrapping_sub(cx.cg.duckTime);
+    let timeDelta: c_int = cx.cg.time.wrapping_sub(cx.cg.duckTime);
     if timeDelta < DUCK_TIME {
         cx.cg.refdef.vieworg[2] -= cx.cg.duckChange * (DUCK_TIME - timeDelta) as f32 / DUCK_TIME as f32;
     }
@@ -452,15 +447,12 @@ const WAVE_AMPLITUDE: c_int = 1;
 const WAVE_FREQUENCY: f32 = 0.4;
 
 fn CG_CalcFov(cx: Cx) -> c_int {
-    let x: f32;
     let phase: f32;
     let v: f32;
-    let contents: c_int;
     let mut fov_x: f32;
     let mut fov_y: f32;
     let mut zoomFov: f32;
     let f: f32;
-    let inwater: c_int;
 
     if cx.cg.predictedPlayerState.pm_type == PM_INTERMISSION {
         // if in intermission, use a fixed value
@@ -504,21 +496,21 @@ fn CG_CalcFov(cx: Cx) -> c_int {
         }
     }
 
-    x = cx.cg.refdef.width as f32 / tan(fov_x / 360.0 * M_PI as f32);
+    let x: f32 = cx.cg.refdef.width as f32 / tan(fov_x / 360.0 * M_PI as f32);
     fov_y = atan2(cx.cg.refdef.height as f32, x);
     fov_y = fov_y * 360.0 / M_PI as f32;
 
     // warp if underwater
-    contents = CG_PointContents(cx, &cx.cg.refdef.vieworg, -1);
-    if contents & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
+    let contents: c_int = CG_PointContents(cx, &cx.cg.refdef.vieworg, -1);
+    let inwater: c_int = if contents & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
         phase = cx.cg.time as f32 / 1000.0 * WAVE_FREQUENCY * M_PI as f32 * 2.0;
         v = WAVE_AMPLITUDE as f32 * sin(phase);
         fov_x += v;
         fov_y -= v;
-        inwater = qtrue as c_int;
+        qtrue as c_int
     } else {
-        inwater = qfalse as c_int;
-    }
+        qfalse as c_int
+    };
 
     // set it
     cx.cg.refdef.fov_x = fov_x;
@@ -540,8 +532,6 @@ CG_DamageBlendBlob
 ===============
 */
 fn CG_DamageBlendBlob(cx: Cx) {
-    let t: c_int;
-    let maxTime: c_int;
     let mut ent: refEntity_t;
 
     if cx.cg.damageValue == 0.0 {
@@ -552,8 +542,8 @@ fn CG_DamageBlendBlob(cx: Cx) {
     //	return;
     //}
 
-    maxTime = DAMAGE_TIME;
-    t = c_ftoi(cx.cg.time as f32 - cx.cg.damageTime);
+    let maxTime: c_int = DAMAGE_TIME;
+    let t: c_int = c_ftoi(cx.cg.time as f32 - cx.cg.damageTime);
     if t <= 0 || t >= maxTime {
         return;
     }
@@ -621,11 +611,9 @@ fn CG_CalcViewValues(cx: Cx) -> c_int {
     }
     // add error decay
     if cx.cv.cg_errorDecay.value > 0.0 {
-        let t: c_int;
-        let f: f32;
 
-        t = cx.cg.time.wrapping_sub(cx.cg.predictedErrorTime);
-        f = (cx.cv.cg_errorDecay.value - t as f32) / cx.cv.cg_errorDecay.value;
+        let t: c_int = cx.cg.time.wrapping_sub(cx.cg.predictedErrorTime);
+        let f: f32 = (cx.cv.cg_errorDecay.value - t as f32) / cx.cv.cg_errorDecay.value;
         if f > 0.0 && f < 1.0 {
             let o = cx.cg.refdef.vieworg;
             VectorMA(&o, f, &cx.cg.predictedError, &mut cx.cg.refdef.vieworg);
@@ -720,7 +708,6 @@ Generates and draws a game scene and status information at the given time.
 =================
 */
 pub fn CG_DrawActiveFrame(cx: Cx, serverTime: c_int, stereoView: stereoFrame_t, demoPlayback: qboolean) {
-    let inwater: c_int;
 
     cx.cg.time = serverTime;
     cx.cg.demoPlayback = demoPlayback;
@@ -766,7 +753,7 @@ pub fn CG_DrawActiveFrame(cx: Cx, serverTime: c_int, stereoView: stereoFrame_t, 
         (cx.cv.cg_thirdPerson.integer != 0 || cx.cg.snap().ps.stats[STAT_HEALTH as usize] <= 0) as qboolean;
 
     // build cg.refdef
-    inwater = CG_CalcViewValues(cx);
+    let inwater: c_int = CG_CalcViewValues(cx);
 
     // first person blend blobs, done after AnglesToAxis
     if cx.cg.renderingThirdPerson == 0 {

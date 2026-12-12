@@ -361,16 +361,15 @@ fn format_impl(fmt: &[u8], args: &[&dyn QvmArg], glibc: bool) -> Vec<u8> {
             i += 1;
         }
         // the QVM's AddFloat takes the width and precision as ints
-        let width: usize;
         let mut prec: Option<usize> = None;
-        if glibc && fmt.get(i) == Some(&b'*') {
+        let width: usize = if glibc && fmt.get(i) == Some(&b'*') {
             i += 1;
             let w = next_arg().as_int().unwrap_or(0) as c_int;
             s.minus |= w < 0;
-            width = w.unsigned_abs() as usize;
+            w.unsigned_abs() as usize
         } else {
-            width = number(fmt, &mut i);
-        }
+            number(fmt, &mut i)
+        };
         if i < fmt.len() && fmt[i] == b'.' {
             i += 1;
             if glibc && fmt.get(i) == Some(&b'*') {

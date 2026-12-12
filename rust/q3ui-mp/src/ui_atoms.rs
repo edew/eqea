@@ -196,11 +196,10 @@ pub fn UI_ClearScores() {
     let mut gameFile: usize;
     let mut i: c_int;
     let mut len: usize;
-    let count: c_int;
     let mut f: fileHandle_t = 0;
     let newInfo: postGameInfo_t = q3zero::zeroed();
 
-    count = trap_FS_GetFileList(c"games", c"game", &mut gameList);
+    let count: c_int = trap_FS_GetFileList(c"games", c"game", &mut gameList);
 
     if count > 0 {
         gameFile = 0;
@@ -237,22 +236,17 @@ fn UI_CalcPostGameStats(ui: &mut UiState) {
     let mut fileName = [0 as c_char; MAX_QPATH as usize];
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
     let mut f: fileHandle_t = 0;
-    let game: c_int;
-    let time: c_int;
-    let adjustedTime: c_int;
-    let oldInfo: postGameInfo_t;
     let mut newInfo: postGameInfo_t = q3zero::zeroed();
-    let newHigh: qboolean;
 
     trap_GetConfigString(CS_SERVERINFO, &mut info);
     let map = Info_ValueForKey(&cstr(&info), c"mapname");
-    game = atoi(&Info_ValueForKey(&cstr(&info), c"g_gametype"));
+    let game: c_int = atoi(&Info_ValueForKey(&cstr(&info), c"g_gametype"));
 
     // compose file name
     com_sprintf!(&mut fileName, c"games/%s_%i.game", &map, game);
     // see if we have one already
     // if so load it
-    oldInfo = UI_ReadPostGameInfo(&cstr(&fileName));
+    let oldInfo: postGameInfo_t = UI_ReadPostGameInfo(&cstr(&fileName));
 
     newInfo.accuracy = atoi(&UI_Argv(3));
     newInfo.impressives = atoi(&UI_Argv(4));
@@ -264,7 +258,7 @@ fn UI_CalcPostGameStats(ui: &mut UiState) {
     newInfo.perfects = atoi(&UI_Argv(10));
     newInfo.redScore = atoi(&UI_Argv(11));
     newInfo.blueScore = atoi(&UI_Argv(12));
-    time = atoi(&UI_Argv(13));
+    let time: c_int = atoi(&UI_Argv(13));
     newInfo.captures = atoi(&UI_Argv(14));
 
     newInfo.time = c_ftoi((time as f32 - trap_Cvar_VariableValue(c"ui_matchStartTime")) / 1000.0);
@@ -281,7 +275,7 @@ fn UI_CalcPostGameStats(ui: &mut UiState) {
             game,
         );
     }
-    adjustedTime = ui.uiInfo.mapList[ui.cv.ui_currentMap.integer as usize].timeToBeat[game as usize];
+    let adjustedTime: c_int = ui.uiInfo.mapList[ui.cv.ui_currentMap.integer as usize].timeToBeat[game as usize];
     if newInfo.time < adjustedTime {
         newInfo.timeBonus = adjustedTime.wrapping_sub(newInfo.time).wrapping_mul(10);
     } else {
@@ -302,7 +296,7 @@ fn UI_CalcPostGameStats(ui: &mut UiState) {
     newInfo.score = newInfo.score.wrapping_mul(newInfo.skillBonus);
 
     // see if the score is higher for this one
-    newHigh = (newInfo.redScore > newInfo.blueScore && newInfo.score > oldInfo.score) as qboolean;
+    let newHigh: qboolean = (newInfo.redScore > newInfo.blueScore && newInfo.score > oldInfo.score) as qboolean;
 
     if newHigh != 0 {
         // if so write out the new one

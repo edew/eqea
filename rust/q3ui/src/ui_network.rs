@@ -107,8 +107,6 @@ UI_NetworkOptionsMenu_Init
 ===============
 */
 fn UI_NetworkOptionsMenu_Init(ui: &mut Ui) -> Box<networkOptionsInfo_t> {
-    let y: c_int;
-    let rate: c_int;
 
     let mut networkOptionsInfo: Box<networkOptionsInfo_t> = Box::new(q3zero::zeroed());
 
@@ -158,7 +156,7 @@ fn UI_NetworkOptionsMenu_Init(ui: &mut Ui) -> Box<networkOptionsInfo_t> {
     UI_NetworkOptionsMenu_Tab(&mut m.sound, QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS, ID_SOUND, 240, c"SOUND");
     UI_NetworkOptionsMenu_Tab(&mut m.network, QMF_RIGHT_JUSTIFY, ID_NETWORK, 240 + PROP_HEIGHT, c"NETWORK");
 
-    y = 240 - 1 * (BIGCHAR_HEIGHT + 2);
+    let y: c_int = 240 - 1 * (BIGCHAR_HEIGHT + 2);
     m.rate.generic.type_ = MTYPE_SPINCONTROL;
     m.rate.generic.name = ItemStr::Static(c"Data Rate:");
     m.rate.generic.flags = QMF_PULSEIFFOCUS | QMF_SMALLFONT;
@@ -190,7 +188,7 @@ fn UI_NetworkOptionsMenu_Init(ui: &mut Ui) -> Box<networkOptionsInfo_t> {
     Menu_AddItem(m, networkOptionsInfo_t::rate);
     Menu_AddItem(m, networkOptionsInfo_t::back);
 
-    rate = c_ftoi(trap_Cvar_VariableValue(c"rate"));
+    let rate: c_int = c_ftoi(trap_Cvar_VariableValue(c"rate"));
     if rate <= 2500 {
         m.rate.curvalue = 0;
     } else if rate <= 3000 {

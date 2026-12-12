@@ -583,13 +583,12 @@ Draw the editline after a ] prompt
 ================
 */
 pub fn Con_DrawInput(cl: &mut ClState, xadjust: f32, vislines: c_int, color: &vec4_t) -> ComResult<()> {
-    let y: c_int;
 
     if cl.cls.state != CA_DISCONNECTED && (cl.cls.keyCatchers & KEYCATCH_CONSOLE) == 0 {
         return Ok(());
     }
 
-    y = vislines.wrapping_sub(SMALLCHAR_HEIGHT * 2);
+    let y: c_int = vislines.wrapping_sub(SMALLCHAR_HEIGHT * 2);
 
     cl.re.unwrap().SetColor(Some(color));
 

@@ -672,15 +672,13 @@ Print to the logfile with a time stamp if it is open
 /// time stamp (into string + 7, cut to its 1024 - 7 bytes)
 pub fn G_LogPrintf(msg: &CStr, g: &mut Game) {
     let mut string = [0 as c_char; 1024];
-    let min: c_int;
-    let tens: c_int;
     let mut sec: c_int;
 
     sec = g.level.time / 1000;
 
-    min = sec / 60;
+    let min: c_int = sec / 60;
     sec -= min * 60;
-    tens = sec / 10;
+    let tens: c_int = sec / 10;
     sec -= tens * 10;
 
     com_sprintf!(&mut string, c"%3i:%i%i ", min, tens, sec);
@@ -1055,13 +1053,12 @@ Make the loser a spectator at the back of the line
 =======================
 */
 pub fn RemoveTournamentLoser(g: &mut Game) {
-    let clientNum: c_int;
 
     if g.level.numPlayingClients != 2 {
         return;
     }
 
-    clientNum = g.level.sortedClients[1];
+    let clientNum: c_int = g.level.sortedClients[1];
 
     if g.clients[clientNum as usize].pers.connected != CON_CONNECTED {
         return;
@@ -1566,7 +1563,6 @@ pub fn LogExit(string: &CStr, g: &mut Game) {
 
     i = 0;
     while i < numSorted {
-        let ping: c_int;
 
         let cl = g.level.sortedClients[i as usize] as usize;
         i += 1;
@@ -1578,7 +1574,7 @@ pub fn LogExit(string: &CStr, g: &mut Game) {
             continue;
         }
 
-        ping = if g.clients[cl].ps.ping < 999 { g.clients[cl].ps.ping } else { 999 };
+        let ping: c_int = if g.clients[cl].ps.ping < 999 { g.clients[cl].ps.ping } else { 999 };
 
         g_logprintf!(
             g,
@@ -1706,8 +1702,6 @@ ScoreIsTied
 =============
 */
 pub fn ScoreIsTied(g: &mut Game) -> qboolean {
-    let a: c_int;
-    let b: c_int;
 
     if g.level.numPlayingClients < 2 {
         return qfalse;
@@ -1717,8 +1711,8 @@ pub fn ScoreIsTied(g: &mut Game) -> qboolean {
         return (g.level.teamScores[TEAM_RED as usize] == g.level.teamScores[TEAM_BLUE as usize]) as qboolean;
     }
 
-    a = g.clients[g.level.sortedClients[0] as usize].ps.persistant[PERS_SCORE as usize];
-    b = g.clients[g.level.sortedClients[1] as usize].ps.persistant[PERS_SCORE as usize];
+    let a: c_int = g.clients[g.level.sortedClients[0] as usize].ps.persistant[PERS_SCORE as usize];
+    let b: c_int = g.clients[g.level.sortedClients[1] as usize].ps.persistant[PERS_SCORE as usize];
 
     (a == b) as qboolean
 }
@@ -2087,15 +2081,14 @@ CheckTeamVote
 ==================
 */
 pub fn CheckTeamVote(team: c_int, g: &mut Game) {
-    let cs_offset: usize;
 
-    if team == TEAM_RED {
-        cs_offset = 0;
+    let cs_offset: usize = if team == TEAM_RED {
+        0
     } else if team == TEAM_BLUE {
-        cs_offset = 1;
+        1
     } else {
         return;
-    }
+    };
 
     if g.level.teamVoteTime[cs_offset] == 0 {
         return;
@@ -2151,9 +2144,8 @@ Runs thinking code for this frame if necessary
 =============
 */
 pub fn G_RunThink(ent: EntNum, g: &mut Game) {
-    let thinktime: f32;
 
-    thinktime = g.ents[ent].nextthink as f32;
+    let thinktime: f32 = g.ents[ent].nextthink as f32;
     if thinktime <= 0.0 {
         return;
     }
@@ -2179,7 +2171,6 @@ Advances the non-player objects in the world
 */
 pub fn G_RunFrame(levelTime: c_int, g: &mut Game) {
     let mut i: c_int;
-    let _msec: c_int;
     let mut _start: c_int;
     let mut _end: c_int;
 
@@ -2191,7 +2182,7 @@ pub fn G_RunFrame(levelTime: c_int, g: &mut Game) {
     g.level.framenum = g.level.framenum.wrapping_add(1);
     g.level.previousTime = g.level.time;
     g.level.time = levelTime;
-    _msec = g.level.time.wrapping_sub(g.level.previousTime);
+    let _msec: c_int = g.level.time.wrapping_sub(g.level.previousTime);
 
     // get any cvar changes
     G_UpdateCvars(g);

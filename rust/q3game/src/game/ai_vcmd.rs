@@ -327,9 +327,8 @@ BotVoiceChat_FollowFlagCarrier
 ==================
 */
 pub fn BotVoiceChat_FollowFlagCarrier(bs: usize, _client: c_int, mode: c_int, g: &mut Game) {
-    let carrier: c_int;
 
-    carrier = BotTeamFlagCarrier(bs, g);
+    let carrier: c_int = BotTeamFlagCarrier(bs, g);
     if carrier >= 0 {
         BotVoiceChat_FollowMe(bs, carrier, mode, g);
     }
@@ -469,9 +468,6 @@ pub static voiceCommands: [voiceCommand_t; 15] = [
 ];
 
 pub fn BotVoiceChatCommand(bs: usize, mode: c_int, voiceChat: &CStr, g: &mut Game) -> c_int {
-    let _voiceOnly: c_int;
-    let clientNum: c_int;
-    let _color: c_int;
     let mut buf = [0 as c_char; MAX_MESSAGE_SIZE as usize];
 
     if TeamPlayIsOn(g) == 0 {
@@ -494,7 +490,7 @@ pub fn BotVoiceChatCommand(bs: usize, mode: c_int, voiceChat: &CStr, g: &mut Gam
         buf[cmd] = 0;
         cmd += 1;
     }
-    _voiceOnly = atoi(&cstr(&buf[ptr..]));
+    let _voiceOnly: c_int = atoi(&cstr(&buf[ptr..]));
     ptr = cmd;
     while buf[cmd] != 0 && buf[cmd] > b' ' as c_char {
         cmd += 1;
@@ -503,7 +499,7 @@ pub fn BotVoiceChatCommand(bs: usize, mode: c_int, voiceChat: &CStr, g: &mut Gam
         buf[cmd] = 0;
         cmd += 1;
     }
-    clientNum = atoi(&cstr(&buf[ptr..]));
+    let clientNum: c_int = atoi(&cstr(&buf[ptr..]));
     ptr = cmd;
     while buf[cmd] != 0 && buf[cmd] > b' ' as c_char {
         cmd += 1;
@@ -512,7 +508,7 @@ pub fn BotVoiceChatCommand(bs: usize, mode: c_int, voiceChat: &CStr, g: &mut Gam
         buf[cmd] = 0;
         cmd += 1;
     }
-    _color = atoi(&cstr(&buf[ptr..]));
+    let _color: c_int = atoi(&cstr(&buf[ptr..]));
 
     if BotSameTeam(bs, clientNum, g) == 0 {
         return qfalse as c_int;

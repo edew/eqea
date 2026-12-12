@@ -1801,7 +1801,6 @@ CL_ServersResponsePacket
 */
 fn servers_response_packet(cl: &mut ClState, _from: netadr_t, msg: &mut msg_t) {
     let mut addresses = [serverAddress_t::default(); MAX_SERVERSPERPACKET];
-    let total: c_int;
 
     com_printf!(c"CL_ServersResponsePacket\n");
 
@@ -1939,13 +1938,13 @@ fn servers_response_packet(cl: &mut ClState, _from: netadr_t, msg: &mut msg_t) {
         }
     }
 
-    if cl.cls.masterNum == 0 {
+    let total: c_int = if cl.cls.masterNum == 0 {
         cl.cls.numglobalservers = count;
-        total = count.wrapping_add(cl.cls.numGlobalServerAddresses);
+        count.wrapping_add(cl.cls.numGlobalServerAddresses)
     } else {
         cl.cls.nummplayerservers = count;
-        total = count;
-    }
+        count
+    };
 
     com_printf!(c"%d servers parsed (total %d)\n", numservers as c_int, total);
 }

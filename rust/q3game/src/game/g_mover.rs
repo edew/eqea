@@ -37,19 +37,17 @@ G_TestEntityPosition
 ============
 */
 pub fn G_TestEntityPosition(ent: EntNum, g: &mut Game) -> Option<EntNum> {
-    let tr: trace_t;
-    let mask: c_int;
 
-    if g.ents[ent].clipmask != 0 {
-        mask = g.ents[ent].clipmask;
+    let mask: c_int = if g.ents[ent].clipmask != 0 {
+        g.ents[ent].clipmask
     } else {
-        mask = MASK_SOLID;
-    }
-    if g.ents[ent].client.is_some() {
-        tr = { let a0 = g.clients[g.ents[ent].client.n()].ps.origin; let a1 = g.ents[ent].r.mins; let a2 = g.ents[ent].r.maxs; let a3 = g.clients[g.ents[ent].client.n()].ps.origin; let a4 = g.ents[ent].s.number; trap_Trace(&a0, Some(&a1), Some(&a2), &a3, a4, mask, g) };
+        MASK_SOLID
+    };
+    let tr: trace_t = if g.ents[ent].client.is_some() {
+        { let a0 = g.clients[g.ents[ent].client.n()].ps.origin; let a1 = g.ents[ent].r.mins; let a2 = g.ents[ent].r.maxs; let a3 = g.clients[g.ents[ent].client.n()].ps.origin; let a4 = g.ents[ent].s.number; trap_Trace(&a0, Some(&a1), Some(&a2), &a3, a4, mask, g) }
     } else {
-        tr = { let a0 = g.ents[ent].s.pos.trBase; let a1 = g.ents[ent].r.mins; let a2 = g.ents[ent].r.maxs; let a3 = g.ents[ent].s.pos.trBase; let a4 = g.ents[ent].s.number; trap_Trace(&a0, Some(&a1), Some(&a2), &a3, a4, mask, g) };
-    }
+        { let a0 = g.ents[ent].s.pos.trBase; let a1 = g.ents[ent].r.mins; let a2 = g.ents[ent].r.maxs; let a3 = g.ents[ent].s.pos.trBase; let a4 = g.ents[ent].s.number; trap_Trace(&a0, Some(&a1), Some(&a2), &a3, a4, mask, g) }
+    };
 
     if tr.startsolid != 0 {
         return Some(tr.entityNum as usize);
@@ -210,14 +208,13 @@ G_CheckProxMinePosition
 pub fn G_CheckProxMinePosition(check: EntNum, g: &mut Game) -> qboolean {
     let mut start: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
-    let tr: trace_t;
 
     // VectorMA with a double 0.125
     for i in 0..3 {
         start[i] = g.ents[check].s.pos.trBase[i] + g.ents[check].movedir[i] * 0.125;
     }
     VectorMA(&g.ents[check].s.pos.trBase, 2.0, &g.ents[check].movedir, &mut end);
-    tr = { let a4 = g.ents[check].s.number; trap_Trace(&start, None, None, &end, a4, MASK_SOLID, g) };
+    let tr: trace_t = { let a4 = g.ents[check].s.number; trap_Trace(&start, None, None, &end, a4, MASK_SOLID, g) };
 
     if tr.startsolid != 0 || tr.fraction < 1.0 {
         return qfalse;
@@ -239,7 +236,6 @@ pub fn G_TryPushingProxMine(check: EntNum, pusher: EntNum, move_: &vec3_t, amove
     let mut org: vec3_t = [0.0; 3];
     let mut org2: vec3_t = [0.0; 3];
     let mut move2: vec3_t = [0.0; 3];
-    let ret: c_int;
 
     // we need this for pushing things later
     VectorSubtract(&vec3_origin, amove, &mut org);
@@ -258,7 +254,7 @@ pub fn G_TryPushingProxMine(check: EntNum, pusher: EntNum, move_: &vec3_t, amove
     VectorSubtract(&org2, &org, &mut move2);
     VectorAdd(&trBase, &move2, &mut g.ents[check].s.pos.trBase);
 
-    ret = G_CheckProxMinePosition(check, g) as c_int;
+    let ret: c_int = G_CheckProxMinePosition(check, g) as c_int;
     if ret != 0 {
         g.ents[check].r.currentOrigin = g.ents[check].s.pos.trBase;
         trap_LinkEntity(&mut g.ents[check]);
@@ -286,7 +282,6 @@ pub fn G_MoverPush(
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
     let mut entityList: [c_int; MAX_GENTITIES as usize] = [0; MAX_GENTITIES as usize];
-    let listedEntities: c_int;
     let mut totalMins: vec3_t = [0.0; 3];
     let mut totalMaxs: vec3_t = [0.0; 3];
     let mv = |i: usize| move_[i];
@@ -302,9 +297,8 @@ pub fn G_MoverPush(
         || amove[1] != 0.0
         || amove[2] != 0.0
     {
-        let radius: f32;
 
-        radius = RadiusFromBounds(&g.ents[pusher].r.mins, &g.ents[pusher].r.maxs);
+        let radius: f32 = RadiusFromBounds(&g.ents[pusher].r.mins, &g.ents[pusher].r.maxs);
         for i in 0..3 {
             mins[i] = g.ents[pusher].r.currentOrigin[i] + mv(i) - radius;
             maxs[i] = g.ents[pusher].r.currentOrigin[i] + mv(i) + radius;
@@ -331,7 +325,7 @@ pub fn G_MoverPush(
     // unlink the pusher so we don't get it in the entityList
     trap_UnlinkEntity(&mut g.ents[pusher]);
 
-    listedEntities = trap_EntitiesInBox(&totalMins, &totalMaxs, &mut entityList, g);
+    let listedEntities: c_int = trap_EntitiesInBox(&totalMins, &totalMaxs, &mut entityList, g);
 
     // move the pusher to it's final position
     let co = g.ents[pusher].r.currentOrigin;
@@ -748,11 +742,8 @@ so the movement delta can be calculated
 */
 pub fn InitMover(ent: EntNum, g: &mut Game) {
     let mut move_: vec3_t = [0.0; 3];
-    let distance: f32;
     let mut light: f32 = 0.0;
     let mut color: vec3_t = [0.0; 3];
-    let lightSet: qboolean;
-    let colorSet: qboolean;
     let mut sound = CString::default();
 
     // if the "model2" key is set, use a seperate model
@@ -767,8 +758,8 @@ pub fn InitMover(ent: EntNum, g: &mut Game) {
     }
 
     // if the "color" or "light" keys are set, setup constantLight
-    lightSet = G_SpawnFloat(c"light", c"100", &mut light, g);
-    colorSet = G_SpawnVector(c"color", c"1 1 1", &mut color, g);
+    let lightSet: qboolean = G_SpawnFloat(c"light", c"100", &mut light, g);
+    let colorSet: qboolean = G_SpawnVector(c"color", c"1 1 1", &mut color, g);
     if lightSet != 0 || colorSet != 0 {
         let mut r: c_int;
         let mut green: c_int;
@@ -808,7 +799,7 @@ pub fn InitMover(ent: EntNum, g: &mut Game) {
 
     // calculate time to reach second position from speed
     VectorSubtract(&g.ents[ent].pos2, &g.ents[ent].pos1, &mut move_);
-    distance = VectorLength(&move_);
+    let distance: f32 = VectorLength(&move_);
     if g.ents[ent].speed == 0.0 {
         g.ents[ent].speed = 100.0;
     }
@@ -865,12 +856,11 @@ Touch_DoorTriggerSpectator
 ================
 */
 fn Touch_DoorTriggerSpectator(ent: EntNum, other: EntNum, _trace: Option<&trace_t>, g: &mut Game) {
-    let axis: usize;
     let mut origin: vec3_t = [0.0; 3];
     let mut dir: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
 
-    axis = g.ents[ent].count as usize;
+    let axis: usize = g.ents[ent].count as usize;
     VectorClear(&mut dir);
     if (g.ents[other].s.origin[axis] - g.ents[ent].r.absmax[axis]).abs()
         < (g.ents[other].s.origin[axis] - g.ents[ent].r.absmin[axis]).abs()
@@ -988,7 +978,6 @@ NOMONSTER	monsters will not trigger this door
 */
 pub fn SP_func_door(ent: EntNum, g: &mut Game) {
     let mut abs_movedir: vec3_t = [0.0; 3];
-    let distance: f32;
     let mut size: vec3_t = [0.0; 3];
     let mut lip: f32 = 0.0;
 
@@ -1033,7 +1022,7 @@ pub fn SP_func_door(ent: EntNum, g: &mut Game) {
     abs_movedir[1] = g.ents[ent].movedir[1].abs();
     abs_movedir[2] = g.ents[ent].movedir[2].abs();
     VectorSubtract(&g.ents[ent].r.maxs, &g.ents[ent].r.mins, &mut size);
-    distance = DotProduct(&abs_movedir, &size) - lip;
+    let distance: f32 = DotProduct(&abs_movedir, &size) - lip;
     VectorMA(&{ g.ents[ent].pos1 }, distance, &{ g.ents[ent].movedir }, &mut g.ents[ent].pos2);
 
     // if "start_open", reverse position 1 and 2
@@ -1116,13 +1105,12 @@ not just sit on top of it.
 ================
 */
 pub fn SpawnPlatTrigger(ent: EntNum, g: &mut Game) {
-    let trigger: EntNum;
     let mut tmin: vec3_t = [0.0; 3];
     let mut tmax: vec3_t = [0.0; 3];
 
     // the middle trigger will be a thin trigger just
     // above the starting position
-    trigger = G_Spawn(g);
+    let trigger: EntNum = G_Spawn(g);
     g.ents[trigger].classname = Some(c"plat_trigger");
     g.ents[trigger].touch = Some(Touch_PlatCenterTrigger);
     g.ents[trigger].r.contents = CONTENTS_TRIGGER;
@@ -1256,7 +1244,6 @@ When a button is touched, it moves some distance in the direction of it's angle,
 */
 pub fn SP_func_button(ent: EntNum, g: &mut Game) {
     let mut abs_movedir: vec3_t = [0.0; 3];
-    let distance: f32;
     let mut size: vec3_t = [0.0; 3];
     let mut lip: f32 = 0.0;
 
@@ -1289,7 +1276,7 @@ pub fn SP_func_button(ent: EntNum, g: &mut Game) {
     abs_movedir[1] = g.ents[ent].movedir[1].abs();
     abs_movedir[2] = g.ents[ent].movedir[2].abs();
     VectorSubtract(&g.ents[ent].r.maxs, &g.ents[ent].r.mins, &mut size);
-    distance = abs_movedir[0] * size[0] + abs_movedir[1] * size[1] + abs_movedir[2] * size[2] - lip;
+    let distance: f32 = abs_movedir[0] * size[0] + abs_movedir[1] * size[1] + abs_movedir[2] * size[2] - lip;
     VectorMA(&{ g.ents[ent].pos1 }, distance, &{ g.ents[ent].movedir }, &mut g.ents[ent].pos2);
 
     if g.ents[ent].health != 0 {
@@ -1331,16 +1318,14 @@ Reached_Train
 ===============
 */
 pub fn Reached_Train(ent: EntNum, g: &mut Game) {
-    let next: EntNum;
     let mut speed: f32;
     let mut move_: vec3_t = [0.0; 3];
-    let length: f32;
 
     // copy the apropriate values
     let Some(n) = g.ents[ent].nextTrain.get() else {
         return; // just stop
     };
-    next = n;
+    let next: EntNum = n;
     if g.ents[next].nextTrain.is_none() {
         return; // just stop
     }
@@ -1366,7 +1351,7 @@ pub fn Reached_Train(ent: EntNum, g: &mut Game) {
 
     // calculate duration
     VectorSubtract(&g.ents[ent].pos2, &g.ents[ent].pos1, &mut move_);
-    length = VectorLength(&move_);
+    let length: f32 = VectorLength(&move_);
 
     g.ents[ent].s.pos.trDuration = c_ftoi(length * 1000.0 / speed);
 
@@ -1643,7 +1628,6 @@ Pendulum frequency is a physical constant based on the length of the beam and gr
 "light"		constantLight radius
 */
 pub fn SP_func_pendulum(ent: EntNum, g: &mut Game) {
-    let freq: f32;
     let mut length: f32;
     let mut phase: f32 = 0.0;
     let mut speed: f32 = 0.0;
@@ -1665,7 +1649,7 @@ pub fn SP_func_pendulum(ent: EntNum, g: &mut Game) {
 
     // 1 / ( M_PI * 2 ) * sqrt( g_gravity.value / ( 3 * length ) ), in double
     // 1 / ( M_PI * 2 ) folded
-    freq = (1.0 / (M_PI * 2.0)) as f32 * (g.cv.g_gravity.value / (3.0 * length)).sqrt();
+    let freq: f32 = (1.0 / (M_PI * 2.0)) as f32 * (g.cv.g_gravity.value / (3.0 * length)).sqrt();
 
     g.ents[ent].s.pos.trDuration = c_ftoi(1000.0 / freq);
 

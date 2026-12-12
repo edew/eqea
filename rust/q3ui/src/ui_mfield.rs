@@ -29,18 +29,15 @@ x, y, are in pixels
 */
 pub fn MField_Draw(ui: &mut Ui, edit: &mut mfield_t, mut x: c_int, y: c_int, mut style: c_int, color: &vec4_t) {
     let mut len: c_int;
-    let charw: c_int;
     let mut drawLen: c_int;
-    let prestep: c_int;
-    let cursorChar: c_int;
     let mut str_ = [0 as c_char; MAX_STRING_CHARS as usize];
 
     drawLen = edit.widthInChars;
     len = line_len(&edit.buffer) + 1;
 
     // guarantee that cursor will be visible
-    if len <= drawLen {
-        prestep = 0;
+    let prestep: c_int = if len <= drawLen {
+        0
     } else {
         if edit.scroll + drawLen > len {
             edit.scroll = len - drawLen;
@@ -48,8 +45,8 @@ pub fn MField_Draw(ui: &mut Ui, edit: &mut mfield_t, mut x: c_int, y: c_int, mut
                 edit.scroll = 0;
             }
         }
-        prestep = edit.scroll;
-    }
+        edit.scroll
+    };
 
     if prestep + drawLen > len {
         drawLen = len - prestep;
@@ -69,22 +66,22 @@ pub fn MField_Draw(ui: &mut Ui, edit: &mut mfield_t, mut x: c_int, y: c_int, mut
         return;
     }
 
-    if trap_Key_GetOverstrikeMode() {
-        cursorChar = 11;
+    let cursorChar: c_int = if trap_Key_GetOverstrikeMode() {
+        11
     } else {
-        cursorChar = 10;
-    }
+        10
+    };
 
     style &= !UI_PULSE;
     style |= UI_BLINK;
 
-    if style & UI_SMALLFONT != 0 {
-        charw = SMALLCHAR_WIDTH;
+    let charw: c_int = if style & UI_SMALLFONT != 0 {
+        SMALLCHAR_WIDTH
     } else if style & UI_GIANTFONT != 0 {
-        charw = GIANTCHAR_WIDTH;
+        GIANTCHAR_WIDTH
     } else {
-        charw = BIGCHAR_WIDTH;
-    }
+        BIGCHAR_WIDTH
+    };
 
     if style & UI_CENTER != 0 {
         len = line_len(&str_);
@@ -104,12 +101,11 @@ MField_Paste
 */
 pub fn MField_Paste(edit: &mut mfield_t) {
     let mut pasteBuffer = [0 as c_char; 64];
-    let pasteLen: c_int;
 
     trap_GetClipboardData(&mut pasteBuffer);
 
     // send as if typed, so insert / overstrike works properly
-    pasteLen = line_len(&pasteBuffer);
+    let pasteLen: c_int = line_len(&pasteBuffer);
     for i in 0..pasteLen {
         MField_CharEvent(edit, pasteBuffer[i as usize] as c_int);
     }
@@ -126,7 +122,6 @@ Key events are used for non-printable characters, others are gotten from char ev
 =================
 */
 pub fn MField_KeyDownEvent(edit: &mut mfield_t, key: c_int) {
-    let len: c_int;
 
     // shift-insert is paste
     if ((key == K_INS as c_int) || (key == K_KP_INS as c_int)) && trap_Key_IsDown(K_SHIFT as c_int) {
@@ -134,7 +129,7 @@ pub fn MField_KeyDownEvent(edit: &mut mfield_t, key: c_int) {
         return;
     }
 
-    len = line_len(&edit.buffer);
+    let len: c_int = line_len(&edit.buffer);
 
     if key == K_DEL as c_int || key == K_KP_DEL as c_int {
         if edit.cursor < len {
@@ -196,7 +191,6 @@ MField_CharEvent
 ==================
 */
 pub fn MField_CharEvent(edit: &mut mfield_t, ch: c_int) {
-    let len: c_int;
 
     if ch == b'v' as c_int - b'a' as c_int + 1 {
         // ctrl-v is paste
@@ -210,7 +204,7 @@ pub fn MField_CharEvent(edit: &mut mfield_t, ch: c_int) {
         return;
     }
 
-    len = line_len(&edit.buffer);
+    let len: c_int = line_len(&edit.buffer);
 
     if ch == b'h' as c_int - b'a' as c_int + 1 {
         // ctrl-h is backspace
@@ -330,15 +324,12 @@ MenuField_Draw
 */
 pub fn MenuField_Draw(ui: &mut Ui, menu: &mut dyn MenuItems, id: ItemId) {
     let mut f = *menu.item(id).field();
-    let x: c_int;
-    let y: c_int;
     let w: c_int;
     let mut style: c_int;
     let focus: bool;
-    let color: &vec4_t;
 
-    x = f.generic.x;
-    y = f.generic.y;
+    let x: c_int = f.generic.x;
+    let y: c_int = f.generic.y;
 
     if f.generic.flags & QMF_SMALLFONT != 0 {
         w = SMALLCHAR_WIDTH;
@@ -355,13 +346,13 @@ pub fn MenuField_Draw(ui: &mut Ui, menu: &mut dyn MenuItems, id: ItemId) {
         focus = false;
     }
 
-    if f.generic.flags & QMF_GRAYED != 0 {
-        color = &text_color_disabled;
+    let color: &vec4_t = if f.generic.flags & QMF_GRAYED != 0 {
+        &text_color_disabled
     } else if focus {
-        color = &text_color_highlight;
+        &text_color_highlight
     } else {
-        color = &text_color_normal;
-    }
+        &text_color_normal
+    };
 
     if focus {
         // draw cursor

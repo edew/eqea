@@ -853,7 +853,6 @@ ServerOptions_SetPlayerItems
 =================
 */
 fn ServerOptions_SetPlayerItems(s: &mut serveroptions_t) {
-    let start: usize;
 
     // types
     //	for( n = 0; n < PLAYER_SLOTS; n++ ) {
@@ -863,15 +862,15 @@ fn ServerOptions_SetPlayerItems(s: &mut serveroptions_t) {
     //	}
 
     // names
-    if s.dedicated.curvalue == 0 {
+    let start: usize = if s.dedicated.curvalue == 0 {
         s.player0.string = ItemStr::Static(c"Human");
         s.playerName[0].generic.flags &= !QMF_HIDDEN;
 
-        start = 1;
+        1
     } else {
         s.player0.string = ItemStr::Static(c"Open");
-        start = 0;
-    }
+        0
+    };
     for n in start..PLAYER_SLOTS as usize {
         if s.playerType[n].curvalue == 1 {
             s.playerName[n].generic.flags &= !(QMF_INACTIVE | QMF_HIDDEN);

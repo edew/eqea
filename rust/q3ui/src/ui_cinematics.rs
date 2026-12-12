@@ -68,14 +68,13 @@ UI_CinematicsMenu_Event
 ===============
 */
 fn UI_CinematicsMenu_Event(ui: &mut Ui, m: &mut dyn MenuItems, ptr: ItemId, event: c_int) {
-    let n: c_int;
 
     if event != QM_ACTIVATED {
         return;
     }
 
     let id = m.common(ptr).id;
-    n = id - ID_CIN_IDLOGO;
+    let n: c_int = id - ID_CIN_IDLOGO;
     trap_Cvar_Set(c"nextmap", &va!(c"ui_cinematics %i", n));
     if ui.uis.demoversion != 0 && id == ID_CIN_END {
         trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"disconnect; cinematic demoEnd.RoQ 1\n");
@@ -224,9 +223,8 @@ UI_CinematicsMenu_f
 ===============
 */
 pub fn UI_CinematicsMenu_f(ui: &mut Ui) {
-    let n: c_int;
 
-    n = atoi(&UI_Argv(1));
+    let n: c_int = atoi(&UI_Argv(1));
     UI_CinematicsMenu(ui);
     ui.with_top(|ui, m| {
         // unchecked, as in C: n comes from the command line (an item beyond

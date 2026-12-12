@@ -1644,7 +1644,6 @@ AINode_Seek_Activate_Entity
 ==================
 */
 pub fn AINode_Seek_ActivateEntity(bs: usize, g: &mut Game) -> c_int {
-    let goal: bot_goal_t;
     let mut target: vec3_t = [0.0; 3];
     let mut dir: vec3_t = [0.0; 3];
     let mut ideal_viewangles: vec3_t = [0.0; 3];
@@ -1686,7 +1685,7 @@ pub fn AINode_Seek_ActivateEntity(bs: usize, g: &mut Game) -> c_int {
     //
     // a copy of the goal on the top of the stack: the stack entry it was
     // is not written through it
-    goal = activate_top(bs, g).goal;
+    let goal: bot_goal_t = activate_top(bs, g).goal;
     // initialize target being visible to false
     targetvisible = qfalse as c_int;
     // if the bot has to shoot at a target to activate something

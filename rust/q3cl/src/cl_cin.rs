@@ -513,7 +513,6 @@ pub fn CIN_RunCinematic(cl: &mut ClState, handle: c_int) -> ComResult<e_status> 
 fn run_cinematic(s: &mut Cinematics, cl: Cl, handle: c_int) -> ComResult<e_status> {
     // bk001204 - init
     let mut start: c_int;
-    let thisTime: c_int;
 
     if !(0..MAX_VIDEO_HANDLES).contains(&handle) || s.cinTable[handle as usize].status == FMV_EOF {
         return Ok(FMV_EOF);
@@ -542,7 +541,7 @@ fn run_cinematic(s: &mut Cinematics, cl: Cl, handle: c_int) -> ComResult<e_statu
     }
 
     // we need to use CL_ScaledMilliseconds because of the smp mode calls from the renderer
-    thisTime = c_ftoi(scaled_time());
+    let thisTime: c_int = c_ftoi(scaled_time());
     {
         let c = &mut s.cinTable[h];
         if c.shader != 0 && ((thisTime as c_uint).wrapping_sub(c.lastTime) as c_int).wrapping_abs() > 100 {
@@ -621,7 +620,6 @@ fn play_cinematic(
     systemBits: c_int,
 ) -> ComResult<c_int> {
     let mut s = CIN.enter();
-    let RoQID: u16;
     let mut name = [0 as c_char; MAX_OSPATH as usize];
 
     if let Some(g) = &g {
@@ -696,7 +694,7 @@ fn play_cinematic(
     let file = s.cinTable[hd].iFile;
     FS_Read(&mut s.file[..16], file)?;
 
-    RoQID = (s.file[0] as c_int + s.file[1] as c_int * 256) as u16;
+    let RoQID: u16 = (s.file[0] as c_int + s.file[1] as c_int * 256) as u16;
     if RoQID == 0x1084 {
         RoQ_init(&mut s);
 

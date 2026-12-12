@@ -577,7 +577,6 @@ UI_DrawBannerString
 fn UI_DrawBannerString2(ui: &mut Ui, x: c_int, y: c_int, str_: &CStr, color: &vec4_t) {
     let mut ch: c_uchar; // bk001204 - unsigned
     let mut ax: f32;
-    let ay: f32;
     let mut aw: f32;
     let mut ah: f32;
     let mut frow: f32;
@@ -589,7 +588,7 @@ fn UI_DrawBannerString2(ui: &mut Ui, x: c_int, y: c_int, str_: &CStr, color: &ve
     trap_R_SetColor(Some(color));
 
     ax = x as f32 * ui.uis.scale + ui.uis.bias;
-    ay = y as f32 * ui.uis.scale;
+    let ay: f32 = y as f32 * ui.uis.scale;
 
     for sc in chars(str_) {
         ch = (sc as c_int & 127) as c_uchar;
@@ -677,7 +676,6 @@ fn UI_DrawProportionalString2(
 ) {
     let mut ch: c_uchar; // bk001204 - unsigned
     let mut ax: f32;
-    let ay: f32;
     let mut aw: f32 = 0.0; // bk001204 - init
     let mut ah: f32;
     let mut frow: f32;
@@ -689,7 +687,7 @@ fn UI_DrawProportionalString2(
     trap_R_SetColor(Some(color));
 
     ax = x as f32 * ui.uis.scale + ui.uis.bias;
-    ay = y as f32 * ui.uis.scale;
+    let ay: f32 = y as f32 * ui.uis.scale;
 
     for sc in chars(str_) {
         ch = (sc as c_int & 127) as c_uchar;
@@ -732,9 +730,8 @@ UI_DrawProportionalString
 pub fn UI_DrawProportionalString(ui: &mut Ui, mut x: c_int, y: c_int, str_: &CStr, style: c_int, color: &vec4_t) {
     let mut drawcolor: vec4_t = [0.0; 4];
     let width: c_int;
-    let sizeScale: f32;
 
-    sizeScale = UI_ProportionalSizeScale(style);
+    let sizeScale: f32 = UI_ProportionalSizeScale(style);
 
     match style & UI_FORMATMASK {
         UI_CENTER => {
@@ -807,13 +804,12 @@ pub fn UI_DrawProportionalString_AutoWrapped(
     let mut s3: usize;
     let mut c_bcp: c_char;
     let mut buf = [0 as c_char; 1024];
-    let sizeScale: f32;
 
     if str_.to_bytes().is_empty() {
         return;
     }
 
-    sizeScale = UI_ProportionalSizeScale(style);
+    let sizeScale: f32 = UI_ProportionalSizeScale(style);
 
     Q_strncpyz(&mut buf, str_);
     s1 = 0;
@@ -881,9 +877,6 @@ fn UI_DrawString2(ui: &mut Ui, x: c_int, y: c_int, str_: &CStr, color: &vec4_t, 
     let forceColor: c_int = qfalse as c_int; //APSFIXME;
     let mut tempcolor: vec4_t;
     let mut ax: f32;
-    let ay: f32;
-    let aw: f32;
-    let ah: f32;
     let mut frow: f32;
     let mut fcol: f32;
 
@@ -896,9 +889,9 @@ fn UI_DrawString2(ui: &mut Ui, x: c_int, y: c_int, str_: &CStr, color: &vec4_t, 
     trap_R_SetColor(Some(color));
 
     ax = x as f32 * ui.uis.scale + ui.uis.bias;
-    ay = y as f32 * ui.uis.scale;
-    aw = charw as f32 * ui.uis.scale;
-    ah = charh as f32 * ui.uis.scale;
+    let ay: f32 = y as f32 * ui.uis.scale;
+    let aw: f32 = charw as f32 * ui.uis.scale;
+    let ah: f32 = charh as f32 * ui.uis.scale;
 
     let s = chars(str_);
     let mut i = 0;
@@ -938,7 +931,6 @@ pub fn UI_DrawString(ui: &mut Ui, mut x: c_int, y: c_int, str_: &CStr, style: c_
     let charh: c_int;
     let mut newcolor: vec4_t = [0.0; 4];
     let mut lowlight: vec4_t = [0.0; 4];
-    let drawcolor: &vec4_t;
     let mut dropcolor: vec4_t = [0.0; 4];
 
     if (style & UI_BLINK) != 0 && ((ui.uis.realtime / BLINK_DIVISOR) & 1) != 0 {
@@ -956,16 +948,16 @@ pub fn UI_DrawString(ui: &mut Ui, mut x: c_int, y: c_int, str_: &CStr, style: c_
         charh = BIGCHAR_HEIGHT;
     }
 
-    if style & UI_PULSE != 0 {
+    let drawcolor: &vec4_t = if style & UI_PULSE != 0 {
         lowlight[0] = 0.8 * color[0];
         lowlight[1] = 0.8 * color[1];
         lowlight[2] = 0.8 * color[2];
         lowlight[3] = 0.8 * color[3];
         UI_LerpColor(color, &lowlight, &mut newcolor, 0.5 + 0.5 * sin((ui.uis.realtime / PULSE_DIVISOR) as f32));
-        drawcolor = &newcolor;
+        &newcolor
     } else {
-        drawcolor = color;
-    }
+        color
+    };
 
     match style & UI_FORMATMASK {
         UI_CENTER => {
@@ -1073,7 +1065,6 @@ UI_KeyEvent
 =================
 */
 pub fn UI_KeyEvent(ui: &mut Ui, key: c_int, down: c_int) {
-    let s: sfxHandle_t;
 
     if ui.no_menu() {
         return;
@@ -1083,7 +1074,7 @@ pub fn UI_KeyEvent(ui: &mut Ui, key: c_int, down: c_int) {
         return;
     }
 
-    s = ui
+    let s: sfxHandle_t = ui
         .with_top(|ui, m| if let Some(k) = m.frame().key { k(ui, m, key) } else { Menu_DefaultKey(ui, m, key) })
         .unwrap_or(0);
 
@@ -1260,9 +1251,8 @@ UI_ConsoleCommand
 =================
 */
 pub fn UI_ConsoleCommand(ui: &mut Ui, _realTime: c_int) -> qboolean {
-    let cmd: CString;
 
-    cmd = UI_Argv(0);
+    let cmd: CString = UI_Argv(0);
 
     // ensure minimum menu data is available
     Menu_Cache(ui);
@@ -1371,9 +1361,8 @@ pub fn UI_AdjustFrom640(ui: &mut Ui, x: &mut f32, y: &mut f32, w: &mut f32, h: &
 }
 
 pub fn UI_DrawNamedPic(ui: &mut Ui, mut x: f32, mut y: f32, mut width: f32, mut height: f32, picname: &CStr) {
-    let hShader: qhandle_t;
 
-    hShader = trap_R_RegisterShaderNoMip(picname);
+    let hShader: qhandle_t = trap_R_RegisterShaderNoMip(picname);
     UI_AdjustFrom640(ui, &mut x, &mut y, &mut width, &mut height);
     trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 1.0, 1.0, hShader);
 }

@@ -105,11 +105,10 @@ G_LoadArenasFromFile
 ===============
 */
 fn G_LoadArenasFromFile(filename: &CStr, g: &mut Game) {
-    let len: c_int;
     let mut f: fileHandle_t = 0;
     let mut buf = [0 as c_char; MAX_ARENAS_TEXT as usize];
 
-    len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
+    let len: c_int = trap_FS_FOpenFile(filename, &mut f, FS_READ);
     if f == 0 {
         trap_Printf(&va!(c"^1file not found: %s\n", filename));
         return;
@@ -135,7 +134,6 @@ G_LoadArenas
 ===============
 */
 fn G_LoadArenas(g: &mut Game) {
-    let numdirs: c_int;
     let mut arenasFile: vmCvar_t = q3zero::zeroed();
     let mut filename = [0 as c_char; 128];
     let mut dirlist = [0 as c_char; 1024];
@@ -154,7 +152,7 @@ fn G_LoadArenas(g: &mut Game) {
     }
 
     // get all arenas from .arena files
-    numdirs = trap_FS_GetFileList(c"scripts", c".arena", &mut dirlist);
+    let numdirs: c_int = trap_FS_GetFileList(c"scripts", c".arena", &mut dirlist);
     dirptr = 0;
     i = 0;
     while i < numdirs {
@@ -581,7 +579,6 @@ G_AddBot
 ===============
 */
 fn G_AddBot(name: &CStr, skill: f32, team: &CStr, delay: c_int, altname: &CStr, g: &mut Game) {
-    let clientNum: c_int;
     let mut key: &CStr;
     let mut s: CString;
     let mut botname: CString;
@@ -665,7 +662,7 @@ fn G_AddBot(name: &CStr, skill: f32, team: &CStr, delay: c_int, altname: &CStr, 
     }
 
     // have the server allocate a client slot
-    clientNum = trap_BotAllocateClient(g);
+    let clientNum: c_int = trap_BotAllocateClient(g);
     if clientNum == -1 {
         g_printf!(c"^1Unable to add bot.  All player slots are in use.\n");
         g_printf!(c"^1Start server with more 'open' slots (or check setting of sv_maxclients cvar).\n");
@@ -715,8 +712,6 @@ Svcmd_AddBot_f
 ===============
 */
 pub fn Svcmd_AddBot_f(g: &mut Game) {
-    let skill: f32;
-    let delay: c_int;
     let mut name = [0 as c_char; MAX_TOKEN_CHARS as usize];
     let mut altname = [0 as c_char; MAX_TOKEN_CHARS as usize];
     let mut string = [0 as c_char; MAX_TOKEN_CHARS as usize];
@@ -736,22 +731,22 @@ pub fn Svcmd_AddBot_f(g: &mut Game) {
 
     // skill
     trap_Argv(2, &mut string);
-    if string[0] == 0 {
-        skill = 4.0;
+    let skill: f32 = if string[0] == 0 {
+        4.0
     } else {
-        skill = atof(&cstr(&string));
-    }
+        atof(&cstr(&string))
+    };
 
     // team
     trap_Argv(3, &mut team);
 
     // delay
     trap_Argv(4, &mut string);
-    if string[0] == 0 {
-        delay = 0;
+    let delay: c_int = if string[0] == 0 {
+        0
     } else {
-        delay = atoi(&cstr(&string));
-    }
+        atoi(&cstr(&string))
+    };
 
     // alternative name
     trap_Argv(5, &mut altname);
@@ -865,11 +860,10 @@ G_LoadBotsFromFile
 ===============
 */
 fn G_LoadBotsFromFile(filename: &CStr, g: &mut Game) {
-    let len: c_int;
     let mut f: fileHandle_t = 0;
     let mut buf = [0 as c_char; MAX_BOTS_TEXT as usize];
 
-    len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
+    let len: c_int = trap_FS_FOpenFile(filename, &mut f, FS_READ);
     if f == 0 {
         trap_Printf(&va!(c"^1file not found: %s\n", filename));
         return;
@@ -896,7 +890,6 @@ G_LoadBots
 */
 fn G_LoadBots(g: &mut Game) {
     let mut botsFile: vmCvar_t = q3zero::zeroed();
-    let numdirs: c_int;
     let mut filename = [0 as c_char; 128];
     let mut dirlist = [0 as c_char; 1024];
     let mut dirptr: usize;
@@ -917,7 +910,7 @@ fn G_LoadBots(g: &mut Game) {
     }
 
     // get all bots from .bot files
-    numdirs = trap_FS_GetFileList(c"scripts", c".bot", &mut dirlist);
+    let numdirs: c_int = trap_FS_GetFileList(c"scripts", c".bot", &mut dirlist);
     dirptr = 0;
     i = 0;
     while i < numdirs {

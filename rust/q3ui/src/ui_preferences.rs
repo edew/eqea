@@ -127,19 +127,15 @@ Crosshair_Draw
 =================
 */
 fn Crosshair_Draw(ui: &mut Ui, m: &mut dyn MenuItems, self_: ItemId) {
-    let s: menulist_s;
     let color: &vec4_t;
-    let x: c_int;
-    let y: c_int;
     let mut style: c_int;
-    let focus: bool;
 
-    s = *m.item(self_).list();
-    x = s.generic.x;
-    y = s.generic.y;
+    let s: menulist_s = *m.item(self_).list();
+    let x: c_int = s.generic.x;
+    let y: c_int = s.generic.y;
 
     style = UI_SMALLFONT;
-    focus = m.frame().cursor == s.generic.menuPosition;
+    let focus: bool = m.frame().cursor == s.generic.menuPosition;
 
     if s.generic.flags & QMF_GRAYED != 0 {
         color = &text_color_disabled;

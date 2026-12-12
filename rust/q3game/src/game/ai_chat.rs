@@ -80,7 +80,6 @@ BotIsFirstInRankings
 ==================
 */
 pub fn BotIsFirstInRankings(bs: usize, g: &mut Game) -> c_int {
-    let score: c_int;
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
     let mut ps: playerState_t = q3zero::zeroed();
 
@@ -88,7 +87,7 @@ pub fn BotIsFirstInRankings(bs: usize, g: &mut Game) -> c_int {
         g.ai.BotIsFirstInRankings_maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
-    score = g.bs(bs).cur_ps.persistant[PERS_SCORE as usize];
+    let score: c_int = g.bs(bs).cur_ps.persistant[PERS_SCORE as usize];
     for i in 0..MAX_CLIENTS {
         if i >= g.ai.BotIsFirstInRankings_maxclients {
             break;
@@ -117,7 +116,6 @@ BotIsLastInRankings
 ==================
 */
 pub fn BotIsLastInRankings(bs: usize, g: &mut Game) -> c_int {
-    let score: c_int;
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
     let mut ps: playerState_t = q3zero::zeroed();
 
@@ -125,7 +123,7 @@ pub fn BotIsLastInRankings(bs: usize, g: &mut Game) -> c_int {
         g.ai.BotIsLastInRankings_maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
-    score = g.bs(bs).cur_ps.persistant[PERS_SCORE as usize];
+    let score: c_int = g.bs(bs).cur_ps.persistant[PERS_SCORE as usize];
     for i in 0..MAX_CLIENTS {
         if i >= g.ai.BotIsLastInRankings_maxclients {
             break;
@@ -485,7 +483,6 @@ BotChat_EnterGame
 */
 pub fn BotChat_EnterGame(bs: usize, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
-    let rnd: f32;
 
     if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
@@ -501,7 +498,7 @@ pub fn BotChat_EnterGame(bs: usize, g: &mut Game) -> c_int {
     if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
     }
-    rnd = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_ENTEREXITGAME, 0.0, 1.0);
+    let rnd: f32 = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_ENTEREXITGAME, 0.0, 1.0);
     if g.cv.bot_fastchat.integer == 0 {
         if random() > rnd {
             return qfalse as c_int;
@@ -539,7 +536,6 @@ BotChat_ExitGame
 */
 pub fn BotChat_ExitGame(bs: usize, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
-    let rnd: f32;
 
     if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
@@ -555,7 +551,7 @@ pub fn BotChat_ExitGame(bs: usize, g: &mut Game) -> c_int {
     if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
     }
-    rnd = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_ENTEREXITGAME, 0.0, 1.0);
+    let rnd: f32 = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_ENTEREXITGAME, 0.0, 1.0);
     if g.cv.bot_fastchat.integer == 0 {
         if random() > rnd {
             return qfalse as c_int;
@@ -591,7 +587,6 @@ BotChat_StartLevel
 */
 pub fn BotChat_StartLevel(bs: usize, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
-    let rnd: f32;
 
     if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
@@ -611,7 +606,7 @@ pub fn BotChat_StartLevel(bs: usize, g: &mut Game) -> c_int {
     if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
     }
-    rnd = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_STARTENDLEVEL, 0.0, 1.0);
+    let rnd: f32 = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_STARTENDLEVEL, 0.0, 1.0);
     if g.cv.bot_fastchat.integer == 0 {
         if random() > rnd {
             return qfalse as c_int;
@@ -640,7 +635,6 @@ BotChat_EndLevel
 */
 pub fn BotChat_EndLevel(bs: usize, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
-    let rnd: f32;
 
     if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
@@ -662,7 +656,7 @@ pub fn BotChat_EndLevel(bs: usize, g: &mut Game) -> c_int {
     if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
     }
-    rnd = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_STARTENDLEVEL, 0.0, 1.0);
+    let rnd: f32 = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_STARTENDLEVEL, 0.0, 1.0);
     if g.cv.bot_fastchat.integer == 0 {
         if random() > rnd {
             return qfalse as c_int;
@@ -745,7 +739,6 @@ BotChat_Death
 */
 pub fn BotChat_Death(bs: usize, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
-    let rnd: f32;
 
     if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
@@ -753,7 +746,7 @@ pub fn BotChat_Death(bs: usize, g: &mut Game) -> c_int {
     if g.bs(bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
         return qfalse as c_int;
     }
-    rnd = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_DEATH, 0.0, 1.0);
+    let rnd: f32 = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_DEATH, 0.0, 1.0);
     // don't chat in tournament mode
     if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
@@ -887,7 +880,6 @@ BotChat_Kill
 */
 pub fn BotChat_Kill(bs: usize, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
-    let rnd: f32;
 
     if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
@@ -895,7 +887,7 @@ pub fn BotChat_Kill(bs: usize, g: &mut Game) -> c_int {
     if g.bs(bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
         return qfalse as c_int;
     }
-    rnd = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_KILL, 0.0, 1.0);
+    let rnd: f32 = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_KILL, 0.0, 1.0);
     // don't chat in tournament mode
     if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
@@ -961,7 +953,6 @@ BotChat_EnemySuicide
 */
 pub fn BotChat_EnemySuicide(bs: usize, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
-    let rnd: f32;
 
     if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
@@ -973,7 +964,7 @@ pub fn BotChat_EnemySuicide(bs: usize, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //
-    rnd = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_KILL, 0.0, 1.0);
+    let rnd: f32 = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_KILL, 0.0, 1.0);
     //don't chat in teamplay
     if TeamPlayIsOn(g) != 0 {
         return qfalse as c_int;
@@ -1014,9 +1005,6 @@ BotChat_HitTalking
 */
 pub fn BotChat_HitTalking(bs: usize, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
-    let weap: &CStr;
-    let lasthurt_client: c_int;
-    let rnd: f32;
 
     if g.cv.bot_nochat.integer != 0 {
         return qfalse as c_int;
@@ -1027,7 +1015,7 @@ pub fn BotChat_HitTalking(bs: usize, g: &mut Game) -> c_int {
     if BotNumActivePlayers(g) <= 1 {
         return qfalse as c_int;
     }
-    lasthurt_client = { let c = g.bs(bs).client; gclient(g, c) }.lasthurt_client;
+    let lasthurt_client: c_int = { let c = g.bs(bs).client; gclient(g, c) }.lasthurt_client;
     if lasthurt_client == 0 {
         return qfalse as c_int;
     }
@@ -1039,7 +1027,7 @@ pub fn BotChat_HitTalking(bs: usize, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //
-    rnd = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_HITTALKING, 0.0, 1.0);
+    let rnd: f32 = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_HITTALKING, 0.0, 1.0);
     //don't chat in teamplay
     if TeamPlayIsOn(g) != 0 {
         return qfalse as c_int;
@@ -1059,7 +1047,7 @@ pub fn BotChat_HitTalking(bs: usize, g: &mut Game) -> c_int {
     }
     //
     ClientName({ let c = g.bs(bs).client; gclient(g, c) }.lasthurt_client, &mut name);
-    weap = BotWeaponNameForMeansOfDeath({ let c = g.bs(bs).client; gclient(g, c) }.lasthurt_client);
+    let weap: &CStr = BotWeaponNameForMeansOfDeath({ let c = g.bs(bs).client; gclient(g, c) }.lasthurt_client);
     //
     botai_initial_chat!(g, bs, c"hit_talking", cstr(&name), weap);
     g.bs(bs).lastchat_time = FloatTime(g);
@@ -1074,12 +1062,9 @@ BotChat_HitNoDeath
 */
 pub fn BotChat_HitNoDeath(bs: usize, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
-    let weap: &CStr;
-    let rnd: f32;
-    let lasthurt_client: c_int;
     let mut entinfo: aas_entityinfo_t = q3zero::zeroed();
 
-    lasthurt_client = { let c = g.bs(bs).client; gclient(g, c) }.lasthurt_client;
+    let lasthurt_client: c_int = { let c = g.bs(bs).client; gclient(g, c) }.lasthurt_client;
     if lasthurt_client == 0 {
         return qfalse as c_int;
     }
@@ -1100,7 +1085,7 @@ pub fn BotChat_HitNoDeath(bs: usize, g: &mut Game) -> c_int {
     if BotNumActivePlayers(g) <= 1 {
         return qfalse as c_int;
     }
-    rnd = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_HITNODEATH, 0.0, 1.0);
+    let rnd: f32 = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_HITNODEATH, 0.0, 1.0);
     //don't chat in teamplay
     if TeamPlayIsOn(g) != 0 {
         return qfalse as c_int;
@@ -1129,7 +1114,7 @@ pub fn BotChat_HitNoDeath(bs: usize, g: &mut Game) -> c_int {
     }
     //
     ClientName(lasthurt_client, &mut name);
-    weap = BotWeaponNameForMeansOfDeath({ let c = g.bs(bs).client; gclient(g, c) }.lasthurt_mod);
+    let weap: &CStr = BotWeaponNameForMeansOfDeath({ let c = g.bs(bs).client; gclient(g, c) }.lasthurt_mod);
     //
     botai_initial_chat!(g, bs, c"hit_nodeath", cstr(&name), weap);
     g.bs(bs).lastchat_time = FloatTime(g);
@@ -1144,8 +1129,6 @@ BotChat_HitNoKill
 */
 pub fn BotChat_HitNoKill(bs: usize, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
-    let weap: &CStr;
-    let rnd: f32;
     let mut entinfo: aas_entityinfo_t = q3zero::zeroed();
 
     if g.cv.bot_nochat.integer != 0 {
@@ -1157,7 +1140,7 @@ pub fn BotChat_HitNoKill(bs: usize, g: &mut Game) -> c_int {
     if BotNumActivePlayers(g) <= 1 {
         return qfalse as c_int;
     }
-    rnd = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_HITNOKILL, 0.0, 1.0);
+    let rnd: f32 = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_HITNOKILL, 0.0, 1.0);
     //don't chat in teamplay
     if TeamPlayIsOn(g) != 0 {
         return qfalse as c_int;
@@ -1186,7 +1169,7 @@ pub fn BotChat_HitNoKill(bs: usize, g: &mut Game) -> c_int {
     }
     //
     ClientName(g.bs(bs).enemy, &mut name);
-    weap = BotWeaponNameForMeansOfDeath({ let c = g.bs(bs).enemy; gclient(g, c) }.lasthurt_mod);
+    let weap: &CStr = BotWeaponNameForMeansOfDeath({ let c = g.bs(bs).enemy; gclient(g, c) }.lasthurt_mod);
     //
     botai_initial_chat!(g, bs, c"hit_nokill", cstr(&name), weap);
     g.bs(bs).lastchat_time = FloatTime(g);
@@ -1200,7 +1183,6 @@ BotChat_Random
 ==================
 */
 pub fn BotChat_Random(bs: usize, g: &mut Game) -> c_int {
-    let rnd: f32;
     let mut name = [0 as c_char; 32];
 
     if g.cv.bot_nochat.integer != 0 {
@@ -1221,7 +1203,7 @@ pub fn BotChat_Random(bs: usize, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //
-    rnd = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_RANDOM, 0.0, 1.0);
+    let rnd: f32 = trap_Characteristic_BFloat(g.bs(bs).character, CHARACTERISTIC_CHAT_RANDOM, 0.0, 1.0);
     if random() > g.bs(bs).thinktime * 0.1 {
         return qfalse as c_int;
     }
@@ -1298,9 +1280,8 @@ BotChatTime
 ==================
 */
 pub fn BotChatTime(bs: usize, g: &mut Game) -> f32 {
-    let _cpm: c_int;
 
-    _cpm = trap_Characteristic_BInteger(g.bs(bs).character, CHARACTERISTIC_CHAT_CPM, 1, 4000);
+    let _cpm: c_int = trap_Characteristic_BInteger(g.bs(bs).character, CHARACTERISTIC_CHAT_CPM, 1, 4000);
 
     2.0 //(float) trap_BotChatLength(bs->cs) * 30 / cpm;
 }
@@ -1326,7 +1307,6 @@ BotChatTest
 */
 pub fn BotChatTest(bs: usize, g: &mut Game) {
     let mut name = [0 as c_char; 32];
-    let weap: &CStr;
     let iv = c"[invalid var]";
 
     chat_test(
@@ -1414,7 +1394,7 @@ pub fn BotChatTest(bs: usize, g: &mut Game) {
     }
     let lasthurt_client = { let c = g.bs(bs).client; gclient(g, c) }.lasthurt_client;
     ClientName(lasthurt_client, &mut name);
-    weap = BotWeaponNameForMeansOfDeath(lasthurt_client);
+    let weap: &CStr = BotWeaponNameForMeansOfDeath(lasthurt_client);
     for t in [c"hit_talking", c"hit_nodeath", c"hit_nokill"] {
         chat_test(bs, t, &mut |_g: &mut Game| vec![cstr(&name).to_owned(), weap.to_owned()], g);
     }

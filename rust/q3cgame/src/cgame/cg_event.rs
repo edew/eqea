@@ -26,37 +26,35 @@ Also called by scoreboard drawing
 */
 
 pub fn CG_PlaceString(_cx: Cx, mut rank: c_int) -> CString {
-    let s: CString;
-    let t: &CStr;
 
-    if rank & RANK_TIED_FLAG != 0 {
+    let t: &CStr = if rank & RANK_TIED_FLAG != 0 {
         rank &= !RANK_TIED_FLAG;
-        t = c"Tied for ";
+        c"Tied for "
     } else {
-        t = c"";
-    }
+        c""
+    };
 
-    if rank == 1 {
-        s = CString::from(c"^41st^7"); // draw in blue
+    let s: CString = if rank == 1 {
+        CString::from(c"^41st^7") // draw in blue
     } else if rank == 2 {
-        s = CString::from(c"^12nd^7"); // draw in red
+        CString::from(c"^12nd^7") // draw in red
     } else if rank == 3 {
-        s = CString::from(c"^33rd^7"); // draw in yellow
+        CString::from(c"^33rd^7") // draw in yellow
     } else if rank == 11 {
-        s = CString::from(c"11th");
+        CString::from(c"11th")
     } else if rank == 12 {
-        s = CString::from(c"12th");
+        CString::from(c"12th")
     } else if rank == 13 {
-        s = CString::from(c"13th");
+        CString::from(c"13th")
     } else if rank % 10 == 1 {
-        s = va!(c"%ist", rank);
+        va!(c"%ist", rank)
     } else if rank % 10 == 2 {
-        s = va!(c"%ind", rank);
+        va!(c"%ind", rank)
     } else if rank % 10 == 3 {
-        s = va!(c"%ird", rank);
+        va!(c"%ird", rank)
     } else {
-        s = va!(c"%ith", rank);
-    }
+        va!(c"%ith", rank)
+    };
 
     // (the C's 64-character static buffer is a CString here)
     va!(c"%s%s", t, &s)
@@ -68,26 +66,22 @@ CG_Obituary
 =============
 */
 fn CG_Obituary(cx: Cx, ent: &entityState_t) {
-    let mod_: c_int;
-    let target: c_int;
     let mut attacker: c_int;
     let mut message: Option<&CStr>;
     let mut message2: &CStr;
-    let targetInfo: CString;
     let attackerInfo: Option<CString>;
     let mut targetName: [c_char; 32] = [0; 32];
     let mut attackerName: [c_char; 32] = [0; 32];
     let gender: gender_t;
-    let ci: usize;
 
-    target = ent.otherEntityNum;
+    let target: c_int = ent.otherEntityNum;
     attacker = ent.otherEntityNum2;
-    mod_ = ent.eventParm;
+    let mod_: c_int = ent.eventParm;
 
     if target < 0 || target >= MAX_CLIENTS {
         cg_error!(c"CG_Obituary: target out of range");
     }
-    ci = target as usize;
+    let ci: usize = target as usize;
 
     if attacker < 0 || attacker >= MAX_CLIENTS {
         attacker = ENTITYNUM_WORLD;
@@ -96,7 +90,7 @@ fn CG_Obituary(cx: Cx, ent: &entityState_t) {
         attackerInfo = Some(CG_ConfigString(cx, CS_PLAYERS + attacker));
     }
 
-    targetInfo = CG_ConfigString(cx, CS_PLAYERS + target);
+    let targetInfo: CString = CG_ConfigString(cx, CS_PLAYERS + target);
     Q_strncpyz(&mut targetName[..32 - 2], &Info_ValueForKey(&targetInfo, c"n"));
     Q_strcat(&mut targetName, c"^7");
 
@@ -178,18 +172,17 @@ fn CG_Obituary(cx: Cx, ent: &entityState_t) {
 
     // check for kill messages from the current clientNum
     if attacker == cx.cg.snap().ps.clientNum {
-        let s: CString;
 
-        if cx.cgs.gametype < GT_TEAM {
-            s = va!(
+        let s: CString = if cx.cgs.gametype < GT_TEAM {
+            va!(
                 c"You fragged %s\n%s place with %i",
                 &targetName,
                 &CG_PlaceString(cx, cx.cg.snap().ps.persistant[PERS_RANK as usize].wrapping_add(1)),
                 cx.cg.snap().ps.persistant[PERS_SCORE as usize],
-            );
+            )
         } else {
-            s = va!(c"You fragged %s", &targetName);
-        }
+            va!(c"You fragged %s", &targetName)
+        };
         #[cfg(missionpack)]
         if !(cx.cv.cg_singlePlayerActive.integer != 0 && cx.cv.cg_cameraOrbit.integer != 0) {
             CG_CenterPrint(cx, &s, CENTERPRINT_Y, BIGCHAR_WIDTH);
@@ -296,9 +289,8 @@ fn CG_UseItem(cx: Cx, cent: EntRef) {
     let mut itemNum: c_int;
     let clientNum: c_int;
     let item: usize;
-    let es: entityState_t;
 
-    es = cx.cent(cent).currentState;
+    let es: entityState_t = cx.cent(cent).currentState;
 
     itemNum = (es.event & !EV_EVENT_BITS) - EV_USE_ITEM0;
     if itemNum < 0 || itemNum > HI_NUM_HOLDABLE {
@@ -372,22 +364,21 @@ Also called by playerstate transition
 ================
 */
 pub fn CG_PainEvent(cx: Cx, cent: EntRef, health: c_int) {
-    let snd: &CStr;
 
     // don't do more than two pain sounds a second
     if cx.cg.time.wrapping_sub(cx.cent(cent).pe.painTime) < 500 {
         return;
     }
 
-    if health < 25 {
-        snd = c"*pain25_1.wav";
+    let snd: &CStr = if health < 25 {
+        c"*pain25_1.wav"
     } else if health < 50 {
-        snd = c"*pain50_1.wav";
+        c"*pain50_1.wav"
     } else if health < 75 {
-        snd = c"*pain75_1.wav";
+        c"*pain75_1.wav"
     } else {
-        snd = c"*pain100_1.wav";
-    }
+        c"*pain100_1.wav"
+    };
     trap_S_StartSound(
         None,
         cx.cent(cent).currentState.number,
@@ -433,18 +424,15 @@ fn taunt(cx: Cx, number: c_int, cmd: &[u8]) {
 
 pub fn CG_EntityEvent(cx: Cx, cent: EntRef, position: &vec3_t) {
     let mut es: entityState_t;
-    let event: c_int;
     let mut dir: vec3_t = [0.0; 3];
     let s: CString;
     let mut clientNum: c_int;
-    let ci: usize;
-    let lerp: vec3_t;
 
     // (the C's `es` points at cent's currentState: es is a copy, and the
     // two writes through it below go to both)
     es = cx.cent(cent).currentState;
-    lerp = cx.cent(cent).lerpOrigin;
-    event = es.event & !EV_EVENT_BITS;
+    let lerp: vec3_t = cx.cent(cent).lerpOrigin;
+    let event: c_int = es.event & !EV_EVENT_BITS;
 
     if cx.cv.cg_debugEvents.integer != 0 {
         cg_printf!(c"ent:%3i  event:%3i ", es.number, event);
@@ -459,7 +447,7 @@ pub fn CG_EntityEvent(cx: Cx, cent: EntRef, position: &vec3_t) {
     if clientNum < 0 || clientNum >= MAX_CLIENTS {
         clientNum = 0;
     }
-    ci = clientNum as usize;
+    let ci: usize = clientNum as usize;
 
     match event {
         //
@@ -565,9 +553,6 @@ pub fn CG_EntityEvent(cx: Cx, cent: EntRef, position: &vec3_t) {
         EV_STEP_4 | EV_STEP_8 | EV_STEP_12 | EV_STEP_16 => {
             DEBUGNAME!(cx, "EV_STEP");
             'step: {
-                let oldStep: f32;
-                let delta: c_int;
-                let step: c_int;
 
                 if clientNum != cx.cg.predictedPlayerState.clientNum {
                     break 'step;
@@ -581,15 +566,15 @@ pub fn CG_EntityEvent(cx: Cx, cent: EntRef, position: &vec3_t) {
                     break 'step;
                 }
                 // check for stepping up before a previous step is completed
-                delta = cx.cg.time.wrapping_sub(cx.cg.stepTime);
-                if delta < STEP_TIME {
-                    oldStep = cx.cg.stepChange * (STEP_TIME - delta) as f32 / STEP_TIME as f32;
+                let delta: c_int = cx.cg.time.wrapping_sub(cx.cg.stepTime);
+                let oldStep: f32 = if delta < STEP_TIME {
+                    cx.cg.stepChange * (STEP_TIME - delta) as f32 / STEP_TIME as f32
                 } else {
-                    oldStep = 0.0;
-                }
+                    0.0
+                };
 
                 // add this amount
-                step = 4 * (event - EV_STEP_4 + 1);
+                let step: c_int = 4 * (event - EV_STEP_4 + 1);
                 cx.cg.stepChange = oldStep + step as f32;
                 if cx.cg.stepChange > MAX_STEP_CHANGE as f32 {
                     cx.cg.stepChange = MAX_STEP_CHANGE as f32;
@@ -704,15 +689,13 @@ pub fn CG_EntityEvent(cx: Cx, cent: EntRef, position: &vec3_t) {
         EV_ITEM_PICKUP => {
             DEBUGNAME!(cx, "EV_ITEM_PICKUP");
             'pickup: {
-                let item: &gitem_t;
-                let index: c_int;
 
-                index = es.eventParm; // player predicted
+                let index: c_int = es.eventParm; // player predicted
 
                 if index < 1 || index >= bg_numItems {
                     break 'pickup;
                 }
-                item = &bg_itemlist[index as usize];
+                let item: &gitem_t = &bg_itemlist[index as usize];
 
                 // powerups and team items will have a separate global sound, this one
                 // will be played at prediction time
@@ -750,15 +733,13 @@ pub fn CG_EntityEvent(cx: Cx, cent: EntRef, position: &vec3_t) {
         EV_GLOBAL_ITEM_PICKUP => {
             DEBUGNAME!(cx, "EV_GLOBAL_ITEM_PICKUP");
             'pickup: {
-                let item: &gitem_t;
-                let index: c_int;
 
-                index = es.eventParm; // player predicted
+                let index: c_int = es.eventParm; // player predicted
 
                 if index < 1 || index >= bg_numItems {
                     break 'pickup;
                 }
-                item = &bg_itemlist[index as usize];
+                let item: &gitem_t = &bg_itemlist[index as usize];
                 // powerup pickups are global
                 if item.pickup_sound.is_some() {
                     trap_S_StartSound(

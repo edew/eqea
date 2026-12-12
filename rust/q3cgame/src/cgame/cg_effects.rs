@@ -20,7 +20,6 @@ Bullets shot underwater
 pub fn CG_BubbleTrail(cx: Cx, start: &vec3_t, end: &vec3_t, spacing: f32) {
     let mut move_: vec3_t = [0.0; 3];
     let mut vec: vec3_t = [0.0; 3];
-    let len: f32;
     let mut i: c_int;
 
     if cx.cv.cg_noProjectileTrail.integer != 0 {
@@ -29,7 +28,7 @@ pub fn CG_BubbleTrail(cx: Cx, start: &vec3_t, end: &vec3_t, spacing: f32) {
 
     VectorCopy(start, &mut move_);
     VectorSubtract(end, start, &mut vec);
-    len = VectorNormalize(&mut vec);
+    let len: f32 = VectorNormalize(&mut vec);
 
     // advance a random amount first
     i = rand() % c_ftoi(spacing);
@@ -40,9 +39,8 @@ pub fn CG_BubbleTrail(cx: Cx, start: &vec3_t, end: &vec3_t, spacing: f32) {
     VectorScale(&v, spacing, &mut vec);
 
     while (i as f32) < len {
-        let le: usize;
 
-        le = CG_AllocLocalEntity(cx);
+        let le: usize = CG_AllocLocalEntity(cx);
         let time = cx.cg.time;
         let bubble = cx.cgs.media.waterBubbleShader;
         let l = &mut cx.cg_localEntities[le];
@@ -103,10 +101,9 @@ pub fn CG_SmokePuff(
     leFlags: c_int,
     hShader: qhandle_t,
 ) -> usize {
-    let le: usize;
     //	int fadeInTime = startTime + duration / 2;
 
-    le = CG_AllocLocalEntity(cx);
+    let le: usize = CG_AllocLocalEntity(cx);
     let rotation = Q_random(&mut cx.CG_SmokePuff_seed) * 360.0;
     let l = &mut cx.cg_localEntities[le];
     l.leFlags = leFlags;
@@ -157,9 +154,8 @@ Player teleporting in or out
 ==================
 */
 pub fn CG_SpawnEffect(cx: Cx, org: &vec3_t) {
-    let le: usize;
 
-    le = CG_AllocLocalEntity(cx);
+    let le: usize = CG_AllocLocalEntity(cx);
     let time = cx.cg.time;
     let l = &mut cx.cg_localEntities[le];
     l.leFlags = 0;
@@ -200,9 +196,8 @@ CG_LightningBoltBeam
 */
 #[cfg(missionpack)]
 pub fn CG_LightningBoltBeam(cx: Cx, start: &vec3_t, end: &vec3_t) {
-    let le: usize;
 
-    le = CG_AllocLocalEntity(cx);
+    let le: usize = CG_AllocLocalEntity(cx);
     let time = cx.cg.time;
     let l = &mut cx.cg_localEntities[le];
     l.leFlags = 0;
@@ -227,9 +222,8 @@ CG_KamikazeEffect
 */
 #[cfg(missionpack)]
 pub fn CG_KamikazeEffect(cx: Cx, org: &vec3_t) {
-    let le: usize;
 
-    le = CG_AllocLocalEntity(cx);
+    let le: usize = CG_AllocLocalEntity(cx);
     let time = cx.cg.time;
     let l = &mut cx.cg_localEntities[le];
     l.leFlags = 0;
@@ -259,14 +253,13 @@ CG_ObeliskExplode
 */
 #[cfg(missionpack)]
 pub fn CG_ObeliskExplode(cx: Cx, org: &vec3_t, _entityNum: c_int) {
-    let le: usize;
     let mut origin: vec3_t = [0.0; 3];
 
     // create an explosion
     VectorCopy(org, &mut origin);
     origin[2] += 64.0;
     let (model, shader) = (cx.cgs.media.dishFlashModel, cx.cgs.media.rocketExplosionShader);
-    le = CG_MakeExplosion(cx, &origin, Some(&vec3_origin), model, shader, 600, qtrue);
+    let le: usize = CG_MakeExplosion(cx, &origin, Some(&vec3_origin), model, shader, 600, qtrue);
     let l = &mut cx.cg_localEntities[le];
     l.light = 300.0;
     l.lightColor[0] = 1.0;
@@ -281,18 +274,16 @@ CG_ObeliskPain
 */
 #[cfg(missionpack)]
 pub fn CG_ObeliskPain(cx: Cx, org: &vec3_t) {
-    let r: f32;
-    let sfx: sfxHandle_t;
 
     // hit sound
-    r = (rand() & 3) as f32;
-    if r < 2.0 {
-        sfx = cx.cgs.media.obeliskHitSound1;
+    let r: f32 = (rand() & 3) as f32;
+    let sfx: sfxHandle_t = if r < 2.0 {
+        cx.cgs.media.obeliskHitSound1
     } else if r == 2.0 {
-        sfx = cx.cgs.media.obeliskHitSound2;
+        cx.cgs.media.obeliskHitSound2
     } else {
-        sfx = cx.cgs.media.obeliskHitSound3;
-    }
+        cx.cgs.media.obeliskHitSound3
+    };
     trap_S_StartSound(Some(org), ENTITYNUM_NONE, CHAN_BODY as c_int, sfx);
 }
 
@@ -303,11 +294,8 @@ CG_InvulnerabilityImpact
 */
 #[cfg(missionpack)]
 pub fn CG_InvulnerabilityImpact(cx: Cx, org: &vec3_t, angles: &vec3_t) {
-    let le: usize;
-    let r: c_int;
-    let sfx: sfxHandle_t;
 
-    le = CG_AllocLocalEntity(cx);
+    let le: usize = CG_AllocLocalEntity(cx);
     let time = cx.cg.time;
     let l = &mut cx.cg_localEntities[le];
     l.leFlags = 0;
@@ -328,14 +316,14 @@ pub fn CG_InvulnerabilityImpact(cx: Cx, org: &vec3_t, angles: &vec3_t) {
     VectorCopy(org, &mut re.origin);
     AnglesToAxis(angles, &mut re.axis);
 
-    r = rand() & 3;
-    if r < 2 {
-        sfx = cx.cgs.media.invulnerabilityImpactSound1;
+    let r: c_int = rand() & 3;
+    let sfx: sfxHandle_t = if r < 2 {
+        cx.cgs.media.invulnerabilityImpactSound1
     } else if r == 2 {
-        sfx = cx.cgs.media.invulnerabilityImpactSound2;
+        cx.cgs.media.invulnerabilityImpactSound2
     } else {
-        sfx = cx.cgs.media.invulnerabilityImpactSound3;
-    }
+        cx.cgs.media.invulnerabilityImpactSound3
+    };
     trap_S_StartSound(Some(org), ENTITYNUM_NONE, CHAN_BODY as c_int, sfx);
 }
 
@@ -346,10 +334,9 @@ CG_InvulnerabilityJuiced
 */
 #[cfg(missionpack)]
 pub fn CG_InvulnerabilityJuiced(cx: Cx, org: &vec3_t) {
-    let le: usize;
     let mut angles: vec3_t = [0.0; 3];
 
-    le = CG_AllocLocalEntity(cx);
+    let le: usize = CG_AllocLocalEntity(cx);
     let time = cx.cg.time;
     let l = &mut cx.cg_localEntities[le];
     l.leFlags = 0;
@@ -381,7 +368,6 @@ CG_ScorePlum
 */
 
 pub fn CG_ScorePlum(cx: Cx, client: c_int, org: &vec3_t, score: c_int) {
-    let le: usize;
     let mut angles: vec3_t = [0.0; 3];
 
     // only visualize for the client that scored
@@ -389,7 +375,7 @@ pub fn CG_ScorePlum(cx: Cx, client: c_int, org: &vec3_t, score: c_int) {
         return;
     }
 
-    le = CG_AllocLocalEntity(cx);
+    let le: usize = CG_AllocLocalEntity(cx);
     let time = cx.cg.time;
     let lastPos = cx.CG_ScorePlum_lastPos;
     let l = &mut cx.cg_localEntities[le];
@@ -434,8 +420,6 @@ pub fn CG_MakeExplosion(
     isSprite: qboolean,
 ) -> usize {
     let ang: f32;
-    let ex: usize;
-    let offset: c_int;
     let mut tmpVec: vec3_t = [0.0; 3];
     let mut newOrigin: vec3_t = [0.0; 3];
 
@@ -444,9 +428,9 @@ pub fn CG_MakeExplosion(
     }
 
     // skew the time a bit so they aren't all in sync
-    offset = rand() & 63;
+    let offset: c_int = rand() & 63;
 
-    ex = CG_AllocLocalEntity(cx);
+    let ex: usize = CG_AllocLocalEntity(cx);
     let time = cx.cg.time;
     let e = &mut cx.cg_localEntities[ex];
     if isSprite != 0 {
@@ -500,13 +484,12 @@ This is the spurt of blood when a character gets hit
 =================
 */
 pub fn CG_Bleed(cx: Cx, origin: &vec3_t, entityNum: c_int) {
-    let ex: usize;
 
     if cx.cv.cg_blood.integer == 0 {
         return;
     }
 
-    ex = CG_AllocLocalEntity(cx);
+    let ex: usize = CG_AllocLocalEntity(cx);
     let time = cx.cg.time;
     let clientNum = cx.cg.snap().ps.clientNum;
     let shader = cx.cgs.media.bloodExplosionShader;
@@ -535,9 +518,8 @@ CG_LaunchGib
 ==================
 */
 pub fn CG_LaunchGib(cx: Cx, origin: &vec3_t, velocity: &vec3_t, hModel: qhandle_t) {
-    let le: usize;
 
-    le = CG_AllocLocalEntity(cx);
+    let le: usize = CG_AllocLocalEntity(cx);
     let time = cx.cg.time;
     let l = &mut cx.cg_localEntities[le];
     let re = &mut l.refEntity;

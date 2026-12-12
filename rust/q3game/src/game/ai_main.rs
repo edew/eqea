@@ -208,14 +208,13 @@ BotAI_BotInitialChat
 /// BotAI_BotInitialChat (botai_initial_chat!): the C's variables are the
 /// variadic arguments up to the first NULL (the slice), at most MAX_MATCHVARIABLES
 pub fn BotAI_BotInitialChat(bs: usize, type_: &CStr, args: &[&CStr], g: &mut Game) {
-    let mcontext: c_int;
     let mut vars: [Option<&CStr>; MAX_MATCHVARIABLES as usize] = [None; MAX_MATCHVARIABLES as usize];
 
     for (v, &p) in vars.iter_mut().zip(args) {
         *v = Some(p);
     }
 
-    mcontext = BotSynonymContext(bs, g);
+    let mcontext: c_int = BotSynonymContext(bs, g);
 
     trap_BotInitialChat(g.bs(bs).cs, type_, mcontext, vars);
 }
@@ -235,9 +234,8 @@ pub fn BotAI_Trace(
     contentmask: c_int,
     g: &mut Game,
 ) {
-    let trace: trace_t;
 
-    trace = trap_Trace(start, Some(mins), Some(maxs), end, passent, contentmask, g);
+    let trace: trace_t = trap_Trace(start, Some(mins), Some(maxs), end, passent, contentmask, g);
     //copy the trace information
     bsptrace.allsolid = trace.allsolid;
     bsptrace.startsolid = trace.startsolid;
@@ -299,9 +297,8 @@ BotAI_GetSnapshotEntity
 ==================
 */
 pub fn BotAI_GetSnapshotEntity(clientNum: c_int, sequence: c_int, state: &mut entityState_t, g: &Game) -> c_int {
-    let entNum: c_int;
 
-    entNum = trap_BotGetSnapshotEntity(clientNum, sequence);
+    let entNum: c_int = trap_BotGetSnapshotEntity(clientNum, sequence);
     if entNum == -1 {
         *state = q3zero::zeroed();
         return -1;
@@ -356,17 +353,15 @@ pub fn BotSetInfoConfigString(bs: usize, g: &mut Game) {
     let mut goalname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut action = [0 as c_char; MAX_MESSAGE_SIZE as usize];
-    let leader: &CStr;
     let mut carrying = [0 as c_char; 32];
-    let cs: CString;
     let mut goal: bot_goal_t = q3zero::zeroed();
     //
     ClientName(g.bs(bs).client, &mut netname);
-    if Q_stricmp(&cstr(&netname), &cstr(&g.bs(bs).teamleader)) == 0 {
-        leader = c"L";
+    let leader: &CStr = if Q_stricmp(&cstr(&netname), &cstr(&g.bs(bs).teamleader)) == 0 {
+        c"L"
     } else {
-        leader = c" ";
-    }
+        c" "
+    };
 
     Q_strncpyz(&mut carrying, c"  ");
     if g.ai.gametype == GT_CTF {
@@ -448,7 +443,7 @@ pub fn BotSetInfoConfigString(bs: usize, g: &mut Game) {
             com_sprintf!(&mut action, c"roaming %s", cstr(&goalname));
         }
     }
-    cs = va!(c"l\\%s\\c\\%s\\a\\%s", leader, cstr(&carrying), cstr(&action));
+    let cs: CString = va!(c"l\\%s\\c\\%s\\a\\%s", leader, cstr(&carrying), cstr(&action));
     trap_SetConfigstring(CS_BOTINFO + g.bs(bs).client, &*cs);
 }
 
@@ -633,10 +628,9 @@ BotTeamLeader
 ==============
 */
 pub fn BotTeamLeader(bs: usize, g: &mut Game) -> c_int {
-    let leader: c_int;
 
     let teamleader = g.bs(bs).teamleader;
-    leader = ClientFromName(&cstr(&teamleader), g);
+    let leader: c_int = ClientFromName(&cstr(&teamleader), g);
     if leader < 0 {
         return qfalse as c_int;
     }
@@ -978,12 +972,11 @@ BotAI
 ==============
 */
 pub fn BotAI(client: c_int, thinktime: f32, g: &mut Game) -> c_int {
-    let bs: usize;
     let mut buf = [0 as c_char; 1024];
 
     trap_EA_ResetInput(client);
     //
-    bs = client as usize;
+    let bs: usize = client as usize;
     if g.ai.botstates[bs].as_deref().is_none_or(|b| b.inuse == 0) {
         botai_print!(PRT_FATAL, c"BotAI: client %d is not setup\n", client);
         return qfalse as c_int;
@@ -1093,11 +1086,9 @@ BotWriteSessionData
 ==============
 */
 pub fn BotWriteSessionData(bs: usize, g: &mut Game) {
-    let s: CString;
-    let var: CString;
 
     let b = g.bs(bs);
-    s = va!(
+    let s: CString = va!(
         c"%i %i %i %i %i %i %i %i %f %f %f %f %f %f %f %f %f",
         b.lastgoal_decisionmaker,
         b.lastgoal_ltgtype,
@@ -1118,7 +1109,7 @@ pub fn BotWriteSessionData(bs: usize, g: &mut Game) {
         b.lastgoal_teamgoal.maxs[2] as f64,
     );
 
-    var = va!(c"botsession%i", b.client);
+    let var: CString = va!(c"botsession%i", b.client);
 
     trap_Cvar_Set(&var, &s);
 }
@@ -1130,10 +1121,9 @@ BotReadSessionData
 */
 pub fn BotReadSessionData(bs: usize, g: &mut Game) {
     let mut s = [0 as c_char; MAX_STRING_CHARS as usize];
-    let var: CString;
 
     let b = g.bs(bs);
-    var = va!(c"botsession%i", b.client);
+    let var: CString = va!(c"botsession%i", b.client);
     trap_Cvar_VariableStringBuffer(&var, &mut s);
 
     let tg = &mut b.lastgoal_teamgoal;
@@ -1174,14 +1164,13 @@ pub fn BotAISetupClient(client: c_int, settings: &bot_settings_s, restart: qbool
     let mut filename = [0 as c_char; MAX_PATH];
     let mut name = [0 as c_char; MAX_PATH];
     let mut gender = [0 as c_char; MAX_PATH];
-    let bs: usize;
     let mut errnum: c_int;
 
     if g.ai.botstates[client as usize].is_none() {
         G_Alloc(size_of::<bot_state_t>() as c_int, g);
         g.ai.botstates[client as usize] = Some(Box::new(q3zero::zeroed()));
     }
-    bs = client as usize;
+    let bs: usize = client as usize;
 
     if g.bs(bs).inuse != 0 {
         botai_print!(PRT_FATAL, c"BotAISetupClient: client %d already setup\n", client);
@@ -1281,9 +1270,8 @@ BotAIShutdownClient
 ==============
 */
 pub fn BotAIShutdownClient(client: c_int, restart: qboolean, g: &mut Game) -> c_int {
-    let bs: usize;
 
-    bs = client as usize;
+    let bs: usize = client as usize;
     if g.ai.botstates[bs].as_deref().is_none_or(|b| b.inuse == 0) {
         //BotAI_Print(PRT_ERROR, "BotAIShutdownClient: client %d already shutdown\n", client);
         return qfalse as c_int;
@@ -1330,30 +1318,20 @@ when the level is changed
 ==============
 */
 pub fn BotResetState(bs: usize, g: &mut Game) {
-    let client: c_int;
-    let entitynum: c_int;
-    let inuse: c_int;
-    let movestate: c_int;
-    let goalstate: c_int;
-    let chatstate: c_int;
-    let weaponstate: c_int;
-    let settings: bot_settings_t;
-    let character: c_int;
-    let ps: playerState_t; //current player state
-    let entergame_time: f32;
+     //current player state
 
     //save some things that should not be reset here
-    settings = g.bs(bs).settings;
-    ps = g.bs(bs).cur_ps;
-    inuse = g.bs(bs).inuse;
-    client = g.bs(bs).client;
-    entitynum = g.bs(bs).entitynum;
-    character = g.bs(bs).character;
-    movestate = g.bs(bs).ms;
-    goalstate = g.bs(bs).gs;
-    chatstate = g.bs(bs).cs;
-    weaponstate = g.bs(bs).ws;
-    entergame_time = g.bs(bs).entergame_time;
+    let settings: bot_settings_t = g.bs(bs).settings;
+    let ps: playerState_t = g.bs(bs).cur_ps;
+    let inuse: c_int = g.bs(bs).inuse;
+    let client: c_int = g.bs(bs).client;
+    let entitynum: c_int = g.bs(bs).entitynum;
+    let character: c_int = g.bs(bs).character;
+    let movestate: c_int = g.bs(bs).ms;
+    let goalstate: c_int = g.bs(bs).gs;
+    let chatstate: c_int = g.bs(bs).cs;
+    let weaponstate: c_int = g.bs(bs).ws;
+    let entergame_time: f32 = g.bs(bs).entergame_time;
     //free checkpoints and patrol points
     BotFreeWaypoints(g.bs(bs).checkpoints, g);
     BotFreeWaypoints(g.bs(bs).patrolpoints, g);
@@ -1422,8 +1400,6 @@ BotAIStartFrame
 */
 pub fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
     let mut state: bot_entitystate_t = q3zero::zeroed();
-    let elapsed_time: c_int;
-    let thinktime: c_int;
 
     G_CheckBotSpawn(g);
 
@@ -1484,16 +1460,16 @@ pub fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
         BotScheduleBotThink(g);
     }
 
-    elapsed_time = time.wrapping_sub(g.ai.BotAIStartFrame_local_time);
+    let elapsed_time: c_int = time.wrapping_sub(g.ai.BotAIStartFrame_local_time);
     g.ai.BotAIStartFrame_local_time = time;
 
     g.ai.BotAIStartFrame_botlib_residual = g.ai.BotAIStartFrame_botlib_residual.wrapping_add(elapsed_time);
 
-    if elapsed_time > g.cv.bot_thinktime.integer {
-        thinktime = elapsed_time;
+    let thinktime: c_int = if elapsed_time > g.cv.bot_thinktime.integer {
+        elapsed_time
     } else {
-        thinktime = g.cv.bot_thinktime.integer;
-    }
+        g.cv.bot_thinktime.integer
+    };
 
     // update the bot library
     if g.ai.BotAIStartFrame_botlib_residual >= thinktime {
@@ -1727,7 +1703,6 @@ BotAISetup
 ==============
 */
 pub fn BotAISetup(restart: c_int, g: &mut Game) -> c_int {
-    let errnum: c_int;
 
     trap_Cvar_Register(Some(&mut g.cv.bot_thinktime), c"bot_thinktime", c"100", CVAR_CHEAT);
     trap_Cvar_Register(Some(&mut g.cv.bot_memorydump), c"bot_memorydump", c"0", CVAR_CHEAT);
@@ -1750,7 +1725,7 @@ pub fn BotAISetup(restart: c_int, g: &mut Game) -> c_int {
     //initialize the bot states
     g.ai.botstates = [const { None }; MAX_CLIENTS as usize];
 
-    errnum = BotInitLibrary(g);
+    let errnum: c_int = BotInitLibrary(g);
     if errnum != BLERR_NOERROR {
         return qfalse as c_int;
     }

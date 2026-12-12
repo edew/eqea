@@ -289,8 +289,6 @@ pub type stringDef_t = stringDef_s;
 
 
 pub fn String_Alloc(dc: &mut dyn UiHost, p: Option<&CStr>) -> Option<PStr> {
-    let len: c_int;
-    let hash: c_long;
     let mut str: Option<u32>;
     let mut last: Option<u32>;
 
@@ -300,7 +298,7 @@ pub fn String_Alloc(dc: &mut dyn UiHost, p: Option<&CStr>) -> Option<PStr> {
         return Some(PStr::EMPTY);
     }
 
-    hash = hashForString(p);
+    let hash: c_long = hashForString(p);
 
     let sh = dc.sh();
     str = sh.strHandle[hash as usize];
@@ -312,7 +310,7 @@ pub fn String_Alloc(dc: &mut dyn UiHost, p: Option<&CStr>) -> Option<PStr> {
         str = d.next;
     }
 
-    len = p.to_bytes().len() as c_int;
+    let len: c_int = p.to_bytes().len() as c_int;
     if len.wrapping_add(sh.strPoolIndex).wrapping_add(1) < STRING_POOL_SIZE {
         let ph = sh.strPoolIndex as usize;
         if sh.strPool.is_empty() {

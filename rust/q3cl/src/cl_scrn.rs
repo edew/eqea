@@ -68,14 +68,12 @@ pub fn SCR_AdjustFrom640(
     w: Option<&mut f32>,
     h: Option<&mut f32>,
 ) {
-    let xscale: f32;
-    let yscale: f32;
 
     // (#if 0: adjust for wide screens)
 
     // scale for screen sizes
-    xscale = (cl.cls.glconfig.vidWidth as f64 / 640.0) as f32;
-    yscale = (cl.cls.glconfig.vidHeight as f64 / 480.0) as f32;
+    let xscale: f32 = (cl.cls.glconfig.vidWidth as f64 / 640.0) as f32;
+    let yscale: f32 = (cl.cls.glconfig.vidHeight as f64 / 480.0) as f32;
     if let Some(x) = x {
         *x *= xscale;
     }
@@ -124,10 +122,6 @@ pub fn SCR_DrawPic(cl: &ClState, mut x: f32, mut y: f32, mut width: f32, mut hei
 ** chars are drawn at 640*480 virtual screen size
 */
 pub fn SCR_DrawChar(cl: &ClState, x: c_int, y: c_int, mut size: f32, mut ch: c_int) {
-    let row: c_int;
-    let col: c_int;
-    let frow: f32;
-    let fcol: f32;
     let mut ax: f32;
     let mut ay: f32;
     let mut aw: f32;
@@ -149,11 +143,11 @@ pub fn SCR_DrawChar(cl: &ClState, x: c_int, y: c_int, mut size: f32, mut ch: c_i
     ah = size;
     SCR_AdjustFrom640(cl, Some(&mut ax), Some(&mut ay), Some(&mut aw), Some(&mut ah));
 
-    row = ch >> 4;
-    col = ch & 15;
+    let row: c_int = ch >> 4;
+    let col: c_int = ch & 15;
 
-    frow = (row as f64 * 0.0625) as f32;
-    fcol = (col as f64 * 0.0625) as f32;
+    let frow: f32 = (row as f64 * 0.0625) as f32;
+    let fcol: f32 = (col as f64 * 0.0625) as f32;
     size = 0.0625;
 
     cl.re.unwrap().DrawStretchPic(ax, ay, aw, ah, fcol, frow, fcol + size, frow + size, cl.cls.charSetShader);
@@ -164,11 +158,6 @@ pub fn SCR_DrawChar(cl: &ClState, x: c_int, y: c_int, mut size: f32, mut ch: c_i
 ** small chars are drawn at native screen resolution
 */
 pub fn SCR_DrawSmallChar(cl: &ClState, x: c_int, y: c_int, mut ch: c_int) {
-    let row: c_int;
-    let col: c_int;
-    let frow: f32;
-    let fcol: f32;
-    let size: f32;
 
     ch &= 255;
 
@@ -180,12 +169,12 @@ pub fn SCR_DrawSmallChar(cl: &ClState, x: c_int, y: c_int, mut ch: c_int) {
         return;
     }
 
-    row = ch >> 4;
-    col = ch & 15;
+    let row: c_int = ch >> 4;
+    let col: c_int = ch & 15;
 
-    frow = (row as f64 * 0.0625) as f32;
-    fcol = (col as f64 * 0.0625) as f32;
-    size = 0.0625;
+    let frow: f32 = (row as f64 * 0.0625) as f32;
+    let fcol: f32 = (col as f64 * 0.0625) as f32;
+    let size: f32 = 0.0625;
 
     cl.re.unwrap().DrawStretchPic(
         x as f32,
@@ -372,9 +361,6 @@ SCR_DrawDebugGraph
 pub fn SCR_DrawDebugGraph(cl: &ClState) {
     let re = cl.re.unwrap();
     let mut a: c_int;
-    let x: c_int;
-    let y: c_int;
-    let w: c_int;
     let mut i: c_int;
     let mut h: c_int;
     let mut v: f32;
@@ -384,9 +370,9 @@ pub fn SCR_DrawDebugGraph(cl: &ClState) {
     //
     // draw the graph
     //
-    w = cl.cls.glconfig.vidWidth;
-    x = 0;
-    y = cl.cls.glconfig.vidHeight;
+    let w: c_int = cl.cls.glconfig.vidWidth;
+    let x: c_int = 0;
+    let y: c_int = cl.cls.glconfig.vidHeight;
     re.SetColor(Some(&g_color_table[0]));
     re.DrawStretchPic(
         x as f32,

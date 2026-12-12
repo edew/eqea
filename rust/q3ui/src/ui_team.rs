@@ -79,7 +79,6 @@ TeamMain_MenuInit
 */
 pub fn TeamMain_MenuInit(ui: &mut Ui) -> Box<teammain_t> {
     let mut y: c_int;
-    let gametype: c_int;
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
 
     let mut s_teammain: Box<teammain_t> = Box::new(q3zero::zeroed());
@@ -108,7 +107,7 @@ pub fn TeamMain_MenuInit(ui: &mut Ui) -> Box<teammain_t> {
     TeamMain_Item(&mut m.spectate, ID_SPECTATE, y, c"SPECTATE");
 
     trap_GetConfigString(CS_SERVERINFO as c_int, &mut info[..MAX_INFO_STRING as usize]);
-    gametype = atoi(&Info_ValueForKey(&cstr(&info), c"g_gametype"));
+    let gametype: c_int = atoi(&Info_ValueForKey(&cstr(&info), c"g_gametype"));
 
     // set initial states
     match gametype as gametype_t {

@@ -52,7 +52,6 @@ fn item_of(g: &Game, ent: EntNum) -> &'static gitem_t {
 //======================================================================
 
 pub fn Pickup_Powerup(ent: EntNum, other: EntNum, g: &mut Game) -> c_int {
-    let quantity: c_int;
     let mut i: c_int;
     let oc = g.ents[other].client.n();
     let tag = item_of(g, ent).giTag as usize;
@@ -63,11 +62,11 @@ pub fn Pickup_Powerup(ent: EntNum, other: EntNum, g: &mut Game) -> c_int {
         g.clients[oc].ps.powerups[tag] = g.level.time.wrapping_sub(g.level.time % 1000);
     }
 
-    if g.ents[ent].count != 0 {
-        quantity = g.ents[ent].count;
+    let quantity: c_int = if g.ents[ent].count != 0 {
+        g.ents[ent].count
     } else {
-        quantity = item_of(g, ent).quantity;
-    }
+        item_of(g, ent).quantity
+    };
 
     g.clients[oc].ps.powerups[tag] = g.clients[oc].ps.powerups[tag].wrapping_add(quantity.wrapping_mul(1000));
 
@@ -75,9 +74,7 @@ pub fn Pickup_Powerup(ent: EntNum, other: EntNum, g: &mut Game) -> c_int {
     i = 0;
     while i < g.level.maxclients {
         let mut delta: vec3_t = [0.0; 3];
-        let len: f32;
         let mut forward: vec3_t = [0.0; 3];
-        let tr: trace_t;
 
         let client = i as usize;
         i += 1;
@@ -99,7 +96,7 @@ pub fn Pickup_Powerup(ent: EntNum, other: EntNum, g: &mut Game) -> c_int {
 
         // if too far away, no sound
         VectorSubtract(&g.ents[ent].s.pos.trBase, &g.clients[client].ps.origin, &mut delta);
-        len = VectorNormalize(&mut delta);
+        let len: f32 = VectorNormalize(&mut delta);
         if len > 192.0 {
             continue;
         }
@@ -111,7 +108,7 @@ pub fn Pickup_Powerup(ent: EntNum, other: EntNum, g: &mut Game) -> c_int {
         }
 
         // if not line of sight, no sound
-        tr = { let a0 = g.clients[client].ps.origin; let a3 = g.ents[ent].s.pos.trBase; trap_Trace(&a0, None, None, &a3, ENTITYNUM_NONE, CONTENTS_SOLID, g) };
+        let tr: trace_t = { let a0 = g.clients[client].ps.origin; let a3 = g.ents[ent].s.pos.trBase; trap_Trace(&a0, None, None, &a3, ENTITYNUM_NONE, CONTENTS_SOLID, g) };
         if tr.fraction != 1.0 {
             continue;
         }
@@ -127,11 +124,10 @@ pub fn Pickup_Powerup(ent: EntNum, other: EntNum, g: &mut Game) -> c_int {
 /// The handicap from the client's userinfo, 100 when out of (0, 100].
 #[cfg(missionpack)]
 fn persistant_handicap(other: EntNum, g: &Game) -> f32 {
-    let clientNum: c_int;
     let mut userinfo: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
     let mut handicap: f32;
 
-    clientNum = g.clients[g.ents[other].client.n()].ps.clientNum;
+    let clientNum: c_int = g.clients[g.ents[other].client.n()].ps.clientNum;
     trap_GetUserinfo(clientNum, &mut userinfo);
     handicap = atof(&Info_ValueForKey(&cstr(&userinfo), c"handicap"));
     if handicap <= 0.0f32 || handicap > 100.0f32 {
@@ -209,13 +205,12 @@ pub fn Add_Ammo(ent: EntNum, weapon: c_int, count: c_int, g: &mut Game) {
 }
 
 pub fn Pickup_Ammo(ent: EntNum, other: EntNum, g: &mut Game) -> c_int {
-    let quantity: c_int;
 
-    if g.ents[ent].count != 0 {
-        quantity = g.ents[ent].count;
+    let quantity: c_int = if g.ents[ent].count != 0 {
+        g.ents[ent].count
     } else {
-        quantity = item_of(g, ent).quantity;
-    }
+        item_of(g, ent).quantity
+    };
 
     Add_Ammo(other, item_of(g, ent).giTag, quantity, g);
 
@@ -270,8 +265,6 @@ pub fn Pickup_Weapon(ent: EntNum, other: EntNum, g: &mut Game) -> c_int {
 //======================================================================
 
 pub fn Pickup_Health(ent: EntNum, other: EntNum, g: &mut Game) -> c_int {
-    let max: c_int;
-    let quantity: c_int;
     let oc = g.ents[other].client.n();
 
     // small and mega healths will go over the max
@@ -279,19 +272,19 @@ pub fn Pickup_Health(ent: EntNum, other: EntNum, g: &mut Game) -> c_int {
     let guard = bg_item(g.clients[oc].ps.stats[STAT_PERSISTANT_POWERUP as usize]).giTag == PW_GUARD;
     #[cfg(not(missionpack))]
     let guard = false;
-    if guard {
-        max = g.clients[oc].ps.stats[STAT_MAX_HEALTH as usize];
+    let max: c_int = if guard {
+        g.clients[oc].ps.stats[STAT_MAX_HEALTH as usize]
     } else if item_of(g, ent).quantity != 5 && item_of(g, ent).quantity != 100 {
-        max = g.clients[oc].ps.stats[STAT_MAX_HEALTH as usize];
+        g.clients[oc].ps.stats[STAT_MAX_HEALTH as usize]
     } else {
-        max = g.clients[oc].ps.stats[STAT_MAX_HEALTH as usize].wrapping_mul(2);
-    }
+        g.clients[oc].ps.stats[STAT_MAX_HEALTH as usize].wrapping_mul(2)
+    };
 
-    if g.ents[ent].count != 0 {
-        quantity = g.ents[ent].count;
+    let quantity: c_int = if g.ents[ent].count != 0 {
+        g.ents[ent].count
     } else {
-        quantity = item_of(g, ent).quantity;
-    }
+        item_of(g, ent).quantity
+    };
 
     g.ents[other].health = g.ents[other].health.wrapping_add(quantity);
 
@@ -314,16 +307,15 @@ pub fn Pickup_Armor(ent: EntNum, other: EntNum, g: &mut Game) -> c_int {
     let oc = g.ents[other].client.n();
     #[cfg(missionpack)]
     {
-        let upperBound: c_int;
 
         g.clients[oc].ps.stats[STAT_ARMOR as usize] =
             g.clients[oc].ps.stats[STAT_ARMOR as usize].wrapping_add(item_of(g, ent).quantity);
 
-        if bg_item(g.clients[oc].ps.stats[STAT_PERSISTANT_POWERUP as usize]).giTag == PW_GUARD {
-            upperBound = g.clients[oc].ps.stats[STAT_MAX_HEALTH as usize];
+        let upperBound: c_int = if bg_item(g.clients[oc].ps.stats[STAT_PERSISTANT_POWERUP as usize]).giTag == PW_GUARD {
+            g.clients[oc].ps.stats[STAT_MAX_HEALTH as usize]
         } else {
-            upperBound = g.clients[oc].ps.stats[STAT_MAX_HEALTH as usize].wrapping_mul(2);
-        }
+            g.clients[oc].ps.stats[STAT_MAX_HEALTH as usize].wrapping_mul(2)
+        };
 
         if g.clients[oc].ps.stats[STAT_ARMOR as usize] > upperBound {
             g.clients[oc].ps.stats[STAT_ARMOR as usize] = upperBound;
@@ -354,14 +346,12 @@ RespawnItem
 pub fn RespawnItem(mut ent: EntNum, g: &mut Game) {
     // randomly select from teamed entities
     if g.ents[ent].team.is_some() {
-        let master: EntNum;
         let mut count: c_int;
-        let choice: c_int;
 
         if g.ents[ent].teammaster.is_none() {
             g_error!(c"RespawnItem: bad teammaster");
         }
-        master = g.ents[ent].teammaster.n();
+        let master: EntNum = g.ents[ent].teammaster.n();
 
         count = 0;
         let mut walk = Some(master);
@@ -370,7 +360,7 @@ pub fn RespawnItem(mut ent: EntNum, g: &mut Game) {
             count += 1;
         }
 
-        choice = rand() % count;
+        let choice: c_int = rand() % count;
 
         count = 0;
         ent = master;
@@ -387,28 +377,26 @@ pub fn RespawnItem(mut ent: EntNum, g: &mut Game) {
 
     if item_of(g, ent).giType == IT_POWERUP {
         // play powerup spawn sound to all clients
-        let te: EntNum;
 
         // if the powerup respawn sound should Not be global
-        if g.ents[ent].speed != 0.0 {
-            te = G_TempEntity(&{ g.ents[ent].s.pos.trBase }, EV_GENERAL_SOUND, g);
+        let te: EntNum = if g.ents[ent].speed != 0.0 {
+            G_TempEntity(&{ g.ents[ent].s.pos.trBase }, EV_GENERAL_SOUND, g)
         } else {
-            te = G_TempEntity(&{ g.ents[ent].s.pos.trBase }, EV_GLOBAL_SOUND, g);
-        }
+            G_TempEntity(&{ g.ents[ent].s.pos.trBase }, EV_GLOBAL_SOUND, g)
+        };
         g.ents[te].s.eventParm = G_SoundIndex(c"sound/items/poweruprespawn.wav");
         g.ents[te].r.svFlags |= SVF_BROADCAST;
     }
 
     if item_of(g, ent).giType == IT_HOLDABLE && item_of(g, ent).giTag == HI_KAMIKAZE {
         // play powerup spawn sound to all clients
-        let te: EntNum;
 
         // if the powerup respawn sound should Not be global
-        if g.ents[ent].speed != 0.0 {
-            te = G_TempEntity(&{ g.ents[ent].s.pos.trBase }, EV_GENERAL_SOUND, g);
+        let te: EntNum = if g.ents[ent].speed != 0.0 {
+            G_TempEntity(&{ g.ents[ent].s.pos.trBase }, EV_GENERAL_SOUND, g)
         } else {
-            te = G_TempEntity(&{ g.ents[ent].s.pos.trBase }, EV_GLOBAL_SOUND, g);
-        }
+            G_TempEntity(&{ g.ents[ent].s.pos.trBase }, EV_GLOBAL_SOUND, g)
+        };
         g.ents[te].s.eventParm = G_SoundIndex(c"sound/items/kamikazerespawn.wav");
         g.ents[te].r.svFlags |= SVF_BROADCAST;
     }
@@ -494,15 +482,13 @@ pub fn Touch_Item(ent: EntNum, other: EntNum, _trace: Option<&trace_t>, g: &mut 
     if item_of(g, ent).giType == IT_POWERUP || item_of(g, ent).giType == IT_TEAM {
         // if we want the global sound to play
         if g.ents[ent].speed == 0.0 {
-            let te: EntNum;
 
-            te = G_TempEntity(&{ g.ents[ent].s.pos.trBase }, EV_GLOBAL_ITEM_PICKUP, g);
+            let te: EntNum = G_TempEntity(&{ g.ents[ent].s.pos.trBase }, EV_GLOBAL_ITEM_PICKUP, g);
             g.ents[te].s.eventParm = g.ents[ent].s.modelindex;
             g.ents[te].r.svFlags |= SVF_BROADCAST;
         } else {
-            let te: EntNum;
 
-            te = G_TempEntity(&{ g.ents[ent].s.pos.trBase }, EV_GLOBAL_ITEM_PICKUP, g);
+            let te: EntNum = G_TempEntity(&{ g.ents[ent].s.pos.trBase }, EV_GLOBAL_ITEM_PICKUP, g);
             g.ents[te].s.eventParm = g.ents[ent].s.modelindex;
             // only send this temp entity to a single client
             g.ents[te].r.svFlags |= SVF_SINGLECLIENT;
@@ -571,9 +557,8 @@ Spawns an item and tosses it forward
 ================
 */
 pub fn LaunchItem(item: usize, origin: &vec3_t, velocity: &vec3_t, g: &mut Game) -> EntNum {
-    let dropped: EntNum;
 
-    dropped = G_Spawn(g);
+    let dropped: EntNum = G_Spawn(g);
 
     g.ents[dropped].s.eType = ET_ITEM;
     g.ents[dropped].s.modelindex = item as c_int; // store item number in modelindex
@@ -711,9 +696,8 @@ pub fn FinishSpawningItem(ent: EntNum, g: &mut Game) {
 
     // powerups don't spawn in for a while
     if item_of(g, ent).giType == IT_POWERUP {
-        let respawn: f32;
 
-        respawn = 45.0 + crandom() * 15.0;
+        let respawn: f32 = 45.0 + crandom() * 15.0;
         g.ents[ent].s.eFlags |= EF_NODRAW;
         g.ents[ent].r.contents = 0;
         g.ents[ent].nextthink = c_ftoi(g.level.time as f32 + respawn * 1000.0);
@@ -926,14 +910,11 @@ G_BounceItem
 */
 pub fn G_BounceItem(ent: EntNum, trace: &mut trace_t, g: &mut Game) {
     let mut velocity: vec3_t = [0.0; 3];
-    let dot: f32;
-    let hitTime: c_int;
 
     // reflect the velocity on the trace plane
-    hitTime =
-        c_ftoi(g.level.previousTime as f32 + g.level.time.wrapping_sub(g.level.previousTime) as f32 * trace.fraction);
+    let hitTime: c_int = c_ftoi(g.level.previousTime as f32 + g.level.time.wrapping_sub(g.level.previousTime) as f32 * trace.fraction);
     BG_EvaluateTrajectoryDelta(&g.ents[ent].s.pos, hitTime, &mut velocity);
-    dot = DotProduct(&velocity, &trace.plane.normal);
+    let dot: f32 = DotProduct(&velocity, &trace.plane.normal);
     VectorMA(&velocity, -2.0 * dot, &trace.plane.normal, &mut g.ents[ent].s.pos.trDelta);
 
     // cut the velocity to keep from bouncing forever
@@ -964,8 +945,6 @@ G_RunItem
 pub fn G_RunItem(ent: EntNum, g: &mut Game) {
     let mut origin: vec3_t = [0.0; 3];
     let mut tr: trace_t;
-    let contents: c_int;
-    let mask: c_int;
 
     // if groundentity has been set to -1, it may have been pushed off an edge
     if g.ents[ent].s.groundEntityNum == -1 {
@@ -985,11 +964,11 @@ pub fn G_RunItem(ent: EntNum, g: &mut Game) {
     BG_EvaluateTrajectory(&g.ents[ent].s.pos, g.level.time, &mut origin);
 
     // trace a line from the previous position to the current position
-    if g.ents[ent].clipmask != 0 {
-        mask = g.ents[ent].clipmask;
+    let mask: c_int = if g.ents[ent].clipmask != 0 {
+        g.ents[ent].clipmask
     } else {
-        mask = MASK_PLAYERSOLID & !CONTENTS_BODY; //MASK_SOLID;
-    }
+        MASK_PLAYERSOLID & !CONTENTS_BODY //MASK_SOLID;
+    };
     tr = { let a0 = g.ents[ent].r.currentOrigin; let a1 = g.ents[ent].r.mins; let a2 = g.ents[ent].r.maxs; let a4 = g.ents[ent].r.ownerNum; trap_Trace(&a0, Some(&a1), Some(&a2), &origin, a4, mask, g) };
 
     g.ents[ent].r.currentOrigin = tr.endpos;
@@ -1008,7 +987,7 @@ pub fn G_RunItem(ent: EntNum, g: &mut Game) {
     }
 
     // if it is in a nodrop volume, remove it
-    contents = { let a0 = g.ents[ent].r.currentOrigin; trap_PointContents(&a0, -1, g) };
+    let contents: c_int = { let a0 = g.ents[ent].r.currentOrigin; trap_PointContents(&a0, -1, g) };
     if contents & CONTENTS_NODROP as c_int != 0 {
         if g.ents[ent].item.is_some() && item_of(g, ent).giType == IT_TEAM {
             Team_FreeEntity(ent, g);

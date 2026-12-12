@@ -62,9 +62,6 @@ fn UI_DisplayDownloadInfo(ui: &mut Ui, downloadName: &CStr) {
     const eta: &CStr = c"Estimated time left:";
     const xfer: &CStr = c"Transfer rate:";
 
-    let downloadSize: c_int;
-    let downloadCount: c_int;
-    let downloadTime: c_int;
     let mut dlSizeBuf = [0 as c_char; 64];
     let mut totalSizeBuf = [0 as c_char; 64];
     let mut xferRateBuf = [0 as c_char; 64];
@@ -73,11 +70,10 @@ fn UI_DisplayDownloadInfo(ui: &mut Ui, downloadName: &CStr) {
     let mut width: c_int;
     let mut leftWidth: c_int;
     let style: c_int = UI_LEFT | UI_SMALLFONT | UI_DROPSHADOW;
-    let s: CString;
 
-    downloadSize = c_ftoi(trap_Cvar_VariableValue(c"cl_downloadSize"));
-    downloadCount = c_ftoi(trap_Cvar_VariableValue(c"cl_downloadCount"));
-    downloadTime = c_ftoi(trap_Cvar_VariableValue(c"cl_downloadTime"));
+    let downloadSize: c_int = c_ftoi(trap_Cvar_VariableValue(c"cl_downloadSize"));
+    let downloadCount: c_int = c_ftoi(trap_Cvar_VariableValue(c"cl_downloadCount"));
+    let downloadTime: c_int = c_ftoi(trap_Cvar_VariableValue(c"cl_downloadTime"));
 
     // (#if 0 bk010104: the values to stderr)
 
@@ -97,11 +93,11 @@ fn UI_DisplayDownloadInfo(ui: &mut Ui, downloadName: &CStr) {
     UI_DrawProportionalString(ui, 8, 160, eta, style, &color_white);
     UI_DrawProportionalString(ui, 8, 224, xfer, style, &color_white);
 
-    if downloadSize > 0 {
-        s = va!(c"%s (%d%%)", downloadName, downloadCount.wrapping_mul(100) / downloadSize);
+    let s: CString = if downloadSize > 0 {
+        va!(c"%s (%d%%)", downloadName, downloadCount.wrapping_mul(100) / downloadSize)
     } else {
-        s = downloadName.to_owned();
-    }
+        downloadName.to_owned()
+    };
 
     UI_DrawProportionalString(ui, leftWidth, 128, &s, style, &color_white);
 
@@ -182,7 +178,6 @@ to prevent it from blinking away too rapidly on local or lan games.
 ========================
 */
 pub fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
-    let s: CString;
     let mut cstate: uiClientState_t = q3zero::zeroed();
     let mut info = [0 as c_char; MAX_INFO_VALUE as usize];
 
@@ -252,12 +247,12 @@ pub fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
     }
     ui.connect.lastConnState = cstate.connState;
 
-    match cstate.connState {
+    let s: CString = match cstate.connState {
         CA_CONNECTING => {
-            s = va!(c"Awaiting challenge...%i", cstate.connectPacketCount);
+            va!(c"Awaiting challenge...%i", cstate.connectPacketCount)
         }
         CA_CHALLENGING => {
-            s = va!(c"Awaiting connection...%i", cstate.connectPacketCount);
+            va!(c"Awaiting connection...%i", cstate.connectPacketCount)
         }
         CA_CONNECTED => {
             let mut downloadName = [0 as c_char; MAX_INFO_VALUE as usize];
@@ -267,11 +262,11 @@ pub fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
                 UI_DisplayDownloadInfo(ui, &cstr(&downloadName));
                 return;
             }
-            s = c"Awaiting gamestate...".to_owned();
+            c"Awaiting gamestate...".to_owned()
         }
         // CA_LOADING, CA_PRIMED, default
         _ => return,
-    }
+    };
 
     UI_DrawProportionalString(ui, 320, 128, &s, UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW, &color_white);
 

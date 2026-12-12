@@ -852,14 +852,13 @@ BotCTFOrders
 ==================
 */
 pub fn BotCTFOrders(bs: usize, g: &mut Game) {
-    let flagstatus: c_int;
 
     //
-    if BotTeam(bs, g) == TEAM_RED as c_int {
-        flagstatus = g.bs(bs).redflagstatus.wrapping_mul(2).wrapping_add(g.bs(bs).blueflagstatus);
+    let flagstatus: c_int = if BotTeam(bs, g) == TEAM_RED as c_int {
+        g.bs(bs).redflagstatus.wrapping_mul(2).wrapping_add(g.bs(bs).blueflagstatus)
     } else {
-        flagstatus = g.bs(bs).blueflagstatus.wrapping_mul(2).wrapping_add(g.bs(bs).redflagstatus);
-    }
+        g.bs(bs).blueflagstatus.wrapping_mul(2).wrapping_add(g.bs(bs).redflagstatus)
+    };
     //
     match flagstatus {
         0 => BotCTFOrders_BothFlagsAtBase(bs, g),

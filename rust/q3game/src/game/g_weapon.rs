@@ -31,10 +31,9 @@ G_BounceProjectile
 pub fn G_BounceProjectile(start: &vec3_t, impact: &vec3_t, dir: &vec3_t, endout: &mut vec3_t) {
     let mut v: vec3_t = [0.0; 3];
     let mut newv: vec3_t = [0.0; 3];
-    let dot: f32;
 
     VectorSubtract(impact, start, &mut v);
-    dot = DotProduct(&v, dir);
+    let dot: f32 = DotProduct(&v, dir);
     VectorMA(&v, -2.0 * dot, dir, &mut newv);
 
     VectorNormalize(&mut newv);
@@ -57,11 +56,8 @@ CheckGauntletAttack
 ===============
 */
 pub fn CheckGauntletAttack(ent: EntNum, g: &mut Game) -> qboolean {
-    let tr: trace_t;
     let mut end: vec3_t = [0.0; 3];
     let tent: EntNum;
-    let traceEnt: EntNum;
-    let damage: c_int;
 
     // set aiming directions
     AngleVectors(
@@ -77,12 +73,12 @@ pub fn CheckGauntletAttack(ent: EntNum, g: &mut Game) -> qboolean {
 
     VectorMA(&g.wp_muzzle, 32.0, &g.wp_forward, &mut end);
 
-    tr = { let a0 = g.wp_muzzle; let a4 = g.ents[ent].s.number; trap_Trace(&a0, None, None, &end, a4, MASK_SHOT, g) };
+    let tr: trace_t = { let a0 = g.wp_muzzle; let a4 = g.ents[ent].s.number; trap_Trace(&a0, None, None, &end, a4, MASK_SHOT, g) };
     if tr.surfaceFlags & SURF_NOIMPACT != 0 {
         return qfalse;
     }
 
-    traceEnt = tr.entityNum as usize;
+    let traceEnt: EntNum = tr.entityNum as usize;
 
     // send blood impact
     if g.ents[traceEnt].takedamage != 0 && g.ents[traceEnt].client.is_some() {
@@ -110,7 +106,7 @@ pub fn CheckGauntletAttack(ent: EntNum, g: &mut Game) -> qboolean {
         }
     }
 
-    damage = c_ftoi(50.0 * g.s_quadFactor);
+    let damage: c_int = c_ftoi(50.0 * g.s_quadFactor);
     {
         let fwd = g.wp_forward;
         G_Damage(traceEnt, Some(ent), Some(ent), Some(&fwd), Some(&tr.endpos), damage, 0, MOD_GAUNTLET, g);
@@ -161,14 +157,13 @@ pub fn Bullet_Fire(ent: EntNum, spread: f32, mut damage: c_int, g: &mut Game) {
     #[cfg(missionpack)]
     let mut bouncedir: vec3_t = [0.0; 3];
     let mut r: f32;
-    let u: f32;
     let mut traceEnt: EntNum;
     let mut passent: c_int;
 
     damage = c_ftoi(damage as f32 * g.s_quadFactor);
 
     r = random() * M_PI as f32 * 2.0;
-    u = sin(r) * crandom() * spread * 16.0;
+    let u: f32 = sin(r) * crandom() * spread * 16.0;
     r = cos(r) * crandom() * spread * 16.0;
     VectorMA(&g.wp_muzzle, (8192 * 16) as f32, &g.wp_forward, &mut end);
     VectorMA(&{ end }, r, &g.wp_right, &mut end);
@@ -274,9 +269,8 @@ BFG
 */
 
 pub fn BFG_Fire(ent: EntNum, g: &mut Game) {
-    let m: EntNum;
 
-    m = fire_bfg(ent, &{ g.wp_muzzle }, &{ g.wp_forward }, g);
+    let m: EntNum = fire_bfg(ent, &{ g.wp_muzzle }, &{ g.wp_forward }, g);
     g.ents[m].damage = c_ftoi(g.ents[m].damage as f32 * g.s_quadFactor);
     g.ents[m].splashDamage = c_ftoi(g.ents[m].splashDamage as f32 * g.s_quadFactor);
 
@@ -389,7 +383,6 @@ pub fn ShotgunPattern(origin: &vec3_t, origin2: &vec3_t, mut seed: c_int, ent: E
     let mut forward_: vec3_t = [0.0; 3];
     let mut right_: vec3_t = [0.0; 3];
     let mut up_: vec3_t = [0.0; 3];
-    let oldScore: c_int;
     let mut hitClient: qboolean = qfalse;
 
     // derive the wp_right and wp_up vectors from the wp_forward vector, because
@@ -398,7 +391,7 @@ pub fn ShotgunPattern(origin: &vec3_t, origin2: &vec3_t, mut seed: c_int, ent: E
     PerpendicularVector(&mut right_, &forward_);
     CrossProduct(&forward_, &right_, &mut up_);
 
-    oldScore = g.clients[g.ents[ent].client.n()].ps.persistant[PERS_SCORE as usize];
+    let oldScore: c_int = g.clients[g.ents[ent].client.n()].ps.persistant[PERS_SCORE as usize];
     let _ = oldScore; // unused in the C too
 
     // generate the "random" spread pattern
@@ -417,10 +410,9 @@ pub fn ShotgunPattern(origin: &vec3_t, origin2: &vec3_t, mut seed: c_int, ent: E
 }
 
 pub fn weapon_supershotgun_fire(ent: EntNum, g: &mut Game) {
-    let tent: EntNum;
 
     // send shotgun blast
-    tent = G_TempEntity(&{ g.wp_muzzle }, EV_SHOTGUN, g);
+    let tent: EntNum = G_TempEntity(&{ g.wp_muzzle }, EV_SHOTGUN, g);
     let fwd = g.wp_forward;
     VectorScale(&fwd, 4096.0, &mut g.ents[tent].s.origin2);
     SnapVector(&mut g.ents[tent].s.origin2);
@@ -441,13 +433,12 @@ GRENADE LAUNCHER
 */
 
 pub fn weapon_grenadelauncher_fire(ent: EntNum, g: &mut Game) {
-    let m: EntNum;
 
     // extra vertical velocity
     g.wp_forward[2] += 0.2f32;
     VectorNormalize(&mut g.wp_forward);
 
-    m = fire_grenade(ent, &{ g.wp_muzzle }, &{ g.wp_forward }, g);
+    let m: EntNum = fire_grenade(ent, &{ g.wp_muzzle }, &{ g.wp_forward }, g);
     g.ents[m].damage = c_ftoi(g.ents[m].damage as f32 * g.s_quadFactor);
     g.ents[m].splashDamage = c_ftoi(g.ents[m].splashDamage as f32 * g.s_quadFactor);
 
@@ -463,9 +454,8 @@ ROCKET
 */
 
 pub fn Weapon_RocketLauncher_Fire(ent: EntNum, g: &mut Game) {
-    let m: EntNum;
 
-    m = fire_rocket(ent, &{ g.wp_muzzle }, &{ g.wp_forward }, g);
+    let m: EntNum = fire_rocket(ent, &{ g.wp_muzzle }, &{ g.wp_forward }, g);
     g.ents[m].damage = c_ftoi(g.ents[m].damage as f32 * g.s_quadFactor);
     g.ents[m].splashDamage = c_ftoi(g.ents[m].splashDamage as f32 * g.s_quadFactor);
 
@@ -481,9 +471,8 @@ PLASMA GUN
 */
 
 pub fn Weapon_Plasmagun_Fire(ent: EntNum, g: &mut Game) {
-    let m: EntNum;
 
-    m = fire_plasma(ent, &{ g.wp_muzzle }, &{ g.wp_forward }, g);
+    let m: EntNum = fire_plasma(ent, &{ g.wp_muzzle }, &{ g.wp_forward }, g);
     g.ents[m].damage = c_ftoi(g.ents[m].damage as f32 * g.s_quadFactor);
     g.ents[m].splashDamage = c_ftoi(g.ents[m].splashDamage as f32 * g.s_quadFactor);
 
@@ -513,14 +502,13 @@ pub fn weapon_railgun_fire(ent: EntNum, g: &mut Game) {
     let mut trace: trace_t;
     let mut tent: EntNum;
     let mut traceEnt: EntNum;
-    let damage: c_int;
     let mut hits: c_int;
     let mut unlinked: usize;
     let mut passent: c_int;
     let mut unlinkedEntities: [EntNum; MAX_RAIL_HITS] = [0; MAX_RAIL_HITS];
     let client = g.ents[ent].client.n();
 
-    damage = c_ftoi(100.0 * g.s_quadFactor);
+    let damage: c_int = c_ftoi(100.0 * g.s_quadFactor);
 
     VectorMA(&g.wp_muzzle, 8192.0, &g.wp_forward, &mut end);
 
@@ -732,10 +720,9 @@ pub fn Weapon_LightningFire(ent: EntNum, g: &mut Game) {
     let mut bouncedir: vec3_t = [0.0; 3];
     let mut traceEnt: EntNum;
     let mut tent: EntNum;
-    let damage: c_int;
     let mut passent: c_int;
 
-    damage = c_ftoi(8.0 * g.s_quadFactor);
+    let damage: c_int = c_ftoi(8.0 * g.s_quadFactor);
 
     passent = g.ents[ent].s.number;
     for i in 0..10 {
@@ -864,13 +851,12 @@ PROXIMITY MINE LAUNCHER
 
 #[cfg(missionpack)]
 pub fn weapon_proxlauncher_fire(ent: EntNum, g: &mut Game) {
-    let m: EntNum;
 
     // extra vertical velocity
     g.wp_forward[2] += 0.2f32;
     VectorNormalize(&mut g.wp_forward);
 
-    m = fire_prox(ent, &{ g.wp_muzzle }, &{ g.wp_forward }, g);
+    let m: EntNum = fire_prox(ent, &{ g.wp_muzzle }, &{ g.wp_forward }, g);
     g.ents[m].damage = c_ftoi(g.ents[m].damage as f32 * g.s_quadFactor);
     g.ents[m].splashDamage = c_ftoi(g.ents[m].splashDamage as f32 * g.s_quadFactor);
 
@@ -1066,7 +1052,6 @@ fn KamikazeRadiusDamage(origin: &vec3_t, attacker: EntNum, damage: f32, mut radi
     let mut dist: f32;
     let mut ent: EntNum;
     let mut entityList: [c_int; MAX_GENTITIES as usize] = [0; MAX_GENTITIES as usize];
-    let numListedEntities: c_int;
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
     let mut v: vec3_t = [0.0; 3];
@@ -1081,7 +1066,7 @@ fn KamikazeRadiusDamage(origin: &vec3_t, attacker: EntNum, damage: f32, mut radi
         maxs[i] = origin[i] + radius;
     }
 
-    numListedEntities = trap_EntitiesInBox(&mins, &maxs, &mut entityList, g);
+    let numListedEntities: c_int = trap_EntitiesInBox(&mins, &maxs, &mut entityList, g);
 
     for e in 0..numListedEntities {
         ent = entityList[e as usize] as usize;
@@ -1142,7 +1127,6 @@ fn KamikazeShockWave(origin: &vec3_t, attacker: EntNum, damage: f32, push: f32, 
     let mut dist: f32;
     let mut ent: EntNum;
     let mut entityList: [c_int; MAX_GENTITIES as usize] = [0; MAX_GENTITIES as usize];
-    let numListedEntities: c_int;
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
     let mut v: vec3_t = [0.0; 3];
@@ -1157,7 +1141,7 @@ fn KamikazeShockWave(origin: &vec3_t, attacker: EntNum, damage: f32, push: f32, 
         maxs[i] = origin[i] + radius;
     }
 
-    numListedEntities = trap_EntitiesInBox(&mins, &maxs, &mut entityList, g);
+    let numListedEntities: c_int = trap_EntitiesInBox(&mins, &maxs, &mut entityList, g);
 
     for e in 0..numListedEntities {
         ent = entityList[e as usize] as usize;
@@ -1296,12 +1280,10 @@ G_StartKamikaze
 */
 #[cfg(missionpack)]
 pub fn G_StartKamikaze(ent: EntNum, g: &mut Game) {
-    let explosion: EntNum;
-    let te: EntNum;
     let mut snapped: vec3_t;
 
     // start wp_up the explosion logic
-    explosion = G_Spawn(g);
+    let explosion: EntNum = G_Spawn(g);
 
     g.ents[explosion].s.eType = ET_EVENTS + EV_KAMIKAZE;
     g.ents[explosion].eventTime = g.level.time;
@@ -1342,7 +1324,7 @@ pub fn G_StartKamikaze(ent: EntNum, g: &mut Game) {
     }
 
     // play global sound at all clients
-    te = G_TempEntity(&snapped, EV_GLOBAL_TEAM_SOUND, g);
+    let te: EntNum = G_TempEntity(&snapped, EV_GLOBAL_TEAM_SOUND, g);
     g.ents[te].r.svFlags |= SVF_BROADCAST;
     g.ents[te].s.eventParm = GTS_KAMIKAZE;
 }

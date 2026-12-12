@@ -276,7 +276,6 @@ pub fn CG_RailTrail(cx: Cx, ci: usize, start: &mut vec3_t, end: &vec3_t) {
     let mut next_move: vec3_t = [0.0; 3];
     let mut vec: vec3_t = [0.0; 3];
     let mut temp: vec3_t = [0.0; 3];
-    let len: f32;
     let mut i: c_int;
     let mut j: c_int;
     let mut skip: c_int;
@@ -284,7 +283,7 @@ pub fn CG_RailTrail(cx: Cx, ci: usize, start: &mut vec3_t, end: &vec3_t) {
     start[2] -= 4.0;
     VectorCopy(start, &mut move_);
     VectorSubtract(end, start, &mut vec);
-    len = VectorNormalize(&mut vec);
+    let len: f32 = VectorNormalize(&mut vec);
     PerpendicularVector(&mut temp, &vec);
     i = 0;
     while i < 36 {
@@ -396,28 +395,24 @@ pub fn CG_RailTrail(cx: Cx, ci: usize, start: &mut vec3_t, end: &vec3_t) {
 
 /// `wi` is the weapon's slot in cg_weapons
 fn CG_RocketTrail(cx: Cx, ent: EntRef, wi: usize) {
-    let step: c_int;
     let mut origin: vec3_t = [0.0; 3];
     let mut lastPos: vec3_t = [0.0; 3];
     let mut t: c_int;
-    let startTime: c_int;
-    let contents: c_int;
-    let lastContents: c_int;
     let up: vec3_t = [0.0; 3];
 
     if cx.cv.cg_noProjectileTrail.integer != 0 {
         return;
     }
 
-    step = 50;
+    let step: c_int = 50;
 
     let pos = cx.cent(ent).currentState.pos;
-    startTime = cx.cent(ent).trailTime;
+    let startTime: c_int = cx.cent(ent).trailTime;
     t = step.wrapping_mul(startTime.wrapping_add(step) / step);
 
     let time = cx.cg.time;
     BG_EvaluateTrajectory(&pos, time, &mut origin);
-    contents = CG_PointContents(cx, &origin, -1);
+    let contents: c_int = CG_PointContents(cx, &origin, -1);
 
     // if object (e.g. grenade) is stationary, don't toss up smoke
     if pos.trType == TR_STATIONARY {
@@ -426,7 +421,7 @@ fn CG_RocketTrail(cx: Cx, ent: EntRef, wi: usize) {
     }
 
     BG_EvaluateTrajectory(&pos, startTime, &mut lastPos);
-    lastContents = CG_PointContents(cx, &lastPos, -1);
+    let lastContents: c_int = CG_PointContents(cx, &lastPos, -1);
 
     cx.cent_mut(ent).trailTime = time;
 
@@ -452,28 +447,24 @@ fn CG_RocketTrail(cx: Cx, ent: EntRef, wi: usize) {
 
 #[cfg(missionpack)]
 fn CG_NailTrail(cx: Cx, ent: EntRef, wi: usize) {
-    let step: c_int;
     let mut origin: vec3_t = [0.0; 3];
     let mut lastPos: vec3_t = [0.0; 3];
     let mut t: c_int;
-    let startTime: c_int;
-    let contents: c_int;
-    let lastContents: c_int;
     let up: vec3_t = [0.0; 3];
 
     if cx.cv.cg_noProjectileTrail.integer != 0 {
         return;
     }
 
-    step = 50;
+    let step: c_int = 50;
 
     let pos = cx.cent(ent).currentState.pos;
-    startTime = cx.cent(ent).trailTime;
+    let startTime: c_int = cx.cent(ent).trailTime;
     t = step.wrapping_mul(startTime.wrapping_add(step) / step);
 
     let time = cx.cg.time;
     BG_EvaluateTrajectory(&pos, time, &mut origin);
-    contents = CG_PointContents(cx, &origin, -1);
+    let contents: c_int = CG_PointContents(cx, &origin, -1);
 
     // if object (e.g. grenade) is stationary, don't toss up smoke
     if pos.trType == TR_STATIONARY {
@@ -482,7 +473,7 @@ fn CG_NailTrail(cx: Cx, ent: EntRef, wi: usize) {
     }
 
     BG_EvaluateTrajectory(&pos, startTime, &mut lastPos);
-    lastContents = CG_PointContents(cx, &lastPos, -1);
+    let lastContents: c_int = CG_PointContents(cx, &lastPos, -1);
 
     cx.cent_mut(ent).trailTime = time;
 
@@ -936,8 +927,6 @@ fn CG_MapTorsoToWeaponFrame(ci: &clientInfo_t, frame: c_int) -> c_int {
 
 fn CG_CalculateWeaponPosition(cx: &CgState, origin: &mut vec3_t, angles: &mut vec3_t) {
     let mut scale: f32;
-    let delta: c_int;
-    let fracsin: f32;
 
     VectorCopy(&cx.cg.refdef.vieworg, origin);
     VectorCopy(&cx.cg.refdefViewAngles, angles);
@@ -955,7 +944,7 @@ fn CG_CalculateWeaponPosition(cx: &CgState, origin: &mut vec3_t, angles: &mut ve
     angles[PITCH] += cx.cg.xyspeed * cx.cg.bobfracsin * 0.005;
 
     // drop the weapon when landing
-    delta = cx.cg.time.wrapping_sub(cx.cg.landTime);
+    let delta: c_int = cx.cg.time.wrapping_sub(cx.cg.landTime);
     if delta < LAND_DEFLECT_TIME {
         origin[2] += cx.cg.landChange * 0.25 * delta as f32 / LAND_DEFLECT_TIME as f32;
     } else if delta < LAND_DEFLECT_TIME + LAND_RETURN_TIME {
@@ -965,7 +954,7 @@ fn CG_CalculateWeaponPosition(cx: &CgState, origin: &mut vec3_t, angles: &mut ve
 
     // idle drift
     scale = cx.cg.xyspeed + 40.0;
-    fracsin = sin(cx.cg.time as f32 * 0.001);
+    let fracsin: f32 = sin(cx.cg.time as f32 * 0.001);
     angles[ROLL] += scale * fracsin * 0.01;
     angles[YAW] += scale * fracsin * 0.01;
     angles[PITCH] += scale * fracsin * 0.01;
@@ -977,7 +966,6 @@ fn CG_CalculateWeaponPosition(cx: &CgState, origin: &mut vec3_t, angles: &mut ve
 /// so the endpoint will reflect the simulated strike (lagging the predicted
 /// angle)
 fn CG_LightningBolt(cx: Cx, cent: EntRef, origin: &vec3_t) {
-    let trace: trace_t;
     let mut beam: refEntity_t;
     let mut forward: vec3_t = [0.0; 3];
     let mut muzzlePoint: vec3_t = [0.0; 3];
@@ -1038,7 +1026,7 @@ fn CG_LightningBolt(cx: Cx, cent: EntRef, origin: &vec3_t) {
     VectorMA(&muzzlePoint, LIGHTNING_RANGE as f32, &forward, &mut endPoint);
 
     // see if it hit a wall
-    trace = CG_Trace(cx, &muzzlePoint, Some(&vec3_origin), Some(&vec3_origin), &endPoint, number, MASK_SHOT);
+    let trace: trace_t = CG_Trace(cx, &muzzlePoint, Some(&vec3_origin), Some(&vec3_origin), &endPoint, number, MASK_SHOT);
 
     // this is the endpoint
     VectorCopy(&trace.endpos, &mut beam.oldorigin);
@@ -1094,22 +1082,21 @@ const COAST_TIME: c_int = 1000;
 
 fn CG_MachinegunSpinAngle(cx: Cx, cent: EntRef) -> f32 {
     let mut delta: c_int;
-    let angle: f32;
     let speed: f32;
 
     let time = cx.cg.time;
     let c = cx.cent_mut(cent);
     delta = time.wrapping_sub(c.pe.barrelTime);
-    if c.pe.barrelSpinning != 0 {
-        angle = c.pe.barrelAngle + delta as f32 * SPIN_SPEED;
+    let angle: f32 = if c.pe.barrelSpinning != 0 {
+        c.pe.barrelAngle + delta as f32 * SPIN_SPEED
     } else {
         if delta > COAST_TIME {
             delta = COAST_TIME;
         }
 
         speed = 0.5 * (SPIN_SPEED + (COAST_TIME - delta) as f32 / COAST_TIME as f32);
-        angle = c.pe.barrelAngle + delta as f32 * speed;
-    }
+        c.pe.barrelAngle + delta as f32 * speed
+    };
 
     if c.pe.barrelSpinning == (c.currentState.eFlags & EF_FIRING == 0) as qboolean {
         c.pe.barrelTime = time;
@@ -1158,19 +1145,16 @@ pub fn CG_AddPlayerWeapon(cx: Cx, parent: &refEntity_t, ps: Option<&playerState_
     let mut barrel: refEntity_t;
     let mut flash: refEntity_t;
     let mut angles: vec3_t = [0.0; 3];
-    let weaponNum: weapon_t;
-    let weapon: weaponInfo_t;
-    let nonPredictedCent: EntRef;
     //	int	col;
 
     let (number, clientNum, powerups, eFlags, lerpOrigin) = {
         let c = cx.cent(cent);
         (c.currentState.number, c.currentState.clientNum, c.currentState.powerups, c.currentState.eFlags, c.lerpOrigin)
     };
-    weaponNum = cx.cent(cent).currentState.weapon;
+    let weaponNum: weapon_t = cx.cent(cent).currentState.weapon;
 
     CG_RegisterWeapon(cx, weaponNum);
-    weapon = cx.cg_weapons[weaponNum as usize];
+    let weapon: weaponInfo_t = cx.cg_weapons[weaponNum as usize];
 
     // add the weapon
     gun = q3zero::zeroed();
@@ -1181,9 +1165,8 @@ pub fn CG_AddPlayerWeapon(cx: Cx, parent: &refEntity_t, ps: Option<&playerState_
     // set custom shading for railgun refire rate
     if ps.is_some() {
         if cx.cg.predictedPlayerState.weapon == WP_RAILGUN && cx.cg.predictedPlayerState.weaponstate == WEAPON_FIRING {
-            let f: f32;
 
-            f = cx.cg.predictedPlayerState.weaponTime as f32 / 1500.0;
+            let f: f32 = cx.cg.predictedPlayerState.weaponTime as f32 / 1500.0;
             gun.shaderRGBA[1] = 0;
             // out of range for a negative weaponTime (see the module's doc)
             gun.shaderRGBA[2] = c_ftoi(255.0 * (1.0 - f)) as byte;
@@ -1238,7 +1221,7 @@ pub fn CG_AddPlayerWeapon(cx: Cx, parent: &refEntity_t, ps: Option<&playerState_
     // make sure we aren't looking at cg.predictedPlayerEntity for LG
     // (cg_entities[clientNum] is always the entity numbered clientNum, so the
     // C's "fake player" test, on the pointer's offset, never fires)
-    nonPredictedCent = EntRef::Ent(clientNum as usize);
+    let nonPredictedCent: EntRef = EntRef::Ent(clientNum as usize);
 
     // add the flash
     if (weaponNum == WP_LIGHTNING || weaponNum == WP_GAUNTLET || weaponNum == WP_GRAPPLING_HOOK)
@@ -1302,9 +1285,7 @@ pub fn CG_AddPlayerWeapon(cx: Cx, parent: &refEntity_t, ps: Option<&playerState_
 /// the only `ps` the C's callers pass
 pub fn CG_AddViewWeapon(cx: Cx) {
     let mut hand: refEntity_t;
-    let fovOffset: f32;
     let mut angles: vec3_t = [0.0; 3];
-    let weapon: weaponInfo_t;
 
     let ps = cx.cg.predictedPlayerState;
 
@@ -1342,15 +1323,15 @@ pub fn CG_AddViewWeapon(cx: Cx) {
     }
 
     // drop gun lower at higher fov
-    if cx.cv.cg_fov.integer > 90 {
-        fovOffset = -0.2 * cx.cv.cg_fov.integer.wrapping_sub(90) as f32;
+    let fovOffset: f32 = if cx.cv.cg_fov.integer > 90 {
+        -0.2 * cx.cv.cg_fov.integer.wrapping_sub(90) as f32
     } else {
-        fovOffset = 0.0;
-    }
+        0.0
+    };
 
     let cent = EntRef::Predicted; // &cg_entities[cg.snap->ps.clientNum];
     CG_RegisterWeapon(cx, ps.weapon);
-    weapon = cx.cg_weapons[ps.weapon as usize];
+    let weapon: weaponInfo_t = cx.cg_weapons[ps.weapon as usize];
 
     hand = q3zero::zeroed();
 
@@ -1400,10 +1381,8 @@ WEAPON SELECTION
 
 pub fn CG_DrawWeaponSelect(cx: Cx) {
     let mut i: c_int;
-    let bits: c_int;
     let mut count: c_int;
     let mut x: c_int;
-    let y: c_int;
     let w: c_int;
 
     // don't display if dead
@@ -1420,7 +1399,7 @@ pub fn CG_DrawWeaponSelect(cx: Cx) {
     cx.cg.itemPickupTime = 0;
 
     // count the number of weapons owned
-    bits = cx.cg.snap().ps.stats[STAT_WEAPONS as usize];
+    let bits: c_int = cx.cg.snap().ps.stats[STAT_WEAPONS as usize];
     count = 0;
     i = 1;
     while i < 16 {
@@ -1431,7 +1410,7 @@ pub fn CG_DrawWeaponSelect(cx: Cx) {
     }
 
     x = 320 - count * 20;
-    y = 380;
+    let y: c_int = 380;
 
     i = 1;
     while i < 16 {
@@ -1484,7 +1463,6 @@ fn CG_WeaponSelectable(cx: Cx, i: c_int) -> bool {
 
 pub fn CG_NextWeapon_f(cx: Cx) {
     let mut i: c_int;
-    let original: c_int;
 
     if cx.cg.snap.is_none() {
         return;
@@ -1494,7 +1472,7 @@ pub fn CG_NextWeapon_f(cx: Cx) {
     }
 
     cx.cg.weaponSelectTime = cx.cg.time;
-    original = cx.cg.weaponSelect;
+    let original: c_int = cx.cg.weaponSelect;
 
     i = 0;
     while i < 16 {
@@ -1518,7 +1496,6 @@ pub fn CG_NextWeapon_f(cx: Cx) {
 
 pub fn CG_PrevWeapon_f(cx: Cx) {
     let mut i: c_int;
-    let original: c_int;
 
     if cx.cg.snap.is_none() {
         return;
@@ -1528,7 +1505,7 @@ pub fn CG_PrevWeapon_f(cx: Cx) {
     }
 
     cx.cg.weaponSelectTime = cx.cg.time;
-    original = cx.cg.weaponSelect;
+    let original: c_int = cx.cg.weaponSelect;
 
     i = 0;
     while i < 16 {
@@ -1551,7 +1528,6 @@ pub fn CG_PrevWeapon_f(cx: Cx) {
 }
 
 pub fn CG_Weapon_f(cx: Cx) {
-    let num: c_int;
 
     if cx.cg.snap.is_none() {
         return;
@@ -1560,7 +1536,7 @@ pub fn CG_Weapon_f(cx: Cx) {
         return;
     }
 
-    num = atoi(&CG_Argv(cx, 1));
+    let num: c_int = atoi(&CG_Argv(cx, 1));
 
     if num < 1 || num > 15 {
         return;
@@ -1657,16 +1633,15 @@ pub fn CG_FireWeapon(cx: Cx, cent: EntRef) {
 
 /// The lightning gun's impact (and baseq3's default): sfx, mark, radius
 fn lightning_hit(cx: Cx) -> (sfxHandle_t, qhandle_t, f32) {
-    let sfx: sfxHandle_t;
     // no explosion at LG impact, it is added with the beam
     let r = rand() & 3;
-    if r < 2 {
-        sfx = cx.cgs.media.sfx_lghit2;
+    let sfx: sfxHandle_t = if r < 2 {
+        cx.cgs.media.sfx_lghit2
     } else if r == 2 {
-        sfx = cx.cgs.media.sfx_lghit1;
+        cx.cgs.media.sfx_lghit1
     } else {
-        sfx = cx.cgs.media.sfx_lghit3;
-    }
+        cx.cgs.media.sfx_lghit3
+    };
     (sfx, cx.cgs.media.holeMarkShader, 12.0)
 }
 
@@ -1688,7 +1663,6 @@ pub fn CG_MissileHitWall(
     let mut radius: f32;
     let mut light: f32;
     let mut lightColor: vec3_t = [0.0; 3];
-    let alphaFade: qboolean;
     let mut isSprite: qboolean;
     let mut duration: c_int;
     let mut sprOrg: vec3_t = [0.0; 3];
@@ -1868,7 +1842,7 @@ pub fn CG_MissileHitWall(
     //
     // impact mark
     //
-    alphaFade = (mark == cx.cgs.media.energyMarkShader) as qboolean; // plasma fades alpha, all others fade color
+    let alphaFade: qboolean = (mark == cx.cgs.media.energyMarkShader) as qboolean; // plasma fades alpha, all others fade color
     if weapon == WP_RAILGUN {
         // colorize with client color
         let color = cx.cgs.clientinfo[clientNum as usize].color2;
@@ -1917,14 +1891,11 @@ SHOTGUN TRACING
 */
 
 fn CG_ShotgunPellet(cx: Cx, start: &vec3_t, end: &vec3_t, skipNum: c_int) {
-    let tr: trace_t;
-    let sourceContentType: c_int;
-    let destContentType: c_int;
 
-    tr = CG_Trace(cx, start, None, None, end, skipNum, MASK_SHOT);
+    let tr: trace_t = CG_Trace(cx, start, None, None, end, skipNum, MASK_SHOT);
 
-    sourceContentType = trap_CM_PointContents(start, 0);
-    destContentType = trap_CM_PointContents(&tr.endpos, 0);
+    let sourceContentType: c_int = trap_CM_PointContents(start, 0);
+    let destContentType: c_int = trap_CM_PointContents(&tr.endpos, 0);
 
     // FIXME: should probably move this cruft into CG_BubbleTrail
     if sourceContentType == destContentType {
@@ -2027,8 +1998,6 @@ pub fn CG_Tracer(cx: Cx, source: &vec3_t, dest: &vec3_t) {
     let mut right: vec3_t = [0.0; 3];
     let mut verts: [polyVert_t; 4] = [polyVert_t::default(); 4];
     let mut line: vec3_t = [0.0; 3];
-    let len: f32;
-    let begin: f32;
     let mut end: f32;
     let mut start: vec3_t = [0.0; 3];
     let mut finish: vec3_t = [0.0; 3];
@@ -2036,13 +2005,13 @@ pub fn CG_Tracer(cx: Cx, source: &vec3_t, dest: &vec3_t) {
 
     // tracer
     VectorSubtract(dest, source, &mut forward);
-    len = VectorNormalize(&mut forward);
+    let len: f32 = VectorNormalize(&mut forward);
 
     // start at least a little ways from the muzzle
     if len < 100.0 {
         return;
     }
-    begin = 50.0 + random() * (len - 60.0);
+    let begin: f32 = 50.0 + random() * (len - 60.0);
     end = begin + cx.cv.cg_tracerLength.value;
     if end > len {
         end = len;
@@ -2104,7 +2073,6 @@ pub fn CG_Tracer(cx: Cx, source: &vec3_t, dest: &vec3_t) {
 
 fn CG_CalcMuzzlePoint(cx: Cx, entityNum: c_int, muzzle: &mut vec3_t) -> bool {
     let mut forward: vec3_t = [0.0; 3];
-    let anim: c_int;
 
     if entityNum == cx.cg.snap().ps.clientNum {
         let ps = &cx.cg.snap().ps;
@@ -2124,7 +2092,7 @@ fn CG_CalcMuzzlePoint(cx: Cx, entityNum: c_int, muzzle: &mut vec3_t) -> bool {
     VectorCopy(&cent.currentState.pos.trBase, muzzle);
 
     AngleVectors(&cent.currentState.apos.trBase, Some(&mut forward), None, None);
-    anim = cent.currentState.legsAnim & !ANIM_TOGGLEBIT;
+    let anim: c_int = cent.currentState.legsAnim & !ANIM_TOGGLEBIT;
     if anim == LEGS_WALKCR || anim == LEGS_IDLECR {
         muzzle[2] += CROUCH_VIEWHEIGHT as f32;
     } else {

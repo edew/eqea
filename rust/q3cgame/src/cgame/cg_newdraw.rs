@@ -395,16 +395,15 @@ pub fn CG_StatusHandle(cx: Cx, task: c_int) -> qhandle_t {
 
 fn CG_DrawSelectedPlayerStatus(cx: Cx, rect: &rectDef_t) {
     if let Some(ci) = selected_client(cx) {
-        let h: qhandle_t;
-        if cx.cgs.orderPending != 0 {
+        let h: qhandle_t = if cx.cgs.orderPending != 0 {
             // blink the icon
             if cx.cg.time > cx.cgs.orderTime.wrapping_sub(2500) && (cx.cg.time >> 9) & 1 != 0 {
                 return;
             }
-            h = CG_StatusHandle(cx, cx.cgs.currentOrder);
+            CG_StatusHandle(cx, cx.cgs.currentOrder)
         } else {
-            h = CG_StatusHandle(cx, cx.cgs.clientinfo[ci].teamTask);
-        }
+            CG_StatusHandle(cx, cx.cgs.clientinfo[ci].teamTask)
+        };
         CG_DrawPic(cx, rect.x, rect.y, rect.w, rect.h, h);
     }
 }
@@ -1245,7 +1244,6 @@ pub fn CG_DrawNewTeamInfo(
     let mut xx: c_int;
     let mut y: f32;
     let mut len: c_int;
-    let count: c_int;
     let mut hcolor: vec4_t = [0.0; 4];
     let mut pwidth: f32;
     let mut lwidth: f32;
@@ -1255,7 +1253,7 @@ pub fn CG_DrawNewTeamInfo(
 
     // max player name width
     pwidth = 0.0;
-    count = if cx.numSortedTeamPlayers > 8 { 8 } else { cx.numSortedTeamPlayers };
+    let count: c_int = if cx.numSortedTeamPlayers > 8 { 8 } else { cx.numSortedTeamPlayers };
     for i in 0..count {
         let Some(ci) = sortedTeamPlayer(cx, i).and_then(|n| client(cx, n)) else { continue };
         let ci = cx.cgs.clientinfo[ci];

@@ -184,7 +184,6 @@ pub fn G_FilterPacket(from: &CStr, g: &Game) -> qboolean {
     let from = from.to_bytes();
     let at = |p: usize| -> u8 { from.get(p).copied().unwrap_or(0) };
     let mut i: usize;
-    let in_: c_uint;
     // uninitialised in the C (see the module doc)
     let mut m = [0 as byte; 4];
     let mut p: usize;
@@ -204,7 +203,7 @@ pub fn G_FilterPacket(from: &CStr, g: &Game) -> qboolean {
         p += 1;
     }
 
-    in_ = c_uint::from_ne_bytes(m);
+    let in_: c_uint = c_uint::from_ne_bytes(m);
 
     for f in &g.ipFilters {
         if (in_ & f.mask) == f.compare {

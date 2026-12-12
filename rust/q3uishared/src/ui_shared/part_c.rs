@@ -471,7 +471,6 @@ pub fn BindingFromName(dc: &mut dyn UiHost, cvar: &CStr) {
 pub fn Item_Slider_Paint(dc: &mut dyn UiHost, item: ItemRef) {
     let mut newColor: vec4_t = [0.0; 4];
     let mut x: f32;
-    let y: f32;
     let focusColor = dc.sh().menu(item.menu()).focusColor;
 
     let cvar = dc.sh().item(item).cvar;
@@ -488,7 +487,7 @@ pub fn Item_Slider_Paint(dc: &mut dyn UiHost, item: ItemRef) {
         newColor = dc.sh().item(item).window.foreColor;
     }
 
-    y = dc.sh().item(item).window.rect.y;
+    let y: f32 = dc.sh().item(item).window.rect.y;
     if dc.sh().item(item).text.is_some() {
         Item_Text_Paint(dc, item);
         let it = dc.sh().item(item);
@@ -557,7 +556,6 @@ pub fn Display_KeyBindPending(dc: &mut dyn UiHost) -> qboolean {
 }
 
 pub fn Item_Bind_HandleKey(dc: &mut dyn UiHost, item: ItemRef, key: c_int, down: qboolean) -> qboolean {
-    let id: c_int;
 
     let cvar = match dc.sh().item(item).cvar {
         Some(c) => dc.sh().str(c).to_owned(),
@@ -619,7 +617,7 @@ pub fn Item_Bind_HandleKey(dc: &mut dyn UiHost, item: ItemRef, key: c_int, down:
         }
     }
 
-    id = BindingIDFromName(dc, &cvar);
+    let id: c_int = BindingIDFromName(dc, &cvar);
 
     if id != -1 {
         let id = id as usize;
@@ -670,7 +668,6 @@ pub fn Item_Model_Paint(dc: &mut dyn UiHost, item: ItemRef) {
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
-    let angles: vec3_t;
     let it = dc.sh().item(item).clone();
     let mut model = match it.typeData {
         TypeData::Model(m) => m,
@@ -735,7 +732,7 @@ pub fn Item_Model_Paint(dc: &mut dyn UiHost, item: ItemRef) {
             i.typeData = TypeData::Model(model);
         }
     }
-    angles = [0.0, model.angle as f32, 0.0];
+    let angles: vec3_t = [0.0, model.angle as f32, 0.0];
     q3shared::q_math::AnglesToAxis(&angles, &mut ent.axis);
 
     ent.hModel = it.asset;
@@ -752,7 +749,6 @@ pub fn Item_ListBox_Paint(dc: &mut dyn UiHost, item: ItemRef) {
     let mut x: f32;
     let mut y: f32;
     let mut size: f32;
-    let count: f32;
     let mut i: f32;
     let mut thumb: f32;
     let mut image: qhandle_t;
@@ -770,7 +766,7 @@ pub fn Item_ListBox_Paint(dc: &mut dyn UiHost, item: ItemRef) {
     // elements are enumerated from the DC and either text or image handles are acquired from the DC as well
     // textscale is used to size the text, textalignx and textaligny are used to size image elements
     // there is no clipping available so only the last completely visible item is painted
-    count = dc.feederCount(it.special) as f32;
+    let count: f32 = dc.feederCount(it.special) as f32;
     // default is vertical if horizontal flag is not here
     if it.window.flags & WINDOW_HORIZONTAL != 0 {
         // draw scrollbar in bottom of the window

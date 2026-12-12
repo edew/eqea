@@ -442,7 +442,6 @@ fn UI_SwingAngles(
 ) {
     let mut swing: f32;
     let mut move_: f32;
-    let scale: f32;
 
     if *swinging == 0 {
         // see if a swing should be started
@@ -460,13 +459,13 @@ fn UI_SwingAngles(
     // so it doesn't seem so linear
     swing = AngleSubtract(destination, *angle);
     let s = swing.abs();
-    if s < swingTolerance * 0.5 {
-        scale = 0.5;
+    let scale: f32 = if s < swingTolerance * 0.5 {
+        0.5
     } else if s < swingTolerance {
-        scale = 1.0;
+        1.0
     } else {
-        scale = 2.0;
-    }
+        2.0
+    };
 
     // swing towards the destination angle
     if swing >= 0.0 {
@@ -621,19 +620,18 @@ UI_MachinegunSpinAngle
 ======================
 */
 pub fn UI_MachinegunSpinAngle(ui: &mut UiState, pi: &mut playerInfo_t) -> f32 {
-    let angle: f32;
 
     let mut delta = ui.dp_realtime.wrapping_sub(pi.barrelTime);
-    if pi.barrelSpinning != 0 {
-        angle = pi.barrelAngle + delta as f32 * SPIN_SPEED;
+    let angle: f32 = if pi.barrelSpinning != 0 {
+        pi.barrelAngle + delta as f32 * SPIN_SPEED
     } else {
         if delta > COAST_TIME {
             delta = COAST_TIME;
         }
 
         let speed = 0.5 * (SPIN_SPEED + (COAST_TIME.wrapping_sub(delta)) as f32 / COAST_TIME as f32);
-        angle = pi.barrelAngle + delta as f32 * speed;
-    }
+        pi.barrelAngle + delta as f32 * speed
+    };
 
     let mut torsoAnim = pi.torsoAnim & !ANIM_TOGGLEBIT;
     if torsoAnim == TORSO_ATTACK2 {
@@ -878,9 +876,8 @@ UI_FileExists
 ==========================
 */
 fn UI_FileExists(filename: &CStr) -> qboolean {
-    let len: c_int;
 
-    len = trap_FS_FOpenFile(filename, None, FS_READ);
+    let len: c_int = trap_FS_FOpenFile(filename, None, FS_READ);
     if len > 0 {
         return qtrue;
     }

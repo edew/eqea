@@ -811,13 +811,12 @@ fn CG_DrawTeamOverlay(cx: Cx, mut y: f32, right: qboolean, upper: qboolean) -> f
 
     let h = plyrs * th;
 
-    let ret_y: c_int;
-    if upper != 0 {
-        ret_y = c_ftoi(y + h as f32);
+    let ret_y: c_int = if upper != 0 {
+        c_ftoi(y + h as f32)
     } else {
         y -= h as f32;
-        ret_y = c_ftoi(y);
-    }
+        c_ftoi(y)
+    };
 
     if myteam == TEAM_RED as c_int {
         hcolor = [1.0, 0.0, 0.0, 0.33];
@@ -1157,13 +1156,12 @@ fn CG_DrawPowerups(mut cx: Cx, mut y: f32) -> f32 {
                 trap_R_SetColor(Some(&modulate));
             }
 
-            let size: f32;
-            if cx.cg.powerupActive == sorted[i] && cx.cg.time.wrapping_sub(cx.cg.powerupTime) < PULSE_TIME as c_int {
+            let size: f32 = if cx.cg.powerupActive == sorted[i] && cx.cg.time.wrapping_sub(cx.cg.powerupTime) < PULSE_TIME as c_int {
                 let f = 1.0 - (cx.cg.time as f32 - cx.cg.powerupTime as f32) / PULSE_TIME as f32;
-                size = ICON_SIZE as f32 * (1.0 + (PULSE_SCALE - 1.0) * f);
+                ICON_SIZE as f32 * (1.0 + (PULSE_SCALE - 1.0) * f)
             } else {
-                size = ICON_SIZE as f32;
-            }
+                ICON_SIZE as f32
+            };
 
             CG_DrawPic(
                 cx,
@@ -1900,14 +1898,13 @@ fn CG_DrawVote(cx: Cx) {
 
 /// CG_DrawTeamVote
 fn CG_DrawTeamVote(cx: Cx) {
-    let cs_offset: usize;
-    if cx.cgs.clientinfo[0].team == TEAM_RED {
-        cs_offset = 0;
+    let cs_offset: usize = if cx.cgs.clientinfo[0].team == TEAM_RED {
+        0
     } else if cx.cgs.clientinfo[0].team == TEAM_BLUE {
-        cs_offset = 1;
+        1
     } else {
         return;
-    }
+    };
 
     if cx.cgs.teamVoteTime[cs_offset] == 0 {
         return;

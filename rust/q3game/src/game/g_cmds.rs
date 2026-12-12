@@ -41,30 +41,27 @@ pub fn DeathmatchScoreboardMessage(ent: EntNum, g: &mut Game) {
     let mut stringlength: usize;
     let mut i: c_int;
     let mut j: usize;
-    let numSorted: c_int;
-    let scoreFlags: c_int;
     let mut accuracy: c_int;
     let mut perfect: c_int;
 
     // send the latest information on all clients
     string[0] = 0;
     stringlength = 0;
-    scoreFlags = 0;
+    let scoreFlags: c_int = 0;
 
-    numSorted = g.level.numConnectedClients;
+    let numSorted: c_int = g.level.numConnectedClients;
 
     i = 0;
     while i < numSorted {
-        let ping: c_int;
 
         let sorted = g.level.sortedClients[i as usize];
         let cl = &g.clients[sorted as usize];
 
-        if cl.pers.connected == CON_CONNECTING {
-            ping = -1;
+        let ping: c_int = if cl.pers.connected == CON_CONNECTING {
+            -1
         } else {
-            ping = if cl.ps.ping < 999 { cl.ps.ping } else { 999 };
-        }
+            if cl.ps.ping < 999 { cl.ps.ping } else { 999 }
+        };
 
         if cl.accuracy_shots != 0 {
             accuracy = cl.accuracy_hits.wrapping_mul(100).wrapping_div(cl.accuracy_shots);
@@ -147,7 +144,6 @@ ConcatArgs
 
 pub fn ConcatArgs(start: c_int) -> CString {
     let mut i: c_int;
-    let c: c_int;
     let mut tlen: c_int;
     let mut len: c_int;
     let mut arg: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
@@ -155,7 +151,7 @@ pub fn ConcatArgs(start: c_int) -> CString {
     let mut line: Vec<u8> = Vec::new();
 
     len = 0;
-    c = trap_Argc();
+    let c: c_int = trap_Argc();
     i = start;
     while i < c {
         trap_Argv(i, &mut arg);
@@ -263,7 +259,6 @@ Give items to a client
 ==================
 */
 pub fn Cmd_Give_f(ent: EntNum, g: &mut Game) {
-    let give_all: qboolean;
     let mut i: c_int;
 
     if CheatsOk(ent, g) == 0 {
@@ -274,11 +269,11 @@ pub fn Cmd_Give_f(ent: EntNum, g: &mut Game) {
     let name = ConcatArgs(1);
     let name: &CStr = &name;
 
-    if Q_stricmp(name, c"all") == 0 {
-        give_all = qtrue;
+    let give_all: qboolean = if Q_stricmp(name, c"all") == 0 {
+        qtrue
     } else {
-        give_all = qfalse;
-    }
+        qfalse
+    };
 
     if give_all != 0 || Q_stricmp(name, c"health") == 0 {
         g.ents[ent].health = g.clients[client].ps.stats[STAT_MAX_HEALTH as usize];
@@ -366,18 +361,17 @@ argv(0) god
 ==================
 */
 pub fn Cmd_God_f(ent: EntNum, g: &mut Game) {
-    let msg: &CStr;
 
     if CheatsOk(ent, g) == 0 {
         return;
     }
 
     g.ents[ent].flags ^= FL_GODMODE;
-    if (g.ents[ent].flags & FL_GODMODE) == 0 {
-        msg = c"godmode OFF\n";
+    let msg: &CStr = if (g.ents[ent].flags & FL_GODMODE) == 0 {
+        c"godmode OFF\n"
     } else {
-        msg = c"godmode ON\n";
-    }
+        c"godmode ON\n"
+    };
 
     trap_SendServerCommand(ent as c_int, &va!(c"print \"%s\"", msg));
 }
@@ -392,18 +386,17 @@ argv(0) notarget
 ==================
 */
 pub fn Cmd_Notarget_f(ent: EntNum, g: &mut Game) {
-    let msg: &CStr;
 
     if CheatsOk(ent, g) == 0 {
         return;
     }
 
     g.ents[ent].flags ^= FL_NOTARGET;
-    if (g.ents[ent].flags & FL_NOTARGET) == 0 {
-        msg = c"notarget OFF\n";
+    let msg: &CStr = if (g.ents[ent].flags & FL_NOTARGET) == 0 {
+        c"notarget OFF\n"
     } else {
-        msg = c"notarget ON\n";
-    }
+        c"notarget ON\n"
+    };
 
     trap_SendServerCommand(ent as c_int, &va!(c"print \"%s\"", msg));
 }
@@ -416,18 +409,17 @@ argv(0) noclip
 ==================
 */
 pub fn Cmd_Noclip_f(ent: EntNum, g: &mut Game) {
-    let msg: &CStr;
 
     if CheatsOk(ent, g) == 0 {
         return;
     }
 
     let client = g.ents[ent].client.n();
-    if g.clients[client].noclip != 0 {
-        msg = c"noclip OFF\n";
+    let msg: &CStr = if g.clients[client].noclip != 0 {
+        c"noclip OFF\n"
     } else {
-        msg = c"noclip ON\n";
-    }
+        c"noclip ON\n"
+    };
     g.clients[client].noclip = (g.clients[client].noclip == 0) as qboolean;
 
     trap_SendServerCommand(ent as c_int, &va!(c"print \"%s\"", msg));
@@ -471,14 +463,13 @@ hide the scoreboard, and take a special screenshot
 pub fn Cmd_TeamTask_f(ent: EntNum, g: &mut Game) {
     let mut userinfo: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
     let mut arg: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
-    let task: c_int;
     let client: c_int = g.ents[ent].client.n() as c_int;
 
     if trap_Argc() != 2 {
         return;
     }
     trap_Argv(1, &mut arg);
-    task = atoi(&cstr(&arg));
+    let task: c_int = atoi(&cstr(&arg));
 
     trap_GetUserinfo(client, &mut userinfo);
     Info_SetValueForKey(&mut userinfo, c"teamtask", &va!(c"%d", task));
@@ -532,8 +523,6 @@ SetTeam
 */
 pub fn SetTeam(ent: EntNum, s: &CStr, g: &mut Game) {
     let mut team: c_int;
-    let oldTeam: c_int;
-    let clientNum: c_int;
     let mut specState: spectatorState_t;
     let mut specClient: c_int;
     let teamLeader: c_int;
@@ -543,7 +532,7 @@ pub fn SetTeam(ent: EntNum, s: &CStr, g: &mut Game) {
     //
     let client = g.ents[ent].client.n();
 
-    clientNum = client as c_int;
+    let clientNum: c_int = client as c_int;
     specClient = 0;
     specState = SPECTATOR_NOT;
     if Q_stricmp(s, c"scoreboard") == 0 || Q_stricmp(s, c"score") == 0 {
@@ -606,7 +595,7 @@ pub fn SetTeam(ent: EntNum, s: &CStr, g: &mut Game) {
     //
     // decide if we will allow the change
     //
-    oldTeam = g.clients[client].sess.sessionTeam;
+    let oldTeam: c_int = g.clients[client].sess.sessionTeam;
     if team == oldTeam && team != TEAM_SPECTATOR {
         return;
     }
@@ -725,7 +714,6 @@ Cmd_Follow_f
 =================
 */
 pub fn Cmd_Follow_f(ent: EntNum, g: &mut Game) {
-    let i: c_int;
     let mut arg: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
 
     let client = g.ents[ent].client.n();
@@ -737,7 +725,7 @@ pub fn Cmd_Follow_f(ent: EntNum, g: &mut Game) {
     }
 
     trap_Argv(1, &mut arg);
-    i = ClientNumberFromString(ent, &cstr(&arg), g);
+    let i: c_int = ClientNumberFromString(ent, &cstr(&arg), g);
     if i == -1 {
         return;
     }
@@ -773,7 +761,6 @@ Cmd_FollowCycle_f
 */
 pub fn Cmd_FollowCycle_f(ent: EntNum, dir: c_int, g: &mut Game) {
     let mut clientnum: c_int;
-    let original: c_int;
 
     let client = g.ents[ent].client.n();
     // if they are playing a tournement game, count as a loss
@@ -790,7 +777,7 @@ pub fn Cmd_FollowCycle_f(ent: EntNum, dir: c_int, g: &mut Game) {
     }
 
     clientnum = g.clients[client].sess.spectatorClient;
-    original = clientnum;
+    let original: c_int = clientnum;
     loop {
         clientnum = clientnum.wrapping_add(dir);
         if clientnum >= g.level.maxclients {
@@ -861,7 +848,6 @@ fn G_SayTo(ent: EntNum, other: EntNum, mode: c_int, color: c_int, name: &CStr, m
 // #define EC		"\x19"
 
 pub fn G_Say(ent: EntNum, target: Option<EntNum>, mut mode: c_int, chatText: &CStr, g: &mut Game) {
-    let color: c_int;
     let mut name: [c_char; 64] = [0; 64];
     // don't let text be too long for malicious reasons
     let mut text: [c_char; MAX_SAY_TEXT as usize] = [0; MAX_SAY_TEXT as usize];
@@ -873,7 +859,7 @@ pub fn G_Say(ent: EntNum, target: Option<EntNum>, mut mode: c_int, chatText: &CS
         mode = SAY_ALL;
     }
 
-    match mode {
+    let color: c_int = match mode {
         SAY_TEAM => {
             g_logprintf!(g, c"sayteam: %s: %s\n", netname, chatText);
             if Team_GetLocationMsg(ent, &mut location, g) != 0 {
@@ -888,7 +874,7 @@ pub fn G_Say(ent: EntNum, target: Option<EntNum>, mut mode: c_int, chatText: &CS
             } else {
                 com_sprintf!(&mut name, c"\x19(%s%c%c\x19)\x19: ", netname, q3shared::q_shared::Q_COLOR_ESCAPE as c_int, COLOR_WHITE as c_int);
             }
-            color = COLOR_CYAN as c_int;
+            COLOR_CYAN as c_int
         }
         SAY_TELL => {
             // (the C reads target->client without a check; see the module comment)
@@ -914,15 +900,15 @@ pub fn G_Say(ent: EntNum, target: Option<EntNum>, mut mode: c_int, chatText: &CS
             } else {
                 com_sprintf!(&mut name, c"\x19[%s%c%c\x19]\x19: ", netname, q3shared::q_shared::Q_COLOR_ESCAPE as c_int, COLOR_WHITE as c_int);
             }
-            color = COLOR_MAGENTA as c_int;
+            COLOR_MAGENTA as c_int
         }
         _ => {
             // default: SAY_ALL
             g_logprintf!(g, c"say: %s: %s\n", netname, chatText);
             com_sprintf!(&mut name, c"%s%c%c\x19: ", netname, q3shared::q_shared::Q_COLOR_ESCAPE as c_int, COLOR_WHITE as c_int);
-            color = COLOR_GREEN as c_int;
+            COLOR_GREEN as c_int
         }
-    }
+    };
 
     Q_strncpyz(&mut text, chatText);
 
@@ -965,7 +951,6 @@ Cmd_Tell_f
 ==================
 */
 fn Cmd_Tell_f(ent: EntNum, g: &mut Game) {
-    let targetNum: c_int;
     let mut arg: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
 
     if trap_Argc() < 2 {
@@ -973,7 +958,7 @@ fn Cmd_Tell_f(ent: EntNum, g: &mut Game) {
     }
 
     trap_Argv(1, &mut arg);
-    targetNum = atoi(&cstr(&arg));
+    let targetNum: c_int = atoi(&cstr(&arg));
     if targetNum < 0 || targetNum >= g.level.maxclients {
         return;
     }
@@ -1079,7 +1064,6 @@ Cmd_VoiceTell_f
 ==================
 */
 fn Cmd_VoiceTell_f(ent: EntNum, voiceonly: qboolean, g: &mut Game) {
-    let targetNum: c_int;
     let mut arg: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
 
     if trap_Argc() < 2 {
@@ -1087,7 +1071,7 @@ fn Cmd_VoiceTell_f(ent: EntNum, voiceonly: qboolean, g: &mut Game) {
     }
 
     trap_Argv(1, &mut arg);
-    targetNum = atoi(&cstr(&arg));
+    let targetNum: c_int = atoi(&cstr(&arg));
     if targetNum < 0 || targetNum >= g.level.maxclients {
         return;
     }
@@ -1200,14 +1184,12 @@ const gc_orders: [&CStr; 7] = [
 ];
 
 pub fn Cmd_GameCommand_f(ent: EntNum, g: &mut Game) {
-    let player: c_int;
-    let order: c_int;
     let mut str: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
 
     trap_Argv(1, &mut str);
-    player = atoi(&cstr(&str));
+    let player: c_int = atoi(&cstr(&str));
     trap_Argv(2, &mut str);
-    order = atoi(&cstr(&str));
+    let order: c_int = atoi(&cstr(&str));
 
     if player < 0 || player >= MAX_CLIENTS {
         return;
@@ -1405,21 +1387,19 @@ Cmd_CallTeamVote_f
 */
 pub fn Cmd_CallTeamVote_f(ent: EntNum, g: &mut Game) {
     let mut i: c_int;
-    let team: c_int;
-    let cs_offset: c_int;
     let mut arg1: [c_char; MAX_STRING_TOKENS as usize] = [0; MAX_STRING_TOKENS as usize];
     let mut arg2: [c_char; MAX_STRING_TOKENS as usize] = [0; MAX_STRING_TOKENS as usize];
     let arg2_size = MAX_STRING_TOKENS as usize;
 
     let client = g.ents[ent].client.n();
-    team = g.clients[client].sess.sessionTeam;
-    if team == TEAM_RED {
-        cs_offset = 0;
+    let team: c_int = g.clients[client].sess.sessionTeam;
+    let cs_offset: c_int = if team == TEAM_RED {
+        0
     } else if team == TEAM_BLUE {
-        cs_offset = 1;
+        1
     } else {
         return;
-    }
+    };
     let co = cs_offset as usize;
 
     if g.cv.g_allowVote.integer == 0 {
@@ -1564,19 +1544,17 @@ Cmd_TeamVote_f
 ==================
 */
 pub fn Cmd_TeamVote_f(ent: EntNum, g: &mut Game) {
-    let team: c_int;
-    let cs_offset: c_int;
     let mut msg: [c_char; 64] = [0; 64];
 
     let client = g.ents[ent].client.n();
-    team = g.clients[client].sess.sessionTeam;
-    if team == TEAM_RED {
-        cs_offset = 0;
+    let team: c_int = g.clients[client].sess.sessionTeam;
+    let cs_offset: c_int = if team == TEAM_RED {
+        0
     } else if team == TEAM_BLUE {
-        cs_offset = 1;
+        1
     } else {
         return;
-    }
+    };
     let co = cs_offset as usize;
 
     if g.level.teamVoteTime[co] == 0 {

@@ -83,28 +83,23 @@ UI_CDKeyMenu_DrawKey
 =================
 */
 fn UI_CDKeyMenu_DrawKey(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
-    let focus: bool;
     let mut style: c_int;
     let c: c_char;
-    let color: &vec4_t;
-    let x: c_int;
-    let y: c_int;
-    let val: c_int;
 
     let cursor = m.frame().cursor;
     let f = m.item(id).field();
 
-    focus = cursor == f.generic.menuPosition;
+    let focus: bool = cursor == f.generic.menuPosition;
 
     style = UI_LEFT;
-    if focus {
-        color = &color_yellow;
+    let color: &vec4_t = if focus {
+        &color_yellow
     } else {
-        color = &color_orange;
-    }
+        &color_orange
+    };
 
-    x = 320 - 8 * BIGCHAR_WIDTH;
-    y = 240 - BIGCHAR_HEIGHT / 2;
+    let x: c_int = 320 - 8 * BIGCHAR_WIDTH;
+    let y: c_int = 240 - BIGCHAR_HEIGHT / 2;
     UI_FillRect(ui, x as f32, y as f32, (16 * BIGCHAR_WIDTH) as f32, BIGCHAR_HEIGHT as f32, &listbar_color);
     UI_DrawString(ui, x, y, &cstr(&f.field.buffer), style, color);
 
@@ -122,7 +117,7 @@ fn UI_CDKeyMenu_DrawKey(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
         UI_DrawChar(ui, x + f.field.cursor * BIGCHAR_WIDTH, y, c as c_int, style, &color_white);
     }
 
-    val = UI_CDKeyMenu_PreValidateKey(&cstr(&f.field.buffer));
+    let val: c_int = UI_CDKeyMenu_PreValidateKey(&cstr(&f.field.buffer));
     if val == 1 {
         UI_DrawProportionalString(ui, 320, 376, c"Please enter your CD Key", UI_CENTER | UI_SMALLFONT, &color_yellow);
     } else if val == 0 {

@@ -153,14 +153,13 @@ PlayerModel_UpdateModel
 */
 fn PlayerModel_UpdateModel(ui: &mut Ui, s: &mut playermodel_t) {
     let mut viewangles: vec3_t = [0.0; 3];
-    let moveangles: vec3_t;
 
     s.playerinfo = q3zero::zeroed();
 
     viewangles[YAW] = (180 - 30) as f32;
     viewangles[PITCH] = 0.0;
     viewangles[ROLL] = 0.0;
-    moveangles = [0.0; 3]; // VectorClear
+    let moveangles: vec3_t = [0.0; 3]; // VectorClear
 
     UI_PlayerInfo_SetModel(&mut s.playerinfo, &cstr(&s.modelskin));
     UI_PlayerInfo_SetInfo(
