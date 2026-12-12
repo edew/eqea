@@ -71,17 +71,21 @@ For changes that must not move a pixel: `harness/golden.sh x64-vk` (about
 - `upstream/` is id's original C, as a submodule. It is for reading; nothing
   builds it.
 
-The code is a close translation of the C. Each crate's globals sit in one
-state struct. Most functions are still `unsafe fn` over raw pointers into
-that state. Errors are `ComResult`s in the engine and end at Com_Init or
-Com_Frame. The game modules, botlib and the renderer raise them instead,
-and so do the engine functions they call through a C ABI
-(qcommon/src/raising.rs, q3shared/src/error.rs). Make it idiomatic where you are working, and let
-the gate tell you whether the game changed.
+The code is a close translation of the C, in safe Rust. Each crate's globals
+sit in one state struct in a `Global`, entered once at an engine entry point
+and passed down as `&mut`. Errors are `ComResult`s in the engine and end at
+Com_Init or Com_Frame. The game modules, botlib and the renderer raise them
+instead (qcommon/src/raising.rs, q3shared/src/error.rs). Make it idiomatic
+where you are working, and let the gate tell you whether the game changed.
 
 ## Plan: safe Rust
 
-The goal is `#![forbid(unsafe_code)]` in every crate, and no functions
+**Done.** Every crate except q3core and q3zero is `#![forbid(unsafe_code)]`,
+and nothing hands out `&'static mut` to global state (`harness/errs.sh
+--done` is the check). The gate, the golden frames, the ASan botmatch and the
+Team Arena maps and botmatch pass. The text below is how it was done.
+
+The goal was `#![forbid(unsafe_code)]` in every crate, and no functions
 handing out `&'static mut` to global state.
 
 **Why it has been slow.** Removing `unsafe` one crate at a time, keeping
@@ -120,8 +124,8 @@ The waves follow the crate dependencies:
 | W2 | qcommon, q3renderer, q3platform, q3host |
 | W3 | q3cl, q3sv, q3sdl, q3client, q3server |
 
-The pilot is W0 plus q3cgame. If it lands in a few hours, the rest runs the
-same way.
+W0 and W1 were the pilot; W2 and W3 ran the same way. q3raw, the adapter the
+unconverted crates used, and the zone and hunk allocators are deleted.
 
 **Type guide** (settled by the pilot; a module crate is `forbid(unsafe_code)`):
 - Strings in: `&CStr` (literals `c"..."`). Out buffers: `&mut [c_char]`, its
@@ -138,23 +142,26 @@ same way.
   local entity a slot in its `ListPool`, a snapshot a slot (`Idx`). A pointer
   to a value that is only a local (refEntity_t, trace_t) is `&`/`&mut`.
 - Out-parameters: return values (or `&mut` of the caller's local).
-- Global state: a `cx: Cx` first parameter (`Cx` is `&mut CgState`), taken at
-  an engine entry by `enter()` (a panicking guard, no `unsafe`); never an
-  accessor. Callbacks the module hands to library code (pmove's trace,
+- Global state: the state is the first parameter, named for its crate
+  (`cx: Cx` in cgame, `r: &mut Renderer`, `sv: &mut ServerState`, `cl:
+  &mut ClState`, or `g: &mut ClGuard` where the callee can release it), taken
+  at an engine entry by `enter()` (a panicking guard, no `unsafe`); never an
+  accessor. A call that can come back into the same subsystem (a VM call,
+  `Cmd_ExecuteString`, the event loop) is made with the state parked or
+  released (`park(sv, ..)`, `g.released(..)`), never with a guard held.
+- The game's own memory (entities, player states, a QVM's data segment) is
+  reached by copy: `sv.gentity(n)` returns a copy, `sv.edit_gentity(n, f)`
+  writes it back (q3core `Region`, `Vm::mem_read`). Callbacks the module hands to library code (pmove's trace,
   ui_shared's display context) become a trait object or a closure that
   borrows what it needs, not a function pointer that re-enters the state.
 - Bytes of a plain struct, `mem::zeroed`, `from_raw_parts`: gone. Zero values
   come from `q3zero::zeroable!`/`zeroed()`, the few primitives that need
   `unsafe` live in `q3core` (`Global`, `Slot`, libc, `CvarRef`) and `q3zero`;
   macros from those crates may expand to `unsafe` inside a forbid crate.
-- Crates not yet converted import `q3raw` (as their `q3shared`, by Cargo
-  rename): the old pointer API, deleted wave by wave.
 
 **Dependencies, a separate track.** For no `unsafe` in our own code, SDL3
 and ash gave way to winit, cpal, gilrs and wgpu. q3vk is a wgpu backend with
 `#![forbid(unsafe_code)]` and no shader compiler in the build (WGSL). In q3sdl
 the devices, `window.rs` (winit, gilrs) and `audio.rs` (cpal), are
-`forbid(unsafe_code)` too. What stays `unsafe` in q3sdl and q3platform is the
-engine's own raw-pointer interface (cvars, `glConfig`, the mixer's `dma_t`,
-`Sys_QueEvent`, the `Devices` trait), which goes with the engine's types, not
-with the outside libraries.
+`forbid(unsafe_code)` too. q3sdl, q3platform and the host traits are
+`forbid(unsafe_code)` as well.

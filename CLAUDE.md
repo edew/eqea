@@ -5,13 +5,11 @@
 This is a desktop machine (30 GB RAM, 16 cores). A runaway job once
 OOM-killed the desktop session.
 
-- Run every heavy job (cargo build or test, harness runs) inside
-  `systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 …`, one at a time.
-- Run jobs in the foreground with a 600000 ms tool timeout, and wait for
-  them. Don't background a job and poll its log with `until grep …; sleep`
-  loops: polling cost agents more time than any build did.
-- Every job should finish within 10 minutes. If one hits the timeout,
-  don't rerun it in the background. Find out why it is slow and fix that.
+- Run every heavy job (cargo build or test, harness runs) as
+  `job run -s heavy -- …`: one at a time, memory-capped, killed at 10
+  minutes. `cargo check` and `harness/errs.sh` are not heavy: run them plainly.
+- Every job should finish within 10 minutes. If one hits the limit,
+  find out why it is slow and fix that.
 
 ## Checking a change
 

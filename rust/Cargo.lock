@@ -1526,8 +1526,9 @@ dependencies = [
 name = "q3cl"
 version = "0.1.0"
 dependencies = [
- "q3raw",
+ "q3shared",
  "q3types",
+ "q3zero",
  "qcommon",
 ]
 
@@ -1540,6 +1541,7 @@ dependencies = [
  "q3cl",
  "q3game",
  "q3game-mp",
+ "q3host",
  "q3platform",
  "q3renderer",
  "q3sdl",
@@ -1580,7 +1582,7 @@ dependencies = [
 name = "q3host"
 version = "0.1.0"
 dependencies = [
- "q3raw",
+ "q3shared",
  "q3types",
 ]
 
@@ -1592,19 +1594,11 @@ version = "0.1.0"
 name = "q3platform"
 version = "0.1.0"
 dependencies = [
- "q3host",
- "q3raw",
- "q3types",
- "rustix 1.1.6",
-]
-
-[[package]]
-name = "q3raw"
-version = "0.1.0"
-dependencies = [
  "q3core",
+ "q3host",
  "q3shared",
  "q3types",
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -1612,9 +1606,10 @@ name = "q3renderer"
 version = "0.1.0"
 dependencies = [
  "q3jpeg",
- "q3raw",
+ "q3shared",
  "q3types",
  "q3vk",
+ "q3zero",
 ]
 
 [[package]]
@@ -1640,7 +1635,7 @@ dependencies = [
  "q3game-mp",
  "q3host",
  "q3platform",
- "q3raw",
+ "q3shared",
  "q3sv",
  "q3types",
  "qcommon",
@@ -1659,8 +1654,10 @@ name = "q3sv"
 version = "0.1.0"
 dependencies = [
  "q3botlib",
- "q3raw",
+ "q3core",
+ "q3shared",
  "q3types",
+ "q3zero",
  "qcommon",
 ]
 
@@ -1722,8 +1719,9 @@ name = "qcommon"
 version = "0.1.0"
 dependencies = [
  "miniz_oxide",
+ "q3core",
  "q3host",
- "q3raw",
+ "q3shared",
  "q3types",
 ]
 

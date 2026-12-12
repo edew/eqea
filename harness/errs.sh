@@ -2,7 +2,6 @@
 # Compile errors of the workspace, grouped by file: the fan-out's to-do list.
 # usage: errs.sh [FILE-OR-CRATE-SUBSTRING]   (no argument: a count per file)
 #        errs.sh --done                      (the safe-Rust done-check)
-# Runs `cargo check --workspace` under the machine's memory cap.
 cd "$(dirname "$0")/../rust" || exit 2
 if [ "${1:-}" = --done ]; then
 	for d in q3types q3shared q3cgame q3cgame-mp q3bg q3game q3game-mp q3ui q3ui-mp q3uishared q3botlib qcommon q3renderer q3platform q3host q3cl q3sv q3sdl q3client q3server q3vk; do
@@ -16,8 +15,7 @@ if [ "${1:-}" = --done ]; then
 	done
 	exit 0
 fi
-out=$(flock /tmp/q3-heavy.lock systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 \
-	cargo check --workspace --message-format=json 2>/dev/null)
+out=$(cargo check --workspace --message-format=json 2>/dev/null)
 echo "$out" | python3 -I -c '
 import sys, json, collections
 filt = sys.argv[1] if len(sys.argv) > 1 else ""
