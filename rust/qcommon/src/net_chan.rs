@@ -528,7 +528,9 @@ pub fn net_out_of_band_print_fmt(sock: u32, adr: netadr_t, f: q3shared::Fmt) {
     // set the header
     string[..4].fill(0xff);
 
-    f(string[4..].as_mut_ptr() as *mut std::ffi::c_char, MAX_MSGLEN - 4);
+    let mut text = vec![0 as std::ffi::c_char; MAX_MSGLEN - 4];
+    f(&mut text);
+    string[4..].copy_from_slice(q3core::cstr_raw::bytes(&text));
 
     // send the datagram
     let len = string.iter().position(|&b| b == 0).unwrap_or(string.len());

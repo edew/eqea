@@ -17,23 +17,23 @@ use std::ffi::{c_char, c_int};
 
 /// A C format and its arguments, as the call-site macros (`com_printf!`,
 /// `com_error!` ...) hand them to the function that owns
-/// the buffer: called once with that buffer and its size, it formats with
-/// libc's `snprintf` (so glibc's formatting and the C's truncation stay
-/// exactly the C's) and returns snprintf's result. The arguments are
-/// evaluated when it is called, which each such function does first,
-/// before anything else it does, as the C evaluated them before the call.
-pub type Fmt<'a> = &'a mut dyn FnMut(*mut c_char, usize) -> c_int;
+/// the buffer: called once with that buffer (its length is the C's size),
+/// it formats as glibc's `snprintf` does ([`qvm_fmt::c_snprintf`]: the
+/// output cut to fit with a terminator) and returns snprintf's result, the
+/// length the whole output has. The arguments are evaluated when it is
+/// called, which each such function does first, before anything else it
+/// does, as the C evaluated them before the call.
+pub type Fmt<'a> = &'a mut dyn FnMut(&mut [c_char]) -> c_int;
 
 /// `cfmt!(fmt, args...)`: the [`Fmt`] of a C format and its arguments.
-/// The arguments are passed to C's `...` as they are: integers as
-/// `c_int`/`c_long`, floats as `f64`, strings as pointers.
+/// The arguments are as C's `...` takes them: integers as
+/// `c_int`/`c_long`, floats as `f64`, strings as pointers (`c!` literals,
+/// `.as_ptr()`); each is a [`qvm_fmt::QvmArg`].
 #[macro_export]
 macro_rules! cfmt {
     ($fmt:expr $(, $a:expr)* $(,)?) => {
-        &mut |__cfmt_buf: *mut ::std::ffi::c_char, __cfmt_size: usize| -> ::std::ffi::c_int {
-            // SAFETY: the callers pass a buffer of that size and the C's
-            // varargs for $fmt (the macro's callers are the c! and cstr! literals)
-            unsafe { $crate::libc::snprintf(__cfmt_buf, __cfmt_size, $fmt $(, $a)*) }
+        &mut |__cfmt_buf: &mut [::std::ffi::c_char]| -> ::std::ffi::c_int {
+            $crate::qvm_fmt::c_snprintf(__cfmt_buf, $fmt, &[$(&$a as &dyn $crate::qvm_fmt::QvmArg),*])
         }
     };
 }
@@ -95,6 +95,7 @@ macro_rules! com_error {
 #[doc(hidden)]
 pub use q3types as __q3types;
 
+pub mod cfloat;
 pub mod error;
 pub use q3core::cvar;
 pub use q3core::global;

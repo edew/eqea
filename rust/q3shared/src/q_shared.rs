@@ -85,21 +85,21 @@ pub fn com_dprintf(msg: &CStr) {
 /// `Com_Printf`'s formatting for `com_printf!` (a [`crate::Fmt`])
 pub fn com_printf_fmt(f: crate::Fmt) {
     let mut msg = [0 as c_char; MAXPRINTMSG];
-    f(msg.as_mut_ptr(), MAXPRINTMSG - 1);
+    f(&mut msg[..MAXPRINTMSG - 1]);
     com_printf(cstr(&msg));
 }
 
 /// `Com_DPrintf`'s formatting for `com_dprintf!`
 pub fn com_dprintf_fmt(f: crate::Fmt) {
     let mut msg = [0 as c_char; MAXPRINTMSG];
-    f(msg.as_mut_ptr(), MAXPRINTMSG - 1);
+    f(&mut msg[..MAXPRINTMSG - 1]);
     com_dprintf(cstr(&msg));
 }
 
 /// `Com_Error`'s formatting for `com_error!`
 pub fn com_error_fmt(level: c_int, f: crate::Fmt) -> ! {
     let mut msg = [0 as c_char; MAXPRINTMSG];
-    f(msg.as_mut_ptr(), MAXPRINTMSG - 1);
+    f(&mut msg[..MAXPRINTMSG - 1]);
     com_error(level, cstr(&msg).to_bytes())
 }
 

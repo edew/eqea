@@ -1879,7 +1879,7 @@ pub fn reset_for_tests() -> ComResult<()> {
 /// MAXPRINTMSG buffer and writes the string to the file.
 pub fn fs_printf_fmt(h: FileHandle, f: q3shared::Fmt) -> ComResult<()> {
     let mut msg = [0 as c_char; 4096];
-    f(msg.as_mut_ptr(), msg.len());
+    f(&mut msg);
     let bytes: Vec<u8> = msg.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect();
     FS_Write(&bytes, h)?;
     Ok(())

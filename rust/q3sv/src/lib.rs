@@ -32,13 +32,13 @@ extern crate q3shared;
 /// into MAX_MSGLEN bytes (cut to fit, as snprintf does).
 pub(crate) fn format_command(f: q3shared::Fmt) -> std::ffi::CString {
     let mut message = [0 as std::ffi::c_char; q3types::MAX_MSGLEN as usize];
-    f(message.as_mut_ptr(), message.len());
+    f(&mut message);
     q3core::cstr_raw::cstr(&message).to_owned()
 }
 
 /// sv_main.c's `SV_SendServerCommand(cl, fmt, ...)` (the client a slot
 /// number, `None` for the C's NULL: all of them): the command formatted
-/// with libc's `snprintf` into MAX_MSGLEN bytes (the C's `vsnprintf`), then
+/// with `cfmt!` (snprintf's rules) into MAX_MSGLEN bytes (the C's `vsnprintf`), then
 /// sent by `sv_main::sv_send_server_command`. `$sv` is the server's state,
 /// `$fmt` a `&CStr`, the arguments as C's `...` takes them (strings
 /// `.as_ptr()`).

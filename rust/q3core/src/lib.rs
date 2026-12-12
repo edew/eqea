@@ -9,12 +9,13 @@
 //!   import slot (`Slot`, which is safe).
 //! - [`cvar`]: a registered cvar's table (safe: atomics).
 //! - [`libc`]: glibc's `rand`, `atof`, `atoi` and `ctime` in safe Rust, and
-//!   the three C calls std lacks (`snprintf`, `localtime_r`, `raise`).
+//!   the two C calls std lacks (`localtime_r`, `raise`).
 //! - [`ldouble`]: x87 `long double` in software (safe), tested against the
 //!   x87 instructions.
 //! - [`region`]: a game module's arrays the engine reaches by address.
 //! - [`modreset`]: putting a native module's globals back to startup values.
-//! - [`cstr_raw`]: `[c_char]` as `[u8]`.
+//! - [`cstr_raw`]: `[c_char]` as `[u8]`, and the string a `char *` argument
+//!   of `cfmt!` points to.
 //! - [`c_div`]: C int division (safe, through `libc::c_raise`).
 //!
 #![allow(clippy::missing_safety_doc)]

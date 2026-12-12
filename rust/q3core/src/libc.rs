@@ -1,14 +1,11 @@
 //! The C library behaviour the ports keep, in safe Rust where std can do it
 //! (glibc's `rand` sequence, `atof`/`atoi`'s parsing, `ctime`'s text) and
-//! as the three calls std cannot make: variadic `snprintf` (the `cfmt!`
-//! formatter), `localtime_r` (std has no local time zone) and `raise`.
+//! as the two calls std cannot make: `localtime_r` (std has no local time
+//! zone) and `raise`. (`cfmt!`'s `snprintf` is q3shared's, in safe Rust.)
 use std::ffi::{c_char, c_double, c_int, c_long, CString};
 use std::sync::Mutex;
 
 extern "C" {
-    /// The formatter behind `cfmt!`, so glibc's formatting and truncation
-    /// stay exactly the C's. Variadic: no safe std equivalent.
-    pub fn snprintf(d: *mut c_char, n: usize, fmt: *const c_char, ...) -> c_int;
     fn localtime_r(t: *const c_long, out: *mut CTm) -> *mut CTm;
 }
 

@@ -80,7 +80,7 @@ macro_rules! ri_error {
 /// engine's CL_RefPrintf formats
 pub fn ri_printf_fmt(level: c_int, f: q3shared::Fmt) {
     let mut msg = [0 as c_char; 4096];
-    f(msg.as_mut_ptr(), msg.len());
+    f(&mut msg);
     ri().Printf(level, &c_str(&msg));
 }
 
@@ -88,7 +88,7 @@ pub fn ri_printf_fmt(level: c_int, f: q3shared::Fmt) {
 /// engine's Com_Error formats
 pub fn ri_error_fmt(level: c_int, f: q3shared::Fmt) -> ! {
     let mut msg = [0 as c_char; 4096];
-    f(msg.as_mut_ptr(), msg.len());
+    f(&mut msg);
     ri().Error(level, &c_str(&msg));
     std::process::abort()
 }

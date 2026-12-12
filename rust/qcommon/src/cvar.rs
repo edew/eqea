@@ -300,9 +300,9 @@ pub fn Cvar_SetValue(var_name: &CStr, value: f32) -> ComResult<()> {
     let i = c_ftoi(value);
     // glibc's %i and %f, as the C's Com_sprintf formats them
     let n = if value == i as f32 {
-        (q3shared::cfmt!(c!("%i"), i))(val.as_mut_ptr(), 31)
+        (q3shared::cfmt!(c!("%i"), i))(&mut val[..31])
     } else {
-        (q3shared::cfmt!(c!("%f"), value as f64))(val.as_mut_ptr(), 31)
+        (q3shared::cfmt!(c!("%f"), value as f64))(&mut val[..31])
     };
     debug_assert!(n >= 0);
     Cvar_Set(var_name, q3core::cstr_raw::cstr(&val))

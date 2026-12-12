@@ -146,8 +146,11 @@ unconverted crates used, and the zone and hunk allocators are deleted.
   parse cursor (`char **`): `&mut Option<&[c_char]>`. Formatting: the macros
   `va!`/`com_sprintf!` take a `c"..."` format and format as the QVM does
   (q3shared `qvm_format`), no libc. `com_printf!`, `com_error!` and the
-  other print macros go through `cfmt!`, which still calls libc's
-  `snprintf` (see TODO.md).
+  other print macros go through `cfmt!`, which formats as glibc's
+  `snprintf` does (q3shared `c_snprintf`, the same code with `%e`/`%g`,
+  `%p` and `*`; checked against the real `snprintf` by
+  `rust/q3shared/tests/c_format.rs`). Its arguments are the C's: `c!`
+  literals and `.as_ptr()` for strings, `f64` for floats.
 - Vectors: `&vec3_t` in, `&mut vec3_t` out (`Option<&mut vec3_t>` if the C
   allows NULL), axes `&[vec3_t; 3]`. An out-parameter that aliased an input
   takes one `&mut` or a copy.
@@ -171,7 +174,7 @@ unconverted crates used, and the zone and hunk allocators are deleted.
 - Bytes of a plain struct, `mem::zeroed`, `from_raw_parts`: gone. Zero values
   come from `q3zero::zeroable!`/`zeroed()`, the few primitives that need
   `unsafe` live in `q3core` (`Global`, `Region`, `modreset`, `cstr_raw`, and
-  libc's `snprintf`, `localtime_r` and `raise`) and `q3zero` (`Zeroed`,
+  libc's `localtime_r` and `raise`) and `q3zero` (`Zeroed`,
   `Words`); `LongDouble` is a software x87, bit-identical to the hardware;
   macros from those crates may expand to `unsafe` inside a forbid crate.
 
