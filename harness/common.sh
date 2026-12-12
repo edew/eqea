@@ -49,6 +49,13 @@ Q3H_CLIENT_CVARS=(
 	+set com_introplayed 1
 )
 
+# A window on the real desktop (Q3H_DISPLAY=host) takes no input: in_noinput
+# drops its keyboard, mouse and close events and lets the pointer through, so
+# a stray key, click or close of the window cannot end a run (a key during a
+# demo aborts it; the close button quits). Our builds only; the reference
+# does not know the cvar.
+[ "${Q3H_DISPLAY:-xvfb}" != host ] || Q3H_CLIENT_CVARS+=(+set in_noinput 1)
+
 # Q3H_NATIVE="ui cgame game" (any of them): our builds run those modules
 # natively (vm_X 0) instead of the shipped QVMs: the ones linked into quake3
 # and q3ded, baseq3's or missionpack's by fs_game. The reference always runs

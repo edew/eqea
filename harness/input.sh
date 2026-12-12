@@ -3,8 +3,11 @@
 # usage: input.sh BUILD [RUNNAME]
 # Checks, through the console log: key press and release reaching binds,
 # text typed into the console, mouse buttons, mouse motion turning the view,
-# vid_restart into fullscreen and back, and a window resize. Gamepads cannot
-# be tested this way.
+# vid_restart into fullscreen and back, and a window resize. Then two more
+# clients: one at the first-run CD key menu (keys typed into it, Accept, the
+# game goes on, the key is saved at quit), and one with in_noinput 1, the
+# harness's host-desktop windows, which takes no key, click or close.
+# Gamepads cannot be tested this way.
 # xdotool is unpacked without root into build/xdo (apt-get download xdotool
 # libxdo3; dpkg-deb -x), as libxkbcommon-x11 is into build/xkb.
 . "$(dirname "$0")/common.sh"
@@ -66,6 +69,7 @@ bind mouse2 "echo IN_MOUSE2"
 bind mwheelup "echo IN_WHEELUP"
 bind mwheeldown "echo IN_WHEELDOWN"
 CFG
+CFG=$H/home/baseq3/input.cfg
 timeout -k 5 100 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" +set fs_homepath "$H/home" \
 	"${Q3H_CLIENT_CVARS[@]}" +set in_mouse 1 +set cl_showmouserate 0 \
 	+exec input.cfg \
@@ -229,5 +233,89 @@ wait "$PID"; rc=$?
 PID=
 [ "$rc" = 0 ] && echo "input quit from the console: PASS" || { echo "input quit: FAIL (exit $rc)"; fail=1; }
 q3h_vkcheck "$H/stdout.log" require || fail=1
+
+# ---- the CD key menu -------------------------------------------------------
+# A fresh home has no key, so the UI opens at the CD key menu. Typed into it,
+# Return to Accept (Tab), Return: the key is taken, the main menu comes up
+# and the game goes on (the console answers), and quit writes q3key.
+start_client() { # RUNNAME CVAR...: a client in a fresh home, at the UI
+	H=$(q3h_fresh_home "$1"); shift
+	LOG=$H/home/baseq3/qconsole.log
+	mkdir -p "$H/home/baseq3"
+	cp "$CFG" "$H/home/baseq3/"
+	timeout -k 5 60 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" +set fs_homepath "$H/home" \
+		"${Q3H_CLIENT_CVARS[@]}" +set in_mouse 1 +exec input.cfg "$@" +echo IN_READY >"$H/stdout.log" 2>&1 &
+	PID=$!
+	check "start $RUNNAME" "^IN_READY" 60 || { tail -20 "$H/stdout.log"; exit 1; }
+	WIN=$(xdotool search --onlyvisible --name 'Quake III' | head -1)
+	[ -n "$WIN" ] || { echo "input: no window"; exit 1; }
+	xdotool windowfocus "$WIN"
+	xdotool mousemove --window "$WIN" 320 240
+	sleep 1
+}
+RUNNAME=cdkey
+start_client "$RUN-cdkey"
+xdotool type --delay 40 "2222333377772222"
+key Return Return
+sleep 1
+key grave
+n=$(lines)
+con echo IN_CDKEY_ALIVE
+wait_new "$n" "^IN_CDKEY_ALIVE" && echo "input cdkey menu then console: PASS" || { echo "input cdkey menu then console: FAIL"; fail=1; }
+con quit
+for i in $(seq 100); do kill -0 "$PID" 2>/dev/null || break; sleep 0.1; done
+wait "$PID"; rc=$?
+PID=
+[ "$rc" = 0 ] && echo "input cdkey quit: PASS" || { echo "input cdkey quit: FAIL (exit $rc)"; fail=1; }
+[ "$(head -n1 "$H/home/baseq3/q3key" 2>/dev/null)" = 2222333377772222 ] && echo "input cdkey saved: PASS" || { echo "input cdkey saved: FAIL"; fail=1; }
+
+# ---- in_noinput ----------------------------------------------------------------
+# In a map with binds on g and the mouse (so a key that got through would
+# show), nothing the window is sent arrives, and its close button does not
+# quit.
+# wm_close WIN: the window manager's close button (WM_DELETE_WINDOW)
+wm_close() {
+	python3 -I - "$1" <<'PY'
+import ctypes, sys
+x = ctypes.CDLL("libX11.so.6")
+x.XOpenDisplay.restype = ctypes.c_void_p
+x.XInternAtom.restype = ctypes.c_ulong
+x.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+x.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_long, ctypes.c_void_p]
+x.XFlush.argtypes = [ctypes.c_void_p]
+class CM(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("send_event", ctypes.c_int),
+                ("display", ctypes.c_void_p), ("window", ctypes.c_ulong), ("message_type", ctypes.c_ulong),
+                ("format", ctypes.c_int), ("data", ctypes.c_long * 5)]
+class XE(ctypes.Union):
+    _fields_ = [("cm", CM), ("pad", ctypes.c_long * 24)]
+d = x.XOpenDisplay(None)
+win = int(sys.argv[1])
+e = XE()
+e.cm.type = 33  # ClientMessage
+e.cm.window = win
+e.cm.message_type = x.XInternAtom(d, b"WM_PROTOCOLS", 0)
+e.cm.format = 32
+e.cm.data[0] = x.XInternAtom(d, b"WM_DELETE_WINDOW", 0)
+x.XSendEvent(d, win, 0, 0, ctypes.byref(e))
+x.XFlush(d)
+PY
+}
+RUNNAME=noinput
+start_client "$RUN-noinput" +set in_noinput 1 +devmap q3dm0 +wait 30
+n=$(lines)
+key g
+xdotool click 1
+xdotool click 4
+xdotool type --delay 20 "abcd"
+key Escape Return grave
+wm_close "$WIN"
+sleep 2
+new_since "$n" "^IN_" >/dev/null && { echo "input noinput: FAIL (a key or click got through)"; fail=1; } || echo "input noinput keys and mouse dropped: PASS"
+kill -0 "$PID" 2>/dev/null && echo "input noinput close dropped: PASS" || { echo "input noinput close dropped: FAIL (the client quit)"; fail=1; }
+kill "$PID" 2>/dev/null || true
+wait "$PID" 2>/dev/null || true
+PID=
+
 echo "== input $BUILD: $([ $fail = 0 ] && echo PASS || echo FAIL)"
 exit $fail

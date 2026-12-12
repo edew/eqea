@@ -19,6 +19,7 @@ use q3shared::global::{Entered, Global};
 
 pub static in_mouse: CvarCell = CvarCell::new();
 pub static in_nograb: CvarCell = CvarCell::new(); // developer feature: don't grab the pointer
+pub static in_noinput: CvarCell = CvarCell::new(); // harness: the window takes no keyboard, mouse or close events
 pub static in_joystick: CvarCell = CvarCell::new();
 pub static in_joystickDebug: CvarCell = CvarCell::new();
 pub static joy_threshold: CvarCell = CvarCell::new();
@@ -43,8 +44,14 @@ const fn k(key: keyNum_t) -> c_int {
     key as c_int
 }
 
+/// in_noinput is set: no grab, and the window system's events are dropped
+/// (window.rs); gamepads still count
+pub fn input_ignored() -> bool {
+    in_noinput.try_get().is_some_and(|c| c.integer() != 0)
+}
+
 pub fn IN_ActivateMouse() {
-    if in_mouse.try_get().is_none() || in_mouse.get().integer() == 0 || !window::has_window() || sdlin().mouse_active {
+    if in_mouse.try_get().is_none() || in_mouse.get().integer() == 0 || input_ignored() || !window::has_window() || sdlin().mouse_active {
         return;
     }
     if in_nograb.get().integer() == 0 {
@@ -91,6 +98,7 @@ pub fn IN_Init() {
     // the X11 code's DGA mouse: kept so configs that set it still work
     Cvar_Get(c"in_dgamouse", c"1", CVAR_ARCHIVE as c_int);
     in_nograb.set(Some(Cvar_Get(c"in_nograb", c"0", 0)));
+    in_noinput.set(Some(Cvar_Get(c"in_noinput", c"0", 0)));
     in_joystick.set(Some(Cvar_Get(c"in_joystick", c"0", (CVAR_ARCHIVE | CVAR_LATCH) as c_int)));
     in_joystickDebug.set(Some(Cvar_Get(c"in_debugjoystick", c"0", CVAR_TEMP as c_int)));
     joy_threshold.set(Some(Cvar_Get(c"joy_threshold", c"0.15", CVAR_ARCHIVE as c_int)));

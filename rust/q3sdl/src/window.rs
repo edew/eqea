@@ -17,6 +17,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -32,6 +33,20 @@ use winit::raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, Has
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowAttributes, WindowId};
 
 use q3types::*;
+
+/// `in_noinput`: the windows made from now on take no input. They are not
+/// activated, let pointer events through to what is behind them, and every
+/// keyboard, mouse and close event they get is dropped (for a harness run
+/// on a desktop somebody is using).
+static IGNORE_INPUT: AtomicBool = AtomicBool::new(false);
+
+pub fn set_ignore_input(on: bool) {
+    IGNORE_INPUT.store(on, Ordering::Relaxed);
+}
+
+fn ignoring_input() -> bool {
+    IGNORE_INPUT.load(Ordering::Relaxed)
+}
 
 /// What the engine has to hear about
 #[derive(Clone, Debug, PartialEq)]
@@ -95,7 +110,8 @@ impl App {
         let mut attrs = WindowAttributes::default()
             .with_title(r.title)
             .with_inner_size(PhysicalSize::new(r.width, r.height))
-            .with_resizable(false);
+            .with_resizable(false)
+            .with_active(!ignoring_input());
         let mut refresh_hz = None;
         if r.fullscreen {
             let monitor = el.primary_monitor().or_else(|| el.available_monitors().next());
@@ -117,6 +133,12 @@ impl App {
         }
         self.created = Some(match el.create_window(attrs) {
             Ok(w) => {
+                if ignoring_input() {
+                    // pointer events fall through to the window behind; a
+                    // window system that cannot do that is left with the
+                    // events dropped below
+                    let _ = w.set_cursor_hittest(false);
+                }
                 self.window = Some(Arc::new(w));
                 self.focused = false;
                 Ok(WindowInfo { refresh_hz })
@@ -137,6 +159,9 @@ impl ApplicationHandler for App {
 
     fn window_event(&mut self, _el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         if self.window.as_ref().map(|w| w.id()) != Some(id) {
+            return;
+        }
+        if ignoring_input() {
             return;
         }
         match event {
@@ -205,7 +230,7 @@ impl ApplicationHandler for App {
 
     fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
         if let DeviceEvent::MouseMotion { delta: (dx, dy) } = event {
-            if self.focused {
+            if self.focused && !ignoring_input() {
                 self.events.push(Event::MouseDelta(dx as f32, dy as f32));
             }
         }

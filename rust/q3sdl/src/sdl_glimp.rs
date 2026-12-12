@@ -42,6 +42,7 @@ fn GLW_VkPrint(msg: &str) {
 /// GLW_SetModeVulkan: a window, and the q3vk device for it. Always 24-bit
 /// colour, 24-bit depth and 8-bit stencil.
 fn GLW_SetModeVulkan(glConfig: &mut glconfig_t, fullscreen: bool) -> rserr_t {
+    window::set_ignore_input(crate::sdl_input::input_ignored());
     let info = match window::create_window(WINDOW_TITLE, glConfig.vidWidth, glConfig.vidHeight, fullscreen) {
         Ok(i) => i,
         Err(e) => {
