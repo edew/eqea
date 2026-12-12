@@ -383,7 +383,10 @@ the definition of correct.
 - **M6. The renderer as a function.** `Scene` is a serializable value and
   renderer tests replay scene streams. One representation of draw state
   (wgpu's), static world geometry in a persistent buffer, pipelines built
-  at map load. Then stop unless a profile says otherwise.
+  at map load. Then stop unless a profile says otherwise. **Done.** The
+  persistent world buffer was built and measured: no gain (the timedemo
+  is bound by the QVM on a GPU and by rasterization on lavapipe, and only
+  17% of its vertices were static world), so it was dropped.
 - **Continuous:** de-C waves (C types inward from the edges), crate merges
   toward the target, deduplication as files are touched.
 - **Deferred:** a second network protocol beside 68 (higher tick rate,

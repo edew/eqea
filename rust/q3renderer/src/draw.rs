@@ -336,7 +336,7 @@ fn scissor_rect(g: &Gl) -> Rect {
 }
 
 /// The GL state as q3vk takes it, for a draw of triangles or lines
-fn draw_state(g: &Gl, lines: bool) -> q3vk::Draw {
+pub(crate) fn draw_state(g: &Gl, lines: bool) -> q3vk::Draw {
     let mv = &g.modelview;
     let units = g.units.map(|u| u.enabled.then_some(q3vk::TexUnit { name: u.bound, env: u.env }));
     let polygon_line = !lines && g.polygon_line;

@@ -251,6 +251,26 @@ pub struct Draw {
     pub units: [Option<TexUnit>; 2],
 }
 
+/// Make the pipeline a [`draw`] in state `d` needs now, so the first such
+/// draw in the game does not wait for the driver to compile it
+pub fn prepare(d: &Draw) {
+    with_vk(|g| {
+        let st = DrawState {
+            key: d.key,
+            push: Push::default(),
+            viewport: d.viewport,
+            scissor: d.scissor,
+            depth_bias: d.depth_bias,
+            stencil_ref: d.stencil_ref,
+            stencil_compare_mask: d.stencil_compare_mask,
+            stencil_write_mask: d.stencil_write_mask,
+            line_width: d.line_width,
+            textures: [None; 2],
+        };
+        g.vk.prepare(&st);
+    });
+}
+
 /// Draw `idx` (a triangle list, or a line list if `d.key.lines`) into
 /// `verts`.
 pub fn draw(d: &Draw, verts: &[Vertex], idx: &[u32]) {

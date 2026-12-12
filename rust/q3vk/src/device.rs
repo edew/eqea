@@ -126,6 +126,22 @@ struct FullKey {
     masks: (u32, u32),
 }
 
+impl FullKey {
+    /// The pipeline a draw in state `st` needs
+    fn of(st: &DrawState) -> FullKey {
+        let polygon_line = st.key.polygon_line && !st.key.lines;
+        FullKey {
+            key: PipeKey { polygon_line, ..st.key },
+            bias: if st.key.depth_bias { (st.depth_bias.1.round() as i32, st.depth_bias.0.to_bits()) } else { (0, 0) },
+            masks: if st.key.stencil.is_some() {
+                (st.stencil_compare_mask & 0xff, st.stencil_write_mask & 0xff)
+            } else {
+                (0, 0)
+            },
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct ClearKey {
     color: bool,
@@ -1434,6 +1450,13 @@ impl Vk {
         [x, y, r.w.min(self.width - x), r.h.min(self.height - y)]
     }
 
+    /// Make the pipeline a draw in state `st` will need, if there is none yet
+    pub fn prepare(&mut self, st: &DrawState) {
+        if !(st.key.lines && st.line_width > 1.0) {
+            self.pipeline(FullKey::of(st));
+        }
+    }
+
     pub fn draw(&mut self, st: &DrawState, verts: &[Vertex], idx: &[u32], textures: &mut HashMap<u32, Texture>) {
         if verts.is_empty() || idx.is_empty() {
             return;
@@ -1470,17 +1493,7 @@ impl Vk {
             }
         }
 
-        let polygon_line = st.key.polygon_line && !st.key.lines;
-        let key = FullKey {
-            key: PipeKey { polygon_line, ..st.key },
-            bias: if st.key.depth_bias { (st.depth_bias.1.round() as i32, st.depth_bias.0.to_bits()) } else { (0, 0) },
-            masks: if st.key.stencil.is_some() {
-                (st.stencil_compare_mask & 0xff, st.stencil_write_mask & 0xff)
-            } else {
-                (0, 0)
-            },
-        };
-        let pipeline = self.pipeline(key);
+        let pipeline = self.pipeline(FullKey::of(st));
 
         let first_vertex = (self.vertex_bytes.len() / std::mem::size_of::<Vertex>()) as i32;
         let first_index = (self.index_bytes.len() / 4) as u32;

@@ -143,6 +143,7 @@ pub(crate) mod tr_shade_calc;
 pub(crate) mod tr_shader;
 pub(crate) mod tr_shadows;
 pub(crate) mod tr_sky;
+pub(crate) mod tr_prewarm;
 pub(crate) mod tr_surface;
 pub(crate) mod tr_world;
 

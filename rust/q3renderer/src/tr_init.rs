@@ -1036,6 +1036,8 @@ pub(crate) fn RE_EndRegistration(r: &mut Renderer) {
     R_SyncRenderThread(r);
     // (only if !Sys_LowPhysicalMemory(), which is always false on Linux)
     RB_ShowImages(r);
+    // the shaders are all registered: make their pipelines now
+    crate::tr_prewarm::prepare_pipelines(r);
 }
 
 /*
