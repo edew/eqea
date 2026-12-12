@@ -77,7 +77,10 @@ checks the log: binds, typed console text, mouse buttons, wheel and motion,
     is historical). `q3host`: the traits qcommon calls upward through.
   - `q3client`, `q3server`: the `quake3` and `q3ded` executables.
   - `q3types`, `q3shared`: the C headers' types and q_shared.c.
-  - `q3core`, `q3zero`: the only crates with `unsafe` (see below).
+  - `q3core`: safe primitives the others share (`Global`, libc's
+    `rand`/`atof`/`localtime`, a software x87 `long double`, C-string
+    copies). `q3zero`: all-zero values and word views of plain-data
+    structs, the one crate left with `unsafe` (see below).
   - `xtask`: `cargo xtask dist`, the builds the harness runs.
 - The `-mp` crates (`q3bg-mp` too) are Team Arena: the same source built with
   `cfg(missionpack)`. `q3ui-mp` is the exception, with its own source.
@@ -93,10 +96,10 @@ where you are working, and let the gate tell you whether the game changed.
 
 ## Plan: safe Rust
 
-**Done.** Every crate except q3core and q3zero is `#![forbid(unsafe_code)]`,
-and nothing hands out `&'static mut` to global state (`harness/errs.sh
---done` is the check). The gate, the golden frames, the ASan botmatch and the
-Team Arena maps and botmatch pass. The text below is how it was done.
+**Done.** Every crate except q3zero is `#![forbid(unsafe_code)]`, and
+nothing hands out `&'static mut` to global state (`harness/errs.sh --done`
+is the check; q3zero's `Zeroed` and `Words` are the only `unsafe` left). The gate, the golden
+frames, the ASan botmatch and the Team Arena maps and botmatch pass. The text below is how it was done.
 
 The goal was `#![forbid(unsafe_code)]` in every crate, and no functions
 handing out `&'static mut` to global state.
@@ -164,21 +167,36 @@ unconverted crates used, and the zone and hunk allocators are deleted.
 - Global state: the state is the first parameter, named for its crate
   (`cx: Cx` in cgame, `r: &mut Renderer`, `sv: &mut ServerState`, `cl:
   &mut ClState`, or `g: &mut ClGuard` where the callee can release it), taken
-  at an engine entry by `enter()` (a panicking guard, no `unsafe`); never an
-  accessor. A call that can come back into the same subsystem (a VM call,
+  at an engine entry by `enter()` (a guard that owns the state until it is
+  dropped, so a second entry panics; the states live in thread-local cells
+  declared with `global!`); never an accessor. A call that can come back into the same subsystem (a VM call,
   `Cmd_ExecuteString`, the event loop) is made with the state parked or
   released (`park(sv, ..)`, `g.released(..)`), never with a guard held.
 - The game's own memory (entities, player states, a QVM's data segment) is
   reached by copy: `sv.gentity(n)` returns a copy, `sv.edit_gentity(n, f)`
-  writes it back (q3core `Region`, `Vm::mem_read`). Callbacks the module hands to library code (pmove's trace,
-  ui_shared's display context) become a trait object or a closure that
-  borrows what it needs, not a function pointer that re-enters the state.
+  writes it back. A QVM's memory goes through `Vm::mem_read`/`mem_write`. A
+  native game's arrays (`g.ents`, `g.clients`) are lent to the server
+  (q3shared `lent`): the module's `Game` owns them while it runs and lends
+  them when it is idle and around each call into the engine that can reach
+  them (those `trap_` functions take `g` last and call `lent(g, ..)`); the
+  server copies records out and in through the `GameMemory` trait.
+  Callbacks the module hands to library code (pmove's trace, ui_shared's
+  display context) become a trait object or a closure that borrows what it
+  needs, not a function pointer that re-enters the state.
+- A module's globals start over at VM_Create (as id's dlclose and dlopen
+  did) through the crate's `reset()`, which puts each `Global` back to its
+  initial value.
+- C strings: std has no safe borrowed view of `[c_char]` as `[u8]`, so
+  q3core's `cstr_raw` copies: `cstr(&buf)` is an owned `CString`, `bytes` a
+  `Vec<u8>`, `chars(&CStr)` a `Vec<c_char>`, `with_bytes_mut` runs a closure
+  on a copy and copies it back. A function that returns a string out of a
+  buffer returns a `CString`.
 - Bytes of a plain struct, `mem::zeroed`, `from_raw_parts`: gone. Zero values
-  come from `q3zero::zeroable!`/`zeroed()`, the few primitives that need
-  `unsafe` live in `q3core` (`Global`, `Region`, `modreset`, `cstr_raw`, and
-  libc's `localtime_r` and `raise`) and `q3zero` (`Zeroed`,
-  `Words`); `LongDouble` is a software x87, bit-identical to the hardware;
-  macros from those crates may expand to `unsafe` inside a forbid crate.
+  come from `q3zero::zeroable!`/`zeroed()` and word views from
+  `q3zero::words!`: q3zero is the one crate left with `unsafe` (its macros
+  expand to it inside forbid crates). `LongDouble` is a software x87,
+  bit-identical to the hardware; `localtime` reads the TZif file (`$TZ` or
+  /etc/localtime) in safe Rust, and `raise` is an abort.
 
 **Dependencies, a separate track.** For no `unsafe` in our own code, SDL3
 and ash gave way to winit, cpal, gilrs and wgpu. q3vk is a wgpu backend with
