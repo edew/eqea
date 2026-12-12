@@ -112,7 +112,7 @@ pub(crate) fn R_CullPointAndRadius(r: &Renderer, pt: &[f32], radius: f32) -> c_i
     for i in 0..4 {
         let frust = &r.tr.viewParms.frustum[i];
 
-        let dist = DotProduct(pt, &frust.normal) - frust.dist;
+        let dist = DotProduct(&first3(pt), &frust.normal) - frust.dist;
         if dist < -radius {
             return CULL_OUT;
         } else if dist <= radius {
@@ -410,7 +410,7 @@ pub(crate) fn R_MirrorPoint(in_: &[f32], surface: &orientation_t, camera: &orien
     let mut local = [0f32; 3];
     let mut transformed = [0f32; 3];
 
-    VectorSubtract(in_, &surface.origin, &mut local);
+    VectorSubtract(&first3(in_), &surface.origin, &mut local);
 
     VectorClear(&mut transformed);
     for i in 0..3 {
@@ -427,7 +427,7 @@ pub(crate) fn R_MirrorPoint(in_: &[f32], surface: &orientation_t, camera: &orien
 pub(crate) fn R_MirrorVector(in_: &[f32], surface: &orientation_t, camera: &orientation_t) -> vec3_t {
     let mut out = [0f32; 3];
     for i in 0..3 {
-        let d = DotProduct(in_, &surface.axis[i]);
+        let d = DotProduct(&first3(in_), &surface.axis[i]);
         let o = out;
         VectorMA(&o, d, &camera.axis[i], &mut out);
     }
@@ -450,7 +450,7 @@ pub(crate) fn R_PlaneForSurface(r: &Renderer, surfType: SurfRef) -> cplane_t {
                 let v2 = &tri.verts[tri.indexes[1] as usize];
                 let v3 = &tri.verts[tri.indexes[2] as usize];
                 let _ = PlaneFromPoints(&mut plane4, &v1.xyz, &v2.xyz, &v3.xyz);
-                VectorCopy(&plane4, &mut plane.normal);
+                VectorCopy(&first3(&plane4), &mut plane.normal);
                 plane.dist = plane4[3];
             }
             _ => {
@@ -461,7 +461,7 @@ pub(crate) fn R_PlaneForSurface(r: &Renderer, surfType: SurfRef) -> cplane_t {
             let first = r.backEndData.polys[p].firstVert;
             let verts = &r.backEndData.polyVerts;
             let _ = PlaneFromPoints(&mut plane4, &verts[first].xyz, &verts[first + 1].xyz, &verts[first + 2].xyz);
-            VectorCopy(&plane4, &mut plane.normal);
+            VectorCopy(&first3(&plane4), &mut plane.normal);
             plane.dist = plane4[3];
         }
         _ => {
@@ -700,14 +700,14 @@ fn SurfIsOffscreen(r: &mut Renderer, drawSurf: &drawSurf_t) -> qboolean {
         let mut normal = [0f32; 3];
 
         let idx = r.tess.indexes[i as usize] as usize;
-        VectorSubtract(&r.tess.xyz[idx], &r.tr.viewParms.or.origin, &mut normal);
+        VectorSubtract(&first3(&r.tess.xyz[idx]), &r.tr.viewParms.or.origin, &mut normal);
 
         let len = VectorLengthSquared(&normal); // lose the sqrt
         if len < shortest {
             shortest = len;
         }
 
-        let dot = DotProduct(&normal, &r.tess.normal[idx]);
+        let dot = DotProduct(&normal, &first3(&r.tess.normal[idx]));
         if dot >= 0.0 {
             numTriangles -= 1;
         }

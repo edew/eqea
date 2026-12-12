@@ -141,7 +141,7 @@ pub(crate) fn bot_developer() -> c_int {
 pub(crate) fn ValidEntityNumber(num: c_int, str_: &CStr) -> qboolean {
     let maxentities = botlibglobals.maxentities.load(Relaxed);
     if num < 0 || num > maxentities {
-        bprint!(PRT_ERROR, "%s: invalid entity number %d, [0, %d]\n", str_, num, maxentities);
+        bprint!(PRT_ERROR, c"%s: invalid entity number %d, [0, %d]\n", str_, num, maxentities);
         return 0;
     }
     1
@@ -149,19 +149,19 @@ pub(crate) fn ValidEntityNumber(num: c_int, str_: &CStr) -> qboolean {
 
 pub(crate) fn BotLibSetup(str_: &CStr) -> qboolean {
     if botlibglobals.botlibsetup.load(Relaxed) == 0 {
-        bprint!(PRT_ERROR, "%s: bot library used before being setup\n", str_);
+        bprint!(PRT_ERROR, c"%s: bot library used before being setup\n", str_);
         return 0;
     }
     1
 }
 
 pub(crate) fn Export_BotLibSetup(bl: &mut BotLibState) -> c_int {
-    BOT_DEVELOPER.store(LibVarGetValue(cs!("bot_developer")) as c_int, Relaxed);
+    BOT_DEVELOPER.store(LibVarGetValue(c"bot_developer") as c_int, Relaxed);
     botlibglobals.botlibsetup.store(0, Relaxed);
-    Log_Open(cs!("botlib.log"));
-    bprint!(PRT_MESSAGE, "------- BotLib Initialization -------\n");
-    botlibglobals.maxclients.store(q3shared::c_ftoi(LibVarValue(cs!("maxclients"), cs!("128"))), Relaxed);
-    botlibglobals.maxentities.store(q3shared::c_ftoi(LibVarValue(cs!("maxentities"), cs!("1024"))), Relaxed);
+    Log_Open(c"botlib.log");
+    bprint!(PRT_MESSAGE, c"------- BotLib Initialization -------\n");
+    botlibglobals.maxclients.store(q3shared::c_ftoi(LibVarValue(c"maxclients", c"128")), Relaxed);
+    botlibglobals.maxentities.store(q3shared::c_ftoi(LibVarValue(c"maxentities", c"1024")), Relaxed);
 
     let mut errnum = AAS_Setup(Part::part(bl)); //be_aas_main.c
     if errnum != BLERR_NOERROR {
@@ -192,7 +192,7 @@ pub(crate) fn Export_BotLibSetup(bl: &mut BotLibState) -> c_int {
 }
 
 pub(crate) fn Export_BotLibShutdown(bl: &mut BotLibState) -> c_int {
-    if BotLibSetup(cs!("BotLibShutdown")) == 0 {
+    if BotLibSetup(c"BotLibShutdown") == 0 {
         return BLERR_LIBRARYNOTSETUP;
     }
     BotShutdownChatAI(Part::part(bl)); //be_ai_chat.c
@@ -237,17 +237,17 @@ pub(crate) fn Export_BotLibVarGet(var_name: &CStr, value: &mut [c_char], _bl: &m
 }
 
 pub(crate) fn Export_BotLibStartFrame(time: f32, bl: &mut BotLibState) -> c_int {
-    if BotLibSetup(cs!("BotStartFrame")) == 0 {
+    if BotLibSetup(c"BotStartFrame") == 0 {
         return BLERR_LIBRARYNOTSETUP;
     }
     AAS_StartFrame(time, &mut bl.aas)
 }
 
 pub(crate) fn Export_BotLibLoadMap(mapname: &CStr, bl: &mut BotLibState) -> c_int {
-    if BotLibSetup(cs!("BotLoadMap")) == 0 {
+    if BotLibSetup(c"BotLoadMap") == 0 {
         return BLERR_LIBRARYNOTSETUP;
     }
-    bprint!(PRT_MESSAGE, "------------ Map Loading ------------\n");
+    bprint!(PRT_MESSAGE, c"------------ Map Loading ------------\n");
     //startup AAS for the current map, model and sound index
     let errnum = AAS_LoadMap(mapname, &mut bl.aas);
     if errnum != BLERR_NOERROR {
@@ -256,15 +256,15 @@ pub(crate) fn Export_BotLibLoadMap(mapname: &CStr, bl: &mut BotLibState) -> c_in
     //initialize the items in the level
     BotInitLevelItems(Part::part(bl)); //be_ai_goal.h
     BotSetBrushModelTypes(Part::part(bl)); //be_ai_move.h
-    bprint!(PRT_MESSAGE, "-------------------------------------\n");
+    bprint!(PRT_MESSAGE, c"-------------------------------------\n");
     BLERR_NOERROR
 }
 
 pub(crate) fn Export_BotLibUpdateEntity(ent: c_int, state: Option<&bot_entitystate_t>, bl: &mut BotLibState) -> c_int {
-    if BotLibSetup(cs!("BotUpdateEntity")) == 0 {
+    if BotLibSetup(c"BotUpdateEntity") == 0 {
         return BLERR_LIBRARYNOTSETUP;
     }
-    if ValidEntityNumber(ent, cs!("BotUpdateEntity")) == 0 {
+    if ValidEntityNumber(ent, c"BotUpdateEntity") == 0 {
         return BLERR_INVALIDENTITYNUMBER;
     }
     AAS_UpdateEntity(ent, state, &mut bl.aas)
@@ -594,7 +594,7 @@ botlib_exports!(botlib_trait);
 pub fn GetBotLibAPI(apiVersion: c_int, import: &'static dyn BotImport) -> Option<&'static dyn BotLib> {
     *IMPORT.write().unwrap_or_else(|e| e.into_inner()) = Some(import);
     if apiVersion != BOTLIB_API_VERSION {
-        bprint!(PRT_ERROR, "Mismatched BOTLIB_API_VERSION: expected %i, got %i\n", BOTLIB_API_VERSION, apiVersion);
+        bprint!(PRT_ERROR, c"Mismatched BOTLIB_API_VERSION: expected %i, got %i\n", BOTLIB_API_VERSION, apiVersion);
         return None;
     }
     Some(&Botlib)

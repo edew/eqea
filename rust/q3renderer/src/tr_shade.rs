@@ -129,7 +129,7 @@ fn DrawNormals(r: &mut Renderer) {
     for i in 0..r.tess.numVertexes as usize {
         let p = &r.tess.xyz[i];
         lines.push(vertex(&r.glState.gl, [p[0], p[1], p[2]]));
-        VectorMA(&r.tess.xyz[i], 2.0, &r.tess.normal[i], &mut temp);
+        VectorMA(&first3(&r.tess.xyz[i]), 2.0, &first3(&r.tess.normal[i]), &mut temp);
         lines.push(vertex(&r.glState.gl, temp));
     }
     draw_prim(&r.glState.gl, Prim::Lines, &lines);
@@ -258,7 +258,7 @@ fn ProjectDlightTexture(r: &mut Renderer) {
 
             r.backEnd.pc.c_dlightVertexes = r.backEnd.pc.c_dlightVertexes.wrapping_add(1);
 
-            VectorSubtract(&origin, &r.tess.xyz[i], &mut dist);
+            VectorSubtract(&origin, &first3(&r.tess.xyz[i]), &mut dist);
             texCoords[0] = 0.5f32 + dist[0] * scale;
             texCoords[1] = 0.5f32 + dist[1] * scale;
 
@@ -512,7 +512,7 @@ fn ComputeColors(r: &mut Renderer, pStage: &shaderStage_t) {
                 let mut len: f32;
                 let mut v: vec3_t = [0.0; 3];
 
-                VectorSubtract(&r.tess.xyz[i], &r.backEnd.viewParms.or.origin, &mut v);
+                VectorSubtract(&first3(&r.tess.xyz[i]), &r.backEnd.viewParms.or.origin, &mut v);
                 len = VectorLength(&v);
 
                 len /= portalRange;
@@ -575,8 +575,8 @@ fn ComputeTexCoords(r: &mut Renderer, pStage: &shaderStage_t) {
             }
             TCGEN_VECTOR => {
                 for i in 0..n {
-                    r.tess.svars.texcoords[b][i][0] = DotProduct(&r.tess.xyz[i], &bundle.tcGenVectors[0]);
-                    r.tess.svars.texcoords[b][i][1] = DotProduct(&r.tess.xyz[i], &bundle.tcGenVectors[1]);
+                    r.tess.svars.texcoords[b][i][0] = DotProduct(&first3(&r.tess.xyz[i]), &bundle.tcGenVectors[0]);
+                    r.tess.svars.texcoords[b][i][1] = DotProduct(&first3(&r.tess.xyz[i]), &bundle.tcGenVectors[1]);
                 }
             }
             TCGEN_FOG => {

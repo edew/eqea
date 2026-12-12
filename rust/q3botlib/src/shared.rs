@@ -16,28 +16,21 @@ use std::ffi::c_int;
 
 pub use crate::types::*;
 pub use q3core::libc::{c_atof, c_atoi, c_ctime_now, c_rand};
-pub use q3shared::q_math::{vec3_origin, vectoangles, VectorNormalize, VectorNormalize2};
+pub use q3shared::q_math::{
+    vec3_origin, vectoangles, CrossProduct, DotProduct, VectorAdd, VectorClear, VectorCompare, VectorCopy, VectorLength,
+    VectorLengthSquared, VectorMA, VectorMA_d, VectorNormalize, VectorNormalize2, VectorScale, VectorScale_d, VectorSet,
+    VectorSubtract,
+};
 pub use q3shared::q_shared::{bytes, with_bytes_mut, chars, cstr, COM_Compress, Q_stricmp, Q_strncpyz};
 
-pub const qtrue: c_int = 1;
-pub const qfalse: c_int = 0;
+/// q_shared.h's `qtrue`/`qfalse` as the `int`s the botlib's API (and the C's
+/// int-returning functions) use; q3types has the `qboolean` ones
+pub const qtrue: c_int = q3types::qtrue as c_int;
+pub const qfalse: c_int = q3types::qfalse as c_int;
+
 
 // be_interface.c's globals and imports
 pub(crate) use crate::be_interface::{bot_developer, botimport, botlibglobals};
-
-/// A `&'static CStr` of a string literal (the C's `"..."`), for the
-/// macros that take a plain literal
-#[macro_export]
-macro_rules! cs {
-    ($s:literal) => {
-        const {
-            match std::ffi::CStr::from_bytes_with_nul(concat!($s, "\0").as_bytes()) {
-                Ok(s) => s,
-                Err(_) => panic!("cs!: a NUL in the literal"),
-            }
-        }
-    };
-}
 
 /// The C's `char text[N]; vsnprintf(text, N, fmt, ap)`: the message as a
 /// CString, cut at `N - 1` bytes. `fmt` is a `&CStr`; each argument a
@@ -96,10 +89,10 @@ macro_rules! Log_Write {
 
 /// `botimport.Print(type, fmt, ...)`: formatted here, into the 2048 bytes
 /// sv_bot.c's BotImport_Print formats into (cut at 2047), and printed.
-/// `fmt` is a plain string literal.
+/// `fmt` is a `&CStr`.
 macro_rules! bprint {
-    ($t:expr, $fmt:literal $(, $a:expr)* $(,)?) => {{
-        let text = cformat!(2048, $crate::cs!($fmt) $(, $a)*);
+    ($t:expr, $fmt:expr $(, $a:expr)* $(,)?) => {{
+        let text = cformat!(2048, $fmt $(, $a)*);
         $crate::shared::botimport().Print($t as std::ffi::c_int, &text)
     }};
 }
@@ -160,79 +153,3 @@ pub(crate) fn c_ftol(f: f32) -> i64 {
 // type gives. An output that aliased an input in the C: copy the input
 // first (`let a = *v;`), the arithmetic is per component in the same order.
 
-#[inline]
-pub(crate) fn DotProduct(x: &vec3_t, y: &vec3_t) -> f32 {
-    x[0] * y[0] + x[1] * y[1] + x[2] * y[2]
-}
-#[inline]
-pub(crate) fn VectorSubtract(a: &vec3_t, b: &vec3_t, c: &mut vec3_t) {
-    for i in 0..3 {
-        c[i] = a[i] - b[i];
-    }
-}
-#[inline]
-pub(crate) fn VectorAdd(a: &vec3_t, b: &vec3_t, c: &mut vec3_t) {
-    for i in 0..3 {
-        c[i] = a[i] + b[i];
-    }
-}
-#[inline]
-pub(crate) fn VectorCopy(a: &vec3_t, b: &mut vec3_t) {
-    *b = *a;
-}
-#[inline]
-pub(crate) fn VectorScale(v: &vec3_t, s: f32, o: &mut vec3_t) {
-    for i in 0..3 {
-        o[i] = v[i] * s;
-    }
-}
-/// VectorScale with a double scale
-#[inline]
-pub(crate) fn VectorScale_d(v: &vec3_t, s: f64, o: &mut vec3_t) {
-    for i in 0..3 {
-        o[i] = (v[i] as f64 * s) as f32;
-    }
-}
-#[inline]
-pub(crate) fn VectorMA(v: &vec3_t, s: f32, b: &vec3_t, o: &mut vec3_t) {
-    for i in 0..3 {
-        o[i] = v[i] + b[i] * s;
-    }
-}
-/// VectorMA with a double scale
-#[inline]
-pub(crate) fn VectorMA_d(v: &vec3_t, s: f64, b: &vec3_t, o: &mut vec3_t) {
-    for i in 0..3 {
-        o[i] = (v[i] as f64 + b[i] as f64 * s) as f32;
-    }
-}
-#[inline]
-pub(crate) fn VectorClear(a: &mut vec3_t) {
-    *a = [0.0; 3];
-}
-#[inline]
-pub(crate) fn VectorSet(v: &mut vec3_t, x: f32, y: f32, z: f32) {
-    *v = [x, y, z];
-}
-#[inline]
-pub(crate) fn VectorCompare(v1: &vec3_t, v2: &vec3_t) -> c_int {
-    if v1[0] != v2[0] || v1[1] != v2[1] || v1[2] != v2[2] {
-        return 0;
-    }
-    1
-}
-/// `(vec_t)sqrt(float sum)`
-#[inline]
-pub(crate) fn VectorLength(v: &vec3_t) -> f32 {
-    ((v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) as f64).sqrt() as f32
-}
-#[inline]
-pub(crate) fn VectorLengthSquared(v: &vec3_t) -> f32 {
-    v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
-}
-#[inline]
-pub(crate) fn CrossProduct(v1: &vec3_t, v2: &vec3_t, cross: &mut vec3_t) {
-    cross[0] = v1[1] * v2[2] - v1[2] * v2[1];
-    cross[1] = v1[2] * v2[0] - v1[0] * v2[2];
-    cross[2] = v1[0] * v2[1] - v1[1] * v2[0];
-}

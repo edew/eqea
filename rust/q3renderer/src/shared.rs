@@ -24,14 +24,22 @@ pub use std::mem::size_of;
 pub use crate::platform::*;
 pub use crate::state::{ri, Renderer};
 pub use crate::types::*;
-use q3shared::q_math::Q_rsqrt;
+pub use q3shared::q_math::{
+    CrossProduct, DotProduct, VectorAdd, VectorClear, VectorCopy, VectorInverse, VectorLength, VectorLengthSquared, VectorMA,
+    VectorMA_d, VectorNormalizeFast, VectorScale, VectorSubtract,
+};
 pub use q3shared::{c_dtoi, c_ftoi};
 
-/// The text of a C string in `buf` (up to its first 0, or all of it), as a
-/// CString: a formatted buffer given to a function that takes `&CStr`
-pub fn c_str(buf: &[c_char]) -> CString {
-    let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-    CString::new(buf[..n].iter().map(|&c| c as u8).collect::<Vec<u8>>()).unwrap_or_default()
+/// The first three components of a vec4_t / slice, as a vec3_t
+#[inline]
+pub fn first3(a: &[f32]) -> vec3_t {
+    [a[0], a[1], a[2]]
+}
+
+/// Store a vec3_t into the first three components of a vec4_t / slice
+#[inline]
+pub fn set3(d: &mut [f32], v: &vec3_t) {
+    d[..3].copy_from_slice(v);
 }
 
 // the C's enums, as the ints ri.Printf/ri.Error take
@@ -48,14 +56,6 @@ pub const M_PI: f64 = std::f64::consts::PI;
 #[inline]
 pub fn myftol(f: f32) -> c_int {
     c_ftoi(f)
-}
-
-/// A C string literal as `*const c_char`.
-#[macro_export]
-macro_rules! cs {
-    ($s:literal) => {
-        concat!($s, "\0").as_ptr() as *const std::ffi::c_char
-    };
 }
 
 /// `ri.Printf(level, fmt, ...)`: formatted here into the engine's
@@ -81,7 +81,7 @@ macro_rules! ri_error {
 pub fn ri_printf_fmt(level: c_int, f: q3shared::Fmt) {
     let mut msg = [0 as c_char; 4096];
     f(&mut msg);
-    ri().Printf(level, &c_str(&msg));
+    ri().Printf(level, &q3core::cstr_raw::cstr(&msg));
 }
 
 /// ri_error!'s formatting: into a MAXPRINTMSG (4096) buffer, as the
@@ -89,7 +89,7 @@ pub fn ri_printf_fmt(level: c_int, f: q3shared::Fmt) {
 pub fn ri_error_fmt(level: c_int, f: q3shared::Fmt) -> ! {
     let mut msg = [0 as c_char; 4096];
     f(&mut msg);
-    ri().Error(level, &c_str(&msg));
+    ri().Error(level, &q3core::cstr_raw::cstr(&msg));
     std::process::abort()
 }
 
@@ -120,82 +120,6 @@ macro_rules! RB_CHECKOVERFLOW {
 // in the C) is not expressible: copy the input first (vectors are Copy). The C's arithmetic types
 // matter: a macro given a `double` scale computes in double (VectorMA_d).
 
-#[inline]
-pub fn DotProduct(x: &[f32], y: &[f32]) -> f32 {
-    x[0] * y[0] + x[1] * y[1] + x[2] * y[2]
-}
-#[inline]
-pub fn VectorSubtract(a: &[f32], b: &[f32], c: &mut [f32]) {
-    c[0] = a[0] - b[0];
-    c[1] = a[1] - b[1];
-    c[2] = a[2] - b[2];
-}
-#[inline]
-pub fn VectorAdd(a: &[f32], b: &[f32], c: &mut [f32]) {
-    c[0] = a[0] + b[0];
-    c[1] = a[1] + b[1];
-    c[2] = a[2] + b[2];
-}
-#[inline]
-pub fn VectorCopy(a: &[f32], b: &mut [f32]) {
-    b[0] = a[0];
-    b[1] = a[1];
-    b[2] = a[2];
-}
-#[inline]
-pub fn VectorScale(v: &[f32], s: f32, o: &mut [f32]) {
-    o[0] = v[0] * s;
-    o[1] = v[1] * s;
-    o[2] = v[2] * s;
-}
-#[inline]
-pub fn VectorMA(v: &[f32], s: f32, b: &[f32], o: &mut [f32]) {
-    o[0] = v[0] + b[0] * s;
-    o[1] = v[1] + b[1] * s;
-    o[2] = v[2] + b[2] * s;
-}
-/// VectorMA with a double scale
-#[inline]
-pub fn VectorMA_d(v: &[f32], s: f64, b: &[f32], o: &mut [f32]) {
-    o[0] = (v[0] as f64 + b[0] as f64 * s) as f32;
-    o[1] = (v[1] as f64 + b[1] as f64 * s) as f32;
-    o[2] = (v[2] as f64 + b[2] as f64 * s) as f32;
-}
-#[inline]
-pub fn VectorClear(a: &mut [f32]) {
-    a[0] = 0.0;
-    a[1] = 0.0;
-    a[2] = 0.0;
-}
-/// `(vec_t)sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2])`: the sum in float,
-/// the root in double
-#[inline]
-pub fn VectorLength(v: &[f32]) -> f32 {
-    ((v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) as f64).sqrt() as f32
-}
-#[inline]
-pub fn VectorLengthSquared(v: &[f32]) -> f32 {
-    v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
-}
-#[inline]
-pub fn VectorNormalizeFast(v: &mut [f32]) {
-    let ilength = Q_rsqrt(DotProduct(v, v));
-    v[0] *= ilength;
-    v[1] *= ilength;
-    v[2] *= ilength;
-}
-#[inline]
-pub fn VectorInverse(v: &mut [f32]) {
-    v[0] = -v[0];
-    v[1] = -v[1];
-    v[2] = -v[2];
-}
-#[inline]
-pub fn CrossProduct(v1: &[f32], v2: &[f32], cross: &mut [f32]) {
-    cross[0] = v1[1] * v2[2] - v1[2] * v2[1];
-    cross[1] = v1[2] * v2[0] - v1[0] * v2[2];
-    cross[2] = v1[0] * v2[1] - v1[1] * v2[0];
-}
 
 // q_shared.h's byte order (x86-64 is little-endian: the C's macros are
 // empty)

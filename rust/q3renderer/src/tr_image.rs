@@ -954,7 +954,7 @@ pub fn R_FindImageFile(
     let mut image = r.images.hashTable[hash];
     while let Some(id) = image {
         let im = &r.tr.images[id];
-        if c_str(&im.imgName).as_c_str() == name {
+        if q3core::cstr_raw::cstr(&im.imgName).as_c_str() == name {
             // the white image can be used with any set of parms, but other mismatches are errors
             if name.to_bytes() != b"*white" {
                 if im.mipmap != mipmap {
@@ -1420,7 +1420,7 @@ pub(crate) fn RE_RegisterSkin(r: &mut Renderer, name: &CStr) -> qhandle_t {
     // see if the skin is already loaded
     for hSkin in 1..r.tr.skins.len() {
         let skin = &r.tr.skins[hSkin];
-        if Q_stricmp(&c_str(&skin.name), name) == 0 {
+        if Q_stricmp(&q3core::cstr_raw::cstr(&skin.name), name) == 0 {
             if skin.surfaces.is_empty() {
                 return 0; // default skin
             }

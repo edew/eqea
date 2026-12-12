@@ -169,11 +169,11 @@ pub(crate) fn BotAllocMoveState(mv: &mut MoveState) -> c_int {
 
 pub(crate) fn BotFreeMoveState(handle: c_int, mv: &mut MoveState) {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
-        bprint!(PRT_FATAL, "move state handle %d out of range\n", handle);
+        bprint!(PRT_FATAL, c"move state handle %d out of range\n", handle);
         return;
     }
     if mv.botmovestates[handle as usize].is_none() {
-        bprint!(PRT_FATAL, "invalid move state %d\n", handle);
+        bprint!(PRT_FATAL, c"invalid move state %d\n", handle);
         return;
     }
     mv.botmovestates[handle as usize] = None;
@@ -184,12 +184,12 @@ pub(crate) fn BotFreeMoveState(handle: c_int, mv: &mut MoveState) {
 /// which lets it use the rest of the state meanwhile.
 pub(crate) fn BotMoveStateFromHandle(handle: c_int, mv: &mut MoveState) -> Option<Box<bot_movestate_t>> {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
-        bprint!(PRT_FATAL, "move state handle %d out of range\n", handle);
+        bprint!(PRT_FATAL, c"move state handle %d out of range\n", handle);
         return None;
     }
     let ms = mv.botmovestates[handle as usize].take();
     if ms.is_none() {
-        bprint!(PRT_FATAL, "invalid move state %d\n", handle);
+        bprint!(PRT_FATAL, c"invalid move state %d\n", handle);
     }
     ms
 }
@@ -375,7 +375,7 @@ pub(crate) fn BotOnMover(origin: &vec3_t, entnum: c_int, reach: &aas_reachabilit
     AAS_BSPModelMinsMaxsOrigin(modelnum, &angles, &mut mins, &mut maxs, None);
     //
     if AAS_OriginOfMoverWithModelNum(modelnum, &mut modelorigin, &mut bl.aas) == 0 {
-        bprint!(PRT_MESSAGE, "no entity with model %d\n", modelnum);
+        bprint!(PRT_MESSAGE, c"no entity with model %d\n", modelnum);
         return qfalse;
     }
     //
@@ -414,7 +414,7 @@ pub(crate) fn MoverDown(reach: &aas_reachability_t, bl: &mut BotLibState) -> c_i
     AAS_BSPModelMinsMaxsOrigin(modelnum, &angles, &mut mins, &mut maxs, Some(&mut origin));
     //
     if AAS_OriginOfMoverWithModelNum(modelnum, &mut origin, &mut bl.aas) == 0 {
-        bprint!(PRT_MESSAGE, "no entity with model %d\n", modelnum);
+        bprint!(PRT_MESSAGE, c"no entity with model %d\n", modelnum);
         return qfalse;
     }
     //if the top of the plat is below the reachability start point
@@ -441,7 +441,7 @@ pub(crate) fn BotSetBrushModelTypes(bl: &mut BotLibState) {
         let modelnum = if model[0] != 0 { c_atoi(&cstr(&model[1..])) } else { 0 };
 
         if modelnum < 0 || modelnum > MAX_MODELS as c_int {
-            bprint!(PRT_MESSAGE, "entity %s model number out of range\n", &classname);
+            bprint!(PRT_MESSAGE, c"entity %s model number out of range\n", &classname);
             ent = AAS_NextBSPEntity(ent, &mut bl.aas);
             continue;
         }
@@ -894,7 +894,7 @@ pub(crate) fn MoverBottomCenter(reach: &aas_reachability_t, bottomcenter: &mut v
     AAS_BSPModelMinsMaxsOrigin(modelnum, &angles, &mut mins, &mut maxs, Some(&mut origin));
     //
     if AAS_OriginOfMoverWithModelNum(modelnum, &mut origin, &mut bl.aas) == 0 {
-        bprint!(PRT_MESSAGE, "no entity with model %d\n", modelnum);
+        bprint!(PRT_MESSAGE, c"no entity with model %d\n", modelnum);
     }
     //get a point just above the plat in the bottom position
     VectorAdd(&mins, &maxs, &mut mids);
@@ -1935,7 +1935,7 @@ pub(crate) fn BotFuncBobStartEnd(
 
     let modelnum = reach.facenum & 0x0000FFFF;
     if AAS_OriginOfMoverWithModelNum(modelnum, origin, &mut bl.aas) == 0 {
-        bprint!(PRT_MESSAGE, "BotFuncBobStartEnd: no entity with model %d\n", modelnum);
+        bprint!(PRT_MESSAGE, c"BotFuncBobStartEnd: no entity with model %d\n", modelnum);
         VectorSet(start, 0.0, 0.0, 0.0);
         VectorSet(end, 0.0, 0.0, 0.0);
         return;
@@ -2517,7 +2517,7 @@ pub(crate) fn BotReachabilityTime(reach: &aas_reachability_t) -> c_int {
         TRAVEL_JUMPPAD => 10,
         TRAVEL_FUNCBOB => 10,
         _ => {
-            bprint!(PRT_ERROR, "travel type %d not implemented yet\n", reach.traveltype);
+            bprint!(PRT_ERROR, c"travel type %d not implemented yet\n", reach.traveltype);
             8
         }
     }
@@ -2622,7 +2622,7 @@ fn move_to_goal(
                             ms.reachability_time = AAS_Time(&mut bl.aas) + BotReachabilityTime(&mut reach) as f32;
                         } else {
                             if bot_developer() != 0 {
-                                bprint!(PRT_MESSAGE, "client %d: on func_plat without reachability\n", ms.client);
+                                bprint!(PRT_MESSAGE, c"client %d: on func_plat without reachability\n", ms.client);
                             }
                             result.blocked = qtrue;
                             result.blockentity = ent;
@@ -2645,7 +2645,7 @@ fn move_to_goal(
                             ms.reachability_time = AAS_Time(&mut bl.aas) + BotReachabilityTime(&mut reach) as f32;
                         } else {
                             if bot_developer() != 0 {
-                                bprint!(PRT_MESSAGE, "client %d: on func_bobbing without reachability\n", ms.client);
+                                bprint!(PRT_MESSAGE, c"client %d: on func_bobbing without reachability\n", ms.client);
                             }
                             result.blocked = qtrue;
                             result.blockentity = ent;
@@ -2802,7 +2802,7 @@ fn move_to_goal(
                 TRAVEL_JUMPPAD => *result = BotTravel_JumpPad(ms, r, bl),
                 TRAVEL_FUNCBOB => *result = BotTravel_FuncBobbing(ms, r, bl),
                 _ => {
-                    bprint!(PRT_FATAL, "travel type %d not implemented yet\n", reach.traveltype & TRAVELTYPE_MASK);
+                    bprint!(PRT_FATAL, c"travel type %d not implemented yet\n", reach.traveltype & TRAVELTYPE_MASK);
                 }
             }
             result.traveltype = reach.traveltype;
@@ -2865,7 +2865,7 @@ fn move_to_goal(
         }
         //if a jumppad is found with the trace but no reachability is found
         if bot_developer() != 0 && foundjumppad != 0 && ms.lastreachnum == 0 {
-            bprint!(PRT_MESSAGE, "client %d didn't find jumppad reachability\n", ms.client);
+            bprint!(PRT_MESSAGE, c"client %d didn't find jumppad reachability\n", ms.client);
         }
         //
         if ms.lastreachnum != 0 {
@@ -2891,7 +2891,7 @@ fn move_to_goal(
                 _ => {
                     bprint!(
                         PRT_FATAL,
-                        "(last) travel type %d not implemented yet\n",
+                        c"(last) travel type %d not implemented yet\n",
                         reach.traveltype & TRAVELTYPE_MASK
                     );
                 }

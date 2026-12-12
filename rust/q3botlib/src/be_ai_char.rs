@@ -59,12 +59,12 @@ fn new_character() -> bot_character_t {
 
 pub(crate) fn BotCharacterFromHandle(handle: c_int, charai: &CharState) -> Option<&bot_character_t> {
     if handle <= 0 || handle > MAX_CLIENTS {
-        bprint!(PRT_FATAL, "character handle %d out of range\n", handle);
+        bprint!(PRT_FATAL, c"character handle %d out of range\n", handle);
         return None;
     }
     let ch = charai.botcharacters[handle as usize].as_ref();
     if ch.is_none() {
-        bprint!(PRT_FATAL, "invalid character %d\n", handle);
+        bprint!(PRT_FATAL, c"invalid character %d\n", handle);
     }
     ch
 }
@@ -87,18 +87,18 @@ pub(crate) fn BotDumpCharacter(ch: &bot_character_t) {
 
 pub(crate) fn BotFreeCharacter2(handle: c_int, charai: &mut CharState) {
     if handle <= 0 || handle > MAX_CLIENTS {
-        bprint!(PRT_FATAL, "character handle %d out of range\n", handle);
+        bprint!(PRT_FATAL, c"character handle %d out of range\n", handle);
         return;
     }
     if charai.botcharacters[handle as usize].is_none() {
-        bprint!(PRT_FATAL, "invalid character %d\n", handle);
+        bprint!(PRT_FATAL, c"invalid character %d\n", handle);
         return;
     }
     charai.botcharacters[handle as usize] = None;
 }
 
 pub(crate) fn BotFreeCharacter(handle: c_int, charai: &mut CharState) {
-    if LibVarGetValue(cs!("bot_reloadcharacters")) == 0.0 {
+    if LibVarGetValue(c"bot_reloadcharacters") == 0.0 {
         return;
     }
     BotFreeCharacter2(handle, charai);
@@ -125,7 +125,7 @@ pub(crate) fn BotLoadCharacterFromFile(charfile: &CStr, skill: c_int, precomp: &
     //a bot character is parsed in two phases
     PC_SetBaseFolder(BOTFILESBASEFOLDER, precomp);
     let Some(mut source) = LoadSourceFile(charfile, precomp) else {
-        bprint!(PRT_ERROR, "counldn't load %s\n", charfile);
+        bprint!(PRT_ERROR, c"counldn't load %s\n", charfile);
         return None;
     };
     let mut ch = new_character();
@@ -135,7 +135,7 @@ pub(crate) fn BotLoadCharacterFromFile(charfile: &CStr, skill: c_int, precomp: &
             if PC_ExpectTokenType(&mut source, TT_NUMBER, 0, &mut token) == 0 {
                 return None;
             }
-            if PC_ExpectTokenString(&mut source, cs!("{")) == 0 {
+            if PC_ExpectTokenString(&mut source, c"{") == 0 {
                 return None;
             }
             //if it's the correct skill
@@ -249,7 +249,7 @@ pub(crate) fn BotLoadCachedCharacter(charfile: &CStr, skill: f32, reload: c_int,
     if reload == 0 {
         cachedhandle = BotFindCachedCharacter(charfile, skill, charai);
         if cachedhandle != 0 {
-            bprint!(PRT_MESSAGE, "loaded cached skill %f from %s\n", skill, charfile);
+            bprint!(PRT_MESSAGE, c"loaded cached skill %f from %s\n", skill, charfile);
             return cachedhandle;
         }
     }
@@ -259,24 +259,24 @@ pub(crate) fn BotLoadCachedCharacter(charfile: &CStr, skill: f32, reload: c_int,
     if let Some(ch) = BotLoadCharacterFromFile(charfile, intskill, &mut bl.precomp) {
         bl.character.botcharacters[handle as usize] = Some(ch);
         //
-        bprint!(PRT_MESSAGE, "loaded skill %d from %s\n", intskill, charfile);
+        bprint!(PRT_MESSAGE, c"loaded skill %d from %s\n", intskill, charfile);
         return handle;
     }
     //
-    bprint!(PRT_WARNING, "couldn't find skill %d in %s\n", intskill, charfile);
+    bprint!(PRT_WARNING, c"couldn't find skill %d in %s\n", intskill, charfile);
     //
     if reload == 0 {
         //try to load a cached default character with the given skill
         cachedhandle = BotFindCachedCharacter(DEFAULT_CHARACTER, skill, &bl.character);
         if cachedhandle != 0 {
-            bprint!(PRT_MESSAGE, "loaded cached default skill %d from %s\n", intskill, charfile);
+            bprint!(PRT_MESSAGE, c"loaded cached default skill %d from %s\n", intskill, charfile);
             return cachedhandle;
         }
     }
     //try to load the default character with the given skill
     if let Some(ch) = BotLoadCharacterFromFile(DEFAULT_CHARACTER, intskill, &mut bl.precomp) {
         bl.character.botcharacters[handle as usize] = Some(ch);
-        bprint!(PRT_MESSAGE, "loaded default skill %d from %s\n", intskill, charfile);
+        bprint!(PRT_MESSAGE, c"loaded default skill %d from %s\n", intskill, charfile);
         return handle;
     }
     //
@@ -285,7 +285,7 @@ pub(crate) fn BotLoadCachedCharacter(charfile: &CStr, skill: f32, reload: c_int,
         cachedhandle = BotFindCachedCharacter(charfile, -1.0, &bl.character);
         if cachedhandle != 0 {
             let skill = bl.character.botcharacters[cachedhandle as usize].as_ref().map_or(0.0, |c| c.skill);
-            bprint!(PRT_MESSAGE, "loaded cached skill %f from %s\n", skill, charfile);
+            bprint!(PRT_MESSAGE, c"loaded cached skill %f from %s\n", skill, charfile);
             return cachedhandle;
         }
     }
@@ -293,7 +293,7 @@ pub(crate) fn BotLoadCachedCharacter(charfile: &CStr, skill: f32, reload: c_int,
     if let Some(ch) = BotLoadCharacterFromFile(charfile, -1, &mut bl.precomp) {
         let skill = ch.skill;
         bl.character.botcharacters[handle as usize] = Some(ch);
-        bprint!(PRT_MESSAGE, "loaded skill %f from %s\n", skill, charfile);
+        bprint!(PRT_MESSAGE, c"loaded skill %f from %s\n", skill, charfile);
         return handle;
     }
     //
@@ -302,7 +302,7 @@ pub(crate) fn BotLoadCachedCharacter(charfile: &CStr, skill: f32, reload: c_int,
         cachedhandle = BotFindCachedCharacter(DEFAULT_CHARACTER, -1.0, &bl.character);
         if cachedhandle != 0 {
             let skill = bl.character.botcharacters[cachedhandle as usize].as_ref().map_or(0.0, |c| c.skill);
-            bprint!(PRT_MESSAGE, "loaded cached default skill %f from %s\n", skill, charfile);
+            bprint!(PRT_MESSAGE, c"loaded cached default skill %f from %s\n", skill, charfile);
             return cachedhandle;
         }
     }
@@ -310,18 +310,18 @@ pub(crate) fn BotLoadCachedCharacter(charfile: &CStr, skill: f32, reload: c_int,
     if let Some(ch) = BotLoadCharacterFromFile(DEFAULT_CHARACTER, -1, &mut bl.precomp) {
         let skill = ch.skill;
         bl.character.botcharacters[handle as usize] = Some(ch);
-        bprint!(PRT_MESSAGE, "loaded default skill %f from %s\n", skill, charfile);
+        bprint!(PRT_MESSAGE, c"loaded default skill %f from %s\n", skill, charfile);
         return handle;
     }
     //
-    bprint!(PRT_WARNING, "couldn't load any skill from %s\n", charfile);
+    bprint!(PRT_WARNING, c"couldn't load any skill from %s\n", charfile);
     //couldn't load any character
     0
 }
 
 pub(crate) fn BotLoadCharacterSkill(charfile: &CStr, skill: f32, bl: &mut BotLibState) -> c_int {
     let defaultch = BotLoadCachedCharacter(DEFAULT_CHARACTER, skill, qfalse, bl);
-    let ch = BotLoadCachedCharacter(charfile, skill, c_ftoi(LibVarGetValue(cs!("bot_reloadcharacters"))), bl);
+    let ch = BotLoadCachedCharacter(charfile, skill, c_ftoi(LibVarGetValue(c"bot_reloadcharacters")), bl);
 
     if defaultch != 0 && ch != 0 && defaultch != ch {
         let charai = &mut bl.character;
@@ -385,7 +385,7 @@ pub(crate) fn BotLoadCharacter(charfile: &CStr, mut skill: f32, bl: &mut BotLibS
     //check if there's a cached skill
     let mut handle = BotFindCachedCharacter(charfile, skill, &bl.character);
     if handle != 0 {
-        bprint!(PRT_MESSAGE, "loaded cached skill %f from %s\n", skill, charfile);
+        bprint!(PRT_MESSAGE, c"loaded cached skill %f from %s\n", skill, charfile);
         return handle;
     }
     if skill < 4.0 {
@@ -427,12 +427,12 @@ pub(crate) fn BotLoadCharacter(charfile: &CStr, mut skill: f32, bl: &mut BotLibS
 pub(crate) fn CheckCharacteristicIndex(character: c_int, index: c_int, charai: &CharState) -> Option<&bot_characteristic_t> {
     let ch = BotCharacterFromHandle(character, charai)?;
     if index < 0 || index >= MAX_CHARACTERISTICS {
-        bprint!(PRT_ERROR, "characteristic %d does not exist\n", index);
+        bprint!(PRT_ERROR, c"characteristic %d does not exist\n", index);
         return None;
     }
     let c = &ch.c[index as usize];
     if c.type_ == 0 {
-        bprint!(PRT_ERROR, "characteristic %d is not initialized\n", index);
+        bprint!(PRT_ERROR, c"characteristic %d is not initialized\n", index);
         return None;
     }
     Some(c)
@@ -453,7 +453,7 @@ pub(crate) fn Characteristic_Float(character: c_int, index: c_int, charai: &mut 
         cvalue::Float(v) if c.type_ == CT_FLOAT => v,
         //cannot convert a string pointer to a float
         _ => {
-            bprint!(PRT_ERROR, "characteristic %d is not a float\n", index);
+            bprint!(PRT_ERROR, c"characteristic %d is not a float\n", index);
             0.0
         }
     }
@@ -464,7 +464,7 @@ pub(crate) fn Characteristic_BFloat(character: c_int, index: c_int, min: f32, ma
         return 0.0;
     }
     if min > max {
-        bprint!(PRT_ERROR, "cannot bound characteristic %d between %f and %f\n", index, min, max);
+        bprint!(PRT_ERROR, c"cannot bound characteristic %d between %f and %f\n", index, min, max);
         return 0.0;
     }
     let value = Characteristic_Float(character, index, charai);
@@ -491,7 +491,7 @@ pub(crate) fn Characteristic_Integer(character: c_int, index: c_int, charai: &mu
         //floats are casted to integers
         cvalue::Float(v) if c.type_ == CT_FLOAT => c_ftoi(v),
         _ => {
-            bprint!(PRT_ERROR, "characteristic %d is not a integer\n", index);
+            bprint!(PRT_ERROR, c"characteristic %d is not a integer\n", index);
             0
         }
     }
@@ -502,7 +502,7 @@ pub(crate) fn Characteristic_BInteger(character: c_int, index: c_int, min: c_int
         return 0;
     }
     if min > max {
-        bprint!(PRT_ERROR, "cannot bound characteristic %d between %d and %d\n", index, min, max);
+        bprint!(PRT_ERROR, c"cannot bound characteristic %d between %d and %d\n", index, min, max);
         return 0;
     }
     let value = Characteristic_Integer(character, index, charai);
@@ -535,7 +535,7 @@ pub(crate) fn Characteristic_String(character: c_int, index: c_int, buf: &mut [c
             buf[last] = 0;
         }
     } else {
-        bprint!(PRT_ERROR, "characteristic %d is not a string\n", index);
+        bprint!(PRT_ERROR, c"characteristic %d is not a string\n", index);
     }
 }
 

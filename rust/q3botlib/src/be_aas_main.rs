@@ -247,7 +247,7 @@ pub(crate) fn zeroed_vec<T: Default + Clone>(n: usize) -> Vec<T> {
 
 /// `AAS_Error`'s print, of the text `AAS_Error!` formatted
 pub(crate) fn aas_error(text: &CStr) {
-    bprint!(PRT_FATAL, "%s", text);
+    bprint!(PRT_FATAL, c"%s", text);
 }
 
 pub(crate) fn AAS_Loaded(aasworld: &mut AasWorld) -> c_int {
@@ -260,7 +260,7 @@ pub(crate) fn AAS_Initialized(aasworld: &mut AasWorld) -> c_int {
 
 pub(crate) fn AAS_SetInitialized(aasworld: &mut AasWorld) {
     aasworld.initialized = qtrue;
-    bprint!(PRT_MESSAGE, "AAS initialized.\n");
+    bprint!(PRT_MESSAGE, c"AAS initialized.\n");
 }
 
 pub(crate) fn AAS_ContinueInit(aasworld: &mut AasWorld) {
@@ -334,7 +334,7 @@ pub(crate) fn AAS_LoadFiles(mapname: &CStr, aasworld: &mut AasWorld) -> c_int {
         return errnum;
     }
 
-    bprint!(PRT_MESSAGE, "loaded %s\n", cstr(&aasfile));
+    bprint!(PRT_MESSAGE, c"loaded %s\n", cstr(&aasfile));
     //strncpy(aasworld.filename, aasfile, MAX_PATH): aasfile is zero past its string
     aasworld.filename = aasfile;
     BLERR_NOERROR
@@ -397,6 +397,6 @@ pub(crate) fn AAS_Shutdown(aasworld: &mut AasWorld) {
     //NOTE: as soon as a new .bsp file is loaded the .bsp file memory is
     // freed an reallocated, so there's no need to free that memory here
     //print shutdown
-    bprint!(PRT_MESSAGE, "AAS shutdown.\n");
+    bprint!(PRT_MESSAGE, c"AAS shutdown.\n");
 }
 

@@ -386,7 +386,7 @@ fn R_PointInLeaf(r: &Renderer, p: &[f32]) -> NodeId {
             break;
         }
         let plane = &world.planes[n.plane];
-        let d = DotProduct(p, &plane.normal) - plane.dist;
+        let d = DotProduct(&first3(p), &plane.normal) - plane.dist;
         if d > 0.0 {
             node = n.children[0];
         } else {

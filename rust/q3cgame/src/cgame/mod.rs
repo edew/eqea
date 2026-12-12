@@ -70,17 +70,6 @@ macro_rules! com_printf {
         $crate::cgame::cg_main::Com_Printf(&q3shared::qvm_format!($($t)*))
     };
 }
-// Com_sprintf, formatting as the QVM's bg_lib.c does
-macro_rules! com_sprintf {
-    ($dest:expr, $($t:tt)*) => {
-        q3shared::com_sprintf!($dest, $($t)*)
-    };
-}
-macro_rules! va {
-    ($($t:tt)*) => {
-        q3shared::qvm_format!($($t)*)
-    };
-}
 
 // ---- the headers ----
 // shared with qagame: rust/q3bg

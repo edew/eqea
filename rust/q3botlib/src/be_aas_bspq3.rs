@@ -83,7 +83,7 @@ pub(crate) fn AAS_NextBSPEntity(mut ent: c_int, aasworld: &mut AasWorld) -> c_in
 
 pub(crate) fn AAS_BSPEntityInRange(ent: c_int, aasworld: &mut AasWorld) -> c_int {
     if ent <= 0 || ent >= aasworld.bspworld.numentities {
-        bprint!(PRT_MESSAGE, "bsp entity out of range\n");
+        bprint!(PRT_MESSAGE, c"bsp entity out of range\n");
         return qfalse;
     }
     qtrue
@@ -212,7 +212,7 @@ pub(crate) fn AAS_FreeBSPEntities(aasworld: &mut AasWorld) {
 pub(crate) fn AAS_ParseBSPEntities(aasworld: &mut AasWorld) {
     let mut token = token_t::default();
 
-    let mut script = LoadScriptMemory(&aasworld.bspworld.dentdata, cs!("entdata"));
+    let mut script = LoadScriptMemory(&aasworld.bspworld.dentdata, c"entdata");
     SetScriptFlags(&mut script, SCFL_NOSTRINGWHITESPACES | SCFL_NOSTRINGESCAPECHARS); //SCFL_PRIMITIVE);
 
     aasworld.bspworld.numentities = 1;
@@ -226,7 +226,7 @@ pub(crate) fn AAS_ParseBSPEntities(aasworld: &mut AasWorld) {
             return;
         }
         if aasworld.bspworld.numentities >= MAX_BSPENTITIES {
-            bprint!(PRT_MESSAGE, "too many entities in BSP file\n");
+            bprint!(PRT_MESSAGE, c"too many entities in BSP file\n");
             break;
         }
         let mut ent = bsp_entity_t::default();

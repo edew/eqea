@@ -187,13 +187,13 @@ fn strcat_vec(dest: &mut Vec<u8>, src: &[u8]) {
 
 pub(crate) fn BotChatStateFromHandle(handle: c_int, states: &mut ChatStates) -> Option<&mut bot_chatstate_t> {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
-        bprint!(PRT_FATAL, "chat state handle %d out of range\n", handle);
+        bprint!(PRT_FATAL, c"chat state handle %d out of range\n", handle);
         return None;
     }
     match states[handle as usize].as_deref_mut() {
         Some(cs) => Some(cs),
         None => {
-            bprint!(PRT_FATAL, "invalid chat state %d\n", handle);
+            bprint!(PRT_FATAL, c"invalid chat state %d\n", handle);
             None
         }
     }
@@ -234,7 +234,7 @@ pub(crate) fn BotQueueConsoleMessage(chatstate: c_int, type_: c_int, message: &C
     };
 
     if chatai.freeconsolemessages == 0 {
-        bprint!(PRT_ERROR, "empty console message heap\n");
+        bprint!(PRT_ERROR, c"empty console message heap\n");
         return;
     }
     chatai.freeconsolemessages -= 1;
@@ -485,7 +485,7 @@ pub(crate) fn BotLoadSynonyms(filename: &CStr, precomp: &mut Precomp) -> Vec<bot
 
     PC_SetBaseFolder(c"botfiles", precomp);
     let Some(mut source) = LoadSourceFile(filename, precomp) else {
-        bprint!(PRT_ERROR, "counldn't load %s\n", filename);
+        bprint!(PRT_ERROR, c"counldn't load %s\n", filename);
         return Vec::new();
     };
     //
@@ -560,7 +560,7 @@ pub(crate) fn BotLoadSynonyms(filename: &CStr, precomp: &mut Precomp) -> Vec<bot
         return Vec::new();
     }
     drop(source);
-    bprint!(PRT_MESSAGE, "loaded %s\n", filename);
+    bprint!(PRT_MESSAGE, c"loaded %s\n", filename);
     //
     //BotDumpSynonymList(synlist);
     //
@@ -736,7 +736,7 @@ pub(crate) fn BotLoadRandomStrings(filename: &CStr, precomp: &mut Precomp) -> Ve
 
     PC_SetBaseFolder(c"botfiles", precomp);
     let Some(mut source) = LoadSourceFile(filename, precomp) else {
-        bprint!(PRT_ERROR, "counldn't load %s\n", filename);
+        bprint!(PRT_ERROR, c"counldn't load %s\n", filename);
         return Vec::new();
     };
     //
@@ -763,7 +763,7 @@ pub(crate) fn BotLoadRandomStrings(filename: &CStr, precomp: &mut Precomp) -> Ve
         randomlist.push(random);
     }
     drop(source);
-    bprint!(PRT_MESSAGE, "loaded %s\n", filename);
+    bprint!(PRT_MESSAGE, c"loaded %s\n", filename);
     //
     randomlist
 }
@@ -846,7 +846,7 @@ pub(crate) fn BotLoadMatchTemplates(matchfile: &CStr, precomp: &mut Precomp) -> 
 
     PC_SetBaseFolder(c"botfiles", precomp);
     let Some(mut source) = LoadSourceFile(matchfile, precomp) else {
-        bprint!(PRT_ERROR, "counldn't load %s\n", matchfile);
+        bprint!(PRT_ERROR, c"counldn't load %s\n", matchfile);
         return Vec::new();
     };
     //
@@ -899,7 +899,7 @@ pub(crate) fn BotLoadMatchTemplates(matchfile: &CStr, precomp: &mut Precomp) -> 
     }
     //free the source
     drop(source);
-    bprint!(PRT_MESSAGE, "loaded %s\n", matchfile);
+    bprint!(PRT_MESSAGE, c"loaded %s\n", matchfile);
     //
     matches
 }
@@ -989,7 +989,7 @@ pub(crate) fn BotFindMatch(str_: &CStr, match_: &mut bot_match_t, context: c_ulo
 /// size = buf.len()
 pub(crate) fn BotMatchVariable(match_: &bot_match_t, variable: c_int, buf: &mut [c_char], _chatai: &mut ChatState) {
     if !(0..MAX_MATCHVARIABLES).contains(&variable) {
-        bprint!(PRT_FATAL, "BotMatchVariable: variable out of range\n");
+        bprint!(PRT_FATAL, c"BotMatchVariable: variable out of range\n");
         if let Some(b) = buf.first_mut() {
             *b = 0;
         }
@@ -1058,7 +1058,7 @@ fn BotCheckChatMessageIntegrety(message: &CStr, stringlist: &mut Vec<CString>, r
                     }
                 }
                 _ => {
-                    bprint!(PRT_FATAL, "BotCheckChatMessageIntegrety: message \"%s\" invalid escape char\n", message);
+                    bprint!(PRT_FATAL, c"BotCheckChatMessageIntegrety: message \"%s\" invalid escape char\n", message);
                 }
             }
         } else {
@@ -1187,7 +1187,7 @@ pub(crate) fn BotLoadReplyChat(
 
     PC_SetBaseFolder(c"botfiles", precomp);
     let Some(mut source) = LoadSourceFile(filename, precomp) else {
-        bprint!(PRT_ERROR, "counldn't load %s\n", filename);
+        bprint!(PRT_ERROR, c"counldn't load %s\n", filename);
         return Vec::new();
     };
     //
@@ -1292,14 +1292,14 @@ pub(crate) fn BotLoadReplyChat(
     }
     drop(source);
     replychatlist.reverse();
-    bprint!(PRT_MESSAGE, "loaded %s\n", filename);
+    bprint!(PRT_MESSAGE, c"loaded %s\n", filename);
     //
     if bot_developer() != 0 {
         BotCheckReplyChatIntegrety(&replychatlist, randomstrings);
     }
     //
     if replychatlist.is_empty() {
-        bprint!(PRT_MESSAGE, "no rchats\n");
+        bprint!(PRT_MESSAGE, c"no rchats\n");
     }
     //
     replychatlist
@@ -1318,7 +1318,7 @@ fn BotLoadInitialChat(
     //load the source file
     PC_SetBaseFolder(c"botfiles", precomp);
     let Some(mut source) = LoadSourceFile(chatfile, precomp) else {
-        bprint!(PRT_ERROR, "counldn't load %s\n", chatfile);
+        bprint!(PRT_ERROR, c"counldn't load %s\n", chatfile);
         return None;
     };
     //
@@ -1396,12 +1396,12 @@ fn BotLoadInitialChat(
     drop(source);
     //if the requested character is not found
     if foundchat == 0 {
-        bprint!(PRT_ERROR, "couldn't find chat %s in %s\n", chatname, chatfile);
+        bprint!(PRT_ERROR, c"couldn't find chat %s in %s\n", chatname, chatfile);
         return None;
     }
     chat.types.reverse();
     //
-    bprint!(PRT_MESSAGE, "loaded %s from %s\n", chatname, chatfile);
+    bprint!(PRT_MESSAGE, c"loaded %s from %s\n", chatname, chatfile);
     //
     if bot_developer() != 0 {
         BotCheckInitialChatIntegrety(&chat, randomstrings);
@@ -1459,13 +1459,13 @@ pub(crate) fn BotLoadChatFile(chatstate: c_int, chatfile: &CStr, chatname: &CStr
         }
 
         if avail == -1 {
-            bprint!(PRT_FATAL, "ichatdata table full; couldn't load chat %s from %s\n", chatname, chatfile);
+            bprint!(PRT_FATAL, c"ichatdata table full; couldn't load chat %s from %s\n", chatname, chatfile);
             return BLERR_CANNOTLOADICHAT;
         }
     }
 
     let Some(chat) = BotLoadInitialChat(chatfile, chatname, precomp, randomstrings) else {
-        bprint!(PRT_FATAL, "couldn't load chat %s from %s\n", chatname, chatfile);
+        bprint!(PRT_FATAL, c"couldn't load chat %s from %s\n", chatname, chatfile);
         return BLERR_CANNOTLOADICHAT;
     };
     let mut d = bot_ichatdata_t { chat, filename: [0; MAX_QPATH], chatname: [0; MAX_QPATH] };
@@ -1523,7 +1523,7 @@ fn BotExpandChatMessage(
                         msgptr += 1;
                     }
                     if num > MAX_MATCHVARIABLES {
-                        bprint!(PRT_ERROR, "BotConstructChat: message %s variable %d out of range\n", message, num);
+                        bprint!(PRT_ERROR, c"BotConstructChat: message %s variable %d out of range\n", message, num);
                         return qfalse;
                     }
                     // 8 and negative numbers: outside variables[] in the C
@@ -1552,7 +1552,7 @@ fn BotExpandChatMessage(
                         //
                         let tl = slen(&temp);
                         if len + tl >= MSG_SIZE {
-                            bprint!(PRT_ERROR, "BotConstructChat: message %s too long\n", message);
+                            bprint!(PRT_ERROR, c"BotConstructChat: message %s too long\n", message);
                             return qfalse;
                         }
                         cs.chatmessage[len..len + tl].copy_from_slice(&temp[..tl]);
@@ -1579,12 +1579,12 @@ fn BotExpandChatMessage(
                     }
                     //find the random keyword
                     let Some(ptr) = RandomString(&cstr(&temp), &chatai.randomstrings) else {
-                        bprint!(PRT_ERROR, "BotConstructChat: unknown random string %s\n", cstr(&temp));
+                        bprint!(PRT_ERROR, c"BotConstructChat: unknown random string %s\n", cstr(&temp));
                         return qfalse;
                     };
                     let p = chars(ptr);
                     if len + p.len() >= MSG_SIZE {
-                        bprint!(PRT_ERROR, "BotConstructChat: message \"%s\" too long\n", message);
+                        bprint!(PRT_ERROR, c"BotConstructChat: message \"%s\" too long\n", message);
                         return qfalse;
                     }
                     cs.chatmessage[len..len + p.len()].copy_from_slice(&p);
@@ -1593,7 +1593,7 @@ fn BotExpandChatMessage(
                     expansion = qtrue;
                 }
                 _ => {
-                    bprint!(PRT_FATAL, "BotConstructChat: message \"%s\" invalid escape char\n", message);
+                    bprint!(PRT_FATAL, c"BotConstructChat: message \"%s\" invalid escape char\n", message);
                 }
             }
         } else {
@@ -1601,7 +1601,7 @@ fn BotExpandChatMessage(
             len += 1;
             msgptr += 1;
             if len >= MSG_SIZE {
-                bprint!(PRT_ERROR, "BotConstructChat: message \"%s\" too long\n", message);
+                bprint!(PRT_ERROR, c"BotConstructChat: message \"%s\" too long\n", message);
                 break;
             }
         }
@@ -1641,8 +1641,8 @@ fn BotConstructChatMessage(
         i += 1;
     }
     if i >= 10 {
-        bprint!(PRT_WARNING, "too many expansions in chat message\n");
-        bprint!(PRT_WARNING, "%s\n", cstr(&cs.chatmessage));
+        bprint!(PRT_WARNING, c"too many expansions in chat message\n");
+        bprint!(PRT_WARNING, c"%s\n", cstr(&cs.chatmessage));
     }
 }
 
@@ -1708,8 +1708,8 @@ pub(crate) fn BotNumInitialChats(chatstate: c_int, type_: &CStr, chatai: &mut Ch
     for t in &d.chat.types {
         if Q_stricmp(&name_cstr(&t.name), type_) == 0 {
             if LibVarGetValue(c"bot_testichat") != 0.0 {
-                bprint!(PRT_MESSAGE, "%s has %d chat lines\n", type_, t.numchatmessages);
-                bprint!(PRT_MESSAGE, "-------------------\n");
+                bprint!(PRT_MESSAGE, c"%s has %d chat lines\n", type_, t.numchatmessages);
+                bprint!(PRT_MESSAGE, c"-------------------\n");
             }
             return t.numchatmessages;
         }
@@ -1882,7 +1882,7 @@ fn reply_chat(
                     chatai,
                 );
                 BotRemoveTildes(&mut cs.chatmessage);
-                bprint!(PRT_MESSAGE, "%s\n", cstr(&cs.chatmessage));
+                bprint!(PRT_MESSAGE, c"%s\n", cstr(&cs.chatmessage));
             }
         } else {
             let m = &mut chatai.replychats[ri].messages[mi];
@@ -1918,7 +1918,7 @@ pub(crate) fn BotEnterChat(chatstate: c_int, clientto: c_int, sendto: c_int, cha
     if slen(&cs.chatmessage) != 0 {
         BotRemoveTildes(&mut cs.chatmessage);
         if LibVarGetValue(c"bot_testichat") != 0.0 {
-            bprint!(PRT_MESSAGE, "%s\n", cstr(&cs.chatmessage));
+            bprint!(PRT_MESSAGE, c"%s\n", cstr(&cs.chatmessage));
         } else {
             match sendto {
                 CHAT_TEAM => EA_Command(cs.client, &va!(c"say_team %s", cstr(&cs.chatmessage))),
@@ -1990,11 +1990,11 @@ pub(crate) fn BotAllocChatState(chatai: &mut ChatState) -> c_int {
 
 pub(crate) fn BotFreeChatState(handle: c_int, chatai: &mut ChatState) {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
-        bprint!(PRT_FATAL, "chat state handle %d out of range\n", handle);
+        bprint!(PRT_FATAL, c"chat state handle %d out of range\n", handle);
         return;
     }
     let Some(cs) = chatai.botchatstates[handle as usize].as_deref_mut() else {
-        bprint!(PRT_FATAL, "invalid chat state %d\n", handle);
+        bprint!(PRT_FATAL, c"invalid chat state %d\n", handle);
         return;
     };
     if LibVarGetValue(c"bot_reloadcharacters") != 0.0 {

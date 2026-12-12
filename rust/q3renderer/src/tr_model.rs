@@ -87,7 +87,7 @@ pub(crate) fn RE_RegisterModel(r: &mut Renderer, name: &CStr) -> qhandle_t {
     //
     for hModel in 1..r.tr.models.len() {
         let m = &r.tr.models[hModel];
-        if c_str(&m.name).as_c_str() == name {
+        if q3core::cstr_raw::cstr(&m.name).as_c_str() == name {
             if m.type_ == MOD_BAD {
                 return 0;
             }
@@ -437,7 +437,7 @@ fn R_LoadMD3(r: &mut Renderer, mod_: ModelId, lod: c_int, file: &[u8], mod_name:
 
         // register the shaders
         for shader in &mut surf.shaders {
-            let sh = R_FindShader(r, &c_str(&shader.name), LIGHTMAP_NONE, qtrue);
+            let sh = R_FindShader(r, &q3core::cstr_raw::cstr(&shader.name), LIGHTMAP_NONE, qtrue);
             let sh = &r.tr.shaders[sh];
             shader.shaderIndex = if sh.defaultShader != 0 { 0 } else { sh.index };
         }
@@ -533,7 +533,7 @@ fn R_GetTag(mod_: &Md3Model, mut frame: c_int, tagName: &CStr) -> Option<md3Tag_
     let numTags = mod_.header.numTags;
     let first = usize::try_from(frame.wrapping_mul(numTags)).ok()?;
     let tags = mod_.tags.get(first..first + numTags as usize)?;
-    tags.iter().find(|tag| c_str(&tag.name).as_c_str() == tagName).copied() // found it
+    tags.iter().find(|tag| q3core::cstr_raw::cstr(&tag.name).as_c_str() == tagName).copied() // found it
 }
 
 /*

@@ -125,14 +125,14 @@ pub(crate) fn AAS_GetJumpPadInfo(
     let mut targetname = [0 as c_char; MAX_EPAIRKEY_U];
 
     //
-    AAS_FloatForBSPEpairKey(ent, cs!("speed"), &mut speed, aasworld);
+    AAS_FloatForBSPEpairKey(ent, c"speed", &mut speed, aasworld);
     if speed == 0.0 {
         speed = 1000.0;
     }
     let _ = speed;
     VectorClear(&mut angles);
     //get the mins, maxs and origin of the model
-    AAS_ValueForBSPEpairKey(ent, cs!("model"), &mut model, aasworld);
+    AAS_ValueForBSPEpairKey(ent, c"model", &mut model, aasworld);
     if model[0] != 0 {
         modelnum = c_atoi(&cstr(&model[1..]));
     } else {
@@ -152,7 +152,7 @@ pub(crate) fn AAS_GetJumpPadInfo(
     teststart[2] += 64.0;
     let trace = AAS_TraceClientBBox(&teststart, &origin, PRESENCE_CROUCH, -1, aasworld);
     if trace.startsolid != 0 {
-        bprint!(PRT_MESSAGE, "trigger_push start solid\n");
+        bprint!(PRT_MESSAGE, c"trigger_push start solid\n");
         VectorCopy(&origin, areastart);
     } else {
         VectorCopy(&trace.endpos, areastart);
@@ -160,10 +160,10 @@ pub(crate) fn AAS_GetJumpPadInfo(
     areastart[2] = (areastart[2] as f64 + 0.125) as f32;
     //
     //get the target entity
-    AAS_ValueForBSPEpairKey(ent, cs!("target"), &mut target, aasworld);
+    AAS_ValueForBSPEpairKey(ent, c"target", &mut target, aasworld);
     ent2 = AAS_NextBSPEntity(0, aasworld);
     while ent2 != 0 {
-        if AAS_ValueForBSPEpairKey(ent2, cs!("targetname"), &mut targetname, aasworld) != 0
+        if AAS_ValueForBSPEpairKey(ent2, c"targetname", &mut targetname, aasworld) != 0
             && cstr(&targetname) == cstr(&target)
         {
             break;
@@ -171,16 +171,16 @@ pub(crate) fn AAS_GetJumpPadInfo(
         ent2 = AAS_NextBSPEntity(ent2, aasworld);
     }
     if ent2 == 0 {
-        bprint!(PRT_MESSAGE, "trigger_push without target entity %s\n", cstr(&target));
+        bprint!(PRT_MESSAGE, c"trigger_push without target entity %s\n", cstr(&target));
         return qfalse;
     }
-    AAS_VectorForBSPEpairKey(ent2, cs!("origin"), &mut ent2origin, aasworld);
+    AAS_VectorForBSPEpairKey(ent2, c"origin", &mut ent2origin, aasworld);
     //
     let height = ent2origin[2] - origin[2];
     let gravity = aasworld.aassettings.phys_gravity;
     let time = (height as f64 / (0.5 * gravity as f64)).sqrt() as f32;
     if time == 0.0 {
-        bprint!(PRT_MESSAGE, "trigger_push without time\n");
+        bprint!(PRT_MESSAGE, c"trigger_push without time\n");
         return qfalse;
     }
     // set s.origin2 to the push velocity
@@ -211,13 +211,13 @@ pub(crate) fn AAS_BestReachableFromJumpPadArea(
     let mut move_ = aas_clientmove_t::default();
     let mut classname = [0 as c_char; MAX_EPAIRKEY_U];
 
-    let bot_visualizejumppads = c_ftoi(LibVarValue(cs!("bot_visualizejumppads"), cs!("0")));
+    let bot_visualizejumppads = c_ftoi(LibVarValue(c"bot_visualizejumppads", c"0"));
     VectorAdd(origin, mins, &mut bboxmins);
     VectorAdd(origin, maxs, &mut bboxmaxs);
     let mut ent = AAS_NextBSPEntity(0, aasworld);
     while ent != 0 {
         'body: {
-            if AAS_ValueForBSPEpairKey(ent, cs!("classname"), &mut classname, aasworld) == 0 {
+            if AAS_ValueForBSPEpairKey(ent, c"classname", &mut classname, aasworld) == 0 {
                 break 'body;
             }
             if cstr(&classname) != c"trigger_push" {
@@ -237,7 +237,7 @@ pub(crate) fn AAS_BestReachableFromJumpPadArea(
                 link = aasworld.linkheap[l].next_area;
             }
             if link.is_none() {
-                bprint!(PRT_MESSAGE, "trigger_push not in any jump pad area\n");
+                bprint!(PRT_MESSAGE, c"trigger_push not in any jump pad area\n");
                 AAS_UnlinkFromAreas(areas, aasworld);
                 break 'body;
             }
@@ -297,7 +297,7 @@ pub(crate) fn AAS_BestReachableArea(
     let mut end = [0f32; 3];
 
     if aasworld.loaded == 0 {
-        bprint!(PRT_ERROR, "AAS_BestReachableArea: aas not loaded\n");
+        bprint!(PRT_ERROR, c"AAS_BestReachableArea: aas not loaded\n");
         return 0;
     }
     //find a point in an area

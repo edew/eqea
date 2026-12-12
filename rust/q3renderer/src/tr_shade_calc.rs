@@ -107,7 +107,7 @@ pub(crate) fn RB_CalcDeformVertexes(r: &mut Renderer, ds: &deformStage_t) {
         scale = EvalWaveForm(r, &ds.deformationWave);
 
         for i in 0..n {
-            VectorScale(&r.tess.normal[i], scale, &mut offset);
+            VectorScale(&first3(&r.tess.normal[i]), scale, &mut offset);
 
             r.tess.xyz[i][0] += offset[0];
             r.tess.xyz[i][1] += offset[1];
@@ -129,7 +129,7 @@ pub(crate) fn RB_CalcDeformVertexes(r: &mut Renderer, ds: &deformStage_t) {
                 ds.deformationWave.frequency,
             );
 
-            VectorScale(&tess.normal[i], scale, &mut offset);
+            VectorScale(&first3(&tess.normal[i]), scale, &mut offset);
 
             tess.xyz[i][0] += offset[0];
             tess.xyz[i][1] += offset[1];
@@ -175,7 +175,9 @@ pub(crate) fn RB_CalcDeformNormals(r: &mut Renderer, ds: &deformStage_t) {
         );
         r.tess.normal[i][2] += ds.deformationWave.amplitude * scale;
 
-        VectorNormalizeFast(&mut r.tess.normal[i]);
+        let mut nrm = first3(&r.tess.normal[i]);
+        VectorNormalizeFast(&mut nrm);
+        set3(&mut r.tess.normal[i], &nrm);
     }
 }
 
@@ -232,7 +234,7 @@ pub(crate) fn DeformText(r: &mut Renderer, text: &[c_char; 32]) {
     height[0] = 0.0;
     height[1] = 0.0;
     height[2] = -1.0;
-    CrossProduct(&r.tess.normal[0], &height, &mut width);
+    CrossProduct(&first3(&r.tess.normal[0]), &height, &mut width);
 
     // find the midpoint of the box
     VectorClear(&mut mid);
@@ -240,7 +242,7 @@ pub(crate) fn DeformText(r: &mut Renderer, text: &[c_char; 32]) {
     let mut top = -999999f32;
     for i in 0..4 {
         let m = mid;
-        VectorAdd(&r.tess.xyz[i], &m, &mut mid);
+        VectorAdd(&first3(&r.tess.xyz[i]), &m, &mut mid);
         if r.tess.xyz[i][2] < bottom {
             bottom = r.tess.xyz[i][2];
         }
@@ -293,9 +295,10 @@ pub(crate) fn DeformText(r: &mut Renderer, text: &[c_char; 32]) {
 }
 
 fn GlobalVectorToLocal(r: &Renderer, in_: &[f32], out: &mut [f32]) {
-    out[0] = DotProduct(in_, &r.backEnd.or.axis[0]);
-    out[1] = DotProduct(in_, &r.backEnd.or.axis[1]);
-    out[2] = DotProduct(in_, &r.backEnd.or.axis[2]);
+    let in_ = first3(in_);
+    out[0] = DotProduct(&in_, &r.backEnd.or.axis[0]);
+    out[1] = DotProduct(&in_, &r.backEnd.or.axis[1]);
+    out[2] = DotProduct(&in_, &r.backEnd.or.axis[2]);
 }
 
 /// AutospriteDeform: assuming all the triangles for this shader are
@@ -338,7 +341,7 @@ fn AutospriteDeform(r: &mut Renderer) {
         mid[1] = 0.25f32 * (xyz[0][1] + xyz[1][1] + xyz[2][1] + xyz[3][1]);
         mid[2] = 0.25f32 * (xyz[0][2] + xyz[1][2] + xyz[2][2] + xyz[3][2]);
 
-        VectorSubtract(&xyz[0], &mid, &mut delta);
+        VectorSubtract(&first3(&xyz[0]), &mid, &mut delta);
         let radius = VectorLength(&delta) * 0.707f32; // / sqrt(2)
 
         VectorScale(&leftDir, radius, &mut left);
@@ -418,7 +421,7 @@ fn Autosprite2Deform(r: &mut Renderer) {
             let v1 = r.tess.xyz[base + edgeVerts[j][0] as usize];
             let v2 = r.tess.xyz[base + edgeVerts[j][1] as usize];
 
-            VectorSubtract(&v1, &v2, &mut temp);
+            VectorSubtract(&first3(&v1), &first3(&v2), &mut temp);
 
             let l = DotProduct(&temp, &temp);
             if l < lengths[0] {
@@ -469,11 +472,19 @@ fn Autosprite2Deform(r: &mut Renderer) {
             }
 
             if k == 5 {
-                VectorMA(&mid[j], l, &minor, &mut r.tess.xyz[a]);
-                VectorMA(&mid[j], -l, &minor, &mut r.tess.xyz[b]);
+                let mut pa = [0f32; 3];
+                let mut pb = [0f32; 3];
+                VectorMA(&mid[j], l, &minor, &mut pa);
+                VectorMA(&mid[j], -l, &minor, &mut pb);
+                set3(&mut r.tess.xyz[a], &pa);
+                set3(&mut r.tess.xyz[b], &pb);
             } else {
-                VectorMA(&mid[j], -l, &minor, &mut r.tess.xyz[a]);
-                VectorMA(&mid[j], l, &minor, &mut r.tess.xyz[b]);
+                let mut pa = [0f32; 3];
+                let mut pb = [0f32; 3];
+                VectorMA(&mid[j], -l, &minor, &mut pa);
+                VectorMA(&mid[j], l, &minor, &mut pb);
+                set3(&mut r.tess.xyz[a], &pa);
+                set3(&mut r.tess.xyz[b], &pb);
             }
         }
         i += 4;
@@ -693,9 +704,9 @@ fn fog_tex_coords(xyz: &[vec4_t], n: usize, fog: &fog_t, be: &backEndState_t, st
         fogDepthVector[0] = sf[0] * ax[0][0] + sf[1] * ax[0][1] + sf[2] * ax[0][2];
         fogDepthVector[1] = sf[0] * ax[1][0] + sf[1] * ax[1][1] + sf[2] * ax[1][2];
         fogDepthVector[2] = sf[0] * ax[2][0] + sf[1] * ax[2][1] + sf[2] * ax[2][2];
-        fogDepthVector[3] = -sf[3] + DotProduct(&be.or.origin, sf);
+        fogDepthVector[3] = -sf[3] + DotProduct(&be.or.origin, &first3(sf));
 
-        eyeT = DotProduct(&be.or.viewOrigin, &fogDepthVector) + fogDepthVector[3];
+        eyeT = DotProduct(&be.or.viewOrigin, &first3(&fogDepthVector)) + fogDepthVector[3];
     } else {
         eyeT = 1.0; // non-surface fog always has eye inside
     }
@@ -715,8 +726,8 @@ fn fog_tex_coords(xyz: &[vec4_t], n: usize, fog: &fog_t, be: &backEndState_t, st
     for i in 0..n {
         let v = &xyz[i];
         // calculate the length in fog
-        s = DotProduct(v, &fogDistanceVector) + fogDistanceVector[3];
-        t = DotProduct(v, &fogDepthVector) + fogDepthVector[3];
+        s = DotProduct(&first3(v), &first3(&fogDistanceVector)) + fogDistanceVector[3];
+        t = DotProduct(&first3(v), &first3(&fogDepthVector)) + fogDepthVector[3];
 
         // partially clipped fogs use the T axis
         if eyeOutside != 0 {
@@ -757,10 +768,10 @@ pub(crate) fn RB_CalcEnvironmentTexCoords(r: &mut Renderer, b: usize) {
 
     for i in 0..tess.numVertexes as usize {
         let normal = &tess.normal[i];
-        VectorSubtract(&r.backEnd.or.viewOrigin, &tess.xyz[i], &mut viewer);
+        VectorSubtract(&r.backEnd.or.viewOrigin, &first3(&tess.xyz[i]), &mut viewer);
         VectorNormalizeFast(&mut viewer);
 
-        let d = DotProduct(normal, &viewer);
+        let d = DotProduct(&first3(normal), &viewer);
 
         reflected[0] = normal[0] * 2.0 * d - viewer[0];
         reflected[1] = normal[1] * 2.0 * d - viewer[1];
@@ -858,11 +869,11 @@ pub(crate) fn RB_CalcSpecularAlpha(r: &mut Renderer) {
         let v = &tess.xyz[i];
         let normal = &tess.normal[i];
 
-        VectorSubtract(&lightOrigin, v, &mut lightDir);
+        VectorSubtract(&lightOrigin, &first3(v), &mut lightDir);
         VectorNormalizeFast(&mut lightDir);
 
         // calculate the specular color
-        let d = DotProduct(normal, &lightDir);
+        let d = DotProduct(&first3(normal), &lightDir);
 
         // we don't optimize for the d < 0 case since this tends to
         // cause visual artifacts such as faceted "snapping"
@@ -870,7 +881,7 @@ pub(crate) fn RB_CalcSpecularAlpha(r: &mut Renderer) {
         reflected[1] = normal[1] * 2.0 * d - lightDir[1];
         reflected[2] = normal[2] * 2.0 * d - lightDir[2];
 
-        VectorSubtract(&r.backEnd.or.viewOrigin, v, &mut viewer);
+        VectorSubtract(&r.backEnd.or.viewOrigin, &first3(v), &mut viewer);
         let ilength = Q_rsqrt(DotProduct(&viewer, &viewer));
         let mut l = DotProduct(&reflected, &viewer);
         l *= ilength;
@@ -905,7 +916,7 @@ pub(crate) fn RB_CalcDiffuseColor(r: &mut Renderer) {
 
     let tess = &mut r.tess;
     for i in 0..tess.numVertexes as usize {
-        let incoming = DotProduct(&tess.normal[i], &lightDir);
+        let incoming = DotProduct(&first3(&tess.normal[i]), &lightDir);
         if incoming <= 0.0 {
             tess.svars.colors[i] = ambientLightInt.to_ne_bytes();
             continue;

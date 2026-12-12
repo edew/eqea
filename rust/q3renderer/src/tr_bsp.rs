@@ -502,7 +502,7 @@ fn ShaderForShaderNum(r: &mut Renderer, w: &world_t, shaderNum: c_int, mut light
         lightmapNum = LIGHTMAP_WHITEIMAGE;
     }
 
-    let shader = R_FindShader(r, &c_str(&dsh.shader), lightmapNum, qtrue);
+    let shader = R_FindShader(r, &q3core::cstr_raw::cstr(&dsh.shader), lightmapNum, qtrue);
 
     // if the shader had errors, just use default shader
     if r.tr.shaders[shader].defaultShader != 0 {
@@ -573,7 +573,7 @@ fn ParseFace(r: &mut Renderer, w: &world_t, ds: &dsurface_t, verts: &[u8], index
     }
     // (a face without points takes the first float after its header in the C)
     let p0 = cv.points.first().copied().unwrap_or([0.0; 8]);
-    cv.plane.dist = DotProduct(&p0, &cv.plane.normal);
+    cv.plane.dist = DotProduct(&first3(&p0), &cv.plane.normal);
     SetPlaneSignbits(&mut cv.plane);
     cv.plane.type_ = PlaneTypeForNormal(&cv.plane.normal) as byte;
 
@@ -1498,7 +1498,7 @@ fn R_LoadFogs(r: &mut Renderer, w: &mut world_t, l: &[u8], brushesLump: &[u8], s
         for (n, c) in name.shader.iter_mut().enumerate() {
             *c = fog[offset_of!(dfog_t, shader) + n] as c_char;
         }
-        let shader = R_FindShader(r, &c_str(&name.shader), LIGHTMAP_NONE, qtrue);
+        let shader = R_FindShader(r, &q3core::cstr_raw::cstr(&name.shader), LIGHTMAP_NONE, qtrue);
         let shader = &r.tr.shaders[shader];
 
         out.parms = shader.fogParms;
@@ -1521,7 +1521,9 @@ fn R_LoadFogs(r: &mut Renderer, w: &mut world_t, l: &[u8], brushesLump: &[u8], s
         } else {
             out.hasSurface = qtrue;
             planeNum = side_plane(firstSide.wrapping_add(sideNum));
-            VectorSubtract(&vec3_origin, &planes[planeNum].normal, &mut out.surface);
+            let mut neg = [0f32; 3];
+            VectorSubtract(&vec3_origin, &planes[planeNum].normal, &mut neg);
+            set3(&mut out.surface, &neg);
             out.surface[3] = -plane_dist(planeNum);
         }
     }
@@ -1756,11 +1758,11 @@ pub(crate) fn RE_LoadWorldMap(r: &mut Renderer, name: &CStr) {
     let mut w = world_t::default();
     let mut buf = [0 as c_char; 64];
     Q_strncpyz(&mut buf, name);
-    w.name = c_str(&buf);
+    w.name = q3core::cstr_raw::cstr(&buf);
 
     Q_strncpyz(&mut buf, COM_SkipPath(&w.name));
     COM_StripExtension_in_place(&mut buf);
-    w.baseName = c_str(&buf);
+    w.baseName = q3core::cstr_raw::cstr(&buf);
 
     let version = file.get(..8).map_or(0, |h| int_at(h, offset_of!(dheader_t, version)));
     if version != BSP_VERSION {

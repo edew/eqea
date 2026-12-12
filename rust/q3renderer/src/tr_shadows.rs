@@ -115,7 +115,9 @@ pub(crate) fn RB_ShadowTessEnd(r: &mut Renderer) {
     // project vertexes away from light direction
     for i in 0..r.tess.numVertexes {
         let v = r.tess.xyz[i as usize];
-        VectorMA(&v, -512.0, &lightDir, &mut r.tess.xyz[(i + r.tess.numVertexes) as usize]);
+        let mut p = [0f32; 3];
+        VectorMA(&first3(&v), -512.0, &lightDir, &mut p);
+        set3(&mut r.tess.xyz[(i + r.tess.numVertexes) as usize], &p);
     }
 
     // decide which triangles face the light
@@ -135,8 +137,8 @@ pub(crate) fn RB_ShadowTessEnd(r: &mut Renderer) {
         let v2 = r.tess.xyz[i2 as usize];
         let v3 = r.tess.xyz[i3 as usize];
 
-        VectorSubtract(&v2, &v1, &mut d1);
-        VectorSubtract(&v3, &v1, &mut d2);
+        VectorSubtract(&first3(&v2), &first3(&v1), &mut d1);
+        VectorSubtract(&first3(&v3), &first3(&v1), &mut d2);
         CrossProduct(&d1, &d2, &mut normal);
 
         let d = DotProduct(&normal, &lightDir);
@@ -238,7 +240,7 @@ pub(crate) fn RB_ProjectionShadowDeform(r: &mut Renderer) {
 
     for i in 0..r.tess.numVertexes as usize {
         let xyz = &mut r.tess.xyz[i];
-        let h = DotProduct(xyz, &ground) + groundDist;
+        let h = DotProduct(&first3(xyz), &ground) + groundDist;
 
         xyz[0] -= light[0] * h;
         xyz[1] -= light[1] * h;

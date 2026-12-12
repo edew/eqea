@@ -70,7 +70,7 @@ pub(crate) fn GeneticParentsAndChildSelection(
     let numranks = ranks.len() as c_int;
 
     if numranks > 256 {
-        bprint!(PRT_WARNING, "GeneticParentsAndChildSelection: too many bots\n");
+        bprint!(PRT_WARNING, c"GeneticParentsAndChildSelection: too many bots\n");
         *child = 0;
         *parent2 = 0;
         *parent1 = 0;
@@ -84,7 +84,7 @@ pub(crate) fn GeneticParentsAndChildSelection(
         max += 1.0;
     }
     if max < 3.0 {
-        bprint!(PRT_WARNING, "GeneticParentsAndChildSelection: too few valid bots\n");
+        bprint!(PRT_WARNING, c"GeneticParentsAndChildSelection: too few valid bots\n");
         *child = 0;
         *parent2 = 0;
         *parent1 = 0;

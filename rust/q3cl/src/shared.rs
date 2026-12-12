@@ -85,37 +85,9 @@ pub fn Sys_GetClipboardData() -> Option<CString> {
 
 // ---- the renderer ----
 
-// ---- q_shared.h's inline vector macros ----
+// ---- q_shared.h's inline vector macros: q3shared's ----
+pub use q3shared::q_math::{DistanceSquared, VectorAdd, VectorCopy, VectorLengthSquared, VectorSubtract};
 
-#[inline]
-pub fn VectorSubtract(a: &vec3_t, b: &vec3_t, c: &mut vec3_t) {
-    c[0] = a[0] - b[0];
-    c[1] = a[1] - b[1];
-    c[2] = a[2] - b[2];
-}
-#[inline]
-pub fn VectorAdd(a: &vec3_t, b: &vec3_t, c: &mut vec3_t) {
-    c[0] = a[0] + b[0];
-    c[1] = a[1] + b[1];
-    c[2] = a[2] + b[2];
-}
-#[inline]
-pub fn VectorCopy(a: &vec3_t, b: &mut vec3_t) {
-    b[0] = a[0];
-    b[1] = a[1];
-    b[2] = a[2];
-}
-/// q_shared.h's inline VectorLengthSquared
-#[inline]
-pub fn VectorLengthSquared(v: &vec3_t) -> f32 {
-    v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
-}
-/// q_shared.h's inline DistanceSquared
-#[inline]
-pub fn DistanceSquared(p1: &vec3_t, p2: &vec3_t) -> f32 {
-    let v = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
-    v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
-}
 
 /// `(unsigned)f` as gcc compiles it for x86-64: a 64-bit truncation
 /// (cvttss2si) cut to 32 bits; NaN and out-of-range give 0.

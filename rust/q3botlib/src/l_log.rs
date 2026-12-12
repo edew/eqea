@@ -35,34 +35,34 @@ pub fn Log_Open(filename: &CStr) {
         return;
     }
     if filename.is_empty() {
-        bprint!(PRT_MESSAGE, "openlog <filename>\n");
+        bprint!(PRT_MESSAGE, c"openlog <filename>\n");
         return;
     }
     let mut log = log();
     if log.fp.is_some() {
-        bprint!(PRT_ERROR, "log file %s is already opened\n", log.filename);
+        bprint!(PRT_ERROR, c"log file %s is already opened\n", log.filename);
         return;
     }
     let path = std::ffi::OsStr::new(std::str::from_utf8(filename.to_bytes()).unwrap_or(""));
     log.fp = File::create(path).ok();
     if log.fp.is_none() {
-        bprint!(PRT_ERROR, "can't open the log file %s\n", filename);
+        bprint!(PRT_ERROR, c"can't open the log file %s\n", filename);
         return;
     }
     let n = filename.to_bytes().len().min(MAX_LOGFILENAMESIZE - 1);
     log.filename = [0; MAX_LOGFILENAMESIZE];
     log.filename[..n].copy_from_slice(&chars(filename)[..n]);
-    bprint!(PRT_MESSAGE, "Opened log %s\n", log.filename);
+    bprint!(PRT_MESSAGE, c"Opened log %s\n", log.filename);
 }
 
 fn log_close(log: &mut LogFile) {
     let Some(mut fp) = log.fp.take() else { return };
     if fp.flush().is_err() {
-        bprint!(PRT_ERROR, "can't close log file %s\n", log.filename);
+        bprint!(PRT_ERROR, c"can't close log file %s\n", log.filename);
         return;
     }
     drop(fp);
-    bprint!(PRT_MESSAGE, "Closed log %s\n", log.filename);
+    bprint!(PRT_MESSAGE, c"Closed log %s\n", log.filename);
 }
 
 pub fn Log_Shutdown() {

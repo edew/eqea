@@ -554,7 +554,7 @@ pub(crate) fn R_GridInsertColumn(
                     &mut ctrl[j as usize][i as usize],
                 );
                 if j == row {
-                    VectorCopy(point, &mut ctrl[j as usize][i as usize].xyz);
+                    VectorCopy(&first3(point), &mut ctrl[j as usize][i as usize].xyz);
                 }
             }
             errorTable[0][i as usize] = loderror;
@@ -618,7 +618,7 @@ pub(crate) fn R_GridInsertRow(
                     &mut ctrl[i as usize][j as usize],
                 );
                 if j == column {
-                    VectorCopy(point, &mut ctrl[i as usize][j as usize].xyz);
+                    VectorCopy(&first3(point), &mut ctrl[i as usize][j as usize].xyz);
                 }
             }
             errorTable[1][i as usize] = loderror;

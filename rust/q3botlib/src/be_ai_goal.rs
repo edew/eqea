@@ -158,11 +158,11 @@ impl GoalState {
 /// the handle's slot in `botgoalstates`, None (the error printed) if not a goal state
 pub(crate) fn BotGoalStateFromHandle(handle: c_int, goalai: &GoalState) -> Option<usize> {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
-        bprint!(PRT_FATAL, "goal state handle %d out of range\n", handle);
+        bprint!(PRT_FATAL, c"goal state handle %d out of range\n", handle);
         return None;
     }
     if goalai.botgoalstates[handle as usize].is_none() {
-        bprint!(PRT_FATAL, "invalid goal state %d\n", handle);
+        bprint!(PRT_FATAL, c"invalid goal state %d\n", handle);
         return None;
     }
     Some(handle as usize)
@@ -220,11 +220,11 @@ pub(crate) fn LoadItemConfig(filename: &CStr, precomp: &mut Precomp) -> Option<i
     let mut token: token_t = q3zero::zeroed();
     let mut path = [0 as c_char; MAX_PATH as usize];
 
-    let mut max_iteminfo = c_ftoi(LibVarValue(cs!("max_iteminfo"), cs!("256")));
+    let mut max_iteminfo = c_ftoi(LibVarValue(c"max_iteminfo", c"256"));
     if max_iteminfo < 0 {
-        bprint!(PRT_ERROR, "max_iteminfo = %d\n", max_iteminfo);
+        bprint!(PRT_ERROR, c"max_iteminfo = %d\n", max_iteminfo);
         max_iteminfo = 256;
-        LibVarSet(cs!("max_iteminfo"), cs!("256"));
+        LibVarSet(c"max_iteminfo", c"256");
     }
 
     // strncpy into 64 bytes: a longer name is unterminated in the C (module doc)
@@ -232,7 +232,7 @@ pub(crate) fn LoadItemConfig(filename: &CStr, precomp: &mut Precomp) -> Option<i
     let path = cstr(&path);
     PC_SetBaseFolder(BOTFILESBASEFOLDER, precomp);
     let Some(mut source) = LoadSourceFile(&path, precomp) else {
-        bprint!(PRT_ERROR, "counldn't load %s\n", path);
+        bprint!(PRT_ERROR, c"counldn't load %s\n", path);
         return None;
     };
     //initialize item config
@@ -267,9 +267,9 @@ pub(crate) fn LoadItemConfig(filename: &CStr, precomp: &mut Precomp) -> Option<i
     drop(source);
     //
     if ic.numiteminfo == 0 {
-        bprint!(PRT_WARNING, "no item info loaded\n");
+        bprint!(PRT_WARNING, c"no item info loaded\n");
     }
-    bprint!(PRT_MESSAGE, "loaded %s\n", path);
+    bprint!(PRT_MESSAGE, c"loaded %s\n", path);
     Some(ic)
 }
 
@@ -289,7 +289,7 @@ pub(crate) fn ItemWeightIndex(iwc: &weightconfig_t, ic: &itemconfig_t) -> Vec<c_
 }
 
 pub(crate) fn InitLevelItemHeap(goalai: &mut GoalState) {
-    let max_levelitems = c_ftoi(LibVarValue(cs!("max_levelitems"), cs!("256")));
+    let max_levelitems = c_ftoi(LibVarValue(c"max_levelitems", c"256"));
     // 0 or less: the C writes before the heap (module doc)
     if max_levelitems <= 0 {
         goalai.levelitemheap = Vec::new();
@@ -308,7 +308,7 @@ pub(crate) fn InitLevelItemHeap(goalai: &mut GoalState) {
 
 pub(crate) fn AllocLevelItem(goalai: &mut GoalState) -> Option<LevelItemIdx> {
     let Some(li) = goalai.freelevelitems else {
-        bprint!(PRT_FATAL, "out of level items\n");
+        bprint!(PRT_FATAL, c"out of level items\n");
         return None;
     };
     //
@@ -357,7 +357,7 @@ pub(crate) fn BotInitInfoEntities(goalai: &mut GoalState, aasworld: &mut AasWorl
     let mut numcampspots = 0;
     let mut ent = AAS_NextBSPEntity(0, aasworld);
     while ent != 0 {
-        if AAS_ValueForBSPEpairKey(ent, cs!("classname"), &mut classname, aasworld) == 0 {
+        if AAS_ValueForBSPEpairKey(ent, c"classname", &mut classname, aasworld) == 0 {
             ent = AAS_NextBSPEntity(ent, aasworld);
             continue;
         }
@@ -365,8 +365,8 @@ pub(crate) fn BotInitInfoEntities(goalai: &mut GoalState, aasworld: &mut AasWorl
         //map locations
         if cstr(&classname) == c"target_location" {
             let mut ml = maplocation_t { origin: [0.0; 3], areanum: 0, name: [0; 128] };
-            AAS_VectorForBSPEpairKey(ent, cs!("origin"), &mut ml.origin, aasworld);
-            AAS_ValueForBSPEpairKey(ent, cs!("message"), &mut ml.name, aasworld);
+            AAS_VectorForBSPEpairKey(ent, c"origin", &mut ml.origin, aasworld);
+            AAS_ValueForBSPEpairKey(ent, c"message", &mut ml.name, aasworld);
             ml.areanum = AAS_PointAreaNum(&ml.origin, aasworld);
             goalai.maplocations.push(ml);
             numlocations += 1;
@@ -374,16 +374,16 @@ pub(crate) fn BotInitInfoEntities(goalai: &mut GoalState, aasworld: &mut AasWorl
         //camp spots
         else if cstr(&classname) == c"info_camp" {
             let mut cs = campspot_t { origin: [0.0; 3], areanum: 0, name: [0; 128], range: 0.0, weight: 0.0, wait: 0.0, random: 0.0 };
-            AAS_VectorForBSPEpairKey(ent, cs!("origin"), &mut cs.origin, aasworld);
+            AAS_VectorForBSPEpairKey(ent, c"origin", &mut cs.origin, aasworld);
             //cs->origin[2] += 16;
-            AAS_ValueForBSPEpairKey(ent, cs!("message"), &mut cs.name, aasworld);
-            AAS_FloatForBSPEpairKey(ent, cs!("range"), &mut cs.range, aasworld);
-            AAS_FloatForBSPEpairKey(ent, cs!("weight"), &mut cs.weight, aasworld);
-            AAS_FloatForBSPEpairKey(ent, cs!("wait"), &mut cs.wait, aasworld);
-            AAS_FloatForBSPEpairKey(ent, cs!("random"), &mut cs.random, aasworld);
+            AAS_ValueForBSPEpairKey(ent, c"message", &mut cs.name, aasworld);
+            AAS_FloatForBSPEpairKey(ent, c"range", &mut cs.range, aasworld);
+            AAS_FloatForBSPEpairKey(ent, c"weight", &mut cs.weight, aasworld);
+            AAS_FloatForBSPEpairKey(ent, c"wait", &mut cs.wait, aasworld);
+            AAS_FloatForBSPEpairKey(ent, c"random", &mut cs.random, aasworld);
             cs.areanum = AAS_PointAreaNum(&cs.origin, aasworld);
             if cs.areanum == 0 {
-                bprint!(PRT_MESSAGE, "camp spot at %1.1f %1.1f %1.1f in solid\n", cs.origin[0], cs.origin[1], cs.origin[2]);
+                bprint!(PRT_MESSAGE, c"camp spot at %1.1f %1.1f %1.1f in solid\n", cs.origin[0], cs.origin[1], cs.origin[2]);
                 ent = AAS_NextBSPEntity(ent, aasworld);
                 continue;
             }
@@ -397,8 +397,8 @@ pub(crate) fn BotInitInfoEntities(goalai: &mut GoalState, aasworld: &mut AasWorl
     goalai.maplocations.reverse();
     goalai.campspots.reverse();
     if bot_developer() != 0 {
-        bprint!(PRT_MESSAGE, "%d map locations\n", numlocations as c_int);
-        bprint!(PRT_MESSAGE, "%d camp spots\n", numcampspots as c_int);
+        bprint!(PRT_MESSAGE, c"%d map locations\n", numlocations as c_int);
+        bprint!(PRT_MESSAGE, c"%d camp spots\n", numcampspots as c_int);
     }
 }
 
@@ -445,12 +445,12 @@ fn bot_init_level_items(goalai: &mut GoalState, aasworld: &mut AasWorld) {
     while ent != 0 {
         let this = ent;
         ent = AAS_NextBSPEntity(ent, aasworld);
-        if AAS_ValueForBSPEpairKey(this, cs!("classname"), &mut classname, aasworld) == 0 {
+        if AAS_ValueForBSPEpairKey(this, c"classname", &mut classname, aasworld) == 0 {
             continue;
         }
         //
         spawnflags = 0;
-        AAS_IntForBSPEpairKey(this, cs!("spawnflags"), &mut spawnflags, aasworld);
+        AAS_IntForBSPEpairKey(this, c"spawnflags", &mut spawnflags, aasworld);
         //
         let Some(ic) = &goalai.itemconfig else {
             return;
@@ -468,8 +468,8 @@ fn bot_init_level_items(goalai: &mut GoalState, aasworld: &mut AasWorld) {
         }
         let ii = ic.iteminfo[i as usize];
         //get the origin of the item
-        if AAS_VectorForBSPEpairKey(this, cs!("origin"), &mut origin, aasworld) == 0 {
-            bprint!(PRT_ERROR, "item %s without origin\n", cstr(&classname));
+        if AAS_VectorForBSPEpairKey(this, c"origin", &mut origin, aasworld) == 0 {
+            bprint!(PRT_ERROR, c"item %s without origin\n", cstr(&classname));
             continue;
         }
         //
@@ -505,31 +505,31 @@ fn bot_init_level_items(goalai: &mut GoalState, aasworld: &mut AasWorld) {
         item.entitynum = 0;
         //
         item.flags = 0;
-        AAS_IntForBSPEpairKey(this, cs!("notfree"), &mut value, aasworld);
+        AAS_IntForBSPEpairKey(this, c"notfree", &mut value, aasworld);
         if value != 0 {
             item.flags |= IFL_NOTFREE;
         }
-        AAS_IntForBSPEpairKey(this, cs!("notteam"), &mut value, aasworld);
+        AAS_IntForBSPEpairKey(this, c"notteam", &mut value, aasworld);
         if value != 0 {
             item.flags |= IFL_NOTTEAM;
         }
-        AAS_IntForBSPEpairKey(this, cs!("notsingle"), &mut value, aasworld);
+        AAS_IntForBSPEpairKey(this, c"notsingle", &mut value, aasworld);
         if value != 0 {
             item.flags |= IFL_NOTSINGLE;
         }
-        AAS_IntForBSPEpairKey(this, cs!("notbot"), &mut value, aasworld);
+        AAS_IntForBSPEpairKey(this, c"notbot", &mut value, aasworld);
         if value != 0 {
             item.flags |= IFL_NOTBOT;
         }
         if cstr(&classname) == c"item_botroam" {
             item.flags |= IFL_ROAM;
-            AAS_FloatForBSPEpairKey(this, cs!("weight"), &mut item.weight, aasworld);
+            AAS_FloatForBSPEpairKey(this, c"weight", &mut item.weight, aasworld);
         }
         //if not a stationary item
         if spawnflags & 1 == 0 && AAS_DropToFloor(&mut origin, &ii.mins, &ii.maxs) == 0 {
             bprint!(
                 PRT_MESSAGE,
-                "%s in solid at (%1.1f %1.1f %1.1f)\n",
+                c"%s in solid at (%1.1f %1.1f %1.1f)\n",
                 cstr(&classname),
                 origin[0],
                 origin[1],
@@ -550,7 +550,7 @@ fn bot_init_level_items(goalai: &mut GoalState, aasworld: &mut AasWorld) {
             if item.goalareanum == 0 {
                 bprint!(
                     PRT_MESSAGE,
-                    "%s not reachable for bots at (%1.1f %1.1f %1.1f)\n",
+                    c"%s not reachable for bots at (%1.1f %1.1f %1.1f)\n",
                     cstr(&classname),
                     origin[0],
                     origin[1],
@@ -561,7 +561,7 @@ fn bot_init_level_items(goalai: &mut GoalState, aasworld: &mut AasWorld) {
         //
         AddLevelItemToList(li, goalai);
     }
-    bprint!(PRT_MESSAGE, "found %d level items\n", goalai.numlevelitems);
+    bprint!(PRT_MESSAGE, c"found %d level items\n", goalai.numlevelitems);
 }
 
 /// size = name.len()
@@ -993,7 +993,7 @@ pub(crate) fn BotPushGoal(goalstate: c_int, goal: &bot_goal_t, goalai: &mut Goal
     };
     let gs = gstate(goalai, h);
     if gs.goalstacktop >= MAX_GOALSTACK - 1 {
-        bprint!(PRT_ERROR, "goal heap overflow\n");
+        bprint!(PRT_ERROR, c"goal heap overflow\n");
         BotDumpGoalStack(goalstate, goalai);
         return;
     }
@@ -1391,7 +1391,7 @@ pub(crate) fn BotLoadItemWeights(goalstate: c_int, filename: &CStr, bl: &mut Bot
     let cfg = ReadWeightConfig(filename, &mut bl.weight, &mut bl.precomp);
     gstate(&mut bl.goal, h).itemweightconfig = cfg;
     let Some(cfg) = cfg else {
-        bprint!(PRT_FATAL, "couldn't load weights\n");
+        bprint!(PRT_FATAL, c"couldn't load weights\n");
         return BLERR_CANNOTLOADITEMWEIGHTS;
     };
     //if there's no item configuration
@@ -1444,11 +1444,11 @@ pub(crate) fn BotAllocGoalState(client: c_int, goalai: &mut GoalState) -> c_int 
 
 pub(crate) fn BotFreeGoalState(handle: c_int, bl: &mut BotLibState) {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
-        bprint!(PRT_FATAL, "goal state handle %d out of range\n", handle);
+        bprint!(PRT_FATAL, c"goal state handle %d out of range\n", handle);
         return;
     }
     if bl.goal.botgoalstates[handle as usize].is_none() {
-        bprint!(PRT_FATAL, "invalid goal state handle %d\n", handle);
+        bprint!(PRT_FATAL, c"invalid goal state handle %d\n", handle);
         return;
     }
     BotFreeItemWeights(handle, bl);
@@ -1458,17 +1458,17 @@ pub(crate) fn BotFreeGoalState(handle: c_int, bl: &mut BotLibState) {
 pub(crate) fn BotSetupGoalAI(bl: &mut BotLibState) -> c_int {
     let goalai = &mut bl.goal;
     //check if teamplay is on
-    goalai.g_gametype = c_ftoi(LibVarValue(cs!("g_gametype"), cs!("0")));
+    goalai.g_gametype = c_ftoi(LibVarValue(c"g_gametype", c"0"));
     //item configuration file
-    let filename = LibVarString(cs!("itemconfig"), cs!("items.c"));
+    let filename = LibVarString(c"itemconfig", c"items.c");
     //load the item configuration
     goalai.itemconfig = LoadItemConfig(&filename, &mut bl.precomp);
     if goalai.itemconfig.is_none() {
-        bprint!(PRT_FATAL, "couldn't load item config\n");
+        bprint!(PRT_FATAL, c"couldn't load item config\n");
         return BLERR_CANNOTLOADITEMCONFIG;
     }
     //
-    goalai.droppedweight = Some(LibVar(cs!("droppedweight"), cs!("1000")));
+    goalai.droppedweight = Some(LibVar(c"droppedweight", c"1000"));
     //everything went ok
     BLERR_NOERROR
 }

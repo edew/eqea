@@ -52,7 +52,7 @@ pub(crate) fn AAS_PresenceTypeBoundingBox(
     } else if presencetype == PRESENCE_CROUCH {
         index = 2;
     } else {
-        bprint!(PRT_FATAL, "AAS_PresenceTypeBoundingBox: unknown presence type\n");
+        bprint!(PRT_FATAL, c"AAS_PresenceTypeBoundingBox: unknown presence type\n");
         index = 2;
     }
     VectorCopy(&boxmins[index], mins);
@@ -63,7 +63,7 @@ pub(crate) fn AAS_InitAASLinkHeap(aasworld: &mut AasWorld) {
     let mut max_aaslinks = aasworld.linkheapsize;
     //if there's no link heap present
     if aasworld.linkheap.is_empty() {
-        max_aaslinks = c_ftoi(LibVarValue(cs!("max_aaslinks"), cs!("6144")));
+        max_aaslinks = c_ftoi(LibVarValue(c"max_aaslinks", c"6144"));
         if max_aaslinks < 0 {
             max_aaslinks = 0;
         }
@@ -96,7 +96,7 @@ pub(crate) fn AAS_FreeAASLinkHeap(aasworld: &mut AasWorld) {
 pub(crate) fn AAS_AllocAASLink(aasworld: &mut AasWorld) -> Option<usize> {
     let Some(link) = aasworld.freelinks.get() else {
         if bot_developer() != 0 {
-            bprint!(PRT_FATAL, "empty aas link heap\n");
+            bprint!(PRT_FATAL, c"empty aas link heap\n");
         }
         return None;
     };
@@ -135,7 +135,7 @@ pub(crate) fn AAS_FreeAASLinkedEntities(aasworld: &mut AasWorld) {
 /// returns the AAS area the point is in
 pub(crate) fn AAS_PointAreaNum(point: &vec3_t, aasworld: &mut AasWorld) -> c_int {
     if aasworld.loaded == 0 {
-        bprint!(PRT_ERROR, "AAS_PointAreaNum: aas not loaded\n");
+        bprint!(PRT_ERROR, c"AAS_PointAreaNum: aas not loaded\n");
         return 0;
     }
 
@@ -199,7 +199,7 @@ pub(crate) fn AAS_AreaPresenceType(areanum: c_int, aasworld: &mut AasWorld) -> c
         return 0;
     }
     if areanum <= 0 || areanum >= aasworld.numareas {
-        bprint!(PRT_ERROR, "AAS_AreaPresenceType: invalid area number\n");
+        bprint!(PRT_ERROR, c"AAS_AreaPresenceType: invalid area number\n");
         return 0;
     }
     aasworld.areasettings[areanum as usize].presencetype
@@ -422,7 +422,7 @@ pub(crate) fn AAS_TraceClientBBox(
             tracestack[sp] = ts;
             sp += 1;
             if sp >= TRACESTACK {
-                bprint!(PRT_ERROR, "AAS_TraceBoundingBox: stack overflow\n");
+                bprint!(PRT_ERROR, c"AAS_TraceBoundingBox: stack overflow\n");
                 return trace;
             }
         }
@@ -435,7 +435,7 @@ pub(crate) fn AAS_TraceClientBBox(
             tracestack[sp] = ts;
             sp += 1;
             if sp >= TRACESTACK {
-                bprint!(PRT_ERROR, "AAS_TraceBoundingBox: stack overflow\n");
+                bprint!(PRT_ERROR, c"AAS_TraceBoundingBox: stack overflow\n");
                 return trace;
             }
         }
@@ -476,7 +476,7 @@ pub(crate) fn AAS_TraceClientBBox(
             tracestack[sp] = ts;
             sp += 1;
             if sp >= TRACESTACK {
-                bprint!(PRT_ERROR, "AAS_TraceBoundingBox: stack overflow\n");
+                bprint!(PRT_ERROR, c"AAS_TraceBoundingBox: stack overflow\n");
                 return trace;
             }
             //now put the part near the start of the line on the stack so we will
@@ -488,7 +488,7 @@ pub(crate) fn AAS_TraceClientBBox(
             tracestack[sp].nodenum = aasnode.children[side];
             sp += 1;
             if sp >= TRACESTACK {
-                bprint!(PRT_ERROR, "AAS_TraceBoundingBox: stack overflow\n");
+                bprint!(PRT_ERROR, c"AAS_TraceBoundingBox: stack overflow\n");
                 return trace;
             }
         }
@@ -579,7 +579,7 @@ pub(crate) fn AAS_TraceAreas(
             tracestack[sp] = ts;
             sp += 1;
             if sp >= TRACESTACK {
-                bprint!(PRT_ERROR, "AAS_TraceAreas: stack overflow\n");
+                bprint!(PRT_ERROR, c"AAS_TraceAreas: stack overflow\n");
                 return numareas;
             }
         }
@@ -592,7 +592,7 @@ pub(crate) fn AAS_TraceAreas(
             tracestack[sp] = ts;
             sp += 1;
             if sp >= TRACESTACK {
-                bprint!(PRT_ERROR, "AAS_TraceAreas: stack overflow\n");
+                bprint!(PRT_ERROR, c"AAS_TraceAreas: stack overflow\n");
                 return numareas;
             }
         }
@@ -626,7 +626,7 @@ pub(crate) fn AAS_TraceAreas(
             tracestack[sp] = ts;
             sp += 1;
             if sp >= TRACESTACK {
-                bprint!(PRT_ERROR, "AAS_TraceAreas: stack overflow\n");
+                bprint!(PRT_ERROR, c"AAS_TraceAreas: stack overflow\n");
                 return numareas;
             }
             //now put the part near the start of the line on the stack so we will
@@ -638,7 +638,7 @@ pub(crate) fn AAS_TraceAreas(
             tracestack[sp].nodenum = aasnode.children[side];
             sp += 1;
             if sp >= TRACESTACK {
-                bprint!(PRT_ERROR, "AAS_TraceAreas: stack overflow\n");
+                bprint!(PRT_ERROR, c"AAS_TraceAreas: stack overflow\n");
                 return numareas;
             }
         }
@@ -730,7 +730,7 @@ pub(crate) fn AAS_AASLinkEntity(absmins: &vec3_t, absmaxs: &vec3_t, entnum: c_in
     let mut linkstack = [aas_linkstack_t::default(); 128];
 
     if aasworld.loaded == 0 {
-        bprint!(PRT_ERROR, "AAS_LinkEntity: aas not loaded\n");
+        bprint!(PRT_ERROR, c"AAS_LinkEntity: aas not loaded\n");
         return Idx::NONE;
     }
 
@@ -804,7 +804,7 @@ pub(crate) fn AAS_AASLinkEntity(absmins: &vec3_t, absmaxs: &vec3_t, entnum: c_in
             sp += 1;
         }
         if sp >= 127 {
-            bprint!(PRT_ERROR, "AAS_LinkEntity: stack overflow\n");
+            bprint!(PRT_ERROR, c"AAS_LinkEntity: stack overflow\n");
             break;
         }
         //if on the back side of the node
@@ -813,7 +813,7 @@ pub(crate) fn AAS_AASLinkEntity(absmins: &vec3_t, absmaxs: &vec3_t, entnum: c_in
             sp += 1;
         }
         if sp >= 127 {
-            bprint!(PRT_ERROR, "AAS_LinkEntity: stack overflow\n");
+            bprint!(PRT_ERROR, c"AAS_LinkEntity: stack overflow\n");
             break;
         }
     }
@@ -859,7 +859,7 @@ pub(crate) fn AAS_BBoxAreas(absmins: &vec3_t, absmaxs: &vec3_t, areas: &mut [c_i
 
 pub(crate) fn AAS_AreaInfo(areanum: c_int, info: &mut aas_areainfo_t, aasworld: &mut AasWorld) -> c_int {
     if areanum <= 0 || areanum >= aasworld.numareas {
-        bprint!(PRT_ERROR, "AAS_AreaInfo: areanum %d out of range\n", areanum);
+        bprint!(PRT_ERROR, c"AAS_AreaInfo: areanum %d out of range\n", areanum);
         return 0;
     }
     let settings = aasworld.areasettings[areanum as usize];

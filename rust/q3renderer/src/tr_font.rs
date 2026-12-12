@@ -75,9 +75,9 @@ pub(crate) fn RE_RegisterFont(r: &mut Renderer, _fontName: &CStr, mut pointSize:
     }
 
     com_sprintf!(&mut name, c"fonts/fontImage_%i.dat", pointSize);
-    let name = c_str(&name);
+    let name = q3core::cstr_raw::cstr(&name);
     for f in &r.fonts.registered {
-        if Q_stricmp(&name, &c_str(&f.name)) == 0 {
+        if Q_stricmp(&name, &q3core::cstr_raw::cstr(&f.name)) == 0 {
             *font = *f;
             return;
         }
@@ -96,7 +96,7 @@ pub(crate) fn RE_RegisterFont(r: &mut Renderer, _fontName: &CStr, mut pointSize:
 
     Q_strncpyz(&mut f.name, &name);
     for g in &mut f.glyphs[GLYPH_START as usize..GLYPH_END as usize] {
-        g.glyph = RE_RegisterShaderNoMip(r, &c_str(&g.shaderName));
+        g.glyph = RE_RegisterShaderNoMip(r, &q3core::cstr_raw::cstr(&g.shaderName));
             }
     *font = f;
     r.fonts.registered.push(f);

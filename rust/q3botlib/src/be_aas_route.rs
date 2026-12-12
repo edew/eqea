@@ -123,9 +123,9 @@ fn f2us(f: f32) -> c_ushort {
 }
 
 pub(crate) fn AAS_RoutingInfo(aasworld: &mut AasWorld) {
-    bprint!(PRT_MESSAGE, "%d area cache updates\n", aasworld.numareacacheupdates);
-    bprint!(PRT_MESSAGE, "%d portal cache updates\n", aasworld.numportalcacheupdates);
-    bprint!(PRT_MESSAGE, "%d bytes routing cache\n", aasworld.routingcachesize);
+    bprint!(PRT_MESSAGE, c"%d area cache updates\n", aasworld.numareacacheupdates);
+    bprint!(PRT_MESSAGE, c"%d portal cache updates\n", aasworld.numportalcacheupdates);
+    bprint!(PRT_MESSAGE, c"%d bytes routing cache\n", aasworld.routingcachesize);
 }
 
 /// returns the number of the area in the cluster
@@ -268,7 +268,7 @@ pub(crate) fn AAS_RemoveRoutingCacheUsingArea(areanum: c_int, aasworld: &mut Aas
 pub(crate) fn AAS_EnableRoutingArea(areanum: c_int, enable: c_int, aasworld: &mut AasWorld) -> c_int {
     if areanum <= 0 || areanum >= aasworld.numareas {
         if bot_developer() != 0 {
-            bprint!(PRT_ERROR, "AAS_EnableRoutingArea: areanum %d out of range\n", areanum);
+            bprint!(PRT_ERROR, c"AAS_EnableRoutingArea: areanum %d out of range\n", areanum);
         }
         return 0;
     }
@@ -345,7 +345,7 @@ pub(crate) fn AAS_CreateReversedReachability(aasworld: &mut AasWorld) {
         let settings = aasworld.areasettings[i as usize];
         //
         if settings.numreachableareas >= 128 {
-            bprint!(PRT_WARNING, "area %d has more than 128 reachabilities\n", i);
+            bprint!(PRT_WARNING, c"area %d has more than 128 reachabilities\n", i);
         }
         //create reversed links for the reachabilities
         let mut n = 0;
@@ -624,7 +624,7 @@ pub(crate) fn AAS_InitRouting(aasworld: &mut AasWorld) {
     aasworld.numportalcacheupdates = 0;
     //
     aasworld.routingcachesize = 0;
-    aasworld.max_routingcachesize = 1024i32.wrapping_mul(c_ftoi(LibVarValue(cs!("max_routingcache"), cs!("4096"))));
+    aasworld.max_routingcachesize = 1024i32.wrapping_mul(c_ftoi(LibVarValue(c"max_routingcache", c"4096")));
 }
 
 pub(crate) fn AAS_FreeRoutingCaches(aasworld: &mut AasWorld) {
@@ -955,13 +955,13 @@ pub(crate) fn AAS_AreaRouteToGoalArea(
     //
     if areanum <= 0 || areanum >= aasworld.numareas {
         if bot_developer() != 0 {
-            bprint!(PRT_ERROR, "AAS_AreaTravelTimeToGoalArea: areanum %d out of range\n", areanum);
+            bprint!(PRT_ERROR, c"AAS_AreaTravelTimeToGoalArea: areanum %d out of range\n", areanum);
         }
         return qfalse;
     }
     if goalareanum <= 0 || goalareanum >= aasworld.numareas {
         if bot_developer() != 0 {
-            bprint!(PRT_ERROR, "AAS_AreaTravelTimeToGoalArea: goalareanum %d out of range\n", goalareanum);
+            bprint!(PRT_ERROR, c"AAS_AreaTravelTimeToGoalArea: goalareanum %d out of range\n", goalareanum);
         }
         return qfalse;
     }
@@ -1283,7 +1283,7 @@ pub(crate) fn AAS_NextAreaReachability(areanum: c_int, mut reachnum: c_int, aasw
     }
 
     if areanum <= 0 || areanum >= aasworld.numareas {
-        bprint!(PRT_ERROR, "AAS_NextAreaReachability: areanum %d out of range\n", areanum);
+        bprint!(PRT_ERROR, c"AAS_NextAreaReachability: areanum %d out of range\n", areanum);
         return 0;
     }
 
@@ -1292,7 +1292,7 @@ pub(crate) fn AAS_NextAreaReachability(areanum: c_int, mut reachnum: c_int, aasw
         return settings.firstreachablearea;
     }
     if reachnum < settings.firstreachablearea {
-        bprint!(PRT_FATAL, "AAS_NextAreaReachability: reachnum < settings->firstreachableara");
+        bprint!(PRT_FATAL, c"AAS_NextAreaReachability: reachnum < settings->firstreachableara");
         return 0;
     }
     reachnum += 1;

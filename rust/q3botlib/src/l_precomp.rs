@@ -66,13 +66,13 @@ impl Precomp {
 /// `SourceError`'s print, of the text `SourceError!` formatted
 pub(crate) fn source_error(source: &source_t, text: &CStr) {
     let (filename, line) = file_and_line(source);
-    bprint!(PRT_ERROR, "file %s, line %d: %s\n", filename, line, text);
+    bprint!(PRT_ERROR, c"file %s, line %d: %s\n", filename, line, text);
 }
 
 /// `SourceWarning`'s print, of the text `SourceWarning!` formatted
 pub(crate) fn source_warning(source: &source_t, text: &CStr) {
     let (filename, line) = file_and_line(source);
-    bprint!(PRT_WARNING, "file %s, line %d: %s\n", filename, line, text);
+    bprint!(PRT_WARNING, c"file %s, line %d: %s\n", filename, line, text);
 }
 
 /// the name and line of the script a source reads from now
@@ -1921,7 +1921,7 @@ pub fn PC_CheckOpenSourceHandles(precomp: &Precomp) {
     for i in 1..MAX_SOURCEFILES {
         if let Some(source) = precomp.sourceFiles[i].as_ref() {
             let (filename, _) = file_and_line(source);
-            bprint!(PRT_ERROR, "file %s still open in precompiler\n", filename);
+            bprint!(PRT_ERROR, c"file %s still open in precompiler\n", filename);
         }
     }
 }

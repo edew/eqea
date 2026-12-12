@@ -59,19 +59,6 @@ macro_rules! com_printf {
         $crate::ui_atoms::Com_Printf(&q3shared::qvm_format!($($t)*))
     };
 }
-// Com_sprintf, formatting as the QVM's bg_lib.c does: `dest` is a
-// `&mut [c_char]` (its length the C's size)
-macro_rules! com_sprintf {
-    ($dest:expr, $($t:tt)*) => {
-        q3shared::com_sprintf!($dest, $($t)*)
-    };
-}
-// va(): the formatted CString
-macro_rules! va {
-    ($($t:tt)*) => {
-        q3shared::qvm_format!($($t)*)
-    };
-}
 
 pub use q3bg::bg_public_h;
 pub use q3bg::q_shared_h;

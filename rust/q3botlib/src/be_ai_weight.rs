@@ -82,27 +82,27 @@ pub(crate) fn ReadValue(source: &mut source_t, value: &mut f32) -> c_int {
 }
 
 pub(crate) fn ReadFuzzyWeight(source: &mut source_t, fs: &mut fuzzyseperator_t) -> c_int {
-    if PC_CheckTokenString(source, cs!("balance")) != 0 {
+    if PC_CheckTokenString(source, c"balance") != 0 {
         fs.type_ = WT_BALANCE;
-        if PC_ExpectTokenString(source, cs!("(")) == 0 {
+        if PC_ExpectTokenString(source, c"(") == 0 {
             return qfalse;
         }
         if ReadValue(source, &mut fs.weight) == 0 {
             return qfalse;
         }
-        if PC_ExpectTokenString(source, cs!(",")) == 0 {
+        if PC_ExpectTokenString(source, c",") == 0 {
             return qfalse;
         }
         if ReadValue(source, &mut fs.minweight) == 0 {
             return qfalse;
         }
-        if PC_ExpectTokenString(source, cs!(",")) == 0 {
+        if PC_ExpectTokenString(source, c",") == 0 {
             return qfalse;
         }
         if ReadValue(source, &mut fs.maxweight) == 0 {
             return qfalse;
         }
-        if PC_ExpectTokenString(source, cs!(")")) == 0 {
+        if PC_ExpectTokenString(source, c")") == 0 {
             return qfalse;
         }
     } else {
@@ -113,7 +113,7 @@ pub(crate) fn ReadFuzzyWeight(source: &mut source_t, fs: &mut fuzzyseperator_t) 
         fs.minweight = fs.weight;
         fs.maxweight = fs.weight;
     }
-    if PC_ExpectTokenString(source, cs!(";")) == 0 {
+    if PC_ExpectTokenString(source, c";") == 0 {
         return qfalse;
     }
     qtrue
@@ -122,7 +122,7 @@ pub(crate) fn ReadFuzzyWeight(source: &mut source_t, fs: &mut fuzzyseperator_t) 
 /// frees the configuration if bot_reloadcharacters is set (else it is kept
 /// for the next load of the file)
 pub(crate) fn FreeWeightConfig(config: WeightCfg, weight: &mut WeightState) {
-    if LibVarGetValue(cs!("bot_reloadcharacters")) == 0.0 {
+    if LibVarGetValue(c"bot_reloadcharacters") == 0.0 {
         return;
     }
     if let Some(slot) = weight.weightFileList.get_mut(config) {
@@ -136,17 +136,17 @@ pub(crate) fn ReadFuzzySeperators_r(source: &mut source_t) -> Option<Box<fuzzyse
     let mut founddefault = qfalse;
     let mut seps: Vec<fuzzyseperator_t> = Vec::new();
 
-    if PC_ExpectTokenString(source, cs!("(")) == 0 {
+    if PC_ExpectTokenString(source, c"(") == 0 {
         return None;
     }
     if PC_ExpectTokenType(source, TT_NUMBER, TT_INTEGER, &mut token) == 0 {
         return None;
     }
     let index = token.intvalue as c_int;
-    if PC_ExpectTokenString(source, cs!(")")) == 0 {
+    if PC_ExpectTokenString(source, c")") == 0 {
         return None;
     }
-    if PC_ExpectTokenString(source, cs!("{")) == 0 {
+    if PC_ExpectTokenString(source, c"{") == 0 {
         return None;
     }
     if PC_ExpectAnyToken(source, &mut token) == 0 {
@@ -169,7 +169,7 @@ pub(crate) fn ReadFuzzySeperators_r(source: &mut source_t) -> Option<Box<fuzzyse
                 }
                 fs.value = token.intvalue as c_int;
             }
-            if PC_ExpectTokenString(source, cs!(":")) == 0 || PC_ExpectAnyToken(source, &mut token) == 0 {
+            if PC_ExpectTokenString(source, c":") == 0 || PC_ExpectAnyToken(source, &mut token) == 0 {
                 return None;
             }
             let mut newindent = qfalse;
@@ -189,7 +189,7 @@ pub(crate) fn ReadFuzzySeperators_r(source: &mut source_t) -> Option<Box<fuzzyse
                 SourceError!(source, c"invalid name %s\n", token.string);
                 return None;
             }
-            if newindent != 0 && PC_ExpectTokenString(source, cs!("}")) == 0 {
+            if newindent != 0 && PC_ExpectTokenString(source, c"}") == 0 {
                 return None;
             }
             seps.push(fs);
@@ -224,7 +224,7 @@ pub(crate) fn ReadWeightConfig(
     precomp: &mut Precomp,
 ) -> Option<WeightCfg> {
     let mut token: token_t = q3zero::zeroed();
-    let reload = LibVarGetValue(cs!("bot_reloadcharacters")) != 0.0;
+    let reload = LibVarGetValue(c"bot_reloadcharacters") != 0.0;
 
     if !reload {
         let found = weightai.weightFileList.iter().position(|c| c.as_ref().is_some_and(|c| cstr(&c.filename) == filename));
@@ -235,14 +235,14 @@ pub(crate) fn ReadWeightConfig(
         let full = weightai.weightFileList.len() >= MAX_WEIGHT_FILES
             && weightai.weightFileList.iter().all(|c| c.is_some());
         if full {
-            bprint!(PRT_ERROR, "weightFileList was full trying to load %s\n", filename);
+            bprint!(PRT_ERROR, c"weightFileList was full trying to load %s\n", filename);
             return None;
         }
     }
 
     PC_SetBaseFolder(BOTFILESBASEFOLDER, precomp);
     let Some(mut source) = LoadSourceFile(filename, precomp) else {
-        bprint!(PRT_ERROR, "counldn't load %s\n", filename);
+        bprint!(PRT_ERROR, c"counldn't load %s\n", filename);
         return None;
     };
     //
@@ -288,7 +288,7 @@ pub(crate) fn ReadWeightConfig(
                 SourceError!(&source, c"invalid name %s\n", token.string);
                 return None;
             }
-            if newindent != 0 && PC_ExpectTokenString(&mut source, cs!("}")) == 0 {
+            if newindent != 0 && PC_ExpectTokenString(&mut source, c"}") == 0 {
                 return None;
             }
             config.numweights += 1;
@@ -300,7 +300,7 @@ pub(crate) fn ReadWeightConfig(
     //free the source at the end of a pass
     drop(source);
     //if the file was located in a pak file
-    bprint!(PRT_MESSAGE, "loaded %s\n", filename);
+    bprint!(PRT_MESSAGE, c"loaded %s\n", filename);
     //
     let slot = match weightai.weightFileList.iter().position(|c| c.is_none()) {
         Some(n) => n,
@@ -439,7 +439,7 @@ pub(crate) fn InterbreedFuzzySeperator_r(
 ) -> c_int {
     if fs1.child.is_some() {
         let (Some(c2), Some(cout)) = (&fs2.child, &mut fsout.child) else {
-            bprint!(PRT_ERROR, "cannot interbreed weight configs, unequal child\n");
+            bprint!(PRT_ERROR, c"cannot interbreed weight configs, unequal child\n");
             return qfalse;
         };
         // fs2->child twice, as the C
@@ -448,7 +448,7 @@ pub(crate) fn InterbreedFuzzySeperator_r(
         }
     } else if fs1.type_ == WT_BALANCE {
         if fs2.type_ != WT_BALANCE || fsout.type_ != WT_BALANCE {
-            bprint!(PRT_ERROR, "cannot interbreed weight configs, unequal balance\n");
+            bprint!(PRT_ERROR, c"cannot interbreed weight configs, unequal balance\n");
             return qfalse;
         }
         fsout.weight = (fs1.weight + fs2.weight) / 2.0;
@@ -461,7 +461,7 @@ pub(crate) fn InterbreedFuzzySeperator_r(
     }
     if let Some(n1) = &fs1.next {
         let (Some(n2), Some(nout)) = (&fs2.next, &mut fsout.next) else {
-            bprint!(PRT_ERROR, "cannot interbreed weight configs, unequal next\n");
+            bprint!(PRT_ERROR, c"cannot interbreed weight configs, unequal next\n");
             return qfalse;
         };
         if InterbreedFuzzySeperator_r(n1, n2, nout) == 0 {
@@ -485,7 +485,7 @@ pub(crate) fn InterbreedWeightConfigs(
         return;
     };
     if c1.numweights != c2.numweights || c1.numweights != out.numweights {
-        bprint!(PRT_ERROR, "cannot interbreed weight configs, unequal numweights\n");
+        bprint!(PRT_ERROR, c"cannot interbreed weight configs, unequal numweights\n");
         return;
     }
     for i in 0..c1.numweights.max(0) as usize {

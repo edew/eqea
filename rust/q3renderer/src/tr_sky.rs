@@ -227,7 +227,7 @@ pub(crate) fn RB_ClipSkyPolygons(r: &mut Renderer) {
     while i < r.tess.numIndexes {
         for j in 0..3 {
             let idx = r.tess.indexes[(i + j) as usize] as usize;
-            VectorSubtract(&r.tess.xyz[idx], &r.backEnd.viewParms.or.origin, &mut p[j as usize]);
+            VectorSubtract(&first3(&r.tess.xyz[idx]), &r.backEnd.viewParms.or.origin, &mut p[j as usize]);
         }
         ClipSkyPolygon(r, 3, &mut p, 0);
         i += 3;
@@ -402,7 +402,9 @@ fn FillCloudySkySide(r: &mut Renderer, mins: &[c_int; 2], maxs: &[c_int; 2], add
         while s <= maxs[0] + HALF_SKY_SUBDIVISIONS {
             let (tu, su) = (t as usize, s as usize);
             let n = r.tess.numVertexes as usize;
-            VectorAdd(&r.sky.s_skyPoints[tu][su], &r.backEnd.viewParms.or.origin, &mut r.tess.xyz[n]);
+            let mut sp = [0f32; 3];
+            VectorAdd(&r.sky.s_skyPoints[tu][su], &r.backEnd.viewParms.or.origin, &mut sp);
+            set3(&mut r.tess.xyz[n], &sp);
             r.tess.texCoords[n][0][0] = r.sky.s_skyTexCoords[tu][su][0];
             r.tess.texCoords[n][0][1] = r.sky.s_skyTexCoords[tu][su][1];
 

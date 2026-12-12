@@ -38,7 +38,7 @@ use crate::shared::*;
 
 macro_rules! punc {
     ($($s:literal => $n:expr),* $(,)?) => {
-        [$(punctuation_t { p: cs!($s), n: $n },)*]
+        [$(punctuation_t { p: $s, n: $n },)*]
     };
 }
 
@@ -48,45 +48,45 @@ macro_rules! punc {
 /// is a constant.
 pub(crate) static DEFAULT_PUNCTUATIONS: [punctuation_t; 52] = punc![
     //binary operators
-    ">>=" => P_RSHIFT_ASSIGN, "<<=" => P_LSHIFT_ASSIGN,
-    "..." => P_PARMS,
+    c">>=" => P_RSHIFT_ASSIGN, c"<<=" => P_LSHIFT_ASSIGN,
+    c"..." => P_PARMS,
     //define merge operator
-    "##" => P_PRECOMPMERGE,
+    c"##" => P_PRECOMPMERGE,
     //logic operators
-    "&&" => P_LOGIC_AND, "||" => P_LOGIC_OR, ">=" => P_LOGIC_GEQ, "<=" => P_LOGIC_LEQ,
-    "==" => P_LOGIC_EQ, "!=" => P_LOGIC_UNEQ,
+    c"&&" => P_LOGIC_AND, c"||" => P_LOGIC_OR, c">=" => P_LOGIC_GEQ, c"<=" => P_LOGIC_LEQ,
+    c"==" => P_LOGIC_EQ, c"!=" => P_LOGIC_UNEQ,
     //arithmatic operators
-    "*=" => P_MUL_ASSIGN, "/=" => P_DIV_ASSIGN, "%=" => P_MOD_ASSIGN, "+=" => P_ADD_ASSIGN,
-    "-=" => P_SUB_ASSIGN, "++" => P_INC, "--" => P_DEC,
+    c"*=" => P_MUL_ASSIGN, c"/=" => P_DIV_ASSIGN, c"%=" => P_MOD_ASSIGN, c"+=" => P_ADD_ASSIGN,
+    c"-=" => P_SUB_ASSIGN, c"++" => P_INC, c"--" => P_DEC,
     //binary operators
-    "&=" => P_BIN_AND_ASSIGN, "|=" => P_BIN_OR_ASSIGN, "^=" => P_BIN_XOR_ASSIGN,
-    ">>" => P_RSHIFT, "<<" => P_LSHIFT,
+    c"&=" => P_BIN_AND_ASSIGN, c"|=" => P_BIN_OR_ASSIGN, c"^=" => P_BIN_XOR_ASSIGN,
+    c">>" => P_RSHIFT, c"<<" => P_LSHIFT,
     //reference operators
-    "->" => P_POINTERREF,
+    c"->" => P_POINTERREF,
     //C++
-    "::" => P_CPP1, ".*" => P_CPP2,
+    c"::" => P_CPP1, c".*" => P_CPP2,
     //arithmatic operators
-    "*" => P_MUL, "/" => P_DIV, "%" => P_MOD, "+" => P_ADD, "-" => P_SUB, "=" => P_ASSIGN,
+    c"*" => P_MUL, c"/" => P_DIV, c"%" => P_MOD, c"+" => P_ADD, c"-" => P_SUB, c"=" => P_ASSIGN,
     //binary operators
-    "&" => P_BIN_AND, "|" => P_BIN_OR, "^" => P_BIN_XOR, "~" => P_BIN_NOT,
+    c"&" => P_BIN_AND, c"|" => P_BIN_OR, c"^" => P_BIN_XOR, c"~" => P_BIN_NOT,
     //logic operators
-    "!" => P_LOGIC_NOT, ">" => P_LOGIC_GREATER, "<" => P_LOGIC_LESS,
+    c"!" => P_LOGIC_NOT, c">" => P_LOGIC_GREATER, c"<" => P_LOGIC_LESS,
     //reference operator
-    "." => P_REF,
+    c"." => P_REF,
     //seperators
-    "," => P_COMMA, ";" => P_SEMICOLON,
+    c"," => P_COMMA, c";" => P_SEMICOLON,
     //label indication
-    ":" => P_COLON,
+    c":" => P_COLON,
     //if statement
-    "?" => P_QUESTIONMARK,
+    c"?" => P_QUESTIONMARK,
     //embracements
-    "(" => P_PARENTHESESOPEN, ")" => P_PARENTHESESCLOSE, "{" => P_BRACEOPEN, "}" => P_BRACECLOSE,
-    "[" => P_SQBRACKETOPEN, "]" => P_SQBRACKETCLOSE,
+    c"(" => P_PARENTHESESOPEN, c")" => P_PARENTHESESCLOSE, c"{" => P_BRACEOPEN, c"}" => P_BRACECLOSE,
+    c"[" => P_SQBRACKETOPEN, c"]" => P_SQBRACKETCLOSE,
     //
-    "\\" => P_BACKSLASH,
+    c"\\" => P_BACKSLASH,
     //precompiler operator
-    "#" => P_PRECOMP,
-    "$" => P_DOLLAR,
+    c"#" => P_PRECOMP,
+    c"$" => P_DOLLAR,
 ];
 
 const MAX_TOKEN_U: usize = MAX_TOKEN as usize;
@@ -145,7 +145,7 @@ pub(crate) fn script_error(script: &script_t, text: &CStr) {
     if script.flags & SCFL_NOERRORS != 0 {
         return;
     }
-    bprint!(PRT_ERROR, "file %s, line %d: %s\n", script.filename, script.line, text);
+    bprint!(PRT_ERROR, c"file %s, line %d: %s\n", script.filename, script.line, text);
 }
 
 /// `ScriptWarning`'s print, of the text `ScriptWarning!` formatted
@@ -153,7 +153,7 @@ pub(crate) fn script_warning(script: &script_t, text: &CStr) {
     if script.flags & SCFL_NOWARNINGS != 0 {
         return;
     }
-    bprint!(PRT_WARNING, "file %s, line %d: %s\n", script.filename, script.line, text);
+    bprint!(PRT_WARNING, c"file %s, line %d: %s\n", script.filename, script.line, text);
 }
 
 /// `p` None: the default punctuations

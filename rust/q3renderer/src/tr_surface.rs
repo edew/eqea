@@ -163,7 +163,7 @@ pub(crate) fn RB_SurfacePolychain(r: &mut Renderer, poly: usize) {
     let mut numv = r.tess.numVertexes;
     for i in 0..p.numVerts as usize {
         let pv = &r.backEndData.polyVerts[p.firstVert + i];
-        VectorCopy(&pv.xyz, &mut r.tess.xyz[numv as usize]);
+        set3(&mut r.tess.xyz[numv as usize], &pv.xyz);
         r.tess.texCoords[numv as usize][0][0] = pv.st[0];
         r.tess.texCoords[numv as usize][0][1] = pv.st[1];
         r.tess.vertexColors[numv as usize] = pv.modulate;
@@ -315,7 +315,11 @@ fn DoRailCore(r: &mut Renderer, start: &[f32], end: &[f32], up: &[f32], len: f32
 
     // FIXME: use quad stamp?
     let mut n = r.tess.numVertexes as usize;
-    VectorMA(start, spanWidth, up, &mut r.tess.xyz[n]);
+    {
+        let mut p = [0f32; 3];
+        VectorMA(&first3(start), spanWidth, &first3(up), &mut p);
+        set3(&mut r.tess.xyz[n], &p);
+    }
     r.tess.texCoords[n][0][0] = 0.0;
     r.tess.texCoords[n][0][1] = 0.0;
     r.tess.vertexColors[n][0] = quarter(rgba[0]);
@@ -324,7 +328,11 @@ fn DoRailCore(r: &mut Renderer, start: &[f32], end: &[f32], up: &[f32], len: f32
     r.tess.numVertexes += 1;
 
     n = r.tess.numVertexes as usize;
-    VectorMA(start, spanWidth2, up, &mut r.tess.xyz[n]);
+    {
+        let mut p = [0f32; 3];
+        VectorMA(&first3(start), spanWidth2, &first3(up), &mut p);
+        set3(&mut r.tess.xyz[n], &p);
+    }
     r.tess.texCoords[n][0][0] = 0.0;
     r.tess.texCoords[n][0][1] = 1.0;
     r.tess.vertexColors[n][0] = rgba[0];
@@ -333,7 +341,11 @@ fn DoRailCore(r: &mut Renderer, start: &[f32], end: &[f32], up: &[f32], len: f32
     r.tess.numVertexes += 1;
 
     n = r.tess.numVertexes as usize;
-    VectorMA(end, spanWidth, up, &mut r.tess.xyz[n]);
+    {
+        let mut p = [0f32; 3];
+        VectorMA(&first3(end), spanWidth, &first3(up), &mut p);
+        set3(&mut r.tess.xyz[n], &p);
+    }
 
     r.tess.texCoords[n][0][0] = t;
     r.tess.texCoords[n][0][1] = 0.0;
@@ -343,7 +355,11 @@ fn DoRailCore(r: &mut Renderer, start: &[f32], end: &[f32], up: &[f32], len: f32
     r.tess.numVertexes += 1;
 
     n = r.tess.numVertexes as usize;
-    VectorMA(end, spanWidth2, up, &mut r.tess.xyz[n]);
+    {
+        let mut p = [0f32; 3];
+        VectorMA(&first3(end), spanWidth2, &first3(up), &mut p);
+        set3(&mut r.tess.xyz[n], &p);
+    }
     r.tess.texCoords[n][0][0] = t;
     r.tess.texCoords[n][0][1] = 1.0;
     r.tess.vertexColors[n][0] = rgba[0];
@@ -378,12 +394,12 @@ fn DoRailDiscs(r: &mut Renderer, mut numSegs: c_int, start: &[f32], dir: &[f32],
         v[0] = (right[0] * c + up[0] * s) * scale * spanWidth as f32;
         v[1] = (right[1] * c + up[1] * s) * scale * spanWidth as f32;
         v[2] = (right[2] * c + up[2] * s) * scale * spanWidth as f32;
-        VectorAdd(start, &v, &mut pos[i as usize]);
+        VectorAdd(&first3(start), &v, &mut pos[i as usize]);
 
         if numSegs > 1 {
             // offset by 1 segment if we're doing a long distance shot
             let t = pos[i as usize];
-            VectorAdd(&t, dir, &mut pos[i as usize]);
+            VectorAdd(&t, &first3(dir), &mut pos[i as usize]);
         }
     }
 
@@ -393,7 +409,7 @@ fn DoRailDiscs(r: &mut Renderer, mut numSegs: c_int, start: &[f32], dir: &[f32],
 
         for j in 0..4usize {
             let n = r.tess.numVertexes as usize;
-            VectorCopy(&pos[j], &mut r.tess.xyz[n]);
+            set3(&mut r.tess.xyz[n], &pos[j]);
             r.tess.texCoords[n][0][0] = (j < 2) as c_int as f32;
             r.tess.texCoords[n][0][1] = (j != 0 && j != 3) as c_int as f32;
             r.tess.vertexColors[n][0] = rgba[0];
@@ -402,7 +418,7 @@ fn DoRailDiscs(r: &mut Renderer, mut numSegs: c_int, start: &[f32], dir: &[f32],
             r.tess.numVertexes += 1;
 
             let t = pos[j];
-            VectorAdd(&t, dir, &mut pos[j]);
+            VectorAdd(&t, &first3(dir), &mut pos[j]);
         }
 
         let nv = r.tess.numVertexes;
@@ -507,7 +523,9 @@ pub(crate) fn RB_SurfaceLightningBolt(r: &mut Renderer) {
 /// safe (the C_ONLY path; no assembly version here)
 fn VectorArrayNormalize(normals: &mut [vec4_t]) {
     for n in normals {
-        VectorNormalizeFast(n);
+        let mut v = first3(n);
+        VectorNormalizeFast(&mut v);
+        set3(n, &v);
     }
 }
 
@@ -653,14 +671,14 @@ pub(crate) fn RB_SurfaceFace(r: &mut Renderer, id: SurfId) {
     if r.tr.shaders[r.tess.shader].needsNormal != 0 {
         let mut ndx = r.tess.numVertexes;
         for _ in 0..np {
-            VectorCopy(&surf.plane.normal, &mut r.tess.normal[ndx as usize]);
+            set3(&mut r.tess.normal[ndx as usize], &surf.plane.normal);
             ndx += 1;
         }
     }
 
     let mut ndx = r.tess.numVertexes as usize;
     for v in &surf.points {
-        VectorCopy(v, &mut r.tess.xyz[ndx]);
+        set3(&mut r.tess.xyz[ndx], &first3(v));
         r.tess.texCoords[ndx][0][0] = v[3];
         r.tess.texCoords[ndx][0][1] = v[4];
         r.tess.texCoords[ndx][1][0] = v[5];

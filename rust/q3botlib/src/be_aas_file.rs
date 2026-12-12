@@ -332,7 +332,7 @@ fn load_lumps(file: &[u8], header: &aas_header_t, aasworld: &mut AasWorld) -> bo
 pub(crate) fn AAS_LoadAASFile(filename: &CStr, aasworld: &mut AasWorld) -> c_int {
     let mut fp: fileHandle_t = 0;
 
-    bprint!(PRT_MESSAGE, "trying to load %s\n", filename);
+    bprint!(PRT_MESSAGE, c"trying to load %s\n", filename);
     //dump current loaded aas file
     AAS_DumpAASData(aasworld);
     //open the file

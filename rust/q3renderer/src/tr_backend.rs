@@ -313,10 +313,11 @@ pub(crate) fn RB_BeginDrawingView(r: &mut Renderer) {
         plane[2] = r.backEnd.viewParms.portalPlane.normal[2];
         plane[3] = r.backEnd.viewParms.portalPlane.dist;
 
-        plane2[0] = DotProduct(&r.backEnd.viewParms.or.axis[0], &plane) as f64;
-        plane2[1] = DotProduct(&r.backEnd.viewParms.or.axis[1], &plane) as f64;
-        plane2[2] = DotProduct(&r.backEnd.viewParms.or.axis[2], &plane) as f64;
-        plane2[3] = (DotProduct(&plane, &r.backEnd.viewParms.or.origin) - plane[3]) as f64;
+        let plane3 = first3(&plane);
+        plane2[0] = DotProduct(&r.backEnd.viewParms.or.axis[0], &plane3) as f64;
+        plane2[1] = DotProduct(&r.backEnd.viewParms.or.axis[1], &plane3) as f64;
+        plane2[2] = DotProduct(&r.backEnd.viewParms.or.axis[2], &plane3) as f64;
+        plane2[3] = (DotProduct(&plane3, &r.backEnd.viewParms.or.origin) - plane[3]) as f64;
 
         r.glState.gl.modelview = s_flipMatrix;
         clip_plane(&mut r.glState.gl, plane2);

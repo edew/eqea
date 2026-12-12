@@ -28,7 +28,7 @@ pub(crate) fn AAS_UpdateEntity(entnum: c_int, state: Option<&bot_entitystate_t>,
     let mut absmaxs = [0f32; 3];
 
     if aasworld.loaded == 0 {
-        bprint!(PRT_MESSAGE, "AAS_UpdateEntity: not loaded\n");
+        bprint!(PRT_MESSAGE, c"AAS_UpdateEntity: not loaded\n");
         return BLERR_NOAASFILE;
     }
 
@@ -70,7 +70,7 @@ pub(crate) fn AAS_UpdateEntity(entnum: c_int, state: Option<&bot_entitystate_t>,
     //
     if i.solid == SOLID_BSP {
         //if the angles of the model changed
-        if VectorCompare(&state.angles, &i.angles) == 0 {
+        if !VectorCompare(&state.angles, &i.angles) {
             VectorCopy(&state.angles, &mut i.angles);
             relink = true;
         }
@@ -79,7 +79,7 @@ pub(crate) fn AAS_UpdateEntity(entnum: c_int, state: Option<&bot_entitystate_t>,
         AAS_BSPModelMinsMaxsOrigin(i.modelindex, &i.angles, &mut i.mins, &mut i.maxs, None);
     } else if i.solid == SOLID_BBOX {
         //if the bounding box size changed
-        if VectorCompare(&state.mins, &i.mins) == 0 || VectorCompare(&state.maxs, &i.maxs) == 0 {
+        if !VectorCompare(&state.mins, &i.mins) || !VectorCompare(&state.maxs, &i.maxs) {
             VectorCopy(&state.mins, &mut i.mins);
             VectorCopy(&state.maxs, &mut i.maxs);
             relink = true;
@@ -87,7 +87,7 @@ pub(crate) fn AAS_UpdateEntity(entnum: c_int, state: Option<&bot_entitystate_t>,
         VectorCopy(&state.angles, &mut i.angles);
     }
     //if the origin changed
-    if VectorCompare(&state.origin, &i.origin) == 0 {
+    if !VectorCompare(&state.origin, &i.origin) {
         VectorCopy(&state.origin, &mut i.origin);
         relink = true;
     }
@@ -111,13 +111,13 @@ pub(crate) fn AAS_UpdateEntity(entnum: c_int, state: Option<&bot_entitystate_t>,
 
 pub(crate) fn AAS_EntityInfo(entnum: c_int, info: &mut aas_entityinfo_t, aasworld: &mut AasWorld) {
     if aasworld.initialized == 0 {
-        bprint!(PRT_FATAL, "AAS_EntityInfo: aasworld not initialized\n");
+        bprint!(PRT_FATAL, c"AAS_EntityInfo: aasworld not initialized\n");
         *info = aas_entityinfo_t::default();
         return;
     }
 
     if entnum < 0 || entnum >= aasworld.maxentities {
-        bprint!(PRT_FATAL, "AAS_EntityInfo: entnum %d out of range\n", entnum);
+        bprint!(PRT_FATAL, c"AAS_EntityInfo: entnum %d out of range\n", entnum);
         *info = aas_entityinfo_t::default();
         return;
     }
@@ -127,7 +127,7 @@ pub(crate) fn AAS_EntityInfo(entnum: c_int, info: &mut aas_entityinfo_t, aasworl
 
 pub(crate) fn AAS_EntityModelindex(entnum: c_int, aasworld: &mut AasWorld) -> c_int {
     if entnum < 0 || entnum >= aasworld.maxentities {
-        bprint!(PRT_FATAL, "AAS_EntityModelindex: entnum %d out of range\n", entnum);
+        bprint!(PRT_FATAL, c"AAS_EntityModelindex: entnum %d out of range\n", entnum);
         return 0;
     }
     aasworld.entities[entnum as usize].i.modelindex
@@ -139,7 +139,7 @@ pub(crate) fn AAS_EntityType(entnum: c_int, aasworld: &mut AasWorld) -> c_int {
     }
 
     if entnum < 0 || entnum >= aasworld.maxentities {
-        bprint!(PRT_FATAL, "AAS_EntityType: entnum %d out of range\n", entnum);
+        bprint!(PRT_FATAL, c"AAS_EntityType: entnum %d out of range\n", entnum);
         return 0;
     }
     aasworld.entities[entnum as usize].i.type_
@@ -151,7 +151,7 @@ pub(crate) fn AAS_EntityModelNum(entnum: c_int, aasworld: &mut AasWorld) -> c_in
     }
 
     if entnum < 0 || entnum >= aasworld.maxentities {
-        bprint!(PRT_FATAL, "AAS_EntityModelNum: entnum %d out of range\n", entnum);
+        bprint!(PRT_FATAL, c"AAS_EntityModelNum: entnum %d out of range\n", entnum);
         return 0;
     }
     aasworld.entities[entnum as usize].i.modelindex

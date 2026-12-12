@@ -433,7 +433,7 @@ pub(crate) fn R_MarkFragments(
                 for tri in surf.indices.chunks_exact(3) {
                     for j in 0..3 {
                         let v = &surf.points[tri[j] as usize];
-                        VectorMA(v, MARKER_OFFSET as f32, &surf.plane.normal, &mut clipPoints[0][j]);
+                        VectorMA(&first3(v), MARKER_OFFSET as f32, &surf.plane.normal, &mut clipPoints[0][j]);
                     }
                     // add the fragments of this face
                     R_AddMarkFragments(

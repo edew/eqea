@@ -157,7 +157,7 @@ pub(crate) fn BotValidWeaponNumber(weaponnum: c_int, weapai: &WeapState) -> c_in
     match &weapai.weaponconfig {
         Some(wc) if weaponnum > 0 && weaponnum <= wc.numweapons => qtrue,
         _ => {
-            bprint!(PRT_ERROR, "weapon number out of range\n");
+            bprint!(PRT_ERROR, c"weapon number out of range\n");
             qfalse
         }
     }
@@ -166,11 +166,11 @@ pub(crate) fn BotValidWeaponNumber(weaponnum: c_int, weapai: &WeapState) -> c_in
 /// the handle's slot in `botweaponstates`, None (the error printed) if not a weapon state
 pub(crate) fn BotWeaponStateFromHandle(handle: c_int, weapai: &WeapState) -> Option<usize> {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
-        bprint!(PRT_FATAL, "move state handle %d out of range\n", handle);
+        bprint!(PRT_FATAL, c"move state handle %d out of range\n", handle);
         return None;
     }
     if weapai.botweaponstates[handle as usize].is_none() {
-        bprint!(PRT_FATAL, "invalid move state %d\n", handle);
+        bprint!(PRT_FATAL, c"invalid move state %d\n", handle);
         return None;
     }
     Some(handle as usize)
@@ -189,24 +189,24 @@ pub(crate) fn LoadWeaponConfig(filename: &CStr, precomp: &mut Precomp) -> Option
     let mut token: token_t = q3zero::zeroed();
     let mut path = [0 as c_char; MAX_PATH as usize];
 
-    let mut max_weaponinfo = c_ftoi(LibVarValue(cs!("max_weaponinfo"), cs!("32")));
+    let mut max_weaponinfo = c_ftoi(LibVarValue(c"max_weaponinfo", c"32"));
     if max_weaponinfo < 0 {
-        bprint!(PRT_ERROR, "max_weaponinfo = %d\n", max_weaponinfo);
+        bprint!(PRT_ERROR, c"max_weaponinfo = %d\n", max_weaponinfo);
         max_weaponinfo = 32;
-        LibVarSet(cs!("max_weaponinfo"), cs!("32"));
+        LibVarSet(c"max_weaponinfo", c"32");
     }
-    let mut max_projectileinfo = c_ftoi(LibVarValue(cs!("max_projectileinfo"), cs!("32")));
+    let mut max_projectileinfo = c_ftoi(LibVarValue(c"max_projectileinfo", c"32"));
     if max_projectileinfo < 0 {
-        bprint!(PRT_ERROR, "max_projectileinfo = %d\n", max_projectileinfo);
+        bprint!(PRT_ERROR, c"max_projectileinfo = %d\n", max_projectileinfo);
         max_projectileinfo = 32;
-        LibVarSet(cs!("max_projectileinfo"), cs!("32"));
+        LibVarSet(c"max_projectileinfo", c"32");
     }
     // strncpy into 64 bytes: a longer name is unterminated in the C (module doc)
     strcpy_bounded(&mut path, &chars(filename));
     let path = cstr(&path);
     PC_SetBaseFolder(BOTFILESBASEFOLDER, precomp);
     let Some(mut source) = LoadSourceFile(&path, precomp) else {
-        bprint!(PRT_ERROR, "counldn't load %s\n", path);
+        bprint!(PRT_ERROR, c"counldn't load %s\n", path);
         return None;
     };
     //initialize weapon config
@@ -224,7 +224,7 @@ pub(crate) fn LoadWeaponConfig(filename: &CStr, precomp: &mut Precomp) -> Option
                 return None;
             }
             if weaponinfo.number < 0 || weaponinfo.number >= max_weaponinfo {
-                bprint!(PRT_ERROR, "weapon info number %d out of range in %s\n", weaponinfo.number, path);
+                bprint!(PRT_ERROR, c"weapon info number %d out of range in %s\n", weaponinfo.number, path);
                 return None;
             }
             let w = &mut wc.weaponinfo[weaponinfo.number as usize];
@@ -232,7 +232,7 @@ pub(crate) fn LoadWeaponConfig(filename: &CStr, precomp: &mut Precomp) -> Option
             w.valid = qtrue;
         } else if cstr(&token.string) == c"projectileinfo" {
             if wc.numprojectiles >= max_projectileinfo {
-                bprint!(PRT_ERROR, "more than %d projectiles defined in %s\n", max_projectileinfo, path);
+                bprint!(PRT_ERROR, c"more than %d projectiles defined in %s\n", max_projectileinfo, path);
                 return None;
             }
             let p = &mut wc.projectileinfo[wc.numprojectiles as usize];
@@ -242,7 +242,7 @@ pub(crate) fn LoadWeaponConfig(filename: &CStr, precomp: &mut Precomp) -> Option
             }
             wc.numprojectiles += 1;
         } else {
-            bprint!(PRT_ERROR, "unknown definition %s in %s\n", token.string, path);
+            bprint!(PRT_ERROR, c"unknown definition %s in %s\n", token.string, path);
             return None;
         }
     }
@@ -253,11 +253,11 @@ pub(crate) fn LoadWeaponConfig(filename: &CStr, precomp: &mut Precomp) -> Option
             continue;
         }
         if wc.weaponinfo[i].name[0] == 0 {
-            bprint!(PRT_ERROR, "weapon %d has no name in %s\n", i as c_int, path);
+            bprint!(PRT_ERROR, c"weapon %d has no name in %s\n", i as c_int, path);
             return None;
         }
         if wc.weaponinfo[i].projectile[0] == 0 {
-            bprint!(PRT_ERROR, "weapon %s has no projectile in %s\n", wc.weaponinfo[i].name, path);
+            bprint!(PRT_ERROR, c"weapon %s has no projectile in %s\n", wc.weaponinfo[i].name, path);
             return None;
         }
         //find the projectile info and copy it to the weapon info
@@ -271,14 +271,14 @@ pub(crate) fn LoadWeaponConfig(filename: &CStr, precomp: &mut Precomp) -> Option
             j += 1;
         }
         if j == wc.numprojectiles {
-            bprint!(PRT_ERROR, "weapon %s uses undefined projectile in %s\n", wc.weaponinfo[i].name, path);
+            bprint!(PRT_ERROR, c"weapon %s uses undefined projectile in %s\n", wc.weaponinfo[i].name, path);
             return None;
         }
     }
     if wc.numweapons == 0 {
-        bprint!(PRT_WARNING, "no weapon info loaded\n");
+        bprint!(PRT_WARNING, c"no weapon info loaded\n");
     }
-    bprint!(PRT_MESSAGE, "loaded %s\n", path);
+    bprint!(PRT_MESSAGE, c"loaded %s\n", path);
     Some(wc)
 }
 
@@ -317,7 +317,7 @@ pub(crate) fn BotLoadWeaponWeights(weaponstate: c_int, filename: &CStr, bl: &mut
     let cfg = ReadWeightConfig(filename, &mut bl.weight, &mut bl.precomp);
     wstate(&mut bl.weap, h).weaponweightconfig = cfg;
     let Some(cfg) = cfg else {
-        bprint!(PRT_FATAL, "couldn't load weapon config %s\n", filename);
+        bprint!(PRT_FATAL, c"couldn't load weapon config %s\n", filename);
         return BLERR_CANNOTLOADWEAPONWEIGHTS;
     };
     let Some(wc) = &bl.weap.weaponconfig else {
@@ -406,11 +406,11 @@ pub(crate) fn BotAllocWeaponState(weapai: &mut WeapState) -> c_int {
 
 pub(crate) fn BotFreeWeaponState(handle: c_int, bl: &mut BotLibState) {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
-        bprint!(PRT_FATAL, "move state handle %d out of range\n", handle);
+        bprint!(PRT_FATAL, c"move state handle %d out of range\n", handle);
         return;
     }
     if bl.weap.botweaponstates[handle as usize].is_none() {
-        bprint!(PRT_FATAL, "invalid move state %d\n", handle);
+        bprint!(PRT_FATAL, c"invalid move state %d\n", handle);
         return;
     }
     BotFreeWeaponWeights(handle, &mut bl.weap, &mut bl.weight);
@@ -418,10 +418,10 @@ pub(crate) fn BotFreeWeaponState(handle: c_int, bl: &mut BotLibState) {
 }
 
 pub(crate) fn BotSetupWeaponAI(bl: &mut BotLibState) -> c_int {
-    let file = LibVarString(cs!("weaponconfig"), cs!("weapons.c"));
+    let file = LibVarString(c"weaponconfig", c"weapons.c");
     bl.weap.weaponconfig = LoadWeaponConfig(&file, &mut bl.precomp);
     if bl.weap.weaponconfig.is_none() {
-        bprint!(PRT_FATAL, "couldn't load the weapon config\n");
+        bprint!(PRT_FATAL, c"couldn't load the weapon config\n");
         return BLERR_CANNOTLOADWEAPONCONFIG;
     }
     //

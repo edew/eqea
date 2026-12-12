@@ -63,22 +63,22 @@ pub(crate) fn AAS_InitSettings(aasworld: &mut AasWorld) {
     s.phys_gravitydirection[0] = 0.0;
     s.phys_gravitydirection[1] = 0.0;
     s.phys_gravitydirection[2] = -1.0;
-    s.phys_friction = LibVarValue(cs!("phys_friction"), cs!("6"));
-    s.phys_stopspeed = LibVarValue(cs!("phys_stopspeed"), cs!("100"));
-    s.phys_gravity = LibVarValue(cs!("phys_gravity"), cs!("800"));
-    s.phys_waterfriction = LibVarValue(cs!("phys_waterfriction"), cs!("1"));
-    s.phys_watergravity = LibVarValue(cs!("phys_watergravity"), cs!("400"));
-    s.phys_maxvelocity = LibVarValue(cs!("phys_maxvelocity"), cs!("320"));
-    s.phys_maxwalkvelocity = LibVarValue(cs!("phys_maxwalkvelocity"), cs!("320"));
-    s.phys_maxcrouchvelocity = LibVarValue(cs!("phys_maxcrouchvelocity"), cs!("100"));
-    s.phys_maxswimvelocity = LibVarValue(cs!("phys_maxswimvelocity"), cs!("150"));
-    s.phys_walkaccelerate = LibVarValue(cs!("phys_walkaccelerate"), cs!("10"));
-    s.phys_airaccelerate = LibVarValue(cs!("phys_airaccelerate"), cs!("1"));
-    s.phys_swimaccelerate = LibVarValue(cs!("phys_swimaccelerate"), cs!("4"));
-    s.phys_maxstep = LibVarValue(cs!("phys_maxstep"), cs!("19"));
-    s.phys_maxsteepness = LibVarValue(cs!("phys_maxsteepness"), cs!("0.7"));
-    s.phys_maxbarrier = LibVarValue(cs!("phys_maxbarrier"), cs!("33"));
-    s.phys_jumpvel = LibVarValue(cs!("phys_jumpvel"), cs!("270"));
+    s.phys_friction = LibVarValue(c"phys_friction", c"6");
+    s.phys_stopspeed = LibVarValue(c"phys_stopspeed", c"100");
+    s.phys_gravity = LibVarValue(c"phys_gravity", c"800");
+    s.phys_waterfriction = LibVarValue(c"phys_waterfriction", c"1");
+    s.phys_watergravity = LibVarValue(c"phys_watergravity", c"400");
+    s.phys_maxvelocity = LibVarValue(c"phys_maxvelocity", c"320");
+    s.phys_maxwalkvelocity = LibVarValue(c"phys_maxwalkvelocity", c"320");
+    s.phys_maxcrouchvelocity = LibVarValue(c"phys_maxcrouchvelocity", c"100");
+    s.phys_maxswimvelocity = LibVarValue(c"phys_maxswimvelocity", c"150");
+    s.phys_walkaccelerate = LibVarValue(c"phys_walkaccelerate", c"10");
+    s.phys_airaccelerate = LibVarValue(c"phys_airaccelerate", c"1");
+    s.phys_swimaccelerate = LibVarValue(c"phys_swimaccelerate", c"4");
+    s.phys_maxstep = LibVarValue(c"phys_maxstep", c"19");
+    s.phys_maxsteepness = LibVarValue(c"phys_maxsteepness", c"0.7");
+    s.phys_maxbarrier = LibVarValue(c"phys_maxbarrier", c"33");
+    s.phys_jumpvel = LibVarValue(c"phys_jumpvel", c"270");
 }
 
 /// returns qtrue if the bot is against a ladder
@@ -512,7 +512,7 @@ pub(crate) fn AAS_ClientMovementPrediction(
             //
             if visualize != 0 {
                 if trace.startsolid != 0 {
-                    bprint!(PRT_MESSAGE, "PredictMovement: start solid\n");
+                    bprint!(PRT_MESSAGE, c"PredictMovement: start solid\n");
                 }
                 AAS_DebugLine(&org, &trace.endpos, LINECOLOR_RED, aasworld);
             }
