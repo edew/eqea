@@ -135,7 +135,19 @@ pub(crate) fn rd_struct<T: Default + Copy>(vm: &Vm, args: &SyscallArgs, i: usize
 where
     W<T>: Words,
 {
-    Ok(rd_structs::<T>(vm, args, i, 1)?.pop().unwrap_or_default())
+    vm.with_arg_bytes(args, i, size_of::<T>(), |b| words_of::<T>(b))
+}
+
+/// The struct made of the little-endian words in `rec`
+fn words_of<T: Default + Copy>(rec: &[u8]) -> T
+where
+    W<T>: Words,
+{
+    let mut w = W(T::default());
+    for (d, c) in w.words_mut().iter_mut().zip(rec.chunks_exact(4)) {
+        *d = i32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+    }
+    w.0
 }
 
 /// `n` structs at argument `i`
@@ -143,16 +155,9 @@ pub(crate) fn rd_structs<T: Default + Copy>(vm: &Vm, args: &SyscallArgs, i: usiz
 where
     W<T>: Words,
 {
-    let b = vm.arg_read(args, i, n.saturating_mul(size_of::<T>()))?;
-    let mut v = Vec::with_capacity(n);
-    for rec in b.chunks_exact(size_of::<T>()) {
-        let mut w = W(T::default());
-        for (d, c) in w.words_mut().iter_mut().zip(rec.chunks_exact(4)) {
-            *d = i32::from_le_bytes([c[0], c[1], c[2], c[3]]);
-        }
-        v.push(w.0);
-    }
-    Ok(v)
+    vm.with_arg_bytes(args, i, n.saturating_mul(size_of::<T>()), |b| {
+        b.chunks_exact(size_of::<T>()).map(words_of::<T>).collect()
+    })
 }
 
 /// Writes the structs at argument `i`
@@ -160,11 +165,13 @@ pub(crate) fn wr_structs<T: Copy>(vm: &Vm, args: &SyscallArgs, i: usize, v: &[T]
 where
     W<T>: Words,
 {
-    let mut b = Vec::with_capacity(v.len() * size_of::<T>());
-    for t in v {
-        b.extend(W(*t).words().iter().flat_map(|w| w.to_le_bytes()));
-    }
-    vm.arg_write(args, i, &b)
+    vm.with_arg_bytes_mut(args, i, v.len() * size_of::<T>(), |b| {
+        for (rec, t) in b.chunks_exact_mut(size_of::<T>()).zip(v) {
+            for (d, w) in rec.chunks_exact_mut(4).zip(W(*t).words()) {
+                d.copy_from_slice(&w.to_le_bytes());
+            }
+        }
+    })
 }
 
 /// Writes a struct at argument `i`

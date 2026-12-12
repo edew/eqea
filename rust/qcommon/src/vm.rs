@@ -352,6 +352,36 @@ impl Vm {
         }
     }
 
+    /// [`arg_read`](Self::arg_read) without the copy: `f` sees the `len` bytes in place
+    /// (it must not call back into the module).
+    pub fn with_arg_bytes<R>(&self, args: &SyscallArgs, i: usize, len: usize, f: impl FnOnce(&[u8]) -> R) -> ComResult<R> {
+        if len == 0 {
+            return Ok(f(&[]));
+        }
+        match (self.locate(args[i]), self.interp()) {
+            (Some((off, room)), Some(interp)) if len <= room => Ok(f(&interp.mem.borrow()[off..off + len])),
+            _ => self.out_of_bounds(args, i),
+        }
+    }
+
+    /// [`arg_write`](Self::arg_write) without the copy: `f` fills the `len` bytes in place
+    /// (it must not call back into the module).
+    pub fn with_arg_bytes_mut<R>(
+        &self,
+        args: &SyscallArgs,
+        i: usize,
+        len: usize,
+        f: impl FnOnce(&mut [u8]) -> R,
+    ) -> ComResult<R> {
+        if len == 0 {
+            return Ok(f(&mut []));
+        }
+        match (self.locate(args[i]), self.interp()) {
+            (Some((off, room)), Some(interp)) if len <= room => Ok(f(&mut interp.mem.borrow_mut()[off..off + len])),
+            _ => self.out_of_bounds(args, i),
+        }
+    }
+
     /// Writes `data` at argument i: past the end of the data segment is
     /// ERR_DROP (so is NULL, for data over 0 bytes).
     pub fn arg_write(&self, args: &SyscallArgs, i: usize, data: &[u8]) -> ComResult<()> {
@@ -389,25 +419,34 @@ impl Vm {
 
     /// `n` ints (little-endian words) at argument i.
     pub fn arg_ints(&self, args: &SyscallArgs, i: usize, n: usize) -> ComResult<Vec<c_int>> {
-        let b = self.arg_read(args, i, n.saturating_mul(4))?;
-        Ok(b.chunks_exact(4).map(|w| c_int::from_le_bytes([w[0], w[1], w[2], w[3]])).collect())
+        self.with_arg_bytes(args, i, n.saturating_mul(4), |b| {
+            b.chunks_exact(4).map(|w| c_int::from_le_bytes([w[0], w[1], w[2], w[3]])).collect()
+        })
     }
 
     /// `n` floats at argument i.
     pub fn arg_floats(&self, args: &SyscallArgs, i: usize, n: usize) -> ComResult<Vec<f32>> {
-        Ok(self.arg_ints(args, i, n)?.into_iter().map(|w| f32::from_bits(w as u32)).collect())
+        self.with_arg_bytes(args, i, n.saturating_mul(4), |b| {
+            b.chunks_exact(4).map(|w| f32::from_le_bytes([w[0], w[1], w[2], w[3]])).collect()
+        })
     }
 
     /// Writes ints at argument i.
     pub fn arg_write_ints(&self, args: &SyscallArgs, i: usize, v: &[c_int]) -> ComResult<()> {
-        let b: Vec<u8> = v.iter().flat_map(|w| w.to_le_bytes()).collect();
-        self.arg_write(args, i, &b)
+        self.with_arg_bytes_mut(args, i, v.len() * 4, |b| {
+            for (d, w) in b.chunks_exact_mut(4).zip(v) {
+                d.copy_from_slice(&w.to_le_bytes());
+            }
+        })
     }
 
     /// Writes floats at argument i.
     pub fn arg_write_floats(&self, args: &SyscallArgs, i: usize, v: &[f32]) -> ComResult<()> {
-        let b: Vec<u8> = v.iter().flat_map(|w| w.to_le_bytes()).collect();
-        self.arg_write(args, i, &b)
+        self.with_arg_bytes_mut(args, i, v.len() * 4, |b| {
+            for (d, w) in b.chunks_exact_mut(4).zip(v) {
+                d.copy_from_slice(&w.to_le_bytes());
+            }
+        })
     }
 
     /// Argument i as a C string the engine reads up to its NUL, but at most
