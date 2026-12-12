@@ -1,9 +1,9 @@
 //! cm_polylib.c: convex polygons (windings), for the patch facet checks
 //! and the debug drawing. The C allocates each winding from the zone at its
-//! exact size; here a winding is a fixed array on the stack, so nothing is
-//! freed (or leaked, where the C forgets to free) and no heap value is held
-//! across a Com_Error.
+//! exact size; here a winding owns a Vec, so nothing is freed (or leaked,
+//! where the C forgets to free).
 
+use q3core::ldouble::LongDouble;
 use q3shared::com_err;
 use q3shared::error::ComResult;
 use std::ffi::c_int;
@@ -20,39 +20,37 @@ pub const SIDE_BACK: c_int = 1;
 pub const SIDE_ON: c_int = 2;
 
 /// A convex polygon of up to MAX_POINTS_ON_WINDING points.
-#[derive(Clone, Copy)]
-pub struct Winding {
-    n: usize,
-    p: [[f32; 3]; MAX_POINTS_ON_WINDING],
+#[derive(Clone)]
+pub struct winding_t {
+    p: Vec<[f32; 3]>,
 }
 
-impl Winding {
+impl winding_t {
     pub fn points(&self) -> &[[f32; 3]] {
-        &self.p[..self.n]
+        &self.p
     }
 
     pub fn points_mut(&mut self) -> &mut [[f32; 3]] {
-        &mut self.p[..self.n]
+        &mut self.p
     }
 
     /// Appends p to a winding the C allocated for maxpts points; past that,
     /// or past MAX_POINTS_ON_WINDING, it is the error the C reports once it
     /// has finished clipping.
     fn push(&mut self, maxpts: usize, p: [f32; 3]) -> ComResult<()> {
-        if self.n >= maxpts {
+        if self.p.len() >= maxpts {
             return com_err!(ERR_DROP, c!("ClipWinding: points exceeded estimate"));
         }
-        if self.n >= MAX_POINTS_ON_WINDING {
+        if self.p.len() >= MAX_POINTS_ON_WINDING {
             return com_err!(ERR_DROP, c!("ClipWinding: MAX_POINTS_ON_WINDING"));
         }
-        self.p[self.n] = p;
-        self.n += 1;
+        self.p.push(p);
         Ok(())
     }
 }
 
 /// The winding's (mins, maxs).
-pub fn winding_bounds(w: &Winding) -> ([f32; 3], [f32; 3]) {
+pub fn winding_bounds(w: &winding_t) -> ([f32; 3], [f32; 3]) {
     let mut mins = [MAX_MAP_BOUNDS; 3];
     let mut maxs = [-MAX_MAP_BOUNDS; 3];
     for p in w.points() {
@@ -69,7 +67,7 @@ pub fn winding_bounds(w: &Winding) -> ([f32; 3], [f32; 3]) {
 }
 
 /// A really big axis aligned box projected onto the plane.
-pub fn base_winding_for_plane(normal: &[f32], dist: f32) -> ComResult<Winding> {
+pub fn base_winding_for_plane(normal: &[f32], dist: f32) -> ComResult<winding_t> {
     // find the major axis
     let mut max = -MAX_MAP_BOUNDS;
     let mut x = -1;
@@ -108,62 +106,27 @@ pub fn base_winding_for_plane(normal: &[f32], dist: f32) -> ComResult<Winding> {
         p
     };
 
-    let mut w = Winding { n: 4, p: [[0.0; 3]; MAX_POINTS_ON_WINDING] };
-    w.p[0] = corner(-1.0, 1.0);
-    w.p[1] = corner(1.0, 1.0);
-    w.p[2] = corner(1.0, -1.0);
-    w.p[3] = corner(-1.0, -1.0);
-    Ok(w)
+    Ok(winding_t { p: vec![corner(-1.0, 1.0), corner(1.0, 1.0), corner(1.0, -1.0), corner(-1.0, -1.0)] })
 }
 
 /// p1 + d1 / (d1 - d2) * (p2 - p1), as the x87 code computes the split
 /// point: in extended precision, each component rounded once to float.
 /// Here f64 is not enough: a corner of the 65535-unit base winding clipped
 /// to near 0 cancels most of its bits, and 1.32's patch planes come out an
-/// ulp away. So it runs on the x87 unit, under the default control word's
-/// 64-bit precision, as 1.32's Linux build does.
+/// ulp away. So it runs on the x87 unit (q3core's LongDouble, one
+/// instruction per operation), under the default control word's 64-bit
+/// precision, as 1.32's Linux build does.
 fn split_x87(d1: f32, d2: f32, p1: &[f32; 3], p2: &[f32; 3]) -> [f32; 3] {
-    let mut out = [0f32; 3];
-    // SAFETY: reads d1, d2, p1 and p2 and writes out; the x87 stack is left
-    // empty
-    unsafe {
-        std::arch::asm!(
-            "fld dword ptr [{d1}]",
-            "fsub dword ptr [{d2}]",
-            "fdivr dword ptr [{d1}]",
-            "fld dword ptr [{p2}]",
-            "fsub dword ptr [{p1}]",
-            "fmul st(0), st(1)",
-            "fadd dword ptr [{p1}]",
-            "fstp dword ptr [{o}]",
-            "fld dword ptr [{p2} + 4]",
-            "fsub dword ptr [{p1} + 4]",
-            "fmul st(0), st(1)",
-            "fadd dword ptr [{p1} + 4]",
-            "fstp dword ptr [{o} + 4]",
-            "fld dword ptr [{p2} + 8]",
-            "fsub dword ptr [{p1} + 8]",
-            "fmul st(0), st(1)",
-            "fadd dword ptr [{p1} + 8]",
-            "fstp dword ptr [{o} + 8]",
-            "fstp st(0)",
-            d1 = in(reg) &d1,
-            d2 = in(reg) &d2,
-            p1 = in(reg) p1.as_ptr(),
-            p2 = in(reg) p2.as_ptr(),
-            o = in(reg) out.as_mut_ptr(),
-            out("st(0)") _, out("st(1)") _, out("st(2)") _, out("st(3)") _,
-            out("st(4)") _, out("st(5)") _, out("st(6)") _, out("st(7)") _,
-            options(nostack),
-        );
-    }
-    out
+    let ld = |x: f32| LongDouble::from_f64(x as f64);
+    let d1 = ld(d1);
+    let ratio = d1.div(d1.sub(ld(d2)));
+    [0, 1, 2].map(|i| ld(p2[i]).sub(ld(p1[i])).mul(ratio).add(ld(p1[i])).to_f32())
 }
 
 /// ChopWindingInPlace: the part of w in front of the plane, or None if
 /// nothing is.
-pub fn chop_winding(w: &Winding, normal: &[f32], dist: f32, epsilon: f32) -> ComResult<Option<Winding>> {
-    let n = w.n;
+pub fn chop_winding(w: &winding_t, normal: &[f32], dist: f32, epsilon: f32) -> ComResult<Option<winding_t>> {
+    let n = w.p.len();
     let mut dists = [0f32; MAX_POINTS_ON_WINDING + 1];
     let mut sides = [0 as c_int; MAX_POINTS_ON_WINDING + 1];
     let mut counts = [0usize; 3];
@@ -188,11 +151,11 @@ pub fn chop_winding(w: &Winding, normal: &[f32], dist: f32, epsilon: f32) -> Com
         return Ok(None);
     }
     if counts[1] == 0 {
-        return Ok(Some(*w));
+        return Ok(Some(w.clone()));
     }
 
     let maxpts = n + 4; // cant use counts[0]+2 because of fp grouping errors
-    let mut f = Winding { n: 0, p: [[0.0; 3]; MAX_POINTS_ON_WINDING] };
+    let mut f = winding_t { p: Vec::with_capacity(maxpts) };
     for i in 0..n {
         let p1 = w.p[i];
         if sides[i] == SIDE_ON {

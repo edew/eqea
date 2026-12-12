@@ -9,7 +9,6 @@
 
 use std::ffi::c_int;
 
-use crate::msg::msg_buffer;
 use crate::sys::msg_t;
 
 pub const HMAX: usize = 256;
@@ -363,8 +362,7 @@ pub fn Huff_Decompress(m: &mut msg_t, offset: c_int) {
     if size <= 0 || offset < 0 {
         return;
     }
-    // SAFETY: the msg_t came from MSG_Init
-    let buffer = unsafe { msg_buffer(m) }.get_mut(offset as usize..).unwrap_or_default();
+    let buffer = m.data.get_mut(offset as usize..).unwrap_or_default();
     let mut huff = Huff::new();
 
     let byte = |i: usize| buffer.get(i).copied().unwrap_or(0) as c_int;
@@ -401,8 +399,7 @@ pub fn Huff_Compress(m: &mut msg_t, offset: c_int) {
     if size <= 0 || offset < 0 {
         return;
     }
-    // SAFETY: the msg_t came from MSG_Init
-    let buffer = unsafe { msg_buffer(m) }.get_mut(offset as usize..).unwrap_or_default();
+    let buffer = m.data.get_mut(offset as usize..).unwrap_or_default();
     let size = (size as usize).min(buffer.len());
     let mut huff = Huff::new();
 

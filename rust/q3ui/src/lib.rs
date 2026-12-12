@@ -46,7 +46,7 @@ pub use std::ffi::{
 
 pub use q3shared::index::{Idx, ListPool};
 pub use q3shared::q_math::*;
-pub use q3shared::q_str::*;
+pub use q3shared::q_shared::*;
 pub use q3shared::{c_dtoi, c_ftoi};
 
 // q_shared.h's Com_Printf and Com_Error, the module's own (ui_atoms.c's),
@@ -98,7 +98,7 @@ pub use ui_public_h::*;
 // Names both q3shared and q_shared.h define: the header's, except the
 // vector indexes, which are q3shared's usize.
 pub use q3shared::q_math::{PITCH, ROLL, YAW};
-pub use q3shared::q_str::Q_COLOR_ESCAPE;
+pub use q3shared::q_shared::Q_COLOR_ESCAPE;
 pub use q_shared_h::{
     BIG_INFO_KEY, BIG_INFO_STRING, BIG_INFO_VALUE, ERR_DROP, ERR_FATAL, MAX_INFO_KEY, MAX_INFO_STRING, MAX_INFO_VALUE,
     MAX_QPATH, MAX_TOKEN_CHARS, NUMVERTEXNORMALS,

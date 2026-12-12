@@ -3,6 +3,67 @@
 //! are loaded into `Vec`s and boxes, capsules and points are traced
 //! through them.
 //!
+//! # The collision map's types and entry points (settled by cm/load.rs)
+//!
+//! The map is one `clipMap_t` in a `Global`, entered through
+//! `load::cm() -> Entered<'static, clipMap_t>` (a guard: never hold one across
+//! a call that enters again, and never two `cm()` live at once). The trace
+//! counters (`c_traces`, `c_brush_traces`, `c_patch_traces`, `c_pointcontents`,
+//! `c_total_patch_blocks`) and the load's checksum live in a second `Global`,
+//! `load::cms() -> Entered<'static, CmState>`; a short temporary
+//! (`cms().c_traces = ...`) is fine while a `cm()` guard is held.
+//! Entry points (`CM_BoxTrace`, `CM_PointContents`...) enter `cm()` once, take
+//! `let cm: &mut clipMap_t = &mut *guard;` and pass `cm` DOWN to every helper
+//! (`fn foo(cm: &mut clipMap_t, ...)`); helpers never call `cm()` themselves.
+//!
+//! Pointers between records are indices into the clipMap_t's Vecs:
+//! - `cNode_t { plane: c_int (cm.planes), children: [c_int; 2] }`
+//! - `cbrushside_t { plane: c_int (cm.planes), surfaceFlags, shaderNum }`
+//! - `cbrush_t { shaderNum, contents, bounds, numsides, firstSide: c_int
+//!   (cm.brushsides), checkcount }`; its sides are
+//!   `cm.brushsides[firstSide..firstSide + numsides]` (`cm.brush_sides(b)`)
+//! - `cLeaf_t`, `cmodel_t`, `cArea_t`, `cplane_t` are the plain `sys` types.
+//!   `cLeaf_t.firstLeafBrush` indexes `cm.leafbrushes`, whose entries index
+//!   `cm.brushes`; `firstLeafSurface` indexes `cm.leafsurfaces`, whose entries
+//!   index `cm.surfaces: Vec<Option<cPatch_t>>` (`None` for non-patches).
+//! - `cPatch_t { checkcount, surfaceFlags, contents, pc: patchCollide_t }`
+//!   (`patchCollide_t` is cm/patch.rs's, owned by it). Loading calls
+//!   `patch::CM_GeneratePatchCollide(width: c_int, height: c_int,
+//!   points: &[vec3_t]) -> ComResult<patchCollide_t>`.
+//! - the box hull's model is `cm.box_model` (its planes, brush and sides are
+//!   past the map's own in the Vecs, as in the C); `CM_ClearMap` keeps it.
+//!
+//! `cmodel_t`, `cLeaf_t` and the other records are `Copy`: the model and
+//! leaf of a handle are copied out of the map, not borrowed.
+//!
+//! Public signatures (all take/return safe types, vectors as `&vec3_t`):
+//! - load: `CM_LoadMap(name: &CStr, clientload: c_int) -> ComResult<c_int>`
+//!   (the BSP's checksum), `CM_ClearMap()`,
+//!   `CM_ClipHandleToModel(handle) -> ComResult<cmodel_t>`,
+//!   `CM_InlineModel(i) -> ComResult<c_int>`, `CM_NumInlineModels() -> c_int`,
+//!   `CM_EntityString() -> CString`, `CM_LeafCluster/CM_LeafArea(leafnum)
+//!   -> ComResult<c_int>`, `CM_TempBoxModel(mins: &vec3_t, maxs: &vec3_t,
+//!   capsule: c_int) -> c_int`, `CM_ModelBounds(model) -> ComResult<(vec3_t,
+//!   vec3_t)>`.
+//!   For callers that hold `cm`: `clip_handle_to_model(cm: &clipMap_t,
+//!   handle) -> ComResult<cmodel_t>`, `model_bounds(cm: &clipMap_t, model)
+//!   -> ComResult<(vec3_t, vec3_t)>`, `temp_box_model(cm: &mut clipMap_t,
+//!   mins, maxs, capsule) -> c_int`.
+//! - test: `CM_PointLeafnum(p: &vec3_t) -> c_int`, `CM_BoxLeafnums(mins:
+//!   &vec3_t, maxs: &vec3_t, list: &mut [c_int]) -> (count, lastLeaf)`,
+//!   `CM_PointContents(p: &vec3_t, model) -> ComResult<c_int>`,
+//!   `CM_TransformedPointContents(p, model, origin: &vec3_t, angles: &vec3_t)`,
+//!   `CM_ClusterPVS(cluster) -> Vec<byte>` (the cluster's row, clusterBytes
+//!   long), `CM_AdjustAreaPortalState(a1, a2, open: c_int) -> ComResult<()>`,
+//!   `CM_AreasConnected(a1, a2) -> ComResult<c_int>`,
+//!   `CM_WriteAreaBits(buffer: &mut [byte], area) -> c_int`.
+//!   For tracing: `test::LeafList { list: &mut [c_int], count, overflowed,
+//!   bounds: [vec3_t; 2], lastLeaf }` with `LeafList::new(list, mins, maxs)`,
+//!   `test::CM_BoxLeafnums_r(cm: &clipMap_t, ll: &mut LeafList, nodenum)`
+//!   (its storeLeafs is CM_StoreLeafs, the only one), and
+//!   `test::CM_PointLeafnum_r(cm: &clipMap_t, p: &vec3_t, num) -> c_int`.
+//!   (`CM_BoxLeafnums` increments `cm.checkcount`; the `_r` does not.)
+
 //! The structs keep the C layout, from bindgen (cm_local.h, cm_patch.h,
 //! cm_polylib.h, qfiles.h), but for clipMap_t, cPatch_t and patchCollide_t,
 //! which own their arrays. Every non-static C name, functions and globals,
@@ -52,7 +113,6 @@
 //! - LittleLong / LittleFloat are no-ops: the port is little-endian only.
 
 #![allow(clippy::missing_safety_doc)] // the C callers' pointers, as in cm_*.c
-#![allow(static_mut_refs)]
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 // the C's own shapes, kept so the port reads against it line for line
 // (index loops over vec3_t, late-assigned locals, !(a > b) for NaN,
@@ -72,7 +132,9 @@ pub mod polylib;
 pub mod test;
 pub mod trace;
 
-use std::ffi::{c_char, c_int};
+use std::ffi::c_int;
+
+use crate::sys::vec3_t;
 
 pub const MAX_SUBMODELS: c_int = 256;
 pub const BOX_MODEL_HANDLE: c_int = 255;
@@ -82,15 +144,11 @@ pub const SURFACE_CLIP_EPSILON: f64 = 0.125;
 pub const CONTENTS_BODY: c_int = 0x2000000;
 
 pub use crate::host::DrawPoly;
+pub use load::clipMap_t;
 
-pub use crate::files::{FS_FreeFile, FS_ReadFile};
 pub use q3shared::q_math::{
     AddPointToBounds, AngleVectors, BoxOnPlaneSide, ClearBounds, SetPlaneSignbits, VectorNormalize, VectorNormalize2,
 };
-
-extern "C-unwind" {
-    pub fn printf(fmt: *const c_char, ...) -> c_int;
-}
 
 // The q_shared.h macros and inline functions, in the C's operation order.
 
@@ -194,8 +252,28 @@ pub fn plane_type_for_normal(x: &[f32]) -> u8 {
     }
 }
 
-/// The three floats at p.
-#[inline]
-pub unsafe fn v3<'a>(p: *const f32) -> &'a [f32; 3] {
-    &*(p as *const [f32; 3])
+/// cm_local.h's cNode_t; `plane` indexes clipMap_t.planes
+#[derive(Debug, Default, Copy, Clone)]
+pub struct cNode_t {
+    pub plane: c_int,
+    pub children: [c_int; 2],
+}
+
+/// cm_local.h's cbrushside_t; `plane` indexes clipMap_t.planes
+#[derive(Debug, Default, Copy, Clone)]
+pub struct cbrushside_t {
+    pub plane: c_int,
+    pub surfaceFlags: c_int,
+    pub shaderNum: c_int,
+}
+
+/// cm_local.h's cbrush_t; its sides are clipMap_t.brushsides[firstSide..firstSide + numsides]
+#[derive(Debug, Default, Copy, Clone)]
+pub struct cbrush_t {
+    pub shaderNum: c_int,
+    pub contents: c_int,
+    pub bounds: [vec3_t; 2],
+    pub numsides: c_int,
+    pub firstSide: c_int,
+    pub checkcount: c_int,
 }

@@ -76,7 +76,7 @@ pub struct clientActive_t {
 }
 crate::zeroed_default!(clientActive_t);
 #[repr(C)]
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Clone)]
 pub struct clientConnection_t {
     pub clientNum: ::core::ffi::c_int,
     pub lastPacketSentTime: ::core::ffi::c_int,
@@ -114,7 +114,7 @@ pub struct clientConnection_t {
     pub timeDemoBaseTime: ::core::ffi::c_int,
     pub netchan: netchan_t,
 }
-crate::zeroed_default!(clientConnection_t);
+q3zero::zeroed_default_but!(clientConnection_t, netchan);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ping_t {
@@ -201,17 +201,18 @@ pub struct portable_samplepair_t {
     pub left: ::core::ffi::c_int,
     pub right: ::core::ffi::c_int,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
+/// The sound ring the mixer paints into: the device's SNDDMA_Init sets the
+/// fields and gives `buffer` its `samples * samplebits / 8` bytes, which
+/// SNDDMA_Submit copies from; SNDDMA_Shutdown empties it.
+#[derive(Debug, Default, Clone)]
 pub struct dma_t {
     pub channels: ::core::ffi::c_int,
     pub samples: ::core::ffi::c_int,
     pub submission_chunk: ::core::ffi::c_int,
     pub samplebits: ::core::ffi::c_int,
     pub speed: ::core::ffi::c_int,
-    pub buffer: *mut byte,
+    pub buffer: Vec<byte>,
 }
-crate::zeroed_default!(dma_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct wavinfo_t {

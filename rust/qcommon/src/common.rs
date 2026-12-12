@@ -1,20 +1,25 @@
-#![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, clippy::missing_safety_doc)]
-//! common.c: console output and errors, the command line, the zone and
-//! hunk allocators, events, Com_Init and Com_Frame.
+#![allow(non_snake_case, non_upper_case_globals, non_camel_case_types)]
+//! common.c: console output and errors, the command line, events,
+//! Com_Init and Com_Frame.
 //!
-//! Ported line for line. Differences from the C, all at bounds the C
-//! overruns:
-//! - Com_Error formats into com_errorMessage with vsnprintf (the C uses
-//!   vsprintf into the same 4096 bytes).
+//! The zone and hunk allocators are gone: what the C allocated from them
+//! is owned by whatever used it (`Vec`, `Box`, `CString`), and the
+//! `meminfo`/`zonestats` commands and the `com_hunkMegs`/`com_zoneMegs`
+//! cvars with them.
+//!
+//! Differences from the C, all at bounds the C overruns:
+//! - Com_Error formats into a MAXPRINTMSG buffer with vsnprintf (the C
+//!   uses vsprintf into the same 4096 bytes).
 //! - Com_ReadCDKey, Com_AppendCDKey and Com_WriteCDKey build "<dir>/q3key"
 //!   with snprintf into the C's MAX_OSPATH buffer (the C uses sprintf).
 //! - Com_Crash_f raises SIGSEGV instead of writing through NULL.
 //! - Info_Print copies at most 511 characters of a key or value into its
 //!   512-byte buffers (the C copies unbounded).
-//! - Com_FilterPath's copies of the filter and name are zero-filled. The C
-//!   leaves them uninitialised, and Com_Filter steps past a terminator after
-//!   an unclosed [ set that matched or a ? at the name's end, so the C then
-//!   reads stack garbage; the port reads zeros.
+//! - Com_Filter reads zeros past the end of the filter or the name, where
+//!   the C steps past a terminator after an unclosed [ set that matched or a
+//!   ? at the name's end and reads stack garbage.
+//! - Com_AppendCDKey stops at the end of the 34-byte key where the C's
+//!   strcat could write past it.
 //!
 //! What differs between the client and the dedicated server (`DEDICATED` in
 //! the C) is decided at run time by which client the executable installed
@@ -26,28 +31,27 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use q3shared::com_err;
-use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::cvar::CvarCell;
 use q3shared::error::{catch_result, ComError, ComResult, OrRaise};
+use q3shared::global::{Entered, Global};
 use std::collections::VecDeque;
-use std::ffi::{c_char, c_int, c_long, c_void};
-use std::ptr::{addr_of_mut, null, null_mut};
+use std::ffi::{c_char, c_int, CStr, CString};
 use std::sync::atomic::Ordering::Relaxed;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr};
+use std::sync::atomic::{AtomicBool, AtomicI32};
 
-use q3shared::global::Global;
-
-use q3shared::libc::*;
-use q3shared::q_shared::{COM_DefaultExtension, Q_strcat, Q_stricmp, Q_stricmpn, Q_strncpyz};
+use q3shared::libc::{c_atof, c_ctime_now, c_localtime, c_raise, c_time};
+use q3shared::q_shared::{
+    bytes, cstr, COM_DefaultExtension, Q_stricmp, Q_stricmpn, Q_strcat, Q_strncpyz,
+};
 use q3shared::{c, c_ftoi};
 
 use crate::cmd::*;
 use crate::cvar::*;
 use crate::files::*;
-use crate::host::{self, client, platform, server};
-use crate::msg::MSG_Init;
+use crate::host::{client, platform, server};
 use crate::net_chan::{NET_GetLoopPacket, Netchan_Init, NS_CLIENT, NS_SERVER};
-use crate::sys::{field_t, h_dontcare, h_high, h_low, ha_pref, msg_t, netadr_t, qtime_t, sysEvent_t};
-use crate::vm::{VM_Clear, VM_Init};
+use crate::sys::{field_t, msg_t, netadr_t, qtime_t, sysEvent_t};
+use crate::vm::VM_Init;
 
 type FileHandle = c_int;
 
@@ -66,13 +70,6 @@ const CVAR_USER_CREATED: c_int = 128;
 const CVAR_TEMP: c_int = 256;
 const CVAR_CHEAT: c_int = 512;
 
-pub const TAG_FREE: c_int = 0;
-pub const TAG_GENERAL: c_int = 1;
-pub const TAG_BOTLIB: c_int = 2;
-pub const TAG_RENDERER: c_int = 3;
-pub const TAG_SMALL: c_int = 4;
-pub const TAG_STATIC: c_int = 5;
-
 const SE_NONE: c_int = 0;
 const SE_KEY: c_int = 1;
 const SE_CHAR: c_int = 2;
@@ -88,32 +85,13 @@ const MAX_QPATH: usize = 64;
 const MAX_TOKEN_CHARS: usize = 1024;
 const MAX_EDIT_LINE: usize = 256;
 
-/// `"Q3_VERSION CPUSTRING __DATE__"`, NUL-terminated
-const VERSION_LINE: &str = concat!("Q3 1.32b", " ", "linux-x86_64", " ", env!("Q3_BUILD_DATE"), "\0");
-
-const MIN_DEDICATED_COMHUNKMEGS: c_int = 1;
-const MIN_COMHUNKMEGS: c_int = 56;
-/// 128, not the C's 56: on 64-bit every module's pointers make it use more
-/// hunk (ui 3.42 vs 3.07 MB, cgame 10.75 vs 10.15 MB), and Team Arena's
-/// mpteam5 then fails Hunk_Alloc at 56 where 1.32c loads it. ioq3 uses 128
-/// for the same reason. The minimum stays 56; an archived com_hunkMegs wins.
-const DEF_COMHUNKMEGS: *const c_char = c!("128");
-const DEF_COMZONEMEGS: *const c_char = c!("16");
-
-/// The CD key: 32 spaces in quake3, "123456789" in q3ded (Com_Init sets
-/// that, the C's `#ifdef DEDICATED` initialiser). Used only through
-/// [`cl_cdkey`]'s pointer, as the C's char array.
-static CL_CDKEY: Global<[c_char; 34]> = Global::new({
-    let mut k = [b' ' as c_char; 34];
-    k[32] = 0;
-    k[33] = 0;
-    k
-});
-
-/// `cl_cdkey`: the key's first char
-pub fn cl_cdkey() -> *mut c_char {
-    CL_CDKEY.as_ptr().cast()
-}
+/// `"Q3_VERSION CPUSTRING __DATE__"`
+const VERSION_LINE: &CStr = match CStr::from_bytes_with_nul(
+    concat!("Q3 1.32b", " ", "linux-x86_64", " ", env!("Q3_BUILD_DATE"), "\0").as_bytes(),
+) {
+    Ok(s) => s,
+    Err(_) => panic!("VERSION_LINE"),
+};
 
 /// q3ded's initial CD key
 const DEDICATED_CDKEY: [c_char; 34] = {
@@ -127,53 +105,43 @@ const DEDICATED_CDKEY: [c_char; 34] = {
     k
 };
 
-extern "C-unwind" {
-    // libc
-    fn time(t: *mut c_long) -> c_long;
-    fn localtime(t: *const c_long) -> *mut Tm;
-    fn asctime(tm: *const Tm) -> *mut c_char;
-    fn raise(sig: c_int) -> c_int;
-}
-
-/// glibc's struct tm
-#[repr(C)]
-struct Tm {
-    tm_sec: c_int,
-    tm_min: c_int,
-    tm_hour: c_int,
-    tm_mday: c_int,
-    tm_mon: c_int,
-    tm_year: c_int,
-    tm_wday: c_int,
-    tm_yday: c_int,
-    tm_isdst: c_int,
-    tm_gmtoff: c_long,
-    tm_zone: *const c_char,
-}
+/// The CD key: 32 spaces in quake3, "123456789" in q3ded (Com_Init sets
+/// that, the C's `#ifdef DEDICATED` initialiser)
+const INITIAL_CDKEY: [c_char; 34] = {
+    let mut k = [b' ' as c_char; 34];
+    k[32] = 0;
+    k[33] = 0;
+    k
+};
 
 #[inline]
 fn dedicated_build() -> bool {
-    host::is_dedicated()
+    crate::host::is_dedicated()
 }
 
 pub static demo_protocols: [c_int; 4] = [66, 67, 68, 0];
 
-/// common.c's own state. The zone and the hunk keep theirs in their
-/// statics: they are the allocator.
+/// Com_BeginRedirect's buffer (its text so far and its size) and flush
+struct Redirect {
+    text: Vec<u8>,
+    size: usize,
+    flush: fn(&CStr),
+}
+
+/// common.c's own state.
 struct CommonState {
     /// qconsole.log, once opened
     logfile: FileHandle,
     /// opening qconsole.log (so its own prints don't open it again)
     opening_qconsole: bool,
-    /// Com_BeginRedirect's buffer (the caller's), its size and flush
-    rd_buffer: *mut c_char,
-    rd_buffersize: c_int,
-    rd_flush: Option<unsafe fn(*mut c_char)>,
+    redirect: Option<Redirect>,
     /// for turning a stream of ERR_DROPs into an ERR_FATAL
     last_error_time: c_int,
     error_count: c_int,
-    /// com_consoleLines: the command line split at '+', pointers into it
-    console_lines: Vec<*mut c_char>,
+    /// the error being handled (com_errorMessage): a recursive error prints it
+    error_message: Option<CString>,
+    /// com_consoleLines: the command line split at '+'
+    console_lines: Vec<CString>,
     /// com_pushedEvents, oldest first
     pushed_events: VecDeque<sysEvent_t>,
     printed_warning: bool,
@@ -181,41 +149,31 @@ struct CommonState {
     frame_last_time: c_int,
     /// com_frameNumber
     frame_number: c_int,
-    /// Field_CompleteCommand's: the start of the word being completed (in
-    /// cmd's argv), the longest common start of the matches, their count
-    /// and the field
-    completion_string: *const c_char,
-    shortest_match: [c_char; MAX_TOKEN_CHARS],
-    match_count: c_int,
-    completion_field: *mut field_t,
+    /// cl_cdkey
+    cl_cdkey: [c_char; 34],
 }
 
 static COM: Global<CommonState> = Global::new(CommonState {
     logfile: 0,
     opening_qconsole: false,
-    rd_buffer: null_mut(),
-    rd_buffersize: 0,
-    rd_flush: None,
+    redirect: None,
     last_error_time: 0,
     error_count: 0,
+    error_message: None,
     console_lines: Vec::new(),
     pushed_events: VecDeque::new(),
     printed_warning: false,
     dropsim_seed: 0,
     frame_last_time: 0,
     frame_number: 0,
-    completion_string: null(),
-    shortest_match: [0; MAX_TOKEN_CHARS],
-    match_count: 0,
-    completion_field: null_mut(),
+    cl_cdkey: INITIAL_CDKEY,
 });
 
-/// The state, for one step that calls nothing that comes back here.
+/// The state, for one step that calls nothing that comes back here: a
+/// temporary or a short local, never held across Com_Printf or a command.
 #[inline(always)]
-fn st() -> &'static mut CommonState {
-    // SAFETY: each use is a short borrow that ends before anything that
-    // can come back into common.c (Com_Printf from anywhere, the commands)
-    unsafe { COM.get() }
+fn st() -> Entered<'static, CommonState> {
+    COM.enter()
 }
 
 pub static com_speeds: CvarCell = CvarCell::new();
@@ -254,56 +212,64 @@ pub static com_frameTime: AtomicI32 = AtomicI32::new(0);
 pub static com_errorEntered: AtomicBool = AtomicBool::new(false);
 pub static com_fullyInitialized: AtomicBool = AtomicBool::new(false);
 
-/// The error being handled: a recursive error prints it. Used only
-/// through its pointer.
-static com_errorMessage: Global<[c_char; MAXPRINTMSG]> = Global::new([0; MAXPRINTMSG]);
+/// `s` up to its first NUL, as a CString (a C string read from bytes)
+fn cstring_of(mut v: Vec<u8>) -> CString {
+    if let Some(n) = v.iter().position(|&b| b == 0) {
+        v.truncate(n);
+    }
+    // no NUL left
+    CString::new(v).unwrap_or_default()
+}
 
 //============================================================================
 
-pub unsafe fn Com_BeginRedirect(buffer: *mut c_char, buffersize: c_int, flush: Option<unsafe fn(*mut c_char)>) {
-    if buffer.is_null() || buffersize == 0 || flush.is_none() {
+/// Sends what is printed to `flush` instead of the console, `buffersize`
+/// bytes (less one) at a time, until Com_EndRedirect (the C's caller-owned
+/// buffer is the redirect's own).
+pub fn Com_BeginRedirect(buffersize: usize, flush: fn(&CStr)) {
+    if buffersize == 0 {
         return;
     }
-    let c = st();
-    c.rd_buffer = buffer;
-    c.rd_buffersize = buffersize;
-    c.rd_flush = flush;
-
-    *buffer = 0;
+    st().redirect = Some(Redirect { text: Vec::new(), size: buffersize, flush });
 }
 
-pub unsafe fn Com_EndRedirect() {
-    let c = st();
-    if let Some(f) = c.rd_flush {
-        f(c.rd_buffer);
+pub fn Com_EndRedirect() {
+    let pending = st().redirect.as_ref().map(|r| (r.flush, CString::new(r.text.clone()).unwrap_or_default()));
+    if let Some((flush, text)) = pending {
+        flush(&text);
     }
-    let c = st();
-    c.rd_buffer = null_mut();
-    c.rd_buffersize = 0;
-    c.rd_flush = None;
+    st().redirect = None;
 }
 
 /// Com_Printf (com_printf!, q3shared's) after the formatting. Both client
 /// and server can use this, and it will output to the apropriate place.
 /// The crates below qcommon reach it through q3shared's Console
 /// (host::ENGINE).
-pub unsafe fn Com_PrintString(msg: *const c_char) {
-    let c = st();
-    let (rd_buffer, rd_buffersize, rd_flush) = (c.rd_buffer, c.rd_buffersize, c.rd_flush);
-    if !rd_buffer.is_null() {
-        if (strlen(msg) + strlen(rd_buffer)) > (rd_buffersize - 1) as usize {
-            if let Some(f) = rd_flush {
-                f(rd_buffer);
+pub fn Com_PrintString(msg: &CStr) {
+    let len = msg.to_bytes().len();
+    // redirected: Q_strcat into the redirect's buffer, flushing it first
+    // if the message won't fit
+    let redirected = st().redirect.as_ref().map(|rd| {
+        let full = len + rd.text.len() > rd.size - 1;
+        full.then(|| (rd.flush, CString::new(rd.text.clone()).unwrap_or_default()))
+    });
+    if let Some(flush) = redirected {
+        if let Some((f, text)) = flush {
+            f(&text);
+            if let Some(rd) = st().redirect.as_mut() {
+                rd.text.clear();
             }
-            *rd_buffer = 0;
         }
-        Q_strcat(rd_buffer, rd_buffersize, msg);
+        if let Some(rd) = st().redirect.as_mut() {
+            let room = (rd.size - 1).saturating_sub(rd.text.len());
+            rd.text.extend_from_slice(&msg.to_bytes()[..len.min(room)]);
+        }
         return;
     }
 
     // echo to console if we're not a dedicated server
     if com_dedicated.try_get().is_some_and(|c| c.integer() == 0) {
-        client().console_print(msg as *mut c_char); // only read
+        client().console_print(msg); // only read
     }
 
     // echo to dedicated console and early console
@@ -314,16 +280,17 @@ pub unsafe fn Com_PrintString(msg: *const c_char) {
         // only open the qconsole.log if the filesystem is in an initialized
         // state; also, avoid recursing in the qconsole.log opening (i.e. if
         // fs_debug is on)
-        if st().logfile == 0 && FS_Initialized() != 0 && !st().opening_qconsole {
+        let open = {
+            let c = st();
+            c.logfile == 0 && !c.opening_qconsole
+        };
+        if open && fs_initialized() {
             st().opening_qconsole = true;
 
-            let mut aclock: c_long = 0;
-            time(&mut aclock);
-            let newtime = localtime(&aclock);
-
-            let logfile = FS_FOpenFileWrite(c!("qconsole.log")).or_raise();
+            let aclock = c_ctime_now();
+            let logfile = FS_FOpenFileWrite(c"qconsole.log").or_raise();
             st().logfile = logfile;
-            com_printf!(c!("logfile opened on %s\n"), asctime(newtime));
+            com_printf!(c!("logfile opened on %s\n"), aclock.as_ptr());
             if com_logfile.get().integer() > 1 {
                 // force it to not buffer so we get valid data even if we
                 // are crashing
@@ -333,15 +300,15 @@ pub unsafe fn Com_PrintString(msg: *const c_char) {
             st().opening_qconsole = false;
         }
         let logfile = st().logfile;
-        if logfile != 0 && FS_Initialized() != 0 {
-            FS_Write(msg as *const c_void, strlen(msg) as c_int, logfile).or_raise();
+        if logfile != 0 && fs_initialized() {
+            FS_Write(msg.to_bytes(), logfile).or_raise();
         }
     }
 }
 
 /// Com_DPrintf (com_dprintf!) after the formatting: a Com_Printf that
 /// only shows up if the "developer" cvar is set
-pub unsafe fn Com_DPrintString(msg: *const c_char) {
+pub fn Com_DPrintString(msg: &CStr) {
     if com_developer.try_get().is_none_or(|c| c.integer() == 0) {
         return; // don't confuse non-developers with techie stuff...
     }
@@ -350,8 +317,8 @@ pub unsafe fn Com_DPrintString(msg: *const c_char) {
 
 /// Runs `f` (Com_Init's or Com_Frame's body) and handles an error it
 /// returns or raises. Returns whether there was one.
-unsafe fn com_run_frame(f: unsafe fn() -> ComResult<()>) -> bool {
-    match catch_result(|| f()) {
+fn com_run_frame(f: impl FnOnce() -> ComResult<()>) -> bool {
+    match catch_result(f) {
         Ok(()) => false,
         Err(e) => {
             com_handle_error(e);
@@ -365,7 +332,7 @@ unsafe fn com_run_frame(f: unsafe fn() -> ComResult<()>) -> bool {
 /// error has unwound to Com_Init or Com_Frame, so nothing below them still
 /// holds the server's or client's state. Returns for ERR_DROP,
 /// ERR_DISCONNECT and ERR_SERVERDISCONNECT; quits for ERR_FATAL.
-unsafe fn com_handle_error(e: ComError) {
+fn com_handle_error(e: ComError) {
     let mut code = e.code;
     // when we are running automated scripts, make sure we know if anything
     // failed
@@ -373,68 +340,72 @@ unsafe fn com_handle_error(e: ComError) {
         code = ERR_FATAL;
     }
 
-    let message = com_errorMessage.as_ptr() as *mut c_char;
+    let previous = st().error_message.clone().unwrap_or_default();
     if com_errorEntered.load(Relaxed) {
-        platform().error(va!(c!("recursive error after: %s"), message));
+        platform().error(&va!(c"recursive error after: %s", previous));
     }
     com_errorEntered.store(true, Relaxed);
 
     // if we are getting a solid stream of ERR_DROP, do an ERR_FATAL
     let current_time = platform().milliseconds();
-    let c = st();
-    if current_time.wrapping_sub(c.last_error_time) < 100 {
-        c.error_count += 1;
-        if c.error_count > 3 {
-            code = ERR_FATAL;
+    {
+        let mut c = st();
+        if current_time.wrapping_sub(c.last_error_time) < 100 {
+            c.error_count += 1;
+            if c.error_count > 3 {
+                code = ERR_FATAL;
+            }
+        } else {
+            c.error_count = 0;
         }
-    } else {
-        c.error_count = 0;
+        c.last_error_time = current_time;
     }
-    c.last_error_time = current_time;
 
     // the C's vsnprintf into com_errorMessage: the message was formatted
     // into a buffer of the same size
-    Q_strncpyz(message, e.message_ptr(), MAXPRINTMSG as c_int);
+    let message = e.message;
+    st().error_message = Some(message.clone());
 
     // an error while handling this one is a recursive error
-    let handled = catch_result(|| {
+    let handled = catch_result(|| -> ComResult<()> {
         // make sure we can get at our local stuff
-        FS_PureServerSetLoadedPaks(c!(""), c!(""))?;
+        FS_PureServerSetLoadedPaks(c"", c"")?;
 
         if code != ERR_DISCONNECT {
-            Cvar_Set(c!("com_errorMessage"), message)?;
+            Cvar_Set(c"com_errorMessage", &message)?;
         }
 
         if code == ERR_SERVERDISCONNECT {
             client().disconnect(true)?;
-            client().flush_memory()
+            client().flush_memory()?;
         } else if code == ERR_DROP || code == ERR_DISCONNECT {
-            com_printf!(c!("********************\nERROR: %s\n********************\n"), message);
-            server().shutdown(va!(c!("Server crashed: %s\n"), message))?;
+            com_printf!(c!("********************\nERROR: %s\n********************\n"), message.as_ptr());
+            server().shutdown(Some(&va!(c"Server crashed: %s\n", message)))?;
             client().disconnect(true)?;
-            client().flush_memory()
+            client().flush_memory()?;
         } else {
             client().shutdown()?;
-            server().shutdown(va!(c!("Server fatal crashed: %s\n"), message))?;
+            server().shutdown(Some(&va!(c"Server fatal crashed: %s\n", message)))?;
             Com_Shutdown()?;
-            platform().error(message);
+            platform().error(&message);
         }
+        Ok(())
     });
     if handled.is_err() {
-        platform().error(va!(c!("recursive error after: %s"), message));
+        platform().error(&va!(c"recursive error after: %s", message));
     }
     com_errorEntered.store(false, Relaxed);
 }
 
 /// Both client and server can use this, and it will do the apropriate
 /// things.
-pub unsafe fn Com_Quit_f() -> ComResult<()> {
+pub fn Com_Quit_f() -> ComResult<()> {
     // don't try to shutdown if we are in a recursive error
     if !com_errorEntered.load(Relaxed) {
-        server().shutdown(c!("Server quit\n"))?;
+        server().shutdown(Some(c"Server quit\n"))?;
         client().shutdown()?;
         Com_Shutdown()?;
-        FS_Shutdown(1)?;
+        FS_Shutdown(true)?;
     }
     platform().quit()
 }
@@ -459,40 +430,40 @@ quake3 set test blah + map test
 const MAX_CONSOLE_LINES: usize = 32;
 
 /// Break it up into multiple console lines
-pub unsafe fn Com_ParseCommandLine(mut command_line: *mut c_char) {
+pub fn Com_ParseCommandLine(command_line: &CStr) {
+    let b = command_line.to_bytes();
     let mut inq = false;
-    let lines = &mut st().console_lines;
-    lines.clear();
-    lines.push(command_line);
-
-    while *command_line != 0 {
-        if *command_line == b'"' as c_char {
+    let mut lines: Vec<CString> = Vec::new();
+    let mut start = 0;
+    for (i, &ch) in b.iter().enumerate() {
+        if ch == b'"' {
             inq = !inq;
         }
         // look for a + seperating character; if commandLine came from a
         // file, we might have real line seperators
-        if (*command_line == b'+' as c_char && !inq)
-            || *command_line == b'\n' as c_char
-            || *command_line == b'\r' as c_char
-        {
-            if lines.len() == MAX_CONSOLE_LINES {
-                return;
+        if (ch == b'+' && !inq) || ch == b'\n' || ch == b'\r' {
+            if lines.len() + 1 == MAX_CONSOLE_LINES {
+                // the last line takes the rest of the command line
+                break;
             }
-            lines.push(command_line.add(1));
-            *command_line = 0;
+            lines.push(cstring_of(b[start..i].to_vec()));
+            start = i + 1;
         }
-        command_line = command_line.add(1);
     }
+    lines.push(cstring_of(b[start..].to_vec()));
+    st().console_lines = lines;
 }
 
 /// Check for "safe" on the command line, which will skip loading of
 /// q3config.cfg
-pub unsafe fn Com_SafeMode() -> c_int {
-    for i in 0..st().console_lines.len() {
-        let line = st().console_lines[i];
-        Cmd_TokenizeString(line);
-        if Q_stricmp(Cmd_Argv(0), c!("safe")) == 0 || Q_stricmp(Cmd_Argv(0), c!("cvar_restart")) == 0 {
-            *line = 0;
+pub fn Com_SafeMode() -> c_int {
+    let n = st().console_lines.len();
+    for i in 0..n {
+        let line = st().console_lines[i].clone();
+        Cmd_TokenizeString(&line);
+        let arg0 = Cmd_Argv(0);
+        if Q_stricmp(&arg0, c"safe") == 0 || Q_stricmp(&arg0, c"cvar_restart") == 0 {
+            st().console_lines[i] = CString::default();
             return 1;
         }
     }
@@ -503,18 +474,20 @@ pub unsafe fn Com_SafeMode() -> c_int {
 /// not NULL, only that cvar will be looked for. That is necessary because
 /// cddir and basedir need to be set before the filesystem is started, but
 /// all other sets shouls be after execing the config and default.
-pub unsafe fn Com_StartupVariable(match_: *const c_char) -> ComResult<()> {
-    for i in 0..st().console_lines.len() {
-        Cmd_TokenizeString(st().console_lines[i]);
-        if strcmp(Cmd_Argv(0), c!("set")) != 0 {
+pub fn Com_StartupVariable(match_: Option<&CStr>) -> ComResult<()> {
+    let n = st().console_lines.len();
+    for i in 0..n {
+        let line = st().console_lines[i].clone();
+        Cmd_TokenizeString(&line);
+        if Cmd_Argv(0).as_c_str() != c"set" {
             continue;
         }
 
         let s = Cmd_Argv(1);
-        if match_.is_null() || strcmp(s, match_) == 0 {
-            Cvar_Set(s, Cmd_Argv(2))?;
-            let cvar = Cvar_Get(s, c!(""), 0)?;
-            (*cvar).flags |= CVAR_USER_CREATED;
+        if match_.is_none_or(|m| s.as_c_str() == m) {
+            Cvar_Set(&s, &Cmd_Argv(2))?;
+            // Cvar_Get of an existing cvar ors the flags in
+            Cvar_Get(&s, c"", CVAR_USER_CREATED)?;
         }
     }
     Ok(())
@@ -523,954 +496,242 @@ pub unsafe fn Com_StartupVariable(match_: *const c_char) -> ComResult<()> {
 /// Adds command line parameters as script statements. Commands are
 /// seperated by + signs. Returns qtrue if any late commands were added,
 /// which will keep the demoloop from immediately starting
-pub unsafe fn Com_AddStartupCommands() -> c_int {
+pub fn Com_AddStartupCommands() -> c_int {
     let mut added = 0;
     // quote every token, so args with semicolons can work
-    for i in 0..st().console_lines.len() {
-        let line = st().console_lines[i];
-        if line.is_null() || *line == 0 {
+    let lines = st().console_lines.clone();
+    for line in &lines {
+        if line.as_bytes().is_empty() {
             continue;
         }
 
         // set commands won't override menu startup
-        if Q_stricmpn(line, c!("set"), 3) != 0 {
+        if Q_stricmpn(line, c"set", 3) != 0 {
             added = 1;
         }
         Cbuf_AddText(line);
-        Cbuf_AddText(c!("\n"));
+        Cbuf_AddText(c"\n");
     }
     added
 }
 
 //============================================================================
 
-pub unsafe fn Info_Print(mut s: *const c_char) {
-    let mut key = [0 as c_char; 512];
-    let mut value = [0 as c_char; 512];
-
-    if *s == b'\\' as c_char {
-        s = s.add(1);
+pub fn Info_Print(s: &CStr) {
+    let b = s.to_bytes();
+    let mut i = 0;
+    if b.first() == Some(&b'\\') {
+        i = 1;
     }
-    while *s != 0 {
+    while i < b.len() {
         // the C copies into key and value unbounded; an info string is
         // shorter than either
-        let mut o = key.as_mut_ptr();
-        while *s != 0 && *s != b'\\' as c_char && o < key.as_mut_ptr().add(511) {
-            *o = *s;
-            o = o.add(1);
-            s = s.add(1);
+        let start = i;
+        while i < b.len() && b[i] != b'\\' && i - start < 511 {
+            i += 1;
         }
 
-        let l = o.offset_from(key.as_ptr());
-        if l < 20 {
-            memset(o as *mut c_void, b' ' as c_int, (20 - l) as usize);
-            key[20] = 0;
-        } else {
-            *o = 0;
+        let mut key = b[start..i].to_vec();
+        if key.len() < 20 {
+            key.resize(20, b' ');
         }
+        let key = cstring_of(key);
         com_printf!(c!("%s"), key.as_ptr());
 
-        if *s == 0 {
+        if i >= b.len() {
             com_printf!(c!("MISSING VALUE\n"));
             return;
         }
 
-        o = value.as_mut_ptr();
-        s = s.add(1);
-        while *s != 0 && *s != b'\\' as c_char && o < value.as_mut_ptr().add(511) {
-            *o = *s;
-            o = o.add(1);
-            s = s.add(1);
+        i += 1;
+        let start = i;
+        while i < b.len() && b[i] != b'\\' && i - start < 511 {
+            i += 1;
         }
-        *o = 0;
+        let value = cstring_of(b[start..i].to_vec());
 
-        if *s != 0 {
-            s = s.add(1);
+        if i < b.len() {
+            i += 1;
         }
         com_printf!(c!("%s\n"), value.as_ptr());
     }
 }
 
-pub unsafe fn Com_StringContains(mut str1: *mut c_char, str2: *mut c_char, casesensitive: c_int) -> *mut c_char {
-    let len = strlen(str1) as c_int - strlen(str2) as c_int;
+/// A character of a string being matched: the terminator past its end
+#[inline]
+fn at(s: &[u8], i: usize) -> c_char {
+    s.get(i).map_or(0, |&b| b as c_char)
+}
+
+/// toupper, in the C locale
+#[inline]
+fn up(c: c_char) -> c_int {
+    (c as u8).to_ascii_uppercase() as c_char as c_int
+}
+
+/// Where `str2` starts in `str1`, if it does
+fn string_contains(str1: &[u8], str2: &[u8], casesensitive: bool) -> Option<usize> {
+    let len = str1.len() as c_int - str2.len() as c_int;
     let mut i = 0;
     while i <= len {
+        let s1 = &str1[i as usize..];
         let mut j = 0usize;
-        while *str2.add(j) != 0 {
-            if casesensitive != 0 {
-                if *str1.add(j) != *str2.add(j) {
+        while at(str2, j) != 0 {
+            if casesensitive {
+                if at(s1, j) != at(str2, j) {
                     break;
                 }
-            } else if toupper(*str1.add(j) as c_int) != toupper(*str2.add(j) as c_int) {
+            } else if up(at(s1, j)) != up(at(str2, j)) {
                 break;
             }
             j += 1;
         }
-        if *str2.add(j) == 0 {
-            return str1;
+        if at(str2, j) == 0 {
+            return Some(i as usize);
         }
         i += 1;
-        str1 = str1.add(1);
     }
-    null_mut()
+    None
 }
 
-pub unsafe fn Com_Filter(mut filter: *mut c_char, mut name: *mut c_char, casesensitive: c_int) -> c_int {
-    let mut buf = [0 as c_char; MAX_TOKEN_CHARS];
+/// Where `str2` starts in `str1`, if it does
+pub fn Com_StringContains(str1: &CStr, str2: &CStr, casesensitive: c_int) -> Option<usize> {
+    string_contains(str1.to_bytes(), str2.to_bytes(), casesensitive != 0)
+}
 
-    let up = |c: c_char| toupper(c as c_int);
-    while *filter != 0 {
-        if *filter == b'*' as c_char {
-            filter = filter.add(1);
-            let mut i = 0;
+fn filter_match(filter: &[u8], name: &[u8], casesensitive: bool) -> bool {
+    let mut fi = 0usize;
+    let mut ni = 0usize;
+    let f = |i: usize| at(filter, i);
+    let n = |i: usize| at(name, i);
+
+    while f(fi) != 0 {
+        if f(fi) == b'*' as c_char {
+            fi += 1;
             // the C copies unbounded; a filter is a token
-            while *filter != 0 && i < MAX_TOKEN_CHARS - 1 {
-                if *filter == b'*' as c_char || *filter == b'?' as c_char {
+            let mut buf: Vec<u8> = Vec::new();
+            while f(fi) != 0 && buf.len() < MAX_TOKEN_CHARS - 1 {
+                if f(fi) == b'*' as c_char || f(fi) == b'?' as c_char {
                     break;
                 }
-                buf[i] = *filter;
-                filter = filter.add(1);
-                i += 1;
+                buf.push(f(fi) as u8);
+                fi += 1;
             }
-            buf[i] = 0;
-            if strlen(buf.as_ptr()) != 0 {
-                let ptr = Com_StringContains(name, buf.as_mut_ptr(), casesensitive);
-                if ptr.is_null() {
-                    return 0;
+            if !buf.is_empty() {
+                let rest = name.get(ni..).unwrap_or(&[]);
+                match string_contains(rest, &buf, casesensitive) {
+                    None => return false,
+                    Some(k) => ni += k + buf.len(),
                 }
-                name = ptr.add(strlen(buf.as_ptr()));
             }
-        } else if *filter == b'?' as c_char {
-            filter = filter.add(1);
-            name = name.add(1);
-        } else if *filter == b'[' as c_char && *filter.add(1) == b'[' as c_char {
-            filter = filter.add(1);
-        } else if *filter == b'[' as c_char {
-            filter = filter.add(1);
+        } else if f(fi) == b'?' as c_char {
+            fi += 1;
+            ni += 1;
+        } else if f(fi) == b'[' as c_char && f(fi + 1) == b'[' as c_char {
+            fi += 1;
+        } else if f(fi) == b'[' as c_char {
+            fi += 1;
             let mut found = false;
-            while *filter != 0 && !found {
-                if *filter == b']' as c_char && *filter.add(1) != b']' as c_char {
+            while f(fi) != 0 && !found {
+                if f(fi) == b']' as c_char && f(fi + 1) != b']' as c_char {
                     break;
                 }
-                if *filter.add(1) == b'-' as c_char
-                    && *filter.add(2) != 0
-                    && (*filter.add(2) != b']' as c_char || *filter.add(3) == b']' as c_char)
+                if f(fi + 1) == b'-' as c_char
+                    && f(fi + 2) != 0
+                    && (f(fi + 2) != b']' as c_char || f(fi + 3) == b']' as c_char)
                 {
-                    if casesensitive != 0 {
-                        if *name >= *filter && *name <= *filter.add(2) {
+                    if casesensitive {
+                        if n(ni) >= f(fi) && n(ni) <= f(fi + 2) {
                             found = true;
                         }
-                    } else if up(*name) >= up(*filter) && up(*name) <= up(*filter.add(2)) {
+                    } else if up(n(ni)) >= up(f(fi)) && up(n(ni)) <= up(f(fi + 2)) {
                         found = true;
                     }
-                    filter = filter.add(3);
+                    fi += 3;
                 } else {
-                    if casesensitive != 0 {
-                        if *filter == *name {
+                    if casesensitive {
+                        if f(fi) == n(ni) {
                             found = true;
                         }
-                    } else if up(*filter) == up(*name) {
+                    } else if up(f(fi)) == up(n(ni)) {
                         found = true;
                     }
-                    filter = filter.add(1);
+                    fi += 1;
                 }
             }
             if !found {
-                return 0;
+                return false;
             }
-            while *filter != 0 {
-                if *filter == b']' as c_char && *filter.add(1) != b']' as c_char {
+            while f(fi) != 0 {
+                if f(fi) == b']' as c_char && f(fi + 1) != b']' as c_char {
                     break;
                 }
-                filter = filter.add(1);
+                fi += 1;
             }
-            filter = filter.add(1);
-            name = name.add(1);
+            fi += 1;
+            ni += 1;
         } else {
-            if casesensitive != 0 {
-                if *filter != *name {
-                    return 0;
+            if casesensitive {
+                if f(fi) != n(ni) {
+                    return false;
                 }
-            } else if up(*filter) != up(*name) {
-                return 0;
+            } else if up(f(fi)) != up(n(ni)) {
+                return false;
             }
-            filter = filter.add(1);
-            name = name.add(1);
+            fi += 1;
+            ni += 1;
         }
     }
-    1
+    true
 }
 
-pub unsafe fn Com_FilterPath(filter: *mut c_char, name: *mut c_char, casesensitive: c_int) -> c_int {
-    let mut new_filter = [0 as c_char; MAX_QPATH];
-    let mut new_name = [0 as c_char; MAX_QPATH];
-
-    let mut i = 0;
-    while i < MAX_QPATH - 1 && *filter.add(i) != 0 {
-        let c = *filter.add(i);
-        new_filter[i] = if c == b'\\' as c_char || c == b':' as c_char { b'/' as c_char } else { c };
-        i += 1;
-    }
-    new_filter[i] = 0;
-    i = 0;
-    while i < MAX_QPATH - 1 && *name.add(i) != 0 {
-        let c = *name.add(i);
-        new_name[i] = if c == b'\\' as c_char || c == b':' as c_char { b'/' as c_char } else { c };
-        i += 1;
-    }
-    new_name[i] = 0;
-    Com_Filter(new_filter.as_mut_ptr(), new_name.as_mut_ptr(), casesensitive)
+/// Whether `name` matches `filter` (`*`, `?`, `[a-z]` sets)
+pub fn Com_Filter(filter: &CStr, name: &CStr, casesensitive: c_int) -> c_int {
+    filter_match(filter.to_bytes(), name.to_bytes(), casesensitive != 0) as c_int
 }
 
-pub unsafe fn Com_HashKey(string: *mut c_char, maxlen: c_int) -> c_int {
+pub fn Com_FilterPath(filter: &CStr, name: &CStr, casesensitive: c_int) -> c_int {
+    let conv = |s: &CStr| -> Vec<u8> {
+        s.to_bytes()
+            .iter()
+            .take(MAX_QPATH - 1)
+            .map(|&c| if c == b'\\' || c == b':' { b'/' } else { c })
+            .collect()
+    };
+    filter_match(&conv(filter), &conv(name), casesensitive != 0) as c_int
+}
+
+pub fn Com_HashKey(string: &[c_char], maxlen: c_int) -> c_int {
     let mut hash: c_int = 0;
     let mut i: c_int = 0;
-    while i < maxlen && *string.add(i as usize) != 0 {
-        hash = hash.wrapping_add((*string.add(i as usize) as c_int).wrapping_mul(119 + i));
+    while i < maxlen && at_c(string, i as usize) != 0 {
+        hash = hash.wrapping_add((at_c(string, i as usize) as c_int).wrapping_mul(119 + i));
         i += 1;
     }
     hash ^ (hash >> 10) ^ (hash >> 20)
 }
 
-pub unsafe fn Com_RealTime(qtime: *mut qtime_t) -> c_int {
-    let t = time(null_mut());
-    if qtime.is_null() {
-        return t as c_int;
-    }
-    let tms = localtime(&t);
-    if !tms.is_null() {
-        let q = &mut *qtime;
-        let tm = &*tms;
-        q.tm_sec = tm.tm_sec;
-        q.tm_min = tm.tm_min;
-        q.tm_hour = tm.tm_hour;
-        q.tm_mday = tm.tm_mday;
-        q.tm_mon = tm.tm_mon;
-        q.tm_year = tm.tm_year;
-        q.tm_wday = tm.tm_wday;
-        q.tm_yday = tm.tm_yday;
-        q.tm_isdst = tm.tm_isdst;
-    }
-    t as c_int
-}
-
-/*
-==============================================================================
-
-                        ZONE MEMORY ALLOCATION
-
-There is never any space between memblocks, and there will never be two
-contiguous free memblocks.
-
-The rover can be left pointing at a non-empty block
-
-The zone calls are pretty much only used for small strings and structures,
-all big things are allocated on the hunk.
-==============================================================================
-*/
-
-const ZONEID: c_int = 0x1d4a11;
-/// Zone blocks are aligned for any type the engine allocates: pointers,
-/// and on x64 the botlib's long double (16 bytes).
-const ZONE_ALIGN: c_int = 16;
-const MINFRAGMENT: c_int = 64;
-
-#[repr(C)]
-pub struct memblock_t {
-    /// including the header and possibly tiny fragments
-    pub size: c_int,
-    /// a tag of 0 is a free block
-    pub tag: c_int,
-    pub next: *mut memblock_t,
-    pub prev: *mut memblock_t,
-    /// should be ZONEID
-    pub id: c_int,
-}
-
-#[repr(C)]
-pub struct memzone_t {
-    /// total bytes malloced, including header
-    pub size: c_int,
-    /// total bytes used
-    pub used: c_int,
-    /// start / end cap for linked list
-    pub blocklist: memblock_t,
-    pub rover: *mut memblock_t,
-}
-
-const MEMBLOCK: usize = std::mem::size_of::<memblock_t>();
-
 #[inline]
-const fn pad(base: c_int, alignment: c_int) -> c_int {
-    (base + alignment - 1) & !(alignment - 1)
+fn at_c(s: &[c_char], i: usize) -> c_char {
+    s.get(i).copied().unwrap_or(0)
 }
 
-/// The zone and hunk allocators' state: common.c's globals for them.
-struct Mem {
-    /// main zone for all "dynamic" memory allocation
-    mainzone: *mut memzone_t,
-    /// we also have a small zone for small allocations that would only
-    /// fragment the main zone (think of cvar and cmd strings)
-    smallzone: *mut memzone_t,
-    hunk_low: hunkUsed_t,
-    hunk_high: hunkUsed_t,
-    /// whether hunk_low takes the permanent allocations and hunk_high the
-    /// temp ones, or the other way round (the C's hunk_permanent and
-    /// hunk_temp, which point at one each)
-    permanent_low: bool,
-    s_hunkData: *mut u8,
-    s_hunkTotal: c_int,
-    s_zoneTotal: c_int,
-    s_smallZoneTotal: c_int,
-}
-
-impl Mem {
-    /// `*hunk_permanent`
-    fn perm(&mut self) -> &mut hunkUsed_t {
-        if self.permanent_low {
-            &mut self.hunk_low
-        } else {
-            &mut self.hunk_high
-        }
+/// time(NULL), and the local time (zero if there is none)
+pub fn Com_RealTime() -> (c_int, qtime_t) {
+    let t = c_time();
+    let mut q = qtime_t::default();
+    if let Some(tm) = c_localtime(t) {
+        q.tm_sec = tm[0];
+        q.tm_min = tm[1];
+        q.tm_hour = tm[2];
+        q.tm_mday = tm[3];
+        q.tm_mon = tm[4];
+        q.tm_year = tm[5];
+        q.tm_wday = tm[6];
+        q.tm_yday = tm[7];
+        q.tm_isdst = tm[8];
     }
-
-    /// `*hunk_temp`
-    fn temp(&mut self) -> &mut hunkUsed_t {
-        if self.permanent_low {
-            &mut self.hunk_high
-        } else {
-            &mut self.hunk_low
-        }
-    }
-}
-
-static MEM: Global<Mem> = Global::new(Mem {
-    mainzone: null_mut(),
-    smallzone: null_mut(),
-    hunk_low: HUNK_USED_ZERO,
-    hunk_high: HUNK_USED_ZERO,
-    permanent_low: true,
-    s_hunkData: null_mut(),
-    s_hunkTotal: 0,
-    s_zoneTotal: 0,
-    s_smallZoneTotal: 0,
-});
-
-/// The allocators' state, for one allocator call.
-#[inline(always)]
-fn mem() -> &'static mut Mem {
-    // SAFETY: the engine allocates from its main thread only. Each use
-    // ends before anything that can allocate again: the allocators call
-    // each other only as a tail call (Hunk_AllocateTempMemory's Z_Malloc,
-    // Hunk_FreeTempMemory's Z_Free), and Hunk_Clear and Com_Meminfo_f take
-    // the state after, or copy it before, what they call.
-    unsafe { MEM.get() }
-}
-
-pub unsafe fn Z_ClearZone(zone: *mut memzone_t, size: c_int) {
-    // set the entire zone to one free block
-    let block = (zone as *mut u8).add(std::mem::size_of::<memzone_t>()) as *mut memblock_t;
-    let z = &mut *zone;
-    z.blocklist.next = block;
-    z.blocklist.prev = block;
-    z.blocklist.tag = 1; // in use block
-    z.blocklist.id = 0;
-    z.blocklist.size = 0;
-    z.rover = block;
-    z.size = size;
-    z.used = 0;
-
-    (*block).prev = addr_of_mut!(z.blocklist);
-    (*block).next = addr_of_mut!(z.blocklist);
-    (*block).tag = 0; // free block
-    (*block).id = ZONEID;
-    (*block).size = size - std::mem::size_of::<memzone_t>() as c_int;
-}
-
-/// Its errors mean the zone is corrupt (or a caller freed NULL): they are
-/// raised, so that the callers of an allocator free need not handle them.
-pub unsafe fn Z_Free(ptr: *mut c_void) {
-    if ptr.is_null() {
-        com_error!(ERR_DROP, c!("Z_Free: NULL pointer"));
-    }
-
-    let mut block = (ptr as *mut u8).sub(MEMBLOCK) as *mut memblock_t;
-    if (*block).id != ZONEID {
-        com_error!(ERR_FATAL, c!("Z_Free: freed a pointer without ZONEID"));
-    }
-    if (*block).tag == 0 {
-        com_error!(ERR_FATAL, c!("Z_Free: freed a freed pointer"));
-    }
-    // if static memory
-    if (*block).tag == TAG_STATIC {
-        return;
-    }
-
-    // check the memory trash tester
-    if ((block as *mut u8).add((*block).size as usize - 4) as *const c_int).read_unaligned() != ZONEID {
-        com_error!(ERR_FATAL, c!("Z_Free: memory block wrote past end"));
-    }
-
-    let zone = if (*block).tag == TAG_SMALL { mem().smallzone } else { mem().mainzone };
-
-    (*zone).used -= (*block).size;
-    // set the block to something that should cause problems if it is
-    // referenced...
-    memset(ptr, 0xaa, (*block).size as usize - MEMBLOCK);
-
-    (*block).tag = 0; // mark as free
-
-    let mut other = (*block).prev;
-    if (*other).tag == 0 {
-        // merge with previous free block
-        (*other).size += (*block).size;
-        (*other).next = (*block).next;
-        (*(*other).next).prev = other;
-        if block == (*zone).rover {
-            (*zone).rover = other;
-        }
-        block = other;
-    }
-
-    (*zone).rover = block;
-
-    other = (*block).next;
-    if (*other).tag == 0 {
-        // merge the next free block onto the end
-        (*block).size += (*other).size;
-        (*block).next = (*other).next;
-        (*(*block).next).prev = block;
-        if other == (*zone).rover {
-            (*zone).rover = block;
-        }
-    }
-}
-
-pub unsafe fn Z_TagMalloc(mut size: c_int, tag: c_int) -> ComResult<*mut c_void> {
-    if tag == 0 {
-        return com_err!(ERR_FATAL, c!("Z_TagMalloc: tried to use a 0 tag"));
-    }
-
-    let smallzone = mem().smallzone;
-    let zone = if tag == TAG_SMALL { smallzone } else { mem().mainzone };
-
-    // scan through the block list looking for the first free block of
-    // sufficient size
-    size += MEMBLOCK as c_int; // account for size of block header
-    size += 4; // space for memory trash tester
-    size = pad(size, ZONE_ALIGN);
-
-    let mut rover = (*zone).rover;
-    let mut base = rover;
-    let start = (*base).prev;
-
-    loop {
-        if rover == start {
-            // scaned all the way around the list
-            return com_err!(
-                ERR_FATAL,
-                c!("Z_Malloc: failed on allocation of %i bytes from the %s zone"),
-                size,
-                if zone == smallzone { c!("small") } else { c!("main") },
-            );
-        }
-        if (*rover).tag != 0 {
-            rover = (*rover).next;
-            base = rover;
-        } else {
-            rover = (*rover).next;
-        }
-        if !((*base).tag != 0 || (*base).size < size) {
-            break;
-        }
-    }
-
-    // found a block big enough
-    let extra = (*base).size - size;
-    if extra > MINFRAGMENT {
-        // there will be a free fragment after the allocated block
-        let new = (base as *mut u8).add(size as usize) as *mut memblock_t;
-        (*new).size = extra;
-        (*new).tag = 0; // free block
-        (*new).prev = base;
-        (*new).id = ZONEID;
-        (*new).next = (*base).next;
-        (*(*new).next).prev = new;
-        (*base).next = new;
-        (*base).size = size;
-    }
-
-    (*base).tag = tag; // no longer a free block
-
-    (*zone).rover = (*base).next; // next allocation will start looking here
-    (*zone).used += (*base).size;
-
-    (*base).id = ZONEID;
-
-    // marker for memory trash testing
-    ((base as *mut u8).add((*base).size as usize - 4) as *mut c_int).write_unaligned(ZONEID);
-
-    Ok((base as *mut u8).add(MEMBLOCK) as *mut c_void)
-}
-
-pub unsafe fn Z_Malloc(size: c_int) -> ComResult<*mut c_void> {
-    let buf = Z_TagMalloc(size, TAG_GENERAL)?;
-    memset(buf, 0, size as usize);
-    Ok(buf)
-}
-
-pub unsafe fn S_Malloc(size: c_int) -> ComResult<*mut c_void> {
-    Ok(Z_TagMalloc(size, TAG_SMALL)?)
-}
-
-/// static mem blocks to reduce a lot of small zone overhead
-#[repr(C)]
-pub struct memstatic_t {
-    b: memblock_t,
-    mem: [u8; 2],
-}
-
-const MEMSTATIC_SIZE: c_int = pad(std::mem::size_of::<memstatic_t>() as c_int, 8);
-
-const fn memstatic(size: c_int, c: u8) -> memstatic_t {
-    memstatic_t { b: memblock_t { size, tag: TAG_STATIC, next: null_mut(), prev: null_mut(), id: ZONEID }, mem: [c, 0] }
-}
-
-// Global (UnsafeCell) for writable memory, as in the C: CopyString hands
-// out pointers into them, and they are only used through those.
-static emptystring: Global<memstatic_t> = Global::new(memstatic(pad(MEMBLOCK as c_int + 2, 8), 0));
-static numberstring: Global<[memstatic_t; 10]> = Global::new([
-    memstatic(MEMSTATIC_SIZE, b'0'),
-    memstatic(MEMSTATIC_SIZE, b'1'),
-    memstatic(MEMSTATIC_SIZE, b'2'),
-    memstatic(MEMSTATIC_SIZE, b'3'),
-    memstatic(MEMSTATIC_SIZE, b'4'),
-    memstatic(MEMSTATIC_SIZE, b'5'),
-    memstatic(MEMSTATIC_SIZE, b'6'),
-    memstatic(MEMSTATIC_SIZE, b'7'),
-    memstatic(MEMSTATIC_SIZE, b'8'),
-    memstatic(MEMSTATIC_SIZE, b'9'),
-]);
-
-/// NOTE: never write over the memory CopyString returns because memory
-/// from a memstatic_t might be returned
-pub unsafe fn CopyString(in_: *const c_char) -> ComResult<*mut c_char> {
-    if *in_ == 0 {
-        return Ok(addr_of_mut!((*emptystring.as_ptr()).mem) as *mut c_char);
-    } else if *in_.add(1) == 0 && *in_ >= b'0' as c_char && *in_ <= b'9' as c_char {
-        let n = (*in_ as u8 - b'0') as usize;
-        return Ok(addr_of_mut!((*numberstring.as_ptr())[n].mem) as *mut c_char);
-    }
-    let out = S_Malloc(strlen(in_) as c_int + 1)? as *mut c_char;
-    strcpy(out, in_);
-    Ok(out)
-}
-
-/*
-==============================================================================
-
-Goals:
-    reproducable without history effects -- no out of memory errors on weird map to map changes
-    allow restarting of the client without fragmentation
-    minimize total pages in use at run time
-    minimize total pages needed during load time
-
-  Single block of memory with stack allocators coming from both ends towards the middle.
-
-  One side is designated the temporary memory allocator.
-
-  Temporary memory can be allocated and freed in any order.
-
-  A highwater mark is kept of the most in use at any time.
-
-  When there is no temporary memory allocated, the permanent and temp sides
-  can be switched, allowing the already touched temp memory to be used for
-  permanent storage.
-
-  Temp memory must never be allocated on two ends at once, or fragmentation
-  could occur.
-
-  If we have any in-use temp memory, additional temp allocations must come from
-  that side.
-
-  If not, we can choose to make either side the new temp side and push future
-  permanent allocations to the other side.  Permanent allocations should be
-  kept on the side that has the current greatest wasted highwater mark.
-
-==============================================================================
-*/
-
-const HUNK_MAGIC: c_int = 0x89537892u32 as c_int;
-const HUNK_FREE_MAGIC: c_int = 0x89537893u32 as c_int;
-
-#[repr(C)]
-struct hunkHeader_t {
-    magic: c_int,
-    size: c_int,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct hunkUsed_t {
-    pub mark: c_int,
-    pub permanent: c_int,
-    pub temp: c_int,
-    pub tempHighwater: c_int,
-}
-
-const HUNK_USED_ZERO: hunkUsed_t = hunkUsed_t { mark: 0, permanent: 0, temp: 0, tempHighwater: 0 };
-
-pub unsafe fn Com_Meminfo_f() -> ComResult<()> {
-    let mut zone_bytes = 0;
-    let mut botlib_bytes = 0;
-    let mut renderer_bytes = 0;
-    let mut zone_blocks = 0;
-    // a copy: Cmd_Argc and Com_Printf are called below
-    let Mem { mainzone, smallzone, hunk_low, hunk_high, s_hunkTotal, s_zoneTotal, .. } = *mem();
-    let mut block = (*mainzone).blocklist.next;
-    loop {
-        if Cmd_Argc() != 1 {
-            com_printf!(c!("block:%p    size:%7i    tag:%3i\n"), block, (*block).size, (*block).tag);
-        }
-        if (*block).tag != 0 {
-            zone_bytes += (*block).size;
-            zone_blocks += 1;
-            if (*block).tag == TAG_BOTLIB {
-                botlib_bytes += (*block).size;
-            } else if (*block).tag == TAG_RENDERER {
-                renderer_bytes += (*block).size;
-            }
-        }
-
-        if (*block).next == addr_of_mut!((*mainzone).blocklist) {
-            break; // all blocks have been hit
-        }
-        if (block as *mut u8).add((*block).size as usize) != (*block).next as *mut u8 {
-            com_printf!(c!("ERROR: block size does not touch the next block\n"));
-        }
-        if (*(*block).next).prev != block {
-            com_printf!(c!("ERROR: next block doesn't have proper back link\n"));
-        }
-        if (*block).tag == 0 && (*(*block).next).tag == 0 {
-            com_printf!(c!("ERROR: two consecutive free blocks\n"));
-        }
-        block = (*block).next;
-    }
-
-    let mut small_zone_bytes = 0;
-    let mut small_zone_blocks = 0;
-    block = (*smallzone).blocklist.next;
-    loop {
-        if (*block).tag != 0 {
-            small_zone_bytes += (*block).size;
-            small_zone_blocks += 1;
-        }
-        if (*block).next == addr_of_mut!((*smallzone).blocklist) {
-            break; // all blocks have been hit
-        }
-        block = (*block).next;
-    }
-    let _ = small_zone_blocks;
-
-    com_printf!(c!("%8i bytes total hunk\n"), s_hunkTotal);
-    com_printf!(c!("%8i bytes total zone\n"), s_zoneTotal);
-    com_printf!(c!("\n"));
-    com_printf!(c!("%8i low mark\n"), hunk_low.mark);
-    com_printf!(c!("%8i low permanent\n"), hunk_low.permanent);
-    if hunk_low.temp != hunk_low.permanent {
-        com_printf!(c!("%8i low temp\n"), hunk_low.temp);
-    }
-    com_printf!(c!("%8i low tempHighwater\n"), hunk_low.tempHighwater);
-    com_printf!(c!("\n"));
-    com_printf!(c!("%8i high mark\n"), hunk_high.mark);
-    com_printf!(c!("%8i high permanent\n"), hunk_high.permanent);
-    if hunk_high.temp != hunk_high.permanent {
-        com_printf!(c!("%8i high temp\n"), hunk_high.temp);
-    }
-    com_printf!(c!("%8i high tempHighwater\n"), hunk_high.tempHighwater);
-    com_printf!(c!("\n"));
-    com_printf!(c!("%8i total hunk in use\n"), hunk_low.permanent + hunk_high.permanent);
-    let mut unused = 0;
-    if hunk_low.tempHighwater > hunk_low.permanent {
-        unused += hunk_low.tempHighwater - hunk_low.permanent;
-    }
-    if hunk_high.tempHighwater > hunk_high.permanent {
-        unused += hunk_high.tempHighwater - hunk_high.permanent;
-    }
-    com_printf!(c!("%8i unused highwater\n"), unused);
-    com_printf!(c!("\n"));
-    com_printf!(c!("%8i bytes in %i zone blocks\n"), zone_bytes, zone_blocks);
-    com_printf!(c!("        %8i bytes in dynamic botlib\n"), botlib_bytes);
-    com_printf!(c!("        %8i bytes in dynamic renderer\n"), renderer_bytes);
-    com_printf!(c!("        %8i bytes in dynamic other\n"), zone_bytes - (botlib_bytes + renderer_bytes));
-    com_printf!(c!("        %8i bytes in small Zone memory\n"), small_zone_bytes);
-    Ok(())
-}
-
-pub unsafe fn Com_InitSmallZoneMemory() -> ComResult<()> {
-    let m = mem();
-    m.s_smallZoneTotal = 512 * 1024;
-    m.smallzone = calloc(m.s_smallZoneTotal as usize, 1) as *mut memzone_t;
-    if m.smallzone.is_null() {
-        return com_err!(
-            ERR_FATAL,
-            c!("Small zone data failed to allocate %1.1f megs"),
-            (m.s_smallZoneTotal as f32 / (1024 * 1024) as f32) as f64,
-        );
-    }
-    Z_ClearZone(m.smallzone, m.s_smallZoneTotal);
-    Ok(())
-}
-
-pub unsafe fn Com_InitZoneMemory() -> ComResult<()> {
-    // allocate the random block zone
-    let cvar = CvarRef::from_ptr(Cvar_Get(c!("com_zoneMegs"), DEF_COMZONEMEGS, CVAR_LATCH | CVAR_ARCHIVE)?).unwrap();
-
-    let m = mem();
-    if cvar.integer() < 20 {
-        m.s_zoneTotal = 1024 * 1024 * 16;
-    } else {
-        m.s_zoneTotal = cvar.integer().wrapping_mul(1024 * 1024);
-    }
-
-    m.mainzone = calloc(m.s_zoneTotal as usize, 1) as *mut memzone_t;
-    if m.mainzone.is_null() {
-        return com_err!(ERR_FATAL, c!("Zone data failed to allocate %i megs"), m.s_zoneTotal / (1024 * 1024));
-    }
-    Z_ClearZone(m.mainzone, m.s_zoneTotal);
-    Ok(())
-}
-
-pub unsafe fn Com_InitHunkMemory() -> ComResult<()> {
-    // make sure the file system has allocated and "not" freed any temp
-    // blocks; this allows the config and product id files to be loaded by
-    // the file system without redunant routines in the file system
-    // utilizing different memory systems
-    if FS_LoadStack() != 0 {
-        return com_err!(ERR_FATAL, c!("Hunk initialization failed. File system load stack not zero"));
-    }
-
-    // allocate the stack based hunk allocator
-    let cvar = CvarRef::from_ptr(Cvar_Get(c!("com_hunkMegs"), DEF_COMHUNKMEGS, CVAR_LATCH | CVAR_ARCHIVE)?).unwrap();
-
-    // if we are not dedicated min allocation is 56, otherwise min is 1
-    let (n_min_alloc, p_msg) = if com_dedicated.try_get().is_some_and(|c| c.integer() != 0) {
-        (MIN_DEDICATED_COMHUNKMEGS, c!("Minimum com_hunkMegs for a dedicated server is %i, allocating %i megs.\n"))
-    } else {
-        (MIN_COMHUNKMEGS, c!("Minimum com_hunkMegs is %i, allocating %i megs.\n"))
-    };
-
-    let s_hunkTotal = if cvar.integer() < n_min_alloc {
-        let total = 1024 * 1024 * n_min_alloc;
-        com_printf!(p_msg, n_min_alloc, total / (1024 * 1024));
-        total
-    } else {
-        cvar.integer().wrapping_mul(1024 * 1024)
-    };
-
-    let m = mem();
-    m.s_hunkTotal = s_hunkTotal;
-    m.s_hunkData = calloc((s_hunkTotal + 31) as usize, 1) as *mut u8;
-    if m.s_hunkData.is_null() {
-        return com_err!(ERR_FATAL, c!("Hunk data failed to allocate %i megs"), s_hunkTotal / (1024 * 1024));
-    }
-    // cacheline align
-    m.s_hunkData = ((m.s_hunkData as usize + 31) & !31) as *mut u8;
-    Hunk_Clear()?;
-
-    cmd_add_command(c!("meminfo"), Some(Com_Meminfo_f));
-    Ok(())
-}
-
-pub unsafe fn Hunk_MemoryRemaining() -> c_int {
-    let Mem { hunk_low, hunk_high, s_hunkTotal, .. } = *mem();
-    let low = if hunk_low.permanent > hunk_low.temp { hunk_low.permanent } else { hunk_low.temp };
-    let high = if hunk_high.permanent > hunk_high.temp { hunk_high.permanent } else { hunk_high.temp };
-    s_hunkTotal - (low + high)
-}
-
-/// The server calls this after the level and game VM have been loaded
-pub unsafe fn Hunk_SetMark() {
-    let Mem { hunk_low, hunk_high, .. } = mem();
-    hunk_low.mark = hunk_low.permanent;
-    hunk_high.mark = hunk_high.permanent;
-}
-
-/// The client calls this before starting a vid_restart or snd_restart
-pub unsafe fn Hunk_ClearToMark() {
-    let Mem { hunk_low, hunk_high, .. } = mem();
-    hunk_low.permanent = hunk_low.mark;
-    hunk_low.temp = hunk_low.mark;
-    hunk_high.permanent = hunk_high.mark;
-    hunk_high.temp = hunk_high.mark;
-}
-
-pub unsafe fn Hunk_CheckMark() -> c_int {
-    let Mem { hunk_low, hunk_high, .. } = mem();
-    (hunk_low.mark != 0 || hunk_high.mark != 0) as c_int
-}
-
-/// The server calls this before shutting down or loading a new map
-pub unsafe fn Hunk_Clear() -> ComResult<()> {
-    if !dedicated_build() {
-        client().shutdown_cgame()?;
-        client().shutdown_ui()?;
-    }
-    server().shutdown_game_progs()?;
-    if !dedicated_build() {
-        client().cin_close_all_videos()?;
-    }
-    let m = mem();
-    m.hunk_low = HUNK_USED_ZERO;
-    m.hunk_high = HUNK_USED_ZERO;
-
-    m.permanent_low = true;
-
-    com_printf!(c!("Hunk_Clear: reset the hunk ok\n"));
-    VM_Clear();
-    Ok(())
-}
-
-fn hunk_swap_banks(m: &mut Mem) {
-    let hunk_temp = *m.temp();
-    let hunk_permanent = *m.perm();
-    // can't swap banks if there is any temp already allocated
-    if hunk_temp.temp != hunk_temp.permanent {
-        return;
-    }
-
-    // if we have a larger highwater mark on this side, start making our
-    // permanent allocations here and use the other side for temp
-    if hunk_temp.tempHighwater - hunk_temp.permanent > hunk_permanent.tempHighwater - hunk_permanent.permanent {
-        m.permanent_low = !m.permanent_low;
-    }
-}
-
-/// Allocate permanent (until the hunk is cleared) memory
-pub unsafe fn Hunk_Alloc(mut size: c_int, preference: ha_pref) -> ComResult<*mut c_void> {
-    let m = mem();
-    if m.s_hunkData.is_null() {
-        return com_err!(ERR_FATAL, c!("Hunk_Alloc: Hunk memory system not initialized"));
-    }
-
-    // can't do preference if there is any temp allocated
-    if preference == h_dontcare || m.temp().temp != m.temp().permanent {
-        hunk_swap_banks(m);
-    } else if (preference == h_low && !m.permanent_low) || (preference == h_high && m.permanent_low) {
-        hunk_swap_banks(m);
-    }
-
-    // round to cacheline
-    size = (size + 31) & !31;
-
-    if m.hunk_low.temp + m.hunk_high.temp + size > m.s_hunkTotal {
-        return com_err!(ERR_DROP, c!("Hunk_Alloc failed on %i"), size);
-    }
-
-    let buf;
-    let (data, total, low) = (m.s_hunkData, m.s_hunkTotal, m.permanent_low);
-    let hunk_permanent = m.perm();
-    if low {
-        buf = data.add(hunk_permanent.permanent as usize);
-        hunk_permanent.permanent += size;
-    } else {
-        hunk_permanent.permanent += size;
-        buf = data.add((total - hunk_permanent.permanent) as usize);
-    }
-
-    hunk_permanent.temp = hunk_permanent.permanent;
-
-    memset(buf as *mut c_void, 0, size as usize);
-    Ok(buf as *mut c_void)
-}
-
-/// This is used by the file loading system. Multiple files can be loaded
-/// in temporary memory. When the files-in-use count reaches zero, all temp
-/// memory will be deleted
-pub unsafe fn Hunk_AllocateTempMemory(mut size: c_int) -> ComResult<*mut c_void> {
-    // return a Z_Malloc'd block if the hunk has not been initialized; this
-    // allows the config and product id files to be loaded by the file
-    // system without redunant routines in the file system utilizing
-    // different memory systems
-    if mem().s_hunkData.is_null() {
-        return Ok(Z_Malloc(size)?);
-    }
-
-    let m = mem();
-    hunk_swap_banks(m);
-
-    size = pad(size, 8) + std::mem::size_of::<hunkHeader_t>() as c_int;
-
-    if m.temp().temp + m.perm().permanent + size > m.s_hunkTotal {
-        return com_err!(ERR_DROP, c!("Hunk_AllocateTempMemory: failed on %i"), size);
-    }
-
-    let buf;
-    let (data, total, low) = (m.s_hunkData, m.s_hunkTotal, !m.permanent_low);
-    let hunk_temp = m.temp();
-    if low {
-        buf = data.add(hunk_temp.temp as usize);
-        hunk_temp.temp += size;
-    } else {
-        hunk_temp.temp += size;
-        buf = data.add((total - hunk_temp.temp) as usize);
-    }
-
-    if hunk_temp.temp > hunk_temp.tempHighwater {
-        hunk_temp.tempHighwater = hunk_temp.temp;
-    }
-
-    let hdr = buf as *mut hunkHeader_t;
-    (*hdr).magic = HUNK_MAGIC;
-    (*hdr).size = size;
-
-    // don't bother clearing, because we are going to load a file over it
-    Ok(hdr.add(1) as *mut c_void)
-}
-
-pub unsafe fn Hunk_FreeTempMemory(buf: *mut c_void) -> ComResult<()> {
-    // free with Z_Free if the hunk has not been initialized; this allows
-    // the config and product id files to be loaded by the file system
-    // without redunant routines in the file system utilizing different
-    // memory systems
-    if mem().s_hunkData.is_null() {
-        Z_Free(buf);
-        return Ok(());
-    }
-
-    let hdr = (buf as *mut hunkHeader_t).sub(1);
-    if (*hdr).magic != HUNK_MAGIC {
-        return com_err!(ERR_FATAL, c!("Hunk_FreeTempMemory: bad magic"));
-    }
-
-    (*hdr).magic = HUNK_FREE_MAGIC;
-
-    // this only works if the files are freed in stack order, otherwise the
-    // memory will stay around until Hunk_ClearTempMemory
-    let m = mem();
-    let (data, total, low) = (m.s_hunkData, m.s_hunkTotal, !m.permanent_low);
-    let hunk_temp = m.temp();
-    let at = if low {
-        data.wrapping_offset((hunk_temp.temp - (*hdr).size) as isize)
-    } else {
-        data.wrapping_offset((total - hunk_temp.temp) as isize)
-    };
-    if hdr as *mut u8 == at {
-        hunk_temp.temp -= (*hdr).size;
-    } else {
-        com_printf!(c!("Hunk_FreeTempMemory: not the final block\n"));
-    }
-    Ok(())
-}
-
-/// The temp space is no longer needed. If we have left more touched but
-/// unused memory on this side, have future permanent allocs use this side.
-pub unsafe fn Hunk_ClearTempMemory() {
-    let m = mem();
-    if !m.s_hunkData.is_null() {
-        let hunk_temp = m.temp();
-        hunk_temp.temp = hunk_temp.permanent;
-    }
+    (t as c_int, q)
 }
 
 /*
@@ -1481,45 +742,48 @@ EVENTS
 */
 
 const MAX_PUSHED_EVENTS: usize = 1024;
-pub unsafe fn Com_GetRealEvent() -> sysEvent_t {
+pub fn Com_GetRealEvent() -> sysEvent_t {
     platform().get_event()
 }
 
 pub fn Com_InitPushEvent() {
-    // the C clears its buffer and counters (it doesn't free what was left)
+    // the C clears its buffer and counters
     st().pushed_events.clear();
 }
 
-pub unsafe fn Com_PushEvent(event: *mut sysEvent_t) {
-    if st().pushed_events.len() >= MAX_PUSHED_EVENTS {
+pub fn Com_PushEvent(event: sysEvent_t) {
+    let full = st().pushed_events.len() >= MAX_PUSHED_EVENTS;
+    if full {
         // don't print the warning constantly, or it can give time for
         // more...
-        if !st().printed_warning {
-            st().printed_warning = true;
+        let warn = {
+            let mut c = st();
+            let w = !c.printed_warning;
+            c.printed_warning = true;
+            w
+        };
+        if warn {
             com_printf!(c!("WARNING: Com_PushEvent overflow\n"));
         }
 
         // the oldest event goes
-        if let Some(ev) = st().pushed_events.pop_front() {
-            if !ev.evPtr.is_null() {
-                Z_Free(ev.evPtr);
-            }
-        }
+        st().pushed_events.pop_front();
     } else {
         st().printed_warning = false;
     }
 
-    st().pushed_events.push_back(*event);
+    st().pushed_events.push_back(event);
 }
 
-pub unsafe fn Com_GetEvent() -> sysEvent_t {
-    if let Some(ev) = st().pushed_events.pop_front() {
-        return ev;
+pub fn Com_GetEvent() -> sysEvent_t {
+    let pushed = st().pushed_events.pop_front();
+    match pushed {
+        Some(ev) => ev,
+        None => Com_GetRealEvent(),
     }
-    Com_GetRealEvent()
 }
 
-pub unsafe fn Com_RunAndTimeServerPacket(ev_from: *mut netadr_t, buf: *mut msg_t) -> ComResult<()> {
+pub fn Com_RunAndTimeServerPacket(ev_from: &netadr_t, buf: &mut msg_t) -> ComResult<()> {
     let mut t1 = 0;
 
     if com_speeds.get().integer() != 0 {
@@ -1539,12 +803,8 @@ pub unsafe fn Com_RunAndTimeServerPacket(ev_from: *mut netadr_t, buf: *mut msg_t
 }
 
 /// Returns last event time
-pub unsafe fn Com_EventLoop() -> ComResult<c_int> {
-    let mut ev_from: netadr_t = std::mem::zeroed();
-    let mut buf_data = [0u8; MAX_MSGLEN];
-    let mut buf: msg_t = std::mem::zeroed();
-
-    MSG_Init(&mut buf, buf_data.as_mut_ptr(), MAX_MSGLEN as c_int);
+pub fn Com_EventLoop() -> ComResult<c_int> {
+    let mut buf = msg_t::with_capacity(MAX_MSGLEN as c_int);
 
     loop {
         let ev = Com_GetEvent();
@@ -1552,14 +812,14 @@ pub unsafe fn Com_EventLoop() -> ComResult<c_int> {
         // if no more events are available
         if ev.evType as c_int == SE_NONE {
             // manually send packet events for the loopback channel
-            while NET_GetLoopPacket(NS_CLIENT, &mut ev_from, &mut buf) != 0 {
+            while let Some(ev_from) = NET_GetLoopPacket(NS_CLIENT, &mut buf) {
                 client().packet_event(ev_from, &mut buf)?;
             }
 
-            while NET_GetLoopPacket(NS_SERVER, &mut ev_from, &mut buf) != 0 {
+            while let Some(ev_from) = NET_GetLoopPacket(NS_SERVER, &mut buf) {
                 // if the server just shut down, flush the events
                 if com_sv_running.get().integer() != 0 {
-                    Com_RunAndTimeServerPacket(&mut ev_from, &mut buf)?;
+                    Com_RunAndTimeServerPacket(&ev_from, &mut buf)?;
                 }
             }
 
@@ -1573,8 +833,8 @@ pub unsafe fn Com_EventLoop() -> ComResult<c_int> {
             SE_MOUSE => client().mouse_event(ev.evValue, ev.evValue2, ev.evTime)?,
             SE_JOYSTICK_AXIS => client().joystick_event(ev.evValue, ev.evValue2, ev.evTime)?,
             SE_CONSOLE => {
-                Cbuf_AddText(ev.evPtr as *const c_char);
-                Cbuf_AddText(c!("\n"));
+                Cbuf_AddText(&cstring_of(ev.evPtr));
+                Cbuf_AddText(c"\n");
             }
             SE_PACKET => {
                 // this cvar allows simulation of connections that drop a
@@ -1583,25 +843,22 @@ pub unsafe fn Com_EventLoop() -> ComResult<c_int> {
                 let dropped = com_dropsim.get().value() > 0.0
                     && q3shared::q_math::Q_random(&mut st().dropsim_seed) < com_dropsim.get().value();
                 if !dropped {
-                    ev_from = *(ev.evPtr as *const netadr_t);
-                    buf.cursize = ev.evPtrLength - std::mem::size_of::<netadr_t>() as c_int;
+                    // the sender's address, then the packet
+                    let size = ev.evPtr.len() as c_int - netadr_t::WIRE_SIZE as c_int;
 
                     // we must copy the contents of the message out, because
                     // the event buffers are only large enough to hold the
                     // exact payload, but channel messages need to be large
                     // enough to hold fragment reassembly
-                    if buf.cursize as u32 > buf.maxsize as u32 {
+                    if size as u32 > buf.maxsize as u32 {
                         com_printf!(c!("Com_EventLoop: oversize packet\n"));
-                        // the C continues here, leaking the event's data
                         continue;
                     }
-                    memcpy(
-                        buf.data as *mut c_void,
-                        (ev.evPtr as *const netadr_t).add(1) as *const c_void,
-                        buf.cursize as usize,
-                    );
+                    let ev_from = netadr_t::from_bytes(&ev.evPtr);
+                    buf.cursize = size;
+                    buf.data[..size as usize].copy_from_slice(&ev.evPtr[netadr_t::WIRE_SIZE..]);
                     if com_sv_running.get().integer() != 0 {
-                        Com_RunAndTimeServerPacket(&mut ev_from, &mut buf)?;
+                        Com_RunAndTimeServerPacket(&ev_from, &mut buf)?;
                     } else {
                         client().packet_event(ev_from, &mut buf)?;
                     }
@@ -1609,22 +866,17 @@ pub unsafe fn Com_EventLoop() -> ComResult<c_int> {
             }
             t => return com_err!(ERR_FATAL, c!("Com_EventLoop: bad event type %i"), t),
         }
-
-        // free any block data
-        if !ev.evPtr.is_null() {
-            Z_Free(ev.evPtr);
-        }
     }
 }
 
 /// Can be used for profiling
-pub unsafe fn Com_Milliseconds() -> c_int {
+pub fn Com_Milliseconds() -> c_int {
     // get events and push them until we get a null event with the current
     // time
     loop {
-        let mut ev = Com_GetRealEvent();
+        let ev = Com_GetRealEvent();
         if ev.evType as c_int != SE_NONE {
-            Com_PushEvent(&mut ev);
+            Com_PushEvent(ev);
         } else {
             return ev.evTime;
         }
@@ -1634,7 +886,7 @@ pub unsafe fn Com_Milliseconds() -> c_int {
 //============================================================================
 
 /// Just throw a fatal error to test error shutdown procedures
-unsafe fn Com_Error_f() -> ComResult<()> {
+fn Com_Error_f() -> ComResult<()> {
     if Cmd_Argc() > 1 {
         com_err!(ERR_DROP, c!("Testing drop error"))
     } else {
@@ -1644,12 +896,12 @@ unsafe fn Com_Error_f() -> ComResult<()> {
 
 /// Just freeze in place for a given number of seconds to test error
 /// recovery
-unsafe fn Com_Freeze_f() -> ComResult<()> {
+fn Com_Freeze_f() -> ComResult<()> {
     if Cmd_Argc() != 2 {
         com_printf!(c!("freeze <seconds>\n"));
         return Ok(());
     }
-    let s = atof(Cmd_Argv(1)) as f32;
+    let s = c_atof(&Cmd_Argv(1)) as f32;
 
     let start = Com_Milliseconds();
 
@@ -1664,85 +916,104 @@ unsafe fn Com_Freeze_f() -> ComResult<()> {
 
 /// A way to force a bus error for development reasons (the C writes
 /// through NULL)
-unsafe fn Com_Crash_f() -> ComResult<()> {
-    raise(11); // SIGSEGV;
+fn Com_Crash_f() -> ComResult<()> {
+    c_raise(11); // SIGSEGV;
     Ok(())
 }
 
-/// "<dir>/q3key" into fbuffer (sprintf in the C)
-unsafe fn q3key_path(fbuffer: &mut [c_char; MAX_OSPATH], filename: *const c_char) {
-    snprintf(fbuffer.as_mut_ptr(), MAX_OSPATH, c!("%s/q3key"), filename);
+/// "<dir>/q3key" (sprintf in the C)
+fn q3key_path(filename: &CStr) -> CString {
+    let mut fbuffer = [0 as c_char; MAX_OSPATH];
+    com_sprintf!(&mut fbuffer, c"%s/q3key", filename);
+    cstr(&fbuffer).to_owned()
 }
 
-pub unsafe fn Com_ReadCDKey(filename: *const c_char) -> ComResult<()> {
-    let mut f: FileHandle = 0;
-    let mut buffer = [0 as c_char; 33];
-    let mut fbuffer = [0 as c_char; MAX_OSPATH];
-    let key = cl_cdkey();
-
-    q3key_path(&mut fbuffer, filename);
-
-    FS_SV_FOpenFileRead(fbuffer.as_ptr(), &mut f)?;
-    if f == 0 {
-        Q_strncpyz(key, c!("                "), 17);
-        return Ok(());
-    }
-
-    FS_Read(buffer.as_mut_ptr() as *mut c_void, 16, f)?;
+/// The key file's 16 bytes, if there is one: a C string of them
+fn read_q3key(filename: &CStr) -> ComResult<Option<CString>> {
+    let Some(f) = fs_sv_open_read(&q3key_path(filename))? else {
+        return Ok(None);
+    };
+    let mut buffer = [0u8; 16];
+    FS_Read(&mut buffer, f)?;
     FS_FCloseFile(f)?;
-
-    if client().cd_key_validate(buffer.as_ptr(), null()) {
-        Q_strncpyz(key, buffer.as_ptr(), 17);
-    } else {
-        Q_strncpyz(key, c!("                "), 17);
-    }
-    Ok(())
+    Ok(Some(cstring_of(buffer.to_vec())))
 }
 
-pub unsafe fn Com_AppendCDKey(filename: *const c_char) -> ComResult<()> {
-    let mut f: FileHandle = 0;
-    let mut buffer = [0 as c_char; 33];
-    let mut fbuffer = [0 as c_char; MAX_OSPATH];
-    let key = cl_cdkey().add(16);
+/// Q_strncpyz(&cl_cdkey[at], s, 17)
+fn cdkey_set(at: usize, s: &CStr) {
+    Q_strncpyz(&mut st().cl_cdkey[at..at + 17], s);
+}
 
-    q3key_path(&mut fbuffer, filename);
+const BLANK_KEY: &CStr = c"                ";
 
-    FS_SV_FOpenFileRead(fbuffer.as_ptr(), &mut f)?;
-    if f == 0 {
-        Q_strncpyz(key, c!("                "), 17);
+pub fn Com_ReadCDKey(filename: &CStr) -> ComResult<()> {
+    let Some(buffer) = read_q3key(filename)? else {
+        cdkey_set(0, BLANK_KEY);
         return Ok(());
-    }
+    };
 
-    FS_Read(buffer.as_mut_ptr() as *mut c_void, 16, f)?;
-    FS_FCloseFile(f)?;
-
-    if client().cd_key_validate(buffer.as_ptr(), null()) {
-        strcat(key, buffer.as_ptr());
+    if client().cd_key_validate(&buffer, c"") {
+        cdkey_set(0, &buffer);
     } else {
-        Q_strncpyz(key, c!("                "), 17);
+        cdkey_set(0, BLANK_KEY);
     }
     Ok(())
 }
 
-unsafe fn com_write_cdkey(filename: *const c_char, ikey: *const c_char) -> ComResult<()> {
-    let mut fbuffer = [0 as c_char; MAX_OSPATH];
+pub fn Com_AppendCDKey(filename: &CStr) -> ComResult<()> {
+    let Some(buffer) = read_q3key(filename)? else {
+        cdkey_set(16, BLANK_KEY);
+        return Ok(());
+    };
+
+    if client().cd_key_validate(&buffer, c"") {
+        // strcat( &cl_cdkey[16], buffer ), stopped at the key's end
+        let mut c = st();
+        let key = &mut c.cl_cdkey;
+        let mut o = 16 + bytes(&key[16..]).iter().position(|&b| b == 0).unwrap_or(key.len() - 16);
+        for &b in buffer.to_bytes() {
+            if o >= key.len() - 1 {
+                break;
+            }
+            key[o] = b as c_char;
+            o += 1;
+        }
+        key[o] = 0;
+    } else {
+        cdkey_set(16, BLANK_KEY);
+    }
+    Ok(())
+}
+
+/// The key, all 34 bytes of it: the first 16 characters, then (for a game
+/// with its own key) the next 16, then NULs
+pub fn cl_cdkey() -> [c_char; 34] {
+    st().cl_cdkey
+}
+
+/// Edits the key in place
+pub fn cl_cdkey_edit<R>(f: impl FnOnce(&mut [c_char; 34]) -> R) -> R {
+    f(&mut st().cl_cdkey)
+}
+
+fn com_write_cdkey(filename: &CStr, ikey: &CStr) -> ComResult<()> {
     let mut key = [0 as c_char; 17];
 
-    q3key_path(&mut fbuffer, filename);
+    let path = q3key_path(filename);
 
-    Q_strncpyz(key.as_mut_ptr(), ikey, 17);
+    Q_strncpyz(&mut key, ikey);
 
-    if !client().cd_key_validate(key.as_ptr(), null()) {
+    if !client().cd_key_validate(cstr(&key), c"") {
         return Ok(());
     }
 
-    let f = FS_SV_FOpenFileWrite(fbuffer.as_ptr())?;
+    let f = FS_SV_FOpenFileWrite(&path)?;
     if f == 0 {
-        com_printf!(c!("Couldn't write %s.\n"), filename);
+        com_printf!(c!("Couldn't write %s.\n"), filename.as_ptr());
         return Ok(());
     }
 
-    FS_Write(key.as_ptr() as *const c_void, 16, f)?;
+    FS_Write(bytes(&key[..16]), f)?;
 
     fs_printf!(f, c!("%s"), c!("\n// generated by quake, do not modify\r\n"))?;
     fs_printf!(f, c!("%s"), c!("// Do not give this file to ANYONE.\r\n"))?;
@@ -1752,31 +1023,21 @@ unsafe fn com_write_cdkey(filename: *const c_char, ikey: *const c_char) -> ComRe
     Ok(())
 }
 
-/// Com_Init's command line, for com_init_frame
-static COMMAND_LINE: AtomicPtr<c_char> = AtomicPtr::new(null_mut());
-
-unsafe fn com_init_frame() -> ComResult<()> {
-    com_init_body(COMMAND_LINE.load(Relaxed))?;
-    Ok(())
-}
-
-pub unsafe fn Com_Init(command_line: *mut c_char) {
+pub fn Com_Init(command_line: &CStr) {
     if dedicated_build() {
-        *CL_CDKEY.as_ptr() = DEDICATED_CDKEY;
+        st().cl_cdkey = DEDICATED_CDKEY;
     }
-    com_printf!(c!("%s %s %s\n"), c!("Q3 1.32b"), c!("linux-x86_64"), concat!(env!("Q3_BUILD_DATE"), "\0").as_ptr());
+    com_printf!(c!("%s\n"), VERSION_LINE.as_ptr());
 
-    COMMAND_LINE.store(command_line, Relaxed);
-    if com_run_frame(com_init_frame) {
-        platform().error(c!("Error during initialization"));
+    if com_run_frame(|| com_init_body(command_line)) {
+        platform().error(c"Error during initialization");
     }
 }
 
-unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
+fn com_init_body(command_line: &CStr) -> ComResult<()> {
     // do this before anything else decides to push events
     Com_InitPushEvent();
 
-    Com_InitSmallZoneMemory()?;
     Cvar_Init()?;
 
     // prepare enough of the subsystems to handle cvar and command buffer
@@ -1785,42 +1046,39 @@ unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
 
     Cbuf_Init();
 
-    Com_InitZoneMemory()?;
     Cmd_Init();
 
     // override anything from the config files with command line args
-    Com_StartupVariable(null())?;
+    Com_StartupVariable(None)?;
 
     // get the developer cvar set as early as possible
-    Com_StartupVariable(c!("developer"))?;
+    Com_StartupVariable(Some(c"developer"))?;
 
     // done early so bind command exists
     client().init_key_commands();
 
     FS_InitFilesystem()?;
 
-    Cbuf_AddText(c!("exec default.cfg\n"));
+    Cbuf_AddText(c"exec default.cfg\n");
 
     // skip the q3config.cfg if "safe" is on the command line
     if Com_SafeMode() == 0 {
-        Cbuf_AddText(c!("exec q3config.cfg\n"));
+        Cbuf_AddText(c"exec q3config.cfg\n");
     }
 
-    Cbuf_AddText(c!("exec autoexec.cfg\n"));
+    Cbuf_AddText(c"exec autoexec.cfg\n");
 
     Cbuf_Execute()?;
 
     // override anything from the config files with command line args
-    Com_StartupVariable(null())?;
+    Com_StartupVariable(None)?;
 
     // get dedicated here for proper hunk megs initialization
     if dedicated_build() {
-        com_dedicated.set(CvarRef::from_ptr(Cvar_Get(c!("dedicated"), c!("1"), CVAR_ROM)?));
+        com_dedicated.set(Some(Cvar_Get(c"dedicated", c"1", CVAR_ROM)?));
     } else {
-        com_dedicated.set(CvarRef::from_ptr(Cvar_Get(c!("dedicated"), c!("0"), CVAR_LATCH)?));
+        com_dedicated.set(Some(Cvar_Get(c"dedicated", c"0", CVAR_LATCH)?));
     }
-    // allocate the stack based hunk allocator
-    Com_InitHunkMemory()?;
 
     // if any archived cvars are modified after this, we will trigger a
     // writing of the config file
@@ -1829,38 +1087,37 @@ unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
     //
     // init commands and vars
     //
-    com_maxfps.set(CvarRef::from_ptr(Cvar_Get(c!("com_maxfps"), c!("85"), CVAR_ARCHIVE)?));
-    com_blood.set(CvarRef::from_ptr(Cvar_Get(c!("com_blood"), c!("1"), CVAR_ARCHIVE)?));
+    com_maxfps.set(Some(Cvar_Get(c"com_maxfps", c"85", CVAR_ARCHIVE)?));
+    com_blood.set(Some(Cvar_Get(c"com_blood", c"1", CVAR_ARCHIVE)?));
 
-    com_developer.set(CvarRef::from_ptr(Cvar_Get(c!("developer"), c!("0"), CVAR_TEMP)?));
-    com_logfile.set(CvarRef::from_ptr(Cvar_Get(c!("logfile"), c!("0"), CVAR_TEMP)?));
+    com_developer.set(Some(Cvar_Get(c"developer", c"0", CVAR_TEMP)?));
+    com_logfile.set(Some(Cvar_Get(c"logfile", c"0", CVAR_TEMP)?));
 
-    com_timescale.set(CvarRef::from_ptr(Cvar_Get(c!("timescale"), c!("1"), CVAR_CHEAT | CVAR_SYSTEMINFO)?));
-    com_fixedtime.set(CvarRef::from_ptr(Cvar_Get(c!("fixedtime"), c!("0"), CVAR_CHEAT)?));
-    com_showtrace.set(CvarRef::from_ptr(Cvar_Get(c!("com_showtrace"), c!("0"), CVAR_CHEAT)?));
-    com_dropsim.set(CvarRef::from_ptr(Cvar_Get(c!("com_dropsim"), c!("0"), CVAR_CHEAT)?));
-    com_speeds.set(CvarRef::from_ptr(Cvar_Get(c!("com_speeds"), c!("0"), 0)?));
-    com_timedemo.set(CvarRef::from_ptr(Cvar_Get(c!("timedemo"), c!("0"), CVAR_CHEAT)?));
-    com_cameraMode.set(CvarRef::from_ptr(Cvar_Get(c!("com_cameraMode"), c!("0"), CVAR_CHEAT)?));
+    com_timescale.set(Some(Cvar_Get(c"timescale", c"1", CVAR_CHEAT | CVAR_SYSTEMINFO)?));
+    com_fixedtime.set(Some(Cvar_Get(c"fixedtime", c"0", CVAR_CHEAT)?));
+    com_showtrace.set(Some(Cvar_Get(c"com_showtrace", c"0", CVAR_CHEAT)?));
+    com_dropsim.set(Some(Cvar_Get(c"com_dropsim", c"0", CVAR_CHEAT)?));
+    com_speeds.set(Some(Cvar_Get(c"com_speeds", c"0", 0)?));
+    com_timedemo.set(Some(Cvar_Get(c"timedemo", c"0", CVAR_CHEAT)?));
+    com_cameraMode.set(Some(Cvar_Get(c"com_cameraMode", c"0", CVAR_CHEAT)?));
 
-    cl_paused.set(CvarRef::from_ptr(Cvar_Get(c!("cl_paused"), c!("0"), CVAR_ROM)?));
-    sv_paused.set(CvarRef::from_ptr(Cvar_Get(c!("sv_paused"), c!("0"), CVAR_ROM)?));
-    com_sv_running.set(CvarRef::from_ptr(Cvar_Get(c!("sv_running"), c!("0"), CVAR_ROM)?));
-    com_cl_running.set(CvarRef::from_ptr(Cvar_Get(c!("cl_running"), c!("0"), CVAR_ROM)?));
-    com_buildScript.set(CvarRef::from_ptr(Cvar_Get(c!("com_buildScript"), c!("0"), 0)?));
+    cl_paused.set(Some(Cvar_Get(c"cl_paused", c"0", CVAR_ROM)?));
+    sv_paused.set(Some(Cvar_Get(c"sv_paused", c"0", CVAR_ROM)?));
+    com_sv_running.set(Some(Cvar_Get(c"sv_running", c"0", CVAR_ROM)?));
+    com_cl_running.set(Some(Cvar_Get(c"cl_running", c"0", CVAR_ROM)?));
+    com_buildScript.set(Some(Cvar_Get(c"com_buildScript", c"0", 0)?));
 
-    com_introPlayed.set(CvarRef::from_ptr(Cvar_Get(c!("com_introplayed"), c!("0"), CVAR_ARCHIVE)?));
+    com_introPlayed.set(Some(Cvar_Get(c"com_introplayed", c"0", CVAR_ARCHIVE)?));
 
     if com_developer.try_get().is_some_and(|c| c.integer() != 0) {
-        cmd_add_command(c!("error"), Some(Com_Error_f));
-        cmd_add_command(c!("crash"), Some(Com_Crash_f));
-        cmd_add_command(c!("freeze"), Some(Com_Freeze_f));
+        Cmd_AddCommand(c"error", Com_Error_f);
+        Cmd_AddCommand(c"crash", Com_Crash_f);
+        Cmd_AddCommand(c"freeze", Com_Freeze_f);
     }
-    cmd_add_command(c!("quit"), Some(Com_Quit_f));
-    cmd_add_command(c!("writeconfig"), Some(Com_WriteConfig_f));
+    Cmd_AddCommand(c"quit", Com_Quit_f);
+    Cmd_AddCommand(c"writeconfig", Com_WriteConfig_f);
 
-    let s = va!(c!("%s"), VERSION_LINE.as_ptr() as *const c_char);
-    com_version.set(CvarRef::from_ptr(Cvar_Get(c!("version"), s, CVAR_ROM | CVAR_SERVERINFO)?));
+    com_version.set(Some(Cvar_Get(c"version", VERSION_LINE, CVAR_ROM | CVAR_SERVERINFO)?));
 
     platform().init();
     Netchan_Init(Com_Milliseconds() & 0xffff)?; // pick a port value that should be nice and random
@@ -1881,21 +1138,21 @@ unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
     if Com_AddStartupCommands() == 0 {
         // if the user didn't give any commands, run default action
         if com_dedicated.get().integer() == 0 {
-            Cbuf_AddText(c!("cinematic idlogo.RoQ\n"));
+            Cbuf_AddText(c"cinematic idlogo.RoQ\n");
             if com_introPlayed.get().integer() == 0 {
-                Cvar_Set(com_introPlayed.get().name().as_ptr(), c!("1"))?;
-                Cvar_Set(c!("nextmap"), c!("cinematic intro.RoQ"))?;
+                Cvar_Set(com_introPlayed.get().name(), c"1")?;
+                Cvar_Set(c"nextmap", c"cinematic intro.RoQ")?;
             }
         }
     }
 
     // start in full screen ui mode
-    Cvar_Set(c!("r_uiFullScreen"), c!("1"))?;
+    Cvar_Set(c"r_uiFullScreen", c"1")?;
 
     client().start_hunk_users()?;
 
     // make sure single player is off by default
-    Cvar_Set(c!("ui_singlePlayerActive"), c!("0"))?;
+    Cvar_Set(c"ui_singlePlayerActive", c"0")?;
 
     com_fullyInitialized.store(true, Relaxed);
     com_printf!(c!("--- Common Initialization Complete ---\n"));
@@ -1904,10 +1161,10 @@ unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
 
 //==================================================================
 
-pub unsafe fn Com_WriteConfigToFile(filename: *const c_char) -> ComResult<()> {
+pub fn Com_WriteConfigToFile(filename: &CStr) -> ComResult<()> {
     let f = FS_FOpenFileWrite(filename)?;
     if f == 0 {
-        com_printf!(c!("Couldn't write %s.\n"), filename);
+        com_printf!(c!("Couldn't write %s.\n"), filename.as_ptr());
         return Ok(());
     }
 
@@ -1919,7 +1176,7 @@ pub unsafe fn Com_WriteConfigToFile(filename: *const c_char) -> ComResult<()> {
 }
 
 /// Writes key bindings and archived cvars to config file if modified
-pub unsafe fn Com_WriteConfiguration() -> ComResult<()> {
+pub fn Com_WriteConfiguration() -> ComResult<()> {
     // if we are quiting without fully initializing, make sure we don't
     // write out anything
     if !com_fullyInitialized.load(Relaxed) {
@@ -1931,23 +1188,23 @@ pub unsafe fn Com_WriteConfiguration() -> ComResult<()> {
     }
     cvar_modifiedFlags.fetch_and(!CVAR_ARCHIVE, Relaxed);
 
-    Com_WriteConfigToFile(c!("q3config.cfg"))?;
+    Com_WriteConfigToFile(c"q3config.cfg")?;
 
     if !dedicated_build() {
-        let fs = CvarRef::from_ptr(Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO)?);
-        let key = cl_cdkey() as *const c_char;
+        let fs = Cvar_Get(c"fs_game", c"", CVAR_INIT | CVAR_SYSTEMINFO)?.string();
+        let key = cl_cdkey();
         let unique = client().ui_uses_unique_cd_key()?;
-        if let Some(fs) = fs.filter(|fs| unique && *fs.string_ptr() != 0) {
-            com_write_cdkey(fs.string_ptr(), key.add(16))?;
+        if unique && !fs.as_bytes().is_empty() {
+            com_write_cdkey(&fs, cstr(&key[16..]))?;
         } else {
-            com_write_cdkey(c!("baseq3"), key)?;
+            com_write_cdkey(c"baseq3", cstr(&key))?;
         }
     }
     Ok(())
 }
 
 /// Write the config file to a specific name
-pub unsafe fn Com_WriteConfig_f() -> ComResult<()> {
+pub fn Com_WriteConfig_f() -> ComResult<()> {
     let mut filename = [0 as c_char; MAX_QPATH];
 
     if Cmd_Argc() != 2 {
@@ -1955,14 +1212,14 @@ pub unsafe fn Com_WriteConfig_f() -> ComResult<()> {
         return Ok(());
     }
 
-    Q_strncpyz(filename.as_mut_ptr(), Cmd_Argv(1), MAX_QPATH as c_int);
-    COM_DefaultExtension(filename.as_mut_ptr(), MAX_QPATH as c_int, c!(".cfg"));
+    Q_strncpyz(&mut filename, &Cmd_Argv(1));
+    COM_DefaultExtension(&mut filename, c".cfg");
     com_printf!(c!("Writing %s.\n"), filename.as_ptr());
-    Com_WriteConfigToFile(filename.as_ptr())?;
+    Com_WriteConfigToFile(cstr(&filename))?;
     Ok(())
 }
 
-pub unsafe fn Com_ModifyMsec(mut msec: c_int) -> c_int {
+pub fn Com_ModifyMsec(mut msec: c_int) -> c_int {
     // modify time for debugging values
     if com_fixedtime.get().integer() != 0 {
         msec = com_fixedtime.get().integer();
@@ -1999,17 +1256,12 @@ pub unsafe fn Com_ModifyMsec(mut msec: c_int) -> c_int {
     msec
 }
 
-unsafe fn com_frame_frame() -> ComResult<()> {
-    com_frame_body()?;
-    Ok(())
-}
-
-pub unsafe fn Com_Frame() {
+pub fn Com_Frame() {
     // true when an ERR_DROP was thrown
-    com_run_frame(com_frame_frame);
+    com_run_frame(com_frame_body);
 }
 
-unsafe fn com_frame_body() -> ComResult<()> {
+fn com_frame_body() -> ComResult<()> {
     let mut time_before_first_events = 0;
     let mut time_before_server = 0;
     let mut time_before_events = 0;
@@ -2037,11 +1289,13 @@ unsafe fn com_frame_body() -> ComResult<()> {
     loop {
         let frame_time = Com_EventLoop()?;
         com_frameTime.store(frame_time, Relaxed);
-        let c = st();
-        if c.frame_last_time > frame_time {
-            c.frame_last_time = frame_time; // possible on first frame
+        {
+            let mut c = st();
+            if c.frame_last_time > frame_time {
+                c.frame_last_time = frame_time; // possible on first frame
+            }
+            msec = frame_time - c.frame_last_time;
         }
-        msec = frame_time - c.frame_last_time;
         if msec >= min_msec {
             break;
         }
@@ -2067,7 +1321,7 @@ unsafe fn com_frame_body() -> ComResult<()> {
     // client tries to auto-connect
     if com_dedicated.get().modified() {
         // get the latched value
-        Cvar_Get(c!("dedicated"), c!("0"), 0)?;
+        Cvar_Get(c"dedicated", c"0", 0)?;
         com_dedicated.get().set_modified(false);
         if com_dedicated.get().integer() == 0 {
             client().init()?;
@@ -2112,9 +1366,10 @@ unsafe fn com_frame_body() -> ComResult<()> {
         sv -= gm;
         cl -= rf + bk;
 
+        let frame_number = st().frame_number;
         com_printf!(
             c!("frame:%i all:%3i sv:%3i ev:%3i cl:%3i gm:%3i rf:%3i bk:%3i\n"),
-            st().frame_number,
+            frame_number,
             all,
             sv,
             ev,
@@ -2129,10 +1384,12 @@ unsafe fn com_frame_body() -> ComResult<()> {
     // trace optimization tracking
     //
     if com_showtrace.get().integer() != 0 {
-        let c = crate::cm::load::cms();
-        let counts = (c.c_traces, c.c_brush_traces, c.c_patch_traces, c.c_pointcontents);
+        let counts = {
+            let c = crate::cm::load::cms();
+            (c.c_traces, c.c_brush_traces, c.c_patch_traces, c.c_pointcontents)
+        };
         com_printf!(c!("%4i traces  (%ib %ip) %4i points\n"), counts.0, counts.1, counts.2, counts.3);
-        let c = crate::cm::load::cms();
+        let mut c = crate::cm::load::cms();
         c.c_traces = 0;
         c.c_brush_traces = 0;
         c.c_patch_traces = 0;
@@ -2143,7 +1400,7 @@ unsafe fn com_frame_body() -> ComResult<()> {
     Ok(())
 }
 
-pub unsafe fn Com_Shutdown() -> ComResult<()> {
+pub fn Com_Shutdown() -> ComResult<()> {
     let logfile = st().logfile;
     if logfile != 0 {
         FS_FCloseFile(logfile)?;
@@ -2152,129 +1409,139 @@ pub unsafe fn Com_Shutdown() -> ComResult<()> {
     Ok(())
 }
 
+// the filesystem's answers in the shapes common.c uses them
+
+fn fs_initialized() -> bool {
+    FS_Initialized()
+}
+
+/// FS_SV_FOpenFileRead: the handle, or None if there is no such file
+fn fs_sv_open_read(path: &CStr) -> ComResult<Option<FileHandle>> {
+    let (_, f) = FS_SV_FOpenFileRead(path)?;
+    Ok((f != 0).then_some(f))
+}
+
 /*
 ===========================================
 command line completion
 ===========================================
 */
 
-pub unsafe fn Field_Clear(edit: *mut field_t) {
-    memset((*edit).buffer.as_mut_ptr() as *mut c_void, 0, MAX_EDIT_LINE);
-    (*edit).cursor = 0;
-    (*edit).scroll = 0;
+pub fn Field_Clear(edit: &mut field_t) {
+    edit.buffer[..MAX_EDIT_LINE].fill(0);
+    edit.cursor = 0;
+    edit.scroll = 0;
 }
 
-unsafe fn find_matches(s: *const c_char) {
-    let c = st();
-    if Q_stricmpn(s, c.completion_string, strlen(c.completion_string) as c_int) != 0 {
+/// Field_CompleteCommand's matches so far: how many, and the longest start
+/// they share (the C's shortestMatch, cut to the common part as s goes by)
+struct Matches {
+    completion: CString,
+    shortest: [c_char; MAX_TOKEN_CHARS],
+    count: c_int,
+}
+
+fn find_matches(m: &mut Matches, s: &CStr) {
+    if Q_stricmpn(s, &m.completion, m.completion.as_bytes().len() as c_int) != 0 {
         return;
     }
-    c.match_count += 1;
-    let shortest = c.shortest_match.as_mut_ptr();
-    if c.match_count == 1 {
-        Q_strncpyz(shortest, s, MAX_TOKEN_CHARS as c_int);
+    m.count += 1;
+    if m.count == 1 {
+        Q_strncpyz(&mut m.shortest, s);
         return;
     }
 
     // cut shortestMatch to the amount common with s
-    let mut i = 0;
-    while *s.add(i) != 0 {
-        if tolower(*shortest.add(i) as c_int) != tolower(*s.add(i) as c_int) {
-            *shortest.add(i) = 0;
-        }
-        i += 1;
-    }
-}
-
-unsafe fn print_matches(s: *const c_char) {
-    let shortest = st().shortest_match.as_ptr();
-    if Q_stricmpn(s, shortest, strlen(shortest) as c_int) == 0 {
-        com_printf!(c!("    %s\n"), s);
-    }
-}
-
-unsafe fn key_concat_args() {
-    let buf = (*st().completion_field).buffer.as_mut_ptr();
-    let size = MAX_EDIT_LINE as c_int;
-    for i in 1..Cmd_Argc() {
-        Q_strcat(buf, size, c!(" "));
-        let mut arg = Cmd_Argv(i);
-        while *arg != 0 {
-            if *arg == b' ' as c_char {
-                Q_strcat(buf, size, c!("\""));
-                break;
+    for (i, &sc) in s.to_bytes().iter().enumerate() {
+        if let Some(shortest) = m.shortest.get_mut(i) {
+            if (*shortest as u8).to_ascii_lowercase() != sc.to_ascii_lowercase() {
+                *shortest = 0;
             }
-            arg = arg.add(1);
-        }
-        Q_strcat(buf, size, Cmd_Argv(i));
-        if *arg == b' ' as c_char {
-            Q_strcat(buf, size, c!("\""));
         }
     }
 }
 
-unsafe fn concat_remaining(src: *const c_char, start: *const c_char) {
-    let mut str_ = strstr(src, start);
-    if str_.is_null() {
-        key_concat_args();
-        return;
+fn print_matches(shortest: &CStr, s: &CStr) {
+    if Q_stricmpn(s, shortest, shortest.to_bytes().len() as c_int) == 0 {
+        com_printf!(c!("    %s\n"), s.as_ptr());
     }
+}
 
-    str_ = str_.add(strlen(start));
-    Q_strcat((*st().completion_field).buffer.as_mut_ptr(), MAX_EDIT_LINE as c_int, str_);
+fn key_concat_args(buf: &mut [c_char]) {
+    for i in 1..Cmd_Argc() {
+        Q_strcat(buf, c" ");
+        let arg = Cmd_Argv(i);
+        let quote = arg.as_bytes().contains(&b' ');
+        if quote {
+            Q_strcat(buf, c"\"");
+        }
+        Q_strcat(buf, &arg);
+        if quote {
+            Q_strcat(buf, c"\"");
+        }
+    }
+}
+
+fn concat_remaining(buf: &mut [c_char], src: &CStr, start: &CStr) {
+    let hay = src.to_bytes();
+    let needle = start.to_bytes();
+    // strstr
+    let found = if needle.is_empty() { Some(0) } else { hay.windows(needle.len()).position(|w| w == needle) };
+    let Some(at) = found else {
+        key_concat_args(buf);
+        return;
+    };
+
+    let rest = cstring_of(hay[at + needle.len()..].to_vec());
+    Q_strcat(buf, &rest);
 }
 
 /// perform Tab expansion
-pub unsafe fn Field_CompleteCommand(field: *mut field_t) {
-    st().completion_field = field;
-    let buf = (*field).buffer.as_mut_ptr();
-    let shortest = st().shortest_match.as_ptr();
-
+pub fn Field_CompleteCommand(field: &mut field_t) {
     // only look at the first token for completion purposes
-    Cmd_TokenizeString(buf);
+    let temp = *field;
+    Cmd_TokenizeString(cstr(&field.buffer));
 
-    let mut completion_string: *const c_char = Cmd_Argv(0);
-    if *completion_string == b'\\' as c_char || *completion_string == b'/' as c_char {
-        completion_string = completion_string.add(1);
+    let arg0 = Cmd_Argv(0);
+    let mut completion_string = arg0.as_bytes();
+    if completion_string.first().is_some_and(|&c| c == b'\\' || c == b'/') {
+        completion_string = &completion_string[1..];
     }
-    let c = st();
-    c.completion_string = completion_string;
-    c.match_count = 0;
-    c.shortest_match[0] = 0;
+    let completion_string = cstring_of(completion_string.to_vec());
 
-    if strlen(completion_string) == 0 {
+    if completion_string.as_bytes().is_empty() {
         return;
     }
 
-    Cmd_CommandCompletion(Some(find_matches));
-    Cvar_CommandCompletion(Some(find_matches));
+    let mut m = Matches { completion: completion_string.clone(), shortest: [0; MAX_TOKEN_CHARS], count: 0 };
+    Cmd_CommandCompletion(&mut |s| find_matches(&mut m, s));
+    Cvar_CommandCompletion(&mut |s| find_matches(&mut m, s));
 
-    let match_count = st().match_count;
-    if match_count == 0 {
+    if m.count == 0 {
         return; // no matches
     }
+    let shortest = cstr(&m.shortest);
+    let buf = &mut field.buffer;
 
-    let temp: field_t = *field;
-
-    if match_count == 1 {
-        com_sprintf!(buf, MAX_EDIT_LINE as c_int, c!("\\%s"), shortest);
+    if m.count == 1 {
+        com_sprintf!(buf, c"\\%s", shortest);
         if Cmd_Argc() == 1 {
-            Q_strcat(buf, MAX_EDIT_LINE as c_int, c!(" "));
+            Q_strcat(buf, c" ");
         } else {
-            concat_remaining(temp.buffer.as_ptr(), completion_string);
+            concat_remaining(buf, cstr(&temp.buffer), &completion_string);
         }
-        (*field).cursor = strlen(buf) as c_int;
+        field.cursor = cstr(buf).to_bytes().len() as c_int;
         return;
     }
 
     // multiple matches, complete to shortest
-    com_sprintf!(buf, MAX_EDIT_LINE as c_int, c!("\\%s"), shortest);
-    (*field).cursor = strlen(buf) as c_int;
-    concat_remaining(temp.buffer.as_ptr(), completion_string);
+    com_sprintf!(buf, c"\\%s", shortest);
+    field.cursor = cstr(buf).to_bytes().len() as c_int;
+    concat_remaining(buf, cstr(&temp.buffer), &completion_string);
 
-    com_printf!(c!("]%s\n"), buf);
+    com_printf!(c!("]%s\n"), buf.as_ptr());
 
     // run through again, printing matches
-    Cmd_CommandCompletion(Some(print_matches));
-    Cvar_CommandCompletion(Some(print_matches));
+    Cmd_CommandCompletion(&mut |s| print_matches(shortest, s));
+    Cvar_CommandCompletion(&mut |s| print_matches(shortest, s));
 }

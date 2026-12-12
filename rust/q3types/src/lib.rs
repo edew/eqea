@@ -14,6 +14,10 @@
 
 pub(crate) use q3zero::zeroed_default;
 
+extern crate alloc;
+// owned buffers (msg_t, netchan_t, sysEvent_t), seen by the modules' `use crate::*`
+pub(crate) use alloc::{vec, vec::Vec};
+
 pub mod aasfile_h;
 pub mod bg_public_h;
 pub mod botlib_h;

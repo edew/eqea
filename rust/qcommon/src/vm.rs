@@ -4,10 +4,14 @@
 //!
 //! x64 has no bytecode compiler (NO_VM_COMPILED), so a .qvm is always
 //! interpreted. id's vm_t is a [`Vm`] here: a native or an interpreted
-//! module ([`VmKind`]), the interpreter's prepared code a field of it, the
-//! data image a slice. The system call handlers get the calling [`Vm`] and
-//! decode their pointer arguments through its bounds-checked accessors
-//! ([`Vm::arg_ptr`], [`Vm::arg_string`] ...).
+//! module, the interpreter's prepared code and the data segment (a
+//! `Vec<u8>`, a power of two in size) owned by it. The engine names a loaded
+//! module by its [`VmHandle`] (a slot of the table of three). The system
+//! call handlers get the calling [`Vm`] and decode their pointer arguments
+//! through its bounds-checked accessors ([`Vm::arg_read`],
+//! [`Vm::arg_string`] ...), which copy in and out of the data segment and
+//! never touch a byte outside it; none of them holds a borrow of it
+//! across a call, so a handler may call [`vm_call`] (trap_DropClient).
 //!
 //! Where the C goes outside an object for a malformed .qvm, the port stops
 //! at the bound instead, with the C's own "%s has bad header" (ERR_FATAL):
@@ -24,27 +28,23 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 // a Vm is opaque behind the `extern "C"` entries' pointers (id's vm_t *)
-#![allow(non_snake_case, non_upper_case_globals, improper_ctypes_definitions, clippy::missing_safety_doc)]
+#![allow(non_snake_case, non_upper_case_globals)]
 
 use q3shared::error::{catch, ComResult};
-use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::cell::{Cell, RefCell};
+use std::ffi::{c_int, CStr, CString};
+use std::rc::Rc;
 
-use std::ptr::null_mut;
-use std::sync::atomic::AtomicPtr;
-use std::sync::atomic::Ordering::Relaxed;
-use std::sync::Arc;
+use q3shared::global::{Entered, Global};
+use q3shared::q_shared::{COM_Parse, COM_StripExtension, Q_stricmp};
+use q3shared::q_shared::com_printf;
+use q3shared::{c, c_dtoi, com_err};
 
-use q3shared::global::Global;
-use q3shared::libc::*;
-use q3shared::q_shared::{COM_Parse, COM_StripExtension, Q_stricmp, Q_strncpyz};
-use q3shared::{c, c_dtoi};
-
-use crate::cmd::cmd_add_command;
-use crate::common::{com_developer, Hunk_Alloc, Hunk_MemoryRemaining, ERR_DROP, ERR_FATAL};
+use crate::cmd::Cmd_AddCommand;
+use crate::common::{com_developer, ERR_DROP, ERR_FATAL};
 use crate::cvar::{Cvar_Get, Cvar_VariableString, Cvar_VariableValue};
-use crate::files::{FS_FreeFile, FS_ReadFile};
+use crate::files::FS_ReadFile;
 use crate::host::{ModuleEntry, ModuleImports};
-use crate::sys::{h_high, vmHeader_t, vmSymbol_s};
 use crate::vm_interpreted::{Prepared, VM_CallInterpreted};
 use q3shared::modules::{CgameExports, GameExports, UiExports};
 
@@ -60,32 +60,35 @@ pub const MAX_VMSYSCALL_ARGS: usize = crate::host::MAX_VMSYSCALL_ARGS;
 const MAX_VMMAIN_ARGS: usize = 13;
 
 /// A system call's arguments: the call number, then its arguments, each a
-/// 32-bit VM word sign-extended (a bytecode module) or an intptr_t (a native
-/// one); the ones the call does not take are garbage.
+/// 32-bit VM word sign-extended; the ones the call does not take are garbage.
 pub type SyscallArgs = [isize; MAX_VMSYSCALL_ARGS];
 
 /// A module's syscall handler (vm.c's `systemCalls`): the calling VM, for
-/// its pointer arguments, and the arguments.
-pub type SystemCalls = unsafe fn(&Vm, &SyscallArgs) -> ComResult<isize>;
+/// its pointer arguments, and the arguments. It may call [`vm_call`].
+pub type SystemCalls = fn(&Vm, &SyscallArgs) -> ComResult<isize>;
 
-/// A symbol of a module's .map: a code offset and its name.
+/// A loaded module's slot in the VM table: id's `vm_t *`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VmHandle(usize);
+
+/// A symbol of a module's .map: a name and its profile count.
 struct Symbol {
     profile_count: c_int,
     name: CString,
 }
 
-/// An interpreted module's state: the data image (mask + 1 bytes, a power
+/// An interpreted module's state: the data segment (mask + 1 bytes, a power
 /// of two) and the prepared code.
 pub(crate) struct Interp {
-    pub(crate) image: *mut [u8],
-    pub(crate) prepared: Arc<Prepared>,
+    pub(crate) mem: RefCell<Vec<u8>>,
+    pub(crate) prepared: Prepared,
     /// the header's codeLength (bytes of bytecode)
     code_length: c_int,
 }
 
 /// A native module's exports.
 #[derive(Clone, Copy)]
-pub(crate) enum Native {
+enum Native {
     /// the game module's trait
     Game(&'static dyn GameExports),
     /// the cgame module's trait
@@ -94,181 +97,224 @@ pub(crate) enum Native {
     Ui(&'static dyn UiExports),
 }
 
-pub(crate) enum VmKind {
-    /// a free slot (the C's zeroed vm_t)
-    Free,
+enum Kind {
     /// a module linked into the executable
     Native(Native),
     Interpreted(Interp),
 }
 
-/// id's vm_t: a loaded game module.
-pub struct Vm {
-    name: [c_char; MAX_QPATH],
-    syscalls: Option<SystemCalls>,
+struct Shared {
+    name: CString,
+    syscalls: SystemCalls,
     /// what a native module gets in place of the syscalls
     imports: Option<ModuleImports>,
-    pub(crate) kind: VmKind,
-    symbols: Vec<Symbol>,
+    kind: Kind,
+    symbols: RefCell<Vec<Symbol>>,
     // the interpreter's registers between calls, as the C keeps them
-    pub program_stack: c_int,
-    pub call_level: c_int,
+    program_stack: Cell<c_int>,
+    call_level: Cell<c_int>,
 }
 
-/// The VM vm_call is in (its syscalls are this VM's), and the last one it
-/// entered (vmprofile's). Atomics, so that no `static mut` is needed: the
-/// engine's thread sets them, and the tests' threads (vm_bounds.rs) too.
-pub static currentVM: AtomicPtr<Vm> = AtomicPtr::new(null_mut()); // bk001212
-pub static lastVM: AtomicPtr<Vm> = AtomicPtr::new(null_mut()); // bk001212
+/// id's vm_t: a loaded game module. A cheap handle: clones share the
+/// module, which lives on while a call is in it even if its slot is freed.
+#[derive(Clone)]
+pub struct Vm {
+    shared: Rc<Shared>,
+}
 
 const MAX_VM: usize = 3;
 
-/// vm.c's state (but currentVM and lastVM, which tests set).
+/// vm.c's state.
 struct VmState {
-    /// the modules; the client and server hold pointers to their Vm
-    table: [Vm; MAX_VM],
+    table: [Option<Vm>; MAX_VM],
     /// vm_debugLevel
     debug_level: c_int,
+    /// the VM vm_call is in, and the last one it entered (vmprofile's)
+    current: Option<VmHandle>,
+    last: Option<VmHandle>,
 }
 
-static VMS: Global<VmState> = Global::new(VmState { table: [Vm::EMPTY; MAX_VM], debug_level: 0 });
+static VMS: Global<VmState> =
+    Global::new(VmState { table: [None, None, None], debug_level: 0, current: None, last: None });
 
 /// The state, for one step: a module call can come back into vm.c (a
-/// syscall that calls another module), so no borrow lasts across one.
-#[inline(always)]
-fn st() -> &'static mut VmState {
-    // SAFETY: see above; the engine's thread only
-    unsafe { VMS.get() }
+/// syscall that calls another module), so no guard lasts across one.
+fn st() -> Entered<'static, VmState> {
+    VMS.enter()
 }
 
-#[inline]
-fn table(i: usize) -> *mut Vm {
-    // from the array's start: the Vms stay where they are
-    st().table.as_mut_ptr().wrapping_add(i)
+/// The VM vm_call is in (its syscalls are this VM's), if any.
+pub fn current_vm() -> Option<VmHandle> {
+    st().current
+}
+
+/// The VM last entered.
+pub fn last_vm() -> Option<VmHandle> {
+    st().last
+}
+
+/// The module in a slot.
+pub fn vm_get(h: VmHandle) -> Option<Vm> {
+    st().table.get(h.0).and_then(|v| v.clone())
+}
+
+/// A message to the console.
+fn print(s: String) {
+    com_printf(&CString::new(s).unwrap_or_default());
+}
+
+/// The header at the start of a .qvm (zero past a short file).
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Header {
+    pub vmMagic: c_int,
+    pub instructionCount: c_int,
+    pub codeOffset: c_int,
+    pub codeLength: c_int,
+    pub dataOffset: c_int,
+    pub dataLength: c_int,
+    pub litLength: c_int,
+    pub bssLength: c_int,
+}
+
+pub(crate) fn header(file: &[u8]) -> Header {
+    let w = |i: usize| {
+        let mut b = [0u8; 4];
+        for (k, d) in b.iter_mut().enumerate() {
+            *d = file.get(4 * i + k).copied().unwrap_or(0);
+        }
+        c_int::from_le_bytes(b)
+    };
+    Header {
+        vmMagic: w(0),
+        instructionCount: w(1),
+        codeOffset: w(2),
+        codeLength: w(3),
+        dataOffset: w(4),
+        dataLength: w(5),
+        litLength: w(6),
+        bssLength: w(7),
+    }
 }
 
 impl Vm {
-    /// A free slot.
-    pub const EMPTY: Vm = Vm {
-        name: [0; MAX_QPATH],
-        syscalls: None,
-        imports: None,
-        kind: VmKind::Free,
-        symbols: Vec::new(),
-        program_stack: 0,
-        call_level: 0,
-    };
-
-    fn named(name: &CStr, syscalls: SystemCalls, imports: Option<ModuleImports>) -> Vm {
-        let mut vm = Vm::EMPTY;
-        for (d, &s) in vm.name[..MAX_QPATH - 1].iter_mut().zip(name.to_bytes()) {
-            *d = s as c_char;
+    fn new(name: &CStr, syscalls: SystemCalls, imports: Option<ModuleImports>, kind: Kind) -> Vm {
+        let bytes = name.to_bytes();
+        let name = CString::new(&bytes[..bytes.len().min(MAX_QPATH - 1)]).unwrap_or_default();
+        Vm {
+            shared: Rc::new(Shared {
+                name,
+                syscalls,
+                imports,
+                kind,
+                symbols: RefCell::new(Vec::new()),
+                program_stack: Cell::new(0),
+                call_level: Cell::new(0),
+            }),
         }
-        vm.syscalls = Some(syscalls);
-        vm.imports = imports;
-        vm
     }
 
     /// An interpreted module running the code of the .qvm `file` with the
-    /// data image `image` (the caller's, a power of two in size, alive as
-    /// long as the VM; nothing is copied into it). The program stack starts
-    /// at its top. A malformed `file` is ERR_FATAL, as VM_Create.
-    pub unsafe fn interpreted(name: &CStr, syscalls: SystemCalls, image: *mut [u8], file: &[u8]) -> ComResult<Vm> {
+    /// data segment `image` (a power of two in size; nothing is copied into
+    /// it). The program stack starts at its top. A malformed `file` is
+    /// ERR_FATAL, as VM_Create.
+    pub fn interpreted(name: &CStr, syscalls: SystemCalls, image: Vec<u8>, file: &[u8]) -> ComResult<Vm> {
+        Vm::interpreted_with(name, syscalls, None, image, file)
+    }
+
+    fn interpreted_with(
+        name: &CStr,
+        syscalls: SystemCalls,
+        imports: Option<ModuleImports>,
+        image: Vec<u8>,
+        file: &[u8],
+    ) -> ComResult<Vm> {
         assert!(image.len().is_power_of_two() && image.len() <= 1 << 30, "the image must be a power of two");
-        let prepared = Arc::new(Prepared::new(file)?);
+        let prepared = Prepared::new(file)?;
         let code_length = header(file).codeLength;
-        let mut vm = Vm {
-            kind: VmKind::Interpreted(Interp { image, prepared, code_length }),
-            ..Vm::named(name, syscalls, None)
-        };
-        vm.program_stack = image.len() as c_int;
+        let size = image.len() as c_int;
+        let interp = Interp { mem: RefCell::new(image), prepared, code_length };
+        let vm = Vm::new(name, syscalls, imports, Kind::Interpreted(interp));
+        vm.shared.program_stack.set(size);
         Ok(vm)
     }
 
-    /// The module's name (C string).
-    pub fn name(&self) -> *const c_char {
-        self.name.as_ptr()
+    /// The module's name.
+    pub fn name(&self) -> &CStr {
+        &self.shared.name
     }
 
     pub fn is_native(&self) -> bool {
-        matches!(self.kind, VmKind::Native(_))
+        matches!(self.shared.kind, Kind::Native(_))
     }
 
-    /// An interpreted module's data image.
-    pub fn image(&self) -> Option<*mut [u8]> {
-        match &self.kind {
-            VmKind::Interpreted(i) => Some(i.image),
-            _ => None,
+    pub(crate) fn interp(&self) -> Option<&Interp> {
+        match &self.shared.kind {
+            Kind::Interpreted(i) => Some(i),
+            Kind::Native(_) => None,
         }
     }
 
-    /// An interpreted module's data mask (the image's size less one).
-    fn mask(&self) -> Option<usize> {
-        self.image().map(|i| i.len() - 1)
+    pub(crate) fn program_stack(&self) -> c_int {
+        self.shared.program_stack.get()
+    }
+
+    pub(crate) fn set_program_stack(&self, v: c_int) {
+        self.shared.program_stack.set(v)
+    }
+
+    pub(crate) fn call_level(&self) -> c_int {
+        self.shared.call_level.get()
+    }
+
+    pub(crate) fn set_call_level(&self, v: c_int) {
+        self.shared.call_level.set(v)
+    }
+
+    /// An interpreted module's data segment size (its mask + 1).
+    pub fn image_len(&self) -> Option<usize> {
+        self.interp().map(|i| i.mem.borrow().len())
+    }
+
+    /// A copy of an interpreted module's data segment.
+    pub fn image_copy(&self) -> Option<Vec<u8>> {
+        self.interp().map(|i| i.mem.borrow().clone())
     }
 
     /// An interpreted module's prepared code: the translated code (an int
     /// per code byte) and the jump table. For tests' state comparisons.
     pub fn prepared_code(&self) -> Option<(&[c_int], &[c_int])> {
-        match &self.kind {
-            VmKind::Interpreted(i) => Some((i.prepared.code(), i.prepared.targets())),
-            _ => None,
-        }
+        self.interp().map(|i| (i.prepared.code(), i.prepared.targets()))
     }
 
     /// The header's codeLength of an interpreted module (0 for others).
     pub fn code_length(&self) -> c_int {
-        match &self.kind {
-            VmKind::Interpreted(i) => i.code_length,
-            _ => 0,
-        }
+        self.interp().map_or(0, |i| i.code_length)
     }
 
-    pub(crate) unsafe fn syscall(&self, args: &mut SyscallArgs) -> ComResult<isize> {
-        match self.syscalls {
-            Some(s) => s(self, args),
-            None => com_err!(ERR_DROP, c!("%s"), c!("VM has no systemCall")),
-        }
+    pub(crate) fn syscall(&self, args: &SyscallArgs) -> ComResult<isize> {
+        (self.shared.syscalls)(self, args)
     }
 
     // ---------------------------------------------------------------
     // The syscall handlers' arguments. A bytecode module's pointer is an
-    // offset into its image, masked as the C's VM_ArgPtr does; the engine
-    // then reads or writes as many bytes there as the call says, which in
-    // the C can run past the image's end (1.32's hole; ioq3 added
-    // VM_CheckBlock). These take the syscall's whole argument array, so an
-    // error can name the call and the argument, and stop at the image's
-    // end. NULL is passed on.
+    // offset into its data segment, masked as the C's VM_ArgPtr does; the
+    // engine then reads or writes as many bytes there as the call says,
+    // which in the C can run past the segment's end (1.32's hole; ioq3
+    // added VM_CheckBlock). These take the syscall's whole argument array,
+    // so an error can name the call and the argument, and stop at the
+    // segment's end. Reads copy out of the segment, writes copy into it.
 
-    /// VM_ArgPtr: the pointer the module passed as `v`, masked into a
-    /// bytecode module's image, unchecked; NULL for 0.
-    pub fn arg_raw(&self, v: isize) -> *mut c_void {
-        if v == 0 {
-            return null_mut();
-        }
-        match &self.kind {
-            VmKind::Interpreted(i) => {
-                (i.image as *mut u8).wrapping_add(v as usize & (i.image.len() - 1)) as *mut c_void
-            }
-            // a native module makes no system calls
-            VmKind::Native(_) | VmKind::Free => null_mut(),
-        }
-    }
-
-    /// The bytes from the pointer `v` to the end of a bytecode module's
-    /// image; None when there is no bound (a native module, or NULL).
-    fn room(&self, v: isize) -> Option<usize> {
-        let mask = self.mask()?;
+    /// Argument v's offset in the data segment (masked as VM_ArgPtr) and the
+    /// bytes from there to the segment's end; None for NULL, and for a
+    /// native module.
+    fn locate(&self, v: isize) -> Option<(usize, usize)> {
+        let interp = self.interp()?;
         if v == 0 {
             return None;
         }
-        Some(mask + 1 - (v as usize & mask))
-    }
-
-    /// The bytes from argument i to the end of a bytecode module's image;
-    /// None when it is not checked (a native module, or NULL).
-    pub fn arg_room(&self, args: &SyscallArgs, i: usize) -> Option<usize> {
-        self.room(args[i])
+        let size = interp.mem.borrow().len();
+        let off = v as usize & (size - 1);
+        Some((off, size - off))
     }
 
     /// ERR_DROP for argument i of the syscall in args.
@@ -276,47 +322,117 @@ impl Vm {
         com_err!(
             ERR_DROP,
             c!("%s system call %i: argument %i out of bounds"),
-            self.name(),
+            self.name().as_ptr(),
             args[0] as c_int,
             i as c_int
         )
     }
 
-    /// Argument i as `len` bytes the engine reads or writes: past the end of
-    /// a bytecode module's image is ERR_DROP.
-    pub fn arg_block(&self, args: &SyscallArgs, i: usize, len: usize) -> ComResult<*mut c_void> {
-        if let Some(room) = self.room(args[i]) {
-            if len > room {
-                return self.out_of_bounds(args, i);
-            }
-        }
-        Ok(self.arg_raw(args[i]))
+    /// Whether argument i is NULL (0).
+    pub fn arg_is_null(&self, args: &SyscallArgs, i: usize) -> bool {
+        args[i] == 0
     }
 
-    /// Argument i as a `T` the engine reads or writes (bounds-checked as
-    /// arg_block); NULL for 0.
-    pub fn arg_ptr<T>(&self, args: &SyscallArgs, i: usize) -> ComResult<*mut T> {
-        Ok(self.arg_block(args, i, size_of::<T>())? as *mut T)
+    /// The bytes from argument i to the end of a bytecode module's data
+    /// segment; None when it is not a pointer into one (a native module, or
+    /// NULL).
+    pub fn arg_room(&self, args: &SyscallArgs, i: usize) -> Option<usize> {
+        self.locate(args[i]).map(|(_, room)| room)
+    }
+
+    /// `len` bytes at argument i the engine reads: past the end of the data
+    /// segment is ERR_DROP (so is NULL, for a length over 0).
+    pub fn arg_read(&self, args: &SyscallArgs, i: usize, len: usize) -> ComResult<Vec<u8>> {
+        if len == 0 {
+            return Ok(Vec::new());
+        }
+        match (self.locate(args[i]), self.interp()) {
+            (Some((off, room)), Some(interp)) if len <= room => Ok(interp.mem.borrow()[off..off + len].to_vec()),
+            _ => self.out_of_bounds(args, i),
+        }
+    }
+
+    /// Writes `data` at argument i: past the end of the data segment is
+    /// ERR_DROP (so is NULL, for data over 0 bytes).
+    pub fn arg_write(&self, args: &SyscallArgs, i: usize, data: &[u8]) -> ComResult<()> {
+        if data.is_empty() {
+            return Ok(());
+        }
+        match (self.locate(args[i]), self.interp()) {
+            (Some((off, room)), Some(interp)) if data.len() <= room => {
+                interp.mem.borrow_mut()[off..off + data.len()].copy_from_slice(data);
+                Ok(())
+            }
+            _ => self.out_of_bounds(args, i),
+        }
+    }
+
+    /// `len` bytes of a bytecode module's data segment at `addr` (masked as
+    /// VM_ArgPtr); None for a native module, NULL, or past the segment's end.
+    pub fn mem_read(&self, addr: isize, len: usize) -> Option<Vec<u8>> {
+        let (off, room) = self.locate(addr)?;
+        let interp = self.interp()?;
+        (len <= room).then(|| interp.mem.borrow()[off..off + len].to_vec())
+    }
+
+    /// Writes `data` at `addr` of a bytecode module's data segment; false
+    /// (nothing written) for a native module, NULL, or past the segment's end.
+    pub fn mem_write(&self, addr: isize, data: &[u8]) -> bool {
+        let Some((off, room)) = self.locate(addr) else { return false };
+        let Some(interp) = self.interp() else { return false };
+        if data.len() > room {
+            return false;
+        }
+        interp.mem.borrow_mut()[off..off + data.len()].copy_from_slice(data);
+        true
+    }
+
+    /// `n` ints (little-endian words) at argument i.
+    pub fn arg_ints(&self, args: &SyscallArgs, i: usize, n: usize) -> ComResult<Vec<c_int>> {
+        let b = self.arg_read(args, i, n.saturating_mul(4))?;
+        Ok(b.chunks_exact(4).map(|w| c_int::from_le_bytes([w[0], w[1], w[2], w[3]])).collect())
+    }
+
+    /// `n` floats at argument i.
+    pub fn arg_floats(&self, args: &SyscallArgs, i: usize, n: usize) -> ComResult<Vec<f32>> {
+        Ok(self.arg_ints(args, i, n)?.into_iter().map(|w| f32::from_bits(w as u32)).collect())
+    }
+
+    /// Writes ints at argument i.
+    pub fn arg_write_ints(&self, args: &SyscallArgs, i: usize, v: &[c_int]) -> ComResult<()> {
+        let b: Vec<u8> = v.iter().flat_map(|w| w.to_le_bytes()).collect();
+        self.arg_write(args, i, &b)
+    }
+
+    /// Writes floats at argument i.
+    pub fn arg_write_floats(&self, args: &SyscallArgs, i: usize, v: &[f32]) -> ComResult<()> {
+        let b: Vec<u8> = v.iter().flat_map(|w| w.to_le_bytes()).collect();
+        self.arg_write(args, i, &b)
     }
 
     /// Argument i as a C string the engine reads up to its NUL, but at most
     /// `max` bytes (strncpy's source): a read that would run past the end
-    /// of a bytecode module's image is ERR_DROP.
-    pub unsafe fn arg_string(&self, args: &SyscallArgs, i: usize, max: usize) -> ComResult<*mut c_char> {
-        let s = self.arg_raw(args[i]) as *mut c_char;
-        if let Some(room) = self.room(args[i]) {
-            if max > room && !std::slice::from_raw_parts(s as *const u8, room).contains(&0) {
-                return self.out_of_bounds(args, i);
-            }
+    /// of the data segment without meeting a NUL is ERR_DROP. NULL is the
+    /// empty string (the C would fault).
+    pub fn arg_string(&self, args: &SyscallArgs, i: usize, max: usize) -> ComResult<CString> {
+        let Some((off, room)) = self.locate(args[i]) else {
+            return Ok(CString::default());
+        };
+        let mem = self.interp().map(|i| i.mem.borrow());
+        let Some(mem) = mem else { return self.out_of_bounds(args, i) };
+        let s = &mem[off..off + room.min(max)];
+        match s.iter().position(|&b| b == 0) {
+            Some(n) => Ok(CString::new(&s[..n]).unwrap_or_default()),
+            None if max > room => self.out_of_bounds(args, i),
+            None => Ok(CString::new(s).unwrap_or_default()),
         }
-        Ok(s)
     }
 
     /// `count` elements of `size` bytes at argument i, cut to those that fit
-    /// before the end of a bytecode module's image (an output buffer and its
-    /// size: the engine writes less). A count of 0 or less is passed on.
+    /// before the end of the data segment (an output buffer and its size:
+    /// the engine writes less). A count of 0 or less is passed on.
     pub fn arg_count(&self, args: &SyscallArgs, i: usize, count: c_int, size: usize) -> c_int {
-        match self.room(args[i]) {
+        match self.arg_room(args, i) {
             Some(room) if count > 0 && count as usize > room / size => (room / size) as c_int,
             _ => count,
         }
@@ -324,91 +440,96 @@ impl Vm {
 
     /// VM_ExplicitArgString: `v` (a string a vmMain call returned, such as
     /// GAME_CLIENT_CONNECT's denial message) as a C string the engine
-    /// reads: in a bytecode module its NUL must come before the image's
-    /// end, or ERR_DROP. NULL
-    /// for 0, and while no VM has been called (the C's VM_ExplicitArgPtr).
-    pub unsafe fn explicit_arg_string(&self, v: isize) -> ComResult<*mut c_char> {
-        if currentVM.load(Relaxed).is_null() {
-            return Ok(null_mut());
+    /// reads: its NUL must come before the segment's end, or ERR_DROP.
+    /// None for 0 (the C's VM_ExplicitArgPtr).
+    pub fn explicit_arg_string(&self, v: isize) -> ComResult<Option<CString>> {
+        let Some((off, room)) = self.locate(v) else {
+            return Ok(None);
+        };
+        let Some(interp) = self.interp() else { return Ok(None) };
+        let mem = interp.mem.borrow();
+        match mem[off..off + room].iter().position(|&b| b == 0) {
+            Some(n) => Ok(Some(CString::new(&mem[off..off + n]).unwrap_or_default())),
+            None => com_err!(ERR_DROP, c!("%s: a string the module returned is out of bounds"), self.name().as_ptr()),
         }
-        let s = self.arg_raw(v) as *mut c_char;
-        if let Some(room) = self.room(v) {
-            if !std::slice::from_raw_parts(s as *const u8, room).contains(&0) {
-                return com_err!(ERR_DROP, c!("%s: a string the module returned is out of bounds"), self.name());
-            }
-        }
-        Ok(s)
     }
 }
 
-pub unsafe fn VM_Debug(level: c_int) {
+/// [`Vm::explicit_arg_string`] of the module in a slot (None if it is free,
+/// and while no VM has been called).
+pub fn vm_explicit_arg_string(h: VmHandle, v: isize) -> ComResult<Option<CString>> {
+    if current_vm().is_none() {
+        return Ok(None);
+    }
+    match vm_get(h) {
+        Some(vm) => vm.explicit_arg_string(v),
+        None => Ok(None),
+    }
+}
+
+pub fn VM_Debug(level: c_int) {
     st().debug_level = level;
 }
 
-pub unsafe fn VM_Init() -> ComResult<()> {
-    Cvar_Get(c!("vm_cgame"), c!("2"), CVAR_ARCHIVE)?; // !@# SHIP WITH SET TO 2
-    Cvar_Get(c!("vm_game"), c!("2"), CVAR_ARCHIVE)?; // !@# SHIP WITH SET TO 2
-    Cvar_Get(c!("vm_ui"), c!("2"), CVAR_ARCHIVE)?; // !@# SHIP WITH SET TO 2
+pub fn VM_Init() -> ComResult<()> {
+    Cvar_Get(c"vm_cgame", c"2", CVAR_ARCHIVE)?; // !@# SHIP WITH SET TO 2
+    Cvar_Get(c"vm_game", c"2", CVAR_ARCHIVE)?; // !@# SHIP WITH SET TO 2
+    Cvar_Get(c"vm_ui", c"2", CVAR_ARCHIVE)?; // !@# SHIP WITH SET TO 2
 
-    cmd_add_command(c!("vmprofile"), Some(VM_VmProfile_f));
-    cmd_add_command(c!("vminfo"), Some(VM_VmInfo_f));
+    Cmd_AddCommand(c"vmprofile", VM_VmProfile_f);
+    Cmd_AddCommand(c"vminfo", VM_VmInfo_f);
 
-    for i in 0..MAX_VM {
-        *table(i) = Vm::EMPTY;
-    }
+    VM_Clear();
     Ok(())
 }
 
-pub unsafe fn ParseHex(mut text: *const c_char) -> c_int {
+pub fn ParseHex(text: &CStr) -> c_int {
     let mut value: c_int = 0;
-    loop {
-        let c = *text as c_int;
-        text = text.add(1);
-        if c == 0 {
-            break;
-        }
+    for &b in text.to_bytes() {
+        let c = b as c_int;
         if (b'0' as c_int..=b'9' as c_int).contains(&c) {
             value = value.wrapping_mul(16).wrapping_add(c - b'0' as c_int);
-            continue;
-        }
-        if (b'a' as c_int..=b'f' as c_int).contains(&c) {
+        } else if (b'a' as c_int..=b'f' as c_int).contains(&c) {
             value = value.wrapping_mul(16).wrapping_add(10 + c - b'a' as c_int);
-            continue;
-        }
-        if (b'A' as c_int..=b'F' as c_int).contains(&c) {
+        } else if (b'A' as c_int..=b'F' as c_int).contains(&c) {
             value = value.wrapping_mul(16).wrapping_add(10 + c - b'A' as c_int);
-            continue;
         }
     }
     value
 }
 
-unsafe fn VM_LoadSymbols(vm: &mut Vm) -> ComResult<()> {
-    let mut name = [0 as c_char; MAX_QPATH];
-    let mut symbols = [0 as c_char; MAX_QPATH];
-    let mut mapfile: *mut c_char = null_mut();
+/// The path of a module's file in the vm directory.
+fn vm_path(name: &CStr, ext: &str) -> CString {
+    let mut s = format!("vm/{}.{}", name.to_string_lossy(), ext).into_bytes();
+    s.truncate(MAX_QPATH - 1);
+    CString::new(s).unwrap_or_default()
+}
 
+fn VM_LoadSymbols(vm: &Vm) -> ComResult<()> {
     // don't load symbols if not developer
     if com_developer.get().integer() == 0 {
         return Ok(());
     }
 
-    COM_StripExtension(vm.name.as_ptr(), name.as_mut_ptr());
-    com_sprintf!(symbols.as_mut_ptr(), MAX_QPATH as c_int, c!("vm/%s.map"), name.as_ptr());
-    let _len = FS_ReadFile(symbols.as_ptr(), &mut mapfile as *mut *mut c_char as *mut *mut c_void)?;
-    if mapfile.is_null() {
-        com_printf!(c!("Couldn't load symbol file: %s\n"), symbols.as_ptr());
+    let mut stripped = [0 as std::ffi::c_char; MAX_QPATH];
+    COM_StripExtension(vm.name(), &mut stripped);
+    let stripped: Vec<u8> = stripped.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect();
+    let symbols = vm_path(&CString::new(stripped).unwrap_or_default(), "map");
+    let Some(mapfile) = FS_ReadFile(&symbols)? else {
+        com_printf(&CString::new(format!("Couldn't load symbol file: {}\n", symbols.to_string_lossy())).unwrap_or_default());
         return Ok(());
-    }
+    };
 
     // parse the symbols
-    let mut text_p = mapfile;
+    let text: Vec<std::ffi::c_char> = mapfile.iter().map(|&b| b as std::ffi::c_char).chain([0]).collect();
+    let mut text_p = Some(&text[..]);
+    let mut list = vm.shared.symbols.borrow_mut();
     loop {
         let mut token = COM_Parse(&mut text_p);
-        if *token == 0 {
+        if token.as_bytes().is_empty() {
             break;
         }
-        let segment = ParseHex(token);
+        let segment = ParseHex(&token);
         if segment != 0 {
             COM_Parse(&mut text_p);
             COM_Parse(&mut text_p);
@@ -416,114 +537,108 @@ unsafe fn VM_LoadSymbols(vm: &mut Vm) -> ComResult<()> {
         }
 
         token = COM_Parse(&mut text_p);
-        if *token == 0 {
-            com_printf!(c!("WARNING: incomplete line at end of file\n"));
+        if token.as_bytes().is_empty() {
+            com_printf(c"WARNING: incomplete line at end of file\n");
             break;
         }
         // the symbol's value (an instruction number) is not kept
 
         token = COM_Parse(&mut text_p);
-        if *token == 0 {
-            com_printf!(c!("WARNING: incomplete line at end of file\n"));
+        if token.as_bytes().is_empty() {
+            com_printf(c"WARNING: incomplete line at end of file\n");
             break;
         }
-        // the C's vmSymbol_t on the hunk: allocated for the same hunk use
-        let chars = strlen(token) as c_int;
-        Hunk_Alloc(size_of::<vmSymbol_s>() as c_int + chars, h_high)?;
 
-        vm.symbols.push(Symbol { profile_count: 0, name: CStr::from_ptr(token).to_owned() });
+        list.push(Symbol { profile_count: 0, name: token });
     }
 
-    com_printf!(c!("%i symbols parsed from %s\n"), vm.symbols.len() as c_int, symbols.as_ptr());
-    FS_FreeFile(mapfile as *mut c_void)?;
+    print(format!("{} symbols parsed from {}\n", list.len(), symbols.to_string_lossy()));
     Ok(())
 }
 
-/// VM_Call: vmMain(callnum, args...), the arguments past `args` 0. A raw
-/// pointer, because a call can enter the same VM again through its handle
-/// (gvm, cgvm, uivm) from a syscall; NULL is the C's ERR_FATAL.
-pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> ComResult<isize> {
+/// VM_Call: vmMain(callnum, args...), the arguments past `args` 0. A syscall
+/// can enter the same VM again through its handle (gvm, cgvm, uivm): no
+/// borrow of the table or of the VM's memory is held while the module runs.
+/// A free slot is the C's ERR_FATAL for a NULL vm.
+pub fn vm_call(h: VmHandle, callnum: c_int, args: &[c_int]) -> ComResult<isize> {
     let mut a = [0 as c_int; MAX_VMMAIN_ARGS]; // callnum, then its arguments
 
-    if vm.is_null() {
+    let Some(vm) = vm_get(h) else {
         return com_err!(ERR_FATAL, c!("VM_Call with NULL vm"));
-    }
+    };
 
-    let old_vm = currentVM.swap(vm, Relaxed);
-    lastVM.store(vm, Relaxed);
+    let (old_vm, debug) = {
+        let mut s = st();
+        let old = s.current.replace(h);
+        s.last = Some(h);
+        (old, s.debug_level)
+    };
 
-    if st().debug_level != 0 {
-        com_printf!(c!("VM_Call( %i )\n"), callnum);
+    if debug != 0 {
+        print(format!("VM_Call( {} )\n", callnum));
     }
 
     a[0] = callnum;
     let n = args.len().min(MAX_VMMAIN_ARGS - 1);
     a[1..=n].copy_from_slice(&args[..n]);
 
-    // if we have a dll loaded, call it directly; what a native module
-    // raises (its own errors, its syscalls') comes back here
-    let r = match (*vm).kind {
-        VmKind::Native(_) => com_err!(ERR_FATAL, c!("VM_Call on a native module: call its trait")),
-        VmKind::Interpreted(_) => VM_CallInterpreted(vm, &a).map(|r| r as isize),
-        VmKind::Free => com_err!(ERR_FATAL, c!("VM_Call on a free vm")),
+    let r = if vm.is_native() {
+        com_err!(ERR_FATAL, c!("VM_Call on a native module: call its trait"))
+    } else {
+        VM_CallInterpreted(&vm, &a).map(|r| r as isize)
     };
 
-    if !old_vm.is_null() {
+    if old_vm.is_some() {
         // bk001220 - assert(currentVM!=NULL) for oldVM==NULL
-        currentVM.store(old_vm, Relaxed);
+        st().current = old_vm;
     }
     r
 }
 
-/// The native game module's exports, if `vm` is one (else the engine
+/// The native game module's exports, if the slot is one (else the engine
 /// calls the QVM through vm_call)
-pub unsafe fn game_exports(vm: *mut Vm) -> Option<&'static dyn GameExports> {
-    match vm.as_ref()?.kind {
-        VmKind::Native(Native::Game(g)) => Some(g),
+pub fn game_exports(h: VmHandle) -> Option<&'static dyn GameExports> {
+    match vm_get(h)?.shared.kind {
+        Kind::Native(Native::Game(g)) => Some(g),
         _ => None,
     }
 }
 
-/// The native cgame module's exports, if `vm` is one
-pub unsafe fn cgame_exports(vm: *mut Vm) -> Option<&'static dyn CgameExports> {
-    match vm.as_ref()?.kind {
-        VmKind::Native(Native::Cgame(g)) => Some(g),
+/// The native cgame module's exports, if the slot is one
+pub fn cgame_exports(h: VmHandle) -> Option<&'static dyn CgameExports> {
+    match vm_get(h)?.shared.kind {
+        Kind::Native(Native::Cgame(g)) => Some(g),
         _ => None,
     }
 }
 
-/// The native ui module's exports, if `vm` is one
-pub unsafe fn ui_exports(vm: *mut Vm) -> Option<&'static dyn UiExports> {
-    match vm.as_ref()?.kind {
-        VmKind::Native(Native::Ui(g)) => Some(g),
+/// The native ui module's exports, if the slot is one
+pub fn ui_exports(h: VmHandle) -> Option<&'static dyn UiExports> {
+    match vm_get(h)?.shared.kind {
+        Kind::Native(Native::Ui(g)) => Some(g),
         _ => None,
     }
 }
 
-/// A call into native module `vm` through its trait, `f`: what vm_call does
-/// around vmMain. `vm` is the current VM during the call, and what the
-/// module raises (its own errors, its imports') comes back as the Err.
-pub unsafe fn vm_call_native<R>(vm: *mut Vm, f: impl FnOnce() -> R) -> ComResult<R> {
-    let old_vm = currentVM.swap(vm, Relaxed);
-    lastVM.store(vm, Relaxed);
+/// A call into native module `h` through its trait, `f`: what vm_call does
+/// around vmMain. The module is the current VM during the call, and what it
+/// raises (its own errors, its imports') comes back as the Err.
+pub fn vm_call_native<R>(h: VmHandle, f: impl FnOnce() -> R) -> ComResult<R> {
+    let old_vm = {
+        let mut s = st();
+        let old = s.current.replace(h);
+        s.last = Some(h);
+        old
+    };
     let r = catch(f);
-    if !old_vm.is_null() {
-        currentVM.store(old_vm, Relaxed);
+    if old_vm.is_some() {
+        st().current = old_vm;
     }
     r
 }
 
-/// The header at the start of a .qvm (read unaligned: it is plain ints).
-pub(crate) fn header(file: &[u8]) -> vmHeader_t {
-    let mut h: vmHeader_t = unsafe { std::mem::zeroed() };
-    let n = file.len().min(size_of::<vmHeader_t>());
-    // SAFETY: n bytes of each, and vmHeader_t is plain ints
-    unsafe { std::ptr::copy_nonoverlapping(file.as_ptr(), &mut h as *mut vmHeader_t as *mut u8, n) };
-    h
-}
-
-/// Byte swap the header (LittleLong is the identity on x86) and validate
-/// it. Returns the power-of-two data size, or None for a bad header.
+/// Validate a .qvm's header (LittleLong is the identity on x86). Returns
+/// the power-of-two data size, or None for a bad header.
 fn check_header(file: &[u8]) -> Option<c_int> {
     let h = header(file);
     if h.vmMagic != VM_MAGIC || h.bssLength < 0 || h.dataLength < 0 || h.litLength < 0 || h.codeLength <= 0 {
@@ -556,160 +671,130 @@ fn init_data(file: &[u8]) -> &[u8] {
     &file[h.dataOffset as usize..][..(h.dataLength + h.litLength) as usize]
 }
 
-/// A .qvm read through the file system; None if there is none.
-unsafe fn read_qvm(filename: *const c_char) -> ComResult<Option<(*mut c_void, &'static [u8])>> {
-    let mut buf: *mut c_void = null_mut();
-    let length = FS_ReadFile(filename, &mut buf)?;
-    if buf.is_null() {
-        return Ok(None);
-    }
-    Ok(Some((buf, std::slice::from_raw_parts(buf as *const u8, length.max(0) as usize))))
-}
-
 /// Reload the data, but leave everything else in place. This allows a
 /// server to do a map_restart without changing memory allocation.
-pub unsafe fn vm_restart(mut vm: *mut Vm) -> ComResult<*mut Vm> {
-    let mut filename = [0 as c_char; MAX_QPATH];
+pub fn vm_restart(h: VmHandle) -> ComResult<VmHandle> {
+    let Some(vm) = vm_get(h) else {
+        return com_err!(ERR_DROP, c!("%s"), c!("VM_Restart failed.\n"));
+    };
 
     // DLL's can't be restarted in place
-    if (*vm).is_native() {
-        let mut name = [0 as c_char; MAX_QPATH];
-        let syscalls = (*vm).syscalls.expect("VM_Restart: a vm without its syscalls");
-        let imports = (*vm).imports.expect("VM_Restart: a native vm without its imports");
-        Q_strncpyz(name.as_mut_ptr(), (*vm).name.as_ptr(), MAX_QPATH as c_int);
+    if vm.is_native() {
+        let name = vm.name().to_owned();
+        let syscalls = vm.shared.syscalls;
+        let imports = vm.shared.imports.expect("VM_Restart: a native vm without its imports");
 
-        VM_Free(vm);
+        vm_free(h);
 
-        vm = vm_create(name.as_ptr(), syscalls, imports, VMI_NATIVE)?;
-        return Ok(vm);
+        return match vm_create(&name, syscalls, imports, VMI_NATIVE)? {
+            Some(h) => Ok(h),
+            None => com_err!(ERR_DROP, c!("%s"), c!("VM_Restart failed.\n")),
+        };
     }
 
     // load the image
-    com_printf!(c!("VM_Restart()\n"), filename.as_ptr());
-    com_sprintf!(filename.as_mut_ptr(), MAX_QPATH as c_int, c!("vm/%s.qvm"), (*vm).name.as_ptr());
-    com_printf!(c!("Loading vm file %s.\n"), filename.as_ptr());
-    let Some((buf, file)) = read_qvm(filename.as_ptr())? else {
+    com_printf(c"VM_Restart()\n");
+    let filename = vm_path(vm.name(), "qvm");
+    print(format!("Loading vm file {}.\n", filename.to_string_lossy()));
+    let Some(file) = FS_ReadFile(&filename)? else {
         return com_err!(ERR_DROP, c!("VM_Restart failed.\n"));
     };
 
     // validate
-    let image = match ((*vm).image(), check_header(file)) {
-        (Some(image), Some(n)) if n as usize <= image.len() => &mut (&mut *image)[..n as usize],
+    let Some(interp) = vm.interp() else { unreachable!("not native") };
+    let n = match check_header(&file) {
+        Some(n) if n as usize <= interp.mem.borrow().len() => n as usize,
         _ => {
-            VM_Free(vm);
-            FS_FreeFile(buf)?;
+            vm_free(h);
             return com_err!(ERR_FATAL, c!("%s has bad header"), filename.as_ptr());
         }
     };
 
     // clear the data, and copy the intialized data
-    image.fill(0);
-    let init = init_data(file);
-    image[..init.len()].copy_from_slice(init);
+    let mut mem = interp.mem.borrow_mut();
+    mem[..n].fill(0);
+    let init = init_data(&file);
+    mem[..init.len()].copy_from_slice(init);
 
     // byte swap the longs (LittleLong is the identity)
-
-    // free the original file
-    FS_FreeFile(buf)?;
-
-    Ok(vm)
+    Ok(h)
 }
 
 /// If image ends in .qvm it will be interpreted, otherwise it will attempt
-/// to load as a system dll
-pub unsafe fn vm_create(
-    module: *const c_char,
+/// to load as a system dll. None if neither was found.
+pub fn vm_create(
+    module: &CStr,
     syscalls: SystemCalls,
     imports: ModuleImports,
     mut interpret: vmInterpret_t,
-) -> ComResult<*mut Vm> {
-    let mut filename = [0 as c_char; MAX_QPATH];
-
-    if module.is_null() || *module == 0 {
+) -> ComResult<Option<VmHandle>> {
+    if module.to_bytes().is_empty() {
         return com_err!(ERR_FATAL, c!("VM_Create: bad parms"));
     }
 
-    let remaining = Hunk_MemoryRemaining();
-
     // see if we already have the VM
-    for i in 0..MAX_VM {
-        if Q_stricmp((*table(i)).name.as_ptr(), module) == 0 {
-            return Ok(table(i));
+    {
+        let s = st();
+        for (i, slot) in s.table.iter().enumerate() {
+            if slot.as_ref().is_some_and(|v| Q_stricmp(v.name(), module) == 0) {
+                return Ok(Some(VmHandle(i)));
+            }
         }
     }
 
     // find a free vm
-    let Some(i) = (0..MAX_VM).find(|&i| (*table(i)).name[0] == 0) else {
+    let Some(i) = (0..MAX_VM).find(|&i| st().table[i].is_none()) else {
         return com_err!(ERR_FATAL, c!("VM_Create: no free vm_t"));
     };
 
-    let vm = table(i);
-    *vm = Vm::named(CStr::from_ptr(module), syscalls, Some(imports));
-
     // never allow dll loading with a demo
-    if interpret == VMI_NATIVE && Cvar_VariableValue(c!("fs_restrict")) != 0.0 {
+    if interpret == VMI_NATIVE && Cvar_VariableValue(c"fs_restrict") != 0.0 {
         interpret = VMI_BYTECODE;
     }
 
     if interpret == VMI_NATIVE {
         // try to load as a system dll
-        com_printf!(c!("Loading dll file %s.\n"), (*vm).name.as_ptr());
-        if load_native(&mut *vm, module) {
-            return Ok(vm);
+        print(format!("Loading dll file {}.\n", module.to_string_lossy()));
+        if let Some(vm) = load_native(module, syscalls, imports) {
+            st().table[i] = Some(vm);
+            return Ok(Some(VmHandle(i)));
         }
 
-        com_printf!(c!("Failed to load dll, looking for qvm.\n"));
+        com_printf(c"Failed to load dll, looking for qvm.\n");
     }
 
     // load the image
-    com_sprintf!(filename.as_mut_ptr(), MAX_QPATH as c_int, c!("vm/%s.qvm"), (*vm).name.as_ptr());
-    com_printf!(c!("Loading vm file %s.\n"), filename.as_ptr());
-    let Some((buf, file)) = read_qvm(filename.as_ptr())? else {
-        com_printf!(c!("Failed.\n"));
-        VM_Free(vm);
-        return Ok(null_mut());
+    let filename = vm_path(module, "qvm");
+    print(format!("Loading vm file {}.\n", filename.to_string_lossy()));
+    let Some(file) = FS_ReadFile(&filename)? else {
+        com_printf(c"Failed.\n");
+        return Ok(None);
     };
 
     // validate
-    let Some(data_length) = check_header(file) else {
-        VM_Free(vm);
-        FS_FreeFile(buf)?;
+    let Some(data_length) = check_header(&file) else {
         return com_err!(ERR_FATAL, c!("%s has bad header"), filename.as_ptr());
     };
-    let h = header(file);
 
-    // allocate zero filled space for initialized and uninitialized data
-    let image = std::slice::from_raw_parts_mut(Hunk_Alloc(data_length, h_high)? as *mut u8, data_length as usize);
-
-    // copy the intialized data
-    let init = init_data(file);
+    // zero filled space for initialized and uninitialized data, and the
+    // intialized data copied in
+    let mut image = vec![0u8; data_length as usize];
+    let init = init_data(&file);
     image[..init.len()].copy_from_slice(init);
 
     // byte swap the longs (LittleLong is the identity)
 
-    // the C's jump table and translated code on the hunk: the prepared code
-    // holds them, but they are allocated for the same hunk use
-    Hunk_Alloc(h.instructionCount.wrapping_mul(4), h_high)?;
-    Hunk_Alloc(h.codeLength.wrapping_mul(4), h_high)?;
-
     // no bytecode compiler on x64: always interpreted
-    let prepared = Prepared::new(file);
-
-    // free the original file
-    FS_FreeFile(buf)?;
-
-    let prepared = Arc::new(prepared?);
-    (*vm).kind = VmKind::Interpreted(Interp { image, prepared, code_length: h.codeLength });
+    let vm = Vm::interpreted_with(module, syscalls, Some(imports), image, &file)?;
 
     // load the map file
-    VM_LoadSymbols(&mut *vm)?;
+    VM_LoadSymbols(&vm)?;
 
     // the stack is implicitly at the end of the image
-    (*vm).program_stack = data_length;
+    vm.set_program_stack(data_length);
 
-    com_printf!(c!("%s loaded in %d bytes on the hunk\n"), module, remaining - Hunk_MemoryRemaining());
-
-    Ok(vm)
+    st().table[i] = Some(vm);
+    Ok(Some(VmHandle(i)))
 }
 
 /// vm_create's native module: the one the executable links for `module`
@@ -718,19 +803,14 @@ pub unsafe fn vm_create(
 /// missionpack's; none for any other mod, which then runs its QVM, as with
 /// no .so. Its globals start over (id dlopened the .so afresh), and
 /// dllEntry gets the system calls.
-unsafe fn load_native(vm: &mut Vm, module: *const c_char) -> bool {
-    let fs_game = Cvar_VariableString(c!("fs_game"));
-    let dir = if *fs_game != 0 { fs_game as *const c_char } else { crate::files::game_dir() };
-    let found = match (CStr::from_ptr(module).to_str(), CStr::from_ptr(dir).to_str()) {
-        (Ok(name), Ok(game)) => crate::host::native_module(name, game),
-        _ => None,
-    };
+fn load_native(module: &CStr, syscalls: SystemCalls, imports: ModuleImports) -> Option<Vm> {
+    let fs_game = Cvar_VariableString(c"fs_game");
+    let dir = if !fs_game.as_bytes().is_empty() { fs_game.to_string_lossy().into_owned() } else { crate::files::game_dir().to_string_lossy().into_owned() };
+    let name = module.to_str().ok()?;
     // (no message: VM_Create's "Failed to load dll, looking for qvm." follows)
-    let Some(m) = found else {
-        return false;
-    };
+    let m = crate::host::native_module(name, &dir)?;
     (m.reset)();
-    vm.kind = VmKind::Native(match (&m.entry, vm.imports.expect("VM_Create sets the imports")) {
+    let native = match (&m.entry, imports) {
         (ModuleEntry::Game { set_imports, exports }, ModuleImports::Game(imports)) => {
             set_imports(imports);
             Native::Game(*exports)
@@ -744,98 +824,86 @@ unsafe fn load_native(vm: &mut Vm, module: *const c_char) -> bool {
             Native::Ui(*exports)
         }
         _ => panic!("VM_Create: the module's entry does not take the engine's imports"),
-    });
-    let mut fqpath = [0 as c_char; MAX_QPATH];
-    com_sprintf!(fqpath.as_mut_ptr(), MAX_QPATH as c_int, c!("%s/%s"), dir, module);
-    com_printf!(c!("VM_Create(%s): native module %s linked in\n"), module, fqpath.as_ptr());
-    true
+    };
+    print(format!("VM_Create({}): native module {}/{} linked in\n", name, dir, name));
+    Some(Vm::new(module, syscalls, Some(imports), Kind::Native(native)))
 }
 
-/// Empties vm's slot. (A native module stays linked in: nothing to
-/// unload.)
-pub unsafe fn vm_free(vm: *mut Vm) {
-    *vm = Vm::EMPTY;
-
-    currentVM.store(null_mut(), Relaxed);
-    lastVM.store(null_mut(), Relaxed);
-}
-
-pub unsafe fn VM_Clear() {
-    for i in 0..MAX_VM {
-        *table(i) = Vm::EMPTY;
+/// Empties a slot. (A native module stays linked in: nothing to unload.)
+/// A call in the module goes on running with its own handle on it.
+pub fn vm_free(h: VmHandle) {
+    let mut s = st();
+    if let Some(slot) = s.table.get_mut(h.0) {
+        *slot = None;
     }
-    currentVM.store(null_mut(), Relaxed);
-    lastVM.store(null_mut(), Relaxed);
+    s.current = None;
+    s.last = None;
+}
+
+pub fn VM_Clear() {
+    // the modules are dropped after the guard is, whatever their drop does
+    let old = {
+        let mut s = st();
+        s.current = None;
+        s.last = None;
+        std::mem::take(&mut s.table)
+    };
+    drop(old);
 }
 
 // ---------------------------------------------------------------------
 // vm.c's entries
 
-pub unsafe fn VM_Free(vm: *mut Vm) {
-    vm_free(vm)
+pub fn VM_Free(h: VmHandle) {
+    vm_free(h)
 }
 
 //=================================================================
 
-unsafe extern "C-unwind" fn VM_ProfileSort(a: *const c_void, b: *const c_void) -> c_int {
-    let sa = &**(a as *const *const Symbol);
-    let sb = &**(b as *const *const Symbol);
-    sa.profile_count.cmp(&sb.profile_count) as c_int
-}
+pub fn VM_VmProfile_f() -> ComResult<()> {
+    let Some(h) = last_vm() else {
+        return Ok(());
+    };
+    let Some(vm) = vm_get(h) else {
+        return Ok(());
+    };
 
-extern "C-unwind" {
-    fn qsort(
-        base: *mut c_void,
-        n: usize,
-        size: usize,
-        cmp: unsafe extern "C-unwind" fn(*const c_void, *const c_void) -> c_int,
-    );
-}
-
-pub unsafe fn VM_VmProfile_f() -> ComResult<()> {
-    let vm = lastVM.load(Relaxed);
-    if vm.is_null() {
+    let mut symbols = vm.shared.symbols.borrow_mut();
+    if symbols.is_empty() {
         return Ok(());
     }
 
-    let vm = &mut *vm;
+    let total: f64 = symbols.iter().map(|s| s.profile_count as f64).sum();
+    // sorted by count (qsort of the C: glibc's merge sort, stable)
+    let mut sorted: Vec<&mut Symbol> = symbols.iter_mut().collect();
+    sorted.sort_by_key(|s| s.profile_count);
 
-    if vm.symbols.is_empty() {
-        return Ok(());
-    }
-
-    let total: f64 = vm.symbols.iter().map(|s| s.profile_count as f64).sum();
-    // qsort, as the C: its order of equal counts is glibc's
-    let mut sorted: Vec<*mut Symbol> = vm.symbols.iter_mut().map(|s| s as *mut Symbol).collect();
-    qsort(sorted.as_mut_ptr() as *mut c_void, sorted.len(), size_of::<*mut Symbol>(), VM_ProfileSort);
-
-    for &sym in &sorted {
-        let sym = &mut *sym;
+    for sym in sorted {
         let perc = c_dtoi((100.0f32 * sym.profile_count as f32) as f64 / total);
-        com_printf!(c!("%2i%% %9i %s\n"), perc, sym.profile_count, sym.name.as_ptr());
+        print(format!("{:>2}% {:>9} {}\n", perc, sym.profile_count, sym.name.to_string_lossy()));
         sym.profile_count = 0;
     }
 
-    com_printf!(c!("    %9.0f total\n"), total);
+    print(format!("    {:>9.0} total\n", total));
     Ok(())
 }
 
-pub unsafe fn VM_VmInfo_f() -> ComResult<()> {
-    com_printf!(c!("Registered virtual machines:\n"));
-    for i in 0..MAX_VM {
-        let vm = &*table(i);
-        if vm.name[0] == 0 {
+pub fn VM_VmInfo_f() -> ComResult<()> {
+    com_printf(c"Registered virtual machines:\n");
+    let vms: Vec<Option<Vm>> = st().table.to_vec();
+    for vm in vms {
+        let Some(vm) = vm else {
             break;
-        }
-        com_printf!(c!("%s : "), vm.name.as_ptr());
-        let Some(image) = vm.image() else {
-            com_printf!(c!("native\n"));
+        };
+        print(format!("{} : ", vm.name().to_string_lossy()));
+        let Some(len) = vm.image_len() else {
+            com_printf(c"native\n");
             continue;
         };
-        com_printf!(c!("interpreted\n"));
-        com_printf!(c!("    code length : %7i\n"), vm.code_length());
-        com_printf!(c!("    table length: %7i\n"), vm.prepared_code().map_or(0, |(_, t)| t.len() as c_int * 4));
-        com_printf!(c!("    data length : %7i\n"), image.len() as c_int);
+        com_printf(c"interpreted\n");
+        print(format!("    code length : {:>7}\n", vm.code_length()));
+        print(format!("    table length: {:>7}\n", vm.prepared_code().map_or(0, |(_, t)| t.len() as c_int * 4)));
+        print(format!("    data length : {:>7}\n", len));
     }
     Ok(())
 }

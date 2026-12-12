@@ -1,12 +1,11 @@
 //! q_shared.c and q_math.c, the stateless support routines that the engine
-//! and every game module share, with safe signatures ([`q_str`] and
+//! and every game module share, with safe signatures ([`q_shared`] and
 //! [`q_math`]), plus what all the ports need to stand in for C: the
 //! printf-style call-site macros ([`qvm_format!`], `va!`, `com_sprintf!`),
 //! and C's float-to-int conversion.
 //!
 //! One copy for the engine and the game modules linked into it, reached by
-//! Rust path. The crates not yet converted to safe Rust use q3raw's
-//! pointer-signature copy instead.
+//! Rust path.
 //!
 //! Part of the GPL Quake III Arena source port: GNU General Public License,
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id
@@ -16,8 +15,8 @@
 
 use std::ffi::{c_char, c_int};
 
-/// A C format and its arguments, as the call-site macros of the crates on
-/// raw pointers (q3raw's `com_printf!`, `com_error!` ...) and `com_err!` hand them to the function that owns
+/// A C format and its arguments, as the call-site macros (`com_printf!`,
+/// `com_error!` ...) hand them to the function that owns
 /// the buffer: called once with that buffer and its size, it formats with
 /// libc's `snprintf` (so glibc's formatting and the C's truncation stay
 /// exactly the C's) and returns snprintf's result. The arguments are
@@ -64,16 +63,16 @@ macro_rules! va {
 macro_rules! com_sprintf {
     ($dest:expr, $($t:tt)*) => {{
         let __com_sprintf_text = $crate::qvm_format!($($t)*);
-        $crate::q_str::Com_sprintf($dest, &__com_sprintf_text)
+        $crate::q_shared::Com_sprintf($dest, &__com_sprintf_text)
     }};
 }
 
-/// The engine's `Com_Printf(fmt, ...)` with a C `Fmt` (for q3sdl, which still
-/// formats with libc); the safe modules call [`q_str::com_printf`]
+/// The engine's `Com_Printf(fmt, ...)` with a C `Fmt` (for callers that format
+/// with libc); the safe modules call [`q_shared::com_printf`]
 #[macro_export]
 macro_rules! com_printf {
     ($($t:tt)*) => {
-        $crate::q_str::com_printf_fmt($crate::cfmt!($($t)*))
+        $crate::q_shared::com_printf_fmt($crate::cfmt!($($t)*))
     };
 }
 
@@ -81,7 +80,7 @@ macro_rules! com_printf {
 #[macro_export]
 macro_rules! com_dprintf {
     ($($t:tt)*) => {
-        $crate::q_str::com_dprintf_fmt($crate::cfmt!($($t)*))
+        $crate::q_shared::com_dprintf_fmt($crate::cfmt!($($t)*))
     };
 }
 
@@ -89,7 +88,7 @@ macro_rules! com_dprintf {
 #[macro_export]
 macro_rules! com_error {
     ($level:expr, $($t:tt)*) => {
-        $crate::q_str::com_error_fmt($level, $crate::cfmt!($($t)*))
+        $crate::q_shared::com_error_fmt($level, $crate::cfmt!($($t)*))
     };
 }
 
@@ -104,7 +103,6 @@ pub use q3core::libc;
 pub mod modules;
 pub mod q_math;
 pub mod q_shared;
-pub mod q_str;
 pub mod qvm_fmt;
 
 /// A C string literal.

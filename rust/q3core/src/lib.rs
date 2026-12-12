@@ -14,9 +14,11 @@
 #![allow(clippy::missing_safety_doc)]
 
 pub mod global;
+pub mod modreset;
 pub mod libc;
 pub mod cstr_raw;
 pub mod cvar;
 pub mod layout;
+pub mod region;
 pub mod c_div;
 pub mod ldouble;

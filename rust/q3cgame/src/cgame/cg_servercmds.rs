@@ -31,7 +31,7 @@
 
 use super::*;
 use std::ffi::{CStr, CString};
-use q3shared::q_str::Q_COLOR_ESCAPE;
+use q3shared::q_shared::Q_COLOR_ESCAPE;
 
 /// A NUL-terminated constant of menudef.h (a byte string) as a C string
 #[cfg(missionpack)]

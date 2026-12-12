@@ -58,13 +58,11 @@
 //!
 //! This file is part of Quake III Arena source code, GPL version 2 or later.
 
-#![allow(clippy::missing_safety_doc)]
-
 use q3shared::error::{com_error_value, ComResult};
 use std::ffi::c_int;
 
 use crate::common::{ERR_DROP, ERR_FATAL};
-use crate::vm::{header, VM_Debug, Vm, VmKind, MAX_VMSYSCALL_ARGS};
+use crate::vm::{header, VM_Debug, Vm, MAX_VMSYSCALL_ARGS};
 use q3shared::{c, cfmt, com_err};
 
 const OP_BREAK: c_int = 2;
@@ -210,6 +208,10 @@ impl Prepared {
 
         let out_of_range =
             || com_error_value(ERR_FATAL, cfmt!(c!("%s"), c!("VM_PrepareInterpreter: pc > header->codeLength")));
+        // every instruction takes a byte of code at least
+        if count > n {
+            return Err(out_of_range());
+        }
         // the code bytes, which must lie inside the file
         let bytes = usize::try_from(h.codeOffset)
             .ok()
@@ -294,122 +296,126 @@ impl Prepared {
 }
 
 /// (int)f as the C compiles it on x86-64: cvttss2si, which gives INT_MIN
-/// for NaN and out-of-range values (as c_ftoi, in one instruction).
+/// for NaN and out-of-range values.
 #[inline(always)]
 fn ftoi(f: f32) -> c_int {
-    #[cfg(target_arch = "x86_64")]
-    // SAFETY: SSE is part of x86-64
-    unsafe {
-        use std::arch::x86_64::{_mm_cvttss_si32, _mm_set_ss};
-        _mm_cvttss_si32(_mm_set_ss(f))
-    }
-    #[cfg(not(target_arch = "x86_64"))]
     q3shared::c_ftoi(f)
 }
 
-/// The interpreter's view of one call: the image and code, bounds-checked
-/// where the C trusts the bytecode.
-struct Machine {
-    image: *mut u8,
-    image_len: i64,
+/// The interpreter's view of one call: the code and tables, and the
+/// image's size. The image itself is passed to each access.
+struct Machine<'a> {
+    image_len: usize,
     /// Prepared::code: code_mask + 1 ints, a power of two
-    code: *const c_int,
+    code: &'a [c_int],
     code_mask: usize,
     code_len: c_int,
-    pointers: *const c_int,
-    n_pointers: c_int,
+    pointers: &'a [c_int],
     /// Prepared::room
-    room: *const [u8; 2],
+    room: &'a [[u8; 2]],
     /// image_len - 1 (the length is a power of two)
     mask: c_int,
 }
 
-impl Machine {
+/// Copies as much of `bytes` as fits at `a` in `img`.
+#[inline(always)]
+fn put(img: &mut [u8], a: usize, bytes: &[u8]) {
+    if let Some(dst) = img.get_mut(a..) {
+        let n = dst.len().min(bytes.len());
+        dst[..n].copy_from_slice(&bytes[..n]);
+    }
+}
+
+impl Machine<'_> {
     /// The int at pc in the translated code.
     #[inline(always)]
-    unsafe fn code(&self, pc: c_int) -> ComResult<c_int> {
+    fn code(&self, pc: c_int) -> ComResult<c_int> {
         if pc < 0 || pc >= self.code_len {
             return com_err!(ERR_DROP, c!("%s"), c!("VM pc out of range"));
         }
-        Ok(*self.code.add((pc as u32 as usize) & self.code_mask))
+        Ok(self.code[(pc as u32 as usize) & self.code_mask])
     }
 
     /// The int at pc, for a segment proven to stay inside the code. The
     /// index is masked into the copy all the same.
     #[inline(always)]
-    unsafe fn code_unchecked(&self, pc: c_int) -> ComResult<c_int> {
+    fn code_unchecked(&self, pc: c_int) -> ComResult<c_int> {
         debug_assert!(pc >= 0 && pc < self.code_len);
-        Ok(*self.code.add((pc as u32 as usize) & self.code_mask))
+        Ok(self.code[(pc as u32 as usize) & self.code_mask])
     }
 
     /// Whether the segment at pc can run without per-instruction checks
     /// with the operand stack at sp: every instruction in it then starts
     /// with 1 <= sp <= MAX_STACK, as the checks require.
     #[inline(always)]
-    unsafe fn fast_entry(&self, pc: c_int, sp: isize) -> bool {
+    fn fast_entry(&self, pc: c_int, sp: isize) -> bool {
         if (pc as u32) >= self.code_len as u32 {
             return false;
         }
-        let [fall, rise] = *self.room.add(pc as usize);
+        let Some(&[fall, rise]) = self.room.get(pc as usize) else {
+            return false;
+        };
         sp > fall as isize && sp + rise as isize <= MAX_STACK as isize
     }
 
     /// The code offset of an instruction, for a jump or call.
     #[inline(always)]
-    unsafe fn target(&self, instruction: c_int) -> ComResult<c_int> {
-        if instruction < 0 || instruction >= self.n_pointers {
-            return com_err!(ERR_DROP, c!("%s"), c!("VM pc out of range"));
+    fn target(&self, instruction: c_int) -> ComResult<c_int> {
+        match usize::try_from(instruction).ok().and_then(|i| self.pointers.get(i)) {
+            Some(&t) => Ok(t),
+            None => com_err!(ERR_DROP, c!("%s"), c!("VM pc out of range")),
         }
-        Ok(*self.pointers.add(instruction as usize))
     }
 
-    /// An unmasked program-stack word, which must be inside the image.
+    /// An unmasked program-stack word's offset, which must be inside the image.
     #[inline(always)]
-    unsafe fn stack_word(&self, addr: c_int) -> ComResult<*mut c_int> {
-        if addr < 0 || addr as i64 + 4 > self.image_len {
+    fn stack_word(&self, addr: c_int) -> ComResult<usize> {
+        if addr < 0 || addr as usize + 4 > self.image_len {
             return com_err!(ERR_DROP, c!("%s"), c!("VM program stack out of range"));
         }
-        Ok(self.image.add(addr as usize) as *mut c_int)
+        Ok(addr as usize)
     }
 
     #[inline(always)]
-    unsafe fn get(&self, addr: c_int) -> ComResult<c_int> {
-        Ok(self.stack_word(addr)?.read_unaligned())
+    fn get(&self, img: &[u8], addr: c_int) -> ComResult<c_int> {
+        let a = self.stack_word(addr)?;
+        Ok(c_int::from_le_bytes([img[a], img[a + 1], img[a + 2], img[a + 3]]))
     }
 
     #[inline(always)]
-    unsafe fn set(&self, addr: c_int, v: c_int) -> ComResult<()> {
-        self.stack_word(addr)?.write_unaligned(v);
+    fn set(&self, img: &mut [u8], addr: c_int, v: c_int) -> ComResult<()> {
+        let a = self.stack_word(addr)?;
+        img[a..a + 4].copy_from_slice(&v.to_le_bytes());
         Ok(())
     }
 
     /// n bytes at a masked address, little-endian; bytes past the end of
     /// the image read as 0.
     #[inline(always)]
-    unsafe fn load(&self, addr: c_int, n: usize) -> u32 {
+    fn load(&self, img: &[u8], addr: c_int, n: usize) -> u32 {
         let a = (addr & self.mask) as usize;
-        if a as i64 + n as i64 <= self.image_len {
-            match n {
-                1 => *self.image.add(a) as u32,
-                2 => (self.image.add(a) as *const u16).read_unaligned() as u32,
-                _ => (self.image.add(a) as *const u32).read_unaligned(),
-            }
-        } else {
-            let mut v = 0u32;
-            for i in 0..n {
-                if (a + i) as i64 >= self.image_len {
-                    break;
-                }
-                v |= (*self.image.add(a + i) as u32) << (8 * i);
-            }
-            v
+        if let Some(s) = img.get(a..a + n) {
+            return match n {
+                1 => s[0] as u32,
+                2 => u16::from_le_bytes([s[0], s[1]]) as u32,
+                _ => u32::from_le_bytes([s[0], s[1], s[2], s[3]]),
+            };
         }
+        let mut v = 0u32;
+        for i in 0..n {
+            match img.get(a + i) {
+                Some(&b) => v |= (b as u32) << (8 * i),
+                None => break,
+            }
+        }
+        v
     }
 }
 
-/// vmMain(args[0..10]) of an interpreted VM. A raw pointer: a syscall can
-/// enter the VM again, or free it.
-pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> ComResult<c_int> {
+/// vmMain(args[0..10]) of an interpreted VM. The VM's data segment is
+/// borrowed only between syscalls: a syscall can enter the VM again (the
+/// program stack and call level are left for it), or free it.
+pub fn VM_CallInterpreted(vm: &Vm, args: &[c_int]) -> ComResult<c_int> {
     // stack[s] is the C's stack[s - 1]: the C keeps one spare int below its
     // operand stack, and s = 0 is that spare. Slack above the top takes
     // the one write past it that the overflow check then catches. Every
@@ -417,38 +423,44 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> ComResult<c_int
     let mut stack = [0 as c_int; STACK_MASK + 1];
     let mut sp: isize = 1; // the C's opStack = stack
 
-    let (image, held) = match &(*vm).kind {
-        VmKind::Interpreted(i) => (i.image, i.prepared.clone()),
-        _ => return com_err!(ERR_FATAL, c!("%s"), c!("VM_CallInterpreted on a native vm")),
+    let Some(interp) = vm.interp() else {
+        return com_err!(ERR_FATAL, c!("%s"), c!("VM_CallInterpreted on a native vm"));
     };
+    let prepared: &Prepared = &interp.prepared;
+    let mut mem = interp.mem.borrow_mut();
 
     // we might be called recursively, so this might not be the very top
-    let stack_on_entry = (*vm).program_stack;
+    let stack_on_entry = vm.program_stack();
     let mut program_stack = stack_on_entry;
 
-    // held keeps the code alive while the run lasts, even if the VM is
-    // freed meanwhile (a syscall can free it)
-    let prepared: &Prepared = &held;
     let m = Machine {
-        image: image as *mut u8,
-        image_len: image.len() as i64,
-        code: prepared.code.as_ptr(),
+        image_len: mem.len(),
+        code: &prepared.code,
         code_mask: prepared.code.len() - 1,
         code_len: prepared.code_len,
-        pointers: prepared.targets.as_ptr(),
-        n_pointers: prepared.targets.len() as c_int,
-        room: prepared.room.as_ptr(),
-        mask: (image.len() - 1) as c_int,
+        pointers: &prepared.targets,
+        room: &prepared.room,
+        mask: (mem.len() - 1) as c_int,
     };
+    macro_rules! img {
+        () => {
+            &mut mem[..]
+        };
+    }
+    macro_rules! imgr {
+        () => {
+            &mem[..]
+        };
+    }
 
     program_stack = program_stack.wrapping_sub(48);
     for i in (0..10).rev() {
-        m.set(program_stack.wrapping_add(8 + 4 * i as c_int), args[i])?;
+        m.set(img!(), program_stack.wrapping_add(8 + 4 * i as c_int), args.get(i).copied().unwrap_or(0))?;
     }
-    m.set(program_stack.wrapping_add(4), 0)?; // return stack
-    m.set(program_stack, -1)?; // will terminate the loop on return
+    m.set(img!(), program_stack.wrapping_add(4), 0)?; // return stack
+    m.set(img!(), program_stack, -1)?; // will terminate the loop on return
 
-    (*vm).call_level = 0;
+    vm.set_call_level(0);
     VM_Debug(0);
 
     let mut pc: c_int = 0;
@@ -517,28 +529,29 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> ComResult<c_int
                     pc += 4;
                 }
 
-                OP_LOAD4 => at!(sp) = m.load(r0!(), 4) as c_int,
-                OP_LOAD2 => at!(sp) = m.load(r0!(), 2) as c_int,
-                OP_LOAD1 => at!(sp) = m.load(r0!(), 1) as c_int,
+                OP_LOAD4 => at!(sp) = m.load(imgr!(), r0!(), 4) as c_int,
+                OP_LOAD2 => at!(sp) = m.load(imgr!(), r0!(), 2) as c_int,
+                OP_LOAD1 => at!(sp) = m.load(imgr!(), r0!(), 1) as c_int,
 
                 OP_STORE4 => {
                     let a = (r1!() & (m.mask & !3)) as usize;
-                    (m.image.add(a) as *mut c_int).write_unaligned(r0!());
+                    put(img!(), a, &r0!().to_le_bytes());
                     sp -= 2;
                 }
                 OP_STORE2 => {
                     let a = (r1!() & (m.mask & !1)) as usize;
-                    (m.image.add(a) as *mut i16).write_unaligned(r0!() as i16);
+                    put(img!(), a, &(r0!() as i16).to_le_bytes());
                     sp -= 2;
                 }
                 OP_STORE1 => {
-                    *m.image.add((r1!() & m.mask) as usize) = r0!() as u8;
+                    let a = (r1!() & m.mask) as usize;
+                    put(img!(), a, &[r0!() as u8]);
                     sp -= 2;
                 }
 
                 OP_ARG => {
                     // single byte offset from programStack
-                    m.set(m.$fetch(pc)?.wrapping_add(program_stack), r0!())?;
+                    m.set(img!(), m.$fetch(pc)?.wrapping_add(program_stack), r0!())?;
                     sp -= 1;
                     pc += 1;
                 }
@@ -550,18 +563,18 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> ComResult<c_int
                     let desti = r1!() & m.mask;
                     count = (srci.wrapping_add(count) & m.mask).wrapping_sub(srci);
                     count = (desti.wrapping_add(count) & m.mask).wrapping_sub(desti);
-                    let src = m.image.add(srci as usize) as *const c_int;
-                    let dest = m.image.add(desti as usize) as *mut c_int;
-                    if ((src as usize | dest as usize) as c_int | count) & 3 != 0 {
+                    if (srci | desti | count) & 3 != 0 {
                         return com_err!(ERR_DROP, c!("%s"), c!("OP_BLOCK_COPY not dword aligned"));
                     }
                     count >>= 2;
                     // the destination stays inside the image, the source can run
                     // past its end: those words are 0 (both are 4-aligned)
-                    let src_words = (m.image_len - srci as i64) / 4;
+                    let src_words = (m.image_len as i64 - srci as i64) / 4;
                     let mut i = count - 1;
                     while i >= 0 {
-                        *dest.add(i as usize) = if (i as i64) < src_words { *src.add(i as usize) } else { 0 };
+                        let s = srci as usize + 4 * i as usize;
+                        let w = if (i as i64) < src_words { m.load(imgr!(), s as c_int, 4) } else { 0 };
+                        put(img!(), desti as usize + 4 * i as usize, &w.to_le_bytes());
                         i -= 1;
                     }
                     pc += 4;
@@ -570,37 +583,32 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> ComResult<c_int
 
                 OP_CALL => {
                     // save current program counter
-                    m.set(program_stack, pc)?;
+                    m.set(img!(), program_stack, pc)?;
                     // jump to the location on the stack
                     pc = r0!();
                     sp -= 1;
                     if pc < 0 {
                         // system call: save the stack to allow recursive VM entry
-                        let temp = (*vm).call_level;
-                        (*vm).program_stack = program_stack.wrapping_sub(4);
-                        m.set(program_stack.wrapping_add(4), -1 - pc)?;
+                        let temp = vm.call_level();
+                        vm.set_program_stack(program_stack.wrapping_sub(4));
+                        m.set(img!(), program_stack.wrapping_add(4), -1 - pc)?;
                         // the arguments on the VM stack are 32-bit; the syscall
                         // handlers take intptr_t, sign-extended
                         let mut syscall_args = [0isize; MAX_VMSYSCALL_ARGS];
-                        let first = program_stack.wrapping_add(4);
-                        if first >= 0 && first as i64 + 4 * MAX_VMSYSCALL_ARGS as i64 <= m.image_len {
-                            // all inside the image, where masking changes nothing
-                            let words = m.image.add(first as usize) as *const c_int;
-                            for (i, a) in syscall_args.iter_mut().enumerate() {
-                                *a = words.add(i).read_unaligned() as isize;
-                            }
-                        } else {
-                            for (i, a) in syscall_args.iter_mut().enumerate() {
-                                let addr = program_stack.wrapping_add(4 + 4 * i as c_int) & m.mask;
-                                *a = m.load(addr, 4) as c_int as isize;
-                            }
+                        for (i, a) in syscall_args.iter_mut().enumerate() {
+                            let addr = program_stack.wrapping_add(4 + 4 * i as c_int);
+                            *a = m.load(imgr!(), addr, 4) as c_int as isize;
                         }
-                        let r = (*vm).syscall(&mut syscall_args)?;
+                        // the data segment is free while the syscall runs: it can
+                        // call the VM again
+                        drop(mem);
+                        let r = vm.syscall(&syscall_args)?;
+                        mem = interp.mem.borrow_mut();
                         // save return value
                         sp += 1;
                         at!(sp) = r as c_int;
-                        pc = m.get(program_stack)?;
-                        (*vm).call_level = temp;
+                        pc = m.get(imgr!(), program_stack)?;
+                        vm.set_call_level(temp);
                     } else {
                         pc = m.target(pc)?;
                     }
@@ -623,7 +631,7 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> ComResult<c_int
                     let v1 = m.$fetch(pc)?;
                     program_stack = program_stack.wrapping_add(v1);
                     // grab the saved program counter
-                    pc = m.get(program_stack)?;
+                    pc = m.get(imgr!(), program_stack)?;
                     // check for leaving the VM
                     if pc == -1 {
                         break $run;
@@ -761,7 +769,7 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> ComResult<c_int
         return com_err!(ERR_DROP, c!("Interpreter error: opStack = %i"), sp as c_int - 1);
     }
 
-    (*vm).program_stack = stack_on_entry;
+    vm.set_program_stack(stack_on_entry);
 
     // return the result
     Ok(at!(sp))

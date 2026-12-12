@@ -2,7 +2,7 @@
 //! Generated once from id's header by bindgen; edited by hand since.
 
 use crate::*;
-use core::ffi::{c_char, c_int, c_void, CStr};
+use core::ffi::{c_char, c_int, CStr};
 
 pub const REF_API_VERSION: i32 = 8;
 /// What the renderer gives the client (tr_public.h's refexport_t, from
@@ -89,42 +89,5 @@ pub trait RefExport: Sync {
     fn inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> qboolean;
 }
 
-/// What the client gives the renderer (tr_public.h's refimport_t, to
-/// GetRefAPI): the engine functions it calls, as a Rust trait.
-pub trait RefImport: Sync {
-    fn Printf(&self, printLevel: c_int, msg: &CStr);
-    fn Error(&self, errorLevel: c_int, msg: &CStr);
-    fn Milliseconds(&self) -> c_int;
-    fn Hunk_Alloc(&self, size: c_int, pref: ha_pref) -> *mut c_void;
-    fn Malloc(&self, bytes: c_int) -> *mut c_void;
-    fn Free(&self, buf: *mut c_void);
-    fn Cvar_Get(&self, name: &CStr, value: &CStr, flags: c_int) -> *mut cvar_t;
-    fn Cvar_Set(&self, name: &CStr, value: Option<&CStr>);
-    fn Cmd_AddCommand(&self, name: &CStr, cmd: Option<unsafe fn()>);
-    fn Cmd_RemoveCommand(&self, name: &CStr);
-    fn Cmd_Argc(&self) -> c_int;
-    fn Cmd_Argv(&self, i: c_int) -> *mut c_char;
-    fn CM_DrawDebugSurface(&self, drawPoly: Option<unsafe fn(color: c_int, numPoints: c_int, points: *mut f32)>);
-    fn FS_ReadFile(&self, name: &CStr, buf: *mut *mut c_void) -> c_int;
-    fn FS_FreeFile(&self, buf: *mut c_void);
-    fn FS_ListFiles(
-        &self,
-        name: &CStr,
-        extension: &CStr,
-        numfilesfound: &mut c_int,
-    ) -> *mut *mut c_char;
-    fn FS_FreeFileList(&self, filelist: *mut *mut c_char);
-    fn FS_WriteFile(&self, qpath: &CStr, buffer: &[u8]);
-    fn FS_FileExists(&self, file: &CStr) -> qboolean;
-    fn CIN_UploadCinematic(&self, handle: c_int);
-    fn CIN_PlayCinematic(
-        &self,
-        arg0: &CStr,
-        xpos: c_int,
-        ypos: c_int,
-        width: c_int,
-        height: c_int,
-        bits: c_int,
-    ) -> c_int;
-    fn CIN_RunCinematic(&self, handle: c_int) -> e_status;
-}
+// The import table, refimport_t, is `q3shared::modules::RefImport`: its
+// Cvar_Get returns a q3core `CvarRef`, and q3core depends on this crate.

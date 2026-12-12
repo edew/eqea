@@ -31,7 +31,7 @@ pub const CS_PRIMED: clientState_t = 3;
 pub const CS_ACTIVE: clientState_t = 4;
 pub type clientState_t = ::core::ffi::c_uint;
 #[repr(C)]
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Clone)]
 pub struct client_s {
     pub state: clientState_t,
     pub userinfo: [::core::ffi::c_char; 1024usize],
@@ -72,7 +72,7 @@ pub struct client_s {
     pub gotCP: qboolean,
     pub netchan: netchan_t,
 }
-crate::zeroed_default!(client_s);
+q3zero::zeroed_default_but!(client_s, netchan);
 pub type client_t = client_s;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]

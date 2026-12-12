@@ -6,6 +6,7 @@
 //! Software, Inc.
 
 // the C's names, kept
+#![forbid(unsafe_code)]
 #![deny(unused_must_use)]
 #![allow(non_snake_case, non_upper_case_globals)]
 

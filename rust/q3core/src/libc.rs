@@ -40,6 +40,12 @@ pub fn c_rand() -> c_int {
     unsafe { rand() }
 }
 
+/// libc's `srand(seed)`
+pub fn c_srand(seed: u32) {
+    // SAFETY: no pointers; the engine's thread only
+    unsafe { srand(seed) }
+}
+
 /// libc's `atof(s)`
 pub fn c_atof(s: &std::ffi::CStr) -> c_double {
     // SAFETY: a NUL-terminated string
@@ -75,5 +81,56 @@ pub fn c_ctime_now() -> std::ffi::CString {
             return std::ffi::CString::default();
         }
         std::ffi::CStr::from_ptr(p).to_owned()
+    }
+}
+
+extern "C" {
+    fn localtime(t: *const std::ffi::c_long) -> *mut CTm;
+    fn raise(sig: c_int) -> c_int;
+}
+
+/// glibc's struct tm
+#[repr(C)]
+struct CTm {
+    tm_sec: c_int,
+    tm_min: c_int,
+    tm_hour: c_int,
+    tm_mday: c_int,
+    tm_mon: c_int,
+    tm_year: c_int,
+    tm_wday: c_int,
+    tm_yday: c_int,
+    tm_isdst: c_int,
+    tm_gmtoff: std::ffi::c_long,
+    tm_zone: *const c_char,
+}
+
+/// libc's `time(NULL)`
+pub fn c_time() -> std::ffi::c_long {
+    // SAFETY: time(NULL) is allowed
+    unsafe { time(std::ptr::null_mut()) }
+}
+
+/// libc's `localtime(&t)`: `[tm_sec, tm_min, tm_hour, tm_mday, tm_mon,
+/// tm_year, tm_wday, tm_yday, tm_isdst]`, copied out of its static buffer;
+/// `None` if it returned NULL
+pub fn c_localtime(t: std::ffi::c_long) -> Option<[c_int; 9]> {
+    // SAFETY: localtime reads t and returns a static struct (or NULL),
+    // copied before anything else can call it
+    unsafe {
+        let p = localtime(&t);
+        if p.is_null() {
+            return None;
+        }
+        let tm = &*p;
+        Some([tm.tm_sec, tm.tm_min, tm.tm_hour, tm.tm_mday, tm.tm_mon, tm.tm_year, tm.tm_wday, tm.tm_yday, tm.tm_isdst])
+    }
+}
+
+/// libc's `raise(sig)`
+pub fn c_raise(sig: c_int) {
+    // SAFETY: raising a signal in this process, as the C's crash command did
+    unsafe {
+        raise(sig);
     }
 }

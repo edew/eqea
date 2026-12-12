@@ -10,13 +10,12 @@
 //! `bit` by 8, MSG_ReadDeltaKey's mask has one bit too many, and so on.
 use q3shared::com_err;
 use q3shared::error::ComResult;
-use std::ffi::{c_char, c_int, CStr};
+use std::ffi::{c_int, CStr, CString};
 use std::sync::LazyLock;
 
 use crate::huffman::{get_bit, put_bit, Huff, Huffman};
-use crate::sys::{entityState_t, msg_t, playerState_t, usercmd_t};
+use crate::sys::{entityState_t, msg_t, playerState_t, usercmd_t, Words};
 use q3shared::c_ftoi;
-use q3shared::global::Global;
 
 const ERR_FATAL: c_int = 0;
 const ERR_DROP: c_int = 1;
@@ -29,14 +28,12 @@ const MAX_STRING_CHARS: usize = 1024;
 const BIG_INFO_STRING: usize = 8192;
 
 fn shownet() -> c_int {
-    // SAFETY: the host table is set before any message is parsed
-    unsafe { crate::host::client().shownet() }
+    crate::host::client().shownet()
 }
 
 /// Com_Printf with a plain format string.
 fn print(fmt: &CStr) {
-    // SAFETY: no conversions in fmt
-    unsafe { com_printf!(fmt.as_ptr()) }
+    q3shared::q_shared::com_printf(fmt)
 }
 
 // ---- the Huffman tables ---------------------------------------------------
@@ -56,35 +53,14 @@ static HUFF: LazyLock<Huffman> = LazyLock::new(|| {
 
 // ---- message buffers -------------------------------------------------------
 
-/// The message's buffer, `maxsize` bytes from `data`. msg_t keeps id's
-/// layout, a pointer and a size that MSG_Init sets, so this is the one place
-/// that trusts them; everything past it is bounds-checked.
-///
-/// # Safety
-/// `m.data` must point to `m.maxsize` bytes that nothing else uses while the
-/// slice lives (MSG_Init's contract).
-pub(crate) unsafe fn msg_buffer<'a>(m: &msg_t) -> &'a mut [u8] {
-    if m.data.is_null() || m.maxsize <= 0 {
-        return &mut [];
-    }
-    std::slice::from_raw_parts_mut(m.data, m.maxsize as usize)
-}
-
-/// Make `buf` a message over the `length` bytes at `data`. Called by name
-/// from q3platform.
-///
-/// # Safety
-/// `buf` must be valid, and `data` hold `length` bytes for as long as the
-/// message is used, through no other path while it is.
-pub unsafe fn MSG_Init(buf: *mut msg_t, data: *mut u8, length: c_int) {
+/// Make `buf` an empty message with room for `length` bytes.
+pub fn MSG_Init(buf: &mut msg_t, length: c_int) {
     LazyLock::force(&HUFF);
-    *buf = msg_t { data, maxsize: length, ..Default::default() };
+    *buf = msg_t::with_capacity(length);
 }
 
-/// # Safety
-/// As MSG_Init.
-pub unsafe fn MSG_InitOOB(buf: &mut msg_t, data: *mut u8, length: c_int) {
-    MSG_Init(buf, data, length);
+pub fn MSG_InitOOB(buf: &mut msg_t, length: c_int) {
+    MSG_Init(buf, length);
     buf.oob = QTRUE;
 }
 
@@ -104,20 +80,19 @@ pub fn MSG_BeginReadingOOB(msg: &mut msg_t) {
     msg.oob = QTRUE;
 }
 
-/// `src` copied into a new message over `data`.
-///
-/// # Safety
-/// As MSG_Init for `data` and `length`.
-pub unsafe fn MSG_Copy(buf: &mut msg_t, data: *mut u8, length: c_int, src: &msg_t) -> ComResult<()> {
+/// `src` copied into a new message with room for `length` bytes.
+pub fn MSG_Copy(buf: &mut msg_t, length: c_int, src: &msg_t) -> ComResult<()> {
     if length < src.cursize {
         return com_err!(ERR_DROP, c"MSG_Copy: can't copy into a smaller msg_t buffer".as_ptr());
     }
-    *buf = *src;
-    buf.data = data;
+    let mut data = vec![0u8; length.max(0) as usize];
+    let n = (src.cursize.max(0) as usize).min(src.data.len()).min(data.len());
+    data[..n].copy_from_slice(&src.data[..n]);
+    *buf = src.clone();
     // the C keeps src's maxsize; past `length` it would overrun
     buf.maxsize = src.maxsize.min(length);
-    let n = src.cursize.max(0) as usize;
-    msg_buffer(buf)[..n].copy_from_slice(&msg_buffer(src)[..n]);
+    data.truncate(buf.maxsize.max(0) as usize);
+    buf.data = data;
     Ok(())
 }
 
@@ -131,14 +106,12 @@ pub fn MSG_WriteBits(m: &mut msg_t, mut value: c_int, mut bits: c_int) -> ComRes
         return Ok(());
     }
     if bits == 0 || bits < -31 || bits > 32 {
-        // SAFETY: the format takes one int
         return com_err!(ERR_DROP, c"MSG_WriteBits: bad bits %i".as_ptr(), bits);
     }
     if bits < 0 {
         bits = -bits;
     }
-    // SAFETY: the msg_t came from MSG_Init
-    let data = unsafe { msg_buffer(m) };
+    let data = &mut m.data[..];
     if m.oob != 0 {
         let at = m.cursize as usize;
         match bits {
@@ -157,7 +130,6 @@ pub fn MSG_WriteBits(m: &mut msg_t, mut value: c_int, mut bits: c_int) -> ComRes
                 m.cursize += 4;
                 m.bit += 8; // sic
             }
-            // SAFETY: the format takes one int
             _ => return com_err!(ERR_DROP, c"can't read %d bits\n".as_ptr(), bits),
         }
     } else {
@@ -200,8 +172,7 @@ pub fn MSG_ReadBits(m: &mut msg_t, mut bits: c_int) -> ComResult<c_int> {
     if sgn {
         bits = -bits;
     }
-    // SAFETY: the msg_t came from MSG_Init
-    let data = unsafe { msg_buffer(m) };
+    let data = &m.data[..];
     if m.oob != 0 {
         match bits {
             8 => {
@@ -221,7 +192,6 @@ pub fn MSG_ReadBits(m: &mut msg_t, mut bits: c_int) -> ComResult<c_int> {
                 m.readcount += 4;
                 m.bit += 32;
             }
-            // SAFETY: the format takes one int
             _ => return com_err!(ERR_DROP, c"can't read %d bits\n".as_ptr(), bits),
         }
     } else {
@@ -315,30 +285,10 @@ pub fn MSG_ReadLong(msg: &mut msg_t) -> ComResult<c_int> {
     Ok(read_checked(msg, 32, |c| c)?)
 }
 
-/// The C returns its strings in static buffers, valid until the next call.
-struct MsgStrings {
-    string: [u8; MAX_STRING_CHARS],
-    big_string: [u8; BIG_INFO_STRING],
-    string_line: [u8; MAX_STRING_CHARS],
-}
-
-static STRINGS: Global<MsgStrings> = Global::new(MsgStrings {
-    string: [0; MAX_STRING_CHARS],
-    big_string: [0; BIG_INFO_STRING],
-    string_line: [0; MAX_STRING_CHARS],
-});
-
-/// The string buffers; reading a string calls nothing that comes back.
-#[inline(always)]
-fn strings() -> &'static mut MsgStrings {
-    // SAFETY: the engine's thread only; each borrow ends with the read
-    unsafe { STRINGS.get() }
-}
-
-/// Read up to a NUL (or newline) into `out`, with '%' and optionally bytes
-/// above 127 replaced by '.'.
-fn read_string(msg: &mut msg_t, out: &mut [u8], high_to_dot: bool, newline_ends: bool) -> ComResult<*mut c_char> {
-    let mut l = 0;
+/// Read up to a NUL (or newline) into a string of at most `max - 1` bytes,
+/// with '%' and optionally bytes above 127 replaced by '.'.
+fn read_string(msg: &mut msg_t, max: usize, high_to_dot: bool, newline_ends: bool) -> ComResult<CString> {
+    let mut out = Vec::new();
     loop {
         let mut c = MSG_ReadByte(msg)?; // ReadByte so -1 is out of bounds
         if c == -1 || c == 0 || (newline_ends && c == b'\n' as c_int) {
@@ -351,33 +301,26 @@ fn read_string(msg: &mut msg_t, out: &mut [u8], high_to_dot: bool, newline_ends:
         if high_to_dot && c > 127 {
             c = b'.' as c_int;
         }
-        out[l] = c as u8;
-        l += 1;
-        if l >= out.len() - 1 {
+        out.push(c as u8);
+        if out.len() >= max - 1 {
             break;
         }
     }
-    out[l] = 0;
-    Ok(out.as_mut_ptr() as *mut c_char)
+    Ok(CString::new(out).unwrap_or_default())
 }
 
-/// The string, in a buffer valid until the next MSG_ReadString.
-pub fn MSG_ReadString(msg: &mut msg_t) -> ComResult<*mut c_char> {
-    // SAFETY: the engine reads messages on one thread, and no reference to
-    // the buffer outlives the call
-    Ok(read_string(msg, &mut strings().string, true, false)?)
+pub fn MSG_ReadString(msg: &mut msg_t) -> ComResult<CString> {
+    read_string(msg, MAX_STRING_CHARS, true, false)
 }
 
 /// As MSG_ReadString, up to BIG_INFO_STRING, keeping bytes above 127.
-pub fn MSG_ReadBigString(msg: &mut msg_t) -> ComResult<*mut c_char> {
-    // SAFETY: as MSG_ReadString
-    Ok(read_string(msg, &mut strings().big_string, false, false)?)
+pub fn MSG_ReadBigString(msg: &mut msg_t) -> ComResult<CString> {
+    read_string(msg, BIG_INFO_STRING, false, false)
 }
 
 /// As MSG_ReadString, ending at a newline too, keeping bytes above 127.
-pub fn MSG_ReadStringLine(msg: &mut msg_t) -> ComResult<*mut c_char> {
-    // SAFETY: as MSG_ReadString
-    Ok(read_string(msg, &mut strings().string_line, false, true)?)
+pub fn MSG_ReadStringLine(msg: &mut msg_t) -> ComResult<CString> {
+    read_string(msg, MAX_STRING_CHARS, false, true)
 }
 
 pub fn MSG_ReadData(msg: &mut msg_t, data: &mut [u8]) -> ComResult<()> {
@@ -620,29 +563,8 @@ static PLAYER_STATE_FIELDS: [NetField; 48] = fields!(playerState_t;
     loopSound => 16,
 );
 
-/// A state struct made only of 4-byte fields, so it can be read and
-/// written as words.
-///
-/// # Safety
-/// The type must be `repr(C)` with only `i32`/`f32` fields (no padding).
-unsafe trait Words: Sized {
-    fn words(&self) -> &[c_int] {
-        // SAFETY: the trait's contract
-        unsafe { std::slice::from_raw_parts(self as *const Self as *const c_int, size_of::<Self>() / 4) }
-    }
-    fn words_mut(&mut self) -> &mut [c_int] {
-        // SAFETY: the trait's contract
-        unsafe { std::slice::from_raw_parts_mut(self as *mut Self as *mut c_int, size_of::<Self>() / 4) }
-    }
-}
-// SAFETY: id's net structs: ints, floats, and arrays and structs of them
-unsafe impl Words for entityState_t {}
-// SAFETY: as above
-unsafe impl Words for playerState_t {}
-const _: () = assert!(size_of::<entityState_t>() % 4 == 0 && align_of::<entityState_t>() == 4);
-const _: () = assert!(size_of::<playerState_t>() % 4 == 0 && align_of::<playerState_t>() == 4);
 // every entityState_t field but number is in the table
-const _: () = assert!(ENTITY_STATE_FIELDS.len() + 1 == size_of::<entityState_t>() / 4);
+const _: () = assert!(ENTITY_STATE_FIELDS.len() + 1 == std::mem::size_of::<entityState_t>() / 4);
 
 // a float is sent as a 13-bit integer when it is one and fits
 const FLOAT_INT_BITS: c_int = 13;
@@ -721,13 +643,10 @@ fn read_fields(
 ) -> ComResult<()> {
     let fmt = |f: &NetField, conv: &CStr, v: c_int, float: bool| {
         if show {
-            // SAFETY: the format takes a string and an int or a double
-            unsafe {
-                if float {
-                    com_printf!(c"%s:%f ".as_ptr(), f.name.as_ptr(), f32::from_bits(v as u32) as f64);
-                } else {
-                    com_printf!(conv.as_ptr(), f.name.as_ptr(), v);
-                }
+            if float {
+                com_printf!(c"%s:%f ".as_ptr(), f.name.as_ptr(), f32::from_bits(v as u32) as f64);
+            } else {
+                com_printf!(conv.as_ptr(), f.name.as_ptr(), v);
             }
         }
     };
@@ -778,7 +697,6 @@ pub fn MSG_WriteDeltaEntity(
         return Ok(());
     };
     if to.number < 0 || to.number >= MAX_GENTITIES {
-        // SAFETY: the format takes one int
         return com_err!(ERR_FATAL, c"MSG_WriteDeltaEntity: Bad entity number: %i".as_ptr(), to.number);
     }
     // a NULL from with a non-NULL to is a crash in the C
@@ -820,7 +738,6 @@ pub fn MSG_ReadDeltaEntity(
     number: c_int,
 ) -> ComResult<()> {
     if !(0..MAX_GENTITIES).contains(&number) {
-        // SAFETY: the format takes one int
         return com_err!(ERR_DROP, c"Bad delta entity number: %i".as_ptr(), number);
     }
     let start_bit = bit_position(msg);
@@ -831,8 +748,7 @@ pub fn MSG_ReadDeltaEntity(
         *to = entityState_t::default();
         to.number = MAX_GENTITIES - 1;
         if show {
-            // SAFETY: the format takes two ints
-            unsafe { com_printf!(c"%3i: #%-3i remove\n".as_ptr(), msg.readcount, number) };
+            com_printf!(c"%3i: #%-3i remove\n".as_ptr(), msg.readcount, number);
         }
         return Ok(());
     }
@@ -846,14 +762,12 @@ pub fn MSG_ReadDeltaEntity(
     let lc = MSG_ReadByte(msg)?;
     if show {
         // the C prints the number `to` had before
-        // SAFETY: the format takes two ints
-        unsafe { com_printf!(c"%3i: #%-3i ".as_ptr(), msg.readcount, to.number) };
+        com_printf!(c"%3i: #%-3i ".as_ptr(), msg.readcount, to.number);
     }
     to.number = number;
     read_fields(msg, &ENTITY_STATE_FIELDS, lc, from.words(), to.words_mut(), true, show)?;
     if show {
-        // SAFETY: the format takes one int
-        unsafe { com_printf!(c" (%i bits)\n".as_ptr(), bit_position(msg) - start_bit) };
+        com_printf!(c" (%i bits)\n".as_ptr(), bit_position(msg) - start_bit);
     }
     Ok(())
 }
@@ -922,8 +836,7 @@ pub fn MSG_ReadDeltaPlayerstate(
     let start_bit = bit_position(msg);
     let show = shownet() >= 2 || shownet() == -2;
     if show {
-        // SAFETY: the format takes one int
-        unsafe { com_printf!(c"%3i: playerstate ".as_ptr(), msg.readcount) };
+        com_printf!(c"%3i: playerstate ".as_ptr(), msg.readcount);
     }
 
     let lc = MSG_ReadByte(msg)?;
@@ -953,8 +866,7 @@ pub fn MSG_ReadDeltaPlayerstate(
     }
 
     if show {
-        // SAFETY: the format takes one int
-        unsafe { com_printf!(c" (%i bits)\n".as_ptr(), bit_position(msg) - start_bit) };
+        com_printf!(c" (%i bits)\n".as_ptr(), bit_position(msg) - start_bit);
     }
     Ok(())
 }

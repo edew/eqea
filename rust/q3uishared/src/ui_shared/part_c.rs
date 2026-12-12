@@ -446,14 +446,14 @@ pub fn BindingFromName(dc: &mut dyn UiHost, cvar: &CStr) {
             }
             let mut name1 = [0 as c_char; 32];
             dc.keynumToStringBuf(b1, &mut name1);
-            q3shared::q_str::Q_strupr(&mut name1);
+            q3shared::q_shared::Q_strupr(&mut name1);
             dc.sh().g_nameBind1 = name1;
 
             let b2 = b.bind2;
             if b2 != -1 {
                 let mut name2 = [0 as c_char; 32];
                 dc.keynumToStringBuf(b2, &mut name2);
-                q3shared::q_str::Q_strupr(&mut name2);
+                q3shared::q_shared::Q_strupr(&mut name2);
                 dc.sh().g_nameBind2 = name2;
                 // Found in the C: strcat into the 32-byte g_nameBind1 with
                 // no bound; Q_strcat appends what fits (31 bytes and the

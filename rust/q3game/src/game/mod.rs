@@ -47,7 +47,7 @@ pub use std::ffi::{
 pub use q3shared::index::Idx;
 pub use q3shared::modules::{GameExports, GameImports, ModuleEntry, Slot};
 pub use q3shared::q_math::*;
-pub use q3shared::q_str::*;
+pub use q3shared::q_shared::*;
 pub use q3shared::{c_dtoi, c_ftoi};
 
 // The module's C variadics (g_main.c's G_Printf, G_Error, G_LogPrintf, Com_Printf

@@ -413,9 +413,9 @@ fn PC_SourceError_fmt(dc: &mut dyn UiHost, handle: c_int, text: &CStr) {
 
     let msg = va!(
         c"^1ERROR: %s, line %d: %s\n",
-        q3shared::q_str::cstr(&filename),
+        q3shared::q_shared::cstr(&filename),
         line,
-        q3shared::q_str::cstr(&dc.sh().sourceError)
+        q3shared::q_shared::cstr(&dc.sh().sourceError)
     );
     dc.Print(&msg);
 }
@@ -475,7 +475,7 @@ pub fn PC_Float_Parse(dc: &mut dyn UiHost, handle: c_int, f: &mut f32) -> qboole
         negative = qtrue as c_int;
     }
     if token.type_ != TT_NUMBER {
-        pc_source_error!(dc, handle, c"expected float but found %s\n", q3shared::q_str::cstr(&token.string));
+        pc_source_error!(dc, handle, c"expected float but found %s\n", q3shared::q_shared::cstr(&token.string));
         return qfalse;
     }
     if negative != 0 {
@@ -561,7 +561,7 @@ pub fn PC_Int_Parse(dc: &mut dyn UiHost, handle: c_int, i: &mut c_int) -> qboole
         negative = qtrue as c_int;
     }
     if token.type_ != TT_NUMBER {
-        pc_source_error!(dc, handle, c"expected integer but found %s\n", q3shared::q_str::cstr(&token.string));
+        pc_source_error!(dc, handle, c"expected integer but found %s\n", q3shared::q_shared::cstr(&token.string));
         return qfalse;
     }
     *i = token.intvalue;
@@ -633,7 +633,7 @@ pub fn PC_String_Parse(dc: &mut dyn UiHost, handle: c_int, out: &mut Option<PStr
         return qfalse;
     }
 
-    *out = String_Alloc(dc, Some(q3shared::q_str::cstr(&token.string)));
+    *out = String_Alloc(dc, Some(q3shared::q_shared::cstr(&token.string)));
     qtrue
 }
 
@@ -652,7 +652,7 @@ pub fn PC_Script_Parse(dc: &mut dyn UiHost, handle: c_int, out: &mut Option<PStr
     if dc.trap_PC_ReadToken(handle, &mut token) == 0 {
         return qfalse;
     }
-    if Q_stricmp(q3shared::q_str::cstr(&token.string), c"{") != 0 {
+    if Q_stricmp(q3shared::q_shared::cstr(&token.string), c"{") != 0 {
         return qfalse;
     }
 
@@ -661,15 +661,15 @@ pub fn PC_Script_Parse(dc: &mut dyn UiHost, handle: c_int, out: &mut Option<PStr
             return qfalse;
         }
 
-        if Q_stricmp(q3shared::q_str::cstr(&token.string), c"}") == 0 {
-            *out = String_Alloc(dc, Some(q3shared::q_str::cstr(&script)));
+        if Q_stricmp(q3shared::q_shared::cstr(&token.string), c"}") == 0 {
+            *out = String_Alloc(dc, Some(q3shared::q_shared::cstr(&script)));
             return qtrue;
         }
 
         if token.string[1] != 0 {
-            Q_strcat(&mut script, &va!(c"\"%s\"", q3shared::q_str::cstr(&token.string)));
+            Q_strcat(&mut script, &va!(c"\"%s\"", q3shared::q_shared::cstr(&token.string)));
         } else {
-            Q_strcat(&mut script, q3shared::q_str::cstr(&token.string));
+            Q_strcat(&mut script, q3shared::q_shared::cstr(&token.string));
         }
         Q_strcat(&mut script, c" ");
     }

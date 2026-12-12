@@ -48,7 +48,7 @@ pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 pub use q3shared::index::{Idx, ListPool};
 pub use q3shared::modules::{CgameExports, ModuleEntry};
 pub use q3shared::q_math::*;
-pub use q3shared::q_str::*;
+pub use q3shared::q_shared::*;
 pub use q3shared::{c_dtoi, c_ftoi};
 
 // The module's C variadics (cg_main.c's CG_Printf, CG_Error, Com_Printf and

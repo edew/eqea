@@ -25,15 +25,13 @@
 #![allow(non_snake_case, non_upper_case_globals, clippy::missing_safety_doc)]
 
 use q3shared::com_err;
-use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::cvar::CvarCell;
 use q3shared::error::ComResult;
 use q3shared::global::Global;
+use q3shared::libc::c_atoi;
+use q3shared::q_shared::{com_printf, ShortSwap};
 use std::collections::VecDeque;
-use std::ffi::{c_char, c_int, c_void};
-
-use q3shared::c;
-use q3shared::libc::*;
-use q3shared::q_shared::{Q_strncpyz, ShortSwap};
+use std::ffi::{c_int, CStr, CString};
 
 use crate::common::ERR_DROP;
 use crate::cvar::Cvar_Get;
@@ -87,11 +85,12 @@ pub static showpackets: CvarCell = CvarCell::new();
 pub static showdrop: CvarCell = CvarCell::new();
 pub static qport: CvarCell = CvarCell::new();
 
-static netsrcString: [&[u8]; 2] = [b"client\0", b"server\0"];
-
-#[inline]
-fn netsrc(sock: u32) -> *const c_char {
-    netsrcString[sock as usize & 1].as_ptr() as *const c_char
+fn netsrc(sock: u32) -> &'static CStr {
+    if sock & 1 == 0 {
+        c"client"
+    } else {
+        c"server"
+    }
 }
 
 #[inline]
@@ -99,19 +98,17 @@ fn big_short(s: i16) -> i16 {
     ShortSwap(s)
 }
 
-pub unsafe fn Netchan_Init(mut port: c_int) -> ComResult<()> {
+pub fn Netchan_Init(mut port: c_int) -> ComResult<()> {
     port &= 0xffff;
-    showpackets.set(CvarRef::from_ptr(Cvar_Get(c!("showpackets"), c!("0"), CVAR_TEMP)?));
-    showdrop.set(CvarRef::from_ptr(Cvar_Get(c!("showdrop"), c!("0"), CVAR_TEMP)?));
-    qport.set(CvarRef::from_ptr(Cvar_Get(c!("net_qport"), va!(c!("%i"), port), CVAR_INIT)?));
+    showpackets.set(Some(Cvar_Get(c"showpackets", c"0", CVAR_TEMP)?));
+    showdrop.set(Some(Cvar_Get(c"showdrop", c"0", CVAR_TEMP)?));
+    qport.set(Some(Cvar_Get(c"net_qport", &q3shared::va!(c"%i", port), CVAR_INIT)?));
     Ok(())
 }
 
 /// called to open a channel to a remote system
-pub unsafe fn Netchan_Setup(sock: u32, chan: *mut netchan_t, adr: netadr_t, qport_: c_int) {
-    memset(chan as *mut c_void, 0, std::mem::size_of::<netchan_t>());
-
-    let chan = &mut *chan;
+pub fn Netchan_Setup(sock: u32, chan: &mut netchan_t, adr: netadr_t, qport_: c_int) {
+    *chan = netchan_t::default();
     chan.sock = sock;
     chan.remoteAddress = adr;
     chan.qport = qport_;
@@ -120,13 +117,11 @@ pub unsafe fn Netchan_Setup(sock: u32, chan: *mut netchan_t, adr: netadr_t, qpor
 }
 
 /// Send one fragment of the current message
-pub unsafe fn Netchan_TransmitNextFragment(chan: *mut netchan_t) -> ComResult<()> {
-    let mut send: msg_t = std::mem::zeroed();
-    let mut send_buf = [0u8; MAX_PACKETLEN];
-    let chan = &mut *chan;
+pub fn Netchan_TransmitNextFragment(chan: &mut netchan_t) -> ComResult<()> {
+    let mut send = msg_t::default();
 
     // write the packet header
-    MSG_InitOOB(&mut send, send_buf.as_mut_ptr(), MAX_PACKETLEN as c_int); // <-- only do the oob here
+    MSG_InitOOB(&mut send, MAX_PACKETLEN as c_int); // <-- only do the oob here
 
     MSG_WriteLong(&mut send, chan.outgoingSequence | FRAGMENT_BIT)?;
 
@@ -143,16 +138,17 @@ pub unsafe fn Netchan_TransmitNextFragment(chan: *mut netchan_t) -> ComResult<()
 
     MSG_WriteShort(&mut send, chan.unsentFragmentStart)?;
     MSG_WriteShort(&mut send, fragment_length)?;
-    let start = chan.unsentFragmentStart as usize;
-    MSG_WriteData(&mut send, &chan.unsentBuffer[start..start + fragment_length.max(0) as usize])?;
+    let start = chan.unsentFragmentStart.max(0) as usize;
+    let end = start + fragment_length.max(0) as usize;
+    MSG_WriteData(&mut send, chan.unsentBuffer.get(start..end).unwrap_or(&[]))?;
 
     // send the datagram
-    NET_SendPacket(chan.sock, send.cursize, send.data as *const c_void, chan.remoteAddress);
+    NET_SendPacket(chan.sock, send.bytes(), chan.remoteAddress);
 
     if showpackets.get().integer() != 0 {
         com_printf!(
-            c!("%s send %4i : s=%i fragment=%i,%i\n"),
-            netsrc(chan.sock),
+            c"%s send %4i : s=%i fragment=%i,%i\n".as_ptr(),
+            netsrc(chan.sock).as_ptr(),
             send.cursize,
             chan.outgoingSequence,
             chan.unsentFragmentStart,
@@ -175,20 +171,19 @@ pub unsafe fn Netchan_TransmitNextFragment(chan: *mut netchan_t) -> ComResult<()
 
 /// Sends a message to a connection, fragmenting if necessary. A 0 length
 /// will still generate a packet.
-pub unsafe fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, data: *const u8) -> ComResult<()> {
-    let mut send: msg_t = std::mem::zeroed();
-    let mut send_buf = [0u8; MAX_PACKETLEN];
-
-    if length > MAX_MSGLEN as c_int {
-        return com_err!(ERR_DROP, c!("Netchan_Transmit: length = %i"), length);
+pub fn Netchan_Transmit(chan: &mut netchan_t, data: &[u8]) -> ComResult<()> {
+    let length = data.len() as c_int;
+    if data.len() > MAX_MSGLEN {
+        return com_err!(ERR_DROP, c"Netchan_Transmit: length = %i".as_ptr(), length);
     }
-    (*chan).unsentFragmentStart = 0;
+    chan.unsentFragmentStart = 0;
 
     // fragment large reliable messages
     if length >= FRAGMENT_SIZE {
-        (*chan).unsentFragments = 1;
-        (*chan).unsentLength = length;
-        memcpy((*chan).unsentBuffer.as_mut_ptr() as *mut c_void, data as *const c_void, length as usize);
+        chan.unsentFragments = 1;
+        chan.unsentLength = length;
+        chan.unsentBuffer.clear();
+        chan.unsentBuffer.extend_from_slice(data);
 
         // only send the first fragment now
         Netchan_TransmitNextFragment(chan)?;
@@ -196,10 +191,10 @@ pub unsafe fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, data: *const
         return Ok(());
     }
 
-    let chan = &mut *chan;
+    let mut send = msg_t::default();
 
     // write the packet header
-    MSG_InitOOB(&mut send, send_buf.as_mut_ptr(), MAX_PACKETLEN as c_int);
+    MSG_InitOOB(&mut send, MAX_PACKETLEN as c_int);
 
     MSG_WriteLong(&mut send, chan.outgoingSequence)?;
     chan.outgoingSequence += 1;
@@ -209,15 +204,15 @@ pub unsafe fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, data: *const
         MSG_WriteShort(&mut send, qport.get().integer())?;
     }
 
-    MSG_WriteData(&mut send, std::slice::from_raw_parts(data, length.max(0) as usize))?;
+    MSG_WriteData(&mut send, data)?;
 
     // send the datagram
-    NET_SendPacket(chan.sock, send.cursize, send.data as *const c_void, chan.remoteAddress);
+    NET_SendPacket(chan.sock, send.bytes(), chan.remoteAddress);
 
     if showpackets.get().integer() != 0 {
         com_printf!(
-            c!("%s send %4i : s=%i ack=%i\n"),
-            netsrc(chan.sock),
+            c"%s send %4i : s=%i ack=%i\n".as_ptr(),
+            netsrc(chan.sock).as_ptr(),
             send.cursize,
             chan.outgoingSequence - 1,
             chan.incomingSequence,
@@ -232,10 +227,7 @@ pub unsafe fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, data: *const
 /// Msg must be large enough to hold MAX_MSGLEN, because if this is the
 /// final fragment of a multi-part message, the entire thing will be copied
 /// out.
-pub unsafe fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> ComResult<c_int> {
-    let chan = &mut *chan;
-    let msg = &mut *msg;
-
+pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<c_int> {
     // get sequence numbers
     MSG_BeginReadingOOB(msg);
     let mut sequence = MSG_ReadLong(msg)?;
@@ -261,18 +253,20 @@ pub unsafe fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> ComResul
         (0, 0)
     };
 
-    if showpackets.get().integer() != 0 {
+    let show = showpackets.get().integer() != 0;
+    let showd = showdrop.get().integer() != 0 || show;
+    if show {
         if fragmented {
             com_printf!(
-                c!("%s recv %4i : s=%i fragment=%i,%i\n"),
-                netsrc(chan.sock),
-                (*msg).cursize,
+                c"%s recv %4i : s=%i fragment=%i,%i\n".as_ptr(),
+                netsrc(chan.sock).as_ptr(),
+                msg.cursize,
                 sequence,
                 fragment_start,
                 fragment_length,
             );
         } else {
-            com_printf!(c!("%s recv %4i : s=%i\n"), netsrc(chan.sock), (*msg).cursize, sequence);
+            com_printf!(c"%s recv %4i : s=%i\n".as_ptr(), netsrc(chan.sock).as_ptr(), msg.cursize, sequence);
         }
     }
 
@@ -280,10 +274,10 @@ pub unsafe fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> ComResul
     // discard out of order or duplicated packets
     //
     if sequence <= chan.incomingSequence {
-        if showdrop.get().integer() != 0 || showpackets.get().integer() != 0 {
+        if showd {
             com_printf!(
-                c!("%s:Out of order packet %i at %i\n"),
-                NET_AdrToString(chan.remoteAddress),
+                c"%s:Out of order packet %i at %i\n".as_ptr(),
+                NET_AdrToString(chan.remoteAddress).as_ptr(),
                 sequence,
                 chan.incomingSequence,
             );
@@ -295,8 +289,13 @@ pub unsafe fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> ComResul
     // dropped packets don't keep the message from being used
     //
     chan.dropped = sequence.wrapping_sub(chan.incomingSequence.wrapping_add(1));
-    if chan.dropped > 0 && (showdrop.get().integer() != 0 || showpackets.get().integer() != 0) {
-        com_printf!(c!("%s:Dropped %i packets at %i\n"), NET_AdrToString(chan.remoteAddress), chan.dropped, sequence,);
+    if chan.dropped > 0 && showd {
+        com_printf!(
+            c"%s:Dropped %i packets at %i\n".as_ptr(),
+            NET_AdrToString(chan.remoteAddress).as_ptr(),
+            chan.dropped,
+            sequence,
+        );
     }
 
     //
@@ -315,8 +314,8 @@ pub unsafe fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> ComResul
 
         // if we missed a fragment, dump the message
         if fragment_start != chan.fragmentLength {
-            if showdrop.get().integer() != 0 || showpackets.get().integer() != 0 {
-                com_printf!(c!("%s:Dropped a message fragment\n"), NET_AdrToString(chan.remoteAddress), sequence,);
+            if showd {
+                com_printf!(c"%s:Dropped a message fragment\n".as_ptr(), NET_AdrToString(chan.remoteAddress).as_ptr());
             }
             // we can still keep the part that we have so far, so we don't
             // need to clear chan->fragmentLength
@@ -324,21 +323,20 @@ pub unsafe fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> ComResul
         }
 
         // copy the fragment to the fragment buffer
+        let from = msg.readcount.max(0) as usize;
+        let frag = msg.data.get(from..from + fragment_length.max(0) as usize);
         if fragment_length < 0
-            || (*msg).readcount + fragment_length > (*msg).cursize
+            || msg.readcount + fragment_length > msg.cursize
             || (chan.fragmentLength + fragment_length) as u32 as usize > MAX_MSGLEN
         {
-            if showdrop.get().integer() != 0 || showpackets.get().integer() != 0 {
-                com_printf!(c!("%s:illegal fragment length\n"), NET_AdrToString(chan.remoteAddress));
+            if showd {
+                com_printf!(c"%s:illegal fragment length\n".as_ptr(), NET_AdrToString(chan.remoteAddress).as_ptr());
             }
             return Ok(0);
         }
 
-        memcpy(
-            chan.fragmentBuffer.as_mut_ptr().add(chan.fragmentLength as usize) as *mut c_void,
-            (*msg).data.add((*msg).readcount as usize) as *const c_void,
-            fragment_length as usize,
-        );
+        chan.fragmentBuffer.resize(chan.fragmentLength as usize, 0);
+        chan.fragmentBuffer.extend_from_slice(frag.unwrap_or(&[]));
 
         chan.fragmentLength += fragment_length;
 
@@ -347,10 +345,10 @@ pub unsafe fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> ComResul
             return Ok(0);
         }
 
-        if chan.fragmentLength > (*msg).maxsize {
+        if chan.fragmentLength > msg.maxsize {
             com_printf!(
-                c!("%s:fragmentLength %i > msg->maxsize\n"),
-                NET_AdrToString(chan.remoteAddress),
+                c"%s:fragmentLength %i > msg->maxsize\n".as_ptr(),
+                NET_AdrToString(chan.remoteAddress).as_ptr(),
                 chan.fragmentLength,
             );
             return Ok(0);
@@ -359,17 +357,20 @@ pub unsafe fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> ComResul
         // copy the full message over the partial fragment
 
         // make sure the sequence number is still there
-        ((*msg).data as *mut c_int).write_unaligned(sequence);
+        if let Some(d) = msg.data.get_mut(..4) {
+            d.copy_from_slice(&sequence.to_le_bytes());
+        }
 
         // the C copies fragmentLength bytes after the 4: msg->maxsize must
         // allow for them, which the callers' MAX_MSGLEN buffers do only up
         // to MAX_MSGLEN - 4
-        let n = (chan.fragmentLength as usize).min(((*msg).maxsize as usize).saturating_sub(4));
-        memcpy((*msg).data.add(4) as *mut c_void, chan.fragmentBuffer.as_ptr() as *const c_void, n);
-        (*msg).cursize = chan.fragmentLength + 4;
+        let n = (chan.fragmentLength as usize).min((msg.maxsize as usize).saturating_sub(4));
+        let n = n.min(msg.data.len().saturating_sub(4)).min(chan.fragmentBuffer.len());
+        msg.data[4..4 + n].copy_from_slice(&chan.fragmentBuffer[..n]);
+        msg.cursize = chan.fragmentLength + 4;
         chan.fragmentLength = 0;
-        (*msg).readcount = 4; // past the sequence number
-        (*msg).bit = 32; // past the sequence number
+        msg.readcount = 4; // past the sequence number
+        msg.bit = 32; // past the sequence number
 
         // clients were not acking fragmented messages
         chan.incomingSequence = sequence;
@@ -388,7 +389,7 @@ pub unsafe fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> ComResul
 //==============================================================================
 
 /// Compares without the port
-pub unsafe fn NET_CompareBaseAdr(a: netadr_t, b: netadr_t) -> c_int {
+pub fn NET_CompareBaseAdr(a: netadr_t, b: netadr_t) -> c_int {
     if a.type_ != b.type_ {
         return 0;
     }
@@ -398,20 +399,17 @@ pub unsafe fn NET_CompareBaseAdr(a: netadr_t, b: netadr_t) -> c_int {
     if a.type_ == NA_IP {
         return (a.ip == b.ip) as c_int;
     }
-    com_printf!(c!("NET_CompareBaseAdr: bad address type\n"));
+    com_printf(c"NET_CompareBaseAdr: bad address type\n");
     0
 }
 
-/// The network layer's state.
+/// The network layer's state: the packets on their way to each socket
+/// (NS_CLIENT, NS_SERVER).
 pub struct NetState {
-    /// NET_AdrToString's result (its address is what the callers get)
-    adr_string: [c_char; 64],
-    /// the packets on their way to each socket (NS_CLIENT, NS_SERVER)
     loopbacks: [VecDeque<LoopMsg>; 2],
 }
 
-static NET: Global<NetState> =
-    Global::new(NetState { adr_string: [0; 64], loopbacks: [VecDeque::new(), VecDeque::new()] });
+static NET: Global<NetState> = Global::new(NetState { loopbacks: [VecDeque::new(), VecDeque::new()] });
 
 /// One loopback packet: its bytes (at most MAX_PACKETLEN of them) and the
 /// length it was sent with.
@@ -420,48 +418,34 @@ struct LoopMsg {
     datalen: c_int,
 }
 
-pub unsafe fn NET_AdrToString(a: netadr_t) -> *const c_char {
-    let s = NET.get().adr_string.as_mut_ptr();
-
-    if a.type_ == NA_LOOPBACK {
-        com_sprintf!(s, 64, c!("loopback"));
+pub fn NET_AdrToString(a: netadr_t) -> CString {
+    let s = if a.type_ == NA_LOOPBACK {
+        "loopback".to_string()
     } else if a.type_ == NA_BOT {
-        com_sprintf!(s, 64, c!("bot"));
+        "bot".to_string()
     } else if a.type_ == NA_IP {
-        com_sprintf!(
-            s,
-            64,
-            c!("%i.%i.%i.%i:%hu"),
-            a.ip[0] as c_int,
-            a.ip[1] as c_int,
-            a.ip[2] as c_int,
-            a.ip[3] as c_int,
-            big_short(a.port as i16) as c_int,
-        );
+        format!("{}.{}.{}.{}:{}", a.ip[0], a.ip[1], a.ip[2], a.ip[3], big_short(a.port as i16) as u16)
     } else {
         let x = a.ipx;
-        com_sprintf!(
-            s,
-            64,
-            c!("%02x%02x%02x%02x.%02x%02x%02x%02x%02x%02x:%hu"),
-            x[0] as c_int,
-            x[1] as c_int,
-            x[2] as c_int,
-            x[3] as c_int,
-            x[4] as c_int,
-            x[5] as c_int,
-            x[6] as c_int,
-            x[7] as c_int,
-            x[8] as c_int,
-            x[9] as c_int,
-            big_short(a.port as i16) as c_int,
-        );
-    }
-
-    s
+        format!(
+            "{:02x}{:02x}{:02x}{:02x}.{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}:{}",
+            x[0],
+            x[1],
+            x[2],
+            x[3],
+            x[4],
+            x[5],
+            x[6],
+            x[7],
+            x[8],
+            x[9],
+            big_short(a.port as i16) as u16
+        )
+    };
+    CString::new(s).unwrap_or_default()
 }
 
-pub unsafe fn NET_CompareAdr(a: netadr_t, b: netadr_t) -> c_int {
+pub fn NET_CompareAdr(a: netadr_t, b: netadr_t) -> c_int {
     if a.type_ != b.type_ {
         return 0;
     }
@@ -471,7 +455,7 @@ pub unsafe fn NET_CompareAdr(a: netadr_t, b: netadr_t) -> c_int {
     if a.type_ == NA_IP {
         return (a.ip == b.ip && a.port == b.port) as c_int;
     }
-    com_printf!(c!("NET_CompareAdr: bad address type\n"));
+    com_printf(c"NET_CompareAdr: bad address type\n");
     0
 }
 
@@ -491,27 +475,24 @@ LOOPBACK BUFFERS FOR LOCAL PLAYER
 /// of maximum size
 const MAX_LOOPBACK: usize = 16;
 
-pub unsafe fn NET_GetLoopPacket(sock: u32, net_from: *mut netadr_t, net_message: *mut msg_t) -> c_int {
-    let Some(m) = NET.get().loopbacks[sock as usize & 1].pop_front() else {
-        return 0;
-    };
+/// The next packet sent to `sock` over loopback, copied into `net_message`
+/// (at most its maxsize bytes), and where it came from.
+pub fn NET_GetLoopPacket(sock: u32, net_message: &mut msg_t) -> Option<netadr_t> {
+    let m = NET.enter().loopbacks[sock as usize & 1].pop_front()?;
 
-    let n = m.data.len().min((*net_message).maxsize.max(0) as usize);
-    memcpy((*net_message).data as *mut c_void, m.data.as_ptr() as *const c_void, n);
-    (*net_message).cursize = m.datalen;
-    memset(net_from as *mut c_void, 0, std::mem::size_of::<netadr_t>());
-    (*net_from).type_ = NA_LOOPBACK;
-    1
+    let n = m.data.len().min(net_message.maxsize.max(0) as usize).min(net_message.data.len());
+    net_message.data[..n].copy_from_slice(&m.data[..n]);
+    net_message.cursize = m.datalen;
+    Some(netadr_t { type_: NA_LOOPBACK, ..Default::default() })
 }
 
-pub unsafe fn NET_SendLoopPacket(sock: u32, length: c_int, data: *const c_void, _to: netadr_t) {
-    let loop_ = &mut NET.get().loopbacks[(sock ^ 1) as usize & 1];
+pub fn NET_SendLoopPacket(sock: u32, data: &[u8], _to: netadr_t) {
+    let mut net = NET.enter();
+    let loop_ = &mut net.loopbacks[(sock ^ 1) as usize & 1];
 
-    // the C copies length bytes whatever it is; a loopback message holds
-    // MAX_PACKETLEN
-    let n = (length.max(0) as usize).min(MAX_PACKETLEN);
-    let data = std::slice::from_raw_parts(data as *const u8, n).to_vec();
-    loop_.push_back(LoopMsg { data, datalen: length });
+    // a loopback message holds MAX_PACKETLEN
+    let n = data.len().min(MAX_PACKETLEN);
+    loop_.push_back(LoopMsg { data: data[..n].to_vec(), datalen: data.len() as c_int });
     if loop_.len() > MAX_LOOPBACK {
         loop_.pop_front();
     }
@@ -519,14 +500,14 @@ pub unsafe fn NET_SendLoopPacket(sock: u32, length: c_int, data: *const c_void, 
 
 //=============================================================================
 
-pub unsafe fn NET_SendPacket(sock: u32, length: c_int, data: *const c_void, to: netadr_t) {
+pub fn NET_SendPacket(sock: u32, data: &[u8], to: netadr_t) {
     // sequenced packets are shown in netchan, so just show oob
-    if showpackets.get().integer() != 0 && (data as *const c_int).read_unaligned() == -1 {
-        com_printf!(c!("send packet %4i\n"), length);
+    if showpackets.get().integer() != 0 && data.get(..4) == Some(&[0xff; 4]) {
+        com_printf!(c"send packet %4i\n".as_ptr(), data.len() as c_int);
     }
 
     if to.type_ == NA_LOOPBACK {
-        NET_SendLoopPacket(sock, length, data, to);
+        NET_SendLoopPacket(sock, data, to);
         return;
     }
     if to.type_ == NA_BOT {
@@ -536,87 +517,70 @@ pub unsafe fn NET_SendPacket(sock: u32, length: c_int, data: *const c_void, to: 
         return;
     }
 
-    crate::host::platform().send_packet(length, data, to);
+    crate::host::platform().send_packet(data, to);
 }
 
 /// Sends a text message in an out-of-band datagram
 /// (net_out_of_band_print!)
-pub unsafe fn net_out_of_band_print_fmt(sock: u32, adr: netadr_t, f: q3shared::Fmt) {
-    let mut string = [0 as c_char; MAX_MSGLEN];
+pub fn net_out_of_band_print_fmt(sock: u32, adr: netadr_t, f: q3shared::Fmt) {
+    let mut string = vec![0u8; MAX_MSGLEN];
 
     // set the header
-    string[0] = -1;
-    string[1] = -1;
-    string[2] = -1;
-    string[3] = -1;
+    string[..4].fill(0xff);
 
-    f(string.as_mut_ptr().add(4), MAX_MSGLEN - 4);
+    f(string[4..].as_mut_ptr() as *mut std::ffi::c_char, MAX_MSGLEN - 4);
 
     // send the datagram
-    NET_SendPacket(sock, strlen(string.as_ptr()) as c_int, string.as_ptr() as *const c_void, adr);
+    let len = string.iter().position(|&b| b == 0).unwrap_or(string.len());
+    NET_SendPacket(sock, &string[..len], adr);
 }
 
 /// Sends a data message in an out-of-band datagram (only used for
 /// "connect")
-pub unsafe fn NET_OutOfBandData(sock: u32, adr: netadr_t, format: *mut u8, len: c_int) {
+pub fn NET_OutOfBandData(sock: u32, adr: netadr_t, data: &[u8]) {
     let mut string = vec![0u8; MAX_MSGLEN * 2];
-    let mut mbuf: msg_t = std::mem::zeroed();
 
     // set the header
-    string[0] = 0xff;
-    string[1] = 0xff;
-    string[2] = 0xff;
-    string[3] = 0xff;
+    string[..4].fill(0xff);
 
     // the C copies len bytes into its 2*MAX_MSGLEN buffer unchecked
-    let len = len.clamp(0, (MAX_MSGLEN * 2 - 4) as c_int);
-    for i in 0..len as usize {
-        string[i + 4] = *format.add(i);
-    }
+    let len = data.len().min(MAX_MSGLEN * 2 - 4);
+    string[4..4 + len].copy_from_slice(&data[..len]);
 
-    MSG_Init(&mut mbuf, string.as_mut_ptr(), string.len() as c_int);
-    mbuf.cursize = len + 4;
+    let mut mbuf = msg_t { maxsize: string.len() as c_int, data: string, ..Default::default() };
+    mbuf.cursize = len as c_int + 4;
     Huff_Compress(&mut mbuf, 12);
     // send the datagram
-    NET_SendPacket(sock, mbuf.cursize, mbuf.data as *const c_void, adr);
+    NET_SendPacket(sock, mbuf.bytes(), adr);
 }
 
 /// Traps "localhost" for loopback, passes everything else to system
-pub unsafe fn NET_StringToAdr(s: *const c_char, a: *mut netadr_t) -> c_int {
-    let mut base = [0 as c_char; MAX_STRING_CHARS];
-
-    if strcmp(s, c!("localhost")) == 0 {
-        memset(a as *mut c_void, 0, std::mem::size_of::<netadr_t>());
-        (*a).type_ = NA_LOOPBACK;
-        return 1;
+pub fn NET_StringToAdr(s: &CStr) -> Option<netadr_t> {
+    if s == c"localhost" {
+        return Some(netadr_t { type_: NA_LOOPBACK, ..Default::default() });
     }
 
     // look for a port number
-    Q_strncpyz(base.as_mut_ptr(), s, MAX_STRING_CHARS as c_int);
-    let mut port = strstr(base.as_ptr(), c!(":"));
-    if !port.is_null() {
-        *port = 0;
-        port = port.add(1);
-    }
+    let bytes = s.to_bytes();
+    let bytes = &bytes[..bytes.len().min(MAX_STRING_CHARS - 1)];
+    let (base, port) = match bytes.iter().position(|&b| b == b':') {
+        Some(i) => (&bytes[..i], Some(&bytes[i + 1..])),
+        None => (bytes, None),
+    };
+    let base = CString::new(base).unwrap_or_default();
 
-    let r = crate::host::platform().string_to_adr(base.as_ptr(), a);
-
-    if !r {
-        (*a).type_ = NA_BAD;
-        return 0;
-    }
+    // a failed lookup is NA_BAD
+    let mut a = crate::host::platform().string_to_adr(&base)?;
 
     // inet_addr returns this if out of range
-    if (*a).ip == [255, 255, 255, 255] {
-        (*a).type_ = NA_BAD;
-        return 0;
+    if a.ip == [255, 255, 255, 255] {
+        return None;
     }
 
-    if !port.is_null() {
-        (*a).port = big_short(atoi(port) as i16) as u16;
-    } else {
-        (*a).port = big_short(PORT_SERVER as i16) as u16;
-    }
+    a.port = match port {
+        Some(p) => big_short(c_atoi(&CString::new(p).unwrap_or_default()) as i16) as u16,
+        None => big_short(PORT_SERVER as i16) as u16,
+    };
 
-    1
+    Some(a)
 }

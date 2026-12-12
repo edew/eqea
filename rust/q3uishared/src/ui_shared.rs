@@ -30,7 +30,7 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use crate::*;
-use q3shared::q_str::{Q_strcat, Q_stricmp, Q_strncpyz, COM_ParseExt};
+use q3shared::q_shared::{Q_strcat, Q_stricmp, Q_strncpyz, COM_ParseExt};
 
 /// `PC_SourceError(handle, fmt, ...)`, a C variadic: formatted at the call
 /// site into the C's buffer by PC_SourceError_fmt

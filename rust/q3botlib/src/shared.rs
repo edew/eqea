@@ -17,7 +17,7 @@ use std::ffi::c_int;
 pub use crate::types::*;
 pub use q3core::libc::{c_atof, c_atoi, c_clock, c_ctime_now, c_rand};
 pub use q3shared::q_math::{vec3_origin, vectoangles, VectorNormalize, VectorNormalize2};
-pub use q3shared::q_str::{bytes, bytes_mut, chars, cstr, COM_Compress, Q_stricmp, Q_strncpyz};
+pub use q3shared::q_shared::{bytes, bytes_mut, chars, cstr, COM_Compress, Q_stricmp, Q_strncpyz};
 
 pub const qtrue: c_int = 1;
 pub const qfalse: c_int = 0;

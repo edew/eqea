@@ -121,10 +121,10 @@ pub fn trap_LocateGameData(g: &mut Game) {
     let num = g.level.num_entities;
     imports()
         .LocateGameData(
-            g.ents.as_mut_ptr() as *mut sharedEntity_t,
+            q3core::region::Region::of(&mut g.ents),
             num,
             size_of::<gentity_t>() as c_int,
-            g.clients.as_mut_ptr() as *mut playerState_t,
+            q3core::region::Region::of(&mut g.clients),
             size_of::<gclient_t>() as c_int,
         )
         .or_raise()
@@ -560,7 +560,7 @@ pub fn trap_BotMatchVariable(match_: &mut bot_match_t, variable: c_int, buf: &mu
 /// shortens it)
 pub fn trap_UnifyWhiteSpaces(string: &mut [c_char]) {
     assert!(string.contains(&0), "trap_UnifyWhiteSpaces: unterminated");
-    imports().UnifyWhiteSpaces(string.as_mut_ptr()).or_raise()
+    imports().UnifyWhiteSpaces(string).or_raise()
 }
 
 /// The botlib rewrites the string in place, up to MAX_MESSAGE_SIZE from where
@@ -573,7 +573,7 @@ pub fn trap_BotReplaceSynonyms(string: &mut [c_char], context: c_ulong) {
     let n = string.len().min(buf.len());
     buf[..n].copy_from_slice(&string[..n]);
     buf[n - 1] = 0;
-    imports().BotReplaceSynonyms(buf.as_mut_ptr(), context).or_raise();
+    imports().BotReplaceSynonyms(&mut buf, context).or_raise();
     string[..n].copy_from_slice(&buf[..n]);
 }
 

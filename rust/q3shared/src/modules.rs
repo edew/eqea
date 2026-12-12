@@ -24,6 +24,7 @@ use crate::error::ComResult;
 use q3types::*;
 
 pub use q3core::global::Slot;
+pub use q3core::region::Region;
 
 /// What the game module (qagame) calls in the server: g_public.h's
 /// gameImport_t, under the trap_ functions' names. A pointer the C passes
@@ -47,10 +48,10 @@ pub trait GameImports: Sync {
     fn Cvar_VariableStringBuffer(&self, var_name: &CStr, buffer: &mut [c_char]) -> ComResult<()>;
     fn LocateGameData(
         &self,
-        gEnts: *mut sharedEntity_t,
+        gEnts: Region,
         numGEntities: c_int,
         sizeofGEntity_t: c_int,
-        clients: *mut playerState_t,
+        clients: Region,
         sizeofGClient: c_int,
     ) -> ComResult<()>;
     fn DropClient(&self, clientNum: c_int, reason: &CStr) -> ComResult<()>;
@@ -205,8 +206,8 @@ pub trait GameImports: Sync {
     fn BotGetChatMessage(&self, chatstate: c_int, buf: &mut [c_char]) -> ComResult<()>;
     fn BotFindMatch(&self, str_: &CStr, match_: &mut bot_match_t, context: c_ulong) -> ComResult<c_int>;
     fn BotMatchVariable(&self, match_: &mut bot_match_t, variable: c_int, buf: &mut [c_char]) -> ComResult<()>;
-    fn UnifyWhiteSpaces(&self, string: *mut c_char) -> ComResult<()>;
-    fn BotReplaceSynonyms(&self, string: *mut c_char, context: c_ulong) -> ComResult<()>;
+    fn UnifyWhiteSpaces(&self, string: &mut [c_char]) -> ComResult<()>;
+    fn BotReplaceSynonyms(&self, string: &mut [c_char], context: c_ulong) -> ComResult<()>;
     fn BotLoadChatFile(&self, chatstate: c_int, chatfile: &CStr, chatname: &CStr) -> ComResult<c_int>;
     fn BotSetChatGender(&self, chatstate: c_int, gender: c_int) -> ComResult<()>;
     fn BotSetChatName(&self, chatstate: c_int, name: &CStr, client: c_int) -> ComResult<()>;
@@ -756,4 +757,56 @@ pub mod ptr {
     pub fn len<T>(x: &[T]) -> c_int {
         x.len() as c_int
     }
+}
+
+/// The arguments of `re.UploadCinematic` (see [`RefImport::CIN_UploadCinematic`])
+pub struct CinUpload {
+    pub w: c_int,
+    pub h: c_int,
+    pub cols: c_int,
+    pub rows: c_int,
+    pub data: Vec<u8>,
+    pub client: c_int,
+    pub dirty: qboolean,
+}
+
+/// What the client gives the renderer (tr_public.h's refimport_t, to
+/// GetRefAPI): the engine functions it calls. It lives here and not with
+/// `RefExport` in q3types because `Cvar_Get` returns a q3core `CvarRef`.
+/// There is no Hunk_Alloc, Malloc or Free (the renderer owns its data), and
+/// a file is read whole into a `Vec`, a directory listing is a `Vec` of
+/// names (nothing to free).
+pub trait RefImport: Sync {
+    fn Printf(&self, printLevel: c_int, msg: &CStr);
+    /// does not return (the engine's Com_Error raises)
+    fn Error(&self, errorLevel: c_int, msg: &CStr);
+    fn Milliseconds(&self) -> c_int;
+    fn Cvar_Get(&self, name: &CStr, value: &CStr, flags: c_int) -> q3core::cvar::CvarRef;
+    fn Cvar_Set(&self, name: &CStr, value: Option<&CStr>);
+    fn Cmd_AddCommand(&self, name: &CStr, cmd: fn());
+    fn Cmd_RemoveCommand(&self, name: &CStr);
+    fn Cmd_Argc(&self) -> c_int;
+    fn Cmd_Argv(&self, i: c_int) -> std::ffi::CString;
+    /// CM_DrawDebugSurface: calls `drawPoly(color, points)` for each polygon
+    /// of the debug surface (r_debugSurface)
+    fn CM_DrawDebugSurface(&self, drawPoly: &mut dyn FnMut(c_int, &[vec3_t]));
+    /// the whole file, or None if there is none
+    fn FS_ReadFile(&self, name: &CStr) -> Option<Vec<u8>>;
+    fn FS_ListFiles(&self, name: &CStr, extension: &CStr) -> Vec<std::ffi::CString>;
+    fn FS_WriteFile(&self, qpath: &CStr, buffer: &[u8]);
+    fn FS_FileExists(&self, file: &CStr) -> qboolean;
+    /// CIN_UploadCinematic: the frame the video wants uploaded, or None
+    /// (the C called `re.UploadCinematic` with it from inside; the renderer
+    /// cannot be entered twice, so the renderer makes that call itself)
+    fn CIN_UploadCinematic(&self, handle: c_int) -> Option<CinUpload>;
+    fn CIN_PlayCinematic(
+        &self,
+        arg0: &CStr,
+        xpos: c_int,
+        ypos: c_int,
+        width: c_int,
+        height: c_int,
+        bits: c_int,
+    ) -> c_int;
+    fn CIN_RunCinematic(&self, handle: c_int) -> e_status;
 }
