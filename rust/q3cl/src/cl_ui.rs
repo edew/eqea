@@ -3,11 +3,22 @@
 //! the cd key, ui load/unload and the ui's system call table.
 //!
 //! Ported line for line. CL_UISystemCalls keeps the C's trap numbering and
-//! argument handling: pointers through the calling Vm's accessors, floats as the int bits in
+//! argument handling: pointers through the calling Vm's bounds-checked
+//! accessors (arg_read, arg_write, arg_string ...), floats as the int bits in
 //! the low 32 bits of the intptr_t (VMF), float results returned as their
 //! bits (FloatAsInt). sin, cos and atan2 compute in double, as the C calls
 //! them, and narrow to float; floor, ceil and sqrt as gcc compiles them,
-//! narrowed to float (see cl_cgame.rs: a NaN comes back untouched).
+//! narrowed to float (a NaN comes back untouched).
+//!
+//! The state: CL_UISystemCalls is an entry point and enters the client's
+//! state; the UI_* calls into the module (`ui_*`) take the guard and
+//! release the state while the module runs. The native ui's imports
+//! ([`UI_IMPORTS`]) enter it per call.
+//!
+//! A structure a trap passes by pointer (refEntity_t, refdef_t, polyVert_t,
+//! vmCvar_t in; the font, glconfig, client state, tag, token and time out) is
+//! encoded to and from the module's bytes, field by field, in the C's 32-bit
+//! layout (see `Rd` and `Wr`).
 //!
 //! Found in the C (bounds the port stops at, or where it pins down what
 //! the C leaves to the compiler):
@@ -17,16 +28,17 @@
 //!   buflen (nothing for buflen <= 0).
 //! - CLUI_SetCDKey copies 16 bytes from the module's buffer whatever the
 //!   string's length (reading past a shorter string, inside the module's
-//!   memory). Kept.
+//!   memory). Kept for a bytecode module; the native ui's string is padded
+//!   with NULs to 16.
 //! - The trap pointers and lengths come from the module unchecked: the C
 //!   masks the start of a bytecode module's pointer into its data segment,
 //!   then reads or writes as many bytes as the call says, past the
-//!   segment's end if the module asks. The port stops at the end, as in
-//!   cl_cgame.rs: UI_MEMSET/MEMCPY/STRNCPY, UI_FS_READ/WRITE, the structs
-//!   written (glconfig, the client state, font, tag, vmCvar_t ...), the cd
-//!   key read (16 bytes), the poly read and C strings that cross it are
-//!   ERR_DROP; the (buffer, size) outputs (UI_ARGV, the cvar, key, LAN,
-//!   clipboard, configstring and cd key buffers) are cut to what fits.
+//!   segment's end if the module asks. The port stops at the end:
+//!   UI_MEMSET/MEMCPY/STRNCPY, UI_FS_READ/WRITE, the structs read and
+//!   written, the cd key read (16 bytes), the poly read and C strings that
+//!   cross it are ERR_DROP; the (buffer, size) outputs (UI_ARGV, the cvar,
+//!   key, LAN, clipboard, configstring and cd key buffers) are cut to what
+//!   fits.
 //! - CL_InitUI converts Cvar_VariableValue("vm_ui") (a float) to the
 //!   vmInterpret_t enum (unsigned): negative or huge values are undefined;
 //!   the port converts as x86-64 does (c_ftou).
@@ -34,17 +46,23 @@
 //!   source, but only dereference it when `servers` is set: no fault.
 //! - FloatAsInt type-puns through a pointer (an aliasing violation); the
 //!   port takes the float's bits.
+//! - UI_MEMORY_REMAINING: there is no hunk; the port reports all of it free.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use crate::cl_main::{client, Client, CLIENT};
+use crate::cl_parse::cstring_of;
+use crate::shared::c_ftou;
+use crate::types::{enter, set_uivm, uivm, ClGuard, ClState};
 use q3shared::com_err;
 use q3shared::error::ComResult;
-use std::ffi::{c_char, c_int, c_long, c_void};
-use std::mem::{size_of, size_of_val};
+use q3shared::q_shared::{Info_SetValueForKey, Q_stricmp, Q_strncpyz};
+use q3shared::FloatAsInt;
+use q3types::*;
+use std::ffi::{c_char, c_int, c_long, CStr};
+use std::mem::size_of;
 use std::sync::atomic::Ordering::Relaxed;
 
-use crate::cl_cgame::{ceil_as_gcc, floor_as_gcc, pc_source_file_and_line, CL_GetGlconfig};
+use crate::cl_cgame::{ceil_as_gcc, floor_as_gcc};
 use crate::cl_cin::{CIN_DrawCinematic, CIN_PlayCinematic, CIN_RunCinematic, CIN_SetExtents, CIN_StopCinematic};
 use crate::cl_keys::{
     Key_ClearStates, Key_GetBinding, Key_GetOverstrikeMode, Key_IsDown, Key_KeynumToString, Key_SetBinding,
@@ -55,42 +73,350 @@ use crate::cl_main::{
     CL_UpdateVisiblePings_f,
 };
 use crate::cl_scrn::SCR_UpdateScreen;
-use crate::shared::*;
 use crate::snd_dma::{S_RegisterSound, S_StartBackgroundTrack, S_StartLocalSound, S_StopBackgroundTrack};
-use q3shared::modules::{ptr, UiExports, UiImports};
-use qcommon::host::ModuleImports;
-use qcommon::vm::{ui_exports, vm_call, vm_call_native, vm_create, vm_free, SyscallArgs, Vm};
-use std::ffi::CStr;
-use std::ptr::null_mut;
+use q3shared::modules::{UiExports, UiImports};
+use qcommon::cmd::{Cbuf_ExecuteText, Cmd_Argc, Cmd_ArgvBuffer};
+use qcommon::common::{cl_cdkey, cl_cdkey_edit, Com_RealTime};
+use qcommon::cvar::{
+    cvar_modifiedFlags, Cvar_Get, Cvar_InfoStringBuffer, Cvar_Register, Cvar_Reset, Cvar_Set, Cvar_SetValue,
+    Cvar_Update, Cvar_VariableStringBuffer, Cvar_VariableValue,
+};
+use qcommon::files::{
+    FS_FCloseFile, FS_FOpenFileByMode, FS_GetFileList, FS_Read, FS_SV_FOpenFileRead, FS_SV_FOpenFileWrite, FS_Seek,
+    FS_Write,
+};
+use qcommon::host::{platform, server, ModuleImports};
+use qcommon::net_chan::{NET_AdrToString, NET_CompareAdr, NET_StringToAdr};
+use qcommon::vm::{ui_exports, vm_call, vm_call_native, vm_create, vm_free, SyscallArgs, Vm, VmHandle};
+
+// ---- the module's bytes: the C's structs in a 32-bit module's layout ----
+
+/// A reader over the bytes of one struct (always read at its full size)
+struct Rd<'a> {
+    b: &'a [u8],
+    p: usize,
+}
+
+impl<'a> Rd<'a> {
+    fn new(b: &'a [u8]) -> Self {
+        Rd { b, p: 0 }
+    }
+    fn word(&mut self) -> [u8; 4] {
+        let w = [self.b[self.p], self.b[self.p + 1], self.b[self.p + 2], self.b[self.p + 3]];
+        self.p += 4;
+        w
+    }
+    fn i(&mut self) -> c_int {
+        c_int::from_le_bytes(self.word())
+    }
+    fn f(&mut self) -> f32 {
+        f32::from_le_bytes(self.word())
+    }
+    fn v3(&mut self) -> [f32; 3] {
+        [self.f(), self.f(), self.f()]
+    }
+    fn raw<const N: usize>(&mut self) -> [u8; N] {
+        let mut a = [0u8; N];
+        a.copy_from_slice(&self.b[self.p..self.p + N]);
+        self.p += N;
+        a
+    }
+    fn chars<const N: usize>(&mut self) -> [c_char; N] {
+        self.raw::<N>().map(|c| c as c_char)
+    }
+}
+
+/// A writer of one struct's bytes
+struct Wr(Vec<u8>);
+
+impl Wr {
+    fn new() -> Self {
+        Wr(Vec::new())
+    }
+    fn i(&mut self, v: c_int) {
+        self.0.extend_from_slice(&v.to_le_bytes());
+    }
+    fn f(&mut self, v: f32) {
+        self.0.extend_from_slice(&v.to_le_bytes());
+    }
+    fn v3(&mut self, v: &[f32; 3]) {
+        for x in v {
+            self.f(*x);
+        }
+    }
+    fn raw(&mut self, v: &[u8]) {
+        self.0.extend_from_slice(v);
+    }
+    fn chars(&mut self, v: &[c_char]) {
+        self.0.extend(v.iter().map(|&c| c as u8));
+    }
+}
+
+const REF_ENTITY_SIZE: usize = 140;
+const REFDEF_SIZE: usize = 368;
+const POLY_VERT_SIZE: usize = 24;
+const VMCVAR_SIZE: usize = 272;
+const _: () = assert!(size_of::<refEntity_t>() == REF_ENTITY_SIZE);
+const _: () = assert!(size_of::<refdef_t>() == REFDEF_SIZE);
+const _: () = assert!(size_of::<polyVert_t>() == POLY_VERT_SIZE);
+const _: () = assert!(size_of::<vmCvar_t>() == VMCVAR_SIZE);
+const _: () = assert!(size_of::<serverInfo_t>() == SERVER_INFO_SIZE);
+const _: () = assert!(size_of::<glconfig_t>() == 11332);
+const _: () = assert!(size_of::<uiClientState_t>() == 3084);
+const _: () = assert!(size_of::<fontInfo_t>() == 20548);
+const _: () = assert!(size_of::<pc_token_t>() == 1040);
+const _: () = assert!(size_of::<orientation_t>() == 48);
+const _: () = assert!(size_of::<qtime_t>() == 36);
+
+fn dec_ref_entity(b: &[u8]) -> refEntity_t {
+    let mut r = Rd::new(b);
+    let mut e = refEntity_t::default();
+    e.reType = r.i() as _;
+    e.renderfx = r.i();
+    e.hModel = r.i();
+    e.lightingOrigin = r.v3();
+    e.shadowPlane = r.f();
+    for axis in e.axis.iter_mut() {
+        *axis = r.v3();
+    }
+    e.nonNormalizedAxes = r.i() as _;
+    e.origin = r.v3();
+    e.frame = r.i();
+    e.oldorigin = r.v3();
+    e.oldframe = r.i();
+    e.backlerp = r.f();
+    e.skinNum = r.i();
+    e.customSkin = r.i();
+    e.customShader = r.i();
+    e.shaderRGBA = r.raw();
+    e.shaderTexCoord = [r.f(), r.f()];
+    e.shaderTime = r.f();
+    e.radius = r.f();
+    e.rotation = r.f();
+    e
+}
+
+fn dec_refdef(b: &[u8]) -> refdef_t {
+    let mut r = Rd::new(b);
+    let mut d = refdef_t::default();
+    d.x = r.i();
+    d.y = r.i();
+    d.width = r.i();
+    d.height = r.i();
+    d.fov_x = r.f();
+    d.fov_y = r.f();
+    d.vieworg = r.v3();
+    for axis in d.viewaxis.iter_mut() {
+        *axis = r.v3();
+    }
+    d.time = r.i();
+    d.rdflags = r.i();
+    d.areamask = r.raw();
+    for t in d.text.iter_mut() {
+        *t = r.chars();
+    }
+    d
+}
+
+fn dec_poly_verts(b: &[u8]) -> Vec<polyVert_t> {
+    b.chunks_exact(POLY_VERT_SIZE)
+        .map(|c| {
+            let mut r = Rd::new(c);
+            polyVert_t { xyz: r.v3(), st: [r.f(), r.f()], modulate: r.raw() }
+        })
+        .collect()
+}
+
+fn dec_vmcvar(b: &[u8]) -> vmCvar_t {
+    let mut r = Rd::new(b);
+    vmCvar_t { handle: r.i(), modificationCount: r.i(), value: r.f(), integer: r.i(), string: r.chars() }
+}
+
+fn enc_vmcvar(v: &vmCvar_t) -> Vec<u8> {
+    let mut w = Wr::new();
+    w.i(v.handle);
+    w.i(v.modificationCount);
+    w.f(v.value);
+    w.i(v.integer);
+    w.chars(&v.string);
+    debug_assert_eq!(w.0.len(), size_of::<vmCvar_t>());
+    w.0
+}
+
+fn enc_orientation(o: &orientation_t) -> Vec<u8> {
+    let mut w = Wr::new();
+    w.v3(&o.origin);
+    for a in &o.axis {
+        w.v3(a);
+    }
+    debug_assert_eq!(w.0.len(), size_of::<orientation_t>());
+    w.0
+}
+
+fn enc_font(f: &fontInfo_t) -> Vec<u8> {
+    let mut w = Wr::new();
+    for g in f.glyphs.iter() {
+        w.i(g.height);
+        w.i(g.top);
+        w.i(g.bottom);
+        w.i(g.pitch);
+        w.i(g.xSkip);
+        w.i(g.imageWidth);
+        w.i(g.imageHeight);
+        w.f(g.s);
+        w.f(g.t);
+        w.f(g.s2);
+        w.f(g.t2);
+        w.i(g.glyph);
+        w.chars(&g.shaderName);
+    }
+    w.f(f.glyphScale);
+    w.chars(&f.name);
+    debug_assert_eq!(w.0.len(), size_of::<fontInfo_t>());
+    w.0
+}
+
+fn enc_glconfig(c: &glconfig_t) -> Vec<u8> {
+    let mut w = Wr::new();
+    w.chars(&c.renderer_string);
+    w.chars(&c.vendor_string);
+    w.chars(&c.version_string);
+    w.chars(&c.extensions_string);
+    w.i(c.maxTextureSize);
+    w.i(c.maxActiveTextures);
+    w.i(c.colorBits);
+    w.i(c.depthBits);
+    w.i(c.stencilBits);
+    w.i(c.driverType as c_int);
+    w.i(c.hardwareType as c_int);
+    w.i(c.deviceSupportsGamma as c_int);
+    w.i(c.textureCompression as c_int);
+    w.i(c.textureEnvAddAvailable as c_int);
+    w.i(c.vidWidth);
+    w.i(c.vidHeight);
+    w.f(c.windowAspect);
+    w.i(c.displayFrequency);
+    w.i(c.isFullscreen as c_int);
+    w.i(c.stereoEnabled as c_int);
+    w.i(c.smpActive as c_int);
+    debug_assert_eq!(w.0.len(), size_of::<glconfig_t>());
+    w.0
+}
+
+fn enc_client_state(s: &uiClientState_t) -> Vec<u8> {
+    let mut w = Wr::new();
+    w.i(s.connState as c_int);
+    w.i(s.connectPacketCount);
+    w.i(s.clientNum);
+    w.chars(&s.servername);
+    w.chars(&s.updateInfoString);
+    w.chars(&s.messageString);
+    debug_assert_eq!(w.0.len(), size_of::<uiClientState_t>());
+    w.0
+}
+
+fn enc_qtime(t: &qtime_t) -> Vec<u8> {
+    let mut w = Wr::new();
+    for v in [t.tm_sec, t.tm_min, t.tm_hour, t.tm_mday, t.tm_mon, t.tm_year, t.tm_wday, t.tm_yday, t.tm_isdst] {
+        w.i(v);
+    }
+    debug_assert_eq!(w.0.len(), size_of::<qtime_t>());
+    w.0
+}
+
+fn enc_pc_token(t: &pc_token_t) -> Vec<u8> {
+    let mut w = Wr::new();
+    w.i(t.type_);
+    w.i(t.subtype);
+    w.i(t.intvalue);
+    w.f(t.floatvalue);
+    w.chars(&t.string);
+    debug_assert_eq!(w.0.len(), size_of::<pc_token_t>());
+    w.0
+}
+
+/// The server cache's record: the C struct as it lies in memory
+const SERVER_INFO_SIZE: usize = 152;
+
+fn enc_server(s: &serverInfo_t, w: &mut Wr) {
+    w.raw(&s.adr.to_bytes());
+    w.chars(&s.hostName);
+    w.chars(&s.mapName);
+    w.chars(&s.game);
+    for v in [s.netType, s.gameType, s.clients, s.maxClients, s.minPing, s.maxPing, s.ping, s.visible as c_int, s.punkbuster]
+    {
+        w.i(v);
+    }
+}
+
+fn dec_server(b: &[u8]) -> serverInfo_t {
+    let mut r = Rd::new(b);
+    let adr = netadr_t::from_bytes(&r.raw::<{ netadr_t::WIRE_SIZE }>());
+    serverInfo_t {
+        adr,
+        hostName: r.chars(),
+        mapName: r.chars(),
+        game: r.chars(),
+        netType: r.i(),
+        gameType: r.i(),
+        clients: r.i(),
+        maxClients: r.i(),
+        minPing: r.i(),
+        maxPing: r.i(),
+        ping: r.i(),
+        visible: r.i() as _,
+        punkbuster: r.i(),
+    }
+}
+
+/// The bytes at argument `i` (`n` of them), as a buffer `f` fills; written
+/// back after (what `f` leaves alone is what was there)
+fn with_block<R>(
+    vm: &Vm,
+    args: &SyscallArgs,
+    i: usize,
+    n: usize,
+    f: impl FnOnce(&mut [c_char]) -> R,
+) -> ComResult<R> {
+    let mut b: Vec<c_char> = vm.arg_read(args, i, n)?.into_iter().map(|c| c as c_char).collect();
+    let r = f(&mut b);
+    let bytes: Vec<u8> = b.iter().map(|&c| c as u8).collect();
+    vm.arg_write(args, i, &bytes)?;
+    Ok(r)
+}
+
+/// An output buffer at argument `i` whose size is argument `k`, cut to what
+/// fits in the module's memory
+fn with_out<R>(
+    vm: &Vm,
+    args: &SyscallArgs,
+    i: usize,
+    k: usize,
+    f: impl FnOnce(&mut [c_char]) -> R,
+) -> ComResult<R> {
+    let n = vm.arg_count(args, i, args[k] as c_int, 1).max(0) as usize;
+    with_block(vm, args, i, n, f)
+}
+
+/// The C string in a CStr's own bytes plus its NUL, as a buffer
+fn cs_chars(s: &CStr) -> Vec<c_char> {
+    s.to_bytes_with_nul().iter().map(|&c| c as c_char).collect()
+}
 
 /*
 ====================
 GetClientState
 ====================
 */
-pub unsafe fn GetClientState(state: *mut uiClientState_t) {
-    get_client_state(CLIENT.get(), state)
-}
-
-pub unsafe fn get_client_state(ctx: &mut Client, state: *mut uiClientState_t) {
-    (*state).connectPacketCount = ctx.clc.connectPacketCount;
-    (*state).connState = ctx.cls.state;
-    Q_strncpyz(
-        (*state).servername.as_mut_ptr(),
-        ctx.cls.servername.as_ptr(),
-        size_of_val(&(*state).servername) as c_int,
-    );
-    Q_strncpyz(
-        (*state).updateInfoString.as_mut_ptr(),
-        ctx.cls.updateInfoString.as_ptr(),
-        size_of_val(&(*state).updateInfoString) as c_int,
-    );
-    Q_strncpyz(
-        (*state).messageString.as_mut_ptr(),
-        ctx.clc.serverMessage.as_ptr(),
-        size_of_val(&(*state).messageString) as c_int,
-    );
-    (*state).clientNum = ctx.cl.snap.ps.clientNum;
+pub fn GetClientState(cl: &ClState) -> uiClientState_t {
+    let mut state = uiClientState_t::default();
+    state.connectPacketCount = cl.clc.connectPacketCount;
+    state.connState = cl.cls.state;
+    Q_strncpyz(&mut state.servername, &cstring_of(&cl.cls.servername));
+    Q_strncpyz(&mut state.updateInfoString, &cstring_of(&cl.cls.updateInfoString));
+    Q_strncpyz(&mut state.messageString, &cstring_of(&cl.clc.serverMessage));
+    state.clientNum = cl.cl.snap.ps.clientNum;
+    state
 }
 
 /*
@@ -98,49 +424,41 @@ pub unsafe fn get_client_state(ctx: &mut Client, state: *mut uiClientState_t) {
 LAN_LoadCachedServers
 ====================
 */
-pub unsafe fn LAN_LoadCachedServers() -> ComResult<()> {
-    lan_load_cached_servers(CLIENT.get())
-}
-
-pub unsafe fn lan_load_cached_servers(ctx: &mut Client) -> ComResult<()> {
-    let mut size: c_int = 0;
-    let mut fileIn: fileHandle_t = 0;
-    ctx.cls.numfavoriteservers = 0;
-    ctx.cls.nummplayerservers = 0;
-    ctx.cls.numglobalservers = 0;
-    ctx.cls.numGlobalServerAddresses = 0;
-    if FS_SV_FOpenFileRead(c!("servercache.dat"), &mut fileIn)? != 0 {
-        FS_Read(addr_of_mut!(ctx.cls.numglobalservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn)?;
-        FS_Read(addr_of_mut!(ctx.cls.nummplayerservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn)?;
-        FS_Read(addr_of_mut!(ctx.cls.numfavoriteservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn)?;
-        FS_Read(addr_of_mut!(size) as *mut c_void, size_of::<c_int>() as c_int, fileIn)?;
-        if size as usize
-            == size_of_val(&ctx.cls.globalServers)
-                + size_of_val(&ctx.cls.favoriteServers)
-                + size_of_val(&ctx.cls.mplayerServers)
-        {
-            FS_Read(
-                addr_of_mut!(ctx.cls.globalServers) as *mut c_void,
-                size_of_val(&ctx.cls.globalServers) as c_int,
-                fileIn,
-            )?;
-            FS_Read(
-                addr_of_mut!(ctx.cls.mplayerServers) as *mut c_void,
-                size_of_val(&ctx.cls.mplayerServers) as c_int,
-                fileIn,
-            )?;
-            FS_Read(
-                addr_of_mut!(ctx.cls.favoriteServers) as *mut c_void,
-                size_of_val(&ctx.cls.favoriteServers) as c_int,
-                fileIn,
-            )?;
+pub fn LAN_LoadCachedServers(cl: &mut ClState) -> ComResult<()> {
+    cl.cls.numfavoriteservers = 0;
+    cl.cls.nummplayerservers = 0;
+    cl.cls.numglobalservers = 0;
+    cl.cls.numGlobalServerAddresses = 0;
+    let (len, file_in) = FS_SV_FOpenFileRead(c"servercache.dat")?;
+    if len != 0 {
+        let int = || -> ComResult<c_int> {
+            let mut b = [0u8; 4];
+            FS_Read(&mut b, file_in)?;
+            Ok(c_int::from_ne_bytes(b))
+        };
+        cl.cls.numglobalservers = int()?;
+        cl.cls.nummplayerservers = int()?;
+        cl.cls.numfavoriteservers = int()?;
+        let size = int()?;
+        let total = cl.cls.globalServers.len() + cl.cls.favoriteServers.len() + cl.cls.mplayerServers.len();
+        if size as usize == total * SERVER_INFO_SIZE {
+            let mut bytes = vec![0u8; size as usize];
+            FS_Read(&mut bytes, file_in)?;
+            let mut records = bytes.chunks_exact(SERVER_INFO_SIZE).map(dec_server);
+            for list in [&mut cl.cls.globalServers[..], &mut cl.cls.mplayerServers[..], &mut cl.cls.favoriteServers[..]] {
+                for s in list.iter_mut() {
+                    if let Some(r) = records.next() {
+                        *s = r;
+                    }
+                }
+            }
         } else {
-            ctx.cls.numfavoriteservers = 0;
-            ctx.cls.nummplayerservers = 0;
-            ctx.cls.numglobalservers = 0;
-            ctx.cls.numGlobalServerAddresses = 0;
+            cl.cls.numfavoriteservers = 0;
+            cl.cls.nummplayerservers = 0;
+            cl.cls.numglobalservers = 0;
+            cl.cls.numGlobalServerAddresses = 0;
         }
-        FS_FCloseFile(fileIn)?;
+        FS_FCloseFile(file_in)?;
     }
     Ok(())
 }
@@ -150,32 +468,23 @@ pub unsafe fn lan_load_cached_servers(ctx: &mut Client) -> ComResult<()> {
 LAN_SaveServersToCache
 ====================
 */
-pub unsafe fn LAN_SaveServersToCache() -> ComResult<()> {
-    lan_save_servers_to_cache(CLIENT.get())
-}
-
-pub unsafe fn lan_save_servers_to_cache(ctx: &mut Client) -> ComResult<()> {
-    let size: c_int;
-    let fileOut: fileHandle_t = FS_SV_FOpenFileWrite(c!("servercache.dat"))?;
-    FS_Write(addr_of!(ctx.cls.numglobalservers) as *const c_void, size_of::<c_int>() as c_int, fileOut)?;
-    FS_Write(addr_of!(ctx.cls.nummplayerservers) as *const c_void, size_of::<c_int>() as c_int, fileOut)?;
-    FS_Write(addr_of!(ctx.cls.numfavoriteservers) as *const c_void, size_of::<c_int>() as c_int, fileOut)?;
-    size = (size_of_val(&ctx.cls.globalServers)
-        + size_of_val(&ctx.cls.favoriteServers)
-        + size_of_val(&ctx.cls.mplayerServers)) as c_int;
-    FS_Write(addr_of!(size) as *const c_void, size_of::<c_int>() as c_int, fileOut)?;
-    FS_Write(addr_of!(ctx.cls.globalServers) as *const c_void, size_of_val(&ctx.cls.globalServers) as c_int, fileOut)?;
-    FS_Write(
-        addr_of!(ctx.cls.mplayerServers) as *const c_void,
-        size_of_val(&ctx.cls.mplayerServers) as c_int,
-        fileOut,
-    )?;
-    FS_Write(
-        addr_of!(ctx.cls.favoriteServers) as *const c_void,
-        size_of_val(&ctx.cls.favoriteServers) as c_int,
-        fileOut,
-    )?;
-    FS_FCloseFile(fileOut)?;
+pub fn LAN_SaveServersToCache(cl: &mut ClState) -> ComResult<()> {
+    let file_out = FS_SV_FOpenFileWrite(c"servercache.dat")?;
+    let total = cl.cls.globalServers.len() + cl.cls.favoriteServers.len() + cl.cls.mplayerServers.len();
+    let mut w = Wr::new();
+    w.i(cl.cls.numglobalservers);
+    w.i(cl.cls.nummplayerservers);
+    w.i(cl.cls.numfavoriteservers);
+    w.i((total * SERVER_INFO_SIZE) as c_int);
+    FS_Write(&w.0, file_out)?;
+    let mut w = Wr::new();
+    for list in [&cl.cls.globalServers[..], &cl.cls.mplayerServers[..], &cl.cls.favoriteServers[..]] {
+        for s in list {
+            enc_server(s, &mut w);
+        }
+    }
+    FS_Write(&w.0, file_out)?;
+    FS_FCloseFile(file_out)?;
     Ok(())
 }
 
@@ -184,43 +493,29 @@ pub unsafe fn lan_save_servers_to_cache(ctx: &mut Client) -> ComResult<()> {
 LAN_ResetPings
 ====================
 */
-pub unsafe fn LAN_ResetPings(source: c_int) {
-    lan_reset_pings(CLIENT.get(), source)
-}
-
-pub fn lan_reset_pings(ctx: &mut Client, source: c_int) {
-    if let Some(servers) = lan_servers(ctx, source) {
+pub fn LAN_ResetPings(cl: &mut ClState, source: c_int) {
+    if let Some((_, servers)) = lan_list(cl, source) {
         for server in servers {
             server.ping = -1;
         }
     }
 }
 
-/// A source's whole server array, None for an unknown source.
-fn lan_servers(ctx: &mut Client, source: c_int) -> Option<&mut [serverInfo_t]> {
+/// A source's server count and whole server array (the C's switch of
+/// LAN_AddServer and LAN_RemoveServer); None for an unknown source.
+fn lan_list(cl: &mut ClState, source: c_int) -> Option<(&mut c_int, &mut [serverInfo_t])> {
     match source {
-        AS_LOCAL => Some(&mut ctx.cls.localServers),
-        AS_MPLAYER => Some(&mut ctx.cls.mplayerServers),
-        AS_GLOBAL => Some(&mut ctx.cls.globalServers),
-        AS_FAVORITES => Some(&mut ctx.cls.favoriteServers),
+        AS_LOCAL => Some((&mut cl.cls.numlocalservers, &mut cl.cls.localServers[..])),
+        AS_MPLAYER => Some((&mut cl.cls.nummplayerservers, &mut cl.cls.mplayerServers[..])),
+        AS_GLOBAL => Some((&mut cl.cls.numglobalservers, &mut cl.cls.globalServers[..])),
+        AS_FAVORITES => Some((&mut cl.cls.numfavoriteservers, &mut cl.cls.favoriteServers[..])),
         _ => None,
     }
 }
 
-/// The server list and its count for a source (the C's switch of
-/// LAN_AddServer and LAN_RemoveServer); NULLs for an unknown source.
-fn lan_list(ctx: &mut Client, source: c_int) -> (*mut c_int, *mut serverInfo_t) {
-    match source {
-        AS_LOCAL => (addr_of_mut!(ctx.cls.numlocalservers), addr_of_mut!(ctx.cls.localServers) as *mut serverInfo_t),
-        AS_MPLAYER => {
-            (addr_of_mut!(ctx.cls.nummplayerservers), addr_of_mut!(ctx.cls.mplayerServers) as *mut serverInfo_t)
-        }
-        AS_GLOBAL => (addr_of_mut!(ctx.cls.numglobalservers), addr_of_mut!(ctx.cls.globalServers) as *mut serverInfo_t),
-        AS_FAVORITES => {
-            (addr_of_mut!(ctx.cls.numfavoriteservers), addr_of_mut!(ctx.cls.favoriteServers) as *mut serverInfo_t)
-        }
-        _ => (null_mut(), null_mut()),
-    }
+/// The address NET_StringToAdr leaves for a string that is none (NA_BAD)
+fn adr_of(s: &CStr) -> netadr_t {
+    NET_StringToAdr(s).unwrap_or(netadr_t { type_: NA_BAD, ..Default::default() })
 }
 
 /*
@@ -228,37 +523,23 @@ fn lan_list(ctx: &mut Client, source: c_int) -> (*mut c_int, *mut serverInfo_t) 
 LAN_AddServer
 ====================
 */
-pub unsafe fn LAN_AddServer(source: c_int, name: *const c_char, address: *const c_char) -> c_int {
-    lan_add_server(CLIENT.get(), source, name, address)
-}
+pub fn LAN_AddServer(cl: &mut ClState, source: c_int, name: &CStr, address: &CStr) -> c_int {
+    let max = if source == AS_GLOBAL { MAX_GLOBAL_SERVERS } else { MAX_OTHER_SERVERS };
 
-pub unsafe fn lan_add_server(ctx: &mut Client, source: c_int, name: *const c_char, address: *const c_char) -> c_int {
-    let mut max: c_int;
-    let mut adr: netadr_t = std::mem::zeroed();
-    max = MAX_OTHER_SERVERS;
-
-    let (count, servers) = lan_list(ctx, source);
-    if source == AS_GLOBAL {
-        max = MAX_GLOBAL_SERVERS;
-    }
-    if !servers.is_null() && *count < max {
-        NET_StringToAdr(address, &mut adr);
-        let mut i: c_int = 0;
-        while i < *count {
-            if NET_CompareAdr((*servers.add(i as usize)).adr, adr) != 0 {
-                break;
+    if let Some((count, servers)) = lan_list(cl, source) {
+        if (0..max).contains(count) {
+            let adr = adr_of(address);
+            let n = *count as usize;
+            if !servers[..n].iter().any(|s| NET_CompareAdr(s.adr, adr) != 0) {
+                let s = &mut servers[n];
+                s.adr = adr;
+                Q_strncpyz(&mut s.hostName, name);
+                s.visible = qtrue;
+                *count += 1;
+                return 1;
             }
-            i += 1;
+            return 0;
         }
-        if i >= *count {
-            let s = &mut *servers.add(*count as usize);
-            s.adr = adr;
-            Q_strncpyz(s.hostName.as_mut_ptr(), name, size_of_val(&s.hostName) as c_int);
-            s.visible = qtrue;
-            *count += 1;
-            return 1;
-        }
-        return 0;
     }
     -1
 }
@@ -268,26 +549,12 @@ pub unsafe fn lan_add_server(ctx: &mut Client, source: c_int, name: *const c_cha
 LAN_RemoveServer
 ====================
 */
-pub unsafe fn LAN_RemoveServer(source: c_int, addr: *const c_char) {
-    lan_remove_server(CLIENT.get(), source, addr)
-}
-
-pub unsafe fn lan_remove_server(ctx: &mut Client, source: c_int, addr: *const c_char) {
-    let (count, servers) = lan_list(ctx, source);
-    if !servers.is_null() {
-        let mut comp: netadr_t = std::mem::zeroed();
-        NET_StringToAdr(addr, &mut comp);
-        for i in 0..*count {
-            if NET_CompareAdr(comp, (*servers.add(i as usize)).adr) != 0 {
-                let mut j = i;
-                while j < *count - 1 {
-                    Com_Memcpy(
-                        servers.add(j as usize) as *mut c_void,
-                        servers.add(j as usize + 1) as *const c_void,
-                        size_of::<serverInfo_t>(),
-                    );
-                    j += 1;
-                }
+pub fn LAN_RemoveServer(cl: &mut ClState, source: c_int, addr: &CStr) {
+    if let Some((count, servers)) = lan_list(cl, source) {
+        let comp = adr_of(addr);
+        for i in 0..(*count).max(0) as usize {
+            if NET_CompareAdr(comp, servers[i].adr) != 0 {
+                servers.copy_within(i + 1..*count as usize, i);
                 *count -= 1;
                 break;
             }
@@ -300,29 +567,25 @@ pub unsafe fn lan_remove_server(ctx: &mut Client, source: c_int, addr: *const c_
 LAN_GetServerCount
 ====================
 */
-pub unsafe fn LAN_GetServerCount(source: c_int) -> c_int {
-    lan_get_server_count(CLIENT.get(), source)
-}
-
-pub fn lan_get_server_count(ctx: &mut Client, source: c_int) -> c_int {
+pub fn LAN_GetServerCount(cl: &mut ClState, source: c_int) -> c_int {
     match source {
-        AS_LOCAL => ctx.cls.numlocalservers,
-        AS_MPLAYER => ctx.cls.nummplayerservers,
-        AS_GLOBAL => ctx.cls.numglobalservers,
-        AS_FAVORITES => ctx.cls.numfavoriteservers,
+        AS_LOCAL => cl.cls.numlocalservers,
+        AS_MPLAYER => cl.cls.nummplayerservers,
+        AS_GLOBAL => cl.cls.numglobalservers,
+        AS_FAVORITES => cl.cls.numfavoriteservers,
         _ => 0,
     }
 }
 
 /// The server `n` of a source when n is inside its array (the C's
-/// repeated `if (n >= 0 && n < MAX_..._SERVERS)` switch), else NULL.
-fn lan_server(ctx: &mut Client, source: c_int, n: c_int) -> Option<&mut serverInfo_t> {
+/// repeated `if (n >= 0 && n < MAX_..._SERVERS)` switch), else None.
+fn lan_server(cl: &mut ClState, source: c_int, n: c_int) -> Option<&mut serverInfo_t> {
     let u = n as usize;
     match source {
-        AS_LOCAL if (0..MAX_OTHER_SERVERS).contains(&n) => Some(&mut ctx.cls.localServers[u]),
-        AS_MPLAYER if (0..MAX_OTHER_SERVERS).contains(&n) => Some(&mut ctx.cls.mplayerServers[u]),
-        AS_GLOBAL if (0..MAX_GLOBAL_SERVERS).contains(&n) => Some(&mut ctx.cls.globalServers[u]),
-        AS_FAVORITES if (0..MAX_OTHER_SERVERS).contains(&n) => Some(&mut ctx.cls.favoriteServers[u]),
+        AS_LOCAL if (0..MAX_OTHER_SERVERS).contains(&n) => Some(&mut cl.cls.localServers[u]),
+        AS_MPLAYER if (0..MAX_OTHER_SERVERS).contains(&n) => Some(&mut cl.cls.mplayerServers[u]),
+        AS_GLOBAL if (0..MAX_GLOBAL_SERVERS).contains(&n) => Some(&mut cl.cls.globalServers[u]),
+        AS_FAVORITES if (0..MAX_OTHER_SERVERS).contains(&n) => Some(&mut cl.cls.favoriteServers[u]),
         _ => None,
     }
 }
@@ -332,22 +595,14 @@ fn lan_server(ctx: &mut Client, source: c_int, n: c_int) -> Option<&mut serverIn
 LAN_GetLocalServerAddressString
 ====================
 */
-pub unsafe fn LAN_GetServerAddressString(source: c_int, n: c_int, buf: *mut c_char, buflen: c_int) {
-    lan_get_server_address_string(CLIENT.get(), source, n, buf, buflen)
-}
-
-pub unsafe fn lan_get_server_address_string(
-    ctx: &mut Client,
-    source: c_int,
-    n: c_int,
-    buf: *mut c_char,
-    buflen: c_int,
-) {
-    if let Some(server) = lan_server(ctx, source, n) {
-        Q_strncpyz(buf, NET_AdrToString(server.adr), buflen);
+pub fn LAN_GetServerAddressString(cl: &mut ClState, source: c_int, n: c_int, buf: &mut [c_char]) {
+    if let Some(server) = lan_server(cl, source, n) {
+        Q_strncpyz(buf, &NET_AdrToString(server.adr));
         return;
     }
-    *buf = 0;
+    if let Some(b) = buf.first_mut() {
+        *b = 0;
+    }
 }
 
 /*
@@ -355,32 +610,27 @@ pub unsafe fn lan_get_server_address_string(
 LAN_GetServerInfo
 ====================
 */
-pub unsafe fn LAN_GetServerInfo(source: c_int, n: c_int, buf: *mut c_char, buflen: c_int) {
-    lan_get_server_info(CLIENT.get(), source, n, buf, buflen)
-}
-
-pub unsafe fn lan_get_server_info(ctx: &mut Client, source: c_int, n: c_int, buf: *mut c_char, buflen: c_int) {
+pub fn LAN_GetServerInfo(cl: &mut ClState, source: c_int, n: c_int, buf: &mut [c_char]) {
     let mut info = [0 as c_char; MAX_STRING_CHARS as usize];
-    let server = lan_server(ctx, source, n);
-    info[0] = 0;
-    let info_p = info.as_mut_ptr();
-    if let (Some(server), false) = (server, buf.is_null()) {
-        *buf = 0;
-        Info_SetValueForKey(info_p, c!("hostname"), server.hostName.as_ptr());
-        Info_SetValueForKey(info_p, c!("mapname"), server.mapName.as_ptr());
-        Info_SetValueForKey(info_p, c!("clients"), va!(c!("%i"), server.clients));
-        Info_SetValueForKey(info_p, c!("sv_maxclients"), va!(c!("%i"), server.maxClients));
-        Info_SetValueForKey(info_p, c!("ping"), va!(c!("%i"), server.ping));
-        Info_SetValueForKey(info_p, c!("minping"), va!(c!("%i"), server.minPing));
-        Info_SetValueForKey(info_p, c!("maxping"), va!(c!("%i"), server.maxPing));
-        Info_SetValueForKey(info_p, c!("game"), server.game.as_ptr());
-        Info_SetValueForKey(info_p, c!("gametype"), va!(c!("%i"), server.gameType));
-        Info_SetValueForKey(info_p, c!("nettype"), va!(c!("%i"), server.netType));
-        Info_SetValueForKey(info_p, c!("addr"), NET_AdrToString(server.adr));
-        Info_SetValueForKey(info_p, c!("punkbuster"), va!(c!("%i"), server.punkbuster));
-        Q_strncpyz(buf, info_p, buflen);
-    } else if !buf.is_null() {
-        *buf = 0;
+    if let Some(server) = lan_server(cl, source, n) {
+        if let Some(b) = buf.first_mut() {
+            *b = 0;
+        }
+        Info_SetValueForKey(&mut info, c"hostname", &cstring_of(&server.hostName));
+        Info_SetValueForKey(&mut info, c"mapname", &cstring_of(&server.mapName));
+        Info_SetValueForKey(&mut info, c"clients", &va!(c"%i", server.clients));
+        Info_SetValueForKey(&mut info, c"sv_maxclients", &va!(c"%i", server.maxClients));
+        Info_SetValueForKey(&mut info, c"ping", &va!(c"%i", server.ping));
+        Info_SetValueForKey(&mut info, c"minping", &va!(c"%i", server.minPing));
+        Info_SetValueForKey(&mut info, c"maxping", &va!(c"%i", server.maxPing));
+        Info_SetValueForKey(&mut info, c"game", &cstring_of(&server.game));
+        Info_SetValueForKey(&mut info, c"gametype", &va!(c"%i", server.gameType));
+        Info_SetValueForKey(&mut info, c"nettype", &va!(c"%i", server.netType));
+        Info_SetValueForKey(&mut info, c"addr", &NET_AdrToString(server.adr));
+        Info_SetValueForKey(&mut info, c"punkbuster", &va!(c"%i", server.punkbuster));
+        Q_strncpyz(buf, &cstring_of(&info));
+    } else if let Some(b) = buf.first_mut() {
+        *b = 0;
     }
 }
 
@@ -389,21 +639,8 @@ pub unsafe fn lan_get_server_info(ctx: &mut Client, source: c_int, n: c_int, buf
 LAN_GetServerPing
 ====================
 */
-pub unsafe fn LAN_GetServerPing(source: c_int, n: c_int) -> c_int {
-    lan_get_server_ping(CLIENT.get(), source, n)
-}
-
-pub fn lan_get_server_ping(ctx: &mut Client, source: c_int, n: c_int) -> c_int {
-    lan_server(ctx, source, n).map_or(-1, |server| server.ping)
-}
-
-/*
-====================
-LAN_GetServerPtr
-====================
-*/
-pub fn LAN_GetServerPtr(ctx: &mut Client, source: c_int, n: c_int) -> *mut serverInfo_t {
-    lan_server(ctx, source, n).map_or(null_mut(), |server| server as *mut serverInfo_t)
+pub fn LAN_GetServerPing(cl: &mut ClState, source: c_int, n: c_int) -> c_int {
+    lan_server(cl, source, n).map_or(-1, |server| server.ping)
 }
 
 /// The C's three-way compare of two ints
@@ -423,35 +660,20 @@ fn cmp3(a: c_int, b: c_int) -> c_int {
 LAN_CompareServers
 ====================
 */
-pub unsafe fn LAN_CompareServers(source: c_int, sortKey: c_int, sortDir: c_int, s1: c_int, s2: c_int) -> c_int {
-    lan_compare_servers(CLIENT.get(), source, sortKey, sortDir, s1, s2)
-}
-
-pub unsafe fn lan_compare_servers(
-    ctx: &mut Client,
-    source: c_int,
-    sortKey: c_int,
-    sortDir: c_int,
-    s1: c_int,
-    s2: c_int,
-) -> c_int {
-    let mut res: c_int;
-
-    let server1 = LAN_GetServerPtr(ctx, source, s1);
-    let server2 = LAN_GetServerPtr(ctx, source, s2);
-    if server1.is_null() || server2.is_null() {
+pub fn LAN_CompareServers(cl: &mut ClState, source: c_int, sortKey: c_int, sortDir: c_int, s1: c_int, s2: c_int) -> c_int {
+    let server1 = lan_server(cl, source, s1).map(|s| *s);
+    let server2 = lan_server(cl, source, s2).map(|s| *s);
+    let (Some(server1), Some(server2)) = (server1, server2) else {
         return 0;
-    }
-    let (server1, server2) = (&*server1, &*server2);
+    };
 
-    res = 0;
+    let mut res = 0;
     match sortKey {
         SORT_HOST => {
-            res = Q_stricmp(server1.hostName.as_ptr(), server2.hostName.as_ptr());
+            res = Q_stricmp(&cstring_of(&server1.hostName), &cstring_of(&server2.hostName));
         }
-
         SORT_MAP => {
-            res = Q_stricmp(server1.mapName.as_ptr(), server2.mapName.as_ptr());
+            res = Q_stricmp(&cstring_of(&server1.mapName), &cstring_of(&server2.mapName));
         }
         SORT_CLIENTS => {
             res = cmp3(server1.clients, server2.clients);
@@ -479,69 +701,17 @@ pub unsafe fn lan_compare_servers(
 
 /*
 ====================
-LAN_GetPingQueueCount
-====================
-*/
-pub unsafe fn LAN_GetPingQueueCount() -> c_int {
-    lan_get_ping_queue_count(CLIENT.get())
-}
-
-pub fn lan_get_ping_queue_count(ctx: &mut Client) -> c_int {
-    get_ping_queue_count(ctx) as c_int
-}
-
-/*
-====================
-LAN_ClearPing
-====================
-*/
-pub unsafe fn LAN_ClearPing(n: c_int) {
-    lan_clear_ping(CLIENT.get(), n)
-}
-
-pub fn lan_clear_ping(ctx: &mut Client, n: c_int) {
-    clear_ping(ctx, n as _);
-}
-
-/*
-====================
-LAN_GetPing
-====================
-*/
-pub unsafe fn LAN_GetPing(n: c_int, buf: *mut c_char, buflen: c_int, pingtime: *mut c_int) {
-    CL_GetPing(n as _, buf as _, buflen as _, pingtime as _);
-}
-
-/*
-====================
-LAN_GetPingInfo
-====================
-*/
-pub unsafe fn LAN_GetPingInfo(n: c_int, buf: *mut c_char, buflen: c_int) {
-    lan_get_ping_info(CLIENT.get(), n, buf, buflen)
-}
-
-pub unsafe fn lan_get_ping_info(ctx: &mut Client, n: c_int, buf: *mut c_char, buflen: c_int) {
-    get_ping_info(ctx, n as _, buf as _, buflen as _);
-}
-
-/*
-====================
 LAN_MarkServerVisible
 ====================
 */
-pub unsafe fn LAN_MarkServerVisible(source: c_int, n: c_int, visible: qboolean) {
-    lan_mark_server_visible(CLIENT.get(), source, n, visible)
-}
-
-pub fn lan_mark_server_visible(ctx: &mut Client, source: c_int, n: c_int, visible: qboolean) {
+pub fn LAN_MarkServerVisible(cl: &mut ClState, source: c_int, n: c_int, visible: qboolean) {
     if n == -1 {
-        if let Some(servers) = lan_servers(ctx, source) {
+        if let Some((_, servers)) = lan_list(cl, source) {
             for server in servers {
                 server.visible = visible;
             }
         }
-    } else if let Some(server) = lan_server(ctx, source, n) {
+    } else if let Some(server) = lan_server(cl, source, n) {
         server.visible = visible;
     }
 }
@@ -551,63 +721,26 @@ pub fn lan_mark_server_visible(ctx: &mut Client, source: c_int, n: c_int, visibl
 LAN_ServerIsVisible
 =======================
 */
-pub unsafe fn LAN_ServerIsVisible(source: c_int, n: c_int) -> c_int {
-    lan_server_is_visible(CLIENT.get(), source, n)
+pub fn LAN_ServerIsVisible(cl: &mut ClState, source: c_int, n: c_int) -> c_int {
+    lan_server(cl, source, n).map_or(QFALSE, |server| server.visible as c_int)
 }
 
-pub fn lan_server_is_visible(ctx: &mut Client, source: c_int, n: c_int) -> c_int {
-    lan_server(ctx, source, n).map_or(QFALSE, |server| server.visible as c_int)
-}
-
-/*
-=======================
-LAN_UpdateVisiblePings
-=======================
-*/
-pub unsafe fn LAN_UpdateVisiblePings(source: c_int) -> c_int {
-    CL_UpdateVisiblePings_f(source as _) as c_int
-}
-
-/*
-====================
-LAN_GetServerStatus
-====================
-*/
-pub unsafe fn LAN_GetServerStatus(
-    serverAddress: *mut c_char,
-    serverStatus: *mut c_char,
-    maxLen: c_int,
-) -> ComResult<c_int> {
-    Ok(lan_get_server_status(CLIENT.get(), serverAddress, serverStatus, maxLen)?)
-}
-
-pub unsafe fn lan_get_server_status(
-    ctx: &mut Client,
-    serverAddress: *mut c_char,
-    serverStatus: *mut c_char,
-    maxLen: c_int,
-) -> ComResult<c_int> {
-    Ok(server_status(ctx, serverAddress as _, serverStatus as _, maxLen as _)? as c_int)
-}
+const QFALSE: c_int = 0;
 
 /*
 ====================
 GetClipboardData
 ====================
 */
-pub unsafe fn GetClipboardData(buf: *mut c_char, buflen: c_int) {
-    let cbd: *mut c_char;
-
-    cbd = Sys_GetClipboardData();
-
-    if cbd.is_null() {
-        *buf = 0;
-        return;
+pub fn GetClipboardData(buf: &mut [c_char]) {
+    match platform().get_clipboard_data() {
+        None => {
+            if let Some(b) = buf.first_mut() {
+                *b = 0;
+            }
+        }
+        Some(cbd) => Q_strncpyz(buf, &cbd),
     }
-
-    Q_strncpyz(buf, cbd, buflen);
-
-    Z_Free(cbd as *mut c_void);
 }
 
 /*
@@ -615,8 +748,8 @@ pub unsafe fn GetClipboardData(buf: *mut c_char, buflen: c_int) {
 Key_KeynumToStringBuf
 ====================
 */
-pub unsafe fn Key_KeynumToStringBuf(keynum: c_int, buf: *mut c_char, buflen: c_int) {
-    Q_strncpyz(buf, Key_KeynumToString(keynum as _) as _, buflen);
+pub fn Key_KeynumToStringBuf(keynum: c_int, buf: &mut [c_char]) {
+    Q_strncpyz(buf, &Key_KeynumToString(keynum));
 }
 
 /*
@@ -624,15 +757,9 @@ pub unsafe fn Key_KeynumToStringBuf(keynum: c_int, buf: *mut c_char, buflen: c_i
 Key_GetBindingBuf
 ====================
 */
-pub unsafe fn Key_GetBindingBuf(keynum: c_int, buf: *mut c_char, buflen: c_int) {
-    let value: *const c_char;
-
-    value = Key_GetBinding(keynum as _) as _;
-    if !value.is_null() {
-        Q_strncpyz(buf, value, buflen);
-    } else {
-        *buf = 0;
-    }
+pub fn Key_GetBindingBuf(keynum: c_int, buf: &mut [c_char]) {
+    // no binding is the empty string
+    Q_strncpyz(buf, &Key_GetBinding(keynum));
 }
 
 /*
@@ -640,12 +767,8 @@ pub unsafe fn Key_GetBindingBuf(keynum: c_int, buf: *mut c_char, buflen: c_int) 
 Key_GetCatcher
 ====================
 */
-pub unsafe fn Key_GetCatcher() -> c_int {
-    key_get_catcher(CLIENT.get())
-}
-
-pub fn key_get_catcher(ctx: &mut Client) -> c_int {
-    ctx.cls.keyCatchers
+pub fn Key_GetCatcher(cl: &ClState) -> c_int {
+    cl.cls.keyCatchers
 }
 
 /*
@@ -653,23 +776,20 @@ pub fn key_get_catcher(ctx: &mut Client) -> c_int {
 Ket_SetCatcher
 ====================
 */
-pub unsafe fn Key_SetCatcher(catcher: c_int) {
-    key_set_catcher(CLIENT.get(), catcher)
-}
-
-pub fn key_set_catcher(ctx: &mut Client, catcher: c_int) {
-    ctx.cls.keyCatchers = catcher;
+pub fn Key_SetCatcher(cl: &mut ClState, catcher: c_int) {
+    cl.cls.keyCatchers = catcher;
 }
 
 /// The C's `Com_Memcpy(buf, key, 16); buf[16] = 0;`, cut to buflen when
 /// it is under 17 (see the module doc).
-unsafe fn copy_cdkey(buf: *mut c_char, buflen: c_int, key: *const c_char) {
-    if buflen >= 17 {
-        Com_Memcpy(buf as *mut c_void, key as *const c_void, 16);
-        *buf.add(16) = 0;
-    } else if buflen > 0 {
-        Com_Memcpy(buf as *mut c_void, key as *const c_void, (buflen - 1) as usize);
-        *buf.add((buflen - 1) as usize) = 0;
+fn copy_cdkey(buf: &mut [c_char], key: &[c_char]) {
+    if buf.len() >= 17 {
+        buf[..16].copy_from_slice(&key[..16]);
+        buf[16] = 0;
+    } else if !buf.is_empty() {
+        let n = buf.len() - 1;
+        buf[..n].copy_from_slice(&key[..n]);
+        buf[n] = 0;
     }
 }
 
@@ -678,14 +798,13 @@ unsafe fn copy_cdkey(buf: *mut c_char, buflen: c_int, key: *const c_char) {
 CLUI_GetCDKey
 ====================
 */
-pub unsafe fn CLUI_GetCDKey(buf: *mut c_char, buflen: c_int) -> ComResult<()> {
-    let fs: *mut cvar_t;
-    fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO)?;
+pub fn CLUI_GetCDKey(g: &mut ClGuard, buf: &mut [c_char]) -> ComResult<()> {
+    let fs = Cvar_Get(c"fs_game", c"", CVAR_INIT | CVAR_SYSTEMINFO)?;
     let key = cl_cdkey();
-    if UI_usesUniqueCDKey()? != 0 && !fs.is_null() && *(*fs).string != 0 {
-        copy_cdkey(buf, buflen, key.add(16));
+    if UI_usesUniqueCDKey(g)? != 0 && !fs.string().is_empty() {
+        copy_cdkey(buf, &key[16..]);
     } else {
-        copy_cdkey(buf, buflen, key);
+        copy_cdkey(buf, &key);
     }
     Ok(())
 }
@@ -695,20 +814,19 @@ pub unsafe fn CLUI_GetCDKey(buf: *mut c_char, buflen: c_int) -> ComResult<()> {
 CLUI_SetCDKey
 ====================
 */
-pub unsafe fn CLUI_SetCDKey(buf: *const c_char) -> ComResult<()> {
-    let fs: *mut cvar_t;
-    fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO)?;
-    let key = cl_cdkey();
-    if UI_usesUniqueCDKey()? != 0 && !fs.is_null() && *(*fs).string != 0 {
-        Com_Memcpy(key.add(16) as *mut c_void, buf as *const c_void, 16);
-        *key.add(32) = 0;
-        // set the flag so the fle will be written at the next opportunity
-        cvar_modifiedFlags.fetch_or(CVAR_ARCHIVE, Relaxed);
-    } else {
-        Com_Memcpy(key as *mut c_void, buf as *const c_void, 16);
-        // set the flag so the fle will be written at the next opportunity
-        cvar_modifiedFlags.fetch_or(CVAR_ARCHIVE, Relaxed);
-    }
+pub fn CLUI_SetCDKey(g: &mut ClGuard, buf: &[c_char; 16]) -> ComResult<()> {
+    let fs = Cvar_Get(c"fs_game", c"", CVAR_INIT | CVAR_SYSTEMINFO)?;
+    let unique = UI_usesUniqueCDKey(g)? != 0 && !fs.string().is_empty();
+    cl_cdkey_edit(|key| {
+        if unique {
+            key[16..32].copy_from_slice(buf);
+            key[32] = 0;
+        } else {
+            key[..16].copy_from_slice(buf);
+        }
+    });
+    // set the flag so the fle will be written at the next opportunity
+    cvar_modifiedFlags.fetch_or(CVAR_ARCHIVE, Relaxed);
     Ok(())
 }
 
@@ -717,28 +835,23 @@ pub unsafe fn CLUI_SetCDKey(buf: *const c_char) -> ComResult<()> {
 GetConfigString
 ====================
 */
-pub unsafe fn GetConfigString(index: c_int, buf: *mut c_char, size: c_int) -> c_int {
-    get_config_string(CLIENT.get(), index, buf, size)
-}
-
-pub unsafe fn get_config_string(ctx: &mut Client, index: c_int, buf: *mut c_char, size: c_int) -> c_int {
-    let offset: c_int;
-
+pub fn GetConfigString(cl: &ClState, index: c_int, buf: &mut [c_char]) -> c_int {
     if !(0..MAX_CONFIGSTRINGS).contains(&index) {
         return QFALSE;
     }
 
-    offset = ctx.cl.gameState.stringOffsets[index as usize];
+    let offset = cl.cl.gameState.stringOffsets[index as usize];
     if offset == 0 {
-        if size != 0 {
-            *buf = 0;
+        if let Some(b) = buf.first_mut() {
+            *b = 0;
         }
         return QFALSE;
     }
 
-    Q_strncpyz(buf, ctx.cl.gameState.stringData.as_ptr().offset(offset as isize), size);
+    let data = cl.cl.gameState.stringData.get(offset.max(0) as usize..).unwrap_or(&[]);
+    Q_strncpyz(buf, &cstring_of(data));
 
-    QTRUE
+    qtrue as c_int
 }
 
 /*
@@ -748,23 +861,19 @@ CL_UISystemCalls
 The ui module is making a system call
 ====================
 */
-pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
+pub fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
+    let mut g = enter();
     // args[x]; VMF(x) = the float in args[x]'s low 32 bits
     let a = |x: usize| args[x];
-    // a fixed-size input the engine reads (bounds-checked; NULL passes):
-    // a vec3, or a `T` (vm.arg_ptr::<T>)
-    let v3 = |x: usize| vm.arg_ptr::<vec3_t>(args, x).map(|p| p as *mut f32);
-    // an output buffer whose element count `cnt` cuts to what fits
-    let vbuf = |x: usize| vm.arg_raw(args[x]);
     // checked pointers (see the module doc): a C string, a block of len
-    // bytes, the count args[k] of size-byte elements cut to what fits
+    // bytes read, the count args[k] of one-byte elements cut to what fits
     let vms = |x: usize| vm.arg_string(args, x, usize::MAX);
-    let out = |x: usize, len: usize| vm.arg_block(args, x, len);
-    let cnt = |x: usize, k: usize, size: usize| vm.arg_count(args, x, args[k] as c_int, size);
     let len = |k: usize| (args[k] as c_int).max(0) as usize;
-    const VEC3: usize = size_of::<vec3_t>();
-    const INT: usize = size_of::<c_int>();
     let vmf = |x: usize| f32::from_bits(args[x] as i32 as u32);
+    let null = |x: usize| vm.arg_is_null(args, x);
+    // the renderer's entry points (a Copy of a &'static dyn)
+    let g_re = g.re;
+    let re = || g_re.expect("renderer");
 
     // switch on the whole intptr_t: anything outside the enum is the default
     let num = args[0];
@@ -773,80 +882,108 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
     Ok(match n {
         UI_ERROR => {
             let s = vms(1)?;
-            return com_err!(ERR_DROP as c_int, c!("%s"), s);
+            return com_err!(ERR_DROP as c_int, c!("%s"), s.as_ptr());
         }
 
         UI_PRINT => {
             let s = vms(1)?;
-            com_printf!(c!("%s"), s);
+            com_printf!(c!("%s"), s.as_ptr());
             0
         }
 
-        UI_MILLISECONDS => Sys_Milliseconds() as isize,
+        UI_MILLISECONDS => platform().milliseconds() as isize,
 
         UI_CVAR_REGISTER => {
-            Cvar_Register(out(1, size_of::<vmCvar_t>())? as _, vms(2)?, vms(3)?, a(4) as c_int)?;
+            let (name, value) = (vms(2)?, vms(3)?);
+            if null(1) {
+                Cvar_Register(None, &name, &value, a(4) as c_int)?;
+            } else {
+                let mut cv = dec_vmcvar(&vm.arg_read(args, 1, VMCVAR_SIZE)?);
+                Cvar_Register(Some(&mut cv), &name, &value, a(4) as c_int)?;
+                vm.arg_write(args, 1, &enc_vmcvar(&cv))?;
+            }
             0
         }
 
         UI_CVAR_UPDATE => {
-            Cvar_Update(out(1, size_of::<vmCvar_t>())? as _)?;
+            let mut cv = dec_vmcvar(&vm.arg_read(args, 1, VMCVAR_SIZE)?);
+            Cvar_Update(&mut cv)?;
+            vm.arg_write(args, 1, &enc_vmcvar(&cv))?;
             0
         }
 
         UI_CVAR_SET => {
-            Cvar_Set(vms(1)?, vms(2)?)?;
+            Cvar_Set(&vms(1)?, &vms(2)?)?;
             0
         }
 
-        UI_CVAR_VARIABLEVALUE => FloatAsInt(Cvar_VariableValue(vms(1)?)) as isize,
+        UI_CVAR_VARIABLEVALUE => FloatAsInt(Cvar_VariableValue(&vms(1)?)) as isize,
 
         UI_CVAR_VARIABLESTRINGBUFFER => {
-            Cvar_VariableStringBuffer(vms(1)?, vbuf(2) as _, cnt(2, 3, 1));
+            let name = vms(1)?;
+            with_out(vm, args, 2, 3, |b| Cvar_VariableStringBuffer(&name, b))?;
             0
         }
 
         UI_CVAR_SETVALUE => {
-            Cvar_SetValue(vms(1)?, vmf(2))?;
+            Cvar_SetValue(&vms(1)?, vmf(2))?;
             0
         }
 
         UI_CVAR_RESET => {
-            Cvar_Reset(vms(1)?)?;
+            Cvar_Reset(&vms(1)?)?;
             0
         }
 
         UI_CVAR_CREATE => {
-            Cvar_Get(vms(1)?, vms(2)?, a(3) as c_int)?;
+            Cvar_Get(&vms(1)?, &vms(2)?, a(3) as c_int)?;
             0
         }
 
         UI_CVAR_INFOSTRINGBUFFER => {
-            Cvar_InfoStringBuffer(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1));
+            with_out(vm, args, 2, 3, |b| Cvar_InfoStringBuffer(a(1) as c_int, b))?;
             0
         }
 
         UI_ARGC => Cmd_Argc() as isize,
 
         UI_ARGV => {
-            Cmd_ArgvBuffer(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1));
+            with_out(vm, args, 2, 3, |b| Cmd_ArgvBuffer(a(1) as c_int, b))?;
             0
         }
 
         UI_CMD_EXECUTETEXT => {
-            qcommon::cmd::cbuf_execute_text(a(1) as c_int, vms(2)?)?;
+            let text = vms(2)?;
+            g.released(|| Cbuf_ExecuteText(a(1) as c_int, &text))?;
             0
         }
 
-        UI_FS_FOPENFILE => FS_FOpenFileByMode(vms(1)?, out(2, INT)? as _, a(3) as fsMode_t)? as isize,
+        UI_FS_FOPENFILE => {
+            let qpath = vms(1)?;
+            let (r, f) = FS_FOpenFileByMode(&qpath, a(3) as fsMode_t)?;
+            if null(2) {
+                if f != 0 {
+                    FS_FCloseFile(f)?;
+                }
+            } else if let Err(e) = vm.arg_write_ints(args, 2, &[f]) {
+                if f != 0 {
+                    FS_FCloseFile(f)?;
+                }
+                return Err(e);
+            }
+            r as isize
+        }
 
         UI_FS_READ => {
-            FS_Read2(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t)?;
+            let mut buf = vm.arg_read(args, 1, len(2))?;
+            let n = FS_Read(&mut buf, a(3) as fileHandle_t)?;
+            vm.arg_write(args, 1, &buf[..(n.max(0) as usize).min(buf.len())])?;
             0
         }
 
         UI_FS_WRITE => {
-            FS_Write(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t)?;
+            let data = vm.arg_read(args, 1, len(2))?;
+            FS_Write(&data, a(3) as fileHandle_t)?;
             0
         }
 
@@ -855,52 +992,60 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
             0
         }
 
-        UI_FS_GETFILELIST => FS_GetFileList(vms(1)?, vms(2)?, vbuf(3) as _, cnt(3, 4, 1))? as isize,
+        UI_FS_GETFILELIST => {
+            let (path, ext) = (vms(1)?, vms(2)?);
+            with_out(vm, args, 3, 4, |b| FS_GetFileList(&path, &ext, b))?? as isize
+        }
 
         UI_FS_SEEK => FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int)? as isize,
 
-        UI_R_REGISTERMODEL => client!().re.unwrap().RegisterModel(acstr(vms(1)?)) as isize,
+        UI_R_REGISTERMODEL => re().RegisterModel(&vms(1)?) as isize,
 
-        UI_R_REGISTERSKIN => client!().re.unwrap().RegisterSkin(acstr(vms(1)?)) as isize,
+        UI_R_REGISTERSKIN => re().RegisterSkin(&vms(1)?) as isize,
 
-        UI_R_REGISTERSHADERNOMIP => client!().re.unwrap().RegisterShaderNoMip(acstr(vms(1)?)) as isize,
+        UI_R_REGISTERSHADERNOMIP => re().RegisterShaderNoMip(&vms(1)?) as isize,
 
         UI_R_CLEARSCENE => {
-            client!().re.unwrap().ClearScene();
+            re().ClearScene();
             0
         }
 
         UI_R_ADDREFENTITYTOSCENE => {
-            client!().re.unwrap().AddRefEntityToScene(aref(vm.arg_ptr::<refEntity_t>(args, 1)?));
+            let ent = dec_ref_entity(&vm.arg_read(args, 1, REF_ENTITY_SIZE)?);
+            re().AddRefEntityToScene(&ent);
             0
         }
 
         UI_R_ADDPOLYTOSCENE => {
-            client!().re.unwrap().AddPolyToScene(
-                a(1) as qhandle_t,
-                aslice(out(3, len(2) * size_of::<polyVert_t>())?, len(2)),
-                1,
-            );
+            let verts = dec_poly_verts(&vm.arg_read(args, 3, len(2).saturating_mul(POLY_VERT_SIZE))?);
+            re().AddPolyToScene(a(1) as qhandle_t, &verts, 1);
             0
         }
 
         UI_R_ADDLIGHTTOSCENE => {
-            client!().re.unwrap().AddLightToScene(aref(v3(1)?), vmf(2), vmf(3), vmf(4), vmf(5));
+            let org = vm.arg_floats(args, 1, 3)?;
+            re().AddLightToScene(&[org[0], org[1], org[2]], vmf(2), vmf(3), vmf(4), vmf(5));
             0
         }
 
         UI_R_RENDERSCENE => {
-            client!().re.unwrap().RenderScene(aref(vm.arg_ptr::<refdef_t>(args, 1)?));
+            let fd = dec_refdef(&vm.arg_read(args, 1, REFDEF_SIZE)?);
+            re().RenderScene(&fd);
             0
         }
 
         UI_R_SETCOLOR => {
-            client!().re.unwrap().SetColor(acol(vm.arg_ptr::<[f32; 4]>(args, 1)? as *const f32));
+            if null(1) {
+                re().SetColor(None);
+            } else {
+                let c = vm.arg_floats(args, 1, 4)?;
+                re().SetColor(Some(&[c[0], c[1], c[2], c[3]]));
+            }
             0
         }
 
         UI_R_DRAWSTRETCHPIC => {
-            client!().re.unwrap().DrawStretchPic(
+            re().DrawStretchPic(
                 vmf(1),
                 vmf(2),
                 vmf(3),
@@ -915,186 +1060,219 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
         }
 
         UI_R_MODELBOUNDS => {
-            client!().re.unwrap().ModelBounds(a(1) as qhandle_t, amut(out(2, VEC3)?), amut(out(3, VEC3)?));
+            let (mut mins, mut maxs) = ([0.0f32; 3], [0.0f32; 3]);
+            re().ModelBounds(a(1) as qhandle_t, &mut mins, &mut maxs);
+            vm.arg_write_floats(args, 2, &mins)?;
+            vm.arg_write_floats(args, 3, &maxs)?;
             0
         }
 
         UI_UPDATESCREEN => {
-            SCR_UpdateScreen()?;
+            SCR_UpdateScreen(&mut g)?;
             0
         }
 
         UI_CM_LERPTAG => {
-            client!().re.unwrap().LerpTag(
-                amut(out(1, size_of::<orientation_t>())?),
-                a(2) as qhandle_t,
-                a(3) as c_int,
-                a(4) as c_int,
-                vmf(5),
-                acstr(vms(6)?),
-            );
+            let mut tag = orientation_t::default();
+            re().LerpTag(&mut tag, a(2) as qhandle_t, a(3) as c_int, a(4) as c_int, vmf(5), &vms(6)?);
+            vm.arg_write(args, 1, &enc_orientation(&tag))?;
             0
         }
 
-        UI_S_REGISTERSOUND => S_RegisterSound(vms(1)?, a(2) as _)? as isize,
+        UI_S_REGISTERSOUND => S_RegisterSound(&vms(1)?, a(2) as c_int)? as isize,
 
         UI_S_STARTLOCALSOUND => {
-            S_StartLocalSound(a(1) as _, a(2) as _)?;
+            S_StartLocalSound(a(1) as c_int, a(2) as c_int)?;
             0
         }
 
         UI_KEY_KEYNUMTOSTRINGBUF => {
-            Key_KeynumToStringBuf(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1));
+            with_out(vm, args, 2, 3, |b| Key_KeynumToStringBuf(a(1) as c_int, b))?;
             0
         }
 
         UI_KEY_GETBINDINGBUF => {
-            Key_GetBindingBuf(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1));
+            with_out(vm, args, 2, 3, |b| Key_GetBindingBuf(a(1) as c_int, b))?;
             0
         }
 
         UI_KEY_SETBINDING => {
-            Key_SetBinding(a(1) as _, vms(2)?)?;
+            Key_SetBinding(a(1) as c_int, &vms(2)?);
             0
         }
 
-        UI_KEY_ISDOWN => Key_IsDown(a(1) as _) as isize,
+        UI_KEY_ISDOWN => Key_IsDown(a(1) as c_int) as isize,
 
         UI_KEY_GETOVERSTRIKEMODE => Key_GetOverstrikeMode() as isize,
 
         UI_KEY_SETOVERSTRIKEMODE => {
-            Key_SetOverstrikeMode(a(1) as _);
+            Key_SetOverstrikeMode(a(1) as c_int);
             0
         }
 
         UI_KEY_CLEARSTATES => {
-            Key_ClearStates()?;
+            Key_ClearStates(&mut g)?;
             0
         }
 
-        UI_KEY_GETCATCHER => Key_GetCatcher() as isize,
+        UI_KEY_GETCATCHER => Key_GetCatcher(&g) as isize,
 
         UI_KEY_SETCATCHER => {
-            Key_SetCatcher(a(1) as c_int);
+            Key_SetCatcher(&mut g, a(1) as c_int);
             0
         }
 
         UI_GETCLIPBOARDDATA => {
-            GetClipboardData(vbuf(1) as _, cnt(1, 2, 1));
+            with_out(vm, args, 1, 2, GetClipboardData)?;
             0
         }
 
         UI_GETCLIENTSTATE => {
-            GetClientState(out(1, size_of::<uiClientState_t>())? as _);
+            let state = GetClientState(&g);
+            vm.arg_write(args, 1, &enc_client_state(&state))?;
             0
         }
 
         UI_GETGLCONFIG => {
-            CL_GetGlconfig(out(1, size_of::<glconfig_t>())? as _);
+            vm.arg_write(args, 1, &enc_glconfig(&g.cls.glconfig))?;
             0
         }
 
-        UI_GETCONFIGSTRING => GetConfigString(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1)) as isize,
+        UI_GETCONFIGSTRING => {
+            let cl: &ClState = &g;
+            with_out(vm, args, 2, 3, |b| GetConfigString(cl, a(1) as c_int, b))? as isize
+        }
 
         UI_LAN_LOADCACHEDSERVERS => {
-            LAN_LoadCachedServers()?;
+            LAN_LoadCachedServers(&mut g)?;
             0
         }
 
         UI_LAN_SAVECACHEDSERVERS => {
-            LAN_SaveServersToCache()?;
+            LAN_SaveServersToCache(&mut g)?;
             0
         }
 
-        UI_LAN_ADDSERVER => LAN_AddServer(a(1) as c_int, vms(2)?, vms(3)?) as isize,
+        UI_LAN_ADDSERVER => LAN_AddServer(&mut g, a(1) as c_int, &vms(2)?, &vms(3)?) as isize,
 
         UI_LAN_REMOVESERVER => {
-            LAN_RemoveServer(a(1) as c_int, vms(2)?);
+            LAN_RemoveServer(&mut g, a(1) as c_int, &vms(2)?);
             0
         }
 
-        UI_LAN_GETPINGQUEUECOUNT => LAN_GetPingQueueCount() as isize,
+        UI_LAN_GETPINGQUEUECOUNT => get_ping_queue_count(&mut g) as isize,
 
         UI_LAN_CLEARPING => {
-            LAN_ClearPing(a(1) as c_int);
+            clear_ping(&mut g, a(1) as c_int);
             0
         }
 
         UI_LAN_GETPING => {
-            LAN_GetPing(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1), out(4, INT)? as _);
+            let mut pingtime: c_int = 0;
+            with_out(vm, args, 2, 3, |b| CL_GetPing(&mut g, a(1) as c_int, b, &mut pingtime))?;
+            vm.arg_write_ints(args, 4, &[pingtime])?;
             0
         }
 
         UI_LAN_GETPINGINFO => {
-            LAN_GetPingInfo(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1));
+            with_out(vm, args, 2, 3, |b| get_ping_info(&mut g, a(1) as c_int, b))?;
             0
         }
 
-        UI_LAN_GETSERVERCOUNT => LAN_GetServerCount(a(1) as c_int) as isize,
+        UI_LAN_GETSERVERCOUNT => LAN_GetServerCount(&mut g, a(1) as c_int) as isize,
 
         UI_LAN_GETSERVERADDRESSSTRING => {
-            LAN_GetServerAddressString(a(1) as c_int, a(2) as c_int, vbuf(3) as _, cnt(3, 4, 1));
+            with_out(vm, args, 3, 4, |b| LAN_GetServerAddressString(&mut g, a(1) as c_int, a(2) as c_int, b))?;
             0
         }
 
         UI_LAN_GETSERVERINFO => {
-            LAN_GetServerInfo(a(1) as c_int, a(2) as c_int, vbuf(3) as _, cnt(3, 4, 1));
+            // the C does nothing for a NULL buffer
+            if !null(3) {
+                with_out(vm, args, 3, 4, |b| LAN_GetServerInfo(&mut g, a(1) as c_int, a(2) as c_int, b))?;
+            }
             0
         }
 
-        UI_LAN_GETSERVERPING => LAN_GetServerPing(a(1) as c_int, a(2) as c_int) as isize,
+        UI_LAN_GETSERVERPING => LAN_GetServerPing(&mut g, a(1) as c_int, a(2) as c_int) as isize,
 
         UI_LAN_MARKSERVERVISIBLE => {
-            LAN_MarkServerVisible(a(1) as c_int, a(2) as c_int, a(3) as qboolean);
+            LAN_MarkServerVisible(&mut g, a(1) as c_int, a(2) as c_int, a(3) as qboolean);
             0
         }
 
-        UI_LAN_SERVERISVISIBLE => LAN_ServerIsVisible(a(1) as c_int, a(2) as c_int) as isize,
+        UI_LAN_SERVERISVISIBLE => LAN_ServerIsVisible(&mut g, a(1) as c_int, a(2) as c_int) as isize,
 
-        UI_LAN_UPDATEVISIBLEPINGS => LAN_UpdateVisiblePings(a(1) as c_int) as isize,
+        UI_LAN_UPDATEVISIBLEPINGS => CL_UpdateVisiblePings_f(&mut g, a(1) as c_int) as c_int as isize,
 
         UI_LAN_RESETPINGS => {
-            LAN_ResetPings(a(1) as c_int);
+            LAN_ResetPings(&mut g, a(1) as c_int);
             0
         }
 
-        UI_LAN_SERVERSTATUS => LAN_GetServerStatus(vms(1)?, vbuf(2) as _, cnt(2, 3, 1))? as isize,
-
-        UI_LAN_COMPARESERVERS => {
-            LAN_CompareServers(a(1) as c_int, a(2) as c_int, a(3) as c_int, a(4) as c_int, a(5) as c_int) as isize
+        UI_LAN_SERVERSTATUS => {
+            let addr = if null(1) { None } else { Some(vms(1)?) };
+            if null(2) {
+                server_status(&mut g, addr.as_deref(), None)? as isize
+            } else {
+                with_out(vm, args, 2, 3, |b| server_status(&mut g, addr.as_deref(), Some(b)))?? as isize
+            }
         }
 
-        UI_MEMORY_REMAINING => Hunk_MemoryRemaining() as isize,
+        UI_LAN_COMPARESERVERS => LAN_CompareServers(
+            &mut g,
+            a(1) as c_int,
+            a(2) as c_int,
+            a(3) as c_int,
+            a(4) as c_int,
+            a(5) as c_int,
+        ) as isize,
+
+        UI_MEMORY_REMAINING => c_int::MAX as isize,
 
         UI_GET_CDKEY => {
-            CLUI_GetCDKey(vbuf(1) as _, cnt(1, 2, 1))?;
+            with_out(vm, args, 1, 2, |b| CLUI_GetCDKey(&mut g, b))??;
             0
         }
 
         UI_SET_CDKEY => {
-            CLUI_SetCDKey(out(1, 16)? as _)?;
+            let key: [c_char; 16] = Rd::new(&vm.arg_read(args, 1, 16)?).chars();
+            CLUI_SetCDKey(&mut g, &key)?;
             0
         }
 
         UI_SET_PBCLSTATUS => 0,
 
         UI_R_REGISTERFONT => {
-            client!().re.unwrap().RegisterFont(acstr(vms(1)?), a(2) as c_int, amut(out(3, size_of::<fontInfo_t>())?));
+            let mut font = fontInfo_t::default();
+            re().RegisterFont(&vms(1)?, a(2) as c_int, &mut font);
+            vm.arg_write(args, 3, &enc_font(&font))?;
             0
         }
 
         UI_MEMSET => {
-            Com_Memset(out(1, a(3) as usize)?, a(2) as c_int, a(3) as usize);
+            let mut b = vm.arg_read(args, 1, a(3) as usize)?;
+            b.fill(a(2) as c_int as u8);
+            vm.arg_write(args, 1, &b)?;
             0
         }
 
         UI_MEMCPY => {
-            Com_Memcpy(out(1, a(3) as usize)?, out(2, a(3) as usize)?, a(3) as usize);
+            let src = vm.arg_read(args, 2, a(3) as usize)?;
+            vm.arg_write(args, 1, &src)?;
             0
         }
 
         UI_STRNCPY => {
-            strncpy(out(1, a(3) as usize)? as _, vm.arg_string(args, 2, a(3) as usize)?, a(3) as usize);
+            // strncpy: the string's bytes, then NULs up to n
+            let n = a(3) as usize;
+            let mut b = vm.arg_read(args, 1, n)?;
+            let s = vm.arg_string(args, 2, n)?;
+            let s = s.to_bytes();
+            let k = s.len().min(n);
+            b[..k].copy_from_slice(&s[..k]);
+            b[k..].fill(0);
+            vm.arg_write(args, 1, &b)?;
             a(1)
         }
 
@@ -1110,50 +1288,73 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
 
         UI_CEIL => FloatAsInt(ceil_as_gcc(vmf(1))) as isize,
 
-        UI_PC_ADD_GLOBAL_DEFINE => qcommon::host::server().pc_add_global_define(vms(1)?) as isize,
-        UI_PC_LOAD_SOURCE => qcommon::host::server().pc_load_source_handle(vms(1)?) as isize,
-        UI_PC_FREE_SOURCE => qcommon::host::server().pc_free_source_handle(a(1) as c_int) as isize,
-        UI_PC_READ_TOKEN => {
-            qcommon::host::server().pc_read_token_handle(a(1) as c_int, out(2, size_of::<pc_token_t>())? as _) as isize
-        }
-        UI_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args)?,
+        UI_PC_ADD_GLOBAL_DEFINE => server().pc_add_global_define(&vms(1)?) as isize,
+        UI_PC_LOAD_SOURCE => server().pc_load_source_handle(&vms(1)?) as isize,
+        UI_PC_FREE_SOURCE => server().pc_free_source_handle(a(1) as c_int) as isize,
+        UI_PC_READ_TOKEN => match server().pc_read_token_handle(a(1) as c_int) {
+            Some(token) => {
+                vm.arg_write(args, 2, &enc_pc_token(&token))?;
+                1
+            }
+            None => 0,
+        },
+        UI_PC_SOURCE_FILE_AND_LINE => match server().pc_source_file_and_line(a(1) as c_int) {
+            Some((name, line)) => {
+                vm.arg_write(args, 2, name.to_bytes_with_nul())?;
+                vm.arg_write_ints(args, 3, &[line])?;
+                1
+            }
+            None => 0,
+        },
 
         UI_S_STOPBACKGROUNDTRACK => {
             S_StopBackgroundTrack()?;
             0
         }
         UI_S_STARTBACKGROUNDTRACK => {
-            S_StartBackgroundTrack(vms(1)?, vms(2)?)?;
+            S_StartBackgroundTrack(&vms(1)?, &vms(2)?)?;
             0
         }
 
-        UI_REAL_TIME => Com_RealTime(out(1, size_of::<qtime_t>())? as _) as isize,
+        UI_REAL_TIME => {
+            let (t, qtime) = Com_RealTime();
+            if !null(1) {
+                vm.arg_write(args, 1, &enc_qtime(&qtime))?;
+            }
+            t as isize
+        }
 
         UI_CIN_PLAYCINEMATIC => {
             com_dprintf!(c!("UI_CIN_PlayCinematic\n"));
-            CIN_PlayCinematic(vms(1)?, a(2) as _, a(3) as _, a(4) as _, a(5) as _, a(6) as _)? as isize
+            let name = vms(1)?;
+            CIN_PlayCinematic(&mut g, &name, a(2) as c_int, a(3) as c_int, a(4) as c_int, a(5) as c_int, a(6) as c_int)?
+                as isize
         }
 
-        UI_CIN_STOPCINEMATIC => CIN_StopCinematic(a(1) as _)? as isize,
+        UI_CIN_STOPCINEMATIC => CIN_StopCinematic(&mut g, a(1) as c_int)? as isize,
 
-        UI_CIN_RUNCINEMATIC => CIN_RunCinematic(a(1) as _)? as isize,
+        UI_CIN_RUNCINEMATIC => CIN_RunCinematic(&mut g, a(1) as c_int)? as isize,
 
         UI_CIN_DRAWCINEMATIC => {
-            CIN_DrawCinematic(a(1) as _);
+            CIN_DrawCinematic(&mut g, a(1) as c_int);
             0
         }
 
         UI_CIN_SETEXTENTS => {
-            CIN_SetExtents(a(1) as _, a(2) as _, a(3) as _, a(4) as _, a(5) as _);
+            CIN_SetExtents(a(1) as c_int, a(2) as c_int, a(3) as c_int, a(4) as c_int, a(5) as c_int);
             0
         }
 
         UI_R_REMAP_SHADER => {
-            client!().re.unwrap().RemapShader(acstr(vms(1)?), acstr(vms(2)?), Some(acstr(vms(3)?)));
+            re().RemapShader(&vms(1)?, &vms(2)?, Some(&vms(3)?));
             0
         }
 
-        UI_VERIFY_CDKEY => CL_CDKeyValidate(vms(1)?, vms(2)?) as isize,
+        UI_VERIFY_CDKEY => {
+            let key = vms(1)?;
+            let chksum = if null(2) { None } else { Some(vms(2)?) };
+            CL_CDKeyValidate(&key, chksum.as_deref()) as c_int as isize
+        }
 
         _ => {
             return com_err!(ERR_DROP as c_int, c!("Bad UI system trap: %i"), num as c_int);
@@ -1166,15 +1367,15 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
 CL_ShutdownUI
 ====================
 */
-pub unsafe fn CL_ShutdownUI() -> ComResult<()> {
-    client!().cls.keyCatchers &= !KEYCATCH_UI;
-    client!().cls.uiStarted = qfalse;
-    if client!().uivm.is_null() {
+pub fn CL_ShutdownUI(g: &mut ClGuard) -> ComResult<()> {
+    g.cls.keyCatchers &= !KEYCATCH_UI;
+    g.cls.uiStarted = qfalse;
+    let Some(vm) = uivm() else {
         return Ok(());
-    }
-    ui_shutdown()?;
-    vm_free(client!().uivm);
-    client!().uivm = null_mut();
+    };
+    ui_shutdown(g)?;
+    vm_free(vm);
+    set_uivm(None);
     Ok(())
 }
 
@@ -1185,41 +1386,40 @@ CL_InitUI
 */
 const UI_OLD_API_VERSION: c_int = 4;
 
-pub unsafe fn CL_InitUI() -> ComResult<()> {
-    let v: c_int;
-    let interpret: vmInterpret_t;
-
+pub fn CL_InitUI(g: &mut ClGuard) -> ComResult<()> {
     // load the dll or bytecode
-    if client!().cl_connectedToPureServer != 0 {
+    let interpret: vmInterpret_t = if g.cl_connectedToPureServer != 0 {
         // if sv_pure is set we only allow qvms to be loaded
-        interpret = VMI_COMPILED;
+        VMI_COMPILED
     } else {
-        interpret = c_ftou(Cvar_VariableValue(c!("vm_ui")));
-    }
-    client!().uivm = vm_create(c!("ui"), CL_UISystemCalls, ModuleImports::Ui(&UI_IMPORTS), interpret)?;
-    if client!().uivm.is_null() {
+        c_ftou(Cvar_VariableValue(c"vm_ui"))
+    };
+    let Some(vm) = g.released(|| vm_create(c"ui", CL_UISystemCalls, ModuleImports::Ui(&UI_IMPORTS), interpret))? else {
         return com_err!(ERR_FATAL as c_int, c!("VM_Create on UI failed"));
-    }
+    };
+    set_uivm(Some(vm));
 
     // sanity check
-    v = ui_get_api_version()?;
+    let v = ui_get_api_version(g)?;
     if v == UI_OLD_API_VERSION {
         //		Com_Printf(S_COLOR_YELLOW "WARNING: loading old Quake III Arena User Interface version %d\n", v );
         // init for this gamestate
-        ui_init(client!().cls.state >= CA_AUTHORIZING && client!().cls.state < CA_ACTIVE)?;
+        let in_game_load = g.cls.state >= CA_AUTHORIZING && g.cls.state < CA_ACTIVE;
+        ui_init(g, in_game_load)?;
     } else if v != UI_API_VERSION {
         return com_err!(ERR_DROP as c_int, c!("User Interface is version %d, expected %d"), v, UI_API_VERSION);
         // cls.uiStarted = qfalse; (after the Com_Error: never reached)
     } else {
         // init for this gamestate
-        ui_init(client!().cls.state >= CA_AUTHORIZING && client!().cls.state < CA_ACTIVE)?;
+        let in_game_load = g.cls.state >= CA_AUTHORIZING && g.cls.state < CA_ACTIVE;
+        ui_init(g, in_game_load)?;
     }
     Ok(())
 }
 
-pub unsafe fn UI_usesUniqueCDKey() -> ComResult<c_int> {
-    if !client!().uivm.is_null() {
-        Ok(ui_has_unique_cd_key()? as c_int)
+pub fn UI_usesUniqueCDKey(g: &mut ClGuard) -> ComResult<c_int> {
+    if uivm().is_some() {
+        Ok(ui_has_unique_cd_key(g)? as c_int)
     } else {
         Ok(QFALSE)
     }
@@ -1232,26 +1432,33 @@ UI_GameCommand
 See if the current console command is claimed by the ui
 ====================
 */
-pub unsafe fn UI_GameCommand() -> ComResult<c_int> {
-    if client!().uivm.is_null() {
+pub fn UI_GameCommand(g: &mut ClGuard) -> ComResult<c_int> {
+    if uivm().is_none() {
         return Ok(QFALSE);
     }
 
-    Ok(ui_console_command(client!().cls.realtime)? as c_int)
+    let realtime = g.cls.realtime;
+    Ok(ui_console_command(g, realtime)? as c_int)
 }
 
 // ---- the native ui's imports (q3shared's UiImports): each method is
 // CL_UISystemCalls' case, with the module's references and slices where a
-// QVM passes offsets into its memory ----
+// QVM passes offsets into its memory. The ones that need the client's
+// state enter it for the call ----
 
 /// What VM_Create hands the native ui
 pub(crate) static UI_IMPORTS: &dyn UiImports = &UiSyscalls;
 
 struct UiSyscalls;
 
+/// The renderer's entry points (the state is entered for the copy)
+fn re() -> &'static dyn RefExport {
+    enter().re.expect("renderer")
+}
+
 impl UiImports for UiSyscalls {
     fn Print(&self, string: &CStr) -> ComResult<()> {
-        unsafe { com_printf!(c!("%s"), string.as_ptr()) };
+        com_printf!(c!("%s"), string.as_ptr());
         Ok(())
     }
 
@@ -1260,53 +1467,36 @@ impl UiImports for UiSyscalls {
     }
 
     fn Milliseconds(&self) -> ComResult<c_int> {
-        unsafe { Ok(Sys_Milliseconds() as c_int) }
+        Ok(platform().milliseconds())
     }
 
     fn Cvar_Register(&self, cvar: Option<&mut vmCvar_t>, var_name: &CStr, value: &CStr, flags: c_int) -> ComResult<()> {
-        unsafe {
-            Cvar_Register((ptr::om(cvar)) as _, ptr::cs(var_name), ptr::cs(value), flags as c_int)?;
-            Ok(())
-        }
+        Cvar_Register(cvar, var_name, value, flags)
     }
 
     fn Cvar_Update(&self, cvar: &mut vmCvar_t) -> ComResult<()> {
-        unsafe {
-            Cvar_Update((ptr::m(cvar)) as _)?;
-            Ok(())
-        }
+        Cvar_Update(cvar)
     }
 
     fn Cvar_Set(&self, var_name: &CStr, value: &CStr) -> ComResult<()> {
-        unsafe {
-            Cvar_Set(ptr::cs(var_name), ptr::cs(value))?;
-            Ok(())
-        }
+        Cvar_Set(var_name, value)
     }
 
     fn Cvar_VariableValue(&self, var_name: &CStr) -> ComResult<f32> {
-        Ok(unsafe { Cvar_VariableValue(var_name.as_ptr()) })
+        Ok(Cvar_VariableValue(var_name))
     }
 
     fn Cvar_VariableStringBuffer(&self, var_name: &CStr, buffer: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            Cvar_VariableStringBuffer(ptr::cs(var_name), buffer.as_mut_ptr() as _, ptr::len(buffer));
-            Ok(())
-        }
+        Cvar_VariableStringBuffer(var_name, buffer);
+        Ok(())
     }
 
     fn Cvar_SetValue(&self, var_name: &CStr, value: f32) -> ComResult<()> {
-        unsafe {
-            Cvar_SetValue(ptr::cs(var_name), value)?;
-            Ok(())
-        }
+        Cvar_SetValue(var_name, value)
     }
 
     fn Cvar_Reset(&self, name: &CStr) -> ComResult<()> {
-        unsafe {
-            Cvar_Reset(ptr::cs(name))?;
-            Ok(())
-        }
+        Cvar_Reset(name)
     }
 
     fn Argc(&self) -> ComResult<c_int> {
@@ -1314,118 +1504,94 @@ impl UiImports for UiSyscalls {
     }
 
     fn Argv(&self, n: c_int, buffer: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            Cmd_ArgvBuffer(n as c_int, buffer.as_mut_ptr() as _, ptr::len(buffer));
-            Ok(())
-        }
+        Cmd_ArgvBuffer(n, buffer);
+        Ok(())
     }
 
     fn Cmd_ExecuteText(&self, exec_when: c_int, text: &CStr) -> ComResult<()> {
-        unsafe {
-            qcommon::cmd::cbuf_execute_text(exec_when as c_int, ptr::cs(text))?;
-            Ok(())
-        }
+        Cbuf_ExecuteText(exec_when, text)
     }
 
     fn FS_FOpenFile(&self, qpath: &CStr, f: Option<&mut fileHandle_t>, mode: fsMode_t) -> ComResult<c_int> {
-        unsafe { Ok(FS_FOpenFileByMode(ptr::cs(qpath), (ptr::om(f)) as _, mode as fsMode_t)? as c_int) }
+        let (r, h) = FS_FOpenFileByMode(qpath, mode)?;
+        match f {
+            Some(f) => *f = h,
+            None => {
+                if h != 0 {
+                    FS_FCloseFile(h)?;
+                }
+            }
+        }
+        Ok(r)
     }
 
     fn FS_Read(&self, buffer: &mut [u8], f: fileHandle_t) -> ComResult<()> {
-        unsafe {
-            FS_Read2(buffer.as_mut_ptr() as _, ptr::len(buffer) as c_int, f as fileHandle_t)?;
-            Ok(())
-        }
+        FS_Read(buffer, f)?;
+        Ok(())
     }
 
     fn FS_Write(&self, buffer: &[u8], f: fileHandle_t) -> ComResult<()> {
-        unsafe {
-            FS_Write(buffer.as_ptr() as _, ptr::len(buffer) as c_int, f as fileHandle_t)?;
-            Ok(())
-        }
+        FS_Write(buffer, f)?;
+        Ok(())
     }
 
     fn FS_FCloseFile(&self, f: fileHandle_t) -> ComResult<()> {
-        unsafe {
-            FS_FCloseFile(f as fileHandle_t)?;
-            Ok(())
-        }
+        FS_FCloseFile(f)
     }
 
     fn FS_GetFileList(&self, path: &CStr, extension: &CStr, listbuf: &mut [c_char]) -> ComResult<c_int> {
-        unsafe {
-            Ok(FS_GetFileList(ptr::cs(path), ptr::cs(extension), listbuf.as_mut_ptr() as _, ptr::len(listbuf))?
-                as c_int)
-        }
+        FS_GetFileList(path, extension, listbuf)
     }
 
     fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> ComResult<c_int> {
-        unsafe { Ok(FS_Seek(f as fileHandle_t, offset as c_long, origin as c_int)? as c_int) }
+        FS_Seek(f, offset, origin)
     }
 
     fn R_RegisterModel(&self, name: &CStr) -> ComResult<qhandle_t> {
-        unsafe { Ok(client!().re.unwrap().RegisterModel(name) as qhandle_t) }
+        Ok(re().RegisterModel(name))
     }
 
     fn R_RegisterSkin(&self, name: &CStr) -> ComResult<qhandle_t> {
-        unsafe { Ok(client!().re.unwrap().RegisterSkin(name) as qhandle_t) }
+        Ok(re().RegisterSkin(name))
     }
 
     fn R_RegisterFont(&self, fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().RegisterFont(fontName, pointSize as c_int, font);
-            Ok(())
-        }
+        re().RegisterFont(fontName, pointSize, font);
+        Ok(())
     }
 
     fn R_RegisterShaderNoMip(&self, name: &CStr) -> ComResult<qhandle_t> {
-        unsafe { Ok(client!().re.unwrap().RegisterShaderNoMip(name) as qhandle_t) }
+        Ok(re().RegisterShaderNoMip(name))
     }
 
     fn R_ClearScene(&self) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().ClearScene();
-            Ok(())
-        }
+        re().ClearScene();
+        Ok(())
     }
 
-    fn R_AddRefEntityToScene(&self, re: &refEntity_t) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().AddRefEntityToScene(re);
-            Ok(())
-        }
+    fn R_AddRefEntityToScene(&self, ent: &refEntity_t) -> ComResult<()> {
+        re().AddRefEntityToScene(ent);
+        Ok(())
     }
 
     fn R_AddPolyToScene(&self, hShader: qhandle_t, verts: &[polyVert_t]) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().AddPolyToScene(
-                hShader as qhandle_t,
-                verts,
-                1,
-            );
-            Ok(())
-        }
+        re().AddPolyToScene(hShader, verts, 1);
+        Ok(())
     }
 
     fn R_AddLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().AddLightToScene(org, intensity, r, g, b);
-            Ok(())
-        }
+        re().AddLightToScene(org, intensity, r, g, b);
+        Ok(())
     }
 
     fn R_RenderScene(&self, fd: &refdef_t) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().RenderScene(fd);
-            Ok(())
-        }
+        re().RenderScene(fd);
+        Ok(())
     }
 
     fn R_SetColor(&self, rgba: Option<&vec4_t>) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().SetColor(rgba);
-            Ok(())
-        }
+        re().SetColor(rgba);
+        Ok(())
     }
 
     fn R_DrawStretchPic(
@@ -1440,24 +1606,17 @@ impl UiImports for UiSyscalls {
         t2: f32,
         hShader: qhandle_t,
     ) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().DrawStretchPic(x, y, w, h, s1, t1, s2, t2, hShader as qhandle_t);
-            Ok(())
-        }
+        re().DrawStretchPic(x, y, w, h, s1, t1, s2, t2, hShader);
+        Ok(())
     }
 
     fn R_ModelBounds(&self, model: clipHandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().ModelBounds(model as qhandle_t, mins, maxs);
-            Ok(())
-        }
+        re().ModelBounds(model, mins, maxs);
+        Ok(())
     }
 
     fn UpdateScreen(&self) -> ComResult<()> {
-        unsafe {
-            SCR_UpdateScreen()?;
-            Ok(())
-        }
+        SCR_UpdateScreen(&mut enter())
     }
 
     fn CM_LerpTag(
@@ -1469,279 +1628,220 @@ impl UiImports for UiSyscalls {
         frac: f32,
         tagName: &CStr,
     ) -> ComResult<c_int> {
-        unsafe {
-            client!().re.unwrap().LerpTag(
-                tag,
-                mod_ as qhandle_t,
-                startFrame as c_int,
-                endFrame as c_int,
-                frac,
-                tagName,
-            );
-            Ok(0 as c_int)
-        }
+        re().LerpTag(tag, mod_, startFrame, endFrame, frac, tagName);
+        Ok(0)
     }
 
     fn S_StartLocalSound(&self, sfx: sfxHandle_t, channelNum: c_int) -> ComResult<()> {
-        unsafe {
-            S_StartLocalSound(sfx as _, channelNum as _)?;
-            Ok(())
-        }
+        S_StartLocalSound(sfx, channelNum)
     }
 
     fn S_RegisterSound(&self, sample: &CStr, compressed: bool) -> ComResult<sfxHandle_t> {
-        unsafe { Ok(S_RegisterSound(ptr::cs(sample), compressed as _)? as sfxHandle_t) }
+        S_RegisterSound(sample, compressed as c_int)
     }
 
     fn Key_KeynumToStringBuf(&self, keynum: c_int, buf: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            Key_KeynumToStringBuf(keynum as c_int, buf.as_mut_ptr() as _, ptr::len(buf));
-            Ok(())
-        }
+        Key_KeynumToStringBuf(keynum, buf);
+        Ok(())
     }
 
     fn Key_GetBindingBuf(&self, keynum: c_int, buf: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            Key_GetBindingBuf(keynum as c_int, buf.as_mut_ptr() as _, ptr::len(buf));
-            Ok(())
-        }
+        Key_GetBindingBuf(keynum, buf);
+        Ok(())
     }
 
     fn Key_SetBinding(&self, keynum: c_int, binding: &CStr) -> ComResult<()> {
-        unsafe {
-            Key_SetBinding(keynum as _, ptr::cs(binding))?;
-            Ok(())
-        }
+        Key_SetBinding(keynum, binding);
+        Ok(())
     }
 
     fn Key_IsDown(&self, keynum: c_int) -> ComResult<bool> {
-        unsafe { Ok((Key_IsDown(keynum as _)) != 0) }
+        Ok(Key_IsDown(keynum) as c_int != 0)
     }
 
     fn Key_GetOverstrikeMode(&self) -> ComResult<bool> {
-        unsafe { Ok((Key_GetOverstrikeMode()) != 0) }
+        Ok(Key_GetOverstrikeMode() as c_int != 0)
     }
 
     fn Key_SetOverstrikeMode(&self, state: bool) -> ComResult<()> {
-        unsafe {
-            Key_SetOverstrikeMode(state as _);
-            Ok(())
-        }
+        Key_SetOverstrikeMode(state as c_int);
+        Ok(())
     }
 
     fn Key_ClearStates(&self) -> ComResult<()> {
-        unsafe {
-            Key_ClearStates()?;
-            Ok(())
-        }
+        Key_ClearStates(&mut enter())
     }
 
     fn Key_GetCatcher(&self) -> ComResult<c_int> {
-        unsafe { Ok(Key_GetCatcher() as c_int) }
+        Ok(Key_GetCatcher(&enter()))
     }
 
     fn Key_SetCatcher(&self, catcher: c_int) -> ComResult<()> {
-        unsafe {
-            Key_SetCatcher(catcher as c_int);
-            Ok(())
-        }
+        Key_SetCatcher(&mut enter(), catcher);
+        Ok(())
     }
 
     fn GetClipboardData(&self, buf: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            GetClipboardData(buf.as_mut_ptr() as _, ptr::len(buf));
-            Ok(())
-        }
+        GetClipboardData(buf);
+        Ok(())
     }
 
     fn GetClientState(&self, state: &mut uiClientState_t) -> ComResult<()> {
-        unsafe {
-            GetClientState((ptr::m(state)) as _);
-            Ok(())
-        }
+        *state = GetClientState(&enter());
+        Ok(())
     }
 
     fn GetGlconfig(&self, glconfig: &mut glconfig_t) -> ComResult<()> {
-        unsafe {
-            CL_GetGlconfig((ptr::m(glconfig)) as _);
-            Ok(())
-        }
+        *glconfig = enter().cls.glconfig;
+        Ok(())
     }
 
     fn GetConfigString(&self, index: c_int, buff: &mut [c_char]) -> ComResult<c_int> {
-        unsafe { Ok(GetConfigString(index as c_int, buff.as_mut_ptr() as _, ptr::len(buff)) as c_int) }
+        Ok(GetConfigString(&enter(), index, buff))
     }
 
     fn LAN_GetServerCount(&self, source: c_int) -> ComResult<c_int> {
-        unsafe { Ok(LAN_GetServerCount(source as c_int) as c_int) }
+        Ok(LAN_GetServerCount(&mut enter(), source))
     }
 
     fn LAN_GetServerAddressString(&self, source: c_int, n: c_int, buf: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            LAN_GetServerAddressString(source as c_int, n as c_int, buf.as_mut_ptr() as _, ptr::len(buf));
-            Ok(())
-        }
+        LAN_GetServerAddressString(&mut enter(), source, n, buf);
+        Ok(())
     }
 
     fn LAN_GetServerInfo(&self, source: c_int, n: c_int, buf: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            LAN_GetServerInfo(source as c_int, n as c_int, buf.as_mut_ptr() as _, ptr::len(buf));
-            Ok(())
-        }
+        LAN_GetServerInfo(&mut enter(), source, n, buf);
+        Ok(())
     }
 
     fn LAN_GetServerPing(&self, source: c_int, n: c_int) -> ComResult<c_int> {
-        unsafe { Ok(LAN_GetServerPing(source as c_int, n as c_int) as c_int) }
+        Ok(LAN_GetServerPing(&mut enter(), source, n))
     }
 
     fn LAN_GetPingQueueCount(&self) -> ComResult<c_int> {
-        unsafe { Ok(LAN_GetPingQueueCount() as c_int) }
+        Ok(get_ping_queue_count(&mut enter()) as c_int)
     }
 
     fn LAN_ServerStatus(&self, serverAddress: Option<&CStr>, serverStatus: Option<&mut [c_char]>) -> ComResult<c_int> {
-        let (p, n) = serverStatus.map_or((null_mut(), 0), |b| (b.as_mut_ptr(), ptr::len(b)));
-        unsafe { LAN_GetServerStatus(ptr::ocs(serverAddress), p, n) }
+        Ok(server_status(&mut enter(), serverAddress, serverStatus)? as c_int)
     }
 
     fn LAN_SaveCachedServers(&self) -> ComResult<()> {
-        unsafe {
-            LAN_SaveServersToCache()?;
-            Ok(())
-        }
+        LAN_SaveServersToCache(&mut enter())
     }
 
     fn LAN_LoadCachedServers(&self) -> ComResult<()> {
-        unsafe {
-            LAN_LoadCachedServers()?;
-            Ok(())
-        }
+        LAN_LoadCachedServers(&mut enter())
     }
 
     fn LAN_ResetPings(&self, n: c_int) -> ComResult<()> {
-        unsafe {
-            LAN_ResetPings(n as c_int);
-            Ok(())
-        }
+        LAN_ResetPings(&mut enter(), n);
+        Ok(())
     }
 
     fn LAN_ClearPing(&self, n: c_int) -> ComResult<()> {
-        unsafe {
-            LAN_ClearPing(n as c_int);
-            Ok(())
-        }
+        clear_ping(&mut enter(), n);
+        Ok(())
     }
 
     fn LAN_GetPing(&self, n: c_int, buf: &mut [c_char], pingtime: &mut c_int) -> ComResult<()> {
-        unsafe {
-            LAN_GetPing(n as c_int, buf.as_mut_ptr() as _, ptr::len(buf), (ptr::m(pingtime)) as _);
-            Ok(())
-        }
+        CL_GetPing(&mut enter(), n, buf, pingtime);
+        Ok(())
     }
 
     fn LAN_GetPingInfo(&self, n: c_int, buf: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            LAN_GetPingInfo(n as c_int, buf.as_mut_ptr() as _, ptr::len(buf));
-            Ok(())
-        }
+        get_ping_info(&mut enter(), n, buf);
+        Ok(())
     }
 
     fn LAN_MarkServerVisible(&self, source: c_int, n: c_int, visible: bool) -> ComResult<()> {
-        unsafe {
-            LAN_MarkServerVisible(source as c_int, n as c_int, visible as qboolean);
-            Ok(())
-        }
+        LAN_MarkServerVisible(&mut enter(), source, n, visible as qboolean);
+        Ok(())
     }
 
     fn LAN_ServerIsVisible(&self, source: c_int, n: c_int) -> ComResult<c_int> {
-        unsafe { Ok(LAN_ServerIsVisible(source as c_int, n as c_int) as c_int) }
+        Ok(LAN_ServerIsVisible(&mut enter(), source, n))
     }
 
     fn LAN_UpdateVisiblePings(&self, source: c_int) -> ComResult<bool> {
-        unsafe { Ok((LAN_UpdateVisiblePings(source as c_int)) != 0) }
+        Ok(CL_UpdateVisiblePings_f(&mut enter(), source) as c_int != 0)
     }
 
     fn LAN_AddServer(&self, source: c_int, name: &CStr, addr: &CStr) -> ComResult<c_int> {
-        unsafe { Ok(LAN_AddServer(source as c_int, ptr::cs(name), ptr::cs(addr)) as c_int) }
+        Ok(LAN_AddServer(&mut enter(), source, name, addr))
     }
 
     fn LAN_RemoveServer(&self, source: c_int, addr: &CStr) -> ComResult<()> {
-        unsafe {
-            LAN_RemoveServer(source as c_int, ptr::cs(addr));
-            Ok(())
-        }
+        LAN_RemoveServer(&mut enter(), source, addr);
+        Ok(())
     }
 
-    fn LAN_CompareServers(
-        &self,
-        source: c_int,
-        sortKey: c_int,
-        sortDir: c_int,
-        s1: c_int,
-        s2: c_int,
-    ) -> ComResult<c_int> {
-        unsafe {
-            Ok(LAN_CompareServers(source as c_int, sortKey as c_int, sortDir as c_int, s1 as c_int, s2 as c_int)
-                as isize as c_int)
-        }
+    fn LAN_CompareServers(&self, source: c_int, sortKey: c_int, sortDir: c_int, s1: c_int, s2: c_int) -> ComResult<c_int> {
+        Ok(LAN_CompareServers(&mut enter(), source, sortKey, sortDir, s1, s2))
     }
 
     fn MemoryRemaining(&self) -> ComResult<c_int> {
-        unsafe { Ok(Hunk_MemoryRemaining() as c_int) }
+        Ok(c_int::MAX)
     }
 
     fn GetCDKey(&self, buf: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            CLUI_GetCDKey(buf.as_mut_ptr() as _, ptr::len(buf))?;
-            Ok(())
-        }
+        CLUI_GetCDKey(&mut enter(), buf)
     }
 
     fn SetCDKey(&self, buf: &CStr) -> ComResult<()> {
-        unsafe {
-            CLUI_SetCDKey((ptr::cs(buf)) as _)?;
-            Ok(())
+        // 16 bytes whatever the string's length: padded with NULs
+        let mut key = [0 as c_char; 16];
+        for (k, c) in key.iter_mut().zip(cs_chars(buf)) {
+            *k = c;
         }
+        CLUI_SetCDKey(&mut enter(), &key)
     }
 
     fn PC_AddGlobalDefine(&self, define: &CStr) -> ComResult<c_int> {
-        unsafe { Ok(qcommon::host::server().pc_add_global_define(ptr::cs(define)) as c_int) }
+        Ok(server().pc_add_global_define(define))
     }
 
     fn PC_LoadSource(&self, filename: &CStr) -> ComResult<c_int> {
-        unsafe { Ok(qcommon::host::server().pc_load_source_handle(ptr::cs(filename)) as c_int) }
+        Ok(server().pc_load_source_handle(filename))
     }
 
     fn PC_FreeSource(&self, handle: c_int) -> ComResult<c_int> {
-        unsafe { Ok(qcommon::host::server().pc_free_source_handle(handle as c_int) as c_int) }
+        Ok(server().pc_free_source_handle(handle))
     }
 
     fn PC_ReadToken(&self, handle: c_int, pc_token: &mut pc_token_t) -> ComResult<c_int> {
-        unsafe {
-            Ok(qcommon::host::server().pc_read_token_handle(handle as c_int, (ptr::m(pc_token)) as _) as isize as c_int)
-        }
+        Ok(match server().pc_read_token_handle(handle) {
+            Some(token) => {
+                *pc_token = token;
+                1
+            }
+            None => 0,
+        })
     }
 
     fn PC_SourceFileAndLine(&self, handle: c_int, filename: &mut [c_char], line: &mut c_int) -> ComResult<c_int> {
-        // SAFETY: the module's buffer, the botlib's filename size (cgame's is 1024)
-        Ok(unsafe { qcommon::host::server().pc_source_file_and_line(handle, filename.as_mut_ptr(), line) })
+        Ok(match server().pc_source_file_and_line(handle) {
+            Some((name, l)) => {
+                Q_strncpyz(filename, &name);
+                *line = l;
+                1
+            }
+            None => 0,
+        })
     }
 
     fn S_StopBackgroundTrack(&self) -> ComResult<()> {
-        unsafe {
-            S_StopBackgroundTrack()?;
-            Ok(())
-        }
+        S_StopBackgroundTrack()
     }
 
     fn S_StartBackgroundTrack(&self, intro: &CStr, loop_: &CStr) -> ComResult<()> {
-        unsafe {
-            S_StartBackgroundTrack(ptr::cs(intro), ptr::cs(loop_))?;
-            Ok(())
-        }
+        S_StartBackgroundTrack(intro, loop_)
     }
 
     fn RealTime(&self, qtime: &mut qtime_t) -> ComResult<c_int> {
-        unsafe { Ok(Com_RealTime((ptr::m(qtime)) as _) as c_int) }
+        let (t, q) = Com_RealTime();
+        *qtime = q;
+        Ok(t as c_int)
     }
 
     fn CIN_PlayCinematic(
@@ -1753,44 +1853,35 @@ impl UiImports for UiSyscalls {
         height: c_int,
         bits: c_int,
     ) -> ComResult<c_int> {
-        unsafe {
-            com_dprintf!(c!("UI_CIN_PlayCinematic\n"));
-            Ok(CIN_PlayCinematic(ptr::cs(arg0), xpos as _, ypos as _, width as _, height as _, bits as _)? as isize
-                as c_int)
-        }
+        com_dprintf!(c!("UI_CIN_PlayCinematic\n"));
+        CIN_PlayCinematic(&mut enter(), arg0, xpos, ypos, width, height, bits)
     }
 
     fn CIN_StopCinematic(&self, handle: c_int) -> ComResult<e_status> {
-        unsafe { Ok(CIN_StopCinematic(handle as _)? as e_status) }
+        CIN_StopCinematic(&mut enter(), handle)
     }
 
     fn CIN_RunCinematic(&self, handle: c_int) -> ComResult<e_status> {
-        unsafe { Ok(CIN_RunCinematic(handle as _)? as e_status) }
+        CIN_RunCinematic(&mut enter(), handle)
     }
 
     fn CIN_DrawCinematic(&self, handle: c_int) -> ComResult<()> {
-        unsafe {
-            CIN_DrawCinematic(handle as _);
-            Ok(())
-        }
+        CIN_DrawCinematic(&mut enter(), handle);
+        Ok(())
     }
 
     fn CIN_SetExtents(&self, handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) -> ComResult<()> {
-        unsafe {
-            CIN_SetExtents(handle as _, x as _, y as _, w as _, h as _);
-            Ok(())
-        }
+        CIN_SetExtents(handle, x, y, w, h);
+        Ok(())
     }
 
     fn R_RemapShader(&self, oldShader: &CStr, newShader: &CStr, timeOffset: &CStr) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().RemapShader(oldShader, newShader, Some(timeOffset));
-            Ok(())
-        }
+        re().RemapShader(oldShader, newShader, Some(timeOffset));
+        Ok(())
     }
 
     fn VerifyCDKey(&self, key: &CStr, chksum: Option<&CStr>) -> ComResult<bool> {
-        Ok(unsafe { CL_CDKeyValidate(key.as_ptr(), ptr::ocs(chksum)) } != 0)
+        Ok(CL_CDKeyValidate(key, chksum) as c_int != 0)
     }
 
     fn SetPbClStatus(&self, _status: c_int) -> ComResult<()> {
@@ -1799,72 +1890,79 @@ impl UiImports for UiSyscalls {
 }
 
 // ---- the client's calls into the ui: the native module's UiExports, or
-// the QVM's vmMain ----
+// the QVM's vmMain. The client's state is let go for the call. ----
 
 /// `native` for a native ui (inside vm_call_native), `qvm` (vm_call) for a
 /// QVM
-unsafe fn ui<R>(native: impl FnOnce(&dyn UiExports) -> R, qvm: impl FnOnce(*mut Vm) -> ComResult<R>) -> ComResult<R> {
-    let vm = client!().uivm;
-    match ui_exports(vm) {
+fn ui<R>(
+    g: &mut ClGuard,
+    native: impl FnOnce(&dyn UiExports) -> R,
+    qvm: impl FnOnce(VmHandle) -> ComResult<R>,
+) -> ComResult<R> {
+    let Some(vm) = uivm() else {
+        return com_err!(ERR_FATAL as c_int, c!("VM_Call with NULL vm"));
+    };
+    g.released(|| match ui_exports(vm) {
         Some(u) => vm_call_native(vm, || native(u)),
         None => qvm(vm),
-    }
+    })
 }
 
 /// UI_GETAPIVERSION
-pub(crate) unsafe fn ui_get_api_version() -> ComResult<c_int> {
-    ui(|u| u.GetApiVersion(), |vm| Ok(vm_call(vm, UI_GETAPIVERSION as c_int, &[])? as c_int))
+pub(crate) fn ui_get_api_version(g: &mut ClGuard) -> ComResult<c_int> {
+    ui(g, |u| u.GetApiVersion(), |vm| Ok(vm_call(vm, UI_GETAPIVERSION as c_int, &[])? as c_int))
 }
 
 /// UI_INIT
-pub(crate) unsafe fn ui_init(inGameLoad: bool) -> ComResult<()> {
-    ui(|u| u.Init(inGameLoad), |vm| vm_call(vm, UI_INIT as c_int, &[inGameLoad as c_int]).map(drop))
+pub(crate) fn ui_init(g: &mut ClGuard, inGameLoad: bool) -> ComResult<()> {
+    ui(g, |u| u.Init(inGameLoad), |vm| vm_call(vm, UI_INIT as c_int, &[inGameLoad as c_int]).map(drop))
 }
 
 /// UI_SHUTDOWN
-pub(crate) unsafe fn ui_shutdown() -> ComResult<()> {
-    ui(|u| u.Shutdown(), |vm| vm_call(vm, UI_SHUTDOWN as c_int, &[]).map(drop))
+pub(crate) fn ui_shutdown(g: &mut ClGuard) -> ComResult<()> {
+    ui(g, |u| u.Shutdown(), |vm| vm_call(vm, UI_SHUTDOWN as c_int, &[]).map(drop))
 }
 
 /// UI_KEY_EVENT
-pub(crate) unsafe fn ui_key_event(key: c_int, down: bool) -> ComResult<()> {
-    ui(|u| u.KeyEvent(key, down), |vm| vm_call(vm, UI_KEY_EVENT as c_int, &[key, down as c_int]).map(drop))
+pub(crate) fn ui_key_event(g: &mut ClGuard, key: c_int, down: bool) -> ComResult<()> {
+    ui(g, |u| u.KeyEvent(key, down), |vm| vm_call(vm, UI_KEY_EVENT as c_int, &[key, down as c_int]).map(drop))
 }
 
 /// UI_MOUSE_EVENT
-pub(crate) unsafe fn ui_mouse_event(dx: c_int, dy: c_int) -> ComResult<()> {
-    ui(|u| u.MouseEvent(dx, dy), |vm| vm_call(vm, UI_MOUSE_EVENT as c_int, &[dx, dy]).map(drop))
+pub(crate) fn ui_mouse_event(g: &mut ClGuard, dx: c_int, dy: c_int) -> ComResult<()> {
+    ui(g, |u| u.MouseEvent(dx, dy), |vm| vm_call(vm, UI_MOUSE_EVENT as c_int, &[dx, dy]).map(drop))
 }
 
 /// UI_REFRESH
-pub(crate) unsafe fn ui_refresh(realtime: c_int) -> ComResult<()> {
-    ui(|u| u.Refresh(realtime), |vm| vm_call(vm, UI_REFRESH as c_int, &[realtime]).map(drop))
+pub(crate) fn ui_refresh(g: &mut ClGuard, realtime: c_int) -> ComResult<()> {
+    ui(g, |u| u.Refresh(realtime), |vm| vm_call(vm, UI_REFRESH as c_int, &[realtime]).map(drop))
 }
 
 /// UI_IS_FULLSCREEN
-pub(crate) unsafe fn ui_is_fullscreen() -> ComResult<bool> {
-    ui(|u| u.IsFullscreen(), |vm| Ok(vm_call(vm, UI_IS_FULLSCREEN as c_int, &[])? as c_int != 0))
+pub(crate) fn ui_is_fullscreen(g: &mut ClGuard) -> ComResult<bool> {
+    ui(g, |u| u.IsFullscreen(), |vm| Ok(vm_call(vm, UI_IS_FULLSCREEN as c_int, &[])? as c_int != 0))
 }
 
 /// UI_SET_ACTIVE_MENU
-pub(crate) unsafe fn ui_set_active_menu(menu: uiMenuCommand_t) -> ComResult<()> {
-    ui(|u| u.SetActiveMenu(menu), |vm| vm_call(vm, UI_SET_ACTIVE_MENU as c_int, &[menu as c_int]).map(drop))
+pub(crate) fn ui_set_active_menu(g: &mut ClGuard, menu: uiMenuCommand_t) -> ComResult<()> {
+    ui(g, |u| u.SetActiveMenu(menu), |vm| vm_call(vm, UI_SET_ACTIVE_MENU as c_int, &[menu as c_int]).map(drop))
 }
 
 /// UI_CONSOLE_COMMAND
-pub(crate) unsafe fn ui_console_command(realTime: c_int) -> ComResult<bool> {
-    ui(|u| u.ConsoleCommand(realTime), |vm| Ok(vm_call(vm, UI_CONSOLE_COMMAND as c_int, &[realTime])? as c_int != 0))
+pub(crate) fn ui_console_command(g: &mut ClGuard, realTime: c_int) -> ComResult<bool> {
+    ui(g, |u| u.ConsoleCommand(realTime), |vm| Ok(vm_call(vm, UI_CONSOLE_COMMAND as c_int, &[realTime])? as c_int != 0))
 }
 
 /// UI_DRAW_CONNECT_SCREEN
-pub(crate) unsafe fn ui_draw_connect_screen(overlay: bool) -> ComResult<()> {
+pub(crate) fn ui_draw_connect_screen(g: &mut ClGuard, overlay: bool) -> ComResult<()> {
     ui(
+        g,
         |u| u.DrawConnectScreen(overlay),
         |vm| vm_call(vm, UI_DRAW_CONNECT_SCREEN as c_int, &[overlay as c_int]).map(drop),
     )
 }
 
 /// UI_HASUNIQUECDKEY
-pub(crate) unsafe fn ui_has_unique_cd_key() -> ComResult<bool> {
-    ui(|u| u.HasUniqueCDKey(), |vm| Ok(vm_call(vm, UI_HASUNIQUECDKEY as c_int, &[])? == qtrue as isize))
+pub(crate) fn ui_has_unique_cd_key(g: &mut ClGuard) -> ComResult<bool> {
+    ui(g, |u| u.HasUniqueCDKey(), |vm| Ok(vm_call(vm, UI_HASUNIQUECDKEY as c_int, &[])? == qtrue as isize))
 }

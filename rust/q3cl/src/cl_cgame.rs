@@ -4,9 +4,12 @@
 //! system call table, and the client's view of server time.
 //!
 //! Ported line for line. CL_CgameSystemCalls keeps the C's trap numbering
-//! and argument handling: pointers through the calling Vm's accessors, floats as the int
+//! and argument handling, with the module's memory read and written by the
+//! calling Vm's bounds-checked accessors (structs copied in and out through
+//! `W`, which views them as words), floats as the int
 //! bits in the low 32 bits of the intptr_t (VMF), float results returned
-//! as their bits (FloatAsInt). sin, cos and atan2 compute in double, as
+//! as their bits (FloatAsInt). Each case calls the CgameImports method the
+//! native module's trap is. sin, cos and atan2 compute in double, as
 //! the C calls them, and narrow to float; floor, ceil and sqrt as the
 //! compiled C does (see below).
 //!
@@ -42,8 +45,8 @@
 //!   CG_ARGS, CG_CVAR_VARIABLESTRINGBUFFER, CG_GET_ENTITY_TOKEN, the mark
 //!   fragment buffers) is cut to what fits. A fixed-size input the engine
 //!   only reads (a vector, refEntity_t, refdef_t, a color) that crosses it
-//!   is ERR_DROP too (the C reads past the segment). A
-//!   native module's pointers are unchecked, as in the C.
+//!   is ERR_DROP too (the C reads past the segment). A native module has
+//!   no pointers: it calls CgameImports.
 //! - The entity numbers of the CG_S_* traps go to snd_dma unchecked: see
 //!   that module for where it stops.
 //! - CG_R_REGISTERFONT has no `return`, so it falls through into
@@ -66,12 +69,6 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use crate::cl_main::{client, Client, CLIENT};
-use q3shared::com_err;
-use q3shared::error::ComResult;
-use std::ffi::{c_char, c_int, c_long, c_void};
-use std::mem::size_of;
-
 use crate::cl_cin::{CIN_DrawCinematic, CIN_PlayCinematic, CIN_RunCinematic, CIN_SetExtents, CIN_StopCinematic};
 use crate::cl_console::{Con_ClearNotify, Con_Close, CON};
 use crate::cl_keys::{Key_GetKey, Key_IsDown};
@@ -79,31 +76,181 @@ use crate::cl_main::{
     cl_activeAction, cl_freezeDemo, cl_showTimeDelta, cl_timeNudge, cl_timedemo, CL_AddReliableCommand,
     CL_ReadDemoMessage,
 };
-use crate::cl_parse::CL_SystemInfoChanged;
+use crate::cl_parse::{config_string, cstring_of, CL_SystemInfoChanged};
 use crate::cl_scrn::SCR_UpdateScreen;
-use crate::cl_ui::{Key_GetCatcher, Key_SetCatcher};
 use crate::shared::*;
 use crate::snd_dma::{
     S_AddLoopingSound, S_AddRealLoopingSound, S_ClearLoopingSounds, S_RegisterSound, S_Respatialize,
     S_StartBackgroundTrack, S_StartLocalSound, S_StartSound, S_StopBackgroundTrack, S_StopLoopingSound,
     S_UpdateEntityPosition,
 };
-use q3shared::modules::{ptr, CgameExports, CgameImports};
+use q3shared::com_err;
+use qcommon::cmd::Cmd_AddCommandCompletionOnly;
+use q3shared::error::ComResult;
+use q3shared::modules::{CgameExports, CgameImports};
+use q3shared::q_shared::{bytes, bytes_mut};
+use q3zero::Words;
 use qcommon::host::ModuleImports;
 use qcommon::vm::{cgame_exports, vm_call, vm_call_native, vm_create, vm_free, SyscallArgs, Vm};
-use std::ffi::CStr;
+use std::ffi::{c_char, c_int, c_long, CStr};
+use std::mem::size_of;
+
+/// What the memory accounting of the C's hunk answered CG_MEMORY_REMAINING
+/// with: the hunk is gone, so a fixed amount (64 MB) that never runs out.
+const MEMORY_REMAINING: c_int = 64 * 1024 * 1024;
+
+const ZERO3: vec3_t = [0.0; 3];
+
+/// A plain struct of the module interface, viewed as its words, so a
+/// bytecode module's copy of it (little-endian bytes in the VM's memory) is
+/// read and written without a pointer. Every type listed has only 4-byte
+/// integers and floats and arrays of bytes (no padding, no value that is
+/// not valid), which `words!` checks the size and alignment of. Also what
+/// cl_ui.rs marshals through.
+#[repr(transparent)]
+#[derive(Clone, Copy)]
+pub(crate) struct W<T>(pub T);
+
+q3zero::words!(
+    W<vmCvar_t>,
+    W<trace_t>,
+    W<fontInfo_t>,
+    W<orientation_t>,
+    W<glconfig_t>,
+    W<gameState_t>,
+    W<snapshot_t>,
+    W<usercmd_t>,
+    W<qtime_t>,
+    W<pc_token_t>,
+    W<refEntity_t>,
+    W<refdef_t>,
+    W<polyVert_t>,
+    W<markFragment_t>,
+    W<uiClientState_t>,
+);
+
+/// The struct at argument `i` of the syscall (bounds-checked: past the end
+/// of the data segment is ERR_DROP)
+pub(crate) fn rd_struct<T: Default + Copy>(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<T>
+where
+    W<T>: Words,
+{
+    Ok(rd_structs::<T>(vm, args, i, 1)?.pop().unwrap_or_default())
+}
+
+/// `n` structs at argument `i`
+pub(crate) fn rd_structs<T: Default + Copy>(vm: &Vm, args: &SyscallArgs, i: usize, n: usize) -> ComResult<Vec<T>>
+where
+    W<T>: Words,
+{
+    let b = vm.arg_read(args, i, n.saturating_mul(size_of::<T>()))?;
+    let mut v = Vec::with_capacity(n);
+    for rec in b.chunks_exact(size_of::<T>()) {
+        let mut w = W(T::default());
+        for (d, c) in w.words_mut().iter_mut().zip(rec.chunks_exact(4)) {
+            *d = i32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+        }
+        v.push(w.0);
+    }
+    Ok(v)
+}
+
+/// Writes the structs at argument `i`
+pub(crate) fn wr_structs<T: Copy>(vm: &Vm, args: &SyscallArgs, i: usize, v: &[T]) -> ComResult<()>
+where
+    W<T>: Words,
+{
+    let mut b = Vec::with_capacity(v.len() * size_of::<T>());
+    for t in v {
+        b.extend(W(*t).words().iter().flat_map(|w| w.to_le_bytes()));
+    }
+    vm.arg_write(args, i, &b)
+}
+
+/// Writes a struct at argument `i`
+pub(crate) fn wr_struct<T: Copy>(vm: &Vm, args: &SyscallArgs, i: usize, v: &T) -> ComResult<()>
+where
+    W<T>: Words,
+{
+    wr_structs(vm, args, i, std::slice::from_ref(v))
+}
+
+/// The vectors at argument `i`
+fn rd_vecs(vm: &Vm, args: &SyscallArgs, i: usize, n: usize) -> ComResult<Vec<vec3_t>> {
+    let f = vm.arg_floats(args, i, n.saturating_mul(3))?;
+    Ok(f.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect())
+}
+
+fn wr_vecs(vm: &Vm, args: &SyscallArgs, i: usize, v: &[vec3_t]) -> ComResult<()> {
+    let f: Vec<f32> = v.iter().flatten().copied().collect();
+    vm.arg_write_floats(args, i, &f)
+}
+
+fn rd_vec3(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<vec3_t> {
+    Ok(rd_vecs(vm, args, i, 1)?.pop().unwrap_or_default())
+}
+
+/// A vector that may be NULL
+fn rd_opt_vec3(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<Option<vec3_t>> {
+    if vm.arg_is_null(args, i) {
+        return Ok(None);
+    }
+    rd_vec3(vm, args, i).map(Some)
+}
+
+/// `n` bytes at argument `i` as a `c_char` buffer the engine fills: read, handed to `f`, written
+/// back (what `f` leaves alone stays as it was)
+pub(crate) fn char_io<R>(
+    vm: &Vm,
+    args: &SyscallArgs,
+    i: usize,
+    n: usize,
+    f: impl FnOnce(&mut [c_char]) -> R,
+) -> ComResult<R> {
+    let mut buf: Vec<c_char> = vm.arg_read(args, i, n)?.iter().map(|&b| b as c_char).collect();
+    let r = f(&mut buf);
+    let out: Vec<u8> = buf.iter().map(|&c| c as u8).collect();
+    vm.arg_write(args, i, &out)?;
+    Ok(r)
+}
+
+/// [`char_io`] of an output buffer whose element count is argument `k`, cut to what fits
+pub(crate) fn counted_io<R>(
+    vm: &Vm,
+    args: &SyscallArgs,
+    i: usize,
+    k: usize,
+    f: impl FnOnce(&mut [c_char]) -> R,
+) -> ComResult<R> {
+    let n = vm.arg_count(args, i, args[k] as c_int, 1).max(0) as usize;
+    char_io(vm, args, i, n, f)
+}
+
+/// ERR_DROP unless `n` bytes lie inside the module's memory at argument `i`
+fn check_block(vm: &Vm, args: &SyscallArgs, i: usize, n: usize) -> ComResult<()> {
+    if n != 0 && vm.arg_room(args, i).is_none_or(|r| n > r) {
+        vm.arg_read(args, i, n)?;
+    }
+    Ok(())
+}
+
+/// The renderer's entry points (a `Copy` of the reference, so no borrow of
+/// the client's state is live while the renderer runs)
+fn re() -> &'static dyn RefExport {
+    enter().re.expect("the renderer is not loaded")
+}
+
+fn truthy(x: impl Into<i64>) -> bool {
+    x.into() != 0
+}
 
 /*
 ====================
 CL_GetGameState
 ====================
 */
-pub unsafe fn CL_GetGameState(gs: *mut gameState_t) {
-    get_game_state(CLIENT.get(), &mut *gs)
-}
-
-pub fn get_game_state(ctx: &mut Client, gs: &mut gameState_t) {
-    *gs = ctx.cl.gameState;
+pub fn CL_GetGameState(cl: &ClState, gs: &mut gameState_t) {
+    *gs = cl.cl.gameState;
 }
 
 /*
@@ -111,12 +258,8 @@ pub fn get_game_state(ctx: &mut Client, gs: &mut gameState_t) {
 CL_GetGlconfig
 ====================
 */
-pub unsafe fn CL_GetGlconfig(glconfig: *mut glconfig_t) {
-    get_glconfig(CLIENT.get(), &mut *glconfig)
-}
-
-pub fn get_glconfig(ctx: &mut Client, glconfig: &mut glconfig_t) {
-    *glconfig = ctx.cls.glconfig;
+pub fn CL_GetGlconfig(cl: &ClState, glconfig: &mut glconfig_t) {
+    *glconfig = cl.cls.glconfig;
 }
 
 /*
@@ -124,31 +267,27 @@ pub fn get_glconfig(ctx: &mut Client, glconfig: &mut glconfig_t) {
 CL_GetUserCmd
 ====================
 */
-pub unsafe fn CL_GetUserCmd(cmdNumber: c_int, ucmd: *mut usercmd_t) -> ComResult<c_int> {
+pub fn CL_GetUserCmd(cl: &ClState, cmdNumber: c_int, ucmd: &mut usercmd_t) -> ComResult<bool> {
     // cmds[cmdNumber] is the last properly generated command
 
     // can't return anything that we haven't created yet
-    if cmdNumber > client!().cl.cmdNumber {
-        return com_err!(ERR_DROP as c_int, c!("CL_GetUserCmd: %i >= %i"), cmdNumber, client!().cl.cmdNumber);
+    if cmdNumber > cl.cl.cmdNumber {
+        return com_err!(ERR_DROP as c_int, c!("CL_GetUserCmd: %i >= %i"), cmdNumber, cl.cl.cmdNumber);
     }
 
     // the usercmd has been overwritten in the wrapping
     // buffer because it is too far out of date
-    if cmdNumber <= client!().cl.cmdNumber.wrapping_sub(CMD_BACKUP) {
-        return Ok(QFALSE);
+    if cmdNumber <= cl.cl.cmdNumber.wrapping_sub(CMD_BACKUP) {
+        return Ok(false);
     }
 
-    *ucmd = client!().cl.cmds[(cmdNumber & CMD_MASK) as usize];
+    *ucmd = cl.cl.cmds[(cmdNumber & CMD_MASK) as usize];
 
-    Ok(QTRUE)
+    Ok(true)
 }
 
-pub unsafe fn CL_GetCurrentCmdNumber() -> c_int {
-    get_current_cmd_number(CLIENT.get())
-}
-
-pub fn get_current_cmd_number(ctx: &mut Client) -> c_int {
-    ctx.cl.cmdNumber
+pub fn CL_GetCurrentCmdNumber(cl: &ClState) -> c_int {
+    cl.cl.cmdNumber
 }
 
 /*
@@ -156,13 +295,9 @@ pub fn get_current_cmd_number(ctx: &mut Client) -> c_int {
 CL_GetCurrentSnapshotNumber
 ====================
 */
-pub unsafe fn CL_GetCurrentSnapshotNumber(snapshotNumber: *mut c_int, serverTime: *mut c_int) {
-    get_current_snapshot_number(CLIENT.get(), &mut *snapshotNumber, &mut *serverTime)
-}
-
-pub fn get_current_snapshot_number(ctx: &mut Client, snapshotNumber: &mut c_int, serverTime: &mut c_int) {
-    *snapshotNumber = ctx.cl.snap.messageNum;
-    *serverTime = ctx.cl.snap.serverTime;
+pub fn CL_GetCurrentSnapshotNumber(cl: &ClState, snapshotNumber: &mut c_int, serverTime: &mut c_int) {
+    *snapshotNumber = cl.cl.snap.messageNum;
+    *serverTime = cl.cl.snap.serverTime;
 }
 
 /*
@@ -170,56 +305,51 @@ pub fn get_current_snapshot_number(ctx: &mut Client, snapshotNumber: &mut c_int,
 CL_GetSnapshot
 ====================
 */
-pub unsafe fn CL_GetSnapshot(snapshotNumber: c_int, snapshot: *mut snapshot_t) -> ComResult<c_int> {
-    let clSnap: *mut clSnapshot_t;
+pub fn CL_GetSnapshot(cl: &ClState, snapshotNumber: c_int, snapshot: &mut snapshot_t) -> ComResult<bool> {
     let mut count: c_int;
 
-    if snapshotNumber > client!().cl.snap.messageNum {
+    if snapshotNumber > cl.cl.snap.messageNum {
         return com_err!(ERR_DROP as c_int, c!("CL_GetSnapshot: snapshotNumber > cl.snapshot.messageNum"));
     }
 
     // if the frame has fallen out of the circular buffer, we can't return it
-    if client!().cl.snap.messageNum.wrapping_sub(snapshotNumber) >= PACKET_BACKUP {
-        return Ok(QFALSE);
+    if cl.cl.snap.messageNum.wrapping_sub(snapshotNumber) >= PACKET_BACKUP {
+        return Ok(false);
     }
 
     // if the frame is not valid, we can't return it
-    clSnap = addr_of_mut!(client!().cl.snapshots[(snapshotNumber & PACKET_MASK) as usize]);
-    if (*clSnap).valid == 0 {
-        return Ok(QFALSE);
+    let clSnap = &cl.cl.snapshots[(snapshotNumber & PACKET_MASK) as usize];
+    if clSnap.valid == 0 {
+        return Ok(false);
     }
 
     // if the entities in the frame have fallen out of their
     // circular buffer, we can't return it
-    if client!().cl.parseEntitiesNum.wrapping_sub((*clSnap).parseEntitiesNum) >= MAX_PARSE_ENTITIES {
-        return Ok(QFALSE);
+    if cl.cl.parseEntitiesNum.wrapping_sub(clSnap.parseEntitiesNum) >= MAX_PARSE_ENTITIES {
+        return Ok(false);
     }
 
     // write the snapshot
-    (*snapshot).snapFlags = (*clSnap).snapFlags;
-    (*snapshot).serverCommandSequence = (*clSnap).serverCommandNum;
-    (*snapshot).ping = (*clSnap).ping;
-    (*snapshot).serverTime = (*clSnap).serverTime;
-    Com_Memcpy(
-        (*snapshot).areamask.as_mut_ptr() as *mut c_void,
-        (*clSnap).areamask.as_ptr() as *const c_void,
-        size_of::<[byte; 32]>(),
-    );
-    (*snapshot).ps = (*clSnap).ps;
-    count = (*clSnap).numEntities;
+    snapshot.snapFlags = clSnap.snapFlags;
+    snapshot.serverCommandSequence = clSnap.serverCommandNum;
+    snapshot.ping = clSnap.ping;
+    snapshot.serverTime = clSnap.serverTime;
+    snapshot.areamask = clSnap.areamask;
+    snapshot.ps = clSnap.ps;
+    count = clSnap.numEntities;
     if count > MAX_ENTITIES_IN_SNAPSHOT {
         com_dprintf!(c!("CL_GetSnapshot: truncated %i entities to %i\n"), count, MAX_ENTITIES_IN_SNAPSHOT);
         count = MAX_ENTITIES_IN_SNAPSHOT;
     }
-    (*snapshot).numEntities = count;
+    snapshot.numEntities = count;
     for i in 0..count.max(0) {
-        (*snapshot).entities[i as usize] = client!().cl.parseEntities
-            [((*clSnap).parseEntitiesNum.wrapping_add(i) & (MAX_PARSE_ENTITIES - 1)) as usize];
+        snapshot.entities[i as usize] =
+            cl.cl.parseEntities[(clSnap.parseEntitiesNum.wrapping_add(i) & (MAX_PARSE_ENTITIES - 1)) as usize];
     }
 
     // FIXME: configstring changes and server commands!!!
 
-    Ok(QTRUE)
+    Ok(true)
 }
 
 /*
@@ -227,13 +357,9 @@ pub unsafe fn CL_GetSnapshot(snapshotNumber: c_int, snapshot: *mut snapshot_t) -
 CL_SetUserCmdValue
 =====================
 */
-pub unsafe fn CL_SetUserCmdValue(userCmdValue: c_int, sensitivityScale: f32) {
-    set_user_cmd_value(CLIENT.get(), userCmdValue, sensitivityScale)
-}
-
-pub fn set_user_cmd_value(ctx: &mut Client, userCmdValue: c_int, sensitivityScale: f32) {
-    ctx.cl.cgameUserCmdValue = userCmdValue;
-    ctx.cl.cgameSensitivity = sensitivityScale;
+pub fn CL_SetUserCmdValue(cl: &mut ClState, userCmdValue: c_int, sensitivityScale: f32) {
+    cl.cl.cgameUserCmdValue = userCmdValue;
+    cl.cl.cgameSensitivity = sensitivityScale;
 }
 
 /*
@@ -241,8 +367,8 @@ pub fn set_user_cmd_value(ctx: &mut Client, userCmdValue: c_int, sensitivityScal
 CL_AddCgameCommand
 =====================
 */
-pub unsafe fn CL_AddCgameCommand(cmdName: *const c_char) {
-    cmd_add_command(cmdName, None);
+pub fn CL_AddCgameCommand(cmdName: &CStr) {
+    Cmd_AddCommandCompletionOnly(cmdName);
 }
 
 /*
@@ -250,69 +376,56 @@ pub unsafe fn CL_AddCgameCommand(cmdName: *const c_char) {
 CL_ConfigstringModified
 =====================
 */
-pub unsafe fn CL_ConfigstringModified() -> ComResult<()> {
-    let old: *mut c_char;
-    let s: *mut c_char;
-    let index: c_int;
-    let mut dup: *mut c_char;
-    let oldGs: gameState_t;
-    let mut len: c_int;
-
-    index = atoi(Cmd_Argv(1));
+pub fn CL_ConfigstringModified(cl: &mut ClState) -> ComResult<()> {
+    let index = c_atoi(&Cmd_Argv(1));
     if !(0..MAX_CONFIGSTRINGS).contains(&index) {
         return com_err!(ERR_DROP as c_int, c!("configstring > MAX_CONFIGSTRINGS"));
     }
     // get everything after "cs <num>"
-    s = Cmd_ArgsFrom(2);
+    let s = Cmd_ArgsFrom(2);
 
-    old = client!()
-        .cl
-        .gameState
-        .stringData
-        .as_mut_ptr()
-        .offset(client!().cl.gameState.stringOffsets[index as usize] as isize);
-    if strcmp(old, s) == 0 {
+    if config_string(&cl.cl.gameState, index as usize) == s {
         return Ok(()); // unchanged
     }
 
     // build the new gameState_t
-    oldGs = client!().cl.gameState;
+    let oldGs = cl.cl.gameState;
 
-    Com_Memset(addr_of_mut!(client!().cl.gameState) as *mut c_void, 0, size_of::<gameState_t>());
+    cl.cl.gameState = gameState_t::default();
 
     // leave the first 0 for uninitialized strings
-    client!().cl.gameState.dataCount = 1;
+    cl.cl.gameState.dataCount = 1;
 
     for i in 0..MAX_CONFIGSTRINGS {
-        if i == index {
-            dup = s;
+        let dup: &[u8] = if i == index {
+            s.to_bytes()
         } else {
-            dup = (oldGs.stringData.as_ptr() as *mut c_char).offset(oldGs.stringOffsets[i as usize] as isize);
-        }
-        if *dup == 0 {
+            let off = oldGs.stringOffsets[i as usize].max(0) as usize;
+            let tail = bytes(oldGs.stringData.get(off..).unwrap_or(&[]));
+            &tail[..tail.iter().position(|&b| b == 0).unwrap_or(tail.len())]
+        };
+        if dup.is_empty() {
             continue; // leave with the default empty string
         }
 
-        len = strlen(dup) as c_int;
+        let len = dup.len() as c_int;
 
-        if len + 1 + client!().cl.gameState.dataCount > MAX_GAMESTATE_CHARS {
+        if len + 1 + cl.cl.gameState.dataCount > MAX_GAMESTATE_CHARS {
             return com_err!(ERR_DROP as c_int, c!("MAX_GAMESTATE_CHARS exceeded"));
         }
 
         // append it to the gameState string buffer
-        client!().cl.gameState.stringOffsets[i as usize] = client!().cl.gameState.dataCount;
-        Com_Memcpy(
-            client!().cl.gameState.stringData.as_mut_ptr().offset(client!().cl.gameState.dataCount as isize)
-                as *mut c_void,
-            dup as *const c_void,
-            (len + 1) as usize,
-        );
-        client!().cl.gameState.dataCount += len + 1;
+        let at = cl.cl.gameState.dataCount as usize;
+        cl.cl.gameState.stringOffsets[i as usize] = cl.cl.gameState.dataCount;
+        let data = bytes_mut(&mut cl.cl.gameState.stringData);
+        data[at..at + dup.len()].copy_from_slice(dup);
+        data[at + dup.len()] = 0;
+        cl.cl.gameState.dataCount += len + 1;
     }
 
     if index == CS_SYSTEMINFO {
         // parse serverId and other cvars
-        CL_SystemInfoChanged()?;
+        CL_SystemInfoChanged(cl)?;
     }
     Ok(())
 }
@@ -324,38 +437,33 @@ CL_GetServerCommand
 Set up argc/argv for the given command
 ===================
 */
-pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> ComResult<c_int> {
-    let mut s: *mut c_char;
-    let mut cmd: *mut c_char;
-    let mut argc: c_int;
-    let big = addr_of_mut!(client!().bigConfigString) as *mut c_char;
-
+pub fn CL_GetServerCommand(cl: &mut ClState, serverCommandNumber: c_int) -> ComResult<bool> {
     // if we have irretrievably lost a reliable command, drop the connection
-    if serverCommandNumber <= client!().clc.serverCommandSequence.wrapping_sub(MAX_RELIABLE_COMMANDS) {
+    if serverCommandNumber <= cl.clc.serverCommandSequence.wrapping_sub(MAX_RELIABLE_COMMANDS) {
         // when a demo record was started after the client got a whole bunch of
         // reliable commands then the client never got those first reliable commands
-        if client!().clc.demoplaying != 0 {
-            return Ok(QFALSE);
+        if cl.clc.demoplaying != 0 {
+            return Ok(false);
         }
         return com_err!(ERR_DROP as c_int, c!("CL_GetServerCommand: a reliable command was cycled out"));
     }
 
-    if serverCommandNumber > client!().clc.serverCommandSequence {
+    if serverCommandNumber > cl.clc.serverCommandSequence {
         return com_err!(ERR_DROP as c_int, c!("CL_GetServerCommand: requested a command not received"));
     }
 
-    s = client!().clc.serverCommands[(serverCommandNumber & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_mut_ptr();
-    client!().clc.lastExecutedServerCommand = serverCommandNumber;
+    let mut s = cstring_of(&cl.clc.serverCommands[(serverCommandNumber & (MAX_RELIABLE_COMMANDS - 1)) as usize]);
+    cl.clc.lastExecutedServerCommand = serverCommandNumber;
 
-    com_dprintf!(c!("serverCommand: %i : %s\n"), serverCommandNumber, s);
+    com_dprintf!(c!("serverCommand: %i : %s\n"), serverCommandNumber, s.as_ptr());
 
     // rescan:
-    loop {
-        Cmd_TokenizeString(s);
-        cmd = Cmd_Argv(0);
-        argc = Cmd_Argc();
+    let cmd = loop {
+        Cmd_TokenizeString(&s);
+        let cmd = Cmd_Argv(0);
+        let argc = Cmd_Argc();
 
-        if strcmp(cmd, c!("disconnect")) == 0 {
+        if cmd.as_bytes() == b"disconnect" {
             // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=552
             // allow server to indicate why they were disconnected
             if argc >= 2 {
@@ -363,54 +471,58 @@ pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> ComResult<c_int
                 return com_err!(
                     ERR_SERVERDISCONNECT as c_int,
                     c!("%s"),
-                    va!(c!("Server Disconnected - %s"), Cmd_Argv(1))
+                    va!(c"Server Disconnected - %s", Cmd_Argv(1)).as_ptr()
                 );
             } else {
                 return com_err!(ERR_SERVERDISCONNECT as c_int, c!("Server disconnected\n"));
             }
         }
 
-        if strcmp(cmd, c!("bcs0")) == 0 {
-            com_sprintf!(big, BIG_INFO_STRING, c!("cs %s \"%s"), Cmd_Argv(1), Cmd_Argv(2));
-            return Ok(QFALSE);
+        if cmd.as_bytes() == b"bcs0" {
+            com_sprintf!(&mut cl.bigConfigString, c"cs %s \"%s", Cmd_Argv(1), Cmd_Argv(2));
+            return Ok(false);
         }
 
-        if strcmp(cmd, c!("bcs1")) == 0 {
-            s = Cmd_Argv(2);
-            if strlen(big) + strlen(s) >= BIG_INFO_STRING as usize {
+        if cmd.as_bytes() == b"bcs1" {
+            let arg = Cmd_Argv(2);
+            let mut big = cstring_of(&cl.bigConfigString).into_bytes();
+            if big.len() + arg.as_bytes().len() >= BIG_INFO_STRING as usize {
                 return com_err!(ERR_DROP as c_int, c!("bcs exceeded BIG_INFO_STRING"));
             }
-            strcat(big, s);
-            return Ok(QFALSE);
+            big.extend_from_slice(arg.as_bytes());
+            set_big(cl, &big);
+            return Ok(false);
         }
 
-        if strcmp(cmd, c!("bcs2")) == 0 {
-            s = Cmd_Argv(2);
-            if strlen(big) + strlen(s) + 1 >= BIG_INFO_STRING as usize {
+        if cmd.as_bytes() == b"bcs2" {
+            let arg = Cmd_Argv(2);
+            let mut big = cstring_of(&cl.bigConfigString).into_bytes();
+            if big.len() + arg.as_bytes().len() + 1 >= BIG_INFO_STRING as usize {
                 return com_err!(ERR_DROP as c_int, c!("bcs exceeded BIG_INFO_STRING"));
             }
-            strcat(big, s);
-            strcat(big, c!("\""));
-            s = big;
+            big.extend_from_slice(arg.as_bytes());
+            big.push(b'"');
+            set_big(cl, &big);
+            s = cstring_of(&cl.bigConfigString);
             continue; // goto rescan
         }
 
-        break;
-    }
+        break cmd;
+    };
 
-    if strcmp(cmd, c!("cs")) == 0 {
-        CL_ConfigstringModified()?;
+    if cmd.as_bytes() == b"cs" {
+        CL_ConfigstringModified(cl)?;
         // reparse the string, because CL_ConfigstringModified may have done another Cmd_TokenizeString()
-        Cmd_TokenizeString(s);
-        return Ok(QTRUE);
+        Cmd_TokenizeString(&s);
+        return Ok(true);
     }
 
-    if strcmp(cmd, c!("map_restart")) == 0 {
+    if cmd.as_bytes() == b"map_restart" {
         // clear notify lines and outgoing commands before passing
         // the restart to the cgame
-        Con_ClearNotify(&mut CON.get().con);
-        Com_Memset(addr_of_mut!(client!().cl.cmds) as *mut c_void, 0, size_of::<[usercmd_t; CMD_BACKUP as usize]>());
-        return Ok(QTRUE);
+        Con_ClearNotify(&mut CON.enter().con);
+        cl.cl.cmds = [usercmd_t::default(); CMD_BACKUP as usize];
+        return Ok(true);
     }
 
     // the clientLevelShot command is used during development
@@ -418,24 +530,31 @@ pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> ComResult<c_int
     // point of levels for the menu system to use
     // we pass it along to the cgame to make apropriate adjustments,
     // but we also clear the console and notify lines here
-    if strcmp(cmd, c!("clientLevelShot")) == 0 {
+    if cmd.as_bytes() == b"clientLevelShot" {
         // don't do it if we aren't running the server locally,
         // otherwise malicious remote servers could overwrite
         // the existing thumbnails
         if com_sv_running.get().integer() == 0 {
-            return Ok(QFALSE);
+            return Ok(false);
         }
         // close the console
-        Con_Close();
+        Con_Close(cl);
         // take a special screenshot next frame
-        Cbuf_AddText(c!("wait ; wait ; wait ; wait ; screenshot levelshot\n"));
-        return Ok(QTRUE);
+        Cbuf_AddText(c"wait ; wait ; wait ; wait ; screenshot levelshot\n");
+        return Ok(true);
     }
 
     // we may want to put a "connect to other server" command here
 
     // cgame can now act on the command
-    Ok(QTRUE)
+    Ok(true)
+}
+
+/// `bigConfigString` = `text` (shorter than the buffer: the callers check)
+fn set_big(cl: &mut ClState, text: &[u8]) {
+    let b = bytes_mut(&mut cl.bigConfigString);
+    b[..text.len()].copy_from_slice(text);
+    b[text.len()] = 0;
 }
 
 /*
@@ -445,10 +564,9 @@ CL_CM_LoadMap
 Just adds default parameters that cgame doesn't need to know about
 ====================
 */
-pub unsafe fn CL_CM_LoadMap(mapname: *const c_char) -> ComResult<()> {
-    let mut checksum: c_int = 0;
-
-    CM_LoadMap(mapname, QTRUE, &mut checksum)
+pub fn CL_CM_LoadMap(mapname: &CStr) -> ComResult<()> {
+    CM_LoadMap(mapname, QTRUE)?;
+    Ok(())
 }
 
 /*
@@ -457,15 +575,15 @@ CL_ShutdonwCGame
 
 ====================
 */
-pub unsafe fn CL_ShutdownCGame() -> ComResult<()> {
-    client!().cls.keyCatchers &= !KEYCATCH_CGAME;
-    client!().cls.cgameStarted = qfalse;
-    if client!().cgvm.is_null() {
+pub fn CL_ShutdownCGame(g: &mut ClGuard) -> ComResult<()> {
+    g.cls.keyCatchers &= !KEYCATCH_CGAME;
+    g.cls.cgameStarted = qfalse;
+    let Some(vm) = cgvm() else {
         return Ok(());
-    }
-    cgame_shutdown()?;
-    vm_free(client!().cgvm);
-    client!().cgvm = null_mut();
+    };
+    g.released(cgame_shutdown)?;
+    vm_free(vm);
+    set_cgvm(None);
     Ok(())
 }
 
@@ -491,51 +609,37 @@ pub fn ceil_as_gcc(x: f32) -> f32 {
     }
 }
 
-/// PC_SourceFileAndLine for CG_/UI_PC_SOURCE_FILE_AND_LINE. For a bytecode
-/// module the name goes through a buffer of the botlib's size (its source
-/// filename[1024]), and only what it wrote (up to the NUL) is checked
-/// against the segment and copied in; a native module gets the call as it
-/// was.
-pub(crate) unsafe fn pc_source_file_and_line(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
-    let f = |h, n, l| qcommon::host::server().pc_source_file_and_line(h, n, l);
-    if vm.arg_room(args, 2).is_none() {
-        return Ok(f(args[1] as c_int, vm.arg_raw(args[2]) as _, vm.arg_raw(args[3]) as _) as isize);
-    }
-    let mut name = [0 as c_char; 1024];
-    let mut line: c_int = 0;
-    let r = f(args[1] as c_int, name.as_mut_ptr(), &mut line);
-    if r != 0 {
-        let n = strlen(name.as_ptr()) + 1;
-        Com_Memcpy(vm.arg_block(args, 2, n)?, name.as_ptr() as *const c_void, n);
-        *(vm.arg_block(args, 3, size_of::<c_int>())? as *mut c_int) = line;
-    }
-    Ok(r as isize)
+/// PC_SourceFileAndLine for CG_/UI_PC_SOURCE_FILE_AND_LINE: the name is
+/// written at argument 2 (up to and including its NUL) and the line at 3,
+/// only when the source is found.
+pub(crate) fn pc_source_file_and_line(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
+    let Some((name, line)) = qcommon::host::server().pc_source_file_and_line(args[1] as c_int) else {
+        return Ok(0);
+    };
+    vm.arg_write(args, 2, name.as_bytes_with_nul())?;
+    vm.arg_write_ints(args, 3, &[line])?;
+    Ok(1)
 }
 
 /*
 ====================
 CL_CgameSystemCalls
 
-The cgame module is making a system call
+The cgame module (a QVM) is making a system call. Each case marshals the
+module's memory and calls what the native module's import (the
+CgameImports impl below) does; the state is entered inside those.
 ====================
 */
-pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
+pub fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
     // args[x]; VMF(x) = the float in args[x]'s low 32 bits
     let a = |x: usize| args[x];
-    // a fixed-size input the engine reads (bounds-checked; NULL passes):
-    // a vec3, or a `T` (vm.arg_ptr::<T>)
-    let v3 = |x: usize| vm.arg_ptr::<vec3_t>(args, x).map(|p| p as *mut f32);
-    // an output buffer whose element count `cnt` cuts to what fits
-    let vbuf = |x: usize| vm.arg_raw(args[x]);
-    // checked pointers (see the module doc): a C string, a block of len
-    // bytes, the count args[k] of size-byte elements cut to what fits
+    // a C string, cut where the call needs it (see the module doc)
     let vms = |x: usize| vm.arg_string(args, x, usize::MAX);
-    let out = |x: usize, len: usize| vm.arg_block(args, x, len);
-    let cnt = |x: usize, k: usize, size: usize| vm.arg_count(args, x, args[k] as c_int, size);
+    // a length argument, as a count (none if negative)
     let len = |k: usize| (args[k] as c_int).max(0) as usize;
-    const VEC3: usize = size_of::<vec3_t>();
-    const INT: usize = size_of::<c_int>();
     let vmf = |x: usize| f32::from_bits(args[x] as i32 as u32);
+    let v3 = |x: usize| rd_vec3(vm, args, x);
+    let im: &dyn CgameImports = &CgameSyscalls;
 
     // switch on the whole intptr_t: anything outside the enum is the default
     let num = args[0];
@@ -543,248 +647,276 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
 
     Ok(match n {
         CG_PRINT => {
-            let s = vms(1)?;
-            com_printf!(c!("%s"), s);
+            im.Print(&vms(1)?)?;
             0
         }
         CG_ERROR => {
-            let s = vms(1)?;
-            return com_err!(ERR_DROP as c_int, c!("%s"), s);
+            im.Error(&vms(1)?)?;
+            0
         }
-        CG_MILLISECONDS => Sys_Milliseconds() as isize,
+        CG_MILLISECONDS => im.Milliseconds()? as isize,
         CG_CVAR_REGISTER => {
-            Cvar_Register(out(1, size_of::<vmCvar_t>())? as _, vms(2)?, vms(3)?, a(4) as c_int)?;
+            let mut vc: Option<vmCvar_t> =
+                if vm.arg_is_null(args, 1) { None } else { Some(rd_struct::<vmCvar_t>(vm, args, 1)?) };
+            im.Cvar_Register(vc.as_mut(), &vms(2)?, &vms(3)?, a(4) as c_int)?;
+            if let Some(v) = &vc {
+                wr_struct(vm, args, 1, v)?;
+            }
             0
         }
         CG_CVAR_UPDATE => {
-            Cvar_Update(out(1, size_of::<vmCvar_t>())? as _)?;
+            let mut v = rd_struct::<vmCvar_t>(vm, args, 1)?;
+            im.Cvar_Update(&mut v)?;
+            wr_struct(vm, args, 1, &v)?;
             0
         }
         CG_CVAR_SET => {
-            Cvar_Set(vms(1)?, vms(2)?)?;
+            im.Cvar_Set(&vms(1)?, &vms(2)?)?;
             0
         }
         CG_CVAR_VARIABLESTRINGBUFFER => {
-            Cvar_VariableStringBuffer(vms(1)?, vbuf(2) as _, cnt(2, 3, 1));
+            let name = vms(1)?;
+            counted_io(vm, args, 2, 3, |b| im.Cvar_VariableStringBuffer(&name, b))??;
             0
         }
-        CG_ARGC => Cmd_Argc() as isize,
+        CG_ARGC => im.Argc()? as isize,
         CG_ARGV => {
-            Cmd_ArgvBuffer(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1));
+            counted_io(vm, args, 2, 3, |b| im.Argv(a(1) as c_int, b))??;
             0
         }
         CG_ARGS => {
-            Cmd_ArgsBuffer(vbuf(1) as _, cnt(1, 2, 1));
+            counted_io(vm, args, 1, 2, |b| im.Args(b))??;
             0
         }
-        CG_FS_FOPENFILE => FS_FOpenFileByMode(vms(1)?, out(2, INT)? as _, a(3) as fsMode_t)? as isize,
+        CG_FS_FOPENFILE => {
+            let path = vms(1)?;
+            let null = vm.arg_is_null(args, 2);
+            if !null {
+                vm.arg_ints(args, 2, 1)?; // the handle's room, before the file is opened
+            }
+            let mut h: fileHandle_t = 0;
+            let r = im.FS_FOpenFile(&path, if null { None } else { Some(&mut h) }, a(3) as fsMode_t)?;
+            if !null {
+                vm.arg_write_ints(args, 2, &[h])?;
+            }
+            r as isize
+        }
         CG_FS_READ => {
-            FS_Read2(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t)?;
+            char_io(vm, args, 1, len(2), |b| im.FS_Read(b, a(3) as fileHandle_t))??;
             0
         }
         CG_FS_WRITE => {
-            FS_Write(out(1, len(2))?, a(2) as c_int, a(3) as fileHandle_t)?;
+            let data: Vec<c_char> = vm.arg_read(args, 1, len(2))?.iter().map(|&b| b as c_char).collect();
+            im.FS_Write(&data, a(3) as fileHandle_t)?;
             0
         }
         CG_FS_FCLOSEFILE => {
-            FS_FCloseFile(a(1) as fileHandle_t)?;
+            im.FS_FCloseFile(a(1) as fileHandle_t)?;
             0
         }
-        CG_FS_SEEK => FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int)? as isize,
+        CG_FS_SEEK => im.FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int)? as isize,
         CG_SENDCONSOLECOMMAND => {
-            Cbuf_AddText(vms(1)?);
+            im.SendConsoleCommand(&vms(1)?)?;
             0
         }
         CG_ADDCOMMAND => {
-            CL_AddCgameCommand(vms(1)?);
+            im.AddCommand(&vms(1)?)?;
             0
         }
         CG_REMOVECOMMAND => {
-            Cmd_RemoveCommand(vms(1)?);
+            im.RemoveCommand(&vms(1)?)?;
             0
         }
         CG_SENDCLIENTCOMMAND => {
-            CL_AddReliableCommand(vms(1)?)?;
+            im.SendClientCommand(&vms(1)?)?;
             0
         }
         CG_UPDATESCREEN => {
-            // this is used during lengthy level loading, so pump message loop
-            //		Com_EventLoop();	// FIXME: if a server restarts here, BAD THINGS HAPPEN!
-            // We can't call Com_EventLoop here, a restart will crash and this _does_ happen
-            // if there is a map change while we are downloading at pk3.
-            // ZOID
-            SCR_UpdateScreen()?;
+            im.UpdateScreen()?;
             0
         }
         CG_CM_LOADMAP => {
-            CL_CM_LoadMap(vms(1)?)?;
+            im.CM_LoadMap(&vms(1)?)?;
             0
         }
-        CG_CM_NUMINLINEMODELS => CM_NumInlineModels() as isize,
-        CG_CM_INLINEMODEL => CM_InlineModel(a(1) as c_int)? as isize,
-        CG_CM_TEMPBOXMODEL => CM_TempBoxModel(v3(1)? as _, v3(2)? as _, /*int capsule*/ QFALSE) as isize,
-        CG_CM_TEMPCAPSULEMODEL => CM_TempBoxModel(v3(1)? as _, v3(2)? as _, /*int capsule*/ QTRUE) as isize,
-        CG_CM_POINTCONTENTS => CM_PointContents(v3(1)? as _, a(2) as clipHandle_t)? as isize,
+        CG_CM_NUMINLINEMODELS => im.CM_NumInlineModels()? as isize,
+        CG_CM_INLINEMODEL => im.CM_InlineModel(a(1) as c_int)? as isize,
+        CG_CM_TEMPBOXMODEL => im.CM_TempBoxModel(&v3(1)?, &v3(2)?)? as isize,
+        CG_CM_TEMPCAPSULEMODEL => im.CM_TempCapsuleModel(&v3(1)?, &v3(2)?)? as isize,
+        CG_CM_POINTCONTENTS => im.CM_PointContents(&v3(1)?, a(2) as clipHandle_t)? as isize,
         CG_CM_TRANSFORMEDPOINTCONTENTS => {
-            CM_TransformedPointContents(v3(1)? as _, a(2) as clipHandle_t, v3(3)? as _, v3(4)? as _)? as isize
+            im.CM_TransformedPointContents(&v3(1)?, a(2) as clipHandle_t, &v3(3)?, &v3(4)?)? as isize
         }
-        CG_CM_BOXTRACE => {
-            CM_BoxTrace(
-                out(1, size_of::<trace_t>())? as _,
-                v3(2)? as _,
-                v3(3)? as _,
-                v3(4)? as _,
-                v3(5)? as _,
-                a(6) as clipHandle_t,
-                a(7) as c_int,
-                /*int capsule*/ QFALSE,
-            )?;
+        CG_CM_BOXTRACE | CG_CM_CAPSULETRACE => {
+            let mut t = rd_struct::<trace_t>(vm, args, 1)?;
+            let (start, end, mins, maxs) = (v3(2)?, v3(3)?, rd_opt_vec3(vm, args, 4)?, rd_opt_vec3(vm, args, 5)?);
+            let (model, mask) = (a(6) as clipHandle_t, a(7) as c_int);
+            if n == CG_CM_BOXTRACE {
+                im.CM_BoxTrace(&mut t, &start, &end, mins.as_ref(), maxs.as_ref(), model, mask)?;
+            } else {
+                im.CM_CapsuleTrace(&mut t, &start, &end, mins.as_ref(), maxs.as_ref(), model, mask)?;
+            }
+            wr_struct(vm, args, 1, &t)?;
             0
         }
-        CG_CM_CAPSULETRACE => {
-            CM_BoxTrace(
-                out(1, size_of::<trace_t>())? as _,
-                v3(2)? as _,
-                v3(3)? as _,
-                v3(4)? as _,
-                v3(5)? as _,
-                a(6) as clipHandle_t,
-                a(7) as c_int,
-                /*int capsule*/ QTRUE,
-            )?;
+        CG_CM_TRANSFORMEDBOXTRACE | CG_CM_TRANSFORMEDCAPSULETRACE => {
+            let mut t = rd_struct::<trace_t>(vm, args, 1)?;
+            let (start, end, mins, maxs) = (v3(2)?, v3(3)?, rd_opt_vec3(vm, args, 4)?, rd_opt_vec3(vm, args, 5)?);
+            let (model, mask) = (a(6) as clipHandle_t, a(7) as c_int);
+            let (origin, angles) = (v3(8)?, v3(9)?);
+            if n == CG_CM_TRANSFORMEDBOXTRACE {
+                im.CM_TransformedBoxTrace(
+                    &mut t,
+                    &start,
+                    &end,
+                    mins.as_ref(),
+                    maxs.as_ref(),
+                    model,
+                    mask,
+                    &origin,
+                    &angles,
+                )?;
+            } else {
+                im.CM_TransformedCapsuleTrace(
+                    &mut t,
+                    &start,
+                    &end,
+                    mins.as_ref(),
+                    maxs.as_ref(),
+                    model,
+                    mask,
+                    &origin,
+                    &angles,
+                )?;
+            }
+            wr_struct(vm, args, 1, &t)?;
             0
         }
-        CG_CM_TRANSFORMEDBOXTRACE => {
-            CM_TransformedBoxTrace(
-                out(1, size_of::<trace_t>())? as _,
-                v3(2)? as _,
-                v3(3)? as _,
-                v3(4)? as _,
-                v3(5)? as _,
-                a(6) as clipHandle_t,
-                a(7) as c_int,
-                v3(8)? as _,
-                v3(9)? as _,
-                /*int capsule*/ QFALSE,
-            )?;
-            0
+        CG_CM_MARKFRAGMENTS => {
+            let points = rd_vecs(vm, args, 2, len(1))?;
+            let projection = v3(3)?;
+            let np = vm.arg_count(args, 5, args[4] as c_int, size_of::<vec3_t>()).max(0) as usize;
+            let nf = vm.arg_count(args, 7, args[6] as c_int, size_of::<markFragment_t>()).max(0) as usize;
+            let mut pbuf = rd_vecs(vm, args, 5, np)?;
+            let mut fbuf = rd_structs::<markFragment_t>(vm, args, 7, nf)?;
+            let r = im.CM_MarkFragments(&points, &projection, &mut pbuf, &mut fbuf)?;
+            wr_vecs(vm, args, 5, &pbuf)?;
+            wr_structs(vm, args, 7, &fbuf)?;
+            r as isize
         }
-        CG_CM_TRANSFORMEDCAPSULETRACE => {
-            CM_TransformedBoxTrace(
-                out(1, size_of::<trace_t>())? as _,
-                v3(2)? as _,
-                v3(3)? as _,
-                v3(4)? as _,
-                v3(5)? as _,
-                a(6) as clipHandle_t,
-                a(7) as c_int,
-                v3(8)? as _,
-                v3(9)? as _,
-                /*int capsule*/ QTRUE,
-            )?;
-            0
-        }
-        CG_CM_MARKFRAGMENTS => client!().re.unwrap().MarkFragments(
-            aslice(out(2, len(1) * VEC3)?, len(1)),
-            aref(v3(3)?),
-            amslice(vbuf(5), cnt(5, 4, VEC3).max(0) as usize),
-            amslice(vbuf(7), cnt(7, 6, size_of::<markFragment_t>()).max(0) as usize),
-        ) as isize,
         CG_S_STARTSOUND => {
-            S_StartSound(v3(1)? as _, a(2) as _, a(3) as _, a(4) as _)?;
+            im.S_StartSound(
+                rd_opt_vec3(vm, args, 1)?.as_ref(),
+                a(2) as c_int,
+                a(3) as c_int,
+                a(4) as sfxHandle_t,
+            )?;
             0
         }
         CG_S_STARTLOCALSOUND => {
-            S_StartLocalSound(a(1) as _, a(2) as _)?;
+            im.S_StartLocalSound(a(1) as sfxHandle_t, a(2) as c_int)?;
             0
         }
         CG_S_CLEARLOOPINGSOUNDS => {
-            S_ClearLoopingSounds(a(1) as _);
+            im.S_ClearLoopingSounds(a(1) as c_int != 0)?;
             0
         }
         CG_S_ADDLOOPINGSOUND => {
-            S_AddLoopingSound(a(1) as _, v3(2)? as _, v3(3)? as _, a(4) as _)?;
+            im.S_AddLoopingSound(a(1) as c_int, &v3(2)?, &v3(3)?, a(4) as sfxHandle_t)?;
             0
         }
         CG_S_ADDREALLOOPINGSOUND => {
-            S_AddRealLoopingSound(a(1) as _, v3(2)? as _, v3(3)? as _, a(4) as _)?;
+            im.S_AddRealLoopingSound(a(1) as c_int, &v3(2)?, &v3(3)?, a(4) as sfxHandle_t)?;
             0
         }
         CG_S_STOPLOOPINGSOUND => {
-            S_StopLoopingSound(a(1) as _);
+            im.S_StopLoopingSound(a(1) as c_int)?;
             0
         }
         CG_S_UPDATEENTITYPOSITION => {
-            S_UpdateEntityPosition(a(1) as _, v3(2)? as _)?;
+            im.S_UpdateEntityPosition(a(1) as c_int, &v3(2)?)?;
             0
         }
         CG_S_RESPATIALIZE => {
-            S_Respatialize(a(1) as _, v3(2)? as _, vm.arg_ptr::<[vec3_t; 3]>(args, 3)? as _, a(4) as _)?;
+            let f = vm.arg_floats(args, 3, 9)?;
+            let axis = [[f[0], f[1], f[2]], [f[3], f[4], f[5]], [f[6], f[7], f[8]]];
+            im.S_Respatialize(a(1) as c_int, &v3(2)?, &axis, a(4) as c_int)?;
             0
         }
-        CG_S_REGISTERSOUND => S_RegisterSound(vms(1)?, a(2) as _)? as isize,
+        CG_S_REGISTERSOUND => im.S_RegisterSound(&vms(1)?, a(2) as c_int != 0)? as isize,
         CG_S_STARTBACKGROUNDTRACK => {
-            S_StartBackgroundTrack(vms(1)?, vms(2)?)?;
+            im.S_StartBackgroundTrack(&vms(1)?, &vms(2)?)?;
             0
         }
         CG_R_LOADWORLDMAP => {
-            client!().re.unwrap().LoadWorld(acstr(vms(1)?));
+            im.R_LoadWorldMap(&vms(1)?)?;
             0
         }
-        CG_R_REGISTERMODEL => client!().re.unwrap().RegisterModel(acstr(vms(1)?)) as isize,
-        CG_R_REGISTERSKIN => client!().re.unwrap().RegisterSkin(acstr(vms(1)?)) as isize,
-        CG_R_REGISTERSHADER => client!().re.unwrap().RegisterShader(acstr(vms(1)?)) as isize,
-        CG_R_REGISTERSHADERNOMIP => client!().re.unwrap().RegisterShaderNoMip(acstr(vms(1)?)) as isize,
-        CG_R_REGISTERFONT | CG_R_CLEARSCENE => {
-            if n == CG_R_REGISTERFONT {
-                client!().re.unwrap().RegisterFont(acstr(vms(1)?), a(2) as c_int, amut(out(3, size_of::<fontInfo_t>())?));
-                // no return: falls through to CG_R_CLEARSCENE
-            }
-            client!().re.unwrap().ClearScene();
+        CG_R_REGISTERMODEL => im.R_RegisterModel(&vms(1)?)? as isize,
+        CG_R_REGISTERSKIN => im.R_RegisterSkin(&vms(1)?)? as isize,
+        CG_R_REGISTERSHADER => im.R_RegisterShader(&vms(1)?)? as isize,
+        CG_R_REGISTERSHADERNOMIP => im.R_RegisterShaderNoMip(&vms(1)?)? as isize,
+        CG_R_REGISTERFONT => {
+            // no return in the C: R_RegisterFont falls through to CG_R_CLEARSCENE
+            let name = vms(1)?;
+            let mut font = rd_struct::<fontInfo_t>(vm, args, 3)?;
+            im.R_RegisterFont(&name, a(2) as c_int, &mut font)?;
+            wr_struct(vm, args, 3, &font)?;
+            0
+        }
+        CG_R_CLEARSCENE => {
+            im.R_ClearScene()?;
             0
         }
         CG_R_ADDREFENTITYTOSCENE => {
-            client!().re.unwrap().AddRefEntityToScene(aref(vm.arg_ptr::<refEntity_t>(args, 1)?));
+            im.R_AddRefEntityToScene(&rd_struct::<refEntity_t>(vm, args, 1)?)?;
             0
         }
         CG_R_ADDPOLYTOSCENE => {
-            client!().re.unwrap().AddPolyToScene(
-                a(1) as qhandle_t,
-                aslice(out(3, len(2) * size_of::<polyVert_t>())?, len(2)),
-                1,
-            );
+            let verts = rd_structs::<polyVert_t>(vm, args, 3, len(2))?;
+            im.R_AddPolyToScene(a(1) as qhandle_t, &verts)?;
             0
         }
         CG_R_ADDPOLYSTOSCENE => {
-            client!().re.unwrap().AddPolyToScene(
-                a(1) as qhandle_t,
-                aslice(out(3, len(2) * len(4) * size_of::<polyVert_t>())?, len(2) * len(4)),
-                a(4) as c_int,
-            );
+            let verts = rd_structs::<polyVert_t>(vm, args, 3, len(2).saturating_mul(len(4)))?;
+            re().AddPolyToScene(a(1) as qhandle_t, &verts, a(4) as c_int);
             0
         }
         CG_R_LIGHTFORPOINT => {
-            client!().re.unwrap().LightForPoint(amut(v3(1)?), amut(out(2, VEC3)?), amut(out(3, VEC3)?), amut(out(4, VEC3)?))
-                as isize
+            let mut point = v3(1)?;
+            let mut ambient = rd_vec3(vm, args, 2)?;
+            let mut directed = rd_vec3(vm, args, 3)?;
+            let mut dir = rd_vec3(vm, args, 4)?;
+            let r = re().LightForPoint(&mut point, &mut ambient, &mut directed, &mut dir);
+            vm.arg_write_floats(args, 2, &ambient)?;
+            vm.arg_write_floats(args, 3, &directed)?;
+            vm.arg_write_floats(args, 4, &dir)?;
+            r as isize
         }
         CG_R_ADDLIGHTTOSCENE => {
-            client!().re.unwrap().AddLightToScene(aref(v3(1)?), vmf(2), vmf(3), vmf(4), vmf(5));
+            im.R_AddLightToScene(&v3(1)?, vmf(2), vmf(3), vmf(4), vmf(5))?;
             0
         }
         CG_R_ADDADDITIVELIGHTTOSCENE => {
-            client!().re.unwrap().AddAdditiveLightToScene(aref(v3(1)?), vmf(2), vmf(3), vmf(4), vmf(5));
+            im.R_AddAdditiveLightToScene(&v3(1)?, vmf(2), vmf(3), vmf(4), vmf(5))?;
             0
         }
         CG_R_RENDERSCENE => {
-            client!().re.unwrap().RenderScene(aref(vm.arg_ptr::<refdef_t>(args, 1)?));
+            im.R_RenderScene(&rd_struct::<refdef_t>(vm, args, 1)?)?;
             0
         }
         CG_R_SETCOLOR => {
-            client!().re.unwrap().SetColor(acol(vm.arg_ptr::<[f32; 4]>(args, 1)? as *const f32));
+            let c: Option<vec4_t> = if vm.arg_is_null(args, 1) {
+                None
+            } else {
+                let f = vm.arg_floats(args, 1, 4)?;
+                Some([f[0], f[1], f[2], f[3]])
+            };
+            im.R_SetColor(c.as_ref())?;
             0
         }
         CG_R_DRAWSTRETCHPIC => {
-            client!().re.unwrap().DrawStretchPic(
+            im.R_DrawStretchPic(
                 vmf(1),
                 vmf(2),
                 vmf(3),
@@ -794,60 +926,98 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
                 vmf(7),
                 vmf(8),
                 a(9) as qhandle_t,
-            );
+            )?;
             0
         }
         CG_R_MODELBOUNDS => {
-            client!().re.unwrap().ModelBounds(a(1) as qhandle_t, amut(out(2, VEC3)?), amut(out(3, VEC3)?));
+            let (mut mins, mut maxs) = (rd_vec3(vm, args, 2)?, rd_vec3(vm, args, 3)?);
+            im.R_ModelBounds(a(1) as clipHandle_t, &mut mins, &mut maxs)?;
+            vm.arg_write_floats(args, 2, &mins)?;
+            vm.arg_write_floats(args, 3, &maxs)?;
             0
         }
-        CG_R_LERPTAG => client!().re.unwrap().LerpTag(
-            amut(out(1, size_of::<orientation_t>())?),
-            a(2) as qhandle_t,
-            a(3) as c_int,
-            a(4) as c_int,
-            vmf(5),
-            acstr(vms(6)?),
-        ) as isize,
+        CG_R_LERPTAG => {
+            let mut tag = rd_struct::<orientation_t>(vm, args, 1)?;
+            let r = im.R_LerpTag(&mut tag, a(2) as clipHandle_t, a(3) as c_int, a(4) as c_int, vmf(5), &vms(6)?)?;
+            wr_struct(vm, args, 1, &tag)?;
+            r as isize
+        }
         CG_GETGLCONFIG => {
-            CL_GetGlconfig(out(1, size_of::<glconfig_t>())? as _);
+            rd_struct::<glconfig_t>(vm, args, 1)?; // the room, as the C's out()
+            let mut c = glconfig_t::default();
+            im.GetGlconfig(&mut c)?;
+            wr_struct(vm, args, 1, &c)?;
             0
         }
         CG_GETGAMESTATE => {
-            CL_GetGameState(out(1, size_of::<gameState_t>())? as _);
+            let mut gs = gameState_t::default();
+            im.GetGameState(&mut gs)?;
+            wr_struct(vm, args, 1, &gs)?;
             0
         }
         CG_GETCURRENTSNAPSHOTNUMBER => {
-            CL_GetCurrentSnapshotNumber(out(1, INT)? as _, out(2, INT)? as _);
+            vm.arg_ints(args, 1, 1)?;
+            vm.arg_ints(args, 2, 1)?;
+            let (mut number, mut time) = (0, 0);
+            im.GetCurrentSnapshotNumber(&mut number, &mut time)?;
+            vm.arg_write_ints(args, 1, &[number])?;
+            vm.arg_write_ints(args, 2, &[time])?;
             0
         }
-        CG_GETSNAPSHOT => CL_GetSnapshot(a(1) as c_int, out(2, size_of::<snapshot_t>())? as _)? as isize,
-        CG_GETSERVERCOMMAND => CL_GetServerCommand(a(1) as c_int)? as isize,
-        CG_GETCURRENTCMDNUMBER => CL_GetCurrentCmdNumber() as isize,
-        CG_GETUSERCMD => CL_GetUserCmd(a(1) as c_int, out(2, size_of::<usercmd_t>())? as _)? as isize,
+        CG_GETSNAPSHOT => {
+            // what the engine does not write stays as the module had it
+            let mut snap = rd_struct::<snapshot_t>(vm, args, 2)?;
+            let ok = im.GetSnapshot(a(1) as c_int, &mut snap)?;
+            if ok {
+                wr_struct(vm, args, 2, &snap)?;
+            }
+            ok as isize
+        }
+        CG_GETSERVERCOMMAND => im.GetServerCommand(a(1) as c_int)? as isize,
+        CG_GETCURRENTCMDNUMBER => im.GetCurrentCmdNumber()? as isize,
+        CG_GETUSERCMD => {
+            let mut cmd = rd_struct::<usercmd_t>(vm, args, 2)?;
+            let ok = im.GetUserCmd(a(1) as c_int, &mut cmd)?;
+            if ok {
+                wr_struct(vm, args, 2, &cmd)?;
+            }
+            ok as isize
+        }
         CG_SETUSERCMDVALUE => {
-            CL_SetUserCmdValue(a(1) as c_int, vmf(2));
+            im.SetUserCmdValue(a(1) as c_int, vmf(2))?;
             0
         }
-        CG_MEMORY_REMAINING => Hunk_MemoryRemaining() as isize,
-        CG_KEY_ISDOWN => Key_IsDown(a(1) as _) as isize,
-        CG_KEY_GETCATCHER => Key_GetCatcher() as isize,
+        CG_MEMORY_REMAINING => im.MemoryRemaining()? as isize,
+        CG_KEY_ISDOWN => im.Key_IsDown(a(1) as c_int)? as isize,
+        CG_KEY_GETCATCHER => im.Key_GetCatcher()? as isize,
         CG_KEY_SETCATCHER => {
-            Key_SetCatcher(a(1) as c_int);
+            im.Key_SetCatcher(a(1) as c_int)?;
             0
         }
-        CG_KEY_GETKEY => Key_GetKey(vms(1)?) as isize,
+        CG_KEY_GETKEY => im.Key_GetKey(&vms(1)?)? as isize,
 
         CG_MEMSET => {
-            Com_Memset(out(1, a(3) as usize)?, a(2) as c_int, a(3) as usize);
+            // a negative size is a huge one, so out of bounds
+            let n = a(3) as usize;
+            check_block(vm, args, 1, n)?;
+            vm.arg_write(args, 1, &vec![a(2) as c_int as u8; n])?;
             0
         }
         CG_MEMCPY => {
-            Com_Memcpy(out(1, a(3) as usize)?, out(2, a(3) as usize)?, a(3) as usize);
+            let n = a(3) as usize;
+            check_block(vm, args, 1, n)?;
+            let src = vm.arg_read(args, 2, n)?;
+            vm.arg_write(args, 1, &src)?;
             0
         }
         CG_STRNCPY => {
-            strncpy(out(1, a(3) as usize)? as _, vm.arg_string(args, 2, a(3) as usize)?, a(3) as usize);
+            let n = a(3) as usize;
+            check_block(vm, args, 1, n)?;
+            let s = vm.arg_string(args, 2, n)?;
+            let mut buf = vec![0u8; n];
+            let m = s.as_bytes().len().min(n);
+            buf[..m].copy_from_slice(&s.as_bytes()[..m]);
+            vm.arg_write(args, 1, &buf)?;
             a(1)
         }
         CG_SIN => FloatAsInt((vmf(1) as f64).sin() as f32) as isize,
@@ -858,45 +1028,58 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
         CG_CEIL => FloatAsInt(ceil_as_gcc(vmf(1))) as isize,
         CG_ACOS => FloatAsInt(Q_acos(vmf(1))) as isize,
 
-        CG_PC_ADD_GLOBAL_DEFINE => qcommon::host::server().pc_add_global_define(vms(1)?) as isize,
-        CG_PC_LOAD_SOURCE => qcommon::host::server().pc_load_source_handle(vms(1)?) as isize,
-        CG_PC_FREE_SOURCE => qcommon::host::server().pc_free_source_handle(a(1) as c_int) as isize,
+        CG_PC_ADD_GLOBAL_DEFINE => im.PC_AddGlobalDefine(&vms(1)?)? as isize,
+        CG_PC_LOAD_SOURCE => im.PC_LoadSource(&vms(1)?)? as isize,
+        CG_PC_FREE_SOURCE => im.PC_FreeSource(a(1) as c_int)? as isize,
         CG_PC_READ_TOKEN => {
-            qcommon::host::server().pc_read_token_handle(a(1) as c_int, out(2, size_of::<pc_token_t>())? as _) as isize
+            let mut tok = rd_struct::<pc_token_t>(vm, args, 2)?;
+            let r = im.PC_ReadToken(a(1) as c_int, &mut tok)?;
+            wr_struct(vm, args, 2, &tok)?;
+            r as isize
         }
         CG_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args)?,
 
         CG_S_STOPBACKGROUNDTRACK => {
-            S_StopBackgroundTrack()?;
+            im.S_StopBackgroundTrack()?;
             0
         }
 
-        CG_REAL_TIME => Com_RealTime(out(1, size_of::<qtime_t>())? as _) as isize,
+        CG_REAL_TIME => {
+            let mut t = rd_struct::<qtime_t>(vm, args, 1)?;
+            let r = im.RealTime(&mut t)?;
+            wr_struct(vm, args, 1, &t)?;
+            r as isize
+        }
         CG_SNAPVECTOR => {
-            Sys_SnapVector(out(1, VEC3)? as _);
+            let mut v = v3(1)?;
+            im.SnapVector(&mut v)?;
+            vm.arg_write_floats(args, 1, &v)?;
             0
         }
 
         CG_CIN_PLAYCINEMATIC => {
-            CIN_PlayCinematic(vms(1)?, a(2) as _, a(3) as _, a(4) as _, a(5) as _, a(6) as _)? as isize
+            im.CIN_PlayCinematic(&vms(1)?, a(2) as c_int, a(3) as c_int, a(4) as c_int, a(5) as c_int, a(6) as c_int)?
+                as isize
         }
 
-        CG_CIN_STOPCINEMATIC => CIN_StopCinematic(a(1) as _)? as isize,
+        CG_CIN_STOPCINEMATIC => im.CIN_StopCinematic(a(1) as c_int)? as isize,
 
-        CG_CIN_RUNCINEMATIC => CIN_RunCinematic(a(1) as _)? as isize,
+        CG_CIN_RUNCINEMATIC => im.CIN_RunCinematic(a(1) as c_int)? as isize,
 
         CG_CIN_DRAWCINEMATIC => {
-            CIN_DrawCinematic(a(1) as _);
+            im.CIN_DrawCinematic(a(1) as c_int)?;
             0
         }
 
         CG_CIN_SETEXTENTS => {
-            CIN_SetExtents(a(1) as _, a(2) as _, a(3) as _, a(4) as _, a(5) as _);
+            im.CIN_SetExtents(a(1) as c_int, a(2) as c_int, a(3) as c_int, a(4) as c_int, a(5) as c_int)?;
             0
         }
 
         CG_R_REMAP_SHADER => {
-            client!().re.unwrap().RemapShader(acstr(vms(1)?), acstr(vms(2)?), Some(acstr(vms(3)?)));
+            let (old, new) = (vms(1)?, vms(2)?);
+            let offset = if vm.arg_is_null(args, 3) { None } else { Some(vms(3)?) };
+            re().RemapShader(&old, &new, offset.as_deref());
             0
         }
 
@@ -911,8 +1094,8 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
         case CG_GETCAMERAINFO:
             return Ok(getCameraInfo(args[1], VMA(2), VMA(3)));
         */
-        CG_GET_ENTITY_TOKEN => client!().re.unwrap().GetEntityToken(amslice(vbuf(1), cnt(1, 2, 1).max(0) as usize)) as isize,
-        CG_R_INPVS => client!().re.unwrap().inPVS(aref(v3(1)?), aref(v3(2)?)) as isize,
+        CG_GET_ENTITY_TOKEN => counted_io(vm, args, 1, 2, |b| im.GetEntityToken(b))?? as isize,
+        CG_R_INPVS => im.R_inPVS(&v3(1)?, &v3(2)?)? as isize,
 
         _ => {
             // assert(0); // bk010102
@@ -928,60 +1111,53 @@ CL_InitCGame
 Should only be called by CL_StartHunkUsers
 ====================
 */
-pub unsafe fn CL_InitCGame() -> ComResult<()> {
-    let info: *const c_char;
-    let mapname: *const c_char;
-    let t1: c_int;
-    let t2: c_int;
-    let interpret: vmInterpret_t;
-
-    t1 = Sys_Milliseconds();
+pub fn CL_InitCGame(g: &mut ClGuard) -> ComResult<()> {
+    let t1 = Sys_Milliseconds();
 
     // put away the console
-    Con_Close();
+    Con_Close(g);
 
     // find the current mapname
-    info = client!()
-        .cl
-        .gameState
-        .stringData
-        .as_ptr()
-        .offset(client!().cl.gameState.stringOffsets[CS_SERVERINFO as usize] as isize);
-    mapname = Info_ValueForKey(info, c!("mapname"));
-    com_sprintf!(client!().cl.mapname.as_mut_ptr(), size_of::<[c_char; 64]>() as c_int, c!("maps/%s.bsp"), mapname);
+    let info = config_string(&g.cl.gameState, CS_SERVERINFO as usize);
+    let mapname = Info_ValueForKey(&info, c"mapname");
+    com_sprintf!(&mut g.cl.mapname, c"maps/%s.bsp", &mapname);
 
     // load the dll or bytecode
-    if client!().cl_connectedToPureServer != 0 {
+    let interpret: vmInterpret_t = if g.cl_connectedToPureServer != 0 {
         // if sv_pure is set we only allow qvms to be loaded
-        interpret = VMI_COMPILED;
+        VMI_COMPILED
     } else {
-        interpret = c_ftou(Cvar_VariableValue(c!("vm_cgame")));
-    }
-    client!().cgvm = vm_create(c!("cgame"), CL_CgameSystemCalls, ModuleImports::Cgame(&CGAME_IMPORTS), interpret)?;
-    if client!().cgvm.is_null() {
+        c_ftou(Cvar_VariableValue(c"vm_cgame"))
+    };
+    let vm = g.released(|| {
+        vm_create(c"cgame", CL_CgameSystemCalls, ModuleImports::Cgame(&CGAME_IMPORTS), interpret)
+    })?;
+    let Some(vm) = vm else {
         return com_err!(ERR_DROP as c_int, c!("VM_Create on cgame failed"));
-    }
-    client!().cls.state = CA_LOADING;
+    };
+    set_cgvm(Some(vm));
+    g.cls.state = CA_LOADING;
 
     // init for this gamestate
     // use the lastExecutedServerCommand instead of the serverCommandSequence
     // otherwise server commands sent just before a gamestate are dropped
-    cgame_init(client!().clc.serverMessageSequence, client!().clc.lastExecutedServerCommand, client!().clc.clientNum)?;
+    let (message, command, client) = (g.clc.serverMessageSequence, g.clc.lastExecutedServerCommand, g.clc.clientNum);
+    g.released(|| cgame_init(message, command, client))?;
 
     // we will send a usercmd this frame, which
     // will cause the server to send us the first snapshot
-    client!().cls.state = CA_PRIMED;
+    g.cls.state = CA_PRIMED;
 
-    t2 = Sys_Milliseconds();
+    let t2 = Sys_Milliseconds();
 
     com_printf!(c!("CL_InitCGame: %5.2f seconds\n"), (t2 - t1) as f64 / 1000.0);
 
     // have the renderer touch all its images, so they are present
     // on the card even if the driver does deferred loading
-    client!().re.unwrap().EndRegistration();
+    g.re.expect("the renderer is not loaded").EndRegistration();
 
     // clear anything that got printed
-    Con_ClearNotify(&mut CON.get().con);
+    Con_ClearNotify(&mut CON.enter().con);
     Ok(())
 }
 
@@ -992,12 +1168,12 @@ CL_GameCommand
 See if the current console command is claimed by the cgame
 ====================
 */
-pub unsafe fn CL_GameCommand() -> ComResult<c_int> {
-    if client!().cgvm.is_null() {
-        return Ok(QFALSE);
+pub fn CL_GameCommand(g: &mut ClGuard) -> ComResult<bool> {
+    if cgvm().is_none() {
+        return Ok(false);
     }
 
-    Ok(cgame_console_command()? as c_int)
+    g.released(cgame_console_command)
 }
 
 /*
@@ -1005,8 +1181,9 @@ pub unsafe fn CL_GameCommand() -> ComResult<c_int> {
 CL_CGameRendering
 =====================
 */
-pub unsafe fn CL_CGameRendering(stereo: stereoFrame_t) -> ComResult<()> {
-    cgame_draw_active_frame(client!().cl.serverTime, stereo, client!().clc.demoplaying != 0)?;
+pub fn CL_CGameRendering(g: &mut ClGuard, stereo: stereoFrame_t) -> ComResult<()> {
+    let (serverTime, demoPlayback) = (g.cl.serverTime, g.clc.demoplaying != 0);
+    g.released(|| cgame_draw_active_frame(serverTime, stereo, demoPlayback))?;
     VM_Debug(0);
     Ok(())
 }
@@ -1033,15 +1210,13 @@ or bursted delayed packets.
 
 const RESET_TIME: c_int = 500;
 
-pub unsafe fn CL_AdjustTimeDelta() {
+pub fn CL_AdjustTimeDelta(cl: &mut ClState) {
     let _resetTime: c_int;
-    let newDelta: c_int;
-    let deltaDelta: c_int;
 
-    client!().cl.newSnapshots = qfalse;
+    cl.cl.newSnapshots = qfalse;
 
     // the delta never drifts when replaying a demo
-    if client!().clc.demoplaying != 0 {
+    if cl.clc.demoplaying != 0 {
         return;
     }
 
@@ -1052,13 +1227,13 @@ pub unsafe fn CL_AdjustTimeDelta() {
         _resetTime = RESET_TIME;
     }
 
-    newDelta = client!().cl.snap.serverTime.wrapping_sub(client!().cls.realtime);
-    deltaDelta = newDelta.wrapping_sub(client!().cl.serverTimeDelta).wrapping_abs();
+    let newDelta = cl.cl.snap.serverTime.wrapping_sub(cl.cls.realtime);
+    let deltaDelta = newDelta.wrapping_sub(cl.cl.serverTimeDelta).wrapping_abs();
 
     if deltaDelta > RESET_TIME {
-        client!().cl.serverTimeDelta = newDelta;
-        client!().cl.oldServerTime = client!().cl.snap.serverTime; // FIXME: is this a problem for cgame?
-        client!().cl.serverTime = client!().cl.snap.serverTime;
+        cl.cl.serverTimeDelta = newDelta;
+        cl.cl.oldServerTime = cl.cl.snap.serverTime; // FIXME: is this a problem for cgame?
+        cl.cl.serverTime = cl.cl.snap.serverTime;
         if cl_showTimeDelta.get().integer() != 0 {
             com_printf!(c!("<RESET> "));
         }
@@ -1067,7 +1242,7 @@ pub unsafe fn CL_AdjustTimeDelta() {
         if cl_showTimeDelta.get().integer() != 0 {
             com_printf!(c!("<FAST> "));
         }
-        client!().cl.serverTimeDelta = client!().cl.serverTimeDelta.wrapping_add(newDelta) >> 1;
+        cl.cl.serverTimeDelta = cl.cl.serverTimeDelta.wrapping_add(newDelta) >> 1;
     } else {
         // slow drift adjust, only move 1 or 2 msec
 
@@ -1075,18 +1250,18 @@ pub unsafe fn CL_AdjustTimeDelta() {
         // had to be extrapolated, nudge our sense of time back a little
         // the granularity of +1 / -2 is too high for timescale modified frametimes
         if com_timescale.get().value() == 0.0 || com_timescale.get().value() == 1.0 {
-            if client!().cl.extrapolatedSnapshot != 0 {
-                client!().cl.extrapolatedSnapshot = qfalse;
-                client!().cl.serverTimeDelta -= 2;
+            if cl.cl.extrapolatedSnapshot != 0 {
+                cl.cl.extrapolatedSnapshot = qfalse;
+                cl.cl.serverTimeDelta -= 2;
             } else {
                 // otherwise, move our sense of time forward to minimize total latency
-                client!().cl.serverTimeDelta += 1;
+                cl.cl.serverTimeDelta += 1;
             }
         }
     }
 
     if cl_showTimeDelta.get().integer() != 0 {
-        com_printf!(c!("%i "), client!().cl.serverTimeDelta);
+        com_printf!(c!("%i "), cl.cl.serverTimeDelta);
     }
 }
 
@@ -1095,26 +1270,26 @@ pub unsafe fn CL_AdjustTimeDelta() {
 CL_FirstSnapshot
 ==================
 */
-pub unsafe fn CL_FirstSnapshot() -> ComResult<()> {
+pub fn CL_FirstSnapshot(cl: &mut ClState) -> ComResult<()> {
     // ignore snapshots that don't have entities
-    if client!().cl.snap.snapFlags & SNAPFLAG_NOT_ACTIVE != 0 {
+    if cl.cl.snap.snapFlags & SNAPFLAG_NOT_ACTIVE != 0 {
         return Ok(());
     }
-    client!().cls.state = CA_ACTIVE;
+    cl.cls.state = CA_ACTIVE;
 
     // set the timedelta so we are exactly on this first frame
-    client!().cl.serverTimeDelta = client!().cl.snap.serverTime.wrapping_sub(client!().cls.realtime);
-    client!().cl.oldServerTime = client!().cl.snap.serverTime;
+    cl.cl.serverTimeDelta = cl.cl.snap.serverTime.wrapping_sub(cl.cls.realtime);
+    cl.cl.oldServerTime = cl.cl.snap.serverTime;
 
-    client!().clc.timeDemoBaseTime = client!().cl.snap.serverTime;
+    cl.clc.timeDemoBaseTime = cl.cl.snap.serverTime;
 
     // if this is the first frame of active play,
     // execute the contents of activeAction now
     // this is to allow scripting a timedemo to start right
     // after loading
     if !cl_activeAction.get().string_eq(c"") {
-        Cbuf_AddText(cl_activeAction.get().string_ptr());
-        Cvar_Set(c!("activeAction"), c!(""))?;
+        Cbuf_AddText(&cl_activeAction.get().string());
+        Cvar_Set(c"activeAction", c"")?;
     }
 
     Ok(())
@@ -1125,32 +1300,32 @@ pub unsafe fn CL_FirstSnapshot() -> ComResult<()> {
 CL_SetCGameTime
 ==================
 */
-pub unsafe fn CL_SetCGameTime() -> ComResult<()> {
+pub fn CL_SetCGameTime(g: &mut ClGuard) -> ComResult<()> {
     // getting a valid frame message ends the connection process
-    if client!().cls.state != CA_ACTIVE {
-        if client!().cls.state != CA_PRIMED {
+    if g.cls.state != CA_ACTIVE {
+        if g.cls.state != CA_PRIMED {
             return Ok(());
         }
-        if client!().clc.demoplaying != 0 {
+        if g.clc.demoplaying != 0 {
             // we shouldn't get the first snapshot on the same frame
             // as the gamestate, because it causes a bad time skip
-            if client!().clc.firstDemoFrameSkipped == 0 {
-                client!().clc.firstDemoFrameSkipped = qtrue;
+            if g.clc.firstDemoFrameSkipped == 0 {
+                g.clc.firstDemoFrameSkipped = qtrue;
                 return Ok(());
             }
-            CL_ReadDemoMessage()?;
+            CL_ReadDemoMessage(g)?;
         }
-        if client!().cl.newSnapshots != 0 {
-            client!().cl.newSnapshots = qfalse;
-            CL_FirstSnapshot()?;
+        if g.cl.newSnapshots != 0 {
+            g.cl.newSnapshots = qfalse;
+            CL_FirstSnapshot(g)?;
         }
-        if client!().cls.state != CA_ACTIVE {
+        if g.cls.state != CA_ACTIVE {
             return Ok(());
         }
     }
 
     // if we have gotten to this point, cl.snap is guaranteed to be valid
-    if client!().cl.snap.valid == 0 {
+    if g.cl.snap.valid == 0 {
         return com_err!(ERR_DROP as c_int, c!("CL_SetCGameTime: !cl.snap.valid"));
     }
 
@@ -1160,54 +1335,45 @@ pub unsafe fn CL_SetCGameTime() -> ComResult<()> {
         return Ok(());
     }
 
-    if client!().cl.snap.serverTime < client!().cl.oldFrameServerTime {
+    if g.cl.snap.serverTime < g.cl.oldFrameServerTime {
         return com_err!(ERR_DROP as c_int, c!("cl.snap.serverTime < cl.oldFrameServerTime"));
     }
-    client!().cl.oldFrameServerTime = client!().cl.snap.serverTime;
+    g.cl.oldFrameServerTime = g.cl.snap.serverTime;
 
     // get our current view of time
 
-    if client!().clc.demoplaying != 0 && cl_freezeDemo.get().integer() != 0 {
+    if g.clc.demoplaying != 0 && cl_freezeDemo.get().integer() != 0 {
         // cl_freezeDemo is used to lock a demo in place for single frame advances
     } else {
         // cl_timeNudge is a user adjustable cvar that allows more
         // or less latency to be added in the interest of better
         // smoothness or better responsiveness.
-        let mut tn: c_int;
+        let tn = cl_timeNudge.get().integer().clamp(-30, 30);
 
-        tn = cl_timeNudge.get().integer();
-        if tn < -30 {
-            tn = -30;
-        } else if tn > 30 {
-            tn = 30;
-        }
-
-        client!().cl.serverTime = client!().cls.realtime.wrapping_add(client!().cl.serverTimeDelta).wrapping_sub(tn);
+        g.cl.serverTime = g.cls.realtime.wrapping_add(g.cl.serverTimeDelta).wrapping_sub(tn);
 
         // guarantee that time will never flow backwards, even if
         // serverTimeDelta made an adjustment or cl_timeNudge was changed
-        if client!().cl.serverTime < client!().cl.oldServerTime {
-            client!().cl.serverTime = client!().cl.oldServerTime;
+        if g.cl.serverTime < g.cl.oldServerTime {
+            g.cl.serverTime = g.cl.oldServerTime;
         }
-        client!().cl.oldServerTime = client!().cl.serverTime;
+        g.cl.oldServerTime = g.cl.serverTime;
 
         // note if we are almost past the latest frame (without timeNudge),
         // so we will try and adjust back a bit when the next snapshot arrives
-        if client!().cls.realtime.wrapping_add(client!().cl.serverTimeDelta)
-            >= client!().cl.snap.serverTime.wrapping_sub(5)
-        {
-            client!().cl.extrapolatedSnapshot = qtrue;
+        if g.cls.realtime.wrapping_add(g.cl.serverTimeDelta) >= g.cl.snap.serverTime.wrapping_sub(5) {
+            g.cl.extrapolatedSnapshot = qtrue;
         }
     }
 
     // if we have gotten new snapshots, drift serverTimeDelta
     // don't do this every frame, or a period of packet loss would
     // make a huge adjustment
-    if client!().cl.newSnapshots != 0 {
-        CL_AdjustTimeDelta();
+    if g.cl.newSnapshots != 0 {
+        CL_AdjustTimeDelta(g);
     }
 
-    if client!().clc.demoplaying == 0 {
+    if g.clc.demoplaying == 0 {
         return Ok(());
     }
 
@@ -1220,28 +1386,28 @@ pub unsafe fn CL_SetCGameTime() -> ComResult<()> {
     // while a normal demo may have different time samples
     // each time it is played back
     if cl_timedemo.get().integer() != 0 {
-        if client!().clc.timeDemoStart == 0 {
-            client!().clc.timeDemoStart = Sys_Milliseconds();
+        if g.clc.timeDemoStart == 0 {
+            g.clc.timeDemoStart = Sys_Milliseconds();
         }
-        client!().clc.timeDemoFrames += 1;
-        client!().cl.serverTime =
-            client!().clc.timeDemoBaseTime.wrapping_add(client!().clc.timeDemoFrames.wrapping_mul(50));
+        g.clc.timeDemoFrames += 1;
+        g.cl.serverTime = g.clc.timeDemoBaseTime.wrapping_add(g.clc.timeDemoFrames.wrapping_mul(50));
     }
 
-    while client!().cl.serverTime >= client!().cl.snap.serverTime {
+    while g.cl.serverTime >= g.cl.snap.serverTime {
         // feed another messag, which should change
         // the contents of cl.snap
-        CL_ReadDemoMessage()?;
-        if client!().cls.state != CA_ACTIVE {
+        CL_ReadDemoMessage(g)?;
+        if g.cls.state != CA_ACTIVE {
             return Ok(()); // end of demo
         }
     }
     Ok(())
 }
 
-// ---- the native cgame's imports (q3shared's CgameImports): each method
-// is CL_CgameSystemCalls' case, with the module's references and slices
-// where a QVM passes offsets into its memory ----
+// ---- the cgame's imports (q3shared's CgameImports): each method is
+// CL_CgameSystemCalls' case, with the module's references and slices where
+// a QVM passes offsets into its memory. Each enters the client's state for
+// what it needs of it (the module is running with the state released) ----
 
 /// What VM_Create hands the native cgame
 pub(crate) static CGAME_IMPORTS: &dyn CgameImports = &CgameSyscalls;
@@ -1250,11 +1416,8 @@ struct CgameSyscalls;
 
 impl CgameImports for CgameSyscalls {
     fn Print(&self, text: &CStr) -> ComResult<()> {
-        unsafe {
-            let s = ptr::cs(text);
-            com_printf!(c!("%s"), s);
-            Ok(())
-        }
+        com_printf!(c!("%s"), text.as_ptr());
+        Ok(())
     }
 
     fn Error(&self, text: &CStr) -> ComResult<()> {
@@ -1262,7 +1425,7 @@ impl CgameImports for CgameSyscalls {
     }
 
     fn Milliseconds(&self) -> ComResult<c_int> {
-        unsafe { Ok(Sys_Milliseconds() as c_int) }
+        Ok(Sys_Milliseconds())
     }
 
     fn Cvar_Register(
@@ -1272,31 +1435,20 @@ impl CgameImports for CgameSyscalls {
         defaultValue: &CStr,
         flags: c_int,
     ) -> ComResult<()> {
-        unsafe {
-            Cvar_Register((ptr::om(vmCvar)) as _, ptr::cs(varName), ptr::cs(defaultValue), flags as c_int)?;
-            Ok(())
-        }
+        Cvar_Register(vmCvar, varName, defaultValue, flags)
     }
 
     fn Cvar_Update(&self, vmCvar: &mut vmCvar_t) -> ComResult<()> {
-        unsafe {
-            Cvar_Update((ptr::m(vmCvar)) as _)?;
-            Ok(())
-        }
+        Cvar_Update(vmCvar)
     }
 
     fn Cvar_Set(&self, var_name: &CStr, value: &CStr) -> ComResult<()> {
-        unsafe {
-            Cvar_Set(ptr::cs(var_name), ptr::cs(value))?;
-            Ok(())
-        }
+        Cvar_Set(var_name, value)
     }
 
     fn Cvar_VariableStringBuffer(&self, var_name: &CStr, buffer: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            Cvar_VariableStringBuffer(ptr::cs(var_name), buffer.as_mut_ptr() as _, ptr::len(buffer));
-            Ok(())
-        }
+        Cvar_VariableStringBuffer(var_name, buffer);
+        Ok(())
     }
 
     fn Argc(&self) -> ComResult<c_int> {
@@ -1304,117 +1456,94 @@ impl CgameImports for CgameSyscalls {
     }
 
     fn Argv(&self, n: c_int, buffer: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            Cmd_ArgvBuffer(n as c_int, buffer.as_mut_ptr() as _, ptr::len(buffer));
-            Ok(())
-        }
+        Cmd_ArgvBuffer(n, buffer);
+        Ok(())
     }
 
     fn Args(&self, buffer: &mut [c_char]) -> ComResult<()> {
-        unsafe {
-            Cmd_ArgsBuffer(buffer.as_mut_ptr() as _, ptr::len(buffer));
-            Ok(())
-        }
+        Cmd_ArgsBuffer(buffer);
+        Ok(())
     }
 
     fn FS_FOpenFile(&self, qpath: &CStr, f: Option<&mut fileHandle_t>, mode: fsMode_t) -> ComResult<c_int> {
-        unsafe { Ok(FS_FOpenFileByMode(ptr::cs(qpath), (ptr::om(f)) as _, mode as fsMode_t)? as c_int) }
+        let (r, h) = FS_FOpenFileByMode(qpath, mode)?;
+        match f {
+            Some(f) => *f = h,
+            // the module only wants the length: no handle is kept
+            None if h != 0 => FS_FCloseFile(h)?,
+            None => {}
+        }
+        Ok(r)
     }
 
     fn FS_Read(&self, buffer: &mut [c_char], f: fileHandle_t) -> ComResult<()> {
-        unsafe {
-            FS_Read2(buffer.as_mut_ptr() as _, ptr::len(buffer) as c_int, f as fileHandle_t)?;
-            Ok(())
-        }
+        FS_Read(bytes_mut(buffer), f)?;
+        Ok(())
     }
 
     fn FS_Write(&self, buffer: &[c_char], f: fileHandle_t) -> ComResult<()> {
-        unsafe {
-            FS_Write(buffer.as_ptr() as _, ptr::len(buffer) as c_int, f as fileHandle_t)?;
-            Ok(())
-        }
+        FS_Write(bytes(buffer), f)?;
+        Ok(())
     }
 
     fn FS_FCloseFile(&self, f: fileHandle_t) -> ComResult<()> {
-        unsafe {
-            FS_FCloseFile(f as fileHandle_t)?;
-            Ok(())
-        }
+        FS_FCloseFile(f)
     }
 
     fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> ComResult<c_int> {
-        unsafe { Ok(FS_Seek(f as fileHandle_t, offset as c_long, origin as c_int)? as c_int) }
+        FS_Seek(f, offset, origin)
     }
 
     fn SendConsoleCommand(&self, text: &CStr) -> ComResult<()> {
-        unsafe {
-            Cbuf_AddText(ptr::cs(text));
-            Ok(())
-        }
+        Cbuf_AddText(text);
+        Ok(())
     }
 
     fn AddCommand(&self, cmdName: &CStr) -> ComResult<()> {
-        unsafe {
-            CL_AddCgameCommand(ptr::cs(cmdName));
-            Ok(())
-        }
+        CL_AddCgameCommand(cmdName);
+        Ok(())
     }
 
     fn RemoveCommand(&self, cmdName: &CStr) -> ComResult<()> {
-        unsafe {
-            Cmd_RemoveCommand(ptr::cs(cmdName));
-            Ok(())
-        }
+        Cmd_RemoveCommand(cmdName);
+        Ok(())
     }
 
     fn SendClientCommand(&self, text: &CStr) -> ComResult<()> {
-        unsafe {
-            CL_AddReliableCommand(ptr::cs(text))?;
-            Ok(())
-        }
+        CL_AddReliableCommand(&mut enter(), text)
     }
 
     fn UpdateScreen(&self) -> ComResult<()> {
-        unsafe {
-            // this is used during lengthy level loading, so pump message loop
-            //		Com_EventLoop();	// FIXME: if a server restarts here, BAD THINGS HAPPEN!
-            // We can't call Com_EventLoop here, a restart will crash and this _does_ happen
-            // if there is a map change while we are downloading at pk3.
-            // ZOID
-            SCR_UpdateScreen()?;
-            Ok(())
-        }
+        // this is used during lengthy level loading, so pump message loop
+        //		Com_EventLoop();	// FIXME: if a server restarts here, BAD THINGS HAPPEN!
+        // We can't call Com_EventLoop here, a restart will crash and this _does_ happen
+        // if there is a map change while we are downloading at pk3.
+        // ZOID
+        SCR_UpdateScreen(&mut enter())
     }
 
     fn CM_LoadMap(&self, mapname: &CStr) -> ComResult<()> {
-        unsafe {
-            CL_CM_LoadMap(ptr::cs(mapname))?;
-            Ok(())
-        }
+        CL_CM_LoadMap(mapname)
     }
 
     fn CM_NumInlineModels(&self) -> ComResult<c_int> {
-        unsafe { Ok(CM_NumInlineModels() as c_int) }
+        Ok(CM_NumInlineModels())
     }
 
     fn CM_InlineModel(&self, index: c_int) -> ComResult<clipHandle_t> {
-        unsafe { Ok(CM_InlineModel(index as c_int)? as clipHandle_t) }
+        CM_InlineModel(index)
     }
 
     fn CM_TempBoxModel(&self, mins: &vec3_t, maxs: &vec3_t) -> ComResult<clipHandle_t> {
-        unsafe {
-            Ok(CM_TempBoxModel((ptr::r(mins)) as _, (ptr::r(maxs)) as _, /*int capsule*/ QFALSE) as clipHandle_t)
-        }
+        Ok(CM_TempBoxModel(mins, maxs, /*int capsule*/ QFALSE))
     }
 
     fn CM_TempCapsuleModel(&self, mins: &vec3_t, maxs: &vec3_t) -> ComResult<clipHandle_t> {
-        unsafe {
-            Ok(CM_TempBoxModel((ptr::r(mins)) as _, (ptr::r(maxs)) as _, /*int capsule*/ QTRUE) as clipHandle_t)
-        }
+        Ok(CM_TempBoxModel(mins, maxs, /*int capsule*/ QTRUE))
     }
 
     fn CM_PointContents(&self, p: &vec3_t, model: clipHandle_t) -> ComResult<c_int> {
-        unsafe { Ok(CM_PointContents((ptr::r(p)) as _, model as clipHandle_t)? as c_int) }
+        CM_PointContents(p, model)
     }
 
     fn CM_TransformedPointContents(
@@ -1424,14 +1553,7 @@ impl CgameImports for CgameSyscalls {
         origin: &vec3_t,
         angles: &vec3_t,
     ) -> ComResult<c_int> {
-        unsafe {
-            Ok(CM_TransformedPointContents(
-                (ptr::r(p)) as _,
-                model as clipHandle_t,
-                (ptr::r(origin)) as _,
-                (ptr::r(angles)) as _,
-            )? as isize as c_int)
-        }
+        CM_TransformedPointContents(p, model, origin, angles)
     }
 
     fn CM_BoxTrace(
@@ -1444,19 +1566,16 @@ impl CgameImports for CgameSyscalls {
         model: clipHandle_t,
         brushmask: c_int,
     ) -> ComResult<()> {
-        unsafe {
-            CM_BoxTrace(
-                (ptr::m(results)) as _,
-                (ptr::r(start)) as _,
-                (ptr::r(end)) as _,
-                (ptr::or(mins)) as _,
-                (ptr::or(maxs)) as _,
-                model as clipHandle_t,
-                brushmask as c_int,
-                /*int capsule*/ QFALSE,
-            )?;
-            Ok(())
-        }
+        *results = CM_BoxTrace(
+            start,
+            end,
+            mins.unwrap_or(&ZERO3),
+            maxs.unwrap_or(&ZERO3),
+            model,
+            brushmask,
+            /*int capsule*/ QFALSE,
+        )?;
+        Ok(())
     }
 
     fn CM_CapsuleTrace(
@@ -1469,19 +1588,16 @@ impl CgameImports for CgameSyscalls {
         model: clipHandle_t,
         brushmask: c_int,
     ) -> ComResult<()> {
-        unsafe {
-            CM_BoxTrace(
-                (ptr::m(results)) as _,
-                (ptr::r(start)) as _,
-                (ptr::r(end)) as _,
-                (ptr::or(mins)) as _,
-                (ptr::or(maxs)) as _,
-                model as clipHandle_t,
-                brushmask as c_int,
-                /*int capsule*/ QTRUE,
-            )?;
-            Ok(())
-        }
+        *results = CM_BoxTrace(
+            start,
+            end,
+            mins.unwrap_or(&ZERO3),
+            maxs.unwrap_or(&ZERO3),
+            model,
+            brushmask,
+            /*int capsule*/ QTRUE,
+        )?;
+        Ok(())
     }
 
     fn CM_TransformedBoxTrace(
@@ -1496,21 +1612,18 @@ impl CgameImports for CgameSyscalls {
         origin: &vec3_t,
         angles: &vec3_t,
     ) -> ComResult<()> {
-        unsafe {
-            CM_TransformedBoxTrace(
-                (ptr::m(results)) as _,
-                (ptr::r(start)) as _,
-                (ptr::r(end)) as _,
-                (ptr::or(mins)) as _,
-                (ptr::or(maxs)) as _,
-                model as clipHandle_t,
-                brushmask as c_int,
-                (ptr::r(origin)) as _,
-                (ptr::r(angles)) as _,
-                /*int capsule*/ QFALSE,
-            )?;
-            Ok(())
-        }
+        *results = CM_TransformedBoxTrace(
+            start,
+            end,
+            mins.unwrap_or(&ZERO3),
+            maxs.unwrap_or(&ZERO3),
+            model,
+            brushmask,
+            origin,
+            angles,
+            /*int capsule*/ QFALSE,
+        )?;
+        Ok(())
     }
 
     fn CM_TransformedCapsuleTrace(
@@ -1525,21 +1638,18 @@ impl CgameImports for CgameSyscalls {
         origin: &vec3_t,
         angles: &vec3_t,
     ) -> ComResult<()> {
-        unsafe {
-            CM_TransformedBoxTrace(
-                (ptr::m(results)) as _,
-                (ptr::r(start)) as _,
-                (ptr::r(end)) as _,
-                (ptr::or(mins)) as _,
-                (ptr::or(maxs)) as _,
-                model as clipHandle_t,
-                brushmask as c_int,
-                (ptr::r(origin)) as _,
-                (ptr::r(angles)) as _,
-                /*int capsule*/ QTRUE,
-            )?;
-            Ok(())
-        }
+        *results = CM_TransformedBoxTrace(
+            start,
+            end,
+            mins.unwrap_or(&ZERO3),
+            maxs.unwrap_or(&ZERO3),
+            model,
+            brushmask,
+            origin,
+            angles,
+            /*int capsule*/ QTRUE,
+        )?;
+        Ok(())
     }
 
     fn CM_MarkFragments(
@@ -1549,14 +1659,7 @@ impl CgameImports for CgameSyscalls {
         pointBuffer: &mut [vec3_t],
         fragmentBuffer: &mut [markFragment_t],
     ) -> ComResult<c_int> {
-        Ok(unsafe {
-            client!().re.unwrap().MarkFragments(
-                points,
-                projection,
-                pointBuffer,
-                fragmentBuffer,
-            )
-        })
+        Ok(re().MarkFragments(points, projection, pointBuffer, fragmentBuffer))
     }
 
     fn S_StartSound(
@@ -1566,24 +1669,16 @@ impl CgameImports for CgameSyscalls {
         entchannel: c_int,
         sfx: sfxHandle_t,
     ) -> ComResult<()> {
-        unsafe {
-            S_StartSound((ptr::or(origin)) as _, entityNum as _, entchannel as _, sfx as _)?;
-            Ok(())
-        }
+        S_StartSound(origin, entityNum, entchannel, sfx)
     }
 
     fn S_StartLocalSound(&self, sfx: sfxHandle_t, channelNum: c_int) -> ComResult<()> {
-        unsafe {
-            S_StartLocalSound(sfx as _, channelNum as _)?;
-            Ok(())
-        }
+        S_StartLocalSound(sfx, channelNum)
     }
 
     fn S_ClearLoopingSounds(&self, killall: bool) -> ComResult<()> {
-        unsafe {
-            S_ClearLoopingSounds(killall as _);
-            Ok(())
-        }
+        S_ClearLoopingSounds(killall as c_int);
+        Ok(())
     }
 
     fn S_AddLoopingSound(
@@ -1593,10 +1688,8 @@ impl CgameImports for CgameSyscalls {
         velocity: &vec3_t,
         sfx: sfxHandle_t,
     ) -> ComResult<()> {
-        unsafe {
-            S_AddLoopingSound(entityNum as _, (ptr::r(origin)) as _, (ptr::r(velocity)) as _, sfx as _)?;
-            Ok(())
-        }
+        let framecount = enter().cls.framecount;
+        S_AddLoopingSound(entityNum, origin, velocity, sfx, framecount)
     }
 
     fn S_AddRealLoopingSound(
@@ -1606,125 +1699,92 @@ impl CgameImports for CgameSyscalls {
         velocity: &vec3_t,
         sfx: sfxHandle_t,
     ) -> ComResult<()> {
-        unsafe {
-            S_AddRealLoopingSound(entityNum as _, (ptr::r(origin)) as _, (ptr::r(velocity)) as _, sfx as _)?;
-            Ok(())
-        }
+        S_AddRealLoopingSound(entityNum, origin, velocity, sfx)
     }
 
     fn S_StopLoopingSound(&self, entityNum: c_int) -> ComResult<()> {
-        unsafe {
-            S_StopLoopingSound(entityNum as _);
-            Ok(())
-        }
+        S_StopLoopingSound(entityNum);
+        Ok(())
     }
 
     fn S_UpdateEntityPosition(&self, entityNum: c_int, origin: &vec3_t) -> ComResult<()> {
-        unsafe {
-            S_UpdateEntityPosition(entityNum as _, (ptr::r(origin)) as _)?;
-            Ok(())
-        }
+        S_UpdateEntityPosition(entityNum, origin)
     }
 
     fn S_Respatialize(&self, entityNum: c_int, origin: &vec3_t, axis: &[vec3_t; 3], inwater: c_int) -> ComResult<()> {
-        unsafe {
-            S_Respatialize(entityNum as _, (ptr::r(origin)) as _, axis.as_ptr() as _, inwater as _)?;
-            Ok(())
-        }
+        S_Respatialize(entityNum, origin, axis, inwater)
     }
 
     fn S_RegisterSound(&self, sample: &CStr, compressed: bool) -> ComResult<sfxHandle_t> {
-        unsafe { Ok(S_RegisterSound(ptr::cs(sample), compressed as _)? as sfxHandle_t) }
+        S_RegisterSound(sample, compressed as c_int)
     }
 
     fn S_StartBackgroundTrack(&self, intro: &CStr, loop_: &CStr) -> ComResult<()> {
-        unsafe {
-            S_StartBackgroundTrack(ptr::cs(intro), ptr::cs(loop_))?;
-            Ok(())
-        }
+        S_StartBackgroundTrack(intro, loop_)
     }
 
     fn R_LoadWorldMap(&self, mapname: &CStr) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().LoadWorld(mapname);
-            Ok(())
-        }
+        re().LoadWorld(mapname);
+        Ok(())
     }
 
     fn R_RegisterModel(&self, name: &CStr) -> ComResult<qhandle_t> {
-        unsafe { Ok(client!().re.unwrap().RegisterModel(name) as qhandle_t) }
+        Ok(re().RegisterModel(name))
     }
 
     fn R_RegisterSkin(&self, name: &CStr) -> ComResult<qhandle_t> {
-        unsafe { Ok(client!().re.unwrap().RegisterSkin(name) as qhandle_t) }
+        Ok(re().RegisterSkin(name))
     }
 
     fn R_RegisterShader(&self, name: &CStr) -> ComResult<qhandle_t> {
-        unsafe { Ok(client!().re.unwrap().RegisterShader(name) as qhandle_t) }
+        Ok(re().RegisterShader(name))
     }
 
     fn R_RegisterShaderNoMip(&self, name: &CStr) -> ComResult<qhandle_t> {
-        unsafe { Ok(client!().re.unwrap().RegisterShaderNoMip(name) as qhandle_t) }
+        Ok(re().RegisterShaderNoMip(name))
     }
 
     fn R_RegisterFont(&self, fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().RegisterFont(fontName, pointSize, font);
-            // no return in the C: falls through to CG_R_CLEARSCENE
-            client!().re.unwrap().ClearScene();
-        }
+        let re = re();
+        re.RegisterFont(fontName, pointSize, font);
+        // no return in the C: falls through to CG_R_CLEARSCENE
+        re.ClearScene();
         Ok(())
     }
 
     fn R_ClearScene(&self) -> ComResult<()> {
-        unsafe { client!().re.unwrap().ClearScene() };
+        re().ClearScene();
         Ok(())
     }
 
-    fn R_AddRefEntityToScene(&self, re: &refEntity_t) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().AddRefEntityToScene(re);
-            Ok(())
-        }
+    fn R_AddRefEntityToScene(&self, refent: &refEntity_t) -> ComResult<()> {
+        re().AddRefEntityToScene(refent);
+        Ok(())
     }
 
     fn R_AddPolyToScene(&self, hShader: qhandle_t, verts: &[polyVert_t]) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().AddPolyToScene(
-                hShader as qhandle_t,
-                verts,
-                1,
-            );
-            Ok(())
-        }
+        re().AddPolyToScene(hShader, verts, 1);
+        Ok(())
     }
 
     fn R_AddLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().AddLightToScene(org, intensity, r, g, b);
-            Ok(())
-        }
+        re().AddLightToScene(org, intensity, r, g, b);
+        Ok(())
     }
 
     fn R_AddAdditiveLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().AddAdditiveLightToScene(org, intensity, r, g, b);
-            Ok(())
-        }
+        re().AddAdditiveLightToScene(org, intensity, r, g, b);
+        Ok(())
     }
 
     fn R_RenderScene(&self, fd: &refdef_t) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().RenderScene(fd);
-            Ok(())
-        }
+        re().RenderScene(fd);
+        Ok(())
     }
 
     fn R_SetColor(&self, rgba: Option<&vec4_t>) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().SetColor(rgba);
-            Ok(())
-        }
+        re().SetColor(rgba);
+        Ok(())
     }
 
     fn R_DrawStretchPic(
@@ -1739,17 +1799,13 @@ impl CgameImports for CgameSyscalls {
         t2: f32,
         hShader: qhandle_t,
     ) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().DrawStretchPic(x, y, w, h, s1, t1, s2, t2, hShader as qhandle_t);
-            Ok(())
-        }
+        re().DrawStretchPic(x, y, w, h, s1, t1, s2, t2, hShader);
+        Ok(())
     }
 
     fn R_ModelBounds(&self, model: clipHandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().ModelBounds(model as qhandle_t, mins, maxs);
-            Ok(())
-        }
+        re().ModelBounds(model, mins, maxs);
+        Ok(())
     }
 
     fn R_LerpTag(
@@ -1761,128 +1817,118 @@ impl CgameImports for CgameSyscalls {
         frac: f32,
         tagName: &CStr,
     ) -> ComResult<c_int> {
-        unsafe {
-            Ok(client!().re.unwrap().LerpTag(
-                tag,
-                mod_ as qhandle_t,
-                startFrame as c_int,
-                endFrame as c_int,
-                frac,
-                tagName,
-            ) as c_int)
-        }
+        Ok(re().LerpTag(tag, mod_, startFrame, endFrame, frac, tagName))
     }
 
     fn R_RemapShader(&self, oldShader: &CStr, newShader: &CStr, timeOffset: &CStr) -> ComResult<()> {
-        unsafe {
-            client!().re.unwrap().RemapShader(oldShader, newShader, Some(timeOffset));
-            Ok(())
-        }
+        re().RemapShader(oldShader, newShader, Some(timeOffset));
+        Ok(())
     }
 
     fn GetGlconfig(&self, glconfig: &mut glconfig_t) -> ComResult<()> {
-        unsafe {
-            CL_GetGlconfig((ptr::m(glconfig)) as _);
-            Ok(())
-        }
+        CL_GetGlconfig(&enter(), glconfig);
+        Ok(())
     }
 
     fn GetGameState(&self, gamestate: &mut gameState_t) -> ComResult<()> {
-        unsafe {
-            CL_GetGameState((ptr::m(gamestate)) as _);
-            Ok(())
-        }
+        CL_GetGameState(&enter(), gamestate);
+        Ok(())
     }
 
     fn GetCurrentSnapshotNumber(&self, snapshotNumber: &mut c_int, serverTime: &mut c_int) -> ComResult<()> {
-        unsafe {
-            CL_GetCurrentSnapshotNumber((ptr::m(snapshotNumber)) as _, (ptr::m(serverTime)) as _);
-            Ok(())
-        }
+        CL_GetCurrentSnapshotNumber(&enter(), snapshotNumber, serverTime);
+        Ok(())
     }
 
     fn GetSnapshot(&self, snapshotNumber: c_int, snapshot: &mut snapshot_t) -> ComResult<bool> {
-        unsafe { Ok((CL_GetSnapshot(snapshotNumber as c_int, (ptr::m(snapshot)) as _)?) != 0) }
+        CL_GetSnapshot(&enter(), snapshotNumber, snapshot)
     }
 
     fn GetServerCommand(&self, serverCommandNumber: c_int) -> ComResult<bool> {
-        unsafe { Ok((CL_GetServerCommand(serverCommandNumber as c_int)?) != 0) }
+        CL_GetServerCommand(&mut enter(), serverCommandNumber)
     }
 
     fn GetCurrentCmdNumber(&self) -> ComResult<c_int> {
-        unsafe { Ok(CL_GetCurrentCmdNumber() as c_int) }
+        Ok(CL_GetCurrentCmdNumber(&enter()))
     }
 
     fn GetUserCmd(&self, cmdNumber: c_int, ucmd: &mut usercmd_t) -> ComResult<bool> {
-        unsafe { Ok((CL_GetUserCmd(cmdNumber as c_int, (ptr::m(ucmd)) as _)?) != 0) }
+        CL_GetUserCmd(&enter(), cmdNumber, ucmd)
     }
 
     fn SetUserCmdValue(&self, stateValue: c_int, sensitivityScale: f32) -> ComResult<()> {
-        unsafe {
-            CL_SetUserCmdValue(stateValue as c_int, sensitivityScale);
-            Ok(())
-        }
+        CL_SetUserCmdValue(&mut enter(), stateValue, sensitivityScale);
+        Ok(())
     }
 
     fn MemoryRemaining(&self) -> ComResult<c_int> {
-        unsafe { Ok(Hunk_MemoryRemaining() as c_int) }
+        Ok(MEMORY_REMAINING)
     }
 
     fn Key_IsDown(&self, keynum: c_int) -> ComResult<bool> {
-        unsafe { Ok((Key_IsDown(keynum as _)) != 0) }
+        Ok(truthy(Key_IsDown(keynum)))
     }
 
     fn Key_GetCatcher(&self) -> ComResult<c_int> {
-        unsafe { Ok(Key_GetCatcher() as c_int) }
+        Ok(enter().cls.keyCatchers)
     }
 
     fn Key_SetCatcher(&self, catcher: c_int) -> ComResult<()> {
-        unsafe {
-            Key_SetCatcher(catcher as c_int);
-            Ok(())
-        }
+        enter().cls.keyCatchers = catcher;
+        Ok(())
     }
 
     fn Key_GetKey(&self, binding: &CStr) -> ComResult<c_int> {
-        unsafe { Ok(Key_GetKey(ptr::cs(binding)) as c_int) }
+        Ok(Key_GetKey(binding))
     }
 
     fn PC_AddGlobalDefine(&self, define: &CStr) -> ComResult<c_int> {
-        unsafe { Ok(qcommon::host::server().pc_add_global_define(ptr::cs(define)) as c_int) }
+        Ok(qcommon::host::server().pc_add_global_define(define))
     }
 
     fn PC_LoadSource(&self, filename: &CStr) -> ComResult<c_int> {
-        unsafe { Ok(qcommon::host::server().pc_load_source_handle(ptr::cs(filename)) as c_int) }
+        Ok(qcommon::host::server().pc_load_source_handle(filename))
     }
 
     fn PC_FreeSource(&self, handle: c_int) -> ComResult<c_int> {
-        unsafe { Ok(qcommon::host::server().pc_free_source_handle(handle as c_int) as c_int) }
+        Ok(qcommon::host::server().pc_free_source_handle(handle))
     }
 
     fn PC_ReadToken(&self, handle: c_int, pc_token: &mut pc_token_t) -> ComResult<c_int> {
-        unsafe {
-            Ok(qcommon::host::server().pc_read_token_handle(handle as c_int, (ptr::m(pc_token)) as _) as isize as c_int)
-        }
+        Ok(match qcommon::host::server().pc_read_token_handle(handle) {
+            Some(t) => {
+                *pc_token = t;
+                1
+            }
+            None => 0,
+        })
     }
 
     fn PC_SourceFileAndLine(&self, handle: c_int, filename: &mut [c_char], line: &mut c_int) -> ComResult<c_int> {
-        // SAFETY: the module's buffer, the botlib's filename size (cgame's is 1024)
-        Ok(unsafe { qcommon::host::server().pc_source_file_and_line(handle, filename.as_mut_ptr(), line) })
+        Ok(match qcommon::host::server().pc_source_file_and_line(handle) {
+            Some((name, l)) => {
+                if !filename.is_empty() {
+                    Q_strncpyz(filename, &name);
+                }
+                *line = l;
+                1
+            }
+            None => 0,
+        })
     }
 
     fn S_StopBackgroundTrack(&self) -> ComResult<()> {
-        unsafe {
-            S_StopBackgroundTrack()?;
-            Ok(())
-        }
+        S_StopBackgroundTrack()
     }
 
     fn RealTime(&self, qtime: &mut qtime_t) -> ComResult<c_int> {
-        unsafe { Ok(Com_RealTime((ptr::m(qtime)) as _) as c_int) }
+        let (t, q) = Com_RealTime();
+        *qtime = q;
+        Ok(t)
     }
 
     fn SnapVector(&self, v: &mut vec3_t) -> ComResult<()> {
-        unsafe { Sys_SnapVector(v.as_mut_ptr()) };
+        Sys_SnapVector(v);
         Ok(())
     }
 
@@ -1895,53 +1941,49 @@ impl CgameImports for CgameSyscalls {
         height: c_int,
         bits: c_int,
     ) -> ComResult<c_int> {
-        unsafe {
-            Ok(CIN_PlayCinematic(ptr::cs(arg0), xpos as _, ypos as _, width as _, height as _, bits as _)? as isize
-                as c_int)
-        }
+        CIN_PlayCinematic(&mut enter(), arg0, xpos, ypos, width, height, bits)
     }
 
     fn CIN_StopCinematic(&self, handle: c_int) -> ComResult<e_status> {
-        unsafe { Ok(CIN_StopCinematic(handle as _)? as e_status) }
+        CIN_StopCinematic(&mut enter(), handle)
     }
 
     fn CIN_RunCinematic(&self, handle: c_int) -> ComResult<e_status> {
-        unsafe { Ok(CIN_RunCinematic(handle as _)? as e_status) }
+        CIN_RunCinematic(&mut enter(), handle)
     }
 
     fn CIN_DrawCinematic(&self, handle: c_int) -> ComResult<()> {
-        unsafe {
-            CIN_DrawCinematic(handle as _);
-            Ok(())
-        }
+        CIN_DrawCinematic(&mut enter(), handle);
+        Ok(())
     }
 
     fn CIN_SetExtents(&self, handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) -> ComResult<()> {
-        unsafe {
-            CIN_SetExtents(handle as _, x as _, y as _, w as _, h as _);
-            Ok(())
-        }
+        CIN_SetExtents(handle, x, y, w, h);
+        Ok(())
     }
 
     fn GetEntityToken(&self, buffer: &mut [c_char]) -> ComResult<bool> {
-        unsafe { Ok((client!().re.unwrap().GetEntityToken(buffer)) != 0) }
+        Ok(re().GetEntityToken(buffer) != 0)
     }
 
     fn R_inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> ComResult<bool> {
-        unsafe { Ok((client!().re.unwrap().inPVS(p1, p2)) != 0) }
+        Ok(re().inPVS(p1, p2) != 0)
     }
 }
 
 // ---- the client's calls into the cgame: the native module's
-// CgameExports, or the QVM's vmMain ----
+// CgameExports, or the QVM's vmMain. The caller does not hold the client's
+// state (the module's traps enter it): release it around these. ----
 
 /// `native` for a native cgame (inside vm_call_native), `qvm` (vm_call)
 /// for a QVM
-unsafe fn cgame<R>(
+fn cgame<R>(
     native: impl FnOnce(&dyn CgameExports) -> R,
-    qvm: impl FnOnce(*mut Vm) -> ComResult<R>,
+    qvm: impl FnOnce(qcommon::vm::VmHandle) -> ComResult<R>,
 ) -> ComResult<R> {
-    let vm = client!().cgvm;
+    let Some(vm) = cgvm() else {
+        return com_err!(ERR_FATAL as c_int, c!("VM_Call with NULL vm"));
+    };
     match cgame_exports(vm) {
         Some(g) => vm_call_native(vm, || native(g)),
         None => qvm(vm),
@@ -1949,31 +1991,23 @@ unsafe fn cgame<R>(
 }
 
 /// CG_INIT
-pub(crate) unsafe fn cgame_init(
-    serverMessageNum: c_int,
-    serverCommandSequence: c_int,
-    clientNum: c_int,
-) -> ComResult<()> {
+pub(crate) fn cgame_init(serverMessageNum: c_int, serverCommandSequence: c_int, clientNum: c_int) -> ComResult<()> {
     let a = [serverMessageNum, serverCommandSequence, clientNum];
     cgame(|g| g.Init(a[0], a[1], a[2]), |vm| vm_call(vm, CG_INIT as c_int, &a).map(drop))
 }
 
 /// CG_SHUTDOWN
-pub(crate) unsafe fn cgame_shutdown() -> ComResult<()> {
+pub(crate) fn cgame_shutdown() -> ComResult<()> {
     cgame(|g| g.Shutdown(), |vm| vm_call(vm, CG_SHUTDOWN as c_int, &[]).map(drop))
 }
 
 /// CG_CONSOLE_COMMAND
-pub(crate) unsafe fn cgame_console_command() -> ComResult<bool> {
+pub(crate) fn cgame_console_command() -> ComResult<bool> {
     cgame(|g| g.ConsoleCommand(), |vm| Ok(vm_call(vm, CG_CONSOLE_COMMAND as c_int, &[])? as c_int != 0))
 }
 
 /// CG_DRAW_ACTIVE_FRAME
-pub(crate) unsafe fn cgame_draw_active_frame(
-    serverTime: c_int,
-    stereo: stereoFrame_t,
-    demoPlayback: bool,
-) -> ComResult<()> {
+pub(crate) fn cgame_draw_active_frame(serverTime: c_int, stereo: stereoFrame_t, demoPlayback: bool) -> ComResult<()> {
     cgame(
         |g| g.DrawActiveFrame(serverTime, stereo, demoPlayback),
         |vm| {
@@ -1983,26 +2017,26 @@ pub(crate) unsafe fn cgame_draw_active_frame(
 }
 
 /// CG_CROSSHAIR_PLAYER
-pub(crate) unsafe fn cgame_crosshair_player() -> ComResult<c_int> {
+pub(crate) fn cgame_crosshair_player() -> ComResult<c_int> {
     cgame(|g| g.CrosshairPlayer(), |vm| Ok(vm_call(vm, CG_CROSSHAIR_PLAYER as c_int, &[])? as c_int))
 }
 
 /// CG_LAST_ATTACKER
-pub(crate) unsafe fn cgame_last_attacker() -> ComResult<c_int> {
+pub(crate) fn cgame_last_attacker() -> ComResult<c_int> {
     cgame(|g| g.LastAttacker(), |vm| Ok(vm_call(vm, CG_LAST_ATTACKER as c_int, &[])? as c_int))
 }
 
 /// CG_KEY_EVENT
-pub(crate) unsafe fn cgame_key_event(key: c_int, down: bool) -> ComResult<()> {
+pub(crate) fn cgame_key_event(key: c_int, down: bool) -> ComResult<()> {
     cgame(|g| g.KeyEvent(key, down), |vm| vm_call(vm, CG_KEY_EVENT as c_int, &[key, down as c_int]).map(drop))
 }
 
 /// CG_MOUSE_EVENT
-pub(crate) unsafe fn cgame_mouse_event(dx: c_int, dy: c_int) -> ComResult<()> {
+pub(crate) fn cgame_mouse_event(dx: c_int, dy: c_int) -> ComResult<()> {
     cgame(|g| g.MouseEvent(dx, dy), |vm| vm_call(vm, CG_MOUSE_EVENT as c_int, &[dx, dy]).map(drop))
 }
 
 /// CG_EVENT_HANDLING
-pub(crate) unsafe fn cgame_event_handling(type_: c_int) -> ComResult<()> {
+pub(crate) fn cgame_event_handling(type_: c_int) -> ComResult<()> {
     cgame(|g| g.EventHandling(type_), |vm| vm_call(vm, CG_EVENT_HANDLING as c_int, &[type_]).map(drop))
 }

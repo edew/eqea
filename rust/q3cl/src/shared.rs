@@ -7,10 +7,9 @@
 //! modules (`crate::cl_main::cls`), with the C's names.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
-#![allow(clippy::missing_safety_doc)]
-
 use q3shared::error::ComResult;
-use std::ffi::{c_char, c_int, c_void};
+pub use q3shared::modules::RefImport;
+use std::ffi::{c_int, CStr, CString};
 
 pub use crate::types::*;
 pub use q3shared::global::Global;
@@ -18,10 +17,9 @@ pub use q3shared::libc::*;
 pub use q3shared::q_math::{ClampChar, Q_acos, VectorNormalize, VectorRotate};
 pub use q3shared::q_shared::{
     COM_DefaultExtension, Info_NextPair, Info_SetValueForKey, Info_ValueForKey, Q_PrintStrlen, Q_strcat, Q_stricmp,
-    Q_strncmp, Q_strncpyz, Q_strrchr, ShortSwap,
+    Q_strncmp, Q_strncpyz, Q_strrchr, Q_stricmpn, ShortSwap, cstr,
 };
 pub use q3shared::{c, c_dtoi, c_ftoi, FloatAsInt};
-pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
 pub const QTRUE: c_int = 1;
 pub const QFALSE: c_int = 0;
@@ -31,14 +29,13 @@ pub use qcommon::cm::load::{CM_ClearMap, CM_InlineModel, CM_LoadMap, CM_NumInlin
 pub use qcommon::cm::test::{CM_PointContents, CM_TransformedPointContents};
 pub use qcommon::cm::trace::{CM_BoxTrace, CM_TransformedBoxTrace};
 pub use qcommon::cmd::{
-    cmd_add_command, Cbuf_AddText, Cbuf_Execute, Cbuf_ExecuteText, Cmd_AddCommand, Cmd_Argc, Cmd_Args, Cmd_ArgsBuffer,
+    Cbuf_AddText, Cbuf_Execute, Cbuf_ExecuteText, Cmd_AddCommand, Cmd_Argc, Cmd_Args, Cmd_ArgsBuffer,
     Cmd_ArgsFrom, Cmd_Argv, Cmd_ArgvBuffer, Cmd_Cmd, Cmd_RemoveCommand, Cmd_TokenizeString,
 };
 pub use qcommon::common::{
     cl_paused, com_cl_running, com_frameTime, com_speeds, com_sv_running, com_timescale, com_version, demo_protocols,
-    sv_paused, time_backend, time_frontend, Com_EventLoop, Com_HashKey, Com_Milliseconds, Com_RealTime, CopyString,
-    Field_Clear, Field_CompleteCommand, Hunk_Clear, Hunk_ClearToMark, Hunk_MemoryRemaining, Info_Print, Z_Free,
-    Z_TagMalloc,
+    sv_paused, time_backend, time_frontend, Com_EventLoop, Com_HashKey, Com_Milliseconds, Com_RealTime,
+    Field_Clear, Field_CompleteCommand, Info_Print,
 };
 pub use qcommon::cvar::{
     cvar_modifiedFlags, Cvar_Get, Cvar_InfoString, Cvar_InfoStringBuffer, Cvar_Register, Cvar_Reset, Cvar_Set,
@@ -47,8 +44,8 @@ pub use qcommon::cvar::{
 };
 pub use qcommon::files::{
     FS_ClearPakReferences, FS_ComparePaks, FS_ConditionalRestart, FS_FCloseFile, FS_FOpenFileByMode, FS_FOpenFileRead,
-    FS_FOpenFileWrite, FS_FTell, FS_FileExists, FS_FreeFile, FS_GetFileList, FS_LoadedPakNames,
-    FS_PureServerSetLoadedPaks, FS_PureServerSetReferencedPaks, FS_Read, FS_Read2, FS_ReadFile, FS_ReferencedPakNames,
+    FS_FOpenFileWrite, FS_FTell, FS_FileExists, FS_GetFileList, FS_LoadedPakNames,
+    FS_PureServerSetLoadedPaks, FS_PureServerSetReferencedPaks, FS_Read, FS_ReadFile, FS_ReferencedPakNames,
     FS_ReferencedPakPureChecksums, FS_Restart, FS_SV_FOpenFileRead, FS_SV_FOpenFileWrite, FS_SV_Rename, FS_Seek,
     FS_Write,
 };
@@ -73,69 +70,49 @@ use qcommon::host::{devices, platform, renderer, server};
 pub use qcommon::common::cl_cdkey;
 
 // ---- the platform layer (unix_*.c, linux_common.c) ----
-/// linux_common.c's: plain memset
-pub unsafe fn Com_Memset(dest: *mut c_void, val: c_int, count: usize) {
-    std::ptr::write_bytes(dest as *mut u8, val as u8, count)
-}
-/// linux_common.c's: plain memcpy
-pub unsafe fn Com_Memcpy(dest: *mut c_void, src: *const c_void, count: usize) {
-    std::ptr::copy_nonoverlapping(src as *const u8, dest as *mut u8, count)
-}
-pub unsafe fn Sys_Milliseconds() -> c_int {
+pub fn Sys_Milliseconds() -> c_int {
     platform().milliseconds()
 }
-pub unsafe fn Sys_SnapVector(v: *mut f32) {
+pub fn Sys_SnapVector(v: &mut vec3_t) {
     platform().snap_vector(v)
 }
-pub unsafe fn Sys_GetClipboardData() -> *mut c_char {
+pub fn Sys_GetClipboardData() -> Option<CString> {
     platform().get_clipboard_data()
 }
-pub unsafe fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
-    platform().is_lan_address(adr) as c_int
+pub fn Sys_IsLANAddress(adr: netadr_t) -> bool {
+    platform().is_lan_address(adr)
 }
-pub unsafe fn Sys_ShowIP() {
+pub fn Sys_ShowIP() {
     platform().show_ip()
 }
 // ---- the sound device (sdl_snd.c, or null_snddma.c) ----
-/// sdl_snd.c's: plain memset
-pub unsafe fn Snd_Memset(dest: *mut c_void, val: c_int, count: usize) {
-    std::ptr::write_bytes(dest as *mut u8, val as u8, count)
+pub fn SNDDMA_Init(dma: &mut dma_t) -> bool {
+    devices().snddma_init(dma)
 }
-pub unsafe fn SNDDMA_Init(dma: &mut dma_t) -> c_int {
-    devices().snddma_init(dma) as c_int
-}
-pub unsafe fn SNDDMA_GetDMAPos() -> c_int {
+pub fn SNDDMA_GetDMAPos() -> c_int {
     devices().snddma_get_dma_pos()
 }
-pub unsafe fn SNDDMA_Shutdown(dma: &mut dma_t) {
+pub fn SNDDMA_Shutdown(dma: &mut dma_t) {
     devices().snddma_shutdown(dma)
 }
-pub unsafe fn SNDDMA_BeginPainting() {
+pub fn SNDDMA_BeginPainting() {
     devices().snddma_begin_painting()
 }
-pub unsafe fn SNDDMA_Submit() {
-    devices().snddma_submit()
+pub fn SNDDMA_Submit(dma: &dma_t) {
+    devices().snddma_submit(dma)
 }
 
 // ---- the server ----
-pub unsafe fn SV_Frame(msec: c_int) -> ComResult<()> {
+pub fn SV_Frame(msec: c_int) -> ComResult<()> {
     server().frame(msec)
 }
-pub unsafe fn SV_Shutdown(finalmsg: *mut c_char) -> ComResult<()> {
+pub fn SV_Shutdown(finalmsg: Option<&CStr>) -> ComResult<()> {
     server().shutdown(finalmsg)
 }
 
 // ---- the renderer ----
-pub unsafe fn GetRefAPI(apiVersion: c_int, rimp: &'static &'static dyn RefImport) -> Option<&'static dyn RefExport> {
+pub fn GetRefAPI(apiVersion: c_int, rimp: &'static &'static dyn RefImport) -> Option<&'static dyn RefExport> {
     renderer().get_ref_api(apiVersion, rimp)
-}
-
-/// A C string literal as `*mut c_char`, for the C's `char *` parameters.
-#[macro_export]
-macro_rules! cs {
-    ($s:literal) => {
-        concat!($s, "\0").as_ptr() as *mut std::ffi::c_char
-    };
 }
 
 // ---- q_shared.h's inline vector macros ----
@@ -189,49 +166,4 @@ pub fn LittleShort(l: i16) -> i16 {
 #[inline]
 pub fn LittleLong(l: c_int) -> c_int {
     l
-}
-
-/// The C's `strcpy` into a fixed buffer of `size` bytes, stopping at the
-/// bound where the C would overrun it (cut, still terminated).
-pub unsafe fn strcpy_bounded(dest: *mut c_char, src: *const c_char, size: usize) {
-    let n = strlen(src);
-    if n < size {
-        std::ptr::copy_nonoverlapping(src, dest, n + 1);
-    } else if size > 0 {
-        std::ptr::copy_nonoverlapping(src, dest, size - 1);
-        *dest.add(size - 1) = 0;
-    }
-}
-
-/// `cvar->integer` etc. of a cvar_t pointer
-#[inline]
-pub unsafe fn cv<'a>(c: *mut cvar_t) -> &'a cvar_t {
-    &*c
-}
-
-/// The traps hand the renderer raw guest/engine pointers: these views of
-/// them, for RefExport's reference arguments. The pointer must be valid.
-pub unsafe fn aref<'a, T, U>(p: *const U) -> &'a T {
-    &*(p as *const T)
-}
-
-pub unsafe fn amut<'a, T, U>(p: *mut U) -> &'a mut T {
-    &mut *(p as *mut T)
-}
-
-pub unsafe fn acstr<'a>(p: *const c_char) -> &'a std::ffi::CStr {
-    std::ffi::CStr::from_ptr(p)
-}
-
-pub unsafe fn aslice<'a, T, U>(p: *const U, n: usize) -> &'a [T] {
-    std::slice::from_raw_parts(p as *const T, n)
-}
-
-pub unsafe fn amslice<'a, T, U>(p: *mut U, n: usize) -> &'a mut [T] {
-    std::slice::from_raw_parts_mut(p as *mut T, n)
-}
-
-/// a colour argument: null for "white"
-pub unsafe fn acol<'a>(p: *const f32) -> Option<&'a vec4_t> {
-    (p as *const vec4_t).as_ref()
 }

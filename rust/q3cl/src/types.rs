@@ -49,40 +49,7 @@ const _: () = {
     ["Offset of field: console_t::times"][::std::mem::offset_of!(console_t, times) - 65576usize];
     ["Offset of field: console_t::color"][::std::mem::offset_of!(console_t, color) - 65592usize];
 };
-impl Default for console_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-
-// ---- defined in cl_keys.c
-
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct keyname_t {
-    pub name: *mut ::std::ffi::c_char,
-    pub keynum: ::std::ffi::c_int,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of keyname_t"][::std::mem::size_of::<keyname_t>() - 16usize];
-    ["Alignment of keyname_t"][::std::mem::align_of::<keyname_t>() - 8usize];
-    ["Offset of field: keyname_t::name"][::std::mem::offset_of!(keyname_t, name) - 0usize];
-    ["Offset of field: keyname_t::keynum"][::std::mem::offset_of!(keyname_t, keynum) - 8usize];
-};
-impl Default for keyname_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+q3zero::zeroed_default!(console_t);
 
 // ---- defined in cl_scrn.c
 
@@ -124,15 +91,7 @@ const _: () = {
     ["Offset of field: serverStatus_s::print"][::std::mem::offset_of!(serverStatus_s, print) - 8224usize];
     ["Offset of field: serverStatus_s::retrieved"][::std::mem::offset_of!(serverStatus_s, retrieved) - 8228usize];
 };
-impl Default for serverStatus_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
+q3zero::zeroed_default!(serverStatus_s);
 pub type serverStatus_t = serverStatus_s;
 
 // ---- snd_local.h's sound types, which only the client's sound code uses.
@@ -194,4 +153,163 @@ pub struct channel_t {
     /// the sound playing (none: the channel is free)
     pub thesfx: q3shared::index::Idx,
     pub doppler: qboolean,
+}
+
+// ---- the client's state (see lib.rs for the convention)
+
+use q3shared::global::{Entered, Global};
+use qcommon::vm::VmHandle;
+use std::ops::{Deref, DerefMut};
+use std::sync::atomic::{AtomicI32, Ordering};
+
+/// The client's globals that every client file shares: cl_main.c's cls, cl,
+/// clc, the ping and server status lists, and the other files' globals and
+/// function statics that belong with them (CL_GetServerCommand's
+/// bigConfigString, cl_scrn.c's debug graph and flags, cl_net_chan.c's
+/// newsize). The console, keys, input, cinematics and sound have their own
+/// Globals (cl_console.rs's CON ...). The cgame and ui VMs are not here: a
+/// module call must not hold this state, so their handles are
+/// [`cgvm`]/[`uivm`].
+pub struct ClState {
+    pub cls: clientStatic_t,
+    pub cl: clientActive_t,
+    pub clc: clientConnection_t,
+    /// The renderer's entry points (from GetRefAPI), while it is up
+    pub re: Option<&'static dyn RefExport>,
+    pub cl_pinglist: [ping_t; MAX_PINGREQUESTS as usize],
+    pub cl_serverStatusList: [serverStatus_t; MAX_SERVERSTATUSREQUESTS as usize],
+    pub serverStatusCount: c_int,
+    /// CL_Record_f's (the C's file static, a compiler bug workaround)
+    pub demoName: [c_char; MAX_QPATH as usize],
+    /// CL_Shutdown's `static qboolean recursive`
+    pub shutdownRecursive: qboolean,
+    pub cl_connectedToPureServer: c_int,
+    /// CL_GetServerCommand's `static char bigConfigString[BIG_INFO_STRING]`
+    pub bigConfigString: [c_char; BIG_INFO_STRING as usize],
+    pub scr_initialized: qboolean,
+    /// SCR_UpdateScreen's `static int recursive`
+    pub scrRecursive: c_int,
+    /// the debug graph (cl_scrn.c's current and values)
+    pub graphCurrent: c_int,
+    pub graphValues: [graphsamp_t; 1024],
+    pub newsize: c_int,
+}
+
+// all-zero but for clc (its netchan owns Vecs): not a const, so STATE is lazy
+q3zero::zeroed_default_but!(ClState, clc);
+
+use std::ffi::{c_char, c_int};
+
+static STATE: std::sync::LazyLock<Global<ClState>> = std::sync::LazyLock::new(|| Global::new(ClState::default()));
+
+/// What Com_Printf (CL_ConsolePrint, which runs inside any client code) and
+/// the renderer's callbacks (cinematics) may read of `cls` while the state
+/// is held by an outer call: `cls.realtime`, `cls.keyCatchers`, `cls.state`.
+/// A [`ClGuard`] refreshes it when it is entered, released or dropped, and
+/// CL_Frame when it sets realtime ([`ClState::sync_mirror`]).
+static MIRROR_REALTIME: AtomicI32 = AtomicI32::new(0);
+static MIRROR_KEYCATCHERS: AtomicI32 = AtomicI32::new(0);
+static MIRROR_STATE: AtomicI32 = AtomicI32::new(0);
+
+/// `cls.realtime` as of the last [`ClState::sync_mirror`]
+pub fn mirror_realtime() -> c_int {
+    MIRROR_REALTIME.load(Ordering::Relaxed)
+}
+/// `cls.keyCatchers` as of the last [`ClState::sync_mirror`]
+pub fn mirror_key_catchers() -> c_int {
+    MIRROR_KEYCATCHERS.load(Ordering::Relaxed)
+}
+/// `cls.state` as of the last [`ClState::sync_mirror`]
+pub fn mirror_state() -> c_int {
+    MIRROR_STATE.load(Ordering::Relaxed)
+}
+
+impl ClState {
+    /// Publishes realtime, keyCatchers and state for the out-of-band readers
+    pub fn sync_mirror(&self) {
+        MIRROR_REALTIME.store(self.cls.realtime, Ordering::Relaxed);
+        MIRROR_KEYCATCHERS.store(self.cls.keyCatchers, Ordering::Relaxed);
+        MIRROR_STATE.store(self.cls.state as c_int, Ordering::Relaxed);
+    }
+}
+
+/// The client's state, held: what an engine entry point (a host trait
+/// method, a command handler, a syscall) enters with [`enter`]. It derefs
+/// to [`ClState`]. Functions that never call out to anything that can come
+/// back into the client take `cl: &mut ClState`; the ones that can (a VM
+/// call, Cmd_ExecuteString, Cbuf_ExecuteText(EXEC_NOW), the event loop) take
+/// `g: &mut ClGuard` and call [`ClGuard::released`], which lets go of the
+/// state for the call (the borrow checker then refuses any `&mut ClState`
+/// still live) and takes it again after.
+pub struct ClGuard(Option<Entered<'static, ClState>>);
+
+/// The state, for as long as the guard lives. Panics if it is held already:
+/// the code above released nothing before calling something that comes back.
+#[track_caller]
+pub fn enter() -> ClGuard {
+    let g = STATE.enter();
+    g.sync_mirror();
+    ClGuard(Some(g))
+}
+
+impl ClGuard {
+    /// Lets go of the state. Until [`ClGuard::reenter`] using the guard panics.
+    pub fn release(&mut self) {
+        if let Some(g) = self.0.take() {
+            g.sync_mirror();
+        }
+    }
+    /// Takes the state again after [`ClGuard::release`].
+    #[track_caller]
+    pub fn reenter(&mut self) {
+        if self.0.is_none() {
+            self.0 = Some(STATE.enter());
+        }
+    }
+    /// Runs `f` with the state let go (a call that can re-enter the client),
+    /// then takes it again. If `f` raises an error the state stays released
+    /// (the error ends at Com_Frame, which re-enters when it needs it).
+    #[track_caller]
+    pub fn released<R>(&mut self, f: impl FnOnce() -> R) -> R {
+        self.release();
+        let r = f();
+        self.reenter();
+        r
+    }
+}
+
+impl Deref for ClGuard {
+    type Target = ClState;
+    fn deref(&self) -> &ClState {
+        self.0.as_deref().expect("client state used while released")
+    }
+}
+impl DerefMut for ClGuard {
+    fn deref_mut(&mut self) -> &mut ClState {
+        self.0.as_deref_mut().expect("client state used while released")
+    }
+}
+impl Drop for ClGuard {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+/// The cgame module's VM (the C's `cgvm`), none while it is not loaded.
+/// Outside [`ClState`] because the state is released across the calls into it.
+static CGVM: Global<Option<VmHandle>> = Global::new(None);
+/// The ui module's VM (the C's `uivm`)
+static UIVM: Global<Option<VmHandle>> = Global::new(None);
+
+pub fn cgvm() -> Option<VmHandle> {
+    *CGVM.enter()
+}
+pub fn set_cgvm(h: Option<VmHandle>) {
+    *CGVM.enter() = h;
+}
+pub fn uivm() -> Option<VmHandle> {
+    *UIVM.enter()
+}
+pub fn set_uivm(h: Option<VmHandle>) {
+    *UIVM.enter() = h;
 }

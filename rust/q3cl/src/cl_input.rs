@@ -21,20 +21,21 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C is
 //! Copyright (C) 1999-2005 Id Software, Inc.
 
-use crate::cl_main::{client, Client, CLIENT};
+use crate::cl_net_chan::{CL_Netchan_Transmit, CL_Netchan_TransmitNextFragment};
+use crate::cl_scrn::SCR_DebugGraph;
+use crate::shared::*;
+use crate::types::{enter, ClGuard, ClState};
 use q3shared::com_err;
-use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::cvar::CvarCell;
 use q3shared::error::ComResult;
-use std::ffi::{c_char, c_int, CStr};
+use q3shared::libc::c_atoi;
+use std::ffi::c_int;
 use std::sync::atomic::Ordering::Relaxed;
 
 use crate::cl_main::{
     cl_debugMove, cl_freelook, cl_maxpackets, cl_mouseAccel, cl_nodelta, cl_packetdup, cl_sensitivity,
     cl_showMouseRate, cl_showSend, m_filter, m_forward, m_pitch, m_side, m_yaw,
 };
-use crate::cl_net_chan::{CL_Netchan_Transmit, CL_Netchan_TransmitNextFragment};
-use crate::cl_scrn::SCR_DebugGraph;
-use crate::shared::*;
 
 /*
 ===============================================================================
@@ -98,30 +99,26 @@ pub static INPUT: Global<Input> = Global::new(Input {
     in_mlooking: 0,
 });
 
-pub unsafe fn IN_MLookDown() -> ComResult<()> {
-    INPUT.get().in_mlooking = 1;
+pub fn IN_MLookDown() -> ComResult<()> {
+    INPUT.enter().in_mlooking = 1;
     Ok(())
 }
 
-pub unsafe fn IN_MLookUp() -> ComResult<()> {
-    in_mlook_up(CLIENT.get());
-    Ok(())
-}
-
-pub unsafe fn in_mlook_up(ctx: &mut Client) {
-    INPUT.get().in_mlooking = 0;
+pub fn IN_MLookUp() -> ComResult<()> {
+    let mut cl = enter();
+    INPUT.enter().in_mlooking = 0;
     if cl_freelook.get().integer() == 0 {
-        in_center_view(ctx);
+        in_center_view(&mut cl);
     }
+    Ok(())
 }
 
-pub unsafe fn IN_KeyDown(b: &mut kbutton_t) {
+pub fn IN_KeyDown(b: &mut kbutton_t) {
     let k: c_int;
-    let mut c: *mut c_char;
+    let mut c = Cmd_Argv(1);
 
-    c = Cmd_Argv(1);
-    if *c != 0 {
-        k = atoi(c);
+    if !c.is_empty() {
+        k = c_atoi(&c);
     } else {
         k = -1; // typed manually at the console for continuous down
     }
@@ -145,20 +142,19 @@ pub unsafe fn IN_KeyDown(b: &mut kbutton_t) {
 
     // save timestamp for partial frame summing
     c = Cmd_Argv(2);
-    b.downtime = atoi(c) as u32;
+    b.downtime = c_atoi(&c) as u32;
 
     b.active = 1;
     b.wasPressed = 1;
 }
 
-pub unsafe fn IN_KeyUp(b: &mut kbutton_t, frame_msec: u32) {
+pub fn IN_KeyUp(b: &mut kbutton_t, frame_msec: u32) {
     let k: c_int;
-    let mut c: *mut c_char;
+    let mut c = Cmd_Argv(1);
     let uptime: u32;
 
-    c = Cmd_Argv(1);
-    if *c != 0 {
-        k = atoi(c);
+    if !c.is_empty() {
+        k = c_atoi(&c);
     } else {
         // typed manually at the console, assume for unsticking, so clear all
         b.down[1] = 0;
@@ -182,7 +178,7 @@ pub unsafe fn IN_KeyUp(b: &mut kbutton_t, frame_msec: u32) {
 
     // save timestamp for partial frame summing
     c = Cmd_Argv(2);
-    uptime = atoi(c) as u32;
+    uptime = c_atoi(&c) as u32;
     if uptime != 0 {
         b.msec = b.msec.wrapping_add(uptime.wrapping_sub(b.downtime));
     } else {
@@ -199,7 +195,7 @@ CL_KeyState
 Returns the fraction of the frame that the key was down
 ===============
 */
-pub unsafe fn CL_KeyState(key: &mut kbutton_t, frame_msec: u32) -> f32 {
+pub fn CL_KeyState(key: &mut kbutton_t, frame_msec: u32) -> f32 {
     let mut val: f32;
     let mut msec: c_int;
 
@@ -231,13 +227,14 @@ pub unsafe fn CL_KeyState(key: &mut kbutton_t, frame_msec: u32) -> f32 {
 /// calling IN_KeyDown / IN_KeyUp on its button.
 macro_rules! button_commands {
     ($($down:ident $up:ident => $button:ident $([$i:literal])?;)*) => {$(
-        pub unsafe fn $down() -> ComResult<()> {
-            IN_KeyDown(&mut INPUT.get().$button $([$i])?);
+        pub fn $down() -> ComResult<()> {
+            IN_KeyDown(&mut INPUT.enter().$button $([$i])?);
             Ok(())
         }
-        pub unsafe fn $up() -> ComResult<()> {
-            let i = INPUT.get();
-            IN_KeyUp(&mut i.$button $([$i])?, i.frame_msec);
+        pub fn $up() -> ComResult<()> {
+            let mut i = INPUT.enter();
+            let frame_msec = i.frame_msec;
+            IN_KeyUp(&mut i.$button $([$i])?, frame_msec);
             Ok(())
         }
     )*};
@@ -276,14 +273,14 @@ button_commands! {
 
 }
 
-pub unsafe fn IN_CenterView() -> ComResult<()> {
-    in_center_view(CLIENT.get());
+pub fn IN_CenterView() -> ComResult<()> {
+    in_center_view(&mut enter());
     Ok(())
 }
 
-pub fn in_center_view(ctx: &mut Client) {
-    ctx.cl.viewangles[PITCH as usize] =
-        -(ctx.cl.snap.ps.delta_angles[PITCH as usize] as f64 * (360.0 / 65536.0)) as f32;
+pub fn in_center_view(cl: &mut ClState) {
+    cl.cl.viewangles[PITCH as usize] =
+        -(cl.cl.snap.ps.delta_angles[PITCH as usize] as f64 * (360.0 / 65536.0)) as f32;
 }
 
 //==========================================================================
@@ -302,30 +299,26 @@ CL_AdjustAngles
 Moves the local angle positions
 ================
 */
-pub unsafe fn CL_AdjustAngles(inp: &mut Input) {
-    adjust_angles(CLIENT.get(), inp)
-}
-
-pub unsafe fn adjust_angles(ctx: &mut Client, inp: &mut Input) {
+pub fn CL_AdjustAngles(cl: &mut ClState, inp: &mut Input) {
     let speed: f32;
 
     if inp.in_speed.active != 0 {
-        speed = (0.001 * ctx.cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32;
+        speed = (0.001 * cl.cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32;
     } else {
-        speed = (0.001 * ctx.cls.frametime as f64) as f32;
+        speed = (0.001 * cl.cls.frametime as f64) as f32;
     }
 
     if inp.in_strafe.active == 0 {
         let ks = CL_KeyState(&mut inp.in_right, inp.frame_msec);
-        ctx.cl.viewangles[YAW as usize] -= speed * cl_yawspeed.get().value() * ks;
+        cl.cl.viewangles[YAW as usize] -= speed * cl_yawspeed.get().value() * ks;
         let ks = CL_KeyState(&mut inp.in_left, inp.frame_msec);
-        ctx.cl.viewangles[YAW as usize] += speed * cl_yawspeed.get().value() * ks;
+        cl.cl.viewangles[YAW as usize] += speed * cl_yawspeed.get().value() * ks;
     }
 
     let ks = CL_KeyState(&mut inp.in_lookup, inp.frame_msec);
-    ctx.cl.viewangles[PITCH as usize] -= speed * cl_pitchspeed.get().value() * ks;
+    cl.cl.viewangles[PITCH as usize] -= speed * cl_pitchspeed.get().value() * ks;
     let ks = CL_KeyState(&mut inp.in_lookdown, inp.frame_msec);
-    ctx.cl.viewangles[PITCH as usize] += speed * cl_pitchspeed.get().value() * ks;
+    cl.cl.viewangles[PITCH as usize] += speed * cl_pitchspeed.get().value() * ks;
 }
 
 /// `n += movespeed * CL_KeyState(b)` / `n -= ...`: int plus float in
@@ -346,7 +339,7 @@ CL_KeyMove
 Sets the usercmd_t based on key states
 ================
 */
-pub unsafe fn CL_KeyMove(inp: &mut Input, cmd: &mut usercmd_t) {
+pub fn CL_KeyMove(inp: &mut Input, cmd: &mut usercmd_t) {
     let movespeed: c_int;
     let mut forward: c_int;
     let mut side: c_int;
@@ -392,15 +385,15 @@ pub unsafe fn CL_KeyMove(inp: &mut Input, cmd: &mut usercmd_t) {
 CL_MouseEvent
 =================
 */
-pub unsafe fn CL_MouseEvent(dx: c_int, dy: c_int, _time: c_int) -> ComResult<()> {
-    if client!().cls.keyCatchers & KEYCATCH_UI != 0 {
-        crate::cl_ui::ui_mouse_event(dx, dy)?;
-    } else if client!().cls.keyCatchers & KEYCATCH_CGAME != 0 {
-        crate::cl_cgame::cgame_mouse_event(dx, dy)?;
+pub fn CL_MouseEvent(g: &mut ClGuard, dx: c_int, dy: c_int, _time: c_int) -> ComResult<()> {
+    if g.cls.keyCatchers & KEYCATCH_UI != 0 {
+        crate::cl_ui::ui_mouse_event(g, dx, dy)?;
+    } else if g.cls.keyCatchers & KEYCATCH_CGAME != 0 {
+        g.released(|| crate::cl_cgame::cgame_mouse_event(dx, dy))?;
     } else {
-        let mi = client!().cl.mouseIndex as usize;
-        client!().cl.mouseDx[mi] = client!().cl.mouseDx[mi].wrapping_add(dx);
-        client!().cl.mouseDy[mi] = client!().cl.mouseDy[mi].wrapping_add(dy);
+        let mi = g.cl.mouseIndex as usize;
+        g.cl.mouseDx[mi] = g.cl.mouseDx[mi].wrapping_add(dx);
+        g.cl.mouseDy[mi] = g.cl.mouseDy[mi].wrapping_add(dy);
     }
     Ok(())
 }
@@ -412,11 +405,11 @@ CL_JoystickEvent
 Joystick values stay set until changed
 =================
 */
-pub unsafe fn CL_JoystickEvent(axis: c_int, value: c_int, _time: c_int) -> ComResult<()> {
+pub fn CL_JoystickEvent(cl: &mut ClState, axis: c_int, value: c_int, _time: c_int) -> ComResult<()> {
     if axis < 0 || axis >= MAX_JOYSTICK_AXIS as c_int {
         return com_err!(ERR_DROP as c_int, c!("CL_JoystickEvent: bad axis %i"), axis);
     }
-    client!().cl.joystickAxis[axis as usize] = value;
+    cl.cl.joystickAxis[axis as usize] = value;
     Ok(())
 }
 
@@ -425,11 +418,7 @@ pub unsafe fn CL_JoystickEvent(axis: c_int, value: c_int, _time: c_int) -> ComRe
 CL_JoystickMove
 =================
 */
-pub unsafe fn CL_JoystickMove(inp: &mut Input, cmd: &mut usercmd_t) {
-    joystick_move(CLIENT.get(), inp, cmd)
-}
-
-pub fn joystick_move(ctx: &mut Client, inp: &mut Input, cmd: &mut usercmd_t) {
+pub fn CL_JoystickMove(cl: &mut ClState, inp: &mut Input, cmd: &mut usercmd_t) {
     let _movespeed: c_int;
     let anglespeed: f32;
 
@@ -441,27 +430,27 @@ pub fn joystick_move(ctx: &mut Client, inp: &mut Input, cmd: &mut usercmd_t) {
     }
 
     if inp.in_speed.active != 0 {
-        anglespeed = (0.001 * ctx.cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32;
+        anglespeed = (0.001 * cl.cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32;
     } else {
-        anglespeed = (0.001 * ctx.cls.frametime as f64) as f32;
+        anglespeed = (0.001 * cl.cls.frametime as f64) as f32;
     }
 
     if inp.in_strafe.active == 0 {
-        ctx.cl.viewangles[YAW as usize] +=
-            anglespeed * cl_yawspeed.get().value() * ctx.cl.joystickAxis[AXIS_SIDE as usize] as f32;
+        cl.cl.viewangles[YAW as usize] +=
+            anglespeed * cl_yawspeed.get().value() * cl.cl.joystickAxis[AXIS_SIDE as usize] as f32;
     } else {
-        cmd.rightmove = ClampChar((cmd.rightmove as c_int).wrapping_add(ctx.cl.joystickAxis[AXIS_SIDE as usize]));
+        cmd.rightmove = ClampChar((cmd.rightmove as c_int).wrapping_add(cl.cl.joystickAxis[AXIS_SIDE as usize]));
     }
 
     if inp.in_mlooking != 0 {
-        ctx.cl.viewangles[PITCH as usize] +=
-            anglespeed * cl_pitchspeed.get().value() * ctx.cl.joystickAxis[AXIS_FORWARD as usize] as f32;
+        cl.cl.viewangles[PITCH as usize] +=
+            anglespeed * cl_pitchspeed.get().value() * cl.cl.joystickAxis[AXIS_FORWARD as usize] as f32;
     } else {
         cmd.forwardmove =
-            ClampChar((cmd.forwardmove as c_int).wrapping_add(ctx.cl.joystickAxis[AXIS_FORWARD as usize]));
+            ClampChar((cmd.forwardmove as c_int).wrapping_add(cl.cl.joystickAxis[AXIS_FORWARD as usize]));
     }
 
-    cmd.upmove = ClampChar((cmd.upmove as c_int).wrapping_add(ctx.cl.joystickAxis[AXIS_UP as usize]));
+    cmd.upmove = ClampChar((cmd.upmove as c_int).wrapping_add(cl.cl.joystickAxis[AXIS_UP as usize]));
 }
 
 /*
@@ -469,7 +458,7 @@ pub fn joystick_move(ctx: &mut Client, inp: &mut Input, cmd: &mut usercmd_t) {
 CL_MouseMove
 =================
 */
-pub unsafe fn CL_MouseMove(inp: &mut Input, cmd: &mut usercmd_t) {
+pub fn CL_MouseMove(cl: &mut ClState, inp: &mut Input, cmd: &mut usercmd_t) {
     let mut mx: f32;
     let mut my: f32;
     let mut accelSensitivity: f32;
@@ -477,21 +466,21 @@ pub unsafe fn CL_MouseMove(inp: &mut Input, cmd: &mut usercmd_t) {
 
     // allow mouse smoothing
     if m_filter.get().integer() != 0 {
-        mx = (client!().cl.mouseDx[0].wrapping_add(client!().cl.mouseDx[1]) as f64 * 0.5) as f32;
-        my = (client!().cl.mouseDy[0].wrapping_add(client!().cl.mouseDy[1]) as f64 * 0.5) as f32;
+        mx = (cl.cl.mouseDx[0].wrapping_add(cl.cl.mouseDx[1]) as f64 * 0.5) as f32;
+        my = (cl.cl.mouseDy[0].wrapping_add(cl.cl.mouseDy[1]) as f64 * 0.5) as f32;
     } else {
-        mx = client!().cl.mouseDx[client!().cl.mouseIndex as usize] as f32;
-        my = client!().cl.mouseDy[client!().cl.mouseIndex as usize] as f32;
+        mx = cl.cl.mouseDx[cl.cl.mouseIndex as usize] as f32;
+        my = cl.cl.mouseDy[cl.cl.mouseIndex as usize] as f32;
     }
-    client!().cl.mouseIndex ^= 1;
-    client!().cl.mouseDx[client!().cl.mouseIndex as usize] = 0;
-    client!().cl.mouseDy[client!().cl.mouseIndex as usize] = 0;
+    cl.cl.mouseIndex ^= 1;
+    cl.cl.mouseDx[cl.cl.mouseIndex as usize] = 0;
+    cl.cl.mouseDy[cl.cl.mouseIndex as usize] = 0;
 
     rate = (((mx * mx + my * my) as f64).sqrt() / inp.frame_msec as f32 as f64) as f32;
     accelSensitivity = cl_sensitivity.get().value() + rate * cl_mouseAccel.get().value();
 
     // scale by FOV
-    accelSensitivity *= client!().cl.cgameSensitivity;
+    accelSensitivity *= cl.cl.cgameSensitivity;
 
     if rate != 0.0 && cl_showMouseRate.get().integer() != 0 {
         com_printf!(c!("%f : %f\n"), rate as f64, accelSensitivity as f64);
@@ -508,11 +497,11 @@ pub unsafe fn CL_MouseMove(inp: &mut Input, cmd: &mut usercmd_t) {
     if inp.in_strafe.active != 0 {
         cmd.rightmove = ClampChar(c_ftoi(cmd.rightmove as f32 + m_side.get().value() * mx));
     } else {
-        client!().cl.viewangles[YAW as usize] -= m_yaw.get().value() * mx;
+        cl.cl.viewangles[YAW as usize] -= m_yaw.get().value() * mx;
     }
 
     if (inp.in_mlooking != 0 || cl_freelook.get().integer() != 0) && inp.in_strafe.active == 0 {
-        client!().cl.viewangles[PITCH as usize] += m_pitch.get().value() * my;
+        cl.cl.viewangles[PITCH as usize] += m_pitch.get().value() * my;
     } else {
         cmd.forwardmove = ClampChar(c_ftoi(cmd.forwardmove as f32 - m_forward.get().value() * my));
     }
@@ -523,11 +512,7 @@ pub unsafe fn CL_MouseMove(inp: &mut Input, cmd: &mut usercmd_t) {
 CL_CmdButtons
 ==============
 */
-pub unsafe fn CL_CmdButtons(inp: &mut Input, cmd: &mut usercmd_t) {
-    cmd_buttons(CLIENT.get(), inp, cmd)
-}
-
-pub unsafe fn cmd_buttons(ctx: &mut Client, inp: &mut Input, cmd: &mut usercmd_t) {
+pub fn CL_CmdButtons(cl: &ClState, inp: &mut Input, cmd: &mut usercmd_t) {
     //
     // figure button bits
     // send a button bit even if the key was pressed and released in
@@ -540,13 +525,13 @@ pub unsafe fn cmd_buttons(ctx: &mut Client, inp: &mut Input, cmd: &mut usercmd_t
         inp.in_buttons[i].wasPressed = 0;
     }
 
-    if ctx.cls.keyCatchers != 0 {
+    if cl.cls.keyCatchers != 0 {
         cmd.buttons |= BUTTON_TALK;
     }
 
     // allow the game to know if any key at all is
     // currently pressed, even if it isn't bound to anything
-    if crate::cl_keys::KEYS.get().anykeydown != 0 && ctx.cls.keyCatchers == 0 {
+    if crate::cl_keys::KEYS.enter().anykeydown != 0 && cl.cls.keyCatchers == 0 {
         cmd.buttons |= BUTTON_ANY;
     }
 }
@@ -556,21 +541,17 @@ pub unsafe fn cmd_buttons(ctx: &mut Client, inp: &mut Input, cmd: &mut usercmd_t
 CL_FinishMove
 ==============
 */
-pub unsafe fn CL_FinishMove(cmd: &mut usercmd_t) {
-    finish_move(CLIENT.get(), cmd)
-}
-
-pub fn finish_move(ctx: &mut Client, cmd: &mut usercmd_t) {
+pub fn CL_FinishMove(cl: &ClState, cmd: &mut usercmd_t) {
     // copy the state that the cgame is currently sending
-    cmd.weapon = ctx.cl.cgameUserCmdValue as u8;
+    cmd.weapon = cl.cl.cgameUserCmdValue as u8;
 
     // send the current server time so the amount of movement
     // can be determined without allowing cheating
-    cmd.serverTime = ctx.cl.serverTime;
+    cmd.serverTime = cl.cl.serverTime;
 
     for i in 0..3 {
         // ANGLE2SHORT
-        cmd.angles[i] = c_ftoi(ctx.cl.viewangles[i] * 65536.0 / 360.0) & 65535;
+        cmd.angles[i] = c_ftoi(cl.cl.viewangles[i] * 65536.0 / 360.0) & 65535;
     }
 }
 
@@ -579,47 +560,45 @@ pub fn finish_move(ctx: &mut Client, cmd: &mut usercmd_t) {
 CL_CreateCmd
 =================
 */
-pub unsafe fn CL_CreateCmd(inp: &mut Input) -> usercmd_t {
-    let mut cmd: usercmd_t = std::mem::zeroed();
+pub fn CL_CreateCmd(cl: &mut ClState, inp: &mut Input) -> usercmd_t {
+    let mut cmd: usercmd_t = usercmd_t::default();
     let mut oldAngles: vec3_t = [0.0; 3];
 
-    VectorCopy(&client!().cl.viewangles, &mut oldAngles);
+    VectorCopy(&cl.cl.viewangles, &mut oldAngles);
 
     // keyboard angle adjustment
-    CL_AdjustAngles(inp);
+    CL_AdjustAngles(cl, inp);
 
-    Com_Memset(addr_of_mut!(cmd) as *mut _, 0, std::mem::size_of::<usercmd_t>());
-
-    CL_CmdButtons(inp, &mut cmd);
+    CL_CmdButtons(cl, inp, &mut cmd);
 
     // get basic movement from keyboard
     CL_KeyMove(inp, &mut cmd);
 
     // get basic movement from mouse
-    CL_MouseMove(inp, &mut cmd);
+    CL_MouseMove(cl, inp, &mut cmd);
 
     // get basic movement from joystick
-    CL_JoystickMove(inp, &mut cmd);
+    CL_JoystickMove(cl, inp, &mut cmd);
 
     // check to make sure the angles haven't wrapped
     let p = PITCH as usize;
-    if client!().cl.viewangles[p] - oldAngles[p] > 90.0 {
-        client!().cl.viewangles[p] = oldAngles[p] + 90.0;
-    } else if oldAngles[p] - client!().cl.viewangles[p] > 90.0 {
-        client!().cl.viewangles[p] = oldAngles[p] - 90.0;
+    if cl.cl.viewangles[p] - oldAngles[p] > 90.0 {
+        cl.cl.viewangles[p] = oldAngles[p] + 90.0;
+    } else if oldAngles[p] - cl.cl.viewangles[p] > 90.0 {
+        cl.cl.viewangles[p] = oldAngles[p] - 90.0;
     }
 
     // store out the final values
-    CL_FinishMove(&mut cmd);
+    CL_FinishMove(cl, &mut cmd);
 
     // draw debug graphs of turning for mouse testing
     if cl_debugMove.get().integer() != 0 {
         if cl_debugMove.get().integer() == 1 {
             let y = YAW as usize;
-            SCR_DebugGraph(c_ftoi(client!().cl.viewangles[y] - oldAngles[y]).wrapping_abs() as f32, 0);
+            SCR_DebugGraph(cl, c_ftoi(cl.cl.viewangles[y] - oldAngles[y]).wrapping_abs() as f32, 0);
         }
         if cl_debugMove.get().integer() == 2 {
-            SCR_DebugGraph(c_ftoi(client!().cl.viewangles[p] - oldAngles[p]).wrapping_abs() as f32, 0);
+            SCR_DebugGraph(cl, c_ftoi(cl.cl.viewangles[p] - oldAngles[p]).wrapping_abs() as f32, 0);
         }
     }
 
@@ -633,11 +612,11 @@ CL_CreateNewCommands
 Create a new usercmd_t structure for this frame
 =================
 */
-pub unsafe fn CL_CreateNewCommands(inp: &mut Input) {
+pub fn CL_CreateNewCommands(cl: &mut ClState, inp: &mut Input) {
     let cmdNum: c_int;
 
     // no need to create usercmds until we have a gamestate
-    if client!().cls.state < CA_PRIMED {
+    if cl.cls.state < CA_PRIMED {
         return;
     }
 
@@ -651,9 +630,9 @@ pub unsafe fn CL_CreateNewCommands(inp: &mut Input) {
     inp.old_com_frameTime = com_frameTime.load(Relaxed);
 
     // generate a command for this frame
-    client!().cl.cmdNumber = client!().cl.cmdNumber.wrapping_add(1);
-    cmdNum = client!().cl.cmdNumber & CMD_MASK;
-    client!().cl.cmds[cmdNum as usize] = CL_CreateCmd(inp);
+    cl.cl.cmdNumber = cl.cl.cmdNumber.wrapping_add(1);
+    cmdNum = cl.cl.cmdNumber & CMD_MASK;
+    cl.cl.cmds[cmdNum as usize] = CL_CreateCmd(cl, inp);
 }
 
 /*
@@ -667,50 +646,48 @@ delivered in the next packet, but saving a header and
 getting more delta compression will reduce total bandwidth.
 =================
 */
-pub unsafe fn CL_ReadyToSendPacket() -> ComResult<c_int> {
+pub fn CL_ReadyToSendPacket(cl: &ClState) -> ComResult<c_int> {
     let oldPacketNum: c_int;
     let delta: c_int;
 
     // don't send anything if playing back a demo
-    if client!().clc.demoplaying != 0 || client!().cls.state == CA_CINEMATIC {
+    if cl.clc.demoplaying != 0 || cl.cls.state == CA_CINEMATIC {
         return Ok(QFALSE);
     }
 
     // If we are downloading, we send no less than 50ms between packets
-    if client!().clc.downloadTempName[0] != 0
-        && client!().cls.realtime.wrapping_sub(client!().clc.lastPacketSentTime) < 50
-    {
+    if cl.clc.downloadTempName[0] != 0 && cl.cls.realtime.wrapping_sub(cl.clc.lastPacketSentTime) < 50 {
         return Ok(QFALSE);
     }
 
     // if we don't have a valid gamestate yet, only send
     // one packet a second
-    if client!().cls.state != CA_ACTIVE
-        && client!().cls.state != CA_PRIMED
-        && client!().clc.downloadTempName[0] == 0
-        && client!().cls.realtime.wrapping_sub(client!().clc.lastPacketSentTime) < 1000
+    if cl.cls.state != CA_ACTIVE
+        && cl.cls.state != CA_PRIMED
+        && cl.clc.downloadTempName[0] == 0
+        && cl.cls.realtime.wrapping_sub(cl.clc.lastPacketSentTime) < 1000
     {
         return Ok(QFALSE);
     }
 
     // send every frame for loopbacks
-    if client!().clc.netchan.remoteAddress.type_ == NA_LOOPBACK {
+    if cl.clc.netchan.remoteAddress.type_ == NA_LOOPBACK {
         return Ok(QTRUE);
     }
 
     // send every frame for LAN
-    if Sys_IsLANAddress(client!().clc.netchan.remoteAddress) != 0 {
+    if qcommon::host::platform().is_lan_address(cl.clc.netchan.remoteAddress) {
         return Ok(QTRUE);
     }
 
     // check for exceeding cl_maxpackets
     if cl_maxpackets.get().integer() < 15 {
-        Cvar_Set(c!("cl_maxpackets"), c!("15"))?;
+        Cvar_Set(c"cl_maxpackets", c"15")?;
     } else if cl_maxpackets.get().integer() > 125 {
-        Cvar_Set(c!("cl_maxpackets"), c!("125"))?;
+        Cvar_Set(c"cl_maxpackets", c"125")?;
     }
-    oldPacketNum = client!().clc.netchan.outgoingSequence.wrapping_sub(1) & PACKET_MASK;
-    delta = client!().cls.realtime.wrapping_sub(client!().cl.outPackets[oldPacketNum as usize].p_realtime);
+    oldPacketNum = cl.clc.netchan.outgoingSequence.wrapping_sub(1) & PACKET_MASK;
+    delta = cl.cls.realtime.wrapping_sub(cl.cl.outPackets[oldPacketNum as usize].p_realtime);
     if delta < 1000 / cl_maxpackets.get().integer() {
         // the accumulated commands will go out in the next packet
         return Ok(QFALSE);
@@ -740,50 +717,45 @@ During normal gameplay, a client packet will contain something like:
 
 ===================
 */
-pub unsafe fn CL_WritePacket() -> ComResult<()> {
-    let mut buf: msg_t = std::mem::zeroed();
-    let mut data = [0u8; MAX_MSGLEN as usize];
+pub fn CL_WritePacket(cl: &mut ClState) -> ComResult<()> {
+    let mut buf = msg_t::with_capacity(MAX_MSGLEN as c_int);
     let mut i: c_int;
     let mut j: c_int;
-    let mut cmd: *mut usercmd_t;
-    let mut oldcmd: *mut usercmd_t;
-    let mut nullcmd: usercmd_t = std::mem::zeroed();
+    let mut oldcmd: usercmd_t;
+    let nullcmd: usercmd_t = usercmd_t::default();
     let packetNum: c_int;
     let oldPacketNum: c_int;
     let mut count: c_int;
     let mut key: c_int;
 
     // don't send anything if playing back a demo
-    if client!().clc.demoplaying != 0 || client!().cls.state == CA_CINEMATIC {
+    if cl.clc.demoplaying != 0 || cl.cls.state == CA_CINEMATIC {
         return Ok(());
     }
 
-    Com_Memset(addr_of_mut!(nullcmd) as *mut _, 0, std::mem::size_of::<usercmd_t>());
-    oldcmd = addr_of_mut!(nullcmd);
-
-    MSG_Init(&mut buf, data.as_mut_ptr(), data.len() as c_int);
+    oldcmd = nullcmd;
 
     MSG_Bitstream(&mut buf);
     // write the current serverId so the server
     // can tell if this is from the current gameState
-    MSG_WriteLong(&mut buf, client!().cl.serverId)?;
+    MSG_WriteLong(&mut buf, cl.cl.serverId)?;
 
     // write the last message we received, which can
     // be used for delta compression, and is also used
     // to tell if we dropped a gamestate
-    MSG_WriteLong(&mut buf, client!().clc.serverMessageSequence)?;
+    MSG_WriteLong(&mut buf, cl.clc.serverMessageSequence)?;
 
     // write the last reliable message we received
-    MSG_WriteLong(&mut buf, client!().clc.serverCommandSequence)?;
+    MSG_WriteLong(&mut buf, cl.clc.serverCommandSequence)?;
 
     // write any unacknowledged clientCommands
-    i = client!().clc.reliableAcknowledge.wrapping_add(1);
-    while i <= client!().clc.reliableSequence {
+    i = cl.clc.reliableAcknowledge.wrapping_add(1);
+    while i <= cl.clc.reliableSequence {
         MSG_WriteByte(&mut buf, clc_clientCommand as c_int)?;
         MSG_WriteLong(&mut buf, i)?;
         MSG_WriteString(
             &mut buf,
-            CStr::from_ptr(client!().clc.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr()),
+            q3shared::q_shared::cstr(&cl.clc.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize]),
         )?;
         i += 1;
     }
@@ -792,13 +764,13 @@ pub unsafe fn CL_WritePacket() -> ComResult<()> {
     // few packet, so even if a couple packets are dropped in a row,
     // all the cmds will make it to the server
     if cl_packetdup.get().integer() < 0 {
-        Cvar_Set(c!("cl_packetdup"), c!("0"))?;
+        Cvar_Set(c"cl_packetdup", c"0")?;
     } else if cl_packetdup.get().integer() > 5 {
-        Cvar_Set(c!("cl_packetdup"), c!("5"))?;
+        Cvar_Set(c"cl_packetdup", c"5")?;
     }
     oldPacketNum =
-        client!().clc.netchan.outgoingSequence.wrapping_sub(1).wrapping_sub(cl_packetdup.get().integer()) & PACKET_MASK;
-    count = client!().cl.cmdNumber.wrapping_sub(client!().cl.outPackets[oldPacketNum as usize].p_cmdNumber);
+        cl.clc.netchan.outgoingSequence.wrapping_sub(1).wrapping_sub(cl_packetdup.get().integer()) & PACKET_MASK;
+    count = cl.cl.cmdNumber.wrapping_sub(cl.cl.outPackets[oldPacketNum as usize].p_cmdNumber);
     if count > MAX_PACKET_USERCMDS {
         count = MAX_PACKET_USERCMDS;
         com_printf!(c!("MAX_PACKET_USERCMDS\n"));
@@ -810,9 +782,9 @@ pub unsafe fn CL_WritePacket() -> ComResult<()> {
 
         // begin a client move command
         if cl_nodelta.get().integer() != 0
-            || client!().cl.snap.valid == 0
-            || client!().clc.demowaiting != 0
-            || client!().clc.serverMessageSequence != client!().cl.snap.messageNum
+            || cl.cl.snap.valid == 0
+            || cl.clc.demowaiting != 0
+            || cl.clc.serverMessageSequence != cl.cl.snap.messageNum
         {
             MSG_WriteByte(&mut buf, clc_moveNoDelta as c_int)?;
         } else {
@@ -823,22 +795,21 @@ pub unsafe fn CL_WritePacket() -> ComResult<()> {
         MSG_WriteByte(&mut buf, count)?;
 
         // use the checksum feed in the key
-        key = client!().clc.checksumFeed;
+        key = cl.clc.checksumFeed;
         // also use the message acknowledge
-        key ^= client!().clc.serverMessageSequence;
+        key ^= cl.clc.serverMessageSequence;
         // also use the last acknowledged server command in the key
         key ^= Com_HashKey(
-            client!().clc.serverCommands[(client!().clc.serverCommandSequence & (MAX_RELIABLE_COMMANDS - 1)) as usize]
-                .as_mut_ptr(),
+            &cl.clc.serverCommands[(cl.clc.serverCommandSequence & (MAX_RELIABLE_COMMANDS - 1)) as usize],
             32,
         );
 
         // write all the commands, including the predicted command
         i = 0;
         while i < count {
-            j = client!().cl.cmdNumber.wrapping_sub(count).wrapping_add(i).wrapping_add(1) & CMD_MASK;
-            cmd = addr_of_mut!(client!().cl.cmds[j as usize]);
-            MSG_WriteDeltaUsercmdKey(&mut buf, key, &*oldcmd, &*cmd)?;
+            j = cl.cl.cmdNumber.wrapping_sub(count).wrapping_add(i).wrapping_add(1) & CMD_MASK;
+            let cmd = cl.cl.cmds[j as usize];
+            MSG_WriteDeltaUsercmdKey(&mut buf, key, &oldcmd, &cmd)?;
             oldcmd = cmd;
             i += 1;
         }
@@ -847,26 +818,26 @@ pub unsafe fn CL_WritePacket() -> ComResult<()> {
     //
     // deliver the message
     //
-    packetNum = client!().clc.netchan.outgoingSequence & PACKET_MASK;
-    client!().cl.outPackets[packetNum as usize].p_realtime = client!().cls.realtime;
-    client!().cl.outPackets[packetNum as usize].p_serverTime = (*oldcmd).serverTime;
-    client!().cl.outPackets[packetNum as usize].p_cmdNumber = client!().cl.cmdNumber;
-    client!().clc.lastPacketSentTime = client!().cls.realtime;
+    packetNum = cl.clc.netchan.outgoingSequence & PACKET_MASK;
+    cl.cl.outPackets[packetNum as usize].p_realtime = cl.cls.realtime;
+    cl.cl.outPackets[packetNum as usize].p_serverTime = oldcmd.serverTime;
+    cl.cl.outPackets[packetNum as usize].p_cmdNumber = cl.cl.cmdNumber;
+    cl.clc.lastPacketSentTime = cl.cls.realtime;
 
     if cl_showSend.get().integer() != 0 {
         com_printf!(c!("%i "), buf.cursize);
     }
 
-    CL_Netchan_Transmit(addr_of_mut!(client!().clc.netchan), &mut buf)?;
+    CL_Netchan_Transmit(cl, &mut buf)?;
 
     // clients never really should have messages large enough
     // to fragment, but in case they do, fire them all off
     // at once
     // TTimo: this causes a packet burst, which is bad karma for winsock
     // added a WARNING message, we'll see if there are legit situations where this happens
-    while client!().clc.netchan.unsentFragments != 0 {
+    while cl.clc.netchan.unsentFragments != 0 {
         com_dprintf!(c!("WARNING: #462 unsent fragments (not supposed to happen!)\n"));
-        CL_Netchan_TransmitNextFragment(addr_of_mut!(client!().clc.netchan))?;
+        CL_Netchan_TransmitNextFragment(cl)?;
     }
     Ok(())
 }
@@ -878,9 +849,9 @@ CL_SendCmd
 Called every frame to builds and sends a command packet to the server.
 =================
 */
-pub unsafe fn CL_SendCmd() -> ComResult<()> {
+pub fn CL_SendCmd(cl: &mut ClState) -> ComResult<()> {
     // don't send any message if not connected
-    if client!().cls.state < CA_CONNECTED {
+    if cl.cls.state < CA_CONNECTED {
         return Ok(());
     }
 
@@ -890,17 +861,17 @@ pub unsafe fn CL_SendCmd() -> ComResult<()> {
     }
 
     // we create commands even if a demo is playing,
-    CL_CreateNewCommands(INPUT.get());
+    CL_CreateNewCommands(cl, &mut INPUT.enter());
 
     // don't send a packet if the last packet was sent too recently
-    if CL_ReadyToSendPacket()? == 0 {
+    if CL_ReadyToSendPacket(cl)? == 0 {
         if cl_showSend.get().integer() != 0 {
             com_printf!(c!(". "));
         }
         return Ok(());
     }
 
-    CL_WritePacket()?;
+    CL_WritePacket(cl)?;
     Ok(())
 }
 
@@ -909,69 +880,69 @@ pub unsafe fn CL_SendCmd() -> ComResult<()> {
 CL_InitInput
 ============
 */
-pub unsafe fn CL_InitInput() -> ComResult<()> {
-    cmd_add_command(c!("centerview"), Some(IN_CenterView));
+pub fn CL_InitInput() -> ComResult<()> {
+    Cmd_AddCommand(c"centerview", IN_CenterView);
 
-    cmd_add_command(c!("+moveup"), Some(IN_UpDown));
-    cmd_add_command(c!("-moveup"), Some(IN_UpUp));
-    cmd_add_command(c!("+movedown"), Some(IN_DownDown));
-    cmd_add_command(c!("-movedown"), Some(IN_DownUp));
-    cmd_add_command(c!("+left"), Some(IN_LeftDown));
-    cmd_add_command(c!("-left"), Some(IN_LeftUp));
-    cmd_add_command(c!("+right"), Some(IN_RightDown));
-    cmd_add_command(c!("-right"), Some(IN_RightUp));
-    cmd_add_command(c!("+forward"), Some(IN_ForwardDown));
-    cmd_add_command(c!("-forward"), Some(IN_ForwardUp));
-    cmd_add_command(c!("+back"), Some(IN_BackDown));
-    cmd_add_command(c!("-back"), Some(IN_BackUp));
-    cmd_add_command(c!("+lookup"), Some(IN_LookupDown));
-    cmd_add_command(c!("-lookup"), Some(IN_LookupUp));
-    cmd_add_command(c!("+lookdown"), Some(IN_LookdownDown));
-    cmd_add_command(c!("-lookdown"), Some(IN_LookdownUp));
-    cmd_add_command(c!("+strafe"), Some(IN_StrafeDown));
-    cmd_add_command(c!("-strafe"), Some(IN_StrafeUp));
-    cmd_add_command(c!("+moveleft"), Some(IN_MoveleftDown));
-    cmd_add_command(c!("-moveleft"), Some(IN_MoveleftUp));
-    cmd_add_command(c!("+moveright"), Some(IN_MoverightDown));
-    cmd_add_command(c!("-moveright"), Some(IN_MoverightUp));
-    cmd_add_command(c!("+speed"), Some(IN_SpeedDown));
-    cmd_add_command(c!("-speed"), Some(IN_SpeedUp));
-    cmd_add_command(c!("+attack"), Some(IN_Button0Down));
-    cmd_add_command(c!("-attack"), Some(IN_Button0Up));
-    cmd_add_command(c!("+button0"), Some(IN_Button0Down));
-    cmd_add_command(c!("-button0"), Some(IN_Button0Up));
-    cmd_add_command(c!("+button1"), Some(IN_Button1Down));
-    cmd_add_command(c!("-button1"), Some(IN_Button1Up));
-    cmd_add_command(c!("+button2"), Some(IN_Button2Down));
-    cmd_add_command(c!("-button2"), Some(IN_Button2Up));
-    cmd_add_command(c!("+button3"), Some(IN_Button3Down));
-    cmd_add_command(c!("-button3"), Some(IN_Button3Up));
-    cmd_add_command(c!("+button4"), Some(IN_Button4Down));
-    cmd_add_command(c!("-button4"), Some(IN_Button4Up));
-    cmd_add_command(c!("+button5"), Some(IN_Button5Down));
-    cmd_add_command(c!("-button5"), Some(IN_Button5Up));
-    cmd_add_command(c!("+button6"), Some(IN_Button6Down));
-    cmd_add_command(c!("-button6"), Some(IN_Button6Up));
-    cmd_add_command(c!("+button7"), Some(IN_Button7Down));
-    cmd_add_command(c!("-button7"), Some(IN_Button7Up));
-    cmd_add_command(c!("+button8"), Some(IN_Button8Down));
-    cmd_add_command(c!("-button8"), Some(IN_Button8Up));
-    cmd_add_command(c!("+button9"), Some(IN_Button9Down));
-    cmd_add_command(c!("-button9"), Some(IN_Button9Up));
-    cmd_add_command(c!("+button10"), Some(IN_Button10Down));
-    cmd_add_command(c!("-button10"), Some(IN_Button10Up));
-    cmd_add_command(c!("+button11"), Some(IN_Button11Down));
-    cmd_add_command(c!("-button11"), Some(IN_Button11Up));
-    cmd_add_command(c!("+button12"), Some(IN_Button12Down));
-    cmd_add_command(c!("-button12"), Some(IN_Button12Up));
-    cmd_add_command(c!("+button13"), Some(IN_Button13Down));
-    cmd_add_command(c!("-button13"), Some(IN_Button13Up));
-    cmd_add_command(c!("+button14"), Some(IN_Button14Down));
-    cmd_add_command(c!("-button14"), Some(IN_Button14Up));
-    cmd_add_command(c!("+mlook"), Some(IN_MLookDown));
-    cmd_add_command(c!("-mlook"), Some(IN_MLookUp));
+    Cmd_AddCommand(c"+moveup", IN_UpDown);
+    Cmd_AddCommand(c"-moveup", IN_UpUp);
+    Cmd_AddCommand(c"+movedown", IN_DownDown);
+    Cmd_AddCommand(c"-movedown", IN_DownUp);
+    Cmd_AddCommand(c"+left", IN_LeftDown);
+    Cmd_AddCommand(c"-left", IN_LeftUp);
+    Cmd_AddCommand(c"+right", IN_RightDown);
+    Cmd_AddCommand(c"-right", IN_RightUp);
+    Cmd_AddCommand(c"+forward", IN_ForwardDown);
+    Cmd_AddCommand(c"-forward", IN_ForwardUp);
+    Cmd_AddCommand(c"+back", IN_BackDown);
+    Cmd_AddCommand(c"-back", IN_BackUp);
+    Cmd_AddCommand(c"+lookup", IN_LookupDown);
+    Cmd_AddCommand(c"-lookup", IN_LookupUp);
+    Cmd_AddCommand(c"+lookdown", IN_LookdownDown);
+    Cmd_AddCommand(c"-lookdown", IN_LookdownUp);
+    Cmd_AddCommand(c"+strafe", IN_StrafeDown);
+    Cmd_AddCommand(c"-strafe", IN_StrafeUp);
+    Cmd_AddCommand(c"+moveleft", IN_MoveleftDown);
+    Cmd_AddCommand(c"-moveleft", IN_MoveleftUp);
+    Cmd_AddCommand(c"+moveright", IN_MoverightDown);
+    Cmd_AddCommand(c"-moveright", IN_MoverightUp);
+    Cmd_AddCommand(c"+speed", IN_SpeedDown);
+    Cmd_AddCommand(c"-speed", IN_SpeedUp);
+    Cmd_AddCommand(c"+attack", IN_Button0Down);
+    Cmd_AddCommand(c"-attack", IN_Button0Up);
+    Cmd_AddCommand(c"+button0", IN_Button0Down);
+    Cmd_AddCommand(c"-button0", IN_Button0Up);
+    Cmd_AddCommand(c"+button1", IN_Button1Down);
+    Cmd_AddCommand(c"-button1", IN_Button1Up);
+    Cmd_AddCommand(c"+button2", IN_Button2Down);
+    Cmd_AddCommand(c"-button2", IN_Button2Up);
+    Cmd_AddCommand(c"+button3", IN_Button3Down);
+    Cmd_AddCommand(c"-button3", IN_Button3Up);
+    Cmd_AddCommand(c"+button4", IN_Button4Down);
+    Cmd_AddCommand(c"-button4", IN_Button4Up);
+    Cmd_AddCommand(c"+button5", IN_Button5Down);
+    Cmd_AddCommand(c"-button5", IN_Button5Up);
+    Cmd_AddCommand(c"+button6", IN_Button6Down);
+    Cmd_AddCommand(c"-button6", IN_Button6Up);
+    Cmd_AddCommand(c"+button7", IN_Button7Down);
+    Cmd_AddCommand(c"-button7", IN_Button7Up);
+    Cmd_AddCommand(c"+button8", IN_Button8Down);
+    Cmd_AddCommand(c"-button8", IN_Button8Up);
+    Cmd_AddCommand(c"+button9", IN_Button9Down);
+    Cmd_AddCommand(c"-button9", IN_Button9Up);
+    Cmd_AddCommand(c"+button10", IN_Button10Down);
+    Cmd_AddCommand(c"-button10", IN_Button10Up);
+    Cmd_AddCommand(c"+button11", IN_Button11Down);
+    Cmd_AddCommand(c"-button11", IN_Button11Up);
+    Cmd_AddCommand(c"+button12", IN_Button12Down);
+    Cmd_AddCommand(c"-button12", IN_Button12Up);
+    Cmd_AddCommand(c"+button13", IN_Button13Down);
+    Cmd_AddCommand(c"-button13", IN_Button13Up);
+    Cmd_AddCommand(c"+button14", IN_Button14Down);
+    Cmd_AddCommand(c"-button14", IN_Button14Up);
+    Cmd_AddCommand(c"+mlook", IN_MLookDown);
+    Cmd_AddCommand(c"-mlook", IN_MLookUp);
 
-    cl_nodelta.set(CvarRef::from_ptr(Cvar_Get(c!("cl_nodelta"), c!("0"), 0)?));
-    cl_debugMove.set(CvarRef::from_ptr(Cvar_Get(c!("cl_debugMove"), c!("0"), 0)?));
+    cl_nodelta.set(Some(Cvar_Get(c"cl_nodelta", c"0", 0)?));
+    cl_debugMove.set(Some(Cvar_Get(c"cl_debugMove", c"0", 0)?));
     Ok(())
 }

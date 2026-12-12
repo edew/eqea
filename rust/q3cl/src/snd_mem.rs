@@ -20,14 +20,15 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use q3shared::error::ComResult;
-use std::ffi::{c_char, c_int, c_void, CStr};
+use std::ffi::{c_int, CStr};
 use std::mem::size_of;
 
 use crate::shared::*;
 use crate::snd_dma::{S_FreeOldestSound, Sound};
 use q3shared::index::Idx;
+use q3shared::q_shared::cstr;
 
-const DEF_COMSOUNDMEGS: *const c_char = c!("8");
+const DEF_COMSOUNDMEGS: &CStr = c"8";
 
 /*
 ===============================================================================
@@ -60,7 +61,7 @@ pub fn SND_free(m: &mut SndMem, i: usize) {
 }
 
 /// A free chunk's index
-pub unsafe fn SND_malloc(snd: &mut Sound) -> usize {
+pub fn SND_malloc(snd: &mut Sound) -> usize {
     while snd.mem.free.is_empty() {
         S_FreeOldestSound(snd);
     }
@@ -74,19 +75,18 @@ pub unsafe fn SND_malloc(snd: &mut Sound) -> usize {
     i
 }
 
-pub unsafe fn SND_setup(m: &mut SndMem) -> ComResult<()> {
-    let cv = Cvar_Get(c!("com_soundMegs"), DEF_COMSOUNDMEGS, (CVAR_LATCH | CVAR_ARCHIVE) as c_int)?;
+pub fn SND_setup(m: &mut SndMem) -> ComResult<()> {
+    let cv = Cvar_Get(c"com_soundMegs", DEF_COMSOUNDMEGS, (CVAR_LATCH | CVAR_ARCHIVE) as c_int)?;
 
-    let scs: c_int = (*cv).integer.wrapping_mul(1536);
+    let scs: c_int = cv.integer().wrapping_mul(1536);
     let n = scs.max(0) as usize;
 
-    // SAFETY: sndBuffer is integers and an index (none)
-    m.buffer = (0..n).map(|_| std::mem::zeroed()).collect();
+    m.buffer = vec![sndBuffer { sndChunk: [0; SND_CHUNK_SIZE as usize], next: Idx::NONE, size: 0 }; n];
     m.inUse = (scs as usize).wrapping_mul(size_of::<sndBuffer>()) as c_int;
     // the C's chain hands out the last chunk first
     m.free = (0..n as u32).collect();
 
-    com_printf!(c!("Sound memory manager started\n"));
+    com_printf!(c"Sound memory manager started\n".as_ptr());
     Ok(())
 }
 
@@ -188,7 +188,7 @@ fn source_sample(data: &[u8], inwidth: c_int, srcsample: c_int) -> c_int {
 
 /// resample / decimate to the current source rate; `data` is the file from
 /// the first sample on
-pub unsafe fn ResampleSfx(snd: &mut Sound, sfx: usize, inrate: c_int, inwidth: c_int, data: &[u8]) -> ComResult<()> {
+pub fn ResampleSfx(snd: &mut Sound, sfx: usize, inrate: c_int, inwidth: c_int, data: &[u8]) -> ComResult<()> {
     let stepscale: f32 = inrate as f32 / snd.dma.speed as f32; // this is usually 0.5, 1, or 2
 
     let outcount: c_int = c_ftoi(snd.s_knownSfx[sfx].soundLength as f32 / stepscale);
@@ -223,38 +223,33 @@ pub unsafe fn ResampleSfx(snd: &mut Sound, sfx: usize, inrate: c_int, inwidth: c
 
 /// The filename may be different than sfx->name in the case of a forced
 /// fallback of a player specific sound
-pub unsafe fn S_LoadSound(snd: &mut Sound, sfx: usize) -> ComResult<c_int> {
-    let mut data: *mut u8 = null_mut();
-
+pub fn S_LoadSound(snd: &mut Sound, sfx: usize) -> ComResult<c_int> {
     // player specific sounds are never directly loaded
-    if snd.s_knownSfx[sfx].soundName[0] == b'*' as c_char {
+    if snd.s_knownSfx[sfx].soundName[0] == b'*' as _ {
         return Ok(QFALSE);
     }
 
     // load it in
-    let size = FS_ReadFile(snd.s_knownSfx[sfx].soundName.as_ptr(), addr_of_mut!(data) as *mut *mut c_void)?;
-    if data.is_null() {
+    let name = snd.s_knownSfx[sfx].soundName;
+    let Some(file) = FS_ReadFile(cstr(&name))? else {
         return Ok(QFALSE);
-    }
-    // SAFETY: FS_ReadFile gave `size` bytes at `data`, freed below
-    let file = std::slice::from_raw_parts(data, size.max(0) as usize);
+    };
 
-    let (info, error) = GetWavinfo(file);
+    let (info, error) = GetWavinfo(&file);
     if let Some(error) = error {
-        com_printf!(c!("%s"), error.as_ptr());
+        com_printf!(c"%s".as_ptr(), error.as_ptr());
     }
     if info.channels != 1 {
-        com_printf!(c!("%s is a stereo wav file\n"), snd.s_knownSfx[sfx].soundName.as_ptr());
-        FS_FreeFile(data as *mut c_void)?;
+        com_printf!(c"%s is a stereo wav file\n".as_ptr(), name.as_ptr());
         return Ok(QFALSE);
     }
 
     if info.width == 1 {
-        com_dprintf!(c!("^3WARNING: %s is a 8 bit wav file\n"), snd.s_knownSfx[sfx].soundName.as_ptr());
+        com_dprintf!(c"^3WARNING: %s is a 8 bit wav file\n".as_ptr(), name.as_ptr());
     }
 
     if info.rate != 22050 {
-        com_dprintf!(c!("^3WARNING: %s is not a 22kHz wav file\n"), snd.s_knownSfx[sfx].soundName.as_ptr());
+        com_dprintf!(c"^3WARNING: %s is not a 22kHz wav file\n".as_ptr(), name.as_ptr());
     }
 
     snd.s_knownSfx[sfx].lastTimeUsed = Com_Milliseconds().wrapping_add(1);
@@ -265,13 +260,11 @@ pub unsafe fn S_LoadSound(snd: &mut Sound, sfx: usize) -> ComResult<c_int> {
     snd.s_knownSfx[sfx].soundData = Idx::NONE;
     ResampleSfx(snd, sfx, info.rate, info.width, src)?;
 
-    FS_FreeFile(data as *mut c_void)?;
-
     Ok(QTRUE)
 }
 
-pub unsafe fn S_DisplayFreeMemory(m: &SndMem) {
-    com_printf!(c!("%d bytes free sound buffer memory, %d total used\n"), m.inUse, m.totalInUse);
+pub fn S_DisplayFreeMemory(m: &SndMem) {
+    com_printf!(c"%d bytes free sound buffer memory, %d total used\n".as_ptr(), m.inUse, m.totalInUse);
 }
 
 #[cfg(test)]

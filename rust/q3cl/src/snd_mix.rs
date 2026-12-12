@@ -22,7 +22,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_int, c_ulong};
+use std::ffi::c_int;
 
 use crate::shared::*;
 use crate::snd_dma::{s_testsound, s_volume, Sound};
@@ -32,40 +32,43 @@ use q3shared::index::Idx;
 /// S_TransferStereo16 and S_WriteLinearBlastStereo16, whose globals served
 /// an x86 asm version): the paint buffer from s_paintedtime to endtime,
 /// shifted to 16 bits and clamped, into the ring at its position.
-unsafe fn S_TransferStereo16(snd: &mut Sound, pbuf: *mut c_ulong, endtime: c_int) {
-    let mut src = addr_of_mut!(snd.paintbuffer) as *const c_int;
+fn S_TransferStereo16(snd: &mut Sound, endtime: c_int) {
+    // the paint buffer as the C's flat ints: left, right, left ...
+    let flat = |pb: &[portable_samplepair_t], k: usize| match pb.get(k >> 1) {
+        Some(s) if k & 1 == 0 => s.left,
+        Some(s) => s.right,
+        None => 0,
+    };
+    let mut src: usize = 0;
     let mut ls_paintedtime = snd.s_paintedtime;
 
     while ls_paintedtime < endtime {
         // handle recirculating buffer issues
         let lpos = ls_paintedtime & ((snd.dma.samples >> 1) - 1);
-        let out = (pbuf as *mut i16).offset((lpos << 1) as isize);
+        let out = (lpos << 1) as usize * 2;
 
         let mut count = (snd.dma.samples >> 1) - lpos;
         if ls_paintedtime.wrapping_add(count) > endtime {
             count = endtime - ls_paintedtime;
         }
-
-        // write a linear blast of samples
-        for i in 0..(count << 1).max(0) as isize {
-            *out.offset(i) = (*src.offset(i) >> 8).clamp(-32768, 0x7fff) as i16;
+        if count <= 0 {
+            break;
         }
 
-        src = src.offset((count << 1) as isize);
+        // write a linear blast of samples
+        for i in 0..(count << 1) as usize {
+            let v = (flat(&snd.paintbuffer, src + i) >> 8).clamp(-32768, 0x7fff) as i16;
+            if let Some(d) = snd.dma.buffer.get_mut(out + 2 * i..out + 2 * i + 2) {
+                d.copy_from_slice(&v.to_ne_bytes());
+            }
+        }
+
+        src += (count << 1) as usize;
         ls_paintedtime += count;
     }
 }
 
-pub unsafe fn S_TransferPaintBuffer(snd: &mut Sound, endtime: c_int) {
-    let mut out_idx: c_int;
-    let mut count: c_int;
-    let out_mask: c_int;
-    let mut p: *mut c_int;
-    let step: c_int;
-    let mut val: c_int;
-
-    let pbuf = snd.dma.buffer as *mut c_ulong;
-
+pub fn S_TransferPaintBuffer(snd: &mut Sound, endtime: c_int) {
     if s_testsound.get().integer() != 0 {
         // write a fixed sine wave
         let count = endtime - snd.s_paintedtime;
@@ -78,41 +81,35 @@ pub unsafe fn S_TransferPaintBuffer(snd: &mut Sound, endtime: c_int) {
 
     if snd.dma.samplebits == 16 && snd.dma.channels == 2 {
         // optimized case
-        S_TransferStereo16(snd, pbuf, endtime);
+        S_TransferStereo16(snd, endtime);
     } else {
         // general case
-        p = addr_of_mut!(snd.paintbuffer) as *mut c_int;
-        count = (endtime - snd.s_paintedtime).wrapping_mul(snd.dma.channels);
-        out_mask = snd.dma.samples - 1;
-        out_idx = snd.s_paintedtime.wrapping_mul(snd.dma.channels) & out_mask;
-        step = 3 - snd.dma.channels;
+        let mut count = (endtime - snd.s_paintedtime).wrapping_mul(snd.dma.channels);
+        let out_mask = snd.dma.samples - 1;
+        let mut out_idx = snd.s_paintedtime.wrapping_mul(snd.dma.channels) & out_mask;
+        let step = (3 - snd.dma.channels) as usize;
+        let mut p: usize = 0;
 
-        if snd.dma.samplebits == 16 {
-            let out = pbuf as *mut i16;
+        let bits = snd.dma.samplebits;
+        if bits == 16 || bits == 8 {
             while count != 0 {
-                count -= 1;
-                val = *p >> 8;
-                p = p.offset(step as isize);
-                if val > 0x7fff {
-                    val = 0x7fff;
-                } else if val < -32768 {
-                    val = -32768;
+                count = count.wrapping_sub(1);
+                let k = p;
+                p = p.wrapping_add(step);
+                let raw = match snd.paintbuffer.get(k >> 1) {
+                    Some(s) if k & 1 == 0 => s.left,
+                    Some(s) => s.right,
+                    None => 0,
+                };
+                let val = (raw >> 8).clamp(-32768, 0x7fff);
+                if bits == 16 {
+                    let at = out_idx as usize * 2;
+                    if let Some(d) = snd.dma.buffer.get_mut(at..at + 2) {
+                        d.copy_from_slice(&(val as i16).to_ne_bytes());
+                    }
+                } else if let Some(d) = snd.dma.buffer.get_mut(out_idx as usize) {
+                    *d = ((val >> 8) + 128) as u8;
                 }
-                *out.offset(out_idx as isize) = val as i16;
-                out_idx = (out_idx + 1) & out_mask;
-            }
-        } else if snd.dma.samplebits == 8 {
-            let out = pbuf as *mut u8;
-            while count != 0 {
-                count -= 1;
-                val = *p >> 8;
-                p = p.offset(step as isize);
-                if val > 0x7fff {
-                    val = 0x7fff;
-                } else if val < -32768 {
-                    val = -32768;
-                }
-                *out.offset(out_idx as isize) = ((val >> 8) + 128) as u8;
                 out_idx = (out_idx + 1) & out_mask;
             }
         }
@@ -206,32 +203,21 @@ fn chunk_or(first: Idx, chunk: usize) -> usize {
     first.get().unwrap_or(chunk)
 }
 
-pub unsafe fn S_PaintChannels(snd: &mut Sound, endtime: c_int) {
-    let mut end: c_int;
-    let mut ch: *mut channel_t;
-    let mut sc: usize;
-    let mut ltime: c_int;
-    let mut count: c_int;
-    let mut sampleOffset: c_int;
-
+pub fn S_PaintChannels(snd: &mut Sound, endtime: c_int) {
     snd.snd_vol = c_ftoi(s_volume.get().value() * 255.0);
 
     while snd.s_paintedtime < endtime {
         // if snd.paintbuffer is smaller than DMA buffer
         // we may need to fill it multiple times
-        end = endtime;
+        let mut end = endtime;
         if endtime.wrapping_sub(snd.s_paintedtime) > PAINTBUFFER_SIZE {
             end = snd.s_paintedtime + PAINTBUFFER_SIZE;
         }
 
         // clear the paint buffer to either music or zeros
         if snd.s_rawend < snd.s_paintedtime {
-            Com_Memset(
-                addr_of_mut!(snd.paintbuffer) as *mut std::ffi::c_void,
-                0,
-                ((end - snd.s_paintedtime) as isize as usize)
-                    .wrapping_mul(std::mem::size_of::<portable_samplepair_t>()),
-            );
+            let n = ((end - snd.s_paintedtime) as isize as usize).min(snd.paintbuffer.len());
+            snd.paintbuffer[..n].fill(portable_samplepair_t { left: 0, right: 0 });
         } else {
             // copy from the streaming sound source
             let stop = if end < snd.s_rawend { end } else { snd.s_rawend };
@@ -249,57 +235,51 @@ pub unsafe fn S_PaintChannels(snd: &mut Sound, endtime: c_int) {
         }
 
         // paint in the channels.
-        ch = addr_of_mut!(snd.s_channels) as *mut channel_t;
-        for _ in 0..MAX_CHANNELS {
-            let Some(thesfx) = (*ch).thesfx.get().filter(|_| (*ch).leftvol >= 1 || (*ch).rightvol >= 1) else {
-                ch = ch.add(1);
+        for ci in 0..MAX_CHANNELS as usize {
+            let ch = snd.s_channels[ci];
+            let Some(sc) = ch.thesfx.get().filter(|_| ch.leftvol >= 1 || ch.rightvol >= 1) else {
                 continue;
             };
 
-            ltime = snd.s_paintedtime;
-            sc = thesfx;
+            let ltime = snd.s_paintedtime;
 
-            sampleOffset = ltime.wrapping_sub((*ch).startSample);
-            count = end - ltime;
+            let sampleOffset = ltime.wrapping_sub(ch.startSample);
+            let mut count = end - ltime;
             if sampleOffset.wrapping_add(count) > snd.s_knownSfx[sc].soundLength {
                 count = snd.s_knownSfx[sc].soundLength.wrapping_sub(sampleOffset);
             }
 
             // the C reads before the sound here (see the module doc)
             if count > 0 && sampleOffset >= 0 {
-                S_PaintChannelFrom16(snd, &{ *ch }, sc, count, sampleOffset, ltime - snd.s_paintedtime);
+                S_PaintChannelFrom16(snd, &ch, sc, count, sampleOffset, ltime - snd.s_paintedtime);
             }
-            ch = ch.add(1);
         }
 
         // paint in the looped channels.
-        ch = addr_of_mut!(snd.loop_channels) as *mut channel_t;
-        for _ in 0..snd.numLoopChannels {
-            let Some(thesfx) = (*ch).thesfx.get().filter(|_| (*ch).leftvol != 0 || (*ch).rightvol != 0) else {
-                ch = ch.add(1);
+        for ci in 0..snd.numLoopChannels.clamp(0, MAX_CHANNELS) as usize {
+            let ch = snd.loop_channels[ci];
+            let Some(sc) = ch.thesfx.get().filter(|_| ch.leftvol != 0 || ch.rightvol != 0) else {
                 continue;
             };
 
-            ltime = snd.s_paintedtime;
-            sc = thesfx;
+            let mut ltime = snd.s_paintedtime;
 
             if snd.s_knownSfx[sc].soundData.is_none() || snd.s_knownSfx[sc].soundLength == 0 {
-                ch = ch.add(1);
                 continue;
             }
             // we might have to make two passes if it
             // is a looping sound effect and the end of
             // the sample is hit
             loop {
-                sampleOffset = ltime.wrapping_rem(snd.s_knownSfx[sc].soundLength);
+                let sampleOffset = ltime.wrapping_rem(snd.s_knownSfx[sc].soundLength);
 
-                count = end - ltime;
+                let mut count = end - ltime;
                 if sampleOffset.wrapping_add(count) > snd.s_knownSfx[sc].soundLength {
                     count = snd.s_knownSfx[sc].soundLength - sampleOffset;
                 }
 
                 if count > 0 && sampleOffset >= 0 {
-                    S_PaintChannelFrom16(snd, &{ *ch }, sc, count, sampleOffset, ltime - snd.s_paintedtime);
+                    S_PaintChannelFrom16(snd, &ch, sc, count, sampleOffset, ltime - snd.s_paintedtime);
                     ltime += count;
                 } else if sampleOffset < 0 {
                     // the C reads before the sound (see the module doc)
@@ -309,7 +289,6 @@ pub unsafe fn S_PaintChannels(snd: &mut Sound, endtime: c_int) {
                     break;
                 }
             }
-            ch = ch.add(1);
         }
 
         // transfer out according to DMA format

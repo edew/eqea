@@ -39,24 +39,39 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use crate::cl_main::client;
 use q3shared::com_err;
 use q3shared::error::ComResult;
-use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
+use std::ffi::{c_char, c_int, c_uint, CStr, CString};
 use std::sync::atomic::Ordering::Relaxed;
 
 use crate::cl_console::{Con_Bottom, Con_PageDown, Con_PageUp, Con_ToggleConsole_f, Con_Top, CON};
+use crate::cl_cgame::{cgame_event_handling, cgame_key_event};
 use crate::cl_main::{CL_AddReliableCommand, CL_Disconnect_f};
+use crate::cl_ui::{ui_key_event, ui_set_active_menu};
+use crate::types::{cgvm, enter, uivm, ClGuard, ClState};
+use q3shared::q_shared::cstr;
 use crate::cl_scrn::{SCR_DrawBigString, SCR_DrawSmallChar, SCR_DrawSmallStringExt, SCR_UpdateScreen};
 use crate::shared::*;
 use crate::snd_dma::S_StopAllSounds;
 
 const ZERO_FIELD: field_t = field_t { cursor: 0, scroll: 0, widthInChars: 0, buffer: [0; MAX_EDIT_LINE as usize] };
 
+/// One key: whether it is down, its auto-repeat count and its binding (none
+/// until `bind` or `unbind` sets one: an unbound key and a key bound to ""
+/// differ, as in the C's NULL and "")
+#[derive(Clone)]
+pub struct Key {
+    pub down: qboolean,
+    pub repeats: c_int,
+    pub binding: Option<CString>,
+}
+
+const NO_KEY: Key = Key { down: 0, repeats: 0, binding: None };
+
 /// cl_keys.c's globals: the keys and their bindings, and the console and
 /// chat edit lines with the console's history
 pub struct Keys {
-    pub keys: [qkey_t; MAX_KEYS as usize],
+    pub keys: [Key; MAX_KEYS as usize],
     pub anykeydown: qboolean,
     pub key_overstrikeMode: qboolean,
     pub historyEditLines: [field_t; COMMAND_HISTORY as usize],
@@ -68,12 +83,10 @@ pub struct Keys {
     pub chatField: field_t,
     pub chat_team: qboolean,
     pub chat_playerNum: c_int,
-    /// Key_KeynumToString's returned buffer
-    pub tinystr: [c_char; 5],
 }
 
 pub static KEYS: Global<Keys> = Global::new(Keys {
-    keys: [qkey_t { down: 0, repeats: 0, binding: std::ptr::null_mut() }; MAX_KEYS as usize],
+    keys: [NO_KEY; MAX_KEYS as usize],
     anykeydown: 0,
     key_overstrikeMode: 0,
     historyEditLines: [ZERO_FIELD; COMMAND_HISTORY as usize],
@@ -83,7 +96,6 @@ pub static KEYS: Global<Keys> = Global::new(Keys {
     chatField: ZERO_FIELD,
     chat_team: 0,
     chat_playerNum: 0,
-    tinystr: [0; 5],
 });
 
 macro_rules! kn {
@@ -211,13 +223,22 @@ pub static keynames: [(&CStr, c_int); 107] = [
 
 /// keys[keynum], or None where the C would index outside keys[]
 #[inline]
-fn key_at(keys: &mut [qkey_t; MAX_KEYS as usize], keynum: c_int) -> Option<&mut qkey_t> {
+fn key_at(keys: &mut [Key; MAX_KEYS as usize], keynum: c_int) -> Option<&mut Key> {
     keys.get_mut(usize::try_from(keynum).ok()?)
 }
 
 #[inline]
-fn key_down(keys: &[qkey_t; MAX_KEYS as usize], k: keyNum_t) -> bool {
+fn key_down(keys: &[Key; MAX_KEYS as usize], k: keyNum_t) -> bool {
     keys[k as usize].down != 0
+}
+
+/// libc's tolower in the C locale
+fn tolower(c: c_int) -> c_int {
+    if (b'A' as c_int..=b'Z' as c_int).contains(&c) {
+        c + 32
+    } else {
+        c
+    }
 }
 
 /// The C's memmove inside edit->buffer, `n` bytes from `src` to `dst`;
@@ -229,15 +250,21 @@ fn field_move(edit: &mut field_t, dst: c_int, src: c_int, n: c_int) {
     edit.buffer.copy_within(src as usize..(src + n) as usize, dst as usize);
 }
 
+/// `strlen( edit->buffer )`
+fn field_len(edit: &field_t) -> c_int {
+    cstr(&edit.buffer).to_bytes().len() as c_int
+}
+
 /// `strcat( dest, src )` into a 1024-byte buffer, cut at 1023 characters
-unsafe fn strcat_1024(dest: *mut c_char, src: *const c_char) {
-    let l1 = strlen(dest);
+fn strcat_1024(dest: &mut [c_char; 1024], src: &CStr) {
+    let l1 = cstr(dest).to_bytes().len();
     let mut i = 0usize;
-    while l1 + i < 1023 && *src.add(i) != 0 {
-        *dest.add(l1 + i) = *src.add(i);
+    let src = src.to_bytes();
+    while l1 + i < 1023 && i < src.len() {
+        dest[l1 + i] = src[i] as c_char;
         i += 1;
     }
-    *dest.add(l1 + i) = 0;
+    dest[l1 + i] = 0;
 }
 
 /*
@@ -256,7 +283,8 @@ Handles horizontal scrolling and cursor blinking
 x, y, amd width are in pixels
 ===================
 */
-pub unsafe fn Field_VariableSizeDraw(
+pub fn Field_VariableSizeDraw(
+    cl: &mut ClState,
     edit: &mut field_t,
     overstrike: qboolean,
     x: c_int,
@@ -272,20 +300,20 @@ pub unsafe fn Field_VariableSizeDraw(
     let mut str: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
     let i: c_int;
 
-    drawLen = (*edit).widthInChars;
-    len = strlen((*edit).buffer.as_ptr()) as c_int + 1;
+    drawLen = edit.widthInChars;
+    len = field_len(edit) + 1;
 
     // guarantee that cursor will be visible
     if len <= drawLen {
         prestep = 0;
     } else {
-        if (*edit).scroll.wrapping_add(drawLen) > len {
-            (*edit).scroll = len.wrapping_sub(drawLen);
-            if (*edit).scroll < 0 {
-                (*edit).scroll = 0;
+        if edit.scroll.wrapping_add(drawLen) > len {
+            edit.scroll = len.wrapping_sub(drawLen);
+            if edit.scroll < 0 {
+                edit.scroll = 0;
             }
         }
-        prestep = (*edit).scroll;
+        prestep = edit.scroll;
 
         /*
         if ( edit->cursor < len - drawLen ) {
@@ -310,23 +338,19 @@ pub unsafe fn Field_VariableSizeDraw(
     let mut k: c_int = 0;
     while k < drawLen {
         let at = prestep.wrapping_add(k);
-        str[k as usize] = if (0..MAX_EDIT_LINE).contains(&at) { (*edit).buffer[at as usize] } else { 0 };
+        str[k as usize] = if (0..MAX_EDIT_LINE).contains(&at) { edit.buffer[at as usize] } else { 0 };
         k += 1;
     }
     str[if drawLen < 0 { 0 } else { drawLen as usize }] = 0;
 
     // draw it
     if size == SMALLCHAR_WIDTH {
-        let mut color: [f32; 4] = [0.0; 4];
+        let color: [f32; 4] = [1.0; 4];
 
-        color[3] = 1.0;
-        color[2] = color[3];
-        color[1] = color[2];
-        color[0] = color[1];
-        SCR_DrawSmallStringExt(x, y, str.as_ptr(), color.as_mut_ptr(), QFALSE);
+        SCR_DrawSmallStringExt(cl, x, y, cstr(&str), &color, QFALSE);
     } else {
         // draw big string with drop shadow
-        SCR_DrawBigString(x, y, str.as_ptr(), 1.0);
+        SCR_DrawBigString(cl, x, y, cstr(&str), 1.0);
     }
 
     // draw the cursor
@@ -334,7 +358,7 @@ pub unsafe fn Field_VariableSizeDraw(
         return Ok(());
     }
 
-    if ((client!().cls.realtime >> 8) & 1) != 0 {
+    if ((cl.cls.realtime >> 8) & 1) != 0 {
         return Ok(()); // off blink
     }
 
@@ -344,20 +368,21 @@ pub unsafe fn Field_VariableSizeDraw(
         cursorChar = 10;
     }
 
-    i = drawLen.wrapping_sub(Q_PrintStrlen(str.as_ptr()).wrapping_add(1));
+    i = drawLen.wrapping_sub(Q_PrintStrlen(cstr(&str)).wrapping_add(1));
 
-    let cx = x.wrapping_add((*edit).cursor.wrapping_sub(prestep).wrapping_sub(i).wrapping_mul(size));
+    let cx = x.wrapping_add(edit.cursor.wrapping_sub(prestep).wrapping_sub(i).wrapping_mul(size));
     if size == SMALLCHAR_WIDTH {
-        SCR_DrawSmallChar(cx, y, cursorChar);
+        SCR_DrawSmallChar(cl, cx, y, cursorChar);
     } else {
         str[0] = cursorChar as c_char;
         str[1] = 0;
-        SCR_DrawBigString(cx, y, str.as_ptr(), 1.0);
+        SCR_DrawBigString(cl, cx, y, cstr(&str), 1.0);
     }
     Ok(())
 }
 
-pub unsafe fn Field_Draw(
+pub fn Field_Draw(
+    cl: &mut ClState,
     edit: &mut field_t,
     overstrike: qboolean,
     x: c_int,
@@ -365,11 +390,12 @@ pub unsafe fn Field_Draw(
     width: c_int,
     showCursor: c_int,
 ) -> ComResult<()> {
-    Field_VariableSizeDraw(edit, overstrike, x, y, width, SMALLCHAR_WIDTH, showCursor)?;
+    Field_VariableSizeDraw(cl, edit, overstrike, x, y, width, SMALLCHAR_WIDTH, showCursor)?;
     Ok(())
 }
 
-pub unsafe fn Field_BigDraw(
+pub fn Field_BigDraw(
+    cl: &mut ClState,
     edit: &mut field_t,
     overstrike: qboolean,
     x: c_int,
@@ -377,7 +403,7 @@ pub unsafe fn Field_BigDraw(
     width: c_int,
     showCursor: c_int,
 ) -> ComResult<()> {
-    Field_VariableSizeDraw(edit, overstrike, x, y, width, BIGCHAR_WIDTH, showCursor)?;
+    Field_VariableSizeDraw(cl, edit, overstrike, x, y, width, BIGCHAR_WIDTH, showCursor)?;
     Ok(())
 }
 
@@ -386,26 +412,15 @@ pub unsafe fn Field_BigDraw(
 Field_Paste
 ================
 */
-pub unsafe fn Field_Paste(edit: &mut field_t, overstrike: qboolean) -> ComResult<()> {
-    let cbd: *mut c_char;
-    let pasteLen: c_int;
-    let mut i: c_int;
-
-    cbd = Sys_GetClipboardData();
-
-    if cbd.is_null() {
+pub fn Field_Paste(edit: &mut field_t, overstrike: qboolean) -> ComResult<()> {
+    let Some(cbd) = Sys_GetClipboardData() else {
         return Ok(());
-    }
+    };
 
     // send as if typed, so insert / overstrike works properly
-    pasteLen = strlen(cbd) as c_int;
-    i = 0;
-    while i < pasteLen {
-        Field_CharEvent(edit, overstrike, *cbd.offset(i as isize) as c_int)?;
-        i += 1;
+    for &b in cbd.as_bytes() {
+        Field_CharEvent(edit, overstrike, b as c_char as c_int)?;
     }
-
-    Z_Free(cbd as *mut c_void);
     Ok(())
 }
 
@@ -419,9 +434,9 @@ in-game talk, and menu fields
 Key events are used for non-printable characters, others are gotten from char events.
 =================
 */
-pub unsafe fn Field_KeyDownEvent(
+pub fn Field_KeyDownEvent(
     edit: &mut field_t,
-    keys: &[qkey_t; MAX_KEYS as usize],
+    keys: &[Key; MAX_KEYS as usize],
     overstrike: &mut qboolean,
     key: c_int,
 ) -> ComResult<()> {
@@ -433,43 +448,43 @@ pub unsafe fn Field_KeyDownEvent(
         return Ok(());
     }
 
-    len = strlen((*edit).buffer.as_ptr()) as c_int;
+    len = field_len(edit);
 
     if key == K_DEL as c_int {
-        if (*edit).cursor < len {
-            field_move(edit, (*edit).cursor, (*edit).cursor + 1, len - (*edit).cursor);
+        if edit.cursor < len {
+            field_move(edit, edit.cursor, edit.cursor + 1, len - edit.cursor);
         }
         return Ok(());
     }
 
     if key == K_RIGHTARROW as c_int {
-        if (*edit).cursor < len {
-            (*edit).cursor += 1;
+        if edit.cursor < len {
+            edit.cursor += 1;
         }
 
-        if (*edit).cursor >= (*edit).scroll.wrapping_add((*edit).widthInChars) && (*edit).cursor <= len {
-            (*edit).scroll = (*edit).scroll.wrapping_add(1);
+        if edit.cursor >= edit.scroll.wrapping_add(edit.widthInChars) && edit.cursor <= len {
+            edit.scroll = edit.scroll.wrapping_add(1);
         }
         return Ok(());
     }
 
     if key == K_LEFTARROW as c_int {
-        if (*edit).cursor > 0 {
-            (*edit).cursor -= 1;
+        if edit.cursor > 0 {
+            edit.cursor -= 1;
         }
-        if (*edit).cursor < (*edit).scroll {
-            (*edit).scroll = (*edit).scroll.wrapping_sub(1);
+        if edit.cursor < edit.scroll {
+            edit.scroll = edit.scroll.wrapping_sub(1);
         }
         return Ok(());
     }
 
     if key == K_HOME as c_int || (tolower(key) == b'a' as c_int && key_down(keys, K_CTRL)) {
-        (*edit).cursor = 0;
+        edit.cursor = 0;
         return Ok(());
     }
 
     if key == K_END as c_int || (tolower(key) == b'e' as c_int && key_down(keys, K_CTRL)) {
-        (*edit).cursor = len;
+        edit.cursor = len;
         return Ok(());
     }
 
@@ -484,7 +499,7 @@ pub unsafe fn Field_KeyDownEvent(
 Field_CharEvent
 ==================
 */
-pub unsafe fn Field_CharEvent(edit: &mut field_t, overstrike: qboolean, ch: c_int) -> ComResult<()> {
+pub fn Field_CharEvent(edit: &mut field_t, overstrike: qboolean, ch: c_int) -> ComResult<()> {
     let len: c_int;
 
     if ch == (b'v' - b'a' + 1) as c_int {
@@ -499,15 +514,15 @@ pub unsafe fn Field_CharEvent(edit: &mut field_t, overstrike: qboolean, ch: c_in
         return Ok(());
     }
 
-    len = strlen((*edit).buffer.as_ptr()) as c_int;
+    len = field_len(edit);
 
     if ch == (b'h' - b'a' + 1) as c_int {
         // ctrl-h is backspace
-        if (*edit).cursor > 0 {
-            field_move(edit, (*edit).cursor - 1, (*edit).cursor, len + 1 - (*edit).cursor);
-            (*edit).cursor -= 1;
-            if (*edit).cursor < (*edit).scroll {
-                (*edit).scroll = (*edit).scroll.wrapping_sub(1);
+        if edit.cursor > 0 {
+            field_move(edit, edit.cursor - 1, edit.cursor, len + 1 - edit.cursor);
+            edit.cursor -= 1;
+            if edit.cursor < edit.scroll {
+                edit.scroll = edit.scroll.wrapping_sub(1);
             }
         }
         return Ok(());
@@ -515,15 +530,15 @@ pub unsafe fn Field_CharEvent(edit: &mut field_t, overstrike: qboolean, ch: c_in
 
     if ch == (b'a' - b'a' + 1) as c_int {
         // ctrl-a is home
-        (*edit).cursor = 0;
-        (*edit).scroll = 0;
+        edit.cursor = 0;
+        edit.scroll = 0;
         return Ok(());
     }
 
     if ch == (b'e' - b'a' + 1) as c_int {
         // ctrl-e is end
-        (*edit).cursor = len;
-        (*edit).scroll = (*edit).cursor.wrapping_sub((*edit).widthInChars);
+        edit.cursor = len;
+        edit.scroll = edit.cursor.wrapping_sub(edit.widthInChars);
         return Ok(());
     }
 
@@ -535,27 +550,27 @@ pub unsafe fn Field_CharEvent(edit: &mut field_t, overstrike: qboolean, ch: c_in
     }
 
     if overstrike != 0 {
-        if (*edit).cursor == MAX_EDIT_LINE - 1 {
+        if edit.cursor == MAX_EDIT_LINE - 1 {
             return Ok(());
         }
-        (*edit).buffer[(*edit).cursor as usize] = ch as c_char;
-        (*edit).cursor += 1;
+        edit.buffer[edit.cursor as usize] = ch as c_char;
+        edit.cursor += 1;
     } else {
         // insert mode
         if len == MAX_EDIT_LINE - 1 {
             return Ok(()); // all full
         }
-        field_move(edit, (*edit).cursor + 1, (*edit).cursor, len + 1 - (*edit).cursor);
-        (*edit).buffer[(*edit).cursor as usize] = ch as c_char;
-        (*edit).cursor += 1;
+        field_move(edit, edit.cursor + 1, edit.cursor, len + 1 - edit.cursor);
+        edit.buffer[edit.cursor as usize] = ch as c_char;
+        edit.cursor += 1;
     }
 
-    if (*edit).cursor >= (*edit).widthInChars {
-        (*edit).scroll = (*edit).scroll.wrapping_add(1);
+    if edit.cursor >= edit.widthInChars {
+        edit.scroll = edit.scroll.wrapping_add(1);
     }
 
-    if (*edit).cursor == len + 1 {
-        (*edit).buffer[(*edit).cursor as usize] = 0;
+    if edit.cursor == len + 1 {
+        edit.buffer[edit.cursor as usize] = 0;
     }
     Ok(())
 }
@@ -575,25 +590,26 @@ Console_Key
 Handles history and console scrollback
 ====================
 */
-pub unsafe fn Console_Key(key: c_int) -> ComResult<()> {
-    let k = KEYS.get();
+pub fn Console_Key(g: &mut ClGuard, key: c_int) -> ComResult<()> {
+    let mut kg = KEYS.enter();
+    let k: &mut Keys = &mut kg;
     // ctrl-L clears screen
     if key == b'l' as c_int && key_down(&k.keys, K_CTRL) {
-        Cbuf_AddText(c!("clear\n"));
+        Cbuf_AddText(c"clear\n");
         return Ok(());
     }
 
     // enter finishes the line
     if key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
         // if not in the game explicitly prepent a slash if needed
-        if client!().cls.state != CA_ACTIVE
+        if g.cls.state != CA_ACTIVE
             && k.g_consoleField.buffer[0] != b'\\' as c_char
             && k.g_consoleField.buffer[0] != b'/' as c_char
         {
             let mut temp: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
-            Q_strncpyz(temp.as_mut_ptr(), k.g_consoleField.buffer.as_ptr(), MAX_STRING_CHARS);
-            com_sprintf!(k.g_consoleField.buffer.as_mut_ptr(), MAX_EDIT_LINE, c!("\\%s"), temp.as_ptr());
+            Q_strncpyz(&mut temp, cstr(&k.g_consoleField.buffer));
+            com_sprintf!(&mut k.g_consoleField.buffer, c"\\%s", &temp);
             k.g_consoleField.cursor = k.g_consoleField.cursor.wrapping_add(1);
         }
 
@@ -601,16 +617,16 @@ pub unsafe fn Console_Key(key: c_int) -> ComResult<()> {
 
         // leading slash is an explicit command
         if k.g_consoleField.buffer[0] == b'\\' as c_char || k.g_consoleField.buffer[0] == b'/' as c_char {
-            Cbuf_AddText(k.g_consoleField.buffer.as_ptr().add(1)); // valid command
-            Cbuf_AddText(c!("\n"));
+            Cbuf_AddText(cstr(&k.g_consoleField.buffer[1..])); // valid command
+            Cbuf_AddText(c"\n");
         } else {
             // other text will be chat messages
             if k.g_consoleField.buffer[0] == 0 {
                 return Ok(()); // empty lines just scroll the console without adding to history
             } else {
-                Cbuf_AddText(c!("cmd say "));
-                Cbuf_AddText(k.g_consoleField.buffer.as_ptr());
-                Cbuf_AddText(c!("\n"));
+                Cbuf_AddText(c"cmd say ");
+                Cbuf_AddText(cstr(&k.g_consoleField.buffer));
+                Cbuf_AddText(c"\n");
             }
         }
 
@@ -621,10 +637,11 @@ pub unsafe fn Console_Key(key: c_int) -> ComResult<()> {
 
         Field_Clear(&mut k.g_consoleField);
 
-        k.g_consoleField.widthInChars = CON.get().g_console_field_width;
+        k.g_consoleField.widthInChars = CON.enter().g_console_field_width;
+        drop(kg);
 
-        if client!().cls.state == CA_DISCONNECTED {
-            SCR_UpdateScreen()?; // force an update, because the command
+        if g.cls.state == CA_DISCONNECTED {
+            SCR_UpdateScreen(g)?; // force an update, because the command
         } // may take some time
         return Ok(());
     }
@@ -665,46 +682,46 @@ pub unsafe fn Console_Key(key: c_int) -> ComResult<()> {
 
     // console scrolling
     if key == K_PGUP as c_int {
-        Con_PageUp(&mut CON.get().con);
+        Con_PageUp(&mut CON.enter().con);
         return Ok(());
     }
 
     if key == K_PGDN as c_int {
-        Con_PageDown(&mut CON.get().con);
+        Con_PageDown(&mut CON.enter().con);
         return Ok(());
     }
 
     if key == K_MWHEELUP as c_int {
         //----(SA)	added some mousewheel functionality to the console
-        Con_PageUp(&mut CON.get().con);
+        Con_PageUp(&mut CON.enter().con);
         if key_down(&k.keys, K_CTRL) {
             // hold <ctrl> to accelerate scrolling
-            Con_PageUp(&mut CON.get().con);
-            Con_PageUp(&mut CON.get().con);
+            Con_PageUp(&mut CON.enter().con);
+            Con_PageUp(&mut CON.enter().con);
         }
         return Ok(());
     }
 
     if key == K_MWHEELDOWN as c_int {
         //----(SA)	added some mousewheel functionality to the console
-        Con_PageDown(&mut CON.get().con);
+        Con_PageDown(&mut CON.enter().con);
         if key_down(&k.keys, K_CTRL) {
             // hold <ctrl> to accelerate scrolling
-            Con_PageDown(&mut CON.get().con);
-            Con_PageDown(&mut CON.get().con);
+            Con_PageDown(&mut CON.enter().con);
+            Con_PageDown(&mut CON.enter().con);
         }
         return Ok(());
     }
 
     // ctrl-home = top of console
     if key == K_HOME as c_int && key_down(&k.keys, K_CTRL) {
-        Con_Top(&mut CON.get().con);
+        Con_Top(&mut CON.enter().con);
         return Ok(());
     }
 
     // ctrl-end = bottom of console
     if key == K_END as c_int && key_down(&k.keys, K_CTRL) {
-        Con_Bottom(&mut CON.get().con);
+        Con_Bottom(&mut CON.enter().con);
         return Ok(());
     }
 
@@ -722,40 +739,30 @@ Message_Key
 In game talk message
 ================
 */
-pub unsafe fn Message_Key(key: c_int) -> ComResult<()> {
-    let k = KEYS.get();
+pub fn Message_Key(cl: &mut ClState, key: c_int) -> ComResult<()> {
+    let mut kg = KEYS.enter();
+    let k: &mut Keys = &mut kg;
     let mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
     if key == K_ESCAPE as c_int {
-        client!().cls.keyCatchers &= !KEYCATCH_MESSAGE;
+        cl.cls.keyCatchers &= !KEYCATCH_MESSAGE;
         Field_Clear(&mut k.chatField);
         return Ok(());
     }
 
     if key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
-        if k.chatField.buffer[0] != 0 && client!().cls.state == CA_ACTIVE {
+        if k.chatField.buffer[0] != 0 && cl.cls.state == CA_ACTIVE {
             if k.chat_playerNum != -1 {
-                com_sprintf!(
-                    buffer.as_mut_ptr(),
-                    MAX_STRING_CHARS,
-                    c!("tell %i \"%s\"\n"),
-                    k.chat_playerNum,
-                    k.chatField.buffer.as_ptr(),
-                );
+                com_sprintf!(&mut buffer, c"tell %i \"%s\"\n", k.chat_playerNum, &k.chatField.buffer);
             } else if k.chat_team != 0 {
-                com_sprintf!(
-                    buffer.as_mut_ptr(),
-                    MAX_STRING_CHARS,
-                    c!("say_team \"%s\"\n"),
-                    k.chatField.buffer.as_ptr()
-                );
+                com_sprintf!(&mut buffer, c"say_team \"%s\"\n", &k.chatField.buffer);
             } else {
-                com_sprintf!(buffer.as_mut_ptr(), MAX_STRING_CHARS, c!("say \"%s\"\n"), k.chatField.buffer.as_ptr());
+                com_sprintf!(&mut buffer, c"say \"%s\"\n", &k.chatField.buffer);
             }
 
-            CL_AddReliableCommand(buffer.as_ptr())?;
+            CL_AddReliableCommand(cl, cstr(&buffer))?;
         }
-        client!().cls.keyCatchers &= !KEYCATCH_MESSAGE;
+        cl.cls.keyCatchers &= !KEYCATCH_MESSAGE;
         Field_Clear(&mut k.chatField);
         return Ok(());
     }
@@ -766,12 +773,12 @@ pub unsafe fn Message_Key(key: c_int) -> ComResult<()> {
 
 //============================================================================
 
-pub unsafe fn Key_GetOverstrikeMode() -> c_int {
-    KEYS.get().key_overstrikeMode as c_int
+pub fn Key_GetOverstrikeMode() -> c_int {
+    KEYS.enter().key_overstrikeMode as c_int
 }
 
-pub unsafe fn Key_SetOverstrikeMode(state: c_int) {
-    KEYS.get().key_overstrikeMode = state as qboolean;
+pub fn Key_SetOverstrikeMode(state: c_int) {
+    KEYS.enter().key_overstrikeMode = state as qboolean;
 }
 
 /*
@@ -779,8 +786,8 @@ pub unsafe fn Key_SetOverstrikeMode(state: c_int) {
 Key_IsDown
 ===================
 */
-pub unsafe fn Key_IsDown(keynum: c_int) -> c_int {
-    let k = KEYS.get();
+pub fn Key_IsDown(keynum: c_int) -> c_int {
+    let mut k = KEYS.enter();
     if keynum == -1 {
         return QFALSE;
     }
@@ -804,43 +811,33 @@ the K_* names are matched up.
 to be configured even if they don't have defined names.
 ===================
 */
-pub unsafe fn Key_StringToKeynum(str: *mut c_char) -> c_int {
-    if str.is_null() || *str == 0 {
+pub fn Key_StringToKeynum(str: &CStr) -> c_int {
+    let b = str.to_bytes();
+    if b.is_empty() {
         return -1;
     }
-    if *str.add(1) == 0 {
-        return *str as c_int;
+    if b.len() == 1 {
+        return b[0] as c_char as c_int;
     }
 
     // check for hex code
-    if *str == b'0' as c_char && *str.add(1) == b'x' as c_char && strlen(str) == 4 {
-        let mut n1: c_int;
-        let mut n2: c_int;
-
-        n1 = *str.add(2) as c_int;
-        if n1 >= b'0' as c_int && n1 <= b'9' as c_int {
-            n1 -= b'0' as c_int;
-        } else if n1 >= b'a' as c_int && n1 <= b'f' as c_int {
-            n1 = n1 - b'a' as c_int + 10;
-        } else {
-            n1 = 0;
-        }
-
-        n2 = *str.add(3) as c_int;
-        if n2 >= b'0' as c_int && n2 <= b'9' as c_int {
-            n2 -= b'0' as c_int;
-        } else if n2 >= b'a' as c_int && n2 <= b'f' as c_int {
-            n2 = n2 - b'a' as c_int + 10;
-        } else {
-            n2 = 0;
-        }
-
-        return n1 * 16 + n2;
+    if b[0] == b'0' && b[1] == b'x' && b.len() == 4 {
+        let hex = |c: u8| -> c_int {
+            let n = c as c_char as c_int;
+            if n >= b'0' as c_int && n <= b'9' as c_int {
+                n - b'0' as c_int
+            } else if n >= b'a' as c_int && n <= b'f' as c_int {
+                n - b'a' as c_int + 10
+            } else {
+                0
+            }
+        };
+        return hex(b[2]) * 16 + hex(b[3]);
     }
 
     // scan for a text match
     for &(name, keynum) in &keynames {
-        if Q_stricmp(str, name.as_ptr()) == 0 {
+        if Q_stricmp(str, name) == 0 {
             return keynum;
         }
     }
@@ -856,34 +853,27 @@ Returns a string (either a single ascii char, a K_* name, or a 0x11 hex string) 
 given keynum.
 ===================
 */
-pub unsafe fn Key_KeynumToString(keynum: c_int) -> *mut c_char {
-    keynum_to_string(&mut KEYS.get().tinystr, keynum)
-}
-
-/// Key_KeynumToString into the given tinystr
-fn keynum_to_string(tinystr: &mut [c_char; 5], keynum: c_int) -> *mut c_char {
+pub fn Key_KeynumToString(keynum: c_int) -> CString {
     let i: c_int;
     let j: c_int;
 
     if keynum == -1 {
-        return crate::cs!("<KEY NOT FOUND>");
+        return c"<KEY NOT FOUND>".to_owned();
     }
 
     if !(0..=255).contains(&keynum) {
-        return crate::cs!("<OUT OF RANGE>");
+        return c"<OUT OF RANGE>".to_owned();
     }
 
     // check for printable ascii (don't use quote)
     if keynum > 32 && keynum < 127 && keynum != b'"' as c_int && keynum != b';' as c_int {
-        tinystr[0] = keynum as c_char;
-        tinystr[1] = 0;
-        return tinystr.as_mut_ptr();
+        return CString::new([keynum as u8]).unwrap_or_default();
     }
 
     // check for a key string
     for &(name, n) in &keynames {
         if keynum == n {
-            return name.as_ptr() as *mut c_char;
+            return name.to_owned();
         }
     }
 
@@ -891,13 +881,8 @@ fn keynum_to_string(tinystr: &mut [c_char; 5], keynum: c_int) -> *mut c_char {
     i = keynum >> 4;
     j = keynum & 15;
 
-    tinystr[0] = b'0' as c_char;
-    tinystr[1] = b'x' as c_char;
-    tinystr[2] = (if i > 9 { i - 10 + b'a' as c_int } else { i + b'0' as c_int }) as c_char;
-    tinystr[3] = (if j > 9 { j - 10 + b'a' as c_int } else { j + b'0' as c_int }) as c_char;
-    tinystr[4] = 0;
-
-    tinystr.as_mut_ptr()
+    let digit = |d: c_int| (if d > 9 { d - 10 + b'a' as c_int } else { d + b'0' as c_int }) as u8;
+    CString::new([b'0', b'x', digit(i), digit(j)]).unwrap_or_default()
 }
 
 /*
@@ -905,31 +890,25 @@ fn keynum_to_string(tinystr: &mut [c_char; 5], keynum: c_int) -> *mut c_char {
 Key_SetBinding
 ===================
 */
-pub unsafe fn Key_SetBinding(keynum: c_int, binding: *const c_char) -> ComResult<()> {
-    set_binding(&mut KEYS.get().keys, keynum, binding)
+pub fn Key_SetBinding(keynum: c_int, binding: &CStr) {
+    set_binding(&mut KEYS.enter().keys, keynum, binding)
 }
 
-unsafe fn set_binding(keys: &mut [qkey_t; MAX_KEYS as usize], keynum: c_int, binding: *const c_char) -> ComResult<()> {
+fn set_binding(keys: &mut [Key; MAX_KEYS as usize], keynum: c_int, binding: &CStr) {
     if keynum == -1 {
-        return Ok(());
+        return;
     }
     // outside keys[]: see the module doc
     let Some(k) = key_at(keys, keynum) else {
-        return Ok(());
+        return;
     };
 
-    // free old bindings
-    if !k.binding.is_null() {
-        Z_Free(k.binding as *mut c_void);
-    }
-
-    // allocate memory for new binding
-    k.binding = CopyString(binding)?;
+    // free old bindings, allocate memory for new binding
+    k.binding = Some(binding.to_owned());
 
     // consider this like modifying an archived cvar, so the
     // file write will be triggered at the next oportunity
     cvar_modifiedFlags.fetch_or(CVAR_ARCHIVE, Relaxed);
-    Ok(())
 }
 
 /*
@@ -937,15 +916,15 @@ unsafe fn set_binding(keys: &mut [qkey_t; MAX_KEYS as usize], keynum: c_int, bin
 Key_GetBinding
 ===================
 */
-pub unsafe fn Key_GetBinding(keynum: c_int) -> *mut c_char {
-    let k = KEYS.get();
+pub fn Key_GetBinding(keynum: c_int) -> CString {
+    let mut k = KEYS.enter();
     if keynum == -1 {
-        return crate::cs!("");
+        return CString::default();
     }
 
     match key_at(&mut k.keys, keynum) {
-        Some(k) => k.binding,
-        None => crate::cs!(""),
+        Some(k) => k.binding.clone().unwrap_or_default(),
+        None => CString::default(),
     }
 }
 
@@ -954,18 +933,18 @@ pub unsafe fn Key_GetBinding(keynum: c_int) -> *mut c_char {
 Key_GetKey
 ===================
 */
-pub unsafe fn Key_GetKey(binding: *const c_char) -> c_int {
-    let k = KEYS.get();
+pub fn Key_GetKey(binding: &CStr) -> c_int {
+    let k = KEYS.enter();
     let mut i: c_int;
 
-    if !binding.is_null() {
-        i = 0;
-        while i < 256 {
-            if !k.keys[i as usize].binding.is_null() && Q_stricmp(binding, k.keys[i as usize].binding) == 0 {
+    i = 0;
+    while i < 256 {
+        if let Some(b) = &k.keys[i as usize].binding {
+            if Q_stricmp(binding, b) == 0 {
                 return i;
             }
-            i += 1;
         }
+        i += 1;
     }
     -1
 }
@@ -975,7 +954,7 @@ pub unsafe fn Key_GetKey(binding: *const c_char) -> c_int {
 Key_Unbind_f
 ===================
 */
-pub unsafe fn Key_Unbind_f() -> ComResult<()> {
+pub fn Key_Unbind_f() -> ComResult<()> {
     let b: c_int;
 
     if Cmd_Argc() != 2 {
@@ -983,13 +962,14 @@ pub unsafe fn Key_Unbind_f() -> ComResult<()> {
         return Ok(());
     }
 
-    b = Key_StringToKeynum(Cmd_Argv(1));
+    let arg = Cmd_Argv(1);
+    b = Key_StringToKeynum(&arg);
     if b == -1 {
-        com_printf!(c!("\"%s\" isn't a valid key\n"), Cmd_Argv(1));
+        com_printf!(c!("\"%s\" isn't a valid key\n"), arg.as_ptr());
         return Ok(());
     }
 
-    Key_SetBinding(b, c!(""))?;
+    Key_SetBinding(b, c"");
     Ok(())
 }
 
@@ -998,13 +978,13 @@ pub unsafe fn Key_Unbind_f() -> ComResult<()> {
 Key_Unbindall_f
 ===================
 */
-pub unsafe fn Key_Unbindall_f() -> ComResult<()> {
-    let keys = &mut KEYS.get().keys;
+pub fn Key_Unbindall_f() -> ComResult<()> {
+    let keys = &mut KEYS.enter().keys;
     let mut i: c_int = 0;
 
     while i < 256 {
-        if !keys[i as usize].binding.is_null() {
-            set_binding(keys, i, c!(""))?;
+        if keys[i as usize].binding.is_some() {
+            set_binding(keys, i, c"");
         }
         i += 1;
     }
@@ -1016,7 +996,7 @@ pub unsafe fn Key_Unbindall_f() -> ComResult<()> {
 Key_Bind_f
 ===================
 */
-pub unsafe fn Key_Bind_f() -> ComResult<()> {
+pub fn Key_Bind_f() -> ComResult<()> {
     let mut i: c_int;
     let c: c_int;
     let b: c_int;
@@ -1028,19 +1008,21 @@ pub unsafe fn Key_Bind_f() -> ComResult<()> {
         com_printf!(c!("bind <key> [command] : attach a command to a key\n"));
         return Ok(());
     }
-    b = Key_StringToKeynum(Cmd_Argv(1));
+    let arg1 = Cmd_Argv(1);
+    b = Key_StringToKeynum(&arg1);
     if b == -1 {
-        com_printf!(c!("\"%s\" isn't a valid key\n"), Cmd_Argv(1));
+        com_printf!(c!("\"%s\" isn't a valid key\n"), arg1.as_ptr());
         return Ok(());
     }
 
     if c == 2 {
-        match key_at(&mut KEYS.get().keys, b) {
-            Some(k) if !k.binding.is_null() => {
-                com_printf!(c!("\"%s\" = \"%s\"\n"), Cmd_Argv(1), k.binding);
+        let binding = key_at(&mut KEYS.enter().keys, b).and_then(|k| k.binding.clone());
+        match binding {
+            Some(binding) => {
+                com_printf!(c!("\"%s\" = \"%s\"\n"), arg1.as_ptr(), binding.as_ptr());
             }
-            _ => {
-                com_printf!(c!("\"%s\" is not bound\n"), Cmd_Argv(1));
+            None => {
+                com_printf!(c!("\"%s\" is not bound\n"), arg1.as_ptr());
             }
         }
         return Ok(());
@@ -1050,14 +1032,14 @@ pub unsafe fn Key_Bind_f() -> ComResult<()> {
     cmd[0] = 0; // start out with a null string
     i = 2;
     while i < c {
-        strcat_1024(cmd.as_mut_ptr(), Cmd_Argv(i));
+        strcat_1024(&mut cmd, &Cmd_Argv(i));
         if i != (c - 1) {
-            strcat_1024(cmd.as_mut_ptr(), c!(" "));
+            strcat_1024(&mut cmd, c" ");
         }
         i += 1;
     }
 
-    Key_SetBinding(b, cmd.as_ptr())?;
+    Key_SetBinding(b, cstr(&cmd));
     Ok(())
 }
 
@@ -1068,16 +1050,19 @@ Key_WriteBindings
 Writes lines containing "bind key value"
 ============
 */
-pub unsafe fn Key_WriteBindings(f: fileHandle_t) -> ComResult<()> {
-    let Keys { keys, tinystr, .. } = KEYS.get();
+pub fn Key_WriteBindings(f: fileHandle_t) -> ComResult<()> {
+    let keys = KEYS.enter().keys.clone();
     let mut i: c_int;
 
     fs_printf!(f, c!("unbindall\n"))?;
 
     i = 0;
     while i < 256 {
-        if !keys[i as usize].binding.is_null() && *keys[i as usize].binding != 0 {
-            fs_printf!(f, c!("bind %s \"%s\"\n"), keynum_to_string(tinystr, i), keys[i as usize].binding)?;
+        if let Some(b) = &keys[i as usize].binding {
+            if !b.as_bytes().is_empty() {
+                let name = Key_KeynumToString(i);
+                fs_printf!(f, c!("bind %s \"%s\"\n"), name.as_ptr(), b.as_ptr())?;
+            }
         }
         i += 1;
     }
@@ -1090,13 +1075,16 @@ Key_Bindlist_f
 
 ============
 */
-pub unsafe fn Key_Bindlist_f() -> ComResult<()> {
-    let Keys { keys, tinystr, .. } = KEYS.get();
+pub fn Key_Bindlist_f() -> ComResult<()> {
+    let keys = KEYS.enter().keys.clone();
     let mut i: c_int = 0;
 
     while i < 256 {
-        if !keys[i as usize].binding.is_null() && *keys[i as usize].binding != 0 {
-            com_printf!(c!("%s \"%s\"\n"), keynum_to_string(tinystr, i), keys[i as usize].binding);
+        if let Some(b) = &keys[i as usize].binding {
+            if !b.as_bytes().is_empty() {
+                let name = Key_KeynumToString(i);
+                com_printf!(c!("%s \"%s\"\n"), name.as_ptr(), b.as_ptr());
+            }
         }
         i += 1;
     }
@@ -1108,12 +1096,42 @@ pub unsafe fn Key_Bindlist_f() -> ComResult<()> {
 CL_InitKeyCommands
 ===================
 */
-pub unsafe fn CL_InitKeyCommands() {
+pub fn CL_InitKeyCommands() {
     // register our functions
-    cmd_add_command(c!("bind"), Some(Key_Bind_f));
-    cmd_add_command(c!("unbind"), Some(Key_Unbind_f));
-    cmd_add_command(c!("unbindall"), Some(Key_Unbindall_f));
-    cmd_add_command(c!("bindlist"), Some(Key_Bindlist_f));
+    Cmd_AddCommand(c"bind", Key_Bind_f);
+    Cmd_AddCommand(c"unbind", Key_Unbind_f);
+    Cmd_AddCommand(c"unbindall", Key_Unbindall_f);
+    Cmd_AddCommand(c"bindlist", Key_Bindlist_f);
+}
+
+/// The commands of a binding, as CL_AddKeyUpCommands and CL_KeyEvent walk
+/// them: calls `each` with every `;`-separated command (cut at 1023
+/// characters, see the module doc), in order. The walk, with the C's
+/// signed `char` comparisons, is the C's.
+fn each_binding_command(kb: &CStr, mut each: impl FnMut(&[c_char; 1024])) {
+    let b = kb.to_bytes_with_nul();
+    let mut i: usize = 0;
+    let mut button: [c_char; 1024] = [0; 1024];
+    let mut buttonPtr: usize = 0;
+    loop {
+        if b[i] == b';' || b[i] == 0 {
+            button[buttonPtr] = 0;
+            each(&button);
+            buttonPtr = 0;
+            while ((b[i] as c_char) <= b' ' as c_char || b[i] == b';') && b[i] != 0 {
+                i += 1;
+            }
+        }
+        // button[1024]: cut at 1023 characters (see the module doc)
+        if buttonPtr < button.len() - 1 {
+            button[buttonPtr] = b[i] as c_char;
+            buttonPtr += 1;
+        }
+        if b[i] == 0 {
+            break;
+        }
+        i += 1;
+    }
 }
 
 /*
@@ -1121,55 +1139,27 @@ pub unsafe fn CL_InitKeyCommands() {
 CL_AddKeyUpCommands
 ===================
 */
-pub unsafe fn CL_AddKeyUpCommands(key: c_int, kb: *mut c_char, time: c_uint) {
-    let mut i: isize;
-    let mut button: [c_char; 1024] = [0; 1024];
-    let mut buttonPtr: usize;
+pub fn CL_AddKeyUpCommands(key: c_int, kb: Option<&CStr>, time: c_uint) {
     let mut cmd: [c_char; 1024] = [0; 1024];
     let mut keyevent: bool;
 
-    if kb.is_null() {
+    let Some(kb) = kb else {
         return;
-    }
+    };
     keyevent = false;
-    buttonPtr = 0;
-    i = 0;
-    loop {
-        if *kb.offset(i) == b';' as c_char || *kb.offset(i) == 0 {
-            button[buttonPtr] = 0;
-            if button[0] == b'+' as c_char {
-                // button commands add keynum and time as parms so that multiple
-                // sources can be discriminated and subframe corrected
-                com_sprintf!(
-                    cmd.as_mut_ptr(),
-                    cmd.len() as c_int,
-                    c!("-%s %i %i\n"),
-                    button.as_ptr().add(1),
-                    key,
-                    time as c_int,
-                );
-                Cbuf_AddText(cmd.as_ptr());
-                keyevent = true;
-            } else if keyevent {
-                // down-only command
-                Cbuf_AddText(button.as_ptr());
-                Cbuf_AddText(c!("\n"));
-            }
-            buttonPtr = 0;
-            while (*kb.offset(i) <= b' ' as c_char || *kb.offset(i) == b';' as c_char) && *kb.offset(i) != 0 {
-                i += 1;
-            }
+    each_binding_command(kb, |button| {
+        if button[0] == b'+' as c_char {
+            // button commands add keynum and time as parms so that multiple
+            // sources can be discriminated and subframe corrected
+            com_sprintf!(&mut cmd, c"-%s %i %i\n", cstr(&button[1..]), key, time as c_int);
+            Cbuf_AddText(cstr(&cmd));
+            keyevent = true;
+        } else if keyevent {
+            // down-only command
+            Cbuf_AddText(cstr(button));
+            Cbuf_AddText(c"\n");
         }
-        // button[1024]: cut at 1023 characters (see the module doc)
-        if buttonPtr < button.len() - 1 {
-            button[buttonPtr] = *kb.offset(i);
-            buttonPtr += 1;
-        }
-        if *kb.offset(i) == 0 {
-            break;
-        }
-        i += 1;
-    }
+    });
 }
 
 /*
@@ -1179,31 +1169,40 @@ CL_KeyEvent
 Called by the system for both key up and key down events
 ===================
 */
-pub unsafe fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) -> ComResult<()> {
-    let k = KEYS.get();
-    let kb: *mut c_char;
+pub fn CL_KeyEvent(key: c_int, down: c_int, time: c_uint) -> ComResult<()> {
+    let mut g = enter();
+    key_event(&mut g, key, down, time)
+}
+
+fn key_event(g: &mut ClGuard, mut key: c_int, down: c_int, time: c_uint) -> ComResult<()> {
+    let kb: Option<CString>;
     let mut cmd: [c_char; 1024] = [0; 1024];
 
-    // outside k.keys[]: see the module doc
-    if key_at(&mut k.keys, key).is_none() {
-        return Ok(());
-    }
+    {
+        let mut kg = KEYS.enter();
+        let k: &mut Keys = &mut kg;
 
-    // update auto-repeat status and BUTTON_ANY status
-    k.keys[key as usize].down = down as qboolean;
-
-    if down != 0 {
-        k.keys[key as usize].repeats = k.keys[key as usize].repeats.wrapping_add(1);
-        if k.keys[key as usize].repeats == 1 {
-            k.anykeydown = k.anykeydown.wrapping_add(1);
+        // outside k.keys[]: see the module doc
+        if key_at(&mut k.keys, key).is_none() {
+            return Ok(());
         }
-    } else {
-        k.keys[key as usize].repeats = 0;
-        k.anykeydown = k.anykeydown.wrapping_sub(1);
-        // k.anykeydown is unsigned: `k.anykeydown < 0` never holds (module doc)
-        #[allow(unused_comparisons, clippy::absurd_extreme_comparisons)]
-        if k.anykeydown < 0 {
-            k.anykeydown = 0;
+
+        // update auto-repeat status and BUTTON_ANY status
+        k.keys[key as usize].down = down as qboolean;
+
+        if down != 0 {
+            k.keys[key as usize].repeats = k.keys[key as usize].repeats.wrapping_add(1);
+            if k.keys[key as usize].repeats == 1 {
+                k.anykeydown = k.anykeydown.wrapping_add(1);
+            }
+        } else {
+            k.keys[key as usize].repeats = 0;
+            k.anykeydown = k.anykeydown.wrapping_sub(1);
+            // k.anykeydown is unsigned: `k.anykeydown < 0` never holds (module doc)
+            #[allow(unused_comparisons, clippy::absurd_extreme_comparisons)]
+            if k.anykeydown < 0 {
+                k.anykeydown = 0;
+            }
         }
     }
 
@@ -1211,16 +1210,17 @@ pub unsafe fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) -> ComResul
     {
         if key == K_ENTER as c_int {
             if down != 0 {
-                if key_down(&k.keys, K_ALT) {
-                    Key_ClearStates()?;
-                    if Cvar_VariableValue(c!("r_fullscreen")) == 0.0 {
+                let alt = key_down(&KEYS.enter().keys, K_ALT);
+                if alt {
+                    Key_ClearStates(g)?;
+                    if Cvar_VariableValue(c"r_fullscreen") == 0.0 {
                         com_printf!(c!("Switching to fullscreen rendering\n"));
-                        Cvar_Set(c!("r_fullscreen"), c!("1"))?;
+                        Cvar_Set(c"r_fullscreen", c"1")?;
                     } else {
                         com_printf!(c!("Switching to windowed rendering\n"));
-                        Cvar_Set(c!("r_fullscreen"), c!("0"))?;
+                        Cvar_Set(c"r_fullscreen", c"0")?;
                     }
-                    Cbuf_ExecuteText(EXEC_APPEND as c_int, c!("vid_restart\n"));
+                    Cbuf_ExecuteText(EXEC_APPEND as c_int, c"vid_restart\n")?;
                     return Ok(());
                 }
             }
@@ -1232,49 +1232,49 @@ pub unsafe fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) -> ComResul
         if down == 0 {
             return Ok(());
         }
-        Con_ToggleConsole_f()?;
+        g.released(Con_ToggleConsole_f)?;
         return Ok(());
     }
 
     // k.keys can still be used for bound actions
     if down != 0
         && (key < 128 || key == K_MOUSE1 as c_int)
-        && (client!().clc.demoplaying != 0 || client!().cls.state == CA_CINEMATIC)
-        && client!().cls.keyCatchers == 0
+        && (g.clc.demoplaying != 0 || g.cls.state == CA_CINEMATIC)
+        && g.cls.keyCatchers == 0
     {
-        if Cvar_VariableValue(c!("com_cameraMode")) == 0.0 {
-            Cvar_Set(c!("nextdemo"), c!(""))?;
+        if Cvar_VariableValue(c"com_cameraMode") == 0.0 {
+            Cvar_Set(c"nextdemo", c"")?;
             key = K_ESCAPE as c_int;
         }
     }
 
     // escape is always handled special
     if key == K_ESCAPE as c_int && down != 0 {
-        if (client!().cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
+        if (g.cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
             // clear message mode
-            Message_Key(key)?;
+            Message_Key(g, key)?;
             return Ok(());
         }
 
         // escape always gets out of CGAME stuff
-        if (client!().cls.keyCatchers & KEYCATCH_CGAME) != 0 {
-            client!().cls.keyCatchers &= !KEYCATCH_CGAME;
-            crate::cl_cgame::cgame_event_handling(CGAME_EVENT_NONE as c_int)?;
+        if (g.cls.keyCatchers & KEYCATCH_CGAME) != 0 {
+            g.cls.keyCatchers &= !KEYCATCH_CGAME;
+            g.released(|| cgame_event_handling(CGAME_EVENT_NONE as c_int))?;
             return Ok(());
         }
 
-        if (client!().cls.keyCatchers & KEYCATCH_UI) == 0 {
-            if client!().cls.state == CA_ACTIVE && client!().clc.demoplaying == 0 {
-                crate::cl_ui::ui_set_active_menu(UIMENU_INGAME)?;
+        if (g.cls.keyCatchers & KEYCATCH_UI) == 0 {
+            if g.cls.state == CA_ACTIVE && g.clc.demoplaying == 0 {
+                ui_set_active_menu(g, UIMENU_INGAME)?;
             } else {
-                CL_Disconnect_f()?;
-                S_StopAllSounds()?;
-                crate::cl_ui::ui_set_active_menu(UIMENU_MAIN)?;
+                g.released(CL_Disconnect_f)?;
+                g.released(S_StopAllSounds)?;
+                ui_set_active_menu(g, UIMENU_MAIN)?;
             }
             return Ok(());
         }
 
-        crate::cl_ui::ui_key_event(key, down != 0)?;
+        ui_key_event(g, key, down != 0)?;
         return Ok(());
     }
 
@@ -1285,86 +1285,62 @@ pub unsafe fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) -> ComResul
     // an action started before a mode switch.
     //
     if down == 0 {
-        kb = k.keys[key as usize].binding;
+        kb = KEYS.enter().keys[key as usize].binding.clone();
 
-        CL_AddKeyUpCommands(key, kb, time);
+        CL_AddKeyUpCommands(key, kb.as_deref(), time);
 
-        if (client!().cls.keyCatchers & KEYCATCH_UI) != 0 && !client!().uivm.is_null() {
-            crate::cl_ui::ui_key_event(key, down != 0)?;
-        } else if (client!().cls.keyCatchers & KEYCATCH_CGAME) != 0 && !client!().cgvm.is_null() {
-            crate::cl_cgame::cgame_key_event(key, down != 0)?;
+        if (g.cls.keyCatchers & KEYCATCH_UI) != 0 && uivm().is_some() {
+            ui_key_event(g, key, down != 0)?;
+        } else if (g.cls.keyCatchers & KEYCATCH_CGAME) != 0 && cgvm().is_some() {
+            g.released(|| cgame_key_event(key, down != 0))?;
         }
 
         return Ok(());
     }
 
     // distribute the key down event to the apropriate handler
-    if (client!().cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
-        Console_Key(key)?;
-    } else if (client!().cls.keyCatchers & KEYCATCH_UI) != 0 {
-        if !client!().uivm.is_null() {
-            crate::cl_ui::ui_key_event(key, down != 0)?;
+    if (g.cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
+        Console_Key(g, key)?;
+    } else if (g.cls.keyCatchers & KEYCATCH_UI) != 0 {
+        if uivm().is_some() {
+            ui_key_event(g, key, down != 0)?;
         }
-    } else if (client!().cls.keyCatchers & KEYCATCH_CGAME) != 0 {
-        if !client!().cgvm.is_null() {
-            crate::cl_cgame::cgame_key_event(key, down != 0)?;
+    } else if (g.cls.keyCatchers & KEYCATCH_CGAME) != 0 {
+        if cgvm().is_some() {
+            g.released(|| cgame_key_event(key, down != 0))?;
         }
-    } else if (client!().cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
-        Message_Key(key)?;
-    } else if client!().cls.state == CA_DISCONNECTED {
-        Console_Key(key)?;
+    } else if (g.cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
+        Message_Key(g, key)?;
+    } else if g.cls.state == CA_DISCONNECTED {
+        Console_Key(g, key)?;
     } else {
         // send the bound action
-        kb = k.keys[key as usize].binding;
-        if kb.is_null() {
-            if key >= 200 {
-                com_printf!(c!("%s is unbound, use controls menu to set.\n"), Key_KeynumToString(key));
+        kb = KEYS.enter().keys[key as usize].binding.clone();
+        match kb {
+            None => {
+                if key >= 200 {
+                    com_printf!(c!("%s is unbound, use controls menu to set.\n"), Key_KeynumToString(key).as_ptr());
+                }
             }
-        } else if *kb == b'+' as c_char {
-            let mut i: isize;
-            let mut button: [c_char; 1024] = [0; 1024];
-            let mut buttonPtr: usize;
-            buttonPtr = 0;
-            i = 0;
-            loop {
-                if *kb.offset(i) == b';' as c_char || *kb.offset(i) == 0 {
-                    button[buttonPtr] = 0;
+            Some(kb) if kb.as_bytes().first() == Some(&b'+') => {
+                each_binding_command(&kb, |button| {
                     if button[0] == b'+' as c_char {
                         // button commands add keynum and time as parms so that multiple
                         // sources can be discriminated and subframe corrected
-                        com_sprintf!(
-                            cmd.as_mut_ptr(),
-                            cmd.len() as c_int,
-                            c!("%s %i %i\n"),
-                            button.as_ptr(),
-                            key,
-                            time as c_int,
-                        );
-                        Cbuf_AddText(cmd.as_ptr());
+                        com_sprintf!(&mut cmd, c"%s %i %i\n", button, key, time as c_int);
+                        Cbuf_AddText(cstr(&cmd));
                     } else {
                         // down-only command
-                        Cbuf_AddText(button.as_ptr());
-                        Cbuf_AddText(c!("\n"));
+                        Cbuf_AddText(cstr(button));
+                        Cbuf_AddText(c"\n");
                     }
-                    buttonPtr = 0;
-                    while (*kb.offset(i) <= b' ' as c_char || *kb.offset(i) == b';' as c_char) && *kb.offset(i) != 0 {
-                        i += 1;
-                    }
-                }
-                // button[1024]: cut at 1023 characters (see the module doc)
-                if buttonPtr < button.len() - 1 {
-                    button[buttonPtr] = *kb.offset(i);
-                    buttonPtr += 1;
-                }
-                if *kb.offset(i) == 0 {
-                    break;
-                }
-                i += 1;
+                });
             }
-        } else {
-            // down-only command
-            Cbuf_AddText(kb);
-            Cbuf_AddText(c!("\n"));
+            Some(kb) => {
+                // down-only command
+                Cbuf_AddText(&kb);
+                Cbuf_AddText(c"\n");
+            }
         }
     }
     Ok(())
@@ -1377,21 +1353,27 @@ CL_CharEvent
 Normal keyboard characters, already shifted / capslocked / etc
 ===================
 */
-pub unsafe fn CL_CharEvent(key: c_int) -> ComResult<()> {
-    let k = KEYS.get();
+pub fn CL_CharEvent(key: c_int) -> ComResult<()> {
+    let mut g = enter();
     // the console key should never be used as a char
     if key == b'`' as c_int || key == b'~' as c_int {
         return Ok(());
     }
 
     // distribute the key down event to the apropriate handler
-    if (client!().cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
+    if (g.cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
+        let mut kg = KEYS.enter();
+        let k: &mut Keys = &mut kg;
         Field_CharEvent(&mut k.g_consoleField, k.key_overstrikeMode, key)?;
-    } else if (client!().cls.keyCatchers & KEYCATCH_UI) != 0 {
-        crate::cl_ui::ui_key_event(key | K_CHAR_FLAG, true)?;
-    } else if (client!().cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
+    } else if (g.cls.keyCatchers & KEYCATCH_UI) != 0 {
+        ui_key_event(&mut g, key | K_CHAR_FLAG, true)?;
+    } else if (g.cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
+        let mut kg = KEYS.enter();
+        let k: &mut Keys = &mut kg;
         Field_CharEvent(&mut k.chatField, k.key_overstrikeMode, key)?;
-    } else if client!().cls.state == CA_DISCONNECTED {
+    } else if g.cls.state == CA_DISCONNECTED {
+        let mut kg = KEYS.enter();
+        let k: &mut Keys = &mut kg;
         Field_CharEvent(&mut k.g_consoleField, k.key_overstrikeMode, key)?;
     }
     Ok(())
@@ -1402,18 +1384,19 @@ pub unsafe fn CL_CharEvent(key: c_int) -> ComResult<()> {
 Key_ClearStates
 ===================
 */
-pub unsafe fn Key_ClearStates() -> ComResult<()> {
+pub fn Key_ClearStates(g: &mut ClGuard) -> ComResult<()> {
     let mut i: c_int;
 
-    KEYS.get().anykeydown = QFALSE as qboolean;
+    KEYS.enter().anykeydown = QFALSE as qboolean;
 
     i = 0;
     while i < MAX_KEYS {
         // CL_KeyEvent borrows KEYS itself (and can reach the VMs)
-        if KEYS.get().keys[i as usize].down != 0 {
-            CL_KeyEvent(i, QFALSE, 0)?;
+        let was_down = KEYS.enter().keys[i as usize].down != 0;
+        if was_down {
+            key_event(g, i, QFALSE, 0)?;
         }
-        let k = KEYS.get();
+        let mut k = KEYS.enter();
         k.keys[i as usize].down = 0;
         k.keys[i as usize].repeats = 0;
         i += 1;
