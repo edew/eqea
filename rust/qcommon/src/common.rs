@@ -199,8 +199,47 @@ pub static cl_paused: CvarCell = CvarCell::new();
 pub static sv_paused: CvarCell = CvarCell::new();
 pub static com_cameraMode: CvarCell = CvarCell::new();
 /// `com_statehash 1`: every frame prints "statehash FRAME TIME SERVER CLIENT"
-/// (the hashes of the server's and the client's state, in hex)
+/// (the hashes of the server's and the client's state, in hex). 2: also
+/// "statedelta FRAME server|client PATH = VALUE" for each field that
+/// changed since the last frame (what `harness/lockstep.sh` compares); 3:
+/// also a "statetrace" line for each trace the server does.
 pub static com_statehash: CvarCell = CvarCell::new();
+
+/// `com_statehash 3`: the server also prints "statetrace ..." lines, one
+/// per call it makes for the game (and the bots): see [`Com_StateTrace`]
+pub fn Com_StateTraceOn() -> bool {
+    com_statehash.get().integer() >= 3
+}
+
+/// An argument for a "statetrace" line: its `Debug`, but an array of more than four
+/// or a struct (usually a buffer the callee fills, whose old contents and
+/// length are nobody's business) only as `[buf]` or `_`
+pub fn Com_StateArg(a: &dyn std::fmt::Debug) -> String {
+    let s = format!("{a:?}");
+    if s.contains('{') {
+        return "_".to_owned();
+    }
+    if s.starts_with('[') && s.matches(',').count() > 3 {
+        return "[buf]".to_owned();
+    }
+    // a QVM's untouched out-parameters hold whatever its memory did: small
+    // integers read as denormal floats or NaNs, which count as zero
+    let tiny = |t: &str| t.parse::<f32>().is_ok_and(|f| f.is_nan() || (f != 0.0 && f.abs() < 1e-30));
+    if s.split(['[', ']', ',', ' ']).any(tiny) {
+        return s.split_inclusive(['[', ']', ',', ' ']).map(|t| {
+            let w = t.trim_end_matches(['[', ']', ',', ' ']);
+            if tiny(w) { t.replacen(w, "0.0", 1) } else { t.to_owned() }
+        }).collect();
+    }
+    s
+}
+
+/// One "statetrace" line (the trap calls' inputs and results, to find the
+/// first call at which a QVM and a native game differ)
+pub fn Com_StateTrace(line: &str) {
+    let l = CString::new(format!("statetrace {line}\n")).unwrap_or_default();
+    platform().print(&l);
+}
 
 // com_speeds times (atomics for a `static` without `static mut`; the
 // engine's thread alone uses them, as it does the rest here)
@@ -1258,6 +1297,8 @@ pub struct Outputs {
 }
 
 thread_local! {
+    /// `com_statehash 2`: the last frame's server and client fields
+    static DELTAS: std::cell::RefCell<[q3core::dump::Delta; 2]> = std::cell::RefCell::new(Default::default());
     static OUTPUTS: std::cell::Cell<Outputs> = const { std::cell::Cell::new(Outputs { frame: 0, time: 0, server_hash: 0, client_hash: 0 }) };
 }
 
@@ -1421,6 +1462,16 @@ fn com_frame_body() -> ComResult<()> {
         .unwrap_or_default();
         // straight to the tty: the console would draw it on every frame
         platform().print(&line);
+        // 2: and what changed since the last frame, field by field
+        if com_statehash.get().integer() >= 2 {
+            let frame = out.frame;
+            for (who, dump) in [("server", server().state_dump()), ("client", client().state_dump())] {
+                let lines = DELTAS.with(|d| d.borrow_mut()[(who == "client") as usize].step(dump));
+                for l in lines {
+                    platform().print(&CString::new(format!("statedelta {frame} {who} {l}\n")).unwrap_or_default());
+                }
+            }
+        }
     }
 
     st().frame_number += 1;

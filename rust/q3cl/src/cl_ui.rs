@@ -1548,11 +1548,15 @@ impl UiImports for UiSyscalls {
     }
 
     fn R_RegisterModel(&self, name: &CStr) -> ComResult<qhandle_t> {
-        Ok(re().RegisterModel(name))
+        let h = re().RegisterModel(name);
+        crate::statehash::note_register(crate::statehash::K_MODEL, name, h);
+        Ok(h)
     }
 
     fn R_RegisterSkin(&self, name: &CStr) -> ComResult<qhandle_t> {
-        Ok(re().RegisterSkin(name))
+        let h = re().RegisterSkin(name);
+        crate::statehash::note_register(crate::statehash::K_SKIN, name, h);
+        Ok(h)
     }
 
     fn R_RegisterFont(&self, fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) -> ComResult<()> {
@@ -1561,7 +1565,9 @@ impl UiImports for UiSyscalls {
     }
 
     fn R_RegisterShaderNoMip(&self, name: &CStr) -> ComResult<qhandle_t> {
-        Ok(re().RegisterShaderNoMip(name))
+        let h = re().RegisterShaderNoMip(name);
+        crate::statehash::note_register(crate::statehash::K_SHADER, name, h);
+        Ok(h)
     }
 
     fn R_ClearScene(&self) -> ComResult<()> {

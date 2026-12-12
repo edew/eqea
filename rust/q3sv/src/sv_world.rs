@@ -541,6 +541,35 @@ pub fn SV_Trace(
     contentmask: c_int,
     capsule: c_int,
 ) -> ComResult<trace_t> {
+    let t = sv_trace(st, start, mins, maxs, end, passEntityNum, contentmask, capsule)?;
+    if qcommon::common::Com_StateTraceOn() {
+        let z = vec3_origin;
+        qcommon::common::Com_StateTrace(&format!(
+            "{} trace {:?} {:?} {:?} {:?} {passEntityNum} {contentmask:#x} {capsule} -> {:?} {:?} {} {:?}",
+            st.svs.time,
+            start,
+            mins.unwrap_or(&z),
+            maxs.unwrap_or(&z),
+            end,
+            t.fraction,
+            t.endpos,
+            t.entityNum,
+            t.plane.normal
+        ));
+    }
+    Ok(t)
+}
+
+fn sv_trace(
+    st: &ServerState,
+    start: &vec3_t,
+    mins: Option<&vec3_t>,
+    maxs: Option<&vec3_t>,
+    end: &vec3_t,
+    passEntityNum: c_int,
+    contentmask: c_int,
+    capsule: c_int,
+) -> ComResult<trace_t> {
     let mins = mins.unwrap_or(&vec3_origin);
     let maxs = maxs.unwrap_or(&vec3_origin);
 

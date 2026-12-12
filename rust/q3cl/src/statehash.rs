@@ -10,6 +10,8 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use std::collections::BTreeMap;
+
 use q3core::hash::StateHasher;
 
 use crate::types::*;
@@ -17,11 +19,36 @@ use crate::types::*;
 // The refdefs of this frame so far: reset by [`begin_frame`] (CL_Frame's
 // start), folded into the hash by [`state_hash`]. Its own Global, since the
 // cgame draws while the client state is released.
-q3shared::global!(static FRAME: FrameRefdefs = FrameRefdefs { h: StateHasher::new(), count: 0 };);
+q3shared::global!(static FRAME: FrameRefdefs = FrameRefdefs { h: StateHasher::new(), count: 0, items: Vec::new(), names: BTreeMap::new(), regs: Vec::new(), reg_h: StateHasher::new(), last_regs: Vec::new() };);
+
+/// What the cgame put in a scene, in the order it did
+enum SceneItem {
+    Clear,
+    Ent(refEntity_t, String),
+    Poly(String, Vec<polyVert_t>),
+    Light { org: vec3_t, intensity: f32, rgb: [f32; 3], additive: bool },
+    Refdef(refdef_t),
+}
 
 struct FrameRefdefs {
     h: StateHasher,
     count: u32,
+    items: Vec<SceneItem>,
+    /// what each handle the renderer gave is called: (kind, handle) to the
+    /// name registered (handles are numbers the engine hands out in its own
+    /// order; the name is what a scene means by one)
+    names: BTreeMap<(u8, i32), String>,
+    /// the registrations since the last hash, in order (the cgame registers
+    /// while packets are handled, before CL_Frame starts), their hash, and
+    /// the list the last hash took them in, for the dump
+    regs: Vec<String>,
+    reg_h: StateHasher,
+    last_regs: Vec<String>,
+}
+
+/// `com_statehash` is on: what the cgame does is recorded only then
+fn on() -> bool {
+    qcommon::common::com_statehash.get().integer() != 0
 }
 
 /// CL_Frame is starting: forget the last frame's refdefs
@@ -29,16 +56,113 @@ pub fn begin_frame() {
     let mut f = FRAME.enter();
     f.h = StateHasher::new();
     f.count = 0;
+    f.items.clear();
+}
+
+/// Handle kinds
+pub(crate) const K_MODEL: u8 = 0;
+pub(crate) const K_SKIN: u8 = 1;
+pub(crate) const K_SHADER: u8 = 2;
+
+/// A registration returned `handle` for `name`
+pub(crate) fn note_register(kind: u8, name: &std::ffi::CStr, handle: qhandle_t) {
+    if !on() {
+        return;
+    }
+    let mut f = FRAME.enter();
+    let n = name.to_string_lossy().into_owned();
+    f.reg_h.u8(kind);
+    f.reg_h.bytes(n.as_bytes());
+    f.names.insert((kind, handle), n.clone());
+    let kinds = ["model", "skin", "shader"];
+    f.regs.push(format!("{} {n} #{handle}", kinds[kind as usize]));
+}
+
+impl FrameRefdefs {
+    fn name(&self, kind: u8, handle: qhandle_t) -> &str {
+        if handle == 0 {
+            return "";
+        }
+        self.names.get(&(kind, handle)).map_or("?", |s| s.as_str())
+    }
+}
+
+/// The cgame cleared the scene
+pub(crate) fn note_clear() {
+    if !on() {
+        return;
+    }
+    let mut f = FRAME.enter();
+    f.h.bytes(b"CLR ");
+    f.items.push(SceneItem::Clear);
+}
+
+/// The cgame added an entity to the scene
+pub(crate) fn note_entity(e: &refEntity_t) {
+    if !on() {
+        return;
+    }
+    use q3zero::{Pack, PackExt};
+    let mut f = FRAME.enter();
+    let names = [
+        f.name(K_MODEL, e.hModel),
+        f.name(K_SKIN, e.customSkin),
+        f.name(K_SHADER, e.customShader),
+    ]
+    .join(" ");
+    let mut e = *e;
+    (e.hModel, e.customSkin, e.customShader) = (0, 0, 0);
+    let mut buf = vec![0u8; refEntity_t::SIZE];
+    e.store(&mut buf);
+    f.h.bytes(b"ENT ");
+    f.h.bytes(&buf);
+    f.h.bytes(names.as_bytes());
+    f.items.push(SceneItem::Ent(e, names));
+}
+
+/// The cgame added a poly to the scene
+pub(crate) fn note_poly(shader: qhandle_t, verts: &[polyVert_t]) {
+    if !on() {
+        return;
+    }
+    use q3zero::{Pack, PackExt};
+    let mut f = FRAME.enter();
+    f.h.bytes(b"POLY");
+    let sh = f.name(K_SHADER, shader).to_owned();
+    f.h.bytes(sh.as_bytes());
+    let mut buf = vec![0u8; polyVert_t::SIZE];
+    for v in verts {
+        v.store(&mut buf);
+        f.h.bytes(&buf);
+    }
+    f.items.push(SceneItem::Poly(sh, verts.to_vec()));
+}
+
+/// The cgame added a light to the scene
+pub(crate) fn note_light(org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32, additive: bool) {
+    if !on() {
+        return;
+    }
+    let mut f = FRAME.enter();
+    f.h.bytes(b"LGT ");
+    f.h.f32s(org);
+    f.h.f32s(&[intensity, r, g, b]);
+    f.h.u8(additive as u8);
+    f.items.push(SceneItem::Light { org: *org, intensity, rgb: [r, g, b], additive });
 }
 
 /// The cgame submitted a scene: hash its refdef (the view, so the
 /// prediction)
 pub(crate) fn note_refdef(fd: &refdef_t) {
+    if !on() {
+        return;
+    }
     let mut f = FRAME.enter();
     let mut h = f.h;
     refdef(&mut h, fd);
     f.h = h;
     f.count += 1;
+    f.items.push(SceneItem::Refdef(*fd));
 }
 
 fn refdef(h: &mut StateHasher, fd: &refdef_t) {
@@ -248,8 +372,83 @@ pub(crate) fn state_hash(s: &ClState) -> u64 {
     }
 
     tag(&mut h, b"REFD");
-    let f = FRAME.enter();
+    let mut f = FRAME.enter();
     h.u32(f.count);
     h.u64(f.h.finish());
+    h.u64(f.reg_h.finish());
+    f.reg_h = StateHasher::new();
+    f.last_regs = std::mem::take(&mut f.regs);
     h.finish()
+}
+
+/// The client's state as named fields (`com_statehash 2`): the last
+/// snapshot (player state, entities by number), the usercmds and view
+/// angles, and what the cgame drew this frame: every scene's refdef,
+/// entities, polys and lights, in the order it added them.
+pub(crate) fn state_dump(s: &ClState) -> Vec<(String, String)> {
+    use q3core::dump::flatten;
+    let (cls, cl) = (&s.cls, &s.cl);
+    let mut out = Vec::new();
+    let mut put = |k: &str, v: &dyn std::fmt::Debug| out.push((k.to_owned(), format!("{v:?}")));
+    put("conn.state", &cls.state);
+    put("time.serverTime", &cl.serverTime);
+    put("time.serverTimeDelta", &cl.serverTimeDelta);
+    put("time.extrapolatedSnapshot", &cl.extrapolatedSnapshot);
+    put("cmds.cmdNumber", &cl.cmdNumber);
+    put("cmds.viewangles", &{ cl.viewangles });
+    put("cmds.last", &cl.cmds[(cl.cmdNumber & (CMD_BACKUP - 1)) as usize]);
+    let snap = cl.snap;
+    if snap.valid != 0 {
+        for (k, v) in [
+            ("snapFlags", snap.snapFlags),
+            ("serverTime", snap.serverTime),
+            ("messageNum", snap.messageNum),
+            ("deltaNum", snap.deltaNum),
+            ("ping", snap.ping),
+            ("cmdNum", snap.cmdNum),
+            ("serverCommandNum", snap.serverCommandNum),
+            ("numEntities", snap.numEntities),
+        ] {
+            out.push((format!("snap.{k}"), v.to_string()));
+        }
+        flatten("snap.ps", &snap.ps, &mut out);
+        let n = snap.numEntities.clamp(0, MAX_ENTITIES_IN_SNAPSHOT);
+        for i in 0..n {
+            let idx = (snap.parseEntitiesNum.wrapping_add(i) & (MAX_PARSE_ENTITIES - 1)) as usize;
+            let e = cl.parseEntities[idx];
+            flatten(&format!("snap.ent[{}]", e.number), &e, &mut out);
+        }
+    }
+    let f = FRAME.enter();
+    for (i, r) in f.last_regs.iter().enumerate() {
+        out.push((format!("register[{i}]"), r.clone()));
+    }
+    let (mut scene, mut nent, mut npoly, mut nlight) = (0, 0, 0, 0);
+    for it in &f.items {
+        match it {
+            SceneItem::Clear => {
+                (scene, nent, npoly, nlight) = (scene + 1, 0, 0, 0);
+            }
+            SceneItem::Ent(e, names) => {
+                flatten(&format!("scene[{scene}].ent[{nent}]"), e, &mut out);
+                out.push((format!("scene[{scene}].ent[{nent}].names"), names.clone()));
+                nent += 1;
+            }
+            SceneItem::Poly(sh, verts) => {
+                out.push((format!("scene[{scene}].poly[{npoly}].shader"), sh.clone()));
+                flatten(&format!("scene[{scene}].poly[{npoly}].verts"), verts, &mut out);
+                npoly += 1;
+            }
+            SceneItem::Light { org, intensity, rgb, additive } => {
+                out.push((format!("scene[{scene}].light[{nlight}]"), format!("{org:?} {intensity:?} {rgb:?} {additive}")));
+                nlight += 1;
+            }
+            SceneItem::Refdef(fd) => {
+                let mut fd = *fd;
+                fd.text = [[0; 32]; 8];
+                flatten(&format!("scene[{scene}].refdef"), &fd, &mut out);
+            }
+        }
+    }
+    out
 }

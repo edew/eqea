@@ -476,3 +476,7 @@ mod tests {
         assert!(aas_lump::<c_int>(&file, 4, -4).is_none());
     }
 }
+
+#[cfg(test)]
+#[path = "fuzz_aas.rs"]
+mod fuzz_aas;

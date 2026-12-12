@@ -272,8 +272,11 @@ fn check_bsp(file: &[u8]) -> Result<(), &'static str> {
     let (n_nodes, n_leafs, n_brushes, n_sides) = (nodes.len(), leafs.len(), brushes.len(), sides.len());
     let (n_leaf_brushes, n_leaf_surfaces, n_surfaces) = (leaf_brushes.len(), leaf_surfaces.len(), surfaces.len());
 
-    for n in nodes {
-        let child = |c: i32| if c >= 0 { index(c, n_nodes) } else { index(-1 - c, n_leafs) };
+    for (at, n) in nodes.enumerate() {
+        // a child node comes after its parent, so the walks down the tree
+        // end (a node that is its own descendant would loop CM_PointLeafnum
+        // forever; q3map writes parents first)
+        let child = |c: i32| if c >= 0 { c as usize > at && index(c, n_nodes) } else { index(-1 - c, n_leafs) };
         let children = [offset_of!(dnode_t, children), offset_of!(dnode_t, children) + 4];
         if !index(int(n, offset_of!(dnode_t, planeNum)), planes) || !children.iter().all(|&c| child(int(n, c))) {
             return Err(RANGE);
@@ -968,3 +971,7 @@ mod tests {
         assert!(check_bsp(&d).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "fuzz_bsp.rs"]
+mod fuzz_bsp;

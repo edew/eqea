@@ -1668,6 +1668,9 @@ pub(crate) fn PC_ReadDollarDirective(source: &mut source_t) -> c_int {
 }
 
 pub fn PC_ReadToken(source: &mut source_t, token: &mut token_t) -> c_int {
+    // defines that expand into each other (#define A B, #define B A) never
+    // return a token: the C loops forever on them
+    let mut expansions = 0;
     loop {
         if PC_ReadSourceToken(source, token) == 0 {
             return qfalse;
@@ -1716,6 +1719,11 @@ pub fn PC_ReadToken(source: &mut source_t, token: &mut token_t) -> c_int {
             if let Some(loc) = PC_FindHashedDefine(&source.definehash, &token.string) {
                 //expand the defined macro
                 if expand_found(source, token, loc) == 0 {
+                    return qfalse;
+                }
+                expansions += 1;
+                if expansions > 1000 {
+                    SourceError!(source, c"define %s expands into itself", token.string);
                     return qfalse;
                 }
                 continue;
@@ -1908,3 +1916,7 @@ pub fn PC_CheckOpenSourceHandles(precomp: &Precomp) {
         bprint!(PRT_ERROR, c"file %s still open in precompiler\n", filename);
     }
 }
+
+#[cfg(test)]
+#[path = "fuzz_pc.rs"]
+pub(crate) mod fuzz_pc;

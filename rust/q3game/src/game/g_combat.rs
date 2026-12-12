@@ -872,7 +872,7 @@ pub fn G_Damage(
     targ: EntNum,
     inflictor: Option<EntNum>,
     attacker: Option<EntNum>,
-    dir: Option<&vec3_t>,
+    dir: Option<&mut vec3_t>,
     point: Option<&vec3_t>,
     mut damage: c_int,
     mut dflags: c_int,
@@ -958,17 +958,16 @@ pub fn G_Damage(
         }
     }
 
-    // dir is normalized (the C does it in place, in the caller's vector)
-    let mut dirv: vec3_t;
-    let dir = match dir {
+    // dir is normalized in place, in the caller's vector: a shotgun's
+    // pellets normalize the one vector again each (the QVM's, too)
+    let dir: Option<&vec3_t> = match dir {
         None => {
             dflags |= DAMAGE_NO_KNOCKBACK;
             None
         }
         Some(d) => {
-            dirv = *d;
-            VectorNormalize(&mut dirv);
-            Some(&dirv)
+            VectorNormalize(d);
+            Some(&*d)
         }
     };
 
@@ -1309,7 +1308,7 @@ pub fn G_RadiusDamage(
             // push the center of mass higher than the origin so players
             // get knocked into the air more
             dir[2] += 24.0;
-            G_Damage(ent, None, Some(attacker), Some(&dir), Some(origin), c_ftoi(points), DAMAGE_RADIUS, mod_, g);
+            G_Damage(ent, None, Some(attacker), Some(&mut dir), Some(origin), c_ftoi(points), DAMAGE_RADIUS, mod_, g);
         }
     }
 

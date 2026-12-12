@@ -211,11 +211,12 @@ fn ProximityMine_ExplodeOnPlayer(mine: EntNum, g: &mut Game) {
 
     if g.clients[g.ents[player].client.n()].invulnerabilityTime > g.level.time {
         let origin = g.ents[mine].s.origin;
+        let mut zero = vec3_origin;
         G_Damage(
             player,
             g.ents[mine].parent.get(),
             g.ents[mine].parent.get(),
-            Some(&vec3_origin),
+            Some(&mut zero),
             Some(&origin),
             1000,
             DAMAGE_NO_KNOCKBACK,
@@ -350,7 +351,7 @@ pub fn G_MissileImpact(ent: EntNum, trace: &mut trace_t, g: &mut Game) {
                 other,
                 Some(ent),
                 Some(owner),
-                Some(&velocity),
+                Some(&mut velocity),
                 Some(&origin),
                 g.ents[ent].damage,
                 0,

@@ -4,6 +4,7 @@
 //!   entered once at an engine entry point) and the module's import slot
 //!   (`Slot`).
 //! - [`cvar`]: a registered cvar's table (atomics).
+//! - [`dump`]: a state as `path = value` lines and the per-frame change stream of them.
 //! - [`libc`]: glibc's `rand`, `atof`, `atoi`, `ctime` and `localtime` ([`tz`]) in
 //!   safe Rust, and `raise` as an abort.
 //! - [`libm`]: pinned `sin`, `cos`, `tan`, `atan2`, `acos`, `pow` and `hypot` (musl/fdlibm
@@ -18,9 +19,11 @@
 pub mod c_div;
 pub mod cstr_raw;
 pub mod cvar;
+pub mod dump;
 pub mod global;
 pub mod hash;
 pub mod ldouble;
 pub mod libc;
 pub mod libm;
+pub mod prng;
 pub mod tz;

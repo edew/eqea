@@ -293,20 +293,21 @@ pub fn target_laser_think(self_: EntNum, g: &mut Game) {
 
     if tr.entityNum != 0 {
         // hurt it if we can
-        let movedir = e.movedir;
+        let mut movedir = e.movedir;
         let activator = e.activator.get();
         let damage = e.damage;
         G_Damage(
             tr.entityNum as usize,
             Some(self_),
             activator,
-            Some(&movedir),
+            Some(&mut movedir),
             Some(&tr.endpos),
             damage,
             DAMAGE_NO_KNOCKBACK,
             MOD_TARGET_LASER,
             g,
         );
+        g.ents[self_].movedir = movedir;
     }
 
     let time = g.level.time;

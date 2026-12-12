@@ -40,6 +40,9 @@ impl qcommon::host::Server for Sv {
     fn state_hash(&self) -> u64 {
         crate::statehash::state_hash(&enter())
     }
+    fn state_dump(&self) -> Vec<(String, String)> {
+        crate::statehash::state_dump(&enter())
+    }
     fn pc_add_global_define(&self, string: &CStr) -> c_int {
         sv_game::botlib().PC_AddGlobalDefine(string)
     }

@@ -469,6 +469,9 @@ fn replace_synonyms(vm: &Vm, args: &SyscallArgs) -> ComResult<()> {
     for (d, &b) in buf.iter_mut().zip(s.as_bytes()) {
         *d = b as c_char;
     }
+    if qcommon::common::Com_StateTraceOn() {
+        qcommon::common::Com_StateTrace(&format!("bot BotReplaceSynonyms [buf] {} -> ()", args[2] as c_ulong));
+    }
     botlib().BotReplaceSynonyms(&mut buf, args[2] as c_ulong);
     let mut n = buf.iter().position(|&c| c == 0).map_or(buf.len(), |n| n) + 1;
     if let Some(room) = vm.arg_room(args, 1) {
@@ -584,9 +587,20 @@ pub fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
     const VEC3: usize = size_of::<vec3_t>();
     const INT: usize = size_of::<c_int>();
     macro_rules! bl {
-        ($f:ident $(, $a:expr)* $(,)?) => {
-            botlib().$f($($a),*)
-        };
+        ($f:ident $(, $a:expr)* $(,)?) => {{
+            let on = qcommon::common::Com_StateTraceOn();
+            let mut line = String::new();
+            if on {
+                line = format!("bot {}", stringify!($f));
+                $(line += &format!(" {}", qcommon::common::Com_StateArg(&&$a));)*
+            }
+            let r = botlib().$f($($a),*);
+            if on {
+                line += &format!(" -> {}", qcommon::common::Com_StateArg(&r));
+                qcommon::common::Com_StateTrace(&line);
+            }
+            r
+        }};
     }
 
     // the C switches on the whole intptr_t: a number outside the enums'

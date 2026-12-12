@@ -129,6 +129,19 @@ pub(crate) fn FreeWeightConfig(config: WeightCfg, weight: &mut WeightState) {
 
 /// the separators `case`/`default` ... of one `switch (index)`, linked in order
 pub(crate) fn ReadFuzzySeperators_r(source: &mut source_t) -> Option<Box<fuzzyseperator_t>> {
+    read_fuzzy_seperators(source, 0)
+}
+
+/// Switches inside switches go this deep: id's files have three, and the
+/// C's recursion has no limit (a file of nothing but `switch(1){default:`
+/// overflows the stack).
+const MAX_SWITCH_DEPTH: usize = 64;
+
+fn read_fuzzy_seperators(source: &mut source_t, depth: usize) -> Option<Box<fuzzyseperator_t>> {
+    if depth >= MAX_SWITCH_DEPTH {
+        SourceError!(source, c"switches nested more than %d deep\n", MAX_SWITCH_DEPTH as c_int);
+        return None;
+    }
     let mut token: token_t = q3zero::zeroed();
     let mut founddefault = qfalse;
     let mut seps: Vec<fuzzyseperator_t> = Vec::new();
@@ -181,7 +194,7 @@ pub(crate) fn ReadFuzzySeperators_r(source: &mut source_t) -> Option<Box<fuzzyse
                     return None;
                 }
             } else if streq(&token.string, c"switch") {
-                fs.child = Some(ReadFuzzySeperators_r(source)?);
+                fs.child = Some(read_fuzzy_seperators(source, depth + 1)?);
             } else {
                 SourceError!(source, c"invalid name %s\n", token.string);
                 return None;

@@ -14,7 +14,11 @@ use crate::qvm_fmt::{pad, Spec};
 
 /// `%f`'s digits of the non-negative `a`
 fn fixed(a: f64, prec: usize, alt: bool) -> Vec<u8> {
-    let mut s = format!("{a:.prec$}").into_bytes();
+    // Rust's formatter panics for a precision above u16::MAX; a double has
+    // no digit past the 1074th fraction digit, so the rest is zeros
+    let p = prec.min(1100);
+    let mut s = format!("{a:.p$}").into_bytes();
+    s.resize(s.len() + (prec - p), b'0');
     if alt && prec == 0 {
         s.push(b'.');
     }
@@ -23,9 +27,18 @@ fn fixed(a: f64, prec: usize, alt: bool) -> Vec<u8> {
 
 /// `a` as Rust's `{:.*e}` writes it: the mantissa digits and the exponent
 fn sci(a: f64, prec: usize) -> (String, i32) {
-    let s = format!("{a:.prec$e}");
+    // as `fixed`: no double has more than 767 significant digits
+    let p = prec.min(800);
+    let s = format!("{a:.p$e}");
     let (m, e) = s.split_once('e').unwrap_or((&s, "0"));
-    (m.to_string(), e.parse().unwrap_or(0))
+    let mut m = m.to_string();
+    if prec > p {
+        if !m.contains('.') {
+            m.push('.');
+        }
+        m.extend(std::iter::repeat_n('0', prec - p));
+    }
+    (m, e.parse().unwrap_or(0))
 }
 
 /// `d.ddd` and its exponent as `d.ddde+XX`

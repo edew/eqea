@@ -156,7 +156,7 @@ pub fn state_hash(sv: &ServerState) -> u64 {
     }
 
     h.u32(TAG_PS);
-    for i in 0..sv.sv.gameClients.len() {
+    for i in 0..sv.sv.gameClients.len().min(sv.svs.clients.len()) {
         h.u32(i as u32);
         pack(&mut h, &sv.game_client(i as i32), &mut buf);
     }
@@ -174,4 +174,93 @@ pub fn state_hash(sv: &ServerState) -> u64 {
         client(&mut h, i, c, &mut buf);
     }
     h.finish()
+}
+
+/// The server's state as named fields (`com_statehash 2`): the level, the
+/// game's entities and player states as the game left them, the
+/// configstrings, and each connected client's slot.
+pub fn state_dump(sv: &ServerState) -> Vec<(String, String)> {
+    use q3core::dump::flatten;
+    let mut out = Vec::new();
+    if sv.sv.state == SvState::Dead {
+        return out;
+    }
+    let mut put = |k: &str, v: &dyn std::fmt::Debug| out.push((k.to_owned(), format!("{v:?}")));
+    put("level.state", &(sv.sv.state as u32));
+    put("level.serverId", &sv.sv.serverId);
+    put("level.snapshotCounter", &sv.sv.snapshotCounter);
+    put("level.timeResidual", &sv.sv.timeResidual);
+    put("level.time", &sv.svs.time);
+    put("level.num_entities", &sv.sv.num_entities);
+    let n = (sv.sv.num_entities.max(0) as usize).min(sv.sv.gentities.len());
+    for i in 0..n {
+        let e = sv.gentity(i as i32);
+        // an all-zero record is a free slot: no lines
+        if e.s.eType != 0 || e.s.number != 0 || e.r.linked != 0 || e.s.modelindex != 0 || e.r.contents != 0 {
+            flatten(&format!("ent[{i}]"), &e, &mut out);
+        }
+        if let Some(se) = sv.sv.svEntities.get(i) {
+            if se.baseline.number != 0 {
+                flatten(&format!("baseline[{i}]"), &se.baseline, &mut out);
+            }
+        }
+    }
+    for i in 0..sv.sv.gameClients.len().min(sv.svs.clients.len()) {
+        flatten(&format!("ps[{i}]"), &sv.game_client(i as i32), &mut out);
+    }
+    for (i, c) in sv.svs.clients.iter().enumerate() {
+        if c.state == CS_FREE {
+            continue;
+        }
+        let mut put = |k: &str, v: &dyn std::fmt::Debug| out.push((format!("client[{i}].{k}"), format!("{v:?}")));
+        put("state", &c.state);
+        put("name", &cstr_string(&c.name));
+        put("userinfo", &cstr_string(&c.userinfo));
+        put("lastUsercmd", &c.lastUsercmd);
+        put("reliableSequence", &c.reliableSequence);
+        put("deltaMessage", &c.deltaMessage);
+        put("rate", &c.rate);
+        put("reliableAcknowledge", &c.reliableAcknowledge);
+        let (first, last) = (c.reliableAcknowledge.wrapping_add(1), c.reliableSequence);
+        let mut q = first;
+        let mut n = 0;
+        while q.wrapping_sub(last) as i32 <= 0 && n < MAX_RELIABLE_COMMANDS {
+            let t = cstr_string(&c.reliableCommands[(q & (MAX_RELIABLE_COMMANDS - 1)) as usize]);
+            put(&format!("reliableCommand[{q}]"), &t);
+            q = q.wrapping_add(1);
+            n += 1;
+        }
+        put("lastClientCommand", &c.lastClientCommand);
+        put("lastClientCommandString", &cstr_string(&c.lastClientCommandString));
+        put("messageAcknowledge", &c.messageAcknowledge);
+        put("gamestateMessageNum", &c.gamestateMessageNum);
+        put("nextSnapshotTime", &c.nextSnapshotTime);
+        put("nextReliableTime", &c.nextReliableTime);
+        put("ping", &c.ping);
+        put("snapshotMsec", &c.snapshotMsec);
+        put("timeoutCount", &c.timeoutCount);
+        put("pureAuthentic", &c.pureAuthentic);
+        put("downloadName", &cstr_string(&c.downloadName));
+        let nc = &c.netchan;
+        put("netchan.dropped", &nc.dropped);
+        put("netchan.incomingSequence", &nc.incomingSequence);
+        put("netchan.outgoingSequence", &nc.outgoingSequence);
+        put("netchan.unsentFragments", &nc.unsentFragments);
+        put("netchan.unsentLength", &nc.unsentLength);
+        put("netchan_queue.len", &c.netchan_queue.len());
+        for (k, f) in c.frames.iter().enumerate() {
+            put(&format!("frame[{k}]"), &(f.areabytes, f.num_entities, f.first_entity, f.messageSent, f.messageAcked, f.messageSize));
+        }
+    }
+    for (i, s) in sv.sv.configstrings.iter().enumerate() {
+        if let Some(s) = s {
+            out.push((format!("configstring[{i}]"), format!("{:?}", String::from_utf8_lossy(s.as_bytes()))));
+        }
+    }
+    out
+}
+
+fn cstr_string(b: &[std::ffi::c_char]) -> String {
+    let n = b.iter().position(|&c| c == 0).unwrap_or(b.len());
+    b[..n].iter().map(|&c| c as u8 as char).collect()
 }

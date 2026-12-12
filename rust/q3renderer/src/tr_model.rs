@@ -671,3 +671,7 @@ mod tests {
         assert!(parse_md3(&d).map(|m| m.1).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "fuzz_parse.rs"]
+mod fuzz_parse;

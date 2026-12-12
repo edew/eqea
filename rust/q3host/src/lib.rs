@@ -179,6 +179,10 @@ pub trait Client: Sync {
     fn state_hash(&self) -> u64 {
         0
     }
+    /// The state as named fields, as the server's `state_dump`
+    fn state_dump(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
 }
 
 /// The server (sv_*.c): q3sv, in both executables.
@@ -196,6 +200,11 @@ pub trait Server: Sync {
     /// it per frame.
     fn state_hash(&self) -> u64 {
         0
+    }
+    /// The state as named fields (`ent[3].s.pos.trBase[0]`, value), what
+    /// `com_statehash 2` prints the changes of, per frame.
+    fn state_dump(&self) -> Vec<(String, String)> {
+        Vec::new()
     }
     /// SV_GameCommand
     fn game_command(&self) -> ComResult<bool>;

@@ -299,6 +299,13 @@ fn subdivide_grid_columns(grid: &mut cGrid_t) {
         //
         // we need to subdivide the curve
         //
+        // the C writes past the grid here when the points are far apart or
+        // not finite; the renderer's R_SubdividePatchToGrid stops at
+        // MAX_GRID_SIZE ("can't subdivide any more"), and so does this
+        if grid.width + 2 > MAX_GRID_SIZE {
+            i += 2;
+            continue;
+        }
         for j in 0..h {
             let prev = grid.points[i][j];
             let mid = grid.points[i + 1][j];

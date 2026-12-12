@@ -108,8 +108,8 @@ pub fn CheckGauntletAttack(ent: EntNum, g: &mut Game) -> qboolean {
 
     let damage: c_int = c_ftoi(50.0 * g.s_quadFactor);
     {
-        let fwd = g.wp_forward;
-        G_Damage(traceEnt, Some(ent), Some(ent), Some(&fwd), Some(&tr.endpos), damage, 0, MOD_GAUNTLET, g);
+        let mut fwd = g.wp_forward;
+        G_Damage(traceEnt, Some(ent), Some(ent), Some(&mut fwd), Some(&tr.endpos), damage, 0, MOD_GAUNTLET, g); g.wp_forward = fwd;
     }
 
     qtrue
@@ -202,7 +202,7 @@ pub fn Bullet_Fire(ent: EntNum, spread: f32, mut damage: c_int, g: &mut Game) {
                 if g.ents[traceEnt].client.is_some()
                     && g.clients[g.ents[traceEnt].client.n()].invulnerabilityTime > g.level.time
                 {
-                    let fwd = g.wp_forward;
+                    let mut fwd = g.wp_forward;
                     if G_InvulnerabilityEffect(
                         traceEnt,
                         &fwd,
@@ -223,36 +223,36 @@ pub fn Bullet_Fire(ent: EntNum, spread: f32, mut damage: c_int, g: &mut Game) {
                     continue;
                 } else {
                     {
-                        let fwd = g.wp_forward;
+                        let mut fwd = g.wp_forward;
                         G_Damage(
                             traceEnt,
                             Some(ent),
                             Some(ent),
-                            Some(&fwd),
+                            Some(&mut fwd),
                             Some(&tr.endpos),
                             damage,
                             0,
                             MOD_MACHINEGUN,
                             g,
-                        );
+                        ); g.wp_forward = fwd;
                     }
                 }
             }
             #[cfg(not(missionpack))]
             {
                 {
-                    let fwd = g.wp_forward;
+                    let mut fwd = g.wp_forward;
                     G_Damage(
                         traceEnt,
                         Some(ent),
                         Some(ent),
-                        Some(&fwd),
+                        Some(&mut fwd),
                         Some(&tr.endpos),
                         damage,
                         0,
                         MOD_MACHINEGUN,
                         g,
-                    );
+                    ); g.wp_forward = fwd;
                 }
             }
         }
@@ -320,7 +320,7 @@ pub fn ShotgunPellet(start: &vec3_t, end: &vec3_t, ent: EntNum, g: &mut Game) ->
                 if g.ents[traceEnt].client.is_some()
                     && g.clients[g.ents[traceEnt].client.n()].invulnerabilityTime > g.level.time
                 {
-                    let fwd = g.wp_forward;
+                    let mut fwd = g.wp_forward;
                     if G_InvulnerabilityEffect(
                         traceEnt,
                         &fwd,
@@ -341,18 +341,18 @@ pub fn ShotgunPellet(start: &vec3_t, end: &vec3_t, ent: EntNum, g: &mut Game) ->
                     continue;
                 } else {
                     {
-                        let fwd = g.wp_forward;
+                        let mut fwd = g.wp_forward;
                         G_Damage(
                             traceEnt,
                             Some(ent),
                             Some(ent),
-                            Some(&fwd),
+                            Some(&mut fwd),
                             Some(&tr.endpos),
                             damage,
                             0,
                             MOD_SHOTGUN,
                             g,
-                        );
+                        ); g.wp_forward = fwd;
                     }
                     if LogAccuracyHit(traceEnt, ent, g) != 0 {
                         return qtrue;
@@ -362,8 +362,8 @@ pub fn ShotgunPellet(start: &vec3_t, end: &vec3_t, ent: EntNum, g: &mut Game) ->
             #[cfg(not(missionpack))]
             {
                 {
-                    let fwd = g.wp_forward;
-                    G_Damage(traceEnt, Some(ent), Some(ent), Some(&fwd), Some(&tr.endpos), damage, 0, MOD_SHOTGUN, g);
+                    let mut fwd = g.wp_forward;
+                    G_Damage(traceEnt, Some(ent), Some(ent), Some(&mut fwd), Some(&tr.endpos), damage, 0, MOD_SHOTGUN, g); g.wp_forward = fwd;
                 }
                 if LogAccuracyHit(traceEnt, ent, g) != 0 {
                     return qtrue;
@@ -413,7 +413,7 @@ pub fn weapon_supershotgun_fire(ent: EntNum, g: &mut Game) {
 
     // send shotgun blast
     let tent: EntNum = G_TempEntity(&{ g.wp_muzzle }, EV_SHOTGUN, g);
-    let fwd = g.wp_forward;
+    let mut fwd = g.wp_forward;
     VectorScale(&fwd, 4096.0, &mut g.ents[tent].s.origin2);
     SnapVector(&mut g.ents[tent].s.origin2);
     g.ents[tent].s.eventParm = rand() & 255; // seed for spread pattern
@@ -528,7 +528,7 @@ pub fn weapon_railgun_fire(ent: EntNum, g: &mut Game) {
                 if g.ents[traceEnt].client.is_some()
                     && g.clients[g.ents[traceEnt].client.n()].invulnerabilityTime > g.level.time
                 {
-                    let fwd = g.wp_forward;
+                    let mut fwd = g.wp_forward;
                     if G_InvulnerabilityEffect(
                         traceEnt,
                         &fwd,
@@ -560,18 +560,18 @@ pub fn weapon_railgun_fire(ent: EntNum, g: &mut Game) {
                         hits += 1;
                     }
                     {
-                        let fwd = g.wp_forward;
+                        let mut fwd = g.wp_forward;
                         G_Damage(
                             traceEnt,
                             Some(ent),
                             Some(ent),
-                            Some(&fwd),
+                            Some(&mut fwd),
                             Some(&trace.endpos),
                             damage,
                             0,
                             MOD_RAILGUN,
                             g,
-                        );
+                        ); g.wp_forward = fwd;
                     }
                 }
             }
@@ -581,18 +581,18 @@ pub fn weapon_railgun_fire(ent: EntNum, g: &mut Game) {
                     hits += 1;
                 }
                 {
-                    let fwd = g.wp_forward;
+                    let mut fwd = g.wp_forward;
                     G_Damage(
                         traceEnt,
                         Some(ent),
                         Some(ent),
-                        Some(&fwd),
+                        Some(&mut fwd),
                         Some(&trace.endpos),
                         damage,
                         0,
                         MOD_RAILGUN,
                         g,
-                    );
+                    ); g.wp_forward = fwd;
                 }
             }
         }
@@ -755,7 +755,7 @@ pub fn Weapon_LightningFire(ent: EntNum, g: &mut Game) {
                 if g.ents[traceEnt].client.is_some()
                     && g.clients[g.ents[traceEnt].client.n()].invulnerabilityTime > g.level.time
                 {
-                    let fwd = g.wp_forward;
+                    let mut fwd = g.wp_forward;
                     if G_InvulnerabilityEffect(
                         traceEnt,
                         &fwd,
@@ -778,26 +778,26 @@ pub fn Weapon_LightningFire(ent: EntNum, g: &mut Game) {
                     continue;
                 } else {
                     {
-                        let fwd = g.wp_forward;
+                        let mut fwd = g.wp_forward;
                         G_Damage(
                             traceEnt,
                             Some(ent),
                             Some(ent),
-                            Some(&fwd),
+                            Some(&mut fwd),
                             Some(&tr.endpos),
                             damage,
                             0,
                             MOD_LIGHTNING,
                             g,
-                        );
+                        ); g.wp_forward = fwd;
                     }
                 }
             }
             #[cfg(not(missionpack))]
             {
                 {
-                    let fwd = g.wp_forward;
-                    G_Damage(traceEnt, Some(ent), Some(ent), Some(&fwd), Some(&tr.endpos), damage, 0, MOD_LIGHTNING, g);
+                    let mut fwd = g.wp_forward;
+                    G_Damage(traceEnt, Some(ent), Some(ent), Some(&mut fwd), Some(&tr.endpos), damage, 0, MOD_LIGHTNING, g); g.wp_forward = fwd;
                 }
             }
         }
@@ -1105,7 +1105,7 @@ fn KamikazeRadiusDamage(origin: &vec3_t, attacker: EntNum, damage: f32, mut radi
             ent,
             None,
             Some(attacker),
-            Some(&dir),
+            Some(&mut dir),
             Some(origin),
             c_ftoi(damage),
             DAMAGE_RADIUS | DAMAGE_NO_TEAM_PROTECTION,
@@ -1174,7 +1174,7 @@ fn KamikazeShockWave(origin: &vec3_t, attacker: EntNum, damage: f32, push: f32, 
             ent,
             None,
             Some(attacker),
-            Some(&dir),
+            Some(&mut dir),
             Some(origin),
             c_ftoi(damage),
             DAMAGE_RADIUS | DAMAGE_NO_TEAM_PROTECTION,

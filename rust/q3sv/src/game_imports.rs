@@ -43,9 +43,20 @@ struct ServerImports;
 /// A botlib export. The botlib calls back into the server (its imports
 /// enter the state), so none of these holds it.
 macro_rules! bl {
-    ($f:ident $(, $a:expr)* $(,)?) => {
-        botlib().$f($($a),*)
-    };
+    ($f:ident $(, $a:expr)* $(,)?) => {{
+        let on = qcommon::common::Com_StateTraceOn();
+        let mut line = String::new();
+        if on {
+            line = format!("bot {}", stringify!($f));
+            $(line += &format!(" {}", qcommon::common::Com_StateArg(&&$a));)*
+        }
+        let r = botlib().$f($($a),*);
+        if on {
+            line += &format!(" -> {}", qcommon::common::Com_StateArg(&r));
+            qcommon::common::Com_StateTrace(&line);
+        }
+        r
+    }};
 }
 
 /// EXEC_NOW of cmd.c

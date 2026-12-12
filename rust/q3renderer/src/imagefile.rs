@@ -21,6 +21,10 @@
 //!   (here 0), and the palette copy reads before the buffer for files
 //!   under 768 bytes (here 0).
 
+/// The most bytes of RGBA a TGA or BMP may claim (8192 x 8192 pixels): the C's
+/// only limit is what an int holds, and a header of a few bytes can claim it.
+const MAX_PICTURE_BYTES: usize = 1 << 28;
+
 /// A decoded picture: `rgba` holds `width * height` pixels.
 pub struct Picture {
     pub width: i32,
@@ -79,6 +83,11 @@ pub fn load_tga(data: &[u8], name: &str) -> Result<(Picture, bool), String> {
         return Err("LoadTGA: Only 32 or 24 bit images supported (no colormaps)\n".into());
     }
 
+    // (not in the C: an 18-byte file can claim 65535 x 65535, which would
+    // allocate 16 GB and walk 4 billion pixels of zeros past its end)
+    if columns * rows * 4 > MAX_PICTURE_BYTES {
+        return Err(format!("LoadTGA: {columns} x {rows} is too big ({name})\n"));
+    }
     let mut rgba = vec![0u8; columns * rows * 4];
     b.skip(id_length as usize); // the image comment
 
@@ -184,7 +193,7 @@ pub fn load_bmp(data: &[u8], name: &str) -> Result<Picture, String> {
 
     let rows = height.checked_abs().unwrap_or(-1);
     let size = (width as i64) * (rows as i64) * 4;
-    if width < 0 || rows < 0 || size > i32::MAX as i64 {
+    if width < 0 || rows < 0 || size > MAX_PICTURE_BYTES as i64 {
         return Err(format!("LoadBMP: bad size {width} x {height} ({name})\n"));
     }
     let (columns, rows) = (width as usize, rows as usize);

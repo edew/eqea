@@ -1695,19 +1695,27 @@ impl CgameImports for CgameSyscalls {
     }
 
     fn R_RegisterModel(&self, name: &CStr) -> ComResult<qhandle_t> {
-        Ok(re().RegisterModel(name))
+        let h = re().RegisterModel(name);
+        crate::statehash::note_register(crate::statehash::K_MODEL, name, h);
+        Ok(h)
     }
 
     fn R_RegisterSkin(&self, name: &CStr) -> ComResult<qhandle_t> {
-        Ok(re().RegisterSkin(name))
+        let h = re().RegisterSkin(name);
+        crate::statehash::note_register(crate::statehash::K_SKIN, name, h);
+        Ok(h)
     }
 
     fn R_RegisterShader(&self, name: &CStr) -> ComResult<qhandle_t> {
-        Ok(re().RegisterShader(name))
+        let h = re().RegisterShader(name);
+        crate::statehash::note_register(crate::statehash::K_SHADER, name, h);
+        Ok(h)
     }
 
     fn R_RegisterShaderNoMip(&self, name: &CStr) -> ComResult<qhandle_t> {
-        Ok(re().RegisterShaderNoMip(name))
+        let h = re().RegisterShaderNoMip(name);
+        crate::statehash::note_register(crate::statehash::K_SHADER, name, h);
+        Ok(h)
     }
 
     fn R_RegisterFont(&self, fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) -> ComResult<()> {
@@ -1719,26 +1727,31 @@ impl CgameImports for CgameSyscalls {
     }
 
     fn R_ClearScene(&self) -> ComResult<()> {
+        crate::statehash::note_clear();
         re().ClearScene();
         Ok(())
     }
 
     fn R_AddRefEntityToScene(&self, refent: &refEntity_t) -> ComResult<()> {
+        crate::statehash::note_entity(refent);
         re().AddRefEntityToScene(refent);
         Ok(())
     }
 
     fn R_AddPolyToScene(&self, hShader: qhandle_t, verts: &[polyVert_t]) -> ComResult<()> {
+        crate::statehash::note_poly(hShader, verts);
         re().AddPolyToScene(hShader, verts, 1);
         Ok(())
     }
 
     fn R_AddLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()> {
+        crate::statehash::note_light(org, intensity, r, g, b, false);
         re().AddLightToScene(org, intensity, r, g, b);
         Ok(())
     }
 
     fn R_AddAdditiveLightToScene(&self, org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) -> ComResult<()> {
+        crate::statehash::note_light(org, intensity, r, g, b, true);
         re().AddAdditiveLightToScene(org, intensity, r, g, b);
         Ok(())
     }

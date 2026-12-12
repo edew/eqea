@@ -95,4 +95,7 @@ impl qcommon::host::Client for Cl {
     fn state_hash(&self) -> u64 {
         crate::statehash::state_hash(&enter())
     }
+    fn state_dump(&self) -> Vec<(String, String)> {
+        crate::statehash::state_dump(&enter())
+    }
 }

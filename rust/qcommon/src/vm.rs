@@ -43,7 +43,7 @@ use q3shared::{c, c_dtoi, com_err};
 use crate::cmd::Cmd_AddCommand;
 use crate::common::{com_developer, ERR_DROP, ERR_FATAL};
 use crate::cvar::{Cvar_Get, Cvar_VariableString, Cvar_VariableValue};
-use crate::files::FS_ReadFile;
+use crate::files::{FS_FCloseFile, FS_FOpenFileRead, FS_ReadFile};
 use crate::host::{ModuleEntry, ModuleImports};
 use crate::vm_interpreted::{Prepared, VM_CallInterpreted};
 use q3shared::modules::{CgameExports, GameExports, UiExports};
@@ -783,6 +783,13 @@ pub fn vm_create(
         // try to load as a system dll
         print(format!("Loading dll file {}.\n", module.to_string_lossy()));
         if let Some(vm) = load_native(module, syscalls, imports) {
+            // opening the QVM marks its pak referenced (a pure server's
+            // checksum list, `cp`, and the downloads see it): the module
+            // is the QVM's stand-in, so it does the same
+            let (len, f) = FS_FOpenFileRead(&vm_path(module, "qvm"), 0)?;
+            if len >= 0 {
+                FS_FCloseFile(f)?;
+            }
             st().table[i] = Some(vm);
             return Ok(Some(VmHandle(i)));
         }
