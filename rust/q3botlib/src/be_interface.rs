@@ -138,12 +138,6 @@ pub(crate) fn bot_developer() -> c_int {
     BOT_DEVELOPER.load(Relaxed)
 }
 
-const CLOCKS_PER_SEC: c_long = 1_000_000;
-
-pub(crate) fn Sys_MilliSeconds() -> c_int {
-    (c_clock().wrapping_mul(1000) / CLOCKS_PER_SEC) as c_int
-}
-
 pub(crate) fn ValidEntityNumber(num: c_int, str_: &CStr) -> qboolean {
     let maxentities = botlibglobals.maxentities.load(Relaxed);
     if num < 0 || num > maxentities {

@@ -46,7 +46,6 @@ use q3shared::index::Idx;
 use crate::be_aas_main::AAS_Time;
 use crate::be_aas_reach::{AAS_AreaCrouch, AAS_AreaDoNotEnter, AAS_AreaSwim};
 use crate::be_aas_sample::AAS_TraceAreas;
-use crate::be_interface::Sys_MilliSeconds;
 
 //travel time in hundreths of a second = distance * 100 / speed
 const DISTANCEFACTOR_CROUCH: f32 = 1.3; //crouch speed = 100
@@ -392,7 +391,6 @@ pub(crate) fn AAS_AreaTravelTime(areanum: c_int, start: &vec3_t, end: &vec3_t, a
 }
 
 pub(crate) fn AAS_CalculateAreaTravelTimes(aasworld: &mut AasWorld) {
-    let _starttime = Sys_MilliSeconds();
     let mut times = Vec::new();
     let mut start = vec![0usize; aasworld.reachabilitysize as usize];
     //calcluate the travel times for all the areas
