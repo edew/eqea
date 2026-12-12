@@ -73,7 +73,7 @@ pub fn S_TransferPaintBuffer(snd: &mut Sound, endtime: c_int) {
         // write a fixed sine wave
         let count = endtime - snd.s_paintedtime;
         for i in 0..count.max(0) {
-            let v = c_dtoi(((snd.s_paintedtime + i) as f64 * 0.1).sin() * 20000.0 * 256.0);
+            let v = c_dtoi(q3core::libm::sin((snd.s_paintedtime + i) as f64 * 0.1) * 20000.0 * 256.0);
             snd.paintbuffer[i as usize].right = v;
             snd.paintbuffer[i as usize].left = v;
         }

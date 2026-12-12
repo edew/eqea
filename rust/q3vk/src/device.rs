@@ -1603,7 +1603,7 @@ impl Vk {
             let pixel = |n: &[f32; 3]| [vp[0] + (n[0] + 1.0) / 2.0 * vp[2], vp[1] + (1.0 - n[1]) / 2.0 * vp[3]];
             let (pa, pb) = (pixel(&na), pixel(&nb));
             let (dx, dy) = (pb[0] - pa[0], pb[1] - pa[1]);
-            let len = dx.hypot(dy);
+            let len = q3core::libm::hypot(dx as f64, dy as f64) as f32;
             if len < 1e-6 {
                 continue;
             }
@@ -1779,7 +1779,7 @@ mod tests {
             let mut inf = if g == 1.0 {
                 i as i32
             } else {
-                (255.0 * ((i as f32 / 255.0f32) as f64).powf((1.0f32 / g) as f64) + 0.5) as i32
+                (255.0 * q3core::libm::pow((i as f32 / 255.0f32) as f64, (1.0f32 / g) as f64) + 0.5) as i32
             };
             inf <<= overbright;
             *v = inf.clamp(0, 255) as u8;

@@ -136,8 +136,8 @@ fn RB_SurfaceSprite(r: &mut Renderer) {
         VectorScale(&r.backEnd.viewParms.or.axis[2], radius, &mut up);
     } else {
         let ang = (M_PI * e.rotation as f64 / 180.0) as f32;
-        let s = (ang as f64).sin() as f32;
-        let c = (ang as f64).cos() as f32;
+        let s = q3core::libm::sin(ang as f64) as f32;
+        let c = q3core::libm::cos(ang as f64) as f32;
 
         VectorScale(&r.backEnd.viewParms.or.axis[1], c * radius, &mut left);
         let t = left;
@@ -373,8 +373,8 @@ fn DoRailDiscs(r: &mut Renderer, mut numSegs: c_int, start: &[f32], dir: &[f32],
 
     for i in 0..4 {
         let a = ((45 + i * 90) as f64 * M_PI) / 180.0f32 as f64;
-        let c = a.cos() as f32;
-        let s = a.sin() as f32;
+        let c = q3core::libm::cos(a) as f32;
+        let s = q3core::libm::sin(a) as f32;
         v[0] = (right[0] * c + up[0] * s) * scale * spanWidth as f32;
         v[1] = (right[1] * c + up[1] * s) * scale * spanWidth as f32;
         v[2] = (right[2] * c + up[2] * s) * scale * spanWidth as f32;

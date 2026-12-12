@@ -237,7 +237,7 @@ pub fn encode(rgba: &[u8], width: u32, height: u32, quality: i32) -> Vec<u8> {
     for (u, row) in cos.iter_mut().enumerate() {
         for (x, c) in row.iter_mut().enumerate() {
             let cu = if u == 0 { std::f32::consts::FRAC_1_SQRT_2 } else { 1.0 };
-            *c = cu / 2.0 * ((2 * x + 1) as f32 * u as f32 * std::f32::consts::PI / 16.0).cos();
+            *c = cu / 2.0 * q3core::libm::cos(((2 * x + 1) as f32 * u as f32 * std::f32::consts::PI / 16.0) as f64) as f32;
         }
     }
 

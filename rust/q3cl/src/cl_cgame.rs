@@ -987,9 +987,9 @@ pub fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
             vm.arg_write(args, 1, &buf)?;
             a(1)
         }
-        CG_SIN => FloatAsInt((vmf(1) as f64).sin() as f32) as isize,
-        CG_COS => FloatAsInt((vmf(1) as f64).cos() as f32) as isize,
-        CG_ATAN2 => FloatAsInt((vmf(1) as f64).atan2(vmf(2) as f64) as f32) as isize,
+        CG_SIN => FloatAsInt(q3core::libm::sin(vmf(1) as f64) as f32) as isize,
+        CG_COS => FloatAsInt(q3core::libm::cos(vmf(1) as f64) as f32) as isize,
+        CG_ATAN2 => FloatAsInt(q3core::libm::atan2(vmf(1) as f64, vmf(2) as f64) as f32) as isize,
         CG_SQRT => FloatAsInt(vmf(1).sqrt()) as isize,
         CG_FLOOR => FloatAsInt(floor_as_gcc(vmf(1))) as isize,
         CG_CEIL => FloatAsInt(ceil_as_gcc(vmf(1))) as isize,

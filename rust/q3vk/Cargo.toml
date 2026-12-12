@@ -10,6 +10,7 @@ publish = false
 crate-type = ["rlib"]
 
 [dependencies]
+q3core = { path = "../q3core" }
 wgpu = { version = "31", default-features = false, features = ["vulkan", "wgsl", "std"] }
 pollster = "0.4"
 bytemuck = { version = "1", features = ["derive"] }

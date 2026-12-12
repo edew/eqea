@@ -6,6 +6,8 @@
 //! - [`cvar`]: a registered cvar's table (atomics).
 //! - [`libc`]: glibc's `rand`, `atof`, `atoi`, `ctime` and `localtime` ([`tz`]) in
 //!   safe Rust, and `raise` as an abort.
+//! - [`libm`]: pinned `sin`, `cos`, `tan`, `atan2`, `acos`, `pow` and `hypot` (musl/fdlibm
+//!   in safe Rust), so results do not depend on the system libm.
 //! - [`ldouble`]: x87 `long double` in software, tested against the x87
 //!   instructions (tests/ldouble.rs).
 //! - [`cstr_raw`]: `[c_char]` as `[u8]` and a C string as `[c_char]`.
@@ -19,4 +21,5 @@ pub mod cvar;
 pub mod global;
 pub mod ldouble;
 pub mod libc;
+pub mod libm;
 pub mod tz;

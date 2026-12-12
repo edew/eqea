@@ -919,7 +919,7 @@ pub(crate) fn R_Init(r: &mut Renderer) {
         let iu = i as usize;
         // DEG2RAD( a ) is ( ( (a) * M_PI ) / 180.0F ): double
         r.tr.sinTable[iu] =
-            (((i as f32 * 360.0f32 / ((FUNCTABLE_SIZE - 1) as f32)) as f64 * M_PI) / 180.0f32 as f64).sin() as f32;
+            q3core::libm::sin(((i as f32 * 360.0f32 / ((FUNCTABLE_SIZE - 1) as f32)) as f64 * M_PI) / 180.0f32 as f64) as f32;
         r.tr.squareTable[iu] = if i < FUNCTABLE_SIZE / 2 { 1.0f32 } else { -1.0f32 };
         r.tr.sawToothTable[iu] = i as f32 / FUNCTABLE_SIZE as f32;
         r.tr.inverseSawToothTable[iu] = 1.0f32 - r.tr.sawToothTable[iu];

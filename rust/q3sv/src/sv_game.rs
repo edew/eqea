@@ -1386,11 +1386,11 @@ pub fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
             a(1)
         }
 
-        TRAP_SIN => FloatAsInt((vmf_(1) as f64).sin() as f32) as isize,
+        TRAP_SIN => FloatAsInt(q3core::libm::sin(vmf_(1) as f64) as f32) as isize,
 
-        TRAP_COS => FloatAsInt((vmf_(1) as f64).cos() as f32) as isize,
+        TRAP_COS => FloatAsInt(q3core::libm::cos(vmf_(1) as f64) as f32) as isize,
 
-        TRAP_ATAN2 => FloatAsInt((vmf_(1) as f64).atan2(vmf_(2) as f64) as f32) as isize,
+        TRAP_ATAN2 => FloatAsInt(q3core::libm::atan2(vmf_(1) as f64, vmf_(2) as f64) as f32) as isize,
 
         TRAP_SQRT => FloatAsInt((vmf_(1) as f64).sqrt() as f32) as isize,
 

@@ -223,7 +223,7 @@ pub fn PlaneFromPoints(plane: &mut vec4_t, a: &vec3_t, b: &vec3_t, c: &vec3_t) -
 pub fn RotatePointAroundVector(dst: &mut vec3_t, dir: &vec3_t, point: &vec3_t, degrees: f32) {
     // DEG2RAD: ( (a) * M_PI ) / 180.0F, in double
     let rad = ((degrees as f64 * M_PI) / 180.0f32 as f64) as f32;
-    rotate_point(dst, dir, point, (rad as f64).sin() as f32, (rad as f64).cos() as f32);
+    rotate_point(dst, dir, point, q3core::libm::sin(rad as f64) as f32, q3core::libm::cos(rad as f64) as f32);
 }
 
 /// RotatePointAroundVector after its sin and cos of the angle
@@ -295,7 +295,7 @@ pub fn vectoangles(value1: &vec3_t, angles: &mut vec3_t) {
         pitch = if v[2] > 0.0 { 90.0 } else { 270.0 };
     } else {
         let mut y = if v[0] != 0.0 {
-            ((v[1] as f64).atan2(v[0] as f64) * 180.0 / M_PI) as f32
+            (q3core::libm::atan2(v[1] as f64, v[0] as f64) * 180.0 / M_PI) as f32
         } else if v[1] > 0.0 {
             90.0
         } else {
@@ -307,7 +307,7 @@ pub fn vectoangles(value1: &vec3_t, angles: &mut vec3_t) {
         yaw = y;
 
         let forward = fsqrt(v[0] * v[0] + v[1] * v[1]);
-        let mut p = ((v[2] as f64).atan2(forward as f64) * 180.0 / M_PI) as f32;
+        let mut p = (q3core::libm::atan2(v[2] as f64, forward as f64) * 180.0 / M_PI) as f32;
         if p < 0.0 {
             p += 360.0;
         }
@@ -553,14 +553,14 @@ pub fn AngleVectors(angles: &vec3_t, forward: Option<&mut vec3_t>, right: Option
     let k = M_PI * 2.0 / 360.0;
 
     let mut angle = (a[YAW] as f64 * k) as f32;
-    let sy = (angle as f64).sin() as f32;
-    let cy = (angle as f64).cos() as f32;
+    let sy = q3core::libm::sin(angle as f64) as f32;
+    let cy = q3core::libm::cos(angle as f64) as f32;
     angle = (a[PITCH] as f64 * k) as f32;
-    let sp = (angle as f64).sin() as f32;
-    let cp = (angle as f64).cos() as f32;
+    let sp = q3core::libm::sin(angle as f64) as f32;
+    let cp = q3core::libm::cos(angle as f64) as f32;
     angle = (a[ROLL] as f64 * k) as f32;
-    let sr = (angle as f64).sin() as f32;
-    let cr = (angle as f64).cos() as f32;
+    let sr = q3core::libm::sin(angle as f64) as f32;
+    let cr = q3core::libm::cos(angle as f64) as f32;
     angle_vectors([sy, cy, sp, cp, sr, cr], forward, right, up);
 }
 
@@ -608,7 +608,7 @@ pub fn PerpendicularVector(dst: &mut vec3_t, src: &vec3_t) {
 /// the msvc acos doesn't always return a value between -PI and PI. In
 /// common.c in the C, but every module calls it.
 pub fn Q_acos(c: f32) -> f32 {
-    let angle = (c as f64).acos() as f32;
+    let angle = q3core::libm::acos(c as f64) as f32;
     if angle as f64 > M_PI {
         return M_PI as f32;
     }
@@ -632,17 +632,17 @@ pub mod qvm {
     /// a QVM's sin(): the CG_SIN trap
     #[inline]
     pub fn sin(x: f32) -> f32 {
-        (x as f64).sin() as f32
+        q3core::libm::sin(x as f64) as f32
     }
     /// a QVM's cos(): the CG_COS trap
     #[inline]
     pub fn cos(x: f32) -> f32 {
-        (x as f64).cos() as f32
+        q3core::libm::cos(x as f64) as f32
     }
     /// a QVM's atan2(): the CG_ATAN2 trap
     #[inline]
     pub fn atan2(y: f32, x: f32) -> f32 {
-        (y as f64).atan2(x as f64) as f32
+        q3core::libm::atan2(y as f64, x as f64) as f32
     }
 
     pub fn Q_crandom(seed: &mut c_int) -> f32 {

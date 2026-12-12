@@ -1276,11 +1276,11 @@ pub fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
             a(1)
         }
 
-        UI_SIN => FloatAsInt((vmf(1) as f64).sin() as f32) as isize,
+        UI_SIN => FloatAsInt(q3core::libm::sin(vmf(1) as f64) as f32) as isize,
 
-        UI_COS => FloatAsInt((vmf(1) as f64).cos() as f32) as isize,
+        UI_COS => FloatAsInt(q3core::libm::cos(vmf(1) as f64) as f32) as isize,
 
-        UI_ATAN2 => FloatAsInt((vmf(1) as f64).atan2(vmf(2) as f64) as f32) as isize,
+        UI_ATAN2 => FloatAsInt(q3core::libm::atan2(vmf(1) as f64, vmf(2) as f64) as f32) as isize,
 
         UI_SQRT => FloatAsInt(vmf(1).sqrt()) as isize,
 

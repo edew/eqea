@@ -1041,7 +1041,7 @@ pub(crate) fn R_InitFogTable(r: &mut Renderer) {
     let exp: f32 = std::hint::black_box(0.5);
 
     for i in 0..FOG_TABLE_SIZE {
-        let d = ((i as f32 / (FOG_TABLE_SIZE - 1) as f32) as f64).powf(exp as f64) as f32;
+        let d = q3core::libm::pow((i as f32 / (FOG_TABLE_SIZE - 1) as f32) as f64, exp as f64) as f32;
 
         r.tr.fogTable[i as usize] = d;
     }
@@ -1228,7 +1228,7 @@ pub fn R_SetColorMappings(r: &mut Renderer) {
         if g == 1.0 {
             inf = i;
         } else {
-            inf = c_dtoi(255.0 * ((i as f32 / 255.0f32) as f64).powf((1.0f32 / g) as f64) + 0.5f32 as f64);
+            inf = c_dtoi(255.0 * q3core::libm::pow((i as f32 / 255.0f32) as f64, (1.0f32 / g) as f64) + 0.5f32 as f64);
         }
         inf = inf.wrapping_shl(shift as u32);
         if inf < 0 {

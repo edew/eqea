@@ -1249,9 +1249,9 @@ fn ParseShader(r: &mut Renderer, w: &mut Work, text: Text) -> qboolean {
             b = atof(&token) as f32;
             b = ((b / 180.0f32) as f64 * M_PI) as f32;
 
-            r.tr.sunDirection[0] = ((a as f64).cos() * (b as f64).cos()) as f32;
-            r.tr.sunDirection[1] = ((a as f64).sin() * (b as f64).cos()) as f32;
-            r.tr.sunDirection[2] = (b as f64).sin() as f32;
+            r.tr.sunDirection[0] = (q3core::libm::cos(a as f64) * q3core::libm::cos(b as f64)) as f32;
+            r.tr.sunDirection[1] = (q3core::libm::sin(a as f64) * q3core::libm::cos(b as f64)) as f32;
+            r.tr.sunDirection[2] = q3core::libm::sin(b as f64) as f32;
         } else if is!(token, c"deformVertexes") {
             ParseDeform(&mut w.shader, text);
             continue;

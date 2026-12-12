@@ -338,10 +338,10 @@ pub(crate) fn R_SetupProjection(r: &mut Renderer) {
     let zNear = r_znear.get().value();
     let zFar = r.tr.viewParms.zFar;
 
-    let ymax = (zNear as f64 * (r.tr.refdef.fov_y as f64 * M_PI / 360.0f32 as f64).tan()) as f32;
+    let ymax = (zNear as f64 * q3core::libm::tan(r.tr.refdef.fov_y as f64 * M_PI / 360.0f32 as f64)) as f32;
     let ymin = -ymax;
 
-    let xmax = (zNear as f64 * (r.tr.refdef.fov_x as f64 * M_PI / 360.0f32 as f64).tan()) as f32;
+    let xmax = (zNear as f64 * q3core::libm::tan(r.tr.refdef.fov_x as f64 * M_PI / 360.0f32 as f64)) as f32;
     let xmin = -xmax;
 
     let width = xmax - xmin;
@@ -376,8 +376,8 @@ pub(crate) fn R_SetupFrustum(r: &mut Renderer) {
     let axis = vp.or.axis;
 
     let mut ang = ((vp.fovX / 180.0f32) as f64 * M_PI * 0.5f32 as f64) as f32;
-    let mut xs = (ang as f64).sin() as f32;
-    let mut xc = (ang as f64).cos() as f32;
+    let mut xs = q3core::libm::sin(ang as f64) as f32;
+    let mut xc = q3core::libm::cos(ang as f64) as f32;
 
     VectorScale(&axis[0], xs, &mut vp.frustum[0].normal);
     let n = vp.frustum[0].normal;
@@ -388,8 +388,8 @@ pub(crate) fn R_SetupFrustum(r: &mut Renderer) {
     VectorMA(&n, -xc, &axis[1], &mut vp.frustum[1].normal);
 
     ang = ((vp.fovY / 180.0f32) as f64 * M_PI * 0.5f32 as f64) as f32;
-    xs = (ang as f64).sin() as f32;
-    xc = (ang as f64).cos() as f32;
+    xs = q3core::libm::sin(ang as f64) as f32;
+    xc = q3core::libm::cos(ang as f64) as f32;
 
     VectorScale(&axis[0], xs, &mut vp.frustum[2].normal);
     let n = vp.frustum[2].normal;
@@ -568,7 +568,7 @@ pub(crate) fn R_GetPortalOrientations(
                 CrossProduct(&a0, &a1, &mut camera.axis[2]);
             } else {
                 // bobbing rotate, with skinNum being the rotation offset
-                d = ((r.tr.refdef.time as f32 * 0.003f32) as f64).sin() as f32;
+                d = q3core::libm::sin((r.tr.refdef.time as f32 * 0.003f32) as f64) as f32;
                 d = e.skinNum as f32 + d * 4.0f32;
                 VectorCopy(&camera.axis[1], &mut transformed);
                 let a0 = camera.axis[0];
