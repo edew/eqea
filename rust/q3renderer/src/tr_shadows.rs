@@ -167,14 +167,14 @@ pub(crate) fn RB_ShadowTessEnd(r: &mut Renderer) {
 
     let g = &mut r.glState.gl;
     g.stencil_test = true;
-    (g.stencil_func, g.stencil_ref, g.stencil_value_mask) = (GL_ALWAYS, 1, 255);
+    (g.stencil_func, g.stencil_ref, g.stencil_value_mask) = (CompareFunction::Always, 1, 255);
 
     // the front faces increment and the back faces decrement; mirrors
     // have the culling order reversed
-    let (first, second) = if r.backEnd.viewParms.isMirror != 0 { (GL_FRONT, GL_BACK) } else { (GL_BACK, GL_FRONT) };
-    (r.glState.gl.cull_face, r.glState.gl.stencil_ops) = (first, (GL_KEEP, GL_KEEP, GL_INCR));
+    let (first, second) = if r.backEnd.viewParms.isMirror != 0 { (Face::Front, Face::Back) } else { (Face::Back, Face::Front) };
+    (r.glState.gl.cull_face, r.glState.gl.stencil_ops) = (first, (StencilOperation::Keep, StencilOperation::Keep, StencilOperation::IncrementClamp));
     R_RenderShadowEdges(r);
-    (r.glState.gl.cull_face, r.glState.gl.stencil_ops) = (second, (GL_KEEP, GL_KEEP, GL_DECR));
+    (r.glState.gl.cull_face, r.glState.gl.stencil_ops) = (second, (StencilOperation::Keep, StencilOperation::Keep, StencilOperation::DecrementClamp));
     R_RenderShadowEdges(r);
 
     // reenable writing to the color buffer
@@ -190,7 +190,7 @@ pub(crate) fn RB_ShadowFinish(r: &mut Renderer) {
     }
     let g = &mut r.glState.gl;
     g.stencil_test = true;
-    (g.stencil_func, g.stencil_ref, g.stencil_value_mask) = (GL_NOTEQUAL, 0, 255);
+    (g.stencil_func, g.stencil_ref, g.stencil_value_mask) = (CompareFunction::NotEqual, 0, 255);
 
     g.clip_plane = None;
     g.cull = false;

@@ -126,16 +126,16 @@ pub(crate) fn bind_texture(r: &mut Renderer, texnum: GLuint) {
 /// glTexParameter's GL_TEXTURE_MIN_FILTER and GL_TEXTURE_MAG_FILTER, for
 /// the texture bound on the selected unit
 fn tex_filter(r: &Renderer, min: c_int, mag: c_int) {
-    use q3vk::vk::{Filter, SamplerMipmapMode};
+    use q3vk::{FilterMode as F, MipmapFilterMode as M};
     let (min, mip) = match min as GLenum {
-        GL_NEAREST => (Filter::NEAREST, None),
-        GL_NEAREST_MIPMAP_NEAREST => (Filter::NEAREST, Some(SamplerMipmapMode::NEAREST)),
-        GL_LINEAR_MIPMAP_NEAREST => (Filter::LINEAR, Some(SamplerMipmapMode::NEAREST)),
-        GL_NEAREST_MIPMAP_LINEAR => (Filter::NEAREST, Some(SamplerMipmapMode::LINEAR)),
-        GL_LINEAR_MIPMAP_LINEAR => (Filter::LINEAR, Some(SamplerMipmapMode::LINEAR)),
-        _ => (Filter::LINEAR, None),
+        GL_NEAREST => (F::Nearest, None),
+        GL_NEAREST_MIPMAP_NEAREST => (F::Nearest, Some(M::Nearest)),
+        GL_LINEAR_MIPMAP_NEAREST => (F::Linear, Some(M::Nearest)),
+        GL_NEAREST_MIPMAP_LINEAR => (F::Nearest, Some(M::Linear)),
+        GL_LINEAR_MIPMAP_LINEAR => (F::Linear, Some(M::Linear)),
+        _ => (F::Linear, None),
     };
-    let mag = if mag as GLenum == GL_NEAREST { Filter::NEAREST } else { Filter::LINEAR };
+    let mag = if mag as GLenum == GL_NEAREST { F::Nearest } else { F::Linear };
     q3vk::tex_filter(bound_texture(r), min, mip, mag);
 }
 

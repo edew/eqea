@@ -99,7 +99,7 @@ pub(crate) fn GL_Cull(r: &mut Renderer, cullType: c_int) {
         g.cull = true;
         // mirrors have the culling order reversed
         let back = (cullType == CT_BACK_SIDED as c_int) != (r.backEnd.viewParms.isMirror != 0);
-        g.cull_face = if back { GL_BACK } else { GL_FRONT };
+        g.cull_face = if back { Face::Back } else { Face::Front };
     }
 }
 
@@ -114,12 +114,15 @@ pub(crate) fn GL_TexEnv(r: &mut Renderer, env: c_int) {
 
     r.glState.texEnv[tmu] = env;
 
-    match env as GLenum {
-        GL_MODULATE | GL_REPLACE | GL_DECAL | GL_ADD => r.glState.gl.units[tmu].env = env as GLenum,
+    r.glState.gl.units[tmu].env = match env as GLenum {
+        GL_MODULATE => TexEnv::Modulate,
+        GL_REPLACE => TexEnv::Replace,
+        GL_DECAL => TexEnv::Decal,
+        GL_ADD => TexEnv::Add,
         _ => {
             ri_error!(ERR_DROP, "GL_TexEnv: invalid env '%d' passed\n", env);
         }
-    }
+    };
 }
 
 /*
@@ -139,41 +142,46 @@ pub(crate) fn GL_State(r: &mut Renderer, stateBits: c_ulong) {
     // check depthFunc bits
     //
     if diff & GLS_DEPTHFUNC_EQUAL as c_ulong != 0 {
-        r.glState.gl.depth_func = if stateBits & GLS_DEPTHFUNC_EQUAL as c_ulong != 0 { GL_EQUAL } else { GL_LEQUAL };
+        r.glState.gl.depth_func =
+            if stateBits & GLS_DEPTHFUNC_EQUAL as c_ulong != 0 { CompareFunction::Equal } else { CompareFunction::LessEqual };
     }
 
     //
     // check blend bits
     //
     if diff & (GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS) as c_ulong != 0 {
-        let srcFactor: GLenum;
-        let dstFactor: GLenum;
+        let srcFactor: BlendFactor;
+        let dstFactor: BlendFactor;
 
         if stateBits & (GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS) as c_ulong != 0 {
             match (stateBits & GLS_SRCBLEND_BITS as c_ulong) as u32 {
-                GLS_SRCBLEND_ZERO => srcFactor = GL_ZERO,
-                GLS_SRCBLEND_ONE => srcFactor = GL_ONE,
-                GLS_SRCBLEND_DST_COLOR => srcFactor = GL_DST_COLOR,
-                GLS_SRCBLEND_ONE_MINUS_DST_COLOR => srcFactor = GL_ONE_MINUS_DST_COLOR,
-                GLS_SRCBLEND_SRC_ALPHA => srcFactor = GL_SRC_ALPHA,
-                GLS_SRCBLEND_ONE_MINUS_SRC_ALPHA => srcFactor = GL_ONE_MINUS_SRC_ALPHA,
-                GLS_SRCBLEND_DST_ALPHA => srcFactor = GL_DST_ALPHA,
-                GLS_SRCBLEND_ONE_MINUS_DST_ALPHA => srcFactor = GL_ONE_MINUS_DST_ALPHA,
-                GLS_SRCBLEND_ALPHA_SATURATE => srcFactor = GL_SRC_ALPHA_SATURATE,
+                GLS_SRCBLEND_ZERO => srcFactor = BlendFactor::Zero,
+                GLS_SRCBLEND_ONE => srcFactor = BlendFactor::One,
+                GLS_SRCBLEND_DST_COLOR => srcFactor = BlendFactor::Dst,
+                GLS_SRCBLEND_ONE_MINUS_DST_COLOR => srcFactor = BlendFactor::OneMinusDst,
+                GLS_SRCBLEND_SRC_ALPHA => srcFactor = BlendFactor::SrcAlpha,
+                GLS_SRCBLEND_ONE_MINUS_SRC_ALPHA => srcFactor = BlendFactor::OneMinusSrcAlpha,
+                // The GL visual Quake asks for has no alpha bits, so the
+                // destination's alpha reads as 1; the frame q3vk draws into
+                // has alpha, so the factors that read it get their constants.
+                GLS_SRCBLEND_DST_ALPHA => srcFactor = BlendFactor::One,
+                GLS_SRCBLEND_ONE_MINUS_DST_ALPHA => srcFactor = BlendFactor::Zero,
+                // min(As, 1 - Ad) with Ad = 1
+                GLS_SRCBLEND_ALPHA_SATURATE => srcFactor = BlendFactor::Zero,
                 _ => {
                     ri_error!(ERR_DROP, "GL_State: invalid src blend state bits\n");
                 }
             }
 
             match (stateBits & GLS_DSTBLEND_BITS as c_ulong) as u32 {
-                GLS_DSTBLEND_ZERO => dstFactor = GL_ZERO,
-                GLS_DSTBLEND_ONE => dstFactor = GL_ONE,
-                GLS_DSTBLEND_SRC_COLOR => dstFactor = GL_SRC_COLOR,
-                GLS_DSTBLEND_ONE_MINUS_SRC_COLOR => dstFactor = GL_ONE_MINUS_SRC_COLOR,
-                GLS_DSTBLEND_SRC_ALPHA => dstFactor = GL_SRC_ALPHA,
-                GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA => dstFactor = GL_ONE_MINUS_SRC_ALPHA,
-                GLS_DSTBLEND_DST_ALPHA => dstFactor = GL_DST_ALPHA,
-                GLS_DSTBLEND_ONE_MINUS_DST_ALPHA => dstFactor = GL_ONE_MINUS_DST_ALPHA,
+                GLS_DSTBLEND_ZERO => dstFactor = BlendFactor::Zero,
+                GLS_DSTBLEND_ONE => dstFactor = BlendFactor::One,
+                GLS_DSTBLEND_SRC_COLOR => dstFactor = BlendFactor::Src,
+                GLS_DSTBLEND_ONE_MINUS_SRC_COLOR => dstFactor = BlendFactor::OneMinusSrc,
+                GLS_DSTBLEND_SRC_ALPHA => dstFactor = BlendFactor::SrcAlpha,
+                GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA => dstFactor = BlendFactor::OneMinusSrcAlpha,
+                GLS_DSTBLEND_DST_ALPHA => dstFactor = BlendFactor::One,
+                GLS_DSTBLEND_ONE_MINUS_DST_ALPHA => dstFactor = BlendFactor::Zero,
                 _ => {
                     ri_error!(ERR_DROP, "GL_State: invalid dst blend state bits\n");
                 }
@@ -212,9 +220,9 @@ pub(crate) fn GL_State(r: &mut Renderer, stateBits: c_ulong) {
     if diff & GLS_ATEST_BITS as c_ulong != 0 {
         match (stateBits & GLS_ATEST_BITS as c_ulong) as u32 {
             0 => r.glState.gl.alpha_test = false,
-            GLS_ATEST_GT_0 => (r.glState.gl.alpha_test, r.glState.gl.alpha_func, r.glState.gl.alpha_ref) = (true, GL_GREATER, 0.0),
-            GLS_ATEST_LT_80 => (r.glState.gl.alpha_test, r.glState.gl.alpha_func, r.glState.gl.alpha_ref) = (true, GL_LESS, 0.5),
-            GLS_ATEST_GE_80 => (r.glState.gl.alpha_test, r.glState.gl.alpha_func, r.glState.gl.alpha_ref) = (true, GL_GEQUAL, 0.5),
+            GLS_ATEST_GT_0 => (r.glState.gl.alpha_test, r.glState.gl.alpha_func, r.glState.gl.alpha_ref) = (true, CompareFunction::Greater, 0.0),
+            GLS_ATEST_LT_80 => (r.glState.gl.alpha_test, r.glState.gl.alpha_func, r.glState.gl.alpha_ref) = (true, CompareFunction::Less, 0.5),
+            GLS_ATEST_GE_80 => (r.glState.gl.alpha_test, r.glState.gl.alpha_func, r.glState.gl.alpha_ref) = (true, CompareFunction::GreaterEqual, 0.5),
             _ => {
                 // assert( 0 ), compiled out (NDEBUG)
             }
@@ -517,7 +525,7 @@ fn upload_scratch(r: &mut Renderer, cols: c_int, rows: c_int, data: &[byte], cli
         img.height = rows;
         tex_image(r, 0, GL_RGB8 as c_int, cols, rows, data);
         let t = bound_texture(r);
-        q3vk::tex_filter(t, q3vk::vk::Filter::LINEAR, None, q3vk::vk::Filter::LINEAR);
+        q3vk::tex_filter(t, q3vk::FilterMode::Linear, None, q3vk::FilterMode::Linear);
         tex_wrap(r, GL_CLAMP as c_int);
     } else {
         if dirty != 0 {

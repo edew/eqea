@@ -20,7 +20,6 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
 use crate::state::Renderer;
-use crate::types::*;
 use q3core::cvar::CvarRef;
 use q3zero::Pack;
 use std::cell::RefCell;
@@ -413,12 +412,6 @@ pub struct StreamState {
 impl StreamState {
     pub(crate) const fn new() -> Self {
         StreamState { rec: None, replaying: false, inputs: VecDeque::new() }
-    }
-
-    /// Whether a stream is being recorded
-    #[inline]
-    pub(crate) fn recording(&self) -> bool {
-        self.rec.is_some()
     }
 }
 

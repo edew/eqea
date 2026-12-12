@@ -1,8 +1,8 @@
 //! q3vk: the wgpu backend (on Vulkan) for the Quake III Arena renderer.
 //!
 //! The renderer keeps the fixed-function state the C kept in GL and hands
-//! each draw its vertices, indexes and that state in Vulkan's terms
-//! ([`draw`] with a [`Draw`], the types in [`vk`]); textures are named, as GL
+//! each draw its vertices, indexes and that state in wgpu's terms
+//! ([`draw`] with a [`Draw`], whose enums are wgpu's); textures are named, as GL
 //! named them, and made with [`tex_image`] and the like. [`clear`], [`read`]
 //! and [`finish`] are glClear, glReadPixels and glFinish. The platform layer
 //! (rust/q3sdl) calls [`qvk_init`] with its window (a [`Window`]), sets the
@@ -23,7 +23,6 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 mod device;
-pub mod vk;
 
 use device::{DrawState, Level, Push, Texture, Vk, FLAG_CLAMP0_S, FLAG_CLIP};
 
@@ -182,6 +181,30 @@ pub fn qvk_set_gamma(red: &[u8; 256], green: &[u8; 256], blue: &[u8; 256]) {
 }
 
 pub use device::{PipeKey, ReadKind, StencilKey, Vertex};
+/// The draw state is wgpu's: these are the types the renderer states it in
+pub use wgpu::{BlendFactor, CompareFunction, Face, FilterMode, MipmapFilterMode, StencilOperation};
+
+/// A viewport, as wgpu's set_viewport takes it: from the frame's top left,
+/// in pixels, and a depth range.
+#[derive(Clone, Copy, PartialEq, Default, Debug)]
+pub struct Viewport {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub min_depth: f32,
+    pub max_depth: f32,
+}
+
+/// A scissor rectangle, as wgpu's set_scissor_rect takes it: from the
+/// frame's top left, in pixels.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct Rect {
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+}
 
 /// The texture units a draw has
 pub const TEXTURE_UNITS: i32 = 2;
@@ -213,10 +236,10 @@ pub struct Draw {
     pub mvp: [f32; 16],
     /// in object space: points with p . plane < 0 are clipped
     pub clip_plane: Option<[f32; 4]>,
-    pub alpha_func: Option<vk::CompareOp>,
+    pub alpha_func: Option<CompareFunction>,
     pub alpha_ref: f32,
-    pub viewport: vk::Viewport,
-    pub scissor: vk::Rect2D,
+    pub viewport: Viewport,
+    pub scissor: Rect,
     /// glPolygonOffset's factor and units, when key.depth_bias
     pub depth_bias: (f32, f32),
     pub stencil_ref: u32,
@@ -257,8 +280,8 @@ pub fn draw(d: &Draw, verts: &[Vertex], idx: &[u32]) {
             }
             textures[u] = Some(unit.name);
         }
-        // CompareOp's values are GL's comparisons' order; 8 is none
-        push.alpha_func = d.alpha_func.map_or(8, |f| f.as_raw() as u32);
+        // the shader's comparisons are wgpu's in order, from Never = 0; 8 is none
+        push.alpha_func = d.alpha_func.map_or(8, |f| f as u32 - 1);
         push.alpha_ref = d.alpha_ref;
         let st = DrawState {
             key: d.key,
@@ -278,7 +301,7 @@ pub fn draw(d: &Draw, verts: &[Vertex], idx: &[u32]) {
 
 /// Clear `rect` (from the top left) of the colour, depth and stencil
 /// buffers that have a value.
-pub fn clear(rect: vk::Rect2D, color: Option<[f32; 4]>, depth: Option<f32>, stencil: Option<u32>) {
+pub fn clear(rect: Rect, color: Option<[f32; 4]>, depth: Option<f32>, stencil: Option<u32>) {
     with_vk(|g| g.vk.clear(rect, color, depth, stencil));
 }
 
@@ -336,7 +359,7 @@ pub fn tex_sub_image(name: u32, x: i32, y: i32, width: u32, height: u32, rgba: &
 
 /// GL_TEXTURE_MIN_FILTER (min, and mip: None without mipmapping) and
 /// GL_TEXTURE_MAG_FILTER.
-pub fn tex_filter(name: u32, min: vk::Filter, mip: Option<vk::SamplerMipmapMode>, mag: vk::Filter) {
+pub fn tex_filter(name: u32, min: FilterMode, mip: Option<MipmapFilterMode>, mag: FilterMode) {
     with_vk(|g| {
         let s = &mut texture(g, name).sampler;
         (s.min, s.mip, s.mag) = (min, mip, mag);

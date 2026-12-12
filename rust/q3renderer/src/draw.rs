@@ -3,7 +3,8 @@
 //! gave vertices one at a time between glBegin and glEnd. Here glState.gl
 //! ([`Gl`]) keeps what GL kept, the back end sets its fields where the C
 //! called GL, and each draw makes its vertices and hands them to q3vk whole
-//! with that state in Vulkan's terms.
+//! with that state in wgpu's terms (its enums: the back end sets them
+//! where the C called glBlendFunc, glDepthFunc and the like).
 //!
 //! A vertex the C gave no colour or texture coordinate for has the current
 //! one, glColor's and glTexCoord's.
@@ -11,8 +12,8 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
 use q3shared::global::Global;
-use q3vk::vk;
 pub(crate) use q3vk::Vertex;
+use q3vk::{Rect, Viewport};
 
 /// A column-major 4x4 matrix, as GL keeps them
 pub(crate) type Mat = [f32; 16];
@@ -25,7 +26,7 @@ pub(crate) const IDENTITY: Mat = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0
 pub(crate) struct Unit {
     pub enabled: bool,
     pub bound: GLuint,
-    pub env: GLenum,
+    pub env: TexEnv,
 }
 
 /// The state the C kept in GL, as GL 1.x has it after the window is made;
@@ -39,31 +40,31 @@ pub(crate) struct Gl {
     pub texCoord: [f32; 2],
 
     pub blend: bool,
-    pub blend_src: GLenum,
-    pub blend_dst: GLenum,
+    pub blend_src: BlendFactor,
+    pub blend_dst: BlendFactor,
     pub depth_test: bool,
-    pub depth_func: GLenum,
+    pub depth_func: CompareFunction,
     pub depth_mask: bool,
     pub depth_range: (f32, f32),
     pub cull: bool,
-    pub cull_face: GLenum,
+    pub cull_face: Face,
     /// glPolygonMode GL_LINE
     pub polygon_line: bool,
     /// GL_POLYGON_OFFSET_FILL, and glPolygonOffset's factor and units
     pub offset_fill: bool,
     pub offset: (f32, f32),
     pub alpha_test: bool,
-    pub alpha_func: GLenum,
+    pub alpha_func: CompareFunction,
     pub alpha_ref: f32,
     /// glColorMask: the renderer writes all of a colour or none
     pub color_mask: bool,
     pub stencil_test: bool,
-    pub stencil_func: GLenum,
+    pub stencil_func: CompareFunction,
     pub stencil_ref: i32,
     pub stencil_value_mask: u32,
     pub stencil_write_mask: u32,
     /// glStencilOp's fail, zfail and zpass
-    pub stencil_ops: (GLenum, GLenum, GLenum),
+    pub stencil_ops: (StencilOperation, StencilOperation, StencilOperation),
     pub scissor_test: bool,
     /// GL_CLIP_PLANE0 when on, in eye space as GL keeps it
     pub clip_plane: Option<[f32; 4]>,
@@ -81,33 +82,33 @@ pub(crate) struct Gl {
 
 impl Gl {
     pub const fn new() -> Gl {
-        let unit = Unit { enabled: false, bound: 0, env: GL_MODULATE };
+        let unit = Unit { enabled: false, bound: 0, env: TexEnv::Modulate };
         Gl {
             units: [unit; 2],
             color: [1.0; 4],
             texCoord: [0.0; 2],
             blend: false,
-            blend_src: GL_ONE,
-            blend_dst: GL_ZERO,
+            blend_src: BlendFactor::One,
+            blend_dst: BlendFactor::Zero,
             depth_test: false,
-            depth_func: GL_LESS,
+            depth_func: CompareFunction::Less,
             depth_mask: true,
             depth_range: (0.0, 1.0),
             cull: false,
-            cull_face: GL_BACK,
+            cull_face: Face::Back,
             polygon_line: false,
             offset_fill: false,
             offset: (0.0, 0.0),
             alpha_test: false,
-            alpha_func: GL_ALWAYS,
+            alpha_func: CompareFunction::Always,
             alpha_ref: 0.0,
             color_mask: true,
             stencil_test: false,
-            stencil_func: GL_ALWAYS,
+            stencil_func: CompareFunction::Always,
             stencil_ref: 0,
             stencil_value_mask: !0,
             stencil_write_mask: !0,
-            stencil_ops: (GL_KEEP, GL_KEEP, GL_KEEP),
+            stencil_ops: (StencilOperation::Keep, StencilOperation::Keep, StencilOperation::Keep),
             scissor_test: false,
             clip_plane: None,
             clear_color: [0.0; 4],
@@ -320,50 +321,9 @@ pub(crate) fn translate(x: f32, y: f32, z: f32) -> Mat {
     t
 }
 
-fn compare_op(f: GLenum) -> vk::CompareOp {
-    match f {
-        GL_LESS => vk::CompareOp::LESS,
-        GL_EQUAL => vk::CompareOp::EQUAL,
-        GL_LEQUAL => vk::CompareOp::LESS_OR_EQUAL,
-        GL_GREATER => vk::CompareOp::GREATER,
-        GL_NOTEQUAL => vk::CompareOp::NOT_EQUAL,
-        GL_GEQUAL => vk::CompareOp::GREATER_OR_EQUAL,
-        _ => vk::CompareOp::ALWAYS,
-    }
-}
-
-fn stencil_op(op: GLenum) -> vk::StencilOp {
-    match op {
-        GL_INCR => vk::StencilOp::INCREMENT_AND_CLAMP,
-        GL_DECR => vk::StencilOp::DECREMENT_AND_CLAMP,
-        _ => vk::StencilOp::KEEP,
-    }
-}
-
-/// A glBlendFunc factor. The GL visual Quake asks for has no alpha bits,
-/// so destination alpha reads as 1 there; the frame q3vk draws into has
-/// alpha, so the factors that read it get their constant values.
-fn blend_factor(f: GLenum) -> vk::BlendFactor {
-    match f {
-        GL_ZERO => vk::BlendFactor::ZERO,
-        GL_ONE => vk::BlendFactor::ONE,
-        GL_SRC_COLOR => vk::BlendFactor::SRC_COLOR,
-        GL_ONE_MINUS_SRC_COLOR => vk::BlendFactor::ONE_MINUS_SRC_COLOR,
-        GL_SRC_ALPHA => vk::BlendFactor::SRC_ALPHA,
-        GL_ONE_MINUS_SRC_ALPHA => vk::BlendFactor::ONE_MINUS_SRC_ALPHA,
-        GL_DST_ALPHA => vk::BlendFactor::ONE,
-        GL_ONE_MINUS_DST_ALPHA => vk::BlendFactor::ZERO,
-        GL_DST_COLOR => vk::BlendFactor::DST_COLOR,
-        GL_ONE_MINUS_DST_COLOR => vk::BlendFactor::ONE_MINUS_DST_COLOR,
-        // min(As, 1 - Ad) with Ad = 1
-        GL_SRC_ALPHA_SATURATE => vk::BlendFactor::ZERO,
-        _ => vk::BlendFactor::ONE,
-    }
-}
-
 /// The scissor rectangle from the top left: the frame, or glScissor's
 /// part of it with GL_SCISSOR_TEST
-fn scissor_rect(g: &Gl) -> vk::Rect2D {
+fn scissor_rect(g: &Gl) -> Rect {
     let (fw, fh) = (g.vid[0], g.vid[1]);
     let (x0, y0, x1, y1) = if g.scissor_test {
         let [x, y, w, h] = g.scissor;
@@ -372,45 +332,29 @@ fn scissor_rect(g: &Gl) -> vk::Rect2D {
     } else {
         (0, 0, fw, fh)
     };
-    vk::Rect2D {
-        offset: vk::Offset2D { x: x0, y: y0 },
-        extent: vk::Extent2D { width: (x1 - x0).max(0) as u32, height: (y1 - y0).max(0) as u32 },
-    }
+    Rect { x: x0 as u32, y: y0 as u32, w: (x1 - x0).max(0) as u32, h: (y1 - y0).max(0) as u32 }
 }
 
 /// The GL state as q3vk takes it, for a draw of triangles or lines
 fn draw_state(g: &Gl, lines: bool) -> q3vk::Draw {
     let mv = &g.modelview;
-    let units = g.units.map(|u| {
-        let env = match u.env {
-            GL_REPLACE => q3vk::TexEnv::Replace,
-            GL_DECAL => q3vk::TexEnv::Decal,
-            GL_ADD => q3vk::TexEnv::Add,
-            _ => q3vk::TexEnv::Modulate,
-        };
-        u.enabled.then_some(q3vk::TexUnit { name: u.bound, env })
-    });
+    let units = g.units.map(|u| u.enabled.then_some(q3vk::TexUnit { name: u.bound, env: u.env }));
     let polygon_line = !lines && g.polygon_line;
     let key = q3vk::PipeKey {
         lines,
-        blend: g.blend.then(|| (blend_factor(g.blend_src), blend_factor(g.blend_dst))),
+        blend: g.blend.then_some((g.blend_src, g.blend_dst)),
         color_mask: if g.color_mask { 0xf } else { 0 },
         depth_test: g.depth_test,
         depth_write: g.depth_test && g.depth_mask,
-        depth_op: if g.depth_test { compare_op(g.depth_func) } else { vk::CompareOp::ALWAYS },
-        cull: match (g.cull, g.cull_face) {
-            (false, _) => vk::CullModeFlags::NONE,
-            (true, GL_FRONT) => vk::CullModeFlags::FRONT,
-            (true, GL_FRONT_AND_BACK) => vk::CullModeFlags::FRONT_AND_BACK,
-            (true, _) => vk::CullModeFlags::BACK,
-        },
+        depth_op: if g.depth_test { g.depth_func } else { CompareFunction::Always },
+        cull: g.cull.then_some(g.cull_face),
         polygon_line,
         depth_bias: g.offset_fill && !lines && !polygon_line,
         stencil: g.stencil_test.then(|| q3vk::StencilKey {
-            func: compare_op(g.stencil_func),
-            fail: stencil_op(g.stencil_ops.0),
-            zfail: stencil_op(g.stencil_ops.1),
-            zpass: stencil_op(g.stencil_ops.2),
+            func: g.stencil_func,
+            fail: g.stencil_ops.0,
+            zfail: g.stencil_ops.1,
+            zpass: g.stencil_ops.2,
         }),
     };
     let [vx, vy, vw, vh] = g.viewport;
@@ -418,14 +362,14 @@ fn draw_state(g: &Gl, lines: bool) -> q3vk::Draw {
         key,
         mvp: mul(&g.projection, mv),
         clip_plane: g.clip_plane.map(|p| plane_times(&p, mv)),
-        alpha_func: g.alpha_test.then(|| compare_op(g.alpha_func)),
+        alpha_func: g.alpha_test.then_some(g.alpha_func),
         alpha_ref: g.alpha_ref,
-        // GL counts y from the bottom: flip with a negative height
-        viewport: vk::Viewport {
+        // GL counts y from the bottom, wgpu from the top
+        viewport: Viewport {
             x: vx as f32,
-            y: (g.vid[1] - vy) as f32,
+            y: (g.vid[1] - vy - vh.max(1)) as f32,
             width: vw.max(1) as f32,
-            height: -(vh.max(1) as f32),
+            height: vh.max(1) as f32,
             min_depth: g.depth_range.0,
             max_depth: g.depth_range.1,
         },

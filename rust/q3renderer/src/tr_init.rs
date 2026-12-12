@@ -675,7 +675,7 @@ pub(crate) fn R_ScreenShotJPEG_f(r: &mut Renderer) {
 */
 pub(crate) fn GL_SetDefaultState(r: &mut Renderer) {
     // (glClearDepth(1): depth always clears to 1)
-    r.glState.gl.cull_face = GL_FRONT;
+    r.glState.gl.cull_face = Face::Front;
 
     set_color(&mut r.glState.gl, 1.0, 1.0, 1.0, 1.0);
 
@@ -693,7 +693,7 @@ pub(crate) fn GL_SetDefaultState(r: &mut Renderer) {
     GL_TextureMode(r, &r_textureMode.get().string());
     GL_TexEnv(r, GL_MODULATE as c_int);
 
-    r.glState.gl.depth_func = GL_LEQUAL;
+    r.glState.gl.depth_func = CompareFunction::LessEqual;
 
     //
     // make sure our GL state vector is set correctly

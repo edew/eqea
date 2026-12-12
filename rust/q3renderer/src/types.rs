@@ -33,34 +33,10 @@ pub use q3types::{
     TC_NONE, TC_S3TC,
 };
 
-pub const GL_FRONT: u32 = 1028;
-pub const GL_BACK: u32 = 1029;
-pub const GL_LESS: u32 = 513;
-pub const GL_EQUAL: u32 = 514;
-pub const GL_LEQUAL: u32 = 515;
-pub const GL_GREATER: u32 = 516;
-pub const GL_NOTEQUAL: u32 = 517;
-pub const GL_GEQUAL: u32 = 518;
-pub const GL_ALWAYS: u32 = 519;
-pub const GL_FRONT_AND_BACK: u32 = 1032;
 pub const GL_ADD: u32 = 260;
-pub const GL_ZERO: u32 = 0;
-pub const GL_ONE: u32 = 1;
-pub const GL_SRC_COLOR: u32 = 768;
-pub const GL_ONE_MINUS_SRC_COLOR: u32 = 769;
-pub const GL_SRC_ALPHA: u32 = 770;
-pub const GL_ONE_MINUS_SRC_ALPHA: u32 = 771;
-pub const GL_DST_ALPHA: u32 = 772;
-pub const GL_ONE_MINUS_DST_ALPHA: u32 = 773;
-pub const GL_DST_COLOR: u32 = 774;
-pub const GL_ONE_MINUS_DST_COLOR: u32 = 775;
-pub const GL_SRC_ALPHA_SATURATE: u32 = 776;
 pub const GL_LINEAR: u32 = 9729;
 pub const GL_STENCIL_INDEX: u32 = 6401;
-pub const GL_KEEP: u32 = 7680;
 pub const GL_REPLACE: u32 = 7681;
-pub const GL_INCR: u32 = 7682;
-pub const GL_DECR: u32 = 7683;
 pub const GL_RGB: u32 = 6407;
 pub const GL_RGBA: u32 = 6408;
 pub const GL_NEAREST_MIPMAP_NEAREST: u32 = 9984;

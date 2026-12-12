@@ -27,8 +27,8 @@ use std::num::NonZeroU64;
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex};
 
-use crate::vk;
-use crate::{log, Init, Window};
+use wgpu::{BlendFactor, CompareFunction, Face, FilterMode, MipmapFilterMode, StencilOperation};
+use crate::{log, Init, Rect, Viewport, Window};
 
 /// Flag bits of the draw uniform beyond the two units' 4 bits each; the
 /// shader uses the same values.
@@ -79,12 +79,12 @@ const PUSH_BYTES: usize = std::mem::size_of::<Push>();
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default, Debug)]
 pub struct PipeKey {
     pub lines: bool,
-    pub blend: Option<(vk::BlendFactor, vk::BlendFactor)>,
+    pub blend: Option<(BlendFactor, BlendFactor)>,
     pub color_mask: u8,
     pub depth_test: bool,
     pub depth_write: bool,
-    pub depth_op: vk::CompareOp,
-    pub cull: vk::CullModeFlags,
+    pub depth_op: CompareFunction,
+    pub cull: Option<Face>,
     pub polygon_line: bool,
     pub depth_bias: bool,
     pub stencil: Option<StencilKey>,
@@ -92,10 +92,10 @@ pub struct PipeKey {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct StencilKey {
-    pub func: vk::CompareOp,
-    pub fail: vk::StencilOp,
-    pub zfail: vk::StencilOp,
-    pub zpass: vk::StencilOp,
+    pub func: CompareFunction,
+    pub fail: StencilOperation,
+    pub zfail: StencilOperation,
+    pub zpass: StencilOperation,
 }
 
 /// Everything a draw needs besides its vertices.
@@ -103,8 +103,8 @@ pub struct StencilKey {
 pub struct DrawState {
     pub key: PipeKey,
     pub push: Push,
-    pub viewport: vk::Viewport,
-    pub scissor: vk::Rect2D,
+    pub viewport: Viewport,
+    pub scissor: Rect,
     pub depth_bias: (f32, f32),
     pub stencil_ref: u32,
     pub stencil_compare_mask: u32,
@@ -135,9 +135,9 @@ struct ClearKey {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SamplerKey {
-    pub mag: vk::Filter,
-    pub min: vk::Filter,
-    pub mip: Option<vk::SamplerMipmapMode>,
+    pub mag: FilterMode,
+    pub min: FilterMode,
+    pub mip: Option<MipmapFilterMode>,
     /// GL_CLAMP: clamp to the border colour (both axes)
     pub clamp: bool,
     pub border_white: bool,
@@ -183,9 +183,9 @@ impl Texture {
         Texture {
             has_alpha: true,
             sampler: SamplerKey {
-                mag: vk::Filter::LINEAR,
-                min: vk::Filter::NEAREST,
-                mip: Some(vk::SamplerMipmapMode::LINEAR),
+                mag: FilterMode::Linear,
+                min: FilterMode::Nearest,
+                mip: Some(MipmapFilterMode::Linear),
                 clamp: false,
                 border_white: false,
             },
@@ -616,69 +616,16 @@ fn show_frame(
     }
 }
 
-fn compare(op: vk::CompareOp) -> wgpu::CompareFunction {
-    use wgpu::CompareFunction::*;
-    match op {
-        vk::CompareOp::NEVER => Never,
-        vk::CompareOp::LESS => Less,
-        vk::CompareOp::EQUAL => Equal,
-        vk::CompareOp::LESS_OR_EQUAL => LessEqual,
-        vk::CompareOp::GREATER => Greater,
-        vk::CompareOp::NOT_EQUAL => NotEqual,
-        vk::CompareOp::GREATER_OR_EQUAL => GreaterEqual,
-        _ => Always,
-    }
-}
-
-fn stencil_op(op: vk::StencilOp) -> wgpu::StencilOperation {
-    use wgpu::StencilOperation::*;
-    match op {
-        vk::StencilOp::ZERO => Zero,
-        vk::StencilOp::REPLACE => Replace,
-        vk::StencilOp::INCREMENT_AND_CLAMP => IncrementClamp,
-        vk::StencilOp::DECREMENT_AND_CLAMP => DecrementClamp,
-        vk::StencilOp::INVERT => Invert,
-        vk::StencilOp::INCREMENT_AND_WRAP => IncrementWrap,
-        vk::StencilOp::DECREMENT_AND_WRAP => DecrementWrap,
-        _ => Keep,
-    }
-}
-
-fn blend_factor(f: vk::BlendFactor) -> wgpu::BlendFactor {
-    use wgpu::BlendFactor::*;
-    match f {
-        vk::BlendFactor::ZERO => Zero,
-        vk::BlendFactor::SRC_COLOR => Src,
-        vk::BlendFactor::ONE_MINUS_SRC_COLOR => OneMinusSrc,
-        vk::BlendFactor::DST_COLOR => Dst,
-        vk::BlendFactor::ONE_MINUS_DST_COLOR => OneMinusDst,
-        vk::BlendFactor::SRC_ALPHA => SrcAlpha,
-        vk::BlendFactor::ONE_MINUS_SRC_ALPHA => OneMinusSrcAlpha,
-        vk::BlendFactor::DST_ALPHA => DstAlpha,
-        vk::BlendFactor::ONE_MINUS_DST_ALPHA => OneMinusDstAlpha,
-        vk::BlendFactor::SRC_ALPHA_SATURATE => SrcAlphaSaturated,
-        _ => One,
-    }
-}
-
 /// Alpha factors for a colour blend factor: GL uses the same factor for
 /// alpha, which for colour-only factors means their alpha counterpart.
-fn alpha_factor(f: vk::BlendFactor) -> vk::BlendFactor {
+fn alpha_factor(f: BlendFactor) -> BlendFactor {
     match f {
-        vk::BlendFactor::SRC_COLOR => vk::BlendFactor::SRC_ALPHA,
-        vk::BlendFactor::ONE_MINUS_SRC_COLOR => vk::BlendFactor::ONE_MINUS_SRC_ALPHA,
-        vk::BlendFactor::DST_COLOR => vk::BlendFactor::DST_ALPHA,
-        vk::BlendFactor::ONE_MINUS_DST_COLOR => vk::BlendFactor::ONE_MINUS_DST_ALPHA,
-        vk::BlendFactor::SRC_ALPHA_SATURATE => vk::BlendFactor::ONE,
+        BlendFactor::Src => BlendFactor::SrcAlpha,
+        BlendFactor::OneMinusSrc => BlendFactor::OneMinusSrcAlpha,
+        BlendFactor::Dst => BlendFactor::DstAlpha,
+        BlendFactor::OneMinusDst => BlendFactor::OneMinusDstAlpha,
+        BlendFactor::SrcAlphaSaturated => BlendFactor::One,
         other => other,
-    }
-}
-
-fn filter(f: vk::Filter) -> wgpu::FilterMode {
-    if f == vk::Filter::LINEAR {
-        wgpu::FilterMode::Linear
-    } else {
-        wgpu::FilterMode::Nearest
     }
 }
 
@@ -1297,11 +1244,7 @@ impl Vk {
         }
         let (mip, max_lod) = match k.mip {
             Some(m) => (
-                if m == vk::SamplerMipmapMode::LINEAR {
-                    wgpu::MipmapFilterMode::Linear
-                } else {
-                    wgpu::MipmapFilterMode::Nearest
-                },
+                m,
                 32.0,
             ),
             // GL without mipmapping samples level 0 only
@@ -1320,8 +1263,8 @@ impl Vk {
             address_mode_u: mode,
             address_mode_v: mode,
             address_mode_w: wgpu::AddressMode::Repeat,
-            mag_filter: filter(k.mag),
-            min_filter: filter(k.min),
+            mag_filter: k.mag,
+            min_filter: k.min,
             mipmap_filter: mip,
             lod_min_clamp: 0.0,
             lod_max_clamp: max_lod,
@@ -1342,10 +1285,10 @@ impl Vk {
         match k.key.stencil {
             Some(s) => {
                 let face = wgpu::StencilFaceState {
-                    compare: compare(s.func),
-                    fail_op: stencil_op(s.fail),
-                    depth_fail_op: stencil_op(s.zfail),
-                    pass_op: stencil_op(s.zpass),
+                    compare: s.func,
+                    fail_op: s.fail,
+                    depth_fail_op: s.zfail,
+                    pass_op: s.zpass,
                 };
                 wgpu::StencilState { front: face, back: face, read_mask: k.masks.0, write_mask: k.masks.1 }
             }
@@ -1358,16 +1301,11 @@ impl Vk {
             return p.clone();
         }
         let key = &k.key;
-        let (src, dst) = key.blend.unwrap_or((vk::BlendFactor::ONE, vk::BlendFactor::ZERO));
-        let blend = key.blend.map(|_| wgpu::BlendState {
-            color: wgpu::BlendComponent {
-                src_factor: blend_factor(src),
-                dst_factor: blend_factor(dst),
-                operation: wgpu::BlendOperation::Add,
-            },
+        let blend = key.blend.map(|(src, dst)| wgpu::BlendState {
+            color: wgpu::BlendComponent { src_factor: src, dst_factor: dst, operation: wgpu::BlendOperation::Add },
             alpha: wgpu::BlendComponent {
-                src_factor: blend_factor(alpha_factor(src)),
-                dst_factor: blend_factor(alpha_factor(dst)),
+                src_factor: alpha_factor(src),
+                dst_factor: alpha_factor(dst),
                 operation: wgpu::BlendOperation::Add,
             },
         });
@@ -1393,11 +1331,7 @@ impl Vk {
                 },
                 strip_index_format: None,
                 front_face: wgpu::FrontFace::Ccw,
-                cull_mode: match key.cull {
-                    vk::CullModeFlags::FRONT => Some(wgpu::Face::Front),
-                    vk::CullModeFlags::BACK => Some(wgpu::Face::Back),
-                    _ => None,
-                },
+                cull_mode: key.cull,
                 unclipped_depth: false,
                 polygon_mode: if key.polygon_line && self.line_mode {
                     wgpu::PolygonMode::Line
@@ -1409,7 +1343,7 @@ impl Vk {
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: DEPTH_FORMAT,
                 depth_write_enabled: Some(key.depth_test && key.depth_write),
-                depth_compare: Some(compare(key.depth_op)),
+                depth_compare: Some(key.depth_op),
                 stencil: self.stencil_state(&k),
                 bias: wgpu::DepthBiasState { constant: k.bias.0, slope_scale: f32::from_bits(k.bias.1), clamp: 0.0 },
             }),
@@ -1484,32 +1418,25 @@ impl Vk {
     // ---- drawing -------------------------------------------------------------
 
     /// A GL viewport (y up, a negative height flips) as the pass takes it
-    fn viewport_of(&self, vp: &vk::Viewport) -> [f32; 6] {
-        // GL's y-up viewport is the flip of a Vulkan one: in WebGPU's
-        // y-up clip space a positive-height viewport is what it means
-        let (y, h) = if vp.height < 0.0 { (vp.y + vp.height, -vp.height) } else { (vp.y, vp.height) };
+    /// `vp` clipped to the frame, as wgpu takes it
+    fn viewport_of(&self, vp: &Viewport) -> [f32; 6] {
         let (fw, fh) = (self.width as f32, self.height as f32);
         let x = vp.x.clamp(0.0, fw);
-        let y = y.clamp(0.0, fh);
+        let y = vp.y.clamp(0.0, fh);
         let w = vp.width.min(fw - x).max(0.0);
-        let h = h.min(fh - y).max(0.0);
+        let h = vp.height.min(fh - y).max(0.0);
         [x, y, w, h, vp.min_depth.clamp(0.0, 1.0), vp.max_depth.clamp(0.0, 1.0)]
     }
 
-    fn scissor_of(&self, r: &vk::Rect2D) -> [u32; 4] {
-        let x = r.offset.x.clamp(0, self.width as i32) as u32;
-        let y = r.offset.y.clamp(0, self.height as i32) as u32;
-        let w = r.extent.width.min(self.width - x);
-        let h = r.extent.height.min(self.height - y);
-        [x, y, w, h]
+    fn scissor_of(&self, r: &Rect) -> [u32; 4] {
+        let x = r.x.min(self.width);
+        let y = r.y.min(self.height);
+        [x, y, r.w.min(self.width - x), r.h.min(self.height - y)]
     }
 
     pub fn draw(&mut self, st: &DrawState, verts: &[Vertex], idx: &[u32], textures: &mut HashMap<u32, Texture>) {
         if verts.is_empty() || idx.is_empty() {
             return;
-        }
-        if st.key.cull == vk::CullModeFlags::FRONT_AND_BACK && !st.key.lines {
-            return; // culls every triangle
         }
         if st.key.lines && st.line_width > 1.0 {
             return self.draw_wide_lines(st, verts, idx, textures);
@@ -1619,7 +1546,7 @@ impl Vk {
         }
         let mut quad_state = *st;
         quad_state.key.lines = false;
-        quad_state.key.cull = vk::CullModeFlags::NONE;
+        quad_state.key.cull = None;
         quad_state.key.depth_bias = false;
         quad_state.line_width = 1.0;
         quad_state.push.mvp = std::array::from_fn(|i| if i % 5 == 0 { 1.0 } else { 0.0 });
@@ -1628,7 +1555,7 @@ impl Vk {
     }
 
     /// glClear inside the scissor rectangle.
-    pub fn clear(&mut self, rect: vk::Rect2D, color: Option<[f32; 4]>, depth: Option<f32>, stencil: Option<u32>) {
+    pub fn clear(&mut self, rect: Rect, color: Option<[f32; 4]>, depth: Option<f32>, stencil: Option<u32>) {
         let scissor = self.scissor_of(&rect);
         if scissor[2] == 0 || scissor[3] == 0 || (color.is_none() && depth.is_none() && stencil.is_none()) {
             return;
@@ -1807,10 +1734,7 @@ mod tests {
         let draw = |v: &mut Vk| {
             for i in 0..w as usize {
                 let c = pixel(i).map(|b| b as f32 / 255.0);
-                let rect = vk::Rect2D {
-                    offset: vk::Offset2D { x: i as i32, y: 0 },
-                    extent: vk::Extent2D { width: 1, height: h },
-                };
+                let rect = Rect { x: i as u32, y: 0, w: 1, h };
                 v.clear(rect, Some([c[0], c[1], c[2], 1.0]), None, None);
             }
         };

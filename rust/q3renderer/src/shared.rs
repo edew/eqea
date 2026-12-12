@@ -24,6 +24,8 @@ pub use std::mem::size_of;
 pub use crate::platform::*;
 pub use crate::state::{ri, Renderer};
 pub use crate::types::*;
+/// The draw state is wgpu's, through q3vk
+pub use q3vk::{BlendFactor, CompareFunction, Face, StencilOperation, TexEnv};
 pub use q3shared::q_math::{
     CrossProduct, DotProduct, VectorAdd, VectorClear, VectorCopy, VectorInverse, VectorLength, VectorLengthSquared, VectorMA,
     VectorMA_d, VectorNormalizeFast, VectorScale, VectorSubtract,

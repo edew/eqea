@@ -240,8 +240,8 @@ pub(crate) fn RE_BeginFrame(r: &mut Renderer, _stereoFrame: stereoFrame_t) {
             let g = &mut r.glState.gl;
             g.stencil_test = true;
             g.stencil_write_mask = !0;
-            (g.stencil_func, g.stencil_ref, g.stencil_value_mask) = (GL_ALWAYS, 0, !0);
-            g.stencil_ops = (GL_KEEP, GL_INCR, GL_INCR);
+            (g.stencil_func, g.stencil_ref, g.stencil_value_mask) = (CompareFunction::Always, 0, !0);
+            g.stencil_ops = (StencilOperation::Keep, StencilOperation::IncrementClamp, StencilOperation::IncrementClamp);
         }
         r_measureOverdraw.get().set_modified(false);
     } else {
