@@ -328,10 +328,10 @@ the definition of correct.
   fuzz targets for the netcode, parsers and usercmd streams. Every known
   deviation from 1.32 is listed in TODO.md with the test that observes
   it.
-- **M3. One module boundary.** One declarative table per module generates
-  the imports trait and the QVM dispatch; native modules call the trait
-  directly, so the `trap_` files go, and the QVM and native paths cannot
-  drift.
+- **M3. One module boundary. Done.** One declarative table per module
+  (`q3shared/src/{game,cgame,ui}_table.rs`) generates the imports trait, the
+  QVM dispatch and the modules' `trap_` shims, so the QVM and native paths
+  cannot drift. Left for M4: the game's lent/park protocol in the shims.
 - **M4. Instances, not globals.** One subsystem at a time, each `Global`
   becomes a field of `Server`, `Client` or `Common`, owned by `Engine`;
   `q3host` collapses to `Platform`. Then a server and 16 bot clients run in
