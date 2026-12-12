@@ -56,6 +56,12 @@ For game, bot or memory changes, also:
 For changes that must not move a pixel: `harness/golden.sh x64-vk` (about
 40 s; every frame of seven scenes must match `harness/golden/*.sha256`).
 
+For window and input changes: `harness/input.sh x64-vk` (about a minute).
+It drives the client on Xvfb with fake X input (xdotool, unpacked without
+root into `build/xdo`: `apt-get download xdotool libxdo3`, `dpkg-deb -x`) and
+checks the log: binds, typed console text, mouse buttons, wheel and motion,
+`vid_restart` into fullscreen and back, and window resizes. No gamepads.
+
 ## Code
 
 - `rust/` is a Cargo workspace. Crates map to id's directories:
