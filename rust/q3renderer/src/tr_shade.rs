@@ -66,7 +66,9 @@ R_BindAnimatedImage
 */
 fn R_BindAnimatedImage(r: &mut Renderer, bundle: &textureBundle_t) {
     if bundle.isVideoMap != 0 {
-        let _ = ri!(CIN_RunCinematic(bundle.videoMapHandle));
+        if !r.stream.replaying {
+            let _ = ri!(CIN_RunCinematic(bundle.videoMapHandle));
+        }
         RB_UploadCinematic(r, bundle.videoMapHandle);
         return;
     }

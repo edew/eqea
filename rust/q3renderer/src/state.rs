@@ -32,6 +32,7 @@ pub struct Renderer {
     pub(crate) sky: crate::tr_sky::SkyState,
     pub(crate) init: crate::tr_init::InitState,
     pub(crate) images: crate::tr_image::ImageState,
+    pub(crate) stream: crate::scene_stream::StreamState,
 }
 
 impl Renderer {
@@ -52,6 +53,7 @@ impl Renderer {
             sky: crate::tr_sky::SkyState::new(),
             init: crate::tr_init::InitState::new(),
             images: crate::tr_image::ImageState::new(),
+            stream: crate::scene_stream::StreamState::new(),
         }
     }
 

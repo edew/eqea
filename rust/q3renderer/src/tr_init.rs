@@ -137,11 +137,15 @@ pub(crate) static r_debugSort: CvarCell = CvarCell::new();
 pub(crate) static r_printShaders: CvarCell = CvarCell::new();
 pub(crate) static r_maxpolys: CvarCell = CvarCell::new();
 pub(crate) static r_maxpolyverts: CvarCell = CvarCell::new();
+/// where to write this run's scene stream (scene_stream.rs); empty: none
+pub(crate) static r_sceneStream: CvarCell = CvarCell::new();
 
 
 /// `r_x = ri.Cvar_Get(name, value, flags)`
 fn reg(cell: &CvarCell, name: &CStr, value: &CStr, flags: i32) {
-    cell.set(Some(ri!(Cvar_Get(name, value, flags as c_int))));
+    let cv = ri!(Cvar_Get(name, value, flags as c_int));
+    cell.set(Some(cv));
+    crate::scene_stream::track(cv);
 }
 
 fn AssertCvarRange(cv: CvarRef, minVal: f32, maxVal: f32, shouldBeIntegral: qboolean) {
@@ -543,23 +547,29 @@ Doesn't print the pacifier message if there is a second arg
 */
 
 pub(crate) fn R_ScreenShot_f(r: &mut Renderer) {
-    let checkname: CString;
-    let silent: qboolean;
-
-    if ri!(Cmd_Argv(1)).as_c_str() == c"levelshot" {
+    let argc = ri!(Cmd_Argc());
+    let arg1 = (argc >= 2).then(|| ri!(Cmd_Argv(1)));
+    if arg1.as_deref() == Some(c"levelshot") {
         R_LevelShot(r);
         return;
     }
+    // the file's name is the argument only when it is the only one
+    let arg = arg1.filter(|a| argc == 2 || a.as_c_str() == c"silent");
+    // a scene stream replays the screenshot, as the command was typed
+    crate::scene_stream::record(r, || {
+        crate::scene_stream::Event::Screenshot(arg.as_ref().map(|a| a.to_string_lossy().into_owned()))
+    });
+    R_ScreenShot(r, arg.as_deref());
+}
 
-    if ri!(Cmd_Argv(1)).as_c_str() == c"silent" {
-        silent = qtrue;
-    } else {
-        silent = qfalse;
-    }
+/// `screenshot [silent|NAME]` (`arg`: its first argument, if it had one)
+pub(crate) fn R_ScreenShot(r: &mut Renderer, arg: Option<&CStr>) {
+    let checkname: CString;
+    let silent = arg == Some(c"silent");
 
-    if ri!(Cmd_Argc()) == 2 && silent == 0 {
+    if let Some(name) = arg.filter(|_| !silent) {
         // explicit filename
-        checkname = va!(c"screenshots/%s.tga", ri!(Cmd_Argv(1)));
+        checkname = va!(c"screenshots/%s.tga", name);
     } else {
         // scan for a free filename
         let lastNumber = &mut r.init.R_ScreenShot_f_lastNumber;
@@ -595,7 +605,7 @@ pub(crate) fn R_ScreenShot_f(r: &mut Renderer) {
 
     R_TakeScreenshot(r, 0, 0, r.glConfig.vidWidth, r.glConfig.vidHeight, &checkname, qfalse);
 
-    if silent == 0 {
+    if !silent {
         ri_printf!(PRINT_ALL, "Wrote %s\n", checkname);
     }
 }
@@ -876,6 +886,8 @@ pub(crate) fn R_Register() {
 
     reg(&r_maxpolys, c"r_maxpolys", &va!(c"%d", MAX_POLYS), 0);
     reg(&r_maxpolyverts, c"r_maxpolyverts", &va!(c"%d", MAX_POLYVERTS), 0);
+    // not a rendering cvar: the stream does not record it
+    r_sceneStream.set(Some(ri!(Cvar_Get(c"r_sceneStream", c"", CVAR_LATCH as c_int))));
 
     // make sure all the commands added here are also
     // removed in R_Shutdown
@@ -887,6 +899,7 @@ pub(crate) fn R_Register() {
     ri!(Cmd_AddCommand(c"screenshot", entry!(R_ScreenShot_f)));
     ri!(Cmd_AddCommand(c"screenshotJPEG", entry!(R_ScreenShotJPEG_f)));
     ri!(Cmd_AddCommand(c"gfxinfo", entry!(GfxInfo_f)));
+    ri!(Cmd_AddCommand(c"scenereplay", entry!(crate::scene_stream::R_SceneReplay_f)));
 }
 
 /*
@@ -992,6 +1005,7 @@ pub(crate) fn RE_Shutdown(r: &mut Renderer, destroyWindow: qboolean) {
     ri!(Cmd_RemoveCommand(c"gfxinfo"));
     ri!(Cmd_RemoveCommand(c"modelist"));
     ri!(Cmd_RemoveCommand(c"shaderstate"));
+    ri!(Cmd_RemoveCommand(c"scenereplay"));
 
     if r.tr.registered != 0 {
         R_SyncRenderThread(r);
@@ -1034,36 +1048,70 @@ GetRefAPI
 /// enters the renderer once and passes it down.
 struct Re;
 
+use crate::scene_stream::{record, Event, Raw};
+
+fn lossy(s: &CStr) -> String {
+    s.to_string_lossy().into_owned()
+}
+
+fn raw(x: c_int, y: c_int, w: c_int, h: c_int, cols: c_int, rows: c_int, data: &[byte], client: c_int, dirty: qboolean) -> Raw {
+    Raw { x, y, w, h, cols, rows, client, dirty: dirty as i32, data: data.to_vec() }
+}
+
 impl RefExport for Re {
     fn Shutdown(&self, destroyWindow: qboolean) {
-        RE_Shutdown(&mut enter(), destroyWindow)
+        let mut r = enter();
+        RE_Shutdown(&mut r, destroyWindow);
+        crate::scene_stream::recorded_shutdown(&mut r, destroyWindow != 0);
     }
     fn BeginRegistration(&self, glconfigOut: &mut glconfig_t) {
-        RE_BeginRegistration(&mut enter(), glconfigOut)
+        let mut r = enter();
+        RE_BeginRegistration(&mut r, glconfigOut);
+        crate::scene_stream::recorded_begin_registration(&mut r);
     }
     fn RegisterModel(&self, name: &CStr) -> qhandle_t {
-        RE_RegisterModel(&mut enter(), name)
+        let mut r = enter();
+        let h = RE_RegisterModel(&mut r, name);
+        record(&mut r, || Event::Register(0, lossy(name), h));
+        h
     }
     fn RegisterSkin(&self, name: &CStr) -> qhandle_t {
-        RE_RegisterSkin(&mut enter(), name)
+        let mut r = enter();
+        let h = RE_RegisterSkin(&mut r, name);
+        record(&mut r, || Event::Register(1, lossy(name), h));
+        h
     }
     fn RegisterShader(&self, name: &CStr) -> qhandle_t {
-        RE_RegisterShader(&mut enter(), name)
+        let mut r = enter();
+        let h = RE_RegisterShader(&mut r, name);
+        record(&mut r, || Event::Register(2, lossy(name), h));
+        h
     }
     fn RegisterShaderNoMip(&self, name: &CStr) -> qhandle_t {
-        RE_RegisterShaderNoMip(&mut enter(), name)
+        let mut r = enter();
+        let h = RE_RegisterShaderNoMip(&mut r, name);
+        record(&mut r, || Event::Register(3, lossy(name), h));
+        h
     }
     fn LoadWorld(&self, name: &CStr) {
-        RE_LoadWorldMap(&mut enter(), name)
+        let mut r = enter();
+        RE_LoadWorldMap(&mut r, name);
+        record(&mut r, || Event::LoadWorld(lossy(name)));
     }
     fn EndRegistration(&self) {
-        RE_EndRegistration(&mut enter())
+        let mut r = enter();
+        RE_EndRegistration(&mut r);
+        record(&mut r, || Event::EndRegistration);
     }
     fn BeginFrame(&self, stereoFrame: stereoFrame_t) {
-        RE_BeginFrame(&mut enter(), stereoFrame)
+        let mut r = enter();
+        RE_BeginFrame(&mut r, stereoFrame);
+        record(&mut r, || Event::BeginFrame(stereoFrame));
     }
     fn EndFrame(&self, frontEndMsec: Option<&mut c_int>, backEndMsec: Option<&mut c_int>) {
-        RE_EndFrame(&mut enter(), frontEndMsec, backEndMsec)
+        let mut r = enter();
+        RE_EndFrame(&mut r, frontEndMsec, backEndMsec);
+        record(&mut r, || Event::EndFrame);
     }
     fn MarkFragments(
         &self,
@@ -1089,13 +1137,19 @@ impl RefExport for Re {
         R_ModelBounds(&mut enter(), handle, mins, maxs)
     }
     fn ClearScene(&self) {
-        RE_ClearScene(&mut enter())
+        let mut r = enter();
+        RE_ClearScene(&mut r);
+        record(&mut r, || Event::ClearScene);
     }
     fn AddRefEntityToScene(&self, ent: &refEntity_t) {
-        RE_AddRefEntityToScene(&mut enter(), ent)
+        let mut r = enter();
+        record(&mut r, || Event::AddRefEntity(*ent));
+        RE_AddRefEntityToScene(&mut r, ent)
     }
     fn AddPolyToScene(&self, hShader: qhandle_t, verts: &[polyVert_t], numPolys: c_int) {
-        RE_AddPolyToScene(&mut enter(), hShader, verts, numPolys)
+        let mut r = enter();
+        record(&mut r, || Event::AddPoly { shader: hShader, polys: numPolys, verts: verts.to_vec() });
+        RE_AddPolyToScene(&mut r, hShader, verts, numPolys)
     }
     fn LightForPoint(
         &self,
@@ -1107,19 +1161,30 @@ impl RefExport for Re {
         R_LightForPoint(&mut enter(), point, ambientLight, directedLight, lightDir)
     }
     fn AddLightToScene(&self, org: &vec3_t, intensity: f32, red: f32, g: f32, b: f32) {
-        RE_AddLightToScene(&mut enter(), org, intensity, red, g, b)
+        let mut r = enter();
+        record(&mut r, || Event::AddLight { additive: false, org: *org, intensity, rgb: [red, g, b] });
+        RE_AddLightToScene(&mut r, org, intensity, red, g, b)
     }
     fn AddAdditiveLightToScene(&self, org: &vec3_t, intensity: f32, red: f32, g: f32, b: f32) {
-        RE_AddAdditiveLightToScene(&mut enter(), org, intensity, red, g, b)
+        let mut r = enter();
+        record(&mut r, || Event::AddLight { additive: true, org: *org, intensity, rgb: [red, g, b] });
+        RE_AddAdditiveLightToScene(&mut r, org, intensity, red, g, b)
     }
     fn RenderScene(&self, fd: &refdef_t) {
-        RE_RenderScene(&mut enter(), fd)
+        let mut r = enter();
+        // after the call: the engine's answers it asked for come before it
+        RE_RenderScene(&mut r, fd);
+        record(&mut r, || Event::RenderScene(*fd));
     }
     fn SetColor(&self, rgba: Option<&vec4_t>) {
-        RE_SetColor(&mut enter(), rgba)
+        let mut r = enter();
+        record(&mut r, || Event::SetColor(rgba.copied()));
+        RE_SetColor(&mut r, rgba)
     }
     fn DrawStretchPic(&self, x: f32, y: f32, w: f32, h: f32, s1: f32, t1: f32, s2: f32, t2: f32, hShader: qhandle_t) {
-        RE_StretchPic(&mut enter(), x, y, w, h, s1, t1, s2, t2, hShader)
+        let mut r = enter();
+        record(&mut r, || Event::StretchPic { rect: [x, y, w, h, s1, t1, s2, t2], shader: hShader });
+        RE_StretchPic(&mut r, x, y, w, h, s1, t1, s2, t2, hShader)
     }
     fn DrawStretchRaw(
         &self,
@@ -1133,13 +1198,19 @@ impl RefExport for Re {
         client: c_int,
         dirty: qboolean,
     ) {
-        RE_StretchRaw(&mut enter(), x, y, w, h, cols, rows, data, client, dirty)
+        let mut r = enter();
+        record(&mut r, || Event::StretchRaw(raw(x, y, w, h, cols, rows, data, client, dirty)));
+        RE_StretchRaw(&mut r, x, y, w, h, cols, rows, data, client, dirty)
     }
     fn RegisterFont(&self, fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t) {
-        RE_RegisterFont(&mut enter(), fontName, pointSize, font)
+        let mut r = enter();
+        RE_RegisterFont(&mut r, fontName, pointSize, font);
+        record(&mut r, || Event::RegisterFont(lossy(fontName), pointSize));
     }
     fn RemapShader(&self, shaderName: &CStr, newShaderName: &CStr, timeOffset: Option<&CStr>) {
-        R_RemapShader(&mut enter(), shaderName, newShaderName, timeOffset)
+        let mut r = enter();
+        R_RemapShader(&mut r, shaderName, newShaderName, timeOffset);
+        record(&mut r, || Event::RemapShader(lossy(shaderName), lossy(newShaderName), timeOffset.map(lossy)));
     }
     fn GetEntityToken(&self, buffer: &mut [c_char]) -> qboolean {
         R_GetEntityToken(&mut enter(), buffer)
@@ -1157,7 +1228,9 @@ impl RefExport for Re {
         client: c_int,
         dirty: qboolean,
     ) {
-        RE_UploadCinematic(&mut enter(), w, h, cols, rows, data, client, dirty)
+        let mut r = enter();
+        record(&mut r, || Event::UploadCinematic(raw(0, 0, w, h, cols, rows, data, client, dirty)));
+        RE_UploadCinematic(&mut r, w, h, cols, rows, data, client, dirty)
     }
 }
 

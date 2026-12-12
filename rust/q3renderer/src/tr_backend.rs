@@ -502,7 +502,7 @@ pub(crate) fn RB_SetGL2D(r: &mut Renderer) {
     r.glState.gl.clip_plane = None;
 
     // set time for 2D shaders
-    r.backEnd.refdef.time = ri!(Milliseconds());
+    r.backEnd.refdef.time = crate::scene_stream::time_ms(r);
     r.backEnd.refdef.floatTime = r.backEnd.refdef.time as f32 * 0.001f32;
 }
 
@@ -625,8 +625,8 @@ pub(crate) fn RE_UploadCinematic(
 /// ri.CIN_UploadCinematic(handle), and the upload the client asks for:
 /// what R_BindAnimatedImage calls for a video map
 pub(crate) fn RB_UploadCinematic(r: &mut Renderer, handle: c_int) {
-    if let Some(u) = ri!(CIN_UploadCinematic(handle)) {
-        RE_UploadCinematic(r, u.w, u.h, u.cols, u.rows, &u.data, u.client, u.dirty);
+    if let Some(u) = crate::scene_stream::cinematic_upload(r, handle) {
+        RE_UploadCinematic(r, u.w, u.h, u.cols, u.rows, &u.data, u.client, u.dirty as qboolean);
     }
 }
 

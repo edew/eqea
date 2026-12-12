@@ -123,6 +123,7 @@ pub mod platform;
 
 pub(crate) mod draw;
 pub(crate) mod imagefile;
+pub mod scene_stream;
 pub(crate) mod tr_backend;
 pub(crate) mod tr_bsp;
 pub(crate) mod tr_cmds;

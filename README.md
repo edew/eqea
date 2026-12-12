@@ -56,6 +56,16 @@ For game, bot or memory changes, also:
 For changes that must not move a pixel: `harness/golden.sh x64-vk` (every
 frame of 14 scenes must match `harness/golden/*.sha256`).
 
+The renderer is a function of a scene stream too: `+set r_sceneStream FILE`
+records everything the client told the renderer (registrations by name,
+every scene's refdef, entities, polys and lights, the 2D pictures, the
+screenshot commands) and what the engine answered it (the clock of a 2D
+frame, the collision map's debug polygons, a video map's frame), and the
+console command `scenereplay FILE` plays a stream into a renderer that has
+loaded nothing: no map, no game, no cgame (rust/q3renderer/src/scene_stream.rs
+has the file format). `harness/scenes.sh x64-vk` records a stream of each
+golden scene and replays it, and the frames must be golden's, hash for hash.
+
 For changes that touch time, randomness, file listing or anything else the
 simulation could read from the machine: `harness/replay.sh x64-vk` (about 3
 minutes). Id's `com_journal` is back, at the `Platform` seam:

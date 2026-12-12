@@ -1173,7 +1173,9 @@ pub(crate) fn R_DebugGraphics(r: &mut Renderer) {
 
     GL_Bind(r, Some(r.tr.whiteImage));
     GL_Cull(r, CT_FRONT_SIDED as c_int);
-    ri!(CM_DrawDebugSurface(&mut |color, points| R_DebugPolygon(r, color, points)));
+    for (color, points) in crate::scene_stream::debug_surface(r) {
+        R_DebugPolygon(r, color, &points);
+    }
 }
 
 /// R_RenderView: a view may be either the actual camera view, or a mirror
