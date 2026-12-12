@@ -1,5 +1,8 @@
 # TODO
 
+- **Frame rate on lavapipe.** The GPU timedemo is back (925 fps, ash 913),
+  but on lavapipe (Xvfb) wgpu gives 233 fps against ash's 361. The main
+  thread is now bound by the QVM interpreter (`VM_CallInterpreted`, ~35%).
 - **`cfmt!`.** Every `com_printf!`, `com_error!`, `fs_printf!` and
   `SV_SendServerCommand!` formats through libc's `snprintf` (q3shared). Move
   them to a Rust formatter that matches glibc's output, and drop `snprintf`
