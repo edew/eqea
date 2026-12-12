@@ -113,9 +113,9 @@ pub fn base_winding_for_plane(normal: &[f32], dist: f32) -> ComResult<winding_t>
 /// point: in extended precision, each component rounded once to float.
 /// Here f64 is not enough: a corner of the 65535-unit base winding clipped
 /// to near 0 cancels most of its bits, and 1.32's patch planes come out an
-/// ulp away. So it runs on the x87 unit (q3core's LongDouble, one
-/// instruction per operation), under the default control word's 64-bit
-/// precision, as 1.32's Linux build does.
+/// ulp away. So it runs in q3core's LongDouble (the x87's
+/// extended precision, one rounding per operation, as 1.32's Linux build
+/// does under the default control word).
 fn split_x87(d1: f32, d2: f32, p1: &[f32; 3], p2: &[f32; 3]) -> [f32; 3] {
     let ld = |x: f32| LongDouble::from_f64(x as f64);
     let d1 = ld(d1);
