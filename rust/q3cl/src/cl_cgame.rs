@@ -89,7 +89,7 @@ use qcommon::cmd::Cmd_AddCommandCompletionOnly;
 use q3shared::error::ComResult;
 use q3shared::modules::{CgameExports, CgameImports};
 use q3shared::q_shared::{bytes, with_bytes_mut};
-use q3zero::Words;
+use q3zero::{Pack, PackExt};
 use qcommon::host::ModuleImports;
 use qcommon::vm::{cgame_exports, vm_call, vm_call_native, vm_create, vm_free, SyscallArgs, Vm};
 use std::ffi::{c_char, c_int, c_long, CStr};
@@ -101,59 +101,23 @@ const MEMORY_REMAINING: c_int = 64 * 1024 * 1024;
 
 const ZERO3: vec3_t = [0.0; 3];
 
-/// A plain struct of the module interface, viewed as its words, so a
-/// bytecode module's copy of it (little-endian bytes in the VM's memory) is
-/// read and written without a pointer. Every type listed has only 4-byte
-/// integers and floats and arrays of bytes (no padding, no value that is
-/// not valid), which `words!` checks the size and alignment of. Also what
-/// cl_ui.rs marshals through.
-#[repr(transparent)]
-#[derive(Clone, Copy)]
-pub(crate) struct W<T>(pub T);
-
-q3zero::words!(
-    W<vmCvar_t>,
-    W<trace_t>,
-    W<fontInfo_t>,
-    W<orientation_t>,
-    W<glconfig_t>,
-    W<gameState_t>,
-    W<snapshot_t>,
-    W<usercmd_t>,
-    W<qtime_t>,
-    W<pc_token_t>,
-    W<refEntity_t>,
-    W<refdef_t>,
-    W<polyVert_t>,
-    W<markFragment_t>,
-    W<uiClientState_t>,
-);
-
 /// The struct at argument `i` of the syscall (bounds-checked: past the end
 /// of the data segment is ERR_DROP)
-pub(crate) fn rd_struct<T: Default + Copy>(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<T>
-where
-    W<T>: Words,
+pub(crate) fn rd_struct<T: Default + Pack>(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<T>
 {
     vm.with_arg_bytes(args, i, size_of::<T>(), |b| words_of::<T>(b))
 }
 
 /// The struct made of the little-endian words in `rec`
-fn words_of<T: Default + Copy>(rec: &[u8]) -> T
-where
-    W<T>: Words,
+fn words_of<T: Default + Pack>(rec: &[u8]) -> T
 {
-    let mut w = W(T::default());
-    for (d, c) in w.words_mut().iter_mut().zip(rec.chunks_exact(4)) {
-        *d = i32::from_le_bytes([c[0], c[1], c[2], c[3]]);
-    }
-    w.0
+    let mut t = T::default();
+    t.load(rec);
+    t
 }
 
 /// `n` structs at argument `i`
-pub(crate) fn rd_structs<T: Default + Copy>(vm: &Vm, args: &SyscallArgs, i: usize, n: usize) -> ComResult<Vec<T>>
-where
-    W<T>: Words,
+pub(crate) fn rd_structs<T: Default + Pack>(vm: &Vm, args: &SyscallArgs, i: usize, n: usize) -> ComResult<Vec<T>>
 {
     vm.with_arg_bytes(args, i, n.saturating_mul(size_of::<T>()), |b| {
         b.chunks_exact(size_of::<T>()).map(words_of::<T>).collect()
@@ -161,23 +125,17 @@ where
 }
 
 /// Writes the structs at argument `i`
-pub(crate) fn wr_structs<T: Copy>(vm: &Vm, args: &SyscallArgs, i: usize, v: &[T]) -> ComResult<()>
-where
-    W<T>: Words,
+pub(crate) fn wr_structs<T: Pack>(vm: &Vm, args: &SyscallArgs, i: usize, v: &[T]) -> ComResult<()>
 {
     vm.with_arg_bytes_mut(args, i, v.len() * size_of::<T>(), |b| {
         for (rec, t) in b.chunks_exact_mut(size_of::<T>()).zip(v) {
-            for (d, w) in rec.chunks_exact_mut(4).zip(W(*t).words()) {
-                d.copy_from_slice(&w.to_le_bytes());
-            }
+            t.store(rec);
         }
     })
 }
 
 /// Writes a struct at argument `i`
-pub(crate) fn wr_struct<T: Copy>(vm: &Vm, args: &SyscallArgs, i: usize, v: &T) -> ComResult<()>
-where
-    W<T>: Words,
+pub(crate) fn wr_struct<T: Pack>(vm: &Vm, args: &SyscallArgs, i: usize, v: &T) -> ComResult<()>
 {
     wr_structs(vm, args, i, std::slice::from_ref(v))
 }

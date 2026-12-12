@@ -17,6 +17,7 @@ const ID_EXIT: c_int = 17;
 const MAIN_BANNER_MODEL: &CStr = c"models/mapobjects/banner/banner5.md3";
 const MAIN_MENU_VERTICAL_SPACING: c_int = 34;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct mainmenu_t {
     pub menu: menuframework_s,
@@ -32,13 +33,17 @@ pub struct mainmenu_t {
 
     bannerModel: qhandle_t,
 }
+}
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct errorMessage_t {
     pub menu: menuframework_s,
     errorMessage: [c_char; 4096],
 }
+}
 
+q3zero::zeroable! {
 /// s_main and s_errorMessage: the state of both menus (Main_MenuDraw
 /// draws either, reading both)
 pub struct MainMenus {
@@ -48,7 +53,7 @@ pub struct MainMenus {
     /// its framework is `error.menu`, else `main.menu`
     pub isError: bool,
 }
-q3zero::zeroable!(MainMenus);
+}
 
 /// The main menu's items are mainmenu_t's (the error message's menu has none)
 impl MenuItems for MainMenus {

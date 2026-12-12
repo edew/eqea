@@ -158,7 +158,8 @@ pub const WFL_FIRERELEASED: i32 = 1;
 pub const DAMAGETYPE_IMPACT: i32 = 1;
 pub const DAMAGETYPE_RADIAL: i32 = 2;
 pub const DAMAGETYPE_VISIBLE: i32 = 4;
-#[repr(C)]
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct bot_input_s {
     pub thinktime: f32,
@@ -168,7 +169,9 @@ pub struct bot_input_s {
     pub actionflags: ::core::ffi::c_int,
     pub weapon: ::core::ffi::c_int,
 }
+}
 pub type bot_input_t = bot_input_s;
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct bsp_surface_s {
@@ -176,7 +179,9 @@ pub struct bsp_surface_s {
     pub flags: ::core::ffi::c_int,
     pub value: ::core::ffi::c_int,
 }
+}
 pub type bsp_surface_t = bsp_surface_s;
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct bsp_trace_s {
@@ -191,9 +196,10 @@ pub struct bsp_trace_s {
     pub contents: ::core::ffi::c_int,
     pub ent: ::core::ffi::c_int,
 }
-crate::zeroed_default!(bsp_trace_s);
+}
 pub type bsp_trace_t = bsp_trace_s;
-#[repr(C)]
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct bot_entitystate_s {
     pub type_: ::core::ffi::c_int,
@@ -215,13 +221,15 @@ pub struct bot_entitystate_s {
     pub legsAnim: ::core::ffi::c_int,
     pub torsoAnim: ::core::ffi::c_int,
 }
+}
 pub type bot_entitystate_t = bot_entitystate_s;
 pub const SOLID_NOT: solid_t = 0;
 pub const SOLID_TRIGGER: solid_t = 1;
 pub const SOLID_BBOX: solid_t = 2;
 pub const SOLID_BSP: solid_t = 3;
 pub type solid_t = ::core::ffi::c_uint;
-#[repr(C)]
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct aas_trace_s {
     pub startsolid: qboolean,
@@ -232,9 +240,10 @@ pub struct aas_trace_s {
     pub area: ::core::ffi::c_int,
     pub planenum: ::core::ffi::c_int,
 }
-crate::zeroed_default!(aas_trace_s);
+}
 pub type aas_trace_t = aas_trace_s;
-#[repr(C)]
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct aas_entityinfo_s {
     pub valid: ::core::ffi::c_int,
@@ -261,8 +270,10 @@ pub struct aas_entityinfo_s {
     pub legsAnim: ::core::ffi::c_int,
     pub torsoAnim: ::core::ffi::c_int,
 }
+}
 pub type aas_entityinfo_t = aas_entityinfo_s;
-#[repr(C)]
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct aas_areainfo_s {
     pub contents: ::core::ffi::c_int,
@@ -273,8 +284,10 @@ pub struct aas_areainfo_s {
     pub maxs: vec3_t,
     pub center: vec3_t,
 }
+}
 pub type aas_areainfo_t = aas_areainfo_s;
-#[repr(C)]
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct aas_clientmove_s {
     pub endpos: vec3_t,
@@ -287,9 +300,10 @@ pub struct aas_clientmove_s {
     pub time: f32,
     pub frames: ::core::ffi::c_int,
 }
-crate::zeroed_default!(aas_clientmove_s);
+}
 pub type aas_clientmove_t = aas_clientmove_s;
-#[repr(C)]
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct aas_altroutegoal_s {
     pub origin: vec3_t,
@@ -298,8 +312,10 @@ pub struct aas_altroutegoal_s {
     pub goaltraveltime: ::core::ffi::c_ushort,
     pub extratraveltime: ::core::ffi::c_ushort,
 }
+}
 pub type aas_altroutegoal_t = aas_altroutegoal_s;
-#[repr(C)]
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct aas_predictroute_s {
     pub endpos: vec3_t,
@@ -310,7 +326,9 @@ pub struct aas_predictroute_s {
     pub numareas: ::core::ffi::c_int,
     pub time: ::core::ffi::c_int,
 }
+}
 pub type aas_predictroute_t = aas_predictroute_s;
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct bot_consolemessage_s {
@@ -322,16 +340,19 @@ pub struct bot_consolemessage_s {
     pub prev: usize,
     pub next: usize,
 }
-crate::zeroed_default!(bot_consolemessage_s);
+}
 pub type bot_consolemessage_t = bot_consolemessage_s;
-#[repr(C)]
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct bot_matchvariable_s {
     pub offset: ::core::ffi::c_char,
     pub length: ::core::ffi::c_int,
 }
+}
 pub type bot_matchvariable_t = bot_matchvariable_s;
-#[repr(C)]
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct bot_match_s {
     pub string: [::core::ffi::c_char; 256usize],
@@ -339,9 +360,10 @@ pub struct bot_match_s {
     pub subtype: ::core::ffi::c_int,
     pub variables: [bot_matchvariable_t; 8usize],
 }
-crate::zeroed_default!(bot_match_s);
+}
 pub type bot_match_t = bot_match_s;
-#[repr(C)]
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct bot_goal_s {
     pub origin: vec3_t,
@@ -353,8 +375,10 @@ pub struct bot_goal_s {
     pub flags: ::core::ffi::c_int,
     pub iteminfo: ::core::ffi::c_int,
 }
+}
 pub type bot_goal_t = bot_goal_s;
-#[repr(C)]
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct bot_initmove_s {
     pub origin: vec3_t,
@@ -367,8 +391,10 @@ pub struct bot_initmove_s {
     pub viewangles: vec3_t,
     pub or_moveflags: ::core::ffi::c_int,
 }
+}
 pub type bot_initmove_t = bot_initmove_s;
-#[repr(C)]
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct bot_moveresult_s {
     pub failure: ::core::ffi::c_int,
@@ -381,7 +407,9 @@ pub struct bot_moveresult_s {
     pub movedir: vec3_t,
     pub ideal_viewangles: vec3_t,
 }
+}
 pub type bot_moveresult_t = bot_moveresult_s;
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct bot_avoidspot_s {
@@ -389,8 +417,10 @@ pub struct bot_avoidspot_s {
     pub radius: f32,
     pub type_: ::core::ffi::c_int,
 }
+}
 pub type bot_avoidspot_t = bot_avoidspot_s;
-#[repr(C)]
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct projectileinfo_s {
     pub name: [::core::ffi::c_char; 80usize],
@@ -408,9 +438,10 @@ pub struct projectileinfo_s {
     pub bouncefric: f32,
     pub bouncestop: f32,
 }
-crate::zeroed_default!(projectileinfo_s);
+}
 pub type projectileinfo_t = projectileinfo_s;
-#[repr(C)]
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct weaponinfo_s {
     pub valid: ::core::ffi::c_int,
@@ -438,27 +469,16 @@ pub struct weaponinfo_s {
     pub spindown: f32,
     pub proj: projectileinfo_t,
 }
-crate::zeroed_default!(weaponinfo_s);
+}
 pub type weaponinfo_t = weaponinfo_s;
 
-q3zero::zeroable!(bot_input_s);
 
-q3zero::zeroable!(bot_entitystate_s);
 
-q3zero::zeroable!(aas_entityinfo_s);
 
-q3zero::zeroable!(aas_areainfo_s);
 
-q3zero::zeroable!(aas_altroutegoal_s);
 
-q3zero::zeroable!(bot_goal_s);
 
-q3zero::zeroable!(bot_initmove_s);
 
-q3zero::zeroable!(bot_moveresult_s);
 
-q3zero::zeroable!(bot_avoidspot_s);
 
-q3zero::zeroable!(aas_predictroute_s);
 
-q3zero::zeroable!(bsp_surface_s);

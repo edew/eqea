@@ -22,6 +22,7 @@ static driverinfo_artlist: [&CStr; 4] = [DRIVERINFO_FRAMEL, DRIVERINFO_FRAMER, D
 
 const ID_DRIVERINFOBACK: c_int = 100;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct driverinfo_t {
     pub menu: menuframework_s,
@@ -34,7 +35,7 @@ pub struct driverinfo_t {
     strings: [usize; 64],
     numstrings: c_int,
 }
-q3zero::zeroable!(driverinfo_t);
+}
 menu_items! { driverinfo_t { banner: Text, back: Bitmap, framel: Bitmap, framer: Bitmap } }
 
 impl driverinfo_t {
@@ -237,6 +238,7 @@ const ID_DISPLAY: c_int = 107;
 const ID_SOUND: c_int = 108;
 const ID_NETWORK: c_int = 109;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct graphicsoptions_t {
     pub menu: menuframework_s,
@@ -269,9 +271,10 @@ pub struct graphicsoptions_t {
     /// s_ivo: the video options as the menu found them
     ivo: InitialVideoOptions_s,
 }
-q3zero::zeroable!(graphicsoptions_t);
+}
 menu_items! { graphicsoptions_t { banner: Text, framel: Bitmap, framer: Bitmap, graphics: Text, display: Text, sound: Text, network: Text, list: List, mode: List, driver: List, tq: Slider, fs: List, lighting: List, allow_extensions: List, texturebits: List, colordepth: List, geometry: List, filter: List, driverinfo: Text, apply: Bitmap, back: Bitmap } }
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 struct InitialVideoOptions_s {
     mode: c_int,
@@ -284,6 +287,7 @@ struct InitialVideoOptions_s {
     filter: c_int,
     driver: c_int,
     extensions: qboolean,
+}
 }
 
 const fn ivo(

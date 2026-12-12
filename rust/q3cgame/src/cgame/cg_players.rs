@@ -25,8 +25,6 @@
 use super::*;
 use std::ffi::CString;
 
-q3zero::zeroable!(clientInfo_t);
-q3zero::zeroable!(lerpFrame_t);
 
 pub const cg_customSoundNames: [&CStr; 13] = [
     c"*death1.wav",

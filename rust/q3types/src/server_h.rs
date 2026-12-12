@@ -12,6 +12,7 @@ pub const SS_DEAD: serverState_t = 0;
 pub const SS_LOADING: serverState_t = 1;
 pub const SS_GAME: serverState_t = 2;
 pub type serverState_t = ::core::ffi::c_uint;
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct clientSnapshot_t {
@@ -24,12 +25,14 @@ pub struct clientSnapshot_t {
     pub messageAcked: ::core::ffi::c_int,
     pub messageSize: ::core::ffi::c_int,
 }
+}
 pub const CS_FREE: clientState_t = 0;
 pub const CS_ZOMBIE: clientState_t = 1;
 pub const CS_CONNECTED: clientState_t = 2;
 pub const CS_PRIMED: clientState_t = 3;
 pub const CS_ACTIVE: clientState_t = 4;
 pub type clientState_t = ::core::ffi::c_uint;
+q3zero::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Clone)]
 pub struct client_s {
@@ -74,8 +77,9 @@ pub struct client_s {
     pub gotCP: qboolean,
     pub netchan: netchan_t,
 }
-q3zero::zeroed_default_but!(client_s, netchan);
+}
 pub type client_t = client_s;
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct challenge_t {
@@ -86,4 +90,4 @@ pub struct challenge_t {
     pub firstTime: ::core::ffi::c_int,
     pub connected: qboolean,
 }
-crate::zeroed_default!(challenge_t);
+}

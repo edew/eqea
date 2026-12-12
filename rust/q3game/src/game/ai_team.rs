@@ -51,6 +51,7 @@ const VOICECHAT_RETURNFLAG: &CStr = c"returnflag"; // command someone to return 
 const VOICECHAT_FOLLOWFLAGCARRIER: &CStr = c"followflagcarrier"; // command someone to follow the flag carrier
 const VOICECHAT_STARTLEADER: &CStr = c"startleader"; // I'm the leader
 
+q3zero::zeroable! {
 //ctf task preferences for a client
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -58,8 +59,8 @@ pub struct bot_ctftaskpreference_s {
     pub name: [c_char; 36],
     pub preference: c_int,
 }
+}
 pub type bot_ctftaskpreference_t = bot_ctftaskpreference_s;
-q3zero::zeroable!(bot_ctftaskpreference_s);
 
 /*
 ==================

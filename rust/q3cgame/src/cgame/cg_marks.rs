@@ -272,6 +272,7 @@ pub fn CG_AddMarks(cx: Cx) {
 
 // cg_particles.c
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone, Default)]
 pub struct particle_s {
@@ -308,6 +309,7 @@ pub struct particle_s {
     pub roll: c_int,
 
     pub accumroll: c_int,
+}
 }
 pub type cparticle_t = particle_s;
 

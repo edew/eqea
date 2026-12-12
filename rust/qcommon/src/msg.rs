@@ -14,7 +14,8 @@ use std::ffi::{c_int, CStr, CString};
 use std::sync::LazyLock;
 
 use crate::huffman::{get_bit, put_bit, Huff, Huffman};
-use crate::sys::{entityState_t, msg_t, playerState_t, usercmd_t, Words};
+use crate::sys::{entityState_t, msg_t, playerState_t, usercmd_t};
+use q3zero::PackExt;
 use q3shared::c_ftoi;
 
 const ERR_FATAL: c_int = 0;
@@ -456,6 +457,9 @@ macro_rules! fields {
     };
 }
 
+const ES_BYTES: usize = std::mem::size_of::<entityState_t>();
+const PS_BYTES: usize = std::mem::size_of::<playerState_t>();
+
 const GBITS: c_int = GENTITYNUM_BITS;
 
 static ENTITY_STATE_FIELDS: [NetField; 51] = fields!(entityState_t;
@@ -571,13 +575,27 @@ const FLOAT_INT_BITS: c_int = 13;
 const FLOAT_INT_BIAS: c_int = 1 << (FLOAT_INT_BITS - 1);
 
 impl NetField {
-    fn get(&self, s: &[c_int]) -> c_int {
-        s[self.offset / 4]
+    fn get(&self, s: &[u8]) -> c_int {
+        get_word(s, self.offset)
     }
 }
 
+/// The 4 bytes of `s` at `at`, as the word they are, little-endian.
+#[inline(always)]
+fn get_word(s: &[u8], at: usize) -> c_int {
+    c_int::from_le_bytes(s[at..at + 4].try_into().unwrap())
+}
+
+#[inline(always)]
+fn set_word(s: &mut [u8], at: usize, v: c_int) {
+    s[at..at + 4].copy_from_slice(&v.to_le_bytes());
+}
+
 /// The number of the last field that differs, from 1; 0 if none do.
-fn last_change(fields: &[NetField], from: &[c_int], to: &[c_int]) -> usize {
+fn last_change(fields: &[NetField], from: &[u8], to: &[u8]) -> usize {
+    if from == to {
+        return 0; // the common case: nothing moved
+    }
     fields.iter().rposition(|f| f.get(from) != f.get(to)).map_or(0, |i| i + 1)
 }
 
@@ -589,7 +607,7 @@ fn small_int(full: f32) -> Option<c_int> {
 }
 
 /// Write the changed fields up to `lc`; entities send zeros in one bit.
-fn write_fields(msg: &mut msg_t, fields: &[NetField], from: &[c_int], to: &[c_int], zero_bit: bool) -> ComResult<()> {
+fn write_fields(msg: &mut msg_t, fields: &[NetField], from: &[u8], to: &[u8], zero_bit: bool) -> ComResult<()> {
     for f in fields {
         let to_v = f.get(to);
         if f.get(from) == to_v {
@@ -636,8 +654,8 @@ fn read_fields(
     msg: &mut msg_t,
     fields: &[NetField],
     lc: c_int,
-    from: &[c_int],
-    to: &mut [c_int],
+    from: &[u8],
+    to: &mut [u8],
     zero_bit: bool,
     show: bool,
 ) -> ComResult<()> {
@@ -653,29 +671,30 @@ fn read_fields(
     // lc comes off the wire: a bad one reads past the table in the C
     let lc = (lc.max(0) as usize).min(fields.len());
     for f in &fields[..lc] {
-        let i = f.offset / 4;
+        let i = f.offset;
         if MSG_ReadBits(msg, 1)? == 0 {
-            to[i] = from[i];
+            set_word(to, i, get_word(from, i));
         } else if zero_bit && MSG_ReadBits(msg, 1)? == 0 {
-            to[i] = 0; // 0.0 has the same bits
+            set_word(to, i, 0); // 0.0 has the same bits
         } else if f.bits == 0 {
             if MSG_ReadBits(msg, 1)? == 0 {
                 // integral float
                 let trunc = MSG_ReadBits(msg, FLOAT_INT_BITS)? - FLOAT_INT_BIAS;
-                to[i] = (trunc as f32).to_bits() as c_int;
+                set_word(to, i, (trunc as f32).to_bits() as c_int);
                 fmt(f, c"%s:%i ", trunc, false);
             } else {
-                to[i] = MSG_ReadBits(msg, 32)?;
-                fmt(f, c"", to[i], true);
+                let v = MSG_ReadBits(msg, 32)?;
+                set_word(to, i, v);
+                fmt(f, c"", v, true);
             }
         } else {
-            to[i] = MSG_ReadBits(msg, f.bits)?;
-            fmt(f, c"%s:%i ", to[i], false);
+            let v = MSG_ReadBits(msg, f.bits)?;
+            set_word(to, i, v);
+            fmt(f, c"%s:%i ", v, false);
         }
     }
     for f in &fields[lc..] {
-        let i = f.offset / 4;
-        to[i] = from[i];
+        set_word(to, f.offset, get_word(from, f.offset));
     }
     Ok(())
 }
@@ -701,7 +720,8 @@ pub fn MSG_WriteDeltaEntity(
     }
     // a NULL from with a non-NULL to is a crash in the C
     let from = from.expect("MSG_WriteDeltaEntity: no from");
-    let (fw, tw) = (from.words(), to.words());
+    let (fw, tw) = (from.to_bytes::<ES_BYTES>(), to.to_bytes::<ES_BYTES>());
+    let (fw, tw) = (&fw[..], &tw[..]);
     let lc = last_change(fields, fw, tw);
     if lc == 0 {
         if !force {
@@ -765,7 +785,10 @@ pub fn MSG_ReadDeltaEntity(
         com_printf!(c"%3i: #%-3i ", msg.readcount, to.number);
     }
     to.number = number;
-    read_fields(msg, &ENTITY_STATE_FIELDS, lc, from.words(), to.words_mut(), true, show)?;
+    let fb = from.to_bytes::<ES_BYTES>();
+    let mut tb = to.to_bytes::<ES_BYTES>();
+    read_fields(msg, &ENTITY_STATE_FIELDS, lc, &fb, &mut tb, true, show)?;
+    to.load(&tb);
     if show {
         com_printf!(c" (%i bits)\n", bit_position(msg) - start_bit);
     }
@@ -782,7 +805,8 @@ pub fn MSG_WriteDeltaPlayerstate(msg: &mut msg_t, from: Option<&playerState_t>, 
     let fields = &PLAYER_STATE_FIELDS;
     let dummy = playerState_t::default();
     let from = from.unwrap_or(&dummy);
-    let (fw, tw) = (from.words(), to.words());
+    let (fw, tw) = (from.to_bytes::<PS_BYTES>(), to.to_bytes::<PS_BYTES>());
+    let (fw, tw) = (&fw[..], &tw[..]);
 
     let lc = last_change(fields, fw, tw);
     MSG_WriteByte(msg, lc as c_int)?;
@@ -840,7 +864,10 @@ pub fn MSG_ReadDeltaPlayerstate(
     }
 
     let lc = MSG_ReadByte(msg)?;
-    read_fields(msg, &PLAYER_STATE_FIELDS, lc, from.words(), to.words_mut(), false, show)?;
+    let fb = from.to_bytes::<PS_BYTES>();
+    let mut tb = to.to_bytes::<PS_BYTES>();
+    read_fields(msg, &PLAYER_STATE_FIELDS, lc, &fb, &mut tb, false, show)?;
+    to.load(&tb);
 
     // the arrays
     if MSG_ReadBits(msg, 1)? != 0 {

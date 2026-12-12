@@ -45,6 +45,7 @@ pub struct cArea_t {
     pub floodnum: ::core::ffi::c_int,
     pub floodvalid: ::core::ffi::c_int,
 }
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct sphere_t {
@@ -53,7 +54,8 @@ pub struct sphere_t {
     pub halfheight: f32,
     pub offset: vec3_t,
 }
-crate::zeroed_default!(sphere_t);
+}
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct traceWork_t {
@@ -70,13 +72,14 @@ pub struct traceWork_t {
     pub trace: trace_t,
     pub sphere: sphere_t,
 }
-crate::zeroed_default!(traceWork_t);
+}
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct patchPlane_t {
     pub plane: [f32; 4usize],
     pub signbits: ::core::ffi::c_int,
 }
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct facet_t {
@@ -86,7 +89,8 @@ pub struct facet_t {
     pub borderInward: [::core::ffi::c_int; 26usize],
     pub borderNoAdjust: [qboolean; 26usize],
 }
-crate::zeroed_default!(facet_t);
+}
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct cGrid_t {
@@ -96,4 +100,4 @@ pub struct cGrid_t {
     pub wrapHeight: qboolean,
     pub points: [[vec3_t; 129usize]; 129usize],
 }
-crate::zeroed_default!(cGrid_t);
+}

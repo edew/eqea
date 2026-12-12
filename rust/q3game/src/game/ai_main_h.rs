@@ -59,6 +59,7 @@ pub const PRESENCE_CROUCH: i32 = 4;
 pub const MAX_PROXMINES: i32 = 64;
 pub const MAX_ACTIVATESTACK: i32 = 8;
 pub const MAX_ACTIVATEAREAS: i32 = 32;
+q3zero::zeroable! {
 ///check points
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -70,8 +71,10 @@ pub struct bot_waypoint_s {
     pub next: Idx,
     pub prev: Idx,
 }
+}
 ///check points
 pub type bot_waypoint_t = bot_waypoint_s;
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct bot_activategoal_s {
@@ -102,7 +105,9 @@ pub struct bot_activategoal_s {
     /// the next goal down the stack, in the bot's activategoalheap
     pub next: Idx,
 }
+}
 pub type bot_activategoal_t = bot_activategoal_s;
+q3zero::zeroable! {
 ///bot state
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -392,6 +397,7 @@ pub struct bot_state_s {
     ///patrol flags
     pub patrolflags: c_int,
 }
+}
 ///bot state
 pub type bot_state_t = bot_state_s;
 /// from the game source: C variadics (ai_main.rs, q3shared::variadic!)
@@ -402,9 +408,6 @@ pub fn FloatTime(g: &Game) -> f32 {
     g.ai.floattime
 }
 
-q3zero::zeroable!(bot_state_s);
-q3zero::zeroable!(bot_waypoint_s);
-q3zero::zeroable!(bot_activategoal_s);
 
 impl Game {
     /// A bot's state, by its slot (client number): the C's `bs->`. Panics

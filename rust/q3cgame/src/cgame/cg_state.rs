@@ -14,6 +14,7 @@
 use super::*;
 use q3shared::global::Global;
 
+q3zero::zeroable! {
 /// The module's state.
 pub struct CgState {
     /// the vmCvar_ts (cg_main.c's cvarTable and the extern ones)
@@ -96,6 +97,7 @@ pub struct CgState {
     /// set by [`CgState::load`]
     loaded: qboolean,
 }
+}
 
 impl CgState {
     /// The fields whose C globals start non-zero, set at the module's first
@@ -117,7 +119,6 @@ impl CgState {
     }
 }
 
-q3zero::zeroable!(CgState);
 
 // All-zero is the state at load (the C's .bss)
 q3shared::global!(static CG: CgState = q3zero::zeroed(););

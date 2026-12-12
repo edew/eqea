@@ -20,6 +20,7 @@ const ID_BACK: c_int = 10;
 const ID_GO: c_int = 11;
 const ID_LIST: c_int = 12;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct mods_t {
     pub menu: menuframework_s,
@@ -44,7 +45,7 @@ pub struct mods_t {
     descriptionList: [usize; MAX_MODS as usize],
     fs_gameList: [usize; MAX_MODS as usize],
 }
-q3zero::zeroable!(mods_t);
+}
 menu_items! { mods_t { banner: Text, framel: Bitmap, framer: Bitmap, list: List, back: Bitmap, go: Bitmap }
     /// the list's names: ItemNames::Buf(0)
     fn name(&self, _a: u16, i: usize) -> CString {

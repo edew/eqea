@@ -15,6 +15,7 @@ pub const PM_INTERMISSION: ::std::ffi::c_uint = 5;
 
 // ---- defined in cl_console.c
 
+q3zero::zeroed_default! {
 #[repr(C)]
 pub struct console_t {
     pub initialized: qboolean,
@@ -30,6 +31,7 @@ pub struct console_t {
     pub vislines: ::std::ffi::c_int,
     pub times: [::std::ffi::c_int; 4usize],
     pub color: vec4_t,
+}
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
@@ -49,15 +51,16 @@ const _: () = {
     ["Offset of field: console_t::times"][::std::mem::offset_of!(console_t, times) - 65576usize];
     ["Offset of field: console_t::color"][::std::mem::offset_of!(console_t, color) - 65592usize];
 };
-q3zero::zeroed_default!(console_t);
 
 // ---- defined in cl_scrn.c
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
 pub struct graphsamp_t {
     pub value: f32,
     pub color: ::std::ffi::c_int,
+}
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
@@ -69,6 +72,7 @@ const _: () = {
 
 // ---- defined in cl_main.c
 
+q3zero::zeroed_default! {
 #[repr(C)]
 pub struct serverStatus_s {
     pub string: [::std::ffi::c_char; 8192usize],
@@ -78,6 +82,7 @@ pub struct serverStatus_s {
     pub pending: qboolean,
     pub print: qboolean,
     pub retrieved: qboolean,
+}
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
@@ -91,7 +96,6 @@ const _: () = {
     ["Offset of field: serverStatus_s::print"][::std::mem::offset_of!(serverStatus_s, print) - 8224usize];
     ["Offset of field: serverStatus_s::retrieved"][::std::mem::offset_of!(serverStatus_s, retrieved) - 8228usize];
 };
-q3zero::zeroed_default!(serverStatus_s);
 pub type serverStatus_t = serverStatus_s;
 
 // ---- snd_local.h's sound types, which only the client's sound code uses.
@@ -162,6 +166,7 @@ use qcommon::vm::VmHandle;
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicI32, Ordering};
 
+q3zero::zeroed_default! {
 /// The client's globals that every client file shares: cl_main.c's cls, cl,
 /// clc, the ping and server status lists, and the other files' globals and
 /// function statics that belong with them (CL_GetServerCommand's
@@ -194,9 +199,9 @@ pub struct ClState {
     pub graphValues: [graphsamp_t; 1024],
     pub newsize: c_int,
 }
+}
 
 // all-zero but for clc (its netchan owns Vecs): not a const, so STATE is lazy
-q3zero::zeroed_default_but!(ClState, clc);
 
 use std::ffi::{c_char, c_int};
 

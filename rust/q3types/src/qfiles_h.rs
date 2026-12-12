@@ -53,6 +53,7 @@ pub struct md3Frame_s {
     pub name: [::core::ffi::c_char; 16usize],
 }
 pub type md3Frame_t = md3Frame_s;
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct md3Tag_s {
@@ -60,8 +61,9 @@ pub struct md3Tag_s {
     pub origin: vec3_t,
     pub axis: [vec3_t; 3usize],
 }
-crate::zeroed_default!(md3Tag_s);
+}
 pub type md3Tag_t = md3Tag_s;
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct md3Surface_t {
@@ -78,14 +80,15 @@ pub struct md3Surface_t {
     pub ofsXyzNormals: ::core::ffi::c_int,
     pub ofsEnd: ::core::ffi::c_int,
 }
-crate::zeroed_default!(md3Surface_t);
+}
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct md3Shader_t {
     pub name: [::core::ffi::c_char; 64usize],
     pub shaderIndex: ::core::ffi::c_int,
 }
-crate::zeroed_default!(md3Shader_t);
+}
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct md3Triangle_t {
@@ -102,6 +105,7 @@ pub struct md3XyzNormal_t {
     pub xyz: [::core::ffi::c_short; 3usize],
     pub normal: ::core::ffi::c_short,
 }
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct md3Header_t {
@@ -118,7 +122,7 @@ pub struct md3Header_t {
     pub ofsSurfaces: ::core::ffi::c_int,
     pub ofsEnd: ::core::ffi::c_int,
 }
-crate::zeroed_default!(md3Header_t);
+}
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct lump_t {
@@ -142,6 +146,7 @@ pub struct dmodel_t {
     pub firstBrush: ::core::ffi::c_int,
     pub numBrushes: ::core::ffi::c_int,
 }
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct dshader_t {
@@ -149,7 +154,7 @@ pub struct dshader_t {
     pub surfaceFlags: ::core::ffi::c_int,
     pub contentFlags: ::core::ffi::c_int,
 }
-crate::zeroed_default!(dshader_t);
+}
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct dplane_t {
@@ -189,6 +194,7 @@ pub struct dbrush_t {
     pub numSides: ::core::ffi::c_int,
     pub shaderNum: ::core::ffi::c_int,
 }
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct dfog_t {
@@ -196,7 +202,7 @@ pub struct dfog_t {
     pub brushNum: ::core::ffi::c_int,
     pub visibleSide: ::core::ffi::c_int,
 }
-crate::zeroed_default!(dfog_t);
+}
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct drawVert_t {

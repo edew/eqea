@@ -13,6 +13,7 @@ pub const START_SAMPLE_IMMEDIATE: i32 = 2147483647;
 pub const WAV_FORMAT_PCM: i32 = 1;
 pub const MAX_CHANNELS: i32 = 96;
 pub const MAX_RAW_SAMPLES: i32 = 16384;
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct clSnapshot_t {
@@ -29,7 +30,8 @@ pub struct clSnapshot_t {
     pub parseEntitiesNum: ::core::ffi::c_int,
     pub serverCommandNum: ::core::ffi::c_int,
 }
-crate::zeroed_default!(clSnapshot_t);
+}
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct outPacket_t {
@@ -37,6 +39,8 @@ pub struct outPacket_t {
     pub p_serverTime: ::core::ffi::c_int,
     pub p_realtime: ::core::ffi::c_int,
 }
+}
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct clientActive_t {
@@ -66,7 +70,8 @@ pub struct clientActive_t {
     pub entityBaselines: [entityState_t; 1024usize],
     pub parseEntities: [entityState_t; 2048usize],
 }
-crate::zeroed_default!(clientActive_t);
+}
+q3zero::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Clone)]
 pub struct clientConnection_t {
@@ -106,7 +111,8 @@ pub struct clientConnection_t {
     pub timeDemoBaseTime: ::core::ffi::c_int,
     pub netchan: netchan_t,
 }
-q3zero::zeroed_default_but!(clientConnection_t, netchan);
+}
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ping_t {
@@ -115,7 +121,8 @@ pub struct ping_t {
     pub time: ::core::ffi::c_int,
     pub info: [::core::ffi::c_char; 1024usize],
 }
-crate::zeroed_default!(ping_t);
+}
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct serverInfo_t {
@@ -133,13 +140,16 @@ pub struct serverInfo_t {
     pub visible: qboolean,
     pub punkbuster: ::core::ffi::c_int,
 }
-crate::zeroed_default!(serverInfo_t);
+}
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct serverAddress_t {
     pub ip: [byte; 4usize],
     pub port: ::core::ffi::c_ushort,
 }
+}
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct clientStatic_t {
@@ -176,7 +186,8 @@ pub struct clientStatic_t {
     pub whiteShader: qhandle_t,
     pub consoleShader: qhandle_t,
 }
-crate::zeroed_default!(clientStatic_t);
+}
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct kbutton_t {
@@ -186,7 +197,7 @@ pub struct kbutton_t {
     pub active: qboolean,
     pub wasPressed: qboolean,
 }
-crate::zeroed_default!(kbutton_t);
+}
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct portable_samplepair_t {

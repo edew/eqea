@@ -14,7 +14,8 @@ pub const SVF_SINGLECLIENT: i32 = 256;
 pub const SVF_NOSERVERINFO: i32 = 512;
 pub const SVF_CAPSULE: i32 = 1024;
 pub const SVF_NOTSINGLECLIENT: i32 = 2048;
-#[repr(C)]
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct entityShared_t {
     pub s: entityState_t,
@@ -32,14 +33,15 @@ pub struct entityShared_t {
     pub currentAngles: vec3_t,
     pub ownerNum: ::core::ffi::c_int,
 }
-crate::zeroed_default!(entityShared_t);
-#[repr(C)]
+}
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct sharedEntity_t {
     pub s: entityState_t,
     pub r: entityShared_t,
 }
-crate::zeroed_default!(sharedEntity_t);
+}
 pub const G_PRINT: gameImport_t = 0;
 pub const G_ERROR: gameImport_t = 1;
 pub const G_MILLISECONDS: gameImport_t = 2;

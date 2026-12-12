@@ -28,6 +28,7 @@ const ID_MODEL: c_int = 14;
 
 const MAX_NAMELENGTH: c_int = 20;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct playersettings_t {
     pub menu: menuframework_s,
@@ -51,7 +52,7 @@ pub struct playersettings_t {
     current_fx: c_int,
     playerModel: [c_char; MAX_QPATH as usize],
 }
-q3zero::zeroable!(playersettings_t);
+}
 menu_items! { playersettings_t { banner: Text, framel: Bitmap, framer: Bitmap, player: Bitmap, name: Field, handicap: List, effects: List, back: Bitmap, model: Bitmap, item_null: Bitmap } }
 
 static gamecodetoui: [c_int; 7] = [4, 2, 3, 0, 5, 1, 6];

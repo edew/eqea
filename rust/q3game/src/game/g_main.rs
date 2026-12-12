@@ -214,8 +214,6 @@ pub fn reset() {
 }
 
 // all-zero is their state at load (the C's .bss)
-q3zero::zeroable!(GameCvars);
-q3zero::zeroable!(teamgame_s);
 
 q3core::global!(static GAME: Game = Game::new(););
 
@@ -323,6 +321,10 @@ macro_rules! vm_cvars {
                 $(#[$m])*
                 pub $name: vmCvar_t,
             )*
+        }
+        impl q3zero::Zeroed for GameCvars {
+            #[allow(unused_doc_comments)]
+            const ZERO: Self = GameCvars { $($(#[$m])* $name: <vmCvar_t as q3zero::Zeroed>::ZERO),* };
         }
     };
 }

@@ -22,6 +22,7 @@ const ID_BACK: c_int = 18;
 
 static quality_items: &[&CStr] = &[c"Low", c"High"];
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct soundOptionsInfo_t {
     pub menu: menuframework_s,
@@ -41,7 +42,7 @@ pub struct soundOptionsInfo_t {
     //	menuradiobutton_s	a3d;
     back: menubitmap_s,
 }
-q3zero::zeroable!(soundOptionsInfo_t);
+}
 menu_items! { soundOptionsInfo_t { banner: Text, framel: Bitmap, framer: Bitmap, graphics: Text, display: Text, sound: Text, network: Text, sfxvolume: Slider, musicvolume: Slider, quality: List, back: Bitmap } }
 
 /*

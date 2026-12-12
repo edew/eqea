@@ -28,6 +28,7 @@
 
 use super::*;
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct teamgame_s {
@@ -43,6 +44,7 @@ pub struct teamgame_s {
     pub blueTakenTime: c_int,
     pub redObeliskAttackedTime: c_int,
     pub blueObeliskAttackedTime: c_int,
+}
 }
 pub type teamgame_t = teamgame_s;
 
@@ -1578,3 +1580,4 @@ pub fn CheckObeliskAttack(obelisk: EntNum, attacker: EntNum, g: &mut Game) -> qb
 
     qfalse
 }
+

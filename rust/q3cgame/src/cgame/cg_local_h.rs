@@ -79,6 +79,7 @@ pub const IMPACTSOUND_DEFAULT: impactSound_t = 0;
 pub const IMPACTSOUND_METAL: impactSound_t = 1;
 pub const IMPACTSOUND_FLESH: impactSound_t = 2;
 pub type impactSound_t = c_int;
+q3zero::zeroable! {
 /// when changing animation, set animationTime to frameTime + lerping time
 /// The current lerp will finish out, then it will lerp to the new animation
 #[repr(C)]
@@ -102,6 +103,8 @@ pub struct lerpFrame_t {
     /// time when the first frame of the animation will be exact
     pub animationTime: c_int,
 }
+}
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct playerEntity_t {
@@ -120,6 +123,8 @@ pub struct playerEntity_t {
     pub barrelTime: c_int,
     pub barrelSpinning: qboolean,
 }
+}
+q3zero::zeroable! {
 /// centity_t have a direct corespondence with gentity_t in the game, but
 /// only the entityState_t is directly communicated to the cgame
 #[repr(C)]
@@ -157,9 +162,11 @@ pub struct centity_s {
     pub lerpOrigin: vec3_t,
     pub lerpAngles: vec3_t,
 }
+}
 /// centity_t have a direct corespondence with gentity_t in the game, but
 /// only the entityState_t is directly communicated to the cgame
 pub type centity_t = centity_s;
+q3zero::zeroable! {
 /// local entities are created as a result of events or predicted actions,
 /// and live independantly from all server transmitted entities
 #[repr(C)]
@@ -172,6 +179,7 @@ pub struct markPoly_s {
     pub color: [f32; 4usize],
     pub poly: poly_t,
     pub verts: [polyVert_t; 10usize],
+}
 }
 /// local entities are created as a result of events or predicted actions,
 /// and live independantly from all server transmitted entities
@@ -211,6 +219,7 @@ pub const LEBS_NONE: leBounceSoundType_t = 0;
 pub const LEBS_BLOOD: leBounceSoundType_t = 1;
 pub const LEBS_BRASS: leBounceSoundType_t = 2;
 pub type leBounceSoundType_t = c_int;
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct localEntity_s {
@@ -234,7 +243,9 @@ pub struct localEntity_s {
     pub leBounceSoundType: leBounceSoundType_t,
     pub refEntity: refEntity_t,
 }
+}
 pub type localEntity_t = localEntity_s;
+q3zero::zeroable! {
 ///======================================================================
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -255,6 +266,8 @@ pub struct score_t {
     pub perfect: qboolean,
     pub team: c_int,
 }
+}
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct clientInfo_t {
@@ -319,6 +332,8 @@ pub struct clientInfo_t {
     pub animations: [animation_t; 37usize],
     pub sounds: [sfxHandle_t; 32usize],
 }
+}
+q3zero::zeroable! {
 /// each WP_* weapon enum has an associated weaponInfo_t
 /// that contains media references necessary to present the
 /// weapon and its effects
@@ -355,10 +370,12 @@ pub struct weaponInfo_s {
     pub firingSound: sfxHandle_t,
     pub loopFireSound: qboolean,
 }
+}
 /// each WP_* weapon enum has an associated weaponInfo_t
 /// that contains media references necessary to present the
 /// weapon and its effects
 pub type weaponInfo_t = weaponInfo_s;
+q3zero::zeroable! {
 /// each IT_* item has an associated itemInfo_t
 /// that constains media references necessary to present the
 /// item and its effects
@@ -369,17 +386,21 @@ pub struct itemInfo_t {
     pub models: [qhandle_t; 4usize],
     pub icon: qhandle_t,
 }
+}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct powerupInfo_t {
     pub itemNum: c_int,
 }
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct skulltrail_t {
     pub positions: [vec3_t; 10usize],
     pub numpositions: c_int,
 }
+}
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct cg_t {
@@ -561,6 +582,7 @@ pub struct cg_t {
     pub testModelName: [c_char; 64usize],
     pub testGun: qboolean,
 }
+}
 
 impl cg_t {
     /// cg.snap (which the C dereferenced unchecked once a 3D view was up).
@@ -579,6 +601,7 @@ impl cg_t {
         &self.activeSnapshots[self.nextSnap.get().expect("cg.nextSnap is NULL")]
     }
 }
+q3zero::zeroable! {
 /// all of the model, shader, and sound references that are
 /// loaded at gamestate time are stored in cgMedia_t
 /// Other media that can be tied to clients, weapons, or items are
@@ -915,6 +938,8 @@ pub struct cgMedia_t {
     pub wstbimpdSound: sfxHandle_t,
     pub wstbactvSound: sfxHandle_t,
 }
+}
+q3zero::zeroable! {
 /// The client game static (cgs) structure hold everything
 /// loaded or calculated from the gamestate.  It will NOT
 /// be cleared when a tournement restart is done, allowing
@@ -1004,14 +1029,11 @@ pub struct cgs_t {
     /// media
     pub media: cgMedia_t,
 }
+}
 pub const SYSTEM_PRINT: q3print_t = 0;
 pub const CHAT_PRINT: q3print_t = 1;
 pub const TEAMCHAT_PRINT: q3print_t = 2;
 pub type q3print_t = c_int;
 
 // plain data, all-zero at CG_Init as the C's memset left it (Idx::NONE is zero)
-q3zero::zeroable!(cg_t);
-q3zero::zeroable!(cgs_t);
-q3zero::zeroable!(centity_t);
-q3zero::zeroable!(weaponInfo_t);
-q3zero::zeroable!(itemInfo_t);
+

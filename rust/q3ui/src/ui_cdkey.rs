@@ -14,6 +14,7 @@ const ART_BACK1: &CStr = c"menu/art/back_1";
 const ID_ACCEPT: c_int = 11;
 const ID_BACK: c_int = 12;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct cdkeyMenuInfo_t {
     pub menu: menuframework_s,
@@ -26,7 +27,7 @@ pub struct cdkeyMenuInfo_t {
     accept: menubitmap_s,
     back: menubitmap_s,
 }
-q3zero::zeroable!(cdkeyMenuInfo_t);
+}
 menu_items! { cdkeyMenuInfo_t { banner: Text, frame: Bitmap, cdkey: Field, accept: Bitmap, back: Bitmap } }
 
 /*

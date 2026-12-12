@@ -18,6 +18,7 @@ const ID_BRIGHTNESS: c_int = 14;
 const ID_SCREENSIZE: c_int = 15;
 const ID_BACK: c_int = 16;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct displayOptionsInfo_t {
     pub menu: menuframework_s,
@@ -36,7 +37,7 @@ pub struct displayOptionsInfo_t {
 
     back: menubitmap_s,
 }
-q3zero::zeroable!(displayOptionsInfo_t);
+}
 menu_items! { displayOptionsInfo_t { banner: Text, framel: Bitmap, framer: Bitmap, graphics: Text, display: Text, sound: Text, network: Text, brightness: Slider, screensize: Slider, back: Bitmap } }
 
 /*

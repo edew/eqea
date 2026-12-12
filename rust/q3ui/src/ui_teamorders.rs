@@ -13,6 +13,7 @@ const ID_LIST_BOTS: c_int = 10;
 const ID_LIST_CTF_ORDERS: c_int = 11;
 const ID_LIST_TEAM_ORDERS: c_int = 12;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct teamOrdersMenuInfo_t {
     pub menu: menuframework_s,
@@ -26,7 +27,7 @@ pub struct teamOrdersMenuInfo_t {
     selectedBot: c_int,
     botNames: [[c_char; 16]; 9],
 }
-q3zero::zeroable!(teamOrdersMenuInfo_t);
+}
 menu_items! { teamOrdersMenuInfo_t { banner: Text, frame: Bitmap, list: List, back: Bitmap }
     /// the list's names when it lists the bots: ItemNames::Buf(0)
     fn name(&self, _a: u16, i: usize) -> CString {

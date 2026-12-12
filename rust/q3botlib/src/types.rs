@@ -160,6 +160,7 @@ pub struct punctuation_t {
     pub n: c_int,
 }
 
+q3zero::zeroed_default! {
 /// A token. `whitespace_p`/`endwhitespace_p` were pointers into the script's
 /// buffer; they are offsets into it (only their difference is ever used
 /// outside l_script: PC_WhiteSpaceBeforeToken).
@@ -175,7 +176,7 @@ pub struct token_t {
     pub line: c_int,
     pub linescrossed: c_int,
 }
-q3zero::zeroed_default!(token_t);
+}
 pub type token_s = token_t;
 
 /// A script: its own copy of the text (`buffer`, NUL-terminated, `length`
@@ -319,6 +320,7 @@ pub struct aas_entity_t {
     /// the first link of the areas the entity is in (AasWorld::linkheap)
     pub areas: LinkIdx,
 }
+q3zero::zeroable! {
 #[derive(Default, Copy, Clone)]
 pub struct aas_settings_t {
     pub phys_gravitydirection: vec3_t,
@@ -339,8 +341,8 @@ pub struct aas_settings_t {
     pub phys_maxbarrier: f32,
     pub phys_jumpvel: f32,
 }
+}
 pub type aas_settings_s = aas_settings_t;
-q3zero::zeroable!(aas_settings_t);
 #[derive(Default, Copy, Clone)]
 pub struct aas_reachabilityareas_t {
     pub firstarea: c_int,
@@ -571,6 +573,7 @@ pub struct levelitem_t {
     pub prev: Option<LevelItemIdx>,
     pub next: Option<LevelItemIdx>,
 }
+q3zero::zeroed_default! {
 #[derive(Copy, Clone)]
 pub struct iteminfo_t {
     pub classname: [c_char; 32],
@@ -584,7 +587,7 @@ pub struct iteminfo_t {
     pub maxs: vec3_t,
     pub number: c_int,
 }
-q3zero::zeroed_default!(iteminfo_t);
+}
 #[derive(Clone, Default)]
 pub struct itemconfig_t {
     pub numiteminfo: c_int,

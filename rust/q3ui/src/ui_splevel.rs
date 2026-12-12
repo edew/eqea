@@ -37,6 +37,7 @@ const ID_NEXT: c_int = 26;
 const PLAYER_Y: c_int = 314;
 const AWARDS_Y: c_int = PLAYER_Y + 26;
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct levelMenuInfo_t {
@@ -75,7 +76,7 @@ pub struct levelMenuInfo_t {
     botPics: [qhandle_t; 7],
     botNames: [[c_char; 10]; 7],
 }
-q3zero::zeroable!(levelMenuInfo_t);
+}
 menu_items! { levelMenuInfo_t { item_banner: Text, item_leftarrow: Bitmap, item_maps: [Bitmap], item_rightarrow: Bitmap, item_player: Bitmap, item_awards: [Bitmap], item_back: Bitmap, item_reset: Bitmap, item_custom: Bitmap, item_next: Bitmap, item_null: Bitmap }
     fn buf(&self, a: u16, b: u16) -> CString {
         match a {

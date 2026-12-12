@@ -186,3 +186,11 @@ mod tests {
         assert!(Idx::from_c(-1).is_none());
     }
 }
+
+impl q3zero::Zeroed for Idx {
+    const ZERO: Self = Idx::NONE;
+}
+
+impl<const N: usize> q3zero::Zeroed for ListPool<N> {
+    const ZERO: Self = ListPool { older: [0; N], newer: [0; N], live: [false; N], newest: 0, oldest: 0, free: 0 };
+}

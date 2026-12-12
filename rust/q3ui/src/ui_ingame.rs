@@ -20,6 +20,7 @@ const ID_QUIT: c_int = 17;
 const ID_RESUME: c_int = 18;
 const ID_TEAMORDERS: c_int = 19;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct ingamemenu_t {
     pub menu: menuframework_s,
@@ -36,7 +37,7 @@ pub struct ingamemenu_t {
     quit: menutext_s,
     resume: menutext_s,
 }
-q3zero::zeroable!(ingamemenu_t);
+}
 menu_items! { ingamemenu_t { frame: Bitmap, team: Text, setup: Text, server: Text, leave: Text, restart: Text, addbots: Text, removebots: Text, teamorders: Text, quit: Text, resume: Text } }
 
 /*

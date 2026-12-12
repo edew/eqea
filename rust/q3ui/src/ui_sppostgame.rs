@@ -21,6 +21,7 @@ const ID_AGAIN: c_int = 10;
 const ID_NEXT: c_int = 11;
 const ID_MENU: c_int = 12;
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct postgameMenuInfo_t {
@@ -51,7 +52,7 @@ pub struct postgameMenuInfo_t {
     lastTier: c_int,
     winnerSound: sfxHandle_t,
 }
-q3zero::zeroable!(postgameMenuInfo_t);
+}
 menu_items! { postgameMenuInfo_t { item_again: Bitmap, item_next: Bitmap, item_menu: Bitmap } }
 
 pub static ui_medalNames: [&CStr; 6] = [

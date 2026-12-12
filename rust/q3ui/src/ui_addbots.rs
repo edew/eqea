@@ -22,6 +22,7 @@ const ID_SKILL: c_int = 15;
 const ID_TEAM: c_int = 16;
 const ID_BOTNAME0: c_int = 20;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct addBotsMenuInfo_t {
     pub menu: menuframework_s,
@@ -41,7 +42,7 @@ pub struct addBotsMenuInfo_t {
     sortedBotNums: [c_int; MAX_BOTS as usize],
     botnames: [[c_char; 32]; 7],
 }
-q3zero::zeroable!(addBotsMenuInfo_t);
+}
 menu_items! { addBotsMenuInfo_t { arrows: Bitmap, up: Bitmap, down: Bitmap, bots: [Text], skill: List, team: List, go: Bitmap, back: Bitmap }
     /// ItemStr::Buf(0, n): the name of bot n
     fn buf(&self, _a: u16, b: u16) -> CString {

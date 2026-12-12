@@ -74,8 +74,6 @@ impl msg_t {
     }
 }
 
-pub use q3zero::Words;
-q3zero::words!(entityState_t, playerState_t, sharedEntity_t);
 pub const NA_BOT: netadrtype_t = 0;
 pub const NA_BAD: netadrtype_t = 1;
 pub const NA_LOOPBACK: netadrtype_t = 2;
@@ -87,6 +85,7 @@ pub type netadrtype_t = ::core::ffi::c_uint;
 pub const NS_CLIENT: netsrc_t = 0;
 pub const NS_SERVER: netsrc_t = 1;
 pub type netsrc_t = ::core::ffi::c_uint;
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct netadr_t {
@@ -95,7 +94,7 @@ pub struct netadr_t {
     pub ipx: [byte; 10usize],
     pub port: ::core::ffi::c_ushort,
 }
-crate::zeroed_default!(netadr_t);
+}
 impl netadr_t {
     /// The size of [`netadr_t::to_bytes`]: the C struct's, which has no padding
     pub const WIRE_SIZE: usize = 20;
@@ -120,6 +119,7 @@ impl netadr_t {
         a
     }
 }
+q3zero::zeroable! {
 #[derive(Debug, Clone, Default)]
 pub struct netchan_t {
     pub sock: netsrc_t,
@@ -137,6 +137,7 @@ pub struct netchan_t {
     pub unsentLength: ::core::ffi::c_int,
     /// the message being sent in fragments (`unsentLength` bytes)
     pub unsentBuffer: Vec<u8>,
+}
 }
 pub const svc_bad: svc_ops_e = 0;
 pub const svc_nop: svc_ops_e = 1;
@@ -174,6 +175,7 @@ pub const TRAP_CEIL: sharedTraps_t = 111;
 pub const TRAP_TESTPRINTINT: sharedTraps_t = 112;
 pub const TRAP_TESTPRINTFLOAT: sharedTraps_t = 113;
 pub type sharedTraps_t = ::core::ffi::c_uint;
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct field_t {
@@ -182,7 +184,7 @@ pub struct field_t {
     pub widthInChars: ::core::ffi::c_int,
     pub buffer: [::core::ffi::c_char; 256usize],
 }
-crate::zeroed_default!(field_t);
+}
 pub const TAG_FREE: memtag_t = 0;
 pub const TAG_GENERAL: memtag_t = 1;
 pub const TAG_BOTLIB: memtag_t = 2;

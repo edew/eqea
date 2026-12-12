@@ -508,6 +508,7 @@ pub const MAX_CHATSIZE: usize = 64;
 pub const MAX_HEADMODELS: usize = 64;
 
 #[cfg(missionpack)]
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct voiceChat_t {
@@ -516,8 +517,10 @@ pub struct voiceChat_t {
     pub sounds: [sfxHandle_t; MAX_VOICESOUNDS],
     pub chats: [[c_char; MAX_CHATSIZE]; MAX_VOICESOUNDS],
 }
+}
 
 #[cfg(missionpack)]
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct voiceChatList_t {
@@ -526,13 +529,16 @@ pub struct voiceChatList_t {
     pub numVoiceChats: c_int,
     pub voiceChats: [voiceChat_t; MAX_VOICECHATS],
 }
+}
 
 #[cfg(missionpack)]
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct headModelVoiceChat_t {
     pub headmodel: [c_char; 64],
     pub voiceChatNum: c_int,
+}
 }
 
 #[cfg(missionpack)]
@@ -805,6 +811,7 @@ pub fn CG_VoiceChatListForClient(mut cx: Cx, mut clientNum: c_int) -> usize {
 pub const MAX_VOICECHATBUFFER: c_int = 32;
 
 #[cfg(missionpack)]
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct bufferedVoiceChat_t {
@@ -813,6 +820,7 @@ pub struct bufferedVoiceChat_t {
     pub voiceOnly: c_int,
     pub cmd: [c_char; MAX_SAY_TEXT as usize],
     pub message: [c_char; MAX_SAY_TEXT as usize],
+}
 }
 
 #[cfg(missionpack)]

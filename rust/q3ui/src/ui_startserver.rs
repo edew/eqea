@@ -42,6 +42,7 @@ const ID_NEXTPAGE: c_int = 16;
 const ID_STARTSERVERBACK: c_int = 17;
 const ID_STARTSERVERNEXT: c_int = 18;
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct startserver_t {
@@ -74,7 +75,7 @@ pub struct startserver_t {
     maxpages: c_int,
     maplist: [[c_char; MAX_NAMELENGTH as usize]; MAX_SERVERMAPS],
 }
-q3zero::zeroable!(startserver_t);
+}
 menu_items! { startserver_t { banner: Text, framel: Bitmap, framer: Bitmap, gametype: List, mappics: [Bitmap], mapbuttons: [Bitmap], arrows: Bitmap, prevpage: Bitmap, nextpage: Bitmap, back: Bitmap, next: Bitmap, mapname: Text, item_null: Bitmap }
     fn buf(&self, a: u16, b: u16) -> CString {
         match a {
@@ -611,6 +612,7 @@ const ID_BACK: c_int = 24;
 
 const PLAYER_SLOTS: c_int = 12;
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct serveroptions_t {
@@ -652,7 +654,7 @@ pub struct serveroptions_t {
 
     punkbuster: menulist_s,
 }
-q3zero::zeroable!(serveroptions_t);
+}
 menu_items! { serveroptions_t { banner: Text, mappic: Bitmap, picframe: Bitmap, dedicated: List, timelimit: Field, fraglimit: Field, flaglimit: Field, friendlyfire: RadioButton, hostname: Field, pure: RadioButton, botSkill: List, player0: Text, playerType: [List], playerName: [Text], playerTeam: [List], go: Bitmap, next: Bitmap, back: Bitmap, punkbuster: List }
     fn buf(&self, a: u16, b: u16) -> CString {
         match a {
@@ -1461,6 +1463,7 @@ const PLAYERGRID_COLS: c_int = 4;
 const PLAYERGRID_ROWS: c_int = 4;
 const MAX_MODELSPERPAGE: c_int = PLAYERGRID_ROWS * PLAYERGRID_COLS;
 
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct botSelectInfo_t {
@@ -1486,7 +1489,7 @@ pub struct botSelectInfo_t {
     boticons: [[c_char; MAX_QPATH as usize]; MAX_MODELSPERPAGE as usize],
     botnames: [[c_char; 16]; MAX_MODELSPERPAGE as usize],
 }
-q3zero::zeroable!(botSelectInfo_t);
+}
 menu_items! { botSelectInfo_t { banner: Text, pics: [Bitmap], picbuttons: [Bitmap], picnames: [Text], arrows: Bitmap, left: Bitmap, right: Bitmap, go: Bitmap, back: Bitmap }
     fn buf(&self, a: u16, b: u16) -> CString {
         match a {

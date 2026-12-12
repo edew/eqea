@@ -20,6 +20,7 @@ const ID_CDKEY: c_int = 14;
 const ID_DEFAULTS: c_int = 17;
 const ID_BACK: c_int = 18;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct setupMenuInfo_t {
     pub menu: menuframework_s,
@@ -37,7 +38,7 @@ pub struct setupMenuInfo_t {
     defaults: menutext_s,
     back: menubitmap_s,
 }
-q3zero::zeroable!(setupMenuInfo_t);
+}
 menu_items! { setupMenuInfo_t { banner: Text, framel: Bitmap, framer: Bitmap, setupplayer: Text, setupcontrols: Text, setupsystem: Text, game: Text, cdkey: Text, defaults: Text, back: Bitmap } }
 
 /*

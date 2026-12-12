@@ -19,13 +19,16 @@ pub const MAX_RENDER_STRINGS: i32 = 8;
 pub const MAX_RENDER_STRING_LENGTH: i32 = 32;
 pub const _3DFX_DRIVER_NAME: &[u8; 19] = b"libMesaVoodooGL.so\0";
 pub const OPENGL_DRIVER_NAME: &[u8; 11] = b"libGL.so.1\0";
-#[repr(C)]
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct polyVert_t {
     pub xyz: vec3_t,
     pub st: [f32; 2usize],
     pub modulate: [byte; 4usize],
 }
+}
+crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct poly_s {
@@ -34,7 +37,7 @@ pub struct poly_s {
     /// a pointer in the C; the verts are passed separately here
     pub verts: usize,
 }
-crate::zeroed_default!(poly_s);
+}
 pub type poly_t = poly_s;
 pub const RT_MODEL: refEntityType_t = 0;
 pub const RT_POLY: refEntityType_t = 1;
@@ -46,7 +49,8 @@ pub const RT_LIGHTNING: refEntityType_t = 6;
 pub const RT_PORTALSURFACE: refEntityType_t = 7;
 pub const RT_MAX_REF_ENTITY_TYPE: refEntityType_t = 8;
 pub type refEntityType_t = ::core::ffi::c_uint;
-#[repr(C)]
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct refEntity_t {
     pub reType: refEntityType_t,
@@ -70,8 +74,9 @@ pub struct refEntity_t {
     pub radius: f32,
     pub rotation: f32,
 }
-crate::zeroed_default!(refEntity_t);
-#[repr(C)]
+}
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct refdef_t {
     pub x: ::core::ffi::c_int,
@@ -87,6 +92,7 @@ pub struct refdef_t {
     pub areamask: [byte; 32usize],
     pub text: [[::core::ffi::c_char; 32usize]; 8usize],
 }
+}
 pub const STEREO_CENTER: stereoFrame_t = 0;
 pub const STEREO_LEFT: stereoFrame_t = 1;
 pub const STEREO_RIGHT: stereoFrame_t = 2;
@@ -99,7 +105,8 @@ pub const GLDRV_VOODOO: glDriverType_t = 2;
 pub type glDriverType_t = ::core::ffi::c_uint;
 pub const GLHW_GENERIC: glHardwareType_t = 0;
 pub type glHardwareType_t = ::core::ffi::c_uint;
-#[repr(C)]
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct glconfig_t {
     pub renderer_string: [::core::ffi::c_char; 1024usize],
@@ -124,4 +131,4 @@ pub struct glconfig_t {
     pub stereoEnabled: qboolean,
     pub smpActive: qboolean,
 }
-crate::zeroed_default!(glconfig_t);
+}

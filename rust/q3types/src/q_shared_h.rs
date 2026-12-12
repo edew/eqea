@@ -159,7 +159,14 @@ pub union floatint_t {
     pub i: ::core::ffi::c_int,
     pub ui: ::core::ffi::c_uint,
 }
-crate::zeroed_default!(floatint_t);
+impl q3zero::Zeroed for floatint_t {
+    const ZERO: Self = floatint_t { i: 0 };
+}
+impl Default for floatint_t {
+    fn default() -> Self {
+        floatint_t { i: 0 }
+    }
+}
 pub type byte = ::core::ffi::c_uchar;
 pub const qfalse: qboolean = 0;
 pub const qtrue: qboolean = 1;
@@ -190,7 +197,8 @@ pub type vec_t = f32;
 pub type vec2_t = [vec_t; 2usize];
 pub type vec3_t = [vec_t; 3usize];
 pub type vec4_t = [vec_t; 4usize];
-#[repr(C)]
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct pc_token_s {
     pub type_: ::core::ffi::c_int,
@@ -199,7 +207,7 @@ pub struct pc_token_s {
     pub floatvalue: f32,
     pub string: [::core::ffi::c_char; 1024usize],
 }
-crate::zeroed_default!(pc_token_s);
+}
 pub type pc_token_t = pc_token_s;
 pub const FS_READ: fsMode_t = 0;
 pub const FS_WRITE: fsMode_t = 1;
@@ -211,7 +219,8 @@ pub const FS_SEEK_END: fsOrigin_t = 1;
 pub const FS_SEEK_SET: fsOrigin_t = 2;
 pub type fsOrigin_t = ::core::ffi::c_uint;
 pub type cvarHandle_t = ::core::ffi::c_int;
-#[repr(C)]
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct vmCvar_t {
     pub handle: cvarHandle_t,
@@ -220,8 +229,9 @@ pub struct vmCvar_t {
     pub integer: ::core::ffi::c_int,
     pub string: [::core::ffi::c_char; 256usize],
 }
-crate::zeroed_default!(vmCvar_t);
-#[repr(C)]
+}
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct cplane_s {
     pub normal: vec3_t,
@@ -230,8 +240,10 @@ pub struct cplane_s {
     pub signbits: byte,
     pub pad: [byte; 2usize],
 }
+}
 pub type cplane_t = cplane_s;
-#[repr(C)]
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct trace_t {
     pub allsolid: qboolean,
@@ -243,18 +255,22 @@ pub struct trace_t {
     pub contents: ::core::ffi::c_int,
     pub entityNum: ::core::ffi::c_int,
 }
-crate::zeroed_default!(trace_t);
-#[repr(C)]
+}
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct markFragment_t {
     pub firstPoint: ::core::ffi::c_int,
     pub numPoints: ::core::ffi::c_int,
 }
-#[repr(C)]
+}
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct orientation_t {
     pub origin: vec3_t,
     pub axis: [vec3_t; 3usize],
+}
 }
 pub const CHAN_AUTO: soundChannel_t = 0;
 pub const CHAN_LOCAL: soundChannel_t = 1;
@@ -265,15 +281,17 @@ pub const CHAN_BODY: soundChannel_t = 5;
 pub const CHAN_LOCAL_SOUND: soundChannel_t = 6;
 pub const CHAN_ANNOUNCER: soundChannel_t = 7;
 pub type soundChannel_t = ::core::ffi::c_uint;
-#[repr(C)]
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct gameState_t {
     pub stringOffsets: [::core::ffi::c_int; 1024usize],
     pub stringData: [::core::ffi::c_char; 16000usize],
     pub dataCount: ::core::ffi::c_int,
 }
-crate::zeroed_default!(gameState_t);
-#[repr(C)]
+}
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct playerState_s {
     pub commandTime: ::core::ffi::c_int,
@@ -322,8 +340,10 @@ pub struct playerState_s {
     pub jumppad_frame: ::core::ffi::c_int,
     pub entityEventSequence: ::core::ffi::c_int,
 }
+}
 pub type playerState_t = playerState_s;
-#[repr(C)]
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct usercmd_s {
     pub serverTime: ::core::ffi::c_int,
@@ -334,6 +354,7 @@ pub struct usercmd_s {
     pub rightmove: ::core::ffi::c_schar,
     pub upmove: ::core::ffi::c_schar,
 }
+}
 pub type usercmd_t = usercmd_s;
 pub const TR_STATIONARY: trType_t = 0;
 pub const TR_INTERPOLATE: trType_t = 1;
@@ -342,7 +363,8 @@ pub const TR_LINEAR_STOP: trType_t = 3;
 pub const TR_SINE: trType_t = 4;
 pub const TR_GRAVITY: trType_t = 5;
 pub type trType_t = ::core::ffi::c_uint;
-#[repr(C)]
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct trajectory_t {
     pub trType: trType_t,
@@ -351,8 +373,9 @@ pub struct trajectory_t {
     pub trBase: vec3_t,
     pub trDelta: vec3_t,
 }
-crate::zeroed_default!(trajectory_t);
-#[repr(C)]
+}
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct entityState_s {
     pub number: ::core::ffi::c_int,
@@ -384,7 +407,7 @@ pub struct entityState_s {
     pub torsoAnim: ::core::ffi::c_int,
     pub generic1: ::core::ffi::c_int,
 }
-crate::zeroed_default!(entityState_s);
+}
 pub type entityState_t = entityState_s;
 pub const CA_UNINITIALIZED: connstate_t = 0;
 pub const CA_DISCONNECTED: connstate_t = 1;
@@ -397,7 +420,8 @@ pub const CA_PRIMED: connstate_t = 7;
 pub const CA_ACTIVE: connstate_t = 8;
 pub const CA_CINEMATIC: connstate_t = 9;
 pub type connstate_t = ::core::ffi::c_uint;
-#[repr(C)]
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct glyphInfo_t {
     pub height: ::core::ffi::c_int,
@@ -414,15 +438,18 @@ pub struct glyphInfo_t {
     pub glyph: qhandle_t,
     pub shaderName: [::core::ffi::c_char; 32usize],
 }
-#[repr(C)]
+}
+crate::zeroed_default! {
+pack #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct fontInfo_t {
     pub glyphs: [glyphInfo_t; 256usize],
     pub glyphScale: f32,
     pub name: [::core::ffi::c_char; 64usize],
 }
-crate::zeroed_default!(fontInfo_t);
-#[repr(C)]
+}
+q3zero::zeroable! {
+pack #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct qtime_s {
     pub tm_sec: ::core::ffi::c_int,
@@ -434,6 +461,7 @@ pub struct qtime_s {
     pub tm_wday: ::core::ffi::c_int,
     pub tm_yday: ::core::ffi::c_int,
     pub tm_isdst: ::core::ffi::c_int,
+}
 }
 pub type qtime_t = qtime_s;
 pub const FMV_IDLE: e_status = 0;
@@ -448,6 +476,4 @@ pub const FLAG_TAKEN_BLUE: _flag_status = 3;
 pub const FLAG_DROPPED: _flag_status = 4;
 pub type _flag_status = ::core::ffi::c_uint;
 
-q3zero::zeroable!(playerState_s);
 
-q3zero::zeroable!(usercmd_s);

@@ -42,6 +42,7 @@ const ID_PREVPAGE: c_int = 100;
 const ID_NEXTPAGE: c_int = 101;
 const ID_BACK: c_int = 102;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct playermodel_t {
     pub menu: menuframework_s,
@@ -69,7 +70,7 @@ pub struct playermodel_t {
     modelskin: [c_char; 64],
     selectedmodel: c_int,
 }
-q3zero::zeroable!(playermodel_t);
+}
 menu_items! { playermodel_t { pics: [Bitmap], picbuttons: [Bitmap], framel: Bitmap, framer: Bitmap, ports: Bitmap, banner: Text, back: Bitmap, player: Bitmap, arrows: Bitmap, left: Bitmap, right: Bitmap, modelname: Text, skinname: Text, playername: Text }
     /// ItemStr::Buf(0, n): the menu's playername, modelname and skinname texts; Buf(1, n): the name of model n
     fn buf(&self, a: u16, b: u16) -> CString {

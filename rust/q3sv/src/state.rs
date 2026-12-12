@@ -540,7 +540,8 @@ pub struct WorldSector {
 /// out ([`GameMem::get`]), changed, and copied back ([`GameMem::set`]).
 pub mod gamemem {
     use q3shared::lent;
-    use q3types::{playerState_t, sharedEntity_t, Words};
+    use q3types::{playerState_t, sharedEntity_t};
+    use q3zero::{Pack, PackExt};
     use qcommon::vm::{vm_get, VmHandle};
     use std::marker::PhantomData;
 
@@ -595,7 +596,7 @@ pub mod gamemem {
         _t: PhantomData<T>,
     }
 
-    impl<T: Words + Lent + Default> GameMem<T> {
+    impl<T: Pack + Lent + Default> GameMem<T> {
         /// No memory located (the C's NULL).
         pub const fn none() -> Self {
             GameMem { src: Source::None, count: 0, stride: 0, _t: PhantomData }
@@ -642,9 +643,7 @@ pub mod gamemem {
                         return None;
                     }
                     let mut v = T::default();
-                    for (d, c) in v.words_mut().iter_mut().zip(bytes.chunks_exact(4)) {
-                        *d = i32::from_le_bytes([c[0], c[1], c[2], c[3]]);
-                    }
+                    v.load(&bytes[..std::mem::size_of::<T>()]);
                     Some(v)
                 }
             }
@@ -671,7 +670,8 @@ pub mod gamemem {
                     let Some(off) = i.checked_mul(self.stride) else { return false };
                     match vm_get(h) {
                         Some(vm) => {
-                            let b: Vec<u8> = v.words().iter().flat_map(|w| w.to_le_bytes()).collect();
+                            let mut b = vec![0u8; std::mem::size_of::<T>()];
+                            v.store(&mut b);
                             vm.mem_write(addr.wrapping_add(off as isize), &b)
                         }
                         None => false,

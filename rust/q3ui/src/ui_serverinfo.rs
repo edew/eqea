@@ -15,6 +15,7 @@ static serverinfo_artlist: [&CStr; 4] = [SERVERINFO_FRAMEL, SERVERINFO_FRAMER, S
 const ID_ADD: c_int = 100;
 const ID_BACK: c_int = 101;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct serverinfo_t {
     pub menu: menuframework_s,
@@ -26,7 +27,7 @@ pub struct serverinfo_t {
     info: [c_char; MAX_INFO_STRING as usize],
     numlines: c_int,
 }
-q3zero::zeroable!(serverinfo_t);
+}
 menu_items! { serverinfo_t { banner: Text, framel: Bitmap, framer: Bitmap, back: Bitmap, add: Text } }
 
 /*

@@ -59,6 +59,10 @@ pub type EntNum = usize;
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
 pub struct EntIdx(u32);
 
+impl q3zero::Zeroed for EntIdx {
+    const ZERO: Self = EntIdx(0);
+}
+
 /// gentity_t.client: an index in `g.clients`, nullable
 pub type ClientIdx = EntIdx;
 /// gentity_t.item: an index in bg_itemlist, nullable
@@ -119,6 +123,7 @@ impl From<Option<usize>> for EntIdx {
 /// this structure is cleared on each ClientSpawn(),
 /// except for 'client->pers' and 'client->sess'
 pub type gclient_t = gclient_s;
+q3zero::zeroable! {
 /// The server reads the sharedEntity_t prefix (s, r) of each through the
 /// region trap_LocateGameData gives it: #[repr(C)], s and r first.
 #[repr(C)]
@@ -222,6 +227,7 @@ pub struct gentity_s {
     /// for bonus items: an index in bg_itemlist
     pub item: ItemIdx,
 }
+}
 pub const CON_DISCONNECTED: clientConnected_t = 0;
 pub const CON_CONNECTING: clientConnected_t = 1;
 pub const CON_CONNECTED: clientConnected_t = 2;
@@ -236,6 +242,7 @@ pub const TEAM_BEGIN: playerTeamStateState_t = 0;
 /// Now actively playing
 pub const TEAM_ACTIVE: playerTeamStateState_t = 1;
 pub type playerTeamStateState_t = c_int;
+q3zero::zeroable! {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct playerTeamState_t {
@@ -252,6 +259,8 @@ pub struct playerTeamState_t {
     pub flagsince: f32,
     pub lastfraggedcarrier: f32,
 }
+}
+q3zero::zeroable! {
 /// client data that stays across multiple levels or tournament restarts
 /// this is achieved by writing all the data to cvar strings at game shutdown
 /// time and reading them back at connection time.  Anything added here
@@ -272,6 +281,8 @@ pub struct clientSession_t {
     /// true when this client is a team leader
     pub teamLeader: qboolean,
 }
+}
+q3zero::zeroable! {
 /// client data that stays across multiple respawns, but is cleared
 /// on each level change or team change at ClientBegin()
 #[repr(C)]
@@ -301,6 +312,8 @@ pub struct clientPersistant_t {
     /// send team overlay updates?
     pub teamInfo: qboolean,
 }
+}
+q3zero::zeroable! {
 /// this structure is cleared on each ClientSpawn(),
 /// except for 'client->pers' and 'client->sess'
 /// The server reads `ps` through trap_LocateGameData's pointer: first.
@@ -374,6 +387,8 @@ pub struct gclient_s {
     #[cfg(missionpack)]
     pub invulnerabilityTime: c_int,
 }
+}
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct level_locals_t {
     // level.clients and level.gentities are g.clients and g.ents
@@ -459,6 +474,8 @@ pub struct level_locals_t {
     #[cfg(missionpack)]
     pub portalSequence: c_int,
 }
+}
+q3zero::zeroable! {
 ///bot settings
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -467,14 +484,8 @@ pub struct bot_settings_s {
     pub skill: f32,
     pub team: [c_char; 144usize],
 }
+}
 ///bot settings
 pub type bot_settings_t = bot_settings_s;
 
 // all-zero is a valid (cleared) value: the C's memset(0)
-q3zero::zeroable!(gentity_s);
-q3zero::zeroable!(gclient_s);
-q3zero::zeroable!(level_locals_t);
-q3zero::zeroable!(playerTeamState_t);
-q3zero::zeroable!(clientSession_t);
-q3zero::zeroable!(clientPersistant_t);
-q3zero::zeroable!(bot_settings_s);

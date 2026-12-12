@@ -12,6 +12,7 @@ const ID_JOINBLUE: c_int = 101;
 const ID_JOINGAME: c_int = 102;
 const ID_SPECTATE: c_int = 103;
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct teammain_t {
     pub menu: menuframework_s,
@@ -21,7 +22,7 @@ pub struct teammain_t {
     joingame: menutext_s,
     spectate: menutext_s,
 }
-q3zero::zeroable!(teammain_t);
+}
 menu_items! { teammain_t { frame: Bitmap, joinred: Text, joinblue: Text, joingame: Text, spectate: Text } }
 
 /*

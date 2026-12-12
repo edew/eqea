@@ -57,6 +57,7 @@ pub const QM_ACTIVATED: i32 = 3;
 pub const MAX_FAVORITESERVERS: i32 = 16;
 pub type voidfunc_f = Option<fn(&mut Ui)>;
 
+q3zero::zeroable! {
 /// An item of a menu: the C's `void *` into the menu's state (an entry of
 /// menuframework_s.items, a callback's `self`), as the field of the
 /// menu's state it names (`field`, numbered by [`menu_items!`]) and, for
@@ -68,7 +69,7 @@ pub struct ItemId {
     pub field: u16,
     pub index: u16,
 }
-q3zero::zeroable!(ItemId);
+}
 
 impl ItemId {
     pub const fn new(field: u16, index: u16) -> ItemId {
@@ -93,7 +94,9 @@ pub enum ItemStr {
     Static(&'static CStr),
     Buf(u16, u16),
 }
-q3zero::zeroable!(ItemStr);
+impl q3zero::Zeroed for ItemStr {
+    const ZERO: Self = ItemStr::None;
+}
 
 /// A list's item names (menulist_s.itemnames, the C's `const char **`): a
 /// constant table (its length is where the C's NULL was), or a table of
@@ -107,7 +110,9 @@ pub enum ItemNames {
     Static(&'static [&'static CStr]),
     Buf(u16),
 }
-q3zero::zeroable!(ItemNames);
+impl q3zero::Zeroed for ItemNames {
+    const ZERO: Self = ItemNames::None;
+}
 
 /// An item, by its type (the C cast the `void *` by generic.type_)
 pub enum ItemMut<'a> {
@@ -259,6 +264,7 @@ macro_rules! menu_items {
     };
 }
 
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct menuframework_s {
     pub cursor: c_int,
@@ -271,11 +277,12 @@ pub struct menuframework_s {
     pub fullscreen: qboolean,
     pub showlogo: qboolean,
 }
-q3zero::zeroable!(menuframework_s);
+}
 /// An item's event callback: the menu, the item (the C's `self`), the event
 pub type ItemCallback = fn(&mut Ui, &mut dyn MenuItems, ItemId, c_int);
 /// An item's statusbar or ownerdraw function: the menu, the item
 pub type ItemDraw = fn(&mut Ui, &mut dyn MenuItems, ItemId);
+q3zero::zeroable! {
 /// The C's `parent` is the menu the framework gets with the item.
 #[derive(Copy, Clone)]
 pub struct menucommon_s {
@@ -294,7 +301,8 @@ pub struct menucommon_s {
     pub statusbar: Option<ItemDraw>,
     pub ownerdraw: Option<ItemDraw>,
 }
-q3zero::zeroable!(menucommon_s);
+}
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct mfield_t {
     pub cursor: c_int,
@@ -303,13 +311,15 @@ pub struct mfield_t {
     pub buffer: [c_char; 256usize],
     pub maxchars: c_int,
 }
-q3zero::zeroable!(mfield_t);
+}
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct menufield_s {
     pub generic: menucommon_s,
     pub field: mfield_t,
 }
-q3zero::zeroable!(menufield_s);
+}
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct menuslider_s {
     pub generic: menucommon_s,
@@ -318,7 +328,8 @@ pub struct menuslider_s {
     pub curvalue: f32,
     pub range: f32,
 }
-q3zero::zeroable!(menuslider_s);
+}
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct menulist_s {
     pub generic: menucommon_s,
@@ -332,18 +343,21 @@ pub struct menulist_s {
     pub columns: c_int,
     pub seperation: c_int,
 }
-q3zero::zeroable!(menulist_s);
+}
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct menuaction_s {
     pub generic: menucommon_s,
 }
-q3zero::zeroable!(menuaction_s);
+}
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct menuradiobutton_s {
     pub generic: menucommon_s,
     pub curvalue: c_int,
 }
-q3zero::zeroable!(menuradiobutton_s);
+}
+q3zero::zeroable! {
 /// The bitmap's name is generic.name
 #[derive(Copy, Clone)]
 pub struct menubitmap_s {
@@ -356,7 +370,8 @@ pub struct menubitmap_s {
     pub height: c_int,
     pub focuscolor: Option<&'static vec4_t>,
 }
-q3zero::zeroable!(menubitmap_s);
+}
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct menutext_s {
     pub generic: menucommon_s,
@@ -364,7 +379,8 @@ pub struct menutext_s {
     pub style: c_int,
     pub color: Option<&'static vec4_t>,
 }
-q3zero::zeroable!(menutext_s);
+}
+q3zero::zeroable! {
 ///FIXME ripped from cg_local.h
 #[derive(Copy, Clone)]
 pub struct lerpFrame_t {
@@ -386,7 +402,8 @@ pub struct lerpFrame_t {
     /// time when the first frame of the animation will be exact
     pub animationTime: c_int,
 }
-q3zero::zeroable!(lerpFrame_t);
+}
+q3zero::zeroable! {
 #[derive(Copy, Clone)]
 pub struct playerInfo_t {
     /// model info
@@ -426,7 +443,8 @@ pub struct playerInfo_t {
     pub barrelTime: c_int,
     pub realWeapon: c_int,
 }
-q3zero::zeroable!(playerInfo_t);
+}
+q3zero::zeroable! {
 ///
 /// ui_atoms.c
 ///
@@ -453,7 +471,7 @@ pub struct uiStatic_t {
     pub demoversion: qboolean,
     pub firstdraw: qboolean,
 }
-q3zero::zeroable!(uiStatic_t);
+}
 pub const AWARD_ACCURACY: awardType_t = 0;
 pub const AWARD_IMPRESSIVE: awardType_t = 1;
 pub const AWARD_EXCELLENT: awardType_t = 2;
