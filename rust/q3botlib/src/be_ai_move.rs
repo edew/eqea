@@ -2549,6 +2549,13 @@ pub(crate) fn BotMoveToGoal(
     travelflags: c_int,
     bl: &mut BotLibState,
 ) {
+    // The C's BotClearMoveResult clears only the first six fields: weapon,
+    // movedir and ideal_viewangles stay whatever the caller's (QVM) stack
+    // held, and the game reads movedir after a call that left it unset (a bot
+    // in the air with no last reachability: AINode_Seek_NBG aims along it).
+    // Undefined in the C, so the QVM and the Rust game could not agree; the
+    // whole result is zeroed here, for both.
+    *result = Default::default();
     BotClearMoveResult(result);
     //
     let Some(mut ms) = BotMoveStateFromHandle(movestate, &mut bl.mv) else { return };

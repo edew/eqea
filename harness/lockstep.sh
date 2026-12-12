@@ -38,7 +38,7 @@ fail=0
 ok() { echo "lockstep: $1: PASS"; }
 # Differences listed in TODO.md: reported, but they do not fail the script;
 # one that stops differing does, so the entry gets removed
-KNOWN=" game q3ctf1-ctf "
+KNOWN=" "
 bad() {
 	local n=$1
 	shift
