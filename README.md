@@ -40,7 +40,7 @@ Then, for every change:
 
     cd rust && cargo test --release && cargo xtask dist x64-vk && cd ..
     Q3H_NATIVE="ui cgame game" harness/gate.sh x64-vk quick   # about 30 s, while iterating
-    Q3H_NATIVE="ui cgame game" harness/gate.sh x64-vk         # about a minute, before landing
+    Q3H_NATIVE="ui cgame game" harness/gate.sh x64-vk         # about 6 minutes, before landing
 
 The gate checks the demo frame by frame (50 dB PSNR against 1.32), all 36
 maps (warnings identical to 1.32), network play both ways, and downloads.
@@ -53,10 +53,10 @@ For game, bot or memory changes, also:
     Q3H_NATIVE="ui cgame game" harness/botmatch.sh x64-vk-asan botmatch 3
     Q3H_GAME=missionpack Q3H_NATIVE="ui cgame game" harness/maps.sh x64-vk maps-mp maps-ref-mp
 
-For changes that must not move a pixel: `harness/golden.sh x64-vk` (about
-40 s; every frame of seven scenes must match `harness/golden/*.sha256`).
+For changes that must not move a pixel: `harness/golden.sh x64-vk` (every
+frame of 14 scenes must match `harness/golden/*.sha256`).
 
-For window and input changes: `harness/input.sh x64-vk` (about a minute).
+For window and input changes: `harness/input.sh x64-vk` (about 80 s).
 It drives the client on Xvfb with fake X input (xdotool, unpacked without
 root into `build/xdo`: `apt-get download xdotool libxdo3`, `dpkg-deb -x`) and
 checks the log: binds, typed console text, mouse buttons, wheel and motion,
@@ -68,10 +68,17 @@ checks the log: binds, typed console text, mouse buttons, wheel and motion,
   - `qcommon`: engine core.
   - `q3cl`, `q3sv`: client and server.
   - `q3renderer` and `q3vk`: the renderer and its wgpu backend.
-  - `q3game`, `q3cgame`, `q3ui`: the game modules.
+  - `q3game`, `q3cgame`, `q3ui`: the game modules. `q3bg/` is not a crate:
+    the bg_* files the game modules include by `#[path]`. `q3uishared` is
+    Team Arena's menu framework (ui_shared.c).
   - `q3botlib`: bots.
-  - `q3platform`, `q3sdl`: the platform layer.
+  - `q3jpeg`: the JPEG decoder and encoder (id's jpeg-6).
+  - `q3platform`, `q3sdl`: the platform layer (winit, gilrs, cpal; the name
+    is historical). `q3host`: the traits qcommon calls upward through.
   - `q3client`, `q3server`: the `quake3` and `q3ded` executables.
+  - `q3types`, `q3shared`: the C headers' types and q_shared.c.
+  - `q3core`, `q3zero`: the only crates with `unsafe` (see below).
+  - `xtask`: `cargo xtask dist`, the builds the harness runs.
 - The `-mp` crates are Team Arena: the same source built with
   `cfg(missionpack)`. `q3ui-mp` is the exception, with its own source.
 - `upstream/` is id's original C, as a submodule. It is for reading; nothing
@@ -94,7 +101,7 @@ Team Arena maps and botmatch pass. The text below is how it was done.
 The goal was `#![forbid(unsafe_code)]` in every crate, and no functions
 handing out `&'static mut` to global state.
 
-**Why it has been slow.** Removing `unsafe` one crate at a time, keeping
+**Why it was slow.** Removing `unsafe` one crate at a time, keeping
 the gate green after every small step, managed about 400 `unsafe` a day.
 The `unsafe` lives in signatures that cross files and crates: C-string
 pointers into qcommon's Cvar, Cmd, FS and Info functions, float pointers for
@@ -111,8 +118,7 @@ file in parallel.
    wave's crates: every struct field and function signature in safe form,
    `unsafe fn` becomes `fn`, and each crate gets `#![forbid(unsafe_code)]`.
    Callers in crates not yet converted get simple adapters. Bodies stay
-   untouched, so the crates stop compiling on purpose. A person reviews the
-   signatures before step 2.
+   untouched, so the crates stop compiling on purpose.
 2. **Fan out over the compiler errors.** `cargo check` errors, split by file,
    are the to-do list. Up to 10 agents work in the same checkout, each on its
    own files: no worktrees, no merges, no signature changes. Each makes its
@@ -139,7 +145,9 @@ unconverted crates used, and the zone and hunk allocators are deleted.
   (`va`, `Info_ValueForKey`, `COM_Parse`'s token): an owned `CString`. A
   parse cursor (`char **`): `&mut Option<&[c_char]>`. Formatting: the macros
   `va!`/`com_sprintf!` take a `c"..."` format and format as the QVM does
-  (q3shared `qvm_format`), no libc.
+  (q3shared `qvm_format`), no libc. `com_printf!`, `com_error!` and the
+  other print macros go through `cfmt!`, which still calls libc's
+  `snprintf` (see TODO.md).
 - Vectors: `&vec3_t` in, `&mut vec3_t` out (`Option<&mut vec3_t>` if the C
   allows NULL), axes `&[vec3_t; 3]`. An out-parameter that aliased an input
   takes one `&mut` or a copy.
@@ -162,13 +170,13 @@ unconverted crates used, and the zone and hunk allocators are deleted.
   borrows what it needs, not a function pointer that re-enters the state.
 - Bytes of a plain struct, `mem::zeroed`, `from_raw_parts`: gone. Zero values
   come from `q3zero::zeroable!`/`zeroed()`, the few primitives that need
-  `unsafe` live in `q3core` (`Global`, `Region`, `modreset`, `cstr_raw`, three
-  libc calls) and `q3zero`;
+  `unsafe` live in `q3core` (`Global`, `Region`, `modreset`, `cstr_raw`, and
+  libc's `snprintf`, `localtime_r` and `raise`) and `q3zero` (`Zeroed`,
+  `Words`); `LongDouble` is a software x87, bit-identical to the hardware;
   macros from those crates may expand to `unsafe` inside a forbid crate.
 
 **Dependencies, a separate track.** For no `unsafe` in our own code, SDL3
 and ash gave way to winit, cpal, gilrs and wgpu. q3vk is a wgpu backend with
-`#![forbid(unsafe_code)]` and no shader compiler in the build (WGSL). In q3sdl
-the devices, `window.rs` (winit, gilrs) and `audio.rs` (cpal), are
-`forbid(unsafe_code)` too. q3sdl, q3platform and the host traits are
-`forbid(unsafe_code)` as well.
+`#![forbid(unsafe_code)]` and no shader compiler in the build (WGSL); q3sdl
+(winit, gilrs, cpal), q3platform and q3host are `forbid(unsafe_code)` too.
+It costs frame rate: about 820 fps against 950 with ash (see TODO.md).

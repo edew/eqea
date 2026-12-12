@@ -17,5 +17,5 @@ Incremental builds take seconds. The harness is the slow part:
 
 - While iterating: `Q3H_NATIVE="ui cgame game" harness/gate.sh x64-vk quick`
   (about 30 s).
-- Before landing: the whole gate, `harness/gate.sh x64-vk` (about a minute), and
+- Before landing: the whole gate, `harness/gate.sh x64-vk` (about 6 minutes), and
   for game, bot or memory changes the ASan botmatch too (README.md).
