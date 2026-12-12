@@ -63,7 +63,7 @@ macro_rules! cs {
 #[macro_export]
 macro_rules! ri_printf {
     ($lvl:expr, $fmt:literal $(, $a:expr)* $(,)?) => {
-        $crate::shared::ri_printf_fmt($lvl as std::ffi::c_int, q3shared::cfmt!($crate::cs!($fmt) $(, $a)*))
+        $crate::shared::ri_printf_fmt($lvl as std::ffi::c_int, q3shared::cfmt!(q3shared::c!($fmt) $(, $a)*))
     };
 }
 
@@ -72,7 +72,7 @@ macro_rules! ri_printf {
 #[macro_export]
 macro_rules! ri_error {
     ($lvl:expr, $fmt:literal $(, $a:expr)* $(,)?) => {
-        $crate::shared::ri_error_fmt($lvl as std::ffi::c_int, q3shared::cfmt!($crate::cs!($fmt) $(, $a)*))
+        $crate::shared::ri_error_fmt($lvl as std::ffi::c_int, q3shared::cfmt!(q3shared::c!($fmt) $(, $a)*))
     };
 }
 

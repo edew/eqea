@@ -149,8 +149,10 @@ unconverted crates used, and the zone and hunk allocators are deleted.
   other print macros go through `cfmt!`, which formats as glibc's
   `snprintf` does (q3shared `c_snprintf`, the same code with `%e`/`%g`,
   `%p` and `*`; checked against the real `snprintf` by
-  `rust/q3shared/tests/c_format.rs`). Its arguments are the C's: `c!`
-  literals and `.as_ptr()` for strings, `f64` for floats.
+  `rust/q3shared/tests/c_format.rs`). Its arguments are the C's, with no
+  raw pointer among them: `c"..."` or `&CStr` (`Option<&CStr>` for a
+  `char *` that may be NULL, printed "(null)") or a `&[c_char]` buffer for
+  `%s`, `f64` for floats, an address (`usize`) for `%p`.
 - Vectors: `&vec3_t` in, `&mut vec3_t` out (`Option<&mut vec3_t>` if the C
   allows NULL), axes `&[vec3_t; 3]`. An out-parameter that aliased an input
   takes one `&mut` or a copy.

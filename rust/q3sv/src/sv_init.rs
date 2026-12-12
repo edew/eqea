@@ -121,9 +121,9 @@ pub(crate) fn SV_SetConfigstring(sv: &mut ServerState, index: c_int, val: &CStr)
                         sv,
                         Some(i),
                         c"%s %i \"%s\"\n",
-                        cmd.as_ptr(),
+                        cmd,
                         index,
-                        buf.as_ptr()
+                        buf
                     )?;
 
                     sent += maxChunkSize - 1;
@@ -131,7 +131,7 @@ pub(crate) fn SV_SetConfigstring(sv: &mut ServerState, index: c_int, val: &CStr)
                 }
             } else {
                 // standard cs, just send it
-                SV_SendServerCommand!(sv, Some(i), c"cs %i \"%s\"\n", index, val.as_ptr())?;
+                SV_SendServerCommand!(sv, Some(i), c"cs %i \"%s\"\n", index, val)?;
             }
         }
     }
@@ -291,7 +291,7 @@ pub fn SV_SpawnServer(sv: &mut ServerState, server: &CStr, killBots: c_int) -> C
     SV_ShutdownGameProgs(sv)?;
 
     com_printf!(c!("------ Server Initialization ------\n"));
-    com_printf!(c!("Server: %s\n"), server.as_ptr());
+    com_printf!(c!("Server: %s\n"), server);
 
     // if not running a dedicated server CL_MapLoading will connect the client to the server
     // also print some status stuff
@@ -556,7 +556,7 @@ pub(crate) fn SV_FinalMessage(sv: &mut ServerState, message: &CStr) -> ComResult
             if cl.state >= CS_CONNECTED {
                 // don't send a disconnect to a local client
                 if cl.netchan.remoteAddress.type_ != NA_LOOPBACK {
-                    SV_SendServerCommand!(sv, Some(i), c"print \"%s\"", message.as_ptr())?;
+                    SV_SendServerCommand!(sv, Some(i), c"print \"%s\"", message)?;
                     SV_SendServerCommand!(sv, Some(i), c"disconnect")?;
                 }
                 // force a snapshot to be sent

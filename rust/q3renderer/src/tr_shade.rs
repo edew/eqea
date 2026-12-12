@@ -628,7 +628,7 @@ fn ComputeTexCoords(r: &mut Renderer, pStage: &shaderStage_t) {
                         ERR_DROP,
                         "ERROR: unknown texmod '%d' in shader '%s'\n",
                         texMod.type_,
-                        r.tr.shaders[r.tess.shader].name.as_ptr()
+                        r.tr.shaders[r.tess.shader].name
                     );
                 }
             }

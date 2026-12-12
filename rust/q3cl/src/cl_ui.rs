@@ -882,12 +882,12 @@ pub fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
     Ok(match n {
         UI_ERROR => {
             let s = vms(1)?;
-            return com_err!(ERR_DROP as c_int, c!("%s"), s.as_ptr());
+            return com_err!(ERR_DROP as c_int, c!("%s"), s);
         }
 
         UI_PRINT => {
             let s = vms(1)?;
-            com_printf!(c!("%s"), s.as_ptr());
+            com_printf!(c!("%s"), s);
             0
         }
 
@@ -1458,12 +1458,12 @@ fn re() -> &'static dyn RefExport {
 
 impl UiImports for UiSyscalls {
     fn Print(&self, string: &CStr) -> ComResult<()> {
-        com_printf!(c!("%s"), string.as_ptr());
+        com_printf!(c!("%s"), string);
         Ok(())
     }
 
     fn Error(&self, string: &CStr) -> ComResult<()> {
-        com_err!(ERR_DROP as c_int, c!("%s"), string.as_ptr())
+        com_err!(ERR_DROP as c_int, c!("%s"), string)
     }
 
     fn Milliseconds(&self) -> ComResult<c_int> {

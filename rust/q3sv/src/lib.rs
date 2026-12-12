@@ -41,11 +41,11 @@ pub(crate) fn format_command(f: q3shared::Fmt) -> std::ffi::CString {
 /// with `cfmt!` (snprintf's rules) into MAX_MSGLEN bytes (the C's `vsnprintf`), then
 /// sent by `sv_main::sv_send_server_command`. `$sv` is the server's state,
 /// `$fmt` a `&CStr`, the arguments as C's `...` takes them (strings
-/// `.as_ptr()`).
+/// `&CStr`s).
 macro_rules! SV_SendServerCommand {
     ($sv:expr, $cl:expr, $fmt:expr $(, $a:expr)* $(,)?) => {{
         let cl: Option<usize> = $cl;
-        let message = $crate::format_command(::q3shared::cfmt!($fmt.as_ptr() $(, $a)*));
+        let message = $crate::format_command(::q3shared::cfmt!($fmt $(, $a)*));
         $crate::sv_main::sv_send_server_command($sv, cl, &message)
     }};
 }

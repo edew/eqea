@@ -140,7 +140,7 @@ pub(crate) fn SV_WriteSnapshotToClient(st: &ServerState, cl: usize, msg: &mut ms
         lastframe = 0;
     } else if client.netchan.outgoingSequence.wrapping_sub(client.deltaMessage) >= PACKET_BACKUP - 3 {
         // client hasn't gotten a good message through in a long time
-        com_dprintf!(c!("%s: Delta request from out of date packet.\n"), client.name.as_ptr());
+        com_dprintf!(c!("%s: Delta request from out of date packet.\n"), client.name);
         oldframe = None;
         lastframe = 0;
     } else {
@@ -148,7 +148,7 @@ pub(crate) fn SV_WriteSnapshotToClient(st: &ServerState, cl: usize, msg: &mut ms
         let of = &client.frames[(client.deltaMessage & PACKET_MASK) as usize];
         // the snapshot's entities may still have rolled off the buffer, though
         if of.first_entity <= svs.nextSnapshotEntities.wrapping_sub(svs.numSnapshotEntities()) {
-            com_dprintf!(c!("%s: Delta request from out of date entities.\n"), client.name.as_ptr());
+            com_dprintf!(c!("%s: Delta request from out of date entities.\n"), client.name);
             oldframe = None;
             lastframe = 0;
         } else {
@@ -588,7 +588,7 @@ pub(crate) fn SV_SendClientSnapshot(st: &mut ServerState, cl: usize) -> ComResul
 
     // check for overflow
     if msg.overflowed != 0 {
-        com_printf!(c!("WARNING: msg overflowed for %s\n"), client.name.as_ptr());
+        com_printf!(c!("WARNING: msg overflowed for %s\n"), client.name);
         MSG_Clear(&mut msg);
     }
 

@@ -247,7 +247,7 @@ pub(crate) fn R_ImageList_f(r: &mut Renderer) {
             i as c_int,
             image.uploadWidth,
             image.uploadHeight,
-            yesno[image.mipmap as usize].as_ptr(),
+            yesno[image.mipmap as usize],
             image.TMU
         );
         let f = image.internalFormat;
@@ -282,7 +282,7 @@ pub(crate) fn R_ImageList_f(r: &mut Renderer) {
             ri_printf!(PRINT_ALL, "%4i ", w);
         }
 
-        ri_printf!(PRINT_ALL, " %s\n", image.imgName.as_ptr());
+        ri_printf!(PRINT_ALL, " %s\n", image.imgName);
     }
     ri_printf!(PRINT_ALL, " ---------\n");
     ri_printf!(PRINT_ALL, " %i total texels (not including mipmaps)\n", texels);
@@ -731,7 +731,7 @@ pub fn R_CreateImage(
     let mut isLightmap: qboolean = qfalse;
 
     if name.to_bytes().len() >= MAX_QPATH as usize {
-        ri_error!(ERR_DROP, "R_CreateImage: \"%s\" is too long\n", name.as_ptr());
+        ri_error!(ERR_DROP, "R_CreateImage: \"%s\" is too long\n", name);
     }
     if name.to_bytes().starts_with(b"*lightmap") {
         isLightmap = qtrue;
@@ -806,13 +806,13 @@ fn read_image_file(name: &CStr) -> Option<Vec<u8>> {
 /// `ri.Printf(level, "%s", msg)`
 fn print_owned(level: c_int, msg: String) {
     let msg = CString::new(msg).unwrap_or_default();
-    ri_printf!(level, "%s", msg.as_ptr());
+    ri_printf!(level, "%s", msg);
 }
 
 /// ri.Error(ERR_DROP) with a loader's message
 fn image_error(msg: String) -> ! {
     let msg = CString::new(msg).unwrap_or_default();
-    ri_error!(ERR_DROP, "%s", msg.as_ptr());
+    ri_error!(ERR_DROP, "%s", msg);
 }
 
 fn LoadTGA(name: &CStr) -> Option<Picture> {
@@ -822,7 +822,7 @@ fn LoadTGA(name: &CStr) -> Option<Picture> {
     match result {
         Ok((p, top_down)) => {
             if top_down {
-                ri_printf!(PRINT_WARNING, "WARNING: '%s' TGA file header declares top-down image, ignoring\n", name.as_ptr());
+                ri_printf!(PRINT_WARNING, "WARNING: '%s' TGA file header declares top-down image, ignoring\n", name);
             }
             Some(p)
         }
@@ -863,12 +863,12 @@ fn LoadJPG(filename: &CStr) -> Option<Picture> {
         Ok(image) => image,
         Err(e) => {
             let msg = CString::new(e.0).unwrap_or_default();
-            ri_error!(ERR_FATAL, "%s\n", msg.as_ptr());
+            ri_error!(ERR_FATAL, "%s\n", msg);
         }
     };
     if let Some(w) = &image.warning {
         let msg = CString::new(w.as_str()).unwrap_or_default();
-        ri_printf!(PRINT_ALL, "%s\n", msg.as_ptr());
+        ri_printf!(PRINT_ALL, "%s\n", msg);
     }
     Some(Picture { width: image.width as c_int, height: image.height as c_int, rgba: image.rgba })
 }
@@ -958,13 +958,13 @@ pub fn R_FindImageFile(
             // the white image can be used with any set of parms, but other mismatches are errors
             if name.to_bytes() != b"*white" {
                 if im.mipmap != mipmap {
-                    ri_printf!(PRINT_DEVELOPER, "WARNING: reused image %s with mixed mipmap parm\n", name.as_ptr());
+                    ri_printf!(PRINT_DEVELOPER, "WARNING: reused image %s with mixed mipmap parm\n", name);
                 }
                 if im.allowPicmip != allowPicmip {
-                    ri_printf!(PRINT_DEVELOPER, "WARNING: reused image %s with mixed allowPicmip parm\n", name.as_ptr());
+                    ri_printf!(PRINT_DEVELOPER, "WARNING: reused image %s with mixed allowPicmip parm\n", name);
                 }
                 if im.wrapClampMode != glWrapClampMode {
-                    ri_printf!(PRINT_ALL, "WARNING: reused image %s with mixed glWrapClampMode parm\n", name.as_ptr());
+                    ri_printf!(PRINT_ALL, "WARNING: reused image %s with mixed glWrapClampMode parm\n", name);
                 }
             }
             return Some(id);
@@ -989,7 +989,7 @@ pub fn R_FindImageFile(
                 }
             }
             let altname = CString::new(altname).unwrap_or_default();
-            ri_printf!(PRINT_ALL, "trying %s...\n", altname.as_ptr());
+            ri_printf!(PRINT_ALL, "trying %s...\n", altname);
             // if that fails, bail
             R_LoadImage(&altname)?
         }
@@ -1430,7 +1430,7 @@ pub(crate) fn RE_RegisterSkin(r: &mut Renderer, name: &CStr) -> qhandle_t {
 
     // allocate a new skin
     if r.tr.skins.len() as c_int == MAX_SKINS {
-        ri_printf!(PRINT_WARNING, "WARNING: RE_RegisterSkin( '%s' ) MAX_SKINS hit\n", name.as_ptr());
+        ri_printf!(PRINT_WARNING, "WARNING: RE_RegisterSkin( '%s' ) MAX_SKINS hit\n", name);
         return 0;
     }
     let hSkin = r.tr.skins.len();
@@ -1532,9 +1532,9 @@ pub(crate) fn R_SkinList_f(r: &mut Renderer) {
     ri_printf!(PRINT_ALL, "------------------\n");
 
     for (i, skin) in r.tr.skins.iter().enumerate() {
-        ri_printf!(PRINT_ALL, "%3i:%s\n", i as c_int, skin.name.as_ptr());
+        ri_printf!(PRINT_ALL, "%3i:%s\n", i as c_int, skin.name);
         for s in &skin.surfaces {
-            ri_printf!(PRINT_ALL, "       %s = %s\n", s.name.as_ptr(), r.tr.shaders[s.shader].name.as_ptr());
+            ri_printf!(PRINT_ALL, "       %s = %s\n", s.name, r.tr.shaders[s.shader].name);
         }
     }
     ri_printf!(PRINT_ALL, "------------------\n");

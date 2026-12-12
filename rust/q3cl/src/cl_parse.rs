@@ -80,7 +80,7 @@ pub static svc_strings: [Option<&CStr>; 256] = svc_names();
 
 pub fn SHOWNET(msg: &msg_t, s: &CStr) {
     if cl_shownet.get().integer() >= 2 {
-        com_printf!(c!("%3i:%s\n"), msg.readcount - 1, s.as_ptr());
+        com_printf!(c!("%3i:%s\n"), msg.readcount - 1, s);
     }
 }
 
@@ -528,7 +528,7 @@ pub fn CL_ParseDownload(g: &mut ClGuard, msg: &mut msg_t) -> ComResult<()> {
 
         if g.clc.downloadSize < 0 {
             let reason = MSG_ReadString(msg)?;
-            return com_err!(ERR_DROP as c_int, c!("%s"), reason.as_ptr());
+            return com_err!(ERR_DROP as c_int, c!("%s"), reason);
         }
     }
 
@@ -562,7 +562,7 @@ pub fn CL_ParseDownload(g: &mut ClGuard, msg: &mut msg_t) -> ComResult<()> {
         g.clc.download = FS_SV_FOpenFileWrite(&temp)?;
 
         if g.clc.download == 0 {
-            com_printf!(c!("Could not create %s\n"), temp.as_ptr());
+            com_printf!(c!("Could not create %s\n"), temp);
             CL_AddReliableCommand(g, c"stopdl")?;
             CL_NextDownload(g)?;
             return Ok(());

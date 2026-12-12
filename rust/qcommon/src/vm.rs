@@ -322,7 +322,7 @@ impl Vm {
         com_err!(
             ERR_DROP,
             c!("%s system call %i: argument %i out of bounds"),
-            self.name().as_ptr(),
+            self.name(),
             args[0] as c_int,
             i as c_int
         )
@@ -489,7 +489,7 @@ impl Vm {
         let mem = interp.mem.borrow();
         match mem[off..off + room].iter().position(|&b| b == 0) {
             Some(n) => Ok(Some(CString::new(&mem[off..off + n]).unwrap_or_default())),
-            None => com_err!(ERR_DROP, c!("%s: a string the module returned is out of bounds"), self.name().as_ptr()),
+            None => com_err!(ERR_DROP, c!("%s: a string the module returned is out of bounds"), self.name()),
         }
     }
 }
@@ -745,7 +745,7 @@ pub fn vm_restart(h: VmHandle) -> ComResult<VmHandle> {
         Some(n) if n as usize <= interp.mem.borrow().len() => n as usize,
         _ => {
             vm_free(h);
-            return com_err!(ERR_FATAL, c!("%s has bad header"), filename.as_ptr());
+            return com_err!(ERR_FATAL, c!("%s has bad header"), filename);
         }
     };
 
@@ -812,7 +812,7 @@ pub fn vm_create(
 
     // validate
     let Some(data_length) = check_header(&file) else {
-        return com_err!(ERR_FATAL, c!("%s has bad header"), filename.as_ptr());
+        return com_err!(ERR_FATAL, c!("%s has bad header"), filename);
     };
 
     // zero filled space for initialized and uninitialized data, and the

@@ -148,7 +148,7 @@ pub(crate) fn SV_GetChallenge(sv: &mut ServerState, from: netadr_t) -> ComResult
     // look up the authorize server's IP
     let authorizeName = CStr::from_bytes_until_nul(AUTHORIZE_SERVER_NAME).unwrap_or(c"");
     if svs.authorizeAddress.ip[0] == 0 && svs.authorizeAddress.type_ != NA_BAD {
-        com_printf!(c!("Resolving %s\n"), authorizeName.as_ptr());
+        com_printf!(c!("Resolving %s\n"), authorizeName);
         match NET_StringToAdr(authorizeName) {
             Some(adr) => svs.authorizeAddress = adr,
             None => {
@@ -161,7 +161,7 @@ pub(crate) fn SV_GetChallenge(sv: &mut ServerState, from: netadr_t) -> ComResult
         svs.authorizeAddress.port = ShortSwap(PORT_AUTHORIZE as i16) as u16;
         com_printf!(
             c!("%s resolved to %i.%i.%i.%i:%i\n"),
-            authorizeName.as_ptr(),
+            authorizeName,
             svs.authorizeAddress.ip[0] as c_int,
             svs.authorizeAddress.ip[1] as c_int,
             svs.authorizeAddress.ip[2] as c_int,
@@ -190,7 +190,7 @@ pub(crate) fn SV_GetChallenge(sv: &mut ServerState, from: netadr_t) -> ComResult
     if svs.authorizeAddress.type_ != NA_BAD {
         let mut game = [0 as c_char; 1024];
 
-        com_dprintf!(c!("sending getIpAuthorize for %s\n"), NET_AdrToString(from).as_ptr());
+        com_dprintf!(c!("sending getIpAuthorize for %s\n"), NET_AdrToString(from));
 
         Q_strncpyz(&mut game, CStr::from_bytes_until_nul(BASEGAME).unwrap_or(c""));
         let fs = Cvar_Get(c"fs_game", c"", CVAR_INIT | CVAR_SYSTEMINFO)?.string();
@@ -209,8 +209,8 @@ pub(crate) fn SV_GetChallenge(sv: &mut ServerState, from: netadr_t) -> ComResult
             from.ip[1] as c_int,
             from.ip[2] as c_int,
             from.ip[3] as c_int,
-            game.as_ptr(),
-            sv_strictAuth.get().string().as_ptr(),
+            game,
+            sv_strictAuth.get().string(),
         );
     }
     Ok(())
@@ -230,7 +230,7 @@ fn oob_print_as_format(adr: netadr_t, ret: &CStr) {
         }
         p += 1;
     }
-    net_out_of_band_print!(NS_SERVER, adr, ret.as_ptr());
+    net_out_of_band_print!(NS_SERVER, adr, ret);
 }
 
 /// "print\n<reason>\n", cut to the C's `char ret[1024]`
@@ -346,7 +346,7 @@ pub(crate) fn SV_DirectConnect(sv: &mut ServerState, from: netadr_t) -> ComResul
     for cl in svs.clients.iter().take(maxclients.max(0) as usize) {
         if same(cl) {
             if svs.time.wrapping_sub(cl.lastConnectTime) < sv_reconnectlimit.get().integer().wrapping_mul(1000) {
-                com_dprintf!(c!("%s:reconnect rejected : too soon\n"), NET_AdrToString(from).as_ptr());
+                com_dprintf!(c!("%s:reconnect rejected : too soon\n"), NET_AdrToString(from));
                 return Ok(());
             }
             break;
@@ -403,7 +403,7 @@ pub(crate) fn SV_DirectConnect(sv: &mut ServerState, from: netadr_t) -> ComResul
     let mut newcl = None;
     for (i, cl) in svs.clients.iter().enumerate().take(maxclients.max(0) as usize) {
         if same(cl) {
-            com_printf!(c!("%s:reconnect\n"), NET_AdrToString(from).as_ptr());
+            com_printf!(c!("%s:reconnect\n"), NET_AdrToString(from));
             newcl = Some(i);
 
             // this doesn't work because it nukes the players userinfo
@@ -515,8 +515,8 @@ pub(crate) fn SV_DirectConnect(sv: &mut ServerState, from: netadr_t) -> ComResul
     let denied = game_client_connect(sv, clientNum, true, false)?; // firstTime = qtrue
     if let Some(denied) = &denied {
         // we can't just use VM_ArgPtr, because that is only valid inside a VM_Call
-        net_out_of_band_print!(NS_SERVER, from, c!("print\n%s\n"), denied.as_ptr());
-        com_dprintf!(c!("Game rejected a connection: %s.\n"), denied.as_ptr());
+        net_out_of_band_print!(NS_SERVER, from, c!("print\n%s\n"), denied);
+        com_dprintf!(c!("Game rejected a connection: %s.\n"), denied);
         return Ok(());
     }
 
@@ -527,7 +527,7 @@ pub(crate) fn SV_DirectConnect(sv: &mut ServerState, from: netadr_t) -> ComResul
     // send the connect packet to the client
     net_out_of_band_print!(NS_SERVER, from, c!("connectResponse"));
 
-    com_dprintf!(c!("Going from CS_FREE to CS_CONNECTED for %s\n"), cl.name.as_ptr());
+    com_dprintf!(c!("Going from CS_FREE to CS_CONNECTED for %s\n"), cl.name);
 
     cl.state = CS_CONNECTED;
     cl.nextSnapshotTime = time;
@@ -583,10 +583,10 @@ pub(crate) fn SV_DropClient(sv: &mut ServerState, drop: usize, reason: &CStr) ->
     SV_CloseDownload(&mut sv.svs.clients[drop])?;
 
     // tell everyone why they got dropped
-    SV_SendServerCommand!(sv, None, c"print \"%s^7 %s\n\"", sv.svs.clients[drop].name.as_ptr(), reason.as_ptr())?;
+    SV_SendServerCommand!(sv, None, c"print \"%s^7 %s\n\"", sv.svs.clients[drop].name, reason)?;
 
     let cl = &mut sv.svs.clients[drop];
-    com_dprintf!(c!("Going to CS_ZOMBIE for %s\n"), cl.name.as_ptr());
+    com_dprintf!(c!("Going to CS_ZOMBIE for %s\n"), cl.name);
     cl.state = CS_ZOMBIE; // become free in a few seconds
 
     if cl.download != 0 {
@@ -599,7 +599,7 @@ pub(crate) fn SV_DropClient(sv: &mut ServerState, drop: usize, reason: &CStr) ->
     game_client_disconnect(sv, drop as c_int)?;
 
     // add the disconnect command
-    SV_SendServerCommand!(sv, Some(drop), c"disconnect \"%s\"", reason.as_ptr())?;
+    SV_SendServerCommand!(sv, Some(drop), c"disconnect \"%s\"", reason)?;
 
     if sv.svs.clients[drop].netchan.remoteAddress.type_ == NA_BOT {
         SV_BotFreeClient(sv, drop as c_int)?;
@@ -641,8 +641,8 @@ pub(crate) fn SV_SendClientGameState(sv: &mut ServerState, cl: usize) -> ComResu
     let level = &sv.sv;
     let time = svs.time;
     let client = &mut svs.clients[cl];
-    com_dprintf!(c!("SV_SendClientGameState() for %s\n"), client.name.as_ptr());
-    com_dprintf!(c!("Going from CS_CONNECTED to CS_PRIMED for %s\n"), client.name.as_ptr());
+    com_dprintf!(c!("SV_SendClientGameState() for %s\n"), client.name);
+    com_dprintf!(c!("Going from CS_CONNECTED to CS_PRIMED for %s\n"), client.name);
     client.state = CS_PRIMED;
     client.pureAuthentic = 0;
     client.gotCP = 0;
@@ -702,7 +702,7 @@ pub(crate) fn SV_ClientEnterWorld(sv: &mut ServerState, cl: usize, cmd: &usercmd
     let time = sv.svs.time;
     let clientNum = cl as c_int;
     let client = &mut sv.svs.clients[cl];
-    com_dprintf!(c!("Going from CS_PRIMED to CS_ACTIVE for %s\n"), client.name.as_ptr());
+    com_dprintf!(c!("Going from CS_PRIMED to CS_ACTIVE for %s\n"), client.name);
     client.state = CS_ACTIVE;
 
     // set up the entity for the client
@@ -745,7 +745,7 @@ pub(crate) fn SV_CloseDownload(cl: &mut Client) -> ComResult<()> {
 pub(crate) fn SV_StopDownload_f(sv: &mut ServerState, cl: usize) -> ComResult<()> {
     let client = &mut sv.svs.clients[cl];
     if client.downloadName[0] != 0 {
-        com_dprintf!(c!("clientDownload: %d : file \"%s\" aborted\n"), cl as c_int, client.downloadName.as_ptr());
+        com_dprintf!(c!("clientDownload: %d : file \"%s\" aborted\n"), cl as c_int, client.downloadName);
     }
 
     SV_CloseDownload(client)?;
@@ -754,7 +754,7 @@ pub(crate) fn SV_StopDownload_f(sv: &mut ServerState, cl: usize) -> ComResult<()
 
 /// Downloads are finished
 pub(crate) fn SV_DoneDownload_f(sv: &mut ServerState, cl: usize) -> ComResult<()> {
-    com_dprintf!(c!("clientDownload: %s Done\n"), sv.svs.clients[cl].name.as_ptr());
+    com_dprintf!(c!("clientDownload: %s Done\n"), sv.svs.clients[cl].name);
     // resend the game state to update any clients that entered during the download
     SV_SendClientGameState(sv, cl)?;
     Ok(())
@@ -772,7 +772,7 @@ pub(crate) fn SV_NextDownload_f(sv: &mut ServerState, cl: usize) -> ComResult<()
 
         // Find out if we are done.  A zero-length block indicates EOF
         if client.downloadBlockSize[win(client.downloadClientBlock)] == 0 {
-            com_printf!(c!("clientDownload: %d : file \"%s\" completed\n"), cl as c_int, client.downloadName.as_ptr());
+            com_printf!(c!("clientDownload: %d : file \"%s\" completed\n"), cl as c_int, client.downloadName);
             SV_CloseDownload(client)?;
             return Ok(());
         }
@@ -855,7 +855,7 @@ pub(crate) fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl: &mut C
         // We open the file here
         let downloadName = cstr(&cl.downloadName).to_owned();
 
-        com_printf!(c!("clientDownload: %d : begining \"%s\"\n"), clientNum, downloadName.as_ptr());
+        com_printf!(c!("clientDownload: %d : begining \"%s\"\n"), clientNum, downloadName);
 
         // FS_idPak compares names without the extension
         let mut pakName = downloadName.to_bytes();
@@ -885,7 +885,7 @@ pub(crate) fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl: &mut C
                 com_printf!(
                     c!("clientDownload: %d : \"%s\" cannot download id pk3 files\n"),
                     clientNum,
-                    downloadName.as_ptr(),
+                    downloadName,
                 );
                 if missionPack {
                     com_sprintf!(
@@ -897,7 +897,7 @@ pub(crate) fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl: &mut C
                     com_sprintf!(&mut errorMessage, c"Cannot autodownload id pk3 file \"%s\"", &downloadName);
                 }
             } else if sv_allowDownload.get().integer() == 0 {
-                com_printf!(c!("clientDownload: %d : \"%s\" download disabled"), clientNum, downloadName.as_ptr());
+                com_printf!(c!("clientDownload: %d : \"%s\" download disabled"), clientNum, downloadName);
                 if sv_pure.get().integer() != 0 {
                     com_sprintf!(
                         &mut errorMessage,
@@ -915,7 +915,7 @@ pub(crate) fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl: &mut C
                 com_printf!(
                     c!("clientDownload: %d : \"%s\" is not a referenced pk3, refused\n"),
                     clientNum,
-                    downloadName.as_ptr(),
+                    downloadName,
                 );
                 com_sprintf!(
                     &mut errorMessage,
@@ -928,7 +928,7 @@ pub(crate) fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl: &mut C
                 com_printf!(
                     c!("clientDownload: %d : \"%s\" file not found on server\n"),
                     clientNum,
-                    downloadName.as_ptr(),
+                    downloadName,
                 );
                 com_sprintf!(
                     &mut errorMessage,
@@ -1121,7 +1121,7 @@ pub(crate) fn SV_VerifyPaks_f(sv: &mut ServerState, cl: usize) -> ComResult<()> 
         // we may get incoming cp sequences from a previous checksumFeed, which we need to ignore
         // since serverId is a frame count, it always goes up
         if c_atoi(&pArg) < sv.sv.checksumFeedServerId {
-            com_dprintf!(c!("ignoring outdated cp command from client %s\n"), sv.svs.clients[cl].name.as_ptr());
+            com_dprintf!(c!("ignoring outdated cp command from client %s\n"), sv.svs.clients[cl].name);
             return Ok(());
         }
 
@@ -1369,7 +1369,7 @@ pub(crate) fn SV_ExecuteClientCommand(sv: &mut ServerState, cl: usize, s: &CStr,
             game_client_command(sv, cl as c_int)?;
         }
     } else if !bProcessed {
-        com_dprintf!(c!("client text ignored for %s: %s\n"), sv.svs.clients[cl].name.as_ptr(), Cmd_Argv(0).as_ptr());
+        com_dprintf!(c!("client text ignored for %s: %s\n"), sv.svs.clients[cl].name, Cmd_Argv(0));
     }
     Ok(())
 }
@@ -1388,13 +1388,13 @@ pub(crate) fn SV_ClientCommand(sv: &mut ServerState, cl: usize, msg: &mut msg_t)
         return Ok(1);
     }
 
-    com_dprintf!(c!("clientCommand: %s : %i : %s\n"), client.name.as_ptr(), seq, s.as_ptr());
+    com_dprintf!(c!("clientCommand: %s : %i : %s\n"), client.name, seq, s);
 
     // drop the connection if we have somehow lost commands
     if seq > client.lastClientCommand.wrapping_add(1) {
         com_printf!(
             c!("Client %s lost %i clientCommands\n"),
-            client.name.as_ptr(),
+            client.name,
             seq.wrapping_sub(client.lastClientCommand).wrapping_add(1),
         );
         SV_DropClient(sv, cl, c"Lost reliable commands")?;
@@ -1503,7 +1503,7 @@ pub(crate) fn SV_UserMove(sv: &mut ServerState, cl: usize, msg: &mut msg_t, delt
             // we didn't get a cp yet, don't assume anything and just send the gamestate all over again
             com_dprintf!(
                 c!("%s: didn't get cp command, resending gamestate\n"),
-                client.name.as_ptr(),
+                client.name,
                 client.state as c_int,
             );
             SV_SendClientGameState(sv, cl)?;
@@ -1613,13 +1613,13 @@ pub(crate) fn SV_ExecuteClientMessage(sv: &mut ServerState, cl: usize, msg: &mut
         if serverId >= sv.sv.restartedServerId && serverId < sv.sv.serverId {
             // TTimo - use a comparison here to catch multiple map_restart
             // they just haven't caught the map_restart yet
-            com_dprintf!(c!("%s : ignoring pre map_restart / outdated client message\n"), client.name.as_ptr());
+            com_dprintf!(c!("%s : ignoring pre map_restart / outdated client message\n"), client.name);
             return Ok(());
         }
         // if we can tell that the client has dropped the last
         // gamestate we sent them, resend it
         if client.messageAcknowledge > client.gamestateMessageNum {
-            com_dprintf!(c!("%s : dropped gamestate, resending\n"), client.name.as_ptr());
+            com_dprintf!(c!("%s : dropped gamestate, resending\n"), client.name);
             SV_SendClientGameState(sv, cl)?;
         }
         return Ok(());

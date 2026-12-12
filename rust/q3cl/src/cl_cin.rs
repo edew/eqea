@@ -223,7 +223,7 @@ pub fn CIN_HandleForVideo(s: &mut Cinematics) -> ComResult<c_int> {
             return Ok(i);
         }
     }
-    com_err!(ERR_DROP as c_int, c"CIN_HandleForVideo: none free".as_ptr())
+    com_err!(ERR_DROP as c_int, c"CIN_HandleForVideo: none free")
 }
 
 /// readQuadInfo: the picture's size
@@ -387,7 +387,7 @@ pub fn RoQInterrupt(s: &mut Cinematics) -> ComResult<()> {
         c.roqF1 = f1;
 
         if c.RoQFrameSize > 65536 || c.roq_id == 0x1084 {
-            com_dprintf!(c"roq_size>65536||roq_id==0x1084\n".as_ptr());
+            com_dprintf!(c"roq_size>65536||roq_id==0x1084\n");
             c.status = FMV_EOF;
             if c.looping != 0 {
                 RoQReset(s)?;
@@ -446,7 +446,7 @@ pub fn RoQShutdown(s: &mut Cinematics, cl: Cl) -> ComResult<()> {
     if s.cinTable[h].status == FMV_IDLE {
         return Ok(());
     }
-    com_dprintf!(c"finished cinematic\n".as_ptr());
+    com_dprintf!(c"finished cinematic\n");
     s.cinTable[h].status = FMV_IDLE;
 
     if s.cinTable[h].iFile != 0 {
@@ -488,7 +488,7 @@ fn stop_cinematic(s: &mut Cinematics, cl: Cl, handle: c_int) -> ComResult<e_stat
     s.currentHandle = handle;
     let h = cur(s);
 
-    com_dprintf!(c"trFMV::stop(), closing %s\n".as_ptr(), s.cinTable[h].fileName.as_ptr());
+    com_dprintf!(c"trFMV::stop(), closing %s\n", s.cinTable[h].fileName);
 
     if s.cinTable[h].buf.is_none() {
         return Ok(FMV_EOF);
@@ -642,7 +642,7 @@ fn play_cinematic(
         }
     }
 
-    com_dprintf!(c"SCR_PlayCinematic( %s )\n".as_ptr(), arg.as_ptr());
+    com_dprintf!(c"SCR_PlayCinematic( %s )\n", arg);
 
     s.roq.reset();
     s.file = [0; FILE_SIZE];
@@ -659,7 +659,7 @@ fn play_cinematic(
     s.cinTable[hd].iFile = f;
 
     if s.cinTable[hd].ROQSize <= 0 {
-        com_dprintf!(c"play(%s), ROQSize<=0\n".as_ptr(), arg.as_ptr());
+        com_dprintf!(c"play(%s), ROQSize<=0\n", arg);
         s.cinTable[hd].fileName[0] = 0;
         return Ok(-1);
     }
@@ -701,7 +701,7 @@ fn play_cinematic(
         RoQ_init(&mut s);
 
         s.cinTable[hd].status = FMV_PLAY;
-        com_dprintf!(c"trFMV::play(), playing %s\n".as_ptr(), arg.as_ptr());
+        com_dprintf!(c"trFMV::play(), playing %s\n", arg);
 
         if s.cinTable[hd].alterGameState != 0 {
             if let Some(g) = g.as_deref_mut() {
@@ -717,7 +717,7 @@ fn play_cinematic(
 
         return Ok(s.currentHandle);
     }
-    com_dprintf!(c"trFMV::play(), invalid RoQ ID\n".as_ptr());
+    com_dprintf!(c"trFMV::play(), invalid RoQ ID\n");
 
     let mut cl = g.as_deref_mut().map(|g| &mut **g);
     RoQShutdown(&mut s, &mut cl)?;
@@ -794,7 +794,7 @@ pub fn CL_PlayCinematic_f() -> ComResult<()> {
     let mut g = enter();
     let mut bits: c_int = CIN_system;
 
-    com_dprintf!(c"CL_PlayCinematic_f\n".as_ptr());
+    com_dprintf!(c"CL_PlayCinematic_f\n");
     if g.cls.state == CA_CINEMATIC {
         SCR_StopCinematic(&mut g)?;
     }

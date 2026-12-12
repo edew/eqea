@@ -407,7 +407,7 @@ pub static SV_BOT_IMPORT: SvBotImport = SvBotImport;
 impl BotImport for SvBotImport {
     /// BotImport_Print, of the text the botlib formatted
     fn Print(&self, type_: c_int, text: &CStr) {
-        let str = text.as_ptr();
+        let str = text;
         match type_ {
             PRT_MESSAGE => {
                 com_printf!(c!("%s"), str);
@@ -431,7 +431,7 @@ impl BotImport for SvBotImport {
     }
     /// what the C botlib calls by name
     fn Error(&self, text: &CStr) -> ! {
-        com_error!(ERR_FATAL as c_int, c!("%s"), text.as_ptr())
+        com_error!(ERR_FATAL as c_int, c!("%s"), text)
     }
     fn Trace(
         &self,

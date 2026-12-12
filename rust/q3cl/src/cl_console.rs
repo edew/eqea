@@ -200,7 +200,7 @@ pub fn Con_Dump_f() -> ComResult<()> {
     }
 
     let name = Cmd_Argv(1);
-    com_printf!(c!("Dumped console text to %s.\n"), name.as_ptr());
+    com_printf!(c!("Dumped console text to %s.\n"), name);
 
     let f: fileHandle_t = FS_FOpenFileWrite(&name)?;
     if f == 0 {

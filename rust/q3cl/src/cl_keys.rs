@@ -613,7 +613,7 @@ pub fn Console_Key(g: &mut ClGuard, key: c_int) -> ComResult<()> {
             k.g_consoleField.cursor = k.g_consoleField.cursor.wrapping_add(1);
         }
 
-        com_printf!(c!("]%s\n"), k.g_consoleField.buffer.as_ptr());
+        com_printf!(c!("]%s\n"), k.g_consoleField.buffer);
 
         // leading slash is an explicit command
         if k.g_consoleField.buffer[0] == b'\\' as c_char || k.g_consoleField.buffer[0] == b'/' as c_char {
@@ -965,7 +965,7 @@ pub fn Key_Unbind_f() -> ComResult<()> {
     let arg = Cmd_Argv(1);
     b = Key_StringToKeynum(&arg);
     if b == -1 {
-        com_printf!(c!("\"%s\" isn't a valid key\n"), arg.as_ptr());
+        com_printf!(c!("\"%s\" isn't a valid key\n"), arg);
         return Ok(());
     }
 
@@ -1011,7 +1011,7 @@ pub fn Key_Bind_f() -> ComResult<()> {
     let arg1 = Cmd_Argv(1);
     b = Key_StringToKeynum(&arg1);
     if b == -1 {
-        com_printf!(c!("\"%s\" isn't a valid key\n"), arg1.as_ptr());
+        com_printf!(c!("\"%s\" isn't a valid key\n"), arg1);
         return Ok(());
     }
 
@@ -1019,10 +1019,10 @@ pub fn Key_Bind_f() -> ComResult<()> {
         let binding = key_at(&mut KEYS.enter().keys, b).and_then(|k| k.binding.clone());
         match binding {
             Some(binding) => {
-                com_printf!(c!("\"%s\" = \"%s\"\n"), arg1.as_ptr(), binding.as_ptr());
+                com_printf!(c!("\"%s\" = \"%s\"\n"), arg1, binding);
             }
             None => {
-                com_printf!(c!("\"%s\" is not bound\n"), arg1.as_ptr());
+                com_printf!(c!("\"%s\" is not bound\n"), arg1);
             }
         }
         return Ok(());
@@ -1061,7 +1061,7 @@ pub fn Key_WriteBindings(f: fileHandle_t) -> ComResult<()> {
         if let Some(b) = &keys[i as usize].binding {
             if !b.as_bytes().is_empty() {
                 let name = Key_KeynumToString(i);
-                fs_printf!(f, c!("bind %s \"%s\"\n"), name.as_ptr(), b.as_ptr())?;
+                fs_printf!(f, c!("bind %s \"%s\"\n"), name, b)?;
             }
         }
         i += 1;
@@ -1083,7 +1083,7 @@ pub fn Key_Bindlist_f() -> ComResult<()> {
         if let Some(b) = &keys[i as usize].binding {
             if !b.as_bytes().is_empty() {
                 let name = Key_KeynumToString(i);
-                com_printf!(c!("%s \"%s\"\n"), name.as_ptr(), b.as_ptr());
+                com_printf!(c!("%s \"%s\"\n"), name, b);
             }
         }
         i += 1;
@@ -1319,7 +1319,7 @@ fn key_event(g: &mut ClGuard, mut key: c_int, down: c_int, time: c_uint) -> ComR
         match kb {
             None => {
                 if key >= 200 {
-                    com_printf!(c!("%s is unbound, use controls menu to set.\n"), Key_KeynumToString(key).as_ptr());
+                    com_printf!(c!("%s is unbound, use controls menu to set.\n"), Key_KeynumToString(key));
                 }
             }
             Some(kb) if kb.as_bytes().first() == Some(&b'+') => {

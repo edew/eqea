@@ -957,7 +957,7 @@ fn patch_collide_from_grid(st: &mut PatchState, grid: &cGrid_t, pf: &mut patchCo
 /// Points is packed as concatenated rows.
 pub fn CM_GeneratePatchCollide(width: c_int, height: c_int, points: &[vec3_t]) -> ComResult<patchCollide_t> {
     if width <= 2 || height <= 2 || points.is_empty() || points.len() < width as usize * height as usize {
-        return com_err!(ERR_DROP, c!("CM_GeneratePatchFacets: bad parameters: (%i, %i, %p)"), width, height, points.as_ptr(),);
+        return com_err!(ERR_DROP, c!("CM_GeneratePatchFacets: bad parameters: (%i, %i, %p)"), width, height, points.as_ptr() as usize,);
     }
 
     if width & 1 == 0 || height & 1 == 0 {

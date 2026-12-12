@@ -670,7 +670,7 @@ pub fn CM_LoadMap(name: &CStr, clientload: c_int) -> ComResult<c_int> {
     cm_noAreas.set(Some(Cvar_Get(c"cm_noAreas", c"0", CVAR_CHEAT)?));
     cm_noCurves.set(Some(Cvar_Get(c"cm_noCurves", c"0", CVAR_CHEAT)?));
     cm_playerCurveClip.set(Some(Cvar_Get(c"cm_playerCurveClip", c"1", CVAR_ARCHIVE | CVAR_CHEAT)?));
-    com_dprintf!(c!("CM_LoadMap( %s, %i )\n"), name.as_ptr(), clientload);
+    com_dprintf!(c!("CM_LoadMap( %s, %i )\n"), name, clientload);
 
     if clientload != 0 && name_is(&cm(), name) {
         return Ok(cms().last_checksum as c_int);
@@ -681,7 +681,7 @@ pub fn CM_LoadMap(name: &CStr, clientload: c_int) -> ComResult<c_int> {
 
     // load the file
     let Some(file) = FS_ReadFile(name)? else {
-        return com_err!(ERR_DROP, c!("Couldn't load %s"), name.as_ptr());
+        return com_err!(ERR_DROP, c!("Couldn't load %s"), name);
     };
 
     let checksum = block_checksum(&[&file]);
@@ -698,13 +698,13 @@ fn load_bsp(cm: &mut clipMap_t, file: &[u8], name: &CStr, clientload: c_int) -> 
         return com_err!(
             ERR_DROP,
             c!("CM_LoadMap: %s has wrong version number (%i should be %i)"),
-            name.as_ptr(),
+            name,
             version,
             BSP_VERSION,
         );
     }
     if let Err(why) = check_bsp(file) {
-        return com_err!(ERR_DROP, c!("CM_LoadMap: %s %s"), name.as_ptr(), CString::new(why).unwrap().as_ptr());
+        return com_err!(ERR_DROP, c!("CM_LoadMap: %s %s"), name, CString::new(why).unwrap());
     }
 
     // load into heap

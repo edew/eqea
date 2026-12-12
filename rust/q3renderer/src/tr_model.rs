@@ -78,7 +78,7 @@ pub(crate) fn RE_RegisterModel(r: &mut Renderer, name: &CStr) -> qhandle_t {
     }
 
     if name.to_bytes().len() >= MAX_QPATH as usize {
-        com_printf!(cs!("Model name exceeds MAX_QPATH\n"));
+        com_printf!(c"Model name exceeds MAX_QPATH\n");
         return 0;
     }
 
@@ -98,7 +98,7 @@ pub(crate) fn RE_RegisterModel(r: &mut Renderer, name: &CStr) -> qhandle_t {
     // allocate a new model_t
 
     let Some(mod_) = R_AllocModel(r) else {
-        ri_printf!(PRINT_WARNING, "RE_RegisterModel: R_AllocModel() failed for '%s'\n", name.as_ptr());
+        ri_printf!(PRINT_WARNING, "RE_RegisterModel: R_AllocModel() failed for '%s'\n", name);
         return 0;
     };
 
@@ -133,7 +133,7 @@ pub(crate) fn RE_RegisterModel(r: &mut Renderer, name: &CStr) -> qhandle_t {
         };
 
         if md3_int(&file, 0) != Some(MD3_IDENT) {
-            ri_printf!(PRINT_WARNING, "RE_RegisterModel: unknown fileid for %s\n", name.as_ptr());
+            ri_printf!(PRINT_WARNING, "RE_RegisterModel: unknown fileid for %s\n", name);
             failed = true;
             break;
         }
@@ -382,7 +382,7 @@ fn R_LoadMD3(r: &mut Renderer, mod_: ModelId, lod: c_int, file: &[u8], mod_name:
         ri_printf!(
             PRINT_WARNING,
             "R_LoadMD3: %s has wrong version (%i should be %i)\n",
-            mod_name.as_ptr(),
+            mod_name,
             version,
             MD3_VERSION
         );
@@ -391,7 +391,7 @@ fn R_LoadMD3(r: &mut Renderer, mod_: ModelId, lod: c_int, file: &[u8], mod_name:
     let (mut m, size) = match parse_md3(file) {
         Ok(m) => m,
         Err(why) => {
-            ri_printf!(PRINT_WARNING, "R_LoadMD3: %s %s\n", mod_name.as_ptr(), CString::new(why).unwrap().as_ptr());
+            ri_printf!(PRINT_WARNING, "R_LoadMD3: %s %s\n", mod_name, CString::new(why).unwrap());
             return false;
         }
     };
@@ -400,7 +400,7 @@ fn R_LoadMD3(r: &mut Renderer, mod_: ModelId, lod: c_int, file: &[u8], mod_name:
     r.tr.models[mod_].dataSize = r.tr.models[mod_].dataSize.wrapping_add(size as c_int);
 
     if m.header.numFrames < 1 {
-        ri_printf!(PRINT_WARNING, "R_LoadMD3: %s has no frames\n", mod_name.as_ptr());
+        ri_printf!(PRINT_WARNING, "R_LoadMD3: %s has no frames\n", mod_name);
         return false;
     }
 
@@ -409,7 +409,7 @@ fn R_LoadMD3(r: &mut Renderer, mod_: ModelId, lod: c_int, file: &[u8], mod_name:
             ri_error!(
                 ERR_DROP,
                 "R_LoadMD3: %s has more than %i verts on a surface (%i)",
-                mod_name.as_ptr(),
+                mod_name,
                 SHADER_MAX_VERTEXES,
                 surf.header.numVerts
             );
@@ -418,7 +418,7 @@ fn R_LoadMD3(r: &mut Renderer, mod_: ModelId, lod: c_int, file: &[u8], mod_name:
             ri_error!(
                 ERR_DROP,
                 "R_LoadMD3: %s has more than %i triangles on a surface (%i)",
-                mod_name.as_ptr(),
+                mod_name,
                 SHADER_MAX_INDEXES / 3,
                 surf.header.numTriangles
             );
@@ -505,7 +505,7 @@ pub(crate) fn R_Modellist_f(r: &mut Renderer) {
                 lods += 1;
             }
         }
-        ri_printf!(PRINT_ALL, "%8i : (%i) %s\n", mod_.dataSize, lods as c_int, mod_.name.as_ptr());
+        ri_printf!(PRINT_ALL, "%8i : (%i) %s\n", mod_.dataSize, lods as c_int, mod_.name);
         total = total.wrapping_add(mod_.dataSize);
     }
     ri_printf!(PRINT_ALL, "%8i : Total models\n", total);

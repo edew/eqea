@@ -147,8 +147,8 @@ pub fn Netchan_TransmitNextFragment(chan: &mut netchan_t) -> ComResult<()> {
 
     if showpackets.get().integer() != 0 {
         com_printf!(
-            c"%s send %4i : s=%i fragment=%i,%i\n".as_ptr(),
-            netsrc(chan.sock).as_ptr(),
+            c"%s send %4i : s=%i fragment=%i,%i\n",
+            netsrc(chan.sock),
             send.cursize,
             chan.outgoingSequence,
             chan.unsentFragmentStart,
@@ -174,7 +174,7 @@ pub fn Netchan_TransmitNextFragment(chan: &mut netchan_t) -> ComResult<()> {
 pub fn Netchan_Transmit(chan: &mut netchan_t, data: &[u8]) -> ComResult<()> {
     let length = data.len() as c_int;
     if data.len() > MAX_MSGLEN {
-        return com_err!(ERR_DROP, c"Netchan_Transmit: length = %i".as_ptr(), length);
+        return com_err!(ERR_DROP, c"Netchan_Transmit: length = %i", length);
     }
     chan.unsentFragmentStart = 0;
 
@@ -211,8 +211,8 @@ pub fn Netchan_Transmit(chan: &mut netchan_t, data: &[u8]) -> ComResult<()> {
 
     if showpackets.get().integer() != 0 {
         com_printf!(
-            c"%s send %4i : s=%i ack=%i\n".as_ptr(),
-            netsrc(chan.sock).as_ptr(),
+            c"%s send %4i : s=%i ack=%i\n",
+            netsrc(chan.sock),
             send.cursize,
             chan.outgoingSequence - 1,
             chan.incomingSequence,
@@ -258,15 +258,15 @@ pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<c_int
     if show {
         if fragmented {
             com_printf!(
-                c"%s recv %4i : s=%i fragment=%i,%i\n".as_ptr(),
-                netsrc(chan.sock).as_ptr(),
+                c"%s recv %4i : s=%i fragment=%i,%i\n",
+                netsrc(chan.sock),
                 msg.cursize,
                 sequence,
                 fragment_start,
                 fragment_length,
             );
         } else {
-            com_printf!(c"%s recv %4i : s=%i\n".as_ptr(), netsrc(chan.sock).as_ptr(), msg.cursize, sequence);
+            com_printf!(c"%s recv %4i : s=%i\n", netsrc(chan.sock), msg.cursize, sequence);
         }
     }
 
@@ -276,8 +276,8 @@ pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<c_int
     if sequence <= chan.incomingSequence {
         if showd {
             com_printf!(
-                c"%s:Out of order packet %i at %i\n".as_ptr(),
-                NET_AdrToString(chan.remoteAddress).as_ptr(),
+                c"%s:Out of order packet %i at %i\n",
+                NET_AdrToString(chan.remoteAddress),
                 sequence,
                 chan.incomingSequence,
             );
@@ -291,8 +291,8 @@ pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<c_int
     chan.dropped = sequence.wrapping_sub(chan.incomingSequence.wrapping_add(1));
     if chan.dropped > 0 && showd {
         com_printf!(
-            c"%s:Dropped %i packets at %i\n".as_ptr(),
-            NET_AdrToString(chan.remoteAddress).as_ptr(),
+            c"%s:Dropped %i packets at %i\n",
+            NET_AdrToString(chan.remoteAddress),
             chan.dropped,
             sequence,
         );
@@ -315,7 +315,7 @@ pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<c_int
         // if we missed a fragment, dump the message
         if fragment_start != chan.fragmentLength {
             if showd {
-                com_printf!(c"%s:Dropped a message fragment\n".as_ptr(), NET_AdrToString(chan.remoteAddress).as_ptr());
+                com_printf!(c"%s:Dropped a message fragment\n", NET_AdrToString(chan.remoteAddress));
             }
             // we can still keep the part that we have so far, so we don't
             // need to clear chan->fragmentLength
@@ -330,7 +330,7 @@ pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<c_int
             || (chan.fragmentLength + fragment_length) as u32 as usize > MAX_MSGLEN
         {
             if showd {
-                com_printf!(c"%s:illegal fragment length\n".as_ptr(), NET_AdrToString(chan.remoteAddress).as_ptr());
+                com_printf!(c"%s:illegal fragment length\n", NET_AdrToString(chan.remoteAddress));
             }
             return Ok(0);
         }
@@ -347,8 +347,8 @@ pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<c_int
 
         if chan.fragmentLength > msg.maxsize {
             com_printf!(
-                c"%s:fragmentLength %i > msg->maxsize\n".as_ptr(),
-                NET_AdrToString(chan.remoteAddress).as_ptr(),
+                c"%s:fragmentLength %i > msg->maxsize\n",
+                NET_AdrToString(chan.remoteAddress),
                 chan.fragmentLength,
             );
             return Ok(0);
@@ -503,7 +503,7 @@ pub fn NET_SendLoopPacket(sock: u32, data: &[u8], _to: netadr_t) {
 pub fn NET_SendPacket(sock: u32, data: &[u8], to: netadr_t) {
     // sequenced packets are shown in netchan, so just show oob
     if showpackets.get().integer() != 0 && data.get(..4) == Some(&[0xff; 4]) {
-        com_printf!(c"send packet %4i\n".as_ptr(), data.len() as c_int);
+        com_printf!(c"send packet %4i\n", data.len() as c_int);
     }
 
     if to.type_ == NA_LOOPBACK {

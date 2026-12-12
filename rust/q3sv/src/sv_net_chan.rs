@@ -120,20 +120,20 @@ pub fn SV_Netchan_TransmitNextFragment(client: &mut Client) -> ComResult<()> {
         if !client.netchan_queue_ready {
             return com_err!(
                 ERR_DROP as c_int,
-                c"netchan queue is not properly initialized in SV_Netchan_TransmitNextFragment\n".as_ptr(),
+                c"netchan queue is not properly initialized in SV_Netchan_TransmitNextFragment\n",
             );
         }
         // the last fragment was transmitted, check wether we have queued messages
         if let Some(queued) = client.netchan_queue.pop_front() {
-            com_dprintf!(c"#462 Netchan_TransmitNextFragment: popping a queued message for transmit\n".as_ptr());
+            com_dprintf!(c"#462 Netchan_TransmitNextFragment: popping a queued message for transmit\n");
             let mut netbuf = msg_t::from_bytes(&queued, MAX_MSGLEN);
             SV_Netchan_Encode(client, &mut netbuf)?;
             Netchan_Transmit(&mut client.netchan, netbuf.bytes())?;
             // popped from the queue
             if client.netchan_queue.is_empty() {
-                com_dprintf!(c"#462 Netchan_TransmitNextFragment: emptied queue\n".as_ptr());
+                com_dprintf!(c"#462 Netchan_TransmitNextFragment: emptied queue\n");
             } else {
-                com_dprintf!(c"#462 Netchan_TransmitNextFragment: remaining queued message\n".as_ptr());
+                com_dprintf!(c"#462 Netchan_TransmitNextFragment: remaining queued message\n");
             }
         }
     }
@@ -149,7 +149,7 @@ pub fn SV_Netchan_Transmit(client: &mut Client, msg: &mut msg_t) -> ComResult<()
     //int length, const byte *data ) {
     MSG_WriteByte(msg, svc_EOF as c_int)?;
     if client.netchan.unsentFragments != 0 {
-        com_dprintf!(c"#462 SV_Netchan_Transmit: unsent fragments, stacked\n".as_ptr());
+        com_dprintf!(c"#462 SV_Netchan_Transmit: unsent fragments, stacked\n");
         // store the msg, we can't store it encoded, as the encoding depends on stuff we still have to finish sending
         // insert it in the queue, the message will be encoded and sent later
         client.netchan_queue.push_back(msg.bytes().to_vec());

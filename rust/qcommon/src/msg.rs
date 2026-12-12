@@ -83,7 +83,7 @@ pub fn MSG_BeginReadingOOB(msg: &mut msg_t) {
 /// `src` copied into a new message with room for `length` bytes.
 pub fn MSG_Copy(buf: &mut msg_t, length: c_int, src: &msg_t) -> ComResult<()> {
     if length < src.cursize {
-        return com_err!(ERR_DROP, c"MSG_Copy: can't copy into a smaller msg_t buffer".as_ptr());
+        return com_err!(ERR_DROP, c"MSG_Copy: can't copy into a smaller msg_t buffer");
     }
     let mut data = vec![0u8; length.max(0) as usize];
     let n = (src.cursize.max(0) as usize).min(src.data.len()).min(data.len());
@@ -106,7 +106,7 @@ pub fn MSG_WriteBits(m: &mut msg_t, mut value: c_int, mut bits: c_int) -> ComRes
         return Ok(());
     }
     if bits == 0 || bits < -31 || bits > 32 {
-        return com_err!(ERR_DROP, c"MSG_WriteBits: bad bits %i".as_ptr(), bits);
+        return com_err!(ERR_DROP, c"MSG_WriteBits: bad bits %i", bits);
     }
     if bits < 0 {
         bits = -bits;
@@ -130,7 +130,7 @@ pub fn MSG_WriteBits(m: &mut msg_t, mut value: c_int, mut bits: c_int) -> ComRes
                 m.cursize += 4;
                 m.bit += 8; // sic
             }
-            _ => return com_err!(ERR_DROP, c"can't read %d bits\n".as_ptr(), bits),
+            _ => return com_err!(ERR_DROP, c"can't read %d bits\n", bits),
         }
     } else {
         value &= (0xffff_ffffu32 >> (32 - bits)) as c_int;
@@ -192,7 +192,7 @@ pub fn MSG_ReadBits(m: &mut msg_t, mut bits: c_int) -> ComResult<c_int> {
                 m.readcount += 4;
                 m.bit += 32;
             }
-            _ => return com_err!(ERR_DROP, c"can't read %d bits\n".as_ptr(), bits),
+            _ => return com_err!(ERR_DROP, c"can't read %d bits\n", bits),
         }
     } else {
         let mut nbits = 0;
@@ -644,9 +644,9 @@ fn read_fields(
     let fmt = |f: &NetField, conv: &CStr, v: c_int, float: bool| {
         if show {
             if float {
-                com_printf!(c"%s:%f ".as_ptr(), f.name.as_ptr(), f32::from_bits(v as u32) as f64);
+                com_printf!(c"%s:%f ", f.name, f32::from_bits(v as u32) as f64);
             } else {
-                com_printf!(conv.as_ptr(), f.name.as_ptr(), v);
+                com_printf!(conv, f.name, v);
             }
         }
     };
@@ -697,7 +697,7 @@ pub fn MSG_WriteDeltaEntity(
         return Ok(());
     };
     if to.number < 0 || to.number >= MAX_GENTITIES {
-        return com_err!(ERR_FATAL, c"MSG_WriteDeltaEntity: Bad entity number: %i".as_ptr(), to.number);
+        return com_err!(ERR_FATAL, c"MSG_WriteDeltaEntity: Bad entity number: %i", to.number);
     }
     // a NULL from with a non-NULL to is a crash in the C
     let from = from.expect("MSG_WriteDeltaEntity: no from");
@@ -738,7 +738,7 @@ pub fn MSG_ReadDeltaEntity(
     number: c_int,
 ) -> ComResult<()> {
     if !(0..MAX_GENTITIES).contains(&number) {
-        return com_err!(ERR_DROP, c"Bad delta entity number: %i".as_ptr(), number);
+        return com_err!(ERR_DROP, c"Bad delta entity number: %i", number);
     }
     let start_bit = bit_position(msg);
     let show = shownet() >= 2 || shownet() == -1;
@@ -748,7 +748,7 @@ pub fn MSG_ReadDeltaEntity(
         *to = entityState_t::default();
         to.number = MAX_GENTITIES - 1;
         if show {
-            com_printf!(c"%3i: #%-3i remove\n".as_ptr(), msg.readcount, number);
+            com_printf!(c"%3i: #%-3i remove\n", msg.readcount, number);
         }
         return Ok(());
     }
@@ -762,12 +762,12 @@ pub fn MSG_ReadDeltaEntity(
     let lc = MSG_ReadByte(msg)?;
     if show {
         // the C prints the number `to` had before
-        com_printf!(c"%3i: #%-3i ".as_ptr(), msg.readcount, to.number);
+        com_printf!(c"%3i: #%-3i ", msg.readcount, to.number);
     }
     to.number = number;
     read_fields(msg, &ENTITY_STATE_FIELDS, lc, from.words(), to.words_mut(), true, show)?;
     if show {
-        com_printf!(c" (%i bits)\n".as_ptr(), bit_position(msg) - start_bit);
+        com_printf!(c" (%i bits)\n", bit_position(msg) - start_bit);
     }
     Ok(())
 }
@@ -836,7 +836,7 @@ pub fn MSG_ReadDeltaPlayerstate(
     let start_bit = bit_position(msg);
     let show = shownet() >= 2 || shownet() == -2;
     if show {
-        com_printf!(c"%3i: playerstate ".as_ptr(), msg.readcount);
+        com_printf!(c"%3i: playerstate ", msg.readcount);
     }
 
     let lc = MSG_ReadByte(msg)?;
@@ -866,7 +866,7 @@ pub fn MSG_ReadDeltaPlayerstate(
     }
 
     if show {
-        com_printf!(c" (%i bits)\n".as_ptr(), bit_position(msg) - start_bit);
+        com_printf!(c" (%i bits)\n", bit_position(msg) - start_bit);
     }
     Ok(())
 }

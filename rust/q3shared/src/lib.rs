@@ -27,8 +27,8 @@ pub type Fmt<'a> = &'a mut dyn FnMut(&mut [c_char]) -> c_int;
 
 /// `cfmt!(fmt, args...)`: the [`Fmt`] of a C format and its arguments.
 /// The arguments are as C's `...` takes them: integers as
-/// `c_int`/`c_long`, floats as `f64`, strings as pointers (`c!` literals,
-/// `.as_ptr()`); each is a [`qvm_fmt::QvmArg`].
+/// `c_int`/`c_long`, floats as `f64`, strings as `&CStr` (`Option<&CStr>`
+/// if the C may pass NULL) or a `&[c_char]` buffer; each is a [`qvm_fmt::QvmArg`].
 #[macro_export]
 macro_rules! cfmt {
     ($fmt:expr $(, $a:expr)* $(,)?) => {
@@ -106,11 +106,14 @@ pub mod q_math;
 pub mod q_shared;
 pub mod qvm_fmt;
 
-/// A C string literal.
+/// A C string literal: a `&'static CStr` (as `c"..."`, for macro-built text).
 #[macro_export]
 macro_rules! c {
     ($s:literal) => {
-        concat!($s, "\0").as_ptr() as *const std::ffi::c_char
+        match ::std::ffi::CStr::from_bytes_with_nul(concat!($s, "\0").as_bytes()) {
+            Ok(s) => s,
+            Err(_) => panic!("c!: interior NUL"),
+        }
     };
 }
 

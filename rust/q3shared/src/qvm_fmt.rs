@@ -77,25 +77,16 @@ impl QvmArg for f32 {
     }
 }
 
-/// A C pointer argument: `%p` prints the address; `%s` of a `char *` (the
-/// `c!` literals and `.as_ptr()` the call sites pass) reads the
-/// NUL-terminated string it points to (see [`q3core::cstr_raw::cstr_at`]).
-macro_rules! ptr_arg {
-    ($($p:ident),*) => {$(
-        impl<T: 'static> QvmArg for *$p T {
-            fn as_int(&self) -> Option<i64> {
-                Some(*self as *const u8 as usize as i64)
-            }
-            fn as_str(&self) -> Option<&[u8]> {
-                if std::any::TypeId::of::<T>() != std::any::TypeId::of::<c_char>() {
-                    return None;
-                }
-                q3core::cstr_raw::cstr_at(*self as *const c_char).map(CStr::to_bytes)
-            }
-        }
-    )*};
+/// A possibly-NULL `char *` argument: `%s` of `None` is glibc's "(null)"
+impl QvmArg for Option<&CStr> {
+    /// NULL is 0, which is what makes a `%s` of it "(null)"
+    fn as_int(&self) -> Option<i64> {
+        Some(self.map_or(0, |s| s.as_ptr() as usize as i64))
+    }
+    fn as_str(&self) -> Option<&[u8]> {
+        self.map(CStr::to_bytes)
+    }
 }
-ptr_arg!(const, mut);
 
 impl QvmArg for &CStr {
     fn as_str(&self) -> Option<&[u8]> {
@@ -313,10 +304,8 @@ pub fn c_format(fmt: &[u8], args: &[&dyn QvmArg]) -> Vec<u8> {
 
 /// `snprintf(buf, buf.len(), fmt, args...)`: the output cut to fit with a
 /// terminator, and the length the whole output has (what snprintf returns).
-/// `fmt` is the C pointer the call-site macros hand over (NULL: empty).
-pub fn c_snprintf(buf: &mut [c_char], fmt: *const c_char, args: &[&dyn QvmArg]) -> c_int {
-    let fmt = q3core::cstr_raw::cstr_at(fmt).map_or(&b""[..], CStr::to_bytes);
-    let out = c_format(fmt, args);
+pub fn c_snprintf(buf: &mut [c_char], fmt: &CStr, args: &[&dyn QvmArg]) -> c_int {
+    let out = c_format(fmt.to_bytes(), args);
     if let Some(room) = buf.len().checked_sub(1) {
         let n = out.len().min(room);
         for (d, &s) in buf.iter_mut().zip(&out[..n]) {

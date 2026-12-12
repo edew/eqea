@@ -290,7 +290,7 @@ pub fn Com_PrintString(msg: &CStr) {
             let aclock = c_ctime_now();
             let logfile = FS_FOpenFileWrite(c"qconsole.log").or_raise();
             st().logfile = logfile;
-            com_printf!(c!("logfile opened on %s\n"), aclock.as_ptr());
+            com_printf!(c!("logfile opened on %s\n"), aclock);
             if com_logfile.get().integer() > 1 {
                 // force it to not buffer so we get valid data even if we
                 // are crashing
@@ -379,7 +379,7 @@ fn com_handle_error(e: ComError) {
             client().disconnect(true)?;
             client().flush_memory()?;
         } else if code == ERR_DROP || code == ERR_DISCONNECT {
-            com_printf!(c!("********************\nERROR: %s\n********************\n"), message.as_ptr());
+            com_printf!(c!("********************\nERROR: %s\n********************\n"), message);
             server().shutdown(Some(&va!(c"Server crashed: %s\n", message)))?;
             client().disconnect(true)?;
             client().flush_memory()?;
@@ -536,7 +536,7 @@ pub fn Info_Print(s: &CStr) {
             key.resize(20, b' ');
         }
         let key = cstring_of(key);
-        com_printf!(c!("%s"), key.as_ptr());
+        com_printf!(c!("%s"), key);
 
         if i >= b.len() {
             com_printf!(c!("MISSING VALUE\n"));
@@ -553,7 +553,7 @@ pub fn Info_Print(s: &CStr) {
         if i < b.len() {
             i += 1;
         }
-        com_printf!(c!("%s\n"), value.as_ptr());
+        com_printf!(c!("%s\n"), value);
     }
 }
 
@@ -1009,7 +1009,7 @@ fn com_write_cdkey(filename: &CStr, ikey: &CStr) -> ComResult<()> {
 
     let f = FS_SV_FOpenFileWrite(&path)?;
     if f == 0 {
-        com_printf!(c!("Couldn't write %s.\n"), filename.as_ptr());
+        com_printf!(c!("Couldn't write %s.\n"), filename);
         return Ok(());
     }
 
@@ -1027,7 +1027,7 @@ pub fn Com_Init(command_line: &CStr) {
     if dedicated_build() {
         st().cl_cdkey = DEDICATED_CDKEY;
     }
-    com_printf!(c!("%s\n"), VERSION_LINE.as_ptr());
+    com_printf!(c!("%s\n"), VERSION_LINE);
 
     if com_run_frame(|| com_init_body(command_line)) {
         platform().error(c"Error during initialization");
@@ -1164,7 +1164,7 @@ fn com_init_body(command_line: &CStr) -> ComResult<()> {
 pub fn Com_WriteConfigToFile(filename: &CStr) -> ComResult<()> {
     let f = FS_FOpenFileWrite(filename)?;
     if f == 0 {
-        com_printf!(c!("Couldn't write %s.\n"), filename.as_ptr());
+        com_printf!(c!("Couldn't write %s.\n"), filename);
         return Ok(());
     }
 
@@ -1214,7 +1214,7 @@ pub fn Com_WriteConfig_f() -> ComResult<()> {
 
     Q_strncpyz(&mut filename, &Cmd_Argv(1));
     COM_DefaultExtension(&mut filename, c".cfg");
-    com_printf!(c!("Writing %s.\n"), filename.as_ptr());
+    com_printf!(c!("Writing %s.\n"), filename);
     Com_WriteConfigToFile(cstr(&filename))?;
     Ok(())
 }
@@ -1463,7 +1463,7 @@ fn find_matches(m: &mut Matches, s: &CStr) {
 
 fn print_matches(shortest: &CStr, s: &CStr) {
     if Q_stricmpn(s, shortest, shortest.to_bytes().len() as c_int) == 0 {
-        com_printf!(c!("    %s\n"), s.as_ptr());
+        com_printf!(c!("    %s\n"), s);
     }
 }
 
@@ -1539,7 +1539,7 @@ pub fn Field_CompleteCommand(field: &mut field_t) {
     field.cursor = cstr(buf).to_bytes().len() as c_int;
     concat_remaining(buf, cstr(&temp.buffer), &completion_string);
 
-    com_printf!(c!("]%s\n"), buf.as_ptr());
+    com_printf!(c!("]%s\n"), cstr(buf));
 
     // run through again, printing matches
     Cmd_CommandCompletion(&mut |s| print_matches(shortest, s));

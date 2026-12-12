@@ -47,7 +47,7 @@ fn TableForFunc(tr: &trGlobals_t, shader: ShaderId, func: genFunc_t) -> &[f32; 1
         ERR_DROP,
         "TableForFunc called with invalid function '%d' in shader '%s'\n",
         func as c_int,
-        tr.shaders[shader].name.as_ptr()
+        tr.shaders[shader].name
     );
 }
 
@@ -309,10 +309,10 @@ fn AutospriteDeform(r: &mut Renderer) {
     let mut upDir = [0f32; 3];
 
     if r.tess.numVertexes & 3 != 0 {
-        ri_printf!(PRINT_WARNING, "Autosprite shader %s had odd vertex count", r.tr.shaders[r.tess.shader].name.as_ptr());
+        ri_printf!(PRINT_WARNING, "Autosprite shader %s had odd vertex count", r.tr.shaders[r.tess.shader].name);
     }
     if r.tess.numIndexes != (r.tess.numVertexes >> 2).wrapping_mul(6) {
-        ri_printf!(PRINT_WARNING, "Autosprite shader %s had odd index count", r.tr.shaders[r.tess.shader].name.as_ptr());
+        ri_printf!(PRINT_WARNING, "Autosprite shader %s had odd index count", r.tr.shaders[r.tess.shader].name);
     }
 
     let oldVerts = r.tess.numVertexes;
@@ -378,10 +378,10 @@ fn Autosprite2Deform(r: &mut Renderer) {
     let mut forward = [0f32; 3];
 
     if r.tess.numVertexes & 3 != 0 {
-        ri_printf!(PRINT_WARNING, "Autosprite2 shader %s had odd vertex count", r.tr.shaders[r.tess.shader].name.as_ptr());
+        ri_printf!(PRINT_WARNING, "Autosprite2 shader %s had odd vertex count", r.tr.shaders[r.tess.shader].name);
     }
     if r.tess.numIndexes != (r.tess.numVertexes >> 2).wrapping_mul(6) {
-        ri_printf!(PRINT_WARNING, "Autosprite2 shader %s had odd index count", r.tr.shaders[r.tess.shader].name.as_ptr());
+        ri_printf!(PRINT_WARNING, "Autosprite2 shader %s had odd index count", r.tr.shaders[r.tess.shader].name);
     }
 
     if r.backEnd.currentEntity != ENT_WORLD {

@@ -150,7 +150,7 @@ fn AssertCvarRange(cv: CvarRef, minVal: f32, maxVal: f32, shouldBeIntegral: qboo
             ri_printf!(
                 PRINT_WARNING,
                 "WARNING: cvar '%s' must be integral (%f)\n",
-                cv.name().as_ptr(),
+                cv.name(),
                 cv.value() as f64
             );
             ri!(Cvar_Set(cv.name(), Some(va!(c"%d", cv.integer()).as_c_str())));
@@ -161,7 +161,7 @@ fn AssertCvarRange(cv: CvarRef, minVal: f32, maxVal: f32, shouldBeIntegral: qboo
         ri_printf!(
             PRINT_WARNING,
             "WARNING: cvar '%s' out of range (%f < %f)\n",
-            cv.name().as_ptr(),
+            cv.name(),
             cv.value() as f64,
             minVal as f64
         );
@@ -170,7 +170,7 @@ fn AssertCvarRange(cv: CvarRef, minVal: f32, maxVal: f32, shouldBeIntegral: qboo
         ri_printf!(
             PRINT_WARNING,
             "WARNING: cvar '%s' out of range (%f > %f)\n",
-            cv.name().as_ptr(),
+            cv.name(),
             cv.value() as f64,
             maxVal as f64
         );
@@ -275,7 +275,7 @@ fn R_ModeList_f() {
     ri_printf!(PRINT_ALL, "\n");
     i = 0;
     while i < s_numVidModes {
-        ri_printf!(PRINT_ALL, "%s\n", r_vidModes[i as usize].description.as_ptr());
+        ri_printf!(PRINT_ALL, "%s\n", r_vidModes[i as usize].description);
         i += 1;
     }
     ri_printf!(PRINT_ALL, "\n");
@@ -526,7 +526,7 @@ pub(crate) fn R_LevelShot(r: &mut Renderer) {
 
     ri!(FS_WriteFile(&checkname, &buffer));
 
-    ri_printf!(PRINT_ALL, "Wrote %s\n", checkname.as_ptr());
+    ri_printf!(PRINT_ALL, "Wrote %s\n", checkname);
 }
 
 /*
@@ -596,7 +596,7 @@ pub(crate) fn R_ScreenShot_f(r: &mut Renderer) {
     R_TakeScreenshot(r, 0, 0, r.glConfig.vidWidth, r.glConfig.vidHeight, &checkname, qfalse);
 
     if silent == 0 {
-        ri_printf!(PRINT_ALL, "Wrote %s\n", checkname.as_ptr());
+        ri_printf!(PRINT_ALL, "Wrote %s\n", checkname);
     }
 }
 
@@ -654,7 +654,7 @@ pub(crate) fn R_ScreenShotJPEG_f(r: &mut Renderer) {
     R_TakeScreenshot(r, 0, 0, r.glConfig.vidWidth, r.glConfig.vidHeight, &checkname, qtrue);
 
     if silent == 0 {
-        ri_printf!(PRINT_ALL, "Wrote %s\n", checkname.as_ptr());
+        ri_printf!(PRINT_ALL, "Wrote %s\n", checkname);
     }
 }
 
@@ -710,10 +710,10 @@ fn GfxInfo_f(r: &mut Renderer) {
     let fsstrings: [&CStr; 2] = [c"windowed", c"fullscreen"];
     let cfg = &r.glConfig;
 
-    ri_printf!(PRINT_ALL, "\nGL_VENDOR: %s\n", cfg.vendor_string.as_ptr());
-    ri_printf!(PRINT_ALL, "GL_RENDERER: %s\n", cfg.renderer_string.as_ptr());
-    ri_printf!(PRINT_ALL, "GL_VERSION: %s\n", cfg.version_string.as_ptr());
-    ri_printf!(PRINT_ALL, "GL_EXTENSIONS: %s\n", cfg.extensions_string.as_ptr());
+    ri_printf!(PRINT_ALL, "\nGL_VENDOR: %s\n", cfg.vendor_string);
+    ri_printf!(PRINT_ALL, "GL_RENDERER: %s\n", cfg.renderer_string);
+    ri_printf!(PRINT_ALL, "GL_VERSION: %s\n", cfg.version_string);
+    ri_printf!(PRINT_ALL, "GL_EXTENSIONS: %s\n", cfg.extensions_string);
     ri_printf!(PRINT_ALL, "GL_MAX_TEXTURE_SIZE: %d\n", cfg.maxTextureSize);
     ri_printf!(PRINT_ALL, "GL_MAX_ACTIVE_TEXTURES_ARB: %d\n", cfg.maxActiveTextures);
     ri_printf!(
@@ -729,7 +729,7 @@ fn GfxInfo_f(r: &mut Renderer) {
         r_mode.get().integer(),
         cfg.vidWidth,
         cfg.vidHeight,
-        fsstrings[(r_fullscreen.get().integer() == 1) as usize].as_ptr()
+        fsstrings[(r_fullscreen.get().integer() == 1) as usize]
     );
     if cfg.displayFrequency != 0 {
         ri_printf!(PRINT_ALL, "%d\n", cfg.displayFrequency);
@@ -737,17 +737,17 @@ fn GfxInfo_f(r: &mut Renderer) {
         ri_printf!(PRINT_ALL, "N/A\n");
     }
     ri_printf!(PRINT_ALL, "GAMMA: hardware w/ %d overbright bits\n", r.tr.overbrightBits);
-    ri_printf!(PRINT_ALL, "CPU: %s\n", sys_cpustring.string().as_ptr());
+    ri_printf!(PRINT_ALL, "CPU: %s\n", sys_cpustring.string());
 
-    ri_printf!(PRINT_ALL, "texturemode: %s\n", r_textureMode.get().string().as_ptr());
+    ri_printf!(PRINT_ALL, "texturemode: %s\n", r_textureMode.get().string());
     ri_printf!(PRINT_ALL, "picmip: %d\n", r_picmip.get().integer());
     ri_printf!(PRINT_ALL, "texture bits: %d\n", r_texturebits.get().integer());
-    ri_printf!(PRINT_ALL, "multitexture: %s\n", enablestrings[multitexture(r) as usize].as_ptr());
-    ri_printf!(PRINT_ALL, "texenv add: %s\n", enablestrings[(cfg.textureEnvAddAvailable != 0) as usize].as_ptr());
+    ri_printf!(PRINT_ALL, "multitexture: %s\n", enablestrings[multitexture(r) as usize]);
+    ri_printf!(PRINT_ALL, "texenv add: %s\n", enablestrings[(cfg.textureEnvAddAvailable != 0) as usize]);
     ri_printf!(
         PRINT_ALL,
         "compressed textures: %s\n",
-        enablestrings[(cfg.textureCompression != TC_NONE) as usize].as_ptr()
+        enablestrings[(cfg.textureCompression != TC_NONE) as usize]
     );
     if r_vertexLight.get().integer() != 0 {
         ri_printf!(PRINT_ALL, "HACK: using vertex lightmap approximation\n");
@@ -907,7 +907,7 @@ pub(crate) fn R_Init(r: &mut Renderer) {
     //	Swap_Init();
 
     if (r.tess.xyz.as_ptr() as usize) & 15 != 0 {
-        com_printf!(c"WARNING: tess.xyz not 16 byte aligned\n".as_ptr());
+        com_printf!(c"WARNING: tess.xyz not 16 byte aligned\n");
     }
     r.tess.constantColor255 = [[255; 4]; 1000];
 

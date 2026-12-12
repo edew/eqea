@@ -256,7 +256,7 @@ pub(crate) fn R_AddMD3Surfaces(r: &mut Renderer, ent: EntIdx) {
                 "R_AddMD3Surfaces: no such frame %d to %d for '%s'\n",
                 e.oldframe,
                 e.frame,
-                r.tr.models[mid].name.as_ptr()
+                r.tr.models[mid].name
             );
             let e = &mut r.ent_mut(ent).e;
             e.frame = 0;
@@ -316,15 +316,15 @@ pub(crate) fn R_AddMD3Surfaces(r: &mut Renderer, ent: EntIdx) {
                 ri_printf!(
                     PRINT_DEVELOPER,
                     "WARNING: no shader for surface %s in skin %s\n",
-                    surface.header.name.as_ptr(),
-                    skin.name.as_ptr()
+                    surface.header.name,
+                    skin.name
                 );
             } else if r.tr.shaders[shader].defaultShader != 0 {
                 ri_printf!(
                     PRINT_DEVELOPER,
                     "WARNING: shader %s in skin %s not found\n",
-                    r.tr.shaders[shader].name.as_ptr(),
-                    skin.name.as_ptr()
+                    r.tr.shaders[shader].name,
+                    skin.name
                 );
             }
         } else if surface.header.numShaders <= 0 {

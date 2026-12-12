@@ -113,12 +113,12 @@ pub(crate) fn sv_entity_num(gEnt: &sharedEntity_t) -> ComResult<usize> {
 /// Sends a command string to a client
 pub(crate) fn SV_GameSendServerCommand(sv: &mut ServerState, clientNum: c_int, text: &CStr) -> ComResult<()> {
     if clientNum == -1 {
-        SV_SendServerCommand!(&mut *sv, None, c"%s", text.as_ptr())?;
+        SV_SendServerCommand!(&mut *sv, None, c"%s", text)?;
     } else {
         if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
             return Ok(());
         }
-        SV_SendServerCommand!(&mut *sv, Some(clientNum as usize), c"%s", text.as_ptr())?;
+        SV_SendServerCommand!(&mut *sv, Some(clientNum as usize), c"%s", text)?;
     }
     Ok(())
 }
@@ -135,7 +135,7 @@ pub(crate) fn SV_GameDropClient(sv: &mut ServerState, clientNum: c_int, reason: 
 /// sets mins and maxs for inline bmodels
 pub(crate) fn SV_SetBrushModel(sv: &mut ServerState, ent: &mut sharedEntity_t, name: &CStr) -> ComResult<()> {
     if name.to_bytes().first() != Some(&b'*') {
-        return com_err!(ERR_DROP as c_int, c!("SV_SetBrushModel: %s isn't a brush model"), name.as_ptr());
+        return com_err!(ERR_DROP as c_int, c!("SV_SetBrushModel: %s isn't a brush model"), name);
     }
 
     let digits = CStr::from_bytes_until_nul(&name.to_bytes_with_nul()[1..]).unwrap_or_default();
@@ -626,12 +626,12 @@ pub fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
     Ok(match callnum {
         G_PRINT => {
             let s = vms(1)?;
-            com_printf!(c!("%s"), s.as_ptr());
+            com_printf!(c!("%s"), s);
             0
         }
         G_ERROR => {
             let s = vms(1)?;
-            return com_err!(ERR_DROP as c_int, c!("%s"), s.as_ptr());
+            return com_err!(ERR_DROP as c_int, c!("%s"), s);
         }
         G_MILLISECONDS => Sys_Milliseconds() as isize,
         G_CVAR_REGISTER => {

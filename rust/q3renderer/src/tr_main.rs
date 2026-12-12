@@ -1041,7 +1041,7 @@ pub(crate) fn R_SortDrawSurfs(r: &mut Renderer, first: usize, mut numDrawSurfs: 
 
         // no shader should ever have this sort type
         if sort == SS_BAD as f32 {
-            ri_error!(ERR_DROP, "Shader '%s'with sort == SS_BAD", name.as_ptr());
+            ri_error!(ERR_DROP, "Shader '%s'with sort == SS_BAD", name);
         }
 
         // if the mirror was completely clipped away, we may need to check another surface

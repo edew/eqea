@@ -52,7 +52,7 @@ pub(crate) fn SV_GetPlayerByName(sv: &ServerState) -> Option<usize> {
     }
 
     if Cmd_Argc() < 2 {
-        com_printf!(c"No player specified.\n".as_ptr());
+        com_printf!(c"No player specified.\n");
         return None;
     }
 
@@ -74,7 +74,7 @@ pub(crate) fn SV_GetPlayerByName(sv: &ServerState) -> Option<usize> {
         }
     }
 
-    com_printf!(c"Player %s is not on the server\n".as_ptr(), s.as_ptr());
+    com_printf!(c"Player %s is not on the server\n", s);
 
     None
 }
@@ -87,24 +87,24 @@ pub(crate) fn SV_GetPlayerByNum(sv: &ServerState) -> Option<usize> {
     }
 
     if Cmd_Argc() < 2 {
-        com_printf!(c"No player specified.\n".as_ptr());
+        com_printf!(c"No player specified.\n");
         return None;
     }
 
     let s = Cmd_Argv(1);
 
     if s.to_bytes().iter().any(|b| !b.is_ascii_digit()) {
-        com_printf!(c"Bad slot number: %s\n".as_ptr(), s.as_ptr());
+        com_printf!(c"Bad slot number: %s\n", s);
         return None;
     }
     let idnum = c_atoi(&s);
     if idnum < 0 || idnum >= sv_maxclients.get().integer() {
-        com_printf!(c"Bad client slot: %i\n".as_ptr(), idnum);
+        com_printf!(c"Bad client slot: %i\n", idnum);
         return None;
     }
 
     if sv.svs.clients[idnum as usize].state == 0 {
-        com_printf!(c"Client %i is not active\n".as_ptr(), idnum);
+        com_printf!(c"Client %i is not active\n", idnum);
         return None;
     }
     Some(idnum as usize)
@@ -127,7 +127,7 @@ pub fn SV_Map_f() -> ComResult<()> {
     // a typo at the server console won't end the game
     com_sprintf!(&mut expanded, c"maps/%s.bsp", map);
     if FS_ReadFile(cstr(&expanded))?.is_none() {
-        com_printf!(c"Can't find map %s\n".as_ptr(), expanded.as_ptr());
+        com_printf!(c"Can't find map %s\n", expanded);
         return Ok(());
     }
 
@@ -187,7 +187,7 @@ pub fn SV_MapRestart_f() -> ComResult<()> {
 
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
-        com_printf!(c"Server is not running.\n".as_ptr());
+        com_printf!(c"Server is not running.\n");
         return Ok(());
     }
 
@@ -208,7 +208,7 @@ pub fn SV_MapRestart_f() -> ComResult<()> {
     if sv_maxclients.get().modified() || sv_gametype.get().modified() {
         let mut mapname = [0 as c_char; MAX_QPATH as usize];
 
-        com_printf!(c"variable change -- restarting.\n".as_ptr());
+        com_printf!(c"variable change -- restarting.\n");
         // restart the map the slow way
         Q_strncpyz(&mut mapname, &Cvar_VariableString(c"mapname"));
 
@@ -263,7 +263,7 @@ pub fn SV_MapRestart_f() -> ComResult<()> {
             // this generally shouldn't happen, because the client
             // was connected before the level change
             SV_DropClient(sv, i, denied)?;
-            com_printf!(c"SV_MapRestart_f(%d): dropped client %i - denied!\n".as_ptr(), delay, i as c_int); // bk010125
+            com_printf!(c"SV_MapRestart_f(%d): dropped client %i - denied!\n", delay, i as c_int); // bk010125
             continue;
         }
 
@@ -295,12 +295,12 @@ pub fn SV_Kick_f() -> ComResult<()> {
     let sv = &mut *guard;
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
-        com_printf!(c"Server is not running.\n".as_ptr());
+        com_printf!(c"Server is not running.\n");
         return Ok(());
     }
 
     if Cmd_Argc() != 2 {
-        com_printf!(c"Usage: kick <player name>\nkick all = kick everyone\nkick allbots = kick all bots\n".as_ptr());
+        com_printf!(c"Usage: kick <player name>\nkick all = kick everyone\nkick allbots = kick all bots\n");
         return Ok(());
     }
 
@@ -333,7 +333,7 @@ pub fn SV_Kick_f() -> ComResult<()> {
         return Ok(());
     };
     if sv.svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(&mut *sv, None, c"print \"%s\"", c"Cannot kick host player\n".as_ptr())?;
+        SV_SendServerCommand!(&mut *sv, None, c"print \"%s\"", c"Cannot kick host player\n")?;
         return Ok(());
     }
 
@@ -349,16 +349,16 @@ fn ban_through_authorize_server(sv: &mut ServerState, cl: usize) {
     let authorize_server_name = CStr::from_bytes_with_nul(AUTHORIZE_SERVER_NAME).unwrap_or(c"");
     // look up the authorize server's IP
     if svs.authorizeAddress.ip[0] == 0 && svs.authorizeAddress.type_ != NA_BAD {
-        com_printf!(c"Resolving %s\n".as_ptr(), authorize_server_name.as_ptr());
+        com_printf!(c"Resolving %s\n", authorize_server_name);
         let Some(adr) = NET_StringToAdr(authorize_server_name) else {
-            com_printf!(c"Couldn't resolve address\n".as_ptr());
+            com_printf!(c"Couldn't resolve address\n");
             return;
         };
         svs.authorizeAddress = adr;
         svs.authorizeAddress.port = ShortSwap(PORT_AUTHORIZE as i16) as u16;
         com_printf!(
-            c"%s resolved to %i.%i.%i.%i:%i\n".as_ptr(),
-            authorize_server_name.as_ptr(),
+            c"%s resolved to %i.%i.%i.%i:%i\n",
+            authorize_server_name,
             svs.authorizeAddress.ip[0] as c_int,
             svs.authorizeAddress.ip[1] as c_int,
             svs.authorizeAddress.ip[2] as c_int,
@@ -374,13 +374,13 @@ fn ban_through_authorize_server(sv: &mut ServerState, cl: usize) {
         net_out_of_band_print!(
             NS_SERVER,
             svs.authorizeAddress,
-            c"banUser %i.%i.%i.%i".as_ptr(),
+            c"banUser %i.%i.%i.%i",
             ip[0] as c_int,
             ip[1] as c_int,
             ip[2] as c_int,
             ip[3] as c_int,
         );
-        com_printf!(c"%s was banned from coming back\n".as_ptr(), cl.name.as_ptr());
+        com_printf!(c"%s was banned from coming back\n", cl.name);
     }
 }
 
@@ -391,12 +391,12 @@ pub fn SV_Ban_f() -> ComResult<()> {
     let sv = &mut *guard;
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
-        com_printf!(c"Server is not running.\n".as_ptr());
+        com_printf!(c"Server is not running.\n");
         return Ok(());
     }
 
     if Cmd_Argc() != 2 {
-        com_printf!(c"Usage: banUser <player name>\n".as_ptr());
+        com_printf!(c"Usage: banUser <player name>\n");
         return Ok(());
     }
 
@@ -405,7 +405,7 @@ pub fn SV_Ban_f() -> ComResult<()> {
     };
 
     if sv.svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(&mut *sv, None, c"print \"%s\"", c"Cannot kick host player\n".as_ptr())?;
+        SV_SendServerCommand!(&mut *sv, None, c"print \"%s\"", c"Cannot kick host player\n")?;
         return Ok(());
     }
 
@@ -420,12 +420,12 @@ pub fn SV_BanNum_f() -> ComResult<()> {
     let sv = &mut *guard;
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
-        com_printf!(c"Server is not running.\n".as_ptr());
+        com_printf!(c"Server is not running.\n");
         return Ok(());
     }
 
     if Cmd_Argc() != 2 {
-        com_printf!(c"Usage: banClient <client number>\n".as_ptr());
+        com_printf!(c"Usage: banClient <client number>\n");
         return Ok(());
     }
 
@@ -433,7 +433,7 @@ pub fn SV_BanNum_f() -> ComResult<()> {
         return Ok(());
     };
     if sv.svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(&mut *sv, None, c"print \"%s\"", c"Cannot kick host player\n".as_ptr())?;
+        SV_SendServerCommand!(&mut *sv, None, c"print \"%s\"", c"Cannot kick host player\n")?;
         return Ok(());
     }
 
@@ -447,12 +447,12 @@ pub fn SV_KickNum_f() -> ComResult<()> {
     let sv = &mut *guard;
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
-        com_printf!(c"Server is not running.\n".as_ptr());
+        com_printf!(c"Server is not running.\n");
         return Ok(());
     }
 
     if Cmd_Argc() != 2 {
-        com_printf!(c"Usage: kicknum <client number>\n".as_ptr());
+        com_printf!(c"Usage: kicknum <client number>\n");
         return Ok(());
     }
 
@@ -460,7 +460,7 @@ pub fn SV_KickNum_f() -> ComResult<()> {
         return Ok(());
     };
     if sv.svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(&mut *sv, None, c"print \"%s\"", c"Cannot kick host player\n".as_ptr())?;
+        SV_SendServerCommand!(&mut *sv, None, c"print \"%s\"", c"Cannot kick host player\n")?;
         return Ok(());
     }
 
@@ -474,57 +474,57 @@ pub fn SV_Status_f() -> ComResult<()> {
     let sv: &ServerState = &guard;
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
-        com_printf!(c"Server is not running.\n".as_ptr());
+        com_printf!(c"Server is not running.\n");
         return Ok(());
     }
 
-    com_printf!(c"map: %s\n".as_ptr(), sv_mapname.get().string().as_ptr());
+    com_printf!(c"map: %s\n", sv_mapname.get().string());
 
-    com_printf!(c"num score ping name            lastmsg address               qport rate\n".as_ptr());
-    com_printf!(c"--- ----- ---- --------------- ------- --------------------- ----- -----\n".as_ptr());
+    com_printf!(c"num score ping name            lastmsg address               qport rate\n");
+    com_printf!(c"--- ----- ---- --------------- ------- --------------------- ----- -----\n");
     for (i, cl) in sv.svs.clients.iter().enumerate().take(maxclients()) {
         let i = i as c_int;
         if cl.state == 0 {
             continue;
         }
-        com_printf!(c"%3i ".as_ptr(), i);
+        com_printf!(c"%3i ", i);
         let ps = sv.game_client(i);
-        com_printf!(c"%5i ".as_ptr(), ps.persistant[PERS_SCORE as usize]);
+        com_printf!(c"%5i ", ps.persistant[PERS_SCORE as usize]);
 
         if cl.state == CS_CONNECTED {
-            com_printf!(c"CNCT ".as_ptr());
+            com_printf!(c"CNCT ");
         } else if cl.state == CS_ZOMBIE {
-            com_printf!(c"ZMBI ".as_ptr());
+            com_printf!(c"ZMBI ");
         } else {
             let ping = if cl.ping < 9999 { cl.ping } else { 9999 };
-            com_printf!(c"%4i ".as_ptr(), ping);
+            com_printf!(c"%4i ", ping);
         }
 
-        com_printf!(c"%s".as_ptr(), cl.name.as_ptr());
+        com_printf!(c"%s", cl.name);
         // TTimo adding a ^7 to reset the color
         // NOTE: colored names in status breaks the padding (WONTFIX)
-        com_printf!(c"^7".as_ptr());
+        com_printf!(c"^7");
         let l = (16usize).wrapping_sub(cstr(&cl.name).to_bytes().len()) as c_int;
         for _j in 0..l {
-            com_printf!(c" ".as_ptr());
+            com_printf!(c" ");
         }
 
-        com_printf!(c"%7i ".as_ptr(), sv.svs.time.wrapping_sub(cl.lastPacketTime));
+        com_printf!(c"%7i ", sv.svs.time.wrapping_sub(cl.lastPacketTime));
 
         let s = NET_AdrToString(cl.netchan.remoteAddress);
-        com_printf!(c"%s".as_ptr(), s.as_ptr());
+        com_printf!(c"%s", s);
         let l = (22usize).wrapping_sub(s.to_bytes().len()) as c_int;
         for _j in 0..l {
-            com_printf!(c" ".as_ptr());
+            com_printf!(c" ");
         }
 
-        com_printf!(c"%5i".as_ptr(), cl.netchan.qport);
+        com_printf!(c"%5i", cl.netchan.qport);
 
-        com_printf!(c" %5i".as_ptr(), cl.rate);
+        com_printf!(c" %5i", cl.rate);
 
-        com_printf!(c"\n".as_ptr());
+        com_printf!(c"\n");
     }
-    com_printf!(c"\n".as_ptr());
+    com_printf!(c"\n");
     Ok(())
 }
 
@@ -535,7 +535,7 @@ pub fn SV_ConSay_f() -> ComResult<()> {
 
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
-        com_printf!(c"Server is not running.\n".as_ptr());
+        com_printf!(c"Server is not running.\n");
         return Ok(());
     }
 
@@ -557,7 +557,7 @@ pub fn SV_ConSay_f() -> ComResult<()> {
     let p = std::ffi::CString::new(p).unwrap_or_default();
     Q_strcat(&mut text, &p);
 
-    SV_SendServerCommand!(&mut *sv, None, c"chat \"%s\n\"", text.as_ptr())?;
+    SV_SendServerCommand!(&mut *sv, None, c"chat \"%s\n\"", text)?;
     Ok(())
 }
 
@@ -575,14 +575,14 @@ pub fn SV_Heartbeat_f() -> ComResult<()> {
 
 /// Examine the serverinfo string
 pub fn SV_Serverinfo_f() -> ComResult<()> {
-    com_printf!(c"Server info settings:\n".as_ptr());
+    com_printf!(c"Server info settings:\n");
     Info_Print(&Cvar_InfoString(CVAR_SERVERINFO));
     Ok(())
 }
 
 /// Examine or change the serverinfo string
 pub fn SV_Systeminfo_f() -> ComResult<()> {
-    com_printf!(c"System info settings:\n".as_ptr());
+    com_printf!(c"System info settings:\n");
     Info_Print(&Cvar_InfoString(CVAR_SYSTEMINFO));
     Ok(())
 }
@@ -591,12 +591,12 @@ pub fn SV_Systeminfo_f() -> ComResult<()> {
 pub fn SV_DumpUser_f() -> ComResult<()> {
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
-        com_printf!(c"Server is not running.\n".as_ptr());
+        com_printf!(c"Server is not running.\n");
         return Ok(());
     }
 
     if Cmd_Argc() != 2 {
-        com_printf!(c"Usage: info <userid>\n".as_ptr());
+        com_printf!(c"Usage: info <userid>\n");
         return Ok(());
     }
 
@@ -606,8 +606,8 @@ pub fn SV_DumpUser_f() -> ComResult<()> {
         return Ok(());
     };
 
-    com_printf!(c"userinfo\n".as_ptr());
-    com_printf!(c"--------\n".as_ptr());
+    com_printf!(c"userinfo\n");
+    com_printf!(c"--------\n");
     Info_Print(cstr(&sv.svs.clients[cl].userinfo));
     Ok(())
 }

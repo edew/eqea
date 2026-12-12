@@ -6,7 +6,7 @@
 //! -0.0), and the truncation and return value.
 
 use q3shared::qvm_fmt::{c_snprintf, QvmArg};
-use std::ffi::{c_char, c_int, c_long, CStr, CString};
+use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, CStr, CString};
 
 extern "C" {
     fn snprintf(d: *mut c_char, n: usize, fmt: *const c_char, ...) -> c_int;
@@ -26,6 +26,62 @@ impl Rng {
     }
 }
 
+/// An argument as the real `snprintf` takes it (`cval`: the C's types, raw
+/// pointers included) and as `c_snprintf` takes it (`ours`: `&CStr`,
+/// `Option<&CStr>` for NULL, an address for `%p`)
+trait Arg: Copy {
+    type C;
+    type O: QvmArg;
+    fn cval(self) -> Self::C;
+    fn ours(self) -> Self::O;
+}
+
+macro_rules! plain_arg {
+    ($($t:ty),*) => {$(
+        impl Arg for $t {
+            type C = $t;
+            type O = $t;
+            fn cval(self) -> $t {
+                self
+            }
+            fn ours(self) -> $t {
+                self
+            }
+        }
+    )*};
+}
+plain_arg!(c_int, c_long, c_uint, c_ulong, usize, f64, &'static str);
+
+/// A `char *` argument: a string or NULL
+#[derive(Clone, Copy, Debug)]
+struct S<'a>(Option<&'a CStr>);
+
+impl<'a> Arg for S<'a> {
+    type C = *const c_char;
+    type O = Option<&'a CStr>;
+    fn cval(self) -> *const c_char {
+        self.0.map_or(std::ptr::null(), CStr::as_ptr)
+    }
+    fn ours(self) -> Self::O {
+        self.0
+    }
+}
+
+/// A `%p` argument: a pointer, or `c_snprintf`'s address
+#[derive(Clone, Copy, Debug)]
+struct P(*const u8);
+
+impl Arg for P {
+    type C = *const u8;
+    type O = usize;
+    fn cval(self) -> *const u8 {
+        self.0
+    }
+    fn ours(self) -> usize {
+        self.0 as usize
+    }
+}
+
 /// Both formatters on `fmt` and the arguments into a buffer of `n` bytes
 macro_rules! same {
     ($n:expr, $fmt:expr $(, $a:expr)*) => {{
@@ -33,9 +89,9 @@ macro_rules! same {
         let f = CString::new(fmt).unwrap();
         let mut want = vec![0x55 as c_char; $n];
         // SAFETY: the format and the arguments agree, as written by the caller
-        let wn = unsafe { snprintf(want.as_mut_ptr(), want.len(), f.as_ptr() $(, $a)*) };
+        let wn = unsafe { snprintf(want.as_mut_ptr(), want.len(), f.as_ptr() $(, Arg::cval($a))*) };
         let mut got = vec![0x55 as c_char; $n];
-        let gn = c_snprintf(&mut got, f.as_ptr(), &[$(&$a as &dyn QvmArg),*]);
+        let gn = c_snprintf(&mut got, &f, &[$(&Arg::ours($a) as &dyn QvmArg),*]);
         let show = |b: &[c_char]| String::from_utf8_lossy(&b.iter().map(|&c| c as u8).collect::<Vec<u8>>()).into_owned();
         let args: Vec<String> = vec![$(format!("{:?}", $a)),*];
         assert_eq!((wn, show(&want)), (gn, show(&got)), "format {fmt:?} args {args:?}");
@@ -243,7 +299,7 @@ fn chars_strings_pointers_percent() {
             for w in ["", "1", "3", "9", "30"] {
                 for p in ["", ".0", ".1", ".3", ".5", ".6", ".7", ".30"] {
                     let f = format!("[%{fl}{w}{p}s]");
-                    let sp = s.as_ptr();
+                    let sp = S(Some(s));
                     same!(256, f, sp);
                     same!(4, f, sp);
                 }
@@ -251,7 +307,7 @@ fn chars_strings_pointers_percent() {
         }
     }
     // NULL strings
-    let null: *const c_char = std::ptr::null();
+    let null = S(None);
     for f in ["%s", "%10s", "%-10s", "%.3s", "%.5s", "%.6s", "%.9s", "%.0s", "%8.2s", "%-8.7s"] {
         same!(256, f, null);
     }
@@ -262,16 +318,16 @@ fn chars_strings_pointers_percent() {
     same!(256, "%c|", 0 as c_int);
     same!(256, "%c|x", 321 as c_int);
     same!(256, "100%%|%5%|%-5%|%%%d", 3 as c_int);
-    same!(256, "%s=%i (%u) %x %-24s|", c"a".as_ptr(), -5 as c_int, 3 as c_int, 0xbeef as c_int, c"left".as_ptr());
+    same!(256, "%s=%i (%u) %x %-24s|", S(Some(c"a")), -5 as c_int, 3 as c_int, 0xbeef as c_int, S(Some(c"left")));
     // %p
     let x = 5u32;
-    for (f, p) in [("%p", &x as *const u32), ("%20p", &x), ("%-20p|", &x), ("%p", std::ptr::null()), ("%12p", std::ptr::null()), ("%-12p|", std::ptr::null())] {
+    for (f, p) in [("%p", P(&x as *const u32 as *const u8)), ("%20p", P(&x as *const u32 as *const u8)), ("%-20p|", P(&x as *const u32 as *const u8)), ("%p", P(std::ptr::null())), ("%12p", P(std::ptr::null())), ("%-12p|", P(std::ptr::null()))] {
         same!(256, f, p);
     }
-    same!(256, "%p", usize::MAX as *const u8);
+    same!(256, "%p", P(usize::MAX as *const u8));
     // * width and precision
     for (w, p) in [(5 as c_int, 2 as c_int), (-5, 2), (5, -2), (0, 0), (-12, 3), (20, 0)] {
-        same!(256, "[%*d|%-*d|%.*s|%*.*s|%*.*f]", w, 42 as c_int, w, 42 as c_int, p, c"abcdef".as_ptr(), w, p, c"abcdef".as_ptr(), w, p, 3.14159f64);
+        same!(256, "[%*d|%-*d|%.*s|%*.*s|%*.*f]", w, 42 as c_int, w, 42 as c_int, p, S(Some(c"abcdef")), w, p, S(Some(c"abcdef")), w, p, 3.14159f64);
     }
     // plain text, no conversions, and nothing at all
     same!(256, "{}", "");
@@ -280,11 +336,11 @@ fn chars_strings_pointers_percent() {
     same!(1, "plain\n");
     // truncation and the full length
     for n in 0..30 {
-        same!(n, "%s-%d-%f-%x", c"truncate me please".as_ptr(), 12345 as c_int, 2.5f64, 255 as c_int);
+        same!(n, "%s-%d-%f-%x", S(Some(c"truncate me please")), 12345 as c_int, 2.5f64, 255 as c_int);
     }
     let long = CString::new("x".repeat(5000)).unwrap();
-    same!(4095, "%s", long.as_ptr());
-    same!(4095, "pre %s post", long.as_ptr());
+    same!(4095, "%s", S(Some(&long)));
+    same!(4095, "pre %s post", S(Some(&long)));
     let _ = &mut r;
 }
 
@@ -292,6 +348,6 @@ fn chars_strings_pointers_percent() {
 fn trailing_percent_is_literal_as_glibc_prints_it() {
     // the C leaves these undefined; the formatter echoes them
     let mut got = [0 as c_char; 16];
-    c_snprintf(&mut got, c"50%".as_ptr(), &[]);
+    c_snprintf(&mut got, c"50%", &[]);
     assert_eq!(q3shared::q_shared::cstr(&got).to_bytes(), b"50%");
 }

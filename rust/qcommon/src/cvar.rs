@@ -185,9 +185,9 @@ pub fn Cvar_Get(var_name: &CStr, var_value: &CStr, flags: c_int) -> ComResult<Cv
         if let Some(reset) = warn {
             q3shared::com_dprintf!(
                 c!("Warning: cvar \"%s\" given initial values: \"%s\" and \"%s\"\n"),
-                var_name.as_ptr(),
-                reset.as_ptr(),
-                var_value.as_ptr(),
+                var_name,
+                reset,
+                var_value,
             );
         }
         if let Some(s) = latched {
@@ -264,7 +264,7 @@ fn set2_locked(slot: &mut CvarSlot, var_name: &CStr, value: Option<&CStr>, force
 /// exist is made (`None` when there is no value). `force` skips the ROM,
 /// INIT, LATCH and CHEAT protections.
 pub fn Cvar_Set2(var_name: &CStr, value: Option<&CStr>, force: bool) -> ComResult<Option<CvarRef>> {
-    q3shared::com_dprintf!(c!("Cvar_Set2: %s %s\n"), var_name.as_ptr(), value.map_or(c!("(null)"), |v| v.as_ptr()));
+    q3shared::com_dprintf!(c!("Cvar_Set2: %s %s\n"), var_name, value);
 
     let mut var_name = var_name;
     if !validate_string(var_name) {
@@ -461,7 +461,7 @@ pub fn Cvar_WriteVariables(f: c_int) -> ComResult<()> {
         let mut line = [b"seta ".as_slice(), name.to_bytes(), b" \"", value.to_bytes(), b"\"\n"].concat();
         line.truncate(1023);
         let line = CString::new(line).unwrap_or_default();
-        fs_printf!(f, c!("%s"), line.as_ptr())?;
+        fs_printf!(f, c!("%s"), line)?;
     }
     Ok(())
 }
@@ -596,7 +596,7 @@ pub fn Cvar_Update(vm_cvar: &mut vmCvar_t) -> ComResult<()> {
         return q3shared::com_err!(
             ERR_DROP,
             c!("Cvar_Update: src %s length %d exceeds MAX_CVAR_VALUE_STRING"),
-            string.as_ptr(),
+            string,
             len as c_int,
         );
     }

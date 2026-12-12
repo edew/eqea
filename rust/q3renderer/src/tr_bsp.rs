@@ -409,7 +409,7 @@ fn R_LoadLightmaps(r: &mut Renderer, w: &world_t, file: &[u8]) {
     let mut i: c_int = 0;
     while i < numLightmaps {
         if i >= MAX_LIGHTMAPS {
-            ri_error!(ERR_DROP, "LoadMap: more than %i lightmaps in %s", MAX_LIGHTMAPS, w.name.as_ptr());
+            ri_error!(ERR_DROP, "LoadMap: more than %i lightmaps in %s", MAX_LIGHTMAPS, w.name);
         }
         // expand the 24 bit on-disk to 32 bit
         // (a lightmap that reaches past the end of the file is read as 0 past it)
@@ -1298,7 +1298,7 @@ fn R_LoadSubmodels(r: &mut Renderer, w: &mut world_t, l: &[u8]) {
     for (i, rec) in l.chunks_exact(size_of::<dmodel_t>()).enumerate() {
         let Some(model) = R_AllocModel(r) else {
             // assert( model != NULL );			// this should never happen
-            ri_error!(ERR_DROP, "R_LoadSubmodels: R_AllocModel() failed in %s", w.name.as_ptr());
+            ri_error!(ERR_DROP, "R_LoadSubmodels: R_AllocModel() failed in %s", w.name);
         };
 
         let out = &mut w.bmodels[i];
@@ -1678,7 +1678,7 @@ fn parse_worldspawn(r: &mut Renderer, es: &[c_char], lightGridSize: &mut vec3_t)
         let mut s = c"vertexremapshader";
         if Q_strncmp(&keyname, s, s.to_bytes().len() as c_int) == 0 {
             let Some(semi) = value.to_bytes().iter().position(|&c| c == b';') else {
-                ri_printf!(PRINT_WARNING, "WARNING: no semi colon in vertexshaderremap '%s'\n", value.as_ptr());
+                ri_printf!(PRINT_WARNING, "WARNING: no semi colon in vertexshaderremap '%s'\n", value);
                 break;
             };
             let (old, new) = (&value.to_bytes()[..semi], &value.to_bytes()[semi + 1..]);
@@ -1691,7 +1691,7 @@ fn parse_worldspawn(r: &mut Renderer, es: &[c_char], lightGridSize: &mut vec3_t)
         s = c"remapshader";
         if Q_strncmp(&keyname, s, s.to_bytes().len() as c_int) == 0 {
             let Some(semi) = value.to_bytes().iter().position(|&c| c == b';') else {
-                ri_printf!(PRINT_WARNING, "WARNING: no semi colon in shaderremap '%s'\n", value.as_ptr());
+                ri_printf!(PRINT_WARNING, "WARNING: no semi colon in shaderremap '%s'\n", value);
                 break;
             };
             let (old, new) = (&value.to_bytes()[..semi], &value.to_bytes()[semi + 1..]);
@@ -1756,7 +1756,7 @@ pub(crate) fn RE_LoadWorldMap(r: &mut Renderer, name: &CStr) {
 
     // load it
     let Some(file) = ri!(FS_ReadFile(name)) else {
-        ri_error!(ERR_DROP, "RE_LoadWorldMap: %s not found", name.as_ptr());
+        ri_error!(ERR_DROP, "RE_LoadWorldMap: %s not found", name);
     };
 
     // clear tr.world so if the level fails to load, the next
@@ -1777,14 +1777,14 @@ pub(crate) fn RE_LoadWorldMap(r: &mut Renderer, name: &CStr) {
         ri_error!(
             ERR_DROP,
             "RE_LoadWorldMap: %s has wrong version number (%i should be %i)",
-            name.as_ptr(),
+            name,
             version,
             BSP_VERSION
         );
     }
     if let Err(why) = check_world(&file) {
         let why = CString::new(why).unwrap();
-        ri_error!(ERR_DROP, "RE_LoadWorldMap: %s %s", name.as_ptr(), why.as_ptr());
+        ri_error!(ERR_DROP, "RE_LoadWorldMap: %s %s", name, why);
     }
 
     // load into heap

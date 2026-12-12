@@ -33,20 +33,3 @@ pub fn chars(s: &CStr) -> &[c_char] {
 pub fn cstr(buf: &[c_char]) -> &CStr {
     CStr::from_bytes_until_nul(bytes(buf)).unwrap_or(c"")
 }
-
-/// The C string a pointer points to (`None` for NULL): what `cfmt!`'s `%s`
-/// reads from the pointers the call sites pass, the `c!` literals and the
-/// `.as_ptr()` of C strings and buffers.
-///
-/// Safe in signature because the call sites' pointers are always those: a
-/// pointer to a NUL-terminated string that outlives the call. This is the
-/// one raw dereference left of what `snprintf` was.
-#[inline]
-pub fn cstr_at<'a>(p: *const c_char) -> Option<&'a CStr> {
-    if p.is_null() {
-        return None;
-    }
-    // SAFETY: as above, p points to a NUL-terminated string that lives
-    // through the formatting call
-    Some(unsafe { CStr::from_ptr(p) })
-}

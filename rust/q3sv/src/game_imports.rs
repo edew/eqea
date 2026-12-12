@@ -59,11 +59,11 @@ fn elements(region: &Region, stride: c_int) -> usize {
 
 impl GameImports for ServerImports {
     fn Printf(&self, fmt: &CStr) -> ComResult<()> {
-        com_printf!(c"%s".as_ptr(), fmt.as_ptr());
+        com_printf!(c"%s", fmt);
         Ok(())
     }
     fn Error(&self, fmt: &CStr) -> ComResult<()> {
-        com_err!(ERR_DROP as c_int, c"%s".as_ptr(), fmt.as_ptr())
+        com_err!(ERR_DROP as c_int, c"%s", fmt)
     }
     fn Milliseconds(&self) -> ComResult<c_int> {
         Ok(Sys_Milliseconds())
@@ -154,7 +154,7 @@ impl GameImports for ServerImports {
     }
     fn SetBrushModel(&self, ent: &mut sharedEntity_t, name: Option<&CStr>) -> ComResult<()> {
         let Some(name) = name else {
-            return com_err!(ERR_DROP as c_int, c"SV_SetBrushModel: NULL".as_ptr());
+            return com_err!(ERR_DROP as c_int, c"SV_SetBrushModel: NULL");
         };
         SV_SetBrushModel(&mut enter(), ent, name)
     }

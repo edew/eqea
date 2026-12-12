@@ -158,7 +158,7 @@ pub fn R_RemapShader(r: &mut Renderer, shaderName: &CStr, newShaderName: &CStr, 
         sh = R_GetShaderByHandle(r, h);
     }
     if sh == r.tr.defaultShader {
-        ri_printf!(PRINT_WARNING, "WARNING: R_RemapShader: shader %s not found\n", shaderName.as_ptr());
+        ri_printf!(PRINT_WARNING, "WARNING: R_RemapShader: shader %s not found\n", shaderName);
         return;
     }
 
@@ -169,7 +169,7 @@ pub fn R_RemapShader(r: &mut Renderer, shaderName: &CStr, newShaderName: &CStr, 
     }
 
     if sh2 == r.tr.defaultShader {
-        ri_printf!(PRINT_WARNING, "WARNING: R_RemapShader: new shader %s not found\n", newShaderName.as_ptr());
+        ri_printf!(PRINT_WARNING, "WARNING: R_RemapShader: new shader %s not found\n", newShaderName);
         return;
     }
 
@@ -193,14 +193,14 @@ fn ParseVector(name: &[c_char], text: Text, count: usize, v: &mut [f32]) -> qboo
     // FIXME: spaces are currently required after parens, should change parseext...
     let mut token = COM_ParseExt(text, false);
     if token.to_bytes() != b"(" {
-        ri_printf!(PRINT_WARNING, "WARNING: missing parenthesis in shader '%s'\n", name.as_ptr());
+        ri_printf!(PRINT_WARNING, "WARNING: missing parenthesis in shader '%s'\n", name);
         return qfalse;
     }
 
     for i in 0..count {
         token = COM_ParseExt(text, false);
         if token.to_bytes().is_empty() {
-            ri_printf!(PRINT_WARNING, "WARNING: missing vector element in shader '%s'\n", name.as_ptr());
+            ri_printf!(PRINT_WARNING, "WARNING: missing vector element in shader '%s'\n", name);
             return qfalse;
         }
         v[i] = atof(&token) as f32;
@@ -208,7 +208,7 @@ fn ParseVector(name: &[c_char], text: Text, count: usize, v: &mut [f32]) -> qboo
 
     token = COM_ParseExt(text, false);
     if token.to_bytes() != b")" {
-        ri_printf!(PRINT_WARNING, "WARNING: missing parenthesis in shader '%s'\n", name.as_ptr());
+        ri_printf!(PRINT_WARNING, "WARNING: missing parenthesis in shader '%s'\n", name);
         return qfalse;
     }
 
@@ -227,8 +227,8 @@ fn NameToAFunc(name: &[c_char], funcname: &CStr) -> c_uint {
     ri_printf!(
         PRINT_WARNING,
         "WARNING: invalid alphaFunc name '%s' in shader '%s'\n",
-        funcname.as_ptr(),
-        name.as_ptr()
+        funcname,
+        name
     );
     0
 }
@@ -257,8 +257,8 @@ fn NameToSrcBlendMode(shname: &[c_char], name: &CStr) -> c_int {
     ri_printf!(
         PRINT_WARNING,
         "WARNING: unknown blend mode '%s' in shader '%s', substituting GL_ONE\n",
-        name.as_ptr(),
-        shname.as_ptr()
+        name,
+        shname
     );
     GLS_SRCBLEND_ONE as c_int
 }
@@ -285,8 +285,8 @@ fn NameToDstBlendMode(shname: &[c_char], name: &CStr) -> c_int {
     ri_printf!(
         PRINT_WARNING,
         "WARNING: unknown blend mode '%s' in shader '%s', substituting GL_ONE\n",
-        name.as_ptr(),
-        shname.as_ptr()
+        name,
+        shname
     );
     GLS_DSTBLEND_ONE as c_int
 }
@@ -309,8 +309,8 @@ fn NameToGenFunc(shname: &[c_char], funcname: &CStr) -> genFunc_t {
     ri_printf!(
         PRINT_WARNING,
         "WARNING: invalid genfunc name '%s' in shader '%s'\n",
-        funcname.as_ptr(),
-        shname.as_ptr()
+        funcname,
+        shname
     );
     GF_SIN
 }
@@ -320,7 +320,7 @@ macro_rules! next_or_return {
     ($name:expr, $text:expr, $msg:literal) => {{
         let t = COM_ParseExt($text, false);
         if t.to_bytes().is_empty() {
-            ri_printf!(PRINT_WARNING, $msg, $name.as_ptr());
+            ri_printf!(PRINT_WARNING, $msg, $name);
             return;
         }
         t
@@ -347,7 +347,7 @@ fn ParseWaveForm(name: &[c_char], text: Text, wave: &mut waveForm_t) {
 
 fn ParseTexMod(name: &[c_char], text: Text, stage: &mut shaderStage_t) {
     if stage.bundle[0].numTexMods == TR_MAX_TEXMODS {
-        ri_error!(ERR_DROP, "ERROR: too many tcMod stages in shader '%s'\n", name.as_ptr());
+        ri_error!(ERR_DROP, "ERROR: too many tcMod stages in shader '%s'\n", name);
     }
 
     stage.bundle[0].texMods.push(texModInfo_t::default());
@@ -451,7 +451,7 @@ fn ParseTexMod(name: &[c_char], text: Text, stage: &mut shaderStage_t) {
     else if is!(token, c"entityTranslate") {
         tmi.type_ = TMOD_ENTITY_TRANSLATE;
     } else {
-        ri_printf!(PRINT_WARNING, "WARNING: unknown tcMod '%s' in shader '%s'\n", token.as_ptr(), name.as_ptr());
+        ri_printf!(PRINT_WARNING, "WARNING: unknown tcMod '%s' in shader '%s'\n", token, name);
     }
 }
 
@@ -496,7 +496,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameter for 'map' keyword in shader '%s'\n",
-                    shader.name.as_ptr()
+                    shader.name
                 );
                 return qfalse;
             }
@@ -524,8 +524,8 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                     ri_printf!(
                         PRINT_WARNING,
                         "WARNING: R_FindImageFile could not find '%s' in shader '%s'\n",
-                        token.as_ptr(),
-                        shader.name.as_ptr()
+                        token,
+                        shader.name
                     );
                     return qfalse;
                 }
@@ -540,7 +540,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameter for 'clampmap' keyword in shader '%s'\n",
-                    shader.name.as_ptr()
+                    shader.name
                 );
                 return qfalse;
             }
@@ -556,8 +556,8 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: R_FindImageFile could not find '%s' in shader '%s'\n",
-                    token.as_ptr(),
-                    shader.name.as_ptr()
+                    token,
+                    shader.name
                 );
                 return qfalse;
             }
@@ -571,7 +571,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameter for 'animMmap' keyword in shader '%s'\n",
-                    shader.name.as_ptr()
+                    shader.name
                 );
                 return qfalse;
             }
@@ -596,8 +596,8 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                         ri_printf!(
                             PRINT_WARNING,
                             "WARNING: R_FindImageFile could not find '%s' in shader '%s'\n",
-                            token.as_ptr(),
-                            shader.name.as_ptr()
+                            token,
+                            shader.name
                         );
                         return qfalse;
                     }
@@ -610,7 +610,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameter for 'videoMmap' keyword in shader '%s'\n",
-                    shader.name.as_ptr()
+                    shader.name
                 );
                 return qfalse;
             }
@@ -634,7 +634,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameter for 'alphaFunc' keyword in shader '%s'\n",
-                    shader.name.as_ptr()
+                    shader.name
                 );
                 return qfalse;
             }
@@ -651,7 +651,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameter for 'depthfunc' keyword in shader '%s'\n",
-                    shader.name.as_ptr()
+                    shader.name
                 );
                 return qfalse;
             }
@@ -664,8 +664,8 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: unknown depthfunc '%s' in shader '%s'\n",
-                    token.as_ptr(),
-                    shader.name.as_ptr()
+                    token,
+                    shader.name
                 );
                 continue;
             }
@@ -686,7 +686,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parm for blendFunc in shader '%s'\n",
-                    shader.name.as_ptr()
+                    shader.name
                 );
                 continue;
             }
@@ -709,7 +709,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                     ri_printf!(
                         PRINT_WARNING,
                         "WARNING: missing parm for blendFunc in shader '%s'\n",
-                        shader.name.as_ptr()
+                        shader.name
                     );
                     continue;
                 }
@@ -730,7 +730,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameters for rgbGen in shader '%s'\n",
-                    shader.name.as_ptr()
+                    shader.name
                 );
                 continue;
             }
@@ -771,8 +771,8 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: unknown rgbGen parameter '%s' in shader '%s'\n",
-                    token.as_ptr(),
-                    shader.name.as_ptr()
+                    token,
+                    shader.name
                 );
                 continue;
             }
@@ -786,7 +786,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameters for alphaGen in shader '%s'\n",
-                    shader.name.as_ptr()
+                    shader.name
                 );
                 continue;
             }
@@ -818,7 +818,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                     ri_printf!(
                         PRINT_WARNING,
                         "WARNING: missing range parameter for alphaGen portal in shader '%s', defaulting to 256\n",
-                        shader.name.as_ptr()
+                        shader.name
                     );
                 } else {
                     shader.portalRange = atof(&token) as f32;
@@ -827,8 +827,8 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: unknown alphaGen parameter '%s' in shader '%s'\n",
-                    token.as_ptr(),
-                    shader.name.as_ptr()
+                    token,
+                    shader.name
                 );
                 continue;
             }
@@ -839,7 +839,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
         else if is!(token, c"texgen") || is!(token, c"tcGen") {
             token = COM_ParseExt(text, false);
             if token.to_bytes().is_empty() {
-                ri_printf!(PRINT_WARNING, "WARNING: missing texgen parm in shader '%s'\n", shader.name.as_ptr());
+                ri_printf!(PRINT_WARNING, "WARNING: missing texgen parm in shader '%s'\n", shader.name);
                 continue;
             }
 
@@ -855,7 +855,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
 
                 stage.bundle[0].tcGen = TCGEN_VECTOR;
             } else {
-                ri_printf!(PRINT_WARNING, "WARNING: unknown texgen parm in shader '%s'\n", shader.name.as_ptr());
+                ri_printf!(PRINT_WARNING, "WARNING: unknown texgen parm in shader '%s'\n", shader.name);
             }
         }
         //
@@ -892,8 +892,8 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
             ri_printf!(
                 PRINT_WARNING,
                 "WARNING: unknown parameter '%s' in shader '%s'\n",
-                token.as_ptr(),
-                shader.name.as_ptr()
+                token,
+                shader.name
             );
             return qfalse;
         }
@@ -951,7 +951,7 @@ fn ParseDeform(shader: &mut shader_t, text: Text) {
     let mut token = next_or_return!(shader.name, text, "WARNING: missing deform parm in shader '%s'\n");
 
     if shader.numDeforms == MAX_SHADER_DEFORMS {
-        ri_printf!(PRINT_WARNING, "WARNING: MAX_SHADER_DEFORMS in '%s'\n", shader.name.as_ptr());
+        ri_printf!(PRINT_WARNING, "WARNING: MAX_SHADER_DEFORMS in '%s'\n", shader.name);
         return;
     }
 
@@ -1005,7 +1005,7 @@ fn ParseDeform(shader: &mut shader_t, text: Text) {
             ri_printf!(
                 PRINT_WARNING,
                 "WARNING: illegal div value of 0 in deformVertexes command for shader '%s'\n",
-                shader.name.as_ptr()
+                shader.name
             );
         }
 
@@ -1039,8 +1039,8 @@ fn ParseDeform(shader: &mut shader_t, text: Text) {
     ri_printf!(
         PRINT_WARNING,
         "WARNING: unknown deformVertexes subtype '%s' found in shader '%s'\n",
-        token.as_ptr(),
-        shader.name.as_ptr()
+        token,
+        shader.name
     );
 }
 
@@ -1192,8 +1192,8 @@ fn ParseShader(r: &mut Renderer, w: &mut Work, text: Text) -> qboolean {
         ri_printf!(
             PRINT_WARNING,
             "WARNING: expecting '{', found '%s' instead in shader '%s'\n",
-            token.as_ptr(),
-            w.shader.name.as_ptr()
+            token,
+            w.shader.name
         );
         return qfalse;
     }
@@ -1201,7 +1201,7 @@ fn ParseShader(r: &mut Renderer, w: &mut Work, text: Text) -> qboolean {
     loop {
         token = COM_ParseExt(text, true);
         if token.to_bytes().is_empty() {
-            ri_printf!(PRINT_WARNING, "WARNING: no concluding '}' in shader %s\n", w.shader.name.as_ptr());
+            ri_printf!(PRINT_WARNING, "WARNING: no concluding '}' in shader %s\n", w.shader.name);
             return qfalse;
         }
 
@@ -1213,7 +1213,7 @@ fn ParseShader(r: &mut Renderer, w: &mut Work, text: Text) -> qboolean {
         else if c0(&token) == b'{' {
             // (no bound in the C: it writes past stages[])
             if s >= MAX_SHADER_STAGES as usize {
-                ri_printf!(PRINT_WARNING, "WARNING: too many stages in shader %s\n", w.shader.name.as_ptr());
+                ri_printf!(PRINT_WARNING, "WARNING: too many stages in shader %s\n", w.shader.name);
                 return qfalse;
             }
             let mut stage = std::mem::take(&mut w.stages[s]);
@@ -1309,7 +1309,7 @@ fn ParseShader(r: &mut Renderer, w: &mut Work, text: Text) -> qboolean {
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parm for 'fogParms' keyword in shader '%s'\n",
-                    w.shader.name.as_ptr()
+                    w.shader.name
                 );
                 continue;
             }
@@ -1338,7 +1338,7 @@ fn ParseShader(r: &mut Renderer, w: &mut Work, text: Text) -> qboolean {
         else if is!(token, c"cull") {
             token = COM_ParseExt(text, false);
             if token.to_bytes().is_empty() {
-                ri_printf!(PRINT_WARNING, "WARNING: missing cull parms in shader '%s'\n", w.shader.name.as_ptr());
+                ri_printf!(PRINT_WARNING, "WARNING: missing cull parms in shader '%s'\n", w.shader.name);
                 continue;
             }
 
@@ -1350,8 +1350,8 @@ fn ParseShader(r: &mut Renderer, w: &mut Work, text: Text) -> qboolean {
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: invalid cull parm '%s' in shader '%s'\n",
-                    token.as_ptr(),
-                    w.shader.name.as_ptr()
+                    token,
+                    w.shader.name
                 );
             }
             continue;
@@ -1364,8 +1364,8 @@ fn ParseShader(r: &mut Renderer, w: &mut Work, text: Text) -> qboolean {
             ri_printf!(
                 PRINT_WARNING,
                 "WARNING: unknown general shader parameter '%s' in '%s'\n",
-                token.as_ptr(),
-                w.shader.name.as_ptr()
+                token,
+                w.shader.name
             );
             return qfalse;
         }
@@ -1811,7 +1811,7 @@ fn FinishShader(r: &mut Renderer, w: &mut Work) -> ShaderId {
 
         // check for a missing texture
         if w.stages[stage].bundle[0].image[0].is_none() {
-            ri_printf!(PRINT_WARNING, "Shader %s has a stage with no image\n", w.shader.name.as_ptr());
+            ri_printf!(PRINT_WARNING, "Shader %s has a stage with no image\n", w.shader.name);
             w.stages[stage].active = qfalse;
             stage += 1;
             continue;
@@ -1923,13 +1923,13 @@ fn FinishShader(r: &mut Renderer, w: &mut Work) -> ShaderId {
             ri_printf!(
                 PRINT_DEVELOPER,
                 "WARNING: shader '%s' has VERTEX forced lightmap!\n",
-                w.shader.name.as_ptr()
+                w.shader.name
             );
         } else {
             ri_printf!(
                 PRINT_DEVELOPER,
                 "WARNING: shader '%s' has lightmap but no lightmap stage!\n",
-                w.shader.name.as_ptr()
+                w.shader.name
             );
             w.shader.lightmapIndex = LIGHTMAP_NONE;
         }
@@ -2161,7 +2161,7 @@ pub fn R_FindShader(r: &mut Renderer, name: &CStr, mut lightmapIndex: c_int, mip
         // enable this when building a pak file to get a global list
         // of all explicit shaders
         if r_printShaders.get().integer() != 0 {
-            ri_printf!(PRINT_ALL, "*SHADER* %s\n", name.as_ptr());
+            ri_printf!(PRINT_ALL, "*SHADER* %s\n", name);
         }
 
         // (the text is shared: ParseShader changes the renderer)
@@ -2190,7 +2190,7 @@ pub fn R_FindShader(r: &mut Renderer, name: &CStr, mut lightmapIndex: c_int, mip
         if mipRawImage != 0 { GL_REPEAT as c_int } else { GL_CLAMP as c_int },
     );
     let Some(image) = image else {
-        ri_printf!(PRINT_DEVELOPER, "Couldn't find image for shader %s\n", name.as_ptr());
+        ri_printf!(PRINT_DEVELOPER, "Couldn't find image for shader %s\n", name);
         w.shader.defaultShader = qtrue;
         return FinishShader(r, &mut w);
     };
@@ -2210,7 +2210,7 @@ pub fn R_FindShader(r: &mut Renderer, name: &CStr, mut lightmapIndex: c_int, mip
 /// way to ask for different implicit lighting modes (vertex, lightmap, etc)
 pub fn RE_RegisterShaderLightMap(r: &mut Renderer, name: &CStr, lightmapIndex: c_int) -> qhandle_t {
     if name.to_bytes().len() >= MAX_QPATH as usize {
-        com_printf!(cs!("Shader name exceeds MAX_QPATH\n"));
+        com_printf!(c"Shader name exceeds MAX_QPATH\n");
         return 0;
     }
 
@@ -2235,7 +2235,7 @@ pub fn RE_RegisterShaderLightMap(r: &mut Renderer, name: &CStr, lightmapIndex: c
 /// way to ask for different implicit lighting modes (vertex, lightmap, etc)
 pub(crate) fn RE_RegisterShader(r: &mut Renderer, name: &CStr) -> qhandle_t {
     if name.to_bytes().len() >= MAX_QPATH as usize {
-        com_printf!(cs!("Shader name exceeds MAX_QPATH\n"));
+        com_printf!(c"Shader name exceeds MAX_QPATH\n");
         return 0;
     }
 
@@ -2256,7 +2256,7 @@ pub(crate) fn RE_RegisterShader(r: &mut Renderer, name: &CStr) -> qhandle_t {
 /// For menu graphics that should never be picmiped
 pub(crate) fn RE_RegisterShaderNoMip(r: &mut Renderer, name: &CStr) -> qhandle_t {
     if name.to_bytes().len() >= MAX_QPATH as usize {
-        com_printf!(cs!("Shader name exceeds MAX_QPATH\n"));
+        com_printf!(c"Shader name exceeds MAX_QPATH\n");
         return 0;
     }
 
@@ -2334,9 +2334,9 @@ pub(crate) fn R_ShaderList_f(r: &mut Renderer) {
         }
 
         if shader_.defaultShader != 0 {
-            ri_printf!(PRINT_ALL, ": %s (DEFAULTED)\n", shader_.name.as_ptr());
+            ri_printf!(PRINT_ALL, ": %s (DEFAULTED)\n", shader_.name);
         } else {
-            ri_printf!(PRINT_ALL, ": %s\n", shader_.name.as_ptr());
+            ri_printf!(PRINT_ALL, ": %s\n", shader_.name);
         }
         count += 1;
     }
@@ -2369,10 +2369,10 @@ fn ScanAndLoadShaderFiles(r: &mut Renderer) {
         let mut s = b"scripts/".to_vec();
         s.extend_from_slice(shaderFiles[i].to_bytes());
         Q_strncpyz(&mut filename, &CString::new(s).unwrap_or_default());
-        ri_printf!(PRINT_ALL, "...loading '%s'\n", filename.as_ptr());
+        ri_printf!(PRINT_ALL, "...loading '%s'\n", filename);
         match ri!(FS_ReadFile(cstr(&filename))) {
             Some(b) => buffers.push(b),
-            None => ri_error!(ERR_DROP, "Couldn't load %s", filename.as_ptr()),
+            None => ri_error!(ERR_DROP, "Couldn't load %s", filename),
         }
     }
 

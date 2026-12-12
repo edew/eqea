@@ -462,7 +462,7 @@ pub fn CL_GetServerCommand(cl: &mut ClState, serverCommandNumber: c_int) -> ComR
     let mut s = cstring_of(&cl.clc.serverCommands[(serverCommandNumber & (MAX_RELIABLE_COMMANDS - 1)) as usize]);
     cl.clc.lastExecutedServerCommand = serverCommandNumber;
 
-    com_dprintf!(c!("serverCommand: %i : %s\n"), serverCommandNumber, s.as_ptr());
+    com_dprintf!(c!("serverCommand: %i : %s\n"), serverCommandNumber, s);
 
     // rescan:
     let cmd = loop {
@@ -478,7 +478,7 @@ pub fn CL_GetServerCommand(cl: &mut ClState, serverCommandNumber: c_int) -> ComR
                 return com_err!(
                     ERR_SERVERDISCONNECT as c_int,
                     c!("%s"),
-                    va!(c"Server Disconnected - %s", Cmd_Argv(1)).as_ptr()
+                    va!(c"Server Disconnected - %s", Cmd_Argv(1))
                 );
             } else {
                 return com_err!(ERR_SERVERDISCONNECT as c_int, c!("Server disconnected\n"));
@@ -1423,12 +1423,12 @@ struct CgameSyscalls;
 
 impl CgameImports for CgameSyscalls {
     fn Print(&self, text: &CStr) -> ComResult<()> {
-        com_printf!(c!("%s"), text.as_ptr());
+        com_printf!(c!("%s"), text);
         Ok(())
     }
 
     fn Error(&self, text: &CStr) -> ComResult<()> {
-        com_err!(ERR_DROP as c_int, c!("%s"), text.as_ptr())
+        com_err!(ERR_DROP as c_int, c!("%s"), text)
     }
 
     fn Milliseconds(&self) -> ComResult<c_int> {

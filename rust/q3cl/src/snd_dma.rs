@@ -236,7 +236,7 @@ fn sound_info_f(snd: &Sound) {
         let buffer = if snd.dma.buffer.is_empty() { 0 } else { snd.dma.buffer.as_ptr() as usize as c_uint };
         com_printf!(c!("0x%x dma buffer\n"), buffer);
         if snd.s_backgroundFile != 0 {
-            com_printf!(c!("Background file: %s\n"), snd.s_backgroundLoop.as_ptr());
+            com_printf!(c!("Background file: %s\n"), snd.s_backgroundLoop);
         } else {
             com_printf!(c!("No background file.\n"));
         }
@@ -368,7 +368,7 @@ pub fn S_FindName(snd: &mut Sound, name: &CStr) -> ComResult<usize> {
     }
 
     if name.to_bytes().len() >= MAX_QPATH as usize {
-        return com_err!(ERR_FATAL as c_int, c!("Sound name too long: %s"), name.as_ptr());
+        return com_err!(ERR_FATAL as c_int, c!("Sound name too long: %s"), name);
     }
 
     let hash = S_HashSFXName(name);
@@ -458,7 +458,7 @@ fn register_sound(snd: &mut Sound, name: &CStr, _compressed: c_int) -> ComResult
     let sfx = S_FindName(snd, name)?;
     if snd.s_knownSfx[sfx].soundData.get().is_some() {
         if snd.s_knownSfx[sfx].defaultSound != 0 {
-            com_printf!(c!("^3WARNING: could not find %s - using default\n"), snd.s_knownSfx[sfx].soundName.as_ptr());
+            com_printf!(c!("^3WARNING: could not find %s - using default\n"), snd.s_knownSfx[sfx].soundName);
             return Ok(0);
         }
         return Ok(sfx as sfxHandle_t);
@@ -469,7 +469,7 @@ fn register_sound(snd: &mut Sound, name: &CStr, _compressed: c_int) -> ComResult
     S_memoryLoad(snd, sfx)?;
 
     if snd.s_knownSfx[sfx].defaultSound != 0 {
-        com_printf!(c!("^3WARNING: could not find %s - using default\n"), snd.s_knownSfx[sfx].soundName.as_ptr());
+        com_printf!(c!("^3WARNING: could not find %s - using default\n"), snd.s_knownSfx[sfx].soundName);
         return Ok(0);
     }
 
@@ -595,7 +595,7 @@ fn start_sound(
     }
 
     if s_show.get().integer() == 1 {
-        com_printf!(c!("%i : %s\n"), snd.s_paintedtime, snd.s_knownSfx[sfx].soundName.as_ptr());
+        com_printf!(c!("%i : %s\n"), snd.s_paintedtime, snd.s_knownSfx[sfx].soundName);
     }
 
     let time = Com_Milliseconds();
@@ -834,7 +834,7 @@ fn add_looping_sound(
     }
 
     if snd.s_knownSfx[sfx].soundLength == 0 {
-        return com_err!(ERR_DROP as c_int, c!("%s has length 0"), snd.s_knownSfx[sfx].soundName.as_ptr());
+        return com_err!(ERR_DROP as c_int, c!("%s has length 0"), snd.s_knownSfx[sfx].soundName);
     }
 
     // the C writes outside snd.loopSounds here (see the module doc)
@@ -914,7 +914,7 @@ fn add_real_looping_sound(
     }
 
     if snd.s_knownSfx[sfx].soundLength == 0 {
-        return com_err!(ERR_DROP as c_int, c!("%s has length 0"), snd.s_knownSfx[sfx].soundName.as_ptr());
+        return com_err!(ERR_DROP as c_int, c!("%s has length 0"), snd.s_knownSfx[sfx].soundName);
     }
     // the C writes outside snd.loopSounds here (see the module doc)
     let Some(e) = loop_index(entityNum) else { return Ok(()) };
@@ -1264,7 +1264,7 @@ fn update(snd: &mut Sound) -> ComResult<()> {
                     c!("%f %f %s\n"),
                     ch.leftvol as f64,
                     ch.rightvol as f64,
-                    snd.s_knownSfx[sfx].soundName.as_ptr(),
+                    snd.s_knownSfx[sfx].soundName,
                 );
                 total += 1;
             }
@@ -1439,8 +1439,8 @@ fn sound_list_f(snd: &Sound) {
             c!("%6i[%s] : %s[%s]\n"),
             size,
             c!("16bit"), // every sound: none is compressed
-            sfx.soundName.as_ptr(),
-            mem[sfx.inMemory as usize].as_ptr(),
+            sfx.soundName,
+            mem[sfx.inMemory as usize],
         );
     }
     com_printf!(c!("Total resident: %i\n"), total);
@@ -1512,7 +1512,7 @@ fn start_background_track(snd: &mut Sound, intro: &CStr, loop_: &CStr) -> ComRes
     let mut name = [0 as c_char; MAX_QPATH as usize];
 
     let loop_ = if loop_.to_bytes().is_empty() { intro } else { loop_ };
-    com_dprintf!(c!("start_background_track(snd,  %s, %s )\n"), intro.as_ptr(), loop_.as_ptr());
+    com_dprintf!(c!("start_background_track(snd,  %s, %s )\n"), intro, loop_);
 
     let n = name.len() - 4;
     Q_strncpyz(&mut name[..n], intro);
@@ -1536,7 +1536,7 @@ fn start_background_track(snd: &mut Sound, intro: &CStr, loop_: &CStr) -> ComRes
     //
     snd.s_backgroundFile = FS_FOpenFileRead(cstr(&name), 1)?.1;
     if snd.s_backgroundFile == 0 {
-        com_printf!(c!("^3WARNING: couldn't open music file %s\n"), name.as_ptr());
+        com_printf!(c!("^3WARNING: couldn't open music file %s\n"), name);
         return Ok(());
     }
 
@@ -1545,7 +1545,7 @@ fn start_background_track(snd: &mut Sound, intro: &CStr, loop_: &CStr) -> ComRes
     FS_Read(&mut dump[..12], snd.s_backgroundFile)?;
 
     if S_FindWavChunk(snd.s_backgroundFile, b"fmt ")? == 0 {
-        com_printf!(c!("No fmt chunk in %s\n"), name.as_ptr());
+        com_printf!(c!("No fmt chunk in %s\n"), name);
         FS_FCloseFile(snd.s_backgroundFile)?;
         snd.s_backgroundFile = 0;
         return Ok(());
@@ -1562,12 +1562,12 @@ fn start_background_track(snd: &mut Sound, intro: &CStr, loop_: &CStr) -> ComRes
     if snd.s_backgroundInfo.format != WAV_FORMAT_PCM {
         FS_FCloseFile(snd.s_backgroundFile)?;
         snd.s_backgroundFile = 0;
-        com_printf!(c!("Not a microsoft PCM format wav: %s\n"), name.as_ptr());
+        com_printf!(c!("Not a microsoft PCM format wav: %s\n"), name);
         return Ok(());
     }
 
     if snd.s_backgroundInfo.channels != 2 || snd.s_backgroundInfo.rate != 22050 {
-        com_printf!(c!("^3WARNING: music file %s is not 22k stereo\n"), name.as_ptr());
+        com_printf!(c!("^3WARNING: music file %s is not 22k stereo\n"), name);
     }
 
     let len = S_FindWavChunk(snd.s_backgroundFile, b"data")?;
@@ -1576,7 +1576,7 @@ fn start_background_track(snd: &mut Sound, intro: &CStr, loop_: &CStr) -> ComRes
     if len == 0 || frame == 0 {
         FS_FCloseFile(snd.s_backgroundFile)?;
         snd.s_backgroundFile = 0;
-        com_printf!(c!("No data chunk in %s\n"), name.as_ptr());
+        com_printf!(c!("No data chunk in %s\n"), name);
         return Ok(());
     }
 
@@ -1683,7 +1683,7 @@ pub fn S_FreeOldestSound(snd: &mut Sound) {
         }
     }
 
-    com_dprintf!(c!("S_FreeOldestSound: freeing sound %s\n"), snd.s_knownSfx[used].soundName.as_ptr());
+    com_dprintf!(c!("S_FreeOldestSound: freeing sound %s\n"), snd.s_knownSfx[used].soundName);
 
     let mut buffer = snd.s_knownSfx[used].soundData;
     while let Some(b) = buffer.get() {

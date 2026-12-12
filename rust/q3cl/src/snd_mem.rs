@@ -86,7 +86,7 @@ pub fn SND_setup(m: &mut SndMem) -> ComResult<()> {
     // the C's chain hands out the last chunk first
     m.free = (0..n as u32).collect();
 
-    com_printf!(c"Sound memory manager started\n".as_ptr());
+    com_printf!(c"Sound memory manager started\n");
     Ok(())
 }
 
@@ -237,19 +237,19 @@ pub fn S_LoadSound(snd: &mut Sound, sfx: usize) -> ComResult<c_int> {
 
     let (info, error) = GetWavinfo(&file);
     if let Some(error) = error {
-        com_printf!(c"%s".as_ptr(), error.as_ptr());
+        com_printf!(c"%s", error);
     }
     if info.channels != 1 {
-        com_printf!(c"%s is a stereo wav file\n".as_ptr(), name.as_ptr());
+        com_printf!(c"%s is a stereo wav file\n", name);
         return Ok(QFALSE);
     }
 
     if info.width == 1 {
-        com_dprintf!(c"^3WARNING: %s is a 8 bit wav file\n".as_ptr(), name.as_ptr());
+        com_dprintf!(c"^3WARNING: %s is a 8 bit wav file\n", name);
     }
 
     if info.rate != 22050 {
-        com_dprintf!(c"^3WARNING: %s is not a 22kHz wav file\n".as_ptr(), name.as_ptr());
+        com_dprintf!(c"^3WARNING: %s is not a 22kHz wav file\n", name);
     }
 
     snd.s_knownSfx[sfx].lastTimeUsed = Com_Milliseconds().wrapping_add(1);
@@ -264,7 +264,7 @@ pub fn S_LoadSound(snd: &mut Sound, sfx: usize) -> ComResult<c_int> {
 }
 
 pub fn S_DisplayFreeMemory(m: &SndMem) {
-    com_printf!(c"%d bytes free sound buffer memory, %d total used\n".as_ptr(), m.inUse, m.totalInUse);
+    com_printf!(c"%d bytes free sound buffer memory, %d total used\n", m.inUse, m.totalInUse);
 }
 
 #[cfg(test)]
