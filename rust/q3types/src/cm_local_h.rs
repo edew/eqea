@@ -22,13 +22,6 @@ pub const SUBDIVIDE_DISTANCE: i32 = 16;
 pub const PLANE_TRI_EPSILON: f64 = 0.1;
 pub const WRAP_POINT_EPSILON: f64 = 0.1;
 #[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct cNode_t {
-    pub plane: *mut cplane_t,
-    pub children: [::core::ffi::c_int; 2usize],
-}
-crate::zeroed_default!(cNode_t);
-#[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct cLeaf_t {
     pub cluster: ::core::ffi::c_int,
@@ -46,25 +39,6 @@ pub struct cmodel_s {
     pub leaf: cLeaf_t,
 }
 pub type cmodel_t = cmodel_s;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct cbrushside_t {
-    pub plane: *mut cplane_t,
-    pub surfaceFlags: ::core::ffi::c_int,
-    pub shaderNum: ::core::ffi::c_int,
-}
-crate::zeroed_default!(cbrushside_t);
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct cbrush_t {
-    pub shaderNum: ::core::ffi::c_int,
-    pub contents: ::core::ffi::c_int,
-    pub bounds: [vec3_t; 2usize],
-    pub numsides: ::core::ffi::c_int,
-    pub sides: *mut cbrushside_t,
-    pub checkcount: ::core::ffi::c_int,
-}
-crate::zeroed_default!(cbrush_t);
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct cArea_t {
@@ -97,19 +71,6 @@ pub struct traceWork_t {
     pub sphere: sphere_t,
 }
 crate::zeroed_default!(traceWork_t);
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct leafList_s {
-    pub count: ::core::ffi::c_int,
-    pub maxcount: ::core::ffi::c_int,
-    pub overflowed: qboolean,
-    pub list: *mut ::core::ffi::c_int,
-    pub bounds: [vec3_t; 2usize],
-    pub lastLeaf: ::core::ffi::c_int,
-    pub storeLeafs: ::core::option::Option<unsafe fn(ll: *mut leafList_s, nodenum: ::core::ffi::c_int)>,
-}
-crate::zeroed_default!(leafList_s);
-pub type leafList_t = leafList_s;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct patchPlane_t {

@@ -15,14 +15,6 @@ pub const MAX_CHANNELS: i32 = 96;
 pub const MAX_RAW_SAMPLES: i32 = 16384;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct qkey_t {
-    pub down: qboolean,
-    pub repeats: ::core::ffi::c_int,
-    pub binding: *mut ::core::ffi::c_char,
-}
-crate::zeroed_default!(qkey_t);
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
 pub struct clSnapshot_t {
     pub valid: qboolean,
     pub snapFlags: ::core::ffi::c_int,

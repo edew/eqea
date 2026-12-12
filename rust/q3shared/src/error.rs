@@ -37,10 +37,6 @@ impl ComError {
     pub fn new(code: c_int, message: &CStr) -> ComError {
         ComError { code, message: message.to_owned() }
     }
-
-    pub fn message_ptr(&self) -> *const c_char {
-        self.message.as_ptr()
-    }
 }
 
 /// Raises `e`: unwinds to the nearest [`catch`]. For code that cannot

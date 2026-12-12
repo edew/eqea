@@ -318,8 +318,9 @@ pub struct bot_consolemessage_s {
     pub time: f32,
     pub type_: ::core::ffi::c_int,
     pub message: [::core::ffi::c_char; 256usize],
-    pub prev: *mut bot_consolemessage_s,
-    pub next: *mut bot_consolemessage_s,
+    /// the engine's list links (pointers in the C), never set here
+    pub prev: usize,
+    pub next: usize,
 }
 crate::zeroed_default!(bot_consolemessage_s);
 pub type bot_consolemessage_t = bot_consolemessage_s;

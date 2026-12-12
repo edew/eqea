@@ -31,7 +31,8 @@ pub struct polyVert_t {
 pub struct poly_s {
     pub hShader: qhandle_t,
     pub numVerts: ::core::ffi::c_int,
-    pub verts: *mut polyVert_t,
+    /// a pointer in the C; the verts are passed separately here
+    pub verts: usize,
 }
 crate::zeroed_default!(poly_s);
 pub type poly_t = poly_s;

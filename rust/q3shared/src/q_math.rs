@@ -20,9 +20,7 @@ pub const YAW: usize = q3types::YAW as usize;
 pub const ROLL: usize = q3types::ROLL as usize;
 pub const NUMVERTEXNORMALS: usize = q3types::NUMVERTEXNORMALS as usize;
 
-// Constants, as the C uses them: plain statics. Where a C function takes
-// one as `float *` (`colorWhite`, `vec3_origin`), it only reads it, so the
-// callers cast the pointer to *mut.
+// Constants, as the C uses them: plain statics.
 pub static vec3_origin: vec3_t = [0.0, 0.0, 0.0];
 pub static axisDefault: [vec3_t; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 

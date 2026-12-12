@@ -722,43 +722,6 @@ pub enum ModuleImports {
     Ui(&'static &'static dyn UiImports),
 }
 
-/// The engine's side of the imports: the raw pointers its functions take,
-/// from the module's references and slices.
-pub mod ptr {
-    use std::ffi::{c_char, c_int, CStr};
-    use std::ptr::null_mut;
-
-    #[inline(always)]
-    pub fn cs(x: &CStr) -> *mut c_char {
-        x.as_ptr() as *mut c_char
-    }
-    #[inline(always)]
-    pub fn ocs(x: Option<&CStr>) -> *mut c_char {
-        x.map_or(null_mut(), cs)
-    }
-    #[inline(always)]
-    pub fn r<T>(x: &T) -> *mut T {
-        x as *const T as *mut T
-    }
-    #[inline(always)]
-    pub fn m<T>(x: &mut T) -> *mut T {
-        x
-    }
-    #[inline(always)]
-    pub fn or<T>(x: Option<&T>) -> *mut T {
-        x.map_or(null_mut(), r)
-    }
-    #[inline(always)]
-    pub fn om<T>(x: Option<&mut T>) -> *mut T {
-        x.map_or(null_mut(), m)
-    }
-    /// a slice's length as the C's int size
-    #[inline(always)]
-    pub fn len<T>(x: &[T]) -> c_int {
-        x.len() as c_int
-    }
-}
-
 /// The arguments of `re.UploadCinematic` (see [`RefImport::CIN_UploadCinematic`])
 pub struct CinUpload {
     pub w: c_int,

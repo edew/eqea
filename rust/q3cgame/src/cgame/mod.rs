@@ -10,9 +10,8 @@
 //!   module starts with `use super::*;`: this file re-exports every module
 //!   (inside the crate; lib.rs exports only the headers' types), so the C's
 //!   global names resolve as they do in C.
-//! - A C function with external linkage is `pub unsafe fn` with
-//!   the C's name and signature; a `static` C function is a private
-//!   `unsafe fn`. The C's globals and function statics are fields of one
+//! - A C function with external linkage is a `pub fn` with the C's name;
+//!   a `static` C function is a private `fn`. The C's globals and function statics are fields of one
 //!   `CgState` (cg_state.rs), which functions reach through a `Cx`, their
 //!   first parameter (`cg.time` is `cx.cg.time`, a cvar `cx.cv.cg_fov`).
 //!   Nothing is `#[no_mangle]`: the engine (qcommon's VM_Create) links
@@ -22,8 +21,8 @@
 //!   (cg_printf! ...) that formats with libc's snprintf into the buffer of
 //!   a plain function (CG_Printf_fmt ...): no C symbol, so both variants
 //!   and the engine link into one executable.
-//! - Vectors are raw pointers (`*mut vec_t`), as in C: the macros of
-//!   q_shared.h (VectorCopy, DotProduct, ...) are functions on pointers.
+//! - Vectors are `&vec3_t` and `&mut vec3_t`: the macros of q_shared.h
+//!   (VectorCopy, DotProduct, ...) are functions on references.
 //! - bg_misc.c, bg_pmove.c and bg_slidemove.c are the ports in rust/q3bg,
 //!   shared with q3game.
 //! - Where a native build of the C draws differently from 1.32's

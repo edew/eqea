@@ -162,7 +162,8 @@ unconverted crates used, and the zone and hunk allocators are deleted.
   borrows what it needs, not a function pointer that re-enters the state.
 - Bytes of a plain struct, `mem::zeroed`, `from_raw_parts`: gone. Zero values
   come from `q3zero::zeroable!`/`zeroed()`, the few primitives that need
-  `unsafe` live in `q3core` (`Global`, `Slot`, libc, `CvarRef`) and `q3zero`;
+  `unsafe` live in `q3core` (`Global`, `Region`, `modreset`, `cstr_raw`, three
+  libc calls) and `q3zero`;
   macros from those crates may expand to `unsafe` inside a forbid crate.
 
 **Dependencies, a separate track.** For no `unsafe` in our own code, SDL3

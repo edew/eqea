@@ -31,9 +31,9 @@ pub type Fmt<'a> = &'a mut dyn FnMut(*mut c_char, usize) -> c_int;
 macro_rules! cfmt {
     ($fmt:expr $(, $a:expr)* $(,)?) => {
         &mut |__cfmt_buf: *mut ::std::ffi::c_char, __cfmt_size: usize| -> ::std::ffi::c_int {
-            #[allow(unused_unsafe)]
-            let n = unsafe { $crate::libc::snprintf(__cfmt_buf, __cfmt_size, $fmt $(, $a)*) };
-            n
+            // SAFETY: the callers pass a buffer of that size and the C's
+            // varargs for $fmt (the macro's callers are the c! and cstr! literals)
+            unsafe { $crate::libc::snprintf(__cfmt_buf, __cfmt_size, $fmt $(, $a)*) }
         }
     };
 }

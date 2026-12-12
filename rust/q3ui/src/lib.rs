@@ -33,7 +33,7 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 #![forbid(unsafe_code)]
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
-#![allow(unused_imports, unused_unsafe, clippy::all)]
+#![allow(unused_imports, clippy::all)]
 
 #[macro_use]
 extern crate q3shared;

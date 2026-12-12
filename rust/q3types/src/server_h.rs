@@ -44,7 +44,8 @@ pub struct client_s {
     pub lastUsercmd: usercmd_t,
     pub lastClientCommand: ::core::ffi::c_int,
     pub lastClientCommandString: [::core::ffi::c_char; 1024usize],
-    pub gentity: *mut sharedEntity_t,
+    /// a pointer in the C; unused here (the server keeps the entity number)
+    pub gentity: usize,
     pub name: [::core::ffi::c_char; 32usize],
     pub downloadName: [::core::ffi::c_char; 64usize],
     pub download: fileHandle_t,
@@ -53,7 +54,8 @@ pub struct client_s {
     pub downloadClientBlock: ::core::ffi::c_int,
     pub downloadCurrentBlock: ::core::ffi::c_int,
     pub downloadXmitBlock: ::core::ffi::c_int,
-    pub downloadBlocks: [*mut ::core::ffi::c_uchar; 8usize],
+    /// pointers in the C; unused here
+    pub downloadBlocks: [usize; 8usize],
     pub downloadBlockSize: [::core::ffi::c_int; 8usize],
     pub downloadEOF: qboolean,
     pub downloadSendTime: ::core::ffi::c_int,

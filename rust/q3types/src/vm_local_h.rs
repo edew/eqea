@@ -64,12 +64,3 @@ pub const OP_MULF: opcode_t = 57;
 pub const OP_CVIF: opcode_t = 58;
 pub const OP_CVFI: opcode_t = 59;
 pub type opcode_t = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vmSymbol_s {
-    pub next: *mut vmSymbol_s,
-    pub symValue: ::core::ffi::c_int,
-    pub profileCount: ::core::ffi::c_int,
-    pub symName: [::core::ffi::c_char; 1usize],
-}
-crate::zeroed_default!(vmSymbol_s);
