@@ -298,79 +298,138 @@ pub fn park<R>(g: &mut Game, f: impl FnOnce() -> R) -> R {
     f()
 }
 
-#[derive(Copy, Clone)]
-struct cvarTable_t {
-    /// the vmCvar_t in GameCvars, if it has one
-    vmCvar: Option<fn(&mut GameCvars) -> &mut vmCvar_t>,
-    cvarName: &'static CStr,
-    defaultString: &'static CStr,
-    cvarFlags: c_int,
-    trackChange: qboolean, // track this variable, and announce if changed
-    teamShader: qboolean,  // track and if changed, update shader state
-}
+/// The C's `__DATE__` (build.rs)
+const GAMEDATE: &CStr = match CStr::from_bytes_with_nul(concat!(env!("Q3GAME_DATE"), "\0").as_bytes()) {
+    Ok(c) => c,
+    Err(_) => panic!("Q3GAME_DATE"),
+};
 
-macro_rules! vm_cvars {
-    ($($(#[$m:meta])* $name:ident),* $(,)?) => {
-        /// The module's vmCvar_ts (g_main.c's, ai_main.c's, ai_dmq3.c's and
-        /// g_bot.c's), in Game (`g.cv`): trap_Cvar_Register and
-        /// trap_Cvar_Update write them through the `&mut` they are passed
+/// g_main.c's gameCvarTable, in its order, and the module's vmCvar_ts (this
+/// table's, ai_main.c's, ai_dmq3.c's and g_bot.c's) in Game (`g.cv`), from one
+/// list: `field: "name", default, flags, trackChange[, teamShader];`, the
+/// field `_` for a cvar that has no vmCvar, then `@unregistered` and the
+/// fields that are registered elsewhere. trap_Cvar_Register and
+/// trap_Cvar_Update write the fields through the `&mut` they are passed.
+macro_rules! game_cvars {
+    (@go [$($fields:tt)*] [$($zero:tt)*] [$($table:tt)*]
+        $(#[$m:meta])* $f:ident: $name:literal, $def:expr, $flags:expr, $track:expr $(, $shader:expr)?; $($rest:tt)*) => {
+        game_cvars!(@go
+            [$($fields)* $(#[$m])* pub $f: vmCvar_t,]
+            [$($zero)* $(#[$m])* $f: <vmCvar_t as q3zero::Zeroed>::ZERO,]
+            [$($table)* $(#[$m])* game_cvars!(@entry Some(|c: &mut GameCvars| &mut c.$f), $name, $def, $flags, $track $(, $shader)?),]
+            $($rest)*);
+    };
+    (@go [$($fields:tt)*] [$($zero:tt)*] [$($table:tt)*]
+        _: $name:literal, $def:expr, $flags:expr, $track:expr; $($rest:tt)*) => {
+        game_cvars!(@go [$($fields)*] [$($zero)*]
+            [$($table)* game_cvars!(@entry None, $name, $def, $flags, $track),] $($rest)*);
+    };
+    (@go [$($fields:tt)*] [$($zero:tt)*] [$($table:tt)*] @unregistered $($f:ident,)*) => {
         pub struct GameCvars {
-            $(
-                $(#[$m])*
-                pub $name: vmCvar_t,
-            )*
+            $($fields)*
+            $(pub $f: vmCvar_t,)*
         }
         impl q3zero::Zeroed for GameCvars {
             #[allow(unused_doc_comments)]
-            const ZERO: Self = GameCvars { $($(#[$m])* $name: <vmCvar_t as q3zero::Zeroed>::ZERO),* };
+            const ZERO: Self = GameCvars { $($zero)* $($f: <vmCvar_t as q3zero::Zeroed>::ZERO,)* };
+        }
+
+        #[derive(Copy, Clone)]
+        struct cvarTable_t {
+            /// the vmCvar_t in GameCvars, if it has one
+            vmCvar: Option<fn(&mut GameCvars) -> &mut vmCvar_t>,
+            cvarName: &'static CStr,
+            defaultString: &'static CStr,
+            cvarFlags: c_int,
+            trackChange: qboolean, // track this variable, and announce if changed
+            teamShader: qboolean,  // track and if changed, update shader state
+        }
+
+        // bk001129 - made static to avoid aliasing
+        const gameCvarTable: &[cvarTable_t] = &[$($table)*];
+        const GAME_CVAR_TABLE_SIZE: usize = gameCvarTable.len();
+    };
+    (@entry $v:expr, $name:literal, $def:expr, $flags:expr, $track:expr $(, $shader:expr)?) => {
+        cvarTable_t {
+            vmCvar: $v,
+            cvarName: match CStr::from_bytes_with_nul(concat!($name, "\0").as_bytes()) {
+                Ok(c) => c,
+                Err(_) => panic!("cvar name"),
+            },
+            defaultString: $def,
+            cvarFlags: $flags,
+            trackChange: $track,
+            teamShader: game_cvars!(@shader $($shader)?),
         }
     };
+    (@shader) => { qfalse };
+    (@shader $shader:expr) => { $shader };
+    ($($t:tt)*) => { game_cvars!(@go [] [] [] $($t)*); };
 }
 
-vm_cvars! {
-    g_gametype,
-    g_dmflags,
-    g_fraglimit,
-    g_timelimit,
-    g_capturelimit,
-    g_friendlyFire,
-    g_password,
-    g_needpass,
-    g_maxclients,
-    g_maxGameClients,
-    g_dedicated,
-    g_speed,
-    g_gravity,
-    g_cheats,
-    g_knockback,
-    g_quadfactor,
-    g_forcerespawn,
-    g_inactivity,
-    g_debugMove,
-    g_debugDamage,
-    g_debugAlloc,
-    g_weaponRespawn,
-    g_weaponTeamRespawn,
-    g_motd,
-    g_synchronousClients,
-    g_warmup,
-    g_doWarmup,
-    g_restarted,
-    g_log,
-    g_logSync,
-    g_blood,
-    g_podiumDist,
-    g_podiumDrop,
-    g_allowVote,
-    g_teamAutoJoin,
-    g_teamForceBalance,
-    g_banIPs,
-    g_filterBan,
-    g_smoothClients,
-    pmove_fixed,
-    pmove_msec,
-    g_rankings,
-    g_listEntity,
+game_cvars! {
+    // don't override the cheat state set by the system
+    g_cheats: "sv_cheats", c"", 0, qfalse;
+    // noset vars
+    _: "gamename", GAMEVERSION, CVAR_SERVERINFO | CVAR_ROM, qfalse;
+    _: "gamedate", GAMEDATE, CVAR_ROM, qfalse;
+    g_restarted: "g_restarted", c"0", CVAR_ROM, qfalse;
+    _: "sv_mapname", c"", CVAR_SERVERINFO | CVAR_ROM, qfalse;
+    // latched vars
+    g_gametype: "g_gametype", c"0", CVAR_SERVERINFO | CVAR_USERINFO | CVAR_LATCH, qfalse;
+    g_maxclients: "sv_maxclients", c"8", CVAR_SERVERINFO | CVAR_LATCH | CVAR_ARCHIVE, qfalse;
+    g_maxGameClients: "g_maxGameClients", c"0", CVAR_SERVERINFO | CVAR_LATCH | CVAR_ARCHIVE, qfalse;
+    // change anytime vars
+    g_dmflags: "dmflags", c"0", CVAR_SERVERINFO | CVAR_ARCHIVE, qtrue;
+    g_fraglimit: "fraglimit", c"20", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART, qtrue;
+    g_timelimit: "timelimit", c"0", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART, qtrue;
+    g_capturelimit: "capturelimit", c"8", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART, qtrue;
+    g_synchronousClients: "g_synchronousClients", c"0", CVAR_SYSTEMINFO, qfalse;
+    g_friendlyFire: "g_friendlyFire", c"0", CVAR_ARCHIVE, qtrue;
+    g_teamAutoJoin: "g_teamAutoJoin", c"0", CVAR_ARCHIVE, qfalse;
+    g_teamForceBalance: "g_teamForceBalance", c"0", CVAR_ARCHIVE, qfalse;
+    g_warmup: "g_warmup", c"20", CVAR_ARCHIVE, qtrue;
+    g_doWarmup: "g_doWarmup", c"0", 0, qtrue;
+    g_log: "g_log", c"games.log", CVAR_ARCHIVE, qfalse;
+    g_logSync: "g_logSync", c"0", CVAR_ARCHIVE, qfalse;
+    g_password: "g_password", c"", CVAR_USERINFO, qfalse;
+    g_banIPs: "g_banIPs", c"", CVAR_ARCHIVE, qfalse;
+    g_filterBan: "g_filterBan", c"1", CVAR_ARCHIVE, qfalse;
+    g_needpass: "g_needpass", c"0", CVAR_SERVERINFO | CVAR_ROM, qfalse;
+    g_dedicated: "dedicated", c"0", 0, qfalse;
+    g_speed: "g_speed", c"320", 0, qtrue;
+    g_gravity: "g_gravity", c"800", 0, qtrue;
+    g_knockback: "g_knockback", c"1000", 0, qtrue;
+    g_quadfactor: "g_quadfactor", c"3", 0, qtrue;
+    g_weaponRespawn: "g_weaponrespawn", c"5", 0, qtrue;
+    g_weaponTeamRespawn: "g_weaponTeamRespawn", c"30", 0, qtrue;
+    g_forcerespawn: "g_forcerespawn", c"20", 0, qtrue;
+    g_inactivity: "g_inactivity", c"0", 0, qtrue;
+    g_debugMove: "g_debugMove", c"0", 0, qfalse;
+    g_debugDamage: "g_debugDamage", c"0", 0, qfalse;
+    g_debugAlloc: "g_debugAlloc", c"0", 0, qfalse;
+    g_motd: "g_motd", c"", 0, qfalse;
+    g_blood: "com_blood", c"1", 0, qfalse;
+    g_podiumDist: "g_podiumDist", c"80", 0, qfalse;
+    g_podiumDrop: "g_podiumDrop", c"70", 0, qfalse;
+    g_allowVote: "g_allowVote", c"1", CVAR_ARCHIVE, qfalse;
+    g_listEntity: "g_listEntity", c"0", 0, qfalse;
+    #[cfg(missionpack)] g_obeliskHealth: "g_obeliskHealth", c"2500", 0, qfalse;
+    #[cfg(missionpack)] g_obeliskRegenPeriod: "g_obeliskRegenPeriod", c"1", 0, qfalse;
+    #[cfg(missionpack)] g_obeliskRegenAmount: "g_obeliskRegenAmount", c"15", 0, qfalse;
+    #[cfg(missionpack)] g_obeliskRespawnDelay: "g_obeliskRespawnDelay", c"10", CVAR_SERVERINFO, qfalse;
+    #[cfg(missionpack)] g_cubeTimeout: "g_cubeTimeout", c"30", 0, qfalse;
+    #[cfg(missionpack)] g_redteam: "g_redteam", c"Stroggs", CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_USERINFO, qtrue, qtrue;
+    #[cfg(missionpack)] g_blueteam: "g_blueteam", c"Pagans", CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_USERINFO, qtrue, qtrue;
+    #[cfg(missionpack)] g_singlePlayer: "ui_singlePlayerActive", c"", 0, qfalse, qfalse;
+    #[cfg(missionpack)] g_enableDust: "g_enableDust", c"0", CVAR_SERVERINFO, qtrue, qfalse;
+    #[cfg(missionpack)] g_enableBreath: "g_enableBreath", c"0", CVAR_SERVERINFO, qtrue, qfalse;
+    #[cfg(missionpack)] g_proxMineTimeout: "g_proxMineTimeout", c"20000", 0, qfalse;
+    g_smoothClients: "g_smoothClients", c"1", 0, qfalse;
+    pmove_fixed: "pmove_fixed", c"0", CVAR_SYSTEMINFO, qfalse;
+    pmove_msec: "pmove_msec", c"8", CVAR_SYSTEMINFO, qfalse;
+    g_rankings: "g_rankings", c"0", 0, qfalse;
+    @unregistered
     // ai_main.c's
     bot_thinktime,
     bot_memorydump,
@@ -395,194 +454,7 @@ vm_cvars! {
     g_spSkill,
     // g_bot.c's
     bot_minplayers,
-    #[cfg(missionpack)] g_obeliskHealth,
-    #[cfg(missionpack)] g_obeliskRegenPeriod,
-    #[cfg(missionpack)] g_obeliskRegenAmount,
-    #[cfg(missionpack)] g_obeliskRespawnDelay,
-    #[cfg(missionpack)] g_cubeTimeout,
-    #[cfg(missionpack)] g_redteam,
-    #[cfg(missionpack)] g_blueteam,
-    #[cfg(missionpack)] g_singlePlayer,
-    #[cfg(missionpack)] g_enableDust,
-    #[cfg(missionpack)] g_enableBreath,
-    #[cfg(missionpack)] g_proxMineTimeout,
 }
-
-/// `{ &cvar, "name", "default", flags, 0, trackChange[, teamShader] }`
-macro_rules! cv {
-    ($v:expr, $name:literal, $def:expr, $flags:expr, $track:expr) => {
-        cv!($v, $name, $def, $flags, $track, qfalse)
-    };
-    ($v:expr, $name:literal, $def:expr, $flags:expr, $track:expr, $shader:expr) => {
-        cvarTable_t {
-            vmCvar: $v,
-            cvarName: match CStr::from_bytes_with_nul(concat!($name, "\0").as_bytes()) {
-                Ok(c) => c,
-                Err(_) => panic!("cvar name"),
-            },
-            defaultString: $def,
-            cvarFlags: $flags,
-            trackChange: $track,
-            teamShader: $shader,
-        }
-    };
-}
-
-/// The C's `__DATE__` (build.rs)
-const GAMEDATE: &CStr = match CStr::from_bytes_with_nul(concat!(env!("Q3GAME_DATE"), "\0").as_bytes()) {
-    Ok(c) => c,
-    Err(_) => panic!("Q3GAME_DATE"),
-};
-
-#[cfg(not(missionpack))]
-const GAME_CVAR_TABLE_SIZE: usize = 46;
-#[cfg(missionpack)]
-const GAME_CVAR_TABLE_SIZE: usize = 57;
-
-// bk001129 - made static to avoid aliasing
-const gameCvarTable: [cvarTable_t; GAME_CVAR_TABLE_SIZE] = [
-    // don't override the cheat state set by the system
-    cv!(Some(|c: &mut GameCvars| &mut c.g_cheats), "sv_cheats", c"", 0, qfalse),
-    // noset vars
-    cv!(None, "gamename", GAMEVERSION, CVAR_SERVERINFO | CVAR_ROM, qfalse),
-    cv!(None, "gamedate", GAMEDATE, CVAR_ROM, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_restarted), "g_restarted", c"0", CVAR_ROM, qfalse),
-    cv!(None, "sv_mapname", c"", CVAR_SERVERINFO | CVAR_ROM, qfalse),
-    // latched vars
-    cv!(
-        Some(|c: &mut GameCvars| &mut c.g_gametype),
-        "g_gametype",
-        c"0",
-        CVAR_SERVERINFO | CVAR_USERINFO | CVAR_LATCH,
-        qfalse
-    ),
-    cv!(
-        Some(|c: &mut GameCvars| &mut c.g_maxclients),
-        "sv_maxclients",
-        c"8",
-        CVAR_SERVERINFO | CVAR_LATCH | CVAR_ARCHIVE,
-        qfalse
-    ),
-    cv!(
-        Some(|c: &mut GameCvars| &mut c.g_maxGameClients),
-        "g_maxGameClients",
-        c"0",
-        CVAR_SERVERINFO | CVAR_LATCH | CVAR_ARCHIVE,
-        qfalse
-    ),
-    // change anytime vars
-    cv!(Some(|c: &mut GameCvars| &mut c.g_dmflags), "dmflags", c"0", CVAR_SERVERINFO | CVAR_ARCHIVE, qtrue),
-    cv!(
-        Some(|c: &mut GameCvars| &mut c.g_fraglimit),
-        "fraglimit",
-        c"20",
-        CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART,
-        qtrue
-    ),
-    cv!(
-        Some(|c: &mut GameCvars| &mut c.g_timelimit),
-        "timelimit",
-        c"0",
-        CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART,
-        qtrue
-    ),
-    cv!(
-        Some(|c: &mut GameCvars| &mut c.g_capturelimit),
-        "capturelimit",
-        c"8",
-        CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART,
-        qtrue
-    ),
-    cv!(
-        Some(|c: &mut GameCvars| &mut c.g_synchronousClients),
-        "g_synchronousClients",
-        c"0",
-        CVAR_SYSTEMINFO,
-        qfalse
-    ),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_friendlyFire), "g_friendlyFire", c"0", CVAR_ARCHIVE, qtrue),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_teamAutoJoin), "g_teamAutoJoin", c"0", CVAR_ARCHIVE, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_teamForceBalance), "g_teamForceBalance", c"0", CVAR_ARCHIVE, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_warmup), "g_warmup", c"20", CVAR_ARCHIVE, qtrue),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_doWarmup), "g_doWarmup", c"0", 0, qtrue),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_log), "g_log", c"games.log", CVAR_ARCHIVE, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_logSync), "g_logSync", c"0", CVAR_ARCHIVE, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_password), "g_password", c"", CVAR_USERINFO, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_banIPs), "g_banIPs", c"", CVAR_ARCHIVE, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_filterBan), "g_filterBan", c"1", CVAR_ARCHIVE, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_needpass), "g_needpass", c"0", CVAR_SERVERINFO | CVAR_ROM, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_dedicated), "dedicated", c"0", 0, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_speed), "g_speed", c"320", 0, qtrue),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_gravity), "g_gravity", c"800", 0, qtrue),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_knockback), "g_knockback", c"1000", 0, qtrue),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_quadfactor), "g_quadfactor", c"3", 0, qtrue),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_weaponRespawn), "g_weaponrespawn", c"5", 0, qtrue),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_weaponTeamRespawn), "g_weaponTeamRespawn", c"30", 0, qtrue),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_forcerespawn), "g_forcerespawn", c"20", 0, qtrue),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_inactivity), "g_inactivity", c"0", 0, qtrue),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_debugMove), "g_debugMove", c"0", 0, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_debugDamage), "g_debugDamage", c"0", 0, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_debugAlloc), "g_debugAlloc", c"0", 0, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_motd), "g_motd", c"", 0, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_blood), "com_blood", c"1", 0, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_podiumDist), "g_podiumDist", c"80", 0, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_podiumDrop), "g_podiumDrop", c"70", 0, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_allowVote), "g_allowVote", c"1", CVAR_ARCHIVE, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_listEntity), "g_listEntity", c"0", 0, qfalse),
-    #[cfg(missionpack)]
-    cv!(Some(|c: &mut GameCvars| &mut c.g_obeliskHealth), "g_obeliskHealth", c"2500", 0, qfalse),
-    #[cfg(missionpack)]
-    cv!(Some(|c: &mut GameCvars| &mut c.g_obeliskRegenPeriod), "g_obeliskRegenPeriod", c"1", 0, qfalse),
-    #[cfg(missionpack)]
-    cv!(Some(|c: &mut GameCvars| &mut c.g_obeliskRegenAmount), "g_obeliskRegenAmount", c"15", 0, qfalse),
-    #[cfg(missionpack)]
-    cv!(
-        Some(|c: &mut GameCvars| &mut c.g_obeliskRespawnDelay),
-        "g_obeliskRespawnDelay",
-        c"10",
-        CVAR_SERVERINFO,
-        qfalse
-    ),
-    #[cfg(missionpack)]
-    cv!(Some(|c: &mut GameCvars| &mut c.g_cubeTimeout), "g_cubeTimeout", c"30", 0, qfalse),
-    #[cfg(missionpack)]
-    cv!(
-        Some(|c: &mut GameCvars| &mut c.g_redteam),
-        "g_redteam",
-        c"Stroggs",
-        CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_USERINFO,
-        qtrue,
-        qtrue
-    ),
-    #[cfg(missionpack)]
-    cv!(
-        Some(|c: &mut GameCvars| &mut c.g_blueteam),
-        "g_blueteam",
-        c"Pagans",
-        CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_USERINFO,
-        qtrue,
-        qtrue
-    ),
-    #[cfg(missionpack)]
-    cv!(Some(|c: &mut GameCvars| &mut c.g_singlePlayer), "ui_singlePlayerActive", c"", 0, qfalse, qfalse),
-    #[cfg(missionpack)]
-    cv!(Some(|c: &mut GameCvars| &mut c.g_enableDust), "g_enableDust", c"0", CVAR_SERVERINFO, qtrue, qfalse),
-    #[cfg(missionpack)]
-    cv!(
-        Some(|c: &mut GameCvars| &mut c.g_enableBreath),
-        "g_enableBreath",
-        c"0",
-        CVAR_SERVERINFO,
-        qtrue,
-        qfalse
-    ),
-    #[cfg(missionpack)]
-    cv!(Some(|c: &mut GameCvars| &mut c.g_proxMineTimeout), "g_proxMineTimeout", c"20000", 0, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_smoothClients), "g_smoothClients", c"1", 0, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.pmove_fixed), "pmove_fixed", c"0", CVAR_SYSTEMINFO, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.pmove_msec), "pmove_msec", c"8", CVAR_SYSTEMINFO, qfalse),
-    cv!(Some(|c: &mut GameCvars| &mut c.g_rankings), "g_rankings", c"0", 0, qfalse),
-];
 
 /// vmMain: the server's calls into the module (q3shared's GameExports),
 /// each an entry point: it takes the state ([`enter`]) and passes it down.

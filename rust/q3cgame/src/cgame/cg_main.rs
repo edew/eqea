@@ -98,284 +98,163 @@ impl CgameExports for CgameModule {
 pub const ENTRY: ModuleEntry =
     ModuleEntry::Cgame { set_imports: super::cg_syscalls::set_imports, exports: &CgameModule };
 
-macro_rules! vm_cvars {
-    ($($(#[$m:meta])* $name:ident),* $(,)?) => {
-q3zero::zeroable! {
-        /// The module's vmCvar_ts, in CgState (cx.cv)
-        pub struct CgCvars {
+/// The module's vmCvar_ts, in CgState (cx.cv), and the C's cvarTable (in its
+/// order) that registers them: one `field: "name", default, flags;` each,
+/// then the fields that are not registered here (`@unregistered a, b;`)
+macro_rules! cvar_table {
+    ($($(#[$m:meta])* $f:ident: $name:expr, $def:expr, $flags:expr;)* @unregistered $($u:ident),*;) => {
+        q3zero::zeroable! {
+            pub struct CgCvars {
+                $(
+                    $(#[$m])*
+                    pub $f: vmCvar_t,
+                )*
+                $(pub $u: vmCvar_t,)*
+            }
+        }
+
+        #[derive(Copy, Clone)]
+        struct cvarTable_t {
+            /// the vmCvar_t in CgCvars
+            vmCvar: fn(&mut CgCvars) -> &mut vmCvar_t,
+            cvarName: &'static CStr,
+            defaultString: &'static CStr,
+            cvarFlags: c_int,
+        }
+
+        const cvarTable: &[cvarTable_t] = &[
             $(
                 $(#[$m])*
-                pub $name: vmCvar_t,
+                cvarTable_t {
+                    vmCvar: |c: &mut CgCvars| -> &mut vmCvar_t { &mut c.$f },
+                    cvarName: $name,
+                    defaultString: $def,
+                    cvarFlags: $flags,
+                },
             )*
-        }
-}
+        ];
     };
 }
 
-#[derive(Copy, Clone)]
-struct cvarTable_t {
-    /// the vmCvar_t in CgCvars
-    vmCvar: fn(&mut CgCvars) -> &mut vmCvar_t,
-    cvarName: &'static CStr,
-    defaultString: &'static CStr,
-    cvarFlags: c_int,
-}
-
-macro_rules! cv {
-    ($v:ident, $name:literal, $def:expr, $flags:expr) => {
-        cvarTable_t {
-            vmCvar: |c: &mut CgCvars| -> &mut vmCvar_t { &mut c.$v },
-            cvarName: $name,
-            defaultString: $def,
-            cvarFlags: $flags,
-        }
-    };
-}
-
-vm_cvars! {
-    cg_railTrailTime,
-    cg_centertime,
-    cg_runpitch,
-    cg_runroll,
-    cg_bobup,
-    cg_bobpitch,
-    cg_bobroll,
-    cg_swingSpeed,
-    cg_shadows,
-    cg_gibs,
-    cg_drawTimer,
-    cg_drawFPS,
-    cg_drawSnapshot,
-    cg_draw3dIcons,
-    cg_drawIcons,
-    cg_drawAmmoWarning,
-    cg_drawCrosshair,
-    cg_drawCrosshairNames,
-    cg_drawRewards,
-    cg_crosshairSize,
-    cg_crosshairX,
-    cg_crosshairY,
-    cg_crosshairHealth,
-    cg_draw2D,
-    cg_drawStatus,
-    cg_animSpeed,
-    cg_debugAnim,
-    cg_debugPosition,
-    cg_debugEvents,
-    cg_errorDecay,
-    cg_nopredict,
-    cg_noPlayerAnims,
-    cg_showmiss,
-    cg_footsteps,
-    cg_addMarks,
-    cg_brassTime,
-    cg_viewsize,
-    cg_drawGun,
-    cg_gun_frame,
-    cg_gun_x,
-    cg_gun_y,
-    cg_gun_z,
-    cg_tracerChance,
-    cg_tracerWidth,
-    cg_tracerLength,
-    cg_autoswitch,
-    cg_ignore,
-    cg_simpleItems,
-    cg_fov,
-    cg_zoomFov,
-    cg_thirdPerson,
-    cg_thirdPersonRange,
-    cg_thirdPersonAngle,
-    cg_stereoSeparation,
-    cg_lagometer,
-    cg_drawAttacker,
-    cg_synchronousClients,
-    cg_teamChatTime,
-    cg_teamChatHeight,
-    cg_stats,
-    cg_buildScript,
-    cg_forceModel,
-    cg_paused,
-    cg_blood,
-    cg_predictItems,
-    cg_deferPlayers,
-    cg_drawTeamOverlay,
-    cg_teamOverlayUserinfo,
-    cg_drawFriend,
-    cg_teamChatsOnly,
-    cg_noVoiceChats,
-    cg_noVoiceText,
-    #[cfg(missionpack)]
-    cg_hudFiles,
-    cg_scorePlum,
-    cg_smoothClients,
-    pmove_fixed,
-    //vmCvar_t	cg_pmove_fixed;
-    pmove_msec,
-    cg_cameraMode,
-    cg_cameraOrbit,
-    cg_cameraOrbitDelay,
-    cg_timescaleFadeEnd,
-    cg_timescaleFadeSpeed,
-    cg_timescale,
-    cg_smallFont,
-    cg_bigFont,
-    cg_noTaunt,
-    cg_noProjectileTrail,
-    cg_oldRail,
-    cg_oldRocket,
-    cg_oldPlasma,
-    cg_trueLightning,
-
-    #[cfg(missionpack)] cg_redTeamName,
-    #[cfg(missionpack)] cg_blueTeamName,
-    #[cfg(missionpack)] cg_currentSelectedPlayer,
-    #[cfg(missionpack)] cg_currentSelectedPlayerName,
-    #[cfg(missionpack)] cg_singlePlayer,
-    #[cfg(missionpack)] cg_enableDust,
-    #[cfg(missionpack)] cg_enableBreath,
-    #[cfg(missionpack)] cg_singlePlayerActive,
-    #[cfg(missionpack)] cg_recordSPDemo,
-    #[cfg(missionpack)] cg_recordSPDemoName,
-    #[cfg(missionpack)] cg_obeliskRespawnDelay,
-}
-
-#[cfg(missionpack)]
-const CVAR_TABLE_SIZE: usize = 101;
-#[cfg(not(missionpack))]
-const CVAR_TABLE_SIZE: usize = 89;
-
-const cvarTable: [cvarTable_t; CVAR_TABLE_SIZE] = [
-    cv!(cg_ignore, c"cg_ignore", c"0", 0), // used for debugging
-    cv!(cg_autoswitch, c"cg_autoswitch", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_drawGun, c"cg_drawGun", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_zoomFov, c"cg_zoomfov", c"22.5", CVAR_ARCHIVE as c_int),
-    cv!(cg_fov, c"cg_fov", c"90", CVAR_ARCHIVE as c_int),
-    cv!(cg_viewsize, c"cg_viewsize", c"100", CVAR_ARCHIVE as c_int),
-    cv!(cg_stereoSeparation, c"cg_stereoSeparation", c"0.4", CVAR_ARCHIVE as c_int),
-    cv!(cg_shadows, c"cg_shadows", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_gibs, c"cg_gibs", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_draw2D, c"cg_draw2D", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_drawStatus, c"cg_drawStatus", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_drawTimer, c"cg_drawTimer", c"0", CVAR_ARCHIVE as c_int),
-    cv!(cg_drawFPS, c"cg_drawFPS", c"0", CVAR_ARCHIVE as c_int),
-    cv!(cg_drawSnapshot, c"cg_drawSnapshot", c"0", CVAR_ARCHIVE as c_int),
-    cv!(cg_draw3dIcons, c"cg_draw3dIcons", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_drawIcons, c"cg_drawIcons", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_drawAmmoWarning, c"cg_drawAmmoWarning", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_drawAttacker, c"cg_drawAttacker", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_drawCrosshair, c"cg_drawCrosshair", c"4", CVAR_ARCHIVE as c_int),
-    cv!(cg_drawCrosshairNames, c"cg_drawCrosshairNames", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_drawRewards, c"cg_drawRewards", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_crosshairSize, c"cg_crosshairSize", c"24", CVAR_ARCHIVE as c_int),
-    cv!(cg_crosshairHealth, c"cg_crosshairHealth", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_crosshairX, c"cg_crosshairX", c"0", CVAR_ARCHIVE as c_int),
-    cv!(cg_crosshairY, c"cg_crosshairY", c"0", CVAR_ARCHIVE as c_int),
-    cv!(cg_brassTime, c"cg_brassTime", c"2500", CVAR_ARCHIVE as c_int),
-    cv!(cg_simpleItems, c"cg_simpleItems", c"0", CVAR_ARCHIVE as c_int),
-    cv!(cg_addMarks, c"cg_marks", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_lagometer, c"cg_lagometer", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_railTrailTime, c"cg_railTrailTime", c"400", CVAR_ARCHIVE as c_int),
-    cv!(cg_gun_x, c"cg_gunX", c"0", CVAR_CHEAT as c_int),
-    cv!(cg_gun_y, c"cg_gunY", c"0", CVAR_CHEAT as c_int),
-    cv!(cg_gun_z, c"cg_gunZ", c"0", CVAR_CHEAT as c_int),
-    cv!(cg_centertime, c"cg_centertime", c"3", CVAR_CHEAT as c_int),
-    cv!(cg_runpitch, c"cg_runpitch", c"0.002", CVAR_ARCHIVE as c_int),
-    cv!(cg_runroll, c"cg_runroll", c"0.005", CVAR_ARCHIVE as c_int),
-    cv!(cg_bobup, c"cg_bobup", c"0.005", CVAR_CHEAT as c_int),
-    cv!(cg_bobpitch, c"cg_bobpitch", c"0.002", CVAR_ARCHIVE as c_int),
-    cv!(cg_bobroll, c"cg_bobroll", c"0.002", CVAR_ARCHIVE as c_int),
-    cv!(cg_swingSpeed, c"cg_swingSpeed", c"0.3", CVAR_CHEAT as c_int),
-    cv!(cg_animSpeed, c"cg_animspeed", c"1", CVAR_CHEAT as c_int),
-    cv!(cg_debugAnim, c"cg_debuganim", c"0", CVAR_CHEAT as c_int),
-    cv!(cg_debugPosition, c"cg_debugposition", c"0", CVAR_CHEAT as c_int),
-    cv!(cg_debugEvents, c"cg_debugevents", c"0", CVAR_CHEAT as c_int),
-    cv!(cg_errorDecay, c"cg_errordecay", c"100", 0),
-    cv!(cg_nopredict, c"cg_nopredict", c"0", 0),
-    cv!(cg_noPlayerAnims, c"cg_noplayeranims", c"0", CVAR_CHEAT as c_int),
-    cv!(cg_showmiss, c"cg_showmiss", c"0", 0),
-    cv!(cg_footsteps, c"cg_footsteps", c"1", CVAR_CHEAT as c_int),
-    cv!(cg_tracerChance, c"cg_tracerchance", c"0.4", CVAR_CHEAT as c_int),
-    cv!(cg_tracerWidth, c"cg_tracerwidth", c"1", CVAR_CHEAT as c_int),
-    cv!(cg_tracerLength, c"cg_tracerlength", c"100", CVAR_CHEAT as c_int),
-    cv!(cg_thirdPersonRange, c"cg_thirdPersonRange", c"40", CVAR_CHEAT as c_int),
-    cv!(cg_thirdPersonAngle, c"cg_thirdPersonAngle", c"0", CVAR_CHEAT as c_int),
-    cv!(cg_thirdPerson, c"cg_thirdPerson", c"0", 0),
-    cv!(cg_teamChatTime, c"cg_teamChatTime", c"3000", CVAR_ARCHIVE as c_int),
-    cv!(cg_teamChatHeight, c"cg_teamChatHeight", c"0", CVAR_ARCHIVE as c_int),
-    cv!(cg_forceModel, c"cg_forceModel", c"0", CVAR_ARCHIVE as c_int),
-    cv!(cg_predictItems, c"cg_predictItems", c"1", CVAR_ARCHIVE as c_int),
-    #[cfg(missionpack)]
-    cv!(cg_deferPlayers, c"cg_deferPlayers", c"0", CVAR_ARCHIVE as c_int),
-    #[cfg(not(missionpack))]
-    cv!(cg_deferPlayers, c"cg_deferPlayers", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_drawTeamOverlay, c"cg_drawTeamOverlay", c"0", CVAR_ARCHIVE as c_int),
-    cv!(cg_teamOverlayUserinfo, c"teamoverlay", c"0", CVAR_ROM as c_int | CVAR_USERINFO as c_int),
-    cv!(cg_stats, c"cg_stats", c"0", 0),
-    cv!(cg_drawFriend, c"cg_drawFriend", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_teamChatsOnly, c"cg_teamChatsOnly", c"0", CVAR_ARCHIVE as c_int),
-    cv!(cg_noVoiceChats, c"cg_noVoiceChats", c"0", CVAR_ARCHIVE as c_int),
-    cv!(cg_noVoiceText, c"cg_noVoiceText", c"0", CVAR_ARCHIVE as c_int),
+cvar_table! {
+    cg_ignore: c"cg_ignore", c"0", 0; // used for debugging
+    cg_autoswitch: c"cg_autoswitch", c"1", CVAR_ARCHIVE as c_int;
+    cg_drawGun: c"cg_drawGun", c"1", CVAR_ARCHIVE as c_int;
+    cg_zoomFov: c"cg_zoomfov", c"22.5", CVAR_ARCHIVE as c_int;
+    cg_fov: c"cg_fov", c"90", CVAR_ARCHIVE as c_int;
+    cg_viewsize: c"cg_viewsize", c"100", CVAR_ARCHIVE as c_int;
+    cg_stereoSeparation: c"cg_stereoSeparation", c"0.4", CVAR_ARCHIVE as c_int;
+    cg_shadows: c"cg_shadows", c"1", CVAR_ARCHIVE as c_int;
+    cg_gibs: c"cg_gibs", c"1", CVAR_ARCHIVE as c_int;
+    cg_draw2D: c"cg_draw2D", c"1", CVAR_ARCHIVE as c_int;
+    cg_drawStatus: c"cg_drawStatus", c"1", CVAR_ARCHIVE as c_int;
+    cg_drawTimer: c"cg_drawTimer", c"0", CVAR_ARCHIVE as c_int;
+    cg_drawFPS: c"cg_drawFPS", c"0", CVAR_ARCHIVE as c_int;
+    cg_drawSnapshot: c"cg_drawSnapshot", c"0", CVAR_ARCHIVE as c_int;
+    cg_draw3dIcons: c"cg_draw3dIcons", c"1", CVAR_ARCHIVE as c_int;
+    cg_drawIcons: c"cg_drawIcons", c"1", CVAR_ARCHIVE as c_int;
+    cg_drawAmmoWarning: c"cg_drawAmmoWarning", c"1", CVAR_ARCHIVE as c_int;
+    cg_drawAttacker: c"cg_drawAttacker", c"1", CVAR_ARCHIVE as c_int;
+    cg_drawCrosshair: c"cg_drawCrosshair", c"4", CVAR_ARCHIVE as c_int;
+    cg_drawCrosshairNames: c"cg_drawCrosshairNames", c"1", CVAR_ARCHIVE as c_int;
+    cg_drawRewards: c"cg_drawRewards", c"1", CVAR_ARCHIVE as c_int;
+    cg_crosshairSize: c"cg_crosshairSize", c"24", CVAR_ARCHIVE as c_int;
+    cg_crosshairHealth: c"cg_crosshairHealth", c"1", CVAR_ARCHIVE as c_int;
+    cg_crosshairX: c"cg_crosshairX", c"0", CVAR_ARCHIVE as c_int;
+    cg_crosshairY: c"cg_crosshairY", c"0", CVAR_ARCHIVE as c_int;
+    cg_brassTime: c"cg_brassTime", c"2500", CVAR_ARCHIVE as c_int;
+    cg_simpleItems: c"cg_simpleItems", c"0", CVAR_ARCHIVE as c_int;
+    cg_addMarks: c"cg_marks", c"1", CVAR_ARCHIVE as c_int;
+    cg_lagometer: c"cg_lagometer", c"1", CVAR_ARCHIVE as c_int;
+    cg_railTrailTime: c"cg_railTrailTime", c"400", CVAR_ARCHIVE as c_int;
+    cg_gun_x: c"cg_gunX", c"0", CVAR_CHEAT as c_int;
+    cg_gun_y: c"cg_gunY", c"0", CVAR_CHEAT as c_int;
+    cg_gun_z: c"cg_gunZ", c"0", CVAR_CHEAT as c_int;
+    cg_centertime: c"cg_centertime", c"3", CVAR_CHEAT as c_int;
+    cg_runpitch: c"cg_runpitch", c"0.002", CVAR_ARCHIVE as c_int;
+    cg_runroll: c"cg_runroll", c"0.005", CVAR_ARCHIVE as c_int;
+    cg_bobup: c"cg_bobup", c"0.005", CVAR_CHEAT as c_int;
+    cg_bobpitch: c"cg_bobpitch", c"0.002", CVAR_ARCHIVE as c_int;
+    cg_bobroll: c"cg_bobroll", c"0.002", CVAR_ARCHIVE as c_int;
+    cg_swingSpeed: c"cg_swingSpeed", c"0.3", CVAR_CHEAT as c_int;
+    cg_animSpeed: c"cg_animspeed", c"1", CVAR_CHEAT as c_int;
+    cg_debugAnim: c"cg_debuganim", c"0", CVAR_CHEAT as c_int;
+    cg_debugPosition: c"cg_debugposition", c"0", CVAR_CHEAT as c_int;
+    cg_debugEvents: c"cg_debugevents", c"0", CVAR_CHEAT as c_int;
+    cg_errorDecay: c"cg_errordecay", c"100", 0;
+    cg_nopredict: c"cg_nopredict", c"0", 0;
+    cg_noPlayerAnims: c"cg_noplayeranims", c"0", CVAR_CHEAT as c_int;
+    cg_showmiss: c"cg_showmiss", c"0", 0;
+    cg_footsteps: c"cg_footsteps", c"1", CVAR_CHEAT as c_int;
+    cg_tracerChance: c"cg_tracerchance", c"0.4", CVAR_CHEAT as c_int;
+    cg_tracerWidth: c"cg_tracerwidth", c"1", CVAR_CHEAT as c_int;
+    cg_tracerLength: c"cg_tracerlength", c"100", CVAR_CHEAT as c_int;
+    cg_thirdPersonRange: c"cg_thirdPersonRange", c"40", CVAR_CHEAT as c_int;
+    cg_thirdPersonAngle: c"cg_thirdPersonAngle", c"0", CVAR_CHEAT as c_int;
+    cg_thirdPerson: c"cg_thirdPerson", c"0", 0;
+    cg_teamChatTime: c"cg_teamChatTime", c"3000", CVAR_ARCHIVE as c_int;
+    cg_teamChatHeight: c"cg_teamChatHeight", c"0", CVAR_ARCHIVE as c_int;
+    cg_forceModel: c"cg_forceModel", c"0", CVAR_ARCHIVE as c_int;
+    cg_predictItems: c"cg_predictItems", c"1", CVAR_ARCHIVE as c_int;
+    cg_deferPlayers: c"cg_deferPlayers", if cfg!(missionpack) { c"0" } else { c"1" }, CVAR_ARCHIVE as c_int;
+    cg_drawTeamOverlay: c"cg_drawTeamOverlay", c"0", CVAR_ARCHIVE as c_int;
+    cg_teamOverlayUserinfo: c"teamoverlay", c"0", CVAR_ROM as c_int | CVAR_USERINFO as c_int;
+    cg_stats: c"cg_stats", c"0", 0;
+    cg_drawFriend: c"cg_drawFriend", c"1", CVAR_ARCHIVE as c_int;
+    cg_teamChatsOnly: c"cg_teamChatsOnly", c"0", CVAR_ARCHIVE as c_int;
+    cg_noVoiceChats: c"cg_noVoiceChats", c"0", CVAR_ARCHIVE as c_int;
+    cg_noVoiceText: c"cg_noVoiceText", c"0", CVAR_ARCHIVE as c_int;
     // the following variables are created in other parts of the system,
     // but we also reference them here
-    cv!(cg_buildScript, c"com_buildScript", c"0", 0), // force loading of all possible data amd error on failures
-    cv!(cg_paused, c"cl_paused", c"0", CVAR_ROM as c_int),
-    cv!(cg_blood, c"com_blood", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_synchronousClients, c"g_synchronousClients", c"0", 0), // communicated by systeminfo
+    cg_buildScript: c"com_buildScript", c"0", 0; // force loading of all possible data amd error on failures
+    cg_paused: c"cl_paused", c"0", CVAR_ROM as c_int;
+    cg_blood: c"com_blood", c"1", CVAR_ARCHIVE as c_int;
+    cg_synchronousClients: c"g_synchronousClients", c"0", 0; // communicated by systeminfo
     #[cfg(missionpack)]
-    cv!(
-        cg_redTeamName,
-        c"g_redteam",
-        DEFAULT_REDTEAM_NAME,
-        CVAR_ARCHIVE as c_int | CVAR_SERVERINFO as c_int | CVAR_USERINFO as c_int
-    ),
+    cg_redTeamName: c"g_redteam", DEFAULT_REDTEAM_NAME, CVAR_ARCHIVE as c_int | CVAR_SERVERINFO as c_int | CVAR_USERINFO as c_int;
     #[cfg(missionpack)]
-    cv!(
-        cg_blueTeamName,
-        c"g_blueteam",
-        DEFAULT_BLUETEAM_NAME,
-        CVAR_ARCHIVE as c_int | CVAR_SERVERINFO as c_int | CVAR_USERINFO as c_int
-    ),
+    cg_blueTeamName: c"g_blueteam", DEFAULT_BLUETEAM_NAME, CVAR_ARCHIVE as c_int | CVAR_SERVERINFO as c_int | CVAR_USERINFO as c_int;
     #[cfg(missionpack)]
-    cv!(cg_currentSelectedPlayer, c"cg_currentSelectedPlayer", c"0", CVAR_ARCHIVE as c_int),
+    cg_currentSelectedPlayer: c"cg_currentSelectedPlayer", c"0", CVAR_ARCHIVE as c_int;
     #[cfg(missionpack)]
-    cv!(cg_currentSelectedPlayerName, c"cg_currentSelectedPlayerName", c"", CVAR_ARCHIVE as c_int),
+    cg_currentSelectedPlayerName: c"cg_currentSelectedPlayerName", c"", CVAR_ARCHIVE as c_int;
     #[cfg(missionpack)]
-    cv!(cg_singlePlayer, c"ui_singlePlayerActive", c"0", CVAR_USERINFO as c_int),
+    cg_singlePlayer: c"ui_singlePlayerActive", c"0", CVAR_USERINFO as c_int;
     #[cfg(missionpack)]
-    cv!(cg_enableDust, c"g_enableDust", c"0", CVAR_SERVERINFO as c_int),
+    cg_enableDust: c"g_enableDust", c"0", CVAR_SERVERINFO as c_int;
     #[cfg(missionpack)]
-    cv!(cg_enableBreath, c"g_enableBreath", c"0", CVAR_SERVERINFO as c_int),
+    cg_enableBreath: c"g_enableBreath", c"0", CVAR_SERVERINFO as c_int;
     #[cfg(missionpack)]
-    cv!(cg_singlePlayerActive, c"ui_singlePlayerActive", c"0", CVAR_USERINFO as c_int),
+    cg_singlePlayerActive: c"ui_singlePlayerActive", c"0", CVAR_USERINFO as c_int;
     #[cfg(missionpack)]
-    cv!(cg_recordSPDemo, c"ui_recordSPDemo", c"0", CVAR_ARCHIVE as c_int),
+    cg_recordSPDemo: c"ui_recordSPDemo", c"0", CVAR_ARCHIVE as c_int;
     #[cfg(missionpack)]
-    cv!(cg_recordSPDemoName, c"ui_recordSPDemoName", c"", CVAR_ARCHIVE as c_int),
+    cg_recordSPDemoName: c"ui_recordSPDemoName", c"", CVAR_ARCHIVE as c_int;
     #[cfg(missionpack)]
-    cv!(cg_obeliskRespawnDelay, c"g_obeliskRespawnDelay", c"10", CVAR_SERVERINFO as c_int),
+    cg_obeliskRespawnDelay: c"g_obeliskRespawnDelay", c"10", CVAR_SERVERINFO as c_int;
     #[cfg(missionpack)]
-    cv!(cg_hudFiles, c"cg_hudFiles", c"ui/hud.txt", CVAR_ARCHIVE as c_int),
-    cv!(cg_cameraOrbit, c"cg_cameraOrbit", c"0", CVAR_CHEAT as c_int),
-    cv!(cg_cameraOrbitDelay, c"cg_cameraOrbitDelay", c"50", CVAR_ARCHIVE as c_int),
-    cv!(cg_timescaleFadeEnd, c"cg_timescaleFadeEnd", c"1", 0),
-    cv!(cg_timescaleFadeSpeed, c"cg_timescaleFadeSpeed", c"0", 0),
-    cv!(cg_timescale, c"timescale", c"1", 0),
-    cv!(cg_scorePlum, c"cg_scorePlums", c"1", CVAR_USERINFO as c_int | CVAR_ARCHIVE as c_int),
-    cv!(cg_smoothClients, c"cg_smoothClients", c"0", CVAR_USERINFO as c_int | CVAR_ARCHIVE as c_int),
-    cv!(cg_cameraMode, c"com_cameraMode", c"0", CVAR_CHEAT as c_int),
-    cv!(pmove_fixed, c"pmove_fixed", c"0", 0),
-    cv!(pmove_msec, c"pmove_msec", c"8", 0),
-    cv!(cg_noTaunt, c"cg_noTaunt", c"0", CVAR_ARCHIVE as c_int),
-    cv!(cg_noProjectileTrail, c"cg_noProjectileTrail", c"0", CVAR_ARCHIVE as c_int),
-    cv!(cg_smallFont, c"ui_smallFont", c"0.25", CVAR_ARCHIVE as c_int),
-    cv!(cg_bigFont, c"ui_bigFont", c"0.4", CVAR_ARCHIVE as c_int),
-    cv!(cg_oldRail, c"cg_oldRail", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_oldRocket, c"cg_oldRocket", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_oldPlasma, c"cg_oldPlasma", c"1", CVAR_ARCHIVE as c_int),
-    cv!(cg_trueLightning, c"cg_trueLightning", c"0.0", CVAR_ARCHIVE as c_int),
+    cg_hudFiles: c"cg_hudFiles", c"ui/hud.txt", CVAR_ARCHIVE as c_int;
+    cg_cameraOrbit: c"cg_cameraOrbit", c"0", CVAR_CHEAT as c_int;
+    cg_cameraOrbitDelay: c"cg_cameraOrbitDelay", c"50", CVAR_ARCHIVE as c_int;
+    cg_timescaleFadeEnd: c"cg_timescaleFadeEnd", c"1", 0;
+    cg_timescaleFadeSpeed: c"cg_timescaleFadeSpeed", c"0", 0;
+    cg_timescale: c"timescale", c"1", 0;
+    cg_scorePlum: c"cg_scorePlums", c"1", CVAR_USERINFO as c_int | CVAR_ARCHIVE as c_int;
+    cg_smoothClients: c"cg_smoothClients", c"0", CVAR_USERINFO as c_int | CVAR_ARCHIVE as c_int;
+    cg_cameraMode: c"com_cameraMode", c"0", CVAR_CHEAT as c_int;
+    pmove_fixed: c"pmove_fixed", c"0", 0;
+    pmove_msec: c"pmove_msec", c"8", 0;
+    cg_noTaunt: c"cg_noTaunt", c"0", CVAR_ARCHIVE as c_int;
+    cg_noProjectileTrail: c"cg_noProjectileTrail", c"0", CVAR_ARCHIVE as c_int;
+    cg_smallFont: c"ui_smallFont", c"0.25", CVAR_ARCHIVE as c_int;
+    cg_bigFont: c"ui_bigFont", c"0.4", CVAR_ARCHIVE as c_int;
+    cg_oldRail: c"cg_oldRail", c"1", CVAR_ARCHIVE as c_int;
+    cg_oldRocket: c"cg_oldRocket", c"1", CVAR_ARCHIVE as c_int;
+    cg_oldPlasma: c"cg_oldPlasma", c"1", CVAR_ARCHIVE as c_int;
+    cg_trueLightning: c"cg_trueLightning", c"0.0", CVAR_ARCHIVE as c_int;
     //	{ &cg_pmove_fixed, "cg_pmove_fixed", "0", CVAR_USERINFO | CVAR_ARCHIVE }
-];
+    @unregistered cg_gun_frame;
+}
 
 /// CG_RegisterCvars
 pub fn CG_RegisterCvars(cx: Cx) {

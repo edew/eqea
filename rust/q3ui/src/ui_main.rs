@@ -63,6 +63,7 @@ cvars
 /// `ui_cvars! { field: "name", "default", flags; ... }`: the cvars as
 /// fields of UiCvars, and the C's cvarTable (in its order) as UiCvars::table
 macro_rules! ui_cvars {
+    (@one $v:ident) => { 1 };
     ($($v:ident: $name:literal, $def:literal, $flags:expr;)*) => {
         /// ui_main.c's vmCvar_t globals
         pub struct UiCvars {
@@ -76,7 +77,7 @@ macro_rules! ui_cvars {
             }
 
             /// cvarTable: each cvar with its name, default and flags
-            fn table(&mut self) -> [(&mut vmCvar_t, &'static CStr, &'static CStr, c_int); 47] {
+            fn table(&mut self) -> [(&mut vmCvar_t, &'static CStr, &'static CStr, c_int); 0 $(+ ui_cvars!(@one $v))*] {
                 [$((&mut self.$v, $name, $def, $flags),)*]
             }
         }

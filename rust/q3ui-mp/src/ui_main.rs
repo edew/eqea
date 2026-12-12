@@ -6279,122 +6279,139 @@ pub fn UI_DrawConnectScreen(ui: &mut UiState, overlay: qboolean) {
     // password required / connection rejected information goes here
 }
 
-q3zero::zeroable! {
-/// The module's cvars (the C's ui_* vmCvar_t globals), in owned state
-/// (UiState::cv).
-pub struct UiCvars {
-    pub ui_new: vmCvar_t,
-    pub ui_debug: vmCvar_t,
-    pub ui_initialized: vmCvar_t,
-    pub ui_teamArenaFirstRun: vmCvar_t,
-    pub ui_ffa_fraglimit: vmCvar_t,
-    pub ui_ffa_timelimit: vmCvar_t,
-    pub ui_tourney_fraglimit: vmCvar_t,
-    pub ui_tourney_timelimit: vmCvar_t,
-    pub ui_team_fraglimit: vmCvar_t,
-    pub ui_team_timelimit: vmCvar_t,
-    pub ui_team_friendly: vmCvar_t,
-    pub ui_ctf_capturelimit: vmCvar_t,
-    pub ui_ctf_timelimit: vmCvar_t,
-    pub ui_ctf_friendly: vmCvar_t,
-    pub ui_arenasFile: vmCvar_t,
-    pub ui_botsFile: vmCvar_t,
-    pub ui_spScores1: vmCvar_t,
-    pub ui_spScores2: vmCvar_t,
-    pub ui_spScores3: vmCvar_t,
-    pub ui_spScores4: vmCvar_t,
-    pub ui_spScores5: vmCvar_t,
-    pub ui_spAwards: vmCvar_t,
-    pub ui_spVideos: vmCvar_t,
-    pub ui_spSkill: vmCvar_t,
-    pub ui_spSelection: vmCvar_t,
-    pub ui_browserMaster: vmCvar_t,
-    pub ui_browserGameType: vmCvar_t,
-    pub ui_browserSortKey: vmCvar_t,
-    pub ui_browserShowFull: vmCvar_t,
-    pub ui_browserShowEmpty: vmCvar_t,
-    pub ui_brassTime: vmCvar_t,
-    pub ui_drawCrosshair: vmCvar_t,
-    pub ui_drawCrosshairNames: vmCvar_t,
-    pub ui_marks: vmCvar_t,
-    pub ui_server1: vmCvar_t,
-    pub ui_server2: vmCvar_t,
-    pub ui_server3: vmCvar_t,
-    pub ui_server4: vmCvar_t,
-    pub ui_server5: vmCvar_t,
-    pub ui_server6: vmCvar_t,
-    pub ui_server7: vmCvar_t,
-    pub ui_server8: vmCvar_t,
-    pub ui_server9: vmCvar_t,
-    pub ui_server10: vmCvar_t,
-    pub ui_server11: vmCvar_t,
-    pub ui_server12: vmCvar_t,
-    pub ui_server13: vmCvar_t,
-    pub ui_server14: vmCvar_t,
-    pub ui_server15: vmCvar_t,
-    pub ui_server16: vmCvar_t,
-    pub ui_cdkeychecked: vmCvar_t,
-    pub ui_redteam: vmCvar_t,
-    pub ui_redteam1: vmCvar_t,
-    pub ui_redteam2: vmCvar_t,
-    pub ui_redteam3: vmCvar_t,
-    pub ui_redteam4: vmCvar_t,
-    pub ui_redteam5: vmCvar_t,
-    pub ui_blueteam: vmCvar_t,
-    pub ui_blueteam1: vmCvar_t,
-    pub ui_blueteam2: vmCvar_t,
-    pub ui_blueteam3: vmCvar_t,
-    pub ui_blueteam4: vmCvar_t,
-    pub ui_blueteam5: vmCvar_t,
-    pub ui_teamName: vmCvar_t,
-    pub ui_dedicated: vmCvar_t,
-    pub ui_gameType: vmCvar_t,
-    pub ui_netGameType: vmCvar_t,
-    pub ui_actualNetGameType: vmCvar_t,
-    pub ui_joinGameType: vmCvar_t,
-    pub ui_netSource: vmCvar_t,
-    pub ui_serverFilterType: vmCvar_t,
-    pub ui_opponentName: vmCvar_t,
-    pub ui_menuFiles: vmCvar_t,
-    pub ui_currentTier: vmCvar_t,
-    pub ui_currentMap: vmCvar_t,
-    pub ui_currentNetMap: vmCvar_t,
-    pub ui_mapIndex: vmCvar_t,
-    pub ui_currentOpponent: vmCvar_t,
-    pub ui_selectedPlayer: vmCvar_t,
-    pub ui_selectedPlayerName: vmCvar_t,
-    pub ui_lastServerRefresh_0: vmCvar_t,
-    pub ui_lastServerRefresh_1: vmCvar_t,
-    pub ui_lastServerRefresh_2: vmCvar_t,
-    pub ui_lastServerRefresh_3: vmCvar_t,
-    pub ui_singlePlayerActive: vmCvar_t,
-    pub ui_scoreAccuracy: vmCvar_t,
-    pub ui_scoreImpressives: vmCvar_t,
-    pub ui_scoreExcellents: vmCvar_t,
-    pub ui_scoreCaptures: vmCvar_t,
-    pub ui_scoreDefends: vmCvar_t,
-    pub ui_scoreAssists: vmCvar_t,
-    pub ui_scoreGauntlets: vmCvar_t,
-    pub ui_scoreScore: vmCvar_t,
-    pub ui_scorePerfect: vmCvar_t,
-    pub ui_scoreTeam: vmCvar_t,
-    pub ui_scoreBase: vmCvar_t,
-    pub ui_scoreTimeBonus: vmCvar_t,
-    pub ui_scoreSkillBonus: vmCvar_t,
-    pub ui_scoreShutoutBonus: vmCvar_t,
-    pub ui_scoreTime: vmCvar_t,
-    pub ui_captureLimit: vmCvar_t,
-    pub ui_fragLimit: vmCvar_t,
-    pub ui_smallFont: vmCvar_t,
-    pub ui_bigFont: vmCvar_t,
-    pub ui_findPlayer: vmCvar_t,
-    pub ui_Q3Model: vmCvar_t,
-    pub ui_hudFiles: vmCvar_t,
-    pub ui_recordSPDemo: vmCvar_t,
-    pub ui_realCaptureLimit: vmCvar_t,
-    pub ui_realWarmUp: vmCvar_t,
-    pub ui_serverStatusTimeOut: vmCvar_t,
+/// `ui_cvars! { field: "name", "default", flags; ... @unregistered fields }`:
+/// the module's cvars (the C's ui_* vmCvar_t globals) as the fields of UiCvars,
+/// in owned state (UiState::cv), and the C's cvarTable (in its order, `{ &cvar,
+/// "name", "default", flags }`) as CVAR_TABLE
+macro_rules! ui_cvars {
+    ($($v:ident: $name:expr, $def:expr, $flags:expr;)* @unregistered $($u:ident),*) => {
+        q3zero::zeroable! {
+        pub struct UiCvars {
+            $(pub $v: vmCvar_t,)*
+            $(pub $u: vmCvar_t,)*
+        }
+        }
+
+        type CvarField = fn(&mut UiCvars) -> &mut vmCvar_t;
+
+        static CVAR_TABLE: &[(CvarField, &CStr, &CStr, c_int)] = &[
+            $((|c| &mut c.$v, $name, $def, $flags),)*
+        ];
+    };
 }
+
+ui_cvars! {
+    ui_ffa_fraglimit: c"ui_ffa_fraglimit", c"20", CVAR_ARCHIVE;
+    ui_ffa_timelimit: c"ui_ffa_timelimit", c"0", CVAR_ARCHIVE;
+    ui_tourney_fraglimit: c"ui_tourney_fraglimit", c"0", CVAR_ARCHIVE;
+    ui_tourney_timelimit: c"ui_tourney_timelimit", c"15", CVAR_ARCHIVE;
+    ui_team_fraglimit: c"ui_team_fraglimit", c"0", CVAR_ARCHIVE;
+    ui_team_timelimit: c"ui_team_timelimit", c"20", CVAR_ARCHIVE;
+    ui_team_friendly: c"ui_team_friendly", c"1", CVAR_ARCHIVE;
+    ui_ctf_capturelimit: c"ui_ctf_capturelimit", c"8", CVAR_ARCHIVE;
+    ui_ctf_timelimit: c"ui_ctf_timelimit", c"30", CVAR_ARCHIVE;
+    ui_ctf_friendly: c"ui_ctf_friendly", c"0", CVAR_ARCHIVE;
+    ui_arenasFile: c"g_arenasFile", c"", CVAR_INIT | CVAR_ROM;
+    ui_botsFile: c"g_botsFile", c"", CVAR_INIT | CVAR_ROM;
+    ui_spScores1: c"g_spScores1", c"", CVAR_ARCHIVE | CVAR_ROM;
+    ui_spScores2: c"g_spScores2", c"", CVAR_ARCHIVE | CVAR_ROM;
+    ui_spScores3: c"g_spScores3", c"", CVAR_ARCHIVE | CVAR_ROM;
+    ui_spScores4: c"g_spScores4", c"", CVAR_ARCHIVE | CVAR_ROM;
+    ui_spScores5: c"g_spScores5", c"", CVAR_ARCHIVE | CVAR_ROM;
+    ui_spAwards: c"g_spAwards", c"", CVAR_ARCHIVE | CVAR_ROM;
+    ui_spVideos: c"g_spVideos", c"", CVAR_ARCHIVE | CVAR_ROM;
+    ui_spSkill: c"g_spSkill", c"2", CVAR_ARCHIVE;
+    ui_spSelection: c"ui_spSelection", c"", CVAR_ROM;
+    ui_browserMaster: c"ui_browserMaster", c"0", CVAR_ARCHIVE;
+    ui_browserGameType: c"ui_browserGameType", c"0", CVAR_ARCHIVE;
+    ui_browserSortKey: c"ui_browserSortKey", c"4", CVAR_ARCHIVE;
+    ui_browserShowFull: c"ui_browserShowFull", c"1", CVAR_ARCHIVE;
+    ui_browserShowEmpty: c"ui_browserShowEmpty", c"1", CVAR_ARCHIVE;
+    ui_brassTime: c"cg_brassTime", c"2500", CVAR_ARCHIVE;
+    ui_drawCrosshair: c"cg_drawCrosshair", c"4", CVAR_ARCHIVE;
+    ui_drawCrosshairNames: c"cg_drawCrosshairNames", c"1", CVAR_ARCHIVE;
+    ui_marks: c"cg_marks", c"1", CVAR_ARCHIVE;
+    ui_server1: c"server1", c"", CVAR_ARCHIVE;
+    ui_server2: c"server2", c"", CVAR_ARCHIVE;
+    ui_server3: c"server3", c"", CVAR_ARCHIVE;
+    ui_server4: c"server4", c"", CVAR_ARCHIVE;
+    ui_server5: c"server5", c"", CVAR_ARCHIVE;
+    ui_server6: c"server6", c"", CVAR_ARCHIVE;
+    ui_server7: c"server7", c"", CVAR_ARCHIVE;
+    ui_server8: c"server8", c"", CVAR_ARCHIVE;
+    ui_server9: c"server9", c"", CVAR_ARCHIVE;
+    ui_server10: c"server10", c"", CVAR_ARCHIVE;
+    ui_server11: c"server11", c"", CVAR_ARCHIVE;
+    ui_server12: c"server12", c"", CVAR_ARCHIVE;
+    ui_server13: c"server13", c"", CVAR_ARCHIVE;
+    ui_server14: c"server14", c"", CVAR_ARCHIVE;
+    ui_server15: c"server15", c"", CVAR_ARCHIVE;
+    ui_server16: c"server16", c"", CVAR_ARCHIVE;
+    ui_cdkeychecked: c"ui_cdkeychecked", c"0", CVAR_ROM;
+    ui_new: c"ui_new", c"0", CVAR_TEMP;
+    ui_debug: c"ui_debug", c"0", CVAR_TEMP;
+    ui_initialized: c"ui_initialized", c"0", CVAR_TEMP;
+    ui_teamName: c"ui_teamName", c"Pagans", CVAR_ARCHIVE;
+    ui_opponentName: c"ui_opponentName", c"Stroggs", CVAR_ARCHIVE;
+    ui_redteam: c"ui_redteam", c"Pagans", CVAR_ARCHIVE;
+    ui_blueteam: c"ui_blueteam", c"Stroggs", CVAR_ARCHIVE;
+    ui_dedicated: c"ui_dedicated", c"0", CVAR_ARCHIVE;
+    ui_gameType: c"ui_gametype", c"3", CVAR_ARCHIVE;
+    ui_joinGameType: c"ui_joinGametype", c"0", CVAR_ARCHIVE;
+    ui_netGameType: c"ui_netGametype", c"3", CVAR_ARCHIVE;
+    ui_actualNetGameType: c"ui_actualNetGametype", c"3", CVAR_ARCHIVE;
+    ui_redteam1: c"ui_redteam1", c"0", CVAR_ARCHIVE;
+    ui_redteam2: c"ui_redteam2", c"0", CVAR_ARCHIVE;
+    ui_redteam3: c"ui_redteam3", c"0", CVAR_ARCHIVE;
+    ui_redteam4: c"ui_redteam4", c"0", CVAR_ARCHIVE;
+    ui_redteam5: c"ui_redteam5", c"0", CVAR_ARCHIVE;
+    ui_blueteam1: c"ui_blueteam1", c"0", CVAR_ARCHIVE;
+    ui_blueteam2: c"ui_blueteam2", c"0", CVAR_ARCHIVE;
+    ui_blueteam3: c"ui_blueteam3", c"0", CVAR_ARCHIVE;
+    ui_blueteam4: c"ui_blueteam4", c"0", CVAR_ARCHIVE;
+    ui_blueteam5: c"ui_blueteam5", c"0", CVAR_ARCHIVE;
+    ui_netSource: c"ui_netSource", c"0", CVAR_ARCHIVE;
+    ui_menuFiles: c"ui_menuFiles", c"ui/menus.txt", CVAR_ARCHIVE;
+    ui_currentTier: c"ui_currentTier", c"0", CVAR_ARCHIVE;
+    ui_currentMap: c"ui_currentMap", c"0", CVAR_ARCHIVE;
+    ui_currentNetMap: c"ui_currentNetMap", c"0", CVAR_ARCHIVE;
+    ui_mapIndex: c"ui_mapIndex", c"0", CVAR_ARCHIVE;
+    ui_currentOpponent: c"ui_currentOpponent", c"0", CVAR_ARCHIVE;
+    ui_selectedPlayer: c"cg_selectedPlayer", c"0", CVAR_ARCHIVE;
+    ui_selectedPlayerName: c"cg_selectedPlayerName", c"", CVAR_ARCHIVE;
+    ui_lastServerRefresh_0: c"ui_lastServerRefresh_0", c"", CVAR_ARCHIVE;
+    ui_lastServerRefresh_1: c"ui_lastServerRefresh_1", c"", CVAR_ARCHIVE;
+    ui_lastServerRefresh_2: c"ui_lastServerRefresh_2", c"", CVAR_ARCHIVE;
+    ui_lastServerRefresh_3: c"ui_lastServerRefresh_3", c"", CVAR_ARCHIVE;
+    ui_singlePlayerActive: c"ui_singlePlayerActive", c"0", 0;
+    ui_scoreAccuracy: c"ui_scoreAccuracy", c"0", CVAR_ARCHIVE;
+    ui_scoreImpressives: c"ui_scoreImpressives", c"0", CVAR_ARCHIVE;
+    ui_scoreExcellents: c"ui_scoreExcellents", c"0", CVAR_ARCHIVE;
+    ui_scoreCaptures: c"ui_scoreCaptures", c"0", CVAR_ARCHIVE;
+    ui_scoreDefends: c"ui_scoreDefends", c"0", CVAR_ARCHIVE;
+    ui_scoreAssists: c"ui_scoreAssists", c"0", CVAR_ARCHIVE;
+    ui_scoreGauntlets: c"ui_scoreGauntlets", c"0", CVAR_ARCHIVE;
+    ui_scoreScore: c"ui_scoreScore", c"0", CVAR_ARCHIVE;
+    ui_scorePerfect: c"ui_scorePerfect", c"0", CVAR_ARCHIVE;
+    ui_scoreTeam: c"ui_scoreTeam", c"0 to 0", CVAR_ARCHIVE;
+    ui_scoreBase: c"ui_scoreBase", c"0", CVAR_ARCHIVE;
+    ui_scoreTime: c"ui_scoreTime", c"00:00", CVAR_ARCHIVE;
+    ui_scoreTimeBonus: c"ui_scoreTimeBonus", c"0", CVAR_ARCHIVE;
+    ui_scoreSkillBonus: c"ui_scoreSkillBonus", c"0", CVAR_ARCHIVE;
+    ui_scoreShutoutBonus: c"ui_scoreShutoutBonus", c"0", CVAR_ARCHIVE;
+    ui_fragLimit: c"ui_fragLimit", c"10", 0;
+    ui_captureLimit: c"ui_captureLimit", c"5", 0;
+    ui_smallFont: c"ui_smallFont", c"0.25", CVAR_ARCHIVE;
+    ui_bigFont: c"ui_bigFont", c"0.4", CVAR_ARCHIVE;
+    ui_findPlayer: c"ui_findPlayer", c"Sarge", CVAR_ARCHIVE;
+    ui_Q3Model: c"ui_q3model", c"0", CVAR_ARCHIVE;
+    ui_hudFiles: c"cg_hudFiles", c"ui/hud.txt", CVAR_ARCHIVE;
+    ui_recordSPDemo: c"ui_recordSPDemo", c"0", CVAR_ARCHIVE;
+    ui_teamArenaFirstRun: c"ui_teamArenaFirstRun", c"0", CVAR_ARCHIVE;
+    ui_realWarmUp: c"g_warmup", c"20", CVAR_ARCHIVE;
+    ui_realCaptureLimit: c"capturelimit", c"8", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART;
+    ui_serverStatusTimeOut: c"ui_serverStatusTimeOut", c"7000", CVAR_ARCHIVE;
+    @unregistered ui_serverFilterType
 }
 
 
@@ -6405,122 +6422,6 @@ impl UiCvars {
     }
 }
 
-/// The C's cvarTable: `{ &cvar, "name", "default", flags }`, the cvar by
-/// its field of UiCvars.
-type CvarField = fn(&mut UiCvars) -> &mut vmCvar_t;
-
-static CVAR_TABLE: [(CvarField, &CStr, &CStr, c_int); 110] = [
-    (|c| &mut c.ui_ffa_fraglimit, c"ui_ffa_fraglimit", c"20", CVAR_ARCHIVE),
-    (|c| &mut c.ui_ffa_timelimit, c"ui_ffa_timelimit", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_tourney_fraglimit, c"ui_tourney_fraglimit", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_tourney_timelimit, c"ui_tourney_timelimit", c"15", CVAR_ARCHIVE),
-    (|c| &mut c.ui_team_fraglimit, c"ui_team_fraglimit", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_team_timelimit, c"ui_team_timelimit", c"20", CVAR_ARCHIVE),
-    (|c| &mut c.ui_team_friendly, c"ui_team_friendly", c"1", CVAR_ARCHIVE),
-    (|c| &mut c.ui_ctf_capturelimit, c"ui_ctf_capturelimit", c"8", CVAR_ARCHIVE),
-    (|c| &mut c.ui_ctf_timelimit, c"ui_ctf_timelimit", c"30", CVAR_ARCHIVE),
-    (|c| &mut c.ui_ctf_friendly, c"ui_ctf_friendly", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_arenasFile, c"g_arenasFile", c"", CVAR_INIT | CVAR_ROM),
-    (|c| &mut c.ui_botsFile, c"g_botsFile", c"", CVAR_INIT | CVAR_ROM),
-    (|c| &mut c.ui_spScores1, c"g_spScores1", c"", CVAR_ARCHIVE | CVAR_ROM),
-    (|c| &mut c.ui_spScores2, c"g_spScores2", c"", CVAR_ARCHIVE | CVAR_ROM),
-    (|c| &mut c.ui_spScores3, c"g_spScores3", c"", CVAR_ARCHIVE | CVAR_ROM),
-    (|c| &mut c.ui_spScores4, c"g_spScores4", c"", CVAR_ARCHIVE | CVAR_ROM),
-    (|c| &mut c.ui_spScores5, c"g_spScores5", c"", CVAR_ARCHIVE | CVAR_ROM),
-    (|c| &mut c.ui_spAwards, c"g_spAwards", c"", CVAR_ARCHIVE | CVAR_ROM),
-    (|c| &mut c.ui_spVideos, c"g_spVideos", c"", CVAR_ARCHIVE | CVAR_ROM),
-    (|c| &mut c.ui_spSkill, c"g_spSkill", c"2", CVAR_ARCHIVE),
-    (|c| &mut c.ui_spSelection, c"ui_spSelection", c"", CVAR_ROM),
-    (|c| &mut c.ui_browserMaster, c"ui_browserMaster", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_browserGameType, c"ui_browserGameType", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_browserSortKey, c"ui_browserSortKey", c"4", CVAR_ARCHIVE),
-    (|c| &mut c.ui_browserShowFull, c"ui_browserShowFull", c"1", CVAR_ARCHIVE),
-    (|c| &mut c.ui_browserShowEmpty, c"ui_browserShowEmpty", c"1", CVAR_ARCHIVE),
-    (|c| &mut c.ui_brassTime, c"cg_brassTime", c"2500", CVAR_ARCHIVE),
-    (|c| &mut c.ui_drawCrosshair, c"cg_drawCrosshair", c"4", CVAR_ARCHIVE),
-    (|c| &mut c.ui_drawCrosshairNames, c"cg_drawCrosshairNames", c"1", CVAR_ARCHIVE),
-    (|c| &mut c.ui_marks, c"cg_marks", c"1", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server1, c"server1", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server2, c"server2", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server3, c"server3", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server4, c"server4", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server5, c"server5", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server6, c"server6", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server7, c"server7", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server8, c"server8", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server9, c"server9", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server10, c"server10", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server11, c"server11", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server12, c"server12", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server13, c"server13", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server14, c"server14", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server15, c"server15", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_server16, c"server16", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_cdkeychecked, c"ui_cdkeychecked", c"0", CVAR_ROM),
-    (|c| &mut c.ui_new, c"ui_new", c"0", CVAR_TEMP),
-    (|c| &mut c.ui_debug, c"ui_debug", c"0", CVAR_TEMP),
-    (|c| &mut c.ui_initialized, c"ui_initialized", c"0", CVAR_TEMP),
-    (|c| &mut c.ui_teamName, c"ui_teamName", c"Pagans", CVAR_ARCHIVE),
-    (|c| &mut c.ui_opponentName, c"ui_opponentName", c"Stroggs", CVAR_ARCHIVE),
-    (|c| &mut c.ui_redteam, c"ui_redteam", c"Pagans", CVAR_ARCHIVE),
-    (|c| &mut c.ui_blueteam, c"ui_blueteam", c"Stroggs", CVAR_ARCHIVE),
-    (|c| &mut c.ui_dedicated, c"ui_dedicated", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_gameType, c"ui_gametype", c"3", CVAR_ARCHIVE),
-    (|c| &mut c.ui_joinGameType, c"ui_joinGametype", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_netGameType, c"ui_netGametype", c"3", CVAR_ARCHIVE),
-    (|c| &mut c.ui_actualNetGameType, c"ui_actualNetGametype", c"3", CVAR_ARCHIVE),
-    (|c| &mut c.ui_redteam1, c"ui_redteam1", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_redteam2, c"ui_redteam2", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_redteam3, c"ui_redteam3", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_redteam4, c"ui_redteam4", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_redteam5, c"ui_redteam5", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_blueteam1, c"ui_blueteam1", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_blueteam2, c"ui_blueteam2", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_blueteam3, c"ui_blueteam3", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_blueteam4, c"ui_blueteam4", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_blueteam5, c"ui_blueteam5", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_netSource, c"ui_netSource", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_menuFiles, c"ui_menuFiles", c"ui/menus.txt", CVAR_ARCHIVE),
-    (|c| &mut c.ui_currentTier, c"ui_currentTier", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_currentMap, c"ui_currentMap", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_currentNetMap, c"ui_currentNetMap", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_mapIndex, c"ui_mapIndex", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_currentOpponent, c"ui_currentOpponent", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_selectedPlayer, c"cg_selectedPlayer", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_selectedPlayerName, c"cg_selectedPlayerName", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_lastServerRefresh_0, c"ui_lastServerRefresh_0", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_lastServerRefresh_1, c"ui_lastServerRefresh_1", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_lastServerRefresh_2, c"ui_lastServerRefresh_2", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_lastServerRefresh_3, c"ui_lastServerRefresh_3", c"", CVAR_ARCHIVE),
-    (|c| &mut c.ui_singlePlayerActive, c"ui_singlePlayerActive", c"0", 0),
-    (|c| &mut c.ui_scoreAccuracy, c"ui_scoreAccuracy", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_scoreImpressives, c"ui_scoreImpressives", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_scoreExcellents, c"ui_scoreExcellents", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_scoreCaptures, c"ui_scoreCaptures", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_scoreDefends, c"ui_scoreDefends", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_scoreAssists, c"ui_scoreAssists", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_scoreGauntlets, c"ui_scoreGauntlets", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_scoreScore, c"ui_scoreScore", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_scorePerfect, c"ui_scorePerfect", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_scoreTeam, c"ui_scoreTeam", c"0 to 0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_scoreBase, c"ui_scoreBase", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_scoreTime, c"ui_scoreTime", c"00:00", CVAR_ARCHIVE),
-    (|c| &mut c.ui_scoreTimeBonus, c"ui_scoreTimeBonus", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_scoreSkillBonus, c"ui_scoreSkillBonus", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_scoreShutoutBonus, c"ui_scoreShutoutBonus", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_fragLimit, c"ui_fragLimit", c"10", 0),
-    (|c| &mut c.ui_captureLimit, c"ui_captureLimit", c"5", 0),
-    (|c| &mut c.ui_smallFont, c"ui_smallFont", c"0.25", CVAR_ARCHIVE),
-    (|c| &mut c.ui_bigFont, c"ui_bigFont", c"0.4", CVAR_ARCHIVE),
-    (|c| &mut c.ui_findPlayer, c"ui_findPlayer", c"Sarge", CVAR_ARCHIVE),
-    (|c| &mut c.ui_Q3Model, c"ui_q3model", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_hudFiles, c"cg_hudFiles", c"ui/hud.txt", CVAR_ARCHIVE),
-    (|c| &mut c.ui_recordSPDemo, c"ui_recordSPDemo", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_teamArenaFirstRun, c"ui_teamArenaFirstRun", c"0", CVAR_ARCHIVE),
-    (|c| &mut c.ui_realWarmUp, c"g_warmup", c"20", CVAR_ARCHIVE),
-    (|c| &mut c.ui_realCaptureLimit, c"capturelimit", c"8", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART),
-    (|c| &mut c.ui_serverStatusTimeOut, c"ui_serverStatusTimeOut", c"7000", CVAR_ARCHIVE),
-];
 
 
 /*
@@ -6530,7 +6431,7 @@ UI_RegisterCvars
 */
 pub fn UI_RegisterCvars(ui: &mut UiState) {
     let cv = &mut ui.cv;
-    for (field, name, default, flags) in &CVAR_TABLE {
+    for (field, name, default, flags) in CVAR_TABLE {
         trap_Cvar_Register(Some(field(cv)), name, default, *flags);
     }
 }
@@ -6542,7 +6443,7 @@ UI_UpdateCvars
 */
 pub fn UI_UpdateCvars(ui: &mut UiState) {
     let cv = &mut ui.cv;
-    for (field, ..) in &CVAR_TABLE {
+    for (field, ..) in CVAR_TABLE {
         trap_Cvar_Update(field(cv));
     }
 }
