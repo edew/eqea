@@ -12,7 +12,7 @@
 
 pub use q3shared::modules::RefImport;
 pub use q3types::{
-    byte, cplane_t, cvar_t, dbrush_t, dbrushside_t, dfog_t, dheader_t, dleaf_t, dmodel_t, dnode_t, dplane_t,
+    byte, cplane_t, dbrush_t, dbrushside_t, dfog_t, dheader_t, dleaf_t, dmodel_t, dnode_t, dplane_t,
     drawVert_t, dshader_t, dsurface_t, fontInfo_t, glconfig_t, h_low, lump_t, mapSurfaceType_t, markFragment_t,
     md3Frame_t, md3Header_t, md3Shader_t, md3St_t, md3Surface_t, md3Tag_t, md3Triangle_t, md3XyzNormal_t,
     orientation_t, polyVert_t, qboolean, qfalse, qhandle_t, qtrue, refEntity_t, refdef_t, stereoFrame_t, vec2_t,

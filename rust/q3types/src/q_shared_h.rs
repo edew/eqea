@@ -210,23 +210,6 @@ pub const FS_SEEK_CUR: fsOrigin_t = 0;
 pub const FS_SEEK_END: fsOrigin_t = 1;
 pub const FS_SEEK_SET: fsOrigin_t = 2;
 pub type fsOrigin_t = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct cvar_s {
-    pub name: *mut ::core::ffi::c_char,
-    pub string: *mut ::core::ffi::c_char,
-    pub resetString: *mut ::core::ffi::c_char,
-    pub latchedString: *mut ::core::ffi::c_char,
-    pub flags: ::core::ffi::c_int,
-    pub modified: qboolean,
-    pub modificationCount: ::core::ffi::c_int,
-    pub value: f32,
-    pub integer: ::core::ffi::c_int,
-    pub next: *mut cvar_s,
-    pub hashNext: *mut cvar_s,
-}
-crate::zeroed_default!(cvar_s);
-pub type cvar_t = cvar_s;
 pub type cvarHandle_t = ::core::ffi::c_int;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
