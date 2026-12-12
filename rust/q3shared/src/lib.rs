@@ -99,6 +99,8 @@ pub mod cfloat;
 pub mod error;
 pub use q3core::cvar;
 pub use q3core::global;
+pub use q3core::local;
+pub use q3core::{local_bool, local_i32};
 pub mod cgame_table;
 pub mod game_table;
 pub mod ui_table;

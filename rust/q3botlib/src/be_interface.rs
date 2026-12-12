@@ -19,7 +19,8 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use std::ffi::{c_char, c_int, c_long, c_ulong, CStr, CString};
-use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
+use q3shared::local::LocalI32;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::RwLock;
 
 use q3shared::global::Global;
@@ -101,9 +102,9 @@ parts!(aas: AasWorld, ea: EaState, precomp: Precomp, weight: WeightState, charac
 /// down. (The C's separate `botlibsetup` is only ever written: gone.)
 pub(crate) struct BotLibGlobals {
     /// qtrue if the library is setup
-    pub botlibsetup: AtomicI32,
-    pub maxentities: AtomicI32,
-    pub maxclients: AtomicI32,
+    pub botlibsetup: LocalI32,
+    pub maxentities: LocalI32,
+    pub maxclients: LocalI32,
 }
 
 impl BotLibGlobals {
@@ -113,9 +114,13 @@ impl BotLibGlobals {
 }
 
 pub(crate) static botlibglobals: BotLibGlobals =
-    BotLibGlobals { botlibsetup: AtomicI32::new(0), maxentities: AtomicI32::new(0), maxclients: AtomicI32::new(0) };
+    BotLibGlobals {
+        botlibsetup: q3shared::local_i32!(0),
+        maxentities: q3shared::local_i32!(0),
+        maxclients: q3shared::local_i32!(0),
+    };
 
-static BOT_DEVELOPER: AtomicI32 = AtomicI32::new(0);
+static BOT_DEVELOPER: LocalI32 = q3shared::local_i32!(0);
 
 /// be_interface.c's `bot_developer`
 #[inline]

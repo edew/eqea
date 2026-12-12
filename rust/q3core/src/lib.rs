@@ -4,6 +4,7 @@
 //!   entered once at an engine entry point) and the module's import slot
 //!   (`Slot`).
 //! - [`cvar`]: a registered cvar's table (atomics).
+//! - [`local`]: per-thread counters and flags with `Atomic*`'s methods.
 //! - [`dump`]: a state as `path = value` lines and the per-frame change stream of them.
 //! - [`libc`]: glibc's `rand`, `atof`, `atoi`, `ctime` and `localtime` ([`tz`]) in
 //!   safe Rust, and `raise` as an abort.
@@ -24,6 +25,7 @@ pub mod global;
 pub mod hash;
 pub mod ldouble;
 pub mod libc;
+pub mod local;
 pub mod libm;
 pub mod prng;
 pub mod tz;

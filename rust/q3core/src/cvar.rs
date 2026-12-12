@@ -2,10 +2,12 @@
 //!
 //! Every crate kept a `static mut r_foo: *mut cvar_t` per cvar and read it
 //! with `(*r_foo).integer`: 229 such globals, each read an `unsafe` raw
-//! dereference. A [`CvarRef`] is a registered cvar's number in a table
-//! here: cvars are never freed (cvar.c's `cvar_indexes`), so a number stays
-//! good for the life of the program, and reading one is a few atomic
-//! loads. A [`CvarCell`] holds one in a `static`.
+//! dereference. A [`CvarRef`] is a registered cvar's storage here: cvars are
+//! never freed (cvar.c's `cvar_indexes`), so a reference stays good for the
+//! life of the program, and reading one is a few atomic loads. A
+//! [`CvarCell`] holds one in a `static`: a thread's own, so two engines on
+//! two threads of one process register their own cvars under the same
+//! statics.
 //!
 //! The numeric fields are atomics, safe to read at any time (the sound
 //! callback reads a few `s_*` cvars, as id's C did). The string is a copy
@@ -13,12 +15,9 @@
 
 use core::ffi::{c_int, CStr};
 use std::ffi::CString;
+use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering::Relaxed};
-use std::sync::{Mutex, OnceLock};
-
-/// The most cvars there ever are: the engine's MAX_CVARS is 1024; the rest
-/// is room for tests, which make fresh tables.
-const MAX: usize = 8192;
+use std::sync::Mutex;
 
 /// What readers see of a cvar
 struct CvarData {
@@ -33,16 +32,13 @@ struct CvarData {
     integer: AtomicI32,
 }
 
-static TABLE: [OnceLock<CvarData>; MAX] = [const { OnceLock::new() }; MAX];
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
 /// A registered cvar: what `Cvar_Get` returned. Copy, and safe to read.
 #[derive(Clone, Copy)]
-pub struct CvarRef(usize);
+pub struct CvarRef(&'static CvarData);
 
 impl PartialEq for CvarRef {
     fn eq(&self, o: &CvarRef) -> bool {
-        self.0 == o.0
+        std::ptr::eq(self.0, o.0)
     }
 }
 impl Eq for CvarRef {}
@@ -55,7 +51,7 @@ impl std::fmt::Debug for CvarRef {
 
 impl CvarRef {
     fn get(self) -> &'static CvarData {
-        TABLE[self.0].get().expect("a CvarRef is made from a registered cvar")
+        self.0
     }
 
     pub fn integer(self) -> c_int {
@@ -115,8 +111,6 @@ impl CvarSlot {
     /// A new cvar: its string and reset string are `value`, `modified` is
     /// set and the modification count is 1, as Cvar_Get makes it.
     pub fn new(name: &CStr, value: &CStr, flags: c_int) -> CvarSlot {
-        let i = NEXT.fetch_add(1, Relaxed);
-        assert!(i < MAX, "too many cvars");
         let data = CvarData {
             name: name.to_owned(),
             cleared: AtomicBool::new(false),
@@ -127,9 +121,8 @@ impl CvarSlot {
             value: AtomicU32::new(0),
             integer: AtomicI32::new(0),
         };
-        assert!(TABLE[i].set(data).is_ok());
         let mut slot = CvarSlot {
-            var: CvarRef(i),
+            var: CvarRef(Box::leak(Box::new(data))),
             name: Some(name.to_owned()),
             string: CString::default(),
             reset: value.to_owned(),
@@ -223,17 +216,47 @@ impl CvarSlot {
 
 /// A `static` holding a [`CvarRef`], set once at registration:
 /// `static R_FOO: CvarCell = CvarCell::new();` then
-/// `R_FOO.set(ri.Cvar_Get(..))` and `R_FOO.get().integer()`.
+/// `R_FOO.set(ri.Cvar_Get(..))` and `R_FOO.get().integer()`. What it holds
+/// is per thread.
 pub struct CvarCell(AtomicUsize);
+
+/// The next cell's number: a cell takes one at its first use
+static NEXT_CELL: AtomicUsize = AtomicUsize::new(1);
+
+thread_local! {
+    /// This thread's cvar of each cell, by the cell's number
+    static CELLS: RefCell<Vec<Option<CvarRef>>> = const { RefCell::new(Vec::new()) };
+}
 
 impl CvarCell {
     pub const fn new() -> Self {
         CvarCell(AtomicUsize::new(0))
     }
 
+    /// The cell's number, taken at the first use (the numbers only index
+    /// the threads' tables: nothing observes their order)
+    fn id(&self) -> usize {
+        match self.0.load(Relaxed) {
+            0 => {
+                let n = NEXT_CELL.fetch_add(1, Relaxed);
+                match self.0.compare_exchange(0, n, Relaxed, Relaxed) {
+                    Ok(_) => n,
+                    Err(won) => won,
+                }
+            }
+            n => n,
+        }
+    }
+
     /// Stores what `Cvar_Get` returned (`None` clears it).
     pub fn set(&self, c: Option<CvarRef>) {
-        self.0.store(c.map_or(0, |c| c.0 + 1), Relaxed);
+        let id = self.id();
+        CELLS.with_borrow_mut(|v| {
+            if v.len() <= id {
+                v.resize(id + 1, None);
+            }
+            v[id] = c;
+        });
     }
 
     /// The cvar; panics if it was never registered (the C would have
@@ -245,7 +268,10 @@ impl CvarCell {
 
     /// The cvar, or `None` before registration (where the C checks for NULL).
     pub fn try_get(&self) -> Option<CvarRef> {
-        self.0.load(Relaxed).checked_sub(1).map(CvarRef)
+        match self.0.load(Relaxed) {
+            0 => None,
+            id => CELLS.with_borrow(|v| v.get(id).copied().flatten()),
+        }
     }
 }
 

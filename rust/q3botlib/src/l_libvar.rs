@@ -18,10 +18,12 @@ use crate::shared::*;
 /// names are unique, so only the lookup's result matters). A leaf of the
 /// botlib, which calls nothing while it holds the lock, so a safe static
 /// any code reaches; [`LibVarRef`] is an index into it.
-static LIBVARS: Mutex<Vec<libvar_t>> = Mutex::new(Vec::new());
+thread_local! {
+    static LIBVARS: &'static Mutex<Vec<libvar_t>> = Box::leak(Box::new(Mutex::new(Vec::new())));
+}
 
 fn libvars() -> MutexGuard<'static, Vec<libvar_t>> {
-    LIBVARS.lock().unwrap_or_else(|e| e.into_inner())
+    LIBVARS.with(|l| *l).lock().unwrap_or_else(|e| e.into_inner())
 }
 
 pub fn LibVarStringValue(string: &CStr) -> f32 {

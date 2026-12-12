@@ -212,9 +212,9 @@ q3shared::global!(static STATE: ClState = ClState::default(););
 /// is held by an outer call: `cls.realtime`, `cls.keyCatchers`, `cls.state`.
 /// A [`ClGuard`] refreshes it when it is entered, released or dropped, and
 /// CL_Frame when it sets realtime ([`ClState::sync_mirror`]).
-static MIRROR_REALTIME: AtomicI32 = AtomicI32::new(0);
-static MIRROR_KEYCATCHERS: AtomicI32 = AtomicI32::new(0);
-static MIRROR_STATE: AtomicI32 = AtomicI32::new(0);
+static MIRROR_REALTIME: q3shared::local::LocalI32 = q3shared::local_i32!(0);
+static MIRROR_KEYCATCHERS: q3shared::local::LocalI32 = q3shared::local_i32!(0);
+static MIRROR_STATE: q3shared::local::LocalI32 = q3shared::local_i32!(0);
 
 /// `cls.realtime` as of the last [`ClState::sync_mirror`]
 pub fn mirror_realtime() -> c_int {

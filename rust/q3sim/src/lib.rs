@@ -25,6 +25,9 @@ use q3types::{netadr_t, qtime_t, sysEvent_t, vec3_t, NA_IP, SE_CONSOLE, SE_PACKE
 /// back (from that address) on the next poll.
 pub type Peer = Box<dyn FnMut(c_int, &netadr_t, &[u8]) -> Vec<Vec<u8>> + Send>;
 
+/// Takes what the engine prints, in place of the platform keeping it
+pub type Sink = Box<dyn FnMut(&str) + Send>;
+
 struct Sim {
     clock: c_int,
     step: c_int,
@@ -35,6 +38,8 @@ struct Sim {
     sent: Vec<(netadr_t, Vec<u8>)>,
     peer: Option<Peer>,
     output: String,
+    /// where the output goes instead of `output`, if anywhere
+    sink: Option<Sink>,
     echo: bool,
     /// virtual time(NULL) at clock 0
     epoch: c_int,
@@ -57,6 +62,7 @@ impl SimPlatform {
                 sent: Vec::new(),
                 peer: None,
                 output: String::new(),
+                sink: None,
                 echo: false,
                 epoch: 0,
             }),
@@ -78,6 +84,12 @@ impl SimPlatform {
     /// Print what the engine prints to stderr too
     pub fn echo(&self, on: bool) {
         self.sim().echo = on;
+    }
+
+    /// Hands everything the engine prints to `sink` from now on, and keeps
+    /// none of it (a long run's output would not fit)
+    pub fn set_sink(&self, sink: Sink) {
+        self.sim().sink = Some(sink);
     }
 
     /// Everything the engine printed
@@ -161,7 +173,10 @@ impl Platform for SimPlatform {
         if s.echo {
             eprint!("{text}");
         }
-        s.output.push_str(&text);
+        match s.sink.as_mut() {
+            Some(sink) => sink(&text),
+            None => s.output.push_str(&text),
+        }
     }
     fn error(&self, msg: &CStr) -> ! {
         panic!("Sys_Error: {}", msg.to_string_lossy())

@@ -37,7 +37,7 @@ use q3shared::global::{Entered, Global};
 use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, CStr, CString};
 use std::sync::atomic::Ordering::Relaxed;
-use std::sync::atomic::{AtomicBool, AtomicI32};
+use q3shared::local::{LocalBool, LocalI32};
 
 use q3shared::libc::{c_atof, c_ctime_now, c_raise};
 use q3shared::q_shared::{
@@ -243,16 +243,16 @@ pub fn Com_StateTrace(line: &str) {
 
 // com_speeds times (atomics for a `static` without `static mut`; the
 // engine's thread alone uses them, as it does the rest here)
-pub static time_game: AtomicI32 = AtomicI32::new(0);
+pub static time_game: LocalI32 = q3shared::local_i32!(0);
 /// renderer frontend time
-pub static time_frontend: AtomicI32 = AtomicI32::new(0);
+pub static time_frontend: LocalI32 = q3shared::local_i32!(0);
 /// renderer backend time
-pub static time_backend: AtomicI32 = AtomicI32::new(0);
+pub static time_backend: LocalI32 = q3shared::local_i32!(0);
 
-pub static com_frameTime: AtomicI32 = AtomicI32::new(0);
+pub static com_frameTime: LocalI32 = q3shared::local_i32!(0);
 
-pub static com_errorEntered: AtomicBool = AtomicBool::new(false);
-pub static com_fullyInitialized: AtomicBool = AtomicBool::new(false);
+pub static com_errorEntered: LocalBool = q3shared::local_bool!(false);
+pub static com_fullyInitialized: LocalBool = q3shared::local_bool!(false);
 
 /// `s` up to its first NUL, as a CString (a C string read from bytes)
 fn cstring_of(mut v: Vec<u8>) -> CString {

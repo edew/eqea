@@ -17,7 +17,7 @@ use q3shared::global::{Entered, Global};
 use q3shared::q_shared::{com_printf, Info_SetValueForKey, Info_SetValueForKey_Big, Q_stricmp, Q_strncpyz};
 use q3shared::{c, c_ftoi};
 use std::ffi::{c_char, c_int, CStr, CString};
-use std::sync::atomic::AtomicI32;
+use q3shared::local::LocalI32;
 use std::sync::atomic::Ordering::Relaxed;
 
 use crate::cmd::{Cmd_AddCommand, Cmd_Argc, Cmd_Argv};
@@ -45,7 +45,7 @@ const CVAR_NORESTART: c_int = 1024;
 pub static cvar_cheats: CvarCell = CvarCell::new();
 /// What kinds of cvars changed (CVAR_USERINFO, ...); the client and the
 /// server read and clear it
-pub static cvar_modifiedFlags: AtomicI32 = AtomicI32::new(0);
+pub static cvar_modifiedFlags: LocalI32 = q3shared::local_i32!(0);
 
 /// cvar.c's table.
 pub struct CvarState {

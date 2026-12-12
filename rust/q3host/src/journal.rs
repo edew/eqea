@@ -21,7 +21,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use std::ffi::{c_int, CStr, CString};
-use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Mutex;
 
 use q3types::{netadr_t, qtime_t, sysEvent_t, vec3_t, SE_CONSOLE, SE_NONE};
@@ -59,11 +59,15 @@ struct State {
     quit_sent: bool,
 }
 
-static MODE: AtomicU8 = AtomicU8::new(0);
-static STATE: Mutex<Option<State>> = Mutex::new(None);
+// The journal is the engine's (each thread's, with its own engine's):
+static MODE: q3shared::local::LocalI32 = q3shared::local_i32!(0);
+
+thread_local! {
+    static STATE: &'static Mutex<Option<State>> = Box::leak(Box::new(Mutex::new(None)));
+}
 
 fn state() -> std::sync::MutexGuard<'static, Option<State>> {
-    STATE.lock().unwrap_or_else(|e| e.into_inner())
+    STATE.with(|s| *s).lock().unwrap_or_else(|e| e.into_inner())
 }
 
 pub fn mode() -> Mode {
@@ -92,7 +96,7 @@ pub fn start(mode: Mode, mut events: Box<dyn Io>, mut data: Box<dyn Io>) -> bool
         }
     }
     *state() = Some(State { events: Some(events), data: Some(data), ..State::default() });
-    MODE.store(mode as u8, Relaxed);
+    MODE.store(mode as i32, Relaxed);
     true
 }
 

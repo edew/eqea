@@ -25,34 +25,40 @@ use std::sync::atomic::{AtomicI32, Ordering};
 /// has its own, as each has its own data in the QVM: the module declares
 /// it with [`module_rand!`], which also defines the module's `rand()`,
 /// `srand()`, `random()` and `crandom()`.
-pub struct Lcg(AtomicI32);
+pub struct Lcg(&'static std::thread::LocalKey<std::cell::Cell<i32>>);
 
 impl Lcg {
-    pub const fn new() -> Lcg {
-        Lcg(AtomicI32::new(0))
+    #[doc(hidden)]
+    pub const fn new(seed: &'static std::thread::LocalKey<std::cell::Cell<i32>>) -> Lcg {
+        Lcg(seed)
     }
 
     /// `srand`: bg_lib.c's, not libc's
     pub fn srand(&self, seed: c_uint) {
-        self.0.store(seed as c_int, Ordering::Relaxed);
+        self.0.set(seed as c_int);
     }
 
     /// `rand`: bg_lib.c's LCG (69069 * seed + 1, int arithmetic, wrapping
     /// as the QVM's 32-bit multiply does), low 15 bits
     pub fn rand(&self) -> c_int {
-        let r = 69069_i32.wrapping_mul(self.0.load(Ordering::Relaxed)).wrapping_add(1);
-        self.0.store(r, Ordering::Relaxed);
+        let r = 69069_i32.wrapping_mul(self.0.get()).wrapping_add(1);
+        self.0.set(r);
         r & 0x7fff
     }
 }
 
 /// Defines the module's `rand()`, `srand()`, `random()` and `crandom()`
-/// over a seed of its own (a static in the invoking module). They take
+/// over a seed of its own (a static in the invoking module, per thread). They take
 /// libc's names over for the module.
 #[macro_export]
 macro_rules! module_rand {
     () => {
-        static RAND_SEED: $crate::bg_lib::Lcg = $crate::bg_lib::Lcg::new();
+        static RAND_SEED: $crate::bg_lib::Lcg = {
+            ::std::thread_local! {
+                static SEED: ::core::cell::Cell<i32> = const { ::core::cell::Cell::new(0) };
+            }
+            $crate::bg_lib::Lcg::new(&SEED)
+        };
 
         /// `srand`: bg_lib.c's, not libc's
         pub fn srand(seed: ::std::ffi::c_uint) {

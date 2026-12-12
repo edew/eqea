@@ -114,6 +114,22 @@ dependency). Each failure prints its seed; `Q3_FUZZ_ITERS=1000000 cargo test
 (BSP), `q3botlib` (scripts, precompiler, weights, chats, AAS) and
 `q3renderer` (MD3, TGA, BMP, PCX)) runs them longer.
 
+`harness/fleet.sh x64-vk` (about 2 minutes) is the whole engine in one
+process: `q3fleet` runs a server and 16 real clients, each an engine on a
+thread of its own (`q3host::install_for_thread`; every `Global`, `CvarCell` and
+counter is per thread) on `q3sim::SimPlatform`'s virtual clock. The clients
+are the quake3 client minus window, sound and renderer (a null `RefExport`
+that answers what the cgame and ui need), their input a seeded random walk.
+The network is in memory and lossy (5% lost, 1% duplicated, 40 to 70 ms
+each way, all from the seed). Time moves in 10 ms ticks: every engine runs a
+tick in parallel, then the packets they sent are routed in a fixed order, so
+a run is a function of its arguments: the hash of every engine's
+`com_statehash` stream, and of all of them at the end of each simulated
+second, must be identical on a rerun (`q3fleet ... -seed N` prints them).
+Three maps, 120 s of play each, by default; `Q3H_FLEET_FULL=1` plays the 10
+minutes (about 3 minutes of CPU per run, one map). `cargo test` runs a small
+fleet twice in its own process when the paks are there.
+
 For window and input changes: `harness/input.sh x64-vk` (about 80 s).
 It drives the client on Xvfb with fake X input (xdotool, unpacked without
 root into `build/xdo`: `apt-get download xdotool libxdo3`, `dpkg-deb -x`) and
@@ -132,7 +148,8 @@ checks the log: binds, typed console text, mouse buttons, wheel and motion,
   - `q3botlib`: bots.
   - `q3jpeg`: the JPEG decoder and encoder (id's jpeg-6).
   - `q3sim`: `SimPlatform` (virtual clock, scripted events, in-memory
-    network) and `q3sim`, the dedicated server on it.
+    network) and `q3sim`, the dedicated server on it. `q3fleet`: a server
+    and N clients in one process on it.
   - `q3platform`, `q3sdl`: the platform layer (winit, gilrs, cpal; the name
     is historical). `q3host`: the traits qcommon calls upward through.
   - `q3client`, `q3server`: the `quake3` and `q3ded` executables.

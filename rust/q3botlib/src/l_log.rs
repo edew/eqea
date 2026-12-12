@@ -24,10 +24,13 @@ struct LogFile {
 
 /// l_log.c's `logfile`: a leaf (it calls nothing back into the botlib while
 /// locked), so a safe static that `Log_Write!` reaches from anywhere.
-static LOG: Mutex<LogFile> = Mutex::new(LogFile { filename: [0; MAX_LOGFILENAMESIZE], fp: None, numwrites: 0 });
+thread_local! {
+    static LOG: &'static Mutex<LogFile> =
+        Box::leak(Box::new(Mutex::new(LogFile { filename: [0; MAX_LOGFILENAMESIZE], fp: None, numwrites: 0 })));
+}
 
 fn log() -> MutexGuard<'static, LogFile> {
-    LOG.lock().unwrap_or_else(|e| e.into_inner())
+    LOG.with(|l| *l).lock().unwrap_or_else(|e| e.into_inner())
 }
 
 pub fn Log_Open(filename: &CStr) {

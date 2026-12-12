@@ -1581,6 +1581,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "q3fleet"
+version = "0.1.0"
+dependencies = [
+ "q3cgame",
+ "q3cgame-mp",
+ "q3cl",
+ "q3core",
+ "q3game",
+ "q3game-mp",
+ "q3host",
+ "q3platform",
+ "q3server",
+ "q3shared",
+ "q3sim",
+ "q3sv",
+ "q3types",
+ "q3ui",
+ "q3ui-mp",
+ "q3zero",
+ "qcommon",
+]
+
+[[package]]
 name = "q3game"
 version = "0.1.0"
 dependencies = [

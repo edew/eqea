@@ -1,0 +1,34 @@
+[package]
+name = "q3fleet"
+version = "0.1.0"
+description = "A server and many real clients in one process, on a seeded lossy in-memory network and a virtual clock"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[[bin]]
+name = "q3fleet"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+q3core = { path = "../q3core" }
+qcommon = { path = "../qcommon" }
+q3platform = { path = "../q3platform" }
+q3host = { path = "../q3host" }
+q3shared = { path = "../q3shared" }
+q3types = { path = "../q3types" }
+q3zero = { path = "../q3zero" }
+q3sim = { path = "../q3sim" }
+q3cl = { path = "../q3cl" }
+q3sv = { path = "../q3sv" }
+q3server = { path = "../q3server" }
+q3game = { path = "../q3game" }
+q3game-mp = { path = "../q3game-mp" }
+q3cgame = { path = "../q3cgame" }
+q3cgame-mp = { path = "../q3cgame-mp" }
+q3ui = { path = "../q3ui" }
+q3ui-mp = { path = "../q3ui-mp" }

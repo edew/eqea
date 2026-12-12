@@ -279,6 +279,18 @@ pub fn install(host: &'static Host) {
     *HOST.write().unwrap_or_else(|e| e.into_inner()) = Some(host);
 }
 
+thread_local! {
+    static THREAD_HOST: std::cell::Cell<Option<&'static Host>> = const { std::cell::Cell::new(None) };
+}
+
+/// Installs the implementations for the calling thread only, over the
+/// process's: an engine of its own on a thread of a process that runs
+/// several (each with its own platform, as q3sim's fleet does).
+pub fn install_for_thread(host: &'static Host) {
+    q3shared::q_shared::set_console(host.engine);
+    THREAD_HOST.set(Some(host));
+}
+
 /// A game module linked into the executable: what VM_Create runs for
 /// `vm_<module> 0` (native) where id's dlopened `<name>x86_64.so` from the
 /// game directory.
@@ -310,7 +322,7 @@ pub fn native_module(name: &str, game: &str) -> Option<&'static NativeModule> {
 
 /// The installed host, if any
 pub fn installed() -> Option<&'static Host> {
-    *HOST.read().unwrap_or_else(|e| e.into_inner())
+    THREAD_HOST.get().or_else(|| *HOST.read().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// The installed host. Panics if none is: an executable or test that calls

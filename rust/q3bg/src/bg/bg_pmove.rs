@@ -75,7 +75,7 @@ pub static pm_spectatorfriction: f32 = 5.0;
 
 /// The number of PmoveSingle calls, for the debug prints (atomic: no
 /// `static mut`; the engine is single-threaded).
-pub static c_pmove: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(0);
+pub static c_pmove: q3shared::local::LocalI32 = q3shared::local_i32!(0);
 
 /// `pm->ps->ammo[ pm->ps->weapon ]`: a weapon outside the array, where the
 /// C reads other fields, is a Com_Error.
