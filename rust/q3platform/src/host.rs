@@ -4,7 +4,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_int, CStr, CString};
 
 use crate::sys::{netadr_t, sysEvent_t};
 use crate::{unix_main, unix_net, unix_shared};
@@ -15,65 +15,61 @@ pub struct Unix;
 pub static PLATFORM: Unix = Unix;
 
 impl q3host::Platform for Unix {
-    unsafe fn print(&self, msg: *const c_char) {
+    fn print(&self, msg: &CStr) {
         unix_main::Sys_Print(msg)
     }
-    unsafe fn error(&self, msg: *const c_char) -> ! {
-        unix_main::sys_error_fmt(q3shared::cfmt!(c"%s".as_ptr(), msg))
+    fn error(&self, msg: &CStr) -> ! {
+        unix_main::Sys_Error(msg)
     }
-    unsafe fn quit(&self) -> ! {
+    fn quit(&self) -> ! {
         unix_main::Sys_Quit()
     }
-    unsafe fn milliseconds(&self) -> c_int {
+    fn milliseconds(&self) -> c_int {
         unix_shared::Sys_Milliseconds()
     }
-    unsafe fn get_event(&self) -> sysEvent_t {
+    fn get_event(&self) -> sysEvent_t {
         unix_main::Sys_GetEvent()
     }
-    unsafe fn init(&self) {
+    fn init(&self) {
         unix_main::Sys_Init()
     }
-    unsafe fn default_install_path(&self) -> *mut c_char {
+    fn default_install_path(&self) -> CString {
         unix_shared::Sys_DefaultInstallPath()
     }
-    unsafe fn default_home_path(&self) -> *mut c_char {
+    fn default_home_path(&self) -> CString {
         unix_shared::Sys_DefaultHomePath()
     }
-    unsafe fn mkdir(&self, path: *const c_char) {
+    fn mkdir(&self, path: &CStr) {
         unix_shared::Sys_Mkdir(path)
     }
-    unsafe fn list_files(
+    fn list_files(
         &self,
-        directory: *const c_char,
-        extension: *const c_char,
-        filter: *mut c_char,
-        numfiles: *mut c_int,
+        directory: &CStr,
+        extension: Option<&CStr>,
+        filter: Option<&CStr>,
         wantsubs: bool,
-    ) -> *mut *mut c_char {
-        unix_shared::Sys_ListFiles(directory, extension, filter, numfiles, wantsubs as c_int)
+    ) -> Vec<CString> {
+        unix_shared::Sys_ListFiles(directory, extension, filter, wantsubs)
     }
-    unsafe fn free_file_list(&self, list: *mut *mut c_char) {
-        unix_shared::Sys_FreeFileList(list)
+    fn send_packet(&self, data: &[u8], to: netadr_t) {
+        unix_net::Sys_SendPacket(data, to)
     }
-    unsafe fn send_packet(&self, length: c_int, data: *const c_void, to: netadr_t) {
-        unix_net::Sys_SendPacket(length, data, to)
+    fn string_to_adr(&self, s: &CStr) -> Option<netadr_t> {
+        unix_net::Sys_StringToAdr(s)
     }
-    unsafe fn string_to_adr(&self, s: *const c_char, a: *mut netadr_t) -> bool {
-        unix_net::Sys_StringToAdr(s, a) != 0
+    fn is_lan_address(&self, adr: netadr_t) -> bool {
+        unix_net::Sys_IsLANAddress(adr)
     }
-    unsafe fn is_lan_address(&self, adr: netadr_t) -> bool {
-        unix_net::Sys_IsLANAddress(adr) != 0
-    }
-    unsafe fn show_ip(&self) {
+    fn show_ip(&self) {
         unix_net::Sys_ShowIP()
     }
-    unsafe fn net_sleep(&self, msec: c_int) {
+    fn net_sleep(&self, msec: c_int) {
         unix_net::NET_Sleep(msec)
     }
-    unsafe fn snap_vector(&self, v: *mut f32) {
+    fn snap_vector(&self, v: &mut q3types::vec3_t) {
         unix_shared::Sys_SnapVector(v)
     }
-    unsafe fn get_clipboard_data(&self) -> *mut c_char {
+    fn get_clipboard_data(&self) -> Option<CString> {
         unix_main::Sys_GetClipboardData()
     }
 }

@@ -10,7 +10,8 @@ publish = false
 path = "src/lib.rs"
 
 [dependencies]
-q3shared = { package = "q3raw", path = "../q3raw" }
+q3shared = { path = "../q3shared" }
 q3types = { path = "../q3types" }
 q3host = { path = "../q3host" }
+q3core = { path = "../q3core" }
 rustix = { version = "1", features = ["event", "fs", "process", "stdio", "system", "termios"] }

@@ -16,34 +16,34 @@ pub struct Sdl;
 pub static DEVICES: Sdl = Sdl;
 
 impl q3host::Devices for Sdl {
-    unsafe fn in_init(&self) {
+    fn in_init(&self) {
         sdl_input::IN_Init()
     }
-    unsafe fn in_frame(&self) {
+    fn in_frame(&self) {
         sdl_input::IN_Frame()
     }
-    unsafe fn in_shutdown(&self) {
+    fn in_shutdown(&self) {
         sdl_input::IN_Shutdown()
     }
-    unsafe fn send_key_events(&self) {
+    fn send_key_events(&self) {
         sdl_input::Sys_SendKeyEvents()
     }
-    unsafe fn glimp_shutdown(&self) {
+    fn glimp_shutdown(&self) {
         sdl_glimp::GLimp_Shutdown()
     }
-    unsafe fn snddma_init(&self, dma: &mut dma_t) -> bool {
-        sdl_snd::SNDDMA_Init(dma) != 0
+    fn snddma_init(&self, dma: &mut dma_t) -> bool {
+        sdl_snd::SNDDMA_Init(dma)
     }
-    unsafe fn snddma_get_dma_pos(&self) -> c_int {
+    fn snddma_get_dma_pos(&self) -> c_int {
         sdl_snd::SNDDMA_GetDMAPos()
     }
-    unsafe fn snddma_shutdown(&self, dma: &mut dma_t) {
+    fn snddma_shutdown(&self, dma: &mut dma_t) {
         sdl_snd::SNDDMA_Shutdown(dma)
     }
-    unsafe fn snddma_begin_painting(&self) {
+    fn snddma_begin_painting(&self) {
         sdl_snd::SNDDMA_BeginPainting()
     }
-    unsafe fn snddma_submit(&self) {
-        sdl_snd::SNDDMA_Submit()
+    fn snddma_submit(&self, dma: &dma_t) {
+        sdl_snd::SNDDMA_Submit(dma)
     }
 }

@@ -1,11 +1,12 @@
 //! What the platform layer calls in the rest of the engine: qcommon and
 //! q3shared. (The client, input and the window are q3host's.)
 
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_int, CStr, CString};
 
 use q3shared::cvar::CvarCell;
+use q3shared::error::{ComResult, OrRaise};
 
-use crate::sys::{cvar_t, field_t, msg_t, netadr_t, xcommand_t};
+use crate::sys::{field_t, msg_t, netadr_t};
 
 // q_shared.c (q3shared)
 pub use q3shared::q_shared::Q_stricmp;
@@ -16,51 +17,59 @@ fn engine() -> &'static dyn q3host::Engine {
     q3host::engine()
 }
 
-pub unsafe fn Com_Init(command_line: *mut c_char) {
+pub fn Com_Init(command_line: &CStr) {
     engine().com_init(command_line)
 }
-pub unsafe fn Com_Frame() {
+pub fn Com_Frame() {
     engine().com_frame()
 }
-pub unsafe fn Com_FilterPath(filter: *mut c_char, name: *mut c_char, casesensitive: c_int) -> c_int {
+pub fn Com_FilterPath(filter: &CStr, name: &CStr, casesensitive: bool) -> bool {
     engine().com_filter_path(filter, name, casesensitive)
 }
-pub unsafe fn CopyString(s: *const c_char) -> *mut c_char {
-    engine().copy_string(s)
-}
-pub unsafe fn Z_Malloc(size: c_int) -> *mut c_void {
-    engine().z_malloc(size)
-}
-pub unsafe fn Z_Free(ptr: *mut c_void) {
-    engine().z_free(ptr)
-}
-pub unsafe fn Field_Clear(edit: *mut field_t) {
+pub fn Field_Clear(edit: &mut field_t) {
     engine().field_clear(edit)
 }
-pub unsafe fn Field_CompleteCommand(edit: *mut field_t) {
+pub fn Field_CompleteCommand(edit: &mut field_t) {
     engine().field_complete_command(edit)
 }
-pub unsafe fn Cvar_Get(var_name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t {
-    engine().cvar_get(var_name, value, flags)
+/// Cvar_Get; an error (Cvar_Get has none the C's callers see) is raised
+pub fn Cvar_Get(var_name: &CStr, value: &CStr, flags: c_int) -> q3shared::cvar::CvarRef {
+    let r: ComResult<_> = engine().cvar_get(var_name, value, flags);
+    r.or_raise()
 }
-pub unsafe fn Cvar_Set(var_name: *const c_char, value: *const c_char) {
+pub fn Cvar_Set(var_name: &CStr, value: &CStr) {
     engine().cvar_set(var_name, value)
 }
-pub unsafe fn Cvar_SetValue(var_name: *const c_char, value: f32) {
+pub fn Cvar_SetValue(var_name: &CStr, value: f32) {
     engine().cvar_set_value(var_name, value)
 }
-pub unsafe fn Cmd_AddCommand(cmd_name: *const c_char, function: xcommand_t) {
+pub fn Cmd_AddCommand(cmd_name: &CStr, function: q3host::CmdFn) {
     engine().cmd_add_command(cmd_name, function)
 }
-pub unsafe fn MSG_Init(buf: *mut msg_t, data: *mut u8, length: c_int) {
-    engine().msg_init(buf, data, length)
+pub fn MSG_Init(buf: &mut msg_t, length: c_int) {
+    engine().msg_init(buf, length)
 }
-pub unsafe fn NET_AdrToString(a: netadr_t) -> *const c_char {
+pub fn NET_AdrToString(a: netadr_t) -> CString {
     engine().net_adr_to_string(a)
+}
+
+/// Com_Printf of a formatted string (the C's `Com_Printf(fmt, ...)`)
+pub fn com_print(s: &str) {
+    q3shared::q_shared::com_printf(&CString::new(s).unwrap_or_default());
+}
+
+/// Com_DPrintf of a formatted string
+pub fn com_dprint(s: &str) {
+    q3shared::q_shared::com_dprintf(&CString::new(s).unwrap_or_default());
 }
 
 /// `ERR_FATAL` (q_shared.h's errorParm_t)
 pub const ERR_FATAL: c_int = 0;
+
+/// Com_Error(ERR_FATAL, ...) of a formatted string
+pub fn com_fatal(s: &str) -> ! {
+    q3shared::q_shared::com_error(ERR_FATAL, s.as_bytes())
+}
 
 /// common.c's `com_dedicated`, empty until Com_Init registers it.
 pub fn com_dedicated() -> &'static CvarCell {

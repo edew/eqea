@@ -5,7 +5,6 @@
 //!   Sys_LoadDll: the game modules are linked in, see qcommon's VM_Create)
 //! - [`unix_net`]: unix_net.c (UDP sockets, address conversion)
 //! - [`unix_shared`]: unix_shared.c (time, directory listing, paths)
-//! - [`linux_common`]: linux_common.c (Com_Memcpy, Com_Memset)
 //! - [`modules`]: the game modules linked in (no .so): their q3host
 //!   registry entries and their globals' reset (modules.ld)
 //!
@@ -25,8 +24,9 @@
 //! or a SIGTERM ends the process with that signal's status.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
+#![forbid(unsafe_code)]
 #![deny(unused_must_use)]
-#![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, clippy::missing_safety_doc)]
+#![allow(non_snake_case, non_upper_case_globals, non_camel_case_types)]
 
 #[macro_use]
 extern crate q3shared;
@@ -38,8 +38,7 @@ extern crate q3shared;
 /// and a glob of q3types would make those names ambiguous.
 pub mod sys {
     pub use q3types::{
-        byte, cvar_s, cvar_t, field_t, msg_t, netadr_t, netadrtype_t, qboolean, qfalse, qtrue, sysEventType_t,
-        sysEvent_t, xcommand_t, CPUID_GENERIC, MAX_EDIT_LINE, MAX_MSGLEN, MAX_OSPATH, MAX_QPATH, NA_BAD, NA_BOT,
+        byte, field_t, msg_t, netadr_t, netadrtype_t, sysEventType_t, sysEvent_t, CPUID_GENERIC, MAX_EDIT_LINE, MAX_MSGLEN, MAX_OSPATH, MAX_QPATH, NA_BAD, NA_BOT,
         NA_BROADCAST, NA_BROADCAST_IPX, NA_IP, NA_IPX, NA_LOOPBACK, PORT_ANY, PORT_SERVER, SE_CHAR, SE_CONSOLE,
         SE_JOYSTICK_AXIS, SE_KEY, SE_MOUSE, SE_NONE, SE_PACKET,
     };
@@ -47,7 +46,6 @@ pub mod sys {
 
 pub(crate) mod engine;
 pub mod host;
-pub mod linux_common;
 pub mod modules;
 pub mod unix_main;
 pub(crate) mod unix_net;

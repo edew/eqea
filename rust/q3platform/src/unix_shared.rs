@@ -8,7 +8,7 @@
 //! devices and sockets, which Sys_ListFiles and Sys_ListFilteredFiles
 //! therefore take for directories.
 
-use std::ffi::{c_char, c_int, c_ulong, c_void, CStr, CString, OsStr};
+use std::ffi::{c_int, c_ulong, CStr, CString, OsStr};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -17,27 +17,20 @@ use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use q3shared::global::Global;
-use std::ptr::null_mut;
 
 use crate::engine::*;
 use crate::sys::*;
+use q3types::vec3_t;
 
 //=============================================================================
 
-/// unix_shared.c's path buffers: homePath (used to determine where to
-/// store user-specific files) and Sys_Cwd's result.
+/// unix_shared.c's homePath (used to determine where to store
+/// user-specific files), once found.
 struct Paths {
-    home_path: [c_char; MAX_OSPATH as usize],
-    cwd: [c_char; MAX_OSPATH as usize],
+    home_path: Option<CString>,
 }
 
-static PATHS: Global<Paths> = Global::new(Paths { home_path: [0; MAX_OSPATH as usize], cwd: [0; MAX_OSPATH as usize] });
-
-#[inline(always)]
-fn paths() -> &'static mut Paths {
-    // SAFETY: the engine's thread only, short borrows
-    unsafe { PATHS.get() }
-}
+static PATHS: Global<Paths> = Global::new(Paths { home_path: None });
 
 /* base time in seconds, that's our origin
 timeval:tv_sec is an int:
@@ -74,18 +67,18 @@ pub fn Sys_Milliseconds() -> c_int {
 /// with fistp under x87 control word 0x037F.
 /// It must never truncate: the server and the client's movement prediction both
 /// snap with it, and they have to agree with each other and with 1.32.
-pub unsafe fn Sys_SnapVector(v: *mut f32) {
-    for i in 0..3 {
-        *v.add(i) = (*v.add(i)).round_ties_even();
+pub fn Sys_SnapVector(v: &mut vec3_t) {
+    for x in v.iter_mut() {
+        *x = x.round_ties_even();
     }
 }
 
 /// A C string's bytes, as a path
-unsafe fn c_path<'a>(s: *const c_char) -> &'a Path {
-    Path::new(OsStr::from_bytes(CStr::from_ptr(s).to_bytes()))
+fn c_path(s: &CStr) -> &Path {
+    Path::new(OsStr::from_bytes(s.to_bytes()))
 }
 
-pub unsafe fn Sys_Mkdir(path: *const c_char) {
+pub fn Sys_Mkdir(path: &CStr) {
     let _ = std::fs::create_dir(c_path(path));
 }
 
@@ -109,13 +102,8 @@ fn dir_entries(dir: &Path) -> Vec<(Vec<u8>, bool)> {
     .collect()
 }
 
-/// CopyString of `s` (a file name: no NUL in it)
-unsafe fn copy_string(s: &[u8]) -> *mut c_char {
-    CopyString(CString::new(s).unwrap_or_default().as_ptr())
-}
-
 /// bk001129 - new in 1.26
-unsafe fn Sys_ListFilteredFiles(basedir: &[u8], subdirs: &[u8], filter: *mut c_char, list: &mut Vec<*mut c_char>) {
+fn Sys_ListFilteredFiles(basedir: &[u8], subdirs: &[u8], filter: &CStr, list: &mut Vec<CString>) {
     if list.len() >= MAX_FOUND_FILES as usize - 1 {
         return;
     }
@@ -131,31 +119,30 @@ unsafe fn Sys_ListFilteredFiles(basedir: &[u8], subdirs: &[u8], filter: *mut c_c
             break;
         }
         // "/name" at the top, as the C's "%s/%s"
-        let mut filename = CString::new([subdirs, b"/", &name].concat()).unwrap_or_default().into_bytes_with_nul();
-        if Com_FilterPath(filter, filename.as_mut_ptr() as *mut c_char, 0) == 0 {
+        let filename = CString::new([subdirs, b"/", &name].concat()).unwrap_or_default();
+        if !Com_FilterPath(filter, &filename, false) {
             continue;
         }
-        list.push(CopyString(filename.as_ptr() as *const c_char));
+        list.push(filename);
     }
 }
 
 /// bk001129 - in 1.17 this used to be
 /// char **Sys_ListFiles( const char *directory, const char *extension, int *numfiles, qboolean wantsubs )
-pub unsafe fn Sys_ListFiles(
-    directory: *const c_char,
-    extension: *const c_char,
-    filter: *mut c_char,
-    numfiles: *mut c_int,
-    wantsubs: c_int,
-) -> *mut *mut c_char {
-    let directory = CStr::from_ptr(directory).to_bytes();
+pub fn Sys_ListFiles(
+    directory: &CStr,
+    extension: Option<&CStr>,
+    filter: Option<&CStr>,
+    wantsubs: bool,
+) -> Vec<CString> {
+    let directory = directory.to_bytes();
     let mut list = Vec::new();
 
-    if !filter.is_null() {
+    if let Some(filter) = filter {
         Sys_ListFilteredFiles(directory, b"", filter, &mut list);
     } else {
-        let mut extension = if extension.is_null() { &b""[..] } else { CStr::from_ptr(extension).to_bytes() };
-        let mut dironly = wantsubs != 0;
+        let mut extension = extension.map_or(&b""[..], |e| e.to_bytes());
+        let mut dironly = wantsubs;
         if extension == b"/" {
             extension = b"";
             dironly = true;
@@ -174,87 +161,55 @@ pub unsafe fn Sys_ListFiles(
             if list.len() == MAX_FOUND_FILES as usize - 1 {
                 break;
             }
-            list.push(copy_string(&name));
+            list.push(CString::new(name).unwrap_or_default());
         }
     }
-
-    // return a copy of the list
-    *numfiles = list.len() as c_int;
-    if list.is_empty() {
-        return null_mut();
-    }
-
-    let listCopy = Z_Malloc(((list.len() + 1) * std::mem::size_of::<*mut c_char>()) as c_int) as *mut *mut c_char;
-    for (i, &f) in list.iter().enumerate() {
-        *listCopy.add(i) = f;
-    }
-    *listCopy.add(list.len()) = null_mut();
-
-    listCopy
+    list
 }
 
-pub unsafe fn Sys_FreeFileList(list: *mut *mut c_char) {
-    if list.is_null() {
-        return;
-    }
-
-    let mut i = 0;
-    while !(*list.offset(i)).is_null() {
-        Z_Free(*list.offset(i) as *mut c_void);
-        i += 1;
-    }
-
-    Z_Free(list as *mut c_void);
+/// The current directory, cut to fit a MAX_OSPATH buffer
+pub fn Sys_Cwd() -> CString {
+    let mut cwd = std::env::current_dir().map(|d| d.into_os_string().into_vec()).unwrap_or_default();
+    cwd.truncate(MAX_OSPATH as usize - 1);
+    CString::new(cwd).unwrap_or_default()
 }
 
-/// `bytes`, cut to fit, NUL-terminated in `buf`
-fn copy_to(buf: &mut [c_char], bytes: &[u8]) {
-    let n = bytes.len().min(buf.len() - 1);
-    for (d, &b) in buf.iter_mut().zip(&bytes[..n]) {
-        *d = b as c_char;
-    }
-    buf[n] = 0;
-}
-
-pub fn Sys_Cwd() -> *mut c_char {
-    let cwd = std::env::current_dir().map(|d| d.into_os_string().into_vec()).unwrap_or_default();
-    copy_to(&mut paths().cwd, &cwd);
-    paths().cwd.as_mut_ptr()
-}
-
-pub unsafe fn Sys_DefaultInstallPath() -> *mut c_char {
+pub fn Sys_DefaultInstallPath() -> CString {
     // id's Sys_SetDefaultInstallPath, which nothing calls, could set another
     Sys_Cwd()
 }
 
-pub unsafe fn Sys_DefaultHomePath() -> *mut c_char {
-    let home = paths().home_path.as_mut_ptr();
-
-    if *home != 0 {
-        return home;
+pub fn Sys_DefaultHomePath() -> CString {
+    if let Some(h) = &PATHS.enter().home_path {
+        return h.clone();
     }
 
     if let Some(h) = std::env::var_os("HOME") {
-        copy_to(&mut paths().home_path, &[h.as_bytes(), b"/.q3a"].concat());
-        if let Err(e) = std::fs::create_dir(c_path(home)) {
+        let mut path = [h.as_bytes(), b"/.q3a"].concat();
+        path.truncate(MAX_OSPATH as usize - 1);
+        let home = CString::new(path).unwrap_or_default();
+        if let Err(e) = std::fs::create_dir(c_path(&home)) {
             if e.kind() != std::io::ErrorKind::AlreadyExists {
-                let e = CString::new(e.to_string()).unwrap_or_default();
-                crate::unix_main::sys_error_fmt(q3shared::cfmt!(
-                    c"Unable to create directory \"%s\", error is %s\n".as_ptr(),
-                    home,
-                    e.as_ptr(),
-                ));
+                let msg = format!(
+                    "Unable to create directory \"{}\", error is {}\n",
+                    home.to_string_lossy(),
+                    e
+                );
+                crate::unix_main::Sys_Error(&CString::new(msg).unwrap_or_default());
             }
+        }
+        if !home.as_bytes().is_empty() {
+            PATHS.enter().home_path = Some(home.clone());
         }
         return home;
     }
-    c"".as_ptr() as *mut c_char // assume current dir
+    CString::default() // assume current dir
 }
 
 //============================================
 
 /// $USER (the C asked getpwuid), or "player"
-pub fn Sys_GetCurrentUser() -> *mut c_char {
+pub fn Sys_GetCurrentUser() -> &'static CStr {
     static USER: OnceLock<CString> = OnceLock::new();
     USER.get_or_init(|| {
         std::env::var_os("USER")
@@ -262,5 +217,4 @@ pub fn Sys_GetCurrentUser() -> *mut c_char {
             .filter(|u| !u.is_empty())
             .unwrap_or_else(|| c"player".into())
     })
-    .as_ptr() as *mut c_char
 }
