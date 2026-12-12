@@ -18,11 +18,10 @@ use q3shared::com_err;
 use q3shared::error::ComResult;
 use std::ffi::c_int;
 
-use q3shared::c;
-use qcommon::msg::{MSG_Copy, MSG_ReadLong, MSG_WriteByte};
+use qcommon::msg::{MSG_ReadLong, MSG_WriteByte};
 use qcommon::net_chan::{Netchan_Process, Netchan_Transmit, Netchan_TransmitNextFragment};
 
-use crate::state::{Client, QueuedMsg};
+use crate::state::Client;
 use q3types::*;
 
 /// The key step both directions use: `string[index] > 127 || == '%'`
@@ -38,7 +37,7 @@ fn key_step(key: u8, ch: u8, i: c_int) -> u8 {
 
 /// first four bytes of the data are always:
 ///     long reliableAcknowledge;
-pub unsafe fn SV_Netchan_Encode(client: &client_t, msg: &mut msg_t) -> ComResult<()> {
+pub fn SV_Netchan_Encode(client: &Client, msg: &mut msg_t) -> ComResult<()> {
     if msg.cursize < SV_ENCODE_START {
         return Ok(());
     }
@@ -57,20 +56,20 @@ pub unsafe fn SV_Netchan_Encode(client: &client_t, msg: &mut msg_t) -> ComResult
     msg.bit = sbit;
     msg.readcount = srdc;
 
-    let string = client.lastClientCommandString.as_ptr() as *const u8;
-    let mut index: isize = 0;
+    let string = &client.lastClientCommandString;
+    let mut index: usize = 0;
     // xor the client challenge with the netchan sequence number
     let mut key = (client.challenge ^ client.netchan.outgoingSequence) as u8;
     let mut i = SV_ENCODE_START;
     while i < msg.cursize {
         // modify the key with the last received and with this message acknowledged client command
-        if *string.offset(index) == 0 {
+        if string[index] == 0 {
             index = 0;
         }
-        key = key_step(key, *string.offset(index), i);
+        key = key_step(key, string[index] as u8, i);
         index += 1;
         // encode the data with this key
-        *msg.data.offset(i as isize) ^= key;
+        msg.data[i as usize] ^= key;
         i += 1;
     }
     Ok(())
@@ -80,7 +79,7 @@ pub unsafe fn SV_Netchan_Encode(client: &client_t, msg: &mut msg_t) -> ComResult
 ///     long serverId;
 ///     long messageAcknowledge;
 ///     long reliableAcknowledge;
-pub unsafe fn SV_Netchan_Decode(client: &client_t, msg: &mut msg_t) -> ComResult<()> {
+pub fn SV_Netchan_Decode(client: &Client, msg: &mut msg_t) -> ComResult<()> {
     let srdc = msg.readcount;
     let sbit = msg.bit;
     let soob = msg.oob;
@@ -95,47 +94,46 @@ pub unsafe fn SV_Netchan_Decode(client: &client_t, msg: &mut msg_t) -> ComResult
     msg.bit = sbit;
     msg.readcount = srdc;
 
-    let string =
-        client.reliableCommands[(reliableAcknowledge & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr() as *const u8;
-    let mut index: isize = 0;
+    let string = &client.reliableCommands[(reliableAcknowledge & (MAX_RELIABLE_COMMANDS - 1)) as usize];
+    let mut index: usize = 0;
     //
     let mut key = (client.challenge ^ serverId ^ messageAcknowledge) as u8;
     let mut i = msg.readcount.wrapping_add(SV_DECODE_START);
     while i < msg.cursize {
         // modify the key with the last sent and acknowledged server command
-        if *string.offset(index) == 0 {
+        if string[index] == 0 {
             index = 0;
         }
-        key = key_step(key, *string.offset(index), i);
+        key = key_step(key, string[index] as u8, i);
         index += 1;
         // decode the data with this key
-        *msg.data.offset(i as isize) ^= key;
+        msg.data[i as usize] ^= key;
         i += 1;
     }
     Ok(())
 }
 
-pub unsafe fn SV_Netchan_TransmitNextFragment(client: &mut Client) -> ComResult<()> {
-    Netchan_TransmitNextFragment(&mut client.cl.netchan)?;
+pub fn SV_Netchan_TransmitNextFragment(client: &mut Client) -> ComResult<()> {
+    Netchan_TransmitNextFragment(&mut client.netchan)?;
     if client.netchan.unsentFragments == 0 {
         // make sure the netchan queue has been properly initialized (you never know)
         if !client.netchan_queue_ready {
             return com_err!(
                 ERR_DROP as c_int,
-                c!("netchan queue is not properly initialized in SV_Netchan_TransmitNextFragment\n"),
+                c"netchan queue is not properly initialized in SV_Netchan_TransmitNextFragment\n".as_ptr(),
             );
         }
         // the last fragment was transmitted, check wether we have queued messages
-        if let Some(mut netbuf) = client.netchan_queue.pop_front() {
-            com_dprintf!(c!("#462 Netchan_TransmitNextFragment: popping a queued message for transmit\n"));
-            netbuf.msg.data = netbuf.buf.as_mut_ptr();
-            SV_Netchan_Encode(client, &mut netbuf.msg)?;
-            Netchan_Transmit(&mut client.cl.netchan, netbuf.msg.cursize, netbuf.msg.data)?;
+        if let Some(queued) = client.netchan_queue.pop_front() {
+            com_dprintf!(c"#462 Netchan_TransmitNextFragment: popping a queued message for transmit\n".as_ptr());
+            let mut netbuf = msg_t::from_bytes(&queued, MAX_MSGLEN);
+            SV_Netchan_Encode(client, &mut netbuf)?;
+            Netchan_Transmit(&mut client.netchan, netbuf.bytes())?;
             // popped from the queue
             if client.netchan_queue.is_empty() {
-                com_dprintf!(c!("#462 Netchan_TransmitNextFragment: emptied queue\n"));
+                com_dprintf!(c"#462 Netchan_TransmitNextFragment: emptied queue\n".as_ptr());
             } else {
-                com_dprintf!(c!("#462 Netchan_TransmitNextFragment: remaining queued message\n"));
+                com_dprintf!(c"#462 Netchan_TransmitNextFragment: remaining queued message\n".as_ptr());
             }
         }
     }
@@ -147,27 +145,25 @@ pub unsafe fn SV_Netchan_TransmitNextFragment(client: &mut Client) -> ComResult<
 /// if there are some unsent fragments (which may happen if the snapshots
 /// and the gamestate are fragmenting, and collide on send for instance)
 /// then buffer them and make sure they get sent in correct order
-pub unsafe fn SV_Netchan_Transmit(client: &mut Client, msg: &mut msg_t) -> ComResult<()> {
+pub fn SV_Netchan_Transmit(client: &mut Client, msg: &mut msg_t) -> ComResult<()> {
     //int length, const byte *data ) {
     MSG_WriteByte(msg, svc_EOF as c_int)?;
     if client.netchan.unsentFragments != 0 {
-        com_dprintf!(c!("#462 SV_Netchan_Transmit: unsent fragments, stacked\n"));
+        com_dprintf!(c"#462 SV_Netchan_Transmit: unsent fragments, stacked\n".as_ptr());
         // store the msg, we can't store it encoded, as the encoding depends on stuff we still have to finish sending
-        let mut netbuf = QueuedMsg { msg: std::mem::zeroed(), buf: vec![0; MAX_MSGLEN as usize] };
-        MSG_Copy(&mut netbuf.msg, netbuf.buf.as_mut_ptr(), MAX_MSGLEN, msg)?;
         // insert it in the queue, the message will be encoded and sent later
-        client.netchan_queue.push_back(netbuf);
+        client.netchan_queue.push_back(msg.bytes().to_vec());
         // emit the next fragment of the current message for now
-        Netchan_TransmitNextFragment(&mut client.cl.netchan)?;
+        Netchan_TransmitNextFragment(&mut client.netchan)?;
     } else {
         SV_Netchan_Encode(client, msg)?;
-        Netchan_Transmit(&mut client.cl.netchan, msg.cursize, msg.data)?;
+        Netchan_Transmit(&mut client.netchan, msg.bytes())?;
     }
     Ok(())
 }
 
-pub unsafe fn SV_Netchan_Process(client: &mut Client, msg: &mut msg_t) -> ComResult<c_int> {
-    let ret = Netchan_Process(&mut client.cl.netchan, msg)?;
+pub fn SV_Netchan_Process(client: &mut Client, msg: &mut msg_t) -> ComResult<c_int> {
+    let ret = Netchan_Process(&mut client.netchan, msg)?;
     if ret == 0 {
         return Ok(0);
     }

@@ -2,26 +2,28 @@
 //! GameImports, which a game module linked into the executable calls in
 //! place of the system calls a QVM makes (SV_GameSystemCalls). Each method
 //! is the system call's case, with the module's references and slices
-//! where the QVM passes offsets into its memory.
+//! where the QVM passes offsets into its memory, and an entry point of the
+//! server: it enters the state itself (nested in a call the server made
+//! into the game, the state the server parked).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(non_snake_case)]
 
 use std::ffi::{c_char, c_int, c_ulong, CStr};
-use std::ptr::null_mut;
 
-use q3shared::c;
+use q3core::cstr_raw::{bytes, bytes_mut};
+use q3core::region::Region;
 use q3shared::error::ComResult;
 use q3shared::modules::GameImports;
 use q3shared::q_shared::{COM_Parse, Q_strncpyz};
 use q3types::*;
-use qcommon::cmd::{Cmd_Argc, Cmd_ArgvBuffer};
+use qcommon::cmd::{Cbuf_ExecuteText, Cmd_Argc, Cmd_ArgvBuffer};
 use qcommon::common::ERR_DROP;
 use qcommon::cvar::{Cvar_Register, Cvar_Set, Cvar_Update, Cvar_VariableIntegerValue, Cvar_VariableStringBuffer};
-use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_GetFileList, FS_Read2, FS_Write};
+use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_GetFileList, FS_Read, FS_Write};
 
 use crate::engine::{Sys_Milliseconds, Sys_SnapVector};
-use crate::state::state;
+use crate::state::{enter, park, GameMem};
 use crate::sv_bot::{
     SV_BotAllocateClient, SV_BotGetConsoleMessage, SV_BotGetSnapshotEntity, SV_BotLibSetup, SV_BotLibShutdown,
 };
@@ -39,128 +41,122 @@ pub(crate) static GAME_IMPORTS: &dyn GameImports = &ServerImports;
 
 struct ServerImports;
 
-/// A botlib export, each argument converted as C's implicit conversions to
-/// the prototype would.
+/// A botlib export. The botlib calls back into the server (its imports
+/// enter the state), so none of these holds it.
 macro_rules! bl {
     ($f:ident $(, $a:expr)* $(,)?) => {
         botlib().$f($($a),*)
     };
 }
 
-// the pointers the engine's functions take, from the module's references
-fn s(x: &CStr) -> *mut c_char {
-    x.as_ptr() as *mut c_char
-}
-fn os(x: Option<&CStr>) -> *mut c_char {
-    x.map_or(null_mut(), s)
-}
-fn r<T>(x: &T) -> *mut T {
-    x as *const T as *mut T
-}
-fn or<T>(x: Option<&T>) -> *mut T {
-    x.map_or(null_mut(), r)
-}
-fn sl<T>(x: &[T]) -> *mut T {
-    x.as_ptr() as *mut T
-}
-fn slm<T>(x: &mut [T]) -> *mut T {
-    x.as_mut_ptr()
-}
-/// a slice's length as the C's int size
-fn n<T>(x: &[T]) -> c_int {
-    x.len() as c_int
+/// EXEC_NOW of cmd.c
+const EXEC_NOW: c_int = 0;
+
+/// The elements a game array of `region` holds at `stride` bytes apart
+fn elements(region: &Region, stride: c_int) -> usize {
+    usize::try_from(stride).ok().filter(|&s| s > 0).map_or(0, |s| region.len() / s)
 }
 
 impl GameImports for ServerImports {
     fn Printf(&self, fmt: &CStr) -> ComResult<()> {
-        unsafe { com_printf!(c!("%s"), fmt.as_ptr()) };
+        com_printf!(c"%s".as_ptr(), fmt.as_ptr());
         Ok(())
     }
     fn Error(&self, fmt: &CStr) -> ComResult<()> {
-        com_err!(ERR_DROP as c_int, c!("%s"), fmt.as_ptr())
+        com_err!(ERR_DROP as c_int, c"%s".as_ptr(), fmt.as_ptr())
     }
     fn Milliseconds(&self) -> ComResult<c_int> {
-        Ok(unsafe { Sys_Milliseconds() })
+        Ok(Sys_Milliseconds())
     }
     fn Argc(&self) -> ComResult<c_int> {
         Ok(Cmd_Argc())
     }
     fn Argv(&self, n_: c_int, buffer: &mut [c_char]) -> ComResult<()> {
-        unsafe { Cmd_ArgvBuffer(n_, slm(buffer), n(buffer)) };
+        Cmd_ArgvBuffer(n_, buffer);
         Ok(())
     }
     fn FS_FOpenFile(&self, qpath: &CStr, f: &mut fileHandle_t, mode: fsMode_t) -> ComResult<c_int> {
-        unsafe { FS_FOpenFileByMode(s(qpath), f as *mut fileHandle_t as _, mode) }
+        let (len, handle) = FS_FOpenFileByMode(qpath, mode)?;
+        *f = handle;
+        Ok(len)
     }
     fn FS_Read(&self, buffer: &mut [c_char], f: fileHandle_t) -> ComResult<()> {
-        unsafe { FS_Read2(slm(buffer) as _, n(buffer), f as _)? };
+        FS_Read(bytes_mut(buffer), f)?;
         Ok(())
     }
     fn FS_Write(&self, buffer: &[c_char], f: fileHandle_t) -> ComResult<()> {
-        unsafe { FS_Write(sl(buffer) as _, n(buffer), f as _)? };
+        FS_Write(bytes(buffer), f)?;
         Ok(())
     }
     fn FS_FCloseFile(&self, f: fileHandle_t) -> ComResult<()> {
-        unsafe { FS_FCloseFile(f as _) }
+        FS_FCloseFile(f)
     }
     fn FS_GetFileList(&self, path: &CStr, extension: &CStr, listbuf: &mut [c_char]) -> ComResult<c_int> {
-        unsafe { FS_GetFileList(s(path), s(extension), slm(listbuf), n(listbuf)) }
+        FS_GetFileList(path, extension, listbuf)
     }
     fn SendConsoleCommand(&self, exec_when: c_int, text: &CStr) -> ComResult<()> {
-        unsafe { qcommon::cmd::cbuf_execute_text(exec_when, s(text)) }
+        if exec_when == EXEC_NOW {
+            // the commands run the server's own handlers
+            park(&mut enter(), || Cbuf_ExecuteText(exec_when, text))
+        } else {
+            Cbuf_ExecuteText(exec_when, text)
+        }
     }
     fn Cvar_Register(&self, cvar: Option<&mut vmCvar_t>, var_name: &CStr, value: &CStr, flags: c_int) -> ComResult<()> {
-        let cvar = cvar.map_or(null_mut(), |c| c as *mut vmCvar_t);
-        unsafe { Cvar_Register(cvar, s(var_name), s(value), flags) }
+        Cvar_Register(cvar, var_name, value, flags)
     }
     fn Cvar_Update(&self, cvar: &mut vmCvar_t) -> ComResult<()> {
-        unsafe { Cvar_Update(cvar) }
+        Cvar_Update(cvar)
     }
     fn Cvar_Set(&self, var_name: &CStr, value: &CStr) -> ComResult<()> {
-        unsafe { Cvar_Set(s(var_name), s(value)) }
+        Cvar_Set(var_name, value)
     }
     fn Cvar_VariableIntegerValue(&self, var_name: &CStr) -> ComResult<c_int> {
-        Ok(unsafe { Cvar_VariableIntegerValue(s(var_name)) })
+        Ok(Cvar_VariableIntegerValue(var_name))
     }
     fn Cvar_VariableStringBuffer(&self, var_name: &CStr, buffer: &mut [c_char]) -> ComResult<()> {
-        unsafe { Cvar_VariableStringBuffer(s(var_name), slm(buffer), n(buffer)) };
+        Cvar_VariableStringBuffer(var_name, buffer);
         Ok(())
     }
     fn LocateGameData(
         &self,
-        gEnts: *mut sharedEntity_t,
+        gEnts: Region,
         numGEntities: c_int,
         sizeofGEntity_t: c_int,
-        clients: *mut playerState_t,
+        clients: Region,
         sizeofGClient: c_int,
     ) -> ComResult<()> {
-        // SAFETY: the game module's pointers, as the C passed them
-        unsafe { SV_LocateGameData(gEnts, numGEntities, sizeofGEntity_t, clients, sizeofGClient) };
+        let gents = GameMem::native(gEnts, elements(&gEnts, sizeofGEntity_t), sizeofGEntity_t.max(0) as usize);
+        let game_clients = GameMem::native(clients, elements(&clients, sizeofGClient), sizeofGClient.max(0) as usize);
+        SV_LocateGameData(&mut enter(), gents, numGEntities, game_clients);
         Ok(())
     }
     fn DropClient(&self, clientNum: c_int, reason: &CStr) -> ComResult<()> {
-        unsafe { SV_GameDropClient(clientNum, s(reason)) }
+        SV_GameDropClient(&mut enter(), clientNum, reason)
     }
     fn SendServerCommand(&self, clientNum: c_int, text: &CStr) -> ComResult<()> {
-        unsafe { SV_GameSendServerCommand(clientNum, s(text)) }
+        SV_GameSendServerCommand(&mut enter(), clientNum, text)
     }
     fn SetConfigstring(&self, num: c_int, string: Option<&CStr>) -> ComResult<()> {
-        unsafe { SV_SetConfigstring(num, os(string)) }
+        SV_SetConfigstring(&mut enter(), num, string.unwrap_or_default())
     }
     fn GetConfigstring(&self, num: c_int, buffer: &mut [c_char]) -> ComResult<()> {
-        unsafe { SV_GetConfigstring(num, slm(buffer), n(buffer)) }
+        SV_GetConfigstring(&enter(), num, buffer)
     }
     fn GetUserinfo(&self, num: c_int, buffer: &mut [c_char]) -> ComResult<()> {
-        unsafe { SV_GetUserinfo(num, slm(buffer), n(buffer)) }
+        SV_GetUserinfo(&enter(), num, buffer)
     }
     fn SetUserinfo(&self, num: c_int, buffer: &CStr) -> ComResult<()> {
-        unsafe { SV_SetUserinfo(num, s(buffer)) }
+        SV_SetUserinfo(&mut enter(), num, buffer)
     }
     fn GetServerinfo(&self, buffer: &mut [c_char]) -> ComResult<()> {
-        unsafe { SV_GetServerinfo(slm(buffer), n(buffer)) }
+        SV_GetServerinfo(buffer)
     }
     fn SetBrushModel(&self, ent: &mut sharedEntity_t, name: Option<&CStr>) -> ComResult<()> {
-        unsafe { SV_SetBrushModel(ent, os(name)) }
+        let Some(name) = name else {
+            return com_err!(ERR_DROP as c_int, c"SV_SetBrushModel: NULL".as_ptr());
+        };
+        SV_SetBrushModel(&mut enter(), ent, name)
     }
     fn Trace(
         &self,
@@ -171,79 +167,66 @@ impl GameImports for ServerImports {
         passEntityNum: c_int,
         contentmask: c_int,
     ) -> ComResult<trace_t> {
-        // SAFETY: trace_t is plain old data; SV_Trace writes all of it
-        let mut results: trace_t = unsafe { std::mem::zeroed() };
-        unsafe {
-            SV_Trace(
-                &mut results,
-                r(start) as _,
-                or(mins) as _,
-                or(maxs) as _,
-                r(end) as _,
-                passEntityNum,
-                contentmask,
-                0,
-            )?
-        };
-        Ok(results)
+        SV_Trace(&enter(), start, mins, maxs, end, passEntityNum, contentmask, 0)
     }
     fn PointContents(&self, point: &vec3_t, passEntityNum: c_int) -> ComResult<c_int> {
-        unsafe { SV_PointContents(point.as_ptr(), passEntityNum) }
+        SV_PointContents(&enter(), point, passEntityNum)
     }
     fn InPVS(&self, p1: &vec3_t, p2: &vec3_t) -> ComResult<bool> {
-        Ok(unsafe { SV_inPVS(p1.as_ptr(), p2.as_ptr())? } != 0)
+        Ok(SV_inPVS(p1, p2)? != 0)
     }
     fn AdjustAreaPortalState(&self, ent: &mut sharedEntity_t, open: bool) -> ComResult<()> {
-        unsafe { SV_AdjustAreaPortalState(ent, open as c_int) }
+        SV_AdjustAreaPortalState(&enter(), ent, open as c_int)
     }
     fn LinkEntity(&self, ent: &mut sharedEntity_t) -> ComResult<()> {
-        unsafe { SV_LinkEntity(ent) }
+        SV_LinkEntity(&mut enter(), ent)
     }
     fn UnlinkEntity(&self, ent: &mut sharedEntity_t) -> ComResult<()> {
-        unsafe { SV_UnlinkEntity(ent) }
+        SV_UnlinkEntity(&mut enter(), ent)
     }
     fn EntitiesInBox(&self, mins: &vec3_t, maxs: &vec3_t, list: &mut [c_int]) -> ComResult<c_int> {
-        Ok(unsafe { SV_AreaEntities(mins.as_ptr(), maxs.as_ptr(), slm(list), n(list)) })
+        Ok(SV_AreaEntities(&enter(), mins, maxs, list))
     }
     fn EntityContact(&self, mins: &vec3_t, maxs: &vec3_t, ent: &sharedEntity_t) -> ComResult<bool> {
-        Ok(unsafe { SV_EntityContact(r(mins) as _, r(maxs) as _, ent, 0)? } != 0)
+        Ok(SV_EntityContact(mins, maxs, ent, 0)? != 0)
     }
     fn BotAllocateClient(&self) -> ComResult<c_int> {
-        Ok(unsafe { SV_BotAllocateClient() })
+        Ok(SV_BotAllocateClient(&mut enter()))
     }
     fn GetUsercmd(&self, clientNum: c_int) -> ComResult<usercmd_t> {
-        // SAFETY: usercmd_t is plain old data; SV_GetUsercmd writes all of it
-        let mut cmd: usercmd_t = unsafe { std::mem::zeroed() };
-        unsafe { SV_GetUsercmd(clientNum, &mut cmd)? };
-        Ok(cmd)
+        SV_GetUsercmd(&enter(), clientNum)
     }
     fn GetEntityToken(&self, buffer: &mut [c_char]) -> ComResult<bool> {
-        unsafe {
-            let sv = &mut state().sv;
-            let t = COM_Parse(&mut sv.entityParsePoint);
-            Q_strncpyz(slm(buffer), t, n(buffer));
-            Ok(!(sv.entityParsePoint.is_null() && *t == 0))
-        }
+        let mut sv = enter();
+        let sv = &mut sv.sv;
+        let text = q3core::cstr_raw::chars(&sv.entityString);
+        let total = text.len();
+        let mut cursor = sv.entityParsePoint.map(|o| &text[o.min(total)..]);
+        let token = COM_Parse(&mut cursor);
+        let at_end = cursor.is_none();
+        sv.entityParsePoint = cursor.map(|rest| total - rest.len());
+        Q_strncpyz(buffer, &token);
+        Ok(!(at_end && token.as_bytes().is_empty()))
     }
     fn SnapVector(&self, v: &mut vec3_t) -> ComResult<()> {
-        unsafe { Sys_SnapVector(v.as_mut_ptr()) };
+        Sys_SnapVector(v);
         Ok(())
     }
     fn BotLibSetup(&self) -> ComResult<c_int> {
-        Ok(unsafe { SV_BotLibSetup() })
+        Ok(SV_BotLibSetup())
     }
     fn BotLibShutdown(&self) -> ComResult<c_int> {
-        Ok(unsafe { SV_BotLibShutdown() })
+        Ok(SV_BotLibShutdown())
     }
     fn BotGetSnapshotEntity(&self, clientNum: c_int, sequence: c_int) -> ComResult<c_int> {
-        Ok(unsafe { SV_BotGetSnapshotEntity(clientNum, sequence) })
+        Ok(SV_BotGetSnapshotEntity(&enter(), clientNum, sequence))
     }
     fn BotGetServerCommand(&self, clientNum: c_int, message: &mut [c_char]) -> ComResult<c_int> {
-        Ok(unsafe { SV_BotGetConsoleMessage(clientNum, slm(message), n(message)) })
+        Ok(SV_BotGetConsoleMessage(&mut enter(), clientNum, message))
     }
     fn BotUserCommand(&self, clientNum: c_int, ucmd: &usercmd_t) -> ComResult<()> {
         if clientNum >= 0 && clientNum < sv_maxclients.get().integer() {
-            unsafe { SV_ClientThink(clientNum as usize, ucmd)? };
+            SV_ClientThink(&mut enter(), clientNum as usize, ucmd)?;
         }
         Ok(())
     }
@@ -262,13 +245,8 @@ impl GameImports for ServerImports {
     fn Characteristic_BFloat(&self, character: c_int, index: c_int, min: f32, max: f32) -> ComResult<f32> {
         Ok(bl!(Characteristic_BFloat, character, index, min, max))
     }
-    fn BotReplaceSynonyms(&self, string: *mut c_char, context: c_ulong) -> ComResult<()> {
-        // SAFETY: the game module's string, as the C passed it
-        {
-            let len = unsafe { CStr::from_ptr(string) }.to_bytes().len() + 1;
-            let buf = unsafe { std::slice::from_raw_parts_mut(string, len.max(MAX_MESSAGE_SIZE as usize)) };
-            bl!(BotReplaceSynonyms, buf, context)
-        };
+    fn BotReplaceSynonyms(&self, string: &mut [c_char], context: c_ulong) -> ComResult<()> {
+        bl!(BotReplaceSynonyms, string, context);
         Ok(())
     }
     fn GeneticParentsAndChildSelection(
@@ -686,12 +664,8 @@ impl GameImports for ServerImports {
         }
     }
 
-    fn UnifyWhiteSpaces(&self, string: *mut c_char) -> ComResult<()> {
-        // SAFETY: the game module's string, as the C passed it
-        {
-            let len = unsafe { CStr::from_ptr(string) }.to_bytes().len() + 1;
-            bl!(UnifyWhiteSpaces, unsafe { std::slice::from_raw_parts_mut(string, len) })
-        };
+    fn UnifyWhiteSpaces(&self, string: &mut [c_char]) -> ComResult<()> {
+        bl!(UnifyWhiteSpaces, string);
         Ok(())
     }
 

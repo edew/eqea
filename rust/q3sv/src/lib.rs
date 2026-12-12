@@ -19,14 +19,8 @@
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id
 //! Software, Inc.
 #![deny(unused_must_use)]
-#![allow(
-    non_snake_case,
-    non_upper_case_globals,
-    non_camel_case_types,
-    static_mut_refs,
-    clippy::missing_safety_doc,
-    clippy::too_many_arguments
-)]
+#![forbid(unsafe_code)]
+#![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, clippy::too_many_arguments)]
 
 #[macro_use]
 extern crate qcommon;
@@ -34,16 +28,25 @@ extern crate qcommon;
 #[macro_use]
 extern crate q3shared;
 
+/// The C's `vsnprintf` of `SV_SendServerCommand`: the command formatted
+/// into MAX_MSGLEN bytes (cut to fit, as snprintf does).
+pub(crate) fn format_command(f: q3shared::Fmt) -> std::ffi::CString {
+    let mut message = [0 as std::ffi::c_char; q3types::MAX_MSGLEN as usize];
+    f(message.as_mut_ptr(), message.len());
+    q3core::cstr_raw::cstr(&message).to_owned()
+}
+
 /// sv_main.c's `SV_SendServerCommand(cl, fmt, ...)` (the client a slot
 /// number, `None` for the C's NULL: all of them): the command formatted
 /// with libc's `snprintf` into MAX_MSGLEN bytes (the C's `vsnprintf`), then
-/// sent by `sv_main::sv_send_server_command`.
+/// sent by `sv_main::sv_send_server_command`. `$sv` is the server's state,
+/// `$fmt` a `&CStr`, the arguments as C's `...` takes them (strings
+/// `.as_ptr()`).
 macro_rules! SV_SendServerCommand {
-    ($cl:expr, $fmt:expr $(, $a:expr)* $(,)?) => {{
+    ($sv:expr, $cl:expr, $fmt:expr $(, $a:expr)* $(,)?) => {{
         let cl: Option<usize> = $cl;
-        let mut message = [0 as std::ffi::c_char; ::q3types::MAX_MSGLEN as usize];
-        q3shared::libc::snprintf(message.as_mut_ptr(), message.len(), $fmt $(, $a)*);
-        $crate::sv_main::sv_send_server_command(cl, message.as_mut_ptr())
+        let message = $crate::format_command(::q3shared::cfmt!($fmt.as_ptr() $(, $a)*));
+        $crate::sv_main::sv_send_server_command($sv, cl, &message)
     }};
 }
 

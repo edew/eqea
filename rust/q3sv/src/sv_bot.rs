@@ -32,27 +32,28 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use q3shared::com_err;
+use q3shared::{c, com_err};
 use q3shared::error::{ComResult, OrRaise};
-use std::ffi::{c_char, c_int, c_long, c_void, CStr, CString};
+use q3core::cstr_raw::cstr;
+use std::ffi::{c_char, c_int, c_long, CStr, CString};
 
 use q3shared::global::Global;
 
 use q3botlib::be_interface::BotImport;
-use q3shared::c;
-use q3shared::cvar::{CvarCell, CvarRef};
+use qcommon::host::DrawPoly;
+use q3shared::cvar::CvarCell;
 use q3shared::q_math::{RadiusFromBounds, VectorNormalize};
 use q3shared::q_shared::Q_strncpyz;
 use qcommon::cm::load::{CM_EntityString, CM_InlineModel, CM_ModelBounds};
 use qcommon::cvar::{Cvar_Get, Cvar_VariableIntegerValue};
-use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_Read2, FS_Seek, FS_Write};
+use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_Read, FS_Seek, FS_Write};
 use qcommon::net_chan::NA_BOT;
 
-use crate::state::state;
+use crate::state::{enter, park, ServerState};
 use crate::sv_client::SV_ExecuteClientCommand;
-use crate::sv_game::{botlib, SV_GentityNum, SV_inPVS, BOTLIB};
+use crate::sv_game::{botlib, game_bot_ai_start_frame, SV_inPVS, BOTLIB};
 use crate::sv_main::*;
-use crate::sv_world::{point_contents, trace, SV_ClipToEntity};
+use crate::sv_world::{SV_ClipToEntity, SV_PointContents, SV_Trace};
 use q3types::*;
 
 #[repr(C)]
@@ -74,12 +75,11 @@ pub struct BotState {
 
 pub static BOT: Global<BotState> = Global::new(BotState { debugpolygons: None, bot_enable: 0 });
 
-pub unsafe fn SV_BotAllocateClient() -> c_int {
-    let st = state();
+pub fn SV_BotAllocateClient(sv: &mut ServerState) -> c_int {
     // find a client slot
     let mut i = 0;
     while i < sv_maxclients.get().integer() {
-        if st.svs.clients[i as usize].state == CS_FREE {
+        if sv.svs.clients[i as usize].state == CS_FREE {
             break;
         }
         i += 1;
@@ -89,11 +89,10 @@ pub unsafe fn SV_BotAllocateClient() -> c_int {
         return -1;
     }
 
-    let time = st.svs.time;
-    let gent = SV_GentityNum(&st.sv, i);
-    let cl = &mut st.svs.clients[i as usize];
-    cl.gentity = gent;
-    (*cl.gentity).s.number = i;
+    let time = sv.svs.time;
+    sv.edit_gentity(i, |e| e.s.number = i);
+    let cl = &mut sv.svs.clients[i as usize];
+    cl.gentity = Some(i as usize);
     cl.state = CS_ACTIVE;
     cl.lastPacketTime = time;
     cl.netchan.remoteAddress.type_ = NA_BOT;
@@ -102,15 +101,15 @@ pub unsafe fn SV_BotAllocateClient() -> c_int {
     i
 }
 
-pub unsafe fn SV_BotFreeClient(clientNum: c_int) -> ComResult<()> {
+pub fn SV_BotFreeClient(sv: &mut ServerState, clientNum: c_int) -> ComResult<()> {
     if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
         return com_err!(ERR_DROP as c_int, c!("SV_BotFreeClient: bad clientNum: %i"), clientNum);
     }
-    let cl = &mut state().svs.clients[clientNum as usize];
+    let cl = &mut sv.svs.clients[clientNum as usize];
     cl.state = CS_FREE;
     cl.name[0] = 0;
-    if !cl.gentity.is_null() {
-        (*cl.gentity).r.svFlags &= !SVF_BOT;
+    if let Some(g) = cl.gentity {
+        sv.edit_gentity(g as c_int, |e| e.r.svFlags &= !SVF_BOT);
     }
     Ok(())
 }
@@ -118,36 +117,34 @@ pub unsafe fn SV_BotFreeClient(clientNum: c_int) -> ComResult<()> {
 /// BotDrawDebugPolygons' static cvars.
 pub(crate) static BotDrawDebugPolygons_cvars: [CvarCell; 4] = [const { CvarCell::new() }; 4];
 
-pub unsafe fn BotDrawDebugPolygons(
-    drawPoly: Option<unsafe fn(color: c_int, numPoints: c_int, points: *mut f32)>,
-    _value: c_int,
-) -> ComResult<()> {
+pub fn BotDrawDebugPolygons(sv: &mut ServerState, draw_poly: Option<DrawPoly<'_>>, _value: c_int) -> ComResult<()> {
     let [bot_debug, bot_groundonly, bot_reachability, bot_highlightarea] = &BotDrawDebugPolygons_cvars;
 
-    if BOT.get().debugpolygons.is_none() {
+    if BOT.enter().debugpolygons.is_none() {
         return Ok(());
     }
     //bot debugging
     if bot_debug.try_get().is_none() {
-        bot_debug.set(CvarRef::from_ptr(Cvar_Get(c!("bot_debug"), c!("0"), 0)?));
+        bot_debug.set(Some(Cvar_Get(c"bot_debug", c"0", 0)?));
     }
     //
-    if BOT.get().bot_enable != 0 && bot_debug.get().integer() != 0 {
+    let bot_enable = BOT.enter().bot_enable;
+    if bot_enable != 0 && bot_debug.get().integer() != 0 {
         //show reachabilities
         if bot_reachability.try_get().is_none() {
-            bot_reachability.set(CvarRef::from_ptr(Cvar_Get(c!("bot_reachability"), c!("0"), 0)?));
+            bot_reachability.set(Some(Cvar_Get(c"bot_reachability", c"0", 0)?));
         }
         //show ground faces only
         if bot_groundonly.try_get().is_none() {
-            bot_groundonly.set(CvarRef::from_ptr(Cvar_Get(c!("bot_groundonly"), c!("1"), 0)?));
+            bot_groundonly.set(Some(Cvar_Get(c"bot_groundonly", c"1", 0)?));
         }
         //get the hightlight area
         if bot_highlightarea.try_get().is_none() {
-            bot_highlightarea.set(CvarRef::from_ptr(Cvar_Get(c!("bot_highlightarea"), c!("0"), 0)?));
+            bot_highlightarea.set(Some(Cvar_Get(c"bot_highlightarea", c"0", 0)?));
         }
         //
-        let client0 = &state().svs.clients[0];
-        let (buttons, gent) = (client0.lastUsercmd.buttons, client0.gentity);
+        let client0 = &sv.svs.clients[0];
+        let (buttons, gent) = (client0.lastUsercmd.buttons, client0.gentity.map(|g| sv.gentity(g as c_int)));
         let mut parm0 = 0;
         if buttons & BUTTON_ATTACK != 0 {
             parm0 |= 1;
@@ -158,18 +155,30 @@ pub unsafe fn BotDrawDebugPolygons(
         if bot_groundonly.get().integer() != 0 {
             parm0 |= 4;
         }
-        botlib().BotLibVarSet(c"bot_highlightarea", CStr::from_ptr(bot_highlightarea.get().string_ptr()));
-        if !gent.is_null() {
-            botlib().Test(parm0, c"", &mut (*gent).r.currentOrigin, &mut (*gent).r.currentAngles);
-        }
+        let highlight = bot_highlightarea.get().string();
+        park(sv, || {
+            botlib().BotLibVarSet(c"bot_highlightarea", &highlight);
+            if let Some(mut gent) = gent {
+                botlib().Test(parm0, c"", &mut gent.r.currentOrigin, &mut gent.r.currentAngles);
+            }
+        });
     } //end if
       //draw all debug polys
-    for poly in BOT.get().debugpolygons.iter_mut().flatten() {
-        if poly.inuse == 0 {
-            continue;
+    if let Some(draw_poly) = draw_poly {
+        let n = BOT.enter().debugpolygons.as_ref().map_or(0, |p| p.len());
+        for i in 0..n {
+            // a copy: the callback must not run under the state's guard
+            let poly = BOT.enter().debugpolygons.as_ref().map(|p| p[i]);
+            let Some(poly) = poly else { break };
+            if poly.inuse == 0 {
+                continue;
+            }
+            draw_poly(poly.color, &poly.points[..poly.numPoints as usize]);
+            //Com_Printf("poly %i, numpoints = %d\n", i, poly->numPoints);
         }
-        (drawPoly.unwrap())(poly.color, poly.numPoints, poly.points.as_mut_ptr() as *mut f32);
-        //Com_Printf("poly %i, numpoints = %d\n", i, poly->numPoints);
+    } else if BOT.enter().debugpolygons.as_ref().is_some_and(|p| p.iter().any(|p| p.inuse != 0)) {
+        // the C calls a NULL drawPoly here
+        std::process::abort();
     }
     Ok(())
 }
@@ -193,23 +202,20 @@ fn copy_trace(b: &mut bsp_trace_t, trace: &trace_t) {
     b.contents = 0;
 }
 
-pub(crate) unsafe fn BotImport_BSPModelMinsMaxsOrigin(
+pub(crate) fn BotImport_BSPModelMinsMaxsOrigin(
     modelnum: c_int,
     angles: &vec3_t,
     outmins: &mut vec3_t,
     outmaxs: &mut vec3_t,
     origin: Option<&mut vec3_t>,
 ) -> ComResult<()> {
-    let mut mins: vec3_t = [0.0; 3];
-    let mut maxs: vec3_t = [0.0; 3];
-
     let h = CM_InlineModel(modelnum)?;
-    CM_ModelBounds(h, mins.as_mut_ptr(), maxs.as_mut_ptr())?;
+    let (mut mins, mut maxs) = CM_ModelBounds(h)?;
     //if the model is rotated
     if angles[0] != 0.0 || angles[1] != 0.0 || angles[2] != 0.0 {
         // expand for rotation
 
-        let max = RadiusFromBounds(mins.as_ptr(), maxs.as_ptr());
+        let max = RadiusFromBounds(&mins, &maxs);
         for i in 0..3 {
             mins[i] = -max;
             maxs[i] = max;
@@ -223,8 +229,9 @@ pub(crate) unsafe fn BotImport_BSPModelMinsMaxsOrigin(
     Ok(())
 }
 
-pub(crate) unsafe fn BotImport_DebugPolygonCreate(color: c_int, points: &[vec3_t]) -> c_int {
-    let Some(polys) = &mut BOT.get().debugpolygons else {
+pub(crate) fn BotImport_DebugPolygonCreate(color: c_int, points: &[vec3_t]) -> c_int {
+    let mut bot = BOT.enter();
+    let Some(polys) = &mut bot.debugpolygons else {
         return 0;
     };
 
@@ -243,8 +250,9 @@ pub(crate) unsafe fn BotImport_DebugPolygonCreate(color: c_int, points: &[vec3_t
     i as c_int
 }
 
-pub unsafe fn BotImport_DebugPolygonShow(id: c_int, color: c_int, points: &[vec3_t]) {
-    let Some(polys) = &mut BOT.get().debugpolygons else {
+pub fn BotImport_DebugPolygonShow(id: c_int, color: c_int, points: &[vec3_t]) {
+    let mut bot = BOT.enter();
+    let Some(polys) = &mut bot.debugpolygons else {
         return;
     };
     if id < 0 || id as usize >= polys.len() || points.len() > 128 {
@@ -257,8 +265,9 @@ pub unsafe fn BotImport_DebugPolygonShow(id: c_int, color: c_int, points: &[vec3
     poly.points[..points.len()].copy_from_slice(points);
 }
 
-pub(crate) unsafe fn BotImport_DebugPolygonDelete(id: c_int) {
-    let Some(polys) = &mut BOT.get().debugpolygons else {
+pub(crate) fn BotImport_DebugPolygonDelete(id: c_int) {
+    let mut bot = BOT.enter();
+    let Some(polys) = &mut bot.debugpolygons else {
         return;
     };
     if id < 0 || id as usize >= polys.len() {
@@ -267,15 +276,15 @@ pub(crate) unsafe fn BotImport_DebugPolygonDelete(id: c_int) {
     polys[id as usize].inuse = 0;
 }
 
-pub(crate) unsafe fn BotImport_DebugLineCreate() -> c_int {
+pub(crate) fn BotImport_DebugLineCreate() -> c_int {
     BotImport_DebugPolygonCreate(0, &[])
 }
 
-pub(crate) unsafe fn BotImport_DebugLineDelete(line: c_int) {
+pub(crate) fn BotImport_DebugLineDelete(line: c_int) {
     BotImport_DebugPolygonDelete(line);
 }
 
-pub(crate) unsafe fn BotImport_DebugLineShow(line: c_int, start: &vec3_t, end: &vec3_t, color: c_int) {
+pub(crate) fn BotImport_DebugLineShow(line: c_int, start: &vec3_t, end: &vec3_t, color: c_int) {
     let mut points: [vec3_t; 4] = [[0.0; 3]; 4];
     let mut dir: vec3_t = [0.0; 3];
     let mut cross: vec3_t = [0.0; 3];
@@ -291,7 +300,7 @@ pub(crate) unsafe fn BotImport_DebugLineShow(line: c_int, start: &vec3_t, end: &
     for k in 0..3 {
         dir[k] = end[k] - start[k];
     }
-    VectorNormalize(dir.as_mut_ptr());
+    VectorNormalize(&mut dir);
     let dot = dir[0] * up[0] + dir[1] * up[1] + dir[2] * up[2];
     if dot as f64 > 0.99 || (dot as f64) < -0.99 {
         cross = [1.0, 0.0, 0.0];
@@ -301,7 +310,7 @@ pub(crate) unsafe fn BotImport_DebugLineShow(line: c_int, start: &vec3_t, end: &
         cross[2] = dir[0] * up[1] - dir[1] * up[0];
     }
 
-    VectorNormalize(cross.as_mut_ptr());
+    VectorNormalize(&mut cross);
 
     let ma = |p: &mut vec3_t, s: f32| {
         for k in 0..3 {
@@ -316,33 +325,33 @@ pub(crate) unsafe fn BotImport_DebugLineShow(line: c_int, start: &vec3_t, end: &
     BotImport_DebugPolygonShow(line, color, &points);
 }
 
-pub(crate) unsafe fn BotClientCommand(client: c_int, command: &CStr) -> ComResult<()> {
+pub(crate) fn BotClientCommand(sv: &mut ServerState, client: c_int, command: &CStr) -> ComResult<()> {
     if client < 0 || client >= sv_maxclients.get().integer() {
         return Ok(()); // see the module doc
     }
-    SV_ExecuteClientCommand(client as usize, command.as_ptr(), 1)?;
+    SV_ExecuteClientCommand(sv, client as usize, command, 1)?;
     Ok(())
 }
 
-pub(crate) unsafe fn SV_BotFrame(time: c_int) -> ComResult<()> {
-    if BOT.get().bot_enable == 0 {
+pub(crate) fn SV_BotFrame(sv: &mut ServerState, time: c_int) -> ComResult<()> {
+    if BOT.enter().bot_enable == 0 {
         return Ok(());
     }
     //NOTE: maybe the game is already shutdown
-    let gvm = state().gvm;
-    if gvm.is_null() {
+    if sv.gvm.is_none() {
         return Ok(());
     }
-    crate::sv_game::game_bot_ai_start_frame(gvm, time)?;
+    game_bot_ai_start_frame(sv, time)?;
     Ok(())
 }
 
-pub(crate) unsafe fn SV_BotLibSetup() -> c_int {
-    if BOT.get().bot_enable == 0 {
+/// (Called with the server's state not held: the botlib calls its imports.)
+pub(crate) fn SV_BotLibSetup() -> c_int {
+    if BOT.enter().bot_enable == 0 {
         return 0;
     }
 
-    if BOTLIB.get().is_none() {
+    if BOTLIB.enter().is_none() {
         com_printf!(c!("^1Error: SV_BotLibSetup without SV_BotInitBotLib\n"));
         return -1;
     }
@@ -352,41 +361,41 @@ pub(crate) unsafe fn SV_BotLibSetup() -> c_int {
 
 /// Called when either the entire server is being killed, or
 /// it is changing to a different game directory.
-pub(crate) unsafe fn SV_BotLibShutdown() -> c_int {
-    if BOTLIB.get().is_none() {
+pub(crate) fn SV_BotLibShutdown() -> c_int {
+    if BOTLIB.enter().is_none() {
         return -1;
     }
 
     botlib().BotLibShutdown()
 }
 
-pub(crate) unsafe fn SV_BotInitCvars() -> ComResult<()> {
-    Cvar_Get(c!("bot_enable"), c!("1"), 0)?; //enable the bot
-    Cvar_Get(c!("bot_developer"), c!("0"), CVAR_CHEAT)?; //bot developer mode
-    Cvar_Get(c!("bot_debug"), c!("0"), CVAR_CHEAT)?; //enable bot debugging
-    Cvar_Get(c!("bot_maxdebugpolys"), c!("2"), 0)?; //maximum number of debug polys
-    Cvar_Get(c!("bot_groundonly"), c!("1"), 0)?; //only show ground faces of areas
-    Cvar_Get(c!("bot_reachability"), c!("0"), 0)?; //show all reachabilities to other areas
-    Cvar_Get(c!("bot_visualizejumppads"), c!("0"), CVAR_CHEAT)?; //show jumppads
-    Cvar_Get(c!("bot_saveroutingcache"), c!("0"), 0)?; //save routing cache
-    Cvar_Get(c!("bot_thinktime"), c!("100"), CVAR_CHEAT)?; //msec the bots thinks
-    Cvar_Get(c!("bot_reloadcharacters"), c!("0"), 0)?; //reload the bot characters each time
-    Cvar_Get(c!("bot_testichat"), c!("0"), 0)?; //test ichats
-    Cvar_Get(c!("bot_testrchat"), c!("0"), 0)?; //test rchats
-    Cvar_Get(c!("bot_testsolid"), c!("0"), CVAR_CHEAT)?; //test for solid areas
-    Cvar_Get(c!("bot_testclusters"), c!("0"), CVAR_CHEAT)?; //test the AAS clusters
-    Cvar_Get(c!("bot_fastchat"), c!("0"), 0)?; //fast chatting bots
-    Cvar_Get(c!("bot_nochat"), c!("0"), 0)?; //disable chats
-    Cvar_Get(c!("bot_pause"), c!("0"), CVAR_CHEAT)?; //pause the bots thinking
-    Cvar_Get(c!("bot_report"), c!("0"), CVAR_CHEAT)?; //get a full report in ctf
-    Cvar_Get(c!("bot_grapple"), c!("0"), 0)?; //enable grapple
-    Cvar_Get(c!("bot_rocketjump"), c!("1"), 0)?; //enable rocket jumping
-    Cvar_Get(c!("bot_challenge"), c!("0"), 0)?; //challenging bot
-    Cvar_Get(c!("bot_minplayers"), c!("0"), 0)?; //minimum players in a team or the game
-    Cvar_Get(c!("bot_interbreedchar"), c!(""), CVAR_CHEAT)?; //bot character used for interbreeding
-    Cvar_Get(c!("bot_interbreedbots"), c!("10"), CVAR_CHEAT)?; //number of bots used for interbreeding
-    Cvar_Get(c!("bot_interbreedcycle"), c!("20"), CVAR_CHEAT)?; //bot interbreeding cycle
-    Cvar_Get(c!("bot_interbreedwrite"), c!(""), CVAR_CHEAT)?; //write interbreeded bots to this file
+pub(crate) fn SV_BotInitCvars() -> ComResult<()> {
+    Cvar_Get(c"bot_enable", c"1", 0)?; //enable the bot
+    Cvar_Get(c"bot_developer", c"0", CVAR_CHEAT)?; //bot developer mode
+    Cvar_Get(c"bot_debug", c"0", CVAR_CHEAT)?; //enable bot debugging
+    Cvar_Get(c"bot_maxdebugpolys", c"2", 0)?; //maximum number of debug polys
+    Cvar_Get(c"bot_groundonly", c"1", 0)?; //only show ground faces of areas
+    Cvar_Get(c"bot_reachability", c"0", 0)?; //show all reachabilities to other areas
+    Cvar_Get(c"bot_visualizejumppads", c"0", CVAR_CHEAT)?; //show jumppads
+    Cvar_Get(c"bot_saveroutingcache", c"0", 0)?; //save routing cache
+    Cvar_Get(c"bot_thinktime", c"100", CVAR_CHEAT)?; //msec the bots thinks
+    Cvar_Get(c"bot_reloadcharacters", c"0", 0)?; //reload the bot characters each time
+    Cvar_Get(c"bot_testichat", c"0", 0)?; //test ichats
+    Cvar_Get(c"bot_testrchat", c"0", 0)?; //test rchats
+    Cvar_Get(c"bot_testsolid", c"0", CVAR_CHEAT)?; //test for solid areas
+    Cvar_Get(c"bot_testclusters", c"0", CVAR_CHEAT)?; //test the AAS clusters
+    Cvar_Get(c"bot_fastchat", c"0", 0)?; //fast chatting bots
+    Cvar_Get(c"bot_nochat", c"0", 0)?; //disable chats
+    Cvar_Get(c"bot_pause", c"0", CVAR_CHEAT)?; //pause the bots thinking
+    Cvar_Get(c"bot_report", c"0", CVAR_CHEAT)?; //get a full report in ctf
+    Cvar_Get(c"bot_grapple", c"0", 0)?; //enable grapple
+    Cvar_Get(c"bot_rocketjump", c"1", 0)?; //enable rocket jumping
+    Cvar_Get(c"bot_challenge", c"0", 0)?; //challenging bot
+    Cvar_Get(c"bot_minplayers", c"0", 0)?; //minimum players in a team or the game
+    Cvar_Get(c"bot_interbreedchar", c"", CVAR_CHEAT)?; //bot character used for interbreeding
+    Cvar_Get(c"bot_interbreedbots", c"10", CVAR_CHEAT)?; //number of bots used for interbreeding
+    Cvar_Get(c"bot_interbreedcycle", c"20", CVAR_CHEAT)?; //bot interbreeding cycle
+    Cvar_Get(c"bot_interbreedwrite", c"", CVAR_CHEAT)?; //write interbreeded bots to this file
     Ok(())
 }
 
@@ -399,32 +408,30 @@ impl BotImport for SvBotImport {
     /// BotImport_Print, of the text the botlib formatted
     fn Print(&self, type_: c_int, text: &CStr) {
         let str = text.as_ptr();
-        unsafe {
-            match type_ {
-                PRT_MESSAGE => {
-                    com_printf!(c!("%s"), str);
-                }
-                PRT_WARNING => {
-                    com_printf!(c!("^3Warning: %s"), str);
-                }
-                PRT_ERROR => {
-                    com_printf!(c!("^1Error: %s"), str);
-                }
-                PRT_FATAL => {
-                    com_printf!(c!("^1Fatal: %s"), str);
-                }
-                PRT_EXIT => {
-                    com_error!(ERR_DROP as c_int, c!("^1Exit: %s"), str);
-                }
-                _ => {
-                    com_printf!(c!("unknown print type\n"));
-                }
+        match type_ {
+            PRT_MESSAGE => {
+                com_printf!(c!("%s"), str);
+            }
+            PRT_WARNING => {
+                com_printf!(c!("^3Warning: %s"), str);
+            }
+            PRT_ERROR => {
+                com_printf!(c!("^1Error: %s"), str);
+            }
+            PRT_FATAL => {
+                com_printf!(c!("^1Fatal: %s"), str);
+            }
+            PRT_EXIT => {
+                com_error!(ERR_DROP as c_int, c!("^1Exit: %s"), str);
+            }
+            _ => {
+                com_printf!(c!("unknown print type\n"));
             }
         }
     }
     /// what the C botlib calls by name
     fn Error(&self, text: &CStr) -> ! {
-        unsafe { com_error!(ERR_FATAL as c_int, c!("%s"), text.as_ptr()) }
+        com_error!(ERR_FATAL as c_int, c!("%s"), text.as_ptr())
     }
     fn Trace(
         &self,
@@ -436,21 +443,7 @@ impl BotImport for SvBotImport {
         passent: c_int,
         contentmask: c_int,
     ) {
-        let mut tr: trace_t = unsafe { std::mem::zeroed() };
-        unsafe {
-            trace(
-                state(),
-                &mut tr,
-                start.as_ptr(),
-                mins.as_ptr().cast_mut(),
-                maxs.as_ptr().cast_mut(),
-                end.as_ptr(),
-                passent,
-                contentmask,
-                0,
-            )
-            .or_raise()
-        }
+        let tr = SV_Trace(&enter(), start, Some(mins), Some(maxs), end, passent, contentmask, 0).or_raise();
         copy_trace(bsptrace, &tr);
     }
     fn EntityTrace(
@@ -463,31 +456,17 @@ impl BotImport for SvBotImport {
         entnum: c_int,
         contentmask: c_int,
     ) {
-        let mut tr: trace_t = unsafe { std::mem::zeroed() };
-        unsafe {
-            SV_ClipToEntity(
-                state(),
-                &mut tr,
-                start.as_ptr(),
-                mins.as_ptr().cast_mut(),
-                maxs.as_ptr().cast_mut(),
-                end.as_ptr(),
-                entnum,
-                contentmask,
-                0,
-            )
-            .or_raise()
-        }
+        let tr = SV_ClipToEntity(&enter(), start, mins, maxs, end, entnum, contentmask, 0).or_raise();
         copy_trace(bsptrace, &tr);
     }
     fn PointContents(&self, point: &vec3_t) -> c_int {
-        unsafe { point_contents(state(), point.as_ptr(), -1).or_raise() }
+        SV_PointContents(&enter(), point, -1).or_raise()
     }
     fn inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> c_int {
-        unsafe { SV_inPVS(p1.as_ptr(), p2.as_ptr()).or_raise() }
+        SV_inPVS(p1, p2).or_raise()
     }
     fn BSPEntityData(&self) -> CString {
-        unsafe { CStr::from_ptr(CM_EntityString()).to_owned() }
+        CM_EntityString()
     }
     fn BSPModelMinsMaxsOrigin(
         &self,
@@ -497,57 +476,60 @@ impl BotImport for SvBotImport {
         maxs: &mut vec3_t,
         origin: Option<&mut vec3_t>,
     ) {
-        unsafe { BotImport_BSPModelMinsMaxsOrigin(modelnum, angles, mins, maxs, origin).or_raise() }
+        BotImport_BSPModelMinsMaxsOrigin(modelnum, angles, mins, maxs, origin).or_raise()
     }
     fn BotClientCommand(&self, client: c_int, command: &CStr) {
         // botlib cannot take the error: raised
-        unsafe { BotClientCommand(client, command).or_raise() }
+        BotClientCommand(&mut enter(), client, command).or_raise()
     }
 
     // file system access
     fn FS_FOpenFile(&self, qpath: &CStr, file: &mut fileHandle_t, mode: fsMode_t) -> c_int {
-        unsafe { FS_FOpenFileByMode(qpath.as_ptr(), file, mode).or_raise() }
+        let (len, f) = FS_FOpenFileByMode(qpath, mode).or_raise();
+        *file = f;
+        len
     }
     fn FS_Read(&self, buffer: &mut [u8], f: fileHandle_t) -> c_int {
-        unsafe { FS_Read2(buffer.as_mut_ptr() as *mut c_void, buffer.len() as c_int, f).or_raise() }
+        FS_Read(buffer, f).or_raise()
     }
     fn FS_Write(&self, buffer: &[u8], f: fileHandle_t) -> c_int {
-        unsafe { FS_Write(buffer.as_ptr() as *const c_void, buffer.len() as c_int, f).or_raise() }
+        FS_Write(buffer, f).or_raise()
     }
     fn FS_FCloseFile(&self, f: fileHandle_t) {
-        unsafe { FS_FCloseFile(f).or_raise() }
+        FS_FCloseFile(f).or_raise()
     }
     fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> c_int {
-        unsafe { FS_Seek(f, offset, origin).or_raise() }
+        FS_Seek(f, offset, origin).or_raise()
     }
 
     //debug lines
     fn DebugLineCreate(&self) -> c_int {
-        unsafe { BotImport_DebugLineCreate() }
+        BotImport_DebugLineCreate()
     }
     fn DebugLineDelete(&self, line: c_int) {
-        unsafe { BotImport_DebugLineDelete(line) }
+        BotImport_DebugLineDelete(line)
     }
     fn DebugLineShow(&self, line: c_int, start: &vec3_t, end: &vec3_t, color: c_int) {
-        unsafe { BotImport_DebugLineShow(line, start, end, color) }
+        BotImport_DebugLineShow(line, start, end, color)
     }
 
     //debug polygons
     fn DebugPolygonCreate(&self, color: c_int, points: &[vec3_t]) -> c_int {
-        unsafe { BotImport_DebugPolygonCreate(color, points) }
+        BotImport_DebugPolygonCreate(color, points)
     }
     fn DebugPolygonDelete(&self, id: c_int) {
-        unsafe { BotImport_DebugPolygonDelete(id) }
+        BotImport_DebugPolygonDelete(id)
     }
 }
 
-pub(crate) unsafe fn SV_BotInitBotLib() {
+pub(crate) fn SV_BotInitBotLib() {
     // (Z_Malloc'd in the C: zeroed)
-    let n = Cvar_VariableIntegerValue(c!("bot_maxdebugpolys")).max(0) as usize;
-    BOT.get().debugpolygons = Some(vec![std::mem::zeroed(); n]);
+    let n = Cvar_VariableIntegerValue(c"bot_maxdebugpolys").max(0) as usize;
+    let zero = bot_debugpoly_t { inuse: 0, color: 0, numPoints: 0, points: [[0.0; 3]; 128] };
+    BOT.enter().debugpolygons = Some(vec![zero; n]);
 
     let export = q3botlib::be_interface::GetBotLibAPI(BOTLIB_API_VERSION, &SV_BOT_IMPORT);
-    *BOTLIB.get() = export;
+    *BOTLIB.enter() = export;
     if cfg!(debug_assertions) && export.is_none() {
         // assert(botlib_export); 	// bk001129 - somehow we end up with a zero import.
         std::process::abort();
@@ -558,13 +540,12 @@ pub(crate) unsafe fn SV_BotInitBotLib() {
 //  * * * BOT AI CODE IS BELOW THIS POINT * * *
 //
 
-pub unsafe fn SV_BotGetConsoleMessage(client: c_int, buf: *mut c_char, size: c_int) -> c_int {
+pub fn SV_BotGetConsoleMessage(sv: &mut ServerState, client: c_int, buf: &mut [c_char]) -> c_int {
     if client < 0 || client >= sv_maxclients.get().integer() {
         return 0; // see the module doc
     }
-    let st = state();
-    let time = st.svs.time;
-    let cl = &mut st.svs.clients[client as usize];
+    let time = sv.svs.time;
+    let cl = &mut sv.svs.clients[client as usize];
     cl.lastPacketTime = time;
 
     if cl.reliableAcknowledge == cl.reliableSequence {
@@ -578,15 +559,15 @@ pub unsafe fn SV_BotGetConsoleMessage(client: c_int, buf: *mut c_char, size: c_i
         return 0;
     }
 
-    Q_strncpyz(buf, cl.reliableCommands[index].as_ptr(), size);
+    Q_strncpyz(buf, cstr(&cl.reliableCommands[index]));
     1
 }
 
-pub unsafe fn SV_BotGetSnapshotEntity(client: c_int, sequence: c_int) -> c_int {
+pub fn SV_BotGetSnapshotEntity(sv: &ServerState, client: c_int, sequence: c_int) -> c_int {
     if client < 0 || client >= sv_maxclients.get().integer() {
         return -1; // see the module doc
     }
-    let svs = &state().svs;
+    let svs = &sv.svs;
     let cl = &svs.clients[client as usize];
     let frame = &cl.frames[(cl.netchan.outgoingSequence & PACKET_MASK) as usize];
     if sequence < 0 || sequence >= frame.num_entities {

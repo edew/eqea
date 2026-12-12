@@ -1,16 +1,21 @@
 //! sv_game.c: the interface to the game module (native library or QVM):
 //! the system calls it makes (`SV_GameSystemCalls`), loading, restarting
-//! and shutting it down, and the gentity/svEntity mapping the rest of the
-//! server uses.
+//! and shutting it down, and the calls into the game.
+//!
+//! The game's entities and player states are the game module's memory
+//! (see crate::state): the server reads them through `ServerState::gentity`
+//! and its siblings, as copies.
+//!
+//! The system call handler enters the server's state only in the calls that
+//! need it, and never while it calls the botlib (whose imports enter it).
+//! Calls into the game go through [`park`] (the `game_*` wrappers).
 //!
 //! Undefined in the C, stopped at the bound here:
 //! - `SV_inPVS`/`SV_inPVSIgnorePortals` read `mask[cluster >> 3]` for the
 //!   second point's cluster; for a point outside the map (cluster -1) that
-//!   is `mask[-1]`. It is the last byte of the previous cluster's row when
-//!   `mask` is past the start of `cm.visibility` (the first point's cluster
-//!   is 1 or more on a vised map), and before the allocation otherwise.
-//!   Here the in-bounds byte is read as the C reads it; the out-of-bounds
-//!   one reads as 0 (not visible: qfalse).
+//!   is `mask[-1]`, a byte before the first point's row of the visibility
+//!   (the last byte of the previous cluster's row, or before the
+//!   allocation). Here it reads as 0 (not visible: qfalse).
 //! - `BOTLIB_USER_COMMAND` indexes `svs.clients[args[1]]` unchecked; a
 //!   client number outside `[0, sv_maxclients)` does nothing here.
 //! - `TRAP_MEMSET`, `TRAP_MEMCPY`, `TRAP_STRNCPY` with a negative size pass
@@ -20,15 +25,14 @@
 //!   C then reads or writes as many bytes there as the call says, past the
 //!   segment's end if the module asks (1.32's hole; ioq3 later checked).
 //!   Here what the engine reaches through a pointer stops at the end
-//!   (qcommon's Vm::arg_block, arg_ptr, arg_string, arg_count): a block
+//!   (qcommon's Vm::arg_read, arg_write, arg_string, arg_count): a block
 //!   (TRAP_MEMSET/MEMCPY/STRNCPY as ioq3, G_FS_READ/WRITE, every struct or
-//!   vector the engine or the botlib writes, G_LOCATE_GAME_DATA's arrays)
-//!   or a C string that crosses it is ERR_DROP; a (buffer, size) output
-//!   (G_ARGV, the cvar, configstring, userinfo, serverinfo, entity token
-//!   and botlib string buffers, G_ENTITIES_IN_BOX's list ...) is cut to
-//!   what fits. A fixed-size input the engine or the botlib only reads (a
-//!   vector, entity, usercmd, goal, inventory) that crosses it is ERR_DROP
-//!   too. A native module's pointers are unchecked.
+//!   vector the engine or the botlib reads or writes, G_LOCATE_GAME_DATA's
+//!   arrays) or a C string that crosses it is ERR_DROP; a (buffer, size)
+//!   output (G_ARGV, the cvar, configstring, userinfo, serverinfo, entity
+//!   token and botlib string buffers, G_ENTITIES_IN_BOX's list ...) is cut
+//!   to what fits. A NULL string is the empty string where the C
+//!   dereferenced it.
 //!   BOTLIB_AI_REPLACE_SYNONYMS lengthens the string in place (up to
 //!   MAX_MESSAGE_SIZE, q3botlib's bound): near the end it goes through a
 //!   buffer and is cut. G_LOCATE_GAME_DATA's entity array must hold
@@ -40,35 +44,39 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use q3shared::error::ComResult;
-use std::ffi::{c_char, c_int, c_ulong, c_void, CStr};
+use std::ffi::{c_char, c_int, c_long, c_ulong, CStr, CString};
 use std::mem::size_of;
-use std::ptr::null_mut;
 
+use q3core::libc::c_atoi;
+use q3core::region::{bytes_of, from_bytes};
+use q3shared::error::ComResult;
 use q3shared::global::Global;
 
 use q3shared::c;
-use q3shared::libc::{atoi, memcpy, memset, strlen, strncpy};
 use q3shared::modules::GameExports;
 use q3shared::q_math::{vec3_origin, AngleVectors, MatrixMultiply, PerpendicularVector};
-use q3shared::q_shared::{COM_Parse, Q_strncpyz};
+use q3shared::q_shared::Q_strncpyz;
 use q3shared::{c_ftoi, FloatAsInt};
-use qcommon::cm::load::{CM_EntityString, CM_InlineModel, CM_ModelBounds};
-use qcommon::cm::load::{CM_LeafArea, CM_LeafCluster};
+use qcommon::cm::load::{CM_EntityString, CM_InlineModel, CM_LeafArea, CM_LeafCluster, CM_ModelBounds};
 use qcommon::cm::test::{CM_AdjustAreaPortalState, CM_AreasConnected, CM_ClusterPVS, CM_PointLeafnum};
 use qcommon::cm::trace::CM_TransformedBoxTrace;
-use qcommon::cmd::{Cmd_Argc, Cmd_ArgvBuffer};
+use qcommon::cmd::{Cbuf_ExecuteText, Cmd_Argc, Cmd_ArgvBuffer};
 use qcommon::common::{Com_Milliseconds, Com_RealTime};
 use qcommon::cvar::{
     Cvar_Get, Cvar_InfoString, Cvar_Register, Cvar_Set, Cvar_Update, Cvar_VariableIntegerValue,
     Cvar_VariableStringBuffer, Cvar_VariableValue,
 };
-use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_GetFileList, FS_Read2, FS_Seek, FS_Write};
+use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_GetFileList, FS_Read, FS_Seek, FS_Write};
 use qcommon::host::ModuleImports;
-use qcommon::vm::{game_exports, vm_call, vm_call_native, vm_create, vm_free, vm_restart, SyscallArgs, Vm};
+use qcommon::vm::{
+    current_vm, game_exports, vm_call, vm_call_native, vm_create, vm_free, vm_get, vm_restart, SyscallArgs, Vm,
+    VmHandle,
+};
+use q3zero::Words;
 
 use crate::engine::{Sys_Milliseconds, Sys_SnapVector};
-use crate::state::{state, Server, SvState};
+use crate::game_imports::GAME_IMPORTS;
+use crate::state::{enter, park, GameMem, ServerState, SvState};
 use crate::sv_bot::{
     BotImport_DebugPolygonCreate, BotImport_DebugPolygonDelete, SV_BotAllocateClient, SV_BotFreeClient,
     SV_BotGetConsoleMessage, SV_BotGetSnapshotEntity, SV_BotLibSetup, SV_BotLibShutdown, BOT,
@@ -77,7 +85,7 @@ use crate::sv_client::{SV_ClientThink, SV_DropClient};
 use crate::sv_init::{SV_GetConfigstring, SV_GetUserinfo, SV_SetConfigstring, SV_SetUserinfo};
 use crate::sv_main::sv_maxclients;
 use crate::sv_world::{
-    link_entity, SV_AreaEntities, SV_ClipHandleForEntity, SV_LinkEntity, SV_PointContents, SV_Trace, SV_UnlinkEntity,
+    SV_AreaEntities, SV_ClipHandleForEntity, SV_LinkEntity, SV_PointContents, SV_Trace, SV_UnlinkEntity,
 };
 use q3botlib::be_interface::BotLib;
 use q3types::*;
@@ -88,91 +96,75 @@ pub static BOTLIB: Global<Option<&'static dyn BotLib>> = Global::new(None);
 /// The botlib, once SV_BotInitBotLib has loaded it (the C dereferences a
 /// NULL `botlib_export` before).
 pub(crate) fn botlib() -> &'static dyn BotLib {
-    match unsafe { *BOTLIB.get() } {
+    match *BOTLIB.enter() {
         Some(b) => b,
         None => panic!("the botlib before SV_BotInitBotLib"),
     }
 }
 
-// these functions must be used instead of pointer arithmetic, because
-// the game allocates gentities with private information after the server shared part
-pub(crate) fn SV_GentityNum(sv: &Server, num: c_int) -> *mut sharedEntity_t {
-    (sv.gentities as *mut u8).wrapping_offset(sv.gentitySize.wrapping_mul(num) as isize) as *mut sharedEntity_t
-}
-
-pub(crate) fn SV_GameClientNum(sv: &Server, num: c_int) -> *mut playerState_t {
-    (sv.gameClients as *mut u8).wrapping_offset(sv.gameClientSize.wrapping_mul(num) as isize) as *mut playerState_t
-}
-
 /// SV_SvEntityForGentity, as the svEntities index.
-pub(crate) unsafe fn sv_entity_num(gEnt: *mut sharedEntity_t) -> ComResult<usize> {
-    if gEnt.is_null() || (*gEnt).s.number < 0 || (*gEnt).s.number >= MAX_GENTITIES {
+pub(crate) fn sv_entity_num(gEnt: &sharedEntity_t) -> ComResult<usize> {
+    if gEnt.s.number < 0 || gEnt.s.number >= MAX_GENTITIES {
         return com_err!(ERR_DROP as c_int, c!("SV_SvEntityForGentity: bad gEnt"));
     }
-    Ok((*gEnt).s.number as usize)
+    Ok(gEnt.s.number as usize)
 }
 
 /// Sends a command string to a client
-pub(crate) unsafe fn SV_GameSendServerCommand(clientNum: c_int, text: *const c_char) -> ComResult<()> {
+pub(crate) fn SV_GameSendServerCommand(sv: &mut ServerState, clientNum: c_int, text: &CStr) -> ComResult<()> {
     if clientNum == -1 {
-        SV_SendServerCommand!(None, c!("%s"), text)?;
+        SV_SendServerCommand!(&mut *sv, None, c"%s", text.as_ptr())?;
     } else {
         if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
             return Ok(());
         }
-        SV_SendServerCommand!(Some(clientNum as usize), c!("%s"), text)?;
+        SV_SendServerCommand!(&mut *sv, Some(clientNum as usize), c"%s", text.as_ptr())?;
     }
     Ok(())
 }
 
 /// Disconnects the client with a message
-pub(crate) unsafe fn SV_GameDropClient(clientNum: c_int, reason: *const c_char) -> ComResult<()> {
+pub(crate) fn SV_GameDropClient(sv: &mut ServerState, clientNum: c_int, reason: &CStr) -> ComResult<()> {
     if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
         return Ok(());
     }
-    SV_DropClient(clientNum as usize, reason)?;
+    SV_DropClient(sv, clientNum as usize, reason)?;
     Ok(())
 }
 
 /// sets mins and maxs for inline bmodels
-pub(crate) unsafe fn SV_SetBrushModel(ent: *mut sharedEntity_t, name: *const c_char) -> ComResult<()> {
-    let mut mins: vec3_t = [0.0; 3];
-    let mut maxs: vec3_t = [0.0; 3];
-
-    if name.is_null() {
-        return com_err!(ERR_DROP as c_int, c!("SV_SetBrushModel: NULL"));
+pub(crate) fn SV_SetBrushModel(sv: &mut ServerState, ent: &mut sharedEntity_t, name: &CStr) -> ComResult<()> {
+    if name.to_bytes().first() != Some(&b'*') {
+        return com_err!(ERR_DROP as c_int, c!("SV_SetBrushModel: %s isn't a brush model"), name.as_ptr());
     }
 
-    if *name != b'*' as c_char {
-        return com_err!(ERR_DROP as c_int, c!("SV_SetBrushModel: %s isn't a brush model"), name);
-    }
+    let digits = CStr::from_bytes_until_nul(&name.to_bytes_with_nul()[1..]).unwrap_or_default();
+    ent.s.modelindex = c_atoi(digits);
 
-    (*ent).s.modelindex = atoi(name.add(1));
+    let h = CM_InlineModel(ent.s.modelindex)?;
+    let (mins, maxs) = CM_ModelBounds(h)?;
+    ent.r.mins = mins;
+    ent.r.maxs = maxs;
+    ent.r.bmodel = 1;
 
-    let h = CM_InlineModel((*ent).s.modelindex)?;
-    CM_ModelBounds(h, mins.as_mut_ptr(), maxs.as_mut_ptr())?;
-    (*ent).r.mins = mins;
-    (*ent).r.maxs = maxs;
-    (*ent).r.bmodel = 1;
+    ent.r.contents = -1; // we don't know exactly what is in the brushes
 
-    (*ent).r.contents = -1; // we don't know exactly what is in the brushes
-
-    link_entity(state(), ent)?; // FIXME: remove;
+    SV_LinkEntity(sv, ent)?; // FIXME: remove;
     Ok(())
 }
 
-/// `mask[cluster >> 3] & (1 << (cluster & 7))`, with `mask[-1]` read only
-/// where it is inside cm.visibility (see the module doc).
-unsafe fn pvs_bit(mask: *const byte, cluster: c_int) -> bool {
-    let index = (cluster >> 3) as isize;
-    if index < 0 && (mask as usize) < (CM_ClusterPVS(-1) as usize).wrapping_add((-index) as usize) {
-        return false;
+/// `mask[cluster >> 3] & (1 << (cluster & 7))` of a cluster's row of the
+/// visibility, where the byte is inside it (see the module doc)
+fn pvs_bit(mask: &[byte], cluster: c_int) -> bool {
+    let index = cluster >> 3;
+    match usize::try_from(index).ok().and_then(|i| mask.get(i)) {
+        Some(&b) => (b as c_int) & (1 << (cluster & 7)) != 0,
+        None => false,
     }
-    (*mask.offset(index) as c_int) & (1 << (cluster & 7)) != 0
 }
 
 /// Also checks portalareas so that doors block sight
-pub(crate) unsafe fn SV_inPVS(p1: *const f32, p2: *const f32) -> ComResult<c_int> {
+pub(crate) fn SV_inPVS(p1: &vec3_t, p2: &vec3_t) -> ComResult<c_int> {
     let mut leafnum = CM_PointLeafnum(p1);
     let mut cluster = CM_LeafCluster(leafnum)?;
     let area1 = CM_LeafArea(leafnum)?;
@@ -181,7 +173,7 @@ pub(crate) unsafe fn SV_inPVS(p1: *const f32, p2: *const f32) -> ComResult<c_int
     leafnum = CM_PointLeafnum(p2);
     cluster = CM_LeafCluster(leafnum)?;
     let area2 = CM_LeafArea(leafnum)?;
-    if !mask.is_null() && !pvs_bit(mask, cluster) {
+    if !pvs_bit(&mask, cluster) {
         return Ok(0);
     }
     if CM_AreasConnected(area1, area2)? == 0 {
@@ -191,7 +183,7 @@ pub(crate) unsafe fn SV_inPVS(p1: *const f32, p2: *const f32) -> ComResult<c_int
 }
 
 /// Does NOT check portalareas
-pub(crate) unsafe fn SV_inPVSIgnorePortals(p1: *const f32, p2: *const f32) -> ComResult<c_int> {
+pub(crate) fn SV_inPVSIgnorePortals(p1: &vec3_t, p2: &vec3_t) -> ComResult<c_int> {
     let mut leafnum = CM_PointLeafnum(p1);
     let mut cluster = CM_LeafCluster(leafnum)?;
     let _area1 = CM_LeafArea(leafnum)?;
@@ -201,15 +193,15 @@ pub(crate) unsafe fn SV_inPVSIgnorePortals(p1: *const f32, p2: *const f32) -> Co
     cluster = CM_LeafCluster(leafnum)?;
     let _area2 = CM_LeafArea(leafnum)?;
 
-    if !mask.is_null() && !pvs_bit(mask, cluster) {
+    if !pvs_bit(&mask, cluster) {
         return Ok(0);
     }
 
     Ok(1)
 }
 
-pub(crate) unsafe fn SV_AdjustAreaPortalState(ent: *mut sharedEntity_t, open: c_int) -> ComResult<()> {
-    let svEnt = &state().sv.svEntities[sv_entity_num(ent)?];
+pub(crate) fn SV_AdjustAreaPortalState(sv: &ServerState, ent: &sharedEntity_t, open: c_int) -> ComResult<()> {
+    let svEnt = &sv.sv.svEntities[sv_entity_num(ent)?];
     if svEnt.areanum2 == -1 {
         return Ok(());
     }
@@ -217,65 +209,55 @@ pub(crate) unsafe fn SV_AdjustAreaPortalState(ent: *mut sharedEntity_t, open: c_
     Ok(())
 }
 
-pub(crate) unsafe fn SV_EntityContact(
-    mins: *mut f32,
-    maxs: *mut f32,
-    gEnt: *const sharedEntity_t,
+pub(crate) fn SV_EntityContact(
+    mins: &vec3_t,
+    maxs: &vec3_t,
+    gEnt: &sharedEntity_t,
     capsule: c_int,
 ) -> ComResult<c_int> {
-    let mut trace: trace_t = std::mem::zeroed();
-
     // check for exact collision
-    let origin = (*gEnt).r.currentOrigin.as_ptr();
-    let angles = (*gEnt).r.currentAngles.as_ptr();
-
     let ch = SV_ClipHandleForEntity(gEnt)?;
-    CM_TransformedBoxTrace(
-        &mut trace,
-        vec3_origin.as_ptr(),
-        vec3_origin.as_ptr(),
+    let trace = CM_TransformedBoxTrace(
+        &vec3_origin,
+        &vec3_origin,
         mins,
         maxs,
         ch,
         -1,
-        origin,
-        angles,
+        &gEnt.r.currentOrigin,
+        &gEnt.r.currentAngles,
         capsule,
     )?;
 
     Ok(trace.startsolid as c_int)
 }
 
-pub(crate) unsafe fn SV_GetServerinfo(buffer: *mut c_char, bufferSize: c_int) -> ComResult<()> {
-    if bufferSize < 1 {
-        return com_err!(ERR_DROP as c_int, c!("SV_GetServerinfo: bufferSize == %i"), bufferSize);
+pub(crate) fn SV_GetServerinfo(buffer: &mut [c_char]) -> ComResult<()> {
+    if buffer.is_empty() {
+        return com_err!(ERR_DROP as c_int, c!("SV_GetServerinfo: bufferSize == %i"), 0 as c_int);
     }
-    Q_strncpyz(buffer, Cvar_InfoString(CVAR_SERVERINFO), bufferSize);
+    Q_strncpyz(buffer, &Cvar_InfoString(CVAR_SERVERINFO));
     Ok(())
 }
 
-pub unsafe fn SV_LocateGameData(
-    gEnts: *mut sharedEntity_t,
+/// trap_LocateGameData: where the game's entities and player states are
+/// (`GameMem::native` for a native game, `GameMem::vm` for a bytecode one)
+pub fn SV_LocateGameData(
+    sv: &mut ServerState,
+    gentities: GameMem<sharedEntity_t>,
     numGEntities: c_int,
-    sizeofGEntity_t: c_int,
-    clients: *mut playerState_t,
-    sizeofGameClient: c_int,
+    gameClients: GameMem<playerState_t>,
 ) {
-    let sv = &mut state().sv;
-    sv.gentities = gEnts;
-    sv.gentitySize = sizeofGEntity_t;
-    sv.num_entities = numGEntities;
-
-    sv.gameClients = clients;
-    sv.gameClientSize = sizeofGameClient;
+    sv.sv.gentities = gentities;
+    sv.sv.num_entities = numGEntities;
+    sv.sv.gameClients = gameClients;
 }
 
-pub(crate) unsafe fn SV_GetUsercmd(clientNum: c_int, cmd: *mut usercmd_t) -> ComResult<()> {
+pub(crate) fn SV_GetUsercmd(sv: &ServerState, clientNum: c_int) -> ComResult<usercmd_t> {
     if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
         return com_err!(ERR_DROP as c_int, c!("SV_GetUsercmd: bad clientNum:%i"), clientNum);
     }
-    *cmd = state().svs.clients[clientNum as usize].lastUsercmd;
-    Ok(())
+    Ok(sv.svs.clients[clientNum as usize].lastUsercmd)
 }
 
 //==============================================
@@ -286,167 +268,221 @@ fn vmf(x: isize) -> f32 {
     f32::from_bits(x as c_int as u32)
 }
 
-/// A system call argument as the botlib's (safe) parameter type, which the
-/// call's context picks: a number (`isize`) as the C's int, a pointer into
-/// the module's memory (`*mut T`) as a reference, a NULL-able one as an
-/// `Option`, a C string as `&CStr`, a (pointer, count) pair as a slice.
-/// A NULL for a parameter that takes no NULL is ERR_DROP (the C botlib
-/// dereferenced it).
-trait Conv<S>: Sized {
-    unsafe fn conv(s: S) -> ComResult<Self>;
+/// A plain struct of the module interface, viewed as its words, so a
+/// bytecode module's copy of it (little-endian bytes in the VM's memory) is
+/// read and written without a pointer. Every type listed has only 4-byte
+/// integers and floats and arrays of bytes, which `words!` checks the size
+/// and alignment of.
+#[repr(transparent)]
+#[derive(Clone, Copy)]
+struct W<T>(T);
+
+/// The start of a `bot_consolemessage_t` the module's copy has: up to the end
+/// of `message`, not the list links (whose size differs between the QVM and
+/// the engine)
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct ConsoleHead {
+    handle: c_int,
+    time: f32,
+    type_: c_int,
+    message: [c_char; MAX_MESSAGE_SIZE as usize],
 }
 
-/// A pointer argument of any type
-trait RawPtr: Copy {
-    fn raw(self) -> *mut u8;
-}
-
-impl<X> RawPtr for *mut X {
-    fn raw(self) -> *mut u8 {
-        self as *mut u8
+impl Default for ConsoleHead {
+    fn default() -> Self {
+        ConsoleHead { handle: 0, time: 0.0, type_: 0, message: [0; MAX_MESSAGE_SIZE as usize] }
     }
 }
 
-unsafe fn cv<S, T: Conv<S>>(s: S) -> ComResult<T> {
-    T::conv(s)
-}
+const _: () = assert!(
+    std::mem::offset_of!(bot_consolemessage_t, message) == std::mem::offset_of!(ConsoleHead, message)
+        && std::mem::offset_of!(bot_consolemessage_t, handle) == 0
+        && std::mem::offset_of!(bot_consolemessage_t, time) == 4
+        && std::mem::offset_of!(bot_consolemessage_t, type_) == 8
+);
 
-fn null_arg<T>() -> ComResult<T> {
-    com_err!(ERR_DROP as c_int, c!("botlib system call: NULL pointer argument"))
-}
+q3zero::words!(
+    W<vmCvar_t>,
+    W<trace_t>,
+    W<usercmd_t>,
+    W<qtime_t>,
+    W<pc_token_t>,
+    W<bot_input_t>,
+    W<bot_entitystate_t>,
+    W<aas_entityinfo_t>,
+    W<aas_areainfo_t>,
+    W<aas_altroutegoal_t>,
+    W<aas_predictroute_t>,
+    W<aas_clientmove_t>,
+    W<bot_match_t>,
+    W<bot_goal_t>,
+    W<bot_initmove_t>,
+    W<bot_moveresult_t>,
+    W<weaponinfo_t>,
+    W<ConsoleHead>,
+);
 
-impl Conv<isize> for c_int {
-    unsafe fn conv(s: isize) -> ComResult<Self> {
-        Ok(s as c_int)
-    }
-}
-
-impl Conv<isize> for c_ulong {
-    unsafe fn conv(s: isize) -> ComResult<Self> {
-        Ok(s as c_ulong)
-    }
-}
-
-impl Conv<f32> for f32 {
-    unsafe fn conv(s: f32) -> ComResult<Self> {
-        Ok(s)
-    }
-}
-
-impl<'a, T, S: RawPtr> Conv<S> for &'a T {
-    unsafe fn conv(s: S) -> ComResult<Self> {
-        match s.raw() as *const T {
-            p if p.is_null() => null_arg(),
-            p => Ok(&*p),
+/// `n` structs at argument `i` (bounds-checked: past the end of the data
+/// segment is ERR_DROP)
+fn rds<T: Default + Copy>(vm: &Vm, args: &SyscallArgs, i: usize, n: usize) -> ComResult<Vec<T>>
+where
+    W<T>: Words,
+{
+    let b = vm.arg_read(args, i, n.saturating_mul(size_of::<T>()))?;
+    let mut v = Vec::with_capacity(n);
+    for rec in b.chunks_exact(size_of::<T>()) {
+        let mut w = W(T::default());
+        for (d, c) in w.words_mut().iter_mut().zip(rec.chunks_exact(4)) {
+            *d = i32::from_le_bytes([c[0], c[1], c[2], c[3]]);
         }
+        v.push(w.0);
     }
+    Ok(v)
 }
 
-impl<'a, T, S: RawPtr> Conv<S> for &'a mut T {
-    unsafe fn conv(s: S) -> ComResult<Self> {
-        match s.raw() as *mut T {
-            p if p.is_null() => null_arg(),
-            p => Ok(&mut *p),
-        }
+/// The struct at argument `i`
+fn rd<T: Default + Copy>(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<T>
+where
+    W<T>: Words,
+{
+    Ok(rds::<T>(vm, args, i, 1)?.pop().unwrap_or_default())
+}
+
+/// The struct at argument `i`, None if it is NULL
+fn rd_opt<T: Default + Copy>(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<Option<T>>
+where
+    W<T>: Words,
+{
+    if vm.arg_is_null(args, i) {
+        return Ok(None);
     }
+    rd(vm, args, i).map(Some)
 }
 
-impl<'a, T, S: RawPtr> Conv<S> for Option<&'a T> {
-    unsafe fn conv(s: S) -> ComResult<Self> {
-        Ok((s.raw() as *const T).as_ref())
+/// Writes the structs at argument `i`
+fn wrs<T: Copy>(vm: &Vm, args: &SyscallArgs, i: usize, v: &[T]) -> ComResult<()>
+where
+    W<T>: Words,
+{
+    let mut b = Vec::with_capacity(v.len() * size_of::<T>());
+    for t in v {
+        b.extend(W(*t).words().iter().flat_map(|w| w.to_le_bytes()));
     }
+    vm.arg_write(args, i, &b)
 }
 
-impl<'a, S: RawPtr> Conv<S> for &'a CStr {
-    unsafe fn conv(s: S) -> ComResult<Self> {
-        match s.raw() as *const c_char {
-            p if p.is_null() => null_arg(),
-            p => Ok(CStr::from_ptr(p)),
-        }
+/// Writes the struct at argument `i`
+fn wr<T: Copy>(vm: &Vm, args: &SyscallArgs, i: usize, v: &T) -> ComResult<()>
+where
+    W<T>: Words,
+{
+    wrs(vm, args, i, std::slice::from_ref(v))
+}
+
+/// The struct at argument `i`, as `f` changes it (what `f` leaves alone
+/// stays as it was in the module's memory)
+fn io<T: Default + Copy, R>(vm: &Vm, args: &SyscallArgs, i: usize, f: impl FnOnce(&mut T) -> R) -> ComResult<R>
+where
+    W<T>: Words,
+{
+    let mut t = rd::<T>(vm, args, i)?;
+    let r = f(&mut t);
+    wr(vm, args, i, &t)?;
+    Ok(r)
+}
+
+/// The vector at argument `i`
+fn rd3(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<vec3_t> {
+    let f = vm.arg_floats(args, i, 3)?;
+    Ok([f[0], f[1], f[2]])
+}
+
+/// A vector that may be NULL
+fn rd3_opt(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<Option<vec3_t>> {
+    if vm.arg_is_null(args, i) {
+        return Ok(None);
     }
+    rd3(vm, args, i).map(Some)
 }
 
-impl<'a, S: RawPtr> Conv<S> for Option<&'a CStr> {
-    unsafe fn conv(s: S) -> ComResult<Self> {
-        match s.raw() as *const c_char {
-            p if p.is_null() => Ok(None),
-            p => Ok(Some(CStr::from_ptr(p))),
-        }
+fn wr3(vm: &Vm, args: &SyscallArgs, i: usize, v: &vec3_t) -> ComResult<()> {
+    vm.arg_write_floats(args, i, v)
+}
+
+/// The vector at argument `i`, as `f` changes it
+fn io3<R>(vm: &Vm, args: &SyscallArgs, i: usize, f: impl FnOnce(&mut vec3_t) -> R) -> ComResult<R> {
+    let mut v = rd3(vm, args, i)?;
+    let r = f(&mut v);
+    wr3(vm, args, i, &v)?;
+    Ok(r)
+}
+
+/// The int at argument `i`, as `f` changes it
+fn io_int<R>(vm: &Vm, args: &SyscallArgs, i: usize, f: impl FnOnce(&mut c_int) -> R) -> ComResult<R> {
+    let mut v = vm.arg_ints(args, i, 1)?[0];
+    let r = f(&mut v);
+    vm.arg_write_ints(args, i, &[v])?;
+    Ok(r)
+}
+
+/// The float at argument `i`, as `f` changes it
+fn io_f32<R>(vm: &Vm, args: &SyscallArgs, i: usize, f: impl FnOnce(&mut f32) -> R) -> ComResult<R> {
+    let mut v = vm.arg_floats(args, i, 1)?[0];
+    let r = f(&mut v);
+    vm.arg_write_floats(args, i, &[v])?;
+    Ok(r)
+}
+
+/// `n` bytes at argument `i` as a `c_char` buffer the engine fills: read,
+/// handed to `f`, written back (what `f` leaves alone stays as it was)
+fn char_io<R>(
+    vm: &Vm,
+    args: &SyscallArgs,
+    i: usize,
+    n: usize,
+    f: impl FnOnce(&mut [c_char]) -> R,
+) -> ComResult<R> {
+    let mut buf: Vec<c_char> = vm.arg_read(args, i, n)?.iter().map(|&b| b as c_char).collect();
+    let r = f(&mut buf);
+    let out: Vec<u8> = buf.iter().map(|&c| c as u8).collect();
+    vm.arg_write(args, i, &out)?;
+    Ok(r)
+}
+
+/// [`char_io`] of an output buffer whose element count is argument `k`, cut
+/// to what fits
+fn counted_io<R>(
+    vm: &Vm,
+    args: &SyscallArgs,
+    i: usize,
+    k: usize,
+    f: impl FnOnce(&mut [c_char]) -> R,
+) -> ComResult<R> {
+    let n = vm.arg_count(args, i, args[k] as c_int, 1).max(0) as usize;
+    char_io(vm, args, i, n, f)
+}
+
+/// ERR_DROP unless `n` bytes lie inside the module's memory at argument `i`
+fn check_block(vm: &Vm, args: &SyscallArgs, i: usize, n: usize) -> ComResult<()> {
+    if n != 0 && vm.arg_room(args, i).is_none_or(|r| n > r) {
+        vm.arg_read(args, i, n)?;
     }
-}
-
-/// the bot's inventory, `int inventory[MAX_ITEMS]`
-impl<'a, T, const N: usize> Conv<*mut [T; N]> for &'a [T] {
-    unsafe fn conv(s: *mut [T; N]) -> ComResult<Self> {
-        match s.as_ref() {
-            None => null_arg(),
-            Some(a) => Ok(a),
-        }
-    }
-}
-
-/// an output buffer and its count (nothing for a count of 0 or less)
-impl<'a, T, S: RawPtr> Conv<(S, c_int)> for &'a mut [T] {
-    unsafe fn conv((p, n): (S, c_int)) -> ComResult<Self> {
-        match (p.raw() as *mut T, n) {
-            (_, ..=0) => Ok(&mut []),
-            (p, _) if p.is_null() => null_arg(),
-            (p, n) => Ok(std::slice::from_raw_parts_mut(p, n as usize)),
-        }
-    }
-}
-
-impl<'a, T, S: RawPtr> Conv<(S, c_int)> for Option<&'a mut [T]> {
-    unsafe fn conv((p, n): (S, c_int)) -> ComResult<Self> {
-        match (p.raw() as *mut T, n) {
-            (p, _) if p.is_null() => Ok(None),
-            (_, ..=0) => Ok(Some(&mut [])),
-            (p, n) => Ok(Some(std::slice::from_raw_parts_mut(p, n as usize))),
-        }
-    }
-}
-
-/// Calls a botlib export, each argument converted to the parameter's type
-/// ([`Conv`]).
-macro_rules! bl {
-    ($f:ident $(, $a:expr)* $(,)?) => {
-        botlib().$f($(cv($a)?),*)
-    };
-}
-
-/// The bytes the botlib writes through its struct pointers into the
-/// game's memory: the structs' sizes (be_aas.h, be_ai_*.h).
-mod botlib_sizes {
-    use q3types::*;
-    use std::mem::{offset_of, size_of};
-    pub const AAS_ENTITYINFO: usize = size_of::<aas_entityinfo_t>();
-    pub const AAS_AREAINFO: usize = size_of::<aas_areainfo_t>();
-    pub const AAS_ALTROUTEGOAL: usize = size_of::<aas_altroutegoal_t>();
-    pub const AAS_PREDICTROUTE: usize = size_of::<aas_predictroute_t>();
-    pub const AAS_CLIENTMOVE: usize = size_of::<aas_clientmove_t>();
-    /// BotNextConsoleMessage copies up to the end of `message`, not the
-    /// list links (whose size differs between the QVM and the engine)
-    pub const BOT_CONSOLEMESSAGE: usize =
-        offset_of!(bot_consolemessage_t, message) + size_of::<[std::ffi::c_char; MAX_MESSAGE_SIZE as usize]>();
-    pub const BOT_MATCH: usize = size_of::<bot_match_t>();
-    pub const BOT_GOAL: usize = size_of::<bot_goal_t>();
-    pub const BOT_MOVERESULT: usize = size_of::<bot_moveresult_t>();
-    pub const WEAPONINFO: usize = size_of::<weaponinfo_t>();
-    /// MAX_MESSAGE_SIZE: the most BotReplaceSynonyms makes of a string
-    pub const MESSAGE: usize = MAX_MESSAGE_SIZE as usize;
+    Ok(())
 }
 
 /// PC_SourceFileAndLine for a bytecode module: the name goes through a
 /// buffer of the botlib's size (its source filename[1024]), and only what
 /// it wrote (up to the NUL) is checked against the segment and copied in.
-unsafe fn pc_source_file_and_line(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
+fn pc_source_file_and_line(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
     let mut name = [0 as c_char; 1024];
     let mut line: c_int = 0;
     let r = botlib().PC_SourceFileAndLine(args[1] as c_int, &mut name, &mut line);
     if r != 0 {
-        let n = strlen(name.as_ptr()) + 1;
-        memcpy(vm.arg_block(args, 2, n)?, name.as_ptr() as *const c_void, n);
-        *(vm.arg_block(args, 3, size_of::<c_int>())? as *mut c_int) = line;
+        let n = name.iter().position(|&c| c == 0).map_or(name.len(), |n| n + 1);
+        let bytes: Vec<u8> = name[..n].iter().map(|&c| c as u8).collect();
+        vm.arg_write(args, 2, &bytes)?;
+        vm.arg_write_ints(args, 3, &[line])?;
     }
     Ok(r as isize)
 }
@@ -455,51 +491,133 @@ unsafe fn pc_source_file_and_line(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
 /// bytes with its terminator. The botlib works in a buffer of that size
 /// (more if the string is longer), and what fits before the end of a
 /// bytecode module's segment is copied back, cut and terminated at the end.
-unsafe fn replace_synonyms(vm: &Vm, args: &SyscallArgs) -> ComResult<()> {
+fn replace_synonyms(vm: &Vm, args: &SyscallArgs) -> ComResult<()> {
     let s = vm.arg_string(args, 1, usize::MAX)?;
-    if s.is_null() {
-        return null_arg();
+    let len = s.as_bytes_with_nul().len();
+    let mut buf = vec![0 as c_char; len.max(MAX_MESSAGE_SIZE as usize)];
+    for (d, &b) in buf.iter_mut().zip(s.as_bytes()) {
+        *d = b as c_char;
     }
-    let len = strlen(s) + 1;
-    let mut buf = vec![0 as c_char; len.max(botlib_sizes::MESSAGE)];
-    memcpy(buf.as_mut_ptr() as *mut c_void, s as *const c_void, len);
-    botlib().BotReplaceSynonyms(&mut buf, args[2] as _);
-    let mut n = strlen(buf.as_ptr()) + 1;
+    botlib().BotReplaceSynonyms(&mut buf, args[2] as c_ulong);
+    let mut n = buf.iter().position(|&c| c == 0).map_or(buf.len(), |n| n) + 1;
     if let Some(room) = vm.arg_room(args, 1) {
         n = n.min(room);
     }
-    memcpy(s as *mut c_void, buf.as_ptr() as *const c_void, n);
-    *s.add(n - 1) = 0;
+    let mut out: Vec<u8> = buf[..n].iter().map(|&c| c as u8).collect();
+    if let Some(last) = out.last_mut() {
+        *last = 0;
+    }
+    vm.arg_write(args, 1, &out)
+}
+
+/// `n` integers at argument `i` the engine fills up to its count (argument
+/// `k`, cut to what fits): read, changed by `f`, written back
+fn int_list_io<R>(
+    vm: &Vm,
+    args: &SyscallArgs,
+    i: usize,
+    k: usize,
+    f: impl FnOnce(&mut [c_int]) -> R,
+) -> ComResult<R> {
+    let n = vm.arg_count(args, i, args[k] as c_int, size_of::<c_int>()).max(0) as usize;
+    let mut list = vm.arg_ints(args, i, n)?;
+    let r = f(&mut list);
+    vm.arg_write_ints(args, i, &list)?;
+    Ok(r)
+}
+
+/// G_TRACE and G_TRACECAPSULE
+fn trace_call(vm: &Vm, args: &SyscallArgs, capsule: c_int) -> ComResult<()> {
+    let start = rd3(vm, args, 2)?;
+    let mins = rd3_opt(vm, args, 3)?;
+    let maxs = rd3_opt(vm, args, 4)?;
+    let end = rd3(vm, args, 5)?;
+    let results = {
+        let sv = enter();
+        SV_Trace(&sv, &start, mins.as_ref(), maxs.as_ref(), &end, args[6] as c_int, args[7] as c_int, capsule)?
+    };
+    wr(vm, args, 1, &results)
+}
+
+/// G_ENTITY_CONTACT and G_ENTITY_CONTACTCAPSULE
+fn entity_contact_call(vm: &Vm, args: &SyscallArgs, capsule: c_int) -> ComResult<isize> {
+    let mins = rd3(vm, args, 1)?;
+    let maxs = rd3(vm, args, 2)?;
+    let ent = rd_ent(vm, args, 3)?;
+    Ok(SV_EntityContact(&mins, &maxs, &ent, capsule)? as isize)
+}
+
+/// The game's entity at argument `i` (a copy of its shared part)
+fn rd_ent(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<sharedEntity_t> {
+    let b = vm.arg_read(args, i, size_of::<sharedEntity_t>())?;
+    Ok(from_bytes::<sharedEntity_t>(&b).unwrap_or_default())
+}
+
+fn wr_ent(vm: &Vm, args: &SyscallArgs, i: usize, e: &sharedEntity_t) -> ComResult<()> {
+    vm.arg_write(args, i, bytes_of(e))
+}
+
+/// G_LOCATE_GAME_DATA: the server reaches entities up to numGEntities, and
+/// any number below MAX_GENTITIES the game names (a trace's pass entity, a
+/// client's), and game clients up to sv_maxclients, each through the
+/// module's struct size (the game's arrays are MAX_GENTITIES and
+/// MAX_CLIENTS long)
+fn locate_game_data(vm: &Vm, args: &SyscallArgs) -> ComResult<()> {
+    let maxclients = sv_maxclients.get().integer();
+    let (num, stride, cstride) = (args[2] as c_int, args[3] as c_int, args[5] as c_int);
+    let array = |num: c_int, stride: c_int, elem: usize| match num {
+        ..=0 => 0,
+        _ if (stride as usize) < elem || stride < 0 => usize::MAX,
+        _ => (num as usize - 1) * stride as usize + elem,
+    };
+    let nents = num.max(MAX_GENTITIES);
+    check_block(vm, args, 1, array(nents, stride, size_of::<sharedEntity_t>()))?;
+    check_block(vm, args, 4, array(maxclients, cstride, size_of::<playerState_t>()))?;
+    let mut sv = enter();
+    let Some(gvm) = current_vm().or(sv.gvm) else {
+        return com_err!(ERR_FATAL as c_int, c!("trap_LocateGameData without a game"));
+    };
+    let gents = GameMem::vm(gvm, args[1], nents.max(0) as usize, stride.max(0) as usize);
+    let clients = GameMem::vm(gvm, args[4], maxclients.max(0) as usize, cstride.max(0) as usize);
+    SV_LocateGameData(&mut sv, gents, num, clients);
     Ok(())
 }
 
 /// The module is making a system call.
 ///
-/// Pointer arguments: `v3`, `goal`, `inventory` and `vm.arg_ptr::<T>` for
-/// what the engine reads a fixed size of, `vms` for a C string it reads (its NUL must come before the segment's
-/// end), `out(i, len)` for `len` bytes it writes (or reads, with an
-/// explicit length): past the end of a bytecode module's data segment
-/// these are ERR_DROP. `cnt(i, k, size)` is the count args[k] of `size`
-/// byte elements of the output buffer args[i] (`vbuf`), cut to what fits.
-pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
-    use botlib_sizes::*;
+/// Pointer arguments are copied in and out of the module's data segment
+/// (`rd`/`wr`/`io` for structs, `rd3`/`io3` for vectors, `counted_io` for a
+/// (buffer, size) output cut to what fits): past the end of a bytecode
+/// module's data segment these are ERR_DROP. The server's state is entered
+/// only by the calls that use it, and never around the botlib's (its
+/// imports enter it).
+pub fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
     let a = |i: usize| args[i];
-    // a fixed-size input the engine reads (bounds-checked; NULL passes):
-    // a vec3, or a `T` (vm.arg_ptr::<T>)
-    let v3 = |i: usize| vm.arg_ptr::<vec3_t>(args, i).map(|p| p as *mut f32);
-    let goal = |i: usize| vm.arg_ptr::<bot_goal_t>(args, i);
-    // the bot's inventory: ai_main.h's int inventory[MAX_ITEMS] (256)
-    let inventory = |i: usize| vm.arg_ptr::<[c_int; 256]>(args, i);
-    // an output buffer whose element count `cnt` cuts to what fits
-    let vbuf = |i: usize| vm.arg_raw(args[i]);
+    let ai = |i: usize| args[i] as c_int;
+    // a C string the engine reads (its NUL must come before the segment's
+    // end); one that may be NULL
     let vms = |i: usize| vm.arg_string(args, i, usize::MAX);
-    let out = |i: usize, len: usize| vm.arg_block(args, i, len);
-    let cnt = |i: usize, k: usize, size: usize| vm.arg_count(args, i, args[k] as c_int, size);
+    let vso = |i: usize| -> ComResult<Option<CString>> {
+        if vm.arg_is_null(args, i) {
+            Ok(None)
+        } else {
+            vms(i).map(Some)
+        }
+    };
+    let v3 = |i: usize| rd3(vm, args, i);
+    // the bot's inventory: ai_main.h's int inventory[MAX_ITEMS] (256)
+    let inventory = |i: usize| vm.arg_ints(args, i, 256);
+    let goal = |i: usize| rd::<bot_goal_t>(vm, args, i);
     // a length argument, as the bytes it covers (none if negative)
     let len = |k: usize| (args[k] as c_int).max(0) as usize;
     let vmf_ = |i: usize| vmf(args[i]);
     const VEC3: usize = size_of::<vec3_t>();
     const INT: usize = size_of::<c_int>();
+    macro_rules! bl {
+        ($f:ident $(, $a:expr)* $(,)?) => {
+            botlib().$f($($a),*)
+        };
+    }
 
     // the C switches on the whole intptr_t: a number outside the enums'
     // 32-bit range matches no case
@@ -508,556 +626,660 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
     Ok(match callnum {
         G_PRINT => {
             let s = vms(1)?;
-            com_printf!(c!("%s"), s);
+            com_printf!(c!("%s"), s.as_ptr());
             0
         }
         G_ERROR => {
             let s = vms(1)?;
-            return com_err!(ERR_DROP as c_int, c!("%s"), s);
+            return com_err!(ERR_DROP as c_int, c!("%s"), s.as_ptr());
         }
         G_MILLISECONDS => Sys_Milliseconds() as isize,
         G_CVAR_REGISTER => {
-            Cvar_Register(out(1, size_of::<vmCvar_t>())? as _, vms(2)?, vms(3)?, a(4) as c_int)?;
+            let (name, default) = (vms(2)?, vms(3)?);
+            if vm.arg_is_null(args, 1) {
+                Cvar_Register(None, &name, &default, ai(4))?;
+            } else {
+                io(vm, args, 1, |c: &mut vmCvar_t| Cvar_Register(Some(c), &name, &default, ai(4)))??;
+            }
             0
         }
         G_CVAR_UPDATE => {
-            Cvar_Update(out(1, size_of::<vmCvar_t>())? as _)?;
+            io(vm, args, 1, |c: &mut vmCvar_t| Cvar_Update(c))??;
             0
         }
         G_CVAR_SET => {
-            Cvar_Set(vms(1)?, vms(2)?)?;
+            Cvar_Set(&vms(1)?, &vms(2)?)?;
             0
         }
-        G_CVAR_VARIABLE_INTEGER_VALUE => Cvar_VariableIntegerValue(vms(1)?) as isize,
+        G_CVAR_VARIABLE_INTEGER_VALUE => Cvar_VariableIntegerValue(&vms(1)?) as isize,
         G_CVAR_VARIABLE_STRING_BUFFER => {
-            Cvar_VariableStringBuffer(vms(1)?, vbuf(2) as _, cnt(2, 3, 1));
+            let name = vms(1)?;
+            counted_io(vm, args, 2, 3, |b| Cvar_VariableStringBuffer(&name, b))?;
             0
         }
         G_ARGC => Cmd_Argc() as isize,
         G_ARGV => {
-            Cmd_ArgvBuffer(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1));
+            counted_io(vm, args, 2, 3, |b| Cmd_ArgvBuffer(ai(1), b))?;
             0
         }
         G_SEND_CONSOLE_COMMAND => {
-            qcommon::cmd::cbuf_execute_text(a(1) as c_int, vms(2)?)?;
+            let (when, text) = (ai(1), vms(2)?);
+            if when == EXEC_NOW as c_int {
+                // the commands run the server's own handlers
+                park(&mut enter(), || Cbuf_ExecuteText(when, &text))?;
+            } else {
+                Cbuf_ExecuteText(when, &text)?;
+            }
             0
         }
 
-        G_FS_FOPEN_FILE => FS_FOpenFileByMode(vms(1)?, out(2, INT)? as _, a(3) as fsMode_t)? as isize,
+        G_FS_FOPEN_FILE => {
+            let path = vms(1)?;
+            let null = vm.arg_is_null(args, 2);
+            if !null {
+                vm.arg_ints(args, 2, 1)?; // the handle's room, before the file is opened
+            }
+            let (r, h) = FS_FOpenFileByMode(&path, a(3) as fsMode_t)?;
+            if null {
+                // the module only wants the length: no handle is kept
+                if h != 0 {
+                    FS_FCloseFile(h)?;
+                }
+            } else {
+                vm.arg_write_ints(args, 2, &[h])?;
+            }
+            r as isize
+        }
         G_FS_READ => {
-            FS_Read2(out(1, len(2))?, a(2) as c_int, a(3) as _)?;
+            let mut buf = vm.arg_read(args, 1, len(2))?;
+            FS_Read(&mut buf, ai(3))?;
+            vm.arg_write(args, 1, &buf)?;
             0
         }
         G_FS_WRITE => {
-            FS_Write(out(1, len(2))?, a(2) as c_int, a(3) as _)?;
+            let buf = vm.arg_read(args, 1, len(2))?;
+            FS_Write(&buf, ai(3))?;
             0
         }
         G_FS_FCLOSE_FILE => {
-            FS_FCloseFile(a(1) as _)?;
+            FS_FCloseFile(ai(1))?;
             0
         }
-        G_FS_GETFILELIST => FS_GetFileList(vms(1)?, vms(2)?, vbuf(3) as _, cnt(3, 4, 1))? as isize,
-        G_FS_SEEK => FS_Seek(a(1) as _, a(2) as _, a(3) as c_int)? as isize,
+        G_FS_GETFILELIST => {
+            let (path, ext) = (vms(1)?, vms(2)?);
+            counted_io(vm, args, 3, 4, |b| FS_GetFileList(&path, &ext, b))?? as isize
+        }
+        G_FS_SEEK => FS_Seek(ai(1), a(2) as c_long, ai(3))? as isize,
 
         G_LOCATE_GAME_DATA => {
-            // the server reaches entities up to numGEntities, and any
-            // number below MAX_GENTITIES the game names (a trace's pass
-            // entity, a client's), and game clients up to sv_maxclients,
-            // each through the module's struct size (the game's arrays are
-            // MAX_GENTITIES and MAX_CLIENTS long)
-            let maxclients = sv_maxclients.get().integer();
-            let array = |num: c_int, stride: c_int, elem: usize| match num {
-                ..=0 => 0,
-                _ if (stride as usize) < elem || stride < 0 => usize::MAX,
-                _ => (num as usize - 1) * stride as usize + elem,
-            };
-            let gents = out(1, array((a(2) as c_int).max(MAX_GENTITIES), a(3) as c_int, size_of::<sharedEntity_t>()))?;
-            let clients = out(4, array(maxclients, a(5) as c_int, size_of::<playerState_t>()))?;
-            SV_LocateGameData(gents as _, a(2) as c_int, a(3) as c_int, clients as _, a(5) as c_int);
+            locate_game_data(vm, args)?;
             0
         }
         G_DROP_CLIENT => {
-            SV_GameDropClient(a(1) as c_int, vms(2)?)?;
+            let reason = vms(2)?;
+            SV_GameDropClient(&mut enter(), ai(1), &reason)?;
             0
         }
         G_SEND_SERVER_COMMAND => {
-            SV_GameSendServerCommand(a(1) as c_int, vms(2)?)?;
+            let text = vms(2)?;
+            SV_GameSendServerCommand(&mut enter(), ai(1), &text)?;
             0
         }
         G_LINKENTITY => {
-            SV_LinkEntity(out(1, size_of::<sharedEntity_t>())? as _)?;
+            let mut ent = rd_ent(vm, args, 1)?;
+            SV_LinkEntity(&mut enter(), &mut ent)?;
+            wr_ent(vm, args, 1, &ent)?;
             0
         }
         G_UNLINKENTITY => {
-            SV_UnlinkEntity(out(1, size_of::<sharedEntity_t>())? as _)?;
+            let mut ent = rd_ent(vm, args, 1)?;
+            SV_UnlinkEntity(&mut enter(), &mut ent)?;
+            wr_ent(vm, args, 1, &ent)?;
             0
         }
-        G_ENTITIES_IN_BOX => SV_AreaEntities(v3(1)? as _, v3(2)? as _, vbuf(3) as _, cnt(3, 4, INT)) as isize,
-        G_ENTITY_CONTACT => {
-            SV_EntityContact(v3(1)? as _, v3(2)? as _, vm.arg_ptr::<sharedEntity_t>(args, 3)?, /*int capsule*/ 0)?
-                as isize
+        G_ENTITIES_IN_BOX => {
+            let (mins, maxs) = (v3(1)?, v3(2)?);
+            int_list_io(vm, args, 3, 4, |list| SV_AreaEntities(&enter(), &mins, &maxs, list))? as isize
         }
-        G_ENTITY_CONTACTCAPSULE => {
-            SV_EntityContact(v3(1)? as _, v3(2)? as _, vm.arg_ptr::<sharedEntity_t>(args, 3)?, /*int capsule*/ 1)?
-                as isize
-        }
+        G_ENTITY_CONTACT => entity_contact_call(vm, args, /*int capsule*/ 0)?,
+        G_ENTITY_CONTACTCAPSULE => entity_contact_call(vm, args, /*int capsule*/ 1)?,
         G_TRACE => {
-            let results = out(1, size_of::<trace_t>())?;
-            SV_Trace(
-                results as _,
-                v3(2)? as _,
-                v3(3)? as _,
-                v3(4)? as _,
-                v3(5)? as _,
-                a(6) as c_int,
-                a(7) as c_int,
-                /*int capsule*/ 0,
-            )?;
+            trace_call(vm, args, /*int capsule*/ 0)?;
             0
         }
         G_TRACECAPSULE => {
-            let results = out(1, size_of::<trace_t>())?;
-            SV_Trace(
-                results as _,
-                v3(2)? as _,
-                v3(3)? as _,
-                v3(4)? as _,
-                v3(5)? as _,
-                a(6) as c_int,
-                a(7) as c_int,
-                /*int capsule*/ 1,
-            )?;
+            trace_call(vm, args, /*int capsule*/ 1)?;
             0
         }
-        G_POINT_CONTENTS => SV_PointContents(v3(1)? as _, a(2) as c_int)? as isize,
+        G_POINT_CONTENTS => SV_PointContents(&enter(), &v3(1)?, ai(2))? as isize,
         G_SET_BRUSH_MODEL => {
-            SV_SetBrushModel(out(1, size_of::<sharedEntity_t>())? as _, vms(2)?)?;
+            let mut ent = rd_ent(vm, args, 1)?;
+            if vm.arg_is_null(args, 2) {
+                return com_err!(ERR_DROP as c_int, c!("SV_SetBrushModel: NULL"));
+            }
+            let name = vms(2)?;
+            SV_SetBrushModel(&mut enter(), &mut ent, &name)?;
+            wr_ent(vm, args, 1, &ent)?;
             0
         }
-        G_IN_PVS => SV_inPVS(v3(1)? as _, v3(2)? as _)? as isize,
-        G_IN_PVS_IGNORE_PORTALS => SV_inPVSIgnorePortals(v3(1)? as _, v3(2)? as _)? as isize,
+        G_IN_PVS => SV_inPVS(&v3(1)?, &v3(2)?)? as isize,
+        G_IN_PVS_IGNORE_PORTALS => SV_inPVSIgnorePortals(&v3(1)?, &v3(2)?)? as isize,
 
         G_SET_CONFIGSTRING => {
-            SV_SetConfigstring(a(1) as c_int, vms(2)?)?;
+            let val = vso(2)?;
+            SV_SetConfigstring(&mut enter(), ai(1), val.as_deref().unwrap_or_default())?;
             0
         }
         G_GET_CONFIGSTRING => {
-            SV_GetConfigstring(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1))?;
+            counted_io(vm, args, 2, 3, |b| SV_GetConfigstring(&enter(), ai(1), b))??;
             0
         }
         G_SET_USERINFO => {
-            SV_SetUserinfo(a(1) as c_int, vms(2)?)?;
+            let val = vms(2)?;
+            SV_SetUserinfo(&mut enter(), ai(1), &val)?;
             0
         }
         G_GET_USERINFO => {
-            SV_GetUserinfo(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1))?;
+            counted_io(vm, args, 2, 3, |b| SV_GetUserinfo(&enter(), ai(1), b))??;
             0
         }
         G_GET_SERVERINFO => {
-            SV_GetServerinfo(vbuf(1) as _, cnt(1, 2, 1))?;
+            counted_io(vm, args, 1, 2, SV_GetServerinfo)??;
             0
         }
         G_ADJUST_AREA_PORTAL_STATE => {
-            SV_AdjustAreaPortalState(vm.arg_ptr::<sharedEntity_t>(args, 1)?, a(2) as c_int)?;
+            let ent = rd_ent(vm, args, 1)?;
+            SV_AdjustAreaPortalState(&enter(), &ent, ai(2))?;
             0
         }
-        G_AREAS_CONNECTED => CM_AreasConnected(a(1) as c_int, a(2) as c_int)? as isize,
+        G_AREAS_CONNECTED => CM_AreasConnected(ai(1), ai(2))? as isize,
 
-        G_BOT_ALLOCATE_CLIENT => SV_BotAllocateClient() as isize,
+        G_BOT_ALLOCATE_CLIENT => SV_BotAllocateClient(&mut enter()) as isize,
         G_BOT_FREE_CLIENT => {
-            SV_BotFreeClient(a(1) as c_int)?;
+            SV_BotFreeClient(&mut enter(), ai(1))?;
             0
         }
 
         G_GET_USERCMD => {
-            SV_GetUsercmd(a(1) as c_int, out(2, size_of::<usercmd_t>())? as _)?;
+            let cmd = SV_GetUsercmd(&enter(), ai(1))?;
+            wr(vm, args, 2, &cmd)?;
             0
         }
         G_GET_ENTITY_TOKEN => {
-            let sv = &mut state().sv;
-            let s = COM_Parse(&mut sv.entityParsePoint);
-            Q_strncpyz(vbuf(1) as _, s, cnt(1, 2, 1));
-            if sv.entityParsePoint.is_null() && *s == 0 {
-                0
-            } else {
-                1
-            }
+            let more = counted_io(vm, args, 1, 2, |b| GAME_IMPORTS.GetEntityToken(b))??;
+            more as isize
         }
 
         G_DEBUG_POLYGON_CREATE => {
-            if (a(2) as c_int) < 0 {
+            if ai(2) < 0 {
                 0 // the C overruns points[128]: see sv_bot.rs
             } else {
-                let points = out(3, len(2) * VEC3)? as *const vec3_t;
-                BotImport_DebugPolygonCreate(a(1) as c_int, std::slice::from_raw_parts(points, len(2))) as isize
+                let f = vm.arg_floats(args, 3, len(2).saturating_mul(3))?;
+                let points: Vec<vec3_t> = f.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+                BotImport_DebugPolygonCreate(ai(1), &points) as isize
             }
         }
         G_DEBUG_POLYGON_DELETE => {
-            BotImport_DebugPolygonDelete(a(1) as c_int);
+            BotImport_DebugPolygonDelete(ai(1));
             0
         }
-        G_REAL_TIME => Com_RealTime(out(1, size_of::<qtime_t>())? as _) as isize,
+        G_REAL_TIME => {
+            let (r, t) = Com_RealTime();
+            wr(vm, args, 1, &t)?;
+            r as isize
+        }
         G_SNAPVECTOR => {
-            Sys_SnapVector(out(1, VEC3)? as _);
+            io3(vm, args, 1, |v| Sys_SnapVector(v))?;
             0
         }
 
         //====================================
         BOTLIB_SETUP => SV_BotLibSetup() as isize,
         BOTLIB_SHUTDOWN => SV_BotLibShutdown() as isize,
-        BOTLIB_LIBVAR_SET => bl!(BotLibVarSet, vms(1)?, vms(2)?) as isize,
-        BOTLIB_LIBVAR_GET => bl!(BotLibVarGet, vms(1)?, (vbuf(2), cnt(2, 3, 1))) as isize,
+        BOTLIB_LIBVAR_SET => bl!(BotLibVarSet, &vms(1)?, &vms(2)?) as isize,
+        BOTLIB_LIBVAR_GET => {
+            let name = vms(1)?;
+            counted_io(vm, args, 2, 3, |b| bl!(BotLibVarGet, &name, b))? as isize
+        }
 
-        BOTLIB_PC_ADD_GLOBAL_DEFINE => bl!(PC_AddGlobalDefine, vms(1)?) as isize,
-        BOTLIB_PC_LOAD_SOURCE => bl!(PC_LoadSourceHandle, vms(1)?) as isize,
-        BOTLIB_PC_FREE_SOURCE => bl!(PC_FreeSourceHandle, a(1)) as isize,
-        BOTLIB_PC_READ_TOKEN => bl!(PC_ReadTokenHandle, a(1), out(2, size_of::<pc_token_t>())?) as isize,
+        BOTLIB_PC_ADD_GLOBAL_DEFINE => bl!(PC_AddGlobalDefine, &vms(1)?) as isize,
+        BOTLIB_PC_LOAD_SOURCE => bl!(PC_LoadSourceHandle, &vms(1)?) as isize,
+        BOTLIB_PC_FREE_SOURCE => bl!(PC_FreeSourceHandle, ai(1)) as isize,
+        BOTLIB_PC_READ_TOKEN => io(vm, args, 2, |t: &mut pc_token_t| bl!(PC_ReadTokenHandle, ai(1), t))? as isize,
         BOTLIB_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args)?,
 
         BOTLIB_START_FRAME => bl!(BotLibStartFrame, vmf_(1)) as isize,
-        BOTLIB_LOAD_MAP => bl!(BotLibLoadMap, vms(1)?) as isize,
-        BOTLIB_UPDATENTITY => bl!(BotLibUpdateEntity, a(1), vm.arg_ptr::<bot_entitystate_t>(args, 2)?) as isize,
-        BOTLIB_TEST => bl!(Test, a(1), vms(2)?, v3(3)?, v3(4)?) as isize,
+        BOTLIB_LOAD_MAP => bl!(BotLibLoadMap, &vms(1)?) as isize,
+        BOTLIB_UPDATENTITY => {
+            let ent = rd_opt::<bot_entitystate_t>(vm, args, 2)?;
+            bl!(BotLibUpdateEntity, ai(1), ent.as_ref()) as isize
+        }
+        BOTLIB_TEST => {
+            let (parm1, mut parm2, mut parm3) = (vms(2)?, v3(3)?, v3(4)?);
+            let r = bl!(Test, ai(1), &parm1, &mut parm2, &mut parm3);
+            wr3(vm, args, 3, &parm2)?;
+            wr3(vm, args, 4, &parm3)?;
+            r as isize
+        }
 
-        BOTLIB_GET_SNAPSHOT_ENTITY => SV_BotGetSnapshotEntity(a(1) as c_int, a(2) as c_int) as isize,
-        BOTLIB_GET_CONSOLE_MESSAGE => SV_BotGetConsoleMessage(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1)) as isize,
+        BOTLIB_GET_SNAPSHOT_ENTITY => SV_BotGetSnapshotEntity(&enter(), ai(1), ai(2)) as isize,
+        BOTLIB_GET_CONSOLE_MESSAGE => {
+            counted_io(vm, args, 2, 3, |b| SV_BotGetConsoleMessage(&mut enter(), ai(1), b))? as isize
+        }
         BOTLIB_USER_COMMAND => {
-            let clientNum = a(1) as c_int;
+            let clientNum = ai(1);
             if clientNum >= 0 && clientNum < sv_maxclients.get().integer() {
-                SV_ClientThink(clientNum as usize, vm.arg_ptr::<usercmd_t>(args, 2)?)?;
+                let cmd = rd::<usercmd_t>(vm, args, 2)?;
+                SV_ClientThink(&mut enter(), clientNum as usize, &cmd)?;
             }
             0
         }
 
-        BOTLIB_AAS_BBOX_AREAS => bl!(AAS_BBoxAreas, v3(1)?, v3(2)?, (vbuf(3), cnt(3, 4, INT))) as isize,
-        BOTLIB_AAS_AREA_INFO => bl!(AAS_AreaInfo, a(1), out(2, AAS_AREAINFO)?) as isize,
+        BOTLIB_AAS_BBOX_AREAS => {
+            let (mins, maxs) = (v3(1)?, v3(2)?);
+            int_list_io(vm, args, 3, 4, |areas| bl!(AAS_BBoxAreas, &mins, &maxs, areas))? as isize
+        }
+        BOTLIB_AAS_AREA_INFO => io(vm, args, 2, |i: &mut aas_areainfo_t| bl!(AAS_AreaInfo, ai(1), i))? as isize,
         BOTLIB_AAS_ALTERNATIVE_ROUTE_GOAL => {
-            bl!(AAS_AlternativeRouteGoals, v3(1)?, a(2), v3(3)?, a(4), a(5), (vbuf(6), cnt(6, 7, AAS_ALTROUTEGOAL)), a(8))
-                as isize
+            let (start, goal_origin) = (v3(1)?, v3(3)?);
+            let n = vm.arg_count(args, 6, ai(7), size_of::<aas_altroutegoal_t>()).max(0) as usize;
+            let mut goals = rds::<aas_altroutegoal_t>(vm, args, 6, n)?;
+            let r = bl!(AAS_AlternativeRouteGoals, &start, ai(2), &goal_origin, ai(4), ai(5), &mut goals, ai(8));
+            wrs(vm, args, 6, &goals)?;
+            r as isize
         }
         BOTLIB_AAS_ENTITY_INFO => {
-            bl!(AAS_EntityInfo, a(1), out(2, AAS_ENTITYINFO)?);
+            io(vm, args, 2, |i: &mut aas_entityinfo_t| bl!(AAS_EntityInfo, ai(1), i))?;
             0
         }
 
         BOTLIB_AAS_INITIALIZED => bl!(AAS_Initialized) as isize,
         BOTLIB_AAS_PRESENCE_TYPE_BOUNDING_BOX => {
-            bl!(AAS_PresenceTypeBoundingBox, a(1), out(2, VEC3)?, out(3, VEC3)?);
+            let (mut mins, mut maxs) = (v3(2)?, v3(3)?);
+            bl!(AAS_PresenceTypeBoundingBox, ai(1), &mut mins, &mut maxs);
+            wr3(vm, args, 2, &mins)?;
+            wr3(vm, args, 3, &maxs)?;
             0
         }
         BOTLIB_AAS_TIME => FloatAsInt(bl!(AAS_Time)) as isize,
 
-        BOTLIB_AAS_POINT_AREA_NUM => bl!(AAS_PointAreaNum, v3(1)?) as isize,
-        BOTLIB_AAS_POINT_REACHABILITY_AREA_INDEX => bl!(AAS_PointReachabilityAreaIndex, v3(1)?) as isize,
+        BOTLIB_AAS_POINT_AREA_NUM => bl!(AAS_PointAreaNum, &v3(1)?) as isize,
+        BOTLIB_AAS_POINT_REACHABILITY_AREA_INDEX => {
+            bl!(AAS_PointReachabilityAreaIndex, rd3_opt(vm, args, 1)?.as_ref()) as isize
+        }
         BOTLIB_AAS_TRACE_AREAS => {
             // areas, and points (if not NULL), for up to maxareas each
-            let maxareas = cnt(3, 5, INT).min(cnt(4, 5, VEC3));
-            bl!(AAS_TraceAreas, v3(1)?, v3(2)?, (vbuf(3), maxareas), (vbuf(4), maxareas)) as isize
+            let (start, end) = (v3(1)?, v3(2)?);
+            let maxareas = vm
+                .arg_count(args, 3, ai(5), INT)
+                .min(vm.arg_count(args, 4, ai(5), VEC3))
+                .max(0) as usize;
+            let mut areas = vm.arg_ints(args, 3, maxareas)?;
+            let mut points: Option<Vec<vec3_t>> = if vm.arg_is_null(args, 4) {
+                None
+            } else {
+                let f = vm.arg_floats(args, 4, maxareas * 3)?;
+                Some(f.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect())
+            };
+            let r = bl!(AAS_TraceAreas, &start, &end, &mut areas, points.as_deref_mut());
+            vm.arg_write_ints(args, 3, &areas)?;
+            if let Some(p) = &points {
+                let f: Vec<f32> = p.iter().flatten().copied().collect();
+                vm.arg_write_floats(args, 4, &f)?;
+            }
+            r as isize
         }
 
-        BOTLIB_AAS_POINT_CONTENTS => bl!(AAS_PointContents, v3(1)?) as isize,
-        BOTLIB_AAS_NEXT_BSP_ENTITY => bl!(AAS_NextBSPEntity, a(1)) as isize,
+        BOTLIB_AAS_POINT_CONTENTS => bl!(AAS_PointContents, &v3(1)?) as isize,
+        BOTLIB_AAS_NEXT_BSP_ENTITY => bl!(AAS_NextBSPEntity, ai(1)) as isize,
         BOTLIB_AAS_VALUE_FOR_BSP_EPAIR_KEY => {
-            bl!(AAS_ValueForBSPEpairKey, a(1), vms(2)?, (vbuf(3), cnt(3, 4, 1))) as isize
+            let key = vms(2)?;
+            counted_io(vm, args, 3, 4, |b| bl!(AAS_ValueForBSPEpairKey, ai(1), &key, b))? as isize
         }
-        BOTLIB_AAS_VECTOR_FOR_BSP_EPAIR_KEY => bl!(AAS_VectorForBSPEpairKey, a(1), vms(2)?, out(3, VEC3)?) as isize,
-        BOTLIB_AAS_FLOAT_FOR_BSP_EPAIR_KEY => bl!(AAS_FloatForBSPEpairKey, a(1), vms(2)?, out(3, INT)?) as isize,
-        BOTLIB_AAS_INT_FOR_BSP_EPAIR_KEY => bl!(AAS_IntForBSPEpairKey, a(1), vms(2)?, out(3, INT)?) as isize,
+        BOTLIB_AAS_VECTOR_FOR_BSP_EPAIR_KEY => {
+            let key = vms(2)?;
+            io3(vm, args, 3, |v| bl!(AAS_VectorForBSPEpairKey, ai(1), &key, v))? as isize
+        }
+        BOTLIB_AAS_FLOAT_FOR_BSP_EPAIR_KEY => {
+            let key = vms(2)?;
+            io_f32(vm, args, 3, |v| bl!(AAS_FloatForBSPEpairKey, ai(1), &key, v))? as isize
+        }
+        BOTLIB_AAS_INT_FOR_BSP_EPAIR_KEY => {
+            let key = vms(2)?;
+            io_int(vm, args, 3, |v| bl!(AAS_IntForBSPEpairKey, ai(1), &key, v))? as isize
+        }
 
-        BOTLIB_AAS_AREA_REACHABILITY => bl!(AAS_AreaReachability, a(1)) as isize,
+        BOTLIB_AAS_AREA_REACHABILITY => bl!(AAS_AreaReachability, ai(1)) as isize,
 
         BOTLIB_AAS_AREA_TRAVEL_TIME_TO_GOAL_AREA => {
-            bl!(AAS_AreaTravelTimeToGoalArea, a(1), v3(2)?, a(3), a(4)) as isize
+            bl!(AAS_AreaTravelTimeToGoalArea, ai(1), &v3(2)?, ai(3), ai(4)) as isize
         }
-        BOTLIB_AAS_ENABLE_ROUTING_AREA => bl!(AAS_EnableRoutingArea, a(1), a(2)) as isize,
-        BOTLIB_AAS_PREDICT_ROUTE => bl!(
-            AAS_PredictRoute,
-            out(1, AAS_PREDICTROUTE)?,
-            a(2),
-            v3(3)?,
-            a(4),
-            a(5),
-            a(6),
-            a(7),
-            a(8),
-            a(9),
-            a(10),
-            a(11)
-        ) as isize,
+        BOTLIB_AAS_ENABLE_ROUTING_AREA => bl!(AAS_EnableRoutingArea, ai(1), ai(2)) as isize,
+        BOTLIB_AAS_PREDICT_ROUTE => {
+            let origin = v3(3)?;
+            io(vm, args, 1, |route: &mut aas_predictroute_t| {
+                bl!(
+                    AAS_PredictRoute,
+                    route,
+                    ai(2),
+                    &origin,
+                    ai(4),
+                    ai(5),
+                    ai(6),
+                    ai(7),
+                    ai(8),
+                    ai(9),
+                    ai(10),
+                    ai(11)
+                )
+            })? as isize
+        }
 
-        BOTLIB_AAS_SWIMMING => bl!(AAS_Swimming, v3(1)?) as isize,
-        BOTLIB_AAS_PREDICT_CLIENT_MOVEMENT => bl!(
-            AAS_PredictClientMovement,
-            out(1, AAS_CLIENTMOVE)?,
-            a(2),
-            v3(3)?,
-            a(4),
-            a(5),
-            v3(6)?,
-            v3(7)?,
-            a(8),
-            a(9),
-            vmf_(10),
-            a(11),
-            a(12),
-            a(13)
-        ) as isize,
+        BOTLIB_AAS_SWIMMING => bl!(AAS_Swimming, &v3(1)?) as isize,
+        BOTLIB_AAS_PREDICT_CLIENT_MOVEMENT => {
+            let (origin, velocity, cmdmove) = (v3(3)?, v3(6)?, v3(7)?);
+            io(vm, args, 1, |mv: &mut aas_clientmove_t| {
+                bl!(
+                    AAS_PredictClientMovement,
+                    mv,
+                    ai(2),
+                    &origin,
+                    ai(4),
+                    ai(5),
+                    &velocity,
+                    &cmdmove,
+                    ai(8),
+                    ai(9),
+                    vmf_(10),
+                    ai(11),
+                    ai(12),
+                    ai(13)
+                )
+            })? as isize
+        }
 
         BOTLIB_EA_SAY => {
-            bl!(EA_Say, a(1), vms(2)?);
+            bl!(EA_Say, ai(1), &vms(2)?);
             0
         }
         BOTLIB_EA_SAY_TEAM => {
-            bl!(EA_SayTeam, a(1), vms(2)?);
+            bl!(EA_SayTeam, ai(1), &vms(2)?);
             0
         }
         BOTLIB_EA_COMMAND => {
-            bl!(EA_Command, a(1), vms(2)?);
+            bl!(EA_Command, ai(1), &vms(2)?);
             0
         }
 
         BOTLIB_EA_ACTION => {
-            bl!(EA_Action, a(1), a(2));
+            bl!(EA_Action, ai(1), ai(2));
             -1 // the C breaks out of the switch here
         }
         BOTLIB_EA_GESTURE => {
-            bl!(EA_Gesture, a(1));
+            bl!(EA_Gesture, ai(1));
             0
         }
         BOTLIB_EA_TALK => {
-            bl!(EA_Talk, a(1));
+            bl!(EA_Talk, ai(1));
             0
         }
         BOTLIB_EA_ATTACK => {
-            bl!(EA_Attack, a(1));
+            bl!(EA_Attack, ai(1));
             0
         }
         BOTLIB_EA_USE => {
-            bl!(EA_Use, a(1));
+            bl!(EA_Use, ai(1));
             0
         }
         BOTLIB_EA_RESPAWN => {
-            bl!(EA_Respawn, a(1));
+            bl!(EA_Respawn, ai(1));
             0
         }
         BOTLIB_EA_CROUCH => {
-            bl!(EA_Crouch, a(1));
+            bl!(EA_Crouch, ai(1));
             0
         }
         BOTLIB_EA_MOVE_UP => {
-            bl!(EA_MoveUp, a(1));
+            bl!(EA_MoveUp, ai(1));
             0
         }
         BOTLIB_EA_MOVE_DOWN => {
-            bl!(EA_MoveDown, a(1));
+            bl!(EA_MoveDown, ai(1));
             0
         }
         BOTLIB_EA_MOVE_FORWARD => {
-            bl!(EA_MoveForward, a(1));
+            bl!(EA_MoveForward, ai(1));
             0
         }
         BOTLIB_EA_MOVE_BACK => {
-            bl!(EA_MoveBack, a(1));
+            bl!(EA_MoveBack, ai(1));
             0
         }
         BOTLIB_EA_MOVE_LEFT => {
-            bl!(EA_MoveLeft, a(1));
+            bl!(EA_MoveLeft, ai(1));
             0
         }
         BOTLIB_EA_MOVE_RIGHT => {
-            bl!(EA_MoveRight, a(1));
+            bl!(EA_MoveRight, ai(1));
             0
         }
 
         BOTLIB_EA_SELECT_WEAPON => {
-            bl!(EA_SelectWeapon, a(1), a(2));
+            bl!(EA_SelectWeapon, ai(1), ai(2));
             0
         }
         BOTLIB_EA_JUMP => {
-            bl!(EA_Jump, a(1));
+            bl!(EA_Jump, ai(1));
             0
         }
         BOTLIB_EA_DELAYED_JUMP => {
-            bl!(EA_DelayedJump, a(1));
+            bl!(EA_DelayedJump, ai(1));
             0
         }
         BOTLIB_EA_MOVE => {
-            bl!(EA_Move, a(1), v3(2)?, vmf_(3));
+            bl!(EA_Move, ai(1), &v3(2)?, vmf_(3));
             0
         }
         BOTLIB_EA_VIEW => {
-            bl!(EA_View, a(1), v3(2)?);
+            bl!(EA_View, ai(1), &v3(2)?);
             0
         }
 
         BOTLIB_EA_END_REGULAR => {
-            bl!(EA_EndRegular, a(1), vmf_(2));
+            bl!(EA_EndRegular, ai(1), vmf_(2));
             0
         }
         BOTLIB_EA_GET_INPUT => {
-            bl!(EA_GetInput, a(1), vmf_(2), out(3, size_of::<bot_input_t>())?);
+            io(vm, args, 3, |input: &mut bot_input_t| bl!(EA_GetInput, ai(1), vmf_(2), input))?;
             0
         }
         BOTLIB_EA_RESET_INPUT => {
-            bl!(EA_ResetInput, a(1));
+            bl!(EA_ResetInput, ai(1));
             0
         }
 
-        BOTLIB_AI_LOAD_CHARACTER => bl!(BotLoadCharacter, vms(1)?, vmf_(2)) as isize,
+        BOTLIB_AI_LOAD_CHARACTER => bl!(BotLoadCharacter, &vms(1)?, vmf_(2)) as isize,
         BOTLIB_AI_FREE_CHARACTER => {
-            bl!(BotFreeCharacter, a(1));
+            bl!(BotFreeCharacter, ai(1));
             0
         }
-        BOTLIB_AI_CHARACTERISTIC_FLOAT => FloatAsInt(bl!(Characteristic_Float, a(1), a(2))) as isize,
+        BOTLIB_AI_CHARACTERISTIC_FLOAT => FloatAsInt(bl!(Characteristic_Float, ai(1), ai(2))) as isize,
         BOTLIB_AI_CHARACTERISTIC_BFLOAT => {
-            FloatAsInt(bl!(Characteristic_BFloat, a(1), a(2), vmf_(3), vmf_(4))) as isize
+            FloatAsInt(bl!(Characteristic_BFloat, ai(1), ai(2), vmf_(3), vmf_(4))) as isize
         }
-        BOTLIB_AI_CHARACTERISTIC_INTEGER => bl!(Characteristic_Integer, a(1), a(2)) as isize,
-        BOTLIB_AI_CHARACTERISTIC_BINTEGER => bl!(Characteristic_BInteger, a(1), a(2), a(3), a(4)) as isize,
+        BOTLIB_AI_CHARACTERISTIC_INTEGER => bl!(Characteristic_Integer, ai(1), ai(2)) as isize,
+        BOTLIB_AI_CHARACTERISTIC_BINTEGER => bl!(Characteristic_BInteger, ai(1), ai(2), ai(3), ai(4)) as isize,
         BOTLIB_AI_CHARACTERISTIC_STRING => {
-            bl!(Characteristic_String, a(1), a(2), (vbuf(3), cnt(3, 4, 1)));
+            counted_io(vm, args, 3, 4, |b| bl!(Characteristic_String, ai(1), ai(2), b))?;
             0
         }
 
         BOTLIB_AI_ALLOC_CHAT_STATE => bl!(BotAllocChatState) as isize,
         BOTLIB_AI_FREE_CHAT_STATE => {
-            bl!(BotFreeChatState, a(1));
+            bl!(BotFreeChatState, ai(1));
             0
         }
         BOTLIB_AI_QUEUE_CONSOLE_MESSAGE => {
-            bl!(BotQueueConsoleMessage, a(1), a(2), vms(3)?);
+            bl!(BotQueueConsoleMessage, ai(1), ai(2), &vms(3)?);
             0
         }
         BOTLIB_AI_REMOVE_CONSOLE_MESSAGE => {
-            bl!(BotRemoveConsoleMessage, a(1), a(2));
+            bl!(BotRemoveConsoleMessage, ai(1), ai(2));
             0
         }
-        BOTLIB_AI_NEXT_CONSOLE_MESSAGE => bl!(BotNextConsoleMessage, a(1), out(2, BOT_CONSOLEMESSAGE)?) as isize,
-        BOTLIB_AI_NUM_CONSOLE_MESSAGE => bl!(BotNumConsoleMessages, a(1)) as isize,
+        BOTLIB_AI_NEXT_CONSOLE_MESSAGE => {
+            let head = rd::<ConsoleHead>(vm, args, 2)?;
+            let mut cm = bot_consolemessage_t::default();
+            cm.handle = head.handle;
+            cm.time = head.time;
+            cm.type_ = head.type_;
+            cm.message = head.message;
+            let r = bl!(BotNextConsoleMessage, ai(1), &mut cm);
+            let head = ConsoleHead { handle: cm.handle, time: cm.time, type_: cm.type_, message: cm.message };
+            wr(vm, args, 2, &head)?;
+            r as isize
+        }
+        BOTLIB_AI_NUM_CONSOLE_MESSAGE => bl!(BotNumConsoleMessages, ai(1)) as isize,
         BOTLIB_AI_INITIAL_CHAT => {
+            let (type_, v) = (vms(2)?, (4..=11).map(vso).collect::<ComResult<Vec<_>>>()?);
             bl!(
                 BotInitialChat,
-                a(1),
-                vms(2)?,
-                a(3),
-                vms(4)?,
-                vms(5)?,
-                vms(6)?,
-                vms(7)?,
-                vms(8)?,
-                vms(9)?,
-                vms(10)?,
-                vms(11)?
+                ai(1),
+                &type_,
+                ai(3),
+                v[0].as_deref(),
+                v[1].as_deref(),
+                v[2].as_deref(),
+                v[3].as_deref(),
+                v[4].as_deref(),
+                v[5].as_deref(),
+                v[6].as_deref(),
+                v[7].as_deref()
             );
             0
         }
-        BOTLIB_AI_NUM_INITIAL_CHATS => bl!(BotNumInitialChats, a(1), vms(2)?) as isize,
-        BOTLIB_AI_REPLY_CHAT => bl!(
-            BotReplyChat,
-            a(1),
-            vms(2)?,
-            a(3),
-            a(4),
-            vms(5)?,
-            vms(6)?,
-            vms(7)?,
-            vms(8)?,
-            vms(9)?,
-            vms(10)?,
-            vms(11)?,
-            vms(12)?
-        ) as isize,
-        BOTLIB_AI_CHAT_LENGTH => bl!(BotChatLength, a(1)) as isize,
+        BOTLIB_AI_NUM_INITIAL_CHATS => bl!(BotNumInitialChats, ai(1), &vms(2)?) as isize,
+        BOTLIB_AI_REPLY_CHAT => {
+            let (message, v) = (vms(2)?, (5..=12).map(vso).collect::<ComResult<Vec<_>>>()?);
+            bl!(
+                BotReplyChat,
+                ai(1),
+                &message,
+                ai(3),
+                ai(4),
+                v[0].as_deref(),
+                v[1].as_deref(),
+                v[2].as_deref(),
+                v[3].as_deref(),
+                v[4].as_deref(),
+                v[5].as_deref(),
+                v[6].as_deref(),
+                v[7].as_deref()
+            ) as isize
+        }
+        BOTLIB_AI_CHAT_LENGTH => bl!(BotChatLength, ai(1)) as isize,
         BOTLIB_AI_ENTER_CHAT => {
-            bl!(BotEnterChat, a(1), a(2), a(3));
+            bl!(BotEnterChat, ai(1), ai(2), ai(3));
             0
         }
         BOTLIB_AI_GET_CHAT_MESSAGE => {
-            bl!(BotGetChatMessage, a(1), (vbuf(2), cnt(2, 3, 1)));
+            counted_io(vm, args, 2, 3, |b| bl!(BotGetChatMessage, ai(1), b))?;
             0
         }
-        BOTLIB_AI_STRING_CONTAINS => bl!(StringContains, vms(1)?, vms(2)?, a(3)) as isize,
-        BOTLIB_AI_FIND_MATCH => bl!(BotFindMatch, vms(1)?, out(2, BOT_MATCH)?, a(3)) as isize,
+        BOTLIB_AI_STRING_CONTAINS => bl!(StringContains, &vms(1)?, &vms(2)?, ai(3)) as isize,
+        BOTLIB_AI_FIND_MATCH => {
+            let s = vms(1)?;
+            io(vm, args, 2, |m: &mut bot_match_t| bl!(BotFindMatch, &s, m, a(3) as c_ulong))? as isize
+        }
         BOTLIB_AI_MATCH_VARIABLE => {
-            bl!(BotMatchVariable, vm.arg_ptr::<bot_match_t>(args, 1)?, a(2), (vbuf(3), cnt(3, 4, 1)));
+            let m = rd::<bot_match_t>(vm, args, 1)?;
+            counted_io(vm, args, 3, 4, |b| bl!(BotMatchVariable, &m, ai(2), b))?;
             0
         }
         BOTLIB_AI_UNIFY_WHITE_SPACES => {
-            let string = vms(1)?;
-            if string.is_null() {
-                return null_arg();
-            }
             // in place: it only shortens the string
-            let len = strlen(string) + 1;
-            botlib().UnifyWhiteSpaces(std::slice::from_raw_parts_mut(string, len));
+            let s = vms(1)?;
+            let mut buf: Vec<c_char> = s.as_bytes_with_nul().iter().map(|&b| b as c_char).collect();
+            bl!(UnifyWhiteSpaces, &mut buf);
+            let out: Vec<u8> = buf.iter().map(|&c| c as u8).collect();
+            vm.arg_write(args, 1, &out)?;
             0
         }
         BOTLIB_AI_REPLACE_SYNONYMS => {
             replace_synonyms(vm, args)?;
             0
         }
-        BOTLIB_AI_LOAD_CHAT_FILE => bl!(BotLoadChatFile, a(1), vms(2)?, vms(3)?) as isize,
+        BOTLIB_AI_LOAD_CHAT_FILE => bl!(BotLoadChatFile, ai(1), &vms(2)?, &vms(3)?) as isize,
         BOTLIB_AI_SET_CHAT_GENDER => {
-            bl!(BotSetChatGender, a(1), a(2));
+            bl!(BotSetChatGender, ai(1), ai(2));
             0
         }
         BOTLIB_AI_SET_CHAT_NAME => {
-            bl!(BotSetChatName, a(1), vms(2)?, a(3));
+            bl!(BotSetChatName, ai(1), &vms(2)?, ai(3));
             0
         }
 
         BOTLIB_AI_RESET_GOAL_STATE => {
-            bl!(BotResetGoalState, a(1));
+            bl!(BotResetGoalState, ai(1));
             0
         }
         BOTLIB_AI_RESET_AVOID_GOALS => {
-            bl!(BotResetAvoidGoals, a(1));
+            bl!(BotResetAvoidGoals, ai(1));
             0
         }
         BOTLIB_AI_REMOVE_FROM_AVOID_GOALS => {
-            bl!(BotRemoveFromAvoidGoals, a(1), a(2));
+            bl!(BotRemoveFromAvoidGoals, ai(1), ai(2));
             0
         }
         BOTLIB_AI_PUSH_GOAL => {
-            bl!(BotPushGoal, a(1), goal(2)?);
+            bl!(BotPushGoal, ai(1), &goal(2)?);
             0
         }
         BOTLIB_AI_POP_GOAL => {
-            bl!(BotPopGoal, a(1));
+            bl!(BotPopGoal, ai(1));
             0
         }
         BOTLIB_AI_EMPTY_GOAL_STACK => {
-            bl!(BotEmptyGoalStack, a(1));
+            bl!(BotEmptyGoalStack, ai(1));
             0
         }
         BOTLIB_AI_DUMP_AVOID_GOALS => {
-            bl!(BotDumpAvoidGoals, a(1));
+            bl!(BotDumpAvoidGoals, ai(1));
             0
         }
         BOTLIB_AI_DUMP_GOAL_STACK => {
-            bl!(BotDumpGoalStack, a(1));
+            bl!(BotDumpGoalStack, ai(1));
             0
         }
         BOTLIB_AI_GOAL_NAME => {
-            bl!(BotGoalName, a(1), (vbuf(2), cnt(2, 3, 1)));
+            counted_io(vm, args, 2, 3, |b| bl!(BotGoalName, ai(1), b))?;
             0
         }
-        BOTLIB_AI_GET_TOP_GOAL => bl!(BotGetTopGoal, a(1), out(2, BOT_GOAL)?) as isize,
-        BOTLIB_AI_GET_SECOND_GOAL => bl!(BotGetSecondGoal, a(1), out(2, BOT_GOAL)?) as isize,
-        BOTLIB_AI_CHOOSE_LTG_ITEM => bl!(BotChooseLTGItem, a(1), v3(2)?, inventory(3)?, a(4)) as isize,
+        BOTLIB_AI_GET_TOP_GOAL => io(vm, args, 2, |g: &mut bot_goal_t| bl!(BotGetTopGoal, ai(1), g))? as isize,
+        BOTLIB_AI_GET_SECOND_GOAL => io(vm, args, 2, |g: &mut bot_goal_t| bl!(BotGetSecondGoal, ai(1), g))? as isize,
+        BOTLIB_AI_CHOOSE_LTG_ITEM => bl!(BotChooseLTGItem, ai(1), &v3(2)?, &inventory(3)?, ai(4)) as isize,
         BOTLIB_AI_CHOOSE_NBG_ITEM => {
-            bl!(BotChooseNBGItem, a(1), v3(2)?, inventory(3)?, a(4), goal(5)?, vmf_(6)) as isize
+            let (origin, inv, ltg) = (v3(2)?, inventory(3)?, rd_opt::<bot_goal_t>(vm, args, 5)?);
+            bl!(BotChooseNBGItem, ai(1), &origin, &inv, ai(4), ltg.as_ref(), vmf_(6)) as isize
         }
-        BOTLIB_AI_TOUCHING_GOAL => bl!(BotTouchingGoal, v3(1)?, goal(2)?) as isize,
+        BOTLIB_AI_TOUCHING_GOAL => bl!(BotTouchingGoal, &v3(1)?, &goal(2)?) as isize,
         BOTLIB_AI_ITEM_GOAL_IN_VIS_BUT_NOT_VISIBLE => {
-            bl!(BotItemGoalInVisButNotVisible, a(1), v3(2)?, v3(3)?, goal(4)?) as isize
+            bl!(BotItemGoalInVisButNotVisible, ai(1), &v3(2)?, &v3(3)?, &goal(4)?) as isize
         }
-        BOTLIB_AI_GET_LEVEL_ITEM_GOAL => bl!(BotGetLevelItemGoal, a(1), vms(2)?, out(3, BOT_GOAL)?) as isize,
-        BOTLIB_AI_GET_NEXT_CAMP_SPOT_GOAL => bl!(BotGetNextCampSpotGoal, a(1), out(2, BOT_GOAL)?) as isize,
-        BOTLIB_AI_GET_MAP_LOCATION_GOAL => bl!(BotGetMapLocationGoal, vms(1)?, out(2, BOT_GOAL)?) as isize,
-        BOTLIB_AI_AVOID_GOAL_TIME => FloatAsInt(bl!(BotAvoidGoalTime, a(1), a(2))) as isize,
+        BOTLIB_AI_GET_LEVEL_ITEM_GOAL => {
+            let classname = vms(2)?;
+            io(vm, args, 3, |g: &mut bot_goal_t| bl!(BotGetLevelItemGoal, ai(1), &classname, g))? as isize
+        }
+        BOTLIB_AI_GET_NEXT_CAMP_SPOT_GOAL => {
+            io(vm, args, 2, |g: &mut bot_goal_t| bl!(BotGetNextCampSpotGoal, ai(1), g))? as isize
+        }
+        BOTLIB_AI_GET_MAP_LOCATION_GOAL => {
+            let name = vms(1)?;
+            io(vm, args, 2, |g: &mut bot_goal_t| bl!(BotGetMapLocationGoal, &name, g))? as isize
+        }
+        BOTLIB_AI_AVOID_GOAL_TIME => FloatAsInt(bl!(BotAvoidGoalTime, ai(1), ai(2))) as isize,
         BOTLIB_AI_SET_AVOID_GOAL_TIME => {
-            bl!(BotSetAvoidGoalTime, a(1), a(2), vmf_(3));
+            bl!(BotSetAvoidGoalTime, ai(1), ai(2), vmf_(3));
             0
         }
         BOTLIB_AI_INIT_LEVEL_ITEMS => {
@@ -1068,106 +1290,128 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
             bl!(BotUpdateEntityItems);
             0
         }
-        BOTLIB_AI_LOAD_ITEM_WEIGHTS => bl!(BotLoadItemWeights, a(1), vms(2)?) as isize,
+        BOTLIB_AI_LOAD_ITEM_WEIGHTS => bl!(BotLoadItemWeights, ai(1), &vms(2)?) as isize,
         BOTLIB_AI_FREE_ITEM_WEIGHTS => {
-            bl!(BotFreeItemWeights, a(1));
+            bl!(BotFreeItemWeights, ai(1));
             0
         }
         BOTLIB_AI_INTERBREED_GOAL_FUZZY_LOGIC => {
-            bl!(BotInterbreedGoalFuzzyLogic, a(1), a(2), a(3));
+            bl!(BotInterbreedGoalFuzzyLogic, ai(1), ai(2), ai(3));
             0
         }
         BOTLIB_AI_SAVE_GOAL_FUZZY_LOGIC => {
-            bl!(BotSaveGoalFuzzyLogic, a(1), vms(2)?);
+            bl!(BotSaveGoalFuzzyLogic, ai(1), &vms(2)?);
             0
         }
         BOTLIB_AI_MUTATE_GOAL_FUZZY_LOGIC => {
-            bl!(BotMutateGoalFuzzyLogic, a(1), vmf_(2));
+            bl!(BotMutateGoalFuzzyLogic, ai(1), vmf_(2));
             0
         }
-        BOTLIB_AI_ALLOC_GOAL_STATE => bl!(BotAllocGoalState, a(1)) as isize,
+        BOTLIB_AI_ALLOC_GOAL_STATE => bl!(BotAllocGoalState, ai(1)) as isize,
         BOTLIB_AI_FREE_GOAL_STATE => {
-            bl!(BotFreeGoalState, a(1));
+            bl!(BotFreeGoalState, ai(1));
             0
         }
 
         BOTLIB_AI_RESET_MOVE_STATE => {
-            bl!(BotResetMoveState, a(1));
+            bl!(BotResetMoveState, ai(1));
             0
         }
         BOTLIB_AI_ADD_AVOID_SPOT => {
-            bl!(BotAddAvoidSpot, a(1), v3(2)?, vmf_(3), a(4));
+            bl!(BotAddAvoidSpot, ai(1), &v3(2)?, vmf_(3), ai(4));
             0
         }
         BOTLIB_AI_MOVE_TO_GOAL => {
-            bl!(BotMoveToGoal, out(1, BOT_MOVERESULT)?, a(2), goal(3)?, a(4));
+            let g = goal(3)?;
+            io(vm, args, 1, |r: &mut bot_moveresult_t| bl!(BotMoveToGoal, r, ai(2), &g, ai(4)))?;
             0
         }
-        BOTLIB_AI_MOVE_IN_DIRECTION => bl!(BotMoveInDirection, a(1), v3(2)?, vmf_(3), a(4)) as isize,
+        BOTLIB_AI_MOVE_IN_DIRECTION => bl!(BotMoveInDirection, ai(1), &v3(2)?, vmf_(3), ai(4)) as isize,
         BOTLIB_AI_RESET_AVOID_REACH => {
-            bl!(BotResetAvoidReach, a(1));
+            bl!(BotResetAvoidReach, ai(1));
             0
         }
         BOTLIB_AI_RESET_LAST_AVOID_REACH => {
-            bl!(BotResetLastAvoidReach, a(1));
+            bl!(BotResetLastAvoidReach, ai(1));
             0
         }
-        BOTLIB_AI_REACHABILITY_AREA => bl!(BotReachabilityArea, v3(1)?, a(2)) as isize,
+        BOTLIB_AI_REACHABILITY_AREA => bl!(BotReachabilityArea, &v3(1)?, ai(2)) as isize,
         BOTLIB_AI_MOVEMENT_VIEW_TARGET => {
-            bl!(BotMovementViewTarget, a(1), goal(2)?, a(3), vmf_(4), out(5, VEC3)?) as isize
+            let g = goal(2)?;
+            io3(vm, args, 5, |t| bl!(BotMovementViewTarget, ai(1), &g, ai(3), vmf_(4), t))? as isize
         }
         BOTLIB_AI_PREDICT_VISIBLE_POSITION => {
-            bl!(BotPredictVisiblePosition, v3(1)?, a(2), goal(3)?, a(4), out(5, VEC3)?) as isize
+            let (origin, g) = (v3(1)?, goal(3)?);
+            io3(vm, args, 5, |t| bl!(BotPredictVisiblePosition, &origin, ai(2), &g, ai(4), t))? as isize
         }
         BOTLIB_AI_ALLOC_MOVE_STATE => bl!(BotAllocMoveState) as isize,
         BOTLIB_AI_FREE_MOVE_STATE => {
-            bl!(BotFreeMoveState, a(1));
+            bl!(BotFreeMoveState, ai(1));
             0
         }
         BOTLIB_AI_INIT_MOVE_STATE => {
-            bl!(BotInitMoveState, a(1), vm.arg_ptr::<bot_initmove_t>(args, 2)?);
+            bl!(BotInitMoveState, ai(1), &rd::<bot_initmove_t>(vm, args, 2)?);
             0
         }
 
-        BOTLIB_AI_CHOOSE_BEST_FIGHT_WEAPON => bl!(BotChooseBestFightWeapon, a(1), inventory(2)?) as isize,
+        BOTLIB_AI_CHOOSE_BEST_FIGHT_WEAPON => {
+            bl!(BotChooseBestFightWeapon, ai(1), &inventory(2)?) as isize
+        }
         BOTLIB_AI_GET_WEAPON_INFO => {
-            bl!(BotGetWeaponInfo, a(1), a(2), out(3, WEAPONINFO)?);
+            io(vm, args, 3, |w: &mut weaponinfo_t| bl!(BotGetWeaponInfo, ai(1), ai(2), w))?;
             0
         }
-        BOTLIB_AI_LOAD_WEAPON_WEIGHTS => bl!(BotLoadWeaponWeights, a(1), vms(2)?) as isize,
+        BOTLIB_AI_LOAD_WEAPON_WEIGHTS => bl!(BotLoadWeaponWeights, ai(1), &vms(2)?) as isize,
         BOTLIB_AI_ALLOC_WEAPON_STATE => bl!(BotAllocWeaponState) as isize,
         BOTLIB_AI_FREE_WEAPON_STATE => {
-            bl!(BotFreeWeaponState, a(1));
+            bl!(BotFreeWeaponState, ai(1));
             0
         }
         BOTLIB_AI_RESET_WEAPON_STATE => {
-            bl!(BotResetWeaponState, a(1));
+            bl!(BotResetWeaponState, ai(1));
             0
         }
 
         BOTLIB_AI_GENETIC_PARENTS_AND_CHILD_SELECTION => {
             // the ranks are read only for up to 256 bots
-            let ranks = out(2, len(1).min(256) * INT)?;
-            bl!(GeneticParentsAndChildSelection, (ranks, len(1).min(256) as c_int), out(3, INT)?, out(4, INT)?, out(5, INT)?) as isize
+            let n = len(1).min(256);
+            let mut ranks = vm.arg_floats(args, 2, n)?;
+            let mut p1 = vm.arg_ints(args, 3, 1)?[0];
+            let mut p2 = vm.arg_ints(args, 4, 1)?[0];
+            let mut child = vm.arg_ints(args, 5, 1)?[0];
+            let r = bl!(GeneticParentsAndChildSelection, &mut ranks, &mut p1, &mut p2, &mut child);
+            vm.arg_write_floats(args, 2, &ranks)?;
+            vm.arg_write_ints(args, 3, &[p1])?;
+            vm.arg_write_ints(args, 4, &[p2])?;
+            vm.arg_write_ints(args, 5, &[child])?;
+            r as isize
         }
 
         TRAP_MEMSET => {
             if a(3) >= 0 {
-                memset(out(1, len(3))?, a(2) as c_int, len(3));
+                vm.arg_write(args, 1, &vec![a(2) as c_int as u8; len(3)])?;
             }
             0
         }
 
         TRAP_MEMCPY => {
             if a(3) >= 0 {
-                memcpy(out(1, len(3))?, out(2, len(3))?, len(3));
+                check_block(vm, args, 1, len(3))?;
+                let src = vm.arg_read(args, 2, len(3))?;
+                vm.arg_write(args, 1, &src)?;
             }
             0
         }
 
         TRAP_STRNCPY => {
             if a(3) >= 0 {
-                strncpy(out(1, len(3))? as *mut c_char, vm.arg_string(args, 2, len(3))?, len(3));
+                check_block(vm, args, 1, len(3))?;
+                // strncpy: up to n bytes of the string, padded with NULs to n
+                let src = vm.arg_string(args, 2, len(3))?;
+                let mut out = vec![0u8; len(3)];
+                let s = src.as_bytes();
+                out[..s.len().min(len(3))].copy_from_slice(&s[..s.len().min(len(3))]);
+                vm.arg_write(args, 1, &out)?;
             }
             a(1)
         }
@@ -1181,21 +1425,35 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
         TRAP_SQRT => FloatAsInt((vmf_(1) as f64).sqrt() as f32) as isize,
 
         TRAP_MATRIXMULTIPLY => {
-            MatrixMultiply(
-                vm.arg_ptr::<[vec3_t; 3]>(args, 1)? as _,
-                vm.arg_ptr::<[vec3_t; 3]>(args, 2)? as _,
-                out(3, 3 * VEC3)? as _,
-            );
+            let rd_m3 = |i: usize| -> ComResult<[vec3_t; 3]> {
+                let f = vm.arg_floats(args, i, 9)?;
+                Ok([[f[0], f[1], f[2]], [f[3], f[4], f[5]], [f[6], f[7], f[8]]])
+            };
+            let (in1, in2) = (rd_m3(1)?, rd_m3(2)?);
+            let mut out = rd_m3(3)?;
+            MatrixMultiply(&in1, &in2, &mut out);
+            let f: Vec<f32> = out.iter().flatten().copied().collect();
+            vm.arg_write_floats(args, 3, &f)?;
             0
         }
 
         TRAP_ANGLEVECTORS => {
-            AngleVectors(v3(1)? as _, out(2, VEC3)? as _, out(3, VEC3)? as _, out(4, VEC3)? as _);
+            let angles = v3(1)?;
+            let mut forward = rd3_opt(vm, args, 2)?;
+            let mut right = rd3_opt(vm, args, 3)?;
+            let mut up = rd3_opt(vm, args, 4)?;
+            AngleVectors(&angles, forward.as_mut(), right.as_mut(), up.as_mut());
+            for (i, v) in [(2, forward), (3, right), (4, up)] {
+                if let Some(v) = v {
+                    wr3(vm, args, i, &v)?;
+                }
+            }
             0
         }
 
         TRAP_PERPENDICULARVECTOR => {
-            PerpendicularVector(out(1, VEC3)? as _, v3(2)? as _);
+            let src = v3(2)?;
+            io3(vm, args, 1, |dst| PerpendicularVector(dst, &src))?;
             0
         }
 
@@ -1211,184 +1469,177 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize
 }
 
 /// Called every time a map changes
-pub unsafe fn SV_ShutdownGameProgs() -> ComResult<()> {
-    let gvm = state().gvm;
-    if gvm.is_null() {
+pub fn SV_ShutdownGameProgs(sv: &mut ServerState) -> ComResult<()> {
+    let Some(gvm) = sv.gvm else {
         return Ok(());
-    }
-    game_shutdown(gvm, false)?;
+    };
+    game_shutdown(sv, false)?;
     vm_free(gvm);
-    state().gvm = null_mut();
+    sv.gvm = None;
     Ok(())
 }
 
 /// Called for both a full init and a restart
-pub(crate) unsafe fn SV_InitGameVM(restart: c_int) -> ComResult<()> {
-    let st = state();
+pub(crate) fn SV_InitGameVM(sv: &mut ServerState, restart: c_int) -> ComResult<()> {
     // start the entity parsing at the beginning
-    st.sv.entityParsePoint = CM_EntityString();
+    sv.sv.entityString = CM_EntityString().into();
+    sv.sv.entityParsePoint = Some(0);
 
     // clear all gentity pointers that might still be set from
     // a previous level
     // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=522
     //   now done before GAME_INIT call
-    for cl in st.svs.clients.iter_mut().take(sv_maxclients.get().integer().max(0) as usize) {
-        cl.gentity = null_mut();
+    for cl in sv.svs.clients.iter_mut().take(sv_maxclients.get().integer().max(0) as usize) {
+        cl.gentity = None;
     }
 
     // use the current msec count for a random seed
     // init for this gamestate
-    let (gvm, time) = (st.gvm, st.svs.time);
-    game_init(gvm, time, Com_Milliseconds(), restart != 0)?;
+    let time = sv.svs.time;
+    game_init(sv, time, Com_Milliseconds(), restart != 0)?;
     Ok(())
 }
 
 /// Called on a map_restart, but not on a normal map change
-pub(crate) unsafe fn SV_RestartGameProgs() -> ComResult<()> {
-    let gvm = state().gvm;
-    if gvm.is_null() {
+pub(crate) fn SV_RestartGameProgs(sv: &mut ServerState) -> ComResult<()> {
+    let Some(gvm) = sv.gvm else {
         return Ok(());
-    }
-    game_shutdown(gvm, true)?;
+    };
+    game_shutdown(sv, true)?;
 
     // do a restart instead of a free
-    let gvm = vm_restart(state().gvm)?;
-    state().gvm = gvm;
-    if gvm.is_null() {
-        // bk001212 - as done below
-        return com_err!(ERR_FATAL as c_int, c!("VM_Restart on game failed"));
-    }
+    sv.gvm = Some(vm_restart(gvm)?);
 
-    SV_InitGameVM(1)?;
+    SV_InitGameVM(sv, 1)?;
     Ok(())
 }
 
 /// Called on a normal map change, not on a map_restart
-pub(crate) unsafe fn SV_InitGameProgs() -> ComResult<()> {
+pub(crate) fn SV_InitGameProgs(sv: &mut ServerState) -> ComResult<()> {
     //FIXME these are temp while I make bots run in vm
-    let var = Cvar_Get(c!("bot_enable"), c!("1"), CVAR_LATCH)?;
-    BOT.get().bot_enable = if !var.is_null() { (*var).integer } else { 0 };
+    let var = Cvar_Get(c"bot_enable", c"1", CVAR_LATCH)?;
+    BOT.enter().bot_enable = var.integer();
 
     // load the dll or bytecode
-    let gvm = vm_create(
-        c!("qagame"),
-        SV_GameSystemCalls,
-        ModuleImports::Game(&crate::game_imports::GAME_IMPORTS),
-        c_ftoi(Cvar_VariableValue(c!("vm_game"))) as vmInterpret_t,
-    )?;
-    state().gvm = gvm;
-    if gvm.is_null() {
+    let interpret = c_ftoi(Cvar_VariableValue(c"vm_game")) as vmInterpret_t;
+    let gvm = park(sv, || vm_create(c"qagame", SV_GameSystemCalls, ModuleImports::Game(&GAME_IMPORTS), interpret))?;
+    sv.gvm = gvm;
+    if gvm.is_none() {
         return com_err!(ERR_FATAL as c_int, c!("VM_Create on game failed"));
     }
 
-    SV_InitGameVM(0)?;
+    SV_InitGameVM(sv, 0)?;
     Ok(())
 }
 
 /// See if the current console command is claimed by the game
-pub unsafe fn SV_GameCommand() -> ComResult<qboolean> {
-    let st = state();
-    if st.sv.state != SvState::Game {
+pub fn SV_GameCommand(sv: &mut ServerState) -> ComResult<qboolean> {
+    if sv.sv.state != SvState::Game {
         return Ok(qfalse);
     }
 
-    let gvm = st.gvm;
-    Ok(game_console_command(gvm)? as qboolean)
+    Ok(game_console_command(sv)? as qboolean)
 }
 
 // ---- the server's calls into the game: the native module's GameExports,
-// or the QVM's vmMain ----
+// or the QVM's vmMain. Each moves the state out of the way ([`park`]) for
+// the call, which comes back into the server through the game's imports ----
 
 /// `native` for a native game module (inside vm_call_native), `qvm`
 /// (vm_call) for a QVM
-unsafe fn game<R>(
-    gvm: *mut Vm,
+fn game<R>(
+    sv: &mut ServerState,
     native: impl FnOnce(&dyn GameExports) -> R,
-    qvm: impl FnOnce() -> ComResult<R>,
+    qvm: impl FnOnce(VmHandle) -> ComResult<R>,
 ) -> ComResult<R> {
-    match game_exports(gvm) {
+    let Some(gvm) = sv.gvm else {
+        return com_err!(ERR_FATAL as c_int, c!("VM_Call with NULL vm"));
+    };
+    park(sv, || match game_exports(gvm) {
         Some(g) => vm_call_native(gvm, || native(g)),
-        None => qvm(),
-    }
+        None => qvm(gvm),
+    })
 }
 
 /// GAME_INIT
-pub(crate) unsafe fn game_init(gvm: *mut Vm, levelTime: c_int, randomSeed: c_int, restart: bool) -> ComResult<()> {
+pub(crate) fn game_init(sv: &mut ServerState, levelTime: c_int, randomSeed: c_int, restart: bool) -> ComResult<()> {
     game(
-        gvm,
+        sv,
         |g| g.Init(levelTime, randomSeed, restart),
-        || vm_call(gvm, GAME_INIT as c_int, &[levelTime, randomSeed, restart as c_int]).map(drop),
+        |gvm| vm_call(gvm, GAME_INIT as c_int, &[levelTime, randomSeed, restart as c_int]).map(drop),
     )
 }
 
 /// GAME_SHUTDOWN
-pub(crate) unsafe fn game_shutdown(gvm: *mut Vm, restart: bool) -> ComResult<()> {
-    game(gvm, |g| g.Shutdown(restart), || vm_call(gvm, GAME_SHUTDOWN as c_int, &[restart as c_int]).map(drop))
+pub(crate) fn game_shutdown(sv: &mut ServerState, restart: bool) -> ComResult<()> {
+    game(sv, |g| g.Shutdown(restart), |gvm| vm_call(gvm, GAME_SHUTDOWN as c_int, &[restart as c_int]).map(drop))
 }
 
 /// GAME_CLIENT_CONNECT: None, or why the game refuses the client
-pub(crate) unsafe fn game_client_connect(
-    gvm: *mut Vm,
+pub(crate) fn game_client_connect(
+    sv: &mut ServerState,
     clientNum: c_int,
     firstTime: bool,
     isBot: bool,
-) -> ComResult<Option<std::ffi::CString>> {
+) -> ComResult<Option<CString>> {
     game(
-        gvm,
+        sv,
         |g| g.ClientConnect(clientNum, firstTime, isBot),
-        || {
+        |gvm| {
             let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[clientNum, firstTime as c_int, isBot as c_int])?;
             // copied out: the pointer is only valid inside the call
-            let p = (*gvm).explicit_arg_string(r)?;
-            Ok((!p.is_null()).then(|| std::ffi::CStr::from_ptr(p).to_owned()))
+            match vm_get(gvm) {
+                Some(vm) => vm.explicit_arg_string(r),
+                None => Ok(None),
+            }
         },
     )
 }
 
 /// GAME_CLIENT_BEGIN
-pub(crate) unsafe fn game_client_begin(gvm: *mut Vm, clientNum: c_int) -> ComResult<()> {
-    game(gvm, |g| g.ClientBegin(clientNum), || vm_call(gvm, GAME_CLIENT_BEGIN as c_int, &[clientNum]).map(drop))
+pub(crate) fn game_client_begin(sv: &mut ServerState, clientNum: c_int) -> ComResult<()> {
+    game(sv, |g| g.ClientBegin(clientNum), |gvm| vm_call(gvm, GAME_CLIENT_BEGIN as c_int, &[clientNum]).map(drop))
 }
 
 /// GAME_CLIENT_USERINFO_CHANGED
-pub(crate) unsafe fn game_client_userinfo_changed(gvm: *mut Vm, clientNum: c_int) -> ComResult<()> {
+pub(crate) fn game_client_userinfo_changed(sv: &mut ServerState, clientNum: c_int) -> ComResult<()> {
     game(
-        gvm,
+        sv,
         |g| g.ClientUserinfoChanged(clientNum),
-        || vm_call(gvm, GAME_CLIENT_USERINFO_CHANGED as c_int, &[clientNum]).map(drop),
+        |gvm| vm_call(gvm, GAME_CLIENT_USERINFO_CHANGED as c_int, &[clientNum]).map(drop),
     )
 }
 
 /// GAME_CLIENT_DISCONNECT
-pub(crate) unsafe fn game_client_disconnect(gvm: *mut Vm, clientNum: c_int) -> ComResult<()> {
+pub(crate) fn game_client_disconnect(sv: &mut ServerState, clientNum: c_int) -> ComResult<()> {
     game(
-        gvm,
+        sv,
         |g| g.ClientDisconnect(clientNum),
-        || vm_call(gvm, GAME_CLIENT_DISCONNECT as c_int, &[clientNum]).map(drop),
+        |gvm| vm_call(gvm, GAME_CLIENT_DISCONNECT as c_int, &[clientNum]).map(drop),
     )
 }
 
 /// GAME_CLIENT_COMMAND
-pub(crate) unsafe fn game_client_command(gvm: *mut Vm, clientNum: c_int) -> ComResult<()> {
-    game(gvm, |g| g.ClientCommand(clientNum), || vm_call(gvm, GAME_CLIENT_COMMAND as c_int, &[clientNum]).map(drop))
+pub(crate) fn game_client_command(sv: &mut ServerState, clientNum: c_int) -> ComResult<()> {
+    game(sv, |g| g.ClientCommand(clientNum), |gvm| vm_call(gvm, GAME_CLIENT_COMMAND as c_int, &[clientNum]).map(drop))
 }
 
 /// GAME_CLIENT_THINK
-pub(crate) unsafe fn game_client_think(gvm: *mut Vm, clientNum: c_int) -> ComResult<()> {
-    game(gvm, |g| g.ClientThink(clientNum), || vm_call(gvm, GAME_CLIENT_THINK as c_int, &[clientNum]).map(drop))
+pub(crate) fn game_client_think(sv: &mut ServerState, clientNum: c_int) -> ComResult<()> {
+    game(sv, |g| g.ClientThink(clientNum), |gvm| vm_call(gvm, GAME_CLIENT_THINK as c_int, &[clientNum]).map(drop))
 }
 
 /// GAME_RUN_FRAME
-pub(crate) unsafe fn game_run_frame(gvm: *mut Vm, levelTime: c_int) -> ComResult<()> {
-    game(gvm, |g| g.RunFrame(levelTime), || vm_call(gvm, GAME_RUN_FRAME as c_int, &[levelTime]).map(drop))
+pub(crate) fn game_run_frame(sv: &mut ServerState, levelTime: c_int) -> ComResult<()> {
+    game(sv, |g| g.RunFrame(levelTime), |gvm| vm_call(gvm, GAME_RUN_FRAME as c_int, &[levelTime]).map(drop))
 }
 
 /// GAME_CONSOLE_COMMAND: whether the game took the command
-pub(crate) unsafe fn game_console_command(gvm: *mut Vm) -> ComResult<bool> {
-    game(gvm, |g| g.ConsoleCommand(), || Ok(vm_call(gvm, GAME_CONSOLE_COMMAND as c_int, &[])? as qboolean != 0))
+pub(crate) fn game_console_command(sv: &mut ServerState) -> ComResult<bool> {
+    game(sv, |g| g.ConsoleCommand(), |gvm| Ok(vm_call(gvm, GAME_CONSOLE_COMMAND as c_int, &[])? as qboolean != 0))
 }
 
 /// BOTAI_START_FRAME
-pub(crate) unsafe fn game_bot_ai_start_frame(gvm: *mut Vm, time: c_int) -> ComResult<()> {
-    game(gvm, |g| _ = g.BotAIStartFrame(time), || vm_call(gvm, BOTAI_START_FRAME as c_int, &[time]).map(drop))
+pub(crate) fn game_bot_ai_start_frame(sv: &mut ServerState, time: c_int) -> ComResult<()> {
+    game(sv, |g| _ = g.BotAIStartFrame(time), |gvm| vm_call(gvm, BOTAI_START_FRAME as c_int, &[time]).map(drop))
 }

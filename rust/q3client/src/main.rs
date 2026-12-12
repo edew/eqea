@@ -1,7 +1,8 @@
-//! The quake3 executable: the client (SDL3 window, input and sound, the Vulkan renderer).
+//! The quake3 executable.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
+#![forbid(unsafe_code)]
 
 fn main() {
-    std::process::exit(q3client::run())
+    q3client::run()
 }

@@ -22,6 +22,7 @@ test = false
 [dependencies]
 qcommon = { path = "../qcommon" }
 q3platform = { path = "../q3platform" }
+q3host = { path = "../q3host" }
 q3sdl = { path = "../q3sdl" }
 q3cl = { path = "../q3cl" }
 q3sv = { path = "../q3sv" }

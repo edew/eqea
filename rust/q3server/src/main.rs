@@ -1,7 +1,8 @@
-//! The q3ded executable: the dedicated server.
+//! The q3ded executable.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
+#![forbid(unsafe_code)]
 
 fn main() {
-    std::process::exit(q3server::run())
+    q3server::run()
 }

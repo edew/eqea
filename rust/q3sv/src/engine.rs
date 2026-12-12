@@ -5,31 +5,31 @@
 use q3shared::error::ComResult;
 use std::ffi::c_int;
 
-use q3types::netadr_t;
+use q3types::{netadr_t, vec3_t};
 
 use qcommon::host::{client, platform};
 
 // the client: cl_main.c in quake3, null_client.c in q3ded
-pub(crate) unsafe fn CL_MapLoading() -> ComResult<()> {
+pub(crate) fn CL_MapLoading() -> ComResult<()> {
     client().map_loading()
 }
-pub(crate) unsafe fn CL_ShutdownAll() -> ComResult<()> {
+pub(crate) fn CL_ShutdownAll() -> ComResult<()> {
     client().shutdown_all()
 }
-pub(crate) unsafe fn CL_Disconnect(showMainMenu: c_int) -> ComResult<()> {
+pub(crate) fn CL_Disconnect(showMainMenu: c_int) -> ComResult<()> {
     client().disconnect(showMainMenu != 0)
 }
 
 // the platform
-pub(crate) unsafe fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
+pub(crate) fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
     platform().is_lan_address(adr) as c_int
 }
-pub(crate) unsafe fn Sys_SnapVector(v: *mut f32) {
+pub(crate) fn Sys_SnapVector(v: &mut vec3_t) {
     platform().snap_vector(v)
 }
-pub(crate) unsafe fn Sys_Milliseconds() -> c_int {
+pub(crate) fn Sys_Milliseconds() -> c_int {
     platform().milliseconds()
 }
-pub(crate) unsafe fn NET_Sleep(msec: c_int) {
+pub(crate) fn NET_Sleep(msec: c_int) {
     platform().net_sleep(msec)
 }

@@ -1,14 +1,16 @@
 //! The server as qcommon calls it: q3host's Server, implemented by the
 //! server's functions. Both executables install [`SERVER`]; q3sv's tests
-//! install it too, beside the test platform and client.
+//! install it too, beside the test platform and client. Each method is an
+//! entry point: it enters the server's state itself.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use q3shared::error::ComResult;
-use std::ffi::{c_char, c_int, CStr};
+use std::ffi::{c_int, CStr, CString};
 
 use q3types::{msg_t, netadr_t, pc_token_t, MAX_QPATH};
 
+use crate::state::enter;
 use crate::{sv_bot, sv_game, sv_init, sv_main};
 
 /// q3sv's server
@@ -17,45 +19,45 @@ pub struct Sv;
 pub static SERVER: Sv = Sv;
 
 impl qcommon::host::Server for Sv {
-    unsafe fn init(&self) -> ComResult<()> {
-        sv_init::SV_Init()
+    fn init(&self) -> ComResult<()> {
+        sv_init::SV_Init(&mut enter())
     }
-    unsafe fn shutdown(&self, finalmsg: *const c_char) -> ComResult<()> {
-        sv_init::SV_Shutdown(finalmsg as *mut c_char)
+    fn shutdown(&self, finalmsg: Option<&CStr>) -> ComResult<()> {
+        sv_init::SV_Shutdown(&mut enter(), finalmsg)
     }
-    unsafe fn frame(&self, msec: c_int) -> ComResult<()> {
-        sv_main::SV_Frame(msec)
+    fn frame(&self, msec: c_int) -> ComResult<()> {
+        sv_main::SV_Frame(&mut enter(), msec)
     }
-    unsafe fn packet_event(&self, from: netadr_t, msg: *mut msg_t) -> ComResult<()> {
-        sv_main::SV_PacketEvent(from, msg)
+    fn packet_event(&self, from: netadr_t, msg: &mut msg_t) -> ComResult<()> {
+        sv_main::SV_PacketEvent(&mut enter(), from, msg)
     }
-    unsafe fn shutdown_game_progs(&self) -> ComResult<()> {
-        sv_game::SV_ShutdownGameProgs()
+    fn shutdown_game_progs(&self) -> ComResult<()> {
+        sv_game::SV_ShutdownGameProgs(&mut enter())
     }
-    unsafe fn game_command(&self) -> ComResult<bool> {
-        Ok(sv_game::SV_GameCommand()? != 0)
+    fn game_command(&self) -> ComResult<bool> {
+        Ok(sv_game::SV_GameCommand(&mut enter())? != 0)
     }
-    unsafe fn bot_draw_debug_polygons(&self, draw_poly: qcommon::host::DrawPoly, value: c_int) -> ComResult<()> {
-        sv_bot::BotDrawDebugPolygons(draw_poly, value)
+    fn bot_draw_debug_polygons(&self, draw_poly: Option<qcommon::host::DrawPoly<'_>>, value: c_int) -> ComResult<()> {
+        sv_bot::BotDrawDebugPolygons(&mut enter(), draw_poly, value)
     }
-    unsafe fn pc_add_global_define(&self, string: *mut c_char) -> c_int {
-        sv_game::botlib().PC_AddGlobalDefine(CStr::from_ptr(string))
+    fn pc_add_global_define(&self, string: &CStr) -> c_int {
+        sv_game::botlib().PC_AddGlobalDefine(string)
     }
-    unsafe fn pc_load_source_handle(&self, filename: *const c_char) -> c_int {
-        sv_game::botlib().PC_LoadSourceHandle(CStr::from_ptr(filename))
+    fn pc_load_source_handle(&self, filename: &CStr) -> c_int {
+        sv_game::botlib().PC_LoadSourceHandle(filename)
     }
-    unsafe fn pc_free_source_handle(&self, handle: c_int) -> c_int {
+    fn pc_free_source_handle(&self, handle: c_int) -> c_int {
         sv_game::botlib().PC_FreeSourceHandle(handle)
     }
-    unsafe fn pc_read_token_handle(&self, handle: c_int, pc_token: *mut pc_token_t) -> c_int {
-        sv_game::botlib().PC_ReadTokenHandle(handle, &mut *pc_token)
+    fn pc_read_token_handle(&self, handle: c_int) -> Option<pc_token_t> {
+        let mut token = pc_token_t::default();
+        (sv_game::botlib().PC_ReadTokenHandle(handle, &mut token) != 0).then_some(token)
     }
-    unsafe fn pc_source_file_and_line(&self, handle: c_int, filename: *mut c_char, line: *mut c_int) -> c_int {
+    fn pc_source_file_and_line(&self, handle: c_int) -> Option<(CString, c_int)> {
         // the callers' filename is MAX_QPATH long
-        sv_game::botlib().PC_SourceFileAndLine(
-            handle,
-            std::slice::from_raw_parts_mut(filename, MAX_QPATH as usize),
-            &mut *line,
-        )
+        let mut filename = [0; MAX_QPATH as usize];
+        let mut line = 0;
+        (sv_game::botlib().PC_SourceFileAndLine(handle, &mut filename, &mut line) != 0)
+            .then(|| (q3core::cstr_raw::cstr(&filename).to_owned(), line))
     }
 }

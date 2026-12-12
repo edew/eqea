@@ -11,23 +11,20 @@
 //!
 //! The globals are crate::state's (`svs`, `sv` and `gvm` are
 //! [`ServerState`]'s, `SVC_RemoteCommand`'s `lasttime` and
-//! `SV_MasterHeartbeat`'s `adr` too). The rcon redirect (its address and
-//! buffer) is [`REDIRECT`], apart from them: Com_Printf flushes it from
-//! anywhere, with the server's state borrowed.
+//! `SV_MasterHeartbeat`'s `adr` too). The rcon redirect's address is
+//! [`REDIRECT`], apart from them: Com_Printf flushes it from anywhere, with
+//! the server's state borrowed.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use q3shared::error::ComResult;
-use std::ffi::{c_char, c_int};
+use std::ffi::{c_char, c_int, CStr, CString};
 use std::sync::atomic::Ordering::Relaxed;
 
-use q3shared::c;
+use q3core::cstr_raw::cstr;
 use q3shared::cvar::CvarCell;
 use q3shared::global::Global;
-use q3shared::libc::{strcmp, strcpy, strlen, strncmp, strstr};
-use q3shared::q_shared::{
-    Info_SetValueForKey, Info_ValueForKey, Q_strcat, Q_stricmp, Q_strncmp, Q_strncpyz, ShortSwap,
-};
+use q3shared::q_shared::{Info_SetValueForKey, Info_ValueForKey, Q_strcat, Q_strncpyz, Q_stricmp, ShortSwap};
 use qcommon::cmd::{Cbuf_AddText, Cmd_Argv, Cmd_Cmd, Cmd_ExecuteString, Cmd_TokenizeString};
 use qcommon::common::{
     cl_paused, com_dedicated, com_speeds, com_sv_running, sv_paused, time_game, Com_BeginRedirect, Com_EndRedirect,
@@ -41,12 +38,12 @@ use qcommon::msg::{MSG_BeginReadingOOB, MSG_ReadLong, MSG_ReadShort, MSG_ReadStr
 use qcommon::net_chan::{NET_AdrToString, NET_CompareBaseAdr, NET_StringToAdr, NA_BOT, NS_SERVER};
 
 use crate::engine::{NET_Sleep, Sys_Milliseconds};
-use crate::state::{state, ServerState};
+use crate::state::{park, ServerState};
 use crate::sv_bot::SV_BotFrame;
 use crate::sv_client::{
     SV_AuthorizeIpPacket, SV_DirectConnect, SV_DropClient, SV_ExecuteClientMessage, SV_GetChallenge,
 };
-use crate::sv_game::SV_GameClientNum;
+use crate::sv_game::game_run_frame;
 use crate::sv_init::{SV_SetConfigstring, SV_Shutdown};
 use crate::sv_net_chan::SV_Netchan_Process;
 use crate::sv_snapshot::SV_SendClientMessages;
@@ -85,6 +82,7 @@ pub(crate) fn maxclients() -> usize {
     sv_maxclients.get().integer().max(0) as usize
 }
 
+
 /*
 =============================================================================
 
@@ -94,20 +92,22 @@ EVENT MESSAGES
 */
 
 /// Converts newlines to "\n" so a line prints nicer
-pub unsafe fn SV_ExpandNewlines(mut in_: *const c_char) -> [c_char; 1024] {
+pub fn SV_ExpandNewlines(in_: &CStr) -> [c_char; 1024] {
     let mut string = [0 as c_char; 1024];
     let mut l: usize = 0;
-    while *in_ != 0 && l < 1024 - 3 {
-        if *in_ == b'\n' as c_char {
+    for &b in in_.to_bytes() {
+        if l >= 1024 - 3 {
+            break;
+        }
+        if b == b'\n' {
             string[l] = b'\\' as c_char;
             l += 1;
             string[l] = b'n' as c_char;
             l += 1;
         } else {
-            string[l] = *in_;
+            string[l] = b as c_char;
             l += 1;
         }
-        in_ = in_.add(1);
     }
     string[l] = 0;
 
@@ -116,30 +116,30 @@ pub unsafe fn SV_ExpandNewlines(mut in_: *const c_char) -> [c_char; 1024] {
 
 /// The given command will be transmitted to the client, and is guaranteed to
 /// not have future snapshot_t executed before it is executed
-pub(crate) unsafe fn SV_AddServerCommand(cl: usize, cmd: *const c_char) -> ComResult<()> {
-    let client = &mut state().svs.clients[cl];
+pub(crate) fn SV_AddServerCommand(sv: &mut ServerState, cl: usize, cmd: &CStr) -> ComResult<()> {
+    let client = &mut sv.svs.clients[cl];
     client.reliableSequence = client.reliableSequence.wrapping_add(1);
     // if we would be losing an old command that hasn't been acknowledged,
     // we must drop the connection
     // we check == instead of >= so a broadcast print added by SV_DropClient()
     // doesn't cause a recursive drop client
     if client.reliableSequence.wrapping_sub(client.reliableAcknowledge) == MAX_RELIABLE_COMMANDS + 1 {
-        com_printf!(c!("===== pending server commands =====\n"));
+        com_printf!(c"===== pending server commands =====\n".as_ptr());
         let mut i = client.reliableAcknowledge.wrapping_add(1);
         while i <= client.reliableSequence {
             com_printf!(
-                c!("cmd %5d: %s\n"),
+                c"cmd %5d: %s\n".as_ptr(),
                 i,
                 client.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr()
             );
             i = i.wrapping_add(1);
         }
-        com_printf!(c!("cmd %5d: %s\n"), i, cmd);
-        SV_DropClient(cl, c!("Server command overflow"))?;
+        com_printf!(c"cmd %5d: %s\n".as_ptr(), i, cmd.as_ptr());
+        SV_DropClient(sv, cl, c"Server command overflow")?;
         return Ok(());
     }
     let index = (client.reliableSequence & (MAX_RELIABLE_COMMANDS - 1)) as usize;
-    Q_strncpyz(client.reliableCommands[index].as_mut_ptr(), cmd, MAX_STRING_CHARS);
+    Q_strncpyz(&mut client.reliableCommands[index], cmd);
     Ok(())
 }
 
@@ -149,21 +149,21 @@ pub(crate) unsafe fn SV_AddServerCommand(cl: usize, cmd: *const c_char) -> ComRe
 ///
 /// This is the C's function after its `vsnprintf`: `SV_SendServerCommand!`
 /// (lib.rs) formats the command and calls it.
-pub(crate) unsafe fn sv_send_server_command(cl: Option<usize>, message: *mut c_char) -> ComResult<()> {
+pub(crate) fn sv_send_server_command(sv: &mut ServerState, cl: Option<usize>, message: &CStr) -> ComResult<()> {
     if let Some(cl) = cl {
-        SV_AddServerCommand(cl, message)?;
+        SV_AddServerCommand(sv, cl, message)?;
         return Ok(());
     }
 
     // hack to echo broadcast prints to console
-    if com_dedicated.get().integer() != 0 && strncmp(message, c!("print"), 5) == 0 {
-        com_printf!(c!("broadcast: %s\n"), SV_ExpandNewlines(message).as_ptr());
+    if com_dedicated.get().integer() != 0 && message.to_bytes().starts_with(b"print") {
+        com_printf!(c"broadcast: %s\n".as_ptr(), SV_ExpandNewlines(message).as_ptr());
     }
 
     // send the data to all relevent clients
-    for j in 0..maxclients() {
-        if state().svs.clients[j].state >= CS_PRIMED {
-            SV_AddServerCommand(j, message)?;
+    for j in 0..maxclients().min(sv.svs.clients.len()) {
+        if sv.svs.clients[j].state >= CS_PRIMED {
+            SV_AddServerCommand(sv, j, message)?;
         }
     }
     Ok(())
@@ -178,16 +178,15 @@ MASTER SERVER FUNCTIONS
 */
 
 pub(crate) const HEARTBEAT_MSEC: c_int = 300 * 1000;
-pub(crate) const HEARTBEAT_GAME: *const c_char = c!("QuakeArena-1");
+pub(crate) const HEARTBEAT_GAME: &CStr = c"QuakeArena-1";
 
 /// Send a message to the masters every few minutes to
 /// let it know we are alive, and log information.
 /// We will also have a heartbeat sent when a server
 /// changes from empty to non-empty, and full to non-full,
 /// but not on every player enter or exit.
-pub(crate) unsafe fn SV_MasterHeartbeat(st: &mut ServerState) -> ComResult<()> {
-    let adr = st.master_adr.as_mut_ptr();
-    let svs = &mut st.svs;
+pub(crate) fn SV_MasterHeartbeat(sv: &mut ServerState) -> ComResult<()> {
+    let ServerState { svs, master_adr: adr, .. } = sv;
 
     // "dedicated 1" is for lan play, "dedicated 2" is for inet public play
     if com_dedicated.try_get().is_none() || com_dedicated.get().integer() != 2 {
@@ -213,22 +212,28 @@ pub(crate) unsafe fn SV_MasterHeartbeat(st: &mut ServerState) -> ComResult<()> {
         if m.modified() {
             m.set_modified(false);
 
-            com_printf!(c!("Resolving %s\n"), m.string_ptr());
-            if NET_StringToAdr(m.string_ptr(), adr.add(i)) == 0 {
-                // if the address failed to resolve, clear it
-                // so we don't take repeated dns hits
-                com_printf!(c!("Couldn't resolve address: %s\n"), m.string_ptr());
-                Cvar_Set(m.name().as_ptr(), c!(""))?;
-                m.set_modified(false);
-                continue;
+            let string = m.string();
+            com_printf!(c"Resolving %s\n".as_ptr(), string.as_ptr());
+            match NET_StringToAdr(&string) {
+                Some(a) => adr[i] = a,
+                None => {
+                    // if the address failed to resolve, clear it
+                    // so we don't take repeated dns hits
+                    com_printf!(c"Couldn't resolve address: %s\n".as_ptr(), string.as_ptr());
+                    Cvar_Set(m.name(), c"")?;
+                    m.set_modified(false);
+                    continue;
+                }
             }
-            if strstr(c!(":"), m.string_ptr()).is_null() {
-                (*adr.add(i)).port = ShortSwap(PORT_MASTER as i16) as u16;
+            // (the C's strstr has its arguments the other way round: the
+            // string is found in ":" only if it is ":" itself)
+            if !m.string_eq(c":") {
+                adr[i].port = ShortSwap(PORT_MASTER as i16) as u16;
             }
-            let a = &*adr.add(i);
+            let a = &adr[i];
             com_printf!(
-                c!("%s resolved to %i.%i.%i.%i:%i\n"),
-                m.string_ptr(),
+                c"%s resolved to %i.%i.%i.%i:%i\n".as_ptr(),
+                string.as_ptr(),
                 a.ip[0] as c_int,
                 a.ip[1] as c_int,
                 a.ip[2] as c_int,
@@ -237,23 +242,23 @@ pub(crate) unsafe fn SV_MasterHeartbeat(st: &mut ServerState) -> ComResult<()> {
             );
         }
 
-        com_printf!(c!("Sending heartbeat to %s\n"), m.string_ptr());
+        com_printf!(c"Sending heartbeat to %s\n".as_ptr(), m.string().as_ptr());
         // this command should be changed if the server info / status format
         // ever incompatably changes
-        net_out_of_band_print!(NS_SERVER, *adr.add(i), c!("heartbeat %s\n"), HEARTBEAT_GAME);
+        net_out_of_band_print!(NS_SERVER, adr[i], c"heartbeat %s\n".as_ptr(), HEARTBEAT_GAME.as_ptr());
     }
     Ok(())
 }
 
 /// Informs all masters that this server is going down
-pub(crate) unsafe fn SV_MasterShutdown(st: &mut ServerState) -> ComResult<()> {
+pub(crate) fn SV_MasterShutdown(sv: &mut ServerState) -> ComResult<()> {
     // send a hearbeat right now
-    st.svs.nextHeartbeatTime = -9999;
-    SV_MasterHeartbeat(st)?;
+    sv.svs.nextHeartbeatTime = -9999;
+    SV_MasterHeartbeat(sv)?;
 
     // send it again to minimize chance of drops
-    st.svs.nextHeartbeatTime = -9999;
-    SV_MasterHeartbeat(st)?;
+    sv.svs.nextHeartbeatTime = -9999;
+    SV_MasterHeartbeat(sv)?;
 
     // when the master tries to poll the server, it won't respond, so
     // it will be removed from the list
@@ -271,69 +276,70 @@ CONNECTIONLESS COMMANDS
 /// Responds with all the info that qplug or qspy can see about the server
 /// and all connected players.  Used for getting detailed information after
 /// the simple info query.
-pub(crate) unsafe fn SVC_Status(st: &ServerState, from: netadr_t) {
+pub(crate) fn SVC_Status(sv: &ServerState, from: netadr_t) {
     let mut player = [0 as c_char; 1024];
     let mut status = [0 as c_char; MAX_MSGLEN as usize];
     let mut infostring = [0 as c_char; MAX_INFO_STRING as usize];
 
     // ignore if we are in single player
-    if Cvar_VariableValue(c!("g_gametype")) == GT_SINGLE_PLAYER as f32 {
+    if Cvar_VariableValue(c"g_gametype") == GT_SINGLE_PLAYER as f32 {
         return;
     }
 
-    strcpy(infostring.as_mut_ptr(), Cvar_InfoString(CVAR_SERVERINFO));
+    Q_strncpyz(&mut infostring, &Cvar_InfoString(CVAR_SERVERINFO));
 
     // echo back the parameter to status. so master servers can use it as a challenge
     // to prevent timed spoofed reply packets that add ghost servers
-    Info_SetValueForKey(infostring.as_mut_ptr(), c!("challenge"), Cmd_Argv(1));
+    Info_SetValueForKey(&mut infostring, c"challenge", &Cmd_Argv(1));
 
     // add "demo" to the sv_keywords if restricted
-    if Cvar_VariableValue(c!("fs_restrict")) != 0.0 {
+    if Cvar_VariableValue(c"fs_restrict") != 0.0 {
         let mut keywords = [0 as c_char; MAX_INFO_STRING as usize];
 
         com_sprintf!(
-            keywords.as_mut_ptr(),
-            keywords.len() as c_int,
-            c!("demo %s"),
-            Info_ValueForKey(infostring.as_ptr(), c!("sv_keywords")),
+            &mut keywords,
+            c"demo %s",
+            Info_ValueForKey(cstr(&infostring), c"sv_keywords"),
         );
-        Info_SetValueForKey(infostring.as_mut_ptr(), c!("sv_keywords"), keywords.as_ptr());
+        Info_SetValueForKey(&mut infostring, c"sv_keywords", cstr(&keywords));
     }
 
     status[0] = 0;
     let mut statusLength: c_int = 0;
 
-    for (i, cl) in st.svs.clients.iter().enumerate().take(maxclients()) {
+    for (i, cl) in sv.svs.clients.iter().enumerate().take(maxclients()) {
         if cl.state >= CS_CONNECTED {
-            let ps = SV_GameClientNum(&st.sv, i as c_int);
-            com_sprintf!(
-                player.as_mut_ptr(),
-                player.len() as c_int,
-                c!("%i %i \"%s\"\n"),
-                (*ps).persistant[PERS_SCORE as usize],
-                cl.ping,
-                cl.name.as_ptr(),
-            );
-            let playerLength = strlen(player.as_ptr()) as c_int;
+            let ps = sv.game_client(i as c_int);
+            com_sprintf!(&mut player, c"%i %i \"%s\"\n", ps.persistant[PERS_SCORE as usize], cl.ping, &cl.name);
+            let line = cstr(&player).to_bytes_with_nul();
+            let playerLength = (line.len() - 1) as c_int;
             if (statusLength + playerLength) as usize >= status.len() {
                 break; // can't hold any more
             }
-            strcpy(status.as_mut_ptr().offset(statusLength as isize), player.as_ptr());
+            for (d, &b) in status[statusLength as usize..].iter_mut().zip(line) {
+                *d = b as c_char;
+            }
             statusLength += playerLength;
         }
     }
 
-    net_out_of_band_print!(NS_SERVER, from, c!("statusResponse\n%s\n%s"), infostring.as_ptr(), status.as_ptr());
+    net_out_of_band_print!(
+        NS_SERVER,
+        from,
+        c"statusResponse\n%s\n%s".as_ptr(),
+        infostring.as_ptr(),
+        status.as_ptr()
+    );
 }
 
 /// Responds with a short info message that should be enough to determine
 /// if a user is interested in a server to do a full status
-pub(crate) unsafe fn SVC_Info(st: &ServerState, from: netadr_t) {
+pub(crate) fn SVC_Info(sv: &ServerState, from: netadr_t) {
     let mut infostring = [0 as c_char; MAX_INFO_STRING as usize];
 
     // ignore if we are in single player
-    if Cvar_VariableValue(c!("g_gametype")) == GT_SINGLE_PLAYER as f32
-        || Cvar_VariableValue(c!("ui_singlePlayerActive")) != 0.0
+    if Cvar_VariableValue(c"g_gametype") == GT_SINGLE_PLAYER as f32
+        || Cvar_VariableValue(c"ui_singlePlayerActive") != 0.0
     {
         return;
     }
@@ -342,98 +348,90 @@ pub(crate) unsafe fn SVC_Info(st: &ServerState, from: netadr_t) {
     let mut count: c_int = 0;
     let mut i = sv_privateClients.get().integer();
     while i < sv_maxclients.get().integer() {
-        if st.svs.clients[i as usize].state >= CS_CONNECTED {
+        if usize::try_from(i).ok().and_then(|i| sv.svs.clients.get(i)).is_some_and(|c| c.state >= CS_CONNECTED) {
             count += 1;
         }
         i += 1;
     }
 
     infostring[0] = 0;
-    let s = infostring.as_mut_ptr();
+    let s = &mut infostring;
 
     // echo back the parameter to status. so servers can use it as a challenge
     // to prevent timed spoofed reply packets that add ghost servers
-    Info_SetValueForKey(s, c!("challenge"), Cmd_Argv(1));
+    Info_SetValueForKey(s, c"challenge", &Cmd_Argv(1));
 
-    Info_SetValueForKey(s, c!("protocol"), va!(c!("%i"), PROTOCOL_VERSION));
-    Info_SetValueForKey(s, c!("hostname"), sv_hostname.get().string_ptr());
-    Info_SetValueForKey(s, c!("mapname"), sv_mapname.get().string_ptr());
-    Info_SetValueForKey(s, c!("clients"), va!(c!("%i"), count));
+    Info_SetValueForKey(s, c"protocol", &va!(c"%i", PROTOCOL_VERSION));
+    Info_SetValueForKey(s, c"hostname", &sv_hostname.get().string());
+    Info_SetValueForKey(s, c"mapname", &sv_mapname.get().string());
+    Info_SetValueForKey(s, c"clients", &va!(c"%i", count));
     Info_SetValueForKey(
         s,
-        c!("sv_maxclients"),
-        va!(c!("%i"), sv_maxclients.get().integer().wrapping_sub(sv_privateClients.get().integer())),
+        c"sv_maxclients",
+        &va!(c"%i", sv_maxclients.get().integer().wrapping_sub(sv_privateClients.get().integer())),
     );
-    Info_SetValueForKey(s, c!("gametype"), va!(c!("%i"), sv_gametype.get().integer()));
-    Info_SetValueForKey(s, c!("pure"), va!(c!("%i"), sv_pure.get().integer()));
+    Info_SetValueForKey(s, c"gametype", &va!(c"%i", sv_gametype.get().integer()));
+    Info_SetValueForKey(s, c"pure", &va!(c"%i", sv_pure.get().integer()));
 
     if sv_minPing.get().integer() != 0 {
-        Info_SetValueForKey(s, c!("minPing"), va!(c!("%i"), sv_minPing.get().integer()));
+        Info_SetValueForKey(s, c"minPing", &va!(c"%i", sv_minPing.get().integer()));
     }
     if sv_maxPing.get().integer() != 0 {
-        Info_SetValueForKey(s, c!("maxPing"), va!(c!("%i"), sv_maxPing.get().integer()));
+        Info_SetValueForKey(s, c"maxPing", &va!(c"%i", sv_maxPing.get().integer()));
     }
-    let gamedir = Cvar_VariableString(c!("fs_game"));
-    if *gamedir != 0 {
-        Info_SetValueForKey(s, c!("game"), gamedir);
+    let gamedir = Cvar_VariableString(c"fs_game");
+    if !gamedir.is_empty() {
+        Info_SetValueForKey(s, c"game", &gamedir);
     }
 
-    net_out_of_band_print!(NS_SERVER, from, c!("infoResponse\n%s"), s);
+    net_out_of_band_print!(NS_SERVER, from, c"infoResponse\n%s".as_ptr(), infostring.as_ptr());
 }
 
-pub(crate) unsafe fn SV_FlushRedirect(outputbuf: *mut c_char) {
-    let address = REDIRECT.get().address;
-    net_out_of_band_print!(NS_SERVER, address, c!("print\n%s"), outputbuf);
+pub(crate) fn SV_FlushRedirect(outputbuf: &CStr) {
+    let address = *REDIRECT.enter();
+    net_out_of_band_print!(NS_SERVER, address, c"print\n%s".as_ptr(), outputbuf.as_ptr());
 }
 
 // TTimo - scaled down to accumulate, but not overflow anything network wise, print wise etc.
 // (OOB messages are the bottleneck here)
 pub(crate) const SV_OUTPUTBUF_LENGTH: usize = 1024 - 16;
 
-/// The rcon redirect: svs.redirectAddress, and SVC_RemoteCommand's
-/// `sv_outputbuf` (a local in the C; here it outlives a Com_Error in the
-/// command, which leaves qcommon's redirect pointing at it).
-pub(crate) struct Redirect {
-    pub address: netadr_t,
-    buf: [c_char; SV_OUTPUTBUF_LENGTH],
-}
-
-pub(crate) static REDIRECT: Global<Redirect> =
-    Global::new(Redirect { address: unsafe { std::mem::zeroed() }, buf: [0; SV_OUTPUTBUF_LENGTH] });
+/// svs.redirectAddress: where the rcon output goes (qcommon owns the
+/// buffer, and flushes it to [`SV_FlushRedirect`] from anywhere, with the
+/// server's state borrowed, which is why it is apart from the state).
+pub(crate) static REDIRECT: Global<netadr_t> = Global::new(q3zero::zeroed());
 
 /// An rcon packet arrived from the network.
 /// Shift down the remaining args
 /// Redirect all printfs
-pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: &mut msg_t) -> ComResult<()> {
+pub(crate) fn SVC_RemoteCommand(sv: &mut ServerState, from: netadr_t, _msg: &mut msg_t) -> ComResult<()> {
     let valid: bool;
     let mut remaining = [0 as c_char; 1024];
 
     // TTimo - https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=534
     let time = Com_Milliseconds() as u32;
-    let st = state();
-    if time < st.rcon_lasttime.wrapping_add(500) {
+    if time < sv.rcon_lasttime.wrapping_add(500) {
         return Ok(());
     }
-    st.rcon_lasttime = time;
+    sv.rcon_lasttime = time;
 
-    if sv_rconPassword.get().string_eq(c"") || strcmp(Cmd_Argv(1), sv_rconPassword.get().string_ptr()) != 0 {
+    let password = sv_rconPassword.get().string();
+    if password.is_empty() || Cmd_Argv(1) != password {
         valid = false;
-        com_printf!(c!("Bad rcon from %s:\n%s\n"), NET_AdrToString(from), Cmd_Argv(2));
+        com_printf!(c"Bad rcon from %s:\n%s\n".as_ptr(), NET_AdrToString(from).as_ptr(), Cmd_Argv(2).as_ptr());
     } else {
         valid = true;
-        com_printf!(c!("Rcon from %s:\n%s\n"), NET_AdrToString(from), Cmd_Argv(2));
+        com_printf!(c"Rcon from %s:\n%s\n".as_ptr(), NET_AdrToString(from).as_ptr(), Cmd_Argv(2).as_ptr());
     }
 
     // start redirecting all print outputs to the packet
-    REDIRECT.get().address = from;
-    // (qcommon keeps the buffer's address until Com_EndRedirect)
-    let buf = std::ptr::addr_of_mut!((*REDIRECT.as_ptr()).buf) as *mut c_char;
-    Com_BeginRedirect(buf, SV_OUTPUTBUF_LENGTH as c_int, Some(SV_FlushRedirect));
+    *REDIRECT.enter() = from;
+    Com_BeginRedirect(SV_OUTPUTBUF_LENGTH, SV_FlushRedirect);
 
-    if sv_rconPassword.get().string_eq(c"") {
-        com_printf!(c!("No rconpassword set on the server.\n"));
+    if password.is_empty() {
+        com_printf!(c"No rconpassword set on the server.\n".as_ptr());
     } else if !valid {
-        com_printf!(c!("Bad rconpassword.\n"));
+        com_printf!(c"Bad rconpassword.\n".as_ptr());
     } else {
         remaining[0] = 0;
 
@@ -441,22 +439,25 @@ pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: &mut msg_t) -> ComR
         // get the command directly, "rcon <pass> <command>" to avoid quoting issues
         // extract the command by walking
         // since the cmd formatting can fuckup (amount of spaces), using a dumb step by step parsing
-        let mut cmd_aux = Cmd_Cmd();
-        cmd_aux = cmd_aux.add(4);
-        while *cmd_aux == b' ' as c_char {
-            cmd_aux = cmd_aux.add(1);
+        let cmd = Cmd_Cmd();
+        let cmd = cmd.to_bytes();
+        let mut at = 4.min(cmd.len());
+        while cmd.get(at) == Some(&b' ') {
+            at += 1;
         }
-        while *cmd_aux != 0 && *cmd_aux != b' ' as c_char {
+        while at < cmd.len() && cmd[at] != b' ' {
             // password
-            cmd_aux = cmd_aux.add(1);
+            at += 1;
         }
-        while *cmd_aux == b' ' as c_char {
-            cmd_aux = cmd_aux.add(1);
+        while cmd.get(at) == Some(&b' ') {
+            at += 1;
         }
 
-        Q_strcat(remaining.as_mut_ptr(), remaining.len() as c_int, cmd_aux);
+        Q_strcat(&mut remaining, &CString::new(&cmd[at..]).unwrap_or_default());
 
-        Cmd_ExecuteString(remaining.as_ptr())?;
+        // the command can be any of the server's own (and run the game)
+        let line = cstr(&remaining).to_owned();
+        park(sv, || Cmd_ExecuteString(&line))?;
     }
 
     Com_EndRedirect();
@@ -467,49 +468,48 @@ pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: &mut msg_t) -> ComR
 /// characters to distinguish it from a game channel.
 /// Clients that are in the game can still send
 /// connectionless packets.
-pub(crate) unsafe fn SV_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) -> ComResult<()> {
+pub(crate) fn SV_ConnectionlessPacket(sv: &mut ServerState, from: netadr_t, msg: &mut msg_t) -> ComResult<()> {
     MSG_BeginReadingOOB(msg);
     MSG_ReadLong(msg)?; // skip the -1 marker
 
-    if Q_strncmp(c!("connect"), (*msg).data.add(4) as *const c_char, 7) == 0 {
+    if msg.data.get(4..).is_some_and(|d| d.starts_with(b"connect")) {
         Huff_Decompress(msg, 12);
     }
 
     let s = MSG_ReadStringLine(msg)?;
-    Cmd_TokenizeString(s);
+    Cmd_TokenizeString(&s);
 
     let c = Cmd_Argv(0);
-    com_dprintf!(c!("SV packet %s : %s\n"), NET_AdrToString(from), c);
+    com_dprintf!(c"SV packet %s : %s\n".as_ptr(), NET_AdrToString(from).as_ptr(), c.as_ptr());
 
-    if Q_stricmp(c, c!("getstatus")) == 0 {
-        SVC_Status(state(), from);
-    } else if Q_stricmp(c, c!("getinfo")) == 0 {
-        SVC_Info(state(), from);
-    } else if Q_stricmp(c, c!("getchallenge")) == 0 {
-        SV_GetChallenge(state(), from)?;
-    } else if Q_stricmp(c, c!("connect")) == 0 {
-        SV_DirectConnect(from)?;
-    } else if Q_stricmp(c, c!("ipAuthorize")) == 0 {
-        SV_AuthorizeIpPacket(state(), from);
-    } else if Q_stricmp(c, c!("rcon")) == 0 {
-        SVC_RemoteCommand(from, msg)?;
-    } else if Q_stricmp(c, c!("disconnect")) == 0 {
+    if Q_stricmp(&c, c"getstatus") == 0 {
+        SVC_Status(sv, from);
+    } else if Q_stricmp(&c, c"getinfo") == 0 {
+        SVC_Info(sv, from);
+    } else if Q_stricmp(&c, c"getchallenge") == 0 {
+        SV_GetChallenge(sv, from)?;
+    } else if Q_stricmp(&c, c"connect") == 0 {
+        SV_DirectConnect(sv, from)?;
+    } else if Q_stricmp(&c, c"ipAuthorize") == 0 {
+        SV_AuthorizeIpPacket(sv, from);
+    } else if Q_stricmp(&c, c"rcon") == 0 {
+        SVC_RemoteCommand(sv, from, msg)?;
+    } else if Q_stricmp(&c, c"disconnect") == 0 {
         // if a client starts up a local server, we may see some spurious
         // server disconnect messages when their new server sees our final
         // sequenced messages to the old client
     } else {
-        com_dprintf!(c!("bad connectionless packet from %s:\n%s\n"), NET_AdrToString(from), s);
+        com_dprintf!(c"bad connectionless packet from %s:\n%s\n".as_ptr(), NET_AdrToString(from).as_ptr(), s.as_ptr());
     }
     Ok(())
 }
 
 //============================================================================
 
-pub unsafe fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) -> ComResult<()> {
-    let msg = &mut *msg;
+pub fn SV_PacketEvent(sv: &mut ServerState, from: netadr_t, msg: &mut msg_t) -> ComResult<()> {
     // check for connectionless packet (0xffffffff) first
-    if (*msg).cursize >= 4 && ((*msg).data as *const c_int).read_unaligned() == -1 {
-        SV_ConnectionlessPacket(from, msg)?;
+    if msg.cursize >= 4 && msg.data.first_chunk::<4>().is_some_and(|b| i32::from_ne_bytes(*b) == -1) {
+        SV_ConnectionlessPacket(sv, from, msg)?;
         return Ok(());
     }
 
@@ -520,10 +520,9 @@ pub unsafe fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) -> ComResult<()> {
     let qport = MSG_ReadShort(msg)? & 0xffff;
 
     // find which client the message is from
-    for i in 0..maxclients() {
-        let st = state();
-        let time = st.svs.time;
-        let c = &mut st.svs.clients[i];
+    for i in 0..maxclients().min(sv.svs.clients.len()) {
+        let time = sv.svs.time;
+        let c = &mut sv.svs.clients[i];
         if c.state == CS_FREE {
             continue;
         }
@@ -540,7 +539,7 @@ pub unsafe fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) -> ComResult<()> {
         // some address translating routers periodically change UDP
         // port assignments
         if c.netchan.remoteAddress.port != from.port {
-            com_printf!(c!("SV_PacketEvent: fixing up a translated port\n"));
+            com_printf!(c"SV_PacketEvent: fixing up a translated port\n".as_ptr());
             c.netchan.remoteAddress.port = from.port;
         }
 
@@ -551,7 +550,7 @@ pub unsafe fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) -> ComResult<()> {
             // reliable message, but they don't do any other processing
             if c.state != CS_ZOMBIE {
                 c.lastPacketTime = time; // don't timeout
-                SV_ExecuteClientMessage(i, msg)?;
+                SV_ExecuteClientMessage(sv, i, msg)?;
             }
         }
         return Ok(());
@@ -559,24 +558,24 @@ pub unsafe fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) -> ComResult<()> {
 
     // if we received a sequenced packet from an address we don't recognize,
     // send an out of band disconnect packet to it
-    net_out_of_band_print!(NS_SERVER, from, c!("disconnect"));
+    net_out_of_band_print!(NS_SERVER, from, c"disconnect".as_ptr());
     Ok(())
 }
 
 /// Updates the cl->ping variables
-pub(crate) unsafe fn SV_CalcPings(st: &mut ServerState) {
-    let ServerState { svs, sv, .. } = st;
-    for (i, cl) in svs.clients.iter_mut().enumerate().take(maxclients()) {
+pub(crate) fn SV_CalcPings(sv: &mut ServerState) {
+    for i in 0..maxclients().min(sv.svs.clients.len()) {
+        let cl = &sv.svs.clients[i];
         if cl.state != CS_ACTIVE {
-            cl.ping = 999;
+            sv.svs.clients[i].ping = 999;
             continue;
         }
-        if cl.gentity.is_null() {
-            cl.ping = 999;
+        let Some(ent) = cl.gentity else {
+            sv.svs.clients[i].ping = 999;
             continue;
-        }
-        if (*cl.gentity).r.svFlags & SVF_BOT != 0 {
-            cl.ping = 0;
+        };
+        if sv.gentity(ent as c_int).r.svFlags & SVF_BOT != 0 {
+            sv.svs.clients[i].ping = 0;
             continue;
         }
 
@@ -590,18 +589,11 @@ pub(crate) unsafe fn SV_CalcPings(st: &mut ServerState) {
             count += 1;
             total = total.wrapping_add(delta);
         }
-        if count == 0 {
-            cl.ping = 999;
-        } else {
-            cl.ping = total / count;
-            if cl.ping > 999 {
-                cl.ping = 999;
-            }
-        }
+        let ping = if count == 0 { 999 } else { (total / count).min(999) };
+        sv.svs.clients[i].ping = ping;
 
         // let the game dll know about the ping
-        let ps = SV_GameClientNum(sv, i as c_int);
-        (*ps).ping = cl.ping;
+        sv.edit_game_client(i as c_int, |ps| ps.ping = ping);
     }
 }
 
@@ -612,15 +604,14 @@ pub(crate) unsafe fn SV_CalcPings(st: &mut ServerState) {
 /// When a client is normally dropped, the client_t goes into a zombie state
 /// for a few seconds to make sure any final reliable message gets resent
 /// if necessary
-pub(crate) unsafe fn SV_CheckTimeouts() -> ComResult<()> {
-    let time = state().svs.time;
+pub(crate) fn SV_CheckTimeouts(sv: &mut ServerState) -> ComResult<()> {
+    let time = sv.svs.time;
     let droppoint = time.wrapping_sub(1000i32.wrapping_mul(sv_timeout.get().integer()));
     let zombiepoint = time.wrapping_sub(1000i32.wrapping_mul(sv_zombietime.get().integer()));
 
-    for i in 0..maxclients() {
-        let st = state();
-        let time = st.svs.time;
-        let c = &mut st.svs.clients[i];
+    for i in 0..maxclients().min(sv.svs.clients.len()) {
+        let time = sv.svs.time;
+        let c = &mut sv.svs.clients[i];
         // message times may be wrong across a changelevel
         if c.lastPacketTime > time {
             c.lastPacketTime = time;
@@ -628,7 +619,7 @@ pub(crate) unsafe fn SV_CheckTimeouts() -> ComResult<()> {
 
         if c.state == CS_ZOMBIE && c.lastPacketTime < zombiepoint {
             // using the client id cause the cl->name is empty at this point
-            com_dprintf!(c!("Going from CS_ZOMBIE to CS_FREE for client %d\n"), i as c_int);
+            com_dprintf!(c"Going from CS_ZOMBIE to CS_FREE for client %d\n".as_ptr(), i as c_int);
             c.state = CS_FREE; // can now be reused
             continue;
         }
@@ -637,8 +628,8 @@ pub(crate) unsafe fn SV_CheckTimeouts() -> ComResult<()> {
             // cause a timeout
             c.timeoutCount = c.timeoutCount.wrapping_add(1);
             if c.timeoutCount > 5 {
-                SV_DropClient(i, c!("timed out"))?;
-                state().svs.clients[i].state = CS_FREE; // don't bother with zombie state
+                SV_DropClient(sv, i, c"timed out")?;
+                sv.svs.clients[i].state = CS_FREE; // don't bother with zombie state
             }
         } else {
             c.timeoutCount = 0;
@@ -647,14 +638,14 @@ pub(crate) unsafe fn SV_CheckTimeouts() -> ComResult<()> {
     Ok(())
 }
 
-pub(crate) unsafe fn SV_CheckPaused(st: &ServerState) -> ComResult<c_int> {
+pub(crate) fn SV_CheckPaused(sv: &ServerState) -> ComResult<c_int> {
     if cl_paused.get().integer() == 0 {
         return Ok(0);
     }
 
     // only pause if there is just a single client connected
     let mut count = 0;
-    for cl in st.svs.clients.iter().take(maxclients()) {
+    for cl in sv.svs.clients.iter().take(maxclients()) {
         if cl.state >= CS_CONNECTED && cl.netchan.remoteAddress.type_ != NA_BOT {
             count += 1;
         }
@@ -663,24 +654,24 @@ pub(crate) unsafe fn SV_CheckPaused(st: &ServerState) -> ComResult<c_int> {
     if count > 1 {
         // don't pause
         if sv_paused.get().integer() != 0 {
-            Cvar_Set(c!("sv_paused"), c!("0"))?;
+            Cvar_Set(c"sv_paused", c"0")?;
         }
         return Ok(0);
     }
 
     if sv_paused.get().integer() == 0 {
-        Cvar_Set(c!("sv_paused"), c!("1"))?;
+        Cvar_Set(c"sv_paused", c"1")?;
     }
     Ok(1)
 }
 
 /// Player movement occurs as a result of packet events, which
 /// happen before SV_Frame is called
-pub unsafe fn SV_Frame(msec: c_int) -> ComResult<()> {
+pub fn SV_Frame(sv: &mut ServerState, msec: c_int) -> ComResult<()> {
     // the menu kills the server with this cvar
     if sv_killserver.get().integer() != 0 {
-        SV_Shutdown(c!("Server was killed.\n") as *mut c_char)?;
-        Cvar_Set(c!("sv_killserver"), c!("0"))?;
+        SV_Shutdown(sv, Some(c"Server was killed.\n"))?;
+        Cvar_Set(c"sv_killserver", c"0")?;
         return Ok(());
     }
 
@@ -689,30 +680,26 @@ pub unsafe fn SV_Frame(msec: c_int) -> ComResult<()> {
     }
 
     // allow pause if only the local client is connected
-    if SV_CheckPaused(state())? != 0 {
+    if SV_CheckPaused(sv)? != 0 {
         return Ok(());
     }
 
     // if it isn't time for the next frame, do nothing
     if sv_fps.get().integer() < 1 {
-        Cvar_Set(c!("sv_fps"), c!("10"))?;
+        Cvar_Set(c"sv_fps", c"10")?;
     }
     let frameMsec = 1000 / sv_fps.get().integer();
 
-    let st = state();
-    st.sv.timeResidual = st.sv.timeResidual.wrapping_add(msec);
+    sv.sv.timeResidual = sv.sv.timeResidual.wrapping_add(msec);
 
     if com_dedicated.get().integer() == 0 {
-        SV_BotFrame(st.svs.time.wrapping_add(st.sv.timeResidual))?;
+        SV_BotFrame(sv, sv.svs.time.wrapping_add(sv.sv.timeResidual))?;
     }
 
-    let st = state();
-    let (svs, sv) = (&mut st.svs, &mut st.sv);
-
-    if com_dedicated.get().integer() != 0 && sv.timeResidual < frameMsec {
+    if com_dedicated.get().integer() != 0 && sv.sv.timeResidual < frameMsec {
         // NET_Sleep will give the OS time slices until either get a packet
         // or time enough for a server frame has gone by
-        NET_Sleep(frameMsec - sv.timeResidual);
+        NET_Sleep(frameMsec - sv.sv.timeResidual);
         return Ok(());
     }
 
@@ -720,31 +707,31 @@ pub unsafe fn SV_Frame(msec: c_int) -> ComResult<()> {
     // and clear sv.time, rather
     // than checking for negative time wraparound everywhere.
     // 2giga-milliseconds = 23 days, so it won't be too often
-    if svs.time > 0x70000000 {
-        SV_Shutdown(c!("Restarting server due to time wrapping") as *mut c_char)?;
-        Cbuf_AddText(c!("vstr nextmap\n"));
+    if sv.svs.time > 0x70000000 {
+        SV_Shutdown(sv, Some(c"Restarting server due to time wrapping"))?;
+        Cbuf_AddText(c"vstr nextmap\n");
         return Ok(());
     }
     // this can happen considerably earlier when lots of clients play and the map doesn't change
-    if svs.nextSnapshotEntities >= 0x7FFFFFFE_i32.wrapping_sub(svs.numSnapshotEntities()) {
-        SV_Shutdown(c!("Restarting server due to numSnapshotEntities wrapping") as *mut c_char)?;
-        Cbuf_AddText(c!("vstr nextmap\n"));
+    if sv.svs.nextSnapshotEntities >= 0x7FFFFFFE_i32.wrapping_sub(sv.svs.numSnapshotEntities()) {
+        SV_Shutdown(sv, Some(c"Restarting server due to numSnapshotEntities wrapping"))?;
+        Cbuf_AddText(c"vstr nextmap\n");
         return Ok(());
     }
 
-    if sv.restartTime != 0 && svs.time >= sv.restartTime {
-        sv.restartTime = 0;
-        Cbuf_AddText(c!("map_restart 0\n"));
+    if sv.sv.restartTime != 0 && sv.svs.time >= sv.sv.restartTime {
+        sv.sv.restartTime = 0;
+        Cbuf_AddText(c"map_restart 0\n");
         return Ok(());
     }
 
     // update infostrings if anything has been changed
     if cvar_modifiedFlags.load(Relaxed) & CVAR_SERVERINFO != 0 {
-        SV_SetConfigstring(CS_SERVERINFO, Cvar_InfoString(CVAR_SERVERINFO))?;
+        SV_SetConfigstring(sv, CS_SERVERINFO, &Cvar_InfoString(CVAR_SERVERINFO))?;
         cvar_modifiedFlags.fetch_and(!CVAR_SERVERINFO, Relaxed);
     }
     if cvar_modifiedFlags.load(Relaxed) & CVAR_SYSTEMINFO != 0 {
-        SV_SetConfigstring(CS_SYSTEMINFO, Cvar_InfoString_Big(CVAR_SYSTEMINFO))?;
+        SV_SetConfigstring(sv, CS_SYSTEMINFO, &Cvar_InfoString_Big(CVAR_SYSTEMINFO))?;
         cvar_modifiedFlags.fetch_and(!CVAR_SYSTEMINFO, Relaxed);
     }
 
@@ -755,23 +742,19 @@ pub unsafe fn SV_Frame(msec: c_int) -> ComResult<()> {
     };
 
     // update ping based on the all received frames
-    SV_CalcPings(state());
+    SV_CalcPings(sv);
 
     if com_dedicated.get().integer() != 0 {
-        SV_BotFrame(state().svs.time)?;
+        SV_BotFrame(sv, sv.svs.time)?;
     }
 
     // run the game simulation in chunks
-    loop {
-        let st = state();
-        if st.sv.timeResidual < frameMsec {
-            break;
-        }
-        st.sv.timeResidual -= frameMsec;
-        st.svs.time = st.svs.time.wrapping_add(frameMsec);
+    while sv.sv.timeResidual >= frameMsec {
+        sv.sv.timeResidual -= frameMsec;
+        sv.svs.time = sv.svs.time.wrapping_add(frameMsec);
 
         // let everything in the world think and move
-        crate::sv_game::game_run_frame(st.gvm, st.svs.time)?;
+        game_run_frame(sv, sv.svs.time)?;
     }
 
     if com_speeds.get().integer() != 0 {
@@ -779,12 +762,12 @@ pub unsafe fn SV_Frame(msec: c_int) -> ComResult<()> {
     }
 
     // check timeouts
-    SV_CheckTimeouts()?;
+    SV_CheckTimeouts(sv)?;
 
     // send messages back to the clients
-    SV_SendClientMessages(state())?;
+    SV_SendClientMessages(sv)?;
 
     // send a heartbeat to the master if needed
-    SV_MasterHeartbeat(state())?;
+    SV_MasterHeartbeat(sv)?;
     Ok(())
 }
