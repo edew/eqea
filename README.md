@@ -79,8 +79,8 @@ checks the log: binds, typed console text, mouse buttons, wheel and motion,
   - `q3types`, `q3shared`: the C headers' types and q_shared.c.
   - `q3core`: safe primitives the others share (`Global`, libc's
     `rand`/`atof`/`localtime`, a software x87 `long double`, C-string
-    copies). `q3zero`: all-zero values and word views of plain-data
-    structs, the one crate left with `unsafe` (see below).
+    copies). `q3zero`: all-zero values (`T::ZERO`) and byte packing
+    (`Pack`) of plain-data structs.
   - `xtask`: `cargo xtask dist`, the builds the harness runs.
 - The `-mp` crates (`q3bg-mp` too) are Team Arena: the same source built with
   `cfg(missionpack)`. `q3ui-mp` is the exception, with its own source.
@@ -96,11 +96,9 @@ where you are working, and let the gate tell you whether the game changed.
 
 ## Conventions
 
-Every crate except q3zero is `#![forbid(unsafe_code)]`, and nothing hands
-out `&'static mut` to global state (`harness/errs.sh --done` checks both).
-q3zero's `Zeroed` and `Words` are the only `unsafe` left; a safe, std-only
-replacement with no measurable cost is on branch `safe-zero-words`. No new
-dependencies to get rid of `unsafe`.
+Every crate is `#![forbid(unsafe_code)]`, and nothing hands out
+`&'static mut` to global state (`harness/errs.sh --done` checks both). Our
+code has no `unsafe` outside tests; no dependency was added to get there.
 
 Types, while the code is still C-shaped:
 - Strings in: `&CStr` (literals `c"..."`). Out buffers: `&mut [c_char]`, its
@@ -152,9 +150,11 @@ Types, while the code is still C-shaped:
   on a copy and copies it back. A function that returns a string out of a
   buffer returns a `CString`.
 - Bytes of a plain struct, `mem::zeroed`, `from_raw_parts`: gone. Zero values
-  come from `q3zero::zeroable!`/`zeroed()` and word views from
-  `q3zero::words!`: q3zero is the one crate left with `unsafe` (its macros
-  expand to it inside forbid crates). `LongDouble` is a software x87,
+  come from `T::ZERO`/`zeroed()`: `zeroable!`/`zeroed_default!` wrap a
+  struct's definition and build its `const ZERO` field by field (large ones
+  still compile to a memset). Structs copied to or from QVM memory or
+  delta-coded implement `Pack` (`zeroed_default! { pack ... }`): little-endian
+  bytes at each field's `offset_of!`. `LongDouble` is a software x87,
   bit-identical to the hardware; `localtime` reads the TZif file (`$TZ` or
   /etc/localtime) in safe Rust, and `raise` is an abort.
 
