@@ -198,7 +198,7 @@ pub fn ItemParse_asset_model(dc: &mut dyn UiHost, item: ItemRef, handle: c_int) 
     let asset = dc.registerModel(&name);
     dc.sh().item_mut(item).asset = asset;
     if let Some(m) = model_data(dc.sh(), item) {
-        m.angle = crate::bg_lib::rand() % 360;
+        m.angle = crate::rand() % 360;
     }
     qtrue
 }

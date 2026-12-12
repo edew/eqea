@@ -1,7 +1,7 @@
 //! bg_lib.c as 1.32's QVMs link it (code/game/bg_lib.c: the QVMs have no
 //! libc), the parts the modules compute with: rand() and srand(), tan(),
-//! atof(), atoi() and sscanf(). The modules that include this file emulate
-//! their QVMs and take these names over libc's.
+//! atof(), atoi() and sscanf(). The modules emulate their QVMs and take
+//! these names over libc's.
 //!
 //! rand() is bg_lib.c's LCG, its seed private to the module, starting at 0
 //! as the QVM's data does when the engine loads it (CG_Init and UI_Init
@@ -19,24 +19,64 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
-use std::ffi::CStr;
 use std::sync::atomic::{AtomicI32, Ordering};
 
-/// the LCG's seed: private to the module, as q3bg's code calls rand() too,
-/// without a Cx
-static randSeed: AtomicI32 = AtomicI32::new(0);
+/// bg_lib.c's LCG, the seed of one module. Each module (qagame, cgame, ui)
+/// has its own, as each has its own data in the QVM: the module declares
+/// it with [`module_rand!`], which also defines the module's `rand()`,
+/// `srand()`, `random()` and `crandom()`.
+pub struct Lcg(AtomicI32);
 
-/// `srand`: bg_lib.c's, not libc's
-pub fn srand(seed: c_uint) {
-    randSeed.store(seed as c_int, Ordering::Relaxed);
+impl Lcg {
+    pub const fn new() -> Lcg {
+        Lcg(AtomicI32::new(0))
+    }
+
+    /// `srand`: bg_lib.c's, not libc's
+    pub fn srand(&self, seed: c_uint) {
+        self.0.store(seed as c_int, Ordering::Relaxed);
+    }
+
+    /// `rand`: bg_lib.c's LCG (69069 * seed + 1, int arithmetic, wrapping
+    /// as the QVM's 32-bit multiply does), low 15 bits
+    pub fn rand(&self) -> c_int {
+        let r = 69069_i32.wrapping_mul(self.0.load(Ordering::Relaxed)).wrapping_add(1);
+        self.0.store(r, Ordering::Relaxed);
+        r & 0x7fff
+    }
 }
 
-/// `rand`: bg_lib.c's LCG (69069 * seed + 1, int arithmetic, wrapping as
-/// the QVM's 32-bit multiply does), low 15 bits
-pub fn rand() -> c_int {
-    let r = 69069_i32.wrapping_mul(randSeed.load(Ordering::Relaxed)).wrapping_add(1);
-    randSeed.store(r, Ordering::Relaxed);
-    r & 0x7fff
+/// Defines the module's `rand()`, `srand()`, `random()` and `crandom()`
+/// over a seed of its own (a static in the invoking module). They take
+/// libc's names over for the module.
+#[macro_export]
+macro_rules! module_rand {
+    () => {
+        static RAND_SEED: $crate::bg_lib::Lcg = $crate::bg_lib::Lcg::new();
+
+        /// `srand`: bg_lib.c's, not libc's
+        pub fn srand(seed: ::std::ffi::c_uint) {
+            RAND_SEED.srand(seed)
+        }
+
+        /// `rand`: bg_lib.c's, not libc's
+        pub fn rand() -> ::std::ffi::c_int {
+            RAND_SEED.rand()
+        }
+
+        /// `random()`: rand() & 0x7fff over 0x7fff, in float
+        #[inline]
+        pub fn random() -> f32 {
+            (rand() & 0x7fff) as f32 / (0x7fff as f32)
+        }
+
+        /// `crandom()`: `2.0 * (random() - 0.5)`, in float as the QVMs
+        /// compute it (q3lcc's double is a float; the native C's is a double)
+        #[inline]
+        pub fn crandom() -> f32 {
+            2.0 * (random() - 0.5)
+        }
+    };
 }
 
 /// bg_lib.c's `tan()`, the QVM having no trap for it: the sin and cos traps,

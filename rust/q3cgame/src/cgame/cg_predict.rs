@@ -172,6 +172,9 @@ pub fn CG_PointContents(cx: &CgState, point: &vec3_t, passEntityNum: c_int) -> c
 struct PredictEnv<'a>(&'a CgState);
 
 impl PmoveEnv for PredictEnv<'_> {
+    fn snap_vector(&mut self, v: &mut vec3_t) {
+        trap_SnapVector(v);
+    }
     fn trace(
         &mut self,
         start: &vec3_t,

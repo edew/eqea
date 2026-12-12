@@ -202,6 +202,8 @@ pub trait PmoveEnv {
         contentMask: c_int,
     ) -> trace_t;
     fn point_contents(&mut self, point: &vec3_t, passEntityNum: c_int) -> c_int;
+    /// trap_SnapVector: the engine's, which each module calls through its own imports
+    fn snap_vector(&mut self, v: &mut vec3_t);
 }
 pub const STAT_HEALTH: statIndex_t = 0;
 pub const STAT_HOLDABLE_ITEM: statIndex_t = 1;

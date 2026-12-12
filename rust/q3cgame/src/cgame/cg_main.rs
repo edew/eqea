@@ -471,8 +471,9 @@ pub fn CG_Error(msg: &CStr) {
 // #ifndef CGAME_HARD_LINKED
 // this is only here so the functions in q_shared.c and bg_*.c can link (FIXME)
 
-/// Com_Error (com_error!, the module's): does not return (trap_Error
-/// leaves vmMain)
+/// Com_Error: the menu code's `Error` import (missionpack). Does not return
+/// (trap_Error leaves vmMain).
+#[cfg(missionpack)]
 pub fn Com_Error(_level: c_int, msg: &CStr) -> ! {
     cg_error!(c"%s", &clip(msg));
     std::process::abort()

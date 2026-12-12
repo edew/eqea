@@ -809,7 +809,6 @@ pub fn BG_FindItemForPowerup(pw: powerup_t) -> Option<usize> {
 BG_FindItemForHoldable
 ==============
 */
-#[cfg_attr(any(module = "q3game", module = "q3game_mp"), allow(dead_code))] // the cgame uses it (cg_event.c)
 pub fn BG_FindItemForHoldable(pw: holdable_t) -> usize {
     let mut i: c_int = 0;
 

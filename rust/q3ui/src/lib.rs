@@ -21,7 +21,7 @@
 //!   macro (com_printf! ...) that formats as the QVM does (q3shared's
 //!   qvm_format!) and passes the CString to the function each names.
 //! - The headers shared with qagame and cgame (q_shared.h, bg_public.h) and
-//!   bg_misc.c are rust/q3bg's, included by `#[path]`.
+//!   bg_misc.c are the q3bg crate's.
 //! - The module computes as 1.32's ui.qvm does, in float (q3lcc's double is
 //!   a float): f32 arithmetic where the C's double literals would widen
 //!   natively, a constant expression the compiler folds (`1.0/480.0`,
@@ -59,11 +59,6 @@ macro_rules! com_printf {
         $crate::ui_atoms::Com_Printf(&q3shared::qvm_format!($($t)*))
     };
 }
-macro_rules! com_error {
-    ($level:expr, $($t:tt)*) => {
-        $crate::ui_atoms::Com_Error($level, &q3shared::qvm_format!($($t)*))
-    };
-}
 // Com_sprintf, formatting as the QVM's bg_lib.c does: `dest` is a
 // `&mut [c_char]` (its length the C's size)
 macro_rules! com_sprintf {
@@ -78,10 +73,8 @@ macro_rules! va {
     };
 }
 
-#[path = "../../q3bg/bg_public_h.rs"]
-pub mod bg_public_h;
-#[path = "../../q3bg/q_shared_h.rs"]
-pub mod q_shared_h;
+pub use q3bg::bg_public_h;
+pub use q3bg::q_shared_h;
 // the engine's ABI headers (q_shared.h's types, surfaceflags.h, keycodes.h,
 // tr_types.h, ui_public.h): q3types'
 pub use q3types::{keycodes_h, surfaceflags_h, tr_types_h, ui_public_h};
@@ -111,20 +104,16 @@ pub use ui_local_h::UI_API_VERSION;
 // ui.qvm computes them, in float (q3lcc's double is a float). These
 // names shadow libc's and q3shared's (the engine's) from the glob imports
 // above ----
-#[allow(dead_code)]
-#[path = "../../q3bg/bg_lib.rs"]
-pub mod bg_lib;
-pub use bg_lib::{atof, atoi, rand, srand, tan};
+pub use q3bg::bg_lib;
+q3bg::module_rand!();
+pub use bg_lib::{atof, atoi, tan};
 pub use q3shared::q_math::qvm::{
     atan2, cos, sin, vectoangles, AngleDelta, AngleMod, AngleNormalize180, AngleNormalize360, AngleVectors,
     AnglesToAxis, Q_crandom, RotateAroundDirection, RotatePointAroundVector,
 };
 
 // ---- the C files ----
-// q3bg's, shared with q3game: what this module leaves unused is q3bg's to judge
-#[allow(dead_code)]
-#[path = "../../q3bg/bg_misc.rs"]
-mod bg_misc;
+use q3bg::bg_misc;
 use bg_misc::*;
 mod ui_main;
 use ui_main::*;

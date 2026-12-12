@@ -1,0 +1,16 @@
+[package]
+name = "q3bg"
+version = "0.1.0"
+description = "code/game's bg_*.c and bg_public.h, shared by the game, cgame and ui modules"
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[lib]
+doctest = false
+
+[dependencies]
+q3shared = { path = "../q3shared" }
+q3types = { path = "../q3types" }
+q3zero = { path = "../q3zero" }

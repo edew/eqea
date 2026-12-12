@@ -4,9 +4,9 @@
 #        errs.sh --done                      (the safe-Rust done-check)
 cd "$(dirname "$0")/../rust" || exit 2
 if [ "${1:-}" = --done ]; then
-	for d in q3types q3shared q3cgame q3cgame-mp q3bg q3game q3game-mp q3ui q3ui-mp q3uishared q3botlib qcommon q3renderer q3platform q3host q3cl q3sv q3sdl q3client q3server q3vk; do
+	for d in q3types q3shared q3cgame q3cgame-mp q3bg q3bg-mp q3game q3game-mp q3ui q3ui-mp q3uishared q3botlib qcommon q3renderer q3platform q3host q3cl q3sv q3sdl q3client q3server q3vk; do
 		[ -d "$d" ] || continue
-		src="$d"; [ "$d" = q3cgame-mp ] && src=q3cgame
+		src="$d"; [ "$d" = q3cgame-mp ] && src=q3cgame; [ "$d" = q3bg-mp ] && src=q3bg
 		f=no; grep -rq 'forbid(unsafe_code)' "$d/src/lib.rs" "$d/src/main.rs" 2>/dev/null && f=yes
 		u=$(grep -rwE 'unsafe' "$src" --include=*.rs | grep -v '^[^:]*:[0-9]*:\s*//' | wc -l)
 		p=$(grep -rE '\*(const|mut) ' "$src" --include=*.rs | grep -v '^[^:]*:[0-9]*:\s*//' | wc -l)

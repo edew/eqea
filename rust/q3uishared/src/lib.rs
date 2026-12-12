@@ -26,9 +26,8 @@ pub mod ui_shared_h;
 pub use ui_shared_h::*;
 
 // bg_lib.c's atof/atoi, as the QVMs parse numbers
-#[allow(dead_code)]
-#[path = "../../q3bg/bg_lib.rs"]
-mod bg_lib;
+pub use q3bg::bg_lib;
+q3bg::module_rand!();
 use bg_lib::{atof, atoi};
 // sin/cos as the QVMs call them (the engine's traps)
 use q3shared::q_math::qvm::{cos, sin};

@@ -79,10 +79,8 @@ macro_rules! va {
     };
 }
 
-#[path = "../../q3bg/bg_public_h.rs"]
-pub mod bg_public_h;
-#[path = "../../q3bg/q_shared_h.rs"]
-pub mod q_shared_h;
+pub use q3bg::bg_public_h;
+pub use q3bg::q_shared_h;
 // the engine's ABI headers (q_shared.h's types, surfaceflags.h, keycodes.h,
 // tr_types.h, ui_public.h): q3types'
 pub use q3types::{keycodes_h, surfaceflags_h, tr_types_h, ui_public_h};
@@ -116,20 +114,16 @@ pub use q_shared_h::{
 // ui.qvm computes them, in float (q3lcc's double is a float). These
 // names shadow libc's and q3shared's (the engine's) from the glob imports
 // above ----
-#[allow(dead_code)]
-#[path = "../../q3bg/bg_lib.rs"]
-pub mod bg_lib;
-pub use bg_lib::{atof, atoi, rand, srand, tan};
+pub use q3bg::bg_lib;
+q3bg::module_rand!();
+pub use bg_lib::{atof, atoi, tan};
 pub use q3shared::q_math::qvm::{
     atan2, cos, sin, vectoangles, AngleDelta, AngleMod, AngleNormalize180, AngleNormalize360, AngleVectors,
     AnglesToAxis, Q_crandom, RotateAroundDirection, RotatePointAroundVector,
 };
 
 // ---- the C files ----
-// q3bg's, shared with q3game: what this module leaves unused is q3bg's to judge
-#[allow(dead_code)]
-#[path = "../../q3bg/bg_misc.rs"]
-mod bg_misc;
+use q3bg::bg_misc;
 use bg_misc::*;
 // The engine's whole call table, as the C has it; what this build doesn't
 // call stays (the native modules become pure Rust in a later step).

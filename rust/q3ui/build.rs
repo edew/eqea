@@ -2,8 +2,4 @@
 // which q3_ui never sets.
 fn main() {
     println!("cargo::rustc-check-cfg=cfg(missionpack)");
-    // cfg(module = "<crate>"): which module crate is compiling the shared
-    // source (q3bg's bg_misc.rs: what is dead code in which module)
-    println!("cargo::rustc-check-cfg=cfg(module, values(\"q3game\", \"q3game_mp\", \"q3cgame\", \"q3cgame_mp\", \"q3ui\", \"q3ui_mp\"))");
-    println!("cargo::rustc-cfg=module=\"{}\"", std::env::var("CARGO_PKG_NAME").unwrap().replace('-', "_"));
 }

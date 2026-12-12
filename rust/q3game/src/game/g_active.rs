@@ -42,6 +42,9 @@ fn pmove_zero() -> pmove_t {
 struct GameEnv;
 
 impl PmoveEnv for GameEnv {
+    fn snap_vector(&mut self, v: &mut vec3_t) {
+        trap_SnapVector(v);
+    }
     fn trace(
         &mut self,
         start: &vec3_t,

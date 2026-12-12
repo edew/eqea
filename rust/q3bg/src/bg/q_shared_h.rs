@@ -24,19 +24,8 @@ pub use q3types::q_shared_h::{PITCH, Q_COLOR_ESCAPE, ROLL, YAW};
 
 // ---- the function-like macros and static inline functions ----------------
 
-/// `random()`: rand() & 0x7fff over 0x7fff, in float. `rand` is the
-/// including module's: bg_lib.c's, as the QVMs link it (q3bg's bg_lib.rs)
-#[inline]
-pub fn random() -> f32 {
-    (super::rand() & 0x7fff) as f32 / (0x7fff as f32)
-}
-
-/// `crandom()`: `2.0 * (random() - 0.5)`, in float as the QVMs compute
-/// it (q3lcc's double is a float; the native C's is a double)
-#[inline]
-pub fn crandom() -> f32 {
-    2.0 * (random() - 0.5)
-}
+// `random()` and `crandom()` need the module's rand(): they are in
+// bg_lib's `module_rand!`.
 
 // The vector macros on references. A C call whose output aliased an input
 // (`VectorMA(v, s, d, v)`) passes a copy of the input: each component is

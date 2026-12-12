@@ -68,9 +68,9 @@ checks the log: binds, typed console text, mouse buttons, wheel and motion,
   - `qcommon`: engine core.
   - `q3cl`, `q3sv`: client and server.
   - `q3renderer` and `q3vk`: the renderer and its wgpu backend.
-  - `q3game`, `q3cgame`, `q3ui`: the game modules. `q3bg/` is not a crate:
-    the bg_* files the game modules include by `#[path]`. `q3uishared` is
-    Team Arena's menu framework (ui_shared.c).
+  - `q3game`, `q3cgame`, `q3ui`: the game modules. `q3bg` is the bg_*.c
+    code they share, and `q3uishared` is Team Arena's menu framework
+    (ui_shared.c).
   - `q3botlib`: bots.
   - `q3jpeg`: the JPEG decoder and encoder (id's jpeg-6).
   - `q3platform`, `q3sdl`: the platform layer (winit, gilrs, cpal; the name
@@ -79,7 +79,7 @@ checks the log: binds, typed console text, mouse buttons, wheel and motion,
   - `q3types`, `q3shared`: the C headers' types and q_shared.c.
   - `q3core`, `q3zero`: the only crates with `unsafe` (see below).
   - `xtask`: `cargo xtask dist`, the builds the harness runs.
-- The `-mp` crates are Team Arena: the same source built with
+- The `-mp` crates (`q3bg-mp` too) are Team Arena: the same source built with
   `cfg(missionpack)`. `q3ui-mp` is the exception, with its own source.
 - `upstream/` is id's original C, as a submodule. It is for reading; nothing
   builds it.

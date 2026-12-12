@@ -1,0 +1,16 @@
+[package]
+name = "q3bg-mp"
+version = "0.1.0"
+description = "The missionpack (Team Arena) bg_*.c: q3bg's source with cfg(missionpack)"
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[lib]
+doctest = false
+
+[dependencies]
+q3shared = { path = "../q3shared" }
+q3types = { path = "../q3types" }
+q3zero = { path = "../q3zero" }

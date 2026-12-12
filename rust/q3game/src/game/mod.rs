@@ -79,11 +79,6 @@ macro_rules! com_printf {
         $crate::game::g_main::Com_Printf(&q3shared::qvm_format!($($t)*))
     };
 }
-macro_rules! com_error {
-    ($level:expr, $($t:tt)*) => {
-        $crate::game::g_main::Com_Error($level, &q3shared::qvm_format!($($t)*))
-    };
-}
 // Com_sprintf, formatting as the QVM's bg_lib.c does
 macro_rules! com_sprintf {
     ($dest:expr, $($t:tt)*) => {
@@ -150,12 +145,9 @@ macro_rules! botai_initial_chat {
 }
 
 // shared with cgame and ui: rust/q3bg
-#[path = "../../../q3bg/bg_local_h.rs"]
-pub mod bg_local_h;
-#[path = "../../../q3bg/bg_public_h.rs"]
-pub mod bg_public_h;
-#[path = "../../../q3bg/q_shared_h.rs"]
-pub mod q_shared_h;
+pub use q3bg::bg_local_h;
+pub use q3bg::bg_public_h;
+pub use q3bg::q_shared_h;
 // the engine's ABI headers (q_shared.h's types, surfaceflags.h, g_public.h,
 // botlib.h and be_*.h): q3types'
 pub use q3types::{botlib_h, g_public_h, surfaceflags_h};
@@ -199,28 +191,20 @@ pub use q_shared_h::{
 // qagame.qvm computes them, in float (q3lcc's double is a float). These
 // names shadow libc's and q3shared's (the engine's) from the glob imports
 // above ----
-#[allow(dead_code)]
-#[path = "../../../q3bg/bg_lib.rs"]
-pub mod bg_lib;
-pub use bg_lib::{atof, atoi, rand, srand, sscanf, ScanArg};
+pub use q3bg::bg_lib;
+q3bg::module_rand!();
+pub use bg_lib::{atof, atoi, sscanf, ScanArg};
 pub use q3shared::q_math::qvm::{
     atan2, cos, sin, vectoangles, AngleDelta, AngleMod, AngleNormalize180, AngleNormalize360, AngleVectors,
     AnglesToAxis, Q_crandom, RotateAroundDirection, RotatePointAroundVector,
 };
 
 // ---- bg_*.c: the ports in rust/q3bg ----
-// q3bg's, shared with cgame and ui: what this module leaves unused is q3bg's to judge
-#[allow(dead_code)]
-#[path = "../../../q3bg/bg_misc.rs"]
-pub mod bg_misc;
+pub use q3bg::bg_misc;
 pub use bg_misc::*;
-#[allow(dead_code)]
-#[path = "../../../q3bg/bg_pmove.rs"]
-pub mod bg_pmove;
+pub use q3bg::bg_pmove;
 pub use bg_pmove::*;
-#[allow(dead_code)]
-#[path = "../../../q3bg/bg_slidemove.rs"]
-pub mod bg_slidemove;
+pub use q3bg::bg_slidemove;
 pub use bg_slidemove::*;
 
 // ---- the C files ----

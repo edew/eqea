@@ -74,17 +74,6 @@ pub fn enter() -> q3core::global::Entered<'static, Ui> {
 // the calls are lib.rs's com_error! and com_printf!, which format at the
 // call site and pass the text here
 
-/// Com_Error (com_error!, the module's): does not return (trap_Error
-/// leaves vmMain). `msg` is cut to the C's 1024-byte buffer.
-pub fn Com_Error(_level: c_int, msg: &CStr) -> ! {
-    let mut text = [0 as c_char; 1024];
-
-    Q_strncpyz(&mut text, msg);
-
-    trap_Error(cstr(&text));
-    std::process::abort()
-}
-
 /// Com_Printf (com_printf!, the module's). `msg` is cut to the C's
 /// 1024-byte buffer.
 pub fn Com_Printf(msg: &CStr) {

@@ -16,3 +16,4 @@ q3types = { path = "../q3types" }
 q3zero = { path = "../q3zero" }
 q3core = { path = "../q3core" }
 
+q3bg = { path = "../q3bg" }

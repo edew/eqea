@@ -549,13 +549,6 @@ pub fn G_Error(msg: &CStr) {
 // #ifndef GAME_HARD_LINKED
 // this is only here so the functions in q_shared.c and bg_*.c can link
 
-/// Com_Error (com_error!, the module's): does not return (trap_Error
-/// leaves vmMain)
-pub fn Com_Error(_level: c_int, msg: &CStr) -> ! {
-    g_error!(c"%s", &clip(msg));
-    std::process::abort()
-}
-
 /// Com_Printf (com_printf!, the module's)
 pub fn Com_Printf(msg: &CStr) {
     g_printf!(c"%s", &clip(msg));

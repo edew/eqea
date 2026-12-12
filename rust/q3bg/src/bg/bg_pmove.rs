@@ -617,7 +617,7 @@ fn PM_AirMove(p: &mut Pm) {
     let mut wishdir: vec3_t = [0.0; 3];
     let mut wishspeed: f32;
     let scale: f32;
-    let mut cmd: usercmd_t;
+    let cmd: usercmd_t;
 
     PM_Friction(p);
 
@@ -704,7 +704,7 @@ fn PM_WalkMove(p: &mut Pm) {
     let mut wishdir: vec3_t = [0.0; 3];
     let mut wishspeed: f32;
     let scale: f32;
-    let mut cmd: usercmd_t;
+    let cmd: usercmd_t;
     let accelerate: f32;
     let vel: f32;
 
@@ -1990,7 +1990,7 @@ fn pmove_single(p: &mut Pm) {
     PM_WaterEvents(p);
 
     // snap some parts of playerstate to save network bandwidth
-    trap_SnapVector(&mut p.ps.velocity);
+    p.env.snap_vector(&mut p.ps.velocity);
 }
 
 /*
