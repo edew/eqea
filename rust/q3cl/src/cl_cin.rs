@@ -150,7 +150,7 @@ pub struct Cinematics {
     pub re: Option<&'static dyn RefExport>,
 }
 
-pub static CIN: Global<Cinematics> = Global::new(Cinematics {
+q3shared::global!(pub static CIN: Cinematics = Cinematics {
     roq: Roq::new(),
     file: [0; FILE_SIZE],
     decoding: 0,
@@ -158,7 +158,7 @@ pub static CIN: Global<Cinematics> = Global::new(Cinematics {
     currentHandle: -1,
     CL_handle: -1,
     re: None,
-});
+};);
 
 
 /// The video the decoder is playing (`s.currentHandle`), as an index.
@@ -246,7 +246,7 @@ pub fn RoQReset(s: &mut Cinematics) -> ComResult<()> {
     let h = cur(s);
 
     FS_FCloseFile(s.cinTable[h].iFile)?;
-    let (_, f) = FS_FOpenFileRead(cstr(&s.cinTable[h].fileName), QTRUE)?;
+    let (_, f) = FS_FOpenFileRead(&cstr(&s.cinTable[h].fileName), QTRUE)?;
     s.cinTable[h].iFile = f;
     // (id's Sys_StreamedRead, which on Unix is this FS_Read)
     FS_Read(&mut s.file[..16], f)?;
@@ -651,10 +651,10 @@ fn play_cinematic(
 
     s.decoding = s.currentHandle;
 
-    Q_strncpyz(&mut s.cinTable[hd].fileName, cstr(&name));
+    Q_strncpyz(&mut s.cinTable[hd].fileName, &cstr(&name));
 
     s.cinTable[hd].ROQSize = 0;
-    let (size, f) = FS_FOpenFileRead(cstr(&name), QTRUE)?;
+    let (size, f) = FS_FOpenFileRead(&cstr(&name), QTRUE)?;
     s.cinTable[hd].ROQSize = size as c_long;
     s.cinTable[hd].iFile = f;
 

@@ -76,7 +76,7 @@ struct CmdFunction {
     function: Option<Command>,
 }
 
-static CMD: Global<CmdState> = Global::new(CmdState {
+q3shared::global!(static CMD: CmdState = CmdState {
     wait: 0,
     text: Vec::new(),
     maxsize: 0,
@@ -84,7 +84,7 @@ static CMD: Global<CmdState> = Global::new(CmdState {
     tokenized: Vec::new(),
     cmd: Vec::new(),
     functions: Vec::new(),
-});
+};);
 
 /// The state, for one call that doesn't run commands.
 fn st() -> Entered<'static, CmdState> {
@@ -253,7 +253,7 @@ pub fn Cmd_Exec_f() -> ComResult<()> {
     let mut filename = [0 as c_char; MAX_QPATH];
     Q_strncpyz(&mut filename, &arg1);
     COM_DefaultExtension(&mut filename, c".cfg");
-    let Some(f) = FS_ReadFile(q3core::cstr_raw::cstr(&filename))? else {
+    let Some(f) = FS_ReadFile(&q3core::cstr_raw::cstr(&filename))? else {
         com_printf(&cat(&[b"couldn't exec ", arg1.to_bytes(), b"\n"]));
         return Ok(());
     };

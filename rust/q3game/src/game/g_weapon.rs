@@ -77,7 +77,7 @@ pub fn CheckGauntletAttack(ent: EntNum, g: &mut Game) -> qboolean {
 
     VectorMA(&g.wp_muzzle, 32.0, &g.wp_forward, &mut end);
 
-    tr = trap_Trace(&g.wp_muzzle, None, None, &end, g.ents[ent].s.number, MASK_SHOT);
+    tr = { let a0 = g.wp_muzzle; let a4 = g.ents[ent].s.number; trap_Trace(&a0, None, None, &end, a4, MASK_SHOT, g) };
     if tr.surfaceFlags & SURF_NOIMPACT != 0 {
         return qfalse;
     }
@@ -176,7 +176,7 @@ pub fn Bullet_Fire(ent: EntNum, spread: f32, mut damage: c_int, g: &mut Game) {
 
     passent = g.ents[ent].s.number;
     for _i in 0..10 {
-        tr = trap_Trace(&g.wp_muzzle, None, None, &end, passent, MASK_SHOT);
+        tr = { let a0 = g.wp_muzzle; trap_Trace(&a0, None, None, &end, passent, MASK_SHOT, g) };
         if tr.surfaceFlags & SURF_NOIMPACT != 0 {
             return;
         }
@@ -311,7 +311,7 @@ pub fn ShotgunPellet(start: &vec3_t, end: &vec3_t, ent: EntNum, g: &mut Game) ->
     tr_start = *start;
     tr_end = *end;
     for _i in 0..10 {
-        tr = trap_Trace(&tr_start, None, None, &tr_end, passent, MASK_SHOT);
+        tr = trap_Trace(&tr_start, None, None, &tr_end, passent, MASK_SHOT, g);
         traceEnt = tr.entityNum as usize;
 
         // send bullet impact
@@ -529,7 +529,7 @@ pub fn weapon_railgun_fire(ent: EntNum, g: &mut Game) {
     hits = 0;
     passent = g.ents[ent].s.number;
     loop {
-        trace = trap_Trace(&g.wp_muzzle, None, None, &end, passent, MASK_SHOT);
+        trace = { let a0 = g.wp_muzzle; trap_Trace(&a0, None, None, &end, passent, MASK_SHOT, g) };
         if trace.entityNum >= ENTITYNUM_MAX_NORMAL {
             break;
         }
@@ -741,7 +741,7 @@ pub fn Weapon_LightningFire(ent: EntNum, g: &mut Game) {
     for i in 0..10 {
         VectorMA(&g.wp_muzzle, LIGHTNING_RANGE as f32, &g.wp_forward, &mut end);
 
-        tr = trap_Trace(&g.wp_muzzle, None, None, &end, passent, MASK_SHOT);
+        tr = { let a0 = g.wp_muzzle; trap_Trace(&a0, None, None, &end, passent, MASK_SHOT, g) };
 
         #[cfg(missionpack)]
         {
@@ -1081,7 +1081,7 @@ fn KamikazeRadiusDamage(origin: &vec3_t, attacker: EntNum, damage: f32, mut radi
         maxs[i] = origin[i] + radius;
     }
 
-    numListedEntities = trap_EntitiesInBox(&mins, &maxs, &mut entityList);
+    numListedEntities = trap_EntitiesInBox(&mins, &maxs, &mut entityList, g);
 
     for e in 0..numListedEntities {
         ent = entityList[e as usize] as usize;
@@ -1157,7 +1157,7 @@ fn KamikazeShockWave(origin: &vec3_t, attacker: EntNum, damage: f32, push: f32, 
         maxs[i] = origin[i] + radius;
     }
 
-    numListedEntities = trap_EntitiesInBox(&mins, &maxs, &mut entityList);
+    numListedEntities = trap_EntitiesInBox(&mins, &maxs, &mut entityList, g);
 
     for e in 0..numListedEntities {
         ent = entityList[e as usize] as usize;

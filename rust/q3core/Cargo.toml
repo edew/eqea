@@ -1,7 +1,7 @@
 [package]
 name = "q3core"
 version = "0.1.0"
-description = "The irreducible unsafe under the safe-Rust crates: a few audited primitives (Global, Slot, zeroed data, libc, cvar pointers)"
+description = "Small safe primitives the crates share: Global, Slot, libc behaviour, long double, cvar table, C-string views"
 edition.workspace = true
 license.workspace = true
 publish = false

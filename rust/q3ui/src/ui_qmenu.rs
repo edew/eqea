@@ -3,6 +3,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
+use std::borrow::Cow;
 use super::*;
 
 /// The framework's sounds and slider shaders (Menu_Cache)
@@ -91,12 +92,12 @@ fn Text_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
 
     // possible label
     if let Some(name) = m.str(t.generic.name) {
-        Q_strncpyz(&mut buff, name);
+        Q_strncpyz(&mut buff, &name);
     }
 
     // possible value
     if let Some(string) = m.str(t.string) {
-        Q_strcat(&mut buff, string);
+        Q_strcat(&mut buff, &string);
     }
 
     if t.generic.flags & QMF_GRAYED != 0 {
@@ -105,7 +106,7 @@ fn Text_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
         color = color_or_white(t.color);
     }
 
-    UI_DrawString(ui, x, y, cstr(&buff), t.style, color);
+    UI_DrawString(ui, x, y, &cstr(&buff), t.style, color);
 }
 
 /*
@@ -136,7 +137,7 @@ fn BText_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     }
 
     if let Some(string) = m.str(t.string) {
-        UI_DrawBannerString(ui, x, y, string, t.style, color);
+        UI_DrawBannerString(ui, x, y, &string, t.style, color);
     }
 }
 
@@ -157,7 +158,7 @@ fn PText_Init(m: &mut dyn MenuItems, id: ItemId) {
 
     x = t.generic.x;
     y = t.generic.y;
-    w = c_ftoi(UI_ProportionalStringWidth(m.str(t.string).unwrap_or(c"")) as f32 * sizeScale);
+    w = c_ftoi(UI_ProportionalStringWidth(&m.str(t.string).unwrap_or(Cow::Borrowed(c""))) as f32 * sizeScale);
     h = c_ftoi(PROP_HEIGHT as f32 * sizeScale);
 
     if t.generic.flags & QMF_RIGHT_JUSTIFY != 0 {
@@ -203,7 +204,7 @@ fn PText_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
         }
     }
 
-    UI_DrawProportionalString(ui, x, y, m.str(t.string).unwrap_or(c""), style, color);
+    UI_DrawProportionalString(ui, x, y, &m.str(t.string).unwrap_or(Cow::Borrowed(c"")), style, color);
 }
 
 /*
@@ -271,7 +272,7 @@ pub fn Bitmap_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     // used to refresh shader
     if let Some(name) = m.str(b.generic.name) {
         if b.shader == 0 {
-            b.shader = trap_R_RegisterShaderNoMip(name);
+            b.shader = trap_R_RegisterShaderNoMip(&name);
             if b.shader == 0 {
                 if let Some(errorpic) = b.errorpic {
                     b.shader = trap_R_RegisterShaderNoMip(errorpic);
@@ -391,7 +392,7 @@ fn Action_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     y = a.generic.y;
 
     if let Some(name) = m.str(a.generic.name) {
-        UI_DrawString(ui, x, y, name, UI_LEFT | style, color);
+        UI_DrawString(ui, x, y, &name, UI_LEFT | style, color);
     }
 
     if cursor == a.generic.menuPosition {
@@ -492,7 +493,7 @@ fn RadioButton_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     }
 
     if let Some(name) = m.str(rb.generic.name) {
-        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, name, UI_RIGHT | UI_SMALLFONT, color);
+        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, &name, UI_RIGHT | UI_SMALLFONT, color);
     }
 
     if rb.curvalue == 0 {
@@ -618,7 +619,7 @@ fn Slider_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
 
     // draw label
     if let Some(name) = m.str(s.generic.name) {
-        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, name, UI_RIGHT | style, color);
+        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, &name, UI_RIGHT | style, color);
     }
 
     // draw slider
@@ -791,9 +792,9 @@ fn SpinControl_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     }
 
     if let Some(name) = m.str(s.generic.name) {
-        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, name, style | UI_RIGHT, color);
+        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, &name, style | UI_RIGHT, color);
     }
-    UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, m.item_name(s.itemnames, s.curvalue as usize), style | UI_LEFT, color);
+    UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, &m.item_name(s.itemnames, s.curvalue as usize), style | UI_LEFT, color);
 }
 
 /*
@@ -1063,7 +1064,7 @@ pub fn ScrollList_Key(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, mut key: c
     let mut i: c_int = 1;
     while i <= l.numitems {
         j = (l.curvalue + i) % l.numitems;
-        c = chars(m.item_name(l.itemnames, j as usize)).first().copied().unwrap_or(0) as c_int;
+        c = chars(&m.item_name(l.itemnames, j as usize)).first().copied().unwrap_or(0) as c_int;
         if Q_isupper(c) != 0 {
             c -= b'A' as c_int - b'a' as c_int;
         }
@@ -1151,7 +1152,7 @@ pub fn ScrollList_Draw(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
                 style |= UI_CENTER;
             }
 
-            UI_DrawString(ui, x, y, m.item_name(l.itemnames, i as usize), style, color);
+            UI_DrawString(ui, x, y, &m.item_name(l.itemnames, i as usize), style, color);
 
             y += SMALLCHAR_HEIGHT;
             i += 1;

@@ -246,7 +246,7 @@ pub(crate) fn BotQueueConsoleMessage(chatstate: c_int, type_: c_int, message: &C
     m.handle = cs.handle;
     m.time = AAS_Time(aas);
     m.type_ = type_;
-    strncpy_into(&mut m.message, chars(message));
+    strncpy_into(&mut m.message, &chars(message));
     cs.messages.push(m);
     cs.numconsolemessages = cs.numconsolemessages.wrapping_add(1);
 }
@@ -384,7 +384,7 @@ pub(crate) fn string_contains(str1: &[c_char], str2: &[c_char], casesensitive: c
 }
 
 pub(crate) fn StringContains(str1: &CStr, str2: &CStr, casesensitive: c_int, _chatai: &mut ChatState) -> c_int {
-    string_contains(chars(str1), chars(str2), casesensitive)
+    string_contains(&chars(str1), &chars(str2), casesensitive)
 }
 
 #[inline]
@@ -575,7 +575,7 @@ fn replace_synonyms(string: &mut [c_char], context: c_ulong, synonyms: &[bot_syn
                 continue;
             };
             for synonym in rest {
-                StringReplaceWords(string, chars(&synonym.string), chars(&first.string));
+                StringReplaceWords(string, &chars(&synonym.string), &chars(&first.string));
             }
         }
     }
@@ -611,7 +611,7 @@ fn BotReplaceWeightedSynonyms(string: &mut [c_char], context: c_ulong, synonyms:
         //replace all synonyms with the replacement
         for (i, synonym) in syn.synonyms.iter().enumerate() {
             if i != r {
-                StringReplaceWords(string, chars(&synonym.string), chars(&syn.synonyms[r].string));
+                StringReplaceWords(string, &chars(&synonym.string), &chars(&syn.synonyms[r].string));
             }
         }
     }
@@ -638,13 +638,13 @@ fn BotReplaceReplySynonyms(string: &mut [c_char], context: c_ulong, synonyms: &[
             for synonym in rest {
                 let sw = chars(&synonym.string);
                 //if the synonym is not at the front of the string continue
-                if StringContainsWord(string, str1, sw, qfalse) != Some(str1) {
+                if StringContainsWord(string, str1, &sw, qfalse) != Some(str1) {
                     continue;
                 }
                 //
                 let replacement = chars(&first.string);
                 //if the replacement IS in front of the string continue
-                if StringContainsWord(string, str1, replacement, qfalse) == Some(str1) {
+                if StringContainsWord(string, str1, &replacement, qfalse) == Some(str1) {
                     continue;
                 }
                 // not past the buffer (see the module doc)
@@ -658,7 +658,7 @@ fn BotReplaceReplySynonyms(string: &mut [c_char], context: c_ulong, synonyms: &[
                 string.copy_within(tail..tail + taillen, str1 + replacement.len());
                 string[str1 + replacement.len() + taillen] = 0;
                 //append the synonum replacement
-                string[str1..str1 + replacement.len()].copy_from_slice(replacement);
+                string[str1..str1 + replacement.len()].copy_from_slice(&replacement);
                 //
                 //if a synonym has been replaced
                 break 'syn;
@@ -685,7 +685,8 @@ fn BotLoadChatMessage(source: &mut source_t) -> Option<CString> {
         //fixed string
         if token.type_ == TT_STRING {
             StripDoubleQuotes(&mut token.string);
-            let t = cstr(&token.string).to_bytes();
+            let tc = cstr(&token.string);
+            let t = tc.to_bytes();
             if ptr.len() + t.len() + 1 > MSG_SIZE {
                 SourceError!(&*source, c"chat message too long\n");
                 return None;
@@ -921,7 +922,7 @@ pub(crate) fn StringsMatch(pieces: &[bot_matchpiece_t], match_: &mut bot_match_t
                     matchedlen = 0;
                     break;
                 }
-                let index = string_contains(match_.string.get(strptr..).unwrap_or(&[]), msb, qfalse);
+                let index = string_contains(match_.string.get(strptr..).unwrap_or(&[]), &msb, qfalse);
                 if index >= 0 {
                     newstrptr = Some(strptr + index as usize);
                     matchedlen = msb.len();
@@ -961,7 +962,7 @@ pub(crate) fn StringsMatch(pieces: &[bot_matchpiece_t], match_: &mut bot_match_t
 }
 
 pub(crate) fn BotFindMatch(str_: &CStr, match_: &mut bot_match_t, context: c_ulong, chatai: &mut ChatState) -> c_int {
-    strncpy_into(&mut match_.string, chars(str_));
+    strncpy_into(&mut match_.string, &chars(str_));
     //remove any trailing enters
     while slen(&match_.string) != 0 && match_.string[slen(&match_.string) - 1] == ch(b'\n') {
         let l = slen(&match_.string);
@@ -1017,19 +1018,19 @@ fn BotCheckChatMessageIntegrety(message: &CStr, stringlist: &mut Vec<CString>, r
     let msg = chars(message);
     let mut msgptr = 0usize;
     //
-    while g(msg, msgptr) != 0 {
-        if g(msg, msgptr) == ESCAPE_CHAR {
+    while g(&msg, msgptr) != 0 {
+        if g(&msg, msgptr) == ESCAPE_CHAR {
             msgptr += 1;
-            match g(msg, msgptr) as u8 {
+            match g(&msg, msgptr) as u8 {
                 b'v' => {
                     //variable
                     //step over the 'v'
                     msgptr += 1;
-                    while g(msg, msgptr) != 0 && g(msg, msgptr) != ESCAPE_CHAR {
+                    while g(&msg, msgptr) != 0 && g(&msg, msgptr) != ESCAPE_CHAR {
                         msgptr += 1;
                     }
                     //step over the trailing escape char
-                    if g(msg, msgptr) != 0 {
+                    if g(&msg, msgptr) != 0 {
                         msgptr += 1;
                     }
                 }
@@ -1038,15 +1039,15 @@ fn BotCheckChatMessageIntegrety(message: &CStr, stringlist: &mut Vec<CString>, r
                     //step over the 'r'
                     msgptr += 1;
                     let mut temp: Vec<u8> = Vec::new();
-                    while g(msg, msgptr) != 0 && g(msg, msgptr) != ESCAPE_CHAR {
+                    while g(&msg, msgptr) != 0 && g(&msg, msgptr) != ESCAPE_CHAR {
                         // (chat messages are shorter than temp)
                         if temp.len() < MSG_SIZE - 1 {
-                            temp.push(g(msg, msgptr) as u8);
+                            temp.push(g(&msg, msgptr) as u8);
                         }
                         msgptr += 1;
                     }
                     //step over the trailing escape char
-                    if g(msg, msgptr) != 0 {
+                    if g(&msg, msgptr) != 0 {
                         msgptr += 1;
                     }
                     //find the random keyword
@@ -1088,7 +1089,7 @@ fn BotCheckValidReplyChatKeySet(source: &source_t, keys: &[bot_replychatkey_t]) 
     // StringContains of two keys' strings (-1 for a NULL one)
     let contains = |a: Option<&CStr>, b: Option<&CStr>| -> c_int {
         match (a, b) {
-            (Some(a), Some(b)) => string_contains(chars(a), chars(b), qfalse),
+            (Some(a), Some(b)) => string_contains(&chars(a), &chars(b), qfalse),
             _ => -1,
         }
     };
@@ -1332,7 +1333,7 @@ fn BotLoadInitialChat(
                 return None;
             }
             //if the chat name is found
-            if Q_stricmp(cstr(&token.string), chatname) == 0 {
+            if Q_stricmp(&cstr(&token.string), chatname) == 0 {
                 foundchat = qtrue;
                 //read the chat types
                 loop {
@@ -1453,10 +1454,10 @@ pub(crate) fn BotLoadChatFile(chatstate: c_int, chatfile: &CStr, chatname: &CStr
                 }
                 continue;
             };
-            if chatfile != cstr(&d.filename) {
+            if *chatfile != *cstr(&d.filename) {
                 continue;
             }
-            if chatname != cstr(&d.chatname) {
+            if *chatname != *cstr(&d.chatname) {
                 continue;
             }
             cs.chat = Some(n);
@@ -1511,20 +1512,20 @@ fn BotExpandChatMessage(
     let mut msgptr = 0usize;
     let mut len: usize = 0;
     //
-    while g(msg, msgptr) != 0 {
-        if g(msg, msgptr) == ESCAPE_CHAR {
+    while g(&msg, msgptr) != 0 {
+        if g(&msg, msgptr) == ESCAPE_CHAR {
             msgptr += 1;
-            match g(msg, msgptr) as u8 {
+            match g(&msg, msgptr) as u8 {
                 b'v' => {
                     //variable
                     msgptr += 1;
                     let mut num: c_int = 0;
-                    while g(msg, msgptr) != 0 && g(msg, msgptr) != ESCAPE_CHAR {
-                        num = num.wrapping_mul(10).wrapping_add(g(msg, msgptr) as c_int).wrapping_sub(b'0' as c_int);
+                    while g(&msg, msgptr) != 0 && g(&msg, msgptr) != ESCAPE_CHAR {
+                        num = num.wrapping_mul(10).wrapping_add(g(&msg, msgptr) as c_int).wrapping_sub(b'0' as c_int);
                         msgptr += 1;
                     }
                     //step over the trailing escape char
-                    if g(msg, msgptr) != 0 {
+                    if g(&msg, msgptr) != 0 {
                         msgptr += 1;
                     }
                     if num > MAX_MATCHVARIABLES {
@@ -1569,21 +1570,21 @@ fn BotExpandChatMessage(
                     //random
                     msgptr += 1;
                     let mut i = 0usize;
-                    while g(msg, msgptr) != 0 && g(msg, msgptr) != ESCAPE_CHAR {
+                    while g(&msg, msgptr) != 0 && g(&msg, msgptr) != ESCAPE_CHAR {
                         // (the messages are shorter than temp)
                         if i < MSG_SIZE - 1 {
-                            temp[i] = g(msg, msgptr);
+                            temp[i] = g(&msg, msgptr);
                             i += 1;
                         }
                         msgptr += 1;
                     }
                     temp[i] = 0;
                     //step over the trailing escape char
-                    if g(msg, msgptr) != 0 {
+                    if g(&msg, msgptr) != 0 {
                         msgptr += 1;
                     }
                     //find the random keyword
-                    let Some(ptr) = RandomString(cstr(&temp), &chatai.randomstrings) else {
+                    let Some(ptr) = RandomString(&cstr(&temp), &chatai.randomstrings) else {
                         bprint!(PRT_ERROR, "BotConstructChat: unknown random string %s\n", cstr(&temp));
                         return qfalse;
                     };
@@ -1592,7 +1593,7 @@ fn BotExpandChatMessage(
                         bprint!(PRT_ERROR, "BotConstructChat: message \"%s\" too long\n", message);
                         return qfalse;
                     }
-                    cs.chatmessage[len..len + p.len()].copy_from_slice(p);
+                    cs.chatmessage[len..len + p.len()].copy_from_slice(&p);
                     cs.chatmessage[len + p.len()] = 0;
                     len += p.len();
                     expansion = qtrue;
@@ -1602,7 +1603,7 @@ fn BotExpandChatMessage(
                 }
             }
         } else {
-            cs.chatmessage[len] = g(msg, msgptr);
+            cs.chatmessage[len] = g(&msg, msgptr);
             len += 1;
             msgptr += 1;
             if len >= MSG_SIZE {
@@ -1635,10 +1636,10 @@ fn BotConstructChatMessage(
     // one more byte than the C's: its strcpy below can write 257 (module doc)
     let mut srcmessage = [0 as c_char; MSG_SIZE + 1];
 
-    strcpy_bounded(&mut srcmessage, chars(message));
+    strcpy_bounded(&mut srcmessage, &chars(message));
     let mut i = 0;
     while i < 10 {
-        if BotExpandChatMessage(cs, cstr(&srcmessage), mcontext, match_, vcontext, reply, chatai) == 0 {
+        if BotExpandChatMessage(cs, &cstr(&srcmessage), mcontext, match_, vcontext, reply, chatai) == 0 {
             break;
         }
         // the chat message ends at 256 characters (the handle's low byte is 0 then)
@@ -1727,7 +1728,7 @@ pub(crate) fn BotNumInitialChats(chatstate: c_int, type_: &CStr, chatai: &mut Ch
 fn add_match_vars(match_: &mut bot_match_t, mut index: c_int, vars: [Option<&CStr>; 8]) {
     for (n, var) in vars.into_iter().enumerate() {
         if let Some(var) = var {
-            strcat_match(&mut match_.string, chars(var));
+            strcat_match(&mut match_.string, &chars(var));
             match_.variables[n].offset = index as c_char;
             match_.variables[n].length = var.to_bytes().len() as c_int;
             index = index.wrapping_add(var.to_bytes().len() as c_int);
@@ -1809,7 +1810,7 @@ fn reply_chat(
     let mut match_ = bot_match_t::default();
     let mut bestmatch = bot_match_t::default();
     // a strcpy into the 256-byte match string in the C
-    strcpy_bounded(&mut match_.string, chars(message));
+    strcpy_bounded(&mut match_.string, &chars(message));
     let mut bestpriority: c_int = -1;
     let mut best: Option<(usize, usize)> = None;
     //go through all the reply chats
@@ -1821,9 +1822,9 @@ fn reply_chat(
             let keystr = key.string.as_deref().map(chars);
             //get the match result
             if f & RCKFL_NAME != 0 {
-                res = (string_contains(chars(message), &cs.name, qfalse) != -1) as c_int;
+                res = (string_contains(&chars(message), &cs.name, qfalse) != -1) as c_int;
             } else if f & RCKFL_BOTNAMES != 0 {
-                res = keystr.is_some_and(|k| string_contains(k, &cs.name, qfalse) != -1) as c_int;
+                res = keystr.is_some_and(|k| string_contains(&k, &cs.name, qfalse) != -1) as c_int;
             } else if f & RCKFL_GENDERFEMALE != 0 {
                 res = (cs.gender == CHAT_GENDERFEMALE) as c_int;
             } else if f & RCKFL_GENDERMALE != 0 {
@@ -1833,7 +1834,7 @@ fn reply_chat(
             } else if f & RCKFL_VARIABLES != 0 {
                 res = StringsMatch(&key.match_, &mut match_);
             } else if f & RCKFL_STRING != 0 {
-                res = keystr.is_some_and(|k| StringContainsWord(chars(message), 0, k, qfalse).is_some()) as c_int;
+                res = keystr.is_some_and(|k| StringContainsWord(&chars(message), 0, &k, qfalse).is_some()) as c_int;
             }
             //if the key must be present
             if f & RCKFL_AND != 0 {
@@ -1970,7 +1971,7 @@ pub(crate) fn BotSetChatName(chatstate: c_int, name: &CStr, client: c_int, chata
     };
     cs.client = client;
     cs.name = [0; 32];
-    strncpy_into(&mut cs.name, chars(name));
+    strncpy_into(&mut cs.name, &chars(name));
     cs.name[31] = 0;
 }
 

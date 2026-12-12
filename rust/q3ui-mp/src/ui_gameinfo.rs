@@ -72,7 +72,7 @@ pub fn UI_ParseInfos(ui: &mut UiState, buf: &[c_char], max: c_int, infos: &mut V
             if token.as_bytes().is_empty() {
                 token = CString::from(c"<NULL>");
             }
-            Info_SetValueForKey(&mut info, cstr(&key), &token);
+            Info_SetValueForKey(&mut info, &cstr(&key), &token);
         }
         //NOTE: extra space for arena number
         let len = cstr(&info).to_bytes().len();
@@ -100,7 +100,7 @@ fn UI_ReadInfoFile(filename: &CStr, max: c_int, buf: &mut [c_char]) -> bool {
         return false;
     }
 
-    trap_FS_Read(&mut bytes_mut(buf)[..len as usize], f);
+    with_bytes_mut(&mut buf[..len as usize], |b| trap_FS_Read(b, f));
     buf[len as usize] = 0;
     trap_FS_FCloseFile(f);
     true
@@ -119,13 +119,13 @@ fn UI_LoadArenasFromFile(ui: &mut UiState, filename: &CStr) {
     }
 
     let mut infos = std::mem::take(&mut ui.ui_arenaInfos);
-    UI_ParseInfos(ui, cstr_chars(&buf), MAX_ARENAS - infos.len() as c_int, &mut infos);
+    UI_ParseInfos(ui, &cstr_chars(&buf), MAX_ARENAS - infos.len() as c_int, &mut infos);
     ui.ui_arenaInfos = infos;
 }
 
 /// The characters of the string in a buffer (without the terminator)
-fn cstr_chars(buf: &[c_char]) -> &[c_char] {
-    chars(cstr(buf))
+fn cstr_chars(buf: &[c_char]) -> Vec<c_char> {
+    chars(&cstr(buf))
 }
 
 /*
@@ -148,7 +148,7 @@ pub fn UI_LoadArenas(ui: &mut UiState) {
 
     trap_Cvar_Register(Some(&mut arenasFile), c"g_arenasFile", c"", CVAR_INIT | CVAR_ROM);
     if arenasFile.string[0] != 0 {
-        UI_LoadArenasFromFile(ui, cstr(&arenasFile.string));
+        UI_LoadArenasFromFile(ui, &cstr(&arenasFile.string));
     } else {
         UI_LoadArenasFromFile(ui, c"scripts/arenas.txt");
     }
@@ -165,8 +165,8 @@ pub fn UI_LoadArenas(ui: &mut UiState) {
         dirlen = strlen_c(&dirlist[dirptr..]);
         Q_strncpyz(&mut filename, c"scripts/");
         // strcat in the C (see the module doc)
-        Q_strcat(&mut filename, cstr(&dirlist[dirptr..]));
-        UI_LoadArenasFromFile(ui, cstr(&filename));
+        Q_strcat(&mut filename, &cstr(&dirlist[dirptr..]));
+        UI_LoadArenasFromFile(ui, &cstr(&filename));
         i += 1;
         dirptr += dirlen + 1;
     }
@@ -240,7 +240,7 @@ fn UI_LoadBotsFromFile(ui: &mut UiState, filename: &CStr) {
     COM_Compress(&mut buf);
 
     let mut infos = std::mem::take(&mut ui.ui_botInfos);
-    UI_ParseInfos(ui, cstr_chars(&buf), MAX_BOTS - infos.len() as c_int, &mut infos);
+    UI_ParseInfos(ui, &cstr_chars(&buf), MAX_BOTS - infos.len() as c_int, &mut infos);
     ui.ui_botInfos = infos;
 }
 
@@ -262,7 +262,7 @@ pub fn UI_LoadBots(ui: &mut UiState) {
 
     trap_Cvar_Register(Some(&mut botsFile), c"g_botsFile", c"", CVAR_INIT | CVAR_ROM);
     if botsFile.string[0] != 0 {
-        UI_LoadBotsFromFile(ui, cstr(&botsFile.string));
+        UI_LoadBotsFromFile(ui, &cstr(&botsFile.string));
     } else {
         UI_LoadBotsFromFile(ui, c"scripts/bots.txt");
     }
@@ -279,8 +279,8 @@ pub fn UI_LoadBots(ui: &mut UiState) {
         dirlen = strlen_c(&dirlist[dirptr..]);
         Q_strncpyz(&mut filename, c"scripts/");
         // strcat in the C (see the module doc)
-        Q_strcat(&mut filename, cstr(&dirlist[dirptr..]));
-        UI_LoadBotsFromFile(ui, cstr(&filename));
+        Q_strcat(&mut filename, &cstr(&dirlist[dirptr..]));
+        UI_LoadBotsFromFile(ui, &cstr(&filename));
         i += 1;
         dirptr += dirlen + 1;
     }

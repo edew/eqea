@@ -37,11 +37,19 @@ fn pmove_zero() -> pmove_t {
     }
 }
 
+/// Pmove on a client's playerstate: the entity arrays are lent to the server
+/// for the traces, so the playerstate is moved out for the call
+fn pmove_client(pm: &mut pmove_t, client: usize, g: &mut Game) {
+    let mut ps = g.clients[client].ps;
+    Pmove(pm, &mut ps, &mut GameEnv(g));
+    g.clients[client].ps = ps;
+}
+
 /// What pmove tests the world with: the server's traces (trap_Trace_pm and
 /// trap_PointContents_pm)
-struct GameEnv;
+struct GameEnv<'a>(&'a mut Game);
 
-impl PmoveEnv for GameEnv {
+impl PmoveEnv for GameEnv<'_> {
     fn snap_vector(&mut self, v: &mut vec3_t) {
         trap_SnapVector(v);
     }
@@ -54,10 +62,10 @@ impl PmoveEnv for GameEnv {
         passEntityNum: c_int,
         contentMask: c_int,
     ) -> trace_t {
-        trap_Trace(start, mins, maxs, end, passEntityNum, contentMask)
+        trap_Trace(start, mins, maxs, end, passEntityNum, contentMask, self.0)
     }
     fn point_contents(&mut self, point: &vec3_t, passEntityNum: c_int) -> c_int {
-        trap_PointContents(point, passEntityNum)
+        trap_PointContents(point, passEntityNum, self.0)
     }
 }
 
@@ -298,7 +306,7 @@ pub fn G_TouchTriggers(ent: EntNum, g: &mut Game) {
     VectorSubtract(&g.clients[client].ps.origin, &range, &mut mins);
     VectorAdd(&g.clients[client].ps.origin, &range, &mut maxs);
 
-    num = trap_EntitiesInBox(&mins, &maxs, &mut touch);
+    num = trap_EntitiesInBox(&mins, &maxs, &mut touch, g);
 
     // can't use ent->absmin, because that has a one unit pad
     VectorAdd(&g.clients[client].ps.origin, &g.ents[ent].r.mins, &mut mins);
@@ -374,7 +382,7 @@ pub fn SpectatorThink(ent: EntNum, g: &mut Game) {
         pm_.tracemask = MASK_PLAYERSOLID & !CONTENTS_BODY; // spectators can fly through bodies
 
         // perform a pmove
-        Pmove(&mut pm_, &mut g.clients[client].ps, &mut GameEnv);
+        pmove_client(&mut pm_, client, g);
         // save results of pmove
         let origin = g.clients[client].ps.origin;
         VectorCopy(&origin, &mut g.ents[ent].s.origin);
@@ -1075,11 +1083,11 @@ pub fn ClientThink_real(ent: EntNum, g: &mut Game) {
                 g.clients[client].ps.pm_type = PM_SPINTERMISSION;
             }
         }
-        Pmove(&mut pm_, &mut g.clients[client].ps, &mut GameEnv);
+        pmove_client(&mut pm_, client, g);
     }
     #[cfg(not(missionpack))]
     {
-        Pmove(&mut pm_, &mut g.clients[client].ps, &mut GameEnv);
+        pmove_client(&mut pm_, client, g);
     }
 
     // save results of pmove

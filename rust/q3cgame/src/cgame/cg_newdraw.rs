@@ -88,7 +88,7 @@ fn vc(b: &[u8]) -> &CStr {
 }
 
 /// `buf + off` as a C string (an offset outside the buffer: empty)
-fn suffix(buf: &[c_char], off: c_int) -> &CStr {
+fn suffix(buf: &[c_char], off: c_int) -> CString {
     cstr(usize::try_from(off).ok().and_then(|o| buf.get(o..)).unwrap_or(&[]))
 }
 
@@ -172,7 +172,7 @@ fn CG_SetSelectedPlayerName(cx: Cx) {
     if selected >= 0 && selected < cx.numSortedTeamPlayers {
         if let Some(n) = sortedTeamPlayer(cx, selected) {
             if let Some(ci) = client(cx, n) {
-                trap_Cvar_Set(c"cg_selectedPlayerName", cstr(&cx.cgs.clientinfo[ci].name));
+                trap_Cvar_Set(c"cg_selectedPlayerName", &cstr(&cx.cgs.clientinfo[ci].name));
                 trap_Cvar_Set(c"cg_selectedPlayer", &va!(c"%d", n));
                 cx.cgs.currentOrder = cx.cgs.clientinfo[ci].teamTask;
             }
@@ -419,7 +419,7 @@ fn CG_DrawPlayerStatus(cx: Cx, rect: &rectDef_t) {
 fn CG_DrawSelectedPlayerName(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, voice: qboolean, textStyle: c_int) {
     if let Some(ci) = selected_or_voice(cx, voice) {
         let name = cx.cgs.clientinfo[ci].name;
-        CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, cstr(&name), 0.0, 0, textStyle);
+        CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, &cstr(&name), 0.0, 0, textStyle);
     }
 }
 
@@ -599,7 +599,7 @@ fn flag_carrier(cx: &CgState, team: c_int, powerup: powerup_t) -> Option<usize> 
 fn CG_DrawBlueFlagName(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, textStyle: c_int) {
     if let Some(i) = flag_carrier(cx, TEAM_RED, PW_BLUEFLAG) {
         let name = cx.cgs.clientinfo[i].name;
-        CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, cstr(&name), 0.0, 0, textStyle);
+        CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, &cstr(&name), 0.0, 0, textStyle);
     }
 }
 
@@ -644,7 +644,7 @@ fn CG_DrawBlueFlagHead(cx: Cx, rect: &rectDef_t) {
 fn CG_DrawRedFlagName(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_t, textStyle: c_int) {
     if let Some(i) = flag_carrier(cx, TEAM_BLUE, PW_REDFLAG) {
         let name = cx.cgs.clientinfo[i].name;
-        CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, cstr(&name), 0.0, 0, textStyle);
+        CG_Text_Paint(cx, rect.x, rect.y + rect.h, scale, color, &cstr(&name), 0.0, 0, textStyle);
     }
 }
 
@@ -1260,7 +1260,7 @@ pub fn CG_DrawNewTeamInfo(
         let Some(ci) = sortedTeamPlayer(cx, i).and_then(|n| client(cx, n)) else { continue };
         let ci = cx.cgs.clientinfo[ci];
         if ci.infoValid != 0 && ci.team == cx.cg.snap().ps.persistant[PERS_TEAM as usize] {
-            len = CG_Text_Width(cx, cstr(&ci.name), scale, 0);
+            len = CG_Text_Width(cx, &cstr(&ci.name), scale, 0);
             if len as f32 > pwidth {
                 pwidth = len as f32;
             }
@@ -1335,7 +1335,7 @@ pub fn CG_DrawNewTeamInfo(
             leftOver = rect.w - xx as f32;
             maxx = xx as f32 + leftOver / 3.0;
 
-            CG_Text_Paint_Limit(cx, &mut maxx, xx as f32, y + text_y, scale, color, cstr(&ci.name), 0.0, 0);
+            CG_Text_Paint_Limit(cx, &mut maxx, xx as f32, y + text_y, scale, color, &cstr(&ci.name), 0.0, 0);
 
             let mut p = CG_ConfigString(cx, CS_LOCATIONS.wrapping_add(ci.location));
             if p.as_bytes().is_empty() {
@@ -1377,7 +1377,7 @@ pub fn CG_DrawTeamSpectators(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_
             cx.cg.spectatorTime = cx.cg.time.wrapping_add(10);
             if cx.cg.spectatorPaintX as f32 <= rect.x + 2.0 {
                 if cx.cg.spectatorOffset < cx.cg.spectatorLen {
-                    let width = CG_Text_Width(cx, suffix(&list, cx.cg.spectatorOffset), scale, 1);
+                    let width = CG_Text_Width(cx, &suffix(&list, cx.cg.spectatorOffset), scale, 1);
                     cx.cg.spectatorPaintX = cx.cg.spectatorPaintX.wrapping_add(width.wrapping_sub(1));
                     cx.cg.spectatorOffset = cx.cg.spectatorOffset.wrapping_add(1);
                 } else {
@@ -1407,7 +1407,7 @@ pub fn CG_DrawTeamSpectators(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_
             rect.y + rect.h - 3.0,
             scale,
             color,
-            suffix(&list, offset),
+            &suffix(&list, offset),
             0.0,
             0,
         );
@@ -1421,7 +1421,7 @@ pub fn CG_DrawTeamSpectators(cx: Cx, rect: &rectDef_t, scale: f32, color: &vec4_
                 rect.y + rect.h - 3.0,
                 scale,
                 color,
-                suffix(&list, 0),
+                &suffix(&list, 0),
                 0.0,
                 offset,
             );

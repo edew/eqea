@@ -604,7 +604,7 @@ pub fn player_die(
     }
 
     // if client is in a nodrop area, don't drop anything (but return CTF flags!)
-    contents = trap_PointContents(&g.ents[self_].r.currentOrigin, -1);
+    contents = { let a0 = g.ents[self_].r.currentOrigin; trap_PointContents(&a0, -1, g) };
     if contents & CONTENTS_NODROP as c_int == 0 {
         TossClientItems(self_, g);
     } else {
@@ -1193,7 +1193,7 @@ Returns qtrue if the inflictor can directly damage the target.  Used for
 explosions and melee attacks.
 ============
 */
-pub fn CanDamage(targ: EntNum, origin: &vec3_t, g: &Game) -> qboolean {
+pub fn CanDamage(targ: EntNum, origin: &vec3_t, g: &mut Game) -> qboolean {
     let mut dest: vec3_t = [0.0; 3];
     let mut tr: trace_t;
     let mut midpoint: vec3_t = [0.0; 3];
@@ -1206,7 +1206,7 @@ pub fn CanDamage(targ: EntNum, origin: &vec3_t, g: &Game) -> qboolean {
     VectorScale(&m, 0.5, &mut midpoint);
 
     VectorCopy(&midpoint, &mut dest);
-    tr = trap_Trace(origin, Some(vo), Some(vo), &dest, ENTITYNUM_NONE, MASK_SOLID);
+    tr = trap_Trace(origin, Some(vo), Some(vo), &dest, ENTITYNUM_NONE, MASK_SOLID, g);
     if tr.fraction == 1.0 || tr.entityNum == g.ents[targ].s.number {
         return qtrue;
     }
@@ -1216,7 +1216,7 @@ pub fn CanDamage(targ: EntNum, origin: &vec3_t, g: &Game) -> qboolean {
     VectorCopy(&midpoint, &mut dest);
     dest[0] += 15.0;
     dest[1] += 15.0;
-    tr = trap_Trace(origin, Some(vo), Some(vo), &dest, ENTITYNUM_NONE, MASK_SOLID);
+    tr = trap_Trace(origin, Some(vo), Some(vo), &dest, ENTITYNUM_NONE, MASK_SOLID, g);
     if tr.fraction == 1.0 {
         return qtrue;
     }
@@ -1224,7 +1224,7 @@ pub fn CanDamage(targ: EntNum, origin: &vec3_t, g: &Game) -> qboolean {
     VectorCopy(&midpoint, &mut dest);
     dest[0] += 15.0;
     dest[1] -= 15.0;
-    tr = trap_Trace(origin, Some(vo), Some(vo), &dest, ENTITYNUM_NONE, MASK_SOLID);
+    tr = trap_Trace(origin, Some(vo), Some(vo), &dest, ENTITYNUM_NONE, MASK_SOLID, g);
     if tr.fraction == 1.0 {
         return qtrue;
     }
@@ -1232,7 +1232,7 @@ pub fn CanDamage(targ: EntNum, origin: &vec3_t, g: &Game) -> qboolean {
     VectorCopy(&midpoint, &mut dest);
     dest[0] -= 15.0;
     dest[1] += 15.0;
-    tr = trap_Trace(origin, Some(vo), Some(vo), &dest, ENTITYNUM_NONE, MASK_SOLID);
+    tr = trap_Trace(origin, Some(vo), Some(vo), &dest, ENTITYNUM_NONE, MASK_SOLID, g);
     if tr.fraction == 1.0 {
         return qtrue;
     }
@@ -1240,7 +1240,7 @@ pub fn CanDamage(targ: EntNum, origin: &vec3_t, g: &Game) -> qboolean {
     VectorCopy(&midpoint, &mut dest);
     dest[0] -= 15.0;
     dest[1] -= 15.0;
-    tr = trap_Trace(origin, Some(vo), Some(vo), &dest, ENTITYNUM_NONE, MASK_SOLID);
+    tr = trap_Trace(origin, Some(vo), Some(vo), &dest, ENTITYNUM_NONE, MASK_SOLID, g);
     if tr.fraction == 1.0 {
         return qtrue;
     }
@@ -1281,7 +1281,7 @@ pub fn G_RadiusDamage(
         maxs[i] = origin[i] + radius;
     }
 
-    numListedEntities = trap_EntitiesInBox(&mins, &maxs, &mut entityList);
+    numListedEntities = trap_EntitiesInBox(&mins, &maxs, &mut entityList, g);
 
     let mut e: c_int = 0;
     while e < numListedEntities {

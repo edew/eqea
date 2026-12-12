@@ -59,8 +59,7 @@ pub struct CvarState {
     hash: [Vec<usize>; FILE_HASH_SIZE],
 }
 
-static CVARS: Global<CvarState> =
-    Global::new(CvarState { slots: Vec::new(), list: Vec::new(), hash: [const { Vec::new() }; FILE_HASH_SIZE] });
+q3shared::global!(static CVARS: CvarState = CvarState { slots: Vec::new(), list: Vec::new(), hash: [const { Vec::new() }; FILE_HASH_SIZE] };);
 
 /// The table, for one step that runs nothing that comes back here.
 fn st() -> Entered<'static, CvarState> {
@@ -305,7 +304,7 @@ pub fn Cvar_SetValue(var_name: &CStr, value: f32) -> ComResult<()> {
         (q3shared::cfmt!(c!("%f"), value as f64))(&mut val[..31])
     };
     debug_assert!(n >= 0);
-    Cvar_Set(var_name, q3core::cstr_raw::cstr(&val))
+    Cvar_Set(var_name, &q3core::cstr_raw::cstr(&val))
 }
 
 pub fn Cvar_Reset(var_name: &CStr) -> ComResult<()> {

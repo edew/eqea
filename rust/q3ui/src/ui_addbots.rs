@@ -44,7 +44,7 @@ pub struct addBotsMenuInfo_t {
 q3zero::zeroable!(addBotsMenuInfo_t);
 menu_items! { addBotsMenuInfo_t { arrows: Bitmap, up: Bitmap, down: Bitmap, bots: [Text], skill: List, team: List, go: Bitmap, back: Bitmap }
     /// ItemStr::Buf(0, n): the name of bot n
-    fn buf(&self, _a: u16, b: u16) -> &CStr {
+    fn buf(&self, _a: u16, b: u16) -> CString {
         cstr(&self.botnames[b as usize])
     }
 }
@@ -111,7 +111,7 @@ fn UI_AddBotsMenu_SetBotNames(ui: &Ui, a: &mut addBotsMenuInfo_t) {
     for n in 0..7 {
         // Past numBots this reads the zeroed tail (bot 0), as the C does.
         let info = UI_GetBotInfoByNumber(ui, a.sortedBotNums[(a.baseBotNum + n) as usize]);
-        Q_strncpyz(&mut a.botnames[n as usize], &Info_ValueForKey(info.unwrap_or(c""), c"name"));
+        Q_strncpyz(&mut a.botnames[n as usize], &Info_ValueForKey(&info.unwrap_or_default(), c"name"));
     }
 }
 
@@ -164,8 +164,8 @@ fn UI_AddBotsMenu_GetSortedBotNums(ui: &Ui, a: &mut addBotsMenuInfo_t) {
         let info1 = ui.gi.bot_info(num1);
         let info2 = ui.gi.bot_info(num2);
 
-        let name1 = Info_ValueForKey(info1.unwrap_or(c""), c"name");
-        let name2 = Info_ValueForKey(info2.unwrap_or(c""), c"name");
+        let name1 = Info_ValueForKey(&info1.unwrap_or_default(), c"name");
+        let name2 = Info_ValueForKey(&info2.unwrap_or_default(), c"name");
 
         Q_stricmp(&name1, &name2).cmp(&0)
     });
@@ -199,7 +199,7 @@ fn UI_AddBotsMenu_Init(ui: &mut Ui) -> Box<addBotsMenuInfo_t> {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
 
     trap_GetConfigString(CS_SERVERINFO as c_int, &mut info[..MAX_INFO_STRING as usize]);
-    let gametype = atoi(&Info_ValueForKey(cstr(&info), c"g_gametype"));
+    let gametype = atoi(&Info_ValueForKey(&cstr(&info), c"g_gametype"));
 
     let mut addBotsMenuInfo: Box<addBotsMenuInfo_t> = Box::new(q3zero::zeroed());
     let a = &mut *addBotsMenuInfo;

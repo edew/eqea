@@ -66,7 +66,7 @@ SpotWouldTelefrag
 
 ================
 */
-pub fn SpotWouldTelefrag(spot: EntNum, g: &Game) -> qboolean {
+pub fn SpotWouldTelefrag(spot: EntNum, g: &mut Game) -> qboolean {
     let mut i: c_int;
     let num: c_int;
     let mut touch: [c_int; MAX_GENTITIES as usize] = [0; MAX_GENTITIES as usize];
@@ -75,7 +75,7 @@ pub fn SpotWouldTelefrag(spot: EntNum, g: &Game) -> qboolean {
 
     VectorAdd(&g.ents[spot].s.origin, &playerMins, &mut mins);
     VectorAdd(&g.ents[spot].s.origin, &playerMaxs, &mut maxs);
-    num = trap_EntitiesInBox(&mins, &maxs, &mut touch);
+    num = trap_EntitiesInBox(&mins, &maxs, &mut touch, g);
 
     i = 0;
     while i < num {
@@ -329,7 +329,7 @@ pub fn CopyToBodyQue(ent: EntNum, g: &mut Game) {
     trap_UnlinkEntity(&mut g.ents[ent]);
 
     // if client is in a nodrop area, don't leave the body
-    contents = trap_PointContents(&g.ents[ent].s.origin, -1);
+    contents = { let a0 = g.ents[ent].s.origin; trap_PointContents(&a0, -1, g) };
     if contents & (CONTENTS_NODROP as c_int) != 0 {
         return;
     }
@@ -682,7 +682,7 @@ pub fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
     trap_GetUserinfo(clientNum, &mut userinfo);
 
     // check for malformed or illegal info strings
-    if !Info_Validate(cstr(&userinfo)) {
+    if !Info_Validate(&cstr(&userinfo)) {
         Q_strncpyz(&mut userinfo, c"\\name\\badinfo");
     }
     let userinfo = cstr(&userinfo).to_owned();
@@ -703,7 +703,7 @@ pub fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
     }
 
     // set name
-    Q_strncpyz(&mut oldname, cstr(&g.clients[client].pers.netname));
+    Q_strncpyz(&mut oldname, &cstr(&g.clients[client].pers.netname));
     s = Info_ValueForKey(userinfo, c"name");
     ClientCleanName(&s, &mut g.clients[client].pers.netname);
 
@@ -912,7 +912,7 @@ pub fn ClientConnect(clientNum: c_int, firstTime: qboolean, isBot: qboolean, g: 
     // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=500
     // recommanding PB based IP / GUID banning, the builtin system is pretty limited
     // check to see if they are on the banned IP list
-    value = Info_ValueForKey(cstr(&userinfo), c"ip");
+    value = Info_ValueForKey(&cstr(&userinfo), c"ip");
     if G_FilterPacket(&value, g) != 0 {
         return Some(CString::from(c"You are banned from this server."));
     }
@@ -922,9 +922,9 @@ pub fn ClientConnect(clientNum: c_int, firstTime: qboolean, isBot: qboolean, g: 
     //   this means this client is not running in our current process
     if (g.ents[ent].r.svFlags & SVF_BOT) == 0 && value.as_c_str() != c"localhost" {
         // check for a password
-        value = Info_ValueForKey(cstr(&userinfo), c"password");
+        value = Info_ValueForKey(&cstr(&userinfo), c"password");
         if g.cv.g_password.string[0] != 0
-            && Q_stricmp(cstr(&g.cv.g_password.string), c"none") != 0
+            && Q_stricmp(&cstr(&g.cv.g_password.string), c"none") != 0
             && cstr(&g.cv.g_password.string) != value.as_c_str()
         {
             return Some(CString::from(c"Invalid password"));
@@ -943,7 +943,7 @@ pub fn ClientConnect(clientNum: c_int, firstTime: qboolean, isBot: qboolean, g: 
 
     // read or initialize the session data
     if firstTime != 0 || g.level.newSession != 0 {
-        G_InitSessionData(client, cstr(&userinfo), g);
+        G_InitSessionData(client, &cstr(&userinfo), g);
     }
     G_ReadSessionData(client, g);
 
@@ -1151,7 +1151,7 @@ pub fn ClientSpawn(ent: EntNum, g: &mut Game) {
 
     trap_GetUserinfo(index, &mut userinfo);
     // set max health
-    g.clients[client].pers.maxHealth = atoi(&Info_ValueForKey(cstr(&userinfo), c"handicap"));
+    g.clients[client].pers.maxHealth = atoi(&Info_ValueForKey(&cstr(&userinfo), c"handicap"));
     if g.clients[client].pers.maxHealth < 1 || g.clients[client].pers.maxHealth > 100 {
         g.clients[client].pers.maxHealth = 100;
     }

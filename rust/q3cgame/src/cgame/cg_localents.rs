@@ -261,7 +261,7 @@ CG_AddFragment
 */
 pub fn CG_AddFragment(cx: Cx, le: usize) {
     let mut newOrigin: vec3_t = [0.0; 3];
-    let mut trace: trace_t;
+    let trace: trace_t;
 
     if cx.cg_localEntities[le].pos.trType == TR_STATIONARY {
         // sink into the ground if near the removal time

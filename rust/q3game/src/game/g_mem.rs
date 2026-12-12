@@ -45,6 +45,11 @@ pub fn G_Alloc(size: c_int, g: &mut Game) {
 static INTERNED: std::sync::Mutex<std::collections::BTreeSet<&'static CStr>> =
     std::sync::Mutex::new(std::collections::BTreeSet::new());
 
+/// Forgets the strings made so far (the module's globals start over)
+pub fn reset() {
+    INTERNED.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
 /// `s`, as a string that lives as long as the process
 pub fn intern(s: &CStr) -> &'static CStr {
     let mut set = INTERNED.lock().unwrap_or_else(|e| e.into_inner());

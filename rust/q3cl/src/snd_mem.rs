@@ -231,7 +231,7 @@ pub fn S_LoadSound(snd: &mut Sound, sfx: usize) -> ComResult<c_int> {
 
     // load it in
     let name = snd.s_knownSfx[sfx].soundName;
-    let Some(file) = FS_ReadFile(cstr(&name))? else {
+    let Some(file) = FS_ReadFile(&cstr(&name))? else {
         return Ok(QFALSE);
     };
 

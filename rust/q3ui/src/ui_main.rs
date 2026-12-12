@@ -45,7 +45,7 @@ impl UiExports for UiModule {
         UI_DrawConnectScreen(&mut enter(), overlay as qboolean)
     }
     fn HasUniqueCDKey(&self) -> bool {
-        enter();
+        // the client asks this from inside UI_Init, which holds the state
         // mod authors need to observe this
         true // bk010117 - change this to qfalse for mods!
     }

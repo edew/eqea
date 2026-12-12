@@ -215,7 +215,7 @@ struct FsState {
     last_valid_game: Vec<u8>,
 }
 
-static FS: Global<FsState> = Global::new(FsState {
+q3shared::global!(static FS: FsState = FsState {
     gamedir: Vec::new(),
     searchpaths: Vec::new(),
     pack_files: 0,
@@ -228,7 +228,7 @@ static FS: Global<FsState> = Global::new(FsState {
     server_referenced_pak_names: Vec::new(),
     last_valid_base: Vec::new(),
     last_valid_game: Vec::new(),
-});
+};);
 
 /// The state, for one step. Nearly everything here can print, and
 /// Com_Printf writes qconsole.log through FS_Write, so a guard is a

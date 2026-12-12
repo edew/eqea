@@ -63,13 +63,13 @@ pub(crate) fn SV_GetPlayerByName(sv: &ServerState) -> Option<usize> {
         if c.state == 0 {
             continue;
         }
-        if Q_stricmp(cstr(&c.name), &s) == 0 {
+        if Q_stricmp(&cstr(&c.name), &s) == 0 {
             return Some(i);
         }
 
-        Q_strncpyz(&mut cleanName, cstr(&c.name));
+        Q_strncpyz(&mut cleanName, &cstr(&c.name));
         Q_CleanStr(&mut cleanName);
-        if Q_stricmp(cstr(&cleanName), &s) == 0 {
+        if Q_stricmp(&cstr(&cleanName), &s) == 0 {
             return Some(i);
         }
     }
@@ -126,7 +126,7 @@ pub fn SV_Map_f() -> ComResult<()> {
     // make sure the level exists before trying to change, so that
     // a typo at the server console won't end the game
     com_sprintf!(&mut expanded, c"maps/%s.bsp", map);
-    if FS_ReadFile(cstr(&expanded))?.is_none() {
+    if FS_ReadFile(&cstr(&expanded))?.is_none() {
         com_printf!(c"Can't find map %s\n", expanded);
         return Ok(());
     }
@@ -161,7 +161,7 @@ pub fn SV_Map_f() -> ComResult<()> {
     Q_strncpyz(&mut mapname, &map);
 
     // start up the map
-    SV_SpawnServer(sv, cstr(&mapname), killBots)?;
+    SV_SpawnServer(sv, &cstr(&mapname), killBots)?;
 
     // set the cheat value
     // if the level was started with "map <levelname>", then
@@ -212,7 +212,7 @@ pub fn SV_MapRestart_f() -> ComResult<()> {
         // restart the map the slow way
         Q_strncpyz(&mut mapname, &Cvar_VariableString(c"mapname"));
 
-        SV_SpawnServer(sv, cstr(&mapname), 0)?;
+        SV_SpawnServer(sv, &cstr(&mapname), 0)?;
         return Ok(());
     }
 
@@ -608,7 +608,7 @@ pub fn SV_DumpUser_f() -> ComResult<()> {
 
     com_printf!(c"userinfo\n");
     com_printf!(c"--------\n");
-    Info_Print(cstr(&sv.svs.clients[cl].userinfo));
+    Info_Print(&cstr(&sv.svs.clients[cl].userinfo));
     Ok(())
 }
 

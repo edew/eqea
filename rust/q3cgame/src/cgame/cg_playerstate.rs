@@ -15,7 +15,7 @@ const PREDICTED_EVENT_MASK: c_int = MAX_PREDICTED_EVENTS - 1;
 
 /// CG_CheckAmmo: if the ammo has gone low enough to generate the warning,
 /// play a sound
-pub fn CG_CheckAmmo(mut cx: Cx) {
+pub fn CG_CheckAmmo(cx: Cx) {
     // see about how many seconds of ammo we have remaining
     let weapons = cx.cg.snap().ps.stats[STAT_WEAPONS as usize];
     let mut total: c_int = 0;
@@ -56,7 +56,7 @@ pub fn CG_CheckAmmo(mut cx: Cx) {
     }
 }
 
-pub fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pitchByte: c_int, damage: c_int) {
+pub fn CG_DamageFeedback(cx: Cx, yawByte: c_int, pitchByte: c_int, damage: c_int) {
     let mut dir: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
 
@@ -142,7 +142,7 @@ pub fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pitchByte: c_int, damage: c
 }
 
 /// CG_Respawn: a respawn happened this snapshot
-pub fn CG_Respawn(mut cx: Cx) {
+pub fn CG_Respawn(cx: Cx) {
     // no error decay on player movement
     cx.cg.thisFrameTeleport = qtrue;
 
@@ -153,7 +153,7 @@ pub fn CG_Respawn(mut cx: Cx) {
     cx.cg.weaponSelect = cx.cg.snap().ps.weapon;
 }
 
-pub fn CG_CheckPlayerstateEvents(mut cx: Cx, ps: &playerState_t, ops: &playerState_t) {
+pub fn CG_CheckPlayerstateEvents(cx: Cx, ps: &playerState_t, ops: &playerState_t) {
     if ps.externalEvent != 0 && ps.externalEvent != ops.externalEvent {
         let cent = EntRef::Ent(ps.clientNum as usize);
         cx.cent_mut(cent).currentState.event = ps.externalEvent;
@@ -187,7 +187,7 @@ pub fn CG_CheckPlayerstateEvents(mut cx: Cx, ps: &playerState_t, ops: &playerSta
     }
 }
 
-fn pushReward(mut cx: Cx, sfx: sfxHandle_t, shader: qhandle_t, rewardCount: c_int) {
+fn pushReward(cx: Cx, sfx: sfxHandle_t, shader: qhandle_t, rewardCount: c_int) {
     if cx.cg.rewardStack < (MAX_REWARDSTACK - 1) {
         cx.cg.rewardStack += 1;
         let slot = cx.cg.rewardStack as usize;
@@ -199,7 +199,7 @@ fn pushReward(mut cx: Cx, sfx: sfxHandle_t, shader: qhandle_t, rewardCount: c_in
     }
 }
 
-pub fn CG_CheckLocalSounds(mut cx: Cx, ps: &playerState_t, ops: &playerState_t) {
+pub fn CG_CheckLocalSounds(cx: Cx, ps: &playerState_t, ops: &playerState_t) {
     let pers = |p: &playerState_t, k: persEnum_t| p.persistant[k as usize];
     let local = |sfx: sfxHandle_t| trap_S_StartLocalSound(sfx, CHAN_LOCAL_SOUND as c_int);
     let announce = |sfx: sfxHandle_t| trap_S_StartLocalSound(sfx, CHAN_ANNOUNCER as c_int);
@@ -365,7 +365,7 @@ pub fn CG_CheckLocalSounds(mut cx: Cx, ps: &playerState_t, ops: &playerState_t) 
     }
 }
 
-pub fn CG_TransitionPlayerState(mut cx: Cx, ps: &playerState_t, ops: &mut playerState_t) {
+pub fn CG_TransitionPlayerState(cx: Cx, ps: &playerState_t, ops: &mut playerState_t) {
     // check for changing follow mode
     if ps.clientNum != ops.clientNum {
         cx.cg.thisFrameTeleport = qtrue;

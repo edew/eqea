@@ -377,7 +377,7 @@ pub fn CL_Record_f() -> ComResult<()> {
             Q_strncpyz(&mut cl.demoName, &CL_DemoFilename(number));
             com_sprintf!(&mut name, c"demos/%s.dm_%d", cstr(&cl.demoName), PROTOCOL_VERSION);
 
-            let len = FS_FileSize(cstr(&name))?;
+            let len = FS_FileSize(&cstr(&name))?;
             if len <= 0 {
                 break; // file doesn't exist
             }
@@ -388,7 +388,7 @@ pub fn CL_Record_f() -> ComResult<()> {
     // open the demo file
 
     com_printf!(c"recording to %s.\n", name);
-    cl.clc.demofile = FS_FOpenFileWrite(cstr(&name))?;
+    cl.clc.demofile = FS_FOpenFileWrite(&cstr(&name))?;
     if cl.clc.demofile == 0 {
         com_printf!(c"ERROR: couldn't open.\n");
         return Ok(());
@@ -694,7 +694,7 @@ fn next_demo(g: &mut ClGuard) -> ComResult<()> {
     }
 
     Cvar_Set(c"nextdemo", c"")?;
-    Cbuf_AddText(cstr(&v));
+    Cbuf_AddText(&cstr(&v));
     Cbuf_AddText(c"\n");
     g.released(Cbuf_Execute)?;
     Ok(())
@@ -778,7 +778,7 @@ pub fn CL_MapLoading() -> ComResult<()> {
     g.cls.keyCatchers = 0;
 
     // if we are already connected to the local host, stay connected
-    if g.cls.state >= CA_CONNECTED && Q_stricmp(cstr(&g.cls.servername), c"localhost") == 0 {
+    if g.cls.state >= CA_CONNECTED && Q_stricmp(&cstr(&g.cls.servername), c"localhost") == 0 {
         g.cls.state = CA_CONNECTED; // so the connect screen is drawn
         g.cls.updateInfoString.fill(0);
         g.clc.serverMessage.fill(0);
@@ -795,7 +795,7 @@ pub fn CL_MapLoading() -> ComResult<()> {
         SCR_UpdateScreen(&mut g)?;
         g.clc.connectTime = -RETRANSMIT_TIMEOUT;
         let name = g.cls.servername;
-        string_to_adr(cstr(&name), &mut g.clc.serverAddress);
+        string_to_adr(&cstr(&name), &mut g.clc.serverAddress);
         // we don't need a challenge on the localhost
 
         check_for_resend(&mut g)?;
@@ -960,8 +960,8 @@ fn request_motd(cl: &mut ClState) {
     let ms = Com_Milliseconds();
     com_sprintf!(&mut cl.cls.updateChallenge, c"%i", (r1.wrapping_shl(16) ^ r2) ^ ms);
 
-    Info_SetValueForKey(&mut info, c"challenge", cstr(&cl.cls.updateChallenge));
-    Info_SetValueForKey(&mut info, c"renderer", cstr(&cl.cls.glconfig.renderer_string));
+    Info_SetValueForKey(&mut info, c"challenge", &cstr(&cl.cls.updateChallenge));
+    Info_SetValueForKey(&mut info, c"renderer", &cstr(&cl.cls.glconfig.renderer_string));
     Info_SetValueForKey(&mut info, c"version", &com_version.get().string());
 
     net_out_of_band_print!(NS_CLIENT, cl.cls.updateServer, c"getmotd \"%s\"\n", info);
@@ -1218,7 +1218,7 @@ pub fn CL_Connect_f() -> ComResult<()> {
     Q_strncpyz(&mut g.cls.servername, &server_name);
 
     let name = g.cls.servername;
-    if !string_to_adr(cstr(&name), &mut g.clc.serverAddress) {
+    if !string_to_adr(&cstr(&name), &mut g.clc.serverAddress) {
         com_printf!(c"Bad server address\n");
         g.cls.state = CA_DISCONNECTED;
         return Ok(());
@@ -1314,7 +1314,7 @@ fn send_pure_checksums(cl: &mut ClState) -> ComResult<()> {
     for c in cMsg.iter_mut().take(2) {
         *c = c.wrapping_add(10);
     }
-    CL_AddReliableCommand(cl, cstr(&cMsg))?;
+    CL_AddReliableCommand(cl, &cstr(&cMsg))?;
     Ok(())
 }
 
@@ -1757,7 +1757,7 @@ fn motd_packet(cl: &mut ClState, from: netadr_t) -> ComResult<()> {
 
     // check challenge
     let challenge = Info_ValueForKey(&info, c"challenge");
-    if challenge.as_c_str() != cstr(&cl.cls.updateChallenge) {
+    if *challenge.as_c_str() != *cstr(&cl.cls.updateChallenge) {
         return Ok(());
     }
 
@@ -2845,7 +2845,7 @@ pub fn server_status(
     if NET_CompareAdr(to, serverStatus.address) != 0 {
         // if we recieved an response for this server status request
         if serverStatus.pending == 0 {
-            Q_strncpyz(serverStatusString, cstr(&serverStatus.string));
+            Q_strncpyz(serverStatusString, &cstr(&serverStatus.string));
             serverStatus.retrieved = qtrue;
             serverStatus.startTime = 0;
             return Ok(QTRUE);
@@ -3147,7 +3147,7 @@ pub fn CL_GetPing(cl: &mut ClState, n: c_int, buf: &mut [c_char], pingtime: &mut
         }
     }
 
-    CL_SetServerInfoByAddress(cl, p.adr, Some(cstr(&p.info)), p.time);
+    CL_SetServerInfoByAddress(cl, p.adr, Some(&cstr(&p.info)), p.time);
 
     *pingtime = time;
 }
@@ -3162,7 +3162,7 @@ pub fn get_ping_info(cl: &mut ClState, n: c_int, buf: &mut [c_char]) {
         return;
     }
 
-    Q_strncpyz(buf, cstr(&cl.cl_pinglist[n as usize].info));
+    Q_strncpyz(buf, &cstr(&cl.cl_pinglist[n as usize].info));
 }
 
 /*

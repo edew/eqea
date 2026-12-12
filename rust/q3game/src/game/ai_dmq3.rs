@@ -72,6 +72,13 @@ impl Game {
     }
 }
 
+/// `BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, fov, ent)`
+fn bot_entity_visible(bs: usize, fov: f32, ent: c_int, g: &mut Game) -> f32 {
+    let b = g.bsr(bs);
+    let (entitynum, eye, viewangles) = (b.entitynum, b.eye, b.viewangles);
+    BotEntityVisible(entitynum, &eye, &viewangles, fov, ent, g)
+}
+
 /// `bs->ainode == node`
 #[inline(always)]
 fn ainode_is(bs: usize, node: fn(usize, &mut Game) -> c_int, g: &mut Game) -> bool {
@@ -123,7 +130,7 @@ pub fn BotSetUserInfo(bs: usize, key: &CStr, value: &CStr, g: &mut Game) {
 
     trap_GetUserinfo(g.bsr(bs).client, &mut userinfo);
     Info_SetValueForKey(&mut userinfo, key, value);
-    trap_SetUserinfo(g.bsr(bs).client, cstr(&userinfo));
+    trap_SetUserinfo(g.bsr(bs).client, &cstr(&userinfo));
     ClientUserinfoChanged(g.bsr(bs).client, g);
 }
 
@@ -159,9 +166,9 @@ pub fn BotTeam(bs: usize, g: &mut Game) -> c_int {
     }
     trap_GetConfigstring(CS_PLAYERS + g.bsr(bs).client, &mut info);
     //
-    if atoi(&Info_ValueForKey(cstr(&info), c"t")) == TEAM_RED {
+    if atoi(&Info_ValueForKey(&cstr(&info), c"t")) == TEAM_RED {
         return TEAM_RED;
-    } else if atoi(&Info_ValueForKey(cstr(&info), c"t")) == TEAM_BLUE {
+    } else if atoi(&Info_ValueForKey(&cstr(&info), c"t")) == TEAM_BLUE {
         return TEAM_BLUE;
     }
     TEAM_FREE
@@ -1431,15 +1438,15 @@ pub fn BotPointAreaNum(origin: &vec3_t) -> c_int {
 ClientName
 ==================
 */
-pub fn ClientName(client: c_int, name: &mut [c_char]) -> &CStr {
+pub fn ClientName(client: c_int, name: &mut [c_char]) -> CString {
     let mut buf: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
 
     if client < 0 || client >= MAX_CLIENTS {
         botai_print!(PRT_ERROR, c"ClientName: client out of range\n");
-        return c"[client out of range]";
+        return c"[client out of range]".to_owned();
     }
     trap_GetConfigstring(CS_PLAYERS + client, &mut buf);
-    Q_strncpyz(name, &Info_ValueForKey(cstr(&buf), c"n"));
+    Q_strncpyz(name, &Info_ValueForKey(&cstr(&buf), c"n"));
     Q_CleanStr(name);
     cstr(name)
 }
@@ -1460,7 +1467,7 @@ pub fn ClientFromName(name: &CStr, g: &mut Game) -> c_int {
     while i < g.ai.ClientFromName_maxclients && i < MAX_CLIENTS {
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         Q_CleanStr(&mut buf);
-        if Q_stricmp(&Info_ValueForKey(cstr(&buf), c"n"), name) == 0 {
+        if Q_stricmp(&Info_ValueForKey(&cstr(&buf), c"n"), name) == 0 {
             return i;
         }
         i += 1;
@@ -1488,7 +1495,7 @@ pub fn ClientOnSameTeamFromName(bs: usize, name: &CStr, g: &mut Game) -> c_int {
         }
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         Q_CleanStr(&mut buf);
-        if Q_stricmp(&Info_ValueForKey(cstr(&buf), c"n"), name) == 0 {
+        if Q_stricmp(&Info_ValueForKey(&cstr(&buf), c"n"), name) == 0 {
             return i;
         }
         i += 1;
@@ -1525,7 +1532,7 @@ pub fn stristr(str_: &CStr, charset: &CStr) -> Option<usize> {
 EasyClientName
 ==================
 */
-pub fn EasyClientName(client: c_int, buf: &mut [c_char]) -> &CStr {
+pub fn EasyClientName(client: c_int, buf: &mut [c_char]) -> CString {
     let mut i: usize;
     let mut c: c_char;
     let mut name: [c_char; 128] = [0; 128];
@@ -1583,7 +1590,7 @@ pub fn EasyClientName(client: c_int, buf: &mut [c_char]) -> &CStr {
             memmove_str(&mut name, ptr, ptr + 1);
         }
     }
-    Q_strncpyz(buf, cstr(&name));
+    Q_strncpyz(buf, &cstr(&name));
     cstr(buf)
 }
 
@@ -1734,7 +1741,7 @@ pub fn BotCheckItemPickup(bs: usize, oldinventory: &[c_int], g: &mut Game) {
 
         if offence >= 0 {
             let teamleader = g.bsr(bs).teamleader;
-            leader = ClientFromName(cstr(&teamleader), g);
+            leader = ClientFromName(&cstr(&teamleader), g);
             if offence != 0 {
                 if g.bsr(bs).teamtaskpreference & TEAMTP_ATTACKER == 0 {
                     // if we have a bot team leader
@@ -1983,14 +1990,16 @@ pub fn BotUseKamikaze(bs: usize, g: &mut Game) {
         // Square(KAMIKAZE_DIST * 0.9), folded
         let d = KAMIKAZE_DIST as f64 * 0.9;
         if VectorLengthSquared(&dir) < (d * d) as f32 {
+            let bs_eye = g.bsr(bs).eye;
             BotAI_Trace(
                 &mut trace,
-                &g.bsr(bs).eye,
+                &bs_eye,
                 &vec3_origin,
                 &vec3_origin,
                 &target,
                 g.bsr(bs).client,
                 CONTENTS_SOLID,
+                    g,
             );
             if trace.fraction >= 1.0 || trace.ent == goal.entitynum {
                 trap_EA_Use(g.bsr(bs).client);
@@ -2042,7 +2051,8 @@ fn use_if_goal_visible(bs: usize, goal: &bot_goal_t, range: c_int, g: &mut Game)
     target[2] += 1.0;
     VectorSubtract(&g.bsr(bs).origin, &target, &mut dir);
     if VectorLengthSquared(&dir) < (range * range) as f32 {
-        BotAI_Trace(&mut trace, &g.bsr(bs).eye, &vec3_origin, &vec3_origin, &target, g.bsr(bs).client, CONTENTS_SOLID);
+        let eye = g.bsr(bs).eye;
+        BotAI_Trace(&mut trace, &eye, &vec3_origin, &vec3_origin, &target, g.bsr(bs).client, CONTENTS_SOLID, g);
         if trace.fraction >= 1.0 || trace.ent == goal.entitynum {
             trap_EA_Use(g.bsr(bs).client);
             return true;
@@ -2198,7 +2208,7 @@ pub fn BotIsObserver(bs: usize, g: &mut Game) -> qboolean {
         return qtrue;
     }
     trap_GetConfigstring(CS_PLAYERS + g.bsr(bs).client, &mut buf);
-    if atoi(&Info_ValueForKey(cstr(&buf), c"t")) == TEAM_SPECTATOR {
+    if atoi(&Info_ValueForKey(&cstr(&buf), c"t")) == TEAM_SPECTATOR {
         return qtrue;
     }
     qfalse
@@ -2227,7 +2237,7 @@ pub fn BotInLavaOrSlime(bs: usize, g: &mut Game) -> qboolean {
 
     VectorCopy(&g.bsr(bs).origin, &mut feet);
     feet[2] -= 23.0;
-    (trap_AAS_PointContents(&feet) & (CONTENTS_LAVA | CONTENTS_SLIME)) as qboolean
+    (trap_AAS_PointContents(&feet, g) & (CONTENTS_LAVA | CONTENTS_SLIME)) as qboolean
 }
 
 /*
@@ -2269,7 +2279,7 @@ BotFindWayPoint
 pub fn BotFindWayPoint(waypoints: Idx, name: &CStr, g: &mut Game) -> Idx {
     let mut wp = waypoints;
     while wp.is_some() {
-        if Q_stricmp(cstr(&waypoint(wp, g).name), name) == 0 {
+        if Q_stricmp(&cstr(&waypoint(wp, g).name), name) == 0 {
             return wp;
         }
         wp = waypoint(wp, g).next;
@@ -2697,14 +2707,14 @@ pub fn BotWantsToCamp(bs: usize, g: &mut Game) -> c_int {
     }
     //find the closest camp spot
     besttraveltime = 99999;
-    cs = trap_BotGetNextCampSpotGoal(0, &mut goal);
+    cs = trap_BotGetNextCampSpotGoal(0, &mut goal, g);
     while cs != 0 {
         traveltime = trap_AAS_AreaTravelTimeToGoalArea(g.bsr(bs).areanum, &g.bsr(bs).origin, goal.areanum, TFL_DEFAULT);
         if traveltime != 0 && traveltime < besttraveltime {
             besttraveltime = traveltime;
             bestgoal = goal;
         }
-        cs = trap_BotGetNextCampSpotGoal(cs, &mut goal);
+        cs = trap_BotGetNextCampSpotGoal(cs, &mut goal, g);
     }
     if besttraveltime > 150 {
         return qfalse as c_int;
@@ -2725,10 +2735,10 @@ pub fn BotDontAvoid(bs: usize, itemname: &CStr, g: &mut Game) {
     let mut goal: bot_goal_t = q3zero::zeroed();
     let mut num: c_int;
 
-    num = trap_BotGetLevelItemGoal(-1, itemname, &mut goal);
+    num = trap_BotGetLevelItemGoal(-1, itemname, &mut goal, g);
     while num >= 0 {
         trap_BotRemoveFromAvoidGoals(g.bsr(bs).gs, goal.number);
-        num = trap_BotGetLevelItemGoal(num, itemname, &mut goal);
+        num = trap_BotGetLevelItemGoal(num, itemname, &mut goal, g);
     }
 }
 
@@ -2789,14 +2799,16 @@ pub fn BotRoamGoal(bs: usize, goal: &mut vec3_t, g: &mut Game) {
         //add a random value to the z-coordinate (NOTE: 48 = maxjump?)
         bestorg[2] += (2 * 48) as f32 * crandom();
         //trace a line from the origin to the roam target
+        let bs_origin = g.bsr(bs).origin;
         BotAI_Trace(
             &mut trace,
-            &g.bsr(bs).origin,
+            &bs_origin,
             &vec3_origin,
             &vec3_origin,
             &bestorg,
             g.bsr(bs).entitynum,
             MASK_SOLID,
+                    g,
         );
         //direction and length towards the roam target
         VectorSubtract(&trace.endpos, &g.bsr(bs).origin, &mut dir);
@@ -2818,11 +2830,12 @@ pub fn BotRoamGoal(bs: usize, goal: &mut vec3_t, g: &mut Game) {
                 &belowbestorg,
                 g.bsr(bs).entitynum,
                 MASK_SOLID,
+                    g,
             );
             //
             if trace.startsolid == 0 {
                 trace.endpos[2] += 1.0;
-                pc = trap_PointContents(&trace.endpos, g.bsr(bs).entitynum);
+                pc = trap_PointContents(&trace.endpos, g.bsr(bs).entitynum, g);
                 if pc & (CONTENTS_LAVA | CONTENTS_SLIME) == 0 {
                     VectorCopy(&bestorg, goal);
                     return;
@@ -2873,7 +2886,7 @@ pub fn BotAttackMove(bs: usize, tfl: c_int, g: &mut Game) -> bot_moveresult_t {
         //initialize the movement state
         BotSetupForMovement(bs, g);
         //move towards the goal
-        trap_BotMoveToGoal(&mut moveresult, g.bsr(bs).ms, &goal, tfl);
+        trap_BotMoveToGoal(&mut moveresult, g.bsr(bs).ms, &goal, tfl, g);
         return moveresult;
     }
     //
@@ -2929,12 +2942,12 @@ pub fn BotAttackMove(bs: usize, tfl: c_int, g: &mut Game) -> bot_moveresult_t {
     if attack_skill <= 0.4 {
         //just walk to or away from the enemy
         if dist > attack_dist + attack_range {
-            if trap_BotMoveInDirection(g.bsr(bs).ms, &forward, 400.0, movetype) != 0 {
+            if trap_BotMoveInDirection(g.bsr(bs).ms, &forward, 400.0, movetype, g) != 0 {
                 return moveresult;
             }
         }
         if dist < attack_dist - attack_range {
-            if trap_BotMoveInDirection(g.bsr(bs).ms, &backward, 400.0, movetype) != 0 {
+            if trap_BotMoveInDirection(g.bsr(bs).ms, &backward, 400.0, movetype, g) != 0 {
                 return moveresult;
             }
         }
@@ -2981,7 +2994,7 @@ pub fn BotAttackMove(bs: usize, tfl: c_int, g: &mut Game) -> bot_moveresult_t {
             }
         }
         //perform the movement
-        if trap_BotMoveInDirection(g.bsr(bs).ms, &sideward, 400.0, movetype) != 0 {
+        if trap_BotMoveInDirection(g.bsr(bs).ms, &sideward, 400.0, movetype, g) != 0 {
             return moveresult;
         }
         //movement failed, flip the strafe direction
@@ -3015,7 +3028,7 @@ pub fn BotSameTeam(bs: usize, entnum: c_int, g: &mut Game) -> c_int {
         trap_GetConfigstring(CS_PLAYERS + g.bsr(bs).client, &mut info1);
         trap_GetConfigstring(CS_PLAYERS + entnum, &mut info2);
         //
-        if atoi(&Info_ValueForKey(cstr(&info1), c"t")) == atoi(&Info_ValueForKey(cstr(&info2), c"t")) {
+        if atoi(&Info_ValueForKey(&cstr(&info1), c"t")) == atoi(&Info_ValueForKey(&cstr(&info2), c"t")) {
             return qtrue as c_int;
         }
     }
@@ -3063,7 +3076,7 @@ BotEntityVisible
 returns visibility in the range [0, 1] taking fog and water surfaces into account
 ==================
 */
-pub fn BotEntityVisible(viewer: c_int, eye: &vec3_t, viewangles: &vec3_t, fov: f32, ent: c_int) -> f32 {
+pub fn BotEntityVisible(viewer: c_int, eye: &vec3_t, viewangles: &vec3_t, fov: f32, ent: c_int, g: &mut Game) -> f32 {
     let mut i: c_int;
     let mut contents_mask: c_int;
     let mut passent: c_int;
@@ -3097,7 +3110,7 @@ pub fn BotEntityVisible(viewer: c_int, eye: &vec3_t, viewangles: &vec3_t, fov: f
         return 0.0;
     }
     //
-    pc = trap_AAS_PointContents(eye);
+    pc = trap_AAS_PointContents(eye, g);
     infog = pc & CONTENTS_FOG;
     inwater = pc & (CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER);
     //
@@ -3113,7 +3126,7 @@ pub fn BotEntityVisible(viewer: c_int, eye: &vec3_t, viewangles: &vec3_t, fov: f
         VectorCopy(eye, &mut start);
         VectorCopy(&middle, &mut end);
         //if the entity is in water, lava or slime
-        if trap_AAS_PointContents(&middle) & (CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER) != 0 {
+        if trap_AAS_PointContents(&middle, g) & (CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER) != 0 {
             contents_mask |= CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER;
         }
         //if eye is in water, lava or slime
@@ -3127,7 +3140,7 @@ pub fn BotEntityVisible(viewer: c_int, eye: &vec3_t, viewangles: &vec3_t, fov: f
             contents_mask ^= CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER;
         }
         //trace from start to end
-        BotAI_Trace(&mut trace, &start, &vec3_origin, &vec3_origin, &end, passent, contents_mask);
+        BotAI_Trace(&mut trace, &start, &vec3_origin, &vec3_origin, &end, passent, contents_mask, g);
         //if water was hit
         waterfactor = 1.0;
         if trace.contents & (CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER) != 0 {
@@ -3136,7 +3149,7 @@ pub fn BotEntityVisible(viewer: c_int, eye: &vec3_t, viewangles: &vec3_t, fov: f
                 //trace through the water
                 contents_mask &= !(CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER);
                 let start = trace.endpos;
-                BotAI_Trace(&mut trace, &start, &vec3_origin, &vec3_origin, &end, passent, contents_mask);
+                BotAI_Trace(&mut trace, &start, &vec3_origin, &vec3_origin, &end, passent, contents_mask, g);
                 waterfactor = 0.5;
             }
         }
@@ -3144,18 +3157,18 @@ pub fn BotEntityVisible(viewer: c_int, eye: &vec3_t, viewangles: &vec3_t, fov: f
         if trace.fraction >= 1.0 || trace.ent == hitent {
             //check for fog, assuming there's only one fog brush where
             //either the viewer or the entity is in or both are in
-            otherinfog = trap_AAS_PointContents(&middle) & CONTENTS_FOG;
+            otherinfog = trap_AAS_PointContents(&middle, g) & CONTENTS_FOG;
             if infog != 0 && otherinfog != 0 {
                 VectorSubtract(&trace.endpos, eye, &mut dir);
                 squaredfogdist = VectorLengthSquared(&dir);
             } else if infog != 0 {
                 VectorCopy(&trace.endpos, &mut start);
-                BotAI_Trace(&mut trace, &start, &vec3_origin, &vec3_origin, eye, viewer, CONTENTS_FOG);
+                BotAI_Trace(&mut trace, &start, &vec3_origin, &vec3_origin, eye, viewer, CONTENTS_FOG, g);
                 VectorSubtract(eye, &trace.endpos, &mut dir);
                 squaredfogdist = VectorLengthSquared(&dir);
             } else if otherinfog != 0 {
                 VectorCopy(&trace.endpos, &mut end);
-                BotAI_Trace(&mut trace, eye, &vec3_origin, &vec3_origin, &end, viewer, CONTENTS_FOG);
+                BotAI_Trace(&mut trace, eye, &vec3_origin, &vec3_origin, &end, viewer, CONTENTS_FOG, g);
                 VectorSubtract(&end, &trace.endpos, &mut dir);
                 squaredfogdist = VectorLengthSquared(&dir);
             } else {
@@ -3237,7 +3250,8 @@ pub fn BotFindEnemy(bs: usize, curenemy: c_int, g: &mut Game) -> c_int {
         //if the obelisk is visible
         VectorCopy(&goal.origin, &mut target);
         target[2] += 1.0;
-        BotAI_Trace(&mut trace, &g.bsr(bs).eye, &vec3_origin, &vec3_origin, &target, g.bsr(bs).client, CONTENTS_SOLID);
+        let eye = g.bsr(bs).eye;
+        BotAI_Trace(&mut trace, &eye, &vec3_origin, &vec3_origin, &target, g.bsr(bs).client, CONTENTS_SOLID, g);
         if trace.fraction >= 1.0 || trace.ent == goal.entitynum {
             if goal.entitynum == g.bsr(bs).enemy {
                 return qfalse as c_int;
@@ -3317,7 +3331,7 @@ pub fn BotFindEnemy(bs: usize, curenemy: c_int, g: &mut Game) -> c_int {
             f = (90 + 90) as f32 - (90.0 - sq / (810 * 9) as f32);
         }
         //check if the enemy is visible
-        vis = BotEntityVisible(g.bsr(bs).entitynum, &g.bsr(bs).eye, &g.bsr(bs).viewangles, f, i);
+        vis = bot_entity_visible(bs, f, i, g);
         if vis <= 0.0 {
             continue;
         }
@@ -3384,7 +3398,7 @@ pub fn BotTeamFlagCarrierVisible(bs: usize, g: &mut Game) -> c_int {
             continue;
         }
         //if the flag carrier is not visible
-        vis = BotEntityVisible(g.bsr(bs).entitynum, &g.bsr(bs).eye, &g.bsr(bs).viewangles, 360.0, i);
+        vis = bot_entity_visible(bs, 360.0, i, g);
         if vis <= 0.0 {
             continue;
         }
@@ -3465,7 +3479,7 @@ pub fn BotEnemyFlagCarrierVisible(bs: usize, g: &mut Game) -> c_int {
             continue;
         }
         //if the flag carrier is not visible
-        vis = BotEntityVisible(g.bsr(bs).entitynum, &g.bsr(bs).eye, &g.bsr(bs).viewangles, 360.0, i);
+        vis = bot_entity_visible(bs, 360.0, i, g);
         if vis <= 0.0 {
             continue;
         }
@@ -3523,7 +3537,7 @@ pub fn BotVisibleTeamMatesAndEnemies(
             continue;
         }
         //if the flag carrier is not visible
-        vis = BotEntityVisible(g.bsr(bs).entitynum, &g.bsr(bs).eye, &g.bsr(bs).viewangles, 360.0, i);
+        vis = bot_entity_visible(bs, 360.0, i, g);
         if vis <= 0.0 {
             continue;
         }
@@ -3572,7 +3586,7 @@ pub fn BotTeamCubeCarrierVisible(bs: usize, g: &mut Game) -> c_int {
             continue;
         }
         //if the flag carrier is not visible
-        vis = BotEntityVisible(g.bsr(bs).entitynum, &g.bsr(bs).eye, &g.bsr(bs).viewangles, 360.0, i);
+        vis = bot_entity_visible(bs, 360.0, i, g);
         if vis <= 0.0 {
             continue;
         }
@@ -3616,7 +3630,7 @@ pub fn BotEnemyCubeCarrierVisible(bs: usize, g: &mut Game) -> c_int {
             continue;
         }
         //if the flag carrier is not visible
-        vis = BotEntityVisible(g.bsr(bs).entitynum, &g.bsr(bs).eye, &g.bsr(bs).viewangles, 360.0, i);
+        vis = bot_entity_visible(bs, 360.0, i, g);
         if vis <= 0.0 {
             continue;
         }
@@ -3759,7 +3773,7 @@ pub fn BotAimAtEnemy(bs: usize, g: &mut Game) {
     }
     //check visibility of enemy
     enemyvisible =
-        c_ftoi(BotEntityVisible(g.bsr(bs).entitynum, &g.bsr(bs).eye, &g.bsr(bs).viewangles, 360.0, g.bsr(bs).enemy));
+        c_ftoi(bot_entity_visible(bs, 360.0, g.bsr(bs).enemy, g));
     //if the enemy is visible
     if enemyvisible != 0 {
         //
@@ -3771,7 +3785,7 @@ pub fn BotAimAtEnemy(bs: usize, g: &mut Game) {
         start[2] += g.bsr(bs).cur_ps.viewheight as f32;
         start[2] += wi.offset[2];
         //
-        BotAI_Trace(&mut trace, &start, &mins, &maxs, &bestorigin, g.bsr(bs).entitynum, MASK_SHOT);
+        BotAI_Trace(&mut trace, &start, &mins, &maxs, &bestorigin, g.bsr(bs).entitynum, MASK_SHOT, g);
         //if the enemy is NOT hit
         if trace.fraction <= 1.0 && trace.ent != entinfo.number {
             bestorigin[2] += 16.0;
@@ -3819,6 +3833,7 @@ pub fn BotAimAtEnemy(bs: usize, g: &mut Game) {
                         0,
                         0,
                         qfalse as c_int,
+                    g,
                     );
                     VectorCopy(&move_.endpos, &mut bestorigin);
                     //BotAI_Print(PRT_MESSAGE, "%1.1f predicted speed = %f, frames = %f\n", FloatTime(), VectorLength(dir), dist * 10 / wi.speed);
@@ -3846,7 +3861,7 @@ pub fn BotAimAtEnemy(bs: usize, g: &mut Game) {
                 //try to aim at the ground in front of the enemy
                 VectorCopy(&entinfo.origin, &mut end);
                 end[2] -= 64.0;
-                BotAI_Trace(&mut trace, &entinfo.origin, &vec3_origin, &vec3_origin, &end, entinfo.number, MASK_SHOT);
+                BotAI_Trace(&mut trace, &entinfo.origin, &vec3_origin, &vec3_origin, &end, entinfo.number, MASK_SHOT, g);
                 //
                 VectorCopy(&bestorigin, &mut groundtarget);
                 if trace.startsolid != 0 {
@@ -3863,6 +3878,7 @@ pub fn BotAimAtEnemy(bs: usize, g: &mut Game) {
                     &groundtarget,
                     g.bsr(bs).entitynum,
                     MASK_SHOT,
+                    g,
                 );
                 //if hitpoint is not vertically too far from the ground target
                 if (trace.endpos[2] - groundtarget[2]).abs() < 50.0 {
@@ -3883,6 +3899,7 @@ pub fn BotAimAtEnemy(bs: usize, g: &mut Game) {
                                 &entinfo.origin,
                                 entinfo.number,
                                 MASK_SHOT,
+                    g,
                             );
                             if trace.fraction >= 1.0 {
                                 //botimport.Print(PRT_MESSAGE, "%1.1f aiming at ground\n", AAS_Time());
@@ -3911,12 +3928,14 @@ pub fn BotAimAtEnemy(bs: usize, g: &mut Game) {
                 VectorSet(&mut goal.mins, -8.0, -8.0, -8.0);
                 VectorSet(&mut goal.maxs, 8.0, 8.0, 8.0);
                 //
+                let lastenemyorigin = g.bsr(bs).lastenemyorigin;
                 if trap_BotPredictVisiblePosition(
-                    &g.bsr(bs).lastenemyorigin,
+                    &lastenemyorigin,
                     g.bsr(bs).lastenemyareanum,
                     &goal,
                     TFL_DEFAULT,
                     &mut target,
+                    g,
                 ) != 0
                 {
                     VectorSubtract(&target, &g.bsr(bs).eye, &mut dir);
@@ -3931,14 +3950,16 @@ pub fn BotAimAtEnemy(bs: usize, g: &mut Game) {
     }
     //
     if enemyvisible != 0 {
+        let bs_eye = g.bsr(bs).eye;
         BotAI_Trace(
             &mut trace,
-            &g.bsr(bs).eye,
+            &bs_eye,
             &vec3_origin,
             &vec3_origin,
             &bestorigin,
             g.bsr(bs).entitynum,
             MASK_SHOT,
+                    g,
         );
         VectorCopy(&trace.endpos, &mut g.bs(bs).aimtarget);
     } else {
@@ -4074,14 +4095,17 @@ pub fn BotCheckAttack(bs: usize, g: &mut Game) {
     if InFieldOfVision(&g.bsr(bs).viewangles.clone(), fov, &mut angles) == 0 {
         return;
     }
+    let bs_aimtarget = g.bsr(bs).aimtarget;
+    let bs_eye = g.bsr(bs).eye;
     BotAI_Trace(
         &mut bsptrace,
-        &g.bsr(bs).eye,
+        &bs_eye,
         &vec3_origin,
         &vec3_origin,
-        &g.bsr(bs).aimtarget,
+        &bs_aimtarget,
         g.bsr(bs).client,
         CONTENTS_SOLID | CONTENTS_PLAYERCLIP,
+                    g,
     );
     if bsptrace.fraction < 1.0 && bsptrace.ent != attackentity {
         return;
@@ -4100,7 +4124,7 @@ pub fn BotCheckAttack(bs: usize, g: &mut Game) {
     VectorMA(&start, 1000.0, &forward, &mut end);
     //a little back to make sure not inside a very close enemy
     VectorMA(&start.clone(), -12.0, &forward, &mut start);
-    BotAI_Trace(&mut trace, &start, &mins, &maxs, &end, g.bsr(bs).entitynum, MASK_SHOT);
+    BotAI_Trace(&mut trace, &start, &mins, &maxs, &end, g.bsr(bs).entitynum, MASK_SHOT, g);
     //if the entity is a client
     if trace.ent > 0 && trace.ent <= MAX_CLIENTS {
         if trace.ent != attackentity {
@@ -4150,9 +4174,9 @@ pub fn BotMapScripts(bs: usize, g: &mut Game) {
 
     trap_GetServerinfo(&mut info);
 
-    Q_strncpyz(&mut mapname, &Info_ValueForKey(cstr(&info), c"mapname"));
+    Q_strncpyz(&mut mapname, &Info_ValueForKey(&cstr(&info), c"mapname"));
 
-    if Q_stricmp(cstr(&mapname), c"q3tourney6") == 0 {
+    if Q_stricmp(&cstr(&mapname), c"q3tourney6") == 0 {
         let mins: vec3_t = [700.0, 204.0, 672.0];
         let maxs: vec3_t = [964.0, 468.0, 680.0];
         let buttonorg: vec3_t = [304.0, 352.0, 920.0];
@@ -4217,7 +4241,7 @@ pub fn BotMapScripts(bs: usize, g: &mut Game) {
                 trap_EA_Attack(g.bsr(bs).client);
             }
         }
-    } else if Q_stricmp(cstr(&mapname), c"mpq3tourney6") == 0 {
+    } else if Q_stricmp(&cstr(&mapname), c"mpq3tourney6") == 0 {
         //NOTE: NEVER use the func_bobbing in mpq3tourney6
         g.bs(bs).tfl &= !TFL_FUNCBOB;
     }
@@ -4343,7 +4367,7 @@ pub fn BotFuncButtonActivateGoal(
     if model[0] == 0 {
         return qfalse as c_int;
     }
-    modelindex = atoi(cstr(&model[1..]));
+    modelindex = atoi(&cstr(&model[1..]));
     if modelindex == 0 {
         return qfalse as c_int;
     }
@@ -4376,14 +4400,16 @@ pub fn BotFuncButtonActivateGoal(
         VectorCopy(&goalorigin, &mut activategoal.target);
         activategoal.shoot = qtrue as c_int;
         //
+        let bs_eye = g.bsr(bs).eye;
         BotAI_Trace(
             &mut bsptrace,
-            &g.bsr(bs).eye,
+            &bs_eye,
             &vec3_origin,
             &vec3_origin,
             &goalorigin,
             g.bsr(bs).entitynum,
             MASK_SHOT,
+                    g,
         );
         // if the button is visible from the current position
         if bsptrace.fraction >= 1.0 || bsptrace.ent == entitynum {
@@ -4530,7 +4556,7 @@ pub fn BotFuncDoorActivateGoal(bs: usize, bspent: c_int, activategoal: &mut bot_
     if model[0] == 0 {
         return qfalse as c_int;
     }
-    modelindex = atoi(cstr(&model[1..]));
+    modelindex = atoi(&cstr(&model[1..]));
     if modelindex == 0 {
         return qfalse as c_int;
     }
@@ -4586,7 +4612,7 @@ pub fn BotTriggerMultipleActivateGoal(
     if model[0] == 0 {
         return qfalse as c_int;
     }
-    modelindex = atoi(cstr(&model[1..]));
+    modelindex = atoi(&cstr(&model[1..]));
     if modelindex == 0 {
         return qfalse as c_int;
     }
@@ -4832,7 +4858,7 @@ pub fn BotGetActivateGoal(bs: usize, entitynum: c_int, activategoal: &mut bot_ac
         // store all the areas the door is in
         trap_AAS_ValueForBSPEpairKey(ent, c"model", &mut model);
         if model[0] != 0 {
-            modelindex = atoi(cstr(&model[1..]));
+            modelindex = atoi(&cstr(&model[1..]));
             if modelindex != 0 {
                 VectorClear(&mut angles);
                 BotModelMinsMaxs(modelindex, ET_MOVER, 0, Some(&mut absmins), Some(&mut absmaxs), g);
@@ -5059,7 +5085,7 @@ pub fn BotRandomMove(bs: usize, moveresult: &mut bot_moveresult_t, g: &mut Game)
     angles[2] = 0.0;
     AngleVectors(&angles, Some(&mut dir), None, None);
 
-    trap_BotMoveInDirection(g.bsr(bs).ms, &dir, 400.0, MOVE_WALK);
+    trap_BotMoveInDirection(g.bsr(bs).ms, &dir, 400.0, MOVE_WALK, g);
 
     moveresult.failure = qfalse as c_int;
     VectorCopy(&dir, &mut moveresult.movedir);
@@ -5163,16 +5189,16 @@ pub fn BotAIBlocked(bs: usize, moveresult: &mut bot_moveresult_t, activate: c_in
         VectorNegate(&sideward.clone(), &mut sideward);
     }
     // try to crouch straight forward?
-    if movetype != MOVE_CROUCH || trap_BotMoveInDirection(g.bsr(bs).ms, &hordir, 400.0, movetype) == 0 {
+    if movetype != MOVE_CROUCH || trap_BotMoveInDirection(g.bsr(bs).ms, &hordir, 400.0, movetype, g) == 0 {
         // perform the movement
-        if trap_BotMoveInDirection(g.bsr(bs).ms, &sideward, 400.0, movetype) == 0 {
+        if trap_BotMoveInDirection(g.bsr(bs).ms, &sideward, 400.0, movetype, g) == 0 {
             // flip the avoid direction flag
             g.bs(bs).flags ^= BFL_AVOIDRIGHT;
             // flip the direction
             // VectorNegate(sideward, sideward);
             VectorMA(&sideward.clone(), -1.0, &hordir, &mut sideward);
             // move in the other direction
-            trap_BotMoveInDirection(g.bsr(bs).ms, &sideward, 400.0, movetype);
+            trap_BotMoveInDirection(g.bsr(bs).ms, &sideward, 400.0, movetype, g);
         }
     }
     //
@@ -5306,7 +5332,7 @@ pub fn BotCheckConsoleMessages(bs: usize, g: &mut Game) {
         //replace synonyms in the netname
         if m.type_ == CMS_CHAT {
             //
-            if trap_BotFindMatch(cstr(&m.message), &mut match_, MTCONTEXT_REPLYCHAT as c_ulong) != 0 {
+            if trap_BotFindMatch(&cstr(&m.message), &mut match_, MTCONTEXT_REPLYCHAT as c_ulong) != 0 {
                 // found in the C: the offset is a (signed) char, so an
                 // offset of 128 or more points before the message; here it
                 // is taken as unsigned, inside the message
@@ -5319,11 +5345,11 @@ pub fn BotCheckConsoleMessages(bs: usize, g: &mut Game) {
         context = BotSynonymContext(bs, g);
         trap_BotReplaceSynonyms(&mut m.message[ptr..], context as c_ulong);
         //if there's no match
-        if BotMatchMessage(bs, cstr(&m.message), g) == 0 {
+        if BotMatchMessage(bs, &cstr(&m.message), g) == 0 {
             //if it is a chat message
             if m.type_ == CMS_CHAT && g.cv.bot_nochat.integer == 0 {
                 //
-                if trap_BotFindMatch(cstr(&m.message), &mut match_, MTCONTEXT_REPLYCHAT as c_ulong) == 0 {
+                if trap_BotFindMatch(&cstr(&m.message), &mut match_, MTCONTEXT_REPLYCHAT as c_ulong) == 0 {
                     trap_BotRemoveConsoleMessage(g.bsr(bs).cs, handle);
                     continue;
                 }
@@ -5336,7 +5362,7 @@ pub fn BotCheckConsoleMessages(bs: usize, g: &mut Game) {
                 trap_BotMatchVariable(&mut match_, NETNAME, &mut netname);
                 trap_BotMatchVariable(&mut match_, MESSAGE, &mut message);
                 //if this is a message from the bot self
-                if g.bsr(bs).client == ClientFromName(cstr(&netname), g) {
+                if g.bsr(bs).client == ClientFromName(&cstr(&netname), g) {
                     trap_BotRemoveConsoleMessage(g.bsr(bs).cs, handle);
                     continue;
                 }
@@ -5350,10 +5376,10 @@ pub fn BotCheckConsoleMessages(bs: usize, g: &mut Game) {
                     //if bot replies with a chat message
                     if trap_BotReplyChat(
                         g.bsr(bs).cs,
-                        cstr(&message),
+                        &cstr(&message),
                         context,
                         CONTEXT_REPLY,
-                        [None, None, None, None, None, None, Some(cstr(&botname)), Some(cstr(&netname))],
+                        [None, None, None, None, None, None, Some(&cstr(&botname)), Some(&cstr(&netname))],
                     ) != 0
                     {
                         botai_print!(PRT_MESSAGE, c"------------------------\n");
@@ -5368,10 +5394,10 @@ pub fn BotCheckConsoleMessages(bs: usize, g: &mut Game) {
                         //if bot replies with a chat message
                         if trap_BotReplyChat(
                             g.bsr(bs).cs,
-                            cstr(&message),
+                            &cstr(&message),
                             context,
                             CONTEXT_REPLY,
-                            [None, None, None, None, None, None, Some(cstr(&botname)), Some(cstr(&netname))],
+                            [None, None, None, None, None, None, Some(&cstr(&botname)), Some(&cstr(&netname))],
                         ) != 0
                         {
                             //remove the console message
@@ -5737,7 +5763,8 @@ BotCheckAir
 */
 pub fn BotCheckAir(bs: usize, g: &mut Game) {
     if g.bsr(bs).inventory[INVENTORY_ENVIRONMENTSUIT as usize] <= 0 {
-        if trap_AAS_PointContents(&g.bsr(bs).eye) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
+        let eye = g.bsr(bs).eye;
+        if trap_AAS_PointContents(&eye, g) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
             return;
         }
     }
@@ -5846,7 +5873,10 @@ pub fn BotSetupAlternativeRouteGoals(g: &mut Game) {
     #[cfg(missionpack)]
     {
         if g.ai.gametype == GT_CTF {
-            if trap_BotGetLevelItemGoal(-1, c"Neutral Flag", &mut g.ai.ctf_neutralflag) < 0 {
+            let mut goal = g.ai.ctf_neutralflag;
+            let r = trap_BotGetLevelItemGoal(-1, c"Neutral Flag", &mut goal, g);
+            g.ai.ctf_neutralflag = goal;
+            if r < 0 {
                 botai_print!(PRT_WARNING, c"no alt routes without Neutral Flag\n");
             }
             if g.ai.ctf_neutralflag.areanum != 0 {
@@ -5857,7 +5887,10 @@ pub fn BotSetupAlternativeRouteGoals(g: &mut Game) {
             //
             setup_altroutegoals(g.ai.ctf_neutralflag, g.ai.ctf_redflag, g.ai.ctf_blueflag, g);
         } else if g.ai.gametype == GT_OBELISK {
-            if trap_BotGetLevelItemGoal(-1, c"Neutral Obelisk", &mut g.ai.neutralobelisk) < 0 {
+            let mut goal = g.ai.neutralobelisk;
+            let r = trap_BotGetLevelItemGoal(-1, c"Neutral Obelisk", &mut goal, g);
+            g.ai.neutralobelisk = goal;
+            if r < 0 {
                 botai_print!(PRT_WARNING, c"Harvester without neutral obelisk\n");
             }
             //
@@ -5892,12 +5925,12 @@ pub fn BotDeathmatchAI(bs: usize, _thinktime: f32, g: &mut Game) {
         trap_Characteristic_String(g.bsr(bs).character, CHARACTERISTIC_GENDER, &mut gender);
         //set the bot gender
         trap_GetUserinfo(g.bsr(bs).client, &mut userinfo);
-        Info_SetValueForKey(&mut userinfo, c"sex", cstr(&gender));
-        trap_SetUserinfo(g.bsr(bs).client, cstr(&userinfo));
+        Info_SetValueForKey(&mut userinfo, c"sex", &cstr(&gender));
+        trap_SetUserinfo(g.bsr(bs).client, &cstr(&userinfo));
         //set the team
         if g.bsr(bs).map_restart == 0 && g.cv.g_gametype.integer != GT_TOURNAMENT {
             com_sprintf!(&mut buf, c"team %s", &g.bsr(bs).settings.team);
-            trap_EA_Command(g.bsr(bs).client, cstr(&buf), g);
+            trap_EA_Command(g.bsr(bs).client, &cstr(&buf), g);
         }
         //set the chat gender
         if gender[0] == b'm' as c_char {
@@ -5909,7 +5942,7 @@ pub fn BotDeathmatchAI(bs: usize, _thinktime: f32, g: &mut Game) {
         }
         //set the chat name
         ClientName(g.bsr(bs).client, &mut name);
-        trap_BotSetChatName(g.bsr(bs).cs, cstr(&name), g.bsr(bs).client);
+        trap_BotSetChatName(g.bsr(bs).cs, &cstr(&name), g.bsr(bs).client);
         //
         g.bs(bs).lastframe_health = g.bsr(bs).inventory[INVENTORY_HEALTH as usize];
         g.bs(bs).lasthitcount = g.bsr(bs).cur_ps.persistant[PERS_HITS as usize];
@@ -6039,26 +6072,44 @@ pub fn BotSetupDeathmatchAI(g: &mut Game) {
     trap_Cvar_Register(Some(&mut g.cv.g_spSkill), c"g_spSkill", c"2", 0);
     //
     if g.ai.gametype == GT_CTF {
-        if trap_BotGetLevelItemGoal(-1, c"Red Flag", &mut g.ai.ctf_redflag) < 0 {
+        let mut goal = g.ai.ctf_redflag;
+        let r = trap_BotGetLevelItemGoal(-1, c"Red Flag", &mut goal, g);
+        g.ai.ctf_redflag = goal;
+        if r < 0 {
             botai_print!(PRT_WARNING, c"CTF without Red Flag\n");
         }
-        if trap_BotGetLevelItemGoal(-1, c"Blue Flag", &mut g.ai.ctf_blueflag) < 0 {
+        let mut goal = g.ai.ctf_blueflag;
+        let r = trap_BotGetLevelItemGoal(-1, c"Blue Flag", &mut goal, g);
+        g.ai.ctf_blueflag = goal;
+        if r < 0 {
             botai_print!(PRT_WARNING, c"CTF without Blue Flag\n");
         }
     } else {
         #[cfg(missionpack)]
         if g.ai.gametype == GT_1FCTF {
-            if trap_BotGetLevelItemGoal(-1, c"Neutral Flag", &mut g.ai.ctf_neutralflag) < 0 {
+            let mut goal = g.ai.ctf_neutralflag;
+            let r = trap_BotGetLevelItemGoal(-1, c"Neutral Flag", &mut goal, g);
+            g.ai.ctf_neutralflag = goal;
+            if r < 0 {
                 botai_print!(PRT_WARNING, c"One Flag CTF without Neutral Flag\n");
             }
-            if trap_BotGetLevelItemGoal(-1, c"Red Flag", &mut g.ai.ctf_redflag) < 0 {
+            let mut goal = g.ai.ctf_redflag;
+            let r = trap_BotGetLevelItemGoal(-1, c"Red Flag", &mut goal, g);
+            g.ai.ctf_redflag = goal;
+            if r < 0 {
                 botai_print!(PRT_WARNING, c"CTF without Red Flag\n");
             }
-            if trap_BotGetLevelItemGoal(-1, c"Blue Flag", &mut g.ai.ctf_blueflag) < 0 {
+            let mut goal = g.ai.ctf_blueflag;
+            let r = trap_BotGetLevelItemGoal(-1, c"Blue Flag", &mut goal, g);
+            g.ai.ctf_blueflag = goal;
+            if r < 0 {
                 botai_print!(PRT_WARNING, c"CTF without Blue Flag\n");
             }
         } else if g.ai.gametype == GT_OBELISK {
-            if trap_BotGetLevelItemGoal(-1, c"Red Obelisk", &mut g.ai.redobelisk) < 0 {
+            let mut goal = g.ai.redobelisk;
+            let r = trap_BotGetLevelItemGoal(-1, c"Red Obelisk", &mut goal, g);
+            g.ai.redobelisk = goal;
+            if r < 0 {
                 botai_print!(PRT_WARNING, c"Obelisk without red obelisk\n");
             }
             {
@@ -6066,7 +6117,10 @@ pub fn BotSetupDeathmatchAI(g: &mut Game) {
                 BotSetEntityNumForGoal(&mut goal, c"team_redobelisk", g);
                 g.ai.redobelisk = goal;
             }
-            if trap_BotGetLevelItemGoal(-1, c"Blue Obelisk", &mut g.ai.blueobelisk) < 0 {
+            let mut goal = g.ai.blueobelisk;
+            let r = trap_BotGetLevelItemGoal(-1, c"Blue Obelisk", &mut goal, g);
+            g.ai.blueobelisk = goal;
+            if r < 0 {
                 botai_print!(PRT_WARNING, c"Obelisk without blue obelisk\n");
             }
             {
@@ -6075,7 +6129,10 @@ pub fn BotSetupDeathmatchAI(g: &mut Game) {
                 g.ai.blueobelisk = goal;
             }
         } else if g.ai.gametype == GT_HARVESTER {
-            if trap_BotGetLevelItemGoal(-1, c"Red Obelisk", &mut g.ai.redobelisk) < 0 {
+            let mut goal = g.ai.redobelisk;
+            let r = trap_BotGetLevelItemGoal(-1, c"Red Obelisk", &mut goal, g);
+            g.ai.redobelisk = goal;
+            if r < 0 {
                 botai_print!(PRT_WARNING, c"Harvester without red obelisk\n");
             }
             {
@@ -6083,7 +6140,10 @@ pub fn BotSetupDeathmatchAI(g: &mut Game) {
                 BotSetEntityNumForGoal(&mut goal, c"team_redobelisk", g);
                 g.ai.redobelisk = goal;
             }
-            if trap_BotGetLevelItemGoal(-1, c"Blue Obelisk", &mut g.ai.blueobelisk) < 0 {
+            let mut goal = g.ai.blueobelisk;
+            let r = trap_BotGetLevelItemGoal(-1, c"Blue Obelisk", &mut goal, g);
+            g.ai.blueobelisk = goal;
+            if r < 0 {
                 botai_print!(PRT_WARNING, c"Harvester without blue obelisk\n");
             }
             {
@@ -6091,7 +6151,10 @@ pub fn BotSetupDeathmatchAI(g: &mut Game) {
                 BotSetEntityNumForGoal(&mut goal, c"team_blueobelisk", g);
                 g.ai.blueobelisk = goal;
             }
-            if trap_BotGetLevelItemGoal(-1, c"Neutral Obelisk", &mut g.ai.neutralobelisk) < 0 {
+            let mut goal = g.ai.neutralobelisk;
+            let r = trap_BotGetLevelItemGoal(-1, c"Neutral Obelisk", &mut goal, g);
+            g.ai.neutralobelisk = goal;
+            if r < 0 {
                 botai_print!(PRT_WARNING, c"Harvester without neutral obelisk\n");
             }
             {
@@ -6110,7 +6173,7 @@ pub fn BotSetupDeathmatchAI(g: &mut Game) {
             continue;
         }
         if model[0] == b'*' as c_char {
-            modelnum = atoi(cstr(&model[1..]));
+            modelnum = atoi(&cstr(&model[1..]));
             if modelnum > g.ai.max_bspmodelindex {
                 g.ai.max_bspmodelindex = modelnum;
             }

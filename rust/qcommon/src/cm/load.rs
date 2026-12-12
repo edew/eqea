@@ -172,7 +172,7 @@ impl clipMap_t {
     }
 }
 
-static CM: Global<clipMap_t> = Global::new(clipMap_t::EMPTY);
+q3shared::global!(static CM: clipMap_t = clipMap_t::EMPTY;);
 
 /// The clip map: an entry point enters once and passes `&mut clipMap_t`
 /// down (see mod.rs). Entering twice panics.
@@ -196,14 +196,14 @@ pub(crate) struct CmState {
     last_checksum: c_uint,
 }
 
-static CMS: Global<CmState> = Global::new(CmState {
+q3shared::global!(static CMS: CmState = CmState {
     c_pointcontents: 0,
     c_traces: 0,
     c_brush_traces: 0,
     c_patch_traces: 0,
     c_total_patch_blocks: 0,
     last_checksum: 0,
-});
+};);
 
 /// The counters, for one statement (nothing in the collision code calls
 /// anything that comes back here but Com_Error).

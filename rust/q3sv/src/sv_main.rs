@@ -23,7 +23,6 @@ use std::sync::atomic::Ordering::Relaxed;
 
 use q3core::cstr_raw::cstr;
 use q3shared::cvar::CvarCell;
-use q3shared::global::Global;
 use q3shared::q_shared::{Info_SetValueForKey, Info_ValueForKey, Q_strcat, Q_strncpyz, Q_stricmp, ShortSwap};
 use qcommon::cmd::{Cbuf_AddText, Cmd_Argv, Cmd_Cmd, Cmd_ExecuteString, Cmd_TokenizeString};
 use qcommon::common::{
@@ -299,9 +298,9 @@ pub(crate) fn SVC_Status(sv: &ServerState, from: netadr_t) {
         com_sprintf!(
             &mut keywords,
             c"demo %s",
-            Info_ValueForKey(cstr(&infostring), c"sv_keywords"),
+            Info_ValueForKey(&cstr(&infostring), c"sv_keywords"),
         );
-        Info_SetValueForKey(&mut infostring, c"sv_keywords", cstr(&keywords));
+        Info_SetValueForKey(&mut infostring, c"sv_keywords", &cstr(&keywords));
     }
 
     status[0] = 0;
@@ -311,7 +310,8 @@ pub(crate) fn SVC_Status(sv: &ServerState, from: netadr_t) {
         if cl.state >= CS_CONNECTED {
             let ps = sv.game_client(i as c_int);
             com_sprintf!(&mut player, c"%i %i \"%s\"\n", ps.persistant[PERS_SCORE as usize], cl.ping, &cl.name);
-            let line = cstr(&player).to_bytes_with_nul();
+            let player_c = cstr(&player);
+            let line = player_c.to_bytes_with_nul();
             let playerLength = (line.len() - 1) as c_int;
             if (statusLength + playerLength) as usize >= status.len() {
                 break; // can't hold any more
@@ -396,10 +396,10 @@ pub(crate) fn SV_FlushRedirect(outputbuf: &CStr) {
 // (OOB messages are the bottleneck here)
 pub(crate) const SV_OUTPUTBUF_LENGTH: usize = 1024 - 16;
 
-/// svs.redirectAddress: where the rcon output goes (qcommon owns the
-/// buffer, and flushes it to [`SV_FlushRedirect`] from anywhere, with the
-/// server's state borrowed, which is why it is apart from the state).
-pub(crate) static REDIRECT: Global<netadr_t> = Global::new(q3zero::zeroed());
+// svs.redirectAddress: where the rcon output goes (qcommon owns the
+// buffer, and flushes it to [`SV_FlushRedirect`] from anywhere, with the
+// server's state borrowed, which is why it is apart from the state).
+q3shared::global!(pub(crate) static REDIRECT: netadr_t = q3zero::zeroed(););
 
 /// An rcon packet arrived from the network.
 /// Shift down the remaining args

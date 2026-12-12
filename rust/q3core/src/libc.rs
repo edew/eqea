@@ -1,17 +1,9 @@
-//! The C library behaviour the ports keep, in safe Rust where std can do it
-//! (glibc's `rand` sequence, `atof`/`atoi`'s parsing, `ctime`'s text) and
-//! as the two calls std cannot make: `localtime_r` (std has no local time
-//! zone) and `raise`. (`cfmt!`'s `snprintf` is q3shared's, in safe Rust.)
-use std::ffi::{c_char, c_double, c_int, c_long, CString};
+//! The C library behaviour the ports keep, in safe Rust: glibc's `rand`
+//! sequence, `atof`/`atoi`'s parsing, `ctime`'s text, `localtime` (the TZif
+//! file $TZ or /etc/localtime names, read by [`crate::tz`]) and `raise`
+//! (an abort). (`cfmt!`'s `snprintf` is q3shared's.)
+use std::ffi::{c_double, c_int, c_long, CString};
 use std::sync::Mutex;
-
-extern "C" {
-    fn localtime_r(t: *const c_long, out: *mut CTm) -> *mut CTm;
-}
-
-extern "C-unwind" {
-    fn raise(sig: c_int) -> c_int;
-}
 
 /// glibc's `random()` in its default TYPE_3 mode (degree 31, separation 3),
 /// which is what `rand()` and `srand()` run: `r[i] = r[i-3] + r[i-31]`.
@@ -203,45 +195,10 @@ pub fn c_time() -> c_long {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as c_long)
 }
 
-/// glibc's struct tm
-#[repr(C)]
-struct CTm {
-    tm_sec: c_int,
-    tm_min: c_int,
-    tm_hour: c_int,
-    tm_mday: c_int,
-    tm_mon: c_int,
-    tm_year: c_int,
-    tm_wday: c_int,
-    tm_yday: c_int,
-    tm_isdst: c_int,
-    tm_gmtoff: c_long,
-    tm_zone: *const c_char,
-}
-
 /// libc's `localtime(&t)`: `[tm_sec, tm_min, tm_hour, tm_mday, tm_mon,
 /// tm_year, tm_wday, tm_yday, tm_isdst]`; `None` if it failed
 pub fn c_localtime(t: c_long) -> Option<[c_int; 9]> {
-    let mut tm = CTm {
-        tm_sec: 0,
-        tm_min: 0,
-        tm_hour: 0,
-        tm_mday: 0,
-        tm_mon: 0,
-        tm_year: 0,
-        tm_wday: 0,
-        tm_yday: 0,
-        tm_isdst: 0,
-        tm_gmtoff: 0,
-        tm_zone: std::ptr::null(),
-    };
-    // SAFETY: localtime_r reads t and fills tm (tm_zone points into libc's
-    // zone table, which is never read here)
-    let p = unsafe { localtime_r(&t, &mut tm) };
-    if p.is_null() {
-        return None;
-    }
-    Some([tm.tm_sec, tm.tm_min, tm.tm_hour, tm.tm_mday, tm.tm_mon, tm.tm_year, tm.tm_wday, tm.tm_yday, tm.tm_isdst])
+    Some(crate::tz::localtime(t as i64))
 }
 
 /// libc's `ctime(&t)` of `time(NULL)`: "Sun Sep 16 01:03:52 1973\n"
@@ -255,81 +212,9 @@ pub fn c_ctime_now() -> CString {
     CString::new(s).unwrap_or_default()
 }
 
-/// libc's `raise(sig)`
-pub fn c_raise(sig: c_int) {
-    // SAFETY: raising a signal in this process, as the C's crash command did
-    unsafe {
-        raise(sig);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::ffi::CStr;
-
-    extern "C" {
-        fn atof(s: *const c_char) -> c_double;
-        fn atoi(s: *const c_char) -> c_int;
-        fn rand() -> c_int;
-        fn srand(seed: u32);
-        fn ctime(t: *const c_long) -> *mut c_char;
-    }
-
-    #[test]
-    fn rand_is_glibcs() {
-        for seed in [1u32, 0, 7, 12345, 0xdead_beef, u32::MAX] {
-            unsafe { srand(seed) };
-            c_srand(seed);
-            for _ in 0..2000 {
-                assert_eq!(c_rand(), unsafe { rand() }, "seed {seed}");
-            }
-        }
-    }
-
-    #[test]
-    fn atof_atoi_are_glibcs() {
-        let cases = [
-            "", "0", "  12", "-3.5", "+.5e1", "1.", ".", "-", "1e", "1e+", "1e5x", "1.5.5", "0x", "0x10", "0x1.8p3",
-            "0X.8", "0x1p-2", "0xg", "inf", "-Infinity", "nan", "INFx", "1e999", "-1e999", "1e-999", "123456789012345678901234567890",
-            "3.14159265358979323846", "0.1", "9223372036854775807", "9223372036854775808", "-9223372036854775809",
-            "4294967296", "2147483648", "-2147483649", "\t\n 42abc", "007", "1_0", "0.000001", "5e-324", "2.4703282292062328e-324",
-            "0x1.fffffffffffffp1023", "0x123456789abcdef01", "0x.0000001p20",
-        ];
-        for s in cases {
-            let c = CString::new(s).unwrap();
-            let (a, b) = (c_atof(&c), unsafe { atof(c.as_ptr()) });
-            assert!(a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan()), "atof {s:?}: {a} vs {b}");
-            assert_eq!(c_atoi(&c), unsafe { atoi(c.as_ptr()) }, "atoi {s:?}");
-        }
-    }
-
-    #[test]
-    fn atof_atoi_random_strings() {
-        let alpha = b"0123456789012345.eE+- xXaAfpP";
-        let mut x = 0x2545f4914f6cdd1du64;
-        for _ in 0..200_000 {
-            let mut s = Vec::new();
-            for _ in 0..(1 + x % 24) {
-                x ^= x << 13;
-                x ^= x >> 7;
-                x ^= x << 17;
-                s.push(alpha[(x >> 20) as usize % alpha.len()]);
-            }
-            let c = CString::new(s).unwrap();
-            let (a, b) = (c_atof(&c), unsafe { atof(c.as_ptr()) });
-            assert!(a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan()), "atof {c:?}: {a} vs {b}");
-            assert_eq!(c_atoi(&c), unsafe { atoi(c.as_ptr()) }, "atoi {c:?}");
-        }
-    }
-
-    #[test]
-    fn ctime_is_glibcs() {
-        let t = c_time();
-        let want = unsafe { CStr::from_ptr(ctime(&t)) }.to_owned();
-        let got = c_ctime_now();
-        // the clock may have ticked between the two
-        assert_eq!(got.as_bytes().len(), want.as_bytes().len());
-        assert_eq!(&got.as_bytes()[..10], &want.as_bytes()[..10]);
-    }
+/// libc's `raise(sig)`, for SIGFPE (8) and SIGSEGV (11): the C's crash command
+/// and the x86 divide fault killed the process; this does too (SIGABRT, as
+/// std has no other way to raise a signal). Does not return.
+pub fn c_raise(_sig: c_int) -> ! {
+    std::process::abort()
 }

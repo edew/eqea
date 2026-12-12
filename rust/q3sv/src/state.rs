@@ -72,7 +72,7 @@ use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, CStr, CString};
 use std::ops::{Deref, DerefMut};
 
-use q3shared::global::{Entered, Global};
+use q3shared::global::Entered;
 use q3types::*;
 use qcommon::vm::VmHandle;
 
@@ -155,7 +155,7 @@ impl Default for ServerState {
     }
 }
 
-pub static SV: Global<ServerState> = Global::new(ServerState {
+q3shared::global!(pub static SV: ServerState = ServerState {
     svs: ServerStatic::new(),
     sv: Server::new(),
     gvm: None,
@@ -163,10 +163,10 @@ pub static SV: Global<ServerState> = Global::new(ServerState {
     master_adr: [q3zero::zeroed(); MAX_MASTER_SERVERS as usize],
     rcon_lasttime: 0,
     operator_commands: false,
-});
+};);
 
-/// The state an outer call parked for a nested entry
-static PARKED: Global<Option<Box<ServerState>>> = Global::new(None);
+// The state an outer call parked for a nested entry
+q3shared::global!(static PARKED: Option<Box<ServerState>> = None;);
 
 /// What an entry point holds: the state itself, or, when the server's call
 /// into the game (or the command system) comes back into the server while
@@ -539,15 +539,47 @@ pub struct WorldSector {
 /// it (the game rewrites it freely between its calls): a record is copied
 /// out ([`GameMem::get`]), changed, and copied back ([`GameMem::set`]).
 pub mod gamemem {
-    use q3core::region::{bytes_of, from_bytes, Plain, Region};
+    use q3shared::lent;
+    use q3types::{playerState_t, sharedEntity_t, Words};
     use qcommon::vm::{vm_get, VmHandle};
     use std::marker::PhantomData;
+
+    /// A record type the native game lends the server an array of
+    pub trait Lent: Sized {
+        fn count() -> usize;
+        fn read(m: &dyn lent::GameMemory, i: usize) -> Option<Self>;
+        fn write(m: &mut dyn lent::GameMemory, i: usize, v: &Self) -> bool;
+    }
+
+    impl Lent for sharedEntity_t {
+        fn count() -> usize {
+            lent::with(|m| m.map_or(0, |m| m.entity_capacity()))
+        }
+        fn read(m: &dyn lent::GameMemory, i: usize) -> Option<Self> {
+            m.entity(i)
+        }
+        fn write(m: &mut dyn lent::GameMemory, i: usize, v: &Self) -> bool {
+            m.set_entity(i, v)
+        }
+    }
+
+    impl Lent for playerState_t {
+        fn count() -> usize {
+            lent::with(|m| m.map_or(0, |m| m.client_capacity()))
+        }
+        fn read(m: &dyn lent::GameMemory, i: usize) -> Option<Self> {
+            m.client(i)
+        }
+        fn write(m: &mut dyn lent::GameMemory, i: usize, v: &Self) -> bool {
+            m.set_client(i, v)
+        }
+    }
 
     #[derive(Clone, Copy)]
     enum Source {
         None,
-        /// a native game's array
-        Native(Region),
+        /// a native game's array, lent (q3shared::lent)
+        Native,
         /// a bytecode game's data segment, at this address
         Vm(VmHandle, isize),
     }
@@ -563,15 +595,16 @@ pub mod gamemem {
         _t: PhantomData<T>,
     }
 
-    impl<T: Plain> GameMem<T> {
+    impl<T: Words + Lent + Default> GameMem<T> {
         /// No memory located (the C's NULL).
         pub const fn none() -> Self {
             GameMem { src: Source::None, count: 0, stride: 0, _t: PhantomData }
         }
 
-        /// A native game's array (trap_LocateGameData's region).
-        pub fn native(region: Region, count: usize, stride: usize) -> Self {
-            GameMem { src: Source::Native(region), count, stride, _t: PhantomData }
+        /// The native game's lent array (trap_LocateGameData): as many
+        /// elements as the game holds.
+        pub fn native() -> Self {
+            GameMem { src: Source::Native, count: T::count(), stride: 0, _t: PhantomData }
         }
 
         /// A bytecode game's array at `addr` of its data segment.
@@ -589,29 +622,37 @@ pub mod gamemem {
         }
 
         /// A copy of element `i`; None out of bounds (or if the memory
-        /// cannot be read).
+        /// cannot be read). A native game that has not lent its arrays is
+        /// a bug (a syscall that reaches the entities must lend them).
         pub fn try_get(&self, i: usize) -> Option<T> {
             if i >= self.count {
                 return None;
             }
-            let off = i.checked_mul(self.stride)?;
             match self.src {
                 Source::None => None,
-                Source::Native(r) => r.read::<T>(off),
+                Source::Native => lent::with(|m| match m {
+                    Some(m) => T::read(m, i),
+                    None => panic!("the game's entities are not lent to the server"),
+                }),
                 Source::Vm(h, addr) => {
+                    let off = i.checked_mul(self.stride)?;
                     let vm = vm_get(h)?;
                     let bytes = vm.mem_read(addr.wrapping_add(off as isize), std::mem::size_of::<T>())?;
-                    from_bytes::<T>(&bytes)
+                    if bytes.len() < std::mem::size_of::<T>() {
+                        return None;
+                    }
+                    let mut v = T::default();
+                    for (d, c) in v.words_mut().iter_mut().zip(bytes.chunks_exact(4)) {
+                        *d = i32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+                    }
+                    Some(v)
                 }
             }
         }
 
         /// A copy of element `i`: the zero element out of bounds (where the
         /// C read whatever lay there).
-        pub fn get(&self, i: usize) -> T
-        where
-            T: Default,
-        {
+        pub fn get(&self, i: usize) -> T {
             self.try_get(i).unwrap_or_default()
         }
 
@@ -620,22 +661,27 @@ pub mod gamemem {
             if i >= self.count {
                 return false;
             }
-            let Some(off) = i.checked_mul(self.stride) else { return false };
             match self.src {
                 Source::None => false,
-                Source::Native(r) => r.write(off, v),
-                Source::Vm(h, addr) => match vm_get(h) {
-                    Some(vm) => vm.mem_write(addr.wrapping_add(off as isize), bytes_of(v)),
-                    None => false,
-                },
+                Source::Native => lent::with(|m| match m {
+                    Some(m) => T::write(m, i, v),
+                    None => panic!("the game's entities are not lent to the server"),
+                }),
+                Source::Vm(h, addr) => {
+                    let Some(off) = i.checked_mul(self.stride) else { return false };
+                    match vm_get(h) {
+                        Some(vm) => {
+                            let b: Vec<u8> = v.words().iter().flat_map(|w| w.to_le_bytes()).collect();
+                            vm.mem_write(addr.wrapping_add(off as isize), &b)
+                        }
+                        None => false,
+                    }
+                }
             }
         }
 
         /// Changes element `i` in place (copy out, `f`, copy back).
-        pub fn edit<R>(&self, i: usize, f: impl FnOnce(&mut T) -> R) -> Option<R>
-        where
-            T: Default,
-        {
+        pub fn edit<R>(&self, i: usize, f: impl FnOnce(&mut T) -> R) -> Option<R> {
             let mut v = self.try_get(i)?;
             let r = f(&mut v);
             self.set(i, &v);

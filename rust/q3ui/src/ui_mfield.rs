@@ -62,7 +62,7 @@ pub fn MField_Draw(ui: &mut Ui, edit: &mut mfield_t, mut x: c_int, y: c_int, mut
     str_[..drawLen as usize].copy_from_slice(&edit.buffer[prestep as usize..(prestep + drawLen) as usize]);
     str_[drawLen as usize] = 0;
 
-    UI_DrawString(ui, x, y, cstr(&str_), style, color);
+    UI_DrawString(ui, x, y, &cstr(&str_), style, color);
 
     // draw the cursor
     if style & UI_PULSE == 0 {
@@ -377,7 +377,7 @@ pub fn MenuField_Draw(ui: &mut Ui, menu: &mut dyn MenuItems, id: ItemId) {
     }
 
     if let Some(name) = menu.str(f.generic.name) {
-        UI_DrawString(ui, x - w, y, name, style | UI_RIGHT, color);
+        UI_DrawString(ui, x - w, y, &name, style | UI_RIGHT, color);
     }
 
     MField_Draw(ui, &mut f.field, x + w, y, style, color);

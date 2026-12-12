@@ -43,7 +43,7 @@ fn UI_CDKeyMenu_Event(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, event: c_i
     match cdkeyMenuInfo.item(id).common().id {
         ID_ACCEPT => {
             if cdkeyMenuInfo.cdkey.field.buffer[0] != 0 {
-                trap_SetCDKey(cstr(&cdkeyMenuInfo.cdkey.field.buffer));
+                trap_SetCDKey(&cstr(&cdkeyMenuInfo.cdkey.field.buffer));
             }
             UI_PopMenu(ui);
         }
@@ -105,7 +105,7 @@ fn UI_CDKeyMenu_DrawKey(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
     x = 320 - 8 * BIGCHAR_WIDTH;
     y = 240 - BIGCHAR_HEIGHT / 2;
     UI_FillRect(ui, x as f32, y as f32, (16 * BIGCHAR_WIDTH) as f32, BIGCHAR_HEIGHT as f32, &listbar_color);
-    UI_DrawString(ui, x, y, cstr(&f.field.buffer), style, color);
+    UI_DrawString(ui, x, y, &cstr(&f.field.buffer), style, color);
 
     // draw cursor if we have focus
     if focus {
@@ -121,7 +121,7 @@ fn UI_CDKeyMenu_DrawKey(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId) {
         UI_DrawChar(ui, x + f.field.cursor * BIGCHAR_WIDTH, y, c as c_int, style, &color_white);
     }
 
-    val = UI_CDKeyMenu_PreValidateKey(cstr(&f.field.buffer));
+    val = UI_CDKeyMenu_PreValidateKey(&cstr(&f.field.buffer));
     if val == 1 {
         UI_DrawProportionalString(ui, 320, 376, c"Please enter your CD Key", UI_CENTER | UI_SMALLFONT, &color_yellow);
     } else if val == 0 {
@@ -208,7 +208,7 @@ fn UI_CDKeyMenu_Init(ui: &mut Ui) -> Box<cdkeyMenuInfo_t> {
     }
 
     trap_GetCDKey(&mut m.cdkey.field.buffer[..(m.cdkey.field.maxchars + 1) as usize]);
-    if !trap_VerifyCDKey(cstr(&m.cdkey.field.buffer), None) {
+    if !trap_VerifyCDKey(&cstr(&m.cdkey.field.buffer), None) {
         m.cdkey.field.buffer[0] = 0;
     }
 

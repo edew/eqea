@@ -227,7 +227,7 @@ pub fn Team_SetFlagStatus(team: c_int, status: flagStatus_t, g: &mut Game) {
             st[1] = 0;
         }
 
-        trap_SetConfigstring(CS_FLAGSTATUS, cstr(&st));
+        trap_SetConfigstring(CS_FLAGSTATUS, cstr(&st).as_c_str());
     }
 }
 
@@ -1436,7 +1436,8 @@ pub fn SpawnObelisk(origin: &vec3_t, team: c_int, spawnflags: c_int, g: &mut Gam
         // drop to floor
         let e = &g.ents[ent];
         VectorSet(&mut dest, e.s.origin[0], e.s.origin[1], e.s.origin[2] - 4096.0);
-        tr = trap_Trace(&e.s.origin, Some(&e.r.mins), Some(&e.r.maxs), &dest, e.s.number, MASK_SOLID);
+        let (eo, emins, emaxs, enum_) = (e.s.origin, e.r.mins, e.r.maxs, e.s.number);
+        tr = trap_Trace(&eo, Some(&emins), Some(&emaxs), &dest, enum_, MASK_SOLID, g);
         if tr.startsolid != 0 {
             g.ents[ent].s.origin[2] -= 1.0;
             let e = &g.ents[ent];

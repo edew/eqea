@@ -120,7 +120,7 @@ impl CgState {
 q3zero::zeroable!(CgState);
 
 // All-zero is the state at load (the C's .bss)
-static CG: Global<CgState> = Global::new(q3zero::zeroed());
+q3shared::global!(static CG: CgState = q3zero::zeroed(););
 
 /// The module's state, as every function below the entry points gets it:
 /// `cx: Cx` is a plain `&mut CgState`, passed down (reborrowed at each call).
@@ -162,8 +162,8 @@ impl Drop for Entry {
     }
 }
 
-/// The state an outer call parked for a nested engine entry
-static PARKED: Global<Option<Box<CgState>>> = Global::new(None);
+// The state an outer call parked for a nested engine entry
+q3shared::global!(static PARKED: Option<Box<CgState>> = None;);
 
 /// The state at an entry point (an engine call into the module: CgameExports'
 /// methods): exclusive for as long as the guard lives. A nested entry (see
@@ -249,4 +249,11 @@ impl CgState {
     pub fn dc_mut(&mut self) -> &mut displayContextDef_t {
         &mut self.ui().DC
     }
+}
+
+/// Puts the module's globals back to their startup values, as id's dlclose
+/// and the next dlopen did (VM_Create calls this before `set_imports`).
+pub fn reset() {
+    CG.reset();
+    PARKED.reset();
 }

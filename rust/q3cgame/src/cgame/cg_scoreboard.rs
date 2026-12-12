@@ -50,7 +50,7 @@ const SB_NAME_X: c_int = SB_SCORELINE_X + 22 * BIGCHAR_WIDTH; // width 15
 //
 //  wins/losses are drawn on bot icon now
 
-fn CG_DrawClientScore(mut cx: Cx, y: c_int, score: &score_t, color: &vec4_t, fade: f32, largeFormat: qboolean) {
+fn CG_DrawClientScore(cx: Cx, y: c_int, score: &score_t, color: &vec4_t, fade: f32, largeFormat: qboolean) {
     let mut string = [0 as c_char; 1024];
     let mut headAngles: vec3_t = [0.0; 3];
 
@@ -97,9 +97,9 @@ fn CG_DrawClientScore(mut cx: Cx, y: c_int, score: &score_t, color: &vec4_t, fad
         } else if ci_handicap < 100 {
             com_sprintf!(&mut string, c"%i", ci_handicap);
             if cx.cgs.gametype == GT_TOURNAMENT {
-                CG_DrawSmallStringColor(cx, iconx, y - SMALLCHAR_HEIGHT / 2, cstr(&string), color);
+                CG_DrawSmallStringColor(cx, iconx, y - SMALLCHAR_HEIGHT / 2, &cstr(&string), color);
             } else {
-                CG_DrawSmallStringColor(cx, iconx, y, cstr(&string), color);
+                CG_DrawSmallStringColor(cx, iconx, y, &cstr(&string), color);
             }
         }
 
@@ -107,9 +107,9 @@ fn CG_DrawClientScore(mut cx: Cx, y: c_int, score: &score_t, color: &vec4_t, fad
         if cx.cgs.gametype == GT_TOURNAMENT {
             com_sprintf!(&mut string, c"%i/%i", ci_wins, ci_losses);
             if ci_handicap < 100 && ci_botSkill == 0 {
-                CG_DrawSmallStringColor(cx, iconx, y + SMALLCHAR_HEIGHT / 2, cstr(&string), color);
+                CG_DrawSmallStringColor(cx, iconx, y + SMALLCHAR_HEIGHT / 2, &cstr(&string), color);
             } else {
-                CG_DrawSmallStringColor(cx, iconx, y, cstr(&string), color);
+                CG_DrawSmallStringColor(cx, iconx, y, &cstr(&string), color);
             }
         }
     }
@@ -192,7 +192,7 @@ fn CG_DrawClientScore(mut cx: Cx, y: c_int, score: &score_t, color: &vec4_t, fad
         );
     }
 
-    CG_DrawBigString(cx, SB_SCORELINE_X + (SB_RATING_WIDTH / 2), y, cstr(&string), fade);
+    CG_DrawBigString(cx, SB_SCORELINE_X + (SB_RATING_WIDTH / 2), y, &cstr(&string), fade);
 
     // add the "ready" marker for intermission exiting
     if cx.cg.snap().ps.stats[STAT_CLIENTS_READY as usize] & 1i32.wrapping_shl(score.client as u32) != 0 {
@@ -200,7 +200,7 @@ fn CG_DrawClientScore(mut cx: Cx, y: c_int, score: &score_t, color: &vec4_t, fad
     }
 }
 
-fn CG_TeamScoreboard(mut cx: Cx, y: c_int, team: team_t, fade: f32, maxClients: c_int, lineHeight: c_int) -> c_int {
+fn CG_TeamScoreboard(cx: Cx, y: c_int, team: team_t, fade: f32, maxClients: c_int, lineHeight: c_int) -> c_int {
     let color: vec4_t = [1.0, 1.0, 1.0, fade];
 
     let mut count: c_int = 0;
@@ -223,7 +223,7 @@ fn CG_TeamScoreboard(mut cx: Cx, y: c_int, team: team_t, fade: f32, maxClients: 
 }
 
 /// CG_DrawOldScoreboard: draw the normal in-game scoreboard
-pub fn CG_DrawOldScoreboard(mut cx: Cx) -> qboolean {
+pub fn CG_DrawOldScoreboard(cx: Cx) -> qboolean {
     let fade: f32;
     let fadeColor: vec4_t;
     let mut s: CString;
@@ -404,7 +404,7 @@ fn right_x(s: &CStr) -> c_int {
 
 /// CG_DrawOldTourneyScoreboard: draw the oversize scoreboard for
 /// tournements
-pub fn CG_DrawOldTourneyScoreboard(mut cx: Cx) {
+pub fn CG_DrawOldTourneyScoreboard(cx: Cx) {
     let mut s: CString;
     let color: vec4_t;
 
@@ -469,7 +469,7 @@ pub fn CG_DrawOldTourneyScoreboard(mut cx: Cx) {
                 continue;
             }
 
-            CG_DrawStringExt(cx, 8, y, cstr(&name), &color, qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
+            CG_DrawStringExt(cx, 8, y, &cstr(&name), &color, qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
             s = va!(c"%i", score);
             CG_DrawStringExt(cx, right_x(&s), y, &s, &color, qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
             y += 64;

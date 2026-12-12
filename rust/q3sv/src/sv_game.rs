@@ -48,9 +48,7 @@ use std::ffi::{c_char, c_int, c_long, c_ulong, CStr, CString};
 use std::mem::size_of;
 
 use q3core::libc::c_atoi;
-use q3core::region::{bytes_of, from_bytes};
 use q3shared::error::ComResult;
-use q3shared::global::Global;
 
 use q3shared::c;
 use q3shared::modules::GameExports;
@@ -90,8 +88,8 @@ use crate::sv_world::{
 use q3botlib::be_interface::BotLib;
 use q3types::*;
 
-/// The botlib (sv_bot.c's `botlib_export`), from SV_BotInitBotLib on.
-pub static BOTLIB: Global<Option<&'static dyn BotLib>> = Global::new(None);
+// The botlib (sv_bot.c's `botlib_export`), from SV_BotInitBotLib on.
+q3shared::global!(pub static BOTLIB: Option<&'static dyn BotLib> = None;);
 
 /// The botlib, once SV_BotInitBotLib has loaded it (the C dereferences a
 /// NULL `botlib_export` before).
@@ -303,6 +301,7 @@ const _: () = assert!(
 );
 
 q3zero::words!(
+    W<sharedEntity_t>,
     W<vmCvar_t>,
     W<trace_t>,
     W<usercmd_t>,
@@ -549,12 +548,11 @@ fn entity_contact_call(vm: &Vm, args: &SyscallArgs, capsule: c_int) -> ComResult
 
 /// The game's entity at argument `i` (a copy of its shared part)
 fn rd_ent(vm: &Vm, args: &SyscallArgs, i: usize) -> ComResult<sharedEntity_t> {
-    let b = vm.arg_read(args, i, size_of::<sharedEntity_t>())?;
-    Ok(from_bytes::<sharedEntity_t>(&b).unwrap_or_default())
+    rd::<sharedEntity_t>(vm, args, i)
 }
 
 fn wr_ent(vm: &Vm, args: &SyscallArgs, i: usize, e: &sharedEntity_t) -> ComResult<()> {
-    vm.arg_write(args, i, bytes_of(e))
+    wr(vm, args, i, e)
 }
 
 /// G_LOCATE_GAME_DATA: the server reaches entities up to numGEntities, and

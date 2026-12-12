@@ -13,7 +13,7 @@ fn entity(num: c_int) -> EntRef {
     EntRef::Ent(num as usize)
 }
 
-fn CG_ResetEntity(mut cx: Cx, cent: EntRef) {
+fn CG_ResetEntity(cx: Cx, cent: EntRef) {
     // if the previous snapshot this entity was updated in is at least
     // an event window back in time then we can reset the previous event
     if cx.cent(cent).snapShotTime < cx.cg.time.wrapping_sub(EVENT_VALID_MSEC) {
@@ -32,7 +32,7 @@ fn CG_ResetEntity(mut cx: Cx, cent: EntRef) {
 
 /// CG_TransitionEntity: cent->nextState is moved to cent->currentState
 /// and events are fired
-fn CG_TransitionEntity(mut cx: Cx, cent: EntRef) {
+fn CG_TransitionEntity(cx: Cx, cent: EntRef) {
     let c = cx.cent_mut(cent);
     c.currentState = c.nextState;
     c.currentValid = qtrue;
@@ -54,7 +54,7 @@ fn CG_TransitionEntity(mut cx: Cx, cent: EntRef) {
 /// CG_TransitionSnapshot instead.
 ///
 /// FIXME: Also called by map_restart?
-fn CG_SetInitialSnapshot(mut cx: Cx, slot: usize) {
+fn CG_SetInitialSnapshot(cx: Cx, slot: usize) {
     cx.cg.snap = Idx::some(slot);
 
     let clientNum = cx.cg.snap().ps.clientNum;
@@ -88,7 +88,7 @@ fn CG_SetInitialSnapshot(mut cx: Cx, slot: usize) {
 
 /// CG_TransitionSnapshot: the transition point from snap to nextSnap has
 /// passed
-fn CG_TransitionSnapshot(mut cx: Cx) {
+fn CG_TransitionSnapshot(cx: Cx) {
     if cx.cg.snap.is_none() {
         cg_error!(c"CG_TransitionSnapshot: NULL cg.snap");
     }
@@ -149,7 +149,7 @@ fn CG_TransitionSnapshot(mut cx: Cx) {
 
 /// CG_SetNextSnap: a new snapshot has just been read in from the client
 /// system.
-fn CG_SetNextSnap(mut cx: Cx, slot: usize) {
+fn CG_SetNextSnap(cx: Cx, slot: usize) {
     cx.cg.nextSnap = Idx::some(slot);
 
     let clientNum = cx.cg.next_snap().ps.clientNum;
@@ -199,7 +199,7 @@ fn CG_SetNextSnap(mut cx: Cx, slot: usize) {
 /// requested. This may increment cgs.processedSnapshotNum multiple times
 /// if the client system fails to return a valid snapshot. Returns the
 /// slot of cg.activeSnapshots it read into.
-fn CG_ReadNextSnapshot(mut cx: Cx) -> Option<usize> {
+fn CG_ReadNextSnapshot(cx: Cx) -> Option<usize> {
     if cx.cg.latestSnapshotNum > cx.cgs.processedSnapshotNum.wrapping_add(1000) {
         cg_printf!(
             c"WARNING: CG_ReadNextSnapshot: way out of range, %i > %i",
@@ -254,7 +254,7 @@ fn CG_ReadNextSnapshot(mut cx: Cx) -> Option<usize> {
 /// Even if cg.snap is valid, cg.nextSnap may not be, if the snapshot
 /// hasn't arrived yet (it becomes an extrapolating situation instead of an
 /// interpolating one)
-pub fn CG_ProcessSnapshots(mut cx: Cx) {
+pub fn CG_ProcessSnapshots(cx: Cx) {
     let mut n: c_int = 0;
 
     // see what the latest snapshot the client system has is

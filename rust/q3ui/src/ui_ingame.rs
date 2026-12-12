@@ -170,7 +170,7 @@ pub fn InGame_MenuInit(ui: &mut Ui) -> Box<ingamemenu_t> {
     } else {
         trap_GetClientState(&mut cs);
         trap_GetConfigString(CS_PLAYERS as c_int + cs.clientNum, &mut info[..MAX_INFO_STRING as usize]);
-        team = atoi(&Info_ValueForKey(cstr(&info), c"t"));
+        team = atoi(&Info_ValueForKey(&cstr(&info), c"t"));
         if team == TEAM_SPECTATOR as c_int {
             m.teamorders.generic.flags |= QMF_GRAYED;
         }

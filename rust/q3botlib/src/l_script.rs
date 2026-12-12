@@ -590,7 +590,7 @@ pub(crate) fn PS_ReadPunctuation(script: &mut script_t, token: &mut token_t) -> 
             //if the script contains the punctuation
             if script.buffer[script.script_p..script.script_p + len] == *p {
                 token.string = [0; MAX_TOKEN_U];
-                token.string[..len].copy_from_slice(p);
+                token.string[..len].copy_from_slice(&p);
                 script.script_p += len;
                 token.type_ = TT_PUNCTUATION;
                 //sub type is the number of the punctuation
@@ -821,7 +821,7 @@ fn new_script(name: &CStr, text: &[c_char]) -> Box<script_t> {
         punctuationtable: Vec::new(),
         token: token_t::default(),
     });
-    strcpy_bounded(&mut script.filename, chars(name));
+    strcpy_bounded(&mut script.filename, &chars(name));
     SetScriptPunctuations(&mut script, None);
     script
 }
@@ -847,7 +847,7 @@ pub fn LoadScriptFile(filename: &CStr, basefolder: &[c_char]) -> Option<Box<scri
 
     let mut text = vec![0 as c_char; length.max(0) as usize + 1];
     let n = text.len() - 1;
-    botimport().FS_Read(bytes_mut(&mut text[..n]), fp);
+    with_bytes_mut(&mut text[..n], |b| botimport().FS_Read(b, fp));
     botimport().FS_FCloseFile(fp);
     // the script keeps the length of the file as its end, the compressed
     // text's length as its length

@@ -95,13 +95,13 @@ fn UI_PlayerInfo_SetWeapon(pi: &mut playerInfo_t, mut weaponNum: weapon_t) {
         Q_strncpyz(&mut path, bg_itemlist[item].world_model[0].unwrap_or(c""));
         COM_StripExtension_in_place(&mut path);
         Q_strcat(&mut path, c"_barrel.md3");
-        pi.barrelModel = trap_R_RegisterModel(cstr(&path));
+        pi.barrelModel = trap_R_RegisterModel(&cstr(&path));
     }
 
     Q_strncpyz(&mut path, bg_itemlist[item].world_model[0].unwrap_or(c""));
     COM_StripExtension_in_place(&mut path);
     Q_strcat(&mut path, c"_flash.md3");
-    pi.flashModel = trap_R_RegisterModel(cstr(&path));
+    pi.flashModel = trap_R_RegisterModel(&cstr(&path));
 
     let c = &mut pi.flashDlightColor;
     match weaponNum {
@@ -939,7 +939,7 @@ fn UI_FindClientHeadFile(
                     ext,
                 );
             }
-            if UI_FileExists(cstr(filename)) != 0 {
+            if UI_FileExists(&cstr(filename)) != 0 {
                 return qtrue;
             }
             if i == 0 && haveTeam {
@@ -964,7 +964,7 @@ fn UI_FindClientHeadFile(
                     ext,
                 );
             }
-            if UI_FileExists(cstr(filename)) != 0 {
+            if UI_FileExists(&cstr(filename)) != 0 {
                 return qtrue;
             }
             if !haveTeam {
@@ -1003,14 +1003,14 @@ fn UI_RegisterClientSkin(
     } else {
         com_sprintf!(&mut filename, c"models/players/%s/lower_%s.skin", modelName, skinName);
     }
-    pi.legsSkin = trap_R_RegisterSkin(cstr(&filename));
+    pi.legsSkin = trap_R_RegisterSkin(&cstr(&filename));
     if pi.legsSkin == 0 {
         if haveTeam {
             com_sprintf!(&mut filename, c"models/players/characters/%s/%s/lower_%s.skin", modelName, teamName, skinName);
         } else {
             com_sprintf!(&mut filename, c"models/players/characters/%s/lower_%s.skin", modelName, skinName);
         }
-        pi.legsSkin = trap_R_RegisterSkin(cstr(&filename));
+        pi.legsSkin = trap_R_RegisterSkin(&cstr(&filename));
     }
 
     if haveTeam {
@@ -1018,18 +1018,18 @@ fn UI_RegisterClientSkin(
     } else {
         com_sprintf!(&mut filename, c"models/players/%s/upper_%s.skin", modelName, skinName);
     }
-    pi.torsoSkin = trap_R_RegisterSkin(cstr(&filename));
+    pi.torsoSkin = trap_R_RegisterSkin(&cstr(&filename));
     if pi.torsoSkin == 0 {
         if haveTeam {
             com_sprintf!(&mut filename, c"models/players/characters/%s/%s/upper_%s.skin", modelName, teamName, skinName);
         } else {
             com_sprintf!(&mut filename, c"models/players/characters/%s/upper_%s.skin", modelName, skinName);
         }
-        pi.torsoSkin = trap_R_RegisterSkin(cstr(&filename));
+        pi.torsoSkin = trap_R_RegisterSkin(&cstr(&filename));
     }
 
     if UI_FindClientHeadFile(&mut filename, teamName, headModelName, headSkinName, c"head", c"skin") != 0 {
-        pi.headSkin = trap_R_RegisterSkin(cstr(&filename));
+        pi.headSkin = trap_R_RegisterSkin(&cstr(&filename));
     }
 
     if pi.legsSkin == 0 || pi.torsoSkin == 0 || pi.headSkin == 0 {
@@ -1071,7 +1071,7 @@ fn UI_ParseAnimationFile(filename: &CStr, animations: &mut [animation_t]) -> qbo
         com_printf!(c"File %s too long\n", filename);
         return qfalse;
     }
-    trap_FS_Read(cbytes_mut(&mut text[..len as usize]), f);
+    with_bytes_mut(&mut text[..len as usize], |b| trap_FS_Read(b, f));
     text[len as usize] = 0;
     trap_FS_FCloseFile(f);
 
@@ -1185,7 +1185,7 @@ pub fn UI_RegisterClientModelname(
             Q_strncpyz(&mut skinName, c"default");
         }
         Some(slash) => {
-            Q_strncpyz(&mut skinName, cstr(&modelName[slash + 1..]));
+            Q_strncpyz(&mut skinName, &cstr(&modelName[slash + 1..]));
             modelName[slash] = 0;
         }
     }
@@ -1198,7 +1198,7 @@ pub fn UI_RegisterClientModelname(
             Q_strncpyz(&mut headSkinName, c"default");
         }
         Some(slash) => {
-            Q_strncpyz(&mut headSkinName, cstr(&headModelName[slash + 1..]));
+            Q_strncpyz(&mut headSkinName, &cstr(&headModelName[slash + 1..]));
             headModelName[slash] = 0;
         }
     }
@@ -1206,10 +1206,10 @@ pub fn UI_RegisterClientModelname(
     // load cmodels before models so filecache works
 
     com_sprintf!(&mut filename, c"models/players/%s/lower.md3", cstr(&modelName));
-    pi.legsModel = trap_R_RegisterModel(cstr(&filename));
+    pi.legsModel = trap_R_RegisterModel(&cstr(&filename));
     if pi.legsModel == 0 {
         com_sprintf!(&mut filename, c"models/players/characters/%s/lower.md3", cstr(&modelName));
-        pi.legsModel = trap_R_RegisterModel(cstr(&filename));
+        pi.legsModel = trap_R_RegisterModel(&cstr(&filename));
         if pi.legsModel == 0 {
             com_printf!(c"Failed to load model file %s\n", cstr(&filename));
             return qfalse;
@@ -1217,10 +1217,10 @@ pub fn UI_RegisterClientModelname(
     }
 
     com_sprintf!(&mut filename, c"models/players/%s/upper.md3", cstr(&modelName));
-    pi.torsoModel = trap_R_RegisterModel(cstr(&filename));
+    pi.torsoModel = trap_R_RegisterModel(&cstr(&filename));
     if pi.torsoModel == 0 {
         com_sprintf!(&mut filename, c"models/players/characters/%s/upper.md3", cstr(&modelName));
-        pi.torsoModel = trap_R_RegisterModel(cstr(&filename));
+        pi.torsoModel = trap_R_RegisterModel(&cstr(&filename));
         if pi.torsoModel == 0 {
             com_printf!(c"Failed to load model file %s\n", cstr(&filename));
             return qfalse;
@@ -1237,11 +1237,11 @@ pub fn UI_RegisterClientModelname(
     } else {
         com_sprintf!(&mut filename, c"models/players/%s/head.md3", cstr(&headModelName));
     }
-    pi.headModel = trap_R_RegisterModel(cstr(&filename));
+    pi.headModel = trap_R_RegisterModel(&cstr(&filename));
     // if the head model could not be found and we didn't load from the heads folder try to load from there
     if pi.headModel == 0 && headModelName[0] != b'*' as c_char {
         com_sprintf!(&mut filename, c"models/players/heads/%s/%s.md3", cstr(&headModelName), cstr(&headModelName));
-        pi.headModel = trap_R_RegisterModel(cstr(&filename));
+        pi.headModel = trap_R_RegisterModel(&cstr(&filename));
     }
 
     if pi.headModel == 0 {
@@ -1252,14 +1252,14 @@ pub fn UI_RegisterClientModelname(
     // if any skins failed to load, fall back to default
     if UI_RegisterClientSkin(
         pi,
-        cstr(&modelName),
-        cstr(&skinName),
-        cstr(&headModelName),
-        cstr(&headSkinName),
+        &cstr(&modelName),
+        &cstr(&skinName),
+        &cstr(&headModelName),
+        &cstr(&headSkinName),
         teamName,
     ) == 0
     {
-        if UI_RegisterClientSkin(pi, cstr(&modelName), c"default", cstr(&headModelName), c"default", teamName) == 0 {
+        if UI_RegisterClientSkin(pi, &cstr(&modelName), c"default", &cstr(&headModelName), c"default", teamName) == 0 {
             com_printf!(c"Failed to load skin file: %s : %s\n", cstr(&modelName), cstr(&skinName));
             return qfalse;
         }
@@ -1267,9 +1267,9 @@ pub fn UI_RegisterClientModelname(
 
     // load the animations
     com_sprintf!(&mut filename, c"models/players/%s/animation.cfg", cstr(&modelName));
-    if UI_ParseAnimationFile(cstr(&filename), &mut pi.animations) == 0 {
+    if UI_ParseAnimationFile(&cstr(&filename), &mut pi.animations) == 0 {
         com_sprintf!(&mut filename, c"models/players/characters/%s/animation.cfg", cstr(&modelName));
-        if UI_ParseAnimationFile(cstr(&filename), &mut pi.animations) == 0 {
+        if UI_ParseAnimationFile(&cstr(&filename), &mut pi.animations) == 0 {
             com_printf!(c"Failed to load animation file %s\n", cstr(&filename));
             return qfalse;
         }

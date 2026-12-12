@@ -266,7 +266,7 @@ fn UI_TeamArenaExists() -> bool {
             Some(d) => cstr(d),
             None => break,
         };
-        if Q_stricmp(dir, c"missionpack") == 0 {
+        if Q_stricmp(&dir, c"missionpack") == 0 {
             return true;
         }
         dirptr += dirlen + desc.to_bytes().len() + 1;
@@ -307,7 +307,7 @@ pub fn UI_MainMenu(ui: &mut Ui) {
         let mut key = [0 as c_char; 17];
 
         trap_GetCDKey(&mut key);
-        if !trap_VerifyCDKey(cstr(&key), None) {
+        if !trap_VerifyCDKey(&cstr(&key), None) {
             UI_CDKeyMenu(ui);
             return;
         }

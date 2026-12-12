@@ -6,7 +6,7 @@
 //! - [`unix_net`]: unix_net.c (UDP sockets, address conversion)
 //! - [`unix_shared`]: unix_shared.c (time, directory listing, paths)
 //! - [`modules`]: the game modules linked in (no .so): their q3host
-//!   registry entries and their globals' reset (modules.ld)
+//!   registry entries and their globals' reset
 //!
 //! The engine reaches the platform layer through q3host's Platform, which
 //! [`host`] implements, and the platform layer calls above it (the

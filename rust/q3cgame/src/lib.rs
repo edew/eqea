@@ -14,3 +14,4 @@ mod cgame;
 // VM_Create, a static module per game; no C symbols, so every module links
 // into one executable).
 pub use cgame::cg_main::ENTRY;
+pub use cgame::cg_state::reset;

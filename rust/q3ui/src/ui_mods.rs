@@ -47,25 +47,25 @@ pub struct mods_t {
 q3zero::zeroable!(mods_t);
 menu_items! { mods_t { banner: Text, framel: Bitmap, framer: Bitmap, list: List, back: Bitmap, go: Bitmap }
     /// the list's names: ItemNames::Buf(0)
-    fn name(&self, _a: u16, i: usize) -> &CStr {
+    fn name(&self, _a: u16, i: usize) -> CString {
         self.description_of(i)
     }
 }
 
 impl mods_t {
     /// mod i's description
-    fn description_of(&self, i: usize) -> &CStr {
+    fn description_of(&self, i: usize) -> CString {
         if i == 0 {
-            c"Quake III Arena"
+            c"Quake III Arena".to_owned()
         } else {
             cstr(&self.description[self.descriptionList[i]..])
         }
     }
 
     /// mod i's fs_game
-    fn fs_game_of(&self, i: usize) -> &CStr {
+    fn fs_game_of(&self, i: usize) -> CString {
         if i == 0 {
-            c""
+            c"".to_owned()
         } else {
             cstr(&self.fs_game[self.fs_gameList[i]..])
         }
@@ -85,7 +85,7 @@ fn UI_Mods_MenuEvent(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, event: c_in
 
     match s_mods.item(id).common().id {
         ID_GO => {
-            trap_Cvar_Set(c"fs_game", s_mods.fs_game_of(s_mods.list.curvalue as usize));
+            trap_Cvar_Set(c"fs_game", &s_mods.fs_game_of(s_mods.list.curvalue as usize));
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"vid_restart;");
             UI_PopMenu(ui);
         }
@@ -142,7 +142,7 @@ fn UI_Mods_LoadMods(s_mods: &mut mods_t) {
         let dir = cstr(dirlist.get(dirptr..).unwrap_or(&[]));
         let dirlen = dir.count_bytes() + 1;
         let desc = cstr(dirlist.get(dirptr + dirlen..).unwrap_or(&[]));
-        UI_Mods_ParseInfos(s_mods, dir, desc);
+        UI_Mods_ParseInfos(s_mods, &dir, &desc);
         dirptr += dirlen + desc.count_bytes() + 1;
     }
 

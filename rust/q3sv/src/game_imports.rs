@@ -11,8 +11,7 @@
 
 use std::ffi::{c_char, c_int, c_ulong, CStr};
 
-use q3core::cstr_raw::{bytes, bytes_mut};
-use q3core::region::Region;
+use q3core::cstr_raw::{bytes, with_bytes_mut};
 use q3shared::error::ComResult;
 use q3shared::modules::GameImports;
 use q3shared::q_shared::{COM_Parse, Q_strncpyz};
@@ -52,11 +51,6 @@ macro_rules! bl {
 /// EXEC_NOW of cmd.c
 const EXEC_NOW: c_int = 0;
 
-/// The elements a game array of `region` holds at `stride` bytes apart
-fn elements(region: &Region, stride: c_int) -> usize {
-    usize::try_from(stride).ok().filter(|&s| s > 0).map_or(0, |s| region.len() / s)
-}
-
 impl GameImports for ServerImports {
     fn Printf(&self, fmt: &CStr) -> ComResult<()> {
         com_printf!(c"%s", fmt);
@@ -81,11 +75,11 @@ impl GameImports for ServerImports {
         Ok(len)
     }
     fn FS_Read(&self, buffer: &mut [c_char], f: fileHandle_t) -> ComResult<()> {
-        FS_Read(bytes_mut(buffer), f)?;
+        with_bytes_mut(buffer, |b| FS_Read(b, f))?;
         Ok(())
     }
     fn FS_Write(&self, buffer: &[c_char], f: fileHandle_t) -> ComResult<()> {
-        FS_Write(bytes(buffer), f)?;
+        FS_Write(&bytes(buffer), f)?;
         Ok(())
     }
     fn FS_FCloseFile(&self, f: fileHandle_t) -> ComResult<()> {
@@ -118,17 +112,8 @@ impl GameImports for ServerImports {
         Cvar_VariableStringBuffer(var_name, buffer);
         Ok(())
     }
-    fn LocateGameData(
-        &self,
-        gEnts: Region,
-        numGEntities: c_int,
-        sizeofGEntity_t: c_int,
-        clients: Region,
-        sizeofGClient: c_int,
-    ) -> ComResult<()> {
-        let gents = GameMem::native(gEnts, elements(&gEnts, sizeofGEntity_t), sizeofGEntity_t.max(0) as usize);
-        let game_clients = GameMem::native(clients, elements(&clients, sizeofGClient), sizeofGClient.max(0) as usize);
-        SV_LocateGameData(&mut enter(), gents, numGEntities, game_clients);
+    fn LocateGameData(&self, numGEntities: c_int) -> ComResult<()> {
+        SV_LocateGameData(&mut enter(), GameMem::native(), numGEntities, GameMem::native());
         Ok(())
     }
     fn DropClient(&self, clientNum: c_int, reason: &CStr) -> ComResult<()> {

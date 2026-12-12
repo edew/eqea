@@ -36,7 +36,7 @@ G_TestEntityPosition
 
 ============
 */
-pub fn G_TestEntityPosition(ent: EntNum, g: &Game) -> Option<EntNum> {
+pub fn G_TestEntityPosition(ent: EntNum, g: &mut Game) -> Option<EntNum> {
     let tr: trace_t;
     let mask: c_int;
 
@@ -46,23 +46,9 @@ pub fn G_TestEntityPosition(ent: EntNum, g: &Game) -> Option<EntNum> {
         mask = MASK_SOLID;
     }
     if g.ents[ent].client.is_some() {
-        tr = trap_Trace(
-            &g.clients[g.ents[ent].client.n()].ps.origin,
-            Some(&g.ents[ent].r.mins),
-            Some(&g.ents[ent].r.maxs),
-            &g.clients[g.ents[ent].client.n()].ps.origin,
-            g.ents[ent].s.number,
-            mask,
-        );
+        tr = { let a0 = g.clients[g.ents[ent].client.n()].ps.origin; let a1 = g.ents[ent].r.mins; let a2 = g.ents[ent].r.maxs; let a3 = g.clients[g.ents[ent].client.n()].ps.origin; let a4 = g.ents[ent].s.number; trap_Trace(&a0, Some(&a1), Some(&a2), &a3, a4, mask, g) };
     } else {
-        tr = trap_Trace(
-            &g.ents[ent].s.pos.trBase,
-            Some(&g.ents[ent].r.mins),
-            Some(&g.ents[ent].r.maxs),
-            &g.ents[ent].s.pos.trBase,
-            g.ents[ent].s.number,
-            mask,
-        );
+        tr = { let a0 = g.ents[ent].s.pos.trBase; let a1 = g.ents[ent].r.mins; let a2 = g.ents[ent].r.maxs; let a3 = g.ents[ent].s.pos.trBase; let a4 = g.ents[ent].s.number; trap_Trace(&a0, Some(&a1), Some(&a2), &a3, a4, mask, g) };
     }
 
     if tr.startsolid != 0 {
@@ -221,7 +207,7 @@ G_CheckProxMinePosition
 ==================
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
-pub fn G_CheckProxMinePosition(check: EntNum, g: &Game) -> qboolean {
+pub fn G_CheckProxMinePosition(check: EntNum, g: &mut Game) -> qboolean {
     let mut start: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
     let tr: trace_t;
@@ -231,7 +217,7 @@ pub fn G_CheckProxMinePosition(check: EntNum, g: &Game) -> qboolean {
         start[i] = g.ents[check].s.pos.trBase[i] + g.ents[check].movedir[i] * 0.125;
     }
     VectorMA(&g.ents[check].s.pos.trBase, 2.0, &g.ents[check].movedir, &mut end);
-    tr = trap_Trace(&start, None, None, &end, g.ents[check].s.number, MASK_SOLID);
+    tr = { let a4 = g.ents[check].s.number; trap_Trace(&start, None, None, &end, a4, MASK_SOLID, g) };
 
     if tr.startsolid != 0 || tr.fraction < 1.0 {
         return qfalse;
@@ -345,7 +331,7 @@ pub fn G_MoverPush(
     // unlink the pusher so we don't get it in the entityList
     trap_UnlinkEntity(&mut g.ents[pusher]);
 
-    listedEntities = trap_EntitiesInBox(&totalMins, &totalMaxs, &mut entityList);
+    listedEntities = trap_EntitiesInBox(&totalMins, &totalMaxs, &mut entityList, g);
 
     // move the pusher to it's final position
     let co = g.ents[pusher].r.currentOrigin;

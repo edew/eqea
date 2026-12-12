@@ -142,7 +142,7 @@ fn UI_DisplayDownloadInfo(ui: &mut Ui, downloadName: &CStr) {
             UI_PrintTime(&mut dlTimeBuf, n); // bk010104
                                              //(n - (((downloadCount/1024) * n) / (downloadSize/1024))) * 1000);
 
-            UI_DrawProportionalString(ui, leftWidth, 160, cstr(&dlTimeBuf), style, &color_white);
+            UI_DrawProportionalString(ui, leftWidth, 160, &cstr(&dlTimeBuf), style, &color_white);
             UI_DrawProportionalString(
                 ui,
                 leftWidth,
@@ -203,7 +203,7 @@ pub fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
             ui,
             320,
             16,
-            &va!(c"Loading %s", Info_ValueForKey(cstr(&info), c"mapname")),
+            &va!(c"Loading %s", Info_ValueForKey(&cstr(&info), c"mapname")),
             UI_BIGFONT | UI_CENTER | UI_DROPSHADOW,
             &color_white,
         );
@@ -224,7 +224,7 @@ pub fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
         ui,
         SCREEN_WIDTH / 2,
         SCREEN_HEIGHT - 32,
-        &Info_ValueForKey(cstr(&cstate.updateInfoString), c"motd"),
+        &Info_ValueForKey(&cstr(&cstate.updateInfoString), c"motd"),
         UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW,
         &menu_text_color,
     );
@@ -239,7 +239,7 @@ pub fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
             192,
             630,
             20,
-            cstr(&cstate.messageString),
+            &cstr(&cstate.messageString),
             UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW,
             &menu_text_color,
         );
@@ -264,7 +264,7 @@ pub fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
 
             trap_Cvar_VariableStringBuffer(c"cl_downloadName", &mut downloadName);
             if downloadName[0] != 0 {
-                UI_DisplayDownloadInfo(ui, cstr(&downloadName));
+                UI_DisplayDownloadInfo(ui, &cstr(&downloadName));
                 return;
             }
             s = c"Awaiting gamestate...".to_owned();

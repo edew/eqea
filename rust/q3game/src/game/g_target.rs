@@ -232,7 +232,7 @@ pub fn SP_target_speaker(ent: EntNum, g: &mut Game) {
     } else {
         Q_strncpyz(&mut buffer, &s);
     }
-    g.ents[ent].noise_index = G_SoundIndex(cstr(&buffer));
+    g.ents[ent].noise_index = G_SoundIndex(cstr(&buffer).as_c_str());
 
     let e = &mut g.ents[ent];
     // a repeating speaker can be done completely client side
@@ -287,15 +287,10 @@ pub fn target_laser_think(self_: EntNum, g: &mut Game) {
     // fire forward and see what we hit
     let e = &g.ents[self_];
     VectorMA(&e.s.origin, 2048.0, &e.movedir, &mut end);
+    let (origin, number) = (e.s.origin, e.s.number);
 
-    tr = trap_Trace(
-        &e.s.origin,
-        None,
-        None,
-        &end,
-        e.s.number,
-        CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_CORPSE,
-    );
+    tr = trap_Trace(&origin, None, None, &end, number, CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_CORPSE, g);
+    let e = &g.ents[self_];
 
     if tr.entityNum != 0 {
         // hurt it if we can

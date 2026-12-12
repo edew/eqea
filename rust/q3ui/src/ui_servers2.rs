@@ -191,13 +191,13 @@ pub struct arenaservers_t {
 }
 q3zero::zeroable!(arenaservers_t);
 menu_items! { arenaservers_t { banner: Text, master: List, gametype: List, sortkey: List, showfull: RadioButton, showempty: RadioButton, list: List, mappic: Bitmap, arrows: Bitmap, up: Bitmap, down: Bitmap, status: Text, statusbar: Text, remove: Bitmap, back: Bitmap, refresh: Bitmap, specify: Bitmap, create: Bitmap, go: Bitmap, punkbuster: List, pblogo: Bitmap }
-    fn buf(&self, a: u16, _b: u16) -> &CStr {
+    fn buf(&self, a: u16, _b: u16) -> CString {
         match a {
             0 => cstr(&self.statusbuffer),
             _ => cstr(&self.picname),
         }
     }
-    fn name(&self, _a: u16, i: usize) -> &CStr {
+    fn name(&self, _a: u16, i: usize) -> CString {
         cstr(&self.table[i].buff)
     }
 }
@@ -266,9 +266,9 @@ ArenaServers_Compare
 /// `sortkey`: g_sortkey
 fn ArenaServers_Compare(t1: &servernode_t, t2: &servernode_t, sortkey: c_int) -> c_int {
     match sortkey {
-        SORT_HOST => return Q_stricmp(cstr(&t1.hostname), cstr(&t2.hostname)),
+        SORT_HOST => return Q_stricmp(&cstr(&t1.hostname), &cstr(&t2.hostname)),
 
-        SORT_MAP => return Q_stricmp(cstr(&t1.mapname), cstr(&t2.mapname)),
+        SORT_MAP => return Q_stricmp(&cstr(&t1.mapname), &cstr(&t2.mapname)),
 
         SORT_CLIENTS => {
             let mut f1 = t1.maxclients.wrapping_sub(t1.numclients) as f32;
@@ -307,7 +307,7 @@ fn ArenaServers_Compare(t1: &servernode_t, t2: &servernode_t, sortkey: c_int) ->
             if t1.pingtime > t2.pingtime {
                 return 1;
             }
-            return Q_stricmp(cstr(&t1.hostname), cstr(&t2.hostname));
+            return Q_stricmp(&cstr(&t1.hostname), &cstr(&t2.hostname));
         }
         _ => {}
     }
@@ -554,7 +554,7 @@ fn ArenaServers_Remove(ui: &mut Ui, g: &mut arenaservers_t) {
     // find address in master list
     i = 0;
     while i < g.numfavoriteaddresses {
-        if Q_stricmp(cstr(&g.favoriteaddresses[i as usize]), cstr(&adrstr)) == 0 {
+        if Q_stricmp(&cstr(&g.favoriteaddresses[i as usize]), &cstr(&adrstr)) == 0 {
             break;
         }
         i += 1;
@@ -688,8 +688,8 @@ pub fn ArenaServers_InsertFavorites(ui: &mut Ui, g: &mut arenaservers_t) {
         let mut j: c_int = 0;
         while j < ui.servers.lists[LIST_FAVORITE].num {
             if Q_stricmp(
-                cstr(&g.favoriteaddresses[i as usize]),
-                cstr(&ui.servers.lists[LIST_FAVORITE].nodes[j as usize].adrstr),
+                &cstr(&g.favoriteaddresses[i as usize]),
+                &cstr(&ui.servers.lists[LIST_FAVORITE].nodes[j as usize].adrstr),
             ) == 0
             {
                 break;
@@ -700,7 +700,7 @@ pub fn ArenaServers_InsertFavorites(ui: &mut Ui, g: &mut arenaservers_t) {
         if j >= ui.servers.lists[LIST_FAVORITE].num {
             // not in list, add it
             let adr = g.favoriteaddresses[i as usize];
-            ArenaServers_Insert(ui, g, cstr(&adr), cstr(&info), ArenaServers_MaxPing());
+            ArenaServers_Insert(ui, g, &cstr(&adr), &cstr(&info), ArenaServers_MaxPing());
         }
         i += 1;
     }
@@ -742,12 +742,12 @@ pub fn ArenaServers_LoadFavorites(ui: &mut Ui, g: &mut arenaservers_t) {
         // favorite server addresses must be maintained outside refresh list
         // this mimics local and global netadr's stored in client
         // these can be fetched to fill ping list
-        Q_strncpyz(&mut g.favoriteaddresses[ui.servers.lists[LIST_FAVORITE].num as usize], cstr(&adrstr));
+        Q_strncpyz(&mut g.favoriteaddresses[ui.servers.lists[LIST_FAVORITE].num as usize], &cstr(&adrstr));
 
         // find this server in the old list
         let mut j: c_int = 0;
         while j < numtempitems {
-            if Q_stricmp(cstr(&templist[j as usize].adrstr), cstr(&adrstr)) == 0 {
+            if Q_stricmp(&cstr(&templist[j as usize].adrstr), &cstr(&adrstr)) == 0 {
                 break;
             }
             j += 1;
@@ -761,7 +761,7 @@ pub fn ArenaServers_LoadFavorites(ui: &mut Ui, g: &mut arenaservers_t) {
             found = qtrue;
         } else {
             // add new server
-            Q_strncpyz(&mut fav.nodes[n].adrstr, cstr(&adrstr));
+            Q_strncpyz(&mut fav.nodes[n].adrstr, &cstr(&adrstr));
             fav.nodes[n].pingtime = ArenaServers_MaxPing();
         }
 
@@ -851,7 +851,7 @@ fn ArenaServers_DoRefresh(ui: &mut Ui, g: &mut arenaservers_t) {
         // find ping result in our local list
         let mut j: c_int = 0;
         while j < MAX_PINGREQUESTS {
-            if Q_stricmp(cstr(&adrstr), cstr(&g.pinglist[j as usize].adrstr)) == 0 {
+            if Q_stricmp(&cstr(&adrstr), &cstr(&g.pinglist[j as usize].adrstr)) == 0 {
                 break;
             }
             j += 1;
@@ -876,7 +876,7 @@ fn ArenaServers_DoRefresh(ui: &mut Ui, g: &mut arenaservers_t) {
             }
 
             // insert ping results
-            ArenaServers_Insert(ui, g, cstr(&adrstr), cstr(&info), time);
+            ArenaServers_Insert(ui, g, &cstr(&adrstr), &cstr(&info), time);
 
             // clear this query from internal list
             g.pinglist[j as usize].adrstr[0] = 0;
@@ -922,12 +922,12 @@ fn ArenaServers_DoRefresh(ui: &mut Ui, g: &mut arenaservers_t) {
 
         // get an address to ping
         if ui.servers.g_servertype == AS_FAVORITES {
-            Q_strncpyz(&mut adrstr, cstr(&g.favoriteaddresses[g.currentping as usize]));
+            Q_strncpyz(&mut adrstr, &cstr(&g.favoriteaddresses[g.currentping as usize]));
         } else {
             trap_LAN_GetServerAddressString(ui.servers.g_servertype, g.currentping, &mut adrstr);
         }
 
-        Q_strncpyz(&mut g.pinglist[j as usize].adrstr, cstr(&adrstr));
+        Q_strncpyz(&mut g.pinglist[j as usize].adrstr, &cstr(&adrstr));
         g.pinglist[j as usize].start = ui.uis.realtime;
 
         trap_Cmd_ExecuteText(EXEC_NOW as c_int, &va!(c"ping %s\n", cstr(&adrstr)));
@@ -1045,7 +1045,7 @@ ArenaServers_SaveChanges
 pub fn ArenaServers_SaveChanges(g: &arenaservers_t) {
     let mut i: c_int = 0;
     while i < g.numfavoriteaddresses {
-        trap_Cvar_Set(&va!(c"server%d", i + 1), cstr(&g.favoriteaddresses[i as usize]));
+        trap_Cvar_Set(&va!(c"server%d", i + 1), &cstr(&g.favoriteaddresses[i as usize]));
         i += 1;
     }
 

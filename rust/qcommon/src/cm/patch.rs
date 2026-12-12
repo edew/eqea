@@ -103,7 +103,7 @@ struct PatchState {
     next_id: u32,
 }
 
-static PATCH: Global<PatchState> = Global::new(PatchState {
+q3shared::global!(static PATCH: PatchState = PatchState {
     planes: Vec::new(),
     facets: Vec::new(),
     front_facing: Vec::new(),
@@ -112,7 +112,7 @@ static PATCH: Global<PatchState> = Global::new(PatchState {
     debug_block: false,
     debug_block_points: [[0.0; 3]; 4],
     next_id: 0,
-});
+};);
 
 /// The state. Patch building and tracing call nothing that comes back
 /// here (Com_Error unwinds out, dropping the guard).

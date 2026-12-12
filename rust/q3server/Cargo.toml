@@ -5,7 +5,6 @@ description = "The q3ded executable: the dedicated server"
 edition.workspace = true
 license.workspace = true
 publish = false
-build = "build.rs"
 
 [lib]
 crate-type = ["rlib"]

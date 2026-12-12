@@ -350,7 +350,7 @@ fn Controls_GetKeyAssignment(dc: &mut dyn UiHost, command: &CStr, twokeys: &mut 
         if b[0] == 0 {
             continue;
         }
-        if Q_stricmp(q3core::cstr_raw::cstr(&b), command) == 0 {
+        if Q_stricmp(&q3core::cstr_raw::cstr(&b), command) == 0 {
             twokeys[count] = j;
             count += 1;
             if count == 2 {
@@ -460,7 +460,7 @@ pub fn BindingFromName(dc: &mut dyn UiHost, cvar: &CStr) {
                 // terminator), which is strcat whenever the C stays in
                 // bounds.
                 Q_strcat(&mut dc.sh().g_nameBind1, c" or ");
-                Q_strcat(&mut dc.sh().g_nameBind1, q3core::cstr_raw::cstr(&name2));
+                Q_strcat(&mut dc.sh().g_nameBind1, &q3core::cstr_raw::cstr(&name2));
             }
             return;
         }

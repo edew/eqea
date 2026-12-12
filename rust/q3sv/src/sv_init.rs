@@ -168,7 +168,7 @@ pub(crate) fn SV_GetUserinfo(sv: &ServerState, index: c_int, buffer: &mut [c_cha
     if index < 0 || index >= sv_maxclients.get().integer() {
         return com_err!(ERR_DROP as c_int, c!("SV_GetUserinfo: bad index %i\n"), index);
     }
-    Q_strncpyz(buffer, cstr(&sv.svs.clients[index as usize].userinfo));
+    Q_strncpyz(buffer, &cstr(&sv.svs.clients[index as usize].userinfo));
     Ok(())
 }
 
@@ -451,7 +451,7 @@ pub fn SV_SpawnServer(sv: &mut ServerState, server: &CStr, killBots: c_int) -> C
     let mut systemInfo = vec![0 as c_char; 16384];
     Q_strncpyz(&mut systemInfo, &Cvar_InfoString_Big(CVAR_SYSTEMINFO));
     cvar_modifiedFlags.fetch_and(!CVAR_SYSTEMINFO, Relaxed);
-    SV_SetConfigstring(sv, CS_SYSTEMINFO, cstr(&systemInfo))?;
+    SV_SetConfigstring(sv, CS_SYSTEMINFO, &cstr(&systemInfo))?;
 
     SV_SetConfigstring(sv, CS_SERVERINFO, &Cvar_InfoString(CVAR_SERVERINFO))?;
     cvar_modifiedFlags.fetch_and(!CVAR_SERVERINFO, Relaxed);

@@ -319,7 +319,7 @@ pub(crate) fn AAS_ProjectPointOntoVector(point: &vec3_t, vStart: &vec3_t, vEnd: 
 pub(crate) fn AAS_LoadFiles(mapname: &CStr, aasworld: &mut AasWorld) -> c_int {
     let mut aasfile = [0 as c_char; MAX_PATH];
 
-    strcpy_bounded(&mut aasworld.mapname, chars(mapname));
+    strcpy_bounded(&mut aasworld.mapname, &chars(mapname));
     //NOTE: first reset the entity links into the AAS areas and BSP leaves
     // the AAS link heap and BSP link heap are reset after respectively the
     // AAS file and BSP file are loaded
@@ -329,7 +329,7 @@ pub(crate) fn AAS_LoadFiles(mapname: &CStr, aasworld: &mut AasWorld) -> c_int {
 
     //load the aas file
     com_sprintf!(&mut aasfile, c"maps/%s.aas", mapname);
-    let errnum = AAS_LoadAASFile(cstr(&aasfile), aasworld);
+    let errnum = AAS_LoadAASFile(&cstr(&aasfile), aasworld);
     if errnum != BLERR_NOERROR {
         return errnum;
     }

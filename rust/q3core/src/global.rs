@@ -1,12 +1,12 @@
 //! One subsystem's state in a `static`, without `static mut`.
 //!
-//! Phase 5 moves each crate's `static mut` globals into a few owned state
-//! structs (`ServerState`, `Renderer`, ...) whose fields are Rust types:
-//! `Vec` for `Z_Malloc`'d arrays, `VecDeque` for queues, indices instead of
-//! pointers. Each struct lives in one [`Global`]:
+//! Each crate's globals sit in a few owned state structs (`ServerState`,
+//! `Renderer`, ...) whose fields are Rust types: `Vec` for `Z_Malloc`'d
+//! arrays, `VecDeque` for queues, indices instead of pointers. Each struct
+//! lives in one [`Global`], declared with [`global!`]:
 //!
 //! ```ignore
-//! static SV: Global<ServerState> = Global::new(ServerState::new());
+//! q3core::global!(static SV: ServerState = ServerState::new(););
 //!
 //! pub fn SV_Frame(msec: c_int) {
 //!     let mut sv = SV.enter();       // the entry point
@@ -29,81 +29,140 @@
 //! frames below have returned or unwound. So a `&mut` (or an owned local)
 //! may be held across a call that can fail.
 
-use core::cell::UnsafeCell;
+use core::cell::Cell;
 use core::ops::{Deref, DerefMut};
-use core::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::thread::LocalKey;
 
-/// A subsystem's state: a `static` holding `T`, borrowed through
-/// [`Global::enter`]. `T` is usually built by a `const fn new()`.
+/// Where a [`Global`]'s state is: not built yet, entered (taken out by a
+/// live [`Entered`] guard), or at rest.
+#[doc(hidden)]
+pub enum State<T: 'static> {
+    Uninit,
+    Taken,
+    Here(&'static mut T),
+}
+
+/// A subsystem's state in a thread-local cell, borrowed through
+/// [`Global::enter`]. Declared with [`global!`], which builds `T` from its
+/// initializer at the first `enter`.
 ///
-/// This is a `Mutex` that is never waited for (entering twice is a bug, so
-/// it panics), except that `T` need not be `Send`: the states hold `Rc`s
-/// and raw `cvar_t` pointers, and are only ever touched from the engine's
-/// main thread. That one claim is the `unsafe impl Sync` below.
-pub struct Global<T>(UnsafeCell<T>, AtomicBool);
-
-// SAFETY: the engine touches each Global from its main thread only; see the
-// module doc. A state the sound callback reads must not use Global.
-unsafe impl<T> Sync for Global<T> {}
+/// `enter` takes the state out of the cell into an owning guard, and the
+/// guard puts it back when dropped, so entering twice finds it gone and
+/// panics. The states hold `Rc`s and raw cvar pointers and are only ever
+/// touched from the engine's main thread; another thread would see a state
+/// of its own, so a state the sound callback reads must not use Global.
+pub struct Global<T: 'static> {
+    cell: &'static LocalKey<Cell<State<T>>>,
+    init: fn() -> T,
+}
 
 impl<T> Global<T> {
-    pub const fn new(v: T) -> Self {
-        Global(UnsafeCell::new(v), AtomicBool::new(false))
+    #[doc(hidden)]
+    pub const fn new(cell: &'static LocalKey<Cell<State<T>>>, init: fn() -> T) -> Self {
+        Global { cell, init }
     }
 
     /// The state, mutably, through a guard. Entering is exclusive: a second
     /// `enter` while a guard is live panics (re-entrancy the module's code
     /// must not have; a safe `&mut` threaded down never needs it). A guard
-    /// dropped by an unwinding ComError releases the state.
+    /// dropped by an unwinding ComError puts the state back.
     #[track_caller]
+    #[inline]
     pub fn enter(&self) -> Entered<'_, T> {
         self.try_enter().expect("Global entered twice: re-entrant use of one subsystem's state")
     }
 
     /// [`Global::enter`], or `None` if the state is already entered
+    #[inline]
     pub fn try_enter(&self) -> Option<Entered<'_, T>> {
-        if self.1.swap(true, Ordering::Acquire) {
-            None
-        } else {
-            Some(Entered(self))
-        }
+        let b = match self.cell.with(|c| c.replace(State::Taken)) {
+            State::Here(b) => b,
+            State::Uninit => self.build(),
+            State::Taken => return None,
+        };
+        Some(Entered { owner: self, boxed: Some(b) })
+    }
+
+    /// Builds the state. Not inlined: the state can be megabytes, and a
+    /// stack frame that big in `enter` would be probed on every call.
+    #[cold]
+    #[inline(never)]
+    fn build(&self) -> &'static mut T {
+        Box::leak(Box::new((self.init)()))
+    }
+
+    /// Puts the state back to its initial value (a module's globals start
+    /// over at every VM_Create). A guard that is still live (the module is
+    /// reloaded from inside one of its own calls) keeps the old state, which
+    /// is dropped, not put back, when the guard ends.
+    pub fn reset(&self) {
+        let b = self.build();
+        self.cell.with(|c| c.set(State::Here(b)));
     }
 }
 
-/// A live borrow of a [`Global`], from [`Global::enter`]
-pub struct Entered<'a, T>(&'a Global<T>);
+/// `global!(static SV: ServerState = ServerState::new();)`: a [`Global`]
+/// whose state is `$init`, built at the first `enter` (`$init` need not be
+/// `const`).
+#[macro_export]
+macro_rules! global {
+    ($(#[$m:meta])* $vis:vis static $name:ident: $t:ty = $init:expr;) => {
+        $(#[$m])*
+        $vis static $name: $crate::global::Global<$t> = {
+            ::std::thread_local! {
+                static CELL: ::core::cell::Cell<$crate::global::State<$t>> =
+                    const { ::core::cell::Cell::new($crate::global::State::Uninit) };
+            }
+            $crate::global::Global::new(&CELL, || $init)
+        };
+    };
+}
+
+/// A live borrow of a [`Global`], from [`Global::enter`]: the state itself,
+/// out of its cell until the guard drops.
+pub struct Entered<'a, T: 'static> {
+    owner: &'a Global<T>,
+    boxed: Option<&'static mut T>,
+}
 
 impl<T> Deref for Entered<'_, T> {
     type Target = T;
     fn deref(&self) -> &T {
-        // SAFETY: the flag makes this the only live access
-        unsafe { &*(self.0).0.get() }
+        self.boxed.as_deref().expect("entered")
     }
 }
 
 impl<T> DerefMut for Entered<'_, T> {
     fn deref_mut(&mut self) -> &mut T {
-        // SAFETY: as for deref
-        unsafe { &mut *(self.0).0.get() }
+        self.boxed.as_deref_mut().expect("entered")
     }
 }
 
 impl<T> Drop for Entered<'_, T> {
+    #[inline]
     fn drop(&mut self) {
-        (self.0).1.store(false, Ordering::Release);
+        if let Some(b) = self.boxed.take() {
+            // None when the thread is already gone: the state with it
+            let _ = self.owner.cell.try_with(|c| match c.replace(State::Taken) {
+                // the usual case; any other state was put there by a reset
+                State::Taken => c.set(State::Here(b)),
+                fresh => c.set(fresh),
+            });
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
 
     struct S {
         v: Vec<i32>,
         n: i32,
     }
-    static G: Global<S> = Global::new(S { v: Vec::new(), n: 0 });
+    global!(
+        static G: S = S { v: Vec::new(), n: 0 };
+    );
 
     #[test]
     fn enter_is_exclusive() {
@@ -113,6 +172,8 @@ mod tests {
         assert!(G.try_enter().is_none());
         drop(s);
         assert_eq!(G.enter().v, [3]);
+        G.reset();
+        assert!(G.enter().v.is_empty());
     }
 }
 

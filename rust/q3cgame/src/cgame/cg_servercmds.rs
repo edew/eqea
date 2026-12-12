@@ -75,7 +75,7 @@ fn char_at(s: &CStr, i: usize) -> c_int {
 }
 
 /// CG_ParseScores
-fn CG_ParseScores(mut cx: Cx) {
+fn CG_ParseScores(cx: Cx) {
     cx.cg.numScores = argi(cx, 1);
     if cx.cg.numScores > MAX_CLIENTS as c_int {
         cx.cg.numScores = MAX_CLIENTS as c_int;
@@ -136,7 +136,7 @@ fn CG_ParseScores(mut cx: Cx) {
 }
 
 /// CG_ParseTeamInfo
-fn CG_ParseTeamInfo(mut cx: Cx) {
+fn CG_ParseTeamInfo(cx: Cx) {
     cx.numSortedTeamPlayers = argi(cx, 1);
     // unchecked in the C (see the module comment)
     if cx.numSortedTeamPlayers > TEAM_MAXOVERLAY as c_int {
@@ -170,7 +170,7 @@ fn CG_ParseTeamInfo(mut cx: Cx) {
 /// CG_ParseServerinfo: this is called explicitly when the gamestate is
 /// first received, and whenever the server updates any serverinfo flagged
 /// cvars
-pub fn CG_ParseServerinfo(mut cx: Cx) {
+pub fn CG_ParseServerinfo(cx: Cx) {
     let info = CG_ConfigString(cx, CS_SERVERINFO as c_int);
     cx.cgs.gametype = atoi(&Info_ValueForKey(&info, c"g_gametype")) as gametype_t;
     trap_Cvar_Set(c"g_gametype", &va!(c"%i", cx.cgs.gametype as c_int));
@@ -183,13 +183,13 @@ pub fn CG_ParseServerinfo(mut cx: Cx) {
     let mapname = Info_ValueForKey(&info, c"mapname");
     com_sprintf!(&mut cx.cgs.mapname, c"maps/%s.bsp", &mapname);
     Q_strncpyz(&mut cx.cgs.redTeam, &Info_ValueForKey(&info, c"g_redTeam"));
-    trap_Cvar_Set(c"g_redTeam", cstr(&cx.cgs.redTeam));
+    trap_Cvar_Set(c"g_redTeam", &cstr(&cx.cgs.redTeam));
     Q_strncpyz(&mut cx.cgs.blueTeam, &Info_ValueForKey(&info, c"g_blueTeam"));
-    trap_Cvar_Set(c"g_blueTeam", cstr(&cx.cgs.blueTeam));
+    trap_Cvar_Set(c"g_blueTeam", &cstr(&cx.cgs.blueTeam));
 }
 
 /// CG_ParseWarmup
-fn CG_ParseWarmup(mut cx: Cx) {
+fn CG_ParseWarmup(cx: Cx) {
     let info = CG_ConfigString(cx, CS_WARMUP as c_int);
 
     let warmup = atoi(&info);
@@ -212,7 +212,7 @@ fn CG_ParseWarmup(mut cx: Cx) {
 
 /// CG_SetConfigValues: called on load to set the initial values from
 /// configure strings
-pub fn CG_SetConfigValues(mut cx: Cx) {
+pub fn CG_SetConfigValues(cx: Cx) {
     cx.cgs.scores1 = atoi(&CG_ConfigString(cx, CS_SCORES1 as c_int));
     cx.cgs.scores2 = atoi(&CG_ConfigString(cx, CS_SCORES2 as c_int));
     cx.cgs.levelStartTime = atoi(&CG_ConfigString(cx, CS_LEVEL_START_TIME as c_int));
@@ -267,7 +267,7 @@ pub fn CG_ShaderStateChanged(cx: Cx) {
             Some(oi) => {
                 copy_part(&mut timeOffset, &t[..oi]);
                 o = Some(&t[oi + 1..]);
-                trap_R_RemapShader(cstr(&originalShader), cstr(&newShader), cstr(&timeOffset));
+                trap_R_RemapShader(&cstr(&originalShader), &cstr(&newShader), &cstr(&timeOffset));
             }
             None => o = None,
         }
@@ -275,7 +275,7 @@ pub fn CG_ShaderStateChanged(cx: Cx) {
 }
 
 /// CG_ConfigStringModified
-fn CG_ConfigStringModified(mut cx: Cx) {
+fn CG_ConfigStringModified(cx: Cx) {
     let num = argi(cx, 1);
 
     // get the gamestate from the client system, which will have the
@@ -359,7 +359,7 @@ fn CG_ConfigStringModified(mut cx: Cx) {
 }
 
 /// CG_AddToTeamChat
-fn CG_AddToTeamChat(mut cx: Cx, str_: &CStr) {
+fn CG_AddToTeamChat(cx: Cx, str_: &CStr) {
     let chatHeight = if cx.cv.cg_teamChatHeight.integer < TEAMCHAT_HEIGHT as c_int {
         cx.cv.cg_teamChatHeight.integer
     } else {
@@ -446,7 +446,7 @@ fn CG_AddToTeamChat(mut cx: Cx, str_: &CStr) {
 ///
 /// A tournement restart will clear everything, but doesn't require a
 /// reload of all the media
-fn CG_MapRestart(mut cx: Cx) {
+fn CG_MapRestart(cx: Cx) {
     if cx.cv.cg_showmiss.integer != 0 {
         cg_printf!(c"CG_MapRestart\n");
     }
@@ -688,7 +688,7 @@ pub fn CG_HeadModelVoiceChats(cx: Cx, filename: &CStr) -> c_int {
     }
 
     for i in 0..MAX_VOICEFILES {
-        if Q_stricmp(&token, cstr(&cx.voiceChatLists[i].name)) == 0 {
+        if Q_stricmp(&token, &cstr(&cx.voiceChatLists[i].name)) == 0 {
             return i as c_int;
         }
     }
@@ -704,7 +704,7 @@ pub fn CG_GetVoiceChat(voiceChatList: &voiceChatList_t, id: &CStr) -> Option<(sf
     let mut i: c_int = 0;
     while i < voiceChatList.numVoiceChats {
         let vc = &voiceChatList.voiceChats[i as usize];
-        if Q_stricmp(id, cstr(&vc.id)) == 0 {
+        if Q_stricmp(id, &cstr(&vc.id)) == 0 {
             let mut rnd = c_ftoi(random() * vc.numSounds as f32);
             // past the arrays in the C (see the module comment)
             if rnd >= MAX_VOICESOUNDS as c_int {
@@ -740,7 +740,7 @@ pub fn CG_VoiceChatListForClient(mut cx: Cx, mut clientNum: c_int) -> usize {
         // find the voice file for the head model the client uses
         let mut i = 0;
         while i < MAX_HEADMODELS {
-            if Q_stricmp(cstr(&cx.headModelVoiceChat[i].headmodel), cstr(&headModelName)) == 0 {
+            if Q_stricmp(&cstr(&cx.headModelVoiceChat[i].headmodel), &cstr(&headModelName)) == 0 {
                 break;
             }
             i += 1;
@@ -752,7 +752,7 @@ pub fn CG_VoiceChatListForClient(mut cx: Cx, mut clientNum: c_int) -> usize {
         for i in 0..MAX_HEADMODELS {
             if cx.headModelVoiceChat[i].headmodel[0] == 0 {
                 com_sprintf!(&mut filename, c"scripts/%s.vc", cstr(&headModelName));
-                let voiceChatNum = CG_HeadModelVoiceChats(cx, cstr(&filename));
+                let voiceChatNum = CG_HeadModelVoiceChats(cx, &cstr(&filename));
                 if voiceChatNum == -1 {
                     break;
                 }
@@ -828,10 +828,10 @@ pub fn CG_PlayVoiceChat(mut cx: Cx, vchat: &bufferedVoiceChat_t) {
         if cx.cv.cg_noVoiceChats.integer == 0 {
             trap_S_StartLocalSound(vchat.snd, CHAN_VOICE as c_int);
             if vchat.clientNum != cx.cg.snap().ps.clientNum {
-                let orderTask = CG_ValidOrder(cstr(&vchat.cmd));
+                let orderTask = CG_ValidOrder(&cstr(&vchat.cmd));
                 if orderTask > 0 {
                     cx.cgs.acceptOrderTime = cx.cg.time.wrapping_add(5000);
-                    Q_strncpyz(&mut cx.cgs.acceptVoice, cstr(&vchat.cmd));
+                    Q_strncpyz(&mut cx.cgs.acceptVoice, &cstr(&vchat.cmd));
                     cx.cgs.acceptTask = orderTask;
                     cx.cgs.acceptLeader = vchat.clientNum;
                 }
@@ -840,7 +840,7 @@ pub fn CG_PlayVoiceChat(mut cx: Cx, vchat: &bufferedVoiceChat_t) {
             }
         }
         if vchat.voiceOnly == 0 && cx.cv.cg_noVoiceText.integer == 0 {
-            CG_AddToTeamChat(cx, cstr(&vchat.message));
+            CG_AddToTeamChat(cx, &cstr(&vchat.message));
             cg_printf!(c"%s\n", cstr(&vchat.message));
         }
         let slot = cx.cg.voiceChatBufferOut as usize;
@@ -998,7 +998,7 @@ fn CG_RemoveChatEscapeChar(text: &mut [c_char]) {
 
 /// CG_ServerCommand: the string has been tokenized and can be retrieved
 /// with Cmd_Argc() / Cmd_Argv()
-fn CG_ServerCommand(mut cx: Cx) {
+fn CG_ServerCommand(cx: Cx) {
     let mut text = [0 as c_char; MAX_SAY_TEXT as usize];
 
     // CG_Argv's one buffer: every CG_Argv call below changes what cmd holds
@@ -1050,7 +1050,7 @@ fn CG_ServerCommand(mut cx: Cx) {
         trap_S_StartLocalSound(cx.cgs.media.talkSound, CHAN_LOCAL_SOUND as c_int);
         Q_strncpyz(&mut text, &CG_Argv(cx, 1));
         CG_RemoveChatEscapeChar(&mut text);
-        CG_AddToTeamChat(cx, cstr(&text));
+        CG_AddToTeamChat(cx, &cstr(&text));
         cg_printf!(c"%s\n", cstr(&text));
         return;
     }
@@ -1114,7 +1114,7 @@ fn CG_ServerCommand(mut cx: Cx) {
 
 /// CG_ExecuteNewServerCommands: execute all of the server commands that
 /// were received along with this this snapshot.
-pub fn CG_ExecuteNewServerCommands(mut cx: Cx, latestSequence: c_int) {
+pub fn CG_ExecuteNewServerCommands(cx: Cx, latestSequence: c_int) {
     while cx.cgs.serverCommandSequence < latestSequence {
         cx.cgs.serverCommandSequence = cx.cgs.serverCommandSequence.wrapping_add(1);
         if trap_GetServerCommand(cx.cgs.serverCommandSequence) {

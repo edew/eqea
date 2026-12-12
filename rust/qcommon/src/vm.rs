@@ -134,8 +134,7 @@ struct VmState {
     last: Option<VmHandle>,
 }
 
-static VMS: Global<VmState> =
-    Global::new(VmState { table: [None, None, None], debug_level: 0, current: None, last: None });
+q3shared::global!(static VMS: VmState = VmState { table: [None, None, None], debug_level: 0, current: None, last: None };);
 
 /// The state, for one step: a module call can come back into vm.c (a
 /// syscall that calls another module), so no guard lasts across one.

@@ -322,15 +322,15 @@ pub(crate) fn SV_DirectConnect(sv: &mut ServerState, from: netadr_t) -> ComResul
 
     Q_strncpyz(&mut userinfo, &Cmd_Argv(1));
 
-    let version = c_atoi(&Info_ValueForKey(cstr(&userinfo), c"protocol"));
+    let version = c_atoi(&Info_ValueForKey(&cstr(&userinfo), c"protocol"));
     if version != PROTOCOL_VERSION {
         net_out_of_band_print!(NS_SERVER, from, c!("print\nServer uses protocol version %i.\n"), PROTOCOL_VERSION);
         com_dprintf!(c!("    rejected connect from version %i\n"), version);
         return Ok(());
     }
 
-    let challenge = c_atoi(&Info_ValueForKey(cstr(&userinfo), c"challenge"));
-    let qport = c_atoi(&Info_ValueForKey(cstr(&userinfo), c"qport"));
+    let challenge = c_atoi(&Info_ValueForKey(&cstr(&userinfo), c"challenge"));
+    let qport = c_atoi(&Info_ValueForKey(&cstr(&userinfo), c"qport"));
 
     let svs = &mut sv.svs;
     let maxclients = sv_maxclients.get().integer();
@@ -430,7 +430,7 @@ pub(crate) fn SV_DirectConnect(sv: &mut ServerState, from: netadr_t) -> ComResul
             // servers so we can play without having to kick people.
 
             // check for privateClient password
-            let password = Info_ValueForKey(cstr(&userinfo), c"password");
+            let password = Info_ValueForKey(&cstr(&userinfo), c"password");
             let startIndex = if password == sv_privatePassword.get().string() {
                 0
             } else {
@@ -509,7 +509,7 @@ pub(crate) fn SV_DirectConnect(sv: &mut ServerState, from: netadr_t) -> ComResul
     cl.netchan_queue_ready = true;
 
     // save the userinfo
-    Q_strncpyz(&mut cl.userinfo, cstr(&userinfo));
+    Q_strncpyz(&mut cl.userinfo, &cstr(&userinfo));
 
     // get the game a chance to reject this connection or modify the userinfo
     let denied = game_client_connect(sv, clientNum, true, false)?; // firstTime = qtrue
@@ -939,7 +939,7 @@ pub(crate) fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl: &mut C
             MSG_WriteByte(msg, svc_download as c_int)?;
             MSG_WriteShort(msg, 0)?; // client is expecting block zero
             MSG_WriteLong(msg, -1)?; // illegal file size
-            MSG_WriteString(msg, cstr(&errorMessage))?;
+            MSG_WriteString(msg, &cstr(&errorMessage))?;
 
             cl.downloadName[0] = 0;
             return Ok(());
@@ -1254,7 +1254,7 @@ pub(crate) fn SV_ResetPureClient_f(sv: &mut ServerState, cl: usize) -> ComResult
 /// into a more C friendly form.
 pub(crate) fn SV_UserinfoChanged(cl: &mut Client) {
     // name for C code
-    Q_strncpyz(&mut cl.name, &Info_ValueForKey(cstr(&cl.userinfo), c"name"));
+    Q_strncpyz(&mut cl.name, &Info_ValueForKey(&cstr(&cl.userinfo), c"name"));
 
     // rate command
 
@@ -1266,7 +1266,7 @@ pub(crate) fn SV_UserinfoChanged(cl: &mut Client) {
     {
         cl.rate = 99999; // lans should not rate limit
     } else {
-        let val = Info_ValueForKey(cstr(&cl.userinfo), c"rate");
+        let val = Info_ValueForKey(&cstr(&cl.userinfo), c"rate");
         if !val.is_empty() {
             let i = c_atoi(&val);
             cl.rate = i;
@@ -1279,7 +1279,7 @@ pub(crate) fn SV_UserinfoChanged(cl: &mut Client) {
             cl.rate = 3000;
         }
     }
-    let val = Info_ValueForKey(cstr(&cl.userinfo), c"handicap");
+    let val = Info_ValueForKey(&cstr(&cl.userinfo), c"handicap");
     if !val.is_empty() {
         let i = c_atoi(&val);
         if i <= 0 || i > 100 || val.to_bytes().len() > 4 {
@@ -1288,7 +1288,7 @@ pub(crate) fn SV_UserinfoChanged(cl: &mut Client) {
     }
 
     // snaps command
-    let val = Info_ValueForKey(cstr(&cl.userinfo), c"snaps");
+    let val = Info_ValueForKey(&cstr(&cl.userinfo), c"snaps");
     if !val.is_empty() {
         let mut i = c_atoi(&val);
         if i < 1 {
@@ -1305,7 +1305,7 @@ pub(crate) fn SV_UserinfoChanged(cl: &mut Client) {
     // maintain the IP information
     // this is set in SV_DirectConnect (directly on the server, not transmitted), may be lost when client updates it's userinfo
     // the banning code relies on this being consistently present
-    let val = Info_ValueForKey(cstr(&cl.userinfo), c"ip");
+    let val = Info_ValueForKey(&cstr(&cl.userinfo), c"ip");
     if val.is_empty() {
         //Com_DPrintf("Maintain IP in userinfo for '%s'\n", cl->name);
         if NET_IsLocalAddress(cl.netchan.remoteAddress) == 0 {

@@ -1,35 +1,37 @@
-//! Safe views of `c_char` buffers for the `forbid(unsafe_code)` crates,
-//! which cannot reinterpret `[c_char]` as `[u8]` themselves.
+//! Copies of `c_char` buffers as bytes and back, and the C string in a
+//! buffer. (std has no safe borrowed view of `[c_char]` as `[u8]`.)
 
 #![allow(non_snake_case)]
 
-use std::ffi::{c_char, CStr};
+use std::ffi::{c_char, CStr, CString};
 
-/// A `c_char` buffer as bytes
+/// A copy of a `c_char` buffer as bytes
 #[inline]
-pub fn bytes(buf: &[c_char]) -> &[u8] {
-    // SAFETY: c_char and u8 have the same size, alignment and validity
-    unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const u8, buf.len()) }
+pub fn bytes(buf: &[c_char]) -> Vec<u8> {
+    buf.iter().map(|&c| c as u8).collect()
 }
 
-/// A `c_char` buffer as mutable bytes
+/// Runs `f` on a copy of the buffer as bytes and copies it back
 #[inline]
-pub fn bytes_mut(buf: &mut [c_char]) -> &mut [u8] {
-    // SAFETY: c_char and u8 have the same size, alignment and validity
-    unsafe { std::slice::from_raw_parts_mut(buf.as_mut_ptr() as *mut u8, buf.len()) }
+pub fn with_bytes_mut<R>(buf: &mut [c_char], f: impl FnOnce(&mut [u8]) -> R) -> R {
+    let mut b = bytes(buf);
+    let r = f(&mut b);
+    buf.iter_mut().zip(&b).for_each(|(d, &s)| *d = s as c_char);
+    r
 }
 
 /// A C string's characters (without the terminator)
 #[inline]
-pub fn chars(s: &CStr) -> &[c_char] {
-    let b = s.to_bytes();
-    // SAFETY: c_char and u8 have the same size, alignment and validity
-    unsafe { std::slice::from_raw_parts(b.as_ptr() as *const c_char, b.len()) }
+pub fn chars(s: &CStr) -> Vec<c_char> {
+    s.to_bytes().iter().map(|&b| b as c_char).collect()
 }
 
-/// The C string in a buffer: up to its first NUL (the whole buffer is one
-/// string with no NUL: the empty string)
+/// A copy of the C string in a buffer: up to its first NUL (the whole
+/// buffer is one string with no NUL: the empty string)
 #[inline]
-pub fn cstr(buf: &[c_char]) -> &CStr {
-    CStr::from_bytes_until_nul(bytes(buf)).unwrap_or(c"")
+pub fn cstr(buf: &[c_char]) -> CString {
+    match buf.iter().position(|&c| c == 0) {
+        Some(n) => CString::new(bytes(&buf[..n])).unwrap_or_default(),
+        None => CString::default(),
+    }
 }

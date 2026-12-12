@@ -189,7 +189,7 @@ struct Scratch {
     idx: Vec<u32>,
 }
 
-static SCRATCH: Global<Scratch> = Global::new(Scratch { verts: Vec::new(), idx: Vec::new() });
+q3shared::global!(static SCRATCH: Scratch = Scratch { verts: Vec::new(), idx: Vec::new() };);
 
 /// glBegin(prim), `verts`, glEnd()
 pub(crate) fn draw_prim(g: &Gl, prim: Prim, verts: &[Vertex]) {

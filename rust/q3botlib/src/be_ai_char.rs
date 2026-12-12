@@ -129,7 +129,7 @@ pub(crate) fn BotLoadCharacterFromFile(charfile: &CStr, skill: c_int, precomp: &
         return None;
     };
     let mut ch = new_character();
-    strcpy_bounded(&mut ch.filename, chars(charfile));
+    strcpy_bounded(&mut ch.filename, &chars(charfile));
     while PC_ReadToken(&mut source, &mut token) != 0 {
         if streq(&token.string, c"skill") {
             if PC_ExpectTokenType(&mut source, TT_NUMBER, 0, &mut token) == 0 {

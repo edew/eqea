@@ -72,7 +72,7 @@ pub struct playermodel_t {
 q3zero::zeroable!(playermodel_t);
 menu_items! { playermodel_t { pics: [Bitmap], picbuttons: [Bitmap], framel: Bitmap, framer: Bitmap, ports: Bitmap, banner: Text, back: Bitmap, player: Bitmap, arrows: Bitmap, left: Bitmap, right: Bitmap, modelname: Text, skinname: Text, playername: Text }
     /// ItemStr::Buf(0, n): the menu's playername, modelname and skinname texts; Buf(1, n): the name of model n
-    fn buf(&self, a: u16, b: u16) -> &CStr {
+    fn buf(&self, a: u16, b: u16) -> CString {
         if a == 0 {
             cstr(&self.names[b as usize])
         } else {
@@ -161,7 +161,7 @@ fn PlayerModel_UpdateModel(ui: &mut Ui, s: &mut playermodel_t) {
     viewangles[ROLL] = 0.0;
     moveangles = [0.0; 3]; // VectorClear
 
-    UI_PlayerInfo_SetModel(&mut s.playerinfo, cstr(&s.modelskin));
+    UI_PlayerInfo_SetModel(&mut s.playerinfo, &cstr(&s.modelskin));
     UI_PlayerInfo_SetInfo(
         ui,
         &mut s.playerinfo,
@@ -181,10 +181,10 @@ PlayerModel_SaveChanges
 */
 fn PlayerModel_SaveChanges(s: &mut playermodel_t) {
     let skin = cstr(&s.modelskin);
-    trap_Cvar_Set(c"model", skin);
-    trap_Cvar_Set(c"headmodel", skin);
-    trap_Cvar_Set(c"team_model", skin);
-    trap_Cvar_Set(c"team_headmodel", skin);
+    trap_Cvar_Set(c"model", &skin);
+    trap_Cvar_Set(c"headmodel", &skin);
+    trap_Cvar_Set(c"team_model", &skin);
+    trap_Cvar_Set(c"team_headmodel", &skin);
 }
 
 /*
@@ -338,7 +338,8 @@ fn PlayerModel_PicEvent(ui: &mut Ui, m: &mut dyn MenuItems, item: ItemId, event:
 
     // get model and strip icon_
     let modelnum = s.modelpage * MAX_MODELSPERPAGE + i;
-    let buffptr = cstr_from(cstr(&s.modelnames[modelnum as usize]), PLAYERS_DIR_LEN);
+    let name = cstr(&s.modelnames[modelnum as usize]);
+    let buffptr = cstr_from(&name, PLAYERS_DIR_LEN);
     if let Some(pdest) = find_icon(buffptr) {
         // track the whole model/skin name
         PlayerModel_SkinName(&mut s.modelskin, buffptr, pdest);
@@ -415,10 +416,10 @@ fn PlayerModel_BuildList(s: &mut playermodel_t) {
                 let file = cstr(filelist.get(fileptr..).unwrap_or(&[]));
                 let filelen = file.count_bytes();
 
-                COM_StripExtension(file, &mut skinname);
+                COM_StripExtension(&file, &mut skinname);
 
                 // look for icon_????
-                if Q_stricmpn(cstr(&skinname), c"icon_", 5) == 0 {
+                if Q_stricmpn(&cstr(&skinname), c"icon_", 5) == 0 {
                     let n = s.nummodels as usize;
                     s.nummodels += 1;
                     com_sprintf!(&mut s.modelnames[n], c"models/players/%s/%s", dir, skinname);
@@ -465,7 +466,8 @@ fn PlayerModel_SetMenuItems(s: &mut playermodel_t) {
     // find model in our list
     for i in 0..s.nummodels {
         // strip icon_
-        let buffptr = cstr_from(cstr(&s.modelnames[i as usize]), PLAYERS_DIR_LEN);
+        let name = cstr(&s.modelnames[i as usize]);
+        let buffptr = cstr_from(&name, PLAYERS_DIR_LEN);
         let pdest = match find_icon(buffptr) {
             Some(pdest) => {
                 PlayerModel_SkinName(&mut modelskin, buffptr, pdest);
@@ -474,7 +476,7 @@ fn PlayerModel_SetMenuItems(s: &mut playermodel_t) {
             None => continue,
         };
 
-        if Q_stricmp(cstr(&s.modelskin), cstr(&modelskin)) == 0 {
+        if Q_stricmp(&cstr(&s.modelskin), &cstr(&modelskin)) == 0 {
             // found pic, set selection here
             s.selectedmodel = i;
             s.modelpage = i / MAX_MODELSPERPAGE;
@@ -684,7 +686,7 @@ pub fn PlayerModel_Cache(s_playermodel: &mut playermodel_t) {
 
     PlayerModel_BuildList(s_playermodel);
     for i in 0..s_playermodel.nummodels as usize {
-        trap_R_RegisterShaderNoMip(cstr(&s_playermodel.modelnames[i]));
+        trap_R_RegisterShaderNoMip(&cstr(&s_playermodel.modelnames[i]));
     }
 }
 

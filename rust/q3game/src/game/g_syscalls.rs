@@ -112,19 +112,11 @@ pub fn trap_Cvar_VariableStringBuffer(var_name: &CStr, buffer: &mut [c_char]) {
     imports().Cvar_VariableStringBuffer(var_name, buffer).or_raise()
 }
 
-/// Gives the server g.ents and g.clients (whose heap buffers do not move:
-/// allocated once, at the first entry), level.num_entities of them.
+/// Tells the server how many entities are in use (level.num_entities);
+/// g.ents and g.clients are lent to it for the call.
 pub fn trap_LocateGameData(g: &mut Game) {
     let num = g.level.num_entities;
-    imports()
-        .LocateGameData(
-            q3core::region::Region::of(&mut g.ents),
-            num,
-            size_of::<gentity_t>() as c_int,
-            q3core::region::Region::of(&mut g.clients),
-            size_of::<gclient_t>() as c_int,
-        )
-        .or_raise()
+    lent(g, || imports().LocateGameData(num)).or_raise()
 }
 
 /// Re-enters the module: the engine calls GAME_CLIENT_DISCONNECT from
@@ -164,19 +156,17 @@ pub fn trap_SetBrushModel<'a>(ent: &mut gentity_t, name: impl Into<Option<&'a CS
     with_shared(ent, |sh| imports().SetBrushModel(sh, name)).or_raise()
 }
 
-pub fn trap_Trace(
-    start: &vec3_t,
+pub fn trap_Trace(start: &vec3_t,
     mins: Option<&vec3_t>,
     maxs: Option<&vec3_t>,
     end: &vec3_t,
     passEntityNum: c_int,
-    contentmask: c_int,
-) -> trace_t {
-    imports().Trace(start, mins, maxs, end, passEntityNum, contentmask).or_raise()
+    contentmask: c_int, g: &mut Game) -> trace_t {
+    lent(g, || imports().Trace(start, mins, maxs, end, passEntityNum, contentmask).or_raise())
 }
 
-pub fn trap_PointContents(point: &vec3_t, passEntityNum: c_int) -> c_int {
-    imports().PointContents(point, passEntityNum).or_raise()
+pub fn trap_PointContents(point: &vec3_t, passEntityNum: c_int, g: &mut Game) -> c_int {
+    lent(g, || imports().PointContents(point, passEntityNum).or_raise())
 }
 
 pub fn trap_InPVS(p1: &vec3_t, p2: &vec3_t) -> bool {
@@ -195,16 +185,16 @@ pub fn trap_UnlinkEntity(ent: &mut gentity_t) {
     with_shared(ent, |sh| imports().UnlinkEntity(sh)).or_raise()
 }
 
-pub fn trap_EntitiesInBox(mins: &vec3_t, maxs: &vec3_t, list: &mut [c_int]) -> c_int {
-    imports().EntitiesInBox(mins, maxs, list).or_raise()
+pub fn trap_EntitiesInBox(mins: &vec3_t, maxs: &vec3_t, list: &mut [c_int], g: &mut Game) -> c_int {
+    lent(g, || imports().EntitiesInBox(mins, maxs, list).or_raise())
 }
 
 pub fn trap_EntityContact(mins: &vec3_t, maxs: &vec3_t, ent: &gentity_t) -> bool {
     imports().EntityContact(mins, maxs, &sharedEntity_t { s: ent.s, r: ent.r }).or_raise()
 }
 
-pub fn trap_BotAllocateClient() -> c_int {
-    imports().BotAllocateClient().or_raise()
+pub fn trap_BotAllocateClient(g: &mut Game) -> c_int {
+    lent(g, || imports().BotAllocateClient().or_raise())
 }
 
 pub fn trap_GetUsercmd(clientNum: c_int) -> usercmd_t {
@@ -236,16 +226,16 @@ pub fn trap_BotLibDefine(string: &CStr) -> c_int {
     imports().BotLibDefine(string).or_raise()
 }
 
-pub fn trap_BotLibStartFrame(time: f32) -> c_int {
-    imports().BotLibStartFrame(time).or_raise()
+pub fn trap_BotLibStartFrame(time: f32, g: &mut Game) -> c_int {
+    lent(g, || imports().BotLibStartFrame(time).or_raise())
 }
 
-pub fn trap_BotLibLoadMap(mapname: &CStr) -> c_int {
-    imports().BotLibLoadMap(mapname).or_raise()
+pub fn trap_BotLibLoadMap(mapname: &CStr, g: &mut Game) -> c_int {
+    lent(g, || imports().BotLibLoadMap(mapname).or_raise())
 }
 
-pub fn trap_BotLibUpdateEntity(ent: c_int, bue: Option<&bot_entitystate_t>) -> c_int {
-    imports().BotLibUpdateEntity(ent, bue).or_raise()
+pub fn trap_BotLibUpdateEntity(ent: c_int, bue: Option<&bot_entitystate_t>, g: &mut Game) -> c_int {
+    lent(g, || imports().BotLibUpdateEntity(ent, bue).or_raise())
 }
 
 pub fn trap_BotGetSnapshotEntity(clientNum: c_int, sequence: c_int) -> c_int {
@@ -298,8 +288,8 @@ pub fn trap_AAS_AreaInfo(areanum: c_int, info: &mut aas_areainfo_t) -> c_int {
     imports().AAS_AreaInfo(areanum, info).or_raise()
 }
 
-pub fn trap_AAS_PointContents(point: &vec3_t) -> c_int {
-    imports().AAS_PointContents(point).or_raise()
+pub fn trap_AAS_PointContents(point: &vec3_t, g: &mut Game) -> c_int {
+    lent(g, || imports().AAS_PointContents(point).or_raise())
 }
 
 pub fn trap_AAS_NextBSPEntity(ent: c_int) -> c_int {
@@ -384,12 +374,11 @@ pub fn trap_AAS_AlternativeRouteGoals(
         .or_raise()
 }
 
-pub fn trap_AAS_Swimming(origin: &vec3_t) -> c_int {
-    imports().AAS_Swimming(origin).or_raise()
+pub fn trap_AAS_Swimming(origin: &vec3_t, g: &mut Game) -> c_int {
+    lent(g, || imports().AAS_Swimming(origin).or_raise())
 }
 
-pub fn trap_AAS_PredictClientMovement(
-    move_: &mut aas_clientmove_t,
+pub fn trap_AAS_PredictClientMovement(move_: &mut aas_clientmove_t,
     entnum: c_int,
     origin: &vec3_t,
     presencetype: c_int,
@@ -401,9 +390,8 @@ pub fn trap_AAS_PredictClientMovement(
     frametime: f32,
     stopevent: c_int,
     stopareanum: c_int,
-    visualize: c_int,
-) -> c_int {
-    imports()
+    visualize: c_int, g: &mut Game) -> c_int {
+    lent(g, || imports()
         .AAS_PredictClientMovement(
             move_,
             entnum,
@@ -419,7 +407,7 @@ pub fn trap_AAS_PredictClientMovement(
             stopareanum,
             visualize,
         )
-        .or_raise()
+        .or_raise())
 }
 
 /// the server runs the client's command in the module: `g` parked, as for trap_DropClient
@@ -631,48 +619,44 @@ pub fn trap_BotGetSecondGoal(goalstate: c_int, goal: &mut bot_goal_t) -> c_int {
     imports().BotGetSecondGoal(goalstate, goal).or_raise()
 }
 
-pub fn trap_BotChooseLTGItem(goalstate: c_int, origin: &vec3_t, inventory: &[c_int], travelflags: c_int) -> c_int {
-    imports().BotChooseLTGItem(goalstate, origin, inventory, travelflags).or_raise()
+pub fn trap_BotChooseLTGItem(goalstate: c_int, origin: &vec3_t, inventory: &[c_int], travelflags: c_int, g: &mut Game) -> c_int {
+    lent(g, || imports().BotChooseLTGItem(goalstate, origin, inventory, travelflags).or_raise())
 }
 
-pub fn trap_BotChooseNBGItem(
-    goalstate: c_int,
+pub fn trap_BotChooseNBGItem(goalstate: c_int,
     origin: &vec3_t,
     inventory: &[c_int],
     travelflags: c_int,
     ltg: Option<&bot_goal_t>,
-    maxtime: f32,
-) -> c_int {
-    imports().BotChooseNBGItem(goalstate, origin, inventory, travelflags, ltg, maxtime).or_raise()
+    maxtime: f32, g: &mut Game) -> c_int {
+    lent(g, || imports().BotChooseNBGItem(goalstate, origin, inventory, travelflags, ltg, maxtime).or_raise())
 }
 
-pub fn trap_BotTouchingGoal(origin: &vec3_t, goal: &bot_goal_t) -> c_int {
-    imports().BotTouchingGoal(origin, goal).or_raise()
+pub fn trap_BotTouchingGoal(origin: &vec3_t, goal: &bot_goal_t, g: &mut Game) -> c_int {
+    lent(g, || imports().BotTouchingGoal(origin, goal).or_raise())
 }
 
-pub fn trap_BotItemGoalInVisButNotVisible(
-    viewer: c_int,
+pub fn trap_BotItemGoalInVisButNotVisible(viewer: c_int,
     eye: &vec3_t,
     viewangles: &vec3_t,
-    goal: &bot_goal_t,
-) -> c_int {
-    imports().BotItemGoalInVisButNotVisible(viewer, eye, viewangles, goal).or_raise()
+    goal: &bot_goal_t, g: &mut Game) -> c_int {
+    lent(g, || imports().BotItemGoalInVisButNotVisible(viewer, eye, viewangles, goal).or_raise())
 }
 
-pub fn trap_BotGetLevelItemGoal(index: c_int, classname: &CStr, goal: &mut bot_goal_t) -> c_int {
-    imports().BotGetLevelItemGoal(index, classname, goal).or_raise()
+pub fn trap_BotGetLevelItemGoal(index: c_int, classname: &CStr, goal: &mut bot_goal_t, g: &mut Game) -> c_int {
+    lent(g, || imports().BotGetLevelItemGoal(index, classname, goal).or_raise())
 }
 
-pub fn trap_BotGetNextCampSpotGoal(num: c_int, goal: &mut bot_goal_t) -> c_int {
-    imports().BotGetNextCampSpotGoal(num, goal).or_raise()
+pub fn trap_BotGetNextCampSpotGoal(num: c_int, goal: &mut bot_goal_t, g: &mut Game) -> c_int {
+    lent(g, || imports().BotGetNextCampSpotGoal(num, goal).or_raise())
 }
 
 pub fn trap_BotSetAvoidGoalTime(goalstate: c_int, number: c_int, avoidtime: f32) {
     imports().BotSetAvoidGoalTime(goalstate, number, avoidtime).or_raise()
 }
 
-pub fn trap_BotUpdateEntityItems() {
-    imports().BotUpdateEntityItems().or_raise()
+pub fn trap_BotUpdateEntityItems(g: &mut Game) {
+    lent(g, || imports().BotUpdateEntityItems().or_raise())
 }
 
 pub fn trap_BotLoadItemWeights(goalstate: c_int, filename: &CStr) -> c_int {
@@ -707,40 +691,36 @@ pub fn trap_BotAddAvoidSpot(movestate: c_int, origin: &vec3_t, radius: f32, type
     imports().BotAddAvoidSpot(movestate, origin, radius, type_).or_raise()
 }
 
-pub fn trap_BotMoveToGoal(result: &mut bot_moveresult_t, movestate: c_int, goal: &bot_goal_t, travelflags: c_int) {
-    imports().BotMoveToGoal(result, movestate, goal, travelflags).or_raise()
+pub fn trap_BotMoveToGoal(result: &mut bot_moveresult_t, movestate: c_int, goal: &bot_goal_t, travelflags: c_int, g: &mut Game) {
+    lent(g, || imports().BotMoveToGoal(result, movestate, goal, travelflags).or_raise())
 }
 
-pub fn trap_BotMoveInDirection(movestate: c_int, dir: &vec3_t, speed: f32, type_: c_int) -> c_int {
-    imports().BotMoveInDirection(movestate, dir, speed, type_).or_raise()
+pub fn trap_BotMoveInDirection(movestate: c_int, dir: &vec3_t, speed: f32, type_: c_int, g: &mut Game) -> c_int {
+    lent(g, || imports().BotMoveInDirection(movestate, dir, speed, type_).or_raise())
 }
 
-pub fn trap_BotResetAvoidReach(movestate: c_int) {
-    imports().BotResetAvoidReach(movestate).or_raise()
+pub fn trap_BotResetAvoidReach(movestate: c_int, g: &mut Game) {
+    lent(g, || imports().BotResetAvoidReach(movestate).or_raise())
 }
 
-pub fn trap_BotResetLastAvoidReach(movestate: c_int) {
-    imports().BotResetLastAvoidReach(movestate).or_raise()
+pub fn trap_BotResetLastAvoidReach(movestate: c_int, g: &mut Game) {
+    lent(g, || imports().BotResetLastAvoidReach(movestate).or_raise())
 }
 
-pub fn trap_BotMovementViewTarget(
-    movestate: c_int,
+pub fn trap_BotMovementViewTarget(movestate: c_int,
     goal: &bot_goal_t,
     travelflags: c_int,
     lookahead: f32,
-    target: &mut vec3_t,
-) -> c_int {
-    imports().BotMovementViewTarget(movestate, goal, travelflags, lookahead, target).or_raise()
+    target: &mut vec3_t, g: &mut Game) -> c_int {
+    lent(g, || imports().BotMovementViewTarget(movestate, goal, travelflags, lookahead, target).or_raise())
 }
 
-pub fn trap_BotPredictVisiblePosition(
-    origin: &vec3_t,
+pub fn trap_BotPredictVisiblePosition(origin: &vec3_t,
     areanum: c_int,
     goal: &bot_goal_t,
     travelflags: c_int,
-    target: &mut vec3_t,
-) -> c_int {
-    imports().BotPredictVisiblePosition(origin, areanum, goal, travelflags, target).or_raise()
+    target: &mut vec3_t, g: &mut Game) -> c_int {
+    lent(g, || imports().BotPredictVisiblePosition(origin, areanum, goal, travelflags, target).or_raise())
 }
 
 pub fn trap_BotAllocMoveState() -> c_int {

@@ -39,7 +39,7 @@ menu_items! { driverinfo_t { banner: Text, back: Bitmap, framel: Bitmap, framer:
 
 impl driverinfo_t {
     /// extension string i
-    fn string(&self, i: usize) -> &CStr {
+    fn string(&self, i: usize) -> CString {
         cstr(&self.stringbuff[self.strings[i]..])
     }
 }
@@ -75,9 +75,9 @@ fn DriverInfo_MenuDraw(ui: &mut Ui, m: &mut dyn MenuItems) {
     UI_DrawString(ui, 320, 152, c"PIXELFORMAT", UI_CENTER | UI_SMALLFONT, &color_red);
     UI_DrawString(ui, 320, 192, c"EXTENSIONS", UI_CENTER | UI_SMALLFONT, &color_red);
 
-    UI_DrawString(ui, 320, 80 + 16, cstr(&g.vendor_string), UI_CENTER | UI_SMALLFONT, normal);
-    UI_DrawString(ui, 320, 96 + 16, cstr(&g.version_string), UI_CENTER | UI_SMALLFONT, normal);
-    UI_DrawString(ui, 320, 112 + 16, cstr(&g.renderer_string), UI_CENTER | UI_SMALLFONT, normal);
+    UI_DrawString(ui, 320, 80 + 16, &cstr(&g.vendor_string), UI_CENTER | UI_SMALLFONT, normal);
+    UI_DrawString(ui, 320, 96 + 16, &cstr(&g.version_string), UI_CENTER | UI_SMALLFONT, normal);
+    UI_DrawString(ui, 320, 112 + 16, &cstr(&g.renderer_string), UI_CENTER | UI_SMALLFONT, normal);
     UI_DrawString(
         ui,
         320,
@@ -90,13 +90,13 @@ fn DriverInfo_MenuDraw(ui: &mut Ui, m: &mut dyn MenuItems) {
     // double column
     let mut y = 192 + 16;
     for i in 0..(d.numstrings / 2) as usize {
-        UI_DrawString(ui, 320 - 4, y, d.string(i * 2), UI_RIGHT | UI_SMALLFONT, normal);
-        UI_DrawString(ui, 320 + 4, y, d.string(i * 2 + 1), UI_LEFT | UI_SMALLFONT, normal);
+        UI_DrawString(ui, 320 - 4, y, &d.string(i * 2), UI_RIGHT | UI_SMALLFONT, normal);
+        UI_DrawString(ui, 320 + 4, y, &d.string(i * 2 + 1), UI_LEFT | UI_SMALLFONT, normal);
         y += SMALLCHAR_HEIGHT;
     }
 
     if d.numstrings & 1 != 0 {
-        UI_DrawString(ui, 320, y, d.string((d.numstrings - 1) as usize), UI_CENTER | UI_SMALLFONT, normal);
+        UI_DrawString(ui, 320, y, &d.string((d.numstrings - 1) as usize), UI_CENTER | UI_SMALLFONT, normal);
     }
 }
 
@@ -165,7 +165,7 @@ fn UI_DriverInfo_Menu(ui: &mut Ui) {
     // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=399
     // NOTE: could have pushed the size of stringbuff, but the list is already out of the screen
     // (no matter what your resolution)
-    Q_strncpyz(&mut d.stringbuff, cstr(&ui.uis.glconfig.extensions_string));
+    Q_strncpyz(&mut d.stringbuff, &cstr(&ui.uis.glconfig.extensions_string));
 
     // build null terminated extension strings
     let mut eptr = 0usize;

@@ -523,25 +523,11 @@ pub fn G_RunMissile(ent: EntNum, g: &mut Game) {
         passent = g.ents[ent].r.ownerNum;
     }
     // trace a line from the previous position to the current position
-    tr = trap_Trace(
-        &g.ents[ent].r.currentOrigin,
-        Some(&g.ents[ent].r.mins),
-        Some(&g.ents[ent].r.maxs),
-        &origin,
-        passent,
-        g.ents[ent].clipmask,
-    );
+    tr = { let a0 = g.ents[ent].r.currentOrigin; let a1 = g.ents[ent].r.mins; let a2 = g.ents[ent].r.maxs; let a5 = g.ents[ent].clipmask; trap_Trace(&a0, Some(&a1), Some(&a2), &origin, passent, a5, g) };
 
     if tr.startsolid != 0 || tr.allsolid != 0 {
         // make sure the tr.entityNum is set to the entity we're stuck in
-        tr = trap_Trace(
-            &g.ents[ent].r.currentOrigin,
-            Some(&g.ents[ent].r.mins),
-            Some(&g.ents[ent].r.maxs),
-            &g.ents[ent].r.currentOrigin,
-            passent,
-            g.ents[ent].clipmask,
-        );
+        tr = { let a0 = g.ents[ent].r.currentOrigin; let a1 = g.ents[ent].r.mins; let a2 = g.ents[ent].r.maxs; let a3 = g.ents[ent].r.currentOrigin; let a5 = g.ents[ent].clipmask; trap_Trace(&a0, Some(&a1), Some(&a2), &a3, passent, a5, g) };
         tr.fraction = 0.0;
     } else {
         g.ents[ent].r.currentOrigin = tr.endpos;
@@ -572,14 +558,7 @@ pub fn G_RunMissile(ent: EntNum, g: &mut Game) {
         // if the prox mine wasn't yet outside the player body
         if g.ents[ent].s.weapon == WP_PROX_LAUNCHER && g.ents[ent].count == 0 {
             // check if the prox mine is outside the owner bbox
-            tr = trap_Trace(
-                &g.ents[ent].r.currentOrigin,
-                Some(&g.ents[ent].r.mins),
-                Some(&g.ents[ent].r.maxs),
-                &g.ents[ent].r.currentOrigin,
-                ENTITYNUM_NONE,
-                g.ents[ent].clipmask,
-            );
+            tr = { let a0 = g.ents[ent].r.currentOrigin; let a1 = g.ents[ent].r.mins; let a2 = g.ents[ent].r.maxs; let a3 = g.ents[ent].r.currentOrigin; let a5 = g.ents[ent].clipmask; trap_Trace(&a0, Some(&a1), Some(&a2), &a3, ENTITYNUM_NONE, a5, g) };
             if tr.startsolid == 0 || tr.entityNum != g.ents[ent].r.ownerNum {
                 g.ents[ent].count = 1;
             }

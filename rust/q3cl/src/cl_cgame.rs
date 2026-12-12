@@ -88,7 +88,7 @@ use q3shared::com_err;
 use qcommon::cmd::Cmd_AddCommandCompletionOnly;
 use q3shared::error::ComResult;
 use q3shared::modules::{CgameExports, CgameImports};
-use q3shared::q_shared::{bytes, bytes_mut};
+use q3shared::q_shared::{bytes, with_bytes_mut};
 use q3zero::Words;
 use qcommon::host::ModuleImports;
 use qcommon::vm::{cgame_exports, vm_call, vm_call_native, vm_create, vm_free, SyscallArgs, Vm};
@@ -404,12 +404,12 @@ pub fn CL_ConfigstringModified(cl: &mut ClState) -> ComResult<()> {
     cl.cl.gameState.dataCount = 1;
 
     for i in 0..MAX_CONFIGSTRINGS {
-        let dup: &[u8] = if i == index {
-            s.to_bytes()
+        let dup: Vec<u8> = if i == index {
+            s.to_bytes().to_vec()
         } else {
             let off = oldGs.stringOffsets[i as usize].max(0) as usize;
             let tail = bytes(oldGs.stringData.get(off..).unwrap_or(&[]));
-            &tail[..tail.iter().position(|&b| b == 0).unwrap_or(tail.len())]
+            tail[..tail.iter().position(|&b| b == 0).unwrap_or(tail.len())].to_vec()
         };
         if dup.is_empty() {
             continue; // leave with the default empty string
@@ -424,9 +424,10 @@ pub fn CL_ConfigstringModified(cl: &mut ClState) -> ComResult<()> {
         // append it to the gameState string buffer
         let at = cl.cl.gameState.dataCount as usize;
         cl.cl.gameState.stringOffsets[i as usize] = cl.cl.gameState.dataCount;
-        let data = bytes_mut(&mut cl.cl.gameState.stringData);
-        data[at..at + dup.len()].copy_from_slice(dup);
-        data[at + dup.len()] = 0;
+        with_bytes_mut(&mut cl.cl.gameState.stringData, |data| {
+            data[at..at + dup.len()].copy_from_slice(&dup);
+            data[at + dup.len()] = 0;
+        });
         cl.cl.gameState.dataCount += len + 1;
     }
 
@@ -559,9 +560,10 @@ pub fn CL_GetServerCommand(cl: &mut ClState, serverCommandNumber: c_int) -> ComR
 
 /// `bigConfigString` = `text` (shorter than the buffer: the callers check)
 fn set_big(cl: &mut ClState, text: &[u8]) {
-    let b = bytes_mut(&mut cl.bigConfigString);
-    b[..text.len()].copy_from_slice(text);
-    b[text.len()] = 0;
+    with_bytes_mut(&mut cl.bigConfigString, |b| {
+        b[..text.len()].copy_from_slice(text);
+        b[text.len()] = 0;
+    });
 }
 
 /*
@@ -1484,12 +1486,12 @@ impl CgameImports for CgameSyscalls {
     }
 
     fn FS_Read(&self, buffer: &mut [c_char], f: fileHandle_t) -> ComResult<()> {
-        FS_Read(bytes_mut(buffer), f)?;
+        with_bytes_mut(buffer, |b| FS_Read(b, f))?;
         Ok(())
     }
 
     fn FS_Write(&self, buffer: &[c_char], f: fileHandle_t) -> ComResult<()> {
-        FS_Write(bytes(buffer), f)?;
+        FS_Write(&bytes(buffer), f)?;
         Ok(())
     }
 

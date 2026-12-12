@@ -5,7 +5,7 @@
 
 use super::*;
 
-/// The module's state: ui_atoms.c's `uis` and every other C global that
+// The module's state: ui_atoms.c's `uis` and every other C global that
 /// outlives a menu (the menus' own are in their states, on the stack).
 pub struct Ui {
     pub uis: uiStatic_t,
@@ -52,10 +52,10 @@ impl Ui {
     }
 }
 
-/// The module's state; each UiExports method enters it once ([`enter`]).
-/// The engine does not call into the module while the module calls it
-/// (q3_ui calls no trap that draws a frame), so a second entry panics.
-static UI: Global<Ui> = Global::new(Ui::new());
+// The module's state; each UiExports method enters it once ([`enter`]).
+// The engine does not call into the module while the module calls it
+// (q3_ui calls no trap that draws a frame), so a second entry panics.
+q3core::global!(static UI: Ui = Ui::new(););
 
 /// The state at an entry point (an engine call into the module): exclusive
 /// for as long as the guard lives. The menus that left the stack during the
@@ -81,7 +81,7 @@ pub fn Com_Printf(msg: &CStr) {
 
     Q_strncpyz(&mut text, msg);
 
-    trap_Print(cstr(&text));
+    trap_Print(&cstr(&text));
 }
 
 /*
@@ -591,7 +591,7 @@ fn UI_DrawBannerString2(ui: &mut Ui, x: c_int, y: c_int, str_: &CStr, color: &ve
     ax = x as f32 * ui.uis.scale + ui.uis.bias;
     ay = y as f32 * ui.uis.scale;
 
-    for &sc in chars(str_) {
+    for sc in chars(str_) {
         ch = (sc as c_int & 127) as c_uchar;
         if ch == b' ' {
             ax += (PROPB_SPACE_WIDTH as f32 + PROPB_GAP_WIDTH as f32) * ui.uis.scale;
@@ -618,7 +618,7 @@ pub fn UI_DrawBannerString(ui: &mut Ui, mut x: c_int, y: c_int, str_: &CStr, sty
 
     // find the width of the drawn text
     width = 0;
-    for &sc in chars(str_) {
+    for sc in chars(str_) {
         ch = sc as c_int;
         if ch == b' ' as c_int {
             width += PROPB_SPACE_WIDTH;
@@ -653,7 +653,7 @@ pub fn UI_ProportionalStringWidth(str_: &CStr) -> c_int {
     let mut width: c_int;
 
     width = 0;
-    for &sc in chars(str_) {
+    for sc in chars(str_) {
         ch = sc as c_int & 127;
         charWidth = propMap[ch as usize][2];
         if charWidth != -1 {
@@ -691,7 +691,7 @@ fn UI_DrawProportionalString2(
     ax = x as f32 * ui.uis.scale + ui.uis.bias;
     ay = y as f32 * ui.uis.scale;
 
-    for &sc in chars(str_) {
+    for sc in chars(str_) {
         ch = (sc as c_int & 127) as c_uchar;
         if ch == b' ' {
             aw = PROP_SPACE_WIDTH as f32 * ui.uis.scale * sizeScale;
@@ -831,7 +831,7 @@ pub fn UI_DrawProportionalString_AutoWrapped(
         if s3 < buf.len() {
             buf[s3] = 0;
         }
-        width = c_ftoi(UI_ProportionalStringWidth(cstr(&buf[s1..])) as f32 * sizeScale);
+        width = c_ftoi(UI_ProportionalStringWidth(&cstr(&buf[s1..])) as f32 * sizeScale);
         if s3 < buf.len() {
             buf[s3] = c_bcp;
         }
@@ -843,7 +843,7 @@ pub fn UI_DrawProportionalString_AutoWrapped(
             if s2 < buf.len() {
                 buf[s2] = 0;
             }
-            UI_DrawProportionalString(ui, x, y, cstr(&buf[s1..]), style, color);
+            UI_DrawProportionalString(ui, x, y, &cstr(&buf[s1..]), style, color);
             y += ystep;
             if c_bcp == 0 {
                 // that was the last word
@@ -853,7 +853,7 @@ pub fn UI_DrawProportionalString_AutoWrapped(
                 s2 += 1;
                 if buf.get(s2).copied().unwrap_or(0) != 0 {
                     // if we are printing an overflowing line we have s2 == s3
-                    UI_DrawProportionalString(ui, x, y, cstr(&buf[s2..]), style, color);
+                    UI_DrawProportionalString(ui, x, y, &cstr(&buf[s2..]), style, color);
                 }
                 break;
             }
@@ -864,7 +864,7 @@ pub fn UI_DrawProportionalString_AutoWrapped(
             s2 = s3;
             if c_bcp == 0 {
                 // we reached the end
-                UI_DrawProportionalString(ui, x, y, cstr(&buf[s1..]), style, color);
+                UI_DrawProportionalString(ui, x, y, &cstr(&buf[s1..]), style, color);
                 break;
             }
         }
@@ -1007,7 +1007,7 @@ pub fn UI_DrawChar(ui: &mut Ui, x: c_int, y: c_int, ch: c_int, style: c_int, col
     buff[0] = ch as c_char;
     buff[1] = 0;
 
-    UI_DrawString(ui, x, y, cstr(&buff), style, color);
+    UI_DrawString(ui, x, y, &cstr(&buff), style, color);
 }
 
 pub fn UI_IsFullscreen(ui: &mut Ui) -> qboolean {
@@ -1497,4 +1497,10 @@ pub fn UI_CursorInRect(ui: &mut Ui, x: c_int, y: c_int, width: c_int, height: c_
     }
 
     qtrue
+}
+
+/// Puts the module's globals back to their startup values, as id's dlclose
+/// and the next dlopen did (VM_Create calls this before `set_imports`).
+pub fn reset() {
+    UI.reset();
 }

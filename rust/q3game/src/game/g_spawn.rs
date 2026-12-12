@@ -24,7 +24,7 @@ use bg_lib::ScanArg;
 use q3core::cstr_raw::cstr;
 
 /// A key or value of the spawn vars: the string at `off` in level.spawnVarChars
-fn spawn_str(g: &Game, off: usize) -> &CStr {
+fn spawn_str(g: &Game, off: usize) -> CString {
     cstr(&g.level.spawnVarChars[off..])
 }
 
@@ -36,8 +36,8 @@ pub fn G_SpawnString(key: &CStr, defaultString: &CStr, out: &mut CString, g: &Ga
 
     let mut i: c_int = 0;
     while i < g.level.numSpawnVars {
-        if Q_stricmp(key, spawn_str(g, g.level.spawnVars[i as usize][0])) == 0 {
-            *out = spawn_str(g, g.level.spawnVars[i as usize][1]).to_owned();
+        if Q_stricmp(key, &spawn_str(g, g.level.spawnVars[i as usize][0])) == 0 {
+            *out = spawn_str(g, g.level.spawnVars[i as usize][1]);
             return qtrue;
         }
         i += 1;
@@ -339,8 +339,8 @@ pub fn G_SpawnGEntityFromSpawnVars(g: &mut Game) {
 
     i = 0;
     while i < g.level.numSpawnVars {
-        let key = spawn_str(g, g.level.spawnVars[i as usize][0]).to_owned();
-        let val = spawn_str(g, g.level.spawnVars[i as usize][1]).to_owned();
+        let key = spawn_str(g, g.level.spawnVars[i as usize][0]);
+        let val = spawn_str(g, g.level.spawnVars[i as usize][1]);
         G_ParseField(&key, &val, ent, g);
         i += 1;
     }
@@ -481,8 +481,8 @@ pub fn G_ParseSpawnVars(g: &mut Game) -> qboolean {
             g_error!(c"G_ParseSpawnVars: MAX_SPAWN_VARS");
         }
         let n = g.level.numSpawnVars as usize;
-        g.level.spawnVars[n][0] = G_AddSpawnVarToken(cstr(&keyname), g);
-        g.level.spawnVars[n][1] = G_AddSpawnVarToken(cstr(&com_token), g);
+        g.level.spawnVars[n][0] = G_AddSpawnVarToken(&cstr(&keyname), g);
+        g.level.spawnVars[n][1] = G_AddSpawnVarToken(&cstr(&com_token), g);
         g.level.numSpawnVars += 1;
     }
 
@@ -515,7 +515,7 @@ pub fn SP_worldspawn(g: &mut Game) {
     G_SpawnString(c"message", c"", &mut s, g);
     trap_SetConfigstring(CS_MESSAGE as c_int, s.as_c_str()); // map specific message
 
-    trap_SetConfigstring(CS_MOTD as c_int, cstr(&g.cv.g_motd.string)); // message of the day
+    trap_SetConfigstring(CS_MOTD as c_int, cstr(&g.cv.g_motd.string).as_c_str()); // message of the day
 
     G_SpawnString(c"gravity", c"800", &mut s, g);
     trap_Cvar_Set(c"g_gravity", &s);

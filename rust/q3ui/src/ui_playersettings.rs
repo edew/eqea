@@ -121,9 +121,9 @@ fn PlayerSettings_DrawName(ui: &mut Ui, m: &mut dyn MenuItems, self_: ItemId) {
     }
 
     // draw at bottom also using proportional font
-    Q_strncpyz(&mut name, cstr(&f.field.buffer));
+    Q_strncpyz(&mut name, &cstr(&f.field.buffer));
     Q_CleanStr(&mut name);
-    UI_DrawProportionalString(ui, 320, 440, cstr(&name), UI_CENTER | UI_BIGFONT, &text_color_normal);
+    UI_DrawProportionalString(ui, 320, 440, &cstr(&name), UI_CENTER | UI_BIGFONT, &text_color_normal);
 }
 
 /*
@@ -202,8 +202,8 @@ fn PlayerSettings_DrawPlayer(ui: &mut Ui, m: &mut dyn MenuItems, self_: ItemId) 
 
     trap_Cvar_VariableStringBuffer(c"model", &mut buf);
     if cstr(&buf) != cstr(&s.playerModel) {
-        UI_PlayerInfo_SetModel(&mut s.playerinfo, cstr(&buf));
-        Q_strncpyz(&mut s.playerModel, cstr(&buf));
+        UI_PlayerInfo_SetModel(&mut s.playerinfo, &cstr(&buf));
+        Q_strncpyz(&mut s.playerModel, &cstr(&buf));
 
         viewangles[YAW] = (180 - 30) as f32;
         viewangles[PITCH] = 0.0;
@@ -232,7 +232,7 @@ PlayerSettings_SaveChanges
 */
 fn PlayerSettings_SaveChanges(s: &mut playersettings_t) {
     // name
-    trap_Cvar_Set(c"name", cstr(&s.name.field.buffer));
+    trap_Cvar_Set(c"name", &cstr(&s.name.field.buffer));
 
     // handicap
     trap_Cvar_SetValue(c"handicap", 100i32.wrapping_sub(s.handicap.curvalue.wrapping_mul(5)) as f32);

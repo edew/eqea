@@ -159,7 +159,8 @@ pub fn ConcatArgs(start: c_int) -> CString {
     i = start;
     while i < c {
         trap_Argv(i, &mut arg);
-        let a = cstr(&arg).to_bytes();
+        let a_c = cstr(&arg);
+        let a = a_c.to_bytes();
         tlen = a.len() as c_int;
         if len + tlen >= MAX_STRING_CHARS - 1 {
             break;
@@ -242,7 +243,7 @@ pub fn ClientNumberFromString(to: EntNum, s: &CStr, g: &mut Game) -> c_int {
     while idnum < g.level.maxclients {
         let cl = &g.clients[idnum as usize];
         if cl.pers.connected == CON_CONNECTED {
-            SanitizeString(cstr(&cl.pers.netname), &mut n2);
+            SanitizeString(&cstr(&cl.pers.netname), &mut n2);
             if cstr(&n2) == cstr(&s2) {
                 return idnum;
             }
@@ -477,11 +478,11 @@ pub fn Cmd_TeamTask_f(ent: EntNum, g: &mut Game) {
         return;
     }
     trap_Argv(1, &mut arg);
-    task = atoi(cstr(&arg));
+    task = atoi(&cstr(&arg));
 
     trap_GetUserinfo(client, &mut userinfo);
     Info_SetValueForKey(&mut userinfo, c"teamtask", &va!(c"%d", task));
-    trap_SetUserinfo(client, cstr(&userinfo));
+    trap_SetUserinfo(client, &cstr(&userinfo));
     ClientUserinfoChanged(client, g);
 }
 
@@ -713,7 +714,7 @@ pub fn Cmd_Team_f(ent: EntNum, g: &mut Game) {
 
     trap_Argv(1, &mut s);
 
-    SetTeam(ent, cstr(&s), g);
+    SetTeam(ent, &cstr(&s), g);
 
     g.clients[client].switchTeamTime = g.level.time.wrapping_add(5000);
 }
@@ -736,7 +737,7 @@ pub fn Cmd_Follow_f(ent: EntNum, g: &mut Game) {
     }
 
     trap_Argv(1, &mut arg);
-    i = ClientNumberFromString(ent, cstr(&arg), g);
+    i = ClientNumberFromString(ent, &cstr(&arg), g);
     if i == -1 {
         return;
     }
@@ -926,7 +927,7 @@ pub fn G_Say(ent: EntNum, target: Option<EntNum>, mut mode: c_int, chatText: &CS
     Q_strncpyz(&mut text, chatText);
 
     if let Some(target) = target {
-        G_SayTo(ent, target, mode, color, cstr(&name), cstr(&text), g);
+        G_SayTo(ent, target, mode, color, &cstr(&name), &cstr(&text), g);
         return;
     }
 
@@ -938,7 +939,7 @@ pub fn G_Say(ent: EntNum, target: Option<EntNum>, mut mode: c_int, chatText: &CS
     // send it to all the apropriate clients
     let mut j: c_int = 0;
     while j < g.level.maxclients {
-        G_SayTo(ent, j as usize, mode, color, cstr(&name), cstr(&text), g);
+        G_SayTo(ent, j as usize, mode, color, &cstr(&name), &cstr(&text), g);
         j += 1;
     }
 }
@@ -972,7 +973,7 @@ fn Cmd_Tell_f(ent: EntNum, g: &mut Game) {
     }
 
     trap_Argv(1, &mut arg);
-    targetNum = atoi(cstr(&arg));
+    targetNum = atoi(&cstr(&arg));
     if targetNum < 0 || targetNum >= g.level.maxclients {
         return;
     }
@@ -1086,7 +1087,7 @@ fn Cmd_VoiceTell_f(ent: EntNum, voiceonly: qboolean, g: &mut Game) {
     }
 
     trap_Argv(1, &mut arg);
-    targetNum = atoi(cstr(&arg));
+    targetNum = atoi(&cstr(&arg));
     if targetNum < 0 || targetNum >= g.level.maxclients {
         return;
     }
@@ -1204,9 +1205,9 @@ pub fn Cmd_GameCommand_f(ent: EntNum, g: &mut Game) {
     let mut str: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
 
     trap_Argv(1, &mut str);
-    player = atoi(cstr(&str));
+    player = atoi(&cstr(&str));
     trap_Argv(2, &mut str);
-    order = atoi(cstr(&str));
+    order = atoi(&cstr(&str));
 
     if player < 0 || player >= MAX_CLIENTS {
         return;
@@ -1279,15 +1280,15 @@ pub fn Cmd_CallVote_f(ent: EntNum, g: &mut Game) {
         return;
     }
 
-    if Q_stricmp(arg1, c"map_restart") == 0 {
-    } else if Q_stricmp(arg1, c"nextmap") == 0 {
-    } else if Q_stricmp(arg1, c"map") == 0 {
-    } else if Q_stricmp(arg1, c"g_gametype") == 0 {
-    } else if Q_stricmp(arg1, c"kick") == 0 {
-    } else if Q_stricmp(arg1, c"clientkick") == 0 {
-    } else if Q_stricmp(arg1, c"g_doWarmup") == 0 {
-    } else if Q_stricmp(arg1, c"timelimit") == 0 {
-    } else if Q_stricmp(arg1, c"fraglimit") == 0 {
+    if Q_stricmp(&arg1, c"map_restart") == 0 {
+    } else if Q_stricmp(&arg1, c"nextmap") == 0 {
+    } else if Q_stricmp(&arg1, c"map") == 0 {
+    } else if Q_stricmp(&arg1, c"g_gametype") == 0 {
+    } else if Q_stricmp(&arg1, c"kick") == 0 {
+    } else if Q_stricmp(&arg1, c"clientkick") == 0 {
+    } else if Q_stricmp(&arg1, c"g_doWarmup") == 0 {
+    } else if Q_stricmp(&arg1, c"timelimit") == 0 {
+    } else if Q_stricmp(&arg1, c"fraglimit") == 0 {
     } else {
         trap_SendServerCommand(ent as c_int, c"print \"Invalid vote string.\n\"");
         trap_SendServerCommand(ent as c_int, c"print \"Vote commands are: map_restart, nextmap, map <mapname>, g_gametype <n>, kick <player>, clientkick <clientnum>, g_doWarmup, timelimit <time>, fraglimit <frags>.\n\"");
@@ -1301,8 +1302,8 @@ pub fn Cmd_CallVote_f(ent: EntNum, g: &mut Game) {
     }
 
     // special case for g_gametype, check for bad values
-    if Q_stricmp(arg1, c"g_gametype") == 0 {
-        i = atoi(arg2);
+    if Q_stricmp(&arg1, c"g_gametype") == 0 {
+        i = atoi(&arg2);
         if i == GT_SINGLE_PLAYER || i < GT_FFA || i >= GT_MAX_GAME_TYPE {
             trap_SendServerCommand(ent as c_int, c"print \"Invalid gametype.\n\"");
             return;
@@ -1310,7 +1311,7 @@ pub fn Cmd_CallVote_f(ent: EntNum, g: &mut Game) {
 
         com_sprintf!(&mut g.level.voteString, c"%s %d", arg1, i);
         com_sprintf!(&mut g.level.voteDisplayString, c"%s %s", arg1, gameNames[i as usize]);
-    } else if Q_stricmp(arg1, c"map") == 0 {
+    } else if Q_stricmp(&arg1, c"map") == 0 {
         // special case for map changes, we want to reset the nextmap setting
         // this allows a player to change maps, but not upset the map rotation
         let mut s: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
@@ -1322,7 +1323,7 @@ pub fn Cmd_CallVote_f(ent: EntNum, g: &mut Game) {
             com_sprintf!(&mut g.level.voteString, c"%s %s", arg1, arg2);
         }
         com_sprintf!(&mut g.level.voteDisplayString, c"%s", g.level.voteString);
-    } else if Q_stricmp(arg1, c"nextmap") == 0 {
+    } else if Q_stricmp(&arg1, c"nextmap") == 0 {
         let mut s: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
         trap_Cvar_VariableStringBuffer(c"nextmap", &mut s);
@@ -1352,7 +1353,7 @@ pub fn Cmd_CallVote_f(ent: EntNum, g: &mut Game) {
     g.clients[client].ps.eFlags |= EF_VOTED;
 
     trap_SetConfigstring(CS_VOTE_TIME, va!(c"%i", g.level.voteTime).as_c_str());
-    trap_SetConfigstring(CS_VOTE_STRING, cstr(&g.level.voteDisplayString));
+    trap_SetConfigstring(CS_VOTE_STRING, cstr(&g.level.voteDisplayString).as_c_str());
     trap_SetConfigstring(CS_VOTE_YES, va!(c"%i", g.level.voteYes).as_c_str());
     trap_SetConfigstring(CS_VOTE_NO, va!(c"%i", g.level.voteNo).as_c_str());
 }
@@ -1462,7 +1463,7 @@ pub fn Cmd_CallTeamVote_f(ent: EntNum, g: &mut Game) {
         return;
     }
 
-    if Q_stricmp(cstr(&arg1), c"leader") == 0 {
+    if Q_stricmp(&cstr(&arg1), c"leader") == 0 {
         let mut netname: [c_char; MAX_NETNAME as usize] = [0; MAX_NETNAME as usize];
         let mut leader: [c_char; MAX_NETNAME as usize] = [0; MAX_NETNAME as usize];
 
@@ -1478,7 +1479,7 @@ pub fn Cmd_CallTeamVote_f(ent: EntNum, g: &mut Game) {
                 i += 1;
             }
             if i >= 3 || arg2[i as usize] == 0 {
-                i = atoi(cstr(&arg2));
+                i = atoi(&cstr(&arg2));
                 if i < 0 || i >= g.level.maxclients {
                     trap_SendServerCommand(ent as c_int, &va!(c"print \"Bad client slot: %i\n\"", i));
                     return;
@@ -1489,7 +1490,7 @@ pub fn Cmd_CallTeamVote_f(ent: EntNum, g: &mut Game) {
                     return;
                 }
             } else {
-                Q_strncpyz(&mut leader, cstr(&arg2));
+                Q_strncpyz(&mut leader, &cstr(&arg2));
                 Q_CleanStr(&mut leader);
                 i = 0;
                 while i < g.level.maxclients {
@@ -1502,9 +1503,9 @@ pub fn Cmd_CallTeamVote_f(ent: EntNum, g: &mut Game) {
                         i += 1;
                         continue;
                     }
-                    Q_strncpyz(&mut netname, cstr(&cl.pers.netname));
+                    Q_strncpyz(&mut netname, &cstr(&cl.pers.netname));
                     Q_CleanStr(&mut netname);
-                    if Q_stricmp(cstr(&netname), cstr(&leader)) == 0 {
+                    if Q_stricmp(&cstr(&netname), &cstr(&leader)) == 0 {
                         break;
                     }
                     i += 1;
@@ -1552,7 +1553,7 @@ pub fn Cmd_CallTeamVote_f(ent: EntNum, g: &mut Game) {
     g.clients[client].ps.eFlags |= EF_TEAMVOTED;
 
     trap_SetConfigstring(CS_TEAMVOTE_TIME + cs_offset, va!(c"%i", g.level.teamVoteTime[co]).as_c_str());
-    trap_SetConfigstring(CS_TEAMVOTE_STRING + cs_offset, cstr(&g.level.teamVoteString[co]));
+    trap_SetConfigstring(CS_TEAMVOTE_STRING + cs_offset, cstr(&g.level.teamVoteString[co]).as_c_str());
     trap_SetConfigstring(CS_TEAMVOTE_YES + cs_offset, va!(c"%i", g.level.teamVoteYes[co]).as_c_str());
     trap_SetConfigstring(CS_TEAMVOTE_NO + cs_offset, va!(c"%i", g.level.teamVoteNo[co]).as_c_str());
 }
@@ -1631,11 +1632,11 @@ pub fn Cmd_SetViewpos_f(ent: EntNum, g: &mut Game) {
     VectorClear(&mut angles);
     for i in 0..3 {
         trap_Argv(i + 1, &mut buffer);
-        origin[i as usize] = atof(cstr(&buffer));
+        origin[i as usize] = atof(&cstr(&buffer));
     }
 
     trap_Argv(4, &mut buffer);
-    angles[YAW] = atof(cstr(&buffer));
+    angles[YAW] = atof(&cstr(&buffer));
 
     TeleportPlayer(ent, &origin, &angles, g);
 }
@@ -1678,47 +1679,47 @@ pub fn ClientCommand(clientNum: c_int, g: &mut Game) {
     trap_Argv(0, &mut cmd_);
     let cmd = cstr(&cmd_);
 
-    if Q_stricmp(cmd, c"say") == 0 {
+    if Q_stricmp(&cmd, c"say") == 0 {
         Cmd_Say_f(ent, SAY_ALL, qfalse, g);
         return;
     }
-    if Q_stricmp(cmd, c"say_team") == 0 {
+    if Q_stricmp(&cmd, c"say_team") == 0 {
         Cmd_Say_f(ent, SAY_TEAM, qfalse, g);
         return;
     }
-    if Q_stricmp(cmd, c"tell") == 0 {
+    if Q_stricmp(&cmd, c"tell") == 0 {
         Cmd_Tell_f(ent, g);
         return;
     }
-    if Q_stricmp(cmd, c"vsay") == 0 {
+    if Q_stricmp(&cmd, c"vsay") == 0 {
         Cmd_Voice_f(ent, SAY_ALL, qfalse, qfalse, g);
         return;
     }
-    if Q_stricmp(cmd, c"vsay_team") == 0 {
+    if Q_stricmp(&cmd, c"vsay_team") == 0 {
         Cmd_Voice_f(ent, SAY_TEAM, qfalse, qfalse, g);
         return;
     }
-    if Q_stricmp(cmd, c"vtell") == 0 {
+    if Q_stricmp(&cmd, c"vtell") == 0 {
         Cmd_VoiceTell_f(ent, qfalse, g);
         return;
     }
-    if Q_stricmp(cmd, c"vosay") == 0 {
+    if Q_stricmp(&cmd, c"vosay") == 0 {
         Cmd_Voice_f(ent, SAY_ALL, qfalse, qtrue, g);
         return;
     }
-    if Q_stricmp(cmd, c"vosay_team") == 0 {
+    if Q_stricmp(&cmd, c"vosay_team") == 0 {
         Cmd_Voice_f(ent, SAY_TEAM, qfalse, qtrue, g);
         return;
     }
-    if Q_stricmp(cmd, c"votell") == 0 {
+    if Q_stricmp(&cmd, c"votell") == 0 {
         Cmd_VoiceTell_f(ent, qtrue, g);
         return;
     }
-    if Q_stricmp(cmd, c"vtaunt") == 0 {
+    if Q_stricmp(&cmd, c"vtaunt") == 0 {
         Cmd_VoiceTaunt_f(ent, g);
         return;
     }
-    if Q_stricmp(cmd, c"score") == 0 {
+    if Q_stricmp(&cmd, c"score") == 0 {
         Cmd_Score_f(ent, g);
         return;
     }
@@ -1729,43 +1730,43 @@ pub fn ClientCommand(clientNum: c_int, g: &mut Game) {
         return;
     }
 
-    if Q_stricmp(cmd, c"give") == 0 {
+    if Q_stricmp(&cmd, c"give") == 0 {
         Cmd_Give_f(ent, g);
-    } else if Q_stricmp(cmd, c"god") == 0 {
+    } else if Q_stricmp(&cmd, c"god") == 0 {
         Cmd_God_f(ent, g);
-    } else if Q_stricmp(cmd, c"notarget") == 0 {
+    } else if Q_stricmp(&cmd, c"notarget") == 0 {
         Cmd_Notarget_f(ent, g);
-    } else if Q_stricmp(cmd, c"noclip") == 0 {
+    } else if Q_stricmp(&cmd, c"noclip") == 0 {
         Cmd_Noclip_f(ent, g);
-    } else if Q_stricmp(cmd, c"kill") == 0 {
+    } else if Q_stricmp(&cmd, c"kill") == 0 {
         Cmd_Kill_f(ent, g);
-    } else if Q_stricmp(cmd, c"teamtask") == 0 {
+    } else if Q_stricmp(&cmd, c"teamtask") == 0 {
         Cmd_TeamTask_f(ent, g);
-    } else if Q_stricmp(cmd, c"levelshot") == 0 {
+    } else if Q_stricmp(&cmd, c"levelshot") == 0 {
         Cmd_LevelShot_f(ent, g);
-    } else if Q_stricmp(cmd, c"follow") == 0 {
+    } else if Q_stricmp(&cmd, c"follow") == 0 {
         Cmd_Follow_f(ent, g);
-    } else if Q_stricmp(cmd, c"follownext") == 0 {
+    } else if Q_stricmp(&cmd, c"follownext") == 0 {
         Cmd_FollowCycle_f(ent, 1, g);
-    } else if Q_stricmp(cmd, c"followprev") == 0 {
+    } else if Q_stricmp(&cmd, c"followprev") == 0 {
         Cmd_FollowCycle_f(ent, -1, g);
-    } else if Q_stricmp(cmd, c"team") == 0 {
+    } else if Q_stricmp(&cmd, c"team") == 0 {
         Cmd_Team_f(ent, g);
-    } else if Q_stricmp(cmd, c"where") == 0 {
+    } else if Q_stricmp(&cmd, c"where") == 0 {
         Cmd_Where_f(ent, g);
-    } else if Q_stricmp(cmd, c"callvote") == 0 {
+    } else if Q_stricmp(&cmd, c"callvote") == 0 {
         Cmd_CallVote_f(ent, g);
-    } else if Q_stricmp(cmd, c"vote") == 0 {
+    } else if Q_stricmp(&cmd, c"vote") == 0 {
         Cmd_Vote_f(ent, g);
-    } else if Q_stricmp(cmd, c"callteamvote") == 0 {
+    } else if Q_stricmp(&cmd, c"callteamvote") == 0 {
         Cmd_CallTeamVote_f(ent, g);
-    } else if Q_stricmp(cmd, c"teamvote") == 0 {
+    } else if Q_stricmp(&cmd, c"teamvote") == 0 {
         Cmd_TeamVote_f(ent, g);
-    } else if Q_stricmp(cmd, c"gc") == 0 {
+    } else if Q_stricmp(&cmd, c"gc") == 0 {
         Cmd_GameCommand_f(ent, g);
-    } else if Q_stricmp(cmd, c"setviewpos") == 0 {
+    } else if Q_stricmp(&cmd, c"setviewpos") == 0 {
         Cmd_SetViewpos_f(ent, g);
-    } else if Q_stricmp(cmd, c"stats") == 0 {
+    } else if Q_stricmp(&cmd, c"stats") == 0 {
         Cmd_Stats_f(ent);
     } else {
         trap_SendServerCommand(clientNum, &va!(c"print \"unknown cmd %s\n\"", cmd));

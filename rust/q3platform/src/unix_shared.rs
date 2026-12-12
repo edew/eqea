@@ -30,7 +30,7 @@ struct Paths {
     home_path: Option<CString>,
 }
 
-static PATHS: Global<Paths> = Global::new(Paths { home_path: None });
+q3shared::global!(static PATHS: Paths = Paths { home_path: None };);
 
 /* base time in seconds, that's our origin
 timeval:tv_sec is an int:

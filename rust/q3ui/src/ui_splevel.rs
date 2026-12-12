@@ -77,7 +77,7 @@ pub struct levelMenuInfo_t {
 }
 q3zero::zeroable!(levelMenuInfo_t);
 menu_items! { levelMenuInfo_t { item_banner: Text, item_leftarrow: Bitmap, item_maps: [Bitmap], item_rightarrow: Bitmap, item_player: Bitmap, item_awards: [Bitmap], item_back: Bitmap, item_reset: Bitmap, item_custom: Bitmap, item_next: Bitmap, item_null: Bitmap }
-    fn buf(&self, a: u16, b: u16) -> &CStr {
+    fn buf(&self, a: u16, b: u16) -> CString {
         match a {
             0 => cstr(&self.levelPicNames[b as usize]),
             _ => cstr(&self.playerPicName),
@@ -113,8 +113,8 @@ impl SpLevel {
 }
 
 /// `l.selectedArenaInfo = info` (None: the C's NULL)
-fn SetSelectedArenaInfo(l: &mut levelMenuInfo_t, info: Option<&CStr>) {
-    Q_strncpyz(&mut l.selectedArenaInfo, info.unwrap_or(c""));
+fn SetSelectedArenaInfo(l: &mut levelMenuInfo_t, info: Option<CString>) {
+    Q_strncpyz(&mut l.selectedArenaInfo, &info.unwrap_or_default());
 }
 
 /*
@@ -127,7 +127,7 @@ pub fn PlayerIcon(modelAndSkin: &CStr, iconName: &mut [c_char]) {
 
     Q_strncpyz(&mut model, modelAndSkin);
     let skin: CString;
-    match Q_strrchr(cstr(&model), b'/' as c_int) {
+    match Q_strrchr(&cstr(&model), b'/' as c_int) {
         Some(at) => {
             skin = cstr(&model[at + 1..]).to_owned();
             model[at] = 0;
@@ -137,7 +137,7 @@ pub fn PlayerIcon(modelAndSkin: &CStr, iconName: &mut [c_char]) {
 
     com_sprintf!(iconName, c"models/players/%s/icon_%s.tga", cstr(&model), &skin);
 
-    if trap_R_RegisterShaderNoMip(cstr(iconName)) == 0 && Q_stricmp(&skin, c"default") != 0 {
+    if trap_R_RegisterShaderNoMip(&cstr(iconName)) == 0 && Q_stricmp(&skin, c"default") != 0 {
         com_sprintf!(iconName, c"models/players/%s/icon_default.tga", cstr(&model));
     }
 }
@@ -151,7 +151,7 @@ fn PlayerIconHandle(modelAndSkin: &CStr) -> qhandle_t {
     let mut iconName = [0 as c_char; MAX_QPATH as usize];
 
     PlayerIcon(modelAndSkin, &mut iconName);
-    trap_R_RegisterShaderNoMip(cstr(&iconName))
+    trap_R_RegisterShaderNoMip(&cstr(&iconName))
 }
 
 /*
@@ -167,7 +167,7 @@ fn UI_SPLevelMenu_SetBots(ui: &Ui, l: &mut levelMenuInfo_t) {
         return;
     }
 
-    Q_strncpyz(&mut bots, &Info_ValueForKey(cstr(&l.selectedArenaInfo), c"bots"));
+    Q_strncpyz(&mut bots, &Info_ValueForKey(&cstr(&l.selectedArenaInfo), c"bots"));
 
     let mut p = 0usize;
     while bots[p] != 0 && l.numBots < 7 {
@@ -190,13 +190,13 @@ fn UI_SPLevelMenu_SetBots(ui: &Ui, l: &mut levelMenuInfo_t) {
         }
 
         let nb = l.numBots as usize;
-        let botInfo = UI_GetBotInfoByName(ui, cstr(&bots[bot..]));
+        let botInfo = UI_GetBotInfoByName(ui, &cstr(&bots[bot..]));
         if let Some(botInfo) = botInfo {
-            l.botPics[nb] = PlayerIconHandle(&Info_ValueForKey(botInfo, c"model"));
-            Q_strncpyz(&mut l.botNames[nb][..10], &Info_ValueForKey(botInfo, c"name"));
+            l.botPics[nb] = PlayerIconHandle(&Info_ValueForKey(&botInfo, c"model"));
+            Q_strncpyz(&mut l.botNames[nb][..10], &Info_ValueForKey(&botInfo, c"name"));
         } else {
             l.botPics[nb] = 0;
-            Q_strncpyz(&mut l.botNames[nb][..10], cstr(&bots[bot..]));
+            Q_strncpyz(&mut l.botNames[nb][..10], &cstr(&bots[bot..]));
         }
         Q_CleanStr(&mut l.botNames[nb]);
         l.numBots += 1;
@@ -214,7 +214,7 @@ fn UI_SPLevelMenu_SetMenuArena(ui: &mut Ui, l: &mut levelMenuInfo_t, n: c_int, l
 
     Q_strncpyz(&mut map, &Info_ValueForKey(arenaInfo, c"map"));
 
-    Q_strncpyz(&mut l.levelNames[n], cstr(&map));
+    Q_strncpyz(&mut l.levelNames[n], &cstr(&map));
     Q_strupr(&mut l.levelNames[n]);
 
     UI_GetBestScore(ui, level, &mut l.levelScores[n], &mut l.levelScoresSkill[n]);
@@ -224,7 +224,7 @@ fn UI_SPLevelMenu_SetMenuArena(ui: &mut Ui, l: &mut levelMenuInfo_t, n: c_int, l
 
     // (the C's strcpy runs over a name of 64 characters or more)
     Q_strncpyz(&mut l.levelPicNames[n], &va!(c"levelshots/%s.tga", cstr(&map)));
-    if trap_R_RegisterShaderNoMip(cstr(&l.levelPicNames[n])) == 0 {
+    if trap_R_RegisterShaderNoMip(&cstr(&l.levelPicNames[n])) == 0 {
         Q_strncpyz(&mut l.levelPicNames[n], ART_MAP_UNKNOWN);
     }
     l.item_maps[n].shader = 0;
@@ -240,10 +240,10 @@ fn UI_SPLevelMenu_SetMenuArena(ui: &mut Ui, l: &mut levelMenuInfo_t, n: c_int, l
 /// A special tier (training, final): one map, in the middle.
 fn UI_SPLevelMenu_SetSpecial(ui: &mut Ui, l: &mut levelMenuInfo_t, tag: &CStr) {
     // (the C reads the NULL of a missing arena; its info is empty here)
-    let arenaInfo = UI_GetSpecialArenaInfo(ui, tag).map(CStr::to_owned).unwrap_or_default();
+    let arenaInfo = UI_GetSpecialArenaInfo(ui, tag).unwrap_or_default();
     let level = atoi(&Info_ValueForKey(&arenaInfo, c"num"));
     UI_SPLevelMenu_SetMenuArena(ui, l, 0, level, &arenaInfo);
-    SetSelectedArenaInfo(l, Some(&arenaInfo));
+    SetSelectedArenaInfo(l, Some(arenaInfo.clone()));
 
     l.item_maps[0].generic.x = 256;
     Bitmap_Init(l, levelMenuInfo_t::item_maps.at(0));
@@ -292,7 +292,7 @@ fn UI_SPLevelMenu_SetMenuItems(ui: &mut Ui, l: &mut levelMenuInfo_t) {
         for n in 0..4 {
             let level = ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(n);
             // (the C reads the NULL of a missing arena; its info is empty here)
-            let arenaInfo = UI_GetArenaInfoByNumber(ui, level).map(CStr::to_owned).unwrap_or_default();
+            let arenaInfo = UI_GetArenaInfoByNumber(ui, level).unwrap_or_default();
             UI_SPLevelMenu_SetMenuArena(ui, l, n, level, &arenaInfo);
         }
 
@@ -495,7 +495,7 @@ fn UI_SPLevelMenu_NextEvent(ui: &mut Ui, m: &mut dyn MenuItems, _ptr: ItemId, no
         ui.sp.selectedArena = 0;
     }
 
-    UI_SPSkillMenu(ui, cstr(&m.state::<levelMenuInfo_t>().selectedArenaInfo));
+    UI_SPSkillMenu(ui, &cstr(&m.state::<levelMenuInfo_t>().selectedArenaInfo));
 }
 
 /*
@@ -557,13 +557,13 @@ fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui, m: &mut dyn MenuItems) {
     // draw player name
     trap_Cvar_VariableStringBuffer(c"name", &mut string[..32]);
     Q_CleanStr(&mut string);
-    UI_DrawProportionalString(ui, 320, PLAYER_Y, cstr(&string), UI_CENTER | UI_SMALLFONT, &color_orange);
+    UI_DrawProportionalString(ui, 320, PLAYER_Y, &cstr(&string), UI_CENTER | UI_SMALLFONT, &color_orange);
 
     // check for model changes
     trap_Cvar_VariableStringBuffer(c"model", &mut buf);
-    if Q_stricmp(cstr(&buf), cstr(&l.playerModel)) != 0 {
-        Q_strncpyz(&mut l.playerModel, cstr(&buf));
-        PlayerIcon(cstr(&l.playerModel), &mut l.playerPicName);
+    if Q_stricmp(&cstr(&buf), &cstr(&l.playerModel)) != 0 {
+        Q_strncpyz(&mut l.playerModel, &cstr(&buf));
+        PlayerIcon(&cstr(&l.playerModel), &mut l.playerPicName);
         l.item_player.shader = 0;
     }
 
@@ -592,7 +592,7 @@ fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui, m: &mut dyn MenuItems) {
                 com_sprintf!(&mut string, c"%i", level);
             }
 
-            UI_DrawString(ui, x + 24, y + 48, cstr(&string), UI_CENTER, &color_yellow);
+            UI_DrawString(ui, x + 24, y + 48, &cstr(&string), UI_CENTER, &color_yellow);
         }
     }
 
@@ -624,7 +624,7 @@ fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui, m: &mut dyn MenuItems) {
         let x = l.item_maps[nu].generic.x;
         let y = l.item_maps[nu].generic.y;
 
-        UI_DrawString(ui, x + 64, y + 96, cstr(&l.levelNames[nu]), UI_CENTER | UI_SMALLFONT, &color_orange);
+        UI_DrawString(ui, x + 64, y + 96, &cstr(&l.levelNames[nu]), UI_CENTER | UI_SMALLFONT, &color_orange);
 
         if l.levelScores[nu] == 1 {
             // (the C indexes by the skill of the best score, 1 to 5)
@@ -648,15 +648,15 @@ fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui, m: &mut dyn MenuItems) {
 
     // show map name and long name of selected level
     y = 192;
-    Q_strncpyz(&mut buf[..20], &Info_ValueForKey(cstr(&l.selectedArenaInfo), c"map"));
+    Q_strncpyz(&mut buf[..20], &Info_ValueForKey(&cstr(&l.selectedArenaInfo), c"map"));
     Q_strupr(&mut buf);
     com_sprintf!(
         &mut string,
         c"%s: %s",
         cstr(&buf),
-        Info_ValueForKey(cstr(&l.selectedArenaInfo), c"longname"),
+        Info_ValueForKey(&cstr(&l.selectedArenaInfo), c"longname"),
     );
-    UI_DrawProportionalString(ui, 320, y, cstr(&string), UI_CENTER | UI_SMALLFONT, &color_orange);
+    UI_DrawProportionalString(ui, 320, y, &cstr(&string), UI_CENTER | UI_SMALLFONT, &color_orange);
 
     //	fraglimit = atoi( Info_ValueForKey( levelMenuInfo.selectedArenaInfo, "fraglimit" ) );
     //	UI_DrawString( 18, 212, va("Frags %i", fraglimit) , UI_LEFT|UI_SMALLFONT, color_orange );
@@ -673,7 +673,7 @@ fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui, m: &mut dyn MenuItems) {
             UI_FillRect(ui, x as f32, y as f32, 64.0, 64.0, &color_black);
             UI_DrawProportionalString(ui, x + 22, y + 18, c"?", UI_BIGFONT, &color_orange);
         }
-        UI_DrawString(ui, x, y + 64, cstr(&l.botNames[nu]), UI_SMALLFONT | UI_LEFT, &color_orange);
+        UI_DrawString(ui, x, y + 64, &cstr(&l.botNames[nu]), UI_SMALLFONT | UI_LEFT, &color_orange);
     }
 }
 
@@ -781,7 +781,7 @@ fn UI_SPLevelMenu_Init(ui: &mut Ui) -> Box<levelMenuInfo_t> {
     l.item_rightarrow.focuspic = Some(ART_ARROW_FOCUS);
 
     trap_Cvar_VariableStringBuffer(c"model", &mut l.playerModel);
-    PlayerIcon(cstr(&l.playerModel), &mut l.playerPicName);
+    PlayerIcon(&cstr(&l.playerModel), &mut l.playerPicName);
     l.item_player.generic.type_ = MTYPE_BITMAP;
     l.item_player.generic.name = ItemStr::Buf(1, 0);
     l.item_player.generic.flags = QMF_LEFT_JUSTIFY | QMF_MOUSEONLY;
@@ -893,7 +893,7 @@ fn UI_SPLevelMenu_Init(ui: &mut Ui) -> Box<levelMenuInfo_t> {
 
     trap_Cvar_VariableStringBuffer(c"ui_spSelection", &mut buf);
     if buf[0] != 0 {
-        let n = atoi(cstr(&buf));
+        let n = atoi(&cstr(&buf));
         ui.sp.selectedArenaSet = n / ARENAS_PER_TIER;
         ui.sp.selectedArena = n % ARENAS_PER_TIER;
     } else {
@@ -915,7 +915,7 @@ pub fn UI_SPLevelMenu(ui: &mut Ui) {
     let trainingLevel;
 
     ui.sp.trainingTier = -1;
-    let training = UI_GetSpecialArenaInfo(ui, c"training").map(|a| atoi(&Info_ValueForKey(a, c"num")));
+    let training = UI_GetSpecialArenaInfo(ui, c"training").map(|a| atoi(&Info_ValueForKey(&a, c"num")));
     if let Some(num) = training {
         ui.sp.minTier = ui.sp.trainingTier;
         trainingLevel = num;

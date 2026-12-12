@@ -75,7 +75,7 @@ impl msg_t {
 }
 
 pub use q3zero::Words;
-q3zero::words!(entityState_t, playerState_t);
+q3zero::words!(entityState_t, playerState_t, sharedEntity_t);
 pub const NA_BOT: netadrtype_t = 0;
 pub const NA_BAD: netadrtype_t = 1;
 pub const NA_LOOPBACK: netadrtype_t = 2;

@@ -158,7 +158,7 @@ pub struct Sound {
     pub mem: SndMem,
 }
 
-pub static SOUND: Global<Sound> = Global::new(Sound {
+q3shared::global!(pub static SOUND: Sound = Sound {
     dma: dma_t { channels: 0, samples: 0, submission_chunk: 0, samplebits: 0, speed: 0, buffer: Vec::new() },
     s_backgroundFile: 0,
     s_backgroundInfo: wavinfo_t { format: 0, rate: 0, width: 0, channels: 0, samples: 0, dataofs: 0 },
@@ -190,7 +190,7 @@ pub static SOUND: Global<Sound> = Global::new(Sound {
     paintbuffer: [portable_samplepair_t { left: 0, right: 0 }; PAINTBUFFER_SIZE as usize],
     snd_vol: 0,
     mem: SndMem::new(),
-});
+};);
 
 /// The raw samples start now (s_rawend = s_soundtime): a cinematic's
 /// first sound
@@ -376,7 +376,7 @@ pub fn S_FindName(snd: &mut Sound, name: &CStr) -> ComResult<usize> {
     let mut sfx = snd.sfxHash[hash as usize];
     // see if already loaded
     while let Some(i) = sfx.get() {
-        if Q_stricmp(cstr(&snd.s_knownSfx[i].soundName), name) == 0 {
+        if Q_stricmp(&cstr(&snd.s_knownSfx[i].soundName), name) == 0 {
             return Ok(i);
         }
         sfx = snd.s_knownSfx[i].next;
@@ -1393,7 +1393,7 @@ fn play_f(snd: &mut Sound) -> ComResult<()> {
         } else {
             Q_strncpyz(&mut name, &arg);
         }
-        let h = register_sound(snd, cstr(&name), 0)?;
+        let h = register_sound(snd, &cstr(&name), 0)?;
         if h != 0 {
             start_local_sound(snd, h, CHAN_LOCAL_SOUND as c_int)?;
         }
@@ -1534,7 +1534,7 @@ fn start_background_track(snd: &mut Sound, intro: &CStr, loop_: &CStr) -> ComRes
     //
     // open up a wav file and get all the info
     //
-    snd.s_backgroundFile = FS_FOpenFileRead(cstr(&name), 1)?.1;
+    snd.s_backgroundFile = FS_FOpenFileRead(&cstr(&name), 1)?.1;
     if snd.s_backgroundFile == 0 {
         com_printf!(c!("^3WARNING: couldn't open music file %s\n"), name);
         return Ok(());

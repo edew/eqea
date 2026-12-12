@@ -200,7 +200,7 @@ q3zero::zeroed_default_but!(ClState, clc);
 
 use std::ffi::{c_char, c_int};
 
-static STATE: std::sync::LazyLock<Global<ClState>> = std::sync::LazyLock::new(|| Global::new(ClState::default()));
+q3shared::global!(static STATE: ClState = ClState::default(););
 
 /// What Com_Printf (CL_ConsolePrint, which runs inside any client code) and
 /// the renderer's callbacks (cinematics) may read of `cls` while the state
@@ -297,9 +297,9 @@ impl Drop for ClGuard {
 
 /// The cgame module's VM (the C's `cgvm`), none while it is not loaded.
 /// Outside [`ClState`] because the state is released across the calls into it.
-static CGVM: Global<Option<VmHandle>> = Global::new(None);
+q3shared::global!(static CGVM: Option<VmHandle> = None;);
 /// The ui module's VM (the C's `uivm`)
-static UIVM: Global<Option<VmHandle>> = Global::new(None);
+q3shared::global!(static UIVM: Option<VmHandle> = None;);
 
 pub fn cgvm() -> Option<VmHandle> {
     *CGVM.enter()

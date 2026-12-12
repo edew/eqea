@@ -24,7 +24,6 @@ use crate::error::ComResult;
 use q3types::*;
 
 pub use q3core::global::Slot;
-pub use q3core::region::Region;
 
 /// What the game module (qagame) calls in the server: g_public.h's
 /// gameImport_t, under the trap_ functions' names. A pointer the C passes
@@ -46,14 +45,9 @@ pub trait GameImports: Sync {
     fn Cvar_Set(&self, var_name: &CStr, value: &CStr) -> ComResult<()>;
     fn Cvar_VariableIntegerValue(&self, var_name: &CStr) -> ComResult<c_int>;
     fn Cvar_VariableStringBuffer(&self, var_name: &CStr, buffer: &mut [c_char]) -> ComResult<()>;
-    fn LocateGameData(
-        &self,
-        gEnts: Region,
-        numGEntities: c_int,
-        sizeofGEntity_t: c_int,
-        clients: Region,
-        sizeofGClient: c_int,
-    ) -> ComResult<()>;
+    /// The module's arrays are lent (q3shared::lent), `numGEntities` of the
+    /// entities in use
+    fn LocateGameData(&self, numGEntities: c_int) -> ComResult<()>;
     fn DropClient(&self, clientNum: c_int, reason: &CStr) -> ComResult<()>;
     fn SendServerCommand(&self, clientNum: c_int, text: &CStr) -> ComResult<()>;
     fn SetConfigstring(&self, num: c_int, string: Option<&CStr>) -> ComResult<()>;

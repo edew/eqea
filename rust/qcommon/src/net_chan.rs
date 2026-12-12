@@ -409,7 +409,7 @@ pub struct NetState {
     loopbacks: [VecDeque<LoopMsg>; 2],
 }
 
-static NET: Global<NetState> = Global::new(NetState { loopbacks: [VecDeque::new(), VecDeque::new()] });
+q3shared::global!(static NET: NetState = NetState { loopbacks: [VecDeque::new(), VecDeque::new()] };);
 
 /// One loopback packet: its bytes (at most MAX_PACKETLEN of them) and the
 /// length it was sent with.
@@ -530,7 +530,7 @@ pub fn net_out_of_band_print_fmt(sock: u32, adr: netadr_t, f: q3shared::Fmt) {
 
     let mut text = vec![0 as std::ffi::c_char; MAX_MSGLEN - 4];
     f(&mut text);
-    string[4..].copy_from_slice(q3core::cstr_raw::bytes(&text));
+    string[4..].copy_from_slice(&q3core::cstr_raw::bytes(&text));
 
     // send the datagram
     let len = string.iter().position(|&b| b == 0).unwrap_or(string.len());

@@ -40,7 +40,7 @@ pub struct removeBotsMenuInfo_t {
 q3zero::zeroable!(removeBotsMenuInfo_t);
 menu_items! { removeBotsMenuInfo_t { banner: Text, background: Bitmap, arrows: Bitmap, up: Bitmap, down: Bitmap, bots: [Text], delete: Bitmap, back: Bitmap }
     /// ItemStr::Buf(0, n): the name of bot n
-    fn buf(&self, _a: u16, b: u16) -> &CStr {
+    fn buf(&self, _a: u16, b: u16) -> CString {
         cstr(&self.botnames[b as usize])
     }
 }
@@ -59,7 +59,7 @@ fn UI_RemoveBotsMenu_SetBotNames(r: &mut removeBotsMenuInfo_t) {
             CS_PLAYERS as c_int + r.botClientNums[(r.baseBotNum + n) as usize],
             &mut info[..MAX_INFO_STRING as usize],
         );
-        Q_strncpyz(&mut r.botnames[n as usize], &Info_ValueForKey(cstr(&info), c"n"));
+        Q_strncpyz(&mut r.botnames[n as usize], &Info_ValueForKey(&cstr(&info), c"n"));
         Q_CleanStr(&mut r.botnames[n as usize]);
         n += 1;
     }
@@ -153,14 +153,14 @@ fn UI_RemoveBotsMenu_GetBots(r: &mut removeBotsMenuInfo_t) {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
 
     trap_GetConfigString(CS_SERVERINFO as c_int, &mut info);
-    let numPlayers = atoi(&Info_ValueForKey(cstr(&info), c"sv_maxclients"));
+    let numPlayers = atoi(&Info_ValueForKey(&cstr(&info), c"sv_maxclients"));
     r.numBots = 0;
 
     let mut n = 0;
     while n < numPlayers {
         trap_GetConfigString((CS_PLAYERS as c_int).wrapping_add(n), &mut info[..MAX_INFO_STRING as usize]);
 
-        let isBot = atoi(&Info_ValueForKey(cstr(&info), c"skill"));
+        let isBot = atoi(&Info_ValueForKey(&cstr(&info), c"skill"));
         if isBot == 0 {
             n += 1;
             continue;

@@ -148,3 +148,4 @@ pub use q3core::c_div::{c_div, c_rem};
 // VM_Create, a static module per game; no C symbols, so every module links
 // into one executable).
 pub use ui_main::ENTRY;
+pub use ui_main::reset;

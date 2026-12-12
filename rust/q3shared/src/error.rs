@@ -93,7 +93,7 @@ macro_rules! com_err {
 pub fn com_error_value(level: c_int, f: crate::Fmt) -> ComError {
     let mut msg = [0 as c_char; crate::q_shared::MAXPRINTMSG];
     f(&mut msg);
-    ComError::new(level, q3core::cstr_raw::cstr(&msg))
+    ComError::new(level, &q3core::cstr_raw::cstr(&msg))
 }
 
 #[cfg(test)]

@@ -39,7 +39,7 @@ fn imports() -> &'static dyn UiImports {
 // ---- turning the module's C-style data into the trap layer's types ----
 
 /// A char array's bytes (for trap_FS_Read/trap_FS_Write)
-pub use q3shared::q_shared::bytes_mut as cbytes_mut;
+pub use q3shared::q_shared::with_bytes_mut as cwith_bytes_mut;
 
 pub fn trap_Print(string: &CStr) {
     imports().Print(string).or_raise()

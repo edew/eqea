@@ -84,7 +84,7 @@ impl BotLibState {
 }
 
 /// The botlib's state, entered by each `BotLib` method
-pub static BOTLIB: Global<BotLibState> = Global::new(BotLibState::new());
+q3shared::global!(pub static BOTLIB: BotLibState = BotLibState::new(););
 
 /// The part of the state an export function takes as its last parameter:
 /// `BotLibState` itself or one of its fields (picked by the parameter's type)

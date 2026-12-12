@@ -438,7 +438,7 @@ pub(crate) fn BotSetBrushModelTypes(bl: &mut BotLibState) {
             ent = AAS_NextBSPEntity(ent, &mut bl.aas);
             continue;
         }
-        let modelnum = if model[0] != 0 { c_atoi(cstr(&model[1..])) } else { 0 };
+        let modelnum = if model[0] != 0 { c_atoi(&cstr(&model[1..])) } else { 0 };
 
         if modelnum < 0 || modelnum > MAX_MODELS as c_int {
             bprint!(PRT_MESSAGE, "entity %s model number out of range\n", &classname);
@@ -453,13 +453,13 @@ pub(crate) fn BotSetBrushModelTypes(bl: &mut BotLibState) {
 
         let m = modelnum as usize;
         let classname = cstr(&classname);
-        if Q_stricmp(classname, c"func_bobbing") == 0 {
+        if Q_stricmp(&classname, c"func_bobbing") == 0 {
             bl.mv.modeltypes[m] = MODELTYPE_FUNC_BOB;
-        } else if Q_stricmp(classname, c"func_plat") == 0 {
+        } else if Q_stricmp(&classname, c"func_plat") == 0 {
             bl.mv.modeltypes[m] = MODELTYPE_FUNC_PLAT;
-        } else if Q_stricmp(classname, c"func_door") == 0 {
+        } else if Q_stricmp(&classname, c"func_door") == 0 {
             bl.mv.modeltypes[m] = MODELTYPE_FUNC_DOOR;
-        } else if Q_stricmp(classname, c"func_static") == 0 {
+        } else if Q_stricmp(&classname, c"func_static") == 0 {
             bl.mv.modeltypes[m] = MODELTYPE_FUNC_STATIC;
         }
         ent = AAS_NextBSPEntity(ent, &mut bl.aas);

@@ -245,7 +245,7 @@ fn CG_DrawField(cx: Cx, mut x: c_int, y: c_int, mut width: c_int, mut value: c_i
     }
 
     com_sprintf!(&mut num, c"%i", value);
-    let digits = chars(cstr(&num));
+    let digits = chars(&cstr(&num));
     let mut l = digits.len() as c_int;
     if l > width {
         l = width;
@@ -650,7 +650,7 @@ fn CG_DrawStatusBar(mut cx: Cx) {
 */
 
 /// CG_DrawAttacker
-fn CG_DrawAttacker(mut cx: Cx, mut y: f32) -> f32 {
+fn CG_DrawAttacker(cx: Cx, mut y: f32) -> f32 {
     let mut angles: vec3_t = [0.0; 3];
 
     if cx.cg.predictedPlayerState.stats[STAT_HEALTH as usize] <= 0 {
@@ -700,7 +700,7 @@ fn CG_DrawSnapshot(cx: Cx, y: f32) -> f32 {
 pub const FPS_FRAMES: c_int = 4;
 
 /// CG_DrawFPS
-fn CG_DrawFPS(mut cx: Cx, y: f32) -> f32 {
+fn CG_DrawFPS(cx: Cx, y: f32) -> f32 {
     // don't use serverTime, because that will be drifting to
     // correct for internet lag changes, timescales, timedemos, etc
     let t = trap_Milliseconds();
@@ -749,7 +749,7 @@ fn CG_DrawTimer(cx: Cx, y: f32) -> f32 {
 }
 
 /// CG_DrawTeamOverlay
-fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qboolean) -> f32 {
+fn CG_DrawTeamOverlay(cx: Cx, mut y: f32, right: qboolean, upper: qboolean) -> f32 {
     let mut hcolor: vec4_t;
     let mut st = [0 as c_char; 16];
     let tw = TINYCHAR_WIDTH as c_int;
@@ -774,7 +774,7 @@ fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qboolean) 
         let ci = &cx.cgs.clientinfo[slot];
         if ci.infoValid != 0 && ci.team as c_int == myteam {
             plyrs += 1;
-            let len = CG_DrawStrlen(cstr(&ci.name));
+            let len = CG_DrawStrlen(&cstr(&ci.name));
             if len > pwidth {
                 pwidth = len;
             }
@@ -846,7 +846,7 @@ fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qboolean) 
                 cx,
                 xx,
                 c_ftoi(y),
-                cstr(&ci_name),
+                &cstr(&ci_name),
                 &hcolor,
                 qfalse,
                 qfalse,
@@ -889,7 +889,7 @@ fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qboolean) 
 
             xx = x + tw * 3 + tw * pwidth + tw * lwidth;
 
-            CG_DrawStringExt(cx, xx, c_ftoi(y), cstr(&st), &hcolor, qfalse, qfalse, tw, th, 0);
+            CG_DrawStringExt(cx, xx, c_ftoi(y), &cstr(&st), &hcolor, qfalse, qfalse, tw, th, 0);
 
             // draw weapon icon
             xx += tw * 3;
@@ -1270,7 +1270,7 @@ fn CG_DrawTeamInfo(mut cx: Cx) {
 
         let mut i = cx.cgs.teamLastChatPos;
         while i < cx.cgs.teamChatPos {
-            let len = CG_DrawStrlen(cstr(&cx.cgs.teamChatMsgs[(i % chatHeight) as usize]));
+            let len = CG_DrawStrlen(&cstr(&cx.cgs.teamChatMsgs[(i % chatHeight) as usize]));
             if len > w {
                 w = len;
             }
@@ -1303,7 +1303,7 @@ fn CG_DrawTeamInfo(mut cx: Cx) {
                 cx,
                 CHATLOC_X + tw,
                 CHATLOC_Y - (cx.cgs.teamChatPos - i) * th,
-                cstr(&msg),
+                &cstr(&msg),
                 &hcolor,
                 qfalse,
                 qfalse,
@@ -1335,7 +1335,7 @@ fn CG_DrawHoldableItem(cx: Cx) {
 }
 
 /// CG_DrawReward
-fn CG_DrawReward(mut cx: Cx) {
+fn CG_DrawReward(cx: Cx) {
     let mut buf = [0 as c_char; 32];
 
     if cx.cv.cg_drawRewards.integer == 0 {
@@ -1384,12 +1384,12 @@ fn CG_DrawReward(mut cx: Cx) {
         let rewardShader = cx.cg.rewardShader[0];
         CG_DrawPic(cx, x, y, (ICON_SIZE - 4) as f32, (ICON_SIZE - 4) as f32, rewardShader);
         com_sprintf!(&mut buf, c"%d", cx.cg.rewardCount[0]);
-        x = ((SCREEN_WIDTH as c_int - SMALLCHAR_WIDTH as c_int * CG_DrawStrlen(cstr(&buf))) / 2) as f32;
+        x = ((SCREEN_WIDTH as c_int - SMALLCHAR_WIDTH as c_int * CG_DrawStrlen(&cstr(&buf))) / 2) as f32;
         CG_DrawStringExt(
             cx,
             c_ftoi(x),
             c_ftoi(y + ICON_SIZE as f32),
-            cstr(&buf),
+            &cstr(&buf),
             &color.unwrap_or_default(),
             qfalse,
             qtrue,
@@ -1433,7 +1433,7 @@ pub struct lagometer_t {
 
 /// CG_AddLagometerFrameInfo: adds the current interpolate / extrapolate
 /// bar for this frame
-pub fn CG_AddLagometerFrameInfo(mut cx: Cx) {
+pub fn CG_AddLagometerFrameInfo(cx: Cx) {
     let offset = cx.cg.time.wrapping_sub(cx.cg.latestSnapshotTime);
     let slot = (cx.lagometer.frameCount & (LAG_SAMPLES - 1)) as usize;
     cx.lagometer.frameSamples[slot] = offset;
@@ -1444,7 +1444,7 @@ pub fn CG_AddLagometerFrameInfo(mut cx: Cx) {
 /// ping time and the number of snapshots that were dropped before it.
 ///
 /// Pass NULL for a dropped packet.
-pub fn CG_AddLagometerSnapshotInfo(mut cx: Cx, snap: Option<(c_int, c_int)>) {
+pub fn CG_AddLagometerSnapshotInfo(cx: Cx, snap: Option<(c_int, c_int)>) {
     let k = (cx.lagometer.snapshotCount & (LAG_SAMPLES - 1)) as usize;
     // dropped packet
     let Some((ping, snapFlags)) = snap else {
@@ -1634,7 +1634,7 @@ pub const CENTERPRINT_Y: c_int = 143;
 
 /// CG_CenterPrint: called for important messages that should stay in the
 /// center of the screen for a few moments
-pub fn CG_CenterPrint(mut cx: Cx, str_: &CStr, y: c_int, charWidth: c_int) {
+pub fn CG_CenterPrint(cx: Cx, str_: &CStr, y: c_int, charWidth: c_int) {
     Q_strncpyz(&mut cx.cg.centerPrint, str_);
 
     cx.cg.centerPrintTime = cx.cg.time;
@@ -1643,7 +1643,7 @@ pub fn CG_CenterPrint(mut cx: Cx, str_: &CStr, y: c_int, charWidth: c_int) {
 
     // count the number of lines for centering
     cx.cg.centerPrintLines = 1;
-    for &c in chars(cstr(&cx.cg.centerPrint)) {
+    for c in chars(&cstr(&cx.cg.centerPrint)) {
         if c == b'\n' as c_char {
             cx.cg.centerPrintLines += 1;
         }
@@ -1665,7 +1665,7 @@ fn CG_DrawCenterString(cx: Cx) {
 
     // the centerPrint string: it does not change while drawing
     let centerPrint = cx.cg.centerPrint;
-    let text = chars(cstr(&centerPrint));
+    let text = chars(&cstr(&centerPrint));
     let mut start = 0usize;
 
     let mut y = cx.cg.centerPrintY - cx.cg.centerPrintLines * BIGCHAR_HEIGHT as c_int / 2;
@@ -1686,21 +1686,21 @@ fn CG_DrawCenterString(cx: Cx) {
         #[cfg(missionpack)]
         {
             let line = cstr(&linebuffer);
-            let w = CG_Text_Width(cx, line, 0.5, 0);
-            let h = CG_Text_Height(cx, line, 0.5, 0);
+            let w = CG_Text_Width(cx, &line, 0.5, 0);
+            let h = CG_Text_Height(cx, &line, 0.5, 0);
             let x = (SCREEN_WIDTH as c_int - w) / 2;
-            CG_Text_Paint(cx, x as f32, (y + h) as f32, 0.5, &color, line, 0.0, 0, ITEM_TEXTSTYLE_SHADOWEDMORE as c_int);
+            CG_Text_Paint(cx, x as f32, (y + h) as f32, 0.5, &color, &line, 0.0, 0, ITEM_TEXTSTYLE_SHADOWEDMORE as c_int);
             y += h + 6;
         }
         #[cfg(not(missionpack))]
         {
             let line = cstr(&linebuffer);
-            let w = cx.cg.centerPrintCharWidth * CG_DrawStrlen(line);
+            let w = cx.cg.centerPrintCharWidth * CG_DrawStrlen(&line);
 
             let x = (SCREEN_WIDTH as c_int - w) / 2;
 
             let charWidth = cx.cg.centerPrintCharWidth;
-            CG_DrawStringExt(cx, x, y, line, &color, qfalse, qtrue, charWidth, c_ftoi(charWidth as f32 * 1.5), 0);
+            CG_DrawStringExt(cx, x, y, &line, &color, qfalse, qtrue, charWidth, c_ftoi(charWidth as f32 * 1.5), 0);
 
             y = c_ftoi(y as f32 + cx.cg.centerPrintCharWidth as f32 * 1.5);
         }
@@ -1783,7 +1783,7 @@ fn CG_DrawCrosshair(cx: Cx) {
 }
 
 /// CG_ScanForCrosshairEntity
-fn CG_ScanForCrosshairEntity(mut cx: Cx) {
+fn CG_ScanForCrosshairEntity(cx: Cx) {
     let mut start: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
 
@@ -1848,13 +1848,13 @@ fn CG_DrawCrosshairNames(cx: Cx) {
         // (the C scaled the state's CG_FadeColor_color itself)
         cx.CG_FadeColor_color[3] *= 0.5;
         let color = cx.CG_FadeColor_color;
-        let w = CG_Text_Width(cx, name, 0.3, 0) as f32;
-        CG_Text_Paint(cx, 320.0 - w / 2.0, 190.0, 0.3, &color, name, 0.0, 0, ITEM_TEXTSTYLE_SHADOWED as c_int);
+        let w = CG_Text_Width(cx, &name, 0.3, 0) as f32;
+        CG_Text_Paint(cx, 320.0 - w / 2.0, 190.0, 0.3, &color, &name, 0.0, 0, ITEM_TEXTSTYLE_SHADOWED as c_int);
     }
     #[cfg(not(missionpack))]
     {
-        let w = (CG_DrawStrlen(name) * BIGCHAR_WIDTH as c_int) as f32;
-        CG_DrawBigString(cx, c_ftoi(320.0 - w / 2.0), 170, name, color[3] * 0.5);
+        let w = (CG_DrawStrlen(&name) * BIGCHAR_WIDTH as c_int) as f32;
+        CG_DrawBigString(cx, c_ftoi(320.0 - w / 2.0), 170, &name, color[3] * 0.5);
     }
     trap_R_SetColor(None);
 }
@@ -1872,7 +1872,7 @@ fn CG_DrawSpectator(cx: Cx) {
 }
 
 /// CG_DrawVote
-fn CG_DrawVote(mut cx: Cx) {
+fn CG_DrawVote(cx: Cx) {
     if cx.cgs.voteTime == 0 {
         return;
     }
@@ -1897,7 +1897,7 @@ fn CG_DrawVote(mut cx: Cx) {
 }
 
 /// CG_DrawTeamVote
-fn CG_DrawTeamVote(mut cx: Cx) {
+fn CG_DrawTeamVote(cx: Cx) {
     let cs_offset: usize;
     if cx.cgs.clientinfo[0].team == TEAM_RED {
         cs_offset = 0;
@@ -2003,7 +2003,7 @@ fn CG_DrawScoreboard(cx: Cx) -> qboolean {
 }
 
 /// CG_DrawIntermission
-fn CG_DrawIntermission(mut cx: Cx) {
+fn CG_DrawIntermission(cx: Cx) {
     #[cfg(not(missionpack))]
     if cx.cgs.gametype == GT_SINGLE_PLAYER {
         CG_DrawCenterString(cx);
@@ -2025,13 +2025,13 @@ fn CG_DrawFollow(cx: Cx) -> qboolean {
     let name = cx.cgs.clientinfo[cx.cg.snap().ps.clientNum as usize].name;
     let name = cstr(&name);
 
-    let x = 0.5 * (640 - GIANT_WIDTH as c_int * CG_DrawStrlen(name)) as f32;
+    let x = 0.5 * (640 - GIANT_WIDTH as c_int * CG_DrawStrlen(&name)) as f32;
 
     CG_DrawStringExt(
         cx,
         c_ftoi(x),
         40,
-        name,
+        &name,
         &color,
         qtrue,
         qtrue,
@@ -2086,18 +2086,18 @@ fn CG_DrawProxWarning(mut cx: Cx) {
         com_sprintf!(&mut s, c"YOU HAVE BEEN MINED");
     }
 
-    let w = CG_DrawStrlen(cstr(&s)) * BIGCHAR_WIDTH as c_int;
+    let w = CG_DrawStrlen(&cstr(&s)) * BIGCHAR_WIDTH as c_int;
     CG_DrawBigStringColor(
         cx,
         320 - w / 2,
         64 + BIGCHAR_HEIGHT as c_int,
-        cstr(&s),
+        &cstr(&s),
         &g_color_table[ColorIndex(COLOR_RED as c_int) as usize],
     );
 }
 
 /// CG_DrawWarmup
-fn CG_DrawWarmup(mut cx: Cx) {
+fn CG_DrawWarmup(cx: Cx) {
     let mut sec = cx.cg.warmup;
     if sec == 0 {
         return;
@@ -2283,7 +2283,7 @@ pub fn CG_DrawTimedMenus(mut cx: Cx) {
 }
 
 /// CG_Draw2D
-fn CG_Draw2D(mut cx: Cx) {
+fn CG_Draw2D(cx: Cx) {
     #[cfg(missionpack)]
     if cx.cgs.orderPending != 0 && cx.cg.time > cx.cgs.orderTime {
         CG_CheckOrderPending(cx);
@@ -2373,7 +2373,7 @@ fn CG_DrawTourneyScoreboard(cx: Cx) {
 }
 
 /// CG_DrawActive: perform all drawing needed to completely fill the screen
-pub fn CG_DrawActive(mut cx: Cx, stereoView: stereoFrame_t) {
+pub fn CG_DrawActive(cx: Cx, stereoView: stereoFrame_t) {
     // optionally draw the info screen instead
     if cx.cg.snap.is_none() {
         CG_DrawInformation(cx);

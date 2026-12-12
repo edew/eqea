@@ -29,7 +29,7 @@ pub fn CG_TargetCommand_f(cx: Cx) {
     }
 
     trap_Argv(1, &mut test[..4]);
-    trap_SendConsoleCommand(&va!(c"gc %i %i", targetNum, atoi(cstr(&test))));
+    trap_SendConsoleCommand(&va!(c"gc %i %i", targetNum, atoi(&cstr(&test))));
 }
 
 /// CG_SizeUp_f: keybinding command
@@ -53,7 +53,7 @@ fn CG_Viewpos_f(cx: Cx) {
     );
 }
 
-fn CG_ScoresDown_f(mut cx: Cx) {
+fn CG_ScoresDown_f(cx: Cx) {
     #[cfg(missionpack)]
     CG_BuildSpectatorString(cx);
     if cx.cg.scoresRequestTime.wrapping_add(2000) < cx.cg.time {
@@ -75,7 +75,7 @@ fn CG_ScoresDown_f(mut cx: Cx) {
     }
 }
 
-fn CG_ScoresUp_f(mut cx: Cx) {
+fn CG_ScoresUp_f(cx: Cx) {
     if cx.cg.showScores != 0 {
         cx.cg.showScores = qfalse;
         cx.cg.scoreFadeTime = cx.cg.time;
@@ -90,7 +90,7 @@ fn CG_LoadHud_f(mut cx: Cx) {
     Menu_Reset(cx);
 
     trap_Cvar_VariableStringBuffer(c"cg_hudFiles", &mut buff);
-    let mut hudSet: &CStr = cstr(&buff);
+    let mut hudSet: &CStr = &cstr(&buff);
     if hudSet.is_empty() {
         hudSet = c"ui/hud.txt";
     }
@@ -152,7 +152,7 @@ fn tell(clientNum: c_int, verb: &CStr) {
 
     trap_Args(&mut message[..128]);
     com_sprintf!(&mut command, c"%s %i %s", verb, clientNum, cstr(&message));
-    trap_SendClientCommand(cstr(&command));
+    trap_SendClientCommand(&cstr(&command));
 }
 
 fn CG_TellTarget_f(cx: Cx) {
@@ -330,14 +330,14 @@ fn CG_TaskSuicide_f(cx: Cx) {
     }
 
     com_sprintf!(&mut command, c"tell %i suicide", clientNum);
-    trap_SendClientCommand(cstr(&command));
+    trap_SendClientCommand(&cstr(&command));
 }
 
 fn CG_StartOrbit_f(cx: Cx) {
     let mut var = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     trap_Cvar_VariableStringBuffer(c"developer", &mut var);
-    if atoi(cstr(&var)) == 0 {
+    if atoi(&cstr(&var)) == 0 {
         return;
     }
     if cx.cv.cg_cameraOrbit.value != 0.0 {

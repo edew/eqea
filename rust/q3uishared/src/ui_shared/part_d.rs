@@ -44,7 +44,7 @@ fn keyword_find<F: Copy>(table: &[(&CStr, F)], keyword: &CStr) -> Option<F> {
 }
 
 /// A token's string
-fn token_str(token: &pc_token_t) -> &CStr {
+fn token_str(token: &pc_token_t) -> CString {
     q3core::cstr_raw::cstr(&token.string)
 }
 
@@ -725,7 +725,7 @@ pub fn ItemParse_cvarStrList(dc: &mut dyn UiHost, item: ItemRef, handle: c_int) 
             continue;
         }
 
-        let s = String_Alloc(dc, Some(token_str(&token)));
+        let s = String_Alloc(dc, Some(&token_str(&token)));
         if pass == 0 {
             if let Some(m) = multi_data(dc.sh(), item) {
                 m.cvarList[count as usize] = s;
@@ -782,7 +782,7 @@ pub fn ItemParse_cvarFloatList(dc: &mut dyn UiHost, item: ItemRef, handle: c_int
             continue;
         }
 
-        let s = String_Alloc(dc, Some(token_str(&token)));
+        let s = String_Alloc(dc, Some(&token_str(&token)));
         if let Some(m) = multi_data(dc.sh(), item) {
             m.cvarList[count as usize] = s;
         }
@@ -950,12 +950,12 @@ pub fn Item_Parse(dc: &mut dyn UiHost, handle: c_int, item: ItemRef) -> qboolean
             return qtrue;
         }
 
-        let Some(func) = keyword_find(&ITEM_PARSE_KEYWORDS, token_str(&token)) else {
-            pc_source_error!(dc, handle, c"unknown menu item keyword %s", token_str(&token));
+        let Some(func) = keyword_find(&ITEM_PARSE_KEYWORDS, &token_str(&token)) else {
+            pc_source_error!(dc, handle, c"unknown menu item keyword %s", &token_str(&token));
             continue;
         };
         if func(dc, item, handle) == 0 {
-            pc_source_error!(dc, handle, c"couldn't parse menu item keyword %s", token_str(&token));
+            pc_source_error!(dc, handle, c"couldn't parse menu item keyword %s", &token_str(&token));
             return qfalse;
         }
     }
@@ -1253,12 +1253,12 @@ pub fn Menu_Parse(dc: &mut dyn UiHost, handle: c_int, menu: MenuRef) -> qboolean
             return qtrue;
         }
 
-        let Some(func) = keyword_find(&MENU_PARSE_KEYWORDS, token_str(&token)) else {
-            pc_source_error!(dc, handle, c"unknown menu keyword %s", token_str(&token));
+        let Some(func) = keyword_find(&MENU_PARSE_KEYWORDS, &token_str(&token)) else {
+            pc_source_error!(dc, handle, c"unknown menu keyword %s", &token_str(&token));
             continue;
         };
         if func(dc, menu, handle) == 0 {
-            pc_source_error!(dc, handle, c"couldn't parse menu keyword %s", token_str(&token));
+            pc_source_error!(dc, handle, c"couldn't parse menu keyword %s", &token_str(&token));
             return qfalse;
         }
     }

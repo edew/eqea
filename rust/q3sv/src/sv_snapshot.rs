@@ -206,7 +206,7 @@ pub(crate) fn SV_UpdateServerCommandsToClient(client: &mut Client, msg: &mut msg
     while i <= client.reliableSequence {
         MSG_WriteByte(msg, svc_serverCommand as c_int)?;
         MSG_WriteLong(msg, i)?;
-        MSG_WriteString(msg, cstr(&client.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize]))?;
+        MSG_WriteString(msg, &cstr(&client.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize]))?;
         i = i.wrapping_add(1);
     }
     Ok(())

@@ -71,7 +71,7 @@ impl Renderer {
 }
 
 /// The renderer (see [`Renderer`]).
-static R: Global<Renderer> = Global::new(Renderer::new());
+q3shared::global!(static R: Renderer = Renderer::new(););
 
 /// Takes the renderer: at each entry point (the [`RefExport`] methods, the
 /// console commands) once, and never again below it. A second `enter` while

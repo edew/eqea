@@ -45,7 +45,7 @@ pub struct Console {
 /// Entered only for short stretches that never call out (never across a
 /// drawing call or anything that can print: Com_Printf ends up in
 /// CL_ConsolePrint, which enters it)
-pub static CON: Global<Console> = Global::new(Console { con: q3zero::zeroed(), g_console_field_width: 78 });
+q3shared::global!(pub static CON: Console = Console { con: q3zero::zeroed(), g_console_field_width: 78 };);
 
 pub static con_conspeed: CvarCell = CvarCell::new();
 pub static con_notifytime: CvarCell = CvarCell::new();

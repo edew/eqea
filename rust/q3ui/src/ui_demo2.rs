@@ -51,7 +51,7 @@ pub struct demos_t {
 }
 q3zero::zeroable!(demos_t);
 menu_items! { demos_t { banner: Text, framel: Bitmap, framer: Bitmap, list: List, arrows: Bitmap, left: Bitmap, right: Bitmap, back: Bitmap, go: Bitmap }
-    fn name(&self, _a: u16, i: usize) -> &CStr {
+    fn name(&self, _a: u16, i: usize) -> CString {
         cstr(&self.names[self.demolist[i] as usize..])
     }
 }
@@ -197,7 +197,7 @@ fn Demos_MenuInit() -> Box<demos_t> {
     m.list.width = 16;
     m.list.height = 14;
     com_sprintf!(&mut extension, c"dm_%d", c_ftoi(trap_Cvar_VariableValue(c"protocol")));
-    m.list.numitems = trap_FS_GetFileList(c"demos", cstr(&extension), &mut m.names[..NAMEBUFSIZE as usize]);
+    m.list.numitems = trap_FS_GetFileList(c"demos", &cstr(&extension), &mut m.names[..NAMEBUFSIZE as usize]);
     m.list.itemnames = ItemNames::Buf(0);
     m.list.columns = 3;
 
@@ -218,7 +218,7 @@ fn Demos_MenuInit() -> Box<demos_t> {
         // strip extension
         let len = cstr(&m.names[demoname..]).to_bytes().len();
         // (the C reads before the name when it is shorter than the extension)
-        if len >= 4 && Q_stricmp(cstr(&m.names[demoname + len - 4..]), c".dm3") == 0 {
+        if len >= 4 && Q_stricmp(&cstr(&m.names[demoname + len - 4..]), c".dm3") == 0 {
             m.names[demoname + len - 4] = 0;
         }
 

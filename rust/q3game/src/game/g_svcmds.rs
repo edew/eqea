@@ -117,7 +117,7 @@ fn StringToFilter(s: &CStr, f: &mut ipFilter_t) -> qboolean {
             p += 1;
         }
         num[j] = 0;
-        b[i] = atoi(cstr(&num)) as byte;
+        b[i] = atoi(&cstr(&num)) as byte;
         m[i] = 255;
 
         if at(p) == 0 {
@@ -165,14 +165,14 @@ fn UpdateIPBans(g: &mut Game) {
             j += 1;
         }
         if cstr(&iplist_final).to_bytes().len() + cstr(&ip).to_bytes().len() < MAX_CVAR_VALUE_STRING as usize {
-            Q_strcat(&mut iplist_final, cstr(&ip));
+            Q_strcat(&mut iplist_final, &cstr(&ip));
         } else {
             com_printf!(c"g_banIPs overflowed at MAX_CVAR_VALUE_STRING\n");
             break;
         }
     }
 
-    trap_Cvar_Set(c"g_banIPs", cstr(&iplist_final));
+    trap_Cvar_Set(c"g_banIPs", &cstr(&iplist_final));
 }
 
 /*
@@ -282,7 +282,7 @@ pub fn Svcmd_AddIP_f(g: &mut Game) {
 
     trap_Argv(1, &mut str);
 
-    AddIP(cstr(&str), g);
+    AddIP(&cstr(&str), g);
 }
 
 /*
@@ -301,7 +301,7 @@ pub fn Svcmd_RemoveIP_f(g: &mut Game) {
 
     trap_Argv(1, &mut str);
 
-    if StringToFilter(cstr(&str), &mut f) == 0 {
+    if StringToFilter(&cstr(&str), &mut f) == 0 {
         return;
     }
 
@@ -384,7 +384,7 @@ pub fn ClientForString(s: &CStr, g: &Game) -> Option<usize> {
             i += 1;
             continue;
         }
-        if Q_stricmp(cstr(&cl.pers.netname), s) == 0 {
+        if Q_stricmp(&cstr(&cl.pers.netname), s) == 0 {
             return Some(i as usize);
         }
         i += 1;
@@ -407,13 +407,13 @@ pub fn Svcmd_ForceTeam_f(g: &mut Game) {
 
     // find the player
     trap_Argv(1, &mut str);
-    let Some(cl) = ClientForString(cstr(&str), g) else {
+    let Some(cl) = ClientForString(&cstr(&str), g) else {
         return;
     };
 
     // set the team
     trap_Argv(2, &mut str);
-    SetTeam(cl, cstr(&str), g);
+    SetTeam(cl, &cstr(&str), g);
 }
 
 /*
@@ -428,53 +428,53 @@ pub fn ConsoleCommand(g: &mut Game) -> qboolean {
     trap_Argv(0, &mut cmd);
     let cmd = cstr(&cmd);
 
-    if Q_stricmp(cmd, c"entitylist") == 0 {
+    if Q_stricmp(&cmd, c"entitylist") == 0 {
         Svcmd_EntityList_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c"forceteam") == 0 {
+    if Q_stricmp(&cmd, c"forceteam") == 0 {
         Svcmd_ForceTeam_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c"game_memory") == 0 {
+    if Q_stricmp(&cmd, c"game_memory") == 0 {
         Svcmd_GameMem_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c"addbot") == 0 {
+    if Q_stricmp(&cmd, c"addbot") == 0 {
         Svcmd_AddBot_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c"botlist") == 0 {
+    if Q_stricmp(&cmd, c"botlist") == 0 {
         Svcmd_BotList_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c"abort_podium") == 0 {
+    if Q_stricmp(&cmd, c"abort_podium") == 0 {
         Svcmd_AbortPodium_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c"addip") == 0 {
+    if Q_stricmp(&cmd, c"addip") == 0 {
         Svcmd_AddIP_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c"removeip") == 0 {
+    if Q_stricmp(&cmd, c"removeip") == 0 {
         Svcmd_RemoveIP_f(g);
         return qtrue;
     }
 
-    if Q_stricmp(cmd, c"listip") == 0 {
+    if Q_stricmp(&cmd, c"listip") == 0 {
         trap_SendConsoleCommand(EXEC_NOW as c_int, c"g_banIPs\n");
         return qtrue;
     }
 
     if g.cv.g_dedicated.integer != 0 {
-        if Q_stricmp(cmd, c"say") == 0 {
+        if Q_stricmp(&cmd, c"say") == 0 {
             trap_SendServerCommand(-1, &va!(c"print \"server: %s\"", ConcatArgs(1)));
             return qtrue;
         }

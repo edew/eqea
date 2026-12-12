@@ -338,7 +338,7 @@ pub fn SCR_DrawDemoRecording(cl: &ClState) -> ComResult<()> {
         320usize.wrapping_sub(string.to_bytes().len().wrapping_mul(4)) as c_int,
         20,
         8.0,
-        string,
+        &string,
         &g_color_table[7],
         QTRUE,
     );

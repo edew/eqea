@@ -33,7 +33,7 @@ impl GameInfo {
     }
 
     /// The info string at `off` of the pool
-    fn at(&self, off: usize) -> &CStr {
+    fn at(&self, off: usize) -> CString {
         cstr(&self.pool.memoryPool[off..])
     }
 
@@ -134,7 +134,7 @@ fn UI_ParseInfos(pool: &mut Pool, buf: &[c_char], max: c_int, infos: &mut Vec<us
             if token.as_bytes().is_empty() {
                 token = CString::from(c"<NULL>");
             }
-            Info_SetValueForKey(&mut info, cstr(&key), &token);
+            Info_SetValueForKey(&mut info, &cstr(&key), &token);
         }
         //NOTE: extra space for arena number
         let len = cstr(&info).to_bytes().len();
@@ -169,12 +169,12 @@ fn UI_LoadArenasFromFile(ui: &mut Ui, filename: &CStr) {
         return;
     }
 
-    trap_FS_Read(cbytes_mut(&mut buf[..len as usize]), f);
+    cwith_bytes_mut(&mut buf[..len as usize], |b| trap_FS_Read(b, f));
     buf[len as usize] = 0;
     trap_FS_FCloseFile(f);
 
     let gi = &mut ui.gi;
-    UI_ParseInfos(&mut gi.pool, chars(cstr(&buf)), MAX_ARENAS - gi.ui_arenaInfos.len() as c_int, &mut gi.ui_arenaInfos);
+    UI_ParseInfos(&mut gi.pool, &chars(&cstr(&buf)), MAX_ARENAS - gi.ui_arenaInfos.len() as c_int, &mut gi.ui_arenaInfos);
 }
 
 /*
@@ -191,7 +191,7 @@ fn UI_LoadArenas(ui: &mut Ui) {
 
     trap_Cvar_Register(Some(&mut arenasFile), c"g_arenasFile", c"", CVAR_INIT | CVAR_ROM);
     if arenasFile.string[0] != 0 {
-        UI_LoadArenasFromFile(ui, cstr(&arenasFile.string));
+        UI_LoadArenasFromFile(ui, &cstr(&arenasFile.string));
     } else {
         UI_LoadArenasFromFile(ui, c"scripts/arenas.txt");
     }
@@ -203,8 +203,8 @@ fn UI_LoadArenas(ui: &mut Ui) {
         let dir = cstr(&dirlist[dirptr..]);
         let dirlen = dir.to_bytes().len();
         Q_strncpyz(&mut filename, c"scripts/");
-        Q_strcat(&mut filename, dir);
-        UI_LoadArenasFromFile(ui, cstr(&filename));
+        Q_strcat(&mut filename, &dir);
+        UI_LoadArenasFromFile(ui, &cstr(&filename));
         dirptr += dirlen + 1;
     }
     trap_Print(&va!(c"%i arenas parsed\n", (ui.gi.ui_arenaInfos.len() as c_int)));
@@ -224,7 +224,7 @@ fn UI_LoadArenas(ui: &mut Ui) {
     for n in 0..ui.gi.ui_arenaInfos.len() {
         let info = ui.gi.at(ui.gi.ui_arenaInfos[n]);
         // determine type
-        let type_ = Info_ValueForKey(info, c"type");
+        let type_ = Info_ValueForKey(&info, c"type");
 
         // if no type specified, it will be treated as "ffa"
         if type_.as_bytes().is_empty() {
@@ -233,7 +233,7 @@ fn UI_LoadArenas(ui: &mut Ui) {
 
         if contains(&type_, b"single") {
             // check for special single player arenas (training, final)
-            let tag = Info_ValueForKey(info, c"special");
+            let tag = Info_ValueForKey(&info, c"special");
             if !tag.as_bytes().is_empty() {
                 ui.gi.ui_numSpecialSinglePlayerArenas += 1;
                 continue;
@@ -256,12 +256,12 @@ fn UI_LoadArenas(ui: &mut Ui) {
     for n in 0..ui.gi.ui_arenaInfos.len() {
         let off = ui.gi.ui_arenaInfos[n];
         // determine type
-        let type_ = Info_ValueForKey(ui.gi.at(off), c"type");
+        let type_ = Info_ValueForKey(&ui.gi.at(off), c"type");
 
         // if no type specified, it will be treated as "ffa"
         if !type_.as_bytes().is_empty() && contains(&type_, b"single") {
             // check for special single player arenas (training, final)
-            let tag = Info_ValueForKey(ui.gi.at(off), c"special");
+            let tag = Info_ValueForKey(&ui.gi.at(off), c"special");
             if !tag.as_bytes().is_empty() {
                 Info_SetValueForKey(ui.gi.at_mut(off), c"num", &va!(c"%i", specialNum));
                 specialNum += 1;
@@ -284,7 +284,7 @@ UI_GetArenaInfoByNumber
 ===============
 */
 /// None: the C's NULL
-pub fn UI_GetArenaInfoByNumber(ui: &Ui, num: c_int) -> Option<&CStr> {
+pub fn UI_GetArenaInfoByNumber(ui: &Ui, num: c_int) -> Option<CString> {
     if num < 0 || num >= (ui.gi.ui_arenaInfos.len() as c_int) {
         trap_Print(&va!(c"^1Invalid arena number: %i\n", num));
         return None;
@@ -292,7 +292,7 @@ pub fn UI_GetArenaInfoByNumber(ui: &Ui, num: c_int) -> Option<&CStr> {
 
     for n in 0..ui.gi.ui_arenaInfos.len() {
         let info = ui.gi.at(ui.gi.ui_arenaInfos[n]);
-        let value = Info_ValueForKey(info, c"num");
+        let value = Info_ValueForKey(&info, c"num");
         if !value.as_bytes().is_empty() && atoi(&value) == num {
             return Some(info);
         }
@@ -306,10 +306,10 @@ pub fn UI_GetArenaInfoByNumber(ui: &Ui, num: c_int) -> Option<&CStr> {
 UI_GetArenaInfoByNumber
 ===============
 */
-pub fn UI_GetArenaInfoByMap<'a>(ui: &'a Ui, map: &CStr) -> Option<&'a CStr> {
+pub fn UI_GetArenaInfoByMap(ui: &Ui, map: &CStr) -> Option<CString> {
     for n in 0..ui.gi.ui_arenaInfos.len() {
         let info = ui.gi.at(ui.gi.ui_arenaInfos[n]);
-        if Q_stricmp(&Info_ValueForKey(info, c"map"), map) == 0 {
+        if Q_stricmp(&Info_ValueForKey(&info, c"map"), map) == 0 {
             return Some(info);
         }
     }
@@ -322,10 +322,10 @@ pub fn UI_GetArenaInfoByMap<'a>(ui: &'a Ui, map: &CStr) -> Option<&'a CStr> {
 UI_GetSpecialArenaInfo
 ===============
 */
-pub fn UI_GetSpecialArenaInfo<'a>(ui: &'a Ui, tag: &CStr) -> Option<&'a CStr> {
+pub fn UI_GetSpecialArenaInfo(ui: &Ui, tag: &CStr) -> Option<CString> {
     for n in 0..ui.gi.ui_arenaInfos.len() {
         let info = ui.gi.at(ui.gi.ui_arenaInfos[n]);
-        if Q_stricmp(&Info_ValueForKey(info, c"special"), tag) == 0 {
+        if Q_stricmp(&Info_ValueForKey(&info, c"special"), tag) == 0 {
             return Some(info);
         }
     }
@@ -353,12 +353,12 @@ fn UI_LoadBotsFromFile(ui: &mut Ui, filename: &CStr) {
         return;
     }
 
-    trap_FS_Read(cbytes_mut(&mut buf[..len as usize]), f);
+    cwith_bytes_mut(&mut buf[..len as usize], |b| trap_FS_Read(b, f));
     buf[len as usize] = 0;
     trap_FS_FCloseFile(f);
 
     let gi = &mut ui.gi;
-    UI_ParseInfos(&mut gi.pool, chars(cstr(&buf)), MAX_BOTS - gi.ui_botInfos.len() as c_int, &mut gi.ui_botInfos);
+    UI_ParseInfos(&mut gi.pool, &chars(&cstr(&buf)), MAX_BOTS - gi.ui_botInfos.len() as c_int, &mut gi.ui_botInfos);
     if gi.pool.outOfMemory != 0 {
         trap_Print(c"^3WARNING: not anough memory in pool to load all bots\n");
     }
@@ -378,7 +378,7 @@ fn UI_LoadBots(ui: &mut Ui) {
 
     trap_Cvar_Register(Some(&mut botsFile), c"g_botsFile", c"", CVAR_INIT | CVAR_ROM);
     if botsFile.string[0] != 0 {
-        UI_LoadBotsFromFile(ui, cstr(&botsFile.string));
+        UI_LoadBotsFromFile(ui, &cstr(&botsFile.string));
     } else {
         UI_LoadBotsFromFile(ui, c"scripts/bots.txt");
     }
@@ -390,8 +390,8 @@ fn UI_LoadBots(ui: &mut Ui) {
         let dir = cstr(&dirlist[dirptr..]);
         let dirlen = dir.to_bytes().len();
         Q_strncpyz(&mut filename, c"scripts/");
-        Q_strcat(&mut filename, dir);
-        UI_LoadBotsFromFile(ui, cstr(&filename));
+        Q_strcat(&mut filename, &dir);
+        UI_LoadBotsFromFile(ui, &cstr(&filename));
         dirptr += dirlen + 1;
     }
     trap_Print(&va!(c"%i bots parsed\n", (ui.gi.ui_botInfos.len() as c_int)));
@@ -402,13 +402,13 @@ fn UI_LoadBots(ui: &mut Ui) {
 UI_GetBotInfoByNumber
 ===============
 */
-pub fn UI_GetBotInfoByNumber(ui: &Ui, num: c_int) -> Option<&CStr> {
+pub fn UI_GetBotInfoByNumber(ui: &Ui, num: c_int) -> Option<CString> {
     ui.gi.bot_info(num)
 }
 
 impl GameInfo {
     /// UI_GetBotInfoByNumber
-    pub fn bot_info(&self, num: c_int) -> Option<&CStr> {
+    pub fn bot_info(&self, num: c_int) -> Option<CString> {
         if num < 0 || num >= (self.ui_botInfos.len() as c_int) {
             trap_Print(&va!(c"^1Invalid bot number: %i\n", num));
             return None;
@@ -422,10 +422,10 @@ impl GameInfo {
 UI_GetBotInfoByName
 ===============
 */
-pub fn UI_GetBotInfoByName<'a>(ui: &'a Ui, name: &CStr) -> Option<&'a CStr> {
+pub fn UI_GetBotInfoByName(ui: &Ui, name: &CStr) -> Option<CString> {
     for n in 0..ui.gi.ui_botInfos.len() {
         let info = ui.gi.at(ui.gi.ui_botInfos[n]);
-        let value = Info_ValueForKey(info, c"name");
+        let value = Info_ValueForKey(&info, c"name");
         if Q_stricmp(&value, name) == 0 {
             return Some(info);
         }
@@ -460,7 +460,7 @@ pub fn UI_GetBestScore(ui: &mut Ui, level: c_int, score: &mut c_int, skill: &mut
         trap_Cvar_VariableStringBuffer(&va!(c"g_spScores%i", n), &mut scores);
 
         com_sprintf!(&mut arenaKey, c"l%i", level);
-        let skillScore = atoi(&Info_ValueForKey(cstr(&scores), cstr(&arenaKey)));
+        let skillScore = atoi(&Info_ValueForKey(&cstr(&scores), &cstr(&arenaKey)));
 
         if !(1..=8).contains(&skillScore) {
             continue;
@@ -503,14 +503,14 @@ pub fn UI_SetBestScore(level: c_int, score: c_int) {
 
     // see if this is better
     com_sprintf!(&mut arenaKey, c"l%i", level);
-    let oldScore = atoi(&Info_ValueForKey(cstr(&scores), cstr(&arenaKey)));
+    let oldScore = atoi(&Info_ValueForKey(&cstr(&scores), &cstr(&arenaKey)));
     if oldScore != 0 && oldScore <= score {
         return;
     }
 
     // update scores
-    Info_SetValueForKey(&mut scores, cstr(&arenaKey), &va!(c"%i", score));
-    trap_Cvar_Set(&va!(c"g_spScores%i", skill), cstr(&scores));
+    Info_SetValueForKey(&mut scores, &cstr(&arenaKey), &va!(c"%i", score));
+    trap_Cvar_Set(&va!(c"g_spScores%i", skill), &cstr(&scores));
 }
 
 /*
@@ -534,10 +534,10 @@ pub fn UI_LogAwardData(award: c_int, data: c_int) {
     trap_Cvar_VariableStringBuffer(c"g_spAwards", &mut awardData);
 
     com_sprintf!(&mut key, c"a%i", award);
-    let oldValue = atoi(&Info_ValueForKey(cstr(&awardData), cstr(&key)));
+    let oldValue = atoi(&Info_ValueForKey(&cstr(&awardData), &cstr(&key)));
 
-    Info_SetValueForKey(&mut awardData, cstr(&key), &va!(c"%i", oldValue.wrapping_add(data)));
-    trap_Cvar_Set(c"g_spAwards", cstr(&awardData));
+    Info_SetValueForKey(&mut awardData, &cstr(&key), &va!(c"%i", oldValue.wrapping_add(data)));
+    trap_Cvar_Set(c"g_spAwards", &cstr(&awardData));
 }
 
 /*
@@ -552,12 +552,12 @@ pub fn UI_GetAwardLevel(award: c_int) -> c_int {
     trap_Cvar_VariableStringBuffer(c"g_spAwards", &mut awardData);
 
     com_sprintf!(&mut key, c"a%i", award);
-    atoi(&Info_ValueForKey(cstr(&awardData), cstr(&key)))
+    atoi(&Info_ValueForKey(&cstr(&awardData), &cstr(&key)))
 }
 
 /// The "num" of an arena info
 fn arena_num(info: &CStr) -> c_int {
-    atoi(&Info_ValueForKey(info, c"num"))
+    atoi(&Info_ValueForKey(&info, c"num"))
 }
 
 /*
@@ -575,10 +575,10 @@ pub fn UI_TierCompleted(ui: &mut Ui, levelWon: c_int) -> c_int {
 
     if tier == UI_GetNumSPTiers(ui) {
         // (the C reads the info of a missing training arena: NULL)
-        if UI_GetSpecialArenaInfo(ui, c"training").map(arena_num) == Some(levelWon) {
+        if UI_GetSpecialArenaInfo(ui, c"training").map(|a| arena_num(&a)) == Some(levelWon) {
             return 0;
         }
-        let final_ = UI_GetSpecialArenaInfo(ui, c"final").map(arena_num);
+        let final_ = UI_GetSpecialArenaInfo(ui, c"final").map(|a| arena_num(&a));
         if final_.is_none() || final_ == Some(levelWon) {
             return tier.wrapping_add(1);
         }
@@ -611,12 +611,12 @@ pub fn UI_ShowTierVideo(tier: c_int) -> qboolean {
     trap_Cvar_VariableStringBuffer(c"g_spVideos", &mut videos);
 
     com_sprintf!(&mut key, c"tier%i", tier);
-    if atoi(&Info_ValueForKey(cstr(&videos), cstr(&key))) != 0 {
+    if atoi(&Info_ValueForKey(&cstr(&videos), &cstr(&key))) != 0 {
         return qfalse;
     }
 
-    Info_SetValueForKey(&mut videos, cstr(&key), &va!(c"%i", 1));
-    trap_Cvar_Set(c"g_spVideos", cstr(&videos));
+    Info_SetValueForKey(&mut videos, &cstr(&key), &va!(c"%i", 1));
+    trap_Cvar_Set(c"g_spVideos", &cstr(&videos));
 
     qtrue
 }
@@ -641,7 +641,7 @@ pub fn UI_CanShowTierVideo(ui: &mut Ui, tier: c_int) -> qboolean {
     trap_Cvar_VariableStringBuffer(c"g_spVideos", &mut videos);
 
     com_sprintf!(&mut key, c"tier%i", tier);
-    if atoi(&Info_ValueForKey(cstr(&videos), cstr(&key))) != 0 {
+    if atoi(&Info_ValueForKey(&cstr(&videos), &cstr(&key))) != 0 {
         return qtrue;
     }
 
@@ -660,7 +660,7 @@ pub fn UI_GetCurrentGame(ui: &mut Ui) -> c_int {
     let mut rank: c_int = 0;
     let mut skill: c_int = 0;
 
-    if let Some(level) = UI_GetSpecialArenaInfo(ui, c"training").map(arena_num) {
+    if let Some(level) = UI_GetSpecialArenaInfo(ui, c"training").map(|a| arena_num(&a)) {
         UI_GetBestScore(ui, level, &mut rank, &mut skill);
         if rank == 0 || rank > 1 {
             return level;
@@ -676,7 +676,7 @@ pub fn UI_GetCurrentGame(ui: &mut Ui) -> c_int {
 
     match UI_GetSpecialArenaInfo(ui, c"final") {
         None => -1,
-        Some(info) => arena_num(info),
+        Some(info) => arena_num(&info),
     }
 }
 
@@ -748,9 +748,9 @@ pub fn UI_SPUnlock_f(ui: &mut Ui) {
     // update scores
     for level in 0..ui.gi.ui_numSinglePlayerArenas + ui.gi.ui_numSpecialSinglePlayerArenas {
         com_sprintf!(&mut arenaKey, c"l%i", level);
-        Info_SetValueForKey(&mut scores, cstr(&arenaKey), c"1");
+        Info_SetValueForKey(&mut scores, &cstr(&arenaKey), c"1");
     }
-    trap_Cvar_Set(c"g_spScores1", cstr(&scores));
+    trap_Cvar_Set(c"g_spScores1", &cstr(&scores));
 
     // unlock cinematics
     for tier in 1..=8 {
@@ -775,10 +775,10 @@ pub fn UI_SPUnlockMedals_f() {
 
     for n in 0..6 {
         com_sprintf!(&mut key, c"a%i", n);
-        Info_SetValueForKey(&mut awardData, cstr(&key), c"100");
+        Info_SetValueForKey(&mut awardData, &cstr(&key), c"100");
     }
 
-    trap_Cvar_Set(c"g_spAwards", cstr(&awardData));
+    trap_Cvar_Set(c"g_spAwards", &cstr(&awardData));
 
     trap_Print(c"All levels unlocked at 100\n");
 }

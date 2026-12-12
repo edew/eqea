@@ -76,7 +76,7 @@ pub struct startserver_t {
 }
 q3zero::zeroable!(startserver_t);
 menu_items! { startserver_t { banner: Text, framel: Bitmap, framer: Bitmap, gametype: List, mappics: [Bitmap], mapbuttons: [Bitmap], arrows: Bitmap, prevpage: Bitmap, nextpage: Bitmap, back: Bitmap, next: Bitmap, mapname: Text, item_null: Bitmap }
-    fn buf(&self, a: u16, b: u16) -> &CStr {
+    fn buf(&self, a: u16, b: u16) -> CString {
         match a {
             0 => cstr(&self.picname[b as usize]),
             _ => cstr(&self.mapnamebuffer),
@@ -98,7 +98,7 @@ GametypeBits
 */
 fn GametypeBits(string: &CStr) -> c_int {
     let mut bits: c_int = 0;
-    let mut p: Option<&[c_char]> = Some(chars(string));
+    let mut p: Option<&[c_char]> = Some(&chars(string));
     loop {
         let token = COM_ParseExt(&mut p, false);
         if token.is_empty() {
@@ -189,7 +189,7 @@ fn StartServer_Update(s: &mut startserver_t) {
         }
 
         // set the map name
-        Q_strncpyz(&mut s.mapnamebuffer, cstr(&s.maplist[s.currentmap as usize]));
+        Q_strncpyz(&mut s.mapnamebuffer, &cstr(&s.maplist[s.currentmap as usize]));
     }
 
     Q_strupr(&mut s.mapnamebuffer);
@@ -236,9 +236,9 @@ fn StartServer_Gametype(ui: &mut Ui, s: &mut startserver_t, event: c_int) {
     }
     for i in 0..count {
         // (the C reads the NULL of a missing arena; its info is empty here)
-        let info = UI_GetArenaInfoByNumber(ui, i).unwrap_or(c"");
+        let info = UI_GetArenaInfoByNumber(ui, i).unwrap_or_default();
 
-        let gamebits = GametypeBits(&Info_ValueForKey(info, c"type"));
+        let gamebits = GametypeBits(&Info_ValueForKey(&info, c"type"));
         if gamebits & matchbits == 0 {
             continue;
         }
@@ -247,7 +247,7 @@ fn StartServer_Gametype(ui: &mut Ui, s: &mut startserver_t, event: c_int) {
         if s.nummaps as usize >= MAX_SERVERMAPS {
             break;
         }
-        Q_strncpyz(&mut s.maplist[s.nummaps as usize], &Info_ValueForKey(info, c"map"));
+        Q_strncpyz(&mut s.maplist[s.nummaps as usize], &Info_ValueForKey(&info, c"map"));
         Q_strupr(&mut s.maplist[s.nummaps as usize]);
         s.nummaps += 1;
     }
@@ -310,7 +310,7 @@ fn StartServer_LevelshotDraw(ui: &mut Ui, m: &mut dyn MenuItems, self_: ItemId) 
     }
 
     if b.shader == 0 {
-        b.shader = trap_R_RegisterShaderNoMip(cstr(&s_startserver.picname[self_.index as usize]));
+        b.shader = trap_R_RegisterShaderNoMip(&cstr(&s_startserver.picname[self_.index as usize]));
         if b.shader == 0 {
             if let Some(errorpic) = b.errorpic {
                 b.shader = trap_R_RegisterShaderNoMip(errorpic);
@@ -339,7 +339,7 @@ fn StartServer_LevelshotDraw(ui: &mut Ui, m: &mut dyn MenuItems, self_: ItemId) 
     x += b.width / 2;
     y += 4;
     let n = page * MAX_MAPSPERPAGE + b.generic.id - ID_PICTURES;
-    UI_DrawString(ui, x, y, cstr(&s_startserver.maplist[n as usize]), UI_CENTER | UI_SMALLFONT, &color_orange);
+    UI_DrawString(ui, x, y, &cstr(&s_startserver.maplist[n as usize]), UI_CENTER | UI_SMALLFONT, &color_orange);
 
     x = b.generic.x;
     y = b.generic.y;
@@ -568,16 +568,16 @@ pub fn StartServer_Cache(ui: &mut Ui, s_startserver: &mut startserver_t) {
 
     for i in 0..s_startserver.nummaps {
         // (the C reads the NULL of a missing arena; its info is empty here)
-        let info = UI_GetArenaInfoByNumber(ui, i).unwrap_or(c"");
+        let info = UI_GetArenaInfoByNumber(ui, i).unwrap_or_default();
 
         let iu = i as usize;
-        Q_strncpyz(&mut s_startserver.maplist[iu], &Info_ValueForKey(info, c"map"));
+        Q_strncpyz(&mut s_startserver.maplist[iu], &Info_ValueForKey(&info, c"map"));
         Q_strupr(&mut s_startserver.maplist[iu]);
         // (the C's mapGamebits, set and never read, are gone)
 
         if precache != 0 {
             com_sprintf!(&mut picname, c"levelshots/%s", cstr(&s_startserver.maplist[iu]));
-            trap_R_RegisterShaderNoMip(cstr(&picname));
+            trap_R_RegisterShaderNoMip(&cstr(&picname));
         }
     }
 
@@ -654,7 +654,7 @@ pub struct serveroptions_t {
 }
 q3zero::zeroable!(serveroptions_t);
 menu_items! { serveroptions_t { banner: Text, mappic: Bitmap, picframe: Bitmap, dedicated: List, timelimit: Field, fraglimit: Field, flaglimit: Field, friendlyfire: RadioButton, hostname: Field, pure: RadioButton, botSkill: List, player0: Text, playerType: [List], playerName: [Text], playerTeam: [List], go: Bitmap, next: Bitmap, back: Bitmap, punkbuster: List }
-    fn buf(&self, a: u16, b: u16) -> &CStr {
+    fn buf(&self, a: u16, b: u16) -> CString {
         match a {
             0 => cstr(&self.playerNameBuffers[b as usize]),
             _ => cstr(&self.picname),
@@ -683,7 +683,7 @@ fn BotAlreadySelected(s: &serveroptions_t, checkName: &CStr) -> qboolean {
         if s.gametype >= GT_TEAM && s.playerTeam[n].curvalue != s.playerTeam[s.newBotIndex as usize].curvalue {
             continue;
         }
-        if Q_stricmp(checkName, cstr(&s.playerNameBuffers[n])) == 0 {
+        if Q_stricmp(checkName, &cstr(&s.playerNameBuffers[n])) == 0 {
             return qtrue;
         }
     }
@@ -698,9 +698,9 @@ ServerOptions_Start
 fn ServerOptions_Start(s: &serveroptions_t, s_startserver: &startserver_t) {
     let mut buf: [c_char; 64] = [0; 64];
 
-    let timelimit = atoi(cstr(&s.timelimit.field.buffer));
-    let fraglimit = atoi(cstr(&s.fraglimit.field.buffer));
-    let flaglimit = atoi(cstr(&s.flaglimit.field.buffer));
+    let timelimit = atoi(&cstr(&s.timelimit.field.buffer));
+    let fraglimit = atoi(&cstr(&s.fraglimit.field.buffer));
+    let flaglimit = atoi(&cstr(&s.flaglimit.field.buffer));
     let dedicated = s.dedicated.curvalue;
     let friendlyfire = s.friendlyfire.curvalue;
     let pure = s.pure.curvalue;
@@ -750,7 +750,7 @@ fn ServerOptions_Start(s: &serveroptions_t, s_startserver: &startserver_t) {
     trap_Cvar_SetValue(c"capturelimit", Com_Clamp(0.0, flaglimit as f32, flaglimit as f32));
     trap_Cvar_SetValue(c"g_friendlyfire", friendlyfire as f32);
     trap_Cvar_SetValue(c"sv_pure", pure as f32);
-    trap_Cvar_Set(c"sv_hostname", cstr(&s.hostname.field.buffer));
+    trap_Cvar_Set(c"sv_hostname", &cstr(&s.hostname.field.buffer));
 
     trap_Cvar_SetValue(c"sv_punkbuster", s.punkbuster.curvalue as f32);
 
@@ -783,7 +783,7 @@ fn ServerOptions_Start(s: &serveroptions_t, s_startserver: &startserver_t) {
         } else {
             com_sprintf!(&mut buf, c"addbot %s %i\n", cstr(&s.playerNameBuffers[n]), skill);
         }
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr(&buf));
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, &cstr(&buf));
     }
 
     // set player's team
@@ -935,7 +935,7 @@ fn ServerOptions_PlayerNameEvent(ui: &mut Ui, m: &mut dyn MenuItems, ptr: ItemId
     let n = m.common(ptr).id;
     let s_serveroptions = m.state::<serveroptions_t>();
     s_serveroptions.newBotIndex = n;
-    UI_BotSelectMenu(ui, s_serveroptions, cstr(&s_serveroptions.playerNameBuffers[n as usize]));
+    UI_BotSelectMenu(ui, s_serveroptions, &cstr(&s_serveroptions.playerNameBuffers[n as usize]));
 }
 
 /*
@@ -958,7 +958,7 @@ fn ServerOptions_LevelshotDraw(ui: &mut Ui, m: &mut dyn MenuItems, self_: ItemId
     // strange place for this, but it works
     if s.newBot != 0 {
         let newBotName = s.newBotName;
-        Q_strncpyz(&mut s.playerNameBuffers[s.newBotIndex as usize], cstr(&newBotName));
+        Q_strncpyz(&mut s.playerNameBuffers[s.newBotIndex as usize], &cstr(&newBotName));
         s.newBot = qfalse;
     }
 
@@ -973,7 +973,7 @@ fn ServerOptions_LevelshotDraw(ui: &mut Ui, m: &mut dyn MenuItems, self_: ItemId
 
     x += b.width / 2;
     y += 4;
-    UI_DrawString(ui, x, y, cstr(&s.mapnamebuffer), UI_CENTER | UI_SMALLFONT, &color_orange);
+    UI_DrawString(ui, x, y, &cstr(&s.mapnamebuffer), UI_CENTER | UI_SMALLFONT, &color_orange);
 
     y += SMALLCHAR_HEIGHT;
     // (the C reads past gametype_remap2 for the unused game type 5)
@@ -1013,10 +1013,10 @@ fn ServerOptions_InitBotNames(ui: &mut Ui, s: &mut serveroptions_t) {
 
     // get info for this map
     // (the C reads the NULL of a missing arena; its info is empty here)
-    let arenaInfo = UI_GetArenaInfoByMap(ui, cstr(&s.mapnamebuffer)).unwrap_or(c"");
+    let arenaInfo = UI_GetArenaInfoByMap(ui, &cstr(&s.mapnamebuffer)).unwrap_or_default();
 
     // get the bot info - we'll seed with them if any are listed
-    Q_strncpyz(&mut bots, &Info_ValueForKey(arenaInfo, c"bots"));
+    Q_strncpyz(&mut bots, &Info_ValueForKey(&arenaInfo, c"bots"));
     let mut p = 0usize;
     while bots[p] != 0 && count < PLAYER_SLOTS {
         //skip spaces
@@ -1037,8 +1037,8 @@ fn ServerOptions_InitBotNames(ui: &mut Ui, s: &mut serveroptions_t) {
             p += 1;
         }
 
-        let botInfo = UI_GetBotInfoByName(ui, cstr(&bots[bot..])).unwrap_or(c"");
-        let name = Info_ValueForKey(botInfo, c"name");
+        let botInfo = UI_GetBotInfoByName(ui, &cstr(&bots[bot..])).unwrap_or_default();
+        let name = Info_ValueForKey(&botInfo, c"name");
 
         Q_strncpyz(&mut s.playerNameBuffers[count as usize], &name);
         count += 1;
@@ -1108,7 +1108,7 @@ fn ServerOptions_SetMenuItems(ui: &mut Ui, s: &mut serveroptions_t, s_startserve
 
     // set the map name
     // (the C's strcpy runs over a map name of 32 characters or more)
-    Q_strncpyz(&mut s.mapnamebuffer, cstr(&s_startserver.mapnamebuffer));
+    Q_strncpyz(&mut s.mapnamebuffer, &cstr(&s_startserver.mapnamebuffer));
     Q_strupr(&mut s.mapnamebuffer);
 
     // get the player selections initialized
@@ -1162,10 +1162,10 @@ fn PlayerName_Draw(ui: &mut Ui, m: &mut dyn MenuItems, item: ItemId) {
 
     // (UI_DrawString of a NULL string draws nothing)
     if let Some(name) = m.str(s.generic.name) {
-        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, name, style | UI_RIGHT, color);
+        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, &name, style | UI_RIGHT, color);
     }
     if let Some(string) = m.str(s.string) {
-        UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, string, style | UI_LEFT, color);
+        UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, &string, style | UI_LEFT, color);
     }
 }
 
@@ -1488,7 +1488,7 @@ pub struct botSelectInfo_t {
 }
 q3zero::zeroable!(botSelectInfo_t);
 menu_items! { botSelectInfo_t { banner: Text, pics: [Bitmap], picbuttons: [Bitmap], picnames: [Text], arrows: Bitmap, left: Bitmap, right: Bitmap, go: Bitmap, back: Bitmap }
-    fn buf(&self, a: u16, b: u16) -> &CStr {
+    fn buf(&self, a: u16, b: u16) -> CString {
         match a {
             0 => cstr(&self.boticons[b as usize]),
             _ => cstr(&self.botnames[b as usize]),
@@ -1502,11 +1502,11 @@ UI_BotSelectMenu_SortCompare
 =================
 */
 fn UI_BotSelectMenu_SortCompare(gi: &GameInfo, num1: c_int, num2: c_int) -> c_int {
-    let info1 = gi.bot_info(num1).unwrap_or(c"");
-    let info2 = gi.bot_info(num2).unwrap_or(c"");
+    let info1 = gi.bot_info(num1).unwrap_or_default();
+    let info2 = gi.bot_info(num2).unwrap_or_default();
 
-    let name1 = Info_ValueForKey(info1, c"name");
-    let name2 = Info_ValueForKey(info2, c"name");
+    let name1 = Info_ValueForKey(&info1, c"name");
+    let name2 = Info_ValueForKey(&info2, c"name");
 
     Q_stricmp(&name1, &name2)
 }
@@ -1544,12 +1544,12 @@ fn UI_BotSelectMenu_UpdateGrid(ui: &Ui, b: &mut botSelectInfo_t, s_serveroptions
     for i in 0..(PLAYERGRID_ROWS * PLAYERGRID_COLS) as usize {
         if j < b.numBots {
             // (the C reads the NULL of a missing bot; its info is empty here)
-            let info = UI_GetBotInfoByNumber(ui, b.sortedBotNums[j as usize]).unwrap_or(c"");
-            PlayerIcon(&Info_ValueForKey(info, c"model"), &mut b.boticons[i]);
-            Q_strncpyz(&mut b.botnames[i], &Info_ValueForKey(info, c"name"));
+            let info = UI_GetBotInfoByNumber(ui, b.sortedBotNums[j as usize]).unwrap_or_default();
+            PlayerIcon(&Info_ValueForKey(&info, c"model"), &mut b.boticons[i]);
+            Q_strncpyz(&mut b.botnames[i], &Info_ValueForKey(&info, c"name"));
             Q_CleanStr(&mut b.botnames[i]);
             b.pics[i].generic.name = ItemStr::Buf(0, i as u16);
-            if BotAlreadySelected(s_serveroptions, cstr(&b.botnames[i])) != 0 {
+            if BotAlreadySelected(s_serveroptions, &cstr(&b.botnames[i])) != 0 {
                 b.picnames[i].color = Some(&color_red);
             } else {
                 b.picnames[i].color = Some(&color_orange);
@@ -1600,8 +1600,8 @@ UI_BotSelectMenu_Default
 fn UI_BotSelectMenu_Default(ui: &Ui, b: &mut botSelectInfo_t, bot: &CStr) {
     let mut n: c_int = 0;
     while n < b.numBots {
-        let botInfo = UI_GetBotInfoByNumber(ui, n).unwrap_or(c"");
-        let test = Info_ValueForKey(botInfo, c"name");
+        let botInfo = UI_GetBotInfoByNumber(ui, n).unwrap_or_default();
+        let test = Info_ValueForKey(&botInfo, c"name");
         if Q_stricmp(bot, &test) == 0 {
             break;
         }
@@ -1713,7 +1713,7 @@ fn UI_BotSelectMenu_SelectEvent(ui: &mut Ui, m: &mut dyn MenuItems, _ptr: ItemId
     let name = botSelectInfo.botnames[(botSelectInfo.selectedmodel % MAX_MODELSPERPAGE) as usize];
     ui.with_menu::<serveroptions_t, _>(|_, s_serveroptions| {
         s_serveroptions.newBot = qtrue;
-        Q_strncpyz(&mut s_serveroptions.newBotName, cstr(&name));
+        Q_strncpyz(&mut s_serveroptions.newBotName, &cstr(&name));
     });
 }
 

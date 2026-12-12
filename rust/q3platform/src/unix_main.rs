@@ -102,7 +102,7 @@ pub(crate) struct Tty {
     hist_count: c_int,
 }
 
-static TTY: Global<Tty> = Global::new(Tty {
+q3shared::global!(static TTY: Tty = Tty {
     stdin_active: true,
     ttycon_on: false,
     ttycon_hide: 0,
@@ -113,7 +113,7 @@ static TTY: Global<Tty> = Global::new(Tty {
     edit_lines: [FIELD0; TTY_HISTORY],
     hist_current: -1,
     hist_count: 0,
-});
+};);
 
 /// The console state, entered. Printing (Sys_Print, from anywhere) hides
 /// and shows the tty line, so no guard lasts across a print or a command
@@ -544,10 +544,10 @@ EVENT LOOP
 pub const MAX_QUED_EVENTS: usize = 256;
 
 /// The event queue (eventQue, oldest first).
-static EVENTS: Global<VecDeque<sysEvent_t>> = Global::new(VecDeque::new());
+q3shared::global!(static EVENTS: VecDeque<sysEvent_t> = VecDeque::new(););
 
 /// The packet buffer (the C's `packet_received`), held for one receive.
-static PACKET_RECEIVED: Global<Vec<u8>> = Global::new(Vec::new());
+q3shared::global!(static PACKET_RECEIVED: Vec<u8> = Vec::new(););
 
 /// A time of 0 will get the current time
 /// `ptr` is the event's data (a console line with its NUL, or a packet

@@ -162,10 +162,10 @@ pub fn UpdateTournamentInfo(g: &mut Game) {
         if (msglen.wrapping_add(buflen).wrapping_add(1) as usize) >= msg.len() {
             break;
         }
-        Q_strcat(&mut msg, cstr(&buf));
+        Q_strcat(&mut msg, &cstr(&buf));
         i += 1;
     }
-    trap_SendConsoleCommand(EXEC_APPEND as c_int, cstr(&msg));
+    trap_SendConsoleCommand(EXEC_APPEND as c_int, &cstr(&msg));
 }
 
 // The victory podium: !MISSIONPACK only (BeginIntermission spawns it).
@@ -179,7 +179,7 @@ fn SpawnModelOnVictoryPad(pad: EntNum, offset: &vec3_t, ent: EntNum, place: c_in
     let body = G_Spawn(g);
 
     let client = g.ents[ent].client;
-    let netname = intern(cstr(&g.clients[client.n()].pers.netname));
+    let netname = intern(&cstr(&g.clients[client.n()].pers.netname));
     let ent_s = g.ents[ent].s;
     let (svFlags, mins, maxs, absmin, absmax, ownerNum) = {
         let r = &g.ents[ent].r;

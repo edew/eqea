@@ -96,7 +96,7 @@ fn UI_SPSkillMenu_FightEvent(ui: &mut Ui, m: &mut dyn MenuItems, _ptr: ItemId, n
     }
 
     let arenaInfo = m.state::<skillMenuInfo_t>().arenaInfo;
-    UI_SPArena_Start(ui, cstr(&arenaInfo));
+    UI_SPArena_Start(ui, &cstr(&arenaInfo));
 }
 
 /*

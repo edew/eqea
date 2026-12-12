@@ -439,7 +439,7 @@ static propMap: [[c_int; 3]; 128] = [
 
 pub fn UI_ProportionalStringWidth(str_: &CStr) -> c_int {
     let mut width: c_int = 0;
-    for &c in chars(str_) {
+    for c in chars(str_) {
         let ch = c as c_int & 127;
         let charWidth = propMap[ch as usize][2];
         if charWidth != -1 {
@@ -467,7 +467,7 @@ fn UI_DrawProportionalString2(
     let mut ax = x as f32 * cx.cgs.screenXScale + cx.cgs.screenXBias;
     let ay = y as f32 * cx.cgs.screenXScale;
 
-    for &c in chars(str_) {
+    for c in chars(str_) {
         let ch = (c as c_int & 127) as usize;
         let aw: f32;
         if ch == b' ' as usize {

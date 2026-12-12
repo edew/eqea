@@ -204,3 +204,4 @@ use ui_startserver::*;
 // VM_Create, a static module per game; no C symbols, so every module links
 // into one executable).
 pub use ui_main::ENTRY;
+pub use ui_atoms::reset;

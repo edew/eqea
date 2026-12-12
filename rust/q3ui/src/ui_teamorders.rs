@@ -29,7 +29,7 @@ pub struct teamOrdersMenuInfo_t {
 q3zero::zeroable!(teamOrdersMenuInfo_t);
 menu_items! { teamOrdersMenuInfo_t { banner: Text, frame: Bitmap, list: List, back: Bitmap }
     /// the list's names when it lists the bots: ItemNames::Buf(0)
-    fn name(&self, _a: u16, i: usize) -> &CStr {
+    fn name(&self, _a: u16, i: usize) -> CString {
         cstr(&self.botNames[i])
     }
 }
@@ -185,7 +185,7 @@ fn UI_TeamOrdersMenu_ListDraw(ui: &mut Ui, m: &mut dyn MenuItems, self_: ItemId)
             color = &color_orange;
         }
 
-        UI_DrawProportionalString(ui, x, y, m.item_name(l.itemnames, i as usize), style, color);
+        UI_DrawProportionalString(ui, x, y, &m.item_name(l.itemnames, i as usize), style, color);
         y += PROP_HEIGHT;
     }
 }
@@ -248,8 +248,8 @@ fn UI_TeamOrdersMenu_BuildBotList(t: &mut teamOrdersMenuInfo_t) {
     t.numBots = 1;
 
     trap_GetConfigString(CS_SERVERINFO as c_int, &mut info);
-    let numPlayers = atoi(&Info_ValueForKey(cstr(&info), c"sv_maxclients"));
-    t.gametype = atoi(&Info_ValueForKey(cstr(&info), c"g_gametype"));
+    let numPlayers = atoi(&Info_ValueForKey(&cstr(&info), c"sv_maxclients"));
+    t.gametype = atoi(&Info_ValueForKey(&cstr(&info), c"g_gametype"));
 
     let mut n: c_int = 0;
     while n < numPlayers && t.numBots < 9 {
@@ -259,26 +259,26 @@ fn UI_TeamOrdersMenu_BuildBotList(t: &mut teamOrdersMenuInfo_t) {
         let mut playerTeam = TEAM_SPECTATOR as c_char; // bk001204 = possible uninit use
 
         if n == cs.clientNum {
-            playerTeam = first_char(&Info_ValueForKey(cstr(&info), c"t"));
+            playerTeam = first_char(&Info_ValueForKey(&cstr(&info), c"t"));
             let _ = playerTeam;
             n += 1;
             continue;
         }
 
-        let isBot = atoi(&Info_ValueForKey(cstr(&info), c"skill"));
+        let isBot = atoi(&Info_ValueForKey(&cstr(&info), c"skill"));
         if isBot == 0 {
             n += 1;
             continue;
         }
 
-        let botTeam = first_char(&Info_ValueForKey(cstr(&info), c"t"));
+        let botTeam = first_char(&Info_ValueForKey(&cstr(&info), c"t"));
         if botTeam != playerTeam {
             n += 1;
             continue;
         }
 
         let nb = t.numBots as usize;
-        Q_strncpyz(&mut t.botNames[nb], &Info_ValueForKey(cstr(&info), c"n"));
+        Q_strncpyz(&mut t.botNames[nb], &Info_ValueForKey(&cstr(&info), c"n"));
         Q_CleanStr(&mut t.botNames[nb]);
 
         t.numBots += 1;
@@ -380,7 +380,7 @@ pub fn UI_TeamOrdersMenu_f(ui: &mut Ui) {
     trap_GetConfigString(CS_SERVERINFO as c_int, &mut info);
     // the C sets its static's gametype (the init sets it again): only a
     // team orders menu on the stack sees it
-    let gametype = atoi(&Info_ValueForKey(cstr(&info), c"g_gametype"));
+    let gametype = atoi(&Info_ValueForKey(&cstr(&info), c"g_gametype"));
     ui.try_with_menu::<teamOrdersMenuInfo_t, _>(|_, t| t.gametype = gametype);
     if gametype < GT_TEAM as c_int {
         return;
@@ -389,7 +389,7 @@ pub fn UI_TeamOrdersMenu_f(ui: &mut Ui) {
     // not available to spectators
     trap_GetClientState(&mut cs);
     trap_GetConfigString((CS_PLAYERS as c_int).wrapping_add(cs.clientNum), &mut info[..MAX_INFO_STRING as usize]);
-    let team = atoi(&Info_ValueForKey(cstr(&info), c"t"));
+    let team = atoi(&Info_ValueForKey(&cstr(&info), c"t"));
     if team == TEAM_SPECTATOR as c_int {
         return;
     }

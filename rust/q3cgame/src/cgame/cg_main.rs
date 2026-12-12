@@ -376,7 +376,7 @@ const cvarTable: [cvarTable_t; CVAR_TABLE_SIZE] = [
 ];
 
 /// CG_RegisterCvars
-pub fn CG_RegisterCvars(mut cx: Cx) {
+pub fn CG_RegisterCvars(cx: Cx) {
     let mut var = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     for cv in cvarTable.iter() {
@@ -385,7 +385,7 @@ pub fn CG_RegisterCvars(mut cx: Cx) {
 
     // see if we are also running the server on this machine
     trap_Cvar_VariableStringBuffer(c"sv_running", &mut var);
-    cx.cgs.localServer = atoi(cstr(&var)) as qboolean;
+    cx.cgs.localServer = atoi(&cstr(&var)) as qboolean;
 
     cx.forceModelModificationCount = cx.cv.cg_forceModel.modificationCount;
 
@@ -408,7 +408,7 @@ fn CG_ForceModelChange(cx: Cx) {
 }
 
 /// CG_UpdateCvars
-pub fn CG_UpdateCvars(mut cx: Cx) {
+pub fn CG_UpdateCvars(cx: Cx) {
     for cv in cvarTable.iter() {
         trap_Cvar_Update((cv.vmCvar)(&mut cx.cv));
     }
@@ -535,7 +535,7 @@ fn CG_RegisterItemSounds(itemNum: c_int) {
 }
 
 /// CG_RegisterSounds: called during a precache command
-fn CG_RegisterSounds(mut cx: Cx) {
+fn CG_RegisterSounds(cx: Cx) {
     let mut items = [0 as c_char; MAX_ITEMS as usize + 1];
     let mut name = [0 as c_char; MAX_QPATH as usize];
 
@@ -702,7 +702,7 @@ fn CG_RegisterSounds(mut cx: Cx) {
         ];
         for (kind, fmt) in steps {
             com_sprintf!(&mut name, fmt, i + 1);
-            cx.cgs.media.footsteps[kind as usize][i as usize] = trap_S_RegisterSound(cstr(&name), false);
+            cx.cgs.media.footsteps[kind as usize][i as usize] = trap_S_RegisterSound(&cstr(&name), false);
         }
     }
 
@@ -815,7 +815,7 @@ const sb_nums: [&CStr; 11] = [
 ];
 
 /// memset( cg_items, 0, sizeof( cg_items ) ) and cg_weapons
-fn clear_items_and_weapons(mut cx: Cx) {
+fn clear_items_and_weapons(cx: Cx) {
     for item in cx.cg_items.iter_mut() {
         *item = q3zero::zeroed();
     }
@@ -826,7 +826,7 @@ fn clear_items_and_weapons(mut cx: Cx) {
 
 /// CG_RegisterGraphics: this function may execute for a couple of minutes
 /// with a slow disk.
-fn CG_RegisterGraphics(mut cx: Cx) {
+fn CG_RegisterGraphics(cx: Cx) {
     let mut items = [0 as c_char; MAX_ITEMS as usize + 1];
 
     // clear any references to old media
@@ -1067,7 +1067,7 @@ fn CG_RegisterGraphics(mut cx: Cx) {
         let mut maxs: vec3_t = [0.0; 3];
 
         com_sprintf!(&mut name, c"*%i", i);
-        cx.cgs.inlineDrawModel[i as usize] = trap_R_RegisterModel(cstr(&name));
+        cx.cgs.inlineDrawModel[i as usize] = trap_R_RegisterModel(&cstr(&name));
         trap_R_ModelBounds(cx.cgs.inlineDrawModel[i as usize], &mut mins, &mut maxs);
         for j in 0..3 {
             cx.cgs.inlineModelMidpoints[i as usize][j] = mins[j] + 0.5 * (maxs[j] - mins[j]);
@@ -1126,7 +1126,7 @@ fn CG_RegisterGraphics(mut cx: Cx) {
 }
 
 /// CG_BuildSpectatorString
-pub fn CG_BuildSpectatorString(mut cx: Cx) {
+pub fn CG_BuildSpectatorString(cx: Cx) {
     cx.cg.spectatorList[0] = 0;
     for i in 0..MAX_CLIENTS as usize {
         if cx.cgs.clientinfo[i].infoValid != 0 && cx.cgs.clientinfo[i].team == TEAM_SPECTATOR {
@@ -1187,7 +1187,7 @@ pub fn CG_StartMusic(cx: Cx) {
     Q_strncpyz(&mut parm1, &COM_Parse(&mut s));
     Q_strncpyz(&mut parm2, &COM_Parse(&mut s));
 
-    trap_S_StartBackgroundTrack(cstr(&parm1), cstr(&parm2));
+    trap_S_StartBackgroundTrack(&cstr(&parm1), &cstr(&parm2));
 }
 
 #[cfg(missionpack)]
@@ -1229,12 +1229,12 @@ mod mp {
     pub fn CG_Asset_Parse(mut cx: Cx, handle: c_int) -> qboolean {
         let mut token: pc_token_t = q3zero::zeroed();
         let mut tempStr: Option<PStr> = None;
-        let is = |t: &pc_token_t, s: &CStr| Q_stricmp(cstr(&t.string), s) == 0;
+        let is = |t: &pc_token_t, s: &CStr| Q_stricmp(&cstr(&t.string), s) == 0;
 
         if trap_PC_ReadToken(handle, &mut token) == 0 {
             return qfalse;
         }
-        if Q_stricmp(cstr(&token.string), c"{") != 0 {
+        if Q_stricmp(&cstr(&token.string), c"{") != 0 {
             return qfalse;
         }
 
@@ -1417,7 +1417,7 @@ mod mp {
                 break;
             }
 
-            if Q_stricmp(cstr(&token.string), c"assetGlobalDef") == 0 {
+            if Q_stricmp(&cstr(&token.string), c"assetGlobalDef") == 0 {
                 if CG_Asset_Parse(cx, handle) != 0 {
                     continue;
                 } else {
@@ -1425,7 +1425,7 @@ mod mp {
                 }
             }
 
-            if Q_stricmp(cstr(&token.string), c"menudef") == 0 {
+            if Q_stricmp(&cstr(&token.string), c"menudef") == 0 {
                 // start a new menu
                 Menu_New(cx, handle);
             }
@@ -1745,10 +1745,10 @@ mod mp {
         trap_Cvar_VariableStringBuffer(c"cg_hudFiles", &mut buff);
         let mut hudSet = cstr(&buff);
         if hudSet.to_bytes().is_empty() {
-            hudSet = c"ui/hud.txt";
+            hudSet = c"ui/hud.txt".to_owned();
         }
 
-        CG_LoadMenus(cx, hudSet)
+        CG_LoadMenus(cx, &hudSet)
     }
 
     /// CG_AssetCache
@@ -1905,7 +1905,7 @@ impl UiHost for CgState {
     fn getCVarValue(&mut self, cvar: &CStr) -> f32 {
         let mut buff = [0 as c_char; 128];
         trap_Cvar_VariableStringBuffer(cvar, &mut buff);
-        atof(cstr(&buff)) as f32
+        atof(&cstr(&buff)) as f32
     }
     fn setCVar(&mut self, cvar: &CStr, value: &CStr) {
         trap_Cvar_Set(cvar, value)
@@ -1998,7 +1998,7 @@ impl UiHost for CgState {
 
 /// CG_Init: called after every level change or subsystem restart. Will
 /// perform callbacks to make the loading info screen update.
-pub fn CG_Init(mut cx: Cx, serverMessageNum: c_int, serverCommandSequence: c_int, clientNum: c_int) {
+pub fn CG_Init(cx: Cx, serverMessageNum: c_int, serverCommandSequence: c_int, clientNum: c_int) {
     // not in id's C: the QVM's rand() seed is 0 whenever the engine loads
     // it; a native module may stay loaded, so start the sequence again
     // (bg_lib.rs)

@@ -140,7 +140,7 @@ pub(crate) fn PC_PopIndent(source: &mut source_t, type_: &mut c_int, skip: &mut 
 
 pub(crate) fn PC_PushScript(source: &mut source_t, script: Box<script_t>) {
     for s in source.scriptstack.iter() {
-        if Q_stricmp(cstr(&s.filename), cstr(&script.filename)) == 0 {
+        if Q_stricmp(&cstr(&s.filename), &cstr(&script.filename)) == 0 {
             SourceError!(source, c"%s recursively included", cstr(&script.filename));
             return;
         }
@@ -268,11 +268,11 @@ pub(crate) fn PC_StringizeTokens(tokens: &[token_t], token: &mut token_t) -> c_i
     token.whitespace_p = 0;
     token.endwhitespace_p = 0;
     token.string[0] = 0;
-    strcat_bounded(&mut token.string, chars(c"\""));
+    strcat_bounded(&mut token.string, &chars(c"\""));
     for t in tokens {
         strcat_bounded(&mut token.string, &t.string);
     }
-    strcat_bounded(&mut token.string, chars(c"\""));
+    strcat_bounded(&mut token.string, &chars(c"\""));
     qtrue
 }
 
@@ -309,7 +309,7 @@ pub(crate) fn PC_NameHash(name: &[c_char]) -> c_int {
 
 /// puts the define at the head of its chain (last in the bucket's Vec)
 pub(crate) fn PC_AddDefineToHash(define: define_t, definehash: &mut [Vec<define_t>]) {
-    let hash = PC_NameHash(chars(&define.name)) as usize;
+    let hash = PC_NameHash(&chars(&define.name)) as usize;
     definehash[hash].push(define);
 }
 
@@ -317,7 +317,7 @@ pub(crate) fn PC_AddDefineToHash(define: define_t, definehash: &mut [Vec<define_
 pub(crate) fn PC_FindHashedDefine(definehash: &[Vec<define_t>], name: &[c_char]) -> Option<(usize, usize)> {
     let hash = PC_NameHash(name) as usize;
     let name = cstr(name);
-    definehash[hash].iter().rposition(|d| d.name.as_c_str() == name).map(|i| (hash, i))
+    definehash[hash].iter().rposition(|d| *d.name.as_c_str() == *name).map(|i| (hash, i))
 }
 
 /// if no parm found with the given name -1 is returned
@@ -527,11 +527,11 @@ pub(crate) fn PC_Directive_include(source: &mut source_t) -> c_int {
     if token.type_ == TT_STRING {
         StripDoubleQuotes(&mut token.string);
         PC_ConvertPath(&mut token.string);
-        let mut s = LoadScriptFile(cstr(&token.string), &source.basefolder);
+        let mut s = LoadScriptFile(&cstr(&token.string), &source.basefolder);
         if s.is_none() {
             strcpy_bounded(&mut path, &source.includepath);
             strcat_bounded(&mut path, &token.string);
-            s = LoadScriptFile(cstr(&path), &source.basefolder);
+            s = LoadScriptFile(&cstr(&path), &source.basefolder);
         }
         script = s;
     } else if token.type_ == TT_PUNCTUATION && token.string[0] == ch(b'<') {
@@ -554,7 +554,7 @@ pub(crate) fn PC_Directive_include(source: &mut source_t) -> c_int {
             return qfalse;
         }
         PC_ConvertPath(&mut path);
-        script = LoadScriptFile(cstr(&path), &source.basefolder);
+        script = LoadScriptFile(&cstr(&path), &source.basefolder);
     } else {
         SourceError!(source, c"#include without file name");
         return qfalse;
@@ -750,7 +750,7 @@ fn empty_source(script: script_t, name: &CStr, basefolder: &[c_char; MAX_QPATH])
 }
 
 pub(crate) fn PC_DefineFromString(string: &CStr) -> Option<define_t> {
-    let script = LoadScriptMemory(chars(string), c"*extern");
+    let script = LoadScriptMemory(&chars(string), c"*extern");
     //create a new source
     let mut src = empty_source(*script, c"*extern", &[0; MAX_QPATH]);
     //create a define from the source
@@ -1915,7 +1915,7 @@ pub fn PC_SourceFileAndLine(handle: c_int, filename: &mut [c_char], line: &mut c
 }
 
 pub fn PC_SetBaseFolder(path: &CStr, precomp: &mut Precomp) {
-    strcpy_bounded(&mut precomp.basefolder, chars(path));
+    strcpy_bounded(&mut precomp.basefolder, &chars(path));
 }
 
 pub fn PC_CheckOpenSourceHandles(precomp: &Precomp) {

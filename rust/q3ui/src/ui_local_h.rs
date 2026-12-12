@@ -7,6 +7,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
+use std::borrow::Cow;
 use super::*;
 
 /// ui_local.h redefines the API version to the old ui's
@@ -169,12 +170,12 @@ pub trait MenuItems: std::any::Any {
     fn frame(&mut self) -> &mut menuframework_s;
     fn item(&mut self, id: ItemId) -> ItemMut<'_>;
     /// the string of [`ItemStr::Buf`]`(a, b)`
-    fn buf(&self, a: u16, b: u16) -> &CStr {
+    fn buf(&self, a: u16, b: u16) -> CString {
         let _ = (a, b);
         unreachable!("menu has no string buffers")
     }
     /// name `i` of [`ItemNames::Buf`]`(a)`
-    fn name(&self, a: u16, i: usize) -> &CStr {
+    fn name(&self, a: u16, i: usize) -> CString {
         let _ = (a, i);
         unreachable!("menu has no name tables")
     }
@@ -195,19 +196,19 @@ impl dyn MenuItems {
         self.item(id).common()
     }
     /// the text of an ItemStr (None: the C's NULL)
-    pub fn str(&self, s: ItemStr) -> Option<&CStr> {
+    pub fn str(&self, s: ItemStr) -> Option<Cow<'_, CStr>> {
         match s {
             ItemStr::None => None,
-            ItemStr::Static(s) => Some(s),
-            ItemStr::Buf(a, b) => Some(self.buf(a, b)),
+            ItemStr::Static(s) => Some(Cow::Borrowed(s)),
+            ItemStr::Buf(a, b) => Some(Cow::Owned(self.buf(a, b))),
         }
     }
     /// name `i` of a list's names
-    pub fn item_name(&self, names: ItemNames, i: usize) -> &CStr {
+    pub fn item_name(&self, names: ItemNames, i: usize) -> Cow<'_, CStr> {
         match names {
             ItemNames::None => panic!("UI: list without names"),
-            ItemNames::Static(t) => t[i],
-            ItemNames::Buf(a) => self.name(a, i),
+            ItemNames::Static(t) => Cow::Borrowed(t[i]),
+            ItemNames::Buf(a) => Cow::Owned(self.name(a, i)),
         }
     }
 }

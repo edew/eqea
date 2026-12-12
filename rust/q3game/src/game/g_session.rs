@@ -69,7 +69,7 @@ pub fn G_ReadSessionData(client: usize, g: &mut Game) {
 
     let sess = &mut g.clients[client].sess;
     sscanf(
-        cstr(&s),
+        &cstr(&s),
         c"%i %i %i %i %i %i %i",
         &mut [
             ScanArg::Int(&mut sessionTeam),
@@ -153,7 +153,7 @@ pub fn G_InitWorldSession(g: &mut Game) {
     let gt: c_int;
 
     trap_Cvar_VariableStringBuffer(c"session", &mut s);
-    gt = atoi(cstr(&s));
+    gt = atoi(&cstr(&s));
 
     // if the gametype changed since the last session, don't use any
     // client sessions

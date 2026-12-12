@@ -233,10 +233,11 @@ pub fn BotAI_Trace(
     end: &vec3_t,
     passent: c_int,
     contentmask: c_int,
+    g: &mut Game,
 ) {
     let trace: trace_t;
 
-    trace = trap_Trace(start, Some(mins), Some(maxs), end, passent, contentmask);
+    trace = trap_Trace(start, Some(mins), Some(maxs), end, passent, contentmask, g);
     //copy the trace information
     bsptrace.allsolid = trace.allsolid;
     bsptrace.startsolid = trace.startsolid;
@@ -361,7 +362,7 @@ pub fn BotSetInfoConfigString(bs: usize, g: &mut Game) {
     let mut goal: bot_goal_t = q3zero::zeroed();
     //
     ClientName(g.bs(bs).client, &mut netname);
-    if Q_stricmp(cstr(&netname), cstr(&g.bs(bs).teamleader)) == 0 {
+    if Q_stricmp(&cstr(&netname), &cstr(&g.bs(bs).teamleader)) == 0 {
         leader = c"L";
     } else {
         leader = c" ";
@@ -470,7 +471,7 @@ pub fn BotUpdateInfoConfigStrings(g: &mut Game) {
         //
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
-        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(cstr(&buf), c"n").to_bytes().is_empty() {
+        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(&cstr(&buf), c"n").to_bytes().is_empty() {
             continue;
         }
         BotSetInfoConfigString(i as usize, g);
@@ -562,7 +563,7 @@ pub fn BotInterbreedEndMatch(g: &mut Game) {
         if !cstr(&g.cv.bot_interbreedwrite.string).to_bytes().is_empty() {
             // a copy: the cvar is in g, which the call borrows
             let filename = g.cv.bot_interbreedwrite.string;
-            BotWriteInterbreeded(cstr(&filename), g);
+            BotWriteInterbreeded(&cstr(&filename), g);
             trap_Cvar_Set(c"bot_interbreedwrite", c"");
         }
         BotInterbreedBots(g);
@@ -635,7 +636,7 @@ pub fn BotTeamLeader(bs: usize, g: &mut Game) -> c_int {
     let leader: c_int;
 
     let teamleader = g.bs(bs).teamleader;
-    leader = ClientFromName(cstr(&teamleader), g);
+    leader = ClientFromName(&cstr(&teamleader), g);
     if leader < 0 {
         return qfalse as c_int;
     }
@@ -928,7 +929,7 @@ BotAIRegularUpdate
 */
 pub fn BotAIRegularUpdate(g: &mut Game) {
     if g.ai.regularupdate_time < FloatTime(g) {
-        trap_BotUpdateEntityItems();
+        trap_BotUpdateEntityItems(g);
         g.ai.regularupdate_time = FloatTime(g) + 0.3;
     }
 }
@@ -1005,34 +1006,34 @@ pub fn BotAI(client: c_int, thinktime: f32, g: &mut Game) -> c_int {
         //remove color espace sequences from the arguments
         RemoveColorEscapeSequences(&mut buf[args..]);
 
-        if Q_stricmp(cstr(&buf), c"cp ") == 0 {
+        if Q_stricmp(&cstr(&buf), c"cp ") == 0 {
             /*CenterPrintf*/
-        } else if Q_stricmp(cstr(&buf), c"cs") == 0 {
+        } else if Q_stricmp(&cstr(&buf), c"cs") == 0 {
             /*ConfigStringModified*/
-        } else if Q_stricmp(cstr(&buf), c"print") == 0 {
+        } else if Q_stricmp(&cstr(&buf), c"print") == 0 {
             //remove first and last quote from the chat message
             strip_quotes(&mut buf, args);
-            trap_BotQueueConsoleMessage(g.bs(bs).cs, CMS_NORMAL, cstr(&buf[args..]));
-        } else if Q_stricmp(cstr(&buf), c"chat") == 0 {
+            trap_BotQueueConsoleMessage(g.bs(bs).cs, CMS_NORMAL, &cstr(&buf[args..]));
+        } else if Q_stricmp(&cstr(&buf), c"chat") == 0 {
             //remove first and last quote from the chat message
             strip_quotes(&mut buf, args);
-            trap_BotQueueConsoleMessage(g.bs(bs).cs, CMS_CHAT, cstr(&buf[args..]));
-        } else if Q_stricmp(cstr(&buf), c"tchat") == 0 {
+            trap_BotQueueConsoleMessage(g.bs(bs).cs, CMS_CHAT, &cstr(&buf[args..]));
+        } else if Q_stricmp(&cstr(&buf), c"tchat") == 0 {
             //remove first and last quote from the chat message
             strip_quotes(&mut buf, args);
-            trap_BotQueueConsoleMessage(g.bs(bs).cs, CMS_CHAT, cstr(&buf[args..]));
-        } else if cfg!(missionpack) && Q_stricmp(cstr(&buf), c"vchat") == 0 {
+            trap_BotQueueConsoleMessage(g.bs(bs).cs, CMS_CHAT, &cstr(&buf[args..]));
+        } else if cfg!(missionpack) && Q_stricmp(&cstr(&buf), c"vchat") == 0 {
             #[cfg(missionpack)]
-            BotVoiceChatCommand(bs, SAY_ALL, cstr(&buf[args..]), g);
-        } else if cfg!(missionpack) && Q_stricmp(cstr(&buf), c"vtchat") == 0 {
+            BotVoiceChatCommand(bs, SAY_ALL, &cstr(&buf[args..]), g);
+        } else if cfg!(missionpack) && Q_stricmp(&cstr(&buf), c"vtchat") == 0 {
             #[cfg(missionpack)]
-            BotVoiceChatCommand(bs, SAY_TEAM, cstr(&buf[args..]), g);
-        } else if cfg!(missionpack) && Q_stricmp(cstr(&buf), c"vtell") == 0 {
+            BotVoiceChatCommand(bs, SAY_TEAM, &cstr(&buf[args..]), g);
+        } else if cfg!(missionpack) && Q_stricmp(&cstr(&buf), c"vtell") == 0 {
             #[cfg(missionpack)]
-            BotVoiceChatCommand(bs, SAY_TELL, cstr(&buf[args..]), g);
-        } else if Q_stricmp(cstr(&buf), c"scores") == 0 {
+            BotVoiceChatCommand(bs, SAY_TELL, &cstr(&buf[args..]), g);
+        } else if Q_stricmp(&cstr(&buf), c"scores") == 0 {
             /*FIXME: parse scores?*/
-        } else if Q_stricmp(cstr(&buf), c"clientLevelShot") == 0 {
+        } else if Q_stricmp(&cstr(&buf), c"clientLevelShot") == 0 {
             /*ignore*/
         }
     }
@@ -1140,7 +1141,7 @@ pub fn BotReadSessionData(bs: usize, g: &mut Game) {
     let [n0, n1, n2] = &mut tg.mins;
     let [x0, x1, x2] = &mut tg.maxs;
     sscanf(
-        cstr(&s),
+        &cstr(&s),
         c"%i %i %i %i %i %i %i %i %f %f %f %f %f %f %f %f %f",
         &mut [
             ScanArg::Int(&mut b.lastgoal_decisionmaker),
@@ -1193,7 +1194,7 @@ pub fn BotAISetupClient(client: c_int, settings: &bot_settings_s, restart: qbool
     }
 
     //load the bot character
-    g.bs(bs).character = trap_BotLoadCharacter(cstr(&settings.characterfile), settings.skill);
+    g.bs(bs).character = trap_BotLoadCharacter(&cstr(&settings.characterfile), settings.skill);
     if g.bs(bs).character == 0 {
         botai_print!(
             PRT_FATAL,
@@ -1209,7 +1210,7 @@ pub fn BotAISetupClient(client: c_int, settings: &bot_settings_s, restart: qbool
     g.bs(bs).gs = trap_BotAllocGoalState(client);
     //load the item weights
     trap_Characteristic_String(g.bs(bs).character, CHARACTERISTIC_ITEMWEIGHTS, &mut filename);
-    errnum = trap_BotLoadItemWeights(g.bs(bs).gs, cstr(&filename));
+    errnum = trap_BotLoadItemWeights(g.bs(bs).gs, &cstr(&filename));
     if errnum != BLERR_NOERROR {
         trap_BotFreeGoalState(g.bs(bs).gs);
         return qfalse as c_int;
@@ -1218,7 +1219,7 @@ pub fn BotAISetupClient(client: c_int, settings: &bot_settings_s, restart: qbool
     g.bs(bs).ws = trap_BotAllocWeaponState();
     //load the weapon weights
     trap_Characteristic_String(g.bs(bs).character, CHARACTERISTIC_WEAPONWEIGHTS, &mut filename);
-    errnum = trap_BotLoadWeaponWeights(g.bs(bs).ws, cstr(&filename));
+    errnum = trap_BotLoadWeaponWeights(g.bs(bs).ws, &cstr(&filename));
     if errnum != BLERR_NOERROR {
         trap_BotFreeGoalState(g.bs(bs).gs);
         trap_BotFreeWeaponState(g.bs(bs).ws);
@@ -1229,7 +1230,7 @@ pub fn BotAISetupClient(client: c_int, settings: &bot_settings_s, restart: qbool
     //load the chat file
     trap_Characteristic_String(g.bs(bs).character, CHARACTERISTIC_CHAT_FILE, &mut filename);
     trap_Characteristic_String(g.bs(bs).character, CHARACTERISTIC_CHAT_NAME, &mut name);
-    errnum = trap_BotLoadChatFile(g.bs(bs).cs, cstr(&filename), cstr(&name));
+    errnum = trap_BotLoadChatFile(g.bs(bs).cs, &cstr(&filename), &cstr(&name));
     if errnum != BLERR_NOERROR {
         trap_BotFreeChatState(g.bs(bs).cs);
         trap_BotFreeGoalState(g.bs(bs).gs);
@@ -1384,7 +1385,8 @@ pub fn BotResetState(bs: usize, g: &mut Game) {
         trap_BotResetAvoidGoals(g.bs(bs).gs);
     }
     if g.bs(bs).ms != 0 {
-        trap_BotResetAvoidReach(g.bs(bs).ms);
+        let ms = g.bs(bs).ms;
+        trap_BotResetAvoidReach(ms, g);
     }
 }
 
@@ -1398,7 +1400,7 @@ pub fn BotAILoadMap(restart: c_int, g: &mut Game) -> c_int {
 
     if restart == 0 {
         trap_Cvar_Register(Some(&mut mapname), c"mapname", c"", CVAR_SERVERINFO | CVAR_ROM);
-        trap_BotLibLoadMap(cstr(&mapname.string));
+        trap_BotLibLoadMap(&cstr(&mapname.string), g);
     }
 
     for i in 0..MAX_CLIENTS as usize {
@@ -1497,7 +1499,7 @@ pub fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
     if g.ai.BotAIStartFrame_botlib_residual >= thinktime {
         g.ai.BotAIStartFrame_botlib_residual = g.ai.BotAIStartFrame_botlib_residual.wrapping_sub(thinktime);
 
-        trap_BotLibStartFrame(time as f32 / 1000.0);
+        trap_BotLibStartFrame(time as f32 / 1000.0, g);
 
         if trap_AAS_Initialized() == 0 {
             return qfalse as c_int;
@@ -1507,25 +1509,25 @@ pub fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
         for i in 0..MAX_GENTITIES {
             let ent = &g.ents[i as usize];
             if ent.inuse == 0 {
-                trap_BotLibUpdateEntity(i, None);
+                trap_BotLibUpdateEntity(i, None, g);
                 continue;
             }
             if ent.r.linked == 0 {
-                trap_BotLibUpdateEntity(i, None);
+                trap_BotLibUpdateEntity(i, None, g);
                 continue;
             }
             if ent.r.svFlags & SVF_NOCLIENT != 0 {
-                trap_BotLibUpdateEntity(i, None);
+                trap_BotLibUpdateEntity(i, None, g);
                 continue;
             }
             // do not update missiles
             if ent.s.eType == ET_MISSILE && ent.s.weapon != WP_GRAPPLING_HOOK {
-                trap_BotLibUpdateEntity(i, None);
+                trap_BotLibUpdateEntity(i, None, g);
                 continue;
             }
             // do not update event only entities
             if ent.s.eType > ET_EVENTS {
-                trap_BotLibUpdateEntity(i, None);
+                trap_BotLibUpdateEntity(i, None, g);
                 continue;
             }
             #[cfg(missionpack)]
@@ -1535,7 +1537,7 @@ pub fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
                     if ent.touch.map(|f| f as *const () as usize)
                         == Some(ProximityMine_Trigger as *const () as usize)
                     {
-                        trap_BotLibUpdateEntity(i, None);
+                        trap_BotLibUpdateEntity(i, None, g);
                         continue;
                     }
                 }
@@ -1570,7 +1572,7 @@ pub fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
             state.torsoAnim = ent.s.torsoAnim;
             state.weapon = ent.s.weapon;
             //
-            trap_BotLibUpdateEntity(i, Some(&state));
+            trap_BotLibUpdateEntity(i, Some(&state), g);
         }
 
         BotAIRegularUpdate(g);
@@ -1629,33 +1631,33 @@ pub fn BotInitLibrary(g: &mut Game) -> c_int {
     if cstr(&buf).to_bytes().is_empty() {
         Q_strncpyz(&mut buf, c"8");
     }
-    trap_BotLibVarSet(c"maxclients", cstr(&buf));
+    trap_BotLibVarSet(c"maxclients", &cstr(&buf));
     com_sprintf!(&mut buf, c"%d", MAX_GENTITIES);
-    trap_BotLibVarSet(c"maxentities", cstr(&buf));
+    trap_BotLibVarSet(c"maxentities", &cstr(&buf));
     //bsp checksum
     trap_Cvar_VariableStringBuffer(c"sv_mapChecksum", &mut buf);
     if !cstr(&buf).to_bytes().is_empty() {
-        trap_BotLibVarSet(c"sv_mapChecksum", cstr(&buf));
+        trap_BotLibVarSet(c"sv_mapChecksum", &cstr(&buf));
     }
     //maximum number of aas links
     trap_Cvar_VariableStringBuffer(c"max_aaslinks", &mut buf);
     if !cstr(&buf).to_bytes().is_empty() {
-        trap_BotLibVarSet(c"max_aaslinks", cstr(&buf));
+        trap_BotLibVarSet(c"max_aaslinks", &cstr(&buf));
     }
     //maximum number of items in a level
     trap_Cvar_VariableStringBuffer(c"max_levelitems", &mut buf);
     if !cstr(&buf).to_bytes().is_empty() {
-        trap_BotLibVarSet(c"max_levelitems", cstr(&buf));
+        trap_BotLibVarSet(c"max_levelitems", &cstr(&buf));
     }
     //game type
     trap_Cvar_VariableStringBuffer(c"g_gametype", &mut buf);
     if cstr(&buf).to_bytes().is_empty() {
         Q_strncpyz(&mut buf, c"0");
     }
-    trap_BotLibVarSet(c"g_gametype", cstr(&buf));
+    trap_BotLibVarSet(c"g_gametype", &cstr(&buf));
     //bot developer mode and log file
-    trap_BotLibVarSet(c"bot_developer", cstr(&g.cv.bot_developer.string));
-    trap_BotLibVarSet(c"log", cstr(&buf));
+    trap_BotLibVarSet(c"bot_developer", &cstr(&g.cv.bot_developer.string));
+    trap_BotLibVarSet(c"log", &cstr(&buf));
     //no chatting
     trap_Cvar_VariableStringBuffer(c"bot_nochat", &mut buf);
     if !cstr(&buf).to_bytes().is_empty() {
@@ -1664,53 +1666,53 @@ pub fn BotInitLibrary(g: &mut Game) -> c_int {
     //visualize jump pads
     trap_Cvar_VariableStringBuffer(c"bot_visualizejumppads", &mut buf);
     if !cstr(&buf).to_bytes().is_empty() {
-        trap_BotLibVarSet(c"bot_visualizejumppads", cstr(&buf));
+        trap_BotLibVarSet(c"bot_visualizejumppads", &cstr(&buf));
     }
     //forced clustering calculations
     trap_Cvar_VariableStringBuffer(c"bot_forceclustering", &mut buf);
     if !cstr(&buf).to_bytes().is_empty() {
-        trap_BotLibVarSet(c"forceclustering", cstr(&buf));
+        trap_BotLibVarSet(c"forceclustering", &cstr(&buf));
     }
     //forced reachability calculations
     trap_Cvar_VariableStringBuffer(c"bot_forcereachability", &mut buf);
     if !cstr(&buf).to_bytes().is_empty() {
-        trap_BotLibVarSet(c"forcereachability", cstr(&buf));
+        trap_BotLibVarSet(c"forcereachability", &cstr(&buf));
     }
     //force writing of AAS to file
     trap_Cvar_VariableStringBuffer(c"bot_forcewrite", &mut buf);
     if !cstr(&buf).to_bytes().is_empty() {
-        trap_BotLibVarSet(c"forcewrite", cstr(&buf));
+        trap_BotLibVarSet(c"forcewrite", &cstr(&buf));
     }
     //no AAS optimization
     trap_Cvar_VariableStringBuffer(c"bot_aasoptimize", &mut buf);
     if !cstr(&buf).to_bytes().is_empty() {
-        trap_BotLibVarSet(c"aasoptimize", cstr(&buf));
+        trap_BotLibVarSet(c"aasoptimize", &cstr(&buf));
     }
     //
     trap_Cvar_VariableStringBuffer(c"bot_saveroutingcache", &mut buf);
     if !cstr(&buf).to_bytes().is_empty() {
-        trap_BotLibVarSet(c"saveroutingcache", cstr(&buf));
+        trap_BotLibVarSet(c"saveroutingcache", &cstr(&buf));
     }
     //reload instead of cache bot character files
     trap_Cvar_VariableStringBuffer(c"bot_reloadcharacters", &mut buf);
     if cstr(&buf).to_bytes().is_empty() {
         Q_strncpyz(&mut buf, c"0");
     }
-    trap_BotLibVarSet(c"bot_reloadcharacters", cstr(&buf));
+    trap_BotLibVarSet(c"bot_reloadcharacters", &cstr(&buf));
     //base directory
     trap_Cvar_VariableStringBuffer(c"fs_basepath", &mut buf);
     if !cstr(&buf).to_bytes().is_empty() {
-        trap_BotLibVarSet(c"basedir", cstr(&buf));
+        trap_BotLibVarSet(c"basedir", &cstr(&buf));
     }
     //game directory
     trap_Cvar_VariableStringBuffer(c"fs_game", &mut buf);
     if !cstr(&buf).to_bytes().is_empty() {
-        trap_BotLibVarSet(c"gamedir", cstr(&buf));
+        trap_BotLibVarSet(c"gamedir", &cstr(&buf));
     }
     //cd directory
     trap_Cvar_VariableStringBuffer(c"fs_cdpath", &mut buf);
     if !cstr(&buf).to_bytes().is_empty() {
-        trap_BotLibVarSet(c"cddir", cstr(&buf));
+        trap_BotLibVarSet(c"cddir", &cstr(&buf));
     }
     //
     #[cfg(missionpack)]

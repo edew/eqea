@@ -57,7 +57,8 @@ fn cstring(b: &[u8]) -> CString {
 /// the buffer is cut at the slash (`*slash = 0`), and what followed it is
 /// returned (`slash + 1`)
 fn split_at_slash(buf: &mut [c_char]) -> Option<CString> {
-    let bytes = cstr(buf).to_bytes();
+    let owned = cstr(buf);
+    let bytes = owned.to_bytes();
     let p = bytes.iter().position(|&b| b == b'/')?;
     let rest = cstring(&bytes[p + 1..]);
     buf[p] = 0;
@@ -355,7 +356,7 @@ fn CG_FindClientModelFile(
                     ext,
                 );
             }
-            if CG_FileExists(cstr(filename)) != 0 {
+            if CG_FileExists(&cstr(filename)) != 0 {
                 return qtrue;
             }
             if cx.cgs.gametype >= GT_TEAM {
@@ -399,7 +400,7 @@ fn CG_FindClientModelFile(
                     ext,
                 );
             }
-            if CG_FileExists(cstr(filename)) != 0 {
+            if CG_FileExists(&cstr(filename)) != 0 {
                 return qtrue;
             }
             if !hasTeam {
@@ -478,7 +479,7 @@ fn CG_FindClientHeadFile(
                     ext,
                 );
             }
-            if CG_FileExists(cstr(filename)) != 0 {
+            if CG_FileExists(&cstr(filename)) != 0 {
                 return qtrue;
             }
             if cx.cgs.gametype >= GT_TEAM {
@@ -518,7 +519,7 @@ fn CG_FindClientHeadFile(
                     ext,
                 );
             }
-            if CG_FileExists(cstr(filename)) != 0 {
+            if CG_FileExists(&cstr(filename)) != 0 {
                 return qtrue;
             }
             if !hasTeam {
@@ -548,21 +549,21 @@ fn CG_RegisterClientSkin(
     let mut filename = [0 as c_char; MAX_QPATH as usize];
 
     if CG_FindClientModelFile(cx, &mut filename, ci, teamName, modelName, skinName, c"lower", c"skin") != 0 {
-        ci.legsSkin = trap_R_RegisterSkin(cstr(&filename));
+        ci.legsSkin = trap_R_RegisterSkin(&cstr(&filename));
     }
     if ci.legsSkin == 0 {
         com_printf!(c"Leg skin load failure: %s\n", cstr(&filename));
     }
 
     if CG_FindClientModelFile(cx, &mut filename, ci, teamName, modelName, skinName, c"upper", c"skin") != 0 {
-        ci.torsoSkin = trap_R_RegisterSkin(cstr(&filename));
+        ci.torsoSkin = trap_R_RegisterSkin(&cstr(&filename));
     }
     if ci.torsoSkin == 0 {
         com_printf!(c"Torso skin load failure: %s\n", cstr(&filename));
     }
 
     if CG_FindClientHeadFile(cx, &mut filename, ci, teamName, headModelName, headSkinName, c"head", c"skin") != 0 {
-        ci.headSkin = trap_R_RegisterSkin(cstr(&filename));
+        ci.headSkin = trap_R_RegisterSkin(&cstr(&filename));
     }
     if ci.headSkin == 0 {
         com_printf!(c"Head skin load failure: %s\n", cstr(&filename));
@@ -594,10 +595,10 @@ fn CG_RegisterClientModelname(
         headName = headModelName;
     }
     com_sprintf!(&mut filename, c"models/players/%s/lower.md3", modelName);
-    ci.legsModel = trap_R_RegisterModel(cstr(&filename));
+    ci.legsModel = trap_R_RegisterModel(&cstr(&filename));
     if ci.legsModel == 0 {
         com_sprintf!(&mut filename, c"models/players/characters/%s/lower.md3", modelName);
-        ci.legsModel = trap_R_RegisterModel(cstr(&filename));
+        ci.legsModel = trap_R_RegisterModel(&cstr(&filename));
         if ci.legsModel == 0 {
             com_printf!(c"Failed to load model file %s\n", cstr(&filename));
             return qfalse;
@@ -605,10 +606,10 @@ fn CG_RegisterClientModelname(
     }
 
     com_sprintf!(&mut filename, c"models/players/%s/upper.md3", modelName);
-    ci.torsoModel = trap_R_RegisterModel(cstr(&filename));
+    ci.torsoModel = trap_R_RegisterModel(&cstr(&filename));
     if ci.torsoModel == 0 {
         com_sprintf!(&mut filename, c"models/players/characters/%s/upper.md3", modelName);
-        ci.torsoModel = trap_R_RegisterModel(cstr(&filename));
+        ci.torsoModel = trap_R_RegisterModel(&cstr(&filename));
         if ci.torsoModel == 0 {
             com_printf!(c"Failed to load model file %s\n", cstr(&filename));
             return qfalse;
@@ -625,11 +626,11 @@ fn CG_RegisterClientModelname(
     } else {
         com_sprintf!(&mut filename, c"models/players/%s/head.md3", headName);
     }
-    ci.headModel = trap_R_RegisterModel(cstr(&filename));
+    ci.headModel = trap_R_RegisterModel(&cstr(&filename));
     // if the head model could not be found and we didn't load from the heads folder try to load from there
     if ci.headModel == 0 && headName.to_bytes().first() != Some(&b'*') {
         com_sprintf!(&mut filename, c"models/players/heads/%s/%s.md3", headModelName, headModelName);
-        ci.headModel = trap_R_RegisterModel(cstr(&filename));
+        ci.headModel = trap_R_RegisterModel(&cstr(&filename));
     }
     if ci.headModel == 0 {
         com_printf!(c"Failed to load model file %s\n", cstr(&filename));
@@ -652,7 +653,7 @@ fn CG_RegisterClientModelname(
             } else {
                 com_sprintf!(&mut newTeamName, c"%s/", DEFAULT_REDTEAM_NAME);
             }
-            if CG_RegisterClientSkin(cx, ci, cstr(&newTeamName), modelName, skinName, headName, headSkinName) == 0 {
+            if CG_RegisterClientSkin(cx, ci, &cstr(&newTeamName), modelName, skinName, headName, headSkinName) == 0 {
                 com_printf!(
                     c"Failed to load skin file: %s : %s : %s, %s : %s\n",
                     cstr(&newTeamName),
@@ -671,18 +672,18 @@ fn CG_RegisterClientModelname(
 
     // load the animations
     com_sprintf!(&mut filename, c"models/players/%s/animation.cfg", modelName);
-    if CG_ParseAnimationFile(cstr(&filename), ci) == 0 {
+    if CG_ParseAnimationFile(&cstr(&filename), ci) == 0 {
         com_sprintf!(&mut filename, c"models/players/characters/%s/animation.cfg", modelName);
-        if CG_ParseAnimationFile(cstr(&filename), ci) == 0 {
+        if CG_ParseAnimationFile(&cstr(&filename), ci) == 0 {
             com_printf!(c"Failed to load animation file %s\n", cstr(&filename));
             return qfalse;
         }
     }
 
     if CG_FindClientHeadFile(cx, &mut filename, ci, teamName, headName, headSkinName, c"icon", c"skin") != 0 {
-        ci.modelIcon = trap_R_RegisterShaderNoMip(cstr(&filename));
+        ci.modelIcon = trap_R_RegisterShaderNoMip(&cstr(&filename));
     } else if CG_FindClientHeadFile(cx, &mut filename, ci, teamName, headName, headSkinName, c"icon", c"tga") != 0 {
-        ci.modelIcon = trap_R_RegisterShaderNoMip(cstr(&filename));
+        ci.modelIcon = trap_R_RegisterShaderNoMip(&cstr(&filename));
     }
 
     if ci.modelIcon == 0 {
@@ -731,9 +732,9 @@ fn CG_LoadClientInfo(cx: Cx, ci: &mut clientInfo_t) {
     {
         if cx.cgs.gametype >= GT_TEAM {
             if ci.team == TEAM_BLUE {
-                Q_strncpyz(&mut teamname, cstr(&cx.cv.cg_blueTeamName.string));
+                Q_strncpyz(&mut teamname, &cstr(&cx.cv.cg_blueTeamName.string));
             } else {
-                Q_strncpyz(&mut teamname, cstr(&cx.cv.cg_redTeamName.string));
+                Q_strncpyz(&mut teamname, &cstr(&cx.cv.cg_redTeamName.string));
             }
         }
         if teamname[0] != 0 {
@@ -745,11 +746,11 @@ fn CG_LoadClientInfo(cx: Cx, ci: &mut clientInfo_t) {
     if CG_RegisterClientModelname(
         cx,
         ci,
-        cstr(&modelName),
-        cstr(&skinName),
-        cstr(&headModelName),
-        cstr(&headSkinName),
-        cstr(&teamname),
+        &cstr(&modelName),
+        &cstr(&skinName),
+        &cstr(&headModelName),
+        &cstr(&headSkinName),
+        &cstr(&teamname),
     ) == 0
     {
         if cx.cv.cg_buildScript.integer != 0 {
@@ -776,10 +777,10 @@ fn CG_LoadClientInfo(cx: Cx, ci: &mut clientInfo_t) {
                 cx,
                 ci,
                 DEFAULT_TEAM_MODEL,
-                cstr(&skinName),
+                &cstr(&skinName),
                 DEFAULT_TEAM_HEAD,
-                cstr(&skinName),
-                cstr(&teamname),
+                &cstr(&skinName),
+                &cstr(&teamname),
             ) == 0
             {
                 cg_error!(
@@ -795,7 +796,7 @@ fn CG_LoadClientInfo(cx: Cx, ci: &mut clientInfo_t) {
             c"default",
             DEFAULT_MODEL,
             c"default",
-            cstr(&teamname),
+            &cstr(&teamname),
         ) == 0
         {
             cg_error!(c"DEFAULT_MODEL (%s) failed to register", DEFAULT_MODEL);
@@ -878,12 +879,12 @@ fn CG_ScanForExistingClientInfo(cx: Cx, ci: &mut clientInfo_t) -> qboolean {
         if match_.deferred != 0 {
             continue;
         }
-        if Q_stricmp(cstr(&ci.modelName), cstr(&match_.modelName)) == 0
-            && Q_stricmp(cstr(&ci.skinName), cstr(&match_.skinName)) == 0
-            && Q_stricmp(cstr(&ci.headModelName), cstr(&match_.headModelName)) == 0
-            && Q_stricmp(cstr(&ci.headSkinName), cstr(&match_.headSkinName)) == 0
-            && Q_stricmp(cstr(&ci.blueTeam), cstr(&match_.blueTeam)) == 0
-            && Q_stricmp(cstr(&ci.redTeam), cstr(&match_.redTeam)) == 0
+        if Q_stricmp(&cstr(&ci.modelName), &cstr(&match_.modelName)) == 0
+            && Q_stricmp(&cstr(&ci.skinName), &cstr(&match_.skinName)) == 0
+            && Q_stricmp(&cstr(&ci.headModelName), &cstr(&match_.headModelName)) == 0
+            && Q_stricmp(&cstr(&ci.headSkinName), &cstr(&match_.headSkinName)) == 0
+            && Q_stricmp(&cstr(&ci.blueTeam), &cstr(&match_.blueTeam)) == 0
+            && Q_stricmp(&cstr(&ci.redTeam), &cstr(&match_.redTeam)) == 0
             && (cx.cgs.gametype < GT_TEAM || ci.team == match_.team)
         {
             // this clientinfo is identical, so use it's handles
@@ -914,8 +915,8 @@ fn CG_SetDeferredClientInfo(cx: Cx, ci: &mut clientInfo_t) {
         if match_.infoValid == 0 || match_.deferred != 0 {
             continue;
         }
-        if Q_stricmp(cstr(&ci.skinName), cstr(&match_.skinName)) != 0
-            || Q_stricmp(cstr(&ci.modelName), cstr(&match_.modelName)) != 0
+        if Q_stricmp(&cstr(&ci.skinName), &cstr(&match_.skinName)) != 0
+            || Q_stricmp(&cstr(&ci.modelName), &cstr(&match_.modelName)) != 0
             //			 Q_stricmp( ci->headModelName, match->headModelName ) ||
             //			 Q_stricmp( ci->headSkinName, match->headSkinName ) ||
             || (cx.cgs.gametype >= GT_TEAM && ci.team != match_.team)
@@ -936,7 +937,7 @@ fn CG_SetDeferredClientInfo(cx: Cx, ci: &mut clientInfo_t) {
             if match_.infoValid == 0 || match_.deferred != 0 {
                 continue;
             }
-            if Q_stricmp(cstr(&ci.skinName), cstr(&match_.skinName)) != 0
+            if Q_stricmp(&cstr(&ci.skinName), &cstr(&match_.skinName)) != 0
                 || (cx.cgs.gametype >= GT_TEAM && ci.team != match_.team)
             {
                 continue;
@@ -1049,7 +1050,7 @@ pub fn CG_NewClientInfo(cx: Cx, clientNum: c_int) {
             let skin = split_at_slash(&mut modelStr).unwrap_or_else(|| c"default".to_owned());
 
             Q_strncpyz(&mut newInfo.skinName, &skin);
-            Q_strncpyz(&mut newInfo.modelName, cstr(&modelStr));
+            Q_strncpyz(&mut newInfo.modelName, &cstr(&modelStr));
         }
 
         if cx.cgs.gametype >= GT_TEAM {
@@ -1088,7 +1089,7 @@ pub fn CG_NewClientInfo(cx: Cx, clientNum: c_int) {
             let skin = split_at_slash(&mut modelStr).unwrap_or_else(|| c"default".to_owned());
 
             Q_strncpyz(&mut newInfo.headSkinName, &skin);
-            Q_strncpyz(&mut newInfo.headModelName, cstr(&modelStr));
+            Q_strncpyz(&mut newInfo.headModelName, &cstr(&modelStr));
         }
 
         if cx.cgs.gametype >= GT_TEAM {

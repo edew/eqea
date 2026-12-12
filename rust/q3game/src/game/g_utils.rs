@@ -37,7 +37,7 @@ fn remap_strcpy(dest: &mut [c_char; MAX_QPATH as usize], src: &CStr) {
 
 pub fn AddRemap(oldShader: &CStr, newShader: &CStr, timeOffset: f32, g: &mut Game) {
     for r in g.remappedShaders.iter_mut() {
-        if Q_stricmp(oldShader, cstr(&r.oldShader)) == 0 {
+        if Q_stricmp(oldShader, &cstr(&r.oldShader)) == 0 {
             // found it, just update this one
             remap_strcpy(&mut r.newShader, newShader);
             r.timeOffset = timeOffset;
@@ -60,7 +60,7 @@ pub fn BuildShaderStateConfig(g: &mut Game) -> CString {
 
     for r in g.remappedShaders.iter() {
         com_sprintf!(&mut out, c"%s=%s:%5.2f@", r.oldShader, r.newShader, r.timeOffset as f64);
-        Q_strcat(&mut buff, cstr(&out));
+        Q_strcat(&mut buff, &cstr(&out));
     }
     cstr(&buff).to_owned()
 }
@@ -508,7 +508,7 @@ pub fn G_KillBox(ent: EntNum, g: &mut Game) {
     let client = g.ents[ent].client.n();
     VectorAdd(&g.clients[client].ps.origin, &g.ents[ent].r.mins, &mut mins);
     VectorAdd(&g.clients[client].ps.origin, &g.ents[ent].r.maxs, &mut maxs);
-    let num = trap_EntitiesInBox(&mins, &maxs, &mut touch);
+    let num = trap_EntitiesInBox(&mins, &maxs, &mut touch, g);
 
     let mut i: c_int = 0;
     while i < num {

@@ -379,7 +379,7 @@ pub fn BotVoiceChat_StopLeader(bs: usize, client: c_int, _mode: c_int, g: &mut G
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
 
     ClientName(client, &mut netname);
-    if Q_stricmp(cstr(&g.bs(bs).teamleader), cstr(&netname)) == 0 {
+    if Q_stricmp(&cstr(&g.bs(bs).teamleader), &cstr(&netname)) == 0 {
         g.bs(bs).teamleader[0] = 0;
         g.ai.notleader[client as usize] = qtrue as c_int;
     }
@@ -399,7 +399,7 @@ pub fn BotVoiceChat_WhoIsLeader(bs: usize, _client: c_int, _mode: c_int, g: &mut
 
     ClientName(g.bs(bs).client, &mut netname);
     //if this bot IS the team leader
-    if Q_stricmp(cstr(&netname), cstr(&g.bs(bs).teamleader)) == 0 {
+    if Q_stricmp(&cstr(&netname), &cstr(&g.bs(bs).teamleader)) == 0 {
         botai_initial_chat!(g, bs, c"iamteamleader");
         trap_BotEnterChat(g.bs(bs).cs, 0, CHAT_TEAM, g);
         BotVoiceChatOnly(bs, -1, VOICECHAT_STARTLEADER, g);
@@ -494,7 +494,7 @@ pub fn BotVoiceChatCommand(bs: usize, mode: c_int, voiceChat: &CStr, g: &mut Gam
         buf[cmd] = 0;
         cmd += 1;
     }
-    _voiceOnly = atoi(cstr(&buf[ptr..]));
+    _voiceOnly = atoi(&cstr(&buf[ptr..]));
     ptr = cmd;
     while buf[cmd] != 0 && buf[cmd] > b' ' as c_char {
         cmd += 1;
@@ -503,7 +503,7 @@ pub fn BotVoiceChatCommand(bs: usize, mode: c_int, voiceChat: &CStr, g: &mut Gam
         buf[cmd] = 0;
         cmd += 1;
     }
-    clientNum = atoi(cstr(&buf[ptr..]));
+    clientNum = atoi(&cstr(&buf[ptr..]));
     ptr = cmd;
     while buf[cmd] != 0 && buf[cmd] > b' ' as c_char {
         cmd += 1;
@@ -512,7 +512,7 @@ pub fn BotVoiceChatCommand(bs: usize, mode: c_int, voiceChat: &CStr, g: &mut Gam
         buf[cmd] = 0;
         cmd += 1;
     }
-    _color = atoi(cstr(&buf[ptr..]));
+    _color = atoi(&cstr(&buf[ptr..]));
 
     if BotSameTeam(bs, clientNum, g) == 0 {
         return qfalse as c_int;
@@ -521,7 +521,7 @@ pub fn BotVoiceChatCommand(bs: usize, mode: c_int, voiceChat: &CStr, g: &mut Gam
     let cmd = cstr(&buf[cmd..]);
     let mut i = 0usize;
     while let Some(name) = voiceCommands[i].cmd {
-        if Q_stricmp(cmd, name) == 0 {
+        if Q_stricmp(&cmd, name) == 0 {
             (voiceCommands[i].func)(bs, clientNum, mode, g);
             return qtrue as c_int;
         }

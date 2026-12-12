@@ -32,11 +32,14 @@ use q3core::global::{Entered, Global};
 /// entry takes it ([`enter`]) and passes it down as `g`.
 pub struct Game {
     /// g_entities: MAX_GENTITIES, allocated at the first entry and never
-    /// resized, so its heap buffer stays where trap_LocateGameData told the
-    /// server (moving the Vec, as `park` does, does not move it)
+    /// resized. Empty while [lent](Game::lend) to the server.
     pub ents: Vec<gentity_t>,
     /// g_clients (level.clients): MAX_CLIENTS, as `ents`
     pub clients: Vec<gclient_t>,
+    /// `ents` and `clients` are with the server (q3shared::lent)
+    pub is_lent: bool,
+    /// the box that carries them, kept for the next time
+    spare: Option<Box<Lent>>,
     pub level: level_locals_t,
     /// the vmCvar_ts
     pub cv: GameCvars,
@@ -81,6 +84,8 @@ impl Game {
         Game {
             ents: Vec::new(),
             clients: Vec::new(),
+            is_lent: false,
+            spare: None,
             level: q3zero::zeroed(),
             cv: q3zero::zeroed(),
             cvarModificationCounts: [0; GAME_CVAR_TABLE_SIZE],
@@ -110,6 +115,36 @@ impl Game {
         }
     }
 
+    /// Lends `ents` and `clients` to the server (q3shared::lent), which
+    /// reads and writes them while the module is idle and during any call
+    /// into the engine that can reach the entities (a trace, a botlib
+    /// move...). Does nothing if they are lent already.
+    pub fn lend(&mut self) {
+        if self.is_lent {
+            return;
+        }
+        let mut b = self.spare.take().unwrap_or_default();
+        std::mem::swap(&mut b.ents, &mut self.ents);
+        std::mem::swap(&mut b.clients, &mut self.clients);
+        self.is_lent = true;
+        q3shared::lent::put(b);
+    }
+
+    /// Takes `ents` and `clients` back from the server
+    pub fn reclaim(&mut self) {
+        if !self.is_lent {
+            return;
+        }
+        if let Some(b) = q3shared::lent::take() {
+            if let Ok(mut b) = b.into_any().downcast::<Lent>() {
+                std::mem::swap(&mut b.ents, &mut self.ents);
+                std::mem::swap(&mut b.clients, &mut self.clients);
+                self.spare = Some(b);
+            }
+        }
+        self.is_lent = false;
+    }
+
     /// At the first entry: g_entities and g_clients, all zero (the C's .bss)
     fn load(&mut self) {
         if self.ents.is_empty() {
@@ -119,11 +154,70 @@ impl Game {
     }
 }
 
+/// `ents` and `clients` on their way to the server
+#[derive(Default)]
+struct Lent {
+    ents: Vec<gentity_t>,
+    clients: Vec<gclient_t>,
+}
+
+impl q3shared::lent::GameMemory for Lent {
+    fn entity_capacity(&self) -> usize {
+        self.ents.len()
+    }
+    fn client_capacity(&self) -> usize {
+        self.clients.len()
+    }
+    fn entity(&self, n: usize) -> Option<sharedEntity_t> {
+        self.ents.get(n).map(|e| sharedEntity_t { s: e.s, r: e.r })
+    }
+    fn set_entity(&mut self, n: usize, e: &sharedEntity_t) -> bool {
+        let Some(g) = self.ents.get_mut(n) else { return false };
+        g.s = e.s;
+        g.r = e.r;
+        true
+    }
+    fn client(&self, n: usize) -> Option<playerState_t> {
+        self.clients.get(n).map(|c| c.ps)
+    }
+    fn set_client(&mut self, n: usize, p: &playerState_t) -> bool {
+        let Some(c) = self.clients.get_mut(n) else { return false };
+        c.ps = *p;
+        true
+    }
+    fn into_any(self: Box<Self>) -> Box<dyn std::any::Any> {
+        self
+    }
+}
+
+/// Runs `f`, a call into the engine that can reach the entities, with
+/// `g.ents` and `g.clients` lent to the server for its length.
+pub fn lent<R>(g: &mut Game, f: impl FnOnce() -> R) -> R {
+    g.lend();
+    struct Back<'a>(&'a mut Game);
+    impl Drop for Back<'_> {
+        fn drop(&mut self) {
+            self.0.reclaim();
+        }
+    }
+    let _back = Back(g);
+    f()
+}
+
+/// Puts the module's globals back to their startup values, as id's dlclose
+/// and the next dlopen did (VM_Create calls this before `set_imports`).
+pub fn reset() {
+    GAME.reset();
+    PARKED.reset();
+    q3shared::lent::take();
+    super::g_mem::reset();
+}
+
 // all-zero is their state at load (the C's .bss)
 q3zero::zeroable!(GameCvars);
 q3zero::zeroable!(teamgame_s);
 
-static GAME: Global<Game> = Global::new(Game::new());
+q3core::global!(static GAME: Game = Game::new(););
 
 /// What an engine entry holds: the state itself, or, when the server calls
 /// back into the module while an outer call holds it (trap_DropClient,
@@ -152,14 +246,20 @@ impl std::ops::DerefMut for Entry {
 }
 impl Drop for Entry {
     fn drop(&mut self) {
-        if let Entry::Parked(b) = self {
-            *PARKED.enter() = b.take();
+        match self {
+            Entry::Owned(g) => g.lend(),
+            Entry::Parked(b) => {
+                if let Some(g) = b.as_mut() {
+                    g.lend();
+                }
+                *PARKED.enter() = b.take();
+            }
         }
     }
 }
 
-/// The state an outer call parked for a nested engine entry
-static PARKED: Global<Option<Box<Game>>> = Global::new(None);
+// The state an outer call parked for a nested engine entry
+q3core::global!(static PARKED: Option<Box<Game>> = None;);
 
 /// The state at an entry point (GameExports' methods): exclusive for as
 /// long as the guard lives. A nested entry gets the state parked by
@@ -168,20 +268,24 @@ static PARKED: Global<Option<Box<Game>>> = Global::new(None);
 pub fn enter() -> Entry {
     match GAME.try_enter() {
         Some(mut g) => {
+            g.reclaim();
             g.load();
             Entry::Owned(g)
         }
-        None => Entry::Parked(Some(
-            PARKED.enter().take().expect("game entered twice: re-entrant use of the module's state"),
-        )),
+        None => {
+            let mut b = PARKED.enter().take().expect("game entered twice: re-entrant use of the module's state");
+            b.reclaim();
+            Entry::Parked(Some(b))
+        }
     }
 }
 
 /// Runs `f`, a call into the server that re-enters the module, with `g`
 /// moved out (into the slot the nested entry takes it from) and moved back
-/// after. Moving Game moves the Vec headers of g.ents and g.clients, not
-/// their heap buffers: the server's pointers stay valid.
+/// after. The entities are lent to the server meanwhile, as the nested
+/// entry takes them back and lends them again.
 pub fn park<R>(g: &mut Game, f: impl FnOnce() -> R) -> R {
+    g.lend();
     let mut parked = Box::new(Game::new());
     std::mem::swap(g, &mut *parked);
     *PARKED.enter() = Some(parked);
@@ -191,6 +295,7 @@ pub fn park<R>(g: &mut Game, f: impl FnOnce() -> R) -> R {
             if let Some(mut b) = PARKED.enter().take() {
                 std::mem::swap(self.0, &mut *b);
             }
+            self.0.reclaim();
         }
     }
     let _restore = Restore(g);
@@ -671,11 +776,11 @@ pub fn G_RemapTeamShaders(g: &mut Game) {
         let mut string = [0 as c_char; 1024];
         let f: f32 = g.level.time as f32 * 0.001;
         com_sprintf!(&mut string, c"team_icon/%s_red", g.cv.g_redteam.string);
-        AddRemap(c"textures/ctf2/redteam01", cstr(&string), f, g);
-        AddRemap(c"textures/ctf2/redteam02", cstr(&string), f, g);
+        AddRemap(c"textures/ctf2/redteam01", &cstr(&string), f, g);
+        AddRemap(c"textures/ctf2/redteam02", &cstr(&string), f, g);
         com_sprintf!(&mut string, c"team_icon/%s_blue", g.cv.g_blueteam.string);
-        AddRemap(c"textures/ctf2/blueteam01", cstr(&string), f, g);
-        AddRemap(c"textures/ctf2/blueteam02", cstr(&string), f, g);
+        AddRemap(c"textures/ctf2/blueteam01", &cstr(&string), f, g);
+        AddRemap(c"textures/ctf2/blueteam02", &cstr(&string), f, g);
         trap_SetConfigstring(CS_SHADERSTATE, BuildShaderStateConfig(g).as_c_str());
     }
 }
@@ -778,9 +883,9 @@ pub fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int, g: &mut G
 
     if g.cv.g_gametype.integer != GT_SINGLE_PLAYER && g.cv.g_log.string[0] != 0 {
         if g.cv.g_logSync.integer != 0 {
-            trap_FS_FOpenFile(cstr(&g.cv.g_log.string), &mut g.level.logFile, FS_APPEND_SYNC);
+            trap_FS_FOpenFile(&cstr(&g.cv.g_log.string), &mut g.level.logFile, FS_APPEND_SYNC);
         } else {
-            trap_FS_FOpenFile(cstr(&g.cv.g_log.string), &mut g.level.logFile, FS_APPEND);
+            trap_FS_FOpenFile(&cstr(&g.cv.g_log.string), &mut g.level.logFile, FS_APPEND);
         }
         if g.level.logFile == 0 {
             g_printf!(c"WARNING: Couldn't open logfile: %s\n", g.cv.g_log.string);
@@ -2000,9 +2105,9 @@ pub fn CheckTeamVote(team: c_int, g: &mut Game) {
             // execute the command, then remove the vote
             trap_SendServerCommand(-1, c"print \"Team vote passed.\n\"");
             //
-            if Q_strncmp(c"leader", cstr(&g.level.teamVoteString[cs_offset]), 6) == 0 {
+            if Q_strncmp(c"leader", &cstr(&g.level.teamVoteString[cs_offset]), 6) == 0 {
                 //set the team leader
-                let leader = atoi(cstr(&g.level.teamVoteString[cs_offset][7..]));
+                let leader = atoi(&cstr(&g.level.teamVoteString[cs_offset][7..]));
                 SetLeader(team, leader, g);
             } else {
                 trap_SendConsoleCommand(EXEC_APPEND as c_int, &va!(c"%s\n", g.level.teamVoteString[cs_offset]));
@@ -2028,7 +2133,7 @@ CheckCvars
 pub fn CheckCvars(g: &mut Game) {
     if g.cv.g_password.modificationCount != g.lastMod {
         g.lastMod = g.cv.g_password.modificationCount;
-        if g.cv.g_password.string[0] != 0 && Q_stricmp(cstr(&g.cv.g_password.string), c"none") != 0 {
+        if g.cv.g_password.string[0] != 0 && Q_stricmp(&cstr(&g.cv.g_password.string), c"none") != 0 {
             trap_Cvar_Set(c"g_needpass", c"1");
         } else {
             trap_Cvar_Set(c"g_needpass", c"0");

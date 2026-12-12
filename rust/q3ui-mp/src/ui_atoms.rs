@@ -34,7 +34,7 @@ pub fn Com_Error(_level: c_int, msg: &CStr) -> ! {
 
     Q_strncpyz(&mut text, msg);
 
-    trap_Error(cstr(&text));
+    trap_Error(&cstr(&text));
     std::process::abort()
 }
 
@@ -45,7 +45,7 @@ pub fn Com_Printf(msg: &CStr) {
 
     Q_strncpyz(&mut text, msg);
 
-    trap_Print(cstr(&text));
+    trap_Print(&cstr(&text));
 }
 
 // NeedCDAction, NeedCDKeyAction: #ifndef MISSIONPACK
@@ -175,12 +175,12 @@ pub fn UI_LoadBestScores(ui: &mut UiState, map: Option<PStr>, game: c_int) {
     let mut f: fileHandle_t = 0;
     let map = ui.pn(map).to_owned();
     com_sprintf!(&mut fileName, c"games/%s_%i.game", &map, game);
-    let newInfo = UI_ReadPostGameInfo(cstr(&fileName));
+    let newInfo = UI_ReadPostGameInfo(&cstr(&fileName));
     UI_SetBestScores(&newInfo, qfalse);
 
     com_sprintf!(&mut fileName, c"demos/%s_%d.dm_%d", &map, game, c_ftoi(trap_Cvar_VariableValue(c"protocol")));
     ui.uiInfo.demoAvailable = qfalse;
-    if trap_FS_FOpenFile(cstr(&fileName), Some(&mut f), FS_READ) >= 0 {
+    if trap_FS_FOpenFile(&cstr(&fileName), Some(&mut f), FS_READ) >= 0 {
         ui.uiInfo.demoAvailable = qtrue;
         trap_FS_FCloseFile(f);
     }
@@ -245,14 +245,14 @@ fn UI_CalcPostGameStats(ui: &mut UiState) {
     let newHigh: qboolean;
 
     trap_GetConfigString(CS_SERVERINFO, &mut info);
-    let map = Info_ValueForKey(cstr(&info), c"mapname");
-    game = atoi(&Info_ValueForKey(cstr(&info), c"g_gametype"));
+    let map = Info_ValueForKey(&cstr(&info), c"mapname");
+    game = atoi(&Info_ValueForKey(&cstr(&info), c"g_gametype"));
 
     // compose file name
     com_sprintf!(&mut fileName, c"games/%s_%i.game", &map, game);
     // see if we have one already
     // if so load it
-    oldInfo = UI_ReadPostGameInfo(cstr(&fileName));
+    oldInfo = UI_ReadPostGameInfo(&cstr(&fileName));
 
     newInfo.accuracy = atoi(&UI_Argv(3));
     newInfo.impressives = atoi(&UI_Argv(4));
@@ -307,7 +307,7 @@ fn UI_CalcPostGameStats(ui: &mut UiState) {
     if newHigh != 0 {
         // if so write out the new one
         ui.uiInfo.newHighScoreTime = ui.sh.DC.realTime.wrapping_add(20000);
-        if trap_FS_FOpenFile(cstr(&fileName), Some(&mut f), FS_WRITE) >= 0 {
+        if trap_FS_FOpenFile(&cstr(&fileName), Some(&mut f), FS_WRITE) >= 0 {
             trap_FS_Write(&POSTGAMEINFO_SIZE.to_ne_bytes(), f);
             trap_FS_Write(&newInfo.to_bytes(), f);
             trap_FS_FCloseFile(f);
@@ -365,7 +365,7 @@ pub fn UI_ConsoleCommand(ui: &mut UiState, realTime: c_int) -> qboolean {
             let mut shader2 = [0 as c_char; MAX_QPATH as usize];
             Q_strncpyz(&mut shader1, &UI_Argv(1));
             Q_strncpyz(&mut shader2, &UI_Argv(2));
-            trap_R_RemapShader(cstr(&shader1), cstr(&shader2), &UI_Argv(3));
+            trap_R_RemapShader(&cstr(&shader1), &cstr(&shader2), &UI_Argv(3));
             return qtrue;
         }
     }

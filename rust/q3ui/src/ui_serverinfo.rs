@@ -49,7 +49,7 @@ pub fn Favorites_Add() {
     best = 0;
     for i in 0..MAX_FAVORITESERVERS {
         trap_Cvar_VariableStringBuffer(&va!(c"server%d", i + 1), &mut adrstr);
-        if Q_stricmp(cstr(&serverbuff), cstr(&adrstr)) == 0 {
+        if Q_stricmp(&cstr(&serverbuff), &cstr(&adrstr)) == 0 {
             // already in list
             return;
         }
@@ -61,7 +61,7 @@ pub fn Favorites_Add() {
     }
 
     if best != 0 {
-        trap_Cvar_Set(&va!(c"server%d", best), cstr(&serverbuff));
+        trap_Cvar_Set(&va!(c"server%d", best), &cstr(&serverbuff));
     }
 }
 
@@ -104,7 +104,8 @@ fn ServerInfo_MenuDraw(ui: &mut Ui, m: &mut dyn MenuItems) {
     let mut y: c_int;
 
     y = SCREEN_HEIGHT / 2 - s_serverinfo.numlines * SMALLCHAR_HEIGHT / 2 - 20;
-    s = cstr(&s_serverinfo.info);
+    let owned = cstr(&s_serverinfo.info);
+    s = &owned;
     loop {
         let (k, value) = Info_NextPair(&mut s);
         if k.as_bytes().is_empty() {
@@ -118,7 +119,7 @@ fn ServerInfo_MenuDraw(ui: &mut Ui, m: &mut dyn MenuItems) {
             ui,
             c_dtoi(SCREEN_WIDTH as f64 * 0.50 - 8.0),
             y,
-            cstr(&key),
+            &cstr(&key),
             UI_RIGHT | UI_SMALLFONT,
             &color_red,
         );
@@ -227,7 +228,8 @@ pub fn UI_ServerInfoMenu(ui: &mut Ui) {
     trap_GetConfigString(CS_SERVERINFO as c_int, &mut m.info[..MAX_INFO_STRING as usize]);
 
     m.numlines = 0;
-    s = cstr(&m.info);
+    let owned = cstr(&m.info);
+    s = &owned;
     loop {
         let (key, _value) = Info_NextPair(&mut s);
         if key.as_bytes().is_empty() {

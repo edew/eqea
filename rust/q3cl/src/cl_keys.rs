@@ -85,7 +85,7 @@ pub struct Keys {
     pub chat_playerNum: c_int,
 }
 
-pub static KEYS: Global<Keys> = Global::new(Keys {
+q3shared::global!(pub static KEYS: Keys = Keys {
     keys: [NO_KEY; MAX_KEYS as usize],
     anykeydown: 0,
     key_overstrikeMode: 0,
@@ -96,7 +96,7 @@ pub static KEYS: Global<Keys> = Global::new(Keys {
     chatField: ZERO_FIELD,
     chat_team: 0,
     chat_playerNum: 0,
-});
+};);
 
 macro_rules! kn {
     ($n:literal, $k:expr) => {
@@ -347,10 +347,10 @@ pub fn Field_VariableSizeDraw(
     if size == SMALLCHAR_WIDTH {
         let color: [f32; 4] = [1.0; 4];
 
-        SCR_DrawSmallStringExt(cl, x, y, cstr(&str), &color, QFALSE);
+        SCR_DrawSmallStringExt(cl, x, y, &cstr(&str), &color, QFALSE);
     } else {
         // draw big string with drop shadow
-        SCR_DrawBigString(cl, x, y, cstr(&str), 1.0);
+        SCR_DrawBigString(cl, x, y, &cstr(&str), 1.0);
     }
 
     // draw the cursor
@@ -368,7 +368,7 @@ pub fn Field_VariableSizeDraw(
         cursorChar = 10;
     }
 
-    i = drawLen.wrapping_sub(Q_PrintStrlen(cstr(&str)).wrapping_add(1));
+    i = drawLen.wrapping_sub(Q_PrintStrlen(&cstr(&str)).wrapping_add(1));
 
     let cx = x.wrapping_add(edit.cursor.wrapping_sub(prestep).wrapping_sub(i).wrapping_mul(size));
     if size == SMALLCHAR_WIDTH {
@@ -376,7 +376,7 @@ pub fn Field_VariableSizeDraw(
     } else {
         str[0] = cursorChar as c_char;
         str[1] = 0;
-        SCR_DrawBigString(cl, cx, y, cstr(&str), 1.0);
+        SCR_DrawBigString(cl, cx, y, &cstr(&str), 1.0);
     }
     Ok(())
 }
@@ -608,7 +608,7 @@ pub fn Console_Key(g: &mut ClGuard, key: c_int) -> ComResult<()> {
         {
             let mut temp: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
-            Q_strncpyz(&mut temp, cstr(&k.g_consoleField.buffer));
+            Q_strncpyz(&mut temp, &cstr(&k.g_consoleField.buffer));
             com_sprintf!(&mut k.g_consoleField.buffer, c"\\%s", &temp);
             k.g_consoleField.cursor = k.g_consoleField.cursor.wrapping_add(1);
         }
@@ -617,7 +617,7 @@ pub fn Console_Key(g: &mut ClGuard, key: c_int) -> ComResult<()> {
 
         // leading slash is an explicit command
         if k.g_consoleField.buffer[0] == b'\\' as c_char || k.g_consoleField.buffer[0] == b'/' as c_char {
-            Cbuf_AddText(cstr(&k.g_consoleField.buffer[1..])); // valid command
+            Cbuf_AddText(&cstr(&k.g_consoleField.buffer[1..])); // valid command
             Cbuf_AddText(c"\n");
         } else {
             // other text will be chat messages
@@ -625,7 +625,7 @@ pub fn Console_Key(g: &mut ClGuard, key: c_int) -> ComResult<()> {
                 return Ok(()); // empty lines just scroll the console without adding to history
             } else {
                 Cbuf_AddText(c"cmd say ");
-                Cbuf_AddText(cstr(&k.g_consoleField.buffer));
+                Cbuf_AddText(&cstr(&k.g_consoleField.buffer));
                 Cbuf_AddText(c"\n");
             }
         }
@@ -760,7 +760,7 @@ pub fn Message_Key(cl: &mut ClState, key: c_int) -> ComResult<()> {
                 com_sprintf!(&mut buffer, c"say \"%s\"\n", &k.chatField.buffer);
             }
 
-            CL_AddReliableCommand(cl, cstr(&buffer))?;
+            CL_AddReliableCommand(cl, &cstr(&buffer))?;
         }
         cl.cls.keyCatchers &= !KEYCATCH_MESSAGE;
         Field_Clear(&mut k.chatField);
@@ -1039,7 +1039,7 @@ pub fn Key_Bind_f() -> ComResult<()> {
         i += 1;
     }
 
-    Key_SetBinding(b, cstr(&cmd));
+    Key_SetBinding(b, &cstr(&cmd));
     Ok(())
 }
 
@@ -1152,11 +1152,11 @@ pub fn CL_AddKeyUpCommands(key: c_int, kb: Option<&CStr>, time: c_uint) {
             // button commands add keynum and time as parms so that multiple
             // sources can be discriminated and subframe corrected
             com_sprintf!(&mut cmd, c"-%s %i %i\n", cstr(&button[1..]), key, time as c_int);
-            Cbuf_AddText(cstr(&cmd));
+            Cbuf_AddText(&cstr(&cmd));
             keyevent = true;
         } else if keyevent {
             // down-only command
-            Cbuf_AddText(cstr(button));
+            Cbuf_AddText(&cstr(button));
             Cbuf_AddText(c"\n");
         }
     });
@@ -1328,10 +1328,10 @@ fn key_event(g: &mut ClGuard, mut key: c_int, down: c_int, time: c_uint) -> ComR
                         // button commands add keynum and time as parms so that multiple
                         // sources can be discriminated and subframe corrected
                         com_sprintf!(&mut cmd, c"%s %i %i\n", button, key, time as c_int);
-                        Cbuf_AddText(cstr(&cmd));
+                        Cbuf_AddText(&cstr(&cmd));
                     } else {
                         // down-only command
-                        Cbuf_AddText(cstr(button));
+                        Cbuf_AddText(&cstr(button));
                         Cbuf_AddText(c"\n");
                     }
                 });

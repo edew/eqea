@@ -32,7 +32,7 @@ pub fn trap_Cvar_VariableValue(var_name: &CStr) -> f32 {
     let mut buf = [0 as c_char; 128];
 
     trap_Cvar_VariableStringBuffer(var_name, &mut buf);
-    atof(cstr(&buf))
+    atof(&cstr(&buf))
 }
 
 /// Info_SetValueForKey on an info string kept as a CString (the C's
@@ -87,7 +87,7 @@ pub fn G_ParseInfos(buf: &[c_char], max: c_int, infos: &mut Vec<CString>, g: &mu
             if token.as_bytes().is_empty() {
                 token = CString::from(c"<NULL>");
             }
-            Info_SetValueForKey(&mut info, cstr(&key), &token);
+            Info_SetValueForKey(&mut info, &cstr(&key), &token);
         }
         //NOTE: extra space for arena number
         G_Alloc(
@@ -148,7 +148,7 @@ fn G_LoadArenas(g: &mut Game) {
 
     trap_Cvar_Register(Some(&mut arenasFile), c"g_arenasFile", c"", CVAR_INIT | CVAR_ROM);
     if arenasFile.string[0] != 0 {
-        G_LoadArenasFromFile(cstr(&arenasFile.string), g);
+        G_LoadArenasFromFile(&cstr(&arenasFile.string), g);
     } else {
         G_LoadArenasFromFile(c"scripts/arenas.txt", g);
     }
@@ -165,8 +165,8 @@ fn G_LoadArenas(g: &mut Game) {
         dirlen = name.to_bytes().len() as c_int;
         Q_strncpyz(&mut filename, c"scripts/");
         // strcat in the C (see the module doc)
-        Q_strcat(&mut filename, name);
-        G_LoadArenasFromFile(cstr(&filename), g);
+        Q_strcat(&mut filename, &name);
+        G_LoadArenasFromFile(&cstr(&filename), g);
         i += 1;
         dirptr += dirlen as usize + 1;
     }
@@ -208,14 +208,14 @@ fn PlayerIntroSound(modelAndSkin: &CStr) {
     let mut skin: usize;
 
     Q_strncpyz(&mut model, modelAndSkin);
-    if let Some(slash) = Q_strrchr(cstr(&model), b'/' as c_int) {
+    if let Some(slash) = Q_strrchr(&cstr(&model), b'/' as c_int) {
         model[slash] = 0;
         skin = slash + 1;
     } else {
         skin = 0;
     }
 
-    if Q_stricmp(cstr(&model[skin..]), c"default") == 0 {
+    if Q_stricmp(&cstr(&model[skin..]), c"default") == 0 {
         skin = 0;
     }
 
@@ -240,7 +240,7 @@ fn bot_in_use(value: &CStr, team: c_int, g: &Game) -> bool {
             i += 1;
             continue;
         }
-        if Q_stricmp(value, cstr(&cl.pers.netname)) == 0 {
+        if Q_stricmp(value, &cstr(&cl.pers.netname)) == 0 {
             break;
         }
         i += 1;
@@ -503,7 +503,7 @@ pub fn G_CheckBotSpawn(g: &mut Game) {
 
         if g.cv.g_gametype.integer == GT_SINGLE_PLAYER {
             trap_GetUserinfo(g.botSpawnQueue[n].clientNum, &mut userinfo);
-            PlayerIntroSound(&Info_ValueForKey(cstr(&userinfo), c"model"));
+            PlayerIntroSound(&Info_ValueForKey(&cstr(&userinfo), c"model"));
         }
         n += 1;
     }
@@ -563,9 +563,9 @@ pub fn G_BotConnect(clientNum: c_int, restart: qboolean, g: &mut Game) -> qboole
 
     trap_GetUserinfo(clientNum, &mut userinfo);
 
-    Q_strncpyz(&mut settings.characterfile, &Info_ValueForKey(cstr(&userinfo), c"characterfile"));
-    settings.skill = atof(&Info_ValueForKey(cstr(&userinfo), c"skill"));
-    Q_strncpyz(&mut settings.team, &Info_ValueForKey(cstr(&userinfo), c"team"));
+    Q_strncpyz(&mut settings.characterfile, &Info_ValueForKey(&cstr(&userinfo), c"characterfile"));
+    settings.skill = atof(&Info_ValueForKey(&cstr(&userinfo), c"skill"));
+    Q_strncpyz(&mut settings.team, &Info_ValueForKey(&cstr(&userinfo), c"team"));
 
     if BotAISetupClient(clientNum, &mut settings, restart, g) == 0 {
         trap_DropClient(clientNum, c"BotAISetupClient failed", g);
@@ -665,7 +665,7 @@ fn G_AddBot(name: &CStr, skill: f32, team: &CStr, delay: c_int, altname: &CStr, 
     }
 
     // have the server allocate a client slot
-    clientNum = trap_BotAllocateClient();
+    clientNum = trap_BotAllocateClient(g);
     if clientNum == -1 {
         g_printf!(c"^1Unable to add bot.  All player slots are in use.\n");
         g_printf!(c"^1Start server with more 'open' slots (or check setting of sv_maxclients cvar).\n");
@@ -694,7 +694,7 @@ fn G_AddBot(name: &CStr, skill: f32, team: &CStr, delay: c_int, altname: &CStr, 
     bot.inuse = qtrue;
 
     // register the userinfo
-    trap_SetUserinfo(clientNum, cstr(&userinfo));
+    trap_SetUserinfo(clientNum, &cstr(&userinfo));
 
     // have it connect to the game as a normal client
     if ClientConnect(clientNum, qtrue, qtrue, g).is_some() {
@@ -739,7 +739,7 @@ pub fn Svcmd_AddBot_f(g: &mut Game) {
     if string[0] == 0 {
         skill = 4.0;
     } else {
-        skill = atof(cstr(&string));
+        skill = atof(&cstr(&string));
     }
 
     // team
@@ -750,13 +750,13 @@ pub fn Svcmd_AddBot_f(g: &mut Game) {
     if string[0] == 0 {
         delay = 0;
     } else {
-        delay = atoi(cstr(&string));
+        delay = atoi(&cstr(&string));
     }
 
     // alternative name
     trap_Argv(5, &mut altname);
 
-    G_AddBot(cstr(&name), skill, cstr(&team), delay, cstr(&altname), g);
+    G_AddBot(&cstr(&name), skill, &cstr(&team), delay, &cstr(&altname), g);
 
     // if this was issued during gameplay and we are playing locally,
     // go ahead and load the bot's media immediately
@@ -826,7 +826,8 @@ fn G_SpawnBots(botList: &CStr, baseDelay: c_int, g: &mut Game) {
     }
 
     Q_strncpyz(&mut bots, botList);
-    let bots = cstr(&bots).to_bytes();
+    let bots_c = cstr(&bots);
+    let bots = bots_c.to_bytes();
     let mut p = 0usize;
     delay = baseDelay;
     while p < bots.len() {
@@ -910,7 +911,7 @@ fn G_LoadBots(g: &mut Game) {
 
     trap_Cvar_Register(Some(&mut botsFile), c"g_botsFile", c"", CVAR_INIT | CVAR_ROM);
     if botsFile.string[0] != 0 {
-        G_LoadBotsFromFile(cstr(&botsFile.string), g);
+        G_LoadBotsFromFile(&cstr(&botsFile.string), g);
     } else {
         G_LoadBotsFromFile(c"scripts/bots.txt", g);
     }
@@ -927,8 +928,8 @@ fn G_LoadBots(g: &mut Game) {
         dirlen = name.to_bytes().len() as c_int;
         Q_strncpyz(&mut filename, c"scripts/");
         // strcat in the C (see the module doc)
-        Q_strcat(&mut filename, name);
-        G_LoadBotsFromFile(cstr(&filename), g);
+        Q_strcat(&mut filename, &name);
+        G_LoadBotsFromFile(&cstr(&filename), g);
         i += 1;
         dirptr += dirlen as usize + 1;
     }
@@ -975,8 +976,8 @@ pub fn G_InitBots(restart: qboolean, g: &mut Game) {
 
     if g.cv.g_gametype.integer == GT_SINGLE_PLAYER {
         trap_GetServerinfo(&mut serverinfo);
-        Q_strncpyz(&mut map, &Info_ValueForKey(cstr(&serverinfo), c"mapname"));
-        let Some(arenainfo) = G_GetArenaInfoByMap(cstr(&map), g) else {
+        Q_strncpyz(&mut map, &Info_ValueForKey(&cstr(&serverinfo), c"mapname"));
+        let Some(arenainfo) = G_GetArenaInfoByMap(&cstr(&map), g) else {
             return;
         };
 

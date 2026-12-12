@@ -196,7 +196,7 @@ fn UI_SPPostgameMenu_DrawAwardsMedals(ui: &mut Ui, p: &postgameMenuInfo_t, max: 
             com_sprintf!(&mut buf, c"%i", amount);
         }
 
-        UI_DrawString(ui, x + 24, y + 52, cstr(&buf), UI_CENTER, &color_yellow);
+        UI_DrawString(ui, x + 24, y + 52, &cstr(&buf), UI_CENTER, &color_yellow);
     }
 }
 
@@ -245,7 +245,7 @@ fn UI_SPPostgameMenu_MenuDrawScoreLine(ui: &mut Ui, p: &postgameMenuInfo_t, mut 
         rank &= !RANK_TIED_FLAG;
     }
     trap_GetConfigString(CS_PLAYERS.wrapping_add(p.clientNums[n as usize]), &mut info);
-    Q_strncpyz(&mut name, &Info_ValueForKey(cstr(&info), c"n"));
+    Q_strncpyz(&mut name, &Info_ValueForKey(&cstr(&info), c"n"));
     Q_CleanStr(&mut name);
 
     UI_DrawString(
@@ -268,7 +268,7 @@ fn UI_SPPostgameMenu_MenuDraw(ui: &mut Ui, m: &mut dyn MenuItems) {
     let p = m.state::<postgameMenuInfo_t>();
 
     trap_GetConfigString(CS_SYSTEMINFO, &mut info);
-    let serverId = atoi(&Info_ValueForKey(cstr(&info), c"sv_serverid"));
+    let serverId = atoi(&Info_ValueForKey(&cstr(&info), c"sv_serverid"));
     if serverId != p.serverId {
         UI_PopMenu(ui);
         return;
@@ -276,10 +276,10 @@ fn UI_SPPostgameMenu_MenuDraw(ui: &mut Ui, m: &mut dyn MenuItems) {
 
     // phase 1
     if p.numClients > 2 {
-        UI_DrawProportionalString(ui, 510, 480 - 64 - PROP_HEIGHT, cstr(&p.placeNames[2]), UI_CENTER, &color_white);
+        UI_DrawProportionalString(ui, 510, 480 - 64 - PROP_HEIGHT, &cstr(&p.placeNames[2]), UI_CENTER, &color_white);
     }
-    UI_DrawProportionalString(ui, 130, 480 - 64 - PROP_HEIGHT, cstr(&p.placeNames[1]), UI_CENTER, &color_white);
-    UI_DrawProportionalString(ui, 320, 480 - 64 - 2 * PROP_HEIGHT, cstr(&p.placeNames[0]), UI_CENTER, &color_white);
+    UI_DrawProportionalString(ui, 130, 480 - 64 - PROP_HEIGHT, &cstr(&p.placeNames[1]), UI_CENTER, &color_white);
+    UI_DrawProportionalString(ui, 320, 480 - 64 - 2 * PROP_HEIGHT, &cstr(&p.placeNames[0]), UI_CENTER, &color_white);
 
     if p.phase == 1 {
         let timer = ui.uis.realtime.wrapping_sub(p.starttime);
@@ -437,16 +437,16 @@ fn Prepname(p: &mut postgameMenuInfo_t, index: c_int) {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
 
     trap_GetConfigString(CS_PLAYERS.wrapping_add(p.clientNums[index as usize]), &mut info);
-    Q_strncpyz(&mut name, &Info_ValueForKey(cstr(&info), c"n"));
+    Q_strncpyz(&mut name, &Info_ValueForKey(&cstr(&info), c"n"));
     Q_CleanStr(&mut name);
     let mut len = cstr(&name).to_bytes().len();
 
-    while len != 0 && UI_ProportionalStringWidth(cstr(&name)) > 256 {
+    while len != 0 && UI_ProportionalStringWidth(&cstr(&name)) > 256 {
         len -= 1;
         name[len] = 0;
     }
 
-    Q_strncpyz(&mut p.placeNames[index as usize], cstr(&name));
+    Q_strncpyz(&mut p.placeNames[index as usize], &cstr(&name));
 }
 
 /*
@@ -464,19 +464,19 @@ pub fn UI_SPPostgameMenu_f(ui: &mut Ui) {
     let p = &mut *postgameMenuInfo_box;
 
     trap_GetConfigString(CS_SYSTEMINFO, &mut info);
-    p.serverId = atoi(&Info_ValueForKey(cstr(&info), c"sv_serverid"));
+    p.serverId = atoi(&Info_ValueForKey(&cstr(&info), c"sv_serverid"));
 
     trap_GetConfigString(CS_SERVERINFO, &mut info);
-    Q_strncpyz(&mut map, &Info_ValueForKey(cstr(&info), c"mapname"));
-    let Some(arena) = UI_GetArenaInfoByMap(ui, cstr(&map)) else {
+    Q_strncpyz(&mut map, &Info_ValueForKey(&cstr(&info), c"mapname"));
+    let Some(arena) = UI_GetArenaInfoByMap(ui, &cstr(&map)) else {
         // the C built the menu in its static: a postgame menu on the
         // stack is left as far as this got
         ui.try_with_menu::<postgameMenuInfo_t, _>(|_, live| *live = *p);
         return;
     };
-    Q_strncpyz(&mut arenainfo, arena);
+    Q_strncpyz(&mut arenainfo, &arena);
 
-    p.level = atoi(&Info_ValueForKey(cstr(&arenainfo), c"num"));
+    p.level = atoi(&Info_ValueForKey(&cstr(&arenainfo), c"num"));
 
     p.numClients = atoi(&UI_Argv(1));
     let playerClientNum = atoi(&UI_Argv(2));

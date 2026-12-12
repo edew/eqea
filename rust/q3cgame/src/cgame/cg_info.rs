@@ -32,13 +32,13 @@ fn CG_DrawLoadingIcons(cx: Cx) {
     }
 }
 
-pub fn CG_LoadingString(mut cx: Cx, s: &CStr) {
+pub fn CG_LoadingString(cx: Cx, s: &CStr) {
     Q_strncpyz(&mut cx.cg.infoScreenText, s);
 
     update_screen(cx);
 }
 
-pub fn CG_LoadingItem(mut cx: Cx, itemNum: c_int) {
+pub fn CG_LoadingItem(cx: Cx, itemNum: c_int) {
     let item = &bg_itemlist[itemNum as usize];
 
     if let Some(icon) = item.icon {
@@ -53,7 +53,7 @@ pub fn CG_LoadingItem(mut cx: Cx, itemNum: c_int) {
     CG_LoadingString(cx, item.pickup_name.unwrap_or(c""));
 }
 
-pub fn CG_LoadingClient(mut cx: Cx, clientNum: c_int) {
+pub fn CG_LoadingClient(cx: Cx, clientNum: c_int) {
     let mut personality = [0 as c_char; MAX_QPATH as usize];
     let mut model = [0 as c_char; MAX_QPATH as usize];
     let mut iconName = [0 as c_char; MAX_QPATH as usize];
@@ -64,7 +64,7 @@ pub fn CG_LoadingClient(mut cx: Cx, clientNum: c_int) {
         let k = cx.loadingPlayerIconCount as usize;
         Q_strncpyz(&mut model, &Info_ValueForKey(&info, c"model"));
         // the skin is what follows the last '/' of the model, which is cut there
-        let skin: CString = match Q_strrchr(cstr(&model), b'/' as c_int) {
+        let skin: CString = match Q_strrchr(&cstr(&model), b'/' as c_int) {
             Some(off) => {
                 model[off] = 0;
                 cstr(&model[off + 1..]).to_owned()
@@ -74,14 +74,14 @@ pub fn CG_LoadingClient(mut cx: Cx, clientNum: c_int) {
 
         com_sprintf!(&mut iconName, c"models/players/%s/icon_%s.tga", cstr(&model), &skin);
 
-        cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(&iconName));
+        cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(&cstr(&iconName));
         if cx.loadingPlayerIcons[k] == 0 {
             com_sprintf!(&mut iconName, c"models/players/characters/%s/icon_%s.tga", cstr(&model), &skin);
-            cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(&iconName));
+            cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(&cstr(&iconName));
         }
         if cx.loadingPlayerIcons[k] == 0 {
             com_sprintf!(&mut iconName, c"models/players/%s/icon_%s.tga", DEFAULT_MODEL, c"default");
-            cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(&iconName));
+            cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(&cstr(&iconName));
         }
         if cx.loadingPlayerIcons[k] != 0 {
             cx.loadingPlayerIconCount += 1;
@@ -95,7 +95,7 @@ pub fn CG_LoadingClient(mut cx: Cx, clientNum: c_int) {
         trap_S_RegisterSound(&va!(c"sound/player/announce/%s.wav", cstr(&personality)), true);
     }
 
-    CG_LoadingString(cx, cstr(&personality));
+    CG_LoadingString(cx, &cstr(&personality));
 }
 
 /// The style of every line of CG_DrawInformation
@@ -156,11 +156,11 @@ pub fn CG_DrawInformation(cx: Cx) {
 
     // don't print server lines if playing a local game
     trap_Cvar_VariableStringBuffer(c"sv_running", &mut buf);
-    if atoi(cstr(&buf)) == 0 {
+    if atoi(&cstr(&buf)) == 0 {
         // server hostname
         Q_strncpyz(&mut buf, &Info_ValueForKey(&info, c"sv_hostname"));
         Q_CleanStr(&mut buf);
-        UI_DrawProportionalString(cx, 320, y, cstr(&buf), INFO_STYLE, white);
+        UI_DrawProportionalString(cx, 320, y, &cstr(&buf), INFO_STYLE, white);
         y += PROP_HEIGHT;
 
         // pure server

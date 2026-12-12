@@ -67,7 +67,7 @@ pub fn CG_PlaceString(_cx: Cx, mut rank: c_int) -> CString {
 CG_Obituary
 =============
 */
-fn CG_Obituary(mut cx: Cx, ent: &entityState_t) {
+fn CG_Obituary(cx: Cx, ent: &entityState_t) {
     let mod_: c_int;
     let target: c_int;
     let mut attacker: c_int;
@@ -206,7 +206,7 @@ fn CG_Obituary(mut cx: Cx, ent: &entityState_t) {
         Q_strcat(&mut attackerName, c"^7");
         // check for kill messages about the current clientNum
         if target == cx.cg.snap().ps.clientNum {
-            Q_strncpyz(&mut cx.cg.killerName, cstr(&attackerName));
+            Q_strncpyz(&mut cx.cg.killerName, &cstr(&attackerName));
         }
     } else {
         attacker = ENTITYNUM_WORLD;
@@ -292,7 +292,7 @@ fn CG_Obituary(mut cx: Cx, ent: &entityState_t) {
 CG_UseItem
 ===============
 */
-fn CG_UseItem(mut cx: Cx, cent: EntRef) {
+fn CG_UseItem(cx: Cx, cent: EntRef) {
     let mut itemNum: c_int;
     let clientNum: c_int;
     let item: usize;
@@ -350,7 +350,7 @@ CG_ItemPickup
 A new item was picked up this frame
 ================
 */
-fn CG_ItemPickup(mut cx: Cx, itemNum: c_int) {
+fn CG_ItemPickup(cx: Cx, itemNum: c_int) {
     cx.cg.itemPickup = itemNum;
     cx.cg.itemPickupTime = cx.cg.time;
     cx.cg.itemPickupBlendTime = cx.cg.time;
@@ -371,7 +371,7 @@ CG_PainEvent
 Also called by playerstate transition
 ================
 */
-pub fn CG_PainEvent(mut cx: Cx, cent: EntRef, health: c_int) {
+pub fn CG_PainEvent(cx: Cx, cent: EntRef, health: c_int) {
     let snd: &CStr;
 
     // don't do more than two pain sounds a second
@@ -431,7 +431,7 @@ fn taunt(cx: Cx, number: c_int, cmd: &[u8]) {
     );
 }
 
-pub fn CG_EntityEvent(mut cx: Cx, cent: EntRef, position: &vec3_t) {
+pub fn CG_EntityEvent(cx: Cx, cent: EntRef, position: &vec3_t) {
     let mut es: entityState_t;
     let event: c_int;
     let mut dir: vec3_t = [0.0; 3];
@@ -1138,7 +1138,7 @@ pub fn CG_EntityEvent(mut cx: Cx, cent: EntRef, position: &vec3_t) {
 
 /// EV_GLOBAL_TEAM_SOUND of CG_EntityEvent: the team announcements, by
 /// the event's parameter.
-fn CG_GlobalTeamSound(mut cx: Cx, parm: c_int) {
+fn CG_GlobalTeamSound(cx: Cx, parm: c_int) {
     let team = cx.cgs.clientinfo[cx.cg.clientNum as usize].team;
     #[cfg(missionpack)]
     let onefctf = cx.cgs.gametype == GT_1FCTF;
@@ -1252,7 +1252,7 @@ CG_CheckEvents
 
 ==============
 */
-pub fn CG_CheckEvents(mut cx: Cx, cent: EntRef) {
+pub fn CG_CheckEvents(cx: Cx, cent: EntRef) {
     // check for event-only entities
     if cx.cent(cent).currentState.eType > ET_EVENTS {
         if cx.cent(cent).previousEvent != 0 {

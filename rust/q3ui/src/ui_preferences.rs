@@ -3,6 +3,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
+use std::borrow::Cow;
 use super::*;
 
 const ART_FRAMEL: &CStr = c"menu/art/frame2_l";
@@ -164,7 +165,7 @@ fn Crosshair_Draw(ui: &mut Ui, m: &mut dyn MenuItems, self_: ItemId) {
         UI_DrawChar(ui, x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, color);
     }
 
-    UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, m.str(s.generic.name).unwrap_or(c""), style | UI_RIGHT, color);
+    UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, &m.str(s.generic.name).unwrap_or(Cow::Borrowed(c"")), style | UI_RIGHT, color);
     if s.curvalue == 0 {
         return;
     }

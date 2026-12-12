@@ -26,6 +26,7 @@ use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, CStr, CString};
 
 use crate::c_ftoi;
 use q3core::cstr_raw::bytes;
+use std::borrow::Cow;
 
 /// One argument of a formatted call, as the C passes it to `...`
 pub trait QvmArg {
@@ -43,7 +44,7 @@ pub trait QvmArg {
         None
     }
     /// a string argument's bytes, without the terminator
-    fn as_str(&self) -> Option<&[u8]> {
+    fn as_str(&self) -> Option<Cow<'_, [u8]>> {
         None
     }
 }
@@ -83,32 +84,32 @@ impl QvmArg for Option<&CStr> {
     fn as_int(&self) -> Option<i64> {
         Some(self.map_or(0, |s| s.as_ptr() as usize as i64))
     }
-    fn as_str(&self) -> Option<&[u8]> {
-        self.map(CStr::to_bytes)
+    fn as_str(&self) -> Option<Cow<'_, [u8]>> {
+        self.map(|s| Cow::Borrowed(s.to_bytes()))
     }
 }
 
 impl QvmArg for &CStr {
-    fn as_str(&self) -> Option<&[u8]> {
-        Some(self.to_bytes())
+    fn as_str(&self) -> Option<Cow<'_, [u8]>> {
+        Some(Cow::Borrowed(self.to_bytes()))
     }
 }
 
 impl QvmArg for &CString {
-    fn as_str(&self) -> Option<&[u8]> {
-        Some(self.to_bytes())
+    fn as_str(&self) -> Option<Cow<'_, [u8]>> {
+        Some(Cow::Borrowed(self.to_bytes()))
     }
 }
 
 impl QvmArg for CString {
-    fn as_str(&self) -> Option<&[u8]> {
-        Some(self.to_bytes())
+    fn as_str(&self) -> Option<Cow<'_, [u8]>> {
+        Some(Cow::Borrowed(self.to_bytes()))
     }
 }
 
 impl QvmArg for &str {
-    fn as_str(&self) -> Option<&[u8]> {
-        Some(self.as_bytes())
+    fn as_str(&self) -> Option<Cow<'_, [u8]>> {
+        Some(Cow::Borrowed(self.as_bytes()))
     }
 }
 
@@ -118,26 +119,26 @@ fn until_nul(b: &[u8]) -> &[u8] {
 }
 
 impl QvmArg for &[c_char] {
-    fn as_str(&self) -> Option<&[u8]> {
-        Some(until_nul(bytes(self)))
+    fn as_str(&self) -> Option<Cow<'_, [u8]>> {
+        Some(Cow::Owned(until_nul(&bytes(self)).to_vec()))
     }
 }
 
 impl QvmArg for &mut [c_char] {
-    fn as_str(&self) -> Option<&[u8]> {
-        Some(until_nul(bytes(self)))
+    fn as_str(&self) -> Option<Cow<'_, [u8]>> {
+        Some(Cow::Owned(until_nul(&bytes(self)).to_vec()))
     }
 }
 
 impl<const N: usize> QvmArg for &[c_char; N] {
-    fn as_str(&self) -> Option<&[u8]> {
-        Some(until_nul(bytes(&self[..])))
+    fn as_str(&self) -> Option<Cow<'_, [u8]>> {
+        Some(Cow::Owned(until_nul(&bytes(&self[..])).to_vec()))
     }
 }
 
 impl<const N: usize> QvmArg for [c_char; N] {
-    fn as_str(&self) -> Option<&[u8]> {
-        Some(until_nul(bytes(self)))
+    fn as_str(&self) -> Option<Cow<'_, [u8]>> {
+        Some(Cow::Owned(until_nul(&bytes(self)).to_vec()))
     }
 }
 

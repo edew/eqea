@@ -100,6 +100,7 @@ pub mod error;
 pub use q3core::cvar;
 pub use q3core::global;
 pub mod index;
+pub mod lent;
 pub use q3core::libc;
 pub mod modules;
 pub mod q_math;

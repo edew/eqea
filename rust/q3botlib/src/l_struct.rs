@@ -16,7 +16,7 @@ const MAX_STRINGFIELD_U: usize = MAX_STRINGFIELD as usize;
 
 pub(crate) fn FindField<T>(defs: &'static [fielddef_t<T>], name: &[c_char]) -> Option<&'static fielddef_t<T>> {
     let name = cstr(name);
-    defs.iter().find(|d| d.name == name)
+    defs.iter().find(|d| *d.name == *name)
 }
 
 /// `Maximum(x, y)` / `Minimum(x, y)` of a long and a float: the ?: makes

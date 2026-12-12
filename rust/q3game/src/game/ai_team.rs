@@ -71,7 +71,7 @@ pub fn BotValidTeamLeader(bs: usize, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     let teamleader = g.bs(bs).teamleader;
-    if ClientFromName(cstr(&teamleader), g) == -1 {
+    if ClientFromName(&cstr(&teamleader), g) == -1 {
         return qfalse as c_int;
     }
     qtrue as c_int
@@ -94,12 +94,12 @@ pub fn BotNumTeamMates(bs: usize, g: &mut Game) -> c_int {
     while i < g.ai.BotNumTeamMates_maxclients && i < MAX_CLIENTS {
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
-        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(cstr(&buf), c"n").to_bytes().is_empty() {
+        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(&cstr(&buf), c"n").to_bytes().is_empty() {
             i += 1;
             continue;
         }
         //skip spectators
-        if atoi(&Info_ValueForKey(cstr(&buf), c"t")) == TEAM_SPECTATOR as c_int {
+        if atoi(&Info_ValueForKey(&cstr(&buf), c"t")) == TEAM_SPECTATOR as c_int {
             i += 1;
             continue;
         }
@@ -174,12 +174,12 @@ pub fn BotSortTeamMatesByBaseTravelTime(
     while i < g.ai.BotSortTeamMatesByBaseTravelTime_maxclients && i < MAX_CLIENTS {
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
-        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(cstr(&buf), c"n").to_bytes().is_empty() {
+        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(&cstr(&buf), c"n").to_bytes().is_empty() {
             i += 1;
             continue;
         }
         //skip spectators
-        if atoi(&Info_ValueForKey(cstr(&buf), c"t")) == TEAM_SPECTATOR as c_int {
+        if atoi(&Info_ValueForKey(&cstr(&buf), c"t")) == TEAM_SPECTATOR as c_int {
             i += 1;
             continue;
         }
@@ -225,7 +225,8 @@ pub fn BotSetTeamMateTaskPreference(_bs: usize, teammate: c_int, preference: c_i
     ClientName(teammate, &mut teammatename);
     // strcpy: the name is at most MAX_NETNAME - 1 characters, the field has 36 bytes
     let name = &mut g.ai.ctftaskpreferences[teammate as usize].name;
-    let src = cstr(&teammatename).to_bytes_with_nul();
+    let src = cstr(&teammatename);
+    let src = src.to_bytes_with_nul();
     for (d, &b) in name.iter_mut().zip(src) {
         *d = b as c_char;
     }
@@ -243,7 +244,7 @@ pub fn BotGetTeamMateTaskPreference(_bs: usize, teammate: c_int, g: &mut Game) -
         return 0;
     }
     ClientName(teammate, &mut teammatename);
-    if Q_stricmp(cstr(&teammatename), cstr(&g.ai.ctftaskpreferences[teammate as usize].name)) != 0 {
+    if Q_stricmp(&cstr(&teammatename), &cstr(&g.ai.ctftaskpreferences[teammate as usize].name)) != 0 {
         return 0;
     }
     g.ai.ctftaskpreferences[teammate as usize].preference
@@ -311,7 +312,7 @@ pub fn BotSayTeamOrderAlways(bs: usize, toclient: c_int, g: &mut Game) {
         ClientName(g.bs(bs).client, &mut name);
         // EC"(%s"EC")"EC": %s"
         com_sprintf!(&mut teamchat, c"\x19(%s\x19)\x19: %s", cstr(&name), cstr(&buf));
-        trap_BotQueueConsoleMessage(g.bs(bs).cs, CMS_CHAT, cstr(&teamchat));
+        trap_BotQueueConsoleMessage(g.bs(bs).cs, CMS_CHAT, &cstr(&teamchat));
     } else {
         trap_BotEnterChat(g.bs(bs).cs, toclient, CHAT_TELL, g);
     }
@@ -912,12 +913,12 @@ pub fn BotTeamOrders(bs: usize, g: &mut Game) {
     while i < g.ai.BotTeamOrders_maxclients && i < MAX_CLIENTS {
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
-        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(cstr(&buf), c"n").to_bytes().is_empty() {
+        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(&cstr(&buf), c"n").to_bytes().is_empty() {
             i += 1;
             continue;
         }
         //skip spectators
-        if atoi(&Info_ValueForKey(cstr(&buf), c"t")) == TEAM_SPECTATOR as c_int {
+        if atoi(&Info_ValueForKey(&cstr(&buf), c"t")) == TEAM_SPECTATOR as c_int {
             i += 1;
             continue;
         }
@@ -1791,7 +1792,7 @@ pub fn BotTeamAI(bs: usize, g: &mut Game) {
 
     //return if this bot is NOT the team leader
     ClientName(g.bs(bs).client, &mut netname);
-    if Q_stricmp(cstr(&netname), cstr(&g.bs(bs).teamleader)) != 0 {
+    if Q_stricmp(&cstr(&netname), &cstr(&g.bs(bs).teamleader)) != 0 {
         return;
     }
     //

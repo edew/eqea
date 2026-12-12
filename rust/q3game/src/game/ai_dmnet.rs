@@ -50,8 +50,8 @@ use q3core::cstr_raw::cstr;
 
 /// `BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, fov, ent)`
 fn bot_entity_visible(bs: usize, fov: f32, ent: c_int, g: &mut Game) -> f32 {
-    let b = g.bs(bs);
-    BotEntityVisible(b.entitynum, &b.eye, &b.viewangles, fov, ent)
+    let (en, eye, va) = { let b = g.bs(bs); (b.entitynum, b.eye, b.viewangles) };
+    BotEntityVisible(en, &eye, &va, fov, ent, g)
 }
 
 /// botai_initial_chat! for this file: the variables are evaluated (they
@@ -165,7 +165,8 @@ pub fn BotGetAirGoal(bs: usize, goal: &mut bot_goal_t, g: &mut Game) -> c_int {
         &maxs,
         &end,
         entitynum,
-        CONTENTS_SOLID | CONTENTS_PLAYERCLIP);
+        CONTENTS_SOLID | CONTENTS_PLAYERCLIP,
+        g);
     //trace down until we hit water
     VectorCopy(&bsptrace.endpos, &mut end);
     BotAI_Trace(
@@ -175,7 +176,8 @@ pub fn BotGetAirGoal(bs: usize, goal: &mut bot_goal_t, g: &mut Game) -> c_int {
         &maxs,
         &origin,
         entitynum,
-        CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA);
+        CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA,
+        g);
     //if we found the water surface
     if bsptrace.fraction > 0.0 {
         let areanum = BotPointAreaNum(&bsptrace.endpos);
@@ -201,8 +203,8 @@ pub fn BotGetAirGoal(bs: usize, goal: &mut bot_goal_t, g: &mut Game) -> c_int {
 
 /// `trap_BotChooseNBGItem(bs->gs, bs->origin, bs->inventory, tfl, ltg, range)`
 fn BotChooseNBGItem(bs: usize, tfl: c_int, ltg: Option<&bot_goal_t>, range: f32, g: &mut Game) -> c_int {
-    let b = g.bs(bs);
-    trap_BotChooseNBGItem(b.gs, &b.origin, &b.inventory, tfl, ltg, range)
+    let (gs, origin, inventory) = { let b = g.bs(bs); (b.gs, b.origin, b.inventory) };
+    trap_BotChooseNBGItem(gs, &origin, &inventory, tfl, ltg, range, g)
 }
 
 /*
@@ -225,7 +227,7 @@ pub fn BotGoForAir(bs: usize, tfl: c_int, ltg: Option<&bot_goal_t>, range: f32, 
             while BotChooseNBGItem(bs, tfl, ltg, range, g) != 0 {
                 trap_BotGetTopGoal(g.bs(bs).gs, &mut goal);
                 //if the goal is not in water
-                if trap_AAS_PointContents(&goal.origin) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) == 0 {
+                if trap_AAS_PointContents(&goal.origin, g) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) == 0 {
                     return qtrue as c_int;
                 }
                 trap_BotPopGoal(g.bs(bs).gs);
@@ -284,15 +286,15 @@ BotReachedGoal
 pub fn BotReachedGoal(bs: usize, goal: &bot_goal_t, g: &mut Game) -> c_int {
     if goal.flags & GFL_ITEM != 0 {
         //if touching the goal
-        if trap_BotTouchingGoal(&g.bs(bs).origin, goal) != 0 {
+        if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, goal, g) }) != 0 {
             if goal.flags & GFL_DROPPED == 0 {
                 trap_BotSetAvoidGoalTime(g.bs(bs).gs, goal.number, -1.0);
             }
             return qtrue as c_int;
         }
         //if the goal isn't there
-        let b = g.bs(bs);
-        if trap_BotItemGoalInVisButNotVisible(b.entitynum, &b.eye, &b.viewangles, goal) != 0 {
+        let (en, eye, va) = { let b = g.bs(bs); (b.entitynum, b.eye, b.viewangles) };
+        if trap_BotItemGoalInVisButNotVisible(en, &eye, &va, goal, g) != 0 {
             /*
             float avoidtime;
             int t;
@@ -314,7 +316,7 @@ pub fn BotReachedGoal(bs: usize, goal: &bot_goal_t, g: &mut Game) -> c_int {
                 if g.bs(bs).origin[1] > goal.origin[1] + goal.mins[1]
                     && g.bs(bs).origin[1] < goal.origin[1] + goal.maxs[1]
                 {
-                    if trap_AAS_Swimming(&g.bs(bs).origin) == 0 {
+                    if ({ let o = g.bs(bs).origin; trap_AAS_Swimming(&o, g) }) == 0 {
                         return qtrue as c_int;
                     }
                 }
@@ -322,7 +324,7 @@ pub fn BotReachedGoal(bs: usize, goal: &bot_goal_t, g: &mut Game) -> c_int {
         }
     } else if goal.flags & GFL_AIR != 0 {
         //if touching the goal
-        if trap_BotTouchingGoal(&g.bs(bs).origin, goal) != 0 {
+        if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, goal, g) }) != 0 {
             return qtrue as c_int;
         }
         //if the bot got air
@@ -331,7 +333,7 @@ pub fn BotReachedGoal(bs: usize, goal: &bot_goal_t, g: &mut Game) -> c_int {
         }
     } else {
         //if touching the goal
-        if trap_BotTouchingGoal(&g.bs(bs).origin, goal) != 0 {
+        if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, goal, g) }) != 0 {
             return qtrue as c_int;
         }
     }
@@ -361,7 +363,7 @@ pub fn BotGetItemLongTermGoal(bs: usize, tfl: c_int, goal: &mut bot_goal_t, g: &
         //BotAI_Print(PRT_MESSAGE, "%s: choosing new ltg\n", ClientName(bs->client, netname, sizeof(netname)));
         //choose a new goal
         //BotAI_Print(PRT_MESSAGE, "%6.1f client %d: BotChooseLTGItem\n", FloatTime(g), bs->client);
-        if ({ let b = g.bs(bs); trap_BotChooseLTGItem(b.gs, &b.origin, &b.inventory, tfl) }) != 0 {
+        if ({ let (gs, origin, inventory) = { let b = g.bs(bs); (b.gs, b.origin, b.inventory) }; trap_BotChooseLTGItem(gs, &origin, &inventory, tfl, g) }) != 0 {
             /*
             char buf[128];
             //get the goal at the top of the stack
@@ -376,7 +378,7 @@ pub fn BotGetItemLongTermGoal(bs: usize, tfl: c_int, goal: &mut bot_goal_t, g: &
             //trap_BotDumpAvoidGoals(bs->gs);
             //reset the avoid goals and the avoid reach
             trap_BotResetAvoidGoals(g.bs(bs).gs);
-            trap_BotResetAvoidReach(g.bs(bs).ms);
+            trap_BotResetAvoidReach(g.bs(bs).ms, g);
         }
         //get the goal at the top of the stack
         return trap_BotGetTopGoal(g.bs(bs).gs, &mut *goal);
@@ -457,7 +459,7 @@ pub fn BotGetLongTermGoal(
             //if close just stand still there
             VectorSubtract(&entinfo.origin, &g.bs(bs).origin, &mut dir);
             if VectorLengthSquared(&dir) < Square(100) {
-                trap_BotResetAvoidReach(g.bs(bs).ms);
+                trap_BotResetAvoidReach(g.bs(bs).ms, g);
                 return qfalse as c_int;
             }
         } else {
@@ -531,7 +533,7 @@ pub fn BotGetLongTermGoal(
                                 if DotProduct(&dir, &dir2) > 0.7 {
                                     // back up
                                     BotSetupForMovement(bs, g);
-                                    trap_BotMoveInDirection(g.bs(bs).ms, &dir2, 400.0, MOVE_WALK);
+                                    trap_BotMoveInDirection(g.bs(bs).ms, &dir2, 400.0, MOVE_WALK, g);
                                 }
                             }
                         }
@@ -546,7 +548,7 @@ pub fn BotGetLongTermGoal(
                     }
                 }
                 //don't crouch when swimming
-                if trap_AAS_Swimming(&g.bs(bs).origin) != 0 {
+                if ({ let o = g.bs(bs).origin; trap_AAS_Swimming(&o, g) }) != 0 {
                     g.bs(bs).attackcrouch_time = FloatTime(g) - 1.0;
                 }
                 //if not arrived yet or arived some time ago
@@ -590,7 +592,7 @@ pub fn BotGetLongTermGoal(
                 let tfl = g.bs(bs).tfl;
                 let teamgoal = g.bs(bs).teamgoal;
                 if BotGoForAir(bs, tfl, Some(&teamgoal), 400.0, g) != 0 {
-                    trap_BotResetLastAvoidReach(g.bs(bs).ms);
+                    trap_BotResetLastAvoidReach(g.bs(bs).ms, g);
                     //get the goal at the top of the stack
                     //trap_BotGetTopGoal(bs->gs, &tmpgoal);
                     //trap_BotGoalName(tmpgoal.number, buf, 144);
@@ -601,7 +603,7 @@ pub fn BotGetLongTermGoal(
                     return qfalse as c_int;
                 }
                 //
-                trap_BotResetAvoidReach(g.bs(bs).ms);
+                trap_BotResetAvoidReach(g.bs(bs).ms, g);
                 return qfalse as c_int;
             }
         }
@@ -655,7 +657,7 @@ pub fn BotGetLongTermGoal(
         //if very close... go away for some time
         VectorSubtract(&goal.origin, &g.bs(bs).origin, &mut dir);
         if VectorLengthSquared(&dir) < Square(70) {
-            trap_BotResetAvoidReach(g.bs(bs).ms);
+            trap_BotResetAvoidReach(g.bs(bs).ms, g);
             g.bs(bs).defendaway_time = FloatTime(g) + 3.0 + 3.0 * random();
             if BotHasPersistantPowerupAndWeapon(bs, g) != 0 {
                 g.bs(bs).defendaway_range = 100.0;
@@ -707,7 +709,7 @@ pub fn BotGetLongTermGoal(
             g.bs(bs).ltgtype = 0;
         }
         //
-        if ({ let b = g.bs(bs); trap_BotItemGoalInVisButNotVisible(b.entitynum, &b.eye, &b.viewangles, goal) }) != 0 {
+        if ({ let (en, eye, va) = { let b = g.bs(bs); (b.entitynum, b.eye, b.viewangles) }; trap_BotItemGoalInVisButNotVisible(en, &eye, &va, goal, g) }) != 0 {
             trap_BotGoalName(g.bs(bs).teamgoal.number, &mut buf);
             botai_initial_chat!(g, bs, c"getitem_notthere", cstr(&buf));
             trap_BotEnterChat(g.bs(bs).cs, g.bs(bs).decisionmaker, CHAT_TELL, g);
@@ -784,11 +786,11 @@ pub fn BotGetLongTermGoal(
                 trap_EA_Crouch(g.bs(bs).client);
             }
             //don't crouch when swimming
-            if trap_AAS_Swimming(&g.bs(bs).origin) != 0 {
+            if ({ let o = g.bs(bs).origin; trap_AAS_Swimming(&o, g) }) != 0 {
                 g.bs(bs).attackcrouch_time = FloatTime(g) - 1.0;
             }
             //make sure the bot is not gonna drown
-            if ({ let b = g.bs(bs); trap_PointContents(&b.eye, b.entitynum) }) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0
+            if ({ let (eye, en) = { let b = g.bs(bs); (b.eye, b.entitynum) }; trap_PointContents(&eye, en, g) }) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0
             {
                 if g.bs(bs).ltgtype == LTG_CAMPORDER {
                     botai_initial_chat!(g, bs, c"camp_stop");
@@ -805,7 +807,7 @@ pub fn BotGetLongTermGoal(
                 //FIXME: move around a bit
             }
             //
-            trap_BotResetAvoidReach(g.bs(bs).ms);
+            trap_BotResetAvoidReach(g.bs(bs).ms, g);
             return qfalse as c_int;
         }
         return qtrue as c_int;
@@ -819,7 +821,7 @@ pub fn BotGetLongTermGoal(
             while wp.is_some() {
                 // strcat in the C, unbounded (see the module comment)
                 let name = waypoint(wp, g).name;
-                Q_strcat(&mut buf, cstr(&name));
+                Q_strcat(&mut buf, &cstr(&name));
                 if waypoint(wp, g).next.is_some() {
                     Q_strcat(&mut buf, c" to ");
                 }
@@ -838,7 +840,7 @@ pub fn BotGetLongTermGoal(
         }
         //if the bot touches the current goal
         let cur = *waypoint(g.bs(bs).curpatrolpoint, g);
-        if trap_BotTouchingGoal(&g.bs(bs).origin, &cur.goal) != 0 {
+        if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, &cur.goal, g) }) != 0 {
             if g.bs(bs).patrolflags & PATROL_BACK != 0 {
                 if cur.prev.is_some() {
                     g.bs(bs).curpatrolpoint = cur.prev;
@@ -889,7 +891,7 @@ pub fn BotGetLongTermGoal(
                 }
             }
             //if touching the flag
-            if trap_BotTouchingGoal(&g.bs(bs).origin, goal) != 0 {
+            if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, goal, g) }) != 0 {
                 // make sure the bot knows the flag isn't there anymore
                 match BotTeam(bs, g) {
                     TEAM_RED => g.bs(bs).blueflagstatus = 1,
@@ -924,11 +926,11 @@ pub fn BotGetLongTermGoal(
                 g.bs(bs).ltgtype = 0;
             }
             //if touching the base flag the bot should loose the enemy flag
-            if trap_BotTouchingGoal(&g.bs(bs).origin, goal) != 0 {
+            if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, goal, g) }) != 0 {
                 //if the bot is still carrying the enemy flag then the
                 //base flag is gone, now just walk near the base a bit
                 if BotCTFCarryingFlag(bs, g) != 0 {
-                    trap_BotResetAvoidReach(g.bs(bs).ms);
+                    trap_BotResetAvoidReach(g.bs(bs).ms, g);
                     g.bs(bs).rushbaseaway_time = FloatTime(g) + 5.0 + 10.0 * random();
                     //FIXME: add chat to tell the others to get back the flag
                 } else {
@@ -957,7 +959,7 @@ pub fn BotGetLongTermGoal(
                 }
             }
             //if touching the flag
-            if trap_BotTouchingGoal(&g.bs(bs).origin, goal) != 0 {
+            if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, goal, g) }) != 0 {
                 g.bs(bs).ltgtype = 0;
             }
             //stop after 3 minutes
@@ -981,7 +983,7 @@ pub fn BotGetLongTermGoal(
                     }
                     *goal = g.ai.ctf_neutralflag;
                     //if touching the flag
-                    if trap_BotTouchingGoal(&g.bs(bs).origin, goal) != 0 {
+                    if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, goal, g) }) != 0 {
                         g.bs(bs).ltgtype = 0;
                     }
                     //stop after 3 minutes
@@ -1009,7 +1011,7 @@ pub fn BotGetLongTermGoal(
                         g.bs(bs).ltgtype = 0;
                     }
                     //if touching the base flag the bot should loose the enemy flag
-                    if trap_BotTouchingGoal(&g.bs(bs).origin, goal) != 0 {
+                    if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, goal, g) }) != 0 {
                         g.bs(bs).ltgtype = 0;
                     }
                     BotAlternateRoute(bs, goal, g);
@@ -1037,7 +1039,7 @@ pub fn BotGetLongTermGoal(
                         g.bs(bs).ltgtype = 0;
                     }
                     //if touching the base flag the bot should loose the enemy flag
-                    if trap_BotTouchingGoal(&g.bs(bs).origin, goal) != 0 {
+                    if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, goal, g) }) != 0 {
                         g.bs(bs).attackaway_time = FloatTime(g) + 2.0 + 5.0 * random();
                     }
                     return qtrue as c_int;
@@ -1080,7 +1082,7 @@ pub fn BotGetLongTermGoal(
                         return BotGetItemLongTermGoal(bs, tfl, goal, g);
                     }
                     //if touching the obelisk
-                    if trap_BotTouchingGoal(&g.bs(bs).origin, goal) != 0 {
+                    if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, goal, g) }) != 0 {
                         g.bs(bs).attackaway_time = FloatTime(g) + 3.0 + 5.0 * random();
                     }
                     // or very close to the obelisk
@@ -1118,7 +1120,7 @@ pub fn BotGetLongTermGoal(
                         return qfalse as c_int;
                     }
                     //if touching the base flag the bot should loose the enemy flag
-                    if trap_BotTouchingGoal(&g.bs(bs).origin, goal) != 0 {
+                    if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, goal, g) }) != 0 {
                         BotGoHarvest(bs, g);
                         return qfalse as c_int;
                     }
@@ -1147,7 +1149,7 @@ pub fn BotGetLongTermGoal(
                         g.bs(bs).ltgtype = 0;
                     }
                     //if touching the base flag the bot should loose the enemy flag
-                    if trap_BotTouchingGoal(&g.bs(bs).origin, goal) != 0 {
+                    if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, goal, g) }) != 0 {
                         g.bs(bs).attackaway_time = FloatTime(g) + 2.0 + 5.0 * random();
                     }
                     return qtrue as c_int;
@@ -1167,7 +1169,7 @@ pub fn BotGetLongTermGoal(
                         g.bs(bs).ltgtype = 0;
                     }
                     //
-                    if trap_BotTouchingGoal(&g.bs(bs).origin, goal) != 0 {
+                    if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, goal, g) }) != 0 {
                         g.bs(bs).harvestaway_time = FloatTime(g) + 4.0 + 3.0 * random();
                     }
                     return qtrue as c_int;
@@ -1395,7 +1397,7 @@ pub fn AIEnter_Respawn(bs: usize, s: &CStr, g: &mut Game) {
     trap_BotResetMoveState(g.bs(bs).ms);
     trap_BotResetGoalState(g.bs(bs).gs);
     trap_BotResetAvoidGoals(g.bs(bs).gs);
-    trap_BotResetAvoidReach(g.bs(bs).ms);
+    trap_BotResetAvoidReach(g.bs(bs).ms, g);
     //if the bot wants to chat
     if BotChat_Death(bs, g) != 0 {
         g.bs(bs).respawn_time = FloatTime(g) + BotChatTime(bs, g);
@@ -1519,14 +1521,15 @@ pub fn BotClearPath(bs: usize, moveresult: &mut bot_moveresult_t, g: &mut Game) 
                         != 0
                     {
                         //
-                        ({ let b = g.bs(bs); BotAI_Trace(
+                        ({ let (eye, en) = { let b = g.bs(bs); (b.eye, b.entitynum) }; BotAI_Trace(
                             &mut bsptrace,
-                            &b.eye,
+                            &eye,
                             &vec3_origin,
                             &vec3_origin,
                             &mut target,
-                            b.entitynum,
-                            MASK_SHOT) });
+                            en,
+                            MASK_SHOT,
+                            g) });
                         // if the mine is visible from the current position
                         if bsptrace.fraction >= 1.0 || bsptrace.ent == state.number {
                             // shoot at the mine
@@ -1590,14 +1593,15 @@ pub fn BotClearPath(bs: usize, moveresult: &mut bot_moveresult_t, g: &mut Game) 
                         != 0
                     {
                         //
-                        ({ let b = g.bs(bs); BotAI_Trace(
+                        ({ let (eye, en) = { let b = g.bs(bs); (b.eye, b.entitynum) }; BotAI_Trace(
                             &mut bsptrace,
-                            &b.eye,
+                            &eye,
                             &vec3_origin,
                             &vec3_origin,
                             &mut target,
-                            b.entitynum,
-                            MASK_SHOT) });
+                            en,
+                            MASK_SHOT,
+                            g) });
                         // if the mine is visible from the current position
                         if bsptrace.fraction >= 1.0 || bsptrace.ent == state.number {
                             // shoot at the mine
@@ -1691,7 +1695,7 @@ pub fn AINode_Seek_ActivateEntity(bs: usize, g: &mut Game) -> c_int {
         let eye = g.bs(bs).eye;
         let entitynum = g.bs(bs).entitynum;
         let atarget = activate_top(bs, g).target;
-        BotAI_Trace(&mut bsptrace, &eye, &vec3_origin, &vec3_origin, &atarget, entitynum, MASK_SHOT);
+        BotAI_Trace(&mut bsptrace, &eye, &vec3_origin, &vec3_origin, &atarget, entitynum, MASK_SHOT, g);
         // if the shootable entity is visible from the current position
         if bsptrace.fraction >= 1.0 || bsptrace.ent == goal.entitynum {
             targetvisible = qtrue as c_int;
@@ -1732,7 +1736,7 @@ pub fn AINode_Seek_ActivateEntity(bs: usize, g: &mut Game) -> c_int {
         // if the bot does not have a shoot goal
         if activate_top(bs, g).shoot == 0 {
             //if the bot touches the current goal
-            if trap_BotTouchingGoal(&g.bs(bs).origin, &goal) != 0 {
+            if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, &goal, g) }) != 0 {
                 activate_top(bs, g).time = 0.0;
             }
         }
@@ -1754,11 +1758,11 @@ pub fn AINode_Seek_ActivateEntity(bs: usize, g: &mut Game) -> c_int {
         //initialize the movement state
         BotSetupForMovement(bs, g);
         //move towards the goal
-        trap_BotMoveToGoal(&mut moveresult, g.bs(bs).ms, &goal, g.bs(bs).tfl);
+        trap_BotMoveToGoal(&mut moveresult, g.bs(bs).ms, &goal, g.bs(bs).tfl, g);
         //if the movement failed
         if moveresult.failure != 0 {
             //reset the avoid reach, otherwise bot is stuck in current area
-            trap_BotResetAvoidReach(g.bs(bs).ms);
+            trap_BotResetAvoidReach(g.bs(bs).ms, g);
             //
             activate_top(bs, g).time = 0.0;
         }
@@ -1801,7 +1805,7 @@ pub fn AINode_Seek_ActivateEntity(bs: usize, g: &mut Game) -> c_int {
             g.bs(bs).ideal_viewangles[2] *= 0.5;
         }
     } else if g.bs(bs).flags & BFL_IDEALVIEWSET == 0 {
-        if trap_BotMovementViewTarget(g.bs(bs).ms, &goal, g.bs(bs).tfl, 300.0, &mut target) != 0 {
+        if trap_BotMovementViewTarget(g.bs(bs).ms, &goal, g.bs(bs).tfl, 300.0, &mut target, g) != 0 {
             VectorSubtract(&target, &g.bs(bs).origin, &mut dir);
             vectoangles(&dir, &mut g.bs(bs).ideal_viewangles);
         } else {
@@ -1819,7 +1823,7 @@ pub fn AINode_Seek_ActivateEntity(bs: usize, g: &mut Game) -> c_int {
             //keep the current long term goal and retreat
             AIEnter_Battle_NBG(bs, c"activate entity: found enemy", g);
         } else {
-            trap_BotResetLastAvoidReach(g.bs(bs).ms);
+            trap_BotResetLastAvoidReach(g.bs(bs).ms, g);
             //empty the goal stack
             trap_BotEmptyGoalStack(g.bs(bs).gs);
             //go fight
@@ -1841,7 +1845,7 @@ pub fn AIEnter_Seek_NBG(bs: usize, s: &CStr, g: &mut Game) {
 
     if trap_BotGetTopGoal(g.bs(bs).gs, &mut goal) != 0 {
         trap_BotGoalName(goal.number, &mut buf);
-        BotRecordNodeSwitch(bs, c"seek NBG", cstr(&buf), s, g);
+        BotRecordNodeSwitch(bs, c"seek NBG", &cstr(&buf), s, g);
     } else {
         BotRecordNodeSwitch(bs, c"seek NBG", c"no goal", s, g);
     }
@@ -1910,11 +1914,11 @@ pub fn AINode_Seek_NBG(bs: usize, g: &mut Game) -> c_int {
     //initialize the movement state
     BotSetupForMovement(bs, g);
     //move towards the goal
-    trap_BotMoveToGoal(&mut moveresult, g.bs(bs).ms, &goal, g.bs(bs).tfl);
+    trap_BotMoveToGoal(&mut moveresult, g.bs(bs).ms, &goal, g.bs(bs).tfl, g);
     //if the movement failed
     if moveresult.failure != 0 {
         //reset the avoid reach, otherwise bot is stuck in current area
-        trap_BotResetAvoidReach(g.bs(bs).ms);
+        trap_BotResetAvoidReach(g.bs(bs).ms, g);
         g.bs(bs).nbg_time = 0.0;
     }
     //check if the bot is blocked
@@ -1937,7 +1941,7 @@ pub fn AINode_Seek_NBG(bs: usize, g: &mut Game) -> c_int {
         if trap_BotGetSecondGoal(g.bs(bs).gs, &mut goal) == 0 {
             trap_BotGetTopGoal(g.bs(bs).gs, &mut goal);
         }
-        if trap_BotMovementViewTarget(g.bs(bs).ms, &goal, g.bs(bs).tfl, 300.0, &mut target) != 0 {
+        if trap_BotMovementViewTarget(g.bs(bs).ms, &goal, g.bs(bs).tfl, 300.0, &mut target, g) != 0 {
             VectorSubtract(&target, &g.bs(bs).origin, &mut dir);
             vectoangles(&dir, &mut g.bs(bs).ideal_viewangles);
         }
@@ -1957,7 +1961,7 @@ pub fn AINode_Seek_NBG(bs: usize, g: &mut Game) -> c_int {
             //keep the current long term goal and retreat
             AIEnter_Battle_NBG(bs, c"seek nbg: found enemy", g);
         } else {
-            trap_BotResetLastAvoidReach(g.bs(bs).ms);
+            trap_BotResetLastAvoidReach(g.bs(bs).ms, g);
             //empty the goal stack
             trap_BotEmptyGoalStack(g.bs(bs).gs);
             //go fight
@@ -1978,7 +1982,7 @@ pub fn AIEnter_Seek_LTG(bs: usize, s: &CStr, g: &mut Game) {
 
     if trap_BotGetTopGoal(g.bs(bs).gs, &mut goal) != 0 {
         trap_BotGoalName(goal.number, &mut buf);
-        BotRecordNodeSwitch(bs, c"seek LTG", cstr(&buf), s, g);
+        BotRecordNodeSwitch(bs, c"seek LTG", &cstr(&buf), s, g);
     } else {
         BotRecordNodeSwitch(bs, c"seek LTG", c"no goal", s, g);
     }
@@ -2042,7 +2046,7 @@ pub fn AINode_Seek_LTG(bs: usize, g: &mut Game) -> c_int {
             AIEnter_Battle_Retreat(bs, c"seek ltg: found enemy", g);
             return qfalse as c_int;
         } else {
-            trap_BotResetLastAvoidReach(g.bs(bs).ms);
+            trap_BotResetLastAvoidReach(g.bs(bs).ms, g);
             //empty the goal stack
             trap_BotEmptyGoalStack(g.bs(bs).gs);
             //go fight
@@ -2090,7 +2094,7 @@ pub fn AINode_Seek_LTG(bs: usize, g: &mut Game) -> c_int {
         }
         //
         if BotNearbyGoal(bs, g.bs(bs).tfl, Some(&goal), range as f32, g) != 0 {
-            trap_BotResetLastAvoidReach(g.bs(bs).ms);
+            trap_BotResetLastAvoidReach(g.bs(bs).ms, g);
             //get the goal at the top of the stack
             //trap_BotGetTopGoal(bs->gs, &tmpgoal);
             //trap_BotGoalName(tmpgoal.number, buf, 144);
@@ -2108,11 +2112,11 @@ pub fn AINode_Seek_LTG(bs: usize, g: &mut Game) -> c_int {
     //initialize the movement state
     BotSetupForMovement(bs, g);
     //move towards the goal
-    trap_BotMoveToGoal(&mut moveresult, g.bs(bs).ms, &goal, g.bs(bs).tfl);
+    trap_BotMoveToGoal(&mut moveresult, g.bs(bs).ms, &goal, g.bs(bs).tfl, g);
     //if the movement failed
     if moveresult.failure != 0 {
         //reset the avoid reach, otherwise bot is stuck in current area
-        trap_BotResetAvoidReach(g.bs(bs).ms);
+        trap_BotResetAvoidReach(g.bs(bs).ms, g);
         //BotAI_Print(PRT_MESSAGE, "movement failure %d\n", moveresult.traveltype);
         g.bs(bs).ltg_time = 0.0;
     }
@@ -2133,7 +2137,7 @@ pub fn AINode_Seek_LTG(bs: usize, g: &mut Game) -> c_int {
             g.bs(bs).ideal_viewangles[2] *= 0.5;
         }
     } else if g.bs(bs).flags & BFL_IDEALVIEWSET == 0 {
-        if trap_BotMovementViewTarget(g.bs(bs).ms, &goal, g.bs(bs).tfl, 300.0, &mut target) != 0 {
+        if trap_BotMovementViewTarget(g.bs(bs).ms, &goal, g.bs(bs).tfl, 300.0, &mut target, g) != 0 {
             VectorSubtract(&target, &g.bs(bs).origin, &mut dir);
             vectoangles(&dir, &mut g.bs(bs).ideal_viewangles);
         }
@@ -2163,7 +2167,7 @@ AIEnter_Battle_Fight
 */
 pub fn AIEnter_Battle_Fight(bs: usize, s: &CStr, g: &mut Game) {
     BotRecordNodeSwitch(bs, c"battle fight", c"", s, g);
-    trap_BotResetLastAvoidReach(g.bs(bs).ms);
+    trap_BotResetLastAvoidReach(g.bs(bs).ms, g);
     g.bs(bs).ainode = Some(AINode_Battle_Fight);
 }
 
@@ -2174,7 +2178,7 @@ AIEnter_Battle_Fight
 */
 pub fn AIEnter_Battle_SuicidalFight(bs: usize, s: &CStr, g: &mut Game) {
     BotRecordNodeSwitch(bs, c"battle fight", c"", s, g);
-    trap_BotResetLastAvoidReach(g.bs(bs).ms);
+    trap_BotResetLastAvoidReach(g.bs(bs).ms, g);
     g.bs(bs).ainode = Some(AINode_Battle_Fight);
     g.bs(bs).flags |= BFL_FIGHTSUICIDAL;
 }
@@ -2313,7 +2317,7 @@ pub fn AINode_Battle_Fight(bs: usize, g: &mut Game) -> c_int {
     //if the movement failed
     if moveresult.failure != 0 {
         //reset the avoid reach, otherwise bot is stuck in current area
-        trap_BotResetAvoidReach(g.bs(bs).ms);
+        trap_BotResetAvoidReach(g.bs(bs).ms, g);
         //BotAI_Print(PRT_MESSAGE, "movement failure %d\n", moveresult.traveltype);
         g.bs(bs).ltg_time = 0.0;
     }
@@ -2407,7 +2411,7 @@ pub fn AINode_Battle_Chase(bs: usize, g: &mut Game) -> c_int {
     VectorSet(&mut goal.mins, -8.0, -8.0, -8.0);
     VectorSet(&mut goal.maxs, 8.0, 8.0, 8.0);
     //if the last seen enemy spot is reached the enemy could not be found
-    if trap_BotTouchingGoal(&g.bs(bs).origin, &goal) != 0 {
+    if ({ let o = g.bs(bs).origin; trap_BotTouchingGoal(&o, &goal, g) }) != 0 {
         g.bs(bs).chase_time = 0.0;
     }
     //if there's no chase time left
@@ -2423,7 +2427,7 @@ pub fn AINode_Battle_Chase(bs: usize, g: &mut Game) -> c_int {
         if BotNearbyGoal(bs, g.bs(bs).tfl, Some(&goal), range, g) != 0 {
             //the bot gets 5 seconds to pick up the nearby goal item
             g.bs(bs).nbg_time = FloatTime(g) + 0.1 * range + 1.0;
-            trap_BotResetLastAvoidReach(g.bs(bs).ms);
+            trap_BotResetLastAvoidReach(g.bs(bs).ms, g);
             AIEnter_Battle_NBG(bs, c"battle chase: nbg", g);
             return qfalse as c_int;
         }
@@ -2433,11 +2437,11 @@ pub fn AINode_Battle_Chase(bs: usize, g: &mut Game) -> c_int {
     //initialize the movement state
     BotSetupForMovement(bs, g);
     //move towards the goal
-    trap_BotMoveToGoal(&mut moveresult, g.bs(bs).ms, &goal, g.bs(bs).tfl);
+    trap_BotMoveToGoal(&mut moveresult, g.bs(bs).ms, &goal, g.bs(bs).tfl, g);
     //if the movement failed
     if moveresult.failure != 0 {
         //reset the avoid reach, otherwise bot is stuck in current area
-        trap_BotResetAvoidReach(g.bs(bs).ms);
+        trap_BotResetAvoidReach(g.bs(bs).ms, g);
         //BotAI_Print(PRT_MESSAGE, "movement failure %d\n", moveresult.traveltype);
         g.bs(bs).ltg_time = 0.0;
     }
@@ -2450,7 +2454,7 @@ pub fn AINode_Battle_Chase(bs: usize, g: &mut Game) -> c_int {
         if g.bs(bs).chase_time > FloatTime(g) - 2.0 {
             BotAimAtEnemy(bs, g);
         } else {
-            if trap_BotMovementViewTarget(g.bs(bs).ms, &goal, g.bs(bs).tfl, 300.0, &mut target) != 0 {
+            if trap_BotMovementViewTarget(g.bs(bs).ms, &goal, g.bs(bs).tfl, 300.0, &mut target, g) != 0 {
                 VectorSubtract(&target, &g.bs(bs).origin, &mut dir);
                 vectoangles(&dir, &mut g.bs(bs).ideal_viewangles);
             } else {
@@ -2603,7 +2607,7 @@ pub fn AINode_Battle_Retreat(bs: usize, g: &mut Game) -> c_int {
         }
         //
         if BotNearbyGoal(bs, g.bs(bs).tfl, Some(&goal), range, g) != 0 {
-            trap_BotResetLastAvoidReach(g.bs(bs).ms);
+            trap_BotResetLastAvoidReach(g.bs(bs).ms, g);
             //time the bot gets to pick up the nearby goal item
             g.bs(bs).nbg_time = FloatTime(g) + range / 100.0 + 1.0;
             AIEnter_Battle_NBG(bs, c"battle retreat: nbg", g);
@@ -2613,11 +2617,11 @@ pub fn AINode_Battle_Retreat(bs: usize, g: &mut Game) -> c_int {
     //initialize the movement state
     BotSetupForMovement(bs, g);
     //move towards the goal
-    trap_BotMoveToGoal(&mut moveresult, g.bs(bs).ms, &goal, g.bs(bs).tfl);
+    trap_BotMoveToGoal(&mut moveresult, g.bs(bs).ms, &goal, g.bs(bs).tfl, g);
     //if the movement failed
     if moveresult.failure != 0 {
         //reset the avoid reach, otherwise bot is stuck in current area
-        trap_BotResetAvoidReach(g.bs(bs).ms);
+        trap_BotResetAvoidReach(g.bs(bs).ms, g);
         //BotAI_Print(PRT_MESSAGE, "movement failure %d\n", moveresult.traveltype);
         g.bs(bs).ltg_time = 0.0;
     }
@@ -2634,7 +2638,7 @@ pub fn AINode_Battle_Retreat(bs: usize, g: &mut Game) -> c_int {
         if attack_skill > 0.3 {
             BotAimAtEnemy(bs, g);
         } else {
-            if trap_BotMovementViewTarget(g.bs(bs).ms, &goal, g.bs(bs).tfl, 300.0, &mut target) != 0 {
+            if trap_BotMovementViewTarget(g.bs(bs).ms, &goal, g.bs(bs).tfl, 300.0, &mut target, g) != 0 {
                 VectorSubtract(&target, &g.bs(bs).origin, &mut dir);
                 vectoangles(&dir, &mut g.bs(bs).ideal_viewangles);
             } else {
@@ -2746,11 +2750,11 @@ pub fn AINode_Battle_NBG(bs: usize, g: &mut Game) -> c_int {
     //initialize the movement state
     BotSetupForMovement(bs, g);
     //move towards the goal
-    trap_BotMoveToGoal(&mut moveresult, g.bs(bs).ms, &goal, g.bs(bs).tfl);
+    trap_BotMoveToGoal(&mut moveresult, g.bs(bs).ms, &goal, g.bs(bs).tfl, g);
     //if the movement failed
     if moveresult.failure != 0 {
         //reset the avoid reach, otherwise bot is stuck in current area
-        trap_BotResetAvoidReach(g.bs(bs).ms);
+        trap_BotResetAvoidReach(g.bs(bs).ms, g);
         //BotAI_Print(PRT_MESSAGE, "movement failure %d\n", moveresult.traveltype);
         g.bs(bs).nbg_time = 0.0;
     }
@@ -2770,7 +2774,7 @@ pub fn AINode_Battle_NBG(bs: usize, g: &mut Game) -> c_int {
             //&& BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, 360, bs->enemy)
             BotAimAtEnemy(bs, g);
         } else {
-            if trap_BotMovementViewTarget(g.bs(bs).ms, &goal, g.bs(bs).tfl, 300.0, &mut target) != 0 {
+            if trap_BotMovementViewTarget(g.bs(bs).ms, &goal, g.bs(bs).tfl, 300.0, &mut target, g) != 0 {
                 VectorSubtract(&target, &g.bs(bs).origin, &mut dir);
                 vectoangles(&dir, &mut g.bs(bs).ideal_viewangles);
             } else {

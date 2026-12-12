@@ -707,15 +707,15 @@ pub fn CG_RegisterWeapon(cx: Cx, weaponNum: c_int) {
 
     COM_StripExtension(world_model, &mut path);
     Q_strcat(&mut path, c"_flash.md3");
-    cx.cg_weapons[w].flashModel = trap_R_RegisterModel(cstr(&path));
+    cx.cg_weapons[w].flashModel = trap_R_RegisterModel(&cstr(&path));
 
     COM_StripExtension(world_model, &mut path);
     Q_strcat(&mut path, c"_barrel.md3");
-    cx.cg_weapons[w].barrelModel = trap_R_RegisterModel(cstr(&path));
+    cx.cg_weapons[w].barrelModel = trap_R_RegisterModel(&cstr(&path));
 
     COM_StripExtension(world_model, &mut path);
     Q_strcat(&mut path, c"_hand.md3");
-    cx.cg_weapons[w].handsModel = trap_R_RegisterModel(cstr(&path));
+    cx.cg_weapons[w].handsModel = trap_R_RegisterModel(&cstr(&path));
 
     if cx.cg_weapons[w].handsModel == 0 {
         cx.cg_weapons[w].handsModel = trap_R_RegisterModel(c"models/weapons2/shotgun/shotgun_hand.md3");

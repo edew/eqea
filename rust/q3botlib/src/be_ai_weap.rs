@@ -202,10 +202,10 @@ pub(crate) fn LoadWeaponConfig(filename: &CStr, precomp: &mut Precomp) -> Option
         LibVarSet(cs!("max_projectileinfo"), cs!("32"));
     }
     // strncpy into 64 bytes: a longer name is unterminated in the C (module doc)
-    strcpy_bounded(&mut path, chars(filename));
+    strcpy_bounded(&mut path, &chars(filename));
     let path = cstr(&path);
     PC_SetBaseFolder(BOTFILESBASEFOLDER, precomp);
-    let Some(mut source) = LoadSourceFile(path, precomp) else {
+    let Some(mut source) = LoadSourceFile(&path, precomp) else {
         bprint!(PRT_ERROR, "counldn't load %s\n", path);
         return None;
     };
@@ -288,7 +288,7 @@ pub(crate) fn WeaponWeightIndex(wwc: &weightconfig_t, wc: &weaponconfig_t) -> Ve
     let mut index = vec![0 as c_int; wc.numweapons.max(0) as usize];
 
     for i in 0..wc.numweapons.max(0) as usize {
-        index[i] = FindFuzzyWeight(wwc, cstr(&wc.weaponinfo[i].name));
+        index[i] = FindFuzzyWeight(wwc, &cstr(&wc.weaponinfo[i].name));
     }
     index
 }

@@ -13,4 +13,4 @@ mod game;
 // The entry points: the engine links the module and calls these (qcommon's
 // VM_Create, a static module per game; no C symbols, so every module links
 // into one executable).
-pub use game::g_main::ENTRY;
+pub use game::g_main::{reset, ENTRY};

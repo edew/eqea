@@ -193,7 +193,7 @@ pub struct controls_t {
 q3zero::zeroable!(controls_t);
 menu_items! { controls_t { banner: Text, framel: Bitmap, framer: Bitmap, player: Bitmap, movement: Text, looking: Text, weapons: Text, misc: Text, walkforward: Action, backpedal: Action, stepleft: Action, stepright: Action, moveup: Action, movedown: Action, turnleft: Action, turnright: Action, sidestep: Action, run: Action, machinegun: Action, chainsaw: Action, shotgun: Action, grenadelauncher: Action, rocketlauncher: Action, lightning: Action, railgun: Action, plasma: Action, bfg: Action, attack: Action, prevweapon: Action, nextweapon: Action, lookup: Action, lookdown: Action, mouselook: Action, freelook: RadioButton, centerview: Action, zoomview: Action, gesture: Action, invertmouse: RadioButton, sensitivity: Slider, smoothmouse: RadioButton, alwaysrun: RadioButton, showscores: Action, autoswitch: RadioButton, useitem: Action, chat: Action, chat2: Action, chat3: Action, chat4: Action, joyenable: RadioButton, joythreshold: Slider, back: Bitmap, name: Text }
     /// ItemStr::Buf(0, 0): the player's name
-    fn buf(&self, _a: u16, _b: u16) -> &CStr {
+    fn buf(&self, _a: u16, _b: u16) -> CString {
         cstr(&self.playername)
     }
 }
@@ -573,7 +573,7 @@ fn Controls_DrawKeyBinding(ui: &mut Ui, m: &mut dyn MenuItems, self_: ItemId) {
             Q_strupr(&mut name2);
 
             Q_strcat(&mut name, c" or ");
-            Q_strcat(&mut name, cstr(&name2));
+            Q_strcat(&mut name, &cstr(&name2));
         }
     }
     let name = cstr(&name);
@@ -589,7 +589,7 @@ fn Controls_DrawKeyBinding(ui: &mut Ui, m: &mut dyn MenuItems, self_: ItemId) {
         );
 
         UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, label, UI_RIGHT | UI_SMALLFONT, &text_color_highlight);
-        UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, name, UI_LEFT | UI_SMALLFONT | UI_PULSE, &text_color_highlight);
+        UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, &name, UI_LEFT | UI_SMALLFONT | UI_PULSE, &text_color_highlight);
 
         if waitingforkey != 0 {
             UI_DrawChar(ui, x, y, b'=' as c_int, UI_CENTER | UI_BLINK | UI_SMALLFONT, &text_color_highlight);
@@ -622,10 +622,10 @@ fn Controls_DrawKeyBinding(ui: &mut Ui, m: &mut dyn MenuItems, self_: ItemId) {
         }
     } else if a.generic.flags & QMF_GRAYED != 0 {
         UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, label, UI_RIGHT | UI_SMALLFONT, &text_color_disabled);
-        UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, name, UI_LEFT | UI_SMALLFONT, &text_color_disabled);
+        UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, &name, UI_LEFT | UI_SMALLFONT, &text_color_disabled);
     } else {
         UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, label, UI_RIGHT | UI_SMALLFONT, &controls_binding_color);
-        UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, name, UI_LEFT | UI_SMALLFONT, &controls_binding_color);
+        UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, &name, UI_LEFT | UI_SMALLFONT, &controls_binding_color);
     }
 }
 
@@ -656,8 +656,8 @@ fn Controls_DrawPlayer(ui: &mut Ui, m: &mut dyn MenuItems, self_: ItemId) {
 
     trap_Cvar_VariableStringBuffer(c"model", &mut buf);
     if cstr(&buf) != cstr(&s.playerModel) {
-        UI_PlayerInfo_SetModel(&mut s.playerinfo, cstr(&buf));
-        Q_strncpyz(&mut s.playerModel, cstr(&buf));
+        UI_PlayerInfo_SetModel(&mut s.playerinfo, &cstr(&buf));
+        Q_strncpyz(&mut s.playerModel, &cstr(&buf));
         Controls_UpdateModel(ui, s, ANIM_IDLE);
     }
 
@@ -681,7 +681,7 @@ fn Controls_GetKeyAssignment(command: &CStr) -> [c_int; 2] {
         if b[0] == 0 {
             continue;
         }
-        if Q_stricmp(cstr(&b), command) == 0 {
+        if Q_stricmp(&cstr(&b), command) == 0 {
             twokeys[count] = j;
             count += 1;
             if count == 2 {

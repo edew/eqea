@@ -161,12 +161,12 @@ pub fn Item_EnableShowViaCvar(dc: &mut dyn UiHost, item: ItemRef, flag: c_int) -
 
             // enable it if any of the values are true
             if cvarFlags & flag != 0 {
-                if Q_stricmp(q3core::cstr_raw::cstr(&buff), &val) == 0 {
+                if Q_stricmp(&q3core::cstr_raw::cstr(&buff), &val) == 0 {
                     return qtrue;
                 }
             } else {
                 // disable it if any of the values are true
-                if Q_stricmp(q3core::cstr_raw::cstr(&buff), &val) == 0 {
+                if Q_stricmp(&q3core::cstr_raw::cstr(&buff), &val) == 0 {
                     return qfalse;
                 }
             }
@@ -870,7 +870,7 @@ pub fn Item_Multi_FindCvarByValue(dc: &mut dyn UiHost, item: ItemRef) -> c_int {
             if m.strDef != 0 {
                 // (Q_stricmp against a NULL string is -1)
                 if let Some(s) = m.cvarStr.get(i as usize).copied().flatten() {
-                    if Q_stricmp(q3core::cstr_raw::cstr(&buff), dc.sh().str(s)) == 0 {
+                    if Q_stricmp(&q3core::cstr_raw::cstr(&buff), dc.sh().str(s)) == 0 {
                         return i;
                     }
                 }
@@ -898,7 +898,7 @@ pub fn Item_Multi_Setting(dc: &mut dyn UiHost, item: ItemRef) -> Option<PStr> {
         while i < m.count {
             if m.strDef != 0 {
                 if let Some(s) = m.cvarStr.get(i as usize).copied().flatten() {
-                    if Q_stricmp(q3core::cstr_raw::cstr(&buff), dc.sh().str(s)) == 0 {
+                    if Q_stricmp(&q3core::cstr_raw::cstr(&buff), dc.sh().str(s)) == 0 {
                         return m.cvarList.get(i as usize).copied().flatten();
                     }
                 }
@@ -993,7 +993,7 @@ fn pb_tf_key(dc: &mut dyn UiHost, item: ItemRef, mut key: c_int, cp: &mut c_int,
                         editPtr.paintOffset = editPtr.paintOffset.wrapping_sub(1);
                     }
                 }
-                dc.setCVar(&cvar, q3core::cstr_raw::cstr(&buff));
+                dc.setCVar(&cvar, &q3core::cstr_raw::cstr(&buff));
                 return qtrue;
             }
 
@@ -1031,7 +1031,7 @@ fn pb_tf_key(dc: &mut dyn UiHost, item: ItemRef, mut key: c_int, cp: &mut c_int,
                 buff[*cp as usize] = key as c_char;
             }
 
-            dc.setCVar(&cvar, q3core::cstr_raw::cstr(&buff));
+            dc.setCVar(&cvar, &q3core::cstr_raw::cstr(&buff));
 
             if *cp < len.wrapping_add(1) {
                 *cp += 1;
@@ -1047,7 +1047,7 @@ fn pb_tf_key(dc: &mut dyn UiHost, item: ItemRef, mut key: c_int, cp: &mut c_int,
                     if *cp >= 0 {
                         buff.copy_within(*cp as usize + 1..*cp as usize + 1 + (len - *cp) as usize, *cp as usize);
                     }
-                    dc.setCVar(&cvar, q3core::cstr_raw::cstr(&buff));
+                    dc.setCVar(&cvar, &q3core::cstr_raw::cstr(&buff));
                 }
                 return qtrue;
             }
@@ -1767,7 +1767,7 @@ pub fn Item_SetTextExtents(dc: &mut dyn UiHost, item: ItemRef, width: &mut c_int
             let mut buff: [c_char; 256] = [0; 256];
             let cvar = pb_cs0(dc, cvar);
             dc.getCVarString(&cvar, &mut buff);
-            originalWidth = originalWidth.wrapping_add(dc.textWidth(q3core::cstr_raw::cstr(&buff), textscale, 0));
+            originalWidth = originalWidth.wrapping_add(dc.textWidth(&q3core::cstr_raw::cstr(&buff), textscale, 0));
         }
 
         *width = dc.textWidth(textPtr, textscale, 0);
@@ -1892,7 +1892,7 @@ pub fn Item_Text_AutoWrapped_Paint(dc: &mut dyn UiHost, item: ItemRef) {
             newLinePtr = p + 1;
             newLineWidth = textWidth;
         }
-        textWidth = dc.textWidth(q3core::cstr_raw::cstr(&buff), textscale, 0);
+        textWidth = dc.textWidth(&q3core::cstr_raw::cstr(&buff), textscale, 0);
         if (newLine != 0 && textWidth as f32 > rectw) || c == b'\n' || c == 0 {
             if len != 0 {
                 {
@@ -1913,7 +1913,7 @@ pub fn Item_Text_AutoWrapped_Paint(dc: &mut dyn UiHost, item: ItemRef) {
                     let it = dc.sh().item(item);
                     (it.textRect.x, it.textRect.y)
                 };
-                dc.drawText(tx, ty, textscale, &color, q3core::cstr_raw::cstr(&buff), 0.0, 0, textStyle);
+                dc.drawText(tx, ty, textscale, &color, &q3core::cstr_raw::cstr(&buff), 0.0, 0, textStyle);
             }
             if c == 0 {
                 break;

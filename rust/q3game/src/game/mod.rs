@@ -104,44 +104,53 @@ macro_rules! botai_print {
 /// A string argument of `botai_initial_chat!`: a `&CStr`, `CString` or
 /// fixed char buffer
 pub trait AsCStr {
-    fn as_cstr(&self) -> &::std::ffi::CStr;
+    fn as_cstr(&self) -> ::std::borrow::Cow<'_, ::std::ffi::CStr>;
 }
 impl AsCStr for ::std::ffi::CStr {
-    fn as_cstr(&self) -> &::std::ffi::CStr {
-        self
+    fn as_cstr(&self) -> ::std::borrow::Cow<'_, ::std::ffi::CStr> {
+        ::std::borrow::Cow::Borrowed(self)
     }
 }
 impl AsCStr for ::std::ffi::CString {
-    fn as_cstr(&self) -> &::std::ffi::CStr {
-        self
+    fn as_cstr(&self) -> ::std::borrow::Cow<'_, ::std::ffi::CStr> {
+        ::std::borrow::Cow::Borrowed(self)
     }
 }
 impl<const N: usize> AsCStr for [::std::ffi::c_char; N] {
-    fn as_cstr(&self) -> &::std::ffi::CStr {
-        cstr(self)
+    fn as_cstr(&self) -> ::std::borrow::Cow<'_, ::std::ffi::CStr> {
+        ::std::borrow::Cow::Owned(cstr(self))
     }
 }
 impl<T: AsCStr + ?Sized> AsCStr for &mut T {
-    fn as_cstr(&self) -> &::std::ffi::CStr {
+    fn as_cstr(&self) -> ::std::borrow::Cow<'_, ::std::ffi::CStr> {
         (**self).as_cstr()
     }
 }
 impl<T: AsCStr + ?Sized> AsCStr for &T {
-    fn as_cstr(&self) -> &::std::ffi::CStr {
+    fn as_cstr(&self) -> ::std::borrow::Cow<'_, ::std::ffi::CStr> {
         (**self).as_cstr()
     }
 }
 /// `BotAI_BotInitialChat(bs, type, var0, ..., NULL)`: `bs` the bot's slot,
-/// the variables (each a `&CStr` or `CString`) as a slice
+/// the variables (each a `&CStr`, `CString` or char buffer) as a slice
 macro_rules! botai_initial_chat {
-    ($g:expr, $bs:expr, $type:expr $(, $a:expr)* $(,)?) => {
-        $crate::game::ai_main::BotAI_BotInitialChat(
-            $bs,
-            $type,
-            &[$($crate::game::AsCStr::as_cstr(&$a)),*],
-            $g,
-        )
+    ($g:expr, $bs:expr, $type:expr $(, $a:expr)* $(,)?) => {{
+        let bs = $bs;
+        let type_ = $type;
+        botai_initial_chat_rec!($g, bs, type_; []; $($a),*)
+    }};
+}
+/// `botai_initial_chat!`'s arguments, each held in a local (so a temporary
+/// `CString` outlives the call) as a `Cow<CStr>`
+macro_rules! botai_initial_chat_rec {
+    ($g:expr, $bs:ident, $type:ident; [$($done:ident),*]; ) => {
+        $crate::game::ai_main::BotAI_BotInitialChat($bs, $type, &[$(&*$done),*], $g)
     };
+    ($g:expr, $bs:ident, $type:ident; [$($done:ident),*]; $a:expr $(, $rest:expr)*) => {{
+        let held = &$a;
+        let c = $crate::game::AsCStr::as_cstr(held);
+        botai_initial_chat_rec!($g, $bs, $type; [$($done,)* c]; $($rest),*)
+    }};
 }
 
 // shared with cgame and ui: rust/q3bg

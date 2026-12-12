@@ -37,7 +37,6 @@ use q3shared::error::{ComResult, OrRaise};
 use q3core::cstr_raw::cstr;
 use std::ffi::{c_char, c_int, c_long, CStr, CString};
 
-use q3shared::global::Global;
 
 use q3botlib::be_interface::BotImport;
 use qcommon::host::DrawPoly;
@@ -73,7 +72,7 @@ pub struct BotState {
     pub bot_enable: c_int,
 }
 
-pub static BOT: Global<BotState> = Global::new(BotState { debugpolygons: None, bot_enable: 0 });
+q3shared::global!(pub static BOT: BotState = BotState { debugpolygons: None, bot_enable: 0 };);
 
 pub fn SV_BotAllocateClient(sv: &mut ServerState) -> c_int {
     // find a client slot
@@ -559,7 +558,7 @@ pub fn SV_BotGetConsoleMessage(sv: &mut ServerState, client: c_int, buf: &mut [c
         return 0;
     }
 
-    Q_strncpyz(buf, cstr(&cl.reliableCommands[index]));
+    Q_strncpyz(buf, &cstr(&cl.reliableCommands[index]));
     1
 }
 

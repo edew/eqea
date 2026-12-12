@@ -80,7 +80,7 @@ pub struct Input {
     pub in_mlooking: qboolean,
 }
 
-pub static INPUT: Global<Input> = Global::new(Input {
+q3shared::global!(pub static INPUT: Input = Input {
     frame_msec: 0,
     old_com_frameTime: 0,
     in_left: ZERO_KBUTTON,
@@ -97,7 +97,7 @@ pub static INPUT: Global<Input> = Global::new(Input {
     in_down: ZERO_KBUTTON,
     in_buttons: [ZERO_KBUTTON; 16],
     in_mlooking: 0,
-});
+};);
 
 pub fn IN_MLookDown() -> ComResult<()> {
     INPUT.enter().in_mlooking = 1;
@@ -755,7 +755,7 @@ pub fn CL_WritePacket(cl: &mut ClState) -> ComResult<()> {
         MSG_WriteLong(&mut buf, i)?;
         MSG_WriteString(
             &mut buf,
-            q3shared::q_shared::cstr(&cl.clc.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize]),
+            &q3shared::q_shared::cstr(&cl.clc.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize]),
         )?;
         i += 1;
     }

@@ -228,10 +228,10 @@ pub(crate) fn LoadItemConfig(filename: &CStr, precomp: &mut Precomp) -> Option<i
     }
 
     // strncpy into 64 bytes: a longer name is unterminated in the C (module doc)
-    strcpy_bounded(&mut path, chars(filename));
+    strcpy_bounded(&mut path, &chars(filename));
     let path = cstr(&path);
     PC_SetBaseFolder(BOTFILESBASEFOLDER, precomp);
-    let Some(mut source) = LoadSourceFile(path, precomp) else {
+    let Some(mut source) = LoadSourceFile(&path, precomp) else {
         bprint!(PRT_ERROR, "counldn't load %s\n", path);
         return None;
     };
@@ -250,7 +250,7 @@ pub(crate) fn LoadItemConfig(filename: &CStr, precomp: &mut Precomp) -> Option<i
             }
             StripDoubleQuotes(&mut token.string);
             // strncpy(classname, token, sizeof - 1) into the zeroed struct
-            let src = chars(cstr(&token.string));
+            let src = chars(&cstr(&token.string));
             let n = src.len().min(ii.classname.len() - 1);
             ii.classname[..n].copy_from_slice(&src[..n]);
             if ReadStructure(&mut source, &iteminfo_struct, &mut ii) == 0 {
@@ -280,7 +280,7 @@ pub(crate) fn ItemWeightIndex(iwc: &weightconfig_t, ic: &itemconfig_t) -> Vec<c_
 
     for i in 0..ic.numiteminfo.max(0) {
         let ii = &ic.iteminfo[i as usize];
-        index[i as usize] = FindFuzzyWeight(iwc, cstr(&ii.classname));
+        index[i as usize] = FindFuzzyWeight(iwc, &cstr(&ii.classname));
         if index[i as usize] < 0 {
             Log_Write!(c"item info %d \"%s\" has no fuzzy weight\r\n", i, cstr(&ii.classname));
         }
@@ -577,7 +577,7 @@ pub(crate) fn BotGoalName(number: c_int, name: &mut [c_char], goalai: &mut GoalS
             // a size of 0 or less: the C writes before the buffer (module doc)
             if let Some(last) = name.len().checked_sub(1) {
                 // strncpy(name, name of the item info, size - 1), name[size - 1] = 0
-                let src = chars(cstr(&ic.iteminfo[item.iteminfo as usize].name));
+                let src = chars(&cstr(&ic.iteminfo[item.iteminfo as usize].name));
                 for (i, d) in name[..last].iter_mut().enumerate() {
                     *d = if i < src.len() { src[i] } else { 0 };
                 }
@@ -746,7 +746,7 @@ pub(crate) fn BotGetLevelItemGoal(index: c_int, name: &CStr, goal: &mut bot_goal
         }
         //
         let ii = &ic.iteminfo[item.iteminfo as usize];
-        if Q_stricmp(name, cstr(&ii.name)) == 0 {
+        if Q_stricmp(name, &cstr(&ii.name)) == 0 {
             goal.areanum = item.goalareanum;
             VectorCopy(&item.goalorigin, &mut goal.origin);
             goal.entitynum = item.entitynum;
@@ -769,7 +769,7 @@ pub(crate) fn BotGetMapLocationGoal(name: &CStr, goal: &mut bot_goal_t, goalai: 
     let maxs: vec3_t = [8.0, 8.0, 8.0];
 
     for ml in &goalai.maplocations {
-        if Q_stricmp(cstr(&ml.name), name) == 0 {
+        if Q_stricmp(&cstr(&ml.name), name) == 0 {
             goal.areanum = ml.areanum;
             VectorCopy(&ml.origin, &mut goal.origin);
             goal.entitynum = 0;

@@ -111,14 +111,7 @@ pub fn Pickup_Powerup(ent: EntNum, other: EntNum, g: &mut Game) -> c_int {
         }
 
         // if not line of sight, no sound
-        tr = trap_Trace(
-            &g.clients[client].ps.origin,
-            None,
-            None,
-            &g.ents[ent].s.pos.trBase,
-            ENTITYNUM_NONE,
-            CONTENTS_SOLID,
-        );
+        tr = { let a0 = g.clients[client].ps.origin; let a3 = g.ents[ent].s.pos.trBase; trap_Trace(&a0, None, None, &a3, ENTITYNUM_NONE, CONTENTS_SOLID, g) };
         if tr.fraction != 1.0 {
             continue;
         }
@@ -140,7 +133,7 @@ fn persistant_handicap(other: EntNum, g: &Game) -> f32 {
 
     clientNum = g.clients[g.ents[other].client.n()].ps.clientNum;
     trap_GetUserinfo(clientNum, &mut userinfo);
-    handicap = atof(&Info_ValueForKey(cstr(&userinfo), c"handicap"));
+    handicap = atof(&Info_ValueForKey(&cstr(&userinfo), c"handicap"));
     if handicap <= 0.0f32 || handicap > 100.0f32 {
         handicap = 100.0f32;
     }
@@ -692,14 +685,7 @@ pub fn FinishSpawningItem(ent: EntNum, g: &mut Game) {
     } else {
         // drop to floor
         VectorSet(&mut dest, g.ents[ent].s.origin[0], g.ents[ent].s.origin[1], g.ents[ent].s.origin[2] - 4096.0);
-        tr = trap_Trace(
-            &g.ents[ent].s.origin,
-            Some(&g.ents[ent].r.mins),
-            Some(&g.ents[ent].r.maxs),
-            &dest,
-            g.ents[ent].s.number,
-            MASK_SOLID,
-        );
+        tr = { let a0 = g.ents[ent].s.origin; let a1 = g.ents[ent].r.mins; let a2 = g.ents[ent].r.maxs; let a4 = g.ents[ent].s.number; trap_Trace(&a0, Some(&a1), Some(&a2), &dest, a4, MASK_SOLID, g) };
         if tr.startsolid != 0 {
             g_printf!(
                 c"FinishSpawningItem: %s startsolid at %s\n",
@@ -871,7 +857,7 @@ pub fn SaveRegisteredItems(g: &mut Game) {
     string[bg_numItems as usize] = 0;
 
     g_printf!(c"%i items registered\n", count);
-    trap_SetConfigstring(CS_ITEMS, cstr(&string));
+    trap_SetConfigstring(CS_ITEMS, cstr(&string).as_c_str());
 }
 
 /*
@@ -883,7 +869,7 @@ pub fn G_ItemDisabled(item: usize) -> c_int {
     let mut name: [c_char; 128] = [0; 128];
 
     com_sprintf!(&mut name, c"disable_%s", bg_itemlist[item].classname.unwrap_or(c"(null)"));
-    trap_Cvar_VariableIntegerValue(cstr(&name))
+    trap_Cvar_VariableIntegerValue(&cstr(&name))
 }
 
 /*
@@ -1004,14 +990,7 @@ pub fn G_RunItem(ent: EntNum, g: &mut Game) {
     } else {
         mask = MASK_PLAYERSOLID & !CONTENTS_BODY; //MASK_SOLID;
     }
-    tr = trap_Trace(
-        &g.ents[ent].r.currentOrigin,
-        Some(&g.ents[ent].r.mins),
-        Some(&g.ents[ent].r.maxs),
-        &origin,
-        g.ents[ent].r.ownerNum,
-        mask,
-    );
+    tr = { let a0 = g.ents[ent].r.currentOrigin; let a1 = g.ents[ent].r.mins; let a2 = g.ents[ent].r.maxs; let a4 = g.ents[ent].r.ownerNum; trap_Trace(&a0, Some(&a1), Some(&a2), &origin, a4, mask, g) };
 
     g.ents[ent].r.currentOrigin = tr.endpos;
 
@@ -1029,7 +1008,7 @@ pub fn G_RunItem(ent: EntNum, g: &mut Game) {
     }
 
     // if it is in a nodrop volume, remove it
-    contents = trap_PointContents(&g.ents[ent].r.currentOrigin, -1);
+    contents = { let a0 = g.ents[ent].r.currentOrigin; trap_PointContents(&a0, -1, g) };
     if contents & CONTENTS_NODROP as c_int != 0 {
         if g.ents[ent].item.is_some() && item_of(g, ent).giType == IT_TEAM {
             Team_FreeEntity(ent, g);

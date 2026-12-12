@@ -30,7 +30,8 @@ use q3core::cstr_raw::cstr;
 /// `BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, fov, ent)`
 fn bot_entity_visible(bs: usize, fov: f32, ent: c_int, g: &mut Game) -> f32 {
     let b = g.bs(bs);
-    BotEntityVisible(b.entitynum, &b.eye, &b.viewangles, fov, ent)
+    let (entitynum, eye, viewangles) = (b.entitynum, b.eye, b.viewangles);
+    BotEntityVisible(entitynum, &eye, &viewangles, fov, ent, g)
 }
 
 const TIME_BETWEENCHATTING: f32 = 25.0;
@@ -60,11 +61,11 @@ pub fn BotNumActivePlayers(g: &mut Game) -> c_int {
         }
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
-        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(cstr(&buf), c"n").to_bytes().is_empty() {
+        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(&cstr(&buf), c"n").to_bytes().is_empty() {
             continue;
         }
         //skip spectators
-        if atoi(&Info_ValueForKey(cstr(&buf), c"t")) == TEAM_SPECTATOR {
+        if atoi(&Info_ValueForKey(&cstr(&buf), c"t")) == TEAM_SPECTATOR {
             continue;
         }
         //
@@ -94,11 +95,11 @@ pub fn BotIsFirstInRankings(bs: usize, g: &mut Game) -> c_int {
         }
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
-        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(cstr(&buf), c"n").to_bytes().is_empty() {
+        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(&cstr(&buf), c"n").to_bytes().is_empty() {
             continue;
         }
         //skip spectators
-        if atoi(&Info_ValueForKey(cstr(&buf), c"t")) == TEAM_SPECTATOR {
+        if atoi(&Info_ValueForKey(&cstr(&buf), c"t")) == TEAM_SPECTATOR {
             continue;
         }
         //
@@ -131,11 +132,11 @@ pub fn BotIsLastInRankings(bs: usize, g: &mut Game) -> c_int {
         }
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
-        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(cstr(&buf), c"n").to_bytes().is_empty() {
+        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(&cstr(&buf), c"n").to_bytes().is_empty() {
             continue;
         }
         //skip spectators
-        if atoi(&Info_ValueForKey(cstr(&buf), c"t")) == TEAM_SPECTATOR {
+        if atoi(&Info_ValueForKey(&cstr(&buf), c"t")) == TEAM_SPECTATOR {
             continue;
         }
         //
@@ -170,11 +171,11 @@ pub fn BotFirstClientInRankings(g: &mut Game) -> CString {
         }
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
-        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(cstr(&buf), c"n").to_bytes().is_empty() {
+        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(&cstr(&buf), c"n").to_bytes().is_empty() {
             continue;
         }
         //skip spectators
-        if atoi(&Info_ValueForKey(cstr(&buf), c"t")) == TEAM_SPECTATOR {
+        if atoi(&Info_ValueForKey(&cstr(&buf), c"t")) == TEAM_SPECTATOR {
             continue;
         }
         //
@@ -212,11 +213,11 @@ pub fn BotLastClientInRankings(g: &mut Game) -> CString {
         }
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
-        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(cstr(&buf), c"n").to_bytes().is_empty() {
+        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(&cstr(&buf), c"n").to_bytes().is_empty() {
             continue;
         }
         //skip spectators
-        if atoi(&Info_ValueForKey(cstr(&buf), c"t")) == TEAM_SPECTATOR {
+        if atoi(&Info_ValueForKey(&cstr(&buf), c"t")) == TEAM_SPECTATOR {
             continue;
         }
         //
@@ -259,11 +260,11 @@ pub fn BotRandomOpponentName(bs: usize, g: &mut Game) -> CString {
         //
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
-        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(cstr(&buf), c"n").to_bytes().is_empty() {
+        if cstr(&buf).to_bytes().is_empty() || Info_ValueForKey(&cstr(&buf), c"n").to_bytes().is_empty() {
             continue;
         }
         //skip spectators
-        if atoi(&Info_ValueForKey(cstr(&buf), c"t")) == TEAM_SPECTATOR {
+        if atoi(&Info_ValueForKey(&cstr(&buf), c"t")) == TEAM_SPECTATOR {
             continue;
         }
         //skip team mates
@@ -298,7 +299,7 @@ pub fn BotMapTitle(_g: &mut Game) -> CString {
     trap_GetServerinfo(&mut info);
 
     // strncpy(mapname, ..., 128 - 1) with the last byte zeroed
-    let value = Info_ValueForKey(cstr(&info), c"mapname");
+    let value = Info_ValueForKey(&cstr(&info), c"mapname");
     let n = value.to_bytes().len().min(128 - 1);
     for (d, &b) in mapname.iter_mut().zip(&value.to_bytes()[..n]) {
         *d = b as c_char;
@@ -443,13 +444,14 @@ pub fn BotValidChatPosition(bs: usize, g: &mut Game) -> c_int {
     //do not chat if in lava or slime
     VectorCopy(&g.bs(bs).origin, &mut point);
     point[2] -= 24.0;
-    if trap_PointContents(&point, g.bs(bs).entitynum) & (CONTENTS_LAVA | CONTENTS_SLIME) != 0 {
+    let entitynum = g.bs(bs).entitynum;
+    if trap_PointContents(&point, entitynum, g) & (CONTENTS_LAVA | CONTENTS_SLIME) != 0 {
         return qfalse as c_int;
     }
     //do not chat if under water
     VectorCopy(&g.bs(bs).origin, &mut point);
     point[2] += 32.0;
-    if trap_PointContents(&point, g.bs(bs).entitynum) & MASK_WATER != 0 {
+    if trap_PointContents(&point, entitynum, g) & MASK_WATER != 0 {
         return qfalse as c_int;
     }
     //must be standing on the world entity
@@ -458,14 +460,17 @@ pub fn BotValidChatPosition(bs: usize, g: &mut Game) -> c_int {
     start[2] += 1.0;
     end[2] -= 10.0;
     trap_AAS_PresenceTypeBoundingBox(PRESENCE_CROUCH, &mut mins, &mut maxs);
+    let client = g.bs(bs).client;
     BotAI_Trace(
         &mut trace,
         &start,
         &mins,
         &maxs,
         &end,
-        g.bs(bs).client,
-        MASK_SOLID);
+        client,
+        MASK_SOLID,
+        g,
+    );
     if trace.ent != ENTITYNUM_WORLD {
         return qfalse as c_int;
     }

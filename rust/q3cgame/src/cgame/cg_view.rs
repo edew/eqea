@@ -65,7 +65,7 @@ pub fn CG_TestModel_f(cx: Cx) {
 
     let name = CG_Argv(cx, 1);
     Q_strncpyz(&mut cx.cg.testModelName[..MAX_QPATH as usize], &name);
-    cx.cg.testModelEntity.hModel = trap_R_RegisterModel(cstr(&cx.cg.testModelName));
+    cx.cg.testModelEntity.hModel = trap_R_RegisterModel(&cstr(&cx.cg.testModelName));
 
     if trap_Argc() == 3 {
         let arg = CG_Argv(cx, 2);
@@ -129,7 +129,7 @@ pub fn CG_TestModelPrevSkin_f(cx: Cx) {
 
 fn CG_AddTestModel(cx: Cx) {
     // re-register the model, because the level may have changed
-    cx.cg.testModelEntity.hModel = trap_R_RegisterModel(cstr(&cx.cg.testModelName));
+    cx.cg.testModelEntity.hModel = trap_R_RegisterModel(&cstr(&cx.cg.testModelName));
     if cx.cg.testModelEntity.hModel == 0 {
         cg_printf!(c"Can't register model\n");
         return;

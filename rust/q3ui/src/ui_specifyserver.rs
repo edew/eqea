@@ -58,7 +58,7 @@ fn SpecifyServer_Event(ui: &mut Ui, m: &mut dyn MenuItems, id: ItemId, event: c_
             }
 
             if s_specifyserver.domain.field.buffer[0] != 0 {
-                Q_strncpyz(&mut buff, cstr(&s_specifyserver.domain.field.buffer));
+                Q_strncpyz(&mut buff, &cstr(&s_specifyserver.domain.field.buffer));
                 if s_specifyserver.port.field.buffer[0] != 0 {
                     let l = cstr(&buff).count_bytes();
                     com_sprintf!(&mut buff[l..l + 128], c":%s", s_specifyserver.port.field.buffer);

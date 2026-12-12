@@ -134,7 +134,7 @@ pub(crate) fn AAS_GetJumpPadInfo(
     //get the mins, maxs and origin of the model
     AAS_ValueForBSPEpairKey(ent, cs!("model"), &mut model, aasworld);
     if model[0] != 0 {
-        modelnum = c_atoi(cstr(&model[1..]));
+        modelnum = c_atoi(&cstr(&model[1..]));
     } else {
         modelnum = 0;
     }

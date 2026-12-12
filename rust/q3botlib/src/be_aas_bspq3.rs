@@ -162,7 +162,8 @@ pub(crate) fn AAS_VectorForBSPEpairKey(ent: c_int, key: &CStr, v: &mut vec3_t, a
     }
     //scanf into doubles, then assign, so it is vec_t size independent
     let mut vals = [0.0f64; 3];
-    let mut rest = cstr(&buf).to_bytes();
+    let restc = cstr(&buf);
+    let mut rest = restc.to_bytes();
     for val in vals.iter_mut() {
         //white space before the number
         let skip = rest.iter().take_while(|c| c.is_ascii_whitespace() || **c == 0x0b).count();
@@ -188,7 +189,7 @@ pub(crate) fn AAS_FloatForBSPEpairKey(ent: c_int, key: &CStr, value: &mut f32, a
     if AAS_ValueForBSPEpairKey(ent, key, &mut buf, aasworld) == 0 {
         return qfalse;
     }
-    *value = c_atof(cstr(&buf)) as f32;
+    *value = c_atof(&cstr(&buf)) as f32;
     qtrue
 }
 
@@ -199,7 +200,7 @@ pub(crate) fn AAS_IntForBSPEpairKey(ent: c_int, key: &CStr, value: &mut c_int, a
     if AAS_ValueForBSPEpairKey(ent, key, &mut buf, aasworld) == 0 {
         return qfalse;
     }
-    *value = c_atoi(cstr(&buf));
+    *value = c_atoi(&cstr(&buf));
     qtrue
 }
 

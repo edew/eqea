@@ -47,7 +47,7 @@ pub const ERR_DROP: c_int = q3types::ERR_DROP as c_int;
 /// Com_Error format into
 pub const MAXPRINTMSG: usize = 4096;
 
-pub use q3core::cstr_raw::{bytes, bytes_mut, chars, cstr};
+pub use q3core::cstr_raw::{bytes, chars, cstr, with_bytes_mut};
 
 use crate::error::{raise, ComError};
 use crate::qvm_fmt::to_cstring;
@@ -86,14 +86,14 @@ pub fn com_dprintf(msg: &CStr) {
 pub fn com_printf_fmt(f: crate::Fmt) {
     let mut msg = [0 as c_char; MAXPRINTMSG];
     f(&mut msg[..MAXPRINTMSG - 1]);
-    com_printf(cstr(&msg));
+    com_printf(&cstr(&msg));
 }
 
 /// `Com_DPrintf`'s formatting for `com_dprintf!`
 pub fn com_dprintf_fmt(f: crate::Fmt) {
     let mut msg = [0 as c_char; MAXPRINTMSG];
     f(&mut msg[..MAXPRINTMSG - 1]);
-    com_dprintf(cstr(&msg));
+    com_dprintf(&cstr(&msg));
 }
 
 /// `Com_Error`'s formatting for `com_error!`
@@ -158,7 +158,7 @@ pub fn COM_SkipPath(pathname: &CStr) -> &CStr {
 /// `in_` up to its first `.`, into `out` (stopping at `out`'s end)
 pub fn COM_StripExtension(in_: &CStr, out: &mut [c_char]) {
     let mut n = 0;
-    for &c in chars(in_) {
+    for c in chars(in_) {
         if c == b'.' as c_char || n + 1 >= out.len() {
             break;
         }
@@ -192,7 +192,7 @@ pub fn COM_DefaultExtension(path: &mut [c_char], extension: &CStr) {
         src -= 1;
     }
     let mut old_path = [0 as c_char; MAX_QPATH];
-    Q_strncpyz(&mut old_path, cstr(path));
+    Q_strncpyz(&mut old_path, &cstr(path));
     let mut s = cstr(&old_path).to_bytes().to_vec();
     s.extend_from_slice(extension.to_bytes());
     Com_sprintf(path, &to_cstring(s));
@@ -633,13 +633,13 @@ pub fn Q_stricmp(s1: &CStr, s2: &CStr) -> c_int {
 /// Lower-cases the string in place
 pub fn Q_strlwr(s1: &mut [c_char]) {
     let n = strlen(s1);
-    bytes_mut(&mut s1[..n]).make_ascii_lowercase();
+    with_bytes_mut(&mut s1[..n], |b| b.make_ascii_lowercase());
 }
 
 /// Upper-cases the string in place
 pub fn Q_strupr(s1: &mut [c_char]) {
     let n = strlen(s1);
-    bytes_mut(&mut s1[..n]).make_ascii_uppercase();
+    with_bytes_mut(&mut s1[..n], |b| b.make_ascii_uppercase());
 }
 
 /// never goes past bounds or leaves without a terminating 0
@@ -872,9 +872,9 @@ pub fn Info_SetValueForKey(s: &mut [c_char], key: &CStr, value: &CStr) {
         com_printf(c"Info string length exceeded\n");
         return;
     }
-    newi.extend_from_slice(bytes(&s[..m]));
+    newi.extend_from_slice(&bytes(&s[..m]));
     newi.push(0);
-    bytes_mut(&mut s[..newi.len()]).copy_from_slice(&newi);
+    with_bytes_mut(&mut s[..newi.len()], |b| b.copy_from_slice(&newi));
 }
 
 /// Changes or adds a key/value pair
@@ -899,7 +899,7 @@ pub fn Info_SetValueForKey_Big(s: &mut [c_char], key: &CStr, value: &CStr) {
     }
     let mut t = newi;
     t.push(0);
-    bytes_mut(&mut s[m..m + t.len()]).copy_from_slice(&t);
+    with_bytes_mut(&mut s[m..m + t.len()], |b| b.copy_from_slice(&t));
 }
 
 #[cfg(test)]
@@ -1002,8 +1002,8 @@ mod tests {
         Info_SetValueForKey(&mut info, c"name", c"Bob");
         Info_SetValueForKey(&mut info, c"skill", c"3");
         assert_eq!(s(&info), "\\skill\\3\\name\\Bob");
-        assert_eq!(Info_ValueForKey(cstr(&info), c"NAME").to_bytes(), b"Bob");
-        assert_eq!(Info_ValueForKey(cstr(&info), c"none").to_bytes(), b"");
+        assert_eq!(Info_ValueForKey(&cstr(&info), c"NAME").to_bytes(), b"Bob");
+        assert_eq!(Info_ValueForKey(&cstr(&info), c"none").to_bytes(), b"");
         Info_SetValueForKey(&mut info, c"name", c"Al");
         assert_eq!(s(&info), "\\name\\Al\\skill\\3");
         Info_RemoveKey(&mut info, c"name");

@@ -176,10 +176,10 @@ pub fn R_RemapShader(r: &mut Renderer, shaderName: &CStr, newShaderName: &CStr, 
     // remap all the shaders with the given name
     // even tho they might have different lightmaps
     COM_StripExtension(shaderName, &mut strippedName);
-    let hash = generateHashValue(cstr(&strippedName), FILE_HASH_SIZE);
+    let hash = generateHashValue(&cstr(&strippedName), FILE_HASH_SIZE);
     let mut cur = r.shaders.hashTable[hash];
     while let Some(id) = cur {
-        if Q_stricmp(cstr(&r.tr.shaders[id].name), cstr(&strippedName)) == 0 {
+        if Q_stricmp(&cstr(&r.tr.shaders[id].name), &cstr(&strippedName)) == 0 {
             r.tr.shaders[id].remappedShader = if id != sh2 { Some(sh2) } else { None };
         }
         cur = r.tr.shaders[id].next;
@@ -1064,7 +1064,7 @@ fn ParseSkyParms(r: &mut Renderer, shader: &mut shader_t, text: Text) {
     if token.to_bytes() != b"-" {
         for i in 0..6 {
             let pathname = sky_path(&token, suf[i]);
-            shader.sky.outerbox[i] = R_FindImageFile(r, cstr(&pathname), qtrue, qtrue, GL_CLAMP as c_int);
+            shader.sky.outerbox[i] = R_FindImageFile(r, &cstr(&pathname), qtrue, qtrue, GL_CLAMP as c_int);
             if shader.sky.outerbox[i].is_none() {
                 shader.sky.outerbox[i] = Some(r.tr.defaultImage);
             }
@@ -1084,7 +1084,7 @@ fn ParseSkyParms(r: &mut Renderer, shader: &mut shader_t, text: Text) {
     if token.to_bytes() != b"-" {
         for i in 0..6 {
             let pathname = sky_path(&token, suf[i]);
-            shader.sky.innerbox[i] = R_FindImageFile(r, cstr(&pathname), qtrue, qtrue, GL_REPEAT as c_int);
+            shader.sky.innerbox[i] = R_FindImageFile(r, &cstr(&pathname), qtrue, qtrue, GL_REPEAT as c_int);
             if shader.sky.innerbox[i].is_none() {
                 shader.sky.innerbox[i] = Some(r.tr.defaultImage);
             }
@@ -1693,7 +1693,7 @@ fn GeneratePermanentShader(r: &mut Renderer, w: &Work) -> ShaderId {
 
     SortNewShader(r);
 
-    let hash = generateHashValue(cstr(&r.tr.shaders[id].name), FILE_HASH_SIZE);
+    let hash = generateHashValue(&cstr(&r.tr.shaders[id].name), FILE_HASH_SIZE);
     r.tr.shaders[id].next = r.shaders.hashTable[hash];
     r.shaders.hashTable[hash] = Some(id);
 
@@ -2016,7 +2016,7 @@ pub fn R_FindShaderByName(r: &mut Renderer, name: &CStr) -> ShaderId {
 
     COM_StripExtension(name, &mut strippedName);
 
-    let hash = generateHashValue(cstr(&strippedName), FILE_HASH_SIZE);
+    let hash = generateHashValue(&cstr(&strippedName), FILE_HASH_SIZE);
 
     //
     // see if the shader is already loaded
@@ -2027,7 +2027,7 @@ pub fn R_FindShaderByName(r: &mut Renderer, name: &CStr) -> ShaderId {
         // then a default shader is created with lightmapIndex == LIGHTMAP_NONE, so we
         // have to check all default shaders otherwise for every call to R_FindShader
         // with that same strippedName a new default shader is created.
-        if Q_stricmp(cstr(&r.tr.shaders[id].name), cstr(&strippedName)) == 0 {
+        if Q_stricmp(&cstr(&r.tr.shaders[id].name), &cstr(&strippedName)) == 0 {
             // match found
             return id;
         }
@@ -2125,7 +2125,7 @@ pub fn R_FindShader(r: &mut Renderer, name: &CStr, mut lightmapIndex: c_int, mip
     // (COM_StripExtension in the C, unbounded)
     COM_StripExtension(name, &mut strippedName);
 
-    let hash = generateHashValue(cstr(&strippedName), FILE_HASH_SIZE);
+    let hash = generateHashValue(&cstr(&strippedName), FILE_HASH_SIZE);
 
     //
     // see if the shader is already loaded
@@ -2138,7 +2138,7 @@ pub fn R_FindShader(r: &mut Renderer, name: &CStr, mut lightmapIndex: c_int, mip
         // have to check all default shaders otherwise for every call to R_FindShader
         // with that same strippedName a new default shader is created.
         if (s.lightmapIndex == lightmapIndex || s.defaultShader != 0)
-            && Q_stricmp(cstr(&s.name), cstr(&strippedName)) == 0
+            && Q_stricmp(&cstr(&s.name), &cstr(&strippedName)) == 0
         {
             // match found
             return id;
@@ -2148,7 +2148,7 @@ pub fn R_FindShader(r: &mut Renderer, name: &CStr, mut lightmapIndex: c_int, mip
 
     // clear the working shader
     let mut w = Work::new();
-    Q_strncpyz(&mut w.shader.name, cstr(&strippedName));
+    Q_strncpyz(&mut w.shader.name, &cstr(&strippedName));
     w.shader.lightmapIndex = lightmapIndex;
 
     // FIXME: set these "need" values apropriately
@@ -2157,7 +2157,7 @@ pub fn R_FindShader(r: &mut Renderer, name: &CStr, mut lightmapIndex: c_int, mip
     //
     // attempt to define shader from an explicit parameter file
     //
-    if let Some(off) = FindShaderInShaderText(r, cstr(&strippedName)) {
+    if let Some(off) = FindShaderInShaderText(r, &cstr(&strippedName)) {
         // enable this when building a pak file to get a global list
         // of all explicit shaders
         if r_printShaders.get().integer() != 0 {
@@ -2184,7 +2184,7 @@ pub fn R_FindShader(r: &mut Renderer, name: &CStr, mut lightmapIndex: c_int, mip
     COM_DefaultExtension(&mut fileName, c".tga");
     let image = R_FindImageFile(
         r,
-        cstr(&fileName),
+        &cstr(&fileName),
         mipRawImage,
         mipRawImage,
         if mipRawImage != 0 { GL_REPEAT as c_int } else { GL_CLAMP as c_int },
@@ -2370,7 +2370,7 @@ fn ScanAndLoadShaderFiles(r: &mut Renderer) {
         s.extend_from_slice(shaderFiles[i].to_bytes());
         Q_strncpyz(&mut filename, &CString::new(s).unwrap_or_default());
         ri_printf!(PRINT_ALL, "...loading '%s'\n", filename);
-        match ri!(FS_ReadFile(cstr(&filename))) {
+        match ri!(FS_ReadFile(&cstr(&filename))) {
             Some(b) => buffers.push(b),
             None => ri_error!(ERR_DROP, "Couldn't load %s", filename),
         }

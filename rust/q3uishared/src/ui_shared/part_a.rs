@@ -633,7 +633,7 @@ pub fn PC_String_Parse(dc: &mut dyn UiHost, handle: c_int, out: &mut Option<PStr
         return qfalse;
     }
 
-    *out = String_Alloc(dc, Some(q3shared::q_shared::cstr(&token.string)));
+    *out = String_Alloc(dc, Some(&q3shared::q_shared::cstr(&token.string)));
     qtrue
 }
 
@@ -652,7 +652,7 @@ pub fn PC_Script_Parse(dc: &mut dyn UiHost, handle: c_int, out: &mut Option<PStr
     if dc.trap_PC_ReadToken(handle, &mut token) == 0 {
         return qfalse;
     }
-    if Q_stricmp(q3shared::q_shared::cstr(&token.string), c"{") != 0 {
+    if Q_stricmp(&q3shared::q_shared::cstr(&token.string), c"{") != 0 {
         return qfalse;
     }
 
@@ -661,15 +661,15 @@ pub fn PC_Script_Parse(dc: &mut dyn UiHost, handle: c_int, out: &mut Option<PStr
             return qfalse;
         }
 
-        if Q_stricmp(q3shared::q_shared::cstr(&token.string), c"}") == 0 {
-            *out = String_Alloc(dc, Some(q3shared::q_shared::cstr(&script)));
+        if Q_stricmp(&q3shared::q_shared::cstr(&token.string), c"}") == 0 {
+            *out = String_Alloc(dc, Some(&q3shared::q_shared::cstr(&script)));
             return qtrue;
         }
 
         if token.string[1] != 0 {
             Q_strcat(&mut script, &va!(c"\"%s\"", q3shared::q_shared::cstr(&token.string)));
         } else {
-            Q_strcat(&mut script, q3shared::q_shared::cstr(&token.string));
+            Q_strcat(&mut script, &q3shared::q_shared::cstr(&token.string));
         }
         Q_strcat(&mut script, c" ");
     }
