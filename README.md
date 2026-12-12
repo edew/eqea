@@ -179,4 +179,8 @@ unconverted crates used, and the zone and hunk allocators are deleted.
 and ash gave way to winit, cpal, gilrs and wgpu. q3vk is a wgpu backend with
 `#![forbid(unsafe_code)]` and no shader compiler in the build (WGSL); q3sdl
 (winit, gilrs, cpal), q3platform and q3host are `forbid(unsafe_code)` too.
-It costs frame rate: about 820 fps against 950 with ash (see TODO.md).
+wgpu validates and encodes every draw, which cost frame rate (the GPU
+timedemo fell from 950 fps to 820); q3vk does that, the queue submission and
+the present on a worker thread, while the game runs the next frame, and the
+timedemo is back to about 925 fps on the RX 6800 XT. On lavapipe (Xvfb) it
+is 233 fps against ash's 361.

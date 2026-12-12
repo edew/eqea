@@ -14,10 +14,18 @@
 // draw), which is written to the GPU's buffers and replayed into one render
 // pass when something needs its result (a swap, a read-back, glFinish, a
 // full buffer) or a texture a recorded draw uses is about to change.
+//
+// Writing a batch to the GPU and replaying it (wgpu validates and encodes
+// every draw), and showing the frame, are work for a second thread, the
+// worker: the game goes on with the next frame while it does them. Whatever
+// else touches the queue (texture uploads, read-backs, the gamma ramp)
+// first waits for the worker to have submitted what it was given, so the
+// GPU sees every write and draw in the order they were made.
 
 use std::collections::HashMap;
 use std::num::NonZeroU64;
-use std::sync::Arc;
+use std::sync::mpsc;
+use std::sync::{Arc, Condvar, Mutex};
 
 use crate::vk;
 use crate::{log, Init, Window};
@@ -254,11 +262,118 @@ struct Show {
     pipeline: wgpu::RenderPipeline,
 }
 
+/// A job for the worker thread
+type Job = Box<dyn FnOnce() + Send>;
+
+/// The second thread: jobs run in the order they are given. `sent` and the
+/// counter the thread bumps after each job say how many are outstanding.
+struct Worker {
+    tx: Option<mpsc::Sender<Job>>,
+    done: Arc<(Mutex<u64>, Condvar)>,
+    sent: u64,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+/// Jobs that may be outstanding before `run` waits: a frame's batch and
+/// its swap, and the next frame's batch
+const MAX_QUEUED: u64 = 3;
+
+impl Worker {
+    fn new() -> Worker {
+        let (tx, rx) = mpsc::channel::<Job>();
+        let done = Arc::new((Mutex::new(0u64), Condvar::new()));
+        let d = done.clone();
+        let handle = std::thread::Builder::new()
+            .name("q3vk worker".into())
+            .spawn(move || {
+                /// counts the job as done even when it panics, so waiting for it ends
+                struct Count(Arc<(Mutex<u64>, Condvar)>);
+                impl Drop for Count {
+                    fn drop(&mut self) {
+                        *self.0 .0.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+                        self.0 .1.notify_all();
+                    }
+                }
+                for job in rx {
+                    let _count = Count(d.clone());
+                    job();
+                }
+            })
+            .ok();
+        Worker { tx: handle.is_some().then_some(tx), done, sent: 0, handle }
+    }
+
+    /// Queue `job`; with the worker unable to run it (no thread), run it here.
+    fn run(&mut self, job: Job) {
+        self.wait_until(MAX_QUEUED - 1);
+        match &self.tx {
+            Some(tx) => match tx.send(job) {
+                Ok(()) => self.sent += 1,
+                Err(mpsc::SendError(job)) => job(),
+            },
+            None => job(),
+        }
+    }
+
+    /// Wait until at most `n` jobs are outstanding.
+    fn wait_until(&self, n: u64) {
+        let (m, cv) = &*self.done;
+        let mut d = m.lock().unwrap_or_else(|e| e.into_inner());
+        while self.sent - *d > n {
+            // a worker that died leaves the count where it is: stop waiting
+            if self.handle.as_ref().is_none_or(|h| h.is_finished()) {
+                return;
+            }
+            d = cv.wait_timeout(d, std::time::Duration::from_millis(50)).unwrap_or_else(|e| e.into_inner()).0;
+        }
+    }
+
+    /// Wait for everything given so far to have run.
+    fn sync(&self) {
+        self.wait_until(0);
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.tx = None;
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+/// A batch's vectors, handed to the worker and back
+#[derive(Default)]
+struct Batch {
+    cmds: Vec<Cmd>,
+    vertex_bytes: Vec<u8>,
+    index_bytes: Vec<u8>,
+    uniform_bytes: Vec<u8>,
+}
+
+/// The GPU's buffers for a batch: the worker's
+struct BatchGpu {
+    vertex_buf: wgpu::Buffer,
+    index_buf: wgpu::Buffer,
+    uniform_buf: wgpu::Buffer,
+    uniform_group: wgpu::BindGroup,
+}
+
+/// The window's surface, which the worker presents to and a resize or a
+/// change of swap interval reconfigures
+struct SurfaceState {
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    present_mode: wgpu::PresentMode,
+}
+
 pub struct Vk {
+    /// first, so it is joined before anything it uses goes
+    worker: Worker,
     window: Option<Arc<dyn Window>>,
     _instance: wgpu::Instance,
-    surface: Option<wgpu::Surface<'static>>,
-    surface_config: Option<wgpu::SurfaceConfiguration>,
+    surface: Option<Arc<Mutex<SurfaceState>>>,
     present_mode: wgpu::PresentMode,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -294,17 +409,211 @@ pub struct Vk {
     vertex_bytes: Vec<u8>,
     index_bytes: Vec<u8>,
     uniform_bytes: Vec<u8>,
+    /// vectors the worker is done with
+    spare: Arc<Mutex<Vec<Batch>>>,
     last_push: Option<([u8; PUSH_BYTES], u32)>,
     /// how many batches have been submitted
     batch: u64,
-    vertex_buf: wgpu::Buffer,
-    index_buf: wgpu::Buffer,
-    uniform_buf: wgpu::Buffer,
-    uniform_group: wgpu::BindGroup,
+    gpu: Arc<Mutex<BatchGpu>>,
 
-    show: Show,
+    show: Arc<Show>,
     /// the ramp set last is not the identity: swap() applies it
     gamma_on: bool,
+}
+
+/// Write the batch to the GPU's buffers and replay it into the frame.
+fn run_batch(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    layout: &wgpu::BindGroupLayout,
+    gpu: &mut BatchGpu,
+    color: &wgpu::TextureView,
+    depth: &wgpu::TextureView,
+    batch: &Batch,
+) {
+    // buffers that hold the batch, grown as it needs
+    if batch.vertex_bytes.len() as u64 > gpu.vertex_buf.size() {
+        gpu.vertex_buf =
+            buffer(device, (batch.vertex_bytes.len() as u64).next_power_of_two(), wgpu::BufferUsages::VERTEX);
+    }
+    if batch.index_bytes.len() as u64 > gpu.index_buf.size() {
+        gpu.index_buf = buffer(device, (batch.index_bytes.len() as u64).next_power_of_two(), wgpu::BufferUsages::INDEX);
+    }
+    if batch.uniform_bytes.len() as u64 > gpu.uniform_buf.size() {
+        gpu.uniform_buf =
+            buffer(device, (batch.uniform_bytes.len() as u64).next_power_of_two(), wgpu::BufferUsages::UNIFORM);
+        gpu.uniform_group = uniform_group(device, layout, &gpu.uniform_buf);
+    }
+    if !batch.vertex_bytes.is_empty() {
+        queue.write_buffer(&gpu.vertex_buf, 0, &batch.vertex_bytes);
+    }
+    if !batch.index_bytes.is_empty() {
+        queue.write_buffer(&gpu.index_buf, 0, &batch.index_bytes);
+    }
+    queue.write_buffer(&gpu.uniform_buf, 0, &batch.uniform_bytes);
+
+    let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("q3vk batch") });
+    {
+        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("q3vk frame"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &color,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &depth,
+                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
+                stencil_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_vertex_buffer(0, gpu.vertex_buf.slice(..));
+        pass.set_index_buffer(gpu.index_buf.slice(..), wgpu::IndexFormat::Uint32);
+        // what is set in the pass now, so a draw sets only what changed
+        let mut pipeline: Option<&wgpu::RenderPipeline> = None;
+        let mut groups: Option<&[wgpu::BindGroup; 2]> = None;
+        let mut viewport = None;
+        let mut scissor = None;
+        let mut stencil_ref = None;
+        for c in &batch.cmds {
+            if pipeline != Some(&c.pipeline) {
+                pass.set_pipeline(&c.pipeline);
+                pipeline = Some(&c.pipeline);
+            }
+            if let Some(g) = &c.groups {
+                if groups != Some(g) {
+                    pass.set_bind_group(0, &g[0], &[]);
+                    pass.set_bind_group(1, &g[1], &[]);
+                    groups = Some(g);
+                }
+            }
+            pass.set_bind_group(2, &gpu.uniform_group, &[c.uniform]);
+            if viewport != Some(c.viewport) {
+                let v = c.viewport;
+                pass.set_viewport(v[0], v[1], v[2], v[3], v[4], v[5]);
+                viewport = Some(c.viewport);
+            }
+            if scissor != Some(c.scissor) {
+                let s = c.scissor;
+                pass.set_scissor_rect(s[0], s[1], s[2], s[3]);
+                scissor = Some(c.scissor);
+            }
+            if stencil_ref != Some(c.stencil_ref) {
+                pass.set_stencil_reference(c.stencil_ref);
+                stencil_ref = Some(c.stencil_ref);
+            }
+            match c.indexed {
+                Some((first, count, base)) => pass.draw_indexed(first..first + count, base, 0..1),
+                None => pass.draw(0..3, 0..1),
+            }
+        }
+    }
+    queue.submit([enc.finish()]);
+}
+
+fn buffer(device: &wgpu::Device, size: u64, usage: wgpu::BufferUsages) -> wgpu::Buffer {
+    Vk::buffer(device, size, usage)
+}
+
+fn uniform_group(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, buf: &wgpu::Buffer) -> wgpu::BindGroup {
+    Vk::uniform_group(device, layout, buf)
+}
+
+/// (Re)configure the surface for the window's size and present mode
+fn configure_surface(device: &wgpu::Device, window: Option<&dyn Window>, s: &mut SurfaceState) {
+    if let Some(w) = window {
+        let (iw, ih) = w.inner_size();
+        if iw == 0 || ih == 0 {
+            return; // minimised: no surface until it has a size
+        }
+        (s.config.width, s.config.height) = (iw, ih);
+    }
+    s.config.present_mode = s.present_mode;
+    s.surface.configure(device, &s.config);
+}
+
+/// Show the frame: draw the offscreen colour, through the gamma ramp if one
+/// is set, to the window's surface (or the texture that stands in for it).
+#[allow(clippy::too_many_arguments)]
+fn show_frame(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    show: &Show,
+    surface: Option<&Mutex<SurfaceState>>,
+    window: Option<&dyn Window>,
+    shown: Option<&wgpu::Texture>,
+    (width, height): (u32, u32),
+    gamma_on: bool,
+) {
+    let mut guard = surface.map(|s| s.lock().unwrap_or_else(|e| e.into_inner()));
+    let frame = match guard.as_deref_mut() {
+        Some(st) => {
+            // the window's size changed
+            if let Some(w) = window {
+                let (iw, ih) = w.inner_size();
+                if iw == 0 || ih == 0 {
+                    return;
+                }
+                if (iw, ih) != (st.config.width, st.config.height) {
+                    configure_surface(device, window, st);
+                }
+            }
+            match st.surface.get_current_texture() {
+                wgpu::CurrentSurfaceTexture::Success(f) => Some(f),
+                wgpu::CurrentSurfaceTexture::Suboptimal(f) => {
+                    drop(f);
+                    configure_surface(device, window, st);
+                    return;
+                }
+                wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                    configure_surface(device, window, st);
+                    return;
+                }
+                // not shown: minimised, or the window system is not ready
+                _ => return,
+            }
+        }
+        None => None,
+    };
+    let (target, tw, th) = match (&frame, shown) {
+        (Some(f), _) => (f.texture.create_view(&Default::default()), f.texture.width(), f.texture.height()),
+        (None, Some(s)) => (s.create_view(&Default::default()), width, height),
+        _ => return,
+    };
+    let mut params = [0u8; 32];
+    let vals = [width as f32, height as f32, tw as f32, th as f32];
+    for (i, f) in vals.iter().enumerate() {
+        params[i * 4..i * 4 + 4].copy_from_slice(&f.to_ne_bytes());
+    }
+    params[16..20].copy_from_slice(&(gamma_on as u32).to_ne_bytes());
+    queue.write_buffer(&show.params, 0, &params);
+    let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("q3vk show") });
+    {
+        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("q3vk show"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&show.pipeline);
+        pass.set_bind_group(0, &show.group, &[]);
+        pass.draw(0..3, 0..1);
+    }
+    queue.submit([enc.finish()]);
+    if let Some(f) = frame {
+        queue.present(f);
+    }
 }
 
 fn compare(op: vk::CompareOp) -> wgpu::CompareFunction {
@@ -491,9 +800,9 @@ impl Vk {
         let swap_interval = init.swap_interval;
         let present_mode =
             if swap_interval != 0 { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync };
-        let mut surface_config = None;
+        let mut surface_state = None;
         let mut show_format = COLOR_FORMAT;
-        if let Some(s) = &surface {
+        if let Some(s) = surface {
             let caps = s.get_capabilities(&adapter);
             let format = caps
                 .formats
@@ -504,7 +813,7 @@ impl Vk {
                 .ok_or("the surface has no formats")?;
             show_format = format;
             let (w, h) = init.window.as_ref().map(|w| w.inner_size()).unwrap_or((width, height));
-            surface_config = Some(wgpu::SurfaceConfiguration {
+            let config = wgpu::SurfaceConfiguration {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                 format,
                 width: w.max(1),
@@ -514,10 +823,11 @@ impl Vk {
                 desired_maximum_frame_latency: 2,
                 alpha_mode: caps.alpha_modes.first().copied().unwrap_or(wgpu::CompositeAlphaMode::Auto),
                 view_formats: vec![],
-            });
-            s.configure(&device, surface_config.as_ref().unwrap());
+            };
+            s.configure(&device, &config);
+            surface_state = Some(Arc::new(Mutex::new(SurfaceState { surface: s, config, present_mode })));
         }
-        let shown = surface.is_none().then(|| {
+        let shown = surface_state.is_none().then(|| {
             device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("q3vk shown"),
                 size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
@@ -707,10 +1017,10 @@ impl Vk {
         });
 
         let mut v = Vk {
+            worker: Worker::new(),
             window: init.window.clone(),
             _instance: instance,
-            surface,
-            surface_config,
+            surface: surface_state,
             present_mode,
             device,
             queue,
@@ -741,13 +1051,11 @@ impl Vk {
             vertex_bytes: Vec::new(),
             index_bytes: Vec::new(),
             uniform_bytes: Vec::new(),
+            spare: Arc::new(Mutex::new(Vec::new())),
             last_push: None,
             batch: 0,
-            vertex_buf,
-            index_buf,
-            uniform_buf,
-            uniform_group,
-            show: Show { ramp, group: show_group, params, pipeline: show_pipeline },
+            gpu: Arc::new(Mutex::new(BatchGpu { vertex_buf, index_buf, uniform_buf, uniform_group })),
+            show: Arc::new(Show { ramp, group: show_group, params, pipeline: show_pipeline }),
             gamma_on: false,
         };
         // the ramp starts as the identity; the frame starts black
@@ -818,130 +1126,51 @@ impl Vk {
 
     pub fn set_swap_interval(&mut self, interval: i32) {
         if interval != self.swap_interval {
+            self.worker.sync();
             self.swap_interval = interval;
             self.present_mode =
                 if interval != 0 { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync };
-            self.configure_surface();
-        }
-    }
-
-    /// (Re)configure the surface for the window's size and present mode
-    fn configure_surface(&mut self) {
-        let (Some(s), Some(c)) = (&self.surface, self.surface_config.as_mut()) else { return };
-        if let Some(w) = &self.window {
-            let (iw, ih) = w.inner_size();
-            if iw == 0 || ih == 0 {
-                return; // minimised: no surface until it has a size
+            if let Some(s) = &self.surface {
+                let mut s = s.lock().unwrap_or_else(|e| e.into_inner());
+                s.present_mode = self.present_mode;
+                configure_surface(&self.device, self.window.as_deref(), &mut s);
             }
-            (c.width, c.height) = (iw, ih);
         }
-        c.present_mode = self.present_mode;
-        s.configure(&self.device, c);
     }
 
     // ---- the batch -----------------------------------------------------------
 
-    /// Write the batch to the GPU's buffers and replay it into the frame.
+    /// Hand the batch to the worker, which writes it to the GPU's buffers
+    /// and replays it into the frame.
     fn submit_batch(&mut self) {
         if self.cmds.is_empty() {
             return;
         }
-        // buffers that hold the batch, grown as it needs
-        if self.vertex_bytes.len() as u64 > self.vertex_buf.size() {
-            self.vertex_buf = Self::buffer(
-                &self.device,
-                (self.vertex_bytes.len() as u64).next_power_of_two(),
-                wgpu::BufferUsages::VERTEX,
+        let mut next = self.spare.lock().unwrap_or_else(|e| e.into_inner()).pop().unwrap_or_default();
+        std::mem::swap(&mut self.cmds, &mut next.cmds);
+        std::mem::swap(&mut self.vertex_bytes, &mut next.vertex_bytes);
+        std::mem::swap(&mut self.index_bytes, &mut next.index_bytes);
+        std::mem::swap(&mut self.uniform_bytes, &mut next.uniform_bytes);
+        let (device, queue) = (self.device.clone(), self.queue.clone());
+        let (layout, gpu, spare) = (self.uniform_layout.clone(), self.gpu.clone(), self.spare.clone());
+        let (color, depth) = (self.color_view.clone(), self.depth_view.clone());
+        self.worker.run(Box::new(move || {
+            let mut batch = next;
+            run_batch(
+                &device,
+                &queue,
+                &layout,
+                &mut gpu.lock().unwrap_or_else(|e| e.into_inner()),
+                &color,
+                &depth,
+                &batch,
             );
-        }
-        if self.index_bytes.len() as u64 > self.index_buf.size() {
-            self.index_buf = Self::buffer(
-                &self.device,
-                (self.index_bytes.len() as u64).next_power_of_two(),
-                wgpu::BufferUsages::INDEX,
-            );
-        }
-        if self.uniform_bytes.len() as u64 > self.uniform_buf.size() {
-            self.uniform_buf = Self::buffer(
-                &self.device,
-                (self.uniform_bytes.len() as u64).next_power_of_two(),
-                wgpu::BufferUsages::UNIFORM,
-            );
-            self.uniform_group = Self::uniform_group(&self.device, &self.uniform_layout, &self.uniform_buf);
-        }
-        if !self.vertex_bytes.is_empty() {
-            self.queue.write_buffer(&self.vertex_buf, 0, &self.vertex_bytes);
-        }
-        if !self.index_bytes.is_empty() {
-            self.queue.write_buffer(&self.index_buf, 0, &self.index_bytes);
-        }
-        self.queue.write_buffer(&self.uniform_buf, 0, &self.uniform_bytes);
-
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("q3vk batch") });
-        {
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("q3vk frame"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &self.color_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &self.depth_view,
-                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
-                    stencil_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_vertex_buffer(0, self.vertex_buf.slice(..));
-            pass.set_index_buffer(self.index_buf.slice(..), wgpu::IndexFormat::Uint32);
-            // what is set in the pass now, so a draw sets only what changed
-            let mut pipeline: Option<&wgpu::RenderPipeline> = None;
-            let mut groups: Option<&[wgpu::BindGroup; 2]> = None;
-            let mut viewport = None;
-            let mut scissor = None;
-            let mut stencil_ref = None;
-            for c in &self.cmds {
-                if pipeline != Some(&c.pipeline) {
-                    pass.set_pipeline(&c.pipeline);
-                    pipeline = Some(&c.pipeline);
-                }
-                if let Some(g) = &c.groups {
-                    if groups != Some(g) {
-                        pass.set_bind_group(0, &g[0], &[]);
-                        pass.set_bind_group(1, &g[1], &[]);
-                        groups = Some(g);
-                    }
-                }
-                pass.set_bind_group(2, &self.uniform_group, &[c.uniform]);
-                if viewport != Some(c.viewport) {
-                    let v = c.viewport;
-                    pass.set_viewport(v[0], v[1], v[2], v[3], v[4], v[5]);
-                    viewport = Some(c.viewport);
-                }
-                if scissor != Some(c.scissor) {
-                    let s = c.scissor;
-                    pass.set_scissor_rect(s[0], s[1], s[2], s[3]);
-                    scissor = Some(c.scissor);
-                }
-                if stencil_ref != Some(c.stencil_ref) {
-                    pass.set_stencil_reference(c.stencil_ref);
-                    stencil_ref = Some(c.stencil_ref);
-                }
-                match c.indexed {
-                    Some((first, count, base)) => pass.draw_indexed(first..first + count, base, 0..1),
-                    None => pass.draw(0..3, 0..1),
-                }
-            }
-        }
-        self.queue.submit([enc.finish()]);
-        self.cmds.clear();
-        self.vertex_bytes.clear();
-        self.index_bytes.clear();
-        self.uniform_bytes.clear();
+            batch.cmds.clear();
+            batch.vertex_bytes.clear();
+            batch.index_bytes.clear();
+            batch.uniform_bytes.clear();
+            spare.lock().unwrap_or_else(|e| e.into_inner()).push(batch);
+        }));
         self.last_push = None;
         self.batch += 1;
     }
@@ -949,6 +1178,7 @@ impl Vk {
     /// glFinish: submit what is recorded and wait for the GPU
     pub fn flush_and_wait(&mut self) {
         self.submit_batch();
+        self.worker.sync();
         let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
     }
 
@@ -1045,6 +1275,9 @@ impl Vk {
     }
 
     fn write_level(&self, texture: &wgpu::Texture, level: u32, origin: (u32, u32), w: u32, h: u32, rgba: &[u8]) {
+        // the write lands before the queue's next submission: let the draws
+        // already given to the worker go first
+        self.worker.sync();
         self.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture,
@@ -1450,6 +1683,7 @@ impl Vk {
         bpp: u32,
     ) -> Vec<u8> {
         self.submit_batch();
+        self.worker.sync();
         let row = (w * bpp).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("q3vk read-back"),
@@ -1493,74 +1727,12 @@ impl Vk {
     /// one is set, to the window's surface.
     pub fn swap(&mut self) {
         self.submit_batch();
-        let frame = match &self.surface {
-            Some(_) => {
-                // the window's size changed
-                if let (Some(w), Some(c)) = (&self.window, &self.surface_config) {
-                    let (iw, ih) = w.inner_size();
-                    if iw == 0 || ih == 0 {
-                        return;
-                    }
-                    if (iw, ih) != (c.width, c.height) {
-                        self.configure_surface();
-                    }
-                }
-                let Some(s) = &self.surface else { return };
-                match s.get_current_texture() {
-                    wgpu::CurrentSurfaceTexture::Success(f) => Some(f),
-                    wgpu::CurrentSurfaceTexture::Suboptimal(f) => {
-                        drop(f);
-                        self.configure_surface();
-                        return;
-                    }
-                    wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                        self.configure_surface();
-                        return;
-                    }
-                    // not shown: minimised, or the window system is not ready
-                    _ => return,
-                }
-            }
-            None => None,
-        };
-        let (target, tw, th) = match (&frame, &self.shown) {
-            (Some(f), _) => (f.texture.create_view(&Default::default()), f.texture.width(), f.texture.height()),
-            (None, Some(s)) => (s.create_view(&Default::default()), self.width, self.height),
-            _ => return,
-        };
-        let mut params = [0u8; 32];
-        let vals = [self.width as f32, self.height as f32, tw as f32, th as f32];
-        for (i, f) in vals.iter().enumerate() {
-            params[i * 4..i * 4 + 4].copy_from_slice(&f.to_ne_bytes());
-        }
-        params[16..20].copy_from_slice(&(self.gamma_on as u32).to_ne_bytes());
-        self.queue.write_buffer(&self.show.params, 0, &params);
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("q3vk show") });
-        {
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("q3vk show"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &target,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.show.pipeline);
-            pass.set_bind_group(0, &self.show.group, &[]);
-            pass.draw(0..3, 0..1);
-        }
-        self.queue.submit([enc.finish()]);
-        if let Some(f) = frame {
-            self.queue.present(f);
-        }
+        let (device, queue, show) = (self.device.clone(), self.queue.clone(), self.show.clone());
+        let (surface, window, shown) = (self.surface.clone(), self.window.clone(), self.shown.clone());
+        let (size, gamma_on) = ((self.width, self.height), self.gamma_on);
+        self.worker.run(Box::new(move || {
+            show_frame(&device, &queue, &show, surface.as_deref(), window.as_deref(), shown.as_ref(), size, gamma_on)
+        }));
     }
 
     // ---- the gamma ramp ------------------------------------------------------

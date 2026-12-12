@@ -1,7 +1,5 @@
 # TODO
 
-- **Frame rate.** About 820 fps since the switch to wgpu, against 950 with
-  ash. Profile it and win it back.
 - **`cfmt!`.** Every `com_printf!`, `com_error!`, `fs_printf!` and
   `SV_SendServerCommand!` formats through libc's `snprintf` (q3shared). Move
   them to a Rust formatter that matches glibc's output, and drop `snprintf`
