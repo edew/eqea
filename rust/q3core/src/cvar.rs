@@ -15,7 +15,6 @@
 
 use core::ffi::{c_int, CStr};
 use std::ffi::CString;
-use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering::Relaxed};
 use std::sync::Mutex;
 
@@ -223,9 +222,9 @@ pub struct CvarCell(AtomicUsize);
 /// The next cell's number: a cell takes one at its first use
 static NEXT_CELL: AtomicUsize = AtomicUsize::new(1);
 
-thread_local! {
-    /// This thread's cvar of each cell, by the cell's number
-    static CELLS: RefCell<Vec<Option<CvarRef>>> = const { RefCell::new(Vec::new()) };
+crate::global! {
+    /// This engine's cvar of each cell, by the cell's number
+    static CELLS: Vec<Option<CvarRef>> = Vec::new();
 }
 
 impl CvarCell {
@@ -251,7 +250,7 @@ impl CvarCell {
     /// Stores what `Cvar_Get` returned (`None` clears it).
     pub fn set(&self, c: Option<CvarRef>) {
         let id = self.id();
-        CELLS.with_borrow_mut(|v| {
+        CELLS.with(|v| {
             if v.len() <= id {
                 v.resize(id + 1, None);
             }
@@ -270,7 +269,7 @@ impl CvarCell {
     pub fn try_get(&self) -> Option<CvarRef> {
         match self.0.load(Relaxed) {
             0 => None,
-            id => CELLS.with_borrow(|v| v.get(id).copied().flatten()),
+            id => CELLS.with(|v| v.get(id).copied().flatten()),
         }
     }
 }

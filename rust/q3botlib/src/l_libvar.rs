@@ -10,20 +10,17 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use std::ffi::{c_char, c_int, CStr, CString};
-use std::sync::{Mutex, MutexGuard};
 
 use crate::shared::*;
 
-/// l_libvar.c's list (`libvarlist`), newest last (the C put it at the head;
-/// names are unique, so only the lookup's result matters). A leaf of the
-/// botlib, which calls nothing while it holds the lock, so a safe static
-/// any code reaches; [`LibVarRef`] is an index into it.
-thread_local! {
-    static LIBVARS: &'static Mutex<Vec<libvar_t>> = Box::leak(Box::new(Mutex::new(Vec::new())));
-}
+// l_libvar.c's list (`libvarlist`), newest last (the C put it at the head;
+// names are unique, so only the lookup's result matters). A leaf of the
+// botlib, which calls nothing while it holds the lock, so a safe static
+// any code reaches; [`LibVarRef`] is an index into it.
+q3shared::global!(static LIBVARS: Vec<libvar_t> = Vec::new(););
 
-fn libvars() -> MutexGuard<'static, Vec<libvar_t>> {
-    LIBVARS.with(|l| *l).lock().unwrap_or_else(|e| e.into_inner())
+fn libvars() -> q3shared::global::Entered<'static, Vec<libvar_t>> {
+    LIBVARS.enter()
 }
 
 pub fn LibVarStringValue(string: &CStr) -> f32 {

@@ -1560,6 +1560,7 @@ dependencies = [
  "q3cgame",
  "q3cgame-mp",
  "q3cl",
+ "q3core",
  "q3game",
  "q3game-mp",
  "q3host",
@@ -1682,6 +1683,7 @@ dependencies = [
 name = "q3server"
 version = "0.1.0"
 dependencies = [
+ "q3core",
  "q3game",
  "q3game-mp",
  "q3host",

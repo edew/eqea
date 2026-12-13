@@ -8,7 +8,9 @@
 # the end of every simulated second), all 16 clients must enter the game,
 # and a run on the pak's QVMs (game, cgame, ui) instead of the Rust modules
 # must give the same hashes: the lockstep of lockstep.sh, with 16 real
-# clients on a lossy network.
+# clients on a lossy network. Last, the engines are values: one short run on
+# threads of their own and one with all 17 on a single thread, each taking
+# its turn (-one-thread), must give the same hashes.
 # usage: fleet.sh BUILD
 #
 # Per map it plays 16 s of connecting and Q3H_FLEET_SECONDS (default 120) of
@@ -76,4 +78,20 @@ for map in $MAPS; do
 		echo "fleet: $map: PASS ($(grep -c '^fleet-second' "$O/$map-a.out") hash seconds, $(grep '^fleet-hash' "$O/$map-a.out" | cut -d' ' -f3), same on the QVMs)"
 	fi
 done
+# one thread, in turn, against a thread each
+rm -rf "$O/t" "$O/o"
+map=${MAPS%% *}
+ONE_SECS=${Q3H_FLEET_ONE_SECONDS:-20}
+if ! "$FLEET" -basepath "$Q3H_BASEPATH" -home "$O/t" -game "$Q3H_GAME" -map "$map" -clients 16 -seconds "$ONE_SECS" -seed "$SEED" "${EXTRA[@]}" >"$O/one-t.out" 2>"$O/one-t.err" ||
+	! "$FLEET" -basepath "$Q3H_BASEPATH" -home "$O/o" -game "$Q3H_GAME" -map "$map" -clients 16 -seconds "$ONE_SECS" -seed "$SEED" "${EXTRA[@]}" -one-thread >"$O/one-o.out" 2>"$O/one-o.err"; then
+	echo "fleet: one thread: FAIL (a run failed)"
+	tail -5 "$O/one-t.err" "$O/one-o.err"
+	fail=1
+elif ! cmp -s "$O/one-t.out" "$O/one-o.out"; then
+	echo "fleet: one thread: FAIL (differs from a thread each; first difference:)"
+	diff "$O/one-t.out" "$O/one-o.out" | head -4
+	fail=1
+else
+	echo "fleet: one thread: PASS ($map, $ONE_SECS s: 17 engines in turn on one thread, same hashes as a thread each)"
+fi
 [ "$fail" = 0 ] && echo "== fleet $BUILD: PASS" || { echo "== fleet $BUILD: FAIL"; exit 1; }

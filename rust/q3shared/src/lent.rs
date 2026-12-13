@@ -13,7 +13,6 @@
 //! reads it through the VM's bounds-checked accessors.
 
 use std::any::Any;
-use std::cell::RefCell;
 
 use q3types::{playerState_t, sharedEntity_t};
 
@@ -34,22 +33,20 @@ pub trait GameMemory: Any {
     fn into_any(self: Box<Self>) -> Box<dyn Any>;
 }
 
-thread_local! {
-    static LENT: RefCell<Option<Box<dyn GameMemory>>> = const { RefCell::new(None) };
-}
+crate::global!(static LENT: Option<Box<dyn GameMemory>> = None;);
 
 /// Lends the arrays to the engine
 pub fn put(m: Box<dyn GameMemory>) {
-    LENT.with(|l| *l.borrow_mut() = Some(m));
+    LENT.with(|l| *l = Some(m));
 }
 
 /// Takes the arrays back
 pub fn take() -> Option<Box<dyn GameMemory>> {
-    LENT.with(|l| l.borrow_mut().take())
+    LENT.with(|l| l.take())
 }
 
 /// Runs `f` on the lent arrays (`None` if the module has them). Not
 /// re-entrant: `f` must not call `with`, `put` or `take`.
 pub fn with<R>(f: impl FnOnce(Option<&mut dyn GameMemory>) -> R) -> R {
-    LENT.with(|l| f(l.borrow_mut().as_deref_mut()))
+    LENT.with(|l| f(l.as_deref_mut()))
 }

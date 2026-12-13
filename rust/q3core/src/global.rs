@@ -32,6 +32,7 @@
 use core::cell::Cell;
 use core::ops::{Deref, DerefMut};
 use std::sync::Mutex;
+use crate::engine::{self, Lend, Took};
 use std::thread::LocalKey;
 
 /// Where a [`Global`]'s state is: not built yet, entered (taken out by a
@@ -40,7 +41,7 @@ use std::thread::LocalKey;
 pub enum State<T: 'static> {
     Uninit,
     Taken,
-    Here(&'static mut T),
+    Here(Box<T>),
 }
 
 /// A subsystem's state in a thread-local cell, borrowed through
@@ -56,6 +57,14 @@ pub struct Global<T: 'static> {
     cell: &'static LocalKey<Cell<State<T>>>,
     init: fn() -> T,
 }
+
+impl<T> Clone for Global<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for Global<T> {}
 
 impl<T> Global<T> {
     #[doc(hidden)]
@@ -88,8 +97,9 @@ impl<T> Global<T> {
     /// stack frame that big in `enter` would be probed on every call.
     #[cold]
     #[inline(never)]
-    fn build(&self) -> &'static mut T {
-        Box::leak(Box::new((self.init)()))
+    fn build(&self) -> Box<T> {
+        engine::register(Box::new(*self));
+        Box::new((self.init)())
     }
 
     /// Puts the state back to its initial value (a module's globals start
@@ -97,8 +107,18 @@ impl<T> Global<T> {
     /// reloaded from inside one of its own calls) keeps the old state, which
     /// is dropped, not put back, when the guard ends.
     pub fn reset(&self) {
-        let b = self.build();
-        self.cell.with(|c| c.set(State::Here(b)));
+        let b = Box::new((self.init)());
+        // a cell that held nothing joins its thread's list; one that is
+        // entered, or holds a state, is on it already
+        if let State::Uninit = self.cell.with(|c| c.replace(State::Here(b))) {
+            engine::register(Box::new(*self));
+        }
+    }
+
+    /// `f` on the state: [`Global::enter`] for the length of the call
+    #[track_caller]
+    pub fn with<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        f(&mut self.enter())
     }
 }
 
@@ -123,7 +143,7 @@ macro_rules! global {
 /// out of its cell until the guard drops.
 pub struct Entered<'a, T: 'static> {
     owner: &'a Global<T>,
-    boxed: Option<&'static mut T>,
+    boxed: Option<Box<T>>,
 }
 
 impl<T> Deref for Entered<'_, T> {
@@ -150,6 +170,33 @@ impl<T> Drop for Entered<'_, T> {
                 fresh => c.set(fresh),
             });
         }
+    }
+}
+
+impl<T: 'static> Lend for Global<T> {
+    fn key(&self) -> usize {
+        let cell: &LocalKey<_> = self.cell;
+        std::ptr::from_ref(cell).addr()
+    }
+
+    fn take(&self) -> Took {
+        match self.cell.with(|c| c.replace(State::Uninit)) {
+            State::Here(b) => Took::State(b),
+            State::Uninit => Took::Absent,
+            State::Taken => {
+                self.cell.with(|c| c.set(State::Taken));
+                Took::Entered
+            }
+        }
+    }
+
+    fn put(&self, state: Box<dyn core::any::Any>) {
+        let b = state.downcast::<T>().unwrap_or_else(|_| panic!("a state put into another type's cell"));
+        self.cell.with(|c| c.set(State::Here(b)));
+    }
+
+    fn boxed(&self) -> Box<dyn Lend> {
+        Box::new(*self)
     }
 }
 

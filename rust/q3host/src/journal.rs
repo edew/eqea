@@ -22,7 +22,6 @@
 
 use std::ffi::{c_int, CStr, CString};
 use std::sync::atomic::Ordering::Relaxed;
-use std::sync::Mutex;
 
 use q3types::{netadr_t, qtime_t, sysEvent_t, vec3_t, SE_CONSOLE, SE_NONE};
 
@@ -62,12 +61,12 @@ struct State {
 // The journal is the engine's (each thread's, with its own engine's):
 static MODE: q3shared::local::LocalI32 = q3shared::local_i32!(0);
 
-thread_local! {
-    static STATE: &'static Mutex<Option<State>> = Box::leak(Box::new(Mutex::new(None)));
-}
+q3shared::global!(static STATE: Option<State> = None;);
 
-fn state() -> std::sync::MutexGuard<'static, Option<State>> {
-    STATE.with(|s| *s).lock().unwrap_or_else(|e| e.into_inner())
+/// The journal's state, for as long as the guard lives (a leaf: nothing
+/// below it calls the journal)
+fn state() -> q3shared::global::Entered<'static, Option<State>> {
+    STATE.enter()
 }
 
 pub fn mode() -> Mode {

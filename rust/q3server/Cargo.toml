@@ -22,6 +22,7 @@ test = false
 qcommon = { path = "../qcommon" }
 q3platform = { path = "../q3platform" }
 q3host = { path = "../q3host" }
+q3core = { path = "../q3core" }
 q3shared = { path = "../q3shared" }
 q3types = { path = "../q3types" }
 q3sv = { path = "../q3sv" }

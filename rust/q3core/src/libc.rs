@@ -3,7 +3,6 @@
 //! file $TZ or /etc/localtime names, read by [`crate::tz`]) and `raise`
 //! (an abort). (`cfmt!`'s `snprintf` is q3shared's.)
 use std::ffi::{c_double, c_int, c_long, CString};
-use std::cell::RefCell;
 
 /// glibc's `random()` in its default TYPE_3 mode (degree 31, separation 3),
 /// which is what `rand()` and `srand()` run: `r[i] = r[i-3] + r[i-31]`.
@@ -44,19 +43,19 @@ impl Rng {
     }
 }
 
-thread_local! {
-    /// each thread's (each engine's) own generator
-    static RNG: RefCell<Option<Rng>> = const { RefCell::new(None) };
+crate::global! {
+    /// each engine's own generator
+    static RNG: Option<Rng> = None;
 }
 
 /// libc's `rand()`: glibc's sequence, seeded 1 until `c_srand`
 pub fn c_rand() -> c_int {
-    RNG.with_borrow_mut(|r| r.get_or_insert_with(|| Rng::new(1)).next())
+    RNG.with(|r| r.get_or_insert_with(|| Rng::new(1)).next())
 }
 
 /// libc's `srand(seed)`
 pub fn c_srand(seed: u32) {
-    RNG.with_borrow_mut(|r| *r = Some(Rng::new(seed)));
+    RNG.with(|r| *r = Some(Rng::new(seed)));
 }
 
 fn skip_space(b: &[u8]) -> &[u8] {

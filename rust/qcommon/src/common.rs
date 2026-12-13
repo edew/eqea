@@ -1296,15 +1296,17 @@ pub struct Outputs {
     pub client_hash: u64,
 }
 
-thread_local! {
+q3shared::global! {
     /// `com_statehash 2`: the last frame's server and client fields
-    static DELTAS: std::cell::RefCell<[q3core::dump::Delta; 2]> = std::cell::RefCell::new(Default::default());
-    static OUTPUTS: std::cell::Cell<Outputs> = const { std::cell::Cell::new(Outputs { frame: 0, time: 0, server_hash: 0, client_hash: 0 }) };
+    static DELTAS: [q3core::dump::Delta; 2] = Default::default();
+}
+q3shared::global! {
+    static OUTPUTS: Outputs = Outputs { frame: 0, time: 0, server_hash: 0, client_hash: 0 };
 }
 
 /// The last frame's [`Outputs`] (the engine runs on one thread)
 pub fn Com_Outputs() -> Outputs {
-    OUTPUTS.with(|o| o.get())
+    OUTPUTS.with(|o| *o)
 }
 
 pub fn Com_Frame() {
@@ -1454,7 +1456,7 @@ fn com_frame_body() -> ComResult<()> {
             server_hash: server().state_hash(),
             client_hash: client().state_hash(),
         };
-        OUTPUTS.with(|o| o.set(out));
+        OUTPUTS.with(|o| *o = out);
         let line = CString::new(format!(
             "statehash {} {} {:016x} {:016x}\n",
             out.frame, out.time, out.server_hash, out.client_hash
@@ -1466,7 +1468,7 @@ fn com_frame_body() -> ComResult<()> {
         if com_statehash.get().integer() >= 2 {
             let frame = out.frame;
             for (who, dump) in [("server", server().state_dump()), ("client", client().state_dump())] {
-                let lines = DELTAS.with(|d| d.borrow_mut()[(who == "client") as usize].step(dump));
+                let lines = DELTAS.with(|d| d[(who == "client") as usize].step(dump));
                 for l in lines {
                     platform().print(&CString::new(format!("statedelta {frame} {who} {l}\n")).unwrap_or_default());
                 }

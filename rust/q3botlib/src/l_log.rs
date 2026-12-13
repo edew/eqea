@@ -9,7 +9,6 @@
 use std::ffi::{c_char, CStr};
 use std::fs::File;
 use std::io::Write;
-use std::sync::{Mutex, MutexGuard};
 
 use crate::l_libvar::LibVarValue;
 use crate::shared::*;
@@ -22,15 +21,12 @@ struct LogFile {
     numwrites: i32,
 }
 
-/// l_log.c's `logfile`: a leaf (it calls nothing back into the botlib while
-/// locked), so a safe static that `Log_Write!` reaches from anywhere.
-thread_local! {
-    static LOG: &'static Mutex<LogFile> =
-        Box::leak(Box::new(Mutex::new(LogFile { filename: [0; MAX_LOGFILENAMESIZE], fp: None, numwrites: 0 })));
-}
+// l_log.c's `logfile`: a leaf (it calls nothing back into the botlib while
+// locked), so a safe static that `Log_Write!` reaches from anywhere.
+q3shared::global!(static LOG: LogFile = LogFile { filename: [0; MAX_LOGFILENAMESIZE], fp: None, numwrites: 0 };);
 
-fn log() -> MutexGuard<'static, LogFile> {
-    LOG.with(|l| *l).lock().unwrap_or_else(|e| e.into_inner())
+fn log() -> q3shared::global::Entered<'static, LogFile> {
+    LOG.enter()
 }
 
 pub fn Log_Open(filename: &CStr) {

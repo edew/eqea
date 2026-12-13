@@ -3,6 +3,7 @@
 //! - [`global`]: a subsystem's state in a thread-local cell (`Global`,
 //!   entered once at an engine entry point) and the module's import slot
 //!   (`Slot`).
+//! - [`engine`]: the engine as a value, lent to the thread that runs it.
 //! - [`cvar`]: a registered cvar's table (atomics).
 //! - [`local`]: per-thread counters and flags with `Atomic*`'s methods.
 //! - [`dump`]: a state as `path = value` lines and the per-frame change stream of them.
@@ -21,6 +22,7 @@ pub mod c_div;
 pub mod cstr_raw;
 pub mod cvar;
 pub mod dump;
+pub mod engine;
 pub mod global;
 pub mod hash;
 pub mod ldouble;

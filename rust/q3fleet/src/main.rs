@@ -3,7 +3,7 @@
 //!
 //!     q3fleet -basepath DIR -home DIR [-game baseq3|missionpack] [-map NAME]
 //!             [-clients N] [-seconds S] [-seed N] [-loss PCT] [-dup PCT]
-//!             [-latency MS] [-jitter MS] [-qvm]
+//!             [-latency MS] [-jitter MS] [-qvm] [-one-thread]
 //!
 //! Prints `fleet-hash MAP HASH` (everything the engines' state hashes did),
 //! `fleet-engine`, `fleet-second` lines for each engine and second, and
@@ -17,7 +17,7 @@
 use q3fleet::{run, Config};
 
 fn usage() -> ! {
-    eprintln!("usage: q3fleet -basepath DIR -home DIR [-game G] [-map NAME] [-clients N] [-seconds S] [-seed N] [-loss PCT] [-dup PCT] [-latency MS] [-jitter MS] [-qvm] [-quiet]");
+    eprintln!("usage: q3fleet -basepath DIR -home DIR [-game G] [-map NAME] [-clients N] [-seconds S] [-seed N] [-loss PCT] [-dup PCT] [-latency MS] [-jitter MS] [-qvm] [-one-thread] [-quiet]");
     std::process::exit(2)
 }
 
@@ -42,6 +42,7 @@ fn main() {
             "-latency" => cfg.latency_ms = num(val()) as i32,
             "-jitter" => cfg.jitter_ms = num(val()) as i32,
             "-qvm" => cfg.native = false,
+            "-one-thread" => cfg.one_thread = true,
             "-quiet" => quiet = true,
             _ => usage(),
         }

@@ -220,7 +220,7 @@ Types, while the code is still C-shaped:
   &mut ClState`, or `g: &mut ClGuard` where the callee can release it), taken
   at an engine entry by `enter()` (a guard that owns the state until it is
   dropped, so a second entry panics; the states live in thread-local cells
-  declared with `global!`); never an accessor. A call that can come back into the same subsystem (a VM call,
+  declared with `global!`, and the cells' contents are the running `Engine`'s: see M4); never an accessor. A call that can come back into the same subsystem (a VM call,
   `Cmd_ExecuteString`, the event loop) is made with the state parked or
   released (`park(sv, ..)`, `g.released(..)`), never with a guard held.
 - The game's own memory (entities, player states, a QVM's data segment) is
@@ -363,19 +363,36 @@ the definition of correct.
   (`q3shared/src/{game,cgame,ui}_table.rs`) generates the imports trait, the
   QVM dispatch and the modules' `trap_` shims, so the QVM and native paths
   cannot drift. Left for M4: the game's lent/park protocol in the shims.
-- **M4. Instances, not globals. Done as threads; the fields are left.** An
-  engine's state is per thread (every `Global`, `CvarCell`, counter, the
-  journal, botlib's tables and the host are thread-local, and the engines'
-  shared statics are stateless), so two engines share a process, and
-  `q3fleet` runs a server and 16 real clients, each an engine on a thread, on
-  `SimPlatform`'s virtual clock and a seeded lossy in-memory network:
-  10 simulated minutes of play per map in about 3 minutes, identical hash
-  streams on every rerun and on the QVMs (`harness/fleet.sh`). Left: each
-  `Global` as a field of `Server`, `Client` or `Common` owned by an
-  `Engine` (which needs Com_Printf, cvars and commands passed down instead
-  of reached through a static, and no synchronous re-entry of the game
-  module by the server, which is what `park` and `lent` are for), and
-  `q3host` collapsing to `Platform`.
+- **M4. Instances, not globals. Done as values lent to threads; the fields
+  are left.** An engine is a `q3core::engine::Engine`: a value that holds
+  every piece of the engine's state at rest, and `engine.run(|| ..)` lends
+  it to the calling thread for the length of the closure. The state is
+  still declared where it is used, as a `Global` (a subsystem's struct), a
+  `LocalI32` or `LocalBool` (a counter or flag), and read through the
+  thread's cell, so no call site changed; what changed is who owns it. A
+  cell registers itself with its thread the first time it holds state, so
+  nothing lists them and a new `global!` is in the engine from its first
+  use; on entry the thread's cells are emptied into an "aside" list and
+  the engine's states put in, on exit (or unwind) the engine takes its
+  states back and the aside list is restored. All of it is `Engine`'s
+  state: the 40 `Global`s, the cvar table and its 197 `CvarCell`s
+  (`CELLS`, a `Global` too), the counters, libc's `rand`, the journal, the
+  host, the game's lent arrays, botlib's log and libvars, the bg_lib seeds.
+  The platform layer's `Global`s (tty, sockets, SDL input) are in it too;
+  the GPU and audio device (`q3vk`, `q3sdl`'s thread-locals) are the
+  platform's and are not.
+  `q3fleet` is the proof: a server and 16 clients are 17 engines, each a
+  value that a thread of its own runs a tick at a time, or (`-one-thread`)
+  that one thread runs in turn, 17 engines interleaved tick by tick on one
+  thread, with the same hash streams as a thread each (`harness/fleet.sh`,
+  `cargo test -p q3fleet`). `quake3`, `q3ded` and `q3sim` each build an
+  `Engine` and run in it. Left: `Engine: Clone` needs each state `Clone`
+  (cvar storage is leaked, `CvarRef`s alias it; `Rc`s and trait objects in
+  the VM, renderer and module states; see M5), each `Global` as a named
+  field of `Server`, `Client` or `Common` with Com_Printf, cvars and
+  commands passed down instead of reached through the cell, `park`/`lent`
+  (the server's synchronous re-entry of the game module, kept for event
+  order), and `q3host` collapsing to `Platform`.
 - **M5. Snapshots and time travel.** `Engine: Clone`; `seek`, `rewind`,
   `savestate`; a bisect tool that names the first frame and field two runs
   differ in. `cargo build` then `quake3 +replay last +seek end` is the

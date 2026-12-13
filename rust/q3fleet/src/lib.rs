@@ -1,5 +1,6 @@
-//! A server and N real clients in one process: every engine on a thread of
-//! its own (an engine's state is per thread), on `q3sim::SimPlatform`'s
+//! A server and N real clients in one process: every engine a value
+//! ([`q3core::engine::Engine`]) that a thread of its own runs a tick at a
+//! time, or one thread runs in turn ([`Config::one_thread`]), on `q3sim::SimPlatform`'s
 //! virtual clock, joined by a seeded lossy network in memory. The clients
 //! are the quake3 client without a window, a sound device or a renderer
 //! ([`null_renderer`]), running the game's cgame and ui; their input is a
@@ -25,6 +26,7 @@ use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 use std::sync::{Arc, Mutex};
 
+use q3core::engine::Engine;
 use q3core::hash::StateHasher;
 use q3core::prng::Rng;
 use q3host::{Host, NativeModule};
@@ -78,6 +80,10 @@ pub struct Config {
     pub jitter_ms: c_int,
     /// vm_game, vm_cgame and vm_ui 0 (the Rust modules), else the QVMs
     pub native: bool,
+    /// all engines on this thread, one tick each in turn, where the
+    /// default is a thread each: the engines are values, so the hashes
+    /// must not tell
+    pub one_thread: bool,
 }
 
 impl Config {
@@ -95,6 +101,7 @@ impl Config {
             latency_ms: 40,
             jitter_ms: 30,
             native: true,
+            one_thread: false,
         }
     }
 }
@@ -166,14 +173,24 @@ pub struct Report {
     pub errors: Vec<(usize, String)>,
 }
 
-/// One engine's thread and what the coordinator keeps of it
-struct Engine {
+/// One engine and what the coordinator keeps of it
+struct Node {
     sim: &'static SimPlatform,
     log: Arc<Mutex<Log>>,
-    go: Option<Sender<c_int>>,
-    done: Receiver<Result<(), String>>,
-    thread: Option<std::thread::JoinHandle<()>>,
+    exec: Exec,
     adr: netadr_t,
+}
+
+/// Where an engine runs
+enum Exec {
+    /// a thread of its own, told the time to run to
+    Thread {
+        go: Option<Sender<c_int>>,
+        done: Receiver<Result<(), String>>,
+        thread: Option<std::thread::JoinHandle<()>>,
+    },
+    /// on the coordinator's thread, in turn: the result of the last order
+    Inline { runner: Box<Runner>, result: Option<Result<(), String>> },
 }
 
 fn adr(ip: [u8; 4], port: u16) -> netadr_t {
@@ -181,10 +198,60 @@ fn adr(ip: [u8; 4], port: u16) -> netadr_t {
     netadr_t { type_: NA_IP, ip, port: port.to_be(), ..Default::default() }
 }
 
-impl Engine {
-    /// Starts an engine thread: `Com_Init` with `args` (what follows the
-    /// program name), then frames up to each time it is sent
-    fn spawn(name: &str, host_kind: Kind, args: Vec<String>) -> Engine {
+/// An engine and what runs it: the value, its platform, its host
+struct Runner {
+    engine: Engine,
+    sim: &'static SimPlatform,
+    host: &'static Host,
+    name: String,
+}
+
+/// A panic's message
+fn panic_text(p: Box<dyn std::any::Any + Send>) -> String {
+    p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_else(|| "panic".into())
+}
+
+impl Runner {
+    fn echo(&self, what: &str) {
+        if std::env::var_os("Q3FLEET_ECHO").is_some() {
+            eprintln!("[{}] {what}", self.name);
+        }
+    }
+
+    /// Com_Init with `args` (what follows the program name)
+    fn init(&mut self, args: Vec<String>) -> Result<(), String> {
+        let host = self.host;
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.engine.run(|| {
+                q3host::install_for_thread(host);
+                let all: Vec<OsString> =
+                    std::iter::once("q3fleet".into()).chain(args.into_iter().map(OsString::from)).collect();
+                qcommon::common::Com_Init(&q3platform::unix_main::merge_command_line(&all));
+            })
+        }))
+        .map_err(panic_text)?;
+        self.echo("init done");
+        Ok(())
+    }
+
+    /// Frames until the engine's clock reaches `until`
+    fn tick(&mut self, until: c_int) -> Result<(), String> {
+        let sim = self.sim;
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.engine.run(|| {
+                while sim.now() < until {
+                    qcommon::common::Com_Frame();
+                }
+            })
+        }))
+        .map_err(panic_text)
+    }
+}
+
+impl Node {
+    /// An engine for the server or a client, started with `args`. On a
+    /// thread of its own it initializes there; inline, here.
+    fn spawn(name: &str, host_kind: Kind, args: Vec<String>, one_thread: bool) -> Node {
         let sim: &'static SimPlatform = Box::leak(Box::new(SimPlatform::new()));
         sim.configure(STEP_MS, 946_684_800);
         let log = Arc::new(Mutex::new(Log::default()));
@@ -192,6 +259,8 @@ impl Engine {
         let mut partial = String::new();
         let echo = std::env::var_os("Q3FLEET_ECHO").is_some();
         let tag = name.to_owned();
+        let thread_name = name.to_owned();
+        let runner_name = name.to_owned();
         // Q3FLEET_SERVER_LOG=FILE keeps everything the server prints (with
         // Q3FLEET_STATEHASH=2 or 3, its statedelta lines: what differs between two runs)
         let mut file = (name == "server")
@@ -231,45 +300,63 @@ impl Engine {
                 renderer: Some(&null_renderer::RENDERER),
             },
         }));
+        if one_thread {
+            let mut runner = Runner { engine: Engine::new(), sim, host, name: name.to_owned() };
+            let result = runner.init(args);
+            return Node { sim, log, exec: Exec::Inline { runner: Box::new(runner), result: Some(result) }, adr: netadr_t::default() };
+        }
         let (go, go_rx) = channel::<c_int>();
         let (done_tx, done) = channel::<Result<(), String>>();
         let thread = std::thread::Builder::new()
-            .name(name.to_owned())
+            .name(thread_name)
             .stack_size(64 << 20)
             .spawn(move || {
-                let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    q3host::install_for_thread(host);
-                    if std::env::var_os("Q3FLEET_ECHO").is_some() {
-                        eprintln!("[{}] thread up", std::thread::current().name().unwrap_or(""));
-
+                // the engine is built here: it is not Send, and need not be
+                let mut runner = Runner { engine: Engine::new(), sim, host, name: runner_name };
+                runner.echo("thread up");
+                let _ = done_tx.send(runner.init(args));
+                while let Ok(until) = go_rx.recv() {
+                    if done_tx.send(runner.tick(until)).is_err() {
+                        break;
                     }
-                    let all: Vec<OsString> =
-                        std::iter::once("q3fleet".into()).chain(args.into_iter().map(OsString::from)).collect();
-                    qcommon::common::Com_Init(&q3platform::unix_main::merge_command_line(&all));
-                    if std::env::var_os("Q3FLEET_ECHO").is_some() {
-                        eprintln!("[{}] init done", std::thread::current().name().unwrap_or(""));
-                    }
-                    let _ = done_tx.send(Ok(()));
-                    while let Ok(until) = go_rx.recv() {
-                        while sim.now() < until {
-                            qcommon::common::Com_Frame();
-                        }
-                        if done_tx.send(Ok(())).is_err() {
-                            break;
-                        }
-                    }
-                }));
-                if let Err(p) = run {
-                    let msg = p
-                        .downcast_ref::<String>()
-                        .cloned()
-                        .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
-                        .unwrap_or_else(|| "panic".into());
-                    let _ = done_tx.send(Err(msg));
                 }
             })
             .expect("an engine thread");
-        Engine { sim, log, go: Some(go), done, thread: Some(thread), adr: netadr_t::default() }
+        Node { sim, log, exec: Exec::Thread { go: Some(go), done, thread: Some(thread) }, adr: netadr_t::default() }
+    }
+
+    /// Orders the engine to run to `until`; false if it cannot be told
+    fn go(&mut self, until: c_int) -> bool {
+        match &mut self.exec {
+            Exec::Thread { go, .. } => go.as_ref().is_none_or(|g| g.send(until).is_ok()),
+            Exec::Inline { runner, result } => {
+                *result = Some(runner.tick(until));
+                true
+            }
+        }
+    }
+
+    /// What the engine answered its last order
+    fn finished(&mut self) -> Result<Result<(), String>, RecvTimeoutError> {
+        match &mut self.exec {
+            Exec::Thread { done, .. } => done.recv_timeout(hang()),
+            Exec::Inline { result, .. } => Ok(result.take().unwrap_or(Ok(()))),
+        }
+    }
+
+    /// Tells the engine's thread to end
+    fn stop(&mut self) {
+        if let Exec::Thread { go, .. } = &mut self.exec {
+            *go = None;
+        }
+    }
+
+    fn join(&mut self) {
+        if let Exec::Thread { thread, .. } = &mut self.exec {
+            if let Some(t) = thread.take() {
+                let _ = t.join();
+            }
+        }
     }
 }
 
@@ -280,7 +367,7 @@ enum Kind {
 }
 
 /// The tail of an engine's output, for a failure's message
-fn tail(e: &Engine) -> String {
+fn tail(e: &Node) -> String {
     let l = e.log.lock().unwrap_or_else(|e| e.into_inner());
     l.tail.iter().cloned().collect::<Vec<_>>().join("\n")
 }
@@ -356,7 +443,7 @@ pub fn run(cfg: &Config) -> Result<Report, String> {
         set("vm_ui", vm);
         a
     };
-    let mut engines: Vec<Engine> = Vec::new();
+    let mut engines: Vec<Node> = Vec::new();
 
     // the server
     let home = cfg.homebase.join("server");
@@ -379,7 +466,7 @@ pub fn run(cfg: &Config) -> Result<Report, String> {
         a.extend(["+set".to_owned(), k.to_owned(), v.to_owned()]);
     }
     a.extend(["+map".to_owned(), cfg.map.clone()]);
-    let mut server = Engine::spawn("server", Kind::Server, a);
+    let mut server = Node::spawn("server", Kind::Server, a, cfg.one_thread);
     server.adr = adr(SERVER_ADR, SERVER_PORT);
     engines.push(server);
 
@@ -408,15 +495,15 @@ pub fn run(cfg: &Config) -> Result<Report, String> {
         }
         // a command line with a command in it, which stops the intro cinematic
         a.extend(["+echo".to_owned(), format!("client{n}")]);
-        let mut c = Engine::spawn(&format!("client{n}"), Kind::Client, a);
+        let mut c = Node::spawn(&format!("client{n}"), Kind::Client, a, cfg.one_thread);
         c.adr = adr([10, 0, 1, n as u8], SERVER_PORT + n as u16);
         engines.push(c);
     }
 
     // Com_Init on each (the server loads its map there)
     let mut fail = None;
-    for (i, e) in engines.iter().enumerate() {
-        match e.done.recv() {
+    for (i, e) in engines.iter_mut().enumerate() {
+        match e.finished() {
             Ok(Ok(())) => {}
             Ok(Err(m)) => fail = fail.or(Some(format!("engine {i} failed in Com_Init: {m}\n{}", tail(e)))),
             Err(_) => fail = fail.or(Some(format!("engine {i} died in Com_Init\n{}", tail(e)))),
@@ -447,14 +534,14 @@ pub fn run(cfg: &Config) -> Result<Report, String> {
             }
         }
         let until = now + TICK_MS;
-        for e in &engines {
-            if e.go.as_ref().is_some_and(|g| g.send(until).is_err()) {
+        for e in engines.iter_mut() {
+            if !e.go(until) {
                 result = Err("an engine thread is gone".to_owned());
                 break 'run;
             }
         }
-        for (i, e) in engines.iter().enumerate() {
-            match e.done.recv_timeout(hang()) {
+        for (i, e) in engines.iter_mut().enumerate() {
+            match e.finished() {
                 Ok(Ok(())) => {}
                 Err(RecvTimeoutError::Timeout) => {
                     result = Err(format!("engine {i} is stuck: its clock is {} ms, the tick ends at {until}\n{}", e.sim.now(), tail(e)));
@@ -498,14 +585,12 @@ pub fn run(cfg: &Config) -> Result<Report, String> {
 
     // stop the threads
     for e in engines.iter_mut() {
-        e.go = None;
+        e.stop();
     }
     let ok = result.is_ok();
     for e in engines.iter_mut() {
         if ok {
-            if let Some(t) = e.thread.take() {
-                let _ = t.join();
-            }
+            e.join();
         }
     }
     result?;

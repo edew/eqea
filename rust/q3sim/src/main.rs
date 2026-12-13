@@ -75,8 +75,10 @@ fn main() {
     // as q3platform's sys_main: Com_Init, then frames until a quit
     let all: Vec<std::ffi::OsString> = std::iter::once("q3sim".into()).chain(args).collect();
     let cmdline = q3platform::unix_main::merge_command_line(&all);
-    qcommon::common::Com_Init(&cmdline);
-    loop {
-        qcommon::common::Com_Frame();
-    }
+    q3core::engine::Engine::new().run(|| {
+        qcommon::common::Com_Init(&cmdline);
+        loop {
+            qcommon::common::Com_Frame();
+        }
+    })
 }

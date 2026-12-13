@@ -24,30 +24,33 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::Ordering::Relaxed;
+
+#[doc(hidden)]
+pub use q3shared;
 
 /// bg_lib.c's LCG, the seed of one module. Each module (qagame, cgame, ui)
 /// has its own, as each has its own data in the QVM: the module declares
 /// it with [`module_rand!`], which also defines the module's `rand()`,
 /// `srand()`, `random()` and `crandom()`.
-pub struct Lcg(&'static std::thread::LocalKey<std::cell::Cell<i32>>);
+pub struct Lcg(q3shared::local::LocalI32);
 
 impl Lcg {
     #[doc(hidden)]
-    pub const fn new(seed: &'static std::thread::LocalKey<std::cell::Cell<i32>>) -> Lcg {
+    pub const fn new(seed: q3shared::local::LocalI32) -> Lcg {
         Lcg(seed)
     }
 
     /// `srand`: bg_lib.c's, not libc's
     pub fn srand(&self, seed: c_uint) {
-        self.0.set(seed as c_int);
+        self.0.store(seed as c_int, Relaxed);
     }
 
     /// `rand`: bg_lib.c's LCG (69069 * seed + 1, int arithmetic, wrapping
     /// as the QVM's 32-bit multiply does), low 15 bits
     pub fn rand(&self) -> c_int {
-        let r = 69069_i32.wrapping_mul(self.0.get()).wrapping_add(1);
-        self.0.set(r);
+        let r = 69069_i32.wrapping_mul(self.0.load(Relaxed)).wrapping_add(1);
+        self.0.store(r, Relaxed);
         r & 0x7fff
     }
 }
@@ -177,12 +180,7 @@ pub fn qsort<T>(v: &mut [T], cmp: &mut dyn FnMut(&T, &T) -> c_int) {
 #[macro_export]
 macro_rules! module_rand {
     () => {
-        static RAND_SEED: $crate::bg_lib::Lcg = {
-            ::std::thread_local! {
-                static SEED: ::core::cell::Cell<i32> = const { ::core::cell::Cell::new(0) };
-            }
-            $crate::bg_lib::Lcg::new(&SEED)
-        };
+        static RAND_SEED: $crate::bg_lib::Lcg = $crate::bg_lib::Lcg::new($crate::bg_lib::q3shared::local_i32!(0));
 
         /// `srand`: bg_lib.c's, not libc's
         pub fn srand(seed: ::std::ffi::c_uint) {

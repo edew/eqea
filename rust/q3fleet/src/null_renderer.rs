@@ -31,18 +31,15 @@ impl Renderer for NullRenderer {
     }
 }
 
-thread_local! {
-    /// the last handle given out, per engine
-    static HANDLES: std::cell::Cell<c_int> = const { std::cell::Cell::new(0) };
+/// the last handle given out, per engine
+static HANDLES: q3core::local::LocalI32 = q3core::local_i32!(0);
+q3core::global! {
     /// the map's entity string and how far GetEntityToken has read
-    static ENTITIES: RefCell<(Vec<c_char>, usize)> = const { RefCell::new((Vec::new(), 0)) };
+    static ENTITIES: (Vec<c_char>, usize) = (Vec::new(), 0);
 }
 
 fn handle() -> qhandle_t {
-    HANDLES.with(|h| {
-        h.set(h.get() + 1);
-        h.get()
-    })
+    HANDLES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
 }
 
 impl RefExport for Null {
@@ -69,7 +66,7 @@ impl RefExport for Null {
     }
     fn LoadWorld(&self, _name: &CStr) {
         let s = qcommon::cm::load::CM_EntityString();
-        ENTITIES.with_borrow_mut(|e| *e = (q3core::cstr_raw::chars(&s), 0));
+        ENTITIES.with(|e| *e = (q3core::cstr_raw::chars(&s), 0));
     }
     fn EndRegistration(&self) {}
     fn ClearScene(&self) {}
@@ -111,7 +108,7 @@ impl RefExport for Null {
     }
     fn RemapShader(&self, _old: &CStr, _new: &CStr, _offset: Option<&CStr>) {}
     fn GetEntityToken(&self, buffer: &mut [c_char]) -> qboolean {
-        ENTITIES.with_borrow_mut(|(text, at)| {
+        ENTITIES.with(|(text, at)| {
             let mut cursor = text.get(*at..);
             let token = q3shared::q_shared::COM_Parse(&mut cursor);
             *at = cursor.map_or(text.len(), |c| text.len() - c.len());

@@ -15,7 +15,8 @@ use qcommon::sys::RefExport;
 pub fn run() -> ! {
     q3host::install(&HOST);
     q3host::install_modules(&MODULES);
-    q3platform::unix_main::sys_main()
+    // the engine's state is this value's, lent to the thread for the run
+    q3core::engine::Engine::new().run(|| q3platform::unix_main::sys_main())
 }
 
 /// The game modules VM_Create runs for `vm_game`, `vm_cgame`, `vm_ui` 0:
