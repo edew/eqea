@@ -483,6 +483,8 @@ pub fn run(cfg: &Config) -> Result<Report, String> {
         let hash_level = std::env::var("Q3FLEET_STATEHASH").unwrap_or_else(|_| "1".into());
         set("com_statehash", if home.ends_with("server") { &hash_level } else { "1" });
         set("journal", "0");
+        // seventeen engines recording 'last' would only fill the disk
+        set("journal_last", "0");
         set("sv_pure", "0");
         set("developer", "0");
         let vm = if cfg.native { "0" } else { "2" };

@@ -116,3 +116,130 @@ fn a_copy_of_a_bot_match_goes_on_as_the_original_does() {
 fn a_copy_of_a_bot_match_on_the_qvm_goes_on_as_the_original_does() {
     bot_match("2");
 }
+
+use q3sim::engine::Timeline;
+
+fn match_args(base: &Path, home: &Path, extra: &[&str]) -> Vec<String> {
+    let mut e = vec!["+set", "vm_game", "0", "+set", "bot_enable", "1", "+set", "g_doWarmup", "0", "+set", "sv_pure", "0", "+map", "q3dm7"];
+    e.extend(extra);
+    args(base, home, &e)
+}
+
+fn add_bots(e: &SimEngine) {
+    for (ms, cmd) in [(1000, "addbot sarge 4"), (1000, "addbot doom 4"), (1500, "addbot major 3")] {
+        e.platform().console_at(ms, cmd);
+    }
+}
+
+/// Seeking is restoring a snapshot and running forward: every frame reached
+/// that way has the hash the straight run had, going back and forth
+#[test]
+fn a_timeline_seeks_and_rewinds_to_the_frames_the_run_had() {
+    let Some(paks) = paks() else {
+        eprintln!("no paks: skipped");
+        return;
+    };
+    let base = paks.parent().unwrap().to_owned();
+    let a = match_args(&base, &tmp("tl-home-a"), &[]);
+    let e = SimEngine::new(1, &a).unwrap_or_else(|e| panic!("{e}"));
+    add_bots(&e);
+    let mut straight = Timeline::new(e, 1000).unwrap_or_else(|e| panic!("{e}"));
+    straight.advance_to(6000).unwrap();
+    assert_eq!(straight.snapshots(), 7, "one at the first frame and one every 1000");
+    let want = hashes(straight.run(), 0);
+    assert!(want.iter().any(|h| h.2 != 0));
+
+    // another run of the same: back to 2500, on to 4000, back 1200, to the end
+    let e = SimEngine::new(1, &match_args(&base, &tmp("tl-home-b"), &[])).unwrap();
+    add_bots(&e);
+    let mut tl = Timeline::new(e, 1000).unwrap();
+    tl.advance_to(5000).unwrap();
+    tl.seek(2500).unwrap();
+    assert_eq!(tl.frame(), 2500);
+    assert_eq!(hashes(tl.run(), 0), want[..2500]);
+    tl.advance_to(4000).unwrap();
+    tl.rewind(1200).unwrap();
+    assert_eq!(tl.frame(), 2800);
+    tl.seek(6000).unwrap();
+    assert_eq!(hashes(tl.run(), 0), want, "every frame is the straight run's");
+    tl.seek(0).unwrap();
+    assert_eq!(tl.frame(), 0);
+}
+
+/// The same over a journal: the engine that replays is copied too (its
+/// files reopen where they were), and goes live at the end of the journal
+/// in the copies as it did in the first run
+#[test]
+fn a_timeline_over_a_replay_goes_back_and_forth_across_the_end_of_the_journal() {
+    let Some(paks) = paks() else {
+        eprintln!("no paks: skipped");
+        return;
+    };
+    let base = paks.parent().unwrap().to_owned();
+    let home = tmp("tl-rec");
+    let mut rec = SimEngine::new(1, &match_args(&base, &home, &["+set", "journal", "1", "+set", "journal_name", "t"])).unwrap();
+    add_bots(&rec);
+    rec.run_until(5000).unwrap();
+    let recorded = hashes(&rec, 0);
+    assert!(recorded.len() > 100);
+
+    let copy = tmp("tl-play");
+    copy_tree(&home, &copy);
+    let e = SimEngine::new(1, &match_args(&base, &copy, &["+replay", "t"])).unwrap_or_else(|e| panic!("{e}"));
+    let mut tl = Timeline::new(e, 500).unwrap();
+    // a replay is as fast as the CPU: the whole journal, then live frames beyond it
+    let end = recorded.len() + 300;
+    tl.advance_to(end).unwrap();
+    let played = hashes(tl.run(), 0);
+    assert_eq!(played[..recorded.len()], recorded[..], "the replay is the recording");
+    tl.seek(recorded.len() - 50).unwrap();
+    tl.advance_to(end).unwrap();
+    assert_eq!(hashes(tl.run(), 0), played, "across the end of the journal again, the same");
+    tl.rewind(200).unwrap();
+    assert_eq!(hashes(tl.run(), 0), played[..end - 200]);
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    for e in std::fs::read_dir(from).unwrap() {
+        let e = e.unwrap();
+        let dst = to.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            std::fs::create_dir_all(&dst).unwrap();
+            copy_tree(&e.path(), &dst);
+        } else {
+            std::fs::copy(e.path(), dst).unwrap();
+        }
+    }
+}
+
+/// Two runs that part: the frame is the first with another hash, the field
+/// is named from the states read at that frame
+#[test]
+fn bisect_names_the_first_frame_and_field_two_runs_differ_in() {
+    let Some(paks) = paks() else {
+        eprintln!("no paks: skipped");
+        return;
+    };
+    let base = paks.parent().unwrap().to_owned();
+    let run = |name: &str, extra: Option<(i32, &str)>| {
+        let e = SimEngine::new(1, &match_args(&base, &tmp(name), &[])).unwrap_or_else(|e| panic!("{e}"));
+        add_bots(&e);
+        if let Some((ms, cmd)) = extra {
+            e.platform().console_at(ms, cmd);
+        }
+        Timeline::new(e, 500).unwrap()
+    };
+    let (mut a, mut b) = (run("bi-a", None), run("bi-b", None));
+    assert!(q3sim::engine::bisect(&mut a, &mut b, 4000).unwrap().is_none(), "the same run is the same");
+
+    // the second run is told to change gravity at 3000 ms
+    let (mut a, mut b) = (run("bi-c", None), run("bi-d", Some((3000, "set g_gravity 400"))));
+    let d = q3sim::engine::bisect(&mut a, &mut b, 4000).unwrap().expect("they differ");
+    assert!((3000..3100).contains(&d.a.time) && d.a.time == d.b.time, "the first frame after the command: {} ms, frame {}", d.a.time, d.frame);
+    assert_ne!(d.a.server_hash, d.b.server_hash);
+    let f = d.field.expect("a field is named");
+    assert_eq!(f.side, "server");
+    // the server tells its clients: the first path in order is a reliable command
+    assert!(f.b.contains("g_gravity changed to 400"), "{f:?}");
+    assert_ne!(f.a, f.b);
+}

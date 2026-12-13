@@ -90,7 +90,7 @@ const FS_QAGAME_REF: c_int = 0x08;
 
 const FS_SEEK_CUR: c_int = 0;
 const FS_SEEK_END: c_int = 1;
-const FS_SEEK_SET: c_int = 2;
+pub(crate) const FS_SEEK_SET: c_int = 2;
 
 const CVAR_SYSTEMINFO: c_int = 8;
 const CVAR_INIT: c_int = 16;

@@ -13,7 +13,12 @@
 //!
 //! In replay nothing real is asked: events and clock come from the journal,
 //! packets are not sent and nothing sleeps, so a replay runs as fast as the
-//! CPU allows. When the events run out the replay quits.
+//! CPU allows. When the events run out the replay quits, unless it was
+//! started with a seek ([`start`]'s `seek`): then it goes live where the
+//! seek says (a time in the journal's clock, or its end): the files are cut
+//! there and open for recording, the clock goes on from the journal's, and
+//! the engine reads the machine again. So a journal of a session plus what
+//! is played after replaying it is the journal of the whole.
 //!
 //! The files are written through [`Io`], which qcommon backs with the
 //! filesystem. Both start with an 8-byte magic. Integers are little-endian.
@@ -28,7 +33,7 @@ use q3types::{netadr_t, qtime_t, sysEvent_t, vec3_t, SE_CONSOLE, SE_NONE};
 use crate::{host, Platform};
 
 pub const MAGIC_EVENTS: &[u8; 8] = b"Q3JEVT01";
-pub const MAGIC_DATA: &[u8; 8] = b"Q3JDAT01";
+pub const MAGIC_DATA: &[u8; 8] = b"Q3JDAT02";
 
 /// The cvar `journal`'s values
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -44,6 +49,19 @@ pub trait Io: Send {
     /// Fills `buf`; false at the end of the file
     fn read(&mut self, buf: &mut [u8]) -> bool;
     fn flush(&mut self);
+    /// How far into the file the engine is: the bytes written, or read so far
+    fn position(&mut self) -> Option<u64> {
+        None
+    }
+    /// What the file holds up to [`Io::position`]
+    fn contents(&mut self) -> Option<Vec<u8>> {
+        None
+    }
+    /// Cuts a replayed file to its first `keep` bytes and opens it for
+    /// writing there (the replay goes live). False if it cannot.
+    fn to_record(&mut self, _keep: u64) -> bool {
+        false
+    }
     /// Closes the file (Com_Shutdown: an `Io` is not closed by dropping it,
     /// so that dropping a copy of the engine closes nothing in another)
     fn close(&mut self) {}
@@ -67,6 +85,13 @@ struct State {
     repeat: Option<(sysEvent_t, c_int)>,
     last_time: c_int,
     quit_sent: bool,
+    /// replaying: go live after the events at this time (`c_int::MAX`: at the end)
+    seek: Option<c_int>,
+    /// replaying: where the last record read began, and how many events it held
+    rec_start: Option<u64>,
+    rec_count: c_int,
+    /// recording after a replay went live: the journal's clock minus the platform's
+    offset: c_int,
 }
 
 // The journal is the engine's (each thread's, with its own engine's):
@@ -80,6 +105,11 @@ fn state() -> q3shared::global::Entered<'static, Option<State>> {
     STATE.enter()
 }
 
+/// The clock offset of a replay that went live (0 otherwise)
+fn offset() -> c_int {
+    state().as_ref().map_or(0, |s| s.offset)
+}
+
 pub fn mode() -> Mode {
     match MODE.load(Relaxed) {
         1 => Mode::Record,
@@ -91,25 +121,55 @@ pub fn mode() -> Mode {
 /// Starts recording or replaying on the two files (their magics are written
 /// or checked here). Returns false, leaving the journal off, if a replay's
 /// files are not journals.
-pub fn start(mode: Mode, mut events: Box<dyn Io>, mut data: Box<dyn Io>) -> bool {
-    match mode {
-        Mode::Off => return true,
+pub fn start(mode: Mode, mut events: Box<dyn Io>, mut data: Box<dyn Io>, seek: Option<c_int>, commands: &[u8]) -> Option<Vec<u8>> {
+    let played = match mode {
+        Mode::Off => return Some(commands.to_vec()),
         Mode::Record => {
             events.write(MAGIC_EVENTS);
             data.write(MAGIC_DATA);
+            // the session's own startup commands (+map ...) are the data
+            // file's first record, written before anything else can be
+            write_data(data.as_mut(), b'L', commands);
+            commands.to_vec()
         }
         Mode::Replay => {
             let (mut a, mut b) = ([0u8; 8], [0u8; 8]);
-            if !events.read(&mut a) || !data.read(&mut b) || &a != MAGIC_EVENTS || &b != MAGIC_DATA {
+            let mut h = [0u8; 5];
+            let ok = events.read(&mut a) && data.read(&mut b) && &a == MAGIC_EVENTS && &b == MAGIC_DATA && data.read(&mut h) && h[0] == b'L';
+            let mut v = vec![0u8; if ok { c_int::from_le_bytes([h[1], h[2], h[3], h[4]]).max(0) as usize } else { 0 }];
+            if !ok || (!v.is_empty() && !data.read(&mut v)) {
                 events.close();
                 data.close();
-                return false;
+                return None;
+            }
+            v
+        }
+    };
+    *state() = Some(State { events: Some(events), data: Some(data), seek: (mode == Mode::Replay).then_some(seek).flatten(), ..State::default() });
+    MODE.store(mode as i32, Relaxed);
+    Some(played)
+}
+
+/// Writes what is pending of a recording
+pub fn flush() {
+    if mode() == Mode::Record {
+        let mut g = state();
+        if let Some(s) = g.as_mut() {
+            flush_none(s);
+            for io in [s.events.as_mut(), s.data.as_mut()].into_iter().flatten() {
+                io.flush();
             }
         }
     }
-    *state() = Some(State { events: Some(events), data: Some(data), ..State::default() });
-    MODE.store(mode as i32, Relaxed);
-    true
+}
+
+/// What the journal has recorded, or replayed so far: its two files up to
+/// where they are (the events file, the data file). `None` with no journal.
+pub fn so_far() -> Option<(Vec<u8>, Vec<u8>)> {
+    flush();
+    let mut g = state();
+    let s = g.as_mut()?;
+    Some((s.events.as_mut()?.contents()?, s.data.as_mut()?.contents()?))
 }
 
 /// Writes what is pending and closes the files (Com_Shutdown)
@@ -168,10 +228,11 @@ fn get_event() -> sysEvent_t {
     if mode() == Mode::Replay {
         return replay_event();
     }
-    let ev = host().platform.get_event();
+    let mut ev = host().platform.get_event();
     if mode() == Mode::Record {
         let mut g = state();
         if let Some(s) = g.as_mut() {
+            ev.evTime = ev.evTime.wrapping_add(s.offset);
             if ev.evType == SE_NONE {
                 match &mut s.none_run {
                     Some((t, n)) if *t == ev.evTime => *n += 1,
@@ -200,9 +261,15 @@ fn replay_event() -> sysEvent_t {
         }
         return ev;
     }
+    let before = s.events.as_mut().and_then(|io| io.position());
     let mut h = [0u8; 24];
     let ok = s.events.as_mut().is_some_and(|io| io.read(&mut h));
     if !ok {
+        let data_at = s.data.as_mut().and_then(|io| io.position());
+        if s.seek.is_some() && go_live(s, before, data_at) {
+            drop(g);
+            return get_event();
+        }
         // the recording ended: quit once, then idle at its last time
         let time = s.last_time;
         if !s.quit_sent {
@@ -221,6 +288,12 @@ fn replay_event() -> sysEvent_t {
         return sysEvent_t { evTime: time, ..Default::default() };
     }
     let i = |k: usize| c_int::from_le_bytes([h[k * 4], h[k * 4 + 1], h[k * 4 + 2], h[k * 4 + 3]]);
+    // the events after the seek's time are not played: the journal is cut before them
+    let data_at = s.data.as_mut().and_then(|io| io.position());
+    if s.seek.is_some_and(|t| i(0) > t) && go_live(s, before, data_at) {
+        drop(g);
+        return get_event();
+    }
     let mut ptr = vec![0u8; i(4).max(0) as usize];
     if !ptr.is_empty() && !s.events.as_mut().is_some_and(|io| io.read(&mut ptr)) {
         drop(g);
@@ -236,10 +309,92 @@ fn replay_event() -> sysEvent_t {
     };
     s.last_time = ev.evTime;
     let n = i(5);
+    s.rec_start = before;
+    s.rec_count = n;
     if ev.evType == SE_NONE && n > 1 {
         s.repeat = Some((ev.clone(), n - 1));
     }
     ev
+}
+
+/// Com_Quit: whether the quit goes ahead. A recording notes it (a data
+/// record), and a replay finds it there. A replay that was asked to go live
+/// (a seek) and reaches the quit that ended the recording does not quit: it
+/// goes live there, and the new journal says, where the quit was, that it
+/// did not happen, so that replaying it later does not quit either.
+pub fn quit_proceeds() -> bool {
+    match mode() {
+        Mode::Off => true,
+        Mode::Record => {
+            if let Some(io) = state().as_mut().and_then(|s| s.data.as_mut()) {
+                write_data(io.as_mut(), b'Q', &[1]);
+                io.flush();
+            }
+            true
+        }
+        Mode::Replay => {
+            let mut g = state();
+            let Some(s) = g.as_mut() else { return true };
+            let data_at = s.data.as_mut().and_then(|io| io.position());
+            let mut h = [0u8; 5];
+            let mut said = None;
+            if s.data.as_mut().is_some_and(|io| io.read(&mut h)) && h[0] == b'Q' {
+                let mut v = [0u8; 1];
+                if i32_of(&h[1..]) == 1 && s.data.as_mut().is_some_and(|io| io.read(&mut v)) {
+                    said = Some(v[0]);
+                }
+            }
+            // an earlier replay of this journal went live here: the quit did not happen
+            if said == Some(0) {
+                return false;
+            }
+            if s.seek.is_none() {
+                return true;
+            }
+            let at = match s.repeat.as_ref() {
+                // in the middle of a run of identical events: the file is cut
+                // before the run, and what was played of it is the recording's again
+                Some(_) => s.rec_start,
+                None => s.events.as_mut().and_then(|io| io.position()),
+            };
+            if !go_live(s, at, data_at) {
+                return true;
+            }
+            if let Some(io) = s.data.as_mut() {
+                write_data(io.as_mut(), b'Q', &[0]);
+                io.flush();
+            }
+            false
+        }
+    }
+}
+
+fn write_data(io: &mut dyn Io, tag: u8, payload: &[u8]) {
+    let mut b = vec![tag];
+    put_i32(&mut b, payload.len() as c_int);
+    b.extend_from_slice(payload);
+    io.write(&b);
+}
+
+/// The replay goes live: both files are cut where the replay is (the
+/// events file before the record just read, at `events_at`) and open for
+/// recording, and the clock goes on from the last event's. False (and
+/// nothing changed) if the files cannot be.
+fn go_live(s: &mut State, events_at: Option<u64>, data_at: Option<u64>) -> bool {
+    let (Some(at), Some(data)) = (events_at, data_at) else { return false };
+    let (Some(ev), Some(dt)) = (s.events.as_mut(), s.data.as_mut()) else { return false };
+    if !ev.to_record(at) || !dt.to_record(data) {
+        return false;
+    }
+    if let Some((ev, left)) = s.repeat.take() {
+        s.none_run = Some((ev.evTime, s.rec_count - left));
+    }
+    s.seek = None;
+    s.offset = s.last_time.wrapping_sub(host().platform.milliseconds());
+    MODE.store(Mode::Record as i32, Relaxed);
+    let msg = format!("Journal replay done: live from {} ms\n", s.last_time);
+    q3shared::q_shared::com_printf(&CString::new(msg).unwrap_or_default());
+    true
 }
 
 // ---- the data file: tag, payload
@@ -252,10 +407,7 @@ fn data_read(tag: u8, real: impl FnOnce() -> Vec<u8>) -> Vec<u8> {
         Mode::Record => {
             let v = real();
             if let Some(io) = state().as_mut().and_then(|s| s.data.as_mut()) {
-                let mut b = vec![tag];
-                put_i32(&mut b, v.len() as c_int);
-                b.extend_from_slice(&v);
-                io.write(&b);
+                write_data(io.as_mut(), tag, &v);
             }
             v
         }
@@ -270,8 +422,9 @@ fn data_read(tag: u8, real: impl FnOnce() -> Vec<u8>) -> Vec<u8> {
                 return Vec::new();
             }
             if h[0] != tag {
+                let at = io.position();
                 drop(g);
-                fatal(&format!("data file diverged: expected record '{}', found '{}'", tag as char, h[0] as char));
+                fatal(&format!("data file diverged at byte {at:?}: expected record '{}', found '{}'", tag as char, h[0] as char));
             }
             let mut v = vec![0u8; c_int::from_le_bytes([h[1], h[2], h[3], h[4]]).max(0) as usize];
             if !v.is_empty() && !io.read(&mut v) {
@@ -327,7 +480,7 @@ impl Platform for Journaled {
         if mode() == Mode::Off {
             return host().platform.milliseconds();
         }
-        let v = data_read(b'M', || host().platform.milliseconds().to_le_bytes().to_vec());
+        let v = data_read(b'M', || host().platform.milliseconds().wrapping_add(offset()).to_le_bytes().to_vec());
         if v.is_empty() {
             return state().as_ref().map_or(0, |s| s.last_time);
         }

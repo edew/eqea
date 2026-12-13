@@ -124,6 +124,12 @@ dependency). Each failure prints its seed; `Q3_FUZZ_ITERS=1000000 cargo test
 (BSP), `q3botlib` (scripts, precompiler, weights, chats, AAS) and
 `q3renderer` (MD3, TGA, BMP, PCX)) runs them longer.
 
+Snapshots and time travel (M5): `cargo test --release -p q3sim` (copies,
+timelines, journals that go live), `harness/hotreload.sh x64-vk` (the
+`last` journal, `+replay last +seek end`, `+loadstate`), and to find where
+two builds or two argument lists part, `harness/bisect.sh BUILD_A BUILD_B
+SCRIPT ARGS...` or `q3sim -bisect` (see M5).
+
 `harness/fleet.sh x64-vk` (about 2 minutes) is the whole engine in one
 process: `q3fleet` runs a server and 16 real clients, each an engine on a
 thread of its own (`q3host::install_for_thread`; every `Global`, `CvarCell` and
@@ -391,24 +397,65 @@ the definition of correct.
   thread, with the same hash streams as a thread each (`harness/fleet.sh`,
   `cargo test -p q3fleet`). `quake3`, `q3ded` and `q3sim` each build an
   `Engine` and run in it. `Engine::try_clone` names what stops a copy
-  (`Q3FLEET_UNCLONABLE=1 q3fleet ...` prints it per engine after a run):
-  the states whose types are not `Clone`, which are the crates' big structs
-  (qcommon's `CommonState`, `CvarState`, `CmdState`, `FsState`, `VmState`,
-  `NetState`, the collision map, `Paths`; the server's `ServerState` and
-  `BotState`; the client's `ClState`, `Console`, `Keys`, `Sound`,
-  `Cinematics`, `Input`, `FrameRefdefs`; ui's and cgame's and game's own
-  states; the lent arrays). Their fields are what stops them: open files,
-  a `Redirect` closure, `Rc`/trait-object VM handles, and `CvarRef`s,
-  handles into leaked storage that a copy would share (`CvarCells` is
-  deliberately not `Clone`). Left: those `Clone`s (M5), each `Global` as a
-  named field of `Server`, `Client` or `Common` with Com_Printf, cvars and
-  commands passed down instead of reached through the cell, `park`/`lent`
-  (the server's synchronous re-entry of the game module, kept for event
-  order), and `q3host` collapsing to `Platform`.
-- **M5. Snapshots and time travel.** `Engine: Clone`; `seek`, `rewind`,
-  `savestate`; a bisect tool that names the first frame and field two runs
-  differ in. `cargo build` then `quake3 +replay last +seek end` is the
-  hot-reload loop.
+  (`Q3FLEET_UNCLONABLE=1 q3fleet ...` prints it per engine after a run).
+  Left: each `Global` as a named field of `Server`, `Client` or `Common`
+  with Com_Printf, cvars and commands passed down instead of reached through
+  the cell, `park`/`lent` (the server's synchronous re-entry of the game
+  module, kept for event order), and `q3host` collapsing to `Platform`.
+- **M5. Snapshots and time travel.** `Engine: Clone`, `seek`, `rewind`,
+  `savestate`, a bisect tool, and `cargo build` then `quake3 +replay last
+  +seek end` as the hot-reload loop. **Done, except** cloning a live window
+  client (below).
+  - *Clone.* Every state of the server and of the client is `Clone`
+    (`Engine::try_clone` is `Ok` for q3sim, q3fleet's server and clients,
+    and the headless client). Cvars are handles (`CvarRef(u32)`) into a
+    `CvarArena` that is a `Global` too, so a copy reads its own cvars.
+    A file handle open for reading is reopened at its offset in the copy,
+    one open for writing becomes a discard (a copy has no effects of its
+    own); a VM copies its memory (`Vm::duplicate`), the native game's lent
+    arrays are `boxed_clone`d, and the journal's two files are reopened at
+    their positions. `q3sim::engine` has `SimEngine` (`snapshot`, `restore`,
+    `fork`) and `Timeline`, a run with a snapshot every N frames:
+    `seek(frame)` restores the nearest earlier snapshot and runs forward,
+    `rewind(n)` is `seek(frame - n)`. `q3sim/tests/clone.rs`: copies of a bot
+    match, on native modules and on the QVMs, run on identical input have
+    identical `com_statehash` streams and differ when their input does, and a
+    timeline sought back and forth reproduces the straight run's hash at
+    every frame, also over a journal replay and across the journal's end.
+    `cargo test -p q3fleet` plays a fleet again from copies of its engines
+    (`Config.rewind_at`) to the same combined hash.
+  - *Savestate.* `savestate NAME` writes `NAME-state.dat`; `+loadstate NAME`
+    loads it. A savestate is not a memory dump (there are 40 states and no
+    serde): it is the journal so far, the command line and the frame, and
+    loading is a replay, at CPU speed, that ends live. The files are named
+    `NAME-journal.dat`, `NAME-journaldata.dat`, `NAME-state.dat` because a
+    restricted client may read only `.cfg .menu .game .dm_68 .dat` from a
+    directory.
+  - *Journals go live.* `+replay NAME` (journal 2, `journal_name NAME`,
+    default seek `end`) plays a journal and, at its end or at `+seek WHEN`
+    (milliseconds, or `end`; cvar `journal_seek`), carries on live: the
+    journal is cut there and recording resumes, the clock continues from
+    where the recording stopped, and the recording's own final `quit` is not
+    taken (the journal notes that it did not happen, so the longer journal
+    replays whole). The first record of a journal is the command line's
+    startup commands that are not `set`s (`+map q3dm1`), so a replay is told
+    only `+replay NAME`. `journal_last` (default 1 for `quake3`, 0 for
+    `q3ded`) journals every run not otherwise journaled as `last`: `quake3
+    +replay last +seek end` replays the previous run under whatever build
+    there is now and is live where it ended. `harness/hotreload.sh x64-vk`
+    checks the loop on the client.
+  - *Bisect.* `q3sim -bisect FRAMES ARGS_A -- ARGS_B` runs two engines in one
+    process and prints the first frame whose state hash differs and the first
+    field of its state dump that does (`q3sim::engine::bisect`: both
+    timelines are sought to the frame after it). `harness/bisect.sh BUILD_A
+    BUILD_B SCRIPT ARGS...` does the same on two builds, as two processes:
+    the `statehash` streams find the frame, and `com_statehash 2` with
+    `q3sim -until FRAME` prints the `statedelta` lines of it.
+  - *Left.* A live window client is not cloned: `quake3`'s platform holds
+    sockets, a tty and the GPU, which are the platform's to re-register (the
+    renderer's CPU states are `Clone`, its Vulkan objects are not copied).
+    `seek` and `rewind` in a running `quake3` are a replay from the start
+    (`+replay last +seek MS`), not a restore.
 - **M6. The renderer as a function.** `Scene` is a serializable value and
   renderer tests replay scene streams. One representation of draw state
   (wgpu's), static world geometry in a persistent buffer, pipelines built

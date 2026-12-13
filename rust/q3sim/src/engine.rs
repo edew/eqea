@@ -260,3 +260,60 @@ impl Timeline {
         self.seek(self.frame().saturating_sub(n))
     }
 }
+
+/// A field of the state two runs hold differently
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Field {
+    /// "server" or "client"
+    pub side: &'static str,
+    /// `ent[2].s.pos.trBase[0]`
+    pub path: String,
+    /// its value in the first run and in the second (`<absent>` if a run has none)
+    pub a: String,
+    pub b: String,
+}
+
+/// Where two runs first part: the frame, and what differs in it
+#[derive(Debug, Clone)]
+pub struct Divergence {
+    pub frame: usize,
+    pub a: Outputs,
+    pub b: Outputs,
+    /// the first field (in path order) of the state after that frame that
+    /// the two hold differently; `None` if the hashes cover something the
+    /// state's dump does not
+    pub field: Option<Field>,
+}
+
+/// The first frame two timelines differ in, and the first field: both are
+/// run to `frames` frames, the first frame whose outputs (its time and the
+/// server's and client's state hashes) differ is found, and both are
+/// sought to just after it to read their states. `None` if every frame is
+/// the same. Seeking is what makes this cheap: the states are read with
+/// the engines where they were, not by running the whole of both again.
+pub fn bisect(a: &mut Timeline, b: &mut Timeline, frames: usize) -> Result<Option<Divergence>, String> {
+    a.advance_to(frames)?;
+    b.advance_to(frames)?;
+    let (ha, hb) = (a.run().history(), b.run().history());
+    let first = ha.iter().zip(hb).position(|(x, y)| x != y);
+    let Some(f) = first else {
+        return Ok(None);
+    };
+    let (oa, ob) = (ha[f], hb[f]);
+    a.seek(f + 1)?;
+    b.seek(f + 1)?;
+    let dump = |t: &mut Timeline| t.run_mut().with(|| (q3host::server().state_dump(), q3host::client().state_dump()));
+    let (da, db) = (dump(a)?, dump(b)?);
+    let side = if oa.server_hash != ob.server_hash { "server" } else { "client" };
+    let (xa, xb) = if side == "server" { (da.0, db.0) } else { (da.1, db.1) };
+    let ma: std::collections::BTreeMap<_, _> = xa.into_iter().collect();
+    let mb: std::collections::BTreeMap<_, _> = xb.into_iter().collect();
+    let keys: std::collections::BTreeSet<_> = ma.keys().chain(mb.keys()).cloned().collect();
+    let field = keys.into_iter().find(|k| ma.get(k) != mb.get(k)).map(|path| Field {
+        side,
+        a: ma.get(&path).cloned().unwrap_or_else(|| "<absent>".into()),
+        b: mb.get(&path).cloned().unwrap_or_else(|| "<absent>".into()),
+        path,
+    });
+    Ok(Some(Divergence { frame: f, a: oa, b: ob, field }))
+}

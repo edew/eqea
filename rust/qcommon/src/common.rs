@@ -444,6 +444,12 @@ fn com_handle_error(e: ComError) {
 /// Both client and server can use this, and it will do the apropriate
 /// things.
 pub fn Com_Quit_f() -> ComResult<()> {
+    // a replay that was asked to go live (+replay, journal_seek) has reached
+    // the quit that ended the recording: it does not quit, it goes live here
+    // (the journal notes each quit, and the ones that did not happen)
+    if !com_errorEntered.load(Relaxed) && !q3host::journal::quit_proceeds() {
+        return Ok(());
+    }
     // don't try to shutdown if we are in a recursive error
     if !com_errorEntered.load(Relaxed) {
         server().shutdown(Some(c"Server quit\n"))?;
@@ -512,6 +518,47 @@ pub fn Com_SafeMode() -> c_int {
         }
     }
     0
+}
+
+/// The command line's `+NAME args...` (the first one), taken off it so that
+/// it does not run as a command later: the arguments after NAME. For what
+/// is decided before the filesystem starts (`+replay`, `+seek`).
+pub fn Com_TakeStartupCommand(name: &CStr) -> Option<Vec<CString>> {
+    let n = st().console_lines.len();
+    for i in 0..n {
+        let line = st().console_lines[i].clone();
+        Cmd_TokenizeString(&line);
+        if Q_stricmp(&Cmd_Argv(0), name) == 0 {
+            st().console_lines[i] = CString::default();
+            return Some((1..Cmd_Argc()).map(Cmd_Argv).collect());
+        }
+    }
+    None
+}
+
+/// Whether a command line's line is a `set` (which runs before the
+/// session starts, wherever it is)
+fn is_set_line(l: &CStr) -> bool {
+    let word = l.to_bytes().split(|b| b.is_ascii_whitespace()).next().unwrap_or(&[]).to_ascii_lowercase();
+    matches!(word.as_slice(), b"set" | b"seta" | b"sets" | b"setu")
+}
+
+/// The startup commands that are not `set`s: what the session is told to do
+pub fn Com_StartupCommands() -> Vec<CString> {
+    st().console_lines.iter().filter(|l| !l.as_bytes().is_empty() && !is_set_line(l)).cloned().collect()
+}
+
+/// Replaces the startup commands that are not `set`s (a replay plays the
+/// recorded session's)
+pub fn Com_ReplaceStartupCommands(lines: Vec<CString>) {
+    let mut c = st();
+    c.console_lines.retain(|l| is_set_line(l));
+    c.console_lines.extend(lines);
+}
+
+/// The command line's lines (what follows each `+`), as they were given
+pub fn Com_StartupLines() -> Vec<CString> {
+    st().console_lines.clone()
 }
 
 /// Searches for command line parameters that are set commands. If match is
@@ -1480,6 +1527,11 @@ fn com_frame_body() -> ComResult<()> {
 
     st().frame_number += 1;
     Ok(())
+}
+
+/// com_frameNumber: the frames run since Com_Init
+pub fn Com_FrameNumber() -> c_int {
+    st().frame_number
 }
 
 pub fn Com_Shutdown() -> ComResult<()> {
