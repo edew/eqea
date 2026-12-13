@@ -1,15 +1,15 @@
-//! q3ded, the dedicated server: [`run`], which installs q3platform's Unix
+//! The q3ded executable, the dedicated server: installs q3platform's Unix
 //! platform for qcommon (no devices: no client, `dedicated`, `DEDICATED` in
-//! the C) and the game modules it links (q3game, q3game-mp).
+//! the C) and the game modules it links (q3game, q3game-mp), then runs
+//! unix_main.c's main() (q3platform's sys_main).
+//!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![forbid(unsafe_code)]
 #![deny(unused_must_use)]
 
 use qcommon::host::NativeModule;
 
-/// Runs the game with the process's arguments: installs this executable's
-/// platform and modules, then unix_main.c's main() (q3platform's sys_main).
-pub fn run() -> ! {
+fn main() -> ! {
     qcommon::host::install(&q3platform::host::PLATFORM);
     qcommon::host::install_modules(&MODULES);
     // the engine's state is this value's, lent to the thread for the run

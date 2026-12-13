@@ -713,5 +713,5 @@ pub fn sys_start(dedicated: bool, init: impl FnOnce(&CStr)) {
     stdin_nonblocking(true);
 }
 
-// main() itself is in q3client and q3server (the executables' crates), so
+// main() itself is in q3client (quake3 and q3ded's crate), so
 // that no test binary linking q3platform gets a second main.

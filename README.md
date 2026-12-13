@@ -181,7 +181,7 @@ checks the log: binds, typed console text, mouse buttons, wheel and motion,
     is historical). `q3host`: the `Platform` trait, the one place effects
     enter (clock, events, files, UDP, and a client's input, window, sound and
     renderer, which default to none), and the journal.
-  - `q3client`, `q3server`: the `quake3` and `q3ded` executables.
+  - `q3client`: the `quake3` and `q3ded` executables.
   - `q3types`, `q3shared`: the C headers' types and q_shared.c.
   - `q3core`: safe primitives the others share (`Global`, libc's
     `rand`/`atof`/`localtime`, a software x87 `long double`, C-string

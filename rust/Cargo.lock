@@ -1697,18 +1697,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "q3server"
-version = "0.1.0"
-dependencies = [
- "q3core",
- "q3engine",
- "q3game",
- "q3game-mp",
- "q3platform",
- "qcommon",
-]
-
-[[package]]
 name = "q3shared"
 version = "0.1.0"
 dependencies = [

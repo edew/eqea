@@ -1,4 +1,4 @@
-//! What the server calls above it: the client (q3cl in quake3, q3server's null client in
+//! What the server calls above it: the client (q3cl in quake3, q3ded's null client in
 //! q3ded) and the platform layer, through the host the executable
 //! installed (`qcommon::host`), under the C's names.
 

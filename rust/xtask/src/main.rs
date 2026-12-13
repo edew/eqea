@@ -7,7 +7,7 @@
 //!
 //! ```text
 //! build/DIR/quake3                       the client       (q3client's bin)
-//! build/DIR/q3ded                        the dedicated server (q3server's bin)
+//! build/DIR/q3ded                        the dedicated server (q3client's second bin)
 //! build/DIR/q3sim                        the same on a virtual clock (q3sim's bin)
 //! build/DIR/q3fleet                      a server and 16 clients on a virtual clock
 //! ```
@@ -42,7 +42,7 @@ use std::process::{exit, Command};
 const ASAN_TRIPLE: &str = "x86_64-unknown-linux-gnu";
 
 /// (package, file cargo builds, where it goes under build/DIR)
-const OUTPUTS: &[(&str, &str, &str)] = &[("q3client", "quake3", "quake3"), ("q3server", "q3ded", "q3ded"), ("q3sim", "q3sim", "q3sim"), ("q3sim", "q3wire", "q3wire"), ("q3fleet", "q3fleet", "q3fleet")];
+const OUTPUTS: &[(&str, &str, &str)] = &[("q3client", "quake3", "quake3"), ("q3client", "q3ded", "q3ded"), ("q3sim", "q3sim", "q3sim"), ("q3sim", "q3wire", "q3wire"), ("q3fleet", "q3fleet", "q3fleet")];
 
 /// The game modules older dists had as .so files, under build/DIR
 const OLD_MODULES: &[&str] = &[
