@@ -5,7 +5,7 @@
 use std::ffi::{c_int, CStr, CString};
 
 pub use crate::sys::*;
-pub use q3shared::cvar::{CvarCell, CvarRef};
+pub use q3shared::cvar::CvarCell;
 use q3shared::error::OrRaise;
 
 // the C's enums as the ints the C passes
@@ -37,12 +37,8 @@ pub fn cs(s: &str) -> CString {
 }
 
 // qcommon, called directly, under the C names
-pub fn Cvar_Get(var_name: &CStr, value: &CStr, flags: c_int) -> CvarRef {
-    qcommon::raising::cvar_get(var_name, value, flags)
-}
-pub fn Cvar_VariableValue(var_name: &CStr) -> f32 {
-    qcommon::cvar::Cvar_VariableValue(var_name)
-}
+pub use qcommon::cvar::Cvar_VariableValue;
+pub use qcommon::raising::cvar_get as Cvar_Get;
 pub fn Cbuf_ExecuteText(exec_when: c_int, text: &CStr) {
     qcommon::cmd::Cbuf_ExecuteText(exec_when, text).or_raise()
 }

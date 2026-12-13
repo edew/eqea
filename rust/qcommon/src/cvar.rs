@@ -490,7 +490,7 @@ pub fn Cvar_List_f() -> ComResult<()> {
     };
     let mut i: c_int = 0;
     for (vflags, name, string) in &rows {
-        if match_.as_ref().is_none_or(|m| Com_Filter(m, name, 0) != 0) {
+        if match_.as_ref().is_none_or(|m| Com_Filter(m, name)) {
             let mut line = Vec::new();
             for (flag, letter) in flags {
                 line.extend_from_slice(if vflags & flag != 0 { letter } else { b" " });

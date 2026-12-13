@@ -63,23 +63,23 @@ pub fn MSG_Init(buf: &mut msg_t, length: c_int) {
 
 pub fn MSG_InitOOB(buf: &mut msg_t, length: c_int) {
     MSG_Init(buf, length);
-    buf.oob = QTRUE;
+    buf.oob = true;
 }
 
 pub fn MSG_Clear(buf: &mut msg_t) {
     buf.cursize = 0;
-    buf.overflowed = QFALSE;
+    buf.overflowed = false;
     buf.bit = 0;
 }
 
 pub fn MSG_Bitstream(buf: &mut msg_t) {
-    buf.oob = QFALSE;
+    buf.oob = false;
 }
 
 pub fn MSG_BeginReadingOOB(msg: &mut msg_t) {
     msg.readcount = 0;
     msg.bit = 0;
-    msg.oob = QTRUE;
+    msg.oob = true;
 }
 
 
@@ -89,7 +89,7 @@ pub fn MSG_BeginReadingOOB(msg: &mut msg_t) {
 pub fn MSG_WriteBits(m: &mut msg_t, mut value: c_int, mut bits: c_int) -> ComResult<()> {
     // not an exact overflow check, but close enough
     if m.maxsize - m.cursize < 4 {
-        m.overflowed = QTRUE;
+        m.overflowed = true;
         return Ok(());
     }
     if bits == 0 || bits < -31 || bits > 32 {
@@ -99,7 +99,7 @@ pub fn MSG_WriteBits(m: &mut msg_t, mut value: c_int, mut bits: c_int) -> ComRes
         bits = -bits;
     }
     let data = &mut m.data[..];
-    if m.oob != 0 {
+    if m.oob {
         let at = m.cursize as usize;
         match bits {
             8 => {
@@ -160,7 +160,7 @@ pub fn MSG_ReadBits(m: &mut msg_t, mut bits: c_int) -> ComResult<c_int> {
         bits = -bits;
     }
     let data = &m.data[..];
-    if m.oob != 0 {
+    if m.oob {
         match bits {
             8 => {
                 value = get_bytes::<1>(data, m.readcount)[0] as c_int;

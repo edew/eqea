@@ -275,7 +275,7 @@ pub struct Client {
     /// (each MAX_DOWNLOAD_BLKSIZE bytes)
     pub downloadBlocks: [Option<Vec<u8>>; MAX_DOWNLOAD_WINDOW as usize],
     pub downloadBlockSize: [c_int; MAX_DOWNLOAD_WINDOW as usize],
-    pub downloadEOF: qboolean,
+    pub downloadEOF: bool,
     /// time we last got an ack from the client
     pub downloadSendTime: c_int,
     /// frame last client usercmd message
@@ -289,7 +289,7 @@ pub struct Client {
     /// send another snapshot when svs.time >= nextSnapshotTime
     pub nextSnapshotTime: c_int,
     /// true if nextSnapshotTime was set based on rate instead of snapshotMsec
-    pub rateDelayed: qboolean,
+    pub rateDelayed: bool,
     /// must timeout a few frames in a row so debugging doesn't break
     pub timeoutCount: c_int,
     pub frames: [clientSnapshot_t; PACKET_BACKUP as usize],
@@ -301,7 +301,7 @@ pub struct Client {
     pub snapshotMsec: c_int,
     pub pureAuthentic: c_int,
     /// TTimo - additional flag to indicate if a userinfo is a CP
-    pub gotCP: qboolean,
+    pub gotCP: bool,
     pub netchan: netchan_t,
     /// the messages SV_Netchan_Transmit queued behind unsent fragments,
     /// unencoded (each the message's `cursize` bytes), oldest first
@@ -336,21 +336,21 @@ impl Default for Client {
             downloadXmitBlock: 0,
             downloadBlocks: std::array::from_fn(|_| None),
             downloadBlockSize: [0; MAX_DOWNLOAD_WINDOW as usize],
-            downloadEOF: 0,
+            downloadEOF: false,
             downloadSendTime: 0,
             deltaMessage: 0,
             nextReliableTime: 0,
             lastPacketTime: 0,
             lastConnectTime: 0,
             nextSnapshotTime: 0,
-            rateDelayed: 0,
+            rateDelayed: false,
             timeoutCount: 0,
             frames: std::array::from_fn(|_| clientSnapshot_t::default()),
             ping: 0,
             rate: 0,
             snapshotMsec: 0,
             pureAuthentic: 0,
-            gotCP: 0,
+            gotCP: false,
             netchan: netchan_t::default(),
             netchan_queue: VecDeque::new(),
             netchan_queue_ready: false,

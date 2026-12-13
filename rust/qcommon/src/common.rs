@@ -730,11 +730,12 @@ fn filter_match(filter: &[u8], name: &[u8], casesensitive: bool) -> bool {
 }
 
 /// Whether `name` matches `filter` (`*`, `?`, `[a-z]` sets)
-pub fn Com_Filter(filter: &CStr, name: &CStr, casesensitive: c_int) -> c_int {
-    filter_match(filter.to_bytes(), name.to_bytes(), casesensitive != 0) as c_int
+pub fn Com_Filter(filter: &CStr, name: &CStr) -> bool {
+    filter_match(filter.to_bytes(), name.to_bytes(), false)
 }
 
-pub fn Com_FilterPath(filter: &CStr, name: &CStr, casesensitive: c_int) -> c_int {
+/// Whether `name` matches `filter` with `\` and `:` read as `/`
+pub fn Com_FilterPath(filter: &CStr, name: &CStr) -> bool {
     let conv = |s: &CStr| -> Vec<u8> {
         s.to_bytes()
             .iter()
@@ -742,7 +743,7 @@ pub fn Com_FilterPath(filter: &CStr, name: &CStr, casesensitive: c_int) -> c_int
             .map(|&c| if c == b'\\' || c == b':' { b'/' } else { c })
             .collect()
     };
-    filter_match(&conv(filter), &conv(name), casesensitive != 0) as c_int
+    filter_match(&conv(filter), &conv(name), false)
 }
 
 pub fn Com_HashKey(string: &[c_char], maxlen: c_int) -> c_int {

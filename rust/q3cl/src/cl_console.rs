@@ -100,7 +100,7 @@ pub fn Con_MessageMode_f() -> ComResult<()> {
     let mut cl = enter();
     let mut k = KEYS.enter();
     k.chat_playerNum = -1;
-    k.chat_team = QFALSE as qboolean;
+    k.chat_team = false;
     Field_Clear(&mut k.chatField);
     k.chatField.widthInChars = 30;
 
@@ -117,7 +117,7 @@ pub fn Con_MessageMode2_f() -> ComResult<()> {
     let mut cl = enter();
     let mut k = KEYS.enter();
     k.chat_playerNum = -1;
-    k.chat_team = QTRUE as qboolean;
+    k.chat_team = true;
     Field_Clear(&mut k.chatField);
     k.chatField.widthInChars = 25;
     cl.cls.keyCatchers ^= KEYCATCH_MESSAGE;
@@ -139,7 +139,7 @@ pub fn Con_MessageMode3_f() -> ComResult<()> {
         k.chat_playerNum = -1;
         return Ok(());
     }
-    k.chat_team = QFALSE as qboolean;
+    k.chat_team = false;
     Field_Clear(&mut k.chatField);
     k.chatField.widthInChars = 30;
     cl.cls.keyCatchers ^= KEYCATCH_MESSAGE;
@@ -161,7 +161,7 @@ pub fn Con_MessageMode4_f() -> ComResult<()> {
         k.chat_playerNum = -1;
         return Ok(());
     }
-    k.chat_team = QFALSE as qboolean;
+    k.chat_team = false;
     Field_Clear(&mut k.chatField);
     k.chatField.widthInChars = 30;
     cl.cls.keyCatchers ^= KEYCATCH_MESSAGE;
@@ -456,14 +456,14 @@ pub fn CL_ConsolePrint(text: &CStr) {
     let con = &mut console.con;
     // the client's state may be held by the code that is printing
     let realtime = mirror_realtime();
-    if con.initialized == 0 {
+    if !con.initialized {
         con.color[3] = 1.0f32;
         con.color[2] = con.color[3];
         con.color[1] = con.color[2];
         con.color[0] = con.color[1];
         con.linewidth = -1;
         Con_CheckResize(con);
-        con.initialized = QTRUE as qboolean;
+        con.initialized = true;
     }
 
     color = ColorIndex(COLOR_WHITE as c_int);
@@ -676,7 +676,7 @@ pub fn Con_DrawNotify(cl: &mut ClState) -> ComResult<()> {
     // draw the chat line
     if (cl.cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
         let mut k = KEYS.enter();
-        if k.chat_team != 0 {
+        if k.chat_team {
             SCR_DrawBigString(cl, 8, v, c"say_team:", 1.0f32);
             skip = 11;
         } else {

@@ -65,7 +65,7 @@ pub fn CL_Netchan_Encode(cl: &ClState, msg: &mut msg_t) -> ComResult<()> {
 
     msg.bit = 0;
     msg.readcount = 0;
-    msg.oob = 0;
+    msg.oob = false;
 
     let serverId = MSG_ReadLong(msg)?;
     let messageAcknowledge = MSG_ReadLong(msg)?;
@@ -104,7 +104,7 @@ pub fn CL_Netchan_Decode(cl: &ClState, msg: &mut msg_t) -> ComResult<()> {
     let sbit = msg.bit;
     let soob = msg.oob;
 
-    msg.oob = 0;
+    msg.oob = false;
 
     let reliableAcknowledge = MSG_ReadLong(msg)? as i64;
 
@@ -156,12 +156,11 @@ pub fn CL_Netchan_Transmit(cl: &mut ClState, msg: &mut msg_t) -> ComResult<()> {
 CL_Netchan_Process
 =================
 */
-pub fn CL_Netchan_Process(cl: &mut ClState, msg: &mut msg_t) -> ComResult<c_int> {
-    let ret = Netchan_Process(&mut cl.clc.netchan, msg)?;
-    if ret == 0 {
-        return Ok(QFALSE);
+pub fn CL_Netchan_Process(cl: &mut ClState, msg: &mut msg_t) -> ComResult<bool> {
+    if !Netchan_Process(&mut cl.clc.netchan, msg)? {
+        return Ok(false);
     }
     CL_Netchan_Decode(cl, msg)?;
     cl.newsize = cl.newsize.wrapping_add(msg.cursize);
-    Ok(QTRUE)
+    Ok(true)
 }

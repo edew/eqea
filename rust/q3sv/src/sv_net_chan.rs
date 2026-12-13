@@ -48,7 +48,7 @@ pub fn SV_Netchan_Encode(client: &Client, msg: &mut msg_t) -> ComResult<()> {
 
     msg.bit = 0;
     msg.readcount = 0;
-    msg.oob = 0;
+    msg.oob = false;
 
     let _reliableAcknowledge = MSG_ReadLong(msg)?;
 
@@ -84,7 +84,7 @@ pub fn SV_Netchan_Decode(client: &Client, msg: &mut msg_t) -> ComResult<()> {
     let sbit = msg.bit;
     let soob = msg.oob;
 
-    msg.oob = 0;
+    msg.oob = false;
 
     let serverId = MSG_ReadLong(msg)?;
     let messageAcknowledge = MSG_ReadLong(msg)?;
@@ -162,11 +162,10 @@ pub fn SV_Netchan_Transmit(client: &mut Client, msg: &mut msg_t) -> ComResult<()
     Ok(())
 }
 
-pub fn SV_Netchan_Process(client: &mut Client, msg: &mut msg_t) -> ComResult<c_int> {
-    let ret = Netchan_Process(&mut client.netchan, msg)?;
-    if ret == 0 {
-        return Ok(0);
+pub fn SV_Netchan_Process(client: &mut Client, msg: &mut msg_t) -> ComResult<bool> {
+    if !Netchan_Process(&mut client.netchan, msg)? {
+        return Ok(false);
     }
     SV_Netchan_Decode(client, msg)?;
-    Ok(1)
+    Ok(true)
 }

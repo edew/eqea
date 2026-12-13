@@ -40,9 +40,9 @@ pub const CL_DECODE_START: i32 = 4;
 /// plain bytes (msg.c).
 #[derive(Debug, Clone, Default)]
 pub struct msg_t {
-    pub allowoverflow: qboolean,
-    pub overflowed: qboolean,
-    pub oob: qboolean,
+    pub allowoverflow: bool,
+    pub overflowed: bool,
+    pub oob: bool,
     /// `maxsize` bytes
     pub data: Vec<u8>,
     pub maxsize: ::core::ffi::c_int,

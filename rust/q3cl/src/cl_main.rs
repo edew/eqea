@@ -570,7 +570,7 @@ fn walk_demo_ext(arg: &CStr) -> ComResult<(FileHandle, CString)> {
     let mut name = CString::default();
     while demo_protocol(i) != 0 {
         name = va!(c"demos/%s.dm_%d", arg, demo_protocol(i));
-        demofile = FS_FOpenFileRead(&name, QTRUE)?.1;
+        demofile = FS_FOpenFileRead(&name)?.map_or(0, |r| r.1);
         if demofile != 0 {
             com_printf!(c"Demo file: %s\n", name);
             break;
@@ -626,7 +626,7 @@ pub fn CL_PlayDemo_f() -> ComResult<()> {
         }
         if demo_protocol(i) != 0 {
             let nm = va!(c"demos/%s", &arg);
-            demofile = FS_FOpenFileRead(&nm, QTRUE)?.1;
+            demofile = FS_FOpenFileRead(&nm)?.map_or(0, |r| r.1);
             name = nm;
         } else {
             com_printf!(c"Protocol %d not supported for demos\n", protocol);
@@ -1235,7 +1235,7 @@ pub fn CL_Connect_f() -> ComResult<()> {
 
     // if we aren't playing on a lan, we need to authenticate
     // with the cd key
-    if NET_IsLocalAddress(g.clc.serverAddress) != 0 {
+    if NET_IsLocalAddress(g.clc.serverAddress) {
         g.cls.state = CA_CHALLENGING;
     } else {
         g.cls.state = CA_CONNECTING;
@@ -1721,7 +1721,7 @@ fn disconnect_packet(g: &mut ClGuard, from: netadr_t) -> ComResult<()> {
     }
 
     // if not from our server, ignore it
-    if NET_CompareAdr(from, g.clc.netchan.remoteAddress) == 0 {
+    if !NET_CompareAdr(from, g.clc.netchan.remoteAddress) {
         return Ok(());
     }
 
@@ -1746,7 +1746,7 @@ CL_MotdPacket
 */
 fn motd_packet(cl: &mut ClState, from: netadr_t) -> ComResult<()> {
     // if not from our server, ignore it
-    if NET_CompareAdr(from, cl.cls.updateServer) == 0 {
+    if !NET_CompareAdr(from, cl.cls.updateServer) {
         return Ok(());
     }
 
@@ -1994,7 +1994,7 @@ fn connectionless_packet(g: &mut ClGuard, from: netadr_t, msg: &mut msg_t) -> Co
             com_printf!(c"connectResponse packet while not connecting.  Ignored.\n");
             return Ok(());
         }
-        if NET_CompareBaseAdr(from, g.clc.serverAddress) == 0 {
+        if !NET_CompareBaseAdr(from, g.clc.serverAddress) {
             com_printf!(c"connectResponse from a different address.  Ignored.\n");
             // the C's one static buffer holds the sender's address for both
             // (see the module doc)
@@ -2092,13 +2092,13 @@ pub fn CL_PacketEvent(from: netadr_t, msg: &mut msg_t) -> ComResult<()> {
     //
     // packet from server
     //
-    if NET_CompareAdr(from, g.clc.netchan.remoteAddress) == 0 {
+    if !NET_CompareAdr(from, g.clc.netchan.remoteAddress) {
         com_dprintf!(c"%s:sequenced packet without connection\n", NET_AdrToString(from));
         // FIXME: send a client disconnect?
         return Ok(());
     }
 
-    if CL_Netchan_Process(&mut g, msg)? == 0 {
+    if !CL_Netchan_Process(&mut g, msg)? {
         return Ok(()); // out of order, duplicated, etc
     }
 
@@ -2589,11 +2589,11 @@ pub fn CL_Shutdown() -> ComResult<()> {
     let mut g = enter();
     com_printf!(c"----- CL_Shutdown -----\n");
 
-    if g.shutdownRecursive != 0 {
+    if g.shutdownRecursive {
         println!("shutdownRecursive shutdown");
         return Ok(());
     }
-    g.shutdownRecursive = qtrue;
+    g.shutdownRecursive = true;
 
     disconnect(&mut g, true)?;
 
@@ -2624,7 +2624,7 @@ pub fn CL_Shutdown() -> ComResult<()> {
 
     Cvar_Set(c"cl_running", c"0")?;
 
-    g.shutdownRecursive = qfalse;
+    g.shutdownRecursive = false;
 
     g.cls = clientStatic_t::default();
 
@@ -2650,25 +2650,25 @@ pub fn CL_SetServerInfo(server: &mut serverInfo_t, info: Option<&CStr>, ping: c_
 
 pub fn CL_SetServerInfoByAddress(cl: &mut ClState, from: netadr_t, info: Option<&CStr>, ping: c_int) {
     for i in 0..MAX_OTHER_SERVERS as usize {
-        if NET_CompareAdr(from, cl.cls.localServers[i].adr) != 0 {
+        if NET_CompareAdr(from, cl.cls.localServers[i].adr) {
             CL_SetServerInfo(&mut cl.cls.localServers[i], info, ping);
         }
     }
 
     for i in 0..MAX_OTHER_SERVERS as usize {
-        if NET_CompareAdr(from, cl.cls.mplayerServers[i].adr) != 0 {
+        if NET_CompareAdr(from, cl.cls.mplayerServers[i].adr) {
             CL_SetServerInfo(&mut cl.cls.mplayerServers[i], info, ping);
         }
     }
 
     for i in 0..MAX_GLOBAL_SERVERS as usize {
-        if NET_CompareAdr(from, cl.cls.globalServers[i].adr) != 0 {
+        if NET_CompareAdr(from, cl.cls.globalServers[i].adr) {
             CL_SetServerInfo(&mut cl.cls.globalServers[i], info, ping);
         }
     }
 
     for i in 0..MAX_OTHER_SERVERS as usize {
-        if NET_CompareAdr(from, cl.cls.favoriteServers[i].adr) != 0 {
+        if NET_CompareAdr(from, cl.cls.favoriteServers[i].adr) {
             CL_SetServerInfo(&mut cl.cls.favoriteServers[i], info, ping);
         }
     }
@@ -2696,7 +2696,7 @@ fn server_info_packet(cl: &mut ClState, from: netadr_t, msg: &mut msg_t) -> ComR
     for i in 0..MAX_PINGREQUESTS as usize {
         if cl.cl_pinglist[i].adr.port != 0
             && cl.cl_pinglist[i].time == 0
-            && NET_CompareAdr(from, cl.cl_pinglist[i].adr) != 0
+            && NET_CompareAdr(from, cl.cl_pinglist[i].adr)
         {
             // calc ping time
             let time = cl.cls.realtime.wrapping_sub(cl.cl_pinglist[i].start).wrapping_add(1);
@@ -2739,7 +2739,7 @@ fn server_info_packet(cl: &mut ClState, from: netadr_t, msg: &mut msg_t) -> ComR
         }
 
         // avoid duplicate
-        if NET_CompareAdr(from, cl.cls.localServers[i].adr) != 0 {
+        if NET_CompareAdr(from, cl.cls.localServers[i].adr) {
             return Ok(());
         }
         i += 1;
@@ -2787,12 +2787,12 @@ CL_GetServerStatus
 /// The slot (in cl_serverStatusList) for `from`'s status
 pub fn CL_GetServerStatus(cl: &mut ClState, from: netadr_t) -> usize {
     for i in 0..MAX_SERVERSTATUSREQUESTS as usize {
-        if NET_CompareAdr(from, cl.cl_serverStatusList[i].address) != 0 {
+        if NET_CompareAdr(from, cl.cl_serverStatusList[i].address) {
             return i;
         }
     }
     for i in 0..MAX_SERVERSTATUSREQUESTS as usize {
-        if cl.cl_serverStatusList[i].retrieved != 0 {
+        if cl.cl_serverStatusList[i].retrieved {
             return i;
         }
     }
@@ -2825,7 +2825,7 @@ pub fn server_status(
     let Some(serverAddress) = serverAddress else {
         for i in 0..MAX_SERVERSTATUSREQUESTS as usize {
             cl.cl_serverStatusList[i].address.port = 0;
-            cl.cl_serverStatusList[i].retrieved = qtrue;
+            cl.cl_serverStatusList[i].retrieved = true;
         }
         return Ok(QFALSE);
     };
@@ -2837,24 +2837,24 @@ pub fn server_status(
     let serverStatus = &mut cl.cl_serverStatusList[idx];
     // if no server status string then reset the server status request for this address
     let Some(serverStatusString) = serverStatusString else {
-        serverStatus.retrieved = qtrue;
+        serverStatus.retrieved = true;
         return Ok(QFALSE);
     };
 
     // if this server status request has the same address
-    if NET_CompareAdr(to, serverStatus.address) != 0 {
+    if NET_CompareAdr(to, serverStatus.address) {
         // if we recieved an response for this server status request
-        if serverStatus.pending == 0 {
+        if !serverStatus.pending {
             Q_strncpyz(serverStatusString, &cstr(&serverStatus.string));
-            serverStatus.retrieved = qtrue;
+            serverStatus.retrieved = true;
             serverStatus.startTime = 0;
             return Ok(QTRUE);
         }
         // resend the request regularly
         else if serverStatus.startTime < Com_Milliseconds().wrapping_sub(cl_serverStatusResendTime.get().integer()) {
-            serverStatus.print = qfalse;
-            serverStatus.pending = qtrue;
-            serverStatus.retrieved = qfalse;
+            serverStatus.print = false;
+            serverStatus.pending = true;
+            serverStatus.retrieved = false;
             serverStatus.time = 0;
             serverStatus.startTime = Com_Milliseconds();
             net_out_of_band_print!(NS_CLIENT, to, c"getstatus");
@@ -2862,11 +2862,11 @@ pub fn server_status(
         }
     }
     // if retrieved
-    else if serverStatus.retrieved != 0 {
+    else if serverStatus.retrieved {
         serverStatus.address = to;
-        serverStatus.print = qfalse;
-        serverStatus.pending = qtrue;
-        serverStatus.retrieved = qfalse;
+        serverStatus.print = false;
+        serverStatus.pending = true;
+        serverStatus.retrieved = false;
         serverStatus.startTime = Com_Milliseconds();
         serverStatus.time = 0;
         net_out_of_band_print!(NS_CLIENT, to, c"getstatus");
@@ -2923,7 +2923,7 @@ fn server_status_response(cl: &mut ClState, from: netadr_t, msg: &mut msg_t) -> 
     const SIZE: usize = BIG_INFO_STRING as usize;
 
     let Some(idx) = (0..MAX_SERVERSTATUSREQUESTS as usize)
-        .find(|&i| NET_CompareAdr(from, cl.cl_serverStatusList[i].address) != 0)
+        .find(|&i| NET_CompareAdr(from, cl.cl_serverStatusList[i].address))
     else {
         // if we didn't request this server status
         return Ok(());
@@ -2934,7 +2934,7 @@ fn server_status_response(cl: &mut ClState, from: netadr_t, msg: &mut msg_t) -> 
 
     com_sprintf!(&mut serverStatus.string[..SIZE], c"%s", &s);
 
-    if serverStatus.print != 0 {
+    if serverStatus.print {
         com_printf!(c"Server settings:\n");
         // print cvars
         let sb = s.to_bytes();
@@ -2972,7 +2972,7 @@ fn server_status_response(cl: &mut ClState, from: netadr_t, msg: &mut msg_t) -> 
     let len = len_of(&serverStatus.string);
     com_sprintf!(&mut serverStatus.string[len..SIZE], c"\\");
 
-    if serverStatus.print != 0 {
+    if serverStatus.print {
         com_printf!(c"\nPlayers:\n");
         com_printf!(c"num: score: ping: name:\n");
     }
@@ -2982,7 +2982,7 @@ fn server_status_response(cl: &mut ClState, from: netadr_t, msg: &mut msg_t) -> 
         let len = len_of(&serverStatus.string);
         com_sprintf!(&mut serverStatus.string[len..SIZE], c"\\%s", &s);
 
-        if serverStatus.print != 0 {
+        if serverStatus.print {
             let sb = s.to_bytes();
             let (score, ping) = scan_two_ints(sb);
             let name = sb
@@ -3003,9 +3003,9 @@ fn server_status_response(cl: &mut ClState, from: netadr_t, msg: &mut msg_t) -> 
 
     serverStatus.time = Com_Milliseconds();
     serverStatus.address = from;
-    serverStatus.pending = qfalse;
-    if serverStatus.print != 0 {
-        serverStatus.retrieved = qtrue;
+    serverStatus.pending = false;
+    if serverStatus.print {
+        serverStatus.retrieved = true;
     }
     Ok(())
 }
@@ -3314,7 +3314,7 @@ pub fn CL_UpdateVisiblePings_f(cl: &mut ClState, source: c_int) -> c_int {
                             j += 1;
                             continue;
                         }
-                        if NET_CompareAdr(pinglist[j].adr, si.adr) != 0 {
+                        if NET_CompareAdr(pinglist[j].adr, si.adr) {
                             // already on the list
                             break;
                         }
@@ -3402,8 +3402,8 @@ pub fn CL_ServerStatus_f() -> ComResult<()> {
     let idx = CL_GetServerStatus(&mut g, to);
     let serverStatus = &mut g.cl_serverStatusList[idx];
     serverStatus.address = to;
-    serverStatus.print = qtrue;
-    serverStatus.pending = qtrue;
+    serverStatus.print = true;
+    serverStatus.pending = true;
     Ok(())
 }
 

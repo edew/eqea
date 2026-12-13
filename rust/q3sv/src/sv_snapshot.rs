@@ -171,7 +171,7 @@ pub(crate) fn SV_WriteSnapshotToClient(st: &ServerState, cl: usize, msg: &mut ms
     MSG_WriteByte(msg, lastframe)?;
 
     let mut snapFlags = svs.snapFlagServerBit;
-    if client.rateDelayed != 0 {
+    if client.rateDelayed {
         snapFlags |= SNAPFLAG_RATE_DELAYED;
     }
     if client.state != CS_ACTIVE {
@@ -535,9 +535,9 @@ pub(crate) fn SV_SendMessageToClient(msg: &mut msg_t, time: c_int, client: &mut 
     if rateMsec < client.snapshotMsec {
         // never send more packets than this, no matter what the rate is at
         rateMsec = client.snapshotMsec;
-        client.rateDelayed = 0;
+        client.rateDelayed = false;
     } else {
-        client.rateDelayed = 1;
+        client.rateDelayed = true;
     }
 
     client.nextSnapshotTime = time.wrapping_add(rateMsec);
@@ -568,7 +568,7 @@ pub(crate) fn SV_SendClientSnapshot(st: &mut ServerState, cl: usize) -> ComResul
     }
 
     MSG_Init(&mut msg, MAX_MSGLEN);
-    msg.allowoverflow = 1;
+    msg.allowoverflow = true;
 
     // NOTE, MRE: all server->client messages now acknowledge
     // let the client know which reliable clientCommands we have received
@@ -587,7 +587,7 @@ pub(crate) fn SV_SendClientSnapshot(st: &mut ServerState, cl: usize) -> ComResul
     SV_WriteDownloadToClient(time, cl as c_int, client, &mut msg)?;
 
     // check for overflow
-    if msg.overflowed != 0 {
+    if msg.overflowed {
         com_printf!(c!("WARNING: msg overflowed for %s\n"), client.name);
         MSG_Clear(&mut msg);
     }

@@ -20,57 +20,32 @@ pub static PLATFORM: Sdl = Sdl;
 /// The base platform every non-device method goes to
 static BASE: &q3platform::host::Unix = &q3platform::host::PLATFORM;
 
+/// The methods that are the base platform's, as they are
+macro_rules! forward {
+    ($($name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)?;)*) => {
+        $(fn $name(&self, $($arg: $ty),*) $(-> $ret)? { BASE.$name($($arg),*) })*
+    };
+}
+
 impl q3host::Platform for Sdl {
-    fn print(&self, msg: &CStr) {
-        BASE.print(msg)
-    }
-    fn error(&self, msg: &CStr) -> ! {
-        BASE.error(msg)
-    }
-    fn quit(&self) -> ! {
-        BASE.quit()
-    }
-    fn milliseconds(&self) -> c_int {
-        BASE.milliseconds()
-    }
-    fn real_time(&self) -> (c_int, qtime_t) {
-        BASE.real_time()
-    }
-    fn get_event(&self) -> sysEvent_t {
-        BASE.get_event()
-    }
-    fn init(&self) {
-        BASE.init()
-    }
-    fn default_install_path(&self) -> CString {
-        BASE.default_install_path()
-    }
-    fn default_home_path(&self) -> CString {
-        BASE.default_home_path()
-    }
-    fn list_files(&self, directory: &CStr, extension: Option<&CStr>, filter: Option<&CStr>, wantsubs: bool) -> Vec<CString> {
-        BASE.list_files(directory, extension, filter, wantsubs)
-    }
-    fn send_packet(&self, data: &[u8], to: netadr_t) {
-        BASE.send_packet(data, to)
-    }
-    fn string_to_adr(&self, s: &CStr) -> Option<netadr_t> {
-        BASE.string_to_adr(s)
-    }
-    fn is_lan_address(&self, adr: netadr_t) -> bool {
-        BASE.is_lan_address(adr)
-    }
-    fn show_ip(&self) {
-        BASE.show_ip()
-    }
-    fn net_sleep(&self, msec: c_int) {
-        BASE.net_sleep(msec)
-    }
-    fn snap_vector(&self, v: &mut vec3_t) {
-        BASE.snap_vector(v)
-    }
-    fn get_clipboard_data(&self) -> Option<CString> {
-        BASE.get_clipboard_data()
+    forward! {
+        print(msg: &CStr);
+        error(msg: &CStr) -> !;
+        quit() -> !;
+        milliseconds() -> c_int;
+        real_time() -> (c_int, qtime_t);
+        get_event() -> sysEvent_t;
+        init();
+        default_install_path() -> CString;
+        default_home_path() -> CString;
+        list_files(directory: &CStr, extension: Option<&CStr>, filter: Option<&CStr>, wantsubs: bool) -> Vec<CString>;
+        send_packet(data: &[u8], to: netadr_t);
+        string_to_adr(s: &CStr) -> Option<netadr_t>;
+        is_lan_address(adr: netadr_t) -> bool;
+        show_ip();
+        net_sleep(msec: c_int);
+        snap_vector(v: &mut vec3_t);
+        get_clipboard_data() -> Option<CString>;
     }
 
     fn in_init(&self) {

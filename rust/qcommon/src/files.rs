@@ -327,10 +327,6 @@ fn clear_sound() {
     (crate::host::hooks().clear_sound_buffer)()
 }
 
-fn filter_path(filter: &CStr, name: &CStr) -> bool {
-    Com_FilterPath(filter, name, 0) != 0
-}
-
 // ---- small helpers ----
 
 fn pr(msg: &str) {
@@ -778,12 +774,10 @@ fn not_dir_allowed(filename: &[u8], demo_ext: &[u8]) -> bool {
     [&b".cfg"[..], b".menu", b".game", demo_ext, b".dat"].iter().all(|e| !ends_with_ci(filename, e))
 }
 
-/// Opens a file for reading from the search path: its length (-1 if there
-/// is none) and its handle (0 if there is none).
-pub fn FS_FOpenFileRead(filename: &CStr, unique_file: c_int) -> ComResult<(c_int, FileHandle)> {
+/// Opens a file for reading from the search path: its length and its
+/// handle, or None if there is no such file.
+pub fn FS_FOpenFileRead(filename: &CStr) -> ComResult<Option<(c_int, FileHandle)>> {
     check_init()?;
-    // every pk3 read is unique now
-    let _ = unique_file;
 
     let mut name = filename.to_bytes();
     let demo_ext = format!(".dm_{}", PROTOCOL_VERSION).into_bytes();
@@ -791,10 +785,10 @@ pub fn FS_FOpenFileRead(filename: &CStr, unique_file: c_int) -> ComResult<(c_int
         name = &name[1..];
     }
     if contains(name, b"..") || contains(name, b"::") {
-        return Ok((-1, 0));
+        return Ok(None);
     }
     if com_fullyInitialized.load(Relaxed) && contains(name, b"q3key") {
-        return Ok((-1, 0));
+        return Ok(None);
     }
     handle_for_file()?;
 
@@ -836,7 +830,7 @@ pub fn FS_FOpenFileRead(filename: &CStr, unique_file: c_int) -> ComResult<(c_int
                         lossy(pak.pak_filename.to_bytes())
                     ));
                 }
-                return Ok((pak.zip.entries[index].uncompressed_size as c_int, f));
+                return Ok(Some((pak.zip.entries[index].uncompressed_size as c_int, f)));
             }
             SearchPath::Dir(dir) => {
                 let restricted = fs_restrict.get().integer() != 0 || !st().server_paks.is_empty();
@@ -862,13 +856,13 @@ pub fn FS_FOpenFileRead(filename: &CStr, unique_file: c_int) -> ComResult<(c_int
                         lossy(dir.gamedir.to_bytes())
                     ));
                 }
-                return Ok((len, f));
+                return Ok(Some((len, f)));
             }
         }
     }
 
     dpr(&format!("Can't find {}\n", lossy(name)));
-    Ok((-1, 0))
+    Ok(None)
 }
 
 /// A read of a handle's file: until the buffer is full, or the file gives
@@ -1088,10 +1082,9 @@ fn memfind(h: &[u8], n: &[u8]) -> bool {
 }
 
 fn read_file_uncached(qpath: &CStr) -> ComResult<Option<Vec<u8>>> {
-    let (len, h) = FS_FOpenFileRead(qpath, 0)?;
-    if h == 0 {
+    let Some((len, h)) = FS_FOpenFileRead(qpath)? else {
         return Ok(None);
-    }
+    };
     let mut buf = vec![0u8; len.max(0) as usize];
     let n = FS_Read(&mut buf, h)?;
     buf.truncate(n.max(0) as usize);
@@ -1104,10 +1097,9 @@ fn read_file_uncached(qpath: &CStr) -> ComResult<Option<Vec<u8>>> {
 pub fn FS_FileSize(qpath: &CStr) -> ComResult<c_int> {
     check_init()?;
     empty_name_check(qpath)?;
-    let (len, h) = FS_FOpenFileRead(qpath, 0)?;
-    if h == 0 {
+    let Some((len, h)) = FS_FOpenFileRead(qpath)? else {
         return Ok(-1);
-    }
+    };
     FS_FCloseFile(h)?;
     Ok(len)
 }
@@ -1226,7 +1218,7 @@ pub fn FS_ListFilteredFiles(path: &CStr, extension: &CStr, filter: Option<&CStr>
                 for f in &pak.files {
                     let name = f.name.to_bytes();
                     if let Some(filter) = filter {
-                        if !filter_path(filter, &f.name) {
+                        if !Com_FilterPath(filter, &f.name) {
                             continue;
                         }
                         add_file_to_list(&mut list, name);
@@ -1452,8 +1444,7 @@ fn FS_TouchFile_f() -> ComResult<()> {
         pr("Usage: touchFile <file>\n");
         return Ok(());
     }
-    let (_, f) = FS_FOpenFileRead(&Cmd_Argv(1), 0)?;
-    if f != 0 {
+    if let Some((_, f)) = FS_FOpenFileRead(&Cmd_Argv(1))? {
         FS_FCloseFile(f)?;
     }
     Ok(())
@@ -1920,7 +1911,7 @@ pub fn FS_ConditionalRestart(checksum_feed: c_int) -> ComResult<bool> {
 pub fn FS_FOpenFileByMode(qpath: &CStr, mode: fsMode_t) -> ComResult<(c_int, FileHandle)> {
     let mut sync = false;
     let (r, f) = match mode {
-        FS_READ => FS_FOpenFileRead(qpath, 1)?,
+        FS_READ => FS_FOpenFileRead(qpath)?.unwrap_or((-1, 0)),
         FS_WRITE => {
             let f = FS_FOpenFileWrite(qpath)?;
             (if f == 0 { -1 } else { 0 }, f)

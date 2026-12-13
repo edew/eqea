@@ -76,7 +76,7 @@ fn bits_roundtrip() {
             MSG_WriteBits(&mut m, input, arg).unwrap();
             written.push((arg, expect));
         }
-        assert_eq!(m.overflowed, 0, "seed={s:#x} iter={i}");
+        assert!(!m.overflowed, "seed={s:#x} iter={i}");
         rewind(&mut m);
         for (k, (arg, expect)) in written.iter().enumerate() {
             let got = MSG_ReadBits(&mut m, *arg).unwrap();
@@ -94,7 +94,7 @@ fn bad_bit_widths_are_errors() {
         assert!(MSG_WriteBits(&mut m, 5, bits).is_err(), "write {bits}");
     }
     let mut o = msg(64);
-    o.oob = 1;
+    o.oob = true;
     for bits in [1, 7, 9, 12, 24, -8 + 100] {
         assert!(MSG_WriteBits(&mut o, 5, bits).is_err(), "oob write {bits}");
     }
@@ -146,7 +146,7 @@ fn typed_roundtrip_bitstream_and_oob() {
         let mut r = Rng::new(s);
         let oob = r.bool();
         let mut m = msg(1 << 16);
-        m.oob = oob as u32;
+        m.oob = oob;
         let ops: Vec<Op> = (0..1 + r.below(40)).map(|_| gen_op(&mut r)).collect();
         for op in &ops {
             match op {
@@ -158,7 +158,7 @@ fn typed_roundtrip_bitstream_and_oob() {
                 Op::Data(b) => MSG_WriteData(&mut m, b).unwrap(),
             }
         }
-        assert_eq!(m.overflowed, 0, "seed={s:#x} iter={i}");
+        assert!(!m.overflowed, "seed={s:#x} iter={i}");
         if oob {
             MSG_BeginReadingOOB(&mut m);
         } else {
@@ -218,9 +218,9 @@ fn overflow_is_flagged_not_a_panic() {
             MSG_WriteLong(&mut m, r.next_u32() as i32).unwrap();
             MSG_WriteString(&mut m, c"hello").unwrap();
         }
-        assert!(m.cursize <= m.maxsize.max(0) + 8 || m.overflowed != 0, "size {size}");
+        assert!(m.cursize <= m.maxsize.max(0) + 8 || m.overflowed, "size {size}");
         let mut o = msg(size);
-        o.oob = 1;
+        o.oob = true;
         for _ in 0..200 {
             MSG_WriteShort(&mut o, 7).unwrap();
         }
@@ -320,7 +320,7 @@ fn read_everything(r: &mut Rng, bytes: &[u8], cursize: c_int) {
         let mut m = msg_t::with_capacity(bytes.len() as c_int);
         m.data.copy_from_slice(bytes);
         m.cursize = cursize;
-        m.oob = oob as u32;
+        m.oob = oob;
         for _ in 0..200 {
             let _ = match r.below(14) {
                 0 => MSG_ReadByte(&mut m).map(|_| ()),
@@ -360,7 +360,7 @@ fn read_everything(r: &mut Rng, bytes: &[u8], cursize: c_int) {
                 }
                 _ => {
                     MSG_BeginReadingOOB(&mut m);
-                    m.oob = oob as u32;
+                    m.oob = oob;
                     Ok(())
                 }
             };
@@ -463,7 +463,7 @@ fn usercmd_walk_roundtrip() {
         for w in cmds.windows(2) {
             MSG_WriteDeltaUsercmdKey(&mut m, key, &w[0], &w[1]).unwrap();
         }
-        assert_eq!(m.overflowed, 0);
+        assert!(!m.overflowed);
         rewind(&mut m);
         let mut prev = usercmd_t::default();
         for (k, c) in cmds.iter().skip(1).enumerate() {

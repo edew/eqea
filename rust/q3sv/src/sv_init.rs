@@ -274,8 +274,7 @@ pub(crate) fn SV_ClearServer(sv: &mut Server) {
 /// touch the cgame.vm so that a pure client can load it if it's in a seperate pk3
 pub(crate) fn SV_TouchCGame() -> ComResult<()> {
     let filename = va!(c"vm/%s.qvm", c"cgame");
-    let (_, f) = FS_FOpenFileRead(&filename, 0)?;
-    if f != 0 {
+    if let Some((_, f)) = FS_FOpenFileRead(&filename)? {
         FS_FCloseFile(f)?;
     }
     Ok(())

@@ -812,8 +812,7 @@ pub fn vm_create(
             // opening the QVM marks its pak referenced (a pure server's
             // checksum list, `cp`, and the downloads see it): the module
             // is the QVM's stand-in, so it does the same
-            let (len, f) = FS_FOpenFileRead(&vm_path(module, "qvm"), 0)?;
-            if len >= 0 {
+            if let Some((_, f)) = FS_FOpenFileRead(&vm_path(module, "qvm"))? {
                 FS_FCloseFile(f)?;
             }
             st().table[i] = Some(vm);

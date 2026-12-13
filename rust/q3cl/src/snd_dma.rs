@@ -68,9 +68,9 @@ const ZERO_CHANNEL: channel_t = channel_t {
     dopplerScale: 0.0,
     oldDopplerScale: 0.0,
     origin: [0.0; 3],
-    fixed_origin: 0,
+    fixed_origin: false,
     thesfx: Idx::NONE,
-    doppler: 0,
+    doppler: false,
 };
 
 // MAX_SFX may be larger than MAX_SOUNDS because
@@ -78,8 +78,8 @@ const ZERO_CHANNEL: channel_t = channel_t {
 pub const MAX_SFX: usize = 4096;
 const ZERO_SFX: sfx_t = sfx_t {
     soundData: Idx::NONE,
-    defaultSound: 0,
-    inMemory: 0,
+    defaultSound: false,
+    inMemory: false,
     soundLength: 0,
     soundName: [0; 64],
     lastTimeUsed: 0,
@@ -102,9 +102,9 @@ const ZERO_LOOP: loopSound_t = loopSound_t {
     velocity: [0.0; 3],
     sfx: Idx::NONE,
     mergeFrame: 0,
-    active: 0,
-    kill: 0,
-    doppler: 0,
+    active: false,
+    kill: false,
+    doppler: false,
     dopplerScale: 0.0,
     oldDopplerScale: 0.0,
     framenum: 0,
@@ -458,18 +458,18 @@ fn register_sound(snd: &mut Sound, name: &CStr, _compressed: c_int) -> ComResult
 
     let sfx = S_FindName(snd, name)?;
     if snd.s_knownSfx[sfx].soundData.get().is_some() {
-        if snd.s_knownSfx[sfx].defaultSound != 0 {
+        if snd.s_knownSfx[sfx].defaultSound {
             com_printf!(c!("^3WARNING: could not find %s - using default\n"), snd.s_knownSfx[sfx].soundName);
             return Ok(0);
         }
         return Ok(sfx as sfxHandle_t);
     }
 
-    snd.s_knownSfx[sfx].inMemory = 0;
+    snd.s_knownSfx[sfx].inMemory = false;
 
     S_memoryLoad(snd, sfx)?;
 
-    if snd.s_knownSfx[sfx].defaultSound != 0 {
+    if snd.s_knownSfx[sfx].defaultSound {
         com_printf!(c!("^3WARNING: could not find %s - using default\n"), snd.s_knownSfx[sfx].soundName);
         return Ok(0);
     }
@@ -481,9 +481,9 @@ pub fn S_memoryLoad(snd: &mut Sound, sfx: usize) -> ComResult<()> {
     // load the sound file
     if S_LoadSound(snd, sfx)? == 0 {
         //		Com_Printf( S_COLOR_YELLOW "WARNING: couldn't load sound: %s\n", sfx->soundName );
-        snd.s_knownSfx[sfx].defaultSound = 1;
+        snd.s_knownSfx[sfx].defaultSound = true;
     }
-    snd.s_knownSfx[sfx].inMemory = 1;
+    snd.s_knownSfx[sfx].inMemory = true;
     Ok(())
 }
 
@@ -590,7 +590,7 @@ fn start_sound(
 
     let sfx = sfxHandle as usize;
 
-    if snd.s_knownSfx[sfx].inMemory == 0 {
+    if !snd.s_knownSfx[sfx].inMemory {
         S_memoryLoad(snd, sfx)?;
     }
 
@@ -669,9 +669,9 @@ fn start_sound(
     let c = &mut snd.s_channels[ch];
     if let Some(origin) = origin {
         VectorCopy(origin, &mut c.origin);
-        c.fixed_origin = qtrue;
+        c.fixed_origin = true;
     } else {
-        c.fixed_origin = qfalse;
+        c.fixed_origin = false;
     }
 
     c.master_vol = 127;
@@ -681,7 +681,7 @@ fn start_sound(
     c.entchannel = entchannel;
     c.leftvol = c.master_vol; // these will get calced at next spatialize
     c.rightvol = c.master_vol; // unless the game isn't running
-    c.doppler = qfalse;
+    c.doppler = false;
     Ok(())
 }
 
@@ -787,9 +787,9 @@ fn stop_looping_sound(snd: &mut Sound, entityNum: c_int) {
     // the C writes outside snd.loopSounds here (see the module doc)
     let Some(e) = loop_index(entityNum) else { return };
     let l = &mut snd.loopSounds[e];
-    l.active = qfalse;
+    l.active = false;
     //	snd.loopSounds[entityNum].sfx = 0;
-    l.kill = qfalse;
+    l.kill = false;
 }
 
 pub fn S_ClearLoopingSounds(killall: c_int) {
@@ -799,10 +799,10 @@ pub fn S_ClearLoopingSounds(killall: c_int) {
 fn clear_looping_sounds(snd: &mut Sound, killall: c_int) {
     for i in 0..MAX_GENTITIES as usize {
         if killall != 0
-            || snd.loopSounds[i].kill == qtrue
+            || snd.loopSounds[i].kill
             || snd.loopSounds[i].sfx.get().is_some_and(|sfx| snd.s_knownSfx[sfx].soundLength == 0)
         {
-            snd.loopSounds[i].kill = qfalse;
+            snd.loopSounds[i].kill = false;
             stop_looping_sound(snd, i as c_int);
         }
     }
@@ -843,7 +843,7 @@ fn add_looping_sound(
 
     let sfx = sfxHandle as usize;
 
-    if snd.s_knownSfx[sfx].inMemory == 0 {
+    if !snd.s_knownSfx[sfx].inMemory {
         S_memoryLoad(snd, sfx)?;
     }
 
@@ -857,9 +857,9 @@ fn add_looping_sound(
         let l = &mut snd.loopSounds[e];
         VectorCopy(origin, &mut l.origin);
         VectorCopy(velocity, &mut l.velocity);
-        l.active = qtrue;
-        l.kill = qtrue;
-        l.doppler = qfalse;
+        l.active = true;
+        l.kill = true;
+        l.doppler = false;
         l.oldDopplerScale = 1.0;
         l.dopplerScale = 1.0;
         l.sfx = Idx::some(sfx);
@@ -871,7 +871,7 @@ fn add_looping_sound(
         // the listener's entry, which may be this one
         let lo = loop_index(snd.listener_number).map(|k| snd.loopSounds[k].origin).unwrap_or([0.0; 3]);
         let l = &mut snd.loopSounds[e];
-        l.doppler = qtrue;
+        l.doppler = true;
         let lena: f32 = DistanceSquared(&lo, &l.origin);
         VectorAdd(&l.origin, &l.velocity, &mut out);
         let lenb: f32 = DistanceSquared(&lo, &out);
@@ -882,7 +882,7 @@ fn add_looping_sound(
         }
         l.dopplerScale = lenb / (lena * 100.0);
         if l.dopplerScale as f64 <= 1.0 {
-            l.doppler = qfalse; // don't bother doing the math
+            l.doppler = false; // don't bother doing the math
         }
     }
 
@@ -921,7 +921,7 @@ fn add_real_looping_sound(
 
     let sfx = sfxHandle as usize;
 
-    if snd.s_knownSfx[sfx].inMemory == 0 {
+    if !snd.s_knownSfx[sfx].inMemory {
         S_memoryLoad(snd, sfx)?;
     }
 
@@ -934,9 +934,9 @@ fn add_real_looping_sound(
     VectorCopy(origin, &mut l.origin);
     VectorCopy(velocity, &mut l.velocity);
     l.sfx = Idx::some(sfx);
-    l.active = qtrue;
-    l.kill = qfalse;
-    l.doppler = qfalse;
+    l.active = true;
+    l.kill = false;
+    l.doppler = false;
     Ok(())
 }
 
@@ -953,11 +953,11 @@ pub fn S_AddLoopSounds(snd: &mut Sound) {
     snd.loopFrame = snd.loopFrame.wrapping_add(1);
     for i in 0..MAX_GENTITIES as usize {
         let loop_ = snd.loopSounds[i];
-        if loop_.active == 0 || loop_.mergeFrame == snd.loopFrame {
+        if !loop_.active || loop_.mergeFrame == snd.loopFrame {
             continue; // already merged into an earlier sound
         }
 
-        if loop_.kill != 0 {
+        if loop_.kill {
             (left_total, right_total) = S_SpatializeOrigin(snd, &loop_.origin, 127);
         // 3d
         } else {
@@ -971,12 +971,12 @@ pub fn S_AddLoopSounds(snd: &mut Sound) {
 
         for j in i + 1..MAX_GENTITIES as usize {
             let loop2 = snd.loopSounds[j];
-            if loop2.active == 0 || loop2.doppler != 0 || loop2.sfx != loop_.sfx {
+            if !loop2.active || loop2.doppler || loop2.sfx != loop_.sfx {
                 continue;
             }
             snd.loopSounds[j].mergeFrame = snd.loopFrame;
 
-            let (left, right) = if loop2.kill != 0 {
+            let (left, right) = if loop2.kill {
                 S_SpatializeOrigin(snd, &loop2.origin, 127)
             // 3d
             } else {
@@ -1205,7 +1205,7 @@ fn respatialize(snd: &mut Sound, entityNum: c_int, head: &vec3_t, axis: &[vec3_t
             snd.s_channels[i].leftvol = ch.master_vol;
             snd.s_channels[i].rightvol = ch.master_vol;
         } else {
-            if ch.fixed_origin != 0 {
+            if ch.fixed_origin {
                 origin = ch.origin;
             } else {
                 // the C reads past snd.loopSounds for MAX_GENTITIES (see the module doc)
@@ -1543,7 +1543,7 @@ fn start_background_track(snd: &mut Sound, intro: &CStr, loop_: &CStr) -> ComRes
     //
     // open up a wav file and get all the info
     //
-    snd.s_backgroundFile = FS_FOpenFileRead(&cstr(&name), 1)?.1;
+    snd.s_backgroundFile = FS_FOpenFileRead(&cstr(&name))?.map_or(0, |r| r.1);
     if snd.s_backgroundFile == 0 {
         com_printf!(c!("^3WARNING: couldn't open music file %s\n"), name);
         return Ok(());
@@ -1686,7 +1686,7 @@ pub fn S_FreeOldestSound(snd: &mut Sound) {
 
     for i in 1..snd.s_numSfx.max(0) as usize {
         let sfx = &snd.s_knownSfx[i];
-        if sfx.inMemory != 0 && sfx.lastTimeUsed < oldest {
+        if sfx.inMemory && sfx.lastTimeUsed < oldest {
             used = i;
             oldest = sfx.lastTimeUsed;
         }
@@ -1699,6 +1699,6 @@ pub fn S_FreeOldestSound(snd: &mut Sound) {
         buffer = snd.mem.buffer[b].next;
         SND_free(&mut snd.mem, b);
     }
-    snd.s_knownSfx[used].inMemory = 0;
+    snd.s_knownSfx[used].inMemory = false;
     snd.s_knownSfx[used].soundData = Idx::NONE;
 }

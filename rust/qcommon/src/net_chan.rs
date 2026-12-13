@@ -227,7 +227,7 @@ pub fn Netchan_Transmit(chan: &mut netchan_t, data: &[u8]) -> ComResult<()> {
 /// Msg must be large enough to hold MAX_MSGLEN, because if this is the
 /// final fragment of a multi-part message, the entire thing will be copied
 /// out.
-pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<c_int> {
+pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<bool> {
     // get sequence numbers
     MSG_BeginReadingOOB(msg);
     let mut sequence = MSG_ReadLong(msg)?;
@@ -282,7 +282,7 @@ pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<c_int
                 chan.incomingSequence,
             );
         }
-        return Ok(0);
+        return Ok(false);
     }
 
     //
@@ -319,7 +319,7 @@ pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<c_int
             }
             // we can still keep the part that we have so far, so we don't
             // need to clear chan->fragmentLength
-            return Ok(0);
+            return Ok(false);
         }
 
         // copy the fragment to the fragment buffer
@@ -332,7 +332,7 @@ pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<c_int
             if showd {
                 com_printf!(c"%s:illegal fragment length\n", NET_AdrToString(chan.remoteAddress));
             }
-            return Ok(0);
+            return Ok(false);
         }
 
         chan.fragmentBuffer.resize(chan.fragmentLength as usize, 0);
@@ -342,7 +342,7 @@ pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<c_int
 
         // if this wasn't the last fragment, don't process anything
         if fragment_length == FRAGMENT_SIZE {
-            return Ok(0);
+            return Ok(false);
         }
 
         if chan.fragmentLength > msg.maxsize {
@@ -351,7 +351,7 @@ pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<c_int
                 NET_AdrToString(chan.remoteAddress),
                 chan.fragmentLength,
             );
-            return Ok(0);
+            return Ok(false);
         }
 
         // copy the full message over the partial fragment
@@ -375,7 +375,7 @@ pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<c_int
         // clients were not acking fragmented messages
         chan.incomingSequence = sequence;
 
-        return Ok(1);
+        return Ok(true);
     }
 
     //
@@ -383,24 +383,24 @@ pub fn Netchan_Process(chan: &mut netchan_t, msg: &mut msg_t) -> ComResult<c_int
     //
     chan.incomingSequence = sequence;
 
-    Ok(1)
+    Ok(true)
 }
 
 //==============================================================================
 
 /// Compares without the port
-pub fn NET_CompareBaseAdr(a: netadr_t, b: netadr_t) -> c_int {
+pub fn NET_CompareBaseAdr(a: netadr_t, b: netadr_t) -> bool {
     if a.type_ != b.type_ {
-        return 0;
+        return false;
     }
     if a.type_ == NA_LOOPBACK {
-        return 1;
+        return true;
     }
     if a.type_ == NA_IP {
-        return (a.ip == b.ip) as c_int;
+        return a.ip == b.ip;
     }
     com_printf(c"NET_CompareBaseAdr: bad address type\n");
-    0
+    false
 }
 
 /// The network layer's state: the packets on their way to each socket
@@ -447,22 +447,22 @@ pub fn NET_AdrToString(a: netadr_t) -> CString {
     CString::new(s).unwrap_or_default()
 }
 
-pub fn NET_CompareAdr(a: netadr_t, b: netadr_t) -> c_int {
+pub fn NET_CompareAdr(a: netadr_t, b: netadr_t) -> bool {
     if a.type_ != b.type_ {
-        return 0;
+        return false;
     }
     if a.type_ == NA_LOOPBACK {
-        return 1;
+        return true;
     }
     if a.type_ == NA_IP {
-        return (a.ip == b.ip && a.port == b.port) as c_int;
+        return a.ip == b.ip && a.port == b.port;
     }
     com_printf(c"NET_CompareAdr: bad address type\n");
-    0
+    false
 }
 
-pub fn NET_IsLocalAddress(adr: netadr_t) -> c_int {
-    (adr.type_ == NA_LOOPBACK) as c_int
+pub fn NET_IsLocalAddress(adr: netadr_t) -> bool {
+    adr.type_ == NA_LOOPBACK
 }
 
 /*

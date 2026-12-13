@@ -122,7 +122,7 @@ fn Sys_ListFilteredFiles(basedir: &[u8], subdirs: &[u8], filter: &CStr, list: &m
         }
         // "/name" at the top, as the C's "%s/%s"
         let filename = CString::new([subdirs, b"/", &name].concat()).unwrap_or_default();
-        if !Com_FilterPath(filter, &filename, false) {
+        if !Com_FilterPath(filter, &filename) {
             continue;
         }
         list.push(filename);

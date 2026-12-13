@@ -61,12 +61,12 @@ const ZERO_FIELD: field_t = field_t { cursor: 0, scroll: 0, widthInChars: 0, buf
 /// differ, as in the C's NULL and "")
 #[derive(Clone)]
 pub struct Key {
-    pub down: qboolean,
+    pub down: bool,
     pub repeats: c_int,
     pub binding: Option<CString>,
 }
 
-const NO_KEY: Key = Key { down: 0, repeats: 0, binding: None };
+const NO_KEY: Key = Key { down: false, repeats: 0, binding: None };
 
 /// cl_keys.c's globals: the keys and their bindings, and the console and
 /// chat edit lines with the console's history
@@ -74,7 +74,7 @@ const NO_KEY: Key = Key { down: 0, repeats: 0, binding: None };
 pub struct Keys {
     pub keys: [Key; MAX_KEYS as usize],
     pub anykeydown: qboolean,
-    pub key_overstrikeMode: qboolean,
+    pub key_overstrikeMode: bool,
     pub historyEditLines: [field_t; COMMAND_HISTORY as usize],
     /// the last line in the history buffer, not masked
     pub nextHistoryLine: c_int,
@@ -82,20 +82,20 @@ pub struct Keys {
     pub historyLine: c_int,
     pub g_consoleField: field_t,
     pub chatField: field_t,
-    pub chat_team: qboolean,
+    pub chat_team: bool,
     pub chat_playerNum: c_int,
 }
 
 q3shared::global!(pub static KEYS: Keys = Keys {
     keys: [NO_KEY; MAX_KEYS as usize],
     anykeydown: 0,
-    key_overstrikeMode: 0,
+    key_overstrikeMode: false,
     historyEditLines: [ZERO_FIELD; COMMAND_HISTORY as usize],
     nextHistoryLine: 0,
     historyLine: 0,
     g_consoleField: ZERO_FIELD,
     chatField: ZERO_FIELD,
-    chat_team: 0,
+    chat_team: false,
     chat_playerNum: 0,
 };);
 
@@ -230,7 +230,7 @@ fn key_at(keys: &mut [Key; MAX_KEYS as usize], keynum: c_int) -> Option<&mut Key
 
 #[inline]
 fn key_down(keys: &[Key; MAX_KEYS as usize], k: keyNum_t) -> bool {
-    keys[k as usize].down != 0
+    keys[k as usize].down
 }
 
 /// libc's tolower in the C locale
@@ -287,7 +287,7 @@ x, y, amd width are in pixels
 pub fn Field_VariableSizeDraw(
     cl: &mut ClState,
     edit: &mut field_t,
-    overstrike: qboolean,
+    overstrike: bool,
     x: c_int,
     y: c_int,
     _width: c_int,
@@ -359,7 +359,7 @@ pub fn Field_VariableSizeDraw(
         return Ok(()); // off blink
     }
 
-    let cursorChar: c_int = if overstrike != 0 {
+    let cursorChar: c_int = if overstrike {
         11
     } else {
         10
@@ -381,7 +381,7 @@ pub fn Field_VariableSizeDraw(
 pub fn Field_Draw(
     cl: &mut ClState,
     edit: &mut field_t,
-    overstrike: qboolean,
+    overstrike: bool,
     x: c_int,
     y: c_int,
     width: c_int,
@@ -394,7 +394,7 @@ pub fn Field_Draw(
 pub fn Field_BigDraw(
     cl: &mut ClState,
     edit: &mut field_t,
-    overstrike: qboolean,
+    overstrike: bool,
     x: c_int,
     y: c_int,
     width: c_int,
@@ -409,7 +409,7 @@ pub fn Field_BigDraw(
 Field_Paste
 ================
 */
-pub fn Field_Paste(edit: &mut field_t, overstrike: qboolean) -> ComResult<()> {
+pub fn Field_Paste(edit: &mut field_t, overstrike: bool) -> ComResult<()> {
     let Some(cbd) = Sys_GetClipboardData() else {
         return Ok(());
     };
@@ -434,7 +434,7 @@ Key events are used for non-printable characters, others are gotten from char ev
 pub fn Field_KeyDownEvent(
     edit: &mut field_t,
     keys: &[Key; MAX_KEYS as usize],
-    overstrike: &mut qboolean,
+    overstrike: &mut bool,
     key: c_int,
 ) -> ComResult<()> {
 
@@ -485,7 +485,7 @@ pub fn Field_KeyDownEvent(
     }
 
     if key == K_INS as c_int {
-        *overstrike = (*overstrike == 0) as qboolean;
+        *overstrike = !*overstrike;
     }
     Ok(())
 }
@@ -495,7 +495,7 @@ pub fn Field_KeyDownEvent(
 Field_CharEvent
 ==================
 */
-pub fn Field_CharEvent(edit: &mut field_t, overstrike: qboolean, ch: c_int) -> ComResult<()> {
+pub fn Field_CharEvent(edit: &mut field_t, overstrike: bool, ch: c_int) -> ComResult<()> {
 
     if ch == (b'v' - b'a' + 1) as c_int {
         // ctrl-v is paste
@@ -544,7 +544,7 @@ pub fn Field_CharEvent(edit: &mut field_t, overstrike: qboolean, ch: c_int) -> C
         return Ok(());
     }
 
-    if overstrike != 0 {
+    if overstrike {
         if edit.cursor == MAX_EDIT_LINE - 1 {
             return Ok(());
         }
@@ -749,7 +749,7 @@ pub fn Message_Key(cl: &mut ClState, key: c_int) -> ComResult<()> {
         if k.chatField.buffer[0] != 0 && cl.cls.state == CA_ACTIVE {
             if k.chat_playerNum != -1 {
                 com_sprintf!(&mut buffer, c"tell %i \"%s\"\n", k.chat_playerNum, &k.chatField.buffer);
-            } else if k.chat_team != 0 {
+            } else if k.chat_team {
                 com_sprintf!(&mut buffer, c"say_team \"%s\"\n", &k.chatField.buffer);
             } else {
                 com_sprintf!(&mut buffer, c"say \"%s\"\n", &k.chatField.buffer);
@@ -773,7 +773,7 @@ pub fn Key_GetOverstrikeMode() -> c_int {
 }
 
 pub fn Key_SetOverstrikeMode(state: c_int) {
-    KEYS.enter().key_overstrikeMode = state as qboolean;
+    KEYS.enter().key_overstrikeMode = state != 0;
 }
 
 /*
@@ -1178,7 +1178,7 @@ fn key_event(g: &mut ClGuard, mut key: c_int, down: c_int, time: c_uint) -> ComR
         }
 
         // update auto-repeat status and BUTTON_ANY status
-        k.keys[key as usize].down = down as qboolean;
+        k.keys[key as usize].down = down != 0;
 
         if down != 0 {
             k.keys[key as usize].repeats = k.keys[key as usize].repeats.wrapping_add(1);
@@ -1377,17 +1377,17 @@ Key_ClearStates
 pub fn Key_ClearStates(g: &mut ClGuard) -> ComResult<()> {
     let mut i: c_int;
 
-    KEYS.enter().anykeydown = QFALSE as qboolean;
+    KEYS.enter().anykeydown = 0;
 
     i = 0;
     while i < MAX_KEYS {
         // CL_KeyEvent borrows KEYS itself (and can reach the VMs)
-        let was_down = KEYS.enter().keys[i as usize].down != 0;
+        let was_down = KEYS.enter().keys[i as usize].down;
         if was_down {
             key_event(g, i, QFALSE, 0)?;
         }
         let mut k = KEYS.enter();
-        k.keys[i as usize].down = 0;
+        k.keys[i as usize].down = false;
         k.keys[i as usize].repeats = 0;
         i += 1;
     }

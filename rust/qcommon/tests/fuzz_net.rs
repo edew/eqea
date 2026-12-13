@@ -66,7 +66,7 @@ fn send_receive(c: &mut netchan_t, s: &mut netchan_t, data: &[u8], recv_size: us
     let mut msg = msg_t::with_capacity(recv_size as c_int);
     while let Some(_from) = NET_GetLoopPacket(NS_SERVER, &mut msg) {
         let fragmented = msg.data[3] & 0x80 != 0;
-        if Netchan_Process(s, &mut msg).unwrap() != 0 {
+        if Netchan_Process(s, &mut msg).unwrap() {
             assert!(got.is_none(), "two messages from one send");
             let from = if fragmented { 4 } else { msg.readcount as usize };
             got = Some(msg.data[from..msg.cursize as usize].to_vec());
@@ -118,9 +118,9 @@ fn netchan_duplicates_and_reordering_are_dropped() {
     let mut msg = msg_t::with_capacity(MAX_MSGLEN as c_int);
     NET_GetLoopPacket(NS_SERVER, &mut msg).unwrap();
     let copy = msg.clone();
-    assert_eq!(Netchan_Process(&mut s, &mut msg).unwrap(), 1);
+    assert!(Netchan_Process(&mut s, &mut msg).unwrap());
     let mut again = copy.clone();
-    assert_eq!(Netchan_Process(&mut s, &mut again).unwrap(), 0);
+    assert!(!Netchan_Process(&mut s, &mut again).unwrap());
     // a skipped packet counts as dropped
     c.outgoingSequence += 3;
     let got = send_receive(&mut c, &mut s, b"after a gap", MAX_MSGLEN).unwrap();
@@ -169,7 +169,7 @@ fn netchan_fragments_out_of_order_are_dropped_cleanly() {
         let mut completed = 0;
         for &k in &order {
             let mut m = msg_t::from_bytes(&packets[k], MAX_MSGLEN as c_int);
-            if guarded(sd, i, || Netchan_Process(&mut s, &mut m).unwrap()) != 0 {
+            if guarded(sd, i, || Netchan_Process(&mut s, &mut m).unwrap()) {
                 completed += 1;
                 let got = &m.data[4..m.cursize as usize];
                 assert_eq!(got, &data[..], "seed={sd:#x} iter={i}: a reassembled message is wrong");

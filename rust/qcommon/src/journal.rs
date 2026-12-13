@@ -82,10 +82,7 @@ impl Io for FsFile {
     }
     fn contents(&mut self) -> Option<Vec<u8>> {
         let at = self.position()? as usize;
-        let (len, h) = FS_FOpenFileRead(&self.name, 1).ok()?;
-        if h == 0 {
-            return None;
-        }
+        let (len, h) = FS_FOpenFileRead(&self.name).ok()??;
         let mut all = vec![0u8; (len.max(0) as usize).min(at)];
         let ok = matches!(FS_Read(&mut all, h), Ok(n) if n as usize == all.len());
         let _ = FS_FCloseFile(h);
@@ -130,7 +127,7 @@ fn open(mode: Mode, name: &CStr) -> ComResult<Option<Box<dyn Io>>> {
     let h = if mode == Mode::Record {
         FS_FOpenFileWrite(name)?
     } else {
-        FS_FOpenFileRead(name, 1)?.1
+        FS_FOpenFileRead(name)?.map_or(0, |r| r.1)
     };
     if h != 0 && mode == Mode::Record {
         FS_ForceFlush(h)?; // a killed run keeps what it recorded
@@ -247,8 +244,8 @@ fn start_journal(mut mode: Mode, name: &str, seek: Option<c_int>, record_if_none
 
 #[allow(non_snake_case)]
 fn FS_FileExists_both(a: &CStr, b: &CStr) -> bool {
-    [a, b].iter().all(|n| match FS_FOpenFileRead(n, 1) {
-        Ok((_, h)) if h != 0 => {
+    [a, b].iter().all(|n| match FS_FOpenFileRead(n) {
+        Ok(Some((_, h))) => {
             let _ = FS_FCloseFile(h);
             true
         }
@@ -459,10 +456,7 @@ pub fn Com_ResumeJournal(mark: journal::Mark, seek: c_int, stop_at: Option<u64>,
         }
     }
     let open_at = |n: &CStr, at: u64| -> Option<Box<dyn Io>> {
-        let (_, h) = FS_FOpenFileRead(n, 1).ok()?;
-        if h == 0 {
-            return None;
-        }
+        let (_, h) = FS_FOpenFileRead(n).ok()??;
         if at > 0 && !matches!(FS_Seek(h, at as std::ffi::c_long, FS_SEEK_SET), Ok(0)) {
             let _ = FS_FCloseFile(h);
             return None;

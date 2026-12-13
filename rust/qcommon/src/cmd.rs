@@ -532,7 +532,7 @@ pub fn Cmd_List_f() -> ComResult<()> {
     let names: Vec<CString> = st().functions.iter().rev().map(|f| f.name.clone()).collect();
     let mut i: c_int = 0;
     for name in &names {
-        if match_.as_ref().is_none_or(|m| Com_Filter(m, name, 0) != 0) {
+        if match_.as_ref().is_none_or(|m| Com_Filter(m, name)) {
             com_printf(&cat(&[name.to_bytes(), b"\n"]));
             i += 1;
         }

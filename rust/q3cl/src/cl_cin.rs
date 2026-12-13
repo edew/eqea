@@ -232,7 +232,7 @@ pub fn RoQReset(s: &mut Cinematics) -> ComResult<()> {
     let h = cur(s);
 
     FS_FCloseFile(s.cinTable[h].iFile)?;
-    let (_, f) = FS_FOpenFileRead(&cstr(&s.cinTable[h].fileName), QTRUE)?;
+    let f = FS_FOpenFileRead(&cstr(&s.cinTable[h].fileName))?.map_or(0, |r| r.1);
     s.cinTable[h].iFile = f;
     // (id's Sys_StreamedRead, which on Unix is this FS_Read)
     FS_Read(&mut s.file[..16], f)?;
@@ -638,7 +638,7 @@ fn play_cinematic(
     Q_strncpyz(&mut s.cinTable[hd].fileName, &cstr(&name));
 
     s.cinTable[hd].ROQSize = 0;
-    let (size, f) = FS_FOpenFileRead(&cstr(&name), QTRUE)?;
+    let (size, f) = FS_FOpenFileRead(&cstr(&name))?.unwrap_or((-1, 0));
     s.cinTable[hd].ROQSize = size as c_long;
     s.cinTable[hd].iFile = f;
 

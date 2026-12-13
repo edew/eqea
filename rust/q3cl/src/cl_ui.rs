@@ -307,7 +307,7 @@ pub fn LAN_AddServer(cl: &mut ClState, source: c_int, name: &CStr, address: &CSt
         if (0..max).contains(count) {
             let adr = adr_of(address);
             let n = *count as usize;
-            if !servers[..n].iter().any(|s| NET_CompareAdr(s.adr, adr) != 0) {
+            if !servers[..n].iter().any(|s| NET_CompareAdr(s.adr, adr)) {
                 let s = &mut servers[n];
                 s.adr = adr;
                 Q_strncpyz(&mut s.hostName, name);
@@ -330,7 +330,7 @@ pub fn LAN_RemoveServer(cl: &mut ClState, source: c_int, addr: &CStr) {
     if let Some((count, servers)) = lan_list(cl, source) {
         let comp = adr_of(addr);
         for i in 0..(*count).max(0) as usize {
-            if NET_CompareAdr(comp, servers[i].adr) != 0 {
+            if NET_CompareAdr(comp, servers[i].adr) {
                 servers.copy_within(i + 1..*count as usize, i);
                 *count -= 1;
                 break;

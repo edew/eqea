@@ -78,7 +78,7 @@ pub struct Input {
     pub in_up: kbutton_t,
     pub in_down: kbutton_t,
     pub in_buttons: [kbutton_t; 16],
-    pub in_mlooking: qboolean,
+    pub in_mlooking: bool,
 }
 
 q3shared::global!(pub static INPUT: Input = Input {
@@ -97,17 +97,17 @@ q3shared::global!(pub static INPUT: Input = Input {
     in_up: ZERO_KBUTTON,
     in_down: ZERO_KBUTTON,
     in_buttons: [ZERO_KBUTTON; 16],
-    in_mlooking: 0,
+    in_mlooking: false,
 };);
 
 pub fn IN_MLookDown() -> ComResult<()> {
-    INPUT.enter().in_mlooking = 1;
+    INPUT.enter().in_mlooking = true;
     Ok(())
 }
 
 pub fn IN_MLookUp() -> ComResult<()> {
     let mut cl = enter();
-    INPUT.enter().in_mlooking = 0;
+    INPUT.enter().in_mlooking = false;
     if cl_freelook.get().integer() == 0 {
         in_center_view(&mut cl);
     }
@@ -438,7 +438,7 @@ pub fn CL_JoystickMove(cl: &mut ClState, inp: &mut Input, cmd: &mut usercmd_t) {
         cmd.rightmove = ClampChar((cmd.rightmove as c_int).wrapping_add(cl.cl.joystickAxis[AXIS_SIDE as usize]));
     }
 
-    if inp.in_mlooking != 0 {
+    if inp.in_mlooking {
         cl.cl.viewangles[PITCH as usize] +=
             anglespeed * cl_pitchspeed.get().value() * cl.cl.joystickAxis[AXIS_FORWARD as usize] as f32;
     } else {
@@ -495,7 +495,7 @@ pub fn CL_MouseMove(cl: &mut ClState, inp: &mut Input, cmd: &mut usercmd_t) {
         cl.cl.viewangles[YAW as usize] -= m_yaw.get().value() * mx;
     }
 
-    if (inp.in_mlooking != 0 || cl_freelook.get().integer() != 0) && inp.in_strafe.active == 0 {
+    if (inp.in_mlooking || cl_freelook.get().integer() != 0) && inp.in_strafe.active == 0 {
         cl.cl.viewangles[PITCH as usize] += m_pitch.get().value() * my;
     } else {
         cmd.forwardmove = ClampChar(c_ftoi(cmd.forwardmove as f32 - m_forward.get().value() * my));

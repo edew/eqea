@@ -428,7 +428,7 @@ pub fn SCR_Init(cl: &mut ClState) -> ComResult<()> {
     cl_graphscale.set(Some(Cvar_Get(c"graphscale", c"1", CVAR_CHEAT)?));
     cl_graphshift.set(Some(Cvar_Get(c"graphshift", c"0", CVAR_CHEAT)?));
 
-    cl.scr_initialized = QTRUE as qboolean;
+    cl.scr_initialized = true;
     Ok(())
 }
 
@@ -534,7 +534,7 @@ text to the screen.
 ==================
 */
 pub fn SCR_UpdateScreen(g: &mut ClGuard) -> ComResult<()> {
-    if g.scr_initialized == 0 {
+    if !g.scr_initialized {
         return Ok(()); // not initialized yet
     }
 

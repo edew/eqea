@@ -145,7 +145,7 @@ pub fn S_PaintChannelFrom16(
     let chunks = &snd.mem.buffer;
     let samp = &mut snd.paintbuffer[bufferOffset as usize..];
 
-    if ch.doppler != 0 {
+    if ch.doppler {
         sampleOffset = c_ftoi(sampleOffset as f32 * ch.oldDopplerScale);
     }
 
@@ -155,7 +155,7 @@ pub fn S_PaintChannelFrom16(
         sampleOffset -= SND_CHUNK_SIZE;
     }
 
-    if ch.doppler == 0 || ch.dopplerScale == 1.0f32 {
+    if !ch.doppler || ch.dopplerScale == 1.0f32 {
         let leftvol = ch.leftvol.wrapping_mul(snd.snd_vol);
         let rightvol = ch.rightvol.wrapping_mul(snd.snd_vol);
         for s in samp.iter_mut().take(count.max(0) as usize) {

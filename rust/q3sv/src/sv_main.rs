@@ -526,7 +526,7 @@ pub fn SV_PacketEvent(sv: &mut ServerState, from: netadr_t, msg: &mut msg_t) -> 
         if c.state == CS_FREE {
             continue;
         }
-        if NET_CompareBaseAdr(from, c.netchan.remoteAddress) == 0 {
+        if !NET_CompareBaseAdr(from, c.netchan.remoteAddress) {
             continue;
         }
         // it is possible to have multiple clients from a single IP
@@ -544,7 +544,7 @@ pub fn SV_PacketEvent(sv: &mut ServerState, from: netadr_t, msg: &mut msg_t) -> 
         }
 
         // make sure it is a valid, in sequence packet
-        if SV_Netchan_Process(c, msg)? != 0 {
+        if SV_Netchan_Process(c, msg)? {
             // zombie clients still need to do the Netchan_Process
             // to make sure they don't need to retransmit the final
             // reliable message, but they don't do any other processing

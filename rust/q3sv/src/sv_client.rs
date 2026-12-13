@@ -113,7 +113,7 @@ pub(crate) fn SV_GetChallenge(sv: &mut ServerState, from: netadr_t) -> ComResult
     let mut i: c_int = 0;
     while i < MAX_CHALLENGES {
         let challenge = &svs.challenges[i as usize];
-        if challenge.connected == 0 && NET_CompareAdr(from, challenge.adr) != 0 {
+        if challenge.connected == 0 && NET_CompareAdr(from, challenge.adr) {
             break;
         }
         if challenge.time < oldestTime {
@@ -248,7 +248,7 @@ fn print_reason(reason: &CStr) -> CString {
 pub(crate) fn SV_AuthorizeIpPacket(sv: &mut ServerState, from: netadr_t) {
     let svs = &mut sv.svs;
 
-    if NET_CompareBaseAdr(from, svs.authorizeAddress) == 0 {
+    if !NET_CompareBaseAdr(from, svs.authorizeAddress) {
         com_printf!(c!("SV_AuthorizeIpPacket: not from authorize server\n"));
         return;
     }
@@ -338,7 +338,7 @@ pub(crate) fn SV_DirectConnect(sv: &mut ServerState, from: netadr_t) -> ComResul
     // same qport or port
     let same = |cl: &Client| {
         cl.state != CS_FREE
-            && NET_CompareBaseAdr(from, cl.netchan.remoteAddress) != 0
+            && NET_CompareBaseAdr(from, cl.netchan.remoteAddress)
             && (cl.netchan.qport == qport || from.port == cl.netchan.remoteAddress.port)
     };
 
@@ -354,10 +354,10 @@ pub(crate) fn SV_DirectConnect(sv: &mut ServerState, from: netadr_t) -> ComResul
     }
 
     // see if the challenge is valid (LAN clients don't need to challenge)
-    if NET_IsLocalAddress(from) == 0 {
+    if !NET_IsLocalAddress(from) {
         i = 0;
         while i < MAX_CHALLENGES {
-            if NET_CompareAdr(from, svs.challenges[i as usize].adr) != 0
+            if NET_CompareAdr(from, svs.challenges[i as usize].adr)
                 && challenge == svs.challenges[i as usize].challenge
             {
                 break; // good
@@ -457,7 +457,7 @@ pub(crate) fn SV_DirectConnect(sv: &mut ServerState, from: netadr_t) -> ComResul
                     cl.reliableSequence = 0;
                     n
                 }
-                None if NET_IsLocalAddress(from) != 0 => {
+                None if NET_IsLocalAddress(from) => {
                     count = 0;
                     i = startIndex;
                     while i < maxclients {
@@ -572,7 +572,7 @@ pub(crate) fn SV_DropClient(sv: &mut ServerState, drop: usize, reason: &CStr) ->
         // see if we already have a challenge for this ip
         let adr = sv.svs.clients[drop].netchan.remoteAddress;
         for challenge in sv.svs.challenges.iter_mut() {
-            if NET_CompareAdr(adr, challenge.adr) != 0 {
+            if NET_CompareAdr(adr, challenge.adr) {
                 challenge.connected = 0;
                 break;
             }
@@ -645,7 +645,7 @@ pub(crate) fn SV_SendClientGameState(sv: &mut ServerState, cl: usize) -> ComResu
     com_dprintf!(c!("Going from CS_CONNECTED to CS_PRIMED for %s\n"), client.name);
     client.state = CS_PRIMED;
     client.pureAuthentic = 0;
-    client.gotCP = 0;
+    client.gotCP = false;
 
     // when we receive the first packet from the client, we will
     // notice that it is from a different serverid and that the
@@ -950,7 +950,7 @@ pub(crate) fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl: &mut C
         cl.downloadClientBlock = 0;
         cl.downloadCurrentBlock = 0;
         cl.downloadCount = 0;
-        cl.downloadEOF = 0;
+        cl.downloadEOF = false;
     }
 
     // Perform any reads that we need to
@@ -977,13 +977,13 @@ pub(crate) fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl: &mut C
 
     // Check to see if we have eof condition and add the EOF block
     if cl.downloadCount == cl.downloadSize
-        && cl.downloadEOF == 0
+        && !cl.downloadEOF
         && cl.downloadCurrentBlock.wrapping_sub(cl.downloadClientBlock) < MAX_DOWNLOAD_WINDOW
     {
         cl.downloadBlockSize[win(cl.downloadCurrentBlock)] = 0;
         cl.downloadCurrentBlock = cl.downloadCurrentBlock.wrapping_add(1);
 
-        cl.downloadEOF = 1; // We have added the EOF block
+        cl.downloadEOF = true; // We have added the EOF block
     }
 
     // Loop up to window size times based on how many blocks we can fit in the
@@ -1228,7 +1228,7 @@ pub(crate) fn SV_VerifyPaks_f(sv: &mut ServerState, cl: usize) -> ComResult<()> 
         }
 
         let client = &mut sv.svs.clients[cl];
-        client.gotCP = 1;
+        client.gotCP = true;
 
         if bGood {
             client.pureAuthentic = 1;
@@ -1246,7 +1246,7 @@ pub(crate) fn SV_VerifyPaks_f(sv: &mut ServerState, cl: usize) -> ComResult<()> 
 pub(crate) fn SV_ResetPureClient_f(sv: &mut ServerState, cl: usize) -> ComResult<()> {
     let client = &mut sv.svs.clients[cl];
     client.pureAuthentic = 0;
-    client.gotCP = 0;
+    client.gotCP = false;
     Ok(())
 }
 
@@ -1308,7 +1308,7 @@ pub(crate) fn SV_UserinfoChanged(cl: &mut Client) {
     let val = Info_ValueForKey(&cstr(&cl.userinfo), c"ip");
     if val.is_empty() {
         //Com_DPrintf("Maintain IP in userinfo for '%s'\n", cl->name);
-        if NET_IsLocalAddress(cl.netchan.remoteAddress) == 0 {
+        if !NET_IsLocalAddress(cl.netchan.remoteAddress) {
             Info_SetValueForKey(&mut cl.userinfo, c"ip", &NET_AdrToString(cl.netchan.remoteAddress));
         } else {
             // force the "ip" info key to "localhost" for local clients
@@ -1498,7 +1498,7 @@ pub(crate) fn SV_UserMove(sv: &mut ServerState, cl: usize, msg: &mut msg_t, delt
     // catch the no-cp-yet situation before SV_ClientEnterWorld
     // if CS_ACTIVE, then it's time to trigger a new gamestate emission
     // if not, then we are getting remaining parasite usermove commands, which we should ignore
-    if sv_pure.get().integer() != 0 && client.pureAuthentic == 0 && client.gotCP == 0 {
+    if sv_pure.get().integer() != 0 && client.pureAuthentic == 0 && !client.gotCP {
         if client.state == CS_ACTIVE {
             // we didn't get a cp yet, don't assume anything and just send the gamestate all over again
             com_dprintf!(
