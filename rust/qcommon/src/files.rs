@@ -560,34 +560,34 @@ pub fn FS_SV_FileExists(file: &CStr) -> bool {
     File::open(os(&sv_path(&homepath(), file))).is_ok()
 }
 
-/// A new file for writing at `os_path` in a handle; 0 if it can't be made.
-fn open_for_write(os_path: &[u8], name: &[u8], append: bool) -> ComResult<FileHandle> {
+/// A new file for writing at `os_path` in a handle; None if it can't be made.
+fn open_for_write(os_path: &[u8], name: &[u8], append: bool) -> ComResult<Option<FileHandle>> {
     let f = if append {
         std::fs::OpenOptions::new().append(true).create(true).open(os(os_path))
     } else {
         File::create(os(os_path))
     };
     match f {
-        Ok(f) => install(Backing::Write(BufWriter::new(f)), name),
-        Err(_) => Ok(0),
+        Ok(f) => install(Backing::Write(BufWriter::new(f)), name).map(Some),
+        Err(_) => Ok(None),
     }
 }
 
-pub fn FS_SV_FOpenFileWrite(filename: &CStr) -> ComResult<FileHandle> {
+pub fn FS_SV_FOpenFileWrite(filename: &CStr) -> ComResult<Option<FileHandle>> {
     check_init()?;
     let os_path = sv_path(&homepath(), filename);
     if fs_debug.get().integer() != 0 {
         pr(&format!("FS_SV_FOpenFileWrite: {}\n", lossy(&os_path)));
     }
     if create_path(&os_path) {
-        return Ok(0);
+        return Ok(None);
     }
     dpr(&format!("writing to: {}\n", lossy(&os_path)));
     open_for_write(&os_path, filename.to_bytes(), false)
 }
 
-/// The file length and its handle (0 and 0 if there is none).
-pub fn FS_SV_FOpenFileRead(filename: &CStr) -> ComResult<(c_int, FileHandle)> {
+/// The file length and its handle (None if there is none).
+pub fn FS_SV_FOpenFileRead(filename: &CStr) -> ComResult<Option<(c_int, FileHandle)>> {
     check_init()?;
     handle_for_file()?;
     clear_sound();
@@ -605,11 +605,11 @@ pub fn FS_SV_FOpenFileRead(filename: &CStr) -> ComResult<(c_int, FileHandle)> {
         file = File::open(os(&os_path)).ok();
     }
     let Some(mut file) = file else {
-        return Ok((0, 0));
+        return Ok(None);
     };
     let len = stream_len(&mut file);
     let f = install(Backing::Read(BufReader::new(file), os_path.clone()), filename.to_bytes())?;
-    Ok((len, f))
+    Ok(Some((len, f)))
 }
 
 pub fn FS_SV_Rename(from: &CStr, to: &CStr) -> ComResult<()> {
@@ -669,19 +669,19 @@ pub fn FS_GiveWriters(w: Writers) {
     }
 }
 
-pub fn FS_FOpenFileWrite(filename: &CStr) -> ComResult<FileHandle> {
+pub fn FS_FOpenFileWrite(filename: &CStr) -> ComResult<Option<FileHandle>> {
     check_init()?;
     let os_path = FS_BuildOSPath(&homepath(), c"", filename);
     if fs_debug.get().integer() != 0 {
         pr(&format!("FS_FOpenFileWrite: {}\n", lossy(os_path.to_bytes())));
     }
     if create_path(os_path.to_bytes()) {
-        return Ok(0);
+        return Ok(None);
     }
     open_for_write(os_path.to_bytes(), filename.to_bytes(), false)
 }
 
-pub fn FS_FOpenFileAppend(filename: &CStr) -> ComResult<FileHandle> {
+pub fn FS_FOpenFileAppend(filename: &CStr) -> ComResult<Option<FileHandle>> {
     check_init()?;
     clear_sound();
     let os_path = FS_BuildOSPath(&homepath(), c"", filename);
@@ -689,7 +689,7 @@ pub fn FS_FOpenFileAppend(filename: &CStr) -> ComResult<FileHandle> {
         pr(&format!("FS_FOpenFileAppend: {}\n", lossy(os_path.to_bytes())));
     }
     if create_path(os_path.to_bytes()) {
-        return Ok(0);
+        return Ok(None);
     }
     open_for_write(os_path.to_bytes(), filename.to_bytes(), true)
 }
@@ -1102,11 +1102,10 @@ pub fn FS_FileSize(qpath: &CStr) -> ComResult<c_int> {
 
 pub fn FS_WriteFile(qpath: &CStr, buffer: &[u8]) -> ComResult<()> {
     check_init()?;
-    let f = FS_FOpenFileWrite(qpath)?;
-    if f == 0 {
+    let Some(f) = FS_FOpenFileWrite(qpath)? else {
         pr(&format!("Failed to open {}\n", lossy(qpath.to_bytes())));
         return Ok(());
-    }
+    };
     FS_Write(buffer, f)?;
     FS_FCloseFile(f)?;
     Ok(())
@@ -1324,9 +1323,8 @@ pub fn FS_GetModList(listbuf: &mut [c_char]) -> ComResult<c_int> {
         }
         let n_len = nb.len() as c_int + 1;
         let desc_path = cstring(&[nb, b"/description.txt"].concat());
-        let (n_desc_len, desc_handle) = FS_SV_FOpenFileRead(&desc_path)?;
         let mut desc: Vec<u8> = nb.to_vec();
-        if desc_handle != 0 {
+        if let Some((n_desc_len, desc_handle)) = FS_SV_FOpenFileRead(&desc_path)? {
             if n_desc_len > 0 {
                 let mut text = [0u8; 48];
                 let n = FS_Read(&mut text, desc_handle)?;
@@ -1910,12 +1908,12 @@ pub fn FS_FOpenFileByMode(qpath: &CStr, mode: fsMode_t) -> ComResult<(c_int, Fil
         FS_READ => FS_FOpenFileRead(qpath)?.unwrap_or((-1, 0)),
         FS_WRITE => {
             let f = FS_FOpenFileWrite(qpath)?;
-            (if f == 0 { -1 } else { 0 }, f)
+            (f.map_or(-1, |_| 0), f.unwrap_or(0))
         }
         FS_APPEND_SYNC | FS_APPEND => {
             sync = mode == FS_APPEND_SYNC;
             let f = FS_FOpenFileAppend(qpath)?;
-            (if f == 0 { -1 } else { 0 }, f)
+            (f.map_or(-1, |_| 0), f.unwrap_or(0))
         }
         _ => return com_err!(ERR_FATAL, c!("FSH_FOpenFile: bad mode")),
     };

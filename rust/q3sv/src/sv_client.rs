@@ -589,9 +589,8 @@ pub(crate) fn SV_DropClient(sv: &mut ServerState, drop: usize, reason: &CStr) ->
     com_dprintf!(c!("Going to CS_ZOMBIE for %s\n"), cl.name);
     cl.state = CS_ZOMBIE; // become free in a few seconds
 
-    if cl.download != 0 {
-        FS_FCloseFile(cl.download)?;
-        cl.download = 0;
+    if let Some(f) = cl.download.take() {
+        FS_FCloseFile(f)?;
     }
 
     // call the prog function for removing a client
@@ -728,10 +727,9 @@ CLIENT COMMAND EXECUTION
 /// clear/free any download vars
 pub(crate) fn SV_CloseDownload(cl: &mut Client) -> ComResult<()> {
     // EOF
-    if cl.download != 0 {
-        FS_FCloseFile(cl.download)?;
+    if let Some(f) = cl.download.take() {
+        FS_FCloseFile(f)?;
     }
-    cl.download = 0;
     cl.downloadName[0] = 0;
 
     // Free the temporary buffer space
@@ -851,7 +849,7 @@ pub(crate) fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl: &mut C
         return Ok(()); // Nothing being downloaded
     }
 
-    if cl.download == 0 {
+    if cl.download.is_none() {
         // We open the file here
         let downloadName = cstr(&cl.downloadName).to_owned();
 
@@ -874,7 +872,7 @@ pub(crate) fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl: &mut C
             || idPack
             || !SV_IsDownloadablePak(&downloadName)
             || {
-                let (size, handle) = FS_SV_FOpenFileRead(&downloadName)?;
+                let (size, handle) = FS_SV_FOpenFileRead(&downloadName)?.map_or((0, None), |(size, h)| (size, Some(h)));
                 cl.downloadSize = size;
                 cl.download = handle;
                 cl.downloadSize <= 0
@@ -958,10 +956,14 @@ pub(crate) fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl: &mut C
         && cl.downloadSize != cl.downloadCount
     {
         let curindex = win(cl.downloadCurrentBlock);
+        // (open since the refusal above returned)
+        let Some(download) = cl.download else {
+            return Ok(());
+        };
 
         let block = cl.downloadBlocks[curindex].get_or_insert_with(|| vec![0u8; MAX_DOWNLOAD_BLKSIZE as usize]);
 
-        cl.downloadBlockSize[curindex] = FS_Read(block, cl.download)?;
+        cl.downloadBlockSize[curindex] = FS_Read(block, download)?;
 
         if cl.downloadBlockSize[curindex] < 0 {
             // EOF right now

@@ -96,7 +96,7 @@ impl Io for FsFile {
         let _ = FS_FCloseFile(self.handle);
         self.handle = 0;
         match FS_FOpenFileWrite(&self.name) {
-            Ok(h) if h != 0 => {
+            Ok(Some(h)) => {
                 self.handle = h;
                 self.write(&prefix);
                 self.flush();
@@ -127,12 +127,12 @@ fn open(mode: Mode, name: &CStr) -> ComResult<Option<Box<dyn Io>>> {
     let h = if mode == Mode::Record {
         FS_FOpenFileWrite(name)?
     } else {
-        FS_FOpenFileRead(name)?.map_or(0, |r| r.1)
+        FS_FOpenFileRead(name)?.map(|r| r.1)
     };
-    if h != 0 && mode == Mode::Record {
+    if let (Some(h), Mode::Record) = (h, mode) {
         FS_ForceFlush(h)?; // a killed run keeps what it recorded
     }
-    Ok((h != 0).then(|| Box::new(FsFile { handle: h, name: name.to_owned() }) as Box<dyn Io>))
+    Ok(h.map(|h| Box::new(FsFile { handle: h, name: name.to_owned() }) as Box<dyn Io>))
 }
 
 /// `journal_seek`'s value: a time in ms, or `end`

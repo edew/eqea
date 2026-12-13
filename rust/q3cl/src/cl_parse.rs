@@ -547,7 +547,7 @@ pub fn CL_ParseDownload(g: &mut ClGuard, msg: &mut msg_t) -> ComResult<()> {
     }
 
     // open the file if not opened yet
-    if g.clc.download == 0 {
+    if g.clc.download.is_none() {
         if g.clc.downloadTempName[0] == 0 {
             com_printf!(c!("Server sending download, but no download was requested\n"));
             CL_AddReliableCommand(g, c"stopdl")?;
@@ -557,7 +557,7 @@ pub fn CL_ParseDownload(g: &mut ClGuard, msg: &mut msg_t) -> ComResult<()> {
         let temp = cstring_of(&g.clc.downloadTempName);
         g.clc.download = FS_SV_FOpenFileWrite(&temp)?;
 
-        if g.clc.download == 0 {
+        if g.clc.download.is_none() {
             com_printf!(c!("Could not create %s\n"), temp);
             CL_AddReliableCommand(g, c"stopdl")?;
             CL_NextDownload(g)?;
@@ -565,8 +565,8 @@ pub fn CL_ParseDownload(g: &mut ClGuard, msg: &mut msg_t) -> ComResult<()> {
         }
     }
 
-    if size != 0 {
-        FS_Write(&data[..size.min(MAX_MSGLEN) as usize], g.clc.download)?;
+    if let (true, Some(download)) = (size != 0, g.clc.download) {
+        FS_Write(&data[..size.min(MAX_MSGLEN) as usize], download)?;
     }
 
     let nextdl = va!(c"nextdl %d", g.clc.downloadBlock);
@@ -580,9 +580,8 @@ pub fn CL_ParseDownload(g: &mut ClGuard, msg: &mut msg_t) -> ComResult<()> {
 
     if size == 0 {
         // A zero length block means EOF
-        if g.clc.download != 0 {
-            FS_FCloseFile(g.clc.download)?;
-            g.clc.download = 0;
+        if let Some(download) = g.clc.download.take() {
+            FS_FCloseFile(download)?;
 
             // rename the file
             FS_SV_Rename(&cstring_of(&g.clc.downloadTempName), &cstring_of(&g.clc.downloadName))?;

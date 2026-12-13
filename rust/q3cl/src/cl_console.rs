@@ -203,11 +203,10 @@ pub fn Con_Dump_f() -> ComResult<()> {
     let name = Cmd_Argv(1);
     com_printf!(c!("Dumped console text to %s.\n"), name);
 
-    let f: fileHandle_t = FS_FOpenFileWrite(&name)?;
-    if f == 0 {
+    let Some(f) = FS_FOpenFileWrite(&name)? else {
         com_printf!(c!("ERROR: couldn't open.\n"));
         return Ok(());
-    }
+    };
 
     // the lines are taken first: FS_Write can print, into the console
     let lines = dump_lines(&CON.enter().con);

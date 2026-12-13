@@ -192,7 +192,7 @@ struct Redirect {
 #[derive(Clone)]
 pub struct CommonState {
     /// qconsole.log, once opened
-    pub logfile: FileHandle,
+    pub logfile: Option<FileHandle>,
     /// opening qconsole.log (so its own prints don't open it again)
     pub opening_qconsole: bool,
     pub redirect: Option<Redirect>,
@@ -215,7 +215,7 @@ pub struct CommonState {
 }
 
 q3shared::global!(static COM: CommonState = CommonState {
-    logfile: 0,
+    logfile: None,
     opening_qconsole: false,
     redirect: None,
     last_error_time: 0,
@@ -376,7 +376,7 @@ pub fn Com_PrintString(msg: &CStr) {
         // fs_debug is on)
         let open = {
             let c = st();
-            c.logfile == 0 && !c.opening_qconsole
+            c.logfile.is_none() && !c.opening_qconsole
         };
         if open && fs_initialized() {
             st().opening_qconsole = true;
@@ -385,7 +385,7 @@ pub fn Com_PrintString(msg: &CStr) {
             let logfile = FS_FOpenFileWrite(c"qconsole.log").or_raise();
             st().logfile = logfile;
             com_printf!(c!("logfile opened on %s\n"), aclock);
-            if com_logfile.get().integer() > 1 {
+            if let Some(logfile) = logfile.filter(|_| com_logfile.get().integer() > 1) {
                 // force it to not buffer so we get valid data even if we
                 // are crashing
                 FS_ForceFlush(logfile).or_raise();
@@ -393,8 +393,7 @@ pub fn Com_PrintString(msg: &CStr) {
 
             st().opening_qconsole = false;
         }
-        let logfile = st().logfile;
-        if logfile != 0 && fs_initialized() {
+        if let Some(logfile) = st().logfile.filter(|_| fs_initialized()) {
             FS_Write(msg.to_bytes(), logfile).or_raise();
         }
     }
@@ -987,10 +986,8 @@ pub fn Com_FrameNumber() -> c_int {
 
 pub fn Com_Shutdown() -> ComResult<()> {
     crate::journal::Com_ShutdownJournaling();
-    let logfile = st().logfile;
-    if logfile != 0 {
+    if let Some(logfile) = st().logfile.take() {
         FS_FCloseFile(logfile)?;
-        st().logfile = 0;
     }
     Ok(())
 }
@@ -1003,8 +1000,7 @@ pub fn fs_initialized() -> bool {
 
 /// FS_SV_FOpenFileRead: the handle, or None if there is no such file
 fn fs_sv_open_read(path: &CStr) -> ComResult<Option<FileHandle>> {
-    let (_, f) = FS_SV_FOpenFileRead(path)?;
-    Ok((f != 0).then_some(f))
+    Ok(FS_SV_FOpenFileRead(path)?.map(|(_, f)| f))
 }
 
 /*

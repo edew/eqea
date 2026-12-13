@@ -118,7 +118,7 @@ pub struct Sound {
     /// the device's ring, as SNDDMA_Init set it up (the device's audio
     /// thread keeps its own copy of what it reads: SNDDMA_Submit copies)
     pub dma: dma_t,
-    pub s_backgroundFile: fileHandle_t,
+    pub s_backgroundFile: Option<fileHandle_t>,
     pub s_backgroundInfo: wavinfo_t,
     pub s_backgroundSamples: c_int,
     pub s_backgroundLoop: [c_char; MAX_QPATH as usize],
@@ -161,7 +161,7 @@ pub struct Sound {
 
 q3shared::global!(pub static SOUND: Sound = Sound {
     dma: dma_t { channels: 0, samples: 0, submission_chunk: 0, samplebits: 0, speed: 0, buffer: Vec::new() },
-    s_backgroundFile: 0,
+    s_backgroundFile: None,
     s_backgroundInfo: wavinfo_t { format: 0, rate: 0, width: 0, channels: 0, samples: 0, dataofs: 0 },
     s_backgroundSamples: 0,
     s_backgroundLoop: [0; MAX_QPATH as usize],
@@ -236,7 +236,7 @@ fn sound_info_f(snd: &Sound) {
         com_printf!(c!("%5d speed\n"), snd.dma.speed);
         let buffer = if snd.dma.buffer.is_empty() { 0 } else { snd.dma.buffer.as_ptr() as usize as c_uint };
         com_printf!(c!("0x%x dma buffer\n"), buffer);
-        if snd.s_backgroundFile != 0 {
+        if snd.s_backgroundFile.is_some() {
             com_printf!(c!("Background file: %s\n"), snd.s_backgroundLoop);
         } else {
             com_printf!(c!("No background file.\n"));
@@ -1511,11 +1511,10 @@ pub fn S_StopBackgroundTrack() -> ComResult<()> {
 }
 
 fn stop_background_track(snd: &mut Sound) -> ComResult<()> {
-    if snd.s_backgroundFile == 0 {
+    let Some(file) = snd.s_backgroundFile.take() else {
         return Ok(());
-    }
-    FS_FCloseFile(snd.s_backgroundFile)?;
-    snd.s_backgroundFile = 0;
+    };
+    FS_FCloseFile(file)?;
     snd.s_rawend = 0;
     Ok(())
 }
@@ -1543,42 +1542,41 @@ fn start_background_track(snd: &mut Sound, intro: &CStr, loop_: &CStr) -> ComRes
 
     // close the background track, but DON'T reset snd.s_rawend
     // if restarting the same back ground track
-    if snd.s_backgroundFile != 0 {
-        FS_FCloseFile(snd.s_backgroundFile)?;
-        snd.s_backgroundFile = 0;
+    if let Some(file) = snd.s_backgroundFile.take() {
+        FS_FCloseFile(file)?;
     }
 
     //
     // open up a wav file and get all the info
     //
-    snd.s_backgroundFile = FS_FOpenFileRead(&cstr(&name))?.map_or(0, |r| r.1);
-    if snd.s_backgroundFile == 0 {
+    let Some((_, file)) = FS_FOpenFileRead(&cstr(&name))? else {
         com_printf!(c!("^3WARNING: couldn't open music file %s\n"), name);
         return Ok(());
-    }
+    };
+    snd.s_backgroundFile = Some(file);
 
     // skip the riff wav header
 
-    FS_Read(&mut dump[..12], snd.s_backgroundFile)?;
+    FS_Read(&mut dump[..12], file)?;
 
-    if S_FindWavChunk(snd.s_backgroundFile, b"fmt ")? == 0 {
+    if S_FindWavChunk(file, b"fmt ")? == 0 {
         com_printf!(c!("No fmt chunk in %s\n"), name);
-        FS_FCloseFile(snd.s_backgroundFile)?;
-        snd.s_backgroundFile = 0;
+        FS_FCloseFile(file)?;
+        snd.s_backgroundFile = None;
         return Ok(());
     }
 
     // save name for soundinfo
-    snd.s_backgroundInfo.format = FGetLittleShort(snd.s_backgroundFile)?;
-    snd.s_backgroundInfo.channels = FGetLittleShort(snd.s_backgroundFile)?;
-    snd.s_backgroundInfo.rate = FGetLittleLong(snd.s_backgroundFile)?;
-    FGetLittleLong(snd.s_backgroundFile)?;
-    FGetLittleShort(snd.s_backgroundFile)?;
-    snd.s_backgroundInfo.width = FGetLittleShort(snd.s_backgroundFile)? / 8;
+    snd.s_backgroundInfo.format = FGetLittleShort(file)?;
+    snd.s_backgroundInfo.channels = FGetLittleShort(file)?;
+    snd.s_backgroundInfo.rate = FGetLittleLong(file)?;
+    FGetLittleLong(file)?;
+    FGetLittleShort(file)?;
+    snd.s_backgroundInfo.width = FGetLittleShort(file)? / 8;
 
     if snd.s_backgroundInfo.format != WAV_FORMAT_PCM {
-        FS_FCloseFile(snd.s_backgroundFile)?;
-        snd.s_backgroundFile = 0;
+        FS_FCloseFile(file)?;
+        snd.s_backgroundFile = None;
         com_printf!(c!("Not a microsoft PCM format wav: %s\n"), name);
         return Ok(());
     }
@@ -1587,12 +1585,12 @@ fn start_background_track(snd: &mut Sound, intro: &CStr, loop_: &CStr) -> ComRes
         com_printf!(c!("^3WARNING: music file %s is not 22k stereo\n"), name);
     }
 
-    let len = S_FindWavChunk(snd.s_backgroundFile, b"data")?;
+    let len = S_FindWavChunk(file, b"data")?;
     // the C divides by zero for a frame of 0 bytes (see the module doc)
     let frame = snd.s_backgroundInfo.width.wrapping_mul(snd.s_backgroundInfo.channels);
     if len == 0 || frame == 0 {
-        FS_FCloseFile(snd.s_backgroundFile)?;
-        snd.s_backgroundFile = 0;
+        FS_FCloseFile(file)?;
+        snd.s_backgroundFile = None;
         com_printf!(c!("No data chunk in %s\n"), name);
         return Ok(());
     }
@@ -1610,7 +1608,7 @@ pub fn S_UpdateBackgroundTrack(snd: &mut Sound) -> ComResult<()> {
     let mut fileBytes: c_int;
     let mut r: c_int;
 
-    if snd.s_backgroundFile == 0 {
+    if snd.s_backgroundFile.is_none() {
         return Ok(());
     }
 
@@ -1628,6 +1626,9 @@ pub fn S_UpdateBackgroundTrack(snd: &mut Sound) -> ComResult<()> {
     }
 
     while snd.s_rawend < snd.s_soundtime.wrapping_add(MAX_RAW_SAMPLES) {
+        let Some(file) = snd.s_backgroundFile else {
+            return Ok(());
+        };
         bufferSamples = MAX_RAW_SAMPLES - (snd.s_rawend.wrapping_sub(snd.s_soundtime));
 
         // decide how much data needs to be read from the file
@@ -1647,7 +1648,7 @@ pub fn S_UpdateBackgroundTrack(snd: &mut Sound) -> ComResult<()> {
         }
 
         // (id's Sys_StreamedRead, which on Unix is this FS_Read)
-        r = FS_Read(&mut raw[..fileBytes.max(0) as usize], snd.s_backgroundFile)?;
+        r = FS_Read(&mut raw[..fileBytes.max(0) as usize], file)?;
         if r != fileBytes {
             com_printf!(c!("StreamedRead failure on music track\n"));
             stop_background_track(snd)?;
@@ -1672,15 +1673,15 @@ pub fn S_UpdateBackgroundTrack(snd: &mut Sound) -> ComResult<()> {
         if snd.s_backgroundSamples == 0 {
             // loop
             if snd.s_backgroundLoop[0] != 0 {
-                FS_FCloseFile(snd.s_backgroundFile)?;
-                snd.s_backgroundFile = 0;
+                FS_FCloseFile(file)?;
+                snd.s_backgroundFile = None;
                 let again: CString = cstr(&snd.s_backgroundLoop).to_owned();
                 start_background_track(snd, &again, &again)?;
-                if snd.s_backgroundFile == 0 {
+                if snd.s_backgroundFile.is_none() {
                     return Ok(()); // loop failed to restart
                 }
             } else {
-                snd.s_backgroundFile = 0;
+                snd.s_backgroundFile = None;
                 return Ok(());
             }
         }

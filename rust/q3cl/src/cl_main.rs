@@ -259,17 +259,18 @@ Dumps the current net message, prefixed by the length
 ====================
 */
 pub fn CL_WriteDemoMessage(cl: &mut ClState, msg: &mut msg_t, headerBytes: c_int) -> ComResult<()> {
+    let Some(demofile) = cl.clc.demofile else { return Ok(()) };
     // write the packet sequence
     let mut len = cl.clc.serverMessageSequence;
     let mut swlen = LittleLong(len);
-    FS_Write(&swlen.to_ne_bytes(), cl.clc.demofile)?;
+    FS_Write(&swlen.to_ne_bytes(), demofile)?;
 
     // skip the packet sequencing information
     len = msg.cursize.wrapping_sub(headerBytes);
     swlen = LittleLong(len);
-    FS_Write(&swlen.to_ne_bytes(), cl.clc.demofile)?;
+    FS_Write(&swlen.to_ne_bytes(), demofile)?;
     let body = msg.data.get(headerBytes.max(0) as usize..msg.cursize.max(0) as usize).unwrap_or(&[]);
-    FS_Write(body, cl.clc.demofile)?;
+    FS_Write(body, demofile)?;
     Ok(())
 }
 
@@ -293,10 +294,11 @@ fn stop_record(cl: &mut ClState) -> ComResult<()> {
 
     // finish up
     let len: c_int = -1;
-    FS_Write(&len.to_ne_bytes(), cl.clc.demofile)?;
-    FS_Write(&len.to_ne_bytes(), cl.clc.demofile)?;
-    FS_FCloseFile(cl.clc.demofile)?;
-    cl.clc.demofile = 0;
+    if let Some(demofile) = cl.clc.demofile.take() {
+        FS_Write(&len.to_ne_bytes(), demofile)?;
+        FS_Write(&len.to_ne_bytes(), demofile)?;
+        FS_FCloseFile(demofile)?;
+    }
     cl.clc.demorecording = false;
     cl.clc.spDemoRecording = false;
     com_printf!(c"Stopped demo.\n");
@@ -385,7 +387,7 @@ pub fn CL_Record_f() -> ComResult<()> {
 
     com_printf!(c"recording to %s.\n", name);
     cl.clc.demofile = FS_FOpenFileWrite(&cstr(&name))?;
-    if cl.clc.demofile == 0 {
+    if cl.clc.demofile.is_none() {
         com_printf!(c"ERROR: couldn't open.\n");
         return Ok(());
     }
@@ -446,12 +448,13 @@ pub fn CL_Record_f() -> ComResult<()> {
     MSG_WriteByte(&mut buf, svc_EOF as c_int)?;
 
     // write it to the demo file
+    let Some(demofile) = cl.clc.demofile else { return Ok(()) };
     let mut len = LittleLong(cl.clc.serverMessageSequence.wrapping_sub(1));
-    FS_Write(&len.to_ne_bytes(), cl.clc.demofile)?;
+    FS_Write(&len.to_ne_bytes(), demofile)?;
 
     len = LittleLong(buf.cursize);
-    FS_Write(&len.to_ne_bytes(), cl.clc.demofile)?;
-    FS_Write(buf.bytes(), cl.clc.demofile)?;
+    FS_Write(&len.to_ne_bytes(), demofile)?;
+    FS_Write(buf.bytes(), demofile)?;
 
     // the rest of the demo file will be copied from net messages;
     Ok(())
@@ -496,14 +499,14 @@ CL_ReadDemoMessage
 pub fn CL_ReadDemoMessage(g: &mut ClGuard) -> ComResult<()> {
     let mut buf = msg_t::default();
 
-    if g.clc.demofile == 0 {
+    let Some(demofile) = g.clc.demofile else {
         demo_completed(g)?;
         return Ok(());
-    }
+    };
 
     // get the sequence number
     let mut word = [0u8; 4];
-    let mut r = FS_Read(&mut word, g.clc.demofile)?;
+    let mut r = FS_Read(&mut word, demofile)?;
     if r != 4 {
         demo_completed(g)?;
         return Ok(());
@@ -514,7 +517,7 @@ pub fn CL_ReadDemoMessage(g: &mut ClGuard) -> ComResult<()> {
     MSG_Init(&mut buf, MAX_MSGLEN as c_int);
 
     // get the length
-    r = FS_Read(&mut word, g.clc.demofile)?;
+    r = FS_Read(&mut word, demofile)?;
     if r != 4 {
         demo_completed(g)?;
         return Ok(());
@@ -534,7 +537,7 @@ pub fn CL_ReadDemoMessage(g: &mut ClGuard) -> ComResult<()> {
         return Ok(());
     }
     let n = buf.cursize as usize;
-    r = FS_Read(&mut buf.data[..n], g.clc.demofile)?;
+    r = FS_Read(&mut buf.data[..n], demofile)?;
     if r != buf.cursize {
         com_printf!(c"Demo file was truncated.\n");
         demo_completed(g)?;
@@ -559,15 +562,15 @@ CL_WalkDemoExt
 ====================
 */
 /// The demo file for `arg` under the first of the demo protocols that has
-/// one (0 if none) and the name the last try used
-fn walk_demo_ext(arg: &CStr) -> ComResult<(FileHandle, CString)> {
+/// one (None if none) and the name the last try used
+fn walk_demo_ext(arg: &CStr) -> ComResult<(Option<FileHandle>, CString)> {
     let mut i = 0;
-    let mut demofile: FileHandle = 0;
+    let mut demofile = None;
     let mut name = CString::default();
     while demo_protocol(i) != 0 {
         name = va!(c"demos/%s.dm_%d", arg, demo_protocol(i));
-        demofile = FS_FOpenFileRead(&name)?.map_or(0, |r| r.1);
-        if demofile != 0 {
+        demofile = FS_FOpenFileRead(&name)?.map(|r| r.1);
+        if demofile.is_some() {
             com_printf!(c"Demo file: %s\n", name);
             break;
         } else {
@@ -622,7 +625,7 @@ pub fn CL_PlayDemo_f() -> ComResult<()> {
         }
         if demo_protocol(i) != 0 {
             let nm = va!(c"demos/%s", &arg);
-            demofile = FS_FOpenFileRead(&nm)?.map_or(0, |r| r.1);
+            demofile = FS_FOpenFileRead(&nm)?.map(|r| r.1);
             name = nm;
         } else {
             com_printf!(c"Protocol %d not supported for demos\n", protocol);
@@ -634,7 +637,7 @@ pub fn CL_PlayDemo_f() -> ComResult<()> {
     }
     g.clc.demofile = demofile;
 
-    if g.clc.demofile == 0 {
+    if demofile.is_none() {
         return com_err!(ERR_DROP as c_int, c"couldn't open %s", name);
     }
     Q_strncpyz(&mut g.clc.demoName, &Cmd_Argv(1));
@@ -839,17 +842,15 @@ pub fn disconnect(g: &mut ClGuard, showMainMenu: bool) -> ComResult<()> {
         stop_record(g)?;
     }
 
-    if g.clc.download != 0 {
-        FS_FCloseFile(g.clc.download)?;
-        g.clc.download = 0;
+    if let Some(f) = g.clc.download.take() {
+        FS_FCloseFile(f)?;
     }
     g.clc.downloadName[0] = 0;
     g.clc.downloadTempName[0] = 0;
     Cvar_Set(c"cl_downloadName", c"")?;
 
-    if g.clc.demofile != 0 {
-        FS_FCloseFile(g.clc.demofile)?;
-        g.clc.demofile = 0;
+    if let Some(f) = g.clc.demofile.take() {
+        FS_FCloseFile(f)?;
     }
 
     if crate::types::uivm().is_some() && showMainMenu {

@@ -206,8 +206,7 @@ pub fn LAN_LoadCachedServers(cl: &mut ClState) -> ComResult<()> {
     cl.cls.nummplayerservers = 0;
     cl.cls.numglobalservers = 0;
     cl.cls.numGlobalServerAddresses = 0;
-    let (len, file_in) = FS_SV_FOpenFileRead(c"servercache.dat")?;
-    if len != 0 {
+    if let Some((_, file_in)) = FS_SV_FOpenFileRead(c"servercache.dat")?.filter(|r| r.0 != 0) {
         let int = || -> ComResult<c_int> {
             let mut b = [0u8; 4];
             FS_Read(&mut b, file_in)?;
@@ -246,7 +245,10 @@ LAN_SaveServersToCache
 ====================
 */
 pub fn LAN_SaveServersToCache(cl: &mut ClState) -> ComResult<()> {
-    let file_out = FS_SV_FOpenFileWrite(c"servercache.dat")?;
+    // (a file that cannot be made is written to as handle 0, which does nothing)
+    let Some(file_out) = FS_SV_FOpenFileWrite(c"servercache.dat")? else {
+        return Ok(());
+    };
     let total = cl.cls.globalServers.len() + cl.cls.favoriteServers.len() + cl.cls.mplayerServers.len();
     let mut w = Wr::new();
     w.i(cl.cls.numglobalservers);

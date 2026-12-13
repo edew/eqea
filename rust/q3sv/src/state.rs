@@ -260,7 +260,7 @@ pub struct Client {
     /// if not empty string, we are downloading
     pub downloadName: [c_char; MAX_QPATH as usize],
     /// file being downloaded
-    pub download: fileHandle_t,
+    pub download: Option<fileHandle_t>,
     /// total bytes (can't use EOF because of paks)
     pub downloadSize: c_int,
     /// bytes sent
@@ -328,7 +328,7 @@ impl Default for Client {
             gentity: None,
             name: [0; MAX_NAME_LENGTH as usize],
             downloadName: [0; MAX_QPATH as usize],
-            download: 0,
+            download: None,
             downloadSize: 0,
             downloadCount: 0,
             downloadClientBlock: 0,

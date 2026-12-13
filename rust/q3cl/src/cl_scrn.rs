@@ -315,7 +315,8 @@ pub fn SCR_DrawDemoRecording(cl: &ClState) -> ComResult<()> {
         return Ok(());
     }
 
-    let pos: c_int = FS_FTell(cl.clc.demofile)?;
+    let Some(demofile) = cl.clc.demofile else { return Ok(()) };
+    let pos: c_int = FS_FTell(demofile)?;
     // demoName is MAX_QPATH: the text fits in string[1024]
     let mut string: [c_char; 1024] = [0; 1024];
     com_sprintf!(&mut string, c"RECORDING %s: %ik", &cl.clc.demoName, pos / 1024);
