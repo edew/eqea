@@ -379,14 +379,17 @@ pub fn encode(events: &[Event]) -> Vec<u8> {
 
 // ---- the renderer's side -----------------------------------------------------------
 
+/// The cvars the renderer registered, in order (R_Register). Not `Clone`:
+/// see `q3core::cvar::CvarCells`.
+struct Tracked(Vec<CvarRef>);
+
 q3shared::global! {
-    /// The cvars the renderer registered, in order (R_Register)
-    static TRACKED: Vec<CvarRef> = Vec::new();
+    static TRACKED: Tracked = Tracked(Vec::new());
 }
 
 /// R_Register: `cv` is a renderer cvar, whose changes a stream records
 pub(crate) fn track(cv: CvarRef) {
-    TRACKED.with(|t| {
+    TRACKED.with(|Tracked(t)| {
         if !t.contains(&cv) {
             t.push(cv);
         }
@@ -417,7 +420,7 @@ impl StreamState {
 /// The cvars that changed since the stream last said them
 fn cvar_changes(rec: &mut Recorder) -> Vec<(String, String)> {
     let mut out = Vec::new();
-    TRACKED.with(|t| {
+    TRACKED.with(|Tracked(t)| {
         for cv in t.iter() {
             if cv.flags() & q3types::CVAR_ROM != 0 {
                 continue;

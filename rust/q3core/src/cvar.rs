@@ -222,9 +222,13 @@ pub struct CvarCell(AtomicUsize);
 /// The next cell's number: a cell takes one at its first use
 static NEXT_CELL: AtomicUsize = AtomicUsize::new(1);
 
+/// This engine's cvar of each cell, by the cell's number. Not `Clone` on
+/// purpose: a [`CvarRef`] is a handle to storage that a copy of the engine
+/// would share with the original.
+pub struct CvarCells(Vec<Option<CvarRef>>);
+
 crate::global! {
-    /// This engine's cvar of each cell, by the cell's number
-    static CELLS: Vec<Option<CvarRef>> = Vec::new();
+    static CELLS: CvarCells = CvarCells(Vec::new());
 }
 
 impl CvarCell {
@@ -250,7 +254,7 @@ impl CvarCell {
     /// Stores what `Cvar_Get` returned (`None` clears it).
     pub fn set(&self, c: Option<CvarRef>) {
         let id = self.id();
-        CELLS.with(|v| {
+        CELLS.with(|CvarCells(v)| {
             if v.len() <= id {
                 v.resize(id + 1, None);
             }
@@ -269,7 +273,7 @@ impl CvarCell {
     pub fn try_get(&self) -> Option<CvarRef> {
         match self.0.load(Relaxed) {
             0 => None,
-            id => CELLS.with(|v| v.get(id).copied().flatten()),
+            id => CELLS.with(|CvarCells(v)| v.get(id).copied().flatten()),
         }
     }
 }

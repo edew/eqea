@@ -56,6 +56,7 @@ pub enum State<T: 'static> {
 pub struct Global<T: 'static> {
     cell: &'static LocalKey<Cell<State<T>>>,
     init: fn() -> T,
+    copy: fn(&T) -> Option<T>,
 }
 
 impl<T> Clone for Global<T> {
@@ -68,8 +69,12 @@ impl<T> Copy for Global<T> {}
 
 impl<T> Global<T> {
     #[doc(hidden)]
-    pub const fn new(cell: &'static LocalKey<Cell<State<T>>>, init: fn() -> T) -> Self {
-        Global { cell, init }
+    pub const fn new(
+        cell: &'static LocalKey<Cell<State<T>>>,
+        init: fn() -> T,
+        copy: fn(&T) -> Option<T>,
+    ) -> Self {
+        Global { cell, init, copy }
     }
 
     /// The state, mutably, through a guard. Entering is exclusive: a second
@@ -134,7 +139,11 @@ macro_rules! global {
                 static CELL: ::core::cell::Cell<$crate::global::State<$t>> =
                     const { ::core::cell::Cell::new($crate::global::State::Uninit) };
             }
-            $crate::global::Global::new(&CELL, || $init)
+            $crate::global::Global::new(&CELL, || $init, |t: &$t| {
+                #[allow(unused_imports)]
+                use $crate::engine::{ViaClone, ViaNothing};
+                (&$crate::engine::Probe::<$t>::new()).copy(t)
+            })
         };
     };
 }
@@ -197,6 +206,15 @@ impl<T: 'static> Lend for Global<T> {
 
     fn boxed(&self) -> Box<dyn Lend> {
         Box::new(*self)
+    }
+
+    fn name(&self) -> &'static str {
+        std::any::type_name::<T>()
+    }
+
+    fn cloned(&self, state: &dyn core::any::Any) -> Option<Box<dyn core::any::Any>> {
+        let t = state.downcast_ref::<T>()?;
+        Some(Box::new((self.copy)(t)?))
     }
 }
 

@@ -46,6 +46,51 @@ pub trait Lend {
     fn put(&self, state: Box<dyn Any>);
     /// The same cell, for the thread's list
     fn boxed(&self) -> Box<dyn Lend>;
+    /// What the cell holds, by type
+    fn name(&self) -> &'static str;
+    /// A copy of a state taken from this cell, if its type is `Clone`
+    fn cloned(&self, state: &dyn Any) -> Option<Box<dyn Any>>;
+}
+
+/// What lets a `global!` ask whether its state's type is `Clone` without
+/// requiring it (autoref specialization: `(&Probe::<T>::new()).copy(&t)` picks
+/// `Clone`'s impl where there is one). A state that is not `Clone` is
+/// what stops [`Engine::try_clone`].
+#[doc(hidden)]
+pub struct Probe<T>(core::marker::PhantomData<T>);
+
+#[doc(hidden)]
+pub trait ViaClone<T> {
+    fn copy(&self, t: &T) -> Option<T>;
+}
+
+#[doc(hidden)]
+pub trait ViaNothing<T> {
+    fn copy(&self, t: &T) -> Option<T>;
+}
+
+impl<T: Clone> ViaClone<T> for Probe<T> {
+    fn copy(&self, t: &T) -> Option<T> {
+        Some(t.clone())
+    }
+}
+
+impl<T> ViaNothing<T> for &Probe<T> {
+    fn copy(&self, _: &T) -> Option<T> {
+        None
+    }
+}
+
+impl<T> Probe<T> {
+    pub const fn new() -> Self {
+        Probe(core::marker::PhantomData)
+    }
+}
+
+impl<T> Default for Probe<T> {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 thread_local! {
@@ -137,6 +182,34 @@ impl Engine {
         f()
     }
 
+    /// A copy of the engine: every state cloned. `Err` names the states
+    /// whose types are not `Clone` (nothing is cloned then). The copy runs
+    /// from where the original is, to the bit, if every state is what it
+    /// is: a state that holds a handle into storage outside it (a cvar's
+    /// leaked data) must not be `Clone`, so that it is named here.
+    pub fn try_clone(&self) -> Result<Engine, Vec<&'static str>> {
+        let blocked: Vec<&'static str> = self
+            .entries
+            .iter()
+            .filter(|e| e.cell.cloned(&*e.state).is_none())
+            .map(|e| e.cell.name())
+            .collect();
+        if !blocked.is_empty() {
+            return Err(blocked);
+        }
+        let entries = self
+            .entries
+            .iter()
+            .filter_map(|e| Some(Entry { cell: e.cell.boxed(), state: e.cell.cloned(&*e.state)? }))
+            .collect();
+        Ok(Engine { entries })
+    }
+
+    /// The type of each state the engine holds at rest, and whether it can be cloned
+    pub fn describe(&self) -> Vec<(&'static str, bool)> {
+        self.entries.iter().map(|e| (e.cell.name(), e.cell.cloned(&*e.state).is_some())).collect()
+    }
+
     /// How many states the engine holds at rest
     pub fn states(&self) -> usize {
         self.entries.len()
@@ -152,6 +225,7 @@ impl Engine {
 mod tests {
     use super::*;
     use crate::local::LocalI32;
+    use std::rc::Rc;
     use std::sync::atomic::Ordering::Relaxed;
 
     static COUNT: LocalI32 = crate::local_i32!(7);
@@ -159,6 +233,26 @@ mod tests {
     crate::global!(
         static LOG: Vec<i32> = Vec::new();
     );
+
+    struct Aliased(Rc<i32>);
+    crate::global!(
+        static ALIASED: Aliased = Aliased(Rc::new(0));
+    );
+
+    #[test]
+    fn a_clone_runs_on_alone_and_a_state_that_is_not_clone_is_named() {
+        let mut a = Engine::new();
+        a.run(|| step(1));
+        let mut b = a.try_clone().expect("every state is Clone");
+        a.run(|| step(10));
+        b.run(|| step(100));
+        assert_eq!(a.run(|| LOG.enter().clone()), vec![8, 18]);
+        assert_eq!(b.run(|| LOG.enter().clone()), vec![8, 108]);
+        a.run(|| ALIASED.with(|a| a.0 = Rc::new(1)));
+        let blocked = a.try_clone().err().expect("an Rc state cannot be cloned");
+        assert_eq!(blocked.len(), 1);
+        assert!(blocked[0].ends_with("Aliased"), "{blocked:?}");
+    }
 
     fn step(n: i32) {
         COUNT.fetch_add(n, Relaxed);

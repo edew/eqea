@@ -71,6 +71,14 @@ macro_rules! local_scalar {
             fn boxed(&self) -> Box<dyn Lend> {
                 Box::new(*self)
             }
+
+            fn name(&self) -> &'static str {
+                std::any::type_name::<$t>()
+            }
+
+            fn cloned(&self, state: &dyn Any) -> Option<Box<dyn Any>> {
+                Some(Box::new(*state.downcast_ref::<$t>()?))
+            }
         }
     };
 }

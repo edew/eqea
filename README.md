@@ -380,16 +380,28 @@ the definition of correct.
   host, the game's lent arrays, botlib's log and libvars, the bg_lib seeds.
   The platform layer's `Global`s (tty, sockets, SDL input) are in it too;
   the GPU and audio device (`q3vk`, `q3sdl`'s thread-locals) are the
-  platform's and are not.
+  platform's and are not. The modules' state stays behind the module
+  boundary and is in the engine all the same: `Game`, `CgState`, `Ui`,
+  botlib's tables and the lent arrays are `Global`s of the thread the
+  module runs on, so they move with the engine that called it; a QVM's
+  memory is in `VmState`.
   `q3fleet` is the proof: a server and 16 clients are 17 engines, each a
   value that a thread of its own runs a tick at a time, or (`-one-thread`)
   that one thread runs in turn, 17 engines interleaved tick by tick on one
   thread, with the same hash streams as a thread each (`harness/fleet.sh`,
   `cargo test -p q3fleet`). `quake3`, `q3ded` and `q3sim` each build an
-  `Engine` and run in it. Left: `Engine: Clone` needs each state `Clone`
-  (cvar storage is leaked, `CvarRef`s alias it; `Rc`s and trait objects in
-  the VM, renderer and module states; see M5), each `Global` as a named
-  field of `Server`, `Client` or `Common` with Com_Printf, cvars and
+  `Engine` and run in it. `Engine::try_clone` names what stops a copy
+  (`Q3FLEET_UNCLONABLE=1 q3fleet ...` prints it per engine after a run):
+  the states whose types are not `Clone`, which are the crates' big structs
+  (qcommon's `CommonState`, `CvarState`, `CmdState`, `FsState`, `VmState`,
+  `NetState`, the collision map, `Paths`; the server's `ServerState` and
+  `BotState`; the client's `ClState`, `Console`, `Keys`, `Sound`,
+  `Cinematics`, `Input`, `FrameRefdefs`; ui's and cgame's and game's own
+  states; the lent arrays). Their fields are what stops them: open files,
+  a `Redirect` closure, `Rc`/trait-object VM handles, and `CvarRef`s,
+  handles into leaked storage that a copy would share (`CvarCells` is
+  deliberately not `Clone`). Left: those `Clone`s (M5), each `Global` as a
+  named field of `Server`, `Client` or `Common` with Com_Printf, cvars and
   commands passed down instead of reached through the cell, `park`/`lent`
   (the server's synchronous re-entry of the game module, kept for event
   order), and `q3host` collapsing to `Platform`.

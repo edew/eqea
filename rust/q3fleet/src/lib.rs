@@ -231,6 +231,7 @@ impl Runner {
         }))
         .map_err(panic_text)?;
         self.echo("init done");
+        
         Ok(())
     }
 
@@ -318,6 +319,14 @@ impl Node {
                 while let Ok(until) = go_rx.recv() {
                     if done_tx.send(runner.tick(until)).is_err() {
                         break;
+                    }
+                }
+                // Q3FLEET_UNCLONABLE=1: what stops `Engine::try_clone`, per engine (M5's worklist)
+                if std::env::var_os("Q3FLEET_UNCLONABLE").is_some() {
+                    for (ty, clonable) in runner.engine.describe() {
+                        if !clonable {
+                            eprintln!("fleet-unclonable {} {ty}", runner.name);
+                        }
                     }
                 }
             })
