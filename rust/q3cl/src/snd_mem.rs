@@ -224,16 +224,16 @@ pub fn ResampleSfx(snd: &mut Sound, sfx: usize, inrate: c_int, inwidth: c_int, d
 
 /// The filename may be different than sfx->name in the case of a forced
 /// fallback of a player specific sound
-pub fn S_LoadSound(snd: &mut Sound, sfx: usize) -> ComResult<c_int> {
+pub fn S_LoadSound(snd: &mut Sound, sfx: usize) -> ComResult<bool> {
     // player specific sounds are never directly loaded
     if snd.s_knownSfx[sfx].soundName[0] == b'*' as _ {
-        return Ok(QFALSE);
+        return Ok(false);
     }
 
     // load it in
     let name = snd.s_knownSfx[sfx].soundName;
     let Some(file) = FS_ReadFile(&cstr(&name))? else {
-        return Ok(QFALSE);
+        return Ok(false);
     };
 
     let (info, error) = GetWavinfo(&file);
@@ -242,7 +242,7 @@ pub fn S_LoadSound(snd: &mut Sound, sfx: usize) -> ComResult<c_int> {
     }
     if info.channels != 1 {
         com_printf!(c"%s is a stereo wav file\n", name);
-        return Ok(QFALSE);
+        return Ok(false);
     }
 
     if info.width == 1 {
@@ -261,7 +261,7 @@ pub fn S_LoadSound(snd: &mut Sound, sfx: usize) -> ComResult<c_int> {
     snd.s_knownSfx[sfx].soundData = Idx::NONE;
     ResampleSfx(snd, sfx, info.rate, info.width, src)?;
 
-    Ok(QTRUE)
+    Ok(true)
 }
 
 pub fn S_DisplayFreeMemory(m: &SndMem) {

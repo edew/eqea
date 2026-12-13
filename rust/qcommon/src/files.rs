@@ -58,6 +58,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::atomic::Ordering::Relaxed;
 
+use q3core::cstr_raw::cstring;
 use crate::cmd::{Cbuf_AddText, Cmd_AddCommand, Cmd_Argc, Cmd_Argv, Cmd_RemoveCommand, Cmd_TokenizeString};
 use crate::common::{
     com_fullyInitialized, Com_AppendCDKey, Com_FilterPath, Com_ReadCDKey, Com_SafeMode, Com_StartupVariable,
@@ -339,11 +340,6 @@ fn dpr(msg: &str) {
 
 fn lossy(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
-}
-
-fn cstring(b: &[u8]) -> CString {
-    let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
-    CString::new(&b[..end]).unwrap_or_default()
 }
 
 fn os(b: &[u8]) -> &Path {

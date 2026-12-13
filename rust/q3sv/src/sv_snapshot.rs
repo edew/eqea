@@ -611,7 +611,7 @@ pub(crate) fn SV_SendClientMessages(st: &mut ServerState) -> ComResult<()> {
 
         // send additional message fragments if the last message
         // was too large to send at once
-        if cl.netchan.unsentFragments != 0 {
+        if cl.netchan.unsentFragments {
             cl.nextSnapshotTime = time
                 .wrapping_add(SV_RateMsec(cl, cl.netchan.unsentLength.wrapping_sub(cl.netchan.unsentFragmentStart))?);
             SV_Netchan_TransmitNextFragment(cl)?;

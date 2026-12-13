@@ -132,7 +132,7 @@ pub struct netchan_t {
     pub fragmentLength: ::core::ffi::c_int,
     /// the fragments received so far (`fragmentLength` bytes)
     pub fragmentBuffer: Vec<u8>,
-    pub unsentFragments: qboolean,
+    pub unsentFragments: bool,
     pub unsentFragmentStart: ::core::ffi::c_int,
     pub unsentLength: ::core::ffi::c_int,
     /// the message being sent in fragments (`unsentLength` bytes)

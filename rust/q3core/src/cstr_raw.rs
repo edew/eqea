@@ -26,6 +26,14 @@ pub fn chars(s: &CStr) -> Vec<c_char> {
     s.to_bytes().iter().map(|&b| b as c_char).collect()
 }
 
+/// The bytes up to their first NUL, as a C string (what C reads from a
+/// byte buffer)
+pub fn cstring(b: impl AsRef<[u8]>) -> CString {
+    let b = b.as_ref();
+    let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
+    CString::new(&b[..end]).unwrap_or_default()
+}
+
 /// A copy of the C string in a buffer: up to its first NUL (the whole
 /// buffer is one string with no NUL: the empty string)
 #[inline]

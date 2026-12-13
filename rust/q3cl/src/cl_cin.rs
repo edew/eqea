@@ -75,12 +75,12 @@ pub struct cin_cache {
     pub ypos: c_int,
     pub width: c_int,
     pub height: c_int,
-    pub looping: qboolean,
-    pub holdAtEnd: qboolean,
-    pub dirty: qboolean,
-    pub alterGameState: qboolean,
-    pub silent: qboolean,
-    pub shader: qboolean,
+    pub looping: bool,
+    pub holdAtEnd: bool,
+    pub dirty: bool,
+    pub alterGameState: bool,
+    pub silent: bool,
+    pub shader: bool,
     pub iFile: fileHandle_t,
     pub status: e_status,
     pub startTime: c_uint,
@@ -110,12 +110,12 @@ const NO_VIDEO: cin_cache = cin_cache {
     ypos: 0,
     width: 0,
     height: 0,
-    looping: 0,
-    holdAtEnd: 0,
-    dirty: 0,
-    alterGameState: 0,
-    silent: 0,
-    shader: 0,
+    looping: false,
+    holdAtEnd: false,
+    dirty: false,
+    alterGameState: false,
+    silent: false,
+    shader: false,
     iFile: 0,
     status: FMV_IDLE,
     startTime: 0,
@@ -246,8 +246,8 @@ pub fn RoQReset(s: &mut Cinematics) -> ComResult<()> {
 fn RoQ_atEnd(s: &mut Cinematics) -> ComResult<bool> {
     let h = cur(s);
     if s.cinTable[h].RoQPlayed >= s.cinTable[h].ROQSize {
-        if s.cinTable[h].holdAtEnd == QFALSE as qboolean {
-            if s.cinTable[h].looping != 0 {
+        if !s.cinTable[h].holdAtEnd {
+            if s.cinTable[h].looping {
                 RoQReset(s)?;
             } else {
                 s.cinTable[h].status = FMV_EOF;
@@ -297,13 +297,13 @@ pub fn RoQInterrupt(s: &mut Cinematics) -> ComResult<()> {
                     s.roq.copy_first();
                 }
                 c.numQuads += 1;
-                c.dirty = QTRUE as qboolean;
+                c.dirty = true;
             }
             ROQ_CODEBOOK => {
                 s.roq.codebook(data, c.roq_flags as u16);
             }
             ZA_SOUND_MONO => {
-                if c.silent == 0 {
+                if !c.silent {
                     // 2 shorts out per byte in: at most 16384 bytes for sbuf
                     let n = (c.RoQFrameSize as usize).min(data.len()).min(16384);
                     let samples = rll_mono(&data[..n], c.roq_flags as u16);
@@ -312,7 +312,7 @@ pub fn RoQInterrupt(s: &mut Cinematics) -> ComResult<()> {
                 }
             }
             ZA_SOUND_STEREO => {
-                if c.silent == 0 {
+                if !c.silent {
                     if c.numQuads == -1 {
                         S_Update()?;
                         S_RawSamplesStartNow();
@@ -375,7 +375,7 @@ pub fn RoQInterrupt(s: &mut Cinematics) -> ComResult<()> {
         if c.RoQFrameSize > 65536 || c.roq_id == 0x1084 {
             com_dprintf!(c"roq_size>65536||roq_id==0x1084\n");
             c.status = FMV_EOF;
-            if c.looping != 0 {
+            if c.looping {
                 RoQReset(s)?;
             }
             return Ok(());
@@ -440,7 +440,7 @@ pub fn RoQShutdown(s: &mut Cinematics, cl: Cl) -> ComResult<()> {
         s.cinTable[h].iFile = 0;
     }
 
-    if s.cinTable[h].alterGameState != 0 {
+    if s.cinTable[h].alterGameState {
         if let Some(cl) = cl.as_deref_mut() {
             cl.cls.state = CA_DISCONNECTED;
         }
@@ -480,7 +480,7 @@ fn stop_cinematic(s: &mut Cinematics, cl: Cl, handle: c_int) -> ComResult<e_stat
         return Ok(FMV_EOF);
     }
 
-    if s.cinTable[h].alterGameState != 0 && cls_state(cl) != CA_CINEMATIC {
+    if s.cinTable[h].alterGameState && cls_state(cl) != CA_CINEMATIC {
         return Ok(s.cinTable[h].status);
     }
     s.cinTable[h].status = FMV_EOF;
@@ -518,7 +518,7 @@ fn run_cinematic(s: &mut Cinematics, cl: Cl, handle: c_int) -> ComResult<e_statu
     s.currentHandle = handle;
     let h = handle as usize;
 
-    if s.cinTable[h].alterGameState != 0 && cls_state(cl) != CA_CINEMATIC {
+    if s.cinTable[h].alterGameState && cls_state(cl) != CA_CINEMATIC {
         return Ok(s.cinTable[h].status);
     }
 
@@ -530,7 +530,7 @@ fn run_cinematic(s: &mut Cinematics, cl: Cl, handle: c_int) -> ComResult<e_statu
     let thisTime: c_int = c_ftoi(scaled_time());
     {
         let c = &mut s.cinTable[h];
-        if c.shader != 0 && ((thisTime as c_uint).wrapping_sub(c.lastTime) as c_int).wrapping_abs() > 100 {
+        if c.shader && ((thisTime as c_uint).wrapping_sub(c.lastTime) as c_int).wrapping_abs() > 100 {
             c.startTime = c.startTime.wrapping_add((thisTime as c_uint).wrapping_sub(c.lastTime));
         }
         // we need to use CL_ScaledMilliseconds because of the smp mode calls from the renderer
@@ -555,7 +555,7 @@ fn run_cinematic(s: &mut Cinematics, cl: Cl, handle: c_int) -> ComResult<e_statu
     }
 
     if s.cinTable[h].status == FMV_EOF {
-        if s.cinTable[h].looping != 0 {
+        if s.cinTable[h].looping {
             RoQReset(s)?;
         } else {
             RoQShutdown(s, cl)?;
@@ -650,20 +650,20 @@ fn play_cinematic(
 
     let handle = s.currentHandle;
     set_extents(&mut s, handle, x, y, w, h);
-    set_looping(&mut s, handle, (systemBits & CIN_loop != 0) as qboolean);
+    set_looping(&mut s, handle, systemBits & CIN_loop != 0);
 
     {
         let c = &mut s.cinTable[hd];
         c.CIN_HEIGHT = DEFAULT_CIN_HEIGHT;
         c.CIN_WIDTH = DEFAULT_CIN_WIDTH;
-        c.holdAtEnd = (systemBits & CIN_hold != 0) as qboolean;
-        c.alterGameState = (systemBits & CIN_system != 0) as qboolean;
+        c.holdAtEnd = systemBits & CIN_hold != 0;
+        c.alterGameState = systemBits & CIN_system != 0;
         c.playonwalls = 1;
-        c.silent = (systemBits & CIN_silent != 0) as qboolean;
-        c.shader = (systemBits & CIN_shader != 0) as qboolean;
+        c.silent = systemBits & CIN_silent != 0;
+        c.shader = systemBits & CIN_shader != 0;
     }
 
-    if s.cinTable[hd].alterGameState != 0 {
+    if s.cinTable[hd].alterGameState {
         // close the menu: the UI can call back into the cinematics, so the
         // decoder's state is let go of
         drop(s);
@@ -687,7 +687,7 @@ fn play_cinematic(
         s.cinTable[hd].status = FMV_PLAY;
         com_dprintf!(c"trFMV::play(), playing %s\n", arg);
 
-        if s.cinTable[hd].alterGameState != 0 {
+        if s.cinTable[hd].alterGameState {
             if let Some(g) = g.as_deref_mut() {
                 g.cls.state = CA_CINEMATIC;
             }
@@ -721,10 +721,10 @@ fn set_extents(s: &mut Cinematics, handle: c_int, x: c_int, y: c_int, w: c_int, 
     c.ypos = y;
     c.width = w;
     c.height = h;
-    c.dirty = QTRUE as qboolean;
+    c.dirty = true;
 }
 
-fn set_looping(s: &mut Cinematics, handle: c_int, loop_: qboolean) {
+fn set_looping(s: &mut Cinematics, handle: c_int, loop_: bool) {
     if !(0..MAX_VIDEO_HANDLES).contains(&handle) || s.cinTable[handle as usize].status == FMV_EOF {
         return;
     }
@@ -768,10 +768,10 @@ fn draw_cinematic(s: &mut Cinematics, cl: &mut ClState, handle: c_int) {
             c.CIN_HEIGHT,
             pixels,
             handle,
-            c.dirty,
+            c.dirty as qboolean,
         );
     }
-    c.dirty = QFALSE as qboolean;
+    c.dirty = false;
 }
 
 pub fn CL_PlayCinematic_f() -> ComResult<()> {
@@ -868,13 +868,13 @@ pub fn CIN_UploadCinematic(handle: c_int) -> Option<CinUpload> {
     }
     let c = &mut s.cinTable[handle as usize];
     let buf = c.buf?;
-    if c.playonwalls <= 0 && c.dirty != 0 {
+    if c.playonwalls <= 0 && c.dirty {
         if c.playonwalls == 0 {
             c.playonwalls = -1;
         } else if c.playonwalls == -1 {
             c.playonwalls = -2;
         } else {
-            c.dirty = QFALSE as qboolean;
+            c.dirty = false;
         }
     }
     let up = frame_bytes(&s.roq, buf, 256 * 256 * 4).map(|pixels| CinUpload {
@@ -884,7 +884,7 @@ pub fn CIN_UploadCinematic(handle: c_int) -> Option<CinUpload> {
         rows: 256,
         data: pixels.to_vec(),
         client: handle,
-        dirty: c.dirty,
+        dirty: c.dirty as qboolean,
     });
     if cl_inGameVideo.get().integer() == 0 && c.playonwalls == 1 {
         c.playonwalls -= 1;

@@ -45,6 +45,7 @@ use q3shared::q_shared::{
 };
 use q3shared::{c, c_ftoi};
 
+use q3core::cstr_raw::cstring as cstring_of;
 use crate::cmd::*;
 use crate::cvar::*;
 use crate::files::*;
@@ -313,15 +314,6 @@ pub static com_frameTime: LocalI32 = q3shared::local_i32!(0);
 
 pub static com_errorEntered: LocalBool = q3shared::local_bool!(false);
 pub static com_fullyInitialized: LocalBool = q3shared::local_bool!(false);
-
-/// `s` up to its first NUL, as a CString (a C string read from bytes)
-fn cstring_of(mut v: Vec<u8>) -> CString {
-    if let Some(n) = v.iter().position(|&b| b == 0) {
-        v.truncate(n);
-    }
-    // no NUL left
-    CString::new(v).unwrap_or_default()
-}
 
 //============================================================================
 

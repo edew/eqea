@@ -186,7 +186,7 @@ pub fn CL_GetSnapshot(cl: &ClState, snapshotNumber: c_int, snapshot: &mut snapsh
 
     // if the frame is not valid, we can't return it
     let clSnap = &cl.cl.snapshots[(snapshotNumber & PACKET_MASK) as usize];
-    if clSnap.valid == 0 {
+    if !clSnap.valid {
         return Ok(false);
     }
 
@@ -310,7 +310,7 @@ pub fn CL_GetServerCommand(cl: &mut ClState, serverCommandNumber: c_int) -> ComR
     if serverCommandNumber <= cl.clc.serverCommandSequence.wrapping_sub(MAX_RELIABLE_COMMANDS) {
         // when a demo record was started after the client got a whole bunch of
         // reliable commands then the client never got those first reliable commands
-        if cl.clc.demoplaying != 0 {
+        if cl.clc.demoplaying {
             return Ok(false);
         }
         return com_err!(ERR_DROP as c_int, c!("CL_GetServerCommand: a reliable command was cycled out"));
@@ -446,7 +446,7 @@ CL_ShutdonwCGame
 */
 pub fn CL_ShutdownCGame(g: &mut ClGuard) -> ComResult<()> {
     g.cls.keyCatchers &= !KEYCATCH_CGAME;
-    g.cls.cgameStarted = qfalse;
+    g.cls.cgameStarted = false;
     let Some(vm) = cgvm() else {
         return Ok(());
     };
@@ -681,7 +681,7 @@ CL_CGameRendering
 =====================
 */
 pub fn CL_CGameRendering(g: &mut ClGuard, stereo: stereoFrame_t) -> ComResult<()> {
-    let (serverTime, demoPlayback) = (g.cl.serverTime, g.clc.demoplaying != 0);
+    let (serverTime, demoPlayback) = (g.cl.serverTime, g.clc.demoplaying);
     g.released(|| cgame_draw_active_frame(serverTime, stereo, demoPlayback))?;
     VM_Debug(0);
     Ok(())
@@ -711,10 +711,10 @@ const RESET_TIME: c_int = 500;
 
 pub fn CL_AdjustTimeDelta(cl: &mut ClState) {
 
-    cl.cl.newSnapshots = qfalse;
+    cl.cl.newSnapshots = false;
 
     // the delta never drifts when replaying a demo
-    if cl.clc.demoplaying != 0 {
+    if cl.clc.demoplaying {
         return;
     }
 
@@ -748,8 +748,8 @@ pub fn CL_AdjustTimeDelta(cl: &mut ClState) {
         // had to be extrapolated, nudge our sense of time back a little
         // the granularity of +1 / -2 is too high for timescale modified frametimes
         if com_timescale.get().value() == 0.0 || com_timescale.get().value() == 1.0 {
-            if cl.cl.extrapolatedSnapshot != 0 {
-                cl.cl.extrapolatedSnapshot = qfalse;
+            if cl.cl.extrapolatedSnapshot {
+                cl.cl.extrapolatedSnapshot = false;
                 cl.cl.serverTimeDelta -= 2;
             } else {
                 // otherwise, move our sense of time forward to minimize total latency
@@ -804,17 +804,17 @@ pub fn CL_SetCGameTime(g: &mut ClGuard) -> ComResult<()> {
         if g.cls.state != CA_PRIMED {
             return Ok(());
         }
-        if g.clc.demoplaying != 0 {
+        if g.clc.demoplaying {
             // we shouldn't get the first snapshot on the same frame
             // as the gamestate, because it causes a bad time skip
-            if g.clc.firstDemoFrameSkipped == 0 {
-                g.clc.firstDemoFrameSkipped = qtrue;
+            if !g.clc.firstDemoFrameSkipped {
+                g.clc.firstDemoFrameSkipped = true;
                 return Ok(());
             }
             CL_ReadDemoMessage(g)?;
         }
-        if g.cl.newSnapshots != 0 {
-            g.cl.newSnapshots = qfalse;
+        if g.cl.newSnapshots {
+            g.cl.newSnapshots = false;
             CL_FirstSnapshot(g)?;
         }
         if g.cls.state != CA_ACTIVE {
@@ -823,7 +823,7 @@ pub fn CL_SetCGameTime(g: &mut ClGuard) -> ComResult<()> {
     }
 
     // if we have gotten to this point, cl.snap is guaranteed to be valid
-    if g.cl.snap.valid == 0 {
+    if !g.cl.snap.valid {
         return com_err!(ERR_DROP as c_int, c!("CL_SetCGameTime: !cl.snap.valid"));
     }
 
@@ -840,7 +840,7 @@ pub fn CL_SetCGameTime(g: &mut ClGuard) -> ComResult<()> {
 
     // get our current view of time
 
-    if g.clc.demoplaying != 0 && cl_freezeDemo.get().integer() != 0 {
+    if g.clc.demoplaying && cl_freezeDemo.get().integer() != 0 {
         // cl_freezeDemo is used to lock a demo in place for single frame advances
     } else {
         // cl_timeNudge is a user adjustable cvar that allows more
@@ -860,18 +860,18 @@ pub fn CL_SetCGameTime(g: &mut ClGuard) -> ComResult<()> {
         // note if we are almost past the latest frame (without timeNudge),
         // so we will try and adjust back a bit when the next snapshot arrives
         if g.cls.realtime.wrapping_add(g.cl.serverTimeDelta) >= g.cl.snap.serverTime.wrapping_sub(5) {
-            g.cl.extrapolatedSnapshot = qtrue;
+            g.cl.extrapolatedSnapshot = true;
         }
     }
 
     // if we have gotten new snapshots, drift serverTimeDelta
     // don't do this every frame, or a period of packet loss would
     // make a huge adjustment
-    if g.cl.newSnapshots != 0 {
+    if g.cl.newSnapshots {
         CL_AdjustTimeDelta(g);
     }
 
-    if g.clc.demoplaying == 0 {
+    if !g.clc.demoplaying {
         return Ok(());
     }
 

@@ -119,6 +119,6 @@ pub fn is_remote() -> bool {
     let g = enter();
     g.cls.state >= crate::shared::CA_CONNECTING
         && g.cls.state != crate::shared::CA_CINEMATIC
-        && g.clc.demoplaying == 0
+        && !g.clc.demoplaying
         && qcommon::common::com_sv_running.get().integer() == 0
 }

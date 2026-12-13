@@ -329,7 +329,7 @@ pub(crate) fn state_hash(s: &ClState) -> u64 {
     tag(&mut h, b"SNAP");
     let snap = cl.snap;
     h.i32(snap.valid as i32);
-    if snap.valid != 0 {
+    if snap.valid {
         h.i32(snap.snapFlags);
         h.i32(snap.serverTime);
         h.i32(snap.messageNum);
@@ -395,12 +395,12 @@ pub(crate) fn state_dump(s: &ClState) -> Vec<(String, String)> {
     put("conn.state", &cls.state);
     put("time.serverTime", &cl.serverTime);
     put("time.serverTimeDelta", &cl.serverTimeDelta);
-    put("time.extrapolatedSnapshot", &cl.extrapolatedSnapshot);
+    put("time.extrapolatedSnapshot", &(cl.extrapolatedSnapshot as i32));
     put("cmds.cmdNumber", &cl.cmdNumber);
     put("cmds.viewangles", &{ cl.viewangles });
     put("cmds.last", &cl.cmds[(cl.cmdNumber & (CMD_BACKUP - 1)) as usize]);
     let snap = cl.snap;
-    if snap.valid != 0 {
+    if snap.valid {
         for (k, v) in [
             ("snapFlags", snap.snapFlags),
             ("serverTime", snap.serverTime),

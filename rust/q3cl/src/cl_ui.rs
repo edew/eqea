@@ -170,7 +170,7 @@ fn dec_server(b: &[u8]) -> serverInfo_t {
         minPing: r.i(),
         maxPing: r.i(),
         ping: r.i(),
-        visible: r.i() as _,
+        visible: r.i() != 0,
         punkbuster: r.i(),
     }
 }
@@ -311,7 +311,7 @@ pub fn LAN_AddServer(cl: &mut ClState, source: c_int, name: &CStr, address: &CSt
                 let s = &mut servers[n];
                 s.adr = adr;
                 Q_strncpyz(&mut s.hostName, name);
-                s.visible = qtrue;
+                s.visible = true;
                 *count += 1;
                 return 1;
             }
@@ -481,7 +481,7 @@ pub fn LAN_CompareServers(cl: &mut ClState, source: c_int, sortKey: c_int, sortD
 LAN_MarkServerVisible
 ====================
 */
-pub fn LAN_MarkServerVisible(cl: &mut ClState, source: c_int, n: c_int, visible: qboolean) {
+pub fn LAN_MarkServerVisible(cl: &mut ClState, source: c_int, n: c_int, visible: bool) {
     if n == -1 {
         if let Some((_, servers)) = lan_list(cl, source) {
             for server in servers {
@@ -770,7 +770,7 @@ CL_ShutdownUI
 */
 pub fn CL_ShutdownUI(g: &mut ClGuard) -> ComResult<()> {
     g.cls.keyCatchers &= !KEYCATCH_UI;
-    g.cls.uiStarted = qfalse;
+    g.cls.uiStarted = false;
     let Some(vm) = uivm() else {
         return Ok(());
     };
@@ -1162,7 +1162,7 @@ impl UiImports for UiSyscalls {
     }
 
     fn trap_LAN_MarkServerVisible(&self, source: c_int, n: c_int, visible: bool) -> ComResult<()> {
-        LAN_MarkServerVisible(&mut enter(), source, n, visible as qboolean);
+        LAN_MarkServerVisible(&mut enter(), source, n, visible);
         Ok(())
     }
 

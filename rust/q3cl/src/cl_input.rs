@@ -57,7 +57,7 @@ at the same time.
 ===============================================================================
 */
 
-const ZERO_KBUTTON: kbutton_t = kbutton_t { down: [0; 2], downtime: 0, msec: 0, active: 0, wasPressed: 0 };
+const ZERO_KBUTTON: kbutton_t = kbutton_t { down: [0; 2], downtime: 0, msec: 0, active: false, wasPressed: false };
 
 /// cl_input.c's globals: the frame time the button fractions are taken
 /// of, and the buttons
@@ -136,7 +136,7 @@ pub fn IN_KeyDown(b: &mut kbutton_t) {
         return;
     }
 
-    if b.active != 0 {
+    if b.active {
         return; // still down
     }
 
@@ -144,8 +144,8 @@ pub fn IN_KeyDown(b: &mut kbutton_t) {
     c = Cmd_Argv(2);
     b.downtime = c_atoi(&c) as u32;
 
-    b.active = 1;
-    b.wasPressed = 1;
+    b.active = true;
+    b.wasPressed = true;
 }
 
 pub fn IN_KeyUp(b: &mut kbutton_t, frame_msec: u32) {
@@ -157,7 +157,7 @@ pub fn IN_KeyUp(b: &mut kbutton_t, frame_msec: u32) {
         // typed manually at the console, assume for unsticking, so clear all
         b.down[1] = 0;
         b.down[0] = 0;
-        b.active = 0;
+        b.active = false;
         return;
     };
 
@@ -172,7 +172,7 @@ pub fn IN_KeyUp(b: &mut kbutton_t, frame_msec: u32) {
         return; // some other key is still holding it down
     }
 
-    b.active = 0;
+    b.active = false;
 
     // save timestamp for partial frame summing
     c = Cmd_Argv(2);
@@ -183,7 +183,7 @@ pub fn IN_KeyUp(b: &mut kbutton_t, frame_msec: u32) {
         b.msec = b.msec.wrapping_add(frame_msec / 2);
     }
 
-    b.active = 0;
+    b.active = false;
 }
 
 /*
@@ -200,7 +200,7 @@ pub fn CL_KeyState(key: &mut kbutton_t, frame_msec: u32) -> f32 {
     msec = key.msec as c_int;
     key.msec = 0;
 
-    if key.active != 0 {
+    if key.active {
         // still down
         if key.downtime == 0 {
             msec = com_frameTime.load(Relaxed);
@@ -299,13 +299,13 @@ Moves the local angle positions
 */
 pub fn CL_AdjustAngles(cl: &mut ClState, inp: &mut Input) {
 
-    let speed: f32 = if inp.in_speed.active != 0 {
+    let speed: f32 = if inp.in_speed.active {
         (0.001 * cl.cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32
     } else {
         (0.001 * cl.cls.frametime as f64) as f32
     };
 
-    if inp.in_strafe.active == 0 {
+    if !inp.in_strafe.active {
         let ks = CL_KeyState(&mut inp.in_right, inp.frame_msec);
         cl.cl.viewangles[YAW as usize] -= speed * cl_yawspeed.get().value() * ks;
         let ks = CL_KeyState(&mut inp.in_left, inp.frame_msec);
@@ -347,7 +347,7 @@ pub fn CL_KeyMove(inp: &mut Input, cmd: &mut usercmd_t) {
     // the walking flag is to keep animations consistant
     // even during acceleration and develeration
     //
-    if (inp.in_speed.active ^ cl_run.get().integer() as u32) != 0 {
+    if inp.in_speed.active != (cl_run.get().integer() != 0) {
         movespeed = 127;
         cmd.buttons &= !BUTTON_WALKING;
     } else {
@@ -358,7 +358,7 @@ pub fn CL_KeyMove(inp: &mut Input, cmd: &mut usercmd_t) {
     forward = 0;
     side = 0;
     up = 0;
-    if inp.in_strafe.active != 0 {
+    if inp.in_strafe.active {
         side = add_key(side, movespeed, CL_KeyState(&mut inp.in_right, inp.frame_msec));
         side = sub_key(side, movespeed, CL_KeyState(&mut inp.in_left, inp.frame_msec));
     }
@@ -418,20 +418,20 @@ CL_JoystickMove
 pub fn CL_JoystickMove(cl: &mut ClState, inp: &mut Input, cmd: &mut usercmd_t) {
     let _movespeed: c_int;
 
-    if (inp.in_speed.active ^ cl_run.get().integer() as u32) != 0 {
+    if inp.in_speed.active != (cl_run.get().integer() != 0) {
         _movespeed = 2;
     } else {
         _movespeed = 1;
         cmd.buttons |= BUTTON_WALKING;
     }
 
-    let anglespeed: f32 = if inp.in_speed.active != 0 {
+    let anglespeed: f32 = if inp.in_speed.active {
         (0.001 * cl.cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32
     } else {
         (0.001 * cl.cls.frametime as f64) as f32
     };
 
-    if inp.in_strafe.active == 0 {
+    if !inp.in_strafe.active {
         cl.cl.viewangles[YAW as usize] +=
             anglespeed * cl_yawspeed.get().value() * cl.cl.joystickAxis[AXIS_SIDE as usize] as f32;
     } else {
@@ -489,13 +489,13 @@ pub fn CL_MouseMove(cl: &mut ClState, inp: &mut Input, cmd: &mut usercmd_t) {
     }
 
     // add mouse X/Y movement to cmd
-    if inp.in_strafe.active != 0 {
+    if inp.in_strafe.active {
         cmd.rightmove = ClampChar(c_ftoi(cmd.rightmove as f32 + m_side.get().value() * mx));
     } else {
         cl.cl.viewangles[YAW as usize] -= m_yaw.get().value() * mx;
     }
 
-    if (inp.in_mlooking || cl_freelook.get().integer() != 0) && inp.in_strafe.active == 0 {
+    if (inp.in_mlooking || cl_freelook.get().integer() != 0) && !inp.in_strafe.active {
         cl.cl.viewangles[PITCH as usize] += m_pitch.get().value() * my;
     } else {
         cmd.forwardmove = ClampChar(c_ftoi(cmd.forwardmove as f32 - m_forward.get().value() * my));
@@ -514,10 +514,10 @@ pub fn CL_CmdButtons(cl: &ClState, inp: &mut Input, cmd: &mut usercmd_t) {
     // less than a frame
     //
     for i in 0..15 {
-        if inp.in_buttons[i].active != 0 || inp.in_buttons[i].wasPressed != 0 {
+        if inp.in_buttons[i].active || inp.in_buttons[i].wasPressed {
             cmd.buttons |= 1 << i;
         }
-        inp.in_buttons[i].wasPressed = 0;
+        inp.in_buttons[i].wasPressed = false;
     }
 
     if cl.cls.keyCatchers != 0 {
@@ -640,16 +640,16 @@ delivered in the next packet, but saving a header and
 getting more delta compression will reduce total bandwidth.
 =================
 */
-pub fn CL_ReadyToSendPacket(cl: &ClState) -> ComResult<c_int> {
+pub fn CL_ReadyToSendPacket(cl: &ClState) -> ComResult<bool> {
 
     // don't send anything if playing back a demo
-    if cl.clc.demoplaying != 0 || cl.cls.state == CA_CINEMATIC {
-        return Ok(QFALSE);
+    if cl.clc.demoplaying || cl.cls.state == CA_CINEMATIC {
+        return Ok(false);
     }
 
     // If we are downloading, we send no less than 50ms between packets
     if cl.clc.downloadTempName[0] != 0 && cl.cls.realtime.wrapping_sub(cl.clc.lastPacketSentTime) < 50 {
-        return Ok(QFALSE);
+        return Ok(false);
     }
 
     // if we don't have a valid gamestate yet, only send
@@ -659,17 +659,17 @@ pub fn CL_ReadyToSendPacket(cl: &ClState) -> ComResult<c_int> {
         && cl.clc.downloadTempName[0] == 0
         && cl.cls.realtime.wrapping_sub(cl.clc.lastPacketSentTime) < 1000
     {
-        return Ok(QFALSE);
+        return Ok(false);
     }
 
     // send every frame for loopbacks
     if cl.clc.netchan.remoteAddress.type_ == NA_LOOPBACK {
-        return Ok(QTRUE);
+        return Ok(true);
     }
 
     // send every frame for LAN
     if qcommon::host::platform().is_lan_address(cl.clc.netchan.remoteAddress) {
-        return Ok(QTRUE);
+        return Ok(true);
     }
 
     // check for exceeding cl_maxpackets
@@ -682,10 +682,10 @@ pub fn CL_ReadyToSendPacket(cl: &ClState) -> ComResult<c_int> {
     let delta: c_int = cl.cls.realtime.wrapping_sub(cl.cl.outPackets[oldPacketNum as usize].p_realtime);
     if delta < 1000 / cl_maxpackets.get().integer() {
         // the accumulated commands will go out in the next packet
-        return Ok(QFALSE);
+        return Ok(false);
     }
 
-    Ok(QTRUE)
+    Ok(true)
 }
 
 /*
@@ -719,7 +719,7 @@ pub fn CL_WritePacket(cl: &mut ClState) -> ComResult<()> {
     let mut key: c_int;
 
     // don't send anything if playing back a demo
-    if cl.clc.demoplaying != 0 || cl.cls.state == CA_CINEMATIC {
+    if cl.clc.demoplaying || cl.cls.state == CA_CINEMATIC {
         return Ok(());
     }
 
@@ -771,8 +771,8 @@ pub fn CL_WritePacket(cl: &mut ClState) -> ComResult<()> {
 
         // begin a client move command
         if cl_nodelta.get().integer() != 0
-            || cl.cl.snap.valid == 0
-            || cl.clc.demowaiting != 0
+            || !cl.cl.snap.valid
+            || cl.clc.demowaiting
             || cl.clc.serverMessageSequence != cl.cl.snap.messageNum
         {
             MSG_WriteByte(&mut buf, clc_moveNoDelta as c_int)?;
@@ -824,7 +824,7 @@ pub fn CL_WritePacket(cl: &mut ClState) -> ComResult<()> {
     // at once
     // TTimo: this causes a packet burst, which is bad karma for winsock
     // added a WARNING message, we'll see if there are legit situations where this happens
-    while cl.clc.netchan.unsentFragments != 0 {
+    while cl.clc.netchan.unsentFragments {
         com_dprintf!(c!("WARNING: #462 unsent fragments (not supposed to happen!)\n"));
         CL_Netchan_TransmitNextFragment(cl)?;
     }
@@ -853,7 +853,7 @@ pub fn CL_SendCmd(cl: &mut ClState) -> ComResult<()> {
     CL_CreateNewCommands(cl, &mut INPUT.enter());
 
     // don't send a packet if the last packet was sent too recently
-    if CL_ReadyToSendPacket(cl)? == 0 {
+    if !CL_ReadyToSendPacket(cl)? {
         if cl_showSend.get().integer() != 0 {
             com_printf!(c!(". "));
         }

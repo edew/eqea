@@ -270,13 +270,13 @@ pub fn CL_ParseSnapshot(cl: &mut ClState, msg: &mut msg_t) -> ComResult<()> {
     // the frame, but not use it, then ask for a non-compressed
     // message
     if newSnap.deltaNum <= 0 {
-        newSnap.valid = 1; // uncompressed frame
-        cl.clc.demowaiting = 0; // we can start recording now
+        newSnap.valid = true; // uncompressed frame
+        cl.clc.demowaiting = false; // we can start recording now
     } else {
         // a copy: the player state and the entity ring position are all
         // the parse reads of it
         let o = cl.cl.snapshots[(newSnap.deltaNum & PACKET_MASK) as usize];
-        if o.valid == 0 {
+        if !o.valid {
             // should never happen
             com_printf!(c!("Delta from invalid frame (not supposed to happen!).\n"));
         } else if o.messageNum != newSnap.deltaNum {
@@ -286,7 +286,7 @@ pub fn CL_ParseSnapshot(cl: &mut ClState, msg: &mut msg_t) -> ComResult<()> {
         } else if cl.cl.parseEntitiesNum.wrapping_sub(o.parseEntitiesNum) > MAX_PARSE_ENTITIES - 128 {
             com_printf!(c!("Delta parseEntitiesNum too old.\n"));
         } else {
-            newSnap.valid = 1; // valid delta parse
+            newSnap.valid = true; // valid delta parse
         }
         old = Some(o);
     }
@@ -313,7 +313,7 @@ pub fn CL_ParseSnapshot(cl: &mut ClState, msg: &mut msg_t) -> ComResult<()> {
 
     // if not valid, dump the entire thing now that it has
     // been properly read
-    if newSnap.valid == 0 {
+    if !newSnap.valid {
         return Ok(());
     }
 
@@ -327,7 +327,7 @@ pub fn CL_ParseSnapshot(cl: &mut ClState, msg: &mut msg_t) -> ComResult<()> {
         oldMessageNum = newSnap.messageNum.wrapping_sub(PACKET_BACKUP - 1);
     }
     while oldMessageNum < newSnap.messageNum {
-        cl.cl.snapshots[(oldMessageNum & PACKET_MASK) as usize].valid = 0;
+        cl.cl.snapshots[(oldMessageNum & PACKET_MASK) as usize].valid = false;
         oldMessageNum += 1;
     }
 
@@ -354,7 +354,7 @@ pub fn CL_ParseSnapshot(cl: &mut ClState, msg: &mut msg_t) -> ComResult<()> {
         );
     }
 
-    cl.cl.newSnapshots = 1;
+    cl.cl.newSnapshots = true;
     Ok(())
 }
 
@@ -378,7 +378,7 @@ pub fn CL_SystemInfoChanged(cl: &mut ClState) -> ComResult<()> {
     cl.cl.serverId = c_atoi(&Info_ValueForKey(&systemInfo, c"sv_serverid"));
 
     // don't set any vars when playing a demo
-    if cl.clc.demoplaying != 0 {
+    if cl.clc.demoplaying {
         return Ok(());
     }
 

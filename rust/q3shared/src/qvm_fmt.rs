@@ -26,6 +26,7 @@ use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, CStr, CString};
 
 use crate::c_ftoi;
 use q3core::cstr_raw::bytes;
+pub use q3core::cstr_raw::cstring as to_cstring;
 use std::borrow::Cow;
 
 /// One argument of a formatted call, as the C passes it to `...`
@@ -449,15 +450,6 @@ fn format_impl(fmt: &[u8], args: &[&dyn QvmArg], glibc: bool) -> Vec<u8> {
         }
     }
     out
-}
-
-/// A C string of formatted bytes: up to the first NUL, as a C string
-/// ends there
-pub fn to_cstring(mut v: Vec<u8>) -> CString {
-    if let Some(n) = v.iter().position(|&c| c == 0) {
-        v.truncate(n);
-    }
-    CString::new(v).unwrap_or_default()
 }
 
 /// [`qvm_format`] as a C string

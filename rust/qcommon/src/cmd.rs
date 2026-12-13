@@ -19,6 +19,7 @@ use q3shared::q_shared::{com_printf, COM_DefaultExtension, Q_stricmp, Q_strncpyz
 use q3shared::c;
 use std::ffi::{c_char, c_int, CStr, CString};
 
+use q3core::cstr_raw::cstring as to_cstring;
 use crate::common::{com_cl_running, com_sv_running};
 use crate::common::{Com_Filter, ERR_FATAL};
 use crate::cvar::{Cvar_Command, Cvar_VariableString};
@@ -120,14 +121,6 @@ impl CmdState {
 /// The C's `*p <= ' '` on a signed char.
 fn is_space(b: u8) -> bool {
     (b as c_char) <= b' ' as c_char
-}
-
-/// The bytes as a C string (up to the first NUL, as C reads a buffer).
-fn to_cstring(mut bytes: Vec<u8>) -> CString {
-    if let Some(n) = bytes.iter().position(|&b| b == 0) {
-        bytes.truncate(n);
-    }
-    CString::new(bytes).unwrap_or_default()
 }
 
 /// Execution of the rest of the buffer waits for the next frame, for

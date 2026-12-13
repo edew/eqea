@@ -1229,7 +1229,7 @@ fn key_event(g: &mut ClGuard, mut key: c_int, down: c_int, time: c_uint) -> ComR
     // k.keys can still be used for bound actions
     if down != 0
         && (key < 128 || key == K_MOUSE1 as c_int)
-        && (g.clc.demoplaying != 0 || g.cls.state == CA_CINEMATIC)
+        && (g.clc.demoplaying || g.cls.state == CA_CINEMATIC)
         && g.cls.keyCatchers == 0
     {
         if Cvar_VariableValue(c"com_cameraMode") == 0.0 {
@@ -1254,7 +1254,7 @@ fn key_event(g: &mut ClGuard, mut key: c_int, down: c_int, time: c_uint) -> ComR
         }
 
         if (g.cls.keyCatchers & KEYCATCH_UI) == 0 {
-            if g.cls.state == CA_ACTIVE && g.clc.demoplaying == 0 {
+            if g.cls.state == CA_ACTIVE && !g.clc.demoplaying {
                 ui_set_active_menu(g, UIMENU_INGAME)?;
             } else {
                 g.released(CL_Disconnect_f)?;

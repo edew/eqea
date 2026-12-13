@@ -479,7 +479,7 @@ fn register_sound(snd: &mut Sound, name: &CStr, _compressed: c_int) -> ComResult
 
 pub fn S_memoryLoad(snd: &mut Sound, sfx: usize) -> ComResult<()> {
     // load the sound file
-    if S_LoadSound(snd, sfx)? == 0 {
+    if !S_LoadSound(snd, sfx)? {
         //		Com_Printf( S_COLOR_YELLOW "WARNING: couldn't load sound: %s\n", sfx->soundName );
         snd.s_knownSfx[sfx].defaultSound = true;
     }

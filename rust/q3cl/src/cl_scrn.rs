@@ -308,10 +308,10 @@ SCR_DrawDemoRecording
 =================
 */
 pub fn SCR_DrawDemoRecording(cl: &ClState) -> ComResult<()> {
-    if cl.clc.demorecording == 0 {
+    if !cl.clc.demorecording {
         return Ok(());
     }
-    if cl.clc.spDemoRecording != 0 {
+    if cl.clc.spDemoRecording {
         return Ok(());
     }
 

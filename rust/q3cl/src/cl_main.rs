@@ -108,6 +108,7 @@ use qcommon::net_chan::{
 use std::ffi::{c_char, c_int, CStr, CString};
 use std::sync::atomic::Ordering::Relaxed;
 
+use q3core::cstr_raw::cstring as cs_of;
 use crate::cl_cgame::{CL_InitCGame, CL_SetCGameTime, CL_ShutdownCGame};
 use crate::cl_cin::{CL_PlayCinematic_f, SCR_RunCinematic, SCR_StopCinematic};
 use crate::cl_console::{Con_Close, Con_Init, Con_RunConsole, CON};
@@ -200,11 +201,6 @@ fn len_of(buf: &[c_char]) -> usize {
     cstr(buf).to_bytes().len()
 }
 
-/// A string from bytes, cut at a NUL
-fn cs_of(b: &[u8]) -> CString {
-    CString::new(b.iter().copied().take_while(|&c| c != 0).collect::<Vec<u8>>()).unwrap_or_default()
-}
-
 /// NET_StringToAdr into `a`, which a failed lookup leaves as NA_BAD
 fn string_to_adr(s: &CStr, a: &mut netadr_t) -> bool {
     match NET_StringToAdr(s) {
@@ -290,7 +286,7 @@ pub fn CL_StopRecord_f() -> ComResult<()> {
 }
 
 fn stop_record(cl: &mut ClState) -> ComResult<()> {
-    if cl.clc.demorecording == 0 {
+    if !cl.clc.demorecording {
         com_printf!(c"Not recording a demo.\n");
         return Ok(());
     }
@@ -301,8 +297,8 @@ fn stop_record(cl: &mut ClState) -> ComResult<()> {
     FS_Write(&len.to_ne_bytes(), cl.clc.demofile)?;
     FS_FCloseFile(cl.clc.demofile)?;
     cl.clc.demofile = 0;
-    cl.clc.demorecording = qfalse;
-    cl.clc.spDemoRecording = qfalse;
+    cl.clc.demorecording = false;
+    cl.clc.spDemoRecording = false;
     com_printf!(c"Stopped demo.\n");
     Ok(())
 }
@@ -348,8 +344,8 @@ pub fn CL_Record_f() -> ComResult<()> {
         return Ok(());
     }
 
-    if cl.clc.demorecording != 0 {
-        if cl.clc.spDemoRecording == 0 {
+    if cl.clc.demorecording {
+        if !cl.clc.spDemoRecording {
             com_printf!(c"Already recording.\n");
         }
         return Ok(());
@@ -393,17 +389,17 @@ pub fn CL_Record_f() -> ComResult<()> {
         com_printf!(c"ERROR: couldn't open.\n");
         return Ok(());
     }
-    cl.clc.demorecording = qtrue;
+    cl.clc.demorecording = true;
     if Cvar_VariableValue(c"ui_recordSPDemo") != 0.0 {
-        cl.clc.spDemoRecording = qtrue;
+        cl.clc.spDemoRecording = true;
     } else {
-        cl.clc.spDemoRecording = qfalse;
+        cl.clc.spDemoRecording = false;
     }
 
     cl.clc.demoName = cl.demoName;
 
     // don't start saving messages until a non-delta compressed message is received
-    cl.clc.demowaiting = qtrue;
+    cl.clc.demowaiting = true;
 
     // write out the gamestate message
     MSG_Init(&mut buf, MAX_MSGLEN as c_int);
@@ -646,7 +642,7 @@ pub fn CL_PlayDemo_f() -> ComResult<()> {
     Con_Close(&mut g);
 
     g.cls.state = CA_CONNECTED;
-    g.clc.demoplaying = qtrue;
+    g.clc.demoplaying = true;
     Q_strncpyz(&mut g.cls.servername, &Cmd_Argv(1));
 
     // read demo messages until connected
@@ -655,7 +651,7 @@ pub fn CL_PlayDemo_f() -> ComResult<()> {
     }
     // don't get the first snapshot this frame, to prevent the long
     // time from the gamestate load from messing causing a time skip
-    g.clc.firstDemoFrameSkipped = qfalse;
+    g.clc.firstDemoFrameSkipped = false;
     Ok(())
 }
 
@@ -722,10 +718,10 @@ fn shutdown_all(g: &mut ClGuard) -> ComResult<()> {
         re.Shutdown(qfalse); // don't destroy window or context
     }
 
-    g.cls.uiStarted = qfalse;
-    g.cls.cgameStarted = qfalse;
-    g.cls.rendererStarted = qfalse;
-    g.cls.soundRegistered = qfalse;
+    g.cls.uiStarted = false;
+    g.cls.cgameStarted = false;
+    g.cls.rendererStarted = false;
+    g.cls.soundRegistered = false;
     Ok(())
 }
 
@@ -839,7 +835,7 @@ pub fn disconnect(g: &mut ClGuard, showMainMenu: bool) -> ComResult<()> {
     // shutting down the client so enter full screen ui mode
     Cvar_Set(c"r_uiFullScreen", c"1")?;
 
-    if g.clc.demorecording != 0 {
+    if g.clc.demorecording {
         stop_record(g)?;
     }
 
@@ -905,7 +901,7 @@ pub fn CL_ForwardCommandToServer(string: &CStr) -> ComResult<()> {
         return Ok(());
     }
 
-    if g.clc.demoplaying != 0 || g.cls.state < CA_CONNECTED || cmd.to_bytes().first() == Some(&b'+') {
+    if g.clc.demoplaying || g.cls.state < CA_CONNECTED || cmd.to_bytes().first() == Some(&b'+') {
         com_printf!(c"Unknown command \"%s\"\n", cmd);
         return Ok(());
     }
@@ -1076,7 +1072,7 @@ CL_ForwardToServer_f
 */
 pub fn CL_ForwardToServer_f() -> ComResult<()> {
     let mut g = enter();
-    if g.cls.state != CA_ACTIVE || g.clc.demoplaying != 0 {
+    if g.cls.state != CA_ACTIVE || g.clc.demoplaying {
         com_printf!(c"Not connected to a server.\n");
         return Ok(());
     }
@@ -1357,10 +1353,10 @@ fn vid_restart(g: &mut ClGuard) -> ComResult<()> {
     let feed = g.clc.checksumFeed;
     g.released(|| FS_ConditionalRestart(feed))?;
 
-    g.cls.rendererStarted = qfalse;
-    g.cls.uiStarted = qfalse;
-    g.cls.cgameStarted = qfalse;
-    g.cls.soundRegistered = qfalse;
+    g.cls.rendererStarted = false;
+    g.cls.uiStarted = false;
+    g.cls.cgameStarted = false;
+    g.cls.soundRegistered = false;
 
     // unpause so the cgame definately gets a snapshot and renders a frame
     Cvar_Set(c"cl_paused", c"0")?;
@@ -1373,7 +1369,7 @@ fn vid_restart(g: &mut ClGuard) -> ComResult<()> {
 
     // start the cgame if connected
     if g.cls.state > CA_CONNECTED && g.cls.state != CA_CINEMATIC {
-        g.cls.cgameStarted = qtrue;
+        g.cls.cgameStarted = true;
         CL_InitCGame(g)?;
         // send pure checksums
         send_pure_checksums(g)?;
@@ -1468,8 +1464,8 @@ Called when all downloading has been completed
 */
 pub fn CL_DownloadsComplete(g: &mut ClGuard) -> ComResult<()> {
     // if we downloaded files we need to restart the file system
-    if g.clc.downloadRestart != 0 {
-        g.clc.downloadRestart = qfalse;
+    if g.clc.downloadRestart {
+        g.clc.downloadRestart = false;
 
         let feed = g.clc.checksumFeed;
         g.released(|| FS_Restart(feed))?; // We possibly downloaded a pak, restart the file system to load it
@@ -1504,7 +1500,7 @@ pub fn CL_DownloadsComplete(g: &mut ClGuard) -> ComResult<()> {
     flush_memory(g)?;
 
     // initialize the CGame
-    g.cls.cgameStarted = qtrue;
+    g.cls.cgameStarted = true;
     CL_InitCGame(g)?;
 
     // set pure checksums
@@ -1581,7 +1577,7 @@ pub fn CL_NextDownload(g: &mut ClGuard) -> ComResult<()> {
 
         begin_download(g, &localName, &remoteName)?;
 
-        g.clc.downloadRestart = qtrue;
+        g.clc.downloadRestart = true;
 
         // move over the rest
         Q_strncpyz(&mut g.clc.downloadList, &cs_of(&list[rest..]));
@@ -1641,7 +1637,7 @@ fn check_for_resend(cl: &mut ClState) -> ComResult<()> {
     let mut data = [0 as c_char; MAX_INFO_STRING as usize];
 
     // don't send anything if playing back a demo
-    if cl.clc.demoplaying != 0 {
+    if cl.clc.demoplaying {
         return Ok(());
     }
 
@@ -2117,7 +2113,7 @@ pub fn CL_PacketEvent(from: netadr_t, msg: &mut msg_t) -> ComResult<()> {
     // we don't know if it is ok to save a demo message until
     // after we have parsed the frame
     //
-    if g.clc.demorecording != 0 && g.clc.demowaiting == 0 {
+    if g.clc.demorecording && !g.clc.demowaiting {
         CL_WriteDemoMessage(&mut g, msg, headerBytes)?;
     }
     Ok(())
@@ -2331,23 +2327,23 @@ pub fn start_hunk_users(g: &mut ClGuard) -> ComResult<()> {
         return Ok(());
     }
 
-    if g.cls.rendererStarted == 0 {
-        g.cls.rendererStarted = qtrue;
+    if !g.cls.rendererStarted {
+        g.cls.rendererStarted = true;
         init_renderer(g);
     }
 
-    if g.cls.soundStarted == 0 {
-        g.cls.soundStarted = qtrue;
+    if !g.cls.soundStarted {
+        g.cls.soundStarted = true;
         S_Init()?;
     }
 
-    if g.cls.soundRegistered == 0 {
-        g.cls.soundRegistered = qtrue;
+    if !g.cls.soundRegistered {
+        g.cls.soundRegistered = true;
         S_BeginRegistration()?;
     }
 
-    if g.cls.uiStarted == 0 {
-        g.cls.uiStarted = qtrue;
+    if !g.cls.uiStarted {
+        g.cls.uiStarted = true;
         CL_InitUI(g)?;
     }
     Ok(())
@@ -2818,7 +2814,7 @@ pub fn server_status(
     cl: &mut ClState,
     serverAddress: Option<&CStr>,
     serverStatusString: Option<&mut [c_char]>,
-) -> ComResult<c_int> {
+) -> ComResult<bool> {
     let mut to = netadr_t::default();
 
     // if no server address then reset all server status requests
@@ -2827,18 +2823,18 @@ pub fn server_status(
             cl.cl_serverStatusList[i].address.port = 0;
             cl.cl_serverStatusList[i].retrieved = true;
         }
-        return Ok(QFALSE);
+        return Ok(false);
     };
     // get the address
     if !string_to_adr(serverAddress, &mut to) {
-        return Ok(QFALSE);
+        return Ok(false);
     }
     let idx = CL_GetServerStatus(cl, to);
     let serverStatus = &mut cl.cl_serverStatusList[idx];
     // if no server status string then reset the server status request for this address
     let Some(serverStatusString) = serverStatusString else {
         serverStatus.retrieved = true;
-        return Ok(QFALSE);
+        return Ok(false);
     };
 
     // if this server status request has the same address
@@ -2848,7 +2844,7 @@ pub fn server_status(
             Q_strncpyz(serverStatusString, &cstr(&serverStatus.string));
             serverStatus.retrieved = true;
             serverStatus.startTime = 0;
-            return Ok(QTRUE);
+            return Ok(true);
         }
         // resend the request regularly
         else if serverStatus.startTime < Com_Milliseconds().wrapping_sub(cl_serverStatusResendTime.get().integer()) {
@@ -2858,7 +2854,7 @@ pub fn server_status(
             serverStatus.time = 0;
             serverStatus.startTime = Com_Milliseconds();
             net_out_of_band_print!(NS_CLIENT, to, c"getstatus");
-            return Ok(QFALSE);
+            return Ok(false);
         }
     }
     // if retrieved
@@ -2870,9 +2866,9 @@ pub fn server_status(
         serverStatus.startTime = Com_Milliseconds();
         serverStatus.time = 0;
         net_out_of_band_print!(NS_CLIENT, to, c"getstatus");
-        return Ok(QFALSE);
+        return Ok(false);
     }
-    Ok(QFALSE)
+    Ok(false)
 }
 
 /// sscanf(s, "%d %d", &a, &b): the numbers it stores (0 for one it doesn't)
@@ -3303,7 +3299,7 @@ pub fn CL_UpdateVisiblePings_f(cl: &mut ClState, source: c_int) -> c_int {
         let mut i: c_int = 0;
         while i < max && i < len {
             let si = &mut server[i as usize];
-            if si.visible != 0 {
+            if si.visible {
                 if si.ping == -1 {
                     if slots >= MAX_PINGREQUESTS {
                         break;
@@ -3383,7 +3379,7 @@ pub fn CL_ServerStatus_f() -> ComResult<()> {
     let mut to = netadr_t::default();
 
     let server = if Cmd_Argc() != 2 {
-        if g.cls.state != CA_ACTIVE || g.clc.demoplaying != 0 {
+        if g.cls.state != CA_ACTIVE || g.clc.demoplaying {
             com_printf!(c"Not connected to a server.\n");
             com_printf!(c"Usage: serverstatus [server]\n");
             return Ok(());

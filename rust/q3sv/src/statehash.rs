@@ -245,7 +245,7 @@ pub fn state_dump(sv: &ServerState) -> Vec<(String, String)> {
         put("netchan.dropped", &nc.dropped);
         put("netchan.incomingSequence", &nc.incomingSequence);
         put("netchan.outgoingSequence", &nc.outgoingSequence);
-        put("netchan.unsentFragments", &nc.unsentFragments);
+        put("netchan.unsentFragments", &(nc.unsentFragments as i32));
         put("netchan.unsentLength", &nc.unsentLength);
         put("netchan_queue.len", &c.netchan_queue.len());
         for (k, f) in c.frames.iter().enumerate() {

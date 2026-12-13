@@ -59,7 +59,7 @@ fn length(r: &mut Rng, max: usize) -> usize {
 /// reassembled (None if no packet completed a message).
 fn send_receive(c: &mut netchan_t, s: &mut netchan_t, data: &[u8], recv_size: usize) -> Option<Vec<u8>> {
     Netchan_Transmit(c, data).unwrap();
-    while c.unsentFragments != 0 {
+    while c.unsentFragments {
         Netchan_TransmitNextFragment(c).unwrap();
     }
     let mut got = None;
@@ -138,7 +138,7 @@ fn netchan_fragments_out_of_order_are_dropped_cleanly() {
         let len = FRAGMENT_SIZE * (2 + r.below(5)) + r.below(FRAGMENT_SIZE);
         let data = r.bytes(len);
         Netchan_Transmit(&mut c, &data).unwrap();
-        while c.unsentFragments != 0 {
+        while c.unsentFragments {
             Netchan_TransmitNextFragment(&mut c).unwrap();
         }
         let mut packets = Vec::new();
@@ -201,7 +201,7 @@ fn netchan_process_on_garbage_and_mutated_packets() {
             let len = length(&mut r, 6000);
             let data = r.bytes(len);
             Netchan_Transmit(&mut c, &data).unwrap();
-            while c.unsentFragments != 0 {
+            while c.unsentFragments {
                 Netchan_TransmitNextFragment(&mut c).unwrap();
             }
             let mut msg = msg_t::with_capacity(MAX_MSGLEN as c_int);

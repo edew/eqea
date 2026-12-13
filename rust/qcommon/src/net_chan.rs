@@ -164,7 +164,7 @@ pub fn Netchan_TransmitNextFragment(chan: &mut netchan_t) -> ComResult<()> {
     // follow
     if chan.unsentFragmentStart == chan.unsentLength && fragment_length != FRAGMENT_SIZE {
         chan.outgoingSequence += 1;
-        chan.unsentFragments = 0;
+        chan.unsentFragments = false;
     }
     Ok(())
 }
@@ -180,7 +180,7 @@ pub fn Netchan_Transmit(chan: &mut netchan_t, data: &[u8]) -> ComResult<()> {
 
     // fragment large reliable messages
     if length >= FRAGMENT_SIZE {
-        chan.unsentFragments = 1;
+        chan.unsentFragments = true;
         chan.unsentLength = length;
         chan.unsentBuffer.clear();
         chan.unsentBuffer.extend_from_slice(data);

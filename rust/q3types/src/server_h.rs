@@ -88,6 +88,6 @@ pub struct challenge_t {
     pub time: ::core::ffi::c_int,
     pub pingTime: ::core::ffi::c_int,
     pub firstTime: ::core::ffi::c_int,
-    pub connected: qboolean,
+    pub connected: bool,
 }
 }

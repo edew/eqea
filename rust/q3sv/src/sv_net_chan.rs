@@ -115,7 +115,7 @@ pub fn SV_Netchan_Decode(client: &Client, msg: &mut msg_t) -> ComResult<()> {
 
 pub fn SV_Netchan_TransmitNextFragment(client: &mut Client) -> ComResult<()> {
     Netchan_TransmitNextFragment(&mut client.netchan)?;
-    if client.netchan.unsentFragments == 0 {
+    if !client.netchan.unsentFragments {
         // make sure the netchan queue has been properly initialized (you never know)
         if !client.netchan_queue_ready {
             return com_err!(
@@ -148,7 +148,7 @@ pub fn SV_Netchan_TransmitNextFragment(client: &mut Client) -> ComResult<()> {
 pub fn SV_Netchan_Transmit(client: &mut Client, msg: &mut msg_t) -> ComResult<()> {
     //int length, const byte *data ) {
     MSG_WriteByte(msg, svc_EOF as c_int)?;
-    if client.netchan.unsentFragments != 0 {
+    if client.netchan.unsentFragments {
         com_dprintf!(c"#462 SV_Netchan_Transmit: unsent fragments, stacked\n");
         // store the msg, we can't store it encoded, as the encoding depends on stuff we still have to finish sending
         // insert it in the queue, the message will be encoded and sent later

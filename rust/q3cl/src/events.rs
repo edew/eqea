@@ -15,6 +15,7 @@ use qcommon::common::{com_speeds, com_sv_running, Com_GetEvent, Com_PacketDroppe
 use qcommon::host::{is_dedicated, platform};
 use qcommon::net_chan::{NET_GetLoopPacket, NS_CLIENT, NS_SERVER};
 
+use q3core::cstr_raw::cstring as cstring_of;
 use crate::host;
 
 const SE_NONE: c_int = 0;
@@ -26,14 +27,6 @@ const SE_CONSOLE: c_int = 5;
 const SE_PACKET: c_int = 6;
 
 const MAX_MSGLEN: c_int = 16384;
-
-/// `v` up to its first NUL, as a CString (a C string read from bytes)
-fn cstring_of(mut v: Vec<u8>) -> CString {
-    if let Some(n) = v.iter().position(|&b| b == 0) {
-        v.truncate(n);
-    }
-    CString::new(v).unwrap_or_default()
-}
 
 pub fn Com_RunAndTimeServerPacket(ev_from: &netadr_t, buf: &mut msg_t) -> ComResult<()> {
     let mut t1 = 0;

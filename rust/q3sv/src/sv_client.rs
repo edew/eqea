@@ -113,7 +113,7 @@ pub(crate) fn SV_GetChallenge(sv: &mut ServerState, from: netadr_t) -> ComResult
     let mut i: c_int = 0;
     while i < MAX_CHALLENGES {
         let challenge = &svs.challenges[i as usize];
-        if challenge.connected == 0 && NET_CompareAdr(from, challenge.adr) {
+        if !challenge.connected && NET_CompareAdr(from, challenge.adr) {
             break;
         }
         if challenge.time < oldestTime {
@@ -133,7 +133,7 @@ pub(crate) fn SV_GetChallenge(sv: &mut ServerState, from: netadr_t) -> ComResult
         challenge.adr = from;
         challenge.firstTime = svs.time;
         challenge.time = svs.time;
-        challenge.connected = 0;
+        challenge.connected = false;
         i = oldest;
     }
     let challenge = i as usize;
@@ -375,7 +375,7 @@ pub(crate) fn SV_DirectConnect(sv: &mut ServerState, from: netadr_t) -> ComResul
 
         let ping = time.wrapping_sub(ch.pingTime);
         com_printf!(c!("Client %i connecting with %i challenge ping\n"), i, ping);
-        ch.connected = 1;
+        ch.connected = true;
 
         // never reject a LAN client based on ping
         if Sys_IsLANAddress(from) == 0 {
@@ -573,7 +573,7 @@ pub(crate) fn SV_DropClient(sv: &mut ServerState, drop: usize, reason: &CStr) ->
         let adr = sv.svs.clients[drop].netchan.remoteAddress;
         for challenge in sv.svs.challenges.iter_mut() {
             if NET_CompareAdr(adr, challenge.adr) {
-                challenge.connected = 0;
+                challenge.connected = false;
                 break;
             }
         }
