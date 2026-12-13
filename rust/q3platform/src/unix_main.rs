@@ -133,8 +133,8 @@ pub(crate) fn stdin_active() -> bool {
 
 /// Restart the input subsystem
 pub fn Sys_In_Restart_f() -> q3shared::error::ComResult<()> {
-    q3host::devices().in_shutdown();
-    q3host::devices().in_init();
+    qcommon::host::devices().in_shutdown();
+    qcommon::host::devices().in_init();
     Ok(())
 }
 
@@ -274,7 +274,7 @@ pub fn Sys_Init() {
 
     Cvar_Set(c"username", Sys_GetCurrentUser());
 
-    q3host::devices().in_init();
+    qcommon::host::devices().in_init();
 }
 
 /// Sys_Error: the message is cut to the C's 1024-byte buffer
@@ -584,7 +584,7 @@ pub fn Sys_GetEvent() -> sysEvent_t {
 
     // pump the message loop
     // in vga this calls KBD_Update, under X, it calls GetEvent
-    q3host::devices().send_key_events();
+    qcommon::host::devices().send_key_events();
 
     // check for console commands
     if let Some(s) = Sys_ConsoleInput() {
@@ -592,7 +592,7 @@ pub fn Sys_GetEvent() -> sysEvent_t {
     }
 
     // check for other input devices
-    q3host::devices().in_frame();
+    qcommon::host::devices().in_frame();
 
     // check for network packets
     let packet = {

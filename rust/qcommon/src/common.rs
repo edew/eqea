@@ -23,10 +23,10 @@
 //!
 //! What differs between the client and the dedicated server (`DEDICATED` in
 //! the C) is decided at run time by which client the executable installed
-//! (q3host's `Client::is_dedicated`), as is `cl_cdkey`'s initial value.
+//! (`host::is_dedicated`), as is `cl_cdkey`'s initial value.
 //!
-//! The platform, the client and the server are called through q3host's
-//! traits (crate::host), not by name.
+//! The platform, the client and the server are called through
+//! the platform and hooks (crate::host), not by name.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 

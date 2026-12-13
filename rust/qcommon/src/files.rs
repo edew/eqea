@@ -1058,7 +1058,7 @@ pub fn FS_ReadFile(qpath: &CStr) -> ComResult<Option<Vec<u8>>> {
     // disk, which the recorded run may have changed since (q3config.cfg)
     if memfind(qpath.to_bytes(), b".cfg") {
         let mut err = None;
-        let r = q3host::journal::config_file(qpath.to_bytes(), || match read_file_uncached(qpath) {
+        let r = crate::host::journal::config_file(qpath.to_bytes(), || match read_file_uncached(qpath) {
             Ok(r) => r,
             Err(e) => {
                 err = Some(e);

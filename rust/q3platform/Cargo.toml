@@ -12,7 +12,6 @@ path = "src/lib.rs"
 [dependencies]
 q3shared = { path = "../q3shared" }
 q3types = { path = "../q3types" }
-q3host = { path = "../q3host" }
 qcommon = { path = "../qcommon" }
 q3core = { path = "../q3core" }
 rustix = { version = "1", features = ["event", "fs", "process", "stdio", "system", "termios"] }

@@ -5,10 +5,10 @@
 //!   Sys_LoadDll: the game modules are linked in, see qcommon's VM_Create)
 //! - [`unix_net`]: unix_net.c (UDP sockets, address conversion)
 //! - [`unix_shared`]: unix_shared.c (time, directory listing, paths)
-//! - [`modules`]: the game modules linked in (no .so): their q3host
+//! - [`modules`]: the game modules linked in (no .so): their qcommon::host
 //!   registry entries and their globals' reset
 //!
-//! The engine reaches the platform layer through q3host's Platform, which
+//! The engine reaches the platform layer through qcommon::host's Platform, which
 //! [`host`] implements. The platform layer calls qcommon directly. What
 //! differs between the client and the dedicated server (`DEDICATED` in the
 //! C) is decided by the executable: [`unix_main::sys_main`] takes

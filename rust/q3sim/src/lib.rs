@@ -1,4 +1,4 @@
-//! [`SimPlatform`]: a `Platform` (q3host's) with no effects. Its clock is
+//! [`SimPlatform`]: a `Platform` (qcommon::host's) with no effects. Its clock is
 //! virtual (it advances by one `step` each time the engine drains its
 //! events, and by the length of a `net_sleep`, which returns at once), its
 //! events come from a script, and its network is in memory: what the engine
@@ -17,7 +17,7 @@ use std::collections::VecDeque;
 use std::ffi::{c_int, CStr, CString};
 use std::sync::Mutex;
 
-use q3host::Platform;
+use qcommon::host::Platform;
 use q3shared::modules::RefImport;
 use q3types::{netadr_t, qtime_t, sysEvent_t, vec3_t, RefExport, NA_IP, SE_CONSOLE, SE_PACKET};
 

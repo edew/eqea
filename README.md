@@ -178,9 +178,9 @@ checks the log: binds, typed console text, mouse buttons, wheel and motion,
     network) and `q3sim`, the dedicated server on it. `q3fleet`: a server
     and N clients in one process on it.
   - `q3platform`, `q3sdl`: the platform layer (winit, gilrs, cpal; the name
-    is historical). `q3host`: the `Platform` trait, the one place effects
+    is historical). `Platform` (`qcommon::host`) is the one place effects
     enter (clock, events, files, UDP, and a client's input, window, sound and
-    renderer, which default to none), and the journal.
+    renderer, which default to none), and `qcommon::host::journal` journals it.
   - `q3client`: the `quake3` and `q3ded` executables.
   - `q3types`, `q3shared`: the C headers' types and q_shared.c.
   - `q3core`: safe primitives the others share (`Global`, libc's
@@ -308,7 +308,7 @@ console; id's data formats; the CPU renderer front end; botlib as it is;
 the native modules, baseq3 and Team Arena; the whole harness.
 
 **Throw away:** global state (every `Global`, `Slot`, cvar static and the
-`park`/`lent` protocol); `q3host`'s upward traits, leaving `Platform` as the
+`park`/`lent` protocol); `qcommon::host`'s upward traits, leaving `Platform` as the
 one place effects enter; three of the four copies of the module boundary;
 the GL state machine and ash-era enums in the renderer; C types away from
 the edges (`c_int`, `qboolean`, `&CStr` belong at the QVM ABI, the wire and
@@ -427,7 +427,7 @@ the definition of correct.
     game owns its entity arrays and lends them around each trap that can
     reach them (a pointer swap too); the alternative, the server owning
     them, would make every entity access a call.
-  - *q3host.* It is `Platform` and the journal. The Engine, Client, Server,
+  - *qcommon::host* (once the q3host crate) is `Platform` and the journal. The Engine, Client, Server,
     Devices and Renderer traits and the `Host` struct are gone: qcommon no
     longer calls up. What it called is either below (the client's console
     print, S_ClearSoundBuffer, the unknown-command path of Cmd_ExecuteString,
@@ -487,8 +487,8 @@ the definition of correct.
     each; 0 turns it off; `Q3_TIMELINE_COST=1` prints what each state's copy
     costs), and thinning the older ones (the first and the
     last three stay). A snapshot of a recording remembers the journal's
-    two file positions (`q3host::journal::Mark`; a snapshot made while
-    replaying holds its own). `seek`/`rewind` ask the loop (`q3host::travel`:
+    two file positions (`qcommon::host::journal::Mark`; a snapshot made while
+    replaying holds its own). `seek`/`rewind` ask the loop (`qcommon::host::travel`:
     a command runs inside the frame it would replace) for a restore:
     1. the snapshot is cloned (it stays, to be restored again), and its
        journal files are reopened for reading at the mark, in replay mode

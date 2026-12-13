@@ -6,7 +6,7 @@
 //! common.c's Com_Error did, but only after every frame below has returned
 //! and released what it borrowed.
 //!
-//! The engine (qcommon, the server, the client, q3host's Server and Client)
+//! The engine (qcommon, the server, the client, the server and the client)
 //! returns `ComResult` from the leaves (the VM's argument checks and
 //! interpreter, CM_LoadMap, VM_Create) up through the frame, the events and
 //! command execution. Code that cannot return one raises the error instead

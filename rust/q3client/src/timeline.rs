@@ -27,8 +27,8 @@ use std::ffi::c_int;
 use std::time::Instant;
 
 use q3core::engine::Engine;
-use q3host::journal::{self, Mark};
-use q3host::travel::Request;
+use qcommon::host::journal::{self, Mark};
+use qcommon::host::travel::Request;
 
 /// A copy of the engine at the end of a frame
 struct Snap {
@@ -101,7 +101,7 @@ impl Timeline {
 
     /// Between two frames: what the frame that ended asked for, or a snapshot
     pub fn after_frame(&mut self, engine: &mut Engine, frame: c_int, time: c_int) {
-        if let Some(r) = q3host::travel::take() {
+        if let Some(r) = qcommon::host::travel::take() {
             self.serve(engine, r, frame, time);
             return;
         }
@@ -172,7 +172,7 @@ impl Timeline {
         if self.log {
             // straight to the tty (the console would show it in a picture of the frame)
             let line = std::ffi::CString::new(format!("Timeline: snapshot at {time} ms (frame {frame})\n")).unwrap_or_default();
-            q3host::platform().print(&line);
+            qcommon::host::platform().print(&line);
         }
         self.snaps.push(snap);
         if self.snaps.len() > self.max {

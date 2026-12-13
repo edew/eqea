@@ -17,14 +17,14 @@ pub fn run() -> ! {
     // the engine's state is this value's, lent to the thread for each frame:
     // between frames it is a value, which timeline.rs copies and puts back
     q3vk::keep_textures(true);
-    q3host::travel::enable();
+    qcommon::host::travel::enable();
     let mut engine = q3core::engine::Engine::new();
     engine.run(|| q3platform::unix_main::sys_start(false, |c| q3engine::Com_Init(c, false)));
     let mut timeline = timeline::Timeline::new();
     loop {
         let (frame, time) = engine.run(|| {
             q3engine::Com_Frame();
-            (q3engine::Com_FrameNumber(), q3host::journal::time())
+            (q3engine::Com_FrameNumber(), qcommon::host::journal::time())
         });
         timeline.after_frame(&mut engine, frame, time);
     }

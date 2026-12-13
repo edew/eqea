@@ -267,7 +267,7 @@ fn a_recording_put_back_to_a_snapshot_replays_to_a_time_and_goes_live() {
         e.platform().console_at(ms, line);
     }
     e.run_until(300).unwrap();
-    let mark = e.with(q3host::journal::mark).unwrap().expect("the journal records");
+    let mark = e.with(qcommon::host::journal::mark).unwrap().expect("the journal records");
     let snap = e.snapshot().unwrap_or_else(|b| panic!("not Clone: {b:?}"));
     e.run_until(1200).unwrap();
     let first = hashes(&e, snap.frames());
@@ -280,9 +280,9 @@ fn a_recording_put_back_to_a_snapshot_replays_to_a_time_and_goes_live() {
     e.restore(&snap).unwrap();
     assert_eq!(cvar(&mut e, c"bar"), "", "the copy is as it was at 300 ms");
     assert!(e.with(|| qcommon::journal::Com_ResumeJournal(mark, 700, None, None)).unwrap(), "the files reopen at the mark");
-    assert!(e.with(q3host::journal::replaying).unwrap());
+    assert!(e.with(qcommon::host::journal::replaying).unwrap());
     let from = e.history().len();
-    while e.with(q3host::journal::replaying).unwrap() {
+    while e.with(qcommon::host::journal::replaying).unwrap() {
         e.frame().unwrap();
         assert!(e.history().len() - from < 2000, "it goes live");
     }

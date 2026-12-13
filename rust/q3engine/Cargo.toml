@@ -11,7 +11,6 @@ q3core = { path = "../q3core" }
 q3shared = { path = "../q3shared" }
 q3types = { path = "../q3types" }
 q3zero = { path = "../q3zero" }
-q3host = { path = "../q3host" }
 qcommon = { path = "../qcommon" }
 q3cl = { path = "../q3cl" }
 q3sv = { path = "../q3sv" }

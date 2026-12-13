@@ -1565,7 +1565,6 @@ dependencies = [
  "q3engine",
  "q3game",
  "q3game-mp",
- "q3host",
  "q3platform",
  "q3sdl",
  "q3shared",
@@ -1590,7 +1589,6 @@ version = "0.1.0"
 dependencies = [
  "q3cl",
  "q3core",
- "q3host",
  "q3shared",
  "q3sv",
  "q3types",
@@ -1641,14 +1639,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "q3host"
-version = "0.1.0"
-dependencies = [
- "q3shared",
- "q3types",
-]
-
-[[package]]
 name = "q3jpeg"
 version = "0.1.0"
 dependencies = [
@@ -1660,7 +1650,6 @@ name = "q3platform"
 version = "0.1.0"
 dependencies = [
  "q3core",
- "q3host",
  "q3shared",
  "q3types",
  "qcommon",
@@ -1686,7 +1675,6 @@ dependencies = [
  "cpal",
  "gilrs",
  "q3cl",
- "q3host",
  "q3platform",
  "q3renderer",
  "q3shared",
@@ -1713,7 +1701,6 @@ dependencies = [
  "q3engine",
  "q3game",
  "q3game-mp",
- "q3host",
  "q3platform",
  "q3shared",
  "q3types",
@@ -1795,7 +1782,6 @@ version = "0.1.0"
 dependencies = [
  "miniz_oxide",
  "q3core",
- "q3host",
  "q3shared",
  "q3types",
  "q3zero",

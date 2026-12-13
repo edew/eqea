@@ -1,4 +1,4 @@
-//! id's `com_journal`, at the platform seam. [`platform()`](crate::platform)
+//! id's `com_journal`, at the platform seam. [`platform()`](super::platform)
 //! returns [`Journaled`], which forwards every [`Platform`] call to the
 //! installed platform, and with `journal 1` records, or with `journal 2`
 //! replays, each read the outside world answers:
@@ -30,7 +30,7 @@ use std::sync::atomic::Ordering::Relaxed;
 
 use q3types::{netadr_t, qtime_t, sysEvent_t, vec3_t, SE_CONSOLE, SE_NONE};
 
-use crate::{raw, Platform};
+use super::{raw_platform as raw, Platform};
 
 pub const MAGIC_EVENTS: &[u8; 8] = b"Q3JEVT01";
 pub const MAGIC_DATA: &[u8; 8] = b"Q3JDAT02";

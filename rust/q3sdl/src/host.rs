@@ -27,7 +27,7 @@ macro_rules! forward {
     };
 }
 
-impl q3host::Platform for Sdl {
+impl qcommon::host::Platform for Sdl {
     forward! {
         print(msg: &CStr);
         error(msg: &CStr) -> !;

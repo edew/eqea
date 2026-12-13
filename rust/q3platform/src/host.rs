@@ -1,5 +1,5 @@
 //! The platform layer as qcommon (and the client and server) call it:
-//! q3host's Platform, implemented by unix_main.c's, unix_shared.c's and
+//! qcommon::host's Platform, implemented by unix_main.c's, unix_shared.c's and
 //! unix_net.c's functions. Both executables install [`PLATFORM`].
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
@@ -14,7 +14,7 @@ pub struct Unix;
 
 pub static PLATFORM: Unix = Unix;
 
-impl q3host::Platform for Unix {
+impl qcommon::host::Platform for Unix {
     fn print(&self, msg: &CStr) {
         unix_main::Sys_Print(msg)
     }

@@ -33,7 +33,6 @@ q3vk = { path = "../q3vk" }
 q3shared = { path = "../q3shared" }
 q3cl = { path = "../q3cl" }
 q3sv = { path = "../q3sv" }
-q3host = { path = "../q3host" }
 # the game modules, linked in (VM_Create's native modules)
 q3game = { path = "../q3game" }
 q3game-mp = { path = "../q3game-mp" }

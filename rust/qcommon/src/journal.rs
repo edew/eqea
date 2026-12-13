@@ -1,7 +1,7 @@
 //! Com_InitJournaling: the `journal` cvar (0 off, 1 record, 2 replay) and
 //! the two files, `journal.dat` and `journaldata.dat` in fs_homepath's game
 //! directory, written and read through the filesystem as id's were. What
-//! they record is q3host::journal's.
+//! they record is crate::host::journal's.
 //!
 //! On top of id's, for the edit-run loop (README: "The plan"):
 //! - `journal_name NAME` names the files `NAME-journal.dat` and
@@ -30,7 +30,7 @@
 
 use std::ffi::{c_int, CStr, CString};
 
-use q3host::journal::{self, Io, Mode};
+use crate::host::journal::{self, Io, Mode};
 use q3shared::cvar::CvarCell;
 use q3shared::error::ComResult;
 
@@ -68,7 +68,7 @@ impl FsFile {
 impl Io for FsFile {
     fn write(&mut self, data: &[u8]) {
         if !matches!(FS_Write(data, self.handle), Ok(n) if n as usize == data.len()) {
-            q3host::platform().error(c"journal: error writing to the journal file");
+            crate::host::platform().error(c"journal: error writing to the journal file");
         }
     }
     fn read(&mut self, buf: &mut [u8]) -> bool {
@@ -328,8 +328,8 @@ fn Com_SaveState_f() -> ComResult<()> {
         events,
         data,
     };
-    if q3host::travel::enabled() {
-        q3host::travel::request(q3host::travel::Request::Save(name.to_string_lossy().into_owned()));
+    if crate::host::travel::enabled() {
+        crate::host::travel::request(crate::host::travel::Request::Save(name.to_string_lossy().into_owned()));
     }
     let bytes = state.to_bytes();
     let file = CString::new(format!("{}-state.dat", name.to_string_lossy())).unwrap_or_default();
@@ -366,7 +366,7 @@ fn load_state(name: &str) -> ComResult<bool> {
 
 /// A command that goes back in time needs the loop that runs the engine
 fn travel_or_say(what: &str) -> bool {
-    if q3host::travel::enabled() {
+    if crate::host::travel::enabled() {
         return true;
     }
     com_printf!(c!("%s: this program keeps no timeline (quake3 does); start it with +replay last +seek MS\n"), CString::new(what).unwrap_or_default());
@@ -378,11 +378,11 @@ fn travel_or_say(what: &str) -> bool {
 fn Com_Seek_f() -> ComResult<()> {
     let arg = Cmd_Argv(1);
     let Some(ms) = (Cmd_Argc() == 2).then(|| arg.to_str().ok()).flatten().and_then(|a| a.parse::<c_int>().ok()) else {
-        com_printf!(c!("usage: seek <ms>   (the journal's time: now is %i)\n"), q3host::journal::time());
+        com_printf!(c!("usage: seek <ms>   (the journal's time: now is %i)\n"), crate::host::journal::time());
         return Ok(());
     };
     if travel_or_say("seek") {
-        q3host::travel::request(q3host::travel::Request::Seek(ms));
+        crate::host::travel::request(crate::host::travel::Request::Seek(ms));
     }
     Ok(())
 }
@@ -396,7 +396,7 @@ fn Com_Rewind_f() -> ComResult<()> {
         return Ok(());
     };
     if travel_or_say("rewind") {
-        q3host::travel::request(q3host::travel::Request::Rewind((secs * 1000.0) as c_int));
+        crate::host::travel::request(crate::host::travel::Request::Rewind((secs * 1000.0) as c_int));
     }
     Ok(())
 }
@@ -409,11 +409,11 @@ fn Com_LoadState_f() -> ComResult<()> {
         com_printf!(c!("usage: loadstate <name>\n"));
         return Ok(());
     }
-    if !q3host::travel::enabled() {
+    if !crate::host::travel::enabled() {
         com_printf!(c!("loadstate: this program keeps no timeline; start it with +loadstate %s\n"), name);
         return Ok(());
     }
-    q3host::travel::request(q3host::travel::Request::Load(name.to_string_lossy().into_owned()));
+    crate::host::travel::request(crate::host::travel::Request::Load(name.to_string_lossy().into_owned()));
     Ok(())
 }
 

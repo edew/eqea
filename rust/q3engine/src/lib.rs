@@ -119,7 +119,7 @@ pub fn Com_Quit_f() -> ComResult<()> {
     // a replay that was asked to go live (+replay, journal_seek) has reached
     // the quit that ended the recording: it does not quit, it goes live here
     // (the journal notes each quit, and the ones that did not happen)
-    if !com_errorEntered.load(Relaxed) && !q3host::journal::quit_proceeds() {
+    if !com_errorEntered.load(Relaxed) && !qcommon::host::journal::quit_proceeds() {
         return Ok(());
     }
     // don't try to shutdown if we are in a recursive error
@@ -490,7 +490,7 @@ fn com_frame_body() -> ComResult<()> {
 
         // a replay on its way to the time it goes live at: the client does all
         // it does but shows and plays nothing (the renderer's back end, the mixer)
-        q3shared::CATCHING_UP.store(q3host::journal::catching_up(), Relaxed);
+        q3shared::CATCHING_UP.store(qcommon::host::journal::catching_up(), Relaxed);
         cl::frame(msec)?;
 
         if com_speeds.get().integer() != 0 {
@@ -560,7 +560,7 @@ fn com_frame_body() -> ComResult<()> {
     // itself): the sound device has gone on while the engine was elsewhere.
     // (The keys stay as the journal has them: letting them go would be an
     // event the journal lacks.)
-    if q3host::journal::take_went_live() && !is_dedicated() {
+    if qcommon::host::journal::take_went_live() && !is_dedicated() {
         q3cl::host::went_live();
     }
 
