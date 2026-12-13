@@ -101,3 +101,24 @@ pub fn state_hash() -> u64 {
 pub fn state_dump() -> Vec<(String, String)> {
     crate::statehash::state_dump(&enter())
 }
+
+/// A replay went live: the sound device has gone on
+pub fn went_live() {
+    snd_dma::S_Resync();
+}
+
+/// The engine was put back to an earlier copy of itself, about to replay
+/// forward: the sound device's play position is not the one the mixer last saw
+pub fn restored() {
+    snd_dma::S_Resync();
+}
+
+/// Whether the client is connected to a server in another process (a state
+/// that cannot be put back to an earlier one: the peer has moved on)
+pub fn is_remote() -> bool {
+    let g = enter();
+    g.cls.state >= crate::shared::CA_CONNECTING
+        && g.cls.state != crate::shared::CA_CINEMATIC
+        && g.clc.demoplaying == 0
+        && qcommon::common::com_sv_running.get().integer() == 0
+}

@@ -159,11 +159,33 @@ pub struct SamplerKey {
     pub border_white: bool,
 }
 
-/// A mip level waiting to be uploaded.
+/// A mip level waiting to be uploaded, or kept: the bytes are shared (a
+/// copy of the engine's texture store holds the same ones).
+#[derive(Clone)]
 pub struct Level {
     pub width: u32,
     pub height: u32,
-    pub rgba: Vec<u8>,
+    pub rgba: Arc<Vec<u8>>,
+}
+
+/// glTexSubImage2D onto a level: `data` at (x, y), clipped to the level
+pub fn blit(l0: &mut Level, x: i32, y: i32, data: &Level) {
+    let dst = Arc::make_mut(&mut l0.rgba);
+    for row in 0..data.height as i32 {
+        let ty = y + row;
+        if ty < 0 || ty >= l0.height as i32 {
+            continue;
+        }
+        for col in 0..data.width as i32 {
+            let tx = x + col;
+            if tx < 0 || tx >= l0.width as i32 {
+                continue;
+            }
+            let s = ((row as u32 * data.width + col as u32) * 4) as usize;
+            let d = ((ty as u32 * l0.width + tx as u32) * 4) as usize;
+            dst[d..d + 4].copy_from_slice(&data.rgba[s..s + 4]);
+        }
+    }
 }
 
 /// A GL texture object.
@@ -184,6 +206,9 @@ pub struct Texture {
     group_sampler: Option<SamplerKey>,
     /// the batch a recorded draw last used it in
     used_batch: u64,
+    /// which state of the texture's contents (the store's `TexRec`'s) the
+    /// GPU's copy was made from; 0: not tracked
+    pub version: u64,
 }
 
 struct GpuImage {
@@ -213,7 +238,27 @@ impl Texture {
             group: None,
             group_sampler: None,
             used_batch: u64::MAX,
+            version: 0,
         }
+    }
+
+    /// A texture made again from what it was given (the store's record of
+    /// it): the GPU's copy of it is made at its first use
+    pub fn rebuilt(
+        has_alpha: bool,
+        sampler: SamplerKey,
+        clamp: (bool, bool),
+        levels: &[Option<Level>],
+        version: u64,
+    ) -> Self {
+        let mut t = Texture::new();
+        (t.has_alpha, t.sampler, t.clamp_s, t.clamp_t, t.version) = (has_alpha, sampler, clamp.0, clamp.1, version);
+        for (i, l) in levels.iter().enumerate() {
+            if let Some(l) = l {
+                t.set_level(i, l.clone());
+            }
+        }
+        t
     }
 
     pub fn set_level(&mut self, level: usize, data: Level) {
@@ -226,21 +271,7 @@ impl Texture {
     pub fn sub_image(&mut self, x: i32, y: i32, data: Level) {
         // into the pending level 0 if there is one, else onto the image
         if let Some(Some(l0)) = self.pending.get_mut(0) {
-            for row in 0..data.height as i32 {
-                let ty = y + row;
-                if ty < 0 || ty >= l0.height as i32 {
-                    continue;
-                }
-                for col in 0..data.width as i32 {
-                    let tx = x + col;
-                    if tx < 0 || tx >= l0.width as i32 {
-                        continue;
-                    }
-                    let s = ((row as u32 * data.width + col as u32) * 4) as usize;
-                    let d = ((ty as u32 * l0.width + tx as u32) * 4) as usize;
-                    l0.rgba[d..d + 4].copy_from_slice(&data.rgba[s..s + 4]);
-                }
-            }
+            blit(l0, x, y, &data);
         } else {
             self.sub_updates.push((x, y, data));
         }
@@ -1029,7 +1060,7 @@ impl Vk {
         );
         v.clear_frame();
         let mut white = Texture::new();
-        white.set_level(0, Level { width: 1, height: 1, rgba: vec![255; 4] });
+        white.set_level(0, Level { width: 1, height: 1, rgba: Arc::new(vec![255; 4]) });
         v.realize(&mut white);
         v.white = white;
         Ok(v)

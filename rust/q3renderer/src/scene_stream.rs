@@ -379,8 +379,9 @@ pub fn encode(events: &[Event]) -> Vec<u8> {
 
 // ---- the renderer's side -----------------------------------------------------------
 
-/// The cvars the renderer registered, in order (R_Register). Not `Clone`:
-/// see `q3core::cvar::CvarCells`.
+/// The cvars the renderer registered, in order (R_Register): handles into
+/// the engine's cvar arena, so a copy of the engine reads its own.
+#[derive(Clone)]
 struct Tracked(Vec<CvarRef>);
 
 q3shared::global! {

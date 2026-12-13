@@ -254,6 +254,29 @@ mod tests {
         assert!(blocked[0].ends_with("Aliased"), "{blocked:?}");
     }
 
+    /// not `Clone`, and not the engine's: a socket, a window's input
+    struct Machine(Rc<i32>);
+    crate::platform_global!(
+        static MACHINE: Machine = Machine(Rc::new(0));
+    );
+
+    #[test]
+    fn what_the_platform_owns_stays_when_an_engine_is_lent_or_copied() {
+        let mut a = Engine::new();
+        a.run(|| {
+            step(1);
+            MACHINE.with(|m| m.0 = Rc::new(5));
+        });
+        // not in the engine: a copy is possible, and the thread's cell is untouched
+        assert!(a.try_clone().is_ok());
+        assert!(!a.describe().iter().any(|(n, _)| n.ends_with("Machine")));
+        let mut b = Engine::new();
+        b.run(|| assert_eq!(*MACHINE.with(|m| m.0.clone()), 5));
+        b.run(|| MACHINE.with(|m| m.0 = Rc::new(6)));
+        a.run(|| assert_eq!(*MACHINE.with(|m| m.0.clone()), 6));
+        assert_eq!(*MACHINE.with(|m| m.0.clone()), 6);
+    }
+
     fn step(n: i32) {
         COUNT.fetch_add(n, Relaxed);
         LOG.enter().push(COUNT.load(Relaxed));

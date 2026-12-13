@@ -101,7 +101,7 @@ pub(crate) struct Tty {
     hist_count: c_int,
 }
 
-q3shared::global!(static TTY: Tty = Tty {
+q3shared::platform_global!(static TTY: Tty = Tty {
     stdin_active: true,
     ttycon_on: false,
     ttycon_hide: 0,
@@ -541,10 +541,10 @@ EVENT LOOP
 pub const MAX_QUED_EVENTS: usize = 256;
 
 /// The event queue (eventQue, oldest first).
-q3shared::global!(static EVENTS: VecDeque<sysEvent_t> = VecDeque::new(););
+q3shared::platform_global!(static EVENTS: VecDeque<sysEvent_t> = VecDeque::new(););
 
 /// The packet buffer (the C's `packet_received`), held for one receive.
-q3shared::global!(static PACKET_RECEIVED: Vec<u8> = Vec::new(););
+q3shared::platform_global!(static PACKET_RECEIVED: Vec<u8> = Vec::new(););
 
 /// A time of 0 will get the current time
 /// `ptr` is the event's data (a console line with its NUL, or a packet
@@ -678,6 +678,16 @@ pub fn merge_command_line(args: &[std::ffi::OsString]) -> CString {
 
 /// main()'s body: the process's own arguments.
 pub fn sys_main(dedicated: bool, init: impl FnOnce(&CStr), mut frame: impl FnMut()) -> ! {
+    sys_start(dedicated, init);
+    loop {
+        frame(); // Com_Frame
+    }
+}
+
+/// main()'s body up to its frame loop: Com_Init and the console. An
+/// executable that owns its engine as a value (q3client) calls this in the
+/// engine's run, then runs each Com_Frame in a run of its own.
+pub fn sys_start(dedicated: bool, init: impl FnOnce(&CStr)) {
     // A Com_Error unwinds (q3shared::error) without the panic hook; a panic
     // is a bug, and aborts where it happened, as with panic = "abort".
     let report = std::panic::take_hook();
@@ -701,10 +711,6 @@ pub fn sys_main(dedicated: bool, init: impl FnOnce(&CStr), mut frame: impl FnMut
     Sys_ConsoleInputInit();
 
     stdin_nonblocking(true);
-
-    loop {
-        frame(); // Com_Frame
-    }
 }
 
 // main() itself is in q3client and q3server (the executables' crates), so

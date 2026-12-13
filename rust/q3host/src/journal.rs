@@ -92,6 +92,10 @@ struct State {
     rec_count: c_int,
     /// recording after a replay went live: the journal's clock minus the platform's
     offset: c_int,
+    /// the replay went live since [`take_went_live`] last said so
+    went_live: bool,
+    /// replaying: go live once this many bytes of the events file are played
+    seek_at: Option<u64>,
 }
 
 // The journal is the engine's (each thread's, with its own engine's):
@@ -148,6 +152,87 @@ pub fn start(mode: Mode, mut events: Box<dyn Io>, mut data: Box<dyn Io>, seek: O
     *state() = Some(State { events: Some(events), data: Some(data), seek: (mode == Mode::Replay).then_some(seek).flatten(), ..State::default() });
     MODE.store(mode as i32, Relaxed);
     Some(played)
+}
+
+
+/// Where a recording is, for [`resume`]: how far into each file it has
+/// written (everything before is what the engine at this point has done)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mark {
+    pub events: u64,
+    pub data: u64,
+}
+
+/// Where the journal is, at a frame boundary, so that a copy of the engine
+/// made now can be put back here: `Some(Mark)` of a recording (its pending
+/// run of SE_NONE events is written first, so the files hold all the engine
+/// has done); `None` for a replay, whose state (the files' read positions
+/// and the run being repeated) a copy holds itself, and for no journal.
+pub fn mark() -> Option<Mark> {
+    if mode() != Mode::Record {
+        return None;
+    }
+    flush();
+    let mut g = state();
+    let s = g.as_mut()?;
+    Some(Mark { events: s.events.as_mut()?.position()?, data: s.data.as_mut()?.position()? })
+}
+
+/// Whether a replay is under way
+pub fn replaying() -> bool {
+    mode() == Mode::Replay
+}
+
+/// A copy of the engine that was recording at `mark` is put back to it: it
+/// replays the recording's files (`events` and `data`, open for reading at
+/// the mark's positions) up to the events after time `seek`, then goes live
+/// and records on from there (the files are cut where it goes live). The
+/// files it held (the copy's, which take what is written and discard it)
+/// are returned to be closed.
+pub fn resume(events: Box<dyn Io>, data: Box<dyn Io>, seek: c_int) -> Option<(Box<dyn Io>, Box<dyn Io>)> {
+    let mut g = state();
+    let s = g.as_mut()?;
+    let old = (s.events.replace(events)?, s.data.replace(data)?);
+    s.none_run = None;
+    s.repeat = None;
+    s.quit_sent = false;
+    s.rec_start = None;
+    s.rec_count = 0;
+    s.seek = Some(seek);
+    MODE.store(Mode::Replay as i32, Relaxed);
+    Some(old)
+}
+
+/// A replay that is under way goes live after the events at `seek`
+/// (`c_int::MAX`: at its end)
+pub fn set_seek(seek: c_int) {
+    if let Some(s) = state().as_mut() {
+        s.seek = Some(seek);
+    }
+}
+
+/// A replay that is under way goes live once `events` bytes of its events
+/// file are played (a [`Mark`]'s position)
+pub fn set_seek_position(events: u64) {
+    if let Some(s) = state().as_mut() {
+        s.seek_at = Some(events);
+    }
+}
+
+/// How far into the events file the journal is (written or read), if it is
+pub fn events_position() -> Option<u64> {
+    state().as_mut()?.events.as_mut()?.position()
+}
+
+/// The time of the last event the journal has seen (recorded or replayed),
+/// in the journal's clock
+pub fn time() -> c_int {
+    state().as_ref().map_or(0, |s| s.last_time)
+}
+
+/// Whether a replay went live since this was last asked
+pub fn take_went_live() -> bool {
+    state().as_mut().is_some_and(|s| std::mem::take(&mut s.went_live))
 }
 
 /// Writes what is pending of a recording
@@ -233,6 +318,7 @@ fn get_event() -> sysEvent_t {
         let mut g = state();
         if let Some(s) = g.as_mut() {
             ev.evTime = ev.evTime.wrapping_add(s.offset);
+            s.last_time = ev.evTime;
             if ev.evType == SE_NONE {
                 match &mut s.none_run {
                     Some((t, n)) if *t == ev.evTime => *n += 1,
@@ -262,6 +348,15 @@ fn replay_event() -> sysEvent_t {
         return ev;
     }
     let before = s.events.as_mut().and_then(|io| io.position());
+    if let (Some(at), Some(b)) = (s.seek_at, before) {
+        if b >= at {
+            let data_at = s.data.as_mut().and_then(|io| io.position());
+            if go_live(s, before, data_at) {
+                drop(g);
+                return get_event();
+            }
+        }
+    }
     let mut h = [0u8; 24];
     let ok = s.events.as_mut().is_some_and(|io| io.read(&mut h));
     if !ok {
@@ -390,6 +485,8 @@ fn go_live(s: &mut State, events_at: Option<u64>, data_at: Option<u64>) -> bool 
         s.none_run = Some((ev.evTime, s.rec_count - left));
     }
     s.seek = None;
+    s.seek_at = None;
+    s.went_live = true;
     s.offset = s.last_time.wrapping_sub(raw().milliseconds());
     MODE.store(Mode::Record as i32, Relaxed);
     let msg = format!("Journal replay done: live from {} ms\n", s.last_time);

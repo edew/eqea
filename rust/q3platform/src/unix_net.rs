@@ -35,7 +35,7 @@ struct Net {
 }
 
 /// Entered for one step, never across a print.
-q3shared::global!(static NET: Net = Net { ip_socket: None, local_ips: Vec::new() };);
+q3shared::platform_global!(static NET: Net = Net { ip_socket: None, local_ips: Vec::new() };);
 
 //=============================================================================
 

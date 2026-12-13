@@ -553,6 +553,14 @@ fn com_frame_body() -> ComResult<()> {
         }
     }
 
+    // a replay went live (or the engine was put back to an earlier copy of
+    // itself): the sound device has gone on while the engine was elsewhere.
+    // (The keys stay as the journal has them: letting them go would be an
+    // event the journal lacks.)
+    if q3host::journal::take_went_live() && !is_dedicated() {
+        q3cl::host::went_live();
+    }
+
     st().frame_number += 1;
     Ok(())
 }

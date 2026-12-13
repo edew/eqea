@@ -26,6 +26,7 @@ use q3shared::modules::RefImport;
 use q3types::{dma_t, netadr_t, qtime_t, sysEvent_t, vec3_t, RefExport};
 
 pub mod journal;
+pub mod travel;
 
 /// The platform layer (unix_main.c, unix_shared.c, unix_net.c) and a
 /// client's devices (sdl_input.c, sdl_glimp.c, sdl_snd.c): q3platform's

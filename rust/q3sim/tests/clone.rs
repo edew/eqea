@@ -243,3 +243,57 @@ fn bisect_names_the_first_frame_and_field_two_runs_differ_in() {
     assert!(f.b.contains("g_gravity changed to 400"), "{f:?}");
     assert_ne!(f.a, f.b);
 }
+
+/// What quake3's `rewind` does to its engine, without the window: a copy
+/// made while the journal records, put back, replays the recording from where
+/// the copy was to the time asked for (the frames are the ones it played the
+/// first time, the console lines before the time are run again and the ones
+/// after it are not), and goes live there with the journal cut.
+#[test]
+fn a_recording_put_back_to_a_snapshot_replays_to_a_time_and_goes_live() {
+    let base = tmp("rb-base");
+    std::fs::create_dir_all(base.join("demota")).unwrap();
+    std::fs::write(base.join("demota/default.cfg"), "set x 1\n").unwrap();
+    let home = tmp("rb-home");
+    let a: Vec<String> = [
+        "+set", "fs_basepath", base.to_str().unwrap(), "+set", "fs_homepath", home.to_str().unwrap(), "+set", "com_statehash", "1",
+        "+set", "journal", "1", "+set", "journal_name", "rt",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let mut e = SimEngine::new(3, &a).unwrap_or_else(|e| panic!("{e}"));
+    for (ms, line) in [(100, "set foo 1"), (500, "set bar 1"), (900, "set baz 1")] {
+        e.platform().console_at(ms, line);
+    }
+    e.run_until(300).unwrap();
+    let mark = e.with(q3host::journal::mark).unwrap().expect("the journal records");
+    let snap = e.snapshot().unwrap_or_else(|b| panic!("not Clone: {b:?}"));
+    e.run_until(1200).unwrap();
+    let first = hashes(&e, snap.frames());
+    let journal = home.join("demota/rt-journal.dat");
+    let whole = std::fs::metadata(&journal).unwrap().len();
+    let cvar = |e: &mut SimEngine, n: &std::ffi::CStr| e.with(|| qcommon::cvar::Cvar_VariableString(n).into_string().unwrap()).unwrap();
+    assert_eq!(cvar(&mut e, c"baz"), "1");
+
+    // back to the snapshot, to replay as far as 700 ms
+    e.restore(&snap).unwrap();
+    assert_eq!(cvar(&mut e, c"bar"), "", "the copy is as it was at 300 ms");
+    assert!(e.with(|| qcommon::journal::Com_ResumeJournal(mark, 700, None, None)).unwrap(), "the files reopen at the mark");
+    assert!(e.with(q3host::journal::replaying).unwrap());
+    let from = e.history().len();
+    while e.with(q3host::journal::replaying).unwrap() {
+        e.frame().unwrap();
+        assert!(e.history().len() - from < 2000, "it goes live");
+    }
+    let replayed = hashes(&e, from);
+    let n = replayed.len();
+    assert!(n > 50, "{n} frames replayed");
+    assert_eq!(replayed[..n - 1], first[..n - 1], "the frames are the ones played the first time");
+    assert_eq!(cvar(&mut e, c"bar"), "1", "a console line before the time was run again");
+    assert_eq!(cvar(&mut e, c"baz"), "", "and one after it was not");
+    assert!(std::fs::metadata(&journal).unwrap().len() < whole, "the journal is cut where it went live");
+    // and it is live: the platform's own events come in again
+    e.run_until(e.platform().now() + 1500).unwrap();
+    assert_eq!(cvar(&mut e, c"baz"), "1", "the script's line, at its time on the platform's clock");
+}

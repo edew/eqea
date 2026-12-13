@@ -57,6 +57,10 @@ pub struct Global<T: 'static> {
     cell: &'static LocalKey<Cell<State<T>>>,
     init: fn() -> T,
     copy: fn(&T) -> Option<T>,
+    /// whether it is the engine's (lent to the thread an engine runs on,
+    /// copied with it) or the platform's (the thread's own: a window, a
+    /// socket, the terminal: an engine does not hold it)
+    lent: bool,
 }
 
 impl<T> Clone for Global<T> {
@@ -74,7 +78,18 @@ impl<T> Global<T> {
         init: fn() -> T,
         copy: fn(&T) -> Option<T>,
     ) -> Self {
-        Global { cell, init, copy }
+        Global { cell, init, copy, lent: true }
+    }
+
+    /// A state that belongs to the platform (`platform_global!`): it stays
+    /// on its thread when an engine is lent to it or copied
+    #[doc(hidden)]
+    pub const fn new_platform(
+        cell: &'static LocalKey<Cell<State<T>>>,
+        init: fn() -> T,
+        copy: fn(&T) -> Option<T>,
+    ) -> Self {
+        Global { cell, init, copy, lent: false }
     }
 
     /// The state, mutably, through a guard. Entering is exclusive: a second
@@ -103,7 +118,9 @@ impl<T> Global<T> {
     #[cold]
     #[inline(never)]
     fn build(&self) -> Box<T> {
-        engine::register(Box::new(*self));
+        if self.lent {
+            engine::register(Box::new(*self));
+        }
         Box::new((self.init)())
     }
 
@@ -115,7 +132,7 @@ impl<T> Global<T> {
         let b = Box::new((self.init)());
         // a cell that held nothing joins its thread's list; one that is
         // entered, or holds a state, is on it already
-        if let State::Uninit = self.cell.with(|c| c.replace(State::Here(b))) {
+        if let (State::Uninit, true) = (self.cell.with(|c| c.replace(State::Here(b))), self.lent) {
             engine::register(Box::new(*self));
         }
     }
@@ -308,6 +325,25 @@ impl<T> Drop for Entry<T> {
             *self.home.parked.enter() = b.take();
         }
     }
+}
+
+/// `global!` for a state that is the platform's, not the engine's: the
+/// window's input, the terminal, the sockets. It is on its thread for good:
+/// `Engine::run` does not move it and `Engine::try_clone` does not copy it,
+/// so an engine can be put back to an earlier copy of itself while the
+/// platform's resources stay as they are.
+#[macro_export]
+macro_rules! platform_global {
+    ($(#[$m:meta])* $vis:vis static $name:ident: $t:ty = $init:expr;) => {
+        $(#[$m])*
+        $vis static $name: $crate::global::Global<$t> = {
+            ::std::thread_local! {
+                static CELL: ::core::cell::Cell<$crate::global::State<$t>> =
+                    const { ::core::cell::Cell::new($crate::global::State::Uninit) };
+            }
+            $crate::global::Global::new_platform(&CELL, || $init, |_: &$t| None)
+        };
+    };
 }
 
 /// A live borrow of a [`Global`], from [`Global::enter`]: the state itself,

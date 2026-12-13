@@ -162,6 +162,9 @@ pub fn Com_InitJournaling() -> ComResult<()> {
     journal_last.set(Some(Cvar_Get(c"journal_last", last_default, CVAR_INIT)?));
     journal_seek.set(Some(Cvar_Get(c"journal_seek", c"", CVAR_INIT)?));
     Cmd_AddCommand(c"savestate", Com_SaveState_f);
+    Cmd_AddCommand(c"loadstate", Com_LoadState_f);
+    Cmd_AddCommand(c"seek", Com_Seek_f);
+    Cmd_AddCommand(c"rewind", Com_Rewind_f);
 
     // the command line's way of saying it
     let mut asked = false;
@@ -328,6 +331,9 @@ fn Com_SaveState_f() -> ComResult<()> {
         events,
         data,
     };
+    if q3host::travel::enabled() {
+        q3host::travel::request(q3host::travel::Request::Save(name.to_string_lossy().into_owned()));
+    }
     let bytes = state.to_bytes();
     let file = CString::new(format!("{}-state.dat", name.to_string_lossy())).unwrap_or_default();
     FS_WriteFile(&file, &bytes)?;
@@ -358,6 +364,121 @@ fn load_state(name: &str) -> ComResult<bool> {
     }
     com_printf!(c!("Loading %s: frame %i, %i ms\n"), file, state.frame, state.time);
     Ok(true)
+}
+
+
+/// A command that goes back in time needs the loop that runs the engine
+fn travel_or_say(what: &str) -> bool {
+    if q3host::travel::enabled() {
+        return true;
+    }
+    com_printf!(c!("%s: this program keeps no timeline (quake3 does); start it with +replay last +seek MS\n"), CString::new(what).unwrap_or_default());
+    false
+}
+
+/// seek MS: back to the time MS of the session's journal (the `statehash`
+/// lines' clock). Goes forward only to where the session is.
+fn Com_Seek_f() -> ComResult<()> {
+    let arg = Cmd_Argv(1);
+    let Some(ms) = (Cmd_Argc() == 2).then(|| arg.to_str().ok()).flatten().and_then(|a| a.parse::<c_int>().ok()) else {
+        com_printf!(c!("usage: seek <ms>   (the journal's time: now is %i)\n"), q3host::journal::time());
+        return Ok(());
+    };
+    if travel_or_say("seek") {
+        q3host::travel::request(q3host::travel::Request::Seek(ms));
+    }
+    Ok(())
+}
+
+/// rewind [SECONDS]: back SECONDS (10) from now
+fn Com_Rewind_f() -> ComResult<()> {
+    let arg = Cmd_Argv(1);
+    let secs = if Cmd_Argc() < 2 { Some(10.0) } else { arg.to_str().ok().and_then(|a| a.parse::<f64>().ok()) };
+    let Some(secs) = secs.filter(|s| s.is_finite() && *s >= 0.0 && *s < 1e6) else {
+        com_printf!(c!("usage: rewind [seconds]\n"));
+        return Ok(());
+    };
+    if travel_or_say("rewind") {
+        q3host::travel::request(q3host::travel::Request::Rewind((secs * 1000.0) as c_int));
+    }
+    Ok(())
+}
+
+/// loadstate NAME in a running quake3: back to the state `savestate NAME`
+/// kept in memory, or to the time a state file of this session names
+fn Com_LoadState_f() -> ComResult<()> {
+    let name = Cmd_Argv(1);
+    if Cmd_Argc() != 2 || !name.to_str().is_ok_and(plain) {
+        com_printf!(c!("usage: loadstate <name>\n"));
+        return Ok(());
+    }
+    if !q3host::travel::enabled() {
+        com_printf!(c!("loadstate: this program keeps no timeline; start it with +loadstate %s\n"), name);
+        return Ok(());
+    }
+    q3host::travel::request(q3host::travel::Request::Load(name.to_string_lossy().into_owned()));
+    Ok(())
+}
+
+/// Where a saved state file of this session is: the time it was saved at
+/// and how much of the events file it held, if the file is a prefix of the
+/// session's own journal. (A state saved in another session is loaded by
+/// `+loadstate` on the command line, which replays it.)
+pub fn Com_SavedStatePosition(name: &str) -> Result<(c_int, u64), String> {
+    let file = CString::new(format!("{name}-state.dat")).unwrap_or_default();
+    let bytes = FS_ReadFile(&file).ok().flatten().ok_or_else(|| format!("no {}", file.to_string_lossy()))?;
+    let state = SavedState::from_bytes(&bytes).ok_or_else(|| format!("{} is not a saved state", file.to_string_lossy()))?;
+    let (events, data) = journal::so_far().ok_or("no journal is running")?;
+    if !events.starts_with(&state.events) || !data.starts_with(&state.data) {
+        return Err(format!("{} was saved in another session: start with +loadstate {name}", file.to_string_lossy()));
+    }
+    Ok((state.time, state.events.len() as u64))
+}
+
+/// The journal's two files become `events` and `data`: what a state kept
+/// of them, to be played again from where the state was
+pub fn Com_RewriteJournal(events: &[u8], data: &[u8]) -> bool {
+    let name = journal_name.get().string().to_string_lossy().into_owned();
+    let (events_name, data_name) = file_names(&name);
+    FS_WriteFile(&events_name, events).is_ok() && FS_WriteFile(&data_name, data).is_ok()
+}
+
+/// A copy of the engine that was recording at `mark` goes back to it: it
+/// plays the recording's two files from the mark (`rewrite`: first making
+/// them what a state kept of them) and goes live after the events at the
+/// journal time `seek`, or with `stop_at` once that many bytes of the events
+/// file are played (the mark of the state, to go live at it). False (the
+/// copy is as it was) if the files cannot be opened.
+pub fn Com_ResumeJournal(mark: journal::Mark, seek: c_int, stop_at: Option<u64>, rewrite: Option<(&[u8], &[u8])>) -> bool {
+    let name = journal_name.get().string().to_string_lossy().into_owned();
+    let (events_name, data_name) = file_names(&name);
+    // the journal as it was kept with the state, if it is not what is on disk
+    if let Some((events, data)) = rewrite {
+        if !Com_RewriteJournal(events, data) {
+            return false;
+        }
+    }
+    let open_at = |n: &CStr, at: u64| -> Option<Box<dyn Io>> {
+        let (_, h) = FS_FOpenFileRead(n, 1).ok()?;
+        if h == 0 {
+            return None;
+        }
+        if at > 0 && !matches!(FS_Seek(h, at as std::ffi::c_long, FS_SEEK_SET), Ok(0)) {
+            let _ = FS_FCloseFile(h);
+            return None;
+        }
+        Some(Box::new(FsFile { handle: h, name: n.to_owned() }))
+    };
+    let (Some(events), Some(data)) = (open_at(&events_name, mark.events), open_at(&data_name, mark.data)) else {
+        return false;
+    };
+    let Some((mut a, mut b)) = journal::resume(events, data, seek) else { return false };
+    a.close();
+    b.close();
+    if let Some(at) = stop_at {
+        journal::set_seek_position(at);
+    }
+    true
 }
 
 /// Com_Shutdown: writes what is pending and closes the files

@@ -125,10 +125,14 @@ dependency). Each failure prints its seed; `Q3_FUZZ_ITERS=1000000 cargo test
 `q3renderer` (MD3, TGA, BMP, PCX)) runs them longer.
 
 Snapshots and time travel (M5): `cargo test --release -p q3sim` (copies,
-timelines, journals that go live), `harness/hotreload.sh x64-vk` (the
-`last` journal, `+replay last +seek end`, `+loadstate`), and to find where
-two builds or two argument lists part, `harness/bisect.sh BUILD_A BUILD_B
-SCRIPT ARGS...` or `q3sim -bisect` (see M5).
+timelines, journals that go live, a recording put back to a snapshot),
+`harness/hotreload.sh x64-vk` (the `last` journal, `+replay last +seek end`,
+`+loadstate`, and `rewind` and `savestate`/`loadstate` in a running window
+client, on Xvfb with fake X input), `harness/rewind.sh x64-vk` (what a
+rewind costs after five minutes of play, against a replay from the start: two
+jobs, `Q3H_REWIND_PART=play` and `=start`), and to find where two builds or
+two argument lists part, `harness/bisect.sh BUILD_A BUILD_B SCRIPT ARGS...` or
+`q3sim -bisect` (see M5).
 
 `harness/fleet.sh x64-vk` (about 2 minutes) is the whole engine in one
 process: `q3fleet` runs a server and 16 real clients, each an engine on a
@@ -391,9 +395,10 @@ the definition of correct.
   state: the 40 `Global`s, the cvar table and its 197 `CvarCell`s
   (`CELLS`, a `Global` too), the counters, libc's `rand`, the journal, the
   host, the game's lent arrays, botlib's log and libvars, the bg_lib seeds.
-  The platform layer's `Global`s (tty, sockets, SDL input) are in it too;
-  the GPU and audio device (`q3vk`, `q3sdl`'s thread-locals) are the
-  platform's and are not. The modules' state stays behind the module
+  What belongs to the machine is not: the GPU and audio device (`q3vk`,
+  `q3sdl`'s thread-locals) and the platform layer's tty, UDP socket, event
+  queue and SDL input state, which are `platform_global!`s (a `global!` the
+  engine neither lends nor copies: they stay on the thread). The modules' state stays behind the module
   boundary and is in the engine all the same: `Game`, `CgState`, `Ui`,
   botlib's tables and the lent arrays are `Global`s of the thread the
   module runs on, so they move with the engine that called it; a QVM's
@@ -444,14 +449,17 @@ the definition of correct.
     not name; the compiler no longer enforces this where it matters
     (`sv: &mut ServerState` is passed down), and a new subsystem should
     take its state as a parameter.
-- **M5. Snapshots and time travel.** `Engine: Clone`, `seek`, `rewind`,
+- **M5. Snapshots and time travel. Done.** `Engine: Clone`, `seek`, `rewind`,
   `savestate`, a bisect tool, and `cargo build` then `quake3 +replay last
-  +seek end` as the hot-reload loop. **Done, except** cloning a live window
-  client (below).
+  +seek end` as the hot-reload loop. A running `quake3` has them too: the
+  console's `seek MS`, `rewind [SECONDS]`, `savestate NAME` and `loadstate
+  NAME` put its engine back to a snapshot in memory and replay forward, in
+  the same process.
   - *Clone.* Every state of the server and of the client is `Clone`
     (`Engine::try_clone` is `Ok` for q3sim, q3fleet's server and clients,
-    and the headless client). Cvars are handles (`CvarRef(u32)`) into a
-    `CvarArena` that is a `Global` too, so a copy reads its own cvars.
+    the headless client and the window client). Cvars are handles
+    (`CvarRef(u32)`) into a `CvarArena` that is a `Global` too, so a copy
+    reads its own cvars.
     A file handle open for reading is reopened at its offset in the copy,
     one open for writing becomes a discard (a copy has no effects of its
     own); a VM copies its memory (`Vm::duplicate`), the native game's lent
@@ -466,13 +474,66 @@ the definition of correct.
     every frame, also over a journal replay and across the journal's end.
     `cargo test -p q3fleet` plays a fleet again from copies of its engines
     (`Config.rewind_at`) to the same combined hash.
+  - *A live window client.* What stopped it was not the window: the GPU
+    device, the window, the audio stream are plain thread-locals outside the
+    engine already. Five engine states were not `Clone` (the UDP socket, the
+    terminal, SDL input, and two renderer scratch vectors); the first three
+    are the machine's, not the game's, and became `platform_global!`s, the
+    others `Clone`. What is left is a policy for what a restore keeps, and
+    it is this (`q3client/src/timeline.rs`): the loop owns the `Engine` as a
+    value and lends it to the thread one `Com_Frame` at a time; after
+    each frame it takes a snapshot when `Q3_TIMELINE_MS` (5000) of the
+    journal's clock have passed, keeping `Q3_TIMELINE_MAX` (24, about 50 MB
+    each; 0 turns it off), and thinning the older ones (the first and the
+    last three stay). A snapshot of a recording remembers the journal's
+    two file positions (`q3host::journal::Mark`; a snapshot made while
+    replaying holds its own). `seek`/`rewind` ask the loop (`q3host::travel`:
+    a command runs inside the frame it would replace) for a restore:
+    1. the snapshot is cloned (it stays, to be restored again), and its
+       journal files are reopened for reading at the mark, in replay mode
+       with the seek time: the events and the clock come from the journal
+       (`Com_ResumeJournal`), so the replay is the frames of the first
+       pass, at CPU speed;
+    2. the engine's open write handles (the log, a demo) move to the copy
+       (`FS_TakeWriters`, `FS_GiveWriters`), which had discards for them;
+    3. q3vk's textures are made what the copy says. The renderer keeps no
+       pixels (its images name textures by number, `1024 + id`, and a map
+       change or `vid_restart` reuses the numbers), so q3vk keeps the levels,
+       sampler and wrap of every texture in an engine state of its own
+       (`STORE`, shared `Arc` pixels, a version per texture), the gamma
+       ramp too, and `q3vk::resync` deletes the GPU textures the copy does
+       not name or names with other contents and makes the missing ones
+       again; nothing in the renderer changes. The window, the device, the
+       frame buffer, the sound device, the socket and the tty stay as they
+       are; a snapshot made at another frame size is not used;
+    4. the sound mixer starts its count over from the device's position
+       (`S_Resync`), and where the replay goes live the keys stay as the journal
+       has them (letting them go would be an event the journal lacks);
+    5. the replay goes live where asked: the journal is cut there and records
+       on, as `+replay` always did. Snapshots later than the one restored
+       are dropped (the time they were of is no more).
+    A restore is refused while connected to a server in another process or
+    serving a player in one (their clocks do not go back). `savestate NAME`
+    also keeps a snapshot in memory, with the journal so far, and `loadstate
+    NAME` in a running client goes back to it exactly, also forward to a state
+    the ring has since replaced, writing the state's journal back; or, from a
+    file of this session, to its time. A state file of another session loads
+    with `+loadstate NAME` on the command line as before.
+    `harness/hotreload.sh` plays q3dm0, takes a picture, goes to q3dm1 (so
+    that the GPU holds other textures), rewinds 8 s, and checks that every
+    replayed frame has the `statehash` it had the first time and the picture
+    taken in the replayed stretch is the same picture; then `savestate` and
+    `loadstate`. After 300 s of play against 3 bots (lavapipe, Xvfb),
+    `rewind 10` is live again in 3.3 s (the nearest snapshot is 2.9 s of
+    play away: 280 frames replayed at 12 ms), where the replay from the start
+    that `+replay last +seek MS` was takes 280 s (`harness/rewind.sh`).
   - *Savestate.* `savestate NAME` writes `NAME-state.dat`; `+loadstate NAME`
-    loads it. A savestate is not a memory dump (there are 40 states and no
+    loads it. A file is not a memory dump (there are 40 states and no
     serde): it is the journal so far, the command line and the frame, and
-    loading is a replay, at CPU speed, that ends live. The files are named
-    `NAME-journal.dat`, `NAME-journaldata.dat`, `NAME-state.dat` because a
-    restricted client may read only `.cfg .menu .game .dm_68 .dat` from a
-    directory.
+    loading it into a new process is a replay, at CPU speed, that ends live.
+    The files are named `NAME-journal.dat`, `NAME-journaldata.dat`,
+    `NAME-state.dat` because a restricted client may read only `.cfg .menu
+    .game .dm_68 .dat` from a directory.
   - *Journals go live.* `+replay NAME` (journal 2, `journal_name NAME`,
     default seek `end`) plays a journal and, at its end or at `+seek WHEN`
     (milliseconds, or `end`; cvar `journal_seek`), carries on live: the
@@ -493,11 +554,11 @@ the definition of correct.
     BUILD_B SCRIPT ARGS...` does the same on two builds, as two processes:
     the `statehash` streams find the frame, and `com_statehash 2` with
     `q3sim -until FRAME` prints the `statedelta` lines of it.
-  - *Left.* A live window client is not cloned: `quake3`'s platform holds
-    sockets, a tty and the GPU, which are the platform's to re-register (the
-    renderer's CPU states are `Clone`, its Vulkan objects are not copied).
-    `seek` and `rewind` in a running `quake3` are a replay from the start
-    (`+replay last +seek MS`), not a restore.
+  - *Not covered.* A restore replays rendering too (there is no quiet
+    catch-up that skips the draws), so a long gap between snapshots on
+    lavapipe is slow (12 ms a frame); a window resized or a `vid_restart`
+    to another size leaves the earlier snapshots unusable; the snapshot ring
+    is a few GB for a long session at `Q3_TIMELINE_MAX` 24.
 - **M6. The renderer as a function.** `Scene` is a serializable value and
   renderer tests replay scene streams. One representation of draw state
   (wgpu's), static world geometry in a persistent buffer, pipelines built

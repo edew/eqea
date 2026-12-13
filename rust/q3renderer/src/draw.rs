@@ -185,6 +185,7 @@ pub(crate) enum Prim {
     Quads,
 }
 
+#[derive(Clone)]
 struct Scratch {
     verts: Vec<Vertex>,
     idx: Vec<u32>,

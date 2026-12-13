@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 
 mod device;
 
-use device::{DrawState, Level, Push, Texture, Vk, FLAG_CLAMP0_S, FLAG_CLIP};
+use device::{blit, DrawState, Level, Push, SamplerKey, Texture, Vk, FLAG_CLAMP0_S, FLAG_CLIP};
 
 /// The window the frame is shown in: what wgpu makes a surface from, and
 /// its size. q3sdl's winit window is one.
@@ -66,6 +66,105 @@ thread_local! {
 /// `f` on the backend; None before [`qvk_init`] and after [`qvk_shutdown`]
 fn with_vk<R>(f: impl FnOnce(&mut Backend) -> R) -> Option<R> {
     GLOBAL.with(|c| c.borrow_mut().as_mut().map(f))
+}
+
+// ---- what the textures are, as a value ---------------------------------------
+//
+// The GPU's textures are the platform's: they stay when the engine is put
+// back to an earlier copy of itself. What each holds is the engine's: the
+// renderer's images name them (`texnum`), and an earlier copy of the renderer
+// names textures that may since have been deleted, made again with other
+// pixels, or never made. So the contents of every texture the renderer made
+// (the levels it gave, its sampler) are kept in a state of the engine, [`STORE`],
+// which a copy of the engine holds too (the pixels are shared, not copied), and
+// [`resync`] makes the GPU's textures what the engine's store says.
+
+/// What the renderer made a texture of: the levels, the filter and wrap it set
+#[derive(Clone)]
+struct TexRec {
+    /// which contents: a number nothing else has had (see [`VERSION`])
+    version: u64,
+    has_alpha: bool,
+    sampler: SamplerKey,
+    clamp_s: bool,
+    clamp_t: bool,
+    levels: Vec<Option<Level>>,
+}
+
+impl TexRec {
+    fn new() -> TexRec {
+        let t = Texture::new();
+        TexRec { version: 0, has_alpha: t.has_alpha, sampler: t.sampler, clamp_s: false, clamp_t: false, levels: Vec::new() }
+    }
+}
+
+/// The engine's record of the textures and of the gamma ramp
+#[derive(Clone, Default)]
+struct Store {
+    tex: HashMap<u32, TexRec>,
+    gamma: Option<Box<[[u8; 256]; 3]>>,
+}
+
+q3core::global!(static STORE: Store = Store::default(););
+
+/// Counts every change to any texture, in the process: a (texture, version)
+/// is one set of contents, in any copy of the engine
+static VERSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// Whether the textures are kept in [`STORE`] (the memory is the price of
+/// going back in time: an executable that does not asks for none)
+static KEEP: AtomicBool = AtomicBool::new(false);
+
+/// The executable keeps the textures' contents in the engine's state, so
+/// that the engine can be put back to an earlier copy of itself ([`resync`]).
+/// Before the first texture is made.
+pub fn keep_textures(on: bool) {
+    KEEP.store(on, Ordering::Relaxed);
+}
+
+/// Changes a texture's record, and returns its new version (0 if not kept)
+fn record(name: u32, f: impl FnOnce(&mut TexRec)) -> u64 {
+    if !KEEP.load(Ordering::Relaxed) {
+        return 0;
+    }
+    let mut s = STORE.enter();
+    let r = s.tex.entry(name).or_insert_with(TexRec::new);
+    f(r);
+    r.version = VERSION.fetch_add(1, Ordering::Relaxed);
+    r.version
+}
+
+/// The engine was put back to an earlier copy of itself: the GPU's textures
+/// become what its store says. A texture that is not in the store goes, one
+/// whose contents are another version is made again, the rest stay; the
+/// gamma ramp is the store's. (The window, the device and the frame size are
+/// the platform's and stay.) Returns how many textures were made again.
+pub fn resync() -> usize {
+    let store = STORE.enter();
+    with_vk(|g| {
+        g.textures.retain(|n, t| store.tex.get(n).is_some_and(|r| r.version == t.version));
+        let mut made = 0;
+        for (n, r) in &store.tex {
+            if !g.textures.contains_key(n) {
+                g.textures.insert(*n, Texture::rebuilt(r.has_alpha, r.sampler, (r.clamp_s, r.clamp_t), &r.levels, r.version));
+                made += 1;
+            }
+        }
+        match &store.gamma {
+            Some(m) => g.vk.set_gamma(&m[0], &m[1], &m[2]),
+            None => {
+                let id: [u8; 256] = std::array::from_fn(|i| i as u8);
+                g.vk.set_gamma(&id, &id, &id)
+            }
+        }
+        made
+    })
+    .unwrap_or(0)
+}
+
+/// The size the renderer draws at (the frame's, not the window's); None before [`qvk_init`]
+pub fn frame_size() -> Option<(u32, u32)> {
+    with_vk(|g| (g.vk.width, g.vk.height))
 }
 
 fn install(vk: Vk) {
@@ -157,6 +256,11 @@ pub fn qvk_init(init: &Init) -> c_int {
 /// Tear everything down; the window may be destroyed afterwards.
 pub fn qvk_shutdown() {
     uninstall();
+    if KEEP.load(Ordering::Relaxed) {
+        let mut s = STORE.enter();
+        s.tex.clear();
+        s.gamma = None;
+    }
     let n = VALIDATION_ERRORS.load(Ordering::Relaxed);
     log(&format!("q3vk: shut down, validation failures: {n}\n"));
 }
@@ -177,7 +281,12 @@ pub fn qvk_set_swap_interval(interval: c_int) {
 /// (glReadPixels) see the frame before the ramp. Nothing happens before
 /// [`qvk_init`].
 pub fn qvk_set_gamma(red: &[u8; 256], green: &[u8; 256], blue: &[u8; 256]) {
-    with_vk(|g| g.vk.set_gamma(red, green, blue));
+    with_vk(|g| {
+        if KEEP.load(Ordering::Relaxed) {
+            STORE.enter().gamma = Some(Box::new([*red, *green, *blue]));
+        }
+        g.vk.set_gamma(red, green, blue)
+    });
 }
 
 pub use device::{PipeKey, ReadKind, StencilKey, Vertex};
@@ -357,11 +466,22 @@ pub fn tex_image(name: u32, level: u32, width: u32, height: u32, rgba: &[u8], ha
         if width == 0 || height == 0 {
             return;
         }
+        let data = Level { width, height, rgba: Arc::new(rgba[..(width * height * 4) as usize].to_vec()) };
+        let version = record(name, |r| {
+            if level == 0 {
+                r.has_alpha = has_alpha;
+            }
+            if r.levels.len() <= level as usize {
+                r.levels.resize(level as usize + 1, None);
+            }
+            r.levels[level as usize] = Some(data.clone());
+        });
         let t = texture(g, name);
         if level == 0 {
             t.has_alpha = has_alpha;
         }
-        t.set_level(level as usize, Level { width, height, rgba: rgba[..(width * height * 4) as usize].to_vec() });
+        t.set_level(level as usize, data);
+        t.version = version;
     });
 }
 
@@ -372,7 +492,13 @@ pub fn tex_sub_image(name: u32, x: i32, y: i32, width: u32, height: u32, rgba: &
             return;
         }
         if let Some(t) = g.textures.get_mut(&name) {
-            t.sub_image(x, y, Level { width, height, rgba: rgba[..(width * height * 4) as usize].to_vec() });
+            let data = Level { width, height, rgba: Arc::new(rgba[..(width * height * 4) as usize].to_vec()) };
+            t.version = record(name, |r| {
+                if let Some(Some(l0)) = r.levels.get_mut(0) {
+                    blit(l0, x, y, &data);
+                }
+            });
+            t.sub_image(x, y, data);
         }
     });
 }
@@ -381,8 +507,10 @@ pub fn tex_sub_image(name: u32, x: i32, y: i32, width: u32, height: u32, rgba: &
 /// GL_TEXTURE_MAG_FILTER.
 pub fn tex_filter(name: u32, min: FilterMode, mip: Option<MipmapFilterMode>, mag: FilterMode) {
     with_vk(|g| {
-        let s = &mut texture(g, name).sampler;
-        (s.min, s.mip, s.mag) = (min, mip, mag);
+        let version = record(name, |r| (r.sampler.min, r.sampler.mip, r.sampler.mag) = (min, mip, mag));
+        let t = texture(g, name);
+        (t.sampler.min, t.sampler.mip, t.sampler.mag) = (min, mip, mag);
+        t.version = version;
     });
 }
 
@@ -397,22 +525,34 @@ pub enum Wrap {
 
 pub fn tex_wrap(name: u32, wrap: Wrap) {
     with_vk(|g| {
-        let t = texture(g, name);
         let clamp = wrap == Wrap::Clamp;
+        let version = record(name, |r| (r.sampler.clamp, r.clamp_s, r.clamp_t) = (clamp, clamp, clamp));
+        let t = texture(g, name);
         (t.sampler.clamp, t.clamp_s, t.clamp_t) = (clamp, clamp, clamp);
+        t.version = version;
     });
 }
 
 /// GL_TEXTURE_BORDER_COLOR: Vulkan has fixed border colours, opaque white
 /// or transparent black.
 pub fn tex_border_white(name: u32, white: bool) {
-    with_vk(|g| texture(g, name).sampler.border_white = white);
+    with_vk(|g| {
+        let version = record(name, |r| r.sampler.border_white = white);
+        let t = texture(g, name);
+        t.sampler.border_white = white;
+        t.version = version;
+    });
 }
 
 /// glDeleteTextures of one texture
 pub fn delete_texture(name: u32) {
     // wgpu frees the image when the last draw recorded with it is done
-    with_vk(|g| g.textures.remove(&name));
+    with_vk(|g| {
+        if KEEP.load(Ordering::Relaxed) {
+            STORE.enter().tex.remove(&name);
+        }
+        g.textures.remove(&name)
+    });
 }
 
 /// GL_MAX_TEXTURE_SIZE; 0 before qvk_init

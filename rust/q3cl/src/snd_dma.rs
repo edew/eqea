@@ -740,6 +740,20 @@ fn clear_sound_buffer(snd: &mut Sound) {
     devices().snddma_submit(&snd.dma);
 }
 
+/// The sound device went on while the engine was somewhere else (a replay
+/// of earlier frames, or an earlier copy of the engine put back): its play
+/// position is not the one the mixer last saw. Starts the mixer's count
+/// over from where the device is, with nothing playing.
+pub fn S_Resync() {
+    let mut snd = SOUND.enter();
+    if snd.s_soundStarted == 0 {
+        return;
+    }
+    snd.buffers = 0;
+    snd.oldsamplepos = devices().snddma_get_dma_pos();
+    clear_sound_buffer(&mut snd);
+}
+
 pub fn S_StopAllSounds() -> ComResult<()> {
     stop_all_sounds(&mut SOUND.enter())?;
     Ok(())

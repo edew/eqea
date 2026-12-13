@@ -640,6 +640,43 @@ pub fn FS_FCloseFile(f: FileHandle) -> ComResult<()> {
     Ok(())
 }
 
+/// The files an engine has open for writing (the log, a demo being
+/// recorded, the journal), by handle: what a copy of the engine does not
+/// hold (its handles discard), and what the engine put back to a copy
+/// takes over with [`FS_GiveWriters`].
+pub struct Writers(Vec<(usize, FileHandleData)>);
+
+/// Takes the open write handles out of this engine (flushing them): it is
+/// about to be replaced by an earlier copy of itself.
+pub fn FS_TakeWriters() -> Writers {
+    let mut fs = st();
+    let mut out = Vec::new();
+    for (i, h) in fs.fsh.iter_mut().enumerate() {
+        if let Backing::Write(w) = &mut h.file {
+            let _ = w.flush();
+            let pos = w.get_mut().stream_position().unwrap_or(0);
+            let data = std::mem::replace(h, FileHandleData { file: Backing::Discard(pos), ..EMPTY_HANDLE });
+            out.push((i, data));
+        }
+    }
+    Writers(out)
+}
+
+/// Gives the write handles of the engine that was replaced to this copy of
+/// an earlier state, to the handles it holds as discards of the same names:
+/// its log goes on where it was. The rest are dropped (closed).
+pub fn FS_GiveWriters(w: Writers) {
+    let mut fs = st();
+    for (i, data) in w.0 {
+        let same = matches!(fs.fsh[i].file, Backing::Discard(_)) && fs.fsh[i].name == data.name;
+        if same {
+            fs.fsh[i].file = data.file;
+            fs.fsh[i].unbuffered = data.unbuffered;
+            fs.fsh[i].handle_sync = data.handle_sync;
+        }
+    }
+}
+
 pub fn FS_FOpenFileWrite(filename: &CStr) -> ComResult<FileHandle> {
     check_init()?;
     let os_path = FS_BuildOSPath(&homepath(), c"", filename);

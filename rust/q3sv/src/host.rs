@@ -67,3 +67,11 @@ pub fn pc_source_file_and_line(handle: c_int) -> Option<(CString, c_int)> {
     (sv_game::botlib().PC_SourceFileAndLine(handle, &mut filename, &mut line) != 0)
         .then(|| (q3core::cstr_raw::cstr(&filename).to_owned(), line))
 }
+
+/// Whether a player in another process is connected (a state that cannot be
+/// put back to an earlier one: his connection has moved on)
+pub fn has_remote_players() -> bool {
+    use q3types::{NA_BOT, NA_LOOPBACK};
+    let sv = enter();
+    sv.svs.clients.iter().any(|c| c.state != 0 && c.netchan.remoteAddress.type_ != NA_LOOPBACK && c.netchan.remoteAddress.type_ != NA_BOT)
+}

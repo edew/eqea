@@ -32,7 +32,7 @@ pub struct SdlInput {
     pub joystick: bool,
 }
 
-q3shared::global!(pub static SDL_INPUT: SdlInput = SdlInput { mouse_active: false, mouse_dx: 0.0, mouse_dy: 0.0, joystick: false };);
+q3shared::platform_global!(pub static SDL_INPUT: SdlInput = SdlInput { mouse_active: false, mouse_dx: 0.0, mouse_dy: 0.0, joystick: false };);
 
 /// SDL_INPUT, entered for the statement it is used in (event handling
 /// queues events and runs commands between the accesses)
