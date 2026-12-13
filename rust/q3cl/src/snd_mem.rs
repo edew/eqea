@@ -42,6 +42,7 @@ memory management
 /// SND_setup (the C's malloc'd `buffer`), and the free ones as a stack of
 /// indices (the C's `freelist`, chained through the free chunks): the
 /// same chunks come out in the same order.
+#[derive(Clone)]
 pub struct SndMem {
     pub buffer: Vec<sndBuffer>,
     pub free: Vec<u32>,

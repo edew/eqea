@@ -122,6 +122,7 @@ fn dedicated_build() -> bool {
 pub static demo_protocols: [c_int; 4] = [66, 67, 68, 0];
 
 /// Com_BeginRedirect's buffer (its text so far and its size) and flush
+#[derive(Clone)]
 struct Redirect {
     text: Vec<u8>,
     size: usize,
@@ -129,6 +130,7 @@ struct Redirect {
 }
 
 /// common.c's own state.
+#[derive(Clone)]
 struct CommonState {
     /// qconsole.log, once opened
     logfile: FileHandle,

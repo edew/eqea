@@ -6,6 +6,7 @@ use std::ffi::{c_double, c_int, c_long, CString};
 
 /// glibc's `random()` in its default TYPE_3 mode (degree 31, separation 3),
 /// which is what `rand()` and `srand()` run: `r[i] = r[i-3] + r[i-31]`.
+#[derive(Clone)]
 struct Rng {
     r: [u32; 31],
     f: usize,

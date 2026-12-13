@@ -70,6 +70,7 @@ const NO_KEY: Key = Key { down: 0, repeats: 0, binding: None };
 
 /// cl_keys.c's globals: the keys and their bindings, and the console and
 /// chat edit lines with the console's history
+#[derive(Clone)]
 pub struct Keys {
     pub keys: [Key; MAX_KEYS as usize],
     pub anykeydown: qboolean,

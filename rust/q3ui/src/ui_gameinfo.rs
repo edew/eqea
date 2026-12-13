@@ -13,6 +13,7 @@ use super::*;
 const POOLSIZE: c_int = 128 * 1024;
 
 /// The arena and bot infos (Info strings in the pool, by their offset in it)
+#[derive(Clone)]
 pub struct GameInfo {
     ui_botInfos: Vec<usize>,
     ui_arenaInfos: Vec<usize>,
@@ -45,6 +46,7 @@ impl GameInfo {
 }
 
 /// The infos' memory: POOLSIZE bytes, handed out in 32-byte steps
+#[derive(Clone)]
 pub struct Pool {
     memoryPool: Vec<c_char>,
     allocPoint: c_int,

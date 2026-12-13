@@ -17,6 +17,7 @@ pub const PM_INTERMISSION: ::std::ffi::c_uint = 5;
 
 q3zero::zeroed_default! {
 #[repr(C)]
+#[derive(Clone)]
 pub struct console_t {
     pub initialized: qboolean,
     pub text: [::std::ffi::c_short; 32768usize],
@@ -74,6 +75,7 @@ const _: () = {
 
 q3zero::zeroed_default! {
 #[repr(C)]
+#[derive(Clone)]
 pub struct serverStatus_s {
     pub string: [::std::ffi::c_char; 8192usize],
     pub address: netadr_t,
@@ -175,6 +177,7 @@ q3zero::zeroed_default! {
 /// Globals (cl_console.rs's CON ...). The cgame and ui VMs are not here: a
 /// module call must not hold this state, so their handles are
 /// [`cgvm`]/[`uivm`].
+#[derive(Clone)]
 pub struct ClState {
     pub cls: clientStatic_t,
     pub cl: clientActive_t,

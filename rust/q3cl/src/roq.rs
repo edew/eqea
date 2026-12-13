@@ -29,6 +29,7 @@ const QUADS: usize = 32768;
 
 /// The decoder's state: cl_cin.c's s.cin and vq tables, and the picture
 /// size readQuadInfo kept in the video's cin_cache
+#[derive(Clone)]
 pub struct Roq {
     /// both frames, the second at `delta`
     pub frames: Vec<u8>,
@@ -48,6 +49,7 @@ pub struct Roq {
     yuv: YuvTables,
 }
 
+#[derive(Clone)]
 struct YuvTables {
     yy: [i64; 256],
     ub: [i64; 256],

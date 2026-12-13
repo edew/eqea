@@ -773,7 +773,7 @@ pub struct bmodel_t {
 
 /// tr_local.h's world_t, owning its arrays; what pointed into them is an
 /// index.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct world_t {
     pub name: std::ffi::CString,
     pub baseName: std::ffi::CString,
@@ -909,6 +909,7 @@ pub struct backEndState_t {
 /// `numSkins` are the Vecs' lengths; `world` is None when no map is loaded
 /// (the C's NULL), the images, shaders, models and skins are indexed by
 /// [`ImageId`], [`ShaderId`], [`ModelId`], [`SkinId`].
+#[derive(Clone)]
 pub struct trGlobals_t {
     pub registered: qboolean,
     pub visCount: c_int,
@@ -1066,7 +1067,7 @@ pub enum RenderCmd {
     Screenshot { x: c_int, y: c_int, width: c_int, height: c_int, fileName: std::ffi::CString, jpeg: qboolean },
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct renderCommandList_t {
     pub cmds: Vec<RenderCmd>,
     /// the C's bytes used
@@ -1076,6 +1077,7 @@ pub struct renderCommandList_t {
 /// What the front end hands the back end (backEndData[0]): the frame's
 /// entities (slots [`ENT_WORLD`] and [`ENT_2D`] after them), dlights, polys
 /// and draw surfaces, and the command list. R_Init sizes the Vecs.
+#[derive(Clone)]
 pub struct backEndData_t {
     /// MAX_DRAWSURFS
     pub drawSurfs: Vec<drawSurf_t>,

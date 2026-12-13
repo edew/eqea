@@ -6,6 +6,7 @@ use crate::shared::*;
 use q3shared::libc::{c_rand, c_srand};
 
 /// tr_noise.c's file statics, in the [`Renderer`](crate::state::Renderer).
+#[derive(Clone)]
 pub struct Noise {
     pub(crate) s_noise_table: [f32; NOISE_SIZE],
     pub(crate) s_noise_perm: [c_int; NOISE_SIZE],

@@ -66,7 +66,8 @@ macro_rules! ui_cvars {
     (@one $v:ident) => { 1 };
     ($($v:ident: $name:literal, $def:literal, $flags:expr;)*) => {
         /// ui_main.c's vmCvar_t globals
-        pub struct UiCvars {
+        #[derive(Clone)]
+pub struct UiCvars {
             $(pub $v: vmCvar_t,)*
         }
 

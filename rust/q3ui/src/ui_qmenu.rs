@@ -7,6 +7,7 @@ use std::borrow::Cow;
 use super::*;
 
 /// The framework's sounds and slider shaders (Menu_Cache)
+#[derive(Clone)]
 pub struct QMenu {
     pub menu_in_sound: sfxHandle_t,
     pub menu_move_sound: sfxHandle_t,

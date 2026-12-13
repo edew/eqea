@@ -142,7 +142,7 @@ static projectileinfo_struct: structdef_t<projectileinfo_t> = structdef_t { fiel
 
 /// be_ai_weap.c's globals (`BotLibState::weap`): the weapon states (handles
 /// 1 to MAX_CLIENTS) and the weapon configuration.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct WeapState {
     pub botweaponstates: Slots<bot_weaponstate_t>,
     pub weaponconfig: Option<weaponconfig_t>,

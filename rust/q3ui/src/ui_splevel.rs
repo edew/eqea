@@ -87,6 +87,7 @@ menu_items! { levelMenuInfo_t { item_banner: Text, item_leftarrow: Bitmap, item_
 }
 
 /// The level menu's tiers and selection, kept between visits
+#[derive(Clone)]
 pub struct SpLevel {
     selectedArenaSet: c_int,
     selectedArena: c_int,

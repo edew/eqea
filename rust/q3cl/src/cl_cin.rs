@@ -66,6 +66,7 @@ const FILE_SIZE: usize = 65536;
 /// only kind that touches `cls`).
 type Cl<'a, 'b> = &'b mut Option<&'a mut ClState>;
 /// A video handle (the C's cin_cache)
+#[derive(Clone)]
 pub struct cin_cache {
     pub fileName: [c_char; MAX_OSPATH as usize],
     pub CIN_WIDTH: c_int,
@@ -136,6 +137,7 @@ const NO_VIDEO: cin_cache = cin_cache {
 
 /// cl_cin.c's statics: the decoder (s.cin), the video handles and the one
 /// being decoded, and the console's cinematic
+#[derive(Clone)]
 pub struct Cinematics {
     pub roq: Roq,
     /// s.cin.file: the chunk being decoded and the next one's header

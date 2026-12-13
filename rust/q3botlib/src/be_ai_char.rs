@@ -37,7 +37,7 @@ const BOTFILESBASEFOLDER: &CStr = c"botfiles";
 
 /// be_ai_char.c's globals (`BotLibState::character`): the characters,
 /// handles 1 to MAX_CLIENTS (slot 0 is unused).
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct CharState {
     pub botcharacters: Slots<bot_character_t>,
 }

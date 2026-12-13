@@ -107,7 +107,7 @@ const MAXVARS: usize = MAX_MATCHVARIABLES as usize;
 type ChatStates = Slots<Box<bot_chatstate_t>>;
 
 /// be_ai_chat.c's globals (`BotLibState::chat`)
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct ChatState {
     /// the chat files (`ChatIdx`): see the module doc
     pub ichatdata: Vec<Option<bot_ichatdata_t>>,

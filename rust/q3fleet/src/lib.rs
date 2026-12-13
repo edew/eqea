@@ -84,6 +84,13 @@ pub struct Config {
     /// default is a thread each: the engines are values, so the hashes
     /// must not tell
     pub one_thread: bool,
+    /// Needs `one_thread`. At this many seconds into the play every engine
+    /// is copied (with its platform and what the run has seen of it);
+    /// when the run ends it goes back to the copies and plays that stretch
+    /// again, to the end. The report is the second pass's, and
+    /// [`Report::first_pass`] the first's: they must be one (a copy of an
+    /// engine is the engine).
+    pub rewind_at: Option<u32>,
 }
 
 impl Config {
@@ -102,12 +109,13 @@ impl Config {
             jitter_ms: 30,
             native: true,
             one_thread: false,
+            rewind_at: None,
         }
     }
 }
 
 /// What one engine printed, as far as the run keeps it
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Log {
     /// every `statehash` line so far
     hasher: StateHasher,
@@ -171,6 +179,9 @@ pub struct Report {
     pub duplicated: u64,
     /// engines' lines that look like errors, with the engine's number
     pub errors: Vec<(usize, String)>,
+    /// with [`Config::rewind_at`]: the hash of the first pass over the
+    /// stretch that was played twice (`combined` is the second's)
+    pub first_pass: Option<u64>,
 }
 
 /// One engine and what the coordinator keeps of it
@@ -249,7 +260,34 @@ impl Runner {
     }
 }
 
+/// An engine copied, with its platform and its log
+struct NodeSnap {
+    engine: Engine,
+    sim: q3sim::SimState,
+    log: Log,
+}
+
 impl Node {
+    /// A copy of the engine that is run in turn on this thread
+    fn snapshot(&self) -> Result<NodeSnap, String> {
+        let Exec::Inline { runner, .. } = &self.exec else {
+            return Err("rewind_at needs one_thread".into());
+        };
+        let engine = runner.engine.try_clone().map_err(|b| format!("not Clone: {b:?}"))?;
+        Ok(NodeSnap { engine, sim: self.sim.save(), log: self.log.lock().unwrap_or_else(|e| e.into_inner()).clone() })
+    }
+
+    /// Back to a copy (which stays)
+    fn restore(&mut self, snap: &NodeSnap) -> Result<(), String> {
+        let Exec::Inline { runner, .. } = &mut self.exec else {
+            return Err("rewind_at needs one_thread".into());
+        };
+        runner.engine = snap.engine.try_clone().map_err(|b| format!("not Clone: {b:?}"))?;
+        self.sim.load(&snap.sim);
+        *self.log.lock().unwrap_or_else(|e| e.into_inner()) = snap.log.clone();
+        Ok(())
+    }
+
     /// An engine for the server or a client, started with `args`. On a
     /// thread of its own it initializes there; inline, here.
     fn spawn(name: &str, host_kind: Kind, args: Vec<String>, one_thread: bool) -> Node {
@@ -382,6 +420,7 @@ fn tail(e: &Node) -> String {
 }
 
 /// A client's input: a seeded random walk, new commands every 100 ms
+#[derive(Clone)]
 struct Pilot {
     rng: Rng,
     forward: bool,
@@ -535,7 +574,43 @@ pub fn run(cfg: &Config) -> Result<Report, String> {
     let (mut sent, mut dropped, mut duplicated) = (0u64, 0u64, 0u64);
     let mut now: c_int = 0;
     let mut result = Ok(());
-    'run: while now < end {
+    if cfg.rewind_at.is_some() && !cfg.one_thread {
+        return Err("rewind_at needs one_thread".into());
+    }
+    let rewind_ms = cfg.rewind_at.map(|s| play_from + s as c_int * 1000);
+    // the run's own state at the copy: (engines, pilots, network, counters, now)
+    let mut saved: Option<(Vec<NodeSnap>, Vec<Pilot>, Rng, (u64, u64, u64), c_int)> = None;
+    let mut first_pass = None;
+    'run: loop {
+        if now >= end {
+            // a rewind: go back to the copies, once
+            match saved.take() {
+                Some((snaps, p, n, counters, at)) if first_pass.is_none() => {
+                    first_pass = Some(report_of(cfg, &engines, (sent, dropped, duplicated)).combined);
+                    for (e, snap) in engines.iter_mut().zip(&snaps) {
+                        if let Err(m) = e.restore(snap) {
+                            result = Err(m);
+                            break 'run;
+                        }
+                    }
+                    (pilots, net, (sent, dropped, duplicated), now) = (p, n, counters, at);
+                }
+                _ => break,
+            }
+        }
+        if Some(now) == rewind_ms && saved.is_none() && first_pass.is_none() {
+            let mut snaps = Vec::new();
+            for e in &engines {
+                match e.snapshot() {
+                    Ok(s) => snaps.push(s),
+                    Err(m) => {
+                        result = Err(m);
+                        break 'run;
+                    }
+                }
+            }
+            saved = Some((snaps, pilots.clone(), net.clone(), (sent, dropped, duplicated), now));
+        }
         // the clients' input for the next 100 ms
         if now >= play_from && now % 100 == 0 {
             for (p, e) in pilots.iter_mut().zip(engines.iter().skip(1)) {
@@ -604,6 +679,13 @@ pub fn run(cfg: &Config) -> Result<Report, String> {
     }
     result?;
 
+    let mut report = report_of(cfg, &engines, (sent, dropped, duplicated));
+    report.first_pass = first_pass;
+    Ok(report)
+}
+
+/// The report of the run so far
+fn report_of(cfg: &Config, engines: &[Node], (sent, dropped, duplicated): (u64, u64, u64)) -> Report {
     let mut report = Report {
         map: cfg.map.clone(),
         hashes: Vec::new(),
@@ -614,12 +696,13 @@ pub fn run(cfg: &Config) -> Result<Report, String> {
         dropped,
         duplicated,
         errors: Vec::new(),
+        first_pass: None,
     };
     let mut all = StateHasher::new();
     let seconds = engines.iter().map(|e| e.log.lock().unwrap_or_else(|e| e.into_inner()).seconds.len()).min().unwrap_or(0);
     for s in 0..seconds {
         let mut h = StateHasher::new();
-        for e in &engines {
+        for e in engines {
             h.u64(e.log.lock().unwrap_or_else(|e| e.into_inner()).seconds[s]);
         }
         report.per_second.push(h.finish());
@@ -637,5 +720,5 @@ pub fn run(cfg: &Config) -> Result<Report, String> {
         all.u64(*h);
     }
     report.combined = all.finish();
-    Ok(report)
+    report
 }

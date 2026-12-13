@@ -40,6 +40,7 @@ use q3shared::index::Idx;
 ///
 /// The lumps are `Vec`s of their allocated size; the counts stay fields.
 /// The routing caches are a slab, linked by slot number (be_aas_route).
+#[derive(Clone)]
 pub struct AasWorld {
     pub loaded: c_int,
     pub initialized: c_int,

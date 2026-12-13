@@ -52,6 +52,7 @@ const MAX_PATCH_VERTS: usize = 1024;
 /// have the box hull's after the map's own (numPlanes and the like count
 /// the map's), and so do the leaf brushes, which then have each submodel's
 /// brushes; the leaf surfaces have each submodel's surfaces after the map's.
+#[derive(Clone)]
 pub struct clipMap_t {
     pub name: [c_char; 64],
     pub shaders: Vec<dshader_t>,
@@ -88,6 +89,7 @@ pub struct clipMap_t {
 }
 
 /// cm_local.h's cPatch_t
+#[derive(Clone)]
 pub struct cPatch_t {
     pub checkcount: c_int,
     pub surfaceFlags: c_int,
@@ -186,6 +188,7 @@ pub static cm_playerCurveClip: CvarCell = CvarCell::new();
 
 /// The collision code's state other than the clip map: the trace
 /// counters (com_showtrace's) and the load's checksum.
+#[derive(Clone)]
 pub(crate) struct CmState {
     pub(crate) c_pointcontents: c_int,
     pub(crate) c_traces: c_int,

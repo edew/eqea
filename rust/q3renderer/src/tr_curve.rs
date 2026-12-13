@@ -26,6 +26,7 @@ type ErrorTable = [[f32; MGS]; 2];
 const DV0: drawVert_t = drawVert_t { xyz: [0.0; 3], st: [0.0; 2], lightmap: [0.0; 2], normal: [0.0; 3], color: [0; 4] };
 
 /// tr_curve.c's file statics, in the [`Renderer`](crate::state::Renderer).
+#[derive(Clone)]
 pub struct CurveScratch {
     pub(crate) subdivide_ctrl: Ctrl,
     pub(crate) insert_column_ctrl: Ctrl,

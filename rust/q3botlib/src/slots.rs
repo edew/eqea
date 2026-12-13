@@ -5,6 +5,7 @@
 
 use std::ffi::c_int;
 
+#[derive(Clone)]
 pub struct Slots<T> {
     slots: Vec<Option<T>>,
 }

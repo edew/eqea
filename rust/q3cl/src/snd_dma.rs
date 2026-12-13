@@ -113,6 +113,7 @@ const ZERO_LOOP: loopSound_t = loopSound_t {
 /// snd_dma.c's, snd_mix.c's and snd_mem.c's globals. Entered at the entry
 /// points below (S_Update, S_StartSound ...) and passed down; nothing here
 /// calls out to anything that comes back into the sound system.
+#[derive(Clone)]
 pub struct Sound {
     /// the device's ring, as SNDDMA_Init set it up (the device's audio
     /// thread keeps its own copy of what it reads: SNDDMA_Submit copies)

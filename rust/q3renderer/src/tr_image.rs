@@ -52,6 +52,7 @@ use q3shared::q_shared::{Q_stricmp, Q_strlwr, Q_strncpyz};
 
 /// tr_image.c's file statics, in the [`Renderer`]. The images themselves
 /// are `r.tr.images`; the hash table names them by [`ImageId`].
+#[derive(Clone)]
 pub struct ImageState {
     pub(crate) s_intensitytable: [byte; 256],
     pub(crate) s_gammatable: [u8; 256],

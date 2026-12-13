@@ -31,6 +31,14 @@ pub trait GameMemory: Any {
     fn set_client(&mut self, n: usize, p: &playerState_t) -> bool;
     /// For the module to get its own type back from [`take`]
     fn into_any(self: Box<Self>) -> Box<dyn Any>;
+    /// A copy of the arrays, for a copy of the engine
+    fn boxed_clone(&self) -> Box<dyn GameMemory>;
+}
+
+impl Clone for Box<dyn GameMemory> {
+    fn clone(&self) -> Self {
+        self.boxed_clone()
+    }
 }
 
 crate::global!(static LENT: Option<Box<dyn GameMemory>> = None;);

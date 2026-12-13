@@ -65,6 +65,7 @@ pub struct bot_debugpoly_t {
 }
 
 /// The bots' state.
+#[derive(Clone)]
 pub struct BotState {
     /// bot_maxdebugpolys of them, from SV_BotInitBotLib on (None before:
     /// the C's NULL)

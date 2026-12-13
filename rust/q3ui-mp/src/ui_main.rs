@@ -157,6 +157,7 @@ USER INTERFACE MAIN
 /// functions' statics, and ui_shared.c's (`sh`, with the display
 /// context's data: the C's uiInfo.uiDC). It is the host of ui_shared
 /// ([`UiHost`], below): ui_shared's functions take it as their `dc`.
+#[derive(Clone)]
 pub struct UiState {
     /// ui_shared.c's statics and the display context's data (uiInfo.uiDC)
     pub sh: UiShared,
@@ -6286,7 +6287,8 @@ pub fn UI_DrawConnectScreen(ui: &mut UiState, overlay: qboolean) {
 macro_rules! ui_cvars {
     ($($v:ident: $name:expr, $def:expr, $flags:expr;)* @unregistered $($u:ident),*) => {
         q3zero::zeroable! {
-        pub struct UiCvars {
+        #[derive(Clone)]
+pub struct UiCvars {
             $(pub $v: vmCvar_t,)*
             $(pub $u: vmCvar_t,)*
         }

@@ -58,6 +58,7 @@ const CACHE_HEADER_SIZE: usize = 88;
 /// A routing cache (the C's aas_routingcache_t): travel times to its
 /// area from each reachability area of its cluster (an area cache) or
 /// from each portal (a portal cache), and the reachability to take.
+#[derive(Clone)]
 pub struct RoutingCache {
     /// CACHETYPE_AREA or CACHETYPE_PORTAL
     pub type_: c_int,

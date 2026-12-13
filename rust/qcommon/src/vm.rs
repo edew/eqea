@@ -72,6 +72,7 @@ pub type SystemCalls = fn(&Vm, &SyscallArgs) -> ComResult<isize>;
 pub struct VmHandle(usize);
 
 /// A symbol of a module's .map: a name and its profile count.
+#[derive(Clone)]
 struct Symbol {
     profile_count: c_int,
     name: CString,
@@ -79,9 +80,11 @@ struct Symbol {
 
 /// An interpreted module's state: the data segment (mask + 1 bytes, a power
 /// of two) and the prepared code.
+#[derive(Clone)]
 pub(crate) struct Interp {
     pub(crate) mem: RefCell<Vec<u8>>,
-    pub(crate) prepared: Prepared,
+    /// never changes once made: a copy of the module shares it
+    pub(crate) prepared: Rc<Prepared>,
     /// the header's codeLength (bytes of bytecode)
     code_length: c_int,
 }
@@ -97,12 +100,14 @@ enum Native {
     Ui(&'static dyn UiExports),
 }
 
+#[derive(Clone)]
 enum Kind {
     /// a module linked into the executable
     Native(Native),
     Interpreted(Interp),
 }
 
+#[derive(Clone)]
 struct Shared {
     name: CString,
     syscalls: SystemCalls,
@@ -122,6 +127,15 @@ pub struct Vm {
     shared: Rc<Shared>,
 }
 
+impl Vm {
+    /// A module of its own with the state of this one: its data segment,
+    /// registers and profile counts (what [`Clone`] shares, a copy of the
+    /// engine must not)
+    fn duplicate(&self) -> Vm {
+        Vm { shared: Rc::new(Shared::clone(&self.shared)) }
+    }
+}
+
 const MAX_VM: usize = 3;
 
 /// vm.c's state.
@@ -132,6 +146,18 @@ struct VmState {
     /// the VM vm_call is in, and the last one it entered (vmprofile's)
     current: Option<VmHandle>,
     last: Option<VmHandle>,
+}
+
+impl Clone for VmState {
+    /// Each loaded module is copied, not shared: the copy runs on its own memory
+    fn clone(&self) -> VmState {
+        VmState {
+            table: [0, 1, 2].map(|i| self.table[i].as_ref().map(Vm::duplicate)),
+            debug_level: self.debug_level,
+            current: self.current,
+            last: self.last,
+        }
+    }
 }
 
 q3shared::global!(static VMS: VmState = VmState { table: [None, None, None], debug_level: 0, current: None, last: None };);
@@ -231,7 +257,7 @@ impl Vm {
         let prepared = Prepared::new(file)?;
         let code_length = header(file).codeLength;
         let size = image.len() as c_int;
-        let interp = Interp { mem: RefCell::new(image), prepared, code_length };
+        let interp = Interp { mem: RefCell::new(image), prepared: Rc::new(prepared), code_length };
         let vm = Vm::new(name, syscalls, imports, Kind::Interpreted(interp));
         vm.shared.program_stack.set(size);
         Ok(vm)

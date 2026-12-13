@@ -640,6 +640,7 @@ pub fn RB_StageIteratorSky(r: &mut Renderer) {
 }
 
 /// tr_sky.c's file statics, in the [`Renderer`](crate::state::Renderer).
+#[derive(Clone)]
 pub struct SkyState {
     pub(crate) s_cloudTexCoords: [[[[f32; 2]; SKY_SUBDIVISIONS + 1]; SKY_SUBDIVISIONS + 1]; 6],
     pub(crate) s_cloudTexP: [[[f32; SKY_SUBDIVISIONS + 1]; SKY_SUBDIVISIONS + 1]; 6],

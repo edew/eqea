@@ -6,6 +6,7 @@
 use super::*;
 
 /// What the connect screen showed last
+#[derive(Clone)]
 pub struct ConnectState {
     lastConnState: connstate_t,
     lastLoadingText: [c_char; MAX_INFO_VALUE as usize],

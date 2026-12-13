@@ -411,6 +411,13 @@ pub struct StreamState {
     inputs: VecDeque<Event>,
 }
 
+impl Clone for StreamState {
+    /// A copy of the renderer records nothing: it has no effects of its own
+    fn clone(&self) -> Self {
+        StreamState { rec: None, replaying: self.replaying, inputs: self.inputs.clone() }
+    }
+}
+
 impl StreamState {
     pub(crate) const fn new() -> Self {
         StreamState { rec: None, replaying: false, inputs: VecDeque::new() }

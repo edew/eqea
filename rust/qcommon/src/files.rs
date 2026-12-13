@@ -100,12 +100,14 @@ const DEMOGAME: &CStr = c"demota";
 const DEMO_PAK_CHECKSUM: c_uint = 437558517;
 
 /// A pk3 entry: its name (lowercased) and its index in the zip.
+#[derive(Clone)]
 struct FileInPack {
     name: CString,
     index: usize,
 }
 
 /// pack_t, shared by the search path and the operation walking it.
+#[derive(Clone)]
 struct Pack {
     pak_filename: CString,
     pak_basename: CString,
@@ -156,14 +158,19 @@ enum SearchPath {
 
 /// What a handle holds: nothing (free), a buffered file open for reading or
 /// for writing, or a pk3 entry's reader.
+/// A read handle remembers its OS path, to be reopened by a copy of the engine.
 enum Backing {
     None,
-    Read(BufReader<File>),
+    Read(BufReader<File>, Vec<u8>),
     Write(BufWriter<File>),
+    /// what a copy of the engine has of a write handle: it takes what is
+    /// written and discards it (a copy has no effects of its own)
+    Discard(u64),
     Zip(Reader),
 }
 
 /// fileHandleData_t
+#[derive(Clone)]
 struct FileHandleData {
     file: Backing,
     handle_sync: bool,
@@ -213,6 +220,59 @@ struct FsState {
     /// lastValidBase, lastValidGame
     last_valid_base: Vec<u8>,
     last_valid_game: Vec<u8>,
+}
+
+impl Clone for Backing {
+    /// A read handle is reopened at the same place; a write handle's copy
+    /// discards what it is given; a zip entry's reader is its own state
+    /// over the shared, positionally read pk3. A file that cannot be
+    /// reopened is a free handle in the copy.
+    fn clone(&self) -> Backing {
+        match self {
+            Backing::None => Backing::None,
+            Backing::Zip(r) => Backing::Zip(r.clone()),
+            Backing::Discard(n) => Backing::Discard(*n),
+            Backing::Write(w) => {
+                let mut f = w.get_ref();
+                Backing::Discard(f.stream_position().unwrap_or(0) + w.buffer().len() as u64)
+            }
+            Backing::Read(r, path) => {
+                let Ok(mut f) = File::open(os(path)) else { return Backing::None };
+                let mut at = r.get_ref();
+                let pos = at.stream_position().unwrap_or(0).saturating_sub(r.buffer().len() as u64);
+                let _ = f.seek(SeekFrom::Start(pos));
+                Backing::Read(BufReader::new(f), path.clone())
+            }
+        }
+    }
+}
+
+impl Clone for FsState {
+    /// Every field a copy; the packs too, because each keeps what it has
+    /// referenced (their zips, which are read by position, stay shared)
+    fn clone(&self) -> FsState {
+        FsState {
+            gamedir: self.gamedir.clone(),
+            searchpaths: self
+                .searchpaths
+                .iter()
+                .map(|s| match s {
+                    SearchPath::Pack(p) => SearchPath::Pack(Rc::new(Pack::clone(p))),
+                    SearchPath::Dir(d) => SearchPath::Dir(d.clone()),
+                })
+                .collect(),
+            pack_files: self.pack_files,
+            fake_chksum: self.fake_chksum,
+            checksum_feed: self.checksum_feed,
+            fsh: self.fsh.clone(),
+            reordered: self.reordered,
+            server_paks: self.server_paks.clone(),
+            server_referenced_paks: self.server_referenced_paks.clone(),
+            server_referenced_pak_names: self.server_referenced_pak_names.clone(),
+            last_valid_base: self.last_valid_base.clone(),
+            last_valid_game: self.last_valid_game.clone(),
+        }
+    }
 }
 
 q3shared::global!(static FS: FsState = FsState {
@@ -556,7 +616,7 @@ pub fn FS_SV_FOpenFileRead(filename: &CStr) -> ComResult<(c_int, FileHandle)> {
         return Ok((0, 0));
     };
     let len = stream_len(&mut file);
-    let f = install(Backing::Read(BufReader::new(file)), filename.to_bytes())?;
+    let f = install(Backing::Read(BufReader::new(file), os_path.clone()), filename.to_bytes())?;
     Ok((len, f))
 }
 
@@ -756,7 +816,7 @@ pub fn FS_FOpenFileRead(filename: &CStr, unique_file: c_int) -> ComResult<(c_int
                     st().fake_chksum = r;
                 }
                 let len = stream_len(&mut file);
-                let f = install(Backing::Read(BufReader::new(file)), name)?;
+                let f = install(Backing::Read(BufReader::new(file), netpath.to_bytes().to_vec()), name)?;
                 if fs_debug.get().integer() != 0 {
                     pr(&format!(
                         "FS_FOpenFileRead: {} (found in '{}/{}')\n",
@@ -779,7 +839,7 @@ pub fn FS_FOpenFileRead(filename: &CStr, unique_file: c_int) -> ComResult<(c_int
 fn read_backing(b: &mut Backing, buf: &mut [u8]) -> c_int {
     match b {
         Backing::Zip(r) => r.read(buf),
-        Backing::Read(r) => {
+        Backing::Read(r, _) => {
             let len = buf.len();
             let mut done = 0;
             let mut tries = 0;
@@ -847,6 +907,8 @@ pub fn FS_Write(buffer: &[u8], hnd: FileHandle) -> ComResult<c_int> {
             if !failed && flush {
                 let _ = w.flush();
             }
+        } else if let Backing::Discard(n) = &mut h.file {
+            *n += buffer.len() as u64;
         } else {
             failed = !buffer.is_empty();
         }
@@ -893,8 +955,16 @@ fn seek_backing(h: &mut FileHandleData, offset: c_long, origin: c_int) -> ComRes
                 _ => return com_err!(ERR_FATAL, c!("Bad origin in FS_Seek\n")),
             };
             let r = match file {
-                Backing::Read(r) => r.seek(pos),
+                Backing::Read(r, _) => r.seek(pos),
                 Backing::Write(w) => w.seek(pos),
+                Backing::Discard(n) => {
+                    *n = match pos {
+                        SeekFrom::Start(p) => p,
+                        SeekFrom::Current(d) => n.saturating_add_signed(d),
+                        SeekFrom::End(_) => *n,
+                    };
+                    Ok(*n)
+                }
                 _ => unreachable!(),
             };
             Ok(if r.is_ok() { 0 } else { -1 })
@@ -1840,8 +1910,9 @@ pub fn FS_FTell(f: FileHandle) -> ComResult<c_int> {
     let mut fs = st();
     Ok(match &mut fs.fsh[i].file {
         Backing::Zip(r) => r.tell(),
-        Backing::Read(r) => r.stream_position().unwrap_or(u64::MAX) as c_int,
+        Backing::Read(r, _) => r.stream_position().unwrap_or(u64::MAX) as c_int,
         Backing::Write(w) => w.stream_position().unwrap_or(u64::MAX) as c_int,
+        Backing::Discard(n) => *n as c_int,
         Backing::None => -1,
     })
 }

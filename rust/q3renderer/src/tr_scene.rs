@@ -14,6 +14,7 @@ use crate::tr_shader::R_GetShaderByHandle;
 use q3shared::q_math::AddPointToBounds;
 
 /// tr_scene.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
+#[derive(Clone)]
 pub struct SceneState {
     pub(crate) r_firstSceneDrawSurf: c_int,
     pub(crate) r_numdlights: c_int,

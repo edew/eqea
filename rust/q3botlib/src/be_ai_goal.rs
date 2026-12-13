@@ -120,7 +120,7 @@ pub(crate) static iteminfo_struct: structdef_t<iteminfo_t> = structdef_t { field
 /// be_ai_goal.c's globals (`BotLibState::goal`): the goal states (handles 1
 /// to MAX_CLIENTS), the item configuration, the level items and the map's
 /// locations and camp spots.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct GoalState {
     pub botgoalstates: Slots<bot_goalstate_t>,
     /// item configuration

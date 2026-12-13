@@ -46,6 +46,7 @@ fn u32_at(b: &[u8], at: usize) -> u32 {
 }
 
 /// An entry of the central directory.
+#[derive(Clone)]
 pub struct Entry {
     /// the name as stored, cut to 256 bytes
     pub name: Vec<u8>,
@@ -60,6 +61,7 @@ pub struct Entry {
 }
 
 /// An open pk3.
+#[derive(Clone)]
 pub struct Zip {
     file: Rc<File>,
     /// the count the end record gives, which can be more than `entries`
@@ -151,6 +153,7 @@ impl Zip {
 }
 
 /// An entry being read.
+#[derive(Clone)]
 pub struct Reader {
     file: Rc<File>,
     method: u16,
@@ -163,6 +166,7 @@ pub struct Reader {
     stream: Option<Stream>,
 }
 
+#[derive(Clone)]
 struct Stream {
     /// the next compressed byte in the file
     pos: u64,

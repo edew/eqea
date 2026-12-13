@@ -22,6 +22,7 @@ const SPIN_SPEED: f32 = 0.9;
 const COAST_TIME: c_int = 1000;
 
 /// The player model's animation clock
+#[derive(Clone)]
 pub struct PlayersAnim {
     dp_realtime: c_int,
     jumpHeight: f32,

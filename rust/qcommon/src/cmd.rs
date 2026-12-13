@@ -50,6 +50,7 @@ const EXEC_APPEND: c_int = 2;
 
 /// cmd.c's state: the command buffer, the tokenizer's argv and the
 /// command table.
+#[derive(Clone)]
 pub struct CmdState {
     /// cmd_wait: frames left before the buffer runs again
     wait: c_int,
@@ -70,6 +71,7 @@ pub struct CmdState {
 }
 
 /// cmd_function_t in cmd.c.
+#[derive(Clone)]
 struct CmdFunction {
     name: CString,
     /// None: completion only, the cgame or game handles it

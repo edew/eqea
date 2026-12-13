@@ -79,6 +79,7 @@ use qcommon::vm::VmHandle;
 pub use gamemem::GameMem;
 
 /// The server's state.
+#[derive(Clone)]
 pub struct ServerState {
     /// persistant server info
     pub svs: ServerStatic,
@@ -231,6 +232,7 @@ pub fn park<R>(sv: &mut ServerState, f: impl FnOnce() -> R) -> R {
 }
 
 /// server.h's serverStatic_t: what persists across maps.
+#[derive(Clone)]
 pub struct ServerStatic {
     /// sv_init has completed
     pub initialized: bool,
@@ -279,6 +281,7 @@ impl ServerStatic {
 }
 
 /// A client slot: server.h's client_t, and its netchan queue.
+#[derive(Clone)]
 pub struct Client {
     pub state: clientState_t,
     /// name = value pairs
@@ -418,6 +421,7 @@ pub enum SvState {
 }
 
 /// server.h's server_t: the level.
+#[derive(Clone)]
 pub struct Server {
     pub state: SvState,
     pub restarting: bool,

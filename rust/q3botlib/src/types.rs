@@ -205,6 +205,7 @@ pub struct indent_t {
 
 /// A source: the stack of scripts it reads (#include pushes), unread
 /// tokens, its defines, the #if levels. Stacks have the top last.
+#[derive(Clone)]
 pub struct source_t {
     pub filename: [c_char; 1024],
     pub includepath: [c_char; 1024],

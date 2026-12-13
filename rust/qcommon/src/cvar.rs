@@ -48,6 +48,7 @@ pub static cvar_cheats: CvarCell = CvarCell::new();
 pub static cvar_modifiedFlags: LocalI32 = q3shared::local_i32!(0);
 
 /// cvar.c's table.
+#[derive(Clone)]
 pub struct CvarState {
     /// cvar_indexes: every cvar made, in order; the VMs' handles index it
     slots: Vec<CvarSlot>,

@@ -48,6 +48,7 @@ pub(crate) const MAX_SOURCEFILES: usize = 64;
 /// l_precomp.c's globals (`BotLibState::precomp`), with l_script.c's
 /// `basefolder` (set by PC_SetBaseFolder before each LoadSourceFile; a
 /// source keeps the one it was loaded with for its #includes).
+#[derive(Clone)]
 pub struct Precomp {
     /// global defines added to every source loaded, in the C's list order
     pub globaldefines: Vec<define_t>,

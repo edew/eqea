@@ -21,6 +21,13 @@ struct LogFile {
     numwrites: i32,
 }
 
+impl Clone for LogFile {
+    /// A copy of the engine has no log file open: it has no effects of its own
+    fn clone(&self) -> LogFile {
+        LogFile { filename: self.filename, fp: None, numwrites: self.numwrites }
+    }
+}
+
 // l_log.c's `logfile`: a leaf (it calls nothing back into the botlib while
 // locked), so a safe static that `Log_Write!` reaches from anywhere.
 q3shared::global!(static LOG: LogFile = LogFile { filename: [0; MAX_LOGFILENAMESIZE], fp: None, numwrites: 0 };);

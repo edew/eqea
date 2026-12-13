@@ -34,11 +34,13 @@ impl Io for FsFile {
     fn flush(&mut self) {
         let _ = FS_ForceFlush(self.0);
     }
-}
-
-impl Drop for FsFile {
-    fn drop(&mut self) {
+    fn close(&mut self) {
         let _ = FS_FCloseFile(self.0);
+    }
+    /// The handle is the engine's own (its filesystem state is copied with
+    /// it): the same number is the copy's file
+    fn boxed_clone(&self) -> Box<dyn Io> {
+        Box::new(FsFile(self.0))
     }
 }
 

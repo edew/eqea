@@ -405,6 +405,7 @@ pub fn NET_CompareBaseAdr(a: netadr_t, b: netadr_t) -> c_int {
 
 /// The network layer's state: the packets on their way to each socket
 /// (NS_CLIENT, NS_SERVER).
+#[derive(Clone)]
 pub struct NetState {
     loopbacks: [VecDeque<LoopMsg>; 2],
 }
@@ -413,6 +414,7 @@ q3shared::global!(static NET: NetState = NetState { loopbacks: [VecDeque::new(),
 
 /// One loopback packet: its bytes (at most MAX_PACKETLEN of them) and the
 /// length it was sent with.
+#[derive(Clone)]
 struct LoopMsg {
     data: Vec<u8>,
     datalen: c_int,

@@ -88,6 +88,7 @@ pub struct patchCollide_t {
 /// cm_patch.c's working state: the planes and facets of the patch being
 /// built, the per-plane arrays of a point trace, and what
 /// CM_DrawDebugSurface shows.
+#[derive(Clone)]
 struct PatchState {
     planes: Vec<patchPlane_t>,
     facets: Vec<facet_t>,

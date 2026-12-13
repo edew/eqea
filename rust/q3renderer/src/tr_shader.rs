@@ -61,6 +61,7 @@ use std::rc::Rc;
 /// tr_shader.c's file statics that outlive a registration, in the
 /// [`Renderer`](crate::state::Renderer). (The working `shader`, `stages`
 /// and `texMods` are a [`Work`].)
+#[derive(Clone)]
 pub struct ShaderState {
     /// the combined, compressed text of all the .shader files (with its NUL)
     pub(crate) s_shaderText: Option<Rc<[c_char]>>,

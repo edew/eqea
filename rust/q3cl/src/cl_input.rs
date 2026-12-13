@@ -61,6 +61,7 @@ const ZERO_KBUTTON: kbutton_t = kbutton_t { down: [0; 2], downtime: 0, msec: 0, 
 
 /// cl_input.c's globals: the frame time the button fractions are taken
 /// of, and the buttons
+#[derive(Clone)]
 pub struct Input {
     pub frame_msec: u32,
     pub old_com_frameTime: c_int,

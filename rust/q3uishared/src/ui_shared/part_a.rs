@@ -48,6 +48,7 @@ pub const MEM_POOL_SIZE: c_int = 1024 * 1024;
 /// memory and string pools they live in, the open-menu stack, the mouse
 /// capture, the key bindings, and *DC's data. The host module owns one
 /// and lends it through `UiHost::sh`.
+#[derive(Clone)]
 pub struct UiShared {
     pub scrollInfo: scrollInfo_t,
     /// The C's `static void (*captureFunc)(void *p)` (Scroll_ListBox_AutoFunc,

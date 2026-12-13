@@ -46,6 +46,7 @@ pub struct errorMessage_t {
 q3zero::zeroable! {
 /// s_main and s_errorMessage: the state of both menus (Main_MenuDraw
 /// draws either, reading both)
+#[derive(Clone)]
 pub struct MainMenus {
     pub main: mainmenu_t,
     pub error: errorMessage_t,

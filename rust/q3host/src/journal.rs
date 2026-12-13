@@ -44,9 +44,20 @@ pub trait Io: Send {
     /// Fills `buf`; false at the end of the file
     fn read(&mut self, buf: &mut [u8]) -> bool;
     fn flush(&mut self);
+    /// Closes the file (Com_Shutdown: an `Io` is not closed by dropping it,
+    /// so that dropping a copy of the engine closes nothing in another)
+    fn close(&mut self) {}
+    /// The same file at the same place, for a copy of the engine
+    fn boxed_clone(&self) -> Box<dyn Io>;
 }
 
-#[derive(Default)]
+impl Clone for Box<dyn Io> {
+    fn clone(&self) -> Self {
+        self.boxed_clone()
+    }
+}
+
+#[derive(Default, Clone)]
 struct State {
     events: Option<Box<dyn Io>>,
     data: Option<Box<dyn Io>>,
@@ -90,6 +101,8 @@ pub fn start(mode: Mode, mut events: Box<dyn Io>, mut data: Box<dyn Io>) -> bool
         Mode::Replay => {
             let (mut a, mut b) = ([0u8; 8], [0u8; 8]);
             if !events.read(&mut a) || !data.read(&mut b) || &a != MAGIC_EVENTS || &b != MAGIC_DATA {
+                events.close();
+                data.close();
                 return false;
             }
         }
@@ -114,7 +127,11 @@ pub fn finish() {
         }
     }
     MODE.store(0, Relaxed);
-    *state() = None;
+    if let Some(mut s) = state().take() {
+        for io in [s.events.as_mut(), s.data.as_mut()].into_iter().flatten() {
+            io.close();
+        }
+    }
 }
 
 fn fatal(msg: &str) -> ! {

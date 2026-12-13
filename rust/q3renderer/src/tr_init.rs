@@ -52,6 +52,7 @@ use crate::tr_world::R_inPVS;
 use q3shared::cvar::{CvarCell, CvarRef};
 
 /// tr_init.c's file statics, in the [`Renderer`](crate::state::Renderer).
+#[derive(Clone)]
 pub struct InitState {
     pub(crate) max_polys: c_int,
     pub(crate) max_polyverts: c_int,

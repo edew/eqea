@@ -29,6 +29,7 @@ use q3core::cstr_raw::cstr;
 /// ai_cmd.c, ai_team.c and ai_chat.c (and their functions' `static`s), in
 /// [`Game`]'s `ai`. The vmCvar_t globals stay statics (the engine writes
 /// them in trap_Cvar_Update).
+#[derive(Clone)]
 pub struct Ai {
     /// the bot states, by client number (a bot's slot `bs: usize`; G_Alloc
     /// counts each, a Box holds it); `g.bs(bs)` is the C's `bs->`

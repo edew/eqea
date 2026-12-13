@@ -47,7 +47,7 @@ use crate::l_precomp::*;
 use crate::shared::*;
 
 /// All the botlib's state (the C's globals of each file), in one Global
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct BotLibState {
     /// be_aas_*.c's `aasworld`
     pub aas: AasWorld,

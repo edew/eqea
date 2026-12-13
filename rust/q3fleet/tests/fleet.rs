@@ -45,3 +45,38 @@ fn three_runs_of_four_clients_agree() {
     assert!(a.errors.is_empty(), "{:?}", a.errors);
     assert!(a.dropped > 0 && a.duplicated > 0, "the network was lossy");
 }
+
+/// Every engine of a fleet (a server and four clients, each a copy of a
+/// value, the clients' cgame and ui included) is copied part-way through
+/// the play; the run ends, goes back to the copies and plays that stretch
+/// again. The second pass is the first, to the hash, and is the run that
+/// never copied anything.
+#[test]
+fn a_fleet_played_again_from_copies_of_its_engines_is_the_same_run() {
+    let Some(paks) = paks() else {
+        eprintln!("no paks: skipped");
+        return;
+    };
+    let base = paks.parent().unwrap().to_owned();
+    let tmp = std::env::temp_dir().join(format!("q3fleet-rewind-{}", std::process::id()));
+    let mut plain = Config::new(base.clone(), tmp.join("plain"), "q3dm1");
+    plain.clients = 4;
+    plain.seconds = 8;
+    plain.one_thread = true;
+    let mut rewound = plain.clone();
+    rewound.homebase = tmp.join("rewound");
+    rewound.rewind_at = Some(3);
+    // a copy of a client's state is built on the stack before it is boxed:
+    // the engines are run on a thread with the stack the fleet's own have
+    let (a, b) = std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(move || (run(&plain).unwrap_or_else(|e| panic!("{e}")), run(&rewound).unwrap_or_else(|e| panic!("{e}"))))
+        .unwrap()
+        .join()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&tmp);
+    assert_eq!(b.first_pass, Some(a.combined), "the first pass is the run without copies");
+    assert_eq!(b.combined, a.combined, "and so is the second");
+    assert_eq!(a.hashes, b.hashes);
+    assert_eq!(b.entered, 4);
+}

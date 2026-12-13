@@ -98,7 +98,7 @@ const MODELTYPE_FUNC_DOOR: c_int = 3;
 const MODELTYPE_FUNC_STATIC: c_int = 4;
 
 /// be_ai_move.c's globals: the subsystem's state, `BotLibState::mv`.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct MoveState {
     pub sv_maxstep: LibVarRef,
     pub sv_maxbarrier: LibVarRef,

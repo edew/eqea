@@ -7,6 +7,7 @@ use crate::types::*;
 use q3shared::global::{Entered, Global};
 use q3shared::modules::{RefImport, Slot};
 
+#[derive(Clone)]
 pub struct Renderer {
     /// tr_init.c's `glConfig`: GLimp_Init fills it in
     /// ([`Platform::glimp_init`](crate::platform::Platform)); the client gets a copy at BeginRegistration

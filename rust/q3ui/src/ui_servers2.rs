@@ -207,6 +207,7 @@ menu_items! { arenaservers_t { banner: Text, master: List, gametype: List, sortk
 }
 
 /// One server list (the C's g_<name>serverlist and g_num<name>servers)
+#[derive(Clone)]
 pub struct ServerList {
     nodes: Vec<servernode_t>,
     num: c_int,
@@ -220,6 +221,7 @@ const LIST_FAVORITE: usize = 2;
 const LIST_MPLAYER: usize = 3;
 
 /// The server lists (kept between visits of the browser) and its filters
+#[derive(Clone)]
 pub struct Servers {
     lists: Vec<ServerList>,
     g_servertype: c_int,

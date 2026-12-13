@@ -22,6 +22,7 @@ use crate::types::*;
 q3shared::global!(static FRAME: FrameRefdefs = FrameRefdefs { h: StateHasher::new(), count: 0, items: Vec::new(), names: BTreeMap::new(), regs: Vec::new(), reg_h: StateHasher::new(), last_regs: Vec::new() };);
 
 /// What the cgame put in a scene, in the order it did
+#[derive(Clone)]
 enum SceneItem {
     Clear,
     Ent(refEntity_t, String),
@@ -30,6 +31,7 @@ enum SceneItem {
     Refdef(refdef_t),
 }
 
+#[derive(Clone)]
 struct FrameRefdefs {
     h: StateHasher,
     count: u32,

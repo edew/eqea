@@ -17,6 +17,7 @@ use q3shared::q_shared::{Q_stricmp, Q_strncpyz};
 
 /// tr_font.c's registered fonts (registeredFont[], registeredFontCount),
 /// in the [`Renderer`](crate::state::Renderer).
+#[derive(Clone)]
 pub struct Fonts {
     pub(crate) registered: Vec<fontInfo_t>,
 }

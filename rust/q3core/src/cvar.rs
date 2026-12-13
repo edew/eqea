@@ -14,33 +14,55 @@
 //! under a mutex that [`CvarSlot`] replaces when the cvar is set.
 
 use core::ffi::{c_int, CStr};
+use std::collections::HashSet;
 use std::ffi::CString;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::Mutex;
 
 /// What readers see of a cvar
+#[derive(Clone)]
 struct CvarData {
-    name: CString,
+    /// interned: a name never changes, and is shared by every engine
+    name: &'static CStr,
     /// `cvar_restart` threw the user-created cvar out: it reads as unnamed
-    cleared: AtomicBool,
-    string: Mutex<CString>,
-    flags: AtomicI32,
-    modified: AtomicBool,
-    modification_count: AtomicI32,
-    value: AtomicU32,
-    integer: AtomicI32,
+    cleared: bool,
+    string: CString,
+    flags: c_int,
+    modified: bool,
+    modification_count: c_int,
+    value: f32,
+    integer: c_int,
 }
 
-/// A registered cvar: what `Cvar_Get` returned. Copy, and safe to read.
-#[derive(Clone, Copy)]
-pub struct CvarRef(&'static CvarData);
+/// Every cvar's readable storage, by [`CvarRef`]. It is the engine's, like
+/// any state: a copy of the engine has a copy of each cvar, and the same
+/// handles read it.
+#[derive(Clone, Default)]
+struct CvarArena(Vec<CvarData>);
 
-impl PartialEq for CvarRef {
-    fn eq(&self, o: &CvarRef) -> bool {
-        std::ptr::eq(self.0, o.0)
+crate::global! {
+    static ARENA: CvarArena = CvarArena::default();
+}
+
+/// The one copy of each cvar name (names are immutable, so a copy of an
+/// engine shares them)
+fn intern(name: &CStr) -> &'static CStr {
+    static NAMES: Mutex<Option<HashSet<&'static CStr>>> = Mutex::new(None);
+    let mut g = NAMES.lock().unwrap_or_else(|e| e.into_inner());
+    let set = g.get_or_insert_with(HashSet::new);
+    if let Some(n) = set.get(name) {
+        return n;
     }
+    let n: &'static CStr = Box::leak(name.to_owned().into_boxed_c_str());
+    set.insert(n);
+    n
 }
-impl Eq for CvarRef {}
+
+/// A registered cvar: what `Cvar_Get` returned. Copy, and safe to read: a
+/// handle into the running engine's cvars, not a pointer, so it means the
+/// same cvar in a copy of the engine.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct CvarRef(u32);
 
 impl std::fmt::Debug for CvarRef {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -49,55 +71,55 @@ impl std::fmt::Debug for CvarRef {
 }
 
 impl CvarRef {
-    fn get(self) -> &'static CvarData {
-        self.0
+    fn read<R>(self, f: impl FnOnce(&CvarData) -> R) -> R {
+        ARENA.with(|a| f(&a.0[self.0 as usize]))
+    }
+
+    fn write<R>(self, f: impl FnOnce(&mut CvarData) -> R) -> R {
+        ARENA.with(|a| f(&mut a.0[self.0 as usize]))
     }
 
     pub fn integer(self) -> c_int {
-        self.get().integer.load(Relaxed)
+        self.read(|d| d.integer)
     }
 
     pub fn value(self) -> f32 {
-        f32::from_bits(self.get().value.load(Relaxed))
+        self.read(|d| d.value)
     }
 
     pub fn flags(self) -> c_int {
-        self.get().flags.load(Relaxed)
+        self.read(|d| d.flags)
     }
 
     pub fn modified(self) -> bool {
-        self.get().modified.load(Relaxed)
+        self.read(|d| d.modified)
     }
 
     /// Clears or sets the `modified` flag, as the C's `x->modified = qfalse`.
     pub fn set_modified(self, m: bool) {
-        self.get().modified.store(m, Relaxed)
+        self.write(|d| d.modified = m)
     }
 
     /// The cvar's name (empty once `cvar_restart` threw it out).
     pub fn name(self) -> &'static CStr {
-        let d = self.get();
-        if d.cleared.load(Relaxed) {
-            c""
-        } else {
-            &d.name
-        }
+        self.read(|d| if d.cleared { c"" } else { d.name })
     }
 
     /// A copy of the current string value.
     pub fn string(self) -> CString {
-        self.get().string.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.read(|d| d.string.clone())
     }
 
     /// Whether the string value equals `s` (no copy).
     pub fn string_eq(self, s: &CStr) -> bool {
-        *self.get().string.lock().unwrap_or_else(|e| e.into_inner()) == *s
+        self.read(|d| *d.string == *s)
     }
 }
 
 /// The owner of one registered cvar's storage: its strings, which it
 /// replaces without leaking, and the registered [`CvarData`] the
 /// [`CvarRef`]s read. cvar.c's table (qcommon) is the only user.
+#[derive(Clone)]
 pub struct CvarSlot {
     var: CvarRef,
     name: Option<CString>,
@@ -111,17 +133,21 @@ impl CvarSlot {
     /// set and the modification count is 1, as Cvar_Get makes it.
     pub fn new(name: &CStr, value: &CStr, flags: c_int) -> CvarSlot {
         let data = CvarData {
-            name: name.to_owned(),
-            cleared: AtomicBool::new(false),
-            string: Mutex::new(value.to_owned()),
-            flags: AtomicI32::new(flags),
-            modified: AtomicBool::new(true),
-            modification_count: AtomicI32::new(1),
-            value: AtomicU32::new(0),
-            integer: AtomicI32::new(0),
+            name: intern(name),
+            cleared: false,
+            string: value.to_owned(),
+            flags,
+            modified: true,
+            modification_count: 1,
+            value: 0.0,
+            integer: 0,
         };
+        let id = ARENA.with(|a| {
+            a.0.push(data);
+            a.0.len() - 1
+        });
         let mut slot = CvarSlot {
-            var: CvarRef(Box::leak(Box::new(data))),
+            var: CvarRef(id as u32),
             name: Some(name.to_owned()),
             string: CString::default(),
             reset: value.to_owned(),
@@ -129,10 +155,6 @@ impl CvarSlot {
         };
         slot.set_string(value);
         slot
-    }
-
-    fn data(&self) -> &'static CvarData {
-        self.var.get()
     }
 
     pub fn var(&self) -> CvarRef {
@@ -161,28 +183,30 @@ impl CvarSlot {
     }
 
     pub fn set_flags(&mut self, flags: c_int) {
-        self.data().flags.store(flags, Relaxed);
+        self.var.write(|d| d.flags = flags);
     }
 
     pub fn modification_count(&self) -> c_int {
-        self.data().modification_count.load(Relaxed)
+        self.var.read(|d| d.modification_count)
     }
 
     /// `modified = qtrue; modificationCount++` (wrapping)
     pub fn mark_modified(&mut self) {
-        let d = self.data();
-        d.modified.store(true, Relaxed);
-        d.modification_count.store(d.modification_count.load(Relaxed).wrapping_add(1), Relaxed);
+        self.var.write(|d| {
+            d.modified = true;
+            d.modification_count = d.modification_count.wrapping_add(1);
+        });
     }
 
     /// Replaces the string and sets `value` and `integer` from it (atof,
     /// atoi); the old string is freed.
     pub fn set_string(&mut self, s: &CStr) {
         self.string = s.to_owned();
-        let d = self.data();
-        *d.string.lock().unwrap_or_else(|e| e.into_inner()) = s.to_owned();
-        d.value.store((crate::libc::c_atof(s) as f32).to_bits(), Relaxed);
-        d.integer.store(crate::libc::c_atoi(s), Relaxed);
+        self.var.write(|d| {
+            d.string = s.to_owned();
+            d.value = crate::libc::c_atof(s) as f32;
+            d.integer = crate::libc::c_atoi(s);
+        });
     }
 
     pub fn set_reset_string(&mut self, s: &CStr) {
@@ -204,12 +228,13 @@ impl CvarSlot {
         self.name = None;
         self.reset = CString::default();
         self.latched = None;
-        let d = self.data();
-        d.cleared.store(true, Relaxed);
         self.string = CString::default();
-        *d.string.lock().unwrap_or_else(|e| e.into_inner()) = CString::default();
-        d.value.store(0, Relaxed);
-        d.integer.store(0, Relaxed);
+        self.var.write(|d| {
+            d.cleared = true;
+            d.string = CString::default();
+            d.value = 0.0;
+            d.integer = 0;
+        });
     }
 }
 
@@ -222,9 +247,8 @@ pub struct CvarCell(AtomicUsize);
 /// The next cell's number: a cell takes one at its first use
 static NEXT_CELL: AtomicUsize = AtomicUsize::new(1);
 
-/// This engine's cvar of each cell, by the cell's number. Not `Clone` on
-/// purpose: a [`CvarRef`] is a handle to storage that a copy of the engine
-/// would share with the original.
+/// This engine's cvar of each cell, by the cell's number
+#[derive(Clone)]
 pub struct CvarCells(Vec<Option<CvarRef>>);
 
 crate::global! {

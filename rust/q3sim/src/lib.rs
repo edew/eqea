@@ -28,6 +28,22 @@ pub type Peer = Box<dyn FnMut(c_int, &netadr_t, &[u8]) -> Vec<Vec<u8>> + Send>;
 /// Takes what the engine prints, in place of the platform keeping it
 pub type Sink = Box<dyn FnMut(&str) + Send>;
 
+/// What a [`SimPlatform`] holds of the world, apart from the closures
+/// (the peer and the sink are not part of a copy): [`SimPlatform::save`]
+/// and [`SimPlatform::load`] move it, so that a copy of an engine runs on
+/// a platform in the same state
+#[derive(Clone)]
+pub struct SimState {
+    clock: c_int,
+    step: c_int,
+    script: VecDeque<(c_int, sysEvent_t)>,
+    inbox: VecDeque<sysEvent_t>,
+    sent: Vec<(netadr_t, Vec<u8>)>,
+    epoch: c_int,
+}
+
+pub mod engine;
+
 struct Sim {
     clock: c_int,
     step: c_int,
@@ -124,6 +140,32 @@ impl SimPlatform {
     /// Sets what answers the engine's packets
     pub fn set_peer(&self, peer: Peer) {
         self.sim().peer = Some(peer);
+    }
+
+    /// The clock, the scheduled events, the packets waiting and the packets
+    /// sent since the last [`SimPlatform::take_sent`]
+    pub fn save(&self) -> SimState {
+        let s = self.sim();
+        SimState {
+            clock: s.clock,
+            step: s.step,
+            script: s.script.clone(),
+            inbox: s.inbox.clone(),
+            sent: s.sent.clone(),
+            epoch: s.epoch,
+        }
+    }
+
+    /// Puts the platform back to a saved state. The peer, the sink and
+    /// what was printed stay.
+    pub fn load(&self, st: &SimState) {
+        let mut s = self.sim();
+        s.clock = st.clock;
+        s.step = st.step;
+        s.script = st.script.clone();
+        s.inbox = st.inbox.clone();
+        s.sent = st.sent.clone();
+        s.epoch = st.epoch;
     }
 
     /// The packets the engine sent since the last call

@@ -37,6 +37,7 @@ pub const CON_TEXTSIZE: c_int = 32768;
 
 /// cl_console.c's globals: the console, and the width its input line
 /// gets (the screen's, from CL_InitRenderer)
+#[derive(Clone)]
 pub struct Console {
     pub con: console_t,
     pub g_console_field_width: c_int,

@@ -26,6 +26,7 @@ use q3types::vec3_t;
 
 /// unix_shared.c's homePath (used to determine where to store
 /// user-specific files), once found.
+#[derive(Clone)]
 struct Paths {
     home_path: Option<CString>,
 }

@@ -20,6 +20,7 @@ use crate::tr_init::r_shadows;
 use crate::tr_main::Renderer;
 
 /// tr_shadows.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
+#[derive(Clone)]
 pub struct ShadowState {
     pub(crate) edgeDefs: [[edgeDef_t; MAX_EDGE_DEFS]; SHADER_MAX_VERTEXES as usize],
     pub(crate) numEdgeDefs: [c_int; SHADER_MAX_VERTEXES as usize],

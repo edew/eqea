@@ -29,7 +29,7 @@ const BOTFILESBASEFOLDER: &CStr = c"botfiles";
 /// set the C did not keep its configurations in the list (the one who
 /// loaded one owned it and freed it); here they take a slot too, without
 /// the limit of MAX_WEIGHT_FILES, and FreeWeightConfig empties it.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct WeightState {
     pub weightFileList: Vec<Option<weightconfig_t>>,
 }

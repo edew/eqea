@@ -30,6 +30,7 @@ use q3core::global::{Entered, Global};
 /// The game module's state: g_main.c's `level`, g_entities, g_clients, and
 /// the module's other globals and function statics, in [`GAME`]. An engine
 /// entry takes it ([`enter`]) and passes it down as `g`.
+#[derive(Clone)]
 pub struct Game {
     /// g_entities: MAX_GENTITIES, allocated at the first entry and never
     /// resized. Empty while [lent](Game::lend) to the server.
@@ -153,7 +154,7 @@ impl Game {
 }
 
 /// `ents` and `clients` on their way to the server
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Lent {
     ents: Vec<gentity_t>,
     clients: Vec<gclient_t>,
@@ -185,6 +186,9 @@ impl q3shared::lent::GameMemory for Lent {
     }
     fn into_any(self: Box<Self>) -> Box<dyn std::any::Any> {
         self
+    }
+    fn boxed_clone(&self) -> Box<dyn q3shared::lent::GameMemory> {
+        Box::new(self.clone())
     }
 }
 
@@ -325,7 +329,8 @@ macro_rules! game_cvars {
             [$($table)* game_cvars!(@entry None, $name, $def, $flags, $track),] $($rest)*);
     };
     (@go [$($fields:tt)*] [$($zero:tt)*] [$($table:tt)*] @unregistered $($f:ident,)*) => {
-        pub struct GameCvars {
+        #[derive(Clone)]
+pub struct GameCvars {
             $($fields)*
             $(pub $f: vmCvar_t,)*
         }

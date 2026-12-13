@@ -219,6 +219,7 @@ pub struct modInfo_t {
 }
 /// The C's uiInfo_t. The lists whose length was a separate count are
 /// Vecs; the others keep the C's arrays and counts.
+#[derive(Clone)]
 pub struct uiInfo_t {
     pub newHighScoreTime: c_int,
     pub newBestTime: c_int,

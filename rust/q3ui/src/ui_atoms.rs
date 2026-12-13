@@ -7,6 +7,7 @@ use super::*;
 
 // The module's state: ui_atoms.c's `uis` and every other C global that
 /// outlives a menu (the menus' own are in their states, on the stack).
+#[derive(Clone)]
 pub struct Ui {
     pub uis: uiStatic_t,
     /// after a frame, so caching won't disrupt the sound
@@ -105,7 +106,8 @@ pub fn UI_ClampCvar(min: f32, max: f32, value: f32) -> f32 {
 macro_rules! menus {
     ($($v:ident($t:ty)),* $(,)?) => {
         /// A menu on the stack, owning its state (the C's file static)
-        pub enum Menu {
+        #[derive(Clone)]
+pub enum Menu {
             /// ui_menu.c's main menu and its error message screen: one state
             Main(Box<MainMenus>),
             ErrorMessage(Box<MainMenus>),

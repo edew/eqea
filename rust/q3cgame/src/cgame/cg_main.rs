@@ -104,7 +104,8 @@ pub const ENTRY: ModuleEntry =
 macro_rules! cvar_table {
     ($($(#[$m:meta])* $f:ident: $name:expr, $def:expr, $flags:expr;)* @unregistered $($u:ident),*;) => {
         q3zero::zeroable! {
-            pub struct CgCvars {
+            #[derive(Clone)]
+pub struct CgCvars {
                 $(
                     $(#[$m])*
                     pub $f: vmCvar_t,

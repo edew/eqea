@@ -16,6 +16,7 @@ use q3shared::global::Global;
 
 q3zero::zeroable! {
 /// The module's state.
+#[derive(Clone)]
 pub struct CgState {
     /// the vmCvar_ts (cg_main.c's cvarTable and the extern ones)
     pub cv: CgCvars,
