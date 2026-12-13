@@ -362,7 +362,7 @@ pub(crate) fn AAS_CreateReversedReachability(aasworld: &mut AasWorld) {
     for links in &mut reversed {
         links.reverse();
     }
-    aasworld.reversedreachability = reversed;
+    aasworld.reversedreachability = reversed.into();
 }
 
 pub(crate) fn AAS_AreaTravelTime(areanum: c_int, start: &vec3_t, end: &vec3_t, aasworld: &mut AasWorld) -> c_ushort {
@@ -413,8 +413,8 @@ pub(crate) fn AAS_CalculateAreaTravelTimes(aasworld: &mut AasWorld) {
             }
         }
     }
-    aasworld.areatraveltimes = times;
-    aasworld.areatraveltimestart = start;
+    aasworld.areatraveltimes = times.into();
+    aasworld.areatraveltimestart = start.into();
 }
 
 /// Where in areatraveltimes the travel times through area `areanum` to
@@ -445,7 +445,7 @@ pub(crate) fn AAS_PortalMaxTravelTime(portalnum: c_int, aasworld: &mut AasWorld)
 }
 
 pub(crate) fn AAS_InitPortalMaxTravelTimes(aasworld: &mut AasWorld) {
-    aasworld.portalmaxtraveltimes = zeroed_vec(aasworld.numportals as usize);
+    aasworld.portalmaxtraveltimes = zeroed_vec(aasworld.numportals as usize).into();
 
     for i in 0..aasworld.numportals {
         aasworld.portalmaxtraveltimes[i as usize] = AAS_PortalMaxTravelTime(i, aasworld);
@@ -568,9 +568,9 @@ pub(crate) fn AAS_InitReachabilityAreas(aasworld: &mut AasWorld) {
     let mut start = [0f32; 3];
     let mut end = [0f32; 3];
 
-    aasworld.reachabilityareas = zeroed_vec(aasworld.reachabilitysize as usize);
+    aasworld.reachabilityareas = zeroed_vec(aasworld.reachabilitysize as usize).into();
     aasworld.reachabilityareaindex =
-        zeroed_vec(aasworld.reachabilitysize.wrapping_mul(MAX_REACHABILITYPASSAREAS) as usize);
+        zeroed_vec(aasworld.reachabilitysize.wrapping_mul(MAX_REACHABILITYPASSAREAS) as usize).into();
     let mut numreachareas: c_int = 0;
     for i in 0..aasworld.reachabilitysize {
         let reach = aasworld.reachability[i as usize];
@@ -634,19 +634,19 @@ pub(crate) fn AAS_FreeRoutingCaches(aasworld: &mut AasWorld) {
     // free all the existing portal cache
     AAS_FreeAllPortalCache(aasworld);
     // free cached travel times within areas
-    aasworld.areatraveltimes = Vec::new();
-    aasworld.areatraveltimestart = Vec::new();
+    aasworld.areatraveltimes = Vec::new().into();
+    aasworld.areatraveltimestart = Vec::new().into();
     // free cached maximum travel time through cluster portals
-    aasworld.portalmaxtraveltimes = Vec::new();
+    aasworld.portalmaxtraveltimes = Vec::new().into();
     // free reversed reachability links
-    aasworld.reversedreachability = Vec::new();
+    aasworld.reversedreachability = Vec::new().into();
     // free routing algorithm memory
     aasworld.areaupdate = Vec::new();
     aasworld.portalupdate = Vec::new();
     // free lists with areas the reachabilities go through
-    aasworld.reachabilityareas = Vec::new();
+    aasworld.reachabilityareas = Vec::new().into();
     // free the reachability area index
-    aasworld.reachabilityareaindex = Vec::new();
+    aasworld.reachabilityareaindex = Vec::new().into();
     // free area contents travel flags look up table
     aasworld.areacontentstravelflags = Vec::new();
 }

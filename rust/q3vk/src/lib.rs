@@ -167,6 +167,13 @@ pub fn frame_size() -> Option<(u32, u32)> {
     with_vk(|g| (g.vk.width, g.vk.height))
 }
 
+/// Makes the frame the renderer draws at `w` by `h` (the window stays as it
+/// is: the frame is stretched to it when shown). An engine put back to a
+/// snapshot made at another video size needs the frame it drew at.
+pub fn set_frame_size(w: u32, h: u32) {
+    with_vk(|g| g.vk.resize_frame(w, h));
+}
+
 fn install(vk: Vk) {
     uninstall();
     GLOBAL.with(|c| *c.borrow_mut() = Some(Backend { vk, textures: HashMap::new() }));

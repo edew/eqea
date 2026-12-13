@@ -95,6 +95,12 @@ macro_rules! com_error {
 #[doc(hidden)]
 pub use q3types as __q3types;
 
+/// A journal replay is catching up to a time it will go live at (set each
+/// frame by `Com_Frame`): nothing the machine shows or plays is made until
+/// then, and every other state is what it would be: the renderer's back end
+/// draws nothing and presents nothing, the mixer submits nothing.
+pub static CATCHING_UP: local::LocalBool = local_bool!(false);
+
 pub mod cfloat;
 pub mod error;
 pub use q3core::cvar;
@@ -102,6 +108,7 @@ pub use q3core::global;
 pub use q3core::local;
 pub use q3core::{local_bool, local_i32, platform_global};
 pub use q3core::reentrant;
+pub use q3core::shared::Shared;
 pub mod cgame_table;
 pub mod game_table;
 pub mod ui_table;

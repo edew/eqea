@@ -183,6 +183,14 @@ pub fn replaying() -> bool {
     mode() == Mode::Replay
 }
 
+/// Whether a replay is playing up to the time it will go live at (a
+/// `+replay` or `+loadstate` of a journal, or an engine put back to a
+/// snapshot): the frames until then are not for anyone to see or hear. A
+/// replay with no such time (`journal 2`) plays to the end of the journal.
+pub fn catching_up() -> bool {
+    mode() == Mode::Replay && state().as_ref().is_some_and(|s| s.seek.is_some() || s.seek_at.is_some())
+}
+
 /// A copy of the engine that was recording at `mark` is put back to it: it
 /// replays the recording's files (`events` and `data`, open for reading at
 /// the mark's positions) up to the events after time `seek`, then goes live

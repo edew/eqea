@@ -488,6 +488,9 @@ fn com_frame_body() -> ComResult<()> {
             time_before_client = platform().milliseconds();
         }
 
+        // a replay on its way to the time it goes live at: the client does all
+        // it does but shows and plays nothing (the renderer's back end, the mixer)
+        q3shared::CATCHING_UP.store(q3host::journal::catching_up(), Relaxed);
         cl::frame(msec)?;
 
         if com_speeds.get().integer() != 0 {

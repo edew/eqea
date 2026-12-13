@@ -22,6 +22,7 @@
 use q3shared::error::ComResult;
 use std::ffi::{c_int, CStr};
 use std::mem::size_of;
+use std::sync::Arc;
 
 use crate::shared::*;
 use crate::snd_dma::{S_FreeOldestSound, Sound};
@@ -44,7 +45,10 @@ memory management
 /// same chunks come out in the same order.
 #[derive(Clone)]
 pub struct SndMem {
-    pub buffer: Vec<sndBuffer>,
+    /// Shared between a copy of the engine and the engine: a chunk is written
+    /// only while its sound loads, so a copy holds the same chunks (and the
+    /// chunks no sound has used are all one) until one is written
+    pub buffer: Vec<Arc<sndBuffer>>,
     pub free: Vec<u32>,
     pub inUse: c_int,
     pub totalInUse: c_int,
@@ -72,7 +76,9 @@ pub fn SND_malloc(snd: &mut Sound) -> usize {
     m.totalInUse = m.totalInUse.wrapping_add(size_of::<sndBuffer>() as c_int);
 
     let i = m.free.pop().unwrap_or_default() as usize;
-    m.buffer[i].next = Idx::NONE;
+    if m.buffer[i].next.get().is_some() {
+        Arc::make_mut(&mut m.buffer[i]).next = Idx::NONE;
+    }
     i
 }
 
@@ -82,7 +88,7 @@ pub fn SND_setup(m: &mut SndMem) -> ComResult<()> {
     let scs: c_int = cv.integer().wrapping_mul(1536);
     let n = scs.max(0) as usize;
 
-    m.buffer = vec![sndBuffer { sndChunk: [0; SND_CHUNK_SIZE as usize], next: Idx::NONE, size: 0 }; n];
+    m.buffer = vec![Arc::new(sndBuffer { sndChunk: [0; SND_CHUNK_SIZE as usize], next: Idx::NONE, size: 0 }); n];
     m.inUse = (scs as usize).wrapping_mul(size_of::<sndBuffer>()) as c_int;
     // the C's chain hands out the last chunk first
     m.free = (0..n as u32).collect();
@@ -208,13 +214,13 @@ pub fn ResampleSfx(snd: &mut Sound, sfx: usize, inrate: c_int, inwidth: c_int, d
             let newchunk = SND_malloc(snd);
             match chunk.get() {
                 None => snd.s_knownSfx[sfx].soundData = Idx::some(newchunk),
-                Some(c) => snd.mem.buffer[c].next = Idx::some(newchunk),
+                Some(c) => Arc::make_mut(&mut snd.mem.buffer[c]).next = Idx::some(newchunk),
             }
             chunk = Idx::some(newchunk);
         }
 
         if let Some(c) = chunk.get() {
-            snd.mem.buffer[c].sndChunk[part as usize] = sample as i16;
+            Arc::make_mut(&mut snd.mem.buffer[c]).sndChunk[part as usize] = sample as i16;
         }
     }
     Ok(())

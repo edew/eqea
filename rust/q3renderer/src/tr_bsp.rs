@@ -467,7 +467,7 @@ R_LoadVisibility
 */
 fn R_LoadVisibility(w: &mut world_t, l: &[u8]) {
     let len = w.numClusters.wrapping_add(63) & !63;
-    w.novis = vec![0xff; len.max(0) as usize];
+    w.novis = vec![0xff; len.max(0) as usize].into();
 
     if l.is_empty() {
         return;
@@ -478,7 +478,7 @@ fn R_LoadVisibility(w: &mut world_t, l: &[u8]) {
 
     // the C would share CM_Load's copy through RE_SetWorldVisData, which
     // nothing calls
-    w.visData = l[8..].to_vec();
+    w.visData = l[8..].to_vec().into();
     w.vis = true;
 }
 
@@ -1421,7 +1421,7 @@ R_LoadPlanes
 fn R_LoadPlanes(w: &mut world_t, l: &[u8]) {
     let count = l.len() / size_of::<dplane_t>();
     // (twice the planes, as the C allocates)
-    w.planes = vec![cplane_t::default(); count * 2];
+    w.planes = vec![cplane_t::default(); count * 2].into();
 
     for (i, rec) in l.chunks_exact(size_of::<dplane_t>()).enumerate() {
         let out = &mut w.planes[i];
@@ -1449,7 +1449,7 @@ fn R_LoadFogs(r: &mut Renderer, w: &mut world_t, l: &[u8], brushesLump: &[u8], s
     let count = l.len() / size_of::<dfog_t>();
 
     // create fog strucutres for them
-    w.fogs = vec![fog_t::default(); count + 1];
+    w.fogs = vec![fog_t::default(); count + 1].into();
 
     if count == 0 {
         return;
@@ -1555,11 +1555,11 @@ fn R_LoadLightGrid(r: &Renderer, w: &mut world_t, l: &[u8]) {
 
     if l.len() as c_int != numGridPoints.wrapping_mul(8) {
         ri_printf!(PRINT_WARNING, "WARNING: light grid mismatch\n");
-        w.lightGridData = Vec::new();
+        w.lightGridData = Vec::new().into();
         return;
     }
 
-    w.lightGridData = l.to_vec();
+    w.lightGridData = l.to_vec().into();
 
     // deal with overbright bits
     for point in w.lightGridData.chunks_exact_mut(8) {
@@ -1635,7 +1635,7 @@ fn R_LoadEntities(r: &mut Renderer, w: &mut world_t, l: &[u8]) {
     w.entityParsePoint = 0;
 
     parse_worldspawn(r, &es, &mut w.lightGridSize);
-    w.entityString = es;
+    w.entityString = es.into();
 }
 
 /// R_LoadEntities' parse of the world spawn: the shader remaps and the

@@ -40,7 +40,7 @@ if [ "$PART" != start ]; then
 bind g "rewind 10"
 bind q "quit"
 CFG
-	( cd "$Q3H_BASE" && exec timeout -k 5 $((PLAY + 120)) "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
+	( cd "$Q3H_BASE" && exec env Q3_TIMELINE_LOG=1 timeout -k 5 $((PLAY + 120)) "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
 		+set fs_homepath "$O/play/home" "${Q3H_CLIENT_CVARS[@]}" +set com_statehash 1 $SETS \
 		+exec tt.cfg +devmap q3dm0 +wait 20 $BOTCMDS ) >"$O/play.log" 2>&1 </dev/null &
 	PID=$!
@@ -50,6 +50,9 @@ CFG
 	done
 	W=$(xdotool search --onlyvisible --name 'Quake III' | head -1)
 	xdotool windowfocus "$W"
+	# what the snapshots cost: the client's resident memory (it holds the ring)
+	CPID=$(pgrep -P $PID | head -1)
+	echo "rewind: client RSS after $PLAY s of play: $(awk '/^VmRSS/{ printf "%d MB", $2 / 1024 }' /proc/${CPID:-$PID}/status), $(grep -ac '^Timeline: snapshot at' "$O/play.log") snapshots taken"
 	t0=$(now)
 	xdotool key --delay 60 g
 	until grep -aq 'Time travel: live at' "$O/play.log"; do

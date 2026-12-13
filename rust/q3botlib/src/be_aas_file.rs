@@ -25,7 +25,7 @@ pub(crate) fn AAS_DumpAASData(aasworld: &mut AasWorld) {
     macro_rules! dump {
         ($n:ident, $p:ident) => {
             aasworld.$n = 0;
-            aasworld.$p = Vec::new();
+            aasworld.$p = Default::default();
         };
     }
     dump!(numbboxes, bboxes);
@@ -294,7 +294,7 @@ fn load_lumps(file: &[u8], header: &aas_header_t, aasworld: &mut AasWorld) -> bo
             let l = header.lumps[$lump as usize];
             let Some(v) = aas_lump::<$t>(file, l.fileofs, l.filelen) else { return false };
             aasworld.$n = (l.filelen as usize / size_of::<$t>()) as c_int;
-            aasworld.$p = v;
+            aasworld.$p = v.into();
         };
     }
     //bounding boxes
@@ -398,7 +398,7 @@ mod tests {
         let mut w = AasWorld::default();
         macro_rules! set {
             ($n:ident, $p:ident, $v:expr) => {
-                w.$p = $v;
+                w.$p = ($v).into();
                 w.$n = w.$p.len() as c_int;
             };
         }

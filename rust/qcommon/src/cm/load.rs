@@ -5,7 +5,7 @@ use q3shared::cvar::CvarCell;
 use q3shared::error::ComResult;
 use q3shared::global::{Entered, Global};
 use q3shared::q_shared::Q_strncpyz;
-use q3shared::{c, com_err};
+use q3shared::{c, com_err, Shared};
 use std::ffi::{c_char, c_int, c_uint, CStr, CString};
 use std::mem::{offset_of, size_of};
 
@@ -55,26 +55,26 @@ const MAX_PATCH_VERTS: usize = 1024;
 #[derive(Clone)]
 pub struct clipMap_t {
     pub name: [c_char; 64],
-    pub shaders: Vec<dshader_t>,
+    pub shaders: Shared<dshader_t>,
     pub numBrushSides: c_int,
-    pub brushsides: Vec<cbrushside_t>,
+    pub brushsides: Shared<cbrushside_t>,
     pub numPlanes: c_int,
-    pub planes: Vec<cplane_t>,
-    pub nodes: Vec<cNode_t>,
+    pub planes: Shared<cplane_t>,
+    pub nodes: Shared<cNode_t>,
     pub numLeafs: c_int,
-    pub leafs: Vec<cLeaf_t>,
+    pub leafs: Shared<cLeaf_t>,
     pub numLeafBrushes: c_int,
-    pub leafbrushes: Vec<c_int>,
-    pub leafsurfaces: Vec<c_int>,
-    pub cmodels: Vec<cmodel_t>,
+    pub leafbrushes: Shared<c_int>,
+    pub leafsurfaces: Shared<c_int>,
+    pub cmodels: Shared<cmodel_t>,
     pub numBrushes: c_int,
     pub brushes: Vec<cbrush_t>,
     pub numClusters: c_int,
     pub clusterBytes: c_int,
-    pub visibility: Vec<byte>,
+    pub visibility: Shared<byte>,
     pub vised: c_int,
     /// the entity lump, with its NUL
-    pub entityString: Vec<c_char>,
+    pub entityString: Shared<c_char>,
     pub numAreas: c_int,
     pub areas: Vec<cArea_t>,
     /// numAreas x numAreas
@@ -94,7 +94,7 @@ pub struct cPatch_t {
     pub checkcount: c_int,
     pub surfaceFlags: c_int,
     pub contents: c_int,
-    pub pc: patchCollide_t,
+    pub pc: std::sync::Arc<patchCollide_t>,
 }
 
 const ZERO_MODEL: cmodel_t = cmodel_t {
@@ -111,35 +111,37 @@ const ZERO_MODEL: cmodel_t = cmodel_t {
 };
 
 impl clipMap_t {
-    const EMPTY: clipMap_t = clipMap_t {
-        name: [0; 64],
-        shaders: Vec::new(),
-        numBrushSides: 0,
-        brushsides: Vec::new(),
-        numPlanes: 0,
-        planes: Vec::new(),
-        nodes: Vec::new(),
-        numLeafs: 0,
-        leafs: Vec::new(),
-        numLeafBrushes: 0,
-        leafbrushes: Vec::new(),
-        leafsurfaces: Vec::new(),
-        cmodels: Vec::new(),
-        numBrushes: 0,
-        brushes: Vec::new(),
-        numClusters: 0,
-        clusterBytes: 0,
-        visibility: Vec::new(),
-        vised: 0,
-        entityString: Vec::new(),
-        numAreas: 0,
-        areas: Vec::new(),
-        areaPortals: Vec::new(),
-        surfaces: Vec::new(),
-        floodvalid: 0,
-        checkcount: 0,
-        box_model: ZERO_MODEL,
-    };
+    fn empty() -> clipMap_t {
+        clipMap_t {
+            name: [0; 64],
+            shaders: Default::default(),
+            numBrushSides: 0,
+            brushsides: Default::default(),
+            numPlanes: 0,
+            planes: Default::default(),
+            nodes: Default::default(),
+            numLeafs: 0,
+            leafs: Default::default(),
+            numLeafBrushes: 0,
+            leafbrushes: Default::default(),
+            leafsurfaces: Default::default(),
+            cmodels: Default::default(),
+            numBrushes: 0,
+            brushes: Vec::new(),
+            numClusters: 0,
+            clusterBytes: 0,
+            visibility: Default::default(),
+            vised: 0,
+            entityString: Default::default(),
+            numAreas: 0,
+            areas: Vec::new(),
+            areaPortals: Vec::new(),
+            surfaces: Vec::new(),
+            floodvalid: 0,
+            checkcount: 0,
+            box_model: ZERO_MODEL,
+        }
+    }
 
     /// The brush's sides: `brushsides[firstSide..firstSide + numsides]`
     #[inline]
@@ -174,7 +176,7 @@ impl clipMap_t {
     }
 }
 
-q3shared::global!(static CM: clipMap_t = clipMap_t::EMPTY;);
+q3shared::global!(static CM: clipMap_t = clipMap_t::empty(););
 
 /// The clip map: an entry point enters once and passes `&mut clipMap_t`
 /// down (see mod.rs). Entering twice panics.
@@ -431,7 +433,7 @@ fn CMod_LoadSubmodels(cm: &mut clipMap_t, data: &[u8]) -> ComResult<()> {
         return com_err!(ERR_DROP, c!("MAX_SUBMODELS exceeded"));
     }
 
-    cm.cmodels = vec![cmodel_t::default(); count as usize];
+    cm.cmodels = vec![cmodel_t::default(); count as usize].into();
     for (i, mut r) in records(data, size_of::<dmodel_t>()).enumerate() {
         let (mins, maxs) = (r.vec3(), r.vec3());
         let (first_surface, num_surfaces, first_brush, num_brushes) = (r.int(), r.int(), r.int(), r.int());
@@ -509,7 +511,7 @@ fn CMod_LoadLeafs(cm: &mut clipMap_t, data: &[u8]) -> ComResult<()> {
     if count < 1 {
         return com_err!(ERR_DROP, c!("Map with no leafs"));
     }
-    cm.leafs = vec![cLeaf_t::default(); (BOX_LEAFS + count) as usize];
+    cm.leafs = vec![cLeaf_t::default(); (BOX_LEAFS + count) as usize].into();
     cm.numLeafs = count;
 
     for (i, mut r) in records(data, size_of::<dleaf_t>()).enumerate() {
@@ -539,7 +541,7 @@ fn CMod_LoadPlanes(cm: &mut clipMap_t, data: &[u8]) -> ComResult<()> {
     if count < 1 {
         return com_err!(ERR_DROP, c!("Map with no planes"));
     }
-    cm.planes = vec![cplane_t::default(); (BOX_PLANES + count) as usize];
+    cm.planes = vec![cplane_t::default(); (BOX_PLANES + count) as usize].into();
     cm.numPlanes = count;
 
     for (i, mut r) in records(data, size_of::<dplane_t>()).enumerate() {
@@ -568,19 +570,19 @@ fn load_ints(data: &[u8], extra: c_int) -> ComResult<Vec<c_int>> {
 }
 
 fn CMod_LoadLeafBrushes(cm: &mut clipMap_t, data: &[u8]) -> ComResult<()> {
-    cm.leafbrushes = load_ints(data, BOX_BRUSHES)?;
+    cm.leafbrushes = load_ints(data, BOX_BRUSHES)?.into();
     cm.numLeafBrushes = cm.leafbrushes.len() as c_int - BOX_BRUSHES;
     Ok(())
 }
 
 fn CMod_LoadLeafSurfaces(cm: &mut clipMap_t, data: &[u8]) -> ComResult<()> {
-    cm.leafsurfaces = load_ints(data, 0)?;
+    cm.leafsurfaces = load_ints(data, 0)?.into();
     Ok(())
 }
 
 fn CMod_LoadBrushSides(cm: &mut clipMap_t, data: &[u8]) -> ComResult<()> {
     let count = lump_count!(data, dbrushside_t, "MOD_LoadBmodel: funny lump size");
-    cm.brushsides = vec![cbrushside_t::default(); (BOX_SIDES + count) as usize];
+    cm.brushsides = vec![cbrushside_t::default(); (BOX_SIDES + count) as usize].into();
     cm.numBrushSides = count;
 
     for (i, mut r) in records(data, size_of::<dbrushside_t>()).enumerate() {
@@ -603,7 +605,7 @@ fn CMod_LoadEntityString(cm: &mut clipMap_t, data: &[u8]) -> ComResult<()> {
 fn CMod_LoadVisibility(cm: &mut clipMap_t, data: &[u8]) -> ComResult<()> {
     if data.is_empty() {
         cm.clusterBytes = (cm.numClusters.wrapping_add(31)) & !31;
-        cm.visibility = vec![255; cm.clusterBytes.max(0) as usize];
+        cm.visibility = vec![255; cm.clusterBytes.max(0) as usize].into();
         return Ok(());
     }
 
@@ -611,7 +613,7 @@ fn CMod_LoadVisibility(cm: &mut clipMap_t, data: &[u8]) -> ComResult<()> {
     // check_bsp has checked the header is there
     cm.numClusters = bsp_int(data, 0);
     cm.clusterBytes = bsp_int(data, 4);
-    cm.visibility = data[VIS_HEADER as usize..].to_vec();
+    cm.visibility = data[VIS_HEADER as usize..].to_vec().into();
     Ok(())
 }
 
@@ -655,7 +657,7 @@ fn CMod_LoadPatches(cm: &mut clipMap_t, surfs: &[u8], verts: &[u8]) -> ComResult
             checkcount: 0,
             contents: shader.contentFlags,
             surfaceFlags: shader.surfaceFlags,
-            pc,
+            pc: pc.into(),
         }));
     }
     Ok(())
@@ -744,7 +746,7 @@ pub fn CM_ClearMap() {
     CM_ClearLevelPatches();
     let mut cm = cm();
     let box_model = cm.box_model;
-    *cm = clipMap_t::EMPTY;
+    *cm = clipMap_t::empty();
     cm.box_model = box_model;
 }
 

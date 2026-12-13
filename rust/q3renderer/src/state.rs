@@ -34,6 +34,33 @@ pub struct Renderer {
     pub(crate) init: crate::tr_init::InitState,
     pub(crate) images: crate::tr_image::ImageState,
     pub(crate) stream: crate::scene_stream::StreamState,
+    /// the last frame a replay catching up did not draw (see [`Lookbehind`])
+    pub(crate) lookbehind: Lookbehind,
+}
+
+/// A replay catching up to the time it goes live at draws nothing, but a
+/// picture asked for there is the picture of the frame before (the
+/// `screenshot` command runs before its frame is drawn), so the last frame
+/// skipped is kept: its commands and the scene data they name. Not part of
+/// a copy of the engine (the copy of a renderer has none).
+pub(crate) struct Lookbehind {
+    pub(crate) last: Option<Box<(backEndData_t, Vec<RenderCmd>)>>,
+    /// the 2D clock each time the skipped frame would have read it
+    pub(crate) times: Vec<i32>,
+    /// the kept frame is being drawn: it reads the clock from `times`, not from the engine
+    pub(crate) drawing: bool,
+}
+
+impl Lookbehind {
+    pub(crate) const fn new() -> Self {
+        Lookbehind { last: None, times: Vec::new(), drawing: false }
+    }
+}
+
+impl Clone for Lookbehind {
+    fn clone(&self) -> Self {
+        Lookbehind::new()
+    }
 }
 
 impl Renderer {
@@ -55,6 +82,7 @@ impl Renderer {
             init: crate::tr_init::InitState::new(),
             images: crate::tr_image::ImageState::new(),
             stream: crate::scene_stream::StreamState::new(),
+            lookbehind: Lookbehind::new(),
         }
     }
 

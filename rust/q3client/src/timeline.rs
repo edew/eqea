@@ -17,7 +17,9 @@
 //!    there, and the clock, keys and sound carry on from the machine's;
 //! 3. q3vk's textures are made what the copy's store of them says (the
 //!    renderer's images name textures by number, and the GPU's textures are
-//!    whatever the engine had last), and the gamma ramp is set again.
+//!    whatever the engine had last), the gamma ramp is set again, and the
+//!    frame is made the size the snapshot drew at (a `vid_restart` to
+//!    another mode since is undone: the window stretches the frame).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
@@ -37,7 +39,7 @@ struct Snap {
     /// where the recording was (a replay's own state is in the copy)
     mark: Option<Mark>,
     /// the size of the frame it drew at: the GPU's frame buffer is the
-    /// platform's and is the size it is
+    /// platform's, and is made this size again when the snapshot is put back
     size: Option<(u32, u32)>,
     /// the journal up to it, for a state kept by name (a ring snapshot's is the
     /// file's first bytes, until the file is cut before it)
@@ -62,6 +64,8 @@ pub struct Timeline {
     max: usize,
     seeking: Option<Seeking>,
     said_why_not: bool,
+    /// `Q3_TIMELINE_LOG`: say each snapshot as it is taken (the harness reads them)
+    log: bool,
     /// a request to save under a name is waiting for the frame to end
     pub restores: u32,
 }
@@ -72,15 +76,16 @@ fn env_int(name: &str, default: c_int) -> c_int {
 
 impl Timeline {
     /// `Q3_TIMELINE_MS` (default 5000) between snapshots, `Q3_TIMELINE_MAX`
-    /// (default 24) kept; either 0 turns the timeline off
+    /// (default 16) kept; either 0 turns the timeline off
     pub fn new() -> Timeline {
         Timeline {
             snaps: Vec::new(),
             named: Vec::new(),
             every: env_int("Q3_TIMELINE_MS", 5000).max(0),
-            max: env_int("Q3_TIMELINE_MAX", 24).max(0) as usize,
+            max: env_int("Q3_TIMELINE_MAX", 16).max(0) as usize,
             seeking: None,
             said_why_not: false,
+            log: std::env::var_os("Q3_TIMELINE_LOG").is_some(),
             restores: 0,
         }
     }
@@ -143,6 +148,12 @@ impl Timeline {
             }
             return None;
         }
+        if std::env::var_os("Q3_TIMELINE_COST").is_some() {
+            let costs = engine.clone_costs();
+            let total: usize = costs.iter().map(|c| c.1).sum();
+            let top: Vec<String> = costs.iter().take(12).map(|(n, b)| format!("{n}={}K", b / 1024)).collect();
+            Self::say(engine, &format!("Timeline cost: {} K in all: {}", total / 1024, top.join(" ")));
+        }
         match engine.try_clone() {
             Ok(copy) => Some(Snap { engine: copy, time, frame, mark, size, prefix }),
             Err(blocked) => {
@@ -158,6 +169,11 @@ impl Timeline {
 
     fn take(&mut self, engine: &mut Engine, frame: c_int, time: c_int) {
         let Some(snap) = self.copy(engine, frame, time, false) else { return };
+        if self.log {
+            // straight to the tty (the console would show it in a picture of the frame)
+            let line = std::ffi::CString::new(format!("Timeline: snapshot at {time} ms (frame {frame})\n")).unwrap_or_default();
+            q3host::platform().print(&line);
+        }
         self.snaps.push(snap);
         if self.snaps.len() > self.max {
             // drop the one whose neighbours are closest: the first and the
@@ -197,12 +213,10 @@ impl Timeline {
         if engine.run(|| q3cl::host::is_remote() || q3sv::host::has_remote_players()) {
             return Self::refuse(engine, "seek: connected to a server in another process, or serving a player in one: their clock does not go back: disconnect first");
         }
-        let size = engine.run(q3vk::frame_size);
-        // the last snapshot at or before it, drawn at the size the window draws at now
-        let usable = |s: &Snap| s.size == size;
-        let found = self.snaps.iter().rposition(|s| s.time <= to && usable(s)).or_else(|| self.snaps.iter().position(usable));
+        // the last snapshot at or before it (whatever size it drew at: the frame is made that size again)
+        let found = self.snaps.iter().rposition(|s| s.time <= to).or(if self.snaps.is_empty() { None } else { Some(0) });
         let Some(i) = found else {
-            return Self::refuse(engine, "seek: no snapshot to go back to (none was taken at this video size)");
+            return Self::refuse(engine, "seek: no snapshot to go back to");
         };
         if self.snaps[i].time > to {
             Self::say(engine, &format!("seek: the earliest snapshot is at {} ms; going there", self.snaps[i].time));
@@ -231,10 +245,6 @@ impl Timeline {
             return Self::refuse(engine, "loadstate: connected to a server in another process, or serving a player in one: disconnect first");
         }
         if let Some(i) = self.named.iter().position(|(n, _)| n == name) {
-            let size = engine.run(q3vk::frame_size);
-            if self.named[i].1.size != size {
-                return Self::refuse(engine, "loadstate: the video size is not the one the state was kept at");
-            }
             let snap = &self.named[i].1;
             let (s_frame, s_time) = (snap.frame, snap.time);
             match Self::restore(engine, snap, c_int::MAX, true) {
@@ -255,8 +265,7 @@ impl Timeline {
         match file {
             Err(e) => Self::refuse(engine, &format!("loadstate: {e}")),
             Ok((to, events_len)) => {
-                let size = engine.run(q3vk::frame_size);
-                let Some(i) = self.snaps.iter().rposition(|s| s.time < to && s.size == size) else {
+                let Some(i) = self.snaps.iter().rposition(|s| s.time < to) else {
                     return Self::refuse(engine, "loadstate: no snapshot from before that state");
                 };
                 let snap = &self.snaps[i];
@@ -285,7 +294,7 @@ impl Timeline {
         let mut copy = snap.engine.try_clone().map_err(|b| format!("not Clone: {b:?}"))?;
         // the journal is on disk for the copy to read
         engine.run(journal::flush);
-        let mark = snap.mark;
+        let (mark, size) = (snap.mark, snap.size);
         let rewrite = snap.prefix.as_ref().map(|(e, d)| (e.as_slice(), d.as_slice()));
         let ok = copy.run(|| {
             let ok = match mark {
@@ -307,6 +316,9 @@ impl Timeline {
             };
             let mut made = 0;
             if ok {
+                if let Some((w, h)) = size {
+                    q3vk::set_frame_size(w, h);
+                }
                 made = q3vk::resync();
                 q3cl::host::restored();
             }

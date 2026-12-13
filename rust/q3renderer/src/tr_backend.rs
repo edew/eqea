@@ -866,13 +866,56 @@ pub(crate) fn RB_SwapBuffers(r: &mut Renderer) {
 
 /*
 ====================
+RB_SkipRenderCommands
+
+What a replay catching up to the time it goes live at does in place of
+RB_ExecuteRenderCommands: nothing is drawn, and what drawing would have
+left in the engine's state is: the clock reads (the journal holds them), the
+2D clock, whether the projection is 2D, and the 2D colour. (Back-end state
+that only drawing reads, as the GL mirror's draw state, is left as it was: the
+next frame drawn sets it again.)
+====================
+*/
+pub(crate) fn RB_SkipRenderCommands(r: &mut Renderer, cmds: &[RenderCmd]) -> Vec<i32> {
+    let t1 = ri!(Milliseconds());
+    // the 2D clock of each frame the list starts: what drawing it later reads again
+    let mut times = Vec::new();
+
+    for cmd in cmds {
+        match cmd {
+            RenderCmd::SetColor(color) => RB_SetColor(r, color),
+            RenderCmd::StretchPic { .. } => {
+                if r.backEnd.projection2D == 0 {
+                    RB_SetGL2D(r);
+                    times.push(r.backEnd.refdef.time);
+                }
+            }
+            RenderCmd::DrawSurfs { refdef, viewParms, .. } => {
+                r.backEnd.refdef = *refdef;
+                r.backEnd.viewParms = *viewParms;
+                r.backEnd.projection2D = qfalse;
+            }
+            RenderCmd::DrawBuffer => {}
+            RenderCmd::SwapBuffers => r.backEnd.projection2D = qfalse,
+            // (a frame that takes a picture is drawn)
+            RenderCmd::Screenshot { .. } => {}
+        }
+    }
+
+    let t2 = ri!(Milliseconds());
+    r.backEnd.pc.msec = t2.wrapping_sub(t1);
+    times
+}
+
+/*
+====================
 RB_ExecuteRenderCommands
 
 Called synchronously: there is no render thread.
 ====================
 */
 pub(crate) fn RB_ExecuteRenderCommands(r: &mut Renderer, cmds: &[RenderCmd]) {
-    let t1 = ri!(Milliseconds());
+    let t1 = if r.lookbehind.drawing { 0 } else { ri!(Milliseconds()) };
 
     for cmd in cmds {
         match cmd {
@@ -890,6 +933,6 @@ pub(crate) fn RB_ExecuteRenderCommands(r: &mut Renderer, cmds: &[RenderCmd]) {
     }
 
     // the end of the list
-    let t2 = ri!(Milliseconds());
+    let t2 = if r.lookbehind.drawing { 0 } else { ri!(Milliseconds()) };
     r.backEnd.pc.msec = t2.wrapping_sub(t1);
 }

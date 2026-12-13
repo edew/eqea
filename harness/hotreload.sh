@@ -113,14 +113,16 @@ else
 		rm -rf "$O/$name"
 		mkdir -p "$O/$name/home/baseq3"
 		cat >"$O/$name/home/baseq3/tt.cfg" <<'CFG'
-bind g "rewind 8"
+bind g "exec seek.cfg"
+bind r "rewind 8"
 bind s "screenshot"
+bind v "set r_mode 4; vid_restart"
 bind d "devmap q3dm1"
 bind h "savestate tt1"
 bind j "loadstate tt1"
 bind q "quit"
 CFG
-		( cd "$Q3H_BASE" && exec timeout -k 5 150 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
+		( cd "$Q3H_BASE" && exec env Q3_TIMELINE_LOG=1 timeout -k 5 150 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
 			+set fs_homepath "$O/$name/home" "${Q3H_CLIENT_CVARS[@]}" +set com_statehash ${Q3H_TT_STATEHASH:-1} \
 			+exec tt.cfg "$@" ) >"$O/$name.log" 2>&1 </dev/null &
 		TT_PID=$!
@@ -130,6 +132,16 @@ CFG
 		local i
 		for i in $(seq $(($3 * 10))); do
 			grep -aq -- "$2" "$1" && return 0
+			kill -0 "$TT_PID" 2>/dev/null || return 1
+			sleep 0.1
+		done
+		return 1
+	}
+	tt_wait_frame() { # tt_wait_frame LOG N: until the log has a statehash line of frame N or later
+		local i f
+		for i in $(seq 1200); do
+			f=$(grep -a '^statehash ' "$1" | tail -n 1 | cut -d' ' -f2)
+			[ "${f:-0}" -ge "$2" ] && return 0
 			kill -0 "$TT_PID" 2>/dev/null || return 1
 			sleep 0.1
 		done
@@ -152,14 +164,31 @@ CFG
 		xdotool windowfocus "$w"
 		xdotool key --delay 60 "$1"
 	}
+	tt_snaps() { # tt_snaps N [LOG]: until the log says the N'th snapshot was taken
+		local i
+		for i in $(seq 1200); do
+			[ "$(grep -ac '^Timeline: snapshot at' "${2:-$O/ttb.log}")" -ge "$1" ] && return 0
+			kill -0 "$TT_PID" 2>/dev/null || return 1
+			sleep 0.1
+		done
+		return 1
+	}
+	tt_seek_after_picture() { # the journal time 400 ms after the picture was taken (and before the next snapshot)
+		awk '/^statehash /{ t = $3 }
+			/^Timeline: snapshot at /{ if (shot) { if (!after) after = $4 } else snap = $4 }
+			/^Wrote /{ if (!shot) shot = t }
+			END { if (!shot) exit 1; at = shot + 400; if (after && at >= after) at = after - 1; print at }' "$1"
+	}
 	TTMAP="+devmap q3dm0 +wait 20 +setviewpos -1150 -1180 30 270 +wait 30"
 	tt_start ttb $SETS $TTMAP
-	# snapshots are taken at 1.1 s, 6.1 s, 11.1 s ...; a picture at 6.5 s or so
-	# (after the second), then another map, so that the GPU holds the other
-	# map's textures; the rewind (8 s back from 15 s or so) goes to 7 s, which the
-	# second snapshot reaches: the picture is replayed, on textures made again
-	if tt_wait_time "$O/ttb.log" 6500 && tt_key s && tt_wait_time "$O/ttb.log" 9000 && tt_key d \
-		&& tt_wait_time "$O/ttb.log" 15000; then
+	# Nothing here depends on how fast the machine is: the picture is taken after
+	# the second snapshot (the log says when each is taken), and the rewind goes
+	# to just after the picture, which the snapshot before it reaches by replaying
+	# the frames between (seek.cfg is written once both are known).
+	if tt_snaps 2 && tt_wait_frame "$O/ttb.log" $(( $(awk '/^Timeline: snapshot at /{ n++ } n == 2 { sub(/\)/, "", $7); print $7; exit }' "$O/ttb.log") + 60 )) \
+		&& tt_key s && tt_wait "$O/ttb.log" '^Wrote ' 30 && tt_key d && tt_snaps 4 \
+		&& seek=$(tt_seek_after_picture "$O/ttb.log") && [ -n "$seek" ]; then
+		echo "seek $seek" >"$O/ttb/home/baseq3/seek.cfg"
 		tt_key g
 		if tt_wait "$O/ttb.log" 'Time travel: live at' 90; then
 			# on a bit, and a state kept in memory and loaded again
@@ -173,7 +202,7 @@ CFG
 			# more, to the ring), then loaded again: the journal is written back
 			tt_wait_time "$O/ttb.log" $(($(tt_time "$O/ttb.log") + 2000)) || true
 			n=$(grep -ac 'Time travel: live at' "$O/ttb.log")
-			tt_key g
+			tt_key r
 			until [ "$(grep -ac 'Time travel: live at' "$O/ttb.log")" -gt "$n" ]; do
 				kill -0 "$TT_PID" 2>/dev/null || break
 				sleep 0.2
@@ -201,10 +230,14 @@ CFG
 			if (f in seen) { if (t <= X) { n++; if (seen[f] != h) { bad++; if (!first) first=f } } } else seen[f]=h }
 			END { print n+0, bad+0, first+0 }' "$TTB")
 		set -- $res
-		if [ "$1" -gt 40 ] && [ "$2" = 0 ]; then
+		# the rewind says how many frames it replayed: all of them were compared (give
+		# or take the frame it noticed it was live on), and there were some (the seek
+		# was put after the picture, which is after a snapshot, not at one)
+		said=$(grep -a -m1 'Time travel: live at' "$TTB" | sed 's/.*, \([0-9]*\) frames replayed.*/\1/')
+		if [ "$1" -ge 5 ] && [ "$2" = 0 ] && [ "$(( $1 - ${said:-0} ))" -le 3 ] && [ "$(( ${said:-0} - $1 ))" -le 3 ]; then
 			ok "rewind: $1 replayed frames have the hash they had the first time"
 		else
-			bad "rewind" "$1 replayed frames, $2 differ (the first at frame $3)"
+			bad "rewind" "$1 replayed frames compared ($said replayed), $2 differ (the first at frame $3)"
 		fi
 		S=$O/ttb/home/baseq3/screenshots
 		if [ -s "$S/shot0000.tga" ] && [ -s "$S/shot0001.tga" ] && cmp -s "$S/shot0000.tga" "$S/shot0001.tga"; then
@@ -239,6 +272,47 @@ CFG
 			ok "the journal a run of rewinds and loads left replays as it ended ($1 frames)"
 		else
 			bad "replay of the journal left by rewinds" "$1 frames, $2 differ (the first at frame $3): $(grep -a 'diverged\|truncated' "$O/ttr.log" | head -2)"
+		fi
+	fi
+fi
+# 6. a snapshot taken before a vid_restart to another video mode is put back too:
+#    the frame is made the size it drew at (the window stretches it). The run
+#    plays at 640x480, goes to 800x600, and rewinds to its first snapshot, which
+#    is of the 640x480 frame: the frames replayed have their first hashes, and a
+#    picture taken then is 640x480.
+if command -v xdotool >/dev/null; then
+	tt_start ttv $SETS $TTMAP
+	TTV=$O/ttv.log
+	vid_seek() { # one second after the first snapshot
+		awk '/^Timeline: snapshot at /{ print $4 + 1000; exit }' "$TTV"
+	}
+	if tt_snaps 2 "$TTV"; then
+		tt_key v
+		tt_snaps 3 "$TTV" || true
+		echo "seek $(vid_seek)" >"$O/ttv/home/baseq3/seek.cfg"
+		tt_key g
+		if tt_wait "$TTV" 'Time travel: live at' 60; then
+			tt_wait_time "$TTV" $(($(tt_time "$TTV") + 500)) || true
+			tt_key s
+			tt_wait "$TTV" '^Wrote ' 30 || true
+		fi
+		tt_key q || true
+	fi
+	wait "$TT_PID" 2>/dev/null || true
+	if ! grep -aq 'Time travel: live at' "$TTV"; then
+		bad "rewind across vid_restart" "no rewind happened: $(grep -a 'Time travel\|seek:\|Timeline' "$TTV" | head -3)"
+	else
+		live=$(grep -a -m1 'Journal replay done: live from' "$TTV" | sed 's/.*from \([0-9-]*\) ms.*/\1/')
+		res=$(awk -v X="${live:-0}" '/^statehash /{ f=$2; t=$3; h=$4 $5
+			if (f in seen) { if (t <= X) { n++; if (seen[f] != h) { bad++; if (!first) first=f } } } else seen[f]=h }
+			END { print n+0, bad+0, first+0 }' "$TTV")
+		set -- $res
+		shot=$O/ttv/home/baseq3/screenshots/shot0000.tga
+		size=$(od -An -tu2 -j12 -N4 "$shot" 2>/dev/null | tr -s ' ')
+		if [ "$1" -ge 5 ] && [ "$2" = 0 ] && [ "$size" = " 640 480" ] && ! grep -aq 'VK VALIDATION ERROR' "$TTV"; then
+			ok "rewind across vid_restart: $1 replayed frames as the first time, the frame is $size again"
+		else
+			bad "rewind across vid_restart" "$1 replayed frames, $2 differ (the first at frame $3), picture size '$size', $(grep -ac 'VK VALIDATION ERROR' "$TTV") validation errors"
 		fi
 	fi
 fi

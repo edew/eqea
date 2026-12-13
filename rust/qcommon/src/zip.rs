@@ -66,7 +66,7 @@ pub struct Zip {
     file: Rc<File>,
     /// the count the end record gives, which can be more than `entries`
     pub number_entry: usize,
-    pub entries: Vec<Entry>,
+    pub entries: q3shared::Shared<Entry>,
 }
 
 impl Zip {
@@ -131,7 +131,7 @@ impl Zip {
             });
             p += 46 + name_len + extra_len + comment_len;
         }
-        Some(Zip { file: Rc::new(file), number_entry: number_entry as usize, entries })
+        Some(Zip { file: Rc::new(file), number_entry: number_entry as usize, entries: entries.into() })
     }
 
     /// A reader of entry `i`, at its start.

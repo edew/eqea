@@ -10,7 +10,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_backend::RB_ExecuteRenderCommands;
+use crate::tr_backend::{RB_ExecuteRenderCommands, RB_SkipRenderCommands};
 use crate::tr_image::{GL_TextureMode, R_SetColorMappings, R_SumOfUsedImages};
 use crate::tr_init::{
     r_gamma, r_measureOverdraw, r_shadows, r_skipBackEnd, r_speeds, r_textureMode,
@@ -102,9 +102,42 @@ pub(crate) fn R_IssueRenderCommands(r: &mut Renderer, runPerformanceCounters: qb
         R_PerformanceCounters(r);
     }
 
-    // actually start the commands going
+    // actually start the commands going. A replay catching up to the time it
+    // goes live at draws nothing: nothing is seen of the frames before, and
+    // the front end has done all it does. (A shader that plays a cinematic
+    // asks the engine for its frame when it is drawn, so there every frame
+    // is drawn.) What is asked for is a picture, of the frame before: that
+    // is drawn, and then the frame that asks.
     if r_skipBackEnd.get().integer() == 0 {
-        RB_ExecuteRenderCommands(r, &cmds);
+        let catching_up = q3shared::CATCHING_UP.load(std::sync::atomic::Ordering::Relaxed) && !r.shaders.video_maps;
+        if !catching_up {
+            r.lookbehind.last = None;
+            RB_ExecuteRenderCommands(r, &cmds);
+        } else if cmds.iter().any(|c| matches!(c, RenderCmd::Screenshot { .. })) {
+            if let Some(mut last) = r.lookbehind.last.take() {
+                // (the engine's clock is not read again: the journal has no reads for this)
+                std::mem::swap(&mut r.backEndData, &mut last.0);
+                r.lookbehind.drawing = true;
+                r.lookbehind.times.reverse();
+                RB_ExecuteRenderCommands(r, &last.1);
+                r.lookbehind.drawing = false;
+                r.lookbehind.times.clear();
+                std::mem::swap(&mut r.backEndData, &mut last.0);
+            }
+            RB_ExecuteRenderCommands(r, &cmds);
+        } else {
+            let times = RB_SkipRenderCommands(r, &cmds);
+            if cmds.iter().any(|c| matches!(c, RenderCmd::SwapBuffers)) {
+                r.lookbehind.times = times;
+                match r.lookbehind.last.as_mut() {
+                    Some(last) => {
+                        last.0.clone_from(&r.backEndData);
+                        last.1.clone_from(&cmds);
+                    }
+                    None => r.lookbehind.last = Some(Box::new((r.backEndData.clone(), cmds.clone()))),
+                }
+            }
+        }
     }
     cmds.clear();
     r.backEndData.commands.cmds = cmds;

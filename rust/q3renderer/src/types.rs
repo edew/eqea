@@ -275,6 +275,7 @@ impl glstate_t {
 }
 
 use std::ffi::{c_char, c_int, c_uint};
+use q3shared::Shared;
 use std::rc::Rc;
 use q3zero::{zeroable, zeroed_default};
 
@@ -665,9 +666,9 @@ pub struct srfGridMesh_t {
     pub lodStitched: c_int,
     pub width: c_int,
     pub height: c_int,
-    pub widthLodError: Vec<f32>,
-    pub heightLodError: Vec<f32>,
-    pub verts: Vec<drawVert_t>,
+    pub widthLodError: Shared<f32>,
+    pub heightLodError: Shared<f32>,
+    pub verts: Shared<drawVert_t>,
 }
 
 /// a planar face (srfSurfaceFace_t): numPoints is `points.len()`,
@@ -676,8 +677,8 @@ pub struct srfGridMesh_t {
 pub struct srfSurfaceFace_t {
     pub plane: cplane_t,
     pub dlightBits: [c_int; 2usize],
-    pub points: Vec<[f32; 8usize]>,
-    pub indices: Vec<c_int>,
+    pub points: Shared<[f32; 8usize]>,
+    pub indices: Shared<c_int>,
 }
 
 /// a triangle soup (srfTriangles_t): numVerts is `verts.len()`, numIndexes
@@ -688,8 +689,8 @@ pub struct srfTriangles_t {
     pub bounds: [vec3_t; 2usize],
     pub localOrigin: vec3_t,
     pub radius: f32,
-    pub indexes: Vec<c_int>,
-    pub verts: Vec<drawVert_t>,
+    pub indexes: Shared<c_int>,
+    pub verts: Shared<drawVert_t>,
 }
 
 /// A surface the world owns (what `msurface_t.data` pointed at)
@@ -777,32 +778,32 @@ pub struct bmodel_t {
 pub struct world_t {
     pub name: std::ffi::CString,
     pub baseName: std::ffi::CString,
-    pub shaders: Vec<dshader_t>,
+    pub shaders: Shared<dshader_t>,
     pub bmodels: Vec<bmodel_t>,
-    pub planes: Vec<cplane_t>,
+    pub planes: Shared<cplane_t>,
     /// the decision nodes, then the leafs (the first `numDecisionNodes`
     /// are decision nodes); numnodes is `nodes.len()`
     pub nodes: Vec<mnode_t>,
     pub numDecisionNodes: usize,
     pub surfaces: Vec<msurface_t>,
-    pub marksurfaces: Vec<SurfId>,
+    pub marksurfaces: Shared<SurfId>,
     /// fog 0 is no fog
-    pub fogs: Vec<fog_t>,
+    pub fogs: Shared<fog_t>,
     pub lightGridOrigin: vec3_t,
     pub lightGridSize: vec3_t,
     pub lightGridInverseSize: vec3_t,
     pub lightGridBounds: [c_int; 3usize],
     /// empty for no light grid
-    pub lightGridData: Vec<byte>,
+    pub lightGridData: Shared<byte>,
     pub numClusters: c_int,
     pub clusterBytes: c_int,
     /// the C's `vis != NULL`: `visData` is loaded
     pub vis: bool,
     /// the visibility lump after its 8 byte header: cluster `c`'s row is
     /// `visData[c * clusterBytes..]`
-    pub visData: Vec<byte>,
-    pub novis: Vec<byte>,
-    pub entityString: Vec<c_char>,
+    pub visData: Shared<byte>,
+    pub novis: Shared<byte>,
+    pub entityString: Shared<c_char>,
     /// where the next R_GetEntityToken's parse starts in `entityString`
     pub entityParsePoint: usize,
 }

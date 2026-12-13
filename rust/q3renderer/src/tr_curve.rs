@@ -305,12 +305,12 @@ fn R_CreateSurfaceGridMesh(width: c_int, height: c_int, ctrl: &Ctrl, errorTable:
     let mut grid = srfGridMesh_t::default();
 
     // PATCH_STITCHING
-    grid.widthLodError = errorTable[0][..width as usize].to_vec();
-    grid.heightLodError = errorTable[1][..height as usize].to_vec();
+    grid.widthLodError = errorTable[0][..width as usize].to_vec().into();
+    grid.heightLodError = errorTable[1][..height as usize].to_vec().into();
 
     grid.width = width;
     grid.height = height;
-    grid.verts = vec![drawVert_t::default(); width as usize * height as usize];
+    grid.verts = vec![drawVert_t::default(); width as usize * height as usize].into();
     let [mins, maxs] = &mut grid.meshBounds;
     ClearBounds(mins, maxs);
     for i in 0..width {

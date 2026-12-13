@@ -205,6 +205,29 @@ impl Engine {
         Ok(Engine { entries })
     }
 
+    /// What cloning each state costs in resident memory, in bytes, largest
+    /// first (the process's resident set before and after each copy, so a
+    /// diagnostic, not an accounting: states a copy shares with the original
+    /// cost nothing). Linux only; empty elsewhere.
+    pub fn clone_costs(&self) -> Vec<(&'static str, usize)> {
+        fn resident() -> Option<usize> {
+            let s = std::fs::read_to_string("/proc/self/statm").ok()?;
+            Some(s.split_whitespace().nth(1)?.parse::<usize>().ok()? * 4096)
+        }
+        let mut kept = Vec::new();
+        let mut costs = Vec::new();
+        for e in &self.entries {
+            let Some(before) = resident() else { return Vec::new() };
+            if let Some(state) = e.cell.cloned(&*e.state) {
+                let after = resident().unwrap_or(before);
+                costs.push((e.cell.name(), after.saturating_sub(before)));
+                kept.push(state);
+            }
+        }
+        costs.sort_by_key(|c| std::cmp::Reverse(c.1));
+        costs
+    }
+
     /// The type of each state the engine holds at rest, and whether it can be cloned
     pub fn describe(&self) -> Vec<(&'static str, bool)> {
         self.entries.iter().map(|e| (e.cell.name(), e.cell.cloned(&*e.state).is_some())).collect()

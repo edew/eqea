@@ -121,10 +121,10 @@ struct Pack {
     hash_size: c_int,
     /// the entries the central directory could read, in the zip's order
     /// (the C's buildBuffer)
-    files: Vec<FileInPack>,
+    files: q3shared::Shared<FileInPack>,
     /// the hash chains, indexes into `files`, oldest first (the C's chains
     /// run newest first)
-    hash_table: Vec<Vec<usize>>,
+    hash_table: q3shared::Shared<Vec<usize>>,
 }
 
 impl Pack {
@@ -1149,8 +1149,8 @@ fn load_zip_file(zipfile: &CStr, basename: &CStr, gamename: &CStr) -> Option<Rc<
         numfiles: number_entry as c_int,
         referenced: Cell::new(0),
         hash_size: i,
-        files: Vec::with_capacity(number_entry),
-        hash_table: vec![Vec::new(); i as usize],
+        files: Vec::with_capacity(number_entry).into(),
+        hash_table: vec![Vec::new(); i as usize].into(),
     };
 
     for index in 0..pack.zip.entries.len() {

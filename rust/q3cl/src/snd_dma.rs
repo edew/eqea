@@ -1284,6 +1284,14 @@ fn update(snd: &mut Sound) -> ComResult<()> {
         com_printf!(c!("----(%i)---- painted: %i\n"), total, snd.s_paintedtime);
     }
 
+    // a replay catching up to the time it goes live at makes no sound: the
+    // mixer's count starts over from the device's position there (S_Resync).
+    // (S_Update_'s clock read is in the journal: it is made.)
+    if q3shared::CATCHING_UP.load(std::sync::atomic::Ordering::Relaxed) {
+        let _ = Com_Milliseconds();
+        return Ok(());
+    }
+
     // add raw data from streamed samples
     S_UpdateBackgroundTrack(snd)?;
 

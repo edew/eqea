@@ -483,8 +483,9 @@ the definition of correct.
     it is this (`q3client/src/timeline.rs`): the loop owns the `Engine` as a
     value and lends it to the thread one `Com_Frame` at a time; after
     each frame it takes a snapshot when `Q3_TIMELINE_MS` (5000) of the
-    journal's clock have passed, keeping `Q3_TIMELINE_MAX` (24, about 50 MB
-    each; 0 turns it off), and thinning the older ones (the first and the
+    journal's clock have passed, keeping `Q3_TIMELINE_MAX` (16, about 15 MB
+    each; 0 turns it off; `Q3_TIMELINE_COST=1` prints what each state's copy
+    costs), and thinning the older ones (the first and the
     last three stay). A snapshot of a recording remembers the journal's
     two file positions (`q3host::journal::Mark`; a snapshot made while
     replaying holds its own). `seek`/`rewind` ask the loop (`q3host::travel`:
@@ -493,7 +494,14 @@ the definition of correct.
        journal files are reopened for reading at the mark, in replay mode
        with the seek time: the events and the clock come from the journal
        (`Com_ResumeJournal`), so the replay is the frames of the first
-       pass, at CPU speed;
+       pass, at CPU speed: until it is live nothing is drawn or mixed
+       (`q3shared::CATCHING_UP`; the back end still reads the clock where
+       drawing would, so the journal's reads match, the 2D clock and
+       projection are kept, and a frame that takes a `screenshot` is drawn,
+       with the frame before it, as the screenshot command runs ahead of its
+       frame; a shader with a cinematic is drawn always). Registration, the
+       front end and every bit of CPU state are the same as drawn, so
+       `statehash` agrees;
     2. the engine's open write handles (the log, a demo) move to the copy
        (`FS_TakeWriters`, `FS_GiveWriters`), which had discards for them;
     3. q3vk's textures are made what the copy says. The renderer keeps no
@@ -505,7 +513,10 @@ the definition of correct.
        not name or names with other contents and makes the missing ones
        again; nothing in the renderer changes. The window, the device, the
        frame buffer, the sound device, the socket and the tty stay as they
-       are; a snapshot made at another frame size is not used;
+       are; the frame buffer is made the size of the snapshot's
+       (`q3vk::set_frame_size`), so a snapshot from before a window resize
+       or a `vid_restart` is usable: the restore puts the picture's size
+       back, and the window shows it stretched as ever;
     4. the sound mixer starts its count over from the device's position
        (`S_Resync`), and where the replay goes live the keys stay as the journal
        has them (letting them go would be an event the journal lacks);
@@ -523,10 +534,21 @@ the definition of correct.
     that the GPU holds other textures), rewinds 8 s, and checks that every
     replayed frame has the `statehash` it had the first time and the picture
     taken in the replayed stretch is the same picture; then `savestate` and
-    `loadstate`. After 300 s of play against 3 bots (lavapipe, Xvfb),
+    `loadstate`; its rewind checks do not depend on the machine's speed (the
+    rewind target and the picture's frame come from the log, and the
+    replayed frame count is checked against what the engine reports), and a
+    `vid_restart` between the snapshot and the rewind is covered. After 300 s of play against 3 bots (lavapipe, Xvfb),
     `rewind 10` is live again in 3.3 s (the nearest snapshot is 2.9 s of
     play away: 280 frames replayed at 12 ms), where the replay from the start
     that `+replay last +seek MS` was takes 280 s (`harness/rewind.sh`).
+    Both ends of that are quiet catch-up now: 0.34 s (390 frames replayed in
+    0.3 s) and 14.5 s from the start of the process, from 3.6 s and 262 s.
+    A snapshot copies only what changes: the world (BSP and its lumps, the
+    renderer's world and surfaces, the AAS file), the pak directory and the
+    sound sample memory are `Arc`-shared (`q3core::shared::Shared`, a
+    copy-on-write vector; q3vk's pixels were already), which took a snapshot
+    from about 44 MB to 15 MB (3 bots, q3dm0; `rewind.sh` prints the client's
+    size and the number of snapshots).
   - *Savestate.* `savestate NAME` writes `NAME-state.dat`; `+loadstate NAME`
     loads it. A file is not a memory dump (there are 40 states and no
     serde): it is the journal so far, the command line and the frame, and
@@ -554,11 +576,13 @@ the definition of correct.
     BUILD_B SCRIPT ARGS...` does the same on two builds, as two processes:
     the `statehash` streams find the frame, and `com_statehash 2` with
     `q3sim -until FRAME` prints the `statedelta` lines of it.
-  - *Not covered.* A restore replays rendering too (there is no quiet
-    catch-up that skips the draws), so a long gap between snapshots on
-    lavapipe is slow (12 ms a frame); a window resized or a `vid_restart`
-    to another size leaves the earlier snapshots unusable; the snapshot ring
-    is a few GB for a long session at `Q3_TIMELINE_MAX` 24.
+  - *Not covered.* A replay that catches up does not draw, so a picture
+    taken by a `screenshot` in it is of the frame before, drawn again from
+    the last skipped frame's commands, not of a state that never reached
+    the screen; the sound device is silent during catch-up (the mixer is
+    resynced at the end, as before); the ring is 16 snapshots of about 15 MB
+    (the part that changes: entities, the game's and cgame's memory, the
+    renderer's per-frame lists).
 - **M6. The renderer as a function.** `Scene` is a serializable value and
   renderer tests replay scene streams. One representation of draw state
   (wgpu's), static world geometry in a persistent buffer, pipelines built

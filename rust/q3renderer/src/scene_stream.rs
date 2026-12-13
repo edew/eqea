@@ -512,6 +512,10 @@ pub(crate) fn recorded_shutdown(r: &mut Renderer, destroy: bool) {
 /// The engine's clock at a 2D frame's start: asked of the engine, or in a
 /// replay, what the recording was told
 pub(crate) fn time_ms(r: &mut Renderer) -> i32 {
+    // a frame a replay did not draw is drawn now (see Lookbehind): the clock it read then
+    if r.lookbehind.drawing {
+        return r.lookbehind.times.pop().unwrap_or(0);
+    }
     if r.stream.replaying {
         if let Some(Event::InTime(t)) = r.stream.inputs.front() {
             let t = *t;

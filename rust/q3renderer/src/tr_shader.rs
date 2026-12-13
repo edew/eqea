@@ -70,6 +70,9 @@ pub struct ShaderState {
     /// offsets into `s_shaderText` of the shader definitions (before their
     /// names), by name hash
     pub(crate) shaderTextHashTable: Vec<Vec<usize>>,
+    /// some shader plays a cinematic (videoMap): drawing it asks the engine
+    /// for the cinematic's next frame (CIN_RunCinematic), so no frame can go undrawn
+    pub(crate) video_maps: bool,
 }
 
 impl ShaderState {
@@ -78,6 +81,7 @@ impl ShaderState {
             s_shaderText: None,
             hashTable: [None; FILE_HASH_SIZE as usize],
             shaderTextHashTable: Vec::new(),
+            video_maps: false,
         }
     }
 }
@@ -619,6 +623,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 ri!(CIN_PlayCinematic(&token, 0, 0, 256, 256, (CIN_loop | CIN_silent | CIN_shader) as c_int));
             if stage.bundle[0].videoMapHandle != -1 {
                 stage.bundle[0].isVideoMap = qtrue;
+                r.shaders.video_maps = true;
                 // (the C indexes scratchImage unchecked)
                 let h = stage.bundle[0].videoMapHandle;
                 if h >= 0 && (h as usize) < r.tr.scratchImage.len() {
@@ -2455,6 +2460,7 @@ pub(crate) fn R_InitShaders(r: &mut Renderer) {
     ri_printf!(PRINT_ALL, "Initializing Shaders\n");
 
     r.shaders.hashTable.fill(None);
+    r.shaders.video_maps = false;
 
     CreateInternalShaders(r);
 

@@ -1692,6 +1692,65 @@ impl Vk {
         out
     }
 
+    // ---- the frame's size ----------------------------------------------------
+
+    /// Makes the frame `w` by `h`: the colour and depth targets are made
+    /// again (what was drawn is gone), and the show pass reads the new
+    /// colour. The window and the surface stay as they are: the frame is
+    /// stretched to the window when shown. Draws recorded so far are done first.
+    pub fn resize_frame(&mut self, w: u32, h: u32) {
+        let (w, h) = (w.max(1), h.max(1));
+        if (w, h) == (self.width, self.height) {
+            return;
+        }
+        self.flush_and_wait();
+        let (color, depth) = make_targets(&self.device, w, h);
+        self.color_view = color.create_view(&Default::default());
+        self.depth_view = depth.create_view(&Default::default());
+        self.color = color;
+        self.depth = depth;
+        (self.width, self.height) = (w, h);
+        let layout = self.show.pipeline.get_bind_group_layout(0);
+        let sampler = self.device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("q3vk show"),
+            layout: &layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&self.color_view) },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&self.show.ramp.create_view(&Default::default())),
+                },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&sampler) },
+                wgpu::BindGroupEntry { binding: 3, resource: self.show.params.as_entire_binding() },
+            ],
+        });
+        self.show = Arc::new(Show {
+            ramp: self.show.ramp.clone(),
+            group,
+            params: self.show.params.clone(),
+            pipeline: self.show.pipeline.clone(),
+        });
+        if let Some(old) = &self.shown {
+            let format = old.format();
+            self.shown = Some(self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("q3vk shown"),
+                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                texture_binding_view_dimension: None,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            }));
+        }
+    }
+
     // ---- showing the frame ---------------------------------------------------
 
     /// Show the frame: draw the offscreen colour, through the gamma ramp if

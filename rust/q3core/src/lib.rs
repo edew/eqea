@@ -30,4 +30,5 @@ pub mod libc;
 pub mod local;
 pub mod libm;
 pub mod prng;
+pub mod shared;
 pub mod tz;

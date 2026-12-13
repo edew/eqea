@@ -166,7 +166,7 @@ fn world() -> AasWorld {
     let mut w = AasWorld::default();
     macro_rules! set {
         ($n:ident, $p:ident, $v:expr) => {
-            w.$p = $v;
+            w.$p = ($v).into();
             w.$n = w.$p.len() as c_int;
         };
     }

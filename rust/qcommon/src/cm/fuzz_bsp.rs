@@ -53,7 +53,7 @@ fn bsp() -> Vec<u8> {
 
 /// Loads `file`: whether it did. An error is fine; a panic is the bug.
 fn try_load(file: &[u8]) -> bool {
-    let mut cm = clipMap_t::EMPTY;
+    let mut cm = clipMap_t::empty();
     match load_bsp(&mut cm, file, c"maps/fuzz.bsp", 1) {
         Ok(()) => {
             // what a loaded map is queried with must hold up too
