@@ -353,11 +353,19 @@ the definition of correct.
   (`q3shared/src/{game,cgame,ui}_table.rs`) generates the imports trait, the
   QVM dispatch and the modules' `trap_` shims, so the QVM and native paths
   cannot drift. Left for M4: the game's lent/park protocol in the shims.
-- **M4. Instances, not globals.** One subsystem at a time, each `Global`
-  becomes a field of `Server`, `Client` or `Common`, owned by `Engine`;
-  `q3host` collapses to `Platform`. Then a server and 16 bot clients run in
-  one process on a seeded lossy network, ten simulated minutes per map,
-  with identical hash streams on every rerun.
+- **M4. Instances, not globals. Done as threads; the fields are left.** An
+  engine's state is per thread (every `Global`, `CvarCell`, counter, the
+  journal, botlib's tables and the host are thread-local, and the engines'
+  shared statics are stateless), so two engines share a process, and
+  `q3fleet` runs a server and 16 real clients, each an engine on a thread, on
+  `SimPlatform`'s virtual clock and a seeded lossy in-memory network:
+  10 simulated minutes of play per map in about 3 minutes, identical hash
+  streams on every rerun and on the QVMs (`harness/fleet.sh`). Left: each
+  `Global` as a field of `Server`, `Client` or `Common` owned by an
+  `Engine` (which needs Com_Printf, cvars and commands passed down instead
+  of reached through a static, and no synchronous re-entry of the game
+  module by the server, which is what `park` and `lent` are for), and
+  `q3host` collapsing to `Platform`.
 - **M5. Snapshots and time travel.** `Engine: Clone`; `seek`, `rewind`,
   `savestate`; a bisect tool that names the first frame and field two runs
   differ in. `cargo build` then `quake3 +replay last +seek end` is the

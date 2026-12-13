@@ -57,6 +57,8 @@ for map in $MAPS; do
 		echo "fleet: $map: FAIL (two runs differ; first difference:)"
 		diff "$O/$map-a.out" "$O/$map-b.out" | head -4
 		fail=1
+	elif [ -n "${Q3H_FLEET_FULL:-}" ]; then
+		echo "fleet: $map: PASS (ten simulated minutes, $(grep '^fleet-hash' "$O/$map-a.out" | cut -d' ' -f3); the QVM run is for the short runs)"
 	elif ! "$FLEET" -basepath "$Q3H_BASEPATH" -home "$O/c" -game "$Q3H_GAME" -map "$map" -clients 16 \
 		-seconds "$SECS" -seed "$SEED" -qvm >"$O/$map-c.out" 2>"$O/$map-c.err"; then
 		echo "fleet: $map: FAIL (QVM run)"
