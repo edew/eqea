@@ -27,7 +27,7 @@ use qcommon::cm::load::{CM_LeafArea, CM_LeafCluster};
 use qcommon::cm::test::{CM_BoxLeafnums, CM_PointContents, CM_TransformedPointContents};
 use qcommon::cm::trace::{CM_BoxTrace, CM_TransformedBoxTrace};
 
-use crate::state::{ServerState, SvState, WorldSector};
+use crate::state::{ServerData, ServerState, SvState, WorldSector};
 use q3types::*;
 
 /// The number of a game entity, checked as SV_SvEntityForGentity does.
@@ -133,7 +133,7 @@ pub fn SV_ClearWorld(st: &mut ServerState) -> ComResult<()> {
 
 pub fn SV_UnlinkEntity(st: &mut ServerState, gEnt: &mut sharedEntity_t) -> ComResult<()> {
     let ent = entity_index(gEnt)?;
-    let ServerState { sv, world, .. } = st;
+    let ServerData { sv, world, .. } = &mut **st;
     let ents = &mut sv.svEntities;
 
     gEnt.r.linked = 0;
@@ -173,7 +173,7 @@ pub fn SV_LinkEntity(st: &mut ServerState, g: &mut sharedEntity_t) -> ComResult<
     }
 
     let loading = st.sv.state == SvState::Loading;
-    let ServerState { sv, world, .. } = st;
+    let ServerData { sv, world, .. } = &mut **st;
     let ent = &mut sv.svEntities[num];
 
     // encode the size into the entityState_t for client prediction

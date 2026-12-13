@@ -37,7 +37,7 @@ use qcommon::msg::{MSG_BeginReadingOOB, MSG_ReadLong, MSG_ReadShort, MSG_ReadStr
 use qcommon::net_chan::{NET_AdrToString, NET_CompareBaseAdr, NET_StringToAdr, NA_BOT, NS_SERVER};
 
 use crate::engine::{NET_Sleep, Sys_Milliseconds};
-use crate::state::{park, ServerState};
+use crate::state::{park, ServerData, ServerState};
 use crate::sv_bot::SV_BotFrame;
 use crate::sv_client::{
     SV_AuthorizeIpPacket, SV_DirectConnect, SV_DropClient, SV_ExecuteClientMessage, SV_GetChallenge,
@@ -185,7 +185,7 @@ pub(crate) const HEARTBEAT_GAME: &CStr = c"QuakeArena-1";
 /// changes from empty to non-empty, and full to non-full,
 /// but not on every player enter or exit.
 pub(crate) fn SV_MasterHeartbeat(sv: &mut ServerState) -> ComResult<()> {
-    let ServerState { svs, master_adr: adr, .. } = sv;
+    let ServerData { svs, master_adr: adr, .. } = &mut **sv;
 
     // "dedicated 1" is for lan play, "dedicated 2" is for inet public play
     if com_dedicated.try_get().is_none() || com_dedicated.get().integer() != 2 {

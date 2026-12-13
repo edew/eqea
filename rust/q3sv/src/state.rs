@@ -29,9 +29,11 @@
 //!   handlers; `Cbuf_ExecuteText` with `EXEC_NOW` likewise).
 //!
 //! Such a call is made as `park(sv, || vm_call(...))` (or the wrappers in
-//! sv_game.rs built on it): `sv` is moved into a slot for the duration of
-//! the call, the nested `enter` takes it from there, and it is moved back
-//! when the call returns (the same idea as q3game's `park`). The callee's
+//! sv_game.rs built on it): `ServerState` is a `Box<ServerData>`, and `park`
+//! moves that box (a pointer: nothing is copied) into a slot for the
+//! duration of the call, the nested `enter` takes it from there, and it is
+//! moved back when the call returns (q3core's `Reentrant`, which q3game's
+//! and q3cgame's states use too). The callee's
 //! trap_DropClient (-> `GAME_CLIENT_DISCONNECT` -> `vm_call` again) and
 //! trap_BotUserCommand (-> `SV_ClientThink` ...) are the nested entries
 //! that themselves park for their own calls into the game.
@@ -72,15 +74,19 @@ use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, CStr, CString};
 use std::ops::{Deref, DerefMut};
 
-use q3shared::global::Entered;
+use q3shared::global::Entry;
 use q3types::*;
 use qcommon::vm::VmHandle;
 
 pub use gamemem::GameMem;
 
-/// The server's state.
+/// The server's state: a box, so that a call into the game moves it
+/// ([`park`]) instead of copying it
+pub type ServerState = Box<ServerData>;
+
+/// What [`ServerState`] holds
 #[derive(Clone)]
-pub struct ServerState {
+pub struct ServerData {
     /// persistant server info
     pub svs: ServerStatic,
     /// local server
@@ -97,9 +103,9 @@ pub struct ServerState {
     pub operator_commands: bool,
 }
 
-impl ServerState {
-    pub fn new() -> ServerState {
-        ServerState {
+impl ServerData {
+    pub fn new() -> ServerData {
+        ServerData {
             svs: ServerStatic::new(),
             sv: Server::new(),
             gvm: None,
@@ -144,13 +150,13 @@ impl ServerState {
     }
 }
 
-impl Default for ServerState {
+impl Default for ServerData {
     fn default() -> Self {
-        ServerState::new()
+        ServerData::new()
     }
 }
 
-q3shared::global!(pub static SV: ServerState = ServerState {
+q3shared::reentrant!(static SV: ServerData = ServerData {
     svs: ServerStatic::new(),
     sv: Server::new(),
     gvm: None,
@@ -160,55 +166,12 @@ q3shared::global!(pub static SV: ServerState = ServerState {
     operator_commands: false,
 };);
 
-// The state an outer call parked for a nested entry
-q3shared::global!(static PARKED: Option<Box<ServerState>> = None;);
-
-/// What an entry point holds: the state itself, or, when the server's call
-/// into the game (or the command system) comes back into the server while
-/// the outer call holds it, the state the outer call parked ([`park`]).
-pub enum Entry {
-    Owned(Entered<'static, ServerState>),
-    Parked(Option<Box<ServerState>>),
-}
-
-impl Deref for Entry {
-    type Target = ServerState;
-    fn deref(&self) -> &ServerState {
-        match self {
-            Entry::Owned(s) => s,
-            Entry::Parked(b) => b.as_ref().unwrap(),
-        }
-    }
-}
-
-impl DerefMut for Entry {
-    fn deref_mut(&mut self) -> &mut ServerState {
-        match self {
-            Entry::Owned(s) => s,
-            Entry::Parked(b) => b.as_mut().unwrap(),
-        }
-    }
-}
-
-impl Drop for Entry {
-    fn drop(&mut self) {
-        if let Entry::Parked(b) = self {
-            *PARKED.enter() = b.take();
-        }
-    }
-}
-
-/// The state at an entry point: exclusive for as long as the guard lives.
-/// A nested entry (from a call made inside [`park`]) gets the state the
-/// outer call parked; any other second entry panics.
+/// The state at an entry point: exclusive for as long as the guard lives. A
+/// nested entry (from a call made inside [`park`]) gets the state the outer
+/// call parked; any other second entry panics.
 #[track_caller]
-pub fn enter() -> Entry {
-    match SV.try_enter() {
-        Some(s) => Entry::Owned(s),
-        None => Entry::Parked(Some(
-            PARKED.enter().take().expect("server entered twice: re-entrant use of the server's state"),
-        )),
-    }
+pub fn enter() -> Entry<ServerData> {
+    SV.enter()
 }
 
 /// Runs `f`, a call that can come back into the server (a call into the
@@ -216,19 +179,7 @@ pub fn enter() -> Entry {
 /// [`enter`] takes it from, and moved back after. Read what `f` needs
 /// from `sv` before; read `sv` afresh after.
 pub fn park<R>(sv: &mut ServerState, f: impl FnOnce() -> R) -> R {
-    let mut parked = Box::new(ServerState::new());
-    std::mem::swap(sv, &mut *parked);
-    *PARKED.enter() = Some(parked);
-    struct Restore<'a>(&'a mut ServerState);
-    impl Drop for Restore<'_> {
-        fn drop(&mut self) {
-            if let Some(mut b) = PARKED.enter().take() {
-                std::mem::swap(self.0, &mut *b);
-            }
-        }
-    }
-    let _restore = Restore(sv);
-    f()
+    SV.park(sv, f)
 }
 
 /// server.h's serverStatic_t: what persists across maps.

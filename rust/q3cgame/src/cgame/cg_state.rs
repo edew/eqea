@@ -12,12 +12,16 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
-use q3shared::global::Global;
+use q3shared::global::Entry as ReentryGuard;
+
+/// The module's state. A box (it is 1.4 MB), so that a call that re-enters
+/// the module moves it ([`update_screen`]) and does not copy it.
+pub type CgState = Box<CgData>;
 
 q3zero::zeroable! {
-/// The module's state.
+/// What [`CgState`] holds.
 #[derive(Clone)]
-pub struct CgState {
+pub struct CgData {
     /// the vmCvar_ts (cg_main.c's cvarTable and the extern ones)
     pub cv: CgCvars,
     #[cfg(missionpack)]
@@ -100,7 +104,7 @@ pub struct CgState {
 }
 }
 
-impl CgState {
+impl CgData {
     /// The fields whose C globals start non-zero, set at the module's first
     /// entry after a load: the state itself starts all zero, so it stays in
     /// .bss (several MB), and the module reset zeroes it as it did the C's.
@@ -122,7 +126,7 @@ impl CgState {
 
 
 // All-zero is the state at load (the C's .bss)
-q3shared::global!(static CG: CgState = q3zero::zeroed(););
+q3shared::reentrant!(static CG: CgData = q3zero::zeroed(););
 
 /// The module's state, as every function below the entry points gets it:
 /// `cx: Cx` is a plain `&mut CgState`, passed down (reborrowed at each call).
@@ -134,38 +138,7 @@ pub type Cx<'a> = &'a mut CgState;
 /// back into the module while an outer call holds it (the loading screen:
 /// trap_UpdateScreen draws through CG_DrawActiveFrame), the state the outer
 /// call parked for it ([`update_screen`]).
-pub enum Entry {
-    Owned(q3core::global::Entered<'static, CgState>),
-    Parked(Option<Box<CgState>>),
-}
-
-impl std::ops::Deref for Entry {
-    type Target = CgState;
-    fn deref(&self) -> &CgState {
-        match self {
-            Entry::Owned(g) => g,
-            Entry::Parked(b) => b.as_ref().unwrap(),
-        }
-    }
-}
-impl std::ops::DerefMut for Entry {
-    fn deref_mut(&mut self) -> &mut CgState {
-        match self {
-            Entry::Owned(g) => g,
-            Entry::Parked(b) => b.as_mut().unwrap(),
-        }
-    }
-}
-impl Drop for Entry {
-    fn drop(&mut self) {
-        if let Entry::Parked(b) = self {
-            *PARKED.enter() = b.take();
-        }
-    }
-}
-
-// The state an outer call parked for a nested engine entry
-q3shared::global!(static PARKED: Option<Box<CgState>> = None;);
+pub type Entry = ReentryGuard<CgData>;
 
 /// The state at an entry point (an engine call into the module: CgameExports'
 /// methods): exclusive for as long as the guard lives. A nested entry (see
@@ -173,17 +146,11 @@ q3shared::global!(static PARKED: Option<Box<CgState>> = None;);
 /// entry panics.
 #[track_caller]
 pub fn enter() -> Entry {
-    match CG.try_enter() {
-        Some(mut g) => {
-            if g.loaded == 0 {
-                g.load();
-            }
-            Entry::Owned(g)
-        }
-        None => Entry::Parked(Some(
-            PARKED.enter().take().expect("cgame entered twice: re-entrant use of the module's state"),
-        )),
+    let mut e = CG.enter();
+    if !e.is_nested() && e.loaded == 0 {
+        e.load();
     }
+    e
 }
 
 /// `trap_UpdateScreen`, which makes the client draw a frame: through
@@ -192,19 +159,7 @@ pub fn enter() -> Entry {
 /// from) and moved back after, so `cx` is not used while another reference
 /// to it is live.
 pub fn update_screen(cx: Cx) {
-    let mut parked: Box<CgState> = Box::new(q3zero::zeroed());
-    std::mem::swap(cx, &mut *parked);
-    *PARKED.enter() = Some(parked);
-    struct Restore<'a>(&'a mut CgState);
-    impl Drop for Restore<'_> {
-        fn drop(&mut self) {
-            if let Some(mut b) = PARKED.enter().take() {
-                std::mem::swap(self.0, &mut *b);
-            }
-        }
-    }
-    let _restore = Restore(cx);
-    trap_UpdateScreen();
+    CG.park(cx, trap_UpdateScreen);
 }
 
 /// A centity_t, by index: the C's `centity_t *` pointed either into
@@ -217,7 +172,7 @@ pub enum EntRef {
     Predicted,
 }
 
-impl CgState {
+impl CgData {
     /// the centity_t `e` names
     #[inline(always)]
     pub fn cent(&self, e: EntRef) -> &centity_t {
@@ -236,7 +191,7 @@ impl CgState {
 }
 
 #[cfg(missionpack)]
-impl CgState {
+impl CgData {
     /// ui_shared's state (the C's statics)
     #[inline(always)]
     pub fn ui(&mut self) -> &mut UiShared {
@@ -257,5 +212,4 @@ impl CgState {
 /// and the next dlopen did (VM_Create calls this before `set_imports`).
 pub fn reset() {
     CG.reset();
-    PARKED.reset();
 }

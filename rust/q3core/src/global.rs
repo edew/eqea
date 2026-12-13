@@ -120,11 +120,34 @@ impl<T> Global<T> {
         }
     }
 
+    /// A new state, as the cell's first `enter` builds it
+    pub fn fresh(&self) -> T {
+        (self.init)()
+    }
+
     /// `f` on the state: [`Global::enter`] for the length of the call
     #[track_caller]
     pub fn with<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
         f(&mut self.enter())
     }
+}
+
+/// The [`Global`] a `static` is initialised with: its thread-local cell and
+/// `$init`. For [`global!`] and [`reentrant!`].
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __global_new {
+    ($t:ty, $init:expr) => {{
+        ::std::thread_local! {
+            static CELL: ::core::cell::Cell<$crate::global::State<$t>> =
+                const { ::core::cell::Cell::new($crate::global::State::Uninit) };
+        }
+        $crate::global::Global::new(&CELL, || $init, |t: &$t| {
+            #[allow(unused_imports)]
+            use $crate::engine::{ViaClone, ViaNothing};
+            (&$crate::engine::Probe::<$t>::new()).copy(t)
+        })
+    }};
 }
 
 /// `global!(static SV: ServerState = ServerState::new();)`: a [`Global`]
@@ -134,18 +157,157 @@ impl<T> Global<T> {
 macro_rules! global {
     ($(#[$m:meta])* $vis:vis static $name:ident: $t:ty = $init:expr;) => {
         $(#[$m])*
-        $vis static $name: $crate::global::Global<$t> = {
+        $vis static $name: $crate::global::Global<$t> = $crate::__global_new!($t, $init);
+    };
+}
+
+/// `reentrant!(static SV: ServerData = ServerData::new();)`: a [`Reentrant`]
+/// whose state is `$init`.
+#[macro_export]
+macro_rules! reentrant {
+    ($(#[$m:meta])* $vis:vis static $name:ident: $t:ty = $init:expr;) => {
+        $(#[$m])*
+        $vis static $name: $crate::global::Reentrant<$t> = {
             ::std::thread_local! {
-                static CELL: ::core::cell::Cell<$crate::global::State<$t>> =
-                    const { ::core::cell::Cell::new($crate::global::State::Uninit) };
+                static SPARE: ::core::cell::RefCell<Option<Box<$t>>> = const { ::core::cell::RefCell::new(None) };
             }
-            $crate::global::Global::new(&CELL, || $init, |t: &$t| {
-                #[allow(unused_imports)]
-                use $crate::engine::{ViaClone, ViaNothing};
-                (&$crate::engine::Probe::<$t>::new()).copy(t)
-            })
+            $crate::global::Reentrant::new(
+                $crate::__global_new!($t, $init),
+                $crate::__global_new!(Option<Box<$t>>, None),
+                &SPARE,
+            )
         };
     };
+}
+
+/// A [`Global`] that the one call into the engine that holds it can hand to
+/// a nested call that comes back (the server's `GAME_*` call, whose module
+/// calls the server's imports, and `trap_DropClient`, which calls the module
+/// again). Event order is the C's: the nested call runs where the outer
+/// made it, so it needs the state at that moment, and the outer's `&mut`
+/// to it is live (and idle) above it. The state is a `Box<T>` and the outer
+/// holds `&mut Box<T>` (`type ServerState = Box<ServerData>`: callees that
+/// take `&mut ServerData` are passed it by deref); [`Reentrant::park`]
+/// moves the box (a pointer, no copy of the state) into the slot the nested
+/// [`Reentrant::enter`] takes it from, and swaps it back when the call
+/// returns or unwinds. What the outer held meanwhile is a spare box of
+/// `T::fresh()` that is kept for next time.
+///
+/// The nested entry must not be handed a `&mut` the outer still uses: the
+/// outer's `park(state, f)` holds `state` for the length of `f`, so it
+/// cannot.
+pub struct Reentrant<T: 'static> {
+    state: Global<T>,
+    parked: Global<Option<Box<T>>>,
+    spare: &'static std::thread::LocalKey<core::cell::RefCell<Option<Box<T>>>>,
+}
+
+impl<T> Reentrant<T> {
+    #[doc(hidden)]
+    pub const fn new(
+        state: Global<T>,
+        parked: Global<Option<Box<T>>>,
+        spare: &'static std::thread::LocalKey<core::cell::RefCell<Option<Box<T>>>>,
+    ) -> Self {
+        Reentrant { state, parked, spare }
+    }
+
+    /// The state at an entry point: exclusive while the guard lives. When
+    /// the state is out (an outer call is inside [`Reentrant::park`]), the
+    /// nested entry gets what that outer call parked; any other second entry
+    /// panics.
+    #[track_caller]
+    pub fn enter(&'static self) -> Entry<T> {
+        match self.state.try_enter() {
+            Some(s) => Entry { home: self, own: Own::Owned(s) },
+            None => {
+                let b = self.parked.enter().take().expect("entered twice: re-entrant use of one subsystem's state");
+                Entry { home: self, own: Own::Parked(Some(b)) }
+            }
+        }
+    }
+
+    /// The owned state if it is at rest, with no nested-entry fallback
+    pub fn try_enter(&self) -> Option<Entered<'_, T>> {
+        self.state.try_enter()
+    }
+
+    /// Puts the state, and anything parked, back to the initial value
+    pub fn reset(&self) {
+        self.state.reset();
+        self.parked.reset();
+    }
+
+    /// Runs `f`, a call that can come back into this subsystem, with
+    /// `state` (the box the outer call holds) moved into the slot a nested
+    /// [`Reentrant::enter`] takes it from, and moved back after. Read what
+    /// `f` needs from the state before; read it afresh after.
+    pub fn park<R>(&'static self, state: &mut Box<T>, f: impl FnOnce() -> R) -> R {
+        let mut b = self.spare.with(|s| s.borrow_mut().take()).unwrap_or_else(|| Box::new(self.state.fresh()));
+        std::mem::swap(state, &mut b);
+        *self.parked.enter() = Some(b);
+        struct Restore<'a, T: 'static> {
+            home: &'static Reentrant<T>,
+            state: &'a mut Box<T>,
+        }
+        impl<T> Drop for Restore<'_, T> {
+            fn drop(&mut self) {
+                if let Some(mut b) = self.home.parked.enter().take() {
+                    std::mem::swap(self.state, &mut b);
+                    // what stood in for it meanwhile
+                    self.home.spare.with(|s| *s.borrow_mut() = Some(b));
+                }
+            }
+        }
+        let _restore = Restore { home: self, state };
+        f()
+    }
+}
+
+enum Own<T: 'static> {
+    Owned(Entered<'static, T>),
+    Parked(Option<Box<T>>),
+}
+
+/// What an entry holds: the state itself, or what an outer call parked
+/// ([`Reentrant::park`]), which goes back to the slot when the guard drops.
+pub struct Entry<T: 'static> {
+    home: &'static Reentrant<T>,
+    own: Own<T>,
+}
+
+impl<T> Entry<T> {
+    /// Whether this is a nested entry (the outer call parked the state)
+    pub fn is_nested(&self) -> bool {
+        matches!(self.own, Own::Parked(_))
+    }
+}
+
+impl<T> Deref for Entry<T> {
+    type Target = Box<T>;
+    fn deref(&self) -> &Box<T> {
+        match &self.own {
+            Own::Owned(s) => s.boxed(),
+            Own::Parked(b) => b.as_ref().expect("parked"),
+        }
+    }
+}
+
+impl<T> DerefMut for Entry<T> {
+    fn deref_mut(&mut self) -> &mut Box<T> {
+        match &mut self.own {
+            Own::Owned(s) => s.boxed_mut(),
+            Own::Parked(b) => b.as_mut().expect("parked"),
+        }
+    }
+}
+
+impl<T> Drop for Entry<T> {
+    fn drop(&mut self) {
+        if let Own::Parked(b) = &mut self.own {
+            *self.home.parked.enter() = b.take();
+        }
+    }
 }
 
 /// A live borrow of a [`Global`], from [`Global::enter`]: the state itself,
@@ -153,6 +315,17 @@ macro_rules! global {
 pub struct Entered<'a, T: 'static> {
     owner: &'a Global<T>,
     boxed: Option<Box<T>>,
+}
+
+impl<T> Entered<'_, T> {
+    /// The box the state is in: what [`Reentrant::park`] moves
+    pub fn boxed(&self) -> &Box<T> {
+        self.boxed.as_ref().expect("entered")
+    }
+
+    pub fn boxed_mut(&mut self) -> &mut Box<T> {
+        self.boxed.as_mut().expect("entered")
+    }
 }
 
 impl<T> Deref for Entered<'_, T> {

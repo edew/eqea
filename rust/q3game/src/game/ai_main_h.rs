@@ -406,7 +406,7 @@ pub fn FloatTime(g: &Game) -> f32 {
 }
 
 
-impl Game {
+impl GameData {
     /// A bot's state, by its slot (client number): the C's `bs->`. Panics
     /// where the C's botstates[] entry was NULL.
     #[inline(always)]

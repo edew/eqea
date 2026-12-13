@@ -6,8 +6,9 @@
 //! and Com_Error that q_shared and bg_* call).
 //!
 //! The module's state is [`Game`], taken at each engine entry ([`enter`]);
-//! trap_DropClient and trap_BotUserCommand re-enter the module and park it
-//! ([`park`]).
+//! the traps that make the server call the module again (trap_DropClient,
+//! trap_BotUserCommand, trap_EA_SayTeam, trap_EA_Command, trap_BotEnterChat)
+//! park it for the call ([`park`]).
 //!
 //! "gamedate" is the C's `__DATE__`: build.rs passes the build date in the
 //! same "Mmm dd yyyy" form (SOURCE_DATE_EPOCH, as GCC, when it is set).
@@ -25,13 +26,17 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
-use q3core::global::{Entered, Global};
+use q3core::global::Entry as ReentryGuard;
 
 /// The game module's state: g_main.c's `level`, g_entities, g_clients, and
 /// the module's other globals and function statics, in [`GAME`]. An engine
-/// entry takes it ([`enter`]) and passes it down as `g`.
+/// entry takes it ([`enter`]) and passes it down as `g`. A box, so that a
+/// call that re-enters the module moves it ([`park`]) and does not copy it.
+pub type Game = Box<GameData>;
+
+/// What [`Game`] holds
 #[derive(Clone)]
-pub struct Game {
+pub struct GameData {
     /// g_entities: MAX_GENTITIES, allocated at the first entry and never
     /// resized. Empty while [lent](Game::lend) to the server.
     pub ents: Vec<gentity_t>,
@@ -79,9 +84,9 @@ pub struct Game {
     pub wp_muzzle: vec3_t,
 }
 
-impl Game {
+impl GameData {
     const fn new() -> Self {
-        Game {
+        GameData {
             ents: Vec::new(),
             clients: Vec::new(),
             is_lent: false,
@@ -210,74 +215,48 @@ pub fn lent<R>(g: &mut Game, f: impl FnOnce() -> R) -> R {
 /// and the next dlopen did (VM_Create calls this before `set_imports`).
 pub fn reset() {
     GAME.reset();
-    PARKED.reset();
     q3shared::lent::take();
     super::g_mem::reset();
 }
 
 // all-zero is their state at load (the C's .bss)
 
-q3core::global!(static GAME: Game = Game::new(););
+q3core::reentrant!(static GAME: GameData = GameData::new(););
 
 /// What an engine entry holds: the state itself, or, when the server calls
 /// back into the module while an outer call holds it (trap_DropClient,
 /// trap_BotUserCommand), the state the outer call parked for it ([`park`]).
-pub enum Entry {
-    Owned(Entered<'static, Game>),
-    Parked(Option<Box<Game>>),
-}
+/// The entities are lent to the server when it drops.
+pub struct Entry(ReentryGuard<GameData>);
 
 impl std::ops::Deref for Entry {
     type Target = Game;
     fn deref(&self) -> &Game {
-        match self {
-            Entry::Owned(g) => g,
-            Entry::Parked(b) => b.as_ref().unwrap(),
-        }
+        &self.0
     }
 }
 impl std::ops::DerefMut for Entry {
     fn deref_mut(&mut self) -> &mut Game {
-        match self {
-            Entry::Owned(g) => g,
-            Entry::Parked(b) => b.as_mut().unwrap(),
-        }
+        &mut self.0
     }
 }
 impl Drop for Entry {
     fn drop(&mut self) {
-        match self {
-            Entry::Owned(g) => g.lend(),
-            Entry::Parked(b) => {
-                if let Some(g) = b.as_mut() {
-                    g.lend();
-                }
-                *PARKED.enter() = b.take();
-            }
-        }
+        self.0.lend();
     }
 }
-
-// The state an outer call parked for a nested engine entry
-q3core::global!(static PARKED: Option<Box<Game>> = None;);
 
 /// The state at an entry point (GameExports' methods): exclusive for as
 /// long as the guard lives. A nested entry gets the state parked by
 /// [`park`]; any other second entry panics.
 #[track_caller]
 pub fn enter() -> Entry {
-    match GAME.try_enter() {
-        Some(mut g) => {
-            g.reclaim();
-            g.load();
-            Entry::Owned(g)
-        }
-        None => {
-            let mut b = PARKED.enter().take().expect("game entered twice: re-entrant use of the module's state");
-            b.reclaim();
-            Entry::Parked(Some(b))
-        }
+    let mut e = GAME.enter();
+    e.reclaim();
+    if !e.is_nested() {
+        e.load();
     }
+    Entry(e)
 }
 
 /// Runs `f`, a call into the server that re-enters the module, with `g`
@@ -286,20 +265,9 @@ pub fn enter() -> Entry {
 /// entry takes them back and lends them again.
 pub fn park<R>(g: &mut Game, f: impl FnOnce() -> R) -> R {
     g.lend();
-    let mut parked = Box::new(Game::new());
-    std::mem::swap(g, &mut *parked);
-    *PARKED.enter() = Some(parked);
-    struct Restore<'a>(&'a mut Game);
-    impl Drop for Restore<'_> {
-        fn drop(&mut self) {
-            if let Some(mut b) = PARKED.enter().take() {
-                std::mem::swap(self.0, &mut *b);
-            }
-            self.0.reclaim();
-        }
-    }
-    let _restore = Restore(g);
-    f()
+    let r = GAME.park(g, f);
+    g.reclaim();
+    r
 }
 
 /// The C's `__DATE__` (build.rs)

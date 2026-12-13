@@ -62,7 +62,7 @@
 use super::*;
 use q3core::cstr_raw::cstr;
 
-impl Game {
+impl GameData {
     /// `g.bs(bs)` for reading: the borrow is shared, so several fields of
     /// one bot (and other parts of the game) can be read at once
     #[inline(always)]

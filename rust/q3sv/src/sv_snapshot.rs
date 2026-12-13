@@ -54,7 +54,7 @@ use qcommon::msg::{
 use qcommon::net_chan::NA_LOOPBACK;
 
 use crate::engine::Sys_IsLANAddress;
-use crate::state::{Client, Server, ServerState, ServerStatic, SvEntity, SvState};
+use crate::state::{Client, Server, ServerData, ServerState, ServerStatic, SvEntity, SvState};
 use crate::sv_client::SV_WriteDownloadToClient;
 use crate::sv_main::*;
 use crate::sv_net_chan::{SV_Netchan_Transmit, SV_Netchan_TransmitNextFragment};
@@ -409,7 +409,7 @@ pub(crate) fn SV_AddEntitiesVisibleFromPoint(
 /// For viewing through other player's eyes, clent can be something other than client->gentity
 pub(crate) fn SV_BuildClientSnapshot(st: &mut ServerState, cl: usize) -> ComResult<()> {
     let mut entityNumbers = snapshotEntityNumbers_t::default();
-    let ServerState { svs, sv, .. } = st;
+    let ServerData { svs, sv, .. } = &mut **st;
     let ServerStatic { clients, snapshotEntities, nextSnapshotEntities, .. } = svs;
     let client = &mut clients[cl];
 
