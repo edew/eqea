@@ -968,7 +968,7 @@ SortRanks
 =============
 */
 /// qsort's comparator on level.sortedClients' client numbers (CalculateRanks
-/// sorts with a stable sort, as glibc's qsort, a merge sort, did)
+/// sorts with bg_lib's qsort, as the QVM does)
 pub fn SortRanks(a: &c_int, b: &c_int, g: &Game) -> c_int {
     let ca = &g.clients[*a as usize];
     let cb = &g.clients[*b as usize];
@@ -1014,38 +1014,6 @@ pub fn SortRanks(a: &c_int, b: &c_int, g: &Game) -> c_int {
         return 1;
     }
     0
-}
-
-/// glibc's qsort, a merge sort (msort.c): stable, and for a comparator
-/// that is not a consistent order (SortRanks is not one) the order it
-/// produces is this one's, which `sort_by` does not promise
-fn qsort_msort(v: &mut [c_int], cmp: &dyn Fn(&c_int, &c_int) -> c_int) {
-    let n = v.len();
-    if n <= 1 {
-        return;
-    }
-    let n1 = n / 2;
-    let n2 = n - n1;
-    qsort_msort(&mut v[..n1], cmp);
-    qsort_msort(&mut v[n1..], cmp);
-    let mut tmp: Vec<c_int> = Vec::with_capacity(n);
-    let (mut i1, mut i2) = (0usize, n1);
-    while i1 < n1 && i2 < n1 + n2 {
-        if cmp(&v[i1], &v[i2]) <= 0 {
-            tmp.push(v[i1]);
-            i1 += 1;
-        } else {
-            tmp.push(v[i2]);
-            i2 += 1;
-        }
-    }
-    while i1 < n1 {
-        tmp.push(v[i1]);
-        i1 += 1;
-    }
-    // (the rest of the second half is already in place)
-    let m = tmp.len();
-    v[..m].copy_from_slice(&tmp);
 }
 
 /*
@@ -1108,7 +1076,7 @@ pub fn CalculateRanks(g: &mut Game) {
     }
 
     let mut sorted = g.level.sortedClients;
-    qsort_msort(&mut sorted[..g.level.numConnectedClients as usize], &|a, b| SortRanks(a, b, g));
+    q3bg::bg_lib::qsort(&mut sorted[..g.level.numConnectedClients as usize], &mut |a, b| SortRanks(a, b, g));
     g.level.sortedClients = sorted;
 
     // set the rank value for all clients that are connected and not spectators

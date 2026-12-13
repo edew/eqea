@@ -5,7 +5,10 @@
 # renderer, running the Rust cgame and ui, its input a seeded random walk.
 # Each engine's per-frame state hash stream is folded into one hash; the
 # same run twice must give the same hashes (each engine's, and the lot at
-# the end of every simulated second), and all 16 clients must enter the game.
+# the end of every simulated second), all 16 clients must enter the game,
+# and a run on the pak's QVMs (game, cgame, ui) instead of the Rust modules
+# must give the same hashes: the lockstep of lockstep.sh, with 16 real
+# clients on a lossy network.
 # usage: fleet.sh BUILD
 #
 # Per map it plays 16 s of connecting and Q3H_FLEET_SECONDS (default 120) of
@@ -13,7 +16,7 @@
 # the plan names per map (about 3 minutes a run, twice: one map, by default
 # q3dm17, to stay within a job's 10 minutes). Q3H_FLEET_MAPS names the maps
 # (default q3dm1 q3dm7 q3ctf1; under Q3H_GAME=missionpack, mpq3ctf1 mpteam1). Q3H_FLEET_SEED
-# changes the seed; Q3H_FLEET_VM=qvm runs the pak's QVMs instead of the Rust modules.
+# changes the seed; Q3H_FLEET_VM=qvm makes the two reruns QVM runs too.
 . "$(dirname "$0")/common.sh"
 BUILD=${1:?usage: fleet.sh BUILD}
 FLEET=$Q3H_ROOT/build/$BUILD/q3fleet
@@ -37,6 +40,7 @@ fail=0
 O=$(q3h_fresh_home fleet)
 rmdir "$O/home"
 for map in $MAPS; do
+	rm -rf "$O/c"
 	for run in a b; do
 		rm -rf "$O/$run"
 		start=$SECONDS
@@ -53,12 +57,21 @@ for map in $MAPS; do
 		echo "fleet: $map: FAIL (two runs differ; first difference:)"
 		diff "$O/$map-a.out" "$O/$map-b.out" | head -4
 		fail=1
+	elif ! "$FLEET" -basepath "$Q3H_BASEPATH" -home "$O/c" -game "$Q3H_GAME" -map "$map" -clients 16 \
+		-seconds "$SECS" -seed "$SEED" -qvm >"$O/$map-c.out" 2>"$O/$map-c.err"; then
+		echo "fleet: $map: FAIL (QVM run)"
+		tail -5 "$O/$map-c.err"
+		fail=1
+	elif ! cmp -s <(grep -E '^fleet-(engine|second|hash)' "$O/$map-a.out") <(grep -E '^fleet-(engine|second|hash)' "$O/$map-c.out"); then
+		echo "fleet: $map: FAIL (the QVMs and the Rust modules differ; first difference:)"
+		diff <(grep -E '^fleet-(engine|second|hash)' "$O/$map-a.out") <(grep -E '^fleet-(engine|second|hash)' "$O/$map-c.out") | head -4
+		fail=1
 	elif grep -q '^fleet-error' "$O/$map-a.out"; then
 		echo "fleet: $map: FAIL (an engine printed an error)"
 		grep '^fleet-error' "$O/$map-a.out" | head -5
 		fail=1
 	else
-		echo "fleet: $map: PASS ($(grep -c '^fleet-second' "$O/$map-a.out") hash seconds, $(grep '^fleet-hash' "$O/$map-a.out" | cut -d' ' -f3))"
+		echo "fleet: $map: PASS ($(grep -c '^fleet-second' "$O/$map-a.out") hash seconds, $(grep '^fleet-hash' "$O/$map-a.out" | cut -d' ' -f3), same on the QVMs)"
 	fi
 done
 [ "$fail" = 0 ] && echo "== fleet $BUILD: PASS" || { echo "== fleet $BUILD: FAIL"; exit 1; }

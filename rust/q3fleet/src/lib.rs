@@ -192,10 +192,21 @@ impl Engine {
         let mut partial = String::new();
         let echo = std::env::var_os("Q3FLEET_ECHO").is_some();
         let tag = name.to_owned();
+        // Q3FLEET_SERVER_LOG=FILE keeps everything the server prints (with
+        // Q3FLEET_STATEHASH=2 or 3, its statedelta lines: what differs between two runs)
+        let mut file = (name == "server")
+            .then(|| std::env::var_os("Q3FLEET_SERVER_LOG"))
+            .flatten()
+            .and_then(|p| std::fs::File::create(p).ok())
+            .map(std::io::BufWriter::new);
         sim.set_sink(Box::new(move |text| {
             partial.push_str(text);
             while let Some(i) = partial.find('\n') {
                 let line: String = partial.drain(..=i).collect();
+                if let Some(f) = file.as_mut() {
+                    use std::io::Write;
+                    let _ = f.write_all(line.as_bytes());
+                }
                 if echo && !line.starts_with("statehash ") {
                     eprint!("[{tag}] {line}");
                 }
@@ -334,7 +345,8 @@ pub fn run(cfg: &Config) -> Result<Report, String> {
         if game != "baseq3" {
             set("fs_game", game);
         }
-        set("com_statehash", "1");
+        let hash_level = std::env::var("Q3FLEET_STATEHASH").unwrap_or_else(|_| "1".into());
+        set("com_statehash", if home.ends_with("server") { &hash_level } else { "1" });
         set("journal", "0");
         set("sv_pure", "0");
         set("developer", "0");

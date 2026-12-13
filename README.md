@@ -125,7 +125,11 @@ each way, all from the seed). Time moves in 10 ms ticks: every engine runs a
 tick in parallel, then the packets they sent are routed in a fixed order, so
 a run is a function of its arguments: the hash of every engine's
 `com_statehash` stream, and of all of them at the end of each simulated
-second, must be identical on a rerun (`q3fleet ... -seed N` prints them).
+second, must be identical on a rerun (`q3fleet ... -seed N` prints them), and
+on the pak's QVMs (`-qvm`) instead of the Rust modules: lockstep.sh's
+differential with 16 human-style clients, which found the game's qsort (bg_lib's,
+not glibc's, orders the scoreboard's ties). `Q3FLEET_STATEHASH=2
+Q3FLEET_SERVER_LOG=FILE` keeps the server's statedelta lines of a run.
 Three maps, 120 s of play each, by default; `Q3H_FLEET_FULL=1` plays the 10
 minutes (about 3 minutes of CPU per run, one map). `cargo test` runs a small
 fleet twice in its own process when the paks are there.
