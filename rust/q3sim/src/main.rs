@@ -25,8 +25,8 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![forbid(unsafe_code)]
 
-use q3host::{Host, NativeModule};
 use q3sim::SimPlatform;
+use qcommon::host::NativeModule;
 
 static MODULES: [NativeModule; 2] = [
     q3platform::native_module!("qagame", "baseq3", q3game),
@@ -34,15 +34,6 @@ static MODULES: [NativeModule; 2] = [
 ];
 
 static SIM: SimPlatform = SimPlatform::new();
-
-static HOST: Host = Host {
-    engine: &qcommon::host::ENGINE,
-    platform: &SIM,
-    client: &q3server::null::NULL_CLIENT,
-    server: &q3sv::host::SERVER,
-    devices: &q3server::null::NULL_DEVICES,
-    renderer: None,
-};
 
 fn usage() -> ! {
     eprintln!("usage: q3sim [-step MS] [-script FILE] [-until FRAME] [-echo] ENGINE ARGS...\n       q3sim [-step MS] [-script FILE] -bisect FRAMES ARGS_A... -- ARGS_B...");
@@ -93,17 +84,17 @@ fn main() {
             sim.console_at(ms.parse().unwrap_or_else(|_| usage()), cmd.trim());
         }
     }
-    q3host::install(&HOST);
-    q3host::install_modules(&MODULES);
+    qcommon::host::install(&SIM);
+    qcommon::host::install_modules(&MODULES);
     // as q3platform's sys_main: Com_Init, then frames until a quit
     let all: Vec<std::ffi::OsString> = std::iter::once("q3sim".into()).chain(args).collect();
     let cmdline = q3platform::unix_main::merge_command_line(&all);
     q3core::engine::Engine::new().run(|| {
-        qcommon::common::Com_Init(&cmdline);
+        q3engine::Com_Init(&cmdline, true);
         loop {
-            qcommon::common::Com_Frame();
+            q3engine::Com_Frame();
             // `until` is the last frame to run (frames count from 0)
-            if until.is_some_and(|n| qcommon::common::Com_FrameNumber() > n) {
+            if until.is_some_and(|n| q3engine::Com_FrameNumber() > n) {
                 std::process::exit(0);
             }
         }

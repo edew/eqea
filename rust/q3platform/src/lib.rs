@@ -9,12 +9,10 @@
 //!   registry entries and their globals' reset
 //!
 //! The engine reaches the platform layer through q3host's Platform, which
-//! [`host`] implements, and the platform layer calls above it (the
-//! client's CL_Shutdown, input, the window) through q3host's traits too.
-//! It calls qcommon through q3host's Engine. What differs
-//! between the client and the dedicated server (`DEDICATED` in the C) is
-//! decided at run time by which client the executable installed
-//! (`q3host::is_dedicated`).
+//! [`host`] implements. The platform layer calls qcommon directly. What
+//! differs between the client and the dedicated server (`DEDICATED` in the
+//! C) is decided by the executable: [`unix_main::sys_main`] takes
+//! `dedicated`, and the Com_Init and Com_Frame (q3engine's) to call.
 //!
 //! `NDEBUG` in the C is `not(debug_assertions)` here: CMake's Release
 //! builds compile the C with -DNDEBUG and cargo with --release, its Debug

@@ -15,6 +15,8 @@ q3types = { path = "../q3types" }
 q3vk = { path = "../q3vk" }
 q3platform = { path = "../q3platform" }
 q3host = { path = "../q3host" }
+qcommon = { path = "../qcommon" }
+q3cl = { path = "../q3cl" }
 q3renderer = { path = "../q3renderer" }
 winit = "0.30"
 cpal = "0.18"

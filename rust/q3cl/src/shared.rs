@@ -34,7 +34,7 @@ pub use qcommon::cmd::{
 };
 pub use qcommon::common::{
     cl_paused, com_cl_running, com_frameTime, com_speeds, com_sv_running, com_timescale, com_version, demo_protocols,
-    sv_paused, time_backend, time_frontend, Com_EventLoop, Com_HashKey, Com_Milliseconds, Com_RealTime,
+    sv_paused, time_backend, time_frontend, Com_HashKey, Com_Milliseconds, Com_RealTime,
     Field_Clear, Field_CompleteCommand, Info_Print,
 };
 pub use qcommon::cvar::{
@@ -63,8 +63,8 @@ pub use qcommon::vm::VM_Debug;
 
 // What the client calls above it (the platform layer, the sound device,
 // the server and the renderer), through the host the executable installed
-// (q3host's traits, `qcommon::host`), under the C's names.
-use qcommon::host::{devices, platform, renderer, server};
+// (`qcommon::host`), under the C's names.
+use qcommon::host::{devices, platform};
 
 /// the CD key (common.c's)
 pub use qcommon::common::cl_cdkey;

@@ -324,7 +324,7 @@ fn sys_list_files(dir: &CStr, ext: &CStr, filter: Option<&CStr>, wantsubs: bool)
 }
 
 fn clear_sound() {
-    crate::host::client().clear_sound_buffer()
+    (crate::host::hooks().clear_sound_buffer)()
 }
 
 fn filter_path(filter: &CStr, name: &CStr) -> bool {

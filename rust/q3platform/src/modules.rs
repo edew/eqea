@@ -10,7 +10,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-pub use q3host::NativeModule;
+pub use qcommon::host::NativeModule;
 
 /// `native_module!("qagame", "baseq3", q3game)`: the q3host NativeModule of
 /// module crate `q3game` (its root's ENTRY) as VM_Create's

@@ -1,53 +1,41 @@
 //! What the platform layer calls in the rest of the engine: qcommon and
-//! q3shared. (The client, input and the window are q3host's.)
+//! q3shared.
 
 use std::ffi::{c_int, CStr, CString};
 
 use q3shared::cvar::CvarCell;
-use q3shared::error::{ComResult, OrRaise};
 
 use crate::sys::{field_t, msg_t, netadr_t};
 
 // q_shared.c (q3shared)
 pub use q3shared::q_shared::Q_stricmp;
 
-// qcommon, through q3host's Engine (q3platform does not link qcommon).
-// Under the C names, so the platform code reads as id's.
-fn engine() -> &'static dyn q3host::Engine {
-    q3host::engine()
-}
-
-pub fn Com_Init(command_line: &CStr) {
-    engine().com_init(command_line)
-}
-pub fn Com_Frame() {
-    engine().com_frame()
-}
+// qcommon, called directly. Under the C names, so the platform code reads
+// as id's.
 pub fn Com_FilterPath(filter: &CStr, name: &CStr, casesensitive: bool) -> bool {
-    engine().com_filter_path(filter, name, casesensitive)
+    qcommon::common::Com_FilterPath(filter, name, casesensitive as c_int) != 0
 }
 pub fn Field_Clear(edit: &mut field_t) {
-    engine().field_clear(edit)
+    qcommon::common::Field_Clear(edit)
 }
 pub fn Field_CompleteCommand(edit: &mut field_t) {
-    engine().field_complete_command(edit)
+    qcommon::common::Field_CompleteCommand(edit)
 }
 /// Cvar_Get; an error (Cvar_Get has none the C's callers see) is raised
 pub fn Cvar_Get(var_name: &CStr, value: &CStr, flags: c_int) -> q3shared::cvar::CvarRef {
-    let r: ComResult<_> = engine().cvar_get(var_name, value, flags);
-    r.or_raise()
+    qcommon::raising::cvar_get(var_name, value, flags)
 }
 pub fn Cvar_Set(var_name: &CStr, value: &CStr) {
-    engine().cvar_set(var_name, value)
+    qcommon::raising::cvar_set(var_name, value)
 }
 pub fn Cvar_SetValue(var_name: &CStr, value: f32) {
-    engine().cvar_set_value(var_name, value)
+    qcommon::raising::cvar_set_value(var_name, value)
 }
-pub fn Cmd_AddCommand(cmd_name: &CStr, function: q3host::CmdFn) {
-    engine().cmd_add_command(cmd_name, function)
+pub fn Cmd_AddCommand(cmd_name: &CStr, function: qcommon::cmd::CmdFn) {
+    qcommon::cmd::Cmd_AddCommand(cmd_name, function)
 }
 pub fn NET_AdrToString(a: netadr_t) -> CString {
-    engine().net_adr_to_string(a)
+    qcommon::net_chan::NET_AdrToString(a)
 }
 
 /// Com_Printf of a formatted string (the C's `Com_Printf(fmt, ...)`)
@@ -70,5 +58,5 @@ pub fn com_fatal(s: &str) -> ! {
 
 /// common.c's `com_dedicated`, empty until Com_Init registers it.
 pub fn com_dedicated() -> &'static CvarCell {
-    engine().com_dedicated()
+    &qcommon::common::com_dedicated
 }

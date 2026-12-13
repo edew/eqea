@@ -84,7 +84,7 @@ use qcommon::cmd::{
 };
 use qcommon::common::{
     cl_cdkey, cl_paused, com_cl_running, com_sv_running, com_timescale, com_version, demo_protocols, sv_paused,
-    Com_EventLoop, Com_Milliseconds, Info_Print,
+    Com_Milliseconds, Info_Print,
 };
 use qcommon::cvar::{
     cvar_modifiedFlags, Cvar_Get, Cvar_InfoString, Cvar_Set, Cvar_Set2, Cvar_SetValue, Cvar_VariableIntegerValue,
@@ -96,7 +96,7 @@ use qcommon::files::{
     FS_Write,
 };
 use qcommon::cm::load::CM_ClearMap;
-use qcommon::host::{platform, renderer, server};
+use qcommon::host::platform;
 use qcommon::msg::{
     MSG_BeginReadingOOB, MSG_Bitstream, MSG_Init, MSG_ReadLong, MSG_ReadString, MSG_ReadStringLine, MSG_WriteBigString,
     MSG_WriteByte, MSG_WriteDeltaEntity, MSG_WriteLong, MSG_WriteShort,
@@ -138,7 +138,7 @@ pub static cl_timeNudge: CvarCell = CvarCell::new();
 pub static cl_showTimeDelta: CvarCell = CvarCell::new();
 pub static cl_freezeDemo: CvarCell = CvarCell::new();
 
-pub static cl_shownet: CvarCell = CvarCell::new();
+pub use qcommon::host::cl_shownet;
 pub static cl_showSend: CvarCell = CvarCell::new();
 pub static cl_timedemo: CvarCell = CvarCell::new();
 pub static cl_avidemo: CvarCell = CvarCell::new();
@@ -1198,12 +1198,12 @@ pub fn CL_Connect_f() -> ComResult<()> {
 
     if com_sv_running.get().integer() != 0 && server_name.as_c_str() == c"localhost" {
         // if running a local server, kill it
-        g.released(|| server().shutdown(Some(c"Server quit\n")))?;
+        g.released(|| q3sv::host::shutdown(Some(c"Server quit\n")))?;
     }
 
     // make sure a local server is killed
     Cvar_Set(c"sv_killserver", c"1")?;
-    g.released(|| server().frame(0))?;
+    g.released(|| q3sv::host::frame(0))?;
 
     disconnect(&mut g, true)?;
     Con_Close(&mut g);
@@ -1486,7 +1486,7 @@ pub fn CL_DownloadsComplete(g: &mut ClGuard) -> ComResult<()> {
     g.cls.state = CA_LOADING;
 
     // Pump the loop, this may change gamestate!
-    g.released(Com_EventLoop)?;
+    g.released(crate::events::Com_EventLoop)?;
 
     // if the gamestate was changed by calling Com_EventLoop
     // then we loaded everything already and we don't want to do it again.
@@ -2393,7 +2393,11 @@ impl RefImport for ClientRefImport {
         Cmd_Argv(i)
     }
     fn CM_DrawDebugSurface(&self, drawPoly: &mut dyn FnMut(c_int, &[vec3_t])) {
-        qcommon::raising::cm_draw_debug_surface(drawPoly)
+        if !qcommon::raising::cm_draw_debug_surface(&mut *drawPoly) {
+            // r_debugSurface is not 1: the bots' polygons
+            let value = qcommon::cvar::Cvar_VariableIntegerValue(c"r_debugSurface");
+            q3sv::host::bot_draw_debug_polygons(Some(drawPoly), value).or_raise()
+        }
     }
     fn FS_ReadFile(&self, name: &CStr) -> Option<Vec<u8>> {
         qcommon::raising::fs_read_file(name)
@@ -2426,7 +2430,7 @@ CL_InitRef
 pub fn CL_InitRef(cl: &mut ClState) -> ComResult<()> {
     com_printf!(c"----- Initializing Renderer ----\n");
 
-    let ret = renderer().get_ref_api(REF_API_VERSION, &CLIENT_REF_IMPORT);
+    let ret = qcommon::host::devices().get_ref_api(REF_API_VERSION, &CLIENT_REF_IMPORT);
 
     com_printf!(c"-------------------------------\n");
 
@@ -3413,47 +3417,5 @@ pub fn CL_ShowIP_f() -> ComResult<()> {
     Ok(())
 }
 
-/*
-=================
-bool CL_CDKeyValidate
-
-An empty checksum is none (qcommon passes "" for the C's NULL).
-=================
-*/
-pub fn CL_CDKeyValidate(key: &CStr, checksum: Option<&CStr>) -> bool {
-    let checksum = checksum.filter(|c| !c.to_bytes().is_empty()); // "" is none
-    let key = key.to_bytes();
-    if key.len() as c_int != CDKEY_LEN {
-        return false;
-    }
-
-    if checksum.is_some_and(|c| c.to_bytes().len() as c_int != CDCHKSUM_LEN) {
-        return false;
-    }
-
-    let mut sum: u8 = 0;
-    // for loop gets rid of conditional assignment warning
-    for &k in key {
-        let mut ch = k;
-        if ch.is_ascii_lowercase() {
-            ch -= 32;
-        }
-        match ch {
-            b'2' | b'3' | b'7' | b'A' | b'B' | b'C' | b'D' | b'G' | b'H' | b'J' | b'L' | b'P' | b'R' | b'S' | b'T'
-            | b'W' => {
-                sum = sum.wrapping_add(ch);
-                continue;
-            }
-            _ => {
-                return false;
-            }
-        }
-    }
-
-    let chs = cs_of(format!("{:02x}", sum).as_bytes());
-
-    match checksum {
-        Some(checksum) => Q_stricmp(&chs, checksum) == 0,
-        None => true,
-    }
-}
+/// CL_CDKeyValidate (qcommon's: it is the engine's, common.c's cd key)
+pub use qcommon::common::CL_CDKeyValidate;

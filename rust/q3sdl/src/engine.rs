@@ -1,6 +1,6 @@
 //! What the SDL layer calls in the rest of the engine: q3vk, the platform
-//! layer, the renderer's globals and q3shared by Rust path; qcommon through
-//! q3host's Engine.
+//! layer, the renderer's globals and q3shared by Rust path; qcommon
+//! directly.
 
 use std::ffi::{c_int, CStr, CString};
 
@@ -36,16 +36,15 @@ pub fn cs(s: &str) -> CString {
     CString::new(&s[..end]).unwrap_or_default()
 }
 
-// qcommon, through q3host's Engine (q3sdl does not link qcommon), under
-// the C names
+// qcommon, called directly, under the C names
 pub fn Cvar_Get(var_name: &CStr, value: &CStr, flags: c_int) -> CvarRef {
-    q3host::engine().cvar_get(var_name, value, flags).or_raise()
+    qcommon::raising::cvar_get(var_name, value, flags)
 }
 pub fn Cvar_VariableValue(var_name: &CStr) -> f32 {
-    q3host::engine().cvar_variable_value(var_name)
+    qcommon::cvar::Cvar_VariableValue(var_name)
 }
 pub fn Cbuf_ExecuteText(exec_when: c_int, text: &CStr) {
-    q3host::engine().cbuf_execute_text(exec_when, text)
+    qcommon::cmd::Cbuf_ExecuteText(exec_when, text).or_raise()
 }
 
 /// Com_Printf of text

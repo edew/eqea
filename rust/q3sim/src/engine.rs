@@ -11,8 +11,8 @@ use std::ffi::{c_int, OsString};
 use std::sync::{Arc, Mutex};
 
 use q3core::engine::Engine;
-use q3host::{Host, NativeModule};
-use qcommon::common::{Com_Frame, Com_Outputs, Outputs};
+use qcommon::host::NativeModule;
+use q3engine::{Com_Frame, Com_Outputs, Outputs};
 
 use crate::{SimPlatform, SimState};
 
@@ -46,7 +46,6 @@ impl Snapshot {
 pub struct SimEngine {
     engine: Engine,
     sim: &'static SimPlatform,
-    host: &'static Host,
     /// what the engine printed (its last lines), for a failure's message
     tail: Arc<Mutex<Vec<String>>>,
     /// every frame's outputs since Com_Init (`com_statehash` must be on)
@@ -58,12 +57,12 @@ impl SimEngine {
     /// `+map ...`), on a platform whose clock steps `step` ms a frame
     pub fn new(step: c_int, args: &[String]) -> Result<SimEngine, String> {
         let mut e = SimEngine::bare(step);
-        let host = e.host;
+        let sim = e.sim;
         let args: Vec<OsString> = std::iter::once("q3sim".into()).chain(args.iter().map(OsString::from)).collect();
         let cmdline = q3platform::unix_main::merge_command_line(&args);
         e.guarded(|| {
-            q3host::install_for_thread(host);
-            qcommon::common::Com_Init(&cmdline);
+            qcommon::host::install_for_thread(sim);
+            q3engine::Com_Init(&cmdline, true);
         })?;
         Ok(e)
     }
@@ -138,9 +137,9 @@ impl SimEngine {
         self.engine = snap.engine.try_clone().map_err(|b| format!("not Clone: {b:?}"))?;
         self.sim.load(&snap.sim);
         self.history.truncate(snap.frames);
-        let host = self.host;
-        // the copy's host is the one it was made under: this run's
-        self.guarded(|| q3host::install_for_thread(host))
+        let sim = self.sim;
+        // the copy's platform is the one it was made under: this run's
+        self.guarded(|| qcommon::host::install_for_thread(sim))
     }
 
     /// An engine of its own that continues from where this one is, on a
@@ -151,26 +150,18 @@ impl SimEngine {
         other.history = self.history.clone();
         other.engine = snap.engine;
         other.sim.load(&snap.sim);
-        let host = other.host;
-        other.guarded(|| q3host::install_for_thread(host))?;
+        let sim = other.sim;
+        other.guarded(|| qcommon::host::install_for_thread(sim))?;
         Ok(other)
     }
 
-    /// A platform and a host and an empty engine, not initialized. The
-    /// platform and host are leaked: they live as long as the process.
+    /// A platform and an empty engine, not initialized. The platform is
+    /// leaked: it lives as long as the process.
     fn bare(step: c_int) -> SimEngine {
-        q3host::install_modules(&MODULES);
+        qcommon::host::install_modules(&MODULES);
         let sim: &'static SimPlatform = Box::leak(Box::new(SimPlatform::new()));
         sim.configure(step, 946_684_800);
         let tail = Arc::new(Mutex::new(Vec::<String>::new()));
-        let host: &'static Host = Box::leak(Box::new(Host {
-            engine: &qcommon::host::ENGINE,
-            platform: sim,
-            client: &q3server::null::NULL_CLIENT,
-            server: &q3sv::host::SERVER,
-            devices: &q3server::null::NULL_DEVICES,
-            renderer: None,
-        }));
         let t = tail.clone();
         let mut partial = String::new();
         sim.set_sink(Box::new(move |text| {
@@ -187,7 +178,7 @@ impl SimEngine {
                 t.push(line.trim_end().to_owned());
             }
         }));
-        SimEngine { engine: Engine::new(), sim, host, tail, history: Vec::new() }
+        SimEngine { engine: Engine::new(), sim, tail, history: Vec::new() }
     }
 }
 
@@ -302,7 +293,7 @@ pub fn bisect(a: &mut Timeline, b: &mut Timeline, frames: usize) -> Result<Optio
     let (oa, ob) = (ha[f], hb[f]);
     a.seek(f + 1)?;
     b.seek(f + 1)?;
-    let dump = |t: &mut Timeline| t.run_mut().with(|| (q3host::server().state_dump(), q3host::client().state_dump()));
+    let dump = |t: &mut Timeline| t.run_mut().with(|| q3engine::state_dumps());
     let (da, db) = (dump(a)?, dump(b)?);
     let side = if oa.server_hash != ob.server_hash { "server" } else { "client" };
     let (xa, xb) = if side == "server" { (da.0, db.0) } else { (da.1, db.1) };

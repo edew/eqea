@@ -1,4 +1,4 @@
-//! [`SimPlatform`]: q3host's `Platform` with no effects. Its clock is
+//! [`SimPlatform`]: a `Platform` (q3host's) with no effects. Its clock is
 //! virtual (it advances by one `step` each time the engine drains its
 //! events, and by the length of a `net_sleep`, which returns at once), its
 //! events come from a script, and its network is in memory: what the engine
@@ -18,7 +18,11 @@ use std::ffi::{c_int, CStr, CString};
 use std::sync::Mutex;
 
 use q3host::Platform;
-use q3types::{netadr_t, qtime_t, sysEvent_t, vec3_t, NA_IP, SE_CONSOLE, SE_PACKET};
+use q3shared::modules::RefImport;
+use q3types::{netadr_t, qtime_t, sysEvent_t, vec3_t, RefExport, NA_IP, SE_CONSOLE, SE_PACKET};
+
+/// A renderer's GetRefAPI, as [`SimPlatform::set_renderer`] takes it
+pub type RendererFn = fn(c_int, &'static &'static dyn RefImport) -> Option<&'static dyn RefExport>;
 
 /// What answers the engine's packets: called with the virtual time, the
 /// address the engine sent to and the packet; returns the packets that come
@@ -59,9 +63,12 @@ struct Sim {
     echo: bool,
     /// virtual time(NULL) at clock 0
     epoch: c_int,
+    /// the renderer's GetRefAPI, if this is a client's platform
+    renderer: Option<RendererFn>,
 }
 
-/// The virtual platform: a `static` of this is a Host's `platform`.
+/// The virtual platform: a `static` of this is what [`qcommon::host::install`]
+/// takes as the platform.
 pub struct SimPlatform {
     sim: Mutex<Sim>,
 }
@@ -81,6 +88,7 @@ impl SimPlatform {
                 sink: None,
                 echo: false,
                 epoch: 0,
+                renderer: None,
             }),
         }
     }
@@ -135,6 +143,12 @@ impl SimPlatform {
         let mut s = self.sim();
         let at = s.script.iter().position(|(t, _)| *t > ms).unwrap_or(s.script.len());
         s.script.insert(at, (ms, ev));
+    }
+
+    /// Sets the renderer's GetRefAPI (a client's; none by default, as on a
+    /// dedicated server)
+    pub fn set_renderer(&self, f: RendererFn) {
+        self.sim().renderer = Some(f);
     }
 
     /// Sets what answers the engine's packets
@@ -296,6 +310,11 @@ impl Platform for SimPlatform {
     }
     fn get_clipboard_data(&self) -> Option<CString> {
         None
+    }
+    fn get_ref_api(&self, api_version: c_int, rimp: &'static &'static dyn RefImport) -> Option<&'static dyn RefExport> {
+        // not called under the lock: the renderer may print
+        let f = self.sim().renderer;
+        f.and_then(|f| f(api_version, rimp))
     }
 }
 

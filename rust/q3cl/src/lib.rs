@@ -1,8 +1,8 @@
 //! Quake III Arena's client and sound code (code/client), ported from C one
-//! file at a time, under the C's names. The engine calls the client through
-//! q3host's Client, which [`host`] implements, and the client calls the
-//! platform layer, the sound device, the server and the renderer through
-//! q3host's traits too (shared.rs).
+//! file at a time, under the C's names. The engine above it (q3engine) calls
+//! the client's functions in [`host`] and [`events`], and the client calls the
+//! platform layer and the renderer through `qcommon::host` (shared.rs) and
+//! the server (q3sv) directly.
 //!
 //! # The client's state: the convention every client file follows
 //!
@@ -17,7 +17,7 @@
 //! - the cgame and ui VM handles: `types::cgvm()`, `types::uivm()` (not in
 //!   ClState, since the state is released across calls into them).
 //!
-//! An entry point (a host trait method of host.rs, a command handler, a
+//! An entry point (a function of host.rs, a command handler, a
 //! cgame/ui syscall) enters the state once (`let mut g = enter();`) and
 //! passes it down as the first parameter: `cl: &mut ClState` for a function
 //! that cannot come back into the client, `g: &mut ClGuard` for one that can
@@ -63,8 +63,9 @@ extern crate qcommon;
 extern crate q3shared;
 
 pub(crate) mod shared;
-pub(crate) mod types;
+pub mod types;
 
+pub mod events;
 pub mod host;
 pub mod statehash;
 

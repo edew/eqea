@@ -482,7 +482,7 @@ pub fn ceil_as_gcc(x: f32) -> f32 {
 /// written at argument 2 (up to and including its NUL) and the line at 3,
 /// only when the source is found.
 pub(crate) fn pc_source_file_and_line<T: ?Sized>(_imp: &T, vm: &Vm, args: &SyscallArgs) -> ComResult<isize> {
-    let Some((name, line)) = qcommon::host::server().pc_source_file_and_line(args[1] as c_int) else {
+    let Some((name, line)) = q3sv::host::pc_source_file_and_line(args[1] as c_int) else {
         return Ok(0);
     };
     vm.arg_write(args, 2, name.as_bytes_with_nul())?;
@@ -1395,19 +1395,19 @@ impl CgameImports for CgameSyscalls {
     }
 
     fn trap_PC_AddGlobalDefine(&self, define: &CStr) -> ComResult<c_int> {
-        Ok(qcommon::host::server().pc_add_global_define(define))
+        Ok(q3sv::host::pc_add_global_define(define))
     }
 
     fn trap_PC_LoadSource(&self, filename: &CStr) -> ComResult<c_int> {
-        Ok(qcommon::host::server().pc_load_source_handle(filename))
+        Ok(q3sv::host::pc_load_source_handle(filename))
     }
 
     fn trap_PC_FreeSource(&self, handle: c_int) -> ComResult<c_int> {
-        Ok(qcommon::host::server().pc_free_source_handle(handle))
+        Ok(q3sv::host::pc_free_source_handle(handle))
     }
 
     fn trap_PC_ReadToken(&self, handle: c_int, pc_token: &mut pc_token_t) -> ComResult<c_int> {
-        Ok(match qcommon::host::server().pc_read_token_handle(handle) {
+        Ok(match q3sv::host::pc_read_token_handle(handle) {
             Some(t) => {
                 *pc_token = t;
                 1
@@ -1417,7 +1417,7 @@ impl CgameImports for CgameSyscalls {
     }
 
     fn trap_PC_SourceFileAndLine(&self, handle: c_int, filename: &mut [c_char], line: &mut c_int) -> ComResult<c_int> {
-        Ok(match qcommon::host::server().pc_source_file_and_line(handle) {
+        Ok(match q3sv::host::pc_source_file_and_line(handle) {
             Some((name, l)) => {
                 if !filename.is_empty() {
                     Q_strncpyz(filename, &name);

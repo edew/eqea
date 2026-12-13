@@ -1358,7 +1358,11 @@ pub fn CM_PositionTestInPatchCollide(tw: &traceWork_t, pc: &patchCollide_t) -> b
 // DEBUGGING
 
 /// Called from the renderer. `draw_poly(color, points)` draws a polygon.
-pub fn CM_DrawDebugSurface(draw_poly: &mut dyn FnMut(c_int, &[vec3_t])) -> ComResult<()> {
+/// With r_debugSurface 1 it draws the patch collide's facet and returns
+/// true; otherwise it returns false: the bots' debug polygons
+/// (BotDrawDebugPolygons, the server's) are the caller's to draw, with
+/// r_debugSurface's value.
+pub fn CM_DrawDebugSurface(draw_poly: &mut dyn FnMut(c_int, &[vec3_t])) -> ComResult<bool> {
     let mins: [f32; 3] = [-15.0, -15.0, -28.0];
     let maxs: [f32; 3] = [15.0, 15.0, 28.0];
 
@@ -1367,14 +1371,13 @@ pub fn CM_DrawDebugSurface(draw_poly: &mut dyn FnMut(c_int, &[vec3_t])) -> ComRe
     }
 
     if CV_DEBUG_SURFACE.get().integer() != 1 {
-        crate::host::server().bot_draw_debug_polygons(Some(draw_poly), CV_DEBUG_SURFACE.get().integer())?;
-        return Ok(());
+        return Ok(false);
     }
 
     let (pc, debug_facet, debug_block_points) = {
         let st = ps();
         let Some((pc, f)) = st.debug_patch_collide.clone() else {
-            return Ok(());
+            return Ok(true);
         };
         (pc, f, st.debug_block_points)
     };
@@ -1442,5 +1445,5 @@ pub fn CM_DrawDebugSurface(draw_poly: &mut dyn FnMut(c_int, &[vec3_t])) -> ComRe
     let p = debug_block_points;
     draw_poly(2, &[p[0], p[1], p[2]]);
     draw_poly(2, &[p[2], p[3], p[0]]);
-    Ok(())
+    Ok(true)
 }

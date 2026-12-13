@@ -86,7 +86,7 @@ use qcommon::files::{
     FS_FCloseFile, FS_FOpenFileByMode, FS_GetFileList, FS_Read, FS_SV_FOpenFileRead, FS_SV_FOpenFileWrite, FS_Seek,
     FS_Write,
 };
-use qcommon::host::{platform, server, ModuleImports};
+use qcommon::host::{platform, ModuleImports};
 use qcommon::net_chan::{NET_AdrToString, NET_CompareAdr, NET_StringToAdr};
 use qcommon::vm::{ui_exports, vm_call, vm_call_native, vm_create, vm_free, SyscallArgs, Vm, VmHandle};
 
@@ -1205,19 +1205,19 @@ impl UiImports for UiSyscalls {
     }
 
     fn trap_PC_AddGlobalDefine(&self, define: &CStr) -> ComResult<c_int> {
-        Ok(server().pc_add_global_define(define))
+        Ok(q3sv::host::pc_add_global_define(define))
     }
 
     fn trap_PC_LoadSource(&self, filename: &CStr) -> ComResult<c_int> {
-        Ok(server().pc_load_source_handle(filename))
+        Ok(q3sv::host::pc_load_source_handle(filename))
     }
 
     fn trap_PC_FreeSource(&self, handle: c_int) -> ComResult<c_int> {
-        Ok(server().pc_free_source_handle(handle))
+        Ok(q3sv::host::pc_free_source_handle(handle))
     }
 
     fn trap_PC_ReadToken(&self, handle: c_int, pc_token: &mut pc_token_t) -> ComResult<c_int> {
-        Ok(match server().pc_read_token_handle(handle) {
+        Ok(match q3sv::host::pc_read_token_handle(handle) {
             Some(token) => {
                 *pc_token = token;
                 1
@@ -1227,7 +1227,7 @@ impl UiImports for UiSyscalls {
     }
 
     fn trap_PC_SourceFileAndLine(&self, handle: c_int, filename: &mut [c_char], line: &mut c_int) -> ComResult<c_int> {
-        Ok(match server().pc_source_file_and_line(handle) {
+        Ok(match q3sv::host::pc_source_file_and_line(handle) {
             Some((name, l)) => {
                 Q_strncpyz(filename, &name);
                 *line = l;

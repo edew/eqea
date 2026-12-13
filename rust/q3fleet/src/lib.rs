@@ -29,7 +29,7 @@ use std::sync::{Arc, Mutex};
 use q3core::engine::Engine;
 use q3core::hash::StateHasher;
 use q3core::prng::Rng;
-use q3host::{Host, NativeModule};
+use qcommon::host::NativeModule;
 use q3sim::SimPlatform;
 use q3types::{netadr_t, sysEvent_t, NA_IP, SE_MOUSE};
 
@@ -219,11 +219,11 @@ fn adr(ip: [u8; 4], port: u16) -> netadr_t {
     netadr_t { type_: NA_IP, ip, port: port.to_be(), ..Default::default() }
 }
 
-/// An engine and what runs it: the value, its platform, its host
+/// An engine and what runs it: the value, its platform
 struct Runner {
     engine: Engine,
     sim: &'static SimPlatform,
-    host: &'static Host,
+    dedicated: bool,
     name: String,
 }
 
@@ -241,13 +241,13 @@ impl Runner {
 
     /// Com_Init with `args` (what follows the program name)
     fn init(&mut self, args: Vec<String>) -> Result<(), String> {
-        let host = self.host;
+        let (sim, dedicated) = (self.sim, self.dedicated);
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.engine.run(|| {
-                q3host::install_for_thread(host);
+                qcommon::host::install_for_thread(sim);
                 let all: Vec<OsString> =
                     std::iter::once("q3fleet".into()).chain(args.into_iter().map(OsString::from)).collect();
-                qcommon::common::Com_Init(&q3platform::unix_main::merge_command_line(&all));
+                q3engine::Com_Init(&q3platform::unix_main::merge_command_line(&all), dedicated);
             })
         }))
         .map_err(panic_text)?;
@@ -262,7 +262,7 @@ impl Runner {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.engine.run(|| {
                 while sim.now() < until {
-                    qcommon::common::Com_Frame();
+                    q3engine::Com_Frame();
                 }
             })
         }))
@@ -331,26 +331,13 @@ impl Node {
                 sink_log.lock().unwrap_or_else(|e| e.into_inner()).line(line.trim_end());
             }
         }));
-        let host: &'static Host = Box::leak(Box::new(match host_kind {
-            Kind::Server => Host {
-                engine: &qcommon::host::ENGINE,
-                platform: sim,
-                client: &q3server::null::NULL_CLIENT,
-                server: &q3sv::host::SERVER,
-                devices: &q3server::null::NULL_DEVICES,
-                renderer: None,
-            },
-            Kind::Client => Host {
-                engine: &qcommon::host::ENGINE,
-                platform: sim,
-                client: &q3cl::host::CLIENT,
-                server: &q3sv::host::SERVER,
-                devices: &q3server::null::NULL_DEVICES,
-                renderer: Some(&null_renderer::RENDERER),
-            },
-        }));
+        // a client's renderer is the null one; a server has none
+        let dedicated = matches!(host_kind, Kind::Server);
+        if !dedicated {
+            sim.set_renderer(null_renderer::get_ref_api);
+        }
         if one_thread {
-            let mut runner = Runner { engine: Engine::new(), sim, host, name: name.to_owned() };
+            let mut runner = Runner { engine: Engine::new(), sim, dedicated, name: name.to_owned() };
             let result = runner.init(args);
             return Node { sim, log, exec: Exec::Inline { runner: Box::new(runner), result: Some(result) }, adr: netadr_t::default() };
         }
@@ -361,7 +348,7 @@ impl Node {
             .stack_size(64 << 20)
             .spawn(move || {
                 // the engine is built here: it is not Send, and need not be
-                let mut runner = Runner { engine: Engine::new(), sim, host, name: runner_name };
+                let mut runner = Runner { engine: Engine::new(), sim, dedicated, name: runner_name };
                 runner.echo("thread up");
                 let _ = done_tx.send(runner.init(args));
                 while let Ok(until) = go_rx.recv() {
@@ -480,7 +467,7 @@ impl Pilot {
 /// Runs the server and the clients for `cfg.seconds` after they connect.
 /// Err: an engine failed (its message and the tail of its output).
 pub fn run(cfg: &Config) -> Result<Report, String> {
-    q3host::install_modules(&MODULES);
+    qcommon::host::install_modules(&MODULES);
     let game = &cfg.game;
     let common = |home: &str| -> Vec<String> {
         let mut a: Vec<String> = Vec::new();

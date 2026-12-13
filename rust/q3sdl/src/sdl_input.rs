@@ -115,7 +115,7 @@ pub fn IN_Shutdown() {
 /// console is down in a window, as the X11 code did.
 pub fn IN_Frame() {
     let mut want = true;
-    if (q3host::client().key_catchers() & KEYCATCH_CONSOLE as c_int) != 0
+    if (q3cl::types::mirror_key_catchers() & KEYCATCH_CONSOLE as c_int) != 0
         && Cvar_VariableValue(c"r_fullscreen") == 0.0
     {
         want = false;

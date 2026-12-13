@@ -1,0 +1,17 @@
+[package]
+name = "q3engine"
+version = "0.1.0"
+description = "The engine above qcommon, the client and the server: Com_Init, Com_Frame and the error handling that wire them together"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+q3core = { path = "../q3core" }
+q3shared = { path = "../q3shared" }
+q3types = { path = "../q3types" }
+q3zero = { path = "../q3zero" }
+q3host = { path = "../q3host" }
+qcommon = { path = "../qcommon" }
+q3cl = { path = "../q3cl" }
+q3sv = { path = "../q3sv" }

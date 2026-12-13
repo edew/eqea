@@ -522,19 +522,9 @@ pub fn Cmd_ExecuteString(text: &CStr) -> ComResult<()> {
     if Cvar_Command()? {
         return Ok(());
     }
-    let running = |c: &CvarCell| c.try_get().is_some_and(|c| c.integer() != 0);
-    if running(&com_cl_running) && crate::host::client().game_command()? {
-        return Ok(());
-    }
-    if running(&com_sv_running) && crate::host::server().game_command()? {
-        return Ok(());
-    }
-    if running(&com_cl_running) && crate::host::client().ui_game_command()? {
-        return Ok(());
-    }
-    // send it as a server command if we are connected; usually a chat
-    // message
-    crate::host::client().forward_command_to_server(text)
+    // the cgame's, the game's and the ui's commands; failing them, a server
+    // command if we are connected (usually a chat message): the engine's
+    (crate::host::hooks().unknown_command)(text)
 }
 
 pub fn Cmd_List_f() -> ComResult<()> {

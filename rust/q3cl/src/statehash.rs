@@ -1,4 +1,4 @@
-//! The client's per-frame state hash (q3host's `Client::state_hash`): the
+//! The client's per-frame state hash (`host::state_hash`): the
 //! connection, the server time, the last snapshot with its entities, the
 //! usercmds, the view angles, the game state's configstrings, and every
 //! refdef the cgame handed to R_RenderScene this frame (the cgame's

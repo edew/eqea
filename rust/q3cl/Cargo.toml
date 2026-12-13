@@ -15,3 +15,4 @@ q3shared = { path = "../q3shared" }
 qcommon = { path = "../qcommon" }
 q3types = { path = "../q3types" }
 q3zero = { path = "../q3zero" }
+q3sv = { path = "../q3sv" }

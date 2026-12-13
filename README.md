@@ -132,7 +132,7 @@ SCRIPT ARGS...` or `q3sim -bisect` (see M5).
 
 `harness/fleet.sh x64-vk` (about 2 minutes) is the whole engine in one
 process: `q3fleet` runs a server and 16 real clients, each an engine on a
-thread of its own (`q3host::install_for_thread`; every `Global`, `CvarCell` and
+thread of its own (`qcommon::host::install_for_thread`; every `Global`, `CvarCell` and
 counter is per thread) on `q3sim::SimPlatform`'s virtual clock. The clients
 are the quake3 client minus window, sound and renderer (a null `RefExport`
 that answers what the cgame and ui need), their input a seeded random walk.
@@ -160,7 +160,10 @@ checks the log: binds, typed console text, mouse buttons, wheel and motion,
 
 - `rust/` is a Cargo workspace. Crates map to id's directories:
   - `qcommon`: engine core.
-  - `q3cl`, `q3sv`: client and server.
+  - `q3cl`, `q3sv`: client and server (q3cl calls q3sv directly; q3sv
+    reaches the client only through the few `Hooks` of `qcommon::host`).
+  - `q3engine`: above qcommon, q3cl and q3sv: Com_Init, Com_Frame, the
+    error handling and the config writing, which reach into both.
   - `q3renderer` and `q3vk`: the renderer and its wgpu backend.
   - `q3game`, `q3cgame`, `q3ui`: the game modules. `q3bg` is the bg_*.c
     code they share, and `q3uishared` is Team Arena's menu framework
@@ -171,7 +174,9 @@ checks the log: binds, typed console text, mouse buttons, wheel and motion,
     network) and `q3sim`, the dedicated server on it. `q3fleet`: a server
     and N clients in one process on it.
   - `q3platform`, `q3sdl`: the platform layer (winit, gilrs, cpal; the name
-    is historical). `q3host`: the traits qcommon calls upward through.
+    is historical). `q3host`: the `Platform` trait, the one place effects
+    enter (clock, events, files, UDP, and a client's input, window, sound and
+    renderer, which default to none), and the journal.
   - `q3client`, `q3server`: the `quake3` and `q3ded` executables.
   - `q3types`, `q3shared`: the C headers' types and q_shared.c.
   - `q3core`: safe primitives the others share (`Global`, libc's
@@ -229,6 +234,8 @@ Types, while the code is still C-shaped:
   declared with `global!`, and the cells' contents are the running `Engine`'s: see M4); never an accessor. A call that can come back into the same subsystem (a VM call,
   `Cmd_ExecuteString`, the event loop) is made with the state parked or
   released (`park(sv, ..)`, `g.released(..)`), never with a guard held.
+  A parked state moves a box, not the state: `ServerState`, `Game` and
+  `CgState` are `Box`es (q3core's `Reentrant`).
 - The game's own memory (entities, player states, a QVM's data segment) is
   reached by copy: `sv.gentity(n)` returns a copy, `sv.edit_gentity(n, f)`
   writes it back. A QVM's memory goes through `Vm::mem_read`/`mem_write`. A
@@ -370,7 +377,7 @@ the definition of correct.
   QVM dispatch and the modules' `trap_` shims, so the QVM and native paths
   cannot drift. Left for M4: the game's lent/park protocol in the shims.
 - **M4. Instances, not globals. Done as values lent to threads; the fields
-  are left.** An engine is a `q3core::engine::Engine`: a value that holds
+  were assessed and left (below).** An engine is a `q3core::engine::Engine`: a value that holds
   every piece of the engine's state at rest, and `engine.run(|| ..)` lends
   it to the calling thread for the length of the closure. The state is
   still declared where it is used, as a `Global` (a subsystem's struct), a
@@ -398,10 +405,45 @@ the definition of correct.
   `cargo test -p q3fleet`). `quake3`, `q3ded` and `q3sim` each build an
   `Engine` and run in it. `Engine::try_clone` names what stops a copy
   (`Q3FLEET_UNCLONABLE=1 q3fleet ...` prints it per engine after a run).
-  Left: each `Global` as a named field of `Server`, `Client` or `Common`
-  with Com_Printf, cvars and commands passed down instead of reached through
-  the cell, `park`/`lent` (the server's synchronous re-entry of the game
-  module, kept for event order), and `q3host` collapsing to `Platform`.
+  - *park.* Re-entry is inherent to 1.32's event order: the traps that make
+    the server call the module again while the module is inside a call
+    (trap_DropClient to ClientDisconnect, trap_BotUserCommand to
+    ClientThink, trap_EA_SayTeam, trap_EA_Command and trap_BotEnterChat to
+    ClientCommand), cgame's trap_UpdateScreen (the loading screen draws a
+    frame through CG_DrawActiveFrame), and every `GAME_*` call (the module's
+    traps enter the server's state), and Cbuf_ExecuteText(EXEC_NOW) in the
+    server. Deferring any of them (a queue run after the outer call) would
+    move events: a dropped client's ClientDisconnect would run after the
+    code that dropped it, not inside it. So it stays, made cheap and one:
+    the three hand-written copies (server, game, cgame; each swapped the
+    whole state, the game's 54 KB and cgame's 1.4 MB, with a freshly built
+    placeholder) are q3core's `Reentrant`, and the states are boxes, so
+    `park` moves a pointer and keeps a spare box. `lent` stays: the native
+    game owns its entity arrays and lends them around each trap that can
+    reach them (a pointer swap too); the alternative, the server owning
+    them, would make every entity access a call.
+  - *q3host.* It is `Platform` and the journal. The Engine, Client, Server,
+    Devices and Renderer traits and the `Host` struct are gone: qcommon no
+    longer calls up. What it called is either below (the client's console
+    print, S_ClearSoundBuffer, the unknown-command path of Cmd_ExecuteString,
+    and what SV_SpawnServer and SV_Shutdown tell a local client) a field of
+    `qcommon::host::Hooks` that q3engine sets at Com_Init, or moved up
+    (Com_Init, Com_Frame, the error handling and the config writing are
+    q3engine's; Com_EventLoop is q3cl's). q3cl calls q3sv directly. A
+    dedicated engine (`Com_Init(.., dedicated = true)`: q3ded, q3sim, a
+    fleet's server) skips the client, as the null client did. The devices and
+    the renderer's GetRefAPI are `Platform` methods with no-op defaults;
+    `q3sdl::host::PLATFORM` is quake3's whole platform.
+  - *Fields.* Not done, and not worth it now. The 40 `Global`s and 197
+    `CvarCell`s are reached from everywhere in a crate (a cvar is read in
+    hundreds of places by name of its static), so named fields would pass a
+    `Common` or `Server` through every signature below it (the 600-site
+    rewrite), for no behaviour: the engine is already a value (clone, copy,
+    run on any thread, hash), which is what the fields were for. What is
+    left of the cells is that a function can reach state its signature does
+    not name; the compiler no longer enforces this where it matters
+    (`sv: &mut ServerState` is passed down), and a new subsystem should
+    take its state as a parameter.
 - **M5. Snapshots and time travel.** `Engine: Clone`, `seek`, `rewind`,
   `savestate`, a bisect tool, and `cargo build` then `quake3 +replay last
   +seek end` as the hot-reload loop. **Done, except** cloning a live window

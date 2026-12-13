@@ -30,7 +30,7 @@ const BIG_INFO_STRING: usize = 8192;
 
 fn shownet() -> c_int {
     // 0 with no host installed (the unit tests read messages without one)
-    crate::host::installed().map_or(0, |h| h.client.shownet())
+    crate::host::shownet()
 }
 
 /// Com_Printf with a plain format string.

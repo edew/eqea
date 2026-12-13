@@ -1548,6 +1548,7 @@ version = "0.1.0"
 dependencies = [
  "q3core",
  "q3shared",
+ "q3sv",
  "q3types",
  "q3zero",
  "qcommon",
@@ -1559,15 +1560,12 @@ version = "0.1.0"
 dependencies = [
  "q3cgame",
  "q3cgame-mp",
- "q3cl",
  "q3core",
+ "q3engine",
  "q3game",
  "q3game-mp",
- "q3host",
  "q3platform",
- "q3renderer",
  "q3sdl",
- "q3sv",
  "q3ui",
  "q3ui-mp",
  "qcommon",
@@ -1582,21 +1580,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "q3engine"
+version = "0.1.0"
+dependencies = [
+ "q3cl",
+ "q3core",
+ "q3host",
+ "q3shared",
+ "q3sv",
+ "q3types",
+ "q3zero",
+ "qcommon",
+]
+
+[[package]]
 name = "q3fleet"
 version = "0.1.0"
 dependencies = [
  "q3cgame",
  "q3cgame-mp",
- "q3cl",
  "q3core",
+ "q3engine",
  "q3game",
  "q3game-mp",
- "q3host",
  "q3platform",
- "q3server",
  "q3shared",
  "q3sim",
- "q3sv",
  "q3types",
  "q3ui",
  "q3ui-mp",
@@ -1649,6 +1658,7 @@ dependencies = [
  "q3host",
  "q3shared",
  "q3types",
+ "qcommon",
  "rustix 1.1.6",
 ]
 
@@ -1670,12 +1680,14 @@ version = "0.1.0"
 dependencies = [
  "cpal",
  "gilrs",
+ "q3cl",
  "q3host",
  "q3platform",
  "q3renderer",
  "q3shared",
  "q3types",
  "q3vk",
+ "qcommon",
  "winit",
 ]
 
@@ -1684,13 +1696,10 @@ name = "q3server"
 version = "0.1.0"
 dependencies = [
  "q3core",
+ "q3engine",
  "q3game",
  "q3game-mp",
- "q3host",
  "q3platform",
- "q3shared",
- "q3sv",
- "q3types",
  "qcommon",
 ]
 
@@ -1708,13 +1717,12 @@ name = "q3sim"
 version = "0.1.0"
 dependencies = [
  "q3core",
+ "q3engine",
  "q3game",
  "q3game-mp",
  "q3host",
  "q3platform",
- "q3server",
  "q3shared",
- "q3sv",
  "q3types",
  "qcommon",
 ]

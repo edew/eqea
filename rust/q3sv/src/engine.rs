@@ -1,23 +1,23 @@
 //! What the server calls above it: the client (q3cl in quake3, q3server's null client in
 //! q3ded) and the platform layer, through the host the executable
-//! installed (q3host's traits, `qcommon::host`), under the C's names.
+//! installed (`qcommon::host`), under the C's names.
 
 use q3shared::error::ComResult;
 use std::ffi::c_int;
 
 use q3types::{netadr_t, vec3_t};
 
-use qcommon::host::{client, platform};
+use qcommon::host::{hooks, platform};
 
 // the client: cl_main.c in quake3, null_client.c in q3ded
 pub(crate) fn CL_MapLoading() -> ComResult<()> {
-    client().map_loading()
+    (hooks().map_loading)()
 }
 pub(crate) fn CL_ShutdownAll() -> ComResult<()> {
-    client().shutdown_all()
+    (hooks().shutdown_all)()
 }
 pub(crate) fn CL_Disconnect(showMainMenu: c_int) -> ComResult<()> {
-    client().disconnect(showMainMenu != 0)
+    (hooks().disconnect)(showMainMenu != 0)
 }
 
 // the platform

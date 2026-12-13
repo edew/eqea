@@ -30,7 +30,7 @@ use std::sync::atomic::Ordering::Relaxed;
 
 use q3types::{netadr_t, qtime_t, sysEvent_t, vec3_t, SE_CONSOLE, SE_NONE};
 
-use crate::{host, Platform};
+use crate::{raw, Platform};
 
 pub const MAGIC_EVENTS: &[u8; 8] = b"Q3JEVT01";
 pub const MAGIC_DATA: &[u8; 8] = b"Q3JDAT02";
@@ -196,7 +196,7 @@ pub fn finish() {
 
 fn fatal(msg: &str) -> ! {
     let m = CString::new(format!("journal: {msg}")).unwrap_or_default();
-    host().platform.error(&m)
+    raw().error(&m)
 }
 
 // ---- the event file
@@ -228,7 +228,7 @@ fn get_event() -> sysEvent_t {
     if mode() == Mode::Replay {
         return replay_event();
     }
-    let mut ev = host().platform.get_event();
+    let mut ev = raw().get_event();
     if mode() == Mode::Record {
         let mut g = state();
         if let Some(s) = g.as_mut() {
@@ -390,7 +390,7 @@ fn go_live(s: &mut State, events_at: Option<u64>, data_at: Option<u64>) -> bool 
         s.none_run = Some((ev.evTime, s.rec_count - left));
     }
     s.seek = None;
-    s.offset = s.last_time.wrapping_sub(host().platform.milliseconds());
+    s.offset = s.last_time.wrapping_sub(raw().milliseconds());
     MODE.store(Mode::Record as i32, Relaxed);
     let msg = format!("Journal replay done: live from {} ms\n", s.last_time);
     q3shared::q_shared::com_printf(&CString::new(msg).unwrap_or_default());
@@ -468,19 +468,19 @@ pub static JOURNALED: Journaled = Journaled;
 
 impl Platform for Journaled {
     fn print(&self, msg: &CStr) {
-        host().platform.print(msg)
+        raw().print(msg)
     }
     fn error(&self, msg: &CStr) -> ! {
-        host().platform.error(msg)
+        raw().error(msg)
     }
     fn quit(&self) -> ! {
-        host().platform.quit()
+        raw().quit()
     }
     fn milliseconds(&self) -> c_int {
         if mode() == Mode::Off {
-            return host().platform.milliseconds();
+            return raw().milliseconds();
         }
-        let v = data_read(b'M', || host().platform.milliseconds().wrapping_add(offset()).to_le_bytes().to_vec());
+        let v = data_read(b'M', || raw().milliseconds().wrapping_add(offset()).to_le_bytes().to_vec());
         if v.is_empty() {
             return state().as_ref().map_or(0, |s| s.last_time);
         }
@@ -488,10 +488,10 @@ impl Platform for Journaled {
     }
     fn real_time(&self) -> (c_int, qtime_t) {
         if mode() == Mode::Off {
-            return host().platform.real_time();
+            return raw().real_time();
         }
         let v = data_read(b'T', || {
-            let (t, q) = host().platform.real_time();
+            let (t, q) = raw().real_time();
             let mut b = Vec::new();
             for x in [t, q.tm_sec, q.tm_min, q.tm_hour, q.tm_mday, q.tm_mon, q.tm_year, q.tm_wday, q.tm_yday, q.tm_isdst] {
                 put_i32(&mut b, x);
@@ -514,18 +514,18 @@ impl Platform for Journaled {
     }
     fn get_event(&self) -> sysEvent_t {
         if mode() == Mode::Off {
-            return host().platform.get_event();
+            return raw().get_event();
         }
         get_event()
     }
     fn init(&self) {
-        host().platform.init()
+        raw().init()
     }
     fn default_install_path(&self) -> CString {
-        host().platform.default_install_path()
+        raw().default_install_path()
     }
     fn default_home_path(&self) -> CString {
-        host().platform.default_home_path()
+        raw().default_home_path()
     }
     fn list_files(
         &self,
@@ -534,19 +534,19 @@ impl Platform for Journaled {
         filter: Option<&CStr>,
         wantsubs: bool,
     ) -> Vec<CString> {
-        host().platform.list_files(directory, extension, filter, wantsubs)
+        raw().list_files(directory, extension, filter, wantsubs)
     }
     fn send_packet(&self, data: &[u8], to: netadr_t) {
         // a replay has no peer to hear it
         if mode() != Mode::Replay {
-            host().platform.send_packet(data, to)
+            raw().send_packet(data, to)
         }
     }
     fn string_to_adr(&self, s: &CStr) -> Option<netadr_t> {
         if mode() == Mode::Off {
-            return host().platform.string_to_adr(s);
+            return raw().string_to_adr(s);
         }
-        let v = data_read(b'A', || match host().platform.string_to_adr(s) {
+        let v = data_read(b'A', || match raw().string_to_adr(s) {
             Some(a) => [&[1u8][..], &a.to_bytes()[..]].concat(),
             None => vec![0],
         });
@@ -554,23 +554,23 @@ impl Platform for Journaled {
     }
     fn is_lan_address(&self, adr: netadr_t) -> bool {
         if mode() == Mode::Off {
-            return host().platform.is_lan_address(adr);
+            return raw().is_lan_address(adr);
         }
-        data_read(b'L', || vec![host().platform.is_lan_address(adr) as u8]).first() == Some(&1)
+        data_read(b'L', || vec![raw().is_lan_address(adr) as u8]).first() == Some(&1)
     }
     fn show_ip(&self) {
-        host().platform.show_ip()
+        raw().show_ip()
     }
     fn net_sleep(&self, msec: c_int) {
         // a replay's clock is the journal's: no waiting
         if mode() != Mode::Replay {
-            host().platform.net_sleep(msec)
+            raw().net_sleep(msec)
         }
     }
     fn snap_vector(&self, v: &mut vec3_t) {
-        host().platform.snap_vector(v)
+        raw().snap_vector(v)
     }
     fn get_clipboard_data(&self) -> Option<CString> {
-        host().platform.get_clipboard_data()
+        raw().get_clipboard_data()
     }
 }

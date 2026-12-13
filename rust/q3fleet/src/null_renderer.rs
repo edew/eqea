@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::ffi::{c_char, c_int, CStr};
 
-use q3host::{RefImport, Renderer};
+use q3shared::modules::RefImport;
 use q3types::*;
 use q3zero::Zeroed;
 
@@ -16,19 +16,9 @@ struct Null;
 
 static NULL: Null = Null;
 
-/// The null renderer, as q3host's `Renderer`
-pub struct NullRenderer;
-
-pub static RENDERER: NullRenderer = NullRenderer;
-
-impl Renderer for NullRenderer {
-    fn get_ref_api(
-        &self,
-        _api_version: c_int,
-        _rimp: &'static &'static dyn RefImport,
-    ) -> Option<&'static dyn RefExport> {
-        Some(&NULL)
-    }
+/// The null renderer's GetRefAPI, for `SimPlatform::set_renderer`
+pub fn get_ref_api(_api_version: c_int, _rimp: &'static &'static dyn RefImport) -> Option<&'static dyn RefExport> {
+    Some(&NULL)
 }
 
 /// the last handle given out, per engine

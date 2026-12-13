@@ -33,7 +33,6 @@
 //! stdin commands).
 
 use q3shared::cvar::CvarCell;
-use q3shared::error::OrRaise;
 use q3shared::global::{Entered, Global};
 use std::collections::VecDeque;
 use std::ffi::{c_int, CStr, CString};
@@ -263,7 +262,6 @@ pub fn Sys_Exit(ex: c_int) -> ! {
 }
 
 pub fn Sys_Quit() -> ! {
-    q3host::client().shutdown().or_raise();
     stdin_nonblocking(false);
     Sys_Exit(0);
 }
@@ -293,7 +291,6 @@ pub fn Sys_Error(msg: &CStr) -> ! {
         }
     }
 
-    q3host::client().shutdown().or_raise();
 
     let msg = msg.to_bytes();
     let msg = &msg[..msg.len().min(1023)];
@@ -636,11 +633,11 @@ pub fn Sys_Print(msg: &CStr) {
     }
 }
 
-pub fn Sys_PrintBinVersion(name: &str) {
+pub fn Sys_PrintBinVersion(name: &str, dedicated: bool) {
     let (date, time) = (env!("Q3_BUILD_DATE"), env!("Q3_BUILD_TIME"));
     let sep = "==============================================================";
     print!("\n\n{sep}\n");
-    if q3host::is_dedicated() {
+    if dedicated {
         println!("Linux Quake3 Dedicated Server [{date} {time}]");
     } else {
         println!("Linux Quake3 Full Executable  [{date} {time}]");
@@ -649,9 +646,9 @@ pub fn Sys_PrintBinVersion(name: &str) {
     print!("{sep}\n\n");
 }
 
-pub fn Sys_ParseArgs(args: &[std::ffi::OsString]) {
+pub fn Sys_ParseArgs(args: &[std::ffi::OsString], dedicated: bool) {
     if args.len() == 2 && matches!(args[1].as_bytes(), b"--version" | b"-v") {
-        Sys_PrintBinVersion(&args[0].to_string_lossy());
+        Sys_PrintBinVersion(&args[0].to_string_lossy(), dedicated);
         Sys_Exit(0);
     }
 }
@@ -680,7 +677,7 @@ pub fn merge_command_line(args: &[std::ffi::OsString]) -> CString {
 }
 
 /// main()'s body: the process's own arguments.
-pub fn sys_main() -> ! {
+pub fn sys_main(dedicated: bool, init: impl FnOnce(&CStr), mut frame: impl FnMut()) -> ! {
     // A Com_Error unwinds (q3shared::error) without the panic hook; a panic
     // is a bug, and aborts where it happened, as with panic = "abort".
     let report = std::panic::take_hook();
@@ -690,7 +687,7 @@ pub fn sys_main() -> ! {
     }));
 
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
-    Sys_ParseArgs(&args); // bk010104 - added this for support
+    Sys_ParseArgs(&args, dedicated); // bk010104 - added this for support
 
     let cmdline = merge_command_line(&args);
 
@@ -698,7 +695,7 @@ pub fn sys_main() -> ! {
     EVENTS.enter().clear();
     PACKET_RECEIVED.enter().fill(0);
 
-    Com_Init(&cmdline);
+    init(&cmdline); // Com_Init
     NET_Init();
 
     Sys_ConsoleInputInit();
@@ -706,7 +703,7 @@ pub fn sys_main() -> ! {
     stdin_nonblocking(true);
 
     loop {
-        Com_Frame();
+        frame(); // Com_Frame
     }
 }
 

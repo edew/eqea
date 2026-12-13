@@ -21,12 +21,9 @@ test = false
 [dependencies]
 qcommon = { path = "../qcommon" }
 q3platform = { path = "../q3platform" }
-q3host = { path = "../q3host" }
+q3engine = { path = "../q3engine" }
 q3core = { path = "../q3core" }
 q3sdl = { path = "../q3sdl" }
-q3cl = { path = "../q3cl" }
-q3sv = { path = "../q3sv" }
-q3renderer = { path = "../q3renderer" }
 # the game modules, linked in (VM_Create's native modules)
 q3game = { path = "../q3game" }
 q3game-mp = { path = "../q3game-mp" }

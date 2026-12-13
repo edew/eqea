@@ -31,6 +31,7 @@ pub fn fs_list_files(path: &CStr, extension: &CStr) -> Vec<CString> {
     crate::files::FS_ListFiles(path, extension).or_raise()
 }
 
-pub fn cm_draw_debug_surface(draw_poly: DrawPoly<'_>) {
+/// CM_DrawDebugSurface: false if the bots' polygons are to be drawn instead
+pub fn cm_draw_debug_surface(draw_poly: DrawPoly<'_>) -> bool {
     crate::cm::patch::CM_DrawDebugSurface(draw_poly).or_raise()
 }
