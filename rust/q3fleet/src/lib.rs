@@ -91,6 +91,13 @@ pub struct Config {
     /// [`Report::first_pass`] the first's: they must be one (a copy of an
     /// engine is the engine).
     pub rewind_at: Option<u32>,
+    /// With `rewind_at`: the second pass's clients are flown by pilots of
+    /// this seed instead (a fork fed other input: it must diverge)
+    pub rewind_seed: Option<u64>,
+    /// Override `native` for the server's game (`Some(false)`: the QVM)
+    pub game_native: Option<bool>,
+    /// Override `native` for the clients' cgame and ui
+    pub client_native: Option<bool>,
 }
 
 impl Config {
@@ -110,6 +117,9 @@ impl Config {
             native: true,
             one_thread: false,
             rewind_at: None,
+            rewind_seed: None,
+            game_native: None,
+            client_native: None,
         }
     }
 }
@@ -487,7 +497,9 @@ pub fn run(cfg: &Config) -> Result<Report, String> {
         set("journal_last", "0");
         set("sv_pure", "0");
         set("developer", "0");
-        let vm = if cfg.native { "0" } else { "2" };
+        let server = home.ends_with("server");
+        let native = if server { cfg.game_native } else { cfg.client_native }.unwrap_or(cfg.native);
+        let vm = if native { "0" } else { "2" };
         set("vm_game", vm);
         set("vm_cgame", vm);
         set("vm_ui", vm);
@@ -596,6 +608,9 @@ pub fn run(cfg: &Config) -> Result<Report, String> {
                         }
                     }
                     (pilots, net, (sent, dropped, duplicated), now) = (p, n, counters, at);
+                    if let Some(seed) = cfg.rewind_seed {
+                        pilots = (1..=cfg.clients).map(|n| Pilot::new(seed, n)).collect();
+                    }
                 }
                 _ => break,
             }

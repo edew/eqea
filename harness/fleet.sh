@@ -11,6 +11,8 @@
 # clients on a lossy network. Last, the engines are values: one short run on
 # threads of their own and one with all 17 on a single thread, each taking
 # its turn (-one-thread), must give the same hashes.
+# Then every engine is copied mid-match and the stretch replayed from the copies (native, QVM game, QVM cgame/ui, QVM all): the same
+# hash; and a fork fed other input must part from it.
 # usage: fleet.sh BUILD
 #
 # Per map it plays 16 s of connecting and Q3H_FLEET_SECONDS (default 120) of
@@ -94,4 +96,39 @@ elif ! cmp -s "$O/one-t.out" "$O/one-o.out"; then
 else
 	echo "fleet: one thread: PASS ($map, $ONE_SECS s: 17 engines in turn on one thread, same hashes as a thread each)"
 fi
+# rewind: every engine copied mid-match, the stretch played again from the
+# copies, on the Rust modules, on the QVMs, and mixed: the same combined
+# hash. A fork fed other input (reseeded pilots) must part from it.
+RW_CLIENTS=${Q3H_FLEET_REWIND_CLIENTS:-4}
+RW_SECS=${Q3H_FLEET_REWIND_SECONDS:-8}
+rwhash() { grep "^fleet-$1 " "$2" | cut -d' ' -f3; }
+for mode in native qvm qvm-game qvm-client; do
+	case $mode in
+	native) flags=() ;;
+	qvm) flags=(-qvm) ;;
+	qvm-game) flags=(-qvm-game) ;;
+	qvm-client) flags=(-qvm-client) ;;
+	esac
+	rm -rf "$O/r" "$O/f"
+	if ! "$FLEET" -basepath "$Q3H_BASEPATH" -home "$O/r" -game "$Q3H_GAME" -map "$map" -clients "$RW_CLIENTS" -seconds "$RW_SECS" -seed "$SEED" \
+		"${flags[@]}" -rewind-at 3 >"$O/rw-$mode.out" 2>"$O/rw-$mode.err"; then
+		echo "fleet: rewind $mode: FAIL (the run failed)"
+		tail -5 "$O/rw-$mode.err"
+		fail=1
+	elif [ "$(rwhash first-pass "$O/rw-$mode.out")" != "$(rwhash hash "$O/rw-$mode.out")" ]; then
+		echo "fleet: rewind $mode: FAIL (the second pass over the copies differs from the first: $(rwhash first-pass "$O/rw-$mode.out") then $(rwhash hash "$O/rw-$mode.out"))"
+		fail=1
+	elif ! "$FLEET" -basepath "$Q3H_BASEPATH" -home "$O/f" -game "$Q3H_GAME" -map "$map" -clients "$RW_CLIENTS" -seconds "$RW_SECS" -seed "$SEED" \
+		"${flags[@]}" -rewind-at 3 -rewind-seed 77 >"$O/fork-$mode.out" 2>"$O/fork-$mode.err"; then
+		echo "fleet: fork $mode: FAIL (the run failed)"
+		tail -5 "$O/fork-$mode.err"
+		fail=1
+	elif [ "$(rwhash first-pass "$O/fork-$mode.out")" != "$(rwhash first-pass "$O/rw-$mode.out")" ] ||
+		[ "$(rwhash hash "$O/fork-$mode.out")" = "$(rwhash first-pass "$O/fork-$mode.out")" ]; then
+		echo "fleet: fork $mode: FAIL (the fork fed other input did not part from the first pass, or the first pass moved)"
+		fail=1
+	else
+		echo "fleet: rewind $mode: PASS ($map, $RW_CLIENTS clients: the same hash from copies, $(rwhash hash "$O/rw-$mode.out"); a fork fed other input parts)"
+	fi
+done
 [ "$fail" = 0 ] && echo "== fleet $BUILD: PASS" || { echo "== fleet $BUILD: FAIL"; exit 1; }
