@@ -65,7 +65,7 @@ R_BindAnimatedImage
 =================
 */
 fn R_BindAnimatedImage(r: &mut Renderer, bundle: &textureBundle_t) {
-    if bundle.isVideoMap != 0 {
+    if bundle.isVideoMap {
         if !r.stream.replaying {
             let _ = ri!(CIN_RunCinematic(bundle.videoMapHandle));
         }
@@ -181,7 +181,7 @@ fn DrawMultitextured(r: &mut Renderer, pStage: &shaderStage_t) {
 
     // this is an ugly hack to work around a GeForce driver
     // bug with multitexture and clip planes
-    if r.backEnd.viewParms.isPortal != 0 {
+    if r.backEnd.viewParms.isPortal {
         r.glState.gl.polygon_line = false;
     }
 
@@ -661,7 +661,7 @@ fn RB_IterateStagesGeneric(r: &mut Renderer) {
             //
             // set state
             //
-            if pStage.bundle[0].vertexLightmap != 0
+            if pStage.bundle[0].vertexLightmap
                 && r_vertexLight.get().integer() != 0
                 && r_uiFullScreen.get().integer() == 0
                 && r_lightmap.get().integer() != 0
@@ -680,7 +680,7 @@ fn RB_IterateStagesGeneric(r: &mut Renderer) {
         }
         // allow skipping out to show just lightmaps during development
         if r_lightmap.get().integer() != 0
-            && (pStage.bundle[0].isLightmap != 0 || pStage.bundle[1].isLightmap != 0 || pStage.bundle[0].vertexLightmap != 0)
+            && (pStage.bundle[0].isLightmap || pStage.bundle[1].isLightmap || pStage.bundle[0].vertexLightmap)
         {
             break;
         }
@@ -703,7 +703,7 @@ pub fn RB_StageIteratorGeneric(r: &mut Renderer) {
     GL_Cull(r, cullType as c_int);
 
     // set polygon offset if necessary
-    if polygonOffset != 0 {
+    if polygonOffset {
         r.glState.gl.offset_fill = true;
         r.glState.gl.offset = (r_offsetFactor.get().value(), r_offsetUnits.get().value());
     }
@@ -734,7 +734,7 @@ pub fn RB_StageIteratorGeneric(r: &mut Renderer) {
     //
     // reset polygon offset
     //
-    if polygonOffset != 0 {
+    if polygonOffset {
         r.glState.gl.offset_fill = false;
     }
 }

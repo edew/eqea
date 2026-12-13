@@ -437,9 +437,9 @@ fn R_LoadMD3(r: &mut Renderer, mod_: ModelId, lod: c_int, file: &[u8], mod_name:
 
         // register the shaders
         for shader in &mut surf.shaders {
-            let sh = R_FindShader(r, &q3core::cstr_raw::cstr(&shader.name), LIGHTMAP_NONE, qtrue);
+            let sh = R_FindShader(r, &q3core::cstr_raw::cstr(&shader.name), LIGHTMAP_NONE, true);
             let sh = &r.tr.shaders[sh];
-            shader.shaderIndex = if sh.defaultShader != 0 { 0 } else { sh.index };
+            shader.shaderIndex = if sh.defaultShader { 0 } else { sh.index };
         }
     }
 
@@ -462,7 +462,7 @@ pub(crate) fn RE_BeginRegistration(r: &mut Renderer, glconfigOut: &mut glconfig_
     r.tr.viewCluster = -1; // force markleafs to regenerate
     RE_ClearScene(r);
 
-    r.tr.registered = qtrue;
+    r.tr.registered = true;
 
     // NOTE: this sucks, for some reason the first stretch pic is never drawn
     // without this we'd see a white flash on a level load because the very
@@ -554,13 +554,13 @@ pub(crate) fn R_LerpTag(
     let Some(md3) = r.tr.models[model].md3[0].clone() else {
         AxisClear(&mut tag.axis);
         VectorClear(&mut tag.origin);
-        return qfalse as c_int;
+        return false as c_int;
     };
 
     let (Some(start), Some(end)) = (R_GetTag(&md3, startFrame, tagName), R_GetTag(&md3, endFrame, tagName)) else {
         AxisClear(&mut tag.axis);
         VectorClear(&mut tag.origin);
-        return qfalse as c_int;
+        return false as c_int;
     };
 
     let frontLerp = frac;
@@ -575,7 +575,7 @@ pub(crate) fn R_LerpTag(
     VectorNormalize(&mut tag.axis[0]);
     VectorNormalize(&mut tag.axis[1]);
     VectorNormalize(&mut tag.axis[2]);
-    qtrue as c_int
+    true as c_int
 }
 
 /*

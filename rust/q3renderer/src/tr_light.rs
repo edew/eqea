@@ -12,7 +12,7 @@
 //!   Samples past the end of an x row that land inside the grid (the next
 //!   row's first cell) are read as the C reads them.
 //! - R_LightForPoint dereferences tr.world without checking it (with no
-//!   world loaded the C crashes); the port returns qfalse.
+//!   world loaded the C crashes); the port returns false.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
@@ -68,7 +68,7 @@ pub(crate) fn R_DlightBmodel(r: &mut Renderer, bmodel: &bmodel_t) {
         mask |= 1 << i;
     }
 
-    r.backEndData.entities[r.tr.currentEntity].needDlights = (mask != 0) as qboolean;
+    r.backEndData.entities[r.tr.currentEntity].needDlights = (mask != 0);
 
     // set the dlight bits in all the surfaces
     if let Some(world) = r.tr.world.as_mut() {
@@ -240,10 +240,10 @@ pub(crate) fn R_SetupEntityLighting(r: &mut Renderer, refdef: &trRefdef_t, ent: 
     let ent = &mut r.backEndData.entities[ent];
 
     // lighting calculations
-    if ent.lightingCalculated != 0 {
+    if ent.lightingCalculated {
         return;
     }
-    ent.lightingCalculated = qtrue;
+    ent.lightingCalculated = true;
 
     //
     // trace a sample point down to find ambient light
@@ -337,11 +337,11 @@ pub(crate) fn R_LightForPoint(
     lightDir: &mut vec3_t,
 ) -> c_int {
     // with no world the C dereferences NULL (see the module doc)
-    let Some(world) = r.tr.world.as_ref() else { return qfalse as c_int };
+    let Some(world) = r.tr.world.as_ref() else { return false as c_int };
 
     // bk010103 - this segfaults with -nolight maps
     if world.lightGridData.is_empty() {
-        return qfalse as c_int;
+        return false as c_int;
     }
 
     let mut ent: trRefEntity_t = q3zero::zeroed();
@@ -351,5 +351,5 @@ pub(crate) fn R_LightForPoint(
     VectorCopy(&ent.directedLight, directedLight);
     VectorCopy(&ent.lightDir, lightDir);
 
-    qtrue as c_int
+    true as c_int
 }

@@ -84,7 +84,7 @@ pub(crate) fn R_AddPolygonSurfaces(r: &mut Renderer) {
         let p = r.tr.refdef.poly(i);
         let (hShader, fogIndex) = (r.backEndData.polys[p].hShader, r.backEndData.polys[p].fogIndex);
         let sh = R_GetShaderByHandle(r, hShader);
-        R_AddDrawSurf(r, SurfRef::Poly(p), sh, fogIndex, qfalse as c_int);
+        R_AddDrawSurf(r, SurfRef::Poly(p), sh, fogIndex, false as c_int);
     }
 }
 
@@ -95,7 +95,7 @@ pub(crate) fn RE_AddPolyToScene(r: &mut Renderer, hShader: qhandle_t, verts: &[p
     let mut fogIndex: c_int;
     let mut bounds = [[0f32; 3]; 2];
 
-    if r.tr.registered == 0 {
+    if !r.tr.registered {
         return;
     }
 
@@ -169,7 +169,7 @@ pub(crate) fn RE_AddPolyToScene(r: &mut Renderer, hShader: qhandle_t, verts: &[p
 //=================================================================================
 
 pub(crate) fn RE_AddRefEntityToScene(r: &mut Renderer, ent: &refEntity_t) {
-    if r.tr.registered == 0 {
+    if !r.tr.registered {
         return;
     }
     // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=402
@@ -183,7 +183,7 @@ pub(crate) fn RE_AddRefEntityToScene(r: &mut Renderer, ent: &refEntity_t) {
 
     let e = &mut r.backEndData.entities[r.scene.r_numentities as usize];
     e.e = *ent;
-    e.lightingCalculated = qfalse;
+    e.lightingCalculated = false;
 
     r.scene.r_numentities += 1;
 }
@@ -197,7 +197,7 @@ pub(crate) fn RE_AddDynamicLightToScene(
     b: f32,
     additive: c_int,
 ) {
-    if r.tr.registered == 0 {
+    if !r.tr.registered {
         return;
     }
     if r.scene.r_numdlights >= MAX_DLIGHTS {
@@ -217,11 +217,11 @@ pub(crate) fn RE_AddDynamicLightToScene(
 }
 
 pub(crate) fn RE_AddLightToScene(r: &mut Renderer, org: &vec3_t, intensity: f32, red: f32, g: f32, b: f32) {
-    RE_AddDynamicLightToScene(r, org, intensity, red, g, b, qfalse as c_int);
+    RE_AddDynamicLightToScene(r, org, intensity, red, g, b, false as c_int);
 }
 
 pub(crate) fn RE_AddAdditiveLightToScene(r: &mut Renderer, org: &vec3_t, intensity: f32, red: f32, g: f32, b: f32) {
-    RE_AddDynamicLightToScene(r, org, intensity, red, g, b, qtrue as c_int);
+    RE_AddDynamicLightToScene(r, org, intensity, red, g, b, true as c_int);
 }
 
 /// RE_RenderScene: draw a 3D view into a part of the window, then return
@@ -230,7 +230,7 @@ pub(crate) fn RE_AddAdditiveLightToScene(r: &mut Renderer, org: &vec3_t, intensi
 pub(crate) fn RE_RenderScene(r: &mut Renderer, fd: &refdef_t) {
     let mut parms: viewParms_t;
 
-    if r.tr.registered == 0 {
+    if !r.tr.registered {
         return;
     }
 
@@ -263,7 +263,7 @@ pub(crate) fn RE_RenderScene(r: &mut Renderer, fd: &refdef_t) {
 
     // copy the areamask data over and note if it has changed, which
     // will force a reset of the visible leafs even if the view hasn't moved
-    r.tr.refdef.areamaskModified = qfalse;
+    r.tr.refdef.areamaskModified = false;
     if r.tr.refdef.rdflags & RDF_NOWORLDMODEL == 0 {
         // compare the area bits
         let mut areaDiff = false;
@@ -276,7 +276,7 @@ pub(crate) fn RE_RenderScene(r: &mut Renderer, fd: &refdef_t) {
 
         if areaDiff {
             // a door just opened or something
-            r.tr.refdef.areamaskModified = qtrue;
+            r.tr.refdef.areamaskModified = true;
         }
     }
 
@@ -320,7 +320,7 @@ pub(crate) fn RE_RenderScene(r: &mut Renderer, fd: &refdef_t) {
     parms.viewportY = r.glConfig.vidHeight - (r.tr.refdef.y + r.tr.refdef.height);
     parms.viewportWidth = r.tr.refdef.width;
     parms.viewportHeight = r.tr.refdef.height;
-    parms.isPortal = qfalse;
+    parms.isPortal = false;
 
     parms.fovX = r.tr.refdef.fov_x;
     parms.fovY = r.tr.refdef.fov_y;

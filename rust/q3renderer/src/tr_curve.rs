@@ -122,12 +122,12 @@ fn MakeMeshNormals(width: c_int, height: c_int, ctrl: &mut Ctrl) {
     let mut delta: vec3_t = [0.0; 3];
     let mut around: [vec3_t; 8] = [[0.0; 3]; 8];
     let mut temp: vec3_t = [0.0; 3];
-    let mut good: [qboolean; 8] = [qfalse; 8];
-    let mut wrapWidth: qboolean;
-    let mut wrapHeight: qboolean;
+    let mut good: [bool; 8] = [false; 8];
+    let mut wrapWidth: bool;
+    let mut wrapHeight: bool;
     let mut len: f32;
 
-    wrapWidth = qfalse;
+    wrapWidth = false;
     let mut i: c_int = 0;
     while i < height {
         VectorSubtract(&ctrl[i as usize][0].xyz, &ctrl[i as usize][(width - 1) as usize].xyz, &mut delta);
@@ -138,10 +138,10 @@ fn MakeMeshNormals(width: c_int, height: c_int, ctrl: &mut Ctrl) {
         i += 1;
     }
     if i == height {
-        wrapWidth = qtrue;
+        wrapWidth = true;
     }
 
-    wrapHeight = qfalse;
+    wrapHeight = false;
     i = 0;
     while i < width {
         VectorSubtract(&ctrl[0][i as usize].xyz, &ctrl[(height - 1) as usize][i as usize].xyz, &mut delta);
@@ -152,7 +152,7 @@ fn MakeMeshNormals(width: c_int, height: c_int, ctrl: &mut Ctrl) {
         i += 1;
     }
     if i == width {
-        wrapHeight = qtrue;
+        wrapHeight = true;
     }
 
     i = 0;
@@ -164,20 +164,20 @@ fn MakeMeshNormals(width: c_int, height: c_int, ctrl: &mut Ctrl) {
             VectorCopy(&ctrl[j as usize][i as usize].xyz, &mut base);
             for k in 0..8 {
                 VectorClear(&mut around[k]);
-                good[k] = qfalse;
+                good[k] = false;
 
                 let mut dist: c_int = 1;
                 while dist <= 3 {
                     let mut x = i + neighbors[k][0] * dist;
                     let mut y = j + neighbors[k][1] * dist;
-                    if wrapWidth != 0 {
+                    if wrapWidth {
                         if x < 0 {
                             x = width - 1 + x;
                         } else if x >= width {
                             x = 1 + x - width;
                         }
                     }
-                    if wrapHeight != 0 {
+                    if wrapHeight {
                         if y < 0 {
                             y = height - 1 + y;
                         } else if y >= height {
@@ -194,7 +194,7 @@ fn MakeMeshNormals(width: c_int, height: c_int, ctrl: &mut Ctrl) {
                         dist += 1;
                         continue; // degenerate edge, get more dist
                     } else {
-                        good[k] = qtrue;
+                        good[k] = true;
                         VectorCopy(&temp, &mut around[k]);
                         break; // good edge
                     }
@@ -203,7 +203,7 @@ fn MakeMeshNormals(width: c_int, height: c_int, ctrl: &mut Ctrl) {
 
             VectorClear(&mut sum);
             for k in 0..8usize {
-                if good[k] == 0 || good[(k + 1) & 7] == 0 {
+                if !good[k] || !good[(k + 1) & 7] {
                     continue; // didn't get two points
                 }
                 CrossProduct(&around[(k + 1) & 7], &around[k], &mut normal);

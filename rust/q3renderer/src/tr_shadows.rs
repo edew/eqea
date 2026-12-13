@@ -172,7 +172,7 @@ pub(crate) fn RB_ShadowTessEnd(r: &mut Renderer) {
 
     // the front faces increment and the back faces decrement; mirrors
     // have the culling order reversed
-    let (first, second) = if r.backEnd.viewParms.isMirror != 0 { (Face::Front, Face::Back) } else { (Face::Back, Face::Front) };
+    let (first, second) = if r.backEnd.viewParms.isMirror { (Face::Front, Face::Back) } else { (Face::Back, Face::Front) };
     (r.glState.gl.cull_face, r.glState.gl.stencil_ops) = (first, (StencilOperation::Keep, StencilOperation::Keep, StencilOperation::IncrementClamp));
     R_RenderShadowEdges(r);
     (r.glState.gl.cull_face, r.glState.gl.stencil_ops) = (second, (StencilOperation::Keep, StencilOperation::Keep, StencilOperation::DecrementClamp));

@@ -93,12 +93,12 @@ pub(crate) fn R_PerformanceCounters(r: &mut Renderer) {
 R_IssueRenderCommands
 ====================
 */
-pub(crate) fn R_IssueRenderCommands(r: &mut Renderer, runPerformanceCounters: qboolean) {
+pub(crate) fn R_IssueRenderCommands(r: &mut Renderer, runPerformanceCounters: bool) {
     // clear it out, in case this is a sync and not a buffer flip
     let mut cmds = std::mem::take(&mut r.backEndData.commands.cmds);
     r.backEndData.commands.used = 0;
 
-    if runPerformanceCounters != 0 {
+    if runPerformanceCounters {
         R_PerformanceCounters(r);
     }
 
@@ -151,10 +151,10 @@ Issue any pending commands (there is no render thread to wait for).
 ====================
 */
 pub(crate) fn R_SyncRenderThread(r: &mut Renderer) {
-    if r.tr.registered == 0 {
+    if !r.tr.registered {
         return;
     }
-    R_IssueRenderCommands(r, qfalse);
+    R_IssueRenderCommands(r, false);
 }
 
 /// The size in bytes of the C's struct for `cmd` (tr_local.h's
@@ -213,7 +213,7 @@ Passing NULL will set the color to white
 =============
 */
 pub(crate) fn RE_SetColor(r: &mut Renderer, rgba: Option<&vec4_t>) {
-    if r.tr.registered == 0 {
+    if !r.tr.registered {
         return;
     }
     let rgba = rgba.copied().unwrap_or([1.0, 1.0, 1.0, 1.0]);
@@ -237,7 +237,7 @@ pub(crate) fn RE_StretchPic(
     t2: f32,
     hShader: qhandle_t,
 ) {
-    if r.tr.registered == 0 {
+    if !r.tr.registered {
         return;
     }
     let shader = R_GetShaderByHandle(r, hShader);
@@ -252,10 +252,10 @@ stereoFrame is always STEREO_CENTER: glConfig.stereoEnabled is never set
 ====================
 */
 pub(crate) fn RE_BeginFrame(r: &mut Renderer, _stereoFrame: stereoFrame_t) {
-    if r.tr.registered == 0 {
+    if !r.tr.registered {
         return;
     }
-    r.glState.finishCalled = qfalse;
+    r.glState.finishCalled = false;
 
     r.tr.frameCount = r.tr.frameCount.wrapping_add(1);
     r.tr.frameSceneNum = 0;
@@ -319,14 +319,14 @@ Returns the number of msec spent in the back end
 =============
 */
 pub(crate) fn RE_EndFrame(r: &mut Renderer, frontEndMsec: Option<&mut c_int>, backEndMsec: Option<&mut c_int>) {
-    if r.tr.registered == 0 {
+    if !r.tr.registered {
         return;
     }
     if !R_AddCommand(r, RenderCmd::SwapBuffers) {
         return;
     }
 
-    R_IssueRenderCommands(r, qtrue);
+    R_IssueRenderCommands(r, true);
 
     R_ToggleSmpFrame(r);
 

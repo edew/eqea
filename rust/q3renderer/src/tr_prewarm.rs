@@ -15,7 +15,7 @@ pub(crate) fn prepare_pipelines(r: &mut Renderer) {
     let mut states: Vec<(c_ulong, bool, bool)> = Vec::new();
     for sh in &r.tr.shaders {
         for stage in sh.stages.iter() {
-            let polygon_offset = sh.polygonOffset != 0;
+            let polygon_offset = sh.polygonOffset;
             // cull types: two sided, or one side of a face (a mirror flips it)
             let culls = if sh.cullType == CT_TWO_SIDED { &[false][..] } else { &[true][..] };
             for &cull in culls {

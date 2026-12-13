@@ -6,7 +6,7 @@
 //! - R_inPVS indexes the PVS row with the second point's cluster without
 //!   checking it: a point in solid or outside the map has cluster -1, and
 //!   the C reads `vis[-1]` (before the row CM_ClusterPVS returned). The
-//!   port stops there: such a point is not in the PVS (qfalse).
+//!   port stops there: such a point is not in the PVS (false).
 //! - R_AddWorldSurfaces computes `(1 << num_dlights) - 1` with num_dlights
 //!   up to 32: an int shift by 32 is undefined; x86 masks the count, so
 //!   with 32 dlights the C passes 0 (no dlight lights the world). The port
@@ -34,22 +34,22 @@ fn world(r: &Renderer) -> &world_t {
 }
 
 /// R_CullTriSurf: returns true if the grid is completely culled away.
-fn R_CullTriSurf(r: &mut Renderer, bounds: &[vec3_t; 2]) -> qboolean {
+fn R_CullTriSurf(r: &mut Renderer, bounds: &[vec3_t; 2]) -> bool {
     let boxCull = R_CullLocalBox(r, bounds);
 
     if boxCull == CULL_OUT {
-        return qtrue;
+        return true;
     }
-    qfalse
+    false
 }
 
 /// R_CullGrid: returns true if the grid is completely culled away.
-fn R_CullGrid(r: &mut Renderer, localOrigin: &vec3_t, meshRadius: f32, meshBounds: &[vec3_t; 2]) -> qboolean {
+fn R_CullGrid(r: &mut Renderer, localOrigin: &vec3_t, meshRadius: f32, meshBounds: &[vec3_t; 2]) -> bool {
     let sphereCull: c_int;
     let boxCull: c_int;
 
     if r_nocurves.get().integer() != 0 {
-        return qtrue;
+        return true;
     }
 
     if r.tr.currentEntityNum != ENTITYNUM_WORLD {
@@ -61,7 +61,7 @@ fn R_CullGrid(r: &mut Renderer, localOrigin: &vec3_t, meshRadius: f32, meshBound
     // check for trivial reject
     if sphereCull == CULL_OUT {
         r.tr.pc.c_sphere_cull_patch_out += 1;
-        return qtrue;
+        return true;
     }
     // check bounding box if necessary
     else if sphereCull == CULL_CLIP {
@@ -71,7 +71,7 @@ fn R_CullGrid(r: &mut Renderer, localOrigin: &vec3_t, meshRadius: f32, meshBound
 
         if boxCull == CULL_OUT {
             r.tr.pc.c_box_cull_patch_out += 1;
-            return qtrue;
+            return true;
         } else if boxCull == CULL_IN {
             r.tr.pc.c_box_cull_patch_in += 1;
         } else {
@@ -81,15 +81,15 @@ fn R_CullGrid(r: &mut Renderer, localOrigin: &vec3_t, meshRadius: f32, meshBound
         r.tr.pc.c_sphere_cull_patch_in += 1;
     }
 
-    qfalse
+    false
 }
 
 /// R_CullSurface: tries to back face cull surfaces before they are lighted
 /// or added to the sorting list. This will also allow mirrors on both
 /// sides of a model without recursion.
-fn R_CullSurface(r: &mut Renderer, surf: SurfId) -> qboolean {
+fn R_CullSurface(r: &mut Renderer, surf: SurfId) -> bool {
     if r_nocull.get().integer() != 0 {
-        return qfalse;
+        return false;
     }
 
     let shader = world(r).surfaces[surf].shader;
@@ -103,20 +103,20 @@ fn R_CullSurface(r: &mut Renderer, surf: SurfId) -> qboolean {
             return R_CullTriSurf(r, &b);
         }
         SurfData::Face(_) => {}
-        _ => return qfalse,
+        _ => return false,
     }
 
     let cullType = r.tr.shaders[shader].cullType;
     if cullType == CT_TWO_SIDED {
-        return qfalse;
+        return false;
     }
 
     // face culling
     if r_facePlaneCull.get().integer() == 0 {
-        return qfalse;
+        return false;
     }
 
-    let SurfData::Face(sface) = &world(r).surfaces[surf].data else { return qfalse };
+    let SurfData::Face(sface) = &world(r).surfaces[surf].data else { return false };
     let d = DotProduct(&r.tr.or.viewOrigin, &sface.plane.normal);
 
     // don't cull exactly on the plane, because there are levels of rounding
@@ -124,15 +124,15 @@ fn R_CullSurface(r: &mut Renderer, surf: SurfId) -> qboolean {
     // epsilon isn't allowed here
     if cullType == CT_FRONT_SIDED {
         if d < sface.plane.dist - 8.0f32 {
-            return qtrue;
+            return true;
         }
     } else {
         if d > sface.plane.dist + 8.0f32 {
-            return qtrue;
+            return true;
         }
     }
 
-    qfalse
+    false
 }
 
 fn R_DlightFace(r: &mut Renderer, surf: SurfId, mut dlightBits: c_int) -> c_int {
@@ -224,7 +224,7 @@ fn R_AddWorldSurface(r: &mut Renderer, surf: SurfId, mut dlightBits: c_int) {
     let (shader, fogIndex) = (s.shader, s.fogIndex);
 
     // try to cull before dlighting or adding
-    if R_CullSurface(r, surf) != 0 {
+    if R_CullSurface(r, surf) {
         return;
     }
 
@@ -433,7 +433,7 @@ fn R_MarkLeaves(r: &mut Renderer) {
     // hasn't changed, we don't need to mark everything again
 
     // if r_showcluster was just turned on, remark everything
-    if r.tr.viewCluster == cluster && r.tr.refdef.areamaskModified == 0 && !r_showcluster.get().modified() {
+    if r.tr.viewCluster == cluster && !r.tr.refdef.areamaskModified && !r_showcluster.get().modified() {
         return;
     }
 

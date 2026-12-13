@@ -147,7 +147,7 @@ fn RB_SurfaceSprite(r: &mut Renderer) {
         let t = up;
         VectorMA(&t, s * radius, &r.backEnd.viewParms.or.axis[1], &mut up);
     }
-    if r.backEnd.viewParms.isMirror != 0 {
+    if r.backEnd.viewParms.isMirror {
         let t = left;
         VectorSubtract(&vec3_origin, &t, &mut left);
     }
@@ -216,7 +216,7 @@ pub(crate) fn RB_SurfaceTriangles(r: &mut Renderer, id: SurfId) {
         r.tess.xyz[n][1] = dv.xyz[1];
         r.tess.xyz[n][2] = dv.xyz[2];
 
-        if needsNormal != 0 {
+        if needsNormal {
             r.tess.normal[n][0] = dv.normal[0];
             r.tess.normal[n][1] = dv.normal[1];
             r.tess.normal[n][2] = dv.normal[2];
@@ -668,7 +668,7 @@ pub(crate) fn RB_SurfaceFace(r: &mut Renderer, id: SurfId) {
 
     r.tess.numIndexes += ni;
 
-    if r.tr.shaders[r.tess.shader].needsNormal != 0 {
+    if r.tr.shaders[r.tess.shader].needsNormal {
         let mut ndx = r.tess.numVertexes;
         for _ in 0..np {
             set3(&mut r.tess.normal[ndx as usize], &surf.plane.normal);
@@ -811,7 +811,7 @@ pub(crate) fn RB_SurfaceGrid(r: &mut Renderer, id: SurfId) {
                 r.tess.xyz[n][2] = dv.xyz[2];
                 r.tess.texCoords[n][0] = dv.st;
                 r.tess.texCoords[n][1] = dv.lightmap;
-                if needsNormal != 0 {
+                if needsNormal {
                     r.tess.normal[n][0] = dv.normal[0];
                     r.tess.normal[n][1] = dv.normal[1];
                     r.tess.normal[n][2] = dv.normal[2];

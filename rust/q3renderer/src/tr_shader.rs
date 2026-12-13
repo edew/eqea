@@ -15,7 +15,7 @@
 //! - ParseShader stores stage definitions at `stages[s]` with no bound: a
 //!   shader with more than MAX_SHADER_STAGES (8) stages writes past
 //!   `stages` (into texMods, the next static). The port refuses the shader
-//!   (ParseShader returns qfalse, so the default shader is used) with a
+//!   (ParseShader returns false, so the default shader is used) with a
 //!   warning, as later id-derived engines do.
 //! - ParseStage's `tcMod` collects the rest of the line with strcat into a
 //!   1024-byte buffer with no bound; the port stops appending at the end of
@@ -194,19 +194,19 @@ pub fn R_RemapShader(r: &mut Renderer, shaderName: &CStr, newShaderName: &CStr, 
     }
 }
 
-fn ParseVector(name: &[c_char], text: Text, count: usize, v: &mut [f32]) -> qboolean {
+fn ParseVector(name: &[c_char], text: Text, count: usize, v: &mut [f32]) -> bool {
     // FIXME: spaces are currently required after parens, should change parseext...
     let mut token = COM_ParseExt(text, false);
     if token.to_bytes() != b"(" {
         ri_printf!(PRINT_WARNING, "WARNING: missing parenthesis in shader '%s'\n", name);
-        return qfalse;
+        return false;
     }
 
     for i in 0..count {
         token = COM_ParseExt(text, false);
         if token.to_bytes().is_empty() {
             ri_printf!(PRINT_WARNING, "WARNING: missing vector element in shader '%s'\n", name);
-            return qfalse;
+            return false;
         }
         v[i] = atof(&token) as f32;
     }
@@ -214,10 +214,10 @@ fn ParseVector(name: &[c_char], text: Text, count: usize, v: &mut [f32]) -> qboo
     token = COM_ParseExt(text, false);
     if token.to_bytes() != b")" {
         ri_printf!(PRINT_WARNING, "WARNING: missing parenthesis in shader '%s'\n", name);
-        return qfalse;
+        return false;
     }
 
-    qtrue
+    true
 }
 
 fn NameToAFunc(name: &[c_char], funcname: &CStr) -> c_uint {
@@ -320,7 +320,7 @@ fn NameToGenFunc(shname: &[c_char], funcname: &CStr) -> genFunc_t {
     GF_SIN
 }
 
-/// `token = COM_ParseExt(text, qfalse); if (token[0] == 0) { warn; return; }`
+/// `token = COM_ParseExt(text, false); if (token[0] == 0) { warn; return; }`
 macro_rules! next_or_return {
     ($name:expr, $text:expr, $msg:literal) => {{
         let t = COM_ParseExt($text, false);
@@ -471,22 +471,22 @@ fn strcat_bounded(dest: &mut Vec<c_char>, src: &CStr, size: usize) {
     }
 }
 
-fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t, text: Text) -> qboolean {
+fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t, text: Text) -> bool {
     let mut token: CString;
     let mut depthMaskBits: c_int = GLS_DEPTHMASK_TRUE as c_int;
     let mut blendSrcBits: c_int = 0;
     let mut blendDstBits: c_int = 0;
     let mut atestBits: c_int = 0;
     let mut depthFuncBits: c_int = 0;
-    let mut depthMaskExplicit: qboolean = qfalse;
+    let mut depthMaskExplicit: bool = false;
 
-    stage.active = qtrue;
+    stage.active = true;
 
     loop {
         token = COM_ParseExt(text, true);
         if token.to_bytes().is_empty() {
             ri_printf!(PRINT_WARNING, "WARNING: no matching '}' found\n");
-            return qfalse;
+            return false;
         }
 
         if c0(&token) == b'}' {
@@ -503,14 +503,14 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                     "WARNING: missing parameter for 'map' keyword in shader '%s'\n",
                     shader.name
                 );
-                return qfalse;
+                return false;
             }
 
             if is!(token, c"$whiteimage") {
                 stage.bundle[0].image[0] = Some(r.tr.whiteImage);
                 continue;
             } else if is!(token, c"$lightmap") {
-                stage.bundle[0].isLightmap = qtrue;
+                stage.bundle[0].isLightmap = true;
                 if shader.lightmapIndex < 0 {
                     stage.bundle[0].image[0] = Some(r.tr.whiteImage);
                 } else {
@@ -521,8 +521,8 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 stage.bundle[0].image[0] = R_FindImageFile(
                     r,
                     &token,
-                    (shader.noMipMaps == 0) as qboolean,
-                    (shader.noPicMip == 0) as qboolean,
+                    (!shader.noMipMaps),
+                    (!shader.noPicMip),
                     GL_REPEAT as c_int,
                 );
                 if stage.bundle[0].image[0].is_none() {
@@ -532,7 +532,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                         token,
                         shader.name
                     );
-                    return qfalse;
+                    return false;
                 }
             }
         }
@@ -547,14 +547,14 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                     "WARNING: missing parameter for 'clampmap' keyword in shader '%s'\n",
                     shader.name
                 );
-                return qfalse;
+                return false;
             }
 
             stage.bundle[0].image[0] = R_FindImageFile(
                 r,
                 &token,
-                (shader.noMipMaps == 0) as qboolean,
-                (shader.noPicMip == 0) as qboolean,
+                (!shader.noMipMaps),
+                (!shader.noPicMip),
                 GL_CLAMP as c_int,
             );
             if stage.bundle[0].image[0].is_none() {
@@ -564,7 +564,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                     token,
                     shader.name
                 );
-                return qfalse;
+                return false;
             }
         }
         //
@@ -578,7 +578,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                     "WARNING: missing parameter for 'animMmap' keyword in shader '%s'\n",
                     shader.name
                 );
-                return qfalse;
+                return false;
             }
             stage.bundle[0].imageAnimationSpeed = atof(&token) as f32;
 
@@ -593,8 +593,8 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                     stage.bundle[0].image[num as usize] = R_FindImageFile(
                         r,
                         &token,
-                        (shader.noMipMaps == 0) as qboolean,
-                        (shader.noPicMip == 0) as qboolean,
+                        (!shader.noMipMaps),
+                        (!shader.noPicMip),
                         GL_REPEAT as c_int,
                     );
                     if stage.bundle[0].image[num as usize].is_none() {
@@ -604,7 +604,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                             token,
                             shader.name
                         );
-                        return qfalse;
+                        return false;
                     }
                     stage.bundle[0].numImageAnimations += 1;
                 }
@@ -617,12 +617,12 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                     "WARNING: missing parameter for 'videoMmap' keyword in shader '%s'\n",
                     shader.name
                 );
-                return qfalse;
+                return false;
             }
             stage.bundle[0].videoMapHandle =
                 ri!(CIN_PlayCinematic(&token, 0, 0, 256, 256, (CIN_loop | CIN_silent | CIN_shader) as c_int));
             if stage.bundle[0].videoMapHandle != -1 {
-                stage.bundle[0].isVideoMap = qtrue;
+                stage.bundle[0].isVideoMap = true;
                 r.shaders.video_maps = true;
                 // (the C indexes scratchImage unchecked)
                 let h = stage.bundle[0].videoMapHandle;
@@ -642,7 +642,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                     "WARNING: missing parameter for 'alphaFunc' keyword in shader '%s'\n",
                     shader.name
                 );
-                return qfalse;
+                return false;
             }
 
             atestBits = NameToAFunc(&shader.name, &token) as c_int;
@@ -659,7 +659,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                     "WARNING: missing parameter for 'depthfunc' keyword in shader '%s'\n",
                     shader.name
                 );
-                return qfalse;
+                return false;
             }
 
             if is!(token, c"lequal") {
@@ -680,7 +680,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
         // detail
         //
         else if is!(token, c"detail") {
-            stage.isDetail = qtrue;
+            stage.isDetail = true;
         }
         //
         // blendfunc <srcFactor> <dstFactor>
@@ -723,7 +723,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
             }
 
             // clear depth mask for blended surfaces
-            if depthMaskExplicit == 0 {
+            if !depthMaskExplicit {
                 depthMaskBits = 0;
             }
         }
@@ -891,7 +891,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
         //
         else if is!(token, c"depthwrite") {
             depthMaskBits = GLS_DEPTHMASK_TRUE as c_int;
-            depthMaskExplicit = qtrue;
+            depthMaskExplicit = true;
 
             continue;
         } else {
@@ -901,7 +901,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
                 token,
                 shader.name
             );
-            return qfalse;
+            return false;
         }
     }
 
@@ -940,7 +940,7 @@ fn ParseStage(r: &mut Renderer, shader: &mut shader_t, stage: &mut shaderStage_t
     //
     stage.stateBits = (depthMaskBits | blendSrcBits | blendDstBits | atestBits | depthFuncBits) as c_uint;
 
-    qtrue
+    true
 }
 
 /// ParseDeform
@@ -1070,7 +1070,7 @@ fn ParseSkyParms(r: &mut Renderer, shader: &mut shader_t, text: Text) {
     if token.to_bytes() != b"-" {
         for i in 0..6 {
             let pathname = sky_path(&token, suf[i]);
-            shader.sky.outerbox[i] = R_FindImageFile(r, &cstr(&pathname), qtrue, qtrue, GL_CLAMP as c_int);
+            shader.sky.outerbox[i] = R_FindImageFile(r, &cstr(&pathname), true, true, GL_CLAMP as c_int);
             if shader.sky.outerbox[i].is_none() {
                 shader.sky.outerbox[i] = Some(r.tr.defaultImage);
             }
@@ -1090,14 +1090,14 @@ fn ParseSkyParms(r: &mut Renderer, shader: &mut shader_t, text: Text) {
     if token.to_bytes() != b"-" {
         for i in 0..6 {
             let pathname = sky_path(&token, suf[i]);
-            shader.sky.innerbox[i] = R_FindImageFile(r, &cstr(&pathname), qtrue, qtrue, GL_REPEAT as c_int);
+            shader.sky.innerbox[i] = R_FindImageFile(r, &cstr(&pathname), true, true, GL_REPEAT as c_int);
             if shader.sky.innerbox[i].is_none() {
                 shader.sky.innerbox[i] = Some(r.tr.defaultImage);
             }
         }
     }
 
-    shader.isSky = qtrue;
+    shader.isSky = true;
 }
 
 pub(crate) fn ParseSort(shader: &mut shader_t, text: Text) {
@@ -1189,7 +1189,7 @@ fn ParseSurfaceParm(shader: &mut shader_t, text: Text) {
 /// The current text pointer is at the explicit text definition of the
 /// shader. Parse it into the working shader. Later functions will optimize
 /// it.
-fn ParseShader(r: &mut Renderer, w: &mut Work, text: Text) -> qboolean {
+fn ParseShader(r: &mut Renderer, w: &mut Work, text: Text) -> bool {
     let mut token: CString;
     let mut s: usize = 0;
 
@@ -1201,14 +1201,14 @@ fn ParseShader(r: &mut Renderer, w: &mut Work, text: Text) -> qboolean {
             token,
             w.shader.name
         );
-        return qfalse;
+        return false;
     }
 
     loop {
         token = COM_ParseExt(text, true);
         if token.to_bytes().is_empty() {
             ri_printf!(PRINT_WARNING, "WARNING: no concluding '}' in shader %s\n", w.shader.name);
-            return qfalse;
+            return false;
         }
 
         // end of shader definition
@@ -1220,15 +1220,15 @@ fn ParseShader(r: &mut Renderer, w: &mut Work, text: Text) -> qboolean {
             // (no bound in the C: it writes past stages[])
             if s >= MAX_SHADER_STAGES as usize {
                 ri_printf!(PRINT_WARNING, "WARNING: too many stages in shader %s\n", w.shader.name);
-                return qfalse;
+                return false;
             }
             let mut stage = std::mem::take(&mut w.stages[s]);
             let ok = ParseStage(r, &mut w.shader, &mut stage, text);
             w.stages[s] = stage;
-            if ok == 0 {
-                return qfalse;
+            if !ok {
+                return false;
             }
-            w.stages[s].active = qtrue;
+            w.stages[s].active = true;
             s += 1;
             continue;
         }
@@ -1282,18 +1282,18 @@ fn ParseShader(r: &mut Renderer, w: &mut Work, text: Text) -> qboolean {
         }
         // no mip maps
         else if is!(token, c"nomipmaps") {
-            w.shader.noMipMaps = qtrue;
-            w.shader.noPicMip = qtrue;
+            w.shader.noMipMaps = true;
+            w.shader.noPicMip = true;
             continue;
         }
         // no picmip adjustment
         else if is!(token, c"nopicmip") {
-            w.shader.noPicMip = qtrue;
+            w.shader.noPicMip = true;
             continue;
         }
         // polygonOffset
         else if is!(token, c"polygonOffset") {
-            w.shader.polygonOffset = qtrue;
+            w.shader.polygonOffset = true;
             continue;
         }
         // entityMergable, allowing sprite surfaces from multiple entities
@@ -1301,13 +1301,13 @@ fn ParseShader(r: &mut Renderer, w: &mut Work, text: Text) -> qboolean {
         // puffs and blood, but can't be used for anything where the
         // shader calcs (not the surface function) reference the entity color or scroll
         else if is!(token, c"entityMergable") {
-            w.shader.entityMergable = qtrue;
+            w.shader.entityMergable = true;
             continue;
         }
         // fogParms
         else if is!(token, c"fogParms") {
-            if ParseVector(&w.shader.name, text, 3, &mut w.shader.fogParms.color) == 0 {
-                return qfalse;
+            if !ParseVector(&w.shader.name, text, 3, &mut w.shader.fogParms.color) {
+                return false;
             }
 
             token = COM_ParseExt(text, false);
@@ -1373,20 +1373,20 @@ fn ParseShader(r: &mut Renderer, w: &mut Work, text: Text) -> qboolean {
                 token,
                 w.shader.name
             );
-            return qfalse;
+            return false;
         }
     }
 
     //
     // ignore shaders that don't have any stages, unless it is a sky or fog
     //
-    if s == 0 && w.shader.isSky == 0 && (w.shader.contentFlags & CONTENTS_FOG) == 0 {
-        return qfalse;
+    if s == 0 && !w.shader.isSky && (w.shader.contentFlags & CONTENTS_FOG) == 0 {
+        return false;
     }
 
-    w.shader.explicitlyDefined = qtrue;
+    w.shader.explicitlyDefined = true;
 
-    qtrue
+    true
 }
 
 /*
@@ -1405,7 +1405,7 @@ fn ComputeStageIteratorFunc(w: &mut Work) {
     //
     // see if this should go into the sky path
     //
-    if w.shader.isSky != 0 {
+    if w.shader.isSky {
         w.shader.optimalStageIteratorFunc = Some(RB_StageIteratorSky);
         return;
     }
@@ -1421,7 +1421,7 @@ fn ComputeStageIteratorFunc(w: &mut Work) {
         if w.stages[0].rgbGen == CGEN_LIGHTING_DIFFUSE {
             if w.stages[0].alphaGen == AGEN_IDENTITY {
                 if w.stages[0].bundle[0].tcGen == TCGEN_TEXTURE {
-                    if w.shader.polygonOffset == 0 {
+                    if !w.shader.polygonOffset {
                         if w.shader.multitextureEnv == 0 {
                             if w.shader.numDeforms == 0 {
                                 w.shader.optimalStageIteratorFunc = Some(RB_StageIteratorVertexLitTexture);
@@ -1440,7 +1440,7 @@ fn ComputeStageIteratorFunc(w: &mut Work) {
     if w.shader.numUnfoggedPasses == 1 {
         if (w.stages[0].rgbGen == CGEN_IDENTITY) && (w.stages[0].alphaGen == AGEN_IDENTITY) {
             if w.stages[0].bundle[0].tcGen == TCGEN_TEXTURE && w.stages[0].bundle[1].tcGen == TCGEN_LIGHTMAP {
-                if w.shader.polygonOffset == 0 {
+                if !w.shader.polygonOffset {
                     if w.shader.numDeforms == 0 {
                         if w.shader.multitextureEnv != 0 {
                             w.shader.optimalStageIteratorFunc = Some(RB_StageIteratorLightmappedMultitexture);
@@ -1509,18 +1509,18 @@ fn wave_same(a: &waveForm_t, b: &waveForm_t) -> bool {
 
 /// Attempt to combine two stages into a single multitexture stage
 /// FIXME: I think modulated add + modulated add collapses incorrectly
-fn CollapseMultitexture(r: &Renderer, w: &mut Work) -> qboolean {
+fn CollapseMultitexture(r: &Renderer, w: &mut Work) -> bool {
     let mut abits: c_int;
     let mut bbits: c_int;
     let mut i: usize;
 
     if !multitexture(r) {
-        return qfalse;
+        return false;
     }
 
     // make sure both stages are active
-    if w.stages[0].active == 0 || w.stages[1].active == 0 {
-        return qfalse;
+    if !w.stages[0].active || !w.stages[1].active {
+        return false;
     }
 
     abits = w.stages[0].stateBits as c_int;
@@ -1529,7 +1529,7 @@ fn CollapseMultitexture(r: &Renderer, w: &mut Work) -> qboolean {
     // make sure that both stages have identical state other than blend modes
     let others = !((GLS_DSTBLEND_BITS | GLS_SRCBLEND_BITS | GLS_DEPTHMASK_TRUE) as c_int);
     if (abits & others) != (bbits & others) {
-        return qfalse;
+        return false;
     }
 
     abits &= (GLS_DSTBLEND_BITS | GLS_SRCBLEND_BITS) as c_int;
@@ -1546,37 +1546,37 @@ fn CollapseMultitexture(r: &Renderer, w: &mut Work) -> qboolean {
 
     // nothing found
     if collapse[i].blendA == -1 {
-        return qfalse;
+        return false;
     }
 
     // GL_ADD is a separate extension
     if collapse[i].multitextureEnv == GL_ADD as c_int && r.glConfig.textureEnvAddAvailable == 0 {
-        return qfalse;
+        return false;
     }
 
     // make sure waveforms have identical parameters
     if (w.stages[0].rgbGen != w.stages[1].rgbGen) || (w.stages[0].alphaGen != w.stages[1].alphaGen) {
-        return qfalse;
+        return false;
     }
 
     // an add collapse can only have identity colors
     if collapse[i].multitextureEnv == GL_ADD as c_int && w.stages[0].rgbGen != CGEN_IDENTITY {
-        return qfalse;
+        return false;
     }
 
     if w.stages[0].rgbGen == CGEN_WAVEFORM {
         if !wave_same(&w.stages[0].rgbWave, &w.stages[1].rgbWave) {
-            return qfalse;
+            return false;
         }
     }
     if w.stages[0].alphaGen == CGEN_WAVEFORM {
         if !wave_same(&w.stages[0].alphaWave, &w.stages[1].alphaWave) {
-            return qfalse;
+            return false;
         }
     }
 
     // make sure that lightmaps are in bundle 1 for 3dfx
-    if w.stages[0].bundle[0].isLightmap != 0 {
+    if w.stages[0].bundle[0].isLightmap {
         let tmpBundle: textureBundle_t = w.stages[0].bundle[0].clone();
         w.stages[0].bundle[0] = w.stages[1].bundle[0].clone();
         w.stages[0].bundle[1] = tmpBundle;
@@ -1597,7 +1597,7 @@ fn CollapseMultitexture(r: &Renderer, w: &mut Work) -> qboolean {
     }
     w.stages[MAX_SHADER_STAGES as usize - 1] = shaderStage_t::default();
 
-    qtrue
+    true
 }
 
 /// FixRenderCommandList
@@ -1684,7 +1684,7 @@ fn GeneratePermanentShader(r: &mut Renderer, w: &Work) -> ShaderId {
     let mut stages: Vec<shaderStage_t> = Vec::new();
     let mut i: usize = 0;
     while (i as c_int) < newShader.numUnfoggedPasses {
-        if w.stages[i].active == 0 {
+        if !w.stages[i].active {
             break;
         }
         // (the texMods are owned by the stage's bundles: the clone copies
@@ -1721,12 +1721,12 @@ fn VertexLightingCollapse(w: &mut Work) {
         for stage in 0..MAX_SHADER_STAGES as usize {
             let pStage = &w.stages[stage];
 
-            if pStage.active == 0 {
+            if !pStage.active {
                 break;
             }
             rank = 0;
 
-            if pStage.bundle[0].isLightmap != 0 {
+            if pStage.bundle[0].isLightmap {
                 rank -= 100;
             }
             if pStage.bundle[0].tcGen != TCGEN_TEXTURE {
@@ -1756,7 +1756,7 @@ fn VertexLightingCollapse(w: &mut Work) {
         w.stages[0].alphaGen = AGEN_SKIP;
     } else {
         // don't use a lightmap (tesla coils)
-        if w.stages[0].bundle[0].isLightmap != 0 {
+        if w.stages[0].bundle[0].isLightmap {
             w.stages[0] = w.stages[1].clone();
         }
 
@@ -1777,7 +1777,7 @@ fn VertexLightingCollapse(w: &mut Work) {
     }
 
     for stage in 1..MAX_SHADER_STAGES as usize {
-        if w.stages[stage].active == 0 {
+        if !w.stages[stage].active {
             break;
         }
 
@@ -1789,20 +1789,20 @@ fn VertexLightingCollapse(w: &mut Work) {
 /// info from the current working shader
 fn FinishShader(r: &mut Renderer, w: &mut Work) -> ShaderId {
     let mut stage: usize;
-    let mut hasLightmapStage: qboolean = qfalse;
-    let vertexLightmap: qboolean = qfalse;
+    let mut hasLightmapStage: bool = false;
+    let vertexLightmap: bool = false;
 
     //
     // set sky stuff appropriate
     //
-    if w.shader.isSky != 0 {
+    if w.shader.isSky {
         w.shader.sort = SS_ENVIRONMENT as f32;
     }
 
     //
     // set polygon offset
     //
-    if w.shader.polygonOffset != 0 && w.shader.sort == 0.0 {
+    if w.shader.polygonOffset && w.shader.sort == 0.0 {
         w.shader.sort = SS_DECAL as f32;
     }
 
@@ -1811,14 +1811,14 @@ fn FinishShader(r: &mut Renderer, w: &mut Work) -> ShaderId {
     //
     stage = 0;
     while stage < MAX_SHADER_STAGES as usize {
-        if w.stages[stage].active == 0 {
+        if !w.stages[stage].active {
             break;
         }
 
         // check for a missing texture
         if w.stages[stage].bundle[0].image[0].is_none() {
             ri_printf!(PRINT_WARNING, "Shader %s has a stage with no image\n", w.shader.name);
-            w.stages[stage].active = qfalse;
+            w.stages[stage].active = false;
             stage += 1;
             continue;
         }
@@ -1826,7 +1826,7 @@ fn FinishShader(r: &mut Renderer, w: &mut Work) -> ShaderId {
         //
         // ditch this stage if it's detail and detail textures are disabled
         //
-        if w.stages[stage].isDetail != 0 && r_detailTextures.get().integer() == 0 {
+        if w.stages[stage].isDetail && r_detailTextures.get().integer() == 0 {
             if stage < (MAX_SHADER_STAGES as usize - 1) {
                 for k in stage..MAX_SHADER_STAGES as usize - 1 {
                     w.stages[k] = w.stages[k + 1].clone();
@@ -1840,11 +1840,11 @@ fn FinishShader(r: &mut Renderer, w: &mut Work) -> ShaderId {
         //
         // default texture coordinate generation
         //
-        if w.stages[stage].bundle[0].isLightmap != 0 {
+        if w.stages[stage].bundle[0].isLightmap {
             if w.stages[stage].bundle[0].tcGen == TCGEN_BAD {
                 w.stages[stage].bundle[0].tcGen = TCGEN_LIGHTMAP;
             }
-            hasLightmapStage = qtrue;
+            hasLightmapStage = true;
         } else {
             if w.stages[stage].bundle[0].tcGen == TCGEN_BAD {
                 w.stages[stage].bundle[0].tcGen = TCGEN_TEXTURE;
@@ -1854,7 +1854,7 @@ fn FinishShader(r: &mut Renderer, w: &mut Work) -> ShaderId {
         // not a true lightmap but we want to leave existing
         // behaviour in place and not print out a warning
         //if (pStage->rgbGen == CGEN_VERTEX) {
-        //  vertexLightmap = qtrue;
+        //  vertexLightmap = true;
         //}
 
         //
@@ -1914,18 +1914,18 @@ fn FinishShader(r: &mut Renderer, w: &mut Work) -> ShaderId {
     if stage > 1 && r_vertexLight.get().integer() != 0 && r_uiFullScreen.get().integer() == 0 {
         VertexLightingCollapse(w);
         stage = 1;
-        hasLightmapStage = qfalse;
+        hasLightmapStage = false;
     }
 
     //
     // look for multitexture potential
     //
-    if stage > 1 && CollapseMultitexture(r, w) != 0 {
+    if stage > 1 && CollapseMultitexture(r, w) {
         stage -= 1;
     }
 
-    if w.shader.lightmapIndex >= 0 && hasLightmapStage == 0 {
-        if vertexLightmap != 0 {
+    if w.shader.lightmapIndex >= 0 && !hasLightmapStage {
+        if vertexLightmap {
             ri_printf!(
                 PRINT_DEVELOPER,
                 "WARNING: shader '%s' has VERTEX forced lightmap!\n",
@@ -2049,45 +2049,45 @@ fn DefaultStages(r: &Renderer, w: &mut Work, image: ImageId) {
     if w.shader.lightmapIndex == LIGHTMAP_NONE {
         // dynamic colors at vertexes
         w.stages[0].bundle[0].image[0] = Some(image);
-        w.stages[0].active = qtrue;
+        w.stages[0].active = true;
         w.stages[0].rgbGen = CGEN_LIGHTING_DIFFUSE;
         w.stages[0].stateBits = GLS_DEFAULT;
     } else if w.shader.lightmapIndex == LIGHTMAP_BY_VERTEX {
         // explicit colors at vertexes
         w.stages[0].bundle[0].image[0] = Some(image);
-        w.stages[0].active = qtrue;
+        w.stages[0].active = true;
         w.stages[0].rgbGen = CGEN_EXACT_VERTEX;
         w.stages[0].alphaGen = AGEN_SKIP;
         w.stages[0].stateBits = GLS_DEFAULT;
     } else if w.shader.lightmapIndex == LIGHTMAP_2D {
         // GUI elements
         w.stages[0].bundle[0].image[0] = Some(image);
-        w.stages[0].active = qtrue;
+        w.stages[0].active = true;
         w.stages[0].rgbGen = CGEN_VERTEX;
         w.stages[0].alphaGen = AGEN_VERTEX;
         w.stages[0].stateBits = GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
     } else if w.shader.lightmapIndex == LIGHTMAP_WHITEIMAGE {
         // fullbright level
         w.stages[0].bundle[0].image[0] = Some(r.tr.whiteImage);
-        w.stages[0].active = qtrue;
+        w.stages[0].active = true;
         w.stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
         w.stages[0].stateBits = GLS_DEFAULT;
 
         w.stages[1].bundle[0].image[0] = Some(image);
-        w.stages[1].active = qtrue;
+        w.stages[1].active = true;
         w.stages[1].rgbGen = CGEN_IDENTITY;
         w.stages[1].stateBits |= GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO;
     } else {
         // two pass lightmap
         w.stages[0].bundle[0].image[0] = Some(r.tr.lightmaps[w.shader.lightmapIndex as usize]);
-        w.stages[0].bundle[0].isLightmap = qtrue;
-        w.stages[0].active = qtrue;
+        w.stages[0].bundle[0].isLightmap = true;
+        w.stages[0].active = true;
         w.stages[0].rgbGen = CGEN_IDENTITY; // lightmaps are scaled on creation
                                             // for identitylight
         w.stages[0].stateBits = GLS_DEFAULT;
 
         w.stages[1].bundle[0].image[0] = Some(image);
-        w.stages[1].active = qtrue;
+        w.stages[1].active = true;
         w.stages[1].rgbGen = CGEN_IDENTITY;
         w.stages[1].stateBits |= GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO;
     }
@@ -2114,7 +2114,7 @@ fn DefaultStages(r: &Renderer, w: &mut Work, image: ImageId) {
 /// Other lightmapIndex values will have a lightmap stage created
 /// and src*dest blending applied with the texture, as apropriate for
 /// most world construction surfaces.
-pub fn R_FindShader(r: &mut Renderer, name: &CStr, mut lightmapIndex: c_int, mipRawImage: qboolean) -> ShaderId {
+pub fn R_FindShader(r: &mut Renderer, name: &CStr, mut lightmapIndex: c_int, mipRawImage: bool) -> ShaderId {
     let mut strippedName = [0 as c_char; MAX_QPATH as usize];
     let mut fileName = [0 as c_char; MAX_QPATH as usize];
 
@@ -2143,7 +2143,7 @@ pub fn R_FindShader(r: &mut Renderer, name: &CStr, mut lightmapIndex: c_int, mip
         // then a default shader is created with lightmapIndex == LIGHTMAP_NONE, so we
         // have to check all default shaders otherwise for every call to R_FindShader
         // with that same strippedName a new default shader is created.
-        if (s.lightmapIndex == lightmapIndex || s.defaultShader != 0)
+        if (s.lightmapIndex == lightmapIndex || s.defaultShader)
             && Q_stricmp(&cstr(&s.name), &cstr(&strippedName)) == 0
         {
             // match found
@@ -2158,7 +2158,7 @@ pub fn R_FindShader(r: &mut Renderer, name: &CStr, mut lightmapIndex: c_int, mip
     w.shader.lightmapIndex = lightmapIndex;
 
     // FIXME: set these "need" values apropriately
-    w.shader.needsNormal = qtrue;
+    w.shader.needsNormal = true;
 
     //
     // attempt to define shader from an explicit parameter file
@@ -2175,9 +2175,9 @@ pub fn R_FindShader(r: &mut Renderer, name: &CStr, mut lightmapIndex: c_int, mip
             return r.tr.defaultShader;
         };
         let mut p = Some(&shaderText[off..]);
-        if ParseShader(r, &mut w, &mut p) == 0 {
+        if !ParseShader(r, &mut w, &mut p) {
             // had errors, so use default shader
-            w.shader.defaultShader = qtrue;
+            w.shader.defaultShader = true;
         }
         return FinishShader(r, &mut w);
     }
@@ -2193,11 +2193,11 @@ pub fn R_FindShader(r: &mut Renderer, name: &CStr, mut lightmapIndex: c_int, mip
         &cstr(&fileName),
         mipRawImage,
         mipRawImage,
-        if mipRawImage != 0 { GL_REPEAT as c_int } else { GL_CLAMP as c_int },
+        if mipRawImage { GL_REPEAT as c_int } else { GL_CLAMP as c_int },
     );
     let Some(image) = image else {
         ri_printf!(PRINT_DEVELOPER, "Couldn't find image for shader %s\n", name);
-        w.shader.defaultShader = qtrue;
+        w.shader.defaultShader = true;
         return FinishShader(r, &mut w);
     };
 
@@ -2220,14 +2220,14 @@ pub fn RE_RegisterShaderLightMap(r: &mut Renderer, name: &CStr, lightmapIndex: c
         return 0;
     }
 
-    let sh = R_FindShader(r, name, lightmapIndex, qtrue);
+    let sh = R_FindShader(r, name, lightmapIndex, true);
 
     // we want to return 0 if the shader failed to
     // load for some reason, but R_FindShader should
     // still keep a name allocated for it, so if
     // something calls RE_RegisterShader again with
     // the same name, we don't try looking for it again
-    if r.tr.shaders[sh].defaultShader != 0 {
+    if r.tr.shaders[sh].defaultShader {
         return 0;
     }
 
@@ -2245,14 +2245,14 @@ pub(crate) fn RE_RegisterShader(r: &mut Renderer, name: &CStr) -> qhandle_t {
         return 0;
     }
 
-    let sh = R_FindShader(r, name, LIGHTMAP_2D, qtrue);
+    let sh = R_FindShader(r, name, LIGHTMAP_2D, true);
 
     // we want to return 0 if the shader failed to
     // load for some reason, but R_FindShader should
     // still keep a name allocated for it, so if
     // something calls RE_RegisterShader again with
     // the same name, we don't try looking for it again
-    if r.tr.shaders[sh].defaultShader != 0 {
+    if r.tr.shaders[sh].defaultShader {
         return 0;
     }
 
@@ -2266,14 +2266,14 @@ pub(crate) fn RE_RegisterShaderNoMip(r: &mut Renderer, name: &CStr) -> qhandle_t
         return 0;
     }
 
-    let sh = R_FindShader(r, name, LIGHTMAP_2D, qfalse);
+    let sh = R_FindShader(r, name, LIGHTMAP_2D, false);
 
     // we want to return 0 if the shader failed to
     // load for some reason, but R_FindShader should
     // still keep a name allocated for it, so if
     // something calls RE_RegisterShader again with
     // the same name, we don't try looking for it again
-    if r.tr.shaders[sh].defaultShader != 0 {
+    if r.tr.shaders[sh].defaultShader {
         return 0;
     }
 
@@ -2320,7 +2320,7 @@ pub(crate) fn R_ShaderList_f(r: &mut Renderer) {
         } else {
             ri_printf!(PRINT_ALL, "      ");
         }
-        if shader_.explicitlyDefined != 0 {
+        if shader_.explicitlyDefined {
             ri_printf!(PRINT_ALL, "E ");
         } else {
             ri_printf!(PRINT_ALL, "  ");
@@ -2339,7 +2339,7 @@ pub(crate) fn R_ShaderList_f(r: &mut Renderer) {
             ri_printf!(PRINT_ALL, "    ");
         }
 
-        if shader_.defaultShader != 0 {
+        if shader_.defaultShader {
             ri_printf!(PRINT_ALL, ": %s (DEFAULTED)\n", shader_.name);
         } else {
             ri_printf!(PRINT_ALL, ": %s\n", shader_.name);
@@ -2442,7 +2442,7 @@ fn CreateInternalShaders(r: &mut Renderer) {
 
     w.shader.lightmapIndex = LIGHTMAP_NONE;
     w.stages[0].bundle[0].image[0] = Some(r.tr.defaultImage);
-    w.stages[0].active = qtrue;
+    w.stages[0].active = true;
     w.stages[0].stateBits = GLS_DEFAULT;
     r.tr.defaultShader = FinishShader(r, &mut w);
 
@@ -2453,7 +2453,7 @@ fn CreateInternalShaders(r: &mut Renderer) {
 }
 
 fn CreateExternalShaders(r: &mut Renderer) {
-    r.tr.projectionShadowShader = R_FindShader(r, c"projectionShadow", LIGHTMAP_NONE, qtrue);
+    r.tr.projectionShadowShader = R_FindShader(r, c"projectionShadow", LIGHTMAP_NONE, true);
 }
 
 pub(crate) fn R_InitShaders(r: &mut Renderer) {

@@ -98,7 +98,7 @@ pub(crate) fn GL_Cull(r: &mut Renderer, cullType: c_int) {
     } else {
         g.cull = true;
         // mirrors have the culling order reversed
-        let back = (cullType == CT_BACK_SIDED as c_int) != (r.backEnd.viewParms.isMirror != 0);
+        let back = (cullType == CT_BACK_SIDED as c_int) != (r.backEnd.viewParms.isMirror);
         g.cull_face = if back { Face::Back } else { Face::Front };
     }
 }
@@ -240,7 +240,7 @@ A player has predicted a teleport, but hasn't arrived yet
 ================
 */
 fn RB_Hyperspace(r: &mut Renderer) {
-    if r.backEnd.isHyperspace == 0 {
+    if !r.backEnd.isHyperspace {
         // do initialization shit
     }
 
@@ -248,7 +248,7 @@ fn RB_Hyperspace(r: &mut Renderer) {
     r.glState.gl.clear_color = [c, c, c, 1.0];
     clear(&r.glState.gl, GL_COLOR_BUFFER_BIT);
 
-    r.backEnd.isHyperspace = qtrue;
+    r.backEnd.isHyperspace = true;
 }
 
 fn SetViewportAndScissor(r: &mut Renderer) {
@@ -271,17 +271,17 @@ to actually render the visible surfaces for this view
 */
 pub(crate) fn RB_BeginDrawingView(r: &mut Renderer) {
     // sync with gl if needed
-    if r_finish.get().integer() == 1 && r.glState.finishCalled == 0 {
+    if r_finish.get().integer() == 1 && !r.glState.finishCalled {
         q3vk::finish();
-        r.glState.finishCalled = qtrue;
+        r.glState.finishCalled = true;
     }
     if r_finish.get().integer() == 0 {
-        r.glState.finishCalled = qtrue;
+        r.glState.finishCalled = true;
     }
 
     // we will need to change the projection matrix before drawing
     // 2D images again
-    r.backEnd.projection2D = qfalse;
+    r.backEnd.projection2D = false;
 
     //
     // set the modelview matrix for the viewer
@@ -306,13 +306,13 @@ pub(crate) fn RB_BeginDrawingView(r: &mut Renderer) {
         RB_Hyperspace(r);
         return;
     } else {
-        r.backEnd.isHyperspace = qfalse;
+        r.backEnd.isHyperspace = false;
     }
 
     r.glState.faceCulling = -1; // force face culling to set next time
 
     // clip to the plane of the portal
-    if r.backEnd.viewParms.isPortal != 0 {
+    if r.backEnd.viewParms.isPortal {
         let mut plane = [0f32; 4];
         let mut plane2 = [0f64; 4];
 
@@ -350,8 +350,8 @@ pub(crate) fn RB_RenderDrawSurfList(r: &mut Renderer, first: usize, numDrawSurfs
     let mut oldEntityNum: c_int;
     let mut dlighted: c_int = 0;
     let mut oldDlighted: c_int;
-    let mut depthRange: qboolean;
-    let mut oldDepthRange: qboolean;
+    let mut depthRange: bool;
+    let mut oldDepthRange: bool;
     let mut oldSort: c_uint;
 
     // save original time for entity shader offsets
@@ -365,10 +365,10 @@ pub(crate) fn RB_RenderDrawSurfList(r: &mut Renderer, first: usize, numDrawSurfs
     r.backEnd.currentEntity = ENT_WORLD;
     oldShader = None;
     oldFogNum = -1;
-    oldDepthRange = qfalse;
-    oldDlighted = qfalse as c_int;
+    oldDepthRange = false;
+    oldDlighted = false as c_int;
     oldSort = -1i32 as c_uint;
-    depthRange = qfalse;
+    depthRange = false;
 
     r.backEnd.pc.c_surfaces = r.backEnd.pc.c_surfaces.wrapping_add(numDrawSurfs);
 
@@ -391,7 +391,7 @@ pub(crate) fn RB_RenderDrawSurfList(r: &mut Renderer, first: usize, numDrawSurfs
         if Some(shader) != oldShader
             || fogNum != oldFogNum
             || dlighted != oldDlighted
-            || (entityNum != oldEntityNum && r.tr.shaders[shader].entityMergable == 0)
+            || (entityNum != oldEntityNum && !r.tr.shaders[shader].entityMergable)
         {
             if oldShader.is_some() {
                 RB_EndSurface(r);
@@ -406,7 +406,7 @@ pub(crate) fn RB_RenderDrawSurfList(r: &mut Renderer, first: usize, numDrawSurfs
         // change the modelview matrix if needed
         //
         if entityNum != oldEntityNum {
-            depthRange = qfalse;
+            depthRange = false;
 
             if entityNum != ENTITYNUM_WORLD {
                 let ce = r.backEnd.refdef.ent(entityNum);
@@ -420,7 +420,7 @@ pub(crate) fn RB_RenderDrawSurfList(r: &mut Renderer, first: usize, numDrawSurfs
                 R_RotateForEntity(&r.backEndData.entities[ce], &r.backEnd.viewParms, &mut r.backEnd.or);
 
                 // set up the dynamic lighting if needed
-                if r.backEndData.entities[ce].needDlights != 0 {
+                if r.backEndData.entities[ce].needDlights {
                     let d0 = r.backEnd.refdef.dlight(0);
                     R_TransformDlights(
                         r.backEnd.refdef.num_dlights,
@@ -431,7 +431,7 @@ pub(crate) fn RB_RenderDrawSurfList(r: &mut Renderer, first: usize, numDrawSurfs
 
                 if (r.backEndData.entities[ce].e.renderfx & RF_DEPTHHACK) != 0 {
                     // hack the depth range to prevent view model from poking into walls
-                    depthRange = qtrue;
+                    depthRange = true;
                 }
             } else {
                 r.backEnd.currentEntity = ENT_WORLD;
@@ -450,7 +450,7 @@ pub(crate) fn RB_RenderDrawSurfList(r: &mut Renderer, first: usize, numDrawSurfs
             // change depthrange if needed
             //
             if oldDepthRange != depthRange {
-                r.glState.gl.depth_range = if depthRange != 0 { (0.0, 0.3) } else { (0.0, 1.0) };
+                r.glState.gl.depth_range = if depthRange { (0.0, 0.3) } else { (0.0, 1.0) };
                 oldDepthRange = depthRange;
             }
 
@@ -471,7 +471,7 @@ pub(crate) fn RB_RenderDrawSurfList(r: &mut Renderer, first: usize, numDrawSurfs
 
     // go back to the world modelview matrix
     r.glState.gl.modelview = r.backEnd.viewParms.world.modelMatrix;
-    if depthRange != 0 {
+    if depthRange {
         r.glState.gl.depth_range = (0.0, 1.0);
     }
 
@@ -494,7 +494,7 @@ RB_SetGL2D
 ================
 */
 pub(crate) fn RB_SetGL2D(r: &mut Renderer) {
-    r.backEnd.projection2D = qtrue;
+    r.backEnd.projection2D = true;
 
     // set 2D virtual screen size
     let g = &mut r.glState.gl;
@@ -565,7 +565,7 @@ pub(crate) fn RE_StretchRaw(
     let mut start: c_int;
     let mut end: c_int;
 
-    if r.tr.registered == 0 {
+    if !r.tr.registered {
         return;
     }
     R_SyncRenderThread(r);
@@ -677,7 +677,7 @@ pub(crate) fn RB_StretchPic(
     s2: f32,
     t2: f32,
 ) {
-    if r.backEnd.projection2D == 0 {
+    if !r.backEnd.projection2D {
         RB_SetGL2D(r);
     }
 
@@ -786,7 +786,7 @@ Also called by RE_EndRegistration
 ===============
 */
 pub(crate) fn RB_ShowImages(r: &mut Renderer) {
-    if r.backEnd.projection2D == 0 {
+    if !r.backEnd.projection2D {
         RB_SetGL2D(r);
     }
 
@@ -855,13 +855,13 @@ pub(crate) fn RB_SwapBuffers(r: &mut Renderer) {
         r.backEnd.pc.c_overDraw += sum as f32;
     }
 
-    if r.glState.finishCalled == 0 {
+    if !r.glState.finishCalled {
         q3vk::finish();
     }
 
     GLimp_EndFrame();
 
-    r.backEnd.projection2D = qfalse;
+    r.backEnd.projection2D = false;
 }
 
 /*
@@ -885,7 +885,7 @@ pub(crate) fn RB_SkipRenderCommands(r: &mut Renderer, cmds: &[RenderCmd]) -> Vec
         match cmd {
             RenderCmd::SetColor(color) => RB_SetColor(r, color),
             RenderCmd::StretchPic { .. } => {
-                if r.backEnd.projection2D == 0 {
+                if !r.backEnd.projection2D {
                     RB_SetGL2D(r);
                     times.push(r.backEnd.refdef.time);
                 }
@@ -893,10 +893,10 @@ pub(crate) fn RB_SkipRenderCommands(r: &mut Renderer, cmds: &[RenderCmd]) -> Vec
             RenderCmd::DrawSurfs { refdef, viewParms, .. } => {
                 r.backEnd.refdef = *refdef;
                 r.backEnd.viewParms = *viewParms;
-                r.backEnd.projection2D = qfalse;
+                r.backEnd.projection2D = false;
             }
             RenderCmd::DrawBuffer => {}
-            RenderCmd::SwapBuffers => r.backEnd.projection2D = qfalse,
+            RenderCmd::SwapBuffers => r.backEnd.projection2D = false,
             // (a frame that takes a picture is drawn)
             RenderCmd::Screenshot { .. } => {}
         }

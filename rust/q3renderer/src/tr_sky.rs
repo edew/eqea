@@ -122,8 +122,8 @@ const MAX_CLIP_VERTS: usize = 64;
 
 /// `vecs` holds the polygon's `nump` vertices and room for one more
 fn ClipSkyPolygon(r: &mut Renderer, nump: usize, vecs: &mut [vec3_t], stage: usize) {
-    let mut front: qboolean;
-    let mut back: qboolean;
+    let mut front: bool;
+    let mut back: bool;
     let mut d: f32;
     let mut dists = [0f32; MAX_CLIP_VERTS];
     let mut sides = [0 as c_int; MAX_CLIP_VERTS];
@@ -139,16 +139,16 @@ fn ClipSkyPolygon(r: &mut Renderer, nump: usize, vecs: &mut [vec3_t], stage: usi
         return;
     }
 
-    front = qfalse;
-    back = qfalse;
+    front = false;
+    back = false;
     let norm = &sky_clip[stage];
     for i in 0..nump {
         d = DotProduct(&vecs[i], norm);
         if d > ON_EPSILON {
-            front = qtrue;
+            front = true;
             sides[i] = SIDE_FRONT;
         } else if d < -ON_EPSILON {
-            back = qtrue;
+            back = true;
             sides[i] = SIDE_BACK;
         } else {
             sides[i] = SIDE_ON;
@@ -156,7 +156,7 @@ fn ClipSkyPolygon(r: &mut Renderer, nump: usize, vecs: &mut [vec3_t], stage: usi
         dists[i] = d;
     }
 
-    if front == 0 || back == 0 {
+    if !front || !back {
         // not clipped
         ClipSkyPolygon(r, nump, vecs, stage + 1);
         return;
@@ -390,7 +390,7 @@ fn DrawSkyBox(r: &mut Renderer, outerbox: [Option<ImageId>; 6]) {
     }
 }
 
-fn FillCloudySkySide(r: &mut Renderer, mins: &[c_int; 2], maxs: &[c_int; 2], addIndexes: qboolean) {
+fn FillCloudySkySide(r: &mut Renderer, mins: &[c_int; 2], maxs: &[c_int; 2], addIndexes: bool) {
     let vertexStart = r.tess.numVertexes;
 
     let tHeight = maxs[1] - mins[1] + 1;
@@ -419,7 +419,7 @@ fn FillCloudySkySide(r: &mut Renderer, mins: &[c_int; 2], maxs: &[c_int; 2], add
     }
 
     // only add indexes for one pass, otherwise it would draw multiple times for each pass
-    if addIndexes != 0 {
+    if addIndexes {
         for t in 0..tHeight - 1 {
             for s in 0..sWidth - 1 {
                 for v in [
@@ -512,7 +512,7 @@ fn FillCloudBox(r: &mut Renderer, stage: c_int) {
         }
 
         // only add indexes for first stage
-        FillCloudySkySide(r, &sky_mins_subd, &sky_maxs_subd, (stage == 0) as qboolean);
+        FillCloudySkySide(r, &sky_mins_subd, &sky_maxs_subd, (stage == 0));
     }
 }
 

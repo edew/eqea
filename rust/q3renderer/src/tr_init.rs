@@ -149,8 +149,8 @@ fn reg(cell: &CvarCell, name: &CStr, value: &CStr, flags: i32) {
     crate::scene_stream::track(cv);
 }
 
-fn AssertCvarRange(cv: CvarRef, minVal: f32, maxVal: f32, shouldBeIntegral: qboolean) {
-    if shouldBeIntegral != 0 {
+fn AssertCvarRange(cv: CvarRef, minVal: f32, maxVal: f32, shouldBeIntegral: bool) {
+    if shouldBeIntegral {
         if c_ftoi(cv.value()) != cv.integer() {
             ri_printf!(
                 PRINT_WARNING,
@@ -376,9 +376,9 @@ pub(crate) fn RB_TakeScreenshotCmd(
     width: c_int,
     height: c_int,
     fileName: &CStr,
-    jpeg: qboolean,
+    jpeg: bool,
 ) {
-    if jpeg != 0 {
+    if jpeg {
         RB_TakeScreenshotJPEG(r, x, y, width, height, fileName);
     } else {
         RB_TakeScreenshot(r, x, y, width, height, fileName);
@@ -398,7 +398,7 @@ pub(crate) fn R_TakeScreenshot(
     width: c_int,
     height: c_int,
     name: &CStr,
-    jpeg: qboolean,
+    jpeg: bool,
 ) {
     // Q_strncpyz( fileName, name, MAX_OSPATH )
     let bytes = name.to_bytes();
@@ -604,7 +604,7 @@ pub(crate) fn R_ScreenShot(r: &mut Renderer, arg: Option<&CStr>) {
         checkname = name;
     }
 
-    R_TakeScreenshot(r, 0, 0, r.glConfig.vidWidth, r.glConfig.vidHeight, &checkname, qfalse);
+    R_TakeScreenshot(r, 0, 0, r.glConfig.vidWidth, r.glConfig.vidHeight, &checkname, false);
 
     if !silent {
         ri_printf!(PRINT_ALL, "Wrote %s\n", checkname);
@@ -613,7 +613,7 @@ pub(crate) fn R_ScreenShot(r: &mut Renderer, arg: Option<&CStr>) {
 
 pub(crate) fn R_ScreenShotJPEG_f(r: &mut Renderer) {
     let checkname: CString;
-    let silent: qboolean;
+    let silent: bool;
 
     if ri!(Cmd_Argv(1)).as_c_str() == c"levelshot" {
         R_LevelShot(r);
@@ -621,12 +621,12 @@ pub(crate) fn R_ScreenShotJPEG_f(r: &mut Renderer) {
     }
 
     if ri!(Cmd_Argv(1)).as_c_str() == c"silent" {
-        silent = qtrue;
+        silent = true;
     } else {
-        silent = qfalse;
+        silent = false;
     }
 
-    if ri!(Cmd_Argc()) == 2 && silent == 0 {
+    if ri!(Cmd_Argc()) == 2 && !silent {
         // explicit filename
         checkname = va!(c"screenshots/%s.jpg", ri!(Cmd_Argv(1)));
     } else {
@@ -662,9 +662,9 @@ pub(crate) fn R_ScreenShotJPEG_f(r: &mut Renderer) {
         checkname = name;
     }
 
-    R_TakeScreenshot(r, 0, 0, r.glConfig.vidWidth, r.glConfig.vidHeight, &checkname, qtrue);
+    R_TakeScreenshot(r, 0, 0, r.glConfig.vidWidth, r.glConfig.vidHeight, &checkname, true);
 
-    if silent == 0 {
+    if !silent {
         ri_printf!(PRINT_ALL, "Wrote %s\n", checkname);
     }
 }
@@ -791,7 +791,7 @@ pub(crate) fn R_Register() {
     reg(&r_picmip, c"r_picmip", c"1", CVAR_ARCHIVE | CVAR_LATCH);
     reg(&r_roundImagesDown, c"r_roundImagesDown", c"1", CVAR_ARCHIVE | CVAR_LATCH);
     reg(&r_colorMipLevels, c"r_colorMipLevels", c"0", CVAR_LATCH);
-    AssertCvarRange(r_picmip.get(), 0.0, 16.0, qtrue);
+    AssertCvarRange(r_picmip.get(), 0.0, 16.0, true);
     reg(&r_detailTextures, c"r_detailtextures", c"1", CVAR_ARCHIVE | CVAR_LATCH);
     reg(&r_texturebits, c"r_texturebits", c"0", CVAR_ARCHIVE | CVAR_LATCH);
     ri!(Cvar_Get(c"r_colorbits", c"0", CVAR_ARCHIVE | CVAR_LATCH as c_int));
@@ -829,7 +829,7 @@ pub(crate) fn R_Register() {
     reg(&r_lodCurveError, c"r_lodCurveError", c"250", CVAR_ARCHIVE | CVAR_CHEAT);
     reg(&r_lodbias, c"r_lodbias", c"0", CVAR_ARCHIVE);
     reg(&r_znear, c"r_znear", c"4", CVAR_CHEAT);
-    AssertCvarRange(r_znear.get(), 0.001f32, 200.0, qtrue);
+    AssertCvarRange(r_znear.get(), 0.001f32, 200.0, true);
     ri!(Cvar_Get(c"r_ignoreGLErrors", c"1", CVAR_ARCHIVE as c_int));
     reg(&r_fastsky, c"r_fastsky", c"0", CVAR_ARCHIVE);
     ri!(Cvar_Get(c"r_inGameVideo", c"1", CVAR_ARCHIVE as c_int));
@@ -1008,7 +1008,7 @@ pub(crate) fn RE_Shutdown(r: &mut Renderer, destroyWindow: bool) {
     ri!(Cmd_RemoveCommand(c"shaderstate"));
     ri!(Cmd_RemoveCommand(c"scenereplay"));
 
-    if r.tr.registered != 0 {
+    if r.tr.registered {
         R_SyncRenderThread(r);
         R_DeleteTextures(r);
     }
@@ -1023,7 +1023,7 @@ pub(crate) fn RE_Shutdown(r: &mut Renderer, destroyWindow: bool) {
         r.glState = glstate_t::new();
     }
 
-    r.tr.registered = qfalse;
+    r.tr.registered = false;
 }
 
 /*

@@ -448,8 +448,8 @@ fn R_LoadLightmaps(r: &mut Renderer, w: &world_t, file: &[u8]) {
             &image,
             LIGHTMAP_SIZE as c_int,
             LIGHTMAP_SIZE as c_int,
-            qfalse,
-            qfalse,
+            false,
+            false,
             GL_CLAMP as c_int,
         );
         i += 1;
@@ -502,10 +502,10 @@ fn ShaderForShaderNum(r: &mut Renderer, w: &world_t, shaderNum: c_int, mut light
         lightmapNum = LIGHTMAP_WHITEIMAGE;
     }
 
-    let shader = R_FindShader(r, &q3core::cstr_raw::cstr(&dsh.shader), lightmapNum, qtrue);
+    let shader = R_FindShader(r, &q3core::cstr_raw::cstr(&dsh.shader), lightmapNum, true);
 
     // if the shader had errors, just use default shader
-    if r.tr.shaders[shader].defaultShader != 0 {
+    if r.tr.shaders[shader].defaultShader {
         return r.tr.defaultShader;
     }
 
@@ -515,7 +515,7 @@ fn ShaderForShaderNum(r: &mut Renderer, w: &world_t, shaderNum: c_int, mut light
 /// ShaderForShaderNum, and r_singleShader's default shader for all but sky
 fn SurfaceShader(r: &mut Renderer, w: &world_t, shaderNum: c_int, lightmapNum: c_int) -> ShaderId {
     let shader = ShaderForShaderNum(r, w, shaderNum, lightmapNum);
-    if r_singleShader.get().integer() != 0 && r.tr.shaders[shader].isSky == 0 {
+    if r_singleShader.get().integer() != 0 && !r.tr.shaders[shader].isSky {
         return r.tr.defaultShader;
     }
     shader
@@ -858,7 +858,7 @@ fn R_FixSharedVertexLodError_r(w: &mut world_t, start: usize, grid1num: usize) {
             continue;
         }
         //
-        let mut touch = qfalse;
+        let mut touch = false;
         for n in 0..2 {
             //
             let offset1 = if n != 0 { (grid1.height - 1) * grid1.width } else { 0 };
@@ -878,7 +878,7 @@ fn R_FixSharedVertexLodError_r(w: &mut world_t, start: usize, grid1num: usize) {
                         if !far(gxyz(grid1, k + offset1), gxyz(grid2, l + offset2)) {
                             // ok the points are equal and should have the same lod error
                             grid2.widthLodError[l as usize] = grid1.widthLodError[k as usize];
-                            touch = qtrue;
+                            touch = true;
                         }
                         l += 1;
                     }
@@ -894,7 +894,7 @@ fn R_FixSharedVertexLodError_r(w: &mut world_t, start: usize, grid1num: usize) {
                         if !far(gxyz(grid1, k + offset1), gxyz(grid2, grid2.width * l + offset2)) {
                             // ok the points are equal and should have the same lod error
                             grid2.heightLodError[l as usize] = grid1.widthLodError[k as usize];
-                            touch = qtrue;
+                            touch = true;
                         }
                         l += 1;
                     }
@@ -921,7 +921,7 @@ fn R_FixSharedVertexLodError_r(w: &mut world_t, start: usize, grid1num: usize) {
                         if !far(gxyz(grid1, grid1.width * k + offset1), gxyz(grid2, l + offset2)) {
                             // ok the points are equal and should have the same lod error
                             grid2.widthLodError[l as usize] = grid1.heightLodError[k as usize];
-                            touch = qtrue;
+                            touch = true;
                         }
                         l += 1;
                     }
@@ -937,7 +937,7 @@ fn R_FixSharedVertexLodError_r(w: &mut world_t, start: usize, grid1num: usize) {
                         if !far(gxyz(grid1, grid1.width * k + offset1), gxyz(grid2, grid2.width * l + offset2)) {
                             // ok the points are equal and should have the same lod error
                             grid2.heightLodError[l as usize] = grid1.heightLodError[k as usize];
-                            touch = qtrue;
+                            touch = true;
                         }
                         l += 1;
                     }
@@ -945,7 +945,7 @@ fn R_FixSharedVertexLodError_r(w: &mut world_t, start: usize, grid1num: usize) {
                 k += 1;
             }
         }
-        if touch != 0 {
+        if touch {
             grid2.lodFixed = 2;
             R_FixSharedVertexLodError_r(w, start, jj);
             //NOTE: this would be correct but makes things really slow
@@ -1111,7 +1111,7 @@ fn stitch_pass(r: &mut Renderer, w: &mut world_t, grid1num: usize, grid2num: usi
         }
     }
     let Some(mut g) = stitched else { return false };
-    g.lodStitched = qfalse as c_int;
+    g.lodStitched = false as c_int;
     w.surfaces[grid2num].data = SurfData::Grid(g);
     true
 }
@@ -1174,10 +1174,10 @@ R_StitchAllPatches
 ===============
 */
 fn R_StitchAllPatches(r: &mut Renderer, w: &mut world_t) {
-    let mut stitched: qboolean;
+    let mut stitched: bool;
     let mut numstitches: c_int = 0;
     loop {
-        stitched = qfalse;
+        stitched = false;
         let mut i = 0;
         while i < w.surfaces.len() {
             let ii = i;
@@ -1190,12 +1190,12 @@ fn R_StitchAllPatches(r: &mut Renderer, w: &mut world_t) {
                 continue;
             }
             //
-            grid1.lodStitched = qtrue as c_int;
-            stitched = qtrue;
+            grid1.lodStitched = true as c_int;
+            stitched = true;
             //
             numstitches = numstitches.wrapping_add(R_TryStitchingPatch(r, w, ii));
         }
-        if stitched == 0 {
+        if !stitched {
             break;
         }
     }
@@ -1498,7 +1498,7 @@ fn R_LoadFogs(r: &mut Renderer, w: &mut world_t, l: &[u8], brushesLump: &[u8], s
         for (n, c) in name.shader.iter_mut().enumerate() {
             *c = fog[offset_of!(dfog_t, shader) + n] as c_char;
         }
-        let shader = R_FindShader(r, &q3core::cstr_raw::cstr(&name.shader), LIGHTMAP_NONE, qtrue);
+        let shader = R_FindShader(r, &q3core::cstr_raw::cstr(&name.shader), LIGHTMAP_NONE, true);
         let shader = &r.tr.shaders[shader];
 
         out.parms = shader.fogParms;
@@ -1517,9 +1517,9 @@ fn R_LoadFogs(r: &mut Renderer, w: &mut world_t, l: &[u8], brushesLump: &[u8], s
         sideNum = int_at(fog, offset_of!(dfog_t, visibleSide));
 
         if sideNum == -1 {
-            out.hasSurface = qfalse;
+            out.hasSurface = false;
         } else {
-            out.hasSurface = qtrue;
+            out.hasSurface = true;
             planeNum = side_plane(firstSide.wrapping_add(sideNum));
             let mut neg = [0f32; 3];
             VectorSubtract(&vec3_origin, &planes[planeNum].normal, &mut neg);
@@ -1732,7 +1732,7 @@ Called directly from cgame
 =================
 */
 pub(crate) fn RE_LoadWorldMap(r: &mut Renderer, name: &CStr) {
-    if r.tr.worldMapLoaded != 0 {
+    if r.tr.worldMapLoaded {
         ri_error!(ERR_DROP, "ERROR: attempted to redundantly load world map\n");
     }
 
@@ -1744,7 +1744,7 @@ pub(crate) fn RE_LoadWorldMap(r: &mut Renderer, name: &CStr) {
 
     VectorNormalize(&mut r.tr.sunDirection);
 
-    r.tr.worldMapLoaded = qtrue;
+    r.tr.worldMapLoaded = true;
 
     // load it
     let Some(file) = ri!(FS_ReadFile(name)) else {

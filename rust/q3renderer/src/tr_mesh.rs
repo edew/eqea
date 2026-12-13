@@ -233,7 +233,7 @@ pub(crate) fn R_AddMD3Surfaces(r: &mut Renderer, ent: EntIdx) {
     let mid = r.tr.currentModel.unwrap();
 
     // don't add third_person objects if not in a portal
-    let personalModel = (r.ent(ent).e.renderfx & RF_THIRD_PERSON) != 0 && r.tr.viewParms.isPortal == 0;
+    let personalModel = (r.ent(ent).e.renderfx & RF_THIRD_PERSON) != 0 && !r.tr.viewParms.isPortal;
 
     let numFrames = r.tr.models[mid].md3[0].as_ref().unwrap().header.numFrames;
     if r.ent(ent).e.renderfx & RF_WRAP_FRAMES != 0 && numFrames != 0 {
@@ -319,7 +319,7 @@ pub(crate) fn R_AddMD3Surfaces(r: &mut Renderer, ent: EntIdx) {
                     surface.header.name,
                     skin.name
                 );
-            } else if r.tr.shaders[shader].defaultShader != 0 {
+            } else if r.tr.shaders[shader].defaultShader {
                 ri_printf!(
                     PRINT_DEVELOPER,
                     "WARNING: shader %s in skin %s not found\n",
@@ -350,7 +350,7 @@ pub(crate) fn R_AddMD3Surfaces(r: &mut Renderer, ent: EntIdx) {
             && (e.renderfx & (RF_NOSHADOW | RF_DEPTHHACK)) == 0
             && r.tr.shaders[shader].sort == SS_OPAQUE as f32
         {
-            R_AddDrawSurf(r, surf, r.tr.shadowShader, 0, qfalse as c_int);
+            R_AddDrawSurf(r, surf, r.tr.shadowShader, 0, false as c_int);
         }
 
         // projection shadows work fine with personal models
@@ -359,12 +359,12 @@ pub(crate) fn R_AddMD3Surfaces(r: &mut Renderer, ent: EntIdx) {
             && (e.renderfx & RF_SHADOW_PLANE) != 0
             && r.tr.shaders[shader].sort == SS_OPAQUE as f32
         {
-            R_AddDrawSurf(r, surf, r.tr.projectionShadowShader, 0, qfalse as c_int);
+            R_AddDrawSurf(r, surf, r.tr.projectionShadowShader, 0, false as c_int);
         }
 
         // don't add third_person objects if not viewing through a portal
         if !personalModel {
-            R_AddDrawSurf(r, surf, shader, fogNum, qfalse as c_int);
+            R_AddDrawSurf(r, surf, shader, fogNum, false as c_int);
         }
     }
 }

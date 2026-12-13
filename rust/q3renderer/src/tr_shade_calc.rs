@@ -347,7 +347,7 @@ fn AutospriteDeform(r: &mut Renderer) {
         VectorScale(&leftDir, radius, &mut left);
         VectorScale(&upDir, radius, &mut up);
 
-        if r.backEnd.viewParms.isMirror != 0 {
+        if r.backEnd.viewParms.isMirror {
             let l = left;
             VectorSubtract(&vec3_origin, &l, &mut left);
         }
@@ -678,7 +678,7 @@ fn fog_tex_coords(xyz: &[vec4_t], n: usize, fog: &fog_t, be: &backEndState_t, st
     let mut s: f32;
     let mut t: f32;
     let eyeT: f32;
-    let eyeOutside: qboolean;
+    let eyeOutside: bool;
     let mut local = [0f32; 3];
     let mut fogDistanceVector = [0f32; 4];
     // uninitialised in the C when the fog has no surface (see the module doc)
@@ -698,7 +698,7 @@ fn fog_tex_coords(xyz: &[vec4_t], n: usize, fog: &fog_t, be: &backEndState_t, st
     fogDistanceVector[3] *= fog.tcScale;
 
     // rotate the gradient vector for this orientation
-    if fog.hasSurface != 0 {
+    if fog.hasSurface {
         let sf = &fog.surface;
         let ax = &be.or.axis;
         fogDepthVector[0] = sf[0] * ax[0][0] + sf[1] * ax[0][1] + sf[2] * ax[0][2];
@@ -715,9 +715,9 @@ fn fog_tex_coords(xyz: &[vec4_t], n: usize, fog: &fog_t, be: &backEndState_t, st
     // this is needed for clipping distance even for constant fog
 
     if eyeT < 0.0 {
-        eyeOutside = qtrue;
+        eyeOutside = true;
     } else {
-        eyeOutside = qfalse;
+        eyeOutside = false;
     }
 
     fogDistanceVector[3] = (fogDistanceVector[3] as f64 + 1.0 / 512.0) as f32;
@@ -730,7 +730,7 @@ fn fog_tex_coords(xyz: &[vec4_t], n: usize, fog: &fog_t, be: &backEndState_t, st
         t = DotProduct(&first3(v), &first3(&fogDepthVector)) + fogDepthVector[3];
 
         // partially clipped fogs use the T axis
-        if eyeOutside != 0 {
+        if eyeOutside {
             if (t as f64) < 1.0 {
                 t = (1.0 / 32.0) as f32; // point is outside, so no fogging
             } else {

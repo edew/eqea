@@ -102,7 +102,7 @@ pub(crate) fn R_CullLocalPointAndRadius(r: &Renderer, pt: &[f32], radius: f32) -
 }
 
 pub(crate) fn R_CullPointAndRadius(r: &Renderer, pt: &[f32], radius: f32) -> c_int {
-    let mut mightBeClipped = qfalse;
+    let mut mightBeClipped = false;
 
     if r_nocull.get().integer() != 0 {
         return CULL_CLIP;
@@ -116,11 +116,11 @@ pub(crate) fn R_CullPointAndRadius(r: &Renderer, pt: &[f32], radius: f32) -> c_i
         if dist < -radius {
             return CULL_OUT;
         } else if dist <= radius {
-            mightBeClipped = qtrue;
+            mightBeClipped = true;
         }
     }
 
-    if mightBeClipped != 0 {
+    if mightBeClipped {
         return CULL_CLIP;
     }
 
@@ -479,7 +479,7 @@ pub(crate) fn R_GetPortalOrientations(
     r: &mut Renderer,
     drawSurf: &drawSurf_t,
     entityNum: c_int,
-) -> Option<(orientation_t, orientation_t, vec3_t, qboolean)> {
+) -> Option<(orientation_t, orientation_t, vec3_t, bool)> {
     let mut originalPlane: cplane_t;
     let mut plane: cplane_t = cplane_t::default();
     let mut d: f32;
@@ -541,7 +541,7 @@ pub(crate) fn R_GetPortalOrientations(
             VectorCopy(&surface.axis[1], &mut camera.axis[1]);
             VectorCopy(&surface.axis[2], &mut camera.axis[2]);
 
-            return Some((surface, camera, pvsOrigin, qtrue));
+            return Some((surface, camera, pvsOrigin, true));
         }
 
         // project the origin onto the surface plane to get
@@ -584,7 +584,7 @@ pub(crate) fn R_GetPortalOrientations(
             let a1 = camera.axis[1];
             CrossProduct(&a0, &a1, &mut camera.axis[2]);
         }
-        return Some((surface, camera, pvsOrigin, qfalse));
+        return Some((surface, camera, pvsOrigin, false));
     }
 
     // if we didn't locate a portal entity, don't render anything.
@@ -599,7 +599,7 @@ pub(crate) fn R_GetPortalOrientations(
     None
 }
 
-fn IsMirror(r: &mut Renderer, drawSurf: &drawSurf_t, entityNum: c_int) -> qboolean {
+fn IsMirror(r: &mut Renderer, drawSurf: &drawSurf_t, entityNum: c_int) -> bool {
     let mut originalPlane: cplane_t;
     let mut plane: cplane_t = cplane_t::default();
 
@@ -642,16 +642,16 @@ fn IsMirror(r: &mut Renderer, drawSurf: &drawSurf_t, entityNum: c_int) -> qboole
 
         // if the entity is just a mirror, don't use as a camera point
         if e.oldorigin[0] == e.origin[0] && e.oldorigin[1] == e.origin[1] && e.oldorigin[2] == e.origin[2] {
-            return qtrue;
+            return true;
         }
 
-        return qfalse;
+        return false;
     }
-    qfalse
+    false
 }
 
 /// SurfIsOffscreen: determines if a surface is completely offscreen.
-fn SurfIsOffscreen(r: &mut Renderer, drawSurf: &drawSurf_t) -> qboolean {
+fn SurfIsOffscreen(r: &mut Renderer, drawSurf: &drawSurf_t) -> bool {
     let mut shortest: f32 = 100000000.0;
     let mut numTriangles: c_int;
     let mut pointOr: c_uint = 0;
@@ -685,7 +685,7 @@ fn SurfIsOffscreen(r: &mut Renderer, drawSurf: &drawSurf_t) -> qboolean {
 
     // trivially reject
     if pointAnd != 0 {
-        return qtrue;
+        return true;
     }
 
     // determine if this surface is backfaced and also determine the distance
@@ -714,47 +714,47 @@ fn SurfIsOffscreen(r: &mut Renderer, drawSurf: &drawSurf_t) -> qboolean {
         i += 3;
     }
     if numTriangles == 0 {
-        return qtrue;
+        return true;
     }
 
     // mirrors can early out at this point, since we don't do a fade over distance
     // with them (although we could)
-    if IsMirror(r, drawSurf, entityNum) != 0 {
-        return qfalse;
+    if IsMirror(r, drawSurf, entityNum) {
+        return false;
     }
 
     let portalRange = r.tr.shaders[r.tess.shader].portalRange;
     if shortest > portalRange * portalRange {
-        return qtrue;
+        return true;
     }
 
-    qfalse
+    false
 }
 
-/// R_MirrorViewBySurface: returns qtrue if another view has been rendered
-pub(crate) fn R_MirrorViewBySurface(r: &mut Renderer, drawSurf: &drawSurf_t, entityNum: c_int) -> qboolean {
+/// R_MirrorViewBySurface: returns true if another view has been rendered
+pub(crate) fn R_MirrorViewBySurface(r: &mut Renderer, drawSurf: &drawSurf_t, entityNum: c_int) -> bool {
     // don't recursively mirror
-    if r.tr.viewParms.isPortal != 0 {
+    if r.tr.viewParms.isPortal {
         ri_printf!(PRINT_DEVELOPER, "WARNING: recursive mirror/portal found\n");
-        return qfalse;
+        return false;
     }
 
     if r_noportals.get().integer() != 0 || r_fastsky.get().integer() == 1 {
-        return qfalse;
+        return false;
     }
 
     // trivially reject portal/mirror
-    if SurfIsOffscreen(r, drawSurf) != 0 {
-        return qfalse;
+    if SurfIsOffscreen(r, drawSurf) {
+        return false;
     }
 
     // save old viewParms so we can return to it after the mirror view
     let oldParms: viewParms_t = r.tr.viewParms;
 
     let mut newParms: viewParms_t = r.tr.viewParms;
-    newParms.isPortal = qtrue;
+    newParms.isPortal = true;
     let Some((surface, camera, pvsOrigin, mirror)) = R_GetPortalOrientations(r, drawSurf, entityNum) else {
-        return qfalse; // bad portal, no portalentity
+        return false; // bad portal, no portalentity
     };
     newParms.pvsOrigin = pvsOrigin;
     newParms.isMirror = mirror;
@@ -775,7 +775,7 @@ pub(crate) fn R_MirrorViewBySurface(r: &mut Renderer, drawSurf: &drawSurf_t, ent
 
     r.tr.viewParms = oldParms;
 
-    qtrue
+    true
 }
 
 /// R_SpriteFogNum: see if a sprite is inside a fog volume
@@ -1045,7 +1045,7 @@ pub(crate) fn R_SortDrawSurfs(r: &mut Renderer, first: usize, mut numDrawSurfs: 
         }
 
         // if the mirror was completely clipped away, we may need to check another surface
-        if R_MirrorViewBySurface(r, &ds, entityNum) != 0 {
+        if R_MirrorViewBySurface(r, &ds, entityNum) {
             // this is a debug option to see exactly what is being mirrored
             if r_portalOnly.get().integer() != 0 {
                 return;
@@ -1067,7 +1067,7 @@ pub(crate) fn R_AddEntitySurfaces(r: &mut Renderer) {
         let ent = r.tr.refdef.ent(r.tr.currentEntityNum);
         r.tr.currentEntity = ent;
 
-        r.backEndData.entities[ent].needDlights = qfalse;
+        r.backEndData.entities[ent].needDlights = false;
         let e = r.backEndData.entities[ent].e;
 
         // preshift the value we are going to OR into the drawsurf sort
@@ -1078,7 +1078,7 @@ pub(crate) fn R_AddEntitySurfaces(r: &mut Renderer) {
         // we don't want the hacked weapon position showing in
         // mirrors, because the true body position will already be drawn
         //
-        if (e.renderfx & RF_FIRST_PERSON) != 0 && r.tr.viewParms.isPortal != 0 {
+        if (e.renderfx & RF_FIRST_PERSON) != 0 && r.tr.viewParms.isPortal {
             r.tr.currentEntityNum += 1;
             continue;
         }
@@ -1090,7 +1090,7 @@ pub(crate) fn R_AddEntitySurfaces(r: &mut Renderer) {
                 // self blood sprites, talk balloons, etc should not be drawn in the primary
                 // view.  We can't just do this check for all entities, because md3
                 // entities may still want to cast shadows from them
-                if (e.renderfx & RF_THIRD_PERSON) != 0 && r.tr.viewParms.isPortal == 0 {
+                if (e.renderfx & RF_THIRD_PERSON) != 0 && !r.tr.viewParms.isPortal {
                     r.tr.currentEntityNum += 1;
                     continue;
                 }
@@ -1110,7 +1110,7 @@ pub(crate) fn R_AddEntitySurfaces(r: &mut Renderer) {
                     MOD_BRUSH => R_AddBrushModelSurfaces(r, ent),
                     MOD_BAD => {
                         // null model axis
-                        if !((e.renderfx & RF_THIRD_PERSON) != 0 && r.tr.viewParms.isPortal == 0) {
+                        if !((e.renderfx & RF_THIRD_PERSON) != 0 && !r.tr.viewParms.isPortal) {
                             let _shader = R_GetShaderByHandle(r, e.customShader);
                             R_AddDrawSurf(r, SurfRef::Entity, r.tr.defaultShader, 0, 0);
                         }

@@ -206,7 +206,7 @@ pub fn GL_TextureMode(r: &mut Renderer, string: &CStr) {
 
     // change all the existing mipmap texture objects
     for i in 0..r.tr.images.len() {
-        if r.tr.images[i].mipmap != 0 {
+        if r.tr.images[i].mipmap {
             GL_Bind(r, Some(i));
             tex_filter(r, r.images.gl_filter_min, r.images.gl_filter_max);
         }
@@ -361,8 +361,8 @@ lighting range. The gamma ramp is always the hardware's (q3vk's, at
 swap), so only r_intensity is applied here, and nothing for only_gamma.
 ================
 */
-pub fn R_LightScaleTexture(r: &Renderer, in_: &mut [u8], inwidth: c_int, inheight: c_int, only_gamma: qboolean) {
-    if only_gamma != 0 {
+pub fn R_LightScaleTexture(r: &Renderer, in_: &mut [u8], inwidth: c_int, inheight: c_int, only_gamma: bool) {
+    if only_gamma {
         return;
     }
     let c = inwidth.wrapping_mul(inheight);
@@ -528,9 +528,9 @@ fn Upload32(
     data: &[u8],
     mut width: c_int,
     mut height: c_int,
-    mipmap: qboolean,
-    picmip: qboolean,
-    lightMap: qboolean,
+    mipmap: bool,
+    picmip: bool,
+    lightMap: bool,
 ) -> (c_int, c_int, c_int) {
     let mut samples: c_int;
     let mut scaled_width: c_int;
@@ -567,7 +567,7 @@ fn Upload32(
     //
     // perform optional picmip operation
     //
-    if picmip != 0 {
+    if picmip {
         scaled_width >>= r_picmip.get().integer();
         scaled_height >>= r_picmip.get().integer();
     }
@@ -607,7 +607,7 @@ fn Upload32(
     //
     let c = width.wrapping_mul(height);
     samples = 3;
-    if lightMap == 0 {
+    if !lightMap {
         let cur: &[u8] = work.as_deref().unwrap_or(data);
         for i in 0..c as usize {
             if cur[i * 4 + 3] != 255 {
@@ -645,7 +645,7 @@ fn Upload32(
     'done: {
         // copy or resample data as appropriate for first MIP level
         if scaled_width == width && scaled_height == height {
-            if mipmap == 0 {
+            if !mipmap {
                 let cur: &[u8] = work.as_deref().unwrap_or(data);
                 tex_image(r, 0, format, scaled_width, scaled_height, cur);
                 uploadWidth = scaled_width;
@@ -672,14 +672,14 @@ fn Upload32(
         let n = width.wrapping_mul(height).wrapping_mul(4) as usize;
         scaled[..n].copy_from_slice(&cur[..n]);
 
-        R_LightScaleTexture(r, &mut scaled, scaled_width, scaled_height, (mipmap == 0) as qboolean);
+        R_LightScaleTexture(r, &mut scaled, scaled_width, scaled_height, (!mipmap));
 
         uploadWidth = scaled_width;
         uploadHeight = scaled_height;
 
         tex_image(r, 0, format, scaled_width, scaled_height, &scaled);
 
-        if mipmap != 0 {
+        if mipmap {
             let mut miplevel: c_int = 0;
             while scaled_width > 1 || scaled_height > 1 {
                 R_MipMap(&mut scaled, scaled_width, scaled_height);
@@ -704,7 +704,7 @@ fn Upload32(
     }
     // done:
 
-    if mipmap != 0 {
+    if mipmap {
         tex_filter(r, r.images.gl_filter_min, r.images.gl_filter_max);
     } else {
         tex_filter(r, GL_LINEAR as c_int, GL_LINEAR as c_int);
@@ -725,17 +725,17 @@ pub fn R_CreateImage(
     pic: &[u8],
     width: c_int,
     height: c_int,
-    mipmap: qboolean,
-    allowPicmip: qboolean,
+    mipmap: bool,
+    allowPicmip: bool,
     glWrapClampMode: c_int,
 ) -> ImageId {
-    let mut isLightmap: qboolean = qfalse;
+    let mut isLightmap: bool = false;
 
     if name.to_bytes().len() >= MAX_QPATH as usize {
         ri_error!(ERR_DROP, "R_CreateImage: \"%s\" is too long\n", name);
     }
     if name.to_bytes().starts_with(b"*lightmap") {
-        isLightmap = qtrue;
+        isLightmap = true;
     }
 
     if r.tr.images.len() as c_int == MAX_DRAWIMAGES {
@@ -756,7 +756,7 @@ pub fn R_CreateImage(
     image.wrapClampMode = glWrapClampMode;
 
     // lightmaps are always allocated on TMU 1
-    if multitexture(r) && isLightmap != 0 {
+    if multitexture(r) && isLightmap {
         image.TMU = 1;
     } else {
         image.TMU = 0;
@@ -943,8 +943,8 @@ Returns None if it fails, not a default image.
 pub fn R_FindImageFile(
     r: &mut Renderer,
     name: &CStr,
-    mipmap: qboolean,
-    allowPicmip: qboolean,
+    mipmap: bool,
+    allowPicmip: bool,
     glWrapClampMode: c_int,
 ) -> Option<ImageId> {
     let hash = generateHashValue(name);
@@ -1028,7 +1028,7 @@ fn R_CreateDlightImage(r: &mut Renderer) {
         }
     }
     r.tr.dlightImage =
-        Some(R_CreateImage(r, c"*dlight", &data, DLIGHT_SIZE as c_int, DLIGHT_SIZE as c_int, qfalse, qfalse, GL_CLAMP as c_int));
+        Some(R_CreateImage(r, c"*dlight", &data, DLIGHT_SIZE as c_int, DLIGHT_SIZE as c_int, false, false, GL_CLAMP as c_int));
 }
 
 /*
@@ -1109,7 +1109,7 @@ fn R_CreateFogImage(r: &mut Renderer) {
     // standard openGL clamping doesn't really do what we want -- it includes
     // the border color at the edges.  OpenGL 1.2 has clamp-to-edge, which does
     // what we want.
-    r.tr.fogImage = R_CreateImage(r, c"*fog", &data, FOG_S, FOG_T, qfalse, qfalse, GL_CLAMP as c_int);
+    r.tr.fogImage = R_CreateImage(r, c"*fog", &data, FOG_S, FOG_T, false, false, GL_CLAMP as c_int);
 
     // white (into texture 0: R_CreateImage left that bound)
     q3vk::tex_border_white(bound_texture(r), true);
@@ -1137,8 +1137,8 @@ fn R_CreateDefaultImage(r: &mut Renderer) {
         &data,
         DEFAULT_SIZE as c_int,
         DEFAULT_SIZE as c_int,
-        qtrue,
-        qfalse,
+        true,
+        false,
         GL_REPEAT as c_int,
     );
 }
@@ -1153,7 +1153,7 @@ pub(crate) fn R_CreateBuiltinImages(r: &mut Renderer) {
 
     // we use a solid white image instead of disabling texturing
     let mut data = [255 as byte; DEFAULT_SIZE * DEFAULT_SIZE * 4];
-    r.tr.whiteImage = R_CreateImage(r, c"*white", &data, 8, 8, qfalse, qfalse, GL_REPEAT as c_int);
+    r.tr.whiteImage = R_CreateImage(r, c"*white", &data, 8, 8, false, false, GL_REPEAT as c_int);
 
     // with overbright bits active, we need an image which is some fraction of full color,
     // for default lightmaps, etc
@@ -1164,7 +1164,7 @@ pub(crate) fn R_CreateBuiltinImages(r: &mut Renderer) {
         p[3] = 255;
     }
 
-    r.tr.identityLightImage = R_CreateImage(r, c"*identityLight", &data, 8, 8, qfalse, qfalse, GL_REPEAT as c_int);
+    r.tr.identityLightImage = R_CreateImage(r, c"*identityLight", &data, 8, 8, false, false, GL_REPEAT as c_int);
 
     for x in 0..32 {
         // scratchimage is usually used for cinematic drawing
@@ -1174,8 +1174,8 @@ pub(crate) fn R_CreateBuiltinImages(r: &mut Renderer) {
             &data,
             DEFAULT_SIZE as c_int,
             DEFAULT_SIZE as c_int,
-            qfalse,
-            qtrue,
+            false,
+            true,
             GL_CLAMP as c_int,
         );
     }
@@ -1446,7 +1446,7 @@ pub(crate) fn RE_RegisterSkin(r: &mut Renderer, name: &CStr) -> qhandle_t {
     // characters is compared from before its start in the C)
     let n = name.to_bytes().len();
     if n < 5 || &name.to_bytes()[n - 5..] != b".skin" {
-        let shader = R_FindShader(r, name, LIGHTMAP_NONE, qtrue);
+        let shader = R_FindShader(r, name, LIGHTMAP_NONE, true);
         r.tr.skins[hSkin].surfaces.push(skinSurface_t { name: [0; 64], shader });
         return hSkin as qhandle_t;
     }
@@ -1482,10 +1482,10 @@ pub(crate) fn RE_RegisterSkin(r: &mut Renderer, name: &CStr) -> qhandle_t {
 
         if r.tr.skins[hSkin].surfaces.len() as c_int >= MD3_MAX_SURFACES {
             // the C writes past skin->surfaces[]
-            R_FindShader(r, &token, LIGHTMAP_NONE, qtrue);
+            R_FindShader(r, &token, LIGHTMAP_NONE, true);
             continue;
         }
-        let shader = R_FindShader(r, &token, LIGHTMAP_NONE, qtrue);
+        let shader = R_FindShader(r, &token, LIGHTMAP_NONE, true);
         r.tr.skins[hSkin].surfaces.push(skinSurface_t { name: surfName, shader });
     }
 
