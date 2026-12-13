@@ -628,7 +628,7 @@ pub fn GetConfigString(cl: &ClState, index: c_int, buf: &mut [c_char]) -> c_int 
     let data = cl.cl.gameState.stringData.get(offset.max(0) as usize..).unwrap_or(&[]);
     Q_strncpyz(buf, &cstring_of(data));
 
-    qtrue as c_int
+    1
 }
 
 /// UI_FS_FOPENFILE: the module's handle may be NULL (it only wants the
@@ -1371,5 +1371,5 @@ pub(crate) fn ui_draw_connect_screen(g: &mut ClGuard, overlay: bool) -> ComResul
 
 /// UI_HASUNIQUECDKEY
 pub(crate) fn ui_has_unique_cd_key(g: &mut ClGuard) -> ComResult<bool> {
-    ui(g, |u| u.HasUniqueCDKey(), |vm| Ok(vm_call(vm, UI_HASUNIQUECDKEY as c_int, &[])? == qtrue as isize))
+    ui(g, |u| u.HasUniqueCDKey(), |vm| Ok(vm_call(vm, UI_HASUNIQUECDKEY as c_int, &[])? == 1))
 }

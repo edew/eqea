@@ -523,7 +523,7 @@ pub(crate) fn SV_SendMessageToClient(msg: &mut msg_t, time: c_int, client: &mut 
     // TTimo - https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=491
     // added sv_lanForceRate check
     if client.netchan.remoteAddress.type_ == NA_LOOPBACK
-        || (sv_lanForceRate.get().integer() != 0 && Sys_IsLANAddress(client.netchan.remoteAddress) != 0)
+        || (sv_lanForceRate.get().integer() != 0 && Sys_IsLANAddress(client.netchan.remoteAddress))
     {
         client.nextSnapshotTime = time.wrapping_sub(1);
         return Ok(());

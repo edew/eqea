@@ -33,7 +33,7 @@ fn handle() -> qhandle_t {
 }
 
 impl RefExport for Null {
-    fn Shutdown(&self, _destroy_window: qboolean) {}
+    fn Shutdown(&self, _destroy_window: bool) {}
     fn BeginRegistration(&self, config: &mut glconfig_t) {
         *config = glconfig_t::ZERO;
         config.vidWidth = 640;
@@ -70,8 +70,8 @@ impl RefExport for Null {
     fn RenderScene(&self, _fd: &refdef_t) {}
     fn SetColor(&self, _rgba: Option<&vec4_t>) {}
     fn DrawStretchPic(&self, _x: f32, _y: f32, _w: f32, _h: f32, _s1: f32, _t1: f32, _s2: f32, _t2: f32, _s: qhandle_t) {}
-    fn DrawStretchRaw(&self, _x: c_int, _y: c_int, _w: c_int, _h: c_int, _c: c_int, _r: c_int, _d: &[byte], _cl: c_int, _dirty: qboolean) {}
-    fn UploadCinematic(&self, _w: c_int, _h: c_int, _c: c_int, _r: c_int, _d: &[byte], _cl: c_int, _dirty: qboolean) {}
+    fn DrawStretchRaw(&self, _x: c_int, _y: c_int, _w: c_int, _h: c_int, _c: c_int, _r: c_int, _d: &[byte], _cl: c_int, _dirty: bool) {}
+    fn UploadCinematic(&self, _w: c_int, _h: c_int, _c: c_int, _r: c_int, _d: &[byte], _cl: c_int, _dirty: bool) {}
     fn BeginFrame(&self, _stereo: stereoFrame_t) {}
     fn EndFrame(&self, front: Option<&mut c_int>, back: Option<&mut c_int>) {
         if let Some(f) = front {
@@ -97,16 +97,16 @@ impl RefExport for Null {
         *font = fontInfo_t::ZERO;
     }
     fn RemapShader(&self, _old: &CStr, _new: &CStr, _offset: Option<&CStr>) {}
-    fn GetEntityToken(&self, buffer: &mut [c_char]) -> qboolean {
+    fn GetEntityToken(&self, buffer: &mut [c_char]) -> bool {
         ENTITIES.with(|(text, at)| {
             let mut cursor = text.get(*at..);
             let token = q3shared::q_shared::COM_Parse(&mut cursor);
             *at = cursor.map_or(text.len(), |c| text.len() - c.len());
             q3shared::q_shared::Q_strncpyz(buffer, &token);
-            (!token.is_empty()) as qboolean
+            !token.is_empty()
         })
     }
-    fn inPVS(&self, _p1: &vec3_t, _p2: &vec3_t) -> qboolean {
-        1
+    fn inPVS(&self, _p1: &vec3_t, _p2: &vec3_t) -> bool {
+        true
     }
 }

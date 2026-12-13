@@ -1705,8 +1705,8 @@ fn parse_worldspawn(r: &mut Renderer, es: &[c_char], lightGridSize: &mut vec3_t)
 R_GetEntityToken
 =================
 */
-pub(crate) fn R_GetEntityToken(r: &mut Renderer, buffer: &mut [c_char]) -> qboolean {
-    let Some(w) = r.tr.world.as_mut() else { return qfalse };
+pub(crate) fn R_GetEntityToken(r: &mut Renderer, buffer: &mut [c_char]) -> bool {
+    let Some(w) = r.tr.world.as_mut() else { return false };
     let es = &w.entityString;
     let mut p: Option<&[c_char]> = es.get(w.entityParsePoint..);
     let s = COM_Parse(&mut p);
@@ -1715,11 +1715,11 @@ pub(crate) fn R_GetEntityToken(r: &mut Renderer, buffer: &mut [c_char]) -> qbool
         Some(rest) if !s.to_bytes().is_empty() => {
             // the cursor is a tail of the entity string
             w.entityParsePoint = (rest.as_ptr() as usize - es.as_ptr() as usize) / size_of::<c_char>();
-            qtrue
+            true
         }
         _ => {
             w.entityParsePoint = 0;
-            qfalse
+            false
         }
     }
 }

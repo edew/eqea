@@ -83,7 +83,7 @@ fn client(h: &mut StateHasher, i: usize, c: &Client, buf: &mut Vec<u8>) {
     h.i32s(&c.downloadBlockSize);
     for v in [
         c.deltaMessage, c.nextReliableTime, c.lastPacketTime, c.lastConnectTime, c.nextSnapshotTime,
-        c.rateDelayed as i32, c.timeoutCount, c.ping, c.rate, c.snapshotMsec, c.pureAuthentic, c.gotCP as i32,
+        c.rateDelayed as i32, c.timeoutCount, c.ping, c.rate, c.snapshotMsec, c.pureAuthentic as i32, c.gotCP as i32,
     ] {
         h.i32(v);
     }
@@ -239,7 +239,7 @@ pub fn state_dump(sv: &ServerState) -> Vec<(String, String)> {
         put("ping", &c.ping);
         put("snapshotMsec", &c.snapshotMsec);
         put("timeoutCount", &c.timeoutCount);
-        put("pureAuthentic", &c.pureAuthentic);
+        put("pureAuthentic", &(c.pureAuthentic as i32));
         put("downloadName", &cstr_string(&c.downloadName));
         let nc = &c.netchan;
         put("netchan.dropped", &nc.dropped);

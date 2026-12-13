@@ -597,6 +597,6 @@ pub fn SV_Shutdown(sv: &mut ServerState, finalmsg: Option<&CStr>) -> ComResult<(
     com_printf!(c!("---------------------------\n"));
 
     // disconnect any local clients
-    CL_Disconnect(0)?;
+    CL_Disconnect(false)?;
     Ok(())
 }

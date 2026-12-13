@@ -139,7 +139,7 @@ pub(crate) fn SV_GetChallenge(sv: &mut ServerState, from: netadr_t) -> ComResult
     let challenge = i as usize;
 
     // if they are on a lan address, send the challengeResponse immediately
-    if Sys_IsLANAddress(from) != 0 {
+    if Sys_IsLANAddress(from) {
         svs.challenges[challenge].pingTime = svs.time;
         net_out_of_band_print!(NS_SERVER, from, c!("challengeResponse %i"), svs.challenges[challenge].challenge);
         return Ok(());
@@ -378,7 +378,7 @@ pub(crate) fn SV_DirectConnect(sv: &mut ServerState, from: netadr_t) -> ComResul
         ch.connected = true;
 
         // never reject a LAN client based on ping
-        if Sys_IsLANAddress(from) == 0 {
+        if !Sys_IsLANAddress(from) {
             if sv_minPing.get().value() != 0.0 && (ping as f32) < sv_minPing.get().value() {
                 // don't let them keep trying until they get a big delay
                 net_out_of_band_print!(NS_SERVER, from, c!("print\nServer is for high pings only\n"));
@@ -644,7 +644,7 @@ pub(crate) fn SV_SendClientGameState(sv: &mut ServerState, cl: usize) -> ComResu
     com_dprintf!(c!("SV_SendClientGameState() for %s\n"), client.name);
     com_dprintf!(c!("Going from CS_CONNECTED to CS_PRIMED for %s\n"), client.name);
     client.state = CS_PRIMED;
-    client.pureAuthentic = 0;
+    client.pureAuthentic = false;
     client.gotCP = false;
 
     // when we receive the first packet from the client, we will
@@ -1231,9 +1231,9 @@ pub(crate) fn SV_VerifyPaks_f(sv: &mut ServerState, cl: usize) -> ComResult<()> 
         client.gotCP = true;
 
         if bGood {
-            client.pureAuthentic = 1;
+            client.pureAuthentic = true;
         } else {
-            client.pureAuthentic = 0;
+            client.pureAuthentic = false;
             client.nextSnapshotTime = -1;
             client.state = CS_ACTIVE;
             SV_SendClientSnapshot(sv, cl)?;
@@ -1245,7 +1245,7 @@ pub(crate) fn SV_VerifyPaks_f(sv: &mut ServerState, cl: usize) -> ComResult<()> 
 
 pub(crate) fn SV_ResetPureClient_f(sv: &mut ServerState, cl: usize) -> ComResult<()> {
     let client = &mut sv.svs.clients[cl];
-    client.pureAuthentic = 0;
+    client.pureAuthentic = false;
     client.gotCP = false;
     Ok(())
 }
@@ -1260,7 +1260,7 @@ pub(crate) fn SV_UserinfoChanged(cl: &mut Client) {
 
     // if the client is on the same subnet as the server and we aren't running an
     // internet public server, assume they don't need a rate choke
-    if Sys_IsLANAddress(cl.netchan.remoteAddress) != 0
+    if Sys_IsLANAddress(cl.netchan.remoteAddress)
         && com_dedicated.get().integer() != 2
         && sv_lanForceRate.get().integer() == 1
     {
@@ -1498,7 +1498,7 @@ pub(crate) fn SV_UserMove(sv: &mut ServerState, cl: usize, msg: &mut msg_t, delt
     // catch the no-cp-yet situation before SV_ClientEnterWorld
     // if CS_ACTIVE, then it's time to trigger a new gamestate emission
     // if not, then we are getting remaining parasite usermove commands, which we should ignore
-    if sv_pure.get().integer() != 0 && client.pureAuthentic == 0 && !client.gotCP {
+    if sv_pure.get().integer() != 0 && !client.pureAuthentic && !client.gotCP {
         if client.state == CS_ACTIVE {
             // we didn't get a cp yet, don't assume anything and just send the gamestate all over again
             com_dprintf!(
@@ -1520,7 +1520,7 @@ pub(crate) fn SV_UserMove(sv: &mut ServerState, cl: usize, msg: &mut msg_t, delt
 
     // a bad cp command was sent, drop the client
     let client = &sv.svs.clients[cl];
-    if sv_pure.get().integer() != 0 && client.pureAuthentic == 0 {
+    if sv_pure.get().integer() != 0 && !client.pureAuthentic {
         SV_DropClient(sv, cl, c"Cannot validate pure client!")?;
         return Ok(());
     }

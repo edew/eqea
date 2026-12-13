@@ -406,20 +406,14 @@ fn R_ClusterPVS(r: &Renderer, cluster: c_int) -> &[byte] {
     &world.visData[(cluster as usize * world.clusterBytes as usize)..]
 }
 
-pub(crate) fn R_inPVS(r: &Renderer, p1: &vec3_t, p2: &vec3_t) -> qboolean {
+pub(crate) fn R_inPVS(r: &Renderer, p1: &vec3_t, p2: &vec3_t) -> bool {
     let mut leaf = R_PointInLeaf(r, p1);
     let vis = CM_ClusterPVS(world(r).nodes[leaf].cluster);
     leaf = R_PointInLeaf(r, p2);
     let cluster = world(r).nodes[leaf].cluster;
 
     // the C reads vis[-1] for a negative cluster (see the module doc)
-    if cluster < 0 {
-        return qfalse;
-    }
-    if vis[(cluster >> 3) as usize] as c_int & (1 << (cluster & 7)) == 0 {
-        return qfalse;
-    }
-    qtrue
+    cluster >= 0 && vis[(cluster >> 3) as usize] as c_int & (1 << (cluster & 7)) != 0
 }
 
 /// R_MarkLeaves: mark the leaves and nodes that are in the PVS for the

@@ -715,7 +715,7 @@ fn shutdown_all(g: &mut ClGuard) -> ComResult<()> {
 
     // shutdown the renderer
     if let Some(re) = g.re {
-        re.Shutdown(qfalse); // don't destroy window or context
+        re.Shutdown(false); // don't destroy window or context
     }
 
     g.cls.uiStarted = false;
@@ -2279,7 +2279,7 @@ CL_ShutdownRef
 */
 pub fn CL_ShutdownRef(cl: &mut ClState) {
     if let Some(re) = cl.re.take() {
-        re.Shutdown(qtrue);
+        re.Shutdown(true);
     }
 }
 
@@ -2404,8 +2404,8 @@ impl RefImport for ClientRefImport {
     fn FS_WriteFile(&self, qpath: &CStr, buffer: &[u8]) {
         qcommon::raising::fs_write_file(qpath, buffer)
     }
-    fn FS_FileExists(&self, file: &CStr) -> qboolean {
-        qcommon::files::FS_FileExists(file) as qboolean
+    fn FS_FileExists(&self, file: &CStr) -> bool {
+        qcommon::files::FS_FileExists(file)
     }
     fn CIN_UploadCinematic(&self, handle: c_int) -> Option<CinUpload> {
         crate::cl_cin::CIN_UploadCinematic(handle)

@@ -32,53 +32,6 @@ pub const CS_CONNECTED: clientState_t = 2;
 pub const CS_PRIMED: clientState_t = 3;
 pub const CS_ACTIVE: clientState_t = 4;
 pub type clientState_t = ::core::ffi::c_uint;
-q3zero::zeroed_default! {
-#[repr(C)]
-#[derive(Debug, Clone)]
-pub struct client_s {
-    pub state: clientState_t,
-    pub userinfo: [::core::ffi::c_char; 1024usize],
-    pub reliableCommands: [[::core::ffi::c_char; 1024usize]; 64usize],
-    pub reliableSequence: ::core::ffi::c_int,
-    pub reliableAcknowledge: ::core::ffi::c_int,
-    pub messageAcknowledge: ::core::ffi::c_int,
-    pub gamestateMessageNum: ::core::ffi::c_int,
-    pub challenge: ::core::ffi::c_int,
-    pub lastUsercmd: usercmd_t,
-    pub lastClientCommand: ::core::ffi::c_int,
-    pub lastClientCommandString: [::core::ffi::c_char; 1024usize],
-    /// a pointer in the C; unused here (the server keeps the entity number)
-    pub gentity: usize,
-    pub name: [::core::ffi::c_char; 32usize],
-    pub downloadName: [::core::ffi::c_char; 64usize],
-    pub download: fileHandle_t,
-    pub downloadSize: ::core::ffi::c_int,
-    pub downloadCount: ::core::ffi::c_int,
-    pub downloadClientBlock: ::core::ffi::c_int,
-    pub downloadCurrentBlock: ::core::ffi::c_int,
-    pub downloadXmitBlock: ::core::ffi::c_int,
-    /// pointers in the C; unused here
-    pub downloadBlocks: [usize; 8usize],
-    pub downloadBlockSize: [::core::ffi::c_int; 8usize],
-    pub downloadEOF: qboolean,
-    pub downloadSendTime: ::core::ffi::c_int,
-    pub deltaMessage: ::core::ffi::c_int,
-    pub nextReliableTime: ::core::ffi::c_int,
-    pub lastPacketTime: ::core::ffi::c_int,
-    pub lastConnectTime: ::core::ffi::c_int,
-    pub nextSnapshotTime: ::core::ffi::c_int,
-    pub rateDelayed: qboolean,
-    pub timeoutCount: ::core::ffi::c_int,
-    pub frames: [clientSnapshot_t; 32usize],
-    pub ping: ::core::ffi::c_int,
-    pub rate: ::core::ffi::c_int,
-    pub snapshotMsec: ::core::ffi::c_int,
-    pub pureAuthentic: ::core::ffi::c_int,
-    pub gotCP: qboolean,
-    pub netchan: netchan_t,
-}
-}
-pub type client_t = client_s;
 crate::zeroed_default! {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]

@@ -28,7 +28,7 @@ pub fn packet_event(from: netadr_t, msg: &mut msg_t) -> ComResult<()> {
 }
 
 pub fn game_command() -> ComResult<bool> {
-    Ok(sv_game::SV_GameCommand(&mut enter())? != 0)
+    sv_game::SV_GameCommand(&mut enter())
 }
 
 pub fn bot_draw_debug_polygons(draw_poly: Option<qcommon::host::DrawPoly<'_>>, value: c_int) -> ComResult<()> {

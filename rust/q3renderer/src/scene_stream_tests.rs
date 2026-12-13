@@ -16,7 +16,7 @@ fn sample(r: &mut Rng) -> Vec<Event> {
         cols: 2,
         rows: 2,
         client: r.below(2) as i32,
-        dirty: 1,
+        dirty: true,
         data: r.bytes(12),
     };
     let mut e = refEntity_t::default();

@@ -1475,11 +1475,11 @@ impl CgameImports for CgameSyscalls {
     }
 
     fn trap_GetEntityToken(&self, buffer: &mut [c_char]) -> ComResult<bool> {
-        Ok(re().GetEntityToken(buffer) != 0)
+        Ok(re().GetEntityToken(buffer))
     }
 
     fn trap_R_inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> ComResult<bool> {
-        Ok(re().inPVS(p1, p2) != 0)
+        Ok(re().inPVS(p1, p2))
     }
 }
 

@@ -299,7 +299,7 @@ pub struct Client {
     pub rate: c_int,
     /// requests a snapshot every snapshotMsec unless rate choked
     pub snapshotMsec: c_int,
-    pub pureAuthentic: c_int,
+    pub pureAuthentic: bool,
     /// TTimo - additional flag to indicate if a userinfo is a CP
     pub gotCP: bool,
     pub netchan: netchan_t,
@@ -349,7 +349,7 @@ impl Default for Client {
             ping: 0,
             rate: 0,
             snapshotMsec: 0,
-            pureAuthentic: 0,
+            pureAuthentic: false,
             gotCP: false,
             netchan: netchan_t::default(),
             netchan_queue: VecDeque::new(),

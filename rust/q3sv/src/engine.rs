@@ -16,13 +16,13 @@ pub(crate) fn CL_MapLoading() -> ComResult<()> {
 pub(crate) fn CL_ShutdownAll() -> ComResult<()> {
     (hooks().shutdown_all)()
 }
-pub(crate) fn CL_Disconnect(showMainMenu: c_int) -> ComResult<()> {
-    (hooks().disconnect)(showMainMenu != 0)
+pub(crate) fn CL_Disconnect(showMainMenu: bool) -> ComResult<()> {
+    (hooks().disconnect)(showMainMenu)
 }
 
 // the platform
-pub(crate) fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
-    platform().is_lan_address(adr) as c_int
+pub(crate) fn Sys_IsLANAddress(adr: netadr_t) -> bool {
+    platform().is_lan_address(adr)
 }
 pub(crate) fn Sys_SnapVector(v: &mut vec3_t) {
     platform().snap_vector(v)

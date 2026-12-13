@@ -662,12 +662,12 @@ pub(crate) fn SV_InitGameProgs(sv: &mut ServerState) -> ComResult<()> {
 }
 
 /// See if the current console command is claimed by the game
-pub fn SV_GameCommand(sv: &mut ServerState) -> ComResult<qboolean> {
+pub fn SV_GameCommand(sv: &mut ServerState) -> ComResult<bool> {
     if sv.sv.state != SvState::Game {
-        return Ok(qfalse);
+        return Ok(false);
     }
 
-    Ok(game_console_command(sv)? as qboolean)
+    game_console_command(sv)
 }
 
 // ---- the server's calls into the game: the native module's GameExports,
@@ -765,7 +765,7 @@ pub(crate) fn game_run_frame(sv: &mut ServerState, levelTime: c_int) -> ComResul
 
 /// GAME_CONSOLE_COMMAND: whether the game took the command
 pub(crate) fn game_console_command(sv: &mut ServerState) -> ComResult<bool> {
-    game(sv, |g| g.ConsoleCommand(), |gvm| Ok(vm_call(gvm, GAME_CONSOLE_COMMAND as c_int, &[])? as qboolean != 0))
+    game(sv, |g| g.ConsoleCommand(), |gvm| Ok(vm_call(gvm, GAME_CONSOLE_COMMAND as c_int, &[])? as u32 != 0))
 }
 
 /// BOTAI_START_FRAME

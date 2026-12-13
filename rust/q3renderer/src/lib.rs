@@ -70,7 +70,7 @@
 //!   `R_LightForPoint(r, &vec3_t, &mut vec3_t, &mut vec3_t, &mut vec3_t) -> c_int`,
 //!   `RE_RegisterFont(r, &CStr, c_int, &mut fontInfo_t)`,
 //!   `R_RemapShader(r, &CStr, &CStr, Option<&CStr>)`,
-//!   `R_GetEntityToken(r, &mut [c_char]) -> qboolean`, `R_inPVS(r, &vec3_t, &vec3_t) -> qboolean`
+//!   `R_GetEntityToken(r, &mut [c_char]) -> bool`, `R_inPVS(r, &vec3_t, &vec3_t) -> bool`
 //! - video: `RB_UploadCinematic(r, handle)` (tr_backend) for a video map in
 //!   R_BindAnimatedImage: the client cannot call back into the renderer
 //! - `ri!(CM_DrawDebugSurface(&mut |color, points| ...))` takes a closure

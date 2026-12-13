@@ -156,7 +156,7 @@ pub struct CinUpload {
     pub rows: c_int,
     pub data: Vec<u8>,
     pub client: c_int,
-    pub dirty: qboolean,
+    pub dirty: bool,
 }
 
 /// What the client gives the renderer (tr_public.h's refimport_t, to
@@ -183,7 +183,7 @@ pub trait RefImport: Sync {
     fn FS_ReadFile(&self, name: &CStr) -> Option<Vec<u8>>;
     fn FS_ListFiles(&self, name: &CStr, extension: &CStr) -> Vec<std::ffi::CString>;
     fn FS_WriteFile(&self, qpath: &CStr, buffer: &[u8]);
-    fn FS_FileExists(&self, file: &CStr) -> qboolean;
+    fn FS_FileExists(&self, file: &CStr) -> bool;
     /// CIN_UploadCinematic: the frame the video wants uploaded, or None
     /// (the C called `re.UploadCinematic` with it from inside; the renderer
     /// cannot be entered twice, so the renderer makes that call itself)

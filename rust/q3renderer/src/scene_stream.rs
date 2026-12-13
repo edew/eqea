@@ -39,7 +39,7 @@ pub struct Raw {
     pub cols: i32,
     pub rows: i32,
     pub client: i32,
-    pub dirty: i32,
+    pub dirty: bool,
     pub data: Vec<u8>,
 }
 
@@ -106,7 +106,7 @@ impl W {
         v.write_le(&mut self.0[at..]);
     }
     fn raw(&mut self, r: &Raw) {
-        for v in [r.x, r.y, r.w, r.h, r.cols, r.rows, r.client, r.dirty] {
+        for v in [r.x, r.y, r.w, r.h, r.cols, r.rows, r.client, r.dirty as i32] {
             self.i32(v);
         }
         self.bytes(&r.data);
@@ -292,7 +292,7 @@ impl<'a> Rd<'a> {
         for v in &mut h {
             *v = self.i32()?;
         }
-        Ok(Raw { x: h[0], y: h[1], w: h[2], h: h[3], cols: h[4], rows: h[5], client: h[6], dirty: h[7], data: self.bytes()? })
+        Ok(Raw { x: h[0], y: h[1], w: h[2], h: h[3], cols: h[4], rows: h[5], client: h[6], dirty: h[7] != 0, data: self.bytes()? })
     }
 
     fn event(&mut self) -> R<Event> {
@@ -560,7 +560,7 @@ pub(crate) fn cinematic_upload(r: &mut Renderer, handle: i32) -> Option<Raw> {
         cols: u.cols,
         rows: u.rows,
         client: u.client,
-        dirty: u.dirty as i32,
+        dirty: u.dirty,
         data: u.data,
     });
     record(r, || Event::InCinematic(u.clone()));
@@ -580,7 +580,7 @@ pub(crate) fn replay(r: &mut Renderer, events: &[Event]) -> Result<usize, String
     r.stream.rec = None;
     r.stream.replaying = true;
     r.stream.inputs.clear();
-    RE_Shutdown(r, qfalse);
+    RE_Shutdown(r, false);
     let mut frames = 0;
     for (i, ev) in events.iter().enumerate() {
         match ev {
@@ -593,7 +593,7 @@ pub(crate) fn replay(r: &mut Renderer, events: &[Event]) -> Result<usize, String
                 let mut cfg = glconfig_t::default();
                 crate::tr_model::RE_BeginRegistration(r, &mut cfg);
             }
-            Event::Shutdown(d) => RE_Shutdown(r, *d as qboolean),
+            Event::Shutdown(d) => RE_Shutdown(r, *d),
             Event::Register(kind, name, want) => {
                 let name = cstr(name);
                 let got = match kind {
@@ -629,10 +629,10 @@ pub(crate) fn replay(r: &mut Renderer, events: &[Event]) -> Result<usize, String
                 crate::tr_cmds::RE_StretchPic(r, *x, *y, *w, *h, *s1, *t1, *s2, *t2, *shader)
             }
             Event::StretchRaw(p) => {
-                crate::tr_backend::RE_StretchRaw(r, p.x, p.y, p.w, p.h, p.cols, p.rows, &p.data, p.client, p.dirty as qboolean)
+                crate::tr_backend::RE_StretchRaw(r, p.x, p.y, p.w, p.h, p.cols, p.rows, &p.data, p.client, p.dirty)
             }
             Event::UploadCinematic(p) => {
-                crate::tr_backend::RE_UploadCinematic(r, p.w, p.h, p.cols, p.rows, &p.data, p.client, p.dirty as qboolean)
+                crate::tr_backend::RE_UploadCinematic(r, p.w, p.h, p.cols, p.rows, &p.data, p.client, p.dirty)
             }
             Event::BeginFrame(s) => crate::tr_cmds::RE_BeginFrame(r, *s),
             Event::EndFrame => {

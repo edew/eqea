@@ -91,7 +91,7 @@ pub struct cin_cache {
     pub RoQFrameSize: c_uint,
     pub numQuads: c_long,
     pub roq_id: c_uint,
-    pub inMemory: qboolean,
+    pub inMemory: u32,
     pub roq_flags: c_long,
     pub roqF0: c_long,
     pub roqF1: c_long,
@@ -338,7 +338,7 @@ pub fn RoQInterrupt(s: &mut Cinematics) -> ComResult<()> {
                 }
             }
             ROQ_PACKET => {
-                c.inMemory = c.roq_flags as qboolean;
+                c.inMemory = c.roq_flags as u32;
                 c.RoQFrameSize = 0; // for header
             }
             ROQ_QUAD_HANG => {
@@ -768,7 +768,7 @@ fn draw_cinematic(s: &mut Cinematics, cl: &mut ClState, handle: c_int) {
             c.CIN_HEIGHT,
             pixels,
             handle,
-            c.dirty as qboolean,
+            c.dirty,
         );
     }
     c.dirty = false;
@@ -884,7 +884,7 @@ pub fn CIN_UploadCinematic(handle: c_int) -> Option<CinUpload> {
         rows: 256,
         data: pixels.to_vec(),
         client: handle,
-        dirty: c.dirty as qboolean,
+        dirty: c.dirty,
     });
     if cl_inGameVideo.get().integer() == 0 && c.playonwalls == 1 {
         c.playonwalls -= 1;

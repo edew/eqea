@@ -589,7 +589,7 @@ pub(crate) fn R_ScreenShot(r: &mut Renderer, arg: Option<&CStr>) {
                 break;
             }
 
-            if ri!(FS_FileExists(&name)) == 0 {
+            if !ri!(FS_FileExists(&name)) {
                 break; // file doesn't exist
             }
             *lastNumber += 1;
@@ -647,7 +647,7 @@ pub(crate) fn R_ScreenShotJPEG_f(r: &mut Renderer) {
                 break;
             }
 
-            if ri!(FS_FileExists(&name)) == 0 {
+            if !ri!(FS_FileExists(&name)) {
                 break; // file doesn't exist
             }
             *lastNumber += 1;
@@ -994,8 +994,8 @@ pub(crate) fn R_Init(r: &mut Renderer) {
 RE_Shutdown
 ===============
 */
-pub(crate) fn RE_Shutdown(r: &mut Renderer, destroyWindow: qboolean) {
-    ri_printf!(PRINT_ALL, "RE_Shutdown( %i )\n", destroyWindow);
+pub(crate) fn RE_Shutdown(r: &mut Renderer, destroyWindow: bool) {
+    ri_printf!(PRINT_ALL, "RE_Shutdown( %i )\n", destroyWindow as c_int);
 
     ri!(Cmd_RemoveCommand(c"modellist"));
     ri!(Cmd_RemoveCommand(c"screenshotJPEG"));
@@ -1016,7 +1016,7 @@ pub(crate) fn RE_Shutdown(r: &mut Renderer, destroyWindow: qboolean) {
     R_DoneFreeType(r);
 
     // shut down platform specific OpenGL stuff
-    if destroyWindow != 0 {
+    if destroyWindow {
         GLimp_Shutdown();
         // a new window starts with GL's defaults and a new glConfig
         r.glConfig = glconfig_t::default();
@@ -1057,15 +1057,15 @@ fn lossy(s: &CStr) -> String {
     s.to_string_lossy().into_owned()
 }
 
-fn raw(x: c_int, y: c_int, w: c_int, h: c_int, cols: c_int, rows: c_int, data: &[byte], client: c_int, dirty: qboolean) -> Raw {
-    Raw { x, y, w, h, cols, rows, client, dirty: dirty as i32, data: data.to_vec() }
+fn raw(x: c_int, y: c_int, w: c_int, h: c_int, cols: c_int, rows: c_int, data: &[byte], client: c_int, dirty: bool) -> Raw {
+    Raw { x, y, w, h, cols, rows, client, dirty, data: data.to_vec() }
 }
 
 impl RefExport for Re {
-    fn Shutdown(&self, destroyWindow: qboolean) {
+    fn Shutdown(&self, destroyWindow: bool) {
         let mut r = enter();
         RE_Shutdown(&mut r, destroyWindow);
-        crate::scene_stream::recorded_shutdown(&mut r, destroyWindow != 0);
+        crate::scene_stream::recorded_shutdown(&mut r, destroyWindow);
     }
     fn BeginRegistration(&self, glconfigOut: &mut glconfig_t) {
         let mut r = enter();
@@ -1199,7 +1199,7 @@ impl RefExport for Re {
         rows: c_int,
         data: &[byte],
         client: c_int,
-        dirty: qboolean,
+        dirty: bool,
     ) {
         let mut r = enter();
         record(&mut r, || Event::StretchRaw(raw(x, y, w, h, cols, rows, data, client, dirty)));
@@ -1215,10 +1215,10 @@ impl RefExport for Re {
         R_RemapShader(&mut r, shaderName, newShaderName, timeOffset);
         record(&mut r, || Event::RemapShader(lossy(shaderName), lossy(newShaderName), timeOffset.map(lossy)));
     }
-    fn GetEntityToken(&self, buffer: &mut [c_char]) -> qboolean {
+    fn GetEntityToken(&self, buffer: &mut [c_char]) -> bool {
         R_GetEntityToken(&mut enter(), buffer)
     }
-    fn inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> qboolean {
+    fn inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> bool {
         R_inPVS(&mut enter(), p1, p2)
     }
     fn UploadCinematic(
@@ -1229,7 +1229,7 @@ impl RefExport for Re {
         rows: c_int,
         data: &[byte],
         client: c_int,
-        dirty: qboolean,
+        dirty: bool,
     ) {
         let mut r = enter();
         record(&mut r, || Event::UploadCinematic(raw(0, 0, w, h, cols, rows, data, client, dirty)));

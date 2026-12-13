@@ -8,7 +8,7 @@ pub const REF_API_VERSION: i32 = 8;
 /// What the renderer gives the client (tr_public.h's refexport_t, from
 /// GetRefAPI): its entry points, as a Rust trait.
 pub trait RefExport: Sync {
-    fn Shutdown(&self, destroyWindow: qboolean);
+    fn Shutdown(&self, destroyWindow: bool);
     fn BeginRegistration(&self, config: &mut glconfig_t);
     fn RegisterModel(&self, name: &CStr) -> qhandle_t;
     fn RegisterSkin(&self, name: &CStr) -> qhandle_t;
@@ -52,7 +52,7 @@ pub trait RefExport: Sync {
         rows: c_int,
         data: &[byte],
         client: c_int,
-        dirty: qboolean,
+        dirty: bool,
     );
     fn UploadCinematic(
         &self,
@@ -62,7 +62,7 @@ pub trait RefExport: Sync {
         rows: c_int,
         data: &[byte],
         client: c_int,
-        dirty: qboolean,
+        dirty: bool,
     );
     fn BeginFrame(&self, stereoFrame: stereoFrame_t);
     fn EndFrame(&self, frontEndMsec: Option<&mut c_int>, backEndMsec: Option<&mut c_int>);
@@ -85,8 +85,8 @@ pub trait RefExport: Sync {
     fn ModelBounds(&self, model: qhandle_t, mins: &mut vec3_t, maxs: &mut vec3_t);
     fn RegisterFont(&self, fontName: &CStr, pointSize: c_int, font: &mut fontInfo_t);
     fn RemapShader(&self, oldShader: &CStr, newShader: &CStr, offsetTime: Option<&CStr>);
-    fn GetEntityToken(&self, buffer: &mut [c_char]) -> qboolean;
-    fn inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> qboolean;
+    fn GetEntityToken(&self, buffer: &mut [c_char]) -> bool;
+    fn inPVS(&self, p1: &vec3_t, p2: &vec3_t) -> bool;
 }
 
 // The import table, refimport_t, is `q3shared::modules::RefImport`: its

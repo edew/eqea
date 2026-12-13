@@ -515,7 +515,7 @@ pub(crate) fn RB_SetGL2D(r: &mut Renderer) {
 }
 
 /// The scratch image upload shared by RE_StretchRaw and RE_UploadCinematic
-fn upload_scratch(r: &mut Renderer, cols: c_int, rows: c_int, data: &[byte], client: c_int, dirty: qboolean) {
+fn upload_scratch(r: &mut Renderer, cols: c_int, rows: c_int, data: &[byte], client: c_int, dirty: bool) {
     let img = &mut r.tr.images[r.tr.scratchImage[client as usize]];
     // if the scratchImage isn't in the format we want, specify it as a new texture
     if cols != img.width || rows != img.height {
@@ -528,7 +528,7 @@ fn upload_scratch(r: &mut Renderer, cols: c_int, rows: c_int, data: &[byte], cli
         q3vk::tex_filter(t, q3vk::FilterMode::Linear, None, q3vk::FilterMode::Linear);
         tex_wrap(r, GL_CLAMP as c_int);
     } else {
-        if dirty != 0 {
+        if dirty {
             // otherwise, just subimage upload it so that drivers can tell we are going to be changing
             // it and don't try and do a texture compression
             if cols > 0 && rows > 0 {
@@ -558,7 +558,7 @@ pub(crate) fn RE_StretchRaw(
     rows: c_int,
     data: &[byte],
     client: c_int,
-    dirty: qboolean,
+    dirty: bool,
 ) {
     let mut i: c_int;
     let mut j: c_int;
@@ -623,7 +623,7 @@ pub(crate) fn RE_UploadCinematic(
     rows: c_int,
     data: &[byte],
     client: c_int,
-    dirty: qboolean,
+    dirty: bool,
 ) {
     GL_Bind(r, Some(r.tr.scratchImage[client as usize]));
 
@@ -634,7 +634,7 @@ pub(crate) fn RE_UploadCinematic(
 /// what R_BindAnimatedImage calls for a video map
 pub(crate) fn RB_UploadCinematic(r: &mut Renderer, handle: c_int) {
     if let Some(u) = crate::scene_stream::cinematic_upload(r, handle) {
-        RE_UploadCinematic(r, u.w, u.h, u.cols, u.rows, &u.data, u.client, u.dirty as qboolean);
+        RE_UploadCinematic(r, u.w, u.h, u.cols, u.rows, &u.data, u.client, u.dirty);
     }
 }
 
