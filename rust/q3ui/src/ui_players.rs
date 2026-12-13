@@ -1,5 +1,21 @@
 //! ui_players.c: the animated player model of the player settings, player
-//! model and controls menus.
+//! model and controls menus (q3_ui), and of the player and team member
+//! pictures of ui_main.c's owner draws (missionpack: q3ui-mp builds this
+//! file with `cfg(missionpack)`, as q3bg-mp builds q3bg's), with Team
+//! Arena's model lookups: models/players/characters/, separate head models
+//! (models/players/heads/, "*name"), team skins.
+//!
+//! Found in the C (missionpack):
+//! - UI_DrawPlayer positions the barrel and the muzzle flash on `gun`, and
+//!   lights the flash at `flash.origin`, where those were never set (no
+//!   current weapon, no flash model): the C reads uninitialised stack. Here
+//!   both start zeroed.
+//! - UI_ParseAnimationFile tests COM_Parse's token against NULL, which it
+//!   never is: an animation.cfg that ends before its first frame number
+//!   loops for ever on the empty token, printing "unknown token". Kept.
+//!
+//! The module's `Ui` has a `players: PlayersAnim`, `frametime()` and
+//! `weapon_change_sound()`.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
@@ -304,7 +320,7 @@ UI_SetLerpFrameAnimation
 ===============
 */
 /// `animations`: the playerInfo_t's (the C's `ci`), `lf` one of its lerpFrame_ts
-fn UI_SetLerpFrameAnimation(animations: &[animation_t; 31], lf: &mut lerpFrame_t, mut newAnimation: c_int) {
+fn UI_SetLerpFrameAnimation(animations: &[animation_t], lf: &mut lerpFrame_t, mut newAnimation: c_int) {
     lf.animationNumber = newAnimation;
     newAnimation &= !ANIM_TOGGLEBIT;
 
@@ -324,7 +340,7 @@ UI_RunLerpFrame
 ===============
 */
 /// `animations`: the playerInfo_t's (the C's `ci`), `lf` one of its lerpFrame_ts
-fn UI_RunLerpFrame(ui: &mut Ui, animations: &[animation_t; 31], lf: &mut lerpFrame_t, newAnimation: c_int) {
+fn UI_RunLerpFrame(ui: &mut Ui, animations: &[animation_t], lf: &mut lerpFrame_t, newAnimation: c_int) {
     // see if the animation sequence is switching
     if newAnimation != lf.animationNumber || lf.animation.is_none() {
         UI_SetLerpFrameAnimation(animations, lf, newAnimation);
@@ -395,7 +411,7 @@ fn UI_PlayerAnimation(
     torsoBackLerp: &mut f32,
 ) {
     // legs animation
-    pi.legsAnimationTimer = pi.legsAnimationTimer.wrapping_sub(ui.uis.frametime);
+    pi.legsAnimationTimer = pi.legsAnimationTimer.wrapping_sub(ui.frametime());
     if pi.legsAnimationTimer < 0 {
         pi.legsAnimationTimer = 0;
     }
@@ -412,7 +428,7 @@ fn UI_PlayerAnimation(
     *legsBackLerp = pi.legs.backlerp;
 
     // torso animation
-    pi.torsoAnimationTimer = pi.torsoAnimationTimer.wrapping_sub(ui.uis.frametime);
+    pi.torsoAnimationTimer = pi.torsoAnimationTimer.wrapping_sub(ui.frametime());
     if pi.torsoAnimationTimer < 0 {
         pi.torsoAnimationTimer = 0;
     }
@@ -468,14 +484,14 @@ fn UI_SwingAngles(
 
     // swing towards the destination angle
     if swing >= 0.0 {
-        move_ = ui.uis.frametime as f32 * scale * speed;
+        move_ = ui.frametime() as f32 * scale * speed;
         if move_ >= swing {
             move_ = swing;
             *swinging = qfalse;
         }
         *angle = AngleMod(*angle + move_);
     } else if swing < 0.0 {
-        move_ = ui.uis.frametime as f32 * scale * -speed;
+        move_ = ui.frametime() as f32 * scale * -speed;
         if move_ <= swing {
             move_ = swing;
             *swinging = qfalse;
@@ -659,6 +675,12 @@ pub fn UI_DrawPlayer(ui: &mut Ui, mut x: f32, mut y: f32, mut w: f32, mut h: f32
         return;
     }
 
+    // this allows the ui to cache the player model on the main menu
+    #[cfg(missionpack)]
+    if w == 0.0 || h == 0.0 {
+        return;
+    }
+
     ui.players.dp_realtime = time;
 
     if pi.pendingWeapon != -1 && ui.players.dp_realtime > pi.weaponTimer {
@@ -667,7 +689,7 @@ pub fn UI_DrawPlayer(ui: &mut Ui, mut x: f32, mut y: f32, mut w: f32, mut h: f32
         pi.pendingWeapon = -1;
         pi.weaponTimer = 0;
         if pi.currentWeapon != pi.weapon {
-            trap_S_StartLocalSound(ui.qm.weaponChangeSound, CHAN_LOCAL as c_int);
+            trap_S_StartLocalSound(ui.weapon_change_sound(), CHAN_LOCAL as c_int);
         }
     }
 
@@ -866,9 +888,179 @@ pub fn UI_DrawPlayer(ui: &mut Ui, mut x: f32, mut y: f32, mut w: f32, mut h: f32
 
 /*
 ==========================
+UI_FileExists
+==========================
+*/
+#[cfg(missionpack)]
+fn UI_FileExists(filename: &CStr) -> qboolean {
+
+    let len: c_int = trap_FS_FOpenFile(filename, None, FS_READ);
+    if len > 0 {
+        return qtrue;
+    }
+    qfalse
+}
+
+/*
+==========================
+UI_FindClientHeadFile
+==========================
+*/
+#[cfg(missionpack)]
+fn UI_FindClientHeadFile(
+    filename: &mut [c_char],
+    teamName: &CStr,
+    headModelName: &CStr,
+    headSkinName: &CStr,
+    base: &CStr,
+    ext: &CStr,
+) -> qboolean {
+    let team: &CStr = c"default";
+    let mut headsFolder: &CStr;
+    let mut headModelName: &CStr = headModelName;
+    let mut i: c_int;
+    let haveTeam = !teamName.to_bytes().is_empty();
+
+    if headModelName.to_bytes().first() == Some(&b'*') {
+        headsFolder = c"heads/";
+        headModelName = CStr::from_bytes_with_nul(&headModelName.to_bytes_with_nul()[1..]).unwrap_or(c"");
+    } else {
+        headsFolder = c"";
+    }
+    loop {
+        i = 0;
+        while i < 2 {
+            if i == 0 && haveTeam {
+                com_sprintf!(
+                    filename,
+                    c"models/players/%s%s/%s/%s%s_%s.%s",
+                    headsFolder,
+                    headModelName,
+                    headSkinName,
+                    teamName,
+                    base,
+                    team,
+                    ext,
+                );
+            } else {
+                com_sprintf!(
+                    filename,
+                    c"models/players/%s%s/%s/%s_%s.%s",
+                    headsFolder,
+                    headModelName,
+                    headSkinName,
+                    base,
+                    team,
+                    ext,
+                );
+            }
+            if UI_FileExists(&cstr(filename)) != 0 {
+                return qtrue;
+            }
+            if i == 0 && haveTeam {
+                com_sprintf!(
+                    filename,
+                    c"models/players/%s%s/%s%s_%s.%s",
+                    headsFolder,
+                    headModelName,
+                    teamName,
+                    base,
+                    headSkinName,
+                    ext,
+                );
+            } else {
+                com_sprintf!(
+                    filename,
+                    c"models/players/%s%s/%s_%s.%s",
+                    headsFolder,
+                    headModelName,
+                    base,
+                    headSkinName,
+                    ext,
+                );
+            }
+            if UI_FileExists(&cstr(filename)) != 0 {
+                return qtrue;
+            }
+            if !haveTeam {
+                break;
+            }
+            i += 1;
+        }
+        // if tried the heads folder first
+        if !headsFolder.to_bytes().is_empty() {
+            break;
+        }
+        headsFolder = c"heads/";
+    }
+
+    qfalse
+}
+
+/*
+==========================
 UI_RegisterClientSkin
 ==========================
 */
+#[cfg(missionpack)]
+fn UI_RegisterClientSkin(
+    pi: &mut playerInfo_t,
+    modelName: &CStr,
+    skinName: &CStr,
+    headModelName: &CStr,
+    headSkinName: &CStr,
+    teamName: &CStr,
+) -> qboolean {
+    let mut filename: [c_char; (MAX_QPATH * 2) as usize] = [0; (MAX_QPATH * 2) as usize];
+    let haveTeam = !teamName.to_bytes().is_empty();
+
+    if haveTeam {
+        com_sprintf!(&mut filename, c"models/players/%s/%s/lower_%s.skin", modelName, teamName, skinName);
+    } else {
+        com_sprintf!(&mut filename, c"models/players/%s/lower_%s.skin", modelName, skinName);
+    }
+    pi.legsSkin = trap_R_RegisterSkin(&cstr(&filename));
+    if pi.legsSkin == 0 {
+        if haveTeam {
+            com_sprintf!(&mut filename, c"models/players/characters/%s/%s/lower_%s.skin", modelName, teamName, skinName);
+        } else {
+            com_sprintf!(&mut filename, c"models/players/characters/%s/lower_%s.skin", modelName, skinName);
+        }
+        pi.legsSkin = trap_R_RegisterSkin(&cstr(&filename));
+    }
+
+    if haveTeam {
+        com_sprintf!(&mut filename, c"models/players/%s/%s/upper_%s.skin", modelName, teamName, skinName);
+    } else {
+        com_sprintf!(&mut filename, c"models/players/%s/upper_%s.skin", modelName, skinName);
+    }
+    pi.torsoSkin = trap_R_RegisterSkin(&cstr(&filename));
+    if pi.torsoSkin == 0 {
+        if haveTeam {
+            com_sprintf!(&mut filename, c"models/players/characters/%s/%s/upper_%s.skin", modelName, teamName, skinName);
+        } else {
+            com_sprintf!(&mut filename, c"models/players/characters/%s/upper_%s.skin", modelName, skinName);
+        }
+        pi.torsoSkin = trap_R_RegisterSkin(&cstr(&filename));
+    }
+
+    if UI_FindClientHeadFile(&mut filename, teamName, headModelName, headSkinName, c"head", c"skin") != 0 {
+        pi.headSkin = trap_R_RegisterSkin(&cstr(&filename));
+    }
+
+    if pi.legsSkin == 0 || pi.torsoSkin == 0 || pi.headSkin == 0 {
+        return qfalse;
+    }
+
+    qtrue
+}
+
+/*
+==========================
+UI_RegisterClientSkin
+==========================
+*/
+#[cfg(not(missionpack))]
 fn UI_RegisterClientSkin(pi: &mut playerInfo_t, modelName: &CStr, skinName: &CStr) -> qboolean {
     let mut filename: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
 
@@ -893,13 +1085,13 @@ fn UI_RegisterClientSkin(pi: &mut playerInfo_t, modelName: &CStr, skinName: &CSt
 UI_ParseAnimationFile
 ======================
 */
-fn UI_ParseAnimationFile(filename: &CStr, animations: &mut [animation_t; 31]) -> qboolean {
+fn UI_ParseAnimationFile(filename: &CStr, animations: &mut [animation_t]) -> qboolean {
     let mut fps: f32;
     let mut skip: c_int;
     let mut text: [c_char; 20000] = [0; 20000];
     let mut f: fileHandle_t = 0;
 
-    for a in animations.iter_mut() {
+    for a in animations.iter_mut().take(MAX_ANIMATIONS as usize) {
         *a = animation_t {
             firstFrame: 0,
             numFrames: 0,
@@ -920,9 +1112,12 @@ fn UI_ParseAnimationFile(filename: &CStr, animations: &mut [animation_t; 31]) ->
         com_printf!(c"File %s too long\n", filename);
         return qfalse;
     }
-    cwith_bytes_mut(&mut text[..len as usize], |b| trap_FS_Read(b, f));
+    q3shared::q_shared::with_bytes_mut(&mut text[..len as usize], |b| trap_FS_Read(b, f));
     text[len as usize] = 0;
     trap_FS_FCloseFile(f);
+
+    #[cfg(missionpack)]
+    COM_Compress(&mut text);
 
     // parse the text
     let mut text_p: Option<&[c_char]> = Some(&text[..]);
@@ -1004,6 +1199,134 @@ fn UI_ParseAnimationFile(filename: &CStr, animations: &mut [animation_t; 31]) ->
 UI_RegisterClientModelname
 ==========================
 */
+#[cfg(missionpack)]
+pub fn UI_RegisterClientModelname(
+    pi: &mut playerInfo_t,
+    modelSkinName: &CStr,
+    headModelSkinName: &CStr,
+    teamName: &CStr,
+) -> qboolean {
+    let mut modelName: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
+    let mut skinName: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
+    let mut headModelName: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
+    let mut headSkinName: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
+    let mut filename: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
+
+    pi.torsoModel = 0;
+    pi.headModel = 0;
+
+    if modelSkinName.to_bytes().is_empty() {
+        return qfalse;
+    }
+
+    Q_strncpyz(&mut modelName, modelSkinName);
+
+    let slash = cstr(&modelName).to_bytes().iter().position(|&b| b == b'/');
+    match slash {
+        None => {
+            // modelName did not include a skin name
+            Q_strncpyz(&mut skinName, c"default");
+        }
+        Some(slash) => {
+            Q_strncpyz(&mut skinName, &cstr(&modelName[slash + 1..]));
+            modelName[slash] = 0;
+        }
+    }
+
+    Q_strncpyz(&mut headModelName, headModelSkinName);
+    let slash = cstr(&headModelName).to_bytes().iter().position(|&b| b == b'/');
+    match slash {
+        None => {
+            // modelName did not include a skin name
+            Q_strncpyz(&mut headSkinName, c"default");
+        }
+        Some(slash) => {
+            Q_strncpyz(&mut headSkinName, &cstr(&headModelName[slash + 1..]));
+            headModelName[slash] = 0;
+        }
+    }
+
+    // load cmodels before models so filecache works
+
+    com_sprintf!(&mut filename, c"models/players/%s/lower.md3", cstr(&modelName));
+    pi.legsModel = trap_R_RegisterModel(&cstr(&filename));
+    if pi.legsModel == 0 {
+        com_sprintf!(&mut filename, c"models/players/characters/%s/lower.md3", cstr(&modelName));
+        pi.legsModel = trap_R_RegisterModel(&cstr(&filename));
+        if pi.legsModel == 0 {
+            com_printf!(c"Failed to load model file %s\n", cstr(&filename));
+            return qfalse;
+        }
+    }
+
+    com_sprintf!(&mut filename, c"models/players/%s/upper.md3", cstr(&modelName));
+    pi.torsoModel = trap_R_RegisterModel(&cstr(&filename));
+    if pi.torsoModel == 0 {
+        com_sprintf!(&mut filename, c"models/players/characters/%s/upper.md3", cstr(&modelName));
+        pi.torsoModel = trap_R_RegisterModel(&cstr(&filename));
+        if pi.torsoModel == 0 {
+            com_printf!(c"Failed to load model file %s\n", cstr(&filename));
+            return qfalse;
+        }
+    }
+
+    if headModelName[0] == b'*' as c_char {
+        com_sprintf!(
+            &mut filename,
+            c"models/players/heads/%s/%s.md3",
+            cstr(&headModelName[1..]),
+            cstr(&headModelName[1..]),
+        );
+    } else {
+        com_sprintf!(&mut filename, c"models/players/%s/head.md3", cstr(&headModelName));
+    }
+    pi.headModel = trap_R_RegisterModel(&cstr(&filename));
+    // if the head model could not be found and we didn't load from the heads folder try to load from there
+    if pi.headModel == 0 && headModelName[0] != b'*' as c_char {
+        com_sprintf!(&mut filename, c"models/players/heads/%s/%s.md3", cstr(&headModelName), cstr(&headModelName));
+        pi.headModel = trap_R_RegisterModel(&cstr(&filename));
+    }
+
+    if pi.headModel == 0 {
+        com_printf!(c"Failed to load model file %s\n", cstr(&filename));
+        return qfalse;
+    }
+
+    // if any skins failed to load, fall back to default
+    if UI_RegisterClientSkin(
+        pi,
+        &cstr(&modelName),
+        &cstr(&skinName),
+        &cstr(&headModelName),
+        &cstr(&headSkinName),
+        teamName,
+    ) == 0
+    {
+        if UI_RegisterClientSkin(pi, &cstr(&modelName), c"default", &cstr(&headModelName), c"default", teamName) == 0 {
+            com_printf!(c"Failed to load skin file: %s : %s\n", cstr(&modelName), cstr(&skinName));
+            return qfalse;
+        }
+    }
+
+    // load the animations
+    com_sprintf!(&mut filename, c"models/players/%s/animation.cfg", cstr(&modelName));
+    if UI_ParseAnimationFile(&cstr(&filename), &mut pi.animations) == 0 {
+        com_sprintf!(&mut filename, c"models/players/characters/%s/animation.cfg", cstr(&modelName));
+        if UI_ParseAnimationFile(&cstr(&filename), &mut pi.animations) == 0 {
+            com_printf!(c"Failed to load animation file %s\n", cstr(&filename));
+            return qfalse;
+        }
+    }
+
+    qtrue
+}
+
+/*
+==========================
+UI_RegisterClientModelname
+==========================
+*/
+#[cfg(not(missionpack))]
 pub fn UI_RegisterClientModelname(pi: &mut playerInfo_t, modelSkinName: &CStr) -> qboolean {
     let mut modelName: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
     let mut skinName: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
@@ -1077,6 +1400,26 @@ pub fn UI_RegisterClientModelname(pi: &mut playerInfo_t, modelSkinName: &CStr) -
 UI_PlayerInfo_SetModel
 ===============
 */
+#[cfg(missionpack)]
+pub fn UI_PlayerInfo_SetModel(pi: &mut playerInfo_t, model: &CStr, headmodel: &CStr, teamName: &CStr) {
+    *pi = q3zero::zeroed();
+    UI_RegisterClientModelname(pi, model, headmodel, teamName);
+    pi.weapon = WP_MACHINEGUN;
+    pi.currentWeapon = pi.weapon;
+    pi.lastWeapon = pi.weapon;
+    pi.pendingWeapon = -1;
+    pi.weaponTimer = 0;
+    pi.chat = qfalse;
+    pi.newModel = qtrue;
+    UI_PlayerInfo_SetWeapon(pi, pi.weapon);
+}
+
+/*
+===============
+UI_PlayerInfo_SetModel
+===============
+*/
+#[cfg(not(missionpack))]
 pub fn UI_PlayerInfo_SetModel(pi: &mut playerInfo_t, model: &CStr) {
     *pi = q3zero::zeroed();
     UI_RegisterClientModelname(pi, model);

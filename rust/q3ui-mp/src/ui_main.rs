@@ -193,12 +193,20 @@ pub struct UiState {
     pub(crate) ui_botInfos: Vec<CString>,
     pub(crate) ui_arenaInfos: Vec<CString>,
     // ui_players.c
-    pub(crate) dp_realtime: c_int,
-    pub(crate) jumpHeight: f32,
+    pub(crate) players: PlayersAnim,
     pub(crate) weaponChangeSound: sfxHandle_t,
 }
 
 impl UiState {
+    /// the milliseconds since the last frame
+    pub fn frametime(&self) -> c_int {
+        self.sh.DC.frameTime
+    }
+
+    pub fn weapon_change_sound(&self) -> sfxHandle_t {
+        self.weaponChangeSound
+    }
+
     fn new() -> UiState {
         UiState {
             sh: UiShared::new(),
@@ -223,8 +231,7 @@ impl UiState {
             lastLoadingText: [0; MAX_INFO_VALUE as usize],
             ui_botInfos: Vec::new(),
             ui_arenaInfos: Vec::new(),
-            dp_realtime: 0,
-            jumpHeight: 0.0,
+            players: PlayersAnim::new(),
             weaponChangeSound: 0,
         }
     }

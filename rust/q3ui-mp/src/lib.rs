@@ -124,8 +124,11 @@ mod ui_atoms;
 use ui_atoms::*;
 mod ui_gameinfo;
 use ui_gameinfo::*;
+#[path = "../../q3ui/src/ui_players.rs"]
 mod ui_players;
 use ui_players::*;
+/// ui_players.rs is q3ui's, and names the module's state `Ui`
+type Ui = ui_main::UiState;
 
 // ---- C integer division as x86-64 does it ----
 pub use q3core::c_div::{c_div, c_rem};

@@ -35,6 +35,15 @@ pub struct Ui {
 }
 
 impl Ui {
+    /// the milliseconds since the last frame (`uis.frametime`)
+    pub fn frametime(&self) -> c_int {
+        self.uis.frametime
+    }
+
+    pub fn weapon_change_sound(&self) -> sfxHandle_t {
+        self.qm.weaponChangeSound
+    }
+
     pub const fn new() -> Ui {
         Ui {
             uis: q3zero::zeroed(),
